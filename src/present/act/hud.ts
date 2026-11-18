@@ -203,7 +203,7 @@ export class ActHud {
     // the lag a muted copper, not a pale strip (it read as "white behind the pad")
     const p = PALETTE[this.skin], g = new THREE.Group(), back = flat(p.foeBack), lag = flat(0x9a5a34), fill = flat(p.foeFill);
     back.renderOrder = 40; lag.renderOrder = 41; fill.renderOrder = 42;
-    g.add(back, lag, fill); this.L.scene.add(g); batchUi(g); return { g, back, lag, fill, shown: 1, lagV: 1 };
+    g.add(back, lag, fill); this.L.scene.add(g); batchUi(g, true); return { g, back, lag, fill, shown: 1, lagV: 1 };
   }
   private drawBar(b: Bar, x: number, y: number, w: number, h: number, frac: number, dt: number) {
     const L = this.L; b.shown = frac; b.lagV = Math.max(frac, b.lagV - dt * 0.6);

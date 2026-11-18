@@ -9,4 +9,5 @@ export const OPT = {
   uiScissor: true,
   uiBatch: true,
   pointLights: true,
+  fightWarmup: true,
 };

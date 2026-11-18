@@ -12,6 +12,7 @@ const STAIN = [0x6a0c0c, 0x7c100e, 0x8c1612].map(c => new THREE.Color(c));
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 type Drop = { p: THREE.Vector3; v: THREE.Vector3; s: number; c: THREE.Color };
 type Stain = { x: number; y: number; z: number; s: number; grow: number; age: number; life: number; c: THREE.Color };
+const _white = new THREE.Color(1, 1, 1);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
 class Blood {
@@ -19,6 +20,10 @@ class Blood {
   private dm: THREE.InstancedMesh | null = null; private sm: THREE.InstancedMesh | null = null;
   /** 11-18 屋子形态: where a drop leaves no stain (over the water / a gully: it would float at floor height); set per room */
   skip: ((x: number, z: number) => boolean) | null = null;
+  prepare() {
+    this.init();
+    for (const m of [this.dm!, this.sm!]) if (!m.instanceColor) m.setColorAt(0, _white);
+  }
   private init() {
     if (this.dm) return;
     this.dm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXD);
