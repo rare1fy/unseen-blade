@@ -7,4 +7,5 @@ export const OPT = {
   batch: true,
   /** the UI layer's composite only over the screen rectangles the UI covers (look/uiPass.ts) */
   uiScissor: true,
+  uiBatch: true,
 };

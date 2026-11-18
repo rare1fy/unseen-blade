@@ -4,6 +4,7 @@
 //         完美闪避后的「反击」等着时，斩钮一直亮；
 //   左上：血量（漆匣朱条 / 一排竹简 / 一排札甲片）+ 数字；
 //   敌人头上：小血条；头目：屏幕上方一条长血条 + 名字。
+import { batchUi } from '../engine/rigidBatch';
 import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
 import { worldToUi } from '../ui3d/layer';
@@ -69,7 +70,7 @@ export class ActHud {
   }
   constructor(private L: UiLayer) {
     this.sparks = new UiSparks(L.scene, 80); this.qteRing = new QteRing(L);
-    this.pauseBtn = new PauseBtn(L);
+    this.pauseBtn = new PauseBtn(L); batchUi(this.pauseBtn.shield);
     this.build();
   }
   /** 11-18 (用户：「游戏里也没有一个可以呼出暂停窗口的按钮」): the small iron button at the top right, beside the purse */
@@ -202,7 +203,7 @@ export class ActHud {
     // the lag a muted copper, not a pale strip (it read as "white behind the pad")
     const p = PALETTE[this.skin], g = new THREE.Group(), back = flat(p.foeBack), lag = flat(0x9a5a34), fill = flat(p.foeFill);
     back.renderOrder = 40; lag.renderOrder = 41; fill.renderOrder = 42;
-    g.add(back, lag, fill); this.L.scene.add(g); return { g, back, lag, fill, shown: 1, lagV: 1 };
+    g.add(back, lag, fill); this.L.scene.add(g); batchUi(g); return { g, back, lag, fill, shown: 1, lagV: 1 };
   }
   private drawBar(b: Bar, x: number, y: number, w: number, h: number, frac: number, dt: number) {
     const L = this.L; b.shown = frac; b.lagV = Math.max(frac, b.lagV - dt * 0.6);
@@ -239,7 +240,7 @@ export class ActHud {
       const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: 0xd09040 }), d = new THREE.MeshBasicMaterial({ color: 0x5a3a18 });
       const bar = (w: number, h: number, x: number, y: number, mat: THREE.Material) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.2), mat); b.position.set(x, y, 0); g.add(b); };
       bar(1, 0.36, 0, 0.32, m); bar(1, 0.36, 0, -0.32, m); bar(0.36, 0.3, -0.32, 0, m); bar(0.36, 0.3, 0.32, 0, m); bar(0.28, 0.28, 0, 0, d);
-      this.L.scene.add(g); this.coinIcon = g;
+      this.L.scene.add(g); batchUi(g); this.coinIcon = g;
     }
     const coinCell = 3, coinRight = this.pauseBtn.x - this.pauseBtn.size / 2 - 12, coinY = 23;
     { const want = this.coins, was = Math.floor(this.coinShown);
