@@ -1,7 +1,7 @@
 // Renderer + frame loop: real dt (capped) → game clock (hitstop / slowmo / speed) → updaters → dice → particles / prims →
 // camera rig (base + offset + trauma shake) → 3D render → UI render (pxui shares the WebGL context).
 import * as THREE from 'three';
-import { scene, camera, view, runUpdaters, runLateUpdaters, runRealUpdaters, V3, GL, padLights } from './world';
+import { scene, camera, view, runUpdaters, runLateUpdaters, runRealUpdaters, V3, GL, padLights, restoreLights, lightFocus } from './world';
 import { tick, FX, clock, PAUSE } from './clock';
 import { updateParticles } from './particles';
 import { updatePrims } from './prims';
@@ -15,7 +15,7 @@ import { syncBatches } from './rigidBatch';
 import { tierNow, onQualityChange, qualityFrame, QUALITY } from '../look/quality';
 
 /** The camera rig: directors write base / look / fov / roll / shift; the loop adds shake and renders. */
-export const CAM = { base: V3(0, 12, 12), look: V3(0, 0, 0), fov: 30, off: V3(), shift: 0, shakeAmt: 0.22,
+export const CAM = { base: V3(0, 12, 12), look: lightFocus, fov: 30, off: V3(), shift: 0, shakeAmt: 0.22,
   /** 11-18 打击感: a push of the whole view (position and aim together, m) and a push-in (share of the distance to the aim) — set every
    *  frame by the game's springs, applied after the director's blend so they are not smoothed away */
   kick: V3(), zoom: 0 };
@@ -66,8 +66,9 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
         if (CAM.shift) camera.setViewOffset(view.w, view.h, 0, CAM.shift, view.w, view.h); else camera.clearViewOffset();
         camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
         const t1 = platform.now();
-        renderer.info.reset(); padLights(); syncBatches(); shadowTier(renderer, scene);
-        post.render(scene, camera, clock.rtime);
+        renderer.info.reset(); syncBatches(); shadowTier(renderer, scene);
+        padLights();
+        try { post.render(scene, camera, clock.rtime); } finally { restoreLights(); }
         const t2 = platform.now(); stats.logic += ((t1 - t0) - stats.logic) * 0.05; stats.render += ((t2 - t1) - stats.render) * 0.05;
         stats.calls = renderer.info.render.calls; stats.tris = renderer.info.render.triangles;
         gpuMark('text'); afterRender(); gpuFrameEnd(); gpuCount();
