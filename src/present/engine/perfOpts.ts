@@ -11,4 +11,5 @@ export const OPT = {
   pointLights: true,
   fightWarmup: true,
   dirtyUploads: true,
+  staticMatrices: true,
 };

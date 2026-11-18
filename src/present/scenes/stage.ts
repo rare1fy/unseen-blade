@@ -1,3 +1,4 @@
+import { OPT } from '../engine/perfOpts';
 // Stage manager: builds one chapter scene at a time (voxel geometry + its lights, fog, sky, mist, flames, water, runes) and tears
 // it down when another is shown. Global lights are shared and re-tinted per scene. Returns an Env-compatible handle (phase2).
 import * as THREE from 'three';
@@ -198,12 +199,32 @@ export function prepareStage(def: SceneDef, options: { combat?: boolean } = {}):
     sg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); earth.geometry.dispose(); earth.geometry = sg;
   }
   if (options.combat) quietBattleGlow(w);
+  const staticStart = root.children.length;
   for (const m of w.build({ glow: options.combat ? 1.35 : md.glowK ?? 2.6, chunk: STAGE_OPTS.chunk })) root.add(m);
   w.cells.clear();   // (the cells are meshed; a prepared place can wait a while, it should not hold two million of them)
   cards.build(root);
   if (cut.cells.size) for (const m of cut.build({ glow: 2.6, chunk: STAGE_OPTS.chunk })) cutRoot.add(m);
+  // Positive list: baked voxels, their shadow tiles, instanced grass/cards, the ground and roof.
+  // Props supplied through ctx.add/onPhase and the later gates, breakables and flames keep their own transforms.
+  const fixed = [earth, ...root.children.slice(staticStart), ...cutRoot.children];
+  let frozen = false;
+  const check = __DEV__ ? fixed.map(o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() })) : [];
+  const syncStatic = () => {
+    if (frozen !== OPT.staticMatrices) {
+      frozen = OPT.staticMatrices;
+      for (const o of fixed) { o.updateMatrix(); o.matrixAutoUpdate = !frozen; }
+    }
+    if (__DEV__ && frozen) for (let i = 0; i < fixed.length; i++) {
+      const o = fixed[i], c = check[i];
+      if (!o.position.equals(c.p) || !o.quaternion.equals(c.q) || !o.scale.equals(c.s)) {
+        console.warn('[staticMatrices] scenery moved', def.id, o.name, o.id);
+        o.updateMatrix(); c.p.copy(o.position); c.q.copy(o.quaternion); c.s.copy(o.scale);
+      }
+    }
+  };
+  syncStatic();
   let used = false;
-  const freeAll = () => root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+  const freeAll = () => { fixed.length = check.length = 0; root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); };
   return {
     def, root,
     drop() { if (used) return; used = true; freeAll(); },
@@ -220,7 +241,7 @@ export function prepareStage(def: SceneDef, options: { combat?: boolean } = {}):
       for (const l of lights) scene.add(l);
       const off = { on: true };
       onUpdate((dt, rdt) => {
-        if (!off.on) return; const t = clock.rtime;
+        if (!off.on) return; syncStatic(); const t = clock.rtime;
         ambientTick(amb, rdt);
         cutRoot.visible = CUT.mode === 'show' || (CUT.mode === 'auto' && (camera.position.y < eaves || camera.position.distanceTo(CUT.focus) > CUT.far));
         for (const f of flames) {
