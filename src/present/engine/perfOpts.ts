@@ -10,4 +10,5 @@ export const OPT = {
   uiBatch: true,
   pointLights: true,
   fightWarmup: true,
+  dirtyUploads: true,
 };

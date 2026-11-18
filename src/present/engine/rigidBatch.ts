@@ -1,3 +1,4 @@
+import { dirtyRange } from './uploads';
 // 11-18 微信帧率: a character's body parts drawn as one mesh. Every voxel character is a rig of bones with one mesh per body part
 // (a room of seven people was ~106 draws, ~39 more for their shadows); WeChat's JS issues each draw far slower than a desktop browser.
 // Here the parts of one actor that share a material become a single SkinnedMesh in which every part is its own "bone": the bone IS the
@@ -21,6 +22,22 @@ const HIDDEN = new WeakMap<THREE.Object3D, number>();
 }
 const ID = new THREE.Matrix4(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
+// The only inverse used here is identity or a zero scale (hidden part). Skeleton.update otherwise
+// uploads its float texture even during hit-stop when every joint has exactly the same packed pose.
+class RigidSkeleton extends THREE.Skeleton {
+  override update() {
+    if (!OPT.dirtyUploads) { super.update(); return; }
+    const a = this.boneMatrices; let dirty = false;
+    for (let i = 0; i < this.bones.length; i++) {
+      const e = this.bones[i].matrixWorld.elements, visible = this.boneInverses[i] === ID;
+      for (let k = 0; k < 16; k++) {
+        const v = visible || k >= 12 ? Math.fround(e[k]) : 0, j = i * 16 + k;
+        if (a[j] !== v) { a[j] = v; dirty = true; }
+      }
+    }
+    if (dirty && this.boneTexture) this.boneTexture.needsUpdate = true;
+  }
+}
 interface Part { mesh: THREE.Mesh; geo: THREE.BufferGeometry; i: number; mask: number; merged: boolean; vertex: number; colorVersion: number }
 interface Group { mesh: THREE.SkinnedMesh; inv: THREE.Matrix4[]; mat: THREE.Material; cast: boolean; recv: boolean; parts: Part[]; state?: PartState; palette?: PartPalette; packed?: Packed }
 
@@ -95,7 +112,7 @@ class RigidBatch {
     const mat = list[0].material as THREE.Material, palette = this.uiRoots && partMaterial(mat) ? new PartPalette(mat, list.length) : undefined;
     const sm = new THREE.SkinnedMesh(g, palette?.material ?? mat), inv = list.map(() => new THREE.Matrix4());
     sm.layers.mask = list[0].layers.mask; sm.userData.noTilt = true; sm.name = 'rigidBatch'; sm.frustumCulled = false; sm.castShadow = list[0].castShadow; sm.receiveShadow = list[0].receiveShadow; sm.renderOrder = list[0].renderOrder;
-    sm.bind(new THREE.Skeleton(list as unknown as THREE.Bone[], inv), new THREE.Matrix4());
+    sm.bind(new RigidSkeleton(list as unknown as THREE.Bone[], inv), new THREE.Matrix4());
     this.root.add(sm);
     let vertex = 0;
     const parts = list.map((m, i) => { const start = vertex; vertex += m.geometry.attributes.position.count;
@@ -121,11 +138,15 @@ class RigidBatch {
             const colors = p.geo.attributes.color as THREE.BufferAttribute;
             if (colors && p.colorVersion !== colors.version) {
               const dst = G.mesh.geometry.attributes.color as THREE.BufferAttribute, offset = p.vertex * colors.itemSize;
-              dst.array.set(colors.array, offset); dst.addUpdateRange(offset, colors.array.length); dst.needsUpdate = true; p.colorVersion = colors.version;
+              const values = colors.array;
+              if (!OPT.dirtyUploads || values.some((v, i) => v !== dst.array[offset + i])) {
+                dst.array.set(values, offset); dirtyRange(dst, offset, values.length);
+              }
+              p.colorVersion = colors.version;
             }
           }
         }
-        G.inv[p.i].copy(ok && vis ? ID : ZERO);
+        G.inv[p.i] = ok && vis ? ID : ZERO;
       }
       G.mesh.visible = on && visible;
       if (dirty) G.palette!.texture.needsUpdate = true;
