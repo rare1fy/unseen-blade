@@ -46,6 +46,7 @@ import { Stele } from './stele';
 import { openLab } from './lab';
 import { HAS_DOM } from '../../platform';
 import { openAnimPreview } from './animPreview';
+import { OpenWorld } from '../world/world';
 import { IronHp, HP_FACE } from './ironUi';
 import { ROSTER } from '../bestiary/models';
 import { CODE_BUILD } from '../bestiary/voxEdit';
@@ -118,7 +119,7 @@ import './foes/xp_ai';
     xp_assassin: 'hj_blade', xp_needle: 'hj_archer', xp_frost: 'hj_taoist', xp_diver: 'hj_mob', xp_chain: 'hj_brute', xp_conscript: 'hj_mob', xp_boss: 'hj_taoist' };
   for (const d of Object.values(EDEFS)) for (const m of [d.model, d.elite, ...(d.alt ?? [])]) if (m && !ROSTER.some(x => x.id === m)) { const base = ROSTER.find(x => x.id === (STAND[m.replace(/_(e|b)$/, '')] ?? 'hj_blade')); if (base) ROSTER.push({ ...base, id: m }); } }
 import { inside } from './tele';
-import { spawnFoe, updateFoe, damageFoe, type Foe, type FoeWorld, type EKind, Arrow } from './enemy';
+import { spawnFoe, updateFoe, damageFoe, FLOOR_Y, type Foe, type FoeWorld, type EKind, Arrow } from './enemy';
 import { EDEFS, isBoss, lowAttack, trimShadows, dropTeles, UNSTICK } from './enemy';   // wp/foes: the boss bar / banner / death and the bot's jump read these
 import { BOONS, applyBoon, drawBoons, upgradeBoon, returnCard, TIER_NAMES, newPerks, tierOf, hasBoon, v, v2, isBladeHit, type Perks, type Boon, type BoonPick } from './boons';
 import { TUNE } from './tune';
@@ -1110,6 +1111,7 @@ export class ActShow {
     if (typeof window !== 'undefined' && ((window as unknown as { __LAB?: number }).__LAB || /[?&#]lab\b/.test(location.href))) { this.lab(); return; }
     // 11-18 ?anim, or the desktop page (window.__ANIM): every character's moves side by side (animPreview.ts)
     if (HAS_DOM && ((window as unknown as { __ANIM?: number }).__ANIM || /[?&#]anim\b/.test(location.href))) { this.animPreview(); return; }
+    if (HAS_DOM && /[?&#]world\b/.test(location.href)) return this.openWorld();
     // ?model (vox/打开游戏看效果.bat): straight into the hideout, the camera close behind her — for checking a model edited in MagicaVoxel
     if (typeof location !== 'undefined' && /[?&#]model\b/.test(location.href)) { Object.assign(TUNE, { camH: 7.5, camD: 10.5, camFov: 34 }); return this.enterYard(); }
     const tn = wantTitle();
@@ -1190,6 +1192,35 @@ export class ActShow {
     openAnimPreview({ home, make: def => new BattleActor(def), cam: (b, l, fov = 30) => { this.camOverride = b ? { base: V3(b[0], b[1], b[2]), look: V3(l![0], l![1], l![2]), fov } : null; } },
       [{ name: '据点的人', items: people }, { name: '第一关 · 黄巾', items: reg('hj_') }, { name: '第二关 · 洛阳', items: reg('ly_') }, { name: '第三关 · 下邳', items: reg('xp_') },
        { name: '第四关 · 乌林', items: reg('wl_') }, { name: '第五关 · 崔府', items: reg('cx_') }]);
+  }
+  /** 11-20 大地图样板 (用户：「你就当做三国的一个地图，做剑门关」): 剑阁城 → 翠云廊 → 剑门关 → 金牛道 / 石牛栈 → 野狐岭 → 废驿 as one
+   *  walkable map (world/*). The yard's stage is put down for the world; the hero, input, HUD, camera and pixels are the game's own.
+   *  A few bandits stand in the camp and on the road to try the fight on the hill ground. */
+  ow: OpenWorld | null = null; private owRegion = '';
+  async openWorld() {
+    this.labOn = true; await this.enterYard(); this.banner.hide(); this.noTalk = true;
+    this.clearNpcs(); this.yard?.dispose(); this.yard = null; this.stele = null;
+    for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
+    this.stage?.dispose(); this.stage = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.leaves?.dispose(); this.leaves = null;
+    this.solids.clear(); this.grid = null; for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = [];
+    const w = this.ow = new OpenWorld(); FLOOR_Y.at = (x, z) => w.ground(x, z);
+    // (the explore camera: higher and further back than the room's, a little wider — the map has to read as big)
+    Object.assign(TUNE, { camH: 15, camD: 18, camFov: 44 });
+    const sp = w.spawn, h = this.hero; h.pos.set(sp.x, w.ground(sp.x, sp.z), sp.z); h.a.yaw = Math.PI; h.moves = ALL_MOVES;
+    this.cam.set(h.pos.x, h.pos.y, h.pos.z); shot('act', () => this.camPose(), { cut: true, speed: 8 });
+    this.phase = 'fight'; this.prologue = 0;
+    // a few foes to try the fight on: two at the camp's gate, three in the camp, two at the old station
+    for (const [k, x, z] of [['hj_blade', -60, -296], ['hj_blade', -58, -298], ['hj_archer', -66, -330], ['hj_brute', -52, -338], ['hj_blade', -72, -340], ['hj_blade', -10, -416], ['hj_archer', -14, -428]] as const) {
+      const f = spawnFoe(k, V3(x, w.ground(x, z), z), V3(x, 0, z + 3)); this.foes.push(f);
+    }
+    dh.add({ owGo: (x: number, z: number) => { h.pos.set(x, w.ground(x, z), z); w.warm(x, z); this.cam.set(x, h.pos.y, z); return [x, z]; }, ow: () => ({ ...w.stats, x: h.pos.x, y: h.pos.y, z: h.pos.z, region: this.owRegion }) });
+  }
+  private owFrame() {
+    const w = this.ow!, h = this.hero;
+    h.pos.y = w.ground(h.pos.x, h.pos.z);
+    for (const f of this.foes) if (f.airV == null) f.pos.y = w.ground(f.pos.x, f.pos.z);
+    const r = w.region(h.pos.x, h.pos.z);
+    if (r.id !== this.owRegion) { this.owRegion = r.id; this.banner.show(r.name, r.sub, 2.2); }
   }
   /** the other model standing beside her (not moving), for a side-by-side look */
   private labCompare(on: boolean) {
@@ -1661,6 +1692,8 @@ export class ActShow {
     this.lastPush = keep;
   }
   private clamp = (p: THREE.Vector3, r: number) => {
+    // 11-20 大地图: the map's own ground and walls (a step up more than 1.2 m is a wall; she stands on whatever is underfoot)
+    if (this.ow) { const push = this.ow.clamp(p, r, p.y); this.lastPush = push ? { s: WALL_SOLID, nx: push.nx, nz: push.nz, depth: 0.1 } : null; return; }
     const x0 = PLAY.x0 + r + 0.2, x1 = PLAY.x1 - r - 0.2, z0 = PLAY.z0 + r + 0.3, z1 = PLAY.z1 - r - 0.2;
     if (this.phase === 'doors' || this.phase === 'leaving' || this.phase === 'yard') for (const d of this.doors) { const l = d.ex.lane, bk = d.ex.dir[1] < 0; if (p.x > l.x0 - 1.0 && p.x < l.x1 + 1.0 && p.z > l.z0 - (bk ? 1.0 : 0.1) && p.z < l.z1 + (bk ? 1.0 : 0.1)) {
         // the back road: held to its width, free to walk on out (a short lane, shallower than the hero is wide, used to clamp him back
@@ -3131,8 +3164,11 @@ export class ActShow {
     // enemies come from the back of the room: the view sits a little ahead of the hero
     // held inside the room: 2.7 m in from the side edges, 2 m from the back, 3.2 m from the front (on the 2x stage it roams much more)
     const nr = this.yard?.near ?? 0, xc = (PLAY.x0 + PLAY.x1) / 2, xr = (PLAY.x1 - PLAY.x0) / 2 - 2.7 + 1.0 * nr;
+    if (this.ow) { want.y = h.pos.y; this.owFrame(); this.cam.lerp(want, 1 - Math.exp(-5 * rdt)); this.ow.setFocus(this.cam.x, this.cam.z); this.ow.shadowAt(this.cam.x, this.cam.z); this.camSprings(rdt); }
+    else {
     want.z -= 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - 3.2, want.z)); want.y = 0;
     this.cam.lerp(want, 1 - Math.exp(-5 * rdt)); followShadow(this.cam.x, this.cam.z); this.camSprings(rdt);
+    }
     // the charge: the gold ring round the feet fills, sparks off the blade's point (faster as it fills), a flash when full
     const ch = h.charge; this.ring.visible = ch > 0.01;
     if (this.ring.visible) {
@@ -3140,7 +3176,7 @@ export class ActShow {
       const br = h.breath, left = br * TUNE.stanceHold, warn = ch >= 1 && left < 0.4 ? 1 - left / 0.4 : 0;
       const k = Math.round((ch < 1 ? ch : Math.max(0.02, br)) * 48) / 48;
       if (k !== this.ringK) { this.ringK = k; this.ring.geometry.dispose(); this.ring.geometry = new THREE.RingGeometry(0.62, 0.74, 48, 1, Math.PI / 2, -Math.PI * 2 * Math.max(0.01, k)).rotateX(-Math.PI / 2); }
-      this.ring.position.set(h.pos.x + (Math.random() - 0.5) * 0.07 * warn, 0.05 + h.y, h.pos.z + (Math.random() - 0.5) * 0.07 * warn);
+      this.ring.position.set(h.pos.x + (Math.random() - 0.5) * 0.07 * warn, h.pos.y + 0.05 + h.y, h.pos.z + (Math.random() - 0.5) * 0.07 * warn);
       const m = this.ring.material as THREE.MeshBasicMaterial; m.opacity = ch >= 1 ? (0.55 + 0.15 * Math.sin(clock.rtime * 14)) * (1 - 0.45 * warn * (0.5 + 0.5 * Math.sin(clock.rtime * 45))) : 0.5; m.color.setHex(ch >= 1 ? 0xffe7a0 : 0xffc848); if (warn > 0) m.color.lerp(new THREE.Color(0x8a6a48), 0.7 * warn);
       this.sparkT -= rdt; if (this.sparkT <= 0) { this.sparkT = 0.13 - 0.08 * ch; fxSparks(h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, (h.def.tip ?? 13) * CELL)) : h.a.chest(), 0xffd070, ch >= 1 ? 4 : 2, 1.5 + 2 * ch, { life: 0.3 }); }
     } else this.ringK = -1;
@@ -3161,7 +3197,7 @@ export class ActShow {
     this.tut.post(h, this.hud.btns as never, n => this.hud.btnKick(n, 0.6));
     if (h.counterT > 0) { this.sparkT -= rdt; if (this.sparkT <= 0) { this.sparkT = 0.06; fxSparks(h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, (h.def.tip ?? 13) * CELL)) : h.a.chest(), 0xffd060, 3, 2.5, { life: 0.3 }); } }
     // the landing spot under a jump
-    this.blob.visible = h.alive || h.y > 0.03; this.blob.position.set(h.pos.x, 0.03, h.pos.z); this.blob.scale.setScalar(0.62 * Math.max(0.6, 1 - h.y * 0.22)); (this.blob.material as THREE.MeshBasicMaterial).opacity = 0.78 - Math.min(0.3, h.y * 0.12);
+    this.blob.visible = h.alive || h.y > 0.03; this.blob.position.set(h.pos.x, h.pos.y + 0.03, h.pos.z); this.blob.scale.setScalar(0.62 * Math.max(0.6, 1 - h.y * 0.22)); (this.blob.material as THREE.MeshBasicMaterial).opacity = 0.78 - Math.min(0.3, h.y * 0.12);
     // the foes' contact shadows (a pool, one per live foe; the dummies stand on their own stone feet)
     const softOnly = OPT.bakedShadows && QUALITY.tier === 'low';
     if (softOnly && this.stage && !this.propContacts) this.propContacts = new ContactBatch(this.stage.root);
@@ -3175,7 +3211,7 @@ export class ActShow {
       if (softOnly && this.propContacts) { this.propContacts.add(f.pos.x, f.pos.z, f.d.r * 1.55); continue; }
       if (groupFoes && this.foeContacts) { this.foeContacts.add(f.pos.x, f.pos.z, f.d.r * 1.55, f.d.r * 1.55, 0.03); continue; }
       let m = this.shadows[si]; if (!m) { m = contactShadow(); scene.add(m); this.shadows.push(m); }
-      m.visible = true; m.position.set(f.pos.x, 0.03, f.pos.z); m.scale.setScalar(f.d.r * 1.55); si++;
+      m.visible = true; m.position.set(f.pos.x, f.pos.y + 0.03, f.pos.z); m.scale.setScalar(f.d.r * 1.55); si++;
     }
     this.foeContacts?.end(); this.propContacts?.end();
     for (; si < this.shadows.length; si++) this.shadows[si].visible = false;

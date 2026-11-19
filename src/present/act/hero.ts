@@ -309,9 +309,9 @@ export class Hero {
     const v = Math.sqrt(2 * this.gravity * TUNE.jump2H); this.v0 = v; this.vy = Math.max(this.vy, v); this.jumps = 2; this.flipT = 0;
     this.set('air', 99); this.a.act?.cancel(); this.a.act = null; this.next = null; this.pendT = 0;
     // the air it kicked off: a flat ring of pale blocks spreading out under the feet, and the body left behind for a blink
-    const at = this.pos.clone().setY(this.y + 0.05);
+    const at = this.pos.clone().setY(this.pos.y + this.y + 0.05);
     for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; addBlock(at.clone().add(V3(Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2)), { size: 0.09, v: V3(Math.cos(a) * 3.2, -0.4, Math.sin(a) * 3.2), col: 0xdfe8f0, glow: false, life: 0.32, shrink: 0.32, drag: 6, grav: 0 }); }
-    fxAfterimage(this.pos.clone().setY(this.y), 1.9, 0x9ab4d8, { life: 0.25, glow: 0.3 });
+    fxAfterimage(this.pos.clone().setY(this.pos.y + this.y), 1.9, 0x9ab4d8, { life: 0.25, glow: 0.3 });
     cue('jump', 0.8); cue('swish', 0.4);
   }
   private startPlunge(w: HeroWorld) {
@@ -471,7 +471,7 @@ export class Hero {
         }
         while (this.hits < ACUT_HITS.length && this.t >= ACUT_HITS[this.hits]) {
           this.hits++; this.hitDone = true; cue('swingLight', 0.6);
-          if ((w.airCut?.({ foe: live ? f : null, from: this.pos.clone().setY(this.y), yaw: this.a.yaw, dmg: Math.round(TUNE.atkDmg * 0.7), n: this.hits }) ?? 0) > 0) this.gainQi(QI_ACUT);
+          if ((w.airCut?.({ foe: live ? f : null, from: this.pos.clone().setY(this.pos.y + this.y), yaw: this.a.yaw, dmg: Math.round(TUNE.atkDmg * 0.7), n: this.hits }) ?? 0) > 0) this.gainQi(QI_ACUT);
         }
         if (this.t >= this.dur) this.startAirCutDown();
         break;
@@ -480,7 +480,7 @@ export class Hero {
         // 断云's third cut: the blade over the head a moment (he is still held), then it comes down and both of them with it
         const f = this.acutFoe, live = !!f && f.st !== 'dead'; this.vel.multiplyScalar(Math.exp(-dt * 10));
         if (this.t < ACUTF_HANG) { this.vy = 0; if (live) w.airHold?.(f!, this.y); break; }
-        if (!this.hitDone) { this.hitDone = true; cue('swingHeavy', 1); w.airCut?.({ foe: live ? f : null, from: this.pos.clone().setY(this.y), yaw: this.a.yaw, dmg: Math.round(TUNE.atkDmg * 1.0), n: 3 }); }
+        if (!this.hitDone) { this.hitDone = true; cue('swingHeavy', 1); w.airCut?.({ foe: live ? f : null, from: this.pos.clone().setY(this.pos.y + this.y), yaw: this.a.yaw, dmg: Math.round(TUNE.atkDmg * 1.0), n: 3 }); }
         this.vy = -PLUNGE_V; this.y = Math.max(0, this.y + this.vy * dt);
         if (this.y <= 0) {
           this.y = 0; this.vy = 0; this.vel.set(0, 0, 0); this.jumps = 0; this.flipT = -1;
@@ -495,7 +495,7 @@ export class Hero {
           const u = this.t / SWOOP_MOVE, e = u * u * (2 - u);
           this.pos.x = this.swoopFrom.x + (this.swoopTo.x - this.swoopFrom.x) * e; this.pos.z = this.swoopFrom.z + (this.swoopTo.z - this.swoopFrom.z) * e;
           this.y = this.swoopY0 * (1 - e); this.vel.set(0, 0, 0);
-          this.ghostT -= dt; if (this.ghostT <= 0) { this.ghostT = 0.035; fxAfterimage(this.pos.clone().setY(this.y), 1.9, 0x6ab88a, { life: 0.2, glow: 0.25 }); }
+          this.ghostT -= dt; if (this.ghostT <= 0) { this.ghostT = 0.035; fxAfterimage(this.pos.clone().setY(this.pos.y + this.y), 1.9, 0x6ab88a, { life: 0.2, glow: 0.25 }); }
           break;
         }
         if (!this.hitDone) {
@@ -534,13 +534,13 @@ export class Hero {
         }
         if (this.t >= half && !this.hitDone) {
           this.hitDone = true; this.y = this.stompTop;
-          if (f && (w.stomp?.({ foe: f, from: this.pos.clone().setY(this.y), dmg: Math.round(TUNE.atkDmg * 0.6) }) ?? 0) > 0) this.gainQi(QI_LINK);
+          if (f && (w.stomp?.({ foe: f, from: this.pos.clone().setY(this.pos.y + this.y), dmg: Math.round(TUNE.atkDmg * 0.6) }) ?? 0) > 0) this.gainQi(QI_LINK);
         }
         if (this.t >= this.dur) {
           // kick off it: a jump of its own from up here (the double jump is back for after)
           const v0 = Math.sqrt(2 * this.gravity * TUNE.jumpH * STOMP_H); this.v0 = v0; this.vy = v0; this.jumps = 1; this.flipT = -1; this.airT = 0; this.stompFoe = null;
           this.set('air', 99); this.a.act?.cancel(); this.a.act = null;
-          const at = this.pos.clone().setY(this.y + 0.03);
+          const at = this.pos.clone().setY(this.pos.y + this.y + 0.03);
           for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; addBlock(at.clone().add(V3(Math.cos(a) * 0.18, 0, Math.sin(a) * 0.18)), { size: 0.09, v: V3(Math.cos(a) * 2.6, -0.3, Math.sin(a) * 2.6), col: 0xb8a888, glow: false, life: 0.3, shrink: 0.3, drag: 6, grav: 0 }); }
           cue('jump', 0.8);
         }
@@ -696,7 +696,7 @@ export class Hero {
         const sp = TUNE.dashDist / TUNE.dashTime; this.vel.copy(this.dashDir).multiplyScalar(sp * (this.t < this.dur * 0.75 ? 1 : 0.4));
         // 11-18 秘传 错身: whoever the dash goes through is cut (show.ts, once a foe a dash) — on the ground only
         if (!this.airborne) w.passing?.({ a: this.dashFrom.clone(), b: this.pos.clone(), n: this.dashN });
-        this.ghostT -= dt; if (this.ghostT <= 0) { this.ghostT = 0.035; fxAfterimage(this.pos.clone().setY(this.y), 1.9, 0x5a6aa8, { life: 0.2, glow: 0.25 }); }
+        this.ghostT -= dt; if (this.ghostT <= 0) { this.ghostT = 0.035; fxAfterimage(this.pos.clone().setY(this.pos.y + this.y), 1.9, 0x5a6aa8, { life: 0.2, glow: 0.25 }); }
         if (this.t >= this.dur) {
           this.vel.multiplyScalar(0.35); this.dashEndAt = this.age;
           if (this.airborne) { this.set('air', 99); this.vy = 0; break; }

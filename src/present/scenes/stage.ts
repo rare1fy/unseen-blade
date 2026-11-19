@@ -74,10 +74,12 @@ export function tickSkyFlash(dt: number) {
 }
 /** act-19 (2x stage): the moon's shadow box (26 m) follows the view instead of sitting on the origin; snapped to whole shadow texels
  *  so the shadows don't crawl as it moves */
-export function followShadow(x: number, z: number) {
-  if (!G) return; const m = G.moon, step = 26 / m.shadow.mapSize.x * 4, sx = Math.round(x / step) * step, sz = Math.round(z / step) * step;
-  m.position.set(MOON_BASE.x + sx, MOON_BASE.y, MOON_BASE.z + sz); m.target.position.set(sx, 0, sz);
+export function followShadow(x: number, z: number, y = 0) {
+  if (!G) return; const m = G.moon, step = 26 / m.shadow.mapSize.x * 4, sx = Math.round(x / step) * step, sz = Math.round(z / step) * step, sy = Math.round(y);
+  m.position.set(MOON_BASE.x + sx, MOON_BASE.y + sy, MOON_BASE.z + sz); m.target.position.set(sx, sy, sz);
 }
+/** the shared sky dome (11-20 大地图: it follows the camera there — the map is far bigger than its 180 m) */
+export const skyDome = () => globals().sky;
 let G: { hemi: THREE.HemisphereLight; moon: THREE.DirectionalLight; key: THREE.DirectionalLight; sky: THREE.Mesh; skyMat: THREE.ShaderMaterial; mist: THREE.Mesh[] } | null = null;
 function globals() {
   if (G) return G;

@@ -123,6 +123,8 @@ export interface Foe {
 }
 /** the dummy's lean, read by its pose hook (yard.ts) */
 export const WOBBLE = new WeakMap<object, { x: number; z: number }>();
+/** 11-20 大地图: the ground's height under a point (0 in every room; the open world sets its own) */
+export const FLOOR_Y = { at: (_x: number, _z: number) => 0 };
 export interface FoeWorld {
   heroPos: THREE.Vector3; heroR: number; heroAlive: boolean; /** the hero's height off the ground (a jump clears low attacks) */ heroY: number;
   /** the hero is dashing (or just dashed): a near miss counts as a perfect dodge */ heroDodge: boolean;
@@ -251,7 +253,7 @@ export function updateFoe(f: Foe, w: FoeWorld, dt: number) {
   }
   // Pause attack clocks as well as movement, including training dummies.
   // act-19: in the air (thrown up / sent flying): a ballistic arc, then a thump and a puff on landing
-  if (f.airV != null) { f.pos.y += f.airV * dt; f.airV -= 24 * dt; if (f.pos.y <= 0) { f.pos.y = 0; f.airV = undefined; fxSmoke(f.pos.clone().setY(0.2), 0x8a7a6a, 4, { r: 0.4, spd: 1.4, up: 0.4, s: 0.32, life: 0.5 }); cue('land', 0.6); } }
+  if (f.airV != null) { const g0 = FLOOR_Y.at(f.pos.x, f.pos.z); f.pos.y += f.airV * dt; f.airV -= 24 * dt; if (f.pos.y <= g0) { f.pos.y = g0; f.airV = undefined; fxSmoke(f.pos.clone().setY(g0 + 0.2), 0x8a7a6a, 4, { r: 0.4, spd: 1.4, up: 0.4, s: 0.32, life: 0.5 }); cue('land', 0.6); } }
   if (f.kind === 'dummy') {
     // a stiff spring back to upright, well damped (a couple of swings after a hard hit)
     const o = f.wob, K = 140, D = 9;
