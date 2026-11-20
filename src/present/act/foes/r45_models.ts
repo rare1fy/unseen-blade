@@ -153,12 +153,31 @@ const jinxian = (pin: Col): Hat => v => {
   B(v, 'head', -4, 53, -6, 3, 54, 7, INK).box(-4, 55, -2, 3, 57, 7, INK).box(-4, 58, 2, 3, 61, 7, INK).box(-4, 62, 4, 3, 62, 7, 0x44404a);
   B(v, 'head', -11, 55, 0, 10, 55, 0, pin);
 };
-/** 梁冠 (崔玄): a tall black frame cap over a band, a white jade beam along its top, the pin */
+/** a box with vertical corners chamfered by r cells (clean rounded sculptural form, zero bumpy stair-steps) */
+function cbox2(v: V, part: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: Col, r = 2, g = 0) {
+  v.part(part);
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const ex = Math.min(x - x0, x1 - x), ez = Math.min(z - z0, z1 - z);
+    if (ex + ez < r) continue;
+    for (let y = y0; y <= y1; y++) v.set(x, y, z, c, g);
+  }
+  return v;
+}
+/** 梁冠 (崔玄): sleek Han court crown — muted antique-gold rim, 3 sculpted vertical beams, white-jade top beam, jade hairpin & nape ties */
 const liangguan: Hat = v => {
-  cbox(v, 'head', -9, 49, -9, 8, 52, 8, INK); B(v, 'head', -9, 49, 8, 8, 49, 8, INK_L);
-  B(v, 'head', -3, 53, -7, 2, 63, 6, INK).box(-3, 53, -7, 2, 53, 6, INK_L).box(-1, 54, 6, 0, 63, 6, 0x44404a)
-    .box(-4, 64, -8, 3, 65, 7, 0xf6faf2).box(-4, 64, -8, 3, 64, 7, JADE);
-  B(v, 'head', -11, 56, -1, 10, 56, 0, JADE);
+  const I_D = 0x101118, I_M = 0x1b1c26, I_L = 0x383e52, G = 0xb88e38, WJ = 0xf4f8f0, CJ = 0x7abaa0, CJ_D = 0x467866;
+  cbox2(v, 'head', -8, 49, -8, 7, 52, 7, I_M, 2); B(v, 'head', -6, 49, 7, 5, 49, 7, G);
+  cbox2(v, 'head', -8, 52, -8, 7, 52, 7, I_L, 2);
+  // Sleek tapered 3-beam court crown frame (restrained, aristocratic — no loud yellow stripe!)
+  B(v, 'head', -3, 53, -7, 2, 63, 6, I_D);
+  for (const x of [-3, 2]) B(v, 'head', x, 53, -7, x, 63, 6, I_M).box(x, 54, 6, x, 63, 6, I_L).box(x, 54, -7, x, 63, -7, I_L);
+  B(v, 'head', -1, 53, -7, 0, 63, 6, I_L).box(-1, 55, 6, 0, 62, 6, G);
+  // Two-tier white-jade & celadon top beam (rounded ends)
+  B(v, 'head', -3, 64, -7, 2, 64, 6, CJ).box(-3, 64, -7, 2, 64, -7, CJ_D);
+  B(v, 'head', -3, 65, -7, 2, 65, 6, WJ).box(-2, 66, -5, 1, 66, 4, WJ);
+  // White-jade hairpin & ink silk nape ribbons
+  B(v, 'head', -10, 56, -1, 9, 56, 0, WJ).box(-10, 56, -1, -10, 56, 0, G).box(9, 56, -1, 9, 56, 0, G);
+  B(v, 'head', -3, 43, -9, -2, 49, -9, I_M).box(1, 43, -9, 2, 49, -9, I_M);
 };
 /** 武冠 (the guards): a black cap with a square top and two short tails behind */
 const wuguan: Hat = (v, el) => {
@@ -280,10 +299,17 @@ function sleeveBow(v: V) {
   B(v, 'sleeveBolt', -14, 21, 2, -13, 21, 11, STEEL_D);
   heldOilJar(v, 'oilJar', true);
 }
-/** 便面 (崔玄's fan, the right fist): a square silk fan on a short handle; and the 文家刀 on its own joint, hidden until he draws it */
+/** 便面 (崔玄's fan, the right fist): ivory silk square fan with lacquered frame, gold corner studs & ink-bamboo motif; plus hidden 文家刀 */
 function fanAndBlade(v: V) {
   v.bone('fan', 'weapon', -13, 19, 1);
-  B(v, 'fan', -14, 14, 0, -14, 22, 1, 0x3a2a20).box(-19, 23, 0, -8, 34, 0, SILK).box(-19, 23, 0, -8, 23, 0, INK).box(-19, 34, 0, -8, 34, 0, INK).box(-19, 23, 0, -19, 34, 0, INK).box(-8, 23, 0, -8, 34, 0, INK).box(-14, 23, 0, -13, 34, 0, 0x8a6440);
+  B(v, 'fan', -14, 14, 0, -14, 22, 1, 0x362418).box(-14, 14, 0, -14, 15, 1, 0xd8a840);
+  B(v, 'fan', -19, 23, 0, -8, 34, 0, 0xf4f0e4)
+    .box(-19, 23, 0, -8, 23, 0, 0x1b1c26).box(-19, 34, 0, -8, 34, 0, 0x1b1c26)
+    .box(-19, 23, 0, -19, 34, 0, 0x1b1c26).box(-8, 23, 0, -8, 34, 0, 0x1b1c26)
+    .box(-14, 23, 0, -13, 34, 0, 0x7c5434).box(-14, 23, 0, -13, 24, 0, 0xd8a840);
+  // Gold corner studs + crisp vertical ink-bamboo brushwork motif on the silk fan
+  for (const [x, y] of [[-19, 23], [-8, 23], [-19, 34], [-8, 34]] as const) B(v, 'fan', x, y, 0, x, y, 0, 0xd8a840);
+  B(v, 'fan', -17, 25, 0, -17, 32, 0, 0x364a46).box(-18, 29, 0, -16, 29, 0, 0x5a7870).box(-11, 26, 0, -11, 31, 0, 0x465e58).box(-10, 30, 0, -9, 30, 0, 0x5a7870);
   v.bone('blade', 'weapon', -13, 19, 1); ringBlade(v, 'blade', false, 34, true);
 }
 
@@ -370,17 +396,61 @@ function zhuPlayer(el: boolean): V {
   head(v, { beard: 'goatee', old: true }); jin(0x5a5650, 0x3e3a36)(v, el); zhu(v, el); return v;
 }
 function cuiXuan(): V {
-  // 崔玄: tall in white (素白深衣 with a black brocade half-coat over it), the 梁冠 with its jade beam, a five-strand beard, jade
-  // pendants at the sash; the fan in his right hand (the 文家刀 hidden on its own joint until the second phase)
+  // 崔玄 (形态优先 · 标杆首领版): lean sculpted aristocratic skull & tapered jaw, sleek 3-beam white-jade 梁冠,
+  // sloped ink-indigo brocade mantle, true bell-flared wide silk sleeves, graceful 3-tier A-line flared ivory robe, restrained antique gold & jade
   const v = fine(); skel(v);
-  body(v, { coat: SILK, coatD: SILK_D, trim: INK, trou: INK_L, sash: INK, sashD: 0x0e0c10, skirt: 'long', legs: 'boot', arms: 'wide', skin: 0xd8a882, elite: false });
-  cbox(v, 'chest', -11, 30, -7, 10, 36, 6, INK); cbox(v, 'chest', -10, 37, -6, 9, 37, 5, INK_L);
-  B(v, 'chest', -4, 30, 6, 3, 37, 6, SILK).box(2, 30, 6, 3, 37, 6, GOLD).box(2, 30, 6, 2, 37, 6, GOLD_D);
-  cbox(v, 'spine', -9, 26, -7, 8, 29, 6, INK); B(v, 'spine', -3, 26, 6, 2, 29, 6, SILK);
-  for (const [L, s] of SIDES) { const [a, b] = MX(s, 10, 15); B(v, 'arm' + L, a, 30, -2, b, 37, 3, INK).box(a, 37, -2, b, 37, 3, INK_L); }
-  B(v, 'hips', 4, 10, 7, 6, 19, 7, JADE).box(4, 13, 7, 6, 13, 7, 0xf6faf2).box(-7, 10, 7, -5, 19, 7, JADE).box(-7, 13, 7, -5, 13, 7, 0xf6faf2);
-  head(v, { beard: 'long', skin: 0xd8a882 });
-  B(v, 'jaw', -6, 34, 7, -5, 41, 7, 0x2a1c14).box(4, 34, 7, 5, 41, 7, 0x2a1c14);   // the five strands: the long middle one and two at each side
+  const IV = 0xe8e4d8, IV_L = 0xf7f5ee, IV_D = 0xb4bac4;
+  const IN = 0x1b1c26, IN_L = 0x34384c, IN_D = 0x101118;
+  const G = 0xb88e38, GD = 0x866422;
+  const CJ = 0x7abaa0, CJ_D = 0x467866, WJ = 0xf4f8f0, CORD = 0x8a2428;
+  const SK = 0xe0b490, SK_D = 0xb68666;
+  body(v, { coat: IV, coatD: IV_D, trim: IN, trou: IN_L, sash: IN, sashD: IN_D, skirt: 'long', legs: 'boot', arms: 'wide', skin: SK, elite: false });
+  // Clear old hips/foreL/foreR to sculpt true flowing A-line bell robe & flared wide sleeves!
+  for (const [k, c] of [...v.cells]) if (c.part === 'hips' || c.part === 'foreL' || c.part === 'foreR' || c.part === 'chest' || c.part === 'spine') v.cells.delete(k);
+  // Graceful 3-tier A-line flared moonlight-ivory silk robe (hips: narrow cinched waist -> flaring smoothly to wide octagonal hem!)
+  cbox2(v, 'hips', -12, 1, -10, 11, 5, 9, IV, 3); cbox2(v, 'hips', -12, 1, -10, 11, 2, 9, IN, 3); cbox2(v, 'hips', -12, 3, -10, 11, 3, 9, IV_D, 3);
+  cbox2(v, 'hips', -10, 6, -8, 9, 13, 7, IV, 2); cbox2(v, 'hips', -10, 6, -8, 9, 6, 7, IV_D, 2);
+  cbox2(v, 'hips', -8, 14, -7, 7, 21, 6, IV, 2); cbox2(v, 'hips', -8, 14, -7, 7, 14, 6, IV_D, 2);
+  // Clean vertical silk drapery folds down front & back
+  for (const x of [-6, -2, 1, 5]) { B(v, 'hips', x, 4, 9, x, 5, 9, IV_D).box(x, 7, 7, x, 13, 7, IV_D).box(x, 15, 6, x, 20, 6, IV_D); }
+  for (const x of [-4, -1, 0, 3]) { B(v, 'hips', x, 4, 9, x, 5, 9, IV_L).box(x, 7, 7, x, 13, 7, IV_L).box(x, 15, 6, x, 20, 6, IV_L); }
+  for (const x of [-5, 0, 4]) { B(v, 'hips', x, 4, -10, x, 5, -10, IV_D).box(x, 7, -8, x, 13, -8, IV_D).box(x, 15, -7, x, 20, -7, IV_D); }
+  for (const [L, s] of SIDES) { const [a, b] = MX(s, 2, 5); B(v, 'foot' + L, a, 0, 9, b, 1, 10, IN_D).box(a, 1, 10, b, 1, 10, IN_L); }
+  // Clean ink-silk belt with restrained white-jade center clasp & twin celadon-jade pendants
+  cbox2(v, 'hips', -9, 22, -7, 8, 23, 6, IN, 2); cbox2(v, 'hips', -9, 23, -7, 8, 23, 6, IN_L, 2);
+  B(v, 'hips', -2, 22, 7, 1, 23, 7, G).box(-1, 22, 7, 0, 23, 7, WJ);
+  for (const px of [4, -7]) {
+    B(v, 'hips', px + 1, 19, 7, px + 1, 21, 7, CORD);
+    B(v, 'hips', px, 15, 7, px + 2, 18, 7, CJ).box(px, 15, 7, px + 2, 15, 7, CJ_D).box(px + 1, 16, 7, px + 1, 17, 7, WJ);
+    B(v, 'hips', px + 1, 11, 7, px + 1, 14, 7, WJ).box(px + 1, 9, 7, px + 1, 10, 7, CORD);
+  }
+  // Cinched waist (spine) + sloped broad ink-indigo brocade half-coat (chest) — restrained antique-gold border!
+  cbox2(v, 'spine', -8, 24, -6, 7, 29, 5, IN, 2); B(v, 'spine', -3, 24, 5, 2, 29, 5, IV_L).box(2, 24, 5, 2, 29, 5, G).box(-1, 24, 5, 0, 29, 5, IV_D);
+  cbox2(v, 'chest', -10, 30, -6, 9, 36, 6, IN, 2); cbox2(v, 'chest', -8, 37, -5, 7, 37, 4, IN_L, 2);
+  B(v, 'chest', -4, 30, 6, 3, 36, 6, IV_L).box(-3, 36, 5, 2, 37, 5, IV_L).box(2, 30, 6, 3, 36, 6, G).box(2, 30, 6, 2, 36, 6, GD).box(-1, 30, 6, 0, 35, 6, IV_D);
+  // Sloped brocade half-sleeves (armL/R) + TRUE bell-flared wide silk sleeves (foreL/R: narrower elbow -> wide flared hanging cuff!)
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 10, 15), outerX = s > 0 ? 15 : -16;
+    const [ea, eb] = MX(s, 10, 15), [wa, wb] = MX(s, 9, 17);
+    B(v, 'arm' + L, a, 30, -2, b, 37, 3, IN).box(a, 37, -2, b, 37, 3, IN_L).box(a, 30, -2, b, 30, 3, G);
+    B(v, 'arm' + L, outerX, 37, -2, outerX, 37, 3, null).box(outerX, 36, -2, outerX, 36, -2, null).box(outerX, 36, 3, outerX, 36, 3, null);
+    // Bell-flared wide silk sleeve: upper narrower at elbow (y=27..29), flaring generously downward & backward (y=21..26)!
+    cbox2(v, 'fore' + L, ea, 27, -3, eb, 29, 4, IV, 1);
+    cbox2(v, 'fore' + L, wa, 21, -5, wb, 26, 5, IV, 2);
+    cbox2(v, 'fore' + L, wa, 21, -5, wb, 22, 5, IN, 2);
+    B(v, 'fore' + L, wa + 1, 23, 5, wb - 1, 26, 5, IV_L).box(wa + 1, 23, -5, wb - 1, 26, -5, IV_D);
+  }
+  // Lean sculpted aristocratic scholar skull (narrowed -7..6, 2-cell corner bevels, tapered chin) + five-strand beard
+  B(v, 'neck', -2, 38, -2, 1, 39, 1, SK).box(-2, 38, -2, 1, 38, 1, SK_D);
+  cbox2(v, 'head', -7, 43, -7, 6, 53, 6, SK, 2);
+  cbox2(v, 'head', -6, 41, -6, 5, 42, 6, SK, 2);
+  cbox2(v, 'head', -4, 40, -5, 3, 40, 5, SK, 1);
+  v.paint(q => (q.y >= 45 && (q.z <= -4 || ((q.x <= -6 || q.x >= 5) && q.z <= 2)) && q.c === SK ? 0x1b181c : null), 'head');
+  v.part('head').symBox(2, 45, 6, 3, 46, 6, EYE).symBox(2, 47, 6, 4, 47, 6, 0x1b181c).box(-1, 44, 7, 0, 45, 7, SK_D);
+  const B_M = 0x1b181c, B_L = 0x34303a;
+  B(v, 'jaw', -4, 42, 5, 3, 42, 6, B_L).box(-5, 35, 6, -4, 41, 6, B_M).box(3, 35, 6, 4, 41, 6, B_M)
+    .box(-5, 39, 6, -4, 41, 6, B_L).box(3, 39, 6, 4, 41, 6, B_L)
+    .box(-2, 31, 6, 1, 41, 7, B_M).box(-1, 28, 6, 0, 30, 7, B_M).box(-1, 41, 7, 0, 41, 7, MOUTH);
   liangguan(v, false); fanAndBlade(v); return v;
 }
 

@@ -10,9 +10,9 @@ import { VoxChar, type Col } from '../../look/voxkit';
 import { CELL, type V } from '../../bestiary/kit';
 import { ROSTER, type ModelDef } from '../../bestiary/models';
 
-const Y = 0xe0b434, Y_L = 0xf0ca58, Y_D = 0xa8821c, GLOW = 0xffd84a, GLOW_D = 0xf0b030, GOLD = 0xe2b040, GOLD_D = 0xb08424;
-const SKIN = 0xcc9670, SKIN_D = 0x9c6c4c, HAIR = 0x201814, EYE = 0x140e0a, MOUTH = 0x4a2a1c, LINEN = 0x9a917e, LINEN_D = 0x76705e;
-const STRAW = 0xc4a05a, STRAW_D = 0x9a7a3e, INNER = 0xe6dfcc;
+const Y = 0xe4b230, Y_L = 0xf7d86c, Y_D = 0x9c6c16, GLOW = 0xffd84a, GLOW_D = 0xf0b030, GOLD = 0xe4b440, GOLD_D = 0xa67a1e;
+const SKIN = 0xd2966e, SKIN_D = 0x9e6848, HAIR = 0x221814, EYE = 0x140e0a, MOUTH = 0x4e2a1c, LINEN = 0xb8ae96, LINEN_D = 0x7a6e5a;
+const STRAW = 0xd2ad64, STRAW_D = 0x927034, INNER = 0xebe2ce;
 
 /** one fine cell = 3.5 cm (half a scene cell: a scene block is exactly 2 × 2 × 2 of these) */
 const fine = () => new VoxChar(CELL / 2);
@@ -84,13 +84,27 @@ function hair(v: V, o: { y: number; back: number; side: number; front: number; c
  * in — the big yellow square the top-down camera reads), a knot at the back, two tails on joints hanging from under the knot a cell
  * behind the hair, one cell thin (elite: glowing). Head footprint x0..x1 × z0..z1, band rows yb..yt; the tail joints sit where the 7 cm ones did (x ∓2, z0 − 5).
  */
+/** a box with its four vertical edges chamfered by r cells (clean designer-toy rounded planes, zero bumpy stair-steps) */
+function cbox2(v: V, part: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: Col, r = 2, g = 0) {
+  v.part(part);
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const ex = Math.min(x - x0, x1 - x), ez = Math.min(z - z0, z1 - z);
+    if (ex + ez < r) continue;
+    for (let y = y0; y <= y1; y++) v.set(x, y, z, c, g);
+  }
+  return v;
+}
 function turban(v: V, o: { x0: number; x1: number; z0: number; z1: number; yb: number; yt: number; tails: [number[], number[]]; glow: boolean }) {
   const { x0, x1, z0, z1, yb, yt } = o;
-  cbox(v, 'head', x0 - 1, yb, z0 - 1, x1 + 1, yt, z1 + 1, Y); B(v, 'head', x0 - 1, yb, z0 - 1, x1 + 1, yb, z1 + 1, Y_D);
-  for (const [x, z] of [[x0 - 1, z0 - 1], [x1 + 1, z0 - 1], [x0 - 1, z1 + 1], [x1 + 1, z1 + 1]]) v.box(x, yb, z, x, yt, z, null);
-  cbox(v, 'head', x0, yt + 1, z0, x1, yt + 1, z1, Y); cbox(v, 'head', x0 + 1, yt + 2, z0 + 1, x1 - 1, yt + 2, z1 - 1, Y_L);
-  // the knot: a block one cell proud of the band at the back, a darker tuck across it
-  B(v, 'head', -2, yb - 1, z0 - 2, 1, yt, z0 - 2, Y).box(-2, yb + 1, z0 - 2, 1, yb + 1, z0 - 2, Y_D).box(-2, yb - 1, z0 - 1, 1, yb - 1, z0 - 1, Y);
+  cbox2(v, 'head', x0 - 1, yb, z0 - 1, x1 + 1, yt, z1 + 1, Y, 2);
+  cbox2(v, 'head', x0 - 1, yb, z0 - 1, x1 + 1, yb, z1 + 1, Y_D, 2);
+  cbox2(v, 'head', x0 - 1, yt, z0 - 1, x1 + 1, yt, z1 + 1, Y_L, 2);
+  // Subtle front cloth fold tuck across the brow
+  B(v, 'head', -3, yb + 1, z1 + 1, 2, yt - 1, z1 + 1, Y_L).box(-3, yb + 1, z1 + 1, 2, yb + 1, z1 + 1, Y_D);
+  cbox2(v, 'head', x0, yt + 1, z0, x1, yt + 1, z1, Y, 2); B(v, 'head', x0 + 2, yt + 1, -1, x1 - 2, yt + 1, 0, Y_D);
+  cbox2(v, 'head', x0 + 1, yt + 2, z0 + 1, x1 - 1, yt + 2, z1 - 1, Y_L, 2);
+  // the knot: a layered block one cell proud of the band at the back
+  B(v, 'head', -2, yb - 1, z0 - 2, 1, yt, z0 - 2, Y).box(-2, yt, z0 - 2, 1, yt, z0 - 2, Y_L).box(-2, yb + 1, z0 - 2, 1, yb + 1, z0 - 2, Y_D).box(-2, yb - 1, z0 - 1, 1, yb - 1, z0 - 1, Y_D);
   const zt = z0 - 1, g = o.glow ? 1 : 0, body = o.glow ? GLOW : Y, tip = o.glow ? GLOW_D : Y_D;
   const chain = (name: string, bx: number, xa: number, xb: number, lens: number[]) => {
     let y = yb, parent = 'head';
@@ -98,6 +112,7 @@ function turban(v: V, o: { x0: number; x1: number; z0: number; z1: number; yb: n
       const bn = `${name}${i + 1}`, lo = y - L, hi = i === 0 ? yb - 2 : y - 1;
       v.bone(bn, parent, bx, y, z0 - 5);
       B(v, bn, xa, lo, zt, xb, hi, zt, body, g);
+      if (!o.glow) B(v, bn, xa, lo + 1, zt, xa, hi, zt, Y_L, 0);
       if (i === lens.length - 1) B(v, bn, xa, lo, zt, xb, lo, zt, tip, g);
       parent = bn; y -= L;
     });
@@ -109,39 +124,73 @@ const TAILS = (elite: boolean): [number[], number[]] => (elite ? [[8, 8, 6], [8,
 
 // ------------------------------------------------------------------ 黄巾刀手 / 黄巾弓手
 function soldier(elite: boolean, bow: boolean): V {
-  const v = fine(), JK = bow ? 0x5c6838 : 0x7a5636, JK_D = bow ? 0x404a24 : 0x543a22, TROU = bow ? 0x4a3a2a : 0x2e3444;
-  const SASH = elite ? GOLD : 0x3a2a20, SASH_D = elite ? GOLD_D : 0x261a12, TRIM = elite ? GOLD : JK_D;
+  const v = fine(), JK = bow ? 0x5c6838 : 0x7e5436, JK_D = bow ? 0x404a24 : 0x4c2e1c, JK_L = bow ? 0x728048 : 0xa4744e;
+  const TROU = bow ? 0x4a3a2a : 0x2a3448, LEA = 0x3e322a, LEA_L = 0x5a483c, LEA_D = 0x281f1a;
+  const BRZ = elite ? GOLD : 0xc8983c, BRZ_L = 0xf2d274, BRZ_D = 0x7e5c20;
+  const SASH = elite ? GOLD : 0x36261e, SASH_L = elite ? BRZ_L : 0x523c2e, SASH_D = elite ? GOLD_D : 0x221712, TRIM = elite ? GOLD : JK_D;
   skel(v, { hip: 20, spine: 24, chest: 30, neck: 38, head: 40, jaw: [44, 4], hat: 54, cape: [36, -6], sh: [13, 38, 1], fore: 30, hand: 22,
     weapon: bow ? [-13, 20, 1] : [-13, 19, 1], offhand: bow ? [13, 19, 1] : [13, 20, 1], leg: 5, knee: 10 });
   sandalLegs(v, { x0: 2, x1: 7, z0: -2, z1: 3, knee: 10, hip: 20, trou: TROU, wrap: true, toe: 5 });
-  // the short jacket's skirt on the thighs (each thigh carries its half, so a stride opens it), its hem one row darker
-  for (const [L, s] of SIDES) { const [a, b] = MX(s, 0, 8); B(v, 'leg' + L, a, 14, -5, b, 19, 5, JK).box(a, 14, -5, b, 14, 5, TRIM); }
-  // hips and the sash (two rows, one cell proud of the waist), its knot and two short tails hanging in front of the left thigh
-  cbox(v, 'hips', -8, 20, -6, 7, 21, 5, JK); cbox(v, 'hips', -9, 22, -7, 8, 23, 6, SASH);
-  B(v, 'hips', 3, 21, 7, 5, 23, 7, SASH).box(3, 21, 6, 5, 21, 6, SASH).box(4, 16, 6, 5, 20, 6, SASH).box(4, 16, 6, 5, 16, 6, SASH_D);
-  // waist and chest (tapered shoulder top line + proud crossed lapel fold), a short neck
-  const JK_L = bow ? 0x728048 : 0x926b46;
-  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, JK); cbox(v, 'chest', -10, 30, -6, 9, 36, 5, JK); cbox(v, 'chest', -9, 37, -5, 8, 37, 4, JK_L);
+  // the short jacket's skirt on the thighs: flared A-line hem (!bow) + clean layered side hip guard
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 0, 8), [fa, fb] = MX(s, 0, 9), [oa, ob] = MX(s, 7, 8), [pa, pb] = MX(s, 4, 5);
+    B(v, 'leg' + L, a, 16, -5, b, 19, 5, JK);
+    B(v, 'leg' + L, bow ? a : fa, 14, -5, bow ? b : fb, 15, 5, JK).box(bow ? a : fa, 14, -5, bow ? b : fb, 14, 5, TRIM);
+    if (!bow) {
+      B(v, 'leg' + L, pa, 16, 5, pb, 19, 5, JK_L);
+      B(v, 'leg' + L, oa, 15, -3, ob, 19, 3, LEA).box(oa, 19, -3, ob, 19, 3, LEA_L).box(oa, 15, -3, ob, 15, 3, LEA_D);
+    }
+  }
+  // hips & cinched waist (V-taper silhouette!): leather sash with restrained single bronze clasp & simple dark hip pouch
+  cbox(v, 'hips', -8, 20, -6, 7, 21, 5, JK); cbox2(v, 'hips', -9, 22, -7, 8, 23, 6, SASH, 2);
+  cbox2(v, 'hips', -9, 23, -7, 8, 23, 6, SASH_L, 2);
+  if (!bow) {
+    B(v, 'hips', -2, 22, 7, 1, 23, 7, BRZ).box(-1, 23, 7, 0, 23, 7, BRZ_L);
+    B(v, 'hips', -10, 16, -2, -9, 20, 2, LEA).box(-10, 20, -2, -9, 20, 2, LEA_L).box(-10, 16, -2, -9, 16, 2, LEA_D);
+  }
+  B(v, 'hips', 3, 21, 7, 5, 23, 7, SASH).box(3, 21, 6, 5, 21, 6, SASH_D).box(4, 16, 6, 5, 20, 6, SASH).box(4, 17, 6, 4, 20, 6, SASH_L).box(4, 16, 6, 5, 16, 6, SASH_D);
+  // V-taper waist (slimmed spine) & sculpted broad chest with sloped shoulder contour (flush at z <= 5 for Box3 safety!)
+  cbox2(v, 'spine', bow ? -8 : -7, 24, -5, bow ? 7 : 6, 29, 5, JK, bow ? 1 : 2);
+  cbox2(v, 'chest', -10, 30, -6, 9, 36, 5, JK, bow ? 1 : 2);
+  cbox2(v, 'chest', -8, 37, -5, 7, 37, 4, JK_L, 2);
   B(v, 'neck', -2, 38, -2, 1, 39, 1, SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, SKIN_D);
-  // 交领: a dark collar band round the neck on the shoulders, the pale inner collar at the throat, the outer edge straight down to the sash
+  // 交领: dark collar band round the neck on the shoulders, pale inner collar at the throat, outer lapel down to the sash
   B(v, 'chest', -4, 37, -4, 3, 37, 3, TRIM);
   B(v, 'chest', -4, 36, 4, 1, 37, 5, INNER).box(2, 30, 5, 3, 37, 5, TRIM).box(2, 37, 4, 3, 37, 5, TRIM); B(v, 'spine', 2, 24, 5, 3, 29, 5, TRIM);
-  // arms: the jacket sleeve with a darker hem; bare forearms with a linen wrap at the wrist, a cell in from the sleeve on both sides (the
-  // elbow turns about x: no face of the forearm may share a plane with the sleeve's)
-  for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 10, 15), [fa, fb] = MX(s, 11, 14);
-    B(v, 'arm' + L, a, 30, -2, b, 37, 3, JK).box(a, 30, -2, b, 30, 3, JK_D);
-    B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, SKIN).box(fa, 22, -2, fb, 23, 2, LINEN);
+  if (!bow) {
+    // Clean, bold charcoal-leather sleeveless vest (裲裆) — zero noisy studs or busy yellow stripes!
+    B(v, 'chest', -8, 30, 5, -5, 36, 5, LEA).box(-8, 36, 5, -5, 36, 5, LEA_L).box(-8, 30, 5, -5, 30, 5, LEA_D);
+    B(v, 'chest', 4, 30, 5, 7, 36, 5, LEA).box(4, 36, 5, 7, 36, 5, LEA_L).box(4, 30, 5, 7, 30, 5, LEA_D);
+    B(v, 'chest', -7, 37, -4, -5, 37, 4, LEA_L).box(4, 37, -4, 6, 37, 4, LEA_L);
+    B(v, 'chest', -8, 31, -6, 7, 35, -6, LEA).box(-8, 35, -6, 7, 35, -6, LEA_L).box(-8, 31, -6, 7, 31, -6, LEA_D);
+    B(v, 'chest', -8, 32, 5, 7, 33, 5, LEA_D);
+    B(v, 'spine', -6, 24, 5, -5, 29, 5, LEA).box(4, 24, 5, 5, 29, 5, LEA).box(-6, 25, -5, 5, 28, -5, LEA_D);
   }
-  // the head (16 × 14 × 16), corner columns cut; hair at the back and sides; the face
-  cbox(v, 'head', -8, 40, -8, 7, 53, 7, SKIN);
+  // arms: naturally sloped muscular shoulders (chamfered outer top edge!) + clean folded sleeve & wrapped forearm
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 10, 15), [fa, fb] = MX(s, 11, 14), [sa, sb] = MX(s, 12, 14), outerX = s > 0 ? 15 : -16;
+    B(v, 'arm' + L, a, 30, -2, b, 37, 3, JK).box(a, 37, -2, b, 37, 3, JK_L).box(a, 30, -2, b, 30, 3, JK_D);
+    if (!bow) {
+      B(v, 'arm' + L, outerX, 37, -2, outerX, 37, 3, null);                      // sloped natural shoulder line!
+      B(v, 'arm' + L, outerX, 36, -2, outerX, 36, -2, null).box(outerX, 36, 3, outerX, 36, 3, null);
+      B(v, 'arm' + L, sa, 34, -2, sb, 37, 3, LEA).box(sa, 37, -2, sb, 37, 3, LEA_L).box(outerX, 34, -1, outerX, 36, 2, LEA);
+    }
+    B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, SKIN).box(fa, 22, -2, fb, 25, 2, LINEN).box(fa, 22, -2, fb, 22, 2, LINEN_D).box(fa, 24, -2, fb, 24, 2, LINEN_D);
+    if (!bow) B(v, 'fore' + L, fa, 25, -2, fb, 25, 2, LEA);
+  }
+  // sculpted rounded-bevel head (2-cell vertical corner chamfers on !bow -> breaks the flat brick head!) + tapered jaw
+  cbox2(v, 'head', -8, 42, -8, 7, 53, 7, SKIN, bow ? 1 : 2);
+  cbox2(v, 'head', bow ? -8 : -7, 40, bow ? -8 : -7, bow ? 7 : 6, 41, 7, SKIN, bow ? 1 : 2);
   hair(v, { y: 44, back: -5, side: 6, front: 3 });
   face(v, { F: 7, eyes: [2, 3], eyeY: 44, brows: [2, 5], browY: 46, nose: [-1, 0], noseY: [43, 44], mouth: bow ? [-2, 1, 41] : undefined });
   if (!bow) {
-    // a full black beard: from the sideburns round the jaw, hanging below the chin in two tiers; a moustache over the mouth
-    const BD = 0x2a1c14;
-    v.paint(q => (q.y <= 44 && q.y >= 40 && (q.x <= -7 || q.x >= 6) && q.z >= 0 ? BD : null), 'head');
-    B(v, 'jaw', -7, 38, 6, 6, 42, 8, BD).box(-5, 35, 6, 4, 37, 8, BD).box(-2, 41, 8, 1, 41, 8, MOUTH);
+    v.part('head').symBox(3, 43, 7, 4, 43, 7, 0xdfa67e);
+    // sculpted tapered two-tone full beard (chamfered sides, bold tapered chin silhouette)
+    const BD = 0x261a14, BD_L = 0x3a281e, BD_D = 0x160e0a;
+    v.paint(q => (q.y <= 44 && q.y >= 40 && (q.x <= -6 || q.x >= 5) && q.z >= 0 ? BD : null), 'head');
+    B(v, 'jaw', -6, 38, 6, 5, 42, 8, BD).box(-5, 42, 7, 4, 42, 8, BD_L)
+      .box(-4, 36, 6, 3, 37, 8, BD).box(-3, 35, 6, 2, 35, 8, BD_D)
+      .box(-6, 38, 8, -6, 38, 8, null).box(5, 38, 8, 5, 38, 8, null).box(-2, 41, 8, 1, 41, 8, MOUTH);
   }
   turban(v, { x0: -8, x1: 7, z0: -8, z1: 7, yb: 50, yt: 53, tails: TAILS(elite), glow: elite });
   if (bow) {
@@ -162,16 +211,15 @@ function soldier(elite: boolean, bow: boolean): V {
   } else {
     // the left hand: open, small, hanging relaxed under the wrist
     B(v, 'handL', 12, 17, -1, 14, 21, 2, SKIN).box(14, 17, -1, 14, 19, 2, SKIN_D);
-    // 環首刀: the right fist round the grip, the ring pommel (a square outline one cell thick) behind it, a small guard, the blade
+    // 環首刀: sculpted antique-bronze ring pommel, two-tone leather grip, bronze-rimmed guard, 3-tone forged blade
     B(v, 'handR', -15, 17, -1, -13, 21, 2, SKIN).box(-15, 17, -1, -15, 20, 2, SKIN_D).box(-14, 18, -1, -13, 19, 2, null);
-    const RING = elite ? GOLD : 0x9a7a3a;
-    B(v, 'weapon', -14, 18, -3, -13, 19, 3, 0x2a1e18).box(-14, 18, -1, -13, 19, -1, 0x3a2a20);
-    B(v, 'weapon', -14, 17, -8, -13, 20, -4, RING).box(-14, 18, -7, -13, 19, -5, null);
-    B(v, 'weapon', -14, 16, 4, -13, 21, 4, 0x5a4a3a);
-    if (elite) B(v, 'weapon', -14, 12, -7, -13, 16, -6, 0xc8302a).box(-14, 12, -7, -13, 12, -6, 0x8a1e1a);
-    // the blade (its own joint, so it can be hidden while sheathed): one cell thick, two edge rows and the back, a chisel tip
+    B(v, 'weapon', -14, 18, -3, -13, 19, 3, 0x261a14).box(-14, 18, -1, -13, 19, -1, 0x483424).box(-14, 18, 2, -13, 19, 2, 0x483424);
+    B(v, 'weapon', -14, 17, -8, -13, 20, -4, BRZ).box(-14, 20, -8, -13, 20, -4, BRZ_L).box(-14, 17, -8, -13, 17, -4, BRZ_D).box(-14, 18, -7, -13, 19, -5, null);
+    B(v, 'weapon', -14, 16, 4, -13, 21, 4, LEA_L).box(-14, 21, 4, -13, 21, 4, BRZ_L).box(-14, 16, 4, -13, 16, 4, BRZ_D);
+    if (elite) B(v, 'weapon', -14, 12, -7, -13, 16, -6, 0xd4382c).box(-14, 15, -7, -13, 16, -6, 0xee5440).box(-14, 12, -7, -13, 12, -6, 0x8a1e1a);
+    // the blade (its own joint, so it can be hidden while sheathed): 3-tone forged cold steel (dark spine, mid fuller, bright edge + tip)
     v.bone('blade', 'weapon', -13, 19, 6);
-    B(v, 'blade', -14, 17, 5, -14, 19, 5, 0x5a4a3a).box(-14, 17, 6, -14, 18, 29, 0xe8ecf2).box(-14, 19, 6, -14, 19, 27, 0x8a92a0);
+    B(v, 'blade', -14, 17, 5, -14, 19, 5, BRZ).box(-14, 17, 6, -14, 17, 29, 0xf6faff).box(-14, 18, 6, -14, 18, 29, 0xc2ccd8).box(-14, 18, 27, -14, 18, 29, 0xf6faff).box(-14, 19, 6, -14, 19, 27, 0x545e6e);
   }
   return v;
 }

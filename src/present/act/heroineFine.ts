@@ -16,6 +16,16 @@ const C = {
 
 /** v.box for one part */
 const B = (v: VoxChar, part: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: Col | null) => v.part(part).box(x0, y0, z0, x1, y1, z1, c);
+/** chamfered box (r cells cut on the 4 vertical corners — clean rounded planes, zero bumpy stair-steps) */
+function CBox(v: VoxChar, part: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: Col, r = 1) {
+  v.part(part);
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const ex = Math.min(x - x0, x1 - x), ez = Math.min(z - z0, z1 - z);
+    if (ex + ez < r) continue;
+    for (let y = y0; y <= y1; y++) v.set(x, y, z, c);
+  }
+  return v;
+}
 
 /** the palette a look dresses the shared body in */
 type Pal = { [K in keyof typeof C]: number };
@@ -147,34 +157,78 @@ export function buildWhiteFine(): VoxChar {
 // the 7 cm 斗笠's dress at 3.5 cm: slate robe, linen forearms with leather bracers, linen leg wraps, straw-soled sandals, a red cord at the
 // sash, a black-lacquer scabbard at the left hip, black hair under the hat, the white blindfold and its tails; the straw hat as big flat
 // tiers (a rounded square of three steps for the brim, never a stepped diagonal edge), its outer rim a shade darker
-const HAT = { ...C, ROBE: 0x3c4654, ROBE_L: 0x5a6678, ROBE_D: 0x272e38, INNER: 0xe8e2d4, SASH: 0x1e1a1c, SASH_L: 0x34303a, WRAP: 0x9c9486, WRAP_D: 0x6e685e,
-  SKIN: 0xd9a883, SKIN_D: 0xb48a6a, HAIR: 0x1e1c22, HAIR_D: 0x2e2c34, TROU: 0x23252c, BOOT: 0x5a3c28, BOOT_L: 0x6e4c34, RED: 0xb8302a, RED_D: 0x7a1e1a };
-const STRAW = 0xc9a457, STRAW_D = 0x8e6e34, STRAW_DD = 0x6b5022, STRAW_L = 0xe2c078, BAND = 0xeee8da, BAND_D = 0xb8b0a0, LEATH = 0x5a3c28, LACQ = 0x1e1a1c, BRONZE = 0xb8893a;
+const HAT = { ...C, ROBE: 0x364254, ROBE_L: 0x52647c, ROBE_D: 0x222a36, INNER: 0xebe4d4, SASH: 0x1b191e, SASH_L: 0x32303c, WRAP: 0xa49b8a, WRAP_D: 0x6e665a,
+  SKIN: 0xe4bca0, SKIN_D: 0xbe9274, HAIR: 0xeeeef6, HAIR_L: 0xfafaff, HAIR_D: 0xbac0d6, TROU: 0x202430, BOOT: 0x543826, BOOT_L: 0x6e4c36, RED: 0xc43028, RED_D: 0x7e1c20 };
+const STRAW = 0xcfa85a, STRAW_D = 0x8e6b30, STRAW_DD = 0x63481e, STRAW_L = 0xe8c87e, RED_L = 0xde4a3a, LEATH = 0x523624, LACQ = 0x1a181e, BRONZE = 0xb8893a, BRONZE_L = 0xe2ba64;
 export function buildHatFine(): VoxChar {
   const v = new VoxChar(CELL / 2), P = HAT as unknown as Pal;
   skeleton(v, 'knot'); legs(v, P, { sole: STRAW_D, shinTop: 11 }); torso(v, P);
+  // Form-First body upgrades matching 白发: sloped shoulders, A-line flared skirt hem, sleek 3-row neck, restrained martial finish
+  B(v, 'chest', -7, 37, -4, -7, 37, 3, null); B(v, 'chest', 6, 37, -4, 6, 37, 3, null);
+  B(v, 'chest', -6, 37, -4, -6, 37, -4, null); B(v, 'chest', 5, 37, -4, 5, 37, -4, null);
+  B(v, 'chest', -6, 37, 3, -6, 37, 3, null); B(v, 'chest', 5, 37, 3, 5, 37, 3, null);
+  B(v, 'legL', 6, 15, -2, 6, 17, 1, P.ROBE); B(v, 'legL', 6, 15, -2, 6, 15, 1, P.ROBE_D);
+  B(v, 'legR', -7, 15, -2, -7, 17, 1, P.ROBE); B(v, 'legR', -7, 15, -2, -7, 15, 1, P.ROBE_D);
+  // Short slender feminine neck (y=38..40, matching 白发)
+  B(v, 'neck', -2, 41, -2, 1, 41, 1, null);
   // the red cord hanging from the sash, and the black-lacquer scabbard at the left hip, lying back along it with bronze fittings
   B(v, 'hips', 2, 18, 4, 2, 25, 4, P.RED); B(v, 'hips', 3, 22, 4, 3, 25, 4, P.RED);
-  B(v, 'hips', 6, 23, -18, 7, 24, 1, LACQ); B(v, 'hips', 6, 23, 1, 7, 24, 1, BRONZE); B(v, 'hips', 6, 23, -8, 7, 24, -7, BRONZE); B(v, 'hips', 6, 23, -18, 7, 24, -18, BRONZE);
+  B(v, 'hips', 6, 23, -18, 7, 24, 1, LACQ); B(v, 'hips', 6, 23, 1, 7, 24, 1, BRONZE); B(v, 'hips', 6, 24, 1, 7, 24, 1, BRONZE_L);
+  B(v, 'hips', 6, 23, -8, 7, 24, -7, BRONZE); B(v, 'hips', 6, 23, -18, 7, 24, -18, BRONZE);
   arms(v, P, { armR: P.ROBE, foreL: P.WRAP, cuffL: P.WRAP });
-  // linen forearms with leather bracers at the wrists
-  B(v, 'foreR', -9, 22, -2, -7, 29, 0, P.WRAP); B(v, 'foreR', -9, 22, -2, -7, 25, 0, LEATH); B(v, 'foreR', -9, 24, -2, -7, 24, 0, 0x3e281a);
-  B(v, 'foreL', 6, 22, -2, 9, 23, 1, null); B(v, 'foreL', 6, 22, -2, 8, 25, 0, LEATH); B(v, 'foreL', 6, 24, -2, 8, 24, 0, 0x3e281a);
+  // Sloped outer shoulder caps on both arms
+  B(v, 'armL', 9, 36, -2, 9, 36, 1, null); B(v, 'armR', -10, 36, -2, -10, 36, 1, null);
+  B(v, 'armR', -10, 35, -2, -7, 35, 1, P.ROBE_L); B(v, 'armR', -9, 36, -2, -7, 36, 1, P.ROBE_L);
+  // linen forearms with layered leather bracers at the wrists
+  B(v, 'foreR', -9, 22, -2, -7, 29, 0, P.WRAP); B(v, 'foreR', -9, 27, -2, -7, 27, 0, P.WRAP_D);
+  B(v, 'foreR', -9, 22, -2, -7, 25, 0, LEATH); B(v, 'foreR', -9, 24, -2, -7, 24, 0, 0x362216); B(v, 'foreR', -9, 25, -2, -7, 25, 0, 0x6c4a32);
+  B(v, 'foreL', 6, 22, -2, 9, 23, 1, null); B(v, 'foreL', 6, 27, -2, 8, 27, 0, P.WRAP_D);
+  B(v, 'foreL', 6, 22, -2, 8, 25, 0, LEATH); B(v, 'foreL', 6, 24, -2, 8, 24, 0, 0x362216); B(v, 'foreL', 6, 25, -2, 8, 25, 0, 0x6c4a32);
   sword(v, P, BRONZE, LEATH, 0x4a3020);
-  // the white blindfold (one band, its knot and two tails), black hair at the back and under the hat, a low knot at the nape
-  skull(v, P, BAND, BAND_D, false);
-  v.paint(c => (c.part === 'head' && c.c === P.SKIN && (c.y >= 52 || (c.z <= -4 && c.y >= 44)) ? P.HAIR : null));
-  B(v, 'head', -5, 44, -7, 4, 51, -7, P.HAIR); B(v, 'head', -6, 47, -7, 5, 51, -7, BAND); B(v, 'head', -2, 47, -8, 1, 52, -8, BAND);
-  B(v, 'head', -2, 41, -9, 1, 46, -7, P.HAIR);
-  tails(v, BAND, BAND_D, 'knot');
-  // the hat: dark woven underside ring for facial shadow, two-cell brim, three-tier conical crown, dark wood finial
+  // 3-tone cold forged steel blade upgrade
+  B(v, 'blade', -8, 17, 6, -8, 17, 37, 0xf6faff); B(v, 'blade', -8, 18, 6, -8, 18, 37, 0xbecad8); B(v, 'blade', -8, 18, 35, -8, 18, 37, 0xf6faff); B(v, 'blade', -8, 19, 6, -8, 19, 35, 0x525c6e);
+  // Sculpted Form-First head: white hair + cinnabar red blindfold & ribbons (unified protagonist identity with 白发!)
+  CBox(v, 'head', -4, 41, -3, 3, 41, 4, P.SKIN, 1);
+  CBox(v, 'head', -5, 42, -4, 4, 42, 5, P.SKIN, 2);
+  CBox(v, 'head', -6, 43, -5, 5, 45, 5, P.SKIN, 2);
+  for (const y of [43, 44, 45]) CBox(v, 'head', -6, y, -6, 5, y, -3, P.HAIR, 2);
+  B(v, 'head', -4, 42, -5, 3, 42, -4, P.HAIR_D);
+  CBox(v, 'head', -6, 46, -6, 5, 51, 5, P.SKIN, 2);
+  CBox(v, 'head', -6, 46, -6, 5, 51, -3, P.HAIR, 2);
+  // 3D beveled wrap-around cinnabar red blindfold (y=46..49) + back knot
+  v.part('head');
+  for (const y of [46, 47, 48, 49]) {
+    for (let x = -7; x <= 6; x++) for (let z = -7; z <= 6; z++) {
+      const ex = Math.min(x - (-7), 6 - x), ez = Math.min(z - (-7), 6 - z);
+      if (ex + ez < 3) continue;
+      const inX = Math.min(x - (-6), 5 - x), inZ = Math.min(z - (-6), 5 - z);
+      if (x >= -6 && x <= 5 && z >= -6 && z <= 5 && (inX + inZ >= 2)) continue;
+      v.set(x, y, z, y === 49 && z >= 2 ? RED_L : y === 46 ? P.RED_D : P.RED);
+    }
+  }
+  B(v, 'head', -2, 46, -8, 1, 50, -8, P.RED); B(v, 'head', -2, 50, -8, 1, 50, -8, RED_L);
+  // White hair under the bamboo hat: seamlessly integrated center-parted 八字 curtain bangs + single clean side-locks + low bun
+  CBox(v, 'head', -7, 50, -7, 6, 52, 6, P.HAIR, 3);
+  B(v, 'head', -2, 50, 6, 1, 50, 6, null);
+  for (const s of [-1, 1] as const) {
+    const rx = (n: number) => (s > 0 ? n : -1 - n);
+    const ox = s > 0 ? 6 : -7;
+    v.part('head').set(rx(3), 50, 6, P.HAIR_L).set(rx(3), 49, 6, P.HAIR).set(rx(4), 49, 5, P.HAIR).set(rx(4), 48, 5, P.HAIR);
+    B(v, 'head', ox, 42, 2, ox, 50, 3, P.HAIR);
+    B(v, 'head', ox, 40, 3, ox, 41, 3, P.HAIR);
+    B(v, 'head', ox, 38, 3, ox, 39, 3, P.HAIR_D);
+  }
+  CBox(v, 'head', -3, 40, -9, 2, 45, -7, P.HAIR, 1); B(v, 'head', -2, 40, -9, 1, 41, -9, P.HAIR_D); B(v, 'head', -2, 45, -8, 1, 45, -7, P.RED);
+  tails(v, P.RED, P.RED_D, 'knot');
+  // the 斗笠: seated cleanly onto y=50..51 skull (zero gap!), dark woven underside shadow ring, wide 3-step curved brim, tapered bamboo crown & finial
   const brim = (y0: number, y1: number, c: number) => { B(v, 'hat', -18, y0, -12, 17, y1, 11, c); B(v, 'hat', -15, y0, -15, 14, y1, 14, c); B(v, 'hat', -12, y0, -18, 11, y1, 17, c); };
-  B(v, 'hat', -14, 51, -10, 13, 51, 9, STRAW_DD); B(v, 'hat', -10, 51, -14, 9, 51, 13, STRAW_DD);
-  brim(52, 53, STRAW);
-  v.paint(c => (c.part === 'hat' && c.y === 52 && (!v.get(c.x + 1, 52, c.z) || !v.get(c.x - 1, 52, c.z) || !v.get(c.x, 52, c.z + 1) || !v.get(c.x, 52, c.z - 1)) ? STRAW_D : null));
-  B(v, 'hat', -10, 54, -7, 9, 55, 6, STRAW); B(v, 'hat', -7, 54, -10, 6, 55, 9, STRAW);
-  B(v, 'hat', -6, 56, -5, 5, 57, 4, STRAW_L); B(v, 'hat', -5, 56, -6, 4, 57, 5, STRAW_L);
-  B(v, 'hat', -3, 58, -3, 2, 59, 2, STRAW_L); B(v, 'hat', -1, 60, -1, 0, 60, 0, 0x3e3228);
+  B(v, 'hat', -14, 50, -10, 13, 50, 9, STRAW_DD); B(v, 'hat', -10, 50, -14, 9, 50, 13, STRAW_DD);
+  brim(51, 52, STRAW);
+  v.paint(c => (c.part === 'hat' && c.y === 51 && (!v.get(c.x + 1, 51, c.z) || !v.get(c.x - 1, 51, c.z) || !v.get(c.x, 51, c.z + 1) || !v.get(c.x, 51, c.z - 1)) ? STRAW_D : null));
+  B(v, 'hat', -11, 53, -8, 10, 54, 7, STRAW); B(v, 'hat', -8, 53, -11, 7, 54, 10, STRAW);
+  B(v, 'hat', -11, 53, -8, 10, 53, 7, STRAW_D);
+  B(v, 'hat', -7, 55, -6, 6, 56, 5, STRAW_L); B(v, 'hat', -6, 55, -7, 5, 56, 6, STRAW_L);
+  B(v, 'hat', -4, 57, -4, 3, 58, 3, STRAW_L); B(v, 'hat', -1, 59, -1, 0, 59, 0, 0x3e3228);
   return v;
 }
 
