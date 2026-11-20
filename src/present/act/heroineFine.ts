@@ -40,7 +40,11 @@ function skeleton(v: VoxChar, ribbons: 'tie' | 'knot') {
     .bone('legL', 'hips', 4, 22, 0).bone('shinL', 'legL', 4, 12, 0).bone('footL', 'shinL', 4, 4, 0)
     .bone('legR', 'hips', -4, 22, 0).bone('shinR', 'legR', -4, 12, 0).bone('footR', 'shinR', -4, 4, 0)
     .bone('hrA1', 'head', 0, 57, -7).bone('hrA2', 'hrA1', 0, 45, -7).bone('hrA3', 'hrA2', 0, 35, -7)
-    .bone('blade', 'weapon', -7, 19, 6);
+    .bone('blade', 'weapon', -7, 19, 6)
+    .bone('swTassel', 'weapon', -7.5, 17, -5.5)
+    .bone('sashT', 'hips', 2.5, 25, 4)
+    .bone('hipSlv1', 'hips', -5, 25, -5.5).bone('hipSlv2', 'hipSlv1', -5, 21, -5.5).bone('hipSlv3', 'hipSlv2', -5, 17, -5.5)
+    .bone('hairL', 'head', 6.5, 50, 4.5).bone('hairR', 'head', -7.5, 50, 4.5);
   // the two long ribbons: from the hair tie's bow either side of the ponytail (白发), or from the blindfold's knot (斗笠) — act-23 (user:
   // 「主角的长红飘带，怎么飞到头发后面去了，也没贴着头绳」: they hung from the blindfold a cell behind the ponytail, floating)
   if (ribbons === 'tie') v.bone('bfA1', 'head', 4, 55, -10.5).bone('bfA2', 'bfA1', 4, 44, -10.5).bone('bfA3', 'bfA2', 4, 33, -10.5)
@@ -90,7 +94,7 @@ function sword(v: VoxChar, P: Pal, ring: number, grip: number, gripL: number) {
   B(v, 'handR', -8, 18, -2, -7, 19, 1, null);
   B(v, 'weapon', -8, 18, -3, -7, 19, 3, grip); B(v, 'weapon', -8, 18, -1, -7, 19, -1, gripL);
   B(v, 'weapon', -8, 17, -7, -7, 20, -4, ring); B(v, 'weapon', -8, 18, -6, -7, 19, -5, null);
-  B(v, 'weapon', -8, 12, -6, -7, 16, -5, P.RED); B(v, 'weapon', -8, 12, -6, -7, 12, -5, P.RED_D);
+  B(v, 'swTassel', -8, 12, -6, -7, 16, -5, P.RED); B(v, 'swTassel', -8, 12, -6, -7, 12, -5, P.RED_D);
   B(v, 'weapon', -8, 17, 4, -7, 20, 4, ring);
   B(v, 'blade', -8, 17, 6, -8, 18, 37, P.EDGE); B(v, 'blade', -8, 19, 6, -8, 19, 35, P.STEEL); B(v, 'blade', -8, 17, 5, -7, 19, 5, ring);
 }
@@ -121,9 +125,11 @@ function tails(v: VoxChar, band: number, bandD: number, at: 'tie' | 'knot') {
 export function buildWhiteFine(): VoxChar {
   const v = new VoxChar(CELL / 2), P = C as unknown as Pal;
   skeleton(v, 'tie'); legs(v, P); torso(v, P);
-  // the empty right sleeve tied at the waist, hanging behind the right hip (clear of the swinging arm); the sash's knot and short tails
-  B(v, 'hips', -6, 13, -6, -4, 25, -5, P.ROBE); B(v, 'hips', -6, 13, -6, -4, 14, -5, P.ROBE_D);   // (a column in from the sword's tassel)
-  B(v, 'hips', 1, 20, 4, 3, 25, 4, P.SASH); B(v, 'hips', 2, 18, 4, 3, 19, 4, P.SASH_L);
+  // the empty right sleeve tied at the waist, hanging behind the right hip (3-segment articulated cloth chain hipSlv1 -> hipSlv2 -> hipSlv3)
+  B(v, 'hipSlv1', -6, 21, -6, -4, 25, -5, P.ROBE);
+  B(v, 'hipSlv2', -6, 17, -6, -4, 20, -5, P.ROBE);
+  B(v, 'hipSlv3', -6, 13, -6, -4, 16, -5, P.ROBE); B(v, 'hipSlv3', -6, 13, -6, -4, 14, -5, P.ROBE_D);   // (a column in from the sword's tassel)
+  B(v, 'sashT', 1, 20, 4, 3, 25, 4, P.SASH); B(v, 'sashT', 2, 18, 4, 3, 19, 4, P.SASH_L);
   // the robe slipped off the right shoulder: the cream inner garment on the shoulder, a darker fold where the robe ends
   B(v, 'chest', -7, 34, -4, -5, 36, 3, P.INNER); B(v, 'chest', -6, 37, -3, -5, 37, 2, P.INNER); B(v, 'chest', -4, 32, 3, -4, 37, 3, P.ROBE_D);
   arms(v, P, { armR: P.INNER, foreL: P.ROBE, cuffL: P.ROBE_D });
@@ -140,9 +146,10 @@ export function buildWhiteFine(): VoxChar {
   B(v, 'head', -7, 52, -5, -7, 55, 4, P.HAIR); B(v, 'head', 6, 52, -5, 6, 55, 4, P.HAIR);
   B(v, 'head', -5, 52, 6, 4, 55, 6, P.HAIR); B(v, 'head', -3, 52, 6, -3, 53, 6, P.HAIR_D); B(v, 'head', 2, 52, 6, 2, 53, 6, P.HAIR_D);
   B(v, 'head', -4, 51, 6, -3, 51, 6, P.HAIR); B(v, 'head', 1, 51, 6, 2, 51, 6, P.HAIR); // subtle layered bangs over the crimson blindfold
-  // long locks framing the face below the band, down past the jaw (outer strand longer than the inner, straight vertical ends)
-  for (const s of [1, -1]) { const xo = s > 0 ? 7 : -8, xi = s > 0 ? 6 : -7;
-    B(v, 'head', xo, 37, 0, xo, 47, 4, P.HAIR); B(v, 'head', xi, 40, 1, xi, 47, 4, P.HAIR); B(v, 'head', xo, 37, 0, xo, 38, 4, P.HAIR_D); }
+  // slender 1-voxel-thick face-framing locks draped cleanly OUTSIDE the red blindfold from the temple down past the jaw (articulated on hairL / hairR)
+  for (const s of [1, -1]) { const ox = s > 0 ? 6 : -7, hp = s > 0 ? 'hairL' : 'hairR';
+    B(v, 'head', ox, 50, 4, ox, 51, 4, P.HAIR);
+    B(v, hp, ox, 40, 4, ox, 49, 4, P.HAIR); B(v, hp, ox, 38, 4, ox, 39, 4, P.HAIR_D); }
   // the high ponytail (three joints), the red cord wound round its root, a bow behind with the two long ribbons
   B(v, 'hrA1', -3, 46, -11, 2, 58, -10, P.HAIR); B(v, 'hrA1', -3, 46, -11, -3, 58, -10, P.HAIR_D);
   B(v, 'hrA2', -2, 35, -11, 1, 45, -10, P.HAIR); B(v, 'hrA2', -2, 35, -11, -2, 45, -10, P.HAIR_D);
@@ -171,8 +178,8 @@ export function buildHatFine(): VoxChar {
   B(v, 'legR', -7, 15, -2, -7, 17, 1, P.ROBE); B(v, 'legR', -7, 15, -2, -7, 15, 1, P.ROBE_D);
   // Short slender feminine neck (y=38..40, matching 白发)
   B(v, 'neck', -2, 41, -2, 1, 41, 1, null);
-  // the red cord hanging from the sash, and the black-lacquer scabbard at the left hip, lying back along it with bronze fittings
-  B(v, 'hips', 2, 18, 4, 2, 25, 4, P.RED); B(v, 'hips', 3, 22, 4, 3, 25, 4, P.RED);
+  // the red cord hanging from the sash (on sashT), and the black-lacquer scabbard at the left hip, lying back along it with bronze fittings
+  B(v, 'sashT', 2, 18, 4, 2, 25, 4, P.RED); B(v, 'sashT', 3, 22, 4, 3, 25, 4, P.RED);
   B(v, 'hips', 6, 23, -18, 7, 24, 1, LACQ); B(v, 'hips', 6, 23, 1, 7, 24, 1, BRONZE); B(v, 'hips', 6, 24, 1, 7, 24, 1, BRONZE_L);
   B(v, 'hips', 6, 23, -8, 7, 24, -7, BRONZE); B(v, 'hips', 6, 23, -18, 7, 24, -18, BRONZE);
   arms(v, P, { armR: P.ROBE, foreL: P.WRAP, cuffL: P.WRAP });
@@ -207,16 +214,16 @@ export function buildHatFine(): VoxChar {
     }
   }
   B(v, 'head', -2, 46, -8, 1, 50, -8, P.RED); B(v, 'head', -2, 50, -8, 1, 50, -8, RED_L);
-  // White hair under the bamboo hat: seamlessly integrated center-parted 八字 curtain bangs + single clean side-locks + low bun
+  // White hair under the bamboo hat: seamlessly integrated center-parted 八字 curtain bangs + slender 1-voxel-thick animated side-locks + low bun
   CBox(v, 'head', -7, 50, -7, 6, 52, 6, P.HAIR, 3);
   B(v, 'head', -2, 50, 6, 1, 50, 6, null);
   for (const s of [-1, 1] as const) {
     const rx = (n: number) => (s > 0 ? n : -1 - n);
-    const ox = s > 0 ? 6 : -7;
+    const ox = s > 0 ? 6 : -7, hp = s > 0 ? 'hairL' : 'hairR';
     v.part('head').set(rx(3), 50, 6, P.HAIR_L).set(rx(3), 49, 6, P.HAIR).set(rx(4), 49, 5, P.HAIR).set(rx(4), 48, 5, P.HAIR);
-    B(v, 'head', ox, 42, 2, ox, 50, 3, P.HAIR);
-    B(v, 'head', ox, 40, 3, ox, 41, 3, P.HAIR);
-    B(v, 'head', ox, 38, 3, ox, 39, 3, P.HAIR_D);
+    B(v, 'head', ox, 50, 4, ox, 51, 4, P.HAIR);
+    B(v, hp, ox, 40, 4, ox, 49, 4, P.HAIR);
+    B(v, hp, ox, 38, 4, ox, 39, 4, P.HAIR_D);
   }
   CBox(v, 'head', -3, 40, -9, 2, 45, -7, P.HAIR, 1); B(v, 'head', -2, 40, -9, 1, 41, -9, P.HAIR_D); B(v, 'head', -2, 45, -8, 1, 45, -7, P.RED);
   tails(v, P.RED, P.RED_D, 'knot');

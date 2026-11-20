@@ -73,7 +73,7 @@ function body(v: V, o: Man) {
     cbox2(v, 'robe2', -12, 1, -10, 11, 5, 9, o.coat, 3); cbox2(v, 'robe2', -12, 1, -10, 11, 2, 9, TRIM, 3); cbox2(v, 'robe2', -12, 5, -10, 11, 5, 9, o.coatD, 3);
     cbox2(v, 'robe2', -10, 6, -8, 9, 9, 7, o.coat, 2); cbox2(v, 'robe2', -10, 9, -8, 9, 9, 7, o.coatD, 2);
     cbox2(v, 'robe1', -9, 10, -7, 8, 19, 6, o.coat, 2);
-    for (const [L, s] of SIDES) { const [a, b] = MX(s, 2, 5); B(v, 'foot' + L, a, 0, 9, b, 1, 10, INK); }
+    // Boots at z=-2..5 stay neatly tucked under the articulated hem without floating toe-slivers
   }
   // hips, cinched V-taper waist & sloped shoulders; 交领
   cbox2(v, 'hips', -8, 20, -6, 7, 21, 5, o.coat, 2); cbox2(v, 'hips', -9, 22, -7, 8, 23, 6, o.sash, 2);
@@ -104,7 +104,23 @@ function body(v: V, o: Man) {
     if (o.armour) {
       const [pa, pb] = MX(s, 10, 16), pox = s > 0 ? 16 : -17;
       B(v, 'arm' + L, pa, 33, -3, pb, 37, 4, o.elite ? 0x5a5a64 : IRON).box(pa, 37, -3, pb, 37, 4, o.elite ? GOLD : IRON_L).box(pa, 33, -3, pb, 33, 4, o.elite ? GOLD : IRON_L).box(pox, 37, -3, pox, 37, 4, null);
+      if (o.elite) {
+        // Elite armored commander: raised 3-tier gilded wing pauldrons!
+        const [ea, eb] = MX(s, 11, 17);
+        B(v, 'arm' + L, ea, 38, -2, eb, 39, 3, GOLD).box(pox, 32, -4, pox + (s > 0 ? 1 : -1), 36, 4, 0x3e424c).box(pox, 32, -4, pox + (s > 0 ? 1 : -1), 32, 4, GOLD);
+      }
+    } else if (o.elite) {
+      // Non-armored elites: bold sculpted shoulder mantle / iron-gold shoulder guards so silhouette jumps out immediately!
+      const [pa, pb] = MX(s, 10, 16), pox = s > 0 ? 16 : -17;
+      const sc = o.arms === 'wide' ? o.coat : IRON;
+      B(v, 'arm' + L, pa, 34, -3, pb, 38, 4, sc).box(pa, 38, -3, pb, 38, 4, GOLD).box(pa, 34, -3, pb, 34, 4, GOLD_D).box(pox, 38, -3, pox, 38, 4, null);
     }
+  }
+  if (o.elite) {
+    // Sweeping articulated officer / master cape (`cape` bone — swings dynamically in combat!)
+    const cc = o.coat === INK ? INK : o.coat === RED || o.coat === CRIM ? RED_D : o.coatD;
+    const cl = o.coat === INK ? INK_L : o.coat === RED || o.coat === CRIM ? RED_L : o.coat;
+    B(v, 'cape', -10, 12, -8, 9, 36, -7, cc).box(-8, 14, -9, 7, 34, -9, cl).box(-10, 12, -9, 9, 14, -7, GOLD);
   }
   // the fists (small; the right one open for its grip, the left closed)
   B(v, 'handL', 12, 17, -1, 14, 21, 2, sk).box(14, 17, -1, 14, 20, 2, SKIN_D);
@@ -128,12 +144,15 @@ function head(v: V, o: { beard?: 'full' | 'long' | 'goatee' | 'stubble'; skin?: 
   else B(v, 'head', -2, 41, 7, 1, 41, 7, MOUTH);
 }
 type Hat = (v: V, elite: boolean) => void;
-/** 帻: rounded beveled cloth cap over the crown, front band (颜题), stepped crown */
+/** 帻: rounded beveled cloth cap; elite gets armored gilded brow crest & soaring crimson plume */
 const ze = (c: Col, cd: Col): Hat => (v, el) => {
   cbox2(v, 'head', -9, 49, -9, 8, 52, 8, c, 2); cbox2(v, 'head', -9, 49, -9, 8, 49, 8, el ? GOLD : cd, 2);
   cbox2(v, 'head', -7, 53, -8, 6, 54, 6, c, 2); cbox2(v, 'head', -7, 54, -8, 6, 54, 6, shade(c, 1.14), 2); cbox2(v, 'head', -5, 55, -8, 4, 56, 0, cd, 2);
+  if (el) {
+    B(v, 'head', -2, 50, 9, 1, 55, 9, GOLD).box(-1, 56, -4, 0, 62, 1, RED_L).box(-1, 59, -7, 0, 62, -4, RED);
+  }
 };
-/** 兜鍪: rounded beveled iron helmet in three clean tiers, cheek guards, knob & red tassel */
+/** 兜鍪: rounded beveled iron helmet; elite gets winged gilded officer crest & tall cascading crimson horsehair plume */
 const helm = (plume: boolean): Hat => (v, el) => {
   const P = el ? 0x5a5a64 : IRON, PL = el ? GOLD : IRON_L;
   cbox2(v, 'head', -9, 49, -9, 8, 53, 8, P, 2); cbox2(v, 'head', -9, 49, -9, 8, 49, 8, PL, 2);
@@ -143,20 +162,33 @@ const helm = (plume: boolean): Hat => (v, el) => {
   cbox2(v, 'head', -4, 56, -4, 3, 56, 3, PL, 1); B(v, 'head', -1, 57, -1, 0, 58, 0, IRON_D);
   B(v, 'head', -2, 59, -2, 1, 60, 1, RED); B(v, 'head', -1, 54, -10, 0, 57, -10, RED);
   if (plume || el) B(v, 'head', -1, 59, -4, 0, 66, -1, RED_L).box(-1, 63, -6, 0, 66, -4, RED_L).box(-1, 66, -5, 0, 66, -2, 0xc44838);
+  if (el) {
+    // Winged gilded officer crest & cascading crimson plume mounted on `hat` (moves rigidly with head, keeps head Box3 clean!)
+    B(v, 'hat', -2, 50, 9, 1, 56, 9, GOLD);
+    for (const [, s] of SIDES) { const [wa, wb] = MX(s, 8, 10); B(v, 'hat', wa, 52, -1, wb, 55, 2, GOLD).box(s > 0 ? wb : wa, 56, -1, s > 0 ? wb : wa, 58, 1, 0xf6dc7a); }
+    B(v, 'hat', -2, 60, -10, 1, 67, -5, RED_L).box(-2, 53, -11, 1, 61, -9, RED);
+  }
 };
-/** soft rounded head cloth (巾) over the crown & back, knot at the back with two short ends */
+/** soft rounded head cloth (巾); elite upgrades to a tall scholar's black-and-gold court cap */
 const jin = (c: Col, cd: Col): Hat => (v, el) => {
-  cbox2(v, 'head', -9, 48, -9, 8, 53, 6, c, 2); cbox2(v, 'head', -9, 48, -9, 8, 48, 6, cd, 2);
+  cbox2(v, 'head', -9, 48, -9, 8, 53, 6, c, 2); cbox2(v, 'head', -9, 48, -9, 8, 48, 6, el ? GOLD : cd, 2);
   cbox2(v, 'head', -7, 54, -8, 6, 55, 4, c, 2); cbox2(v, 'head', -7, 55, -8, 6, 55, 4, shade(c, 1.14), 2);
   B(v, 'head', -2, 46, -10, 1, 52, -10, cd).box(-3, 40, -10, -2, 45, -10, el ? GOLD : c).box(1, 41, -10, 2, 45, -10, el ? GOLD : c);
+  if (el) {
+    cbox2(v, 'head', -5, 56, -5, 4, 61, 4, INK, 1); B(v, 'head', -5, 61, -5, 4, 61, 4, GOLD).box(-9, 58, 0, 8, 58, 0, JADE);
+  }
 };
-/** bare head: hair drawn up into a topknot tied with a beveled band */
-const knot = (band: Col): Hat => v => {
+/** bare head: topknot tied with beveled band; elite gets gilded iron war-diadem & twin brow crests */
+const knot = (band: Col): Hat => (v, el) => {
   cbox2(v, 'head', -8, 52, -8, 7, 53, 7, HAIR, 2);
   cbox2(v, 'head', -9, 49, -9, 8, 50, 8, band, 3);
   cbox2(v, 'head', -8, 49, -8, 7, 50, 7, SKIN, 2);
   v.paint(q => (q.y >= 49 && q.y <= 50 && (q.z <= -5 || ((q.x <= -6 || q.x >= 5) && q.z <= 3)) && q.c === SKIN ? HAIR : null), 'head');
   B(v, 'head', -2, 54, -3, 1, 54, 0, band).box(-2, 55, -3, 1, 58, 0, HAIR).box(-1, 59, -2, 0, 59, -1, HAIR);
+  if (el) {
+    B(v, 'head', -3, 49, 9, 2, 53, 9, GOLD).box(-6, 51, 8, -5, 55, 8, GOLD).box(4, 51, 8, 5, 55, 8, GOLD);
+    B(v, 'head', -3, 55, -4, 2, 59, 1, GOLD_D).box(-3, 59, -4, 2, 59, 1, GOLD);
+  }
 };
 /** 进贤冠: rounded beveled official cap + sleek stepped 展筩 + jade pin */
 const jinxian = (pin: Col): Hat => v => {
@@ -190,11 +222,19 @@ const liangguan: Hat = v => {
   B(v, 'head', -10, 56, -1, 9, 56, 0, WJ).box(-10, 56, -1, -10, 56, 0, G).box(9, 56, -1, 9, 56, 0, G);
   B(v, 'head', -3, 43, -9, -2, 49, -9, I_M).box(1, 43, -9, 2, 49, -9, I_M);
 };
-/** 武冠 (the guards): rounded beveled black cap with square crown and two short tails behind */
+/** 武冠 (the guards): rounded beveled black cap; elite gets soaring gilded pheasant-plume imperial guard crown! */
 const wuguan: Hat = (v, el) => {
   cbox2(v, 'head', -9, 49, -9, 8, 53, 8, INK, 2); cbox2(v, 'head', -9, 49, -9, 8, 49, 8, el ? GOLD : CRIM, 2);
-  cbox2(v, 'head', -6, 54, -6, 5, 58, 5, INK, 2); cbox2(v, 'head', -6, 58, -6, 5, 58, 5, el ? GOLD : 0x44404a, 2);
+  cbox2(v, 'head', -6, 54, -6, 5, el ? 60 : 58, 5, INK, 2); cbox2(v, 'head', -6, el ? 60 : 58, -6, 5, el ? 60 : 58, 5, el ? GOLD : 0x44404a, 2);
   B(v, 'head', -4, 44, -10, -3, 52, -10, INK).box(2, 44, -10, 3, 52, -10, INK);
+  if (el) {
+    // Twin soaring pheasant tail plumes sweeping up & back from the gilded martial crown!
+    B(v, 'head', -2, 54, 6, 1, 60, 6, GOLD);
+    for (const [, s] of SIDES) {
+      const [px, px2] = MX(s, 5, 6);
+      B(v, 'head', px, 58, -2, px2, 65, 0, RED_L).box(px, 64, -5, px2, 67, -2, GOLD);
+    }
+  }
 };
 /** the shades: no mask (a masked man in black reads as a Japanese ninja — not this game): a black 帻 low over the brow, the face bare
  *  and gaunt, and a short black cape over the shoulders (on the cape joint, so it swings) */
@@ -382,8 +422,13 @@ function swordsman(el: boolean): V {
   const v = fine(); skel(v);
   body(v, { coat: el ? CRIM : SILK, coatD: el ? CRIM_D : SILK_D, trim: el ? GOLD : INK, trou: INK_L, sash: el ? GOLD_D : INK, sashD: 0x0e0c10, skirt: 'knee', legs: 'boot', arms: 'wide', elite: el });
   head(v, { beard: 'goatee' });
-  // a small black crown over the topknot, a pin through it (the 门客's mark of a gentleman)
-  cbox(v, 'head', -8, 52, -8, 7, 53, 7, HAIR); B(v, 'head', -3, 54, -3, 2, 58, 2, INK).box(-3, 58, -3, 2, 58, 2, INK_L).box(-6, 56, 0, 5, 56, 0, el ? GOLD : 0xc8c0a8);
+  // a small black crown over the topknot; ELITE upgrades to a towering gilded crimson lotus sword-master crown + jade belt pendant!
+  cbox2(v, 'head', -8, 52, -8, 7, 53, 7, HAIR, 2);
+  B(v, 'head', -3, 54, -3, 2, el ? 62 : 58, 2, el ? CRIM : INK).box(-3, el ? 62 : 58, -3, 2, el ? 62 : 58, 2, el ? GOLD : INK_L).box(-6, 56, 0, 5, 56, 0, el ? GOLD : 0xc8c0a8);
+  if (el) {
+    B(v, 'head', -4, 54, -4, 3, 55, 3, GOLD).box(-2, 63, -2, 1, 65, 1, GOLD);
+    B(v, 'hips', -6, 15, 7, -4, 19, 7, JADE).box(-5, 13, 7, -5, 14, 7, GOLD);
+  }
   sword(v, el); return v;
 }
 function shade_(el: boolean): V {
@@ -429,7 +474,7 @@ function cuiXuan(): V {
   for (const x of [-6, -2, 1, 5]) { B(v, 'robe3', x, 4, 9, x, 5, 9, IV_D); B(v, 'robe2', x, 7, 7, x, 13, 7, IV_D); B(v, 'robe1', x, 15, 6, x, 20, 6, IV_D); }
   for (const x of [-4, -1, 0, 3]) { B(v, 'robe3', x, 4, 9, x, 5, 9, IV_L); B(v, 'robe2', x, 7, 7, x, 13, 7, IV_L); B(v, 'robe1', x, 15, 6, x, 20, 6, IV_L); }
   for (const x of [-5, 0, 4]) { B(v, 'robe3', x, 4, -10, x, 5, -10, IV_D); B(v, 'robe2', x, 7, -8, x, 13, -8, IV_D); B(v, 'robe1', x, 15, -7, x, 20, -7, IV_D); }
-  for (const [L, s] of SIDES) { const [a, b] = MX(s, 2, 5); B(v, 'foot' + L, a, 0, 9, b, 1, 10, IN_D).box(a, 1, 10, b, 1, 10, IN_L); }
+  // Real boots built by body() sit neatly beneath the 3-tier silk hem (no floating front toe-sliver)
   // Clean ink-silk belt with restrained white-jade center clasp & twin articulated celadon-jade pendants (pendL / pendR)
   cbox2(v, 'hips', -9, 22, -7, 8, 23, 6, IN, 2); cbox2(v, 'hips', -9, 23, -7, 8, 23, 6, IN_L, 2);
   B(v, 'hips', -2, 22, 7, 1, 23, 7, G).box(-1, 22, 7, 0, 23, 7, WJ);

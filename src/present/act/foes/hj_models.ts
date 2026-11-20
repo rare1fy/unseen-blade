@@ -103,6 +103,11 @@ function turban(v: V, o: { x0: number; x1: number; z0: number; z1: number; yb: n
   B(v, 'head', -3, yb + 1, z1 + 1, 2, yt - 1, z1 + 1, Y_L).box(-3, yb + 1, z1 + 1, 2, yb + 1, z1 + 1, Y_D);
   cbox2(v, 'head', x0, yt + 1, z0, x1, yt + 1, z1, Y, 2); B(v, 'head', x0 + 2, yt + 1, -1, x1 - 2, yt + 1, 0, Y_D);
   cbox2(v, 'head', x0 + 1, yt + 2, z0 + 1, x1 - 1, yt + 2, z1 - 1, Y_L, 2);
+  if (o.glow) {
+    // Elite headband brow ornament + gold top diadem ring (unmistakable top-down elite crown!)
+    B(v, 'head', -2, yb, z1 + 2, 1, yt, z1 + 2, GOLD).box(-1, yb + 1, z1 + 2, 0, yt - 1, z1 + 2, GLOW, 1);
+    cbox2(v, 'head', x0 + 2, yt + 3, z0 + 2, x1 - 2, yt + 3, z1 - 2, GOLD, 1);
+  }
   // the knot: a layered block one cell proud of the band at the back
   B(v, 'head', -2, yb - 1, z0 - 2, 1, yt, z0 - 2, Y).box(-2, yt, z0 - 2, 1, yt, z0 - 2, Y_L).box(-2, yb + 1, z0 - 2, 1, yb + 1, z0 - 2, Y_D).box(-2, yb - 1, z0 - 1, 1, yb - 1, z0 - 1, Y_D);
   const zt = z0 - 1, g = o.glow ? 1 : 0, body = o.glow ? GLOW : Y, tip = o.glow ? GLOW_D : Y_D;
@@ -174,9 +179,28 @@ function soldier(elite: boolean, bow: boolean): V {
     B(v, 'arm' + L, outerX, 36, -2, outerX, 36, -2, null).box(outerX, 36, 3, outerX, 36, 3, null);
     if (!bow) {
       B(v, 'arm' + L, sa, 34, -2, sb, 37, 3, LEA).box(sa, 37, -2, sb, 37, 3, LEA_L).box(outerX, 34, -1, outerX, 36, 2, LEA);
+      if (elite) {
+        // Elite 黄巾百夫长: heavy layered iron-and-gold pauldrons flaring outward over both shoulders!
+        const [pa, pb] = MX(s, 11, 17);
+        B(v, 'arm' + L, pa, 33, -4, pb, 37, 4, 0x3e4450).box(pa, 38, -3, s > 0 ? 16 : -17, 38, 3, 0x5c6474)
+          .box(pa, 33, -4, pb, 33, 4, GOLD).box(pa, 36, -4, pb, 36, 4, GOLD_D);
+      }
+    } else if (elite && s < 0) {
+      // Elite 黄巾神射: asymmetric right iron-leather archer shoulder guard!
+      B(v, 'armR', -17, 34, -3, -11, 38, 4, 0x4a3828).box(-17, 34, -3, -11, 34, 4, GOLD).box(-16, 38, -2, -11, 38, 3, 0x6c543c);
     }
     B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, SKIN).box(fa, 22, -2, fb, 25, 2, LINEN).box(fa, 22, -2, fb, 22, 2, LINEN_D).box(fa, 24, -2, fb, 24, 2, LINEN_D);
-    if (!bow) B(v, 'fore' + L, fa, 25, -2, fb, 25, 2, LEA);
+    if (!bow) B(v, 'fore' + L, fa, 25, -2, fb, 25, 2, elite ? 0x3e4450 : LEA);
+  }
+  if (elite) {
+    // Sweeping articulated officer cape (`cape` bone — swings dynamically in combat!)
+    if (!bow) {
+      B(v, 'cape', -10, 14, -8, 9, 36, -7, 0x6e241e).box(-8, 15, -9, 7, 34, -9, 0x8e3026).box(-10, 14, -9, 9, 15, -7, GOLD);
+    } else {
+      // Elite archer half-mantle & twin eagle feathers on turban!
+      B(v, 'cape', -10, 20, -8, 1, 36, -7, 0x3a4424).box(-10, 20, -8, 1, 21, -7, GOLD);
+      B(v, 'head', 6, 53, -1, 7, 62, 0, 0xf2eee4).box(6, 59, -1, 7, 62, 0, GOLD).box(8, 55, -2, 8, 60, -1, 0xe8e0cc);
+    }
   }
   // sculpted rounded-bevel head (2-cell vertical corner chamfers -> breaks the flat brick head!) + tapered jaw
   cbox2(v, 'head', -8, 42, -8, 7, 53, 7, SKIN, 2);
@@ -216,10 +240,12 @@ function soldier(elite: boolean, bow: boolean): V {
     B(v, 'weapon', -14, 18, -3, -13, 19, 3, 0x261a14).box(-14, 18, -1, -13, 19, -1, 0x483424).box(-14, 18, 2, -13, 19, 2, 0x483424);
     B(v, 'weapon', -14, 17, -8, -13, 20, -4, BRZ).box(-14, 20, -8, -13, 20, -4, BRZ_L).box(-14, 17, -8, -13, 17, -4, BRZ_D).box(-14, 18, -7, -13, 19, -5, null);
     B(v, 'weapon', -14, 16, 4, -13, 21, 4, LEA_L).box(-14, 21, 4, -13, 21, 4, BRZ_L).box(-14, 16, 4, -13, 16, 4, BRZ_D);
-    if (elite) B(v, 'weapon', -14, 12, -7, -13, 16, -6, 0xd4382c).box(-14, 15, -7, -13, 16, -6, 0xee5440).box(-14, 12, -7, -13, 12, -6, 0x8a1e1a);
-    // the blade (its own joint, so it can be hidden while sheathed): 3-tone forged cold steel (dark spine, mid fuller, bright edge + tip)
+    if (elite) B(v, 'weapon', -14, 10, -8, -13, 16, -6, 0xd4382c).box(-14, 15, -8, -13, 16, -6, 0xee5440).box(-14, 10, -8, -13, 11, -6, GOLD);
+    // the blade (its own joint, so it can be hidden while sheathed): 3-tone forged cold steel; elite gets wider heavy great-sabre!
     v.bone('blade', 'weapon', -13, 19, 6);
-    B(v, 'blade', -14, 17, 5, -14, 19, 5, BRZ).box(-14, 17, 6, -14, 17, 29, 0xf6faff).box(-14, 18, 6, -14, 18, 29, 0xc2ccd8).box(-14, 18, 27, -14, 18, 29, 0xf6faff).box(-14, 19, 6, -14, 19, 27, 0x545e6e);
+    const bl = elite ? 32 : 29;
+    B(v, 'blade', -14, 17, 5, -14, 19, 5, BRZ).box(-14, 17, 6, -14, 17, bl, 0xf6faff).box(-14, 18, 6, -14, 18, bl, 0xc2ccd8).box(-14, 18, bl - 2, -14, 18, bl, 0xf6faff).box(-14, 19, 6, -14, 19, bl - 2, 0x545e6e);
+    if (elite) B(v, 'blade', -14, 20, 6, -14, 20, bl - 5, GOLD_D).box(-14, 20, bl - 6, -14, 20, bl - 4, GOLD);
   }
   return v;
 }
@@ -293,12 +319,21 @@ function brute(elite: boolean): V {
   B(v, 'chest', -6, 32, 7, 5, 41, 7, SK).box(-6, 35, 7, 5, 35, 7, SKD).box(-6, 41, 4, 5, 41, 7, 0xcf8e64);
   B(v, 'chest', -8, 32, 7, -7, 41, 8, VEST_L).box(6, 32, 7, 7, 41, 8, VEST_L);
   B(v, 'neck', -4, 42, -3, 3, 43, 2, SK); B(v, 'neck', -4, 42, -3, 3, 42, 2, SKD);
-  // sloped muscular bare shoulders & arms; forearms a cell in from the upper arm, wide wrap at each wrist
+  // sloped muscular bare shoulders & arms; ELITE gets massive spiked black-iron shoulder pauldrons & crimson war-cape!
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 16, 25), [fa, fb] = MX(s, 17, 24), ox = s > 0 ? 25 : -26;
     B(v, 'arm' + L, a, 32, -4, b, 41, 5, SK).box(a, 41, -4, b, 41, 5, 0xcf8e64);
     B(v, 'arm' + L, ox, 40, -4, ox, 41, 5, null).box(s > 0 ? 24 : -25, 41, -4, s > 0 ? 24 : -25, 41, 5, null);
+    if (elite) {
+      const [pa, pb] = MX(s, 16, 27), spx = s > 0 ? 25 : -26;
+      B(v, 'arm' + L, pa, 35, -6, pb, 42, 6, 0x363a44).box(pa, 35, -6, pb, 35, 6, GOLD).box(pa, 42, -5, pb, 42, 5, 0x565c6c);
+      B(v, 'arm' + L, spx, 43, -1, spx + (s > 0 ? 1 : -1), 46, 1, GOLD);
+    }
     B(v, 'fore' + L, fa, 26, -4, fb, 31, 4, SK).box(a, 22, -4, b, 25, 5, WRAP).box(a, 25, -4, b, 25, 5, elite ? GOLD_D : LINEN_D);
+  }
+  if (elite) {
+    B(v, 'cape', -14, 14, -10, 13, 40, -9, 0x6a221c).box(-14, 14, -10, 13, 15, -9, GOLD);
+    B(v, 'cape', -10, 14, -10, -7, 17, -10, null).box(5, 14, -10, 8, 16, -10, null);
   }
   B(v, 'handL', 18, 16, -2, 24, 21, 4, SKD).box(24, 16, -2, 24, 20, 4, 0x6e4228);
   B(v, 'handR', -25, 16, -2, -19, 21, 4, SKD).box(-25, 16, -2, -25, 20, 4, 0x6e4228).box(-22, 18, -2, -21, 19, 4, null);
@@ -320,6 +355,15 @@ function brute(elite: boolean): V {
   for (const z of [15, 26]) oct(-26, 14, -17, 23, z, z + 1, BAND);
   v.box(-23, 17, 32, -20, 20, 33, BAND);
   v.box(-22, 23, 20, -21, 23, 21, GOLD_D).box(-22, 14, 20, -21, 14, 21, GOLD_D).box(-26, 18, 20, -26, 19, 21, GOLD_D).box(-17, 18, 20, -17, 19, 21, GOLD_D);
+  if (elite) {
+    // Elite heavy gilded war-mace: dense iron-gold stud rings & gilded crown cap (keeps y=14..23 slam floor exact!)
+    for (const z of [13, 18, 23, 29]) {
+      v.box(-22, 23, z, -21, 23, z, GOLD).box(-22, 14, z, -21, 14, z, GOLD)
+        .box(-26, 18, z, -26, 19, z, GOLD).box(-17, 18, z, -17, 19, z, GOLD);
+    }
+    oct(-25, 15, -18, 22, 31, 31, GOLD);
+    v.box(-23, 17, 32, -20, 20, 33, GOLD).box(-22, 18, 33, -21, 19, 33, GLOW, 1);
+  }
   return v;
 }
 
@@ -335,7 +379,7 @@ function taoist(elite: boolean): V {
   cbox2(v, 'robe3', -12, 0, -10, 11, 5, 9, ROBE, 3); cbox2(v, 'robe3', -12, 0, -10, 11, 2, 9, TRIM, 3); cbox2(v, 'robe3', -12, 3, -10, 11, 3, 9, ROBE_D, 3);
   cbox2(v, 'robe2', -10, 6, -8, 9, 13, 7, ROBE, 2); cbox2(v, 'robe2', -10, 6, -8, 9, 6, 7, ROBE_D, 2);
   cbox2(v, 'robe1', -8, 14, -6, 7, 20, 5, ROBE, 2); cbox2(v, 'hips', -8, 21, -6, 7, 21, 5, ROBE, 2); cbox2(v, 'hips', -9, 22, -7, 8, 23, 6, BLACK, 2);
-  for (const [L, s] of SIDES) { const [a, b] = MX(s, 2, 5); B(v, 'foot' + L, a, 0, 10, b, 0, 11, INNER).box(a, 1, 10, b, 2, 10, BLACK).box(a, 1, 11, b, 3, 11, BLACK); }
+  for (const [L, s] of SIDES) { const [a, b] = MX(s, 2, 5); B(v, 'foot' + L, a, 0, 2, b, 0, 8, INNER).box(a, 1, 2, b, 2, 8, BLACK).box(a, 1, 8, b, 2, 8, BLACK); }
   cbox2(v, 'spine', -7, 24, -6, 6, 29, 5, ROBE, 2); cbox2(v, 'chest', -8, 30, -6, 7, 36, 5, ROBE, 2); cbox2(v, 'chest', -6, 37, -5, 5, 37, 4, 0xdcb04c, 2);
   B(v, 'neck', -2, 38, -2, 1, 39, 1, SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, SKIN_D);
   // the broad black collar: round the neck on the shoulders, the pale inner collar at the throat, the band straight down the front
@@ -366,13 +410,19 @@ function taoist(elite: boolean): V {
   B(v, 'jaw', -4, 42, 6, 3, 42, 6, HAIR).box(-4, 41, 6, -4, 41, 6, HAIR).box(3, 41, 6, 3, 41, 6, HAIR)
     .box(-2, 39, 4, 1, 40, 6, HAIR).box(-2, 34, 6, 1, 38, 6, HAIR).box(-1, 32, 6, 0, 33, 6, HAIR);
   turban(v, { x0: -6, x1: 5, z0: -6, z1: 5, yb: 50, yt: 53, tails: TAILS(elite), glow: elite });
-  // a black crown on the topknot, a gold pin through it: the tallest head in the band
+  // a black crown on the topknot, a gold pin through it; ELITE gets towering gilded lotus Daoist crown + sweeping black-gold crane cloak!
   B(v, 'head', -2, 56, -2, 1, 60, 1, BLACK).box(-2, 61, -2, 1, 61, 1, 0x363238).box(-5, 59, 0, 4, 59, 0, GOLD).box(-5, 59, 0, -5, 59, 0, 0xf6dc7a).box(4, 59, 0, 4, 59, 0, 0xf6dc7a);
-  // the peach-wood sword: a dark grip, a red tassel on swTassel under the pommel, a guard, the wooden blade
-  B(v, 'weapon', -12, 18, -4, -11, 19, 3, 0x3a2418).box(-12, 17, -5, -11, 20, -5, PEACH_D);
+  if (elite) {
+    cbox2(v, 'head', -4, 56, -4, 3, 62, 3, BLACK, 1);
+    B(v, 'head', -4, 57, 3, 3, 57, 3, GOLD).box(-3, 63, -3, 2, 65, 2, GOLD).box(-2, 66, -2, 1, 67, 1, GLOW, 1);
+    B(v, 'head', -7, 60, 0, 6, 60, 0, GOLD).box(-7, 60, 0, -7, 60, 0, GLOW, 1).box(6, 60, 0, 6, 60, 0, GLOW, 1);
+    B(v, 'cape', -10, 10, -8, 9, 36, -7, BLACK).box(-10, 10, -8, 9, 12, -7, GOLD).box(-10, 34, -8, 9, 36, -7, GOLD_D);
+  }
+  // the peach-wood sword: a dark grip, a red tassel on swTassel under the pommel, a guard, the wooden blade (elite: gilded glowing ritual sword!)
+  B(v, 'weapon', -12, 18, -4, -11, 19, 3, 0x3a2418).box(-12, 17, -5, -11, 20, -5, elite ? GOLD : PEACH_D);
   B(v, 'swTassel', -12, 13, -6, -11, 16, -6, 0xc8302a);
-  B(v, 'weapon', -12, 16, 4, -11, 21, 4, PEACH_D);
-  B(v, 'weapon', -12, 17, 5, -12, 19, 25, PEACH).box(-12, 18, 5, -12, 18, 25, PEACH_D).box(-12, 18, 26, -12, 18, 27, PEACH);
+  B(v, 'weapon', -12, 16, 4, -11, 21, 4, elite ? GOLD : PEACH_D);
+  B(v, 'weapon', -12, 17, 5, -12, 19, elite ? 28 : 25, elite ? GOLD_D : PEACH).box(-12, 18, 5, -12, 18, elite ? 28 : 25, elite ? GLOW : PEACH_D, elite ? 1 : 0).box(-12, 18, elite ? 29 : 26, -12, 18, elite ? 30 : 27, elite ? GOLD : PEACH);
   return v;
 }
 
@@ -393,11 +443,17 @@ function hound(elite: boolean): V {
   // gold at the ends)
   cbox(v, 'neck', -4, 20, 10, 3, 29, 19, F);
   B(v, 'neck', -5, 22, 9, 4, 25, 20, CL, g).box(-5, 22, 9, 4, 22, 20, CL_D, g).box(-2, 17, 20, 1, 21, 20, CL, g).box(-2, 17, 20, 1, 17, 20, CL_D, g);
-  if (elite) B(v, 'neck', -5, 23, 20, -5, 24, 20, GOLD).box(4, 23, 20, 4, 24, 20, GOLD);
+  if (elite) {
+    // Elite war-hound: spiked iron neck collar & armored saddle plates + blazing golden dorsal mane!
+    B(v, 'neck', -5, 23, 20, -5, 24, 20, GOLD).box(4, 23, 20, 4, 24, 20, GOLD);
+    B(v, 'chest', -7, 21, -2, 6, 26, 11, 0x343842).box(-7, 21, -2, 6, 21, 11, GOLD);
+    B(v, 'chest', -2, 26, -3, 1, 28, 12, GLOW, 1);
+    B(v, 'hips', -1, 24, -20, 0, 25, -4, GLOW, 1);
+  }
   // the head: skull, a long pale muzzle with a dark nose and a bare tooth row, amber eyes, pricked ears with dark tips; the lower jaw
   back('head', -4, 26, 14, 3, 33, 25);
   B(v, 'head', -2, 25, 26, 1, 29, 33, FL).box(-2, 28, 32, 1, 29, 33, FD).box(-2, 25, 32, 1, 25, 33, 0xe8e0d0).box(-2, 30, 26, 1, 30, 28, F);
-  v.part('head').symBox(2, 30, 25, 2, 31, 25, 0xd8a040).symBox(2, 34, 16, 3, 39, 18, F).symBox(2, 38, 16, 3, 39, 18, FD);
+  v.part('head').symBox(2, 30, 25, 2, 31, 25, elite ? GLOW : 0xd8a040, elite ? 1 : 0).symBox(2, 34, 16, 3, 39, 18, F).symBox(2, 38, 16, 3, 39, 18, elite ? GOLD : FD);
   B(v, 'jaw', -2, 22, 22, 1, 24, 32, FL).box(-2, 22, 22, 1, 22, 32, F);
   // legs: a muscled upper leg, a thin lower leg, a dark paw a cell wider and longer
   for (const [n, s, z] of [['legFL', 1, 4], ['legFR', -1, 4], ['legBL', 1, -18], ['legBR', -1, -18]] as Array<[string, number, number]>) {
