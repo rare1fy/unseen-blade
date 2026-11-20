@@ -199,6 +199,7 @@ const DOWN_JOINTS = new Set([
   'foreL', 'foreR', 'handL', 'handR', 'shinL', 'shinR', 'footL', 'footR', 'legL', 'legR',
   'legFL', 'legFR', 'legBL', 'legBR', 'horseLegFL', 'horseLegFR', 'horseLegBL', 'horseLegBR',
   'horseShinFL', 'horseShinFR', 'horseShinBL', 'horseShinBR',
+  'hrA2', 'hrA3', 'bfA2', 'bfA3', 'bfB2', 'bfB3', 'hipSlv2', 'hipSlv3', 'clA2', 'robe2',
 ]);
 const UP_JOINTS = new Set(['spine', 'chest', 'neck', 'head']);
 const SIDE_JOINTS = new Set(['armL', 'armR']);
