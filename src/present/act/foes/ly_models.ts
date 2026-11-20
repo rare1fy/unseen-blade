@@ -1,9 +1,9 @@
 // 洛阳余烬 · 西凉兵。3.5 厘米格。暗朱衣、横札、皮靴是军籍，大块兵器轮廓才是俯视下的兵种标记。
 import type { V } from '../../bestiary/kit';
 import type { ModelDef } from '../../bestiary/models';
-import { B, MX, SIDES, SKIN, SKIN_D, HAIR, GOLD, GOLD_D, cbox, def, face, fine, hair, plate, skel } from './fine_kit';
+import { B, MX, SIDES, SKIN, SKIN_D, HAIR, GOLD, GOLD_D, cbox, cbox2, def, face, fine, hair, plate, skel } from './fine_kit';
 
-const IRON = 0x555e63, BLACK = 0x343c41, EDGE = 0x9ca7a7;
+const IRON = 0x555e63, BLACK = 0x343c41, EDGE = 0xdce4ee, STEEL_M = 0x9aa6b4;
 const RED = 0x8a302b, RED_D = 0x55231e, RED_L = 0xb64e3c;
 const LEATHER = 0x40302a, SOLE = 0x241b1a, HIDE = 0x74533e;
 const BRONZE = 0x588179, BRONZE_D = 0x344e49, BRONZE_L = 0x89a38e;
@@ -16,9 +16,9 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   const rag = body === 'rags' || body === 'ragsB', z = mounted ? 17 : 0;
   const hip = (boss ? 26 : 23) + z, waist = hip + 4, chest = hip + 8;
   const shoulder = hip + (boss ? 16 : 13), elbow = shoulder - (boss ? 10 : mounted ? 7 : 8), hand = elbow - (boss ? 9 : mounted ? 6 : 7);
-  const sx = boss ? 13 : rag ? 9 : 10, spread = mounted ? 14 : boss ? 6 : 5, armZ = mounted ? 6 : 0;
-  const width = boss ? 9 : rag ? 5 : 7, depth = boss ? 5 : 4, knee = (boss ? 13 : 11) + z;
-  const neck = shoulder + 2, skull = neck + 2, crown = skull + (boss ? 11 : 10), cap = elite ? GOLD : EDGE;
+  const sx = boss ? 14 : rag ? 9 : 11, spread = mounted ? 14 : boss ? 6 : 5, armZ = mounted ? 6 : 0;
+  const width = boss ? 10 : rag ? 5 : 8, depth = boss ? 6 : rag ? 4 : 5, knee = (boss ? 13 : 11) + z;
+  const neck = shoulder + 2, skull = neck + 2, crown = skull + (boss ? 12 : rag ? 10 : 11), cap = elite ? GOLD : STEEL_M;
   const inside = boss ? SKIN_D : rag ? ASH_D : RED_D;
   skel(v, { hip, spine: waist, chest, neck, head: skull, jaw: [skull + 2, 3], hat: crown, cape: [shoulder, -depth],
     sh: [sx, shoulder, armZ], fore: elbow, hand, weapon: [-sx, hand - 1, armZ], offhand: [sx, hand - 1, armZ], leg: spread, knee });
@@ -32,31 +32,36 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     }
   }
 
-  B(v, waistPart, -width, hip, -depth, width - 1, waist - 1, depth - 1, inside);
-  B(v, waistPart, -width, hip + 1, -depth - 1, width - 1, hip + 2, depth, LEATHER);
+  cbox2(v, waistPart, -width, hip, -depth, width - 1, waist - 1, depth - 1, inside, 2);
+  cbox2(v, waistPart, -width, hip + 1, -depth - 1, width - 1, hip + 2, depth, LEATHER, 2);
   B(v, waistPart, -2, hip + 1, depth + 1, 1, hip + 2, depth + 1, elite || boss ? GOLD : BRONZE_L);
-  B(v, 'spine', -width, waist, -depth, width - 1, chest - 1, depth - 1, boss ? SKIN : sleeves);
-  cbox(v, 'chest', -width - 1, chest, -depth, width, neck - 2, depth - 1, boss ? SKIN : sleeves);
-  cbox(v, 'chest', -width, neck - 1, -depth + 1, width - 1, neck - 1, depth - 2, boss ? 0xdca880 : sleeves === RED ? RED_L : sleeves);
+  // Sculpted V-taper waist (1 cell narrower than chest) + sloped upper shoulder contour
+  cbox2(v, 'spine', -width + 1, waist, -depth, width - 2, chest - 1, depth - 1, boss ? SKIN : sleeves, 2);
+  cbox2(v, 'chest', -width - 1, chest, -depth, width, neck - 2, depth - 1, boss ? SKIN : sleeves, 2);
+  cbox2(v, 'chest', -width + 1, neck - 1, -depth + 1, width - 2, neck - 1, depth - 2, boss ? 0xdca880 : sleeves === RED ? RED_L : sleeves, 2);
   B(v, 'neck', -3, neck, -3, 2, skull - 1, 2, SKIN); B(v, 'neck', -3, neck, -3, 2, neck, 2, SKIN_D);
-  cbox(v, 'head', -5, skull, -4, 4, crown - 1, 4, SKIN);
-  hair(v, { y: skull + 1, back: -2, side: 4, front: 1 });
-  face(v, { F: 4, eyes: [2, 3], eyeY: skull + 5, brows: [1, 3], browY: skull + 7,
+  // Heroic rounded-bevel skull (wider for heavy Xiliang imperial troops & warlord boss; tapered jawline)
+  const hw = boss ? 7 : rag ? 5 : 6, hd = boss ? 6 : rag ? 4 : 5;
+  cbox2(v, 'head', -hw, skull + 2, -hd, hw - 1, crown - 1, hd, SKIN, 2);
+  cbox2(v, 'head', -hw + 1, skull, -hd + 1, hw - 2, skull + 1, hd, SKIN, 2);
+  hair(v, { y: skull + 1, back: -hd + 2, side: hw - 1, front: 1 });
+  face(v, { F: hd, eyes: [2, 3], eyeY: skull + 5, brows: [1, Math.min(4, hw - 2)], browY: skull + 7,
     nose: [-1, 0], noseY: [skull + 3, skull + 5], mouth: [-2, 1, skull + 2] });
   if (boss || body === 'ragsB') {
-    B(v, 'jaw', -3, skull - 1, 5, 2, skull + 1, 5, HAIR);
-    B(v, 'head', -4, skull + 3, 5, 3, skull + 3, 5, HAIR);
+    B(v, 'jaw', -4, skull - 1, hd + 1, 3, skull + 1, hd + 1, HAIR);
+    B(v, 'head', -4, skull + 3, hd + 1, 3, skull + 3, hd + 1, HAIR);
   }
   if (boss) {
-    B(v, 'jaw', -4, skull, 5, 3, skull + 2, 5, HAIR);
-    B(v, 'head', -5, skull + 2, 3, -5, skull + 5, 4, HAIR);
-    B(v, 'head', 4, skull + 2, 3, 4, skull + 5, 4, HAIR);
+    B(v, 'jaw', -5, skull, hd + 1, 4, skull + 2, hd + 1, HAIR).box(-3, skull - 3, hd + 1, 2, skull - 2, hd + 1, HAIR).box(-2, skull - 4, hd + 1, 1, skull - 4, hd + 1, 0x120c0a);
+    B(v, 'head', -hw, skull + 2, hd - 1, -hw, skull + 5, hd, HAIR);
+    B(v, 'head', hw - 1, skull + 2, hd - 1, hw - 1, skull + 5, hd, HAIR);
   }
 
   for (const [L, s] of SIDES) {
     const [arm0, arm1] = MX(s, sx - 2, sx + (boss ? 4 : 3)), [fore0, fore1] = MX(s, sx - 1, sx + 2);
-    const [fist0, fist1] = s > 0 ? [sx - 2, sx + 1] : [-sx - 2, -sx + 1];
+    const [fist0, fist1] = s > 0 ? [sx - 2, sx + 1] : [-sx - 2, -sx + 1], ox = s > 0 ? arm1 : arm0;
     B(v, 'arm' + L, arm0, elbow, armZ - 3, arm1, shoulder - 1, armZ + 2, boss || (rag && s > 0) ? SKIN : sleeves);
+    B(v, 'arm' + L, ox, shoulder - 1, armZ - 3, ox, shoulder - 1, armZ + 2, null); // sloped shoulder cap!
     B(v, 'fore' + L, fore0, hand + 1, armZ - 2, fore1, elbow - 1, armZ + 1, SKIN_D);
     if (!rag) B(v, 'fore' + L, fore0, hand + 2, armZ - 2, fore1, elbow - 2, armZ + 1, LEATHER);
     B(v, 'hand' + L, fist0, hand - 3, armZ - 2, fist1, hand, armZ + 1, SKIN);
@@ -64,7 +69,7 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     const grip = s * sx;
     B(v, 'hand' + L, grip - 1, hand - 2, armZ - 2, grip, hand - 1, armZ + 1, null);
 
-    const [a, b] = MX(s, spread - 3, spread + (boss ? 4 : rag ? 1 : 2)), [ia, ib] = MX(s, spread - 2, spread + 2);
+    const [a, b] = MX(s, spread - 3, spread + (boss ? 4 : rag ? 1 : 3)), [ia, ib] = MX(s, spread - 2, spread + 2);
     B(v, 'leg' + L, a, knee, -3, b, hip - 1, 3, rag ? (s > 0 ? ASH : ASH_D) : RED_D);
     B(v, 'shin' + L, ia, z + 4, -2, ib, knee - 1, 2, rag ? HIDE : LEATHER);
     B(v, 'shin' + L, ia, knee - 2, -2, ib, knee - 1, 3, rag ? ASH_D : HIDE);
@@ -77,11 +82,11 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     B(v, 'chest', -width - 1, chest, depth, 0, neck - 2, depth, body === 'ragsB' ? ASH : BRONZE_D);
     B(v, 'legL', 2, hip - 9, 4, 7, hip - 1, 4, body === 'ragsB' ? RED_D : ASH_D);
     if (body === 'ragsB') {
-      cbox(v, 'hat', -6, crown, -5, 5, crown + 1, 5, ASH_D);
-      B(v, 'hat', -5, crown + 2, -3, 3, crown + 3, 3, ASH);
+      cbox2(v, 'hat', -6, crown, -5, 5, crown + 1, 5, ASH_D, 2);
+      cbox2(v, 'hat', -5, crown + 2, -4, 4, crown + 3, 4, ASH, 2);
       B(v, 'hat', -6, skull + 4, -4, -6, crown - 1, -1, ASH_D);
     } else {
-      cbox(v, 'head', -5, crown, -4, 4, crown + 1, 4, HAIR);
+      cbox2(v, 'head', -5, crown, -4, 4, crown + 1, 4, HAIR, 2);
       B(v, 'hat', -4, crown + 2, -3, 0, crown + 4, 0, HAIR);
       B(v, 'hat', 5, skull + 4, -4, 6, crown, -1, RED_D);
     }
@@ -92,23 +97,23 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   if (boss) {
     v.bone(armor, 'chest', 0, neck - 1, 0).bone(skirt, 'hips', 0, hip + 2, 0);
   }
-  // 盔冠、眉檐、顿项。耳侧和后颈的铁片低下来，顶上留暗朱缨，脸仍能从正面看见。
-  cbox(v, 'hat', -6, crown, -5, 5, crown + 2, 5, IRON);
-  cbox(v, 'hat', -5, crown + 3, -4, 4, crown + 3, 4, BLACK);
-  cbox(v, 'hat', -4, crown + 4, -3, 3, crown + 4, 3, elite || boss ? GOLD_D : EDGE);
-  B(v, 'hat', -5, crown, 6, 4, crown, 6, cap);
-  B(v, 'hat', -5, skull + 1, -6, 4, crown - 1, -5, BLACK);
+  // Sculpted rounded 3-tier iron 兜鍪 helmet matching the wider heroic skull (zero stair-steps, bold silhouette!)
+  cbox2(v, 'hat', -hw - 1, crown - 1, -hd - 1, hw, crown + 2, hd + 1, IRON, 2);
+  cbox2(v, 'hat', -hw, crown + 3, -hd, hw - 1, crown + 3, hd, BLACK, 2);
+  cbox2(v, 'hat', -hw + 1, crown + 4, -hd + 1, hw - 2, crown + 4, hd - 1, elite || boss ? GOLD_D : STEEL_M, 2);
+  B(v, 'hat', -hw + 1, crown - 1, hd + 2, hw - 2, crown - 1, hd + 2, cap);
+  B(v, 'hat', -hw, skull + 1, -hd - 2, hw - 1, crown - 1, -hd - 1, BLACK);
   for (const [, s] of SIDES) {
-    const [a, b] = MX(s, 5, 6);
-    B(v, 'hat', a, skull + 2, -4, b, crown - 1, 1, IRON);
-    B(v, 'hat', a, skull + 2, -4, b, skull + 2, 1, cap);
+    const [a, b] = MX(s, hw, hw + 1);
+    B(v, 'hat', a, skull + 2, -hd, b, crown - 1, 1, IRON);
+    B(v, 'hat', a, skull + 2, -hd, b, skull + 2, 1, cap);
   }
-  B(v, 'hat', -2, crown + 5, -3, 1, crown + (boss ? 10 : 6), 0, boss ? RED_L : RED);
+  B(v, 'hat', -2, crown + 5, -3, 1, crown + (boss ? 10 : 7), 0, boss ? RED_L : RED);
   if (elite || boss) {
     B(v, 'hat', -2, crown + 5, 1, 1, crown + 6, 3, GOLD_D);
-    B(v, 'hat', -3, crown + 6, -7, 2, crown + (boss ? 9 : 8), -4, RED_L);
+    B(v, 'hat', -3, crown + 6, -7, 2, crown + (boss ? 10 : 8), -4, RED_L);
   }
-  if (boss) B(v, 'hat', -2, crown + 1, 6, 1, crown + 5, 6, GOLD_D);
+  if (boss) B(v, 'hat', -2, crown + 1, hd + 2, 1, crown + 5, hd + 2, GOLD_D);
 
   // 每叠札甲留一行暗接缝。阎虎的皮肉都做在内侧，一格之外才是能脱掉的甲。
   for (let y = chest; y + 2 < neck; y += 3) {
@@ -117,7 +122,7 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     B(v, armor, -width, y, -depth - 1, width - 1, y + 2, -depth - 1, BLACK);
     B(v, armor, -width, y + 1, -depth - 2, width - 1, y + 2, -depth - 2, IRON);
   }
-  B(v, armor, -width, neck - 2, depth + 2, width - 1, neck - 2, depth + 2, elite || boss ? GOLD_D : EDGE);
+  B(v, armor, -width, neck - 2, depth + 2, width - 1, neck - 2, depth + 2, elite || boss ? GOLD_D : STEEL_M);
   if (boss) {
     // 护心镜宽而平，炉火照到时还看得出厚甲里面的人。
     plate(v, armor, -5, chest + 1, 4, chest + 8, depth + 2, BRONZE_D);
@@ -125,25 +130,27 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     B(v, armor, -2, chest + 4, depth + 4, 1, chest + 5, depth + 4, GOLD);
     B(v, armor, -1, chest + 5, depth + 4, 0, chest + 5, depth + 4, 0xf8e298);
   }
+  // Sloped layered lamellar pauldrons (outer top edge chamfered -> strong martial silhouette, never boxy bricks!)
   for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, sx - 1, sx + (elite || boss ? 6 : 4));
+    const [a, b] = MX(s, sx - 1, sx + (elite || boss ? 6 : 4)), ox = s > 0 ? b : a;
     const part = boss ? 'armorSh' + L : 'sh' + L;
     if (boss) v.bone(part, 'sh' + L, s * sx, shoulder, armZ);
     B(v, part, a, shoulder, -4, b, shoulder + 1, armZ + 3, BLACK);
     B(v, part, a, shoulder + 1, -3, b, shoulder + 2, armZ + 2, elite ? GOLD_D : IRON);
+    B(v, part, ox, shoulder + 2, -4, ox, shoulder + 2, armZ + 3, null);
     B(v, part, a, shoulder - 4, armZ + 4, b, shoulder - 1, armZ + 4, IRON);
-    B(v, part, a, shoulder - 2, armZ + 5, b, shoulder - 2, armZ + 5, elite ? GOLD : boss ? GOLD_D : EDGE);
+    B(v, part, a, shoulder - 2, armZ + 5, b, shoulder - 2, armZ + 5, elite ? GOLD : boss ? GOLD_D : STEEL_M);
   }
   if (!mounted) {
-    const low = hip - (boss ? 9 : 6);
+    const low = hip - (boss ? 10 : 7);
     for (const [, s] of SIDES) {
       const [a, b] = MX(s, 1, boss ? width : width - 1);
-      B(v, skirt, a, low, 5, b, hip, 5, BLACK);
-      B(v, skirt, a, low + 1, 6, b, hip - 1, 6, IRON);
-      B(v, skirt, a, low, 6, b, low, 6, elite || boss ? GOLD_D : RED);
+      B(v, skirt, a, low, depth + 1, b, hip, depth + 1, BLACK);
+      B(v, skirt, a, low + 1, depth + 2, b, hip - 1, depth + 2, IRON);
+      B(v, skirt, a, low, depth + 2, b, low, depth + 2, elite || boss ? GOLD_D : RED);
     }
-    B(v, 'cape', -width, hip - (boss ? 6 : 5), -depth - 4, width - 1, shoulder - 1, -depth - 4, RED_D);
-    B(v, 'cape', -width + 2, hip - (boss ? 6 : 5), -depth - 5, width - 3, shoulder - 3, -depth - 5, RED);
+    B(v, 'cape', -width, hip - (boss ? 7 : 6), -depth - 4, width - 1, shoulder - 1, -depth - 4, RED_D);
+    B(v, 'cape', -width + 2, hip - (boss ? 7 : 6), -depth - 5, width - 3, shoulder - 3, -depth - 5, RED);
   }
   return v;
 }
@@ -354,18 +361,18 @@ function yanhu() {
   return v;
 }
 
-function pair(id: string, name: string, build: (elite: boolean) => V, tip: number, attack: ModelDef['attack'] = 'swing') {
-  for (const elite of [false, true]) def({ id: id + (elite ? '_e' : ''), name, group: elite ? '精英' : '普通', role: name, line: '', kind: 'biped', attack, tip, build: () => build(elite) });
+function pair(id: string, name: string, build: (elite: boolean) => V, tip: number, attack: ModelDef['attack'] = 'swing', scale = 1.12) {
+  for (const elite of [false, true]) def({ id: id + (elite ? '_e' : ''), name, group: elite ? '精英' : '普通', role: name, line: '', kind: 'biped', attack, tip, scale, build: () => build(elite) });
 }
 
 // 名字沿用 ly_ai 中已经定稿的玩家文案。战斗中精英的 15% 放大仍由 spawnFoe 做。
-pair('ly_halberd', '飞熊长戟', halberd, 83);
-pair('ly_rider', '凉州突骑', rider, 64);
-pair('ly_shield', '覆铁重盾', shield, 22);
-pair('ly_xbow', '摧坚强弩', crossbow, 31, 'shoot');
-pair('ly_torch', '泼油狂卒', torch, 12, 'cast');
+pair('ly_halberd', '飞熊长戟', halberd, 83, 'swing', 1.12);
+pair('ly_rider', '凉州突骑', rider, 64, 'swing', 1.08);
+pair('ly_shield', '覆铁重盾', shield, 22, 'swing', 1.12);
+pair('ly_xbow', '摧坚强弩', crossbow, 31, 'shoot', 1.12);
+pair('ly_torch', '泼油狂卒', torch, 12, 'cast', 1.12);
 def({ id: 'ly_looter', name: '搜骨乱卒', group: '普通', role: '搜骨乱卒', line: '', kind: 'biped', attack: 'swing', tip: 28, build: () => looter(false) });
 def({ id: 'ly_looter_b', name: '搜骨乱卒', group: '普通', role: '搜骨乱卒', line: '', kind: 'biped', attack: 'swing', tip: 30, build: () => looter(true) });
-def({ id: 'ly_boss', name: '飞熊校尉 · 阎虎', group: '首领', role: '飞熊校尉', line: '', kind: 'biped', attack: 'swing', tip: 67, build: yanhu });
+def({ id: 'ly_boss', name: '飞熊校尉 · 阎虎', group: '首领', role: '飞熊校尉', line: '', kind: 'biped', attack: 'swing', tip: 67, scale: 1.18, build: yanhu });
 
 import './ly_poses';
