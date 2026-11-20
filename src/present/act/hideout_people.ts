@@ -97,7 +97,8 @@ function buildDuwu(): V {
   R(v, 'spine', -6, 24, -4, 5, 29, 3, C.JK); v.paint(c => (c.y <= 25 ? C.ROPE : null), 'spine');
   B(v, 'spine', -4, 24, 4, -3, 25, 4, C.ROPE_D); B(v, 'hips', -4, 20, 4, -4, 23, 4, C.ROPE); B(v, 'hips', -3, 21, 4, -3, 23, 4, C.ROPE);   // the knot, two ends
   R(v, 'chest', -7, 30, -4, 6, 35, 3, C.JK, true);
-  B(v, 'neck', -2, 36, -2, 1, 39, 1, C.SKIN);
+  v.paint(c => (c.y === 35 && c.c === C.JK ? C.JK_L : null), 'chest');
+  B(v, 'neck', -2, 36, -2, 1, 39, 1, C.SKIN); B(v, 'neck', -2, 36, -2, 1, 36, 1, C.SKIN_D);
   // Light linen follows the V at the throat. The wok strap crosses from his left shoulder to the opposite hip.
   B(v, 'chest', -2, 35, 2, 1, 35, 2, C.LINEN);
   v.paint(({ part, x, y, z }) => {
@@ -109,7 +110,7 @@ function buildDuwu(): V {
     if (y >= 30 && Math.abs(x + 0.5) <= y - 29.5) return C.JK_D;
   });
   // ---------------------------------------------------------------- arms: sleeves rolled to the elbow (a light cuff), bare forearms, small hands
-  LR(v, 'arm', 6, 28, -2, 9, 35, 1, C.JK); B(v, 'armR', -10, 30, -1, -10, 32, 0, C.PATCH);
+  LR(v, 'arm', 6, 28, -2, 9, 35, 1, C.JK); LR(v, 'arm', 6, 35, -2, 9, 35, 1, C.JK_L); B(v, 'armR', -10, 30, -1, -10, 32, 0, C.PATCH);
   B(v, 'armR', -9, 32, 1, -7, 34, 1, C.PATCH); B(v, 'armL', 7, 29, 1, 9, 31, 1, C.PATCH2);
   LR(v, 'fore', 6, 26, -2, 9, 27, 1, C.JK_L); LR(v, 'fore', 6, 20, -2, 8, 25, 0, C.SKIN);
   hands(v, 16, C.SKIN, C.SKIN_D);
@@ -120,7 +121,7 @@ function buildDuwu(): V {
   B(v, 'chest', 3, 27, 4, 6, 27, 4, C.TOWEL_D); B(v, 'chest', 3, 32, -4, 6, 34, -4, C.TOWEL_D);
   // ---------------------------------------------------------------- the black wok on his back: the rim, the deeper middle, the flat base (its
   // round bottom outward), two ear handles; it sits from the hips to the shoulders
-  slab(v, 'chest', -8, 20, -6, 7, 37, -5, C.WOK, 2);
+  slab(v, 'chest', -8, 20, -6, 7, 37, -5, C.WOK, 2); B(v, 'chest', -5, 37, -6, 4, 37, -5, C.WOK_L);
   slab(v, 'chest', -6, 23, -8, 5, 34, -7, C.WOK, 2);
   slab(v, 'chest', -3, 26, -9, 2, 31, -9, C.WOK_L, 1);
   B(v, 'chest', -10, 27, -6, -9, 29, -5, C.WOK_L); B(v, 'chest', 8, 27, -6, 9, 29, -5, C.WOK_L);
@@ -130,7 +131,7 @@ function buildDuwu(): V {
   B(v, 'hips', -8, 13, -10, -7, 20, -3, C.ROPE); B(v, 'hips', -8, 15, -8, -7, 18, -5, null);
   for (const y of [13, 20]) for (const z of [-10, -3]) B(v, 'hips', -8, y, z, -7, y, z, null);
   B(v, 'hips', -8, 13, -9, -7, 13, -4, C.ROPE_D); B(v, 'hips', -7, 21, -4, -7, 22, -4, C.ROPE_D);
-  B(v, 'hips', 0, 15, 4, 3, 20, 4, C.BLADE); B(v, 'hips', 0, 15, 4, 3, 15, 4, C.EDGE); B(v, 'hips', 1, 21, 4, 2, 23, 4, C.HAFT); B(v, 'spine', 1, 24, 4, 2, 26, 4, C.HAFT);
+  B(v, 'hips', 0, 15, 4, 3, 20, 4, C.BLADE); B(v, 'hips', 0, 15, 4, 3, 15, 4, 0xeef2f8); B(v, 'hips', 1, 21, 4, 2, 23, 4, C.HAFT); B(v, 'spine', 1, 24, 4, 2, 26, 4, C.HAFT);
   // Round cheeks, a short chin, and visible ears beneath the cloth.
   R(v, 'head', -4, 40, -4, 3, 41, 4, C.SKIN);
   R(v, 'head', -6, 42, -5, 5, 53, 5, C.SKIN);
@@ -183,7 +184,8 @@ function buildSunao(): V {
   R(v, 'spine', -6, 22, -4, 5, 27, 3, C.JACKET); B(v, 'spine', -6, 22, -4, 5, 23, 4, C.BELT);
   for (const k of [...v.cells.keys()]) { const c = v.cells.get(k)!; if (c.part === 'spine' && c.y <= 23 && (c.x === -6 || c.x === 5) && (c.z === -4 || c.z === 4)) v.cells.delete(k); }
   R(v, 'chest', -7, 28, -4, 6, 33, 3, C.JACKET, true);
-  B(v, 'neck', -2, 34, -2, 1, 35, 2, C.SKIN);
+  v.paint(c => (c.y === 33 && c.c === C.JACKET ? C.ROBE_L : null), 'chest');
+  B(v, 'neck', -2, 34, -2, 1, 35, 2, C.SKIN); B(v, 'neck', -2, 34, -2, 1, 34, 2, C.SKIN_D);
   B(v, 'chest', -2, 33, 2, 1, 33, 2, C.SKIN);
   // Dark crossed lapels with a narrow warm edge like the portrait.
   v.paint(({ part, x, y, z }) => {
@@ -199,13 +201,14 @@ function buildSunao(): V {
   const gourd = (x: number, w: number, y: number, small: boolean) => {
     const x1 = x + w - 1, m0 = x + (w > 2 ? 1 : 0), m1 = x1 - (w > 2 ? 1 : 0);
     B(v, 'hips', x, y, 5, x1, y + (small ? 2 : 3), small ? 6 : 7, C.GOURD); B(v, 'hips', x, y, 5, x1, y, small ? 6 : 7, C.GOURD_D);
+    B(v, 'hips', m0, y + (small ? 2 : 3), small ? 6 : 7, m1, y + (small ? 2 : 3), small ? 6 : 7, 0xd4964c);
     const t = y + (small ? 3 : 4);
     B(v, 'hips', m0, t, 5, m1, t, 6, C.GOURD_D); if (!small) B(v, 'hips', m0, t + 1, 5, m1, t + 2, 6, C.GOURD);
     B(v, 'hips', m0, t + (small ? 1 : 3), 5, m0, 23, 5, C.CORD);
   };
   gourd(-6, 4, 15, false); gourd(-1, 2, 17, true); gourd(3, 4, 14, false);
   // ---------------------------------------------------------------- narrow sleeves (a dark edge at the wrist), small bony hands
-  LR(v, 'arm', 6, 26, -2, 9, 33, 1, C.JACKET);
+  LR(v, 'arm', 6, 26, -2, 9, 33, 1, C.JACKET); LR(v, 'arm', 6, 33, -2, 9, 33, 1, C.ROBE_L);
   LR(v, 'fore', 6, 18, -2, 8, 25, 0, C.JACKET); LR(v, 'fore', 6, 18, -2, 8, 18, 0, C.ROBE_D);
   hands(v, 14, C.SKIN, C.SKIN_D);
   // two silver needles forward from the right fist, one cell thin with a gap between; the small scraping knife in the left
@@ -270,7 +273,8 @@ function buildFeng(): V {
   R(v, 'hips', -8, 22, -6, 7, 25, 5, C.TROU);
   R(v, 'spine', -8, 26, -6, 7, 33, 5, C.SKIN);
   R(v, 'chest', -12, 34, -6, 11, 41, 5, C.SKIN, true);
-  B(v, 'neck', -4, 42, -4, 3, 43, 3, C.SKIN);
+  v.paint(c => (c.y === 41 && c.c === C.SKIN ? 0xc08a64 : null), 'chest');
+  B(v, 'neck', -4, 42, -4, 3, 43, 3, C.SKIN); B(v, 'neck', -4, 42, -4, 3, 42, 3, C.SKIN_D);
   // scars and burns: a long cut down the left flank, a burn on the left shoulder, two old cuts across the back
   B(v, 'chest', 8, 33, 5, 8, 40, 5, C.SCAR); B(v, 'chest', 6, 41, -2, 9, 41, 1, C.BURN);
   B(v, 'chest', -9, 34, -6, -9, 40, -6, C.SCAR); B(v, 'chest', 3, 37, -6, 8, 37, -6, C.SCAR);
@@ -284,19 +288,19 @@ function buildFeng(): V {
   B(v, 'spine', -8, 30, -7, 7, 31, -7, C.APRON); B(v, 'spine', -9, 30, -6, -9, 31, 5, C.APRON); B(v, 'spine', 8, 30, -6, 8, 31, 5, C.APRON);
   B(v, 'spine', -2, 29, -8, 1, 32, -8, C.APRON_D); B(v, 'spine', -2, 24, -8, -1, 28, -8, C.APRON_D); B(v, 'spine', 0, 25, -8, 1, 28, -8, C.APRON_D);
   // half of a broken sword ring on its cord, lying on the bib
-  B(v, 'chest', -2, 35, 7, 0, 35, 7, C.BRONZE); B(v, 'chest', -2, 36, 7, -2, 36, 7, C.BRONZE); B(v, 'chest', 0, 36, 7, 0, 36, 7, C.BRONZE);
+  B(v, 'chest', -2, 35, 7, 0, 35, 7, C.BRONZE); B(v, 'chest', -1, 35, 7, -1, 35, 7, 0xd8b25a); B(v, 'chest', -2, 36, 7, -2, 36, 7, C.BRONZE); B(v, 'chest', 0, 36, 7, 0, 36, 7, C.BRONZE);
   B(v, 'chest', -2, 37, 7, -2, 39, 7, C.CORD); B(v, 'chest', 0, 37, 7, 0, 39, 7, C.CORD);
   // ---------------------------------------------------------------- arms: big upper arms (scars), the left forearm and fist; the right forearm is a
   // stump in the iron sleeve — two raised bands — with the square hammer welded to its end (a light striking face below), the sleeve
   // strapped on with a leather band round the upper arm and two straps down to it
-  LR(v, 'arm', 10, 32, -2, 15, 41, 3, C.SKIN);
+  LR(v, 'arm', 10, 32, -2, 15, 41, 3, C.SKIN); LR(v, 'arm', 10, 41, -2, 15, 41, 3, 0xc08a64);
   B(v, 'armL', 15, 34, 1, 15, 39, 1, C.SCAR); B(v, 'armR', -16, 37, -2, -16, 37, 3, C.SCAR);
   B(v, 'foreL', 10, 24, -2, 14, 31, 2, C.SKIN);
   B(v, 'handL', 11, 20, -2, 14, 23, 1, C.SKIN); B(v, 'handL', 11, 20, 1, 14, 21, 1, C.SKIN_D);
   B(v, 'foreR', -16, 24, -2, -11, 31, 3, C.IRON);
-  ring(v, 'foreR', -16, -11, -2, 3, 25, 25, C.IRON_L); ring(v, 'foreR', -16, -11, -2, 3, 30, 30, C.IRON_L);
+  ring(v, 'foreR', -16, -11, -2, 3, 25, 25, C.IRON_L); ring(v, 'foreR', -16, -11, -2, 3, 30, 30, 0x7c808e);
   R(v, 'foreR', -18, 17, -4, -9, 22, 5, C.IRON_D);
-  B(v, 'foreR', -17, 16, -3, -10, 16, 4, C.IRON_L); B(v, 'foreR', -17, 23, -3, -10, 23, 4, C.IRON);
+  B(v, 'foreR', -17, 16, -3, -10, 16, 4, 0x828694); B(v, 'foreR', -17, 23, -3, -10, 23, 4, C.IRON_L);
   B(v, 'armR', -16, 34, 4, -11, 35, 4, C.APRON); B(v, 'armR', -16, 34, -3, -11, 35, -3, C.APRON); B(v, 'armR', -17, 34, -2, -17, 35, 3, C.APRON);
   B(v, 'armR', -14, 32, 4, -13, 33, 4, C.APRON); B(v, 'armR', -14, 32, -3, -13, 33, -3, C.APRON);
   // the tongs from the left fist: two thin handles, a rivet, the jaws closed on the red-hot blank lying across in front of him (it glows;
@@ -338,12 +342,12 @@ function buildLuzhao(): V {
   R(v, 'spine', -6, 26, -4, 5, 29, 3, C.ROBE); v.paint(c => (c.y <= 27 ? C.ROBE_D : null), 'spine');
   R(v, 'chest', -7, 30, -4, 6, 35, 3, C.ROBE, true);
   // the gold-edged crossed collar
-  B(v, 'chest', -2, 34, 3, 1, 35, 3, C.GOLD); B(v, 'chest', -2, 35, 2, 1, 35, 2, C.GOLD); B(v, 'chest', 2, 30, 3, 2, 33, 3, C.GOLD); B(v, 'spine', 2, 28, 3, 2, 29, 3, C.GOLD);
-  B(v, 'neck', -2, 36, -2, 1, 39, 1, C.SKIN); B(v, 'neck', -2, 38, 1, 1, 38, 1, C.SCAR);
+  B(v, 'chest', -2, 34, 3, 1, 35, 3, 0xe4ba60); B(v, 'chest', -2, 35, 2, 1, 35, 2, C.GOLD); B(v, 'chest', 2, 30, 3, 2, 33, 3, C.GOLD); B(v, 'spine', 2, 28, 3, 2, 29, 3, C.GOLD);
+  B(v, 'neck', -2, 36, -2, 1, 39, 1, C.SKIN); B(v, 'neck', -2, 36, -2, 1, 36, 1, C.SKIN_D); B(v, 'neck', -2, 38, 1, 1, 38, 1, C.SCAR);
   // ---------------------------------------------------------------- the black cloak, open in front: its edges down the sides of the chest, the side
   // panels from under the arms to the floor (their front edges turned in, a lighter line down the opening; clear of the hanging arms and
   // of the moving back), the hood bunched behind the neck, the long back on two joints
-  v.paint(c => (c.x <= -6 || c.x >= 5 ? C.CLOAK : null), 'chest');
+  v.paint(c => (c.x <= -6 || c.x >= 5 ? (c.y === 35 ? C.CLOAK_L : C.CLOAK) : null), 'chest');
   S(v, 'hips', -11, 2, -5, -11, 15, 1, C.CLOAK); S(v, 'hips', -11, 16, -4, -11, 25, 1, C.CLOAK); S(v, 'spine', -11, 26, -4, -11, 29, 1, C.CLOAK);
   S(v, 'spine', -10, 26, -4, -7, 29, -3, C.CLOAK); S(v, 'hips', -10, 12, 1, -10, 21, 1, C.CLOAK_L);   // the front edges turned in
   R(v, 'chest', -4, 36, -5, 3, 38, -3, C.CLOAK_L); B(v, 'chest', -3, 36, -5, 2, 36, -3, C.CLOAK);
@@ -351,9 +355,9 @@ function buildLuzhao(): V {
   B(v, 'clA2', -11, 2, -6, 10, 15, -6, C.CLOAK); B(v, 'clA2', -11, 2, -6, 10, 2, -6, C.CLOAK_D);
   // ---------------------------------------------------------------- wide black sleeves, the robe's crimson inner sleeve at the wrist, small hands;
   // the ivory hilt of the gold-inlaid dagger peeping out beside the left hand
-  LR(v, 'arm', 6, 28, -2, 9, 35, 1, C.CLOAK); LR(v, 'fore', 6, 22, -2, 9, 27, 1, C.CLOAK); LR(v, 'fore', 6, 20, -2, 8, 21, 0, C.ROBE);
+  LR(v, 'arm', 6, 28, -2, 9, 35, 1, C.CLOAK); LR(v, 'arm', 6, 35, -2, 9, 35, 1, C.CLOAK_L); LR(v, 'fore', 6, 22, -2, 9, 27, 1, C.CLOAK); LR(v, 'fore', 6, 20, -2, 8, 21, 0, C.ROBE);
   hands(v, 16, C.SKIN, C.SKIN_D);
-  B(v, 'foreL', 8, 17, 1, 8, 19, 1, C.IVORY); B(v, 'foreL', 8, 16, 1, 8, 16, 1, C.GOLD); B(v, 'foreL', 8, 20, 1, 8, 20, 1, C.GOLD);
+  B(v, 'foreL', 8, 17, 1, 8, 19, 1, C.IVORY); B(v, 'foreL', 8, 16, 1, 8, 16, 1, 0xe4ba60); B(v, 'foreL', 8, 20, 1, 8, 20, 1, C.GOLD);
   // ---------------------------------------------------------------- the bamboo map, unrolled flat at the waist: slats along z in two tones, two
   // binding cords across, a roll at each end (in both hands)
   for (let x = -9; x <= 8; x++) B(v, 'chest', x, 22, 4, x, 22, 13, ((x + 9) >> 1) & 1 ? C.BAMBOO_D : C.BAMBOO);
@@ -366,7 +370,7 @@ function buildLuzhao(): V {
   v.paint(c => (c.y >= 50 || (c.z <= -3 && c.y >= 40) || ((c.x <= -5 || c.x >= 4) && c.y >= 44) ? C.HAIR : null), 'head');
   B(v, 'head', -1, 53, -5, 0, 53, 4, C.HAIR_L);
   R(v, 'head', 1, 43, -10, 7, 48, -7, C.HAIR); B(v, 'head', 2, 48, -9, 6, 48, -8, C.HAIR_L);
-  B(v, 'head', 7, 47, -9, 11, 47, -9, C.SILVER);
+  B(v, 'head', 7, 47, -9, 11, 47, -9, C.SILVER); B(v, 'head', 10, 47, -9, 11, 47, -9, 0xf2f6fc);
   B(v, 'head', 11, 44, -9, 11, 46, -9, C.SILVER_D); B(v, 'head', 11, 43, -9, 11, 43, -9, C.PEARL);
   B(v, 'head', 9, 45, -9, 9, 46, -9, C.SILVER_D); B(v, 'head', 9, 44, -9, 9, 44, -9, C.PEARL);
   B(v, 'head', -3, 45, 5, -3, 46, 5, C.EYE); B(v, 'head', 2, 45, 5, 2, 46, 5, C.EYE);
@@ -391,17 +395,17 @@ function buildHuanyue(): V {
   // ---------------------------------------------------------------- legs: white trousers, the coat's skirt to mid-thigh, black boots to mid-shin
   LR(v, 'leg', 2, 12, -2, 5, 21, 1, C.WHITE);
   R(v, 'legL', 0, 14, -4, 5, 21, 3, C.WHITE); R(v, 'legR', -6, 14, -4, -1, 21, 3, C.WHITE); for (const L of ['legL', 'legR']) v.paint(c => (c.y === 14 ? C.WHITE_D : null), L);
-  LR(v, 'shin', 3, 10, -2, 5, 11, 0, C.WHITE); LR(v, 'shin', 2, 4, -2, 5, 9, 1, C.BOOT);
+  LR(v, 'shin', 3, 10, -2, 5, 11, 0, C.WHITE); LR(v, 'shin', 2, 4, -2, 5, 9, 1, C.BOOT); LR(v, 'shin', 2, 9, -2, 5, 9, 1, 0x363640);
   LR(v, 'foot', 2, 0, -2, 5, 1, 5, C.BOOT); LR(v, 'foot', 2, 2, -2, 5, 3, 3, C.BOOT);
   // ---------------------------------------------------------------- the fitted coat: a black belt with a bronze buckle, the crossed collar
   R(v, 'hips', -6, 22, -4, 5, 25, 3, C.WHITE);
   R(v, 'spine', -5, 26, -4, 4, 31, 3, C.WHITE); v.paint(c => (c.y <= 28 ? C.BELT : null), 'spine'); B(v, 'spine', -1, 26, 4, 0, 28, 4, C.BUCKLE);
-  R(v, 'chest', -7, 32, -4, 6, 37, 3, C.WHITE, true);
-  B(v, 'neck', -2, 38, -2, 1, 41, 1, C.SKIN);
+  R(v, 'chest', -7, 32, -4, 6, 37, 3, C.WHITE, true); v.paint(c => (c.y === 37 && c.c === C.WHITE ? C.WHITE_L : null), 'chest');
+  B(v, 'neck', -2, 38, -2, 1, 41, 1, C.SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, C.SKIN_D);
   B(v, 'chest', -2, 35, 3, 1, 37, 3, C.WHITE_L); B(v, 'chest', -2, 37, 2, 1, 37, 2, C.WHITE_L);
   B(v, 'chest', 2, 32, 3, 2, 36, 3, C.WHITE_D); B(v, 'spine', 2, 29, 3, 2, 31, 3, C.WHITE_D);
   // ---------------------------------------------------------------- narrow white sleeves, dark leather bracers, small hands
-  LR(v, 'arm', 6, 30, -2, 9, 37, 1, C.WHITE);
+  LR(v, 'arm', 6, 30, -2, 9, 37, 1, C.WHITE); B(v, 'armR', -10, 37, -2, -7, 37, 1, C.WHITE_L);
   LR(v, 'fore', 6, 22, -2, 8, 29, 0, C.WHITE); LR(v, 'fore', 6, 22, -2, 8, 27, 0, C.BRACER); LR(v, 'fore', 6, 25, -2, 8, 25, 0, C.BELT);
   hands(v, 18, C.SKIN, C.SKIN_D);
   // ---------------------------------------------------------------- old blood: the right sleeve, the chest's lower left, the left flap
@@ -410,7 +414,7 @@ function buildHuanyue(): V {
   B(v, 'legL', 3, 16, 3, 5, 18, 3, C.BLOOD); B(v, 'legL', 4, 16, 3, 5, 16, 3, C.BLOOD_D);
   // ---------------------------------------------------------------- the bright silver half shoulder guard on the left: a cap over the shoulder and
   // three plates down the outside (dark lines between)
-  B(v, 'armL', 5, 38, -3, 10, 38, 2, C.SILVER); B(v, 'armL', 5, 38, -3, 5, 38, 2, C.SILVER_D);
+  B(v, 'armL', 5, 38, -3, 10, 38, 2, 0xe8eef6); B(v, 'armL', 5, 38, -3, 5, 38, 2, C.SILVER_D);
   B(v, 'armL', 10, 30, -3, 10, 37, 2, C.SILVER); B(v, 'armL', 10, 35, -3, 10, 35, 2, C.SILVER_D); B(v, 'armL', 10, 32, -3, 10, 32, 2, C.SILVER_D);
   // ---------------------------------------------------------------- the head: a narrow long face; black hair hanging loose round it, cut off
   // dead straight at the nape; two tufts standing up, a lock fallen over the brow; the dark red headband (one cell proud) knotted at
@@ -436,13 +440,13 @@ function buildHuanyue(): V {
   // the grip through the fist, a small bronze guard, the bronze blade with a steel edge each side, the point one cell
   B(v, 'weapon', -8, 19, -5, -8, 21, -4, C.BUCKLE); B(v, 'weapon', -8, 20, -3, -8, 20, 3, C.GRIP);
   B(v, 'weapon', -9, 18, 4, -6, 22, 4, C.GUARD);
-  B(v, 'weapon', -8, 19, 5, -8, 21, 27, C.BRONZE); B(v, 'weapon', -8, 19, 5, -8, 19, 27, C.EDGE); B(v, 'weapon', -8, 21, 5, -8, 21, 27, C.EDGE);
-  B(v, 'weapon', -8, 20, 28, -8, 20, 29, C.EDGE);
+  B(v, 'weapon', -8, 19, 5, -8, 21, 27, C.BRONZE); B(v, 'weapon', -8, 19, 5, -8, 19, 27, 0xf2f6fc); B(v, 'weapon', -8, 21, 5, -8, 21, 27, C.EDGE);
+  B(v, 'weapon', -8, 20, 28, -8, 20, 29, 0xf2f6fc);
   B(v, 'weapon', -10, 20, -5, -9, 20, -5, C.TASSEL); B(v, 'weapon', -10, 20, -4, -10, 20, 1, C.TASSEL);
   // the gourd hanging from the left fist by its neck: a red cord, a small upper bulb, the big bulb below
   B(v, 'offhand', 7, 17, -1, 7, 17, -1, C.CORD);
   B(v, 'offhand', 7, 14, -2, 8, 16, -1, C.GOURD); B(v, 'offhand', 7, 13, -2, 8, 13, -1, C.GOURD_D);
-  B(v, 'offhand', 6, 9, -3, 9, 12, 0, C.GOURD); B(v, 'offhand', 6, 9, -3, 9, 9, 0, C.GOURD_D);
+  B(v, 'offhand', 6, 9, -3, 9, 12, 0, C.GOURD); B(v, 'offhand', 7, 12, -2, 8, 12, 0, 0xe2b254); B(v, 'offhand', 6, 9, -3, 9, 9, 0, C.GOURD_D);
   fuseStill(v); fuse(v, 'foreL', 'offhand'); fuse(v, 'shinL', 'footL'); fuse(v, 'shinR', 'footR');
   return v;
 }
@@ -569,7 +573,7 @@ function buildDonkey(): V {
   const barrel = (part: string, z0: number, z1: number) => {
     B(v, part, -6, 16, z0, 5, 27, z1, G);
     for (const x of [-6, 5]) for (const y of [16, 27]) B(v, part, x, y, z0, x, y, z1, null);
-    v.paint(c => (c.y <= 17 ? GL : null), part);
+    v.paint(c => (c.y <= 17 ? GL : c.y === 27 ? 0x827e78 : null), part);
   };
   barrel('hips', -20, -1); for (const x of [-6, 5]) B(v, 'hips', x, 16, -20, x, 27, -20, null);
   // the neck first: where it sinks into the front barrel the barrel keeps its cells (no notch when the neck dips to the hay)

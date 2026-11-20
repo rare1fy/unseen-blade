@@ -27,10 +27,12 @@ const RUST = 0x7a2c28, RUST_D = 0x561e1c;
 /** soft cloth shoes (a dark sole row, the shoe, the toe a row lower) and wrapped shins (a darker band under the knee, the shoe's top
  *  row); the shin a cell in from the thigh's outer side (the knee bend turns it about x: their faces must not share a plane) */
 function softLegs(v: V, o: { x0: number; x1: number; z0: number; z1: number; knee: number; hip: number; trou: Col; shoe: Col; shoeD: Col; wrap: Col; wrapD: Col; toe: number }) {
+  const mid = Math.floor((4 + o.knee - 2) / 2);
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, o.x0, o.x1), [sa, sb] = MX(s, o.x0, o.x1 - 1), f = 'foot' + L, zs = o.z1 - 1;
     B(v, f, a, 0, o.z0, b, 0, o.toe, o.shoeD).box(a, 1, o.z0, b, 1, o.toe, o.shoe).box(sa, 2, o.z0, sb, 3, o.toe - 1, o.shoe);
     B(v, 'shin' + L, sa, 4, o.z0, sb, o.knee - 1, zs, o.wrap).box(sa, 4, o.z0, sb, 4, zs, o.shoe).box(sa, o.knee - 2, o.z0, sb, o.knee - 2, zs, o.wrapD);
+    if (o.knee >= 10) v.box(sa, mid, o.z0, sb, mid, zs, o.wrapD);
     B(v, 'leg' + L, a, o.knee, o.z0, b, o.hip - 1, o.z1, o.trou);
   }
 }
@@ -54,14 +56,14 @@ function assassin(elite: boolean): V {
   for (const [L, s] of SIDES) { const [a, b] = MX(s, 0, 7); B(v, 'leg' + L, a, 14, -4, b, 19, 3, BLK).box(a, 14, -4, b, 14, 3, TRIM); }
   // hips, the slate sash (one cell proud) with its knot at the front; a narrow waist and chest (thinner than the 黄巾刀手 by a third)
   cbox(v, 'hips', -7, 20, -4, 6, 21, 3, BLK); cbox(v, 'hips', -8, 22, -5, 7, 23, 4, SASH); B(v, 'hips', -6, 21, 5, -4, 23, 5, SASH);
-  cbox(v, 'spine', -7, 24, -4, 6, 29, 3, BLK); cbox(v, 'chest', -8, 30, -4, 7, 36, 3, BLK);
+  cbox(v, 'spine', -7, 24, -4, 6, 29, 3, BLK); cbox(v, 'chest', -8, 30, -4, 7, 35, 3, BLK); cbox(v, 'chest', -7, 36, -3, 6, 36, 2, BLK_L);
   // 交领: the crossed edge one cell proud down to the sash, a ring round the neck on the shoulders
   B(v, 'chest', 1, 30, 4, 2, 36, 4, TRIM).box(-3, 36, -3, 2, 36, 2, TRIM); B(v, 'spine', 1, 24, 4, 2, 29, 4, TRIM);
-  B(v, 'neck', -2, 37, -2, 1, 38, 1, BLK);
+  B(v, 'neck', -2, 37, -2, 1, 38, 1, BLK).box(-2, 37, -2, 1, 37, 1, BLK_D);
   // arms: tight black sleeves, the forearm a cell in on the outer side, a slate wrap at the wrist (elite: silver); black gloves
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 8, 11), [fa, fb] = MX(s, 8, 10);
-    B(v, 'arm' + L, a, 29, -2, b, 35, 1, BLK);
+    B(v, 'arm' + L, a, 29, -2, b, 35, 1, BLK).box(a, 35, -2, b, 35, 1, BLK_L);
     B(v, 'fore' + L, fa, 22, -1, fb, 28, 1, BLK).box(fa, 22, -1, fb, 24, 1, elite ? SILV_D : SLATE_D);
   }
   fist(v, 'handL', 8, 10, 9, 10, 17, 21, 18, BLK_D, 0x0c0d10, 10);
@@ -71,7 +73,7 @@ function assassin(elite: boolean): V {
   for (const [part, s] of [['weapon', -1], ['offhand', 1]] as const) {
     const [ga, gb] = MX(s, 9, 10), bx = s > 0 ? 10 : -11;
     B(v, part, ga, 18, -2, gb, 19, 2, BLK_L).box(ga, 18, -3, gb, 19, -3, STEEL_D).box(ga, 17, 3, gb, 20, 3, elite ? SILV : STEEL_D);
-    v.box(bx, 18, 4, bx, 18, 13, STEEL).box(bx, 19, 4, bx, 19, 11, STEEL_D);
+    v.box(bx, 18, 4, bx, 18, 13, STEEL).box(bx, 18, 12, bx, 18, 13, 0xeef4f8).box(bx, 19, 4, bx, 19, 11, STEEL_D);
   }
   // the head wrapped in black (12 × 12 × 12): a slit across the eyes, the eyes one cold white cell each (elite: glowing); the cloth over
   // the nose a cell proud; the wrap's turns as a lighter band flush round the head (a band one cell proud read as a hat brim); the
@@ -96,14 +98,14 @@ function needler(elite: boolean): V {
   cbox(v, 'hips', -8, 20, -5, 7, 21, 4, R); cbox(v, 'hips', -9, 22, -6, 8, 23, 5, BLK); B(v, 'hips', 2, 21, 6, 4, 23, 6, BLK);
   // the needle pouch on the belt in front of the left thigh: leather, a darker flap, three needles standing out of it (elite: glowing)
   B(v, 'hips', 4, 15, 6, 7, 20, 7, 0x4a3e34).box(4, 20, 6, 7, 20, 7, 0x32281f).box(5, 21, 7, 5, 22, 7, elite ? ICE : STEEL, g).box(6, 21, 7, 6, 23, 7, elite ? ICE : STEEL, g);
-  cbox(v, 'spine', -8, 24, -5, 7, 29, 4, R); cbox(v, 'chest', -10, 30, -5, 9, 37, 4, R);
+  cbox(v, 'spine', -8, 24, -5, 7, 29, 4, R); cbox(v, 'chest', -10, 30, -5, 9, 36, 4, R); cbox(v, 'chest', -9, 37, -4, 8, 37, 3, SLATE_L);
   // 交领: the dark collar round the neck, the pale inner collar at the throat, the edge down the front to the belt
   B(v, 'chest', -4, 37, -4, 3, 37, 3, TRIM).box(-4, 36, 3, 1, 37, 4, 0xc8ccc8).box(2, 30, 4, 3, 37, 4, TRIM).box(2, 37, 3, 3, 37, 4, TRIM);
   B(v, 'spine', 2, 24, 4, 3, 29, 4, TRIM);
-  B(v, 'neck', -2, 38, -2, 1, 39, 1, CSK);
+  B(v, 'neck', -2, 38, -2, 1, 39, 1, CSK).box(-2, 38, -2, 1, 38, 1, CSK_D);
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 9, 14), [fa, fb] = MX(s, 10, 13);
-    B(v, 'arm' + L, a, 30, -2, b, 37, 3, R).box(a, 30, -2, b, 30, 3, R_D);
+    B(v, 'arm' + L, a, 30, -2, b, 37, 3, R).box(a, 37, -2, b, 37, 3, SLATE_L).box(a, 30, -2, b, 30, 3, R_D);
     B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, R).box(fa, 22, -2, fb, 23, 2, TRIM);
   }
   B(v, 'handL', 11, 17, -1, 13, 21, 2, CSK).box(13, 17, -1, 13, 20, 2, CSK_D);
@@ -119,7 +121,7 @@ function needler(elite: boolean): V {
     if ((x === -11 || x === 10) && (z === -11 || z === 10)) continue;
     v.set(x, 50, z, x === -11 || x === 10 || z === -11 || z === 10 ? (elite ? SILV : HAT_D) : HAT);
   }
-  cbox(v, 'hat', -9, 51, -9, 8, 51, 8, HAT); cbox(v, 'hat', -8, 50, -8, 7, 53, 7, HAT); cbox(v, 'hat', -6, 54, -6, 5, 54, 5, HAT_L);
+  cbox(v, 'hat', -9, 51, -9, 8, 51, 8, HAT); cbox(v, 'hat', -8, 50, -8, 7, 53, 7, HAT); cbox(v, 'hat', -8, 52, -8, 7, 52, 7, HAT_D); cbox(v, 'hat', -6, 54, -6, 5, 54, 5, HAT_L);
   if (elite) B(v, 'hat', -1, 55, -1, 0, 55, 0, ICE, 1);
   // the blowpipe through the fist: weathered bamboo 2 × 2 × 31, raised nodes, a dark mouthpiece behind the fist, a lacquered muzzle;
   // a short dark-red cord tied near the mouthpiece (吕布军's one touch of red)
@@ -139,8 +141,8 @@ function frostOfficer(elite: boolean): V {
   cbox(v, 'hips', -12, 0, -10, 11, 9, 9, R); cbox(v, 'hips', -12, 0, -10, 11, 1, 9, HEM); cbox(v, 'hips', -12, 9, -10, 11, 9, 9, R_D);
   cbox(v, 'hips', -8, 10, -6, 7, 21, 5, R); cbox(v, 'hips', -9, 22, -7, 8, 23, 6, BLK);
   for (const [L, s] of SIDES) { const [a, b] = MX(s, 2, 5); B(v, 'foot' + L, a, 0, 10, b, 0, 11, SLATE_D).box(a, 1, 10, b, 2, 10, BLK).box(a, 1, 11, b, 3, 11, BLK); }
-  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, R); cbox(v, 'chest', -8, 30, -6, 7, 37, 5, R);
-  B(v, 'neck', -2, 38, -2, 1, 39, 1, CSK);
+  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, R); cbox(v, 'chest', -8, 30, -6, 7, 36, 5, R); cbox(v, 'chest', -7, 37, -5, 6, 37, 4, R_L);
+  B(v, 'neck', -2, 38, -2, 1, 39, 1, CSK).box(-2, 38, -2, 1, 38, 1, CSK_D);
   // the black collar band round the neck and down the front, a slate inner collar at the throat
   B(v, 'chest', -4, 37, -4, 3, 37, 3, COLLAR).box(-4, 36, 4, 1, 37, 5, SLATE).box(2, 30, 5, 5, 37, 5, COLLAR).box(2, 37, 4, 5, 37, 5, COLLAR);
   B(v, 'spine', 2, 24, 5, 5, 29, 5, COLLAR); B(v, 'hips', 2, 10, 5, 5, 21, 5, COLLAR);
@@ -149,8 +151,8 @@ function frostOfficer(elite: boolean): V {
   // arms: the robe sleeve, the wide sleeve over the forearm; frost on the cuffs: a ring one cell proud, a row of even teeth under it
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 8, 13), [wa, wb] = MX(s, 8, 15), [ra, rb] = MX(s, 7, 16);
-    B(v, 'arm' + L, a, 30, -2, b, 37, 3, R);
-    B(v, 'fore' + L, wa, 22, -4, wb, 29, 5, R).box(wa, 24, -4, wb, 24, 5, R_L).box(ra, 22, -5, rb, 23, 6, FROST);
+    B(v, 'arm' + L, a, 30, -2, b, 37, 3, R).box(a, 37, -2, b, 37, 3, R_L);
+    B(v, 'fore' + L, wa, 22, -4, wb, 29, 5, R).box(wa, 24, -4, wb, 24, 5, R_L).box(ra, 22, -5, rb, 23, 6, FROST).box(ra, 23, -5, rb, 23, 6, ICE_L);
     for (let x = ra + 1; x <= rb - 1; x += 2) v.box(x, 21, 6, x, 21, 6, FROST_D).box(x, 21, -5, x, 21, -5, FROST_D);
   }
   fist(v, 'handR', -13, -11, -12, -11, 17, 21, 18, CSK, CSK_D, -13);
@@ -197,11 +199,11 @@ function diver(elite: boolean): V {
   cbox(v, 'hips', -8, 20, -6, 7, 21, 5, WET); cbox(v, 'hips', -9, 22, -7, 8, 23, 6, WEED); B(v, 'hips', -9, 23, -7, 8, 23, 6, WEED_D);
   for (const x of [-6, -2, 2, 5]) B(v, 'hips', x, 17, -7, x, 21, -7, WEED).box(x, 17, -7, x, 17, -7, WEED_D);
   // bare torso: lean, the pecs' shadow, the ribs as two rows at each side, the belly line
-  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, DSK); cbox(v, 'chest', -10, 30, -6, 9, 37, 5, DSK);
+  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, DSK); cbox(v, 'chest', -10, 30, -6, 9, 36, 5, DSK); cbox(v, 'chest', -9, 37, -5, 8, 37, 4, DSK_L);
   B(v, 'chest', -7, 33, 5, 6, 33, 5, DSK_D).box(-1, 30, 5, 0, 32, 5, DSK_D);
   for (const y of [30, 32]) B(v, 'chest', -9, y, 4, -8, y, 4, DSK_D).box(7, y, 4, 8, y, 4, DSK_D);
-  B(v, 'spine', -1, 25, 5, 0, 29, 5, DSK_D); B(v, 'chest', -10, 37, -6, 9, 37, 5, DSK_L);
-  B(v, 'neck', -2, 38, -2, 1, 39, 1, DSK);
+  B(v, 'spine', -1, 25, 5, 0, 29, 5, DSK_D);
+  B(v, 'neck', -2, 38, -2, 1, 39, 1, DSK).box(-2, 38, -2, 1, 38, 1, DSK_D);
   // bare arms; the forearm a cell in on both sides; a strip of weed tied round the right wrist
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 10, 15), [fa, fb] = MX(s, 11, 14);
@@ -256,15 +258,15 @@ function jailer(elite: boolean): V {
   cbox(v, 'hips', -14, 18, -8, 13, 21, 7, TROU); cbox(v, 'hips', -15, 22, -9, 14, 23, 8, BLK); B(v, 'hips', -2, 21, 9, 1, 24, 9, BR).box(-1, 22, 9, 0, 23, 9, null);
   B(v, 'hips', -11, 18, 8, 10, 21, 8, LEA);
   // a dark sleeveless tunic; the apron's bib up the chest on two straps over the shoulders, a lighter top edge
-  cbox(v, 'spine', -14, 24, -8, 13, 31, 7, TUN); cbox(v, 'chest', -16, 32, -8, 15, 41, 7, TUN);
+  cbox(v, 'spine', -14, 24, -8, 13, 31, 7, TUN); cbox(v, 'chest', -16, 32, -8, 15, 40, 7, TUN); cbox(v, 'chest', -15, 41, -7, 14, 41, 6, 0x4c5662);
   B(v, 'chest', -16, 32, -8, 15, 32, 7, TUN_D);
   B(v, 'spine', -9, 24, 8, 8, 31, 8, LEA); B(v, 'chest', -8, 32, 8, 7, 37, 8, LEA).box(-8, 37, 8, 7, 37, 8, LEA_L);
-  for (const x of [-8, 6]) B(v, 'chest', x, 38, 8, x + 1, 40, 8, LEA_D).box(x, 41, -8, x + 1, 41, 7, LEA_D);
-  B(v, 'neck', -4, 42, -3, 3, 43, 2, CSK);
+  for (const x of [-8, 6]) B(v, 'chest', x, 38, 8, x + 1, 40, 8, LEA_D).box(x, 41, -7, x + 1, 41, 6, LEA_D);
+  B(v, 'neck', -4, 42, -3, 3, 43, 2, CSK).box(-4, 42, -3, 3, 42, 2, CSK_D);
   // bare arms (cold skin); forearms a cell in from the upper arm on both sides; a broad iron bracer one cell proud at each wrist
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 16, 25), [fa, fb] = MX(s, 17, 24);
-    B(v, 'arm' + L, a, 32, -4, b, 41, 5, CSK).box(a, 41, -4, b, 41, 5, TUN);
+    B(v, 'arm' + L, a, 32, -4, b, 41, 5, CSK).box(a, 41, -4, b, 41, 5, 0x4c5662);
     B(v, 'fore' + L, fa, 26, -4, fb, 31, 4, CSK).box(a, 22, -5, b, 25, 5, BR).box(a, 25, -5, b, 25, 5, BR_L);
   }
   B(v, 'handL', 18, 16, -2, 24, 21, 4, CSK_D).box(24, 16, -2, 24, 20, 4, 0x6e5444);
@@ -316,9 +318,9 @@ function conscript(look: 0 | 1): V {
   B(v, 'legL', 0, 10, -4, 7, 15, 3, TUN).box(0, 10, -4, 7, 10, 3, TUN_D).box(4, 10, 3, 6, 11, 3, null);
   B(v, 'legR', -8, 10, -4, -1, 15, 3, TUN).box(-8, 10, -4, -1, 10, 3, TUN_D).box(-4, 10, 3, -2, 12, 3, null);
   cbox(v, 'hips', -8, 16, -4, 7, 19, 3, TUN); cbox(v, 'hips', -8, 18, -4, 7, 18, 3, 0x7a6a50);
-  cbox(v, 'spine', -8, 20, -4, 7, 25, 3, TUN); cbox(v, 'chest', -8, 26, -4, 7, 31, 3, TUN);
+  cbox(v, 'spine', -8, 20, -4, 7, 25, 3, TUN); cbox(v, 'chest', -8, 26, -4, 7, 30, 3, TUN); cbox(v, 'chest', -7, 31, -3, 6, 31, 2, 0x7e6860);
   B(v, 'chest', -4, 31, -3, 3, 31, 2, RUST).box(-3, 29, 4, 3, 31, 4, RUST).box(-2, 30, 4, 1, 31, 4, RUST_D);
-  B(v, 'neck', -2, 32, -2, 1, 33, 1, CSK);
+  B(v, 'neck', -2, 32, -2, 1, 33, 1, CSK).box(-2, 32, -2, 1, 32, 1, CSK_D);
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 8, 11), [fa, fb] = MX(s, 8, 10);
     B(v, 'arm' + L, a, 24, -2, b, 31, 1, TUN).box(a, 24, -2, b, 24, 1, TUN_D);
@@ -383,19 +385,19 @@ function boss(): V {
   for (const x of [-6, -3, 0]) B(v, 'hips', x, 22, 5, x + 1, 25, 5, x === -3 ? BAG_L : BAG).box(x, 25, 5, x + 1, 25, 5, BAG_D);
   // the waist and the narrow chest; the black 领缘 round the neck on the shoulders and down the crossed front to the belt, the slate
   // inner collar at the throat
-  cbox(v, 'spine', -6, 26, -4, 5, 31, 3, R); cbox(v, 'chest', -7, 32, -4, 6, 39, 3, R);
+  cbox(v, 'spine', -6, 26, -4, 5, 31, 3, R); cbox(v, 'chest', -7, 32, -4, 6, 38, 3, R); cbox(v, 'chest', -6, 39, -3, 5, 39, 2, 0xe8eae4);
   B(v, 'chest', -3, 39, -3, 2, 39, 2, BLK).box(-3, 38, 3, 0, 39, 3, SLATE).box(1, 32, 3, 2, 39, 3, BLK); B(v, 'spine', 1, 26, 3, 2, 31, 3, BLK);
-  B(v, 'neck', -2, 40, -2, 1, 41, 1, FSK);
+  B(v, 'neck', -2, 40, -2, 1, 41, 1, FSK).box(-2, 40, -2, 1, 40, 1, FSK_D);
   // thin upper arms; the wide sleeve hanging from the elbow (a black cuff); thin pale hands
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 7, 10), [wa, wb] = MX(s, 6, 11);
-    B(v, 'arm' + L, a, 31, -2, b, 39, 1, R);
+    B(v, 'arm' + L, a, 31, -2, b, 39, 1, R).box(a, 39, -2, b, 39, 1, 0xe8eae4);
     B(v, 'fore' + L, wa, 23, -3, wb, 30, 4, R).box(wa, 23, -3, wb, 24, 4, BLK).box(wa, 30, -3, wb, 30, 4, R_D);
   }
   fist(v, 'handL', 8, 10, 9, 10, 18, 21, 19, FSK, FSK_D, 10);
   B(v, 'handR', -11, 18, -1, -9, 21, 2, FSK).box(-11, 18, -1, -11, 20, 2, FSK_D);
   // 银针: three needles, one cell thin, between the fingers of the right hand (each its own joint: the pose fans them out)
-  for (let i = 0; i < 3; i++) { const x = -11 + i, bn = `needle${i + 1}`; v.bone(bn, 'weapon', x + 0.5, 19.5, 3); B(v, bn, x, 19, 3, x, 19, 11, 0xeef2f6).box(x, 19, 11, x, 19, 11, SILV_D); }
+  for (let i = 0; i < 3; i++) { const x = -11 + i, bn = `needle${i + 1}`; v.bone(bn, 'weapon', x + 0.5, 19.5, 3); B(v, bn, x, 19, 3, x, 19, 11, 0xeef2f6).box(x, 19, 10, x, 19, 11, 0xf6f8fc); }
   // 截指刀: a dark grip through the left fist, a small blade one cell thin (the edge row bright, the back darker), its tip turned straight down
   B(v, 'offhand', 9, 19, -2, 10, 20, 2, BLK_L).box(9, 19, -3, 10, 20, -3, SILV_D);
   B(v, 'offhand', 9, 18, 3, 10, 21, 3, SILV_D).box(9, 19, 4, 9, 19, 9, STEEL).box(9, 20, 4, 9, 20, 9, STEEL_D).box(9, 17, 9, 9, 18, 9, STEEL);
@@ -409,7 +411,7 @@ function boss(): V {
   // the black 进贤冠: a 帻 band one cell proud round the head, the crown over it, the tall 展筩 plate standing at the front (its top a lighter
   // 梁 row), the low back part, a silver pin through it
   cbox(v, 'head', -6, 51, -6, 5, 53, 5, BLK); cbox(v, 'head', -5, 54, -5, 4, 55, 4, BLK);
-  B(v, 'head', -3, 56, 1, 2, 59, 2, BLK).box(-3, 59, 1, 2, 59, 2, BLK_L).box(-2, 57, 2, -2, 58, 2, BLK_L).box(1, 57, 2, 1, 58, 2, BLK_L);
+  B(v, 'head', -3, 56, 1, 2, 59, 2, BLK).box(-3, 59, 1, 2, 59, 2, 0x464a56).box(-2, 57, 2, -2, 58, 2, BLK_L).box(1, 57, 2, 1, 58, 2, BLK_L);
   B(v, 'head', -3, 56, -4, 2, 57, 0, BLK); B(v, 'head', -5, 56, -2, 4, 56, -2, SILV);
   // the cold-poison gourd hanging at the left hip behind the hand, glowing (its own joint: hidden while he drinks from the one in his hand);
   // a black cord to the belt

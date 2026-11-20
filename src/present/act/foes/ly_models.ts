@@ -34,10 +34,11 @@ function soldier(body: Body, elite = false, sleeves = RED) {
 
   B(v, waistPart, -width, hip, -depth, width - 1, waist - 1, depth - 1, inside);
   B(v, waistPart, -width, hip + 1, -depth - 1, width - 1, hip + 2, depth, LEATHER);
-  B(v, waistPart, -2, hip + 1, depth + 1, 1, hip + 2, depth + 1, elite || boss ? GOLD_D : BRONZE);
+  B(v, waistPart, -2, hip + 1, depth + 1, 1, hip + 2, depth + 1, elite || boss ? GOLD : BRONZE_L);
   B(v, 'spine', -width, waist, -depth, width - 1, chest - 1, depth - 1, boss ? SKIN : sleeves);
-  cbox(v, 'chest', -width - 1, chest, -depth, width, neck - 1, depth - 1, boss ? SKIN : sleeves);
-  B(v, 'neck', -3, neck, -3, 2, skull - 1, 2, SKIN_D);
+  cbox(v, 'chest', -width - 1, chest, -depth, width, neck - 2, depth - 1, boss ? SKIN : sleeves);
+  cbox(v, 'chest', -width, neck - 1, -depth + 1, width - 1, neck - 1, depth - 2, boss ? 0xdca880 : sleeves === RED ? RED_L : sleeves);
+  B(v, 'neck', -3, neck, -3, 2, skull - 1, 2, SKIN); B(v, 'neck', -3, neck, -3, 2, neck, 2, SKIN_D);
   cbox(v, 'head', -5, skull, -4, 4, crown - 1, 4, SKIN);
   hair(v, { y: skull + 1, back: -2, side: 4, front: 1 });
   face(v, { F: 4, eyes: [2, 3], eyeY: skull + 5, brows: [1, 3], browY: skull + 7,
@@ -93,7 +94,8 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   }
   // 盔冠、眉檐、顿项。耳侧和后颈的铁片低下来，顶上留暗朱缨，脸仍能从正面看见。
   cbox(v, 'hat', -6, crown, -5, 5, crown + 2, 5, IRON);
-  cbox(v, 'hat', -5, crown + 3, -4, 4, crown + 4, 4, BLACK);
+  cbox(v, 'hat', -5, crown + 3, -4, 4, crown + 3, 4, BLACK);
+  cbox(v, 'hat', -4, crown + 4, -3, 3, crown + 4, 3, elite || boss ? GOLD_D : EDGE);
   B(v, 'hat', -5, crown, 6, 4, crown, 6, cap);
   B(v, 'hat', -5, skull + 1, -6, 4, crown - 1, -5, BLACK);
   for (const [, s] of SIDES) {
@@ -121,6 +123,7 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     plate(v, armor, -5, chest + 1, 4, chest + 8, depth + 2, BRONZE_D);
     plate(v, armor, -4, chest + 2, 3, chest + 7, depth + 3, GOLD_D);
     B(v, armor, -2, chest + 4, depth + 4, 1, chest + 5, depth + 4, GOLD);
+    B(v, armor, -1, chest + 5, depth + 4, 0, chest + 5, depth + 4, 0xf8e298);
   }
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, sx - 1, sx + (elite || boss ? 6 : 4));

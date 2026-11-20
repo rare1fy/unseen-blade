@@ -189,10 +189,10 @@ function mob(look: 0 | 1): V {
   B(v, 'legR', -8, 10, -4, -1, 15, 3, SH).box(-8, 10, -4, -1, 10, 3, SH_D).box(-5, 10, 3, -3, 12, 3, null);
   // hips with a rope belt and its knot; waist, chest, a patch sewn on the shirt
   cbox(v, 'hips', -8, 16, -4, 7, 19, 3, SH); cbox(v, 'hips', -8, 18, -4, 7, 18, 3, ROPE); B(v, 'hips', 2, 15, 4, 3, 18, 4, ROPE);
-  cbox(v, 'spine', -8, 20, -4, 7, 25, 3, SH); cbox(v, 'chest', -8, 26, -4, 7, 31, 3, SH);
+  cbox(v, 'spine', -8, 20, -4, 7, 25, 3, SH); cbox(v, 'chest', -8, 26, -4, 7, 30, 3, SH); cbox(v, 'chest', -7, 31, -3, 6, 31, 2, look ? 0xa07e58 : 0xc8b696);
   B(v, 'chest', -4, 31, 2, 3, 31, 3, SH_D).box(-2, 30, 3, 1, 31, 3, SH_D);
   if (look === 0) B(v, 'chest', 2, 26, 4, 5, 29, 4, SH_D); else B(v, 'spine', -6, 21, -5, -2, 24, -5, SH_D);
-  B(v, 'neck', -2, 32, -2, 1, 33, 1, SKIN);
+  B(v, 'neck', -2, 32, -2, 1, 33, 1, SKIN); B(v, 'neck', -2, 32, -2, 1, 32, 1, SKIN_D);
   // arms: the shirt sleeve, a bare forearm one cell slimmer (on the outer side), a small hand
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 8, 11), [fa, fb] = MX(s, 8, 10);
@@ -279,8 +279,8 @@ function taoist(elite: boolean): V {
   cbox(v, 'hips', -12, 0, -10, 11, 9, 9, ROBE); cbox(v, 'hips', -12, 0, -10, 11, 2, 9, TRIM); cbox(v, 'hips', -12, 9, -10, 11, 9, 9, ROBE_D);
   cbox(v, 'hips', -8, 10, -6, 7, 21, 5, ROBE); cbox(v, 'hips', -9, 22, -7, 8, 23, 6, BLACK);
   for (const [L, s] of SIDES) { const [a, b] = MX(s, 2, 5); B(v, 'foot' + L, a, 0, 10, b, 0, 11, INNER).box(a, 1, 10, b, 2, 10, BLACK).box(a, 1, 11, b, 3, 11, BLACK); }
-  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, ROBE); cbox(v, 'chest', -8, 30, -6, 7, 37, 5, ROBE);
-  B(v, 'neck', -2, 38, -2, 1, 39, 1, SKIN);
+  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, ROBE); cbox(v, 'chest', -8, 30, -6, 7, 36, 5, ROBE); cbox(v, 'chest', -7, 37, -5, 6, 37, 4, 0xdcb04c);
+  B(v, 'neck', -2, 38, -2, 1, 39, 1, SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, SKIN_D);
   // the broad black collar: round the neck on the shoulders, the pale inner collar at the throat, the band straight down the front
   B(v, 'chest', -4, 37, -4, 3, 37, 3, TRIM).box(-4, 36, 4, 1, 37, 5, INNER).box(2, 30, 5, 5, 37, 5, TRIM).box(2, 37, 4, 5, 37, 5, TRIM);
   B(v, 'spine', 2, 24, 5, 5, 29, 5, TRIM); B(v, 'hips', 2, 10, 5, 5, 21, 5, TRIM);
@@ -307,7 +307,7 @@ function taoist(elite: boolean): V {
     .box(-2, 39, 4, 1, 40, 6, HAIR).box(-2, 34, 6, 1, 38, 6, HAIR).box(-1, 32, 6, 0, 33, 6, HAIR);
   turban(v, { x0: -6, x1: 5, z0: -6, z1: 5, yb: 50, yt: 53, tails: TAILS(elite), glow: elite });
   // a black crown on the topknot, a gold pin through it: the tallest head in the band
-  B(v, 'head', -2, 56, -2, 1, 61, 1, BLACK).box(-5, 59, 0, 4, 59, 0, GOLD);
+  B(v, 'head', -2, 56, -2, 1, 60, 1, BLACK).box(-2, 61, -2, 1, 61, 1, 0x363238).box(-5, 59, 0, 4, 59, 0, GOLD).box(-5, 59, 0, -5, 59, 0, 0xf6dc7a).box(4, 59, 0, 4, 59, 0, 0xf6dc7a);
   // the peach-wood sword: a dark grip, a red tassel under the pommel, a guard, the wooden blade one cell thin with a darker ridge, a point
   B(v, 'weapon', -12, 18, -4, -11, 19, 3, 0x3a2418).box(-12, 17, -5, -11, 20, -5, PEACH_D).box(-12, 13, -6, -11, 16, -6, 0xc8302a);
   B(v, 'weapon', -12, 16, 4, -11, 21, 4, PEACH_D);
@@ -370,8 +370,8 @@ function boss(): V {
   for (const p of ['spine', 'chest']) v.paint(q => ((q.y - 26) % 4 === 0 ? IRON_L : null), p);
   // the yellow robe at the neck (round it on the shoulders, deeper at the throat), the bronze mirror on the chest
   B(v, 'chest', -6, 45, -5, 5, 45, 4, YR).box(-6, 44, 5, 5, 45, 7, YR).box(-6, 44, 5, 5, 44, 7, YR_D);
-  plate(v, 'chest', -4, 31, 3, 38, 8, BRONZE); B(v, 'chest', -2, 33, 8, 1, 36, 8, BRONZE_L);
-  B(v, 'neck', -4, 46, -2, 3, 47, 1, SKIN);
+  plate(v, 'chest', -4, 31, 3, 38, 8, BRONZE); B(v, 'chest', -2, 33, 8, 1, 36, 8, BRONZE_L).box(-1, 34, 8, 0, 35, 8, 0xf8e298);
+  B(v, 'neck', -4, 46, -2, 3, 47, 1, SKIN); B(v, 'neck', -4, 46, -2, 3, 46, 1, SKIN_D);
   // arms: iron sleeves under shoulder guards one cell proud (two rows of plates), the yellow robe sleeve below, iron bracers; small fists
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 16, 25), [pa, pb] = MX(s, 16, 26), [fa, fb] = MX(s, 17, 24);
@@ -425,9 +425,9 @@ function farmhand(sickle: boolean): V {
   }
   cbox(v, 'hips', -9, 20, -6, 8, 23, 5, 0x48382a);
   cbox(v, 'spine', -8, 24, -5, 7, 29, 4, coat);
-  cbox(v, 'chest', -10, 30, -5, 9, 37, 4, coat);
+  cbox(v, 'chest', -10, 30, -5, 9, 36, 4, coat); cbox(v, 'chest', -9, 37, -4, 8, 37, 3, sickle ? 0x56746b : 0x925a48);
   B(v, 'chest', -5, 36, 4, 1, 37, 4, INNER).box(1, 30, 4, 3, 36, 4, cuff);
-  B(v, 'neck', -2, 38, -2, 1, 39, 1, SKIN_D);
+  B(v, 'neck', -2, 38, -2, 1, 39, 1, SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, SKIN_D);
   cbox(v, 'head', -7, 40, -7, 6, 53, 6, SKIN);
   hair(v, { y: 43, back: -4, side: 5, front: 2 });
   face(v, { F: 6, eyes: [2, 3], eyeY: 44, brows: [2, 5], browY: 46, nose: [-1, 0], noseY: [42, 44], mouth: [-2, 1, 41] });

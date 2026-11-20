@@ -56,7 +56,7 @@ function body(v: V, o: Man) {
   // legs and feet
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 2, 7), [sa, sb] = MX(s, 3, 6), f = 'foot' + L;
-    if (o.legs === 'boot') { B(v, f, a, 0, -2, b, 0, 5, 0x161212).box(a, 1, -2, b, 3, 4, 0x2a2020); B(v, 'shin' + L, sa, 4, -2, sb, 9, 2, 0x2a2020).box(sa, 8, -2, sb, 9, 2, 0x3e3030); }
+    if (o.legs === 'boot') { B(v, f, a, 0, -2, b, 0, 5, 0x161212).box(a, 1, -2, b, 3, 4, 0x2a2020).box(sa, 2, 3, sb, 2, 4, 0x3e3030); B(v, 'shin' + L, sa, 4, -2, sb, 9, 2, 0x2a2020).box(sa, 8, -2, sb, 9, 2, 0x3e3030); }
     else {
       B(v, f, a, 0, -2, b, 0, 5, STRAW_D).box(a, 1, -2, b, 1, 5, STRAW).box(sa, 2, -2, sb, 3, 4, sk).box(sa, 2, 2, sb, 3, 2, STRAW_D);
       if (o.legs === 'wrap') { B(v, f, sa, 2, -2, sb, 3, 0, LINEN); B(v, 'shin' + L, sa, 4, -2, sb, 9, 2, LINEN).box(sa, 9, -2, sb, 9, 2, LINEN_D).box(sa, 6, -2, sb, 6, 2, LINEN_D); }
@@ -94,16 +94,16 @@ function body(v: V, o: Man) {
   // arms
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 10, 15), [fa, fb] = MX(s, 11, 14), [wa, wb] = MX(s, 9, 16);
-    if (o.arms === 'bare') { B(v, 'arm' + L, a, 30, -2, b, 37, 3, sk); B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, sk).box(fa, 22, -2, fb, 23, 2, LINEN); }
-    else if (o.arms === 'wide') { B(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat); B(v, 'fore' + L, wa, 22, -4, wb, 29, 5, o.coat).box(wa, 22, -4, wb, 23, 5, TRIM); }
-    else { B(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat).box(a, 30, -2, b, 30, 3, o.coatD); B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, sk).box(fa, 22, -2, fb, 23, 2, LINEN); }
-    if (o.armour) { const [pa, pb] = MX(s, 10, 16); B(v, 'arm' + L, pa, 33, -3, pb, 37, 4, o.elite ? 0x5a5a64 : IRON).box(pa, 33, -3, pb, 33, 4, o.elite ? GOLD : IRON_L); }
+    if (o.arms === 'bare') { B(v, 'arm' + L, a, 30, -2, b, 37, 3, sk).box(a, 37, -2, b, 37, 3, shade(sk, 1.07)); B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, sk).box(fa, 22, -2, fb, 23, 2, LINEN); }
+    else if (o.arms === 'wide') { B(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat).box(a, 37, -2, b, 37, 3, shade(o.coat, 1.12)); B(v, 'fore' + L, wa, 22, -4, wb, 29, 5, o.coat).box(wa, 22, -4, wb, 23, 5, TRIM); }
+    else { B(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat).box(a, 37, -2, b, 37, 3, shade(o.coat, 1.12)).box(a, 30, -2, b, 30, 3, o.coatD); B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, sk).box(fa, 22, -2, fb, 23, 2, LINEN); }
+    if (o.armour) { const [pa, pb] = MX(s, 10, 16); B(v, 'arm' + L, pa, 33, -3, pb, 37, 4, o.elite ? 0x5a5a64 : IRON).box(pa, 37, -3, pb, 37, 4, o.elite ? GOLD : IRON_L).box(pa, 33, -3, pb, 33, 4, o.elite ? GOLD : IRON_L); }
   }
   // the fists (small; the right one open for its grip, the left closed)
   B(v, 'handL', 12, 17, -1, 14, 21, 2, sk).box(14, 17, -1, 14, 20, 2, SKIN_D);
   B(v, 'handR', -15, 17, -1, -13, 21, 2, sk).box(-15, 17, -1, -15, 20, 2, SKIN_D).box(-14, 18, -1, -13, 19, 2, null);
 }
-function shade(c: number, k: number) { return (Math.round(((c >> 16) & 255) * k) << 16) | (Math.round(((c >> 8) & 255) * k) << 8) | Math.round((c & 255) * k); }
+function shade(c: number, k: number) { return (Math.min(255, Math.round(((c >> 16) & 255) * k)) << 16) | (Math.min(255, Math.round(((c >> 8) & 255) * k)) << 8) | Math.min(255, Math.round((c & 255) * k)); }
 
 // ------------------------------------------------------------------ the head: the face, hair, beards and the headgear
 function head(v: V, o: { beard?: 'full' | 'long' | 'goatee' | 'stubble'; skin?: Col; old?: boolean }) {
@@ -123,22 +123,23 @@ type Hat = (v: V, elite: boolean) => void;
 /** 帻: a cloth cap over the crown, its front band (颜题) one cell proud, the back raised a step */
 const ze = (c: Col, cd: Col): Hat => (v, el) => {
   cbox(v, 'head', -9, 49, -9, 8, 52, 8, c); B(v, 'head', -9, 49, 8, 8, 49, 8, el ? GOLD : cd);
-  cbox(v, 'head', -7, 53, -8, 6, 54, 6, c); cbox(v, 'head', -5, 55, -8, 4, 56, 0, cd);
+  cbox(v, 'head', -7, 53, -8, 6, 54, 6, c); cbox(v, 'head', -7, 54, -8, 6, 54, 6, shade(c, 1.14)); cbox(v, 'head', -5, 55, -8, 4, 56, 0, cd);
 };
 /** 兜鍪: an iron helmet in three tiers, cheek guards, a knob and a red tassel (elite: gold rim, a tall plume) */
 const helm = (plume: boolean): Hat => (v, el) => {
   const P = el ? 0x5a5a64 : IRON, PL = el ? GOLD : IRON_L;
   cbox(v, 'head', -9, 49, -9, 8, 53, 8, P); B(v, 'head', -9, 49, -9, 8, 49, 8, PL);
-  for (const x of [-9, 8]) B(v, 'head', x, 42, -2, x, 48, 6, P);
+  for (const x of [-9, 8]) B(v, 'head', x, 42, -2, x, 48, 6, P).box(x, 48, -2, x, 48, 6, PL);
   B(v, 'head', -9, 42, -9, 8, 48, -9, P);
-  cbox(v, 'head', -6, 54, -6, 5, 55, 5, P); B(v, 'head', -3, 56, -3, 2, 56, 2, PL); B(v, 'head', -1, 57, -1, 0, 58, 0, IRON_D);
+  cbox(v, 'head', -6, 54, -6, 5, 55, 5, P); cbox(v, 'head', -6, 55, -6, 5, 55, 5, el ? 0xf4d268 : 0x828894);
+  B(v, 'head', -3, 56, -3, 2, 56, 2, PL); B(v, 'head', -1, 57, -1, 0, 58, 0, IRON_D);
   B(v, 'head', -2, 59, -2, 1, 60, 1, RED); B(v, 'head', -1, 54, -10, 0, 57, -10, RED);
-  if (plume || el) B(v, 'head', -1, 59, -4, 0, 66, -1, RED_L).box(-1, 63, -6, 0, 66, -4, RED_L);
+  if (plume || el) B(v, 'head', -1, 59, -4, 0, 66, -1, RED_L).box(-1, 63, -6, 0, 66, -4, RED_L).box(-1, 66, -5, 0, 66, -2, 0xc44838);
 };
 /** a soft head cloth (巾) over the crown and the back, a knot at the back with two short ends */
 const jin = (c: Col, cd: Col): Hat => (v, el) => {
   cbox(v, 'head', -9, 48, -9, 8, 53, 6, c); B(v, 'head', -9, 48, -9, 8, 48, 6, cd);
-  cbox(v, 'head', -7, 54, -8, 6, 55, 4, c);
+  cbox(v, 'head', -7, 54, -8, 6, 55, 4, c); cbox(v, 'head', -7, 55, -8, 6, 55, 4, shade(c, 1.14));
   B(v, 'head', -2, 46, -10, 1, 52, -10, cd).box(-3, 40, -10, -2, 45, -10, el ? GOLD : c).box(1, 41, -10, 2, 45, -10, el ? GOLD : c);
 };
 /** a bare head: the hair drawn up into a topknot tied with a band (the divers, the chain men) */
@@ -149,19 +150,20 @@ const knot = (band: Col): Hat => v => {
 /** 进贤冠: the scholar-official's black cap — a band, and the 展筩 rising in steps toward the front; a jade pin through it */
 const jinxian = (pin: Col): Hat => v => {
   cbox(v, 'head', -9, 49, -9, 8, 52, 8, INK); B(v, 'head', -9, 49, 8, 8, 49, 8, INK_L);
-  B(v, 'head', -4, 53, -6, 3, 54, 7, INK).box(-4, 55, -2, 3, 57, 7, INK).box(-4, 58, 2, 3, 61, 7, INK).box(-4, 62, 4, 3, 62, 7, INK_L);
+  B(v, 'head', -4, 53, -6, 3, 54, 7, INK).box(-4, 55, -2, 3, 57, 7, INK).box(-4, 58, 2, 3, 61, 7, INK).box(-4, 62, 4, 3, 62, 7, 0x44404a);
   B(v, 'head', -11, 55, 0, 10, 55, 0, pin);
 };
 /** 梁冠 (崔玄): a tall black frame cap over a band, a white jade beam along its top, the pin */
 const liangguan: Hat = v => {
   cbox(v, 'head', -9, 49, -9, 8, 52, 8, INK); B(v, 'head', -9, 49, 8, 8, 49, 8, INK_L);
-  B(v, 'head', -3, 53, -7, 2, 63, 6, INK).box(-3, 53, -7, 2, 53, 6, INK_L).box(-4, 64, -8, 3, 65, 7, 0xeef2ea).box(-4, 64, -8, 3, 64, 7, JADE);
+  B(v, 'head', -3, 53, -7, 2, 63, 6, INK).box(-3, 53, -7, 2, 53, 6, INK_L).box(-1, 54, 6, 0, 63, 6, 0x44404a)
+    .box(-4, 64, -8, 3, 65, 7, 0xf6faf2).box(-4, 64, -8, 3, 64, 7, JADE);
   B(v, 'head', -11, 56, -1, 10, 56, 0, JADE);
 };
 /** 武冠 (the guards): a black cap with a square top and two short tails behind */
 const wuguan: Hat = (v, el) => {
   cbox(v, 'head', -9, 49, -9, 8, 53, 8, INK); B(v, 'head', -9, 49, 8, 8, 49, 8, el ? GOLD : CRIM);
-  cbox(v, 'head', -6, 54, -6, 5, 58, 5, INK); B(v, 'head', -6, 58, -6, 5, 58, 5, INK_L);
+  cbox(v, 'head', -6, 54, -6, 5, 58, 5, INK); B(v, 'head', -6, 58, -6, 5, 58, 5, el ? GOLD : 0x44404a);
   B(v, 'head', -4, 44, -10, -3, 52, -10, INK).box(2, 44, -10, 3, 52, -10, INK);
 };
 /** the shades: no mask (a masked man in black reads as a Japanese ninja — not this game): a black 帻 low over the brow, the face bare
@@ -330,8 +332,8 @@ function zhouAn(): V {
   // grey long beard; the signal flag in the left hand, the sleeve-crossbow in the right; the iron-bound 锻谱 box at his hip
   const v = fine(); skel(v);
   body(v, { coat: 0x2a3050, coatD: 0x1c2038, trim: GOLD_D, trou: 0x1c1c22, sash: 0x5a2a24, sashD: 0x3e1c18, skirt: 'long', legs: 'boot', arms: 'wide', skin: 0xc49070, elite: false });
-  B(v, 'chest', -4, 31, 6, 3, 36, 6, 0xb8893a).box(-2, 33, 7, 1, 35, 7, 0xe8c070);
-  B(v, 'hips', 9, 10, -3, 12, 17, 4, 0x4a2a1c).box(9, 13, -3, 12, 13, 4, IRON).box(12, 14, 0, 12, 15, 1, GOLD);
+  B(v, 'chest', -4, 31, 6, 3, 36, 6, 0xb8893a).box(-2, 33, 7, 1, 35, 7, 0xe8c070).box(-1, 34, 7, 0, 34, 7, 0xf8e298);
+  B(v, 'hips', 9, 10, -3, 12, 17, 4, 0x4a2a1c).box(9, 13, -3, 12, 13, 4, IRON).box(12, 14, 0, 12, 15, 1, GOLD).box(12, 15, 0, 12, 15, 1, 0xf8e298);
   head(v, { beard: 'long', skin: 0xc49070, old: true }); jinxian(JADE)(v, false); flag(v); sleeveBow(v); return v;
 }
 function servant(look: 0 | 1, el: boolean): V {
@@ -372,9 +374,11 @@ function cuiXuan(): V {
   // pendants at the sash; the fan in his right hand (the 文家刀 hidden on its own joint until the second phase)
   const v = fine(); skel(v);
   body(v, { coat: SILK, coatD: SILK_D, trim: INK, trou: INK_L, sash: INK, sashD: 0x0e0c10, skirt: 'long', legs: 'boot', arms: 'wide', skin: 0xd8a882, elite: false });
-  cbox(v, 'chest', -11, 30, -7, 10, 37, 6, INK); B(v, 'chest', -4, 30, 6, 3, 37, 6, SILK).box(2, 30, 6, 3, 37, 6, GOLD_D); cbox(v, 'spine', -9, 26, -7, 8, 29, 6, INK); B(v, 'spine', -3, 26, 6, 2, 29, 6, SILK);
-  for (const [L, s] of SIDES) { const [a, b] = MX(s, 10, 15); B(v, 'arm' + L, a, 30, -2, b, 37, 3, INK); }
-  B(v, 'hips', 4, 10, 7, 6, 19, 7, JADE).box(4, 13, 7, 6, 13, 7, 0xeef2ea).box(-7, 10, 7, -5, 19, 7, JADE);
+  cbox(v, 'chest', -11, 30, -7, 10, 36, 6, INK); cbox(v, 'chest', -10, 37, -6, 9, 37, 5, INK_L);
+  B(v, 'chest', -4, 30, 6, 3, 37, 6, SILK).box(2, 30, 6, 3, 37, 6, GOLD).box(2, 30, 6, 2, 37, 6, GOLD_D);
+  cbox(v, 'spine', -9, 26, -7, 8, 29, 6, INK); B(v, 'spine', -3, 26, 6, 2, 29, 6, SILK);
+  for (const [L, s] of SIDES) { const [a, b] = MX(s, 10, 15); B(v, 'arm' + L, a, 30, -2, b, 37, 3, INK).box(a, 37, -2, b, 37, 3, INK_L); }
+  B(v, 'hips', 4, 10, 7, 6, 19, 7, JADE).box(4, 13, 7, 6, 13, 7, 0xf6faf2).box(-7, 10, 7, -5, 19, 7, JADE).box(-7, 13, 7, -5, 13, 7, 0xf6faf2);
   head(v, { beard: 'long', skin: 0xd8a882 });
   B(v, 'jaw', -6, 34, 7, -5, 41, 7, 0x2a1c14).box(4, 34, 7, 5, 41, 7, 0x2a1c14);   // the five strands: the long middle one and two at each side
   liangguan(v, false); fanAndBlade(v); return v;
