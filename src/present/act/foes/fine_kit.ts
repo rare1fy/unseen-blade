@@ -53,7 +53,7 @@ export function sandalLegs(v: V, o: { x0: number; x1: number; z0: number; z1: nu
     if (o.wrap) B(v, f, sa, 2, o.z0, sb, 3, o.z0 + 2, W);
     B(v, f, sa, 2, zs, sb, 3, zs, S0);
     B(v, 'shin' + L, sa, 4, o.z0, sb, o.knee - 1, zs, o.wrap ? W : sk);
-    if (o.wrap) B(v, 'shin' + L, sa, o.knee - 1, o.z0, sb, o.knee - 1, zs, WD).box(sa, 6, o.z0, sb, 6, zs, WD);
+    if (o.wrap) B(v, 'shin' + L, sa, o.knee - 1, o.z0, sb, o.knee - 1, zs, WD).box(sa, 6, o.z0, sb, 6, zs, WD).box(sa, 4, o.z0, sb, 4, zs, WD);
     B(v, 'leg' + L, a, o.knee, o.z0, b, o.hip - 1, o.z1, o.trou);
   }
 }

@@ -76,9 +76,9 @@ function body(v: V, o: Man) {
   // hips, the sash two rows proud of the waist, its knot
   cbox(v, 'hips', -8, 20, -6, 7, 21, 5, o.coat); cbox(v, 'hips', -9, 22, -7, 8, 23, 6, o.sash);
   B(v, 'hips', 3, 21, 7, 5, 23, 7, o.sash).box(4, 16, 6, 5, 20, 6, o.sash).box(4, 16, 6, 5, 16, 6, o.sashD);
-  // waist, chest, a short neck; 交领 (the collar crossing right over left, the pale inner collar at the throat)
-  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, o.coat); cbox(v, 'chest', -10, 30, -6, 9, 37, 5, o.coat);
-  B(v, 'neck', -2, 38, -2, 1, 39, 1, sk);
+  // waist, chest (soft shoulder bevel + proud crossed lapel fold), a short neck; 交领
+  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, o.coat); cbox(v, 'chest', -10, 30, -6, 9, 36, 5, o.coat); cbox(v, 'chest', -9, 37, -5, 8, 37, 4, shade(o.coat, 1.12));
+  B(v, 'neck', -2, 38, -2, 1, 39, 1, sk); B(v, 'neck', -2, 38, -2, 1, 38, 1, SKIN_D);
   B(v, 'chest', -4, 37, -4, 3, 37, 3, TRIM);
   B(v, 'chest', -4, 36, 4, 1, 37, 5, INNER).box(2, 30, 5, 3, 37, 5, TRIM).box(2, 37, 4, 3, 37, 5, TRIM); B(v, 'spine', 2, 24, 5, 3, 29, 5, TRIM);
   if (o.armour) {

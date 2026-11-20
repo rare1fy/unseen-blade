@@ -10,7 +10,7 @@ import { VoxChar, type Col } from '../../look/voxkit';
 import { CELL, type V } from '../../bestiary/kit';
 import { ROSTER, type ModelDef } from '../../bestiary/models';
 
-const Y = 0xe0b434, Y_D = 0xa8821c, GLOW = 0xffd84a, GLOW_D = 0xf0b030, GOLD = 0xe2b040, GOLD_D = 0xb08424;
+const Y = 0xe0b434, Y_L = 0xf0ca58, Y_D = 0xa8821c, GLOW = 0xffd84a, GLOW_D = 0xf0b030, GOLD = 0xe2b040, GOLD_D = 0xb08424;
 const SKIN = 0xcc9670, SKIN_D = 0x9c6c4c, HAIR = 0x201814, EYE = 0x140e0a, MOUTH = 0x4a2a1c, LINEN = 0x9a917e, LINEN_D = 0x76705e;
 const STRAW = 0xc4a05a, STRAW_D = 0x9a7a3e, INNER = 0xe6dfcc;
 
@@ -88,7 +88,7 @@ function turban(v: V, o: { x0: number; x1: number; z0: number; z1: number; yb: n
   const { x0, x1, z0, z1, yb, yt } = o;
   cbox(v, 'head', x0 - 1, yb, z0 - 1, x1 + 1, yt, z1 + 1, Y); B(v, 'head', x0 - 1, yb, z0 - 1, x1 + 1, yb, z1 + 1, Y_D);
   for (const [x, z] of [[x0 - 1, z0 - 1], [x1 + 1, z0 - 1], [x0 - 1, z1 + 1], [x1 + 1, z1 + 1]]) v.box(x, yb, z, x, yt, z, null);
-  cbox(v, 'head', x0, yt + 1, z0, x1, yt + 1, z1, Y); cbox(v, 'head', x0 + 1, yt + 2, z0 + 1, x1 - 1, yt + 2, z1 - 1, Y);
+  cbox(v, 'head', x0, yt + 1, z0, x1, yt + 1, z1, Y); cbox(v, 'head', x0 + 1, yt + 2, z0 + 1, x1 - 1, yt + 2, z1 - 1, Y_L);
   // the knot: a block one cell proud of the band at the back, a darker tuck across it
   B(v, 'head', -2, yb - 1, z0 - 2, 1, yt, z0 - 2, Y).box(-2, yb + 1, z0 - 2, 1, yb + 1, z0 - 2, Y_D).box(-2, yb - 1, z0 - 1, 1, yb - 1, z0 - 1, Y);
   const zt = z0 - 1, g = o.glow ? 1 : 0, body = o.glow ? GLOW : Y, tip = o.glow ? GLOW_D : Y_D;
@@ -119,9 +119,10 @@ function soldier(elite: boolean, bow: boolean): V {
   // hips and the sash (two rows, one cell proud of the waist), its knot and two short tails hanging in front of the left thigh
   cbox(v, 'hips', -8, 20, -6, 7, 21, 5, JK); cbox(v, 'hips', -9, 22, -7, 8, 23, 6, SASH);
   B(v, 'hips', 3, 21, 7, 5, 23, 7, SASH).box(3, 21, 6, 5, 21, 6, SASH).box(4, 16, 6, 5, 20, 6, SASH).box(4, 16, 6, 5, 16, 6, SASH_D);
-  // waist and chest (the chest's top row runs flat out to the shoulders), a short neck
-  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, JK); cbox(v, 'chest', -10, 30, -6, 9, 37, 5, JK);
-  B(v, 'neck', -2, 38, -2, 1, 39, 1, SKIN);
+  // waist and chest (tapered shoulder top line + proud crossed lapel fold), a short neck
+  const JK_L = bow ? 0x728048 : 0x926b46;
+  cbox(v, 'spine', -8, 24, -6, 7, 29, 5, JK); cbox(v, 'chest', -10, 30, -6, 9, 36, 5, JK); cbox(v, 'chest', -9, 37, -5, 8, 37, 4, JK_L);
+  B(v, 'neck', -2, 38, -2, 1, 39, 1, SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, SKIN_D);
   // 交领: a dark collar band round the neck on the shoulders, the pale inner collar at the throat, the outer edge straight down to the sash
   B(v, 'chest', -4, 37, -4, 3, 37, 3, TRIM);
   B(v, 'chest', -4, 36, 4, 1, 37, 5, INNER).box(2, 30, 5, 3, 37, 5, TRIM).box(2, 37, 4, 3, 37, 5, TRIM); B(v, 'spine', 2, 24, 5, 3, 29, 5, TRIM);
@@ -237,10 +238,10 @@ function brute(elite: boolean): V {
   // edge down each side of the opening
   cbox(v, 'spine', -14, 24, -8, 13, 31, 7, VEST); cbox(v, 'spine', -14, 24, -8, 13, 27, 7, Y);
   B(v, 'spine', -4, 28, 7, 3, 31, 7, SK); B(v, 'spine', -6, 28, 7, -5, 31, 7, VEST_L).box(4, 28, 7, 5, 31, 7, VEST_L);
-  cbox(v, 'chest', -16, 32, -8, 15, 41, 7, VEST);
-  B(v, 'chest', -6, 32, 7, 5, 41, 7, SK).box(-6, 35, 7, 5, 35, 7, SKD).box(-6, 41, 4, 5, 41, 7, SK);
-  B(v, 'chest', -8, 32, 7, -7, 41, 7, VEST_L).box(6, 32, 7, 7, 41, 7, VEST_L);
-  B(v, 'neck', -4, 42, -3, 3, 43, 2, SK);
+  cbox(v, 'chest', -16, 32, -8, 15, 40, 7, VEST); cbox(v, 'chest', -15, 41, -7, 14, 41, 6, VEST_L);
+  B(v, 'chest', -6, 32, 7, 5, 41, 7, SK).box(-6, 35, 7, 5, 35, 7, SKD).box(-6, 41, 4, 5, 41, 7, 0xcf8e64);
+  B(v, 'chest', -8, 32, 7, -7, 41, 8, VEST_L).box(6, 32, 7, 7, 41, 8, VEST_L);
+  B(v, 'neck', -4, 42, -3, 3, 43, 2, SK); B(v, 'neck', -4, 42, -3, 3, 42, 2, SKD);
   // bare arms; forearms a cell in from the upper arm on both sides, a wide wrap at each wrist (elite: gold); fists smaller than the 7 cm ones
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 16, 25), [fa, fb] = MX(s, 17, 24);
@@ -265,7 +266,7 @@ function brute(elite: boolean): V {
   v.part('weapon'); oct(-25, 15, -18, 22, 12, 31, WOOD); oct(-25, 15, -18, 22, 12, 12, WOOD_D);
   for (const z of [15, 26]) oct(-26, 14, -17, 23, z, z + 1, BAND);
   v.box(-23, 17, 32, -20, 20, 33, BAND);
-  v.box(-22, 23, 20, -21, 23, 21, BAND).box(-22, 14, 20, -21, 14, 21, BAND).box(-26, 18, 20, -26, 19, 21, BAND).box(-17, 18, 20, -17, 19, 21, BAND);
+  v.box(-22, 23, 20, -21, 23, 21, GOLD_D).box(-22, 14, 20, -21, 14, 21, GOLD_D).box(-26, 18, 20, -26, 19, 21, GOLD_D).box(-17, 18, 20, -17, 19, 21, GOLD_D);
   return v;
 }
 
