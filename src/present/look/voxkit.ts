@@ -294,7 +294,7 @@ function computeJointSeals(
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (const c of valid) { if (c.x < x0) x0 = c.x; if (c.x > x1) x1 = c.x; if (c.z < z0) z0 = c.z; if (c.z > z1) z1 = c.z; }
       let maxD = 1;
-      if (depth >= 2) {
+      if (depth >= 2 && part !== 'neck') {
         let ok2 = true;
         for (let x = x0; x <= x1 && ok2; x++) for (let z = z0; z <= z1 && ok2; z++) {
           if (cells.get(key(x, yEdge + 1, z))?.part !== part) ok2 = false;
@@ -302,7 +302,8 @@ function computeJointSeals(
         if (ok2) maxD = 2;
       }
       const parRim = valid.map(c => cells.get(key(c.x, yEdge - 1, c.z))!);
-      push({ x0, y0: yEdge, z0, x1, y1: yEdge + maxD - 1, z1, c: modeColor(parRim), part: par, axis: 'y' });
+      const sealCol = part === 'neck' ? modeColor(valid) : modeColor(parRim);
+      push({ x0, y0: yEdge, z0, x1, y1: yEdge + maxD - 1, z1, c: sealCol, part: par, axis: 'y' });
     } else if (isSide) {
       // Shoulder socket plug extending inward from armL (-x) / armR (+x) into chest
       const inward = part === 'armL' ? -1 : 1;
