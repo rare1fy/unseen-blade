@@ -51,7 +51,7 @@ const SCHOOL_PAL: Record<string, Pal> = {
   fg: { bg: '#1c1a1c', panel: '#2a2626', frame: '#d08a3a', ink: '#ffb060', name: '#ffd8a0', deco: '#6a3a1e' },
   md: { bg: '#141c18', panel: '#1e2a24', frame: '#7ac8a0', ink: '#a8f0c8', name: '#d8f4e0', deco: '#2e5a46' },
 };
-const TIER_COL = ['#c8c0b0', '#6ad8b0', '#ffd060'];
+const TIER_COL = ['#68c4ff', '#d690ff', '#ffe45e'];
 const tierColor = (tier: number) => TIER_COL[tier] ?? TIER_COL[0];
 /** the school emblems (12 × 12): 太平道 a talisman with its red marks, 江东水师 a snow crystal, 散人 an upright blade */
 const EMBLEM: Record<string, string[]> = {

@@ -238,30 +238,42 @@ const KEYS: Array<[string, string, string]> = ([
   // Currencies & meta resources
   ['药引', 'herb', '#82f4ac'], ['残铁', 'iron', '#c4d2e8'], ['铜钱', 'coin', '#ffe074'], ['悟性', 'grasp', '#8ef8c0'],
   // Core stats & survivability
-  ['气血上限', 'heart', '#ff7882'], ['气血', 'heart', '#ff7882'], ['回一口血', 'heart', '#8aff9a'], ['回血', 'heart', '#8aff9a'], ['生命', 'heart', '#8aff9a'],
+  ['气血上限', 'heart', '#ff7882'], ['气血', 'heart', '#ff7882'], ['回一口血', 'heart', '#8aff9a'], ['吸回一口血', 'heart', '#8aff9a'], ['一口血', 'heart', '#8aff9a'], ['吸回', 'heart', '#8aff9a'], ['回血', 'heart', '#8aff9a'], ['生命', 'heart', '#8aff9a'],
   ['减伤', 'shield', '#8ec4ff'], ['护盾', 'shield', '#8ec4ff'], ['霸体', 'shield', '#ffd27a'],
-  ['暴击', 'crit', '#ff9852'], ['听声一闪', 'crit', '#ff9852'], ['一闪', 'crit', '#ff9852'],
-  // Combat skills & blade terms
-  ['收尾一刀', 'blade', '#ffd27a'], ['连环刀', 'blade', '#ffd27a'], ['箭步斩', 'blade', '#ffd27a'], ['裂阵斩', 'bolt', '#ffe066'], ['追霜', 'frost', '#84ecff'],
+  ['下刀必暴', 'crit', '#ff9852'], ['必暴', 'crit', '#ff9852'], ['暴击', 'crit', '#ff9852'], ['听声一闪', 'crit', '#ff9852'], ['一闪', 'crit', '#ff9852'],
+  // Combat skills & blade terms (triggers & combo slots)
+  ['收尾一刀', 'blade', '#ffd27a'], ['第三刀', 'blade', '#ffd27a'], ['连刺第二下', 'blade', '#ffd27a'], ['连刺', 'blade', '#ffd27a'], ['第二刀伤害', 'blade', '#ff9852'], ['第二刀', 'blade', '#ffd27a'],
+  ['连环刀', 'blade', '#ffd27a'], ['箭步斩', 'blade', '#ffd27a'], ['裂阵斩', 'bolt', '#ffe066'], ['追霜', 'frost', '#84ecff'],
   ['劈山', 'blade', '#ffd27a'], ['挑云', 'up', '#ffe08a'], ['斩击', 'blade', '#ffd27a'], ['斩杀', 'crit', '#ff9a6a'],
   ['重斩', 'blade', '#ffd27a'], ['连爆八刀', 'blade', '#ffd27a'], ['回锋斩', 'crit', '#ffd27a'], ['穿风斩', 'dash', '#9ad8ff'],
-  ['攻击', 'blade', '#ffd27a'], ['伤害', 'blade', '#ffd27a'], ['刀痕', 'blade', '#ffd27a'],
-  ['月牙刀光', 'moon', '#e8fff2'], ['刀光', 'moon', '#e8fff2'], ['刀芒', 'moon', '#e8fff2'],
-  ['破势', 'parry', '#ffe68c'], ['听势', 'parry', '#ffe68c'], ['藏锋', 'draw', '#ffd27a'],
+  ['刀光伤害', 'moon', '#ffe08a'], ['刀影伤害', 'blade', '#ff9852'], ['回程伤害', 'dart', '#a4e6ff'],
+  ['月牙刀光', 'moon', '#ffe88c'], ['长刀光', 'moon', '#9cf8cc'], ['刀光', 'moon', '#e8fff2'], ['刺光长', 'moon', '#9cf8cc'], ['刺光', 'moon', '#9cf8cc'], ['刀芒', 'moon', '#ffe88c'],
+  ['刀影', 'blade', '#ff8e72'], ['刀痕', 'blade', '#ffd27a'],
+  ['横扫一圈', 'blade', '#ffd27a'], ['横扫', 'blade', '#ffd27a'], ['扎穿', 'blade', '#9cf8cc'], ['补一刀', 'blade', '#ff9852'], ['劈一刀', 'blade', '#9cf8cc'], ['砸地', 'fire', '#ff9852'], ['撞墙', 'bone', '#ffd27a'],
+  ['一刀就倒', 'crit', '#ff6e64'], ['亮红圈', 'crit', '#ff6a5a'], ['红圈', 'crit', '#ff6a5a'], ['亮圈', 'crit', '#ff6a5a'],
+  ['攻击', 'blade', '#ffd27a'], ['伤害', 'blade', '#ffaa5c'],
+  ['高破势', 'parry', '#ffe68c'], ['专破架势', 'parry', '#ffe68c'], ['破势', 'parry', '#ffe68c'], ['听势', 'parry', '#ffe68c'], ['藏锋', 'draw', '#ffd27a'],
   ['不见刀', 'ingot', '#ffd468'], ['绝技', 'ingot', '#ffd468'], ['杀气', 'ingot', '#ffaa5a'],
   ['回半格气', 'qi', '#9cf2e6'], ['一格气', 'qi', '#d6f4ec'],
+  // Range / stat modifiers (clear highlights in upgrade & stat bars)
+  ['飞行距离', 'up', '#9ad8ff'], ['半径', 'moon', '#ffe08a'], ['裂缝长', 'fire', '#ff9e58'], ['裂缝', 'fire', '#ff9e58'], ['裂开地面', 'fire', '#ff9e58'], ['掀起来', 'up', '#ffe08a'],
+  ['最多五层', 'blood', '#ff9688'], ['浮空易伤', 'up', '#ffe08a'], ['连斩不断', 'blade', '#ffd27a'],
   // Debuffs & elements
-  ['出血', 'blood', '#ff6a5a'], ['放血', 'blood', '#ff6a5a'], ['流血', 'blood', '#ff6a5a'],
+  ['血爆', 'blood', '#ff6a5a'], ['出血', 'blood', '#ff6a5a'], ['放血', 'blood', '#ff6a5a'], ['流血', 'blood', '#ff6a5a'], ['淌血', 'blood', '#ff6a5a'], ['失血', 'blood', '#ff6a5a'],
   ['破甲', 'bone', '#e0d0b8'], ['硬直', 'bone', '#e0d0b8'], ['断骨', 'bone', '#e0d0b8'], ['破绽', 'bone', '#e0d0b8'],
   ['体素雷柱', 'bolt', '#ffe468'], ['雷裂', 'bolt', '#ffe468'], ['落雷', 'bolt', '#ffe468'], ['惊雷', 'bolt', '#ffe468'], ['雷电', 'bolt', '#ffe468'],
   ['寒气', 'frost', '#84ecff'], ['冻结', 'frost', '#84ecff'], ['霜', 'frost', '#84ecff'],
   ['火油', 'fire', '#ff8c42'], ['灼烧', 'fire', '#ff8c42'],
-  ['柳叶镖', 'dart', '#e8eef4'], ['飞镖', 'dart', '#e8eef4'], ['影针', 'dart', '#8cf0ff'],
+  // Darts & shadow
+  ['柳叶镖', 'dart', '#a4e6ff'], ['飞镖', 'dart', '#a4e6ff'], ['影针', 'dart', '#8cf0ff'], ['三镖', 'dart', '#a4e6ff'],
+  ['扇形散开', 'dart', '#a4e6ff'], ['齐飞', 'dart', '#a4e6ff'], ['折回', 'dart', '#c8b4ff'], ['钉住', 'stun', '#8cf0ff'], ['定住', 'stun', '#8cf0ff'],
+  ['残影', 'dash', '#c8b4ff'], ['扯绳', 'dart', '#ff7890'],
   // Mobility & crowd control
-  ['完美闪避', 'dash', '#9ad8ff'], ['闪避', 'dash', '#9ad8ff'], ['冲刺', 'dash', '#9ad8ff'], ['无敌', 'dash', '#b8ecff'],
+  ['完美闪避', 'dash', '#9ad8ff'], ['闪避', 'dash', '#9ad8ff'], ['冲刺', 'dash', '#9ad8ff'], ['起步', 'dash', '#c8b4ff'], ['穿过', 'dash', '#9cf8cc'], ['无敌', 'dash', '#b8ecff'],
+  ['俯冲斩', 'dash', '#9cf8cc'], ['化烟闪到', 'dash', '#c8b4ff'],
   ['攻速', 'dash', '#9ad8ff'], ['移速', 'dash', '#9ad8ff'], ['冷却', 'dash', '#9ad8ff'],
-  ['挑上半空', 'up', '#ffe08a'], ['凌空', 'up', '#ffe08a'],
-  ['踹飞', 'dash', '#ffc890'], ['震开', 'dash', '#ffc890'], ['打得更远', 'dash', '#ffc890'],
+  ['挑上半空', 'up', '#ffe08a'], ['挑人上半空', 'up', '#ffe08a'], ['半空', 'up', '#ffe08a'], ['凌空', 'up', '#ffe08a'], ['跳过', 'up', '#9cf8cc'], ['踩趴', 'up', '#ffe08a'],
+  ['踹飞', 'dash', '#ffc890'], ['震开', 'dash', '#ffc890'], ['扫退', 'dash', '#ffc890'], ['打得更远', 'dash', '#ffc890'],
   ['震慑', 'stun', '#f0e0a0'], ['发蒙', 'stun', '#f0e0a0'], ['失衡', 'stun', '#f0e0a0'], ['身形一顿', 'stun', '#f0e0a0'],
 ] as Array<[string, string, string]>).sort((a, b) => b[0].length - a[0].length);
 
@@ -531,6 +543,27 @@ export interface HeaderSpec {
   sub?: string;
   color?: string;
   accent?: string;
+  align?: 'center' | 'left';
+  seal?: string;
+  boxed?: boolean;
+  visible?: boolean;
+}
+
+export interface ConsoleTopBarSpec {
+  title: string;
+  backLabel?: string;
+  backHot?: boolean;
+  tabs?: Array<{ id: string; label: string; badge?: boolean }>;
+  activeTab?: number;
+  grasp?: {
+    used: number;
+    cap: number;
+    nextCost: number | null;
+    have?: number;
+    canExpand: boolean;
+    btnHot?: boolean;
+  };
+  wallet?: { coins?: number; iron?: number; herb?: number; focus?: 'coins' | 'iron' | 'herb' };
   visible?: boolean;
 }
 
@@ -581,8 +614,11 @@ export interface WorkbenchSpec {
   w: number;
   h: number;
   theme: 'forge' | 'medic';
+  layoutStyle?: 'altar' | 'weapon' | 'forge';
   title: string;
   sub?: string;
+  trait?: string;
+  graspCost?: number;
   lv: number;
   maxLv: number;
   stats: WorkbenchStatRow[];
@@ -861,7 +897,7 @@ export class UiPlatePool {
     this.place(s, spec.x, spec.y, true, 1, true, spec.minY ?? 10);
   }
 
-  /** Dark-iron centered header plaque for CardPick3D screens (title + optional subtitle). */
+  /** Unboxed Ghost-of-Tsushima / Black-Myth-Wukong console header (or left-aligned manual title) with optional vermilion seal chop. */
   setHeader(key: string, spec: HeaderSpec) {
     const s = this.slot(key, 52);
     if (spec.visible === false || !spec.title) { s.mesh.visible = false; return; }
@@ -869,132 +905,418 @@ export class UiPlatePool {
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
     const title = localize(spec.title);
     const sub = spec.sub ? localize(spec.sub) : '';
-    const pKey = `hdr|${SKIN.id}|${title}|${sub}|${spec.color ?? ''}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const align = spec.align ?? 'center';
+    const seal = spec.seal ?? '';
+    const pKey = `hdr3|${title}|${sub}|${align}|${seal}|${spec.boxed ? 1 : 0}|${spec.color ?? ''}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
-      const u = Math.max(1, Math.round(1.8 * kk * dpr));
-      const tScale = Math.max(1, Math.floor((19 * kk * dpr) / PIX_H));
+      const b = Math.max(1, Math.round(dpr));
+      const tScale = Math.max(1, Math.round(((align === 'left' ? 34 : spec.boxed ? 20 : 32) * kk * dpr) / PIX_H));
       const tH = PIX_H * tScale;
-      const subPx = Math.round(12.5 * kk * dpr);
-      const tw = pixW(title) * tScale;
+      const subPx = Math.round((align === 'left' ? 15 : 14) * kk * dpr);
+      // Spaced console typography for CJK headers (e.g. 流 派 秘 传 / 遗 卷 刀 谱)
+      const spacedTitle = language === 'zh' && [...title].length <= 6 && !title.includes(' ') ? [...title].join('  ') : title;
+      const tw = pixW(spacedTitle) * tScale;
+      const sealSz = seal ? Math.round(24 * kk * dpr) : 0;
+      const sealGap = seal ? Math.round(12 * kk * dpr) : 0;
+      const wingW = align === 'center' && !spec.boxed ? Math.round(132 * kk * dpr) : 0;
+      const wingGap = wingW ? Math.round(18 * kk * dpr) : 0;
       const sw = sub ? Math.ceil(bodyW(sub, subPx)) : 0;
-      const padX = Math.round(18 * kk * dpr), padY = Math.round(6 * kk * dpr);
-      const W = Math.max(tw, sw, Math.round(190 * kk * dpr)) + padX * 2 + u * 2;
-      const H = padY * 2 + u * 2 + tH + (sub ? Math.round(4 * kk * dpr) + Math.ceil(subPx * 1.25) : 0);
+      const row1W = tw + sealGap + sealSz + (wingW ? (wingW + wingGap) * 2 : 0);
+      const padX = align === 'left' ? Math.round(2 * kk * dpr) : Math.round(14 * kk * dpr);
+      const padY = Math.round(6 * kk * dpr);
+      const W = Math.max(row1W, sw, Math.round(160 * kk * dpr)) + padX * 2;
+      const H = padY * 2 + tH + (sub ? Math.round(10 * kk * dpr) + Math.ceil(subPx * 1.35) : 0);
       const c = makeCanvas(Math.ceil(W), Math.ceil(H)) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-      drawPixelPlaque(g, 0, 0, c.width, c.height, u, {
-        inner: spec.accent, accent: spec.color ?? '#ffd888', rivets: true,
-      });
-      const topY = padY + u;
-      drawPix(g, title, c.width / 2, topY, { scale: tScale, color: spec.color ?? '#ffe6b0', outline: '#08060c', align: 'center' });
+      if (spec.boxed) {
+        drawPixelPlaque(g, 0, 0, c.width, c.height, Math.max(1, Math.round(1.6 * kk * dpr)), {
+          inner: spec.accent, accent: spec.color ?? '#ffd888', rivets: false,
+        });
+      }
+      const topY = padY;
+      const titleBlockW = tw + sealGap + sealSz;
+      const tx0 = align === 'left' ? padX : Math.round((c.width - titleBlockW) / 2);
+      // Subtle flanking bronze-gold 1px hairlines on centered unboxed headers (matching v3_02 流派秘传)
+      if (wingW > 0) {
+        const lineY = Math.round(topY + tH * 0.54);
+        g.fillStyle = 'rgba(198, 156, 88, 0.68)';
+        g.fillRect(Math.max(4, tx0 - wingGap - wingW), lineY, wingW, b);
+        g.fillRect(tx0 + titleBlockW + wingGap, lineY, wingW, b);
+      }
+      drawPix(g, spacedTitle, tx0, topY, { scale: tScale, color: spec.color ?? '#f4ecd8', outline: '#07060a', align: 'left' });
+      if (seal) {
+        const sx = tx0 + tw + sealGap;
+        const sy = Math.round(topY + (tH - sealSz) / 2);
+        g.fillStyle = 'rgba(28, 10, 10, 0.88)';
+        g.fillRect(sx, sy, sealSz, sealSz);
+        g.fillStyle = '#ba382c';
+        g.fillRect(sx, sy, sealSz, b); g.fillRect(sx, sy + sealSz - b, sealSz, b);
+        g.fillRect(sx, sy, b, sealSz); g.fillRect(sx + sealSz - b, sy, b, sealSz);
+        const inP = Math.round(2 * dpr);
+        g.fillStyle = 'rgba(216, 72, 58, 0.45)';
+        g.fillRect(sx + inP, sy + inP, sealSz - inP * 2, b);
+        g.fillRect(sx + inP, sy + sealSz - inP - b, sealSz - inP * 2, b);
+        const sSc = Math.max(1, Math.floor(((sealSz - 6 * b) * 0.85) / PIX_H));
+        drawPix(g, localize(seal), Math.round(sx + sealSz / 2), Math.round(sy + (sealSz - PIX_H * sSc) / 2), {
+          scale: sSc, color: '#d84e40', outline: null, align: 'center',
+        });
+      }
       if (sub) {
-        bodyText(g, sub, c.width / 2, topY + tH + Math.round(4 * kk * dpr), subPx, '#d8ceb8', 'center', '#08060c');
+        const subY = topY + tH + Math.round(10 * kk * dpr);
+        if (align === 'left') {
+          bodyText(g, sub, padX, subY, subPx, '#b8afa0', 'left', '#07060a');
+        } else {
+          bodyText(g, sub, c.width / 2, subY, subPx, '#c4baa8', 'center', '#07060a');
+        }
       }
       this.upload(s, c, dpr, BODY_FONT.current !== 'pixel' && !!sub);
     }
-    this.place(s, spec.x, spec.y, true, 1, true, 6);
+    const placeX = align === 'left' ? spec.x + s.w / 2 : spec.x;
+    this.place(s, placeX, spec.y, true, 1, true, 6);
   }
 
-  /** Top-right dark-iron currency bar with crisp pixel icons (coins / iron / herb). */
+  /** Top-right unboxed console currency readout ([铁] 铁 42   [药] 药 28   [钱] 钱 135). */
   setWallet(key: string, spec: WalletSpec) {
     const s = this.slot(key, 52);
     if (spec.visible === false) { s.mesh.visible = false; return; }
     const items: Array<{ icon: MiniIcon; label: string; val: number; col: string; hot: boolean }> = [];
-    if (spec.coins != null) items.push({ icon: 'coin', label: '铜钱', val: spec.coins, col: '#ffd872', hot: spec.focus === 'coins' });
-    if (spec.iron != null) items.push({ icon: 'iron', label: '残铁', val: spec.iron, col: '#f2cc92', hot: spec.focus === 'iron' });
-    if (spec.herb != null) items.push({ icon: 'herb', label: '药引', val: spec.herb, col: '#98f4b8', hot: spec.focus === 'herb' });
+    if (spec.iron != null) items.push({ icon: 'iron', label: '铁', val: spec.iron, col: '#e2d8c8', hot: spec.focus === 'iron' });
+    if (spec.herb != null) items.push({ icon: 'herb', label: '药', val: spec.herb, col: '#cbe8d2', hot: spec.focus === 'herb' });
+    if (spec.coins != null) items.push({ icon: 'coin', label: '钱', val: spec.coins, col: '#f2d894', hot: spec.focus === 'coins' });
     if (!items.length) { s.mesh.visible = false; return; }
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
-    const pKey = `wal|${SKIN.id}|${items.map(i => `${i.icon}:${i.val}:${i.hot ? 1 : 0}`).join(',')}|${kk.toFixed(2)}|${dpr}|${language}`;
+    const pKey = `wal3|${items.map(i => `${i.icon}:${i.val}:${i.hot ? 1 : 0}`).join(',')}|${kk.toFixed(2)}|${dpr}|${language}`;
     if (pKey !== s.key) {
       s.key = pKey;
-      const u = Math.max(1, Math.round(1.6 * kk * dpr));
       const pScale = Math.max(1, Math.floor((14 * kk * dpr) / PIX_H));
       const tH = PIX_H * pScale;
-      const icoSz = Math.round(tH * 1.02);
-      const padX = Math.round(10 * kk * dpr), padY = Math.round(5 * kk * dpr), segGap = Math.round(14 * kk * dpr), iGap = Math.round(4 * kk * dpr);
+      const icoSz = Math.round(tH * 1.05);
+      const padX = Math.round(8 * kk * dpr), padY = Math.round(4 * kk * dpr), segGap = Math.round(18 * kk * dpr), iGap = Math.round(5 * kk * dpr);
       const segs = items.map(it => {
         const txt = `${localize(it.label)} ${it.val}`;
         return { ...it, txt, w: icoSz + iGap + pixW(txt) * pScale };
       });
       const totalW = segs.reduce((a, b, idx) => a + b.w + (idx ? segGap : 0), 0);
-      const W = totalW + padX * 2 + u * 2;
-      const H = Math.max(tH, icoSz) + padY * 2 + u * 2;
+      const W = totalW + padX * 2;
+      const H = Math.max(tH, icoSz) + padY * 2;
       const c = makeCanvas(Math.ceil(W), Math.ceil(H)) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-      drawPixelPlaque(g, 0, 0, c.width, c.height, u, {
-        accent: '#ffd888', rivets: true,
-      });
-      let cx = padX + u;
+      let cx = padX;
       const midY = c.height / 2;
-      segs.forEach((sg, idx) => {
-        if (idx > 0) {
-          g.fillStyle = '#40384e';
-          g.fillRect(Math.round(cx - segGap / 2), Math.round(padY + u), Math.max(1, Math.round(kk * dpr)), Math.round(c.height - (padY + u) * 2));
-        }
+      segs.forEach(sg => {
         drawMiniIcon(g, sg.icon, cx + icoSz / 2, midY, icoSz);
-        drawPix(g, sg.txt, cx + icoSz + iGap, Math.round(midY - tH / 2), { scale: pScale, color: sg.hot ? '#fff6c8' : sg.col, outline: '#08060c', align: 'left' });
+        drawPix(g, sg.txt, cx + icoSz + iGap, Math.round(midY - tH / 2), { scale: pScale, color: sg.hot ? '#fff6d0' : sg.col, outline: '#07060a', align: 'left' });
         cx += sg.w + segGap;
       });
       this.upload(s, c, dpr, false);
     }
-    // right-aligned anchor at spec.x
     this.place(s, spec.x - s.w / 2, spec.y, true, 1, true, 6);
   }
 
-  /** Interactive horizontal tab bar (e.g. 铁炉强化 | 名刀淬炼). Returns hit rects in CSS px. */
+  /** Unboxed typographic console tab bar (e.g. 总览 · 刀法 · 秘传, 名刀 · 铁炉) with vermilion-gold underline on active tab. */
   setTabs(key: string, tabs: Array<{ id: string; label: string; badge?: boolean }>, activeIdx: number, cx: number, cy: number): TabRect[] {
     const s = this.slot(key, 52);
     if (!tabs.length) { s.mesh.visible = false; return []; }
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
-    const pKey = `tabs|${SKIN.id}|${tabs.map(t => `${t.id}:${localize(t.label)}:${t.badge ? 1 : 0}`).join('|')}|${activeIdx}|${PAD.device}|${kk.toFixed(2)}|${dpr}|${language}`;
-    const u = Math.max(1, Math.round(2.0 * kk * dpr));
+    const pKey = `tabs3|${tabs.map(t => `${t.id}:${localize(t.label)}:${t.badge ? 1 : 0}`).join('|')}|${activeIdx}|${kk.toFixed(2)}|${dpr}|${language}`;
+    const b = Math.max(1, Math.round(dpr));
     const compactRow = tabs.length >= 5 && this.L.w < 960;
-    const pScale = Math.max(1, Math.floor(((compactRow ? 15.5 : 18) * kk * dpr) / PIX_H));
+    const pScale = Math.max(1, Math.floor(((compactRow ? 15 : 18) * kk * dpr) / PIX_H));
     const tH = PIX_H * pScale;
-    const tabPadX = Math.round((compactRow ? 14 : 22) * kk * dpr), tabGap = Math.round((compactRow ? 8 : 12) * kk * dpr), padY = Math.round((compactRow ? 7 : 9) * kk * dpr);
-    const minW = Math.round((tabs.length >= 5 ? (compactRow ? 84 : 108) : 128) * kk * dpr);
-    const widths = tabs.map(t => Math.max(minW, pixW(localize(t.label)) * pScale + tabPadX * 2 + (t.badge ? Math.round(14 * kk * dpr) : 0)));
-    const totalW = widths.reduce((a, b, idx) => a + b + (idx ? tabGap : 0), 0);
-    const H = tH + padY * 2 + u * 2;
+    const tabPadX = Math.round((compactRow ? 12 : 20) * kk * dpr);
+    const dotSpace = Math.round((compactRow ? 18 : 30) * kk * dpr);
+    const padY = Math.round(8 * kk * dpr);
+    const minW = Math.round((tabs.length >= 5 ? (compactRow ? 68 : 88) : 96) * kk * dpr);
+    const labels = tabs.map(tb => {
+      const raw = localize(tb.label);
+      return language === 'zh' && [...raw].length === 2 ? `${raw[0]} ${raw[1]}` : raw;
+    });
+    const widths = labels.map((lbl, idx) => Math.max(minW, pixW(lbl) * pScale + tabPadX * 2 + (tabs[idx].badge ? Math.round(10 * kk * dpr) : 0)));
+    const totalW = widths.reduce((a, w, idx) => a + w + (idx ? dotSpace : 0), 0);
+    const H = tH + padY * 2 + Math.round(6 * kk * dpr);
     if (pKey !== s.key) {
       s.key = pKey;
       const c = makeCanvas(Math.ceil(totalW), Math.ceil(H)) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
       let tx = 0;
+      const textY = padY;
       tabs.forEach((tb, i) => {
         const w = widths[i], on = i === activeIdx;
-        drawPixelPlaque(g, tx, 0, w, H, u, {
-          active: on,
-          inner: on ? undefined : (SKIN.id === 'bamboo' ? '#7a633c' : SKIN.id === 'lacquer' ? '#6a4024' : '#585262'),
-          accent: on ? '#ffe28a' : '#7a7284',
-          rivets: on,
-        });
-        const lbl = localize(tb.label);
-        drawPix(g, lbl, tx + w / 2, Math.round((H - tH) / 2), { scale: pScale, color: on ? '#fff2c4' : '#b8b0a4', outline: '#08060c', align: 'center' });
-        if (tb.badge) {
-          const bdr = Math.max(1, Math.round(kk * dpr));
-          const bx = Math.round(tx + w - u * 4 - 4 * kk * dpr), by = Math.round(u * 3 + 2 * kk * dpr), bs = Math.max(4, Math.round(5 * kk * dpr));
-          g.fillStyle = '#08060c'; g.fillRect(bx - bdr, by - bdr, bs + 2 * bdr, bs + 2 * bdr);
-          g.fillStyle = '#ffd258'; g.fillRect(bx, by, bs, bs);
+        if (i > 0) {
+          // Subtle centered dot · between tabs
+          const dx = Math.round(tx - dotSpace / 2);
+          const dy = Math.round(textY + tH / 2);
+          g.fillStyle = '#786c5c';
+          g.fillRect(dx - b, dy - b, b * 2, b * 2);
         }
-        tx += w + tabGap;
+        drawPix(g, labels[i], tx + w / 2, textY, {
+          scale: pScale,
+          color: on ? '#fff6de' : '#9c9488',
+          outline: '#07060a',
+          align: 'center',
+        });
+        if (on) {
+          // Vermilion-gold console underline bar directly beneath active tab
+          const uw = Math.max(Math.round(44 * kk * dpr), Math.round(w * 0.68));
+          const ux = Math.round(tx + (w - uw) / 2);
+          const uy = H - Math.round(4 * kk * dpr);
+          const uh = Math.max(2, Math.round(2.5 * kk * dpr));
+          g.fillStyle = '#c8422c';
+          g.fillRect(ux, uy, uw, uh);
+          g.fillStyle = '#f2ba58';
+          g.fillRect(Math.round(ux + uw * 0.28), uy, Math.round(uw * 0.44), Math.max(1, b));
+        }
+        if (tb.badge) {
+          const bs = Math.max(4, Math.round(5 * kk * dpr));
+          const bx = Math.round(tx + w / 2 + (pixW(labels[i]) * pScale) / 2 + 4 * kk * dpr);
+          const by = Math.round(textY + 1 * kk * dpr);
+          g.fillStyle = '#07060a'; g.fillRect(bx - b, by - b, bs + 2 * b, bs + 2 * b);
+          g.fillStyle = '#ecc058'; g.fillRect(bx, by, bs, bs);
+        }
+        tx += w + dotSpace;
       });
       this.upload(s, c, dpr, false);
     }
-    this.place(s, cx, cy, true, 1, true, 6);
+    this.place(s, cx, cy, true, 1, true, 4);
     const left0 = s.cx - s.w / 2;
     const rects: TabRect[] = [];
     let rx = 0;
     tabs.forEach((tb, i) => {
       const wCss = widths[i] / dpr;
       rects.push({ id: tb.id, x: left0 + rx, y: s.cy - s.h / 2, w: wCss, h: s.h });
-      rx += wCss + tabGap / dpr;
+      rx += wCss + dotSpace / dpr;
     });
     return rects;
+  }
+
+  /** Full-width Ghost-of-Tsushima / Black-Myth-Wukong Console Top Bar (`[Esc] 返回 | 标题` + center Tabs/Grasp + right Currencies + 1px bronze hairline). */
+  setConsoleTopBar(key: string, spec: ConsoleTopBarSpec): {
+    barH: number;
+    backRect: { x: number; y: number; w: number; h: number };
+    tabRects: TabRect[];
+    graspBtnRect: { x: number; y: number; w: number; h: number } | null;
+  } {
+    const s = this.slot(key, 53);
+    const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
+    const barH = Math.round(Math.max(46 * kk, this.L.h * 0.075));
+    if (spec.visible === false) {
+      s.mesh.visible = false;
+      return { barH, backRect: { x: 0, y: 0, w: 0, h: 0 }, tabRects: [], graspBtnRect: null };
+    }
+    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const W = Math.max(64, Math.round(this.L.w * dpr));
+    const H = Math.max(32, Math.round(barH * dpr));
+    const b = Math.max(1, Math.round(dpr));
+    const titleRaw = localize(spec.title);
+    const title = language === 'zh' && [...titleRaw].length <= 4 && !titleRaw.includes(' ') ? [...titleRaw].join(' ') : titleRaw;
+    const backLbl = spec.backLabel ?? (PAD.device === 'pad' ? '[B] 返回' : '[Esc] 返回');
+    const tabSig = spec.tabs ? spec.tabs.map(t => `${t.id}:${localize(t.label)}:${t.badge ? 1 : 0}`).join('|') + `@${spec.activeTab ?? 0}` : '';
+    const grp = spec.grasp;
+    const grpSig = grp ? `${grp.used}/${grp.cap}:${grp.nextCost ?? -1}:${grp.have ?? -1}:${grp.canExpand ? 1 : 0}:${grp.btnHot ? 1 : 0}` : '';
+    const wal = spec.wallet;
+    const walSig = wal ? `${wal.iron ?? ''},${wal.herb ?? ''},${wal.coins ?? ''},${wal.focus ?? ''}` : '';
+    const pKey = `ctop2|${W}x${H}|${title}|${backLbl}|${spec.backHot ? 1 : 0}|${tabSig}|${grpSig}|${walSig}|${kk.toFixed(2)}|${dpr}|${language}`;
+
+    const marginX = Math.round(this.L.w * 0.024 * dpr);
+    const bScale = Math.max(1, Math.floor((14 * kk * dpr) / PIX_H));
+    const tScale = Math.max(1, Math.round(((titleRaw.length <= 2 ? 26 : 20) * kk * dpr) / PIX_H));
+    const tabScale = Math.max(1, Math.round((19 * kk * dpr) / PIX_H));
+    const midY = Math.round(H * 0.50);
+
+    // Precompute hit rects (in device px, then divided by dpr)
+    const backTxt = localize(backLbl);
+    const backW = pixW(backTxt) * bScale + Math.round(14 * kk * dpr);
+    const tabRects: TabRect[] = [];
+    let graspBtnDev: { x: number; y: number; w: number; h: number } | null = null;
+
+    const tabs = spec.tabs ?? [];
+    const tabLabels = tabs.map(tb => {
+      const raw = localize(tb.label);
+      return language === 'zh' && [...raw].length === 2 ? `${raw[0]} ${raw[1]}` : raw;
+    });
+    const tabPadX = Math.round(22 * kk * dpr);
+    const dotSpace = Math.round(44 * kk * dpr);
+    const tabWidths = tabLabels.map((lbl, idx) => Math.max(Math.round(92 * kk * dpr), pixW(lbl) * tabScale + tabPadX * 2 + (tabs[idx].badge ? Math.round(10 * kk * dpr) : 0)));
+    const tabsTotalW = tabWidths.reduce((a, w, idx) => a + w + (idx ? dotSpace : 0), 0);
+    const tabsStartX = Math.round((W - tabsTotalW) / 2);
+    if (tabs.length) {
+      let rx = tabsStartX;
+      tabs.forEach((tb, idx) => {
+        tabRects.push({ id: tb.id, x: rx / dpr, y: 0, w: tabWidths[idx] / dpr, h: barH });
+        rx += tabWidths[idx] + dotSpace;
+      });
+    }
+
+    if (grp) {
+      const gLbl = localize('悟性');
+      const numTxt = `${grp.used} / ${grp.cap}`;
+      const pipSz = Math.round(10 * kk * dpr), pipGap = Math.round(6 * kk * dpr);
+      const maxPips = Math.min(14, grp.cap);
+      const pipsW = maxPips * pipSz + Math.max(0, maxPips - 1) * pipGap;
+      const expFull = grp.nextCost == null
+        ? `[${localize('悟性圆满')}]`
+        : `[${localize('T · 拓悟性')}  ${localize('药')}${grp.nextCost}]`;
+      const btnW = pixW(expFull) * bScale + Math.round(20 * kk * dpr);
+      const btnH = PIX_H * bScale + Math.round(12 * kk * dpr);
+      const leftPartW = pixW(gLbl) * bScale + Math.round(12 * kk * dpr) + pixW(numTxt) * bScale + Math.round(16 * kk * dpr) + pipsW;
+      const sepGap = Math.round(22 * kk * dpr);
+      const grpTotalW = leftPartW + sepGap * 2 + btnW;
+      const gx0 = Math.round((W - grpTotalW) / 2 + 16 * kk * dpr);
+      const btnX = gx0 + leftPartW + sepGap * 2;
+      const btnY = Math.round(midY - btnH / 2);
+      if (grp.nextCost != null) {
+        graspBtnDev = { x: btnX, y: btnY, w: btnW, h: btnH };
+      }
+    }
+
+    if (pKey !== s.key) {
+      s.key = pKey;
+      const c = makeCanvas(W, H) as HTMLCanvasElement;
+      const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+      // Subtle matte smoked-ink top bar wash + full-width 1px antique-bronze bottom hairline
+      g.fillStyle = 'rgba(8, 8, 12, 0.78)';
+      g.fillRect(0, 0, W, H - b);
+      g.fillStyle = '#6c583b';
+      g.fillRect(marginX, H - b, W - marginX * 2, b);
+
+      // 1. Left: [Esc] 返回  |  标题
+      let lx = marginX;
+      drawPix(g, backTxt, lx, Math.round(midY - (PIX_H * bScale) / 2), {
+        scale: bScale, color: spec.backHot ? '#fff8d8' : '#cfc6b6', outline: '#07060a', align: 'left',
+      });
+      lx += pixW(backTxt) * bScale + Math.round(20 * kk * dpr);
+      g.fillStyle = '#685842';
+      g.fillRect(lx, Math.round(midY - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
+      lx += Math.round(24 * kk * dpr);
+      drawPix(g, title, lx, Math.round(midY - (PIX_H * tScale) / 2), {
+        scale: tScale, color: '#f5ede0', outline: '#07060a', align: 'left',
+      });
+
+      // 2. Center: either Unboxed Tabs OR Grasp Capacity Bar
+      if (tabs.length) {
+        let tx = tabsStartX;
+        const tH = PIX_H * tabScale;
+        tabs.forEach((tb, idx) => {
+          const w = tabWidths[idx], on = idx === (spec.activeTab ?? 0);
+          if (idx > 0) {
+            const dx = Math.round(tx - dotSpace / 2);
+            g.fillStyle = '#786c5c';
+            g.fillRect(dx - b, midY - b, b * 2, b * 2);
+          }
+          drawPix(g, tabLabels[idx], tx + w / 2, Math.round(midY - tH / 2), {
+            scale: tabScale, color: on ? '#fff6de' : '#9c9488', outline: '#07060a', align: 'center',
+          });
+          if (on) {
+            const uw = Math.max(Math.round(46 * kk * dpr), Math.round(w * 0.70));
+            const ux = Math.round(tx + (w - uw) / 2);
+            const uh = Math.max(2, Math.round(2.5 * kk * dpr));
+            g.fillStyle = '#c8422c';
+            g.fillRect(ux, H - uh, uw, uh);
+            g.fillStyle = '#f2ba58';
+            g.fillRect(Math.round(ux + uw * 0.28), H - uh, Math.round(uw * 0.44), b);
+          }
+          if (tb.badge) {
+            const bs = Math.max(4, Math.round(5 * kk * dpr));
+            const bx = Math.round(tx + w / 2 + (pixW(tabLabels[idx]) * tabScale) / 2 + 4 * kk * dpr);
+            const by = Math.round(midY - tH / 2);
+            g.fillStyle = '#07060a'; g.fillRect(bx - b, by - b, bs + 2 * b, bs + 2 * b);
+            g.fillStyle = '#ecc058'; g.fillRect(bx, by, bs, bs);
+          }
+          tx += w + dotSpace;
+        });
+      } else if (grp) {
+        const gLbl = localize('悟性');
+        const numTxt = `${grp.used} / ${grp.cap}`;
+        const pipSz = Math.round(10 * kk * dpr), pipGap = Math.round(6 * kk * dpr);
+        const maxPips = Math.min(14, grp.cap);
+        const pipsW = maxPips * pipSz + Math.max(0, maxPips - 1) * pipGap;
+        const expFull = grp.nextCost == null
+          ? `[${localize('悟性圆满')}]`
+          : `[${localize('T · 拓悟性')}  ${localize('药')}${grp.nextCost}]`;
+        const btnW = pixW(expFull) * bScale + Math.round(20 * kk * dpr);
+        const btnH = PIX_H * bScale + Math.round(12 * kk * dpr);
+        const leftPartW = pixW(gLbl) * bScale + Math.round(12 * kk * dpr) + pixW(numTxt) * bScale + Math.round(16 * kk * dpr) + pipsW;
+        const sepGap = Math.round(22 * kk * dpr);
+        const grpTotalW = leftPartW + sepGap * 2 + btnW;
+        let gx = Math.round((W - grpTotalW) / 2 + 16 * kk * dpr);
+        const tH = PIX_H * bScale;
+        drawPix(g, gLbl, gx, Math.round(midY - tH / 2), { scale: bScale, color: '#dfd6c6', outline: '#07060a', align: 'left' });
+        gx += pixW(gLbl) * bScale + Math.round(12 * kk * dpr);
+        drawPix(g, numTxt, gx, Math.round(midY - tH / 2), { scale: bScale, color: '#fff2d0', outline: '#07060a', align: 'left' });
+        gx += pixW(numTxt) * bScale + Math.round(16 * kk * dpr);
+        // Crisp jade/slate diamond pips ◆◆◆◇◇◇
+        for (let i = 0; i < maxPips; i++) {
+          const lit = i < grp.used;
+          const r = Math.round(pipSz / 2);
+          const dcx = gx + r, dcy = midY;
+          for (let dy = -r; dy <= r; dy++) {
+            const span = r - Math.abs(dy);
+            g.fillStyle = lit ? '#a8d8b6' : '#645e56';
+            g.fillRect(dcx - span, dcy + dy, span * 2 + 1, 1);
+            if (!lit && Math.abs(dy) < r && span > 1) {
+              g.fillStyle = '#121216';
+              g.fillRect(dcx - span + b, dcy + dy, (span - b) * 2 + 1, 1);
+            }
+          }
+          gx += pipSz + pipGap;
+        }
+        gx += sepGap;
+        g.fillStyle = '#685842';
+        g.fillRect(gx, Math.round(midY - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
+        gx += sepGap;
+        const btnY = Math.round(midY - btnH / 2);
+        const can = grp.nextCost != null && grp.canExpand;
+        const hot = can && !!grp.btnHot;
+        g.fillStyle = hot ? 'rgba(64, 52, 32, 0.85)' : 'rgba(20, 22, 24, 0.85)';
+        g.fillRect(gx, btnY, btnW, btnH);
+        const rim = !can ? '#4c4844' : hot ? '#fffef2' : '#9c8658';
+        g.fillStyle = rim;
+        g.fillRect(gx, btnY, btnW, b); g.fillRect(gx, btnY + btnH - b, btnW, b);
+        g.fillRect(gx, btnY, b, btnH); g.fillRect(gx + btnW - b, btnY, b, btnH);
+        drawPix(g, expFull, Math.round(gx + btnW / 2), Math.round(midY - tH / 2), {
+          scale: bScale, color: !can ? '#8e8880' : hot ? '#fffef2' : '#e8dec8', outline: '#07060a', align: 'center',
+        });
+      }
+
+      // 3. Right: Clean unboxed currency readout ([铁] 铁 42   [药] 药 28   [钱] 钱 135)
+      if (wal) {
+        const wItems: Array<{ icon: MiniIcon; label: string; val: number; col: string; hot: boolean }> = [];
+        if (wal.iron != null) wItems.push({ icon: 'iron', label: '铁', val: wal.iron, col: '#e2d8c8', hot: wal.focus === 'iron' });
+        if (wal.herb != null) wItems.push({ icon: 'herb', label: '药', val: wal.herb, col: '#cbe8d2', hot: wal.focus === 'herb' });
+        if (wal.coins != null) wItems.push({ icon: 'coin', label: '钱', val: wal.coins, col: '#f2d894', hot: wal.focus === 'coins' });
+        if (wItems.length) {
+          const icoSz = Math.round(PIX_H * bScale * 1.05), segGap = Math.round(20 * kk * dpr), iGap = Math.round(6 * kk * dpr);
+          const segs = wItems.map(it => {
+            const txt = `${localize(it.label)} ${it.val}`;
+            return { ...it, txt, w: icoSz + iGap + pixW(txt) * bScale };
+          });
+          const totW = segs.reduce((a, sg, idx) => a + sg.w + (idx ? segGap : 0), 0);
+          let wx = W - marginX - totW;
+          if (tabs.length || grp) {
+            g.fillStyle = '#685842';
+            g.fillRect(wx - Math.round(16 * kk * dpr), Math.round(midY - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
+          }
+          segs.forEach(sg => {
+            drawMiniIcon(g, sg.icon, wx + icoSz / 2, midY, icoSz);
+            drawPix(g, sg.txt, wx + icoSz + iGap, Math.round(midY - (PIX_H * bScale) / 2), {
+              scale: bScale, color: sg.hot ? '#fff6d0' : sg.col, outline: '#07060a', align: 'left',
+            });
+            wx += sg.w + segGap;
+          });
+        }
+      }
+      this.upload(s, c, dpr, false);
+    }
+    this.place(s, this.L.w / 2, barH / 2, true, 1, false);
+    return {
+      barH,
+      backRect: { x: (marginX - Math.round(6 * kk * dpr)) / dpr, y: 0, w: (backW + Math.round(12 * kk * dpr)) / dpr, h: barH },
+      tabRects,
+      graspBtnRect: graspBtnDev ? { x: graspBtnDev.x / dpr, y: graspBtnDev.y / dpr, w: graspBtnDev.w / dpr, h: graspBtnDev.h / dpr } : null,
+    };
   }
 
   /** Large bottom iron-bronze detail plaque (used for the 4x2 Keepsake showcase). */
@@ -1097,7 +1419,7 @@ export class UiPlatePool {
     };
   }
 
-  /** act-149: Right-side 3D Artifact Workbench panel (锻坊 / 孙媪悟性牌阵) — upper transparent showcase bay, middle Before ▶ After stats, bottom 1 or 2 clickable action buttons */
+  /** act-199: Pixel-calibrated Console Inspector Panel (孙婆婆悟性牌阵 v3_05 / 冯铁臂古窑锻坊 v3_06) — frameless 4-corner-tick 3D showcase + hairline stats + console action buttons */
   setWorkbench(key: string, spec: WorkbenchSpec): {
     btnRect: { x: number; y: number; w: number; h: number } | null;
     subBtnRect: { x: number; y: number; w: number; h: number } | null;
@@ -1110,190 +1432,319 @@ export class UiPlatePool {
     }
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
-    const title = localize(spec.title);
+    const style = spec.layoutStyle ?? (spec.theme === 'medic' ? 'altar' : 'forge');
+    const titleRaw = localize(spec.title);
+    const title = language === 'zh' && [...titleRaw].length <= 5 && !titleRaw.includes(' ') ? [...titleRaw].join(' ') : titleRaw;
     const sub = spec.sub ? localize(spec.sub) : '';
+    const trait = spec.trait ? localize(spec.trait) : '';
     const note = spec.note ? localize(spec.note) : '';
     const btnLbl = localize(spec.btnLabel);
     const subBtnLbl = spec.subBtnLabel ? localize(spec.subBtnLabel) : '';
     const statSig = spec.stats.map(r => `${r.icon ?? ''}:${localize(r.label)}:${localize(r.before)}>${r.after ? localize(r.after) : ''}:${r.highlight ? 1 : 0}`).join('|');
     const costSig = spec.btnCost ? `${spec.btnCost.cur}:${spec.btnCost.have ?? ''}/${spec.btnCost.amount}` : '';
     const subCostSig = spec.subBtnCost ? `${spec.subBtnCost.cur}:${spec.subBtnCost.have ?? ''}/${spec.subBtnCost.amount}` : '';
-    const pKey = `wb|${Math.round(spec.w)}x${Math.round(spec.h)}|${spec.theme}|${title}|${sub}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
-    const u = Math.max(1, Math.round(2 * kk * dpr));
+    const pKey = `wb3|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+
+    const b = Math.max(1, Math.round(dpr));
     const W = Math.max(40, Math.round(spec.w * dpr));
     const H = Math.max(80, Math.round(spec.h * dpr));
-    const padX = Math.round(18 * kk * dpr), padY = Math.round(12 * kk * dpr);
-    const boxX = padX + u, boxW = W - (padX + u) * 2;
-    const bayH = Math.round(H * (spec.h < 310 ? 0.28 : 0.33));
-    const bayY = padY + u;
-    const btnH = Math.round(Math.max(34 * kk * dpr, H * 0.115));
-    const btnY = H - padY - u - btnH;
-    const hasSubBtn = !!subBtnLbl;
-    const btnGap = Math.round(10 * kk * dpr);
-    const btn1W = hasSubBtn ? Math.round((boxW - btnGap) * 0.50) : boxW;
-    const btn2X = boxX + btn1W + btnGap;
-    const btn2W = boxW - btn1W - btnGap;
+
+    // Exact proportions measured from v3_05 (550×524 at 642..1192, 98..622) & v3_06 (828×548 at 432..1260, 72..620)
+    const bayX = 0, bayW = W;
+    const bayY = 0;
+    const bayH = Math.round(H * (style === 'weapon' ? 0.63 : style === 'altar' ? 0.43 : 0.44));
+    const textX = Math.round((style === 'altar' ? 36 : 8) * kk * dpr);
+    const textW = W - textX - Math.round((style === 'altar' ? 18 : 8) * kk * dpr);
+
+    // Compute exact button rectangles in device px
+    let btn1Dev: { x: number; y: number; w: number; h: number } | null = null;
+    let btn2Dev: { x: number; y: number; w: number; h: number } | null = null;
+    if (style === 'altar') {
+      // v3_05: 2 stacked full-width hairline console buttons (y=508..552 & y=570..614 inside 98..622 -> 0.782*H & 0.900*H)
+      const bh = Math.round(44 * kk * dpr);
+      const gap = Math.round(16 * kk * dpr);
+      const b2Y = H - Math.round(8 * kk * dpr) - bh;
+      const b1Y = subBtnLbl ? b2Y - gap - bh : b2Y;
+      btn1Dev = { x: textX, y: b1Y, w: textW, h: bh };
+      if (subBtnLbl) btn2Dev = { x: textX, y: b2Y, w: textW, h: bh };
+    } else if (style === 'weapon') {
+      // v3_06: inline bottom-right action row (y = H - 48..H - 8): [当前佩带 / Enter·佩带] + [F/X · 淬炼升阶 铁50]
+      const bh = Math.round(40 * kk * dpr);
+      const by = H - Math.round(8 * kk * dpr) - bh;
+      const b2W = subBtnLbl ? Math.round(Math.min(274 * kk * dpr, textW * 0.36)) : 0;
+      const b2X = textX + textW - b2W;
+      const b1W = Math.round(Math.min(168 * kk * dpr, textW * 0.23));
+      const b1X = subBtnLbl ? b2X - Math.round(14 * kk * dpr) - b1W : textX + textW - b1W;
+      btn1Dev = { x: b1X, y: by, w: b1W, h: bh };
+      if (subBtnLbl) btn2Dev = { x: b2X, y: by, w: b2W, h: bh };
+    } else {
+      const bh = Math.round(44 * kk * dpr);
+      const by = H - Math.round(10 * kk * dpr) - bh;
+      btn1Dev = { x: textX, y: by, w: textW, h: bh };
+    }
+
     if (pKey !== s.key) {
       s.key = pKey;
       const c = makeCanvas(W, H) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-      const isMedic = spec.theme === 'medic';
-      const innerCol = spec.accent ?? (isMedic ? '#58b47c' : '#c89248');
-      drawPixelPlaque(g, 0, 0, W, H, u, {
-        bg: isMedic ? '#121e18' : '#181414',
-        hi: isMedic ? '#1f3429' : '#2e2420',
-        border: '#07050a',
-        inner: innerCol,
-        accent: isMedic ? '#8ef0b4' : '#ffd878',
-        rivets: true,
-      });
-      // 1. Upper framed transparent viewport window (so the live 3D hearth & spinning blade/anvil/herb in L.scene shine right through!)
-      const bdr = Math.max(1, Math.round(1.5 * kk * dpr));
-      g.fillStyle = isMedic ? '#2c5a40' : '#5e4228';
-      g.fillRect(boxX, bayY, boxW, bayH);
-      g.clearRect(boxX + bdr, bayY + bdr, boxW - 2 * bdr, bayH - 2 * bdr);
-      // subtle forged corner brackets inside showcase viewport
-      const cr = Math.round(10 * kk * dpr);
-      g.fillStyle = isMedic ? '#6ad494' : '#dca450';
+
+      // 1. Frameless 3D Showcase Bay with ONLY 4 delicate 1px antique-bronze L-corner brackets (┌ ┐ └ ┘)
+      const cr = Math.round(14 * kk * dpr);
+      g.fillStyle = '#9e8252';
       for (const [cx, cy, sx, sy] of [
-        [boxX + bdr * 2, bayY + bdr * 2, 1, 1],
-        [boxX + boxW - bdr * 2, bayY + bdr * 2, -1, 1],
-        [boxX + bdr * 2, bayY + bayH - bdr * 2, 1, -1],
-        [boxX + boxW - bdr * 2, bayY + bayH - bdr * 2, -1, -1],
+        [bayX, bayY, 1, 1],
+        [bayX + bayW, bayY, -1, 1],
+        [bayX, bayY + bayH, 1, -1],
+        [bayX + bayW, bayY + bayH, -1, -1],
       ]) {
-        g.fillRect(sx > 0 ? cx : cx - cr, cy, cr, bdr);
-        g.fillRect(cx - (sx < 0 ? bdr : 0), sy > 0 ? cy : cy - cr, bdr, cr);
+        g.fillRect(sx > 0 ? cx : cx - cr, sy > 0 ? cy : cy - b, cr, b);
+        g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
+        if (style === 'weapon') {
+          // Subtle inner Han corner tick echo on Forge Weapon showcase (matching v3_06)
+          const inP = Math.round(4 * kk * dpr), cr2 = Math.round(6 * kk * dpr);
+          g.fillRect(sx > 0 ? cx + inP : cx - inP - cr2, sy > 0 ? cy + inP : cy - inP - b, cr2, b);
+          g.fillRect(sx > 0 ? cx + inP : cx - inP - b, sy > 0 ? cy + inP : cy - inP - cr2, b, cr2);
+        }
       }
 
-      // 2. Title + Level Pips directly below showcase bay
-      let curY = bayY + bayH + Math.round(10 * kk * dpr);
-      let tScale = Math.max(1, Math.floor((17.5 * kk * dpr) / PIX_H));
-      const pipSz = Math.round(9 * kk * dpr), pipGap = Math.round(4 * kk * dpr);
-      const pipsW = spec.maxLv > 0 ? spec.maxLv * pipSz + (spec.maxLv - 1) * pipGap : 0;
-      while (tScale > 1 && pixW(title) * tScale + pipsW + Math.round(16 * kk * dpr) > boxW) tScale--;
+      // 2. Title + Rank Pips Row
+      let curY = bayY + bayH + Math.round((style === 'weapon' ? 32 : 8) * kk * dpr);
+      let tScale = Math.max(1, Math.round((26 * kk * dpr) / PIX_H));
+      while (tScale > 1 && pixW(title) * tScale > textW * 0.68) tScale--;
       const tH = PIX_H * tScale;
-      drawPix(g, title, boxX, curY, { scale: tScale, color: '#fff2cc', outline: '#08060c', align: 'left' });
+      drawPix(g, title, textX, curY, { scale: tScale, color: '#f6eee0', outline: '#07060a', align: 'left' });
+
+      const rankNames = ['未入门', '一阶', '二阶', '三阶'];
+      const pipSz = Math.round(10 * kk * dpr), pipGap = Math.round(6 * kk * dpr);
+      const rkScale = Math.max(1, Math.floor((14 * kk * dpr) / PIX_H));
       if (spec.maxLv > 0) {
-        let px = boxX + boxW - pipSz;
-        const py = Math.round(curY + (tH - pipSz) / 2);
-        for (let i = spec.maxLv - 1; i >= 0; i--) {
-          g.fillStyle = '#08060c'; g.fillRect(px - bdr, py - bdr, pipSz + 2 * bdr, pipSz + 2 * bdr);
-          g.fillStyle = i < spec.lv ? (isMedic ? '#7cf0a8' : '#ffd260') : '#34303a';
-          g.fillRect(px, py, pipSz, pipSz);
-          px -= pipSz + pipGap;
-        }
-      }
-      curY += tH + Math.round(5 * kk * dpr);
-      if (sub) {
-        let spx = Math.round(13 * kk * dpr);
-        while (spx > Math.round(10 * kk * dpr) && richLine(null, sub, 0, 0, spx, '#d6ccb8', '#ffe8a8', true, true) > boxW) spx -= 1;
-        richLine(g, sub, boxX, curY, spx, '#d6ccb8', '#ffe8a8', true, true);
-        curY += Math.ceil(spx * 1.32) + Math.round(5 * kk * dpr);
-      } else {
-        curY += Math.round(4 * kk * dpr);
-      }
-
-      // Horizontal divider
-      g.fillStyle = isMedic ? '#2c4c3a' : '#4a382c';
-      g.fillRect(boxX, curY, boxW, Math.max(1, Math.round(kk * dpr)));
-      curY += Math.round(8 * kk * dpr);
-
-      // 3. Before ▶ After Stat Comparison Bars (with leading pixel icons + crisp balanced numbers!)
-      const rowH = Math.round(26 * kk * dpr);
-      const lblPx = Math.round(13.5 * kk * dpr);
-      const valPx = Math.round(15 * kk * dpr);
-      const inferIcon = (lbl: string): MiniIcon => {
-        if (/血|命|愈|药|伤恢复/.test(lbl)) return 'hp';
-        if (/盾|减伤|霸体|韧/.test(lbl)) return 'shield';
-        if (/破势|听势|弹反/.test(lbl)) return 'parry';
-        if (/绝技|不见刀|杀气/.test(lbl)) return 'ult';
-        if (/闪避|冲刺|移速|攻速|冷却/.test(lbl)) return 'dash';
-        if (/暴击|一闪/.test(lbl)) return 'crit';
-        if (/铜钱|财/.test(lbl)) return 'coin';
-        if (/雷/.test(lbl)) return 'bolt';
-        if (/寒|霜/.test(lbl)) return 'frost';
-        if (/镖|针/.test(lbl)) return 'dart';
-        if (/悟性/.test(lbl)) return 'grasp';
-        return 'atk';
-      };
-      for (const r of spec.stats.slice(0, 2)) {
-        if (curY + rowH > btnY - Math.round(8 * kk * dpr)) break;
-        // recessed stat row background
-        g.fillStyle = isMedic ? '#0d1812' : '#120e0e';
-        g.fillRect(boxX, curY, boxW, rowH);
-        const mid = Math.round(curY + rowH / 2);
-        const lTxt = localize(r.label);
-        const bTxt = localize(r.before);
-        const aTxt = r.after ? localize(r.after) : '';
-        const stIcoSz = Math.round(lblPx * 1.05);
-        const icoX = boxX + Math.round(8 * kk * dpr);
-        drawMiniIcon(g, r.icon ?? inferIcon(r.label), icoX + stIcoSz / 2, mid, stIcoSz);
-        const lblX = icoX + stIcoSz + Math.round(6 * kk * dpr);
-        bodyText(g, lTxt, lblX, Math.round(mid - lblPx * 0.56), lblPx, '#e2d8c4', 'left', '#08060c');
-        const rightEnd = boxX + boxW - Math.round(10 * kk * dpr);
-        const lW = (lblX - boxX) + bodyW(lTxt, lblPx) + Math.round(18 * kk * dpr);
-        if (aTxt) {
-          let vp = valPx;
-          const arrowStr = ' ▶ ';
-          while (vp > Math.round(11 * kk * dpr) && bodyW(bTxt + arrowStr + aTxt, vp) > boxW - lW) vp -= 1;
-          const aW = bodyW(aTxt, vp);
-          const arW = bodyW(arrowStr, vp);
-          bodyText(g, aTxt, rightEnd, Math.round(mid - vp * 0.56), vp, r.highlight ? '#8effb0' : '#ffe27a', 'right', '#08060c');
-          bodyText(g, arrowStr, rightEnd - aW, Math.round(mid - vp * 0.56), vp, '#9a8e7a', 'right', '#08060c');
-          bodyText(g, bTxt, rightEnd - aW - arW, Math.round(mid - vp * 0.56), vp, '#e6dcc8', 'right', '#08060c');
+        const rkTxt = spec.lv > 0 ? localize(rankNames[Math.min(3, spec.lv)] ?? `${spec.lv}阶`) : localize(style === 'weapon' ? '未淬炼' : '未参悟');
+        const pipsY = Math.round(curY + (tH - pipSz) / 2);
+        if (style === 'weapon') {
+          // Inline next to title on Forge Weapon (寒山旧刀  ◆◆□  二阶, matching v3_06!)
+          let px = textX + pixW(title) * tScale + Math.round(24 * kk * dpr);
+          for (let i = 0; i < spec.maxLv; i++) {
+            const lit = i < spec.lv;
+            if (lit) {
+              const r = Math.round(pipSz / 2), dcx = px + r, dcy = Math.round(curY + tH / 2);
+              g.fillStyle = '#e8c266';
+              for (let dy = -r; dy <= r; dy++) { const sp = r - Math.abs(dy); g.fillRect(dcx - sp, dcy + dy, sp * 2 + 1, 1); }
+            } else {
+              g.fillStyle = '#8c7a5c';
+              g.fillRect(px, pipsY, pipSz, b); g.fillRect(px, pipsY + pipSz - b, pipSz, b);
+              g.fillRect(px, pipsY, b, pipSz); g.fillRect(px + pipSz - b, pipsY, b, pipSz);
+            }
+            px += pipSz + pipGap;
+          }
+          drawPix(g, rkTxt, px + Math.round(8 * kk * dpr), Math.round(curY + (tH - PIX_H * rkScale) / 2), {
+            scale: rkScale, color: '#cfc4b0', outline: '#07060a', align: 'left',
+          });
         } else {
-          let vp = valPx;
-          while (vp > Math.round(11 * kk * dpr) && bodyW(bTxt, vp) > boxW - lW) vp -= 1;
-          bodyText(g, bTxt, rightEnd, Math.round(mid - vp * 0.56), vp, r.highlight ? '#ffe27a' : '#f0e6d2', 'right', '#08060c');
+          // Right-aligned square pips + rank label on Altar / Forge (■□□  一阶, matching v3_05!)
+          const rkW = pixW(rkTxt) * rkScale;
+          const rxEnd = textX + textW;
+          drawPix(g, rkTxt, rxEnd, Math.round(curY + (tH - PIX_H * rkScale) / 2), {
+            scale: rkScale, color: '#cfc4b0', outline: '#07060a', align: 'right',
+          });
+          let px = rxEnd - rkW - Math.round(16 * kk * dpr) - pipSz;
+          for (let i = spec.maxLv - 1; i >= 0; i--) {
+            const lit = i < spec.lv;
+            if (lit) {
+              g.fillStyle = spec.theme === 'medic' ? '#a6dab6' : '#e8c266';
+              g.fillRect(px, pipsY, pipSz, pipSz);
+            } else {
+              g.fillStyle = '#78726a';
+              g.fillRect(px, pipsY, pipSz, b); g.fillRect(px, pipsY + pipSz - b, pipSz, b);
+              g.fillRect(px, pipsY, b, pipSz); g.fillRect(px + pipSz - b, pipsY, b, pipSz);
+            }
+            px -= pipSz + pipGap;
+          }
         }
-        curY += rowH + Math.round(6 * kk * dpr);
+      }
+      curY += tH + Math.round((style === 'weapon' ? 16 : 12) * kk * dpr);
+
+      // 3. Subtitle / Grasp Cost (v3_05) or Rich-Text Trait Line (v3_06)
+      if (style === 'altar') {
+        const subPx = Math.round(15.5 * kk * dpr);
+        if (spec.graspCost != null && spec.graspCost > 0) {
+          const gLbl = localize('占用悟性');
+          bodyText(g, gLbl, textX, curY, subPx, '#c8bfb0', 'left', '#07060a');
+          const dcx = textX + Math.ceil(bodyW(gLbl, subPx)) + Math.round(18 * kk * dpr);
+          const dcy = Math.round(curY + subPx * 0.54);
+          const r = Math.round(5.5 * kk * dpr);
+          g.fillStyle = '#a8dab8';
+          for (let dy = -r; dy <= r; dy++) { const sp = r - Math.abs(dy); g.fillRect(dcx - sp, dcy + dy, sp * 2 + 1, 1); }
+          bodyText(g, String(spec.graspCost), dcx + r + Math.round(6 * kk * dpr), curY, subPx, '#f2ead8', 'left', '#07060a');
+        } else if (sub) {
+          bodyText(g, sub, textX, curY, subPx, '#c8bfb0', 'left', '#07060a');
+        }
+        curY += Math.ceil(subPx * 1.45) + Math.round(8 * kk * dpr);
+        // 1px antique-bronze hairline divider (y=406 in v3_05)
+        g.fillStyle = '#68563c';
+        g.fillRect(textX, curY, textW, b);
+        curY += Math.round(16 * kk * dpr);
+        // Rich-text effect + current stat line (运药活血，♥ 气血上限 +12)
+        if (trait) {
+          let tp = Math.round(18 * kk * dpr);
+          while (tp > Math.round(12 * kk * dpr) && richLine(null, trait, 0, 0, tp, '#eee6d6', '#fff6d0', true, true) > textW) tp--;
+          richLine(g, trait, textX, curY, tp, '#eee6d6', '#fff6d0', true, true);
+          curY += Math.ceil(tp * 1.55);
+        }
+        // Next-rank preview line (精进至二阶：+12 → +20)
+        if (note) {
+          const np = Math.round(15.5 * kk * dpr);
+          const arrowIdx = note.indexOf('→');
+          if (arrowIdx > 0) {
+            const leftPart = note.slice(0, arrowIdx + 1) + ' ';
+            const rightPart = note.slice(arrowIdx + 1).trim();
+            bodyText(g, leftPart, textX, curY, np, '#a8b6ac', 'left', '#07060a');
+            bodyText(g, rightPart, textX + bodyW(leftPart, np), curY, np, '#8ee6b2', 'left', '#07060a');
+          } else {
+            bodyText(g, note, textX, curY, np, '#a8b6ac', 'left', '#07060a');
+          }
+        }
+      } else if (style === 'weapon') {
+        // v3_06: 1-line rich-text weapon trait + 1px bronze hairline + bottom-left next forge tier effect!
+        if (trait) {
+          let tp = Math.round(18 * kk * dpr);
+          while (tp > Math.round(12 * kk * dpr) && richLine(null, trait, 0, 0, tp, '#ede4d2', '#fff4c4', true, true) > textW) tp--;
+          richLine(g, trait, textX, curY, tp, '#ede4d2', '#fff4c4', true, true);
+        }
+        const divY = (btn1Dev ? btn1Dev.y : H - Math.round(52 * kk * dpr)) - Math.round(18 * kk * dpr);
+        g.fillStyle = '#68563c';
+        g.fillRect(bayX, divY, bayW, b);
+        if (note && btn1Dev) {
+          const midBot = Math.round(btn1Dev.y + btn1Dev.h / 2);
+          const np = Math.round(16 * kk * dpr);
+          const maxNoteW = Math.max(80, btn1Dev.x - textX - Math.round(16 * kk * dpr));
+          const pipeIdx = note.indexOf('|');
+          if (pipeIdx > 0) {
+            const head = note.slice(0, pipeIdx).trim();
+            const tail = note.slice(pipeIdx + 1).trim();
+            bodyText(g, head, textX, Math.round(midBot - np * 0.56), np, '#c4baa6', 'left', '#07060a');
+            const sepX = textX + Math.ceil(bodyW(head, np)) + Math.round(12 * kk * dpr);
+            g.fillStyle = '#685842';
+            g.fillRect(sepX, Math.round(midBot - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
+            let rpx = np;
+            const tailX = sepX + Math.round(12 * kk * dpr);
+            while (rpx > Math.round(11 * kk * dpr) && richLine(null, tail, 0, 0, rpx, '#ede4d2', '#86e8b0', true, true) > (textX + maxNoteW - tailX)) rpx--;
+            richLine(g, tail, tailX, Math.round(midBot - rpx * 0.56), rpx, '#ede4d2', '#86e8b0', true, true);
+          } else {
+            let rpx = np;
+            while (rpx > Math.round(11 * kk * dpr) && richLine(null, note, 0, 0, rpx, '#d6ccb8', '#86e8b0', true, true) > maxNoteW) rpx--;
+            richLine(g, note, textX, Math.round(midBot - rpx * 0.56), rpx, '#d6ccb8', '#86e8b0', true, true);
+          }
+        }
+      } else {
+        // Tab 1 (铁炉锻造): concise subtitle + 1px bronze hairline + clean Before -> After stat rows
+        if (sub) {
+          const sp = Math.round(15 * kk * dpr);
+          richLine(g, sub, textX, curY, sp, '#cfc6b6', '#ffe8a8', true, true);
+          curY += Math.ceil(sp * 1.45) + Math.round(8 * kk * dpr);
+        }
+        g.fillStyle = '#68563c';
+        g.fillRect(textX, curY, textW, b);
+        curY += Math.round(14 * kk * dpr);
+        const rowH = Math.round(32 * kk * dpr);
+        const vp = Math.round(16 * kk * dpr);
+        for (const r of spec.stats.slice(0, 2)) {
+          if (btn1Dev && curY + rowH > btn1Dev.y - Math.round(10 * kk * dpr)) break;
+          const mid = Math.round(curY + rowH / 2);
+          const lTxt = localize(r.label), bTxt = localize(r.before), aTxt = r.after ? localize(r.after) : '';
+          bodyText(g, lTxt, textX, Math.round(mid - vp * 0.56), vp, '#dfd6c4', 'left', '#07060a');
+          const rxEnd = textX + textW;
+          if (aTxt) {
+            const ar = '  →  ';
+            const aW = bodyW(aTxt, vp), arW = bodyW(ar, vp);
+            bodyText(g, aTxt, rxEnd, Math.round(mid - vp * 0.56), vp, '#86e8b0', 'right', '#07060a');
+            bodyText(g, ar, rxEnd - aW, Math.round(mid - vp * 0.56), vp, '#9c9282', 'right', '#07060a');
+            bodyText(g, bTxt, rxEnd - aW - arW, Math.round(mid - vp * 0.56), vp, '#cfc6b6', 'right', '#07060a');
+          } else {
+            bodyText(g, bTxt, rxEnd, Math.round(mid - vp * 0.56), vp, '#f0e6d2', 'right', '#07060a');
+          }
+          curY += rowH + Math.round(4 * kk * dpr);
+          g.fillStyle = 'rgba(104, 86, 60, 0.35)';
+          g.fillRect(textX, curY - Math.round(2 * kk * dpr), textW, b);
+        }
       }
 
-      // Optional single crisp effect note with inline pixel icons (e.g. next forge tier perk or Arcana bonus)
-      if (note && curY + Math.round(18 * kk * dpr) < btnY) {
-        let npx = Math.round(13.5 * kk * dpr);
-        const nCol = isMedic ? '#c8f6d8' : '#f2deb6';
-        while (npx > Math.round(10.5 * kk * dpr) && richLine(null, note, 0, 0, npx, nCol, '#fff4b4', true, true) > boxW) npx -= 1;
-        richLine(g, note, boxX, curY + Math.round(2 * kk * dpr), npx, nCol, '#fff4b4', true, true);
-      }
-
-      // 4. Bottom large tactile Action Button(s) — universal ivory-white corner focus brackets on hover!
-      const paintActionBtn = (bx0: number, bw0: number, lbl: string, cost: WorkbenchCost | undefined, enabled: boolean, hot: boolean, warmGold = false) => {
-        drawPixelPlaque(g, bx0, btnY, bw0, btnH, Math.max(1, Math.round(1.6 * kk * dpr)), {
-          bg: !enabled ? '#1c191e' : hot ? (warmGold ? '#4a3214' : isMedic ? '#1d4d32' : '#4a2e14') : (warmGold ? '#342412' : isMedic ? '#163a26' : '#362212'),
-          hi: !enabled ? '#2a2630' : hot ? (warmGold ? '#6c481e' : isMedic ? '#327850' : '#6c4420') : (warmGold ? '#4c341a' : isMedic ? '#24583c' : '#52341b'),
-          border: '#07050a',
-          inner: !enabled ? '#5a525c' : hot ? '#fffef2' : (warmGold ? '#ecc060' : isMedic ? '#78e8a2' : '#f0be60'),
-          rivets: enabled,
-        });
-        let bScale = Math.max(1, Math.round((15.5 * kk * dpr) / PIX_H));
-        const hasCost = !!cost;
-        const gapB = Math.round(6 * kk * dpr);
-        const totalBtnW = () => pixW(lbl) * bScale + (hasCost && cost ? gapB + drawCostChip(null, cost.cur, cost.amount, cost.have, 0, 0, bScale, dpr) : 0);
-        while (bScale > 1 && totalBtnW() > bw0 - Math.round(14 * kk * dpr)) bScale--;
-        const bH = PIX_H * bScale;
-        const bMid = Math.round(btnY + btnH / 2);
-        let bx = Math.round(bx0 + (bw0 - totalBtnW()) / 2);
-        const txtCol = !enabled ? '#b0a6a4' : hot ? '#fffef4' : '#ffe8a8';
-        drawPix(g, lbl, bx, Math.round(bMid - bH / 2), { scale: bScale, color: txtCol, outline: '#08060c', align: 'left' });
-        if (hasCost && cost) {
-          bx += pixW(lbl) * bScale + gapB;
-          drawCostChip(g, cost.cur, cost.amount, cost.have, bx, bMid, bScale, dpr);
+      // 4. Console Hairline Action Buttons (matching v3_05 & v3_06!)
+      const paintConsoleBtn = (
+        rect: { x: number; y: number; w: number; h: number },
+        lbl: string,
+        cost: WorkbenchCost | undefined,
+        enabled: boolean,
+        hot: boolean,
+        variant: 'gold' | 'celadon' | 'quiet',
+      ) => {
+        const { x: bx, y: by, w: bw, h: bh } = rect;
+        const bMid = Math.round(by + bh / 2);
+        const bScale = Math.max(1, Math.floor((15 * kk * dpr) / PIX_H));
+        if (variant === 'quiet' && !enabled) {
+          // Unboxed quiet status label like [ 当前佩带 ] in v3_06!
+          const qTxt = `[ ${lbl} ]`;
+          drawPix(g, qTxt, bx + Math.round(bw / 2), Math.round(bMid - (PIX_H * bScale) / 2), {
+            scale: bScale, color: '#a89f90', outline: '#07060a', align: 'center',
+          });
+          return;
         }
-        if (hot) drawFocusBrackets(g, bx0, btnY, bw0, btnH, Math.max(1, Math.round(1.6 * kk * dpr)));
+        g.fillStyle = !enabled
+          ? 'rgba(16, 16, 20, 0.72)'
+          : hot
+            ? (variant === 'celadon' ? 'rgba(30, 52, 42, 0.90)' : 'rgba(54, 40, 22, 0.90)')
+            : (variant === 'celadon' ? 'rgba(16, 26, 24, 0.84)' : 'rgba(26, 20, 14, 0.84)');
+        g.fillRect(bx, by, bw, bh);
+        const rim = !enabled ? '#46423e' : hot ? '#fffef2' : (variant === 'celadon' ? '#88ad98' : '#c69e54');
+        g.fillStyle = rim;
+        g.fillRect(bx, by, bw, b); g.fillRect(bx, by + bh - b, bw, b);
+        g.fillRect(bx, by, b, bh); g.fillRect(bx + bw - b, by, b, bh);
+        if (hot) drawFocusBrackets(g, bx, by, bw, bh, Math.max(1, Math.round(1.5 * kk * dpr)));
+
+        if (style === 'altar') {
+          const curName = cost ? localize(cost.cur === 'herb' ? '药' : cost.cur === 'iron' ? '铁' : cost.cur === 'coin' ? '钱' : '悟') : '';
+          const fullTxt = cost ? `[ ${lbl}   ${curName} ${cost.amount} ]` : `[ ${lbl} ]`;
+          let sc = bScale;
+          while (sc > 1 && pixW(fullTxt) * sc > bw - Math.round(16 * kk * dpr)) sc--;
+          const txtCol = !enabled ? '#8c867e' : hot ? '#fffef4' : (variant === 'celadon' ? '#dceee2' : '#f4ead4');
+          drawPix(g, fullTxt, Math.round(bx + bw / 2), Math.round(bMid - (PIX_H * sc) / 2), { scale: sc, color: txtCol, outline: '#07060a', align: 'center' });
+          return;
+        }
+        let sc = bScale;
+        const gapC = Math.round(10 * kk * dpr);
+        const curLbl = cost ? `${localize(cost.cur === 'iron' ? '铁' : cost.cur === 'herb' ? '药' : cost.cur === 'coin' ? '钱' : '悟')} ${cost.amount}` : '';
+        const icoSz = (s0: number) => Math.round(PIX_H * s0 * 1.05);
+        const calcW = () => pixW(lbl) * sc + (cost ? gapC + icoSz(sc) + Math.round(5 * dpr) + pixW(curLbl) * sc : 0);
+        while (sc > 1 && calcW() > bw - Math.round(16 * kk * dpr)) sc--;
+        const tot = calcW();
+        let tx = Math.round(bx + (bw - tot) / 2);
+        const txtCol = !enabled ? '#8c867e' : hot ? '#fffef4' : (variant === 'celadon' ? '#dceee2' : '#f4ead4');
+        drawPix(g, lbl, tx, Math.round(bMid - (PIX_H * sc) / 2), { scale: sc, color: txtCol, outline: '#07060a', align: 'left' });
+        if (cost) {
+          tx += pixW(lbl) * sc + gapC;
+          const isz = icoSz(sc);
+          drawMiniIcon(g, cost.cur, tx + isz / 2, bMid, isz);
+          const short = cost.have != null && cost.have < cost.amount;
+          drawPix(g, curLbl, tx + isz + Math.round(5 * dpr), Math.round(bMid - (PIX_H * sc) / 2), {
+            scale: sc, color: short ? '#ff7a6c' : '#f4ead4', outline: '#07060a', align: 'left',
+          });
+        }
       };
-      paintActionBtn(boxX, btn1W, btnLbl, spec.btnCost, spec.btnEnabled, spec.btnEnabled && !!spec.btnHot, false);
-      if (hasSubBtn) {
-        paintActionBtn(btn2X, btn2W, subBtnLbl, spec.subBtnCost, !!spec.subBtnEnabled, !!spec.subBtnEnabled && !!spec.subBtnHot, true);
+
+      if (btn1Dev) {
+        const quietEquipped = style === 'weapon' && !spec.btnEnabled && !spec.btnCost;
+        paintConsoleBtn(btn1Dev, btnLbl, spec.btnCost, spec.btnEnabled, spec.btnEnabled && !!spec.btnHot, quietEquipped ? 'quiet' : 'gold');
+      }
+      if (btn2Dev && subBtnLbl) {
+        paintConsoleBtn(btn2Dev, subBtnLbl, spec.subBtnCost, !!spec.subBtnEnabled, !!spec.subBtnEnabled && !!spec.subBtnHot, style === 'altar' ? 'celadon' : 'gold');
       }
       this.upload(s, c, dpr, BODY_FONT.current !== 'pixel');
     }
     this.place(s, spec.x, spec.y, true, 1, false);
     const left0 = s.cx - s.w / 2, top0 = s.cy - s.h / 2;
     return {
-      btnRect: { x: left0 + boxX / dpr, y: top0 + btnY / dpr, w: btn1W / dpr, h: btnH / dpr },
-      subBtnRect: hasSubBtn ? { x: left0 + btn2X / dpr, y: top0 + btnY / dpr, w: btn2W / dpr, h: btnH / dpr } : null,
-      showcase: { x: s.cx, y: top0 + (bayY + bayH / 2) / dpr, w: boxW / dpr, h: bayH / dpr },
+      btnRect: btn1Dev ? { x: left0 + btn1Dev.x / dpr, y: top0 + btn1Dev.y / dpr, w: btn1Dev.w / dpr, h: btn1Dev.h / dpr } : null,
+      subBtnRect: btn2Dev ? { x: left0 + btn2Dev.x / dpr, y: top0 + btn2Dev.y / dpr, w: btn2Dev.w / dpr, h: btn2Dev.h / dpr } : null,
+      showcase: { x: s.cx, y: top0 + (bayY + bayH / 2) / dpr, w: bayW / dpr, h: bayH / dpr },
     };
   }
 
@@ -1379,75 +1830,75 @@ export class UiPlatePool {
     return { x: s.cx - s.w / 2, y: s.cy - s.h / 2, w: s.w, h: s.h };
   }
 
-  /** Compact dark-iron footer bar for navigation hints. */
-  setFooter(key: string, text: string, cx: number, cy: number, visible = true) {
+  /** Full-width Ghost-of-Tsushima / Black-Myth-Wukong Console Footer Bar (1px bronze top hairline at y≈659 + clean spaced legend at y≈684). */
+  setFooter(key: string, text: string, _cx: number, _cy: number, visible = true) {
     const s = this.slot(key, 52);
     if (!visible || !text) { s.mesh.visible = false; return; }
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
     const txt = localize(text);
-    const pKey = `ftr|${SKIN.id}|${txt}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const barH = Math.round(Math.max(54 * kk, this.L.h * 0.0847));
+    const W = Math.max(64, Math.round(this.L.w * dpr));
+    const H = Math.max(24, Math.round(barH * dpr));
+    const pKey = `ftr3|${W}x${H}|${txt}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
-      const u = Math.max(1, Math.round(1.4 * kk * dpr));
-      const fpx = Math.round(12 * kk * dpr);
-      const tw = Math.ceil(bodyW(txt, fpx));
-      const padX = Math.round(12 * kk * dpr), padY = Math.round(4 * kk * dpr);
-      const W = tw + padX * 2 + u * 2;
-      const H = Math.ceil(fpx * 1.3) + padY * 2 + u * 2;
-      const c = makeCanvas(Math.max(8, W), Math.max(8, H)) as HTMLCanvasElement;
+      const b = Math.max(1, Math.round(dpr));
+      const marginX = Math.round(this.L.w * 0.024 * dpr);
+      const fpx = Math.round(14.5 * kk * dpr);
+      const c = makeCanvas(W, H) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-      drawPixelPlaque(g, 0, 0, c.width, c.height, u, {});
-      bodyText(g, txt, c.width / 2, Math.round((c.height - fpx * 1.15) / 2), fpx, '#ded4c0', 'center', '#08060c');
+      g.fillStyle = 'rgba(7, 7, 11, 0.78)';
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = 'rgba(116, 94, 62, 0.62)';
+      g.fillRect(marginX, 0, W - marginX * 2, b);
+      // Split by | or · to render crisp vertical bronze hairline separators matching v3_01..06
+      const parts = txt.split(/\s*(?:\||·)\s*/).filter(Boolean);
+      const sepSpace = Math.round((parts.length >= 5 ? 62 : 76) * kk * dpr);
+      const partWs = parts.map(p => Math.ceil(bodyW(p, fpx)));
+      const totW = partWs.reduce((a, w, idx) => a + w + (idx ? sepSpace : 0), 0);
+      let px = Math.round((W - totW) / 2);
+      const midY = Math.round(H * 0.44);
+      const ty = Math.round(midY - fpx * 0.56);
+      parts.forEach((p, idx) => {
+        if (idx > 0) {
+          const sx = Math.round(px - sepSpace / 2);
+          g.fillStyle = '#5c4e3c';
+          g.fillRect(sx, Math.round(midY - 7 * kk * dpr), b, Math.round(14 * kk * dpr));
+        }
+        bodyText(g, p, px, ty, fpx, '#d6ccba', 'left', '#07060a');
+        px += partWs[idx] + sepSpace;
+      });
       this.upload(s, c, dpr, BODY_FONT.current !== 'pixel');
     }
-    this.place(s, cx, cy, true, 1, true, 6);
+    this.place(s, this.L.w / 2, this.L.h - barH / 2, true, 1, false);
   }
 
-  /** act-176: Universal zero-collision Focus Reticle — crisp ivory-white + dark-outline 4-corner L-brackets + top golden pointer chevron. */
+  /** act-199: Console Focus Reticle — crisp ivory-white 4-corner L-brackets hugging just outside the selected tile/row (no cartoon arrow!). */
   setFocusFrame(key: string, cx: number, cy: number, w: number, h: number, visible = true, breathe = 0) {
     const s = this.slot(key, 54);
     if (!visible || w < 16 || h < 16) { s.mesh.visible = false; return; }
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
-    const pad = Math.round((8 + breathe) * kk);
+    const pad = Math.round((5 + breathe * 0.5) * kk);
     const Wcss = Math.round(w + pad * 2);
-    const Hcss = Math.round(h + pad * 2 + 8 * kk);
-    const pKey = `foc|${Wcss}x${Hcss}|${kk.toFixed(2)}|${dpr}`;
+    const Hcss = Math.round(h + pad * 2);
+    const pKey = `foc3|${Wcss}x${Hcss}|${kk.toFixed(2)}|${dpr}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const W = Math.max(24, Math.round(Wcss * dpr));
       const H = Math.max(24, Math.round(Hcss * dpr));
       const c = makeCanvas(W, H) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-      const u = Math.max(2, Math.round(2.6 * kk * dpr));
-      const topExtra = Math.round(8 * kk * dpr);
-      const bx = Math.round(3 * kk * dpr);
-      const by = topExtra + Math.round(2 * kk * dpr);
+      const u = Math.max(2, Math.round(2.0 * kk * dpr));
+      const bx = Math.round(2 * kk * dpr);
+      const by = Math.round(2 * kk * dpr);
       const bw = W - bx * 2;
-      const bh = H - by - Math.round(3 * kk * dpr);
-      // 4 crisp high-contrast ivory-white L-brackets with solid dark shadow outline
+      const bh = H - by * 2;
       drawFocusBrackets(g, bx, by, bw, bh, u);
-      // Subtle 1px pure white hairline connecting corners so focus bounds read instantly on any card shape
-      const b = Math.max(1, Math.round(dpr));
-      g.fillStyle = 'rgba(255, 254, 242, 0.32)';
-      g.fillRect(bx + u * 2, by, bw - u * 4, b);
-      g.fillRect(bx + u * 2, by + bh - b, bw - u * 4, b);
-      g.fillRect(bx, by + u * 2, b, bh - u * 4);
-      g.fillRect(bx + bw - b, by + u * 2, b, bh - u * 4);
-      // Top-center warm-gold + ivory downward pointer chevron ▼
-      const mx = Math.round(W / 2);
-      const py = Math.max(b, by - u * 2 - b);
-      const tri = (oy: number, half: number, col: string) => { g.fillStyle = col; g.fillRect(mx - half, oy, half * 2, u); };
-      tri(py - b, u * 3 + b, '#08060c');
-      tri(py + u - b, u * 2 + b, '#08060c');
-      tri(py + u * 2 - b, u + b, '#08060c');
-      tri(py, u * 3, '#fffef2');
-      tri(py + u, u * 2, '#ffe074');
-      tri(py + u * 2, u, '#ffd048');
       this.upload(s, c, dpr, false);
     }
-    this.place(s, cx, cy - 4 * kk, true, 1, false);
+    this.place(s, cx, cy, true, 1, false);
   }
 
   /** act-185: Bespoke 古窑长明灯 5-Lamp Oil Progress Track + standalone [+ 添油] button (replaces wall-of-text milestone cards). */

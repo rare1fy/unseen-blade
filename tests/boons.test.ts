@@ -60,14 +60,23 @@ describe('秘传：改招为主', () => {
       const p = newPerks(); applyBoon(p, id, 2); expect(tierOf(p, id)).toBe(-1); expect(hasBoon(p, id)).toBe(false);
     }
   });
-  it('抽卡不重复，先抽未拥有的卡，档位在 0 到 2', () => {
-    // act-161 / 11-28: only boons she does not hold (held ones are never re-offered at a rolled tier), none once her hand is full (BOON_CAP = 7),
-    // and never one her blade's chain cannot trigger
+  it('抽卡不重复，同池支持新秘传与已持秘传升阶，满 7 张后仅抽已持升阶', () => {
+    // act-199 2-Pillar Consolidation: unified 流派秘传 pool draws both unowned fitting boons AND upgradable owned boons (fromTier -> tier)
     const p = newPerks(); BOONS.slice(0, 6).forEach(b => applyBoon(p, b.id));
     const picks = drawBoons('any', 30, () => 0, p);
-    expect(picks).toHaveLength(BOONS.length - 6); expect(picks.every(x => !hasBoon(p, x.boon.id))).toBe(true);
+    expect(picks).toHaveLength(BOONS.length); // 10 fresh + 6 upgradable owned
     expect(new Set(picks.map(x => x.boon.id)).size).toBe(picks.length);
-    applyBoon(p, BOONS[6].id); expect(BOON_CAP).toBe(7); expect(drawBoons('any', 3, () => 0, p)).toEqual([]);
+    for (const x of picks) {
+      if (hasBoon(p, x.boon.id)) { expect(x.fromTier).toBe(0); expect(x.tier).toBe(1); }
+      else expect(x.fromTier).toBeUndefined();
+    }
+    // Hand at BOON_CAP = 7: offers ONLY owned upgradable boons; once all 7 reach Tier 2, returns []
+    applyBoon(p, BOONS[6].id); expect(BOON_CAP).toBe(7);
+    const fullUp = drawBoons('any', 3, () => 0, p);
+    expect(fullUp).toHaveLength(3);
+    expect(fullUp.every(x => hasBoon(p, x.boon.id) && x.fromTier === 0 && x.tier === 1)).toBe(true);
+    for (let i = 0; i < 7; i++) applyBoon(p, BOONS[i].id, 2);
+    expect(drawBoons('any', 3, () => 0, p)).toEqual([]);
     const blunt = drawBoons('any', 30, () => 0, newPerks(), undefined, null, null, 'blunt').map(x => x.boon.id);
     expect(blunt).toHaveLength(BOONS.length - 4); for (const id of ['bladeWind', 'extra', 'spin', 'pierce']) expect(blunt).not.toContain(id);
     const thunder = drawBoons('any', 30, () => 0, newPerks(), undefined, null, null, 'thunder').map(x => x.boon.id);
@@ -141,13 +150,13 @@ describe('哈迪斯2强化节奏与可见门奖励', () => {
     expect(er?.k).toBe('boon');
     expect(er && er.k === 'boon' && er.arch).toBeTruthy();
   });
-  it('携带上限 7 张：死士房按 30% 残铁药引 / 35% 升阶 / 35% 秘传分配；满 7 张后乱兵房不出秘传门', () => {
+  it('携带上限 7 张：死士房按 30% 残铁药引 / 70% 秘传（含升阶）分配；满 7 张后乱兵房不出秘传门', () => {
     const some = { boons: 3, ups: 2 }, full = { boons: BOON_CAP, ups: 4 }, maxed = { boons: BOON_CAP, ups: 0 };
     expect(roomOf('elite', 2, () => 0.1, 0, some).reward).toEqual({ k: 'meta', iron: 6, herb: 6 });
-    expect(roomOf('elite', 2, () => 0.45, 0, some).reward).toEqual({ k: 'up' });
+    expect(roomOf('elite', 2, () => 0.45, 0, some).reward?.k).toBe('boon');
     expect(roomOf('elite', 2, () => 0.8, 0, some).reward?.k).toBe('boon');
-    expect(roomOf('elite', 2, () => 0.45, 1, full).reward).toEqual({ k: 'up' });
-    expect(roomOf('elite', 2, () => 0.8, 1, full).reward).toEqual({ k: 'coins', n: 48 });
+    expect(roomOf('elite', 2, () => 0.45, 1, full).reward).toEqual({ k: 'boon' });
+    expect(roomOf('elite', 2, () => 0.8, 1, full).reward).toEqual({ k: 'boon' });
     expect(roomOf('elite', 2, () => 0.45, 0, maxed).reward).toEqual({ k: 'coins', n: 40 });
     for (let i = 0; i < 200; i++) expect(roomOf('fight', 2, () => (i + 0.5) / 200, 0, full).reward?.k).not.toBe('boon');
     // the first room of each region: boon in R1, meta in R2, manual #2 in R3, coins in R4 & R5
@@ -173,17 +182,18 @@ describe('哈迪斯2强化节奏与可见门奖励', () => {
     expect(seen.coins).toBeGreaterThan(0); expect(seen.maxHp).toBeGreaterThan(0);
     for (const t of ['shop', 'rest', 'boon', 'boss'] as const) expect(roomOf(t, 2, Math.random).reward).toBeNull();
   });
-  it('act-161 门是提前一间画好的：手牌后来满了，写着新秘传的门开门时改成满手牌该给的', () => {
+  it('act-199 门是提前一间画好的：手牌后来满了，乱兵门转铜钱、死士门在可升阶时转无流派秘传升阶、全绝品时转铜钱', () => {
     const door = (type: 'fight' | 'elite' | 'shop', reward: ReturnType<typeof roomOf>['reward'], region = 2) => ({ type, locale: 'x', reward, waves: [], region });
     const boon = { k: 'boon' as const, arch: 'blood' as const };
     expect(settleReward(door('elite', boon), { boons: BOON_CAP - 1, ups: 3 })).toBe(boon);
     expect(settleReward(door('fight', boon), { boons: 0, ups: 0 })).toBe(boon);
-    expect(settleReward(door('elite', boon), { boons: BOON_CAP, ups: 2 })).toEqual({ k: 'up' });
+    expect(settleReward(door('elite', boon), { boons: BOON_CAP, ups: 2 })).toEqual({ k: 'boon' });
     expect(settleReward(door('elite', boon), { boons: BOON_CAP, ups: 0 })).toEqual({ k: 'coins', n: 56 });
     expect(settleReward(door('fight', boon), { boons: BOON_CAP, ups: 2 })).toEqual({ k: 'coins', n: 46 });
-    expect(settleReward(door('elite', { k: 'up' }), { boons: 4, ups: 0 })).toEqual({ k: 'boon' });
-    expect(settleReward(door('elite', { k: 'up' }), { boons: BOON_CAP, ups: 0 })).toEqual({ k: 'coins', n: 56 });
-    expect(settleReward(door('elite', { k: 'up' }), { boons: 4, ups: 1 })).toEqual({ k: 'up' });
+    // legacy saved 'up' normalizes cleanly
+    expect(settleReward(door('elite', { k: 'up' } as never), { boons: 4, ups: 0 })).toEqual({ k: 'boon' });
+    expect(settleReward(door('elite', { k: 'up' } as never), { boons: BOON_CAP, ups: 0 })).toEqual({ k: 'coins', n: 56 });
+    expect(settleReward(door('elite', { k: 'up' } as never), { boons: 4, ups: 1 })).toEqual({ k: 'boon' });
     const heal = { k: 'heal' as const };
     expect(settleReward(door('fight', heal), { boons: BOON_CAP, ups: 0 })).toBe(heal);
     expect(settleReward(door('shop', null), { boons: BOON_CAP, ups: 0 })).toBeNull();

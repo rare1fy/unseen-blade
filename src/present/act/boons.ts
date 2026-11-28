@@ -87,40 +87,55 @@ export function archTier(p: Perks, a: Archetype): 0 | 2 | 3 {
 export function applyBoon(p: Perks, id: string, tier = 0) { if (BOONS.some(b => b.id === id)) p.owned[id] = Math.max(p.owned[id] ?? 0, boonTier(tier)); }
 export function upgradeBoon(p: Perks, id: string): boolean { if (tierOf(p, id) < 0 || tierOf(p, id) >= 2) return false; p.owned[id]++; return true; }
 export function drawBoons(pool: 'any', n: number, rnd: () => number, p: Perks, odds = [0.7, 0.25, 0.05], archBias?: Archetype | null, doorArch?: Archetype | null, weaponId?: string | null): BoonPick[] {
-  // act-161 + Hades-2 slot & pool discipline:
-  //  1) Only fresh boons not held (empty => caller upgrades one in hand).
-  //  2) Entering an archetype-marked door guarantees that archetype first.
-  //  3) On neutral draws, favor unfilled button slots (2.4x) so every button gains a signature move early,
-  //     and gently favor already-started archetypes (1.6x) once 2+ archetypes are in hand so builds converge cleanly!
-  void pool; const fresh = freshBoons(p, weaponId), want = Math.min(Math.max(0, Math.floor(n)), fresh.length);
+  // act-199 2-Pillar Consolidation:
+  //  Unified 「流派秘传」 pool offers BOTH unowned fresh boons AND tier-upgrades (凡→珍 / 珍→绝) of already-owned boons!
+  //  1) Never offers duplicate boons in the same draw, nor boons incompatible with the equipped weapon.
+  //  2) When hand reaches BOON_CAP (7), offers only owned upgradable boons (empty if all 7 are already 绝品).
+  //  3) Entering an archetype-marked door prioritizes that archetype first (fresh or owned-upgrade).
+  //  4) Neutral draws favor unfilled button slots (2.4x) early, gently converge started archetypes (1.6x), and blend owned upgrades naturally.
+  void pool;
+  type Cand = { boon: SkillBoon; isUp: boolean };
+  const fresh: Cand[] = freshBoons(p, weaponId).map(boon => ({ boon, isUp: false }));
+  const ups: Cand[] = upgradableBoons(p).filter(b => boonFits(b.id, weaponId)).map(boon => ({ boon, isUp: true }));
+  const poolCands: Cand[] = [...fresh, ...ups];
+  const want = Math.min(Math.max(0, Math.floor(n)), poolCands.length);
   const weights = [0, 1, 2].map(i => Number.isFinite(odds[i]) ? Math.max(0, odds[i]) : 0), total = weights.reduce((a, b) => a + b, 0), out: BoonPick[] = [];
   const filledSlots = new Set<BoonSlot>();
   for (const b of BOONS) if (tierOf(p, b.id) >= 0 && b.slot) filledSlots.add(b.slot);
+  const heldCount = boonCount(p);
   const ownedCounts = archCounts(p);
   const ownedArches = (Object.keys(ownedCounts) as Archetype[]).filter(a => ownedCounts[a] > 0);
   const convergeArches = ownedArches.length >= 2 ? new Set(ownedArches) : null;
+  let pickedUpCount = 0;
   for (let i = 0; i < want; i++) {
-    const baseChoices = fresh;
-    const doorMatches = doorArch ? baseChoices.filter(c => c.arch === doorArch) : [];
-    const choices = doorMatches.length ? doorMatches : baseChoices;
+    const doorMatches = doorArch ? poolCands.filter(c => c.boon.arch === doorArch) : [];
+    const choices = doorMatches.length ? doorMatches : poolCands;
     let ix = 0;
     const ws = choices.map(c => {
-      let w = 1;
-      if (archBias && !doorMatches.length && c.arch === archBias) w *= 3.5;
-      if (!doorMatches.length && convergeArches && convergeArches.has(c.arch)) w *= 1.6;
-      if (c.slot && !filledSlots.has(c.slot)) w *= 2.4;
+      let w = c.isUp ? (heldCount >= 4 ? 1.15 : 0.75) : 1;
+      // Keep at least 1 fresh option when fresh boons exist so a 3-pick screen doesn't accidentally become 3 upgrades early
+      if (c.isUp && pickedUpCount >= 1 && choices.some(x => !x.isUp)) w *= 0.35;
+      if (archBias && !doorMatches.length && c.boon.arch === archBias) w *= 3.5;
+      if (!doorMatches.length && !c.isUp && convergeArches && convergeArches.has(c.boon.arch)) w *= 1.6;
+      if (!c.isUp && c.boon.slot && !filledSlots.has(c.boon.slot)) w *= 2.4;
       return w;
     });
     const tw = ws.reduce((a, b) => a + b, 0);
     let r = rnd() * tw;
     ix = choices.length - 1;
     for (let k = 0; k < choices.length; k++) { r -= ws[k]; if (r <= 0) { ix = k; break; } }
-    const boon = choices[ix];
-    if (boon.slot) filledSlots.add(boon.slot);
-    const rmIdx = baseChoices.indexOf(boon);
-    if (rmIdx >= 0) baseChoices.splice(rmIdx, 1);
-    const roll = rnd() * total, tier = total <= 0 || roll < weights[0] ? 0 : roll < weights[0] + weights[1] ? 1 : 2;
-    out.push({ boon, tier });
+    const chosen = choices[ix];
+    const rmIdx = poolCands.indexOf(chosen);
+    if (rmIdx >= 0) poolCands.splice(rmIdx, 1);
+    if (chosen.isUp) {
+      pickedUpCount++;
+      const curT = boonTier(tierOf(p, chosen.boon.id));
+      out.push({ boon: chosen.boon, fromTier: curT, tier: Math.min(2, curT + 1) });
+    } else {
+      if (chosen.boon.slot) filledSlots.add(chosen.boon.slot);
+      const roll = rnd() * total, tier = total <= 0 || roll < weights[0] ? 0 : roll < weights[0] + weights[1] ? 1 : 2;
+      out.push({ boon: chosen.boon, tier });
+    }
   }
   return out;
 }

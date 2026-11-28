@@ -11,7 +11,7 @@ import { BOON_CAP, type Archetype } from './boons';
 const ARCHS: readonly Archetype[] = ['blood', 'poise', 'shadow', 'gale'];
 
 export type RoomType = 'fight' | 'elite' | 'shop' | 'rest' | 'boon' | 'event' | 'boss';
-export type Reward = { k: 'boon'; arch?: Archetype } | { k: 'up' } | { k: 'coins'; n: number } | { k: 'heal' } | { k: 'manual' } | { k: 'maxHp'; n: number } | { k: 'meta'; iron: number; herb: number } | null;
+export type Reward = { k: 'boon'; arch?: Archetype } | { k: 'coins'; n: number } | { k: 'heal' } | { k: 'manual' } | { k: 'maxHp'; n: number } | { k: 'meta'; iron: number; herb: number } | null;
 /** one room of the run: what it is, where, what clearing it gives, the waves ('kind*' = the elite of that kind); region = which 关 (0 起) */
 /** act-161 / Hades-2 bag: what the route planner knows of her hand and optional per-run combat reward bag */
 export type BagRewardKind = 'boon' | 'coins' | 'maxHp' | 'meta' | 'heal';
@@ -74,16 +74,16 @@ function pickArch(r: Rnd, exclude?: Archetype): Archetype {
 }
 const META_DOOR_REWARD = [4, 5, 6, 8, 10];
 const metaDoorVal = (ri: number) => META_DOOR_REWARD[Math.max(0, Math.min(META_DOOR_REWARD.length - 1, ri))];
-/** 11-28 balance overhaul: richer resource doors (30% meta, 20% coins, 20% maxHp, 20% heal, 10% boon) so builds unfold across all 5 acts;
- *  elite rooms split 30% heavy meta haul / 35% upgrade / 35% boon */
+/** act-199 2-Pillar Consolidation: richer resource doors (30% meta, 20% coins, 20% maxHp, 20% heal, 10% boon);
+ *  elite rooms split 30% heavy meta haul / 70% high-rarity unified 流派秘传 (new boons + owned-boon upgrades; coins when all 7 are maxed) */
 function rewardFor(type: RoomType, r: Rnd, ri = 0, ctx?: RunCtx): Reward {
   if (type !== 'fight' && type !== 'elite') return null;
-  const full = !!ctx && ctx.boons >= BOON_CAP, canUp = !!ctx && ctx.ups > 0;
+  const full = !!ctx && ctx.boons >= BOON_CAP, canUp = !ctx || ctx.ups > 0;
   if (type === 'elite') {
     const er = r();
     if (er < 0.30) { const m = 6 + ri * 2; return { k: 'meta', iron: m, herb: m }; }
-    if (canUp && er < 0.65) return { k: 'up' };
-    return full ? { k: 'coins', n: 40 + ri * 8 } : { k: 'boon', arch: pickArch(r) };
+    if (full && !canUp) return { k: 'coins', n: 40 + ri * 8 };
+    return full ? { k: 'boon' } : { k: 'boon', arch: pickArch(r) };
   }
   // Hades-2 Bag Random when a run reward bag is supplied: eliminates streaky 5-room droughts while preserving exact ratios
   if (ctx?.bag) {
@@ -104,15 +104,18 @@ function rewardFor(type: RoomType, r: Rnd, ri = 0, ctx?: RunCtx): Reward {
   if (x < pb + 0.70) return { k: 'maxHp', n: 12 };
   return { k: 'heal' };
 }
-/** act-161: a room's doors are drawn up before its own reward is in her hand (the next room is built ahead of time), so a door can
- *  promise a boon her hand has no room left for, or an upgrade when nothing she holds can still go up — what such a door gives by the
- *  time it opens (what rewardFor would have said had it known; every other reward stands) */
+/** act-161 / act-199: a room's doors are drawn up before its own reward is in her hand — settle doors once hand reaches BOON_CAP
+ *  (normal fight boon doors become coins; elite boon doors stay unified boon upgrades while ups > 0, else coins; legacy saved 'up' normalizes cleanly) */
 export function settleReward(p: RoomPlan, ctx: RunCtx): Reward {
-  const rw = p.reward, ri = p.region ?? 0, full = ctx.boons >= BOON_CAP;
-  if (p.type !== 'fight' && p.type !== 'elite') return rw;
-  if (rw?.k === 'boon' && full) return p.type === 'elite' ? (ctx.ups > 0 ? { k: 'up' } : { k: 'coins', n: 40 + ri * 8 }) : { k: 'coins', n: 30 + ri * 8 };
-  if (rw?.k === 'up' && ctx.ups <= 0) return full ? { k: 'coins', n: 40 + ri * 8 } : { k: 'boon' };
-  return rw;
+  const rw = p.reward as Reward | { k: 'up' }, ri = p.region ?? 0, full = ctx.boons >= BOON_CAP;
+  if (p.type !== 'fight' && p.type !== 'elite') return p.reward;
+  if (rw?.k === 'up') {
+    return full ? (ctx.ups > 0 ? { k: 'boon' } : { k: 'coins', n: 40 + ri * 8 }) : { k: 'boon' };
+  }
+  if (rw?.k === 'boon' && full) {
+    return p.type === 'elite' ? (ctx.ups > 0 ? { k: 'boon' } : { k: 'coins', n: 40 + ri * 8 }) : { k: 'coins', n: 30 + ri * 8 };
+  }
+  return p.reward;
 }
 function placeFor(type: RoomType, r: Rnd, ri = 0) {
   const R = regionAt(ri);

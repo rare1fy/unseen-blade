@@ -17,19 +17,27 @@ import { buildHeroBladeMesh, type WeaponId } from './weapons';
 import { SKIN } from './skin';
 export { richLine };
 
-export type CardStyle = 'boon' | 'manual' | 'forge' | 'medic' | 'meal' | 'mirror' | 'keepsake' | 'weapon' | 'shop' | 'workRow' | 'arcana' | 'lantern';
+export type CardStyle = 'boon' | 'manual' | 'manualRow' | 'forge' | 'medic' | 'meal' | 'mirror' | 'keepsake' | 'weapon' | 'shop' | 'workRow' | 'arcana' | 'lantern';
 /** the board's height in units of its width */
 export const CARD_H = 0.24;
 interface Metal { d: number; m: number; l: number; glow: number }
+// 通用品质色阶（蓝 → 紫 → 金，遵循 灰/绿/蓝/紫/金/红 通用认知）
 const METAL: Metal[] = [
-  { d: 0x1c1e24, m: 0x3c4049, l: 0x6c727e, glow: 0xb0c0d8 },   // iron
-  { d: 0x553714, m: 0x96662c, l: 0xd29a4a, glow: 0xffb060 },   // bronze
-  { d: 0x6e5014, m: 0xc0902a, l: 0xffd86a, glow: 0xffd060 },   // gold
+  { d: 0x162b4d, m: 0x2e64b0, l: 0x6ac0ff, glow: 0x5cb8ff },   // 凡品: 精蓝 (Rare Blue)
+  { d: 0x38185c, m: 0x7e3cc8, l: 0xd088ff, glow: 0xc874ff },   // 珍品: 瑰紫 (Epic Purple)
+  { d: 0x6b3e06, m: 0xd89018, l: 0xffe45c, glow: 0xffce30 },   // 绝品: 鎏金 (Legendary Gold)
 ];
+const BOON_PANEL: Array<[number, number]> = [
+  [0x101826, 0x1c2c44],   // 凡品蓝底漆
+  [0x1c112a, 0x2e1c46],   // 珍品紫底漆
+  [0x271a0b, 0x3e2a12],   // 绝品金底漆
+];
+export const TIER_HEX = [0x5cb8ff, 0xc874ff, 0xffd23c] as const;
 const LOCKED_METAL: Metal = { d: 0x15171c, m: 0x2c303a, l: 0x484e5c, glow: 0x70788a };
 /** the other kinds of card: bamboo-scroll for 刀谱 (distinct from forged iron 秘传), iron+ember for smith, jade for healer, obsidian-violet for 碑铭潜能 */
 const STYLE_METAL: Record<Exclude<CardStyle, 'boon'>, Metal> = {
   manual: { d: 0x6a4b1f, m: 0xb88a42, l: 0xf4d68c, glow: 0xffe49a },
+  manualRow: { d: 0x3a2c18, m: 0x9c7838, l: 0xecc464, glow: 0xffd878 },
   meal: { d: 0x3a2814, m: 0x6e5030, l: 0xb08850, glow: 0xffd890 },
   forge: { d: 0x32241a, m: 0x7c542c, l: 0xd4964c, glow: 0xffa44a },
   medic: { d: 0x1e3a2c, m: 0x3e7a5a, l: 0x86c8a0, glow: 0x9af0c0 },
@@ -38,18 +46,18 @@ const STYLE_METAL: Record<Exclude<CardStyle, 'boon'>, Metal> = {
   weapon: { d: 0x3a2518, m: 0x845830, l: 0xe6b45a, glow: 0xffd878 },
   shop: { d: 0x422a18, m: 0x865a34, l: 0xdca45c, glow: 0xffd27a },
   workRow: { d: 0x2e2218, m: 0x76502c, l: 0xd4964c, glow: 0xffae52 },
-  arcana: { d: 0x1e3c2e, m: 0x468864, l: 0x98f2ba, glow: 0xa4ffd0 },
+  arcana: { d: 0x282c36, m: 0x9c7c3a, l: 0xe6be62, glow: 0xffe088 },
   lantern: { d: 0x4a2c14, m: 0xb67a2e, l: 0xffda78, glow: 0xffca60 },
 };
 const PANEL: Record<CardStyle, [number, number]> = {
-  boon: [LACQ, LACQ_L], manual: [0x3b2d1a, 0x544024], meal: [0x2c2216, 0x3a2c1c],
+  boon: [0x0e0e14, 0x14141c], manual: [0x3b2d1a, 0x544024], manualRow: [0x0d0c10, 0x1a1510], meal: [0x2c2216, 0x3a2c1c],
   forge: [0x221d1b, 0x302724], medic: [0x15221c, 0x1f3128], mirror: [0x1b1628, 0x2a223e],
   keepsake: [0x18151f, 0x272234], weapon: [0x1b1412, 0x2a1f1c], shop: [0x362417, 0x4a3320],
-  workRow: [0x201a18, 0x2e2521], arcana: [0x111f1a, 0x1c322a], lantern: [0x1b1410, 0x2c1f16],
+  workRow: [0x101014, 0x1c1712], arcana: [0x131418, 0x1e1a12], lantern: [0x1b1410, 0x2c1f16],
 };
 const RIVET = 0xb07a3a, RIVET_D = 0x6a4622;
-export const TIER_TXT = ['#d8d2c6', '#f0b870', '#ffe08a'];
-const NAME_TXT = ['#efe6d2', '#ffd8a0', '#fff0c0'];
+export const TIER_TXT = ['#68c4ff', '#d690ff', '#ffe45e'];
+const NAME_TXT = ['#eef6ff', '#f4dcff', '#fff4b0'];
 
 // the layout in board units (width 1, height CARD_H, front toward +z)
 /** 11-18 (用户：「强化卡片也难以辨认都是干嘛的」): the skill cards are taller — the icon on the left, the name, the presses and the effect on
@@ -97,18 +105,45 @@ export function shopLayout(H: number) {
   const y0 = -H / 2 + 0.048, y1 = DIV - 0.014;
   return { H, SOCK, SX: 0, SY, DIV, shape: 'shop' as const, vertical: true as const, FACE: { x0: -0.43, x1: 0.43, y0, y1, h: Math.max(0.32, y1 - y0), cy: (y0 + y1) / 2 }, SOCKET: { x: 0, y: SY, size: SOCK } };
 }
-/** act-149: compact left-column workbench row layout (锻坊 / 药棚) — small left icon socket + wide crisp 2-row title/pips/cost strip */
-export function workRowLayout(H: number) {
-  const fr = 0.022;
-  const SOCK = Math.min(H - 0.06, 0.22), SX = -0.5 + fr + 0.02 + SOCK / 2, DIV = SX + SOCK / 2 + 0.018;
-  return { H, SOCK, SX, SY: 0, DIV, shape: 'workRow' as const, vertical: false as const, FACE: { x0: DIV + 0.014, x1: 0.5 - fr - 0.014, y0: -(H - 2 * fr - 0.012) / 2, y1: (H - 2 * fr - 0.012) / 2, h: H - 2 * fr - 0.012, cy: 0 }, SOCKET: { x: SX, y: 0, size: SOCK } };
+/** act-199: Matte Obsidian-Ink Vertical Slab layout for 流派秘传 (v3_02 — 274×408 unfocused, 388×474 focused) */
+export function boonSlabLayout(H: number, focused = false) {
+  const SOCK = focused ? 0.39 : 0.49;
+  const SY = H * (focused ? 0.205 : 0.185);
+  const DIV = 0;
+  return {
+    H, SOCK, SX: 0, SY, DIV, shape: 'boonSlab' as const, vertical: true as const,
+    FACE: { x0: -0.495, x1: 0.495, y0: -H / 2 + 0.005, y1: H / 2 - 0.005, h: H - 0.01, cy: 0 },
+    SOCKET: { x: 0, y: SY, size: SOCK },
+  };
 }
-/** act-149: Hades 2-style 3×3 悟性冥想牌 (Arcana card) — full-card face for top-left Grasp badge + bottom name, center 3D emblem floating over jade recess */
+/** act-199: Pure 1-line Smoked-Bamboo Index Row layout for 遗卷刀谱 left column (v3_01 — 386×86) */
+export function manualRowLayout(H: number) {
+  const SOCK = Math.min(H * 0.68, 0.155);
+  const SX = -0.5 + 0.16;
+  const DIV = SX + SOCK / 2 + 0.02;
+  return {
+    H, SOCK, SX, SY: 0, DIV, shape: 'manualRow' as const, vertical: false as const,
+    FACE: { x0: -0.495, x1: 0.495, y0: -H / 2, y1: H / 2, h: H, cy: 0 },
+    SOCKET: { x: SX, y: 0, size: SOCK },
+  };
+}
+/** act-149 / act-199: Pure 1-line Console Index Row layout (古窑锻坊 v3_06 — 388×68) */
+export function workRowLayout(H: number) {
+  const SOCK = Math.min(H * 0.88, 0.165);
+  const SX = -0.5 + 0.155;
+  const DIV = SX + SOCK / 2 + 0.02;
+  return {
+    H, SOCK, SX, SY: 0, DIV, shape: 'workRow' as const, vertical: false as const,
+    FACE: { x0: -0.495, x1: 0.495, y0: -H / 2, y1: H / 2, h: H, cy: 0 },
+    SOCKET: { x: SX, y: 0, size: SOCK },
+  };
+}
+/** act-149 / act-199: Matte Obsidian-Ink 3×3 悟性牌阵 tile layout (v3_05 — 148×158) */
 export function arcanaLayout(H: number) {
-  const SOCK = Math.min(0.46, H * 0.40);
-  const SY = H * 0.09;
+  const SOCK = Math.min(0.54, H * 0.50);
+  const SY = H * 0.04;
   const DIV = SY - SOCK / 2 - 0.02;
-  return { H, SOCK, SX: 0, SY, DIV, shape: 'arcana' as const, vertical: true as const, FACE: { x0: -0.45, x1: 0.45, y0: -H / 2 + 0.04, y1: H / 2 - 0.04, h: H - 0.08, cy: 0 }, SOCKET: { x: 0, y: SY, size: SOCK } };
+  return { H, SOCK, SX: 0, SY, DIV, shape: 'arcana' as const, vertical: true as const, FACE: { x0: -0.48, x1: 0.48, y0: -H / 2 + 0.02, y1: H / 2 - 0.02, h: H - 0.04, cy: 0 }, SOCKET: { x: 0, y: SY, size: SOCK } };
 }
 /** act-185: Hanging Han-style paper-lantern showcase plaque (古窑长明灯) — bronze roof eaves + big 3D display bay + minimal bottom nameplate */
 export function lanternLayout(H: number) {
@@ -289,29 +324,37 @@ export function shopBoard(Hh: number, locked = false, accentHex?: number) {
   return { mesh, metal: M };
 }
 
-/** act-149: 3D voxel compact left-column workbench strip (锻坊 / 药棚) — slim iron/jade list bar */
-export function workRowBoard(Hh: number, theme: 'forge' | 'medic', tier: number, locked = false) {
-  const lay = workRowLayout(Hh), H = lay.H, SOCK = lay.SOCK, SX = lay.SX, DIV = lay.DIV;
-  const fr = 0.022;
-  const M = locked ? LOCKED_METAL : tier >= 2 ? METAL[2] : STYLE_METAL[theme];
-  const [pc, pl] = locked ? [0x15141a, 0x201e28] : PANEL[theme];
+/** act-199: Matte Obsidian-Ink Vertical Slab for 流派秘传 (v3_02) — deep charcoal slab + 1px mineral-pigment hairline (2D canvas draws crisp fretwork & radial aura). */
+export function boonSlabBoard(Hh: number, tier: number) {
+  const ti = Math.max(0, Math.min(2, tier));
+  const M = METAL[ti];
   const p: Parameters<typeof mergeBoxes>[0] = [], b: Parameters<typeof mergeBoxes>[0] = [];
-  p.push({ w: 1, h: H, d: 0.044, x: 0, y: 0, z: 0, c: IRON_D });
-  p.push({ w: 1 - 2 * fr, h: H - 2 * fr, d: 0.05, x: 0, y: 0, z: 0.002, c: pc });
-  p.push({ w: 1 - 2 * fr, h: 0.01, d: 0.052, x: 0, y: H / 2 - fr - 0.005, z: 0.003, c: pl });
-  b.push({ w: 1, h: fr, d: 0.058, x: 0, y: H / 2 - fr / 2, z: 0.004, c: M.m });
-  b.push({ w: 0.99, h: 0.007, d: 0.06, x: 0, y: H / 2 - 0.0035, z: 0.005, c: M.l });
-  b.push({ w: 1, h: fr, d: 0.058, x: 0, y: -H / 2 + fr / 2, z: 0.004, c: M.d });
-  for (const s of [-1, 1]) b.push({ w: fr, h: H, d: 0.06, x: s * (0.5 - fr / 2), y: 0, z: 0.004, c: s < 0 ? M.m : M.d });
-  // left recessed icon socket
-  const r = 0.012, sd = 0.064;
-  b.push({ w: SOCK + 2 * r, h: r, d: sd, x: SX, y: SOCK / 2 + r / 2, z: 0.006, c: M.l }, { w: SOCK + 2 * r, h: r, d: sd, x: SX, y: -SOCK / 2 - r / 2, z: 0.006, c: M.d });
-  b.push({ w: r, h: SOCK, d: sd, x: SX - SOCK / 2 - r / 2, y: 0, z: 0.006, c: M.m }, { w: r, h: SOCK, d: sd, x: SX + SOCK / 2 + r / 2, y: 0, z: 0.006, c: M.d });
-  p.push({ w: SOCK, h: SOCK, d: 0.026, x: SX, y: 0, z: 0.014, c: 0x0d0b0e });
-  b.push({ w: 0.01, h: H - 2 * fr, d: 0.056, x: DIV, y: 0, z: 0.004, c: M.d });
+  const fr = 0.008;
+  p.push({ w: 1, h: Hh, d: 0.028, x: 0, y: 0, z: 0, c: 0x0c0c11 });
+  p.push({ w: 1 - fr * 2, h: Hh - fr * 2, d: 0.032, x: 0, y: 0, z: 0.002, c: 0x101016 });
+  const edgeCol = ti === 0 ? 0x5a9ad6 : ti === 1 ? 0xa876dc : 0xdfb454;
+  b.push({ w: 1, h: fr * 1.3, d: 0.038, x: 0, y: Hh / 2 - fr * 0.65, z: 0.004, c: edgeCol });
+  b.push({ w: 1, h: fr * 0.7, d: 0.036, x: 0, y: -Hh / 2 + fr * 0.35, z: 0.003, c: 0x2a2832 });
+  for (const s of [-1, 1]) b.push({ w: fr * 0.7, h: Hh, d: 0.036, x: s * (0.5 - fr * 0.35), y: 0, z: 0.003, c: 0x2a2832 });
   const mesh = new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: M.glow, emissiveIntensity: 0 }));
   const panel = new THREE.Mesh(mergeBoxes(p), new THREE.MeshLambertMaterial({ vertexColors: true })); panel.renderOrder = 30; mesh.add(panel);
   return { mesh, metal: M };
+}
+
+/** act-199: Flat Matte Console Index Strip for 遗卷刀谱 (v3_01) & 古窑锻坊 (v3_06) — 2D canvas face paints exact 1px hairlines & focused gold bar! */
+export function consoleRowBoard(Hh: number) {
+  const M = STYLE_METAL.manualRow;
+  const p: Parameters<typeof mergeBoxes>[0] = [], b: Parameters<typeof mergeBoxes>[0] = [];
+  p.push({ w: 1, h: Hh, d: 0.018, x: 0, y: 0, z: 0, c: 0x0c0b0f });
+  b.push({ w: 1, h: 0.004, d: 0.020, x: 0, y: -Hh / 2 + 0.002, z: 0.002, c: 0x3c3226 });
+  const mesh = new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: M.glow, emissiveIntensity: 0 }));
+  const panel = new THREE.Mesh(mergeBoxes(p), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.76 })); panel.renderOrder = 30; mesh.add(panel);
+  return { mesh, metal: M };
+}
+
+/** act-149 / act-199: 1-line console index strip for 古窑锻坊 (v3_06) */
+export function workRowBoard(Hh: number, _theme: 'forge' | 'medic', _tier: number, _locked = false) {
+  return consoleRowBoard(Hh);
 }
 
 /** act-149: wrap a real 3.5cm fine-voxel Wen-family blade (`buildHeroBladeMesh`) with handle + ring-pommel as a diagonal gallery Model3D */
@@ -319,14 +362,31 @@ export function weaponUiModel(id: WeaponId, locked = false): Model3D {
   const root = new THREE.Group() as Model3D;
   const pivot = new THREE.Group();
   const blade = buildHeroBladeMesh(id);
-  // Add crisp dark-wrapped handle + bronze ring-pommel behind the guard (z < -1) so the standalone display blade reads as a full sword
-  const hiltMat = new THREE.MeshLambertMaterial({ color: locked ? 0x262830 : 0x3b2618 });
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.068, 0.20), hiltMat);
-  grip.position.set(-0.02, -0.04, -0.13);
-  const pommelMat = new THREE.MeshLambertMaterial({ color: locked ? 0x3c404c : 0xd4a048 });
-  const pommel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.095, 0.085), pommelMat);
-  pommel.position.set(-0.02, -0.04, -0.255);
-  blade.add(grip, pommel);
+  // Add segmented dark-cord grip wraps + authentic hollow Han ring-pommel (环首) behind the guard so the standalone display blade reads as a museum piece
+  const hiltMat = new THREE.MeshLambertMaterial({ color: locked ? 0x262830 : 0x3b281c });
+  const wrapMat = new THREE.MeshLambertMaterial({ color: locked ? 0x1d1f26 : 0x261912 });
+  const pommelMat = new THREE.MeshLambertMaterial({ color: locked ? 0x3c404c : 0xc69442 });
+  const hiltGrp = new THREE.Group();
+  const gripCore = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.058, 0.21), hiltMat);
+  gripCore.position.set(-0.02, -0.04, -0.135);
+  hiltGrp.add(gripCore);
+  for (let wi = 0; wi < 4; wi++) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.066, 0.024), wrapMat);
+    band.position.set(-0.02, -0.04, -0.055 - wi * 0.048);
+    hiltGrp.add(band);
+  }
+  // Hollow square-beveled Han ring-pommel (环首)
+  for (const [pw, ph, pd, py, pz] of [
+    [0.058, 0.022, 0.088,  0.036, -0.275],
+    [0.058, 0.022, 0.088, -0.036, -0.275],
+    [0.058, 0.094, 0.024,  0.0,   -0.242],
+    [0.058, 0.094, 0.024,  0.0,   -0.308],
+  ]) {
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), pommelMat);
+    seg.position.set(-0.02, -0.04 + py, pz);
+    hiltGrp.add(seg);
+  }
+  blade.add(hiltGrp);
   const mats: THREE.MeshLambertMaterial[] = [];
   const origColors: number[] = [];
   blade.traverse(o => {
@@ -343,7 +403,7 @@ export function weaponUiModel(id: WeaponId, locked = false): Model3D {
     mats.push(mat);
     origColors.push(mat.color.getHex());
   });
-  hiltMat.dispose(); pommelMat.dispose();
+  hiltMat.dispose(); wrapMat.dispose(); pommelMat.dispose();
   // Orient blade along +X so its broad flat side faces +Z (the camera) cleanly
   const holder = new THREE.Group();
   const bb = new THREE.Box3().setFromObject(blade);
@@ -356,9 +416,9 @@ export function weaponUiModel(id: WeaponId, locked = false): Model3D {
   blade.scale.setScalar(norm);
   holder.add(blade);
   holder.rotation.y = Math.PI / 2;
-  // Heroic 40° museum-stand diagonal tilt (bottom-left hilt → top-right tip)
+  // Heroic ~24° forge-showcase diagonal tilt (bottom-left ring-pommel → top-right tip, matching v3_06!)
   pivot.add(holder);
-  pivot.rotation.set(0.14, 0, Math.PI * 0.22);
+  pivot.rotation.set(0.12, 0, Math.PI * 0.135);
   root.add(pivot);
   root.size = [sz.z * norm, sz.y * norm, sz.x * norm];
   root.setGlow = (k: number) => {
@@ -384,8 +444,7 @@ export function weaponUiModel(id: WeaponId, locked = false): Model3D {
   };
   root.dispose = () => {
     root.parent?.remove(root);
-    grip.geometry.dispose();
-    pommel.geometry.dispose();
+    hiltGrp.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
     for (const mat of mats) mat.dispose();
   };
   return root;
@@ -427,37 +486,26 @@ export function keepsakeBoard(Hh: number, tier: number, locked = false, accentHe
   return { mesh, metal: M };
 }
 
-/** act-149 / act-176: 3D voxel Hades-2-style jade meditation talisman card (孙婆婆 · 悟性牌阵) — clear 3-tier contrast:
- *  Active = warm gold frame + glowing emerald face; Unlocked-Off = cool dark slate-iron (zero green collision!); Locked = deep charcoal stone. */
-export function arcanaBoard(Hh: number, active: boolean, unlocked: boolean, awakening = false, accentHex?: number) {
+/** act-199: Matte Obsidian-Ink 3×3 悟性牌阵 tile (v3_05):
+ *  Active = 1px warm antique-gold hairline + subtle warm dark-amber wash; Unlocked-Off = 1px cool dark slate hairline; Locked = deep charcoal. */
+export function arcanaBoard(Hh: number, active: boolean, unlocked: boolean, awakening = false, _accentHex?: number) {
   const lay = arcanaLayout(Hh), H = lay.H;
   const M: Metal = !unlocked
-    ? LOCKED_METAL
+    ? { d: 0x1c1e24, m: 0x2c303a, l: 0x424854, glow: 0x606878 }
     : active
-      ? (awakening ? { d: 0x7a5414, m: 0xd8a432, l: 0xffea88, glow: 0xffe470 } : { d: 0x5c4218, m: 0xc29238, l: 0xffe280, glow: 0xffe078 })
-      : { d: 0x202630, m: 0x3c4856, l: 0x627284, glow: 0x90a4b8 };
-  const pc = !unlocked ? 0x111218 : active ? (awakening ? 0x2c200e : 0x133828) : 0x141820;
-  const pl = !unlocked ? 0x1c1e26 : active ? (awakening ? 0x463418 : 0x245c42) : 0x222934;
-  const fr = 0.036;
+      ? (awakening ? { d: 0x6a4c18, m: 0xd4a442, l: 0xf4cf74, glow: 0xffe080 } : { d: 0x5c441c, m: 0xc69840, l: 0xeac468, glow: 0xffdc78 })
+      : { d: 0x242830, m: 0x464e5a, l: 0x667080, glow: 0x8a98a8 };
+  const pc = !unlocked ? 0x111216 : active ? 0x1d1912 : 0x14161b;
+  const pl = !unlocked ? 0x16181e : active ? 0x2c2416 : 0x1b1e25;
+  const fr = 0.012;
   const p: Parameters<typeof mergeBoxes>[0] = [], b: Parameters<typeof mergeBoxes>[0] = [];
-  p.push({ w: 1, h: H, d: 0.05, x: 0, y: 0, z: 0, c: IRON_D });
-  p.push({ w: 1 - 2 * fr, h: H - 2 * fr, d: 0.056, x: 0, y: 0, z: 0.002, c: pc });
-  p.push({ w: 1 - 2 * fr, h: 0.018, d: 0.058, x: 0, y: H / 2 - fr - 0.009, z: 0.003, c: pl });
-  // outer frame rails (warm gold when Active, cool slate when Inactive, dark iron when Locked)
-  b.push({ w: 1, h: fr, d: 0.068, x: 0, y: H / 2 - fr / 2, z: 0.004, c: M.m });
-  b.push({ w: 0.99, h: 0.011, d: 0.072, x: 0, y: H / 2 - 0.0055, z: 0.005, c: M.l });
-  b.push({ w: 1, h: fr, d: 0.068, x: 0, y: -H / 2 + fr / 2, z: 0.004, c: M.d });
-  for (const s of [-1, 1]) b.push({ w: fr, h: H, d: 0.07, x: s * (0.5 - fr / 2), y: 0, z: 0.004, c: s < 0 ? M.m : M.d });
-  // Active seal: warm gold corner studs + glowing top-center jade/gold jewel (leaving corners free for universal white Focus cursor!)
-  if (active) {
-    b.push({ w: 0.30, h: 0.026, d: 0.082, x: 0, y: H / 2 + 0.012, z: 0.008, c: M.l });
-    b.push({ w: 0.085, h: 0.042, d: 0.094, x: 0, y: H / 2 + 0.018, z: 0.014, c: awakening ? 0xfff088 : (accentHex ?? 0x70f8b4) });
-    // inner bright emerald-gold lit trim bar along bottom edge
-    b.push({ w: 0.72, h: 0.016, d: 0.076, x: 0, y: -H / 2 + fr + 0.008, z: 0.008, c: awakening ? 0xffe478 : 0x72f4b0 });
-  } else if (awakening) {
-    b.push({ w: 0.20, h: 0.02, d: 0.078, x: 0, y: H / 2 + 0.01, z: 0.007, c: 0x6c5e3a });
-  }
-  const mesh = new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: M.glow, emissiveIntensity: active ? 0.16 : 0 }));
+  p.push({ w: 1, h: H, d: 0.032, x: 0, y: 0, z: 0, c: 0x0b0b0f });
+  p.push({ w: 1 - 2 * fr, h: H - 2 * fr, d: 0.036, x: 0, y: 0, z: 0.002, c: pc });
+  p.push({ w: 1 - 2 * fr, h: 0.010, d: 0.038, x: 0, y: H / 2 - fr - 0.005, z: 0.003, c: pl });
+  b.push({ w: 1, h: fr, d: 0.044, x: 0, y: H / 2 - fr / 2, z: 0.004, c: active ? M.l : M.m });
+  b.push({ w: 1, h: fr, d: 0.044, x: 0, y: -H / 2 + fr / 2, z: 0.004, c: M.m });
+  for (const s of [-1, 1]) b.push({ w: fr, h: H, d: 0.044, x: s * (0.5 - fr / 2), y: 0, z: 0.004, c: M.m });
+  const mesh = new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: M.glow, emissiveIntensity: active ? 0.12 : 0 }));
   const panel = new THREE.Mesh(mergeBoxes(p), new THREE.MeshLambertMaterial({ vertexColors: true })); panel.renderOrder = 30; mesh.add(panel);
   return { mesh, metal: M };
 }
@@ -496,7 +544,9 @@ export function lanternBoard(Hh: number, active: boolean, unlocked: boolean, acc
 }
 
 /** the board itself: one merged mesh (vertex colours), its emissive used for the focus glow; Hh = the board's height (CARD_H / SKILL_H) */
-export function cardBoard(style: CardStyle, tier: number, Hh = CARD_H, skill = false, accentHex?: number, locked = false, extra?: { yin?: boolean; theme?: 'forge' | 'medic'; active?: boolean; awakening?: boolean; upgrade?: boolean }) {
+export function cardBoard(style: CardStyle, tier: number, Hh = CARD_H, skill = false, accentHex?: number, locked = false, extra?: { yin?: boolean; theme?: 'forge' | 'medic'; active?: boolean; awakening?: boolean; upgrade?: boolean; boonSlab?: boolean }) {
+  if (style === 'boon' && extra?.boonSlab) return boonSlabBoard(Hh, tier);
+  if (style === 'manualRow') return consoleRowBoard(Hh);
   if (style === 'manual') return scrollBoard(Hh);
   if (style === 'mirror') return steleBoard(Hh, accentHex, !!extra?.yin);
   if (style === 'keepsake') return keepsakeBoard(Hh, tier, locked, accentHex);
@@ -506,23 +556,29 @@ export function cardBoard(style: CardStyle, tier: number, Hh = CARD_H, skill = f
   if (style === 'arcana') return arcanaBoard(Hh, !!extra?.active, !locked, !!extra?.awakening, accentHex);
   if (style === 'lantern') return lanternBoard(Hh, !!extra?.active, !locked, accentHex);
   const skin = SKIN.id;
-  const baseM = locked ? LOCKED_METAL : (style === 'boon' ? METAL[Math.max(0, Math.min(2, tier))] : tier >= 2 ? METAL[2] : STYLE_METAL[style]);
+  const ti = Math.max(0, Math.min(2, tier));
+  const baseM = locked ? LOCKED_METAL : (style === 'boon' ? METAL[ti] : tier >= 2 ? METAL[2] : STYLE_METAL[style]);
+  // 秘传卡面始终保留「蓝→紫→金」通用品质色金属框与底漆，不被皮肤覆成灰棕！
   const M: Metal = locked ? LOCKED_METAL
-    : skin === 'lacquer'
-      ? (tier >= 2 ? { d: 0x5c1814, m: 0xd0982a, l: 0xffe27a, glow: 0xffd268 } : tier === 1 ? { d: 0x5a1a16, m: 0xb87e28, l: 0xf4cc68, glow: 0xffb858 } : { d: 0x481210, m: 0x9e7026, l: 0xe2b658, glow: 0xf0be5c })
-      : skin === 'bamboo'
-        ? (tier >= 2 ? { d: 0x5a3e1c, m: 0xc8a44c, l: 0xfbe296, glow: 0xffe490 } : tier === 1 ? { d: 0x563c20, m: 0xb49250, l: 0xebd088, glow: 0xf0cf78 } : { d: 0x4e361c, m: 0x9e8048, l: 0xd8bc78, glow: 0xdcc07a })
-        : baseM;
+    : style === 'boon'
+      ? baseM
+      : skin === 'lacquer'
+        ? (tier >= 2 ? { d: 0x5c1814, m: 0xd0982a, l: 0xffe27a, glow: 0xffd268 } : tier === 1 ? { d: 0x5a1a16, m: 0xb87e28, l: 0xf4cc68, glow: 0xffb858 } : { d: 0x481210, m: 0x9e7026, l: 0xe2b658, glow: 0xf0be5c })
+        : skin === 'bamboo'
+          ? (tier >= 2 ? { d: 0x5a3e1c, m: 0xc8a44c, l: 0xfbe296, glow: 0xffe490 } : tier === 1 ? { d: 0x563c20, m: 0xb49250, l: 0xebd088, glow: 0xf0cf78 } : { d: 0x4e361c, m: 0x9e8048, l: 0xd8bc78, glow: 0xdcc07a })
+          : baseM;
   const [pc, pl] = locked
     ? [0x15141a, 0x201e28]
-    : skin === 'lacquer'
-      ? [0x1c0d10, 0x441618]
-      : skin === 'bamboo'
-        ? [0x342614, 0x543e22]
-        : PANEL[style];
-  const backCol = skin === 'lacquer' ? 0x12090b : skin === 'bamboo' ? 0x3a2814 : IRON_D;
-  const rivetCol = skin === 'lacquer' ? 0xd2342a : skin === 'bamboo' ? 0xb42a22 : RIVET;
-  const rivetDark = skin === 'lacquer' ? 0x7c1c16 : skin === 'bamboo' ? 0x6e1a14 : RIVET_D;
+    : style === 'boon'
+      ? BOON_PANEL[ti]
+      : skin === 'lacquer'
+        ? [0x1c0d10, 0x441618]
+        : skin === 'bamboo'
+          ? [0x342614, 0x543e22]
+          : PANEL[style];
+  const backCol = style === 'boon' ? M.d : skin === 'lacquer' ? 0x12090b : skin === 'bamboo' ? 0x3a2814 : IRON_D;
+  const rivetCol = style === 'boon' ? M.l : skin === 'lacquer' ? 0xd2342a : skin === 'bamboo' ? 0xb42a22 : RIVET;
+  const rivetDark = style === 'boon' ? M.m : skin === 'lacquer' ? 0x7c1c16 : skin === 'bamboo' ? 0x6e1a14 : RIVET_D;
   const { H, SOCK, SX, DIV } = boardLayout(Hh);
   // (two meshes: the panel never glows — only the metal warms in focus; act-36 first try tinted the whole lacquer orange)
   const p: Parameters<typeof mergeBoxes>[0] = [], b: Parameters<typeof mergeBoxes>[0] = [];
@@ -561,20 +617,30 @@ export function cardBoard(style: CardStyle, tier: number, Hh = CARD_H, skill = f
   const rv = 0.016, rz = 0.04;
   for (const [x, y] of [[-0.5 + FR / 2, H / 2 - FR / 2], [0.5 - FR / 2, H / 2 - FR / 2], [-0.5 + FR / 2, -H / 2 + FR / 2], [0.5 - FR / 2, -H / 2 + FR / 2]]) b.push({ w: rv, h: rv, d: 0.02, x, y, z: rz, c: rivetCol });
   for (let x = DIV + 0.1; x < 0.5 - 0.06; x += 0.13) for (const y of [H / 2 - FR / 2, -H / 2 + FR / 2]) b.push({ w: rv * 0.8, h: rv * 0.8, d: 0.018, x, y, z: rz, c: y > 0 ? rivetCol : rivetDark });
-  // the tier: corner brackets from 珍品, a crest on top for 绝品
-  if (style === 'boon' && tier >= 1) for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    const cx = sx * (0.5 - 0.004), cy = sy * (H / 2 - 0.004), L = 0.06, T = 0.012;
-    b.push({ w: L, h: T, d: 0.072, x: cx - sx * L / 2, y: cy, z: 0.006, c: M.l }, { w: T, h: L * 0.7, d: 0.072, x: cx, y: cy - sy * L * 0.35, z: 0.006, c: M.l });
+  // the tier: corner brackets + amethyst jewel from 珍品 (Purple), grand imperial gold crest + ruby core for 绝品 (Gold)
+  if (style === 'boon' && tier >= 1) {
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const cx = sx * (0.5 - 0.004), cy = sy * (H / 2 - 0.004), L = tier >= 2 ? 0.082 : 0.064, T = tier >= 2 ? 0.015 : 0.012;
+      b.push({ w: L, h: T, d: 0.078, x: cx - sx * L / 2, y: cy, z: 0.006, c: M.l }, { w: T, h: L * 0.72, d: 0.078, x: cx, y: cy - sy * L * 0.36, z: 0.006, c: M.l });
+      b.push({ w: 0.018, h: 0.018, d: 0.084, x: cx - sx * 0.012, y: cy - sy * 0.012, z: 0.01, c: tier >= 2 ? 0xfff6a8 : 0xeab8ff });
+    }
+    if (tier === 1 && !extra?.upgrade) {
+      // 珍品紫玉顶徽
+      b.push({ w: 0.14, h: 0.014, d: 0.068, x: 0.04, y: H / 2 + 0.007, z: 0.004, c: M.m });
+      b.push({ w: 0.024, h: 0.024, d: 0.078, x: 0.04, y: H / 2 + 0.014, z: 0.008, c: 0xebb8ff });
+    }
   }
   if (style === 'boon' && extra?.upgrade) {
     // Distinct jade-gold upward chevron crest on top of the plaque so stat-upgrade cards read immediately at a glance
-    b.push({ w: 0.22, h: 0.016, d: 0.072, x: 0, y: H / 2 + 0.008, z: 0.006, c: 0x58c888 });
-    b.push({ w: 0.14, h: 0.014, d: 0.076, x: 0, y: H / 2 + 0.022, z: 0.007, c: 0x86f6b8 });
-    b.push({ w: 0.06, h: 0.014, d: 0.08, x: 0, y: H / 2 + 0.036, z: 0.008, c: 0xffe478 });
+    b.push({ w: 0.24, h: 0.016, d: 0.074, x: 0, y: H / 2 + 0.008, z: 0.006, c: 0x58c888 });
+    b.push({ w: 0.16, h: 0.014, d: 0.078, x: 0, y: H / 2 + 0.022, z: 0.007, c: 0x86f6b8 });
+    b.push({ w: 0.07, h: 0.016, d: 0.082, x: 0, y: H / 2 + 0.036, z: 0.009, c: 0xffe478 });
   }
   if (style === 'boon' && tier >= 2 && !extra?.upgrade) {
-    b.push({ w: 0.16, h: 0.018, d: 0.06, x: 0.04, y: H / 2 + 0.009, z: 0.002, c: M.m }, { w: 0.1, h: 0.012, d: 0.062, x: 0.04, y: H / 2 + 0.024, z: 0.002, c: M.l });
-    b.push({ w: 0.018, h: 0.018, d: 0.07, x: 0.04, y: H / 2 + 0.024, z: 0.006, c: 0xb8302a });
+    // 绝品鎏金双层冠徽 + 赤玉主石
+    b.push({ w: 0.24, h: 0.018, d: 0.07, x: 0.04, y: H / 2 + 0.009, z: 0.004, c: M.m }, { w: 0.15, h: 0.016, d: 0.074, x: 0.04, y: H / 2 + 0.024, z: 0.005, c: M.l });
+    b.push({ w: 0.07, h: 0.014, d: 0.078, x: 0.04, y: H / 2 + 0.038, z: 0.006, c: 0xfff6a8 });
+    b.push({ w: 0.028, h: 0.028, d: 0.086, x: 0.04, y: H / 2 + 0.022, z: 0.01, c: 0xff3e36 });
   }
   const mesh = new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: M.glow, emissiveIntensity: 0 }));
   const panel = new THREE.Mesh(mergeBoxes(p), new THREE.MeshLambertMaterial({ vertexColors: true })); panel.renderOrder = 30; mesh.add(panel);
@@ -820,56 +886,150 @@ export function paintShopTagFace(
   return tex;
 }
 
-/** act-149 / act-151: compact left-column workbench strip face (锻坊 / 药棚) — large name + level pips + Hades-2 `[icon] have/need` chip */
-export function paintWorkRowFace(
-  spec: { name: string; lv: number; maxLv: number; cost: number | null; have?: number; cur: 'iron' | 'herb'; canAfford: boolean; unlocked?: boolean },
+/** act-199: 1-line Smoked-Bamboo Index Row face for 遗卷刀谱 left column (v3_01 — 386×86) */
+export function paintManualRowFace(
+  spec: { name: string; tagText: string; isNew: boolean; focused: boolean },
   w: number, h: number, dpr: number,
 ) {
   const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
   g.imageSmoothingEnabled = false;
-  const padX = Math.round(8 * dpr), unlocked = spec.unlocked !== false;
-  const isMax = spec.cost == null && unlocked;
-  const locked = !unlocked || (!isMax && !spec.canAfford);
-  // Top row: Crisp balanced name (left) + level pips (right)
+  const b = Math.max(1, Math.round(dpr));
+  if (spec.focused) {
+    g.fillStyle = 'rgba(52, 38, 20, 0.86)';
+    g.fillRect(0, 0, W, Hh);
+    // 5px glowing gold left accent bar (matching x=74..79 in v3_01!)
+    const barW = Math.max(3, Math.round(5 * dpr));
+    g.fillStyle = '#f0c868';
+    g.fillRect(0, 0, barW, Hh);
+    // 1px antique-gold border + 4 delicate inner corner L-ticks
+    g.fillStyle = '#b69048';
+    g.fillRect(barW, 0, W - barW, b);
+    g.fillRect(barW, Hh - b, W - barW, b);
+    g.fillRect(W - b, 0, b, Hh);
+    const pad = Math.round(6 * dpr), cr = Math.round(7 * dpr);
+    g.fillStyle = '#ebd084';
+    for (const [cx, cy, sx, sy] of [
+      [barW + pad, pad, 1, 1],
+      [W - pad, pad, -1, 1],
+      [barW + pad, Hh - pad, 1, -1],
+      [W - pad, Hh - pad, -1, -1],
+    ]) {
+      g.fillRect(sx > 0 ? cx : cx - cr, sy > 0 ? cy : cy - b, cr, b);
+      g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
+    }
+  } else {
+    g.fillStyle = 'rgba(12, 11, 15, 0.62)';
+    g.fillRect(0, 0, W, Hh);
+    g.fillStyle = '#4c3f2f';
+    g.fillRect(0, Hh - b, W, b);
+  }
+  const nmRaw = t(spec.name);
+  const nm = nmRaw.length === 2 && !nmRaw.includes(' ') && !/[a-zA-Z]/.test(nmRaw) ? `${nmRaw[0]}  ${nmRaw[1]}` : nmRaw;
+  let S = Math.max(1, Math.round((24 * dpr) / PIX_H));
+  const textX = Math.round(W * 0.290); // x = 74 + 112 = 186px in v3_01!
+  while (S > 1 && pixW(nm) * S > W * 0.46) S--;
+  const midY = Math.round(Hh / 2);
+  drawPix(g, nm, textX, Math.round(midY - (PIX_H * S) / 2), {
+    scale: S, color: spec.focused ? '#fff8e6' : '#ddd4c2', outline: '#07060a', align: 'left',
+  });
+  if (spec.tagText) {
+    const tagLoc = t(spec.tagText);
+    const tp = Math.max(Math.round(13 * dpr), Math.round(Hh * 0.18));
+    bodyText(g, tagLoc, W - Math.round(18 * dpr), Math.round(midY - tp * 0.56), tp, spec.isNew ? '#88dec2' : '#e8b85c', 'right', '#07060a');
+  }
+  const tex = new THREE.CanvasTexture(c as HTMLCanvasElement);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** act-149 / act-199: 1-line Console Index Row face for 古窑锻坊 (v3_06 — 388×68) */
+export function paintWorkRowFace(
+  spec: { name: string; lv: number; maxLv: number; cost: number | null; have?: number; cur: 'iron' | 'herb'; canAfford: boolean; unlocked?: boolean; equipped?: boolean; weaponId?: WeaponId; focused?: boolean },
+  w: number, h: number, dpr: number,
+) {
+  const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.imageSmoothingEnabled = false;
+  const b = Math.max(1, Math.round(dpr));
+  const unlocked = spec.unlocked !== false;
+  const focused = !!spec.focused;
+  if (focused) {
+    g.fillStyle = 'rgba(50, 36, 18, 0.86)';
+    g.fillRect(0, 0, W, Hh);
+    const barW = Math.max(3, Math.round(4 * dpr));
+    g.fillStyle = '#f0c868';
+    g.fillRect(0, 0, barW, Hh);
+    g.fillStyle = '#b69048';
+    g.fillRect(barW, 0, W - barW, b);
+    g.fillRect(barW, Hh - b, W - barW, b);
+    g.fillRect(W - b, 0, b, Hh);
+    const pad = Math.round(5 * dpr), cr = Math.round(6 * dpr);
+    g.fillStyle = '#ebd084';
+    for (const [cx, cy, sx, sy] of [
+      [barW + pad, pad, 1, 1],
+      [W - pad, pad, -1, 1],
+      [barW + pad, Hh - pad, 1, -1],
+      [W - pad, Hh - pad, -1, -1],
+    ]) {
+      g.fillRect(sx > 0 ? cx : cx - cr, sy > 0 ? cy : cy - b, cr, b);
+      g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
+    }
+  } else {
+    g.fillStyle = 'rgba(11, 11, 15, 0.54)';
+    g.fillRect(0, 0, W, Hh);
+    g.fillStyle = '#3e3428';
+    g.fillRect(0, Hh - b, W, b);
+  }
+
   const nm = t(spec.name);
-  let S = Math.max(1, Math.floor((Hh * 0.25) / PIX_H));
-  const pipSz = Math.max(Math.round(6 * dpr), Math.round(Hh * 0.14));
-  const pipGap = Math.round(3 * dpr);
-  const pipsW = spec.maxLv > 0 ? spec.maxLv * pipSz + (spec.maxLv - 1) * pipGap : 0;
-  while (S > 1 && pixW(nm) * S + pipsW + Math.round(16 * dpr) > W - padX * 2) S--;
-  const topY = Math.round(Hh * 0.16);
-  drawPix(g, nm, padX, topY, { scale: S, color: !unlocked ? '#8a8690' : isMax ? '#fff0b0' : locked ? '#cfc6ba' : '#fff4d8', outline: '#08060c', align: 'left' });
-  if (spec.maxLv > 0 && unlocked) {
-    let px = W - padX - pipSz;
-    const py = Math.round(topY + (PIX_H * S - pipSz) / 2);
-    for (let i = spec.maxLv - 1; i >= 0; i--) {
-      const lit = i < spec.lv;
-      g.fillStyle = '#09070c'; g.fillRect(px - 1, py - 1, pipSz + 2, pipSz + 2);
-      g.fillStyle = lit ? (spec.cur === 'herb' ? '#7cf0a8' : '#ffd260') : '#38343c';
-      g.fillRect(px, py, pipSz, pipSz);
-      px -= pipSz + pipGap;
+  const textX = Math.round(W * 0.315); // x = 16 + 122 = 138px in v3_06!
+  const midY = Math.round(Hh / 2);
+  let S = Math.max(1, Math.floor((18.5 * dpr) / PIX_H));
+  while (S > 1 && pixW(nm) * S > W * 0.42) S--;
+  drawPix(g, nm, textX, Math.round(midY - (PIX_H * S) / 2), {
+    scale: S, color: !unlocked ? '#9c968e' : focused ? '#fff8e6' : '#e6ddd0', outline: '#07060a', align: 'left',
+  });
+
+  const rightEnd = W - Math.round(16 * dpr);
+  if (spec.weaponId) {
+    if (!unlocked) {
+      const lp = Math.max(Math.round(12 * dpr), Math.round(Hh * 0.21));
+      bodyText(g, t('未夺回'), rightEnd, Math.round(midY - lp * 0.56), lp, '#8c867e', 'right', '#07060a');
+    } else {
+      // 3 forge diamonds ◆◆□ on right + optional quiet 已佩 text before them (matching v3_06!)
+      const dSz = Math.max(Math.round(9 * dpr), Math.round(Hh * 0.14));
+      const dGap = Math.round(5 * dpr);
+      let dx = rightEnd - Math.round(dSz / 2);
+      for (let i = 2; i >= 0; i--) {
+        const lit = i < spec.lv;
+        if (lit) {
+          drawDiamond(g, dx, midY, dSz, '#ebd074', '#5c4218', true);
+        } else {
+          const half = Math.round(dSz / 2);
+          g.fillStyle = '#8c7a5c';
+          g.fillRect(dx - half, midY - half, dSz, b);
+          g.fillRect(dx - half, midY + half - b, dSz, b);
+          g.fillRect(dx - half, midY - half, b, dSz);
+          g.fillRect(dx + half - b, midY - half, b, dSz);
+        }
+        dx -= dSz + dGap;
+      }
+      if (spec.equipped) {
+        const ep = Math.max(Math.round(13 * dpr), Math.round(Hh * 0.22));
+        bodyText(g, t('已佩'), dx - Math.round(6 * dpr), Math.round(midY - ep * 0.56), ep, '#e4c270', 'right', '#07060a');
+      }
+    }
+  } else {
+    // 铁炉锻造 row: level pips + cost chip
+    const s2 = Math.max(1, Math.floor((13 * dpr) / PIX_H));
+    if (spec.cost == null) {
+      drawPix(g, t('圆满'), rightEnd, Math.round(midY - (PIX_H * s2) / 2), { scale: s2, color: '#e8c46c', outline: '#07060a', align: 'right' });
+    } else {
+      const cw = drawCostChip(null, spec.cur, spec.cost, spec.have, 0, 0, s2, dpr);
+      drawCostChip(g, spec.cur, spec.cost, spec.have, rightEnd - cw, midY, s2, dpr);
     }
   }
-  // Bottom row: Hades-2 icon + have/need chip (ZERO dry text)
-  const botY = Math.round(Hh * 0.60);
-  const s2 = Math.max(1, Math.floor((Hh * 0.21) / PIX_H));
-  const tH2 = PIX_H * s2;
-  const botMid = Math.round(botY + tH2 / 2);
-  if (!unlocked) {
-    const icoSz = Math.round(tH2 * 1.0);
-    drawMiniIcon(g, 'lock', padX + icoSz / 2, botMid, icoSz);
-    drawPix(g, '未夺回', padX + icoSz + Math.round(4 * dpr), botY, { scale: s2, color: '#948c98', outline: '#08060c', align: 'left' });
-  } else if (isMax) {
-    const icoSz = Math.round(tH2 * 1.0);
-    drawMiniIcon(g, 'star', padX + icoSz / 2, botMid, icoSz);
-    drawPix(g, '已臻圆满', padX + icoSz + Math.round(4 * dpr), botY, { scale: s2, color: '#ffe082', outline: '#08060c', align: 'left' });
-  } else if (spec.cost != null) {
-    drawCostChip(g, spec.cur, spec.cost, spec.have, padX, botMid, s2, dpr);
-    if (spec.canAfford) {
-      drawPix(g, '可升', W - padX, botY, { scale: s2, color: spec.cur === 'herb' ? '#88f4b0' : '#ffd878', outline: '#08060c', align: 'right' });
-    }
-  }
-  const tex = new THREE.CanvasTexture(c as HTMLCanvasElement); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new THREE.CanvasTexture(c as HTMLCanvasElement);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -948,7 +1108,8 @@ export function paintSteleFace(
   return tex;
 }
 
-/** act-149 / act-151: paint a 3×3 Hades-2-style jade meditation card face — top-left `[grasp] N` / `[star]`, top-right rank pips, bottom name + `[herb] have/need` */
+/** act-199: Matte Obsidian-Ink 3×3 悟性牌阵 tile face (v3_05 — 148×158):
+ *  ONLY `◆grasp` top-left + gold dot / lock top-right + 2-char name centered at bottom (zero clutter!). */
 export function paintArcanaFace(
   spec: {
     short: string; grasp: number; rank: number; active: boolean; unlockCost: number; have?: number; canUnlock: boolean; awakening?: boolean;
@@ -958,84 +1119,42 @@ export function paintArcanaFace(
   const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
   g.imageSmoothingEnabled = false;
   const unlocked = spec.rank > 0;
-  const pad = Math.round(4 * dpr);
-  // 1. Top-left Grasp cost seal: `[grasp icon] N` (or golden `[star]` for 0-grasp Awakening)
-  const gScale = Math.max(1, Math.floor((Hh * 0.13) / PIX_H));
-  const gH = PIX_H * gScale;
-  const gIco = Math.round(gH * 0.98);
-  const gPad = Math.max(2, Math.round(3 * dpr));
-  const gTxt = spec.grasp === 0 ? '' : String(spec.grasp);
-  const innerW = spec.grasp === 0 ? gIco : gIco + Math.round(2 * dpr) + pixW(gTxt) * gScale;
-  const gw = innerW + gPad * 2;
-  const gh = gH + gPad * 2;
-  const bdr = Math.max(1, Math.round(1.5 * dpr));
-  const rimCol = !unlocked ? '#484c58' : spec.active ? (spec.awakening ? '#ffe478' : '#ffd868') : '#566474';
-  g.fillStyle = rimCol; g.fillRect(pad, pad, gw, gh);
-  g.fillStyle = spec.active ? (spec.awakening ? '#30220c' : '#123826') : '#141820';
-  g.fillRect(pad + bdr, pad + bdr, gw - 2 * bdr, gh - 2 * bdr);
-  const gMid = Math.round(pad + gh / 2);
-  if (spec.grasp === 0) {
-    drawMiniIcon(g, spec.active ? 'star' : 'starOff', Math.round(pad + gw / 2), gMid, gIco);
-  } else {
-    drawMiniIcon(g, 'grasp', Math.round(pad + gPad + gIco / 2), gMid, gIco);
-    drawPix(g, gTxt, Math.round(pad + gPad + gIco + Math.round(2 * dpr)), Math.round(gMid - gH / 2), {
-      scale: gScale, color: !unlocked ? '#8a909c' : spec.active ? '#fff2b0' : '#c0ccd6', outline: null, align: 'left',
-    });
-  }
+  const pad = Math.round(10 * dpr);
 
-  // 2. Top-right rank diamonds (1..3) when unlocked, or small lock icon when locked
-  if (unlocked) {
-    const dSz = Math.max(Math.round(6 * dpr), Math.round(Hh * 0.08));
-    const dGap = Math.round(2.5 * dpr);
-    let dx = W - pad - Math.round(dSz / 2);
-    const dy = Math.round(pad + gh / 2);
-    for (let i = 2; i >= 0; i--) {
-      drawDiamond(g, dx, dy, dSz, i < spec.rank ? (spec.active ? '#ffe074' : '#7a94a8') : '#242a32', '#0a0e0c', i < spec.rank);
-      dx -= dSz + dGap;
+  // 1. Top-left clean unboxed ◆grasp (matching v3_05!)
+  const gPx = Math.max(Math.round(13 * dpr), Math.round(Hh * 0.105));
+  const gMidY = pad + Math.round(gPx * 0.5);
+  const dR = Math.max(3, Math.round(4.5 * dpr));
+  const dCx = pad + dR;
+  g.fillStyle = !unlocked ? '#6c727e' : '#a8dcb8';
+  for (let dy = -dR; dy <= dR; dy++) {
+    const sp = dR - Math.abs(dy);
+    g.fillRect(dCx - sp, gMidY + dy, sp * 2 + 1, 1);
+  }
+  const gTxt = String(spec.grasp);
+  bodyText(g, gTxt, dCx + dR + Math.round(5 * dpr), Math.round(gMidY - gPx * 0.56), gPx, !unlocked ? '#8a909c' : '#e6e0d2', 'left', '#07060a');
+
+  // 2. Top-right: warm gold dot ● when Active, small muted lock when Locked, clean empty when Unlocked-Off!
+  if (spec.active) {
+    const dotR = Math.max(3, Math.round(4 * dpr));
+    const cx = W - pad - dotR, cy = gMidY;
+    g.fillStyle = '#f6d472';
+    for (let dy = -dotR; dy <= dotR; dy++) {
+      const sp = Math.round(Math.sqrt(Math.max(0, dotR * dotR - dy * dy)));
+      g.fillRect(cx - sp, cy + dy, sp * 2 + 1, 1);
     }
-  } else {
-    const lSz = Math.max(Math.round(8 * dpr), Math.round(Hh * 0.11));
-    drawMiniIcon(g, 'lock', Math.round(W - pad - lSz / 2), gMid, lSz);
+  } else if (!unlocked) {
+    const lSz = Math.max(Math.round(10 * dpr), Math.round(Hh * 0.085));
+    drawMiniIcon(g, 'lock', Math.round(W - pad - lSz / 2), gMidY, lSz);
   }
 
-  // 3. Bottom horizontal hairline + clean card name + unmistakable solid Active pill vs quiet Inactive label
-  const divY = Math.round(Hh * 0.60);
-  g.fillStyle = !unlocked ? '#262a34' : spec.active ? (spec.awakening ? '#e8b848' : '#70e8a4') : '#2e3844';
-  g.fillRect(pad, divY, W - pad * 2, Math.max(1, Math.round(dpr)));
-
+  // 3. Bottom centered 2-char name (筋骨 / 听宫 / 踏风 / 杀意 / 归元 / 养气 / 心眼 / 断骨 / 闭息)
   const nm = t(spec.short);
-  let S = Math.max(1, Math.floor((Hh * 0.14) / PIX_H));
+  let S = Math.max(1, Math.floor((17 * dpr) / PIX_H));
   while (S > 1 && pixW(nm) * S > W - pad * 2) S--;
-  const s2 = Math.max(1, Math.floor((Hh * 0.095) / PIX_H));
-  const tH1 = PIX_H * S, tH2 = PIX_H * s2;
-  const availBot = Hh - divY - Math.round(3 * dpr);
-  const gapY = Math.max(1, Math.round((availBot - tH1 - tH2) * 0.42));
-  const yName = Math.round(divY + Math.max(2, gapY));
-  const nameCol = !unlocked ? '#7c808c' : spec.active ? '#fff8cc' : '#c6d0d8';
-  drawPix(g, nm, W / 2, yName, { scale: S, color: nameCol, outline: '#07090c', align: 'center' });
-
-  const yBot = Math.min(Hh - tH2 - Math.max(2, Math.round(2 * dpr)), Math.round(yName + tH1 + Math.max(2, gapY * 0.8)));
-  if (!unlocked) {
-    if (spec.unlockCost <= 0) {
-      drawPix(g, t('未参悟'), W / 2, yBot, { scale: s2, color: '#8a8078', outline: '#08060c', align: 'center' });
-    } else {
-      const cw = drawCostChip(null, 'herb', spec.unlockCost, spec.have, 0, 0, s2, dpr);
-      drawCostChip(g, 'herb', spec.unlockCost, spec.have, Math.round((W - cw) / 2), Math.round(yBot + tH2 / 2), s2, dpr);
-    }
-  } else if (spec.active) {
-    // Solid unmistakable active pill badge (amber-gold border + luminous green-gold fill)
-    const lbl = t(spec.awakening ? '已唤醒' : '已入阵');
-    const pw = pixW(lbl) * s2 + Math.round(12 * dpr);
-    const ph = tH2 + Math.round(4 * dpr);
-    const px0 = Math.round((W - pw) / 2), py0 = Math.round(yBot - Math.round(2 * dpr));
-    g.fillStyle = spec.awakening ? '#ffe074' : '#7ef8b4';
-    g.fillRect(px0, py0, pw, ph);
-    g.fillStyle = spec.awakening ? '#3a280a' : '#123d28';
-    g.fillRect(px0 + bdr, py0 + bdr, pw - 2 * bdr, ph - 2 * bdr);
-    drawPix(g, lbl, W / 2, yBot, { scale: s2, color: spec.awakening ? '#fff4b0' : '#c4ffe0', outline: null, align: 'center' });
-  } else {
-    drawPix(g, spec.awakening ? '待唤醒' : '未启', W / 2, yBot, { scale: s2, color: '#6e7c8a', outline: '#07090c', align: 'center' });
-  }
+  const yName = Hh - PIX_H * S - Math.round(10 * dpr);
+  const nameCol = !unlocked ? '#7a7e88' : spec.active ? '#fff6de' : '#dcd6c8';
+  drawPix(g, nm, W / 2, yName, { scale: S, color: nameCol, outline: '#07060a', align: 'center' });
 
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;

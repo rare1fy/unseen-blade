@@ -416,6 +416,34 @@ const ART: Record<string, Art> = {
     box(set, -3, -2, -2, 2, 4, 2, C.HOT, 0.7); box(set, -2, -1, 2, 1, 3, 2, C.HOT_L, 1);
     box(set, -4, 5, -2, 3, 6, 2, C.RED_L);
   },
+  // act-199: 四件随身信物真实 3D 体素器物（含 v3_03 刀客总览的青玉百草香囊 + 朱红流苏绳结）
+  ks_duwu: set => wineJar(set, 0, -5),
+  ks_sunao: set => {
+    for (const [y0, y1, w] of [[-7, -6, 3], [-5, -3, 5], [-2, 2, 6], [3, 4, 4]] as const) {
+      box(set, -w, y0, -w + 2, w - 1, y1, w - 2, C.JADE);
+      box(set, -w, y0, w - 2, w - 1, y1, w - 2, C.JADE_L);
+    }
+    box(set, -3, -1, 4, 2, 1, 4, C.GOLD, 0.35);
+    box(set, -2, 5, -1, 1, 5, 1, C.RED_L);
+    box(set, -3, 6, -2, 2, 7, 2, C.JADE_L);
+    // Hanging crimson silk loop & tassel on right (matching v3_03!)
+    box(set, 2, 5, 1, 6, 6, 1, C.RED_L);
+    box(set, 6, -4, 1, 7, 5, 1, C.RED);
+    box(set, 5, -6, 1, 8, -4, 2, C.RED_L);
+  },
+  ks_fengtiebi: set => {
+    box(set, -6, -5, -3, 5, 1, 3, C.IRON_D);
+    box(set, -5, 1, -2, 4, 4, 2, C.IRON_L);
+    box(set, -3, -2, 3, 2, 2, 3, C.HOT, 0.85);
+    box(set, -1, 0, 4, 1, 3, 4, C.HOT_L, 1);
+  },
+  ks_luzhao: set => {
+    box(set, -3, -8, -1, 2, 6, 1, C.BAM);
+    box(set, -2, -7, 1, 1, 5, 1, C.BAM_E);
+    box(set, -1, -3, 2, 0, 2, 2, C.JADE_L, 0.6);
+    box(set, -1, 7, 0, 0, 10, 0, C.RED_L);
+    box(set, -1, -11, 0, 0, -9, 0, C.RED);
+  },
 };
 /** a real model for an item / card key, or null if there is none (the caller keeps its old picture) */
 export function itemModel(key: string): Model3D | null { const art = ART[key]; return art ? customIcon3D('item:' + key, art) : null; }
@@ -425,6 +453,7 @@ export function itemForCard(id: string): string | null {
   if (id.startsWith('ms_')) return 'scroll';
   const m: Record<string, string> = {
     meal_feast: 'cake', meal_purse: 'purse', meal_wine: 'wine', leave: 'signpost', again: 'sabre', retry: 'sabre',
+    ks_duwu: 'ks_duwu', ks_sunao: 'ks_sunao', ks_fengtiebi: 'ks_fengtiebi', ks_luzhao: 'ks_luzhao',
     // 冯铁臂锻坊 (4 distinct forge relics)
     mu_blade: 'anvil', mu_darts: 'dartCase', mu_reroll: 'brazier', mu_manual: 'book',
     // 旧药棚兼容 + 孙媪 3×3 悟性阵 (9 distinct talisman relics)

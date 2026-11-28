@@ -31,7 +31,7 @@ export const MANUALS: Manual[] = [
   { id: 'chase', name: '寻声', rel: 'alt', weapons: ['frost', 'blunt'], how: ['dart', 'attack'], cue: 'dartHit', desc: ['化烟闪到中镖人跟前，一记重斩', '伤害 200% · 高破势 · 敌中镖触发'] },
   { id: 'backDart', name: '回身镖', rel: 'new', weapons: ['frost'], how: ['dash', 'dart'], desc: ['冲过人身旁，反手往背后甩三镖', '用一枚镖 · 冲后新派生'] },
   { id: 'dbl', name: '二段跳', rel: 'new', weapons: ['hanshan', 'blunt'], how: ['jump'], air: true, desc: ['半空翻身，再往上蹿一截', '再高 1.8 米 · 空中新派生'] },
-  { id: 'launch', name: '挑云', rel: 'alt', weapons: ['hanshan'], how: ['attack', 'jump'], desc: ['一刀挑人上半空，跟着跃起', '伤害 150% · 浮空易伤 · 砍后变招'] },
+  { id: 'launch', name: '挑云', rel: 'new', weapons: ['hanshan'], how: ['attack', 'jump'], desc: ['一刀挑人上半空，跟着跃起', '伤害 150% · 浮空易伤'] },
   { id: 'cutDart', name: '迎面镖', rel: 'new', weapons: ['frost'], how: ['attack', 'dart'], desc: ['贴脸甩出三枚柳叶镖', '用一枚镖 · 砍后新派生'] },
   { id: 'keep', name: '游身斩', rel: 'alt', weapons: ['hanshan', 'blunt'], how: ['attack', 'dash', 'attack'], desc: ['闪开来招，转身接着砍连环刀', '连斩不断 · 冲后变招'] },
   { id: 'pause', name: '扫八方', rel: 'new', weapons: ['thunder'], how: ['attack', 'attack', 'attack'], pauseAt: 2, desc: ['原地转身挥两圈，扫退周围的人', '伤害 135%×2 · 停顿新派生'] },

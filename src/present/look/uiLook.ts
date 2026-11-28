@@ -63,9 +63,9 @@ vec3 separateUiBackground(vec3 col, vec2 uv) {
             * (1.0 - vig * uUiDim.y * allowed);
   if (uUiModalDim > 0.001) {
     float ml = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(col, vec3(ml), 0.28 * uUiModalDim);
-    float mv = smoothstep(0.20, 0.98, length((p - 0.5) * 1.45));
-    col *= (1.0 - (0.50 + 0.16 * mv) * uUiModalDim);
+    col = mix(col, vec3(ml), 0.34 * uUiModalDim);
+    float mv = smoothstep(0.18, 0.96, length((p - 0.5) * 1.45));
+    col *= (1.0 - (0.66 + 0.18 * mv) * uUiModalDim);
   }
   return col;
 }`;

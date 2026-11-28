@@ -183,7 +183,7 @@ export class Stations {
     if (noBoon) { vigor(V3(-3.5, 0, 0.45), -1); special = 'satchel'; }
     else this.add('buy_boon', '秘卷', '秘传', '三选一习得新秘传强化', 'scroll', prices.boon, V3(-3.5, 0, 0.45), stall('scroll'), true, -1);
     this.add('buy_heal', '金疮药', '回血', '立刻恢复 30% 气血', 'heal', prices.heal, V3(-1.35, 0, -1.95), stall('gourd'), true, -1);
-    this.add('buy_sharpen', '青砥石', '升阶', '挑一张已得秘传提升品阶', 'forge', prices.sharpen, V3(1.65, 0, -1.95), stall('stone'), true, 1);
+    this.add('buy_sharpen', '青砥石', '砺刃', '当场淬升一项已得秘传品阶', 'forge', prices.sharpen, V3(1.65, 0, -1.95), stall('stone'), true, 1);
     if (special === 'satchel') this.add('buy_satchel', '铁药囊', '残铁药引', '立刻获得 残铁+5 与 药引+5', 'iron', prices.satchel ?? 45, V3(3.6, 0, 0.45), stall('satchel'), true, 1);
     else vigor(V3(3.6, 0, 0.45), 1);
     // act-128: spawn the traveling merchant standing right in the unobstructed center gap behind the stalls, waving warmly to the player!
@@ -207,11 +207,10 @@ export class Stations {
     this.add('rest_heal', '裹伤调息', '回血', '免费恢复 30% 气血（三选一）', 'heal', 0, V3(-3.0, 0, -0.4), new THREE.Group(), true);
     const cen = new THREE.Group(), cw = wareModel('censer'); cw.scale.setScalar(1.3); cen.add(cw); cen.userData.ware = cw; cen.userData.wareY = 0;
     this.add('rest_meditate', '焚香护锋', '护盾·增伤', '获20点素衣护盾（未破前全伤+30%移速+10%）并满气', 'shield', 0, V3(0, 0, 0.35), cen, true);
-    this.add('rest_sharpen', '寒石砺刃', '升阶', '免费挑一张已得秘传提升品阶', 'forge', 0, V3(3.0, 0, -0.4), stall('stone'), true);
+    this.add('rest_sharpen', '寒石砺刃', '砺刃', '当场免费淬升一项已得秘传品阶', 'forge', 0, V3(3.0, 0, -0.4), stall('stone'), true);
   }
   /** 遗卷: one scroll on an altar */
-  /** up (act-163): her hand is full and no manual is due — the scroll raises one of the boons she holds */
-  scroll(up = false) { this.add('scroll', '遗卷', up ? '升阶' : '秘传', up ? '挑一张已得秘传提升品阶' : '研读遗留刀谱或稀世秘传', 'scroll', 0, V3(0, 0, -1.0), altar(), true); }
+  scroll() { this.add('scroll', '遗卷', '秘传', '研读遗留刀谱或稀世秘传', 'scroll', 0, V3(0, 0, -1.0), altar(), true); }
   /** mark stalls the purse can't pay for (their sign is rebuilt with a red price) */
   setPurse(coins: number) {
     for (const s of this.list) {

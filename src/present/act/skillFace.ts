@@ -12,7 +12,7 @@ import { richLine, TIER_TXT } from './cardBoard';
 import { MiniShield, btnShield } from './btnBadge';
 import { isLinkIcon } from './skillIcons';
 import { fillVals, fillUpgradeVals } from './cards';
-import { ARCH_INFO, BOONS, TIER_NAMES, boonTier, type Archetype, type Boon, type BoonId, type SkillBoon } from './boons';
+import { ARCH_INFO, BOONS, SLOT_NAMES, TIER_NAMES, boonTier, type Archetype, type Boon, type BoonId, type SkillBoon } from './boons';
 import { MANUALS, type Manual } from './manuals';
 import { KEY_BTN, LINK_COLORS, MANUAL_HINT, STANCE_COLORS, UI_WORDS, boonSteps, boonTarget, isPress, manualSteps, manualTarget, type BaseIcon, type BaseSkill, type MarkTarget, type Step } from './skillInfo';
 import type { BtnName } from './input';
@@ -42,7 +42,10 @@ export interface SkillEntry {
   /** Hades-2-style boons currently augmenting this base move slot */
   attached?: AttachedBoon[];
   /** 11-28: explicit stat-upgrade delta when sharpening an owned boon (replaces button presses with a bold Before → After bar) */
-  upgrade?: { fromTier: number; toTier: number; diff: string };
+  upgrade?: { fromTier: number; toTier: number; diff: string; slotLabel?: string };
+  /** act-199: archetype name & single slot button for console progressive-disclosure Boon slabs */
+  archName?: string;
+  slotBtn?: BtnName | null;
   /** the presses (null = nothing to press: a passive or a stat-upgrade card) */ steps: Step[] | null;
   effect: string; num: string;
   /** the move's or tier's colour, used when the card lands on the HUD */ col: number;
@@ -52,7 +55,8 @@ export interface SkillEntry {
   jumpTab?: 0 | 1 | 2;
   jumpId?: string;
 }
-const TIER_GLOW = [0xb0c0d8, 0xffb060, 0xffd060];
+// 通用品质辉光（蓝 → 紫 → 金）
+const TIER_GLOW = [0x5cb8ff, 0xc874ff, 0xffd23c];
 export function entryOfManual(m: Manual): SkillEntry {
   const icon = MANUAL_HINT[m.id], col = LINK_COLORS[icon];
   const badge = m.rel === 'new' ? { text: '新派生', col: '#7ef0c0' } : { text: '变招', col: '#ffd27a' };
@@ -60,14 +64,22 @@ export function entryOfManual(m: Manual): SkillEntry {
 }
 export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Record<Archetype, number>>, fromTier?: number): SkillEntry {
   const t = boonTier(tier), ai = ARCH_INFO[b.arch];
+  const slotBtn: BtnName | null = b.slot === 'attack' || b.slot === 'stance' ? 'attack' : b.slot === 'dash' ? 'dash' : b.slot === 'dart' ? 'special' : b.slot === 'jump' ? 'jump' : null;
   if (fromTier != null) {
     const f = boonTier(fromTier);
     const upTag = f === 0 ? '凡→珍' : '珍→绝';
+    const slotLabel = b.slot ? `强化·${SLOT_NAMES[b.slot]}` : '强化·被动';
+    const curArchCnt = archHave?.[b.arch] ?? 0;
+    const activeSyn = ai && curArchCnt >= 3 ? `${ai.name} 3/3 成势` : ai && curArchCnt >= 2 ? `${ai.name} 2/2 成势` : undefined;
+    const activeResNote = ai && curArchCnt >= 3 ? `成势 · ${ai.b3}` : ai && curArchCnt >= 2 ? `成势 · ${ai.b2}` : undefined;
     return {
       id: b.id, kind: 'boon', name: b.name, tag: upTag,
       badge: { text: '数值提升', col: '#86f6b8', hot: true },
-      accentHex: 0x76f0b0, tier: t, icon: b.id,
-      upgrade: { fromTier: f, toTier: t, diff: fillUpgradeVals(b.note, b, f, t) },
+      archName: activeSyn ?? ai?.name,
+      slotBtn,
+      resNote: activeResNote,
+      accentHex: ai?.hex ?? TIER_GLOW[t], tier: t, icon: b.id,
+      upgrade: { fromTier: f, toTier: t, diff: fillUpgradeVals(b.note, b, f, t), slotLabel },
       steps: null, effect: b.eff, num: '', col: TIER_GLOW[t], target: boonTarget(b), lit: null,
     };
   }
@@ -76,14 +88,14 @@ export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Recor
   const hit2 = nextN === 2, hit3 = nextN === 3;
   const badge = ai
     ? {
-        text: hit3 ? `${ai.name} 3/3·极势` : hit2 ? `${ai.name} 2/2·成势` : nextN != null ? `${ai.name} ${nextN}/2` : ai.name,
+        text: hit3 ? `${ai.name} 3/3·极势` : hit2 ? `${ai.name} 2/2·成势` : nextN != null && nextN >= 2 ? `${ai.name} ${nextN}/2` : ai.name,
         col: hit2 || hit3 ? '#ffe878' : ai.col,
         hot: hit2 || hit3,
       }
     : undefined;
   const resNote = ai && hit3 ? `成势：${ai.b3}` : ai && hit2 ? `成势：${ai.b2}` : undefined;
   const tierShort = t === 0 ? '强化·凡' : t === 1 ? '强化·珍' : '强化·绝';
-  return { id: b.id, kind: 'boon', name: b.name, tag: tierShort, badge, resNote, accentHex: ai?.hex, tier: t, icon: b.id, steps: boonSteps(b), effect: b.eff, num: fillVals(b.note, b, t), col: TIER_GLOW[t], target: boonTarget(b), lit: null };
+  return { id: b.id, kind: 'boon', name: b.name, tag: tierShort, badge, archName: ai?.name, slotBtn, resNote, accentHex: ai?.hex, tier: t, icon: b.id, steps: boonSteps(b), effect: b.eff, num: fillVals(b.note, b, t), col: TIER_GLOW[t], target: boonTarget(b), lit: null };
 }
 export function entryOfBase(s: BaseSkill, attached?: AttachedBoon[]): SkillEntry {
   const icon = s.icon;
@@ -177,24 +189,37 @@ export function pressShields(items: PressItem[], s: number, parent: THREE.Object
 }
 
 // ---------------------------------------------------------------- the text
+const TIER_PILL_BG = ['#0d1c30', '#201032', '#2c1e08'];
 /** the name (pixel font) and its tag in a recessed slot; returns the width drawn */
 export function paintName(g: CanvasRenderingContext2D, e: SkillEntry, x: number, y: number, S: number, dpr: number) {
-  const nameCol = e.kind === 'boon' ? ['#efe6d2', '#ffd8a0', '#fff0c0'][e.tier] : e.kind === 'manual' ? '#fff0c8' : '#efe6d2';
+  const nameCol = e.kind === 'boon' ? ['#eef6ff', '#f4dcff', '#fff4b0'][e.tier] : e.kind === 'manual' ? '#fff0c8' : '#efe6d2';
   drawPix(g, e.name, Math.round(x), Math.round(y), { scale: S, color: nameCol, outline: '#0a0708', align: 'left' });
   let w = pixW(e.name) * S;
   if (e.tag) {
     const s2 = Math.max(1, Math.round(S / 2)), tw = pixW(e.tag) * s2, tx = Math.round(x + w + 10 * dpr), ty = Math.round(y + (PIX_H * S - PIX_H * s2) / 2);
     const tc = e.kind === 'boon' ? TIER_TXT[e.tier] ?? TIER_TXT[0] : '#f4d68c', pad = Math.max(2, s2 * 3);
+    const pillBg = e.kind === 'boon' ? (TIER_PILL_BG[e.tier] ?? '#0d0a0b') : '#140f0a';
     g.fillStyle = tc; g.fillRect(tx - pad, ty - pad, tw + pad * 2, PIX_H * s2 + pad * 2);
-    g.fillStyle = '#0d0a0b'; g.fillRect(tx - pad + s2, ty - pad + s2, tw + pad * 2 - 2 * s2, PIX_H * s2 + pad * 2 - 2 * s2);
-    drawPix(g, e.tag, tx, ty, { scale: s2, color: tc, outline: null, align: 'left' });
+    g.fillStyle = pillBg; g.fillRect(tx - pad + s2, ty - pad + s2, tw + pad * 2 - 2 * s2, PIX_H * s2 + pad * 2 - 2 * s2);
+    if (e.upgrade && e.tag.includes('→')) {
+      // 双色品质跃升标签：蓝凡→紫珍 / 紫珍→金绝
+      const [a, b] = e.tag.split('→');
+      const ca = TIER_TXT[e.upgrade.fromTier] ?? TIER_TXT[0];
+      const cb = TIER_TXT[e.upgrade.toTier] ?? TIER_TXT[2];
+      let cx = tx;
+      drawPix(g, a, cx, ty, { scale: s2, color: ca, outline: null, align: 'left' }); cx += pixW(a) * s2;
+      drawPix(g, '→', cx, ty, { scale: s2, color: '#ffe878', outline: null, align: 'left' }); cx += pixW('→') * s2;
+      drawPix(g, b, cx, ty, { scale: s2, color: cb, outline: null, align: 'left' });
+    } else {
+      drawPix(g, e.tag, tx, ty, { scale: s2, color: tc, outline: null, align: 'left' });
+    }
     w = tx - x + tw + pad;
   }
   if (e.badge) {
     const s2 = Math.max(1, Math.round(S / 2)), tw = pixW(e.badge.text) * s2, tx = Math.round(x + w + 10 * dpr), ty = Math.round(y + (PIX_H * S - PIX_H * s2) / 2);
     const tc = e.badge.col, pad = Math.max(2, s2 * 3);
     g.fillStyle = tc; g.fillRect(tx - pad, ty - pad, tw + pad * 2, PIX_H * s2 + pad * 2);
-    g.fillStyle = e.badge.hot ? '#362310' : '#120e10'; g.fillRect(tx - pad + s2, ty - pad + s2, tw + pad * 2 - 2 * s2, PIX_H * s2 + pad * 2 - 2 * s2);
+    g.fillStyle = e.badge.hot ? '#1a2c20' : '#120e10'; g.fillRect(tx - pad + s2, ty - pad + s2, tw + pad * 2 - 2 * s2, PIX_H * s2 + pad * 2 - 2 * s2);
     drawPix(g, e.badge.text, tx, ty, { scale: s2, color: tc, outline: null, align: 'left' });
     w = tx - x + tw + pad;
   }
@@ -202,18 +227,20 @@ export function paintName(g: CanvasRenderingContext2D, e: SkillEntry, x: number,
 }
 /** the effect line, its body font shrunk until it fits maxW (device px); returns the size used */
 export function paintEffect(g: CanvasRenderingContext2D, line: string, x: number, y: number, px: number, maxW: number, col = '#e6ddd0') {
-  let p = px; while (p > 8 && richLine(null, line, 0, 0, p, col) > maxW) p -= 1;
-  richLine(g, line, x, y, p, col); return p;
+  let p = px; while (p > 8 && richLine(null, line, 0, 0, p, col, '#fff6b8', true, true) > maxW) p -= 1;
+  richLine(g, line, x, y, p, col, '#fff6b8', true, true); return p;
 }
-export function paintNum(g: CanvasRenderingContext2D, line: string, x: number, y: number, px: number, maxW: number, align: 'left' | 'right' = 'left', pill = false) {
-  if (!line) return; const w = (p: number) => richLine(null, line, 0, 0, p, '#e8dcc6', '#fff6cc', false);
+export function paintNum(g: CanvasRenderingContext2D, line: string, x: number, y: number, px: number, maxW: number, align: 'left' | 'right' = 'left', pill = false, tier?: number) {
+  if (!line) return; const w = (p: number) => richLine(null, line, 0, 0, p, '#e8dcc6', '#fff6b8', true, true);
   let p = px; while (p > 8 && w(p) > maxW) p -= 1;
   const tw = w(p), dx = align === 'left' ? x : x - tw;
   if (pill) {
     const padX = Math.max(4, Math.round(p * 0.45)), padY = Math.max(2, Math.round(p * 0.22));
-    g.fillStyle = '#2d241c'; g.fillRect(Math.round(dx - padX), Math.round(y - padY), Math.round(tw + padX * 2), Math.round(p * 1.18 + padY * 2));
-    g.fillStyle = '#8a6c3c'; g.fillRect(Math.round(dx - padX), Math.round(y - padY), Math.round(tw + padX * 2), Math.max(1, Math.round(p * 0.08)));
+    const bg = tier != null ? (TIER_PILL_BG[tier] ?? '#221c18') : '#241e18';
+    const topCol = tier != null ? (TIER_TXT[tier] ?? '#8a6c3c') : '#8a6c3c';
+    g.fillStyle = bg; g.fillRect(Math.round(dx - padX), Math.round(y - padY), Math.round(tw + padX * 2), Math.round(p * 1.18 + padY * 2));
+    g.fillStyle = topCol; g.fillRect(Math.round(dx - padX), Math.round(y - padY), Math.round(tw + padX * 2), Math.max(1, Math.round(p * 0.09)));
   }
-  richLine(g, line, dx, y, p, '#e8dcc6', '#fff6cc', false);
+  richLine(g, line, dx, y, p, '#e8dcc6', '#fff6b8', true, true);
 }
 export { bodyText };
