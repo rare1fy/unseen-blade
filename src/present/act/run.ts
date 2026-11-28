@@ -39,10 +39,10 @@ const ROOM_INFO_BY: Record<string, Partial<Record<RoomType, { name: string; line
   r3_xiapi: { fight: { name: '乱兵', line: '扫除浸水吕布兵' }, event: { name: '夏侯惇奇遇', line: '雾巷听弦追影战' }, boss: { name: '首领', line: '白门楼下决生死' } },
   r4_wulin: { fight: { name: '乱兵', line: '杀穿铁索连环船' }, event: { name: '陆逊奇遇', line: '借风破盾连环火' }, boss: { name: '首领', line: '楼船烈火决生死' } },
   r5_cui: { fight: { name: '乱兵', line: '雪夜破袭崔府众' }, boss: { name: '首领', line: '深宅雪落决生死' } },
-  n1_post: { fight: { name: '官兵', line: '冲破荒驿捉夫哨' }, rest: { name: '荒驿寻踪', line: '休整·查探北道踪迹' }, boss: { name: '首领', line: '荒驿关口斩百夫长' } },
-  n2_valley: { fight: { name: '药卒', line: '斩破毒雾采药众' }, rest: { name: '药坞寻踪', line: '休整·追查杜五去向' }, boss: { name: '首领', line: '毒雾药坞讨血债' } },
-  n3_camp: { fight: { name: '虎贲', line: '破阵斩退铁甲营' }, boss: { name: '首领', line: '铁甲连营斩校尉' } },
-  n4_pass: { fight: { name: '玄卫', line: '雪夜强攻函谷玄台' }, boss: { name: '首领', line: '函谷高台破黑棋' } },
+  n1_post: { fight: { name: '官兵', line: '冲破荒驿捉夫哨' }, rest: { name: '荒驿遇赵云', line: '休整·赵云指路查杜五踪迹' }, boss: { name: '首领', line: '荒驿关口斩百夫长' } },
+  n2_valley: { fight: { name: '药卒', line: '斩破毒雾采药众' }, rest: { name: '药坞遇华佗', line: '休整·神医华佗赠辟毒散' }, boss: { name: '首领', line: '毒雾药坞讨血债' } },
+  n3_camp: { fight: { name: '虎贲', line: '破阵斩退铁甲营' }, rest: { name: '辕门遇张辽', line: '休整·张辽引开外营巡骑' }, boss: { name: '首领', line: '铁甲连营斩校尉' } },
+  n4_pass: { fight: { name: '玄卫', line: '雪夜强攻函谷玄台' }, rest: { name: '雪关遇夏侯', line: '休整·夏侯惇守关断后' }, boss: { name: '首领', line: '函谷高台破黑棋' } },
 };
 /** a room type's name and line in region `ri` (0 起; out of range = region one's) */
 export const roomInfo = (type: RoomType, ri = 0, route: RouteId = 'south') =>

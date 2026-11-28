@@ -46,6 +46,12 @@ const SPEAKER_MATCH: Record<string, RegExp> = {
   lubu: /^gen_lubu$/,
   xiahoudun: /^gen_xiahoudun$/,
   luxun: /^gen_luxun$/,
+  huatuo: /^gen_huatuo$/,
+  zhangliao: /^gen_zhangliao$/,
+  lifeng: /^nr1_boss$/,
+  yindu: /^nr2_boss$/,
+  tiezhen: /^nr3_boss$/,
+  xieyuan: /^nr4_boss$/,
 };
 
 export function matchesActiveSpeaker(modelId: string, speakerWho: string): boolean {
@@ -121,6 +127,8 @@ function canonicalId(modelId: string): string {
   if (modelId === 'gen_lubu') return 'lubu';
   if (modelId === 'gen_xiahoudun') return 'xiahoudun';
   if (modelId === 'gen_luxun') return 'luxun';
+  if (modelId === 'gen_huatuo') return 'huatuo';
+  if (modelId === 'gen_zhangliao') return 'zhangliao';
   return modelId;
 }
 
@@ -364,10 +372,95 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     browCol: '#1e1a22', irisCol: '#17151e', lipCol: '#804842',
     topShadowCol: 'rgba(54, 52, 64, 0.26)',
   },
+  huatuo: {
+    x0: -4, x1: 4, y0: 40, y1: 48, zFace: 6,
+    skin: 0xdfaa7c, skinShade: 0xb47e54,
+    clearNose: [-1, 0, 43, 44],
+    clearFrontZ: [-4, 3, 39, 42],
+    clearSkinY: [40, 47],
+    beard2x: 'full_silver',
+    beardCol: '#cfd6de',
+    beardColLight: '#edf2f7',
+    browY: 2, eyeY: 5, noseY: 9, mouthY: 12,
+    eyeStyle: 'noble', browStyle: 'soft', mouthStyle: 'smile',
+    browCol: '#c4ccd6', irisCol: '#1e1b20', lipCol: '#985c52',
+    topShadowCol: 'rgba(72, 108, 102, 0.24)',
+  },
+  zhangliao: {
+    x0: -4, x1: 4, y0: 40, y1: 48, zFace: 6,
+    skin: 0xdfaa7c, skinShade: 0xb47e54,
+    clearNose: [-1, 0, 43, 44],
+    clearFrontZ: [-4, 3, 39, 41],
+    clearSkinY: [40, 47],
+    beard2x: 'trim_dark',
+    beardCol: '#1c181a',
+    beardColLight: '#362f32',
+    browY: 2, eyeY: 5, noseY: 9, mouthY: 12,
+    eyeStyle: 'bright', browStyle: 'sword', mouthStyle: 'stern',
+    browCol: '#181418', irisCol: '#1a1c26', irisBounce: '#5c6c90', lipCol: '#8a4c42',
+    topShadowCol: 'rgba(74, 82, 106, 0.32)',
+  },
+  nr1_boss: {
+    x0: -4, x1: 4, y0: 40, y1: 48, zFace: 6,
+    skin: 0xdfaa7c, skinShade: 0xb47e54,
+    clearNose: [-1, 0, 43, 44],
+    clearSkinY: [40, 47],
+    beard2x: 'stubble',
+    beardCol: '#241a18',
+    beardColLight: '#3e302c',
+    browY: 2, eyeY: 5, noseY: 9, mouthY: 12,
+    eyeStyle: 'grim', browStyle: 'fierce', mouthStyle: 'fierce',
+    browCol: '#1a1412', irisCol: '#181010', lipCol: '#7a4036',
+    topShadowCol: 'rgba(64, 48, 38, 0.34)',
+    extraDetail: (px) => {
+      px(5, 7, 'rgba(154, 62, 48, 0.86)', 2, 1);
+      px(7, 8, 'rgba(154, 62, 48, 0.90)', 2, 1);
+      px(9, 9, 'rgba(154, 62, 48, 0.84)', 2, 1);
+    },
+  },
+  nr2_boss: {
+    x0: -4, x1: 4, y0: 44, y1: 50, zFace: 6,
+    skin: 0xd2d6c8, skinShade: 0xa2a898,
+    clearSkinY: [45, 49],
+    maskedLower: true,
+    browY: 2, eyeY: 5, noseY: 8, mouthY: 10,
+    eyeStyle: 'sinister', browStyle: 'sinister', mouthStyle: 'none',
+    browCol: '#161a18', irisCol: '#12281c', irisBounce: '#42b86e', lipCol: '#344038',
+    topShadowCol: 'rgba(26, 48, 38, 0.38)',
+  },
+  nr3_boss: {
+    x0: -4, x1: 4, y0: 40, y1: 48, zFace: 6,
+    skin: 0xdfaa7c, skinShade: 0xb47e54,
+    clearNose: [-1, 0, 43, 44],
+    clearFrontZ: [-5, 4, 38, 42],
+    clearSkinY: [40, 47],
+    beard2x: 'trim_dark',
+    beardCol: '#7e8490',
+    beardColLight: '#aab0bc',
+    browY: 2, eyeY: 5, noseY: 9, mouthY: 12,
+    eyeStyle: 'grim', browStyle: 'thick', mouthStyle: 'stern',
+    browCol: '#6e727c', irisCol: '#161418', lipCol: '#7e483c',
+    topShadowCol: 'rgba(56, 48, 42, 0.34)',
+  },
+  nr4_boss: {
+    x0: -4, x1: 4, y0: 40, y1: 49, zFace: 6,
+    skin: 0xdcc4a8, skinShade: 0xb69c7e,
+    clearNose: [-1, 0, 43, 44],
+    clearFrontZ: [-4, 3, 39, 42],
+    clearSkinY: [40, 48],
+    beard2x: 'long_grey',
+    beardCol: '#cfd5de',
+    beardColLight: '#eef2f8',
+    browY: 3, eyeY: 6, noseY: 10, mouthY: 13,
+    eyeStyle: 'cold', browStyle: 'sword', mouthStyle: 'stoic',
+    browCol: '#bfc6d2', irisCol: '#18141e', lipCol: '#824d46',
+    topShadowCol: 'rgba(46, 38, 62, 0.30)',
+  },
 };
 
 function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
-  const isFrost = id.startsWith('xp_');
+  if (id.startsWith('nr_chess_b')) return null;
+  const isFrost = id.startsWith('xp_') || id.startsWith('nr_potter') || id.startsWith('nr_blowdart');
   const matchSkin = (hex: number) => (isFrost ? (isWarmSkin(hex) || isPaleOrFrostSkin(hex)) : isWarmSkin(hex));
 
   const countByZ = new Map<number, number>();
@@ -420,6 +513,7 @@ function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
   const isMasked =
     id === 'killer_cloak' || id === 'xp_assassin' || id === 'xp_assassin_e' ||
     id === 'xp_needle' || id === 'xp_needle_e' || id === 'wl_oil' || id === 'wl_oil_e' ||
+    id.startsWith('nr_potter') || id.startsWith('nr_blowdart') ||
     spanY <= 3;
 
   let hasJawBeard = false;
@@ -431,10 +525,10 @@ function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
   const skin = (ar << 16) | (ag << 8) | ab;
   const skinShade = (Math.round(ar * 0.83) << 16) | (Math.round(ag * 0.80) << 8) | Math.round(ab * 0.78);
 
-  const isOccult = id.startsWith('hj_taoist') || id.startsWith('xp_frost') || id.startsWith('xp_diver') || id.startsWith('wl_diver');
-  const isCold = id.startsWith('cx_sword') || id.startsWith('cx_shade') || id.startsWith('cx_zhu');
+  const isOccult = id.startsWith('hj_taoist') || id.startsWith('xp_frost') || id.startsWith('xp_diver') || id.startsWith('wl_diver') || id.startsWith('nr_potter') || id.startsWith('nr_blowdart');
+  const isCold = id.startsWith('cx_sword') || id.startsWith('cx_shade') || id.startsWith('cx_zhu') || id.startsWith('nr_chess_w');
   const isElderly = id.startsWith('cx_zhu') || id.startsWith('hj_taoist');
-  const isRough = id.startsWith('hj_brute') || id.startsWith('hj_blade') || id.startsWith('ly_') || id === 'killer_big' || id.startsWith('xp_chain') || id.startsWith('wl_shield') || id.startsWith('cx_guard');
+  const isRough = id.startsWith('hj_brute') || id.startsWith('hj_blade') || id.startsWith('ly_') || id === 'killer_big' || id.startsWith('xp_chain') || id.startsWith('wl_shield') || id.startsWith('cx_guard') || id.startsWith('nr_jailer') || id.startsWith('nr_halberd') || id.startsWith('nr_baipi');
 
   const eyeStyle: EyeStyle = isMasked ? 'masked' : (isOccult ? 'sinister' : (isCold ? 'cold' : 'grim'));
   const browStyle: BrowStyle = isOccult ? 'sinister' : (isRough ? 'fierce' : (isCold ? 'sword' : 'stern'));

@@ -1,0 +1,367 @@
+// 北出官道（第二入口）14 个全新原创 3.5cm 细体素角色模型（严禁复用南门旧首领/旧小怪）：
+//   一、2 位新增北道主线三国名将：
+//     - gen_huatuo（神医 · 华佗）：青布巾、银白长须、素青医袍、竹药篓、白玉药葫芦
+//     - gen_zhangliao（雁门 · 张辽）：亮银双翎战盔、红缨、黑短须、亮银鎏金札甲、猩红大氅、月牙钩镰长戟
+//   二、8 种全新北道敌兵：
+//     - nr_jailer（捉夫押差）、nr_lasso（官驿套索手）
+//     - nr_potter（毒鼎试药夫 · 背发光绿毒罐）、nr_blowdart（毒雾吹箭手）
+//     - nr_baipi（百辟刀卫 · 亮钢环首长刀）、nr_halberd（虎贲重戟手）
+//     - nr_chess_w（玄台白棋卫）、nr_chess_b（玄台黑棋卫）
+//   三、4 位全新原创北道首领（严格对照各自全新立绘）：
+//     - nr1_boss（镇驿百夫长 · 厉锋）：铁兜鍪赤红马尾长缨 + 焦褐边军披风 + 捉夫令背旗 + 钩镰铁戟
+//     - nr2_boss（毒雾药主 · 殷毒）：黑漆垂条竹笠 + 乌纱半面巾 + 墨绿毒袍 + 发光翡翠毒葫芦与淬毒蛇杖
+//     - nr3_boss（虎贲校尉 · 铁镇）：虎贲金冠盔 + 双肩铸铜虎头肩吞 + 深蓝鎏金披风 + 虎头巨盾 + 百辟斩马刀
+//     - nr4_boss（监军太尉 · 谢渊）：玉梁高朝冠 + 银发白长须 + 玄紫鎏金蟒袍 + 黑白棋令剑与玄铁折扇
+import { type V } from '../../bestiary/kit';
+import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH } from './fine_kit';
+
+const SK = 0xdfaa7c, SK_D = 0xb47e54, PALE = 0xd2d6c8, PALE_D = 0xa2a898;
+const IRON = 0x464a56, IRON_L = 0x707686, IRON_D = 0x262932, STEEL = 0xdbe2ee;
+const GOLD = 0xe2b242, GOLD_D = 0xa87c24, GOLD_L = 0xf8d878;
+const RED = 0xb82424, RED_D = 0x761414, RED_L = 0xde3c36;
+const VENOM = 0x2ec862, VENOM_L = 0x70f896, VENOM_D = 0x165e2e;
+const WOOD = 0x6c4828, WOOD_D = 0x442c18;
+const WH = 0xeaeef5, WH_D = 0xb8c0ce, OBS = 0x201e28, OBS_L = 0x383446;
+
+function stdSkel(v: V, shX = 11, wx = 11) {
+  skel(v, {
+    hip: 22, spine: 24, chest: 30, neck: 38, head: 40, jaw: [41, 4], hat: 53, cape: [36, -6],
+    sh: [shX, 36, 0], fore: 28, hand: 21, weapon: [-wx, 18, 2], offhand: [wx, 18, 2], leg: 5, knee: 12,
+  });
+}
+
+function addCloak(v: V, w: number, col: number, colD: number, trim: number, len = 24) {
+  v.bone('clA1', 'cape', 0, 36, -6.5).bone('clA2', 'clA1', 0, 22, -7.5);
+  B(v, 'clA1', -w, 22, -7, w - 1, 36, -6, col);
+  B(v, 'clA1', -w, 22, -7, -w, 36, -6, trim);
+  B(v, 'clA1', w - 1, 22, -7, w - 1, 36, -6, trim);
+  const y0 = Math.max(5, 36 - len);
+  B(v, 'clA2', -w - 1, y0, -8, w, 21, -7, col);
+  B(v, 'clA2', -w - 1, y0, -8, w, y0 + 1, -7, colD);
+  B(v, 'clA2', -w - 1, y0 + 2, -8, w, y0 + 2, -7, trim);
+}
+
+interface SoldierCfg {
+  coat: number; coatD: number; trim: number; trou: number; sash: number;
+  skin?: number; hair?: number; armor?: boolean; robe?: boolean; elite?: boolean;
+}
+function baseHuman(v: V, o: SoldierCfg) {
+  const sk = o.skin ?? SK, skD = o.skin === PALE ? PALE_D : SK_D, hr = o.hair ?? HAIR;
+  stdSkel(v, 11, 11);
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 2, 7), [sa, sb] = MX(s, 3, 6), [ta, tb] = MX(s, 1, 8);
+    B(v, 'foot' + L, a, 0, -2, b, 0, 5, 0x161418).box(a, 1, -2, b, 3, 4, 0x28242c);
+    B(v, 'shin' + L, sa, 4, -2, sb, 11, 2, o.armor ? IRON_D : 0x2c2830);
+    if (o.armor) B(v, 'shin' + L, sa, 6, 2, sb, 10, 2, IRON);
+    B(v, 'leg' + L, a, 12, -3, b, 21, 3, o.trou);
+    if (!o.robe) {
+      B(v, 'leg' + L, ta, 15, -4, tb, 21, 4, o.armor ? IRON : o.coat);
+      B(v, 'leg' + L, ta, 15, -4, tb, 15, 4, o.trim);
+    }
+  }
+  if (o.robe) {
+    v.bone('robe1', 'hips', 0, 20, 0).bone('robe2', 'robe1', 0, 10, 0);
+    cbox2(v, 'robe2', -11, 1, -9, 10, 6, 8, o.coat, 3);
+    cbox2(v, 'robe2', -11, 1, -9, 10, 2, 8, o.trim, 3);
+    cbox2(v, 'robe2', -9, 7, -7, 8, 9, 6, o.coat, 2);
+    cbox2(v, 'robe1', -8, 10, -6, 7, 20, 5, o.coat, 2);
+  }
+  cbox2(v, 'hips', -8, 20, -5, 7, 23, 5, o.sash, 2);
+  B(v, 'hips', -2, 20, 5, 1, 23, 6, o.trim);
+  cbox2(v, 'spine', -7, 24, -5, 6, 29, 5, o.armor ? IRON : o.coat, 2);
+  cbox2(v, 'chest', -9, 30, -6, 8, 37, 5, o.armor ? IRON : o.coat, 2);
+  if (o.armor) {
+    B(v, 'chest', -7, 32, 5, 6, 32, 5, o.elite ? GOLD : IRON_L);
+    B(v, 'chest', -7, 35, 5, 6, 35, 5, o.elite ? GOLD : IRON_L);
+  } else {
+    B(v, 'chest', -3, 35, 5, 1, 37, 5, WH);
+    B(v, 'chest', 1, 30, 5, 3, 37, 5, o.trim);
+  }
+  B(v, 'neck', -2, 38, -2, 1, 40, 2, sk).box(-2, 38, -2, 1, 38, 2, skD);
+  for (const [L, s] of SIDES) {
+    const [ua, ub] = MX(s, 9, 14), [fa, fb] = MX(s, 10, 13), ox = s > 0 ? 14 : -15;
+    B(v, 'arm' + L, ua, 30, -3, ub, 37, 3, o.armor ? IRON : o.coat);
+    B(v, 'arm' + L, ua, 37, -3, ub, 37, 3, o.elite ? GOLD : o.trim);
+    B(v, 'arm' + L, ox, 37, -3, ox, 37, 3, null);
+    B(v, 'fore' + L, fa, 21, -2, fb, 29, 2, o.armor ? IRON_D : o.coatD);
+    B(v, 'fore' + L, fa, 21, -2, fb, 22, 2, o.trim);
+    B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, sk);
+  }
+  cbox2(v, 'head', -6, 42, -6, 5, 51, 5, sk, 2);
+  cbox2(v, 'head', -4, 40, -5, 3, 41, 5, sk, 1);
+  v.paint(q => (q.y >= 44 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 1)) && q.c === sk ? hr : null), 'head');
+  v.part('head')
+    .symBox(1, 45, 5, 3, 45, 5, WH).symBox(2, 45, 5, 3, 45, 5, EYE)
+    .symBox(1, 47, 5, 4, 47, 5, hr)
+    .box(-1, 43, 6, 0, 44, 6, sk).box(-1, 41, 5, 0, 41, 5, MOUTH);
+}
+
+// ================================================================== 1. 三国名将：华佗 & 张辽
+function buildHuaTuo(): V {
+  const v = fine();
+  const SAGE = 0x4b745d, SAGE_D = 0x325040, CREAM = 0xe4dec8, CYAN = 0x8cc2c6, CYAN_D = 0x5c8f94;
+  baseHuman(v, { coat: SAGE, coatD: SAGE_D, trim: CREAM, trou: SAGE_D, sash: WOOD, hair: 0xdce2e8, robe: true });
+  // 银白仙风长须
+  B(v, 'head', -3, 36, 4, 2, 42, 6, 0xe4eaf0).box(-2, 33, 5, 1, 35, 6, 0xc2ccd6);
+  // 青布医巾（对照 huatuo.png）
+  cbox2(v, 'hat', -7, 48, -7, 6, 54, 6, CYAN, 2);
+  cbox2(v, 'hat', -4, 55, -5, 4, 58, 3, CYAN, 1);
+  B(v, 'hat', -6, 49, 5, 5, 50, 6, CYAN_D);
+  B(v, 'hat', 4, 43, -7, 6, 51, -5, CYAN_D);
+  // 背后竹药篓 + 肩带青囊
+  B(v, 'chest', -5, 28, -11, 4, 39, -6, 0x9c7848).box(-4, 39, -10, 3, 42, -7, 0x4e7c44);
+  // 左手白玉药葫芦
+  B(v, 'offhand', 10, 16, 1, 13, 20, 4, CREAM).box(11, 21, 2, 12, 23, 3, CREAM).box(11, 24, 2, 12, 24, 3, WOOD);
+  return v;
+}
+
+function buildZhangLiao(): V {
+  const v = fine();
+  const SIL = 0xc8d2e2, SIL_L = 0xeaf0f8, SIL_D = 0x768298;
+  baseHuman(v, { coat: SIL, coatD: SIL_D, trim: GOLD, trou: 0x262834, sash: RED, armor: true, elite: true });
+  // 亮银胸甲金边与肩甲
+  cbox2(v, 'chest', -9, 30, -6, 8, 37, 6, SIL, 2);
+  B(v, 'chest', -7, 32, 6, 6, 32, 6, GOLD); B(v, 'chest', -7, 35, 6, 6, 35, 6, GOLD);
+  // 黑短须
+  B(v, 'head', -3, 39, 5, 2, 41, 6, HAIR);
+  // 亮银双翎战盔 + 红缨（对照 zhangliao.png）
+  cbox2(v, 'hat', -7, 48, -7, 6, 55, 6, SIL, 2);
+  cbox2(v, 'hat', -5, 56, -5, 4, 57, 4, SIL_L, 1);
+  B(v, 'hat', -6, 48, 6, 5, 50, 6, GOLD);
+  // 两侧银金飞翼耳翅
+  B(v, 'hat', -8, 49, -1, -7, 58, 3, GOLD).box(-8, 52, -1, -7, 56, 2, SIL_L);
+  B(v, 'hat', 6, 49, -1, 7, 58, 3, GOLD).box(6, 52, -1, 7, 56, 2, SIL_L);
+  B(v, 'hat', -2, 57, -5, 1, 63, -1, RED_L).box(-2, 53, -8, 1, 59, -5, RED);
+  addCloak(v, 9, RED, RED_D, GOLD, 27);
+  // 月牙钩镰长戟
+  const wx = -11, wy = 18;
+  B(v, 'weapon', wx, wy, -22, wx, wy + 1, 34, WOOD_D);
+  B(v, 'weapon', wx, wy, 35, wx, wy + 1, 48, STEEL);
+  B(v, 'weapon', wx - 4, wy, 33, wx + 4, wy + 1, 38, SIL_L).box(wx - 5, wy, 35, wx - 4, wy + 1, 41, STEEL).box(wx + 4, wy, 35, wx + 5, wy + 1, 41, STEEL);
+  return v;
+}
+
+// ================================================================== 2. 四位全新原创北道首领
+function buildLiFeng(): V {
+  // 镇驿百夫长 · 厉锋（对照 lifeng.png：铁兜鍪赤缨 + 鼻梁伤疤 + 玄铁札甲 + 焦褐边军披风 + 捉夫令背旗 + 钩镰长戟）
+  const v = fine();
+  const OCHRE = 0x624a26, OCHRE_D = 0x423018;
+  baseHuman(v, { coat: IRON, coatD: IRON_D, trim: RED, trou: IRON_D, sash: RED_D, armor: true, elite: true });
+  // 铁兜鍪护颊 + 硕大赤红马尾长缨
+  cbox2(v, 'hat', -7, 48, -7, 6, 55, 6, IRON, 2);
+  cbox2(v, 'hat', -5, 56, -5, 4, 57, 4, IRON_L, 1);
+  B(v, 'hat', -7, 42, -2, -6, 48, 3, IRON_D).box(5, 42, -2, 6, 48, 3, IRON_D);
+  B(v, 'hat', -6, 48, 6, 5, 49, 6, IRON_L);
+  v.bone('lfP1', 'hat', 0, 58, -2).bone('lfP2', 'lfP1', 0, 50, -8);
+  B(v, 'lfP1', -2, 58, -6, 1, 64, 0, RED_L).box(-2, 51, -9, 1, 59, -5, RED);
+  B(v, 'lfP2', -2, 41, -10, 1, 51, -7, RED_D);
+  // 焦褐边军残破披风 + 背后捉夫令小旗
+  addCloak(v, 10, OCHRE, OCHRE_D, RED_D, 26);
+  B(v, 'chest', 5, 36, -8, 6, 62, -7, WOOD_D).box(7, 48, -8, 15, 60, -7, RED).box(7, 59, -8, 15, 60, -7, GOLD);
+  // 钩镰铁戟
+  const wx = -11, wy = 18;
+  B(v, 'weapon', wx, wy, -24, wx, wy + 1, 36, WOOD);
+  B(v, 'weapon', wx, wy, 36, wx, wy + 1, 50, IRON_L);
+  B(v, 'weapon', wx - 5, wy, 37, wx - 1, wy + 1, 41, IRON_L).box(wx - 5, wy, 33, wx - 4, wy + 1, 37, STEEL);
+  B(v, 'weapon', wx + 1, wy, 34, wx + 4, wy + 1, 37, IRON_L);
+  return v;
+}
+
+function buildYinDu(): V {
+  // 毒雾药主 · 殷毒（对照 yindu.png：黑漆垂条宽竹笠 + 乌纱半面巾 + 墨绿黑毒袍 + 药囊 + 翡翠毒葫芦 + 淬毒蛇杖）
+  const v = fine();
+  const JADE = 0x264b36, JADE_D = 0x162e20, MASK = 0x242632, HAT = 0x1a1e24, TEAL = 0x2d5852;
+  baseHuman(v, { coat: JADE, coatD: JADE_D, trim: 0x141816, trou: 0x141816, sash: 0x141816, skin: PALE, robe: true });
+  // 乌纱半面防毒巾罩住下半张脸
+  B(v, 'head', -6, 40, 2, 5, 44, 6, MASK);
+  // 胸前斜挂青铜毒药囊
+  for (let i = 0; i < 4; i++) B(v, 'chest', -5 + i * 3, 30 + i * 2, 5, -3 + i * 3, 32 + i * 2, 7, 0x8a5a32);
+  // 宽檐黑漆竹编药师笠 + 四周垂挂墨青布条
+  cbox2(v, 'hat', -15, 50, -15, 14, 51, 14, HAT, 4);
+  cbox2(v, 'hat', -11, 52, -11, 10, 54, 10, 0x262c34, 3);
+  cbox2(v, 'hat', -7, 55, -7, 6, 57, 6, HAT, 2);
+  cbox2(v, 'hat', -3, 58, -3, 2, 59, 2, TEAL, 1);
+  for (const [tx, tz] of [[-13, 4], [-10, -10], [10, -10], [13, 4], [-7, 11], [7, 11]]) {
+    B(v, 'hat', tx, 41, tz, tx + 1, 49, tz + 1, TEAL);
+  }
+  // 左手发光翡翠毒葫芦
+  B(v, 'offhand', 10, 16, 1, 14, 21, 5, VENOM, 1).box(11, 22, 2, 13, 24, 4, VENOM_L, 1);
+  // 右手淬毒青铜蛇杖（杖头亮绿毒晶）
+  const wx = -11, wy = 18;
+  B(v, 'weapon', wx, wy, -18, wx, wy + 1, 34, 0x2b362e);
+  B(v, 'weapon', wx - 2, wy, 34, wx + 2, wy + 2, 41, VENOM, 1).box(wx - 1, wy + 1, 36, wx + 1, wy + 2, 39, VENOM_L, 1);
+  return v;
+}
+
+function buildTieZhen(): V {
+  // 虎贲校尉 · 铁镇（对照 tiezhen.png：宽肩魁梧虎贲金冠盔 + 双肩铸铜虎头肩吞 + 黑金重铠 + 深蓝披风 + 虎头巨盾 + 百辟斩马巨刀）
+  const v = fine();
+  const NAVY = 0x1c2c56, NAVY_D = 0x121c38, BRZ = 0x9e6c2c;
+  baseHuman(v, { coat: IRON_D, coatD: 0x181a22, trim: GOLD, trou: NAVY_D, sash: GOLD_D, hair: 0x989ca6, armor: true, elite: true });
+  // 魁梧黑金胸甲 + 深蓝巾结
+  cbox2(v, 'chest', -10, 30, -7, 9, 37, 6, IRON_D, 2);
+  B(v, 'chest', -8, 31, 6, 7, 31, 6, GOLD); B(v, 'chest', -8, 34, 6, 7, 34, 6, GOLD);
+  B(v, 'chest', -4, 35, 6, 3, 37, 7, NAVY);
+  // 双肩硕大铸铜虎头肩吞！
+  for (const [L, s] of SIDES) {
+    const [pa, pb] = MX(s, 10, 17);
+    B(v, 'arm' + L, pa, 32, -4, pb, 39, 4, BRZ).box(pa, 37, -4, pb, 39, 4, GOLD);
+    B(v, 'arm' + L, pa, 32, -4, pb, 33, 4, GOLD_L);
+  }
+  // 银灰短髯 + 虎贲金冠盔（双虎耳冠）
+  B(v, 'head', -4, 38, 4, 3, 42, 6, 0xa8aeb8);
+  cbox2(v, 'hat', -7, 48, -7, 6, 56, 6, BRZ, 2);
+  B(v, 'hat', -6, 48, 6, 5, 51, 6, GOLD);
+  B(v, 'hat', -7, 56, 0, -4, 60, 3, GOLD_L).box(3, 56, 0, 6, 60, 3, GOLD_L); // 虎耳
+  B(v, 'hat', -1, 57, -1, 0, 61, 0, GOLD_L);
+  addCloak(v, 11, NAVY, NAVY_D, GOLD, 28);
+  // 左手黑金虎头重盾
+  B(v, 'offhand', 12, 14, -3, 15, 32, 9, IRON_D).box(15, 16, -2, 16, 30, 8, GOLD).box(16, 20, 1, 17, 26, 5, BRZ);
+  // 右手寒山百辟斩马巨刀
+  const wx = -11, wy = 18;
+  B(v, 'weapon', wx, wy, -10, wx, wy + 1, 2, IRON_D).box(wx - 2, wy, 2, wx + 2, wy + 2, 4, GOLD);
+  B(v, 'weapon', wx, wy, 4, wx + 1, wy + 3, 38, STEEL).box(wx, wy, 36, wx + 1, wy + 2, 43, WH);
+  return v;
+}
+
+function buildXieYuan(): V {
+  // 监军太尉 · 谢渊（对照 xieyuan.png：65岁白发银须 + 高耸玉梁朝冠 + 玄紫鎏金蟒袍 + 玄铁棋剑）
+  const v = fine();
+  const PURP = 0x2c1d42, PURP_D = 0x1a1128, JADE_L = 0x9cd6be;
+  baseHuman(v, { coat: OBS, coatD: PURP_D, trim: GOLD, trou: OBS, sash: GOLD_D, skin: 0xdcc4a8, hair: 0xe2e6ec, robe: true });
+  // 玄紫内袍 + 鎏金云龙披肩带 + 白色内领
+  B(v, 'chest', -7, 30, 5, 6, 37, 6, PURP);
+  B(v, 'chest', -5, 30, 6, -3, 37, 6, GOLD).box(2, 30, 6, 4, 37, 6, GOLD);
+  B(v, 'chest', -2, 35, 5, 1, 37, 6, WH);
+  // 银白长须（胸前垂髯）
+  B(v, 'head', -3, 34, 4, 2, 42, 6, 0xe4eaf2).box(-2, 31, 5, 1, 34, 6, 0xc2ccd8);
+  // 高耸玉梁朝冠 + 翡翠横簪与冠玉（对照 xieyuan.png）
+  cbox2(v, 'hat', -6, 49, -6, 5, 61, 5, OBS, 2);
+  B(v, 'hat', -6, 49, -6, 5, 52, 6, GOLD);
+  for (const bx of [-4, -1, 2, 4]) B(v, 'hat', bx, 53, -6, bx, 61, 6, GOLD_D);
+  B(v, 'hat', -1, 51, 6, 0, 56, 7, JADE_L); // 正中碧玉
+  B(v, 'hat', -9, 55, 0, 8, 56, 1, JADE_L); // 玉横簪
+  addCloak(v, 10, PURP, PURP_D, GOLD, 28);
+  // 右手玄铁太尉棋令长剑（剑身流转金白寒锋）
+  const wx = -11, wy = 18;
+  B(v, 'weapon', wx, wy, -8, wx, wy + 1, 1, OBS).box(wx - 2, wy - 1, 1, wx + 2, wy + 2, 3, GOLD);
+  B(v, 'weapon', wx, wy, 3, wx, wy + 2, 36, OBS_L).box(wx, wy + 1, 5, wx, wy + 1, 38, GOLD_L);
+  // 左手捏一枚玄黑棋子（微亮金边）
+  B(v, 'offhand', 11, 18, 2, 13, 20, 4, OBS, 0.4);
+  return v;
+}
+
+// ================================================================== 3. 八种全新北道敌兵
+function buildNrJailer(elite = false): V {
+  const v = fine();
+  baseHuman(v, { coat: 0x3b444e, coatD: 0x262c34, trim: elite ? GOLD : RED, trou: 0x262426, sash: RED_D, armor: elite, elite });
+  // 皂帽公差冠
+  cbox2(v, 'hat', -7, 49, -7, 6, 54, 6, 0x1c1e24, 2); B(v, 'hat', -7, 49, 5, 6, 50, 6, RED);
+  // 长柄铁叉（拘束捉夫）
+  const wx = -11, wy = 18;
+  B(v, 'weapon', wx, wy, -18, wx, wy + 1, 30, WOOD);
+  B(v, 'weapon', wx - 4, wy, 30, wx + 4, wy + 1, 32, IRON_L);
+  B(v, 'weapon', wx - 4, wy, 32, wx - 4, wy + 1, 41, STEEL).box(wx + 4, wy, 32, wx + 4, wy + 1, 41, STEEL).box(wx, wy, 32, wx, wy + 1, 39, IRON_L);
+  return v;
+}
+
+function buildNrLasso(elite = false): V {
+  const v = fine();
+  baseHuman(v, { coat: 0x6e5434, coatD: 0x4c3822, trim: elite ? GOLD : 0xc49c56, trou: 0x342a22, sash: RED, elite });
+  // 塞北毡帽
+  cbox2(v, 'hat', -8, 49, -8, 7, 52, 7, 0x56422c, 2); cbox2(v, 'hat', -5, 53, -5, 4, 56, 4, 0x765c3e, 1);
+  // 套索铁钩
+  const wx = -11, wy = 18;
+  B(v, 'weapon', wx, wy, -4, wx, wy + 1, 18, 0xb89458).box(wx - 2, wy, 18, wx + 2, wy + 2, 23, IRON_L);
+  return v;
+}
+
+function buildNrPotter(elite = false): V {
+  const v = fine();
+  baseHuman(v, { coat: 0x2c4234, coatD: 0x1c2c22, trim: elite ? GOLD : VENOM, trou: 0x1c221e, sash: 0x202624, skin: PALE, elite });
+  // 防毒布巾 + 毒帽
+  B(v, 'head', -6, 40, 2, 5, 44, 6, 0x242a2c);
+  cbox2(v, 'hat', -7, 49, -7, 6, 54, 6, 0x203428, 2);
+  // 背后硕大发光青铜毒药罐（极其醒目：一看就知道死了会爆毒雾！）
+  B(v, 'chest', -7, 25, -15, 6, 40, -6, 0x3a4e40).box(-5, 38, -14, 4, 43, -7, VENOM, 1).box(-3, 43, -12, 2, 45, -9, VENOM_L, 1);
+  // 短药杵
+  B(v, 'weapon', -11, 18, -2, -10, 20, 18, IRON).box(-12, 17, 16, -9, 21, 21, VENOM, 0.8);
+  return v;
+}
+
+function buildNrBlowdart(elite = false): V {
+  const v = fine();
+  baseHuman(v, { coat: 0x1e322c, coatD: 0x14221e, trim: elite ? GOLD : VENOM, trou: 0x141818, sash: 0x264438, skin: PALE, elite });
+  B(v, 'head', -6, 40, 2, 5, 44, 6, 0x1c2026);
+  // 窄檐黑竹笠
+  cbox2(v, 'hat', -12, 50, -12, 11, 51, 11, 0x1c2420, 3); cbox2(v, 'hat', -7, 52, -7, 6, 55, 6, 0x2a3830, 2);
+  // 长竹毒吹管（管口泛绿光）
+  B(v, 'weapon', -11, 18, 0, -11, 19, 34, 0x4e6638).box(-11, 18, 33, -11, 19, 36, VENOM_L, 1);
+  return v;
+}
+
+function buildNrBaipi(elite = false): V {
+  const v = fine();
+  baseHuman(v, { coat: IRON_D, coatD: 0x181a22, trim: GOLD, trou: 0x22242c, sash: RED, armor: true, elite });
+  // 虎贲武冠
+  cbox2(v, 'hat', -7, 49, -7, 6, 55, 6, IRON, 2); B(v, 'hat', -2, 56, -3, 1, 60, 2, GOLD);
+  // 亮钢寒山百辟环首刀（长亮银锋！）
+  const wx = -11, wy = 18;
+  B(v, 'weapon', wx, wy, -8, wx, wy + 1, 2, GOLD_D).box(wx, wy, 2, wx, wy + 2, 34, STEEL).box(wx, wy + 1, 8, wx, wy + 1, 35, WH);
+  return v;
+}
+
+function buildNrHalberd(elite = false): V {
+  const v = fine();
+  baseHuman(v, { coat: 0x262834, coatD: 0x181a24, trim: elite ? GOLD_L : GOLD, trou: 0x1e2028, sash: GOLD_D, armor: true, elite });
+  // 重铁兜鍪护颈
+  cbox2(v, 'hat', -7, 48, -7, 6, 56, 6, IRON_D, 2); B(v, 'hat', -6, 48, 6, 5, 50, 6, GOLD);
+  // 青铜重长戟
+  const wx = -11, wy = 18;
+  B(v, 'weapon', wx, wy, -22, wx, wy + 1, 35, IRON_D).box(wx - 4, wy, 33, wx + 3, wy + 2, 42, GOLD).box(wx, wy, 42, wx, wy + 2, 50, STEEL);
+  return v;
+}
+
+function buildNrChessW(elite = false): V {
+  const v = fine();
+  baseHuman(v, { coat: WH, coatD: WH_D, trim: elite ? GOLD : 0x7ea0c8, trou: WH_D, sash: GOLD, robe: true, elite });
+  // 素白玉冠
+  cbox2(v, 'hat', -6, 49, -6, 5, 58, 5, WH, 2); B(v, 'hat', -6, 50, 5, 5, 51, 6, GOLD);
+  // 白玉仪剑
+  B(v, 'weapon', -11, 18, -6, -11, 19, 1, GOLD).box(-11, 18, 2, -11, 20, 34, WH, 0.35);
+  return v;
+}
+
+function buildNrChessB(elite = false): V {
+  const v = fine();
+  baseHuman(v, { coat: OBS, coatD: 0x121018, trim: elite ? GOLD_L : GOLD_D, trou: OBS, sash: GOLD, armor: true, elite });
+  // 玄黑假面铁冠
+  B(v, 'head', -6, 41, 4, 5, 49, 6, OBS).box(-3, 45, 6, -2, 46, 6, GOLD_L, 0.8).box(1, 45, 6, 2, 46, 6, GOLD_L, 0.8);
+  cbox2(v, 'hat', -7, 49, -7, 6, 57, 6, OBS_L, 2); B(v, 'hat', -6, 50, 5, 5, 51, 6, GOLD);
+  // 玄铁重断刃
+  B(v, 'weapon', -11, 18, -8, -11, 20, 2, GOLD_D).box(-11, 18, 2, -10, 22, 34, OBS_L).box(-11, 21, 4, -10, 22, 34, GOLD);
+  return v;
+}
+
+def({ id: 'gen_huatuo',    name: '华佗',       group: '首领', role: '神医华佗',     line: '', kind: 'biped', attack: 'swing', tip: 28, scale: 1.04, build: buildHuaTuo });
+def({ id: 'gen_zhangliao', name: '张辽',       group: '首领', role: '雁门张文远',   line: '', kind: 'biped', attack: 'swing', tip: 48, scale: 1.12, build: buildZhangLiao });
+def({ id: 'nr1_boss',      name: '厉锋',       group: '首领', role: '镇驿百夫长',   line: '', kind: 'biped', attack: 'swing', tip: 50, scale: 1.18, build: buildLiFeng });
+def({ id: 'nr2_boss',      name: '殷毒',       group: '首领', role: '毒雾药主',     line: '', kind: 'biped', attack: 'swing', tip: 40, scale: 1.12, build: buildYinDu });
+def({ id: 'nr3_boss',      name: '铁镇',       group: '首领', role: '虎贲校尉',     line: '', kind: 'biped', attack: 'swing', tip: 42, scale: 1.22, build: buildTieZhen });
+def({ id: 'nr4_boss',      name: '谢渊',       group: '首领', role: '监军太尉',     line: '', kind: 'biped', attack: 'swing', tip: 38, scale: 1.15, build: buildXieYuan });
+def({ id: 'nr_jailer',     name: '捉夫押差',   group: '普通', role: '铁叉押差',     line: '', kind: 'biped', attack: 'swing', tip: 40, build: () => buildNrJailer(false) });
+def({ id: 'nr_jailer_e',   name: '押差头目',   group: '精英', role: '铁叉押差',     line: '', kind: 'biped', attack: 'swing', tip: 40, build: () => buildNrJailer(true) });
+def({ id: 'nr_lasso',      name: '官驿套索手', group: '普通', role: '套索手',       line: '', kind: 'biped', attack: 'swing', tip: 24, build: () => buildNrLasso(false) });
+def({ id: 'nr_lasso_e',    name: '悍索手',     group: '精英', role: '套索手',       line: '', kind: 'biped', attack: 'swing', tip: 24, build: () => buildNrLasso(true) });
+def({ id: 'nr_potter',     name: '毒鼎试药夫', group: '普通', role: '试药夫',       line: '', kind: 'biped', attack: 'swing', tip: 22, build: () => buildNrPotter(false) });
+def({ id: 'nr_potter_e',   name: '剧毒药夫',   group: '精英', role: '试药夫',       line: '', kind: 'biped', attack: 'swing', tip: 22, build: () => buildNrPotter(true) });
+def({ id: 'nr_blowdart',   name: '毒雾吹箭手', group: '普通', role: '吹箭手',       line: '', kind: 'biped', attack: 'shoot', tip: 34, build: () => buildNrBlowdart(false) });
+def({ id: 'nr_blowdart_e', name: '暗竹毒哨',   group: '精英', role: '吹箭手',       line: '', kind: 'biped', attack: 'shoot', tip: 34, build: () => buildNrBlowdart(true) });
+def({ id: 'nr_baipi',      name: '百辟刀卫',   group: '普通', role: '百辟刀卫',     line: '', kind: 'biped', attack: 'swing', tip: 35, build: () => buildNrBaipi(false) });
+def({ id: 'nr_baipi_e',    name: '百辟刀队长', group: '精英', role: '百辟刀卫',     line: '', kind: 'biped', attack: 'swing', tip: 35, build: () => buildNrBaipi(true) });
+def({ id: 'nr_halberd',    name: '虎贲重戟手', group: '普通', role: '重戟手',       line: '', kind: 'biped', attack: 'swing', tip: 48, scale: 1.06, build: () => buildNrHalberd(false) });
+def({ id: 'nr_halberd_e',  name: '虎贲督战',   group: '精英', role: '重戟手',       line: '', kind: 'biped', attack: 'swing', tip: 48, scale: 1.08, build: () => buildNrHalberd(true) });
+def({ id: 'nr_chess_w',    name: '玄台白棋卫', group: '普通', role: '白棋卫',       line: '', kind: 'biped', attack: 'swing', tip: 34, build: () => buildNrChessW(false) });
+def({ id: 'nr_chess_w_e',  name: '白棋护法',   group: '精英', role: '白棋卫',       line: '', kind: 'biped', attack: 'swing', tip: 34, build: () => buildNrChessW(true) });
+def({ id: 'nr_chess_b',    name: '玄台黑棋卫', group: '普通', role: '黑棋卫',       line: '', kind: 'biped', attack: 'swing', tip: 34, scale: 1.06, build: () => buildNrChessB(false) });
+def({ id: 'nr_chess_b_e',  name: '黑棋护法',   group: '精英', role: '黑棋卫',       line: '', kind: 'biped', attack: 'swing', tip: 34, scale: 1.08, build: () => buildNrChessB(true) });

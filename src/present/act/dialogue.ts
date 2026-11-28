@@ -32,10 +32,11 @@ export const CAST: Record<string, Speaker> = {
   jiangjin: { name: '刘白', side: 'L' }, duwu: { name: '杜五', side: 'R' }, sunao: { name: '孙婆婆', side: 'R' }, fengtiebi: { name: '冯铁臂', side: 'R', mute: true },
   luzhao: { name: '卢昭', side: 'R' }, huanyue: { name: '韩越', side: 'R' }, chulei: { name: '石雷', side: 'R' }, yanhu: { name: '阎虎', side: 'R' },
   fengzhen: { name: '封寒', side: 'R' }, zhouan: { name: '周默', side: 'R' }, cuixuan: { name: '崔玄', side: 'R' },
-  /** 北出官道（第二入口）四位首领 */
+  /** 北出官道（第二入口）四位原创首领 */
   lifeng: { name: '厉锋', side: 'R' }, yindu: { name: '殷毒', side: 'R' }, tiezhen: { name: '铁镇', side: 'R' }, xieyuan: { name: '谢渊', side: 'R' },
-  /** act-114 三国名将客串 */
+  /** 三国名将（南门奇遇 + 北道主线） */
   zhaoyun: { name: '赵云', side: 'R' }, lubu: { name: '吕布', side: 'R' }, xiahoudun: { name: '夏侯惇', side: 'R' }, luxun: { name: '陆逊', side: 'R' },
+  huatuo: { name: '华佗', side: 'R' }, zhangliao: { name: '张辽', side: 'R' },
   /** 11-19 / act-127: the snowy village's two sentries (sly skinny sentry + burly scowling sentry2) */
   sentry: { name: '黄巾哨兵', side: 'R' },
   sentry2: { name: '黄巾哨兵', side: 'R' },
@@ -48,9 +49,13 @@ for (const [p, url] of Object.entries(files)) PORTRAIT[p.split('/').pop()!.repla
 
 /** Resolve the expressive portrait variant for a spoken line based on character, costume state (Liu Bai hat on/off), explicit mood, and voice-matched emotion cues. */
 export function resolvePortrait(who: string, text: string, mood?: string, heroHat = true): string {
-  const alias: Record<string, string> = { lifeng: 'yanhu', yindu: 'fengzhen', tiezhen: 'zhouan', xieyuan: 'cuixuan' };
-  const baseWho = alias[who] ?? who;
+  const baseWho = who;
   let want = baseWho;
+  if (baseWho === 'lifeng' || baseWho === 'yindu' || baseWho === 'tiezhen' || baseWho === 'xieyuan') {
+    if (mood === 'defeat' || mood === 'bitter' || /呃啊|咳……|药坞就在|太尉|崔玄不过|熄么/.test(text)) want = baseWho + '_defeat';
+    else want = baseWho;
+    return PORTRAIT[want] ? want : baseWho;
+  }
   if (baseWho === 'jiangjin') {
     if (mood === 'calm') want = heroHat ? 'jiangjin_hat' : 'jiangjin';
     else if (mood === 'hurt' || (!heroHat && /肋|血|痛|伤口|刀呢|我的刀|把刀给我|银针|躺|散架/.test(text))) want = 'jiangjin_hurt';

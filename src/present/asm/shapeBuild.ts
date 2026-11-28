@@ -131,11 +131,11 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   }
   for (const q of sp.bridges) {
     const k = sp.pits.find(p => p.x0 <= q.x0 && p.x1 >= q.x1 && p.z0 <= q.z0 && p.z1 >= q.z1)?.kind;
-    bridge(box, q, k === 'molten' || k === 'ditch' ? k : 'water', plan.style);
+    bridge(box, q, k === 'molten' || k === 'ditch' || k === 'poison' ? k : 'water', plan.style);
   }
   for (const q of sp.stones ?? []) {
     const k = sp.pits.find(p => p.x0 <= q.x0 + 0.1 && p.x1 >= q.x1 - 0.1 && p.z0 <= q.z0 + 0.1 && p.z1 >= q.z1 - 0.1)?.kind;
-    steppingStone(box, q, k === 'molten' || k === 'ditch' ? k : 'water', plan.style);
+    steppingStone(box, q, k === 'molten' || k === 'ditch' || k === 'poison' ? k : 'water', plan.style);
   }
   for (const q of sp.platforms ?? []) platform(box, q, sp, plan.style);
   for (const q of sp.ramps ?? []) ramp(box, q, plan.style);
@@ -190,6 +190,18 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect) {
     rim(-8, -2, 0, PAL.stoneW);
   } else if (kind === 'molten') {
     castPit(c, p, room);
+  } else if (kind === 'poison') {
+    // Toxic emerald-jade bubbling swamp mire (北二 · 毒雾药坞 exclusive terrain pit!)
+    box(X0, -13, Z0, X1, -13, Z1, 0x0b1c12);
+    rim(-12, -2, 0, 0x22362a); rim(-12, -2, 1, 0x1b2c22);
+    rim(-1, -1, 0, 0x425648); rim(-1, -1, 1, 0x2e4236);
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(p.x1 - p.x0 - 2 * CELL, p.z1 - p.z0 - 2 * CELL),
+      new THREE.MeshLambertMaterial({ color: 0x28984c, emissive: 0x165a2a, transparent: true, opacity: 0.92 }),
+    );
+    m.rotation.x = -Math.PI / 2; m.position.set((p.x0 + p.x1) / 2, -0.46, (p.z0 + p.z1) / 2); m.renderOrder = 2; c.add(m);
+    box(X0 + 2, -7, Z0 + 2, X1 - 2, -7, Z0 + 2, 0x62dc78);
+    c.ambient({ kind: 'dust', color: 0x64e27a, rate: 2.2, area: p, y: [-0.35, 0.9] });
   } else if (kind === 'water') {
     // a dressed-stone kerb two cells wide at floor level (light outer course, a darker inner one), the stone wall going down inside it to
     // the water 0.56 m below the floor (the camera sees the far side's wall above the water: the drop), a near-black bed under the water
@@ -217,10 +229,17 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect) {
 
 /** a bridge across a pit: a plank deck on two beams (a rail each side, posts at the ends) for the water; a stone slab bridge with a kerb
  *  for a gully; the planks run across the way */
-function bridge(box: B, q: Rect, kind: 'water' | 'ditch' | 'molten', st: WallStyle) {
+function bridge(box: B, q: Rect, kind: 'water' | 'ditch' | 'molten' | 'poison', st: WallStyle) {
   const X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0) - 1, Z1 = M(q.z1);
   const alongZ = q.z1 - q.z0 >= q.x1 - q.x0;
-  if (kind === 'molten') {
+  if (kind === 'poison') {
+    // Elevated dark bamboo & moss-timber catwalk spanning toxic emerald mire
+    box(X0, -2, Z0, X1, -1, Z1, 0x2c3424);
+    box(X0, 0, Z0, X1, 0, Z1, 0x5c6648);
+    if (alongZ) for (let x = X0 + 3; x < X1 - 1; x += 4) box(x, 0, Z0, x, 0, Z1, 0x3f4832);
+    else for (let z = Z0 + 3; z < Z1 - 1; z += 4) box(X0, 0, z, X1, 0, z, 0x3f4832);
+    for (const x of alongZ ? [X0, X1] : []) { box(x, 1, Z0, x, 1, Z1, 0x727e58); for (const z of [Z0, Z1]) box(x, 0, z, x, 7, z, 0x2c3424); }
+  } else if (kind === 'molten') {
     box(X0, -6, Z0, X1, -2, Z1, 0x944a2c);
     box(X0, -2, Z0, X1, 0, Z1, LY.stoneDD);
     for (let z = Z0; z <= Z1; z += 30)
@@ -253,12 +272,18 @@ function bridge(box: B, q: Rect, kind: 'water' | 'ditch' | 'molten', st: WallSty
 }
 
 /** Stepping-stone pier (跳石墩) rising cleanly from water/gully/molten pit up to y = 0: notched ashlar masonry or timber pile cap */
-function steppingStone(box: B, q: Rect, kind: 'water' | 'ditch' | 'molten', st: WallStyle) {
+function steppingStone(box: B, q: Rect, kind: 'water' | 'ditch' | 'molten' | 'poison', st: WallStyle) {
   const cx = Math.round(M((q.x0 + q.x1) / 2)), cz = Math.round(M((q.z0 + q.z1) / 2));
   const h = 10; // 20 × 20 cells = 1.40 m × 1.40 m square pier surrounded by visible water/gully moat
   const bot = kind === 'ditch' ? -20 : -13;
   const timber = kind === 'water' && (st === 'rail' || st === 'stockade');
-  if (kind === 'molten') {
+  if (kind === 'poison') {
+    box(cx - h + 1, bot, cz - h, cx + h - 1, -2, cz + h, 0x25362a);
+    box(cx - h, bot, cz - h + 1, cx + h, -2, cz + h - 1, 0x25362a);
+    box(cx - h, -7, cz - h + 1, cx + h, -7, cz + h - 1, 0x58ce6e);
+    box(cx - h + 1, -1, cz - h, cx + h - 1, 0, cz + h, 0x45584a);
+    box(cx - h + 2, 0, cz - h + 2, cx + h - 2, 0, cz + h - 2, 0x627866);
+  } else if (kind === 'molten') {
     box(cx - h + 1, -10, cz - h, cx + h - 1, -3, cz + h, 0x944a2c);
     box(cx - h, -10, cz - h + 1, cx + h, -3, cz + h - 1, 0x944a2c);
     box(cx - h + 1, -2, cz - h, cx + h - 1, 0, cz + h, LY.stoneDD);

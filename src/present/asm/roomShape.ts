@@ -10,8 +10,8 @@ import type { Layout, Rect } from './types';
 import type { CoverKind } from './arena';
 
 export type ShapeId = 'square' | 'ell' | 'cloister' | 'neck' | 'bridge' | 'pond' | 'map';
-/** water / a gully; 'flood' = water over a sunken causeway (a sluice drains it — LEVEL_DESIGN 开闸) */
-export type PitKind = 'water' | 'ditch' | 'flood' | 'molten';
+/** water / a gully; 'flood' = water over a sunken causeway (a sluice drains it — LEVEL_DESIGN 开闸); 'poison' = toxic emerald valley mire */
+export type PitKind = 'water' | 'ditch' | 'flood' | 'molten' | 'poison';
 /** Elevated 3D voxel terrace / battlement height (16 stage cells × 7 cm = 1.12 m). */
 export const PLAT_H = 1.12;
 /** Climb direction of a stepped stone/wood ramp ('n' = climbs toward -z, 's' = +z, 'e' = +x, 'w' = -x). */
@@ -187,7 +187,7 @@ export class FloorGrid {
       if (sp.fixed?.closed.some(q => inR(q, x, z))) { this.c[k] = OUT; continue; }
       if (sp.bridges.some(q => inR(q, x, z)) || inStone(x, z)) { this.c[k] = FLOOR; continue; }
       const p = sp.pits.find(q => inR(q, x, z));
-      if (p) { this.c[k] = PIT; this.pitTypes[k] = p.kind === 'ditch' ? 0 : p.kind === 'molten' ? 2 : 1; continue; }
+      if (p) { this.c[k] = PIT; this.pitTypes[k] = p.kind === 'ditch' ? 0 : p.kind === 'molten' ? 2 : p.kind === 'poison' ? 3 : 1; continue; }
       this.c[k] = sp.solid.some(q => inR(q, x, z)) ? OUT : FLOOR;
     }
   }
@@ -245,7 +245,7 @@ export class FloorGrid {
   /** what is under (x, z) if it is a pit */
   pitAt(x: number, z: number): PitKind | null {
     const i = this.ix(x), j = this.iz(z); if (this.kind(i, j) !== PIT) return null;
-    return (['ditch', 'water', 'molten'] as const)[this.pitTypes[j * this.nx + i]];
+    return (['ditch', 'water', 'molten', 'poison'] as const)[this.pitTypes[j * this.nx + i]];
   }
   /** (x, z) and everything within pad of it is floor on a uniform elevation tier (never straddling a sheer cliff) */
   clear(x: number, z: number, pad: number) {

@@ -118,7 +118,8 @@ export const POISE_BREAK_MUL = 1.35;
 /** act-113 / act-122: ranged pressure roles that stagger cleanly on their own cadence instead of locking out melee */
 export const isRangedFoe = (f: { kind: string; role: string }) =>
   f.role === 'archer' || f.role === 'taoist' || f.role === 'ly_xbow' || f.role === 'ly_torch' || f.role === 'xp_needle' || f.role === 'xp_frost'
-  || f.kind === 'hj_jar' || f.kind === 'wl_xbow' || f.kind === 'wl_oil' || f.kind === 'cx_zhu';
+  || f.kind === 'hj_jar' || f.kind === 'wl_xbow' || f.kind === 'wl_oil' || f.kind === 'cx_zhu'
+  || f.kind === 'nr_blowdart' || f.kind === 'nr_lasso';
 
 type St = 'enter' | 'move' | 'windup' | 'strike' | 'recover' | 'stagger' | 'roar' | 'dead';
 export interface Foe {
@@ -670,6 +671,17 @@ export function bossGateFloor(f: Foe): number {
   } else if (f.kind === 'cx_boss') {
     if (f.phase === 1) return Math.floor(f.maxHp * 0.66);
     if (f.phase === 2) return Math.floor(f.maxHp * 0.33);
+  } else if (f.kind === 'nr1_boss') {
+    if (!f.mem.gate1) return Math.floor(f.maxHp * 0.60);
+  } else if (f.kind === 'nr2_boss') {
+    if (!f.mem.gate1) return Math.floor(f.maxHp * 0.65);
+    if (!f.mem.gate2) return Math.floor(f.maxHp * 0.30);
+  } else if (f.kind === 'nr3_boss') {
+    if (!f.mem.gate1) return Math.floor(f.maxHp * 0.62);
+    if (!f.mem.gate2) return Math.floor(f.maxHp * 0.30);
+  } else if (f.kind === 'nr4_boss') {
+    if (!f.mem.gate1) return Math.floor(f.maxHp * 0.66);
+    if (!f.mem.gate2) return Math.floor(f.maxHp * 0.33);
   }
   return 0;
 }

@@ -26,6 +26,8 @@ export const DUWU_BONDS: Line[][] = [1, 2, 3, 4].map(n => pick(`duwu_bond_${n}`,
 export const DUWU_MISSING: Line[] = pick('duwu_missing', []);
 export const NORTH_CLUE_1: Line[] = pick('north_clue_1', []);
 export const NORTH_CLUE_2: Line[] = pick('north_clue_2', []);
+export const NORTH_GEN_3: Line[] = pick('north_gen_3', []);
+export const NORTH_GEN_4: Line[] = pick('north_gen_4', []);
 export const DUWU_DIE_NORTH: Line[] = pick('duwu_die_north', pick('duwu_die', []));
 export const DUWU_DIE: Line[] = DUWU_DIE_NORTH;
 export const NORTH_BEFORE: Line[][] = [1, 2, 3, 4].map(n => pick(`north_before_${n}`, []));
