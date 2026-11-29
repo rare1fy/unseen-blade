@@ -3391,5 +3391,18 @@
   "Tab / Q E 切页 · 点击直接锻造 · Esc 返回": "Tab / Q E Switch Tab · Click to Forge · Esc Back",
   "Tab / Q E 切页 · 点选右侧按钮或 Enter 锻造 · Esc 返回": "Tab / Q E Switch · Click Forge or Enter · Esc Back",
   "WASD": "WASD",
-  "WASD 走 · {0} 斩（按住蓄力）· {1} 跳 · {2} 冲刺 · {3} 飞镖": "WASD Move / {0} Slash (hold to charge) / {1} Jump / {2} Dash / {3} Dart"
+  "WASD 走 · {0} 斩（按住蓄力）· {1} 跳 · {2} 冲刺 · {3} 飞镖": "WASD Move / {0} Slash (hold to charge) / {1} Jump / {2} Dash / {3} Dart",
+  "{0}击飞轰木栅": "{0}Launch into barricade",
+  "{0}飞镖断绳": "{0}Dart the rope",
+  "{0}连击开闸 ({1}/{2})": "{0}Strike wheel ({1}/{2})",
+  "按序敲铃 ({0}/{1})": "Ring in order ({0}/{1})",
+  "踩亮压板 ({0}/{1})": "Step on plate ({0}/{1})",
+  "火油引爆": "Ignite with oil jar",
+  "机关门 · 压板 {0}/{1}": "Gate · Plates {0}/{1}",
+  "空心暗墙 ({0}/3)": "Hollow wall ({0}/3)",
+  "墙有异响 · 挥刀试探": "Hollow draft · Strike wall",
+  "顺序不对 · 重新听音": "Wrong order · Listen again",
+  "速踏另一块 ({0}/{1})": "Step on other plate ({0}/{1})",
+  "听音序敲铃 ({0}/{1})": "Ring bells in order ({0}/{1})",
+  "斩断压板": "Topple onto plate"
 }

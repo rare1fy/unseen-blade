@@ -248,14 +248,14 @@ describe('drawn rooms', () => {
     p.update(0.1, hero, false, { foes: [foe], heroHeight: 0 });
     expect(atGate()).toBe(OUT);
 
-    // If the player takes > 3.0s before reaching the second plate, the first plate's grace expires and gate stays shut
+    // If the player takes > 4.5s before reaching the second plate, the first plate's grace expires and gate stays shut
     hero.set(lowPlate.x + 3, 0, lowPlate.z);
-    p.update(3.1, hero, false, { foes: [foe], heroHeight: 0 });
+    p.update(4.6, hero, false, { foes: [foe], heroHeight: 0 });
     hero.set(highPlate.x, PLAT_H, highPlate.z);
     p.update(0.1, hero, false, { foes: [foe], heroHeight: 0 });
     expect(atGate()).toBe(OUT);
 
-    // Pin the lower plate with a fallen pillar (or step within 3s grace) + step on the elevated plate -> gate opens AND latches permanently!
+    // Pin the lower plate with a fallen pillar (or step within 4.5s grace) + step on the elevated plate -> gate opens AND latches permanently!
     const pillars: Array<[number, number, number, number]> = [[lowPlate.x, lowPlate.z + 2.5, lowPlate.x, lowPlate.z - 1.2]];
     hero.set(highPlate.x, PLAT_H, highPlate.z);
     p.update(0.1, hero, false, { foes: [foe], heroHeight: 0, pillars });
@@ -269,11 +269,11 @@ describe('drawn rooms', () => {
     expect(g.open || g.t >= 0).toBe(true);
     p.dispose();
   });
-  it('needs four blows within three seconds, then drains the causeway in 1.5 seconds', () => {
+  it('needs three blows within six seconds, then drains the causeway in 1.5 seconds', () => {
     const p = piecesFor('fallen_hall'), [wheel] = p.wheels, hero = new THREE.Vector3(wheel.x - 1, 0, wheel.z);
     const hit = () => p.strike({ k: 'arc', x: hero.x, z: hero.z, yaw: Math.PI / 2, range: 1.2, half: 0.5 });
-    hit(); p.update(3.1, hero, true);
-    for (let i = 0; i < 3; i++) { hit(); p.update(0.3, hero, true); }
+    hit(); p.update(6.1, hero, true);
+    for (let i = 0; i < 2; i++) { hit(); p.update(0.3, hero, true); }
     expect(wheel.drain).toBe(-1); hit(); p.update(1.49, hero, true);
     for (const { water } of wheel.paths) {
       expect(p.grid.at(water.position.x, water.position.z)).toBe(PIT);
@@ -390,13 +390,13 @@ describe('drawn rooms', () => {
       const fights = ROOM_MAPS.filter(m => m.kind === 'fight' && r.locales.includes(m.locale));
       expect(fights.length, r.id).toBeGreaterThanOrEqual(8);
     }
-    // Verify cx_garden sluice wheel 4-pip gauge & center lotus reward reachability
+    // Verify cx_garden sluice wheel 3-pip gauge & center lotus reward reachability
     const g = piecesFor('cx_garden'), [sx, sz] = g.sp.enter, hero = new THREE.Vector3(sx, 0, sz);
     const [wheel] = g.wheels, [prize] = g.rewards;
-    expect(wheel.pips).toHaveLength(4);
+    expect(wheel.pips).toHaveLength(3);
     expect(g.grid.reach(sx, sz).has(cellOf(g.grid, prize.x, prize.z))).toBe(false);
     hero.set(wheel.x - 0.8, 0, wheel.z);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       g.strike({ k: 'arc', x: hero.x, z: hero.z, yaw: Math.PI / 2, range: 1.4, half: 0.6 });
       g.update(0.2, hero, true);
     }
@@ -458,7 +458,7 @@ describe('drawn rooms', () => {
     const [mw] = mill.wheels;
     const sluicePrize = mill.rewards.slice().sort((a, b) => Math.hypot(a.x - mw.x, a.z - mw.z) - Math.hypot(b.x - mw.x, b.z - mw.z))[0];
     expect(mill.grid.reach(msx, msz).has(cellOf(mill.grid, sluicePrize.x, sluicePrize.z))).toBe(false);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       mill.hitByDart(new THREE.Vector3(mw.x - 2, mw.baseY + 0.9, mw.z), new THREE.Vector3(mw.x + 1, mw.baseY + 0.9, mw.z));
       mill.update(0.2, new THREE.Vector3(msx, 0, msz), true);
     }
@@ -467,8 +467,9 @@ describe('drawn rooms', () => {
     mill.dispose();
   });
 
-  it('maintains varied map sizes, balanced Z-axis ratio, dual-height terraces, and merged wide staircases', () => {
+  it('keeps all boss arenas pure flat, trims Z-axis terraces to <=25% compact edge shelves, and preserves voxel integrity', () => {
     const fights = ROOM_MAPS.filter(m => m.kind === 'fight');
+    const bosses = ROOM_MAPS.filter(m => m.kind === 'boss');
     const widths = fights.map(m => m.rows[0].length);
     const heights = fights.map(m => m.rows.length);
     // Size diversity: must span compact S-tier (<=15) through expansive W/L/XL (>=22) while staying safely within voxel key bounds (<=24)
@@ -479,37 +480,38 @@ describe('drawn rooms', () => {
     expect(Math.max(...heights)).toBeGreaterThanOrEqual(22);
     expect(Math.max(...heights)).toBeLessThanOrEqual(23);
 
-    // Balanced Z-axis: not every room forces platforms — must include flat rooms, single-tier architectural terraces, AND multi-tier rooms
+    // act-202: ALL boss arenas must be 100% flat (0 elevated platforms) so boss fights stay crisp and unobstructed
+    for (const m of bosses) {
+      mapStage(m);
+      const sp = mapShape(m);
+      const g = new FloorGrid(sp);
+      expect(sp.platforms?.length ?? 0, `${m.id} boss must have 0 platforms`).toBe(0);
+      if (sp.fixed?.boss) {
+        const [bx, bz] = sp.fixed.boss;
+        expect(g.groundAt(bx, bz), `${m.id} boss ground flat`).toBe(0);
+      }
+    }
+
+    // act-202: Restrained Z-axis across fight rooms (~20% compact single-tier edge terraces, >=75% pure flat, 0 multi-tier slabs, <=8 platform cells per room)
     let flat = 0, singleTier = 0, multiTier = 0;
     for (const m of fights) {
       mapStage(m);
       const sp = mapShape(m);
       const hasLow = !!sp.platforms?.some(p => (p.h ?? PLAT_H) <= LOW_PLAT_H + 0.05);
       const hasHigh = !!sp.platforms?.some(p => (p.h ?? PLAT_H) > LOW_PLAT_H + 0.05);
+      const platCells = m.rows.reduce((s, r) => s + [...r].filter(ch => ch === '+' || ch === '^').length, 0);
+      expect(platCells, `${m.id} compact terrace cap`).toBeLessThanOrEqual(8);
       if (!hasLow && !hasHigh) flat++;
       else if (hasLow && hasHigh) multiTier++;
       else singleTier++;
     }
-    expect(flat).toBeGreaterThanOrEqual(10);
-    expect(singleTier).toBeGreaterThanOrEqual(14);
-    expect(multiTier).toBeGreaterThanOrEqual(8);
+    expect(flat).toBeGreaterThanOrEqual(Math.ceil(fights.length * 0.75));
+    expect(singleTier).toBeGreaterThanOrEqual(8);
+    expect(singleTier).toBeLessThanOrEqual(14);
+    expect(multiTier).toBe(0);
 
-    // Verify dual-height groundAt + merged grand stairs on Cangdaoge (cx_hall) & Fallen Hall (fallen_hall)
-    for (const id of ['fallen_hall', 'cx_hall', 'baimen', 'wl_flagship', 'mint']) {
-      const m = MAP_BY_ID[id]; mapStage(m);
-      const sp = mapShape(m);
-      const g = new FloorGrid(sp);
-      expect(sp.platforms?.some(p => Math.abs((p.h ?? PLAT_H) - LOW_PLAT_H) < 0.05), `${id} low terrace`).toBe(true);
-      expect(sp.platforms?.some(p => Math.abs((p.h ?? PLAT_H) - PLAT_H) < 0.05), `${id} high terrace`).toBe(true);
-      expect(sp.ramps?.some(r => Math.max(r.x1 - r.x0, r.z1 - r.z0) >= MAP_CELL * 2 - 0.05), `${id} merged grand stair`).toBe(true);
-      if (sp.fixed?.boss) {
-        const [bx, bz] = sp.fixed.boss;
-        expect(g.groundAt(bx, bz)).toBeGreaterThan(0.5);
-      }
-    }
-
-    // Voxel integrity & coordinate-bounds audit across all 5 regional styles, all 4 bosses, and largest W/L/XL maps
-    for (const id of ['hj_market', 'courtyards', 'fallen_hall', 'palace_road', 'mint', 'baimen', 'xp_bellwall', 'wl_chains', 'wl_flagship', 'cx_vault_wing', 'cx_lotus', 'cx_hall']) {
+    // Voxel integrity & coordinate-bounds audit across all 5 regional styles, all bosses, and largest W/L/XL maps
+    for (const id of ['hj_market', 'courtyards', 'fallen_hall', 'palace_road', 'mint', 'baimen', 'xp_bellwall', 'wl_chains', 'wl_flagship', 'cx_vault_wing', 'cx_lotus', 'cx_hall', 'nr2_alchemy_terrace', 'nr4_hangu_wall']) {
       const m = MAP_BY_ID[id]; mapStage(m);
       const sp = mapShape(m);
       const layout = withExits(stageLayout(LAYOUTS.axis), ['back'], sp.fixed);

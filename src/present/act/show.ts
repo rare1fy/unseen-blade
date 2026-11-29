@@ -109,7 +109,7 @@ const PIT_SPEED = 1.2;
 import { pickSpec } from '../asm/pick';
 import { exitInfo, withExits, type ExitId, type ExitInfo } from '../asm/exits';
 import { MAP_BY_ID, mapShape, mapStage, pickMap } from '../asm/roomMaps';
-import { RoomPieces } from './puzzles';
+import { RoomPieces, WHEEL_HITS } from './puzzles';
 import type { Layout, Spec, Report } from '../asm/types';
 import { wipeTransit, WIPE } from '../scenes/transWipe';
 import type { RouteOpt } from '../../core/v2/ronin/chapter';
@@ -490,6 +490,9 @@ export class ActShow {
   region = 0; private bosses = 0; private baseFoe = { hp: 1, dmg: 1, aggression: 0.85, calm: 1.3, attackers: 1 }; private regionIn = false;
   /** act-19: the floor's cover and props (collision), the breakable props, the room's walls / gates / cover plan */
   private lightningT = 6;
+  /** act-202: backup oil-jar respawn timers (keyed by authored spot) & one-shot bell-gate proximity replay tracker */
+  private oilRespawn = new Map<string, number>();
+  private bellGateReplay = new WeakSet<object>();
   /** act-20 meta: what the hideout's upgrades give this run; the run's tally for the trip home */
   private mods: RunMods = { dmgMul: 1, critBonus: 0, dartBonus: 0, startCoins: 0, hpBonus: 0, deathDefy: 0, startIntent: 0, windupMul: 1, startManual: false, poiseHeal: 0, firstStrikeBonus: 0, styleBonus: 0, dashCdMul: 1, counterBonus: 0, markedDmgBonus: 0, poiseDmgMul: 1, rareOddsBonus: 0, interestRate: 0 };
   /** act-169: rewarded ad modal, per-run revive & divination trackers, and hideout 3D extras */
@@ -4482,6 +4485,7 @@ export class ActShow {
       else { this.gates = new Gates(this.stage.root); yield* this.gates.buildSteps(this.arena); }
       // 11-18 定死的屋子: the moving pieces, and the floor's pieces fought in turn (S's first, then on through its doors)
       this.pieces = null; this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
+      this.oilRespawn.clear(); this.bellGateReplay = new WeakSet();
       yield;
       const fsh = this.arena.shape;
       if (fsh?.fixed && this.grid) {
@@ -10059,6 +10063,27 @@ export class ActShow {
       const pillars = this.pieces.plates.length && this.props ? this.props.fallenPillars() : [];
       const frame = { foes: bodies, heroRadius: this.hero.r, heroHeight: this.hero.y, waitZone: this.waitZone, pillars };
       for (const e of this.pieces.update(dt, this.hero.pos, calm, frame)) if (e.k === 'reward') void this.reward(e.tier);
+      // act-202: backup oil-jar respawn (3.5s) while any barricade X stays sealed so early detonation never soft-locks the puzzle
+      if (this.props && this.pieces.pieces.some(p => p.kind === 'barricade' && !p.open && p.t < 0)) {
+        const spots = this.pieces.sp.fixed?.props;
+        if (spots) {
+          for (const sp of spots) {
+            if (sp.kind !== 'oil') continue;
+            const key = `${sp.x.toFixed(2)},${sp.z.toFixed(2)}`;
+            if (this.props.hasOilNear(sp.x, sp.z, 4.0)) { this.oilRespawn.delete(key); continue; }
+            const distHero = Math.hypot(this.hero.pos.x - sp.x, this.hero.pos.z - sp.z);
+            const t = (this.oilRespawn.get(key) ?? 0) + dt;
+            if (t >= 3.5 && distHero > 1.15) {
+              this.oilRespawn.delete(key);
+              this.props.spawnOil(sp.x, sp.z);
+            } else {
+              this.oilRespawn.set(key, t);
+            }
+          }
+        }
+      } else if (this.oilRespawn.size) {
+        this.oilRespawn.clear();
+      }
       // 11-18 定死的屋子: she walked into the next piece of the floor — its wave
       if (this.waitZone >= 0 && this.phase === 'fight' && this.pieces.zoneAt(this.hero.pos.x, this.hero.pos.z) === this.waitZone) { this.waitZone = -1; after(0.35, () => { if (this.phase === 'fight') this.spawnWave(); }); }
     }
@@ -10214,6 +10239,178 @@ export class ActShow {
           x: pt.x, y: pt.y, minY: minPlateY, visible: pt.z < 1,
         });
       });
+    }
+    // act-202: Restrained, device-adaptive, out-of-combat puzzle prompts (0 clutter during combat; max 1 focused puzzle nearby + fleeting ①②③ bell demo)
+    this.worldPlates.hidePrefix('pz.');
+    if (this.pieces && worldUiClear && !this.stationNear && !this.merchantNear && !this.roadDuwuNear) {
+      const pieces = this.pieces;
+      const touchUi = isTouchLayout();
+      const keyTag = (a: 'attack' | 'special') => touchUi ? '' : PAD.device === 'pad' ? `[${actPad(a)}] ` : `[${actKey(a)}] `;
+      const atkKey = keyTag('attack');
+      const dartKey = keyTag('special');
+      const bothKey = touchUi ? '' : PAD.device === 'pad'
+        ? `[${actPad('attack')}/${actPad('special')}] `
+        : `[${actKey('attack')}/${actKey('special')}] `;
+
+      const onScreen = (pt: { x: number; y: number; z: number }) =>
+        pt.z < 1 && pt.x > 24 && pt.x < this.L.w - 24 && pt.y > minPlateY && pt.y < this.L.h - 48;
+
+      // Fleeting ① / ② / ③ numeral above the bell currently chiming its sequence demo, plus ✓ on already-solved bells (only when bell is on-screen)
+      if (pieces.bells.length) {
+        if (pieces.seqShowIdx >= 0 && pieces.seqShowNum >= 1 && pieces.seqShowNum <= 3) {
+          const b = pieces.bells[pieces.seqShowIdx];
+          if (b) {
+            const pt = worldToUi(V3(b.x, b.baseY + 2.55, b.z));
+            if (onScreen(pt)) {
+              const numSym = pieces.seqShowNum === 1 ? '①' : pieces.seqShowNum === 2 ? '②' : '③';
+              this.worldPlates.setTag('pz.bell.demo', {
+                text: numSym, icon: 'star', color: '#fff2b0', accent: '#f0b840',
+                x: pt.x, y: pt.y, minY: minPlateY, visible: true,
+              });
+            }
+          }
+        }
+        const bp = pieces.bellProgress();
+        if (bp.got > 0 && bp.got < bp.total) {
+          pieces.bells.forEach((b, idx) => {
+            if (!pieces.isBellSolved(idx)) return;
+            const pt = worldToUi(V3(b.x, b.baseY + 2.45, b.z));
+            if (onScreen(pt)) {
+              this.worldPlates.setTag('pz.bell.ok.' + idx, {
+                text: '✓', color: '#c4ffd6', accent: '#4ec680',
+                x: pt.x, y: pt.y, minY: minPlateY, visible: true,
+              });
+            }
+          });
+        }
+      }
+
+      type PzCand = { score: number; x: number; y: number; z: number; text: string; icon: MiniIcon; color: string; accent: string; pillarHint?: { x: number; y: number; z: number } };
+      let best: PzCand | null = null;
+      const consider = (c: PzCand) => { if (!best || c.score < best.score) best = c; };
+      const gy = (x: number, z: number) => this.grid ? this.grid.groundAt(x, z) : 0;
+
+      // 1. Sealed barricades & nearby oil jars
+      const sealedBars = pieces.pieces.filter(p => p.kind === 'barricade' && !p.open && p.t < 0);
+      for (const p of sealedBars) {
+        const bx = (p.rect.x0 + p.rect.x1) * 0.5, bz = (p.rect.z0 + p.rect.z1) * 0.5;
+        const d = Math.hypot(bx - h.pos.x, bz - h.pos.z);
+        if (d <= 4.5) {
+          consider({ score: d, x: bx, y: gy(bx, bz) + 2.05, z: bz, text: '火油引爆', icon: 'fire', color: '#ffd699', accent: '#ff8a2a' });
+        }
+      }
+      if (sealedBars.length && this.props) {
+        for (const oil of this.props.liveOils()) {
+          const dHero = Math.hypot(oil.x - h.pos.x, oil.z - h.pos.z);
+          if (dHero > 3.8) continue;
+          const nearBar = sealedBars.some(p => Math.hypot((p.rect.x0 + p.rect.x1) * 0.5 - oil.x, (p.rect.z0 + p.rect.z1) * 0.5 - oil.z) <= 11.5);
+          if (nearBar) {
+            consider({ score: dHero - 0.35, x: oil.x, y: gy(oil.x, oil.z) + 1.55, z: oil.z, text: msg`${atkKey}击飞轰木栅`, icon: 'fire', color: '#ffd699', accent: '#ff8a2a' });
+          }
+        }
+      }
+
+      // 2. Raised drawbridge & far-shore rope post
+      for (const dr of pieces.drops) {
+        if (dr.down || dr.t >= 0) continue;
+        const dPost = Math.hypot(dr.post[0] - h.pos.x, dr.post[1] - h.pos.z);
+        const cx = (dr.rect.x0 + dr.rect.x1) * 0.5, cz = (dr.rect.z0 + dr.rect.z1) * 0.5;
+        const dBridge = Math.hypot(cx - h.pos.x, cz - h.pos.z);
+        if (dPost <= 9.5 || dBridge <= 4.8) {
+          consider({ score: Math.min(dPost * 0.65, dBridge), x: dr.post[0], y: dr.postY + 2.0, z: dr.post[1], text: msg`${dartKey}飞镖断绳`, icon: 'dart', color: '#c6f0ff', accent: '#5cc8f2' });
+        }
+      }
+
+      // 3. Sluice wheel
+      for (const w of pieces.wheels) {
+        if (w.drain >= 0) continue;
+        const d = Math.hypot(w.x - h.pos.x, w.z - h.pos.z);
+        if (d <= 4.2) {
+          const hits = pieces.wheelHits(w);
+          consider({ score: d, x: w.x, y: w.baseY + 2.1, z: w.z, text: msg`${bothKey}连击开闸 (${hits}/${WHEEL_HITS})`, icon: 'blade', color: '#c6f0ff', accent: '#5cc8f2' });
+        }
+      }
+
+      // 4. Locked gates (plate-linked vs bell-linked)
+      for (const g of pieces.pieces) {
+        if (g.kind !== 'gate' || g.open || g.t >= 0) continue;
+        const gx = (g.rect.x0 + g.rect.x1) * 0.5, gz = (g.rect.z0 + g.rect.z1) * 0.5;
+        const d = Math.hypot(gx - h.pos.x, gz - h.pos.z);
+        if (d > 4.5) continue;
+        if (pieces.isPlateGate(g)) {
+          const linked = pieces.plates.filter(p => p.gate === g);
+          const lit = linked.filter(p => p.down || p.grace > 0).length;
+          consider({ score: d, x: gx, y: gy(gx, gz) + 2.2, z: gz, text: msg`机关门 · 压板 ${lit}/${linked.length}`, icon: 'lock', color: '#b8f6e4', accent: '#58caa8' });
+        } else if (pieces.bells.length) {
+          if (!this.bellGateReplay.has(g)) { this.bellGateReplay.add(g); pieces.replayBellsNow(); }
+          const bp = pieces.bellProgress();
+          consider({ score: d, x: gx, y: gy(gx, gz) + 2.2, z: gz, text: msg`听音序敲铃 (${bp.got}/${bp.total})`, icon: 'lock', color: '#ffe8a6', accent: '#e0b04c' });
+        }
+      }
+
+      // 5. Pressure plates (+ optional companion hint on nearby toppleable pillar)
+      for (const pl of pieces.plates) {
+        if (pl.gate.latched || pl.gate.open || pl.gate.t >= 0) continue;
+        const d = Math.hypot(pl.x - h.pos.x, pl.z - h.pos.z);
+        if (d > 3.6) continue;
+        const linked = pieces.plates.filter(p => p.gate === pl.gate);
+        const lit = linked.filter(p => p.down || p.grace > 0).length;
+        const text = lit === 0 ? msg`踩亮压板 (${lit}/${linked.length})` : msg`速踏另一块 (${lit}/${linked.length})`;
+        let pillarHint: { x: number; y: number; z: number } | undefined;
+        if (!pl.down && this.props) {
+          let bestPilDist = 3.2;
+          for (const pil of this.props.intactPillars()) {
+            const dp = Math.hypot(pil.x - pl.x, pil.z - pl.z);
+            if (dp < bestPilDist) { bestPilDist = dp; pillarHint = { x: pil.x, y: gy(pil.x, pil.z) + 2.2, z: pil.z }; }
+          }
+        }
+        consider({ score: d, x: pl.x, y: pl.baseY + 1.45, z: pl.z, text, icon: 'star', color: '#b8f6e4', accent: '#58caa8', pillarHint });
+      }
+
+      // 6. Unsolved three-tone bells
+      if (pieces.bells.length) {
+        const bp = pieces.bellProgress();
+        if (bp.got < bp.total) {
+          pieces.bells.forEach((b, idx) => {
+            if (pieces.isBellSolved(idx)) return;
+            const d = Math.hypot(b.x - h.pos.x, b.z - h.pos.z);
+            if (d > 3.8) return;
+            const text = pieces.bellWrongT > 0 ? '顺序不对 · 重新听音' : msg`按序敲铃 (${bp.got}/${bp.total})`;
+            consider({ score: d, x: b.x, y: b.baseY + 2.25, z: b.z, text, icon: 'star', color: pieces.bellWrongT > 0 ? '#ffb4a0' : '#ffe8a6', accent: pieces.bellWrongT > 0 ? '#d8563c' : '#e0b04c' });
+          });
+        }
+      }
+
+      // 7. Unbroken hollow walls (very close listening range)
+      for (const p of pieces.pieces) {
+        if (p.kind !== 'hollow' || p.open || p.t >= 0) continue;
+        const hx = (p.rect.x0 + p.rect.x1) * 0.5, hz = (p.rect.z0 + p.rect.z1) * 0.5;
+        const d = Math.hypot(hx - h.pos.x, hz - h.pos.z);
+        if (d <= 3.0) {
+          const text = p.hits === 0 ? '墙有异响 · 挥刀试探' : msg`空心暗墙 (${p.hits}/3)`;
+          consider({ score: d + 0.3, x: hx, y: gy(hx, hz) + 1.95, z: hz, text, icon: 'blade', color: '#eaf0f8', accent: '#a4b8d0' });
+        }
+      }
+
+      if (best) {
+        const b = best as PzCand;
+        const pt = worldToUi(V3(b.x, b.y, b.z));
+        if (onScreen(pt)) {
+          this.worldPlates.setTag('pz.main', {
+            text: b.text, icon: b.icon, color: b.color, accent: b.accent,
+            x: pt.x, y: pt.y, minY: minPlateY, visible: true,
+          });
+        }
+        if (b.pillarHint) {
+          const pp = worldToUi(V3(b.pillarHint.x, b.pillarHint.y, b.pillarHint.z));
+          if (onScreen(pp)) {
+            this.worldPlates.setTag('pz.pillar', {
+              text: '斩断压板', icon: 'blade', color: '#ffe6b0', accent: '#d89a44',
+              x: pp.x, y: pp.y, minY: minPlateY, visible: true,
+            });
+          }
+        }
+      }
     }
     // doors: the boards rise + wuxia-flavored title + plain-language payoff subtitle cleanly above open exit gates
     this.worldPlates.hidePrefix('door.');

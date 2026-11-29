@@ -143,7 +143,9 @@ interface Causeway { rect: Rect; water: THREE.Mesh<THREE.PlaneGeometry, THREE.Me
 interface Wheel { x: number; z: number; baseY: number; rim: THREE.Mesh; pips: THREE.Mesh[]; paths: Causeway[]; blows: number[]; drain: number; bubbles: number; hint: number }
 type Body = { pos: THREE.Vector3; r: number };
 interface PuzzleFrame { foes?: readonly Body[]; heroRadius?: number; heroHeight?: number; waitZone?: number; pillars?: ReadonlyArray<[number, number, number, number]> }
-const PLATE_GRACE = 3.0;
+const PLATE_GRACE = 4.5;
+export const WHEEL_HITS = 3;
+const WHEEL_WIN = 6.0;
 export type PieceEvent = { k: 'reward'; i: number; x: number; z: number; tier: RewardTier } | { k: 'opened'; kind: PieceKind; rect: Rect } | { k: 'bridge'; rect: Rect };
 
 export class RoomPieces {
@@ -155,6 +157,9 @@ export class RoomPieces {
   /** the floor's zones with everything shut, as at the start (a door's cells are −1) */
   readonly zone0: Int16Array;
   private order: number[] = []; private got = 0; private seqT = -1; private seqDone = false; private bellsCalm = 0; private replayT = 0;
+  /** Live bell demonstration readout (which bell is currently chiming ①/②/③) + wrong-order feedback timer for HUD cues */
+  seqShowIdx = -1; seqShowNum = 0; seqShowT = 0; bellWrongT = 0;
+  private gateHintCd = 0;
   private t = 0; private events: PieceEvent[] = [];
   private cues: Cue[] = [];
   private trails: Trail[] = [];
@@ -565,9 +570,9 @@ export class RoomPieces {
     for (const p of parts) p.dispose();
     rim.position.set(x, baseY + 1.22, z + 0.33); rim.castShadow = true; this.root.add(rim);
     const pips: THREE.Mesh[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < WHEEL_HITS; i++) {
       const pip = new THREE.Mesh(PIP_GEO, new THREE.MeshBasicMaterial({ color: 0x3a464e, toneMapped: false }));
-      pip.position.set(x + (i - 1.5) * 0.28, baseY + 1.68, z - 0.14);
+      pip.position.set(x + (i - (WHEEL_HITS - 1) / 2) * 0.34, baseY + 1.68, z - 0.14);
       this.root.add(pip); pips.push(pip);
     }
     return { x, z, baseY, rim, pips, paths: [], blows: [], drain: -1, bubbles: 2, hint: 1 };
@@ -679,39 +684,84 @@ export class RoomPieces {
     for (const w of this.wheels) if (w.drain < 0) {
       const h = segDist2D(w.x, w.z);
       if (h.d <= 0.72 && h.y >= w.baseY - 0.1 && h.y <= w.baseY + 2.15) {
-        w.blows = w.blows.filter(t => this.t - t <= 3.5);
-        w.blows.push(this.t); w.rim.rotation.z += Math.PI / 8;
-        cue('clack', 0.75); fxRing(V3(w.x, w.baseY + 0.07, w.z), HINT, 1 + w.blows.length * 0.25);
-        if (w.blows.length >= 4) this.drain(w);
+        w.blows = w.blows.filter(t => this.t - t <= WHEEL_WIN);
+        w.blows.push(this.t); w.rim.rotation.z += Math.PI / 5;
+        cue('clack', 0.75); fxRing(V3(w.x, w.baseY + 0.07, w.z), HINT, 1 + w.blows.length * 0.3);
+        for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
+        if (w.blows.length >= WHEEL_HITS) this.drain(w);
         return true;
       }
     }
     return false;
   }
-  /** a blow of the hero's: rope posts, hollow walls, bells */
+  /** a blow of the hero's: rope posts, hollow walls, bells, wheels — plus causal light hints when striking a locked barricade/gate/drawbridge */
   strike(s: Strike) {
     const [sx, sz] = strikeAt(s);
     for (const w of this.wheels) if (w.drain < 0 && reaches(s, w.x, w.z, 0.55)) {
-      w.blows = w.blows.filter(t => this.t - t <= 3);
-      w.blows.push(this.t); w.rim.rotation.z += Math.PI / 8;
-      cue('clack', 0.65); fxRing(V3(w.x, 0.07, w.z), HINT, 1 + w.blows.length * 0.25);
-      if (w.blows.length >= 4) this.drain(w);
+      w.blows = w.blows.filter(t => this.t - t <= WHEEL_WIN);
+      w.blows.push(this.t); w.rim.rotation.z += Math.PI / 5;
+      cue('clack', 0.65); fxRing(V3(w.x, w.baseY + 0.07, w.z), HINT, 1 + w.blows.length * 0.3);
+      for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
+      if (w.blows.length >= WHEEL_HITS) this.drain(w);
     }
-    for (const d of this.drops) if (!d.down && d.t < 0 && reaches(s, d.post[0], d.post[1], 0.45)) this.cut(d);
-    for (const p of this.pieces) if (p.kind === 'hollow' && !p.open && p.t < 0) {
-      const [nx, nz] = nearest(p.rect, sx, sz); if (!reaches(s, nx, nz, 0.35)) continue;
-      p.hits++; p.hintT = 0.3;
-      if (p.seam) {
-        p.seam.scale.x = 1 + p.hits * 0.85;
-        (p.seam.material as THREE.MeshBasicMaterial).color.setHex(p.hits >= 2 ? GOOD : CUE_COL);
-        (p.seam.material as THREE.MeshBasicMaterial).opacity = 0.65 + p.hits * 0.15;
+    for (const d of this.drops) if (!d.down && d.t < 0) {
+      if (reaches(s, d.post[0], d.post[1], 0.45)) { this.cut(d); continue; }
+      // Striking the raised drawbridge itself pulses a clear cyan trail along the rope straight to the far-shore rope post!
+      const [nx, nz] = nearest(d.rect, sx, sz);
+      if (reaches(s, nx, nz, 0.55)) {
+        cue('clack', 0.45);
+        this.spawnTrail(nx, nz, d.post[0], d.post[1], CUE_COL);
       }
-      const at = V3(nx, 0.7, nz); fxChips(at, [COL.stone, COL.stoneD], 6 + p.hits * 3, { speed: 2 + p.hits * 0.6 }); fxRing(V3(nx, 0.06, nz), p.hits >= 2 ? GOOD : HINT, 1.6 + p.hits * 0.4, { life: 0.6 });
-      cue('hollow', 0.7 + p.hits * 0.1); p.g.position.x += (Math.random() - 0.5) * 0.04;
-      if (p.hits >= 3) this.openPiece(p);
+    }
+    for (const p of this.pieces) if (!p.open && p.t < 0) {
+      const [nx, nz] = nearest(p.rect, sx, sz);
+      if (p.kind === 'hollow') {
+        if (!reaches(s, nx, nz, 0.35)) continue;
+        p.hits++; p.hintT = 0.3;
+        if (p.seam) {
+          p.seam.scale.x = 1 + p.hits * 0.85;
+          (p.seam.material as THREE.MeshBasicMaterial).color.setHex(p.hits >= 2 ? GOOD : CUE_COL);
+          (p.seam.material as THREE.MeshBasicMaterial).opacity = 0.65 + p.hits * 0.15;
+        }
+        const at = V3(nx, 0.7, nz); fxChips(at, [COL.stone, COL.stoneD], 6 + p.hits * 3, { speed: 2 + p.hits * 0.6 }); fxRing(V3(nx, 0.06, nz), p.hits >= 2 ? GOOD : HINT, 1.6 + p.hits * 0.4, { life: 0.6 });
+        cue('hollow', 0.7 + p.hits * 0.1); p.g.position.x += (Math.random() - 0.5) * 0.04;
+        if (p.hits >= 3) this.openPiece(p);
+      } else if (p.kind === 'barricade' && reaches(s, nx, nz, 0.45)) {
+        // Slashing a wooden barricade gives tactile wood clack & shoots an amber trail toward the nearest authored oil jar!
+        cue('clack', 0.5); fxChips(V3(nx, 0.7, nz), [COL.wood, COL.woodD], 4, { speed: 2.2 });
+        const oils = this.sp.fixed?.props.filter(q => q.kind === 'oil') ?? [];
+        const near = oils.slice().sort((a, b) => Math.hypot(a.x - nx, a.z - nz) - Math.hypot(b.x - nx, b.z - nz))[0];
+        if (near && Math.hypot(near.x - nx, near.z - nz) <= 12) this.spawnTrail(nx, nz, near.x, near.z, BOMB_COL);
+      } else if (p.kind === 'gate' && reaches(s, nx, nz, 0.45)) {
+        cue('clack', 0.5);
+        this.pulseGateHint(p);
+      }
     }
     for (const b of this.bells) if (reaches(s, b.x, b.z, 0.5)) this.ring(b);
   }
+  /** Emit a crisp visual causal trail from a locked gate to its unsolved pressure plates (or replay bell order). */
+  pulseGateHint(g: Piece) {
+    if (g.open || g.t >= 0) return;
+    const linked = this.plates.filter(pl => pl.gate === g);
+    if (linked.length) {
+      for (const pl of linked) if (!pl.down && pl.grace <= 0) this.spawnTrail(g.g.position.x, g.g.position.z, pl.x, pl.z, PLATE_COL);
+    } else if (this.bells.length && this.got < this.order.length) {
+      this.replayBellsNow();
+    }
+  }
+  /** Gently replay the 3-bell sequence if idle & unsolved (called when approaching a bell gate or every 8s nearby). */
+  replayBellsNow() {
+    if (!this.bells.length || this.got >= this.order.length || this.seqT >= 0) return;
+    this.playOrder();
+  }
+  /** Current solved progress of the 3-bell puzzle (for concise world HUD tags). */
+  bellProgress() { return { got: this.got, total: this.order.length, playing: this.seqT >= 0, solved: this.got >= this.order.length }; }
+  /** Active hit count on a sluice wheel within the 6s combo window. */
+  wheelHits(w: Wheel) { return w.drain >= 0 ? WHEEL_HITS : w.blows.filter(t => this.t - t <= WHEEL_WIN).length; }
+  /** True if a bell at index idx has already been struck in order. */
+  isBellSolved(idx: number) { const pos = this.order.indexOf(idx); return pos >= 0 && pos < this.got; }
+  /** True if gate g is controlled by pressure plates (vs bells). */
+  isPlateGate(g: Piece) { return this.plateGates.includes(g); }
   /** an explosion (an oil jar): a barricade within its reach burns */
   boom(x: number, z: number, r: number) {
     for (const p of this.pieces) if (p.kind === 'barricade' && !p.open && p.t < 0) { const [nx, nz] = nearest(p.rect, x, z); if (Math.hypot(nx - x, nz - z) <= r + 0.4) this.openPiece(p); }
@@ -738,6 +788,8 @@ export class RoomPieces {
     const want = this.bells[this.order[this.got]];
     if (b === want) {
       this.got++;
+      this.bellWrongT = 0;
+      this.replayT = 8.0;
       if (this.got >= this.order.length) {
         for (const p of this.pieces) if (p.kind === 'gate' && !this.plateGates.includes(p)) {
           this.spawnTrail(b.x, b.z, p.g.position.x, p.g.position.z, GOOD);
@@ -745,10 +797,10 @@ export class RoomPieces {
         this.openBellGates();
       }
     }
-    else { this.got = 0; this.replayT = 1.6; after(0.38, () => { cue('bellWrong', 1); for (const q of this.bells) { q.swing = 1.4; fxRing(V3(q.x, q.baseY + 0.06, q.z), 0xff9a7a, 2.0, { life: 0.5 }); } }); }
+    else { this.got = 0; this.bellWrongT = 1.6; this.replayT = 1.7; after(0.38, () => { cue('bellWrong', 1); for (const q of this.bells) { q.swing = 1.4; fxRing(V3(q.x, q.baseY + 0.06, q.z), 0xff9a7a, 2.0, { life: 0.5 }); } }); }
   }
   /** play the order: each bell in turn rings and rings out its sound */
-  private playOrder() { this.seqT = 0; this.got = 0; }
+  private playOrder() { this.seqT = 0; this.got = 0; this.seqShowIdx = -1; this.seqShowNum = 0; this.seqShowT = 0; }
   private openBellGates() {
     for (const p of this.pieces) if (p.kind === 'gate' && !this.plateGates.includes(p)) this.openPiece(p);
   }
@@ -757,8 +809,8 @@ export class RoomPieces {
     for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
   }
   private updateWheel(w: Wheel, hero: THREE.Vector3, dt: number) {
-    // Update the 4 sluice charge pips on the lintel (always crisp visual feedback!)
-    const activeBlows = w.drain >= 0 ? 4 : w.blows.filter(t => this.t - t <= 3).length;
+    // Update the 3 sluice charge pips on the lintel (always crisp visual feedback!)
+    const activeBlows = w.drain >= 0 ? WHEEL_HITS : w.blows.filter(t => this.t - t <= WHEEL_WIN).length;
     w.pips.forEach((pip, i) => {
       const lit = i < activeBlows;
       (pip.material as THREE.MeshBasicMaterial).color.setHex(w.drain >= 0 ? GOOD : lit ? CUE_COL : 0x364048);
@@ -901,7 +953,7 @@ export class RoomPieces {
     return [...this.pieces.map(p => ({ kind: p.kind, open: p.open || p.t >= 0, hits: p.hits, at: [(p.rect.x0 + p.rect.x1) / 2, (p.rect.z0 + p.rect.z1) / 2] })),
       ...this.drops.map(d => ({ kind: 'drop', open: d.down || d.t >= 0, at: d.post })), ...(this.bells.length ? [{ kind: 'bells', open: this.got >= this.order.length, got: this.got, order: this.order }] : []),
       ...this.plates.map(p => ({ kind: 'plate', open: p.down || p.grace > 0, down: p.down, seconds: p.grace, gate: this.pieces.indexOf(p.gate), at: [p.x, p.z] })),
-      ...this.wheels.map(w => ({ kind: 'wheel', open: w.drain >= 0, hits: w.blows.filter(t => this.t - t <= 3).length, drained: w.drain === 1.5, at: [w.x, w.z] })),
+      ...this.wheels.map(w => ({ kind: 'wheel', open: w.drain >= 0, hits: w.blows.filter(t => this.t - t <= WHEEL_WIN).length, drained: w.drain === 1.5, at: [w.x, w.z] })),
       ...this.rewards.map(r => ({ kind: 'reward', open: r.taken, at: [r.x, r.z] }))];
   }
   /** solve one (debug / the bot): i into list() */
@@ -950,20 +1002,31 @@ export class RoomPieces {
         const base = p.hits === 0 ? 0.13 : 0.48 + p.hits * 0.22;
         (p.seam.material as THREE.MeshBasicMaterial).opacity = Math.min(0.95, base + (p.hits > 0 ? 0.14 : 0.04) * Math.sin(this.t * (2.2 + p.hits * 2)));
       }
-      // Blind-listening draft cue: within 5.2m of a hollow wall, faint draft sound & delicate ivory air-ripple whisper out of the brick seam
+      // Blind-listening draft cue: within 4.6m of a hollow wall, clear draft sound & ivory air-ripple whisper out of the brick seam
       if (!p.open && p.t < 0 && p.kind === 'hollow') {
         const [nx, nz] = nearest(p.rect, hero.x, hero.z), d = Math.hypot(nx - hero.x, nz - hero.z);
         p.hintT -= dt;
-        if (d < 5.2 && p.hintT <= 0) {
-          p.hintT = 2.1;
+        if (d < 4.6 && p.hintT <= 0) {
+          p.hintT = 1.65;
           const gy = this.grid.groundAt(nx, nz);
-          fxRing(V3(nx, gy + 0.04, nz), 0xdce6f2, 0.95, { life: 1.0, width: 0.035, bright: 0.55 });
-          fxSmoke(V3(nx, gy + 0.45, nz), 0xc8c0b2, 2, { r: 0.22, spd: 0.45, up: 0.25, s: 0.18, life: 0.7, alpha: 0.35 });
-          cue('snowWind', 0.20 * Math.max(0.25, 1 - d / 5.5));
+          fxRing(V3(nx, gy + 0.04, nz), 0xdce6f2, 1.15, { life: 1.0, width: 0.045, bright: 0.7 });
+          fxSmoke(V3(nx, gy + 0.45, nz), 0xd2cab8, 3, { r: 0.28, spd: 0.55, up: 0.3, s: 0.22, life: 0.75, alpha: 0.45 });
+          cue('snowWind', 0.25 * Math.max(0.3, 1 - d / 5.0));
         }
       } else if (!p.open && p.t < 0 && p.kind === 'barricade') {
         const [nx, nz] = nearest(p.rect, hero.x, hero.z), d = Math.hypot(nx - hero.x, nz - hero.z);
         p.hintT -= dt; if (d < 6.5 && p.hintT <= 0) { p.hintT = 2.4; fxRing(V3(nx, this.grid.groundAt(nx, nz) + 0.05, nz), BOMB_COL, 1.2, { life: 1.1, width: 0.05 }); }
+      }
+    }
+    if (this.gateHintCd > 0) this.gateHintCd -= dt;
+    if (calm && this.gateHintCd <= 0) {
+      for (const g of this.plateGates) {
+        if (g.open || g.t >= 0) continue;
+        if (Math.hypot(g.g.position.x - hero.x, g.g.position.z - hero.z) < 4.5) {
+          this.gateHintCd = 3.2;
+          this.pulseGateHint(g);
+          break;
+        }
       }
     }
     for (const d of this.drops) {
@@ -980,16 +1043,30 @@ export class RoomPieces {
         d.hintT -= dt; if (d.hintT <= 0 && Math.hypot(d.post[0] - hero.x, d.post[1] - hero.z) < 9.5) { d.hintT = 2.2; fxRing(V3(d.post[0], d.postY + 0.05, d.post[1]), HINT, 1.1, { life: 1.0, width: 0.05 }); }
       }
     }
-    // the bells: once the room is calm and she is on their part of the floor, they ring their order (again after a wrong try)
+    // the bells: once the room is calm and she is on their part of the floor, they ring their order (with fleeting ①/②/③ & gentle 8s auto-replay if unsolved)
+    if (this.bellWrongT > 0) this.bellWrongT = Math.max(0, this.bellWrongT - dt);
+    if (this.seqShowT > 0) { this.seqShowT = Math.max(0, this.seqShowT - dt); if (this.seqShowT <= 0) { this.seqShowIdx = -1; this.seqShowNum = 0; } }
     if (this.bells.length) {
-      const bz = this.zoneAt(this.bells[0].x, this.bells[0].z), here = this.zoneAt(hero.x, hero.z) === bz || this.bells.some(b => Math.hypot(b.x - hero.x, b.z - hero.z) < 7);
+      const bz = this.zoneAt(this.bells[0].x, this.bells[0].z), here = this.zoneAt(hero.x, hero.z) === bz || this.bells.some(b => Math.hypot(b.x - hero.x, b.z - hero.z) < 8);
+      const unsolved = this.got < this.order.length;
       this.bellsCalm = calm && here ? this.bellsCalm + dt : 0;
-      if (!this.seqDone && this.seqT < 0 && this.bellsCalm > 0.8) this.playOrder();
-      if (this.seqDone && this.got === 0 && this.replayT > 0) { this.replayT -= dt; if (this.replayT <= 0) this.playOrder(); }
+      if (!this.seqDone && this.seqT < 0 && this.bellsCalm > 0.7) this.playOrder();
+      if (this.seqDone && unsolved && this.got === 0 && calm && here) {
+        if (this.replayT <= 0) this.replayT = 8.0;
+        this.replayT -= dt;
+        if (this.replayT <= 0) this.playOrder();
+      }
       if (this.seqT >= 0) {
         const was = this.seqT; this.seqT += dt;
-        for (let i = 0; i < this.order.length; i++) { const at = 0.2 + i * 0.95; if (was < at && this.seqT >= at) { const b = this.bells[this.order[i]]; b.swing = 1; cue('bell', 0.9, b.note); fxRing(V3(b.x, b.baseY + 0.06, b.z), GOOD, 3.0, { life: 1.2 }); } }
-        if (this.seqT > 0.2 + this.order.length * 0.95) { this.seqT = -1; this.seqDone = true; }
+        for (let i = 0; i < this.order.length; i++) {
+          const at = 0.2 + i * 0.95;
+          if (was < at && this.seqT >= at) {
+            const bi = this.order[i], b = this.bells[bi];
+            b.swing = 1; cue('bell', 0.9, b.note); fxRing(V3(b.x, b.baseY + 0.06, b.z), GOOD, 3.0, { life: 1.2 });
+            this.seqShowIdx = bi; this.seqShowNum = i + 1; this.seqShowT = 0.9;
+          }
+        }
+        if (this.seqT > 0.2 + this.order.length * 0.95) { this.seqT = -1; this.seqDone = true; this.replayT = 8.0; }
       }
       this.bells.forEach((b, idx) => {
         b.swing = Math.max(0, b.swing - dt * 0.9); b.bell.rotation.x = Math.sin(this.t * 9) * 0.35 * b.swing;

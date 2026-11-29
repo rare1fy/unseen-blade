@@ -197,7 +197,9 @@ export class Breakables {
       if (p.state !== 'idle') continue;
       const dx = p.x - from.x, dz = p.z - from.z, l = Math.hypot(dx, dz), ang = Math.abs(Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz));
       if (l > p.r + 0.4 && ang > half) continue;
-      this.merge(out, this.logic.hit(p, { src: o.src, heavy: o.heavy, dir: [fx, fz] }, targets));
+      // Any hero melee slash launches an oil jar forward toward the aimed direction so players never accidentally pop a puzzle oil jar in place!
+      const slide = o.src === 'hero' && p.kind === 'oil' ? true : undefined;
+      this.merge(out, this.logic.hit(p, { src: o.src, heavy: o.heavy, slide, dir: [fx, fz] }, targets));
     }
     return out;
   }
@@ -208,7 +210,8 @@ export class Breakables {
     for (const p of this.logic.near(x, z, r)) {
       if (p.state !== 'idle') continue;
       if (o.skipHeavy && (p.kind === 'pillar' || p.kind === 'cover')) continue;
-      this.merge(out, this.logic.hit(p, o, targets));
+      const slide = o.slide ?? (o.src === 'hero' && p.kind === 'oil' ? true : undefined);
+      this.merge(out, this.logic.hit(p, { ...o, slide }, targets));
     }
     return out;
   }
@@ -219,7 +222,7 @@ export class Breakables {
     for (const p of this.logic.props) {
       if (p.state !== 'idle') continue;
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.z - a.z) * abz) / L2)), qx = a.x + abx * t, qz = a.z + abz * t;
-      if (Math.hypot(p.x - qx, p.z - qz) <= r + p.r) this.merge(out, this.logic.hit(p, { src: o.src, heavy: o.heavy, slide: o.slide ?? o.heavy, dir: [abx / L, abz / L] }, targets));
+      if (Math.hypot(p.x - qx, p.z - qz) <= r + p.r) this.merge(out, this.logic.hit(p, { src: o.src, heavy: o.heavy, slide: o.slide ?? (o.src === 'hero' && p.kind === 'oil' ? true : o.heavy), dir: [abx / L, abz / L] }, targets));
     }
     return out;
   }
@@ -234,6 +237,37 @@ export class Breakables {
       }
     }
     return out;
+  }
+
+  /** Live idle oil jars in the room (for contextual puzzle prompts). */
+  liveOils() {
+    return this.logic.props.filter(p => p.kind === 'oil' && p.state === 'idle');
+  }
+
+  /** True if any non-gone oil jar currently exists within r meters of (x, z). */
+  hasOilNear(x: number, z: number, r: number) {
+    return this.logic.props.some(p => p.kind === 'oil' && p.state !== 'gone' && Math.hypot(p.x - x, p.z - z) < r);
+  }
+
+  /** Intact toppleable pillars still standing in the room (for plate-pinning hints). */
+  intactPillars() {
+    return this.logic.props.filter(p => p.kind === 'pillar' && p.state === 'idle');
+  }
+
+  /** Respawn a fresh backup oil jar at (x, z) so a sealed barricade puzzle can never soft-lock if the jar blew early. */
+  spawnOil(x: number, z: number) {
+    const baseY = this.groundAt ? this.groundAt(x, z) : 0;
+    const p = this.logic.add('oil', x, z), tilt = new THREE.Group(), g = new THREE.Group();
+    tilt.add(model('oil', 0)); g.add(tilt); g.position.set(p.x, baseY, p.z);
+    g.rotation.y = ((p.id * 2654435761) % 4) * (Math.PI / 2);
+    this.root.add(g);
+    const maxY = PROP_MAX_Y.oil ?? 1.0;
+    const solid = this.solids.add({ kind: 'prop', shape: 'circle', x: p.x, z: p.z, r: p.r * 0.85, maxY, baseY, steppable: false, slam: false, tag: p });
+    this.vis.set(p.id, { p, g, tilt, solid, baseY, wob: { x: 0, z: 0, vx: 0, vz: 0 }, fall: -1, fuseT: 0 });
+    fxSmoke(V3(x, baseY + 0.35, z), 0xd8c8a8, 6, { r: 0.35, spd: 0.9, up: 0.5, s: 0.25, life: 0.6, alpha: 0.45 });
+    fxRing(V3(x, baseY + 0.05, z), 0xff9a3c, 1.1, { life: 0.65, width: 0.05 });
+    cue('land', 0.4);
+    return p;
   }
 
   /** advance the logic and the pictures; returns what the game must apply (damage to foes / hero, drops) */
