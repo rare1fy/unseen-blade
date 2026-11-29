@@ -1,6 +1,6 @@
 // act-151 / act-165 / act-199: 统一无框主机演武窗与刀客总览展台（MoveStage）
 //   · v3_01 遗卷刀谱（mode = 'manualDojo'）：右侧大画幅 684×302 无框四角准星演武场 + 大号八角铁盾连招提示 + 单行富文本效果；
-//   · v3_03 刀客·总览（heroProfile）：左侧无底框深度直渲（depth-only clear）3D 全彩柳白立姿转台 + 八角金环 + 单行四维属性，右侧佩刀/随身信物/悟性心法极简三槽；
+//   · v3_03 刀客·总览（heroProfile）：左侧无底框深度直渲（depth-only clear）3D 全彩刘白立姿转台 + 八角金环 + 单行四维属性，右侧佩刀/随身信物/悟性心法极简三槽；
 //   · v3_04 刀客·刀法/秘传（mode = 'inspector'）：右侧 794×320 无框四角准星演武场 + 八角节拍盾排 + 招名·金色定位 + 单行富文本 + 极简挂载微点提示。
 import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
@@ -1274,7 +1274,7 @@ export class MoveStage {
       }
     }
 
-    // Identity line: 柳 白  ·  黄巾残村 · 二间 at y = 550 (0.764 * H)
+    // Identity line: 刘 白  ·  黄巾残村 · 二间 at y = 550 (0.764 * H)
     {
       const idY = Math.round(H * 0.762);
       const nmRaw = localize(p.heroName);

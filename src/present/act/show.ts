@@ -5984,7 +5984,7 @@ export class ActShow {
       }
     }
     return {
-      heroName: '柳白',
+      heroName: '刘白',
       outfitName,
       weaponName: wdef.name,
       weaponLv: wlv,
