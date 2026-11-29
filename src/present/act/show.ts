@@ -9024,6 +9024,8 @@ export class ActShow {
       this.banner.hide();
       this.barks?.update(0, true, 0);
       if (this.previewOn && this.demo.on) { this.demo.update(PAUSE.rdt); this.hud.update(PAUSE.rdt, this.inp, []); }   // (11-19: 已得's ghost, on real time)
+      else { this.hud.on = false; this.hud.update(PAUSE.rdt, this.inp, []); }
+      this.feed.update(PAUSE.rdt, this.hud.feedAt, 0, false);
       return;
     }   // the pause menu runs on its own (real time); the world gets nothing (11-18: a hideout name over the menu's pages hidden)
     // act-109: freeze hold-timer accumulation during hitstop / 一闪 stillness so quick taps never get misread as a 藏锋 hold
