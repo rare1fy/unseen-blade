@@ -38,6 +38,10 @@ export const BARKS_R4 = ['拽紧铁索，拖进江里！', '泼油！把栈道�
   '放火！把连环桥烧断！', '曹军大营，寸步难行！', '甩铁索！缠住她的刀！', '水卒挺长矛，攒刺！', '丞相严令，退者立斩！'];
 export const BARKS_R5 = ['崔府重地，擅闯者死！', '雪夜闯府，是索命鬼！', '奉主公令，乱棍打死！', '当年旧债，找上门了！', '长史府邸，容你放肆！', '击筑！乱这瞎子的耳！',
   '主公看着呢，别后退！', '关紧府门，雪夜埋尸！', '名士门下，诛灭此贼！', '雪夜煞神，快护主公！'];
+const BARKS_N1 = ['捉夫令在此！拿活的送药坞！', '甩套索，绊住这瞎子的腿！', '官驿封道，闯关者格杀勿论！', '押差合围，别放她进北谷！'];
+const BARKS_N2 = ['毒鼎开炉！别让她靠近丹台！', '放毒箭！看她能挡几支！', '药渣全泼出来，毒瞎她的耳鼻！', '正好缺一副活药引，留下吧！'];
+const BARKS_N3 = ['虎贲结阵！亮寒山百辟刀！', '校尉有令，斩此女者赏百金！', '重戟压阵，别让她绕到背后！', '百辟刀卫，放刀气斩她！'];
+const BARKS_N4 = ['黑白二卫，封死棋盘气眼！', '太尉执棋，岂容蝼蚁登台！', '白卫疾刺，黑卫重劈！', '雪夜函谷，无人能破玄台！'];
 
 /** the show's members this file reaches (the show's fields are private: this is the one place that touches them) */
 type ShowAny = Record<string, any>;   // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -48,7 +52,14 @@ export function installR45(show: unknown) {
   let lastBark = -1;
   const say0 = Barks.prototype.say;
   Barks.prototype.say = function (this: Barks, head: () => THREE.Vector3, line?: string) {
-    const loc = S.locale as string, list = loc.startsWith('wl_') ? BARKS_R4 : loc.startsWith('cx_') ? BARKS_R5 : null;
+    const loc = S.locale as string;
+    const list = loc.startsWith('wl_') ? BARKS_R4
+      : loc.startsWith('cx_') ? BARKS_R5
+      : loc.startsWith('nr1_') ? BARKS_N1
+      : loc.startsWith('nr2_') ? BARKS_N2
+      : loc.startsWith('nr3_') ? BARKS_N3
+      : loc.startsWith('nr4_') ? BARKS_N4
+      : null;
     if (!line && list) { let i = Math.floor(Math.random() * list.length); if (i === lastBark) i = (i + 1) % list.length; lastBark = i; line = list[i]; }
     return say0.call(this, head, line);
   };
@@ -94,7 +105,14 @@ export function installR45(show: unknown) {
   // ---- a foe's own rush (the shield-bearer's charge, the swordsman's stepping thrust) stopped by a prop is not a wall slam: the slam
   // is for a body the hero knocked flying (show.ts pushed() reads the speed alone, so a rush into a jar wounded the rusher)
   const pushed0 = S.pushed.bind(S);
-  S.pushed = (f: Foe, dx: number, dz: number) => { if (f.role === 'ext' && f.st === 'strike' && f.lunge) return; pushed0(f, dx, dz); };
+  S.pushed = (f: Foe, dx: number, dz: number) => {
+    if (f.kind === 'nr3_boss' && f.atk === 'tigerCharge' && f.st === 'strike' && Math.hypot(dx, dz) > 0.04) {
+      f.mem.wallSlam = 1;
+      return;
+    }
+    if (f.role === 'ext' && f.st === 'strike' && f.lunge) return;
+    pushed0(f, dx, dz);
+  };
   // ---- every frame (after the foes moved): the pull, the deaf ring, the hidden shadows, the fire and the dark
   let darkK = 0, darkNow = 0, fireOn = 0, fireStep = 0, fireT = 0, vig0 = -1, exp0 = -1;
   const fires: FirePatch[] = [];
