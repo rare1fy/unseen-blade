@@ -311,9 +311,9 @@ export function richLine(
     if (k) {
       flush();
       if (showIcons) {
-        const c = Math.max(1, Math.round(px / 9.5)), iw = 7 * c;
-        if (g) drawPixIcon(g, INLINE_MINI[k[1]], Math.round(cx + 1), Math.round(y + (px * 0.94 - iw) / 2), c, { main: k[2], acc: '#ffffff' });
-        cx += iw + Math.round(px * 0.18);
+        const c = Math.max(1, Math.round(px / 8.2)), iw = 7 * c;
+        if (g) drawPixIcon(g, INLINE_MINI[k[1]], Math.round(cx + 1), Math.round(y + (px * 1.04 - iw) / 2), c, { main: k[2], acc: '#ffffff' });
+        cx += iw + Math.round(px * 0.22);
       }
       if (g) bodyText(g, k[0], cx, y, px, k[2], 'left', '#08060c');
       cx += bodyW(k[0], px);
@@ -901,32 +901,32 @@ export class UiPlatePool {
   setHeader(key: string, spec: HeaderSpec) {
     const s = this.slot(key, 52);
     if (spec.visible === false || !spec.title) { s.mesh.visible = false; return; }
-    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const dpr = Math.max(2, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
     const title = localize(spec.title);
     const sub = spec.sub ? localize(spec.sub) : '';
     const align = spec.align ?? 'center';
     const seal = spec.seal ?? '';
-    const pKey = `hdr3|${title}|${sub}|${align}|${seal}|${spec.boxed ? 1 : 0}|${spec.color ?? ''}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `hdr4|${title}|${sub}|${align}|${seal}|${spec.boxed ? 1 : 0}|${spec.color ?? ''}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const b = Math.max(1, Math.round(dpr));
-      const tScale = Math.max(1, Math.round(((align === 'left' ? 34 : spec.boxed ? 20 : 32) * kk * dpr) / PIX_H));
+      const tScale = Math.max(1, Math.round(((align === 'left' ? 36 : spec.boxed ? 22 : 36) * kk * dpr) / PIX_H));
       const tH = PIX_H * tScale;
-      const subPx = Math.round((align === 'left' ? 15 : 14) * kk * dpr);
+      const subPx = Math.round((align === 'left' ? 18.5 : 17.5) * kk * dpr);
       // Spaced console typography for CJK headers (e.g. 流 派 秘 传 / 遗 卷 刀 谱)
       const spacedTitle = language === 'zh' && [...title].length <= 6 && !title.includes(' ') ? [...title].join('  ') : title;
       const tw = pixW(spacedTitle) * tScale;
-      const sealSz = seal ? Math.round(24 * kk * dpr) : 0;
-      const sealGap = seal ? Math.round(12 * kk * dpr) : 0;
-      const wingW = align === 'center' && !spec.boxed ? Math.round(132 * kk * dpr) : 0;
-      const wingGap = wingW ? Math.round(18 * kk * dpr) : 0;
+      const sealSz = seal ? Math.round(28 * kk * dpr) : 0;
+      const sealGap = seal ? Math.round(14 * kk * dpr) : 0;
+      const wingW = align === 'center' && !spec.boxed ? Math.round(148 * kk * dpr) : 0;
+      const wingGap = wingW ? Math.round(20 * kk * dpr) : 0;
       const sw = sub ? Math.ceil(bodyW(sub, subPx)) : 0;
       const row1W = tw + sealGap + sealSz + (wingW ? (wingW + wingGap) * 2 : 0);
-      const padX = align === 'left' ? Math.round(2 * kk * dpr) : Math.round(14 * kk * dpr);
-      const padY = Math.round(6 * kk * dpr);
-      const W = Math.max(row1W, sw, Math.round(160 * kk * dpr)) + padX * 2;
-      const H = padY * 2 + tH + (sub ? Math.round(10 * kk * dpr) + Math.ceil(subPx * 1.35) : 0);
+      const padX = align === 'left' ? Math.round(4 * kk * dpr) : Math.round(18 * kk * dpr);
+      const padY = Math.round(8 * kk * dpr);
+      const W = Math.max(row1W, sw, Math.round(180 * kk * dpr)) + padX * 2;
+      const H = padY * 2 + tH + (sub ? Math.round(10 * kk * dpr) + Math.ceil(subPx * 1.38) : 0);
       const c = makeCanvas(Math.ceil(W), Math.ceil(H)) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
       if (spec.boxed) {
@@ -940,37 +940,37 @@ export class UiPlatePool {
       // Subtle flanking bronze-gold 1px hairlines on centered unboxed headers (matching v3_02 流派秘传)
       if (wingW > 0) {
         const lineY = Math.round(topY + tH * 0.54);
-        g.fillStyle = 'rgba(198, 156, 88, 0.68)';
+        g.fillStyle = 'rgba(208, 166, 94, 0.76)';
         g.fillRect(Math.max(4, tx0 - wingGap - wingW), lineY, wingW, b);
         g.fillRect(tx0 + titleBlockW + wingGap, lineY, wingW, b);
       }
-      drawPix(g, spacedTitle, tx0, topY, { scale: tScale, color: spec.color ?? '#f4ecd8', outline: '#07060a', align: 'left' });
+      drawPix(g, spacedTitle, tx0, topY, { scale: tScale, color: spec.color ?? '#f6efe0', outline: '#07060a', align: 'left' });
       if (seal) {
         const sx = tx0 + tw + sealGap;
         const sy = Math.round(topY + (tH - sealSz) / 2);
-        g.fillStyle = 'rgba(28, 10, 10, 0.88)';
+        g.fillStyle = 'rgba(34, 10, 10, 0.92)';
         g.fillRect(sx, sy, sealSz, sealSz);
-        g.fillStyle = '#ba382c';
+        g.fillStyle = '#cf3e30';
         g.fillRect(sx, sy, sealSz, b); g.fillRect(sx, sy + sealSz - b, sealSz, b);
         g.fillRect(sx, sy, b, sealSz); g.fillRect(sx + sealSz - b, sy, b, sealSz);
-        const inP = Math.round(2 * dpr);
-        g.fillStyle = 'rgba(216, 72, 58, 0.45)';
+        const inP = Math.round(2.5 * dpr);
+        g.fillStyle = 'rgba(232, 86, 70, 0.58)';
         g.fillRect(sx + inP, sy + inP, sealSz - inP * 2, b);
         g.fillRect(sx + inP, sy + sealSz - inP - b, sealSz - inP * 2, b);
-        const sSc = Math.max(1, Math.floor(((sealSz - 6 * b) * 0.85) / PIX_H));
-        drawPix(g, localize(seal), Math.round(sx + sealSz / 2), Math.round(sy + (sealSz - PIX_H * sSc) / 2), {
-          scale: sSc, color: '#d84e40', outline: null, align: 'center',
-        });
+        g.fillRect(sx + inP, sy + inP, b, sealSz - inP * 2);
+        g.fillRect(sx + sealSz - inP - b, sy + inP, b, sealSz - inP * 2);
+        const sPx = Math.round(16 * kk * dpr);
+        bodyText(g, localize(seal), Math.round(sx + sealSz / 2), Math.round(sy + (sealSz - sPx * 1.12) / 2), sPx, '#eb5c4c', 'center', '#160505');
       }
       if (sub) {
         const subY = topY + tH + Math.round(10 * kk * dpr);
         if (align === 'left') {
-          bodyText(g, sub, padX, subY, subPx, '#b8afa0', 'left', '#07060a');
+          bodyText(g, sub, padX, subY, subPx, '#cfc5b4', 'left', '#07060a');
         } else {
-          bodyText(g, sub, c.width / 2, subY, subPx, '#c4baa8', 'center', '#07060a');
+          bodyText(g, sub, c.width / 2, subY, subPx, '#d4cab8', 'center', '#07060a');
         }
       }
-      this.upload(s, c, dpr, BODY_FONT.current !== 'pixel' && !!sub);
+      this.upload(s, c, dpr, true);
     }
     const placeX = align === 'left' ? spec.x + s.w / 2 : spec.x;
     this.place(s, placeX, spec.y, true, 1, true, 6);
@@ -981,36 +981,35 @@ export class UiPlatePool {
     const s = this.slot(key, 52);
     if (spec.visible === false) { s.mesh.visible = false; return; }
     const items: Array<{ icon: MiniIcon; label: string; val: number; col: string; hot: boolean }> = [];
-    if (spec.iron != null) items.push({ icon: 'iron', label: '铁', val: spec.iron, col: '#e2d8c8', hot: spec.focus === 'iron' });
-    if (spec.herb != null) items.push({ icon: 'herb', label: '药', val: spec.herb, col: '#cbe8d2', hot: spec.focus === 'herb' });
-    if (spec.coins != null) items.push({ icon: 'coin', label: '钱', val: spec.coins, col: '#f2d894', hot: spec.focus === 'coins' });
+    if (spec.iron != null) items.push({ icon: 'iron', label: '铁', val: spec.iron, col: '#eae0d0', hot: spec.focus === 'iron' });
+    if (spec.herb != null) items.push({ icon: 'herb', label: '药', val: spec.herb, col: '#d4f0dc', hot: spec.focus === 'herb' });
+    if (spec.coins != null) items.push({ icon: 'coin', label: '钱', val: spec.coins, col: '#f8e09e', hot: spec.focus === 'coins' });
     if (!items.length) { s.mesh.visible = false; return; }
-    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const dpr = Math.max(2, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
-    const pKey = `wal3|${items.map(i => `${i.icon}:${i.val}:${i.hot ? 1 : 0}`).join(',')}|${kk.toFixed(2)}|${dpr}|${language}`;
+    const pKey = `wal4|${items.map(i => `${i.icon}:${i.val}:${i.hot ? 1 : 0}`).join(',')}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
-      const pScale = Math.max(1, Math.floor((14 * kk * dpr) / PIX_H));
-      const tH = PIX_H * pScale;
-      const icoSz = Math.round(tH * 1.05);
-      const padX = Math.round(8 * kk * dpr), padY = Math.round(4 * kk * dpr), segGap = Math.round(18 * kk * dpr), iGap = Math.round(5 * kk * dpr);
+      const fpx = Math.round(18.5 * kk * dpr);
+      const icoSz = Math.round(20 * kk * dpr);
+      const padX = Math.round(10 * kk * dpr), padY = Math.round(6 * kk * dpr), segGap = Math.round(22 * kk * dpr), iGap = Math.round(7 * kk * dpr);
       const segs = items.map(it => {
         const txt = `${localize(it.label)} ${it.val}`;
-        return { ...it, txt, w: icoSz + iGap + pixW(txt) * pScale };
+        return { ...it, txt, w: icoSz + iGap + Math.ceil(bodyW(txt, fpx)) };
       });
       const totalW = segs.reduce((a, b, idx) => a + b.w + (idx ? segGap : 0), 0);
       const W = totalW + padX * 2;
-      const H = Math.max(tH, icoSz) + padY * 2;
+      const H = Math.max(Math.ceil(fpx * 1.25), icoSz) + padY * 2;
       const c = makeCanvas(Math.ceil(W), Math.ceil(H)) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
       let cx = padX;
       const midY = c.height / 2;
       segs.forEach(sg => {
         drawMiniIcon(g, sg.icon, cx + icoSz / 2, midY, icoSz);
-        drawPix(g, sg.txt, cx + icoSz + iGap, Math.round(midY - tH / 2), { scale: pScale, color: sg.hot ? '#fff6d0' : sg.col, outline: '#07060a', align: 'left' });
+        bodyText(g, sg.txt, cx + icoSz + iGap, Math.round(midY - fpx * 0.56), fpx, sg.hot ? '#fff8d8' : sg.col, 'left', '#07060a');
         cx += sg.w + segGap;
       });
-      this.upload(s, c, dpr, false);
+      this.upload(s, c, dpr, true);
     }
     this.place(s, spec.x - s.w / 2, spec.y, true, 1, true, 6);
   }
@@ -1019,66 +1018,57 @@ export class UiPlatePool {
   setTabs(key: string, tabs: Array<{ id: string; label: string; badge?: boolean }>, activeIdx: number, cx: number, cy: number): TabRect[] {
     const s = this.slot(key, 52);
     if (!tabs.length) { s.mesh.visible = false; return []; }
-    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const dpr = Math.max(2, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
-    const pKey = `tabs3|${tabs.map(t => `${t.id}:${localize(t.label)}:${t.badge ? 1 : 0}`).join('|')}|${activeIdx}|${kk.toFixed(2)}|${dpr}|${language}`;
+    const pKey = `tabs4|${tabs.map(t => `${t.id}:${localize(t.label)}:${t.badge ? 1 : 0}`).join('|')}|${activeIdx}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     const b = Math.max(1, Math.round(dpr));
     const compactRow = tabs.length >= 5 && this.L.w < 960;
-    const pScale = Math.max(1, Math.floor(((compactRow ? 15 : 18) * kk * dpr) / PIX_H));
-    const tH = PIX_H * pScale;
-    const tabPadX = Math.round((compactRow ? 12 : 20) * kk * dpr);
-    const dotSpace = Math.round((compactRow ? 18 : 30) * kk * dpr);
+    const fpx = Math.round((compactRow ? 17 : 21) * kk * dpr);
+    const tabPadX = Math.round((compactRow ? 14 : 22) * kk * dpr);
+    const dotSpace = Math.round((compactRow ? 20 : 34) * kk * dpr);
     const padY = Math.round(8 * kk * dpr);
-    const minW = Math.round((tabs.length >= 5 ? (compactRow ? 68 : 88) : 96) * kk * dpr);
+    const minW = Math.round((tabs.length >= 5 ? (compactRow ? 74 : 96) : 104) * kk * dpr);
     const labels = tabs.map(tb => {
       const raw = localize(tb.label);
       return language === 'zh' && [...raw].length === 2 ? `${raw[0]} ${raw[1]}` : raw;
     });
-    const widths = labels.map((lbl, idx) => Math.max(minW, pixW(lbl) * pScale + tabPadX * 2 + (tabs[idx].badge ? Math.round(10 * kk * dpr) : 0)));
+    const widths = labels.map((lbl, idx) => Math.max(minW, Math.ceil(bodyW(lbl, fpx)) + tabPadX * 2 + (tabs[idx].badge ? Math.round(10 * kk * dpr) : 0)));
     const totalW = widths.reduce((a, w, idx) => a + w + (idx ? dotSpace : 0), 0);
-    const H = tH + padY * 2 + Math.round(6 * kk * dpr);
+    const H = Math.ceil(fpx * 1.25) + padY * 2 + Math.round(8 * kk * dpr);
     if (pKey !== s.key) {
       s.key = pKey;
       const c = makeCanvas(Math.ceil(totalW), Math.ceil(H)) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
       let tx = 0;
-      const textY = padY;
+      const midY = Math.round(H * 0.44);
       tabs.forEach((tb, i) => {
         const w = widths[i], on = i === activeIdx;
         if (i > 0) {
-          // Subtle centered dot · between tabs
           const dx = Math.round(tx - dotSpace / 2);
-          const dy = Math.round(textY + tH / 2);
-          g.fillStyle = '#786c5c';
-          g.fillRect(dx - b, dy - b, b * 2, b * 2);
+          g.fillStyle = '#8a7c68';
+          g.fillRect(dx - b, midY - b, b * 2, b * 2);
         }
-        drawPix(g, labels[i], tx + w / 2, textY, {
-          scale: pScale,
-          color: on ? '#fff6de' : '#9c9488',
-          outline: '#07060a',
-          align: 'center',
-        });
+        bodyText(g, labels[i], tx + w / 2, Math.round(midY - fpx * 0.56), fpx, on ? '#fff8e4' : '#a89f92', 'center', '#07060a');
         if (on) {
-          // Vermilion-gold console underline bar directly beneath active tab
-          const uw = Math.max(Math.round(44 * kk * dpr), Math.round(w * 0.68));
+          const uw = Math.max(Math.round(52 * kk * dpr), Math.round(w * 0.72));
           const ux = Math.round(tx + (w - uw) / 2);
           const uy = H - Math.round(4 * kk * dpr);
           const uh = Math.max(2, Math.round(2.5 * kk * dpr));
-          g.fillStyle = '#c8422c';
+          g.fillStyle = '#cf442e';
           g.fillRect(ux, uy, uw, uh);
-          g.fillStyle = '#f2ba58';
-          g.fillRect(Math.round(ux + uw * 0.28), uy, Math.round(uw * 0.44), Math.max(1, b));
+          g.fillStyle = '#f6c262';
+          g.fillRect(Math.round(ux + uw * 0.26), uy, Math.round(uw * 0.48), b);
         }
         if (tb.badge) {
-          const bs = Math.max(4, Math.round(5 * kk * dpr));
-          const bx = Math.round(tx + w / 2 + (pixW(labels[i]) * pScale) / 2 + 4 * kk * dpr);
-          const by = Math.round(textY + 1 * kk * dpr);
+          const bs = Math.max(4, Math.round(5.5 * kk * dpr));
+          const bx = Math.round(tx + w / 2 + bodyW(labels[i], fpx) / 2 + 5 * kk * dpr);
+          const by = Math.round(midY - fpx * 0.46);
           g.fillStyle = '#07060a'; g.fillRect(bx - b, by - b, bs + 2 * b, bs + 2 * b);
           g.fillStyle = '#ecc058'; g.fillRect(bx, by, bs, bs);
         }
         tx += w + dotSpace;
       });
-      this.upload(s, c, dpr, false);
+      this.upload(s, c, dpr, true);
     }
     this.place(s, cx, cy, true, 1, true, 4);
     const left0 = s.cx - s.w / 2;
@@ -1101,12 +1091,12 @@ export class UiPlatePool {
   } {
     const s = this.slot(key, 53);
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
-    const barH = Math.round(Math.max(46 * kk, this.L.h * 0.075));
+    const barH = Math.round(Math.max(50 * kk, this.L.h * 0.078));
     if (spec.visible === false) {
       s.mesh.visible = false;
       return { barH, backRect: { x: 0, y: 0, w: 0, h: 0 }, tabRects: [], graspBtnRect: null };
     }
-    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const dpr = Math.max(2, Math.round(this.L.dpr || 1));
     const W = Math.max(64, Math.round(this.L.w * dpr));
     const H = Math.max(32, Math.round(barH * dpr));
     const b = Math.max(1, Math.round(dpr));
@@ -1118,17 +1108,19 @@ export class UiPlatePool {
     const grpSig = grp ? `${grp.used}/${grp.cap}:${grp.nextCost ?? -1}:${grp.have ?? -1}:${grp.canExpand ? 1 : 0}:${grp.btnHot ? 1 : 0}` : '';
     const wal = spec.wallet;
     const walSig = wal ? `${wal.iron ?? ''},${wal.herb ?? ''},${wal.coins ?? ''},${wal.focus ?? ''}` : '';
-    const pKey = `ctop2|${W}x${H}|${title}|${backLbl}|${spec.backHot ? 1 : 0}|${tabSig}|${grpSig}|${walSig}|${kk.toFixed(2)}|${dpr}|${language}`;
+    const pKey = `ctop4|${W}x${H}|${title}|${backLbl}|${spec.backHot ? 1 : 0}|${tabSig}|${grpSig}|${walSig}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
 
     const marginX = Math.round(this.L.w * 0.024 * dpr);
-    const bScale = Math.max(1, Math.floor((14 * kk * dpr) / PIX_H));
-    const tScale = Math.max(1, Math.round(((titleRaw.length <= 2 ? 26 : 20) * kk * dpr) / PIX_H));
-    const tabScale = Math.max(1, Math.round((19 * kk * dpr) / PIX_H));
-    const midY = Math.round(H * 0.50);
+    const backPx = Math.round(17.5 * kk * dpr);
+    const titlePx = Math.round((titleRaw.length <= 2 ? 29 : 23) * kk * dpr);
+    const tabPx = Math.round(21.5 * kk * dpr);
+    const grpPx = Math.round(18.5 * kk * dpr);
+    const grpBtnPx = Math.round(16.5 * kk * dpr);
+    const walPx = Math.round(18.5 * kk * dpr);
+    const midY = Math.round(H * 0.49);
 
-    // Precompute hit rects (in device px, then divided by dpr)
     const backTxt = localize(backLbl);
-    const backW = pixW(backTxt) * bScale + Math.round(14 * kk * dpr);
+    const backW = Math.ceil(bodyW(backTxt, backPx)) + Math.round(16 * kk * dpr);
     const tabRects: TabRect[] = [];
     let graspBtnDev: { x: number; y: number; w: number; h: number } | null = null;
 
@@ -1137,9 +1129,9 @@ export class UiPlatePool {
       const raw = localize(tb.label);
       return language === 'zh' && [...raw].length === 2 ? `${raw[0]} ${raw[1]}` : raw;
     });
-    const tabPadX = Math.round(22 * kk * dpr);
+    const tabPadX = Math.round(24 * kk * dpr);
     const dotSpace = Math.round(44 * kk * dpr);
-    const tabWidths = tabLabels.map((lbl, idx) => Math.max(Math.round(92 * kk * dpr), pixW(lbl) * tabScale + tabPadX * 2 + (tabs[idx].badge ? Math.round(10 * kk * dpr) : 0)));
+    const tabWidths = tabLabels.map((lbl, idx) => Math.max(Math.round(98 * kk * dpr), Math.ceil(bodyW(lbl, tabPx)) + tabPadX * 2 + (tabs[idx].badge ? Math.round(12 * kk * dpr) : 0)));
     const tabsTotalW = tabWidths.reduce((a, w, idx) => a + w + (idx ? dotSpace : 0), 0);
     const tabsStartX = Math.round((W - tabsTotalW) / 2);
     if (tabs.length) {
@@ -1153,18 +1145,16 @@ export class UiPlatePool {
     if (grp) {
       const gLbl = localize('悟性');
       const numTxt = `${grp.used} / ${grp.cap}`;
-      const pipSz = Math.round(10 * kk * dpr), pipGap = Math.round(6 * kk * dpr);
+      const pipSz = Math.round(12 * kk * dpr), pipGap = Math.round(7 * kk * dpr);
       const maxPips = Math.min(14, grp.cap);
       const pipsW = maxPips * pipSz + Math.max(0, maxPips - 1) * pipGap;
-      const expFull = grp.nextCost == null
-        ? `[${localize('悟性圆满')}]`
-        : `[${localize('T · 拓悟性')}  ${localize('药')}${grp.nextCost}]`;
-      const btnW = pixW(expFull) * bScale + Math.round(20 * kk * dpr);
-      const btnH = PIX_H * bScale + Math.round(12 * kk * dpr);
-      const leftPartW = pixW(gLbl) * bScale + Math.round(12 * kk * dpr) + pixW(numTxt) * bScale + Math.round(16 * kk * dpr) + pipsW;
+      const expPre = grp.nextCost == null ? `[ ${localize('悟性圆满')} ]` : `[ ${localize('T · 拓悟性')}  ${localize('药')}${grp.nextCost} ]`;
+      const btnW = Math.ceil(bodyW(expPre, grpBtnPx)) + Math.round(24 * kk * dpr);
+      const btnH = Math.round(32 * kk * dpr);
+      const leftPartW = Math.ceil(bodyW(gLbl, grpPx)) + Math.round(14 * kk * dpr) + Math.ceil(bodyW(numTxt, grpPx)) + Math.round(18 * kk * dpr) + pipsW;
       const sepGap = Math.round(22 * kk * dpr);
       const grpTotalW = leftPartW + sepGap * 2 + btnW;
-      const gx0 = Math.round((W - grpTotalW) / 2 + 16 * kk * dpr);
+      const gx0 = Math.round((W - grpTotalW) / 2 + 18 * kk * dpr);
       const btnX = gx0 + leftPartW + sepGap * 2;
       const btnY = Math.round(midY - btnH / 2);
       if (grp.nextCost != null) {
@@ -1176,52 +1166,48 @@ export class UiPlatePool {
       s.key = pKey;
       const c = makeCanvas(W, H) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-      // Subtle matte smoked-ink top bar wash + full-width 1px antique-bronze bottom hairline
-      g.fillStyle = 'rgba(8, 8, 12, 0.78)';
+      // Rich matte obsidian top bar wash + 1px antique-bronze bottom hairline
+      g.fillStyle = 'rgba(7, 8, 12, 0.86)';
       g.fillRect(0, 0, W, H - b);
-      g.fillStyle = '#6c583b';
+      g.fillStyle = 'rgba(136, 108, 70, 0.78)';
       g.fillRect(marginX, H - b, W - marginX * 2, b);
 
       // 1. Left: [Esc] 返回  |  标题
       let lx = marginX;
-      drawPix(g, backTxt, lx, Math.round(midY - (PIX_H * bScale) / 2), {
-        scale: bScale, color: spec.backHot ? '#fff8d8' : '#cfc6b6', outline: '#07060a', align: 'left',
-      });
-      lx += pixW(backTxt) * bScale + Math.round(20 * kk * dpr);
-      g.fillStyle = '#685842';
-      g.fillRect(lx, Math.round(midY - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
+      bodyText(g, backTxt, lx, Math.round(midY - backPx * 0.56), backPx, spec.backHot ? '#fff8dc' : '#ded6c6', 'left', '#07060a');
+      lx += Math.ceil(bodyW(backTxt, backPx)) + Math.round(22 * kk * dpr);
+      g.fillStyle = '#78664c';
+      g.fillRect(lx, Math.round(midY - 11 * kk * dpr), b, Math.round(22 * kk * dpr));
       lx += Math.round(24 * kk * dpr);
-      drawPix(g, title, lx, Math.round(midY - (PIX_H * tScale) / 2), {
-        scale: tScale, color: '#f5ede0', outline: '#07060a', align: 'left',
-      });
+      bodyText(g, title, lx, Math.round(midY - titlePx * 0.56), titlePx, '#f7f0e2', 'left', '#07060a');
 
       // 2. Center: either Unboxed Tabs OR Grasp Capacity Bar
       if (tabs.length) {
         let tx = tabsStartX;
-        const tH = PIX_H * tabScale;
         tabs.forEach((tb, idx) => {
           const w = tabWidths[idx], on = idx === (spec.activeTab ?? 0);
           if (idx > 0) {
             const dx = Math.round(tx - dotSpace / 2);
-            g.fillStyle = '#786c5c';
+            g.fillStyle = '#887a66';
             g.fillRect(dx - b, midY - b, b * 2, b * 2);
           }
-          drawPix(g, tabLabels[idx], tx + w / 2, Math.round(midY - tH / 2), {
-            scale: tabScale, color: on ? '#fff6de' : '#9c9488', outline: '#07060a', align: 'center',
-          });
+          bodyText(g, tabLabels[idx], tx + w / 2, Math.round(midY - tabPx * 0.56), tabPx, on ? '#fff9e8' : '#a89f90', 'center', '#07060a');
           if (on) {
-            const uw = Math.max(Math.round(46 * kk * dpr), Math.round(w * 0.70));
+            const uw = Math.max(Math.round(54 * kk * dpr), Math.round(w * 0.72));
             const ux = Math.round(tx + (w - uw) / 2);
-            const uh = Math.max(2, Math.round(2.5 * kk * dpr));
-            g.fillStyle = '#c8422c';
+            const uh = Math.max(2, Math.round(3 * kk * dpr));
+            // Subtle warm amber-cinnabar glow band above the active tab underline (matching v3_03 / v3_04 / v3_06)
+            g.fillStyle = 'rgba(208, 74, 46, 0.22)';
+            g.fillRect(ux - Math.round(8 * kk * dpr), H - Math.round(10 * kk * dpr), uw + Math.round(16 * kk * dpr), Math.round(10 * kk * dpr));
+            g.fillStyle = '#cf442e';
             g.fillRect(ux, H - uh, uw, uh);
-            g.fillStyle = '#f2ba58';
-            g.fillRect(Math.round(ux + uw * 0.28), H - uh, Math.round(uw * 0.44), b);
+            g.fillStyle = '#f8c868';
+            g.fillRect(Math.round(ux + uw * 0.25), H - uh, Math.round(uw * 0.50), b);
           }
           if (tb.badge) {
-            const bs = Math.max(4, Math.round(5 * kk * dpr));
-            const bx = Math.round(tx + w / 2 + (pixW(tabLabels[idx]) * tabScale) / 2 + 4 * kk * dpr);
-            const by = Math.round(midY - tH / 2);
+            const bs = Math.max(4, Math.round(5.5 * kk * dpr));
+            const bx = Math.round(tx + w / 2 + bodyW(tabLabels[idx], tabPx) / 2 + 5 * kk * dpr);
+            const by = Math.round(midY - tabPx * 0.45);
             g.fillStyle = '#07060a'; g.fillRect(bx - b, by - b, bs + 2 * b, bs + 2 * b);
             g.fillStyle = '#ecc058'; g.fillRect(bx, by, bs, bs);
           }
@@ -1230,23 +1216,20 @@ export class UiPlatePool {
       } else if (grp) {
         const gLbl = localize('悟性');
         const numTxt = `${grp.used} / ${grp.cap}`;
-        const pipSz = Math.round(10 * kk * dpr), pipGap = Math.round(6 * kk * dpr);
+        const pipSz = Math.round(12 * kk * dpr), pipGap = Math.round(7 * kk * dpr);
         const maxPips = Math.min(14, grp.cap);
         const pipsW = maxPips * pipSz + Math.max(0, maxPips - 1) * pipGap;
-        const expFull = grp.nextCost == null
-          ? `[${localize('悟性圆满')}]`
-          : `[${localize('T · 拓悟性')}  ${localize('药')}${grp.nextCost}]`;
-        const btnW = pixW(expFull) * bScale + Math.round(20 * kk * dpr);
-        const btnH = PIX_H * bScale + Math.round(12 * kk * dpr);
-        const leftPartW = pixW(gLbl) * bScale + Math.round(12 * kk * dpr) + pixW(numTxt) * bScale + Math.round(16 * kk * dpr) + pipsW;
+        const expPre = grp.nextCost == null ? `[ ${localize('悟性圆满')} ]` : `[ ${localize('T · 拓悟性')}  ${localize('药')}${grp.nextCost} ]`;
+        const btnW = Math.ceil(bodyW(expPre, grpBtnPx)) + Math.round(24 * kk * dpr);
+        const btnH = Math.round(32 * kk * dpr);
+        const leftPartW = Math.ceil(bodyW(gLbl, grpPx)) + Math.round(14 * kk * dpr) + Math.ceil(bodyW(numTxt, grpPx)) + Math.round(18 * kk * dpr) + pipsW;
         const sepGap = Math.round(22 * kk * dpr);
         const grpTotalW = leftPartW + sepGap * 2 + btnW;
-        let gx = Math.round((W - grpTotalW) / 2 + 16 * kk * dpr);
-        const tH = PIX_H * bScale;
-        drawPix(g, gLbl, gx, Math.round(midY - tH / 2), { scale: bScale, color: '#dfd6c6', outline: '#07060a', align: 'left' });
-        gx += pixW(gLbl) * bScale + Math.round(12 * kk * dpr);
-        drawPix(g, numTxt, gx, Math.round(midY - tH / 2), { scale: bScale, color: '#fff2d0', outline: '#07060a', align: 'left' });
-        gx += pixW(numTxt) * bScale + Math.round(16 * kk * dpr);
+        let gx = Math.round((W - grpTotalW) / 2 + 18 * kk * dpr);
+        bodyText(g, gLbl, gx, Math.round(midY - grpPx * 0.56), grpPx, '#e4dcd0', 'left', '#07060a');
+        gx += Math.ceil(bodyW(gLbl, grpPx)) + Math.round(14 * kk * dpr);
+        bodyText(g, numTxt, gx, Math.round(midY - grpPx * 0.56), grpPx, '#fff5d8', 'left', '#07060a');
+        gx += Math.ceil(bodyW(numTxt, grpPx)) + Math.round(18 * kk * dpr);
         // Crisp jade/slate diamond pips ◆◆◆◇◇◇
         for (let i = 0; i < maxPips; i++) {
           const lit = i < grp.used;
@@ -1254,7 +1237,7 @@ export class UiPlatePool {
           const dcx = gx + r, dcy = midY;
           for (let dy = -r; dy <= r; dy++) {
             const span = r - Math.abs(dy);
-            g.fillStyle = lit ? '#a8d8b6' : '#645e56';
+            g.fillStyle = lit ? '#a8e2b8' : '#746e64';
             g.fillRect(dcx - span, dcy + dy, span * 2 + 1, 1);
             if (!lit && Math.abs(dy) < r && span > 1) {
               g.fillStyle = '#121216';
@@ -1264,51 +1247,60 @@ export class UiPlatePool {
           gx += pipSz + pipGap;
         }
         gx += sepGap;
-        g.fillStyle = '#685842';
-        g.fillRect(gx, Math.round(midY - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
+        g.fillStyle = '#78664c';
+        g.fillRect(gx, Math.round(midY - 10 * kk * dpr), b, Math.round(20 * kk * dpr));
         gx += sepGap;
         const btnY = Math.round(midY - btnH / 2);
         const can = grp.nextCost != null && grp.canExpand;
+        const short = grp.nextCost != null && grp.have != null && grp.have < grp.nextCost;
         const hot = can && !!grp.btnHot;
-        g.fillStyle = hot ? 'rgba(64, 52, 32, 0.85)' : 'rgba(20, 22, 24, 0.85)';
+        g.fillStyle = hot ? 'rgba(64, 52, 32, 0.90)' : 'rgba(18, 22, 24, 0.88)';
         g.fillRect(gx, btnY, btnW, btnH);
-        const rim = !can ? '#4c4844' : hot ? '#fffef2' : '#9c8658';
+        const rim = grp.nextCost == null ? '#586258' : !can ? '#68544c' : hot ? '#fffef2' : '#aa9462';
         g.fillStyle = rim;
         g.fillRect(gx, btnY, btnW, b); g.fillRect(gx, btnY + btnH - b, btnW, b);
         g.fillRect(gx, btnY, b, btnH); g.fillRect(gx + btnW - b, btnY, b, btnH);
-        drawPix(g, expFull, Math.round(gx + btnW / 2), Math.round(midY - tH / 2), {
-          scale: bScale, color: !can ? '#8e8880' : hot ? '#fffef2' : '#e8dec8', outline: '#07060a', align: 'center',
-        });
+        if (grp.nextCost != null && short) {
+          const p1 = `[ ${localize('T · 拓悟性')}  `;
+          const p2 = `${localize('药')}${grp.nextCost}`;
+          const p3 = ' ]';
+          const w1 = bodyW(p1, grpBtnPx), w2 = bodyW(p2, grpBtnPx), w3 = bodyW(p3, grpBtnPx);
+          const sx0 = Math.round(gx + (btnW - (w1 + w2 + w3)) / 2);
+          const ty = Math.round(midY - grpBtnPx * 0.56);
+          bodyText(g, p1, sx0, ty, grpBtnPx, '#cfc6b8', 'left', '#07060a');
+          bodyText(g, p2, sx0 + w1, ty, grpBtnPx, '#ff7e70', 'left', '#07060a');
+          bodyText(g, p3, sx0 + w1 + w2, ty, grpBtnPx, '#cfc6b8', 'left', '#07060a');
+        } else {
+          bodyText(g, expPre, Math.round(gx + btnW / 2), Math.round(midY - grpBtnPx * 0.56), grpBtnPx, grp.nextCost == null ? '#9ebaa6' : hot ? '#fffef4' : '#ede3ce', 'center', '#07060a');
+        }
       }
 
       // 3. Right: Clean unboxed currency readout ([铁] 铁 42   [药] 药 28   [钱] 钱 135)
       if (wal) {
         const wItems: Array<{ icon: MiniIcon; label: string; val: number; col: string; hot: boolean }> = [];
-        if (wal.iron != null) wItems.push({ icon: 'iron', label: '铁', val: wal.iron, col: '#e2d8c8', hot: wal.focus === 'iron' });
-        if (wal.herb != null) wItems.push({ icon: 'herb', label: '药', val: wal.herb, col: '#cbe8d2', hot: wal.focus === 'herb' });
-        if (wal.coins != null) wItems.push({ icon: 'coin', label: '钱', val: wal.coins, col: '#f2d894', hot: wal.focus === 'coins' });
+        if (wal.iron != null) wItems.push({ icon: 'iron', label: '铁', val: wal.iron, col: '#eae0d0', hot: wal.focus === 'iron' });
+        if (wal.herb != null) wItems.push({ icon: 'herb', label: '药', val: wal.herb, col: '#d4f0dc', hot: wal.focus === 'herb' });
+        if (wal.coins != null) wItems.push({ icon: 'coin', label: '钱', val: wal.coins, col: '#f8e09e', hot: wal.focus === 'coins' });
         if (wItems.length) {
-          const icoSz = Math.round(PIX_H * bScale * 1.05), segGap = Math.round(20 * kk * dpr), iGap = Math.round(6 * kk * dpr);
+          const icoSz = Math.round(20 * kk * dpr), segGap = Math.round(22 * kk * dpr), iGap = Math.round(7 * kk * dpr);
           const segs = wItems.map(it => {
             const txt = `${localize(it.label)} ${it.val}`;
-            return { ...it, txt, w: icoSz + iGap + pixW(txt) * bScale };
+            return { ...it, txt, w: icoSz + iGap + Math.ceil(bodyW(txt, walPx)) };
           });
           const totW = segs.reduce((a, sg, idx) => a + sg.w + (idx ? segGap : 0), 0);
           let wx = W - marginX - totW;
           if (tabs.length || grp) {
-            g.fillStyle = '#685842';
-            g.fillRect(wx - Math.round(16 * kk * dpr), Math.round(midY - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
+            g.fillStyle = '#78664c';
+            g.fillRect(wx - Math.round(18 * kk * dpr), Math.round(midY - 10 * kk * dpr), b, Math.round(20 * kk * dpr));
           }
           segs.forEach(sg => {
             drawMiniIcon(g, sg.icon, wx + icoSz / 2, midY, icoSz);
-            drawPix(g, sg.txt, wx + icoSz + iGap, Math.round(midY - (PIX_H * bScale) / 2), {
-              scale: bScale, color: sg.hot ? '#fff6d0' : sg.col, outline: '#07060a', align: 'left',
-            });
+            bodyText(g, sg.txt, wx + icoSz + iGap, Math.round(midY - walPx * 0.56), walPx, sg.hot ? '#fff8d8' : sg.col, 'left', '#07060a');
             wx += sg.w + segGap;
           });
         }
       }
-      this.upload(s, c, dpr, false);
+      this.upload(s, c, dpr, true);
     }
     this.place(s, this.L.w / 2, barH / 2, true, 1, false);
     return {
@@ -1430,7 +1422,7 @@ export class UiPlatePool {
       s.mesh.visible = false;
       return { btnRect: null, subBtnRect: null, showcase: { x: spec.x, y: spec.y, w: 120, h: 80 } };
     }
-    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const dpr = Math.max(2, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
     const style = spec.layoutStyle ?? (spec.theme === 'medic' ? 'altar' : 'forge');
     const titleRaw = localize(spec.title);
@@ -1443,43 +1435,40 @@ export class UiPlatePool {
     const statSig = spec.stats.map(r => `${r.icon ?? ''}:${localize(r.label)}:${localize(r.before)}>${r.after ? localize(r.after) : ''}:${r.highlight ? 1 : 0}`).join('|');
     const costSig = spec.btnCost ? `${spec.btnCost.cur}:${spec.btnCost.have ?? ''}/${spec.btnCost.amount}` : '';
     const subCostSig = spec.subBtnCost ? `${spec.subBtnCost.cur}:${spec.subBtnCost.have ?? ''}/${spec.subBtnCost.amount}` : '';
-    const pKey = `wb3|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `wb4|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
 
     const b = Math.max(1, Math.round(dpr));
     const W = Math.max(40, Math.round(spec.w * dpr));
     const H = Math.max(80, Math.round(spec.h * dpr));
 
-    // Exact proportions measured from v3_05 (550×524 at 642..1192, 98..622) & v3_06 (828×548 at 432..1260, 72..620)
     const bayX = 0, bayW = W;
     const bayY = 0;
-    const bayH = Math.round(H * (style === 'weapon' ? 0.63 : style === 'altar' ? 0.43 : 0.44));
-    const textX = Math.round((style === 'altar' ? 36 : 8) * kk * dpr);
-    const textW = W - textX - Math.round((style === 'altar' ? 18 : 8) * kk * dpr);
+    const bayH = Math.round(H * (style === 'weapon' ? 0.625 : style === 'altar' ? 0.425 : 0.435));
+    const textX = Math.round((style === 'altar' ? 34 : 10) * kk * dpr);
+    const textW = W - textX - Math.round((style === 'altar' ? 18 : 10) * kk * dpr);
 
     // Compute exact button rectangles in device px
     let btn1Dev: { x: number; y: number; w: number; h: number } | null = null;
     let btn2Dev: { x: number; y: number; w: number; h: number } | null = null;
     if (style === 'altar') {
-      // v3_05: 2 stacked full-width hairline console buttons (y=508..552 & y=570..614 inside 98..622 -> 0.782*H & 0.900*H)
-      const bh = Math.round(44 * kk * dpr);
-      const gap = Math.round(16 * kk * dpr);
-      const b2Y = H - Math.round(8 * kk * dpr) - bh;
+      const bh = Math.round(46 * kk * dpr);
+      const gap = Math.round(14 * kk * dpr);
+      const b2Y = H - Math.round(6 * kk * dpr) - bh;
       const b1Y = subBtnLbl ? b2Y - gap - bh : b2Y;
       btn1Dev = { x: textX, y: b1Y, w: textW, h: bh };
       if (subBtnLbl) btn2Dev = { x: textX, y: b2Y, w: textW, h: bh };
     } else if (style === 'weapon') {
-      // v3_06: inline bottom-right action row (y = H - 48..H - 8): [当前佩带 / Enter·佩带] + [F/X · 淬炼升阶 铁50]
-      const bh = Math.round(40 * kk * dpr);
-      const by = H - Math.round(8 * kk * dpr) - bh;
-      const b2W = subBtnLbl ? Math.round(Math.min(274 * kk * dpr, textW * 0.36)) : 0;
+      const bh = Math.round(42 * kk * dpr);
+      const by = H - Math.round(6 * kk * dpr) - bh;
+      const b2W = subBtnLbl ? Math.round(Math.min(284 * kk * dpr, textW * 0.37)) : 0;
       const b2X = textX + textW - b2W;
-      const b1W = Math.round(Math.min(168 * kk * dpr, textW * 0.23));
+      const b1W = Math.round(Math.min(184 * kk * dpr, textW * 0.25));
       const b1X = subBtnLbl ? b2X - Math.round(14 * kk * dpr) - b1W : textX + textW - b1W;
       btn1Dev = { x: b1X, y: by, w: b1W, h: bh };
       if (subBtnLbl) btn2Dev = { x: b2X, y: by, w: b2W, h: bh };
     } else {
-      const bh = Math.round(44 * kk * dpr);
-      const by = H - Math.round(10 * kk * dpr) - bh;
+      const bh = Math.round(46 * kk * dpr);
+      const by = H - Math.round(8 * kk * dpr) - bh;
       btn1Dev = { x: textX, y: by, w: textW, h: bh };
     }
 
@@ -1488,9 +1477,14 @@ export class UiPlatePool {
       const c = makeCanvas(W, H) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
 
+      // 0. Calm smoked-obsidian reading backing strictly below bayH so 3D kiln/candle showcase stays 100% open & text stays razor-readable
+      const backTop = Math.max(0, bayH - Math.round(14 * kk * dpr));
+      g.fillStyle = 'rgba(8, 8, 13, 0.56)';
+      g.fillRect(0, backTop + Math.round(14 * kk * dpr), W, H - (backTop + Math.round(14 * kk * dpr)));
+
       // 1. Frameless 3D Showcase Bay with ONLY 4 delicate 1px antique-bronze L-corner brackets (┌ ┐ └ ┘)
-      const cr = Math.round(14 * kk * dpr);
-      g.fillStyle = '#9e8252';
+      const cr = Math.round(15 * kk * dpr);
+      g.fillStyle = '#aa8c58';
       for (const [cx, cy, sx, sy] of [
         [bayX, bayY, 1, 1],
         [bayX + bayW, bayY, -1, 1],
@@ -1499,8 +1493,7 @@ export class UiPlatePool {
       ]) {
         g.fillRect(sx > 0 ? cx : cx - cr, sy > 0 ? cy : cy - b, cr, b);
         g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
-        if (style === 'weapon') {
-          // Subtle inner Han corner tick echo on Forge Weapon showcase (matching v3_06)
+        if (style === 'weapon' || style === 'forge') {
           const inP = Math.round(4 * kk * dpr), cr2 = Math.round(6 * kk * dpr);
           g.fillRect(sx > 0 ? cx + inP : cx - inP - cr2, sy > 0 ? cy + inP : cy - inP - b, cr2, b);
           g.fillRect(sx > 0 ? cx + inP : cx - inP - b, sy > 0 ? cy + inP : cy - inP - cr2, b, cr2);
@@ -1508,52 +1501,47 @@ export class UiPlatePool {
       }
 
       // 2. Title + Rank Pips Row
-      let curY = bayY + bayH + Math.round((style === 'weapon' ? 32 : 8) * kk * dpr);
-      let tScale = Math.max(1, Math.round((26 * kk * dpr) / PIX_H));
-      while (tScale > 1 && pixW(title) * tScale > textW * 0.68) tScale--;
-      const tH = PIX_H * tScale;
-      drawPix(g, title, textX, curY, { scale: tScale, color: '#f6eee0', outline: '#07060a', align: 'left' });
+      let curY = bayY + bayH + Math.round((style === 'weapon' ? 28 : 10) * kk * dpr);
+      const titlePx = Math.round(28 * kk * dpr);
+      const tH = Math.ceil(titlePx * 1.15);
+      bodyText(g, title, textX, curY, titlePx, '#f7f0e2', 'left', '#07060a');
 
       const rankNames = ['未入门', '一阶', '二阶', '三阶'];
-      const pipSz = Math.round(10 * kk * dpr), pipGap = Math.round(6 * kk * dpr);
-      const rkScale = Math.max(1, Math.floor((14 * kk * dpr) / PIX_H));
+      const pipSz = Math.round(11 * kk * dpr), pipGap = Math.round(7 * kk * dpr);
+      const rkPx = Math.round(18 * kk * dpr);
       if (spec.maxLv > 0) {
-        const rkTxt = spec.lv > 0 ? localize(rankNames[Math.min(3, spec.lv)] ?? `${spec.lv}阶`) : localize(style === 'weapon' ? '未淬炼' : '未参悟');
+        const rkTxt = spec.lv > 0
+          ? localize(rankNames[Math.min(3, spec.lv)] ?? `${spec.lv}阶`)
+          : localize(style === 'weapon' ? '未淬炼' : style === 'forge' ? '未锻造' : '未参悟');
         const pipsY = Math.round(curY + (tH - pipSz) / 2);
         if (style === 'weapon') {
-          // Inline next to title on Forge Weapon (寒山旧刀  ◆◆□  二阶, matching v3_06!)
-          let px = textX + pixW(title) * tScale + Math.round(24 * kk * dpr);
+          let px = textX + Math.ceil(bodyW(title, titlePx)) + Math.round(26 * kk * dpr);
           for (let i = 0; i < spec.maxLv; i++) {
             const lit = i < spec.lv;
             if (lit) {
               const r = Math.round(pipSz / 2), dcx = px + r, dcy = Math.round(curY + tH / 2);
-              g.fillStyle = '#e8c266';
+              g.fillStyle = '#eec86a';
               for (let dy = -r; dy <= r; dy++) { const sp = r - Math.abs(dy); g.fillRect(dcx - sp, dcy + dy, sp * 2 + 1, 1); }
             } else {
-              g.fillStyle = '#8c7a5c';
+              g.fillStyle = '#927f60';
               g.fillRect(px, pipsY, pipSz, b); g.fillRect(px, pipsY + pipSz - b, pipSz, b);
               g.fillRect(px, pipsY, b, pipSz); g.fillRect(px + pipSz - b, pipsY, b, pipSz);
             }
             px += pipSz + pipGap;
           }
-          drawPix(g, rkTxt, px + Math.round(8 * kk * dpr), Math.round(curY + (tH - PIX_H * rkScale) / 2), {
-            scale: rkScale, color: '#cfc4b0', outline: '#07060a', align: 'left',
-          });
+          bodyText(g, rkTxt, px + Math.round(10 * kk * dpr), Math.round(curY + (tH - rkPx * 1.08) / 2), rkPx, '#d8ceba', 'left', '#07060a');
         } else {
-          // Right-aligned square pips + rank label on Altar / Forge (■□□  一阶, matching v3_05!)
-          const rkW = pixW(rkTxt) * rkScale;
+          const rkW = Math.ceil(bodyW(rkTxt, rkPx));
           const rxEnd = textX + textW;
-          drawPix(g, rkTxt, rxEnd, Math.round(curY + (tH - PIX_H * rkScale) / 2), {
-            scale: rkScale, color: '#cfc4b0', outline: '#07060a', align: 'right',
-          });
+          bodyText(g, rkTxt, rxEnd, Math.round(curY + (tH - rkPx * 1.08) / 2), rkPx, '#d8ceba', 'right', '#07060a');
           let px = rxEnd - rkW - Math.round(16 * kk * dpr) - pipSz;
           for (let i = spec.maxLv - 1; i >= 0; i--) {
             const lit = i < spec.lv;
             if (lit) {
-              g.fillStyle = spec.theme === 'medic' ? '#a6dab6' : '#e8c266';
+              g.fillStyle = spec.theme === 'medic' ? '#a8e0b8' : '#eec86a';
               g.fillRect(px, pipsY, pipSz, pipSz);
             } else {
-              g.fillStyle = '#78726a';
+              g.fillStyle = '#807a72';
               g.fillRect(px, pipsY, pipSz, b); g.fillRect(px, pipsY + pipSz - b, pipSz, b);
               g.fillRect(px, pipsY, b, pipSz); g.fillRect(px + pipSz - b, pipsY, b, pipSz);
             }
@@ -1561,109 +1549,106 @@ export class UiPlatePool {
           }
         }
       }
-      curY += tH + Math.round((style === 'weapon' ? 16 : 12) * kk * dpr);
+      curY += tH + Math.round((style === 'weapon' ? 14 : 10) * kk * dpr);
 
       // 3. Subtitle / Grasp Cost (v3_05) or Rich-Text Trait Line (v3_06)
       if (style === 'altar') {
-        const subPx = Math.round(15.5 * kk * dpr);
+        const subPx = Math.round(18.5 * kk * dpr);
         if (spec.graspCost != null && spec.graspCost > 0) {
           const gLbl = localize('占用悟性');
-          bodyText(g, gLbl, textX, curY, subPx, '#c8bfb0', 'left', '#07060a');
-          const dcx = textX + Math.ceil(bodyW(gLbl, subPx)) + Math.round(18 * kk * dpr);
-          const dcy = Math.round(curY + subPx * 0.54);
-          const r = Math.round(5.5 * kk * dpr);
-          g.fillStyle = '#a8dab8';
+          bodyText(g, gLbl, textX, curY, subPx, '#d2c8b8', 'left', '#07060a');
+          const dcx = textX + Math.ceil(bodyW(gLbl, subPx)) + Math.round(20 * kk * dpr);
+          const dcy = Math.round(curY + subPx * 0.56);
+          const r = Math.round(6.5 * kk * dpr);
+          g.fillStyle = '#aae0ba';
           for (let dy = -r; dy <= r; dy++) { const sp = r - Math.abs(dy); g.fillRect(dcx - sp, dcy + dy, sp * 2 + 1, 1); }
-          bodyText(g, String(spec.graspCost), dcx + r + Math.round(6 * kk * dpr), curY, subPx, '#f2ead8', 'left', '#07060a');
+          bodyText(g, String(spec.graspCost), dcx + r + Math.round(8 * kk * dpr), curY, subPx, '#f6efe0', 'left', '#07060a');
         } else if (sub) {
-          bodyText(g, sub, textX, curY, subPx, '#c8bfb0', 'left', '#07060a');
+          bodyText(g, sub, textX, curY, subPx, '#d2c8b8', 'left', '#07060a');
         }
-        curY += Math.ceil(subPx * 1.45) + Math.round(8 * kk * dpr);
-        // 1px antique-bronze hairline divider (y=406 in v3_05)
-        g.fillStyle = '#68563c';
+        curY += Math.ceil(subPx * 1.42) + Math.round(8 * kk * dpr);
+        g.fillStyle = 'rgba(128, 104, 72, 0.72)';
         g.fillRect(textX, curY, textW, b);
         curY += Math.round(16 * kk * dpr);
-        // Rich-text effect + current stat line (运药活血，♥ 气血上限 +12)
         if (trait) {
-          let tp = Math.round(18 * kk * dpr);
-          while (tp > Math.round(12 * kk * dpr) && richLine(null, trait, 0, 0, tp, '#eee6d6', '#fff6d0', true, true) > textW) tp--;
-          richLine(g, trait, textX, curY, tp, '#eee6d6', '#fff6d0', true, true);
-          curY += Math.ceil(tp * 1.55);
+          let tp = Math.round(20.5 * kk * dpr);
+          while (tp > Math.round(14 * kk * dpr) && richLine(null, trait, 0, 0, tp, '#f2ead8', '#fff6d0', true, true) > textW) tp--;
+          richLine(g, trait, textX, curY, tp, '#f2ead8', '#fff6d0', true, true);
+          curY += Math.ceil(tp * 1.52);
         }
-        // Next-rank preview line (精进至二阶：+12 → +20)
         if (note) {
-          const np = Math.round(15.5 * kk * dpr);
+          const np = Math.round(18 * kk * dpr);
           const arrowIdx = note.indexOf('→');
           if (arrowIdx > 0) {
             const leftPart = note.slice(0, arrowIdx + 1) + ' ';
             const rightPart = note.slice(arrowIdx + 1).trim();
-            bodyText(g, leftPart, textX, curY, np, '#a8b6ac', 'left', '#07060a');
-            bodyText(g, rightPart, textX + bodyW(leftPart, np), curY, np, '#8ee6b2', 'left', '#07060a');
+            bodyText(g, leftPart, textX, curY, np, '#b8c4bc', 'left', '#07060a');
+            bodyText(g, rightPart, textX + bodyW(leftPart, np), curY, np, '#90f0b8', 'left', '#07060a');
           } else {
-            bodyText(g, note, textX, curY, np, '#a8b6ac', 'left', '#07060a');
+            bodyText(g, note, textX, curY, np, '#b8c4bc', 'left', '#07060a');
           }
         }
       } else if (style === 'weapon') {
-        // v3_06: 1-line rich-text weapon trait + 1px bronze hairline + bottom-left next forge tier effect!
         if (trait) {
-          let tp = Math.round(18 * kk * dpr);
-          while (tp > Math.round(12 * kk * dpr) && richLine(null, trait, 0, 0, tp, '#ede4d2', '#fff4c4', true, true) > textW) tp--;
-          richLine(g, trait, textX, curY, tp, '#ede4d2', '#fff4c4', true, true);
+          let tp = Math.round(20.5 * kk * dpr);
+          while (tp > Math.round(14 * kk * dpr) && richLine(null, trait, 0, 0, tp, '#f0e8d6', '#fff6c8', true, true) > textW) tp--;
+          richLine(g, trait, textX, curY, tp, '#f0e8d6', '#fff6c8', true, true);
         }
-        const divY = (btn1Dev ? btn1Dev.y : H - Math.round(52 * kk * dpr)) - Math.round(18 * kk * dpr);
-        g.fillStyle = '#68563c';
+        const divY = (btn1Dev ? btn1Dev.y : H - Math.round(54 * kk * dpr)) - Math.round(16 * kk * dpr);
+        g.fillStyle = 'rgba(128, 104, 72, 0.72)';
         g.fillRect(bayX, divY, bayW, b);
         if (note && btn1Dev) {
           const midBot = Math.round(btn1Dev.y + btn1Dev.h / 2);
-          const np = Math.round(16 * kk * dpr);
-          const maxNoteW = Math.max(80, btn1Dev.x - textX - Math.round(16 * kk * dpr));
+          const np = Math.round(18.5 * kk * dpr);
+          const maxNoteW = Math.max(80, btn1Dev.x - textX - Math.round(18 * kk * dpr));
           const pipeIdx = note.indexOf('|');
           if (pipeIdx > 0) {
             const head = note.slice(0, pipeIdx).trim();
             const tail = note.slice(pipeIdx + 1).trim();
-            bodyText(g, head, textX, Math.round(midBot - np * 0.56), np, '#c4baa6', 'left', '#07060a');
-            const sepX = textX + Math.ceil(bodyW(head, np)) + Math.round(12 * kk * dpr);
-            g.fillStyle = '#685842';
-            g.fillRect(sepX, Math.round(midBot - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
+            bodyText(g, head, textX, Math.round(midBot - np * 0.56), np, '#cfc5b2', 'left', '#07060a');
+            const sepX = textX + Math.ceil(bodyW(head, np)) + Math.round(14 * kk * dpr);
+            g.fillStyle = '#78664c';
+            g.fillRect(sepX, Math.round(midBot - 10 * kk * dpr), b, Math.round(20 * kk * dpr));
             let rpx = np;
-            const tailX = sepX + Math.round(12 * kk * dpr);
-            while (rpx > Math.round(11 * kk * dpr) && richLine(null, tail, 0, 0, rpx, '#ede4d2', '#86e8b0', true, true) > (textX + maxNoteW - tailX)) rpx--;
-            richLine(g, tail, tailX, Math.round(midBot - rpx * 0.56), rpx, '#ede4d2', '#86e8b0', true, true);
+            const tailX = sepX + Math.round(14 * kk * dpr);
+            while (rpx > Math.round(13 * kk * dpr) && richLine(null, tail, 0, 0, rpx, '#f0e8d6', '#90f0b8', true, true) > (textX + maxNoteW - tailX)) rpx--;
+            richLine(g, tail, tailX, Math.round(midBot - rpx * 0.56), rpx, '#f0e8d6', '#90f0b8', true, true);
           } else {
             let rpx = np;
-            while (rpx > Math.round(11 * kk * dpr) && richLine(null, note, 0, 0, rpx, '#d6ccb8', '#86e8b0', true, true) > maxNoteW) rpx--;
-            richLine(g, note, textX, Math.round(midBot - rpx * 0.56), rpx, '#d6ccb8', '#86e8b0', true, true);
+            while (rpx > Math.round(13 * kk * dpr) && richLine(null, note, 0, 0, rpx, '#dfd5c2', '#90f0b8', true, true) > maxNoteW) rpx--;
+            richLine(g, note, textX, Math.round(midBot - rpx * 0.56), rpx, '#dfd5c2', '#90f0b8', true, true);
           }
         }
       } else {
         // Tab 1 (铁炉锻造): concise subtitle + 1px bronze hairline + clean Before -> After stat rows
         if (sub) {
-          const sp = Math.round(15 * kk * dpr);
-          richLine(g, sub, textX, curY, sp, '#cfc6b6', '#ffe8a8', true, true);
-          curY += Math.ceil(sp * 1.45) + Math.round(8 * kk * dpr);
+          let sp = Math.round(18.5 * kk * dpr);
+          while (sp > Math.round(14 * kk * dpr) && richLine(null, sub, 0, 0, sp, '#ddd4c4', '#ffeaad', true, true) > textW) sp--;
+          richLine(g, sub, textX, curY, sp, '#ddd4c4', '#ffeaad', true, true);
+          curY += Math.ceil(sp * 1.42) + Math.round(8 * kk * dpr);
         }
-        g.fillStyle = '#68563c';
+        g.fillStyle = 'rgba(128, 104, 72, 0.72)';
         g.fillRect(textX, curY, textW, b);
         curY += Math.round(14 * kk * dpr);
-        const rowH = Math.round(32 * kk * dpr);
-        const vp = Math.round(16 * kk * dpr);
+        const rowH = Math.round(38 * kk * dpr);
+        const vp = Math.round(19 * kk * dpr);
         for (const r of spec.stats.slice(0, 2)) {
           if (btn1Dev && curY + rowH > btn1Dev.y - Math.round(10 * kk * dpr)) break;
           const mid = Math.round(curY + rowH / 2);
           const lTxt = localize(r.label), bTxt = localize(r.before), aTxt = r.after ? localize(r.after) : '';
-          bodyText(g, lTxt, textX, Math.round(mid - vp * 0.56), vp, '#dfd6c4', 'left', '#07060a');
+          bodyText(g, lTxt, textX, Math.round(mid - vp * 0.56), vp, '#e6ded0', 'left', '#07060a');
           const rxEnd = textX + textW;
           if (aTxt) {
             const ar = '  →  ';
             const aW = bodyW(aTxt, vp), arW = bodyW(ar, vp);
-            bodyText(g, aTxt, rxEnd, Math.round(mid - vp * 0.56), vp, '#86e8b0', 'right', '#07060a');
-            bodyText(g, ar, rxEnd - aW, Math.round(mid - vp * 0.56), vp, '#9c9282', 'right', '#07060a');
-            bodyText(g, bTxt, rxEnd - aW - arW, Math.round(mid - vp * 0.56), vp, '#cfc6b6', 'right', '#07060a');
+            bodyText(g, aTxt, rxEnd, Math.round(mid - vp * 0.56), vp, '#90f0b8', 'right', '#07060a');
+            bodyText(g, ar, rxEnd - aW, Math.round(mid - vp * 0.56), vp, '#b0a696', 'right', '#07060a');
+            bodyText(g, bTxt, rxEnd - aW - arW, Math.round(mid - vp * 0.56), vp, '#d4cab8', 'right', '#07060a');
           } else {
-            bodyText(g, bTxt, rxEnd, Math.round(mid - vp * 0.56), vp, '#f0e6d2', 'right', '#07060a');
+            bodyText(g, bTxt, rxEnd, Math.round(mid - vp * 0.56), vp, '#f6ece0', 'right', '#07060a');
           }
           curY += rowH + Math.round(4 * kk * dpr);
-          g.fillStyle = 'rgba(104, 86, 60, 0.35)';
+          g.fillStyle = 'rgba(116, 96, 66, 0.38)';
           g.fillRect(textX, curY - Math.round(2 * kk * dpr), textW, b);
         }
       }
@@ -1679,22 +1664,20 @@ export class UiPlatePool {
       ) => {
         const { x: bx, y: by, w: bw, h: bh } = rect;
         const bMid = Math.round(by + bh / 2);
-        const bScale = Math.max(1, Math.floor((15 * kk * dpr) / PIX_H));
+        let bpx = Math.round((style === 'altar' ? 18.5 : 18) * kk * dpr);
         if (variant === 'quiet' && !enabled) {
-          // Unboxed quiet status label like [ 当前佩带 ] in v3_06!
           const qTxt = `[ ${lbl} ]`;
-          drawPix(g, qTxt, bx + Math.round(bw / 2), Math.round(bMid - (PIX_H * bScale) / 2), {
-            scale: bScale, color: '#a89f90', outline: '#07060a', align: 'center',
-          });
+          while (bpx > Math.round(13 * kk * dpr) && bodyW(qTxt, bpx) > bw - Math.round(8 * kk * dpr)) bpx--;
+          bodyText(g, qTxt, bx + Math.round(bw / 2), Math.round(bMid - bpx * 0.56), bpx, '#b8ae9e', 'center', '#07060a');
           return;
         }
         g.fillStyle = !enabled
-          ? 'rgba(16, 16, 20, 0.72)'
+          ? 'rgba(16, 16, 22, 0.80)'
           : hot
-            ? (variant === 'celadon' ? 'rgba(30, 52, 42, 0.90)' : 'rgba(54, 40, 22, 0.90)')
-            : (variant === 'celadon' ? 'rgba(16, 26, 24, 0.84)' : 'rgba(26, 20, 14, 0.84)');
+            ? (variant === 'celadon' ? 'rgba(34, 58, 46, 0.94)' : 'rgba(60, 44, 24, 0.94)')
+            : (variant === 'celadon' ? 'rgba(18, 30, 26, 0.88)' : 'rgba(28, 22, 14, 0.88)');
         g.fillRect(bx, by, bw, bh);
-        const rim = !enabled ? '#46423e' : hot ? '#fffef2' : (variant === 'celadon' ? '#88ad98' : '#c69e54');
+        const rim = !enabled ? '#58524c' : hot ? '#fffef2' : (variant === 'celadon' ? '#92baa2' : '#d2a858');
         g.fillStyle = rim;
         g.fillRect(bx, by, bw, b); g.fillRect(bx, by + bh - b, bw, b);
         g.fillRect(bx, by, b, bh); g.fillRect(bx + bw - b, by, b, bh);
@@ -1702,42 +1685,51 @@ export class UiPlatePool {
 
         if (style === 'altar') {
           const curName = cost ? localize(cost.cur === 'herb' ? '药' : cost.cur === 'iron' ? '铁' : cost.cur === 'coin' ? '钱' : '悟') : '';
-          const fullTxt = cost ? `[ ${lbl}   ${curName} ${cost.amount} ]` : `[ ${lbl} ]`;
-          let sc = bScale;
-          while (sc > 1 && pixW(fullTxt) * sc > bw - Math.round(16 * kk * dpr)) sc--;
-          const txtCol = !enabled ? '#8c867e' : hot ? '#fffef4' : (variant === 'celadon' ? '#dceee2' : '#f4ead4');
-          drawPix(g, fullTxt, Math.round(bx + bw / 2), Math.round(bMid - (PIX_H * sc) / 2), { scale: sc, color: txtCol, outline: '#07060a', align: 'center' });
+          const short = cost && cost.have != null && cost.have < cost.amount;
+          const pLead = cost ? `[ ${lbl}   ` : `[ ${lbl} ]`;
+          const pCost = cost ? `${curName} ${cost.amount}` : '';
+          const pTail = cost ? ' ]' : '';
+          const fullTxt = pLead + pCost + pTail;
+          while (bpx > Math.round(13 * kk * dpr) && bodyW(fullTxt, bpx) > bw - Math.round(18 * kk * dpr)) bpx--;
+          const txtCol = !enabled && !short ? '#a0988e' : hot ? '#fffef4' : (variant === 'celadon' ? '#e4f4ea' : '#f8efe0');
+          if (cost && short) {
+            const w1 = bodyW(pLead, bpx), w2 = bodyW(pCost, bpx), w3 = bodyW(pTail, bpx);
+            const sx0 = Math.round(bx + (bw - (w1 + w2 + w3)) / 2);
+            const ty = Math.round(bMid - bpx * 0.56);
+            bodyText(g, pLead, sx0, ty, bpx, '#cfc6b8', 'left', '#07060a');
+            bodyText(g, pCost, sx0 + w1, ty, bpx, '#ff8072', 'left', '#07060a');
+            bodyText(g, pTail, sx0 + w1 + w2, ty, bpx, '#cfc6b8', 'left', '#07060a');
+          } else {
+            bodyText(g, fullTxt, Math.round(bx + bw / 2), Math.round(bMid - bpx * 0.56), bpx, txtCol, 'center', '#07060a');
+          }
           return;
         }
-        let sc = bScale;
-        const gapC = Math.round(10 * kk * dpr);
+        const gapC = Math.round(12 * kk * dpr);
         const curLbl = cost ? `${localize(cost.cur === 'iron' ? '铁' : cost.cur === 'herb' ? '药' : cost.cur === 'coin' ? '钱' : '悟')} ${cost.amount}` : '';
-        const icoSz = (s0: number) => Math.round(PIX_H * s0 * 1.05);
-        const calcW = () => pixW(lbl) * sc + (cost ? gapC + icoSz(sc) + Math.round(5 * dpr) + pixW(curLbl) * sc : 0);
-        while (sc > 1 && calcW() > bw - Math.round(16 * kk * dpr)) sc--;
+        const isz = Math.round(19 * kk * dpr);
+        const calcW = () => Math.ceil(bodyW(lbl, bpx)) + (cost ? gapC + isz + Math.round(6 * dpr) + Math.ceil(bodyW(curLbl, bpx)) : 0);
+        while (bpx > Math.round(13 * kk * dpr) && calcW() > bw - Math.round(18 * kk * dpr)) bpx--;
         const tot = calcW();
         let tx = Math.round(bx + (bw - tot) / 2);
-        const txtCol = !enabled ? '#8c867e' : hot ? '#fffef4' : (variant === 'celadon' ? '#dceee2' : '#f4ead4');
-        drawPix(g, lbl, tx, Math.round(bMid - (PIX_H * sc) / 2), { scale: sc, color: txtCol, outline: '#07060a', align: 'left' });
+        const short = cost && cost.have != null && cost.have < cost.amount;
+        const txtCol = !enabled && !short ? '#a0988e' : hot ? '#fffef4' : (variant === 'celadon' ? '#e4f4ea' : '#f8efe0');
+        bodyText(g, lbl, tx, Math.round(bMid - bpx * 0.56), bpx, txtCol, 'left', '#07060a');
         if (cost) {
-          tx += pixW(lbl) * sc + gapC;
-          const isz = icoSz(sc);
+          tx += Math.ceil(bodyW(lbl, bpx)) + gapC;
           drawMiniIcon(g, cost.cur, tx + isz / 2, bMid, isz);
-          const short = cost.have != null && cost.have < cost.amount;
-          drawPix(g, curLbl, tx + isz + Math.round(5 * dpr), Math.round(bMid - (PIX_H * sc) / 2), {
-            scale: sc, color: short ? '#ff7a6c' : '#f4ead4', outline: '#07060a', align: 'left',
-          });
+          bodyText(g, curLbl, tx + isz + Math.round(6 * dpr), Math.round(bMid - bpx * 0.56), bpx, short ? '#ff8072' : '#f8efe0', 'left', '#07060a');
         }
       };
 
       if (btn1Dev) {
-        const quietEquipped = style === 'weapon' && !spec.btnEnabled && !spec.btnCost;
+        const quietEquipped = !spec.btnEnabled && !spec.btnCost;
         paintConsoleBtn(btn1Dev, btnLbl, spec.btnCost, spec.btnEnabled, spec.btnEnabled && !!spec.btnHot, quietEquipped ? 'quiet' : 'gold');
       }
       if (btn2Dev && subBtnLbl) {
-        paintConsoleBtn(btn2Dev, subBtnLbl, spec.subBtnCost, !!spec.subBtnEnabled, !!spec.subBtnEnabled && !!spec.subBtnHot, style === 'altar' ? 'celadon' : 'gold');
+        const quietMax = !spec.subBtnEnabled && !spec.subBtnCost;
+        paintConsoleBtn(btn2Dev, subBtnLbl, spec.subBtnCost, !!spec.subBtnEnabled, !!spec.subBtnEnabled && !!spec.subBtnHot, quietMax ? 'quiet' : style === 'altar' ? 'celadon' : 'gold');
       }
-      this.upload(s, c, dpr, BODY_FONT.current !== 'pixel');
+      this.upload(s, c, dpr, true);
     }
     this.place(s, spec.x, spec.y, true, 1, false);
     const left0 = s.cx - s.w / 2, top0 = s.cy - s.h / 2;
@@ -1831,66 +1823,86 @@ export class UiPlatePool {
   }
 
   /** Full-width Ghost-of-Tsushima / Black-Myth-Wukong Console Footer Bar (1px bronze top hairline at y≈659 + clean spaced legend at y≈684). */
-  setFooter(key: string, text: string, _cx: number, _cy: number, visible = true) {
+  setFooter(key: string, text: string, _cx: number, _cy: number, visible = true): Array<{ raw: string; x: number; y: number; w: number; h: number }> {
     const s = this.slot(key, 52);
-    if (!visible || !text) { s.mesh.visible = false; return; }
-    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    if (!visible || !text) { s.mesh.visible = false; return []; }
+    const dpr = Math.max(2, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
     const txt = localize(text);
-    const barH = Math.round(Math.max(54 * kk, this.L.h * 0.0847));
+    const barH = Math.round(Math.max(56 * kk, this.L.h * 0.0847));
     const W = Math.max(64, Math.round(this.L.w * dpr));
     const H = Math.max(24, Math.round(barH * dpr));
-    const pKey = `ftr3|${W}x${H}|${txt}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const fpx = Math.round(17.5 * kk * dpr);
+    const parts = txt.split(/\s*\|\s*/).filter(Boolean);
+    const sepSpace = Math.round((parts.length >= 5 ? 54 : 70) * kk * dpr);
+    const partWs = parts.map(p => Math.ceil(bodyW(p, fpx)));
+    const totW = partWs.reduce((a, w, idx) => a + w + (idx ? sepSpace : 0), 0);
+    const startX = Math.round((W - totW) / 2);
+
+    const pKey = `ftr4|${W}x${H}|${txt}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const b = Math.max(1, Math.round(dpr));
       const marginX = Math.round(this.L.w * 0.024 * dpr);
-      const fpx = Math.round(14.5 * kk * dpr);
       const c = makeCanvas(W, H) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-      g.fillStyle = 'rgba(7, 7, 11, 0.78)';
+      g.fillStyle = 'rgba(6, 7, 11, 0.86)';
       g.fillRect(0, 0, W, H);
-      g.fillStyle = 'rgba(116, 94, 62, 0.62)';
+      g.fillStyle = 'rgba(136, 108, 70, 0.72)';
       g.fillRect(marginX, 0, W - marginX * 2, b);
-      // Split by | or · to render crisp vertical bronze hairline separators matching v3_01..06
-      const parts = txt.split(/\s*(?:\||·)\s*/).filter(Boolean);
-      const sepSpace = Math.round((parts.length >= 5 ? 62 : 76) * kk * dpr);
-      const partWs = parts.map(p => Math.ceil(bodyW(p, fpx)));
-      const totW = partWs.reduce((a, w, idx) => a + w + (idx ? sepSpace : 0), 0);
-      let px = Math.round((W - totW) / 2);
-      const midY = Math.round(H * 0.44);
+
+      let px = startX;
+      const midY = Math.round(H * 0.46);
       const ty = Math.round(midY - fpx * 0.56);
       parts.forEach((p, idx) => {
         if (idx > 0) {
           const sx = Math.round(px - sepSpace / 2);
-          g.fillStyle = '#5c4e3c';
-          g.fillRect(sx, Math.round(midY - 7 * kk * dpr), b, Math.round(14 * kk * dpr));
+          g.fillStyle = '#6e5e48';
+          g.fillRect(sx, Math.round(midY - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
         }
-        bodyText(g, p, px, ty, fpx, '#d6ccba', 'left', '#07060a');
+        // Highlight leading key token (e.g. `↑ ↓ `, `Enter / A `, `Tab / View `, `Esc / B `) in crisp ivory, action verb in warm parchment!
+        const mKey = p.match(/^((?:[↑↓←→]+(?:\s+[↑↓←→]+)*|方向键\s*\/\s*点击|方向键|十字键|[A-Za-z]+(?:\s*\/\s*[A-Za-z]+)?))\s+(.+)$/);
+        if (mKey) {
+          const kStr = mKey[1] + '  ';
+          const vStr = mKey[2];
+          bodyText(g, kStr, px, ty, fpx, '#f6efe0', 'left', '#07060a');
+          bodyText(g, vStr, px + bodyW(kStr, fpx), ty, fpx, '#d2c8b6', 'left', '#07060a');
+        } else {
+          bodyText(g, p, px, ty, fpx, '#e4dcd0', 'left', '#07060a');
+        }
         px += partWs[idx] + sepSpace;
       });
-      this.upload(s, c, dpr, BODY_FONT.current !== 'pixel');
+      this.upload(s, c, dpr, true);
     }
+    const topY = this.L.h - barH;
     this.place(s, this.L.w / 2, this.L.h - barH / 2, true, 1, false);
+    const out: Array<{ raw: string; x: number; y: number; w: number; h: number }> = [];
+    let rx = startX / dpr;
+    parts.forEach((p, idx) => {
+      const wCss = partWs[idx] / dpr;
+      out.push({ raw: p, x: rx - 10 * kk, y: topY, w: wCss + 20 * kk, h: barH });
+      rx += wCss + sepSpace / dpr;
+    });
+    return out;
   }
 
   /** act-199: Console Focus Reticle — crisp ivory-white 4-corner L-brackets hugging just outside the selected tile/row (no cartoon arrow!). */
   setFocusFrame(key: string, cx: number, cy: number, w: number, h: number, visible = true, breathe = 0) {
     const s = this.slot(key, 54);
     if (!visible || w < 16 || h < 16) { s.mesh.visible = false; return; }
-    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const dpr = Math.max(2, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.8, 2.8);
     const pad = Math.round((5 + breathe * 0.5) * kk);
     const Wcss = Math.round(w + pad * 2);
     const Hcss = Math.round(h + pad * 2);
-    const pKey = `foc3|${Wcss}x${Hcss}|${kk.toFixed(2)}|${dpr}`;
+    const pKey = `foc4|${Wcss}x${Hcss}|${kk.toFixed(2)}|${dpr}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const W = Math.max(24, Math.round(Wcss * dpr));
       const H = Math.max(24, Math.round(Hcss * dpr));
       const c = makeCanvas(W, H) as HTMLCanvasElement;
       const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-      const u = Math.max(2, Math.round(2.0 * kk * dpr));
+      const u = Math.max(2, Math.round(2.2 * kk * dpr));
       const bx = Math.round(2 * kk * dpr);
       const by = Math.round(2 * kk * dpr);
       const bw = W - bx * 2;

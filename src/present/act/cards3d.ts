@@ -58,6 +58,7 @@ export interface CardOpenOpts {
   archHave?: Partial<Record<Archetype, number>>;
   onAlt?: (idx: number) => void;
   onSub?: (idx: number) => void;
+  onInspect?: () => void;
   keepsakeDetail?: (idx: number) => Omit<DetailSpec, 'x' | 'y' | 'w'>;
   detail?: (idx: number) => Omit<DetailSpec, 'x' | 'y' | 'w'>;
   workbench?: (idx: number) => Omit<WorkbenchSpec, 'x' | 'y' | 'w' | 'h'>;
@@ -124,24 +125,23 @@ interface Card {
   lift: number; t0: number; landT: number; landed: boolean; unfurled: boolean; faceKey: string; focusT: number;
 }
 
-/** Compute exact pixel row metrics for Boon Slab's centered `Name + [凡/珍/绝] Chop + 3D MiniShield` so 2D face & 3D shield align to 1px! */
+/** Compute exact pixel row metrics for Boon Slab's centered `Name + [凡/珍/绝] Chop + Octagonal HUD Skill Shield`! */
 function boonNameRowMetrics(e: SkillEntry, focused: boolean, wCss: number, hCss: number) {
   const rawName = localize(e.name);
-  const spName = language === 'zh' && [...rawName].length === 2 ? `${rawName[0]} ${rawName[1]}` : rawName;
-  let S = Math.max(1, Math.round((focused ? 30 : 26) / PIX_H));
-  while (S > 1 && pixW(spName) * S > wCss * 0.56) S--;
-  const nameW = pixW(spName) * S;
-  const chopSz = focused ? 25 : 22;
+  const spName = language === 'zh' && [...rawName].length === 2 ? `${rawName[0]}  ${rawName[1]}` : rawName;
+  const namePx = focused ? 32 : 27;
+  const nameW = Math.ceil(bodyW(spName, namePx));
+  const chopSz = focused ? 26 : 23;
   const gap1 = focused ? 14 : 11;
   const hasShield = !!e.slotBtn;
-  const shieldSz = hasShield ? (focused ? 38 : 32) : 0;
-  const gap2 = hasShield ? (focused ? 12 : 10) : 0;
+  const shieldSz = hasShield ? (focused ? 36 : 31) : 0;
+  const gap2 = hasShield ? (focused ? 13 : 10) : 0;
   const totalW = nameW + gap1 + chopSz + (hasShield ? gap2 + shieldSz : 0);
-  const rowCy = hCss * (focused ? 0.525 : 0.556);
+  const rowCy = hCss * (focused ? 0.518 : 0.548);
   const startX = (wCss - totalW) / 2;
   const chopX = startX + nameW + gap1;
   const shieldCx = chopX + chopSz + gap2 + shieldSz / 2;
-  return { spName, S, nameW, chopSz, shieldSz, rowCy, startX, chopX, shieldCx };
+  return { spName, namePx, nameW, chopSz, shieldSz, rowCy, startX, chopX, shieldCx };
 }
 
 export class CardPick3D {
@@ -149,14 +149,15 @@ export class CardPick3D {
   flight: CardFlight | null = null;
   onOpen: (() => void) | null = null;
   onClose: (() => void) | null = null;
+  onInspect: (() => void) | null = null;
   private get settling() { return !this.instantOpen && clock.rtime - this.openedAt < 0.30; }
   private cards: Card[] = [];
   private done: ((i: number) => void) | null = null;
   private leaving = -1; private leaveT = 0; private flyStarted = false;
   private gridCols = 1;
   private isHorizontalRow = false;
-  private isManualDojo = false;
-  private isBoonSlabs = false;
+  isManualDojo = false;
+  isBoonSlabs = false;
   private useConsoleTopBar = false;
   private hiddenByPause = false;
   private layoutMode: NonNullable<CardOpenOpts['layout']> = 'auto';
@@ -177,6 +178,8 @@ export class CardPick3D {
   private oilBtnRect: { x: number; y: number; w: number; h: number } | null = null;
   private oilBtnHot = false;
   private footer: string | null = null;
+  private footerRects: Array<{ raw: string; x: number; y: number; w: number; h: number }> = [];
+  private onInspectOpt: (() => void) | null = null;
   private onAltOpt: CardOpenOpts['onAlt'] | null = null;
   private onSubOpt: CardOpenOpts['onSub'] | null = null;
   private detailOpt: CardOpenOpts['detail'] | null = null;
@@ -189,7 +192,7 @@ export class CardPick3D {
   private workbenchBtnHot = false;
   private workbenchSubBtnRect: { x: number; y: number; w: number; h: number } | null = null;
   private workbenchSubBtnHot = false;
-  private workbenchPreview: { key: string; model: Model3D; root: THREE.Group } | null = null;
+  private workbenchPreview: { key: string; model: Model3D; root: THREE.Group; embers: TierMote[] } | null = null;
   private focusBox = { x: 0, y: 0, w: 0, h: 0, init: false };
   private lastOpenOpts: CardOpenOpts = {};
 
@@ -234,6 +237,10 @@ export class CardPick3D {
 
   private disposeWorkbenchPreview() {
     if (!this.workbenchPreview) return;
+    for (const em of this.workbenchPreview.embers) {
+      em.mesh.geometry.dispose();
+      (em.mesh.material as THREE.Material).dispose();
+    }
     this.workbenchPreview.model.dispose();
     this.workbenchPreview.root.parent?.remove(this.workbenchPreview.root);
     this.workbenchPreview = null;
@@ -257,6 +264,8 @@ export class CardPick3D {
     this.oilTrackOpt = o.oilTrack ?? null;
     this.oilBtnRect = null; this.oilBtnHot = false;
     this.footer = o.footer ?? null;
+    this.footerRects = [];
+    this.onInspectOpt = o.onInspect ?? null;
     this.onAltOpt = o.onAlt ?? null;
     this.onSubOpt = o.onSub ?? null;
     this.detailOpt = o.detail ?? o.keepsakeDetail ?? null;
@@ -483,15 +492,7 @@ export class CardPick3D {
         picture.scale.setScalar(lay.SOCKET.size * 0.94);
         picture.traverse(o2 => { o2.renderOrder = 32; });
         root.add(picture);
-        if (isBoonSlabs) {
-          if (e.slotBtn) {
-            const sh = btnShield(e.slotBtn);
-            sh.setRim(TIER_HEX[Math.max(0, Math.min(2, tier))], 0.55);
-            sh.setRenderOrder(33);
-            root.add(sh);
-            presses = [sh];
-          }
-        } else if (!isManualDojo && e.steps) {
+        if (!isBoonSlabs && !isManualDojo && e.steps) {
           const row = language === 'en' ? EN_ROW : ROW;
           const fw = F.x1 - F.x0, s = F.h * row.press, lp = layoutPresses(e.steps, s, e.lit);
           items = lp.items;
@@ -525,28 +526,32 @@ export class CardPick3D {
       rim.renderOrder = 29;
       root.add(rim);
 
-      // Subtle mineral-pigment pixel dust motes ONLY around upper Relic Seal on Purple/Gold Boon Slabs (zero gaudy sweeping sheen!)
+      // Subtle mineral-pigment 3D voxel motes floating around the Relic Seal across all 3 tiers (Blue / Purple / Gold, matching v3_02!)
       const motes: TierMote[] = [];
-      if (isBoonSlabs && !locked && ti >= 1) {
-        const count = ti >= 2 ? 6 : 4;
-        const moteCols = ti >= 2 ? [0xf6d468, 0xfff2b0, 0xdf9e38] : [0xd292ff, 0xeed0ff, 0x9c5ee8];
+      if (isBoonSlabs && !locked) {
+        const count = ti >= 2 ? 7 : ti === 1 ? 5 : 3;
+        const moteCols = ti >= 2
+          ? [0xf6d468, 0xfff2b0, 0xdf9e38, 0xf26858]
+          : ti === 1
+            ? [0xd292ff, 0xeed0ff, 0x9c5ee8]
+            : [0x6cb8ff, 0xb8e4ff, 0x4888d8];
         for (let mIdx = 0; mIdx < count; mIdx++) {
-          const sz = ti >= 2 ? 0.013 : 0.011;
+          const sz = ti >= 2 ? 0.0135 : ti === 1 ? 0.0115 : 0.0095;
           const mm = new THREE.Mesh(
             new THREE.BoxGeometry(sz, sz, sz),
             new THREE.MeshBasicMaterial({ color: moteCols[mIdx % moteCols.length], transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
           );
           mm.renderOrder = 34;
           root.add(mm);
-          const ang = (mIdx / count) * Math.PI * 2;
+          const ang = (mIdx / count) * Math.PI * 2 + 0.35;
           motes.push({
             mesh: mm,
             phase: mIdx * 1.4 + i * 0.9,
-            speed: 0.75 + (mIdx % 3) * 0.18,
-            baseX: Math.cos(ang) * 0.24,
-            baseY: 0.24 + Math.sin(ang) * 0.14,
-            ampX: 0.02,
-            ampY: 0.025,
+            speed: 0.72 + (mIdx % 3) * 0.18,
+            baseX: Math.cos(ang) * (ti === 0 ? 0.22 : 0.25),
+            baseY: 0.22 + Math.sin(ang) * 0.14,
+            ampX: 0.022,
+            ampY: 0.028,
             rise: ti >= 2 && mIdx % 2 === 0,
           });
         }
@@ -724,6 +729,28 @@ export class CardPick3D {
       if (type === 'down' && onDet) { this.pick(); return true; }
     } else {
       this.detailBtnHot = false;
+    }
+    if (type === 'down' && this.footerRects.length) {
+      const fr = this.footerRects.find(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      if (fr) {
+        if (/Tab|View|刀客/i.test(fr.raw)) {
+          const fn = this.onInspectOpt ?? this.onInspect;
+          if (fn) { cue('click', 0.35); fn(); return true; }
+        } else if (/Esc|\bB\b|返回/i.test(fr.raw) && this.canLeave) {
+          this.leave();
+          return true;
+        } else if (/F\s*\/\s*X|升阶|精进/i.test(fr.raw) && this.onSubOpt) {
+          this.onSubOpt(this.focus);
+          return true;
+        } else if (/Q\s*\/\s*E|切换铁炉|切换名刀|切换页签/i.test(fr.raw) && this.tabsOpt && this.tabsOpt.items.length > 1) {
+          cue('click', 0.4);
+          this.tabsOpt.onSwitch((this.tabsOpt.active + 1) % this.tabsOpt.items.length);
+          return true;
+        } else if (/Enter|\bA\b|确认|研习|佩带|锻造/i.test(fr.raw)) {
+          this.pick();
+          return true;
+        }
+      }
     }
     const i = this.hit(x, y);
     if (type === 'move' && i >= 0 && i !== this.focus && this.layoutMode !== 'arcana') {
@@ -1119,8 +1146,34 @@ export class CardPick3D {
         }
         model.traverse(o2 => { o2.renderOrder = 33; });
         root.add(model);
+
+        // Atmospheric 3D voxel forge embers (v3_06) or jade incense motes (v3_05) floating gently around the showcase!
+        const embers: TierMote[] = [];
+        const isAltarPv = wb.layoutStyle === 'altar';
+        const emCols = isAltarPv ? [0x9ae8ba, 0xffe296, 0x68c494] : [0xff8832, 0xffd068, 0xff5a26];
+        const emCount = isAltarPv ? 5 : 9;
+        for (let k = 0; k < emCount; k++) {
+          const sz = isAltarPv ? 0.0085 : (k % 3 === 0 ? 0.011 : 0.0075);
+          const em = new THREE.Mesh(
+            new THREE.BoxGeometry(sz, sz, sz),
+            new THREE.MeshBasicMaterial({ color: emCols[k % emCols.length], transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }),
+          );
+          em.renderOrder = 32;
+          root.add(em);
+          embers.push({
+            mesh: em,
+            phase: k * 1.17,
+            speed: (isAltarPv ? 0.45 : 0.68) + (k % 4) * 0.14,
+            baseX: ((k * 0.27) % 0.84) - 0.42,
+            baseY: ((k * 0.19) % 0.34) - 0.17,
+            ampX: 0.025 + (k % 3) * 0.01,
+            ampY: 0.08 + (k % 2) * 0.04,
+            rise: true,
+          });
+        }
+
         L.scene.add(root);
-        this.workbenchPreview = { key: pKey, model, root };
+        this.workbenchPreview = { key: pKey, model, root, embers };
       }
       const pv = this.workbenchPreview;
       if (pv) {
@@ -1137,6 +1190,18 @@ export class CardPick3D {
         pv.root.rotation.set(isAltar ? 0.22 : 0, isAltar ? -0.36 : 0, 0);
         pv.model.idle(t, isHeroBlade ? 0.010 : 0.018, isHeroBlade ? 0.10 : 0.22);
         pv.model.setGlow(wb.btnEnabled || fc.b.arcanaInfo?.active ? 1.18 : 0.88);
+        const spanW = sc.w * u * 0.86, spanH = sc.h * u * 0.82;
+        for (const em of pv.embers) {
+          const cyc = (t * em.speed * 0.45 + em.phase) % 1;
+          const fadeK = Math.sin(cyc * Math.PI);
+          em.mesh.position.set(
+            (em.baseX + Math.sin(t * em.speed + em.phase) * em.ampX) * spanW,
+            (-0.42 + cyc * 0.84) * spanH,
+            0.12,
+          );
+          em.mesh.scale.setScalar(sc.w * u * 0.85);
+          (em.mesh.material as THREE.MeshBasicMaterial).opacity = fadeK * (isAltar ? 0.42 : 0.68);
+        }
         pv.root.visible = true;
       }
     } else {
@@ -1158,11 +1223,13 @@ export class CardPick3D {
             : (this.canLeave ? '方向键 选择 | Enter 确认 | Esc 返回' : '方向键 选择 | Enter 确认');
       const footTxt = this.footer ? localize(this.footer) : defaultFoot;
       if (footTxt) {
-        this.plates.setFooter('cards.footer', footTxt, L.w / 2, L.h - 28 * kk, true);
+        this.footerRects = this.plates.setFooter('cards.footer', footTxt, L.w / 2, L.h - 28 * kk, true);
       } else {
+        this.footerRects = [];
         this.plates.hide('cards.footer');
       }
     } else {
+      this.footerRects = [];
       this.plates.hide('cards.footer');
     }
 
@@ -1383,41 +1450,142 @@ function drawHanCornerFret(g: CanvasRenderingContext2D, x: number, y: number, sx
 /** Draw a 1px square seal chop `[凡]` / `[珍]` / `[绝]` in mineral pigment. */
 function drawMineralChop(g: CanvasRenderingContext2D, txt: string, x: number, cy: number, sz: number, b: number, col: string, dpr: number) {
   const y0 = Math.round(cy - sz / 2);
-  g.fillStyle = 'rgba(12, 12, 18, 0.92)';
+  g.fillStyle = 'rgba(12, 13, 20, 0.94)';
   g.fillRect(x, y0, sz, sz);
   g.fillStyle = col;
   g.fillRect(x, y0, sz, b); g.fillRect(x, y0 + sz - b, sz, b);
   g.fillRect(x, y0, b, sz); g.fillRect(x + sz - b, y0, b, sz);
-  const sc = Math.max(1, Math.floor(((sz - 4 * dpr) * 0.82) / PIX_H));
-  drawPix(g, localize(txt), x + Math.round(sz / 2), Math.round(cy - (PIX_H * sc) / 2), {
-    scale: sc, color: col, outline: null, align: 'center',
-  });
+  const fpx = Math.round(sz * 0.62);
+  bodyText(g, localize(txt), x + Math.round(sz / 2), Math.round(cy - fpx * 0.56), fpx, col, 'center', '#07060a');
+  void dpr;
+}
+
+/** Authentic dark-forged octagonal HUD iron skill shield with 8 bronze corner rivets + crisp pixel weapon/action glyph (matching v3_02!). */
+function drawSlabSkillShield(g: CanvasRenderingContext2D, btn: string, cx: number, cy: number, sz: number, dpr: number) {
+  const x0 = Math.round(cx - sz / 2), y0 = Math.round(cy - sz / 2);
+  const cut = Math.max(3, Math.round(sz * 0.24));
+  const b = Math.max(1, Math.round(dpr));
+  const fillOct = (ox: number, oy: number, osz: number, ocut: number) => {
+    g.fillRect(ox + ocut, oy, osz - 2 * ocut, osz);
+    g.fillRect(ox, oy + ocut, osz, osz - 2 * ocut);
+    for (let i = 1; i < ocut; i++) {
+      g.fillRect(ox + ocut - i, oy + i, osz - 2 * (ocut - i), osz - 2 * i);
+    }
+  };
+  g.fillStyle = '#08080c';
+  fillOct(x0 - b, y0 - b, sz + b * 2, cut + b);
+  g.fillStyle = '#626678';
+  fillOct(x0, y0, sz, cut);
+  const inP = Math.max(2, Math.round(sz * 0.13));
+  g.fillStyle = '#181a24';
+  fillOct(x0 + inP, y0 + inP, sz - inP * 2, Math.max(1, cut - Math.round(inP * 0.6)));
+  g.fillStyle = '#9aa0b4';
+  g.fillRect(x0 + cut, y0, sz - 2 * cut, b);
+  // 8 warm bronze corner rivets
+  const rv = Math.max(2, Math.round(2 * dpr));
+  g.fillStyle = '#d8a858';
+  for (const [rx, ry] of [
+    [x0 + cut - rv, y0 + b], [x0 + sz - cut, y0 + b],
+    [x0 + cut - rv, y0 + sz - b - rv], [x0 + sz - cut, y0 + sz - b - rv],
+    [x0 + b, y0 + cut - rv], [x0 + sz - b - rv, y0 + cut - rv],
+    [x0 + b, y0 + sz - cut], [x0 + sz - b - rv, y0 + sz - cut],
+  ]) g.fillRect(rx, ry, rv, rv);
+
+  // Crisp pixel action glyph inside octagonal core (diagonal blade / willow dart / dash boot / jump arrow)
+  const u = Math.max(1, Math.round((sz - inP * 2) / 11));
+  const R = (gx: number, gy: number, gw: number, gh: number, col: string) => {
+    g.fillStyle = col;
+    g.fillRect(Math.round(cx + (gx - 5.5) * u), Math.round(cy + (gy - 5.5) * u), gw * u, gh * u);
+  };
+  if (btn === 'special' || btn === 'dart') {
+    // Diagonal willow-leaf dart (柳叶镖)
+    for (let k = 0; k < 6; k++) R(3 + k, 7 - k, 2, 1, k >= 3 ? '#eef6ff' : '#9eb8d8');
+    R(8, 2, 2, 2, '#ffffff');
+    R(2, 8, 2, 2, '#dc9848');
+    R(1, 9, 1, 1, '#d84238');
+  } else if (btn === 'dash') {
+    // Swift dash boot + wind lines
+    R(1, 4, 3, 1, '#84dcff'); R(2, 6, 2, 1, '#84dcff');
+    R(5, 3, 3, 4, '#d8e4f2'); R(4, 7, 5, 2, '#f0f6ff'); R(4, 9, 5, 1, '#c8984c');
+  } else if (btn === 'jump') {
+    // Rising leap arrow
+    R(5, 2, 1, 6, '#eef6ff'); R(4, 3, 3, 1, '#eef6ff'); R(3, 4, 5, 1, '#9ad8ff');
+    R(3, 9, 5, 1, '#c8a464');
+  } else {
+    // Diagonal forged ring-pommel blade (斩 / 藏锋)
+    for (let k = 0; k < 6; k++) {
+      R(3 + k, 7 - k, 2, 1, '#eef4ff');
+      R(3 + k, 8 - k, 1, 1, '#8c9cb4');
+    }
+    R(2, 7, 3, 1, '#e0ac52');
+    R(2, 8, 2, 2, '#c88838');
+    R(1, 9, 1, 1, '#d84238');
+  }
 }
 
 /** act-199: Matte Obsidian-Ink Mineral-Pigment Boon Slab Face with Progressive Disclosure (v3_02)! */
-function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number, dpr: number) {
+function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number, rawDpr: number) {
+  const dpr = Math.max(2, Math.round(rawDpr || 1));
   const W = Math.max(16, Math.round(w * dpr)), H = Math.max(16, Math.round(h * dpr));
   const c = makeCanvas(W, H) as HTMLCanvasElement;
   const g = c.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   const b = Math.max(1, Math.round(dpr));
   const ti = Math.max(0, Math.min(2, e.tier));
-  const minCols = ['#62a8eb', '#c284f6', '#ecc056'];
-  const rimCols = ['#4e82b8', '#a674d8', '#d4a646'];
-  const auraRgba = ['rgba(74, 138, 214, 0.22)', 'rgba(168, 96, 232, 0.25)', 'rgba(226, 168, 58, 0.25)'];
+  const minCols = ['#66b0f2', '#c88af8', '#f0c45a'];
+  const rimCols = ['#528ac4', '#ac78de', '#daa848'];
   const minCol = minCols[ti];
   const rimCol = rimCols[ti];
 
-  // 1. Matte obsidian-ink mineral wash + soft radial pigment mist behind the 3D Relic Seal
-  g.fillStyle = focused ? 'rgba(17, 17, 24, 0.94)' : 'rgba(13, 13, 19, 0.90)';
+  // 1. Matte obsidian-ink mineral base + top mineral wash + archetype-tinted aura behind the 3D Relic Seal
+  g.fillStyle = focused ? 'rgba(16, 16, 23, 0.95)' : 'rgba(12, 13, 19, 0.92)';
   g.fillRect(0, 0, W, H);
-  const sealCy = Math.round(H * (focused ? 0.308 : 0.314));
-  const auraR = Math.round(W * (focused ? 0.38 : 0.42));
-  const grad = g.createRadialGradient(W / 2, sealCy, Math.round(auraR * 0.12), W / 2, sealCy, auraR);
-  grad.addColorStop(0, auraRgba[ti]);
+
+  const topBleed = g.createLinearGradient(0, 0, 0, Math.round(H * 0.28));
+  topBleed.addColorStop(0, ti === 2 ? 'rgba(218, 168, 68, 0.16)' : ti === 1 ? 'rgba(168, 98, 232, 0.16)' : 'rgba(76, 142, 218, 0.15)');
+  topBleed.addColorStop(1, 'rgba(14, 14, 20, 0)');
+  g.fillStyle = topBleed;
+  g.fillRect(0, 0, W, Math.round(H * 0.28));
+
+  const sealCy = Math.round(H * (focused ? 0.304 : 0.312));
+  const auraR = Math.round(W * (focused ? 0.44 : 0.46));
+  const archHex = e.accentHex ?? (ti === 2 ? 0xffc448 : ti === 1 ? 0xb878f0 : 0x64a8f0);
+  const arR = (archHex >> 16) & 255, arG = (archHex >> 8) & 255, arB = archHex & 255;
+  const grad = g.createRadialGradient(W / 2, sealCy, Math.round(auraR * 0.10), W / 2, sealCy, auraR);
+  grad.addColorStop(0, `rgba(${arR}, ${arG}, ${arB}, ${focused ? 0.30 : 0.24})`);
+  grad.addColorStop(0.55, ti === 2 ? 'rgba(214, 148, 46, 0.12)' : ti === 1 ? 'rgba(148, 82, 214, 0.12)' : 'rgba(62, 124, 198, 0.11)');
   grad.addColorStop(1, 'rgba(14, 14, 20, 0)');
   g.fillStyle = grad;
   g.fillRect(0, Math.max(0, sealCy - auraR), W, Math.min(H, auraR * 2));
+
+  // Subtle horizontal ink-mist wisps flanking the Relic Seal (matching v3_02!)
+  for (const [ox, oy, rw, rh, al] of [
+    [-0.22, 0.04, 0.34, 0.09, 0.12],
+    [0.20, -0.03, 0.36, 0.09, 0.12],
+    [-0.14, -0.08, 0.28, 0.07, 0.08],
+    [0.15, 0.09, 0.30, 0.07, 0.09],
+  ]) {
+    const wx = Math.round(W / 2 + ox * W), wy = Math.round(sealCy + oy * H);
+    const wr = Math.round(rw * W);
+    const wg = g.createRadialGradient(wx, wy, 2, wx, wy, wr);
+    wg.addColorStop(0, `rgba(${arR}, ${arG}, ${arB}, ${al})`);
+    wg.addColorStop(1, 'rgba(14, 14, 20, 0)');
+    g.save();
+    g.translate(wx, wy);
+    g.scale(1, rh / rw);
+    g.fillStyle = wg;
+    g.fillRect(-wr, -wr, wr * 2, wr * 2);
+    g.restore();
+  }
+  if (e.upgrade) {
+    // Warm golden halo behind the top-right 3D upgrade ▲ pyramid
+    const ux = Math.round(W * 0.65), uy = Math.round(H * 0.185), ur = Math.round(W * 0.14);
+    const ug = g.createRadialGradient(ux, uy, 2, ux, uy, ur);
+    ug.addColorStop(0, 'rgba(255, 214, 92, 0.32)');
+    ug.addColorStop(1, 'rgba(14, 14, 20, 0)');
+    g.fillStyle = ug;
+    g.fillRect(ux - ur, uy - ur, ur * 2, ur * 2);
+  }
 
   // 2. Crisp 1px Mineral Hairline Frame + Han Fretwork on Focused / Legendary Gold
   if (focused) {
@@ -1427,133 +1595,177 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
     g.fillRect(pOut, H - pOut - b, W - pOut * 2, b);
     g.fillRect(pOut, pOut, b, H - pOut * 2);
     g.fillRect(W - pOut - b, pOut, b, H - pOut * 2);
-    g.fillStyle = 'rgba(220, 200, 240, 0.34)';
+    g.fillStyle = ti === 2 ? 'rgba(244, 212, 128, 0.42)' : ti === 1 ? 'rgba(220, 196, 248, 0.38)' : 'rgba(164, 208, 250, 0.38)';
     g.fillRect(pIn, pIn, W - pIn * 2, b);
     g.fillRect(pIn, H - pIn - b, W - pIn * 2, b);
     g.fillRect(pIn, pIn, b, H - pIn * 2);
     g.fillRect(W - pIn - b, pIn, b, H - pIn * 2);
-    const fretSz = Math.round(18 * dpr);
+    const fretSz = Math.round(19 * dpr);
     drawHanCornerFret(g, pIn, pIn, 1, 1, fretSz, b, minCol);
     drawHanCornerFret(g, W - pIn, pIn, -1, 1, fretSz, b, minCol);
     drawHanCornerFret(g, pIn, H - pIn, 1, -1, fretSz, b, minCol);
     drawHanCornerFret(g, W - pIn, H - pIn, -1, -1, fretSz, b, minCol);
   } else {
-    g.fillStyle = 'rgba(72, 74, 88, 0.72)';
+    g.fillStyle = 'rgba(84, 86, 102, 0.76)';
     g.fillRect(0, 0, W, b); g.fillRect(0, H - b, W, b);
     g.fillRect(0, 0, b, H); g.fillRect(W - b, 0, b, H);
     // Top 2px mineral-pigment bar
     g.fillStyle = rimCol;
     g.fillRect(0, 0, W, Math.max(2, b * 2));
     if (ti === 2) {
-      const pIn = Math.round(5 * dpr), fretSz = Math.round(13 * dpr);
-      drawHanCornerFret(g, pIn, pIn, 1, 1, fretSz, b, '#c89e44');
-      drawHanCornerFret(g, W - pIn, pIn, -1, 1, fretSz, b, '#c89e44');
-      // Subtle crimson ruby diamond at top center (matching v3_02 right Gold slab!)
-      const r = Math.max(2, Math.round(3 * dpr));
-      g.fillStyle = '#d84238';
+      const pIn = Math.round(5 * dpr), fretSz = Math.round(14 * dpr);
+      drawHanCornerFret(g, pIn, pIn, 1, 1, fretSz, b, '#d2a648');
+      drawHanCornerFret(g, W - pIn, pIn, -1, 1, fretSz, b, '#d2a648');
+      const r = Math.max(2, Math.round(3.5 * dpr));
+      g.fillStyle = '#e0463c';
       for (let dy = -r; dy <= r; dy++) { const sp = r - Math.abs(dy); g.fillRect(Math.round(W / 2) - sp, b * 2 + dy, sp * 2 + 1, 1); }
     }
   }
 
   // 3. Top Micro-Header: `凡品 · 影镖` or `已得升阶 · [凡] → [珍]` + right active `破势 2/2 成势`
   const topPadX = Math.round((focused ? 24 : 16) * dpr);
-  const topCy = Math.round((focused ? 30 : 25) * dpr);
-  const hdrPx = Math.round((focused ? 14 : 13.5) * dpr);
+  const topCy = Math.round((focused ? 31 : 26) * dpr);
+  const hdrPx = Math.round((focused ? 17.5 : 16.5) * dpr);
+  let leftEnd = topPadX;
   if (e.upgrade) {
-    const lbl = localize('已得升阶') + ' · ';
-    bodyText(g, lbl, topPadX, Math.round(topCy - hdrPx * 0.56), hdrPx, '#e4dcd0', 'left', '#07060a');
+    const lbl = localize(focused ? '已得升阶' : '升阶') + ' · ';
+    bodyText(g, lbl, topPadX, Math.round(topCy - hdrPx * 0.56), hdrPx, '#eee6d8', 'left', '#07060a');
     let cx = topPadX + Math.ceil(bodyW(lbl, hdrPx));
-    const cSz = Math.round(18 * dpr);
+    const cSz = Math.round((focused ? 21 : 19) * dpr);
     const fChop = ['凡', '珍', '绝'][e.upgrade.fromTier] ?? '凡';
     const tChop = ['凡', '珍', '绝'][e.upgrade.toTier] ?? '珍';
     drawMineralChop(g, fChop, cx, topCy, cSz, b, minCols[e.upgrade.fromTier] ?? minCols[0], dpr);
     cx += cSz + Math.round(6 * dpr);
-    bodyText(g, '→', cx, Math.round(topCy - hdrPx * 0.56), hdrPx, '#d6ccbc', 'left', '#07060a');
+    bodyText(g, '→', cx, Math.round(topCy - hdrPx * 0.56), hdrPx, '#dfd5c4', 'left', '#07060a');
     cx += Math.ceil(bodyW('→', hdrPx)) + Math.round(6 * dpr);
     drawMineralChop(g, tChop, cx, topCy, cSz, b, minCols[e.upgrade.toTier] ?? minCols[1], dpr);
+    leftEnd = cx + cSz;
   } else {
     const tierLbl = localize(TIER_NAMES[ti] ?? '凡品');
     const archLbl = e.archName ? localize(e.archName) : '';
     const hdrTxt = archLbl ? `${tierLbl} · ${archLbl}` : tierLbl;
-    bodyText(g, hdrTxt, topPadX, Math.round(topCy - hdrPx * 0.56), hdrPx, focused ? '#e6ded0' : '#ccc4b6', 'left', '#07060a');
+    bodyText(g, hdrTxt, topPadX, Math.round(topCy - hdrPx * 0.56), hdrPx, focused ? '#eee6d8' : '#dbd2c2', 'left', '#07060a');
+    leftEnd = topPadX + Math.ceil(bodyW(hdrTxt, hdrPx));
   }
 
-  // Right-side active synergy indicator ONLY when 2/2 or 3/3 resonance is active/triggered (ZERO 0/2 spam!)
   const synBadge = e.upgrade
     ? (e.archName && e.archName.includes('/') ? e.archName : '')
     : (e.badge?.hot ? e.badge.text.replace('·极势', ' 成势').replace('·成势', ' 成势') : '');
   if (synBadge) {
-    bodyText(g, localize(synBadge), W - topPadX, Math.round(topCy - hdrPx * 0.56), hdrPx, '#ebd088', 'right', '#07060a');
+    let synLoc = localize(synBadge);
+    let spSyn = hdrPx;
+    const maxSynW = W - topPadX - leftEnd - Math.round(14 * dpr);
+    if (!focused && bodyW(synLoc, spSyn) > maxSynW) {
+      synLoc = synLoc.replace(/\s*\d+\/\d+\s*/, ' · ');
+    }
+    while (spSyn > Math.round(12.5 * dpr) && bodyW(synLoc, spSyn) > maxSynW) spSyn--;
+    if (maxSynW > Math.round(36 * dpr)) {
+      bodyText(g, synLoc, W - topPadX, Math.round(topCy - spSyn * 0.56), spSyn, '#f2d688', 'right', '#07060a');
+    }
   }
 
-  // 4. Centered Name + [凡/珍/绝] Square Chop (+ space reserved on right for the 3D MiniShield!)
+  // 4. Centered Name + [凡/珍/绝] Square Chop + Authentic Forged-Iron Octagonal HUD Skill Shield!
   const m = boonNameRowMetrics(e, focused, w, h);
   const nameX = Math.round(m.startX * dpr);
   const rowCy = Math.round(m.rowCy * dpr);
-  const S = Math.max(1, Math.round((m.S * dpr)));
-  drawPix(g, m.spName, nameX, Math.round(rowCy - (PIX_H * S) / 2), {
-    scale: S, color: '#f8f2e4', outline: '#07060a', align: 'left',
-  });
+  const namePx = Math.round(m.namePx * dpr);
+  bodyText(g, m.spName, nameX, Math.round(rowCy - namePx * 0.56), namePx, '#faf4e6', 'left', '#07060a');
   const chopNames = ['凡', '珍', '绝'];
   drawMineralChop(g, chopNames[ti], Math.round(m.chopX * dpr), rowCy, Math.round(m.chopSz * dpr), b, minCol, dpr);
+  if (e.slotBtn && m.shieldSz > 0) {
+    drawSlabSkillShield(g, e.slotBtn, Math.round(m.shieldCx * dpr), rowCy, Math.round(m.shieldSz * dpr), dpr);
+  }
 
-  // 5. Centered 1-Line Rich-Text Effect
-  const effY = Math.round(H * (focused ? 0.625 : 0.652));
+  // Subtle centered hairline divider with diamond on focused slab (matching v3_02!)
+  if (focused) {
+    const divY = Math.round(H * 0.585);
+    const divX0 = Math.round(32 * dpr), divW = W - divX0 * 2;
+    g.fillStyle = ti === 2 ? 'rgba(216, 174, 88, 0.36)' : ti === 1 ? 'rgba(176, 128, 224, 0.36)' : 'rgba(104, 158, 218, 0.36)';
+    g.fillRect(divX0, divY, divW, b);
+    const dr = Math.max(2, Math.round(2.5 * dpr));
+    g.fillStyle = minCol;
+    for (let dy = -dr; dy <= dr; dy++) { const sp = dr - Math.abs(dy); g.fillRect(Math.round(W / 2) - sp, divY + dy, sp * 2 + 1, 1); }
+  }
+
+  // 5. Centered Rich-Text Effect (cleanly wraps to 2 lines on narrow unfocused slabs if needed so text NEVER shrinks small!)
   const effStr = localize(e.effect);
-  let ep = Math.round((focused ? 15.5 : 13.5) * dpr);
-  const maxEffW = W - Math.round((focused ? 36 : 24) * dpr);
-  while (ep > Math.round(10 * dpr) && richLine(null, effStr, 0, 0, ep, '#e6ded0', '#fff4b8', true, true) > maxEffW) ep--;
-  richLine(g, effStr, Math.round(W / 2), effY, ep, '#e6ded0', '#fff4b8', true, true, 'center');
+  const maxEffW = W - Math.round((focused ? 34 : 24) * dpr);
+  let ep = Math.round((focused ? 18.5 : 16.5) * dpr);
+  const commaIdx = !focused && richLine(null, effStr, 0, 0, ep, '#eee6d8', '#fff4b8', true, true) > maxEffW
+    ? Math.max(effStr.indexOf('，'), effStr.indexOf(', '))
+    : -1;
+  if (commaIdx > 0 && !focused) {
+    const l1 = effStr.slice(0, commaIdx + (effStr[commaIdx] === '，' ? 1 : 1)).trim();
+    const l2 = effStr.slice(commaIdx + 1).trim();
+    const ep2 = Math.round(16 * dpr);
+    const y1 = Math.round(H * 0.635);
+    richLine(g, l1, Math.round(W / 2), y1, ep2, '#ebe2d2', '#fff4b8', true, true, 'center');
+    richLine(g, l2, Math.round(W / 2), y1 + Math.round(ep2 * 1.48), ep2, '#ebe2d2', '#fff4b8', true, true, 'center');
+  } else {
+    const effY = Math.round(H * (focused ? 0.614 : 0.648));
+    while (ep > Math.round(13.5 * dpr) && richLine(null, effStr, 0, 0, ep, '#eee6d8', '#fff4b8', true, true) > maxEffW) ep--;
+    richLine(g, effStr, Math.round(W / 2), effY, ep, '#eee6d8', '#fff4b8', true, true, 'center');
+  }
 
   // 6. PROGRESSIVE DISCLOSURE: Unfocused slabs leave pure obsidian negative space below! Focused slab unfolds Stat Table + Resonance!
   if (focused) {
     const rawStat = e.upgrade ? e.upgrade.diff : e.num;
     if (rawStat) {
-      const clauses = localize(rawStat).split(/\s*·\s*/).filter(Boolean).slice(0, 2);
+      // Keep numeric clauses first so all 16 boons show crisp `Label | Value` or `Label | Old → New` rows!
+      const allClauses = localize(rawStat).split(/\s*·\s*/).filter(Boolean);
+      const numClauses = allClauses.filter(cl => /\d/.test(cl));
+      const clauses = (numClauses.length ? numClauses : allClauses).slice(0, 2);
       const boxX = Math.round(28 * dpr), boxW = W - boxX * 2;
-      const rowH = Math.round((clauses.length > 1 ? 36 : 42) * dpr);
+      const rowH = Math.round((clauses.length > 1 ? 40 : 46) * dpr);
       const boxH = rowH * clauses.length;
-      const boxY = Math.round(H * 0.720);
-      g.fillStyle = 'rgba(10, 12, 18, 0.72)';
+      const boxY = Math.round(H * 0.708);
+      g.fillStyle = 'rgba(9, 11, 17, 0.80)';
       g.fillRect(boxX, boxY, boxW, boxH);
-      g.fillStyle = 'rgba(132, 126, 148, 0.52)';
+      g.fillStyle = 'rgba(148, 140, 168, 0.58)';
       g.fillRect(boxX, boxY, boxW, b);
       g.fillRect(boxX, boxY + boxH - b, boxW, b);
       g.fillRect(boxX, boxY, b, boxH);
       g.fillRect(boxX + boxW - b, boxY, b, boxH);
 
-      const sp = Math.round(15 * dpr);
+      const lblPx = Math.round(18 * dpr);
+      const valPx = Math.round(19.5 * dpr);
       clauses.forEach((cl, rIdx) => {
         const ry = boxY + rIdx * rowH;
         const rMid = Math.round(ry + rowH / 2);
         if (rIdx > 0) {
-          g.fillStyle = 'rgba(120, 114, 136, 0.36)';
-          g.fillRect(boxX + Math.round(10 * dpr), ry, boxW - Math.round(20 * dpr), b);
+          g.fillStyle = 'rgba(132, 124, 152, 0.40)';
+          g.fillRect(boxX + Math.round(12 * dpr), ry, boxW - Math.round(24 * dpr), b);
         }
-        const upMatch = cl.match(/^(.*?)\s+([+\-−]?\d+(?:\.\d+)?%?)\s*→\s*([+\-−]?\d+(?:\.\d+)?(?:%|秒|点|枚|倍|层|米)?(?:\s*(?:点|米|枚|秒))?)$/);
-        const padIn = Math.round(14 * dpr);
+        const padIn = Math.round(16 * dpr);
+        // Universal Upgrade matcher (`Old → New`, even with trailing words like `亮圈` / `点血` / `留一个`!)
+        const upMatch = cl.match(/^(.*?)\s*([+\-−]?\d+(?:\.\d+)?(?:%|秒|点|枚|倍|层|米)?)\s*→\s*([+\-−]?\d+(?:\.\d+)?(?:\s*(?:%|秒|点|枚|倍|层|米))?)\s*(.*)$/);
         if (upMatch) {
-          const [, lbl, oldV, newV] = upMatch;
-          bodyText(g, lbl.trim(), boxX + padIn, Math.round(rMid - sp * 0.56), sp, '#dfd8ca', 'left', '#07060a');
-          const rxEnd = boxX + boxW - Math.round(24 * dpr);
+          const [, rawPre, oldV, newV, rawSuf] = upMatch;
+          const suf = rawSuf.trim();
+          const cleanLbl = (suf ? `${rawPre.trim()}${suf}` : rawPre.trim()) || localize('强化数值');
+          bodyText(g, cleanLbl, boxX + padIn, Math.round(rMid - lblPx * 0.56), lblPx, '#ebe4d6', 'left', '#07060a');
+          const rxEnd = boxX + boxW - Math.round(18 * dpr);
           let nClean = newV.replace(/\s+/g, '');
           if (oldV.startsWith('+') && !nClean.startsWith('+') && !nClean.startsWith('-')) nClean = '+' + nClean;
-          const nvW = bodyW(nClean, sp);
+          const nvW = bodyW(nClean, valPx);
           const ar = '  →  ';
-          const arW = bodyW(ar, sp);
-          bodyText(g, nClean, rxEnd, Math.round(rMid - sp * 0.56), sp, '#86e8b0', 'right', '#07060a');
-          bodyText(g, ar, rxEnd - nvW, Math.round(rMid - sp * 0.56), sp, '#cfc6b8', 'right', '#07060a');
-          bodyText(g, oldV, rxEnd - nvW - arW, Math.round(rMid - sp * 0.56), sp, '#b6aea2', 'right', '#07060a');
+          const arW = bodyW(ar, lblPx);
+          bodyText(g, nClean, rxEnd, Math.round(rMid - valPx * 0.56), valPx, '#8ef2ba', 'right', '#07060a');
+          bodyText(g, ar, rxEnd - nvW, Math.round(rMid - lblPx * 0.56), lblPx, '#d6ccbc', 'right', '#07060a');
+          bodyText(g, oldV, rxEnd - nvW - arW, Math.round(rMid - valPx * 0.56), valPx, '#c2bab0', 'right', '#07060a');
         } else {
-          // Fresh boon stat row: split label vs numeric tail cleanly if possible
-          const kvMatch = cl.match(/^([^\d+\-−]+?)\s+([+\-−]?\d.*)$/);
+          // Universal Fresh Boon matcher (`Label Value Suffix`)
+          const kvMatch = cl.match(/^([^\d+\-−]*?)\s*([+\-−]?\d+(?:\.\d+)?(?:\s*(?:%|秒|点|枚|倍|层|米))?)\s*(.*)$/);
           if (kvMatch) {
-            bodyText(g, kvMatch[1].trim(), boxX + padIn, Math.round(rMid - sp * 0.56), sp, '#dfd8ca', 'left', '#07060a');
-            bodyText(g, kvMatch[2].trim(), boxX + boxW - padIn, Math.round(rMid - sp * 0.56), sp, minCol, 'right', '#07060a');
+            const [, rawPre, valPart, rawSuf] = kvMatch;
+            const suf = rawSuf.trim();
+            const cleanLbl = (suf ? `${rawPre.trim()}${suf}` : rawPre.trim()) || localize('当前数值');
+            bodyText(g, cleanLbl, boxX + padIn, Math.round(rMid - lblPx * 0.56), lblPx, '#ebe4d6', 'left', '#07060a');
+            bodyText(g, valPart.replace(/\s+/g, ''), boxX + boxW - Math.round(18 * dpr), Math.round(rMid - valPx * 0.56), valPx, minCol, 'right', '#07060a');
           } else {
-            let rp = sp;
-            while (rp > Math.round(11 * dpr) && richLine(null, cl, 0, 0, rp, '#e6ded0', minCol, true, false) > boxW - padIn * 2) rp--;
-            richLine(g, cl, Math.round(W / 2), Math.round(rMid - rp * 0.54), rp, '#e6ded0', minCol, true, false, 'center');
+            let rp = lblPx;
+            while (rp > Math.round(13 * dpr) && richLine(null, cl, 0, 0, rp, '#eee6d8', minCol, true, false) > boxW - padIn * 2) rp--;
+            richLine(g, cl, Math.round(W / 2), Math.round(rMid - rp * 0.54), rp, '#eee6d8', minCol, true, false, 'center');
           }
         }
       });
@@ -1561,15 +1773,15 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
 
     if (e.resNote) {
       const resTxt = localize(e.resNote).replace('：', ' · ');
-      const rp = Math.round(13.5 * dpr);
-      const ry = Math.round(H * 0.932);
+      const rp = Math.round(16.5 * dpr);
+      const ry = Math.round(H * 0.930);
       const rw = Math.ceil(bodyW(resTxt, rp));
-      bodyText(g, resTxt, Math.round(W / 2), Math.round(ry - rp * 0.55), rp, '#ecc86a', 'center', '#07060a');
-      const wing = Math.round(24 * dpr), wg = Math.round(10 * dpr);
+      bodyText(g, resTxt, Math.round(W / 2), Math.round(ry - rp * 0.55), rp, '#f2cf72', 'center', '#07060a');
+      const wing = Math.round(26 * dpr), wg = Math.round(12 * dpr);
       const lx0 = Math.round(W / 2 - rw / 2 - wg - wing), rx0 = Math.round(W / 2 + rw / 2 + wg);
-      g.fillStyle = 'rgba(212, 174, 92, 0.55)';
-      if (lx0 > Math.round(18 * dpr)) g.fillRect(lx0, ry, wing, b);
-      if (rx0 + wing < W - Math.round(18 * dpr)) g.fillRect(rx0, ry, wing, b);
+      g.fillStyle = 'rgba(222, 182, 98, 0.62)';
+      if (lx0 > Math.round(16 * dpr)) g.fillRect(lx0, ry, wing, b);
+      if (rx0 + wing < W - Math.round(16 * dpr)) g.fillRect(rx0, ry, wing, b);
     }
   }
 

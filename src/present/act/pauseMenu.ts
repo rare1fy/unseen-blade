@@ -25,7 +25,9 @@ import { makeCanvas } from '../../platform/index';
 import type { ModelDef } from '../bestiary/models';
 import type { WeaponId } from './weapons';
 import { weaponUiModel, glyphIcon3D } from './cardBoard';
-import { itemModel } from './itemModels';
+import { itemModel, itemForCard } from './itemModels';
+import { skillIcon3D } from './skillIcons';
+import type { SkillEntry } from './skillFace';
 import type { Model3D } from '../ui3d/models3d';
 
 export interface MenuSetting { id?: string; label: () => string; run: () => void; show?: () => boolean }
@@ -157,8 +159,10 @@ export class PauseMenu {
   private tabPlates: UiPlatePool;
   private tabRects: TabRect[] = [];
   private topBackRect: { x: number; y: number; w: number; h: number } | null = null;
+  private footerRects: Array<{ raw: string; x: number; y: number; w: number; h: number }> = [];
   private heroDrag: { x: number; moved: number } | null = null;
   private overviewSlots3D: Array<OverviewSlot3D | null> = [null, null, null];
+  private relic3D: { key: string; root: THREE.Group; model: Model3D } | null = null;
   private backBtn: MiniShield; private backK = 0; private backHot = 0; private backAt = { x: 0, y: 0, r: 0 };
 
   constructor(private host: PauseHost) {
@@ -191,6 +195,47 @@ export class PauseMenu {
     for (const s of this.overviewSlots3D) if (s) s.root.visible = v;
   }
 
+  private clearRelic3D() {
+    if (!this.relic3D) return;
+    this.relic3D.model.dispose();
+    this.relic3D.root.parent?.remove(this.relic3D.root);
+    this.relic3D = null;
+  }
+
+  private setRelicVisible(v: boolean) {
+    if (this.relic3D) this.relic3D.root.visible = v;
+  }
+
+  private syncRelic3D(e: SkillEntry | null) {
+    const L = this.host.L;
+    const rc = this.stage.relicCenter;
+    if (!e || !rc || this.previewing) {
+      this.setRelicVisible(false);
+      return;
+    }
+    const key = `${e.kind}:${e.id}:${e.tier}`;
+    if (!this.relic3D || this.relic3D.key !== key) {
+      this.clearRelic3D();
+      const root = new THREE.Group();
+      root.userData.noTilt = true;
+      const realKey = e.customGlyph ? itemForCard(e.id) : null;
+      const model = (realKey ? itemModel(realKey) : null)
+        ?? (e.customGlyph ? glyphIcon3D(`insp_${e.kind}_${e.id}`, e.customGlyph, e.col) : skillIcon3D(e.icon));
+      model.traverse(o => { o.renderOrder = 63; });
+      root.add(model);
+      L.scene.add(root);
+      this.relic3D = { key, root, model };
+    }
+    L.at(rc.x, rc.y, 0.25, this.relic3D.root.position);
+    const u = L.px(1, 0.25);
+    this.relic3D.model.scale.setScalar(rc.size * u);
+    this.relic3D.model.rotation.set(0.22 + Math.sin(this.t * 1.1) * 0.05, Math.sin(this.t * 0.85) * 0.42, 0);
+    this.relic3D.model.idle(this.t, 0.02, 0.22);
+    this.relic3D.model.setGlow(1.16);
+    this.relic3D.model.setDim(0);
+    this.relic3D.root.visible = true;
+  }
+
   open(page: Page = 'main', o: { fromTitle?: boolean; quickClose?: boolean; tab?: 0 | 1 | 2 } = {}) {
     const p: Page = page === 'owned' || page === 'skills' ? 'build' : page;
     this.fromTitle = !!o.fromTitle; this.quickClose = !!o.quickClose; this.heroTab = o.tab ?? 0;
@@ -206,8 +251,9 @@ export class PauseMenu {
     this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false; cue('deselect', 0.4);
     this.list.close(); this.stage.hide();
     this.clearOverviewSlots3D();
+    this.clearRelic3D();
     this.tabPlates.hidePrefix('pause.');
-    this.tabRects = []; this.topBackRect = null;
+    this.tabRects = []; this.topBackRect = null; this.footerRects = [];
     this.host.closed();
   }
 
@@ -231,9 +277,11 @@ export class PauseMenu {
     this.heroTab = tab;
     if (tab === 0 && this.host.heroStats) {
       this.list.close();
+      this.setRelicVisible(false);
       this.stage.overviewHot = -1;
     } else {
       this.setOverviewSlotsVisible(false);
+      if (tab !== 2) this.setRelicVisible(false);
       const tabs = this.host.buildTabs?.();
       const secs = tabs
         ? (tab === 1 ? tabs.weapon : tabs.boons)
@@ -262,8 +310,9 @@ export class PauseMenu {
       this.list.close();
       this.stage.hide();
       this.clearOverviewSlots3D();
+      this.clearRelic3D();
       this.tabPlates.hidePrefix('pause.');
-      this.tabRects = []; this.topBackRect = null;
+      this.tabRects = []; this.topBackRect = null; this.footerRects = [];
     }
   }
 
@@ -407,6 +456,16 @@ export class PauseMenu {
           }
           return true;
         }
+        const hitFoot = this.footerRects.find(fr => x >= fr.x && x <= fr.x + fr.w && y >= fr.y && y <= fr.y + fr.h);
+        if (hitFoot) {
+          if (type === 'up') {
+            if (touch) PAD.device = 'touch';
+            if (/Esc|\bB\b|返回/i.test(hitFoot.raw)) this.back();
+            else if (/Q\s*\/\s*E|切换页签/i.test(hitFoot.raw)) this.stepHeroTab(1);
+            else if (/Enter|\bA\b|查看详情/i.test(hitFoot.raw)) this.listOk();
+          }
+          return true;
+        }
       }
       // 2. Tab 0 (刀客·总览): 3 equipment slots + rotatable 3D Liu Bai
       if (this.heroTab === 0 && this.host.heroStats) {
@@ -524,8 +583,8 @@ export class PauseMenu {
         const u = L.px(1, 0.1);
         cur.back.scale.set(rect.w * u, rect.h * u, 1);
         const bm = cur.back.material as THREE.MeshBasicMaterial;
-        bm.color.setHex(0x2a1d10);
-        bm.opacity = focused ? 0.34 : 0.0;
+        bm.color.setHex(focused ? 0x2d1f11 : 0x0b0c12);
+        bm.opacity = focused ? 0.82 : 0.62;
 
         const dx = (center.x - (rect.x + rect.w / 2)) * u;
         const dy = ((rect.y + rect.h / 2) - center.y) * u;
@@ -549,8 +608,8 @@ export class PauseMenu {
       for (const s of this.slabs) { s.inK = Math.max(0, s.inK - rdt * 5); s.update(rdt, this.t, false, s.inK > 0.01); }
       if (this.fade < 0.02 && this.slabs.length) { for (const s of this.slabs) s.dispose(); this.slabs = []; }
       this.head.place(0, 0, 0); this.foot.place(0, 0, 0); this.marker.visible = false;
-      this.stage.hide(); this.setOverviewSlotsVisible(false);
-      this.tabPlates.hidePrefix('pause.'); this.tabRects = []; this.topBackRect = null;
+      this.stage.hide(); this.setOverviewSlotsVisible(false); this.setRelicVisible(false);
+      this.tabPlates.hidePrefix('pause.'); this.tabRects = []; this.topBackRect = null; this.footerRects = [];
       this.backK = Math.max(0, this.backK - rdt * 6); this.backBtn.visible = this.backK > 0.02; if (this.backBtn.visible) this.backBtn.setOpacity(this.backK);
       L.text.hide('pause.back'); return;
     }
@@ -587,7 +646,9 @@ export class PauseMenu {
       if (this.previewing) {
         this.stage.hide(true);
         this.setOverviewSlotsVisible(false);
+        this.setRelicVisible(false);
       } else if (isOverview) {
+        this.setRelicVisible(false);
         const hs = this.host.heroStats!();
         this.stage.layout(W / 2, H / 2, W, H);
         this.stage.setHeroShowcase(hs);
@@ -595,18 +656,23 @@ export class PauseMenu {
         this.syncOverviewSlotModels(hs, mc);
       } else {
         this.setOverviewSlotsVisible(false);
-        // Exact v3_04 coordinates: Left 1-line index at x=38..406 (cx=222, w=368), y=80..640; Right Dojo at x=448..1242 (cx=845, w=794), y=78..636 (cy=357, h=558)
+        // Exact v3_04 coordinates: Left 1-line index at x=38..406 (cx=222, w=368), y=80..640; Right Dojo/Inspector at x=448..1242 (cx=845, w=794), y=78..636 (cy=357, h=558)
         this.list.layout(W * 0.1734, H * 0.1111, H * 0.8889, W * 0.2875, true);
         this.list.update(rdt, this.listRel);
         const selEntry = this.list.entry;
         this.stage.mode = 'inspector';
+        this.stage.relicMode = this.heroTab === 2;
+        this.stage.emptyNote = this.heroTab === 2 ? '闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法' : null;
         this.stage.setEntry(selEntry, !!selEntry && selEntry.kind === 'manual' && !!this.host.preview);
         this.stage.layout(W * 0.6602, H * 0.4958, W * 0.6203, H * 0.7750);
         this.stage.update(rdt, this.listRel);
+        if (this.heroTab === 2) this.syncRelic3D(selEntry);
+        else this.setRelicVisible(false);
       }
     } else {
       this.stage.hide();
       this.setOverviewSlotsVisible(false);
+      this.setRelicVisible(false);
     }
 
     this.slabs.forEach((s, i) => {
@@ -652,7 +718,7 @@ export class PauseMenu {
       this.foot.place(0, 0, 0);
       if (!this.previewing) {
         const bc = this.host.boonCount?.();
-        const boonTabLbl = this.heroTab !== 0 && bc && bc.count > 0 ? msg`秘传 ${bc.count}/${bc.cap}` : '秘传';
+        const boonTabLbl = bc && bc.count > 0 ? msg`秘传 ${bc.count}/${bc.cap}` : '秘传';
         const tabs = [
           { id: 'overview', label: '总览' },
           { id: 'weapon', label: '刀法' },
@@ -670,17 +736,19 @@ export class PauseMenu {
         this.tabRects = topRes.tabRects;
         const footTxt = this.heroTab === 0
           ? '↑ ↓ 选择槽位 | Enter / A 查看详情 | Q / E 切换页签 | Esc / B 返回'
-          : '↑ ↓ 选择招式 | Q / E 切换页签 | Esc / B 返回';
-        this.tabPlates.setFooter('pause.footer', footTxt, W / 2, H - 28 * kk, true);
+          : this.heroTab === 2
+            ? '↑ ↓ 选择词条 | Q / E 切换页签 | Esc / B 返回'
+            : '↑ ↓ 选择招式 | Q / E 切换页签 | Esc / B 返回';
+        this.footerRects = this.tabPlates.setFooter('pause.footer', footTxt, W / 2, H - 28 * kk, true);
       } else {
         this.tabPlates.hidePrefix('pause.');
-        this.tabRects = []; this.topBackRect = null;
+        this.tabRects = []; this.topBackRect = null; this.footerRects = [];
       }
       return;
     }
 
     this.tabPlates.hidePrefix('pause.');
-    this.tabRects = []; this.topBackRect = null;
+    this.tabRects = []; this.topBackRect = null; this.footerRects = [];
 
     const wide = this.page === 'keys' || this.page === 'set';
     const w = wide ? Math.max(280 * kk, Math.min(480 * kk, W * 0.36)) : Math.max(170 * kk, Math.min(290 * kk, W * 0.22));

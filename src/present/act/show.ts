@@ -2290,160 +2290,165 @@ export class ActShow {
     let tab = Math.max(0, Math.min(1, initialTab === 2 ? 1 : 0));
     let focusIdx = tab === 0 ? Math.max(0, WEAPON_ORDER.indexOf(this.currentWeaponId(profile()))) : 0;
     let instant = false;
-    for (;;) {
-      const p = profile(), cur = this.currentWeaponId(p), rented = p.ads?.rentWeapon as WeaponId | null | undefined;
-      let switched = false, forgedInline = false;
-      const tabs = {
-        items: [
-          { id: 'wep', label: '名刀' },
-          { id: 'meta', label: '铁炉' },
-        ],
-        active: tab,
-        onSwitch: (next: number) => {
-          tab = next;
-          focusIdx = next === 0 ? Math.max(0, WEAPON_ORDER.indexOf(this.currentWeaponId(p))) : 0;
-          instant = true; switched = true;
-          this.cards.cancelSilent();
-        },
-      };
-      const ups = META.filter(u => u.who === 'forge');
-      const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
+    this.menuCamTarget = 'forge';
+    try {
+      for (;;) {
+        const p = profile(), cur = this.currentWeaponId(p), rented = p.ads?.rentWeapon as WeaponId | null | undefined;
+        let switched = false, forgedInline = false;
+        const tabs = {
+          items: [
+            { id: 'wep', label: '名刀' },
+            { id: 'meta', label: '铁炉' },
+          ],
+          active: tab,
+          onSwitch: (next: number) => {
+            tab = next;
+            focusIdx = next === 0 ? Math.max(0, WEAPON_ORDER.indexOf(this.currentWeaponId(p))) : 0;
+            instant = true; switched = true;
+            this.cards.cancelSilent();
+          },
+        };
+        const ups = META.filter(u => u.who === 'forge');
+        const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
 
-      const cards: BoonPick[] = tab === 0
-        ? WEAPON_ORDER.map(id => {
-          const w = WEAPONS[id], unl = isWeaponUnlocked(p, id, this.dbgAllWeapons), lv = weaponLevel(p, id), cost = weaponNextCost(p, id);
-          const eq = cur === id, isRent = !unl && rented === id;
-          const can = canForgeWeapon(p, id, this.dbgAllWeapons);
-          return {
-            boon: {
-              id: 'wf_' + id, school: 'fg' as never, name: w.name,
-              desc: [w.summary, w.special], col: unl || isRent ? w.col : '#989088', glyph: w.glyph,
-              locked: false,
-              workInfo: {
-                name: w.name, lv: isRent ? 0 : lv, maxLv: 3, cost, have: p.iron, cur: 'iron',
-                canAfford: can, unlocked: unl || isRent, equipped: eq, theme: 'forge', weaponId: id,
-              },
-            } as CardBoon,
-            tier: eq ? 2 : unl || isRent ? 1 : 0,
-          };
-        })
-        : ups.map(u => {
-          const lv = level(p, u.id), cost = nextCost(p, u.id), max = u.costs.length;
-          const canAfford = cost != null && p.iron >= cost;
-          return {
-            boon: {
-              id: 'mu_' + u.id, school: 'fg' as never, name: u.name,
-              desc: [u.desc[0], u.desc[1]], col: canAfford ? '#ffd878' : '#989088', glyph: ANVIL,
-              locked: cost != null && !canAfford,
-              workInfo: { name: u.name, lv, maxLv: max, cost, have: p.iron, cur: 'iron', canAfford, theme: 'forge' },
-            } as CardBoon,
-            tier: cost == null ? 2 : canAfford ? 1 : 0,
-          };
-        });
-
-      const i = await this.cards.open(cards, {
-        leave: true, layout: 'workbench', instant, initialFocus: focusIdx,
-        header: { title: '古窑锻坊', col: '#f5ede0', accent: '#c89248' },
-        wallet: { iron: p.iron, herb: p.herb, focus: 'iron' },
-        tabs,
-        onSub: tab === 0 ? idx => {
-          const wid = WEAPON_ORDER[idx], w = WEAPONS[wid];
-          focusIdx = idx;
-          if (!w || !forgeWeapon(p, wid, this.dbgAllWeapons)) { cue('deny', 0.45); return; }
-          saveProfile();
-          const newLv = weaponLevel(p, wid);
-          if (this.hero && this.hero.weaponId === wid) this.hero.applyWeapon(wid, newLv);
-          this.refreshHideoutProps();
-          cue('bladeRing', 0.95); cue('coin', 0.7);
-          instant = true; forgedInline = true;
-          this.cards.cancelSilent();
-        } : undefined,
-        workbench: idx => {
-          if (tab === 1) {
-            const u = ups[idx];
+        const cards: BoonPick[] = tab === 0
+          ? WEAPON_ORDER.map(id => {
+            const w = WEAPONS[id], unl = isWeaponUnlocked(p, id, this.dbgAllWeapons), lv = weaponLevel(p, id), cost = weaponNextCost(p, id);
+            const eq = cur === id, isRent = !unl && rented === id;
+            const can = canForgeWeapon(p, id, this.dbgAllWeapons);
+            return {
+              boon: {
+                id: 'wf_' + id, school: 'fg' as never, name: w.name,
+                desc: [w.summary, w.special], col: unl || isRent ? w.col : '#989088', glyph: w.glyph,
+                locked: false,
+                workInfo: {
+                  name: w.name, lv: isRent ? 0 : lv, maxLv: 3, cost, have: p.iron, cur: 'iron',
+                  canAfford: can, unlocked: unl || isRent, equipped: eq, rented: isRent, theme: 'forge', weaponId: id,
+                },
+              } as CardBoon,
+              tier: eq ? 2 : unl || isRent ? 1 : 0,
+            };
+          })
+          : ups.map(u => {
             const lv = level(p, u.id), cost = nextCost(p, u.id), max = u.costs.length;
             const canAfford = cost != null && p.iron >= cost;
             return {
-              theme: 'forge',
-              layoutStyle: 'forge',
-              title: u.name,
-              sub: u.desc[0],
-              lv,
-              maxLv: max,
-              stats: this.metaWorkbenchStats(u.id, lv, max),
-              btnLabel: cost == null ? '已臻圆满' : 'Enter / A · 开炉锻造',
-              btnCost: cost != null ? { cur: 'iron', amount: cost, have: p.iron } : undefined,
-              btnEnabled: canAfford,
-              accent: '#d49a4c',
+              boon: {
+                id: 'mu_' + u.id, school: 'fg' as never, name: u.name,
+                desc: [u.desc[0], u.desc[1]], col: canAfford ? '#ffd878' : '#989088', glyph: ANVIL,
+                locked: cost != null && !canAfford,
+                workInfo: { name: u.name, lv, maxLv: max, cost, have: p.iron, cur: 'iron', canAfford, theme: 'forge' },
+              } as CardBoon,
+              tier: cost == null ? 2 : canAfford ? 1 : 0,
             };
-          }
-          const wid = WEAPON_ORDER[idx], w = WEAPONS[wid];
-          const unl = isWeaponUnlocked(p, wid, this.dbgAllWeapons), lv = weaponLevel(p, wid), cost = weaponNextCost(p, wid);
-          const eq = cur === wid, isRent = !unl && rented === wid;
-          const can = canForgeWeapon(p, wid, this.dbgAllWeapons);
-          const rankCn = ['一', '二', '三'][Math.min(2, lv)];
-          const wepTrait = wid === 'hanshan'
-            ? '五段连环刀顺滑连贯，收尾重劈带出月牙刀光。'
-            : msg`${w.summary}，${w.special}。`;
-          return {
-            theme: 'forge',
-            layoutStyle: 'weapon',
-            title: w.name,
-            trait: unl || isRent ? wepTrait : msg`${w.unlockHint} · ${w.summary}。`,
-            lv: unl ? lv : 0,
-            maxLv: 3,
-            stats: [],
-            note: !unl && !isRent
-              ? '观影可借刃试手一局'
-              : lv >= 3
-                ? msg`圆满特技 | ${w.forgeDesc[2]}`
-                : msg`淬炼${rankCn}阶效果 | ${w.forgeDesc[lv]}`,
-            btnLabel: isRent ? '借试中' : !unl ? 'Enter / A · 借试' : eq ? '当前佩带' : 'Enter / A · 佩带',
-            btnEnabled: (!unl && !isRent) || (unl && !eq),
-            subBtnLabel: !unl ? undefined : cost == null ? '三阶圆满' : 'F / X · 淬炼升阶',
-            subBtnCost: unl && cost != null ? { cur: 'iron', amount: cost, have: p.iron } : undefined,
-            subBtnEnabled: unl && can,
-            accent: unl ? w.col : '#6a6670',
-          };
-        },
-        footer: tab === 0
-          ? '↑ ↓ 选择名刀 | Enter / A 佩带 | F / X 淬炼升阶 | Q / E 切换铁炉 | Esc / B 返回'
-          : '↑ ↓ 选择项目 | Enter / A 开炉锻造 | Q / E 切换名刀 | Esc / B 返回',
-      });
-      this.phase = was; this.hud.on = true;
-      if (switched || forgedInline) continue;
-      if (i < 0) return;
-      focusIdx = i; instant = true;
-      if (tab === 0) {
-        const wid = WEAPON_ORDER[i], w = WEAPONS[wid];
-        if (!w) continue;
-        if (!isWeaponUnlocked(p, wid, this.dbgAllWeapons)) {
-          if (rented === wid) {
-            this.banner.show(msg`借试中 · ${w.name}`, '本局出征即携此刃上路', 1.4, w.col);
+          });
+
+        const i = await this.cards.open(cards, {
+          leave: true, layout: 'workbench', instant, initialFocus: focusIdx,
+          header: { title: '古窑锻坊', col: '#f5ede0', accent: '#c89248' },
+          wallet: { iron: p.iron, herb: p.herb, focus: 'iron' },
+          tabs,
+          onSub: tab === 0 ? idx => {
+            const wid = WEAPON_ORDER[idx], w = WEAPONS[wid];
+            focusIdx = idx;
+            if (!w || !forgeWeapon(p, wid, this.dbgAllWeapons)) { cue('deny', 0.45); return; }
+            saveProfile();
+            const newLv = weaponLevel(p, wid);
+            if (this.hero && this.hero.weaponId === wid) this.hero.applyWeapon(wid, newLv);
+            this.refreshHideoutProps();
+            cue('bladeRing', 0.95); cue('coin', 0.7);
+            instant = true; forgedInline = true;
+            this.cards.cancelSilent();
+          } : undefined,
+          workbench: idx => {
+            if (tab === 1) {
+              const u = ups[idx];
+              const lv = level(p, u.id), cost = nextCost(p, u.id), max = u.costs.length;
+              const canAfford = cost != null && p.iron >= cost;
+              return {
+                theme: 'forge',
+                layoutStyle: 'forge',
+                title: u.name,
+                sub: u.desc[0],
+                lv,
+                maxLv: max,
+                stats: this.metaWorkbenchStats(u.id, lv, max),
+                btnLabel: cost == null ? '已臻圆满' : 'Enter / A · 开炉锻造',
+                btnCost: cost != null ? { cur: 'iron', amount: cost, have: p.iron } : undefined,
+                btnEnabled: canAfford,
+                accent: '#d49a4c',
+              };
+            }
+            const wid = WEAPON_ORDER[idx], w = WEAPONS[wid];
+            const unl = isWeaponUnlocked(p, wid, this.dbgAllWeapons), lv = weaponLevel(p, wid), cost = weaponNextCost(p, wid);
+            const eq = cur === wid, isRent = !unl && rented === wid;
+            const can = canForgeWeapon(p, wid, this.dbgAllWeapons);
+            const rankCn = ['一', '二', '三'][Math.min(2, lv)];
+            const wepTrait = wid === 'hanshan'
+              ? '五段连环刀顺滑连贯，收尾重劈带出月牙刀光。'
+              : msg`${w.summary}，${w.special}。`;
+            return {
+              theme: 'forge',
+              layoutStyle: 'weapon',
+              title: w.name,
+              trait: unl || isRent ? wepTrait : msg`${w.unlockHint} · ${w.summary}。`,
+              lv: unl ? lv : 0,
+              maxLv: 3,
+              stats: [],
+              note: !unl && !isRent
+                ? '观影可借刃试手一局'
+                : lv >= 3
+                  ? msg`圆满特技 | ${w.forgeDesc[2]}`
+                  : msg`淬炼${rankCn}阶效果 | ${w.forgeDesc[lv]}`,
+              btnLabel: isRent ? '借试中' : !unl ? 'Enter / A · 借试' : eq ? '当前佩带' : 'Enter / A · 佩带',
+              btnEnabled: (!unl && !isRent) || (unl && !eq),
+              subBtnLabel: !unl ? undefined : cost == null ? '三阶圆满' : 'F / X · 淬炼升阶',
+              subBtnCost: unl && cost != null ? { cur: 'iron', amount: cost, have: p.iron } : undefined,
+              subBtnEnabled: unl && can,
+              accent: unl ? w.col : '#6a6670',
+            };
+          },
+          footer: tab === 0
+            ? '↑ ↓ 选择名刀 | Enter / A 佩带 | F / X 淬炼升阶 | Q / E 切换铁炉 | Esc / B 返回'
+            : '↑ ↓ 选择项目 | Enter / A 开炉锻造 | Q / E 切换名刀 | Esc / B 返回',
+        });
+        this.phase = was; this.hud.on = true;
+        if (switched || forgedInline) continue;
+        if (i < 0) return;
+        focusIdx = i; instant = true;
+        if (tab === 0) {
+          const wid = WEAPON_ORDER[i], w = WEAPONS[wid];
+          if (!w) continue;
+          if (!isWeaponUnlocked(p, wid, this.dbgAllWeapons)) {
+            if (rented === wid) {
+              this.banner.show(msg`借试中 · ${w.name}`, '本局出征即携此刃上路', 1.4, w.col);
+              continue;
+            }
+            const ok = await this.watchAd('weapon_rent', msg`冯铁臂 · 借试${w.name}`, msg`向冯铁臂借试「${w.name}」征战下一局（不替代永久夺回）`);
+            if (!ok) continue;
+            ensureAds(p).rentWeapon = wid;
+            saveProfile();
+            this.hero?.applyWeapon(wid, 0);
+            this.refreshHideoutProps();
+            cue('draw', 0.9); cue('bladeRing', 0.85);
+            this.banner.show(msg`借刃一试 · ${w.name}`, '已暂佩一局，去试剑坪或出征试试锋芒', 2.0, w.col);
             continue;
           }
-          const ok = await this.watchAd('weapon_rent', msg`冯铁臂 · 借试${w.name}`, msg`向冯铁臂借试「${w.name}」征战下一局（不替代永久夺回）`);
-          if (!ok) continue;
-          ensureAds(p).rentWeapon = wid;
-          saveProfile();
-          this.hero?.applyWeapon(wid, 0);
+          if (p.ads) p.ads.rentWeapon = null;
+          if (cur === wid && !rented) continue;
+          equipWeapon(p, wid, this.dbgAllWeapons); saveProfile();
+          this.hero?.applyWeapon(wid, weaponLevel(p, wid));
           this.refreshHideoutProps();
           cue('draw', 0.9); cue('bladeRing', 0.85);
-          this.banner.show(msg`借刃一试 · ${w.name}`, '已暂佩一局，去试剑坪或出征试试锋芒', 2.0, w.col);
-          continue;
+        } else {
+          const u = ups[i];
+          if (!u || nextCost(p, u.id) == null) continue;
+          if (!buy(p, u.id)) { cue('deny', 0.45); continue; }
+          saveProfile(); cue('coin', 0.8);
         }
-        if (p.ads) p.ads.rentWeapon = null;
-        if (cur === wid && !rented) continue;
-        equipWeapon(p, wid, this.dbgAllWeapons); saveProfile();
-        this.hero?.applyWeapon(wid, weaponLevel(p, wid));
-        this.refreshHideoutProps();
-        cue('draw', 0.9); cue('bladeRing', 0.85);
-      } else {
-        const u = ups[i];
-        if (!u || nextCost(p, u.id) == null) continue;
-        if (!buy(p, u.id)) { cue('deny', 0.45); continue; }
-        saveProfile(); cue('coin', 0.8);
       }
+    } finally {
+      this.menuCamTarget = 'none';
     }
   }
   /** act-125: 名刀淬炼直接入口（委托至合并锻坊名刀页签） */
@@ -2903,41 +2908,57 @@ export class ActShow {
   /** act-188 / act-199: 孙婆婆 · 悟性牌阵 Steam Console UI (v3_05: 0 tabs, matte obsidian-ink 3x3 tiles + frameless 4-corner-tick 3D showcase + 2 stacked hairline console buttons) */
   private async arcanaMenu() {
     let focusIdx = 0, instant = false;
-    for (;;) {
-      const p = profile();
-      ensureArcana(p);
-      const used = arcanaUsed(p), cap = arcanaCap(p), nextCap = arcanaNextCapCost(p), actCnt = arcanaActiveCount(p);
-      let refreshAction = false;
-      const cards: BoonPick[] = ARCANA.map(def => {
-        const rk = arcanaRank(p, def.id);
-        const active = isArcanaActive(p, def.id);
-        const unlocked = rk > 0;
-        const canAct = !unlocked && p.herb >= def.unlockCost;
-        return {
-          boon: {
-            id: 'arc_' + def.id, school: 'md' as never, name: def.name,
-            desc: [def.desc, ''], col: unlocked ? def.col : '#7c808a', glyph: def.glyph,
-            locked: !unlocked,
-            arcanaInfo: {
-              short: def.short, grasp: def.grasp, rank: rk, active,
-              unlockCost: def.unlockCost, have: p.herb, canUnlock: canAct, awakening: def.grasp === 0,
+    this.menuCamTarget = 'altar';
+    try {
+      for (;;) {
+        const p = profile();
+        ensureArcana(p);
+        const used = arcanaUsed(p), cap = arcanaCap(p), nextCap = arcanaNextCapCost(p), actCnt = arcanaActiveCount(p);
+        let refreshAction = false;
+        const cards: BoonPick[] = ARCANA.map(def => {
+          const rk = arcanaRank(p, def.id);
+          const active = isArcanaActive(p, def.id);
+          const unlocked = rk > 0;
+          const canAct = !unlocked && p.herb >= def.unlockCost;
+          return {
+            boon: {
+              id: 'arc_' + def.id, school: 'md' as never, name: def.name,
+              desc: [def.desc, ''], col: unlocked ? def.col : '#7c808a', glyph: def.glyph,
+              locked: !unlocked,
+              arcanaInfo: {
+                short: def.short, grasp: def.grasp, rank: rk, active,
+                unlockCost: def.unlockCost, have: p.herb, canUnlock: canAct, awakening: def.grasp === 0,
+              },
+            } as CardBoon,
+            tier: active ? 2 : unlocked ? 1 : 0,
+          };
+        });
+        const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
+        const i = await this.cards.open(cards, {
+          leave: true, layout: 'arcana', instant, initialFocus: focusIdx,
+          header: {
+            title: '悟性牌阵',
+            col: '#f5ede0', accent: '#4eb47c',
+          },
+          wallet: { herb: p.herb, focus: 'herb' },
+          graspBar: {
+            used, cap, nextCost: nextCap, have: p.herb, canExpand: nextCap != null && p.herb >= nextCap,
+            onExpand: () => {
+              if (expandArcanaCap(p)) {
+                saveProfile();
+                cue('reveal', 0.85);
+                instant = true; refreshAction = true;
+                this.cards.cancelSilent();
+              } else {
+                cue('deny', 0.45);
+              }
             },
-          } as CardBoon,
-          tier: active ? 2 : unlocked ? 1 : 0,
-        };
-      });
-      const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
-      const i = await this.cards.open(cards, {
-        leave: true, layout: 'arcana', instant, initialFocus: focusIdx,
-        header: {
-          title: '悟性牌阵',
-          col: '#f5ede0', accent: '#4eb47c',
-        },
-        wallet: { herb: p.herb, focus: 'herb' },
-        graspBar: {
-          used, cap, nextCost: nextCap, have: p.herb, canExpand: nextCap != null && p.herb >= nextCap,
-          onExpand: () => {
-            if (expandArcanaCap(p)) {
+          },
+          onSub: idx => {
+            const def = ARCANA[idx];
+            if (!def) return;
+            focusIdx = idx;
+            if (arcanaRank(p, def.id) > 0 && upgradeArcana(p, def.id)) {
               saveProfile();
               cue('reveal', 0.85);
               instant = true; refreshAction = true;
@@ -2946,100 +2967,89 @@ export class ActShow {
               cue('deny', 0.45);
             }
           },
-        },
-        onSub: idx => {
-          const def = ARCANA[idx];
-          if (!def) return;
-          focusIdx = idx;
-          if (arcanaRank(p, def.id) > 0 && upgradeArcana(p, def.id)) {
-            saveProfile();
-            cue('reveal', 0.85);
-            instant = true; refreshAction = true;
-            this.cards.cancelSilent();
-          } else {
-            cue('deny', 0.45);
-          }
-        },
-        workbench: idx => {
-          const def = ARCANA[idx];
-          const rk = arcanaRank(p, def.id);
-          const unlocked = rk > 0;
-          const active = isArcanaActive(p, def.id);
-          const isAwk = def.grasp === 0;
-          const curVal = unlocked ? def.vals[Math.min(2, rk - 1)] : def.vals[0];
-          const nextVal = unlocked && rk < 3 ? def.vals[rk] : def.vals[0];
-          const upCost = arcanaUpgradeCost(p, def.id);
-          const canUp = upCost != null && p.herb >= upCost;
-          const availGrasp = Math.max(0, cap - used);
-          const canEquip = unlocked && !active && !isAwk && availGrasp >= def.grasp;
-          const graspSub = isAwk
-            ? msg`零悟性唤醒 · 同启 ${actCnt}/3 牌自动点亮`
-            : undefined;
-          const fmt = (val: number) => def.unit ? `${val}${def.unit}` : `+${val}`;
-          const statName = def.statLabel === '生命上限' ? '气血上限' : def.statLabel;
-          const descLead = def.desc.includes('，') ? def.desc.split('，')[0] : def.desc;
-          const trait = isAwk
-            ? msg`同启 3 张心法自动点亮，${statName} ${fmt(curVal)}`
-            : msg`${descLead}，${statName} ${fmt(curVal)}`;
-          const nextRankTxt = rk === 1 ? '精进至二阶' : '精进至三阶';
-          const note = !unlocked
-            ? msg`参悟后一阶效果：${statName} ${fmt(def.vals[0])}`
-            : rk < 3
-              ? msg`${nextRankTxt}：${fmt(curVal)} → ${fmt(nextVal)}`
-              : '心法已至三阶圆满';
-          const stats: WorkbenchStatRow[] = unlocked
-            ? [{ label: def.statLabel, before: fmt(curVal), after: rk < 3 ? fmt(nextVal) : undefined, highlight: rk < 3 }]
-            : [{ label: def.statLabel, before: '未参悟', after: fmt(def.vals[0]), highlight: true }];
-          const btnLabel = !unlocked
-            ? 'Enter / A · 参悟心法'
-            : isAwk
-              ? (active ? '中宫已唤醒' : msg`还需入阵 ${Math.max(0, 3 - actCnt)} 张心法`)
-              : active
-                ? 'Enter / A · 卸下心法'
-                : canEquip
-                  ? 'Enter / A · 启用入阵'
-                  : '悟性不足 · 请先拓悟性';
-          const btnCost = !unlocked
-            ? { cur: 'herb' as const, amount: def.unlockCost, have: p.herb }
-            : undefined;
-          const subRankLabel = rk === 1 ? 'F / X · 精进二阶' : 'F / X · 精进三阶';
-          return {
-            theme: 'medic',
-            layoutStyle: 'altar',
-            title: def.name,
-            sub: graspSub,
-            graspCost: isAwk ? undefined : def.grasp,
-            trait,
-            lv: rk,
-            maxLv: 3,
-            stats,
-            note,
-            btnLabel,
-            btnCost,
-            btnEnabled: !unlocked ? p.herb >= def.unlockCost : isAwk ? false : (active || canEquip),
-            subBtnLabel: unlocked ? (upCost == null ? '三阶圆满' : subRankLabel) : undefined,
-            subBtnCost: unlocked && upCost != null ? { cur: 'herb', amount: upCost, have: p.herb } : undefined,
-            subBtnEnabled: unlocked && canUp,
-            accent: active ? (isAwk ? '#ffe078' : '#7ef0aa') : '#4e9670',
-          };
-        },
-        footer: '方向键 / 点击 选择心法 | Enter / A 入阵/卸下 | F / X 精进升阶 | Esc / B 返回',
-      });
-      this.phase = was; this.hud.on = true;
-      if (refreshAction) continue;
-      if (i < 0 || i >= ARCANA.length) return;
-      focusIdx = i; instant = true;
-      const def = ARCANA[i];
-      const rk = arcanaRank(p, def.id);
-      if (rk <= 0) {
-        if (unlockArcana(p, def.id)) { saveProfile(); cue('reveal', 0.85); }
-        else cue('deny', 0.45);
-      } else {
-        const res = toggleArcana(p, def.id);
-        if (res === 'on') { saveProfile(); cue('reveal', 0.72); }
-        else if (res === 'off') { saveProfile(); cue('click', 0.5); }
-        else cue('deny', 0.45);
+          workbench: idx => {
+            const def = ARCANA[idx];
+            const rk = arcanaRank(p, def.id);
+            const unlocked = rk > 0;
+            const active = isArcanaActive(p, def.id);
+            const isAwk = def.grasp === 0;
+            const curVal = unlocked ? def.vals[Math.min(2, rk - 1)] : def.vals[0];
+            const nextVal = unlocked && rk < 3 ? def.vals[rk] : def.vals[0];
+            const upCost = arcanaUpgradeCost(p, def.id);
+            const canUp = upCost != null && p.herb >= upCost;
+            const availGrasp = Math.max(0, cap - used);
+            const canEquip = unlocked && !active && !isAwk && availGrasp >= def.grasp;
+            const graspSub = isAwk
+              ? msg`零悟性唤醒 · 同启 ${actCnt}/3 牌自动点亮`
+              : undefined;
+            const fmt = (val: number) => def.unit ? `${val}${def.unit}` : `+${val}`;
+            const statName = def.statLabel === '生命上限' ? '气血上限' : def.statLabel;
+            const descLead = def.desc.includes('，') ? def.desc.split('，')[0] : def.desc;
+            const trait = isAwk
+              ? msg`同启 3 张心法自动点亮，${statName} ${fmt(curVal)}`
+              : msg`${descLead}，${statName} ${fmt(curVal)}`;
+            const nextRankTxt = rk === 1 ? '精进至二阶' : '精进至三阶';
+            const note = !unlocked
+              ? msg`参悟后一阶效果：${statName} ${fmt(def.vals[0])}`
+              : rk < 3
+                ? msg`${nextRankTxt}：${fmt(curVal)} → ${fmt(nextVal)}`
+                : '心法已至三阶圆满';
+            const stats: WorkbenchStatRow[] = unlocked
+              ? [{ label: def.statLabel, before: fmt(curVal), after: rk < 3 ? fmt(nextVal) : undefined, highlight: rk < 3 }]
+              : [{ label: def.statLabel, before: '未参悟', after: fmt(def.vals[0]), highlight: true }];
+            const btnLabel = !unlocked
+              ? 'Enter / A · 参悟心法'
+              : isAwk
+                ? (active ? '中宫已唤醒' : msg`还需入阵 ${Math.max(0, 3 - actCnt)} 张心法`)
+                : active
+                  ? 'Enter / A · 卸下心法'
+                  : canEquip
+                    ? 'Enter / A · 启用入阵'
+                    : '悟性不足 · 请先拓悟性';
+            const btnCost = !unlocked
+              ? { cur: 'herb' as const, amount: def.unlockCost, have: p.herb }
+              : undefined;
+            const subRankLabel = rk === 1 ? 'F / X · 精进二阶' : 'F / X · 精进三阶';
+            return {
+              theme: 'medic',
+              layoutStyle: 'altar',
+              title: def.name,
+              sub: graspSub,
+              graspCost: isAwk ? undefined : def.grasp,
+              trait,
+              lv: rk,
+              maxLv: 3,
+              stats,
+              note,
+              btnLabel,
+              btnCost,
+              btnEnabled: !unlocked ? p.herb >= def.unlockCost : isAwk ? false : (active || canEquip),
+              subBtnLabel: unlocked ? (upCost == null ? '三阶圆满' : subRankLabel) : undefined,
+              subBtnCost: unlocked && upCost != null ? { cur: 'herb', amount: upCost, have: p.herb } : undefined,
+              subBtnEnabled: unlocked && canUp,
+              accent: active ? (isAwk ? '#ffe078' : '#7ef0aa') : '#4e9670',
+            };
+          },
+          footer: '方向键 / 点击 选择心法 | Enter / A 入阵/卸下 | F / X 精进升阶 | Esc / B 返回',
+        });
+        this.phase = was; this.hud.on = true;
+        if (refreshAction) continue;
+        if (i < 0 || i >= ARCANA.length) return;
+        focusIdx = i; instant = true;
+        const def = ARCANA[i];
+        const rk = arcanaRank(p, def.id);
+        if (rk <= 0) {
+          if (unlockArcana(p, def.id)) { saveProfile(); cue('reveal', 0.85); }
+          else cue('deny', 0.45);
+        } else {
+          const res = toggleArcana(p, def.id);
+          if (res === 'on') { saveProfile(); cue('reveal', 0.72); }
+          else if (res === 'off') { saveProfile(); cue('click', 0.5); }
+          else cue('deny', 0.45);
+        }
       }
+    } finally {
+      this.menuCamTarget = 'none';
     }
   }
   private runEntrySave: RunSave | null = null;
@@ -5808,6 +5818,7 @@ export class ActShow {
     const i = await this.cards.open(cur.map(m => ({ boon: manualCard(m), tier: 0 })), {
       header: { title: '遗卷刀谱', sub: msg`${wName} · 择一习得新招`, col: '#f5ede0', seal: '谱', align: 'left' },
       footer: '↑ ↓ 切换招式 | Enter / A 研习新招 | Tab / View 刀客',
+      onInspect: () => this.openOwnedQuick(),
     });
     const m = cur[i]; this.perks.moves[m.id] = true; this.log.push(`manual ${m.id}`); this.syncMarks(); this.settleDoors();
     this.hud.on = true; this.feed.push('manual', () => msg`刀谱 · ${m.name}`, 0, 'manual:' + m.id);
@@ -6002,6 +6013,7 @@ export class ActShow {
     const slotBoons: Record<string, AttachedBoon[]> = {};
     const archCountsMap: Partial<Record<Archetype, number>> = {};
     const ownedBoons: SkillEntry[] = [];
+    const ownedRaw: Array<{ b: typeof BOONS[number]; tr: number }> = [];
     for (const b of BOONS) {
       const tr = tierOf(this.perks, b.id);
       if (tr < 0) continue;
@@ -6012,7 +6024,22 @@ export class ActShow {
           name: b.name, col: ai?.col ?? '#ffd878', tier: tr, eff: b.eff, num: fillVals(b.note, b, tr),
         });
       }
-      ownedBoons.push(entryOfBoon(b, tr));
+      ownedRaw.push({ b, tr });
+    }
+    for (const { b, tr } of ownedRaw) {
+      const eb = entryOfBoon(b, tr);
+      const ai = ARCH_INFO[b.arch];
+      const curN = archCountsMap[b.arch] ?? 0;
+      if (ai && curN >= 3) {
+        eb.badge = { text: msg`${ai.name} ${curN}/3 · 三件极势`, col: '#ffe878', hot: true };
+        eb.resNote = msg`成势：${ai.b3}`;
+      } else if (ai && curN >= 2) {
+        eb.badge = { text: msg`${ai.name} ${curN}/2 · 二件成势`, col: '#ffe878', hot: true };
+        eb.resNote = msg`成势：${ai.b2}`;
+      } else if (ai) {
+        eb.badge = { text: msg`${ai.name} ${curN}/2 · 二件成势：${ai.b2}`, col: ai.col, hot: false };
+      }
+      ownedBoons.push(eb);
     }
     const signatureIds = new Set(['lianhuan', 'iai', 'parry', 'dcut', 'plunge']);
     const baseEntries = baseSkillsForWeapon(wid, wlv)
@@ -6053,11 +6080,11 @@ export class ActShow {
 
     const overview: Section[] = [];
 
-    // ---- Tab 1: 刀法 (Pure Move Index: Base Weapon Moves + Learned Manuals — ZERO duplicated Boons!)
+    // ---- Tab 1: 刀法 (Pure Move Index: Base Weapon Moves + Learned Manuals — omit empty 已习刀谱 in Hideout!)
     const wepTitle = msg`佩刀招式 · ${wdef.name}`;
     const weapon: Section[] = [
       { title: wepTitle, list: baseEntries },
-      { title: '已习刀谱', list: ms, empty: '战斗拾取遗卷可习得新招' },
+      ...(ms.length || this.room >= 0 ? [{ title: '已习刀谱', list: ms, empty: '战斗拾取遗卷可习得新招' }] : []),
     ];
 
     // ---- Tab 2: 秘传 (Run Boons + Active Arcana / Keepsake)
@@ -7848,6 +7875,7 @@ export class ActShow {
       },
       archHave: archCounts(this.perks),
       footer: '← → 选择 | Enter / A 确认 | Tab / View 刀客',
+      onInspect: () => this.openOwnedQuick(),
     });
     const chosen = pick[i];
     if (chosen) {
@@ -8799,6 +8827,10 @@ export class ActShow {
   }
   /** debug / captures: a fixed camera (__dh.cam([x,y,z],[lx,ly,lz],fov) / __dh.cam(null)) */
   camOverride: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
+  private menuCamTarget: 'none' | 'forge' | 'altar' = 'none';
+  private menuCamKind: 'none' | 'forge' | 'altar' | 'horizon' = 'none';
+  private menuCamK = 0;
+  private wasHidingFieldActors = false;
   private camPose() {
     if (this.camOverride) return { base: this.camOverride.base.clone(), look: this.camOverride.look.clone(), fov: this.camOverride.fov };
     // the yard's costume rack: the camera leans in (half the distance) so the models can be looked at
@@ -8819,6 +8851,33 @@ export class ActShow {
     }
     // (11-19 用户：「镜头要拉近一下」: a lesson pulls the camera in on her, eased in and back out)
     if (this.tutCam > 0.001 && this.hero) { const hp = this.hero.pos, d = V3(hp.x - this.cam.x, 0, hp.z - this.cam.z).multiplyScalar(this.tutCam); base.add(d); look.add(d).setY(look.y + 0.4 * this.tutCam); }
+    // act-199: Low-angle eye-level console backdrop camera (`v3_01..06` — roaring kiln arch, candlelit herb lean-to, rainy village eaves & lanterns!)
+    if (this.menuCamK > 0.001 && this.menuCamKind !== 'none') {
+      const mk = this.menuCamK;
+      const e = mk * mk * (3 - 2 * mk);
+      let mBase: THREE.Vector3;
+      let mLook: THREE.Vector3;
+      let mFov = 37;
+      if (this.menuCamKind === 'forge') {
+        mBase = V3(-0.65, 2.08, -5.45);
+        mLook = V3(-1.55, 1.32, -11.80);
+        mFov = 38;
+      } else if (this.menuCamKind === 'altar') {
+        mBase = V3(10.85, 2.18, -4.15);
+        mLook = V3(12.55, 1.28, -10.95);
+        mFov = 39;
+      } else if (this.room < 0) {
+        mBase = V3(0.40, 2.45, 3.20);
+        mLook = V3(0.10, 1.65, -9.80);
+      } else {
+        mBase = V3(this.cam.x * 0.55, 2.65, Math.min(6.5, this.cam.z + 6.8));
+        mLook = V3(this.cam.x * 0.35, 1.72, this.cam.z - 8.2);
+        mFov = 38;
+      }
+      base.lerp(mBase, e);
+      look.lerp(mLook, e);
+      fov += (mFov - fov) * e;
+    }
     // 11-18 QTE (用户：「QTE的时候要带镜头表现噢」): the duel's own framing blended over this one while it runs
     return this.duel.cam({ base, look, fov });
   }
@@ -8925,10 +8984,37 @@ export class ActShow {
       const wantDim = (this.cards.on || this.pause.on || this.adModal?.on) ? 1 : 0;
       UI_LOOK.modalDim += (wantDim - UI_LOOK.modalDim) * Math.min(1, uiDt * 12);
       if (Math.abs(wantDim - UI_LOOK.modalDim) < 0.004) UI_LOOK.modalDim = wantDim;
-      // Hide field hero avatar & shadow blob behind frameless 3D showcase menus (刀客 / 刀谱演武 / 悟性牌阵 / 古窑锻坊) so she never photobombs the 3D showcase!
+
+      let wantCamKind: 'none' | 'forge' | 'altar' | 'horizon' = 'none';
+      if (!this.ultOn && !this.previewOn && !this.demo.on && this.phase !== 'title' && this.phase !== 'opening') {
+        if (this.pause.on && this.pause.page === 'build') wantCamKind = 'horizon';
+        else if (this.cards.on && this.menuCamTarget !== 'none') wantCamKind = this.menuCamTarget;
+        else if (this.cards.on && (this.cards.isManualDojo || this.cards.isBoonSlabs)) wantCamKind = 'horizon';
+      }
+      if (wantCamKind !== 'none') this.menuCamKind = wantCamKind;
+      const wantCamK = wantCamKind !== 'none' ? 1 : 0;
+      this.menuCamK += (wantCamK - this.menuCamK) * Math.min(1, uiDt * 9);
+      if (Math.abs(wantCamK - this.menuCamK) < 0.003) {
+        this.menuCamK = wantCamK;
+        if (wantCamK === 0) this.menuCamKind = 'none';
+      }
+
+      // Hide field hero avatar, NPCs & live foes behind frameless 3D showcase menus so nobody photobombs the 3D showcase!
       if (this.hero) {
         this.hero.a.root.visible = !hideFieldHero;
         if (hideFieldHero) this.blob.visible = false;
+      }
+      if (hideFieldHero) {
+        for (const n of this.npcs) { n.a.root.visible = false; n.sh.visible = false; }
+        if (this.pause.on && this.pause.page === 'build') {
+          for (const f of this.foes) if (f.st !== 'dead') f.a.root.visible = false;
+          for (const s of this.shadows) s.visible = false;
+        }
+        this.wasHidingFieldActors = true;
+      } else if (this.wasHidingFieldActors) {
+        this.wasHidingFieldActors = false;
+        for (const n of this.npcs) { n.a.root.visible = true; n.sh.visible = true; }
+        for (const f of this.foes) if (f.st !== 'dead' && !f.mem.hidden) f.a.root.visible = true;
       }
     }
     if (PAUSE.on) {

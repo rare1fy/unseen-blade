@@ -62,10 +62,15 @@ vec3 separateUiBackground(vec3 col, vec2 uv) {
             * (1.0 - corner * uUiDim.x * allowed)
             * (1.0 - vig * uUiDim.y * allowed);
   if (uUiModalDim > 0.001) {
+    // Steam 主机级背景压暗与留光：保留灯笼、窑火、烛光与雨夜高光饱和度，中景通透呼吸，仅深化顶底栏与四周暗角保证文字锐利可读
+    float peak = max(col.r, max(col.g, col.b));
+    float glowKeep = smoothstep(0.28, 0.88, peak);
     float ml = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(col, vec3(ml), 0.34 * uUiModalDim);
-    float mv = smoothstep(0.18, 0.96, length((p - 0.5) * 1.45));
-    col *= (1.0 - (0.66 + 0.18 * mv) * uUiModalDim);
+    col = mix(col, vec3(ml), 0.14 * (1.0 - glowKeep) * uUiModalDim);
+    float mv = smoothstep(0.22, 0.98, length((p - vec2(0.54, 0.44)) * vec2(1.28, 1.42)));
+    float topBot = smoothstep(0.14, 0.0, p.y) * 0.45 + smoothstep(0.76, 1.0, p.y) * 0.55;
+    float dimFactor = clamp((0.36 + 0.34 * mv + 0.22 * topBot) * (1.0 - 0.52 * glowKeep), 0.0, 0.88);
+    col = mix(col, vec3(0.018, 0.020, 0.030), dimFactor * uUiModalDim);
   }
   return col;
 }`;

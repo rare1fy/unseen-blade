@@ -889,25 +889,27 @@ export function paintShopTagFace(
 /** act-199: 1-line Smoked-Bamboo Index Row face for 遗卷刀谱 left column (v3_01 — 386×86) */
 export function paintManualRowFace(
   spec: { name: string; tagText: string; isNew: boolean; focused: boolean },
-  w: number, h: number, dpr: number,
+  w: number, h: number, rawDpr: number,
 ) {
+  const dpr = Math.max(2, Math.round(rawDpr || 1));
   const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
   g.imageSmoothingEnabled = false;
   const b = Math.max(1, Math.round(dpr));
   if (spec.focused) {
-    g.fillStyle = 'rgba(52, 38, 20, 0.86)';
+    // Rich warm smoked-amber lacquer fill matching v3_01 focused row
+    g.fillStyle = 'rgba(58, 42, 22, 0.90)';
     g.fillRect(0, 0, W, Hh);
-    // 5px glowing gold left accent bar (matching x=74..79 in v3_01!)
+    g.fillStyle = 'rgba(92, 66, 30, 0.28)';
+    g.fillRect(0, 0, Math.round(W * 0.56), Hh);
     const barW = Math.max(3, Math.round(5 * dpr));
-    g.fillStyle = '#f0c868';
+    g.fillStyle = '#f4ce6e';
     g.fillRect(0, 0, barW, Hh);
-    // 1px antique-gold border + 4 delicate inner corner L-ticks
-    g.fillStyle = '#b69048';
+    g.fillStyle = '#c49c50';
     g.fillRect(barW, 0, W - barW, b);
     g.fillRect(barW, Hh - b, W - barW, b);
     g.fillRect(W - b, 0, b, Hh);
-    const pad = Math.round(6 * dpr), cr = Math.round(7 * dpr);
-    g.fillStyle = '#ebd084';
+    const pad = Math.round(6 * dpr), cr = Math.round(8 * dpr);
+    g.fillStyle = '#f0d68a';
     for (const [cx, cy, sx, sy] of [
       [barW + pad, pad, 1, 1],
       [W - pad, pad, -1, 1],
@@ -918,52 +920,53 @@ export function paintManualRowFace(
       g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
     }
   } else {
-    g.fillStyle = 'rgba(12, 11, 15, 0.62)';
+    g.fillStyle = 'rgba(11, 11, 16, 0.72)';
     g.fillRect(0, 0, W, Hh);
-    g.fillStyle = '#4c3f2f';
+    g.fillStyle = 'rgba(104, 86, 62, 0.62)';
     g.fillRect(0, Hh - b, W, b);
   }
   const nmRaw = t(spec.name);
   const nm = nmRaw.length === 2 && !nmRaw.includes(' ') && !/[a-zA-Z]/.test(nmRaw) ? `${nmRaw[0]}  ${nmRaw[1]}` : nmRaw;
-  let S = Math.max(1, Math.round((24 * dpr) / PIX_H));
-  const textX = Math.round(W * 0.290); // x = 74 + 112 = 186px in v3_01!
-  while (S > 1 && pixW(nm) * S > W * 0.46) S--;
+  const textX = Math.round(W * 0.288);
   const midY = Math.round(Hh / 2);
-  drawPix(g, nm, textX, Math.round(midY - (PIX_H * S) / 2), {
-    scale: S, color: spec.focused ? '#fff8e6' : '#ddd4c2', outline: '#07060a', align: 'left',
-  });
+  let namePx = Math.round(25 * dpr);
+  while (namePx > Math.round(16 * dpr) && bodyW(nm, namePx) > W * 0.46) namePx--;
+  bodyText(g, nm, textX, Math.round(midY - namePx * 0.56), namePx, spec.focused ? '#fff9ea' : '#e6ddd0', 'left', '#07060a');
   if (spec.tagText) {
     const tagLoc = t(spec.tagText);
-    const tp = Math.max(Math.round(13 * dpr), Math.round(Hh * 0.18));
-    bodyText(g, tagLoc, W - Math.round(18 * dpr), Math.round(midY - tp * 0.56), tp, spec.isNew ? '#88dec2' : '#e8b85c', 'right', '#07060a');
+    const tp = Math.round(17.5 * dpr);
+    bodyText(g, tagLoc, W - Math.round(18 * dpr), Math.round(midY - tp * 0.56), tp, spec.isNew ? '#8ae6ca' : '#eec062', 'right', '#07060a');
   }
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-/** act-149 / act-199: 1-line Console Index Row face for 古窑锻坊 (v3_06 — 388×68) */
+/** act-149 / act-199: 1-line Console Index Row face for 古窑锻坊 (v3_06 — 388×68, supports 名刀 & 铁炉 & all unlock/rent/equip states) */
 export function paintWorkRowFace(
-  spec: { name: string; lv: number; maxLv: number; cost: number | null; have?: number; cur: 'iron' | 'herb'; canAfford: boolean; unlocked?: boolean; equipped?: boolean; weaponId?: WeaponId; focused?: boolean },
-  w: number, h: number, dpr: number,
+  spec: { name: string; lv: number; maxLv: number; cost: number | null; have?: number; cur: 'iron' | 'herb'; canAfford: boolean; unlocked?: boolean; equipped?: boolean; rented?: boolean; weaponId?: WeaponId; focused?: boolean },
+  w: number, h: number, rawDpr: number,
 ) {
+  const dpr = Math.max(2, Math.round(rawDpr || 1));
   const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
   g.imageSmoothingEnabled = false;
   const b = Math.max(1, Math.round(dpr));
   const unlocked = spec.unlocked !== false;
   const focused = !!spec.focused;
   if (focused) {
-    g.fillStyle = 'rgba(50, 36, 18, 0.86)';
+    g.fillStyle = 'rgba(54, 38, 18, 0.90)';
     g.fillRect(0, 0, W, Hh);
+    g.fillStyle = 'rgba(92, 64, 28, 0.24)';
+    g.fillRect(0, 0, Math.round(W * 0.54), Hh);
     const barW = Math.max(3, Math.round(4 * dpr));
-    g.fillStyle = '#f0c868';
+    g.fillStyle = '#f4ce6e';
     g.fillRect(0, 0, barW, Hh);
-    g.fillStyle = '#b69048';
+    g.fillStyle = '#c49c50';
     g.fillRect(barW, 0, W - barW, b);
     g.fillRect(barW, Hh - b, W - barW, b);
     g.fillRect(W - b, 0, b, Hh);
-    const pad = Math.round(5 * dpr), cr = Math.round(6 * dpr);
-    g.fillStyle = '#ebd084';
+    const pad = Math.round(5 * dpr), cr = Math.round(7 * dpr);
+    g.fillStyle = '#f0d68a';
     for (const [cx, cy, sx, sy] of [
       [barW + pad, pad, 1, 1],
       [W - pad, pad, -1, 1],
@@ -974,38 +977,39 @@ export function paintWorkRowFace(
       g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
     }
   } else {
-    g.fillStyle = 'rgba(11, 11, 15, 0.54)';
+    g.fillStyle = 'rgba(10, 11, 16, 0.68)';
     g.fillRect(0, 0, W, Hh);
-    g.fillStyle = '#3e3428';
+    g.fillStyle = 'rgba(92, 76, 54, 0.58)';
     g.fillRect(0, Hh - b, W, b);
   }
 
-  const nm = t(spec.name);
-  const textX = Math.round(W * 0.315); // x = 16 + 122 = 138px in v3_06!
+  const nmRaw = t(spec.name);
+  const nm = nmRaw.length <= 4 && !nmRaw.includes(' ') && !/[a-zA-Z]/.test(nmRaw) ? [...nmRaw].join(' ') : nmRaw;
+  const textX = Math.round(W * 0.305);
   const midY = Math.round(Hh / 2);
-  let S = Math.max(1, Math.floor((18.5 * dpr) / PIX_H));
-  while (S > 1 && pixW(nm) * S > W * 0.42) S--;
-  drawPix(g, nm, textX, Math.round(midY - (PIX_H * S) / 2), {
-    scale: S, color: !unlocked ? '#9c968e' : focused ? '#fff8e6' : '#e6ddd0', outline: '#07060a', align: 'left',
-  });
+  let namePx = Math.round(20.5 * dpr);
+  while (namePx > Math.round(14 * dpr) && bodyW(nm, namePx) > W * 0.42) namePx--;
+  bodyText(g, nm, textX, Math.round(midY - namePx * 0.56), namePx, !unlocked ? '#9c958c' : focused ? '#fff9ea' : '#ebe2d4', 'left', '#07060a');
 
   const rightEnd = W - Math.round(16 * dpr);
   if (spec.weaponId) {
     if (!unlocked) {
-      const lp = Math.max(Math.round(12 * dpr), Math.round(Hh * 0.21));
-      bodyText(g, t('未夺回'), rightEnd, Math.round(midY - lp * 0.56), lp, '#8c867e', 'right', '#07060a');
+      const lp = Math.round(16.5 * dpr);
+      bodyText(g, t('未夺回'), rightEnd, Math.round(midY - lp * 0.56), lp, '#9c948a', 'right', '#07060a');
+    } else if (spec.rented) {
+      const lp = Math.round(16.5 * dpr);
+      bodyText(g, t('借试中'), rightEnd, Math.round(midY - lp * 0.56), lp, '#f0be64', 'right', '#07060a');
     } else {
-      // 3 forge diamonds ◆◆□ on right + optional quiet 已佩 text before them (matching v3_06!)
-      const dSz = Math.max(Math.round(9 * dpr), Math.round(Hh * 0.14));
-      const dGap = Math.round(5 * dpr);
+      const dSz = Math.round(10 * dpr);
+      const dGap = Math.round(5.5 * dpr);
       let dx = rightEnd - Math.round(dSz / 2);
       for (let i = 2; i >= 0; i--) {
         const lit = i < spec.lv;
         if (lit) {
-          drawDiamond(g, dx, midY, dSz, '#ebd074', '#5c4218', true);
+          drawDiamond(g, dx, midY, dSz, '#f0d274', '#5c4218', true);
         } else {
           const half = Math.round(dSz / 2);
-          g.fillStyle = '#8c7a5c';
+          g.fillStyle = '#927f60';
           g.fillRect(dx - half, midY - half, dSz, b);
           g.fillRect(dx - half, midY + half - b, dSz, b);
           g.fillRect(dx - half, midY - half, b, dSz);
@@ -1013,19 +1017,43 @@ export function paintWorkRowFace(
         }
         dx -= dSz + dGap;
       }
+      const ep = Math.round(16.5 * dpr);
       if (spec.equipped) {
-        const ep = Math.max(Math.round(13 * dpr), Math.round(Hh * 0.22));
-        bodyText(g, t('已佩'), dx - Math.round(6 * dpr), Math.round(midY - ep * 0.56), ep, '#e4c270', 'right', '#07060a');
+        bodyText(g, t('已佩'), dx - Math.round(7 * dpr), Math.round(midY - ep * 0.56), ep, '#ecc872', 'right', '#07060a');
+      } else {
+        bodyText(g, t('可佩'), dx - Math.round(7 * dpr), Math.round(midY - ep * 0.56), ep, '#9ae2ba', 'right', '#07060a');
       }
     }
   } else {
-    // 铁炉锻造 row: level pips + cost chip
-    const s2 = Math.max(1, Math.floor((13 * dpr) / PIX_H));
+    // 铁炉锻造 row: square pips + clear cost/圆满 readout
+    const pipSz = Math.round(8.5 * dpr), pipGap = Math.round(4.5 * dpr);
+    const ep = Math.round(16.5 * dpr);
+    let rx = rightEnd;
     if (spec.cost == null) {
-      drawPix(g, t('圆满'), rightEnd, Math.round(midY - (PIX_H * s2) / 2), { scale: s2, color: '#e8c46c', outline: '#07060a', align: 'right' });
+      bodyText(g, t('圆满'), rx, Math.round(midY - ep * 0.56), ep, '#ecc872', 'right', '#07060a');
+      rx -= Math.ceil(bodyW(t('圆满'), ep)) + Math.round(12 * dpr);
     } else {
-      const cw = drawCostChip(null, spec.cur, spec.cost, spec.have, 0, 0, s2, dpr);
-      drawCostChip(g, spec.cur, spec.cost, spec.have, rightEnd - cw, midY, s2, dpr);
+      const cStr = String(spec.cost);
+      const isz = Math.round(17 * dpr);
+      const cw = Math.ceil(bodyW(cStr, ep));
+      bodyText(g, cStr, rx, Math.round(midY - ep * 0.56), ep, spec.canAfford ? '#f6e4a0' : '#ff8072', 'right', '#07060a');
+      drawMiniIcon(g, spec.cur, rx - cw - Math.round(4 * dpr) - isz / 2, midY, isz);
+      rx -= cw + Math.round(4 * dpr) + isz + Math.round(12 * dpr);
+    }
+    const maxP = Math.min(4, Math.max(1, spec.maxLv));
+    for (let i = maxP - 1; i >= 0; i--) {
+      const lit = i < spec.lv;
+      const px0 = rx - pipSz;
+      const py0 = Math.round(midY - pipSz / 2);
+      if (lit) {
+        g.fillStyle = '#eec86a';
+        g.fillRect(px0, py0, pipSz, pipSz);
+      } else {
+        g.fillStyle = '#786e60';
+        g.fillRect(px0, py0, pipSz, b); g.fillRect(px0, py0 + pipSz - b, pipSz, b);
+        g.fillRect(px0, py0, b, pipSz); g.fillRect(px0 + pipSz - b, py0, b, pipSz);
+      }
+      rx -= pipSz + pipGap;
     }
   }
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement);
@@ -1114,47 +1142,58 @@ export function paintArcanaFace(
   spec: {
     short: string; grasp: number; rank: number; active: boolean; unlockCost: number; have?: number; canUnlock: boolean; awakening?: boolean;
   },
-  w: number, h: number, dpr: number,
+  w: number, h: number, rawDpr: number,
 ) {
+  const dpr = Math.max(2, Math.round(rawDpr || 1));
   const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
   g.imageSmoothingEnabled = false;
   const unlocked = spec.rank > 0;
-  const pad = Math.round(10 * dpr);
+  const pad = Math.round(11 * dpr);
+
+  // 0. Subtle mineral wash for instant three-state distinction (Active Gold-Jade / Unlocked Slate / Locked Charcoal)
+  if (spec.active) {
+    g.fillStyle = 'rgba(54, 42, 18, 0.42)';
+    g.fillRect(0, 0, W, Hh);
+    g.fillStyle = 'rgba(196, 152, 68, 0.14)';
+    g.fillRect(0, 0, W, Math.round(Hh * 0.36));
+  } else if (!unlocked) {
+    g.fillStyle = 'rgba(6, 7, 10, 0.56)';
+    g.fillRect(0, 0, W, Hh);
+  }
 
   // 1. Top-left clean unboxed ◆grasp (matching v3_05!)
-  const gPx = Math.max(Math.round(13 * dpr), Math.round(Hh * 0.105));
+  const gPx = Math.round(17.5 * dpr);
   const gMidY = pad + Math.round(gPx * 0.5);
-  const dR = Math.max(3, Math.round(4.5 * dpr));
+  const dR = Math.max(4, Math.round(5.5 * dpr));
   const dCx = pad + dR;
-  g.fillStyle = !unlocked ? '#6c727e' : '#a8dcb8';
+  g.fillStyle = !unlocked ? '#727884' : spec.awakening ? '#f2cf6a' : '#aae2bc';
   for (let dy = -dR; dy <= dR; dy++) {
     const sp = dR - Math.abs(dy);
     g.fillRect(dCx - sp, gMidY + dy, sp * 2 + 1, 1);
   }
   const gTxt = String(spec.grasp);
-  bodyText(g, gTxt, dCx + dR + Math.round(5 * dpr), Math.round(gMidY - gPx * 0.56), gPx, !unlocked ? '#8a909c' : '#e6e0d2', 'left', '#07060a');
+  bodyText(g, gTxt, dCx + dR + Math.round(6 * dpr), Math.round(gMidY - gPx * 0.56), gPx, !unlocked ? '#949aa6' : '#f2eadc', 'left', '#07060a');
 
   // 2. Top-right: warm gold dot ● when Active, small muted lock when Locked, clean empty when Unlocked-Off!
   if (spec.active) {
-    const dotR = Math.max(3, Math.round(4 * dpr));
+    const dotR = Math.max(4, Math.round(5 * dpr));
     const cx = W - pad - dotR, cy = gMidY;
-    g.fillStyle = '#f6d472';
+    g.fillStyle = '#fae082';
     for (let dy = -dotR; dy <= dotR; dy++) {
       const sp = Math.round(Math.sqrt(Math.max(0, dotR * dotR - dy * dy)));
       g.fillRect(cx - sp, cy + dy, sp * 2 + 1, 1);
     }
   } else if (!unlocked) {
-    const lSz = Math.max(Math.round(10 * dpr), Math.round(Hh * 0.085));
+    const lSz = Math.round(14 * dpr);
     drawMiniIcon(g, 'lock', Math.round(W - pad - lSz / 2), gMidY, lSz);
   }
 
   // 3. Bottom centered 2-char name (筋骨 / 听宫 / 踏风 / 杀意 / 归元 / 养气 / 心眼 / 断骨 / 闭息)
   const nm = t(spec.short);
-  let S = Math.max(1, Math.floor((17 * dpr) / PIX_H));
-  while (S > 1 && pixW(nm) * S > W - pad * 2) S--;
-  const yName = Hh - PIX_H * S - Math.round(10 * dpr);
-  const nameCol = !unlocked ? '#7a7e88' : spec.active ? '#fff6de' : '#dcd6c8';
-  drawPix(g, nm, W / 2, yName, { scale: S, color: nameCol, outline: '#07060a', align: 'center' });
+  const namePx = Math.round(20 * dpr);
+  const yName = Hh - Math.round(namePx * 1.15) - Math.round(9 * dpr);
+  const nameCol = !unlocked ? '#8a8e98' : spec.active ? '#fff8e4' : '#e6dfd0';
+  bodyText(g, nm, W / 2, yName, namePx, nameCol, 'center', '#07060a');
 
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;

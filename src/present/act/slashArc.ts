@@ -649,6 +649,78 @@ class SlashSystem {
   }
 
   /**
+   * act-199: Crisp 3D voxel crescent blade arc for MoveStage Dojo (`v3_01` 挑云 upward arc & `v3_04` 连环刀 sweeping arc).
+   * Uses strictly world-axis-aligned luminous voxel cubes (outer razor spine + inner warm wake + drifting sparks).
+   */
+  dojoArc(
+    center: THREE.Vector3,
+    yaw: number,
+    radius = 1.45,
+    arcKind: 'up' | 'down' | 'horiz' = 'horiz',
+    palette: keyof typeof PAL = 'heavy',
+    life = 0.42,
+  ) {
+    const pal = PAL[palette] ?? PAL.heavy;
+    const hdr = pal.hdr ?? 1.25;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const sx = fz, sz = -fx;
+    const steps = 20;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const taper = Math.sin(u * Math.PI);
+      if (taper < 0.08) continue;
+      let px = center.x, py = center.y, pz = center.z;
+      let nx = fx, ny = 0, nz = fz;
+      if (arcKind === 'up') {
+        const ang = -0.78 + u * 2.15; // sweeping bottom-front up over head!
+        const reach = Math.cos(ang) * radius;
+        const lift = Math.sin(ang) * radius * 1.08;
+        px += fx * reach + sx * (u - 0.5) * 0.28;
+        py += 0.92 + lift;
+        pz += fz * reach + sz * (u - 0.5) * 0.28;
+        nx = fx * Math.cos(ang); ny = Math.sin(ang); nz = fz * Math.cos(ang);
+      } else if (arcKind === 'down') {
+        const ang = 1.35 - u * 2.15; // overhead cleave down to ground!
+        const reach = Math.cos(ang) * radius;
+        const lift = Math.sin(ang) * radius * 1.08;
+        px += fx * reach;
+        py += 0.96 + lift;
+        pz += fz * reach;
+        nx = fx * Math.cos(ang); ny = Math.sin(ang); nz = fz * Math.cos(ang);
+      } else {
+        const ang = -1.18 + u * 2.36; // wide sweeping horizontal/diagonal crescent!
+        const cf = Math.cos(ang), sf = Math.sin(ang);
+        px += (fx * cf + sx * sf) * radius;
+        py += 0.96 + (0.5 - u) * 0.36;
+        pz += (fz * cf + sz * sf) * radius;
+        nx = fx * cf + sx * sf; ny = 0.08; nz = fz * cf + sz * sf;
+      }
+      const edgeSz = 0.056 + 0.048 * taper;
+      this.emitCube(px, py, pz, edgeSz, pal.edge, hdr, 0.92, life * (0.72 + 0.28 * u), 0);
+      this.emitCube(
+        px - nx * 0.11, py - ny * 0.11, pz - nz * 0.11,
+        edgeSz * 0.92, pal.body, 1.05, 0.58 * taper, life * 0.84, 1,
+      );
+      if (i % 2 === 0) {
+        this.emitCube(
+          px - nx * 0.22, py - ny * 0.22, pz - nz * 0.22,
+          edgeSz * 0.78, pal.tail, 1.0, 0.36 * taper, life * 0.70, 2,
+        );
+      }
+      if (i > 2 && i < steps - 2 && i % 4 === 0) {
+        this.emitCube(
+          px + nx * 0.05, py + ny * 0.05, pz + nz * 0.05,
+          0.052, pal.edge, hdr, 0.86, life * 0.95, 3,
+          nx * 0.85, ny * 0.65 + 0.32, nz * 0.85, 0.36, false,
+        );
+      }
+    }
+    this.activeUntil = Math.max(this.activeUntil, this.now + life + 0.05);
+    this.dirty = true;
+    if (this.mesh) this.mesh.visible = true;
+  }
+
+  /**
    * act-138: crisp 360° 3D voxel sweep ring (used by upgraded spin moves like 扫八方 & 荡刃 so the expanded/double whirlwind reads
    * immediately in high-speed combat while staying restrained & 1-draw-call WebGL1).
    */

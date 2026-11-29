@@ -3056,5 +3056,17 @@
   "钱": "Coin",
   "铁": "Iron",
   "铁炉": "Iron Forge",
-  "零悟性唤醒 · 同启 {0}/3 牌自动点亮": "0 Grasp · Auto-awakens at {0}/3 Active Arcana"
+  "零悟性唤醒 · 同启 {0}/3 牌自动点亮": "0 Grasp · Auto-awakens at {0}/3 Active Arcana",
+  "{0} {1}/2 · 二件成势": "{0} {1}/2 · 2pc Synergy",
+  "{0} {1}/2 · 二件成势：{2}": "{0} {1}/2 · 2pc Synergy: {2}",
+  "{0} {1}/3 · 三件极势": "{0} {1}/3 · 3pc Peak Synergy",
+  "↑ ↓ 选择词条 | Q / E 切换页签 | Esc / B 返回": "↑ ↓ Select Entry | Q / E Switch Tab | Esc / B Back",
+  "可佩": "Ready",
+  "尚未习得流派秘传": "No Secret Arts Learned Yet",
+  "强化数值": "Upgrade Value",
+  "当前数值": "Current Value",
+  "悟性心法 · 常驻加护": "Arcana · Permanent Blessing",
+  "未锻造": "Unforged",
+  "闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法": "Defeat foes on runs to claim Boon Slabs · Meditate Arcana at Granny Sun's",
+  "随身信物 · 局外佩饰": "Keepsake · Meta Relic"
 }

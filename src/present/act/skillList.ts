@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
-import { bodyText } from '../ui3d/bodyFont';
+import { bodyText, bodyW } from '../ui3d/bodyFont';
 import { makeCanvas } from '../../platform/index';
 import type { Model3D } from '../ui3d/models3d';
 import type { MiniShield } from './btnBadge';
@@ -152,17 +152,17 @@ export class SkillList {
   layout(x: number, top: number, bottom: number, w: number, compact = true) {
     this.compactMode = compact;
     const kk = uiScale(this.L.w, this.L.h, 0.75, 2.8);
-    const h = compact ? Math.round(54 * kk) : Math.max(52 * kk, Math.min(92 * kk, w * 0.16, (bottom - top) / 3.4));
-    const headH = compact ? Math.round(36 * kk) : Math.max(22 * kk, h * 0.40);
+    const h = compact ? Math.round(56 * kk) : Math.max(52 * kk, Math.min(92 * kk, w * 0.16, (bottom - top) / 3.4));
+    const headH = compact ? Math.round(38 * kk) : Math.max(22 * kk, h * 0.40);
     const gap = compact ? 0 : Math.max(5 * kk, h * 0.11);
     Object.assign(this.lay, { x, top, bottom, w, h, gap, headH });
     let y = top - this.scroll;
     for (const it of this.items) {
       if (!it.e && !it.title.startsWith('\u0000') && it.sectionIdx > 0 && compact) {
-        y += Math.round(28 * kk);
+        y += Math.round(24 * kk);
       }
       const isEmptyRow = !it.e && it.title.startsWith('\u0000');
-      const ih = it.e ? h : isEmptyRow ? Math.round(42 * kk) : headH;
+      const ih = it.e ? h : isEmptyRow ? Math.round(46 * kk) : headH;
       it.w = w;
       it.h = ih;
       it.x = x;
@@ -227,14 +227,14 @@ export class SkillList {
   }
 
   private paint(it: Item, focused: boolean) {
-    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
-    const kk = uiScale(this.L.w, this.L.h, 0.75, 2.8);
+    const dpr = Math.max(2, Math.round(this.L.dpr || 1));
+    const kk = uiScale(this.L.w, this.L.h, 0.78, 2.8);
     const b = Math.max(1, Math.round(dpr));
 
     if (!it.e) {
       const empty = it.title.startsWith('\u0000');
       const txt = t(empty ? it.title.slice(1) : it.title);
-      const key = `sec3|${txt}|${Math.round(it.w)}x${Math.round(it.h)}|${dpr}|${language}`;
+      const key = `sec4|${txt}|${Math.round(it.w)}x${Math.round(it.h)}|${dpr}|${language}`;
       if (key === it.faceKey) return;
       it.faceKey = key;
       const W = Math.max(8, Math.round(it.w * dpr));
@@ -243,23 +243,22 @@ export class SkillList {
       const g = c.getContext('2d')!;
       g.imageSmoothingEnabled = false;
       if (empty) {
-        const px = Math.round(13.5 * kk * dpr);
-        bodyText(g, txt, Math.round(12 * kk * dpr), Math.round((H - px * 1.15) / 2), px, '#8c8478', 'left', '#07060a');
+        const px = Math.round(16.5 * kk * dpr);
+        bodyText(g, txt, Math.round(12 * kk * dpr), Math.round((H - px * 1.15) / 2), px, '#9c9486', 'left', '#07060a');
       } else {
-        const S = Math.max(1, Math.floor((14.5 * kk * dpr) / PIX_H));
-        const tH = PIX_H * S;
+        const hp = Math.round(18.5 * kk * dpr);
         const padL = Math.round(4 * kk * dpr);
-        const midY = Math.round(H * 0.52);
-        drawPix(g, txt, padL, Math.round(midY - tH / 2), { scale: S, color: '#cfc4ae', outline: '#07060a', align: 'left' });
-        const lineX = padL + pixW(txt) * S + Math.round(14 * kk * dpr);
+        const midY = Math.round(H * 0.54);
+        bodyText(g, txt, padL, Math.round(midY - hp * 0.56), hp, '#ddd2be', 'left', '#07060a');
+        const lineX = padL + Math.ceil(bodyW(txt, hp)) + Math.round(14 * kk * dpr);
         if (lineX < W - Math.round(8 * kk * dpr)) {
-          g.fillStyle = 'rgba(120, 98, 64, 0.62)';
+          g.fillStyle = 'rgba(136, 112, 74, 0.68)';
           g.fillRect(lineX, midY, W - lineX, b);
         }
       }
       const m = it.face.material as THREE.MeshBasicMaterial;
       m.map?.dispose();
-      m.map = tex(c, empty);
+      m.map = tex(c, true);
       m.needsUpdate = true;
       it.face.scale.set(it.w, it.h, 1);
       it.face.position.set(0, 0, 1);
@@ -269,7 +268,7 @@ export class SkillList {
     const e = it.e;
     if (this.compactMode) {
       const attSig = e.attached ? e.attached.map(ab => ab.tier).join(',') : '';
-      const key = `row3|${Math.round(it.w)}x${Math.round(it.h)}@${dpr}|${e.kind}:${e.id}:${e.tier}|${e.badge?.text ?? ''}|${attSig}|${focused ? 1 : 0}|${language}`;
+      const key = `row4|${Math.round(it.w)}x${Math.round(it.h)}@${dpr}|${e.kind}:${e.id}:${e.tier}|${e.badge?.text ?? ''}|${attSig}|${focused ? 1 : 0}|${language}`;
       if (key === it.faceKey) return;
       it.faceKey = key;
       const W = Math.max(8, Math.round(it.w * dpr));
@@ -279,19 +278,23 @@ export class SkillList {
       g.imageSmoothingEnabled = false;
 
       if (focused) {
-        g.fillStyle = 'rgba(54, 38, 18, 0.76)';
+        const grad = g.createLinearGradient(0, 0, W, 0);
+        grad.addColorStop(0, 'rgba(66, 46, 20, 0.88)');
+        grad.addColorStop(0.68, 'rgba(38, 28, 16, 0.80)');
+        grad.addColorStop(1, 'rgba(18, 15, 16, 0.68)');
+        g.fillStyle = grad;
         g.fillRect(0, 0, W, H);
-        const barW = Math.max(3, Math.round(4 * dpr));
+        const barW = Math.max(4, Math.round(4.5 * dpr));
         const barCol = e.kind === 'boon' ? (TIER_TXT[Math.max(0, Math.min(2, e.tier))] ?? '#f0c868') : '#f0c868';
         g.fillStyle = barCol;
         g.fillRect(0, 0, barW, H);
-        g.fillStyle = 'rgba(186, 148, 76, 0.72)';
+        g.fillStyle = 'rgba(202, 162, 84, 0.78)';
         g.fillRect(barW, 0, W - barW, b);
         g.fillRect(barW, H - b, W - barW, b);
       } else {
-        g.fillStyle = 'rgba(10, 10, 14, 0.34)';
+        g.fillStyle = 'rgba(10, 11, 16, 0.56)';
         g.fillRect(0, 0, W, H);
-        g.fillStyle = 'rgba(84, 70, 50, 0.55)';
+        g.fillStyle = 'rgba(96, 80, 56, 0.58)';
         g.fillRect(0, H - b, W, b);
       }
 
@@ -299,40 +302,38 @@ export class SkillList {
       const spaced = language === 'zh' && [...rawName].length <= 3 && !rawName.includes('·') && !rawName.includes(' ')
         ? [...rawName].join(' ')
         : rawName;
-      const textX = Math.round(114 * kk * dpr); // x = 38 + 114 = 152px at 1280x720!
+      const textX = Math.round(112 * kk * dpr);
       const midY = Math.round(H / 2);
-      let S = Math.max(1, Math.floor((18 * kk * dpr) / PIX_H));
-      while (S > 1 && pixW(spaced) * S > W - textX - Math.round(64 * kk * dpr)) S--;
-      const tH = PIX_H * S;
-      const nameCol = focused ? '#fff8e8' : '#e6ddd0';
-      drawPix(g, spaced, textX, Math.round(midY - tH / 2), {
-        scale: S, color: nameCol, outline: '#07060a', align: 'left',
-      });
+      let np = Math.round(21 * kk * dpr);
+      const reserveR = e.kind === 'boon' ? Math.round(92 * kk * dpr) : Math.round(58 * kk * dpr);
+      while (np > Math.round(15 * kk * dpr) && bodyW(spaced, np) > W - textX - reserveR) np--;
+      const nameCol = focused ? '#fff8e8' : '#eee5d6';
+      bodyText(g, spaced, textX, Math.round(midY - np * 0.56), np, nameCol, 'left', '#07060a');
 
-      let curX = textX + pixW(spaced) * S + Math.round(14 * kk * dpr);
+      let curX = textX + Math.ceil(bodyW(spaced, np)) + Math.round(14 * kk * dpr);
       if (e.kind === 'base' && e.attached && e.attached.length) {
-        // Tiny faceted mineral diamonds (purple / gold / blue) indicating attached boons — ZERO text clutter!
-        const r = Math.max(3, Math.round(4.5 * kk * dpr));
+        // Faceted mineral diamonds (purple / gold / blue) indicating attached boons — ZERO text clutter!
+        const r = Math.max(4, Math.round(5.2 * kk * dpr));
         for (const ab of e.attached.slice(0, 4)) {
           const ti = Math.max(0, Math.min(2, ab.tier));
           const dc = ti === 2 ? '#ecc052' : ti === 1 ? '#b878ec' : '#5ca4e6';
           const hi = ti === 2 ? '#fff0a8' : ti === 1 ? '#e8c4ff' : '#a8dcff';
           drawFacetedDiamond(g, curX + r, midY, r, dc, hi);
-          curX += r * 2 + Math.round(6 * kk * dpr);
+          curX += r * 2 + Math.round(7 * kk * dpr);
         }
       } else if (e.kind === 'manual' && e.badge) {
         const bTxt = t(e.badge.text);
-        const bp = Math.round(12.5 * kk * dpr);
+        const bp = Math.round(15.5 * kk * dpr);
         const isNew = e.badge.text === '新派生';
-        bodyText(g, bTxt, curX, Math.round(midY - bp * 0.56), bp, isNew ? '#88dec2' : '#e8b85c', 'left', '#07060a');
+        bodyText(g, bTxt, curX, Math.round(midY - bp * 0.56), bp, isNew ? '#88dec2' : '#ecc064', 'left', '#07060a');
       } else if (e.kind === 'boon') {
         const ti = Math.max(0, Math.min(2, e.tier));
         const chop = t(['凡', '珍', '绝'][ti]);
         const cCol = TIER_TXT[ti] ?? '#68c4ff';
-        const cSc = Math.max(1, Math.floor((12 * kk * dpr) / PIX_H));
-        const sz = Math.max(Math.round(18 * kk * dpr), PIX_H * cSc + Math.round(6 * kk * dpr));
+        const cSc = Math.max(1, Math.round((14.5 * kk * dpr) / PIX_H));
+        const sz = Math.max(Math.round(22 * kk * dpr), PIX_H * cSc + Math.round(8 * kk * dpr));
         const cy0 = Math.round(midY - sz / 2);
-        g.fillStyle = 'rgba(14, 14, 20, 0.88)';
+        g.fillStyle = 'rgba(14, 14, 20, 0.90)';
         g.fillRect(curX, cy0, sz, sz);
         g.fillStyle = cCol;
         g.fillRect(curX, cy0, sz, b); g.fillRect(curX, cy0 + sz - b, sz, b);
@@ -341,12 +342,12 @@ export class SkillList {
           scale: cSc, color: cCol, outline: null, align: 'center',
         });
         if (e.archName) {
-          const ap = Math.round(12.5 * kk * dpr);
-          bodyText(g, t(e.archName), W - Math.round(12 * kk * dpr), Math.round(midY - ap * 0.56), ap, '#b6aea0', 'right', '#07060a');
+          const ap = Math.round(16 * kk * dpr);
+          bodyText(g, t(e.archName), W - Math.round(12 * kk * dpr), Math.round(midY - ap * 0.56), ap, '#cfc4b2', 'right', '#07060a');
         }
       } else if (e.tag) {
-        const tp = Math.round(12.5 * kk * dpr);
-        bodyText(g, t(e.tag), W - Math.round(12 * kk * dpr), Math.round(midY - tp * 0.56), tp, '#b6aea0', 'right', '#07060a');
+        const tp = Math.round(15.5 * kk * dpr);
+        bodyText(g, t(e.tag), W - Math.round(12 * kk * dpr), Math.round(midY - tp * 0.56), tp, '#c8beae', 'right', '#07060a');
       }
 
       const m = it.face.material as THREE.MeshBasicMaterial;
