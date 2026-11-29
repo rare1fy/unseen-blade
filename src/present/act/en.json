@@ -3404,5 +3404,7 @@
   "顺序不对 · 重新听音": "Wrong order · Listen again",
   "速踏另一块 ({0}/{1})": "Step on other plate ({0}/{1})",
   "听音序敲铃 ({0}/{1})": "Ring bells in order ({0}/{1})",
-  "斩断压板": "Topple onto plate"
+  "斩断压板": "Topple onto plate",
+  "古窑百炼 · 永久跨局生效": "Kiln-Forged · Permanent Across Runs",
+  "当前效果数值": "Current Effect Value"
 }

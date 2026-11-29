@@ -9,7 +9,7 @@ import { shot } from '../director';
 import { V3 } from '../engine/world';
 import { text, textW } from '../v2/overlay';
 import { PIX_H } from '../v2/pix';
-import { makeCanvas } from '../../platform/index';
+import { makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { uiScale } from './uiScale';
 
 export type V = [number, number, number];
@@ -66,7 +66,7 @@ export class Timeline {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, depthWrite: false }));
       m.renderOrder = 60; m.visible = false; L.scene.add(m); this.bars.push(m);
     }
-    this.ringCanvas = makeCanvas(16, 16) as HTMLCanvasElement;
+    this.ringCanvas = markPersistentCanvas(makeCanvas(16, 16) as HTMLCanvasElement);
     this.ringCanvas.width = 16; this.ringCanvas.height = 16;
     this.ringTex = new THREE.CanvasTexture(this.ringCanvas);
     this.ringTex.magFilter = this.ringTex.minFilter = THREE.NearestFilter;

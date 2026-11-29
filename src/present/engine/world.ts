@@ -1,10 +1,28 @@
 // The shared 3D world: one scene, the main camera, the renderer, and the per-frame update hooks. Created once at boot (gfx.ts);
 // presentation modules import these handles instead of passing them around.
 import * as THREE from 'three';
-import { makeCanvas } from '../../platform/index';
+import { makeCanvas, recycleCanvas } from '../../platform/index';
 import { QUALITY, tierNow } from '../look/quality';
 import { OPT } from './perfOpts';
 import { syncBatches } from './rigidBatch';
+
+// Automatically shrink & return transient offscreen canvases (pixfont, ironUi, barks, actorFace, cards, rewardFeed)
+// back to the bounded pool whenever their Three.js Texture is disposed — prevents wx.createCanvas() IOSurface leaks on iOS!
+{
+  const proto = THREE.Texture.prototype as THREE.Texture & { __ubPoolPatched?: boolean };
+  if (!proto.__ubPoolPatched) {
+    proto.__ubPoolPatched = true;
+    const origDispose = proto.dispose;
+    proto.dispose = function (this: THREE.Texture) {
+      const img = this.image as { __ubOffscreen?: boolean; __ubPersistent?: boolean } | null | undefined;
+      origDispose.call(this);
+      if (img && img.__ubOffscreen && !img.__ubPersistent) {
+        this.image = null;
+        recycleCanvas(img);
+      }
+    };
+  }
+}
 
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 400);

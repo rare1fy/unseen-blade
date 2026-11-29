@@ -1303,6 +1303,7 @@ export function buildSmoothCelRig(
 
   // Pre-build reusable conformal face geometry once on the template; each spawned actor gets its own animated 16×18 canvas!
   let faceFactory: FaceFactory | undefined;
+  let faceGeo: THREE.BufferGeometry | undefined;
   const headAbs = vc.bonesAbs.get('head');
   if (faceSpec && headAbs && headSmoothNorms) {
     const spanX = faceSpec.x1 - faceSpec.x0;
@@ -1327,6 +1328,7 @@ export function buildSmoothCelRig(
     }
     if (FI.length) {
       const sharedGeo = new THREE.BufferGeometry();
+      faceGeo = sharedGeo;
       sharedGeo.setAttribute('position', new THREE.Float32BufferAttribute(FP, 3));
       sharedGeo.setAttribute('aSmoothN', new THREE.Float32BufferAttribute(FSN, 3));
       sharedGeo.setAttribute('uv', new THREE.Float32BufferAttribute(FUV, 2));
@@ -1447,5 +1449,5 @@ export function buildSmoothCelRig(
     }
   }
 
-  return { bones, meshes, root: bones.root, faceFactory };
+  return { bones, meshes, root: bones.root, faceFactory, faceGeo };
 }

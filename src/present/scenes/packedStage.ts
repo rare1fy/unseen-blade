@@ -77,8 +77,13 @@ export function readStagePack(key: string): Promise<Uint8Array | null> {
     return null;
   });
   recent.set(key, request);
-  if (recent.size > 3) recent.delete(recent.keys().next().value!);
+  const maxKeep = typeof GameGlobal !== 'undefined' ? 1 : 3;
+  while (recent.size > maxKeep) recent.delete(recent.keys().next().value!);
   return request;
+}
+export function evictStagePack(key?: string) {
+  if (key) recent.delete(key);
+  else recent.clear();
 }
 const constructors = { Float32Array, Uint16Array, Uint32Array };
 const V_DIRS: ReadonlyArray<readonly [number, number, number]> = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];

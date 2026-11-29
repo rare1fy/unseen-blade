@@ -17,15 +17,108 @@ export interface Platform extends PxPlatform {
   vibrate(level: VibeLevel): void;
 }
 
-/** An offscreen 2D canvas for procedural textures: browser element, mini-game canvas, or OffscreenCanvas (worker sandbox). */
+const MAX_CANVAS_POOL = 32;
+const FREE_CANVASES: any[] = [];
+export const canvasPoolStats = { created: 0, reused: 0, pooled: 0 };
+try { G.__ubCanvasStats = canvasPoolStats; } catch { /* frozen global */ }
+
+/** Mark a long-lived slot canvas (reused in-place by its owner) so Texture.dispose() never claims it into FREE_CANVASES. */
+export function markPersistentCanvas<T>(c: T): T {
+  if (c && typeof c === 'object') (c as { __ubPersistent?: boolean }).__ubPersistent = true;
+  return c;
+}
+
+/** Shrink an offscreen canvas to 1×1 (freeing Metal IOSurface immediately) and return it to the bounded reuse pool. */
+export function recycleCanvas(c: any, force = false): void {
+  if (!c || typeof c !== 'object' || c === G.canvas) return;
+  if (c.__ubPersistent && !force) return;
+  if (c.__ubInPool) return;
+  try {
+    if (typeof c.width === 'number' && typeof c.height === 'number' && (c.width > 1 || c.height > 1)) {
+      c.width = 1;
+      c.height = 1;
+    }
+  } catch { /* immutable image */ }
+  if (!c.__ubOffscreen || c.__ubPersistent) return;
+  if (FREE_CANVASES.length < MAX_CANVAS_POOL) {
+    c.__ubInPool = true;
+    FREE_CANVASES.push(c);
+    canvasPoolStats.pooled = FREE_CANVASES.length;
+  }
+}
+
+export function trimCanvasPool(keep = 4): void {
+  while (FREE_CANVASES.length > keep) {
+    const c = FREE_CANVASES.pop();
+    if (c) c.__ubInPool = false;
+  }
+  canvasPoolStats.pooled = FREE_CANVASES.length;
+}
+
+export function triggerMiniGC(): void {
+  try {
+    const wxApi = typeof wx !== 'undefined' ? (wx as { triggerGC?: () => void }) : null;
+    const ttApi = typeof tt !== 'undefined' ? (tt as { triggerGC?: () => void }) : null;
+    (wxApi?.triggerGC ?? ttApi?.triggerGC)?.();
+  } catch { /* unsupported runtime */ }
+}
+
+const memListeners = new Set<(level: number) => void>();
+let memHooked = false;
+export function onMiniMemoryWarning(fn: (level: number) => void): () => void {
+  memListeners.add(fn);
+  if (!memHooked) {
+    memHooked = true;
+    try {
+      const api = typeof wx !== 'undefined' && wx
+        ? (wx as { onMemoryWarning?: (cb: (r?: { level?: number }) => void) => void })
+        : typeof tt !== 'undefined' && tt
+          ? (tt as { onMemoryWarning?: (cb: (r?: { level?: number }) => void) => void })
+          : null;
+      api?.onMemoryWarning?.(res => {
+        const lv = res?.level ?? 10;
+        trimCanvasPool(2);
+        for (const cb of memListeners) {
+          try { cb(lv); } catch { /* isolate handler */ }
+        }
+        triggerMiniGC();
+      });
+    } catch { /* browser */ }
+  }
+  return () => { memListeners.delete(fn); };
+}
+
+/** An offscreen 2D canvas for procedural textures: pooled across mini-game / browser so wx.createCanvas() never leaks IOSurfaces! */
 export function makeCanvas(w: number, h: number): any {
-  let c: any;
+  const W = Math.max(1, Math.ceil(w));
+  const H = Math.max(1, Math.ceil(h));
+  let c: any = FREE_CANVASES.pop();
+  if (c) {
+    c.__ubInPool = false;
+    canvasPoolStats.reused++;
+    canvasPoolStats.pooled = FREE_CANVASES.length;
+    c.width = W;
+    c.height = H;
+    try {
+      const g = c.getContext?.('2d');
+      if (g) {
+        g.setTransform?.(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
+        g.shadowBlur = 0;
+        g.clearRect(0, 0, W, H);
+      }
+    } catch { /* fresh context */ }
+    return c;
+  }
   const mini = typeof tt !== 'undefined' && tt && tt.createCanvas ? tt : typeof wx !== 'undefined' && wx && wx.createCanvas ? wx : null;
   if (mini && G.canvas) c = mini.createCanvas();   // the first mini-game canvas is the screen; later ones are offscreen
   else if (typeof document !== 'undefined' && document.createElement) c = document.createElement('canvas');
-  else if (typeof OffscreenCanvas !== 'undefined') c = new OffscreenCanvas(w, h);
+  else if (typeof OffscreenCanvas !== 'undefined') c = new OffscreenCanvas(W, H);
   else throw new Error('no 2D canvas available');
-  c.width = w; c.height = h;
+  c.width = W; c.height = H;
+  c.__ubOffscreen = true;
+  canvasPoolStats.created++;
   return c;
 }
 

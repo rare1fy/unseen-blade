@@ -5,7 +5,7 @@ import { QUALITY } from '../look/quality';
 import { camera, scene, V3 } from '../engine/world';
 import { clock } from '../engine/clock';
 import { Action, Spring, resetPose, type Bone } from './rig';
-import { batchActor } from '../engine/rigidBatch';
+import { batchActor, releaseActorBatch } from '../engine/rigidBatch';
 import { OCC_ORDER } from '../look/occlude';
 
 export abstract class Actor {
@@ -30,10 +30,15 @@ export abstract class Actor {
   abstract readonly height: number;
   protected flashMats: Array<{ m: THREE.MeshToonMaterial | THREE.MeshStandardMaterial; base: THREE.Color }> = [];
   protected flashUniforms: Array<{ u: THREE.Color; base: THREE.Color }> = [];
+  private ownedMats: THREE.Material[] = [];
 
   constructor() { this.root.add(this.body); scene.add(this.root); batchActor(this.root); }   // (11-18 微信帧率: its parts drawn as one mesh per material)
 
   protected finish(meshes: THREE.Mesh[]) {
+    for (const old of this.ownedMats) old.dispose();
+    this.ownedMats.length = 0;
+    this.flashMats.length = 0;
+    this.flashUniforms.length = 0;
     this.meshes = meshes;
     // per-actor material clones so hit flashes do not light up every actor sharing a material
     const clones = new Map<THREE.Material, THREE.Material>();
@@ -48,15 +53,25 @@ export abstract class Actor {
           if (src.uniforms.uSceneShadow) c.uniforms.uSceneShadow = src.uniforms.uSceneShadow;
           c.userData.uEmissive = c.uniforms.uEmissive;
           clones.set(src, c);
+          this.ownedMats.push(c);
           this.flashUniforms.push({ u: c.uniforms.uEmissive.value as THREE.Color, base: new THREE.Color(0, 0, 0) });
         }
         m.material = clones.get(src)!;
         continue;
       }
       if (!(src instanceof THREE.MeshToonMaterial || src instanceof THREE.MeshStandardMaterial)) continue;
-      if (!clones.has(src)) { const c = src.clone() as THREE.MeshToonMaterial; c.onBeforeCompile = src.onBeforeCompile; c.customProgramCacheKey = src.customProgramCacheKey; (c as unknown as { extensions?: unknown }).extensions = (src as unknown as { extensions?: unknown }).extensions; clones.set(src, c); this.flashMats.push({ m: c, base: c.emissive.clone() }); }
+      if (!clones.has(src)) { const c = src.clone() as THREE.MeshToonMaterial; c.onBeforeCompile = src.onBeforeCompile; c.customProgramCacheKey = src.customProgramCacheKey; (c as unknown as { extensions?: unknown }).extensions = (src as unknown as { extensions?: unknown }).extensions; clones.set(src, c); this.ownedMats.push(c); this.flashMats.push({ m: c, base: c.emissive.clone() }); }
       m.material = clones.get(src)!;
     }
+  }
+
+  protected disposeActor() {
+    releaseActorBatch(this.root);
+    for (const m of this.ownedMats) m.dispose();
+    this.ownedMats.length = 0;
+    this.flashMats.length = 0;
+    this.flashUniforms.length = 0;
+    this.root.parent?.remove(this.root);
   }
 
   place(p: THREE.Vector3, yaw?: number) { this.home.copy(p); if (yaw != null) this.yaw = yaw; this.apply(); }

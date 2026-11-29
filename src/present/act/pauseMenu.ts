@@ -163,7 +163,6 @@ export class PauseMenu {
   private footerRects: Array<{ raw: string; x: number; y: number; w: number; h: number }> = [];
   private heroDrag: { x: number; moved: number } | null = null;
   private overviewSlots3D: Array<OverviewSlot3D | null> = [null, null, null];
-  private relic3D: { key: string; root: THREE.Group; model: Model3D } | null = null;
   private backBtn: MiniShield; private backK = 0; private backHot = 0; private backAt = { x: 0, y: 0, r: 0 };
 
   constructor(private host: PauseHost) {
@@ -196,47 +195,6 @@ export class PauseMenu {
     for (const s of this.overviewSlots3D) if (s) s.root.visible = v;
   }
 
-  private clearRelic3D() {
-    if (!this.relic3D) return;
-    this.relic3D.model.dispose();
-    this.relic3D.root.parent?.remove(this.relic3D.root);
-    this.relic3D = null;
-  }
-
-  private setRelicVisible(v: boolean) {
-    if (this.relic3D) this.relic3D.root.visible = v;
-  }
-
-  private syncRelic3D(e: SkillEntry | null) {
-    const L = this.host.L;
-    const rc = this.stage.relicCenter;
-    if (!e || !rc || this.previewing) {
-      this.setRelicVisible(false);
-      return;
-    }
-    const key = `${e.kind}:${e.id}:${e.tier}`;
-    if (!this.relic3D || this.relic3D.key !== key) {
-      this.clearRelic3D();
-      const root = new THREE.Group();
-      root.userData.noTilt = true;
-      const realKey = e.customGlyph ? itemForCard(e.id) : null;
-      const model = (realKey ? itemModel(realKey) : null)
-        ?? (e.customGlyph ? glyphIcon3D(`insp_${e.kind}_${e.id}`, e.customGlyph, e.col) : skillIcon3D(e.icon));
-      model.traverse(o => { o.renderOrder = 63; });
-      root.add(model);
-      L.scene.add(root);
-      this.relic3D = { key, root, model };
-    }
-    L.at(rc.x, rc.y, 0.25, this.relic3D.root.position);
-    const u = L.px(1, 0.25);
-    this.relic3D.model.scale.setScalar(rc.size * u);
-    this.relic3D.model.rotation.set(0.22 + Math.sin(this.t * 1.1) * 0.05, Math.sin(this.t * 0.85) * 0.42, 0);
-    this.relic3D.model.idle(this.t, 0.02, 0.22);
-    this.relic3D.model.setGlow(1.16);
-    this.relic3D.model.setDim(0);
-    this.relic3D.root.visible = true;
-  }
-
   open(page: Page = 'main', o: { fromTitle?: boolean; quickClose?: boolean; tab?: 0 | 1 | 2 } = {}) {
     const p: Page = page === 'owned' || page === 'skills' ? 'build' : page;
     this.fromTitle = !!o.fromTitle; this.quickClose = !!o.quickClose; this.heroTab = o.tab ?? 0;
@@ -252,7 +210,6 @@ export class PauseMenu {
     this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false; cue('deselect', 0.4);
     this.list.close(); this.stage.hide();
     this.clearOverviewSlots3D();
-    this.clearRelic3D();
     this.tabPlates.hidePrefix('pause.');
     this.tabRects = []; this.topBackRect = null; this.footerRects = [];
     this.host.closed();
@@ -278,11 +235,9 @@ export class PauseMenu {
     this.heroTab = tab;
     if (tab === 0 && this.host.heroStats) {
       this.list.close();
-      this.setRelicVisible(false);
       this.stage.overviewHot = -1;
     } else {
       this.setOverviewSlotsVisible(false);
-      if (tab !== 2) this.setRelicVisible(false);
       const tabs = this.host.buildTabs?.();
       const secs = tabs
         ? (tab === 1 ? tabs.weapon : tabs.boons)
@@ -311,7 +266,6 @@ export class PauseMenu {
       this.list.close();
       this.stage.hide();
       this.clearOverviewSlots3D();
-      this.clearRelic3D();
       this.tabPlates.hidePrefix('pause.');
       this.tabRects = []; this.topBackRect = null; this.footerRects = [];
     }
@@ -544,8 +498,8 @@ export class PauseMenu {
       { key: `wep:${wid}`, make: () => weaponUiModel(wid, false) },
       {
         key: `ks:${hs.keepsakeId ?? 'none'}`,
-        make: () => (hs.keepsakeId ? itemModel('ks_' + hs.keepsakeId) : null)
-          ?? glyphIcon3D(`ov_ks_${hs.keepsakeId ?? 'none'}`, hs.keepsakeGlyph ?? DEFAULT_KS_GLYPH, hs.keepsakeId ? (parseInt((hs.keepsakeCol ?? '#9ad8b8').replace('#', ''), 16) || 0x9ad8b8) : 0x5c6270),
+        make: () => (hs.keepsakeId ? itemModel('ks_' + hs.keepsakeId) : itemModel('jadeSeal'))
+          ?? glyphIcon3D(`ov_ks_${hs.keepsakeId ?? 'none'}`, hs.keepsakeGlyph ?? DEFAULT_KS_GLYPH, 0x5c6270),
       },
       {
         key: `arc:${hs.arcanaModelKey ?? 'medBowl'}`,
@@ -591,10 +545,15 @@ export class PauseMenu {
         const dy = ((rect.y + rect.h / 2) - center.y) * u;
         cur.model.position.set(dx, dy, 0.24);
         cur.model.scale.setScalar(center.size * (i === 0 ? 1.02 : 0.88) * u);
-        cur.model.rotation.set(i === 0 ? 0 : 0.28, i === 0 ? 0 : -0.52, i === 0 ? 0.18 : 0);
-        cur.model.idle(this.t, 0.012, 0.16);
+        // Slot 0 is the 3D Sabre; Slots 1 & 2 are crisp flat 2D icons (stay orthogonal to camera!)
+        if (i === 0) {
+          cur.model.rotation.set(0, 0, 0.18);
+          cur.model.idle(this.t, 0.012, 0.16);
+        } else {
+          cur.model.rotation.set(0, 0, 0);
+        }
         cur.model.setGlow(focused ? 1.18 : 0.92);
-        cur.model.setDim(i === 1 && !hs.keepsakeId ? 0.35 : focused ? 0 : 0.10);
+        cur.model.setDim(i === 1 && !hs.keepsakeId ? 0.58 : focused ? 0 : 0.10);
         cur.root.visible = !this.previewing;
       } else {
         cur.root.visible = false;
@@ -609,7 +568,7 @@ export class PauseMenu {
       for (const s of this.slabs) { s.inK = Math.max(0, s.inK - rdt * 5); s.update(rdt, this.t, false, s.inK > 0.01); }
       if (this.fade < 0.02 && this.slabs.length) { for (const s of this.slabs) s.dispose(); this.slabs = []; }
       this.head.place(0, 0, 0); this.foot.place(0, 0, 0); this.marker.visible = false;
-      this.stage.hide(); this.setOverviewSlotsVisible(false); this.setRelicVisible(false);
+      this.stage.hide(); this.setOverviewSlotsVisible(false);
       this.tabPlates.hidePrefix('pause.'); this.tabRects = []; this.topBackRect = null; this.footerRects = [];
       this.backK = Math.max(0, this.backK - rdt * 6); this.backBtn.visible = this.backK > 0.02; if (this.backBtn.visible) this.backBtn.setOpacity(this.backK);
       L.text.hide('pause.back'); return;
@@ -647,9 +606,7 @@ export class PauseMenu {
       if (this.previewing) {
         this.stage.hide(true);
         this.setOverviewSlotsVisible(false);
-        this.setRelicVisible(false);
       } else if (isOverview) {
-        this.setRelicVisible(false);
         const hs = this.host.heroStats!();
         this.stage.layout(W / 2, H / 2, W, H);
         this.stage.setHeroShowcase(hs);
@@ -670,8 +627,6 @@ export class PauseMenu {
           this.stage.setEntry(selEntry, !!selEntry && selEntry.kind === 'manual' && !!this.host.preview);
           this.stage.layout(W * 0.6602, H * 0.4958, W * 0.6203, H * 0.7750);
           this.stage.update(rdt, this.listRel);
-          if (this.heroTab === 2) this.syncRelic3D(selEntry);
-          else this.setRelicVisible(false);
         } else {
           const topBarH = Math.max(Math.round(H * 0.075), safe.capsuleBottom + 6, safe.top + 32);
           const footTxt = uiConsoleFooter(this.heroTab === 2 ? 'heroBoons' : 'heroMoves');
@@ -692,14 +647,11 @@ export class PauseMenu {
           this.stage.setEntry(selEntry, !!selEntry && selEntry.kind === 'manual' && !!this.host.preview);
           this.stage.layout(xMax - stageW * 0.5, (yTop + yBot) * 0.5, stageW, Math.max(160, yBot - yTop));
           this.stage.update(rdt, this.listRel);
-          if (this.heroTab === 2) this.syncRelic3D(selEntry);
-          else this.setRelicVisible(false);
         }
       }
     } else {
       this.stage.hide();
       this.setOverviewSlotsVisible(false);
-      this.setRelicVisible(false);
     }
 
     this.slabs.forEach((s, i) => {

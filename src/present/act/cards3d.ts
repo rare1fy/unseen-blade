@@ -201,6 +201,8 @@ export class CardPick3D {
   private workbenchSubBtnRect: { x: number; y: number; w: number; h: number } | null = null;
   private workbenchSubBtnHot = false;
   private workbenchPreview: { key: string; model: Model3D; root: THREE.Group; embers: TierMote[] } | null = null;
+  private weaponYaw = 0;
+  private weaponDrag: { x: number } | null = null;
   private inspectBtnRect: { x: number; y: number; w: number; h: number } | null = null;
   private inspectBtnHot = false;
   private focusBox = { x: 0, y: 0, w: 0, h: 0, init: false };
@@ -283,6 +285,7 @@ export class CardPick3D {
     this.workbenchOpt = o.workbench ?? null;
     this.workbenchBtnRect = null; this.workbenchBtnHot = false;
     this.workbenchSubBtnRect = null; this.workbenchSubBtnHot = false;
+    this.weaponYaw = 0; this.weaponDrag = null;
     this.inspectBtnRect = null; this.inspectBtnHot = false;
 
     const L = this.L;
@@ -566,7 +569,7 @@ export class CardPick3D {
       let badge: Model3D | null = null, picture: Model3D | null = null, presses: MiniShield[] = [], items: PressItem[] = [];
       if (e) {
         picture = e.upgrade ? skillUpgradeIcon3D(e.icon) : skillIcon3D(e.icon);
-        picture.position.set(lay.SOCKET.x, lay.SOCKET.y, 0);
+        picture.position.set(lay.SOCKET.x, lay.SOCKET.y, 0.052);
         picture.scale.setScalar(lay.SOCKET.size * 0.94);
         picture.traverse(o2 => { o2.renderOrder = 32; });
         root.add(picture);
@@ -590,7 +593,7 @@ export class CardPick3D {
         badge = (real ? itemModel(real) : null) ?? glyphIcon3D(b.id, b.glyph, locked ? 0x626674 : hexOf(b.col));
         badge.position.set(lay.SOCKET.x, lay.SOCKET.y, isArcana || isLantern ? 0.095 : 0.075);
         badge.scale.setScalar(lay.SOCKET.size * (isKeepsake || isShop || isLantern ? 0.86 : isArcana ? 0.88 : 0.78));
-        badge.renderOrder = 32;
+        badge.traverse(o2 => { o2.renderOrder = 32; });
         root.add(badge);
       }
 
@@ -719,6 +722,7 @@ export class CardPick3D {
     this.detailOpt = null; this.detailBtnRect = null; this.detailBtnHot = false;
     this.workbenchOpt = null; this.workbenchBtnRect = null; this.workbenchBtnHot = false;
     this.workbenchSubBtnRect = null; this.workbenchSubBtnHot = false;
+    this.weaponYaw = 0; this.weaponDrag = null;
     this.inspectBtnRect = null; this.inspectBtnHot = false;
     this.plates.hidePrefix('cards.');
     this.L.text.hide('act.cards.title'); this.L.text.hide('act.cards.sub');
@@ -750,6 +754,14 @@ export class CardPick3D {
 
   pointer(type: string, x: number, y: number) {
     if (!this.on || this.hiddenByPause || this.leaving >= 0) return this.on;
+    if (type === 'up' || type === 'cancel') {
+      if (this.weaponDrag) { this.weaponDrag = null; return true; }
+    }
+    if (type === 'move' && this.weaponDrag) {
+      this.weaponYaw += (x - this.weaponDrag.x) * 0.014;
+      this.weaponDrag.x = x;
+      return true;
+    }
     if (this.settling) return true;
     if (this.canLeave) {
       const tb = this.topBackRect;
@@ -800,6 +812,16 @@ export class CardPick3D {
       if (type === 'down' && onSub) { this.onSubOpt(this.focus); return true; }
     } else {
       this.workbenchSubBtnHot = false;
+    }
+    if (type === 'down' && this.layoutMode === 'workbench' && !!this.cards[this.focus]?.b.workInfo?.weaponId && this.workbenchBox.w > 40) {
+      const bx0 = this.workbenchBox.x - this.workbenchBox.w / 2;
+      const by0 = this.workbenchBox.y - this.workbenchBox.h / 2;
+      const bw = this.workbenchBox.w;
+      const bh = this.workbenchBox.h * 0.60;
+      if (x >= bx0 && x <= bx0 + bw && y >= by0 && y <= by0 + bh) {
+        this.weaponDrag = { x };
+        return true;
+      }
     }
     if (this.inspectBtnRect) {
       const r = this.inspectBtnRect;
@@ -1249,12 +1271,14 @@ export class CardPick3D {
       this.plates.hide('cards.detail');
     }
 
-    // 5. Right-side Frameless 3D Showcase Workbench (v3_05 孙婆婆悟性牌阵 & v3_06 冯铁臂古窑锻坊)
+    // 5. Right-side Console Detail Panel (`altar` / `forge` pure 2D) & 3D Sabre Showcase (`weapon` ONLY!)
     if ((this.layoutMode === 'workbench' || this.layoutMode === 'arcana') && this.workbenchOpt && showChrome && this.cards[this.focus]) {
       const fc = this.cards[this.focus];
       const wb = this.workbenchOpt(this.focus);
+      const iconKey = itemForCard(fc.b.id) ?? fc.b.id;
       const res = this.plates.setWorkbench('cards.workbench', {
         ...wb,
+        iconKey,
         btnHot: this.workbenchBtnHot,
         subBtnHot: this.workbenchSubBtnHot,
         x: this.workbenchBox.x,
@@ -1265,77 +1289,73 @@ export class CardPick3D {
       });
       this.workbenchBtnRect = res.btnRect;
       this.workbenchSubBtnRect = res.subBtnRect;
-      const pKey = `${fc.b.id}|${fc.b.workInfo?.weaponId ?? ''}|${fc.b.workInfo?.unlocked === false ? 0 : 1}|${fc.b.arcanaInfo?.active ? 1 : 0}|${fc.b.arcanaInfo?.rank ?? 0}|${wb.theme}|${wb.layoutStyle ?? ''}`;
-      if (!this.workbenchPreview || this.workbenchPreview.key !== pKey) {
+      const isHeroBlade = wb.layoutStyle === 'weapon' && !!fc.b.workInfo?.weaponId;
+      if (!isHeroBlade) {
+        // Strictly NO 3D surveillance models or motes for icons (`altar` / `forge`)!
         this.disposeWorkbenchPreview();
-        const root = new THREE.Group();
-        root.userData.noTilt = true;
-        let model: Model3D;
-        if (fc.b.workInfo?.weaponId) {
-          model = weaponUiModel(fc.b.workInfo.weaponId, fc.b.workInfo.unlocked === false);
-        } else {
-          const real = itemForCard(fc.b.id);
-          model = (real ? itemModel(real) : null) ?? glyphIcon3D(fc.b.id, fc.b.glyph, fc.locked ? 0x626674 : hexOf(fc.b.col));
-        }
-        model.traverse(o2 => { o2.renderOrder = 33; });
-        root.add(model);
+      } else {
+        const pKey = `${fc.b.id}|${fc.b.workInfo?.weaponId ?? ''}|${fc.b.workInfo?.unlocked === false ? 0 : 1}`;
+        if (!this.workbenchPreview || this.workbenchPreview.key !== pKey) {
+          this.disposeWorkbenchPreview();
+          this.weaponYaw = 0;
+          this.weaponDrag = null;
+          const root = new THREE.Group();
+          root.userData.noTilt = true;
+          const model = weaponUiModel(fc.b.workInfo!.weaponId!, fc.b.workInfo!.unlocked === false);
+          model.traverse(o2 => { o2.renderOrder = 33; });
+          root.add(model);
 
-        // Atmospheric 3D voxel forge embers (v3_06) or jade incense motes (v3_05) floating gently around the showcase!
-        const embers: TierMote[] = [];
-        const isAltarPv = wb.layoutStyle === 'altar';
-        const emCols = isAltarPv ? [0x9ae8ba, 0xffe296, 0x68c494] : [0xff8832, 0xffd068, 0xff5a26];
-        const emCount = isAltarPv ? 5 : 9;
-        for (let k = 0; k < emCount; k++) {
-          const sz = isAltarPv ? 0.0085 : (k % 3 === 0 ? 0.011 : 0.0075);
-          const em = new THREE.Mesh(
-            new THREE.BoxGeometry(sz, sz, sz),
-            new THREE.MeshBasicMaterial({ color: emCols[k % emCols.length], transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }),
-          );
-          em.renderOrder = 32;
-          root.add(em);
-          embers.push({
-            mesh: em,
-            phase: k * 1.17,
-            speed: (isAltarPv ? 0.45 : 0.68) + (k % 4) * 0.14,
-            baseX: ((k * 0.27) % 0.84) - 0.42,
-            baseY: ((k * 0.19) % 0.34) - 0.17,
-            ampX: 0.025 + (k % 3) * 0.01,
-            ampY: 0.08 + (k % 2) * 0.04,
-            rise: true,
-          });
-        }
+          // Atmospheric 3D voxel forge embers floating gently around the Sabre showcase
+          const embers: TierMote[] = [];
+          const emCols = [0xff8832, 0xffd068, 0xff5a26];
+          for (let k = 0; k < 9; k++) {
+            const sz = k % 3 === 0 ? 0.011 : 0.0075;
+            const em = new THREE.Mesh(
+              new THREE.BoxGeometry(sz, sz, sz),
+              new THREE.MeshBasicMaterial({ color: emCols[k % emCols.length], transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }),
+            );
+            em.renderOrder = 32;
+            root.add(em);
+            embers.push({
+              mesh: em,
+              phase: k * 1.17,
+              speed: 0.68 + (k % 4) * 0.14,
+              baseX: ((k * 0.27) % 0.84) - 0.42,
+              baseY: ((k * 0.19) % 0.34) - 0.17,
+              ampX: 0.025 + (k % 3) * 0.01,
+              ampY: 0.08 + (k % 2) * 0.04,
+              rise: true,
+            });
+          }
 
-        L.scene.add(root);
-        this.workbenchPreview = { key: pKey, model, root, embers };
-      }
-      const pv = this.workbenchPreview;
-      if (pv) {
-        const sc = res.showcase;
-        L.at(sc.x, sc.y, 0.25, pv.root.position);
-        const u = L.px(1, 0.25);
-        const isHeroBlade = wb.layoutStyle === 'weapon' && !!fc.b.workInfo?.weaponId;
-        const isAltar = wb.layoutStyle === 'altar';
-        const mScale = isHeroBlade
-          ? Math.min(sc.w * 0.67, sc.h * 1.50) * u
-          : Math.min(sc.w * 0.44, sc.h * 0.72) * u;
-        pv.model.scale.setScalar(mScale);
-        pv.model.position.set(isHeroBlade ? -sc.w * 0.012 * u : 0, isHeroBlade ? -sc.h * 0.015 * u : 0, 0.28);
-        pv.root.rotation.set(isAltar ? 0.22 : 0, isAltar ? -0.36 : 0, 0);
-        pv.model.idle(t, isHeroBlade ? 0.010 : 0.018, isHeroBlade ? 0.10 : 0.22);
-        pv.model.setGlow(wb.btnEnabled || fc.b.arcanaInfo?.active ? 1.18 : 0.88);
-        const spanW = sc.w * u * 0.86, spanH = sc.h * u * 0.82;
-        for (const em of pv.embers) {
-          const cyc = (t * em.speed * 0.45 + em.phase) % 1;
-          const fadeK = Math.sin(cyc * Math.PI);
-          em.mesh.position.set(
-            (em.baseX + Math.sin(t * em.speed + em.phase) * em.ampX) * spanW,
-            (-0.42 + cyc * 0.84) * spanH,
-            0.12,
-          );
-          em.mesh.scale.setScalar(sc.w * u * 0.85);
-          (em.mesh.material as THREE.MeshBasicMaterial).opacity = fadeK * (isAltar ? 0.42 : 0.68);
+          L.scene.add(root);
+          this.workbenchPreview = { key: pKey, model, root, embers };
         }
-        pv.root.visible = true;
+        const pv = this.workbenchPreview;
+        if (pv) {
+          const sc = res.showcase;
+          L.at(sc.x, sc.y, 0.25, pv.root.position);
+          const u = L.px(1, 0.25);
+          const mScale = Math.min(sc.w * 0.67, sc.h * 1.50) * u;
+          pv.model.scale.setScalar(mScale);
+          pv.model.position.set(-sc.w * 0.012 * u, -sc.h * 0.015 * u, 0.28);
+          pv.root.rotation.set(0, this.weaponYaw, 0);
+          pv.model.idle(t, 0.010, 0.06);
+          pv.model.setGlow(wb.btnEnabled ? 1.18 : 0.96);
+          const spanW = sc.w * u * 0.86, spanH = sc.h * u * 0.82;
+          for (const em of pv.embers) {
+            const cyc = (t * em.speed * 0.45 + em.phase) % 1;
+            const fadeK = Math.sin(cyc * Math.PI);
+            em.mesh.position.set(
+              (em.baseX + Math.sin(t * em.speed + em.phase) * em.ampX) * spanW,
+              (-0.42 + cyc * 0.84) * spanH,
+              0.12,
+            );
+            em.mesh.scale.setScalar(sc.w * u * 0.85);
+            (em.mesh.material as THREE.MeshBasicMaterial).opacity = fadeK * 0.68;
+          }
+          pv.root.visible = true;
+        }
       }
     } else {
       this.workbenchBtnRect = null;

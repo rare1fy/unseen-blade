@@ -10,7 +10,7 @@ import { PIX_H } from '../v2/pix';
 import { fxChips, fxSparks, fxSmoke } from '../fx/fx';
 import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
-import { makeCanvas } from '../../platform/index';
+import { makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { language, onLanguageChange, t } from './i18n';
 
 // 11-19 剧情改版: five names — the four in a row, 崔玄 cut alone across the bottom
@@ -90,7 +90,7 @@ function paintLast(g: CanvasRenderingContext2D, name: string, cut: boolean) {
 
 export class Stele {
   readonly g = new THREE.Group();
-  private canvas = makeCanvas(CW, CHH) as HTMLCanvasElement; private tex: THREE.CanvasTexture; private face: THREE.Mesh; private struck: number;
+  private canvas = markPersistentCanvas(makeCanvas(CW, CHH) as HTMLCanvasElement); private tex: THREE.CanvasTexture; private face: THREE.Mesh; private struck: number;
   private unlisten: () => void;
   constructor(struck = 0) {
     this.struck = struck; this.canvas.width = CW; this.canvas.height = CHH; paint(this.canvas, struck);

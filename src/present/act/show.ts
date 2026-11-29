@@ -48,11 +48,13 @@ import { ALL_MOVES, drawManuals, manualCard, manualsForWeapon, SCROLL_GLYPH } fr
 import { Dialogue, type Line } from './dialogue';
 import { Stele } from './stele';
 import { openLab } from './lab';
-import { HAS_DOM } from '../../platform';
+import { HAS_DOM, onMiniMemoryWarning, triggerMiniGC } from '../../platform';
 import { openAnimPreview } from './animPreview';
 import { openMovesPreview, type StageSetup } from './movesPreview';
 import { IronHp, HP_FACE } from './ironUi';
 import { ROSTER } from '../bestiary/models';
+import { pruneModelTemplates } from '../bestiary/modelTemplate';
+import { evictStagePack } from '../scenes/packedStage';
 import { CODE_BUILD } from '../bestiary/voxEdit';
 import { rackBlades, hideoutScene, hideoutSolids, buildDuwuMemorial, buildExtraBowl, buildFlatbreadProp, buildHeldBowl, buildLacquerBox, buildLaidBlades, buildNorthGateMesh, buildBrokenJarProp, buildTornSleeveProp, HIDEOUT, HIDEOUT_PEOPLE, type HideoutTime, type HideoutWeather } from './hideout';
 import { clampWithDoors } from './doorClamp';
@@ -3358,6 +3360,11 @@ export class ActShow {
     }
     onUpdate((dt, rdt) => this.frame(dt, rdt));
     onRealUpdate(() => this.syncGameClub());
+    onMiniMemoryWarning(() => {
+      this.dropAhead();
+      evictStagePack();
+      this.pruneChapterModels();
+    });
     this.layout2();
     // the player's settings: the tuning panel shows the long labels, the pause menu's 设置 page the short ones (act-30 之后)
     // (11-18 用户：「调试只在我们本地打的桌面包里面存在就行了，比如换角色、换开场场景啥的」: dbg = a test switch — the WeChat and
@@ -4328,11 +4335,23 @@ export class ActShow {
     }
     this.ahead = [];
   }
+  private lastModelRegion = -2;
+  private pruneChapterModels() {
+    const isYard = this.room < 0;
+    const southPre = ['hj_', 'ly_', 'xp_', 'wl_', 'cx_'][this.region] ?? 'hj_';
+    const northPre = ['gy_', 'hn_', 'hb_', 'hg_'][this.region] ?? 'gy_';
+    const prefixes = isYard
+      ? ['ho_', 'npc_', 'duwu', 'sun', 'feng', 'lu', 'huan']
+      : [this.route === 'north' ? northPre : southPre, 'ho_', 'duwu', 'merchant', 'gen_'];
+    pruneModelTemplates(prefixes, new Set([this.wearing.id, 'rogue', 'ronin_iai', 'hj_blade']));
+  }
   private queueAhead(yard: boolean) {
     this.dropAhead();
     if (!OPT.roomAhead || this.prologue || this.viewSpec || this.forceShape || this.forceMap || this.forceSpec || this.noArena) return;
     const rt: RouteId = yard ? 'south' : this.route;
-    for (const plan of yard ? [firstRoom(Math.random, 'south')] : this.nextRooms) {
+    // On mini-games (`__WX__`), pre-build at most 1 candidate room instead of 2 simultaneous XL voxel stages!
+    const plans = yard ? [firstRoom(Math.random, 'south')] : (__WX__ ? this.nextRooms.slice(0, 1) : this.nextRooms);
+    for (const plan of plans) {
       const region = yard ? 0 : plan.region ?? this.region;
       const first = yard || region !== this.region, room = first ? 0 : this.room + 1;
       const next = onward(room, [...(first ? [] : this.visited), plan.type], region, this.runCtx(), rt);
@@ -4396,6 +4415,12 @@ export class ActShow {
     const qi = res ? res.qi : (first || !this.hero ? 0 : this.hero.qi);
     this.hero?.a.dispose();
     const isYard = this.room < 0;
+    const targetModelReg = isYard ? -1 : this.region + (this.route === 'north' ? 10 : 0);
+    if (targetModelReg !== this.lastModelRegion) {
+      this.lastModelRegion = targetModelReg;
+      this.pruneChapterModels();
+    }
+    triggerMiniGC();
     this.bossDefeated = false; this.poolBossRoom = false;
     if (!isYard && this.plan && !this.viewSpec && !res) this.visited.push(this.plan.type);
     const job = !res && OPT.roomAhead && !this.viewSpec && !this.forceSpec && !this.forceShape && !this.forceMap && !this.noArena

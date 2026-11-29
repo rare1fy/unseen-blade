@@ -1,5 +1,5 @@
 import { bakeTerrainLight, bakeTerrainLightSteps, stageLighting, type TerrainLight } from './terrainLight';
-import { readStagePack, unpackStage } from './packedStage';
+import { readStagePack, unpackStage, evictStagePack } from './packedStage';
 import { bladeWorking } from './loadingBlade';
 import { finishBuild } from '../engine/buildSteps';
 import { OPT } from '../engine/perfOpts';
@@ -225,6 +225,8 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   if (packed) {
     try {
       field = yield* unpackStage(packed, ctx, root, cutRoot, def.report);
+      if (__WX__ && def.pack) evictStagePack(def.pack);
+      packed = null;
     } catch (error) {
       console.warn('[stage] invalid scenery pack', def.pack, error);
       root.traverse(object => (object as THREE.Mesh).geometry?.dispose());

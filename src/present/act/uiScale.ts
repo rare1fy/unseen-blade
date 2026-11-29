@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { HAS_DOM } from '../../platform/index';
+import { HAS_DOM, recycleCanvas } from '../../platform/index';
 import { wxMenuButtonRect, wxWindowSafeArea } from '../../platform/gameClub';
 
 /**
@@ -44,16 +44,12 @@ export function uiTexDpr(L: { w: number; h: number; dpr?: number }, wCss = 0, hC
  * Dispose a Three.js Texture AND immediately shrink its backing 2D Canvas to `1×1` so Safari / Android /
  * WeChat `wx.createCanvas()` native IOSurface memory is freed synchronously instead of waiting for full GC!
  */
-export function freeCanvasTex(tex: THREE.Texture | null | undefined) {
+export function freeCanvasTex(tex: THREE.Texture | null | undefined, forcePersistent = false) {
   if (!tex) return;
-  const img = (tex as { image?: { width?: number; height?: number } }).image;
+  const img = (tex as { image?: any }).image;
+  (tex as { image?: any }).image = null;
   tex.dispose();
-  if (img && typeof img.width === 'number' && typeof img.height === 'number' && (img.width > 1 || img.height > 1)) {
-    try {
-      img.width = 1;
-      img.height = 1;
-    } catch { /* HTMLImageElement or immutable bitmap */ }
-  }
+  if (img) recycleCanvas(img, forcePersistent);
 }
 
 export interface UiSafe {

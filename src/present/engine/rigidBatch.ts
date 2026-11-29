@@ -176,7 +176,18 @@ class RigidBatch {
     for (const G of this.groups) {
       for (const p of G.parts) if (p.merged) { p.merged = false; HIDDEN.delete(p.mesh); p.mesh.layers.mask = p.mask; }
       G.occ?.parent?.remove(G.occ);
-      G.mesh.parent?.remove(G.mesh); if (!G.packed || --G.packed.users === 0) G.mesh.geometry.dispose();
+      G.mesh.parent?.remove(G.mesh);
+      if (!G.packed) {
+        G.mesh.geometry.dispose();
+      } else if (--G.packed.users === 0) {
+        G.mesh.geometry.dispose();
+        const first = G.packed.sources[0];
+        const vars = first ? packed.get(first) : undefined;
+        if (vars) {
+          const idx = vars.indexOf(G.packed);
+          if (idx >= 0) vars.splice(idx, 1);
+        }
+      }
       G.mesh.skeleton.dispose(); if (G.palette) retiredPalettes.push(G.palette);
     }
     this.groups = [];
@@ -184,7 +195,16 @@ class RigidBatch {
 }
 
 interface Entry { root: THREE.Object3D; batch: RigidBatch | null; away: number }
-const ENTRIES = new Set<Entry>(), ROOTS = new WeakSet<THREE.Object3D>();
+const ENTRIES = new Set<Entry>(), ROOTS = new WeakSet<THREE.Object3D>(), BY_ROOT = new WeakMap<THREE.Object3D, Entry>();
+/** Immediately release an actor's RigidBatch SkinnedMeshes & Skeleton float textures on dispose() instead of holding them 300 frames. */
+export function releaseActorBatch(root: THREE.Object3D) {
+  const e = BY_ROOT.get(root);
+  if (!e) return;
+  e.batch?.release();
+  ENTRIES.delete(e);
+  BY_ROOT.delete(root);
+  ROOTS.delete(root);
+}
 /** an actor's root: batch its parts once it is in a scene (built on the first sync after that, or in precompile) */
 interface UiEntry { widgets: Set<THREE.Object3D>; batch?: RigidBatch; dirty: boolean }
 const widgetScenes = new Map<THREE.Object3D, UiEntry>(), barScenes = new Map<THREE.Object3D, UiEntry>();
@@ -212,8 +232,9 @@ export function batchActor(root: THREE.Object3D, options?: { matState?: boolean;
   ROOTS.add(root);
   const entry = { root, batch: null, away: 0 } as Entry;
   ENTRIES.add(entry);
+  BY_ROOT.set(root, entry);
   if (root.userData.propBatch) root.addEventListener('removed', () => {
-    entry.batch?.release(); ENTRIES.delete(entry); ROOTS.delete(root);
+    entry.batch?.release(); ENTRIES.delete(entry); BY_ROOT.delete(root); ROOTS.delete(root);
   });
 }
 /** every frame before the render (and before a precompile): build pending batches, follow the parts; a root out of every scene for
@@ -232,7 +253,7 @@ export function syncBatches() {
     ui.batch?.sync();
   }
   for (const e of ENTRIES) {
-    if (!e.root.parent) { if (++e.away > 300) { e.batch?.release(); ENTRIES.delete(e); } continue; }
+    if (!e.root.parent) { if (++e.away > 60) { e.batch?.release(); ENTRIES.delete(e); BY_ROOT.delete(e.root); ROOTS.delete(e.root); } continue; }
     e.away = 0;
     if (!e.batch) { if (!OPT.batch) continue; e.batch = new RigidBatch(e.root); }
     e.batch.sync();

@@ -15,7 +15,7 @@ function* buildSteps(def: ModelDef) {
   // Some roster models supply their own rig builder. They keep their pivots and unit conversion.
   // Fine 3.5 cm humanoids (heroine, NPCs, generals, bosses, soldiers) use the 100% smooth-normal cel pipeline + 2× animated faces.
   const isFineHumanoid = def.kind === 'biped' && v.s < 0.05 && v.build === VoxChar.prototype.build && v.bonesAbs.has('head');
-  const rig: { bones: Record<string, Bone>; meshes: THREE.Mesh[]; root: Bone; faceFactory?: FaceFactory } = isFineHumanoid
+  const rig: { bones: Record<string, Bone>; meshes: THREE.Mesh[]; root: Bone; faceFactory?: FaceFactory; faceGeo?: THREE.BufferGeometry } = isFineHumanoid
     ? buildSmoothCelRig(v, prepareActorFaceModel(v, def.id), { glow: options.glow })
     : (OPT.slicedRoom && v.build === VoxChar.prototype.build ? yield* v.buildSteps(options) : v.build(options));
   let top = lv.extent?.top ?? 0, width = lv.extent?.width ?? 0;
@@ -28,16 +28,38 @@ function* buildSteps(def: ModelDef) {
 }
 
 type Rig = ReturnType<typeof build>;
-const cache = new WeakMap<ModelDef, { builder: ModelDef['build']; glow?: number; self?: number; greedy: boolean; rig: Rig }>();
+const cache = new Map<ModelDef, { builder: ModelDef['build']; glow?: number; self?: number; greedy: boolean; rig: Rig }>();
 // voxEdit installs a new builder when an edited .vox is loaded. Code-only comparison models have separate definitions.
 export function modelTemplate(def: ModelDef) { return finishBuild(modelTemplateSteps(def)); }
 export function* modelTemplateSteps(def: ModelDef) {
   const prev = cache.get(def);
   if (prev && prev.builder === def.build && prev.glow === def.glow && prev.self === def.self && prev.greedy === OPT.greedyActors) return prev.rig;
+  if (prev) disposeRig(prev.rig);
   const rig = yield* buildSteps(def);
   rig.root.traverse(o => { if (o instanceof THREE.Mesh) templateGeometry.add(o.geometry); });
   cache.set(def, { builder: def.build, glow: def.glow, self: def.self, greedy: OPT.greedyActors, rig });
   return rig;
+}
+
+function disposeRig(rig: Rig) {
+  rig.root.traverse(o => {
+    if (o instanceof THREE.Mesh) {
+      templateGeometry.delete(o.geometry);
+      o.geometry.dispose();
+    }
+  });
+  rig.faceGeo?.dispose();
+}
+
+/** Evict cached voxel character templates not needed in the current chapter/scene so 40+ ROSTER models don't accumulate in VRAM! */
+export function pruneModelTemplates(keepPrefixes?: ReadonlyArray<string>, keepExact?: ReadonlySet<string>) {
+  for (const [def, entry] of [...cache.entries()]) {
+    if (def.group === '职业' || def.id === 'rogue' || def.id === 'ronin_iai' || def.id === 'hj_blade') continue;
+    if (keepExact?.has(def.id)) continue;
+    if (keepPrefixes?.some(p => def.id.startsWith(p))) continue;
+    disposeRig(entry.rig);
+    cache.delete(def);
+  }
 }
 export function actorModel(def: ModelDef): Rig {
   if (!OPT.fightWarmup) return build(def);

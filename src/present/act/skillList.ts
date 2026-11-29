@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
 import { bodyText, bodyW } from '../ui3d/bodyFont';
-import { makeCanvas } from '../../platform/index';
+import { makeCanvas, markPersistentCanvas } from '../../platform/index';
 import type { Model3D } from '../ui3d/models3d';
 import type { MiniShield } from './btnBadge';
 import { layoutPresses, paintSeps, pressShields, paintName, paintEffect, paintNum, type SkillEntry, type PressItem } from './skillFace';
@@ -226,7 +226,7 @@ export class SkillList {
   private acquireItemCanvas(it: Item, W: number, H: number): CanvasRenderingContext2D {
     let c = it.canvas;
     if (!c) {
-      c = it.canvas = makeCanvas(W, H) as HTMLCanvasElement;
+      c = it.canvas = markPersistentCanvas(makeCanvas(W, H) as HTMLCanvasElement);
     } else if (c.width !== W || c.height !== H) {
       if (it.tex) { it.tex.dispose(); it.tex = null; }
       c.width = W;

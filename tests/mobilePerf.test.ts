@@ -5,6 +5,8 @@ import { QUALITY } from '../src/present/look/quality';
 import { OPT } from '../src/present/engine/perfOpts';
 import { VoxChar, VoxWorld } from '../src/present/look/voxkit';
 import { bakeTerrainLight } from '../src/present/scenes/terrainLight';
+import { makeCanvas, markPersistentCanvas, canvasPoolStats } from '../src/platform/index';
+import { boonAtlasIcon3D, moveAtlasIcon3D, relicAtlasIcon3D } from '../src/present/act/atlasIcon3d';
 
 function surface(meshes: THREE.Mesh[]) {
   const a = new THREE.Vector3(), b = a.clone(), c = a.clone();
@@ -70,5 +72,57 @@ describe('mobile room rendering', () => {
     // With constant-AO strip merging, the entire L-wall builds in well under 40 triangles!
     expect(fullStats.triangles).toBeLessThan(40);
     expect(culledStats.triangles).toBeLessThan(fullStats.triangles);
+  });
+
+  it('recycles transient makeCanvas instances on Texture.dispose and protects persistent canvases', () => {
+    const FakeCanvas = class {
+      width = 0;
+      height = 0;
+      getContext() { return { clearRect() {} }; }
+    };
+    const g = globalThis as any;
+    const prevDoc = g.document;
+    g.document = { createElement: () => new FakeCanvas() };
+    try {
+      const baseCreated = canvasPoolStats.created;
+      const baseReused = canvasPoolStats.reused;
+      const c1 = makeCanvas(256, 128) as any;
+      expect(c1.width).toBe(256);
+      expect(canvasPoolStats.created).toBe(baseCreated + 1);
+      const tex = new THREE.CanvasTexture(c1);
+      tex.dispose();
+      // Immediately shrunk to 1x1 and returned to reuse pool
+      expect(c1.width).toBe(1);
+      expect(c1.height).toBe(1);
+      const c2 = makeCanvas(64, 64) as any;
+      expect(c2).toBe(c1);
+      expect(c2.width).toBe(64);
+      expect(canvasPoolStats.reused).toBe(baseReused + 1);
+
+      // Persistent UI slot canvases are never shrunk on intermediate texture replacement
+      const cPersist = markPersistentCanvas(makeCanvas(320, 180) as any);
+      const pTex = new THREE.CanvasTexture(cPersist);
+      pTex.dispose();
+      expect(cPersist.width).toBe(320);
+      expect(cPersist.height).toBe(180);
+    } finally {
+      g.document = prevDoc;
+    }
+  });
+
+  it('builds pure flat 2D icons across boons, moves, and relics with zero 3D wobble', () => {
+    const boon = boonAtlasIcon3D('bleed', true)!;
+    const move = moveAtlasIcon3D('chase')!;
+    const relic = relicAtlasIcon3D('cauldron')!;
+    for (const ico of [boon, move, relic]) {
+      expect(ico).toBeTruthy();
+      expect(ico.userData.flat2D).toBe(true);
+      expect(ico.userData.noTilt).toBe(true);
+      ico.idle(12.34, 0.25, 0.8);
+      expect(ico.pivot.rotation.x).toBe(0);
+      expect(ico.pivot.rotation.y).toBe(0);
+      expect(ico.pivot.rotation.z).toBe(0);
+      ico.dispose();
+    }
   });
 });

@@ -112,7 +112,7 @@ export class BattleActor extends BActor {
   // summons
   lunge(dist: number) { return this.attack(dist); }
   shriek() { return this.roar(); }
-  dispose() { this.faceAnim?.dispose(); this.faceAnim = null; this.root.parent?.remove(this.root); }
+  dispose() { this.faceAnim?.dispose(); this.faceAnim = null; this.disposeActor(); }
 
   protected pose(dt: number) {
     if (this.show && isGripHero(this.hid)) { this.updateFace(); poseShow(this); this.applyWarp(); return; }

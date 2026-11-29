@@ -33,6 +33,10 @@ export function sayEventVoice(who: string, lid: string) {
 let packsWarmed = false;
 /** act-140 / act-201: silently pre-download WeChat voice subpackages ONE BY ONE in background so phones never hit a 3-subpackage memory/IO spike! */
 export function warmVoicePacks() {
+  // On WeChat / mini-games (`GameGlobal`), DO NOT mount all audio1..audioN voice subpackages upfront:
+  // mounting 25+ MB of voice archives into WeChat iOS HighPerformance+ process RAM contributes to Jetsam memory warnings;
+  // glue.js's fetch() already loads the exact single subpackage on demand when a line plays.
+  if (typeof GameGlobal !== 'undefined') return;
   if (packsWarmed) return;
   const fn = (globalThis as unknown as { __ubPreloadSubpack?: (name: string) => Promise<unknown> }).__ubPreloadSubpack;
   if (!fn) return;
@@ -56,7 +60,7 @@ export function warmVoicePacks() {
 export function warmLines(lines: ReadonlyArray<{ who: string; text: string }>, limit = 4) {
   warmVoicePacks();
   const isMini = typeof GameGlobal !== 'undefined';
-  const cap = isMini ? Math.min(2, limit) : Math.min(4, limit);
+  const cap = isMini ? Math.min(1, limit) : Math.min(4, limit);
   let n = 0;
   for (const l of lines) {
     const url = BY_TEXT.get(l.who + '|' + l.text);

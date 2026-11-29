@@ -21,7 +21,7 @@ import type { Foe } from './enemy';
 import { manualOf, manualSteps, KEY_BTN, isPress } from './skillInfo';
 import type { MoveId, MoveKey } from './manuals';
 import type { WeaponId } from './weapons';
-import { makeCanvas } from '../../platform/index';
+import { makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
 import { bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
 import { drawMiniIcon, drawFocusBrackets, richLine } from './uiPlate';
@@ -29,6 +29,8 @@ import { PAD, actKey, BIND, paintGlyph, glyphArt, GLYPH_H, padName } from './pad
 import { language, t as localize } from './i18n';
 import { uiScale, uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import type { SkillEntry } from './skillFace';
+import { drawAtlasIcon2D } from './atlasIcon3d';
+import { itemForCard } from './itemModels';
 
 const MINI_X = 220;
 const MINI_Z = 0;
@@ -1114,7 +1116,7 @@ export class MoveStage {
     if (W !== this.lastW || H !== this.lastH || !this.canvas) {
       this.lastW = W; this.lastH = H;
       if (!this.canvas) {
-        this.canvas = makeCanvas(W, H) as HTMLCanvasElement;
+        this.canvas = markPersistentCanvas(makeCanvas(W, H) as HTMLCanvasElement);
       } else {
         if (this.tex) { this.tex.dispose(); this.tex = null; }
         this.canvas.width = W;
@@ -1525,34 +1527,37 @@ export class MoveStage {
     }
   }
 
-  /** act-199 / act-201: Proportionally-scaled 3D Relic Seal & Synergy Inspector for `刀客 · 秘传 (Tab 2)`. */
+  /** act-203: Pure 2D Relic / Arcana / Keepsake Detail Scroll Panel for `刀客 · 秘传 (Tab 2)` — NO 3D icon surveillance bay! */
   private paintRelicInspector(g: CanvasRenderingContext2D, W: number, H: number, dpr: number) {
     this.slotCenters = [];
     this.slotRects = [];
     this.demoBtnRect = null;
+    this.relicCenter = null;
     this.vpCss = { x: 0, y: 0, w: 0, h: 0 };
-    const kk = uiFitScale(this.L.w, this.L.h);
+    const kk = uiFitScale(this.L.w, this.L.h, 0.52);
     const b = Math.max(1, Math.round(dpr));
     g.clearRect(0, 0, W, H);
 
-    const left0 = this.rect.cx - this.rect.w / 2;
-    const top0 = this.rect.cy - this.rect.h / 2;
-    const bayH = Math.round(H * 0.53);
-
     const bgGrad = g.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, 'rgba(10, 11, 17, 0.44)');
-    bgGrad.addColorStop(0.54, 'rgba(11, 12, 18, 0.68)');
-    bgGrad.addColorStop(1, 'rgba(9, 10, 15, 0.86)');
+    bgGrad.addColorStop(0, 'rgba(12, 13, 20, 0.86)');
+    bgGrad.addColorStop(1, 'rgba(9, 10, 15, 0.92)');
     g.fillStyle = bgGrad;
     g.fillRect(0, 0, W, H);
 
-    const cr = Math.max(Math.round(8 * dpr), Math.round(16 * kk * dpr));
-    g.fillStyle = '#be9a58';
+    g.fillStyle = 'rgba(168, 138, 88, 0.44)';
+    g.fillRect(0, 0, W, b);
+    g.fillRect(0, H - b, W, b);
+    g.fillRect(0, 0, b, H);
+    g.fillRect(W - b, 0, b, H);
+
+    const cr = Math.max(Math.round(8 * dpr), Math.round(14 * kk * dpr));
+    const cPad = Math.max(2, Math.round(5 * kk * dpr));
+    g.fillStyle = '#cda45e';
     for (const [cx, cy, sx, sy] of [
-      [0, 0, 1, 1],
-      [W, 0, -1, 1],
-      [0, bayH, 1, -1],
-      [W, bayH, -1, -1],
+      [cPad, cPad, 1, 1],
+      [W - cPad, cPad, -1, 1],
+      [cPad, H - cPad, 1, -1],
+      [W - cPad, H - cPad, -1, -1],
     ]) {
       g.fillRect(sx > 0 ? cx : cx - cr, sy > 0 ? cy : cy - b, cr, b);
       g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
@@ -1560,12 +1565,11 @@ export class MoveStage {
 
     const e = this.entry;
     if (!e) {
-      this.relicCenter = null;
       const t1 = localize('尚未习得流派秘传');
       const t2 = localize(this.emptyNote ?? '闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法');
       const p1 = Math.max(Math.round(13.5 * dpr), Math.round(24 * kk * dpr)), p2 = Math.max(Math.round(10.5 * dpr), Math.round(17 * kk * dpr));
-      bodyText(g, t1, Math.round(W / 2), Math.round(bayH * 0.44), p1, '#dfd4be', 'center', '#07060a');
-      bodyText(g, t2, Math.round(W / 2), Math.round(bayH * 0.44 + p1 * 1.6), p2, '#9e9688', 'center', '#07060a');
+      bodyText(g, t1, Math.round(W / 2), Math.round(H * 0.42), p1, '#dfd4be', 'center', '#07060a');
+      bodyText(g, t2, Math.round(W / 2), Math.round(H * 0.42 + p1 * 1.65), p2, '#9e9688', 'center', '#07060a');
       return;
     }
 
@@ -1575,37 +1579,48 @@ export class MoveStage {
       ? (e.accentHex ?? (ti === 2 ? 0xffc448 : ti === 1 ? 0xb878f0 : 0x64a8f0))
       : e.kind === 'arcana' ? 0x6ee0a8 : 0xeec464;
     const arR = (auraHex >> 16) & 255, arG = (auraHex >> 8) & 255, arB = auraHex & 255;
-    const rCx = Math.round(W * 0.5), rCy = Math.round(bayH * 0.48), rRad = Math.round(bayH * 0.44);
-    const rg = g.createRadialGradient(rCx, rCy, Math.round(rRad * 0.12), rCx, rCy, rRad);
-    rg.addColorStop(0, `rgba(${arR}, ${arG}, ${arB}, 0.28)`);
-    rg.addColorStop(0.6, `rgba(${arR}, ${arG}, ${arB}, 0.08)`);
-    rg.addColorStop(1, 'rgba(10, 11, 17, 0)');
-    g.fillStyle = rg;
-    g.fillRect(rCx - rRad, Math.max(0, rCy - rRad), rRad * 2, Math.min(bayH, rRad * 2));
 
-    const pedY = Math.round(bayH * 0.85), pedW = Math.round(W * 0.30);
-    g.fillStyle = 'rgba(184, 148, 86, 0.48)';
-    g.fillRect(rCx - Math.round(pedW / 2), pedY, pedW, b);
-    const dr = Math.max(2, Math.round(3 * kk * dpr));
-    g.fillStyle = e.kind === 'boon' ? minCols[ti] : '#e4c272';
-    this.fillDiamond(g, rCx, pedY, dr);
+    // Subtle top mineral wash
+    const topWash = g.createLinearGradient(0, 0, 0, Math.round(H * 0.36));
+    topWash.addColorStop(0, `rgba(${arR}, ${arG}, ${arB}, 0.14)`);
+    topWash.addColorStop(1, 'rgba(10, 11, 17, 0)');
+    g.fillStyle = topWash;
+    g.fillRect(b, b, W - b * 2, Math.round(H * 0.36));
 
-    this.relicCenter = {
-      x: left0 + rCx / dpr,
-      y: top0 + rCy / dpr,
-      size: (bayH * (e.kind === 'boon' ? 0.64 : 0.58)) / dpr,
-    };
-
-    const padL = Math.round(16 * kk * dpr);
+    const padL = Math.round(28 * kk * dpr);
     const padR = W - padL;
+    const hdrTop = Math.round(H * 0.11);
+    const icoBox = Math.max(Math.round(48 * dpr), Math.round(Math.min(H * 0.24, 96 * kk * dpr)));
+    const icoX = padL;
+    const icoY = hdrTop;
 
-    const catY = Math.round(H * 0.585);
-    const cp = Math.max(Math.round(10.5 * dpr), Math.round(17.5 * kk * dpr));
+    // 1. Crisp 2D Emblem Frame (nearest-neighbor art-matched 2D icon, zero 3D stretching!)
+    g.fillStyle = 'rgba(7, 8, 13, 0.94)';
+    g.fillRect(icoX, icoY, icoBox, icoBox);
+    const ig = g.createRadialGradient(icoX + icoBox / 2, icoY + icoBox / 2, 2, icoX + icoBox / 2, icoY + icoBox / 2, Math.round(icoBox * 0.56));
+    ig.addColorStop(0, `rgba(${arR}, ${arG}, ${arB}, 0.28)`);
+    ig.addColorStop(1, 'rgba(8, 9, 14, 0)');
+    g.fillStyle = ig;
+    g.fillRect(icoX + b, icoY + b, icoBox - b * 2, icoBox - b * 2);
+    const frameCol = e.kind === 'boon' ? minCols[ti] : e.kind === 'arcana' ? '#84dca8' : '#e4be66';
+    g.fillStyle = frameCol;
+    g.fillRect(icoX, icoY, icoBox, b);
+    g.fillRect(icoX, icoY + icoBox - b, icoBox, b);
+    g.fillRect(icoX, icoY, b, icoBox);
+    g.fillRect(icoX + icoBox - b, icoY, b, icoBox);
+
+    const resolvedKey = (e.customGlyph ? itemForCard(e.id) : null) ?? e.icon ?? e.id;
+    drawAtlasIcon2D(g, resolvedKey, icoX + icoBox / 2, icoY + icoBox / 2, Math.round(icoBox * 0.84));
+
+    // 2. Right of 2D Icon: Category + Tier Tag + Title
+    const infoX = icoX + icoBox + Math.round(22 * kk * dpr);
+    const cp = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
     const catTxt = e.kind === 'boon'
       ? (e.archName ? `${localize('流派秘传')} · ${localize(e.archName)}` : localize('流派秘传'))
       : e.kind === 'arcana' ? localize('悟性心法 · 常驻加护') : localize('随身信物 · 局外佩饰');
     const catCol = e.kind === 'boon' ? minCols[ti] : e.kind === 'arcana' ? '#8ce4b8' : '#ecc86e';
-    bodyText(g, catTxt, padL, catY, cp, catCol, 'left', '#07060a');
+    const catY = icoY + Math.round(icoBox * 0.08);
+    bodyText(g, catTxt, infoX, catY, cp, catCol, 'left', '#07060a');
 
     if (e.kind === 'boon') {
       const tierTxt = localize(['凡品', '珍品', '绝品'][ti]);
@@ -1614,36 +1629,56 @@ export class MoveStage {
       bodyText(g, localize(e.tag), padR, catY, cp, '#d8ccb8', 'right', '#07060a');
     }
 
-    const titleY = Math.round(H * 0.668);
     const rawTitle = localize(e.name);
     const spTitle = language === 'zh' && [...rawTitle].length <= 4 && !rawTitle.includes('·') && !rawTitle.includes(' ')
       ? [...rawTitle].join(' ')
       : rawTitle;
-    let tScale = Math.max(1, Math.round((30 * kk * dpr) / PIX_H));
-    while (tScale > 1 && pixW(spTitle) * tScale > W * 0.50) tScale--;
+    let tScale = Math.max(1, Math.round((32 * kk * dpr) / PIX_H));
+    while (tScale > 1 && pixW(spTitle) * tScale > (padR - infoX) * 0.85) tScale--;
     const tH = PIX_H * tScale;
-    drawPix(g, spTitle, padL, titleY, { scale: tScale, color: '#faf2e4', outline: '#07060a', align: 'left' });
+    const titleY = icoY + icoBox - tH - Math.round(icoBox * 0.06);
+    drawPix(g, spTitle, infoX, titleY, { scale: tScale, color: '#faf2e4', outline: '#07060a', align: 'left' });
 
-    if (e.num) {
-      const numLoc = localize(e.num);
-      let np = Math.max(Math.round(11 * dpr), Math.round(19 * kk * dpr));
-      const maxNumW = padR - (padL + pixW(spTitle) * tScale + Math.round(24 * kk * dpr));
-      while (np > Math.round(9.5 * dpr) && bodyW(numLoc, np) > maxNumW) np--;
-      bodyText(g, numLoc, padR, Math.round(titleY + (tH - np * 1.1) / 2), np, '#f2cf72', 'right', '#07060a');
-    }
-
-    const divY = Math.round(H * 0.768);
-    g.fillStyle = 'rgba(138, 112, 74, 0.58)';
+    // 3. Divider
+    const divY = icoY + icoBox + Math.round(H * 0.065);
+    g.fillStyle = 'rgba(148, 120, 78, 0.62)';
     g.fillRect(padL, divY, padR - padL, b);
 
-    const effY = Math.round(H * 0.805);
+    // 4. Effect Description
+    const effY = divY + Math.round(H * 0.065);
     const effStr = localize(e.effect);
-    let ep = Math.max(Math.round(11.5 * dpr), Math.round(19.5 * kk * dpr));
+    let ep = Math.max(Math.round(12 * dpr), Math.round(21 * kk * dpr));
     while (ep > Math.round(10 * dpr) && richLine(null, effStr, 0, 0, ep, '#f2eadb', '#fff4b8', true, true) > padR - padL) ep--;
     richLine(g, effStr, padL, effY, ep, '#f2eadb', '#fff4b8', true, true);
 
-    const synY = Math.round(H * 0.905);
-    const sp2 = Math.max(Math.round(10.5 * dpr), Math.round(17 * kk * dpr));
+    // 5. Numeric Stat Bar (when present)
+    let curY = effY + Math.ceil(ep * 1.65) + Math.round(H * 0.04);
+    if (e.num) {
+      const boxH = Math.max(Math.round(28 * dpr), Math.round(46 * kk * dpr));
+      g.fillStyle = 'rgba(7, 8, 13, 0.78)';
+      g.fillRect(padL, curY, padR - padL, boxH);
+      g.fillStyle = 'rgba(138, 132, 160, 0.45)';
+      g.fillRect(padL, curY, padR - padL, b);
+      g.fillRect(padL, curY + boxH - b, padR - padL, b);
+      g.fillRect(padL, curY, b, boxH);
+      g.fillRect(padR - b, curY, b, boxH);
+
+      const lbl = localize('当前效果数值');
+      const numLoc = localize(e.num);
+      const lp = Math.max(Math.round(10.5 * dpr), Math.round(17.5 * kk * dpr));
+      let np = Math.max(Math.round(11 * dpr), Math.round(19.5 * kk * dpr));
+      const inPad = Math.round(16 * kk * dpr);
+      const maxNumW = (padR - padL) - inPad * 2 - bodyW(lbl, lp) - Math.round(16 * dpr);
+      while (np > Math.round(9.5 * dpr) && bodyW(numLoc, np) > maxNumW) np--;
+      const midY = Math.round(curY + boxH / 2);
+      bodyText(g, lbl, padL + inPad, Math.round(midY - lp * 0.56), lp, '#bfb6a6', 'left', '#07060a');
+      bodyText(g, numLoc, padR - inPad, Math.round(midY - np * 0.56), np, '#f6d474', 'right', '#07060a');
+      curY += boxH + Math.round(H * 0.055);
+    }
+
+    // 6. School Synergy / Status Footer
+    const sp2 = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
+    const synY = Math.min(H - Math.round(22 * kk * dpr) - sp2, Math.max(curY, Math.round(H * 0.83)));
     if (e.resNote) {
       const rTxt = `◆  ${localize(e.resNote)}`;
       bodyText(g, rTxt, padL, synY, sp2, '#f4d274', 'left', '#07060a');

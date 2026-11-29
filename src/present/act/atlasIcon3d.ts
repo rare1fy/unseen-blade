@@ -1,14 +1,14 @@
-// act-201: High-recognizability dark-wuxia icon atlas mounted on 3D physical relief tokens (Model3D).
-// Uses ONE shared 113 KB quantized PNG (`src/assets/ui/icon_atlas.png` — 8 cols × 6 rows, 96×96 per cell)
-// across both single-file Web (`data:` inline) and WeChat Mini-Game (`assets/ui/icon_atlas.png` via loadImage).
+// act-203: Pure 2D flat cel-shaded wuxia pixel icon atlas (`src/assets/ui/icon_atlas.png` — 8 cols × 8 rows, 72×72 per cell = 576×576).
+// Aligned 1:1 with character portrait art style (16 flat cel colors per cell, 1px #08070c dark ink outline, NearestFilter zero blur).
+// Zero 3D backing blocks and zero 3D yaw wobble — icons stay crisp 2D graphics everywhere (Web inline + WeChat `assets/ui/icon_atlas.png`).
 import * as THREE from 'three';
 import atlasUrl from '../../assets/ui/icon_atlas.png?inline';
 import { loadImage } from '../../platform/index';
-import { customIcon3D, Model3D } from '../ui3d/models3d';
-import { box } from '../ui3d/models3dArt';
+import { Model3D } from '../ui3d/models3d';
 
-const ATLAS_COLS = 8;
-const ATLAS_ROWS = 6;
+export const ATLAS_COLS = 8;
+export const ATLAS_ROWS = 8;
+export const ATLAS_CELL_PX = 72;
 
 export const BOON_ATLAS_CELL: Record<string, number> = {
   extra: 0,
@@ -51,6 +51,8 @@ export const MOVE_ATLAS_CELL: Record<string, number> = {
   'btn:special': 34,
   ult: 35,
   'btn:ult': 35,
+  'btn:dash': 48,
+  'btn:jump': 49,
 };
 
 export const RELIC_ATLAS_CELL: Record<string, number> = {
@@ -66,25 +68,78 @@ export const RELIC_ATLAS_CELL: Record<string, number> = {
   anvil: 45,
   dartCase: 46,
   book: 47,
+  ks_duwu: 50,
+  ks_sunao: 51,
+  ks_fengtiebi: 52,
+  ks_luzhao: 53,
+  cake: 54,
+  purse: 55,
+  wine: 56,
+  scroll: 57,
+  whetstone: 58,
+  brazier: 59,
+  signpost: 60,
+  jadeSeal: 61,
+  decorLamp: 62,
+  moodDusk: 62,
+  decorChime: 62,
+  coinString: 63,
 };
 
+export function resolveAtlasCell(keyOrId: string | null | undefined): number | null {
+  if (!keyOrId) return null;
+  return BOON_ATLAS_CELL[keyOrId] ?? MOVE_ATLAS_CELL[keyOrId] ?? RELIC_ATLAS_CELL[keyOrId] ?? null;
+}
+
 let sharedTex: THREE.Texture | null = null;
-function getAtlasTex(): THREE.Texture {
+let sharedImg: any = null;
+export let ATLAS_VERSION = 0;
+
+function ensureAtlasLoaded(): THREE.Texture {
   if (sharedTex) return sharedTex;
   const tx = new THREE.Texture();
   tx.magFilter = THREE.NearestFilter;
-  tx.minFilter = THREE.LinearFilter;
+  tx.minFilter = THREE.NearestFilter;
   tx.generateMipmaps = false;
   tx.colorSpace = THREE.SRGBColorSpace;
   sharedTex = tx;
   const canImg = (typeof wx !== 'undefined' && wx && typeof wx.createImage === 'function') || typeof Image !== 'undefined';
   if (canImg) {
     loadImage(atlasUrl, im => {
+      sharedImg = im;
       tx.image = im;
       tx.needsUpdate = true;
+      ATLAS_VERSION++;
     }, e => console.warn('[icon_atlas]', e));
   }
   return tx;
+}
+
+/** Draw a crisp nearest-neighbor 2D icon directly onto any 2D UI panel canvas (`刀客·秘传`, `孙婆婆·悟性牌阵`, `古窑锻坊·铁炉`). */
+export function drawAtlasIcon2D(
+  g: CanvasRenderingContext2D,
+  keyOrId: string | null | undefined,
+  cx: number,
+  cy: number,
+  sizePx: number,
+): boolean {
+  ensureAtlasLoaded();
+  const cell = resolveAtlasCell(keyOrId);
+  if (cell == null || !sharedImg) return false;
+  const col = cell % ATLAS_COLS;
+  const row = Math.floor(cell / ATLAS_COLS);
+  const cellW = Math.floor((sharedImg.width || ATLAS_COLS * ATLAS_CELL_PX) / ATLAS_COLS);
+  const cellH = Math.floor((sharedImg.height || ATLAS_ROWS * ATLAS_CELL_PX) / ATLAS_ROWS);
+  const sx = col * cellW;
+  const sy = row * cellH;
+  const sz = Math.max(8, Math.round(sizePx));
+  const dx = Math.round(cx - sz / 2);
+  const dy = Math.round(cy - sz / 2);
+  const prevSmooth = g.imageSmoothingEnabled;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(sharedImg, sx, sy, cellW, cellH, dx, dy, sz, sz);
+  g.imageSmoothingEnabled = prevSmooth;
+  return true;
 }
 
 const cellGeoCache = new Map<string, THREE.BufferGeometry>();
@@ -94,16 +149,14 @@ function getCellGeo(cell: number, span = 1.0): THREE.BufferGeometry {
   if (hit) return hit;
   const col = cell % ATLAS_COLS;
   const row = Math.floor(cell / ATLAS_COLS);
-  const padU = 0.5 / (ATLAS_COLS * 96);
-  const padV = 0.5 / (ATLAS_ROWS * 96);
+  const padU = 0.25 / (ATLAS_COLS * ATLAS_CELL_PX);
+  const padV = 0.25 / (ATLAS_ROWS * ATLAS_CELL_PX);
   const u0 = col / ATLAS_COLS + padU;
   const u1 = (col + 1) / ATLAS_COLS - padU;
-  // Three.js UV v=1 is top of image, row=0 is top row
   const v1 = 1 - row / ATLAS_ROWS - padV;
   const v0 = 1 - (row + 1) / ATLAS_ROWS + padV;
   const geo = new THREE.PlaneGeometry(span, span);
   const uv = geo.attributes.uv as THREE.BufferAttribute;
-  // PlaneGeometry vertex order: (0: top-left, 1: top-right, 2: bottom-left, 3: bottom-right)
   uv.setXY(0, u0, v1);
   uv.setXY(1, u1, v1);
   uv.setXY(2, u0, v0);
@@ -113,101 +166,108 @@ function getCellGeo(cell: number, span = 1.0): THREE.BufferGeometry {
   return geo;
 }
 
-const SEAL_TINT: Record<string, number> = {
-  extra: 0x5c1820, bleed: 0x5c1820, behead: 0x5c1820, drink: 0x5c1820,
-  bladeWind: 0x664414, spin: 0x664414, twinDraw: 0x664414, burst: 0x664414,
-  decoy: 0x34225e, darts3: 0x34225e, boomerang: 0x34225e, pin: 0x34225e,
-  pierce: 0x184c38, passCut: 0x184c38, rift: 0x184c38, vault: 0x184c38,
-};
-
-function buildBoonBacking(rimHex: number, upgrade: boolean): Model3D {
-  return customIcon3D(`atlas_seal:${rimHex.toString(16)}:${upgrade ? 1 : 0}`, set => {
-    // Stepped round-octagonal dark-iron & mineral-rimmed 3D medallion disc (z = -3..-1)
-    for (let y = -11; y <= 11; y++) {
-      const ay = Math.abs(y);
-      const hw = ay <= 4 ? 11 : ay <= 7 ? 10 : ay <= 9 ? 8 : 5;
-      box(set, -hw, y, -3, hw, y, -2, 0x15161e);
-      box(set, -hw, y, -1, -hw + 1, y, -1, rimHex, 0.25);
-      box(set, hw - 1, y, -1, hw, y, -1, rimHex, 0.18);
-    }
-    box(set, -5, 11, -1, 5, 11, -1, rimHex, 0.3);
-    box(set, -5, -11, -1, 5, -11, -1, 0x262836);
-    if (upgrade) {
-      // 3D burnished-gold 4-step upward upgrade chevron (`▲`) hovering proud at top-right!
-      const ox = 9, oy = 9;
-      box(set, ox - 3, oy - 2, 1, ox + 3, oy - 2, 2, 0xb87c1e, 0.55);
-      box(set, ox - 3, oy - 1, 1, ox + 3, oy - 1, 3, 0xe8b442, 0.82);
-      box(set, ox - 2, oy,     1, ox + 2, oy,     3, 0xf6cf5c, 0.90);
-      box(set, ox - 1, oy + 1, 1, ox + 1, oy + 1, 3, 0xffe684, 0.96);
-      box(set, ox,     oy + 2, 2, ox,     oy + 2, 3, 0xfff8c8, 1.0);
-    }
-  });
+let upBadgeTex: THREE.DataTexture | null = null;
+let upBadgeGeo: THREE.BufferGeometry | null = null;
+function getUpgradeBadgeAssets() {
+  if (!upBadgeTex) {
+    const rgba = new Uint8Array(16 * 16 * 4);
+    // Crisp 2D pixel burnished-gold rank-up chevron (`▲`) with 1px #08070c outline (zero offscreen canvas!)
+    const rows = [
+      '.......##.......',
+      '......#oo#......',
+      '.....#oooo#.....',
+      '....#oo++oo#....',
+      '...#oo++++oo#...',
+      '..#oo++##++oo#..',
+      '.#oo++#..#++oo#.',
+      '#oo++#....#++oo#',
+      '#ooo#..##..#ooo#',
+      '.###..#oo#..###.',
+      '.....#oooo#.....',
+      '....#oo++oo#....',
+      '...#oooooooo#...',
+      '....########....',
+    ];
+    rows.forEach((r, y) => {
+      for (let x = 0; x < r.length; x++) {
+        const ch = r[x];
+        if (ch === '.') continue;
+        // Flip Y so row 0 sits at top of the UV plane
+        const py = 15 - (y + 1);
+        const idx = (py * 16 + x) * 4;
+        if (ch === '#') { rgba[idx] = 8; rgba[idx + 1] = 7; rgba[idx + 2] = 12; rgba[idx + 3] = 255; }
+        else if (ch === '+') { rgba[idx] = 255; rgba[idx + 1] = 248; rgba[idx + 2] = 196; rgba[idx + 3] = 255; }
+        else { rgba[idx] = 240; rgba[idx + 1] = 190; rgba[idx + 2] = 72; rgba[idx + 3] = 255; }
+      }
+    });
+    const tx = new THREE.DataTexture(rgba, 16, 16, THREE.RGBAFormat);
+    tx.magFilter = THREE.NearestFilter;
+    tx.minFilter = THREE.NearestFilter;
+    tx.generateMipmaps = false;
+    tx.colorSpace = THREE.SRGBColorSpace;
+    tx.needsUpdate = true;
+    upBadgeTex = tx;
+  }
+  if (!upBadgeGeo) upBadgeGeo = new THREE.PlaneGeometry(0.32, 0.32);
+  return { tex: upBadgeTex, geo: upBadgeGeo };
 }
 
-export class AtlasIcon3D extends Model3D {
+export class AtlasIcon2D extends Model3D {
   private faceMat: THREE.MeshBasicMaterial;
-  private shadowMat: THREE.MeshBasicMaterial;
-  private backing: Model3D | null = null;
+  private upMat: THREE.MeshBasicMaterial | null = null;
   private curDim = 0;
   private curGlow = 1;
   private curOpacity = 1;
 
-  constructor(
-    kind: string,
-    cell: number,
-    mode: 'boon' | 'move' | 'relic',
-    opts: { rimHex?: number; upgrade?: boolean } = {},
-  ) {
+  constructor(kind: string, cell: number, upgrade = false) {
     super(kind);
-    const tex = getAtlasTex();
-    const span = mode === 'boon' ? 0.94 : 1.02;
-    const geo = getCellGeo(cell, span);
+    this.userData.noTilt = true;
+    this.userData.flat2D = true;
 
-    if (mode === 'boon') {
-      const b = buildBoonBacking(opts.rimHex ?? 0x4c5268, !!opts.upgrade);
-      this.backing = b;
-      this.pivot.add(b.pivot);
-    }
-
-    // Subtle 3D relief depth shadow layer behind the front icon plane for crisp parallax when tilting!
-    this.shadowMat = new THREE.MeshBasicMaterial({
-      map: tex,
-      color: 0x06060a,
-      transparent: true,
-      alphaTest: 0.08,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const shadow = new THREE.Mesh(geo, this.shadowMat);
-    shadow.position.set(0.012, -0.014, mode === 'boon' ? 0.032 : -0.025);
-    this.pivot.add(shadow);
+    const tex = ensureAtlasLoaded();
+    const geo = getCellGeo(cell, 1.0);
 
     this.faceMat = new THREE.MeshBasicMaterial({
       map: tex,
       color: 0xffffff,
       transparent: true,
       alphaTest: 0.06,
+      depthTest: false,
       depthWrite: false,
       toneMapped: false,
     });
     const face = new THREE.Mesh(geo, this.faceMat);
-    face.position.set(0, 0, mode === 'boon' ? 0.062 : 0.028);
+    face.position.set(0, 0, 0.06);
     this.pivot.add(face);
 
-    this.size = [1, 1, mode === 'boon' ? 0.24 : 0.14];
+    if (upgrade) {
+      const { tex: uTex, geo: uGeo } = getUpgradeBadgeAssets();
+      this.upMat = new THREE.MeshBasicMaterial({
+        map: uTex,
+        color: 0xffffff,
+        transparent: true,
+        alphaTest: 0.06,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const upMesh = new THREE.Mesh(uGeo, this.upMat);
+      upMesh.position.set(0.35, 0.35, 0.075);
+      this.pivot.add(upMesh);
+    }
+
+    this.size = [1, 1, 0.06];
   }
 
   private syncFace() {
     const lk = 1 - 0.58 * this.curDim;
-    const boost = 0.94 + 0.08 * Math.min(1.6, this.curGlow);
-    const v = Math.max(0.22, Math.min(1.12, lk * boost));
+    const boost = 0.96 + 0.04 * Math.min(1.4, this.curGlow);
+    const v = Math.max(0.24, Math.min(1.04, lk * boost));
     this.faceMat.color.setRGB(v, v, v * (1 + 0.05 * this.curDim));
     this.faceMat.opacity = this.curOpacity;
-    this.shadowMat.opacity = this.curOpacity * 0.78;
-    if (this.backing) {
-      this.backing.setDim(this.curDim);
-      this.backing.setGlow(this.curGlow);
-      this.backing.setOpacity(this.curOpacity);
+    if (this.upMat) {
+      this.upMat.color.setScalar(v);
+      this.upMat.opacity = this.curOpacity;
     }
   }
 
@@ -229,15 +289,15 @@ export class AtlasIcon3D extends Model3D {
     super.setOpacity(o);
   }
 
-  override idle(time: number, amp = 0.018, yaw = 0.16): void {
-    // Keep yaw tasteful (<= 0.18 rad) so the 3D relief face stays crisp and front-facing while showing tactile parallax!
-    super.idle(time, amp, Math.min(0.18, yaw));
+  override idle(_time: number, _amp = 0, _yaw = 0): void {
+    // 2D icons never wobble or rotate in 3D — keep pixel grid 100% orthogonal & razor-sharp!
+    this.pivot.position.set(0, 0, 0);
+    this.pivot.rotation.set(0, 0, 0);
   }
 
   override dispose(): void {
     this.faceMat.dispose();
-    this.shadowMat.dispose();
-    this.backing?.dispose();
+    this.upMat?.dispose();
     super.dispose();
   }
 }
@@ -245,20 +305,17 @@ export class AtlasIcon3D extends Model3D {
 export function boonAtlasIcon3D(id: string, upgrade = false): Model3D | null {
   const cell = BOON_ATLAS_CELL[id];
   if (cell == null) return null;
-  return new AtlasIcon3D(`boon:${id}${upgrade ? ':up' : ''}`, cell, 'boon', {
-    rimHex: SEAL_TINT[id] ?? 0x4c5268,
-    upgrade,
-  });
+  return new AtlasIcon2D(`boon:${id}${upgrade ? ':up' : ''}`, cell, upgrade);
 }
 
 export function moveAtlasIcon3D(id: string): Model3D | null {
   const cell = MOVE_ATLAS_CELL[id];
   if (cell == null) return null;
-  return new AtlasIcon3D(`move:${id}`, cell, 'move');
+  return new AtlasIcon2D(`move:${id}`, cell, false);
 }
 
 export function relicAtlasIcon3D(key: string): Model3D | null {
   const cell = RELIC_ATLAS_CELL[key];
   if (cell == null) return null;
-  return new AtlasIcon3D(`relic:${key}`, cell, 'relic');
+  return new AtlasIcon2D(`relic:${key}`, cell, false);
 }

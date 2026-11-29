@@ -2,7 +2,7 @@
 // 用于全游戏场景头顶名牌、最近交互高亮牌、摊位货签、出口高札浮签、防遮挡秘藏浮标，以及选卡/据点界面的顶栏抬头、实体货币牌、页签与信物详情栏。
 import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
-import { makeCanvas } from '../../platform/index';
+import { loadImage, makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
 import { icon as drawPixIcon } from '../v2/overlay';
 import { bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
@@ -10,6 +10,7 @@ import { PAD, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H,
 import { language, t as localize } from './i18n';
 import { uiScale, uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { SKIN } from './skin';
+import { ATLAS_VERSION, drawAtlasIcon2D } from './atlasIcon3d';
 
 export type MiniIcon =
   | 'coin' | 'iron' | 'herb' | 'chest' | 'mythic' | 'scroll' | 'heal'
@@ -616,6 +617,7 @@ export interface WorkbenchSpec {
   h: number;
   theme: 'forge' | 'medic';
   layoutStyle?: 'altar' | 'weapon' | 'forge';
+  iconKey?: string;
   title: string;
   sub?: string;
   trait?: string;
@@ -685,7 +687,7 @@ export class UiPlatePool {
     const H = Math.max(4, Math.ceil(h));
     let c = s.canvas;
     if (!c) {
-      c = s.canvas = makeCanvas(W, H) as HTMLCanvasElement;
+      c = s.canvas = markPersistentCanvas(makeCanvas(W, H) as HTMLCanvasElement);
     } else if (c.width !== W || c.height !== H) {
       if (s.tex) { s.tex.dispose(); s.tex = null; }
       c.width = W;
@@ -1455,7 +1457,7 @@ export class UiPlatePool {
     const statSig = spec.stats.map(r => `${r.icon ?? ''}:${localize(r.label)}:${localize(r.before)}>${r.after ? localize(r.after) : ''}:${r.highlight ? 1 : 0}`).join('|');
     const costSig = spec.btnCost ? `${spec.btnCost.cur}:${spec.btnCost.have ?? ''}/${spec.btnCost.amount}` : '';
     const subCostSig = spec.subBtnCost ? `${spec.subBtnCost.cur}:${spec.subBtnCost.have ?? ''}/${spec.subBtnCost.amount}` : '';
-    const pKey = `wb5|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(3)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `wb6|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${spec.iconKey ?? ''}|av${ATLAS_VERSION}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(3)}|${dpr}|${language}|${BODY_FONT.version}`;
 
     const b = Math.max(1, Math.round(dpr));
     const W = Math.max(40, Math.round(spec.w * dpr));
@@ -1463,23 +1465,25 @@ export class UiPlatePool {
 
     const bayX = 0, bayW = W;
     const bayY = 0;
-    const bayH = Math.round(H * (style === 'weapon' ? 0.60 : style === 'altar' ? 0.40 : 0.42));
-    const textX = Math.round((style === 'altar' ? 28 : 10) * kk * dpr);
-    const textW = W - textX - Math.round((style === 'altar' ? 16 : 10) * kk * dpr);
+    const bayH = style === 'weapon' ? Math.round(H * 0.60) : 0;
+    const padX = style === 'weapon' ? Math.round(10 * kk * dpr) : Math.round((style === 'altar' ? 24 : 28) * kk * dpr);
+    const textX = padX;
+    const textW = W - padX * 2;
+    const padBot = style === 'weapon' ? Math.round(6 * kk * dpr) : Math.round(18 * kk * dpr);
 
     // Compute exact button rectangles in device px (generous touch height floor >= 28px CSS on mobile)
     let btn1Dev: { x: number; y: number; w: number; h: number } | null = null;
     let btn2Dev: { x: number; y: number; w: number; h: number } | null = null;
     if (style === 'altar') {
-      const bh = Math.max(Math.round(26 * dpr), Math.round(45 * kk * dpr));
+      const bh = Math.max(Math.round(26 * dpr), Math.round(46 * kk * dpr));
       const gap = Math.max(Math.round(6 * dpr), Math.round(12 * kk * dpr));
-      const b2Y = H - Math.round(6 * kk * dpr) - bh;
+      const b2Y = H - padBot - bh;
       const b1Y = subBtnLbl ? b2Y - gap - bh : b2Y;
       btn1Dev = { x: textX, y: b1Y, w: textW, h: bh };
       if (subBtnLbl) btn2Dev = { x: textX, y: b2Y, w: textW, h: bh };
     } else if (style === 'weapon') {
       const bh = Math.max(Math.round(26 * dpr), Math.round(42 * kk * dpr));
-      const by = H - Math.round(6 * kk * dpr) - bh;
+      const by = H - padBot - bh;
       const b2W = subBtnLbl ? Math.round(Math.min(284 * kk * dpr, textW * 0.40)) : 0;
       const b2X = textX + textW - b2W;
       const b1W = Math.round(Math.min(184 * kk * dpr, textW * 0.26));
@@ -1487,8 +1491,8 @@ export class UiPlatePool {
       btn1Dev = { x: b1X, y: by, w: b1W, h: bh };
       if (subBtnLbl) btn2Dev = { x: b2X, y: by, w: b2W, h: bh };
     } else {
-      const bh = Math.max(Math.round(26 * dpr), Math.round(45 * kk * dpr));
-      const by = H - Math.round(6 * kk * dpr) - bh;
+      const bh = Math.max(Math.round(26 * dpr), Math.round(46 * kk * dpr));
+      const by = H - padBot - bh;
       btn1Dev = { x: textX, y: by, w: textW, h: bh };
     }
 
@@ -1496,41 +1500,57 @@ export class UiPlatePool {
       s.key = pKey;
       const { c, g } = this.acquireCanvas(s, W, H);
 
-      const backTop = Math.max(0, bayH - Math.round(12 * kk * dpr));
-      g.fillStyle = 'rgba(8, 8, 13, 0.58)';
-      g.fillRect(0, backTop + Math.round(12 * kk * dpr), W, H - (backTop + Math.round(12 * kk * dpr)));
+      const rankNames = ['未入门', '一阶', '二阶', '三阶'];
+      const pipSz = Math.max(Math.round(6 * dpr), Math.round(11 * kk * dpr)), pipGap = Math.max(Math.round(3 * dpr), Math.round(7 * kk * dpr));
+      const rkPx = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
+      const titlePx = Math.max(Math.round(14 * dpr), Math.round(28 * kk * dpr));
+      const tH = Math.ceil(titlePx * 1.15);
+      const safeFloorY = btn1Dev ? btn1Dev.y - Math.round(10 * kk * dpr) : H;
 
-      const cr = Math.max(Math.round(8 * dpr), Math.round(15 * kk * dpr));
-      g.fillStyle = '#aa8c58';
-      for (const [cx, cy, sx, sy] of [
-        [bayX, bayY, 1, 1],
-        [bayX + bayW, bayY, -1, 1],
-        [bayX, bayY + bayH, 1, -1],
-        [bayX + bayW, bayY + bayH, -1, -1],
-      ]) {
-        g.fillRect(sx > 0 ? cx : cx - cr, sy > 0 ? cy : cy - b, cr, b);
-        g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
-        if (style === 'weapon' || style === 'forge') {
+      if (style === 'weapon') {
+        // ── 3D Weapon Showcase Bay (only kept for 人物 & 武器!) + 360° Drag Hint ──
+        const backTop = Math.max(0, bayH - Math.round(12 * kk * dpr));
+        g.fillStyle = 'rgba(8, 8, 13, 0.58)';
+        g.fillRect(0, backTop + Math.round(12 * kk * dpr), W, H - (backTop + Math.round(12 * kk * dpr)));
+
+        const cr = Math.max(Math.round(8 * dpr), Math.round(15 * kk * dpr));
+        g.fillStyle = '#aa8c58';
+        for (const [cx, cy, sx, sy] of [
+          [bayX, bayY, 1, 1],
+          [bayX + bayW, bayY, -1, 1],
+          [bayX, bayY + bayH, 1, -1],
+          [bayX + bayW, bayY + bayH, -1, -1],
+        ]) {
+          g.fillRect(sx > 0 ? cx : cx - cr, sy > 0 ? cy : cy - b, cr, b);
+          g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
           const inP = Math.max(2, Math.round(4 * kk * dpr)), cr2 = Math.max(3, Math.round(6 * kk * dpr));
           g.fillRect(sx > 0 ? cx + inP : cx - inP - cr2, sy > 0 ? cy + inP : cy - inP - b, cr2, b);
           g.fillRect(sx > 0 ? cx + inP : cx - inP - b, sy > 0 ? cy + inP : cy - inP - cr2, b, cr2);
         }
-      }
 
-      let curY = bayY + bayH + Math.round((style === 'weapon' ? 20 : 8) * kk * dpr);
-      const titlePx = Math.max(Math.round(14 * dpr), Math.round(28 * kk * dpr));
-      const tH = Math.ceil(titlePx * 1.15);
-      bodyText(g, title, textX, curY, titlePx, '#f7f0e2', 'left', '#07060a');
+        // Subtle ◄ 拖拽旋转 ► prompt at bottom of the 3D weapon showcase bay
+        {
+          const dragY = bayY + bayH - Math.round(16 * kk * dpr);
+          const dragCx = Math.round(bayX + bayW / 2);
+          const dragTxt = localize('拖拽旋转');
+          const dp = Math.max(Math.round(9.5 * dpr), Math.round(14.5 * kk * dpr));
+          const tw = Math.ceil(bodyW(dragTxt, dp));
+          bodyText(g, dragTxt, dragCx, Math.round(dragY - dp * 0.55), dp, '#cfc5b2', 'center', '#07060a');
+          const au = Math.max(1, Math.round(1.5 * kk * dpr));
+          g.fillStyle = '#d4c094';
+          const lx = dragCx - Math.round(tw / 2) - Math.round(13 * kk * dpr);
+          const rx = dragCx + Math.round(tw / 2) + Math.round(13 * kk * dpr);
+          for (let k = 0; k < 4; k++) {
+            g.fillRect(lx + k * au, dragY - k * au, au, (k * 2 + 1) * au);
+            g.fillRect(rx - k * au, dragY - k * au, au, (k * 2 + 1) * au);
+          }
+        }
 
-      const rankNames = ['未入门', '一阶', '二阶', '三阶'];
-      const pipSz = Math.max(Math.round(6 * dpr), Math.round(11 * kk * dpr)), pipGap = Math.max(Math.round(3 * dpr), Math.round(7 * kk * dpr));
-      const rkPx = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
-      if (spec.maxLv > 0) {
-        const rkTxt = spec.lv > 0
-          ? localize(rankNames[Math.min(3, spec.lv)] ?? `${spec.lv}阶`)
-          : localize(style === 'weapon' ? '未淬炼' : style === 'forge' ? '未锻造' : '未参悟');
-        const pipsY = Math.round(curY + (tH - pipSz) / 2);
-        if (style === 'weapon') {
+        let curY = bayY + bayH + Math.round(20 * kk * dpr);
+        bodyText(g, title, textX, curY, titlePx, '#f7f0e2', 'left', '#07060a');
+        if (spec.maxLv > 0) {
+          const rkTxt = spec.lv > 0 ? localize(rankNames[Math.min(3, spec.lv)] ?? `${spec.lv}阶`) : localize('未淬炼');
+          const pipsY = Math.round(curY + (tH - pipSz) / 2);
           let px = textX + Math.ceil(bodyW(title, titlePx)) + Math.round(20 * kk * dpr);
           for (let i = 0; i < spec.maxLv; i++) {
             const lit = i < spec.lv;
@@ -1546,66 +1566,9 @@ export class UiPlatePool {
             px += pipSz + pipGap;
           }
           bodyText(g, rkTxt, px + Math.round(8 * kk * dpr), Math.round(curY + (tH - rkPx * 1.08) / 2), rkPx, '#d8ceba', 'left', '#07060a');
-        } else {
-          const rkW = Math.ceil(bodyW(rkTxt, rkPx));
-          const rxEnd = textX + textW;
-          bodyText(g, rkTxt, rxEnd, Math.round(curY + (tH - rkPx * 1.08) / 2), rkPx, '#d8ceba', 'right', '#07060a');
-          let px = rxEnd - rkW - Math.round(12 * kk * dpr) - pipSz;
-          for (let i = spec.maxLv - 1; i >= 0; i--) {
-            const lit = i < spec.lv;
-            if (lit) {
-              g.fillStyle = spec.theme === 'medic' ? '#a8e0b8' : '#eec86a';
-              g.fillRect(px, pipsY, pipSz, pipSz);
-            } else {
-              g.fillStyle = '#807a72';
-              g.fillRect(px, pipsY, pipSz, b); g.fillRect(px, pipsY + pipSz - b, pipSz, b);
-              g.fillRect(px, pipsY, b, pipSz); g.fillRect(px + pipSz - b, pipsY, b, pipSz);
-            }
-            px -= pipSz + pipGap;
-          }
         }
-      }
-      curY += tH + Math.round((style === 'weapon' ? 10 : 7) * kk * dpr);
+        curY += tH + Math.round(10 * kk * dpr);
 
-      const safeFloorY = btn1Dev ? btn1Dev.y - Math.round(6 * kk * dpr) : H;
-
-      if (style === 'altar') {
-        const subPx = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
-        if (spec.graspCost != null && spec.graspCost > 0) {
-          const gLbl = localize('占用悟性');
-          bodyText(g, gLbl, textX, curY, subPx, '#d2c8b8', 'left', '#07060a');
-          const dcx = textX + Math.ceil(bodyW(gLbl, subPx)) + Math.round(16 * kk * dpr);
-          const dcy = Math.round(curY + subPx * 0.56);
-          const r = Math.max(3, Math.round(6 * kk * dpr));
-          g.fillStyle = '#aae0ba';
-          for (let dy = -r; dy <= r; dy++) { const sp = r - Math.abs(dy); g.fillRect(dcx - sp, dcy + dy, sp * 2 + 1, 1); }
-          bodyText(g, String(spec.graspCost), dcx + r + Math.round(7 * kk * dpr), curY, subPx, '#f6efe0', 'left', '#07060a');
-        } else if (sub) {
-          bodyText(g, sub, textX, curY, subPx, '#d2c8b8', 'left', '#07060a');
-        }
-        curY += Math.ceil(subPx * 1.32) + Math.round(6 * kk * dpr);
-        g.fillStyle = 'rgba(128, 104, 72, 0.72)';
-        g.fillRect(textX, curY, textW, b);
-        curY += Math.round(10 * kk * dpr);
-        if (trait && curY + Math.round(12 * dpr) <= safeFloorY) {
-          let tp = Math.max(Math.round(11.5 * dpr), Math.round(20 * kk * dpr));
-          while (tp > Math.round(10 * dpr) && richLine(null, trait, 0, 0, tp, '#f2ead8', '#fff6d0', true, true) > textW) tp--;
-          richLine(g, trait, textX, curY, tp, '#f2ead8', '#fff6d0', true, true);
-          curY += Math.ceil(tp * 1.40);
-        }
-        if (note && curY + Math.round(11 * dpr) <= safeFloorY) {
-          const np = Math.max(Math.round(10.5 * dpr), Math.round(17.5 * kk * dpr));
-          const arrowIdx = note.indexOf('→');
-          if (arrowIdx > 0) {
-            const leftPart = note.slice(0, arrowIdx + 1) + ' ';
-            const rightPart = note.slice(arrowIdx + 1).trim();
-            bodyText(g, leftPart, textX, curY, np, '#b8c4bc', 'left', '#07060a');
-            bodyText(g, rightPart, textX + bodyW(leftPart, np), curY, np, '#90f0b8', 'left', '#07060a');
-          } else {
-            bodyText(g, note, textX, curY, np, '#b8c4bc', 'left', '#07060a');
-          }
-        }
-      } else if (style === 'weapon') {
         if (trait) {
           let tp = Math.max(Math.round(11.5 * dpr), Math.round(20 * kk * dpr));
           while (tp > Math.round(10 * dpr) && richLine(null, trait, 0, 0, tp, '#f0e8d6', '#fff6c8', true, true) > textW) tp--;
@@ -1637,35 +1600,189 @@ export class UiPlatePool {
           }
         }
       } else {
-        if (sub) {
-          let sp = Math.max(Math.round(11 * dpr), Math.round(18 * kk * dpr));
-          while (sp > Math.round(10 * dpr) && richLine(null, sub, 0, 0, sp, '#ddd4c4', '#ffeaad', true, true) > textW) sp--;
-          richLine(g, sub, textX, curY, sp, '#ddd4c4', '#ffeaad', true, true);
-          curY += Math.ceil(sp * 1.35) + Math.round(6 * kk * dpr);
+        // ── Pure 2D Dark-Wuxia Scroll Detail Panel (`altar` 孙婆婆悟性牌阵 & `forge` 古窑铁炉 — zero 3D icon surveillance bay!) ──
+        const isAltar = style === 'altar';
+        g.fillStyle = isAltar ? 'rgba(9, 12, 14, 0.88)' : 'rgba(12, 10, 15, 0.88)';
+        g.fillRect(0, 0, W, H);
+        const washH = Math.round(138 * kk * dpr);
+        const hg = g.createLinearGradient(0, 0, 0, washH);
+        hg.addColorStop(0, isAltar ? 'rgba(72, 152, 108, 0.15)' : 'rgba(182, 134, 62, 0.15)');
+        hg.addColorStop(1, 'rgba(10, 10, 14, 0)');
+        g.fillStyle = hg;
+        g.fillRect(b, b, W - b * 2, washH);
+
+        g.fillStyle = isAltar ? 'rgba(126, 178, 146, 0.42)' : 'rgba(170, 140, 88, 0.46)';
+        g.fillRect(0, 0, W, b); g.fillRect(0, H - b, W, b);
+        g.fillRect(0, 0, b, H); g.fillRect(W - b, 0, b, H);
+
+        const cr = Math.max(Math.round(8 * dpr), Math.round(15 * kk * dpr));
+        g.fillStyle = isAltar ? '#8ec8a6' : '#c8a25e';
+        for (const [cx, cy, sx, sy] of [
+          [0, 0, 1, 1],
+          [W, 0, -1, 1],
+          [0, H, 1, -1],
+          [W, H, -1, -1],
+        ]) {
+          g.fillRect(sx > 0 ? cx : cx - cr, sy > 0 ? cy : cy - b, cr, b);
+          g.fillRect(sx > 0 ? cx : cx - b, sy > 0 ? cy : cy - cr, b, cr);
+          const inP = Math.max(2, Math.round(4 * kk * dpr)), cr2 = Math.max(3, Math.round(6 * kk * dpr));
+          g.fillRect(sx > 0 ? cx + inP : cx - inP - cr2, sy > 0 ? cy + inP : cy - inP - b, cr2, b);
+          g.fillRect(sx > 0 ? cx + inP : cx - inP - b, sy > 0 ? cy + inP : cy - inP - cr2, b, cr2);
         }
-        g.fillStyle = 'rgba(128, 104, 72, 0.72)';
-        g.fillRect(textX, curY, textW, b);
-        curY += Math.round(10 * kk * dpr);
-        const rowH = Math.max(Math.round(22 * dpr), Math.round(36 * kk * dpr));
-        const vp = Math.max(Math.round(11 * dpr), Math.round(18.5 * kk * dpr));
-        for (const r of spec.stats.slice(0, 2)) {
-          if (curY + rowH > safeFloorY) break;
-          const mid = Math.round(curY + rowH / 2);
-          const lTxt = localize(r.label), bTxt = localize(r.before), aTxt = r.after ? localize(r.after) : '';
-          bodyText(g, lTxt, textX, Math.round(mid - vp * 0.56), vp, '#e6ded0', 'left', '#07060a');
-          const rxEnd = textX + textW;
-          if (aTxt) {
-            const ar = '  →  ';
-            const aW = bodyW(aTxt, vp), arW = bodyW(ar, vp);
-            bodyText(g, aTxt, rxEnd, Math.round(mid - vp * 0.56), vp, '#90f0b8', 'right', '#07060a');
-            bodyText(g, ar, rxEnd - aW, Math.round(mid - vp * 0.56), vp, '#b0a696', 'right', '#07060a');
-            bodyText(g, bTxt, rxEnd - aW - arW, Math.round(mid - vp * 0.56), vp, '#d4cab8', 'right', '#07060a');
-          } else {
-            bodyText(g, bTxt, rxEnd, Math.round(mid - vp * 0.56), vp, '#f6ece0', 'right', '#07060a');
+
+        // 2D Header Row: Left Art-Matched 2D Emblem Frame + Right Title / Rank Pips / Subtitle
+        const padTop = Math.round(24 * kk * dpr);
+        const icoBox = Math.max(Math.round(44 * dpr), Math.round((isAltar ? 88 : 92) * kk * dpr));
+        const icoX = textX, icoY = padTop;
+        g.fillStyle = 'rgba(6, 7, 11, 0.95)';
+        g.fillRect(icoX, icoY, icoBox, icoBox);
+        const rg = g.createRadialGradient(icoX + icoBox / 2, icoY + icoBox / 2, icoBox * 0.08, icoX + icoBox / 2, icoY + icoBox / 2, icoBox * 0.56);
+        rg.addColorStop(0, isAltar ? 'rgba(116, 224, 160, 0.24)' : 'rgba(232, 184, 88, 0.24)');
+        rg.addColorStop(1, 'rgba(8, 8, 12, 0)');
+        g.fillStyle = rg;
+        g.fillRect(icoX + b, icoY + b, icoBox - b * 2, icoBox - b * 2);
+        g.fillStyle = isAltar ? '#84caa0' : '#cfa65c';
+        g.fillRect(icoX, icoY, icoBox, b); g.fillRect(icoX, icoY + icoBox - b, icoBox, b);
+        g.fillRect(icoX, icoY, b, icoBox); g.fillRect(icoX + icoBox - b, icoY, b, icoBox);
+        if (spec.iconKey) {
+          drawAtlasIcon2D(g, spec.iconKey, icoX + icoBox / 2, icoY + icoBox / 2, Math.round(icoBox * 0.84));
+        }
+
+        const hdrX = icoX + icoBox + Math.round(20 * kk * dpr);
+        const rxEnd = textX + textW;
+        const hdrAvailW = Math.max(60, rxEnd - hdrX);
+        const subPx = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
+        const sH = Math.ceil(subPx * 1.18);
+        const hdrGap = Math.round(8 * kk * dpr);
+        const row1Y = Math.max(icoY, Math.round(icoY + (icoBox - (tH + hdrGap + sH)) / 2));
+        const row2Y = row1Y + tH + hdrGap;
+
+        bodyText(g, title, hdrX, row1Y, titlePx, '#f7f0e2', 'left', '#07060a');
+        if (spec.maxLv > 0) {
+          const rkTxt = spec.lv > 0
+            ? localize(rankNames[Math.min(3, spec.lv)] ?? `${spec.lv}阶`)
+            : localize(isAltar ? '未参悟' : '未锻造');
+          const rkW = Math.ceil(bodyW(rkTxt, rkPx));
+          const pipsY = Math.round(row1Y + (tH - pipSz) / 2);
+          bodyText(g, rkTxt, rxEnd, Math.round(row1Y + (tH - rkPx * 1.08) / 2), rkPx, '#d8ceba', 'right', '#07060a');
+          let px = rxEnd - rkW - Math.round(12 * kk * dpr) - pipSz;
+          for (let i = spec.maxLv - 1; i >= 0; i--) {
+            const lit = i < spec.lv;
+            if (lit) {
+              g.fillStyle = isAltar ? '#a8e0b8' : '#eec86a';
+              g.fillRect(px, pipsY, pipSz, pipSz);
+            } else {
+              g.fillStyle = '#807a72';
+              g.fillRect(px, pipsY, pipSz, b); g.fillRect(px, pipsY + pipSz - b, pipSz, b);
+              g.fillRect(px, pipsY, b, pipSz); g.fillRect(px + pipSz - b, pipsY, b, pipSz);
+            }
+            px -= pipSz + pipGap;
           }
-          curY += rowH + Math.round(3 * kk * dpr);
-          g.fillStyle = 'rgba(116, 96, 66, 0.38)';
-          g.fillRect(textX, curY - Math.round(2 * kk * dpr), textW, b);
+        }
+
+        if (isAltar) {
+          if (spec.graspCost != null && spec.graspCost > 0) {
+            const gLbl = localize('占用悟性');
+            bodyText(g, gLbl, hdrX, row2Y, subPx, '#d2c8b8', 'left', '#07060a');
+            const dcx = hdrX + Math.ceil(bodyW(gLbl, subPx)) + Math.round(16 * kk * dpr);
+            const dcy = Math.round(row2Y + subPx * 0.56);
+            const r = Math.max(3, Math.round(6 * kk * dpr));
+            g.fillStyle = '#aae0ba';
+            for (let dy = -r; dy <= r; dy++) { const sp = r - Math.abs(dy); g.fillRect(dcx - sp, dcy + dy, sp * 2 + 1, 1); }
+            bodyText(g, String(spec.graspCost), dcx + r + Math.round(7 * kk * dpr), row2Y, subPx, '#f6efe0', 'left', '#07060a');
+          } else if (sub) {
+            let sp = subPx;
+            while (sp > Math.round(9.5 * dpr) && bodyW(sub, sp) > hdrAvailW) sp--;
+            bodyText(g, sub, hdrX, row2Y, sp, '#9ee4ba', 'left', '#07060a');
+          }
+        } else if (sub) {
+          let sp = subPx;
+          while (sp > Math.round(10 * dpr) && richLine(null, sub, 0, 0, sp, '#ddd4c4', '#ffeaad', true, true) > hdrAvailW) sp--;
+          richLine(g, sub, hdrX, row2Y, sp, '#ddd4c4', '#ffeaad', true, true);
+        }
+
+        let curY = icoY + icoBox + Math.round(18 * kk * dpr);
+        g.fillStyle = isAltar ? 'rgba(108, 152, 126, 0.56)' : 'rgba(138, 112, 74, 0.64)';
+        g.fillRect(textX, curY, textW, b);
+        curY += Math.round(18 * kk * dpr);
+
+        if (isAltar) {
+          if (trait && curY + Math.round(14 * dpr) <= safeFloorY) {
+            let tp = Math.max(Math.round(11.5 * dpr), Math.round(21 * kk * dpr));
+            while (tp > Math.round(10 * dpr) && richLine(null, trait, 0, 0, tp, '#f2ead8', '#fff6d0', true, true) > textW) tp--;
+            richLine(g, trait, textX, curY, tp, '#f2ead8', '#fff6d0', true, true);
+            curY += Math.ceil(tp * 1.48) + Math.round(8 * kk * dpr);
+          }
+          // Recessed jade progression bar for spec.stats[0]
+          const st0 = spec.stats[0];
+          const barH = Math.max(Math.round(26 * dpr), Math.round(48 * kk * dpr));
+          if (st0 && curY + barH <= safeFloorY) {
+            g.fillStyle = 'rgba(13, 24, 20, 0.80)';
+            g.fillRect(textX, curY, textW, barH);
+            g.fillStyle = 'rgba(116, 178, 140, 0.44)';
+            g.fillRect(textX, curY, textW, b); g.fillRect(textX, curY + barH - b, textW, b);
+            g.fillRect(textX, curY, b, barH); g.fillRect(textX + textW - b, curY, b, barH);
+            const mid = Math.round(curY + barH / 2);
+            const vp = Math.max(Math.round(11 * dpr), Math.round(19 * kk * dpr));
+            const inPad = Math.round(16 * kk * dpr);
+            const lTxt = localize(st0.label), bTxt = localize(st0.before), aTxt = st0.after ? localize(st0.after) : '';
+            bodyText(g, lTxt, textX + inPad, Math.round(mid - vp * 0.56), vp, '#d8e8de', 'left', '#07060a');
+            const rEdge = rxEnd - inPad;
+            if (aTxt) {
+              const ar = '  →  ';
+              const aW = bodyW(aTxt, vp), arW = bodyW(ar, vp);
+              bodyText(g, aTxt, rEdge, Math.round(mid - vp * 0.56), vp, '#90f0b8', 'right', '#07060a');
+              bodyText(g, ar, rEdge - aW, Math.round(mid - vp * 0.56), vp, '#9cb2a6', 'right', '#07060a');
+              bodyText(g, bTxt, rEdge - aW - arW, Math.round(mid - vp * 0.56), vp, '#d4cab8', 'right', '#07060a');
+            } else {
+              bodyText(g, bTxt, rEdge, Math.round(mid - vp * 0.56), vp, '#9ef2be', 'right', '#07060a');
+            }
+            curY += barH + Math.round(14 * kk * dpr);
+          }
+          if (note && curY + Math.round(12 * dpr) <= safeFloorY) {
+            const np = Math.max(Math.round(10.5 * dpr), Math.round(17.5 * kk * dpr));
+            const arrowIdx = note.indexOf('→');
+            if (arrowIdx > 0) {
+              const leftPart = note.slice(0, arrowIdx + 1) + ' ';
+              const rightPart = note.slice(arrowIdx + 1).trim();
+              bodyText(g, leftPart, textX, curY, np, '#b8c4bc', 'left', '#07060a');
+              bodyText(g, rightPart, textX + bodyW(leftPart, np), curY, np, '#90f0b8', 'left', '#07060a');
+            } else {
+              bodyText(g, note, textX, curY, np, '#b8c4bc', 'left', '#07060a');
+            }
+          }
+        } else {
+          // Forge Iron Upgrades: Recessed bronze-iron stat rows +跨局永久生效 footer note
+          const rowH = Math.max(Math.round(26 * dpr), Math.round(48 * kk * dpr));
+          const vp = Math.max(Math.round(11 * dpr), Math.round(19 * kk * dpr));
+          const inPad = Math.round(16 * kk * dpr);
+          for (const r of spec.stats.slice(0, 3)) {
+            if (curY + rowH > safeFloorY) break;
+            g.fillStyle = 'rgba(18, 15, 22, 0.80)';
+            g.fillRect(textX, curY, textW, rowH);
+            g.fillStyle = 'rgba(148, 120, 78, 0.40)';
+            g.fillRect(textX, curY, textW, b); g.fillRect(textX, curY + rowH - b, textW, b);
+            g.fillRect(textX, curY, b, rowH); g.fillRect(textX + textW - b, curY, b, rowH);
+            const mid = Math.round(curY + rowH / 2);
+            const lTxt = localize(r.label), bTxt = localize(r.before), aTxt = r.after ? localize(r.after) : '';
+            bodyText(g, lTxt, textX + inPad, Math.round(mid - vp * 0.56), vp, '#e8dfd0', 'left', '#07060a');
+            const rEdge = rxEnd - inPad;
+            if (aTxt) {
+              const ar = '  →  ';
+              const aW = bodyW(aTxt, vp), arW = bodyW(ar, vp);
+              bodyText(g, aTxt, rEdge, Math.round(mid - vp * 0.56), vp, '#90f0b8', 'right', '#07060a');
+              bodyText(g, ar, rEdge - aW, Math.round(mid - vp * 0.56), vp, '#b0a696', 'right', '#07060a');
+              bodyText(g, bTxt, rEdge - aW - arW, Math.round(mid - vp * 0.56), vp, '#d4cab8', 'right', '#07060a');
+            } else {
+              bodyText(g, bTxt, rEdge, Math.round(mid - vp * 0.56), vp, '#f6ece0', 'right', '#07060a');
+            }
+            curY += rowH + Math.round(10 * kk * dpr);
+          }
+          const loreTxt = localize('古窑百炼 · 永久跨局生效');
+          const lp = Math.max(Math.round(10 * dpr), Math.round(16.5 * kk * dpr));
+          if (curY + Math.ceil(lp * 1.2) <= safeFloorY) {
+            bodyText(g, loreTxt, textX, curY + Math.round(4 * kk * dpr), lp, '#a89c88', 'left', '#07060a');
+          }
         }
       }
 

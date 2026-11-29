@@ -17,7 +17,7 @@ import { audio } from '../../audio/audio';
 import { GL } from '../engine/world';
 import { GRADE } from '../look/post';
 import { shake } from '../engine/clock';
-import { loadImage, makeCanvas } from '../../platform/index';
+import { loadImage, makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { paintPixelSkipRing } from './timeline';
 import { PAD, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H } from './pad';
 import { drawPixelPlaque } from './uiPlate';
@@ -134,7 +134,7 @@ const EMPHASIS_FLASH = /（[^）]*(?:挑飞|断喉|一送一收|挥刀|斩断|�
  *  synced 1:1 with Dialogue's shown count so a tap reveals the entire line immediately, reusing one CanvasTexture */
 class InkLine {
   private m: THREE.Mesh;
-  private c: HTMLCanvasElement = makeCanvas(64, 32) as HTMLCanvasElement;
+  private c: HTMLCanvasElement = markPersistentCanvas(makeCanvas(64, 32) as HTMLCanvasElement);
   private tex: THREE.CanvasTexture | null = null;
   private texW = 0; private texH = 0;
   private k = 0; private key = ''; private wPx = 0; private hPx = 0;
@@ -245,10 +245,10 @@ export class Dialogue {
   heroHat = true;
   private box: THREE.Mesh; private boxTex: THREE.CanvasTexture | null = null;
   private boxW = 0; private boxH = 0;
-  private canvas: HTMLCanvasElement = makeCanvas(64, 32) as HTMLCanvasElement;
+  private canvas: HTMLCanvasElement = markPersistentCanvas(makeCanvas(64, 32) as HTMLCanvasElement);
   /** act-136: independent raised bronze-iron name plaque seated on top-left or top-right rim of the dialogue box */
   private nameMesh: THREE.Mesh; private nameTex: THREE.CanvasTexture | null = null;
-  private nameCanvas: HTMLCanvasElement = makeCanvas(64, 32) as HTMLCanvasElement;
+  private nameCanvas: HTMLCanvasElement = markPersistentCanvas(makeCanvas(64, 32) as HTMLCanvasElement);
   private nameKey = ''; private nameW = 1; private nameH = 1;
   private sides: Record<'L' | 'R', Side> = {
     L: { mesh: null, who: '', id: '', k: 0, on: 0, aspect: 0.8, ih: 144, pop: 0, jolt: 0, was: false, away: 0 },
@@ -270,7 +270,7 @@ export class Dialogue {
     this.nameMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     this.nameMesh.renderOrder = 62; this.nameMesh.visible = false; L.scene.add(this.nameMesh);
     this.ink = new InkLine(L, ov);
-    this.skipCanvas = makeCanvas(16, 16) as HTMLCanvasElement; this.skipCanvas.width = 16; this.skipCanvas.height = 16;
+    this.skipCanvas = markPersistentCanvas(makeCanvas(16, 16) as HTMLCanvasElement); this.skipCanvas.width = 16; this.skipCanvas.height = 16;
     this.skipTex = new THREE.CanvasTexture(this.skipCanvas);
     this.skipTex.magFilter = this.skipTex.minFilter = THREE.NearestFilter; this.skipTex.generateMipmaps = false; this.skipTex.colorSpace = THREE.SRGBColorSpace;
     this.skipRing = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.skipTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));

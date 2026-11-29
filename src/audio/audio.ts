@@ -1,4 +1,5 @@
 import { OPT } from '../present/engine/perfOpts';
+import { onMiniMemoryWarning } from '../platform/index';
 // Audio: Web Audio graph — sfx bus (random pitch / volume per play, layered cues), music bus with a low-pass that closes at low HP,
 // voice bus that ducks music and sfx, a master limiter. Samples are bundled inline (mp3 → base64) and decoded on first unlock.
 import { setCueHandler, type Cue } from './cues';
@@ -208,11 +209,32 @@ class AudioEngine {
     // and trickle 1 at a time so Android CPUs never register frame-time jank during launch.
     const isMini = typeof GameGlobal !== 'undefined';
     const isSinglePkg = isMini && !!(GameGlobal as { __ubSinglePkg?: boolean }).__ubSinglePkg;
-    const runBg = () => this.loadSamples(isMini).then(() => (o.prefetch && !isSinglePkg ? this.prefetch() : undefined));
+    // On WeChat mini-game, do NOT prefetch every audio subpackage or decode all ~160 SFX upfront (saves ~95 MB PCM + VFS RAM on iOS!).
+    const runBg = () => this.loadSamples(isMini).then(() => (!isMini && o.prefetch && !isSinglePkg ? this.prefetch() : undefined));
     if (isMini) {
-      this.loading = new Promise<void>(res => setTimeout(() => void runBg().then(res), 2500));
+      onMiniMemoryWarning(() => this.purgeIdleMemory());
+      this.loading = new Promise<void>(res => setTimeout(() => void runBg().then(res), 1800));
     } else {
       this.loading = runBg();
+    }
+  }
+  private static readonly CORE_MINI_SFX = /^(ui_tap|ub_draw_1|ub_sheathe_1|ub_sw_light_|ub_sw_heavy_|ub_sw_stab_|ub_hit_light_|ub_hit_heavy_|ub_hit_stab_|ub_dash_|ub_jump_|ub_dart_throw_|ub_dart_hit_|ub_parry_|ub_coins_|ub_hum_)/;
+  private static readonly MAX_MINI_SFX_CACHE = 48;
+  private pruneSfxCache() {
+    if (typeof GameGlobal === 'undefined' || this.buf.size <= AudioEngine.MAX_MINI_SFX_CACHE) return;
+    for (const k of [...this.buf.keys()]) {
+      if (this.buf.size <= AudioEngine.MAX_MINI_SFX_CACHE) break;
+      if (k.startsWith('bgm_') || AudioEngine.CORE_MINI_SFX.test(k) || k === this.musicName || k === this.musicPrev) continue;
+      this.buf.delete(k);
+    }
+  }
+  purgeIdleMemory() {
+    for (const k of [...this.vo.keys()]) {
+      if (k !== this.voUrl && k !== this.loopUrl) this.vo.delete(k);
+    }
+    for (const k of [...this.buf.keys()]) {
+      if (k.startsWith('bgm_') && k !== this.musicName) { this.buf.delete(k); continue; }
+      if (!k.startsWith('bgm_') && !AudioEngine.CORE_MINI_SFX.test(k)) this.buf.delete(k);
     }
   }
   /** the effects (music is decoded on demand — playMusic / warm: six decoded tracks would hold ~250 MB on a phone) */
@@ -221,7 +243,12 @@ class AudioEngine {
     // (11-18 微信小游戏: a sample that won't load is skipped as before, but none loading at all is reported — the phone stayed silent
     // without a word, act-65)
     let failed: unknown = null, tried = 0;
-    const entries = Object.entries(byName).filter(([n]) => !n.startsWith('bgm_') && (!throttled || !n.startsWith('ub_sting_')));
+    const isMini = typeof GameGlobal !== 'undefined';
+    const entries = Object.entries(byName).filter(([n]) =>
+      !n.startsWith('bgm_')
+      && (!throttled || !n.startsWith('ub_sting_'))
+      && (!isMini || AudioEngine.CORE_MINI_SFX.test(n)),
+    );
     const decodeOne = async ([n, url]: [string, string]) => {
       if (this.buf.has(n)) return;
       // (the build inlines each sample as a data: URL; the dev server hands back a plain file URL — fetch that one)
@@ -254,7 +281,7 @@ class AudioEngine {
    *  act-201: LRU-bounded (`MAX_VO_CACHE = 8`) so 240+ voiced clips never accumulate >100 MB of uncompressed Float32 PCM on phones! */
   private vo = new Map<string, Promise<AudioBuffer | null>>(); private voSrc: AudioBufferSourceNode | null = null; private voUrl = ''; private voGen = 0;
   private loopSrc: AudioBufferSourceNode | null = null; private loopG: GainNode | null = null; private loopUrl = ''; private loopGen = 0; private loopBase = 0.55;
-  private static readonly MAX_VO_CACHE = 8;
+  private static readonly MAX_VO_CACHE = typeof GameGlobal !== 'undefined' ? 3 : 8;
   private pruneVoiceCache() {
     if (this.vo.size <= AudioEngine.MAX_VO_CACHE) return;
     for (const k of [...this.vo.keys()]) {
@@ -451,9 +478,24 @@ class AudioEngine {
   /** 11-18: a track decoded ahead (or being decoded) — playMusic takes it from here instead of decoding it a second time */
   private decoding = new Map<string, Promise<AudioBuffer | null>>();
   warm(n: string): Promise<AudioBuffer | null> {
-    const have = this.buf.get(n); if (have) return Promise.resolve(have);
+    const have = this.buf.get(n);
+    if (have) {
+      this.buf.delete(n);
+      this.buf.set(n, have);
+      return Promise.resolve(have);
+    }
     let p = this.decoding.get(n);
-    if (!p) { p = this.decodeName(n).then(b => { this.decoding.delete(n); if (b) this.buf.set(n, b); return b; }); this.decoding.set(n, p); }
+    if (!p) {
+      p = this.decodeName(n).then(b => {
+        this.decoding.delete(n);
+        if (b) {
+          if (!n.startsWith('bgm_')) this.pruneSfxCache();
+          this.buf.set(n, b);
+        }
+        return b;
+      });
+      this.decoding.set(n, p);
+    }
     return p;
   }
   /** 11-18 微信小游戏: the audio subpackages the effects didn't need, one after another (each fetch is only the subpackage's download
@@ -480,6 +522,17 @@ class AudioEngine {
   /** cross-fade to a music track (decoded now if needed; only the playing and the last one stay decoded). Same track: nothing. */
   async playMusic(name: string, fade = 1.6, offset = 0) {
     const ctx = this.ctx; if (!ctx || this.musicWant === name) return; this.musicWant = name; this.stopSting(1.8);
+    // On mini-games (`GameGlobal`), release the old ~44 MB stereo BGM AudioBuffer BEFORE decoding the next track so two
+    // full-length uncompressed Float32 tracks never overlap at ~88 MB right during room-transition scene builds!
+    if (typeof GameGlobal !== 'undefined' && !this.buf.has(name)) {
+      if (this.musicSrc) {
+        const old = this.musicSrc, og = (old as any)._g as GainNode | undefined;
+        this.musicSrc = null;
+        try { old.onended = null; old.stop(); old.disconnect(); og?.disconnect(); old.buffer = null; } catch { /* ended */ }
+      }
+      for (const k of [...this.buf.keys()]) if (k.startsWith('bgm_') && k !== name) this.buf.delete(k);
+      this.musicPrev = '';
+    }
     let b = this.buf.get(name);
     if (!b) { const d = await this.warm(name); if (!d) return; b = d; }
     if (this.musicWant !== name) { if (OPT.singleMusic && this.musicName !== name) this.buf.delete(name); return; }   // asked for another while decoding
