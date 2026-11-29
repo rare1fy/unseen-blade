@@ -10,7 +10,6 @@ import { PAD, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H,
 import { language, t as localize } from './i18n';
 import { uiScale, uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { SKIN } from './skin';
-import { ATLAS_VERSION, drawAtlasIcon2D } from './atlasIcon3d';
 
 export type MiniIcon =
   | 'coin' | 'iron' | 'herb' | 'chest' | 'mythic' | 'scroll' | 'heal'
@@ -1435,11 +1434,12 @@ export class UiPlatePool {
     btnRect: { x: number; y: number; w: number; h: number } | null;
     subBtnRect: { x: number; y: number; w: number; h: number } | null;
     showcase: { x: number; y: number; w: number; h: number };
+    emblem: { x: number; y: number; size: number } | null;
   } {
     const s = this.slot(key, 48);
     if (spec.visible === false || !spec.title) {
       s.mesh.visible = false;
-      return { btnRect: null, subBtnRect: null, showcase: { x: spec.x, y: spec.y, w: 120, h: 80 } };
+      return { btnRect: null, subBtnRect: null, showcase: { x: spec.x, y: spec.y, w: 120, h: 80 }, emblem: null };
     }
     const style = spec.layoutStyle ?? (spec.theme === 'medic' ? 'altar' : 'forge');
     const refW = style === 'altar' ? 550 : 828;
@@ -1457,7 +1457,7 @@ export class UiPlatePool {
     const statSig = spec.stats.map(r => `${r.icon ?? ''}:${localize(r.label)}:${localize(r.before)}>${r.after ? localize(r.after) : ''}:${r.highlight ? 1 : 0}`).join('|');
     const costSig = spec.btnCost ? `${spec.btnCost.cur}:${spec.btnCost.have ?? ''}/${spec.btnCost.amount}` : '';
     const subCostSig = spec.subBtnCost ? `${spec.subBtnCost.cur}:${spec.subBtnCost.have ?? ''}/${spec.subBtnCost.amount}` : '';
-    const pKey = `wb6|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${spec.iconKey ?? ''}|av${ATLAS_VERSION}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(3)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `wb7|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${spec.iconKey ?? ''}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(3)}|${dpr}|${language}|${BODY_FONT.version}`;
 
     const b = Math.max(1, Math.round(dpr));
     const W = Math.max(40, Math.round(spec.w * dpr));
@@ -1469,6 +1469,8 @@ export class UiPlatePool {
     const padX = style === 'weapon' ? Math.round(10 * kk * dpr) : Math.round((style === 'altar' ? 24 : 28) * kk * dpr);
     const textX = padX;
     const textW = W - padX * 2;
+    const padTop = Math.round(24 * kk * dpr);
+    const icoBox = Math.max(Math.round(44 * dpr), Math.round((style === 'altar' ? 88 : 92) * kk * dpr));
     const padBot = style === 'weapon' ? Math.round(6 * kk * dpr) : Math.round(18 * kk * dpr);
 
     // Compute exact button rectangles in device px (generous touch height floor >= 28px CSS on mobile)
@@ -1630,23 +1632,17 @@ export class UiPlatePool {
           g.fillRect(sx > 0 ? cx + inP : cx - inP - b, sy > 0 ? cy + inP : cy - inP - cr2, b, cr2);
         }
 
-        // 2D Header Row: Left Art-Matched 2D Emblem Frame + Right Title / Rank Pips / Subtitle
-        const padTop = Math.round(24 * kk * dpr);
-        const icoBox = Math.max(Math.round(44 * dpr), Math.round((isAltar ? 88 : 92) * kk * dpr));
+        // Header Row: Punched-through 3D Voxel Emblem Socket + Right Title / Rank Pips / Subtitle
         const icoX = textX, icoY = padTop;
-        g.fillStyle = 'rgba(6, 7, 11, 0.95)';
-        g.fillRect(icoX, icoY, icoBox, icoBox);
-        const rg = g.createRadialGradient(icoX + icoBox / 2, icoY + icoBox / 2, icoBox * 0.08, icoX + icoBox / 2, icoY + icoBox / 2, icoBox * 0.56);
-        rg.addColorStop(0, isAltar ? 'rgba(116, 224, 160, 0.24)' : 'rgba(232, 184, 88, 0.24)');
-        rg.addColorStop(1, 'rgba(8, 8, 12, 0)');
+        g.clearRect(icoX, icoY, icoBox, icoBox);
+        const rg = g.createRadialGradient(icoX + icoBox / 2, icoY + icoBox / 2, icoBox * 0.22, icoX + icoBox / 2, icoY + icoBox / 2, icoBox * 0.62);
+        rg.addColorStop(0, 'rgba(8, 8, 12, 0)');
+        rg.addColorStop(1, isAltar ? 'rgba(116, 224, 160, 0.20)' : 'rgba(232, 184, 88, 0.20)');
         g.fillStyle = rg;
         g.fillRect(icoX + b, icoY + b, icoBox - b * 2, icoBox - b * 2);
         g.fillStyle = isAltar ? '#84caa0' : '#cfa65c';
         g.fillRect(icoX, icoY, icoBox, b); g.fillRect(icoX, icoY + icoBox - b, icoBox, b);
         g.fillRect(icoX, icoY, b, icoBox); g.fillRect(icoX + icoBox - b, icoY, b, icoBox);
-        if (spec.iconKey) {
-          drawAtlasIcon2D(g, spec.iconKey, icoX + icoBox / 2, icoY + icoBox / 2, Math.round(icoBox * 0.84));
-        }
 
         const hdrX = icoX + icoBox + Math.round(20 * kk * dpr);
         const rxEnd = textX + textW;
@@ -1869,6 +1865,7 @@ export class UiPlatePool {
       btnRect: btn1Dev ? { x: left0 + btn1Dev.x / dpr, y: top0 + btn1Dev.y / dpr, w: btn1Dev.w / dpr, h: btn1Dev.h / dpr } : null,
       subBtnRect: btn2Dev ? { x: left0 + btn2Dev.x / dpr, y: top0 + btn2Dev.y / dpr, w: btn2Dev.w / dpr, h: btn2Dev.h / dpr } : null,
       showcase: { x: s.cx, y: top0 + (bayY + bayH / 2) / dpr, w: bayW / dpr, h: bayH / dpr },
+      emblem: style === 'weapon' ? null : { x: left0 + (textX + icoBox / 2) / dpr, y: top0 + (padTop + icoBox / 2) / dpr, size: icoBox / dpr },
     };
   }
 

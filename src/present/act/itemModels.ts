@@ -169,9 +169,17 @@ const ART: Record<string, Art> = {
     for (const [x, y] of [[0, 8], [0, 7], [1, 6], [1, 5], [1, 4], [0, 3], [0, 2], [-1, 1], [-1, 0], [0, -1], [0, -2], [1, -3]]) box(set, x, y - 1, 0, x, y - 1, 2, null);
   },
   bone: set => {
-    box(set, -9, -1, -1, -2, 1, 1, C.BONE); box(set, 1, -1, -1, 8, 1, 1, C.BONE); box(set, -9, -1, 1, -2, 1, 1, C.BONE);
-    for (const x of [-11, 9]) { box(set, x, -3, -2, x + 2, -1, 2, C.BONE); box(set, x, 1, -2, x + 2, 3, 2, C.BONE); box(set, x, -3, -2, x + 2, -3, 2, C.BONE_D); }
-    box(set, -2, 1, -1, -1, 2, 1, C.BONE); box(set, 1, -2, -1, 2, -1, 1, C.BONE); box(set, -9, -1, -1, 8, -1, -1, C.BONE_D); set(0, 0, 1, C.BLOOD);
+    // Heavy ivory femur snapped cleanly in center with crimson silk binding & glowing amber fracture spark
+    box(set, -9, -2, -2, -2, 2, 2, C.BONE); box(set, -9, 1, 2, -2, 2, 2, C.STEAM, 0.25);
+    box(set, 2, -2, -2, 9, 2, 2, C.BONE); box(set, 2, 1, 2, 9, 2, 2, C.STEAM, 0.25);
+    for (const x of [-11, 9]) {
+      box(set, x, -4, -3, x + 2, -1, 2, C.BONE);
+      box(set, x, 1, -3, x + 2, 4, 2, C.BONE);
+      box(set, x, -4, -3, x + 2, -4, 2, C.BONE_D);
+    }
+    box(set, -4, -3, -2, -3, 3, 3, C.RED_L);
+    box(set, 3, -3, -2, 4, 3, 3, C.RED_L);
+    box(set, -1, -2, 0, 1, 2, 3, C.HOT_L, 0.9);
   },
   behead: set => {
     box(set, -8, -2, -2, 7, 1, 2, C.YELLOW); box(set, -8, 1, 2, 7, 1, 2, C.YELLOW_L); box(set, -8, -2, -2, 7, -2, 2, C.YELLOW_D);
@@ -432,25 +440,34 @@ const ART: Record<string, Art> = {
     box(set, 5, -6, 1, 8, -4, 2, C.RED_L);
   },
   ks_fengtiebi: set => {
-    box(set, -6, -5, -3, 5, 1, 3, C.IRON_D);
-    box(set, -5, 1, -2, 4, 4, 2, C.IRON_L);
-    box(set, -3, -2, 3, 2, 2, 3, C.HOT, 0.85);
-    box(set, -1, 0, 4, 1, 3, 4, C.HOT_L, 1);
+    // Forged dark-iron anvil charm + crossed blacksmith hammer & glowing molten ember core
+    box(set, -6, -6, -3, 5, -5, 3, C.IRON_D);
+    box(set, -3, -5, -2, 2, -1, 2, C.IRON);
+    box(set, -7, -1, -3, 7, 2, 3, C.IRON_L);
+    box(set, 7, 0, -2, 9, 2, 2, C.STEEL);
+    box(set, -5, 3, 0, 4, 4, 2, C.HOT, 0.9);
+    box(set, -3, 4, 1, 2, 5, 2, C.HOT_L, 1);
+    // Hammer resting on top
+    box(set, -1, 5, -1, 1, 10, 1, C.WOOD);
+    box(set, -4, 7, -2, 4, 10, 2, C.BRONZE_L);
   },
   ks_luzhao: set => {
-    box(set, -3, -8, -1, 2, 6, 1, C.BAM);
-    box(set, -2, -7, 1, 1, 5, 1, C.BAM_E);
-    box(set, -1, -3, 2, 0, 2, 2, C.JADE_L, 0.6);
-    box(set, -1, 7, 0, 0, 10, 0, C.RED_L);
-    box(set, -1, -11, 0, 0, -9, 0, C.RED);
+    // Carved green-bamboo divination cylinder with 3 protruding yarrow/bamboo tally sticks & crimson silk tassel
+    box(set, -4, -7, -3, 4, 4, 3, C.BAM);
+    box(set, -3, -6, 3, 3, 3, 3, C.BAM_E);
+    box(set, -5, -5, -3, 5, -4, 3, C.CORD);
+    box(set, -5, 2, -3, 5, 3, 3, C.CORD);
+    box(set, -1, -2, 4, 1, 1, 4, C.JADE_L, 0.75);
+    for (const [sx, h] of [[-2, 9], [0, 11], [2, 8]] as const) {
+      box(set, sx, 4, 0, sx + 1, h, 1, C.BAM_E);
+      box(set, sx, h, 0, sx + 1, h + 1, 1, C.RED_L);
+    }
+    box(set, -1, -11, 0, 1, -8, 1, C.RED_L);
   },
 };
-import { relicAtlasIcon3D } from './atlasIcon3d';
 
 /** a real model for an item / card key, or null if there is none (the caller keeps its old picture) */
 export function itemModel(key: string): Model3D | null {
-  const atlasHit = relicAtlasIcon3D(key);
-  if (atlasHit) return atlasHit;
   const art = ART[key];
   return art ? customIcon3D('item:' + key, art) : null;
 }

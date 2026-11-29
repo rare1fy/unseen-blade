@@ -29,8 +29,6 @@ import { PAD, actKey, BIND, paintGlyph, glyphArt, GLYPH_H, padName } from './pad
 import { language, t as localize } from './i18n';
 import { uiScale, uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import type { SkillEntry } from './skillFace';
-import { drawAtlasIcon2D } from './atlasIcon3d';
-import { itemForCard } from './itemModels';
 
 const MINI_X = 220;
 const MINI_Z = 0;
@@ -1594,12 +1592,11 @@ export class MoveStage {
     const icoX = padL;
     const icoY = hdrTop;
 
-    // 1. Crisp 2D Emblem Frame (nearest-neighbor art-matched 2D icon, zero 3D stretching!)
-    g.fillStyle = 'rgba(7, 8, 13, 0.94)';
-    g.fillRect(icoX, icoY, icoBox, icoBox);
-    const ig = g.createRadialGradient(icoX + icoBox / 2, icoY + icoBox / 2, 2, icoX + icoBox / 2, icoY + icoBox / 2, Math.round(icoBox * 0.56));
-    ig.addColorStop(0, `rgba(${arR}, ${arG}, ${arB}, 0.28)`);
-    ig.addColorStop(1, 'rgba(8, 9, 14, 0)');
+    // 1. Punched-through 3D Emblem Window (lets the crisp 3D voxel model in L.scene shine through at full brightness!)
+    g.clearRect(icoX, icoY, icoBox, icoBox);
+    const ig = g.createRadialGradient(icoX + icoBox / 2, icoY + icoBox / 2, Math.round(icoBox * 0.22), icoX + icoBox / 2, icoY + icoBox / 2, Math.round(icoBox * 0.62));
+    ig.addColorStop(0, 'rgba(8, 9, 14, 0)');
+    ig.addColorStop(1, `rgba(${arR}, ${arG}, ${arB}, 0.22)`);
     g.fillStyle = ig;
     g.fillRect(icoX + b, icoY + b, icoBox - b * 2, icoBox - b * 2);
     const frameCol = e.kind === 'boon' ? minCols[ti] : e.kind === 'arcana' ? '#84dca8' : '#e4be66';
@@ -1609,8 +1606,13 @@ export class MoveStage {
     g.fillRect(icoX, icoY, b, icoBox);
     g.fillRect(icoX + icoBox - b, icoY, b, icoBox);
 
-    const resolvedKey = (e.customGlyph ? itemForCard(e.id) : null) ?? e.icon ?? e.id;
-    drawAtlasIcon2D(g, resolvedKey, icoX + icoBox / 2, icoY + icoBox / 2, Math.round(icoBox * 0.84));
+    const left0 = this.rect.cx - this.rect.w / 2;
+    const top0 = this.rect.cy - this.rect.h / 2;
+    this.relicCenter = {
+      x: left0 + (icoX + icoBox / 2) / dpr,
+      y: top0 + (icoY + icoBox / 2) / dpr,
+      size: icoBox / dpr,
+    };
 
     // 2. Right of 2D Icon: Category + Tier Tag + Title
     const infoX = icoX + icoBox + Math.round(22 * kk * dpr);

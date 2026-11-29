@@ -6,7 +6,8 @@ import { OPT } from '../src/present/engine/perfOpts';
 import { VoxChar, VoxWorld } from '../src/present/look/voxkit';
 import { bakeTerrainLight } from '../src/present/scenes/terrainLight';
 import { makeCanvas, markPersistentCanvas, canvasPoolStats } from '../src/platform/index';
-import { boonAtlasIcon3D, moveAtlasIcon3D, relicAtlasIcon3D } from '../src/present/act/atlasIcon3d';
+import { skillIcon3D, skillUpgradeIcon3D } from '../src/present/act/skillIcons';
+import { itemModel } from '../src/present/act/itemModels';
 
 function surface(meshes: THREE.Mesh[]) {
   const a = new THREE.Vector3(), b = a.clone(), c = a.clone();
@@ -110,18 +111,15 @@ describe('mobile room rendering', () => {
     }
   });
 
-  it('builds pure flat 2D icons across boons, moves, and relics with zero 3D wobble', () => {
-    const boon = boonAtlasIcon3D('bleed', true)!;
-    const move = moveAtlasIcon3D('chase')!;
-    const relic = relicAtlasIcon3D('cauldron')!;
+  it('builds real 3D voxel geometry with non-zero depth across boons, moves, and relics', () => {
+    const boon = skillUpgradeIcon3D('bleed');
+    const move = skillIcon3D('chase');
+    const relic = itemModel('cauldron')!;
     for (const ico of [boon, move, relic]) {
       expect(ico).toBeTruthy();
-      expect(ico.userData.flat2D).toBe(true);
-      expect(ico.userData.noTilt).toBe(true);
-      ico.idle(12.34, 0.25, 0.8);
-      expect(ico.pivot.rotation.x).toBe(0);
-      expect(ico.pivot.rotation.y).toBe(0);
-      expect(ico.pivot.rotation.z).toBe(0);
+      expect(ico.lit.length).toBeGreaterThan(0);
+      expect(ico.size[2]).toBeGreaterThan(0.15);
+      ico.idle(1.25, 0.02, 0.2);
       ico.dispose();
     }
   });

@@ -77,7 +77,6 @@ export function wxAssets(root: string): Plugin {
       // wx.loadFont loads it synchronously on boot with zero subpackage path issues or first-frame fallback flash.
       else if (/\/fonts\/body\/wenkai\.woff2$/.test(f)) out = `assets/fonts/${path.basename(f).replace(/\.woff2$/, '.ttf')}`;
       else if (/\/src\/assets\/portraits\/[^/]+\.png$/.test(f)) out = `assets/portraits/${path.basename(f)}`;
-      else if (/\/src\/assets\/ui\/[^/]+\.png$/.test(f)) out = `assets/ui/${path.basename(f)}`;
       if (!out) return null;
       used.set(out, f);
       return `export default ${JSON.stringify(out)};`;

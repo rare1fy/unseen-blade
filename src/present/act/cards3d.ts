@@ -200,7 +200,7 @@ export class CardPick3D {
   private workbenchBtnHot = false;
   private workbenchSubBtnRect: { x: number; y: number; w: number; h: number } | null = null;
   private workbenchSubBtnHot = false;
-  private workbenchPreview: { key: string; model: Model3D; root: THREE.Group; embers: TierMote[] } | null = null;
+  private workbenchPreview: { key: string; model: Model3D; root: THREE.Group; embers: TierMote[]; back?: THREE.Mesh } | null = null;
   private weaponYaw = 0;
   private weaponDrag: { x: number } | null = null;
   private inspectBtnRect: { x: number; y: number; w: number; h: number } | null = null;
@@ -249,6 +249,10 @@ export class CardPick3D {
 
   private disposeWorkbenchPreview() {
     if (!this.workbenchPreview) return;
+    if (this.workbenchPreview.back) {
+      this.workbenchPreview.back.geometry.dispose();
+      (this.workbenchPreview.back.material as THREE.Material).dispose();
+    }
     for (const em of this.workbenchPreview.embers) {
       em.mesh.geometry.dispose();
       (em.mesh.material as THREE.Material).dispose();
@@ -1291,8 +1295,42 @@ export class CardPick3D {
       this.workbenchSubBtnRect = res.subBtnRect;
       const isHeroBlade = wb.layoutStyle === 'weapon' && !!fc.b.workInfo?.weaponId;
       if (!isHeroBlade) {
-        // Strictly NO 3D surveillance models or motes for icons (`altar` / `forge`)!
-        this.disposeWorkbenchPreview();
+        // Compact Detail Panel (`altar` / `forge`): mount real 3D voxel item inside top-left header emblem socket (NO half-screen surveillance bay!)
+        const emSlot = res.emblem;
+        const pKey = `emb|${fc.b.id}|${iconKey}`;
+        if (!emSlot) {
+          this.disposeWorkbenchPreview();
+        } else {
+          if (!this.workbenchPreview || this.workbenchPreview.key !== pKey) {
+            this.disposeWorkbenchPreview();
+            const root = new THREE.Group();
+            root.userData.noTilt = true;
+            const back = new THREE.Mesh(
+              new THREE.PlaneGeometry(1, 1),
+              new THREE.MeshBasicMaterial({ color: 0x06070b, transparent: true, opacity: 0.94, depthWrite: false }),
+            );
+            back.renderOrder = 31;
+            root.add(back);
+            const real = itemForCard(fc.b.id);
+            const model = (real ? itemModel(real) : null) ?? glyphIcon3D(fc.b.id, fc.b.glyph, fc.locked ? 0x626674 : hexOf(fc.b.col));
+            model.traverse(o2 => { o2.renderOrder = 33; });
+            root.add(model);
+            L.scene.add(root);
+            this.workbenchPreview = { key: pKey, model, root, embers: [], back };
+          }
+          const pv = this.workbenchPreview!;
+          L.at(emSlot.x, emSlot.y, 0.12, pv.root.position);
+          const u = L.px(1, 0.12);
+          if (pv.back) pv.back.scale.set(emSlot.size * u, emSlot.size * u, 1);
+          pv.model.position.set(0, 0, 0.24);
+          pv.model.scale.setScalar(emSlot.size * 0.76 * u);
+          pv.root.rotation.set(0, 0, 0);
+          pv.model.rotation.set(0.24, -0.24, 0);
+          pv.model.idle(t, 0.012, 0.18);
+          pv.model.setGlow(wb.btnEnabled || fc.b.arcanaInfo?.active ? 1.18 : 0.94);
+          pv.model.setDim(0);
+          pv.root.visible = true;
+        }
       } else {
         const pKey = `${fc.b.id}|${fc.b.workInfo?.weaponId ?? ''}|${fc.b.workInfo?.unlocked === false ? 0 : 1}`;
         if (!this.workbenchPreview || this.workbenchPreview.key !== pKey) {
@@ -1522,15 +1560,18 @@ export class CardPick3D {
 
       const dim = this.leaving >= 0 && i !== this.leaving ? 0.4 : c.locked && !isWork ? 0.42 - 0.12 * c.lift : arcActive ? 0 : 0.12 * (1 - c.lift);
       if (c.badge) {
+        const isWepRow = c.st === 'weapon' || (c.st === 'workRow' && !!c.b.workInfo?.weaponId);
+        if (!isWepRow) c.badge.rotation.set(0.24, -0.22, 0);
         c.badge.idle(t, isFlatRow ? 0.01 : 0.022, isFlatRow ? 0.16 : 0.3 + 0.2 * c.lift);
-        c.badge.position.z = isFlatRow ? 0.06 : 0.07 + 0.04 * c.lift;
+        c.badge.position.z = isFlatRow ? 0.08 : 0.08 + 0.04 * c.lift;
         c.badge.setGlow(c.locked ? 0.7 : 1 + 0.22 * c.lift);
         c.badge.setDim(dim);
       }
       if (c.picture) {
         const p = c.picture;
+        p.rotation.set(isBoonSlab ? 0.22 : 0.18, isBoonSlab ? -0.20 : -0.16, 0);
         p.idle(t, isFlatRow ? 0.012 : 0.02, 0.16 + 0.12 * c.lift);
-        if (!isBoonSlab) p.position.z = 0.048 + p.size[2] * p.scale.x / 2 + 0.015 * c.lift;
+        p.position.z = (isBoonSlab ? 0.068 : 0.052) + p.size[2] * p.scale.x / 2 + 0.015 * c.lift;
         p.setDim(dim);
         if (!(flies && i === this.leaving)) p.setGlow(1 + 0.24 * c.lift);
       }

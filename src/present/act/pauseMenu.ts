@@ -26,7 +26,7 @@ import type { ModelDef } from '../bestiary/models';
 import type { WeaponId } from './weapons';
 import { weaponUiModel, glyphIcon3D } from './cardBoard';
 import { itemModel, itemForCard } from './itemModels';
-import { skillIcon3D } from './skillIcons';
+import { skillIcon3D, skillUpgradeIcon3D } from './skillIcons';
 import type { SkillEntry } from './skillFace';
 import type { Model3D } from '../ui3d/models3d';
 
@@ -163,6 +163,7 @@ export class PauseMenu {
   private footerRects: Array<{ raw: string; x: number; y: number; w: number; h: number }> = [];
   private heroDrag: { x: number; moved: number } | null = null;
   private overviewSlots3D: Array<OverviewSlot3D | null> = [null, null, null];
+  private relicEmblem3D: OverviewSlot3D | null = null;
   private backBtn: MiniShield; private backK = 0; private backHot = 0; private backAt = { x: 0, y: 0, r: 0 };
 
   constructor(private host: PauseHost) {
@@ -195,6 +196,59 @@ export class PauseMenu {
     for (const s of this.overviewSlots3D) if (s) s.root.visible = v;
   }
 
+  private clearRelicEmblem3D() {
+    const s = this.relicEmblem3D;
+    if (!s) return;
+    s.model.dispose();
+    s.back.geometry.dispose();
+    (s.back.material as THREE.Material).dispose();
+    s.root.parent?.remove(s.root);
+    this.relicEmblem3D = null;
+  }
+
+  private setRelicEmblemVisible(v: boolean) {
+    if (this.relicEmblem3D) this.relicEmblem3D.root.visible = v;
+  }
+
+  private syncRelicEmblem3D(e: SkillEntry | null) {
+    const rc = this.stage.relicCenter;
+    if (!e || !rc || this.previewing) {
+      this.setRelicEmblemVisible(false);
+      return;
+    }
+    const L = this.host.L;
+    const key = `${e.kind}:${e.id}:${e.icon}:${e.upgrade ? 1 : 0}`;
+    if (!this.relicEmblem3D || this.relicEmblem3D.key !== key) {
+      this.clearRelicEmblem3D();
+      const root = new THREE.Group();
+      root.userData.noTilt = true;
+      const back = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({ color: 0x07080d, transparent: true, opacity: 0.94, depthWrite: false }),
+      );
+      back.renderOrder = 58;
+      root.add(back);
+      const realKey = e.customGlyph ? itemForCard(e.id) : null;
+      const model = (realKey ? itemModel(realKey) : null)
+        ?? (e.customGlyph ? glyphIcon3D(`rel_${e.kind}_${e.id}`, e.customGlyph, e.col) : (e.upgrade ? skillUpgradeIcon3D(e.icon) : skillIcon3D(e.icon)));
+      model.traverse(o => { o.renderOrder = 63; });
+      root.add(model);
+      L.scene.add(root);
+      this.relicEmblem3D = { key, root, back, model };
+    }
+    const cur = this.relicEmblem3D;
+    L.at(rc.x, rc.y, 0.12, cur.root.position);
+    const u = L.px(1, 0.12);
+    cur.back.scale.set(rc.size * u, rc.size * u, 1);
+    cur.model.position.set(0, 0, 0.24);
+    cur.model.scale.setScalar(rc.size * 0.78 * u);
+    cur.model.rotation.set(0.24, -0.24, 0);
+    cur.model.idle(this.t, 0.012, 0.18);
+    cur.model.setGlow(1.16);
+    cur.model.setDim(0);
+    cur.root.visible = true;
+  }
+
   open(page: Page = 'main', o: { fromTitle?: boolean; quickClose?: boolean; tab?: 0 | 1 | 2 } = {}) {
     const p: Page = page === 'owned' || page === 'skills' ? 'build' : page;
     this.fromTitle = !!o.fromTitle; this.quickClose = !!o.quickClose; this.heroTab = o.tab ?? 0;
@@ -210,6 +264,7 @@ export class PauseMenu {
     this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false; cue('deselect', 0.4);
     this.list.close(); this.stage.hide();
     this.clearOverviewSlots3D();
+    this.clearRelicEmblem3D();
     this.tabPlates.hidePrefix('pause.');
     this.tabRects = []; this.topBackRect = null; this.footerRects = [];
     this.host.closed();
@@ -266,6 +321,7 @@ export class PauseMenu {
       this.list.close();
       this.stage.hide();
       this.clearOverviewSlots3D();
+      this.clearRelicEmblem3D();
       this.tabPlates.hidePrefix('pause.');
       this.tabRects = []; this.topBackRect = null; this.footerRects = [];
     }
@@ -320,7 +376,7 @@ export class PauseMenu {
       case 'yesTitle': this.leaveToTitle(); return;
       case 'back': this.back(); return;
       case 'no': this.back(); return;
-      case 'yes': this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false; this.list.close(); this.stage.hide(); this.clearOverviewSlots3D(); this.tabPlates.hidePrefix('pause.'); this.tabRects = []; this.host.closed(); this.host.giveUp(); return;
+      case 'yes': this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false; this.list.close(); this.stage.hide(); this.clearOverviewSlots3D(); this.clearRelicEmblem3D(); this.tabPlates.hidePrefix('pause.'); this.tabRects = []; this.host.closed(); this.host.giveUp(); return;
       case 'reset': resetBinds(); cue('select', 0.6); for (const x of this.slabs) x.flash = 0.6; return;
       case 'act': { const p = activePad(); this.wait = { i: this.sel, t: 5, prev: p ? p.buttons.map(b => !!b.pressed) : [] }; cue('select', 0.4); return; }
       default: if (r.run) { r.run(); if (r.id !== 'language') cue('click', 0.5); }
@@ -329,7 +385,7 @@ export class PauseMenu {
 
   private leaveToTitle() {
     this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false;
-    this.list.close(); this.stage.hide(); this.clearOverviewSlots3D();
+    this.list.close(); this.stage.hide(); this.clearOverviewSlots3D(); this.clearRelicEmblem3D();
     this.tabPlates.hidePrefix('pause.'); this.tabRects = [];
     this.host.closed(); this.host.toTitle?.();
   }
@@ -545,12 +601,12 @@ export class PauseMenu {
         const dy = ((rect.y + rect.h / 2) - center.y) * u;
         cur.model.position.set(dx, dy, 0.24);
         cur.model.scale.setScalar(center.size * (i === 0 ? 1.02 : 0.88) * u);
-        // Slot 0 is the 3D Sabre; Slots 1 & 2 are crisp flat 2D icons (stay orthogonal to camera!)
         if (i === 0) {
           cur.model.rotation.set(0, 0, 0.18);
           cur.model.idle(this.t, 0.012, 0.16);
         } else {
-          cur.model.rotation.set(0, 0, 0);
+          cur.model.rotation.set(0.24, -0.24, 0);
+          cur.model.idle(this.t, 0.012, 0.18);
         }
         cur.model.setGlow(focused ? 1.18 : 0.92);
         cur.model.setDim(i === 1 && !hs.keepsakeId ? 0.58 : focused ? 0 : 0.10);
@@ -568,7 +624,7 @@ export class PauseMenu {
       for (const s of this.slabs) { s.inK = Math.max(0, s.inK - rdt * 5); s.update(rdt, this.t, false, s.inK > 0.01); }
       if (this.fade < 0.02 && this.slabs.length) { for (const s of this.slabs) s.dispose(); this.slabs = []; }
       this.head.place(0, 0, 0); this.foot.place(0, 0, 0); this.marker.visible = false;
-      this.stage.hide(); this.setOverviewSlotsVisible(false);
+      this.stage.hide(); this.setOverviewSlotsVisible(false); this.setRelicEmblemVisible(false);
       this.tabPlates.hidePrefix('pause.'); this.tabRects = []; this.topBackRect = null; this.footerRects = [];
       this.backK = Math.max(0, this.backK - rdt * 6); this.backBtn.visible = this.backK > 0.02; if (this.backBtn.visible) this.backBtn.setOpacity(this.backK);
       L.text.hide('pause.back'); return;
@@ -606,7 +662,9 @@ export class PauseMenu {
       if (this.previewing) {
         this.stage.hide(true);
         this.setOverviewSlotsVisible(false);
+        this.setRelicEmblemVisible(false);
       } else if (isOverview) {
+        this.setRelicEmblemVisible(false);
         const hs = this.host.heroStats!();
         this.stage.layout(W / 2, H / 2, W, H);
         this.stage.setHeroShowcase(hs);
@@ -616,11 +674,12 @@ export class PauseMenu {
         this.setOverviewSlotsVisible(false);
         const safe = uiSafeInsets(W, H);
         const hasSafe = safe.compact || safe.left > 0 || safe.right > 0 || safe.topRight > 0;
+        let selEntry: SkillEntry | null = null;
         if (!hasSafe) {
           // Exact v3_04 coordinates: Left 1-line index at x=38..406 (cx=222, w=368), y=80..640; Right Dojo/Inspector at x=448..1242 (cx=845, w=794), y=78..636 (cy=357, h=558)
           this.list.layout(W * 0.1734, H * 0.1111, H * 0.8889, W * 0.2875, true);
           this.list.update(rdt, this.listRel);
-          const selEntry = this.list.entry;
+          selEntry = this.list.entry;
           this.stage.mode = 'inspector';
           this.stage.relicMode = this.heroTab === 2;
           this.stage.emptyNote = this.heroTab === 2 ? '闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法' : null;
@@ -640,7 +699,7 @@ export class PauseMenu {
           const stageW = bandW * 0.658;
           this.list.layout(xMin + listW * 0.5, yTop, yBot, listW, true);
           this.list.update(rdt, this.listRel);
-          const selEntry = this.list.entry;
+          selEntry = this.list.entry;
           this.stage.mode = 'inspector';
           this.stage.relicMode = this.heroTab === 2;
           this.stage.emptyNote = this.heroTab === 2 ? '闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法' : null;
@@ -648,10 +707,13 @@ export class PauseMenu {
           this.stage.layout(xMax - stageW * 0.5, (yTop + yBot) * 0.5, stageW, Math.max(160, yBot - yTop));
           this.stage.update(rdt, this.listRel);
         }
+        if (this.heroTab === 2) this.syncRelicEmblem3D(selEntry);
+        else this.setRelicEmblemVisible(false);
       }
     } else {
       this.stage.hide();
       this.setOverviewSlotsVisible(false);
+      this.setRelicEmblemVisible(false);
     }
 
     this.slabs.forEach((s, i) => {

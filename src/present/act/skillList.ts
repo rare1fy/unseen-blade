@@ -216,6 +216,7 @@ export class SkillList {
       for (const p of it.presses) p.setOpacity(a);
       this.paint(it, focused);
       if (it.picture) {
+        it.picture.rotation.set(0.20, -0.20, 0);
         it.picture.idle(this.t, 0.018, 0.14 + 0.10 * it.selK);
         it.picture.setDim(0.14 * (1 - it.selK));
         it.picture.setGlow(1 + 0.22 * it.selK);

@@ -92,291 +92,256 @@ function armour(set: Set3, x: number, y: number, z = 0) {
 // —— 能力升级（秘传）专用：立体流派符印底座 + 发光元素铭纹（与「派生技能」的纯钢兵刃动作剪影彻底拉开差距！）
 // 血刃 = 菱形赤玉血印 · 破势 = 八角鎏金重盾印 · 影镖 = 六角玄紫星芒符 · 凌空 = 展翼青玉风雷印
 function bloodSeal(set: Set3) {
-  // Stepped Crimson Diamond Blood-Jade Seal (z: -4..0)
+  // Stepped Crimson Diamond Blood-Jade Seal (z: -4..0, voxToon lit for crisp 3D facets & dark edge outlines!)
   for (let y = -11; y <= 11; y++) {
     const hw = Math.max(1, 12 - Math.abs(y));
-    box(set, -hw, y, -4, hw, y, -2, 0x4e0f16);
-    if (hw >= 3) box(set, -hw + 2, y, -2, hw - 2, y, -1, 0x1b070c);
-    // Crisp crimson beveled rim
-    box(set, -hw, y, -1, -hw + 1, y, 0, C.crimson, 0.32);
-    box(set, hw - 1, y, -1, hw, y, 0, 0x8f1a24);
+    box(set, -hw, y, -4, hw, y, -2, 0x4a1018);
+    if (hw >= 3) box(set, -hw + 2, y, -2, hw - 2, y, -1, 0x1a080d);
+    box(set, -hw, y, -1, -hw + 1, y, 0, 0xc82832);
+    box(set, hw - 1, y, -1, hw, y, 0, 0x7c1620);
   }
-  // Lit ruby cardinal studs at N/S/E/W points
-  box(set, -1, 10, 0, 1, 12, 1, C.crimsonLight, 0.72);
-  box(set, -1, -12, 0, 1, -10, 1, C.crimson, 0.5);
-  box(set, -12, -1, 0, -10, 1, 1, C.crimsonLight, 0.65);
-  box(set, 10, -1, 0, 12, 1, 1, C.crimson, 0.5);
+  // 4 ruby cardinal studs
+  box(set, -1, 10, 0, 1, 12, 1, C.crimsonLight, 0.55);
+  box(set, -1, -12, 0, 1, -10, 1, C.crimson);
+  box(set, -12, -1, 0, -10, 1, 1, C.crimsonLight, 0.55);
+  box(set, 10, -1, 0, 12, 1, 1, C.crimson);
 }
 
 function poiseSeal(set: Set3) {
-  // Heavy Octagonal Radiant-Gold Heavy Crest (z: -4..0)
+  // Heavy Octagonal Forged-Bronze & Gold Crest (z: -4..0, voxToon lit!)
   for (let y = -11; y <= 11; y++) {
     const ay = Math.abs(y);
     const hw = ay <= 6 ? 11 : Math.max(5, 17 - ay);
-    box(set, -hw, y, -4, hw, y, -2, 0x5c3a0e);
-    if (ay <= 9) box(set, -hw + 2, y, -2, hw - 2, y, -1, 0x1a130b);
-    box(set, -hw, y, -1, -hw + 1, y, 0, C.amber, 0.34);
-    box(set, hw - 1, y, -1, hw, y, 0, 0x9a6418);
+    box(set, -hw, y, -4, hw, y, -2, 0x583810);
+    if (ay <= 9) box(set, -hw + 2, y, -2, hw - 2, y, -1, 0x18120c);
+    box(set, -hw, y, -1, -hw + 1, y, 0, 0xd89c32);
+    box(set, hw - 1, y, -1, hw, y, 0, 0x8a5816);
   }
-  box(set, -6, 10, -1, 6, 11, 0, C.amberLight, 0.55);
-  box(set, -6, -11, -1, 6, -10, 0, 0x845214);
-  // 4 forged corner gold studs
+  box(set, -6, 10, -1, 6, 11, 0, 0xecc058);
+  box(set, -6, -11, -1, 6, -10, 0, 0x784a12);
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    box(set, sx * 8 - 1, sy * 8 - 1, 0, sx * 8 + 1, sy * 8 + 1, 1, C.amberLight, 0.7);
+    box(set, sx * 8 - 1, sy * 8 - 1, 0, sx * 8 + 1, sy * 8 + 1, 1, C.amberLight, 0.55);
   }
 }
 
 function shadowSeal(set: Set3) {
-  // Tall Hexagonal Shadow-Violet & Cyan Star Talisman (z: -4..0)
+  // Tall Hexagonal Obsidian-Violet & Cyan Talisman (z: -4..0, voxToon lit!)
   for (let y = -12; y <= 12; y++) {
     const ay = Math.abs(y);
     const hw = ay <= 7 ? 10 : Math.max(3, 17 - ay);
-    box(set, -hw, y, -4, hw, y, -2, 0x2c1b52);
-    if (ay <= 10) box(set, -hw + 2, y, -2, hw - 2, y, -1, 0x0e0c22);
-    box(set, -hw, y, -1, -hw + 1, y, 0, C.violet, 0.38);
-    box(set, hw - 1, y, -1, hw, y, 0, 0x56389c);
+    box(set, -hw, y, -4, hw, y, -2, 0x2a1a4e);
+    if (ay <= 10) box(set, -hw + 2, y, -2, hw - 2, y, -1, 0x0e0c1e);
+    box(set, -hw, y, -1, -hw + 1, y, 0, 0x845ce0);
+    box(set, hw - 1, y, -1, hw, y, 0, 0x4c308c);
   }
-  box(set, -4, 11, -1, 4, 12, 0, C.cyan, 0.65);
-  box(set, -4, -12, -1, 4, -11, 0, C.violet, 0.45);
-  // Glowing cyan side notches
-  for (const sx of [-1, 1]) box(set, sx * 10 - 1, -2, 0, sx * 10 + 1, 2, 1, C.cyanLight, 0.75);
+  box(set, -4, 11, -1, 4, 12, 0, 0x46bce4);
+  box(set, -4, -12, -1, 4, -11, 0, 0x5c3ca8);
+  for (const sx of [-1, 1]) box(set, sx * 10 - 1, -2, 0, sx * 10 + 1, 2, 1, C.cyanLight, 0.6);
 }
 
 function galeSeal(set: Set3) {
-  // Winged Emerald-Jade Wind Crest Seal (z: -4..0)
+  // Winged Carved-Jade Wind Crest Seal (z: -4..0, voxToon lit!)
   for (let y = -10; y <= 10; y++) {
     const ay = Math.abs(y);
     const hw = ay <= 5 ? 10 : Math.max(4, 15 - ay);
-    box(set, -hw, y, -4, hw, y, -2, 0x154d36);
-    if (ay <= 8) box(set, -hw + 2, y, -2, hw - 2, y, -1, 0x091a15);
-    box(set, -hw, y, -1, -hw + 1, y, 0, C.jade, 0.36);
-    box(set, hw - 1, y, -1, hw, y, 0, 0x247c56);
+    box(set, -hw, y, -4, hw, y, -2, 0x164a34);
+    if (ay <= 8) box(set, -hw + 2, y, -2, hw - 2, y, -1, 0x0a1814);
+    box(set, -hw, y, -1, -hw + 1, y, 0, 0x3cc47c);
+    box(set, hw - 1, y, -1, hw, y, 0, 0x206e4a);
   }
-  // Protruding jade wind-wings on top-left & top-right
   for (const sx of [-1, 1]) {
-    box(set, sx * 10, 4, -2, sx * 13, 8, 0, C.jade, 0.5);
-    box(set, sx * 11, 8, -1, sx * 14, 10, 1, C.jadeLight, 0.72);
-    box(set, sx * 9, -8, -2, sx * 11, -6, 0, C.jade, 0.4);
+    box(set, sx * 10, 4, -2, sx * 13, 8, 0, 0x38b874);
+    box(set, sx * 11, 8, -1, sx * 14, 10, 1, C.jadeLight, 0.55);
+    box(set, sx * 9, -8, -2, sx * 11, -6, 0, 0x288c58);
   }
-  box(set, -4, 9, -1, 4, 10, 0, C.jadeLight, 0.55);
-  box(set, -4, -10, -1, 4, -9, 0, 0x1c6648);
+  box(set, -4, 9, -1, 4, 10, 0, 0x76e8aa);
+  box(set, -4, -10, -1, 4, -9, 0, 0x1c5c40);
 }
 
-/** 3D burnished-gold 4-step upward pyramid (`▲`) mounted cleanly at top-right of Boon Upgrade seals (matching v3_02!) */
+/** 3D burnished-gold 4-step upward pyramid (`▲`) mounted cleanly at top-right of Boon Upgrade seals */
 function upgradeCrest(set: Set3) {
   const ox = 10, oy = 9;
-  box(set, ox - 3, oy - 2, 1, ox + 3, oy - 2, 2, 0xb87c1e, 0.55);
-  box(set, ox - 3, oy - 1, 1, ox + 3, oy - 1, 3, 0xe8b442, 0.80);
-  box(set, ox - 2, oy,     1, ox + 2, oy,     3, 0xf6cf5c, 0.88);
-  box(set, ox - 1, oy + 1, 1, ox + 1, oy + 1, 3, 0xffe684, 0.94);
-  box(set, ox,     oy + 2, 2, ox,     oy + 2, 3, 0xfff8c8, 1.0);
+  box(set, ox - 3, oy - 2, 1, ox + 3, oy - 2, 3, 0xa86e18);
+  box(set, ox - 3, oy - 1, 1, ox + 3, oy - 1, 3, 0xe2ab36);
+  box(set, ox - 2, oy,     1, ox + 2, oy,     3, 0xf4ca52);
+  box(set, ox - 1, oy + 1, 2, ox + 1, oy + 1, 4, 0xffe888, 0.75);
+  box(set, ox,     oy + 2, 2, ox,     oy + 2, 4, 0xfff8c8, 0.95);
 }
 
 const BOON_ART: Record<BoonId, Art> = {
-  // —— 血刃 (Crimson Diamond Blood-Jade Seal + Glowing Blood/Fang Sigils)
+  // —— 血刃 (Crimson Diamond Blood-Jade Seal + voxToon Lit 3D Blade/Blood Sculptures)
   extra: set => {
     bloodSeal(set);
-    // Twin glowing parallel crimson-white aura slash fangs (//)
-    for (let k = -5; k <= 5; k++) {
-      box(set, k - 3, k - 1, 1, k - 1, k + 1, 3, C.crimsonLight, 0.82);
-      box(set, k + 2, k - 2, 1, k + 4, k, 3, 0xffe0c0, 0.92);
-    }
-    box(set, -5, 5, 2, -3, 7, 3, 0xffffff, 0.9);
-    box(set, 5, 4, 2, 7, 6, 3, 0xffffff, 0.9);
+    // Twin staggered ring-pommel sabres centered cleanly inside the seal (oy=+3/+2 so pommels stay inside!)
+    sabre(at(set, -4, 3, 2), 0, 0, 7);
+    sabre(at(set, 3, 1, 1), 0, 0, 7);
+    box(set, -5, 9, 2, 4, 10, 3, C.crimsonLight, 0.8);
   },
   bleed: set => {
     bloodSeal(set);
-    // Large faceted glowing crimson blood-drop crystal + 2 orbiting blood sparks
-    box(set, -1, 5, 1, 1, 7, 3, 0xffb8b0, 0.9);
-    box(set, -2, 2, 1, 2, 5, 3, C.crimsonLight, 0.8);
-    box(set, -4, -3, 1, 4, 2, 3, C.crimson, 0.72);
-    box(set, -3, -6, 1, 3, -3, 3, C.crimsonLight, 0.78);
-    box(set, -1, -7, 1, 1, -6, 3, C.crimson, 0.65);
-    box(set, -1, -1, 3, 1, 2, 4, 0xffd0c4, 0.95);
-    box(set, -7, -4, 2, -5, -2, 3, C.crimsonLight, 0.85);
-    box(set, 5, 3, 2, 7, 5, 3, C.crimsonLight, 0.85);
+    // Gleaming sabre on left (centered at oy=+3) + sculpted 3D crimson blood droplet with specular core on right
+    sabre(at(set, -4, 3, 2), 0, 0, 7);
+    box(set, 3, 4, 1, 4, 7, 3, C.crimsonLight);
+    box(set, 2, 0, 1, 5, 4, 4, C.crimson);
+    box(set, 1, -5, 1, 6, 0, 4, 0xa81824);
+    box(set, 2, -7, 1, 5, -5, 3, C.crimson);
+    box(set, 3, -2, 4, 4, 1, 5, 0xff9890, 0.85);
   },
   behead: set => {
     bloodSeal(set);
-    // Glowing crimson execution reticle ring + piercing golden-red vertical chop bolt
-    box(set, -6, 5, 1, 6, 6, 2, C.crimsonLight, 0.72);
-    box(set, -6, -6, 1, 6, -5, 2, C.crimsonLight, 0.72);
-    box(set, -6, -5, 1, -5, 5, 2, C.crimson, 0.65);
-    box(set, 5, -5, 1, 6, 5, 2, C.crimson, 0.65);
-    // Vertical glowing execution strike bolt
-    box(set, -1, -8, 2, 1, 8, 4, 0xffe088, 0.92);
-    box(set, -4, 1, 2, 4, 2, 3, C.crimsonLight, 0.85);
-    box(set, 0, -2, 4, 0, 3, 4, 0xffffff, 1);
+    // Cloven Yellow-Turban iron helmet split down the middle by a heavy vertical steel-gold cleaver
+    box(set, -7, -5, 1, -2, 2, 3, C.iron);
+    box(set, 2, -5, 1, 7, 2, 3, C.iron);
+    box(set, -7, 1, 2, -2, 3, 4, C.straw);
+    box(set, 2, 1, 2, 7, 3, 4, C.straw);
+    box(set, -6, -4, 3, -3, -1, 4, 0x26222c);
+    box(set, 3, -4, 3, 6, -1, 4, 0x26222c);
+    box(set, -1, -8, 2, 1, 8, 4, C.edge);
+    box(set, 0, -6, 4, 0, 6, 5, C.amberLight, 0.9);
+    box(set, -3, 7, 2, 3, 8, 4, C.gold);
   },
   drink: set => {
     bloodSeal(set);
-    // Embossed golden ritual chalice brimming with glowing ruby essence + rising blood orb
-    box(set, -5, 1, 1, 5, 4, 3, C.goldLight, 0.55);
-    box(set, -4, 2, 2, 4, 4, 3, C.crimsonLight, 0.88);
-    box(set, -3, -2, 1, 3, 1, 3, C.gold, 0.45);
-    box(set, -1, -6, 1, 1, -2, 3, C.goldLight, 0.5);
-    box(set, -4, -7, 1, 4, -6, 3, C.gold, 0.45);
-    box(set, -2, 6, 2, 2, 8, 4, 0xff8880, 0.95);
-    box(set, 0, 7, 4, 0, 7, 4, 0xffffff, 1);
+    // Lit 3D bronze ritual jue tripod chalice brimming with glowing ruby blood + rising blood pearl
+    box(set, -5, 1, 1, 5, 4, 4, C.gold);
+    box(set, -7, 3, 1, -5, 5, 3, 0x9c6e2c);
+    box(set, 5, 3, 1, 7, 4, 3, C.goldLight);
+    box(set, -4, 3, 2, 4, 4, 4, C.crimson, 0.8);
+    box(set, -4, -3, 1, 4, 1, 3, 0x9c6e2c);
+    for (const lx of [-4, 0, 4]) box(set, lx, -7, 1, lx, -3, 3, 0x704c1c);
+    box(set, -2, 6, 2, 2, 9, 4, C.crimson);
+    box(set, -1, 7, 4, 1, 8, 5, C.crimsonLight, 0.9);
   },
-  // —— 破势 (Octagonal Radiant-Gold Heavy Crest + Glowing Shock/Crescent Sigils)
+  // —— 破势 (Octagonal Forged-Gold Crest + voxToon Lit 3D Blade-Wave/Shield-Break Sculptures)
   bladeWind: set => {
     poiseSeal(set);
-    // Giant sweeping golden crescent moon-wave (☽)
-    box(set, -3, 6, 1, 3, 8, 3, C.amberLight, 0.92);
-    box(set, 1, 4, 1, 6, 6, 3, C.amberLight, 0.9);
-    box(set, 3, -4, 1, 7, 4, 3, C.amber, 0.82);
-    box(set, 1, -6, 1, 6, -4, 3, C.amberLight, 0.9);
-    box(set, -3, -8, 1, 3, -6, 3, C.amberLight, 0.92);
-    box(set, 4, -3, 3, 6, 3, 4, 0xffffff, 0.95);
-    // Trailing wind-sparks behind crescent
-    box(set, -7, 2, 1, -3, 3, 2, C.amber, 0.65);
-    box(set, -8, -1, 1, -2, 0, 2, C.amberLight, 0.78);
-    box(set, -7, -4, 1, -3, -3, 2, C.amber, 0.65);
+    // Horizontal steel sabre on left launching a 3-step sculpted crescent blade wave on right
+    sabre(at(set, -2, 0, 2, 1), 0, 0, 6);
+    box(set, 0, 6, 1, 4, 8, 3, C.goldLight);
+    box(set, 3, 3, 1, 6, 6, 4, C.edge);
+    box(set, 5, -3, 2, 8, 3, 4, C.edge);
+    box(set, 3, -6, 1, 6, -3, 4, C.edge);
+    box(set, 0, -8, 1, 4, -6, 3, C.goldLight);
+    box(set, 6, -2, 4, 8, 2, 5, C.amberLight, 0.9);
   },
   spin: set => {
     poiseSeal(set);
-    // Luminous 360° golden vortex ring + 4 radial outward blade-fins
-    box(set, -5, 5, 1, 5, 7, 3, C.amberLight, 0.88);
-    box(set, -5, -7, 1, 5, -5, 3, C.amberLight, 0.88);
-    box(set, -7, -5, 1, -5, 5, 3, C.amber, 0.8);
-    box(set, 5, -5, 1, 7, 5, 3, C.amber, 0.8);
-    // 4 spinning fins + radiant core
-    box(set, 4, 5, 2, 8, 7, 3, 0xffffff, 0.9);
-    box(set, -8, -7, 2, -4, -5, 3, 0xffffff, 0.9);
-    box(set, -7, 4, 2, -5, 8, 3, C.amberLight, 0.85);
-    box(set, 5, -8, 2, 7, -4, 3, C.amberLight, 0.85);
-    box(set, -2, -2, 2, 2, 2, 4, 0xfff8c8, 0.95);
+    // Dark bronze central hub + 4 crisp separated steel whirling sabre blades (clear dark gaps between blades!)
+    box(set, -2, -2, 2, 2, 2, 4, C.gold);
+    box(set, -1, -1, 4, 1, 1, 5, C.amberLight, 0.8);
+    // 4 curved steel blades with clear negative space
+    box(set, 0, 4, 2, 7, 6, 4, C.edge);
+    box(set, 5, 6, 2, 8, 7, 4, C.amberLight, 0.7);
+    box(set, -7, -6, 2, 0, -4, 4, C.edge);
+    box(set, -8, -7, 2, -5, -6, 4, C.amberLight, 0.7);
+    box(set, -6, 0, 2, -4, 7, 4, C.steel);
+    box(set, -7, 5, 2, -6, 8, 4, C.amberLight, 0.7);
+    box(set, 4, -7, 2, 6, 0, 4, C.steel);
+    box(set, 6, -8, 2, 7, -5, 4, C.amberLight, 0.7);
   },
   twinDraw: set => {
     poiseSeal(set);
-    // Twin blazing forward dash-chevrons (>>) piercing across the gold crest
-    for (const ox of [-4, 3]) {
-      box(set, ox - 2, 4, 1, ox, 6, 3, C.amberLight, 0.88);
-      box(set, ox, 2, 1, ox + 2, 4, 3, C.amberLight, 0.92);
-      box(set, ox + 1, -1, 2, ox + 4, 1, 4, 0xffffff, 0.96);
-      box(set, ox, -4, 1, ox + 2, -2, 3, C.amber, 0.85);
-      box(set, ox - 2, -6, 1, ox, -4, 3, C.amber, 0.78);
-    }
+    // Real bright-steel sabre in front (centered at oy=+3) + golden echo twin sabre right beside it
+    sabre(at(set, -3, 3, 3), 0, 0, 7);
+    box(set, 3, 2, 1, 5, 9, 3, C.goldLight);
+    box(set, 4, 9, 2, 5, 10, 4, C.amberLight, 0.85);
+    box(set, 1, 0, 1, 7, 1, 3, C.gold);
+    box(set, 3, -6, 1, 5, -1, 2, 0x9a621a);
   },
   burst: set => {
     poiseSeal(set);
-    // Explosive 8-point radiant shockwave sunburst star
-    box(set, -1, -8, 1, 1, 8, 3, C.amberLight, 0.9);
-    box(set, -8, -1, 1, 8, 1, 3, C.amberLight, 0.9);
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      box(set, sx * 4 - 1, sy * 4 - 1, 1, sx * 4 + 1, sy * 4 + 1, 3, C.amber, 0.8);
-      box(set, sx * 6, sy * 6, 2, sx * 7, sy * 7, 3, C.amberLight, 0.85);
-    }
-    box(set, -3, -3, 2, 3, 3, 4, 0xfff6b8, 0.96);
-    box(set, -1, -1, 4, 1, 1, 4, 0xffffff, 1);
+    // Heavy black-iron tower shield split open down the center with golden shockwave bursting out
+    box(set, -8, -6, 1, -3, 6, 3, C.iron);
+    box(set, -8, 5, 2, -3, 7, 4, C.steel);
+    box(set, 3, -6, 1, 8, 6, 3, C.iron);
+    box(set, 3, 5, 2, 8, 7, 4, C.steel);
+    box(set, -1, -8, 2, 1, 8, 4, C.amberLight, 0.9);
+    box(set, -4, -1, 3, 4, 1, 5, 0xffffff, 0.95);
   },
-  // —— 影镖 (Hexagonal Shadow-Violet & Cyan Star Talisman + Glowing Star/Phantom Sigils)
+  // —— 影镖 (Hexagonal Obsidian-Violet & Cyan Talisman + voxToon Lit 3D Hat-Decoy/Willow-Dart Sculptures)
   decoy: set => {
     shadowSeal(set);
-    // Glowing hollow phantom mask + twin violet-cyan echo rings
-    box(set, -6, -4, 1, -3, 4, 2, C.violet, 0.65);
-    box(set, 3, -4, 1, 6, 4, 2, C.violet, 0.65);
-    box(set, -3, 4, 2, 3, 7, 3, C.cyanLight, 0.85);
-    box(set, -4, -3, 2, 4, 4, 3, C.violetLight, 0.78);
-    box(set, -2, -6, 2, 2, -3, 3, C.violet, 0.7);
-    // Hollow glowing cyan eyes inside phantom mask
-    box(set, -3, 0, 3, -1, 2, 4, 0x0c0a18);
-    box(set, 1, 0, 3, 3, 2, 4, 0x0c0a18);
-    box(set, -2, 1, 4, -2, 1, 4, C.cyanLight, 1);
-    box(set, 2, 1, 4, 2, 1, 4, C.cyanLight, 1);
+    // Liu Bai's wide bamboo hat + white hair + crimson blindfold 3D bust
+    box(set, -8, 3, 1, 8, 4, 4, C.straw);
+    box(set, -5, 5, 1, 5, 6, 4, C.goldLight);
+    box(set, -2, 7, 2, 2, 8, 3, C.straw);
+    box(set, -3, -2, 1, 3, 2, 3, C.ghost);
+    box(set, -4, 0, 3, 4, 1, 4, C.crimsonLight, 0.8);
+    box(set, -5, -5, 1, -3, 2, 3, C.edge);
+    box(set, 3, -5, 1, 5, 2, 3, C.edge);
+    box(set, -6, -8, 1, 6, -3, 2, C.ghostDark);
   },
   darts3: set => {
     shadowSeal(set);
-    // Three luminous cyan-silver 4-point star-spurs fanning upward in a trident
-    for (const [cx, cy] of [[-5, -2], [0, 4], [5, -2]]) {
-      box(set, cx, cy - 3, 1, cx, cy + 3, 3, C.cyanLight, 0.9);
-      box(set, cx - 3, cy, 1, cx + 3, cy, 3, C.cyan, 0.82);
-      box(set, cx - 1, cy - 1, 2, cx + 1, cy + 1, 4, 0xffffff, 0.96);
-    }
-    // Connecting fan energy arc below
-    box(set, -5, -7, 1, 5, -6, 2, C.violetLight, 0.7);
+    // Three concrete 3D steel willow-leaf darts fanning upward (centered cleanly inside seal!)
+    dart(at(set, -6, -1, 2));
+    dart(at(set, 0, 1, 3));
+    dart(at(set, 6, -1, 2));
+    box(set, -5, -8, 1, 5, -7, 2, C.cyan, 0.7);
   },
   boomerang: set => {
     shadowSeal(set);
-    // Luminous cyan opposing double return-loop arcs (↺) with bright arrowheads
-    box(set, -5, 5, 1, 4, 7, 3, C.cyanLight, 0.9);
-    box(set, 4, 2, 1, 6, 6, 3, C.cyan, 0.82);
-    box(set, 3, 5, 2, 7, 6, 4, 0xffffff, 0.95);
-    box(set, -4, -7, 1, 5, -5, 3, C.violetLight, 0.88);
-    box(set, -6, -6, 1, -4, -2, 3, C.cyan, 0.82);
-    box(set, -7, -6, 2, -3, -5, 4, 0xffffff, 0.95);
-    box(set, -2, -1, 2, 2, 1, 3, C.cyanLight, 0.85);
+    // Two opposing 3D willow-leaf darts + cyan-violet return rails
+    dart(at(set, -1, 4, 3, 1));
+    dart(at(set, 1, -4, 3, 3));
+    box(set, 5, -4, 1, 8, 4, 3, C.cyan);
+    box(set, 7, -2, 3, 8, 2, 4, C.cyanLight, 0.8);
+    box(set, -8, -4, 1, -5, 4, 3, C.violet);
+    box(set, -8, -2, 3, -7, 2, 4, C.violetLight, 0.8);
   },
   pin: set => {
     shadowSeal(set);
-    // Glowing vertical cyan binding needle piercing straight through a locked diamond ring
-    box(set, -5, -1, 1, 5, 1, 2, C.violetLight, 0.78);
-    box(set, -3, -3, 1, 3, 3, 2, C.cyan, 0.65);
-    box(set, -1, -1, 2, 1, 1, 2, 0x0c0a18);
-    box(set, -1, -8, 2, 1, 8, 4, C.cyanLight, 0.95);
-    box(set, -3, 5, 2, 3, 6, 3, 0xffffff, 0.95);
-    box(set, -2, -6, 2, 2, -5, 3, C.cyan, 0.85);
+    // Downward-plunging willow-leaf shadow dart pinning a glowing cyan target ring on stone
+    box(set, -7, -7, 1, 7, -4, 3, C.slate);
+    box(set, -5, -6, 3, 5, -5, 4, C.cyanLight, 0.85);
+    dart(at(set, 0, 1, 3, 2));
   },
-  // —— 凌空 (Winged Emerald-Jade Wind Crest + Piercing/Wind/Lava Sigils)
+  // —— 凌空 (Winged Carved-Jade Crest + voxToon Lit 3D Armor-Pierce/Earth-Rift/Helm-Vault Sculptures)
   pierce: set => {
     galeSeal(set);
-    // Long blazing emerald-white piercing lance beam shooting through two rings
-    box(set, -8, -1, 2, 8, 1, 4, C.jadeLight, 0.92);
-    box(set, 5, -3, 2, 8, 3, 4, 0xffffff, 0.96);
-    box(set, -4, -5, 1, -2, 5, 3, C.jade, 0.78);
-    box(set, 2, -5, 1, 4, 5, 3, C.jade, 0.78);
-    box(set, -6, 0, 4, 7, 0, 4, 0xffffff, 1);
+    // Iron lamellar breastplate pierced straight through by a gleaming steel sabre
+    armour(set, 0, 0, 2);
+    sabre(at(set, -2, 0, 3, 1), 0, 0, 10);
+    box(set, 4, -1, 3, 9, 1, 5, C.jadeLight, 0.9);
   },
   passCut: set => {
     galeSeal(set);
-    // Swift emerald-cyan lightning-wind Z-slash cutting across the winged crest
-    box(set, -6, 5, 1, 6, 7, 3, C.jadeLight, 0.88);
-    for (let k = -4; k <= 4; k++) {
-      box(set, k - 1, k - 1, 2, k + 1, k + 1, 4, C.cyanLight, 0.92);
-    }
-    box(set, -6, -7, 1, 6, -5, 3, C.jadeLight, 0.88);
-    box(set, -1, -1, 4, 1, 1, 4, 0xffffff, 1);
+    // Swift cloth boot dashing right + horizontal gleaming steel blade cutting past
+    boot(at(set, -2, -6, 2));
+    sabre(at(set, -1, 4, 3, 1), 0, 0, 8);
+    box(set, -7, 1, 1, 7, 2, 3, C.jadeLight, 0.75);
   },
   rift: set => {
     galeSeal(set);
-    // Jagged molten amber-lava earth fissure erupting upward through the jade crest
-    box(set, -7, -7, 1, 7, -5, 3, C.lava, 0.75);
-    box(set, -2, -6, 2, 2, -2, 4, C.lavaLight, 0.92);
-    box(set, -4, -2, 2, 0, 2, 4, C.lava, 0.88);
-    box(set, -1, 1, 2, 3, 5, 4, C.lavaLight, 0.94);
-    box(set, 1, 4, 2, 4, 8, 4, 0xfff8b8, 0.98);
-    box(set, -6, 2, 2, -4, 4, 3, C.lavaLight, 0.8);
-    box(set, 5, -2, 2, 7, 0, 3, C.lavaLight, 0.8);
+    // Cloven slate boulders left & right + molten lava geyser erupting from the crack
+    box(set, -8, -8, 1, -3, -2, 4, C.slate);
+    box(set, -8, -2, 2, -3, -1, 4, C.earth);
+    box(set, 3, -8, 1, 8, -2, 4, C.slate);
+    box(set, 3, -2, 2, 8, -1, 4, C.earth);
+    box(set, -2, -8, 2, 2, 4, 4, C.lava);
+    box(set, -1, -4, 3, 1, 8, 5, C.lavaLight, 0.9);
+    box(set, -5, 3, 2, -3, 5, 3, C.earth);
+    box(set, 3, 4, 2, 5, 6, 3, C.earth);
   },
   vault: set => {
     galeSeal(set);
-    // High arching emerald wind-leap (∩) + downward golden-emerald strike flare at apex
-    box(set, -7, -6, 1, -5, 2, 3, C.jade, 0.82);
-    box(set, 5, -6, 1, 7, 2, 3, C.jade, 0.82);
-    box(set, -6, 2, 1, -3, 5, 3, C.jadeLight, 0.88);
-    box(set, 3, 2, 1, 6, 5, 3, C.jadeLight, 0.88);
-    box(set, -4, 5, 2, 4, 7, 4, 0xffffff, 0.95);
-    // Downward strike flare under the leap arch
-    box(set, -1, -6, 2, 1, 3, 4, C.amberLight, 0.92);
-    box(set, -3, -4, 2, 3, -3, 3, C.jadeLight, 0.85);
+    // Enemy iron helmet below + airborne boot vaulting above it + downward emerald-steel slash arc
+    box(set, -4, -8, 1, 4, -3, 3, C.iron);
+    box(set, -5, -4, 2, 5, -3, 4, C.gold);
+    boot(at(set, -2, 0, 3));
+    box(set, 5, -5, 2, 8, 5, 4, C.edge);
+    box(set, 7, -3, 4, 8, 3, 5, C.jadeLight, 0.85);
   },
 };
 
 const ART: Record<Exclude<BaseIcon, `btn:${string}`> | BoonId, Art> = {
-  // 基础招（开放式纯钢兵刃动作剪影，对齐 v3_04）
+  // 基础招（开放式纯钢兵刃动作剪影，横平竖直立体块面、零锯齿单格斜梯，对齐 v3_04）
   dcut: set => {
-    // Diagonal steel blade + 3 crisp speed streaks
-    for (const [x0, y0, len] of [[-16, 4, 9], [-18, 0, 11], [-15, -4, 8]]) {
-      box(set, x0, y0, -2, x0 + len, y0, -1, 0x9ab0c4, 0.35);
-    }
-    for (let k = -6; k <= 8; k++) {
-      box(set, k, k - 1, 0, k + 1, k, 2, C.edge);
-      box(set, k - 1, k, -1, k, k, 1, C.steel);
-    }
-    box(set, -8, -8, -1, -5, -6, 2, C.goldLight);
-    box(set, -10, -10, 0, -8, -8, 1, C.leather);
-    box(set, -11, -11, 0, -10, -10, 1, C.stringLight);
+    // Horizontal rushing steel sabre + 3 crisp wind speed rails behind
+    sabre(at(set, -1, 0, 2, 1), 0, 0, 12);
+    box(set, -15, 4, -1, -5, 5, 1, C.cyanLight, 0.65);
+    box(set, -17, 0, -1, -6, 1, 1, 0xd8f0ff, 0.8);
+    box(set, -14, -4, -1, -5, -3, 1, C.cyan, 0.55);
   },
   plunge: set => {
     // Stepped dark slate pedestal + vertical steel blade plunged straight into stone (matching v3_04 劈山!)
@@ -386,23 +351,16 @@ const ART: Record<Exclude<BaseIcon, `btn:${string}`> | BoonId, Art> = {
   },
   counter: set => { sabre(at(set, -3, -4, 2), 0, 0, 16); sabre(at(set, 0, 3, -1, 3), 0, 0, 13); box(set, -5, 1, 3, 0, 5, 3, C.goldLight); },
   stance: set => {
-    // Diagonal dark-lacquer scabbard with crimson tassel & gold collar (matching v3_04 藏锋·箭步斩!)
-    for (let k = -8; k <= 5; k++) {
-      box(set, k - 1, k - 1, -1, k + 1, k + 1, 1, k === -6 || k === 4 ? C.gold : 0x363844);
-    }
-    box(set, 5, 5, -1, 8, 8, 2, C.goldLight);
-    box(set, 7, 1, 0, 8, 5, 1, C.stringLight);
+    // Upright dark-lacquer scabbard with blade gleaming half-drawn at the thumb-guard (matching 藏锋·箭步斩!)
+    scabbard(set, -1, 4);
+    box(set, 3, 3, 1, 7, 5, 3, C.amberLight, 0.85);
   },
   parry: set => {
-    // Crossed steel blades ⚔ with gold guards (matching v3_04 破势!)
-    for (let k = -6; k <= 8; k++) {
-      box(set, k, k, 1, k + 1, k + 1, 2, C.edge);
-      box(set, -k - 1, k, -1, -k, k + 1, 0, C.steel);
-    }
-    box(set, -8, -7, 0, -5, -5, 2, C.goldLight);
-    box(set, 5, -7, -1, 8, -5, 1, C.gold);
-    box(set, -10, -9, 0, -8, -8, 2, C.leather);
-    box(set, 8, -9, -1, 10, -8, 1, C.leather);
+    // Upright steel sabre blocking an incoming horizontal steel blade with a bright golden parry spark!
+    sabre(at(set, -2, -2, 2), 0, 0, 13);
+    sabre(at(set, 3, 4, 0, 3), 0, 0, 12);
+    box(set, -3, 2, 3, 2, 6, 4, C.amberLight, 0.92);
+    box(set, -1, 3, 4, 0, 5, 5, 0xffffff, 1.0);
   },
   ult: set => {
     scabbard(at(set, 0, 1, 2), -3, 0);
@@ -417,36 +375,26 @@ const ART: Record<Exclude<BaseIcon, `btn:${string}`> | BoonId, Art> = {
     trace(set, -10, -11, 8, LINK_COLORS.dbl); trace(set, 5, -3, 9, LINK_COLORS.dbl);
   },
   launch: set => {
-    // Sleek diagonal rising steel sabre + silver-jade upward wind arc (matching v3_01 & v3_04 挑云!)
-    for (let k = -6; k <= 9; k++) {
-      box(set, k, k, 0, k + 1, k + 1, 2, C.edge);
-      box(set, k - 1, k + 1, -1, k, k + 1, 1, C.steel);
-    }
-    box(set, -8, -7, -1, -5, -5, 2, C.goldLight);
-    box(set, -10, -9, 0, -8, -7, 1, C.string);
-    box(set, -11, -10, 0, -10, -9, 1, C.gold);
-    box(set, 2, -6, -2, 9, -4, -1, 0x7a8898);
-    box(set, 7, -4, -2, 10, 2, -1, 0x9aaaba);
+    // Upright rising steel sabre + twin stepped upward wind-lift columns (matching 挑云 without jagged stairs!)
+    sabre(at(set, -2, -2, 2), 0, 0, 14);
+    box(set, 4, -8, 0, 7, 2, 2, C.jade, 0.65);
+    box(set, 5, 2, 1, 8, 9, 3, C.jadeLight, 0.88);
+    box(set, 3, 6, 1, 9, 8, 3, C.jadeLight, 0.85);
   },
   cdart: set => { dartsFan(at(set, -5, 2, 1, 1)); },
   keep: set => {
-    // Diagonal steel sabre + swift dark-slate boot side-by-side (matching v3_01 & v3_04 游身斩!)
-    for (let k = -7; k <= 6; k++) {
-      box(set, k - 5, Math.round(k * 1.2), 0, k - 4, Math.round(k * 1.2) + 1, 2, C.edge);
-    }
-    box(set, -13, -9, -1, -10, -7, 2, C.goldLight);
-    box(set, -14, -11, 0, -12, -9, 1, C.string);
-    boot(at(set, 6, -9, 1));
+    // Upright steel sabre + swift cloth boot side-by-side (matching 游身斩 without jagged stairs!)
+    sabre(at(set, -5, -2, 2), 0, 0, 13);
+    boot(at(set, 5, -7, 1));
+    trace(set, -2, -9, 12, LINK_COLORS.keep);
   },
   pause: set => { sabre(at(set, 0, 4, 2, 1), 0, 0, 13); arc(set, 0, 3, LINK_COLORS.pause); arc(at(set, 0, -5, -1, 2), 0, 0, C.goldLight); },
   kick: set => { boot(at(set, -4, -5, 2)); trace(set, -12, 5, 12, LINK_COLORS.kick); },
   acut: set => {
-    // Pure crisp vertical steel blade pointing upward/downward with gold guard & crimson grip (matching v3_01 断云!)
-    box(set, -1, -3, 0, 1, 12, 2, C.edge);
-    box(set, 0, -3, -1, 1, 11, 0, C.steel);
-    box(set, -3, -5, -1, 3, -4, 2, C.goldLight);
-    box(set, -1, -10, 0, 1, -6, 1, C.string);
-    box(set, -2, -12, -1, 2, -11, 2, C.gold);
+    // Twin mid-air horizontal & vertical steel sabres with crisp cyan-white air-combo arcs (断云!)
+    sabre(at(set, 0, -2, 2), 0, 0, 13);
+    box(set, -9, 4, 0, 9, 6, 2, C.cyanLight, 0.8);
+    box(set, -7, -1, 0, 7, 0, 1, C.steel);
   },
   swoop: set => {
     boot(at(set, -7, -1, 1)); sabre(at(set, -1, -6, 3, 1), 0, 0, 13);
@@ -461,17 +409,11 @@ const ART: Record<Exclude<BaseIcon, `btn:${string}`> | BoonId, Art> = {
     box(set, -13, 3, 3, -2, 3, 3, C.stringLight);
   },
   stomp: set => { head(set, 2, -5); boot(at(set, -2, 1, 2)); trace(set, -9, -13, 19, LINK_COLORS.stomp); },
-  // 能力升级 / 秘传（封闭式几何玉印徽记+发光元素铭纹，与派生技能彻底区隔）
+  // 能力升级 / 秘传（封闭式几何玉印徽记+具象实物浮雕，与派生技能彻底区隔）
   ...BOON_ART,
 };
 
-import { boonAtlasIcon3D, moveAtlasIcon3D } from './atlasIcon3d';
-
 export function skillIcon3D(id: BaseIcon | BoonId): Model3D {
-  const boonHit = boonAtlasIcon3D(id, false);
-  if (boonHit) return boonHit;
-  const moveHit = moveAtlasIcon3D(id);
-  if (moveHit) return moveHit;
   switch (id) {
     case 'btn:attack': return btnIcon3D('attack');
     case 'btn:dash': return btnIcon3D('dash');
@@ -484,8 +426,6 @@ export function skillIcon3D(id: BaseIcon | BoonId): Model3D {
 
 /** 秘传升阶专用 3D 图标：在流派玉印徽记右上角加铸发光金绿「▲」升阶徽标 */
 export function skillUpgradeIcon3D(id: BaseIcon | BoonId): Model3D {
-  const boonUp = boonAtlasIcon3D(id, true);
-  if (boonUp) return boonUp;
   if (id.startsWith('btn:')) return skillIcon3D(id);
   const art = ART[id as Exclude<BaseIcon, `btn:${string}`> | BoonId];
   return customIcon3D('skill_up:' + id, set => { art(set); upgradeCrest(set); });
