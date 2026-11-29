@@ -10,3 +10,5 @@ dist-tap-minigame/
 
 __pycache__/
 dist-model/
+dist-iconlab/
+.vite-iconlab/

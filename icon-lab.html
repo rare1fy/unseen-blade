@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《不见刀》图标画风与 3D 旋转检视 · 三方案对比实验台</title>
+  <style>
+    :root {
+      --bg: #0b0c12;
+      --panel: rgba(16, 17, 25, 0.92);
+      --panel-hi: rgba(24, 22, 32, 0.96);
+      --line: rgba(188, 150, 88, 0.36);
+      --line-dim: rgba(120, 116, 136, 0.28);
+      --gold: #ecc468;
+      --gold-hi: #fff2b2;
+      --jade: #72eab0;
+      --txt: #efe7d6;
+      --sub: #a89f90;
+    }
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--txt);
+      font-family: "LXGW WenKai", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      overflow: hidden;
+    }
+    #gl-canvas {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      pointer-events: none; z-index: 5;
+    }
+    #app {
+      position: relative; z-index: 2;
+      display: flex; flex-direction: column;
+      width: 100vw; height: 100vh;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(68, 52, 34, 0.22), transparent 60%),
+        linear-gradient(180deg, #0d0e15 0%, #090a10 100%);
+    }
+    /* Top Console Header */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 18px; border-bottom: 1px solid var(--line);
+      background: rgba(10, 11, 16, 0.94); flex-shrink: 0; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .seal {
+      width: 26px; height: 26px; border: 1px solid #d84a40; background: rgba(140, 26, 24, 0.32);
+      color: #ff8e84; font-size: 14px; display: grid; place-items: center; font-weight: 700;
+    }
+    .brand-title { font-size: 18px; font-weight: 700; letter-spacing: 1px; color: #faf2e2; }
+    .brand-sub { font-size: 12px; color: var(--sub); }
+
+    .ctrl-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn {
+      height: 30px; padding: 0 11px; border: 1px solid var(--line-dim);
+      background: rgba(22, 23, 34, 0.9); color: var(--txt); font-size: 13px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      transition: border-color 0.12s, background 0.12s, color 0.12s;
+    }
+    .btn:hover { border-color: var(--gold); color: #fff8e4; }
+    .btn.active {
+      border-color: var(--gold); background: rgba(96, 70, 28, 0.52); color: var(--gold-hi);
+      box-shadow: inset 0 0 0 1px rgba(236, 196, 104, 0.25);
+    }
+    .sep { width: 1px; height: 18px; background: var(--line-dim); margin: 0 4px; }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1; min-height: 0; display: grid;
+      grid-template-columns: 236px 1fr;
+    }
+    /* Left Sidebar: 9 Representative Items */
+    .sidebar {
+      border-right: 1px solid var(--line-dim);
+      background: rgba(11, 12, 18, 0.88);
+      padding: 10px 12px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .cat-hdr {
+      font-size: 12px; color: var(--gold); letter-spacing: 1.5px;
+      padding: 4px 4px 3px; border-bottom: 1px solid rgba(188, 150, 88, 0.24);
+    }
+    .item-list { display: flex; flex-direction: column; gap: 4px; }
+    .item-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 10px; border: 1px solid rgba(90, 92, 112, 0.28);
+      background: rgba(18, 19, 28, 0.78); cursor: pointer;
+    }
+    .item-row:hover { border-color: rgba(220, 184, 108, 0.55); }
+    .item-row.active {
+      border-color: var(--gold);
+      background: linear-gradient(90deg, rgba(84, 58, 22, 0.58), rgba(22, 22, 32, 0.88));
+    }
+    .item-name { font-size: 15px; font-weight: 600; color: #f8f0e0; }
+    .item-sub { font-size: 11px; color: var(--sub); }
+    .portrait-ref {
+      margin-top: auto; padding: 8px; border: 1px solid var(--line-dim);
+      background: rgba(16, 17, 24, 0.85); display: flex; align-items: center; gap: 8px;
+    }
+    .portrait-ref img {
+      width: 46px; height: 52px; object-fit: contain; image-rendering: pixelated;
+    }
+    .portrait-ref-txt { font-size: 11px; color: var(--sub); line-height: 1.35; }
+
+    /* Right Stage: Mode 1 (3-Column Compare) */
+    .stage-wrap { position: relative; min-height: 0; overflow-y: auto; padding: 14px 18px; }
+    .cols3 {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px; height: 100%; min-height: 500px;
+    }
+    .plan-card {
+      border: 1px solid var(--line-dim); background: var(--panel);
+      display: flex; flex-direction: column; padding: 12px 14px; position: relative;
+    }
+    .plan-card.plan-a { border-top: 2px solid #6cb8ff; }
+    .plan-card.plan-b { border-top: 2px solid #72eab0; }
+    .plan-card.plan-c { border-top: 2px solid #ecc468; }
+    .plan-head { margin-bottom: 8px; }
+    .plan-badge {
+      display: inline-block; font-size: 11px; padding: 1px 6px; margin-bottom: 4px;
+      border: 1px solid currentColor;
+    }
+    .plan-a .plan-badge { color: #82c8ff; }
+    .plan-b .plan-badge { color: #7ef0b8; }
+    .plan-c .plan-badge { color: #f4d072; }
+    .plan-title { font-size: 16px; font-weight: 700; color: #faf2e2; margin-bottom: 3px; }
+    .plan-desc { font-size: 12px; color: var(--sub); line-height: 1.35; min-height: 32px; }
+
+    /* Small Multi-Size Test Strip */
+    .size-strip {
+      display: flex; align-items: center; justify-content: space-around; gap: 8px;
+      padding: 8px 10px; margin-bottom: 10px;
+      background: rgba(9, 10, 15, 0.86); border: 1px solid rgba(110, 108, 128, 0.3);
+    }
+    .size-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .slot-box {
+      position: relative; background: #12131c; border: 1px solid rgba(140, 136, 160, 0.45);
+      display: grid; place-items: center;
+    }
+    .slot-box img.px-img {
+      width: 88%; height: 88%; object-fit: contain;
+      image-rendering: pixelated; image-rendering: crisp-edges;
+    }
+    .size-lbl { font-size: 11px; color: #9c9486; }
+
+    /* Large HD 3D Showcase Box */
+    .showcase-box {
+      flex: 1; min-height: 230px; position: relative;
+      background: radial-gradient(circle at 50% 48%, rgba(62, 54, 82, 0.24), rgba(10, 11, 17, 0.92) 72%);
+      border: 1px solid rgba(188, 150, 88, 0.28);
+      cursor: grab;
+    }
+    .showcase-box:active { cursor: grabbing; }
+    .corner { position: absolute; width: 12px; height: 12px; border-color: var(--gold); pointer-events: none; }
+    .c-tl { top: 6px; left: 6px; border-top: 1px solid; border-left: 1px solid; }
+    .c-tr { top: 6px; right: 6px; border-top: 1px solid; border-right: 1px solid; }
+    .c-bl { bottom: 6px; left: 6px; border-bottom: 1px solid; border-left: 1px solid; }
+    .c-br { bottom: 6px; right: 6px; border-bottom: 1px solid; border-right: 1px solid; }
+    .showcase-box .c-bl, .mock-3d-bay .c-bl { bottom: 31px; }
+    .showcase-box .c-br, .mock-3d-bay .c-br { bottom: 31px; }
+    .showcase-hint {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 25px;
+      padding: 0 10px; background: rgba(9, 10, 15, 0.88);
+      border-top: 1px solid rgba(188, 150, 88, 0.20);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 11px; color: rgba(236, 224, 200, 0.82); white-space: nowrap; overflow: hidden;
+      pointer-events: none;
+    }
+    .plan-foot {
+      margin-top: 9px; padding-top: 8px; border-top: 1px solid rgba(120, 116, 136, 0.22);
+      font-size: 12px; color: #cfc6b6; line-height: 1.42;
+    }
+
+    /* Mode 2: Simulated In-Game Console Screens */
+    .mock-wrap {
+      display: none; flex-direction: column; gap: 10px; height: 100%;
+    }
+    .mock-wrap.on { display: flex; }
+    .cols3.off { display: none; }
+    .mock-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 12px; background: rgba(14, 15, 22, 0.92); border: 1px solid var(--line-dim);
+    }
+    .mock-screen {
+      flex: 1; min-height: 430px; border: 1px solid var(--line);
+      background:
+        radial-gradient(circle at 72% 42%, rgba(56, 98, 78, 0.16), transparent 55%),
+        linear-gradient(180deg, #12141e 0%, #0b0c12 100%);
+      display: flex; flex-direction: column; position: relative; overflow: hidden;
+    }
+    .mock-console-top {
+      height: 44px; padding: 0 20px; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(9, 10, 15, 0.88); font-size: 15px;
+    }
+    .mock-body {
+      flex: 1; display: grid; grid-template-columns: 44% 56%; padding: 18px 26px; gap: 22px; align-items: center;
+    }
+    /* Altar 3x3 grid */
+    .altar-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 440px; margin: 0 auto; width: 100%;
+    }
+    .altar-tile {
+      height: 112px; border: 1px solid rgba(120, 126, 148, 0.48); background: rgba(14, 15, 22, 0.92);
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 7px 8px; cursor: pointer;
+    }
+    .altar-tile.active {
+      border-color: #faf2e0; box-shadow: 0 0 0 1px rgba(236, 196, 104, 0.55);
+      background: rgba(24, 34, 30, 0.92);
+    }
+    .altar-cost { align-self: flex-start; font-size: 12px; color: var(--jade); }
+    .altar-slot { width: 52px; height: 52px; position: relative; display: grid; place-items: center; }
+    .altar-slot img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+    .altar-name { font-size: 14px; color: #f4ecdc; }
+
+    /* Right Altar / Inspector HD 3D Showcase */
+    .mock-right {
+      height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 12px;
+      padding: 8px 16px;
+    }
+    .mock-3d-bay {
+      height: 220px; position: relative; cursor: grab;
+      border: 1px solid rgba(188, 150, 88, 0.24);
+      background: radial-gradient(circle at 50% 50%, rgba(84, 148, 114, 0.16), rgba(10, 11, 16, 0.45) 70%);
+    }
+    .mock-info-title { font-size: 24px; font-weight: 700; color: #faf2e2; letter-spacing: 2px; }
+    .mock-info-sub { font-size: 13px; color: var(--jade); }
+    .mock-info-desc { font-size: 15px; color: #e6ddd0; padding-top: 6px; border-top: 1px solid var(--line); }
+    .mock-info-stat { font-size: 14px; color: var(--gold); }
+    .mock-btn {
+      height: 38px; border: 1px solid var(--gold); background: rgba(56, 42, 18, 0.6);
+      color: var(--gold-hi); display: grid; place-items: center; font-size: 15px; margin-top: 4px;
+    }
+
+    /* Boon 3-Stele View inside Mode 2 */
+    .boon-row3 {
+      grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 18px; height: 100%;
+    }
+    .boon-stele {
+      width: 240px; height: 350px; border: 1px solid rgba(116, 122, 148, 0.6);
+      background: rgba(13, 14, 21, 0.95); padding: 14px 16px;
+      display: flex; flex-direction: column; align-items: center; cursor: pointer; position: relative;
+    }
+    .boon-stele.focused {
+      width: 320px; height: 396px; border: 2px solid #c88af8;
+      box-shadow: inset 0 0 0 4px rgba(200, 138, 248, 0.16);
+    }
+    .boon-top { align-self: stretch; display: flex; justify-content: space-between; font-size: 13px; color: #dcd2c2; }
+    .boon-3d-slot { width: 132px; height: 132px; margin: 14px 0 10px; position: relative; cursor: grab; display: grid; place-items: center; }
+    .boon-3d-slot img { width: 88%; height: 88%; object-fit: contain; image-rendering: pixelated; }
+    .boon-name { font-size: 23px; font-weight: 700; color: #faf4e6; letter-spacing: 3px; margin-bottom: 8px; }
+    .boon-eff { font-size: 14px; color: #ebe2d2; text-align: center; line-height: 1.45; }
+    .boon-statbox {
+      margin-top: auto; align-self: stretch; padding: 9px 12px;
+      border: 1px solid rgba(152, 142, 178, 0.55); background: rgba(8, 9, 14, 0.85);
+      display: flex; justify-content: space-between; font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="topbar">
+      <div class="brand">
+        <div class="seal">验</div>
+        <div>
+          <div class="brand-title">《不见刀》图标画风与 3D 检视 · 三方案对比实验台</div>
+          <div class="brand-sub">真游戏引擎 VoxChar + voxToon 实时渲染 · 按住任意 3D 展台可 360° 自由拖拽旋转</div>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <button class="btn active" id="btn-view-compare">视图 1：同屏三方案对比</button>
+        <button class="btn" id="btn-view-ingame">视图 2：代入真实游戏界面</button>
+        <div class="sep"></div>
+        <button class="btn active" id="btn-auto-spin">自动环绕：开</button>
+        <button class="btn" id="btn-angle-0">正面 0°</button>
+        <button class="btn" id="btn-angle-38">斜侧 38°</button>
+        <button class="btn" id="btn-angle-75">侧面 75°</button>
+        <button class="btn" id="btn-zoom-2x">2× 放大检视：关</button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <div class="sidebar" id="sidebar"></div>
+
+      <div class="stage-wrap">
+        <!-- View 1: 3-Column Simultaneous Comparison -->
+        <div class="cols3" id="view-compare">
+          <!-- Plan A -->
+          <div class="plan-card plan-a">
+            <div class="plan-head">
+              <span class="plan-badge">方案 A · 推荐</span>
+              <div class="plan-title">全量真 3D 精雕体素实物</div>
+              <div class="plan-desc">撤掉 2D 贴图，大小槽统一用 ~36³ 高精度真 3D 体素雕塑。0 贴图体积，4K 放大绝不发糊，360° 全立体可转。</div>
+            </div>
+            <div class="size-strip">
+              <div class="size-cell">
+                <div class="slot-box gl-slot" data-plan="A" data-role="s32" style="width:36px;height:36px"></div>
+                <span class="size-lbl">32px 列表</span>
+              </div>
+              <div class="size-cell">
+                <div class="slot-box gl-slot" data-plan="A" data-role="s48" style="width:52px;height:52px"></div>
+                <span class="size-lbl">48px 九宫格</span>
+              </div>
+              <div class="size-cell">
+                <div class="slot-box gl-slot" data-plan="A" data-role="s84" style="width:84px;height:84px"></div>
+                <span class="size-lbl">84px 石牌槽</span>
+              </div>
+            </div>
+            <div class="showcase-box gl-slot drag-target" data-plan="A" data-role="big">
+              <i class="corner c-tl"></i><i class="corner c-tr"></i><i class="corner c-bl"></i><i class="corner c-br"></i>
+              <div class="showcase-hint">
+                <span>◄ 拖拽 360° · 滚轮缩放 ►</span>
+                <span class="angle-readout">0°</span>
+              </div>
+            </div>
+            <div class="plan-foot">
+              <b>优点</b>：画风与场景/主角/名刀 100% 统一，侧面背面全是真立体结构（碗内药汤、三足鼎腹、铁砧牛角），任意分辨率刀锋锐利。
+            </div>
+          </div>
+
+          <!-- Plan B -->
+          <div class="plan-card plan-b">
+            <div class="plan-head">
+              <span class="plan-badge">方案 B · 双轨制</span>
+              <div class="plan-title">小槽纯像素画 + 大展台真 3D</div>
+              <div class="plan-desc">左侧 32~52px 小格用对齐立绘风格的 14 色硬边平涂像素图（最近邻采样零模糊），大展台切换真 3D 体素模型可转。</div>
+            </div>
+            <div class="size-strip">
+              <div class="size-cell">
+                <div class="slot-box" style="width:36px;height:36px"><img class="px-img" data-px-slot="1" alt="" /></div>
+                <span class="size-lbl">32px 纯像素</span>
+              </div>
+              <div class="size-cell">
+                <div class="slot-box" style="width:52px;height:52px"><img class="px-img" data-px-slot="1" alt="" /></div>
+                <span class="size-lbl">48px 纯像素</span>
+              </div>
+              <div class="size-cell">
+                <div class="slot-box" style="width:84px;height:84px"><img class="px-img" data-px-slot="1" alt="" /></div>
+                <span class="size-lbl">84px 纯像素</span>
+              </div>
+            </div>
+            <div class="showcase-box gl-slot drag-target" data-plan="B" data-role="big">
+              <i class="corner c-tl"></i><i class="corner c-tr"></i><i class="corner c-bl"></i><i class="corner c-br"></i>
+              <div class="showcase-hint">
+                <span>◄ 大展台真 3D 自由旋转 ►</span>
+                <span class="angle-readout">0°</span>
+              </div>
+            </div>
+            <div class="plan-foot">
+              <b>优点</b>：小图标拥有立绘级黑边平涂高辨识度，大预览又保留真 3D 立体旋转且不糊；需维护像素图与 3D 模型两套资产。
+            </div>
+          </div>
+
+          <!-- Plan C -->
+          <div class="plan-card plan-c">
+            <div class="plan-head">
+              <span class="plan-badge">方案 C · 积木浮雕</span>
+              <div class="plan-title">纯像素多层挤出 3D 积木浮雕</div>
+              <div class="plan-desc">将立绘风纯像素图的每个像素按材质语义挤出多层 Z 轴厚度（底托/主体/前景高光），生成真 3D 体素浮雕牌。</div>
+            </div>
+            <div class="size-strip">
+              <div class="size-cell">
+                <div class="slot-box gl-slot" data-plan="C" data-role="s32" style="width:36px;height:36px"></div>
+                <span class="size-lbl">32px 浮雕</span>
+              </div>
+              <div class="size-cell">
+                <div class="slot-box gl-slot" data-plan="C" data-role="s48" style="width:52px;height:52px"></div>
+                <span class="size-lbl">48px 浮雕</span>
+              </div>
+              <div class="size-cell">
+                <div class="slot-box gl-slot" data-plan="C" data-role="s84" style="width:84px;height:84px"></div>
+                <span class="size-lbl">84px 浮雕</span>
+              </div>
+            </div>
+            <div class="showcase-box gl-slot drag-target" data-plan="C" data-role="big">
+              <i class="corner c-tl"></i><i class="corner c-tr"></i><i class="corner c-bl"></i><i class="corner c-br"></i>
+              <div class="showcase-hint">
+                <span>◄ 拖拽看积木浮雕厚度 ►</span>
+                <span class="angle-readout">0°</span>
+              </div>
+            </div>
+            <div class="plan-foot">
+              <b>优点</b>：正面 1:1 还原像素画高辨识构图且无限放大不糊，斜转有乐高积木浮雕厚度；但转到 75°+ 大侧面时呈牌状而非圆雕器物。
+            </div>
+          </div>
+        </div>
+
+        <!-- View 2: Simulated Real In-Game Screens -->
+        <div class="mock-wrap" id="view-ingame">
+          <div class="mock-bar">
+            <div class="ctrl-group">
+              <span style="font-size:13px;color:var(--sub)">切换实机界面：</span>
+              <button class="btn active" data-scene="altar">孙婆婆 · 悟性牌阵</button>
+              <button class="btn" data-scene="boon">流派秘传 · 三选一石牌</button>
+            </div>
+            <div class="ctrl-group">
+              <span style="font-size:13px;color:var(--gold)">在此界面实时切方案：</span>
+              <button class="btn active" data-mock-plan="A">方案 A：全真 3D 精雕</button>
+              <button class="btn" data-mock-plan="B">方案 B：小像素 + 大真 3D</button>
+              <button class="btn" data-mock-plan="C">方案 C：像素 3D 积木浮雕</button>
+            </div>
+          </div>
+
+          <div class="mock-screen" id="mock-screen"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <canvas id="gl-canvas"></canvas>
+  <script type="module" src="/src/icon-lab/main.ts"></script>
+</body>
+</html>
