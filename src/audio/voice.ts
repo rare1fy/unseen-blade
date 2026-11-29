@@ -31,7 +31,7 @@ export function sayEventVoice(who: string, lid: string) {
   if (url) { lastEventVoiceAt = now; void audio.voiceLine(url); }
 }
 let packsWarmed = false;
-/** act-140: silently pre-download all WeChat voice subpackages (audio5/6/7…) in background so the very first line never stalls on wx.loadSubpackage */
+/** act-140 / act-201: silently pre-download WeChat voice subpackages ONE BY ONE in background so phones never hit a 3-subpackage memory/IO spike! */
 export function warmVoicePacks() {
   if (packsWarmed) return;
   const fn = (globalThis as unknown as { __ubPreloadSubpack?: (name: string) => Promise<unknown> }).__ubPreloadSubpack;
@@ -44,17 +44,25 @@ export function warmVoicePacks() {
       if (/^audio\d+$/.test(top)) packs.add(top);
     }
   }
-  for (const p of packs) void fn(p);
+  const sorted = [...packs].sort((a, b) => (+(/\d+$/.exec(a)?.[0] ?? 99)) - (+(/\d+$/.exec(b)?.[0] ?? 99)));
+  void (async () => {
+    for (const p of sorted) {
+      try { await fn(p); } catch { /* retry on demand */ }
+      await new Promise(r => setTimeout(r, 220));
+    }
+  })();
 }
-/** act-140: pre-decode upcoming dialogue lines into AudioBuffers so speech plays at 0ms when text appears */
-export function warmLines(lines: ReadonlyArray<{ who: string; text: string }>, limit = 6) {
+/** act-140 / act-201: pre-decode upcoming dialogue lines into AudioBuffers (capped to 2 on mini-game / mobile to keep PCM memory lean) */
+export function warmLines(lines: ReadonlyArray<{ who: string; text: string }>, limit = 4) {
   warmVoicePacks();
+  const isMini = typeof GameGlobal !== 'undefined';
+  const cap = isMini ? Math.min(2, limit) : Math.min(4, limit);
   let n = 0;
   for (const l of lines) {
     const url = BY_TEXT.get(l.who + '|' + l.text);
     if (url) {
       audio.warmVoice(url);
-      if (++n >= limit) break;
+      if (++n >= cap) break;
     }
   }
 }

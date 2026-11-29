@@ -166,23 +166,23 @@ export function activePad(): Gamepad | null {
   if (p) PAD.family = familyOf(p.id);
   return p;
 }
+PAD.uiMode = loadUiMode();
+PAD.device = detectInitialDevice();
 if (typeof window !== 'undefined') {
-  PAD.uiMode = loadUiMode();
-  PAD.device = detectInitialDevice();
   if (__DEBUG_UI__ && typeof location !== 'undefined') {
     const qDev = /[?&#]dev=(key|pad|touch)(?:[&#]|$)/.exec(location.href)?.[1] as Device | undefined;
     const qFam = /[?&#]fam=(xbox|ps|ns)(?:[&#]|$)/.exec(location.href)?.[1] as PadFamily | undefined;
     if (qFam) PAD.family = qFam;
     if (qDev) { PAD.uiMode = 'auto'; PAD.device = qDev; }
   }
-  window.addEventListener('gamepadconnected', (e: GamepadEvent) => {
+  window.addEventListener?.('gamepadconnected', (e: GamepadEvent) => {
     const gp = e.gamepad;
     if (!gp) return;
     PAD.idx = gp.index;
     PAD.family = familyOf(gp.id);
     PAD.device = 'pad';
   });
-  window.addEventListener('gamepaddisconnected', () => {
+  window.addEventListener?.('gamepaddisconnected', () => {
     const all = pads();
     if (!all.length) {
       PAD.idx = -1;
@@ -265,11 +265,109 @@ const texCache = new Map<string, THREE.CanvasTexture>();
 /** a texture of the button (nearest-filtered pixels), cached per family / button */
 export function glyphTex(i: number, f: PadFamily = PAD.family): THREE.CanvasTexture | null {
   const k = `${f}|${i}`; let t = texCache.get(k); if (t) return t;
-  if (typeof document === 'undefined') return null;
-  const a = glyphArt(i, f), c = document.createElement('canvas'); c.width = a.w; c.height = a.h;
-  const g = c.getContext('2d')!; for (const [px, py, col] of a.px) { g.fillStyle = col; g.fillRect(px, py, 1, 1); }
-  t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
-  texCache.set(k, t); return t;
+  try {
+    const a = glyphArt(i, f), c = makeCanvas(a.w, a.h) as HTMLCanvasElement;
+    const g = c.getContext('2d')!; for (const [px, py, col] of a.px) { g.fillStyle = col; g.fillRect(px, py, 1, 1); }
+    t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+    texCache.set(k, t); return t;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- device-adaptive UI prompt helpers (act-201: zero PC keys on mobile!)
+export function uiBackLabel(dev: Device = PAD.device): string {
+  const back = localize('返回');
+  if (dev === 'touch') return `◄ ${back}`;
+  if (dev === 'pad') return `[${padName(1)}] ${back}`;
+  return `[Esc] ${back}`;
+}
+
+export function uiPrimaryBtnLabel(verb: string, dev: Device = PAD.device): string {
+  const v = localize(verb);
+  if (dev === 'touch') return v;
+  if (dev === 'pad') return `${padName(0)} · ${v}`;
+  return `Enter · ${v}`;
+}
+
+export function uiSubBtnLabel(verb: string, dev: Device = PAD.device): string {
+  const v = localize(verb);
+  if (dev === 'touch') return v;
+  if (dev === 'pad') return `${padName(2)} · ${v}`;
+  return `F · ${v}`;
+}
+
+export function uiExpandLabel(verb: string, dev: Device = PAD.device): string {
+  const v = localize(verb);
+  if (dev === 'touch') return v;
+  if (dev === 'pad') return `${padName(3)} · ${v}`;
+  return `T · ${v}`;
+}
+
+export function uiInspectLabel(dev: Device = PAD.device): string {
+  const w = localize('刀客');
+  if (dev === 'touch') return w;
+  if (dev === 'pad') return `${padName(8)} ${w}`;
+  return `Tab ${w}`;
+}
+
+export type ConsoleFooterKind =
+  | 'forgeWeapon'
+  | 'forgeIron'
+  | 'altar'
+  | 'manual'
+  | 'boon'
+  | 'heroOverview'
+  | 'heroMoves'
+  | 'heroBoons'
+  | 'lantern'
+  | 'simpleLeave'
+  | 'simplePick';
+
+/**
+ * Device-aware console footer legend:
+ * - `'touch'`: returns `''` on screens with direct buttons/tabs (saving ~36px height on 390p phones & showing ZERO PC keys!),
+ *   and concise touch-only hints on 2-tap progressive-disclosure pick screens (`manual` / `boon`).
+ * - `'pad'`: pure controller button names for the active gamepad family (`A`, `B`, `X`, `LB / RB`, `View`).
+ * - `'key'`: pure keyboard names (`Enter`, `F`, `Q / E`, `Tab`, `Esc`).
+ */
+export function uiConsoleFooter(kind: ConsoleFooterKind, dev: Device = PAD.device): string {
+  if (dev === 'touch') {
+    if (kind === 'manual') return localize('点选招式预览 · 再点研习');
+    if (kind === 'boon') return localize('点选石牌展开 · 再点选定');
+    return '';
+  }
+  const ok = dev === 'pad' ? padName(0) : 'Enter';
+  const bk = dev === 'pad' ? padName(1) : 'Esc';
+  const sub = dev === 'pad' ? padName(2) : 'F';
+  const tabs = dev === 'pad' ? `${padName(4)} / ${padName(5)}` : 'Q / E';
+  const insp = dev === 'pad' ? padName(8) : 'Tab';
+  const dpad = dev === 'pad' ? localize('十字键') : localize('方向键');
+
+  switch (kind) {
+    case 'forgeWeapon':
+      return `↑ ↓ ${localize('选择名刀')} | ${ok} ${localize('佩带')} | ${sub} ${localize('淬炼升阶')} | ${tabs} ${localize('切换铁炉')} | ${bk} ${localize('返回')}`;
+    case 'forgeIron':
+      return `↑ ↓ ${localize('选择项目')} | ${ok} ${localize('开炉锻造')} | ${tabs} ${localize('切换名刀')} | ${bk} ${localize('返回')}`;
+    case 'altar':
+      return `${dpad} ${localize('选择心法')} | ${ok} ${localize('入阵/卸下')} | ${sub} ${localize('精进升阶')} | ${bk} ${localize('返回')}`;
+    case 'manual':
+      return `↑ ↓ ${localize('切换招式')} | ${ok} ${localize('研习新招')} | ${insp} ${localize('刀客')}`;
+    case 'boon':
+      return `← → ${localize('选择')} | ${ok} ${localize('确认')} | ${insp} ${localize('刀客')}`;
+    case 'heroOverview':
+      return `↑ ↓ ${localize('选择槽位')} | ${ok} ${localize('查看详情')} | ${tabs} ${localize('切换页签')} | ${bk} ${localize('返回')}`;
+    case 'heroMoves':
+      return `↑ ↓ ${localize('选择招式')} | ${tabs} ${localize('切换页签')} | ${bk} ${localize('返回')}`;
+    case 'heroBoons':
+      return `↑ ↓ ${localize('选择词条')} | ${tabs} ${localize('切换页签')} | ${bk} ${localize('返回')}`;
+    case 'lantern':
+      return `${tabs} ${localize('切页')} | ${ok} ${localize('确认')} | ${bk} ${localize('返回')}`;
+    case 'simpleLeave':
+      return `${dpad} ${localize('选择')} | ${ok} ${localize('确认')} | ${bk} ${localize('返回')}`;
+    case 'simplePick':
+      return `← → ${localize('选择')} | ${ok} ${localize('确认')}`;
+  }
 }
 
 // ---------------------------------------------------------------- pixel-art keyboard keycap (matches glyphArt's dark-iron bevel)

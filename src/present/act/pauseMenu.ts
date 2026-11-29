@@ -12,14 +12,14 @@ import { cue } from '../../audio/cues';
 import { mergeBoxes, pommel, IRON_D, IRON, LACQ, LACQ_L, BRONZE, BRONZE_D } from './title';
 import { paintTitle } from './opening';
 import { pixW, PIX_H } from '../v2/pix';
-import { ACTIONS, ACTION_WORD, BIND, PAD, padNav, paintGlyph, glyphArt, keyName, padName, rebind, resetBinds, activePad, pauseName, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H, type Nav } from './pad';
+import { ACTIONS, ACTION_WORD, BIND, PAD, padNav, paintGlyph, glyphArt, keyName, padName, rebind, resetBinds, activePad, pauseName, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H, uiConsoleFooter, type Nav } from './pad';
 import type { BtnName } from './input';
 import { SkillList, type Section } from './skillList';
 import { MoveStage, type HeroShowcaseData } from './moveStage';
 import { UI_WORDS } from './skillInfo';
 import { UiPlatePool, type TabRect } from './uiPlate';
 import { backShield, type MiniShield } from './btnBadge';
-import { uiScale } from './uiScale';
+import { uiScale, uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { SKIN } from './skin';
 import { makeCanvas } from '../../platform/index';
 import type { ModelDef } from '../bestiary/models';
@@ -104,9 +104,10 @@ class Slab {
     this.body = slab(w, h); this.root.add(this.body); this.faceKey = '';
   }
   paint(key: string, draw: (g: CanvasRenderingContext2D, cw: number, ch: number, k: number) => void) {
-    const k = this.L.dpr || 1, fw = this.w - Math.max(6, this.h * 0.2) * 1.6, fh = this.h * 0.86, full = `${key}|${fw.toFixed(1)}|${fh.toFixed(1)}|${k}`;
+    const fw = this.w - Math.max(6, this.h * 0.2) * 1.6, fh = this.h * 0.86;
+    const k = uiTexDpr(this.L, fw, fh), full = `${key}|${fw.toFixed(1)}|${fh.toFixed(1)}|${k}`;
     if (full === this.faceKey) return; this.faceKey = full;
-    this.tex?.dispose(); this.tex = faceTex(fw * k, fh * k, g => draw(g, fw * k, fh * k, k));
+    freeCanvasTex(this.tex); this.tex = faceTex(fw * k, fh * k, g => draw(g, fw * k, fh * k, k));
     const m = this.face.material as THREE.MeshBasicMaterial; m.map = this.tex; m.needsUpdate = true;
     this.face.scale.set(fw, fh, 1); this.face.position.z = Math.max(8, this.h * 0.2) / 2 + 2;
   }
@@ -122,7 +123,7 @@ class Slab {
   }
   hit(x: number, y: number) { return this.inK > 0.6 && Math.abs(x - this.x) < this.w / 2 + 6 && Math.abs(y - this.y) < this.h / 2 + 4; }
   dispose() {
-    this.root.parent?.remove(this.root); this.face.geometry.dispose(); (this.face.material as THREE.Material).dispose(); this.tex?.dispose();
+    this.root.parent?.remove(this.root); this.face.geometry.dispose(); (this.face.material as THREE.Material).dispose(); freeCanvasTex(this.tex); this.tex = null;
     if (this.body) { this.body.geometry.dispose(); (this.body.material as THREE.Material).dispose(); }
   }
 }
@@ -132,11 +133,11 @@ class Sign {
   private tex: THREE.CanvasTexture | null = null; private key = ''; w = 0; h = 0;
   constructor(private L: UiLayer) { this.m.renderOrder = 61; this.m.userData.noTilt = true; L.scene.add(this.m); this.m.visible = false; }
   set(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, k: number) => void) {
-    const k = this.L.dpr || 1, full = `${key}|${w.toFixed(0)}x${h.toFixed(0)}|${k}`; this.w = w; this.h = h;
-    if (full !== this.key) { this.key = full; this.tex?.dispose(); this.tex = faceTex(w * k, h * k, g => draw(g, k)); const m = this.m.material as THREE.MeshBasicMaterial; m.map = this.tex; m.needsUpdate = true; }
+    const k = uiTexDpr(this.L, w, h), full = `${key}|${w.toFixed(0)}x${h.toFixed(0)}|${k}`; this.w = w; this.h = h;
+    if (full !== this.key) { this.key = full; freeCanvasTex(this.tex); this.tex = faceTex(w * k, h * k, g => draw(g, k)); const m = this.m.material as THREE.MeshBasicMaterial; m.map = this.tex; m.needsUpdate = true; }
   }
   place(x: number, y: number, a: number) { this.L.at(x, y, 10, this.m.position); this.m.scale.set(this.L.px(this.w, 10), this.L.px(this.h, 10), 1); (this.m.material as THREE.MeshBasicMaterial).opacity = a; this.m.visible = a > 0.01; }
-  dispose() { this.m.parent?.remove(this.m); this.m.geometry.dispose(); (this.m.material as THREE.Material).dispose(); this.tex?.dispose(); }
+  dispose() { this.m.parent?.remove(this.m); this.m.geometry.dispose(); (this.m.material as THREE.Material).dispose(); freeCanvasTex(this.tex); this.tex = null; }
 }
 
 interface OverviewSlot3D {
@@ -656,18 +657,44 @@ export class PauseMenu {
         this.syncOverviewSlotModels(hs, mc);
       } else {
         this.setOverviewSlotsVisible(false);
-        // Exact v3_04 coordinates: Left 1-line index at x=38..406 (cx=222, w=368), y=80..640; Right Dojo/Inspector at x=448..1242 (cx=845, w=794), y=78..636 (cy=357, h=558)
-        this.list.layout(W * 0.1734, H * 0.1111, H * 0.8889, W * 0.2875, true);
-        this.list.update(rdt, this.listRel);
-        const selEntry = this.list.entry;
-        this.stage.mode = 'inspector';
-        this.stage.relicMode = this.heroTab === 2;
-        this.stage.emptyNote = this.heroTab === 2 ? '闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法' : null;
-        this.stage.setEntry(selEntry, !!selEntry && selEntry.kind === 'manual' && !!this.host.preview);
-        this.stage.layout(W * 0.6602, H * 0.4958, W * 0.6203, H * 0.7750);
-        this.stage.update(rdt, this.listRel);
-        if (this.heroTab === 2) this.syncRelic3D(selEntry);
-        else this.setRelicVisible(false);
+        const safe = uiSafeInsets(W, H);
+        const hasSafe = safe.compact || safe.left > 0 || safe.right > 0 || safe.topRight > 0;
+        if (!hasSafe) {
+          // Exact v3_04 coordinates: Left 1-line index at x=38..406 (cx=222, w=368), y=80..640; Right Dojo/Inspector at x=448..1242 (cx=845, w=794), y=78..636 (cy=357, h=558)
+          this.list.layout(W * 0.1734, H * 0.1111, H * 0.8889, W * 0.2875, true);
+          this.list.update(rdt, this.listRel);
+          const selEntry = this.list.entry;
+          this.stage.mode = 'inspector';
+          this.stage.relicMode = this.heroTab === 2;
+          this.stage.emptyNote = this.heroTab === 2 ? '闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法' : null;
+          this.stage.setEntry(selEntry, !!selEntry && selEntry.kind === 'manual' && !!this.host.preview);
+          this.stage.layout(W * 0.6602, H * 0.4958, W * 0.6203, H * 0.7750);
+          this.stage.update(rdt, this.listRel);
+          if (this.heroTab === 2) this.syncRelic3D(selEntry);
+          else this.setRelicVisible(false);
+        } else {
+          const topBarH = Math.max(Math.round(H * 0.075), safe.capsuleBottom + 6, safe.top + 32);
+          const footTxt = uiConsoleFooter(this.heroTab === 2 ? 'heroBoons' : 'heroMoves');
+          const botM = footTxt ? Math.round(H * 0.076) + 6 : Math.max(10, safe.bottom + 8);
+          const yTop = topBarH + 8;
+          const yBot = H - botM;
+          const xMin = Math.max(16, safe.left + 12);
+          const xMax = W - Math.max(16, safe.right + 12);
+          const bandW = Math.max(300, xMax - xMin);
+          const listW = bandW * 0.308;
+          const stageW = bandW * 0.658;
+          this.list.layout(xMin + listW * 0.5, yTop, yBot, listW, true);
+          this.list.update(rdt, this.listRel);
+          const selEntry = this.list.entry;
+          this.stage.mode = 'inspector';
+          this.stage.relicMode = this.heroTab === 2;
+          this.stage.emptyNote = this.heroTab === 2 ? '闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法' : null;
+          this.stage.setEntry(selEntry, !!selEntry && selEntry.kind === 'manual' && !!this.host.preview);
+          this.stage.layout(xMax - stageW * 0.5, (yTop + yBot) * 0.5, stageW, Math.max(160, yBot - yTop));
+          this.stage.update(rdt, this.listRel);
+          if (this.heroTab === 2) this.syncRelic3D(selEntry);
+          else this.setRelicVisible(false);
+        }
       }
     } else {
       this.stage.hide();
@@ -710,7 +737,8 @@ export class PauseMenu {
   private lay = { cx: 0, w: 0, h: 0, top: 0, S: 1, hS: 1, gap: 0 };
   private layout() {
     const L = this.host.L, W = L.w, H = L.h, n = this.rows.length, k = L.dpr || 1;
-    const kk = uiScale(W, H, 0.72, 2.8);
+    const kk = uiFitScale(W, H, 0.56, 2.8);
+    const safe = uiSafeInsets(W, H);
 
     // Console Top Bar + Footer on 刀客 (`page === 'build'`)
     if (this.page === 'build') {
@@ -734,12 +762,14 @@ export class PauseMenu {
         });
         this.topBackRect = topRes.backRect;
         this.tabRects = topRes.tabRects;
-        const footTxt = this.heroTab === 0
-          ? '↑ ↓ 选择槽位 | Enter / A 查看详情 | Q / E 切换页签 | Esc / B 返回'
-          : this.heroTab === 2
-            ? '↑ ↓ 选择词条 | Q / E 切换页签 | Esc / B 返回'
-            : '↑ ↓ 选择招式 | Q / E 切换页签 | Esc / B 返回';
-        this.footerRects = this.tabPlates.setFooter('pause.footer', footTxt, W / 2, H - 28 * kk, true);
+        const footTxt = uiConsoleFooter(this.heroTab === 0 ? 'heroOverview' : this.heroTab === 2 ? 'heroBoons' : 'heroMoves');
+        if (footTxt) {
+          const footY = H - Math.max(safe.compact ? 17 : 28 * kk, safe.bottom * 0.5 + 15);
+          this.footerRects = this.tabPlates.setFooter('pause.footer', footTxt, safe.left + (W - safe.left - safe.right) * 0.5, footY, true);
+        } else {
+          this.footerRects = [];
+          this.tabPlates.hide('pause.footer');
+        }
       } else {
         this.tabPlates.hidePrefix('pause.');
         this.tabRects = []; this.topBackRect = null; this.footerRects = [];
@@ -751,13 +781,13 @@ export class PauseMenu {
     this.tabRects = []; this.topBackRect = null; this.footerRects = [];
 
     const wide = this.page === 'keys' || this.page === 'set';
-    const w = wide ? Math.max(280 * kk, Math.min(480 * kk, W * 0.36)) : Math.max(170 * kk, Math.min(290 * kk, W * 0.22));
-    const headH = Math.max(28 * kk, Math.min(56 * kk, H * 0.075)), footH = Math.max(18 * kk, Math.min(30 * kk, H * 0.04));
-    const avail = H * 0.86 - headH * 1.4 - footH * 1.6;
+    const w = wide ? Math.max(240 * kk, Math.min(480 * kk, W * 0.36)) : Math.max(156 * kk, Math.min(290 * kk, W * 0.22));
+    const headH = Math.max(24 * kk, Math.min(56 * kk, H * 0.075)), footH = Math.max(16 * kk, Math.min(30 * kk, H * 0.04));
+    const avail = (H - safe.top - safe.bottom) * 0.86 - headH * 1.4 - footH * 1.6;
     const h = Math.max((language === 'en' || this.page === 'set' ? 20 : 24) * kk, Math.min((wide ? 50 : 56) * kk, avail / (Math.max(1, n) * 1.32 - 0.32))), gap = h * 0.32;
     const total = n * h + Math.max(0, n - 1) * gap;
-    const top = Math.max(headH * 1.5 + H * 0.05, (H - total) / 2 + headH * 0.4);
-    const cx = Math.max(w / 2 + h * 1.6 + 24 * kk, W * 0.27);
+    const top = Math.max(safe.top + headH * 1.45 + H * 0.04, (H - total) / 2 + headH * 0.4);
+    const cx = Math.max(safe.left + w / 2 + h * 1.6 + 20 * kk, W * 0.27);
     const S = Math.max(1, Math.round(h * 0.45 * k / PIX_H)), hS = Math.max(1, Math.round(headH * 0.82 * k / PIX_H));
     Object.assign(this.lay, { cx, w, h, top, S, hS, gap });
     this.slabs.forEach((s, i) => { s.size(w, h); s.x = cx; s.y = top + h / 2 + i * (h + gap); });

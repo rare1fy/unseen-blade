@@ -22,7 +22,7 @@ import { paintPixelSkipRing } from './timeline';
 import { PAD, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H } from './pad';
 import { drawPixelPlaque } from './uiPlate';
 import { SKIN } from './skin';
-import { uiScale } from './uiScale';
+import { uiScale, uiSafeInsets } from './uiScale';
 import { ACTIVE_TALK } from '../look/actorFace';
 
 export interface Line { who: string; text: string; mood?: string }
@@ -556,18 +556,19 @@ export class Dialogue {
 
     // long-press skip entire conversation (0.65 s hold)
     const uScale = uiScale(L.w, L.h, 0.72, 2.8);
+    const safe = uiSafeInsets(L.w, L.h);
     this.holdT = this.holding ? this.holdT + dt : Math.max(0, this.holdT - dt * 3.5);
     this.skipRing.visible = this.holdT > 0.14;
     if (this.skipRing.visible) {
       const step = Math.max(1, Math.min(16, Math.ceil((this.holdT / 0.65) * 16)));
       if (step !== this.skipStep) { this.skipStep = step; paintPixelSkipRing(this.skipCanvas, step); this.skipTex.needsUpdate = true; }
-      L.at(L.w - Math.round(34 * uScale), L.h - Math.round(34 * uScale), 0, this.skipRing.position); this.skipRing.scale.setScalar(L.px(Math.round(32 * uScale)));
+      L.at(L.w - Math.max(Math.round(34 * uScale), safe.right + 24), L.h - Math.max(Math.round(34 * uScale), safe.bottom + 24), 0, this.skipRing.position); this.skipRing.scale.setScalar(L.px(Math.round(32 * uScale)));
     }
     if (this.holdT >= 0.65) { this.skipAll(); return; }
 
     const fpx0 = fontPx(uScale);
     const padH = Math.round(20 * uScale), padTop = Math.round(16 * uScale);
-    const wPx = Math.round(Math.min(L.w * 0.46, Math.max(500 * uScale, fpx0 * 17 + padH * 2), 540 * uScale));
+    const wPx = Math.round(Math.min(L.w - safe.left - safe.right - 36, Math.max(420 * uScale, fpx0 * 17 + padH * 2), 540 * uScale));
     const rowsFit = Math.max(1, Math.ceil(bodyW(t(line.text), fpx0) / Math.max(1, wPx - padH * 2)));
     const rows = Math.min(4, Math.max(2, rowsFit));
     const footExtra = PAD.device === 'touch' ? Math.round(10 * uScale) : Math.round(34 * uScale);
@@ -584,8 +585,9 @@ export class Dialogue {
       // Gently bias box away from a solo portrait so it never covers the speaker; center cleanly when both sides are present
       const hasL = !!this.sides.L.who, hasR = !!this.sides.R.who;
       const sideShift = hasL && !hasR ? L.w * 0.08 : hasR && !hasL ? -L.w * 0.08 : 0;
-      const boxCx = Math.round(L.w / 2 + sideShift);
-      const y = L.h - hPx / 2 - Math.max(10 * uScale, L.h * 0.025) + (1 - this.openT) * 28 * uScale + sy;
+      const safeCenterX = safe.left + (L.w - safe.left - safe.right) * 0.5;
+      const boxCx = Math.round(Math.max(safe.left + wPx / 2 + 8, Math.min(L.w - safe.right - wPx / 2 - 8, safeCenterX + sideShift)));
+      const y = L.h - hPx / 2 - Math.max(10 * uScale, L.h * 0.025, safe.bottom + 6) + (1 - this.openT) * 28 * uScale + sy;
       L.at(boxCx + sx, y, 0, this.box.position); this.box.scale.set(L.px(wPx), L.px(hPx), L.px(Math.round(8 * uScale)));
       const speakerName = sp?.name ?? line.who;
       const right = sp?.side === 'R';

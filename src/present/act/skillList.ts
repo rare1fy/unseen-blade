@@ -13,19 +13,10 @@ import { language, t } from './i18n';
 import { skillIcon3D } from './skillIcons';
 import { glyphIcon3D, TIER_TXT } from './cardBoard';
 import { itemModel, itemForCard } from './itemModels';
-import { uiScale } from './uiScale';
+import { uiScale, uiFitScale, uiTexDpr, freeCanvasTex } from './uiScale';
 export type { SkillEntry } from './skillFace';
 
 export interface Section { title: string; list: SkillEntry[]; empty?: string }
-
-const tex = (c: HTMLCanvasElement, linear = false) => {
-  const tx = new THREE.CanvasTexture(c);
-  tx.magFilter = linear ? THREE.LinearFilter : THREE.NearestFilter;
-  tx.minFilter = THREE.LinearFilter;
-  tx.generateMipmaps = false;
-  tx.colorSpace = THREE.SRGBColorSpace;
-  return tx;
-};
 
 function drawFacetedDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, col: string, hi: string) {
   for (let dy = -r; dy <= r; dy++) {
@@ -46,6 +37,8 @@ interface Item {
   sectionIdx: number;
   root: THREE.Group;
   face: THREE.Mesh;
+  canvas: HTMLCanvasElement | null;
+  tex: THREE.CanvasTexture | null;
   picture: Model3D | null;
   presses: MiniShield[];
   items: PressItem[];
@@ -102,7 +95,7 @@ export class SkillList {
     face.renderOrder = 61;
     root.add(face);
     return {
-      e, title, sectionIdx, root, face, picture: null, presses: [], items: [],
+      e, title, sectionIdx, root, face, canvas: null, tex: null, picture: null, presses: [], items: [],
       x: 0, y: 0, w: 0, h: 0, inK: 0, selK: 0, faceKey: '', t: 0, delay: Math.min(0.04, i * 0.006),
     };
   }
@@ -112,7 +105,9 @@ export class SkillList {
       it.root.parent?.remove(it.root);
       it.face.geometry.dispose();
       const fm = it.face.material as THREE.MeshBasicMaterial;
-      fm.map?.dispose();
+      freeCanvasTex(it.tex ?? fm.map);
+      if (it.canvas) { try { it.canvas.width = 1; it.canvas.height = 1; } catch { /* ignore */ } it.canvas = null; }
+      it.tex = null;
       fm.dispose();
       it.picture?.dispose();
       for (const p of it.presses) p.dispose();
@@ -151,39 +146,41 @@ export class SkillList {
 
   layout(x: number, top: number, bottom: number, w: number, compact = true) {
     this.compactMode = compact;
-    const kk = uiScale(this.L.w, this.L.h, 0.75, 2.8);
-    const h = compact ? Math.round(56 * kk) : Math.max(52 * kk, Math.min(92 * kk, w * 0.16, (bottom - top) / 3.4));
-    const headH = compact ? Math.round(38 * kk) : Math.max(22 * kk, h * 0.40);
+    const kk = uiScale(this.L.w, this.L.h, 0.52, 2.8);
+    const h = compact ? Math.max(30, Math.round(56 * kk)) : Math.max(52 * kk, Math.min(92 * kk, w * 0.16, (bottom - top) / 3.4));
+    const headH = compact ? Math.max(22, Math.round(38 * kk)) : Math.max(22 * kk, h * 0.40);
     const gap = compact ? 0 : Math.max(5 * kk, h * 0.11);
     Object.assign(this.lay, { x, top, bottom, w, h, gap, headH });
     let y = top - this.scroll;
     for (const it of this.items) {
       if (!it.e && !it.title.startsWith('\u0000') && it.sectionIdx > 0 && compact) {
-        y += Math.round(24 * kk);
+        y += Math.round(20 * kk);
       }
       const isEmptyRow = !it.e && it.title.startsWith('\u0000');
-      const ih = it.e ? h : isEmptyRow ? Math.round(46 * kk) : headH;
+      const ih = it.e ? h : isEmptyRow ? Math.max(26, Math.round(46 * kk)) : headH;
       it.w = w;
       it.h = ih;
       it.x = x;
       it.y = y + ih / 2;
-      y += ih + (it.e ? gap : Math.round(6 * kk));
+      y += ih + (it.e ? gap : Math.round(5 * kk));
 
-      if (it.e && !it.picture) {
+      if (it.e) {
         const s = compact ? h * 0.80 : h * 0.74;
-        const sx = compact ? -w / 2 + 50 * kk : -w / 2 + h * 0.16 + s / 2;
-        const realKey = it.e.customGlyph ? itemForCard(it.e.id) : null;
-        const p = it.picture = (realKey ? itemModel(realKey) : null)
-          ?? (it.e.customGlyph ? glyphIcon3D(`${it.e.kind}_${it.e.id}`, it.e.customGlyph, it.e.col) : skillIcon3D(it.e.icon));
-        p.scale.setScalar(s * (it.e.kind === 'boon' ? 0.84 : 0.94));
-        p.position.set(sx, 0, 6 + p.size[2] * p.scale.x * 0.5);
-        p.traverse(o => { o.renderOrder = 63; });
-        it.root.add(p);
-        if (!compact && it.e.steps) {
-          const ps = h * (language === 'en' ? 0.23 : 0.3), lp = layoutPresses(it.e.steps, ps, it.e.lit);
-          it.items = lp.items;
-          it.presses = pressShields(lp.items, ps, it.root, -w / 2 + h * 1.12, language === 'en' ? h * 0.07 : 0, 6, 63);
+        const sx = compact ? -w / 2 + Math.max(26, 48 * kk) : -w / 2 + h * 0.16 + s / 2;
+        if (!it.picture) {
+          const realKey = it.e.customGlyph ? itemForCard(it.e.id) : null;
+          const p = it.picture = (realKey ? itemModel(realKey) : null)
+            ?? (it.e.customGlyph ? glyphIcon3D(`${it.e.kind}_${it.e.id}`, it.e.customGlyph, it.e.col) : skillIcon3D(it.e.icon));
+          p.traverse(o => { o.renderOrder = 63; });
+          it.root.add(p);
+          if (!compact && it.e.steps) {
+            const ps = h * (language === 'en' ? 0.23 : 0.3), lp = layoutPresses(it.e.steps, ps, it.e.lit);
+            it.items = lp.items;
+            it.presses = pressShields(lp.items, ps, it.root, -w / 2 + h * 1.12, language === 'en' ? h * 0.07 : 0, 6, 63);
+          }
         }
+        it.picture.scale.setScalar(s * (it.e.kind === 'boon' ? 0.86 : 0.94));
+        it.picture.position.set(sx, 0, 6 + it.picture.size[2] * it.picture.scale.x * 0.5);
       }
     }
   }
@@ -226,40 +223,66 @@ export class SkillList {
     }
   }
 
+  private acquireItemCanvas(it: Item, W: number, H: number): CanvasRenderingContext2D {
+    let c = it.canvas;
+    if (!c) {
+      c = it.canvas = makeCanvas(W, H) as HTMLCanvasElement;
+    } else if (c.width !== W || c.height !== H) {
+      if (it.tex) { it.tex.dispose(); it.tex = null; }
+      c.width = W;
+      c.height = H;
+    }
+    const g = c.getContext('2d')!;
+    g.clearRect(0, 0, W, H);
+    g.imageSmoothingEnabled = false;
+    return g;
+  }
+
+  private uploadItemTex(it: Item) {
+    const m = it.face.material as THREE.MeshBasicMaterial;
+    if (!it.tex) {
+      const tx = new THREE.CanvasTexture(it.canvas!);
+      tx.magFilter = THREE.LinearFilter;
+      tx.minFilter = THREE.LinearFilter;
+      tx.generateMipmaps = false;
+      tx.colorSpace = THREE.SRGBColorSpace;
+      it.tex = tx;
+      m.map = tx;
+      m.needsUpdate = true;
+    } else {
+      it.tex.needsUpdate = true;
+    }
+  }
+
   private paint(it: Item, focused: boolean) {
-    const dpr = Math.max(2, Math.round(this.L.dpr || 1));
-    const kk = uiScale(this.L.w, this.L.h, 0.78, 2.8);
+    const dpr = uiTexDpr(this.L, it.w, it.h);
+    const kk = uiFitScale(this.L.w, this.L.h, 0.52);
     const b = Math.max(1, Math.round(dpr));
 
     if (!it.e) {
       const empty = it.title.startsWith('\u0000');
       const txt = t(empty ? it.title.slice(1) : it.title);
-      const key = `sec4|${txt}|${Math.round(it.w)}x${Math.round(it.h)}|${dpr}|${language}`;
+      const key = `sec5|${txt}|${Math.round(it.w)}x${Math.round(it.h)}|${dpr}|${language}`;
       if (key === it.faceKey) return;
       it.faceKey = key;
       const W = Math.max(8, Math.round(it.w * dpr));
       const H = Math.max(8, Math.round(it.h * dpr));
-      const c = makeCanvas(W, H) as HTMLCanvasElement;
-      const g = c.getContext('2d')!;
-      g.imageSmoothingEnabled = false;
+      const g = this.acquireItemCanvas(it, W, H);
       if (empty) {
-        const px = Math.round(16.5 * kk * dpr);
-        bodyText(g, txt, Math.round(12 * kk * dpr), Math.round((H - px * 1.15) / 2), px, '#9c9486', 'left', '#07060a');
+        const px = Math.max(Math.round(10.5 * dpr), Math.round(16.5 * kk * dpr));
+        bodyText(g, txt, Math.round(10 * kk * dpr), Math.round((H - px * 1.15) / 2), px, '#9c9486', 'left', '#07060a');
       } else {
-        const hp = Math.round(18.5 * kk * dpr);
+        const hp = Math.max(Math.round(11.5 * dpr), Math.round(18.5 * kk * dpr));
         const padL = Math.round(4 * kk * dpr);
         const midY = Math.round(H * 0.54);
         bodyText(g, txt, padL, Math.round(midY - hp * 0.56), hp, '#ddd2be', 'left', '#07060a');
-        const lineX = padL + Math.ceil(bodyW(txt, hp)) + Math.round(14 * kk * dpr);
+        const lineX = padL + Math.ceil(bodyW(txt, hp)) + Math.round(12 * kk * dpr);
         if (lineX < W - Math.round(8 * kk * dpr)) {
           g.fillStyle = 'rgba(136, 112, 74, 0.68)';
           g.fillRect(lineX, midY, W - lineX, b);
         }
       }
-      const m = it.face.material as THREE.MeshBasicMaterial;
-      m.map?.dispose();
-      m.map = tex(c, true);
-      m.needsUpdate = true;
+      this.uploadItemTex(it);
       it.face.scale.set(it.w, it.h, 1);
       it.face.position.set(0, 0, 1);
       return;
@@ -268,14 +291,12 @@ export class SkillList {
     const e = it.e;
     if (this.compactMode) {
       const attSig = e.attached ? e.attached.map(ab => ab.tier).join(',') : '';
-      const key = `row4|${Math.round(it.w)}x${Math.round(it.h)}@${dpr}|${e.kind}:${e.id}:${e.tier}|${e.badge?.text ?? ''}|${attSig}|${focused ? 1 : 0}|${language}`;
+      const key = `row5|${Math.round(it.w)}x${Math.round(it.h)}@${dpr}|${e.kind}:${e.id}:${e.tier}|${e.badge?.text ?? ''}|${attSig}|${focused ? 1 : 0}|${language}`;
       if (key === it.faceKey) return;
       it.faceKey = key;
       const W = Math.max(8, Math.round(it.w * dpr));
       const H = Math.max(8, Math.round(it.h * dpr));
-      const c = makeCanvas(W, H) as HTMLCanvasElement;
-      const g = c.getContext('2d')!;
-      g.imageSmoothingEnabled = false;
+      const g = this.acquireItemCanvas(it, W, H);
 
       if (focused) {
         const grad = g.createLinearGradient(0, 0, W, 0);
@@ -284,7 +305,7 @@ export class SkillList {
         grad.addColorStop(1, 'rgba(18, 15, 16, 0.68)');
         g.fillStyle = grad;
         g.fillRect(0, 0, W, H);
-        const barW = Math.max(4, Math.round(4.5 * dpr));
+        const barW = Math.max(3, Math.round(4.5 * kk * dpr));
         const barCol = e.kind === 'boon' ? (TIER_TXT[Math.max(0, Math.min(2, e.tier))] ?? '#f0c868') : '#f0c868';
         g.fillStyle = barCol;
         g.fillRect(0, 0, barW, H);
@@ -302,36 +323,37 @@ export class SkillList {
       const spaced = language === 'zh' && [...rawName].length <= 3 && !rawName.includes('·') && !rawName.includes(' ')
         ? [...rawName].join(' ')
         : rawName;
-      const textX = Math.round(112 * kk * dpr);
+      const textX = Math.max(Math.round(52 * dpr), Math.round(104 * kk * dpr));
       const midY = Math.round(H / 2);
-      let np = Math.round(21 * kk * dpr);
-      const reserveR = e.kind === 'boon' ? Math.round(92 * kk * dpr) : Math.round(58 * kk * dpr);
-      while (np > Math.round(15 * kk * dpr) && bodyW(spaced, np) > W - textX - reserveR) np--;
+      let np = Math.max(Math.round(12 * dpr), Math.round(21 * kk * dpr));
+      const reserveR = e.kind === 'boon' ? Math.round(84 * kk * dpr) : Math.round(52 * kk * dpr);
+      while (np > Math.round(10 * dpr) && bodyW(spaced, np) > W - textX - reserveR) np--;
       const nameCol = focused ? '#fff8e8' : '#eee5d6';
       bodyText(g, spaced, textX, Math.round(midY - np * 0.56), np, nameCol, 'left', '#07060a');
 
-      let curX = textX + Math.ceil(bodyW(spaced, np)) + Math.round(14 * kk * dpr);
+      let curX = textX + Math.ceil(bodyW(spaced, np)) + Math.round(12 * kk * dpr);
       if (e.kind === 'base' && e.attached && e.attached.length) {
-        // Faceted mineral diamonds (purple / gold / blue) indicating attached boons — ZERO text clutter!
-        const r = Math.max(4, Math.round(5.2 * kk * dpr));
+        const r = Math.max(3, Math.round(5.0 * kk * dpr));
         for (const ab of e.attached.slice(0, 4)) {
           const ti = Math.max(0, Math.min(2, ab.tier));
           const dc = ti === 2 ? '#ecc052' : ti === 1 ? '#b878ec' : '#5ca4e6';
           const hi = ti === 2 ? '#fff0a8' : ti === 1 ? '#e8c4ff' : '#a8dcff';
           drawFacetedDiamond(g, curX + r, midY, r, dc, hi);
-          curX += r * 2 + Math.round(7 * kk * dpr);
+          curX += r * 2 + Math.round(6 * kk * dpr);
         }
       } else if (e.kind === 'manual' && e.badge) {
         const bTxt = t(e.badge.text);
-        const bp = Math.round(15.5 * kk * dpr);
+        const bp = Math.max(Math.round(10 * dpr), Math.round(15 * kk * dpr));
         const isNew = e.badge.text === '新派生';
-        bodyText(g, bTxt, curX, Math.round(midY - bp * 0.56), bp, isNew ? '#88dec2' : '#ecc064', 'left', '#07060a');
+        if (curX + bodyW(bTxt, bp) <= W - Math.round(6 * dpr)) {
+          bodyText(g, bTxt, curX, Math.round(midY - bp * 0.56), bp, isNew ? '#88dec2' : '#ecc064', 'left', '#07060a');
+        }
       } else if (e.kind === 'boon') {
         const ti = Math.max(0, Math.min(2, e.tier));
         const chop = t(['凡', '珍', '绝'][ti]);
         const cCol = TIER_TXT[ti] ?? '#68c4ff';
-        const cSc = Math.max(1, Math.round((14.5 * kk * dpr) / PIX_H));
-        const sz = Math.max(Math.round(22 * kk * dpr), PIX_H * cSc + Math.round(8 * kk * dpr));
+        const cSc = Math.max(1, Math.round((14 * kk * dpr) / PIX_H));
+        const sz = Math.max(Math.round(15 * dpr), PIX_H * cSc + Math.round(6 * kk * dpr));
         const cy0 = Math.round(midY - sz / 2);
         g.fillStyle = 'rgba(14, 14, 20, 0.90)';
         g.fillRect(curX, cy0, sz, sz);
@@ -342,42 +364,34 @@ export class SkillList {
           scale: cSc, color: cCol, outline: null, align: 'center',
         });
         if (e.archName) {
-          const ap = Math.round(16 * kk * dpr);
-          bodyText(g, t(e.archName), W - Math.round(12 * kk * dpr), Math.round(midY - ap * 0.56), ap, '#cfc4b2', 'right', '#07060a');
+          const ap = Math.max(Math.round(10.5 * dpr), Math.round(15.5 * kk * dpr));
+          bodyText(g, t(e.archName), W - Math.round(10 * kk * dpr), Math.round(midY - ap * 0.56), ap, '#cfc4b2', 'right', '#07060a');
         }
       } else if (e.tag) {
-        const tp = Math.round(15.5 * kk * dpr);
-        bodyText(g, t(e.tag), W - Math.round(12 * kk * dpr), Math.round(midY - tp * 0.56), tp, '#c8beae', 'right', '#07060a');
+        const tp = Math.max(Math.round(10 * dpr), Math.round(15 * kk * dpr));
+        bodyText(g, t(e.tag), W - Math.round(10 * kk * dpr), Math.round(midY - tp * 0.56), tp, '#c8beae', 'right', '#07060a');
       }
 
-      const m = it.face.material as THREE.MeshBasicMaterial;
-      m.map?.dispose();
-      m.map = tex(c, true);
-      m.needsUpdate = true;
+      this.uploadItemTex(it);
       it.face.scale.set(it.w, it.h, 1);
       it.face.position.set(0, 0, 1);
       return;
     }
 
-    // Legacy wide mode fallback
     const { h } = this.lay;
     const tx = -it.w / 2 + h * 1.12, fw = it.w / 2 - tx - h * 0.12, fh = it.h * 0.9;
-    const key = `wide|${Math.round(fw)}x${Math.round(fh)}@${dpr}|${language}`;
+    const key = `wide5|${Math.round(fw)}x${Math.round(fh)}@${dpr}|${language}`;
     if (key === it.faceKey) return;
     it.faceKey = key;
     const W = Math.max(8, Math.round(fw * dpr)), H = Math.max(8, Math.round(fh * dpr));
-    const c = makeCanvas(W, H) as HTMLCanvasElement, g = c.getContext('2d')!;
-    g.imageSmoothingEnabled = false;
+    const g = this.acquireItemCanvas(it, W, H);
     const S = Math.max(1, Math.round(H * 0.22 / PIX_H)), nameW = paintName(g, e, 0, Math.round(H * 0.05), S, dpr);
     const english = language === 'en';
     if (e.num && english) paintNum(g, e.num, 0, Math.round(H * 0.84), Math.round(H * 0.135), W - 4 * dpr);
     else if (e.num) paintNum(g, e.num, W - Math.round(2 * dpr), Math.round(H * 0.05 + (PIX_H * S - H * 0.13) / 2), Math.round(H * 0.13), W - nameW - 16 * dpr, 'right');
     paintSeps(g, it.items.map(x => ({ ...x, x: x.x * dpr, ...(x.kind === 'sep' ? { w: x.w * dpr } : {}) }) as PressItem), 0, Math.round((fh / 2 - (english ? h * 0.07 : 0)) * dpr), h * (english ? 0.23 : 0.3) * dpr);
     paintEffect(g, e.effect, 0, Math.round(H * (english ? 0.68 : 0.76)), Math.round(H * (english ? 0.15 : 0.18)), W - 4 * dpr);
-    const m = it.face.material as THREE.MeshBasicMaterial;
-    m.map?.dispose();
-    m.map = tex(c, true);
-    m.needsUpdate = true;
+    this.uploadItemTex(it);
     it.face.scale.set(fw, fh, 1);
     it.face.position.set(tx + fw / 2, 0, 2);
   }

@@ -250,20 +250,35 @@ class AudioEngine {
   }
   private now() { return this.ctx ? this.ctx.currentTime : 0; }
   /** act-37: a voiced dialogue line — decoded on first use, one at a time on the voice bus (the line before stops), the music and
-   *  the effects ducked under it. act-114: generation counter prevents fast dialogue skips from playing stale async decodes */
-  private vo = new Map<string, Promise<AudioBuffer | null>>(); private voSrc: AudioBufferSourceNode | null = null; private voGen = 0;
-  private loopSrc: AudioBufferSourceNode | null = null; private loopG: GainNode | null = null; private loopGen = 0; private loopBase = 0.55;
+   *  the effects ducked under it. act-114: generation counter prevents fast dialogue skips from playing stale async decodes.
+   *  act-201: LRU-bounded (`MAX_VO_CACHE = 8`) so 240+ voiced clips never accumulate >100 MB of uncompressed Float32 PCM on phones! */
+  private vo = new Map<string, Promise<AudioBuffer | null>>(); private voSrc: AudioBufferSourceNode | null = null; private voUrl = ''; private voGen = 0;
+  private loopSrc: AudioBufferSourceNode | null = null; private loopG: GainNode | null = null; private loopUrl = ''; private loopGen = 0; private loopBase = 0.55;
+  private static readonly MAX_VO_CACHE = 8;
+  private pruneVoiceCache() {
+    if (this.vo.size <= AudioEngine.MAX_VO_CACHE) return;
+    for (const k of [...this.vo.keys()]) {
+      if (this.vo.size <= AudioEngine.MAX_VO_CACHE) break;
+      if (k === this.voUrl || k === this.loopUrl) continue;
+      this.vo.delete(k);
+    }
+  }
   private decodeVoice(url: string): Promise<AudioBuffer | null> {
     const ctx = this.ctx; if (!ctx) return Promise.resolve(null);
     let p = this.vo.get(url);
-    if (!p) {
-      p = (async () => { try {
-        let ab: ArrayBuffer; if (!url.startsWith('data:')) ab = await (await fetch(url)).arrayBuffer();
-        else { const b64 = url.slice(url.indexOf(',') + 1), bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); ab = arr.buffer; }
-        return await ctx.decodeAudioData(ab);
-      } catch { return null; } })();
+    if (p) {
+      // Refresh LRU order
+      this.vo.delete(url);
       this.vo.set(url, p);
+      return p;
     }
+    this.pruneVoiceCache();
+    p = (async () => { try {
+      let ab: ArrayBuffer; if (!url.startsWith('data:')) ab = await (await fetch(url)).arrayBuffer();
+      else { const b64 = url.slice(url.indexOf(',') + 1), bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); ab = arr.buffer; }
+      return await ctx.decodeAudioData(ab);
+    } catch { this.vo.delete(url); return null; } })();
+    this.vo.set(url, p);
     return p;
   }
   /** act-140: pre-fetch & pre-decode a voice MP3 into RAM so dialogue / cutscene lines start with 0ms delay */
@@ -272,8 +287,10 @@ class AudioEngine {
     const ctx = this.ctx; if (!ctx || this.muted) return;
     const gen = ++this.voGen;
     this.stopVoice(false);
+    this.voUrl = url;
     const b = await this.decodeVoice(url); if (!b || gen !== this.voGen || this.muted) return;
     this.stopVoice(false);
+    this.voUrl = url;
     const src = ctx.createBufferSource(); src.buffer = b; src.connect(this.voice); const t = this.now(); src.start(t); this.voSrc = src;
     this.duck.gain.cancelScheduledValues(t); this.duck.gain.setTargetAtTime(0.55, t, 0.06); this.duck.gain.setTargetAtTime(1, t + b.duration, 0.25);
     // gently duck any background voice loop (e.g. Liu Bai's wounded breathing) while dialogue speaks
@@ -282,15 +299,17 @@ class AudioEngine {
       this.loopG.gain.setTargetAtTime(this.loopBase * 0.28, t, 0.06);
       this.loopG.gain.setTargetAtTime(this.loopBase, t + b.duration, 0.28);
     }
-    src.onended = () => { if (this.voSrc === src) this.voSrc = null; };
+    src.onended = () => { src.buffer = null; if (this.voSrc === src) { this.voSrc = null; this.voUrl = ''; } };
   }
   /** act-128: start a subtle looping voice bed (e.g. Liu Bai's wounded breathing during prologue defeat), ducked automatically under dialogue */
   async startVoiceLoop(url: string, gain = 0.58) {
     const ctx = this.ctx; if (!ctx || this.muted) return;
     const gen = ++this.loopGen;
     this.stopVoiceLoop(0.15, false);
+    this.loopUrl = url;
     const b = await this.decodeVoice(url); if (!b || gen !== this.loopGen || this.muted) return;
     this.stopVoiceLoop(0.05, false);
+    this.loopUrl = url;
     const src = ctx.createBufferSource(); src.buffer = b; src.loop = true;
     const g = ctx.createGain(); const t = this.now();
     this.loopBase = gain;
@@ -300,20 +319,21 @@ class AudioEngine {
     this.loopSrc = src; this.loopG = g;
   }
   stopVoiceLoop(fade = 0.45, bump = true) {
-    if (bump) this.loopGen++;
+    if (bump) { this.loopGen++; this.loopUrl = ''; }
     if (this.loopSrc && this.loopG && this.ctx) {
       const s = this.loopSrc, g = this.loopG, t = this.now();
       this.loopSrc = null; this.loopG = null;
+      s.onended = () => { s.buffer = null; try { s.disconnect(); g.disconnect(); } catch { /* ended */ } };
       try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0.0001, t + fade); s.stop(t + fade + 0.05); } catch { /* ended */ }
     } else if (this.loopSrc) {
-      try { this.loopSrc.stop(); } catch { /* ended */ }
+      try { this.loopSrc.stop(); this.loopSrc.buffer = null; } catch { /* ended */ }
       this.loopSrc = null; this.loopG = null;
     }
   }
   get voicing() { return !!this.voSrc; }
   stopVoice(bump = true) {
-    if (bump) this.voGen++;
-    if (this.voSrc) { try { this.voSrc.stop(); } catch { /* ended */ } this.voSrc = null; if (this.ctx) { this.duck.gain.setTargetAtTime(1, this.now(), 0.2); if (this.loopG) this.loopG.gain.setTargetAtTime(this.loopBase, this.now(), 0.2); } }
+    if (bump) { this.voGen++; this.voUrl = ''; }
+    if (this.voSrc) { const s = this.voSrc; this.voSrc = null; try { s.stop(); s.buffer = null; } catch { /* ended */ } if (this.ctx) { this.duck.gain.setTargetAtTime(1, this.now(), 0.2); if (this.loopG) this.loopG.gain.setTargetAtTime(this.loopBase, this.now(), 0.2); } }
   }
   /** 11-18: the sounds playing now — at most MAX_VOICES; a new one past that stops the oldest of the least important (or is dropped
    *  when everything playing matters more). Tracks expected endAt so missed onended after OS suspension can never permanently clog SFX. */

@@ -183,7 +183,7 @@ import { PX, setPixel } from '../look/pixel';
 import { craftLabel, cycleCraft } from '../look/craft';
 import { VIBE, vibeSupport, iosMajor, RUMBLE } from '../../platform/index';
 import { PauseMenu } from './pauseMenu';
-import { padNav, padRumble, PAD, actKey, actPad, padName, isTouchPointer, isTouchLayout, uiModeLabel, cycleUiMode, setUiMode, detectInitialDevice, type Device, type PadFamily } from './pad';
+import { padNav, padRumble, PAD, actKey, actPad, padName, isTouchPointer, isTouchLayout, uiModeLabel, cycleUiMode, setUiMode, detectInitialDevice, uiPrimaryBtnLabel, uiSubBtnLabel, uiConsoleFooter, type Device, type PadFamily } from './pad';
 import { openingPadTap } from './opening';
 import { BattleActor } from '../bestiary/battle';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -198,6 +198,8 @@ addLocales(NINJA_LOCALES); addLocales(HANMO_LOCALES); addLocales(HANSHAN_LOCALES
 /** 11-28 balance overhaul: de-inflated shop prices paired with tighter per-region coin income & gentle 1.0→1.6× ramp */
 const PRICES = { boon: 80, heal: 35, sharpen: 60, vigor: 65, satchel: 45 };
 const SHOP_SPECIALS: ShopSpecial[] = ['vigor', 'satchel'];
+const uiLeaveFooter = () => uiConsoleFooter('simpleLeave');
+const uiTabLeaveFooter = () => uiConsoleFooter('lantern');
 /** a soft dark spot for under the feet: a radial fade drawn once, shared by every spot */
 let SHADOW_TEX: THREE.Texture | null = null;
 function contactMaterial() {
@@ -2136,7 +2138,7 @@ export class ActShow {
         leave: true,
         header: { title: '开垦药畦', col: '#90f0a8' },
         wallet: { iron: p.iron, herb: p.herb, focus: cost.cur },
-        footer: '确认开垦 · Esc 返回',
+        footer: uiLeaveFooter(),
       });
       this.phase = was; this.hud.on = true;
       if (ch === 0 && unlockPlot(p, idx)) {
@@ -2181,7 +2183,7 @@ export class ActShow {
           leave: true,
           header: { title: msg`竹溪药圃 · ${def.name}已熟`, sub: '可直接采收，或观影添油享双倍丰收', col: '#ffe478' },
           wallet: { iron: p.iron, herb: p.herb },
-          footer: '点选采收方式 · Esc 返回',
+          footer: uiLeaveFooter(),
         });
         this.phase = was; this.hud.on = true;
         if (pick < 0) return;
@@ -2235,7 +2237,7 @@ export class ActShow {
       ], {
         leave: true,
         header: { title: msg`竹溪药圃 · ${def.name}`, sub: '战斗通关与离线皆可自然生长，亦可引溪活水催熟', col: def.hex },
-        footer: '点选引溪催熟或静候 · Esc 返回',
+        footer: uiLeaveFooter(),
       });
       this.phase = was; this.hud.on = true;
       if (ch === 1 && leftDaily > 0) {
@@ -2284,7 +2286,7 @@ export class ActShow {
       leave: true, layout: 'grid2',
       header: { title: '竹溪药圃 · 播种', sub: '通屋 / 离线双轨成熟', col: '#90f0a8' },
       wallet: { iron: p.iron, herb: p.herb, focus: 'herb' },
-      footer: '确认播种 · Esc 返回',
+      footer: uiLeaveFooter(),
     });
     this.phase = was; this.hud.on = true;
     if (sel < 0) return;
@@ -2356,7 +2358,7 @@ export class ActShow {
             accent: !unl ? '#666070' : eq ? '#ffd872' : ks.col,
           };
         },
-        footer: '确认佩卸 · Esc 返回',
+        footer: uiLeaveFooter(),
       });
       this.phase = was; this.hud.on = true;
       if (i < 0 || i >= KEEPSAKE_ORDER.length) return;
@@ -2503,7 +2505,7 @@ export class ActShow {
                 lv,
                 maxLv: max,
                 stats: this.metaWorkbenchStats(u.id, lv, max),
-                btnLabel: cost == null ? '已臻圆满' : 'Enter / A · 开炉锻造',
+                btnLabel: cost == null ? '已臻圆满' : uiPrimaryBtnLabel('开炉锻造'),
                 btnCost: cost != null ? { cur: 'iron', amount: cost, have: p.iron } : undefined,
                 btnEnabled: canAfford,
                 accent: '#d49a4c',
@@ -2530,19 +2532,17 @@ export class ActShow {
                 : lv >= 3
                   ? msg`圆满特技 | ${w.forgeDesc[2]}`
                   : msg`淬炼${rankCn}阶效果 | ${w.forgeDesc[lv]}`,
-              btnLabel: isRent ? '借试中' : !unl ? 'Enter / A · 借试' : eq ? '当前佩带' : 'Enter / A · 佩带',
+              btnLabel: isRent ? '借试中' : !unl ? uiPrimaryBtnLabel('借试') : eq ? '当前佩带' : uiPrimaryBtnLabel('佩带'),
               btnEnabled: (!unl && !isRent) || (unl && !eq),
-              subBtnLabel: !unl ? undefined : cost == null ? '三阶圆满' : 'F / X · 淬炼升阶',
+              subBtnLabel: !unl ? undefined : cost == null ? '三阶圆满' : uiSubBtnLabel('淬炼升阶'),
               subBtnCost: unl && cost != null ? { cur: 'iron', amount: cost, have: p.iron } : undefined,
               subBtnEnabled: unl && can,
               accent: unl ? w.col : '#6a6670',
             };
           },
-          footer: tab === 0
-            ? '↑ ↓ 选择名刀 | Enter / A 佩带 | F / X 淬炼升阶 | Q / E 切换铁炉 | Esc / B 返回'
-            : '↑ ↓ 选择项目 | Enter / A 开炉锻造 | Q / E 切换名刀 | Esc / B 返回',
+          footer: uiConsoleFooter(tab === 0 ? 'forgeWeapon' : 'forgeIron'),
         });
-        this.phase = was; this.hud.on = true;
+        if (!this.cards.on) { this.phase = was; this.hud.on = true; }
         if (switched || forgedInline) continue;
         if (i < 0) return;
         focusIdx = i; instant = true;
@@ -2618,7 +2618,7 @@ export class ActShow {
         header: dead
           ? { title: '杜五的遗灶 · 伙房行囊', sub: '灶底老酒犹温，出征前可升级为豪华行囊', col: '#ffd27a' }
           : { title: '杜五 · 伙房行囊', sub: '老酒温在灶上，出征前可升级为豪华行囊', col: '#ffd27a' },
-        footer: '点选升级或离开 · Esc 返回',
+        footer: uiLeaveFooter(),
       });
       this.phase = was; this.hud.on = true;
       if (ch === 1) {
@@ -2647,7 +2647,7 @@ export class ActShow {
         header: dead
           ? { title: '杜五的遗灶 · 干粮', sub: '免费任选 · 领完还可再温老酒升级', col: '#ffd27a' }
           : { title: '行囊干粮', sub: '免费任选 · 领完还可再温老酒升级', col: '#ffd27a' },
-        footer: '确认领取 · Esc 返回',
+        footer: uiLeaveFooter(),
       }); this.phase = was; this.hud.on = true;
       const m = MEALS[i]; if (!m) return;
       p.meal = m.id; saveProfile(); cue('coin', 0.6);
@@ -2706,7 +2706,7 @@ export class ActShow {
         sub: '观影定向本局首间秘传流派与保底珍品，免去重开刷局',
         col: '#ffd888',
       },
-      footer: '点选流派观影定卦 · Esc 返回',
+      footer: uiLeaveFooter(),
     });
     this.phase = was; this.hud.on = true;
     if (sel < 0 || sel >= archs.length) return;
@@ -2747,7 +2747,7 @@ export class ActShow {
     ], {
       leave: true,
       header: { title: '卢昭 · 竹溪水榭', sub: '免费翻阅听风阁江湖名录，或问卦定向开局流派', col: '#98dcff' },
-      footer: '点选一项 · Esc 返回',
+      footer: uiLeaveFooter(),
     });
     this.phase = was; this.hud.on = true;
     if (ch === 0) await this.archiveMenu();
@@ -2840,7 +2840,7 @@ export class ActShow {
             accent: item.col,
           };
         },
-        footer: PAD.device === 'pad' ? msg`LB/RB 切页 · ${padName(0)} 确认 · ${padName(1)} 返回` : 'Q/E 切页 · Esc 返回',
+        footer: uiTabLeaveFooter(),
       });
       this.phase = was; this.hud.on = true;
 
@@ -2931,7 +2931,7 @@ export class ActShow {
         leave: true, layout: 'grid2', instant, initialFocus: focusIdx,
         header: { title: '听风阁 · 江湖名录与破阵志', sub: '点选人物立听原声配音并查战法要诀', col: '#a8e8ff' },
         tabs,
-        footer: 'Tab / Q E 切页 · 点击试听人物原声 · Esc 返回',
+        footer: uiTabLeaveFooter(),
       });
       this.phase = was; this.hud.on = true;
       if (switched) continue;
@@ -2962,7 +2962,7 @@ export class ActShow {
       ], {
         leave: true,
         header: { title: '试锋碑 · 自由试剑沙盒', sub: '典藏功能 · 解锁后可随时约战五首领并自由配招', col: '#a8e8ff' },
-        footer: '点击观影推进解锁 · Esc 返回',
+        footer: uiLeaveFooter(),
       });
       this.phase = was; this.hud.on = true;
       if (ch === 0) await this.watchAd('collector_unlock', '解锁自由试剑与听风阁', msg`推进永久解锁（${prog + 1}/4）并计入长明灯灯油`, 'archive_sandbox');
@@ -3005,7 +3005,7 @@ export class ActShow {
         leave: true, layout: 'grid2', instant, initialFocus: focusIdx,
         header: { title: '试锋碑 · 自由试剑', sub: '试剑坪内不死不计败绩，出征时自动清空试配秘传', col: '#a8e8ff' },
         tabs,
-        footer: 'Tab / Q E 切页 · 点击召首领或试配秘传 · Esc 返回',
+        footer: uiTabLeaveFooter(),
       });
       this.phase = was; this.hud.on = true;
       if (switched) continue;
@@ -3128,18 +3128,18 @@ export class ActShow {
               ? [{ label: def.statLabel, before: fmt(curVal), after: rk < 3 ? fmt(nextVal) : undefined, highlight: rk < 3 }]
               : [{ label: def.statLabel, before: '未参悟', after: fmt(def.vals[0]), highlight: true }];
             const btnLabel = !unlocked
-              ? 'Enter / A · 参悟心法'
+              ? uiPrimaryBtnLabel('参悟心法')
               : isAwk
                 ? (active ? '中宫已唤醒' : msg`还需入阵 ${Math.max(0, 3 - actCnt)} 张心法`)
                 : active
-                  ? 'Enter / A · 卸下心法'
+                  ? uiPrimaryBtnLabel('卸下心法')
                   : canEquip
-                    ? 'Enter / A · 启用入阵'
+                    ? uiPrimaryBtnLabel('启用入阵')
                     : '悟性不足 · 请先拓悟性';
             const btnCost = !unlocked
               ? { cur: 'herb' as const, amount: def.unlockCost, have: p.herb }
               : undefined;
-            const subRankLabel = rk === 1 ? 'F / X · 精进二阶' : 'F / X · 精进三阶';
+            const subRankLabel = uiSubBtnLabel(rk === 1 ? '精进二阶' : '精进三阶');
             return {
               theme: 'medic',
               layoutStyle: 'altar',
@@ -3160,9 +3160,9 @@ export class ActShow {
               accent: active ? (isAwk ? '#ffe078' : '#7ef0aa') : '#4e9670',
             };
           },
-          footer: '方向键 / 点击 选择心法 | Enter / A 入阵/卸下 | F / X 精进升阶 | Esc / B 返回',
+          footer: uiConsoleFooter('altar'),
         });
-        this.phase = was; this.hud.on = true;
+        if (!this.cards.on) { this.phase = was; this.hud.on = true; }
         if (refreshAction) continue;
         if (i < 0 || i >= ARCANA.length) return;
         focusIdx = i; instant = true;
@@ -6180,10 +6180,16 @@ export class ActShow {
     const cur = list;
     const i = await this.cards.open(cur.map(m => ({ boon: manualCard(m), tier: 0 })), {
       header: { title: '遗卷刀谱', sub: msg`${wName} · 择一习得新招`, col: '#f5ede0', seal: '谱', align: 'left' },
-      footer: '↑ ↓ 切换招式 | Enter / A 研习新招 | Tab / View 刀客',
+      footer: uiConsoleFooter('manual'),
       onInspect: () => this.openOwnedQuick(),
     });
-    const m = cur[i]; this.perks.moves[m.id] = true; this.log.push(`manual ${m.id}`); this.syncMarks(); this.settleDoors();
+    const m = cur[i];
+    if (!m) {
+      if (!this.cards.on) this.hud.on = true;
+      this.phase = was === 'pick' ? 'fight' : was;
+      return;
+    }
+    this.perks.moves[m.id] = true; this.log.push(`manual ${m.id}`); this.syncMarks(); this.settleDoors();
     this.hud.on = true; this.feed.push('manual', () => msg`刀谱 · ${m.name}`, 0, 'manual:' + m.id);
     // 11-18 (用户：「如何释放的教学不能是纯文字哈」): a ghost of her does the move once beside her, the HUD's buttons pressed in step
     await this.demoMove(m.id);
@@ -8273,7 +8279,7 @@ export class ActShow {
         seal: '秘',
       },
       archHave: archCounts(this.perks),
-      footer: '← → 选择 | Enter / A 确认 | Tab / View 刀客',
+      footer: uiConsoleFooter('boon'),
       onInspect: () => this.openOwnedQuick(),
     });
     const chosen = pick[i];
@@ -8420,7 +8426,7 @@ export class ActShow {
           leave: true, layout: 'shop', instant,
           header: { title: '行商货摊', col: '#ffe290', accent: '#c89248' },
           wallet: { coins: this.coins, focus: 'coins' },
-          footer: '确认购入 · Esc 返回',
+          footer: uiLeaveFooter(),
         });
         this.phase = was; this.hud.on = true;
         if (i < 0 || i >= avail.length) return;

@@ -4,6 +4,7 @@ import { TUNE, TUNE_UI, type TuneKey } from './tune';
 import { HAS_DOM } from '../../platform/index';
 import { PAUSE } from '../engine/clock';
 import { UI_LOOK } from '../look/uiLook';
+import { uiSafeInsets } from './uiScale';
 
 /** extra buttons at the top of the panel: a label (re-read after each click) and what it does */
 export interface TuneAction { label: () => string; run: () => void }
@@ -71,6 +72,17 @@ export function installActTune(
     let n = 0, t0 = performance.now();
     const tick = () => {
       n++;
+      const safe = uiSafeInsets(window.innerWidth || 1280, window.innerHeight || 720);
+      const rEdge = Math.max(8, safe.topRight + 4);
+      const tEdge = Math.max(8, safe.top + 6);
+      btn.style.right = `${rEdge}px`;
+      btn.style.top = `${tEdge}px`;
+      pane.style.right = `${rEdge}px`;
+      pane.style.top = `${tEdge + 36}px`;
+      if (storyBar) {
+        storyBar.style.right = `${rEdge + 36}px`;
+        storyBar.style.top = `${tEdge}px`;
+      }
       const hideDbgBar = (PAUSE.on || UI_LOOK.modalDim > 0.12) && pane.style.display === 'none';
       btn.style.display = hideDbgBar ? 'none' : 'block';
       if (storyBar) storyBar.style.display = hideDbgBar ? 'none' : 'flex';

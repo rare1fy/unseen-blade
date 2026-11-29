@@ -894,21 +894,21 @@ export function paintManualRowFace(
   const dpr = Math.max(2, Math.round(rawDpr || 1));
   const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
   g.imageSmoothingEnabled = false;
+  const s = Math.max(0.48, Math.min(2.8, Math.min(w / 386, h / 86)));
   const b = Math.max(1, Math.round(dpr));
   if (spec.focused) {
-    // Rich warm smoked-amber lacquer fill matching v3_01 focused row
     g.fillStyle = 'rgba(58, 42, 22, 0.90)';
     g.fillRect(0, 0, W, Hh);
     g.fillStyle = 'rgba(92, 66, 30, 0.28)';
     g.fillRect(0, 0, Math.round(W * 0.56), Hh);
-    const barW = Math.max(3, Math.round(5 * dpr));
+    const barW = Math.max(3, Math.round(5 * s * dpr));
     g.fillStyle = '#f4ce6e';
     g.fillRect(0, 0, barW, Hh);
     g.fillStyle = '#c49c50';
     g.fillRect(barW, 0, W - barW, b);
     g.fillRect(barW, Hh - b, W - barW, b);
     g.fillRect(W - b, 0, b, Hh);
-    const pad = Math.round(6 * dpr), cr = Math.round(8 * dpr);
+    const pad = Math.max(3, Math.round(6 * s * dpr)), cr = Math.max(4, Math.round(8 * s * dpr));
     g.fillStyle = '#f0d68a';
     for (const [cx, cy, sx, sy] of [
       [barW + pad, pad, 1, 1],
@@ -929,25 +929,26 @@ export function paintManualRowFace(
   const nm = nmRaw.length === 2 && !nmRaw.includes(' ') && !/[a-zA-Z]/.test(nmRaw) ? `${nmRaw[0]}  ${nmRaw[1]}` : nmRaw;
   const textX = Math.round(W * 0.288);
   const midY = Math.round(Hh / 2);
-  let namePx = Math.round(25 * dpr);
-  while (namePx > Math.round(16 * dpr) && bodyW(nm, namePx) > W * 0.46) namePx--;
+  let namePx = Math.max(Math.round(13 * dpr), Math.round(25 * s * dpr));
+  while (namePx > Math.round(11 * dpr) && bodyW(nm, namePx) > W * 0.45) namePx--;
   bodyText(g, nm, textX, Math.round(midY - namePx * 0.56), namePx, spec.focused ? '#fff9ea' : '#e6ddd0', 'left', '#07060a');
   if (spec.tagText) {
     const tagLoc = t(spec.tagText);
-    const tp = Math.round(17.5 * dpr);
-    bodyText(g, tagLoc, W - Math.round(18 * dpr), Math.round(midY - tp * 0.56), tp, spec.isNew ? '#8ae6ca' : '#eec062', 'right', '#07060a');
+    const tp = Math.max(Math.round(10.5 * dpr), Math.round(17.5 * s * dpr));
+    bodyText(g, tagLoc, W - Math.round(14 * s * dpr), Math.round(midY - tp * 0.56), tp, spec.isNew ? '#8ae6ca' : '#eec062', 'right', '#07060a');
   }
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-/** act-149 / act-199: 1-line Console Index Row face for 古窑锻坊 (v3_06 — 388×68, supports 名刀 & 铁炉 & all unlock/rent/equip states) */
+/** act-149 / act-199 / act-201: Proportionally-scaled 1-line Console Index Row face for 古窑锻坊 (v3_06 — 388×68) */
 export function paintWorkRowFace(
   spec: { name: string; lv: number; maxLv: number; cost: number | null; have?: number; cur: 'iron' | 'herb'; canAfford: boolean; unlocked?: boolean; equipped?: boolean; rented?: boolean; weaponId?: WeaponId; focused?: boolean },
   w: number, h: number, rawDpr: number,
 ) {
-  const dpr = Math.max(2, Math.round(rawDpr || 1));
+  const dpr = Math.min(2.5, Math.max(1.5, rawDpr || 1));
+  const s = Math.max(0.48, Math.min(2.8, Math.min(w / 388, h / 68.5)));
   const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
   g.imageSmoothingEnabled = false;
   const b = Math.max(1, Math.round(dpr));
@@ -958,14 +959,14 @@ export function paintWorkRowFace(
     g.fillRect(0, 0, W, Hh);
     g.fillStyle = 'rgba(92, 64, 28, 0.24)';
     g.fillRect(0, 0, Math.round(W * 0.54), Hh);
-    const barW = Math.max(3, Math.round(4 * dpr));
+    const barW = Math.max(3, Math.round(4 * s * dpr));
     g.fillStyle = '#f4ce6e';
     g.fillRect(0, 0, barW, Hh);
     g.fillStyle = '#c49c50';
     g.fillRect(barW, 0, W - barW, b);
     g.fillRect(barW, Hh - b, W - barW, b);
     g.fillRect(W - b, 0, b, Hh);
-    const pad = Math.round(5 * dpr), cr = Math.round(7 * dpr);
+    const pad = Math.max(3, Math.round(5 * s * dpr)), cr = Math.max(4, Math.round(7 * s * dpr));
     g.fillStyle = '#f0d68a';
     for (const [cx, cy, sx, sy] of [
       [barW + pad, pad, 1, 1],
@@ -987,21 +988,20 @@ export function paintWorkRowFace(
   const nm = nmRaw.length <= 4 && !nmRaw.includes(' ') && !/[a-zA-Z]/.test(nmRaw) ? [...nmRaw].join(' ') : nmRaw;
   const textX = Math.round(W * 0.305);
   const midY = Math.round(Hh / 2);
-  let namePx = Math.round(20.5 * dpr);
-  while (namePx > Math.round(14 * dpr) && bodyW(nm, namePx) > W * 0.42) namePx--;
+  let namePx = Math.max(Math.round(12 * dpr), Math.round(20.5 * s * dpr));
+  while (namePx > Math.round(10 * dpr) && bodyW(nm, namePx) > W * 0.40) namePx--;
   bodyText(g, nm, textX, Math.round(midY - namePx * 0.56), namePx, !unlocked ? '#9c958c' : focused ? '#fff9ea' : '#ebe2d4', 'left', '#07060a');
 
-  const rightEnd = W - Math.round(16 * dpr);
+  const rightEnd = W - Math.round(14 * s * dpr);
+  const ep = Math.max(Math.round(10 * dpr), Math.round(16.5 * s * dpr));
   if (spec.weaponId) {
     if (!unlocked) {
-      const lp = Math.round(16.5 * dpr);
-      bodyText(g, t('未夺回'), rightEnd, Math.round(midY - lp * 0.56), lp, '#9c948a', 'right', '#07060a');
+      bodyText(g, t('未夺回'), rightEnd, Math.round(midY - ep * 0.56), ep, '#9c948a', 'right', '#07060a');
     } else if (spec.rented) {
-      const lp = Math.round(16.5 * dpr);
-      bodyText(g, t('借试中'), rightEnd, Math.round(midY - lp * 0.56), lp, '#f0be64', 'right', '#07060a');
+      bodyText(g, t('借试中'), rightEnd, Math.round(midY - ep * 0.56), ep, '#f0be64', 'right', '#07060a');
     } else {
-      const dSz = Math.round(10 * dpr);
-      const dGap = Math.round(5.5 * dpr);
+      const dSz = Math.max(Math.round(6 * dpr), Math.round(10 * s * dpr));
+      const dGap = Math.max(Math.round(3 * dpr), Math.round(5.5 * s * dpr));
       let dx = rightEnd - Math.round(dSz / 2);
       for (let i = 2; i >= 0; i--) {
         const lit = i < spec.lv;
@@ -1017,28 +1017,25 @@ export function paintWorkRowFace(
         }
         dx -= dSz + dGap;
       }
-      const ep = Math.round(16.5 * dpr);
       if (spec.equipped) {
-        bodyText(g, t('已佩'), dx - Math.round(7 * dpr), Math.round(midY - ep * 0.56), ep, '#ecc872', 'right', '#07060a');
+        bodyText(g, t('已佩'), dx - Math.round(6 * s * dpr), Math.round(midY - ep * 0.56), ep, '#ecc872', 'right', '#07060a');
       } else {
-        bodyText(g, t('可佩'), dx - Math.round(7 * dpr), Math.round(midY - ep * 0.56), ep, '#9ae2ba', 'right', '#07060a');
+        bodyText(g, t('可佩'), dx - Math.round(6 * s * dpr), Math.round(midY - ep * 0.56), ep, '#9ae2ba', 'right', '#07060a');
       }
     }
   } else {
-    // 铁炉锻造 row: square pips + clear cost/圆满 readout
-    const pipSz = Math.round(8.5 * dpr), pipGap = Math.round(4.5 * dpr);
-    const ep = Math.round(16.5 * dpr);
+    const pipSz = Math.max(Math.round(5 * dpr), Math.round(8.5 * s * dpr)), pipGap = Math.max(Math.round(3 * dpr), Math.round(4.5 * s * dpr));
     let rx = rightEnd;
     if (spec.cost == null) {
       bodyText(g, t('圆满'), rx, Math.round(midY - ep * 0.56), ep, '#ecc872', 'right', '#07060a');
-      rx -= Math.ceil(bodyW(t('圆满'), ep)) + Math.round(12 * dpr);
+      rx -= Math.ceil(bodyW(t('圆满'), ep)) + Math.round(10 * s * dpr);
     } else {
       const cStr = String(spec.cost);
-      const isz = Math.round(17 * dpr);
+      const isz = Math.max(Math.round(11 * dpr), Math.round(17 * s * dpr));
       const cw = Math.ceil(bodyW(cStr, ep));
       bodyText(g, cStr, rx, Math.round(midY - ep * 0.56), ep, spec.canAfford ? '#f6e4a0' : '#ff8072', 'right', '#07060a');
-      drawMiniIcon(g, spec.cur, rx - cw - Math.round(4 * dpr) - isz / 2, midY, isz);
-      rx -= cw + Math.round(4 * dpr) + isz + Math.round(12 * dpr);
+      drawMiniIcon(g, spec.cur, rx - cw - Math.round(4 * s * dpr) - isz / 2, midY, isz);
+      rx -= cw + Math.round(4 * s * dpr) + isz + Math.round(10 * s * dpr);
     }
     const maxP = Math.min(4, Math.max(1, spec.maxLv));
     for (let i = maxP - 1; i >= 0; i--) {
@@ -1136,21 +1133,21 @@ export function paintSteleFace(
   return tex;
 }
 
-/** act-199: Matte Obsidian-Ink 3×3 悟性牌阵 tile face (v3_05 — 148×158):
- *  ONLY `◆grasp` top-left + gold dot / lock top-right + 2-char name centered at bottom (zero clutter!). */
+/** act-199 / act-201: Proportionally-scaled Matte Obsidian-Ink 3×3 悟性牌阵 tile face (v3_05 — 148×158):
+ *  ONLY `◆grasp` top-left + gold dot / lock top-right + 2-char name centered at bottom (zero overlap on 390p phones!). */
 export function paintArcanaFace(
   spec: {
     short: string; grasp: number; rank: number; active: boolean; unlockCost: number; have?: number; canUnlock: boolean; awakening?: boolean;
   },
   w: number, h: number, rawDpr: number,
 ) {
-  const dpr = Math.max(2, Math.round(rawDpr || 1));
+  const dpr = Math.min(2.5, Math.max(1.5, rawDpr || 1));
+  const s = Math.max(0.46, Math.min(2.8, Math.min(w / 148, h / 158)));
   const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
   g.imageSmoothingEnabled = false;
   const unlocked = spec.rank > 0;
-  const pad = Math.round(11 * dpr);
+  const pad = Math.max(Math.round(5 * dpr), Math.round(10 * s * dpr));
 
-  // 0. Subtle mineral wash for instant three-state distinction (Active Gold-Jade / Unlocked Slate / Locked Charcoal)
   if (spec.active) {
     g.fillStyle = 'rgba(54, 42, 18, 0.42)';
     g.fillRect(0, 0, W, Hh);
@@ -1161,10 +1158,10 @@ export function paintArcanaFace(
     g.fillRect(0, 0, W, Hh);
   }
 
-  // 1. Top-left clean unboxed ◆grasp (matching v3_05!)
-  const gPx = Math.round(17.5 * dpr);
-  const gMidY = pad + Math.round(gPx * 0.5);
-  const dR = Math.max(4, Math.round(5.5 * dpr));
+  // 1. Top-left clean unboxed ◆grasp
+  const gPx = Math.max(Math.round(10 * dpr), Math.round(17 * s * dpr));
+  const gMidY = pad + Math.round(gPx * 0.48);
+  const dR = Math.max(3, Math.round(5 * s * dpr));
   const dCx = pad + dR;
   g.fillStyle = !unlocked ? '#727884' : spec.awakening ? '#f2cf6a' : '#aae2bc';
   for (let dy = -dR; dy <= dR; dy++) {
@@ -1172,11 +1169,11 @@ export function paintArcanaFace(
     g.fillRect(dCx - sp, gMidY + dy, sp * 2 + 1, 1);
   }
   const gTxt = String(spec.grasp);
-  bodyText(g, gTxt, dCx + dR + Math.round(6 * dpr), Math.round(gMidY - gPx * 0.56), gPx, !unlocked ? '#949aa6' : '#f2eadc', 'left', '#07060a');
+  bodyText(g, gTxt, dCx + dR + Math.round(5 * s * dpr), Math.round(gMidY - gPx * 0.56), gPx, !unlocked ? '#949aa6' : '#f2eadc', 'left', '#07060a');
 
-  // 2. Top-right: warm gold dot ● when Active, small muted lock when Locked, clean empty when Unlocked-Off!
+  // 2. Top-right: warm gold dot ● when Active, small muted lock when Locked
   if (spec.active) {
-    const dotR = Math.max(4, Math.round(5 * dpr));
+    const dotR = Math.max(3, Math.round(4.8 * s * dpr));
     const cx = W - pad - dotR, cy = gMidY;
     g.fillStyle = '#fae082';
     for (let dy = -dotR; dy <= dotR; dy++) {
@@ -1184,14 +1181,14 @@ export function paintArcanaFace(
       g.fillRect(cx - sp, cy + dy, sp * 2 + 1, 1);
     }
   } else if (!unlocked) {
-    const lSz = Math.round(14 * dpr);
+    const lSz = Math.max(Math.round(9 * dpr), Math.round(14 * s * dpr));
     drawMiniIcon(g, 'lock', Math.round(W - pad - lSz / 2), gMidY, lSz);
   }
 
-  // 3. Bottom centered 2-char name (筋骨 / 听宫 / 踏风 / 杀意 / 归元 / 养气 / 心眼 / 断骨 / 闭息)
+  // 3. Bottom centered 2-char name
   const nm = t(spec.short);
-  const namePx = Math.round(20 * dpr);
-  const yName = Hh - Math.round(namePx * 1.15) - Math.round(9 * dpr);
+  const namePx = Math.max(Math.round(11 * dpr), Math.round(19.5 * s * dpr));
+  const yName = Hh - Math.round(namePx * 1.12) - Math.max(Math.round(4 * dpr), Math.round(8 * s * dpr));
   const nameCol = !unlocked ? '#8a8e98' : spec.active ? '#fff8e4' : '#e6dfd0';
   bodyText(g, nm, W / 2, yName, namePx, nameCol, 'center', '#07060a');
 

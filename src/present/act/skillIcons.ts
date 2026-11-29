@@ -465,7 +465,13 @@ const ART: Record<Exclude<BaseIcon, `btn:${string}`> | BoonId, Art> = {
   ...BOON_ART,
 };
 
+import { boonAtlasIcon3D, moveAtlasIcon3D } from './atlasIcon3d';
+
 export function skillIcon3D(id: BaseIcon | BoonId): Model3D {
+  const boonHit = boonAtlasIcon3D(id, false);
+  if (boonHit) return boonHit;
+  const moveHit = moveAtlasIcon3D(id);
+  if (moveHit) return moveHit;
   switch (id) {
     case 'btn:attack': return btnIcon3D('attack');
     case 'btn:dash': return btnIcon3D('dash');
@@ -478,6 +484,8 @@ export function skillIcon3D(id: BaseIcon | BoonId): Model3D {
 
 /** 秘传升阶专用 3D 图标：在流派玉印徽记右上角加铸发光金绿「▲」升阶徽标 */
 export function skillUpgradeIcon3D(id: BaseIcon | BoonId): Model3D {
+  const boonUp = boonAtlasIcon3D(id, true);
+  if (boonUp) return boonUp;
   if (id.startsWith('btn:')) return skillIcon3D(id);
   const art = ART[id as Exclude<BaseIcon, `btn:${string}`> | BoonId];
   return customIcon3D('skill_up:' + id, set => { art(set); upgradeCrest(set); });

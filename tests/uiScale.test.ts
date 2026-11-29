@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { uiScale } from '../src/present/act/uiScale';
+import { uiScale, uiFitScale, uiSafeInsets } from '../src/present/act/uiScale';
+import { PAD, uiBackLabel, uiPrimaryBtnLabel, uiSubBtnLabel, uiExpandLabel, uiInspectLabel, uiConsoleFooter } from '../src/present/act/pad';
+import { skillIcon3D, skillUpgradeIcon3D } from '../src/present/act/skillIcons';
+import { itemModel } from '../src/present/act/itemModels';
 
 const SRC = Object.fromEntries(
   Object.entries(
@@ -52,5 +55,66 @@ describe('uiScale responsive scaling (act-146)', () => {
       expect(src, `${f} should import uiScale`).toContain("from './uiScale'");
       expect(src, `${f} should not cap scale at 1.18-1.25`).not.toMatch(/Math\.min\(\s*1\.[12]\d*\s*,.*\/\s*720/);
     }
+  });
+
+  it('provides true proportional mobile scaling (uiFitScale) and notch/capsule safe insets (act-201)', () => {
+    expect(uiFitScale(1280, 720)).toBeCloseTo(1.0, 4);
+    expect(uiFitScale(844, 390)).toBeCloseTo(390 / 720, 4);
+
+    (globalThis as { __ubSafeTest?: unknown }).__ubSafeTest = {
+      left: 48,
+      right: 34,
+      top: 0,
+      bottom: 21,
+      menuRect: { left: 745, top: 8, right: 832, bottom: 40, width: 87, height: 32 },
+    };
+    try {
+      const safe = uiSafeInsets(844, 390);
+      expect(safe.left).toBe(48);
+      expect(safe.right).toBe(34);
+      expect(safe.bottom).toBe(21);
+      expect(safe.topRight).toBeGreaterThanOrEqual(844 - 745 + 6);
+      expect(safe.capsuleBottom).toBe(46);
+      expect(safe.compact).toBe(true);
+    } finally {
+      delete (globalThis as { __ubSafeTest?: unknown }).__ubSafeTest;
+    }
+  });
+
+  it('never leaks PC keyboard keys when PAD.device is touch or pad (act-201)', () => {
+    const prev = PAD.device;
+    try {
+      const pcLeak = /\b(Enter|Esc|Tab|Space|Shift|View|LB|RB)\b|Q\s*\/\s*E|F\s*\/\s*X/i;
+      for (const kind of ['forgeWeapon', 'forgeIron', 'altar', 'manual', 'boon', 'heroOverview', 'heroMoves', 'heroBoons', 'lantern', 'simpleLeave', 'simplePick'] as const) {
+        expect(uiConsoleFooter(kind, 'touch')).not.toMatch(pcLeak);
+        expect(uiConsoleFooter(kind, 'pad')).not.toMatch(/\b(Enter|Esc|Tab)\b|Q\s*\/\s*E/);
+        expect(uiConsoleFooter(kind, 'key')).not.toMatch(/\b(LB|RB|View)\b/);
+      }
+      expect(uiBackLabel('touch')).toBe('◄ 返回');
+      expect(uiPrimaryBtnLabel('佩带', 'touch')).toBe('佩带');
+      expect(uiSubBtnLabel('淬炼升阶', 'touch')).toBe('淬炼升阶');
+      expect(uiExpandLabel('拓悟性', 'touch')).toBe('拓悟性');
+      expect(uiInspectLabel('touch')).toBe('刀客');
+    } finally {
+      PAD.device = prev;
+    }
+  });
+
+  it('maps boons, manuals, and relics to high-recognizability AtlasIcon3D while keeping HUD sabre/dart/boot 3D voxel models (act-201)', () => {
+    const boonTok = skillIcon3D('bleed');
+    const upTok = skillUpgradeIcon3D('bleed');
+    const manTok = skillIcon3D('chase');
+    const arcTok = itemModel('medBowl');
+    const sabreVoxel = itemModel('sabre');
+    expect(boonTok).toBeTruthy();
+    expect(upTok).toBeTruthy();
+    expect(manTok).toBeTruthy();
+    expect(arcTok).toBeTruthy();
+    expect(sabreVoxel).toBeTruthy();
+    boonTok.dispose();
+    upTok.dispose();
+    manTok.dispose();
+    arcTok?.dispose();
+    sabreVoxel?.dispose();
   });
 });

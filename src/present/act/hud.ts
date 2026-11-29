@@ -22,8 +22,9 @@ import { textCells, pixTextW } from '../ui3d/pixfont';
 import { PIX_H } from '../v2/pix';
 import { ACTION_WORD, BIND, PAD, actKey, glyphTex, glyphArt, GLYPH_H, keyCapTex, isTouchLayout } from './pad';
 import type { MarkTarget } from './skillInfo';
-import { uiScale } from './uiScale';
+import { uiScale, uiSafeInsets } from './uiScale';
 import { UiPlatePool } from './uiPlate';
+import { makeCanvas } from '../../platform/index';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 type AnyBtn = SkinBtn | IronBtn; type AnyHp = SkinHp | IronHp;
@@ -48,7 +49,7 @@ const flat = (c: number) => new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new TH
 let ARC_TEX: THREE.Texture | null = null;
 let ARC_HOT_TEX: THREE.Texture | null = null;
 function paintTriArrow(hot: boolean) {
-  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d')!;
+  const c = makeCanvas(32, 32) as HTMLCanvasElement; const g = c.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   // Crisp symmetric pixel triangle (notched base at x=4..8, sharp tip at x=29, half-height up to 12.5px)
   const outline = hot ? '#260a06' : '#180808';
@@ -242,28 +243,31 @@ export class ActHud {
   layout(W: number, H: number) {
     this.W = W; this.H = H;
     setGrid(H, this.L.dpr || 1);
+    const safe = uiSafeInsets(W, H);
     const k = uiScale(W, H, 0.62, 2.8); this.k = k;
-    const fk = Math.max(0.68, 0.88 * k);
-    this.flask.place(Math.max(38, 48 * k), Math.max(44, 54 * k), fk);
-    this.feedAt = { x: Math.max(20, 48 * k - 16 * fk), y: Math.max(44, 54 * k) + 106 * fk };
+    const fk = Math.max(0.66, 0.88 * k);
+    const topOff = safe.top * 0.65;
+    this.flask.place(Math.max(38, 48 * k) + safe.left, Math.max(44, 54 * k) + topOff, fk);
+    this.feedAt = { x: Math.max(20, 48 * k - 16 * fk) + safe.left, y: Math.max(44, 54 * k) + topOff + 106 * fk };
     const touch = isTouchLayout();
     this.layoutTouch = touch;
-    // act-188: keep mobile touch thumb-arc comfortably sized on 360~412px-tall landscape phones (tk >= 0.76)
-    const tk = touch ? Math.max(0.76, Math.min(k * 1.12, H / 480)) : k;
-    this.stickHome = { x: 146 * tk, y: H - 122 * tk }; this.stickSize = 180 * tk;
+    // act-188 / act-201: keep mobile touch thumb-arc comfortably sized while clearing notch / home-indicator / curved edges!
+    const tk = touch ? Math.max(0.72, Math.min(k * 1.12, H / 490)) : k;
+    const rInset = safe.right * 0.72, bInset = safe.bottom * 0.40;
+    this.stickHome = { x: 146 * tk + safe.left * 0.68, y: H - 122 * tk - bInset }; this.stickSize = 180 * tk;
     const b = this.btns;
     if (touch) {
       // Mobile touch mode: bottom-right thumb arc round the big cut button + QTE-only ult pop-in + bottom-left virtual joystick
       if (b.attack instanceof IronBtn) { b.attack.badgeSide = 1; b.attack.pipArc = [1.25, 0.38]; b.attack.pipR = 0.6; }
       b.attack.size = 160 * tk; b.dash.size = 108 * tk; b.special.size = 108 * tk; b.jump.size = 108 * tk;
-      b.attack.x = W - 140 * tk; b.attack.y = H - 120 * tk;
-      b.dash.x = W - 284 * tk; b.dash.y = H - 82 * tk;
-      b.jump.x = W - 274 * tk; b.jump.y = H - 214 * tk;
-      b.special.x = W - 140 * tk; b.special.y = H - 268 * tk;
-      b.ult.size = 140 * tk; b.ult.x = W - 242 * tk; b.ult.y = H - 222 * tk;
+      b.attack.x = W - 140 * tk - rInset; b.attack.y = H - 120 * tk - bInset;
+      b.dash.x = W - 284 * tk - rInset; b.dash.y = H - 82 * tk - bInset;
+      b.jump.x = W - 274 * tk - rInset; b.jump.y = H - 214 * tk - bInset;
+      b.special.x = W - 140 * tk - rInset; b.special.y = H - 268 * tk - bInset;
+      b.ult.size = 140 * tk; b.ult.x = W - 242 * tk - rInset; b.ult.y = H - 222 * tk - bInset;
     } else {
       // Console / PC mode: NO virtual joystick, 4-medallion forged-iron horizontal skill dock centered at bottom; 不见刀 pops above ONLY during QTE!
-      const cx = W * 0.5, dockY = H - 80 * k, step = 96 * k;
+      const cx = safe.left + (W - safe.left - safe.right) * 0.5, dockY = H - 80 * k - bInset, step = 96 * k;
       if (b.attack instanceof IronBtn) { b.attack.badgeSide = 1; b.attack.pipArc = [0, 0.42]; b.attack.pipR = 0.66; }
       b.attack.size = 68 * k; b.dash.size = 58 * k; b.jump.size = 58 * k; b.special.size = 58 * k; b.ult.size = 92 * k;
       b.attack.x = cx - 1.5 * step; b.attack.y = dockY - 3 * k;
@@ -498,15 +502,10 @@ export class ActHud {
       }
       const lblCol = n === 'ult' ? '#ffe892' : '#f4ecd8';
       if (wantTouch) {
-        const px = lh * 0.8, y = b.y + b.size * 0.5 + lh * 0.5 + 2 * this.k;
-        const t = dev === 'key' ? `${localize(word)} ${localize(actKey(n))}` : word;
-        let x = b.x;
-        if (dev === 'pad') {
-          const gi = BIND.pad[n][0], a = glyphArt(gi), gh = px * 1.3, gw = a.w / GLYPH_H * gh, gap = px * 0.3, ww = pixTextW(word, pk, dpr);
-          x = b.x - (gap + gw) / 2;
-          this.showTexBadge(n, glyphTex(gi), a.w, GLYPH_H, b.x - (ww + gap + gw) / 2 + ww + gap + gw / 2, y, gh);
-        } else this.hideBadge(n);
-        this.L.text.set('act.btn.' + n, { text: t, x, y, pix: pk, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
+        // Mobile touch thumb-arc: pure action verbs ONLY (zero PC keyboard keys or controller badges on touch HUD!)
+        const y = b.y + b.size * 0.5 + lh * 0.5 + 2 * this.k;
+        this.hideBadge(n);
+        this.L.text.set('act.btn.' + n, { text: word, x: b.x, y, pix: pk, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
         if (n === 'attack') {
           if (!isTalk) this.L.text.set('act.btn.attackSub', { text: '长按藏锋', x: b.x, y: y + lh * 0.55 + subLh * 0.45, pix: subPk, color: '#d8be84', outline: '#140c0a', align: 'center', visible: true });
           else this.L.text.hide('act.btn.attackSub');
@@ -568,19 +567,20 @@ export class ActHud {
       this.L.text.set('act.coins', { text: `${shown}  ${this.iron}  ${this.herb}`, x: cx + 16 * this.k, y: cy, cell: coinCell, color: this.coinHop > 0 ? '#fff0b0' : '#ffd27a', outline: '#21100e', align: 'left', visible: this.on });
     }
     // act-118: live combo variety readout (right edge, shown only during active combos) & active synergy badges (under portrait)
+    const safe = uiSafeInsets(this.L.w, this.L.h);
     const dprH = this.L.dpr || 1, pkC = Math.max(1, Math.round(Math.max(18, 22 * this.k) * dprH / PIX_H));
     const showCombo = this.on && this.combo.hits >= 2 && this.combo.frac > 0.01;
     if (showCombo) {
       const col = this.combo.bonus >= 45 ? '#ffe066' : this.combo.bonus >= 30 ? '#ffab5a' : this.combo.bonus >= 15 ? '#7ef0c4' : '#f4ecd8';
-      const rx = this.L.w - 24 * this.k, ry = this.L.h * 0.30;
+      const rx = this.L.w - Math.max(24 * this.k, safe.right + 16), ry = Math.max(this.L.h * 0.30, safe.capsuleBottom + 18);
       this.L.text.set('act.combo', { text: `${this.combo.hits} ${localize('连击')}`, x: rx, y: ry, pix: pkC, color: col, outline: '#140c0a', align: 'right', visible: true });
       if (this.combo.bonus > 0) this.L.text.set('act.comboSub', { text: `${localize('变招')} +${this.combo.bonus}%`, x: rx, y: ry + 26 * this.k, pix: Math.max(1, Math.round(pkC * 0.72)), color: col, outline: '#140c0a', align: 'right', visible: true });
       else this.L.text.hide('act.comboSub');
     } else {
       this.L.text.hide('act.combo'); this.L.text.hide('act.comboSub');
     }
-    const fk = Math.max(0.68, 0.88 * this.k), topBase = Math.max(44, 54 * this.k);
-    const leftX = Math.max(20, 48 * this.k - 16 * fk);
+    const fk = Math.max(0.66, 0.88 * this.k), topBase = Math.max(44, 54 * this.k) + safe.top * 0.65;
+    const leftX = Math.max(20, 48 * this.k - 16 * fk) + safe.left;
     let curY = topBase + 104 * fk;
     const rowPx = Math.max(15, Math.round(16 * this.k));
     if (this.on && this.synergies.length) {
@@ -596,7 +596,7 @@ export class ActHud {
     this.L.text.hide('act.buildB');
     if (this.on) {
       const hasBuild = ms.length > 0 || bc > 0;
-      const titleTxt = wantTouch || dev === 'pad' ? '刀客' : '[Tab] 刀客';
+      const titleTxt = wantTouch || dev !== 'key' ? '刀客' : '[Tab] 刀客';
       let subTxt: string | undefined;
       if (ms.length > 0 && bc > 0) subTxt = `${localize('刀谱')}${ms.length} · ${localize('秘传')}${bc}`;
       else if (ms.length > 0) subTxt = ms.slice(0, 2).map(m => localize(m)).join(' · ');
@@ -652,16 +652,18 @@ export class ActHud {
     for (const uid of [...this.eliteTags]) if (!liveElites.has(uid)) { this.L.text.hide('act.el.' + uid); this.eliteTags.delete(uid); }
     // Off-screen foes: crisp pixel triangle arrow on the screen edge pointing INWARD toward the player (gold-white pulse when attacking)
     let nm = 0; const W = this.L.w, H = this.L.h, pad = 26 * this.k, nowMs = performance.now();
+    const padL = Math.max(pad, safe.left + 20), padR = Math.max(pad, safe.right + 20);
+    const padT = Math.max(pad, safe.top + 20), padB = Math.max(pad, safe.bottom + 20);
     const hpUi = worldToUi(this.heroAt.clone().setY(1));
-    const hx = hpUi.z < 1 ? Math.max(pad * 2, Math.min(W - pad * 2, hpUi.x)) : W / 2;
-    const hy = hpUi.z < 1 ? Math.max(pad * 2, Math.min(H - pad * 2, hpUi.y)) : H / 2;
+    const hx = hpUi.z < 1 ? Math.max(padL * 1.6, Math.min(W - padR * 1.6, hpUi.x)) : W / 2;
+    const hy = hpUi.z < 1 ? Math.max(padT * 1.6, Math.min(H - padB * 1.6, hpUi.y)) : H / 2;
     const hotNow = new Set<number>();
     for (const f of foes) {
       if (f.st === 'dead' || f.kind === 'dummy' || nm >= 10) continue;
       const q = worldToUi(f.pos.clone().setY(1)); if (q.z < 1 && q.x > 0 && q.x < W && q.y > 0 && q.y < H) continue;
       let dx = q.x - hx, dy = q.y - hy; if (q.z >= 1) { dx = -dx; dy = -dy; }
-      const sX = dx > 1e-3 ? (W - pad - hx) / dx : dx < -1e-3 ? (pad - hx) / dx : 1e9;
-      const sY = dy > 1e-3 ? (H - pad - hy) / dy : dy < -1e-3 ? (pad - hy) / dy : 1e9;
+      const sX = dx > 1e-3 ? (W - padR - hx) / dx : dx < -1e-3 ? (padL - hx) / dx : 1e9;
+      const sY = dy > 1e-3 ? (H - padB - hy) / dy : dy < -1e-3 ? (padT - hy) / dy : 1e9;
       const s = Math.min(sX, sY);
       const len = Math.max(1e-3, Math.hypot(dx, dy));
       const inX = -dx / len, inY = -dy / len;
@@ -670,7 +672,10 @@ export class ActHud {
       const imminent = f.st === 'windup' && (f.dur - f.t) < 0.38;
       // Subtle inward lunge pulse toward the player so approaching foes read immediately
       const nudge = (danger ? 4.5 : 2.5 * (0.4 + 0.6 * near)) * this.k * (0.5 + 0.5 * Math.sin(nowMs / (danger ? 65 : 150)));
-      const x = hx + dx * s + inX * nudge, y = hy + dy * s + inY * nudge;
+      let x = hx + dx * s + inX * nudge, y = hy + dy * s + inY * nudge;
+      if (safe.capsuleBottom > 0 && y < safe.capsuleBottom + 16 && x > W - safe.topRight - 16) {
+        x = Math.min(x, W - safe.topRight - 18);
+      }
       let m = this.marks[nm]; if (!m) { m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: arcTex(), transparent: true, depthWrite: false, depthTest: false })); m.renderOrder = 43; this.L.scene.add(m); this.marks.push(m); }
       if (danger && this.on) {
         hotNow.add(f.uid);
@@ -696,13 +701,16 @@ export class ActHud {
     if (chief) {
       if (!this.boss) this.boss = this.newBar();
       const bPoise = chief.d.poise > 0 ? { frac: chief.brokenT > 0 ? chief.brokenT / POISE_BREAK_DUR : chief.poise / Math.max(1, poiseCap(chief)), broken: chief.brokenT > 0, h: Math.max(4, 6 * this.k) } : null;
-      this.boss.g.visible = this.on; this.drawBar(this.boss, this.L.w / 2, 40 * this.k, Math.min(560 * this.k, this.L.w * 0.44), 12 * this.k, chief.hp / chief.maxHp, dt, bPoise);
+      const bossCx = safe.left + (this.L.w - safe.left - safe.topRight) * 0.5;
+      const bossY = 40 * this.k + safe.top * 0.6;
+      const bossMaxW = Math.max(180, (this.L.w - safe.left - safe.topRight) * 0.44);
+      this.boss.g.visible = this.on; this.drawBar(this.boss, bossCx, bossY, Math.min(560 * this.k, bossMaxW), 12 * this.k, chief.hp / chief.maxHp, dt, bPoise);
       if (this.bossName !== chief.d.name) { this.bossName = chief.d.name; }
       const bLbl = chief.inv > 0 && typeof chief.mem?.barrierLabel === 'string' && chief.mem.barrierLabel
         ? `${localize(chief.d.name)} · ${localize(chief.mem.barrierLabel)}`
         : chief.d.name;
       const bCol = chief.inv > 0 && chief.mem?.barrierLabel ? '#ffe066' : '#ffe6b0';
-      this.L.text.set('act.boss', { text: bLbl, x: this.L.w / 2, y: 18 * this.k, ...(language === 'en' ? { bodyPx: Math.max(14, 18 * this.k) } : { cell: Math.max(1, Math.round(2 * this.k)) }), color: bCol, align: 'center', visible: this.on });
+      this.L.text.set('act.boss', { text: bLbl, x: bossCx, y: 18 * this.k + safe.top * 0.6, ...(language === 'en' ? { bodyPx: Math.max(14, 18 * this.k) } : { cell: Math.max(1, Math.round(2 * this.k)) }), color: bCol, align: 'center', visible: this.on });
     } else { if (this.boss) { this.boss.g.parent?.remove(this.boss.g); this.boss = null; } this.L.text.hide('act.boss'); }
   }
 }

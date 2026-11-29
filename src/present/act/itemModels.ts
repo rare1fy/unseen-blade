@@ -445,8 +445,15 @@ const ART: Record<string, Art> = {
     box(set, -1, -11, 0, 0, -9, 0, C.RED);
   },
 };
+import { relicAtlasIcon3D } from './atlasIcon3d';
+
 /** a real model for an item / card key, or null if there is none (the caller keeps its old picture) */
-export function itemModel(key: string): Model3D | null { const art = ART[key]; return art ? customIcon3D('item:' + key, art) : null; }
+export function itemModel(key: string): Model3D | null {
+  const atlasHit = relicAtlasIcon3D(key);
+  if (atlasHit) return atlasHit;
+  const art = ART[key];
+  return art ? customIcon3D('item:' + key, art) : null;
+}
 /** the item for a card id (a boon id, a 刀谱 card, a provision, a hideout upgrade, arcana, stele, shop, leave, the run's last card) */
 export function itemForCard(id: string): string | null {
   if (ART[id]) return id;
