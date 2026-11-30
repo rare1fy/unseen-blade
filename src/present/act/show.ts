@@ -180,7 +180,7 @@ import { wantOpening } from './openingFlag';
 import { stopTitle, playTitle, titlePointer, titleClubAnchor } from './title';
 import { GameClubBadge, type GameClubPlacement } from './gameClubBadge';
 import { getGameClubState } from '../../platform/gameClub';
-import { wantTitle, savedTitle, TITLE_COUNT } from './titleFlag';
+import { wantTitle } from './titleFlag';
 import { PX, setPixel } from '../look/pixel';
 import { craftLabel, cycleCraft } from '../look/craft';
 import { VIBE, vibeSupport, iosMajor, RUMBLE } from '../../platform/index';
@@ -3430,9 +3430,6 @@ export class ActShow {
       // act-15 用户：「我浏览器玩没有震动诶」 — a switch, a test, and what this device supports
       { label: () => `震动：${VIBE.on ? '开' : '关'}（${({ api: '这台设备支持', ios: `iPhone iOS ${iosMajor()}：系统触感，点屏幕时最灵`, 'ios-old': `iPhone iOS ${iosMajor() || '17 及以下'}：网页没法震，要 iOS 18`, none: '这个浏览器不支持', mini: '微信：手机震动' } as const)[vibeSupport()]}）`, short: () => msg`震动：${VIBE.on ? '开' : '关'}`, run: () => { VIBE.on = !VIBE.on; try { localStorage.setItem('ub.vibe', VIBE.on ? '1' : '0'); } catch { /* private mode */ } } },
       { label: () => '试一下震动', short: () => '试一下震动', run: () => { const was = VIBE.on; VIBE.on = true; this.platform.vibrate('heavy'); VIBE.on = was; } },
-      // act-14 用户：「我要2x，然后调试面板给我一个切换这个的功能」 — 2x → 3x → off → 1x, remembered on this device
-      // act-21: which title screen (five moods; the user picks on a phone too, where there are no number keys)
-      { dbg: true, label: () => `开始画面：第 ${savedTitle()} 版（点这里换）`, short: () => msg`开始画面：第 ${savedTitle()} 版`, run: () => { const n = savedTitle() % TITLE_COUNT + 1; try { localStorage.setItem('ub.title', String(n)); } catch { /* storage blocked */ } if (this.phase === 'title') this.title(n); } },
       // act-20: her look (the story's heroine: the 斗笠 or the 白发 — the user's two picks); the hideout has no costume rack
       { dbg: true, label: () => `造型：${this.wearing.name}（点这里换）`, short: () => msg`造型：${this.wearing.name}`, run: () => { const ids = ['fine_white', 'fine_hat'], n = HEROES.find(d => d.id === ids[(ids.indexOf(this.wearing.id) + 1) % ids.length]); if (n) this.wear(n); } },
       { dbg: true, label: () => `像素：${PX.on ? PX.size + 'x' : '关'}（点这里换）`, short: () => msg`像素：${PX.on ? PX.size + 'x' : '关'}`, run: () => { const order = ['2', '3', 'off', '1'], cur = PX.on ? String(PX.size) : 'off', nx = order[(order.indexOf(cur) + 1) % order.length]; if (nx === 'off') setPixel(false); else setPixel(true, +nx); try { localStorage.setItem('ub.px', nx); } catch { /* private mode */ } } },
@@ -4039,7 +4036,7 @@ export class ActShow {
   start() {
     dh.add({ opening: () => this.opening(), title: (n = 1) => this.title(n) });
     dh.add({ rack: (n = 30) => { if (this.stage) this.stage.root.add(rackBlades(n)); return n; } });   // captures: the hideout's rack with n blades   // captures: the old opening / a title variant again
-    if (!__DEBUG_UI__) return this.title(savedTitle());   // (the packages: no URL switches — the title the player gets)
+    if (!__DEBUG_UI__) return this.title(1);   // (the packages: no URL switches — the title the player gets)
     // ?lab, or the desktop model page (window.__LAB): the model viewer (lab.ts, act-21)
     if (typeof window !== 'undefined' && ((window as unknown as { __LAB?: number }).__LAB || /[?&#]lab\b/.test(location.href))) { this.lab(); return; }
     // 11-18 ?anim, or the desktop page (window.__ANIM): every character's moves side by side (animPreview.ts)
@@ -4055,7 +4052,6 @@ export class ActShow {
    *  the title builds its own place and poses its own heroine while frame() idles; the choice cuts into startNewGame / continueGame */
   title(n = 1) {
     this.dropAhead();
-    try { localStorage.setItem('ub.title', String(n)); } catch { /* storage blocked */ }   // the last one shown opens next time
     // a room may be up (__dh.title from the yard): its actors go the way a room change sends them
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
@@ -10854,7 +10850,7 @@ export class ActShow {
     this.cancelQte(); GRADE.bloodVig = 0;
     if (this.canGiveUp() && this.hero?.alive) this.flushRunSave();
     audio.stopMusic(0.8); this.hud.on = false;
-    void wipeTransit(() => { this.title(savedTitle()); });
+    void wipeTransit(() => { this.title(1); });
   }
   // ------------------------------------------------------------ a bot (captures / smoke tests)
   private botT = 0; private cardT = 0; private botStuckT = 0; private botLast = V3(); private botUnstick = 0; private botSide = 1;

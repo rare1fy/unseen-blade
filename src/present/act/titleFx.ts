@@ -1,4 +1,4 @@
-// Atmospheric shader-driven title presentation for the start screen (title.ts):
+﻿// Atmospheric shader-driven title presentation for the start screen (title.ts):
 // 1. Per-glyph forged-steel bitmap title (长坂点宋 16, crisp nearest-neighbor atlas, directional bevel + scene firelight rim + subtle waist shear)
 // 2. Acoustic sound-ripple rings behind the title (zero dark fill, echoes blind acoustic perception)
 // 3. Pixel-crisp ring-pommel blade underline + crimson silk ribbon (echoes 环首刀 & blindfold ribbon)
@@ -8,15 +8,11 @@
 // WebGL1 / WeChat Mini-Game safe: GLSL ES 1.00 only, no dFdx/dFdy, no InstancedMesh, no FloatType textures, no DOM.
 import * as THREE from 'three';
 import { canvasTex } from '../engine/world';
+import { freeCanvasTex } from './uiScale';
 import type { Overlay } from '../v2/overlay';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
-import { BODY_FONT, bodyText, bodyW } from '../ui3d/bodyFont';
-import { language, t as localize } from './i18n';
-import { freeCanvasTex } from './uiScale';
 
 type RGB = [number, number, number];
-type MoteKind = 'snowFire' | 'rain' | 'chaff' | 'mist' | 'embers';
-
 interface TitleTheme {
   top: RGB;
   bot: RGB;
@@ -27,78 +23,18 @@ interface TitleTheme {
   accent: RGB;
   steel: RGB;
   ripple: RGB;
-  moteKind: MoteKind;
 }
 
-const THEMES: Record<string, TitleTheme> = {
-  snow: {
-    top: [0.98, 0.95, 0.88],
-    bot: [0.85, 0.79, 0.69],
-    bevel: [1.00, 0.99, 0.95],
-    rim: [1.00, 0.54, 0.24],
-    rimStrength: 0.46,
-    outline: [0.03, 0.04, 0.07],
-    accent: [0.84, 0.20, 0.16],
-    steel: [0.96, 0.92, 0.82],
-    ripple: [0.82, 0.88, 0.98],
-    moteKind: 'snowFire',
-  },
-  rain: {
-    top: [0.96, 0.95, 0.90],
-    bot: [0.76, 0.78, 0.84],
-    bevel: [0.98, 0.99, 1.00],
-    rim: [1.00, 0.66, 0.34],
-    rimStrength: 0.44,
-    outline: [0.03, 0.05, 0.09],
-    accent: [0.82, 0.22, 0.19],
-    steel: [0.88, 0.92, 0.98],
-    ripple: [0.66, 0.84, 1.00],
-    moteKind: 'rain',
-  },
-  wheat: {
-    top: [1.00, 0.96, 0.88],
-    bot: [0.84, 0.73, 0.58],
-    bevel: [1.00, 0.98, 0.90],
-    rim: [1.00, 0.60, 0.22],
-    rimStrength: 0.48,
-    outline: [0.08, 0.05, 0.04],
-    accent: [0.84, 0.22, 0.15],
-    steel: [1.00, 0.90, 0.68],
-    ripple: [1.00, 0.84, 0.58],
-    moteKind: 'chaff',
-  },
-  dawn: {
-    top: [0.97, 0.96, 0.92],
-    bot: [0.78, 0.80, 0.86],
-    bevel: [1.00, 0.99, 0.98],
-    rim: [0.94, 0.68, 0.52],
-    rimStrength: 0.40,
-    outline: [0.05, 0.06, 0.09],
-    accent: [0.80, 0.22, 0.20],
-    steel: [0.92, 0.94, 0.98],
-    ripple: [0.82, 0.88, 0.96],
-    moteKind: 'mist',
-  },
-  embers: {
-    top: [0.98, 0.94, 0.88],
-    bot: [0.80, 0.69, 0.64],
-    bevel: [1.00, 0.95, 0.90],
-    rim: [1.00, 0.44, 0.18],
-    rimStrength: 0.56,
-    outline: [0.07, 0.04, 0.04],
-    accent: [0.90, 0.24, 0.16],
-    steel: [1.00, 0.80, 0.58],
-    ripple: [0.96, 0.62, 0.44],
-    moteKind: 'embers',
-  },
-};
-
-const TITLE_POEMS: Record<string, string> = {
-  snow: '那年腊月 · 火比雪大',
-  rain: '夜雨残村 · 听风辨刃',
-  wheat: '残阳割麦 · 孤客远行',
-  dawn: '霜晨雾重 · 前路未央',
-  embers: '祠堂余烬 · 血债未偿',
+const SNOW_THEME: TitleTheme = {
+  top: [0.97, 0.98, 1.00],
+  bot: [0.76, 0.82, 0.91],
+  bevel: [1.00, 1.00, 1.00],
+  rim: [1.00, 0.50, 0.22],
+  rimStrength: 0.56,
+  outline: [0.04, 0.05, 0.08],
+  accent: [0.86, 0.20, 0.17],
+  steel: [0.90, 0.94, 1.00],
+  ripple: [0.78, 0.86, 0.98],
 };
 
 export interface TitleFxEnv {
@@ -186,10 +122,10 @@ void main() {
   suv.x = clamp(vUv.x - shearPx * side * uInvAtlasW, vUvBounds.x + uHalfTexelX, vUvBounds.y - uHalfTexelX);
 
   vec4 m = texture2D(tAtlas, suv);
-  float face = smoothstep(0.32, 0.72, m.r);
-  float outline = smoothstep(0.45, 0.85, m.g) * (1.0 - face);
-  float chisel = smoothstep(0.14, 0.42, m.g) * (1.0 - smoothstep(0.55, 0.85, m.g)) * (1.0 - face);
-  if (face + outline + chisel < 0.04) discard;
+  float face = step(0.5, m.r);
+  float outline = step(0.7, m.g) * (1.0 - face);
+  float chisel = step(0.2, m.g) * (1.0 - step(0.7, m.g)) * (1.0 - face);
+  if (face + outline + chisel < 0.5) discard;
 
   float wipe = smoothstep(0.0, 0.24, vRawP * 1.35 - vLocal.x * 0.30);
   if (wipe <= 0.01) discard;
@@ -301,31 +237,84 @@ void main() {
   if (uMenuFade <= 0.01 || uReveal <= 0.001) discard;
   float W = uPx.x;
   float H = uPx.y;
-  float x = vUv.x * W;
-  float y = vUv.y * H;
-  float px = max(1.0, uDpr);
-  float midY = H * 0.52;
+  vec2 pix = floor(vUv * uPx);
+  float x = pix.x;
+  float y = pix.y;
+  float u = max(3.0, floor(uDpr * 2.5));
+  float px = max(1.0, floor(uDpr));
+  float midY = floor(H * 0.62);
 
+  // Reveal sweep left to right
   float revX = uReveal * W;
-  if (x > revX + px * 4.0) discard;
-  float normX = clamp(x / max(1.0, W), 0.0, 1.0);
-  float taper = smoothstep(0.0, 0.14, normX) * smoothstep(1.0, 0.84, normX);
-  float dy = abs(y - midY);
-  float lineA = smoothstep(px * 1.15, 0.0, dy) * taper;
-  float glowA = smoothstep(px * 3.8, 0.0, dy) * taper * 0.22;
+  if (x > revX + u * 2.0) discard;
+  float drawHead = smoothstep(u * 4.0, 0.0, abs(x - revX)) * step(uReveal, 0.995);
 
-  // Tiny centered diamond ornament
-  float dxC = abs(x - W * 0.5), dyC = abs(y - midY);
-  float dia = smoothstep(px * 3.6, px * 2.2, dxC + dyC * 1.15) * (1.0 - smoothstep(px * 1.6, px * 0.5, dxC + dyC * 1.15));
+  vec3 col = vec3(0.0);
+  float alpha = 0.0;
 
-  float glint = exp(-pow((normX - uGlint) * 9.0, 2.0)) * uGlintAmp;
-  vec3 baseCol = mix(vec3(0.74, 0.60, 0.36), uSteelCol, 0.38 + glint * 0.55);
-  baseCol = mix(baseCol, uRimCol, 0.16 * uSceneGlow);
-  baseCol += vec3(1.0) * (glint * 0.85 + uCutPhase * 0.75 + dia * 0.28);
+  // 1. Ring-pommel at left end (clear hollow bronze square ring + dark border)
+  float rx0 = u * 1.5, rx1 = u * 5.5;
+  float ry0 = midY - u * 2.0, ry1 = midY + u * 2.0;
+  float inRim = step(rx0 - px, x) * step(x, rx1 + px - 0.5) * step(ry0 - px, y) * step(y, ry1 + px - 0.5);
+  float inOuter = step(rx0, x) * step(x, rx1 - 0.5) * step(ry0, y) * step(y, ry1 - 0.5);
+  float inHole = step(rx0 + u, x) * step(x, rx1 - u - 0.5) * step(ry0 + u, y) * step(y, ry1 - u - 0.5);
+  float ring = inOuter * (1.0 - inHole);
+  if (inRim > 0.5 && inHole < 0.5 && ring < 0.5) {
+    col = uOutlineCol;
+    alpha = 0.85;
+  }
+  if (ring > 0.5) {
+    float topB = step(ry1 - u, y);
+    col = mix(vec3(0.50, 0.32, 0.16), vec3(0.88, 0.66, 0.34), 0.35 + 0.65 * topB);
+    alpha = 0.98;
+  }
 
-  float alpha = clamp((lineA * 0.76 + glowA + dia * 0.85) * (0.85 + glint * 0.3), 0.0, 0.94);
+  // 2. Wrapped grip + iron guard
+  float grip = step(u * 5.5, x) * step(x, u * 9.0 - 0.5) * step(midY - u * 0.6, y) * step(y, midY + u * 0.6);
+  if (grip > 0.5) { col = vec3(0.28, 0.19, 0.16); alpha = 0.96; }
+  float guard = step(u * 9.0, x) * step(x, u * 10.2) * step(midY - u * 1.6, y) * step(y, midY + u * 1.6);
+  if (guard > 0.5) { col = mix(vec3(0.20, 0.22, 0.26), vec3(0.50, 0.54, 0.62), step(midY, y)); alpha = 0.98; }
+
+  // 3. Tapered straight Han blade (with subtle dark backing for bright skies)
+  float bx0 = u * 10.2, bx1 = W - u * 2.5;
+  float tipLen = u * 10.0;
+  float tipK = clamp((bx1 - x) / tipLen, 0.0, 1.0);
+  float thick = mix(0.45 * u, 1.25 * u, tipK);
+  float bBg = step(bx0, x) * step(x, bx1 + px) * step(midY - thick * 0.45 - px, y) * step(y, midY + thick * 0.75 + px);
+  float blade = step(bx0, x) * step(x, bx1) * step(midY - thick * 0.45, y) * step(y, midY + thick * 0.75);
+  if (bBg > 0.5 && blade < 0.5) { col = uOutlineCol; alpha = 0.75; }
+  if (blade > 0.5) {
+    float normX = (x - bx0) / max(1.0, bx1 - bx0);
+    float ridge = step(midY + thick * 0.12, y);
+    vec3 bCol = mix(uSteelCol * 0.72, mix(uSteelCol, vec3(1.0), 0.42), ridge);
+    bCol = mix(bCol, uRimCol, 0.18 * uSceneGlow * (1.0 - ridge));
+    float glint = exp(-pow((normX - uGlint) * 11.0, 2.0)) * uGlintAmp;
+    bCol += vec3(1.0) * (glint * 0.95 + uCutPhase * 0.85);
+    col = bCol;
+    alpha = 0.98;
+  }
+
+  // 4. Crimson silk thread / slash trace beneath the blade
+  float tx0 = u * 8.5, tx1 = W - u * 1.5;
+  float tNorm = clamp((x - tx0) / max(1.0, tx1 - tx0), 0.0, 1.0);
+  float ty = midY - u * 2.6;
+  float tHalf = u * 0.75 * (1.0 - 0.62 * tNorm);
+  float thread = step(tx0, x) * step(x, tx1) * step(ty - tHalf, y) * step(y, ty + tHalf);
+  if (thread > 0.5 && alpha < 0.5) {
+    float breath = 0.74 + 0.22 * sin(uTime * 2.1 - tNorm * 2.5);
+    float fadeTail = smoothstep(0.0, 0.10, tNorm) * (1.0 - smoothstep(0.84, 1.0, tNorm));
+    col = uAccentCol * (1.05 + uCutPhase * 0.9);
+    alpha = clamp((breath + uCutPhase * 0.35) * fadeTail, 0.0, 0.96);
+  }
+
+  // 5. Drawing tip glint
+  if (drawHead > 0.05 && abs(y - midY) < u * 2.0) {
+    col = mix(col, vec3(1.0), drawHead);
+    alpha = max(alpha, drawHead * 0.92);
+  }
+
   if (alpha <= 0.01) discard;
-  gl_FragColor = vec4(baseCol, alpha * uMenuFade);
+  gl_FragColor = vec4(col, alpha * uMenuFade);
 }
 `;
 
@@ -418,15 +407,9 @@ const GLINT_PERIOD = 4.8;
 
 export class TitleFx {
   private theme: TitleTheme;
-  private themeId: string;
   private atlas: THREE.CanvasTexture | null = null;
   private titleMesh: THREE.Mesh | null = null;
   private titleMat: THREE.ShaderMaterial;
-
-  private crestTex: THREE.CanvasTexture | null = null;
-  private crestMesh: THREE.Mesh;
-  private crestMat: THREE.MeshBasicMaterial;
-  private crestGeo = { x: 0, y: 0, w: 120, h: 40 };
 
   private rippleMesh: THREE.Mesh;
   private rippleMat: THREE.ShaderMaterial;
@@ -469,19 +452,8 @@ export class TitleFx {
   private cutPhase = 0;
   private visible = true;
 
-  constructor(private ov: Overlay, themeId: string, private uiSide: 'left' | 'right') {
-    this.themeId = themeId;
-    this.theme = THEMES[themeId] ?? THEMES.snow;
-
-    this.crestMat = new THREE.MeshBasicMaterial({
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.crestMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.crestMat);
-    this.crestMesh.renderOrder = 90;
-    ov.scene.add(this.crestMesh);
+  constructor(private ov: Overlay, _themeId: string, _uiSide: 'left' | 'right') {
+    this.theme = SNOW_THEME;
 
     // 1. Title glyph shader material (geometry built in layout())
     this.titleMat = new THREE.ShaderMaterial({
@@ -631,10 +603,9 @@ export class TitleFx {
       seed = (seed * 16807) % 2147483647;
       return seed / 2147483647;
     };
-    const kind = this.theme.moteKind;
     for (let i = 0; i < AMBIENT_MOTES; i++) {
-      const warm = kind === 'snowFire' ? i >= 20 : kind === 'embers';
-      const sz = warm ? 2.0 + rnd() * 1.4 : kind === 'rain' ? 1.8 + rnd() * 0.9 : 2.0 + rnd() * 1.8;
+      const warm = i >= 20;
+      const sz = warm ? 2.0 + rnd() * 1.4 : 2.0 + rnd() * 1.8;
       sizeArr[i] = sz;
       this.ambient.push({
         x: (rnd() - 0.5) * 2.0,
@@ -653,18 +624,16 @@ export class TitleFx {
     }
   }
 
-  /** Build/rebuild the per-glyph atlas, vermilion seal chop, and poetic subtitle when viewport, dpr, or language changes. */
+  /** Build/rebuild the per-glyph atlas and geometry when viewport, dpr, or language changes. */
   layout(label: string, cx: number, cy: number, S: number, track: number, dpr: number, W: number, H: number): TitleBox {
-    const isZhCalli = language === 'zh' && label.length <= 4;
     const chars = [...label];
-    const fontPx = isZhCalli ? Math.max(44, Math.round(PIX_H * S * 1.10)) : PIX_H * S;
-    const charTrackPx = isZhCalli ? Math.round(fontPx * 0.14) : track * S;
-    const gh = isZhCalli ? Math.round(fontPx * 1.16) : PIX_H * S;
-    const o = Math.max(2, Math.round((isZhCalli ? fontPx * 0.048 : S * 0.18)));
-    const drop = Math.max(o, Math.round(isZhCalli ? fontPx * 0.068 : S * 0.42));
-    const padX = Math.max(Math.round(fontPx * 0.18), o + Math.ceil(8 * dpr));
-    const padTop = Math.max(Math.round(fontPx * 0.14), o + 4);
-    const padBot = Math.max(Math.round(fontPx * 0.16), Math.max(o, drop) + 4);
+    const totalW = (pixW(label) + track * Math.max(0, chars.length - 1)) * S;
+    const gh = PIX_H * S;
+    const o = Math.max(1, Math.round(S * 0.18));
+    const drop = Math.max(o, Math.round(S * 0.42));
+    const padX = Math.max(S * 2, o + Math.ceil(7 * dpr));
+    const padTop = Math.max(S, o + 2);
+    const padBot = Math.max(S, Math.max(o, drop) + 2);
 
     interface GlyphEntry {
       ch: string;
@@ -676,92 +645,40 @@ export class TitleFx {
     const entries: GlyphEntry[] = [];
     let cursorX = 0;
     let atlasW = 0;
-    for (let i = 0; i < chars.length; i++) {
-      const ch = chars[i];
-      const gw = isZhCalli ? Math.max(16, Math.ceil(bodyW(ch, fontPx))) : pixW(ch) * S;
+    for (const ch of chars) {
+      const gw = pixW(ch) * S;
       if (ch.trim().length > 0 && gw > 0) {
         const cellW = gw + padX * 2;
         entries.push({ ch, visX: cursorX, gw, cellX: atlasW, cellW });
         atlasW += cellW;
       }
-      cursorX += gw + (i < chars.length - 1 ? charTrackPx : 0);
+      cursorX += gw + track * S;
     }
-    const totalW = Math.max(8, cursorX);
-    atlasW = Math.max(8, atlasW);
-    const atlasH = Math.max(8, gh + padTop + padBot);
+    atlasW = Math.max(4, atlasW);
+    const atlasH = Math.max(4, gh + padTop + padBot);
 
     freeCanvasTex(this.atlas);
     this.atlas = canvasTex(
       atlasW,
       atlasH,
       g => {
-        if (isZhCalli) {
-          g.imageSmoothingEnabled = true;
-          const fam = BODY_FONT.family;
-          g.font = `900 ${fontPx}px ${fam}`;
-          g.textBaseline = 'middle';
-          g.textAlign = 'center';
-          entries.forEach((e, idx) => {
-            const mx = e.cellX + padX + e.gw * 0.5;
-            const my = padTop + gh * 0.52;
-            const drawCalli = (col: string, dx: number, dy: number) => {
-              g.save();
-              g.translate(mx + dx, my + dy);
-              // Slight calligraphic brush slant & organic rhythm across 不 · 见 · 刀
-              const rotA = idx === 0 ? -0.045 : idx === 1 ? -0.02 : -0.055;
-              const skX = -0.11;
-              g.transform(1.06, rotA, skX, 1.02, 0, 0);
-              g.fillStyle = col;
-              g.fillText(e.ch, 0, 0);
-              g.lineWidth = Math.max(1.5, fontPx * 0.032);
-              g.strokeStyle = col;
-              g.lineJoin = 'round';
-              g.strokeText(e.ch, 0, 0);
-              g.restore();
-            };
-            // 1. Chisel drop shadow
-            drawCalli('#007000', 0, drop);
-            // 2. Soft dark ink halo
-            for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o], [-o * 0.7, -o * 0.7], [o * 0.7, o * 0.7]]) {
-              drawCalli('#00ff00', dx, dy);
-            }
-            // 3. Crisp brush face
-            drawCalli('#ff0000', 0, 0);
-            // 4. Subtle dry-brush blade-cut飞白 streaks carved through the lower stroke tails
-            g.save();
-            g.globalCompositeOperation = 'destination-out';
-            const streakN = 3;
-            for (let s = 0; s < streakN; s++) {
-              const sy = padTop + gh * (0.64 + s * 0.09);
-              const sx0 = e.cellX + padX + e.gw * (idx === 2 ? 0.18 : 0.55);
-              g.strokeStyle = 'rgba(0,0,0,0.42)';
-              g.lineWidth = Math.max(1, fontPx * 0.014);
-              g.beginPath();
-              g.moveTo(sx0, sy);
-              g.lineTo(sx0 + e.gw * 0.36, sy - fontPx * 0.06);
-              g.stroke();
-            }
-            g.restore();
-          });
-        } else {
-          g.imageSmoothingEnabled = false;
-          for (const e of entries) {
-            const ox = e.cellX + padX;
-            const oy = padTop;
-            drawPix(g, e.ch, ox, oy + drop, { scale: S, color: '#007000', outline: null });
-            for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) {
-              drawPix(g, e.ch, ox + dx, oy + dy, { scale: S, color: '#00ff00', outline: null });
-            }
-            drawPix(g, e.ch, ox, oy, { scale: S, color: '#ff0000', outline: null });
+        g.imageSmoothingEnabled = false;
+        for (const e of entries) {
+          const ox = e.cellX + padX;
+          const oy = padTop;
+          // 1. Vertical axis chisel shadow (no diagonal stair-steps)
+          drawPix(g, e.ch, ox, oy + drop, { scale: S, color: '#007000', outline: null });
+          // 2. Crisp 4-way outline
+          for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) {
+            drawPix(g, e.ch, ox + dx, oy + dy, { scale: S, color: '#00ff00', outline: null });
           }
+          // 3. Crisp face mask
+          drawPix(g, e.ch, ox, oy, { scale: S, color: '#ff0000', outline: null });
         }
       },
-      { nearest: !isZhCalli },
+      { nearest: true },
     ) as THREE.CanvasTexture;
-    if (isZhCalli) {
-      this.atlas.minFilter = THREE.LinearFilter;
-      this.atlas.magFilter = THREE.LinearFilter;
-    }
+    // Crucial: keep raw mask channel values intact without sRGB gamma conversion
     this.atlas.colorSpace = THREE.NoColorSpace;
     this.atlas.needsUpdate = true;
 
@@ -856,79 +773,12 @@ export class TitleFx {
     this.rippleMesh.scale.set(ripW, ripH, 1);
     (this.rippleMat.uniforms.uSizePx.value as THREE.Vector2).set(ripW * dpr, ripH * dpr);
 
-    // Build vermilion stone seal chop [不见] + poetic subtitle (e.g. "那 年 腊 月 · 火 比 雪 大")
+    // Position blade underline & crimson silk trace
     const titleBottom = cy + textH * 0.5;
-    const rawPoem = TITLE_POEMS[this.themeId] ?? TITLE_POEMS.snow;
-    const poemTxt = language === 'zh' ? [...rawPoem].join(' ') : localize(rawPoem);
-    const sealW = Math.max(18, Math.round(textH * 0.25));
-    const sealH = Math.round(sealW * 1.62);
-    const subGap = Math.max(6, Math.round(H * 0.012));
-    const subPxCss = Math.max(11, Math.min(18, Math.round(H * 0.024)));
-    const crestW = Math.round(Math.max(textW + sealW * 3.0 + 36, W * 0.28));
-    const crestTop = Math.round(cy - textH * 0.52);
-    const subBaselineCss = Math.round(titleBottom + subGap + subPxCss * 0.9);
-    const crestBottom = Math.round(subBaselineCss + subPxCss * 0.75);
-    const crestH = Math.max(24, crestBottom - crestTop);
-    const crestCy = crestTop + crestH * 0.5;
-
-    freeCanvasTex(this.crestTex);
-    this.crestTex = canvasTex(
-      Math.max(16, Math.round(crestW * dpr)),
-      Math.max(16, Math.round(crestH * dpr)),
-      g => {
-        g.imageSmoothingEnabled = true;
-        const cw = Math.round(crestW * dpr);
-        // 1. Carved vermilion stone chop [不见] tucked at lower-right of 刀
-        const sx = Math.round((crestW * 0.5 + textW * 0.5 + 8) * dpr);
-        const sy = Math.round((titleBottom - crestTop - sealH * 0.96) * dpr);
-        const sw = Math.round(sealW * dpr);
-        const sh = Math.round(sealH * dpr);
-        const rad = Math.max(2, Math.round(sw * 0.22));
-        if (sx + sw < cw - 2) {
-          g.save();
-          g.fillStyle = 'rgba(182, 38, 28, 0.90)';
-          g.beginPath();
-          g.moveTo(sx + rad, sy);
-          g.lineTo(sx + sw - rad, sy);
-          g.quadraticCurveTo(sx + sw, sy, sx + sw, sy + rad);
-          g.lineTo(sx + sw, sy + sh - rad);
-          g.quadraticCurveTo(sx + sw, sy + sh, sx + sw - rad, sy + sh);
-          g.lineTo(sx + rad, sy + sh);
-          g.quadraticCurveTo(sx, sy + sh, sx, sy + sh - rad);
-          g.lineTo(sx, sy + rad);
-          g.quadraticCurveTo(sx, sy, sx + rad, sy);
-          g.closePath();
-          g.fill();
-          // Subtle inner stone rim & tiny weathered nicks
-          g.strokeStyle = 'rgba(242, 218, 196, 0.52)';
-          g.lineWidth = Math.max(1, dpr * 0.9);
-          g.strokeRect(sx + dpr * 1.8, sy + dpr * 1.8, sw - dpr * 3.6, sh - dpr * 3.6);
-          const sealPx = Math.max(9, Math.round(sw * 0.62));
-          bodyText(g, '不', sx + sw * 0.5, sy + sh * 0.14, sealPx, '#f6e8d6', 'center');
-          bodyText(g, '见', sx + sw * 0.5, sy + sh * 0.52, sealPx, '#f6e8d6', 'center');
-          g.restore();
-        }
-        // 2. Spaced poetic subtitle centered beneath 不见刀
-        const subDevPx = Math.round(subPxCss * dpr);
-        let fitPx = subDevPx;
-        while (fitPx > Math.round(9 * dpr) && bodyW(poemTxt, fitPx) > cw * 0.92) fitPx--;
-        const py = Math.round((subBaselineCss - crestTop - subPxCss * 0.62) * dpr);
-        bodyText(g, poemTxt, cw * 0.5, py, fitPx, '#cfc3ae', 'center', '#07080d');
-      },
-    ) as THREE.CanvasTexture;
-    this.crestTex.minFilter = THREE.LinearFilter;
-    this.crestTex.magFilter = THREE.LinearFilter;
-    this.crestMat.map = this.crestTex;
-    this.crestMat.needsUpdate = true;
-    this.crestGeo = { x: cx, y: crestCy, w: crestW, h: crestH };
-    this.crestMesh.position.set(cx, -crestCy, 0);
-    this.crestMesh.scale.set(crestW, crestH, 1);
-
-    // Position delicate 1px cold-steel / antique-gold hairline beneath the poetic subtitle
-    const bladeGap = Math.round(Math.max(5, H * 0.010));
-    const bladeW = Math.round(Math.min(W * 0.36, Math.max(textW * 1.08, 220)));
-    const bladeH = Math.max(10, Math.round(H * 0.016));
-    const bladeY = crestBottom + bladeGap + bladeH * 0.5;
+    const bladeGap = Math.round(Math.max(8, H * 0.016));
+    const bladeW = Math.round(Math.min(W * 0.40, textW * 1.14));
+    const bladeH = Math.max(26, Math.round(H * 0.038));
+    const bladeY = titleBottom + bladeGap + bladeH * 0.5;
     this.bladeGeo = { x: cx, y: bladeY, w: bladeW, h: bladeH };
     this.bladeMesh.position.set(cx, -bladeY, 0);
     this.bladeMesh.scale.set(bladeW, bladeH, 1);
@@ -990,7 +840,6 @@ export class TitleFx {
   setVisible(vis: boolean) {
     this.visible = vis;
     if (this.titleMesh) this.titleMesh.visible = vis;
-    this.crestMesh.visible = vis;
     this.rippleMesh.visible = vis;
     this.bladeMesh.visible = vis;
     this.slashMesh.visible = vis && this.glintTimer >= 0;
@@ -1003,9 +852,6 @@ export class TitleFx {
     const fade = env.menuFade;
     const show = fade > 0.01;
     if (this.titleMesh) this.titleMesh.visible = show;
-    const crestReveal = Math.max(0, Math.min(1, (t - 0.85) / 0.55));
-    this.crestMesh.visible = show && crestReveal > 0.01;
-    this.crestMat.opacity = crestReveal * fade;
     this.rippleMesh.visible = show;
     this.bladeMesh.visible = show;
     this.motePts.visible = show;
@@ -1096,7 +942,6 @@ export class TitleFx {
     const px = env.pointerX;
     const py = env.pointerY;
     this.rippleMesh.position.set(this.box.cx + px * 1.4, -(this.box.cy - py * 1.0), 0);
-    this.crestMesh.position.set(this.crestGeo.x + px * 2.2, -(this.crestGeo.y - py * 1.5), 0);
     this.bladeMesh.position.set(this.bladeGeo.x + px * 2.1, -(this.bladeGeo.y - py * 1.4), 0);
     this.slashMesh.position.set(this.box.cx + px * 3.0, -(this.box.cy - py * 2.0), 0);
 
@@ -1181,30 +1026,15 @@ export class TitleFx {
     const cx = this.box.cx;
     const cy = this.box.cy + 14;
     const gust = env.gust;
-    const kind = this.theme.moteKind;
 
     for (let i = 0; i < AMBIENT_MOTES; i++) {
       const m = this.ambient[i];
-      if (kind === 'snowFire') {
-        if (m.warm) {
-          m.x += (0.10 + 0.14 * gust + 0.06 * Math.sin(t * 1.4 + m.phase)) * m.vx * rdt;
-          m.y -= (0.24 + 0.06 * Math.sin(t * 1.9 + m.phase)) * m.vy * rdt;
-        } else {
-          m.x += (0.14 + 0.24 * gust + 0.07 * Math.sin(t * 0.8 + m.phase)) * m.vx * rdt;
-          m.y += (0.22 + 0.05 * Math.cos(t * 0.7 + m.phase)) * m.vy * rdt;
-        }
-      } else if (kind === 'rain') {
-        m.x += (0.12 + 0.16 * gust) * m.vx * rdt;
-        m.y += (0.72 + 0.15 * m.vy) * rdt;
-      } else if (kind === 'chaff') {
-        m.x += (0.26 + 0.22 * gust) * m.vx * rdt;
-        m.y += 0.07 * Math.sin(t * 1.5 + m.phase) * rdt;
-      } else if (kind === 'mist') {
-        m.x += (0.09 + 0.10 * gust) * m.vx * rdt;
-        m.y += 0.03 * Math.sin(t * 0.9 + m.phase) * rdt;
+      if (m.warm) {
+        m.x += (0.10 + 0.14 * gust + 0.06 * Math.sin(t * 1.4 + m.phase)) * m.vx * rdt;
+        m.y -= (0.24 + 0.06 * Math.sin(t * 1.9 + m.phase)) * m.vy * rdt;
       } else {
-        m.x += (0.10 + 0.15 * gust + 0.07 * Math.sin(t * 1.6 + m.phase)) * m.vx * rdt;
-        m.y -= (0.26 + 0.08 * m.vy) * rdt;
+        m.x += (0.14 + 0.24 * gust + 0.07 * Math.sin(t * 0.8 + m.phase)) * m.vx * rdt;
+        m.y += (0.22 + 0.05 * Math.cos(t * 0.7 + m.phase)) * m.vy * rdt;
       }
 
       if (m.x > 1.05) m.x = -1.05;
@@ -1222,21 +1052,13 @@ export class TitleFx {
       const edgeY = Math.max(0, 1 - Math.max(0, Math.abs(m.y) - 0.55) / 0.48);
       const fadeIn = Math.min(1, Math.max(0, (t - 0.4) / 1.4));
       const twinkle = m.warm ? 0.55 + 0.45 * Math.sin(t * 7.5 + m.phase * 5) : 0.78 + 0.22 * Math.sin(t * 2.4 + m.phase);
-      const baseA = m.warm ? 0.72 * (0.75 + 0.25 * env.fireGlow) : kind === 'rain' ? 0.46 : 0.58;
+      const baseA = m.warm ? 0.72 * (0.75 + 0.25 * env.fireGlow) : 0.58;
       const a = edgeX * edgeY * fadeIn * twinkle * baseA;
 
       if (m.warm) {
         col[i * 4] = 1.0;
         col[i * 4 + 1] = 0.50 + 0.18 * Math.sin(t * 5 + m.phase);
         col[i * 4 + 2] = 0.18;
-      } else if (kind === 'chaff') {
-        col[i * 4] = 1.0;
-        col[i * 4 + 1] = 0.82;
-        col[i * 4 + 2] = 0.44;
-      } else if (kind === 'rain') {
-        col[i * 4] = 0.74 + 0.24 * env.flash;
-        col[i * 4 + 1] = 0.86 + 0.14 * env.flash;
-        col[i * 4 + 2] = 1.0;
       } else {
         col[i * 4] = 0.90 + 0.10 * env.flash;
         col[i * 4 + 1] = 0.94 + 0.06 * env.flash;
@@ -1291,12 +1113,6 @@ export class TitleFx {
     this.titleMat.dispose();
     freeCanvasTex(this.atlas);
     this.atlas = null;
-
-    sc.remove(this.crestMesh);
-    this.crestMesh.geometry.dispose();
-    this.crestMat.dispose();
-    freeCanvasTex(this.crestTex);
-    this.crestTex = null;
 
     sc.remove(this.rippleMesh);
     this.rippleMesh.geometry.dispose();

@@ -420,7 +420,7 @@ const onlySet = process.env.UB_STAGE_ONLY
   : null;
 const wantPack = (key: string) => !onlySet || onlySet.has(key);
 
-if (wantPack('title-snow')) bake(titleDefinition(3), false);
+if (wantPack('title-snow')) bake(titleDefinition(1), false);
 const args = { isYard: false, room: 0, recent: [], nextRooms: [], viewSpec: null, forceSpec: null, noArena: false } as const;
 if (wantPack('yard')) {
   const yard = roomDefinition({ ...args, isYard: true, recent: [], nextRooms: [], locale: 'ninja_wilds', plan: null });
