@@ -151,6 +151,7 @@ function drawPixBold(
     shadowCol?: string;
     shadowDepth?: number;
     eightWay?: boolean;
+    slant?: number;
   },
 ) {
   const loc = t(text);
@@ -159,6 +160,7 @@ function drawPixBold(
   const x0 = Math.round(cx - totalW / 2);
   const y0 = Math.round(cy - (SIZE * s) / 2);
   const splitRow = Math.floor(SIZE * 0.48);
+  const slant = o.slant ?? 0;
 
   const stamp = (col: string, dx: number, dy: number, rowMin = 0, rowMax = SIZE) => {
     g.fillStyle = col;
@@ -166,12 +168,14 @@ function drawPixBold(
     for (const ch of loc) {
       const gl = glyph(ch.codePointAt(0)!);
       for (let r = rowMin; r < rowMax; r++) {
+        // Pure integer-pixel stepped italic shear (stays 100% crisp on NearestFilter grid)
+        const sx = slant ? Math.round(((SIZE - 1) * 0.5 - r) * slant) * s : 0;
         let run = -1;
         for (let c = 0; c <= gl.adv; c++) {
           const on = c < gl.adv && gl.rows[r * gl.adv + c];
           if (on && run < 0) run = c;
           else if (!on && run >= 0) {
-            g.fillRect(px + run * s + dx, y0 + r * s + dy, (c - run) * s, s);
+            g.fillRect(px + run * s + dx + sx, y0 + r * s + dy, (c - run) * s, s);
             run = -1;
           }
         }
@@ -292,7 +296,7 @@ export function popPix(
             : Math.min(4, slot) * 0.24;
 
   const hBase = o.h ?? (
-    tier === 'highlight' ? (o.seal ? 0.96 : 1.06)
+    tier === 'highlight' ? (o.seal ? 1.24 : 1.06)
       : tier === 'crit' ? 1.08
         : tier === 'heavy' ? 0.80
           : tier === 'warn' ? 0.48
@@ -336,64 +340,109 @@ export function popPix(
     drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#fff4ec', botCol: '#f2cfc2', outline: '#120406', shadowCol: '#090204', shadowDepth: 1 });
     s = makePixSprite(c as HTMLCanvasElement, hBase, 28);
   } else if (tier === 'highlight' && o.seal) {
-    // Authentic carved Han vermilion square seal chop (斩) in 长坂点宋 16 (crisp bone-white on cinnabar)
-    const sc = 3, pad = sc * 5;
-    const sz = Math.max(tw, SIZE) * sc + pad * 2;
-    const { c, g } = canvasOf(sz, sz);
-    g.fillStyle = '#120404'; g.fillRect(0, sc, sz, sz - sc * 2); g.fillRect(sc, 0, sz - sc * 2, sz);
-    g.fillStyle = '#b8221a'; g.fillRect(sc, sc, sz - sc * 2, sz - sc * 2);
-    // Crisp 1-cell carved inner rim with subtle weathered pixel notches
-    g.fillStyle = '#f2b8a8';
-    g.fillRect(sc * 2, sc * 2, sz - sc * 4, sc);
-    g.fillRect(sc * 2, sz - sc * 3, sz - sc * 4, sc);
-    g.fillRect(sc * 2, sc * 2, sc, sz - sc * 4);
-    g.fillRect(sz - sc * 3, sc * 2, sc, sz - sc * 4);
-    g.fillStyle = '#b8221a';
-    g.fillRect(sc * 2, sc * 6, sc, sc);
-    g.fillRect(sz - sc * 3, sz - sc * 8, sc, sc);
-    drawPixBold(g, text, sz / 2, sz / 2, sc, { topCol: '#fff8f0', botCol: '#f8dfd2', outline: '#520c08', shadowCol: '#360705', shadowDepth: 1 });
-    s = makePixSprite(c as HTMLCanvasElement, hBase, 28);
+    // Fierce, high-impact carved Han vermilion seal chop (斩) in oversized pixel-italic 长坂点宋 16:
+    // sheared dynamic cinnabar stamp, blade-cleaved diagonal cut across the chop, chipped pixel corners & ink splatter!
+    const sc = 4;
+    const bodySz = Math.max(tw, SIZE) * sc + sc * 7;
+    const padX = sc * 7, padY = sc * 5;
+    const w = bodySz + padX * 2, hh = bodySz + padY * 2;
+    const { c, g } = canvasOf(w, hh);
+    const x0 = padX, y0 = padY;
+    // 1. Dynamic sheared pixel-stepped cinnabar seal body (leans forward with the blade's momentum!)
+    const sealRows = Math.floor(bodySz / sc);
+    for (let r = 0; r < sealRows; r++) {
+      const sx = Math.round(((sealRows - 1) * 0.5 - r) * 0.14) * sc;
+      const ry = y0 + r * sc;
+      // Heavy sumi-ink outer shadow/border
+      g.fillStyle = '#0e0304';
+      g.fillRect(x0 + sx - sc, ry, bodySz + sc * 3, sc);
+      if (r === 0 || r === sealRows - 1) {
+        g.fillRect(x0 + sx, ry + (r === 0 ? -sc : sc), bodySz + sc, sc);
+      }
+      // Deep vermilion fill (darker lacquer toward bottom for carved weight)
+      g.fillStyle = r < sealRows * 0.55 ? '#c6221a' : '#9c1612';
+      g.fillRect(x0 + sx, ry, bodySz, sc);
+      // Bold carved inner rim with jagged weathered chips
+      if (r === 1 || r === sealRows - 2) {
+        g.fillStyle = '#f5b8a4';
+        g.fillRect(x0 + sx + sc, ry, bodySz - sc * 2, sc);
+      } else if (r > 1 && r < sealRows - 2) {
+        g.fillStyle = '#f5b8a4';
+        if (r !== 4 && r !== sealRows - 6) g.fillRect(x0 + sx + sc, ry, sc, sc);
+        if (r !== 6 && r !== sealRows - 4) g.fillRect(x0 + sx + bodySz - sc * 2, ry, sc, sc);
+      }
+    }
+    // 2. Razor pixel-stepped diagonal blade-cleave flash slicing clean through the seal!
+    const cutSteps = Math.max(10, Math.floor((w - sc * 2) / (sc * 2)));
+    for (let i = 0; i < cutSteps; i++) {
+      const t0 = i / Math.max(1, cutSteps - 1);
+      const cx0 = sc + Math.round(t0 * (w - sc * 4));
+      const cy0 = Math.round(hh * 0.78 - t0 * hh * 0.56);
+      const cySnap = Math.floor(cy0 / sc) * sc;
+      const thick = (i > 2 && i < cutSteps - 3) ? sc * 2 : sc;
+      g.fillStyle = '#120304';
+      g.fillRect(cx0, cySnap - sc, sc * 2, thick + sc * 2);
+      g.fillStyle = (i > 3 && i < cutSteps - 4) ? '#fff8d4' : '#ff563e';
+      g.fillRect(cx0, cySnap, sc * 2, thick);
+    }
+    // 3. Flying cinnabar & gold pixel splatter bursts along the slash trajectory
+    g.fillStyle = '#ff4a36';
+    g.fillRect(sc * 2, hh - sc * 5, sc * 2, sc); g.fillRect(sc * 4, hh - sc * 3, sc, sc);
+    g.fillRect(w - sc * 4, sc * 3, sc * 2, sc); g.fillRect(w - sc * 3, sc * 6, sc, sc);
+    g.fillStyle = '#ffe89c';
+    g.fillRect(w - sc * 5, sc * 2, sc, sc); g.fillRect(sc * 3, hh - sc * 6, sc, sc);
+    // 4. Oversized fierce pixel-italic 斩 bursting cleanly out of the seal with heavy 2-cell ink depth!
+    drawPixBold(g, text, w / 2, hh / 2, sc, {
+      topCol: '#ffffff',
+      botCol: '#ffe0c4',
+      outline: '#160304',
+      shadowCol: '#480808',
+      shadowDepth: 2,
+      eightWay: true,
+      slant: 0.28,
+    });
+    s = makePixSprite(c as HTMLCanvasElement, hBase, 29);
   } else if (tier === 'highlight') {
-    // Bold upright 长坂点宋 16 status callout (破势 / 见切 / 血爆 / 霜爆) over pixel-stepped sumi-ink band
-    const sc = 3, padX = sc * 7, padY = sc * 4;
+    // Bold pixel-italic 长坂点宋 16 status callout (破势 / 见切 / 血爆 / 霜爆) over pixel-stepped sumi-ink band
+    const sc = 3, padX = sc * 9, padY = sc * 4;
     const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
     const { c, g } = canvasOf(w, hh);
     const slashKind: PopSlash = o.slash ?? (o.accent === '#ff3a2c' || o.accent === '#ff2e22' ? 'blood' : o.accent === '#6cb8d4' ? 'frost' : 'gold');
     drawPixInkBand(g, w, hh, sc, slashKind);
     const topCol = slashKind === 'blood' ? '#fff4ee' : slashKind === 'frost' ? '#ffffff' : '#fffce8';
     const botCol = slashKind === 'blood' ? '#ff9684' : slashKind === 'frost' ? '#8ce8ff' : slashKind === 'white' ? '#ffe49c' : '#e8b64c';
-    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol, botCol, outline: '#120608', shadowCol: '#090305', shadowDepth: 1, eightWay: true });
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol, botCol, outline: '#120608', shadowCol: '#090305', shadowDepth: 1, eightWay: true, slant: 0.22 });
     s = makePixSprite(c as HTMLCanvasElement, hBase, 27);
   } else if (tier === 'crit') {
-    // Commanding 长坂点宋 16 gold-on-vermilion crit digits + pure pixel-stepped blade gleam
-    const sc = 3, padX = sc * 8, padY = sc * 5;
+    // Commanding pixel-italic 长坂点宋 16 gold-on-vermilion crit digits + pure pixel-stepped blade gleam
+    const sc = 3, padX = sc * 10, padY = sc * 5;
     const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
     const { c, g } = canvasOf(w, hh);
     drawPixBladeGleam(g, w, hh, sc);
-    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#fff8c4', botCol: '#f0a638', outline: '#160606', shadowCol: '#9e1c18', shadowDepth: 2, eightWay: true });
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#fff8c4', botCol: '#f0a638', outline: '#160606', shadowCol: '#9e1c18', shadowDepth: 2, eightWay: true, slant: 0.25 });
     s = makePixSprite(c as HTMLCanvasElement, hBase, 26);
   } else if (tier === 'heavy') {
-    // Bold 长坂点宋 16 antique bronze-gold heavy digits + corner 1-cell pixel sparks
-    const sc = 3, padX = sc * 5, padY = sc * 4;
+    // Bold pixel-italic 长坂点宋 16 antique bronze-gold heavy digits + corner 1-cell pixel sparks
+    const sc = 3, padX = sc * 7, padY = sc * 4;
     const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
     const { c, g } = canvasOf(w, hh);
     g.fillStyle = '#fff2b0'; g.fillRect(sc * 2, sc * 2, sc, sc); g.fillRect(w - sc * 3, sc * 3, sc, sc);
     g.fillStyle = '#d97828'; g.fillRect(w - sc * 3, hh - sc * 3, sc, sc);
-    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#fff0b2', botCol: '#e89634', outline: '#140808', shadowCol: '#38120a', shadowDepth: 1, eightWay: true });
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#fff0b2', botCol: '#e89634', outline: '#140808', shadowCol: '#38120a', shadowDepth: 1, eightWay: true, slant: 0.22 });
     s = makePixSprite(c as HTMLCanvasElement, hBase, 24);
   } else if (tier === 'normal') {
-    // Crisp upright 长坂点宋 16 ivory-parchment damage digits with sharp 1-cell ink outline + drop weight
-    const sc = 2, padX = sc * 3, padY = sc * 3;
+    // Crisp pixel-italic 长坂点宋 16 ivory-parchment damage digits with sharp 1-cell ink outline + drop weight
+    const sc = 2, padX = sc * 5, padY = sc * 3;
     const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
     const { c, g } = canvasOf(w, hh);
-    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#ffffff', botCol: '#ece2cc', outline, shadowCol: '#0c0608', shadowDepth: 1, eightWay: true });
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#ffffff', botCol: '#ece2cc', outline, shadowCol: '#0c0608', shadowDepth: 1, eightWay: true, slant: 0.20 });
     s = makePixSprite(c as HTMLCanvasElement, hBase, 22);
   } else {
-    // Compact 长坂点宋 16 dot / dart / echo digits
-    const sc = 2, padX = sc * 2, padY = sc * 2;
+    // Compact pixel-italic 长坂点宋 16 dot / dart / echo digits
+    const sc = 2, padX = sc * 4, padY = sc * 2;
     const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
     const { c, g } = canvasOf(w, hh);
-    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: color, outline, shadowCol: '#0a0508', shadowDepth: 1 });
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: color, outline, shadowCol: '#0a0508', shadowDepth: 1, slant: 0.18 });
     s = makePixSprite(c as HTMLCanvasElement, hBase, 20);
   }
 
@@ -438,6 +487,11 @@ export function popPix(
     } else if (tier === 'warn') {
       const jolt = k < 0.35 ? Math.sin(k * 52) * (1 - k / 0.35) * 0.14 : 0;
       s.position.set(startPos.x + jolt, startPos.y + rise * lift, startPos.z);
+    } else if (tier === 'highlight' && o.seal) {
+      // Heavy stamp-slam impact jolt on the first 0.22s, then settles firmly like a stamped ink chop
+      const jolt = k < 0.22 ? Math.sin(k * 78) * (1 - k / 0.22) * 0.14 : 0;
+      const hang = k < 0.36 ? 0 : ease.outCubic((k - 0.36) / 0.64);
+      s.position.set(startPos.x + jolt, startPos.y + rise * 0.55 * hang, startPos.z);
     } else if (tier === 'crit' || tier === 'highlight') {
       const hang = k < 0.28 ? 0.10 * (k / 0.28) : 0.10 + 0.90 * ease.outCubic((k - 0.28) / 0.72);
       s.position.set(startPos.x + driftX * hang, startPos.y + rise * hang, startPos.z);
@@ -445,7 +499,13 @@ export function popPix(
       s.position.set(startPos.x + driftX * lift, startPos.y + rise * lift, startPos.z);
     }
     let sc = 1;
-    if (tier === 'highlight') {
+    if (tier === 'highlight' && o.seal) {
+      // Explosive slam-down stamp curve (2.15 -> 0.88 -> 1.08 -> 1.0)
+      sc = k < 0.08 ? lerp(2.15, 0.88, ease.outCubic(k / 0.08))
+        : k < 0.17 ? lerp(0.88, 1.08, (k - 0.08) / 0.09)
+          : k < 0.26 ? lerp(1.08, 1.0, (k - 0.17) / 0.09)
+            : 1.0;
+    } else if (tier === 'highlight') {
       sc = k < 0.10 ? lerp(0.42, 1.44, k / 0.10) : k < 0.22 ? lerp(1.44, 0.98, (k - 0.10) / 0.12) : k < 0.32 ? lerp(0.98, 1.04, (k - 0.22) / 0.10) : 1.0;
     } else if (tier === 'crit') {
       sc = k < 0.09 ? lerp(0.32, 1.52, k / 0.09) : k < 0.20 ? lerp(1.52, 0.96, (k - 0.09) / 0.11) : k < 0.30 ? lerp(0.96, 1.05, (k - 0.20) / 0.10) : 1.0;
