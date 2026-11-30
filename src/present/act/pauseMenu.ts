@@ -66,11 +66,11 @@ class PlaneLayer {
   private ch = 0;
   private key = '';
   w = 0; h = 0;
-  constructor(private L: UiLayer, order = 60) {
+  constructor(private L: UiLayer, order = 60, private ortho = false) {
     this.m.renderOrder = order;
     this.m.userData.noTilt = true;
     this.m.visible = false;
-    L.scene.add(this.m);
+    (ortho ? L.text.scene : L.scene).add(this.m);
   }
   set(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, cw: number, ch: number, dpr: number) => void) {
     const dpr = uiTexDpr(this.L, w, h);
@@ -109,8 +109,13 @@ class PlaneLayer {
     }
   }
   place(cx: number, cy: number, a: number, z = 6) {
-    this.L.at(cx, cy, z, this.m.position);
-    this.m.scale.set(this.L.px(this.w, z), this.L.px(this.h, z), 1);
+    if (this.ortho) {
+      this.m.position.set(Math.round(cx), -Math.round(cy), 0);
+      this.m.scale.set(Math.max(1, Math.round(this.w)), Math.max(1, Math.round(this.h)), 1);
+    } else {
+      this.L.at(cx, cy, z, this.m.position);
+      this.m.scale.set(this.L.px(this.w, z), this.L.px(this.h, z), 1);
+    }
     (this.m.material as THREE.MeshBasicMaterial).opacity = a;
     this.m.visible = a > 0.01;
   }
@@ -223,92 +228,146 @@ function drawVermilionChop(g: CanvasRenderingContext2D, x: number, y: number, w:
 }
 
 function settingHelpOf(rawTitle: string): { title: string; lines: string[] } {
+  if (/试一下震动|Test.*Vibrate|Test.*Rumble/i.test(rawTitle)) {
+    return {
+      title: '测试震动',
+      lines: [
+        '立即触发一次重击震动，用于确认当前设备或手柄是否支持震动功能。',
+        '若没有反应，请检查手机系统震动开关、静音设置或浏览器权限。',
+      ],
+    };
+  }
   if (/震动|Vibrate|Haptic/i.test(rawTitle)) {
     return {
-      title: '刀锋振感',
+      title: '震动反馈',
       lines: [
-        '开启后，拼刀破势、重劈碎甲与施展「不见刀」时会随之轻重震动。',
-        '手柄与手机均支持；点选「试一下震动」即可感受手劲。',
+        '控制战斗中拼刀、破甲与绝技命中时是否触发设备震动。',
+        '手柄与移动端支持不同强度的震动反馈，可在下方点击「试一下震动」测试。',
+      ],
+    };
+  }
+  if (/正文字体|字体|Font/i.test(rawTitle)) {
+    return {
+      title: '正文字体',
+      lines: [
+        '切换界面正文与对话字幕的显示字体（文楷 / 宋体 / 黑体 / 像素）。',
+        '修改后即时生效，可按屏幕清晰度与阅读习惯选择。',
+      ],
+    };
+  }
+  if (/造型|外观|Look|Outfit/i.test(rawTitle)) {
+    return {
+      title: '主角外观',
+      lines: [
+        '快速切换主角的基础造型（斗笠 / 白发）。',
+        '仅改变外观表现，不影响任何战斗数值或招式。',
+      ],
+    };
+  }
+  if (/像素|Pixel/i.test(rawTitle)) {
+    return {
+      title: '像素颗粒度',
+      lines: [
+        '调节 3D 场景的像素块倍率（1x / 2x / 3x / 关）。',
+        '倍率越高复古像素感越强；选「关」以原生分辨率显示，界面文字始终高清。',
+      ],
+    };
+  }
+  if (/画面风格|风格|Craft|Style/i.test(rawTitle)) {
+    return {
+      title: '画面风格',
+      lines: [
+        '切换游戏整体渲染预设（经典 / 国风版画 / HD-2D / 精致微缩）。',
+        '不同预设在轮廓描边、景深和光影对比上各有侧重，切换后立即生效。',
       ],
     };
   }
   if (/画质|Quality/i.test(rawTitle)) {
     return {
-      title: '画面精细度',
+      title: '画面质量',
       lines: [
-        '「自动」会依机器忙闲调节光影与雪尘，兼顾清透与顺滑。',
-        '若手机发烫或想更省电，可手动调至「中」或「低」。',
+        '控制阴影分辨率、动态光照与粒子密度（自动 / 高 / 中 / 低）。',
+        '「自动」会根据实时帧率动态调整；若手机发热或掉帧，建议手动调至「中」或「低」。',
       ],
     };
   }
-  if (/布局|操作模式|UI Mode/i.test(rawTitle)) {
+  if (/操作界面|布局|操作模式|UI Mode/i.test(rawTitle)) {
     return {
-      title: '按键与触屏样式',
+      title: '操作界面布局',
       lines: [
-        '默认随你最后碰过的设备，自动在键鼠、手柄与触屏按键间切换。',
-        '也可在此固定为自己趁手的样式。',
+        '控制 HUD 与按键提示的显示模式（自动 / 键鼠手柄 / 触屏）。',
+        '「自动」会按最近一次输入设备自动切换，也可在此手动锁定。',
       ],
     };
   }
   if (/操作提示|引导|Tutorial|Hint/i.test(rawTitle)) {
     return {
-      title: '招式与机关提示',
+      title: '新手操作提示',
       lines: [
-        '决定初战与机关旁是否浮出简短的出招指引。',
-        '熟手重开江湖时，关掉它画面会更清净。',
+        '控制序章教学与机关交互旁是否显示简短的操作按键提示。',
+        '熟悉全部操作后可关闭此项，减少屏幕文字干扰。',
       ],
     };
   }
   if (/水墨|Ink/i.test(rawTitle)) {
     return {
-      title: '剑戟水墨滤镜',
+      title: '黑白水墨滤镜',
       lines: [
-        '在古窑长明灯添油解锁的黑白水墨画风。',
-        '开启后天地素白墨沉，唯留鲜血朱红与破势金光。',
+        '开启后将画面转为黑白水墨色调，仅保留红色与金色战斗特效。',
+        '需先在古窑长明灯解锁，解锁后可随时开关。',
       ],
     };
   }
   if (/界面|Skin/i.test(rawTitle)) {
     return {
-      title: '器物界面风格',
+      title: '界面材质皮肤',
       lines: [
-        '更换血条与按键的器物材质，共有兵戈、漆器、竹简三式。',
-        '于长明灯添油可永久解锁「汉代漆器」与「竹简木牌」。',
+        '切换血条与技能按钮的外观主题（兵戈铁器 / 汉代漆器 / 竹简木牌）。',
+        '可在古窑长明灯中累计解锁更多主题。',
+      ],
+    };
+  }
+  if (/帧率|FPS|Meter/i.test(rawTitle)) {
+    return {
+      title: '帧率统计显示',
+      lines: [
+        '开启后在屏幕角落显示实时帧率（FPS）与渲染耗时。',
+        '主要用于性能观察，日常游玩建议保持关闭。',
       ],
     };
   }
   if (/语言|Language/i.test(rawTitle)) {
     return {
-      title: '文字语言',
+      title: '界面与文本语言',
       lines: [
-        '可在「简体中文」与「English」间随时切换。',
-        '招式名、秘传说明与人物对白会一并更换。',
+        '在「简体中文」与「English」之间即时切换。',
+        '菜单、技能说明与剧情对白都会同步切换。',
       ],
     };
   }
   return {
     title: rawTitle,
     lines: [
-      '调好后会自动记在本机，下次进游戏不必重设。',
-      '用左右方向键或直接点按即可切换。',
+      '修改设置后会自动保存到本地，下次启动游戏继续生效。',
+      '使用左右方向键、确认键或直接点击即可切换。',
     ],
   };
 }
 
 const ACTION_FULL_TITLE: Record<BtnName, string> = {
-  attack: '斩击 · 长按藏锋',
-  dash: '疾步冲刺 · 闪避',
-  jump: '腾跃 · 二段跳',
-  special: '柳叶飞镖 · 暗器',
-  ult: '绝技 · 不见刀',
+  attack: '攻击 / 长按藏锋',
+  dash: '冲刺 / 闪避',
+  jump: '跳跃 / 二段跳',
+  special: '柳叶镖（远程）',
+  ult: '绝技（不见刀）',
 };
 
 const ACTION_HELP: Record<BtnName, string[]> = {
-  attack: ['点按使出连环刀；按住不放收刀入鞘「藏锋」，迎着敌刃松手即可借势破招。', '半空出刀则是重劈落地的「劈山」。'],
-  dash: ['朝走位方向贴地疾闪，起步刹那可避开来招；擦着敌刃闪过便成完美闪避。', '半空也可冲刺，借以越过宽沟。'],
-  jump: ['跃过贴地横扫、矮障与窄沟；习得二段跳后，半空还能再踏气跃起。', '跃上高台再劈落，震击更广更沉。'],
-  special: ['点按甩出柳叶镖牵制远敌、断绳或点爆火油坛；按住可连珠攒射。', '配影镖秘传还能扇形齐发、折返或截脉定人。'],
-  ult: ['杀意攒满三格后天地暂缓，金圈收拢瞬间按下即可斩出绝杀。', '键位随主攻击或专用键自动联动。'],
+  attack: ['点按发动普通连斩；长按收刀蓄力进入「藏锋」，在敌人攻击命中前松手可触发破势弹反。', '在空中按攻击键可施展下劈重击「劈山」。'],
+  dash: ['向移动方向快速冲刺，起步瞬间可避开伤害；擦身躲过敌招可触发完美闪避。', '在空中同样可以冲刺，用于跨越沟渠或调整落点。'],
+  jump: ['起跳躲避贴地横扫攻击、翻越矮障与窄沟；习得「二段跳」后可在空中再次起跳。', '从高台跃下施展劈山可获得更大的冲击范围与伤害。'],
+  special: ['点按向最近敌人投掷柳叶镖，可用于打断、断绳或引爆火油坛；长按可瞄准方向投掷。', '搭配影镖流派秘传可获得散射、折返与定身效果。'],
+  ult: ['杀意蓄满三格后触发慢动作缩圈提示，在圆圈合拢瞬间按下即可释放绝技「不见刀」。', '可通过主攻击键或专用绝技键触发。'],
 };
 
 interface OverviewSlot3D {
@@ -326,6 +385,7 @@ interface HitRowRect {
   y: number;
   w: number;
   h: number;
+  toggle?: { on: boolean; x0: number; midX: number; x1: number };
 }
 
 export class PauseMenu {
@@ -337,6 +397,7 @@ export class PauseMenu {
   private setScroll = 0;
   private rows: Row[] = [];
   private rowRects: HitRowRect[] = [];
+  private toggleGeoms = new Map<number, { on: boolean; x0: number; midX: number; x1: number }>();
   private t = 0;
   private openT = 0;
   private pageT = 0;
@@ -361,7 +422,7 @@ export class PauseMenu {
   constructor(private host: PauseHost) {
     const L = host.L;
     this.mainPlane = new PlaneLayer(L, 60);
-    this.setPlane = new PlaneLayer(L, 60);
+    this.setPlane = new PlaneLayer(L, 58, true);
     this.list = new SkillList(L);
     this.stage = new MoveStage(L);
     this.tabPlates = new UiPlatePool(L);
@@ -387,8 +448,9 @@ export class PauseMenu {
       window.addEventListener('wheel', e => {
         if (!this.on) return;
         if (this.list.on && this.heroTab !== 0) this.list.scrollBy(e.deltaY * 0.6);
-        else if (this.inSettings && this.rows.length > 7) {
-          this.setScroll = Math.max(0, Math.min(this.rows.length - 7, this.setScroll + (e.deltaY > 0 ? 1 : -1)));
+        else if (this.inSettings && this.rows.length > this.maxVisibleSetRows()) {
+          const mv = this.maxVisibleSetRows();
+          this.setScroll = Math.max(0, Math.min(this.rows.length - mv, this.setScroll + (e.deltaY > 0 ? 1 : -1)));
         }
       }, { passive: true });
     }
@@ -886,7 +948,14 @@ export class PauseMenu {
       if (!dragged && hitIdx >= 0 && hitIdx === was) {
         this.sel = hitIdx;
         if (touch) PAD.device = 'touch';
-        this.ok();
+        const tg = this.toggleGeoms.get(hitIdx);
+        if (tg && x >= tg.x0 && x <= tg.x1) {
+          const wantOn = x < tg.midX;
+          if (wantOn !== tg.on) this.ok();
+          else cue('tick', 0.2);
+        } else {
+          this.ok();
+        }
       }
     }
     return true;
@@ -1167,13 +1236,13 @@ export class PauseMenu {
     const safe = uiSafeInsets(W, H);
     const ent = Math.min(1, this.pageT / 0.20);
 
-    // 1. Top Console Bar (`[Esc] 返回 | 器用设置   常规 · 按键`)
+    // 1. Top Console Bar (`[Esc] 返回 | 设置   常规 · 按键`)
     const tabs = [
       { id: 'set', label: '常规' },
       { id: 'keys', label: '按键' },
     ];
     const topRes = this.tabPlates.setConsoleTopBar('pause.topBar', {
-      title: '器用设置',
+      title: '设置',
       backHot: !!this.backHot,
       tabs,
       activeTab: this.page === 'keys' ? 1 : 0,
@@ -1252,6 +1321,7 @@ export class PauseMenu {
     const pKey = `pset5|${W}x${H}|${this.page}|${this.sel}|${this.setScroll}|${PAD.device}|${PAD.family}|${rowSig}|${safe.left},${safe.right},${safe.top},${safe.bottom},${safe.capsuleBottom}`;
 
     this.setPlane.set(pKey, W, H, (g, _cw, _ch, dpr) => {
+      this.toggleGeoms.clear();
       const b = Math.max(1, Math.round(dpr));
       // 1. Left Column: Matte Obsidian-Ink Stepper / Toggle / Keybind Rows
       visRows.forEach((r, idx) => {
@@ -1325,41 +1395,137 @@ export class PauseMenu {
           const isOn = /^(开|开启|On|Enabled)$/i.test(rightVal);
           const isOff = /^(关|关闭|Off|Disabled)$/i.test(rightVal);
           if (isOn || isOff) {
-            // Console binary pill switch: `[ ● 开 ]  关` or `开  [ ● 关 ]`
+            // Refined obsidian-lacquer & antique-gold segmented toggle (`开 | 关`), geometrically centered with custom diamond pip!
             const onWord = language === 'en' ? 'ON' : '开';
             const offWord = language === 'en' ? 'OFF' : '关';
-            const swPx = Math.max(Math.round(13.5 * dpr), Math.min(Math.round(rh * 0.42), Math.round(17.5 * tk * dpr)));
-            const pillW = Math.round(Math.max(bodyW(onWord, swPx), bodyW(offWord, swPx)) + 26 * kk * dpr);
-            const pillH = Math.round(rh * 0.62);
-            const totalSwW = pillW * 2 + Math.round(8 * kk * dpr);
+            const swPx = Math.max(Math.round(13 * dpr), Math.min(Math.round(rh * 0.42), Math.round(17 * tk * dpr)));
+            const diaR = Math.max(Math.round(3 * dpr), Math.round(swPx * 0.21));
+            const diaGap = Math.round(6 * dpr);
+            const segPadX = Math.max(Math.round(11 * dpr), Math.round(15 * kk * dpr));
+            const maxWordW = Math.max(bodyW(onWord, swPx), bodyW(offWord, swPx));
+            const segW = Math.min(
+              Math.floor(rw * 0.21),
+              Math.max(Math.round(52 * kk * dpr), Math.ceil(diaR * 2 + diaGap + maxWordW + segPadX * 2)),
+            );
+            const segH = Math.max(Math.round(24 * dpr), Math.round(rh * 0.64));
+            const totalSwW = segW * 2;
             const sx0 = rx + rw - padX - totalSwW;
-            const sy0 = Math.round(midY - pillH * 0.5);
+            const sy0 = Math.round(midY - segH * 0.5);
+            // Record exact CSS-px toggle geometry for direct `开` / `关` clicking
+            this.toggleGeoms.set(realIdx, { on: isOn, x0: sx0 / dpr, midX: (sx0 + segW) / dpr, x1: (sx0 + totalSwW) / dpr });
+
+            // Outer recessed obsidian trough + muted bronze hairline
+            g.fillStyle = 'rgba(6, 7, 12, 0.94)';
+            g.fillRect(sx0, sy0, totalSwW, segH);
+            g.fillStyle = 'rgba(154, 124, 82, 0.48)';
+            g.fillRect(sx0, sy0, totalSwW, b);
+            g.fillRect(sx0, sy0 + segH - b, totalSwW, b);
+            g.fillRect(sx0, sy0, b, segH);
+            g.fillRect(sx0 + totalSwW - b, sy0, b, segH);
+            // Center hairline divider
+            g.fillStyle = 'rgba(136, 112, 78, 0.34)';
+            g.fillRect(sx0 + segW, sy0 + Math.round(4 * dpr), b, segH - Math.round(8 * dpr));
+
             [true, false].forEach((slotOn, sIdx) => {
               const active = slotOn === isOn;
-              const px0 = sx0 + sIdx * (pillW + Math.round(8 * kk * dpr));
-              if (active) {
-                g.fillStyle = slotOn ? 'rgba(42, 74, 54, 0.90)' : 'rgba(48, 38, 34, 0.90)';
-                g.fillRect(px0, sy0, pillW, pillH);
-                g.strokeStyle = slotOn ? '#86e2a8' : '#c8a26a';
-                g.lineWidth = Math.max(1, dpr);
-                g.strokeRect(px0, sy0, pillW, pillH);
-              }
+              const px0 = sx0 + sIdx * segW;
               const word = slotOn ? onWord : offWord;
-              const col = active ? (slotOn ? '#dcffe8' : '#f6ead4') : '#948b82';
-              bodyText(g, active ? `● ${word}` : word, px0 + pillW * 0.5, Math.round(midY - swPx * 0.54), swPx, col, 'center', '#06070b');
+              const wordW = Math.ceil(bodyW(word, swPx));
+              if (active) {
+                const bg = g.createLinearGradient(px0, sy0, px0, sy0 + segH);
+                if (slotOn) {
+                  bg.addColorStop(0, 'rgba(98, 70, 28, 0.96)');
+                  bg.addColorStop(1, 'rgba(56, 39, 15, 0.96)');
+                } else {
+                  bg.addColorStop(0, 'rgba(48, 50, 62, 0.95)');
+                  bg.addColorStop(1, 'rgba(28, 30, 38, 0.95)');
+                }
+                g.fillStyle = bg;
+                g.fillRect(px0 + b, sy0 + b, segW - b * 2, segH - b * 2);
+                const rimCol = slotOn ? '#e4bc66' : '#8e887e';
+                g.fillStyle = rimCol;
+                g.fillRect(px0, sy0, segW, b);
+                g.fillRect(px0, sy0 + segH - b, segW, b);
+                g.fillRect(px0, sy0, b, segH);
+                g.fillRect(px0 + segW - b, sy0, b, segH);
+                // Crisp 2px illuminated bottom accent bar + subtle top bevel
+                g.fillStyle = slotOn ? '#ffea9c' : '#b2a89c';
+                g.fillRect(px0 + b, sy0 + segH - b * 2, segW - b * 2, b * 2);
+                if (slotOn) {
+                  g.fillStyle = 'rgba(255, 244, 198, 0.32)';
+                  g.fillRect(px0 + b, sy0 + b, segW - b * 2, b);
+                }
+
+                // Geometrically centered custom diamond pip + label (zero Unicode overflow!)
+                const contentW = diaR * 2 + diaGap + wordW;
+                const startX = px0 + Math.round((segW - contentW) * 0.5);
+                const dCx = startX + diaR;
+                g.save();
+                g.beginPath();
+                g.moveTo(dCx, midY - diaR);
+                g.lineTo(dCx + diaR, midY);
+                g.lineTo(dCx, midY + diaR);
+                g.lineTo(dCx - diaR, midY);
+                g.closePath();
+                if (slotOn) {
+                  g.fillStyle = '#ffe898';
+                  g.fill();
+                  g.fillStyle = '#fffce6';
+                  g.fillRect(Math.round(dCx - b * 0.5), Math.round(midY - b * 0.5), b, b);
+                } else {
+                  g.strokeStyle = '#bcb4a8';
+                  g.lineWidth = Math.max(1.2, b * 1.1);
+                  g.stroke();
+                }
+                g.restore();
+                bodyText(g, word, startX + diaR * 2 + diaGap, Math.round(midY - swPx * 0.54), swPx, slotOn ? '#fff8e6' : '#e6ddd0', 'left', '#06070b');
+              } else {
+                bodyText(g, word, px0 + segW * 0.5, Math.round(midY - swPx * 0.54), swPx, '#746c62', 'center', '#06070b');
+              }
             });
           } else {
-            // Console stepper: `◄  选项  ►`
-            let vpx = Math.max(Math.round(14.5 * dpr), Math.min(Math.round(rh * 0.46), Math.round(18.5 * tk * dpr)));
-            const stepStr = `◄   ${rightVal}   ►`;
-            while (vpx > Math.round(11.5 * dpr) && bodyW(stepStr, vpx) > rw * 0.48) vpx--;
-            bodyText(g, stepStr, rx + rw - padX, Math.round(midY - vpx * 0.54), vpx, sel ? '#ffe294' : '#ded0b6', 'right', '#06070b');
+            // Console stepper with crisp vector chevrons aligned to the right edge
+            let vpx = Math.max(Math.round(14 * dpr), Math.min(Math.round(rh * 0.44), Math.round(18 * tk * dpr)));
+            const triH = Math.max(Math.round(5 * dpr), Math.round(vpx * 0.30));
+            const triW = Math.round(triH * 0.85);
+            const arrowPad = Math.round(12 * kk * dpr);
+            const maxValW = Math.max(40, rw * 0.44 - (triW + arrowPad) * 2);
+            while (vpx > Math.round(11.5 * dpr) && bodyW(rightVal, vpx) > maxValW) vpx--;
+            const valW = Math.ceil(bodyW(rightVal, vpx));
+            const minSpan = Math.max(Math.round(104 * kk * dpr), valW + (triW + arrowPad) * 2);
+            const rightEdge = rx + rw - padX;
+            const leftEdge = rightEdge - minSpan;
+            const valCx = Math.round((leftEdge + rightEdge) * 0.5);
+            const triCol = sel ? '#f0ca72' : '#9c8c72';
+            const drawTri = (tipX: number, dir: -1 | 1) => {
+              g.fillStyle = triCol;
+              g.beginPath();
+              g.moveTo(tipX, midY);
+              g.lineTo(tipX - dir * triW, midY - triH);
+              g.lineTo(tipX - dir * triW, midY + triH);
+              g.closePath();
+              g.fill();
+            };
+            drawTri(leftEdge, -1);
+            drawTri(rightEdge, 1);
+            bodyText(g, rightVal, valCx, Math.round(midY - vpx * 0.54), vpx, sel ? '#ffe69c' : '#e2d6c0', 'center', '#06070b');
           }
         } else {
           bodyText(g, full, rx + padX, Math.round(midY - fpx * 0.56), fpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
-          const actTag = r.id === 'reset' ? `[ ${t('重置')} ]` : `[ ${t('试一下')} ]`;
-          const apx = Math.max(Math.round(13.5 * dpr), Math.round(16.5 * tk * dpr));
-          bodyText(g, actTag, rx + rw - padX, Math.round(midY - apx * 0.54), apx, sel ? '#ffe294' : '#c2b8a6', 'right', '#06070b');
+          const actWord = r.id === 'reset' ? t('重置') : t('测试');
+          const apx = Math.max(Math.round(13 * dpr), Math.min(Math.round(rh * 0.42), Math.round(16.5 * tk * dpr)));
+          const btnH = Math.max(Math.round(24 * dpr), Math.round(rh * 0.62));
+          const btnW = Math.max(Math.round(68 * kk * dpr), Math.ceil(bodyW(actWord, apx)) + Math.round(28 * kk * dpr));
+          const bx0 = rx + rw - padX - btnW;
+          const by0 = Math.round(midY - btnH * 0.5);
+          g.fillStyle = sel ? 'rgba(84, 60, 24, 0.90)' : 'rgba(18, 19, 26, 0.88)';
+          g.fillRect(bx0, by0, btnW, btnH);
+          g.fillStyle = sel ? '#e4bc66' : 'rgba(154, 124, 82, 0.58)';
+          g.fillRect(bx0, by0, btnW, b);
+          g.fillRect(bx0, by0 + btnH - b, btnW, b);
+          g.fillRect(bx0, by0, b, btnH);
+          g.fillRect(bx0 + btnW - b, by0, b, btnH);
+          bodyText(g, actWord, bx0 + btnW * 0.5, Math.round(midY - apx * 0.54), apx, sel ? '#fff8e6' : '#d6cbb8', 'center', '#06070b');
         }
       });
 
@@ -1393,14 +1559,14 @@ export class PauseMenu {
       let cy = by + Math.round(18 * kk * dpr);
 
       const curRow = this.rows[this.sel];
-      let infoTitle = '器用说明';
+      let infoTitle = '选项说明';
       let infoLines: string[] = [];
       if (curRow?.act) {
         infoTitle = ACTION_FULL_TITLE[curRow.act] ?? ACTION_WORD[curRow.act];
         infoLines = ACTION_HELP[curRow.act] ?? [];
       } else if (curRow?.id === 'reset') {
         infoTitle = '恢复默认键位';
-        infoLines = ['把斩击、冲刺、跳跃与飞镖的键鼠及手柄按键还原回初始设定的排布。'];
+        infoLines = ['将攻击、冲刺、跳跃与飞镖的键鼠及手柄按键还原为默认设置。'];
       } else if (curRow) {
         const raw = curRow.label();
         const cIdx = raw.search(/[：:]/);
@@ -1420,6 +1586,7 @@ export class PauseMenu {
       cy += Math.round(10 * kk * dpr);
 
       const pPx = Math.max(Math.round(13.5 * dpr), Math.round(15.5 * tk * dpr));
+      const noLineStart = /^[。，、；：！？）》」』.,;:!?)]$/;
       const wrapDraw = (para: string, col: string) => {
         const loc = t(para);
         const chars = language === 'en' ? loc.split(' ') : [...loc];
@@ -1427,11 +1594,18 @@ export class PauseMenu {
         for (const token of chars) {
           const cand = line ? (language === 'en' ? `${line} ${token}` : line + token) : token;
           if (bodyW(cand, pPx) > maxTxtW && line) {
+            let flush = line;
+            let carry = token;
+            if (language !== 'en' && noLineStart.test(token) && [...line].length > 1) {
+              const arr = [...line];
+              carry = arr.pop()! + token;
+              flush = arr.join('');
+            }
             if (cy + pPx * 1.25 < by + bh * 0.58) {
-              bodyText(g, line, bx + inPad, cy, pPx, col, 'left', '#06070b');
+              bodyText(g, flush, bx + inPad, cy, pPx, col, 'left', '#06070b');
               cy += Math.round(pPx * 1.34);
             }
-            line = token;
+            line = carry;
           } else {
             line = cand;
           }
