@@ -177,7 +177,7 @@ describe('uiScale responsive scaling (act-146)', () => {
     expect(skinSrc).toContain('drawVermilionSeal(g, sealX, sealY, sealSz, sealSz, [seal], sd)');
     expect(showSrc).toContain("n >= 3 ? '叁' : '贰'");
     expect(showSrc).not.toContain('流派成势 · ${ai.name}(${n})');
-    expect(hudSrc).toContain("this.hudPlates.setSynergyRow('hud.syn'");
+    expect(hudSrc).toContain("this.hudPlates.setBuildPanel('hud.skills'");
     expect(hudSrc).not.toContain('${localize(s.name)}(${s.count})');
     expect(uiPlateSrc).toContain("language === 'en' ? '叁' : '叁'".replace("'叁' : '叁'", "'III' : '叁'"));
 

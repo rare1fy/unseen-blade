@@ -854,6 +854,9 @@ const H: Partial<Record<Cue, (k: number, x?: number) => void>> = {
   needleZing: k => { if (audio.buf.has('ub_needle_zing_1')) ub('needle_zing', { gain: 0.75 * k, jitter: 0.04, pri: 2 }); else ub('dart_throw', { gain: 0.65 * k, rate: 1.35, pri: 2 }); },
   warHorn: k => { if (audio.buf.has('ub_war_horn_1')) ub('war_horn', { gain: 0.82 * k, jitter: 0.02, pri: 3 }); else { ub('boom', { gain: 0.6 * k, rate: 0.7 }); ub('fire', { gain: 0.55 * k }); } },
   stoneCarve: k => { if (audio.buf.has('ub_stone_carve_1')) ub('stone_carve', { gain: 0.88 * k, jitter: 0.03, pri: 3 }); else { ub('wall_slam', { gain: 0.7 * k }); ub('blade_ring', { gain: 0.55 * k, rate: 0.9 }); } },
+  // act-214: crisp dry wooden/metallic tap when holding 藏锋 with insufficient Qi (气竭) or pressing empty dart quiver (空匣)
+  drySheathe: k => { wood(0.42 * k, 0.92); audio.tone(195, 0.09, { to: 120, gain: 0.16 * k }); ub('sheathe', { gain: 0.24 * k, rate: 0.76, jitter: 0.02, bus: 'hero', pri: 2 }); },
+  emptyQuiver: k => { wood(0.38 * k, 1.38); audio.tone(310, 0.06, { to: 210, gain: 0.14 * k }); audio.noise(0.05, { from: 2600, to: 1100, gain: 0.07 * k, type: 'bandpass', q: 1.5 }); },
 };
 setCueHandler((name, k, x) => {
   const now = performance.now() / 1000, cd = COOLDOWN[name] ?? 0.05;

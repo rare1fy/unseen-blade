@@ -120,22 +120,146 @@ export function pixSprite(text: string, o: SpriteStyle = {}) {
   const sp = new THREE.Sprite(mat), H = o.h ?? 0.55; sp.scale.set(H * w / h, H, 1); sp.renderOrder = 20; sp.userData.base = sp.scale.clone();
   scene.add(sp); return sp;
 }
+const ACTIVE_POPS = new Set<THREE.Sprite>();
+export function setPopsVisible(vis: boolean) { for (const s of ACTIVE_POPS) s.visible = vis; }
 export function dropSprite(s: THREE.Sprite) {
+  ACTIVE_POPS.delete(s);
   scene.remove(s); const tex = s.material.map;
   if (tex) { const n = Math.max(0, (users.get(tex) ?? 1) - 1); users.set(tex, n); if (!n && !retained.has(tex)) tex.dispose(); }
   s.material.dispose();
 }
-export type PopTier = 'dot' | 'normal' | 'crit' | 'highlight';
+export type PopTier = 'dot' | 'normal' | 'heavy' | 'crit' | 'highlight' | 'warn';
+export type PopSlash = 'gold' | 'white' | 'blood' | 'frost' | 'none';
 
 interface LivePop { x: number; y: number; z: number; t0: number }
 const LIVE_POPS: LivePop[] = [];
 let popSeq = 0;
 
-/** Anti-overlap fan-out + 4 distinct visual tiers (dot / normal / crit / highlight) so numbers never blur together and big plays pop cleanly. */
+/** Crisp pixel-art renderer using the project's baked 长坂点宋 16 (ChangBanDianSong-16) 1-bit bitmap glyphs.
+ *  Supports 8-neighbor ink outline, hard integer-pixel drop extrusion, and authentic 2-tone pixel-row shading
+ *  (zero smooth vector gradients, zero slanted anime fonts). */
+function drawPixBold(
+  g: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  cy: number,
+  scale: number,
+  o: {
+    topCol: string;
+    botCol?: string;
+    outline: string;
+    shadowCol?: string;
+    shadowDepth?: number;
+    eightWay?: boolean;
+  },
+) {
+  const loc = t(text);
+  const s = Math.max(1, Math.round(scale));
+  const totalW = pixW(loc) * s;
+  const x0 = Math.round(cx - totalW / 2);
+  const y0 = Math.round(cy - (SIZE * s) / 2);
+  const splitRow = Math.floor(SIZE * 0.48);
+
+  const stamp = (col: string, dx: number, dy: number, rowMin = 0, rowMax = SIZE) => {
+    g.fillStyle = col;
+    let px = x0;
+    for (const ch of loc) {
+      const gl = glyph(ch.codePointAt(0)!);
+      for (let r = rowMin; r < rowMax; r++) {
+        let run = -1;
+        for (let c = 0; c <= gl.adv; c++) {
+          const on = c < gl.adv && gl.rows[r * gl.adv + c];
+          if (on && run < 0) run = c;
+          else if (!on && run >= 0) {
+            g.fillRect(px + run * s + dx, y0 + r * s + dy, (c - run) * s, s);
+            run = -1;
+          }
+        }
+      }
+      px += gl.adv * s;
+    }
+  };
+
+  // 1. Hard integer-pixel drop shadow / lacquer bevel extrusion
+  const depth = o.shadowDepth ?? 1;
+  if (o.shadowCol && depth > 0) {
+    for (let d = depth; d >= 1; d--) {
+      stamp(o.shadowCol, d * s, d * s);
+      if (o.eightWay) stamp('#0a0406', (d + 1) * s, (d + 1) * s);
+    }
+  }
+  // 2. Crisp 4-way or 8-way 1-cell ink outline
+  const dirs = o.eightWay
+    ? [[-s, 0], [s, 0], [0, -s], [0, s], [-s, -s], [s, -s], [-s, s], [s, s]]
+    : [[-s, 0], [s, 0], [0, -s], [0, s]];
+  for (const [dx, dy] of dirs) stamp(o.outline, dx, dy);
+  // 3. Crisp 2-tone pixel-row fill (classic Han woodblock / retro pixel shading)
+  if (o.botCol && o.botCol !== o.topCol) {
+    stamp(o.topCol, 0, 0, 0, splitRow);
+    stamp(o.botCol, 0, 0, splitRow, SIZE);
+  } else {
+    stamp(o.topCol, 0, 0);
+  }
+}
+
+/** Paint a pure pixel-stepped Han ink-brush horizontal bar behind status callouts (破势 / 见切 / 血爆 / 霜爆). */
+function drawPixInkBand(g: CanvasRenderingContext2D, w: number, h: number, s: number, slashKind: PopSlash) {
+  if (slashKind === 'none') return;
+  const cy = Math.floor(h / 2 / s) * s;
+  const inkBg = slashKind === 'blood' ? '#2c080a' : slashKind === 'frost' ? '#0a1e2a' : '#16110d';
+  const rimCol = slashKind === 'blood' ? '#c82a22' : slashKind === 'frost' ? '#58c4e4' : slashKind === 'white' ? '#f6ecd0' : '#c89a44';
+  const hiCol = slashKind === 'blood' ? '#ff6c5c' : slashKind === 'frost' ? '#baf2ff' : '#fff0b8';
+  // Stepped tapered sumi-ink band (pure horizontal pixel rectangles, zero anime diagonal slash)
+  const padL = s * 3, padR = s * 3;
+  const coreY = cy - s * 5, coreH = s * 10;
+  g.fillStyle = inkBg;
+  g.fillRect(padL, coreY, w - padL - padR, coreH);
+  g.fillRect(s * 2, coreY + s, w - s * 4, coreH - s * 2);
+  g.fillRect(s, coreY + s * 2, w - s * 2, coreH - s * 4);
+  // Crisp 1-cell antique-gold / cinnabar / frost accent hairline top & bottom + pixel specks
+  g.fillStyle = rimCol;
+  g.fillRect(padL + s, coreY, w - (padL + s) * 2, s);
+  g.fillRect(padL + s, coreY + coreH - s, w - (padL + s) * 2, s);
+  g.fillStyle = hiCol;
+  g.fillRect(s * 2, coreY + s * 3, s, s);
+  g.fillRect(w - s * 3, coreY + coreH - s * 4, s, s);
+  g.fillRect(s * 4, coreY - s, s, s);
+  g.fillRect(w - s * 5, coreY + coreH, s, s);
+}
+
+/** Paint a pure pixel-stepped horizontal blade gleam behind crit numbers (zero smooth diagonal vector glow). */
+function drawPixBladeGleam(g: CanvasRenderingContext2D, w: number, h: number, s: number) {
+  const cy = Math.floor(h / 2 / s) * s;
+  // Crisp pixel-stepped slight-angle blade cut (pure fillRect steps)
+  const steps = Math.max(8, Math.floor((w - s * 4) / (s * 3)));
+  for (let i = 0; i < steps; i++) {
+    const t0 = i / Math.max(1, steps - 1);
+    const x = s * 2 + Math.round(t0 * (w - s * 6));
+    const y = cy + Math.round((0.5 - t0) * 12) * s;
+    const thick = (i > 1 && i < steps - 2) ? s * 2 : s;
+    g.fillStyle = '#1a0a06';
+    g.fillRect(x, y - s, s * 3, thick + s * 2);
+    g.fillStyle = (i > 2 && i < steps - 3) ? '#fff4be' : '#d89e3c';
+    g.fillRect(x, y, s * 3, thick);
+  }
+  // Stepped corner pixel sparks
+  g.fillStyle = '#ffe892';
+  g.fillRect(s * 2, s * 3, s, s);
+  g.fillRect(w - s * 3, h - s * 4, s, s);
+  g.fillStyle = '#d43628';
+  g.fillRect(w - s * 4, s * 2, s, s);
+  g.fillRect(s * 3, h - s * 3, s, s);
+}
+
+/** act-214: 4-tier Han-wuxia pixel combat floating text rendered strictly in the project's
+ *  baked 长坂点宋 16 (ChangBanDianSong-16) bold pixel Song font with NearestFilter. */
 export function popPix(
   text: string,
   at: THREE.Vector3,
-  o: { color?: string; outline?: string; h?: number; life?: number; rise?: number; big?: boolean; tier?: PopTier; accent?: string } = {},
+  o: {
+    color?: string; outline?: string; h?: number; life?: number; rise?: number;
+    big?: boolean; tier?: PopTier; accent?: string; dirX?: number; seal?: boolean; slash?: PopSlash;
+  } = {},
 ) {
   const tier: PopTier = o.tier ?? (o.big ? 'crit' : 'normal');
   const now = performance.now() / 1000;
@@ -147,64 +271,193 @@ export function popPix(
     if (Math.hypot(p.x - at.x, p.z - at.z) < 1.35 && Math.abs(p.y - at.y) < 1.25) near++;
   }
   const slot = near, seq = ++popSeq;
-  const sideSign = ((slot + seq) & 1) ? 1 : -1;
-  const spreadX = tier === 'highlight'
-    ? (slot > 0 ? sideSign * (0.26 + Math.min(2, slot) * 0.22) : 0)
-    : tier === 'dot'
-      ? sideSign * (0.44 + (slot % 3) * 0.22)
-      : (slot > 0 ? sideSign * (0.28 + ((slot - 1) % 3) * 0.24) : (seq & 1 ? 0.08 : -0.08));
-  const spreadY = tier === 'highlight'
-    ? 0.44 + Math.min(2, slot) * 0.34
-    : tier === 'crit'
-      ? 0.16 + Math.min(3, slot) * 0.28
+  const sideSign = o.dirX != null && Math.abs(o.dirX) > 0.12 ? (o.dirX >= 0 ? 1 : -1) : (((slot + seq) & 1) ? 1 : -1);
+  const spreadX = tier === 'warn'
+    ? 0
+    : tier === 'highlight'
+      ? (slot > 0 ? sideSign * (0.34 + Math.min(2, slot) * 0.28) : 0)
       : tier === 'dot'
-        ? -0.06 + (slot % 3) * 0.18
-        : Math.min(4, slot) * 0.24;
+        ? sideSign * (0.48 + (slot % 3) * 0.24)
+        : (slot > 0 ? sideSign * (0.34 + ((slot - 1) % 3) * 0.26) : sideSign * 0.18);
+  const spreadY = tier === 'warn'
+    ? 0
+    : tier === 'highlight'
+      ? 0.56 + Math.min(2, slot) * 0.36
+      : tier === 'crit'
+        ? 0.28 + Math.min(3, slot) * 0.30
+        : tier === 'heavy'
+          ? 0.18 + Math.min(3, slot) * 0.26
+          : tier === 'dot'
+            ? -0.02 + (slot % 3) * 0.18
+            : Math.min(4, slot) * 0.24;
 
-  const hBase = o.h ?? (tier === 'highlight' ? 0.94 : tier === 'crit' ? 0.72 : tier === 'dot' ? 0.38 : 0.48);
-  const color = o.color ?? (tier === 'highlight' ? '#fff4cc' : tier === 'crit' ? '#ffe478' : tier === 'dot' ? '#e87868' : '#f6f2e8');
-  const outline = o.outline ?? (tier === 'highlight' ? '#1c0a08' : tier === 'crit' ? '#261206' : '#140c0a');
+  const hBase = o.h ?? (
+    tier === 'highlight' ? (o.seal ? 0.96 : 1.06)
+      : tier === 'crit' ? 1.08
+        : tier === 'heavy' ? 0.80
+          : tier === 'warn' ? 0.48
+            : tier === 'dot' ? 0.44
+              : 0.62
+  );
+  const color = o.color ?? (
+    tier === 'highlight' ? '#fff4cc'
+      : tier === 'crit' ? '#ffe682'
+        : tier === 'heavy' ? '#ffbe52'
+          : tier === 'warn' ? '#ffe6dc'
+            : tier === 'dot' ? '#e8d0c0'
+              : '#fff8e8'
+  );
+  const outline = o.outline ?? '#12080a';
+
+  const makePixSprite = (c: HTMLCanvasElement, hWorld: number, order: number) => {
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(hWorld * c.width / c.height, hWorld, 1);
+    sp.renderOrder = order;
+    sp.userData.base = sp.scale.clone();
+    scene.add(sp);
+    return sp;
+  };
 
   let s: THREE.Sprite;
-  if (tier === 'highlight') {
-    // Dedicated highlight callout sprite with crisp gold/crimson underline bar so 破 / 见切 / 闪 / 血爆 / 斩 stand apart from damage digits
-    const scale = 2, pad = 4, tw = pixW(text) * scale, w = Math.max(8, tw + pad * 2), hh = PIX_H * scale + 10;
+  const tw = pixW(text);
+  if (tier === 'warn') {
+    // Compact crisp pixel-edged dark-lacquer micro-tag beside Liu Bai (气竭 / 空匣) in 长坂点宋 16
+    const sc = 2, padX = sc * 5, padY = sc * 3;
+    const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
     const { c, g } = canvasOf(w, hh);
-    const barW = Math.max(10, tw + 4), bx = Math.round((w - barW) / 2), by = hh - 5;
-    g.fillStyle = outline; g.fillRect(bx - 2, by - 2, barW + 4, 5);
-    g.fillStyle = o.accent ?? color; g.fillRect(bx, by, barW, 2);
-    drawPix(g, text, Math.round(w / 2), 2, { scale, color, outline, align: 'center' });
-    const tex = new THREE.CanvasTexture(c as HTMLCanvasElement);
-    tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
-    s = new THREE.Sprite(mat); s.scale.set(hBase * w / hh, hBase, 1); s.renderOrder = 26; s.userData.base = s.scale.clone();
-    scene.add(s);
+    g.fillStyle = '#0c0406'; g.fillRect(sc, 0, w - sc * 2, hh); g.fillRect(0, sc, w, hh - sc * 2);
+    g.fillStyle = o.accent ?? '#c43028'; g.fillRect(sc, sc, w - sc * 2, hh - sc * 2);
+    g.fillStyle = '#22080a'; g.fillRect(sc * 2, sc * 2, w - sc * 4, hh - sc * 4);
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#fff4ec', botCol: '#f2cfc2', outline: '#120406', shadowCol: '#090204', shadowDepth: 1 });
+    s = makePixSprite(c as HTMLCanvasElement, hBase, 28);
+  } else if (tier === 'highlight' && o.seal) {
+    // Authentic carved Han vermilion square seal chop (斩) in 长坂点宋 16 (crisp bone-white on cinnabar)
+    const sc = 3, pad = sc * 5;
+    const sz = Math.max(tw, SIZE) * sc + pad * 2;
+    const { c, g } = canvasOf(sz, sz);
+    g.fillStyle = '#120404'; g.fillRect(0, sc, sz, sz - sc * 2); g.fillRect(sc, 0, sz - sc * 2, sz);
+    g.fillStyle = '#b8221a'; g.fillRect(sc, sc, sz - sc * 2, sz - sc * 2);
+    // Crisp 1-cell carved inner rim with subtle weathered pixel notches
+    g.fillStyle = '#f2b8a8';
+    g.fillRect(sc * 2, sc * 2, sz - sc * 4, sc);
+    g.fillRect(sc * 2, sz - sc * 3, sz - sc * 4, sc);
+    g.fillRect(sc * 2, sc * 2, sc, sz - sc * 4);
+    g.fillRect(sz - sc * 3, sc * 2, sc, sz - sc * 4);
+    g.fillStyle = '#b8221a';
+    g.fillRect(sc * 2, sc * 6, sc, sc);
+    g.fillRect(sz - sc * 3, sz - sc * 8, sc, sc);
+    drawPixBold(g, text, sz / 2, sz / 2, sc, { topCol: '#fff8f0', botCol: '#f8dfd2', outline: '#520c08', shadowCol: '#360705', shadowDepth: 1 });
+    s = makePixSprite(c as HTMLCanvasElement, hBase, 28);
+  } else if (tier === 'highlight') {
+    // Bold upright 长坂点宋 16 status callout (破势 / 见切 / 血爆 / 霜爆) over pixel-stepped sumi-ink band
+    const sc = 3, padX = sc * 7, padY = sc * 4;
+    const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
+    const { c, g } = canvasOf(w, hh);
+    const slashKind: PopSlash = o.slash ?? (o.accent === '#ff3a2c' || o.accent === '#ff2e22' ? 'blood' : o.accent === '#6cb8d4' ? 'frost' : 'gold');
+    drawPixInkBand(g, w, hh, sc, slashKind);
+    const topCol = slashKind === 'blood' ? '#fff4ee' : slashKind === 'frost' ? '#ffffff' : '#fffce8';
+    const botCol = slashKind === 'blood' ? '#ff9684' : slashKind === 'frost' ? '#8ce8ff' : slashKind === 'white' ? '#ffe49c' : '#e8b64c';
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol, botCol, outline: '#120608', shadowCol: '#090305', shadowDepth: 1, eightWay: true });
+    s = makePixSprite(c as HTMLCanvasElement, hBase, 27);
+  } else if (tier === 'crit') {
+    // Commanding 长坂点宋 16 gold-on-vermilion crit digits + pure pixel-stepped blade gleam
+    const sc = 3, padX = sc * 8, padY = sc * 5;
+    const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
+    const { c, g } = canvasOf(w, hh);
+    drawPixBladeGleam(g, w, hh, sc);
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#fff8c4', botCol: '#f0a638', outline: '#160606', shadowCol: '#9e1c18', shadowDepth: 2, eightWay: true });
+    s = makePixSprite(c as HTMLCanvasElement, hBase, 26);
+  } else if (tier === 'heavy') {
+    // Bold 长坂点宋 16 antique bronze-gold heavy digits + corner 1-cell pixel sparks
+    const sc = 3, padX = sc * 5, padY = sc * 4;
+    const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
+    const { c, g } = canvasOf(w, hh);
+    g.fillStyle = '#fff2b0'; g.fillRect(sc * 2, sc * 2, sc, sc); g.fillRect(w - sc * 3, sc * 3, sc, sc);
+    g.fillStyle = '#d97828'; g.fillRect(w - sc * 3, hh - sc * 3, sc, sc);
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#fff0b2', botCol: '#e89634', outline: '#140808', shadowCol: '#38120a', shadowDepth: 1, eightWay: true });
+    s = makePixSprite(c as HTMLCanvasElement, hBase, 24);
+  } else if (tier === 'normal') {
+    // Crisp upright 长坂点宋 16 ivory-parchment damage digits with sharp 1-cell ink outline + drop weight
+    const sc = 2, padX = sc * 3, padY = sc * 3;
+    const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
+    const { c, g } = canvasOf(w, hh);
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: '#ffffff', botCol: '#ece2cc', outline, shadowCol: '#0c0608', shadowDepth: 1, eightWay: true });
+    s = makePixSprite(c as HTMLCanvasElement, hBase, 22);
   } else {
-    s = pixSprite(text, { color, outline, h: hBase });
-    s.renderOrder = tier === 'crit' ? 24 : tier === 'dot' ? 19 : 21;
+    // Compact 长坂点宋 16 dot / dart / echo digits
+    const sc = 2, padX = sc * 2, padY = sc * 2;
+    const w = tw * sc + padX * 2, hh = SIZE * sc + padY * 2;
+    const { c, g } = canvasOf(w, hh);
+    drawPixBold(g, text, w / 2, hh / 2, sc, { topCol: color, outline, shadowCol: '#0a0508', shadowDepth: 1 });
+    s = makePixSprite(c as HTMLCanvasElement, hBase, 20);
   }
 
   const startPos = at.clone().add(new THREE.Vector3(spreadX, spreadY, 0));
   s.position.copy(startPos);
-  LIVE_POPS.push({ x: at.x, y: at.y, z: at.z, t0: now });
+  ACTIVE_POPS.add(s);
+  if (tier !== 'warn') LIVE_POPS.push({ x: at.x, y: at.y, z: at.z, t0: now });
 
   const b = (s.userData.base as THREE.Vector3).clone(), mat = s.material as THREE.SpriteMaterial;
-  const life = o.life ?? (tier === 'highlight' ? 1.08 : tier === 'crit' ? 0.92 : tier === 'dot' ? 0.62 : 0.78);
-  const rise = o.rise ?? (tier === 'highlight' ? 0.72 : tier === 'crit' ? 0.88 : tier === 'dot' ? 0.52 : 0.72);
-  const driftX = tier === 'dot' ? sideSign * 0.34 : tier === 'normal' ? sideSign * 0.16 : tier === 'crit' ? sideSign * 0.12 : 0;
+  const life = o.life ?? (
+    tier === 'highlight' ? 1.15
+      : tier === 'crit' ? 1.06
+        : tier === 'heavy' ? 0.90
+          : tier === 'warn' ? 0.80
+            : tier === 'dot' ? 0.62
+              : 0.78
+  );
+  const rise = o.rise ?? (
+    tier === 'highlight' ? 0.72
+      : tier === 'crit' ? 0.86
+        : tier === 'heavy' ? 0.80
+          : tier === 'warn' ? 0.36
+            : tier === 'dot' ? 0.48
+              : 0.72
+  );
+  const driftX = tier === 'warn'
+    ? 0
+    : tier === 'dot'
+      ? sideSign * 0.44
+      : tier === 'normal'
+        ? sideSign * 0.62
+        : tier === 'heavy'
+          ? sideSign * 0.36
+          : tier === 'crit'
+            ? sideSign * 0.18
+            : 0;
   anim(life, k => {
     const lift = ease.outCubic(k);
-    s.position.set(startPos.x + driftX * lift, startPos.y + rise * lift, startPos.z);
+    if (tier === 'normal' || tier === 'dot') {
+      const arcY = rise * (1.30 * k - 0.54 * k * k);
+      s.position.set(startPos.x + driftX * lift, startPos.y + arcY, startPos.z);
+    } else if (tier === 'warn') {
+      const jolt = k < 0.35 ? Math.sin(k * 52) * (1 - k / 0.35) * 0.14 : 0;
+      s.position.set(startPos.x + jolt, startPos.y + rise * lift, startPos.z);
+    } else if (tier === 'crit' || tier === 'highlight') {
+      const hang = k < 0.28 ? 0.10 * (k / 0.28) : 0.10 + 0.90 * ease.outCubic((k - 0.28) / 0.72);
+      s.position.set(startPos.x + driftX * hang, startPos.y + rise * hang, startPos.z);
+    } else {
+      s.position.set(startPos.x + driftX * lift, startPos.y + rise * lift, startPos.z);
+    }
     let sc = 1;
     if (tier === 'highlight') {
-      sc = k < 0.12 ? lerp(0.5, 1.42, k / 0.12) : k < 0.26 ? lerp(1.42, 1.0, (k - 0.12) / 0.14) : 1.0;
+      sc = k < 0.10 ? lerp(0.42, 1.44, k / 0.10) : k < 0.22 ? lerp(1.44, 0.98, (k - 0.10) / 0.12) : k < 0.32 ? lerp(0.98, 1.04, (k - 0.22) / 0.10) : 1.0;
     } else if (tier === 'crit') {
-      sc = k < 0.1 ? lerp(0.4, 1.36, k / 0.1) : lerp(1.36, 1.0, Math.min(1, (k - 0.1) / 0.18));
+      sc = k < 0.09 ? lerp(0.32, 1.52, k / 0.09) : k < 0.20 ? lerp(1.52, 0.96, (k - 0.09) / 0.11) : k < 0.30 ? lerp(0.96, 1.05, (k - 0.20) / 0.10) : 1.0;
+    } else if (tier === 'heavy') {
+      sc = k < 0.10 ? lerp(0.54, 1.28, k / 0.10) : lerp(1.28, 1.0, Math.min(1, (k - 0.10) / 0.16));
+    } else if (tier === 'warn') {
+      sc = k < 0.12 ? lerp(0.76, 1.12, k / 0.12) : lerp(1.12, 1.0, Math.min(1, (k - 0.12) / 0.14));
     } else {
-      sc = k < 0.1 ? lerp(0.65, 1.12, k / 0.1) : lerp(1.12, 1.0, Math.min(1, (k - 0.1) / 0.15));
+      sc = k < 0.09 ? lerp(0.72, 1.14, k / 0.09) : lerp(1.14, 1.0, Math.min(1, (k - 0.09) / 0.14));
     }
     s.scale.set(b.x * sc, b.y * sc, 1);
-    const fadeAt = tier === 'highlight' ? 0.72 : tier === 'crit' ? 0.68 : 0.62;
+    const fadeAt = tier === 'highlight' ? 0.74 : tier === 'crit' ? 0.72 : tier === 'warn' ? 0.66 : 0.62;
     mat.opacity = k > fadeAt ? Math.max(0, 1 - (k - fadeAt) / (1 - fadeAt)) : 1;
   }, () => dropSprite(s));
   return s;

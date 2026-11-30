@@ -32,24 +32,24 @@ type Pal = { [K in keyof typeof C]: number };
 /** the joints: slim_white's × 2 (both looks share them; a look without a ponytail leaves the hrA bones empty) */
 function skeleton(v: VoxChar, ribbons: 'tie' | 'knot') {
   v.bone('hips', 'root', 0, 22, 0).bone('spine', 'hips', 0, 26, 0).bone('chest', 'spine', 0, 32, 0)
-    .bone('neck', 'chest', 0, 38, 0).bone('head', 'neck', 0, 42, 0).bone('jaw', 'head', 0, 46, 2).bone('hat', 'head', 0, 56, 0)
+    .bone('neck', 'chest', 0, 38, 0).bone('head', 'neck', 0, 41, 0).bone('jaw', 'head', 0, 45, 2).bone('hat', 'head', 0, 55, 0)
     .bone('cape', 'chest', 0, 36, -4)
     .bone('shL', 'chest', 8, 38, 0).bone('armL', 'shL', 8, 38, 0).bone('foreL', 'armL', 8, 30, 0).bone('handL', 'foreL', 8, 22, 0)
     .bone('shR', 'chest', -8, 38, 0).bone('armR', 'shR', -8, 38, 0).bone('foreR', 'armR', -8, 30, 0).bone('handR', 'foreR', -8, 22, 0)
     .bone('weapon', 'handR', -7, 19, 1).bone('offhand', 'handL', 8, 20, 0)
     .bone('legL', 'hips', 4, 22, 0).bone('shinL', 'legL', 4, 12, 0).bone('footL', 'shinL', 4, 4, 0)
     .bone('legR', 'hips', -4, 22, 0).bone('shinR', 'legR', -4, 12, 0).bone('footR', 'shinR', -4, 4, 0)
-    .bone('hrA1', 'head', 0, ribbons === 'tie' ? 55.5 : 49, -9.5).bone('hrA2', 'hrA1', 0, 46, -11).bone('hrA3', 'hrA2', 0, 35, -11)
+    .bone('hrA1', 'head', 0, ribbons === 'tie' ? 54.5 : 48, -9.5).bone('hrA2', 'hrA1', 0, 45, -11).bone('hrA3', 'hrA2', 0, 34, -11)
     .bone('blade', 'weapon', -7, 19, 6)
     .bone('swTassel', 'weapon', -7.5, 17, -5.5)
     .bone('sashT', 'hips', 2.5, 25, 4)
     .bone('hipSlv1', 'hips', -5, 25, -5.5).bone('hipSlv2', 'hipSlv1', -5, 21, -5.5).bone('hipSlv3', 'hipSlv2', -5, 17, -5.5)
-    .bone('hairL', 'head', 6.5, 50, 4.5).bone('hairR', 'head', -7.5, 50, 4.5);
+    .bone('hairL', 'head', 6.5, 49, 4.5).bone('hairR', 'head', -7.5, 49, 4.5);
   // the two long ribbons: from the hair tie's bow either side of the ponytail (白发), or flanking the under-brim ponytail (斗笠)
-  if (ribbons === 'tie') v.bone('bfA1', 'head', 4, 54, -10.5).bone('bfA2', 'bfA1', 4, 44, -10.5).bone('bfA3', 'bfA2', 4, 33, -10.5)
-    .bone('bfB1', 'head', -4, 54, -10.5).bone('bfB2', 'bfB1', -4, 45, -10.5);
-  else v.bone('bfA1', 'head', 3.5, 48, -10.5).bone('bfA2', 'bfA1', 3.5, 35, -10.5).bone('bfA3', 'bfA2', 3.5, 23, -10.5)
-    .bone('bfB1', 'head', -4.5, 48, -10.5).bone('bfB2', 'bfB1', -4.5, 35, -10.5);
+  if (ribbons === 'tie') v.bone('bfA1', 'head', 4, 53, -10.5).bone('bfA2', 'bfA1', 4, 43, -10.5).bone('bfA3', 'bfA2', 4, 32, -10.5)
+    .bone('bfB1', 'head', -4, 53, -10.5).bone('bfB2', 'bfB1', -4, 44, -10.5);
+  else v.bone('bfA1', 'head', 3.5, 47, -10.5).bone('bfA2', 'bfA1', 3.5, 34, -10.5).bone('bfA3', 'bfA2', 3.5, 22, -10.5)
+    .bone('bfB1', 'head', -4.5, 47, -10.5).bone('bfB2', 'bfB1', -4.5, 34, -10.5);
 }
 /** legs (left x 2..5, right mirrored x −6..−3): boot with a sole one cell longer at the toe, shin, thigh, the robe's skirt panel */
 function legs(v: VoxChar, P: Pal, o: { sole?: number; shinTop?: number } = {}) {
@@ -77,7 +77,8 @@ function torso(v: VoxChar, P: Pal) {
   B(v, 'chest', -2, 35, 3, 1, 37, 3, P.INNER); B(v, 'chest', -2, 37, 2, 1, 37, 2, P.INNER);
   // 1-cell proud front crossed lapel fold for crisp chest silhouette
   B(v, 'chest', 2, 32, 3, 2, 36, 4, P.ROBE_L); B(v, 'spine', 2, 30, 3, 2, 31, 4, P.ROBE_L);
-  B(v, 'neck', -2, 38, -2, 1, 41, 1, P.SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D);
+  // Compact 2-voxel slender neck (y=38..39; sunk 1 voxel lower so chin rests naturally over collar)
+  B(v, 'neck', -2, 38, -2, 1, 39, 1, P.SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D);
 }
 /** the left arm (a sleeve, a wider cuff, the small open guard hand) and the right upper arm / sword hand; forearms by the look */
 function arms(v: VoxChar, P: Pal, o: { armR: number; foreL: number; cuffL: number }) {
@@ -122,63 +123,63 @@ function sword(v: VoxChar, P: Pal, _ring?: number, _grip?: number, _gripL?: numb
   B(v, 'blade', -8, 19, 35, -8, 19, 35, BL_E);
   void _ring; void _grip; void _gripL;
 }
-/** Sculpted Form-First head shared across all fine heroine outfits (matches vox/fine_white.vox):
- *  rounded jawline (y=41..45), 3-tone beveled crimson blindfold (y=46..49), parted white bangs, rounded hair crown, slender side locks */
+/** Sculpted Form-First head shared across all fine heroine outfits (matches vox/fine_white.vox, sunk 1 voxel for natural neck length):
+ *  rounded jawline (y=40..44), 3-tone beveled crimson blindfold (y=45..48), parted white bangs, rounded hair crown, slender side locks */
 function sculptedHead(v: VoxChar, P: Pal, o: { knotY?: number; crownTip?: boolean; underBrimTail?: boolean } = {}) {
   const redL = P.RED === C.RED || P.RED === HAT.RED ? RED_L : P.RED;
-  // Short slender feminine neck (y=38..40)
-  B(v, 'neck', -2, 41, -2, 1, 41, 1, null);
-  CBox(v, 'head', -4, 41, -3, 3, 41, 4, P.SKIN, 1);
-  CBox(v, 'head', -5, 42, -4, 4, 42, 5, P.SKIN, 2);
-  CBox(v, 'head', -6, 43, -5, 5, 45, 5, P.SKIN, 2);
-  for (const y of [43, 44, 45]) CBox(v, 'head', -6, y, -6, 5, y, -3, P.HAIR, 2);
-  B(v, 'head', -4, 42, -5, 3, 42, -4, P.HAIR_D);
-  CBox(v, 'head', -6, 46, -6, 5, 51, 5, P.SKIN, 2);
-  CBox(v, 'head', -6, 46, -6, 5, 51, -3, P.HAIR, 2);
-  // 3D beveled wrap-around blindfold (y=46..49) + back knot
+  // Compact 2-voxel slender feminine neck (y=38..39)
+  B(v, 'neck', -2, 40, -2, 1, 41, 1, null);
+  CBox(v, 'head', -4, 40, -3, 3, 40, 4, P.SKIN, 1);
+  CBox(v, 'head', -5, 41, -4, 4, 41, 5, P.SKIN, 2);
+  CBox(v, 'head', -6, 42, -5, 5, 44, 5, P.SKIN, 2);
+  for (const y of [42, 43, 44]) CBox(v, 'head', -6, y, -6, 5, y, -3, P.HAIR, 2);
+  B(v, 'head', -4, 41, -5, 3, 41, -4, P.HAIR_D);
+  CBox(v, 'head', -6, 45, -6, 5, 50, 5, P.SKIN, 2);
+  CBox(v, 'head', -6, 45, -6, 5, 50, -3, P.HAIR, 2);
+  // 3D beveled wrap-around blindfold (y=45..48) + back knot
   v.part('head');
-  for (const y of [46, 47, 48, 49]) {
+  for (const y of [45, 46, 47, 48]) {
     for (let x = -7; x <= 6; x++) for (let z = -7; z <= 6; z++) {
       const ex = Math.min(x - (-7), 6 - x), ez = Math.min(z - (-7), 6 - z);
       if (ex + ez < 3) continue;
       const inX = Math.min(x - (-6), 5 - x), inZ = Math.min(z - (-6), 5 - z);
       if (x >= -6 && x <= 5 && z >= -6 && z <= 5 && (inX + inZ >= 2)) continue;
-      v.set(x, y, z, y === 49 && z >= 2 ? redL : y === 46 ? P.RED_D : P.RED);
+      v.set(x, y, z, y === 48 && z >= 2 ? redL : y === 45 ? P.RED_D : P.RED);
     }
   }
-  const ky = o.knotY ?? 46;
+  const ky = (o.knotY ?? 46) - 1;
   B(v, 'head', -2, ky, -8, 1, ky + 4, -8, P.RED); B(v, 'head', -2, ky + 4, -8, 1, ky + 4, -8, redL);
-  // Full rounded hair crown (y=50..56, + optional y=57 peak)
-  CBox(v, 'head', -7, 50, -7, 6, 52, 6, P.HAIR, 3);
-  CBox(v, 'head', -6, 53, -6, 5, 53, 5, P.HAIR, 2);
-  CBox(v, 'head', -5, 54, -5, 4, 55, 4, P.HAIR, 2);
-  CBox(v, 'head', -4, 56, -4, 3, 56, 3, P.HAIR_L, 2);
-  if (o.crownTip) B(v, 'head', -2, 57, -2, 1, 57, 1, P.HAIR_L);
-  B(v, 'head', -5, 44, -7, 4, 52, -7, P.HAIR); B(v, 'head', -2, 44, -7, -2, 52, -7, P.HAIR_D); B(v, 'head', 1, 44, -7, 1, 52, -7, P.HAIR_D);
-  B(v, 'head', -2, 53, 5, 1, 53, 5, P.HAIR_L);
-  B(v, 'head', -2, 50, 6, 1, 50, 6, null);
+  // Full rounded hair crown (y=49..55, + optional y=56 peak)
+  CBox(v, 'head', -7, 49, -7, 6, 51, 6, P.HAIR, 3);
+  CBox(v, 'head', -6, 52, -6, 5, 52, 5, P.HAIR, 2);
+  CBox(v, 'head', -5, 53, -5, 4, 54, 4, P.HAIR, 2);
+  CBox(v, 'head', -4, 55, -4, 3, 55, 3, P.HAIR_L, 2);
+  if (o.crownTip) B(v, 'head', -2, 56, -2, 1, 56, 1, P.HAIR_L);
+  B(v, 'head', -5, 43, -7, 4, 51, -7, P.HAIR); B(v, 'head', -2, 43, -7, -2, 51, -7, P.HAIR_D); B(v, 'head', 1, 43, -7, 1, 51, -7, P.HAIR_D);
+  B(v, 'head', -2, 52, 5, 1, 52, 5, P.HAIR_L);
+  B(v, 'head', -2, 49, 6, 1, 49, 6, null);
   for (const s of [-1, 1] as const) {
     const rx = (n: number) => (s > 0 ? n : -1 - n);
     const ox = s > 0 ? 6 : -7, hp = s > 0 ? 'hairL' : 'hairR';
-    v.part('head').set(rx(3), 50, 6, P.HAIR_L).set(rx(3), 49, 6, P.HAIR).set(rx(4), 49, 5, P.HAIR).set(rx(4), 48, 5, P.HAIR);
-    B(v, 'head', ox, 50, 4, ox, 51, 4, P.HAIR);
-    B(v, hp, ox, 40, 4, ox, 49, 4, P.HAIR);
-    B(v, hp, ox, 38, 4, ox, 39, 4, P.HAIR_D);
+    v.part('head').set(rx(3), 49, 6, P.HAIR_L).set(rx(3), 48, 6, P.HAIR).set(rx(4), 48, 5, P.HAIR).set(rx(4), 47, 5, P.HAIR);
+    B(v, 'head', ox, 49, 4, ox, 50, 4, P.HAIR);
+    B(v, hp, ox, 39, 4, ox, 48, 4, P.HAIR);
+    B(v, hp, ox, 37, 4, ox, 38, 4, P.HAIR_D);
   }
   if (o.underBrimTail) {
-    CBox(v, 'head', -3, 40, -9, 2, 45, -7, P.HAIR, 1); B(v, 'head', -2, 40, -9, 1, 41, -9, P.HAIR_D); B(v, 'head', -2, 45, -8, 1, 45, -7, P.RED);
+    CBox(v, 'head', -3, 39, -9, 2, 44, -7, P.HAIR, 1); B(v, 'head', -2, 39, -9, 1, 40, -9, P.HAIR_D); B(v, 'head', -2, 44, -8, 1, 44, -7, P.RED);
   }
 }
 /** the blindfold's two tails (three and two joints), behind the head */
 function tails(v: VoxChar, band: number, bandD: number, at: 'tie' | 'knot') {
   if (at === 'tie') {
     // either side of the ponytail, level with its back half, straight down from the bow
-    B(v, 'bfA1', 3, 44, -11, 4, 54, -11, band); B(v, 'bfA2', 3, 33, -11, 4, 43, -11, band); B(v, 'bfA3', 3, 22, -11, 4, 32, -11, band); B(v, 'bfA3', 3, 22, -11, 4, 22, -11, bandD);
-    B(v, 'bfB1', -5, 45, -11, -4, 54, -11, band); B(v, 'bfB2', -5, 35, -11, -4, 44, -11, band); B(v, 'bfB2', -5, 35, -11, -4, 35, -11, bandD);
+    B(v, 'bfA1', 3, 43, -11, 4, 53, -11, band); B(v, 'bfA2', 3, 32, -11, 4, 42, -11, band); B(v, 'bfA3', 3, 21, -11, 4, 31, -11, band); B(v, 'bfA3', 3, 21, -11, 4, 21, -11, bandD);
+    B(v, 'bfB1', -5, 44, -11, -4, 53, -11, band); B(v, 'bfB2', -5, 34, -11, -4, 43, -11, band); B(v, 'bfB2', -5, 34, -11, -4, 34, -11, bandD);
   } else {
     // flat against the back of the knot
-    B(v, 'bfA1', 0, 36, -9, 1, 46, -9, band); B(v, 'bfA2', 0, 24, -9, 1, 35, -9, band); B(v, 'bfA3', 0, 13, -9, 1, 23, -9, band); B(v, 'bfA3', 0, 13, -9, 1, 13, -9, bandD);
-    B(v, 'bfB1', -3, 36, -9, -2, 46, -9, band); B(v, 'bfB2', -3, 26, -9, -2, 35, -9, band); B(v, 'bfB2', -3, 26, -9, -2, 26, -9, bandD);
+    B(v, 'bfA1', 0, 35, -9, 1, 45, -9, band); B(v, 'bfA2', 0, 23, -9, 1, 34, -9, band); B(v, 'bfA3', 0, 12, -9, 1, 22, -9, band); B(v, 'bfA3', 0, 12, -9, 1, 12, -9, bandD);
+    B(v, 'bfB1', -3, 35, -9, -2, 45, -9, band); B(v, 'bfB2', -3, 25, -9, -2, 34, -9, band); B(v, 'bfB2', -3, 25, -9, -2, 25, -9, bandD);
   }
 }
 
@@ -200,12 +201,12 @@ export function buildWhiteFine(palOverride?: Partial<Pal>): VoxChar {
   sword(v, P, P.IRON, P.SASH, P.SASH_L);
   // Sculpted Form-First head (matches vox/fine_white.vox)
   sculptedHead(v, P, { knotY: 48 });
-  // the high ponytail (three joints), the red cord wound round its root, a bow behind with the two long ribbons
-  B(v, 'hrA1', -3, 46, -11, 2, 58, -10, P.HAIR); B(v, 'hrA1', -3, 46, -11, -3, 58, -10, P.HAIR_D);
-  B(v, 'hrA2', -2, 35, -11, 1, 45, -10, P.HAIR); B(v, 'hrA2', -2, 35, -11, -2, 45, -10, P.HAIR_D);
-  B(v, 'hrA3', -1, 25, -11, 0, 34, -10, P.HAIR); B(v, 'hrA3', -1, 25, -11, 0, 26, -10, P.HAIR_D);
-  B(v, 'hat', -3, 55, -12, 2, 57, -6, P.RED); B(v, 'hat', -3, 55, -12, 2, 55, -6, P.RED_D);
-  B(v, 'hat', -5, 55, -11, -4, 57, -11, P.RED); B(v, 'hat', 3, 55, -11, 4, 57, -11, P.RED);
+  // the high ponytail (three joints), the red cord wound round its root, a bow behind with the two long ribbons (sunk 1 voxel with head)
+  B(v, 'hrA1', -3, 45, -11, 2, 57, -10, P.HAIR); B(v, 'hrA1', -3, 45, -11, -3, 57, -10, P.HAIR_D);
+  B(v, 'hrA2', -2, 34, -11, 1, 44, -10, P.HAIR); B(v, 'hrA2', -2, 34, -11, -2, 44, -10, P.HAIR_D);
+  B(v, 'hrA3', -1, 24, -11, 0, 33, -10, P.HAIR); B(v, 'hrA3', -1, 24, -11, 0, 25, -10, P.HAIR_D);
+  B(v, 'hat', -3, 54, -12, 2, 56, -6, P.RED); B(v, 'hat', -3, 54, -12, 2, 54, -6, P.RED_D);
+  B(v, 'hat', -5, 54, -11, -4, 56, -11, P.RED); B(v, 'hat', 3, 54, -11, 4, 56, -11, P.RED);
   tails(v, P.RED, P.RED_D, 'tie');
   return v;
 }
@@ -231,8 +232,8 @@ export function buildHatFine(opts?: { pal?: Partial<Pal>; straw?: [number, numbe
   B(v, 'chest', -6, 37, 3, -6, 37, 3, null); B(v, 'chest', 5, 37, 3, 5, 37, 3, null);
   B(v, 'legL', 6, 15, -2, 6, 17, 1, P.ROBE); B(v, 'legL', 6, 15, -2, 6, 15, 1, P.ROBE_D);
   B(v, 'legR', -7, 15, -2, -7, 17, 1, P.ROBE); B(v, 'legR', -7, 15, -2, -7, 15, 1, P.ROBE_D);
-  // Short slender feminine neck (y=38..40, matching 白发)
-  B(v, 'neck', -2, 41, -2, 1, 41, 1, null);
+  // Compact 2-voxel slender feminine neck (y=38..39, matching 白发)
+  B(v, 'neck', -2, 40, -2, 1, 41, 1, null);
   // the red cord hanging from the sash (on sashT), and the black-lacquer scabbard at the left hip, lying back along it with bronze fittings
   B(v, 'sashT', 2, 18, 4, 2, 25, 4, P.RED); B(v, 'sashT', 3, 22, 4, 3, 25, 4, P.RED);
   B(v, 'hips', 6, 23, -18, 7, 24, 1, LACQ); B(v, 'hips', 6, 23, 1, 7, 24, 1, BRONZE); B(v, 'hips', 6, 24, 1, 7, 24, 1, BRONZE_L);
@@ -259,13 +260,13 @@ export function buildHatFine(opts?: { pal?: Partial<Pal>; straw?: [number, numbe
     }
   };
   const brim = (y0: number, y1: number, c: number) => { hatBox(-18, y0, -12, 17, y1, 11, c); hatBox(-15, y0, -15, 14, y1, 14, c); hatBox(-12, y0, -18, 11, y1, 17, c); };
-  hatBox(-14, 51, -10, 13, 51, 9, sDeep); hatBox(-10, 51, -14, 9, 51, 13, sDeep);
-  brim(52, 53, sMain);
-  v.paint(c => (c.part === 'hat' && c.y === 52 && (!v.get(c.x + 1, 52, c.z) || !v.get(c.x - 1, 52, c.z) || !v.get(c.x, 52, c.z + 1) || !v.get(c.x, 52, c.z - 1)) ? sDark : null));
-  hatBox(-11, 54, -8, 10, 55, 7, sMain); hatBox(-8, 54, -11, 7, 55, 10, sMain);
-  v.paint(c => (c.part === 'hat' && c.y === 54 && c.x >= -11 && c.x <= 10 && c.z >= -8 && c.z <= 7 ? sDark : null));
-  hatBox(-8, 56, -7, 7, 57, 6, sLite); hatBox(-7, 56, -8, 6, 57, 7, sLite);
-  hatBox(-5, 58, -5, 4, 59, 4, sLite); hatBox(-3, 60, -3, 2, 60, 2, sLite); hatBox(-1, 61, -1, 0, 61, 0, sCrown);
+  hatBox(-14, 50, -10, 13, 50, 9, sDeep); hatBox(-10, 50, -14, 9, 50, 13, sDeep);
+  brim(51, 52, sMain);
+  v.paint(c => (c.part === 'hat' && c.y === 51 && (!v.get(c.x + 1, 51, c.z) || !v.get(c.x - 1, 51, c.z) || !v.get(c.x, 51, c.z + 1) || !v.get(c.x, 51, c.z - 1)) ? sDark : null));
+  hatBox(-11, 53, -8, 10, 54, 7, sMain); hatBox(-8, 53, -11, 7, 54, 10, sMain);
+  v.paint(c => (c.part === 'hat' && c.y === 53 && c.x >= -11 && c.x <= 10 && c.z >= -8 && c.z <= 7 ? sDark : null));
+  hatBox(-8, 55, -7, 7, 56, 6, sLite); hatBox(-7, 55, -8, 6, 56, 7, sLite);
+  hatBox(-5, 57, -5, 4, 58, 4, sLite); hatBox(-3, 59, -3, 2, 59, 2, sLite); hatBox(-1, 60, -1, 0, 60, 0, sCrown);
   return v;
 }
 

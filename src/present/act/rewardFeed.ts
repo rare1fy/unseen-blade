@@ -86,20 +86,23 @@ export class RewardFeed {
     t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
     e.mat.map = t; e.mat.needsUpdate = true; e.w = W / dpr; e.h = H / dpr;
   }
-  /** every frame (real time): `at` the top-left of the column (under the portrait's purse), `k` the HUD's scale */
+  /** every frame (real time): `at` the top-left of the column (under the build strip), `k` the HUD's scale */
   update(dt: number, at: { x: number; y: number }, k: number, on: boolean) {
-    const dpr = this.L.dpr || 1, fontPx = Math.round(Math.max(20, 23 * k) * dpr);
+    const dpr = this.L.dpr || 1, compact = this.L.h < 540;
+    const fontPx = Math.round(Math.max(compact ? 14 : 18, (compact ? 17 : 21) * k) * dpr);
     for (const e of [...this.list]) if ((e.t += dt) >= LIFE) this.drop(e);
     let y = at.y;
     for (const e of this.list) {
-      this.paint(e, fontPx, dpr, k);
-      // slides to its place (the ones under move up when one above leaves); a new one rises in from below
-      if (e.y < 0) e.y = y + e.h * 0.7; e.y += (y - e.y) * Math.min(1, dt * 14);
+      this.paint(e, fontPx, dpr, compact ? k * 0.85 : k);
+      // slides to its place (the ones under move up when one above leaves); never intrude above at.y into the build readout!
+      if (e.y < 0) e.y = y + e.h * 0.6;
+      if (e.y < y) e.y = y;
+      else e.y += (y - e.y) * Math.min(1, dt * 14);
       e.in = Math.min(1, e.in + dt / 0.18);
       const a = Math.min(e.in, Math.min(1, (LIFE - e.t) / FADE)), r = (v: number) => Math.round(v * dpr) / dpr;
       e.mesh.scale.set(e.w, e.h, 1); e.mesh.position.set(r(at.x + (1 - e.in) * -8) + e.w / 2, -(r(e.y) + e.h / 2), 0);
       e.mat.opacity = a; e.mesh.visible = on && a > 0.01;
-      y += e.h + Math.round(5 * k);
+      y += e.h + Math.round((compact ? 3 : 5) * k);
     }
   }
 }

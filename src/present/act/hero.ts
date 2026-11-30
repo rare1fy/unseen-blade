@@ -254,7 +254,8 @@ export class Hero {
    *  a perfect dodge and a batted arrow add to it; the draw from 藏锋 (箭步斩 / 破势) spends one bar, a 破势 gives nothing back.
    *  qiDenied: a hold that found less than a bar (show.ts shakes the button once and clears it); exhaled: the breath ran out in the
    *  stance — the bar is gone and she straightens up (show.ts puffs the breath and clears it); heldFull: time held since the stance filled */
-  qi = TUNE.qiStart; qiDenied = false; exhaled = false; private heldFull = 0; private keepCut = false;
+  qi = TUNE.qiStart; qiDenied = false; dartDenied = false; dartReloaded = false; exhaled = false; private heldFull = 0; private keepCut = false;
+  private qiDenyCd = 0; private dartDenyCd = 0; private qiHoldWarned = false;
   static readonly QI_MAX = 3;
   gainQi(n: number) { if (n > 0 && this.alive) this.qi = Math.min(Hero.QI_MAX, this.qi + n * TUNE.qiGain); }
   /** 屏息: 1 → 0 over the hold allowed once the stance is full (1 while it fills or outside the stance) */
@@ -416,12 +417,17 @@ export class Hero {
   update(dt: number, inp: Input, w: HeroWorld) {
     const m = motionOf(this.a), B = inp.b;
     this.showBlade();
-    this.t += dt; this.age += dt; this.keepT = Math.max(0, this.keepT - dt); this.dashTailT = Math.max(0, this.dashTailT - dt); this.linkT = Math.max(0, this.linkT - dt); this.pauseT = Math.max(0, this.pauseT - dt); this.parryT = Math.max(0, this.parryT - dt); this.fullT = Math.max(0, this.fullT - dt); this.counterT = Math.max(0, this.counterT - dt); this.inv = Math.max(0, this.inv - dt); this.dashCd -= dt; this.dartCd -= dt; this.galeBuffT = Math.max(0, this.galeBuffT - dt);
-    if (this.dartReload > 0) { this.dartReload -= dt; if (this.dartReload <= 0) { this.dartReload = 0; this.dartAmmo = TUNE.dartCharges; } } m.land = Math.max(0, m.land - dt / Math.max(0.05, m.landDur)); this.airT += dt;
+    this.t += dt; this.age += dt; this.keepT = Math.max(0, this.keepT - dt); this.dashTailT = Math.max(0, this.dashTailT - dt); this.linkT = Math.max(0, this.linkT - dt); this.pauseT = Math.max(0, this.pauseT - dt); this.parryT = Math.max(0, this.parryT - dt); this.fullT = Math.max(0, this.fullT - dt); this.counterT = Math.max(0, this.counterT - dt); this.inv = Math.max(0, this.inv - dt); this.dashCd -= dt; this.dartCd -= dt; this.galeBuffT = Math.max(0, this.galeBuffT - dt); this.qiDenyCd = Math.max(0, this.qiDenyCd - dt); this.dartDenyCd = Math.max(0, this.dartDenyCd - dt);
+    if (this.dartReload > 0) { this.dartReload -= dt; if (this.dartReload <= 0) { this.dartReload = 0; this.dartAmmo = TUNE.dartCharges; this.dartReloaded = true; } } m.land = Math.max(0, m.land - dt / Math.max(0.05, m.landDur)); this.airT += dt;
     // buffers: a press counts for a short while (so a press slightly early still chains);
     // act-109: freeze buffer decay during 一闪 stillness so inputs pressed during the 0.16s beat are never swallowed
     const A = B.attack, bdt = w.iaiBusy?.() ? 0 : dt;
-    if (A.pressed) this.atkEaten = false;
+    if (A.pressed) { this.atkEaten = false; this.qiHoldWarned = false; }
+    // act-214: holding Attack with < 1 Qi always surfaces clear 「气竭」 visual/audio feedback (even when instant tap-cut ate the initial press!)
+    const canChargeAny = this.qi >= QI_COST - 1e-6 || (this.weaponId === 'blunt' && this.freeFlash);
+    if (!canChargeAny && A.down && A.held >= TUNE.holdToCharge && !this.qiHoldWarned && this.qiDenyCd <= 0 && !this.airborne && this.st !== 'dead' && this.st !== 'hurt') {
+      this.qiHoldWarned = true; this.qiDenied = true; this.qiDenyCd = 0.68;
+    }
     const tap = A.released && A.last < TUNE.holdToCharge && !this.atkEaten, holding = A.down && A.held >= TUNE.holdToCharge && !this.atkEaten;
     this.buf.atk = tap ? 0.26 : Math.max(0, this.buf.atk - bdt);
     this.buf.press = A.pressed ? 0.24 : Math.max(0, this.buf.press - bdt);
@@ -464,6 +470,9 @@ export class Hero {
     // 牵红 (刀谱): a dart already in someone a way off + the dart button = the red cord yanks him in (a heavy one: she goes to him);
     // this press throws nothing
     if (SP.pressed && this.reelTgt) { this.spUsed = true; this.buf.sp = 0; this.startReel(this.reelTgt, w); }
+    else if (SP.pressed && this.dartAmmo <= 0 && this.dartDenyCd <= 0 && this.st !== 'hurt') {
+      this.dartDenied = true; this.dartDenyCd = 0.65;
+    }
     this.aiming = dartOk && SP.down && SP.held >= AIM_T && !this.spUsed;
     if (this.aiming) { const a = w.aimWorld?.(); if (a && a.lengthSq() > 1e-4) this.aimDir.copy(a).setY(0).normalize(); }
     if (SP.released && dartOk && !this.spUsed && this.dartCd <= 0) { this.buf.sp = 0; this.startDart(w, SP.last >= AIM_T ? this.aimDir.clone() : null); }

@@ -19,12 +19,13 @@ import { shot, CINE_PX } from '../director';
 import { fxImpact, fxSparks, fxSmoke, fxRing, fxEmbers, fxFlare, fxGlow, fxChips, trailSeg } from '../fx/fx';
 import { fxAfterimage, fxShock } from '../fx/skillFx';
 import { addBlock, debrisContacts } from '../fx/blocks';
-import { popPix, PIX_H } from '../v2/pix';
+import { popPix, setPopsVisible, PIX_H } from '../v2/pix';
 import { playDeath } from '../v2/death';
 import { prepareFight, prepareFightModels } from './fightWarm';
 import { UiLayer } from '../ui3d/layer';
 import { Overlay } from '../v2/overlay';
 import { SkinBanner, SKIN, SKINS, SKIN_NAME, setSkin, type SkinId } from './skin';
+import { uiSafeInsets } from './uiScale';
 import { showStage, prepareStageSteps, followShadow, flashSky, tickSkyFlash, type Stage, type PreparedStage } from '../scenes/stage';
 import { COPPER_Y } from '../asm/luoyang/molten';
 import { PLAY, SZ, setStage, STAGE_BIG, stageNow } from '../scenes/props';
@@ -3311,11 +3312,12 @@ export class ActShow {
   }
   private syncSynergies() {
     const c = archCounts(this.perks);
-    const active: Array<{ name: string; count: number; col: string }> = [];
+    const active: Array<{ id: Archetype; name: string; count: number; col: string }> = [];
     for (const a of ['blood', 'poise', 'shadow', 'gale'] as Archetype[]) {
       const n = c[a], ai = ARCH_INFO[a];
-      if (n >= 2) active.push({ name: ai.name, count: n, col: ai.col });
+      if (n >= 1) active.push({ id: a, name: ai.name, count: n, col: ai.col });
     }
+    active.sort((a, b) => b.count - a.count);
     this.hud.synergies = active;
   }
   /** 断点续战: restore an in-progress run checkpoint (room-entry or cleared-room state) */
@@ -3854,6 +3856,25 @@ export class ActShow {
       boon: (id: string, tier = 0) => applyBoon(this.perks, id, tier), // wp/boons: browser effect checks
       /** 11-18 captures: exactly these boons at this tier (the old ones dropped); the hero reads this.perks */ boons: (ids: string[], tier = 0) => { this.perks.owned = {}; for (const id of ids) applyBoon(this.perks, id, tier); this.hero.perks = this.perks; return Object.keys(this.perks.owned); },
       intent: (n = 3) => { this.intentVal = Math.max(0, Math.min(3, n)); this.intent = Math.floor(this.intentVal); this.hud.intent = this.intent; },
+      /** act-214 visual QA: equip a blade and trigger its signature Ultimate immediately */
+      ultNow: (w?: WeaponId) => { if (w && this.hero) this.hero.applyWeapon(w, 2); this.intentVal = 3; this.intent = 3; this.hud.intent = 3; void this.ult(); return this.hero?.weaponId; },
+      /** act-214 visual QA: fire all 4 floating combat text tiers + low-energy callouts around hero/foes */
+      demoPopups: () => {
+        const h = this.hero; if (!h) return;
+        const f0 = this.foes.find(f => f.st !== 'dead') ?? null;
+        const pL = f0 ? f0.a.head().add(V3(-1.3, 0.25, 0)) : h.a.head().add(V3(-2.0, 0.35, 0));
+        const pC = f0 ? f0.a.head().add(V3(0.0, 0.45, 0)) : h.a.head().add(V3(0.0, 0.72, -0.6));
+        const pR = h.a.head().add(V3(2.1, 0.35, 0));
+        popPix('24', pR, { tier: 'normal', dirX: 1, life: 2.4 });
+        popPix('58', pL, { tier: 'heavy', dirX: -1, life: 2.4 });
+        popPix('136', pC, { tier: 'crit', dirX: 0.5, life: 2.4 });
+        popPix('破势', pC.clone().add(V3(-1.35, 0.72, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffd258', life: 2.4 });
+        popPix('血爆', pR.clone().add(V3(0.0, 0.85, 0)), { tier: 'highlight', slash: 'blood', color: '#ff8a78', accent: '#ff3a2c', life: 2.4 });
+        popPix('斩', pL.clone().add(V3(0.0, 0.85, 0)), { tier: 'highlight', seal: true, color: '#fff6e8', accent: '#ba221a', life: 2.4 });
+        popPix('气竭', h.a.chest().add(V3(0.62, 0.18, 0)), { tier: 'warn', color: '#ffe6dc', accent: '#c8342a', life: 2.4 });
+        this.hud.denyAttack();
+        h.dartAmmo = 0; h.dartReload = TUNE.dartReload * 0.52;
+      },
       ...(__DEBUG_UI__ ? { tutorial: (id?: LessonId | 'off' | 'on') => { if (id === 'off' || id === 'on') this.tut.setEnabled(id === 'on'); else if (id) this.tut.force(id); return { cur: this.tut.cur, k: this.tut.k, on: this.tut.enabled }; } } : {}),
       qi: (n?: number) => { if (n != null) this.hero.qi = Math.max(0, Math.min(Hero.QI_MAX, n)); return this.hero.qi; },
       untaught: () => { try { localStorage.removeItem('ub.taught'); } catch { /* */ } this.taught = null; },
@@ -7159,9 +7180,9 @@ export class ActShow {
       // Hades-2 presentation queue: stagger simultaneous 破势 popups by 0.14s so multi-breaks read crisply instead of overlapping
       const popDelay = Math.max(0, this.poisePopAt - clock.rtime);
       this.poisePopAt = clock.rtime + popDelay + 0.14;
-      const popAt = f.a.head().add(V3(0, 0.55, 0));
-      if (popDelay > 0.01) after(popDelay, () => popPix('破势', f.st !== 'dead' ? f.a.head().add(V3(0, 0.55, 0)) : popAt, { tier: 'highlight', color: '#fff4c4', accent: '#ffd258', h: 0.92, life: 1.05 }));
-      else popPix('破势', popAt, { tier: 'highlight', color: '#fff4c4', accent: '#ffd258', h: 0.92, life: 1.05 });
+      const popAt = f.a.head().add(V3(0, 0.58, 0));
+      if (popDelay > 0.01) after(popDelay, () => popPix('破势', f.st !== 'dead' ? f.a.head().add(V3(0, 0.58, 0)) : popAt, { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffd258', life: 1.12 }));
+      else popPix('破势', popAt, { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffd258', life: 1.12 });
       hitstop(0.085 * TUNE.hitstop); this.shakeAt(0.32 * TUNE.shake, f.pos, 7.5);
       this.splitScreen(0.55); this.impactScreen(0.75); this.camPunch(0.055); this.platform.vibrate('heavy');
       this.hero?.gainQi(0.55 * style.qiMul);
@@ -7195,8 +7216,8 @@ export class ActShow {
         if (this.duelGen && this.duelGen.f === f) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.72));
         blood.spray(p, dir, 36, 1.45);
         fxChips(p, [0xc82428, 0xff5a4a, 0xffd060], 10, { dir, speed: 5.0, up: 3.2, size: 0.09, glow: 0.85 });
-        popPix('血爆', f.a.head().add(V3(0, 0.62, 0)), { tier: 'highlight', color: '#ff7064', accent: '#ff3a2c', h: 0.88, life: 1.02 });
-        popPix(String(bDmg), f.a.head().add(V3(0.28, 0.36, 0)), { tier: 'crit', color: '#ff8a70', h: 0.68 });
+        popPix('血爆', f.a.head().add(V3(0, 0.66, 0)), { tier: 'highlight', slash: 'blood', color: '#ff8a78', accent: '#ff3a2c', life: 1.08 });
+        popPix(String(bDmg), f.a.head().add(V3(0.32, 0.36, 0)), { tier: 'crit', dirX: dir.x });
         cue('bloodBurst', 1); hitstop(0.055 * TUNE.hitstop); this.shakeAt(0.24 * TUNE.shake, f.pos, 6.5); this.splitScreen(0.45);
         if (bloodTier >= 3) {
           if (clock.time - this.bloodHealAt >= 4.0) { this.bloodHealAt = clock.time; this.healHero(3); }
@@ -7205,7 +7226,7 @@ export class ActShow {
       }
     }
     if (wasBroken && f.kind !== 'dummy' && o.kind !== 'school' && o.kind !== 'dart') cue('bladeRing', 0.46, 1.34 + (o.heavy ? 0.12 : 0));
-    if (executed) { const c = f.a.chest(); trailSeg(c.clone().add(V3(-0.7, 0.55, 0)), c.clone().add(V3(0.7, -0.5, 0)), 0xff3a2a, 0.16, { life: 0.35, bright: 2.8, spark: 0.6 }); trailSeg(c.clone().add(V3(-0.7, -0.5, 0)), c.clone().add(V3(0.7, 0.55, 0)), 0xffe0d0, 0.1, { life: 0.3, bright: 2.6 }); popPix('斩', f.a.head().add(V3(0, 0.6, 0)), { tier: 'highlight', color: '#ff6e5a', accent: '#ff2e22', h: 0.96, life: 1.05 }); cue('gore', 0.9); this.splitScreen(0.55); }
+    if (executed) { const c = f.a.chest(); trailSeg(c.clone().add(V3(-0.7, 0.55, 0)), c.clone().add(V3(0.7, -0.5, 0)), 0xff3a2a, 0.16, { life: 0.35, bright: 2.8, spark: 0.6 }); trailSeg(c.clone().add(V3(-0.7, -0.5, 0)), c.clone().add(V3(0.7, 0.55, 0)), 0xffe0d0, 0.1, { life: 0.3, bright: 2.6 }); popPix('斩', f.a.head().add(V3(0, 0.68, 0)), { tier: 'highlight', seal: true, color: '#fff6e8', accent: '#ba221a', life: 1.15 }); cue('gore', 0.9); this.splitScreen(0.55); }
     if (o.kind !== 'school') {
       const groundRing = o.heavy && (o.kind === 'k5' || o.kind === 'plunge' || o.kind === 'acutS' || o.kind === 'rel' || o.kind === 'parry' || o.kind === 'ult');
       const pw = o.kind === 'dart' ? 0.4 : o.kind === 'ultTick' ? 0.35 : (o.heavy || crit) ? 1.2 : 0.72;
@@ -7216,9 +7237,14 @@ export class ActShow {
     {
       const isBig = o.kind === 'rel' || o.kind === 'ult' || o.kind === 'parry';
       const isDot = o.kind === 'ultTick' || o.kind === 'dart' || o.kind === 'echo';
-      const popTier = isBig ? 'highlight' : (crit || wasBroken || o.heavy) ? 'crit' : isDot ? 'dot' : 'normal';
-      const popCol = crit ? '#ffe860' : wasBroken ? '#ffec84' : isBig ? '#fff4cc' : o.kind === 'ultTick' ? '#ffd69a' : o.heavy ? '#ffae5a' : isDot ? '#e8d8c4' : '#f6f2e8';
-      popPix(crit ? `${d}!` : String(d), f.a.head().add(V3(0, 0.32, 0)), { tier: popTier, color: popCol, accent: isBig ? '#ffd268' : undefined, h: isBig ? 0.88 : popTier === 'crit' ? 0.68 : isDot ? 0.38 : 0.48 });
+      const popTier = (isBig || crit || wasBroken) ? 'crit' : o.heavy ? 'heavy' : isDot ? 'dot' : 'normal';
+      const popCol = popTier === 'dot' ? (o.kind === 'ultTick' ? '#9cf0ff' : '#e8d8c4') : '#ffffff';
+      popPix(String(d), f.a.head().add(V3(0, 0.36, 0)), {
+        tier: popTier,
+        color: popCol,
+        dirX: dir.x,
+        h: isBig ? 1.42 : undefined,
+      });
     }
     if (crit && f.kind !== 'dummy') cue('crit', 0.55);
     if (!died && o.heavy && knock >= 1.2 && this.launchable(f) && f.pos.y < 0.05) f.airV = Math.max(f.airV ?? 0, 2.2 + knock * 1.3);
@@ -7640,7 +7666,7 @@ export class ActShow {
     if (hasBoon(this.perks, 'burst')) this.burstOut(h.pos.clone());   // 11-18 秘传 崩劲
     hitstop(0.1 * TUNE.hitstop); slowmo(0.18, 0.3); shake(0.35 * TUNE.shake); this.splitScreen(0.72);
     fxRing(h.pos.clone().setY(0.9), 0xfff2c8, 1.6, { life: 0.35 } as never); fxRing(h.pos.clone().setY(0.08), 0xffd890, 2.6, { life: 0.5 } as never); fxSparks(h.a.chest(), 0xfff2c8, 24, 7);
-    popPix('识破', h.a.head().add(V3(0, 0.48, 0)), { tier: 'highlight', color: '#fff6cc', accent: '#ffd868', h: 0.96, life: 1.05 });
+    popPix('识破', h.a.head().add(V3(0, 0.48, 0)), { tier: 'highlight', slash: 'white', color: '#fff8de', accent: '#ffe078', h: 0.98, life: 1.08 });
     cue('parry', 1); cue('cutHeavy', 0.9); this.platform.vibrate('heavy'); this.tut.parried();
     if (this.intent >= 3) this.startQte(); else this.addIntent(0.60);
   }
@@ -7739,16 +7765,54 @@ export class ActShow {
     if (pressed && this.qteWin) { this.qteT = -1; this.hud.qte(null); this.qteW.visible = false; void this.ult(); }
     else if (k > 1.25) { this.cancelQte(); cue('click', 0.5); }
   }
-  /** 一刀: the hero flashes between nearby foes (7.5m / max 5 targets), then sheathes — everyone cut at once */
+  /** act-214: 4-blade signature Ultimates — each Wen-family blade unleashes its own distinct cinematography, VFX, and combat identity */
   private async ult() {
     if (this.ultOn || this.proFalling || !this.hero?.alive) { FX.slowmo = 0; return; }
     const h = this.hero; this.ultOn = true; this.intent = 0; this.intentVal = 0; this.hud.intent = 0; FX.slowmo = 0; FX.hitstop = 0; FX.hold = 1;
-    const G0 = { vig: GRADE.vig, desat: GRADE.desat, exp: GRADE.exposure };
-    const restoreGrade = () => { GRADE.vig = G0.vig; GRADE.desat = G0.desat; GRADE.exposure = G0.exp; };
+    const G0 = { vig: GRADE.vig, desat: GRADE.desat, exp: GRADE.exposure, cinemaInk: GRADE.cinemaInk, gain: GRADE.gain.clone() };
+    const restoreGrade = () => {
+      GRADE.vig = G0.vig; GRADE.desat = G0.desat; GRADE.exposure = G0.exp;
+      GRADE.cinemaInk = G0.cinemaInk; GRADE.gain.copy(G0.gain); this.ultCamK = 0;
+    };
     const aborted = () => this.proFalling || this.hero !== h || !h.alive || this.phase === 'cine' || this.phase === 'talk' || this.phase === 'dead' || this.phase === 'leaving' || this.phase === 'title' || this.phase === 'opening';
+    const wdef = weaponDef(h.weaponId);
+    const ultScale = 1 + 0.35 * this.region;
+    const budgetOf = (f: Foe, mul = 1) => {
+      const base = Math.round(TUNE.ultDmg * ultScale * mul);
+      if (isBoss(f)) return Math.min(base * 2, Math.max(30, Math.round(f.maxHp * 0.13 * mul)));
+      if (f.elite) return Math.min(base * 1.4, Math.max(24, Math.round(f.maxHp * 0.40 * mul)));
+      return Math.min(base, Math.max(18, Math.round(f.maxHp * 0.80 * mul)));
+    };
+    const ultBannerCol = h.weaponId === 'thunder' ? '#ffe078' : h.weaponId === 'frost' ? '#a6f4ff' : h.weaponId === 'blunt' ? '#fff6ec' : '#fff0c8';
+    this.banner.show(wdef.ult.name, '', 1.35, ultBannerCol, 'ult', wdef.ult.seal);
     let finishedOk = false;
     try {
-    h.forceFree(); h.inv = 4.2;
+      // h.inv > 20 keeps Liu Bai invulnerable WITHOUT triggering the hit-recovery flicker blink!
+      h.forceFree(); h.inv = 25; h.a.root.visible = true; h.a.body.visible = true;
+      if (h.weaponId === 'thunder') {
+        finishedOk = await this.ultThunder(h, G0, restoreGrade, aborted, budgetOf);
+      } else if (h.weaponId === 'frost') {
+        finishedOk = await this.ultFrost(h, G0, restoreGrade, aborted, budgetOf);
+      } else if (h.weaponId === 'blunt') {
+        finishedOk = await this.ultBlunt(h, G0, restoreGrade, aborted, budgetOf);
+      } else {
+        finishedOk = await this.ultHanshan(h, G0, restoreGrade, aborted, budgetOf);
+      }
+      if (finishedOk && !this.proFalling) h.inv = 0.5;
+    } finally {
+      this.ultOn = false; h.a.body.visible = true; h.a.root.visible = true; h.y = 0; h.vy = 0;
+      if (!finishedOk) { h.inv = 0.3; restoreGrade(); FX.slowmo = 0; FX.hitstop = 0; }
+    }
+  }
+
+  /** 寒山旧刀专属大招「不见刀」: 烟遁残影穿梭群敌，收刀八段齐爆 + 终结大十字斩 */
+  private async ultHanshan(
+    h: Hero,
+    G0: { vig: number; desat: number; exp: number; cinemaInk: number; gain: THREE.Color },
+    restoreGrade: () => void,
+    aborted: () => boolean,
+    budgetOf: (f: Foe, mul?: number) => number,
+  ): Promise<boolean> {
     const left = this.foes.filter(f => f.st !== 'dead' && f.pos.distanceTo(h.pos) < 7.5), targets: Foe[] = [];
     let at = h.pos.clone();
     while (left.length && targets.length < 5) { left.sort((a, b) => a.pos.distanceTo(at) - b.pos.distanceTo(at)); const f = left.shift()!; targets.push(f); at = f.pos.clone(); }
@@ -7759,12 +7823,10 @@ export class ActShow {
     this.flashScreen(0.4, 0xffffff); this.impactScreen(0.95); this.camPunch(0.08); shake(0.25 * TUNE.shake); cue('draw', 1); cue('timeSlow', 1); audio.stillness(2.2);
     anim(0.18, k => ink(k), undefined, { real: true });
     await waitReal(0.12);
-    if (aborted()) { restoreGrade(); return; }
-    // 烟遁: the hero goes up in a burst of smoke (act-13 用户：「影分身的特效挺叼的，可以拿给别的技能」)
+    if (aborted()) { restoreGrade(); return false; }
     smokeBurst(feet, 0.9, 14, { yaw: h.a.yaw, life: 0.5 }); h.a.body.visible = false; fxRing(feet.clone().setY(0.06), 0xa0a8c0, 1.8, { life: 0.4 } as never); cue('whoosh', 0.9);
     await waitReal(0.12);
-    if (aborted()) { restoreGrade(); return; }
-    // two shadow passes through each target, from either side, one after another; each leaves its streak hanging in the air
+    if (aborted()) { restoreGrade(); return false; }
     const passes: Array<[Foe, number]> = []; for (let r = 0; r < 2; r++) targets.forEach((f, i) => passes.push([f, i * 2 + r]));
     passes.forEach(([f, j], n) => {
       after(n * 0.06, () => {
@@ -7783,28 +7845,17 @@ export class ActShow {
       }, { real: true });
     });
     await waitReal(0.06 * passes.length + 0.5);
-    // she stands up out of the smoke where she vanished: the world holds its breath, then the sheath clicks home
     smokeBurst(feet, 0.4, 6, { size: 0.22, life: 0.35, yaw: h.a.yaw }); h.a.body.visible = true; cue('whoosh', 0.4);
-    if (aborted()) { restoreGrade(); return; }
+    if (aborted()) { restoreGrade(); return false; }
     h.a.play(new Action('cast', 0.5, 0.4));
     await waitReal(0.3);
     hitstop(0.3); await waitReal(0.32);
-    if (aborted()) { restoreGrade(); return; }
-    // 11-18 (用户：「终极技能应该是有一个爆发绽裂的伤害，而不是一次性的，要响起多段快速斩击的声音才爽」): the blade clicks home and
-    // every one the clones cut bursts open — ULT_TICKS quick cuts across each of them (a streak of light, a spray, a small number and
-    // a short slash sound each, a hair of hit-stop), then the last one crosses them all wide open
+    if (aborted()) { restoreGrade(); return false; }
     cue('sheathe', 1); this.camPunch(0.04); this.flashScreen(0.15, 0xfff0d0);
-    const ultScale = 1 + 0.35 * this.region;
-    const budgetOf = (f: Foe) => {
-      const base = Math.round(TUNE.ultDmg * ultScale);
-      if (isBoss(f)) return Math.min(base * 2, Math.max(30, Math.round(f.maxHp * 0.13)));
-      if (f.elite) return Math.min(base * 1.4, Math.max(24, Math.round(f.maxHp * 0.40)));
-      return Math.min(base, Math.max(18, Math.round(f.maxHp * 0.80)));
-    };
-    const budgets = new Map<Foe, number>(targets.map(f => [f, budgetOf(f)]));
+    const budgets = new Map<Foe, number>(targets.map(f => [f, budgetOf(f, 1)]));
     for (let i = 0; i < ULT_TICKS; i++) {
-      await waitReal(ULT_GAP * (1 - 0.35 * i / ULT_TICKS));   // a little faster as it goes
-      if (aborted()) { restoreGrade(); return; }
+      await waitReal(ULT_GAP * (1 - 0.35 * i / ULT_TICKS));
+      if (aborted()) { restoreGrade(); return false; }
       let any = 0;
       for (const f of targets) {
         if (f.st === 'dead') continue; any++;
@@ -7817,8 +7868,7 @@ export class ActShow {
       if (any) { cue('flurry', 0.7 + 0.3 * i / ULT_TICKS, this.fleshHit ? 1 : 0); this.fleshHit = false; hitstop(0.012); this.camKick(V3(Math.random() - 0.5, 0, Math.random() - 0.5), 0.05 * TUNE.shake / 2); this.flashScreen(0.05, 0xffe8c8); }
     }
     await waitReal(ULT_GAP * 1.6);
-    if (aborted()) { restoreGrade(); return; }
-    // the last cut: one great cross through all of them (across their middle, as wide as they stand), then the ink lifts
+    if (aborted()) { restoreGrade(); return false; }
     const alive = targets.filter(f => f.st !== 'dead'), C = V3();
     for (const f of alive) C.add(f.pos);
     if (alive.length) C.multiplyScalar(1 / alive.length); else C.copy(h.pos);
@@ -7837,13 +7887,330 @@ export class ActShow {
     fxRing(C.clone().setY(0.08), 0xfff0c0, R + 1.5, { life: 0.7 } as never); fxRing(C.clone().setY(0.9), 0xffffff, R, { life: 0.4 } as never);
     cue('ultSlash', 1.2); cue('hitIai', 1, 1); cue('boom', 0.6); this.platform.vibrate('heavy');
     await waitReal(0.25);
-    finishedOk = true;
     anim(0.6, k => ink(1 - k), restoreGrade, { real: true });
-    if (!this.proFalling) h.inv = 0.5;
-    } finally {
-      this.ultOn = false; h.a.body.visible = true; h.a.root.visible = true;
-      if (!finishedOk) { restoreGrade(); FX.slowmo = 0; FX.hitstop = 0; }
+    return true;
+  }
+
+  /** Pure 3D axis-aligned voxel square shockwave ring (zero smooth blurry circle gradients). */
+  private voxSquareRing(center: THREE.Vector3, radius: number, col: number, colAlt: number, life: number, y = 0.14, size = 0.22, expand = 1.6) {
+    const perSide = Math.max(4, Math.round(radius * 3.2));
+    for (let s = 0; s < 4; s++) {
+      for (let i = 0; i < perSide; i++) {
+        const u = (i / perSide) * 2 - 1;
+        const lx = s === 0 ? u : s === 1 ? 1 : s === 2 ? -u : -1;
+        const lz = s === 0 ? -1 : s === 1 ? u : s === 2 ? 1 : -u;
+        const p = V3(center.x + lx * radius, y, center.z + lz * radius);
+        const dir = V3(lx, 0, lz).normalize();
+        addBlock(p, { size, v: dir.multiplyScalar(expand), col: (i + s) % 2 ? colAlt : col, bright: 2.3, life, shrink: 0.32, drag: 3.5, grav: 0 });
+      }
     }
+  }
+
+  /** Pure 3D voxel stepped line (crisp pixel cubes snapped to grid — used for voxel frost silk threads, ice needles, and lightning arcs). */
+  private voxLine(a: THREE.Vector3, b: THREE.Vector3, col: number, colAlt: number, size: number, life: number, step = 0.26, jitter = 0) {
+    const d = b.clone().sub(a), len = d.length(), n = Math.max(2, Math.round(len / step));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const p = a.clone().lerp(b, t);
+      if (jitter > 0 && i > 0 && i < n) {
+        p.x += Math.round((Math.random() - 0.5) * 2) * jitter;
+        p.z += Math.round((Math.random() - 0.5) * 2) * jitter;
+      }
+      addBlock(p, { size, col: i % 3 === 0 ? colAlt : col, bright: 2.4, life, shrink: 0.24, drag: 9, grav: 0 });
+    }
+  }
+
+  /** 惊雷陌刀专属大招「天雷裂岳」: 100% 纯体素像素风 — 纵身重劈裂地撕出熔金紫电体素沟壑 + 三道正交阶梯体素落雷碎盾破势 */
+  private async ultThunder(
+    h: Hero,
+    G0: { vig: number; desat: number; exp: number; cinemaInk: number; gain: THREE.Color },
+    restoreGrade: () => void,
+    aborted: () => boolean,
+    budgetOf: (f: Foe, mul?: number) => number,
+  ): Promise<boolean> {
+    const live = this.foes.filter(f => f.st !== 'dead' && f.pos.distanceTo(h.pos) < 13.5);
+    if (live.length) {
+      live.sort((a, b) => a.pos.distanceTo(h.pos) - b.pos.distanceTo(h.pos));
+      const d = live[0].pos.clone().sub(h.pos).setY(0);
+      if (d.lengthSq() > 1e-4) h.a.yaw = Math.atan2(d.x, d.z);
+    }
+    const dir = V3(Math.sin(h.a.yaw), 0, Math.cos(h.a.yaw));
+    const side = V3(dir.z, 0, -dir.x);
+    const storm = (k: number) => {
+      GRADE.vig = G0.vig + 0.68 * k;
+      GRADE.exposure = G0.exp * (1 - 0.18 * k);
+      GRADE.gain.setRGB(G0.gain.r * (1 - 0.06 * k), G0.gain.g * (1 - 0.04 * k), G0.gain.b * (1 + 0.16 * k));
+    };
+    for (const f of live) interruptFoe(f, isBoss(f) ? 1.0 : 2.8);
+    cue('draw', 1); cue('thunder', 0.72); audio.stillness(1.8);
+    anim(0.18, k => storm(k), undefined, { real: true });
+    // Phase 1: Hero leaps upward gripping the massive Mo-Dao with crackling voxel lightning charge
+    h.a.play(new Action('k5', 0.68, 0.44));
+    anim(0.18, k => { h.y = Math.sin(k * Math.PI) * 1.45; h.a.root.position.y = h.pos.y + h.y; }, () => { h.y = 0; h.a.root.position.y = h.pos.y; }, { real: true });
+    for (let i = 0; i < 12; i++) {
+      addBlock(h.pos.clone().setY(0.8 + i * 0.22), { size: 0.22, v: V3((Math.random() - 0.5) * 3.2, 2.2, (Math.random() - 0.5) * 3.2), col: i % 2 ? 0xfff6b0 : 0xc07cff, bright: 2.5, life: 0.46, shrink: 0.30, drag: 1.5, grav: 2 });
+    }
+    this.voxSquareRing(h.pos, 1.1, 0xffe478, 0xc27cff, 0.45, 0.14, 0.20, 1.8);
+    await waitReal(0.18);
+    if (aborted()) { restoreGrade(); return false; }
+
+    // Phase 2: Heavy slam rips a pure 3D voxel molten-gold & electric-violet trench across the courtyard!
+    const origin = h.pos.clone().setY(0), len = 9.6;
+    const end = origin.clone().addScaledVector(dir, len);
+    slashArc.line({ a: origin, b: end, width: 1.65, y: 0.40, palette: 'thunder_heavy', sweep: 0.025, fade: 1.15 });
+    this.voxSquareRing(origin.clone().addScaledVector(dir, 1.3), 1.4, 0xffe478, 0xc27cff, 0.72, 0.16, 0.24, 3.2);
+    dustBlocks(origin.clone().addScaledVector(dir, 1.4), 24);
+    cue('boom', 1.15); cue('wallBreak', 0.9); this.flashScreen(0.28, 0xfff0b8); this.impactScreen(0.82); this.camPunch(0.10); shake(0.7 * TUNE.shake);
+    // Dense 3-layer pure voxel ground trench: dark obsidian lip + glowing molten-gold core + jagged electric-violet cracks + leaping stone cubes
+    for (let i = 0; i <= 30; i++) {
+      const t = i / 30;
+      const stepOff = Math.round(Math.sin(i * 0.85)) * 0.34;
+      const fp = origin.clone().addScaledVector(dir, 0.65 + t * (len - 0.65)).addScaledVector(side, stepOff);
+      addBlock(fp.clone().setY(0.14), { size: 0.44, col: i % 3 === 0 ? 0xc278ff : i % 3 === 1 ? 0xffe670 : 0xffaa28, bright: 2.4, life: 1.55, shrink: 0.16, drag: 9, grav: 0 });
+      addBlock(fp.clone().addScaledVector(side, 0.48).setY(0.18), { size: 0.34, col: 0x262834, bright: 0.7, life: 1.35, shrink: 0.2, drag: 9, grav: 0 });
+      addBlock(fp.clone().addScaledVector(side, -0.48).setY(0.18), { size: 0.34, col: 0x262834, bright: 0.7, life: 1.35, shrink: 0.2, drag: 9, grav: 0 });
+      if (i % 2 === 0) {
+        addBlock(fp.clone().addScaledVector(side, (i % 4 === 0 ? 1 : -1) * 0.62).setY(0.22), { size: 0.30, v: V3((Math.random() - 0.5) * 4.2, 3.6 + Math.random() * 3.0, (Math.random() - 0.5) * 4.2), col: 0x3b3e4a, bright: 0.85, life: 0.95, shrink: 0.22, drag: 1.0, grav: 11 });
+      }
+    }
+    const ab = end.clone().sub(origin).setY(0), L2 = Math.max(1e-4, ab.lengthSq());
+    const corridorFoes = this.foes.filter(f => {
+      if (f.st === 'dead') return false;
+      const t = Math.max(0, Math.min(1, f.pos.clone().sub(origin).setY(0).dot(ab) / L2));
+      const q = origin.clone().addScaledVector(ab, t);
+      return Math.hypot(f.pos.x - q.x, f.pos.z - q.z) <= 2.95 + f.d.r;
+    });
+    const budgets = new Map<Foe, number>(corridorFoes.map(f => [f, budgetOf(f, 1.15)]));
+    for (const f of corridorFoes) {
+      const dmg0 = Math.max(1, Math.round((budgets.get(f) ?? TUNE.ultDmg) * 0.34));
+      this.hitFoe(f, dmg0, origin.clone(), { knock: 0.6, heavy: true, kind: 'ultTick', poiseMul: 3.2, stagger: isBoss(f) ? 0.5 : 1.4 });
+    }
+
+    // Phase 3: 3 sequential strictly orthogonal stair-stepped 3D voxel lightning bolts!
+    const boltDists = [2.4, 5.4, 8.4];
+    for (let bi = 0; bi < boltDists.length; bi++) {
+      await waitReal(bi === 0 ? 0.06 : 0.13);
+      if (aborted()) { restoreGrade(); return false; }
+      const bp = origin.clone().addScaledVector(dir, boltDists[bi]).addScaledVector(side, bi === 1 ? -0.35 : 0.3);
+      let stepX = 0;
+      for (let seg = 0; seg < 26; seg++) {
+        const y = 0.20 + seg * 0.36;
+        // Strict stair-stepped horizontal jog every 5 vertical voxels (pure pixel-art lightning silhouette!)
+        if (seg > 0 && seg % 5 === 0) {
+          const jog = (Math.floor(seg / 5) + bi) % 2 === 0 ? 1 : -1;
+          for (let j = 1; j <= 2; j++) {
+            stepX += jog * 0.34;
+            addBlock(bp.clone().addScaledVector(side, stepX).setY(y), { size: 0.40, col: 0xffffff, bright: 2.8, life: 0.78, shrink: 0.32, drag: 9, grav: 0 });
+          }
+        }
+        const curP = bp.clone().addScaledVector(side, stepX).setY(y);
+        addBlock(curP, { size: seg < 4 ? 0.50 : 0.38, col: seg % 3 === 0 ? 0xffffff : 0xffe058, bright: 2.8, life: 0.78, shrink: 0.32, drag: 9, grav: 0 });
+        if (seg % 2 === 0) {
+          addBlock(curP.clone().addScaledVector(side, (seg % 4 === 0 ? 1 : -1) * 0.32), { size: 0.22, col: 0xc27cff, bright: 2.3, life: 0.68, shrink: 0.35, drag: 9, grav: 0 });
+        }
+      }
+      this.voxSquareRing(bp, 1.5, 0xffe468, 0xc27cff, 0.72, 0.16, 0.26, 3.6);
+      dustBlocks(bp, 14);
+      cue('thunder', 1.15); cue('boom', 0.75);
+      this.flashScreen(0.20, 0xfff4c4); this.camPunch(0.08); shake(0.65 * TUNE.shake);
+      for (const f of this.foes.slice()) {
+        if (f.st === 'dead') continue;
+        if (Math.hypot(f.pos.x - bp.x, f.pos.z - bp.z) <= 3.3 + f.d.r) {
+          const tot = budgets.get(f) ?? budgetOf(f, 1.15);
+          const dmg = Math.max(1, Math.round(tot * (bi === boltDists.length - 1 ? 0.44 : 0.33)));
+          this.hitFoe(f, dmg, bp.clone(), { knock: 2.2, heavy: true, kind: bi === boltDists.length - 1 ? 'ult' : 'rel', poiseMul: 3.6 });
+          if ((f.st as string) !== 'dead' && !isBoss(f)) f.airV = Math.max(f.airV ?? 0, 5.2);
+        }
+      }
+    }
+    hitstop(0.16); this.splitScreen(0.85); this.platform.vibrate('heavy');
+    await waitReal(0.32);
+    anim(0.55, k => storm(1 - k), restoreGrade, { real: true });
+    return true;
+  }
+
+  /** 霜鳞短刃专属大招「千霜影杀」: 100% 纯体素像素风 — 12 冰晶影针 + 像素寒丝连网 + 方格霜印 + 实体体素残影瞬斩 + 冰块齐爆 */
+  private async ultFrost(
+    h: Hero,
+    G0: { vig: number; desat: number; exp: number; cinemaInk: number; gain: THREE.Color },
+    restoreGrade: () => void,
+    aborted: () => boolean,
+    budgetOf: (f: Foe, mul?: number) => number,
+  ): Promise<boolean> {
+    const targets = this.foes
+      .filter(f => f.st !== 'dead' && f.pos.distanceTo(h.pos) < 13.5)
+      .sort((a, b) => a.pos.distanceTo(h.pos) - b.pos.distanceTo(h.pos))
+      .slice(0, 8);
+    const frostGrade = (k: number) => {
+      GRADE.vig = G0.vig + 0.58 * k;
+      GRADE.exposure = G0.exp * (1 - 0.12 * k);
+      GRADE.gain.setRGB(G0.gain.r * (1 - 0.14 * k), G0.gain.g * (1 + 0.05 * k), G0.gain.b * (1 + 0.22 * k));
+    };
+    const center = h.pos.clone().setY(0);
+    anim(0.18, k => frostGrade(k), undefined, { real: true });
+    cue('freeze', 0.9); cue('needleZing', 1.0); audio.stillness(1.8);
+
+    // Phase 1: Spin + stepped square pixel frost ring + 12 crisp 3D voxel ice-crystal needles fanning out!
+    h.a.play(new Action('k3', 0.58, 0.3));
+    slashArc.ringArc(center, 3.8, 0.95, 'frost_heavy', 0.72, 24);
+    this.voxSquareRing(center, 2.2, 0x70e8ff, 0xffffff, 0.95, 0.18, 0.22, 2.2);
+    const ringAnchors: THREE.Vector3[] = [];
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 + h.a.yaw;
+      const dx = Math.sin(ang), dz = Math.cos(ang);
+      const mid = center.clone().add(V3(dx * 4.4, 1.0, dz * 4.4));
+      const tip = center.clone().add(V3(dx * 6.8, 1.0, dz * 6.8));
+      // Solid contiguous voxel ice-crystal needle spear + bright white tip
+      this.voxLine(mid, tip, 0x58dcff, 0xffffff, 0.20, 1.25, 0.16);
+      addBlock(tip, { size: 0.34, col: 0xffffff, bright: 2.6, life: 1.25, shrink: 0.18, drag: 9, grav: 0 });
+      if (i % 2 === 0) ringAnchors.push(tip);
+    }
+    for (const f of targets) {
+      interruptFoe(f, isBoss(f) ? 1.1 : 3.2);
+      f.a.tint(0x7ae8ff, 0.9);
+      f.dartMarkT = Math.max(f.dartMarkT ?? 0, 4.0);
+      // Hard-edged voxel square frost lock around every pinned enemy (zero smooth circle!)
+      this.voxSquareRing(f.pos, 1.15, 0x6ce8ff, 0xeefcff, 1.15, 0.14, 0.18, 0.2);
+      this.voxLine(center.clone().setY(1.05), f.a.chest(), 0x74eaff, 0xffffff, 0.13, 1.25, 0.13);
+    }
+    this.flashScreen(0.18, 0xc8f8ff); shake(0.22 * TUNE.shake);
+    await waitReal(0.20);
+    if (aborted()) { restoreGrade(); return false; }
+
+    // Phase 2: Crisp contiguous stepped 3D pixel-line frost silk-thread geometric web linking all pinned targets!
+    const nodes: THREE.Vector3[] = targets.length >= 3
+      ? targets.map(f => f.a.chest())
+      : [...targets.map(f => f.a.chest()), ...ringAnchors.slice(0, Math.max(4, 6 - targets.length))];
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i], b = nodes[(i + 1) % nodes.length];
+      this.voxLine(a, b, 0xe8fcff, 0x62dfff, 0.13, 1.35, 0.13);
+      if (nodes.length >= 4) {
+        const opp = nodes[(i + 2) % nodes.length];
+        this.voxLine(a, opp, 0x56d8ff, 0xe8fcff, 0.11, 1.25, 0.14);
+      }
+    }
+    cue('bladeRing', 0.9, 1.45);
+
+    // Phase 3: Real voxel hero shadow-clones (spawnClone) streak along the pixel silk threads!
+    const budgets = new Map<Foe, number>(targets.map(f => [f, budgetOf(f, 0.96)]));
+    for (let wave = 0; wave < 2; wave++) {
+      for (let i = 0; i < targets.length; i++) {
+        const f = targets[i];
+        if (f.st === 'dead') continue;
+        const pFrom = (i === 0 ? center : targets[i - 1].pos).clone().setY(0);
+        const dir = f.pos.clone().sub(pFrom).setY(0).normalize();
+        spawnClone(h.a, pFrom.clone().lerp(f.pos, 0.35), f.pos.clone(), Math.max(0.3, pFrom.distanceTo(f.pos) * 0.5), () => {
+          cloneCut(f.a.chest(), dir, 0x8ef4ff, 1.2, (i + wave) % 2 === 0);
+        });
+        const tickDmg = Math.max(1, Math.round((budgets.get(f) ?? TUNE.ultDmg) * 0.24));
+        this.hitFoe(f, tickDmg, pFrom, { knock: 0.1, heavy: false, kind: 'ultTick', stagger: isBoss(f) ? 0.25 : 0.8 });
+      }
+      cue('flurry', 0.85 + wave * 0.2, 1);
+      this.camKick(V3(wave === 0 ? 1 : -1, 0, 0), 0.04 * TUNE.shake);
+      await waitReal(0.16);
+      if (aborted()) { restoreGrade(); return false; }
+    }
+
+    // Phase 4: Simultaneous 3D voxel ice-crystal block explosions across ALL pinned targets!
+    await waitReal(0.12);
+    if (aborted()) { restoreGrade(); return false; }
+    cue('iceShatter', 1.2); cue('ultSlash', 0.95);
+    this.flashScreen(0.26, 0xd8fbff); this.splitScreen(0.75); this.camPunch(0.08); shake(0.55 * TUNE.shake);
+    for (const f of targets) {
+      if (f.st === 'dead') continue;
+      const cp = f.a.chest();
+      for (let k = 0; k < 16; k++) {
+        addBlock(cp.clone(), { size: k % 3 === 0 ? 0.24 : 0.16, v: V3((Math.random() - 0.5) * 6.4, 2.0 + Math.random() * 3.8, (Math.random() - 0.5) * 6.4), col: k % 3 === 0 ? 0xffffff : k % 3 === 1 ? 0x5ee0ff : 0x2898dc, bright: 2.3, life: 0.72, shrink: 0.3, drag: 1.8, grav: 5.5 });
+      }
+      this.voxSquareRing(f.pos, 1.3, 0x6ae8ff, 0xffffff, 0.62, 0.16, 0.20, 2.8);
+      popPix('霜爆', f.a.head().add(V3(0, 0.62, 0)), { tier: 'highlight', slash: 'frost', color: '#e4fcff', accent: '#6cb8d4', life: 1.05 });
+      const tot = budgets.get(f) ?? TUNE.ultDmg;
+      const fin = Math.max(1, Math.round(tot * 0.52));
+      this.hitFoe(f, fin, center.clone(), { knock: 1.4, heavy: true, kind: 'ult', stagger: isBoss(f) ? 0.8 : 2.0 });
+      if ((f.st as string) !== 'dead') { interruptFoe(f, isBoss(f) ? 0.9 : 1.8); f.a.tint(0x74e8ff, 0.9); }
+    }
+    hitstop(0.18); slowmo(0.65, 0.24); this.platform.vibrate('heavy');
+    await waitReal(0.28);
+    anim(0.55, k => frostGrade(1 - k), restoreGrade, { real: true });
+    return true;
+  }
+
+  /** 无锋断刃专属大招「听声 · 一念斩」: 100% 纯体素像素风 — 黑白水墨凝滞 + 像素方格心眼赤金声纹 + 全屏单段红金体素一字居合 */
+  private async ultBlunt(
+    h: Hero,
+    G0: { vig: number; desat: number; exp: number; cinemaInk: number; gain: THREE.Color },
+    restoreGrade: () => void,
+    aborted: () => boolean,
+    budgetOf: (f: Foe, mul?: number) => number,
+  ): Promise<boolean> {
+    const targets = this.foes
+      .filter(f => f.st !== 'dead' && f.pos.distanceTo(h.pos) < 13.5)
+      .sort((a, b) => (isBoss(b) ? 2 : b.elite ? 1 : 0) - (isBoss(a) ? 2 : a.elite ? 1 : 0) || a.pos.distanceTo(h.pos) - b.pos.distanceTo(h.pos))
+      .slice(0, 4);
+    if (targets.length) {
+      const d = targets[0].pos.clone().sub(h.pos).setY(0);
+      if (d.lengthSq() > 1e-4) h.a.yaw = Math.atan2(d.x, d.z);
+    }
+    const kurosawa = (k: number) => {
+      GRADE.cinemaInk = Math.max(G0.cinemaInk, k);
+      GRADE.vig = G0.vig + 0.42 * k;
+      GRADE.exposure = G0.exp * (1 + 0.08 * k);
+      this.ultCamK = k;
+    };
+    for (const f of this.foes) if (f.st !== 'dead' && f.pos.distanceTo(h.pos) < 14) interruptFoe(f, isBoss(f) ? 1.2 : 3.2);
+
+    // Phase 1: Stark Kurosawa monochrome freeze + dramatic low push-in + stepped pixel-diamond crimson-gold heart-eye reticles!
+    audio.stillness(2.2); cue('timeSlow', 1); cue('breath', 1.0);
+    h.a.play(new Action('rel', 0.95, 0.04));
+    anim(0.18, k => kurosawa(k), undefined, { real: true });
+    await waitReal(0.18);
+    if (aborted()) { restoreGrade(); return false; }
+
+    for (const f of targets) {
+      const ch = f.a.chest().add(V3(0, 0.05, 0.38));
+      // Concentric stepped pixel-diamond crimson-gold heart-eye mark directly in front of each foe's chest (zero soft circular aura!)
+      addBlock(ch, { size: 0.22, col: 0xffe068, bright: 3.0, life: 0.88, shrink: 0.1, drag: 9, grav: 0 });
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        addBlock(ch.clone().add(V3(dx * 0.26, dy * 0.26, 0)), { size: 0.14, col: 0xff281c, bright: 2.8, life: 0.88, shrink: 0.1, drag: 9, grav: 0 });
+        addBlock(ch.clone().add(V3(dx * 0.52, dy * 0.52, 0)), { size: 0.12, col: 0xffc850, bright: 2.6, life: 0.84, shrink: 0.12, drag: 9, grav: 0 });
+      }
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        addBlock(ch.clone().add(V3(dx * 0.34, dy * 0.34, 0)), { size: 0.12, col: 0xff281c, bright: 2.8, life: 0.84, shrink: 0.12, drag: 9, grav: 0 });
+      }
+      this.voxSquareRing(f.pos, 0.95, 0xff281c, 0xffd258, 0.82, 0.14, 0.16, 0.2);
+    }
+    cue('bladeRing', 0.72, 1.38);
+    await waitReal(0.32);
+    if (aborted()) { restoreGrade(); return false; }
+
+    // Phase 2: SINGLE razor-sharp pixel-crisp screen-wide crimson-gold horizontal blade flash + cubic crimson blood voxels!
+    const focus = targets.length ? h.pos.clone().lerp(targets[0].pos, 0.45) : h.pos.clone();
+    const cutY = 1.08;
+    const horiz = V3(1, 0, 0);
+    slashArc.line({ a: V3(focus.x - 16, 0, focus.z), b: V3(focus.x + 16, 0, focus.z), width: 0.78, y: cutY, palette: 'blunt_flash', sweep: 0.010, fade: 0.95 });
+    slashArc.line({ a: V3(focus.x - 16, 0, focus.z), b: V3(focus.x + 16, 0, focus.z), width: 0.22, y: cutY + 0.03, palette: 'iai', sweep: 0.008, fade: 0.88 });
+    this.voxLine(V3(focus.x - 12, cutY, focus.z), V3(focus.x + 12, cutY, focus.z), 0xff241a, 0xfff4b8, 0.18, 0.85, 0.14);
+
+    // Highest single-hit multiplier of all 4 blades (1.28x boss/single-target execution feel)
+    for (const f of targets) {
+      if (f.st === 'dead') continue;
+      const tot = budgetOf(f, 1.28);
+      slashArc.line({ a: V3(f.pos.x - 8, 0, f.pos.z), b: V3(f.pos.x + 8, 0, f.pos.z), width: 0.40, y: cutY, palette: 'blunt_flash', sweep: 0.01, fade: 0.78 });
+      blood.spray(f.a.chest(), horiz, 44, 1.85);
+      blood.spray(f.a.chest(), horiz.clone().multiplyScalar(-1), 28, 1.45);
+      // Crisp cubic vermilion blood voxels bursting starkly against black-and-white monochrome
+      for (let b = 0; b < 14; b++) {
+        addBlock(f.a.chest(), { size: b % 3 === 0 ? 0.20 : 0.13, v: V3((Math.random() - 0.5) * 7.5, 1.2 + Math.random() * 2.8, (Math.random() - 0.5) * 4.5), col: b % 4 === 0 ? 0xff4832 : 0xc81614, bright: 2.0, life: 0.78, shrink: 0.22, drag: 1.6, grav: 7.5 });
+      }
+      this.hitFoe(f, tot, h.pos.clone(), { knock: 2.0, heavy: true, kind: 'ult', poiseMul: 2.8 });
+      popPix('斩', f.a.head().add(V3(0.68, 0.62, 0)), { tier: 'highlight', seal: true, color: '#fff6e8', accent: '#ba221a', life: 1.35 });
+    }
+    hitstop(0.24); slowmo(0.55, 0.32); shake(0.9 * TUNE.shake); this.camPunch(0.11);
+    this.flashScreen(0.26, 0xffdfd2); this.splitScreen(1.0);
+    cue('ultSlash', 1.3); cue('hitIai', 1.15, 1); cue('gore', 0.85); this.platform.vibrate('heavy');
+    await waitReal(0.42);
+    anim(0.58, k => kurosawa(1 - k), restoreGrade, { real: true });
+    return true;
   }
   /** a batted arrow strikes a foe */
   private arrowHit(f: Foe, a: Arrow) {
@@ -8553,15 +8920,16 @@ export class ActShow {
     this.syncMarks(); this.syncHeroMods(); this.settleDoors();
     this.feed.push('boon', () => msg`秘传 · ${b.name}`, 0, 'boon:' + b.id);
     const afterC = archCounts(this.perks);
-    const active: Array<{ name: string; count: number; col: string }> = [];
+    const active: Array<{ id: Archetype; name: string; count: number; col: string }> = [];
     for (const a of ['blood', 'poise', 'shadow', 'gale'] as Archetype[]) {
       const n = afterC[a], ai = ARCH_INFO[a];
-      if (n >= 2) active.push({ name: ai.name, count: n, col: ai.col });
+      if (n >= 1) active.push({ id: a, name: ai.name, count: n, col: ai.col });
       if ((n === 2 || n === 3) && before[a] < n) {
         this.banner.show(msg`流派成势 · ${ai.name}`, n === 2 ? ai.b2 : ai.b3, 2.2, ai.col, 'toast', n >= 3 ? '叁' : '贰');
         cue('relic', 0.9);
       }
     }
+    active.sort((a, b) => b.count - a.count);
     this.hud.synergies = active;
   }
   /** Find a clean open-floor spot near an exit gate so runBoard never clips into flanking # stalls/walls or foreground roofs */
@@ -9609,6 +9977,7 @@ export class ActShow {
   private menuCamTarget: 'none' | 'forge' | 'altar' | 'hearth' = 'none';
   private menuCamKind: 'none' | 'forge' | 'altar' | 'hearth' | 'horizon' | 'pauseHero' = 'none';
   private menuCamK = 0;
+  private ultCamK = 0;
   private pauseSavedYaw: number | null = null;
   private wasHidingFieldActors = false;
   private camPose() {
@@ -9631,6 +10000,16 @@ export class ActShow {
     }
     // (11-19 用户：「镜头要拉近一下」: a lesson pulls the camera in on her, eased in and back out)
     if (this.tutCam > 0.001 && this.hero) { const hp = this.hero.pos, d = V3(hp.x - this.cam.x, 0, hp.z - this.cam.z).multiplyScalar(this.tutCam); base.add(d); look.add(d).setY(look.y + 0.4 * this.tutCam); }
+    // act-214: Kurosawa dramatic low push-in during 无锋断刃「听声 · 一念斩」monochrome freeze (clears waist-high props)
+    if (this.ultCamK > 0.001 && this.hero) {
+      const e = this.ultCamK * this.ultCamK * (3 - 2 * this.ultCamK);
+      const hp = this.hero.pos;
+      const uBase = V3(hp.x, 5.45, hp.z + 8.6);
+      const uLook = V3(hp.x, 1.25, hp.z - 0.8);
+      base.lerp(uBase, e);
+      look.lerp(uLook, e);
+      fov = fov + (34 - fov) * e;
+    }
     // act-199: Low-angle eye-level console backdrop camera (`v3_01..06` — roaring kiln arch, candlelit herb lean-to, rainy village eaves & lanterns!)
     if (this.menuCamK > 0.001 && this.menuCamKind !== 'none') {
       const mk = this.menuCamK;
@@ -10428,7 +10807,7 @@ export class ActShow {
             const pt = worldToUi(V3(b.x, b.baseY + 2.45, b.z));
             if (onScreen(pt)) {
               this.worldPlates.setTag('pz.bell.ok.' + idx, {
-                text: '✓', color: '#c4ffd6', accent: '#4ec680',
+                text: '◆', color: '#ffe492', accent: '#c89a42',
                 x: pt.x, y: pt.y, minY: minPlateY, visible: true,
               });
             }
@@ -10572,6 +10951,11 @@ export class ActShow {
         a === 'shadow' ? '飞镖定身' :
         '疾闪凌空'
       );
+      const doorSafe = uiSafeInsets(this.L.w, this.L.h);
+      const fkDoor = Math.max(0.66, 0.88 * this.hud.k);
+      // Strict top-left HUD exclusion zone so exit signposts NEVER overlap portrait / HP bar / ingots!
+      const hudClearX = Math.round(Math.max(48 * this.hud.k, 38) + doorSafe.left + 328 * fkDoor);
+      const doorTags: Array<{ idx: number; title: string; sub: string; ico: MiniIcon; acc: string; x: number; y: number }> = [];
       this.doors.forEach((d, i) => {
         d.lift = Math.min(1, d.lift + dt * 2.2); d.g.position.y = -2.4 * (1 - d.lift) ** 2;
         const plan = this.nextRooms[i];
@@ -10581,55 +10965,70 @@ export class ActShow {
           const archKey = rw?.k === 'boon' ? rw.arch : undefined;
           const arch = archKey ? ARCH_INFO[archKey] : null;
           const ap = archKey ? archPlain(archKey) : '';
-          // Top line keeps wuxia flavor; bottom line explains in natural player-facing copy what awaits ahead!
           let title = info.name;
           let sub = '';
           let ico: MiniIcon = 'door';
-          let acc = '#b89460';
+          let acc = '#d6a856';
           if (plan.type === 'boss') {
-            title = '关底首领'; sub = '败此强敌，即可步入下一章'; ico = 'boss'; acc = '#e83c30';
+            title = '关底首领'; sub = '败此强敌 · 步入下一章'; ico = 'boss'; acc = '#e84838';
           } else if (plan.type === 'elite') {
             title = arch ? msg`死士 · ${arch.name}珍绝` : '死士 · 珍绝秘传';
-            sub = ap ? msg`强敌拦路 · 胜后必得高阶${ap}秘传` : '强敌拦路 · 胜后必得高阶秘传';
-            ico = archKey ?? 'scroll'; acc = arch ? arch.col : '#e84838';
-            if (rw?.k === 'meta') { title = msg`死士 · 残铁+${rw.iron} 药引+${rw.herb}`; sub = '强敌拦路 · 胜后重赏残铁与药引'; ico = 'meta'; acc = '#c8a8ff'; }
-            else if (rw?.k === 'coins') { title = msg`死士 · 铜钱 +${rw.n}`; sub = '强敌拦路 · 胜后得重金，可向行商采买'; ico = 'coin'; acc = '#ffd258'; }
+            sub = ap ? msg`强敌拦路 · 必得高阶${ap}秘传` : '强敌拦路 · 必得高阶秘传';
+            ico = archKey ?? 'scroll'; acc = arch ? arch.col : '#e85840';
+            if (rw?.k === 'meta') { title = msg`死士 · 残铁+${rw.iron} 药引+${rw.herb}`; sub = '强敌拦路 · 重赏残铁药引'; ico = 'meta'; acc = '#c8a8ff'; }
+            else if (rw?.k === 'coins') { title = msg`死士 · 铜钱 +${rw.n}`; sub = '强敌拦路 · 胜后得重金'; ico = 'coin'; acc = '#ffd258'; }
           } else if (plan.type === 'event') {
-            title = info.name; sub = '过此试炼，得一桩常驻加护'; ico = 'star'; acc = '#f0bc48';
+            title = info.name; sub = '过此试炼 · 得常驻加护'; ico = 'star'; acc = '#f0bc48';
           } else if (plan.type === 'boon') {
             const isUp = this.scrollGives(plan.region ?? this.region) === 'up';
             title = isUp ? '遗卷 · 秘传升阶' : '稀世遗卷';
-            sub = isUp ? '此间无战 · 免费精进一门已得秘传' : '此间无战 · 免费研读一门高阶秘传';
-            ico = 'scroll'; acc = '#58d8a8';
+            sub = isUp ? '无战 · 精进已得秘传' : '无战 · 研读高阶秘传';
+            ico = 'scroll'; acc = '#64d8ac';
           } else if (plan.type === 'shop') {
-            title = '行商'; sub = '此间无战 · 花铜钱买秘传、砺刃或疗伤'; ico = 'coin'; acc = '#f0b848';
+            title = '行商'; sub = '无战 · 铜钱买秘传或疗伤'; ico = 'coin'; acc = '#f0b848';
           } else if (plan.type === 'rest') {
-            title = '歇脚'; sub = '篝火小憩 · 择一而行：疗伤、护锋或砺刃'; ico = 'fire'; acc = '#ff9848';
+            title = '歇脚'; sub = '篝火小憩 · 疗伤或砺刃'; ico = 'fire'; acc = '#ff9848';
           } else if (rw?.k === 'boon') {
             title = arch ? msg`${arch.name}秘传` : '流派秘传';
-            sub = ap ? msg`清场后习得${ap}秘传` : '清场后习得一门流派秘传';
+            sub = ap ? msg`清场得${ap}秘传` : '清场得流派秘传';
             ico = archKey ?? 'scroll'; acc = arch ? arch.col : '#ffd27a';
           } else if (rw?.k === 'coins') {
-            title = msg`铜钱 +${rw.n}`; sub = '清场后得铜钱，留待行商采买'; ico = 'coin'; acc = '#ffd258';
+            title = msg`铜钱 +${rw.n}`; sub = '清场得铜钱 · 行商采买'; ico = 'coin'; acc = '#ffd258';
           } else if (rw?.k === 'maxHp') {
-            title = msg`气血上限 +${rw.n}`; sub = '清场后长增本趟气血上限并疗伤'; ico = 'heal'; acc = '#78f09c';
+            title = msg`气血上限 +${rw.n}`; sub = '清场长增气血并疗伤'; ico = 'heal'; acc = '#72e298';
           } else if (rw?.k === 'meta') {
-            title = msg`残铁+${rw.iron} 药引+${rw.herb}`; sub = '清场后得残铁药引，归窑锻刀参悟'; ico = 'meta'; acc = '#c8a8ff';
+            title = msg`残铁+${rw.iron} 药引+${rw.herb}`; sub = '清场得残铁药引'; ico = 'meta'; acc = '#c8a8ff';
           } else if (rw?.k === 'heal') {
-            title = '回气疗伤'; sub = '清场后回复两成气血'; ico = 'heal'; acc = '#68e498';
+            title = '回气疗伤'; sub = '清场回两成气血'; ico = 'heal'; acc = '#68e498';
           } else if (rw?.k === 'manual') {
-            title = '武器刀谱'; sub = '清场后习得一式佩刀新招'; ico = 'blade'; acc = '#ffe488';
+            title = '武器刀谱'; sub = '清场习得佩刀新招'; ico = 'blade'; acc = '#ffe488';
           }
           const pt = worldToUi(V3(d.g.position.x, d.g.position.y + 4.35, d.g.position.z));
-          this.worldPlates.setTag('door.' + i, {
-            text: title, sub, icon: ico, emblem: true, color: '#fff6da', accent: acc,
-            x: pt.x, y: pt.y, minY: minPlateY, visible: pt.z < 1,
-          });
+          if (pt.z < 1) {
+            // Keep compact title-only on tight mobile viewports so two frameless sumi exit washes breathe cleanly across top-center!
+            const showSub = this.L.w >= 960;
+            doorTags.push({ idx: i, title, sub: showSub ? sub : '', ico, acc, x: pt.x, y: pt.y });
+          }
         }
         if (this.phase !== 'doors') return;
         const p = h.pos, l = d.ex.lane, bk = d.ex.dir[1] < 0, out = bk ? p.z < PLAY.z0 - 1.2 : d.ex.dir[0] < 0 ? p.x < PLAY.x0 - 1.2 : p.x > PLAY.x1 + 1.2;
         if (this.gates?.onGlow(p, d.ex.id) || (out && p.x > l.x0 - 0.4 && p.x < l.x1 + 0.4 && p.z > l.z0 - (bk ? 6 : 0.4) && p.z < l.z1 + 0.4)) this.leave(i);
       });
+      if (doorTags.length) {
+        doorTags.sort((a, b) => a.x - b.x);
+        const topHudBottom = Math.max(44, 54 * this.hud.k) + doorSafe.top * 0.65 + 112 * fkDoor;
+        let prevRight = 0;
+        for (const dtg of doorTags) {
+          const inTopBand = dtg.y < topHudBottom + 36;
+          const reqMinX = Math.max(inTopBand ? hudClearX : 0, prevRight > 0 ? prevRight + 10 : 0);
+          this.worldPlates.setTag('door.' + dtg.idx, {
+            text: dtg.title, sub: dtg.sub || undefined, icon: dtg.ico, emblem: true, frameless: true,
+            color: '#fff6da', accent: dtg.acc, x: dtg.x, y: dtg.y, minX: reqMinX, minY: minPlateY, visible: true,
+          });
+          const rect = this.worldPlates.getRect('door.' + dtg.idx);
+          if (rect) prevRight = Math.max(prevRight, rect.x + rect.w);
+        }
+      }
     }
     // the camera: follows the hero with a little lead, held inside the room
     // the lead follows the run, capped at running speed (a dash or a knock-back no longer throws the view forward)
@@ -10704,6 +11103,8 @@ export class ActShow {
     const B = this.hud.btns; void B;
     // the dart button shows no cool-down (a third of a second would only flicker)
     // the dart button: dark and sinking while the three reload; the lamps show the darts left
+    this.hud.showMeta = this.phase === 'yard';
+    this.hud.ultLabel = weaponDef(h.weaponId).ult.name;
     this.hud.setCooldowns({ attack: 0, jump: 0, ult: 0, dash: Math.max(0, h.dashCd / TUNE.dashCd), special: h.dartReload > 0 ? h.dartReload / TUNE.dartReload : 0 });
     this.hud.setPips('special', h.dartAmmo, TUNE.dartCharges);
     // 11-17 气: the yard (试剑坪) fills it back by itself (practise 破势 without building it first)
@@ -10711,7 +11112,23 @@ export class ActShow {
     this.hud.setQi(h.qi, Hero.QI_MAX, h.st === 'charge');
     this.syncHeroHat();
     this.fullAuraStep(rdt, h);
-    if (h.qiDenied) { h.qiDenied = false; this.hud.denyAttack(); }
+    if (h.qiDenied) {
+      h.qiDenied = false;
+      this.hud.denyAttack();
+      popPix('气竭', h.a.chest().add(V3(0.58, 0.16, 0)), { tier: 'warn', color: '#ffe6dc', accent: '#c8342a', life: 0.80 });
+      cue('drySheathe', 0.85);
+    }
+    if (h.dartDenied) {
+      h.dartDenied = false;
+      this.hud.denyDart();
+      popPix('空匣', h.a.chest().add(V3(0.58, 0.30, 0)), { tier: 'warn', color: '#ffe6dc', accent: '#c8342a', life: 0.80 });
+      cue('emptyQuiver', 0.85);
+    }
+    if (h.dartReloaded) {
+      h.dartReloaded = false;
+      this.hud.btnKick('special', 0.65, 0xffe498);
+      cue('bladeRing', 0.26, 1.55);
+    }
     // Cinema-grade edge-hugging arterial crimson low-HP heartbeat vignette (GRADE.bloodVig)
     const hpFrac = h.hp / Math.max(1, h.maxHp);
     const lowFight = this.phase === 'fight' && h.alive && hpFrac <= 0.35 && !this.cards.on && !this.pause.on;
@@ -10847,7 +11264,7 @@ export class ActShow {
   pauseGame() {
     if (!this.canPause() || this.botOn) return;
     this.pauseHud = this.hud.on; this.hud.on = false; this.hud.update(0, this.inp, []); this.aimLine.visible = false;
-    this.banner.hide(); this.hideHideoutLabels(); this.hideWorldPlates();
+    this.banner.hide(); this.hideHideoutLabels(); this.hideWorldPlates(); setPopsVisible(false);
     this.pause.open('main');
   }
   /** act-146 / act-199: one-key [Tab] / [View] opens the 刀客 panel (even while peeking from an active 遗卷刀谱 / 流派秘传 pick!) */
@@ -10856,11 +11273,12 @@ export class ActShow {
     if ((!this.canPause() && !overPick) || this.botOn) return;
     if (overPick) this.cards.setHidden(true);
     this.pauseHud = this.hud.on; this.hud.on = false; this.hud.update(0, this.inp, []); this.aimLine.visible = false;
-    this.banner.hide(); this.hideHideoutLabels(); this.hideWorldPlates();
+    this.banner.hide(); this.hideHideoutLabels(); this.hideWorldPlates(); setPopsVisible(false);
     this.pause.open('build', { quickClose: true });
   }
   private unpaused() {
     this.cards.setHidden(false);
+    setPopsVisible(true);
     if (this.pauseSavedYaw != null && this.hero) {
       this.hero.a.root.rotation.y = this.pauseSavedYaw;
       this.pauseSavedYaw = null;

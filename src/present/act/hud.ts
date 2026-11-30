@@ -147,11 +147,11 @@ export class ActHud {
   /** the hero's floor position (show sets it every frame; the off-screen markers read their distance from it) */
   heroAt = new THREE.Vector3();
   get bossOn() { return !!this.boss && this.on; }
-  /** copper coins + meta currencies (iron / herb) shown together under the portrait */
-  coins = 0; iron = 0; herb = 0; private coinIcon: THREE.Group | null = null; /** act-29: the shown count runs up to the real one; the coin hops on each step */ private coinShown = 0; private coinHop = 0;
+  /** copper coins + optional meta currencies (iron / herb shown only in hideout, coins-only in battle HUD) */
+  coins = 0; iron = 0; herb = 0; showMeta = false; ultLabel = '不见刀'; private coinIcon: THREE.Group | null = null; /** act-29: the shown count runs up to the real one; the coin hops on each step */ private coinShown = 0; private coinHop = 0;
   /** act-118: live combo variety readout & active archetype synergy pills */
   combo = { hits: 0, bonus: 0, frac: 0 };
-  synergies: Array<{ name: string; count: number; col: string }> = [];
+  synergies: Array<{ id?: 'blood' | 'poise' | 'shadow' | 'gale'; name: string; count: number; col: string }> = [];
   /** act-146: clean readable learned-moves & boons build summary (replaces cluttered orbiting dots around buttons) */
   buildInfo: { manuals: string[]; boonCount: number } = { manuals: [], boonCount: 0 };
   onOpenOwned: (() => void) | null = null;
@@ -251,24 +251,26 @@ export class ActHud {
     this.feedAt = { x: Math.max(20, 48 * k - 16 * fk) + safe.left, y: Math.max(44, 54 * k) + topOff + 106 * fk };
     const touch = isTouchLayout();
     this.layoutTouch = touch;
-    // act-188 / act-201: keep mobile touch thumb-arc comfortably sized while clearing notch / home-indicator / curved edges!
-    const tk = touch ? Math.max(0.72, Math.min(k * 1.12, H / 490)) : k;
-    const rInset = safe.right * 0.72, bInset = safe.bottom * 0.40;
-    this.stickHome = { x: 146 * tk + safe.left * 0.68, y: H - 122 * tk - bInset }; this.stickSize = 180 * tk;
+    // act-188 / act-201 / act-214: cleanly spaced mobile thumb-arc with zero rim-riding labels, zero bottom-edge clipping, and upper-left Qi pips clear of thumb!
+    const tk = touch ? Math.max(0.68, Math.min(k * 1.04, H / 515)) : k;
+    const rInset = safe.right * 0.72, bInset = safe.bottom * 0.42;
+    this.stickHome = { x: 142 * tk + safe.left * 0.68, y: H - 118 * tk - bInset }; this.stickSize = 174 * tk;
     const b = this.btns;
     if (touch) {
-      // Mobile touch mode: bottom-right thumb arc round the big cut button + QTE-only ult pop-in + bottom-left virtual joystick
-      if (b.attack instanceof IronBtn) { b.attack.badgeSide = 1; b.attack.pipArc = [1.25, 0.38]; b.attack.pipR = 0.6; }
-      b.attack.size = 160 * tk; b.dash.size = 108 * tk; b.special.size = 108 * tk; b.jump.size = 108 * tk;
-      b.attack.x = W - 140 * tk - rInset; b.attack.y = H - 120 * tk - bInset;
-      b.dash.x = W - 284 * tk - rInset; b.dash.y = H - 82 * tk - bInset;
-      b.jump.x = W - 274 * tk - rInset; b.jump.y = H - 214 * tk - bInset;
-      b.special.x = W - 140 * tk - rInset; b.special.y = H - 268 * tk - bInset;
-      b.ult.size = 140 * tk; b.ult.x = W - 242 * tk - rInset; b.ult.y = H - 222 * tk - bInset;
+      // Mobile touch mode: Qi pips on UPPER-LEFT outer rim of Attack (clear of right thumb & nestled between Jump and Dart)
+      if (b.attack instanceof IronBtn) { b.attack.badgeSide = 1; b.attack.pipArc = [-0.94, 0.36]; b.attack.pipR = 0.62; }
+      if (b.special instanceof IronBtn) { b.special.pipArc = [0.58, 0.34]; b.special.pipR = 0.62; }
+      b.attack.size = 146 * tk; b.dash.size = 100 * tk; b.special.size = 100 * tk; b.jump.size = 100 * tk;
+      b.attack.x = W - 126 * tk - rInset; b.attack.y = H - 116 * tk - bInset;
+      b.dash.x = W - 282 * tk - rInset; b.dash.y = H - 92 * tk - bInset;
+      b.jump.x = W - 270 * tk - rInset; b.jump.y = H - 240 * tk - bInset;
+      b.special.x = W - 126 * tk - rInset; b.special.y = H - 288 * tk - bInset;
+      b.ult.size = 134 * tk; b.ult.x = W - 234 * tk - rInset; b.ult.y = H - 210 * tk - bInset;
     } else {
       // Console / PC mode: NO virtual joystick, 4-medallion forged-iron horizontal skill dock centered at bottom; 不见刀 pops above ONLY during QTE!
       const cx = safe.left + (W - safe.left - safe.right) * 0.5, dockY = H - 80 * k - bInset, step = 96 * k;
-      if (b.attack instanceof IronBtn) { b.attack.badgeSide = 1; b.attack.pipArc = [0, 0.42]; b.attack.pipR = 0.66; }
+      if (b.attack instanceof IronBtn) { b.attack.badgeSide = 1; b.attack.pipArc = [0, 0.38]; b.attack.pipR = 0.66; }
+      if (b.special instanceof IronBtn) { b.special.pipArc = [0, 0.36]; b.special.pipR = 0.66; }
       b.attack.size = 68 * k; b.dash.size = 58 * k; b.jump.size = 58 * k; b.special.size = 58 * k; b.ult.size = 92 * k;
       b.attack.x = cx - 1.5 * step; b.attack.y = dockY - 3 * k;
       b.dash.x = cx - 0.5 * step; b.dash.y = dockY;
@@ -388,8 +390,10 @@ export class ActHud {
   setPips(n: BtnName, left: number, max: number) { const b = this.btns[n] as { pips?: number; pipMax?: number }; if ('pipMax' in b) { b.pips = left; b.pipMax = max; } }
   /** 11-17 气: the lamps over the cut button (a share fills the next lamp part-way); hold = a bar staked in the stance (its lamp blinks) */
   setQi(qi: number, max: number, hold: boolean) { const b = this.btns.attack as { pips?: number; pipMax?: number; pipHold?: boolean }; if ('pipMax' in b) { b.pips = qi; b.pipMax = max; b.pipHold = hold; } }
-  /** 11-17: the stance refused for want of 气 — the cut button shakes, dull red */
+  /** 11-17 / act-214: the stance refused for want of 气 — the cut button shakes & empty Qi pips flash crimson */
   denyAttack() { (this.btns.attack as { deny?: () => void }).deny?.(); }
+  /** act-214: dart throw refused while quiver is empty — the dart button shakes & empty dart pips flash crimson */
+  denyDart() { (this.btns.special as { deny?: () => void }).deny?.(); }
   private newBar(elite = false): Bar {
     // act-73 反馈 (用户：「我要的是所有血条都符合这个逻辑……垫在后面的我感觉白色效果会更好点」): the lost piece is white on every bar
     // (it was a muted copper, too close to the red to read)
@@ -486,14 +490,12 @@ export class ActHud {
     //   Touch mode: clean action words under the thumb-arc shields + QTE-only ult pop-in + hold-stance cue
     //   Console/PC mode: 4-medallion forged-iron skill dock with crisp pixel keycaps (J/K/空格/L); 不见刀 pops above ONLY during QTE
     const dpr = this.L.dpr || 1;
-    const pk = Math.max(1, Math.round(Math.max(wantTouch ? 16 : 14, (wantTouch ? 17.5 : 15) * this.k) * dpr / PIX_H));
-    const subPk = Math.max(1, Math.round(Math.max(wantTouch ? 12.5 : 11, (wantTouch ? 12.5 : 11.5) * this.k) * dpr / PIX_H));
+    const pk = Math.max(1, Math.round(Math.max(wantTouch ? 15.5 : 14, (wantTouch ? 16.5 : 15) * this.k) * dpr / PIX_H));
     const lh = (PIX_H + 2) * pk / dpr;
-    const subLh = (PIX_H + 2) * subPk / dpr;
     for (const n of Object.keys(this.btns) as BtnName[]) {
       const b = this.btns[n];
       const isTalk = n === 'attack' && b instanceof IronBtn && b.talk;
-      const word = isTalk ? '交谈' : n === 'ult' ? '不见刀' : ACTION_WORD[n];
+      const word = isTalk ? '交谈' : n === 'ult' ? this.ultLabel : ACTION_WORD[n];
       if (!this.on || (n === 'ult' && !this.ultUp)) {
         this.hideBadge(n);
         this.L.text.hide('act.btn.' + n);
@@ -502,14 +504,11 @@ export class ActHud {
       }
       const lblCol = n === 'ult' ? '#ffe892' : '#f4ecd8';
       if (wantTouch) {
-        // Mobile touch thumb-arc: pure action verbs ONLY (zero PC keyboard keys or controller badges on touch HUD!)
-        const y = b.y + b.size * 0.5 + lh * 0.5 + 2 * this.k;
+        // Mobile touch thumb-arc: single crisp verb neatly tucked beneath each shield with zero rim overlap or bottom clipping
+        const y = Math.min(this.H - lh * 0.65 - 6, b.y + b.size * 0.5 + lh * 0.44 + 2 * this.k);
         this.hideBadge(n);
         this.L.text.set('act.btn.' + n, { text: word, x: b.x, y, pix: pk, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
-        if (n === 'attack') {
-          if (!isTalk) this.L.text.set('act.btn.attackSub', { text: '长按藏锋', x: b.x, y: y + lh * 0.55 + subLh * 0.45, pix: subPk, color: '#d8be84', outline: '#140c0a', align: 'center', visible: true });
-          else this.L.text.hide('act.btn.attackSub');
-        }
+        if (n === 'attack') this.L.text.hide('act.btn.attackSub');
       } else {
         const badgeH = n === 'ult' ? Math.max(20, 23 * this.k) : Math.max(17, 20 * this.k);
         const by = b.y + b.size * 0.34;
@@ -528,10 +527,7 @@ export class ActHud {
           ? b.y - b.size * 0.55 - lh * 0.55
           : this.dockGeom.y + this.dockGeom.h * 0.5 + lh * 0.55 + 6 * this.k;
         this.L.text.set('act.btn.' + n, { text: word, x: b.x, y: ly, pix: pk, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
-        if (n === 'attack') {
-          if (!isTalk) this.L.text.set('act.btn.attackSub', { text: '长按藏锋', x: b.x, y: ly + lh * 0.52 + subLh * 0.48, pix: subPk, color: '#d8be84', outline: '#140c0a', align: 'center', visible: true });
-          else this.L.text.hide('act.btn.attackSub');
-        }
+        if (n === 'attack') this.L.text.hide('act.btn.attackSub');
       }
     }
     // No permanent top-right pause button (portrait tap + Esc/Start pause cleanly)
@@ -553,7 +549,7 @@ export class ActHud {
       if (Math.floor(this.coinShown) !== was) this.coinHop = 1; this.coinHop = Math.max(0, this.coinHop - dt * 6); }
     const shown = Math.floor(this.coinShown), hop = Math.sin(this.coinHop * Math.PI);
     if (this.flask instanceof IronHp) {
-      this.flask.coins = shown; this.flask.iron = this.iron; this.flask.herb = this.herb; this.flask.coinHop = this.coinHop;
+      this.flask.coins = shown; this.flask.iron = this.iron; this.flask.herb = this.herb; this.flask.coinHop = this.coinHop; this.flask.showMeta = this.showMeta;
       if (this.coinIcon) this.coinIcon.visible = false; this.L.text.hide('act.coins');
     } else {
       if (!this.coinIcon) {
@@ -581,45 +577,32 @@ export class ActHud {
     }
     const fk = Math.max(0.66, 0.88 * this.k), topBase = Math.max(44, 54 * this.k) + safe.top * 0.65;
     const leftX = Math.max(20, 48 * this.k - 16 * fk) + safe.left;
-    let curY = topBase + 104 * fk;
-    const rowPx = Math.max(15, Math.round(16 * this.k));
+    let curY = topBase + 100 * fk;
     this.L.text.hide('act.syn');
-    if (this.on && this.synergies.length) {
-      const synScale = uiTextScale(this.L.w, this.L.h, 0.80, 2.4);
-      this.hudPlates.setSynergyRow('hud.syn', this.synergies, leftX, curY - 2 * fk, synScale, true);
-      const sr = this.hudPlates.getRect('hud.syn');
-      curY += sr ? sr.h + 6 * fk : 28 * fk;
-    } else {
-      this.hudPlates.hide('hud.syn');
-    }
-    // act-185: ALWAYS-visible forged-iron 「刀客」 plaque under the portrait (opens 3-tab Mini-World)
+    this.hudPlates.hide('hud.syn');
+    // act-214: Unified vertical Build & Schools Card under the coin bar (clickable to open full 刀客总览; zero faint text or awkward side-by-side pills)
     const ms = this.buildInfo.manuals, bc = this.buildInfo.boonCount;
     this.L.text.hide('act.buildM');
     this.L.text.hide('act.buildB');
     if (this.on) {
-      const hasBuild = ms.length > 0 || bc > 0;
       const titleTxt = wantTouch || dev !== 'key' ? '刀客' : '[Tab] 刀客';
-      let subTxt: string | undefined;
-      if (ms.length > 0 && bc > 0) subTxt = `${localize('刀谱')}${ms.length} · ${localize('秘传')}${bc}`;
-      else if (ms.length > 0) subTxt = ms.slice(0, 2).map(m => localize(m)).join(' · ');
-      else if (bc > 0) subTxt = `${localize('秘传')} ${bc}`;
-      this.hudPlates.setTag('hud.skills', {
-        text: titleTxt,
-        sub: subTxt,
-        icon: 'scroll',
+      let sumTxt: string | undefined;
+      if (ms.length > 0 && bc > 0) sumTxt = `${localize('刀谱')}${ms.length} · ${localize('秘传')}${bc}`;
+      else if (ms.length > 0) sumTxt = `${localize('刀谱')} ${ms.length}`;
+      else if (bc > 0) sumTxt = `${localize('秘传')} ${bc}`;
+      this.hudPlates.setBuildPanel('hud.skills', {
+        title: titleTxt,
+        summary: sumTxt,
+        schools: this.synergies,
         x: leftX,
-        y: curY + 8 * fk,
-        align: 'left',
-        scale: wantTouch || this.H < 540 ? 1.02 : 0.9,
-        color: hasBuild ? '#ffe698' : '#f2e4c2',
-        accent: hasBuild ? '#d8a64e' : '#9c7d48',
+        y: curY,
+        scale: wantTouch || this.H < 540 ? 0.88 : 0.88,
         visible: true,
-        order: 47,
       });
       const r = this.hudPlates.getRect('hud.skills');
       if (r) {
         this.buildStripRect = r;
-        curY = r.y + r.h + 8 * fk;
+        curY = r.y + r.h + 10 * fk;
       } else {
         this.buildStripRect = { x: 0, y: 0, w: 0, h: 0 };
       }
@@ -627,8 +610,8 @@ export class ActHud {
       this.hudPlates.hide('hud.skills');
       this.buildStripRect = { x: 0, y: 0, w: 0, h: 0 };
     }
-    void rowPx;
-    this.feedAt.y = Math.max(topBase + 106 * fk, curY + 4 * fk);
+    this.feedAt.x = leftX;
+    this.feedAt.y = Math.max(topBase + 108 * fk, curY + 4 * fk);
     // bars over the foes (the chief: the long bar at the top instead; elites: larger forged-gold framed bar + '精英' tag)
     const live = new Set<number>(), liveElites = new Set<number>();
     const elPk = Math.max(1, Math.round(Math.max(11, 12 * this.k) * dprH / PIX_H));

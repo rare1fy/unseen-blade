@@ -201,8 +201,8 @@ export class IronBtn {
    *  staked (the stance) — the lamp it will take blinks */
   pipArc: [number, number] = [0, 0.32]; pipCol = 0xf0c070; pipGlow = 0x6a4010; pipSize = 0.1; pipR = 0.64; pipHold = false;
   private pipCores: THREE.Mesh[] = []; private pipArcKey = ''; private pipPrev = -1; private pipPopI = -1; private pipPopT = 0; private pipOutI = -1; private pipOutT = 0; private pipGainT = 0; private pipDenyT = 0;
-  /** refused (11-17: a hold for the stance with less than a bar of 气): the shake and dull red of a press that cannot act, and the lamps go dull red */
-  deny() { this.denyT = 0.32; this.pipDenyT = 0.45; }
+  /** refused (11-17: a hold for the stance with less than a bar of 气, or pressing empty darts): the shake and dull red of a press that cannot act, and the empty sockets flash bright crimson */
+  deny() { this.denyT = 0.36; this.pipDenyT = 0.58; }
   private ring: ReturnType<typeof plateRing>; private icon: Model3D | null = null; private linkT = 0; private shadow: THREE.Mesh; private tassel: THREE.Mesh | null = null;
   private pressK = 0; private flashT = 0; private wasReady = true; private tt = 0; private wasFull = false; private lift = 6; private popT = 1;
   /** act-29 (用户：「UI组件的各种状态、动效的切换、特效的提示」): a spring on the button's size (press sinks, release overshoots), a
@@ -295,6 +295,8 @@ export class IronBtn {
       if (v > prev + 1e-4) this.pipGainT = 0.22;                                       // any gain: the filling lamp brightens a moment
       this.pipPrev = v; this.pipPopT = Math.max(0, this.pipPopT - dt); this.pipOutT = Math.max(0, this.pipOutT - dt); this.pipGainT = Math.max(0, this.pipGainT - dt); this.pipDenyT = Math.max(0, this.pipDenyT - dt);
       const holdI = this.pipHold ? full - 1 : -1, lit = new THREE.Color(this.pipCol), glow = new THREE.Color(this.pipGlow);
+      const lowWarn = (this.name === 'attack' && v < 1 - 1e-4) || (this.name === 'special' && v <= 1e-4);
+      const denyPulse = this.pipDenyT > 0 ? 0.5 + 0.5 * Math.sin(this.pipDenyT * 38) : 0;
       this.pipMeshes.forEach((m, i) => {
         const f = Math.max(0, Math.min(1, v - i)), c = this.pipCores[i], mt = c.material as THREE.MeshLambertMaterial, sm = m.material as THREE.MeshLambertMaterial;
         c.visible = f > 0.02 || i === this.pipOutI && this.pipOutT > 0; c.scale.set(1, Math.max(0.05, i === this.pipOutI && this.pipOutT > 0 ? 1 : f), 1);
@@ -302,10 +304,16 @@ export class IronBtn {
         mt.color.copy(lit).multiplyScalar(f >= 1 ? 1 : 0.62); mt.emissive.copy(glow).multiplyScalar(f >= 1 ? 1 : 0.35 + (filling && this.pipGainT > 0 ? this.pipGainT * 2.5 : 0));
         if (i === holdI) { const b = 0.5 + 0.5 * Math.sin(this.tt * 22); mt.emissive.copy(glow).multiplyScalar(0.4 + 1.6 * b); mt.color.copy(lit).lerp(WHITE, 0.35 * b); }
         if (i === this.pipOutI && this.pipOutT > 0) { const k = this.pipOutT / 0.35; mt.color.copy(lit).lerp(WHITE, 0.6 * k); mt.emissive.copy(glow).multiplyScalar(2 * k); c.scale.y = Math.max(0.05, k); }
-        sm.color.setHex(0x1c1d22); if (this.pipDenyT > 0) sm.color.lerp(DENY, Math.min(1, this.pipDenyT * 4) * 0.8);
+        const emptySlot = f < 0.05;
+        sm.color.setHex(emptySlot && lowWarn ? 0x421614 : 0x1c1d22);
+        sm.emissive.setHex(emptySlot && (this.pipDenyT > 0 || lowWarn) ? 0xc82c22 : 0x000000);
+        sm.emissiveIntensity = emptySlot
+          ? (this.pipDenyT > 0 ? 0.65 + 0.55 * denyPulse : lowWarn ? 0.24 + 0.10 * Math.sin(this.tt * 5) : 0)
+          : 0;
+        if (this.pipDenyT > 0) sm.color.lerp(DENY, Math.min(1, this.pipDenyT * 3.2) * 0.92);
         const pop = i === this.pipPopI && this.pipPopT > 0 ? Math.sin((1 - this.pipPopT / 0.32) * Math.PI) * 0.35 : 0;
         if (pop > 0) mt.color.lerp(WHITE, pop);
-        m.scale.setScalar((f >= 1 ? 1 : 0.86) + pop);
+        m.scale.setScalar((f >= 1 ? 1 : emptySlot && this.pipDenyT > 0 ? 0.98 + 0.10 * denyPulse : 0.86) + pop);
       });
     }
     this.pressK += ((this.down ? 1 : 0) - this.pressK) * Math.min(1, dt * 30);
@@ -334,16 +342,23 @@ export class IronBtn {
     const pulse = 0.5 + 0.5 * Math.sin(this.tt * 12), geo = this.ring.plates.geometry;
     for (let i = 0; i < 8; i++) {
       // cool-down: the plates come back one by one like a clock face from the top; charge: they heat up from the bottom
-      const lit = ready || i / 8 < 1 - frac;
+      const prog = 1 - frac;
+      const lit = ready || i / 8 < prog;
       const fromBottom = (4 - Math.abs(i - 4)) / 4, heat = ch > 0 ? Math.max(0, Math.min(1, (ch - (1 - fromBottom) * 0.85) * 3)) : 0;
       const glow = this.now ? 0.9 : hc ? (altKey === 'talk' ? 0.42 : altKey === 'stance' ? heat : 1.12) : this.flashT > 0 ? Math.min(0.5, this.flashT * 1.6) : (this.hot && !link) || full ? 0.45 + 0.4 * pulse : heat;
       this.col.copy(lit ? this.base : this.dark).lerp(this.now ? WHITE : hc ?? this.ember, lit ? glow * 0.8 : 0);
-      // the next plate to come back while cooling: a dim ember edge (you can see where it is)
-      if (!lit && i / 8 < 1 - frac + 1 / 8) this.col.lerp(this.ember, 0.22 + 0.12 * pulse);
+      // act-214: crisp silver-gold clockwise reload sweep on the Dart button (and clear leading ember edge on dash)
+      if (!ready && this.name === 'special') {
+        const leading = !lit && i / 8 < prog + 1 / 8;
+        if (lit) this.col.lerp(RELOAD_GOLD, 0.42);
+        else if (leading) this.col.lerp(WHITE, 0.52 + 0.18 * pulse);
+      } else if (!lit && i / 8 < prog + 1 / 8) {
+        this.col.lerp(this.ember, 0.22 + 0.12 * pulse);
+      }
       // came ready: a run of light round the plates from the top, clockwise
       if (this.sweepT < 1) { const at = this.sweepT * 9 - 0.5, w = Math.max(0, 1 - Math.abs(i - at)); this.col.lerp(WHITE, w * 0.25); }   // (act-34 / 35: 「太闪了」— a faint run of light)
       if (this.kickT > 0) this.col.lerp(this.kickCol, Math.min(1, this.kickT * 4) * 0.5);
-      if (this.denyT > 0) this.col.lerp(DENY, Math.min(1, this.denyT * 4) * 0.6);
+      if (this.denyT > 0) this.col.lerp(DENY, Math.min(1, this.denyT * 3.6) * 0.72);
       paintRange(geo, this.ring.ranges[i * 2], this.col);
     }
     if (this.tassel) this.tassel.rotation.z = Math.sin(this.tt * 2.1) * 0.14 + Math.sin(this.tt * 5.3) * 0.04;
@@ -412,7 +427,7 @@ export class IronBtn {
   }
   dispose() { disposeTree(this.root); disposeTree(this.iconG); if (this.badge) disposeTree(this.badge); for (const m of this.alts.values()) m.dispose(); }
 }
-const WHITE = new THREE.Color(0xfff6e0), DENY = new THREE.Color(0x8a2a20);
+const WHITE = new THREE.Color(0xfff6e0), DENY = new THREE.Color(0xc83226), RELOAD_GOLD = new THREE.Color(0xf0cb76);
 const FACE_COLS = Object.fromEntries(Object.entries({ ...LINK_COLORS, ...STANCE_COLORS, talk: 0xf2e8d6 }).map(([k, col]) => [k, new THREE.Color(col)])) as Record<FaceKey, THREE.Color>;
 
 // ---------------------------------------------------------------- the stick: skinned 3D ring of plates & pommel knob
@@ -509,8 +524,8 @@ export class IronHp {
   private badge = new THREE.Group(); private purse = new THREE.Group(); private tab: THREE.Mesh[] = []; private coin = new THREE.Group();
   private ironG = new THREE.Group(); private herbG = new THREE.Group();
   private coinNum: THREE.Mesh; private ironNum: THREE.Mesh; private herbNum: THREE.Mesh; private coinKey = ''; private tabR = 80;
-  /** the purse's counts (coins + meta iron + meta herb) and coin hop (hud.ts sets these every frame) */
-  coins = 0; iron = 0; herb = 0; coinHop = 0;
+  /** the purse's counts (coins + optional meta iron/herb shown in hideout; combat HUD stays coins-only!) */
+  coins = 0; iron = 0; herb = 0; coinHop = 0; showMeta = false;
   /** the finger / mouse is down on the badge */
   down = false; private sc = 1; private scV = 0; private wasDown = false; private pressK = 0; private medRimMat!: THREE.MeshLambertMaterial; private th: Ui3DTheme;
   constructor(private L: UiLayer, private sparks: UiSparks, skin: SkinId = 'iron') {
@@ -617,7 +632,8 @@ export class IronHp {
     this.medRimMat.emissive.setHex(lowHp ? 0xb81a12 : charged ? 0xf2c872 : 0xffb060);
     this.medRimMat.emissiveIntensity = lowHp ? 0.25 + 0.45 * beat : charged ? 0.26 + 0.22 * chargePulse : 0.18 * this.pressK;
     const shown = Math.max(0, Math.floor(this.coins)), iron = Math.max(0, Math.floor(this.iron)), herb = Math.max(0, Math.floor(this.herb));
-    const hot = this.coinHop > 0, cell = Math.max(2, Math.round(4.2 * this.k * dpr)), ss = 2, key = `${shown}|${iron}|${herb}|${cell}|${hot}`;
+    const hot = this.coinHop > 0, cell = Math.max(2, Math.round(4.2 * this.k * dpr)), ss = 2, metaOn = this.showMeta ? 1 : 0;
+    const key = `${shown}|${metaOn ? iron : -1}|${metaOn ? herb : -1}|${cell}|${hot}|${metaOn}`;
     if (key !== this.coinKey) {
       this.coinKey = key;
       const paint = (mesh: THREE.Mesh, txt: string, col: string) => {
@@ -628,27 +644,31 @@ export class IronHp {
         return w;
       };
       const wC = paint(this.coinNum, `${shown}`, hot ? '#fff2b8' : '#ffd87a');
-      const wI = paint(this.ironNum, `${iron}`, '#f4cc92');
-      const wH = paint(this.herbNum, `${herb}`, '#a2f8be');
-      // lay out coin -> iron -> herb evenly across the unified 3D hanging iron tab aligned with the medallion & HP bar
       const x0 = -38;
       this.coin.position.x = -20;
       this.coinNum.position.x = -5 + wC / 2;
-      const ix = Math.max(30, -5 + wC + 26);
-      this.ironG.position.x = ix;
-      this.ironNum.position.x = ix + 15 + wI / 2;
-      const hx = Math.max(ix + 54, ix + 15 + wI + 26);
-      this.herbG.position.x = hx;
-      this.herbNum.position.x = hx + 15 + wH / 2;
-      const x1 = Math.max(152, hx + 15 + wH + 14);
+      let x1 = Math.max(66, -5 + wC + 16);
+      if (this.showMeta) {
+        const wI = paint(this.ironNum, `${iron}`, '#f4cc92');
+        const wH = paint(this.herbNum, `${herb}`, '#a2f8be');
+        const ix = Math.max(30, -5 + wC + 26);
+        this.ironG.position.x = ix;
+        this.ironNum.position.x = ix + 15 + wI / 2;
+        const hx = Math.max(ix + 54, ix + 15 + wI + 26);
+        this.herbG.position.x = hx;
+        this.herbNum.position.x = hx + 15 + wH / 2;
+        x1 = Math.max(152, hx + 15 + wH + 14);
+      }
       this.tabR = x1 + 16;
       for (const m of this.tab.slice(0, 3)) { m.scale.x = x1 - x0; m.position.x = (x0 + x1) / 2; }
       this.tab[3].position.x = x1 + 3;
     }
     const hop = Math.sin(this.coinHop * Math.PI);
     this.coin.position.y = -65.5 + hop * 3.5; this.coin.scale.setScalar(1 + 0.25 * hop); this.coin.rotation.y = hop * 0.8;
-    this.coinNum.visible = this.ironNum.visible = this.herbNum.visible = this.root.visible;
-    this.ironG.visible = this.herbG.visible = this.root.visible;
+    this.coinNum.visible = this.root.visible;
+    const metaVis = this.root.visible && this.showMeta;
+    this.ironNum.visible = this.herbNum.visible = metaVis;
+    this.ironG.visible = this.herbG.visible = metaVis;
   }
   update(dt: number) {
     const L = this.L, f = Math.max(0, Math.min(1, this.st.hp / Math.max(1, this.st.maxHp))); this.tt += dt;

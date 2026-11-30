@@ -103,7 +103,7 @@ export function stickFace(skin: SkinId, knob: boolean) {
   }
   return tex(a.c);
 }
-export type BannerTier = 'region' | 'boss' | 'clear' | 'toast';
+export type BannerTier = 'region' | 'boss' | 'clear' | 'toast' | 'ult';
 
 export function classifyBanner(rawTitle: string, rawSub: string, rawHold: number, color?: string): BannerTier {
   if (color === '#ff8a6a') return 'boss';
@@ -353,17 +353,19 @@ export function bannerFace(
     : '';
   const dispTitle = tier === 'region' || tier === 'boss'
     ? spaceCjk(locTitle, true)
-    : tier === 'clear'
+    : tier === 'clear' || tier === 'ult'
       ? spaceCjk(locTitle, false)
       : locTitle + enSealSuffix;
 
   const titlePx = tier === 'boss'
     ? (language === 'en' ? 44 : 50)
-    : tier === 'region'
-      ? (language === 'en' ? 40 : 46)
-      : tier === 'clear'
-        ? (language === 'en' ? 30 : 34)
-        : (language === 'en' ? 24 : 28);
+    : tier === 'ult'
+      ? (language === 'en' ? 38 : 44)
+      : tier === 'region'
+        ? (language === 'en' ? 40 : 46)
+        : tier === 'clear'
+          ? (language === 'en' ? 30 : 34)
+          : (language === 'en' ? 24 : 28);
   const subPxBase = tier === 'boss'
     ? (language === 'en' ? 18 : 20)
     : tier === 'region'
@@ -388,22 +390,26 @@ export function bannerFace(
   const sw = subLines.length ? Math.ceil(Math.max(...subLines.map(l => mSub(l, subPx)))) : 0;
   const subLineH = Math.ceil(subPx * 1.40);
 
-  const toastZhSeal = tier === 'toast' && !!seal && language === 'zh';
-  const sealExtra = toastZhSeal ? 44 : 0;
+  const toastZhSeal = (tier === 'toast' || tier === 'ult') && !!seal && language === 'zh';
+  const sealExtra = toastZhSeal ? (tier === 'ult' ? 46 : 44) : 0;
   const W = tier === 'boss'
     ? Math.max(760, Math.max(tw + 250, sw + 230))
-    : tier === 'region'
-      ? Math.max(600, Math.max(tw + 240, sw + 210))
-      : tier === 'clear'
-        ? Math.max(440, Math.max(tw + 200, sw + 180))
-        : Math.max(460, Math.max(tw + sealExtra + 210, sw + 160));
+    : tier === 'ult'
+      ? Math.max(540, Math.max(tw + sealExtra + 220, sw + 180))
+      : tier === 'region'
+        ? Math.max(600, Math.max(tw + 240, sw + 210))
+        : tier === 'clear'
+          ? Math.max(440, Math.max(tw + 200, sw + 180))
+          : Math.max(460, Math.max(tw + sealExtra + 210, sw + 160));
   const H = tier === 'boss'
     ? (subLines.length ? 184 + (subLines.length - 1) * subLineH : 154)
-    : tier === 'region'
-      ? (subLines.length ? 168 + (subLines.length - 1) * subLineH : 134)
-      : tier === 'clear'
-        ? (subLines.length ? 108 + (subLines.length - 1) * subLineH : 78)
-        : (subLines.length ? 92 + (subLines.length - 1) * subLineH : 62);
+    : tier === 'ult'
+      ? 104
+      : tier === 'region'
+        ? (subLines.length ? 168 + (subLines.length - 1) * subLineH : 134)
+        : tier === 'clear'
+          ? (subLines.length ? 108 + (subLines.length - 1) * subLineH : 78)
+          : (subLines.length ? 92 + (subLines.length - 1) * subLineH : 62);
 
   const sd = Math.max(1.5, Math.min(3, dpr));
   const cw = Math.max(32, Math.round(W * sd)), ch = Math.max(24, Math.round(H * sd));
@@ -639,6 +645,35 @@ export function bannerFace(
       subLines.forEach((line, idx) => {
         drawBannerText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#f2e6cf', 'center', sd * 0.85, false);
       });
+    }
+  } else if (tier === 'ult') {
+    // act-214: Dramatic top-center ultimate calligraphic title + vertical 2-char vermilion chop ([惊雷] / [霜鳞] / [无锋] / [寒山])
+    drawFeatheredInkPlateau(g, cw * 0.04, cw * 0.96, ch * 0.08, ch * 0.92, 0.24, 0.20, 0.20, '5, 5, 10', 0.92);
+    const tPx = Math.round(titlePx * sd);
+    const tY = Math.round((ch - tPx) * 0.5 - 2 * sd);
+    const titleW = Math.ceil(measureBannerW(dispTitle, tPx, true));
+    const chars = seal ? [...seal] : [];
+    const showSeal = language === 'zh' && chars.length > 0;
+    const sealW = showSeal ? Math.round(24 * sd) : 0;
+    const sealH = showSeal ? Math.round((chars.length > 1 ? 44 : 26) * sd) : 0;
+    const sealGap = showSeal ? Math.round(12 * sd) : 0;
+    const groupW = titleW + (showSeal ? sealGap + sealW : 0);
+    const mainCol = ensureBrightBannerCol(titleCol, '#ffe9a8');
+    const slashY = Math.round(ch * 0.54);
+    const sg = g.createLinearGradient(cw * 0.08, 0, cw * 0.92, 0);
+    sg.addColorStop(0, 'rgba(255, 224, 148, 0)');
+    sg.addColorStop(0.24, 'rgba(246, 206, 122, 0.72)');
+    sg.addColorStop(0.50, 'rgba(255, 248, 224, 0.92)');
+    sg.addColorStop(0.76, 'rgba(246, 206, 122, 0.72)');
+    sg.addColorStop(1, 'rgba(255, 224, 148, 0)');
+    g.fillStyle = sg;
+    g.fillRect(cw * 0.08, slashY + Math.round(18 * sd), cw * 0.84, Math.max(2, Math.round(1.6 * sd)));
+    if (showSeal) {
+      const startX = Math.round(cx - groupW * 0.5);
+      drawBannerText(g, dispTitle, startX, tY, tPx, mainCol, 'left', sd, true);
+      drawVermilionSeal(g, startX + titleW + sealGap, Math.round(tY + (tPx - sealH) * 0.5 + 2 * sd), sealW, sealH, chars, sd);
+    } else {
+      drawBannerText(g, dispTitle, cx, tY, tPx, mainCol, 'center', sd, true);
     }
   } else {
     // `toast`: 93% solid-plateau feathered sumi-ink plaque + bright antique-gold `◇` wing hairlines (`第X波` / `流派成势` / `秘藏入手`)

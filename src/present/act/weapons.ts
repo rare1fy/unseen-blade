@@ -37,6 +37,7 @@ export interface WeaponDef {
   unlockHint: string;
   summary: string;
   special: string;
+  ult: { name: string; seal: string; summary: string };
   forgeCosts: [number, number, number];
   forgeDesc: [string, string, string];
   col: string;
@@ -60,6 +61,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     unlockHint: '初始佩刀',
     summary: '五段连环刀顺滑连贯，攻守兼备',
     special: '藏锋蓄势出箭步斩，迎敌可借势破招',
+    ult: { name: '不见刀', seal: '寒山', summary: '烟身残影穿梭群敌，收刀八段齐爆' },
     forgeCosts: [25, 50, 85],
     forgeDesc: ['末刀自带窄月牙刀光', '破势成功额外回半格气', '全招杀气积攒加快两成'],
     col: '#e8e0d0',
@@ -95,6 +97,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     unlockHint: '斩第一关石雷夺回',
     summary: '三段大开大合重斩，末刀沉稳难断且强击飞',
     special: '藏锋变招「裂阵斩」：原地劈出六米雷裂冲击波破盾',
+    ult: { name: '天雷裂岳', seal: '惊雷', summary: '纵身重劈裂地成渊，三道落雷碎盾破势' },
     forgeCosts: [28, 56, 95],
     forgeDesc: ['重斩击飞撞墙伤害翻倍', '裂阵斩命中额外召天雷轰击', '藏锋蓄力期间减伤四成'],
     col: '#ffd066',
@@ -128,6 +131,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     unlockHint: '斩第二关阎虎夺回',
     summary: '六段疾风快刀攻速极快，每三刀自动钉影针',
     special: '藏锋变招「追霜」：瞬穿引爆沿途所有影针与飞镖',
+    ult: { name: '千霜影杀', seal: '霜鳞', summary: '十二影针成网钉敌，寒影瞬斩齐爆霜晶' },
     forgeCosts: [28, 56, 95],
     forgeDesc: ['飞镖装填速度加快两成半', '引爆影针附带寒气减速', '单次引爆三枚以上立刻刷新冲刺'],
     col: '#88e8ff',
@@ -164,6 +168,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     unlockHint: '斩第三关封寒夺回',
     summary: '两段简练平斩，出刀随时可收刃藏锋',
     special: '破势时机宽裕四成，破势或闪避立得赤金「听声一闪」',
+    ult: { name: '听声 · 一念斩', seal: '无锋', summary: '黑白水墨凝滞一瞬，心眼锁定满倍一字居合' },
     forgeCosts: [30, 60, 100],
     forgeDesc: ['破势成功震慑周身敌兵失衡', '一闪斩杀立续下一次一闪', '不见刀绝技伤害提高两成五'],
     col: '#ff9668',

@@ -25,7 +25,9 @@ export type Cue =
   // act-114 (战斗优化第三波): spatialized off-screen high-danger sound-wave cue (x = stereo pan -1..1) & bleed-detonation burst
   | 'dangerOff' | 'bloodBurst'
   // act-122 剧情演出音效 (Stable Audio 3 medium): 对白木石轻点、藏刀阁百刃齐鸣、寒夜风雪、寒针轻啸、乱兵破门、刀劈青石
-  | 'textTick' | 'bladeChorus' | 'snowWind' | 'needleZing' | 'warHorn' | 'stoneCarve';
+  | 'textTick' | 'bladeChorus' | 'snowWind' | 'needleZing' | 'warHorn' | 'stoneCarve'
+  // act-214 低能量反馈音效: 气竭干鞘轻响 / 柳叶镖空匣轻叩
+  | 'drySheathe' | 'emptyQuiver';
 
 type Handler = (name: Cue, intensity: number, extra?: number) => void;
 let handler: Handler | null = null;

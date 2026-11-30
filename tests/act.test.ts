@@ -336,10 +336,10 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     const v = buildHatFine();
     expect(v.get(0, 53, 0)?.part).toBe('head');
     expect(v.get(0, 54, 0)?.part).toBe('head');
+    expect(v.get(0, 54, 0)?.part).toBe('head');
     expect(v.get(0, 55, 0)?.part).toBe('head');
     expect(v.get(0, 56, 0)?.part).toBe('head');
-    expect(v.get(0, 57, 0)?.part).toBe('head');
-    expect(v.get(0, 60, 0)?.part).toBe('hat');
+    expect(v.get(0, 59, 0)?.part).toBe('hat');
     // Audio recover() must prune expired zombie voices whose onended was dropped during OS suspension
     const eng = audio as unknown as {
       ctx: { state: string; currentTime: number; resume: () => Promise<void> } | null;

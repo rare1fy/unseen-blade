@@ -509,10 +509,13 @@ export interface TagSpec {
   icon?: MiniIcon;
   /** Hades-2 door reward mode: large high-contrast framed emblem medallion + crisp two-line reward & utility readout */
   emblem?: boolean;
+  /** act-214: sleek frameless feathered sumi-ink + antique-gold hairline exit signpost (replaces heavy neon rectangle) */
+  frameless?: boolean;
   price?: number;
   poor?: boolean;
   scale?: number;
   align?: 'center' | 'left';
+  minX?: number;
   minY?: number;
   maxY?: number;
   visible?: boolean;
@@ -718,7 +721,7 @@ export class UiPlatePool {
     s.h = c.height / dpr;
   }
 
-  private place(s: PlateSlot, cx: number, cy: number, visible: boolean, alpha = 1, clamp = true, minY = 6, maxY?: number) {
+  private place(s: PlateSlot, cx: number, cy: number, visible: boolean, alpha = 1, clamp = true, minY = 6, maxY?: number, minXOverride?: number) {
     const L = this.L;
     let x = cx, y = cy;
     if (clamp) {
@@ -727,7 +730,7 @@ export class UiPlatePool {
       const hi = (maxY ?? (L.h - Math.max(8, safe.bottom + 4))) - s.h / 2;
       y = hi >= lo ? Math.min(hi, Math.max(lo, y)) : lo;
       const inCapsuleZone = safe.capsuleBottom > 0 && (y - s.h / 2) < safe.capsuleBottom;
-      const minX = Math.max(8, safe.left + 6) + s.w / 2;
+      const minX = Math.max(8, safe.left + 6, minXOverride ?? 0) + s.w / 2;
       const maxX = L.w - Math.max(8, (inCapsuleZone ? safe.topRight : safe.right) + 6) - s.w / 2;
       x = maxX >= minX ? Math.min(maxX, Math.max(minX, x)) : (minX + maxX) * 0.5;
     }
@@ -747,15 +750,88 @@ export class UiPlatePool {
     const title = localize(spec.text);
     const sub = spec.sub ? localize(spec.sub) : '';
     const hasPrice = (spec.price ?? 0) > 0;
-    const pKey = `tag|${SKIN.id}|${title}|${sub}|${spec.color ?? ''}|${spec.accent ?? ''}|${spec.icon ?? ''}|${spec.emblem ? 1 : 0}|${spec.price ?? 0}|${spec.poor ? 1 : 0}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `tag|${SKIN.id}|${title}|${sub}|${spec.color ?? ''}|${spec.accent ?? ''}|${spec.icon ?? ''}|${spec.emblem ? 1 : 0}|${spec.frameless ? 1 : 0}|${spec.price ?? 0}|${spec.poor ? 1 : 0}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const u = Math.max(1, Math.round(1.5 * kk * dpr));
       const pScale = Math.max(1, Math.round(((spec.emblem ? 15.5 : 13.5) * kk * dpr) / PIX_H));
       const txtH = PIX_H * pScale;
-      const subPx = Math.max(Math.round(12 * dpr), Math.round((spec.emblem ? 12.5 : 12) * kk * dpr));
-      const rimCol = spec.poor ? '#9c362c' : (spec.accent ?? '#9a7a4a');
-      if (spec.emblem && spec.icon) {
+      const subPx = Math.max(Math.round(11.5 * dpr), Math.round((spec.emblem ? 11.8 : 12) * kk * dpr));
+      const rimCol = spec.poor ? '#9c362c' : (spec.accent ?? '#d4a652');
+      if (spec.emblem && spec.frameless && spec.icon) {
+        // act-214: Frameless feathered sumi-ink wash + crisp antique-gold hairline & diamond accent (zero neon rectangle)
+        const icoBox = Math.round(24 * kk * dpr);
+        const icoSz = Math.round(icoBox * 0.84);
+        const wingX = Math.round(24 * kk * dpr);
+        const padY = Math.round(7 * kk * dpr);
+        const gap = Math.round(7 * kk * dpr);
+        const tw = pixW(title) * pScale;
+        const sw = sub ? Math.ceil(bodyW(sub, subPx)) : 0;
+        const lineGap = Math.round(5 * kk * dpr);
+        const topW = icoBox + gap + tw;
+        const innerW = Math.max(topW, sw);
+        const W = Math.round(innerW + wingX * 2);
+        const H = Math.round(Math.max(icoBox, txtH) + (sub ? lineGap + subPx : 0) + padY * 2 + Math.round(4 * kk * dpr));
+        const { c, g } = this.acquireCanvas(s, Math.max(12, W), Math.max(12, H));
+        // Soft feathered sumi-ink plateau (highest opacity behind text, dissolving smoothly into the world)
+        g.save();
+        const hg = g.createLinearGradient(0, 0, c.width, 0);
+        hg.addColorStop(0, 'rgba(6, 5, 10, 0)');
+        hg.addColorStop(0.14, 'rgba(6, 5, 10, 0.72)');
+        hg.addColorStop(0.24, 'rgba(6, 5, 10, 0.90)');
+        hg.addColorStop(0.76, 'rgba(6, 5, 10, 0.90)');
+        hg.addColorStop(0.86, 'rgba(6, 5, 10, 0.72)');
+        hg.addColorStop(1, 'rgba(6, 5, 10, 0)');
+        g.fillStyle = hg;
+        g.fillRect(0, 0, c.width, c.height);
+        const vg = g.createLinearGradient(0, 0, 0, c.height);
+        vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vg.addColorStop(0.18, 'rgba(0, 0, 0, 1)');
+        vg.addColorStop(0.82, 'rgba(0, 0, 0, 1)');
+        vg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        g.globalCompositeOperation = 'destination-in';
+        g.fillStyle = vg;
+        g.fillRect(0, 0, c.width, c.height);
+        g.globalCompositeOperation = 'source-over';
+        g.restore();
+        const rowH = Math.max(icoBox, txtH);
+        const topY = padY;
+        const startX = Math.round((c.width - topW) / 2);
+        // Subtle dark circular emblem halo + crisp pixel icon (no neon square frame)
+        const icx = startX + icoBox / 2, icy = topY + rowH / 2;
+        g.save();
+        g.beginPath();
+        g.arc(icx, icy, icoBox * 0.52, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(14, 12, 18, 0.92)';
+        g.fill();
+        g.strokeStyle = rimCol;
+        g.lineWidth = Math.max(1.2, 1.15 * dpr);
+        g.stroke();
+        g.restore();
+        drawMiniIcon(g, spec.icon, icx, icy, icoSz);
+        drawPix(g, title, startX + icoBox + gap, Math.round(icy - txtH / 2), { scale: pScale, color: spec.color ?? '#fff4d4', outline: '#07050b', align: 'left' });
+        // Thin antique-gold hairline + center diamond right beneath the title row
+        const ruleY = Math.round(topY + rowH + Math.max(2, Math.round(2.5 * kk * dpr)));
+        const lg = g.createLinearGradient(wingX * 0.5, 0, c.width - wingX * 0.5, 0);
+        lg.addColorStop(0, 'rgba(218, 178, 96, 0)');
+        lg.addColorStop(0.22, 'rgba(218, 178, 96, 0.72)');
+        lg.addColorStop(0.5, 'rgba(255, 230, 152, 0.92)');
+        lg.addColorStop(0.78, 'rgba(218, 178, 96, 0.72)');
+        lg.addColorStop(1, 'rgba(218, 178, 96, 0)');
+        g.fillStyle = lg;
+        g.fillRect(Math.round(wingX * 0.5), ruleY, Math.round(c.width - wingX), Math.max(1, Math.round(1.1 * dpr)));
+        const dr = Math.max(2, Math.round(2.4 * dpr)), dcx = Math.round(c.width / 2);
+        g.save();
+        g.beginPath();
+        g.moveTo(dcx, ruleY - dr); g.lineTo(dcx + dr * 1.2, ruleY + 0.5); g.lineTo(dcx, ruleY + dr + 1); g.lineTo(dcx - dr * 1.2, ruleY + 0.5);
+        g.closePath();
+        g.fillStyle = '#f6d686'; g.fill();
+        g.restore();
+        if (sub) {
+          bodyText(g, sub, Math.round(c.width / 2), ruleY + Math.round(3.5 * kk * dpr), subPx, '#dfd4be', 'center', '#07050b');
+        }
+        this.upload(s, c, dpr, true);
+      } else if (spec.emblem && spec.icon) {
         const medSz = Math.round(32 * kk * dpr);
         const icoSz = Math.round(medSz * 0.76);
         const padX = Math.round(9 * kk * dpr), padY = Math.round(5 * kk * dpr), gap = Math.round(8 * kk * dpr);
@@ -835,7 +911,7 @@ export class UiPlatePool {
       }
     }
     const placeX = spec.align === 'left' ? spec.x + s.w / 2 : spec.x;
-    this.place(s, placeX, spec.y, true, 1, true, spec.minY ?? 8, spec.maxY);
+    this.place(s, placeX, spec.y, true, 1, true, spec.minY ?? 8, spec.maxY, spec.minX);
   }
 
   /** Highlighted interactive plaque for the nearest NPC / shop stall / campfire / garden / monument. */
@@ -1947,6 +2023,131 @@ export class UiPlatePool {
     if (spec.nextCost == null) return { btnRect: null };
     const left0 = s.cx - s.w / 2, top0 = s.cy - s.h / 2;
     return { btnRect: { x: left0 + btnX / dpr, y: top0 + btnY / dpr, w: expBtnW / dpr, h: expBtnH / dpr } };
+  }
+
+  /** act-214: Unified, high-contrast vertically stacked Build & Schools Card under the portrait (replaces faint floating synergy text + separate awkward rows). */
+  setBuildPanel(
+    key: string,
+    spec: {
+      title: string;
+      summary?: string;
+      schools: Array<{ id?: MiniIcon; name: string; count: number; col: string }>;
+      x: number;
+      y: number;
+      scale?: number;
+      visible?: boolean;
+    },
+  ) {
+    const s = this.slot(key, 48);
+    if (spec.visible === false) { s.mesh.visible = false; return; }
+    const dpr = uiTexDpr(this.L, 240, 140);
+    const tk = Math.max(0.78, spec.scale ?? 1);
+    const schools = spec.schools.slice(0, 3);
+    const sig = schools.map(it => `${it.id ?? ''}:${it.name}:${it.count}:${it.col}`).join('|');
+    const titleLoc = localize(spec.title);
+    const sumLoc = spec.summary ? localize(spec.summary) : '';
+    const pKey = `bpanel|${titleLoc}|${sumLoc}|${sig}|${tk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    if (pKey !== s.key) {
+      s.key = pKey;
+      const b = Math.max(1, Math.round(dpr));
+      const padL = Math.round(6 * tk * dpr);
+      const padR = Math.round(16 * tk * dpr);
+      const padY = Math.round(3 * tk * dpr);
+      const hdrPx = Math.max(Math.round(11.5 * dpr), Math.round(12.5 * tk * dpr));
+      const rowPx = Math.max(Math.round(11.5 * dpr), Math.round(12.5 * tk * dpr));
+      const icoSz = Math.round(rowPx * 0.85);
+      const pipW = Math.round(5 * tk * dpr), pipH = Math.round(6 * tk * dpr), pipGap = Math.round(2 * tk * dpr);
+      const pipsTotalW = pipW * 3 + pipGap * 2;
+      const chopSz = Math.round(rowPx * 1.12);
+      const hdrH = Math.round(hdrPx * 1.32);
+      const rowH = Math.round(Math.max(rowPx * 1.28, chopSz + 2 * dpr));
+      const rowGap = Math.round(2 * tk * dpr);
+      const sumW = sumLoc ? Math.ceil(bodyW(sumLoc, Math.round(hdrPx * 0.90))) : 0;
+      const hdrW = icoSz + Math.round(4 * tk * dpr) + Math.ceil(bodyW(titleLoc, hdrPx)) + (sumW ? Math.round(8 * tk * dpr) + sumW : 0);
+      let maxRowW = 0;
+      for (const sc of schools) {
+        const nw = Math.ceil(bodyW(localize(sc.name), rowPx));
+        const rw = icoSz + Math.round(4 * tk * dpr) + nw + Math.round(7 * tk * dpr) + pipsTotalW + (sc.count >= 2 ? Math.round(5 * tk * dpr) + chopSz : 0);
+        if (rw > maxRowW) maxRowW = rw;
+      }
+      const W = Math.max(Math.round(92 * tk * dpr), Math.max(hdrW, maxRowW) + padL + padR);
+      const bodyH = schools.length ? Math.round(3 * tk * dpr) + schools.length * rowH + Math.max(0, schools.length - 1) * rowGap : 0;
+      const H = padY * 2 + hdrH + bodyH;
+      const { c, g } = this.acquireCanvas(s, W, H);
+      // Lightweight frameless right-fading sumi-ink strip (zero heavy bordered box, matches console RewardFeed restraint)
+      const bg = g.createLinearGradient(0, 0, W, 0);
+      bg.addColorStop(0, 'rgba(10, 9, 15, 0.62)');
+      bg.addColorStop(0.74, 'rgba(10, 9, 15, 0.42)');
+      bg.addColorStop(1, 'rgba(10, 9, 15, 0)');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, W, H);
+      // Slim antique-gold left accent bar on header only
+      g.fillStyle = schools.some(sc => sc.count >= 2) ? 'rgba(216, 174, 92, 0.88)' : 'rgba(164, 138, 86, 0.72)';
+      g.fillRect(0, padY, Math.max(2, Math.round(2 * dpr)), hdrH);
+
+      // Compact header row: scroll glyph + 刀客 · 秘传 3
+      const hMid = padY + hdrH * 0.5;
+      drawMiniIcon(g, 'scroll', padL + icoSz * 0.5, hMid, icoSz);
+      const titleX = padL + icoSz + Math.round(4 * tk * dpr);
+      const titleW = Math.ceil(bodyW(titleLoc, hdrPx));
+      bodyText(g, titleLoc, titleX, Math.round(hMid - hdrPx * 0.54), hdrPx, '#f6dfa0', 'left', '#08060a');
+      if (sumLoc) {
+        const sPx = Math.round(hdrPx * 0.90);
+        bodyText(g, sumLoc, titleX + titleW + Math.round(7 * tk * dpr), Math.round(hMid - sPx * 0.54), sPx, '#cfc4ae', 'left', '#08060a');
+      }
+
+      if (schools.length) {
+        let ry = padY + hdrH + Math.round(3 * tk * dpr);
+        for (const sc of schools) {
+          const rMid = ry + rowH * 0.5;
+          const active = sc.count >= 2;
+          // Thin left school color tick (no heavy inner box!)
+          g.fillStyle = sc.col;
+          g.fillRect(0, ry + Math.round(2 * dpr), Math.max(2, Math.round(2 * dpr)), rowH - Math.round(4 * dpr));
+          // Compact school icon + crisp bright name
+          const iconKind: MiniIcon = sc.id ?? (/血/.test(sc.name) ? 'blood' : /破/.test(sc.name) ? 'poise' : /影/.test(sc.name) ? 'shadow' : 'gale');
+          const ix = padL + icoSz * 0.5;
+          drawMiniIcon(g, iconKind, ix, rMid, icoSz);
+          const nx = padL + icoSz + Math.round(4 * tk * dpr);
+          const nm = localize(sc.name);
+          const nw = Math.ceil(bodyW(nm, rowPx));
+          bodyText(g, nm, nx, Math.round(rMid - rowPx * 0.54), rowPx, active ? '#fff6de' : '#d2c8b6', 'left', '#07050a');
+
+          // 3 compact crisp progress pips right after the school name
+          const pipsStartX = nx + nw + Math.round(7 * tk * dpr);
+          const pipY = Math.round(rMid - pipH * 0.5);
+          for (let pi = 0; pi < 3; pi++) {
+            const px = pipsStartX + pi * (pipW + pipGap);
+            const filled = pi < sc.count;
+            g.fillStyle = '#09070c';
+            g.fillRect(px - b, pipY - b, pipW + b * 2, pipH + b * 2);
+            g.fillStyle = filled ? sc.col : 'rgba(54, 48, 66, 0.78)';
+            g.fillRect(px, pipY, pipW, pipH);
+          }
+
+          // Compact carved vermilion seal `[贰]` / `[叁]` when synergy is active (count >= 2)
+          if (active) {
+            const seal = sc.count >= 3 ? (language === 'en' ? 'III' : '叁') : (language === 'en' ? 'II' : '贰');
+            const sealX = pipsStartX + pipsTotalW + Math.round(5 * tk * dpr);
+            const sy = Math.round(rMid - chopSz * 0.5);
+            g.fillStyle = '#0a0406';
+            g.fillRect(sealX - b, sy - b, chopSz + b * 2, chopSz + b * 2);
+            g.fillStyle = '#bc241c';
+            g.fillRect(sealX, sy, chopSz, chopSz);
+            g.fillStyle = 'rgba(255, 214, 194, 0.65)';
+            g.fillRect(sealX + b, sy + b, chopSz - b * 2, b);
+            g.fillRect(sealX + b, sy + chopSz - b * 2, chopSz - b * 2, b);
+            g.fillRect(sealX + b, sy + b, b, chopSz - b * 2);
+            g.fillRect(sealX + chopSz - b * 2, sy + b, b, chopSz - b * 2);
+            const gp = Math.max(Math.round(9 * dpr), Math.round(chopSz * (language === 'en' ? 0.56 : 0.72)));
+            bodyText(g, seal, sealX + chopSz * 0.5, Math.round(rMid - gp * 0.55), gp, '#fff6ec', 'center', '#5a0c0a');
+          }
+          ry += rowH + rowGap;
+        }
+      }
+      this.upload(s, c, dpr, true);
+    }
+    this.place(s, spec.x + s.w * 0.5, spec.y + s.h * 0.5, true, 1, false);
   }
 
   /** act-212: Crisp HUD archetype synergy strip with carved vermilion `[贰]` / `[叁]` seal chops (replaces programmatic `破势(2)`!). */
