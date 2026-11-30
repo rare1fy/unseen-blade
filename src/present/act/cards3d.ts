@@ -1971,7 +1971,7 @@ function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, raw
     g.lineWidth = b;
     g.strokeRect(boxX, boxY, boxW, boxH);
 
-    const detailTxt = l2 || (isMeal ? '本趟出征全程生效 · 回窑后重置' : '点选立即执行');
+    const detailTxt = l2 || (isMeal ? '本趟出征全程随身 · 归窑即散' : '点选即定');
     const dp = Math.max(Math.round(12.5 * dpr), Math.round(15.5 * ts * dpr));
     drawWrappedCenter(detailTxt, Math.round(boxY + (boxH - dp * 1.15) * 0.45), dp, '#e6dac4', minCol);
   }
@@ -2115,8 +2115,8 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
   }
 
   const synBadge = e.upgrade
-    ? (e.archName && e.archName.includes('/') ? e.archName : '')
-    : (e.badge?.hot ? e.badge.text.replace('·极势', ' 成势').replace('·成势', ' 成势') : '');
+    ? (e.archName && /成势|极势/.test(e.archName) ? e.archName : '')
+    : (e.badge?.hot ? e.badge.text : '');
   if (synBadge) {
     let synLoc = localize(synBadge);
     let spSyn = hdrPx;
@@ -2211,7 +2211,7 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
         if (upMatch) {
           const [, rawPre, oldV, newV, rawSuf] = upMatch;
           const suf = rawSuf.trim();
-          const cleanLbl = (suf ? `${rawPre.trim()}${suf}` : rawPre.trim()) || localize('强化数值');
+          const cleanLbl = (suf ? `${rawPre.trim()}${suf}` : rawPre.trim()) || localize('精进效用');
           const rxEnd = boxX + boxW - padIn;
           let nClean = newV.replace(/\s+/g, '');
           if (oldV.startsWith('+') && !nClean.startsWith('+') && !nClean.startsWith('-')) nClean = '+' + nClean;
@@ -2232,7 +2232,7 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
           if (kvMatch) {
             const [, rawPre, valPart, rawSuf] = kvMatch;
             const suf = rawSuf.trim();
-            const cleanLbl = (suf ? `${rawPre.trim()}${suf}` : rawPre.trim()) || localize('当前数值');
+            const cleanLbl = (suf ? `${rawPre.trim()}${suf}` : rawPre.trim()) || localize('秘传效用');
             const vStr = valPart.replace(/\s+/g, '');
             const rxEnd = boxX + boxW - padIn;
             const vW = bodyW(vStr, valPx);

@@ -356,11 +356,11 @@ export function uiConsoleFooter(kind: ConsoleFooterKind, dev: Device = PAD.devic
     case 'boon':
       return `← → ${localize('选择')} | ${ok} ${localize('确认')} | ${insp} ${localize('刀客')}`;
     case 'heroOverview':
-      return `↑ ↓ ${localize('选择槽位')} | ${ok} ${localize('查看详情')} | ${tabs} ${localize('切换页签')} | ${bk} ${localize('返回')}`;
+      return `↑ ↓ ${localize('选择一项')} | ${ok} ${localize('查看详情')} | ${tabs} ${localize('切换页签')} | ${bk} ${localize('返回')}`;
     case 'heroMoves':
       return `↑ ↓ ${localize('选择招式')} | ${tabs} ${localize('切换页签')} | ${bk} ${localize('返回')}`;
     case 'heroBoons':
-      return `↑ ↓ ${localize('选择词条')} | ${tabs} ${localize('切换页签')} | ${bk} ${localize('返回')}`;
+      return `↑ ↓ ${localize('选择招式')} | ${tabs} ${localize('切换页签')} | ${bk} ${localize('返回')}`;
     case 'lantern':
       return `${tabs} ${localize('切页')} | ${ok} ${localize('确认')} | ${bk} ${localize('返回')}`;
     case 'simpleLeave':

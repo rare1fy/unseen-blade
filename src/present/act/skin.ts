@@ -343,15 +343,19 @@ export function bannerFace(
   titleCol?: string,
   tier: BannerTier = 'toast',
   dpr = 2,
+  seal?: string,
 ) {
   void skin;
   const locTitle = localize(title);
   const locSub = sub ? localize(sub) : '';
+  const enSealSuffix = tier === 'toast' && seal && language === 'en'
+    ? (seal === '叁' ? ' III' : seal === '贰' ? ' II' : ` ${seal}`)
+    : '';
   const dispTitle = tier === 'region' || tier === 'boss'
     ? spaceCjk(locTitle, true)
     : tier === 'clear'
       ? spaceCjk(locTitle, false)
-      : locTitle;
+      : locTitle + enSealSuffix;
 
   const titlePx = tier === 'boss'
     ? (language === 'en' ? 44 : 50)
@@ -384,13 +388,15 @@ export function bannerFace(
   const sw = subLines.length ? Math.ceil(Math.max(...subLines.map(l => mSub(l, subPx)))) : 0;
   const subLineH = Math.ceil(subPx * 1.40);
 
+  const toastZhSeal = tier === 'toast' && !!seal && language === 'zh';
+  const sealExtra = toastZhSeal ? 44 : 0;
   const W = tier === 'boss'
     ? Math.max(760, Math.max(tw + 250, sw + 230))
     : tier === 'region'
       ? Math.max(600, Math.max(tw + 240, sw + 210))
       : tier === 'clear'
         ? Math.max(440, Math.max(tw + 200, sw + 180))
-        : Math.max(460, Math.max(tw + 210, sw + 160));
+        : Math.max(460, Math.max(tw + sealExtra + 210, sw + 160));
   const H = tier === 'boss'
     ? (subLines.length ? 184 + (subLines.length - 1) * subLineH : 154)
     : tier === 'region'
@@ -641,8 +647,11 @@ export function bannerFace(
     const tPx = Math.round(titlePx * sd);
     const tY = subLines.length ? Math.round(13 * sd) : Math.round((ch - tPx) * 0.5 - 2 * sd);
     const titleW = Math.ceil(measureBannerW(dispTitle, tPx, true));
+    const sealSz = toastZhSeal ? Math.round(26 * sd) : 0;
+    const sealGap = toastZhSeal ? Math.round(10 * sd) : 0;
+    const groupW = titleW + (toastZhSeal ? sealGap + sealSz : 0);
     const lineCy = Math.round(tY + tPx * 0.54);
-    const innerX = titleW * 0.5 + Math.round(16 * sd);
+    const innerX = groupW * 0.5 + Math.round(16 * sd);
     const wingW = Math.max(Math.round(36 * sd), Math.min(Math.round(104 * sd), cw * 0.47 - innerX));
     if (wingW > Math.round(16 * sd)) {
       const lgL = g.createLinearGradient(cx - innerX - wingW, 0, cx - innerX, 0);
@@ -661,7 +670,15 @@ export function bannerFace(
     }
 
     const mainCol = ensureBrightBannerCol(titleCol, '#fff2c8');
-    drawBannerText(g, dispTitle, cx, tY, tPx, mainCol, 'center', sd, true);
+    if (toastZhSeal && seal) {
+      const startX = Math.round(cx - groupW * 0.5);
+      drawBannerText(g, dispTitle, startX, tY, tPx, mainCol, 'left', sd, true);
+      const sealX = startX + titleW + sealGap;
+      const sealY = Math.round(tY + (tPx - sealSz) * 0.5 + 1 * sd);
+      drawVermilionSeal(g, sealX, sealY, sealSz, sealSz, [seal], sd);
+    } else {
+      drawBannerText(g, dispTitle, cx, tY, tPx, mainCol, 'center', sd, true);
+    }
     if (subLines.length) {
       const sPx = Math.round(subPx * sd);
       const subStart = tY + tPx + Math.round(6 * sd);
@@ -822,6 +839,7 @@ export class SkinBanner {
   private title = '';
   private sub = '';
   private color?: string;
+  private seal?: string;
   private fontVer = -1;
   private unlisten: () => void;
 
@@ -831,7 +849,7 @@ export class SkinBanner {
 
   private repaint() {
     const dpr = uiTexDpr(this.L, this.W || 520, this.H || 110);
-    const f = bannerFace(this.skin, this.title, this.sub, this.color, this.tier, dpr);
+    const f = bannerFace(this.skin, this.title, this.sub, this.color, this.tier, dpr, this.seal);
     this.W = f.W;
     this.H = f.H;
     this.fontVer = BODY_FONT.version;
@@ -844,14 +862,15 @@ export class SkinBanner {
     }
   }
 
-  show(title: string, sub = '', hold = 1.2, color?: string, tier?: BannerTier) {
+  show(title: string, sub = '', hold = 1.2, color?: string, tier?: BannerTier, seal?: string) {
     this.clear();
     this.title = title;
     this.sub = sub;
     this.color = color && this.skin !== 'bamboo' ? color : undefined;
+    this.seal = seal;
     this.tier = tier ?? classifyBanner(title, sub, hold, color);
     const dpr = uiTexDpr(this.L, 560, 128);
-    const f = bannerFace(this.skin, title, sub, this.color, this.tier, dpr);
+    const f = bannerFace(this.skin, title, sub, this.color, this.tier, dpr, this.seal);
     this.W = f.W;
     this.H = f.H;
     this.fontVer = BODY_FONT.version;

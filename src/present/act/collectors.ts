@@ -50,7 +50,7 @@ export const COLLECTORS: CollectorItem[] = [
   { id: 'filter_ink', cat: 'filter', name: '剑戟水墨滤镜', desc: '黑白宣纸水墨，唯留血红与破势金光', adCost: 3, lanternAt: 10, value: 'inkFilter', col: '#f2ece0' },
 
   // A4: 古窑时辰天气
-  { id: 'mood_default', cat: 'mood', name: '暮色古窑', desc: '残阳沉山、暮雾清朗的常规古窑氛围', adCost: 0, lanternAt: 0, value: 'default', col: '#e6b87c' },
+  { id: 'mood_default', cat: 'mood', name: '暮色古窑', desc: '残阳沉山、暮雾清朗的古窑景致', adCost: 0, lanternAt: 0, value: 'default', col: '#e6b87c' },
   { id: 'mood_snow_night', cat: 'mood', name: '夜雪点灯', desc: '寒夜飞雪、炉火暖灯映古窑', adCost: 2, lanternAt: 10, value: 'snow_night', col: '#b8dcff' },
   { id: 'mood_autumn_rain', cat: 'mood', name: '秋雨竹溪', desc: '细雨打竹、晓色湿润的幽静古窑', adCost: 2, lanternAt: 20, value: 'autumn_rain', col: '#88d8c8' },
   { id: 'mood_sunset', cat: 'mood', name: '残阳薄雾', desc: '暮岚低垂、残霞漫过断碑古窑', adCost: 2, lanternAt: 20, value: 'sunset', col: '#ffb278' },
@@ -75,7 +75,7 @@ export const LANTERN_MILESTONES: LanternMilestone[] = [
   { at: 3, title: '三盏灯油', summary: '解锁「汉代漆器」界面、行头「素发赤巾」「雪夜白蓑」' },
   { at: 6, title: '六盏灯油', summary: '解锁「竹简木牌」界面、刀光「水墨残锋」' },
   { at: 10, title: '十盏灯油', summary: '解锁「剑戟水墨滤镜」、古窑「夜雪点灯」与「檐下卧猫」' },
-  { at: 15, title: '十五盏灯油', summary: '解锁全部典藏行头与全部体素刀光皮肤' },
+  { at: 15, title: '十五盏灯油', summary: '解锁全部典藏行头与全部刀锋光影' },
   { at: 20, title: '二十盏灯油', summary: '解锁「听风阁名录与自由试剑」及全套古窑时辰装潢' },
 ];
 
@@ -246,11 +246,11 @@ export const ARCHIVE_PEOPLE: ArchivePerson[] = [
   { id: 'sunao', name: '孙婆婆', title: '古窑药婆', voiceText: '活着回来，药炉一直温着。', lore: '以银针与草药救活刘白的孤寡老医，照看东翼竹溪药圃与药棚。', col: '#90f0b4' },
   { id: 'luzhao', name: '卢昭', title: '竹溪书生', voiceText: '江湖风声紧，出门留个心眼。', lore: '避乱隐于竹溪水榭的落魄书生，耳目灵通，常替刘白打探仇敌踪迹。', col: '#98dcff' },
   { id: 'huanyue', name: '韩越', title: '石阶酒客', voiceText: '好刀须配好酒，来试一试锋。', lore: '独坐西北石阶嗜酒论刀的游侠，精通兵器架势与酒前问卦。', col: '#f4b472' },
-  { id: 'chulei', name: '石雷', title: '黄巾渠帅', voiceText: '太平天雷，尔敢挡我？', lore: '第一关首领。半血插雷旗护阵减伤，两度锁血降天雷弹幕，必先拆旗破阵。', col: '#ffbe58' },
-  { id: 'yanhu', name: '阎虎', title: '西凉都尉', voiceText: '老子的重甲，劈得动吗！', lore: '第二关首领。正面重甲减伤且不掉架势，需绕背、诱撞墙碎甲或破势卡斧。', col: '#ff8a50' },
-  { id: 'fengzhen', name: '封寒', title: '下邳寒医', voiceText: '尝尝老夫新配的寒毒。', lore: '第三关首领。场边立寒毒药鼎持续回血铺霜，需飞镖拆鼎并反击银针破遁。', col: '#78d8ff' },
-  { id: 'zhouan', name: '周默', title: '乌林水督', voiceText: '铁楯护阵，岂容你近身！', lore: '第四关首领。执楯刀士在场时享护主减伤，需借床弩或绕背先拆护卫。', col: '#a8b8e0' },
-  { id: 'cuixuan', name: '崔玄', title: '崔府家主', voiceText: '拔刀吧，看看你的手。', lore: '终局首领。一阶棋局气眼、二阶击筑客扰耳、三阶灭灯盲听死斗，须破隐见切。', col: '#d8b4ff' },
+  { id: 'chulei', name: '石雷', title: '黄巾渠帅', voiceText: '太平天雷，尔敢挡我？', lore: '第一关首领。战至酣处立雷旗护身、召天雷漫卷全场，须先斩倒雷旗破阵。', col: '#ffbe58' },
+  { id: 'yanhu', name: '阎虎', title: '西凉都尉', voiceText: '老子的重甲，劈得动吗！', lore: '第二关首领。正面铁甲难撼，宜绕至身后猛攻，或诱其猛冲撞墙震碎重甲。', col: '#ff8a50' },
+  { id: 'fengzhen', name: '封寒', title: '下邳寒医', voiceText: '尝尝老夫新配的寒毒。', lore: '第三关首领。场边药鼎源源续命铺霜，须以飞镖毁鼎、反击银针逼其现身。', col: '#78d8ff' },
+  { id: 'zhouan', name: '周默', title: '乌林水督', voiceText: '铁楯护阵，岂容你近身！', lore: '第四关首领。铁楯刀士列阵护主，须借床弩劲矢或绕背先破亲卫阵脚。', col: '#a8b8e0' },
+  { id: 'cuixuan', name: '崔玄', title: '崔府家主', voiceText: '拔刀吧，看看你的手。', lore: '终局首领。棋盘步杀、击筑惑耳、灭灯听刃，唯以静心破势方能一决生死。', col: '#d8b4ff' },
 ];
 
 export interface SandboxBossDef {

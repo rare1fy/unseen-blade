@@ -149,7 +149,7 @@ describe('uiScale responsive scaling (act-146)', () => {
     expect(classifyBanner('去路', '走进一条路口', 1.2)).toBe('clear');
     expect(classifyBanner('败北', '', 1.6, '#ff6a5a')).toBe('clear');
     expect(classifyBanner('第 2 波', '', 0.9)).toBe('toast');
-    expect(classifyBanner('流派成势 · 破势(2)', '全招破势削韧提高三成半', 2.2, '#e8a832')).toBe('toast');
+    expect(classifyBanner('流派成势 · 破势', '全招破势加三成半', 2.2, '#e8a832')).toBe('toast');
 
     expect(regionSealGlyph('黄巾残村')).toBe('壹');
     expect(regionSealGlyph('荒驿官道')).toBe('壹');
@@ -165,5 +165,41 @@ describe('uiScale responsive scaling (act-146)', () => {
     const skinSrc = SRC['src/present/act/skin.ts'];
     expect(skinSrc).toContain('this.L.text.scene.add(this.m)');
     expect(skinSrc).toContain('uiTextScale(L.w, L.h');
+  });
+
+  it('uses carved vermilion [贰]/[叁] seal chops for synergy readouts and avoids dev/AI jargon in player copy (act-212)', () => {
+    const showSrc = SRC['src/present/act/show.ts'];
+    const hudSrc = SRC['src/present/act/hud.ts'];
+    const skinSrc = SRC['src/present/act/skin.ts'];
+    const uiPlateSrc = SRC['src/present/act/uiPlate.ts'];
+
+    // Synergy banner & HUD use carved vermilion [贰]/[叁] seals instead of programmatic `破势(2)`
+    expect(skinSrc).toContain('drawVermilionSeal(g, sealX, sealY, sealSz, sealSz, [seal], sd)');
+    expect(showSrc).toContain("n >= 3 ? '叁' : '贰'");
+    expect(showSrc).not.toContain('流派成势 · ${ai.name}(${n})');
+    expect(hudSrc).toContain("this.hudPlates.setSynergyRow('hud.syn'");
+    expect(hudSrc).not.toContain('${localize(s.name)}(${s.count})');
+    expect(uiPlateSrc).toContain("language === 'en' ? '叁' : '叁'".replace("'叁' : '叁'", "'III' : '叁'"));
+
+    // Zero programmer/AI-note phrases in player-facing copy modules
+    const playerFiles = [
+      'src/present/act/boons.ts',
+      'src/present/act/weapons.ts',
+      'src/present/act/skillInfo.ts',
+      'src/present/act/manuals.ts',
+      'src/present/act/keepsakes.ts',
+      'src/present/act/meta.ts',
+      'src/present/act/hideoutLines.ts',
+      'src/present/act/stations.ts',
+      'src/present/act/collectors.ts',
+      'src/present/act/pauseMenu.ts',
+      'src/present/act/show.ts',
+    ];
+    const banned = ['(6秒CD)', '体素雷柱', '零帧瞬接', '零帧取消', '普通战斗 ·', '不用打怪 ·', '原型到此', '出厂默认配置', '调参项', '无敌帧'];
+    for (const f of playerFiles) {
+      for (const word of banned) {
+        expect(SRC[f], `${f} should not contain programmatic copy "${word}"`).not.toContain(word);
+      }
+    }
   });
 });

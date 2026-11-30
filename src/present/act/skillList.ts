@@ -347,7 +347,7 @@ export class SkillList {
       } else if (e.kind === 'manual' && e.badge) {
         const bTxt = t(e.badge.text);
         const bp = Math.max(Math.round(12.5 * dpr), Math.round(15 * tk * dpr));
-        const isNew = e.badge.text === '新派生';
+        const isNew = e.badge.text === '新招';
         if (curX + bodyW(bTxt, bp) <= W - Math.round(6 * dpr)) {
           bodyText(g, bTxt, curX, Math.round(midY - bp * 0.56), bp, isNew ? '#88dec2' : '#ecc064', 'left', '#07060a');
         }

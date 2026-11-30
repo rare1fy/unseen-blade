@@ -138,7 +138,7 @@ export const ARCANA: ArcanaDef[] = [
   },
   {
     id: 'wind', name: '踏风步', short: '踏风', grasp: 1, unlockCost: 16, upgradeCosts: [24, 48],
-    vals: [8, 14, 20], unit: '%', statLabel: '冲刺缩冷', desc: '吐纳轻身，闪避冲刺周转更快', col: '#8ceeff',
+    vals: [8, 14, 20], unit: '%', statLabel: '冲刺回转', desc: '吐纳轻身，闪避冲刺周转更快', col: '#8ceeff',
     glyph: ['.......', '....#..', '######.', '#######', '######.', '....#..', '.......'],
   },
   {
@@ -148,7 +148,7 @@ export const ARCANA: ArcanaDef[] = [
   },
   {
     id: 'center', name: '周天归元', short: '归元', grasp: 0, unlockCost: 26, upgradeCosts: [36, 68],
-    vals: [5, 10, 15], unit: '%', statLabel: '全招增伤', desc: '【零悟性唤醒】同启3张牌自动点亮', col: '#ffe278',
+    vals: [5, 10, 15], unit: '%', statLabel: '全招增伤', desc: '不占悟性，同启三枚心法即自明', col: '#ffe278',
     glyph: ['...o...', '..ooo..', '.oo#oo.', 'oo###oo', '.oo#oo.', '..ooo..', '...o...'],
   },
   {
@@ -163,7 +163,7 @@ export const ARCANA: ArcanaDef[] = [
   },
   {
     id: 'poise', name: '崩岳断骨', short: '断骨', grasp: 3, unlockCost: 40, upgradeCosts: [40, 74],
-    vals: [12, 22, 32], unit: '%', statLabel: '削韧加快', desc: '沉肩坠肘，全招更易崩碎敌架势', col: '#f0b880',
+    vals: [12, 22, 32], unit: '%', statLabel: '破势加快', desc: '沉肩坠肘，全招更易崩碎敌架势', col: '#f0b880',
     glyph: ['.#...#.', '..###..', '...#...', '..###..', '...#...', '..###..', '.#...#.'],
   },
   {

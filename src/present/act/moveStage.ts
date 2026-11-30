@@ -1630,7 +1630,7 @@ export class MoveStage {
     const cp = Math.max(Math.round(13.5 * dpr), Math.round(18 * tk * dpr));
     const catTxt = e.kind === 'boon'
       ? (e.archName ? `${localize('流派秘传')} · ${localize(e.archName)}` : localize('流派秘传'))
-      : e.kind === 'arcana' ? localize('悟性心法 · 常驻加护') : localize('随身信物 · 局外佩饰');
+      : e.kind === 'arcana' ? localize('悟性心法 · 常驻加护') : localize('随身信物 · 挚友所赠');
     const catCol = e.kind === 'boon' ? minCols[ti] : e.kind === 'arcana' ? '#8ce4b8' : '#ecc86e';
     const catY = icoY + Math.round(icoBox * 0.06);
     bodyText(g, catTxt, infoX, catY, cp, catCol, 'left', '#07060a');
@@ -1676,7 +1676,7 @@ export class MoveStage {
       g.fillRect(padL, curY, b, boxH);
       g.fillRect(padR - b, curY, b, boxH);
 
-      const lbl = localize('当前效果数值');
+      const lbl = localize('当前效用');
       const numLoc = localize(e.num);
       const lp = Math.max(Math.round(13.5 * dpr), Math.round(17.5 * tk * dpr));
       let np = Math.max(Math.round(14.5 * dpr), Math.round(19.5 * tk * dpr));
@@ -1805,8 +1805,8 @@ export class MoveStage {
       const names = e.attached.map(ab => localize(ab.name)).join(' · ');
       const cntTxt = e.attached.length > 1 ? localize(`${e.attached.length}项强化`) : localize('强化');
       const note = language === 'en'
-        ? `Augmented by ${names} (see Boons tab)`
-        : `已附「${names}」${cntTxt}（切至「秘传」页查看）`;
+        ? `Augmented by ${names} · see Boons tab`
+        : `已附「${names}」${cntTxt}，可至「秘传」页细看`;
       bodyText(g, note, ax + Math.round(8 * kk * dpr), attY, np, '#d2c8b8', 'left', '#07060a');
     }
 

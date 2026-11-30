@@ -115,7 +115,7 @@ describe('秘传：改招为主', () => {
     // 升阶卡去掉按键序列、不假报流派成势，三类卡片标签泾渭分明
     const up = entryOfBoon(b('bladeWind'), 1, { poise: 1 }, 0);
     expect(up.tag).toBe('凡→珍');
-    expect(up.badge?.text).toBe('数值提升');
+    expect(up.badge?.text).toBe('品阶精进');
     expect(up.resNote).toBeUndefined();
     expect(up.steps).toBeNull();
     expect(up.upgrade?.diff).toContain('80% → 115%');

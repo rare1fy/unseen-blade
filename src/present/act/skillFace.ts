@@ -59,7 +59,7 @@ export interface SkillEntry {
 const TIER_GLOW = [0x5cb8ff, 0xc874ff, 0xffd23c];
 export function entryOfManual(m: Manual): SkillEntry {
   const icon = MANUAL_HINT[m.id], col = LINK_COLORS[icon];
-  const badge = m.rel === 'new' ? { text: '新派生', col: '#7ef0c0' } : { text: '变招', col: '#ffd27a' };
+  const badge = m.rel === 'new' ? { text: '新招', col: '#7ef0c0' } : { text: '变招', col: '#ffd27a' };
   return { id: m.id, kind: 'manual', name: m.name, tag: '新招式', badge, tier: 0, icon, steps: manualSteps(m), effect: m.desc[0], num: m.desc[1], col, target: manualTarget(m), lit: col };
 }
 export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Record<Archetype, number>>, fromTier?: number): SkillEntry {
@@ -70,11 +70,11 @@ export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Recor
     const upTag = f === 0 ? '凡→珍' : '珍→绝';
     const slotLabel = b.slot ? `强化·${SLOT_NAMES[b.slot]}` : '强化·被动';
     const curArchCnt = archHave?.[b.arch] ?? 0;
-    const activeSyn = ai && curArchCnt >= 3 ? `${ai.name} 3/3 成势` : ai && curArchCnt >= 2 ? `${ai.name} 2/2 成势` : undefined;
-    const activeResNote = ai && curArchCnt >= 3 ? `成势 · ${ai.b3}` : ai && curArchCnt >= 2 ? `成势 · ${ai.b2}` : undefined;
+    const activeSyn = ai && curArchCnt >= 3 ? `${ai.name} · 叁重极势` : ai && curArchCnt >= 2 ? `${ai.name} · 贰重成势` : undefined;
+    const activeResNote = ai && curArchCnt >= 3 ? `极势 · ${ai.b3}` : ai && curArchCnt >= 2 ? `成势 · ${ai.b2}` : undefined;
     return {
       id: b.id, kind: 'boon', name: b.name, tag: upTag,
-      badge: { text: '数值提升', col: '#86f6b8', hot: true },
+      badge: { text: '品阶精进', col: '#86f6b8', hot: true },
       archName: activeSyn ?? ai?.name,
       slotBtn,
       resNote: activeResNote,
@@ -88,12 +88,12 @@ export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Recor
   const hit2 = nextN === 2, hit3 = nextN === 3;
   const badge = ai
     ? {
-        text: hit3 ? `${ai.name} 3/3·极势` : hit2 ? `${ai.name} 2/2·成势` : nextN != null && nextN >= 2 ? `${ai.name} ${nextN}/2` : ai.name,
+        text: hit3 ? `${ai.name} · 叁重极势` : hit2 ? `${ai.name} · 贰重成势` : ai.name,
         col: hit2 || hit3 ? '#ffe878' : ai.col,
         hot: hit2 || hit3,
       }
     : undefined;
-  const resNote = ai && hit3 ? `成势：${ai.b3}` : ai && hit2 ? `成势：${ai.b2}` : undefined;
+  const resNote = ai && hit3 ? `极势 · ${ai.b3}` : ai && hit2 ? `成势 · ${ai.b2}` : undefined;
   const tierShort = t === 0 ? '强化·凡' : t === 1 ? '强化·珍' : '强化·绝';
   return { id: b.id, kind: 'boon', name: b.name, tag: tierShort, badge, archName: ai?.name, slotBtn, resNote, accentHex: ai?.hex, tier: t, icon: b.id, steps: boonSteps(b), effect: b.eff, num: fillVals(b.note, b, t), col: TIER_GLOW[t], target: boonTarget(b), lit: null };
 }

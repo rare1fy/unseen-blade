@@ -22,7 +22,7 @@ import { textCells, pixTextW } from '../ui3d/pixfont';
 import { PIX_H } from '../v2/pix';
 import { ACTION_WORD, BIND, PAD, actKey, glyphTex, glyphArt, GLYPH_H, keyCapTex, isTouchLayout } from './pad';
 import type { MarkTarget } from './skillInfo';
-import { uiScale, uiSafeInsets } from './uiScale';
+import { uiScale, uiTextScale, uiSafeInsets } from './uiScale';
 import { UiPlatePool } from './uiPlate';
 import { makeCanvas } from '../../platform/index';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -583,12 +583,14 @@ export class ActHud {
     const leftX = Math.max(20, 48 * this.k - 16 * fk) + safe.left;
     let curY = topBase + 104 * fk;
     const rowPx = Math.max(15, Math.round(16 * this.k));
+    this.L.text.hide('act.syn');
     if (this.on && this.synergies.length) {
-      const synTxt = this.synergies.map(s => `${localize(s.name)}(${s.count})`).join(' · ');
-      this.L.text.set('act.syn', { text: synTxt, x: leftX, y: curY, bodyPx: Math.max(16, Math.round(18 * this.k)), color: this.synergies[0].col, outline: '#140c0a', align: 'left', visible: true });
-      curY += 26 * fk;
+      const synScale = uiTextScale(this.L.w, this.L.h, 0.80, 2.4);
+      this.hudPlates.setSynergyRow('hud.syn', this.synergies, leftX, curY - 2 * fk, synScale, true);
+      const sr = this.hudPlates.getRect('hud.syn');
+      curY += sr ? sr.h + 6 * fk : 28 * fk;
     } else {
-      this.L.text.hide('act.syn');
+      this.hudPlates.hide('hud.syn');
     }
     // act-185: ALWAYS-visible forged-iron 「刀客」 plaque under the portrait (opens 3-tab Mini-World)
     const ms = this.buildInfo.manuals, bc = this.buildInfo.boonCount;

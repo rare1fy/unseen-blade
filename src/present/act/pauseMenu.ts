@@ -225,72 +225,72 @@ function drawVermilionChop(g: CanvasRenderingContext2D, x: number, y: number, w:
 function settingHelpOf(rawTitle: string): { title: string; lines: string[] } {
   if (/震动|Vibrate|Haptic/i.test(rawTitle)) {
     return {
-      title: '受击与斩杀触感反馈',
+      title: '刀锋振感',
       lines: [
-        '开启后，拼刀见切、重劈破甲与「不见刀」一闪时触发设备震动反馈。',
-        '手柄与微信小游戏支持多档轻重振感；点选「试一下震动」可即时体验。',
+        '开启后，拼刀破势、重劈碎甲与施展「不见刀」时会随之轻重震动。',
+        '手柄与手机均支持；点选「试一下震动」即可感受手劲。',
       ],
     };
   }
   if (/画质|Quality/i.test(rawTitle)) {
     return {
-      title: '渲染精度与阴影档位',
+      title: '画面精细度',
       lines: [
-        '「自动」会依当前帧率动态平衡阴影分辨率与粒子密度。',
-        '若在移动设备上希望更省电稳帧，可手动切至「中」或「低」。',
+        '「自动」会依机器忙闲调节光影与雪尘，兼顾清透与顺滑。',
+        '若手机发烫或想更省电，可手动调至「中」或「低」。',
       ],
     };
   }
   if (/布局|操作模式|UI Mode/i.test(rawTitle)) {
     return {
-      title: '界面与操控布局自适应',
+      title: '按键与触屏样式',
       lines: [
-        '默认依最近一次输入自动在「键鼠/手柄底栏」与「触屏右下拇指弧」间无感切换。',
-        '亦在此手动锁定偏好的界面形态。',
+        '默认随你最后碰过的设备，自动在键鼠、手柄与触屏按键间切换。',
+        '也可在此固定为自己趁手的样式。',
       ],
     };
   }
   if (/操作提示|引导|Tutorial|Hint/i.test(rawTitle)) {
     return {
-      title: '实战招式与机关提示',
+      title: '招式与机关提示',
       lines: [
-        '控制在序章与关键机关旁是否展示简短操作指引。',
-        '老手重开新档时关闭此项可享纯粹无打扰节奏。',
+        '决定初战与机关旁是否浮出简短的出招指引。',
+        '熟手重开江湖时，关掉它画面会更清净。',
       ],
     };
   }
   if (/水墨|Ink/i.test(rawTitle)) {
     return {
-      title: '剑戟片黑白水墨滤镜',
+      title: '剑戟水墨滤镜',
       lines: [
-        '古窑长明灯添油解锁的典藏视觉滤镜。',
-        '开启后天地化作冷冽黑白水墨，唯留鲜血朱红与刀口鎏金。',
+        '在古窑长明灯添油解锁的黑白水墨画风。',
+        '开启后天地素白墨沉，唯留鲜血朱红与破势金光。',
       ],
     };
   }
   if (/界面|Skin/i.test(rawTitle)) {
     return {
-      title: '兵戈 / 漆器 / 竹简主题',
+      title: '器物界面风格',
       lines: [
-        '切换局内血条甲片与技能盘的汉代器物材质主题。',
-        '长明灯添油可永久解锁「汉代漆器」与「竹简木牌」。',
+        '更换血条与按键的器物材质，共有兵戈、漆器、竹简三式。',
+        '于长明灯添油可永久解锁「汉代漆器」与「竹简木牌」。',
       ],
     };
   }
   if (/语言|Language/i.test(rawTitle)) {
     return {
-      title: '界面与剧情文本语言',
+      title: '文字语言',
       lines: [
-        '支持在「简体中文」与「English」之间即时切换。',
-        '所有招式名、秘传词条与人物对白同步生效。',
+        '可在「简体中文」与「English」间随时切换。',
+        '招式名、秘传说明与人物对白会一并更换。',
       ],
     };
   }
   return {
     title: rawTitle,
     lines: [
-      '调整当前画面、操控或调参项，改动将自动保存在本机。',
-      '使用左右方向键或直接点按即可切换。',
+      '调好后会自动记在本机，下次进游戏不必重设。',
+      '用左右方向键或直接点按即可切换。',
     ],
   };
 }
@@ -304,11 +304,11 @@ const ACTION_FULL_TITLE: Record<BtnName, string> = {
 };
 
 const ACTION_HELP: Record<BtnName, string[]> = {
-  attack: ['点按施展五段环首连斩；按住不放收刀入鞘蓄势「藏锋」，迎着敌刃松手触发听声见切。', '腾空时按斩可使出重劈落地的「天降劈山」。'],
-  dash: ['朝移动方向疾闪穿身，起步瞬间带短暂无敌帧；看准敌招擦身闪过可触发完美闪避。', '腾空时亦可空中冲刺越过宽阔深渠。'],
-  jump: ['跃过地面横扫预警、低矮掩体与窄沟；习得二段跳后可在半空踏气再起。', '跃登高台后劈落享大范围破势加成。'],
-  special: ['点按甩出一枚柳叶镖远程牵制、断绳或点爆火油坛；按住可连续攒射。', '配合影镖秘传可派生散射、折返与锁影定身。'],
-  ult: ['杀意蓄满三格后触发慢镜一闪，缩圈合拢瞬间按下施展绝杀。', '键位随主攻击/专用键自动联动。'],
+  attack: ['点按使出连环刀；按住不放收刀入鞘「藏锋」，迎着敌刃松手即可借势破招。', '半空出刀则是重劈落地的「劈山」。'],
+  dash: ['朝走位方向贴地疾闪，起步刹那可避开来招；擦着敌刃闪过便成完美闪避。', '半空也可冲刺，借以越过宽沟。'],
+  jump: ['跃过贴地横扫、矮障与窄沟；习得二段跳后，半空还能再踏气跃起。', '跃上高台再劈落，震击更广更沉。'],
+  special: ['点按甩出柳叶镖牵制远敌、断绳或点爆火油坛；按住可连珠攒射。', '配影镖秘传还能扇形齐发、折返或截脉定人。'],
+  ult: ['杀意攒满三格后天地暂缓，金圈收拢瞬间按下即可斩出绝杀。', '键位随主攻击或专用键自动联动。'],
 };
 
 interface OverviewSlot3D {
@@ -532,7 +532,7 @@ export class PauseMenu {
           },
         }] : []),
         { id: 'set', label: () => '器用设置' },
-        ...(showKeysRow ? [{ id: 'keys', label: () => '键位映射' }] : []),
+        ...(showKeysRow ? [{ id: 'keys', label: () => '按键改配' }] : []),
         ...exitRows,
       ];
     }
@@ -1167,13 +1167,13 @@ export class PauseMenu {
     const safe = uiSafeInsets(W, H);
     const ent = Math.min(1, this.pageT / 0.20);
 
-    // 1. Top Console Bar (`[Esc] 返回 | 系统设置   常规设置 · 键位映射`)
+    // 1. Top Console Bar (`[Esc] 返回 | 器用设置   常规 · 按键`)
     const tabs = [
-      { id: 'set', label: '常规设置' },
-      { id: 'keys', label: '键位映射' },
+      { id: 'set', label: '常规' },
+      { id: 'keys', label: '按键' },
     ];
     const topRes = this.tabPlates.setConsoleTopBar('pause.topBar', {
-      title: '系统设置',
+      title: '器用设置',
       backHot: !!this.backHot,
       tabs,
       activeTab: this.page === 'keys' ? 1 : 0,
@@ -1357,7 +1357,7 @@ export class PauseMenu {
           }
         } else {
           bodyText(g, full, rx + padX, Math.round(midY - fpx * 0.56), fpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
-          const actTag = r.id === 'reset' ? `[ ${t('重置')} ]` : `[ ${t('触发')} ]`;
+          const actTag = r.id === 'reset' ? `[ ${t('重置')} ]` : `[ ${t('试一下')} ]`;
           const apx = Math.max(Math.round(13.5 * dpr), Math.round(16.5 * tk * dpr));
           bodyText(g, actTag, rx + rw - padX, Math.round(midY - apx * 0.54), apx, sel ? '#ffe294' : '#c2b8a6', 'right', '#06070b');
         }
@@ -1393,14 +1393,14 @@ export class PauseMenu {
       let cy = by + Math.round(18 * kk * dpr);
 
       const curRow = this.rows[this.sel];
-      let infoTitle = '系统说明';
+      let infoTitle = '器用说明';
       let infoLines: string[] = [];
       if (curRow?.act) {
         infoTitle = ACTION_FULL_TITLE[curRow.act] ?? ACTION_WORD[curRow.act];
         infoLines = ACTION_HELP[curRow.act] ?? [];
       } else if (curRow?.id === 'reset') {
         infoTitle = '恢复默认键位';
-        infoLines = ['将斩击、冲刺、跳跃与飞镖的键盘及手柄映射一键还原为出厂默认配置。'];
+        infoLines = ['把斩击、冲刺、跳跃与飞镖的键鼠及手柄按键还原回初始设定的排布。'];
       } else if (curRow) {
         const raw = curRow.label();
         const cIdx = raw.search(/[：:]/);
@@ -1457,7 +1457,7 @@ export class PauseMenu {
           ? [
               ['左半屏摇杆', '移动与转向'],
               ['右下主钮「斩」', '点按连斩 · 长按藏锋'],
-              ['拇指弧三钮', '疾冲 · 腾跃 · 柳叶镖'],
+              ['右下三钮', '疾冲 · 腾跃 · 柳叶镖'],
             ]
           : PAD.device === 'pad'
             ? [

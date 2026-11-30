@@ -80,7 +80,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '据点向冯铁臂锻造后获赠',
     arch: 'poise',
     vals: [12, 20, 28],
-    effect: s => `【破势】秘传出现率大增，破甲追伤 +${[12, 20, 28][s - 1]}%`,
+    effect: s => `更易逢「破势」秘传，破甲追伤 +${[12, 20, 28][s - 1]}%`,
     col: '#ffd268',
     glyph: [
       '..........',
@@ -102,7 +102,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '据点水榭与卢昭交谈获赠',
     arch: 'blood',
     vals: [1, 2, 3],
-    effect: s => `【血刃】秘传出现率大增，流血上限 +${[1, 2, 3][s - 1]} 层`,
+    effect: s => `更易逢「血刃」秘传，流血上限 +${[1, 2, 3][s - 1]} 层`,
     col: '#ff7870',
     glyph: [
       '.########.',
@@ -124,7 +124,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '第一关与赵云断后护民获赠',
     arch: 'gale',
     vals: [20, 35, 50],
-    effect: s => `【凌空】秘传出现率大增，穿风与空招伤害 +${[20, 35, 50][s - 1]}%`,
+    effect: s => `更易逢「凌空」秘传，穿风与空招伤害 +${[20, 35, 50][s - 1]}%`,
     col: '#7ce8ff',
     glyph: [
       '....##....',
@@ -167,7 +167,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '第三关雾巷听弦追影破夏侯惇隐身获赠',
     arch: 'shadow',
     vals: [30, 50, 75],
-    effect: s => `【影镖】秘传出现率大增，弹箭与破势反击 +${[30, 50, 75][s - 1]}%`,
+    effect: s => `更易逢「影镖」秘传，弹箭与破势反击 +${[30, 50, 75][s - 1]}%`,
     col: '#b0beff',
     glyph: [
       '..........',
@@ -188,7 +188,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     name: '江东火折',
     source: '第四关帮陆逊借风连环引火获赠',
     vals: [1, 2, 3],
-    effect: s => `火油/撞墙/坠坑伤大增，每屋多刷 ${[1, 2, 3][s - 1]} 个火油坛`,
+    effect: s => `火油、撞墙与坠坑伤大增，每间多置 ${[1, 2, 3][s - 1]} 坛火油`,
     col: '#ff9c44',
     glyph: [
       '....##....',

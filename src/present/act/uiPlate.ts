@@ -261,7 +261,7 @@ const KEYS: Array<[string, string, string]> = ([
   // Debuffs & elements
   ['血爆', 'blood', '#ff6a5a'], ['出血', 'blood', '#ff6a5a'], ['放血', 'blood', '#ff6a5a'], ['流血', 'blood', '#ff6a5a'], ['淌血', 'blood', '#ff6a5a'], ['失血', 'blood', '#ff6a5a'],
   ['破甲', 'bone', '#e0d0b8'], ['硬直', 'bone', '#e0d0b8'], ['断骨', 'bone', '#e0d0b8'], ['破绽', 'bone', '#e0d0b8'],
-  ['体素雷柱', 'bolt', '#ffe468'], ['雷裂', 'bolt', '#ffe468'], ['落雷', 'bolt', '#ffe468'], ['惊雷', 'bolt', '#ffe468'], ['雷电', 'bolt', '#ffe468'],
+  ['天雷', 'bolt', '#ffe468'], ['雷裂', 'bolt', '#ffe468'], ['落雷', 'bolt', '#ffe468'], ['惊雷', 'bolt', '#ffe468'], ['雷电', 'bolt', '#ffe468'],
   ['寒气', 'frost', '#84ecff'], ['冻结', 'frost', '#84ecff'], ['霜', 'frost', '#84ecff'],
   ['火油', 'fire', '#ff8c42'], ['灼烧', 'fire', '#ff8c42'],
   // Darts & shadow
@@ -1780,7 +1780,7 @@ export class UiPlatePool {
             }
             curY += rowH + Math.round(8 * kk * dpr);
           }
-          const loreTxt = localize('古窑百炼 · 永久跨局生效');
+          const loreTxt = localize('古窑百炼 · 历战长存');
           const lp = Math.max(Math.round(13 * dpr), Math.round(16.5 * tk * dpr));
           if (curY + Math.ceil(lp * 1.2) <= safeFloorY) {
             bodyText(g, loreTxt, textX, curY + Math.round(4 * kk * dpr), lp, '#b6aa96', 'left', '#07060a');
@@ -1947,6 +1947,69 @@ export class UiPlatePool {
     if (spec.nextCost == null) return { btnRect: null };
     const left0 = s.cx - s.w / 2, top0 = s.cy - s.h / 2;
     return { btnRect: { x: left0 + btnX / dpr, y: top0 + btnY / dpr, w: expBtnW / dpr, h: expBtnH / dpr } };
+  }
+
+  /** act-212: Crisp HUD archetype synergy strip with carved vermilion `[贰]` / `[叁]` seal chops (replaces programmatic `破势(2)`!). */
+  setSynergyRow(
+    key: string,
+    items: Array<{ name: string; count: number; col: string }>,
+    x: number,
+    y: number,
+    scale = 1,
+    visible = true,
+  ) {
+    const s = this.slot(key, 48);
+    if (!visible || !items.length) { s.mesh.visible = false; return; }
+    const dpr = uiTexDpr(this.L, 300, 32);
+    const tk = Math.max(0.76, scale);
+    const sig = items.map(it => `${it.name}:${it.count}:${it.col}`).join('|');
+    const pKey = `syn2|${sig}|${tk.toFixed(2)}|${dpr}|${language}`;
+    if (pKey !== s.key) {
+      s.key = pKey;
+      const fpx = Math.max(Math.round(14 * dpr), Math.round(18 * tk * dpr));
+      const chopSz = Math.round(fpx * 1.12);
+      const padX = Math.round(4 * dpr);
+      const padY = Math.round(3 * dpr);
+      const innerGap = Math.round(5 * dpr);
+      const itemGap = Math.round(12 * dpr);
+      const parts = items.map(it => {
+        const nm = localize(it.name);
+        const seal = it.count >= 3 ? (language === 'en' ? 'III' : '叁') : (language === 'en' ? 'II' : '贰');
+        const nw = Math.ceil(bodyW(nm, fpx));
+        const sw = language === 'en' ? Math.max(chopSz, Math.ceil(bodyW(seal, Math.round(fpx * 0.72))) + Math.round(8 * dpr)) : chopSz;
+        return { nm, seal, col: it.col, nw, sw, w: nw + innerGap + sw };
+      });
+      const W = Math.max(16, padX * 2 + parts.reduce((a, p) => a + p.w, 0) + Math.max(0, parts.length - 1) * itemGap);
+      const H = Math.max(16, Math.max(fpx, chopSz) + padY * 2);
+      const { c, g } = this.acquireCanvas(s, W, H);
+      const midY = Math.round(H * 0.5);
+      let cx = padX;
+      parts.forEach((p, idx) => {
+        if (idx > 0) cx += itemGap;
+        bodyText(g, p.nm, cx, Math.round(midY - fpx * 0.54), fpx, p.col, 'left', '#0b080a');
+        const sx = cx + p.nw + innerGap;
+        const sy = Math.round(midY - chopSz * 0.5);
+        const b = Math.max(1, Math.round(dpr));
+        // Carved vermilion lacquer seal chop `[贰]` / `[叁]`
+        g.fillStyle = '#0a0406';
+        g.fillRect(sx - b, sy - b, p.sw + b * 2, chopSz + b * 2);
+        const sg = g.createLinearGradient(sx, sy, sx, sy + chopSz);
+        sg.addColorStop(0, '#c22b22');
+        sg.addColorStop(1, '#8c1712');
+        g.fillStyle = sg;
+        g.fillRect(sx, sy, p.sw, chopSz);
+        g.fillStyle = 'rgba(255, 224, 206, 0.76)';
+        g.fillRect(sx + b, sy + b, p.sw - b * 2, b);
+        g.fillRect(sx + b, sy + chopSz - b * 2, p.sw - b * 2, b);
+        g.fillRect(sx + b, sy + b, b, chopSz - b * 2);
+        g.fillRect(sx + p.sw - b * 2, sy + b, b, chopSz - b * 2);
+        const gp = Math.max(Math.round(10 * dpr), Math.round(chopSz * (language === 'en' ? 0.62 : 0.72)));
+        bodyText(g, p.seal, sx + p.sw * 0.5, Math.round(midY - gp * 0.55), gp, '#fff4ea', 'center', '#5a0c0a');
+        cx = sx + p.sw;
+      });
+      this.upload(s, c, dpr, true);
+    }
+    this.place(s, x + s.w * 0.5, y + s.h * 0.5, true, 1, false);
   }
 
   getRect(key: string): { x: number; y: number; w: number; h: number } | null {

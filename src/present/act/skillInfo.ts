@@ -47,27 +47,27 @@ export interface BaseSkill { id: string; name: string; steps: Step[]; effect: st
 export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkill[] {
   const combo: Record<WeaponId, { name: string; effect: string; num?: string }> = {
     hanshan: { name: '连环刀', effect: '五段连环斩，收尾跃起一记重劈', num: lv >= 1 ? '末刀带月牙刀光' : '五段均衡连招' },
-    thunder: { name: '惊雷三斩', effect: '三段重斩大开大合，末刀霸体强击飞', num: lv >= 1 ? '撞墙伤害翻倍' : '高削韧 · 末刀霸体' },
-    frost:   { name: '霜鳞六连', effect: '六段疾风快刀，每三刀自动钉影针', num: lv >= 1 ? '飞镖装填加快25%' : '极速攻速 · 自动钉针' },
-    blunt:   { name: '无锋两式', effect: '两段简练平斩，任意出刀零帧接藏锋', num: '零帧取消入鞘' },
+    thunder: { name: '惊雷三斩', effect: '三段重斩大开大合，末刀难被断招且强击飞', num: lv >= 1 ? '撞墙伤害翻倍' : '重破架势 · 末刀难断' },
+    frost:   { name: '霜鳞六连', effect: '六段疾风快刀，每三刀顺势钉影针', num: lv >= 1 ? '飞镖装填加快两成半' : '快刀疾连 · 三刀钉针' },
+    blunt:   { name: '无锋两式', effect: '两段简练平斩，出刀随时可收刃藏锋', num: '出刀即刻纳刃藏锋' },
   };
   const stance: Record<WeaponId, { name: string; effect: string; num: string }> = {
     hanshan: { name: '藏锋 · 箭步斩', effect: '拔刀冲过一排人，停步后齐齐中刀', num: '用一格气' },
-    thunder: { name: '藏锋 · 裂阵斩', effect: '原地劈出六米雷裂冲击波强力破盾', num: lv >= 2 ? '用一格气 · 命中降雷柱' : '用一格气 · 破盾冲击' },
+    thunder: { name: '藏锋 · 裂阵斩', effect: '原地劈出六米雷裂冲击波强力破盾', num: lv >= 2 ? '用一格气 · 命中召天雷' : '用一格气 · 破盾冲击' },
     frost:   { name: '藏锋 · 追霜',   effect: '拔刀瞬穿引爆沿途所有影针与飞镖', num: lv >= 2 ? '用一格气 · 引爆附寒气' : '用一格气 · 引爆影针' },
-    blunt:   { name: '藏锋 · 听声一闪', effect: '破势或闪避赋予赤金一闪，拔刀瞬斩', num: lv >= 2 ? '斩杀刷新免费一闪' : '破势/闪避触发免费一闪' },
+    blunt:   { name: '藏锋 · 听声一闪', effect: '破势或闪避立得赤金一闪，拔刀瞬斩', num: lv >= 2 ? '斩杀立续下一次一闪' : '破势或闪避立得一闪' },
   };
   const parryNum = wid === 'blunt'
-    ? (lv >= 1 ? '窗口宽40% · 震慑失衡' : '破势窗口宽40%')
-    : wid === 'hanshan' && lv >= 2 ? '用一格气 · 成功回半格气'
-    : wid === 'thunder' && lv >= 3 ? '用一格气 · 蓄力减伤40%'
+    ? (lv >= 1 ? '破势更从容 · 震慑周身' : '破势时机宽裕四成')
+    : wid === 'hanshan' && lv >= 2 ? '用一格气 · 破势回半格气'
+    : wid === 'thunder' && lv >= 3 ? '用一格气 · 蓄力减伤四成'
     : '用一格气';
-  const ultNum = wid === 'blunt' && lv >= 3 ? '需三格杀气 · 伤害+25%' : wid === 'hanshan' && lv >= 3 ? '需三格杀气 · 积攒+20%' : '需三格杀气';
+  const ultNum = wid === 'blunt' && lv >= 3 ? '需三格杀气 · 伤害加两成半' : wid === 'hanshan' && lv >= 3 ? '需三格杀气 · 积攒快两成' : '需三格杀气';
   return [
     { id: 'lianhuan', name: combo[wid].name, steps: ['attack', 'attack', 'more'], effect: combo[wid].effect, num: combo[wid].num, icon: 'btn:attack', slot: 'attack', weaponId: wid },
     { id: 'iai', name: stance[wid].name, steps: ['hold', 'full', 'release'], effect: stance[wid].effect, num: stance[wid].num, icon: 'stance', slot: 'stance', weaponId: wid },
     { id: 'parry', name: '破势', steps: ['hold', 'cue', 'release'], effect: '架开来招，震退近敌，把箭弹回去', num: parryNum, icon: 'parry', weaponId: wid },
-    { id: 'dash', name: '冲刺', steps: ['dash'], effect: '贴地疾冲，起步无敌躲过攻击', icon: 'btn:dash', slot: 'dash', weaponId: wid },
+    { id: 'dash', name: '冲刺', steps: ['dash'], effect: '贴地疾冲，起步刹那避开来招', icon: 'btn:dash', slot: 'dash', weaponId: wid },
     { id: 'dcut', name: '穿风斩', steps: ['dash', 'attack'], effect: '带刀冲到敌后，沿路每人挨一刀', icon: 'dcut', weaponId: wid },
     { id: 'counter', name: '回锋斩', steps: ['dash', 'cue', 'attack'], effect: '完美闪避来招，回手一刀劈退敌人', num: '伤害翻倍', icon: 'counter', weaponId: wid },
     { id: 'jump', name: '跳', steps: ['jump'], effect: '蹬地跳起，躲过贴地扫来的招', icon: 'btn:jump', slot: 'jump', weaponId: wid },

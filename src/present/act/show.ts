@@ -1223,7 +1223,7 @@ export class ActShow {
       const names = newlyUnlocked.map(x => x.name).join('、');
       after(0.45, () => {
         cue('reveal', 0.9);
-        this.banner.show(msg`长明灯添油（${total}盏）`, msg`永久解锁：${names}`, 2.6, '#ffe278');
+        this.banner.show(msg`长明灯添油 · 已燃 ${total} 盏`, msg`永久解锁：${names}`, 2.6, '#ffe278');
       });
     }
     return true;
@@ -1846,7 +1846,7 @@ export class ActShow {
       const nz = (HIDEOUT.northExit.z0 + HIDEOUT.northExit.z1) * 0.5;
       const p = worldToUi(V3(HIDEOUT.northExit.x + 0.3, 2.1, nz));
       this.worldPlates.setInteract('ho.active', {
-        title: '北道封关 · 铁锁未开', sub: '西翼北出官道（第二入口）', action: '查看',
+        title: '北道封关 · 铁锁未开', sub: '通往北道的铁锁官道', action: '查看',
         icon: 'door', color: '#c8b8a0', accent: '#a84434', x: p.x, y: p.y, minY, visible: p.z < 1,
       });
     } else if (nn && uiClear) {
@@ -2132,7 +2132,7 @@ export class ActShow {
           boon: {
             id: 'gd_unlock', school: 'md' as never,
             name: msg`荒畦 ${idx + 1}`,
-            desc: [msg`${curName} ${cost.n}`, afford ? '解锁药畦 +1' : msg`${curName}不足`],
+            desc: [msg`${curName} ${cost.n}`, afford ? '开垦此畦，多种一株灵草' : msg`${curName}不足`],
             col: afford ? '#8effb0' : '#8a8278', glyph: SPROUT,
             tag: afford ? msg`${cost.n}${curName}` : '不足',
             locked: !afford,
@@ -2279,7 +2279,7 @@ export class ActShow {
       cards.push({
         boon: {
           id: 'seed_ad_rare', school: 'fg' as never,
-          name: '引溪求奇种（观影）',
+          name: '引溪求奇种',
           desc: [msg`观影获赠 霜魂莲 或 九叶玄芝 稀有灵种 ×1`, msg`与引溪催熟共享次数 · 今日剩 ${leftSeedDaily}/${GARDEN_SPEED_DAILY_MAX} 次`],
           col: '#e0a8ff', glyph: SPROUT, tag: '观影赠种',
         } as CardBoon,
@@ -2289,7 +2289,7 @@ export class ActShow {
     const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
     const sel = await this.cards.open(cards, {
       leave: true, layout: 'grid2',
-      header: { title: '竹溪药圃 · 播种', sub: '通屋 / 离线双轨成熟', col: '#90f0a8' },
+      header: { title: '竹溪药圃 · 播种', sub: '通屋与离线皆可渐次成熟', col: '#90f0a8' },
       wallet: { iron: p.iron, herb: p.herb, focus: 'herb' },
       footer: uiLeaveFooter(),
     });
@@ -2749,8 +2749,8 @@ export class ActShow {
       return {
         boon: {
           id: 'div_' + a, school: 'fg' as never,
-          name: picked ? msg`${ai.name}卦（已定）` : msg`问卦 · ${ai.name}`,
-          desc: [msg`本局首间秘传必出「${ai.name}」且保底珍品`, msg`2件：${ai.b2}`],
+          name: picked ? msg`${ai.name}卦 · 已定` : msg`问卦 · ${ai.name}`,
+          desc: [msg`本局首间秘传必出「${ai.name}」且保底珍品`, msg`贰重成势 · ${ai.b2}`],
           col: ai.col, glyph: NEEDLE,
           tag: picked ? '已定向' : '观影问卦',
         } as CardBoon,
@@ -2762,7 +2762,7 @@ export class ActShow {
       leave: true, layout: 'grid2',
       header: {
         title: who === 'huanyue' ? '韩越 · 酒前问一卦' : '卢昭 · 听风问一卦',
-        sub: '观影定向本局首间秘传流派与保底珍品，免去重开刷局',
+        sub: '观影定向本局首间秘传流派，且保底珍品',
         col: '#ffd888',
       },
       footer: uiLeaveFooter(),
@@ -2797,7 +2797,7 @@ export class ActShow {
       {
         boon: {
           id: 'lz_divine', school: 'fg' as never,
-          name: '听风问一卦（定向流派）',
+          name: '听风问一卦',
           desc: ['观影定向本局首间秘传流派并保底珍品', '每局出发前可择一流派'],
           col: '#ffd888', glyph: NEEDLE, tag: '观影问卦',
         } as CardBoon,
@@ -2920,7 +2920,7 @@ export class ActShow {
           saveProfile(); this.syncCollectorVisuals(); cue('reveal', 0.8);
           this.banner.show(msg`已切换 · ${item.name}`, item.desc, 1.5, item.col);
         } else {
-          const ok = await this.watchAd('collector_unlock', msg`长明灯添油 · ${item.name}`, msg`总灯油 +1（${oil + 1}/${item.lanternAt}）并试穿一局`);
+          const ok = await this.watchAd('collector_unlock', msg`长明灯添油 · ${item.name}`, msg`灯油添至 ${oil + 1}/${item.lanternAt} 盏，并试穿一局`);
           if (!ok) continue;
           if (isCollectorUnlocked(p, item.id, allFree)) {
             if (item.cat === 'outfit') { p.wear = item.value; ads.trialOutfit = null; }
@@ -2937,7 +2937,7 @@ export class ActShow {
           else { p.inkFilter = !p.inkFilter; saveProfile(); this.syncCollectorVisuals(); this.banner.show(item.name, p.inkFilter ? '已开启 · 黑白水墨留血金' : '已关闭', 1.4, item.col); }
           cue('reveal', 0.8);
         } else {
-          const ok = await this.watchAd('collector_unlock', msg`长明灯添油 · ${item.name}`, msg`总灯油 +1（${oil + 1}/${item.lanternAt}）`);
+          const ok = await this.watchAd('collector_unlock', msg`长明灯添油 · ${item.name}`, msg`灯油添至 ${oil + 1}/${item.lanternAt} 盏`);
           if (ok && isCollectorUnlocked(p, item.id, allFree)) {
             if (item.cat === 'skin') { p.uiSkin = item.value as SkinId; saveProfile(); this.cycleSkin(item.value as SkinId); }
             else { p.inkFilter = true; saveProfile(); this.syncCollectorVisuals(); }
@@ -2945,7 +2945,7 @@ export class ActShow {
         }
       } else if (item.cat === 'mood' || item.cat === 'decor') {
         if (!unl) {
-          const ok = await this.watchAd('collector_unlock', msg`长明灯添油 · ${item.name}`, msg`总灯油 +1（${oil + 1}/${item.lanternAt}）`);
+          const ok = await this.watchAd('collector_unlock', msg`长明灯添油 · ${item.name}`, msg`灯油添至 ${oil + 1}/${item.lanternAt} 盏`);
           if (!ok || !isCollectorUnlocked(p, item.id, allFree)) continue;
         }
         if (item.cat === 'mood') {
@@ -3012,19 +3012,19 @@ export class ActShow {
         {
           boon: {
             id: 'sb_unlock', school: 'fg' as never,
-            name: msg`解锁自由试剑与听风阁（${prog}/4）`,
-            desc: ['解锁后可在试剑坪自由约战五关首领、任配流派秘传练招', '观影 4 次直接解锁，或长明灯满 20 盏自动开启'],
+            name: msg`开启试锋碑 · 进度 ${prog}/4`,
+            desc: ['开启后可在试剑坪自由约战五关首领、任配流派秘传练招', '观影 4 次直接开启，或长明灯满 20 盏自动开启'],
             col: '#a8e8ff', glyph: WEAPONS.hanshan.glyph, tag: '观影解锁',
           } as CardBoon,
           tier: 2,
         },
       ], {
         leave: true,
-        header: { title: '试锋碑 · 自由试剑沙盒', sub: '典藏功能 · 解锁后可随时约战五首领并自由配招', col: '#a8e8ff' },
+        header: { title: '试锋碑 · 自由试剑', sub: '开启后可随时约战五关首领，并任配秘传试手', col: '#a8e8ff' },
         footer: uiLeaveFooter(),
       });
       this.phase = was; this.hud.on = true;
-      if (ch === 0) await this.watchAd('collector_unlock', '解锁自由试剑与听风阁', msg`推进永久解锁（${prog + 1}/4）并计入长明灯灯油`, 'archive_sandbox');
+      if (ch === 0) await this.watchAd('collector_unlock', '开启试锋碑 · 自由试剑', msg`推进开启进度至 ${prog + 1}/4，并添一盏灯油`, 'archive_sandbox');
       return;
     }
 
@@ -3169,13 +3169,13 @@ export class ActShow {
             const availGrasp = Math.max(0, cap - used);
             const canEquip = unlocked && !active && !isAwk && availGrasp >= def.grasp;
             const graspSub = isAwk
-              ? msg`零悟性唤醒 · 同启 ${actCnt}/3 牌自动点亮`
+              ? msg`不占悟性 · 已启 ${actCnt}/3 枚，齐三枚自明`
               : undefined;
             const fmt = (val: number) => def.unit ? `${val}${def.unit}` : `+${val}`;
             const statName = def.statLabel === '生命上限' ? '气血上限' : def.statLabel;
             const descLead = def.desc.includes('，') ? def.desc.split('，')[0] : def.desc;
             const trait = isAwk
-              ? msg`同启 3 张心法自动点亮，${statName} ${fmt(curVal)}`
+              ? msg`同启三枚心法即自明，${statName} ${fmt(curVal)}`
               : msg`${descLead}，${statName} ${fmt(curVal)}`;
             const nextRankTxt = rk === 1 ? '精进至二阶' : '精进至三阶';
             const note = !unlocked
@@ -3189,7 +3189,7 @@ export class ActShow {
             const btnLabel = !unlocked
               ? uiPrimaryBtnLabel('参悟心法')
               : isAwk
-                ? (active ? '中宫已唤醒' : msg`还需入阵 ${Math.max(0, 3 - actCnt)} 张心法`)
+                ? (active ? '中宫已明' : msg`再启 ${Math.max(0, 3 - actCnt)} 枚心法自明`)
                 : active
                   ? uiPrimaryBtnLabel('卸下心法')
                   : canEquip
@@ -3502,7 +3502,7 @@ export class ActShow {
         const counts = archCounts(this.perks);
         const synParts: string[] = [];
         for (const a of ['blood', 'poise', 'shadow', 'gale'] as Archetype[]) {
-          if (counts[a] >= 2) synParts.push(`${localize(ARCH_INFO[a].name)} ${counts[a]}/2`);
+          if (counts[a] >= 2) synParts.push(`${localize(ARCH_INFO[a].name)}${counts[a] >= 3 ? localize('极势') : localize('成势')}`);
         }
         const synTxt = synParts.length ? ` · ${synParts.join(' ')}` : '';
         return `${localize('佩刀')}：${wName}${synTxt}  |  ${localize('铁')} ${p.iron}  ${localize('药')} ${p.herb}  ${localize('钱')} ${this.coins}`;
@@ -6384,7 +6384,7 @@ export class ActShow {
         kind: 'arcana',
         name: def.name,
         tag: `${roman[rk - 1]}阶`,
-        badge: { text: def.grasp === 0 ? '中宫觉醒' : `悟性 ${def.grasp}`, col: def.grasp === 0 ? '#ffe478' : '#88f8be', hot: def.grasp === 0 },
+        badge: { text: def.grasp === 0 ? '中宫自明' : `悟性 ${def.grasp}`, col: def.grasp === 0 ? '#ffe478' : '#88f8be', hot: def.grasp === 0 },
         tier: rk - 1,
         icon: 'stance',
         customGlyph: def.glyph,
@@ -6416,7 +6416,7 @@ export class ActShow {
         lit: null,
       });
     }
-    const wepTitle = wlv > 0 ? msg`${wdef.name}（${wlv}阶） · 招式` : msg`${wdef.name} · 招式`;
+    const wepTitle = wlv > 0 ? msg`${wdef.name} · ${['', '一', '二', '三'][wlv] ?? wlv}阶招式` : msg`${wdef.name} · 招式`;
     const sections: Section[] = [
       { title: wepTitle, list: baseEntries },
       { title: UI_WORDS.runOwned, list: runList, empty: UI_WORDS.ownedEmpty },
@@ -6455,7 +6455,7 @@ export class ActShow {
     for (const [ak, cnt] of Object.entries(aCounts) as Array<[Archetype, number]>) {
       if (cnt >= 2 && ARCH_INFO[ak]) {
         const ai = ARCH_INFO[ak];
-        synergyLine = msg`${ai.name}成势 (${cnt}/${cnt >= 3 ? 3 : 2}) · ${cnt >= 3 ? ai.b3 : ai.b2}`;
+        synergyLine = msg`${ai.name}${cnt >= 3 ? '极势' : '成势'} · ${cnt >= 3 ? ai.b3 : ai.b2}`;
         break;
       }
     }
@@ -6507,13 +6507,13 @@ export class ActShow {
       const ai = ARCH_INFO[b.arch];
       const curN = archCountsMap[b.arch] ?? 0;
       if (ai && curN >= 3) {
-        eb.badge = { text: msg`${ai.name} ${curN}/3 · 三件极势`, col: '#ffe878', hot: true };
-        eb.resNote = msg`成势：${ai.b3}`;
+        eb.badge = { text: msg`${ai.name} · 叁重极势`, col: '#ffe878', hot: true };
+        eb.resNote = msg`极势 · ${ai.b3}`;
       } else if (ai && curN >= 2) {
-        eb.badge = { text: msg`${ai.name} ${curN}/2 · 二件成势`, col: '#ffe878', hot: true };
-        eb.resNote = msg`成势：${ai.b2}`;
+        eb.badge = { text: msg`${ai.name} · 贰重成势`, col: '#ffe878', hot: true };
+        eb.resNote = msg`成势 · ${ai.b2}`;
       } else if (ai) {
-        eb.badge = { text: msg`${ai.name} ${curN}/2 · 二件成势：${ai.b2}`, col: ai.col, hot: false };
+        eb.badge = { text: msg`${ai.name} · 再得一门成势：${ai.b2}`, col: ai.col, hot: false };
       }
       ownedBoons.push(eb);
     }
@@ -6534,7 +6534,7 @@ export class ActShow {
       const valStr = def.unit ? `${val}${def.unit}` : `+${val}`;
       metaList.push({
         id: 'arc_' + def.id, kind: 'arcana', name: def.name, tag: `${roman[rk - 1]}阶`,
-        badge: { text: def.grasp === 0 ? '中宫觉醒' : `悟性 ${def.grasp}`, col: def.grasp === 0 ? '#ffe478' : '#88f8be', hot: def.grasp === 0 },
+        badge: { text: def.grasp === 0 ? '中宫自明' : `悟性 ${def.grasp}`, col: def.grasp === 0 ? '#ffe478' : '#88f8be', hot: def.grasp === 0 },
         tier: rk - 1, icon: 'stance', customGlyph: def.glyph, steps: null,
         effect: def.desc, num: `${def.statLabel} ${valStr}`,
         col: def.grasp === 0 ? 0xffe074 : 0x7ef0a8, target: 'hp', lit: null,
@@ -8478,7 +8478,7 @@ export class ActShow {
       const p = profile(); p.iron += 4; p.herb += 3; saveProfile();
       this.hud.iron = p.iron; this.hud.herb = p.herb; cue('relic', 0.8);
       fxRing(this.hero.pos.clone().setY(0.1), 0x9cf0d8, 2.4, { life: 0.6 } as never);
-      this.feed.push('boon', () => '素衣护锋 · 20盾（未破全伤+30%）', 0);
+      this.feed.push('boon', () => '素衣护锋 · 护体罡气已起，未破前刀猛步疾', 0);
       this.feed.push('coins', () => msg`残铁 +${4}`, 0);
       this.feed.push('heal', () => msg`药引 +${3}`, 0);
     }
@@ -8558,7 +8558,7 @@ export class ActShow {
       const n = afterC[a], ai = ARCH_INFO[a];
       if (n >= 2) active.push({ name: ai.name, count: n, col: ai.col });
       if ((n === 2 || n === 3) && before[a] < n) {
-        this.banner.show(msg`流派成势 · ${ai.name}(${n})`, n === 2 ? ai.b2 : ai.b3, 2.2, ai.col);
+        this.banner.show(msg`流派成势 · ${ai.name}`, n === 2 ? ai.b2 : ai.b3, 2.2, ai.col, 'toast', n >= 3 ? '叁' : '贰');
         cue('relic', 0.9);
       }
     }
@@ -8692,7 +8692,7 @@ export class ActShow {
               name: '回断碑古窑',
               desc: [
                 hasHaul ? msg`本趟带回 残铁 ${preview.iron} · 药引 ${preview.herb}` : msg`本趟已斩 ${this.kills} 敌，结算带回残铁与药引`,
-                homeNext ?? '不借真气 · 保持硬核独行',
+                homeNext ?? '不借真气 · 径直归窑',
               ],
               col: '#d8ccb4', glyph: LEAVE, tag: '归窑',
             } as CardBoon,
@@ -8707,7 +8707,7 @@ export class ActShow {
             boon: {
               id: 'dead_revive', school: 'fg' as never,
               name: '残息未绝 · 借真气再战',
-              desc: ['观影一则原地恢复半数气血并震开周身敌兵', '每局严格限一次（计入长明灯灯油）'],
+              desc: ['观影一则原地恢复半数气血并震开周身敌兵', '每局仅此一次 · 同添长明灯油'],
               col: '#ffe278', glyph: NEEDLE, tag: '观影续命',
             } as CardBoon,
             tier: 2,
@@ -8721,8 +8721,8 @@ export class ActShow {
             boon: {
               id: 'haul_bonus', school: 'fg' as never,
               name: '杜五拾遗 · 收获加半',
-              desc: [msg`观影让杜五沿路再收拢一趟：额外得 残铁+${exIron} 药引+${exHerb}`, '每局结算限一次 · 计入长明灯灯油'],
-              col: '#ffe278', glyph: MEAL_GLYPH.purse, tag: '观影+50%',
+              desc: [msg`观影让杜五沿路再收拢一趟：额外得 残铁+${exIron} 药引+${exHerb}`, '每局结算限一次 · 同添长明灯油'],
+              col: '#ffe278', glyph: MEAL_GLYPH.purse, tag: '多带五成',
             } as CardBoon,
             tier: 2,
           },
@@ -8735,7 +8735,7 @@ export class ActShow {
           sub: hasHaul ? msg`本趟带回 残铁 ${preview.iron} · 药引 ${preview.herb}` : '可径直回古窑结算，或借一口真气再战一次',
           col: '#ff9080',
         },
-        footer: '平静抉择 · 无倒计时催促',
+        footer: '从容抉择，不催时限',
       });
       const picked = choices[ch]?.kind ?? 'home';
 
@@ -8791,7 +8791,7 @@ export class ActShow {
             name: !this.usedRevive ? msg`${finalReg.name} · 孤刃独行` : finalReg.name,
             desc: [
               spared ? msg`${EDEFS[finalReg.boss as EKind]?.name ?? ''}未死` : msg`${EDEFS[finalReg.boss as EKind]?.name ?? ''}伏诛`,
-              !this.usedRevive ? msg`未借真气通关（孤刃独行 ${prof.soloWins ?? 1} 次）· 斩 ${this.kills} 敌` : msg`斩了 ${this.kills} 个 · 点此回古窑`,
+              !this.usedRevive ? msg`孤刃独行通关 · 累胜 ${prof.soloWins ?? 1} 次 · 斩敌 ${this.kills}` : msg`斩敌 ${this.kills} · 点此归窑`,
             ],
             col: '#ffd070', glyph: BOONS.find(x => x.id === 'behead')!.glyph,
             tag: !this.usedRevive ? '孤刃独行' : '通关',
@@ -8812,8 +8812,8 @@ export class ActShow {
         boon: {
           id: 'haul_bonus', school: 'fg' as never,
           name: '杜五拾遗 · 收获加半',
-          desc: [msg`观影让杜五沿路再收拢一趟：额外得 残铁+${exIron} 药引+${exHerb}`, '每局结算限一次 · 计入长明灯灯油'],
-          col: '#ffe278', glyph: MEAL_GLYPH.purse, tag: '观影+50%',
+          desc: [msg`观影让杜五沿路再收拢一趟：额外得 残铁+${exIron} 药引+${exHerb}`, '每局结算限一次 · 同添长明灯油'],
+          col: '#ffe278', glyph: MEAL_GLYPH.purse, tag: '多带五成',
         } as CardBoon,
         tier: 2,
       },
@@ -9963,7 +9963,7 @@ export class ActShow {
         const noSharp = ns.id.endsWith('sharpen') && !this.sharpenable().length;
         if (ns.price > this.coins || noSharp) {
           cue('deny', 0.45);
-          this.banner.show(ns.label, noSharp ? '暂无可升阶的已得秘传' : msg`铜钱不足（需 ${ns.price} 钱）`, 1.2, '#ff9884');
+          this.banner.show(ns.label, noSharp ? '暂无可精进的已得秘传' : msg`铜钱不足 · 需 ${ns.price} 钱`, 1.2, '#ff9884');
         } else {
           void this.useStation(ns);
         }
@@ -10478,7 +10478,7 @@ export class ActShow {
         const d = Math.hypot(w.x - h.pos.x, w.z - h.pos.z);
         if (d <= 4.2) {
           const hits = pieces.wheelHits(w);
-          consider({ score: d, x: w.x, y: w.baseY + 2.1, z: w.z, text: msg`${bothKey}连击开闸 (${hits}/${WHEEL_HITS})`, icon: 'blade', color: '#c6f0ff', accent: '#5cc8f2' });
+          consider({ score: d, x: w.x, y: w.baseY + 2.1, z: w.z, text: msg`${bothKey}连击开闸 · 还差 ${Math.max(1, WHEEL_HITS - hits)} 击`, icon: 'blade', color: '#c6f0ff', accent: '#5cc8f2' });
         }
       }
 
@@ -10491,11 +10491,11 @@ export class ActShow {
         if (pieces.isPlateGate(g)) {
           const linked = pieces.plates.filter(p => p.gate === g);
           const lit = linked.filter(p => p.down || p.grace > 0).length;
-          consider({ score: d, x: gx, y: gy(gx, gz) + 2.2, z: gz, text: msg`机关门 · 压板 ${lit}/${linked.length}`, icon: 'lock', color: '#b8f6e4', accent: '#58caa8' });
+          consider({ score: d, x: gx, y: gy(gx, gz) + 2.2, z: gz, text: msg`机关门 · 已踏 ${lit}/${linked.length} 石板`, icon: 'lock', color: '#b8f6e4', accent: '#58caa8' });
         } else if (pieces.bells.length) {
           if (!this.bellGateReplay.has(g)) { this.bellGateReplay.add(g); pieces.replayBellsNow(); }
           const bp = pieces.bellProgress();
-          consider({ score: d, x: gx, y: gy(gx, gz) + 2.2, z: gz, text: msg`听音序敲铃 (${bp.got}/${bp.total})`, icon: 'lock', color: '#ffe8a6', accent: '#e0b04c' });
+          consider({ score: d, x: gx, y: gy(gx, gz) + 2.2, z: gz, text: msg`听音依序敲铃 · ${bp.got}/${bp.total}`, icon: 'lock', color: '#ffe8a6', accent: '#e0b04c' });
         }
       }
 
@@ -10506,7 +10506,7 @@ export class ActShow {
         if (d > 3.6) continue;
         const linked = pieces.plates.filter(p => p.gate === pl.gate);
         const lit = linked.filter(p => p.down || p.grace > 0).length;
-        const text = lit === 0 ? msg`踩亮压板 (${lit}/${linked.length})` : msg`速踏另一块 (${lit}/${linked.length})`;
+        const text = lit === 0 ? msg`踏亮石板 · ${lit}/${linked.length}` : msg`速踏另一块 · ${lit}/${linked.length}`;
         let pillarHint: { x: number; y: number; z: number } | undefined;
         if (!pl.down && this.props) {
           let bestPilDist = 3.2;
@@ -10526,7 +10526,7 @@ export class ActShow {
             if (pieces.isBellSolved(idx)) return;
             const d = Math.hypot(b.x - h.pos.x, b.z - h.pos.z);
             if (d > 3.8) return;
-            const text = pieces.bellWrongT > 0 ? '顺序不对 · 重新听音' : msg`按序敲铃 (${bp.got}/${bp.total})`;
+            const text = pieces.bellWrongT > 0 ? '音序有误 · 再听一遍' : msg`依序敲铃 · ${bp.got}/${bp.total}`;
             consider({ score: d, x: b.x, y: b.baseY + 2.25, z: b.z, text, icon: 'star', color: pieces.bellWrongT > 0 ? '#ffb4a0' : '#ffe8a6', accent: pieces.bellWrongT > 0 ? '#d8563c' : '#e0b04c' });
           });
         }
@@ -10538,7 +10538,7 @@ export class ActShow {
         const hx = (p.rect.x0 + p.rect.x1) * 0.5, hz = (p.rect.z0 + p.rect.z1) * 0.5;
         const d = Math.hypot(hx - h.pos.x, hz - h.pos.z);
         if (d <= 3.0) {
-          const text = p.hits === 0 ? '墙有异响 · 挥刀试探' : msg`空心暗墙 (${p.hits}/3)`;
+          const text = p.hits === 0 ? '墙内空响 · 挥刀试探' : msg`空心暗墙 · 再劈 ${Math.max(1, 3 - p.hits)} 刀`;
           consider({ score: d + 0.3, x: hx, y: gy(hx, hz) + 1.95, z: hz, text, icon: 'blade', color: '#eaf0f8', accent: '#a4b8d0' });
         }
       }
@@ -10567,10 +10567,10 @@ export class ActShow {
     this.worldPlates.hidePrefix('door.');
     if (this.phase === 'doors') {
       const archPlain = (a: Archetype) => (
-        a === 'blood' ? '流血/吸血类' :
-        a === 'poise' ? '破盾/重砍类' :
-        a === 'shadow' ? '多镖/定身类' :
-        '闪避/空战类'
+        a === 'blood' ? '淌血饮血' :
+        a === 'poise' ? '破甲重劈' :
+        a === 'shadow' ? '飞镖定身' :
+        '疾闪凌空'
       );
       this.doors.forEach((d, i) => {
         d.lift = Math.min(1, d.lift + dt * 2.2); d.g.position.y = -2.4 * (1 - d.lift) ** 2;
@@ -10581,44 +10581,44 @@ export class ActShow {
           const archKey = rw?.k === 'boon' ? rw.arch : undefined;
           const arch = archKey ? ARCH_INFO[archKey] : null;
           const ap = archKey ? archPlain(archKey) : '';
-          // Top line keeps wuxia flavor; bottom line explains in plain 1-second Chinese what room & tangible reward await!
+          // Top line keeps wuxia flavor; bottom line explains in natural player-facing copy what awaits ahead!
           let title = info.name;
           let sub = '';
           let ico: MiniIcon = 'door';
           let acc = '#b89460';
           if (plan.type === 'boss') {
-            title = '关底首领'; sub = '击败本关首领，进入下一章'; ico = 'boss'; acc = '#e83c30';
+            title = '关底首领'; sub = '败此强敌，即可步入下一章'; ico = 'boss'; acc = '#e83c30';
           } else if (plan.type === 'elite') {
             title = arch ? msg`死士 · ${arch.name}珍绝` : '死士 · 珍绝秘传';
-            sub = ap ? msg`精英强敌战 · 必出高阶${ap}技能三选一` : '精英强敌战 · 必出高阶技能三选一';
+            sub = ap ? msg`强敌拦路 · 胜后必得高阶${ap}秘传` : '强敌拦路 · 胜后必得高阶秘传';
             ico = archKey ?? 'scroll'; acc = arch ? arch.col : '#e84838';
-            if (rw?.k === 'meta') { title = msg`死士 · 残铁+${rw.iron} 药引+${rw.herb}`; sub = '精英强敌战 · 重赏永久锻造与悟性材料'; ico = 'meta'; acc = '#c8a8ff'; }
-            else if (rw?.k === 'coins') { title = msg`死士 · 铜钱 +${rw.n}`; sub = '精英强敌战 · 赢取大量铜钱去商店买强化'; ico = 'coin'; acc = '#ffd258'; }
+            if (rw?.k === 'meta') { title = msg`死士 · 残铁+${rw.iron} 药引+${rw.herb}`; sub = '强敌拦路 · 胜后重赏残铁与药引'; ico = 'meta'; acc = '#c8a8ff'; }
+            else if (rw?.k === 'coins') { title = msg`死士 · 铜钱 +${rw.n}`; sub = '强敌拦路 · 胜后得重金，可向行商采买'; ico = 'coin'; acc = '#ffd258'; }
           } else if (plan.type === 'event') {
-            title = info.name; sub = '完成试炼，获得强力常驻加成'; ico = 'star'; acc = '#f0bc48';
+            title = info.name; sub = '过此试炼，得一桩常驻加护'; ico = 'star'; acc = '#f0bc48';
           } else if (plan.type === 'boon') {
             const isUp = this.scrollGives(plan.region ?? this.region) === 'up';
             title = isUp ? '遗卷 · 秘传升阶' : '稀世遗卷';
-            sub = isUp ? '不用打怪 · 免费把已学技能升一阶' : '不用打怪 · 免费三选一高阶技能';
+            sub = isUp ? '此间无战 · 免费精进一门已得秘传' : '此间无战 · 免费研读一门高阶秘传';
             ico = 'scroll'; acc = '#58d8a8';
           } else if (plan.type === 'shop') {
-            title = '行商'; sub = '商店 · 花铜钱买新技能、升阶或回血'; ico = 'coin'; acc = '#f0b848';
+            title = '行商'; sub = '此间无战 · 花铜钱买秘传、砺刃或疗伤'; ico = 'coin'; acc = '#f0b848';
           } else if (plan.type === 'rest') {
-            title = '歇脚'; sub = '营火休整 · 免费选：回血 / 升级技能 / 加攻'; ico = 'fire'; acc = '#ff9848';
+            title = '歇脚'; sub = '篝火小憩 · 择一而行：疗伤、护锋或砺刃'; ico = 'fire'; acc = '#ff9848';
           } else if (rw?.k === 'boon') {
             title = arch ? msg`${arch.name}秘传` : '流派秘传';
-            sub = ap ? msg`普通战斗 · 胜后选${ap}新技能` : '普通战斗 · 胜后三选一新技能';
+            sub = ap ? msg`清场后习得${ap}秘传` : '清场后习得一门流派秘传';
             ico = archKey ?? 'scroll'; acc = arch ? arch.col : '#ffd27a';
           } else if (rw?.k === 'coins') {
-            title = msg`铜钱 +${rw.n}`; sub = '普通战斗 · 胜后得铜钱，去商店买强化'; ico = 'coin'; acc = '#ffd258';
+            title = msg`铜钱 +${rw.n}`; sub = '清场后得铜钱，留待行商采买'; ico = 'coin'; acc = '#ffd258';
           } else if (rw?.k === 'maxHp') {
-            title = msg`气血上限 +${rw.n}`; sub = '普通战斗 · 本局永久加血量上限并回血'; ico = 'heal'; acc = '#78f09c';
+            title = msg`气血上限 +${rw.n}`; sub = '清场后长增本趟气血上限并疗伤'; ico = 'heal'; acc = '#78f09c';
           } else if (rw?.k === 'meta') {
-            title = msg`残铁+${rw.iron} 药引+${rw.herb}`; sub = '普通战斗 · 局外材料，回营地永久升刀加血'; ico = 'meta'; acc = '#c8a8ff';
+            title = msg`残铁+${rw.iron} 药引+${rw.herb}`; sub = '清场后得残铁药引，归窑锻刀参悟'; ico = 'meta'; acc = '#c8a8ff';
           } else if (rw?.k === 'heal') {
-            title = '回气疗伤'; sub = '普通战斗 · 胜后回复两成生命值'; ico = 'heal'; acc = '#68e498';
+            title = '回气疗伤'; sub = '清场后回复两成气血'; ico = 'heal'; acc = '#68e498';
           } else if (rw?.k === 'manual') {
-            title = '武器刀谱'; sub = '普通战斗 · 胜后解锁新的武器连招动作'; ico = 'blade'; acc = '#ffe488';
+            title = '武器刀谱'; sub = '清场后习得一式佩刀新招'; ico = 'blade'; acc = '#ffe488';
           }
           const pt = worldToUi(V3(d.g.position.x, d.g.position.y + 4.35, d.g.position.z));
           this.worldPlates.setTag('door.' + i, {

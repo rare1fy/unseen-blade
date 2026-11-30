@@ -141,7 +141,7 @@ export function drawBoons(pool: 'any', n: number, rnd: () => number, p: Perks, o
 }
 /** Non-boon cards share CardPick; their copy also lives here. */
 export function returnCard(kills: number, win = false, haul?: { iron: number; herb: number; canUp?: boolean; nextHint?: string | null }): BoonPick {
-  const line1 = win ? '三间都清了' : haul ? (haul.nextHint ? haul.nextHint : haul.canUp ? '回古窑可锻刀或行针强化' : '回古窑休整再出发') : '回练武场再出发';
-  const line2 = haul ? msg`斩了${kills}个 · 残铁+${haul.iron} · 药引+${haul.herb}` : msg`这一局斩了${kills}个`;
-  return { boon: { id: win ? 'again' : 'retry', school: 'sr', name: win ? '原型到此' : '回古窑重整', desc: [line1, line2], col: '#b88b6c', glyph: BOONS.find(b => b.id === 'behead')!.glyph, vals: [0, 0, 0] }, tier: 0 };
+  const line1 = win ? '前路已清' : haul ? (haul.nextHint ? haul.nextHint : haul.canUp ? '回古窑可锻刀或参悟心法' : '回古窑休整再出发') : '回古窑再出发';
+  const line2 = haul ? msg`斩敌 ${kills} · 残铁+${haul.iron} · 药引+${haul.herb}` : msg`此行斩敌 ${kills}`;
+  return { boon: { id: win ? 'again' : 'retry', school: 'sr', name: win ? '此行功成' : '回古窑重整', desc: [line1, line2], col: '#b88b6c', glyph: BOONS.find(b => b.id === 'behead')!.glyph, vals: [0, 0, 0] }, tier: 0 };
 }

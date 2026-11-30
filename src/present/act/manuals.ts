@@ -28,18 +28,18 @@ export interface Manual { id: MoveId; name: string; rel: MoveRel; weapons: Weapo
  *  - 霜鳞短刃 (frost):   迎面镖 / 回身镖 / 牵红 / 寻声 (疾风影针与全套飞镖位移刺杀)
  *  - 无锋断刃 (blunt):   游身斩 / 寻声 / 掠地 / 二段跳 (极简引招、听声闪反与灵动脱身) */
 export const MANUALS: Manual[] = [
-  { id: 'chase', name: '寻声', rel: 'alt', weapons: ['frost', 'blunt'], how: ['dart', 'attack'], cue: 'dartHit', desc: ['化烟闪到中镖人跟前，一记重斩', '伤害 200% · 高破势 · 敌中镖触发'] },
-  { id: 'backDart', name: '回身镖', rel: 'new', weapons: ['frost'], how: ['dash', 'dart'], desc: ['冲过人身旁，反手往背后甩三镖', '用一枚镖 · 冲后新派生'] },
-  { id: 'dbl', name: '二段跳', rel: 'new', weapons: ['hanshan', 'blunt'], how: ['jump'], air: true, desc: ['半空翻身，再往上蹿一截', '再高 1.8 米 · 空中新派生'] },
-  { id: 'launch', name: '挑云', rel: 'new', weapons: ['hanshan'], how: ['attack', 'jump'], desc: ['一刀挑人上半空，跟着跃起', '伤害 150% · 浮空易伤'] },
-  { id: 'cutDart', name: '迎面镖', rel: 'new', weapons: ['frost'], how: ['attack', 'dart'], desc: ['贴脸甩出三枚柳叶镖', '用一枚镖 · 砍后新派生'] },
-  { id: 'keep', name: '游身斩', rel: 'alt', weapons: ['hanshan', 'blunt'], how: ['attack', 'dash', 'attack'], desc: ['闪开来招，转身接着砍连环刀', '连斩不断 · 冲后变招'] },
-  { id: 'pause', name: '扫八方', rel: 'new', weapons: ['thunder'], how: ['attack', 'attack', 'attack'], pauseAt: 2, desc: ['原地转身挥两圈，扫退周围的人', '伤害 135%×2 · 停顿新派生'] },
-  { id: 'kick', name: '穿心腿', rel: 'new', weapons: ['thunder'], how: ['dash', 'jump'], desc: ['贴地踹飞挡路人，撞墙伤得更重', '伤害 180% · 专破架势 · 冲后新派生'] },
-  { id: 'acut', name: '断云', rel: 'new', weapons: ['hanshan'], how: ['attack', 'jump', 'attack'], needs: 'launch', desc: ['半空追砍三刀，末刀砸人落地', '100%/100%/150% · 砸地 220%'] },
-  { id: 'swoop', name: '掠地', rel: 'alt', weapons: ['thunder', 'blunt'], how: ['dash'], air: true, desc: ['俯冲斩到敌后，沿路每人挨一刀', '伤害 210% · 朝敌空冲触发'] },
-  { id: 'reel', name: '牵红', rel: 'alt', weapons: ['frost'], how: ['dart', 'dart'], cue: 'dartHit', desc: ['扯绳拉人到身前，拉不动就飞过去', '伤害 90% · 下刀必暴 · 敌中镖触发'] },
-  { id: 'stomp', name: '踏顶', rel: 'alt', weapons: ['thunder'], how: ['jump'], air: true, cue: 'nearFoe', desc: ['踩趴脚下的人，借力再跳起', '伤害 130% · 高破势 · 敌旁空跳触发'] },
+  { id: 'chase', name: '寻声', rel: 'alt', weapons: ['frost', 'blunt'], how: ['dart', 'attack'], cue: 'dartHit', desc: ['化烟闪到中镖人跟前，一记重斩', '伤害 200% · 重破架势 · 敌中镖可出'] },
+  { id: 'backDart', name: '回身镖', rel: 'new', weapons: ['frost'], how: ['dash', 'dart'], desc: ['冲过人身旁，反手往背后甩三镖', '耗一枚镖 · 冲后接招'] },
+  { id: 'dbl', name: '二段跳', rel: 'new', weapons: ['hanshan', 'blunt'], how: ['jump'], air: true, desc: ['半空翻身，再往上蹿一截', '再跃高 1.8 米 · 空中再起'] },
+  { id: 'launch', name: '挑云', rel: 'new', weapons: ['hanshan'], how: ['attack', 'jump'], desc: ['一刀挑人上半空，跟着跃起', '伤害 150% · 浮空易受重创'] },
+  { id: 'cutDart', name: '迎面镖', rel: 'new', weapons: ['frost'], how: ['attack', 'dart'], desc: ['贴脸甩出三枚柳叶镖', '耗一枚镖 · 出刀接镖'] },
+  { id: 'keep', name: '游身斩', rel: 'alt', weapons: ['hanshan', 'blunt'], how: ['attack', 'dash', 'attack'], desc: ['闪开来招，转身接着砍连环刀', '连斩不断 · 冲后续刀'] },
+  { id: 'pause', name: '扫八方', rel: 'new', weapons: ['thunder'], how: ['attack', 'attack', 'attack'], pauseAt: 2, desc: ['原地转身挥两圈，扫退周围的人', '两圈各 135% 伤 · 略顿再斩'] },
+  { id: 'kick', name: '穿心腿', rel: 'new', weapons: ['thunder'], how: ['dash', 'jump'], desc: ['贴地踹飞挡路人，撞墙伤得更重', '伤害 180% · 专破架势 · 冲后飞踢'] },
+  { id: 'acut', name: '断云', rel: 'new', weapons: ['hanshan'], how: ['attack', 'jump', 'attack'], needs: 'launch', desc: ['半空追砍三刀，末刀砸人落地', '空中三刀逐斩加势 · 砸地 220%'] },
+  { id: 'swoop', name: '掠地', rel: 'alt', weapons: ['thunder', 'blunt'], how: ['dash'], air: true, desc: ['俯冲斩到敌后，沿路每人挨一刀', '伤害 210% · 半空向敌疾冲'] },
+  { id: 'reel', name: '牵红', rel: 'alt', weapons: ['frost'], how: ['dart', 'dart'], cue: 'dartHit', desc: ['扯绳拉人到身前，拉不动就飞过去', '伤害 90% · 下刀必暴 · 敌中镖可出'] },
+  { id: 'stomp', name: '踏顶', rel: 'alt', weapons: ['thunder'], how: ['jump'], air: true, cue: 'nearFoe', desc: ['踩趴脚下的人，借力再跳起', '伤害 130% · 重破架势 · 近敌空跳'] },
 ];
 export const ALL_MOVES: Record<string, boolean> = Object.fromEntries(MANUALS.map(m => [m.id, true]));
 /** Moves unlocked for practicing a specific weapon in the hideout yard (focused 4-move pool). */
