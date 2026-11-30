@@ -240,6 +240,8 @@ if not ffmpeg:
 
 def profile(name):
     if name.startswith('bgm_'):
+        if '${SPLIT ? 'split' : 'single'}' == 'single' and name != 'bgm_opening.mp3':
+            return ('bgm12', ['-ac', '1', '-ar', '12000', '-b:a', '12k'])
         return ('bgm16', ['-ac', '1', '-ar', '16000', '-b:a', '16k'])
     if name.startswith('ub_') and not name.startswith('ub_vo_') and not name.startswith('ub_sting_'):
         return ('sfx24', ['-ac', '1', '-ar', '22050', '-b:a', '24k'])

@@ -2553,3 +2553,14 @@
   3. **64×64 静态遮挡体高度场驱动按需 `rigidOcc`（`stage.ts` / `show.ts`）**：建图时用 `<0.5ms` 抽取高于 `0.75m` 的建筑/柱/树/檐高度场，每帧仅在角色朝镜头射线真有高遮挡物（或靠南檐）时开启 `rigidOcc`，空场零额外蒙皮，进墙后秒出轮廓线；
   4. **修复 `TextBatch` 分段合批 + 跳过 `k===1` 冗余 `lo` Blit + 轻量 `UiPass`（`textBatch.ts` / `post.ts` / `uiPass.ts`）**：`TextBatch` 将 `renderOrder === 50` 普通标签照常 4 槽合批、其余按序绘制；`k===1 && !isHd2d` 时直出屏幕；`UiPass` 避免重复全树投影并精简移动端投影采样；
   5. **稳健降档防抖与 TapTap/手机分级调优（`quality.ts` / `gfx.ts` / `world.ts`）**：`qualityFrame` 过滤 `>80ms` 单帧尖峰与暂停/转场帧，需连续 2 窗口（每次 `2.5s`）持续 `<48fps` 才降档；手机 `high` 档点光上限由 18 压到 6（桌面 PC 保持全亮）；TapTap 中档默认启用 `cheapVoxel` 并关闭动态阴影贴图改走烘焙影+脚底接触影，大幅拉升 TapTap 真机帧率。
+
+---
+
+## TapTap 云测冷启动提速收口（act-210，11-30）
+
+- **云测复盘**：`0.2.10`（`act-209`）在 TapTap 云测中 Android 5/5 + iOS 1/1 运行通过率 100%，华为 P30（`ELE-AL00`）实测 **FPS 59.55（全程直线 60fps）/ 卡顿率 0.80% / 内存均值 266.91 MB / 峰值 285.35 MB**；唯一未过项是华为 P30 单机冷启动耗时 `11.13s`（其余 3 机 `3.71s~4.79s`）。
+- **四项冷启动提速改动**：
+  1. `stage.ts`：`buildOccGrid` 改为 `isOccluded()` 首次被战斗/据点调用时懒构建，清零开始界面冷启动同步扫面开销；
+  2. `packedStage.ts` / `stage.ts`：TapTap 加载 `title-snow.bin` 传入 `skipTiles: true`，跳过无用的 `decodePartnerV2`、`restoreShadowTiles` 30+ 瓦片/3m 分组重建与 30+ 次分帧让步；
+  3. `title.ts` / `bootScreen.ts`：`bootBusy()` 期间首屏解包预算由 `16ms → 40ms`，黑屏听声加载页重绘与纹理上传节流至 20fps（每 50ms）；
+  4. `tools/build-tap-minigame.mjs`：TapTap 单包（`!SPLIT`）将非开场 BGM 压为 `12k` 单声道（`bgm_opening.mp3` 保持 `16k`），削减冷启动首包下载与解压体积约 `~440 KB`。

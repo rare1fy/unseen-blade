@@ -1,6 +1,7 @@
 // 开始界面（唯一正式版：雪夜 · 破庙 —— 前景环首刀斜插积雪飞红绸 + 远景燃烧残殿火舌浓烟飞雪 + 原版锻铁像素「不见刀」标题 + 无框烟墨 1px 刀口细线轻菜单）
 // 其余 4 套早期实验版远景开始界面已归档至 docs/archive/experimental_titles.md。
 import { bladeBusy, runRoomBuild } from '../scenes/loadingBlade';
+import { bootBusy } from '../scenes/bootScreen';
 import { loadInFrames } from '../engine/buildSteps';
 import { language, t } from './i18n';
 import * as THREE from 'three';
@@ -560,7 +561,7 @@ export function playTitle(_n: number, host: TitleHost) {
     running = new Title(host, p.attach());
   };
   if (__WX__) {
-    return loadInFrames(prepareStageSteps(def, { background: true }), 16).then(show);
+    return loadInFrames(prepareStageSteps(def, { background: true }), bootBusy() ? 40 : 16).then(show);
   }
   const prepared = runRoomBuild(prepareStageSteps(def));
   if (prepared instanceof Promise) return prepared.then(show);

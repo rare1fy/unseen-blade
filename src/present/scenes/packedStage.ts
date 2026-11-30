@@ -286,7 +286,7 @@ function* decodeAttribute(file: Uint8Array, base: number, a: Attribute): Generat
   }
   return new THREE.BufferAttribute(result, itemSize);
 }
-export function* unpackStage(file: Uint8Array, ctx: Ctx, root: THREE.Group, cut: THREE.Group, report?: object) {
+export function* unpackStage(file: Uint8Array, ctx: Ctx, root: THREE.Group, cut: THREE.Group, report?: object, opts?: { skipTiles?: boolean }) {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   if (view.getUint32(0, true) !== 0x314b4255) throw new Error('Invalid scenery pack');
   const base = 8 + view.getUint32(4, true),
@@ -326,7 +326,10 @@ export function* unpackStage(file: Uint8Array, ctx: Ctx, root: THREE.Group, cut:
       mesh.userData.stageTerrain = !surface.cut;
       const layout = surface.tiles;
       let tiles: THREE.Mesh[];
-      if (OPT.packedLighting && layout) {
+      if (opts?.skipTiles) {
+        mesh.castShadow = false;
+        tiles = [];
+      } else if (OPT.packedLighting && layout) {
         if ('pCode' in layout) {
           const nq = geometry.index!.count / 6;
           const partner = decodePartnerV2(file, base, layout, nq);

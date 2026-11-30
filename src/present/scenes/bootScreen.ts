@@ -11,7 +11,7 @@ const LINE = '雪深何处听刀声';
 const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
 let quad: THREE.Mesh | null = null, cv: HTMLCanvasElement | null = null, g: CanvasRenderingContext2D | null = null, tex: THREE.CanvasTexture | null = null;
 let CW = 0, CH = 0;
-let state: 'off' | 'on' | 'fading' = 'off', fadeT = 0, clock = 0, last = 0, alpha = 0;
+let state: 'off' | 'on' | 'fading' = 'off', fadeT = 0, clock = 0, last = 0, lastPaint = -1, alpha = 0;
 interface Flake { x: number; y: number; v: number; s: number; a: number; ph: number }
 let flakes: Flake[] = [];
 
@@ -68,7 +68,7 @@ export const bootBusy = () => state !== 'off';
 /** debug: bring the load screen back up for a look (__dh.bootDemo(), __dh.bootDemo(false) to fade) */
 export function bootDemo(on = true) { if (on) bootShow(); else bootDone(); }
 /** up at once, before anything else draws */
-export function bootShow() { state = 'on'; alpha = 1; fadeT = 0; last = 0; clock = 0; }
+export function bootShow() { state = 'on'; alpha = 1; fadeT = 0; last = 0; lastPaint = -1; clock = 0; }
 /** the scene behind is ready (built, its shaders compiled, a few frames drawn): fade out */
 export function bootDone() { if (state === 'on') { state = 'fading'; fadeT = 0; } }
 export function drawBoot(renderer: THREE.WebGLRenderer, w: number, h: number, now: number) {
@@ -76,7 +76,12 @@ export function drawBoot(renderer: THREE.WebGLRenderer, w: number, h: number, no
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now; clock += dt;
   if (state === 'fading') { fadeT += dt; alpha = Math.max(0, 1 - fadeT / (__WX__ ? 0.06 : 0.6)); if (alpha <= 0) { state = 'off'; return; } }
   ensure(w, h, renderer.getPixelRatio());
-  paint(dt); tex!.needsUpdate = true;
+  // Throttle Canvas2D repaint & texImage2D upload to ~20 fps while loading so cold start doesn't stall on mobile GPU uploads.
+  if (lastPaint < 0 || now - lastPaint >= 50) {
+    const pdt = lastPaint < 0 ? 0 : Math.min(0.1, (now - lastPaint) / 1000);
+    lastPaint = now;
+    paint(pdt); tex!.needsUpdate = true;
+  }
   (quad!.material as THREE.MeshBasicMaterial).opacity = alpha;
   const ac = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null);
   renderer.clearDepth(); renderer.render(quad as unknown as THREE.Object3D, ortho);

@@ -20,7 +20,7 @@ import { Cards, ambientTick, prewarmAmbient, shaft, type Ambient } from './cards
 import { clearVoxelWeather, updateVoxelWeather } from './weatherFx';
 import { PALPHA } from '../engine/particles';
 import { quietBattleGlow } from './battleGlow';
-import { mobileTargets } from '../look/quality';
+import { mobileTargets, isTapMini } from '../look/quality';
 
 export interface Mood {
   sky: boolean; bg: number; fog: number; fogD: number; hemiSky: number; hemiGround: number; hemiI: number; moon: number; moonI: number; key: number; keyI: number;
@@ -300,7 +300,8 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   let field: TerrainLight | null = null;
   if (packed) {
     try {
-      field = yield* unpackStage(packed, ctx, root, cutRoot, def.report);
+      const skipTiles = !options.combat && def.pack === 'title-snow' && isTapMini();
+      field = yield* unpackStage(packed, ctx, root, cutRoot, def.report, skipTiles ? { skipTiles: true } : undefined);
       if (__WX__ && def.pack) evictStagePack(def.pack);
       packed = null;
     } catch (error) {
@@ -349,7 +350,11 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   const surfaces = root.children.filter(o => o.userData.stageTerrain) as THREE.Mesh[];
   const floraMeshes = root.children.filter(o => o.userData.stageFlora || o.name === 'flora') as THREE.Mesh[];
   const lighting = stageLighting(surfaces, earth, field ?? (OPT.slicedRoom ? yield* bakeTerrainLightSteps(surfaces, md.moonPos) : bakeTerrainLight(surfaces, md.moonPos)), floraMeshes);
-  const occCheck = buildOccGrid([...surfaces, ...floraMeshes]);
+  let occCheck: ReturnType<typeof buildOccGrid> | undefined;
+  const isOccluded = (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
+    if (occCheck === undefined) occCheck = buildOccGrid([...surfaces, ...floraMeshes]);
+    return occCheck ? occCheck(x, y, z, camX, camY, camZ) : false;
+  };
   lighting.sync(); syncStatic();
   let used = false;
   const freeAll = () => { updates.clear(); lighting.dispose(); fixed.length = check.length = 0; root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); };
@@ -384,7 +389,7 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
       });
       const st: Stage = {
         def, root, lights, dim: 1,
-        isOccluded: occCheck ?? undefined,
+        isOccluded,
         phase2(k: number) {
           (g.skyMat.uniforms.uTint.value as THREE.Color).setRGB(1 - 0.25 * k, 1 + 0.15 * k, 1 - 0.2 * k);
           const f = scene.fog as THREE.FogExp2; f.density = md.fogD * (1 + 0.4 * k); f.color.set(md.fog).lerp(new THREE.Color(0x1a3a2c), 0.5 * k);
