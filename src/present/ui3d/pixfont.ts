@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { CAPS, OPT } from '../engine/perfOpts';
 import { TextBatch } from './textBatch';
-import { makeCanvas } from '../../platform/index';
+import { makeCanvas, recycleCanvas } from '../../platform/index';
 import { BODY_FONT, bodyText, bodyW } from './bodyFont';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
 
@@ -39,7 +39,8 @@ class Label {
       else if (s.bodyPx) bodyText(g, s.text, pad, pad, s.bodyPx * dpr, col, 'left', ol);
       else { draw(ol, Math.max(1, Math.round(k * 0.5))); draw(col, 0); }
       g.fillStyle = 'rgba(0,0,0,0.22)'; // a 1-device-px lower shade on each cell gives the digits weight
-      this.tex?.dispose(); this.tex = new THREE.CanvasTexture(c as HTMLCanvasElement); this.tex.colorSpace = THREE.SRGBColorSpace;
+      if (this.tex) { const oldImg = (this.tex as { image?: unknown }).image; (this.tex as { image?: unknown }).image = null; this.tex.dispose(); if (oldImg) recycleCanvas(oldImg); }
+      this.tex = new THREE.CanvasTexture(c as HTMLCanvasElement); this.tex.colorSpace = THREE.SRGBColorSpace;
       this.tex.magFilter = THREE.NearestFilter; this.tex.minFilter = THREE.NearestFilter; this.tex.generateMipmaps = false;
       this.mat.map = this.tex; this.mat.needsUpdate = true; this.w = W / dpr; this.h = H / dpr;
     }

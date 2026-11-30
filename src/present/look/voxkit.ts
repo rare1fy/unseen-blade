@@ -440,11 +440,48 @@ export class VoxChar {
       o3.position.copy(b.p).sub(par).multiplyScalar(s);
     }
     for (const [name, b] of this.bonesAbs) if (b.parent) bones[b.parent].add(bones[name]);
-    const occ = (x: number, y: number, z: number) => this.cells.has(key(x, y, z));
     const jit = o.jitter ?? 0.05, col = new THREE.Color();
     const byPart = new Map<string, { solid: number[][]; glow: number[][] }>();
     const seals = computeJointSeals(this.cells, this.bonesAbs, s);
     const hash = (x: number, y: number, z: number) => { let h = (x * 374761393 + y * 668265263 + z * 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+    // Fast dense Uint16 occupancy grid (eliminates ~80 Map.get hash lookups per cell across fine 3D icons & rigs)
+    let gx0 = 1e9, gx1 = -1e9, gy0 = 1e9, gy1 = -1e9, gz0 = 1e9, gz1 = -1e9;
+    const partIds = new Map<string, number>();
+    for (const v of this.cells.values()) {
+      if (v.x < gx0) gx0 = v.x; if (v.x > gx1) gx1 = v.x;
+      if (v.y < gy0) gy0 = v.y; if (v.y > gy1) gy1 = v.y;
+      if (v.z < gz0) gz0 = v.z; if (v.z > gz1) gz1 = v.z;
+      if (!partIds.has(v.part)) partIds.set(v.part, partIds.size + 1);
+    }
+    const pad = 3;
+    const nx = gx1 >= gx0 ? gx1 - gx0 + 1 + pad * 2 : 0;
+    const ny = gy1 >= gy0 ? gy1 - gy0 + 1 + pad * 2 : 0;
+    const nz = gz1 >= gz0 ? gz1 - gz0 + 1 + pad * 2 : 0;
+    const gridVol = nx * ny * nz;
+    const useGrid = this.cells.size >= 24 && partIds.size <= 250 && gridVol > 0 && gridVol <= 4_000_000;
+    const grid = useGrid ? new Uint16Array(gridVol) : null;
+    const oxB = gx0 - pad, oyB = gy0 - pad, ozB = gz0 - pad;
+    const strideX = ny * nz;
+    if (grid) {
+      for (const v of this.cells.values()) {
+        const pid = partIds.get(v.part)!;
+        grid[(v.x - oxB) * strideX + (v.y - oyB) * nz + (v.z - ozB)] = pid | ((v.g > 0 ? 1 : 0) << 8);
+      }
+    }
+    const headId = partIds.get('head') ?? -1;
+    const hatId = partIds.get('hat') ?? -1;
+
+    const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+    const occGrid = grid
+      ? (x: number, y: number, z: number, isHead: boolean) => {
+          const code = grid[(x - oxB) * strideX + (y - oyB) * nz + (z - ozB)];
+          return code !== 0 && !(isHead && (code & 255) === hatId);
+        }
+      : (x: number, y: number, z: number, isHead: boolean) => {
+          const c = this.cells.get(key(x, y, z));
+          return !!c && !(isHead && c.part === 'hat');
+        };
     let visited = 0;
     for (const v of this.cells.values()) {
       if ((++visited & 255) === 0) yield;
@@ -452,44 +489,56 @@ export class VoxChar {
       const tgt = v.g > 0 ? byPart.get(v.part)!.glow : byPart.get(v.part)!.solid, [P, N, C, U, I, E, S] = tgt;
       col.set(v.c); const sh = v.g > 0 ? 1 : 1 + (hash(v.x, v.y, v.z) - 0.5) * 2 * jit;
       const bp = this.bonesAbs.get(v.part)!.p;
+      const vPid = partIds.get(v.part) ?? 0;
+      const selfCode = vPid | ((v.g > 0 ? 1 : 0) << 8);
+      const isHead = grid ? vPid === headId : v.part === 'head';
       for (let d = 0; d < 6; d++) {
-        const [dx, dy, dz] = DIRS[d], nb = this.cells.get(key(v.x + dx, v.y + dy, v.z + dz));
-        if (nb && nb.part === v.part && (nb.g > 0) === (v.g > 0)) continue;
+        const [dx, dy, dz] = DIRS[d];
+        if (grid) {
+          if (grid[(v.x + dx - oxB) * strideX + (v.y + dy - oyB) * nz + (v.z + dz - ozB)] === selfCode) continue;
+        } else {
+          const nb = this.cells.get(key(v.x + dx, v.y + dy, v.z + dz));
+          if (nb && nb.part === v.part && (nb.g > 0) === (v.g > 0)) continue;
+        }
         const [t1, t2] = TAN[d], base = P.length / 3, pos = dx + dy + dz > 0;
         const cx = v.x + 0.5 + dx * 0.5, cy = v.y + 0.5 + dy * 0.5, cz = v.z + 0.5 + dz * 0.5;
-        const aos: number[] = [];
-        // 2-ring overhang & cavity AO across the whole statue (ignore removable 'hat' part when shading 'head' so taking the hat off leaves bright, clean hair)
-        const occA = (x: number, y: number, z: number) => {
-          const c = this.cells.get(key(x, y, z));
-          return !!c && !(v.part === 'head' && c.part === 'hat');
-        };
         let sky = 1;
+        const ox0 = v.x + dx, oy0 = v.y + dy, oz0 = v.z + dz;
         if (v.g === 0) {
-          const ox0 = v.x + dx, oy0 = v.y + dy, oz0 = v.z + dz;
           let ov = 0;
-          if (occA(ox0, oy0 + 1, oz0)) ov += 1.0;
-          if (occA(ox0, oy0 + 2, oz0)) ov += 0.75;
-          if (occA(ox0 + dx, oy0 + 1, oz0 + dz)) ov += 0.65;
-          if (occA(ox0 + dx, oy0 + 2, oz0 + dz)) ov += 0.45;
+          if (occGrid(ox0, oy0 + 1, oz0, isHead)) ov += 1.0;
+          if (occGrid(ox0, oy0 + 2, oz0, isHead)) ov += 0.75;
+          if (occGrid(ox0 + dx, oy0 + 1, oz0 + dz, isHead)) ov += 0.65;
+          if (occGrid(ox0 + dx, oy0 + 2, oz0 + dz, isHead)) ov += 0.45;
           sky = (dy > 0 ? 1.03 : dy < 0 ? 0.88 : 0.99) * (1 - Math.min(0.18, ov * 0.055));
         }
         // an edge of this face is "open" (gets the bevel) only where the block sticks out (convex edge)
-        const open = (tx: number, ty: number, tz: number) => (occA(v.x + tx, v.y + ty, v.z + tz) ? 0 : 1);
-        const eo = [open(-t1[0], -t1[1], -t1[2]), open(t1[0], t1[1], t1[2]), open(-t2[0], -t2[1], -t2[2]), open(t2[0], t2[1], t2[2])];
-        for (const [s1, s2] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const eo0 = occGrid(v.x - t1[0], v.y - t1[1], v.z - t1[2], isHead) ? 0 : 1;
+        const eo1 = occGrid(v.x + t1[0], v.y + t1[1], v.z + t1[2], isHead) ? 0 : 1;
+        const eo2 = occGrid(v.x - t2[0], v.y - t2[1], v.z - t2[2], isHead) ? 0 : 1;
+        const eo3 = occGrid(v.x + t2[0], v.y + t2[1], v.z + t2[2], isHead) ? 0 : 1;
+        let ao0 = 0, ao1 = 0, ao2 = 0, ao3 = 0;
+        for (let ci = 0; ci < 4; ci++) {
+          const s1 = CORNERS[ci][0], s2 = CORNERS[ci][1];
           P.push((cx + (t1[0] * s1 + t2[0] * s2) * 0.5 - bp.x) * s, (cy + (t1[1] * s1 + t2[1] * s2) * 0.5 - bp.y) * s, (cz + (t1[2] * s1 + t2[2] * s2) * 0.5 - bp.z) * s);
-          N.push(dx, dy, dz); U.push(s1 > 0 ? 1 : 0, s2 > 0 ? 1 : 0); E.push(...eo); S.push(1, 1);
+          N.push(dx, dy, dz); U.push(s1 > 0 ? 1 : 0, s2 > 0 ? 1 : 0); E.push(eo0, eo1, eo2, eo3); S.push(1, 1);
           // corner AO from the three cells in front of the face around this corner
-          const ox = v.x + dx, oy = v.y + dy, oz = v.z + dz;
-          const a1 = occA(ox + t1[0] * s1, oy + t1[1] * s1, oz + t1[2] * s1) ? 1 : 0, a2 = occA(ox + t2[0] * s2, oy + t2[1] * s2, oz + t2[2] * s2) ? 1 : 0;
-          const a3 = occA(ox + t1[0] * s1 + t2[0] * s2, oy + t1[1] * s1 + t2[1] * s2, oz + t1[2] * s1 + t2[2] * s2) ? 1 : 0;
-          const ao = v.g > 0 ? 3 : a1 && a2 ? 0 : 3 - (a1 + a2 + a3); aos.push(ao);
+          const a1 = occGrid(ox0 + t1[0] * s1, oy0 + t1[1] * s1, oz0 + t1[2] * s1, isHead) ? 1 : 0;
+          const a2 = occGrid(ox0 + t2[0] * s2, oy0 + t2[1] * s2, oz0 + t2[2] * s2, isHead) ? 1 : 0;
+          const a3 = occGrid(ox0 + t1[0] * s1 + t2[0] * s2, oy0 + t1[1] * s1 + t2[1] * s2, oz0 + t1[2] * s1 + t2[2] * s2, isHead) ? 1 : 0;
+          const ao = v.g > 0 ? 3 : a1 && a2 ? 0 : 3 - (a1 + a2 + a3);
+          if (ci === 0) ao0 = ao; else if (ci === 1) ao1 = ao; else if (ci === 2) ao2 = ao; else ao3 = ao;
           const f = AO[ao] * sh * sky; C.push(Math.min(1, col.r * f), Math.min(1, col.g * f), Math.min(1, col.b * f));
         }
         // flip the quad diagonal so AO interpolates without the anisotropy seam
-        const flip = aos[0] + aos[2] < aos[1] + aos[3];
-        const q = flip ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
-        if (pos) I.push(...q.map(i => base + i)); else I.push(base + q[0], base + q[2], base + q[1], base + q[3], base + q[5], base + q[4]);
+        const flip = ao0 + ao2 < ao1 + ao3;
+        if (flip) {
+          if (pos) I.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+          else I.push(base + 1, base + 3, base + 2, base + 1, base, base + 3);
+        } else {
+          if (pos) I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          else I.push(base, base + 2, base + 1, base, base + 3, base + 2);
+        }
       }
     }
     const solidMat = voxToon({ actor: true, rim: o.rim, self: o.self, edge: o.edge });

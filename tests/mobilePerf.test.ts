@@ -5,9 +5,11 @@ import { QUALITY } from '../src/present/look/quality';
 import { OPT } from '../src/present/engine/perfOpts';
 import { VoxChar, VoxWorld } from '../src/present/look/voxkit';
 import { bakeTerrainLight } from '../src/present/scenes/terrainLight';
-import { makeCanvas, markPersistentCanvas, canvasPoolStats } from '../src/platform/index';
+import { makeCanvas, markPersistentCanvas, recycleCanvas, canvasPoolStats } from '../src/platform/index';
 import { skillIcon3D, skillUpgradeIcon3D } from '../src/present/act/skillIcons';
+import { trimIconTemplates } from '../src/present/ui3d/models3d';
 import { itemModel, ITEM_KEYS } from '../src/present/act/itemModels';
+import { prepareActorFaceModel, buildSmoothCelRig, buildSmoothCelRigSteps } from '../src/present/look/actorFace';
 import { audio } from '../src/audio/audio';
 
 function surface(meshes: THREE.Mesh[]) {
@@ -159,5 +161,88 @@ describe('mobile room rendering', () => {
       audio.buf.clear();
       audio.musicName = '';
     }
+  });
+
+  it('reuses base geometry + single upgrade crest in skillUpgradeIcon3D, evicts idle templates, and force-recycles persistent canvases', () => {
+    const baseBleed = skillIcon3D('bleed');
+    const upBleed = skillUpgradeIcon3D('bleed');
+    const upSpin = skillUpgradeIcon3D('spin');
+    const seen = new Set<THREE.BufferGeometry>();
+    const collect = (o: THREE.Object3D) => {
+      let newlySeen = 0;
+      o.traverse(n => {
+        const m = n as THREE.Mesh;
+        if (m.isMesh && m.geometry && !seen.has(m.geometry)) {
+          seen.add(m.geometry);
+          newlySeen++;
+        }
+      });
+      return newlySeen;
+    };
+    const baseGeos = collect(baseBleed);
+    expect(baseGeos).toBeGreaterThan(0);
+    // Upgrade icon for 'bleed' shares baseBleed's geometry + 1 shared crest (1 solid + 1 glow geometry)
+    const crestGeos = collect(upBleed);
+    expect(crestGeos).toBe(2);
+    // Second upgrade icon ('spin') adds spin's base geometry only — 0 extra crest geometries!
+    const baseSpin = skillIcon3D('spin');
+    const spinBaseGeos = collect(baseSpin);
+    expect(collect(upSpin)).toBe(0);
+    expect(spinBaseGeos).toBeGreaterThan(0);
+
+    baseBleed.dispose();
+    upBleed.dispose();
+    baseSpin.dispose();
+    // Keep upSpin alive (refCount > 0), evict all idle templates
+    const evicted = trimIconTemplates(0);
+    expect(evicted).toBeGreaterThanOrEqual(1);
+    upSpin.dispose();
+    trimIconTemplates(0);
+
+    // Force-recycling a persistent canvas shrinks it to 1x1 and returns it to the reuse pool
+    const FakeCanvas = class {
+      width = 0;
+      height = 0;
+      getContext() { return { clearRect() {} }; }
+    };
+    const g = globalThis as any;
+    const prevDoc = g.document;
+    g.document = { createElement: () => new FakeCanvas() };
+    try {
+      const cp = markPersistentCanvas(makeCanvas(640, 360) as any);
+      recycleCanvas(cp, true);
+      expect(cp.width).toBe(1);
+      expect(cp.height).toBe(1);
+      const next = makeCanvas(120, 80);
+      expect(next).toBe(cp);
+    } finally {
+      g.document = prevDoc;
+    }
+  });
+
+  it('merges coplanar flat faces losslessly in buildSmoothCelRigSteps and recycles 2x face canvases', () => {
+    const makeActor = () => {
+      const a = new VoxChar(0.035);
+      a.bone('head', 'root', 0, 7, 0);
+      a.box(-3, 0, -2, 3, 6, 2, 0x3b4858).part('head').box(-2, 7, -2, 2, 11, 2, 0xe8c6a8);
+      return a;
+    };
+    const a1 = makeActor();
+    const syncRig = buildSmoothCelRig(a1, prepareActorFaceModel(a1, 'hj_mob'));
+    const a2 = makeActor();
+    const gen = buildSmoothCelRigSteps(a2, prepareActorFaceModel(a2, 'hj_mob'));
+    let step = gen.next();
+    let yields = 0;
+    while (!step.done) { yields++; step = gen.next(); }
+    const slicedRig = step.value;
+    expect(yields).toBeGreaterThan(0);
+    expect(surface(slicedRig.meshes).area).toBeCloseTo(surface(syncRig.meshes).area, 5);
+    expect(slicedRig.meshes.length).toBe(syncRig.meshes.length);
+    const fh1 = syncRig.faceFactory?.(syncRig.bones);
+    const fh2 = slicedRig.faceFactory?.(slicedRig.bones);
+    fh1?.dispose();
+    fh2?.dispose();
+    syncRig.faceGeo?.dispose();
+    slicedRig.faceGeo?.dispose();
   });
 });

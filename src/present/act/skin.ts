@@ -536,7 +536,7 @@ function slab(skin: SkinId, d: number, faceTex: THREE.Texture, round = skin !== 
   return { g, faceMat, face };
 }
 function disposeTree(o: THREE.Object3D) {
-  o.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const mats = Array.isArray(m.material) ? m.material : [m.material]; for (const mt of mats) { const mm = mt as THREE.MeshLambertMaterial; mm.map?.dispose(); mm.dispose(); } });
+  o.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const mats = Array.isArray(m.material) ? m.material : [m.material]; for (const mt of mats) { const mm = mt as THREE.MeshLambertMaterial; freeCanvasTex(mm.map); mm.map = null; mm.emissiveMap = null; mm.dispose(); } });
   o.parent?.remove(o);
 }
 

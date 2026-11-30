@@ -374,7 +374,7 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(SRC['src/present/act/scripts.ts']).toContain("L('sentry2'");
     expect(SRC['src/present/act/dialogue.ts']).toContain('resolvePortrait');
     expect(SRC['src/present/act/dialogue.ts']).toContain('sentry2:');
-    expect(SRC['src/present/act/title.ts']).toContain("h.id === 'fine_hat'");
+    expect(SRC['src/present/act/title.ts']).toContain('class PlantedSword');
   });
 
   it('act-128 invariants: modal dim, scroll unroll + 3D reroll plaque, hideout outer corridor + GateGlow, rich weather/time variety, 3D merchant + voice, hurt_breath loop', async () => {

@@ -10,10 +10,11 @@
  *   natural blinking, live dialogue lip-sync, battle rage/grit, hurt wince, plus slimmed Liu Bai jaw & sculpted beards/eyepatch!
  */
 import * as THREE from 'three';
+import { finishBuild } from '../engine/buildSteps';
 import { glowMat, type VoxChar } from './voxkit';
 import { OCC_ORDER } from './occlude';
 import type { Bone } from '../actors/rig';
-import { makeCanvas } from '../../platform/index';
+import { makeCanvas, recycleCanvas } from '../../platform/index';
 
 export type FaceExpr = 'idle' | 'talk' | 'battle' | 'hurt' | 'soft';
 
@@ -1146,15 +1147,23 @@ const TAN_UV: Array<[[number, number, number], [number, number, number]]> = [
 ];
 const CORNER_S: Array<[number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 const AO_VALS = [1.0, 0.88, 0.76, 0.64];
-const vKey = (x: number, y: number, z: number) => `${x},${y},${z}`;
-const cellKey = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
+const FACE_STEP_U: Array<[number, number, number]> = [[0, 1, 0], [0, 1, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0], [-1, 0, 0]];
+const FACE_STEP_V: Array<[number, number, number]> = [[0, 0, 1], [0, 0, -1], [0, 0, -1], [0, 0, 1], [0, 1, 0], [0, 1, 0]];
 
 /**
  * Build a live-game humanoid rig with 0% corner deformation, 100% smooth averaged vertex normals,
  * 100% Japanese cel shading (1 shared RigidBatch-ready material + glowMat for emissive cells),
- * plus a reusable `faceFactory` that attaches a lightweight per-instance animated 2× face decal!
+ * lossless coplanar flat-quad merging, zero string allocations, and 16ms frame-slicing support!
  */
 export function buildSmoothCelRig(
+  vc: VoxChar,
+  faceSpec: CharFaceSpec | null,
+  o: { glow?: number } = {},
+) {
+  return finishBuild(buildSmoothCelRigSteps(vc, faceSpec, o));
+}
+
+export function* buildSmoothCelRigSteps(
   vc: VoxChar,
   faceSpec: CharFaceSpec | null,
   o: { glow?: number } = {},
@@ -1170,80 +1179,147 @@ export function buildSmoothCelRig(
   }
   for (const [name, b] of vc.bonesAbs) if (b.parent) bones[b.parent].add(bones[name]);
 
-  const allOcc = new Set<number>();
+  let gx0 = 1e9, gx1 = -1e9, gy0 = 1e9, gy1 = -1e9, gz0 = 1e9, gz1 = -1e9;
   const byPart = new Map<string, Array<{ x: number; y: number; z: number; c: number; g: number }>>();
+  const partIds = new Map<string, number>();
   for (const c of vc.cells.values()) {
-    allOcc.add(cellKey(c.x, c.y, c.z));
+    if (c.x < gx0) gx0 = c.x; if (c.x > gx1) gx1 = c.x;
+    if (c.y < gy0) gy0 = c.y; if (c.y > gy1) gy1 = c.y;
+    if (c.z < gz0) gz0 = c.z; if (c.z > gz1) gz1 = c.z;
     let arr = byPart.get(c.part);
-    if (!arr) { arr = []; byPart.set(c.part, arr); }
+    if (!arr) { arr = []; byPart.set(c.part, arr); partIds.set(c.part, partIds.size + 1); }
     arr.push({ x: c.x, y: c.y, z: c.z, c: c.c, g: c.g });
   }
-  const occ = (x: number, y: number, z: number) => allOcc.has(cellKey(x, y, z));
+
+  const pad = 2;
+  const ox = gx0 - pad, oy = gy0 - pad, oz = gz0 - pad;
+  const nx = gx1 >= gx0 ? gx1 - gx0 + 2 + pad * 2 : 1;
+  const ny = gy1 >= gy0 ? gy1 - gy0 + 2 + pad * 2 : 1;
+  const nz = gz1 >= gz0 ? gz1 - gz0 + 2 + pad * 2 : 1;
+  const sX = ny * nz;
+  const gridVol = nx * ny * nz;
+  const occGrid = new Uint8Array(gridVol);
+  for (const [part, list] of byPart) {
+    const pid = partIds.get(part)!;
+    for (const c of list) {
+      occGrid[(c.x - ox) * sX + (c.y - oy) * nz + (c.z - oz)] = pid;
+    }
+  }
+  const occ = (x: number, y: number, z: number) => occGrid[(x - ox) * sX + (y - oy) * nz + (z - oz)] !== 0;
+  const normBuf = new Float32Array(gridVol * 3);
+  const normMark = new Int32Array(gridVol);
+  let markTag = 0;
 
   const tmpCol = new THREE.Color();
   const meshes: THREE.Mesh[] = [];
   const matSolid = baseActorCelMat();
   const matGlow = glowMat(o.glow ?? 1.35);
-  let headSmoothNorms: Map<string, [number, number, number]> | null = null;
+  let headNormCopy: Float32Array | null = null;
+  let headMarkCopy: Int32Array | null = null;
+  let headTag = 0;
 
+  let stepBudget = 0;
   for (const [part, list] of byPart) {
     const bp = vc.bonesAbs.get(part)!.p;
-    const partOcc = new Set<number>();
-    for (const c of list) partOcc.add(cellKey(c.x, c.y, c.z));
-    const hasInPart = (x: number, y: number, z: number) => partOcc.has(cellKey(x, y, z));
+    const pid = partIds.get(part)!;
+    const tag = ++markTag;
+    const touched: number[] = [];
 
     interface Quad {
+      cx: number; cy: number; cz: number; d: number;
+      vIdx: [number, number, number, number];
       verts: Array<[number, number, number]>;
       n: [number, number, number];
       col: [number, number, number];
+      cHex: number;
       skin: number;
-      aos: number[];
+      aos: [number, number, number, number];
       glow: boolean;
     }
     const quads: Quad[] = [];
-    const normSum = new Map<string, [number, number, number]>();
 
     for (const c of list) {
+      if ((++stepBudget & 511) === 0) yield;
       tmpCol.setHex(c.c);
       const col: [number, number, number] = [tmpCol.r, tmpCol.g, tmpCol.b];
       const skin = (isWarmSkin(c.c) || isPaleOrFrostSkin(c.c)) ? 1.0 : 0.0;
       const isGlow = c.g > 0;
       for (let d = 0; d < 6; d++) {
         const [dx, dy, dz] = DIRS[d];
-        if (hasInPart(c.x + dx, c.y + dy, c.z + dz)) continue;
+        if (occGrid[(c.x + dx - ox) * sX + (c.y + dy - oy) * nz + (c.z + dz - oz)] === pid) continue;
         const fv = FACE_VERTS[d];
         const [tu, tv] = TAN_UV[d];
         const verts: Array<[number, number, number]> = [];
-        const aos: number[] = [];
+        const vIdx: [number, number, number, number] = [0, 0, 0, 0];
+        const aos: [number, number, number, number] = [1, 1, 1, 1];
         for (let i = 0; i < 4; i++) {
           const vx = c.x + fv[i][0], vy = c.y + fv[i][1], vz = c.z + fv[i][2];
           verts.push([vx, vy, vz]);
-          const k = vKey(vx, vy, vz);
-          let acc = normSum.get(k);
-          if (!acc) { acc = [0, 0, 0]; normSum.set(k, acc); }
-          acc[0] += dx; acc[1] += dy; acc[2] += dz;
+          const vi = (vx - ox) * sX + (vy - oy) * nz + (vz - oz);
+          vIdx[i] = vi;
+          const vi3 = vi * 3;
+          if (normMark[vi] !== tag) {
+            normMark[vi] = tag;
+            normBuf[vi3] = dx; normBuf[vi3 + 1] = dy; normBuf[vi3 + 2] = dz;
+            touched.push(vi);
+          } else {
+            normBuf[vi3] += dx; normBuf[vi3 + 1] += dy; normBuf[vi3 + 2] += dz;
+          }
           const [su, sv] = CORNER_S[i];
-          const nx = c.x + dx, ny = c.y + dy, nz = c.z + dz;
-          const s1 = occ(nx + tu[0] * su, ny + tu[1] * su, nz + tu[2] * su) ? 1 : 0;
-          const s2 = occ(nx + tv[0] * sv, ny + tv[1] * sv, nz + tv[2] * sv) ? 1 : 0;
-          const cr = s1 && s2 ? 1 : (occ(nx + tu[0] * su + tv[0] * sv, ny + tu[1] * su + tv[1] * sv, nz + tu[2] * su + tv[2] * sv) ? 1 : 0);
-          aos.push(AO_VALS[s1 + s2 + cr]);
+          const nx0 = c.x + dx, ny0 = c.y + dy, nz0 = c.z + dz;
+          const s1 = occ(nx0 + tu[0] * su, ny0 + tu[1] * su, nz0 + tu[2] * su) ? 1 : 0;
+          const s2 = occ(nx0 + tv[0] * sv, ny0 + tv[1] * sv, nz0 + tv[2] * sv) ? 1 : 0;
+          const cr = s1 && s2 ? 1 : (occ(nx0 + tu[0] * su + tv[0] * sv, ny0 + tu[1] * su + tv[1] * sv, nz0 + tu[2] * su + tv[2] * sv) ? 1 : 0);
+          aos[i] = AO_VALS[s1 + s2 + cr];
         }
-        quads.push({ verts, n: [dx, dy, dz], col, skin, aos, glow: isGlow });
+        quads.push({ cx: c.x, cy: c.y, cz: c.z, d, vIdx, verts, n: [dx, dy, dz], col, cHex: c.c, skin, aos, glow: isGlow });
       }
     }
     if (!quads.length) continue;
 
-    for (const acc of normSum.values()) {
-      const len = Math.hypot(acc[0], acc[1], acc[2]) || 1;
-      acc[0] /= len; acc[1] /= len; acc[2] /= len;
+    for (let i = 0; i < touched.length; i++) {
+      const vi3 = touched[i] * 3;
+      const len = Math.hypot(normBuf[vi3], normBuf[vi3 + 1], normBuf[vi3 + 2]) || 1;
+      normBuf[vi3] /= len; normBuf[vi3 + 1] /= len; normBuf[vi3 + 2] /= len;
     }
-    if (part === 'head') headSmoothNorms = normSum;
+    if (part === 'head' && faceSpec) {
+      headNormCopy = new Float32Array(normBuf);
+      headMarkCopy = new Int32Array(normMark);
+      headTag = tag;
+    }
 
-    // Pack solid & glow quads separately (glow uses glowMat just like VoxChar.build!)
+    // Lossless coplanar flat-quad merge: merges interior faces where all 4 corners share exact face normal & uniform AO
+    // (preserves 100.0% of curved smooth-normal silhouette shading & per-corner AO while collapsing flat armor/cloth/hat expanses!)
+    const qCount = quads.length;
+    const visited = new Uint8Array(qCount);
+    const flatMap = new Map<number, number>(); // cell+dir index -> quad index
+    const isFlat = new Uint8Array(qCount);
+    const qStrideD = gridVol;
+    for (let qi = 0; qi < qCount; qi++) {
+      const q = quads[qi];
+      if (q.glow) continue;
+      const a0 = q.aos[0];
+      if (q.aos[1] !== a0 || q.aos[2] !== a0 || q.aos[3] !== a0) continue;
+      const [dx, dy, dz] = q.n;
+      let flatN = true;
+      for (let i = 0; i < 4; i++) {
+        const vi3 = q.vIdx[i] * 3;
+        if (Math.abs(normBuf[vi3] - dx) > 1e-4 || Math.abs(normBuf[vi3 + 1] - dy) > 1e-4 || Math.abs(normBuf[vi3 + 2] - dz) > 1e-4) {
+          flatN = false;
+          break;
+        }
+      }
+      if (!flatN) continue;
+      isFlat[qi] = 1;
+      const ci = (q.cx - ox) * sX + (q.cy - oy) * nz + (q.cz - oz);
+      flatMap.set(q.d * qStrideD + ci, qi);
+    }
+
     const P: number[] = [], N: number[] = [], C: number[] = [], SN: number[] = [], SK: number[] = [], AO: number[] = [], I: number[] = [];
     const GP: number[] = [], GN: number[] = [], GC: number[] = [], GI: number[] = [];
-    for (const q of quads) {
+    for (let qi = 0; qi < qCount; qi++) {
+      if (visited[qi]) continue;
+      const q = quads[qi];
       if (q.glow) {
         const base = GP.length / 3;
         for (let i = 0; i < 4; i++) {
@@ -1253,20 +1329,75 @@ export function buildSmoothCelRig(
           GC.push(q.col[0], q.col[1], q.col[2]);
         }
         GI.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      } else {
+        continue;
+      }
+
+      if (isFlat[qi]) {
+        const [ux, uy, uz] = FACE_STEP_U[q.d];
+        const [vxS, vyS, vzS] = FACE_STEP_V[q.d];
+        const dBase = q.d * qStrideD;
+        const cHex = q.cHex, ao0 = q.aos[0];
+        let w = 1, h = 1;
+        let rightQ = q, topRightQ = q, topLeftQ = q;
+        while (true) {
+          const nci = (q.cx + ux * w - ox) * sX + (q.cy + uy * w - oy) * nz + (q.cz + uz * w - oz);
+          const nqi = flatMap.get(dBase + nci);
+          if (nqi === undefined || visited[nqi]) break;
+          const nq = quads[nqi];
+          if (nq.cHex !== cHex || nq.aos[0] !== ao0) break;
+          rightQ = nq;
+          w++;
+        }
+        topRightQ = rightQ;
+        growH: while (true) {
+          let rowLeft = q, rowRight = q;
+          for (let ix = 0; ix < w; ix++) {
+            const nci = (q.cx + ux * ix + vxS * h - ox) * sX + (q.cy + uy * ix + vyS * h - oy) * nz + (q.cz + uz * ix + vzS * h - oz);
+            const nqi = flatMap.get(dBase + nci);
+            if (nqi === undefined || visited[nqi]) break growH;
+            const nq = quads[nqi];
+            if (nq.cHex !== cHex || nq.aos[0] !== ao0) break growH;
+            if (ix === 0) rowLeft = nq;
+            if (ix === w - 1) rowRight = nq;
+          }
+          topLeftQ = rowLeft;
+          topRightQ = rowRight;
+          h++;
+        }
+        for (let iy = 0; iy < h; iy++) {
+          for (let ix = 0; ix < w; ix++) {
+            const nci = (q.cx + ux * ix + vxS * iy - ox) * sX + (q.cy + uy * ix + vyS * iy - oy) * nz + (q.cz + uz * ix + vzS * iy - oz);
+            visited[flatMap.get(dBase + nci)!] = 1;
+          }
+        }
+        const mVerts = [q.verts[0], rightQ.verts[1], topRightQ.verts[2], topLeftQ.verts[3]];
         const base = P.length / 3;
         for (let i = 0; i < 4; i++) {
-          const [vx, vy, vz] = q.verts[i];
-          const sn = normSum.get(vKey(vx, vy, vz))!;
+          const [vx, vy, vz] = mVerts[i];
           P.push((vx - bp.x) * s, (vy - bp.y) * s, (vz - bp.z) * s);
           N.push(q.n[0], q.n[1], q.n[2]);
-          SN.push(sn[0], sn[1], sn[2]);
+          SN.push(q.n[0], q.n[1], q.n[2]);
           C.push(q.col[0], q.col[1], q.col[2]);
           SK.push(q.skin);
-          AO.push(q.aos[i]);
+          AO.push(ao0);
         }
         I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        continue;
       }
+
+      visited[qi] = 1;
+      const base = P.length / 3;
+      for (let i = 0; i < 4; i++) {
+        const [vx, vy, vz] = q.verts[i];
+        const vi3 = q.vIdx[i] * 3;
+        P.push((vx - bp.x) * s, (vy - bp.y) * s, (vz - bp.z) * s);
+        N.push(q.n[0], q.n[1], q.n[2]);
+        SN.push(normBuf[vi3], normBuf[vi3 + 1], normBuf[vi3 + 2]);
+        C.push(q.col[0], q.col[1], q.col[2]);
+        SK.push(q.skin);
+        AO.push(q.aos[i]);
+      }
+      I.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
 
     if (I.length) {
@@ -1297,6 +1428,7 @@ export function buildSmoothCelRig(
       bones[part].add(mesh);
       meshes.push(mesh);
     }
+    yield;
   }
 
   for (const b of Object.values(bones)) b.rest = { p: b.position.clone(), r: b.rotation.clone(), s: b.scale.clone() };
@@ -1305,7 +1437,7 @@ export function buildSmoothCelRig(
   let faceFactory: FaceFactory | undefined;
   let faceGeo: THREE.BufferGeometry | undefined;
   const headAbs = vc.bonesAbs.get('head');
-  if (faceSpec && headAbs && headSmoothNorms) {
+  if (faceSpec && headAbs && headNormCopy && headMarkCopy) {
     const spanX = faceSpec.x1 - faceSpec.x0;
     const spanY = faceSpec.y1 - faceSpec.y0;
     const FP: number[] = [], FSN: number[] = [], FUV: number[] = [], FI: number[] = [];
@@ -1316,11 +1448,13 @@ export function buildSmoothCelRig(
         if (!cell || cell.part !== 'head') continue;
         if (vc.get(x, y, faceSpec.zFace)?.part === 'head') continue;
         const base = FP.length / 3;
-        for (const [ox, oy] of corners) {
-          const vx = x + ox, vy = y + oy, vz = faceSpec.zFace;
-          const sn = headSmoothNorms.get(vKey(vx, vy, vz));
+        for (const [cxO, cyO] of corners) {
+          const vx = x + cxO, vy = y + cyO, vz = faceSpec.zFace;
+          const vi = (vx - ox) * sX + (vy - oy) * nz + (vz - oz);
+          const hasSn = headMarkCopy[vi] === headTag;
+          const vi3 = vi * 3;
           FP.push((vx - headAbs.p.x) * s, (vy - headAbs.p.y) * s, (vz - headAbs.p.z) * s);
-          FSN.push(sn ? sn[0] : 0, sn ? sn[1] : 0, sn ? sn[2] : 1);
+          FSN.push(hasSn ? headNormCopy[vi3] : 0, hasSn ? headNormCopy[vi3 + 1] : 0, hasSn ? headNormCopy[vi3 + 2] : 1);
           FUV.push((vx - faceSpec.x0) / spanX, (vy - faceSpec.y0) / spanY);
         }
         FI.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -1398,7 +1532,6 @@ export function buildSmoothCelRig(
           `,
           transparent: true,
           depthWrite: false,
-          // Preserve destination alpha (1.0) so semi-transparent face shading never trips post.ts occlusion-outline checks.
           blending: THREE.CustomBlending,
           blendEquation: THREE.AddEquation,
           blendSrc: THREE.SrcAlphaFactor,
@@ -1407,6 +1540,7 @@ export function buildSmoothCelRig(
           blendSrcAlpha: THREE.ZeroFactor,
           blendDstAlpha: THREE.OneFactor,
         });
+        mat.customProgramCacheKey = () => 'actorFace2x';
 
         const mesh = new THREE.Mesh(sharedGeo, mat);
         mesh.name = 'face2x';
@@ -1441,7 +1575,9 @@ export function buildSmoothCelRig(
           update,
           dispose: () => {
             hb.remove(mesh);
+            (tex as { image?: unknown }).image = null;
             tex.dispose();
+            recycleCanvas(cv);
             mat.dispose();
           },
         };

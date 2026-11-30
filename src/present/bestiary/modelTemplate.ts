@@ -5,7 +5,7 @@ import { templateGeometry } from '../engine/rigidBatch';
 import { finishBuild } from '../engine/buildSteps';
 import { VoxChar } from '../look/voxkit';
 import { OPT } from '../engine/perfOpts';
-import { prepareActorFaceModel, buildSmoothCelRig, type FaceFactory } from '../look/actorFace';
+import { prepareActorFaceModel, buildSmoothCelRig, buildSmoothCelRigSteps, type FaceFactory } from '../look/actorFace';
 
 function build(def: ModelDef) { return finishBuild(buildSteps(def)); }
 function* buildSteps(def: ModelDef) {
@@ -16,7 +16,7 @@ function* buildSteps(def: ModelDef) {
   // Fine 3.5 cm humanoids (heroine, NPCs, generals, bosses, soldiers) use the 100% smooth-normal cel pipeline + 2× animated faces.
   const isFineHumanoid = def.kind === 'biped' && v.s < 0.05 && v.build === VoxChar.prototype.build && v.bonesAbs.has('head');
   const rig: { bones: Record<string, Bone>; meshes: THREE.Mesh[]; root: Bone; faceFactory?: FaceFactory; faceGeo?: THREE.BufferGeometry } = isFineHumanoid
-    ? buildSmoothCelRig(v, prepareActorFaceModel(v, def.id), { glow: options.glow })
+    ? (OPT.slicedRoom ? yield* buildSmoothCelRigSteps(v, prepareActorFaceModel(v, def.id), { glow: options.glow }) : buildSmoothCelRig(v, prepareActorFaceModel(v, def.id), { glow: options.glow }))
     : (OPT.slicedRoom && v.build === VoxChar.prototype.build ? yield* v.buildSteps(options) : v.build(options));
   let top = lv.extent?.top ?? 0, width = lv.extent?.width ?? 0;
   if (top <= 0) for (const c of v.cells.values()) {
@@ -51,10 +51,10 @@ function disposeRig(rig: Rig) {
   rig.faceGeo?.dispose();
 }
 
-/** Evict cached voxel character templates not needed in the current chapter/scene so 40+ ROSTER models don't accumulate in VRAM! */
+/** Evict cached voxel character templates not needed in the current chapter/scene so 70+ ROSTER models don't accumulate in VRAM! */
 export function pruneModelTemplates(keepPrefixes?: ReadonlyArray<string>, keepExact?: ReadonlySet<string>) {
   for (const [def, entry] of [...cache.entries()]) {
-    if (def.group === '职业' || def.id === 'rogue' || def.id === 'ronin_iai' || def.id === 'hj_blade') continue;
+    if (def.id === 'rogue' || def.id === 'ronin_iai' || def.id === 'hj_blade') continue;
     if (keepExact?.has(def.id)) continue;
     if (keepPrefixes?.some(p => def.id.startsWith(p))) continue;
     disposeRig(entry.rig);

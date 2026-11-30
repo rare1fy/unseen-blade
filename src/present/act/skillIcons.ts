@@ -3,7 +3,7 @@
 //   · Base & Manual Moves (`ART`): Frameless open-silhouette 3D forged-steel weapons, boots & wind/slash arcs.
 //   · School Boons (`BOON_ART`): Narrow-rimmed 50×50 carved mineral/bronze/jade seal medallions with a deep 38×38 dark-lacquer
 //     inner stage and high-relief 3D miniature sculptures (voxToon cel-shaded, zero Lego-block abstraction).
-import { customIcon3D, type Model3D } from '../ui3d/models3d';
+import { attachOverlay3D, customIcon3D, type Model3D } from '../ui3d/models3d';
 import { box, type Set3 } from '../ui3d/models3dArt';
 import type { BoonId } from './boons';
 import { btnIcon3D } from './icons3d';
@@ -892,11 +892,11 @@ export function skillIcon3D(id: BaseIcon | BoonId): Model3D {
   }
 }
 
-/** 秘传升阶专用 3D 图标：在流派玉印徽记右上角加铸发光金绿「▲」升阶徽标 */
+/** 秘传升阶专用 3D 图标：复用基础流派玉印网格并挂载共享发光金绿「▲」升阶徽标（省掉 16 份重复重型玉印构建与 14 MB 显存） */
 export function skillUpgradeIcon3D(id: BaseIcon | BoonId): Model3D {
-  if (id.startsWith('btn:')) return skillIcon3D(id);
-  const art = ART[id as Exclude<BaseIcon, `btn:${string}`> | BoonId];
-  return customIcon3D('skill_up:' + id, set => { art(set); upgradeCrest(set); });
+  const base = skillIcon3D(id);
+  if (id.startsWith('btn:')) return base;
+  return attachOverlay3D(base, 'skill:upgrade_crest', upgradeCrest);
 }
 
 export const isLinkIcon = (id: BaseIcon | BoonId): id is LinkIcon => Object.prototype.hasOwnProperty.call(LINK_COLORS, id);

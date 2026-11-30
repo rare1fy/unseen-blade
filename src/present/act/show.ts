@@ -4010,13 +4010,13 @@ export class ActShow {
     const ready = this.start();
     const isTap = typeof GameGlobal !== 'undefined' && !!(GameGlobal as { __ubTapMiniGame?: boolean }).__ubTapMiniGame;
     if (isTap) {
-      // On TapTap single-package builds, defer bgm_opening decode until just after the first title frame renders
-      // so audio I/O & decode never contend with cold-start scene unpack / shader compile on low-end Android CPUs.
+      // On TapTap single-package builds, defer bgm_opening decode until ~550ms after the title frame is steady
+      // so audio I/O & decode never contend with cold-start scene unpack, shader compile, or first-frame metrics.
       void Promise.resolve(ready).then(() => {
         setTimeout(() => {
           audio.prepare({ warm: [this.musicName()], prefetch: false });
           this.unlockAudio();
-        }, 250);
+        }, 550);
       });
       return ready;
     }
@@ -4412,10 +4412,15 @@ export class ActShow {
   private pruneChapterModels() {
     const isYard = this.room < 0;
     const southPre = ['hj_', 'ly_', 'xp_', 'wl_', 'cx_'][this.region] ?? 'hj_';
-    const northPre = ['gy_', 'hn_', 'hb_', 'hg_'][this.region] ?? 'gy_';
+    const northPreList = [
+      ['nr_jailer', 'nr_hound', 'nr_crossbow', 'nr1_'],
+      ['nr_potter', 'nr_blowdart', 'nr_corpse', 'nr2_'],
+      ['nr_baipi', 'nr_halberd', 'nr_shield', 'nr3_'],
+      ['nr_chess_', 'nr4_'],
+    ][this.region] ?? ['nr_'];
     const prefixes = isYard
       ? ['ho_', 'npc_', 'duwu', 'sun', 'feng', 'lu', 'huan']
-      : [this.route === 'north' ? northPre : southPre, 'ho_', 'duwu', 'merchant', 'gen_'];
+      : (this.route === 'north' ? [...northPreList, 'ho_', 'duwu', 'merchant', 'gen_'] : [southPre, 'ho_', 'duwu', 'merchant', 'gen_']);
     pruneModelTemplates(prefixes, new Set([this.wearing.id, 'rogue', 'ronin_iai', 'hj_blade']));
   }
   private queueAhead(yard: boolean) {

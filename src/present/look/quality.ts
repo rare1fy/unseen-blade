@@ -40,9 +40,14 @@ export function refreshQuality() {
   for (const f of subs) f();
 }
 function platformFps() {
-  if (P?.name === 'wx' || P?.name === 'tt') try {
-    const g = globalThis as { wx?: { setPreferredFramesPerSecond?(fps: number): void }; tap?: { setPreferredFramesPerSecond?(fps: number): void } };
-    const fn = g.wx?.setPreferredFramesPerSecond ?? g.tap?.setPreferredFramesPerSecond;
+  const g = (typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis) as any;
+  if (P?.name === 'wx' || P?.name === 'tt' || g.__ubTapMiniGame) try {
+    const fn = g.wx?.setPreferredFramesPerSecond
+      ?? g.tap?.setPreferredFramesPerSecond
+      ?? g.tj?.setPreferredFramesPerSecond
+      ?? g.tt?.setPreferredFramesPerSecond
+      ?? (globalThis as any).tap?.setPreferredFramesPerSecond
+      ?? (globalThis as any).tj?.setPreferredFramesPerSecond;
     fn?.(tierNow().fps);
   } catch { /* older base library; gfx still paces drawing */ }
 }
@@ -63,27 +68,52 @@ export const qualityLabel = () => msg`画质：${QUALITY.choice === 'auto' ? msg
 /** at boot, before the renderer: the saved choice and the device's tier */
 export function initQuality(p: Platform) {
   P = p;
-  const mini = p.name === 'wx' || p.name === 'tt';
+  const g = (typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis) as any;
+  const mini = p.name === 'wx' || p.name === 'tt' || !!g.__ubTapMiniGame;
   let phone = mini;
   try { const n = globalThis.navigator as Navigator | undefined, s = globalThis.screen as Screen | undefined; if (n && (n.maxTouchPoints ?? 0) > 0 && s && Math.min(s.width, s.height) < 900) phone = true; } catch { /* no screen info: a computer */ }
   QUALITY.phone = phone; QUALITY.auto = phone ? 'mid' : 'high';
   try { const v = p.storage?.get('ub.quality'); if (v === 'auto' || v === 'high' || v === 'mid' || v === 'low') QUALITY.choice = v; } catch { /* storage blocked */ }
-  // WeChat (base library 3.4.5+): modelLevel 1 = high-end, 2 = mid, 3 = low-end, 0 = unknown.
-  // Keep auto capped at 'mid' on WeChat phones (players can still choose 高 manually) so 1.5K/2K Android phones
-  // (e.g. Redmi) never auto-escalate into 22× RGBA16F bloom FBOs & full-DPR VRAM spikes right at boot.
-  const wxApi = p.name === 'wx' ? (globalThis as unknown as { wx?: { getDeviceBenchmarkInfo?: (o: { success: (r: { modelLevel?: number }) => void }) => void } }).wx : undefined;
-  try { wxApi?.getDeviceBenchmarkInfo?.({ success: r => { const m = r?.modelLevel; QUALITY.auto = m === 3 ? 'low' : 'mid'; QUALITY.drops = 0; apply(); } }); } catch { /* old base library */ }
+  // Mini-game (WeChat / TapTap / Douyin): start <= 4.5 GB RAM or low-benchmark cloud-test Android phones directly at 'low'
+  // on Frame 0 so they skip dynamic shadow maps and expensive voxel passes from the very first frame; keep all other
+  // mini-game phones capped at 'mid' (players can still choose 高 manually) to avoid full-DPR / bloom VRAM spikes.
+  const host = mini ? (g.wx ?? g.tap ?? g.tj ?? (globalThis as any).tap ?? (globalThis as any).tj ?? g.tt) : undefined;
+  let pinnedLow = false;
+  try {
+    const sys = host?.getDeviceInfo?.() ?? host?.getSystemInfoSync?.();
+    const rawMem = Number(sys?.memorySize ?? 0);
+    const memMb = rawMem > 0 ? (rawMem <= 32 ? rawMem * 1024 : rawMem) : 0;
+    const bench = Number(sys?.benchmarkLevel ?? 0);
+    if ((memMb > 0 && memMb <= 4608) || (bench > 0 && bench < 18)) {
+      QUALITY.auto = 'low';
+      pinnedLow = true;
+    }
+  } catch { /* host system info unavailable */ }
+  try {
+    host?.getDeviceBenchmarkInfo?.({
+      success: (r?: { modelLevel?: number; benchmarkLevel?: number }) => {
+        const m = r?.modelLevel;
+        const b = Number(r?.benchmarkLevel ?? 0);
+        if (m === 3 || (b > 0 && b < 18)) QUALITY.auto = 'low';
+        else if (!pinnedLow) QUALITY.auto = 'mid';
+        QUALITY.drops = 0;
+        apply();
+      },
+    });
+  } catch { /* old base library */ }
+  cool = mini ? 3000 : 6000;
   QUALITY.tier = QUALITY.choice === 'auto' ? QUALITY.auto : QUALITY.choice; platformFps(); refreshQuality();
 }
 
-// Three seconds of drawn frames. Wait 6 s after boot so initial warm-up doesn't trigger false drops,
-// then step mid→low whenever sustained FPS dips under ~50 fps (>20 ms/frame) while keeping the 60 fps cap.
+// Sustained frame-time monitor: wait `cool` (3 s on mini-games, 6 s on web) after boot so warm-up doesn't false-trigger,
+// then step mid→low over a 2 s (mini-game) / 3 s window whenever FPS dips under ~50 fps (>20 ms/frame).
 let elapsed = 0, frames = 0, cool = 6000;
 export function qualityFrame(ms: number) {
   if (QUALITY.choice !== 'auto' || !QUALITY.phone || ms <= 0 || ms > 500) return;
   if (cool > 0) { cool -= ms; return; }
   elapsed += ms; frames++;
-  if (elapsed < 3000) return;
+  const winMs = (P?.name === 'wx' || P?.name === 'tt') ? 2000 : 3000;
+  if (elapsed < winMs) return;
   const slow = elapsed / frames > (QUALITY.auto === 'low' ? 24 : 20);
   frames = elapsed = 0;
   if (!slow) return;

@@ -20,6 +20,7 @@ import { UiSparks } from '../ui3d/vox';
 import { cue } from '../../audio/cues';
 import type { BtnKey, SkinId } from './skin';
 import { makeCanvas } from '../../platform/index';
+import { freeCanvasTex } from './uiScale';
 
 const IRON = 0x4a4f5a, IRON_D = 0x1e2026, IRON_L = 0x6c7380, BRONZE = 0xb07a3a, EMBER = 0xff7a2a;
 interface Ui3DTheme {
@@ -76,7 +77,7 @@ const UI_THEME: Record<SkinId, Ui3DTheme> = {
 const lam = (c: number, t?: THREE.Texture) => new THREE.MeshLambertMaterial({ color: c, map: t ?? null, emissive: t ? 0xffffff : 0x000000, emissiveMap: t ?? null, emissiveIntensity: t ? 0.5 : 0 });
 const octCyl = (r: number, d: number) => new THREE.CylinderGeometry(r, r, d, 8, 1, false, (5 * Math.PI) / 8).rotateX(Math.PI / 2);
 function disposeTree(o: THREE.Object3D) {
-  o.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const mats = Array.isArray(m.material) ? m.material : [m.material]; for (const mt of mats) { const mm = mt as THREE.MeshLambertMaterial; mm.map?.dispose(); mm.dispose(); } });
+  o.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const mats = Array.isArray(m.material) ? m.material : [m.material]; for (const mt of mats) { const mm = mt as THREE.MeshLambertMaterial; freeCanvasTex(mm.map); mm.map = null; mm.emissiveMap = null; mm.dispose(); } });
   o.parent?.remove(o);
 }
 /** a square art-pixel canvas (just bigger than the picture) from rows of chars: '#' outline, 'o' bronze, 'h' highlight, 'd' dark bronze, 'r' red, 'w' white, 's' skin, 'y' straw, 'Y' straw light */
@@ -202,7 +203,7 @@ export class IronBtn {
   private pipCores: THREE.Mesh[] = []; private pipArcKey = ''; private pipPrev = -1; private pipPopI = -1; private pipPopT = 0; private pipOutI = -1; private pipOutT = 0; private pipGainT = 0; private pipDenyT = 0;
   /** refused (11-17: a hold for the stance with less than a bar of 气): the shake and dull red of a press that cannot act, and the lamps go dull red */
   deny() { this.denyT = 0.32; this.pipDenyT = 0.45; }
-  private ring: ReturnType<typeof plateRing>; private icon: Model3D; private linkT = 0; private shadow: THREE.Mesh; private tassel: THREE.Mesh | null = null;
+  private ring: ReturnType<typeof plateRing>; private icon: Model3D | null = null; private linkT = 0; private shadow: THREE.Mesh; private tassel: THREE.Mesh | null = null;
   private pressK = 0; private flashT = 0; private wasReady = true; private tt = 0; private wasFull = false; private lift = 6; private popT = 1;
   /** act-29 (用户：「UI组件的各种状态、动效的切换、特效的提示」): a spring on the button's size (press sinks, release overshoots), a
    *  shake + dull red when pressed while it cannot act, a run of light round the plates when it comes ready, a kick from the game
@@ -250,9 +251,17 @@ export class IronBtn {
       const t = mergeBoxes([{ w: 0.08, h: 0.08, d: 0.08, x: 0, y: 0, z: 0, c: th.tasselTop }, { w: 0.045, h: 0.3, d: 0.03, x: -0.03, y: -0.18, z: 0, c: th.tasselA }, { w: 0.045, h: 0.3, d: 0.03, x: 0.03, y: -0.18, z: 0, c: th.tasselB }]);
       this.tassel = new THREE.Mesh(t.geo, vcMat()); this.tassel.position.set(0, -0.5, 0.04); this.root.add(this.tassel);
     }
-    // act-29 (用户：「对齐一下我dicehero3D那版的UI品质，特别是3D icon的品质」): the thick voxel badges of dicehero3d's models3d
-    this.icon = name === 'ult' ? skillIcon3D('ult') : btnIcon3D(name); this.iconG.add(this.icon);   // (11-18: 不见刀's own button)
-    L.scene.add(this.root); L.scene.add(this.iconG); batchUi(this.root); batchUi(this.iconG);
+    // Defer 3D voxel icon meshing until the HUD actually becomes visible (avoids ~200-800ms cold-boot block on Title Screen!)
+    this.root.visible = false; this.iconG.visible = false;
+    L.scene.add(this.root); L.scene.add(this.iconG); batchUi(this.root);
+  }
+  private ensureIcon(): Model3D {
+    if (!this.icon) {
+      this.icon = this.name === 'ult' ? skillIcon3D('ult') : btnIcon3D(this.name);
+      this.iconG.add(this.icon);
+      batchUi(this.iconG);
+    }
+    return this.icon;
   }
   hit(x: number, y: number) { const r = this.size * 0.70; return Math.abs(x - this.x) < r && Math.abs(y - this.y) < r; }
   update(dt: number) {
@@ -380,9 +389,10 @@ export class IronBtn {
     this.iconG.rotateX(this.tiltX * 0.6); this.iconG.rotateY(Math.sin(this.tt * 0.8 + this.x * 0.02) * 0.14 * (this.aim ? 0.2 : 1) + spin + this.tiltY * 0.6);
     if (this.aim) this.iconG.rotateZ(-Math.atan2(this.aim.x, this.aim.y));
     // dark while cooling; its glowing cells brighter when it is ready to fire, a link is open, or it just came ready
+    const icon = this.ensureIcon();
     const linkOpen = !!altKey && altKey !== 'talk';
-    this.icon.setDim(ready ? 0 : 0.6);
-    this.icon.setGlow(this.now ? 2.6 : linkOpen ? 1 : hotK ? 1.4 + 0.5 * pulse : this.flashT > 0 ? 1 + this.flashT * 1.2 : 1);
+    icon.setDim(ready ? 0 : 0.6);
+    icon.setGlow(this.now ? 2.6 : linkOpen ? 1 : hotK ? 1.4 + 0.5 * pulse : this.flashT > 0 ? 1 + this.flashT * 1.2 : 1);
     // the shadow on the socket: smaller and fainter as the picture rises
     this.shadow.scale.setScalar(1.15 - Math.min(0.4, this.lift / 40)); (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.55 - Math.min(0.3, this.lift / 50);
     this.iconG.visible = this.root.visible;
@@ -398,7 +408,7 @@ export class IronBtn {
         o.setGlow(1 + 0.4 * lk);
       } else if (key === 'ult' || key === 'parry') o.setGlow(1 + 1.2 * lk);
     }
-    this.icon.visible = !face;
+    icon.visible = !face;
   }
   dispose() { disposeTree(this.root); disposeTree(this.iconG); if (this.badge) disposeTree(this.badge); for (const m of this.alts.values()) m.dispose(); }
 }
@@ -424,6 +434,7 @@ export class IronStick {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 6, 8), lam(th.knobRing)); ring.rotation.z = Math.PI / 8; this.knobG.add(ring);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.12), lam(th.knobCap)); cap.position.z = 0.02; this.knobG.add(cap);
     this.knobG.position.z = 0.14; this.root.add(this.knobG);
+    this.root.visible = false;
     L.scene.add(this.root); batchUi(this.root);
   }
   update(s: { id: number | null; ox: number; oy: number; x: number; y: number }, home: { x: number; y: number }, size: number) {
@@ -573,11 +584,12 @@ export class IronHp {
     this.num = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     this.num.position.set(this.X0 + this.W / 2, 0.5, 10.2); this.num.renderOrder = 31; this.root.add(this.num);
     this.root.userData.noTilt = true; this.root.rotation.set(-0.20, 0.16, 0);
+    this.root.visible = false;
     L.scene.add(this.root); batchUi(this.root);
   }
   private face!: THREE.Mesh;
   /** the medallion's picture for a costume (the white-haired one when there is none for it) */
-  setFace(id: string) { HP_FACE.id = id; const m = this.face.material as THREE.MeshLambertMaterial; m.map?.dispose(); const tex = pixTex(PORTRAITS[id] ?? PORTRAIT_WHITE, this.th.medBg); m.map = tex; m.emissiveMap = tex; m.needsUpdate = true; }
+  setFace(id: string) { HP_FACE.id = id; const m = this.face.material as THREE.MeshLambertMaterial; freeCanvasTex(m.map); const tex = pixTex(PORTRAITS[id] ?? PORTRAIT_WHITE, this.th.medBg); m.map = tex; m.emissiveMap = tex; m.needsUpdate = true; }
   place(x: number, y: number, k: number) { this.x = x; this.y = y; this.k = k; }
   set(s: Partial<HpState>) { Object.assign(this.st, s); }
   hit(dmg: number, s?: Partial<HpState>) { if (s) this.set(s); this.shakeT = 0.3; this.flashT = 0.15; this.lagHold = HP_LAG_HOLD; void dmg; }
@@ -610,7 +622,7 @@ export class IronHp {
       this.coinKey = key;
       const paint = (mesh: THREE.Mesh, txt: string, col: string) => {
         const d = digitsCanvas(txt, cell * ss, col, '#21100e'), mat = mesh.material as THREE.MeshBasicMaterial;
-        mat.map?.dispose(); const t = new THREE.CanvasTexture(d.c as HTMLCanvasElement); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
+        freeCanvasTex(mat.map); const t = new THREE.CanvasTexture(d.c as HTMLCanvasElement); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
         mat.map = t; mat.needsUpdate = true;
         const w = d.w / ss / dpr / this.k, h = d.h / ss / dpr / this.k; mesh.scale.set(w, h, 1);
         return w;
@@ -650,7 +662,7 @@ export class IronHp {
       const numCol = lowNow && lowBeat > 0.45 ? '#ff7262' : '#fff0d2', key = `${text}|${cell}|${numCol}`;
       if (key !== this.numKey) {
         this.numKey = key; const d = digitsCanvas(text, cell * ss, numCol, '#21100e'), mat = this.num.material as THREE.MeshBasicMaterial;
-        mat.map?.dispose(); const t = new THREE.CanvasTexture(d.c as HTMLCanvasElement); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
+        freeCanvasTex(mat.map); const t = new THREE.CanvasTexture(d.c as HTMLCanvasElement); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
         mat.map = t; mat.needsUpdate = true; this.num.scale.set(d.w / ss / dpr / this.k, d.h / ss / dpr / this.k, 1);
       }
       this.num.visible = this.root.visible;

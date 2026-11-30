@@ -43,9 +43,9 @@ const englishHtml = (crazy: boolean): Plugin => ({
   },
 });
 
-export default defineConfig(({ command, mode }) => { const WX = command === 'build' && mode === 'wechat', CG = mode === 'crazygames', EN = !WX && (CG || process.env.VITE_LANG === 'en'); return {
+export default defineConfig(({ command, mode }) => { const WX = command === 'build' && mode === 'wechat', CG = mode === 'crazygames', TT_H5 = mode === 'taptap', REL = WX || CG || TT_H5, EN = !WX && (CG || process.env.VITE_LANG === 'en'); return {
   root: ROOT, // Use one canonical path for HTML proxy modules, including mapped worktree drives.
-  base: CG ? './' : '/',
+  base: (CG || TT_H5) ? './' : '/',
   cacheDir: path.resolve(ROOT, '.vite'), // Keep worktree caches local when node_modules is shared by junction.
   resolve: {
     alias: [{ find: /^pxui\//, replacement: PXUI + '/' }],
@@ -58,8 +58,8 @@ export default defineConfig(({ command, mode }) => { const WX = command === 'bui
     __CG__: JSON.stringify(CG),
     __LANG__: JSON.stringify(EN ? 'en' : 'zh'),
     // 11-18 (用户：「调试只在我们本地打的桌面包里面存在就行了」): the debug switches — the look / skin / title / font / pixel rows in 设置,
-    // their keys and the URL switches — only in the dev server and the desktop web page; the WeChat and CrazyGames packages ship without
-    __DEBUG_UI__: JSON.stringify(!WX && !CG),
+    // their keys and the URL switches — only in the dev server and the desktop web page; release packages ship without
+    __DEBUG_UI__: JSON.stringify(!REL),
   },
   optimizeDeps: { entries: ['index.html'] },
   server: {
@@ -81,7 +81,7 @@ export default defineConfig(({ command, mode }) => { const WX = command === 'bui
               : null;
           },
         }] : []),
-        ...(CG ? [stripReleaseDead()] : []),
+        ...(REL ? [stripReleaseDead()] : []),
         ...(EN ? [englishHtml(CG)] : []),
         ...(command === 'build' ? [viteSingleFile()] : []),
       ],
@@ -92,7 +92,7 @@ export default defineConfig(({ command, mode }) => { const WX = command === 'bui
     outDir: 'dist-wx', emptyOutDir: true, target: 'es2015', assetsInlineLimit: 0, chunkSizeWarningLimit: 8000, reportCompressedSize: false, modulePreload: false,
     rollupOptions: { input: path.resolve(ROOT, 'src/main.ts'), output: { format: 'iife', entryFileNames: 'game.js', inlineDynamicImports: true } },
   } : {
-    outDir: CG ? 'dist-cg' : 'dist',
+    outDir: CG ? 'dist-cg' : TT_H5 ? 'dist-taptap' : 'dist',
     emptyOutDir: true,
     target: 'es2020',
     assetsInlineLimit: 100_000_000,

@@ -19,7 +19,7 @@ import { MoveStage, type HeroShowcaseData } from './moveStage';
 import { UI_WORDS } from './skillInfo';
 import { UiPlatePool, type TabRect } from './uiPlate';
 import { uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
-import { makeCanvas } from '../../platform/index';
+import { makeCanvas, markPersistentCanvas, onMiniMemoryWarning, G } from '../../platform/index';
 import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import type { ModelDef } from '../bestiary/models';
 import type { WeaponId } from './weapons';
@@ -27,7 +27,7 @@ import { weaponUiModel, glyphIcon3D } from './cardBoard';
 import { itemModel, itemForCard } from './itemModels';
 import { skillIcon3D, skillUpgradeIcon3D } from './skillIcons';
 import type { SkillEntry } from './skillFace';
-import type { Model3D } from '../ui3d/models3d';
+import { trimIconTemplates, type Model3D } from '../ui3d/models3d';
 
 export interface MenuSetting { id?: string; label: () => string; run: () => void; show?: () => boolean }
 export interface PauseHost {
@@ -55,25 +55,15 @@ export interface PauseHost {
 type Page = 'main' | 'keys' | 'set' | 'ask' | 'askTitle' | 'build' | 'owned' | 'skills';
 interface Row { id: string; label: () => string; badge?: () => string; groupBreak?: boolean; act?: BtnName; run?: () => void }
 
-function makeTex(w: number, h: number, smooth: boolean, draw: (g: CanvasRenderingContext2D) => void) {
-  const c = makeCanvas(Math.max(2, Math.round(w)), Math.max(2, Math.round(h))) as HTMLCanvasElement;
-  const g = c.getContext('2d')!;
-  g.imageSmoothingEnabled = smooth;
-  draw(g);
-  const tx = new THREE.CanvasTexture(c);
-  tx.magFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter;
-  tx.minFilter = THREE.LinearFilter;
-  tx.generateMipmaps = false;
-  tx.colorSpace = THREE.SRGBColorSpace;
-  return tx;
-}
-
 class PlaneLayer {
   m = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false }),
   );
+  private canvas: HTMLCanvasElement | null = null;
   private tex: THREE.CanvasTexture | null = null;
+  private cw = 0;
+  private ch = 0;
   private key = '';
   w = 0; h = 0;
   constructor(private L: UiLayer, order = 60) {
@@ -90,11 +80,32 @@ class PlaneLayer {
     this.w = w; this.h = h;
     if (full !== this.key) {
       this.key = full;
-      freeCanvasTex(this.tex);
-      this.tex = makeTex(cw, ch, true, g => draw(g, cw, ch, dpr));
-      const mat = this.m.material as THREE.MeshBasicMaterial;
-      mat.map = this.tex;
-      mat.needsUpdate = true;
+      if (!this.canvas || !this.tex || this.cw !== cw || this.ch !== ch) {
+        freeCanvasTex(this.tex, true);
+        const c = markPersistentCanvas(makeCanvas(cw, ch) as HTMLCanvasElement);
+        const g = c.getContext('2d')!;
+        g.imageSmoothingEnabled = true;
+        draw(g, cw, ch, dpr);
+        const tx = new THREE.CanvasTexture(c);
+        tx.magFilter = THREE.LinearFilter;
+        tx.minFilter = THREE.LinearFilter;
+        tx.generateMipmaps = false;
+        tx.colorSpace = THREE.SRGBColorSpace;
+        this.canvas = c;
+        this.cw = cw;
+        this.ch = ch;
+        this.tex = tx;
+        const mat = this.m.material as THREE.MeshBasicMaterial;
+        mat.map = tx;
+        mat.needsUpdate = true;
+      } else {
+        const g = this.canvas.getContext('2d')!;
+        g.setTransform?.(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, cw, ch);
+        g.imageSmoothingEnabled = true;
+        draw(g, cw, ch, dpr);
+        this.tex.needsUpdate = true;
+      }
     }
   }
   place(cx: number, cy: number, a: number, z = 6) {
@@ -104,13 +115,25 @@ class PlaneLayer {
     this.m.visible = a > 0.01;
   }
   hide() { this.m.visible = false; }
+  release() {
+    this.m.visible = false;
+    if (!this.tex && !this.canvas) return;
+    const mat = this.m.material as THREE.MeshBasicMaterial;
+    mat.map = null;
+    mat.needsUpdate = true;
+    freeCanvasTex(this.tex, true);
+    this.tex = null;
+    this.canvas = null;
+    this.cw = 0;
+    this.ch = 0;
+    this.key = '';
+  }
   invalidate() { this.key = ''; }
   dispose() {
+    this.release();
     this.m.parent?.remove(this.m);
     this.m.geometry.dispose();
     (this.m.material as THREE.Material).dispose();
-    freeCanvasTex(this.tex);
-    this.tex = null;
   }
 }
 
@@ -346,6 +369,19 @@ export class PauseMenu {
       this.mainPlane.invalidate();
       this.setPlane.invalidate();
     });
+    onMiniMemoryWarning(() => {
+      if (!this.on) {
+        this.mainPlane.release();
+        this.setPlane.release();
+      } else if (this.inBuild) {
+        this.mainPlane.release();
+        this.setPlane.release();
+      } else if (this.inSettings) {
+        this.mainPlane.release();
+      } else {
+        this.setPlane.release();
+      }
+    });
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', e => this.key(e), true);
       window.addEventListener('wheel', e => {
@@ -448,16 +484,9 @@ export class PauseMenu {
     this.go(p, true);
   }
 
-  close() {
-    if (!this.on) return;
-    this.host.stopPreview?.();
-    this.on = false;
-    this.wait = null;
-    PAUSE.menu = false;
-    PAUSE.on = false;
-    cue('deselect', 0.4);
-    this.mainPlane.hide();
-    this.setPlane.hide();
+  private releaseClosedAssets() {
+    this.mainPlane.release();
+    this.setPlane.release();
     this.list.close();
     this.stage.hide();
     this.clearOverviewSlots3D();
@@ -467,6 +496,18 @@ export class PauseMenu {
     this.topBackRect = null;
     this.footerRects = [];
     this.rowRects = [];
+    if (typeof GameGlobal !== 'undefined' || G.__ubTapMiniGame) trimIconTemplates(14);
+  }
+
+  close() {
+    if (!this.on) return;
+    this.host.stopPreview?.();
+    this.on = false;
+    this.wait = null;
+    PAUSE.menu = false;
+    PAUSE.on = false;
+    cue('deselect', 0.4);
+    this.releaseClosedAssets();
     this.host.closed();
   }
 
@@ -541,8 +582,8 @@ export class PauseMenu {
     this.pageT = 0;
     if (!first) cue('tick', 0.35);
     if (p === 'build') {
-      this.mainPlane.hide();
-      this.setPlane.hide();
+      this.mainPlane.release();
+      this.setPlane.release();
       this.openHeroTab(this.heroTab, undefined, true);
     } else {
       this.list.close();
@@ -550,13 +591,13 @@ export class PauseMenu {
       this.clearOverviewSlots3D();
       this.clearRelicEmblem3D();
       if (!this.inSettings) {
-        this.setPlane.hide();
+        this.setPlane.release();
         this.tabPlates.hidePrefix('pause.');
         this.tabRects = [];
         this.topBackRect = null;
         this.footerRects = [];
       } else {
-        this.mainPlane.hide();
+        this.mainPlane.release();
       }
     }
   }
@@ -614,10 +655,7 @@ export class PauseMenu {
       case 'back': case 'no': this.back(); return;
       case 'yes':
         this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false;
-        this.mainPlane.hide(); this.setPlane.hide();
-        this.list.close(); this.stage.hide();
-        this.clearOverviewSlots3D(); this.clearRelicEmblem3D();
-        this.tabPlates.hidePrefix('pause.'); this.tabRects = [];
+        this.releaseClosedAssets();
         this.host.closed(); this.host.giveUp();
         return;
       case 'reset': resetBinds(); cue('select', 0.6); return;
@@ -639,10 +677,7 @@ export class PauseMenu {
 
   private leaveToTitle() {
     this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false;
-    this.mainPlane.hide(); this.setPlane.hide();
-    this.list.close(); this.stage.hide();
-    this.clearOverviewSlots3D(); this.clearRelicEmblem3D();
-    this.tabPlates.hidePrefix('pause.'); this.tabRects = [];
+    this.releaseClosedAssets();
     this.host.closed(); this.host.toTitle?.();
   }
 

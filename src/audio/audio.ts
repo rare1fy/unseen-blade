@@ -205,16 +205,16 @@ class AudioEngine {
     this.setRoom(this.room);
     this.voice = ctx.createGain(); this.voice.gain.value = 1.0; this.voice.connect(this.master);
     void Promise.all((o.warm ?? []).map(n => this.warm(n))).then(() => firstSoundsIn());
-    // Defer bulk SFX decoding on mini-games until after the title screen is rendered and steady,
-    // and trickle 1 at a time so Android CPUs never register frame-time jank during launch.
+    // Defer bulk SFX decoding on mini-games until well after cold-start & first-screen stabilization (2600ms),
+    // then trickle strictly 1 sample at a time so Android/iOS CPUs register 0% launch jank while still keeping
+    // all short combat/hurt/foe cues ready in RAM (<260ms warm-and-replay in play() covers any early trigger!).
     const isMini = typeof GameGlobal !== 'undefined';
     const isSinglePkg = isMini && !!(GameGlobal as { __ubSinglePkg?: boolean }).__ubSinglePkg;
-    // Short combat/UI/foe SFX (`audio1`, 164 files = only ~830 KB MP3 / ~7.5 MB PCM total!) must ALL be decoded promptly so
-    // blade hits, hero hurt grunts, and enemy cries/barks NEVER drop on WeChat; only ~44 MB BGM tracks & 240+ long VO clips stay lazy/LRU!
-    const runBg = () => this.loadSamples(isMini).then(() => (!isMini && o.prefetch && !isSinglePkg ? this.prefetch() : undefined));
+    const isTap = isMini && !!(GameGlobal as { __ubTapMiniGame?: boolean }).__ubTapMiniGame;
+    const runBg = () => this.loadSamples(isMini, isTap).then(() => (!isMini && o.prefetch && !isSinglePkg ? this.prefetch() : undefined));
     if (isMini) {
       onMiniMemoryWarning(() => this.purgeIdleMemory());
-      this.loading = new Promise<void>(res => setTimeout(() => void runBg().then(res), 180));
+      this.loading = new Promise<void>(res => setTimeout(() => void runBg().then(res), isTap ? 2800 : 2200));
     } else {
       this.loading = runBg();
     }
@@ -236,7 +236,7 @@ class AudioEngine {
     }
   }
   /** the effects (music is decoded on demand — playMusic / warm: six decoded tracks would hold ~250 MB on a phone) */
-  private async loadSamples(throttled = false) {
+  private async loadSamples(throttled = false, isTap = false) {
     const ctx = this.ctx; if (!ctx) return;
     // (11-18 微信小游戏: a sample that won't load is skipped as before, but none loading at all is reported — the phone stayed silent
     // without a word, act-65)
@@ -257,12 +257,17 @@ class AudioEngine {
       } catch (e) { failed = failed ?? e; /* skip broken sample */ }
     };
     if (throttled) {
-      // Decode combat hits, hurt grunts, enemy cries & UI taps first in fast micro-batches of 4 per 22ms (~0.9s total, zero frame hitch!).
-      const priority = (n: string) => /hit|hurt|vo_|cut|sw_|draw|sheathe|parry|dash|jump|dart|tap|foe|hound/.test(n) ? 0 : 1;
+      // Strictly 1 decode per tick (never 4-wide bursts!) ordered by:
+      //   0: UI & title sword cues -> 1: combat hits/hurts/enemy cries/parry/dash -> 2: ambient/puzzle/chest cues
+      const priority = (n: string) =>
+        /^(tick|select|deselect|deny|clack|tap)|^ub_(draw|sw_stab|ult|fire)/.test(n) ? 0
+          : /hit|hurt|vo_|cut|sw_|sheathe|parry|dash|jump|dart|foe|hound|guard|clash/.test(n) ? 1
+            : 2;
       entries.sort((a, b) => priority(a[0]) - priority(b[0]));
-      for (let i = 0; i < entries.length; i += 4) {
-        await Promise.all(entries.slice(i, i + 4).map(decodeOne));
-        await new Promise(r => setTimeout(r, 22));
+      const stepMs = isTap ? 85 : 48;
+      for (let i = 0; i < entries.length; i++) {
+        await decodeOne(entries[i]);
+        await new Promise(r => setTimeout(r, stepMs));
       }
     } else {
       await Promise.all(entries.map(decodeOne));

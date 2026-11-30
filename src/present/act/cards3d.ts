@@ -19,8 +19,8 @@ import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { language, msg, t as localize } from './i18n';
 import { fillVals } from './cards';
 import { itemModel, itemForCard } from './itemModels';
-import type { Model3D } from '../ui3d/models3d';
-import { makeCanvas } from '../../platform/index';
+import { trimIconTemplates, type Model3D } from '../ui3d/models3d';
+import { makeCanvas, G } from '../../platform/index';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
 import { backShield, btnShield, type MiniShield } from './btnBadge';
 import { entryOfCard, layoutPresses, paintSeps, pressShields, paintName, paintEffect, paintNum, type SkillEntry, type PressItem } from './skillFace';
@@ -760,6 +760,7 @@ export class CardPick3D {
     this.L.text.hide('act.cards.footer');
     if (this.back) this.back.visible = false;
     this.backDown = false; this.backHot = 0;
+    if (wasOn && (typeof GameGlobal !== 'undefined' || G.__ubTapMiniGame)) trimIconTemplates(14);
     if (wasOn) this.onClose?.();
   }
 

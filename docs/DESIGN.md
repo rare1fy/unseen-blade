@@ -2494,3 +2494,22 @@
 - **收敛方案**：
   1. **归档其余 4 套实验开始界面**：将 `rain`（雨夜·残村）、`wheat`（麦田·黄昏）、`dawn`（晨雾·长路）、`embers`（余烬·祠堂）归档至 `docs/archive/experimental_titles.md`；`titleFlag.ts` 与 `title.ts` 仅保留唯一的正式开始界面 `snow`（雪夜·破庙：环首刀插雪飞红绸 + 燃烧残殿，`TITLE_COUNT = 1`），移除设置内「开始画面：第 X 版」与标题页数字键切换，顺手清掉 `Birds`、`Mist`、`Smoke`、`wetGlint` 等仅实验版用到的运行代码。
   2. **恢复原版 `TitleFx` 标题样式并彻底去掉 SLOGAN**：`titleFx.ts` 完整恢复 `act-204` 原版长坂点宋像素锻钢「不见刀」标题（受火光边缘照明 + 听声波纹 + 像素环首刀与红绸底纹 + 拔刀寒芒），彻底删除标题下方的 SLOGAN 标语（如「那年腊月 · 火比雪大」）与多余朱印；下半区继续使用无框烟墨 `1px` 刀口亮线轻菜单（`TitleRow`），彻底解决此前大块铁牌破坏氛围的问题。
+
+
+---
+
+## TapTap / 微信小游戏全链路性能、卡顿率与显存深度收口（act-207，11-30）
+
+- **用户反馈**：「我们这一波做了很多改动，我感觉要再盘点一下目前的性能问题了，taptap的新包已经测试无法通过了。」「小游戏包，好，优化一下然后打包。」
+- **实测诊断根因**：
+  1. `act-205` 在冷启动 `180ms` 起以 4 条并发密集解码 164 条短音效，正撞 `250ms` 的 `bgm_opening` 大曲解码与首屏渲染，叠加 `IronBtn` 在进主界面前同步构建 5 颗精细 3D 按钮图标，推高云测启动卡顿率；
+  2. 全套 `46×46~52×52` 精细 3D 图标合计达 `432,958` 三角面 / `58.64 MB` 单份顶点缓冲（JS + GPU 双份近 `117 MB`），其中 `skillUpgradeIcon3D` 为 16 张升阶秘传重复克隆构建整枚 8,000 面底座（白占 `14.19 MB`），且 `tpls` 只增不减；
+  3. `act-196/199` 角色平滑法线管线 `buildSmoothCelRig` 未接入 `OPT.slicedRoom` 16ms 分帧切片，切房同步阻塞且每名角色分配 3.2 万个坐标字符串键；`pruneChapterModels` 仍写旧版北线前缀导致北线 `nr*` 模型常驻；
+  4. `actorFace`、`ironUi`、`pixfont`、`barks`、`skin` 直接 `.dispose()` 未走 `recycleCanvas`，且 `PauseMenu` 全屏画布在上下移光标时重复重建并在关闭后常驻 `16~32 MB` 贴图；
+  5. TapTap 云测常用的 4GB 低配安卓真机前 9 秒停在 `mid` 档跑实时阴影，拉高初期掉帧率与内存峰值。
+- **五项无损优化方案与实测收益**：
+  1. **冷启动错峰单条滴灌 + HUD 3D 图标按需延迟构建（`audio.ts` / `show.ts` / `ironUi.ts`）**：小游戏短音效预热延后至 `2.8s`（TapTap）/ `2.2s`（微信），改为严格串行 1 条/`85ms`（微信 `48ms`）按 `UI/拔刀 → 战斗命中/受击/叫嚣 → 环境机关` 顺序静默滴灌，同时保留 `<260ms` 未命中即刻解码补播确保实战零丢音；`IronBtn` 图标推迟到战斗/据点 HUD 真正可见时才首次构建。
+  2. **3D 图标无损减面 `-39.6%`、共享升阶顶冠与 LRU 淘汰（`voxkit.ts` / `greedyActor.ts` / `models3d.ts` / `skillIcons.ts`）**：`VoxChar.buildSteps` 引入 `Uint16Array` 稠密网格并消除逐面闭包分配；`mergeActorFaces` 升级支持 2D 同色矩形 + 1D 等梯度双线性 AO 条带合面与 44-bit 整数键；`skillUpgradeIcon3D` 直接复用基础秘印几何体并挂载唯一共享 `376` 面 `▲` 升阶顶冠（16 枚升阶图标构建 `766.2ms → 9.3ms`，VBO `14.19 MB → 0.05 MB`）；`shadowDisc3D` 全局复用单份 `64×64` 阴影圆盘；全 119 枚图标唯一三角面由 **`432,958 → 261,364`（`-39.6%`）**、单份 VBO 由 **`58.64 MB → 35.40 MB`（省 `23.24 MB` 单份 / `~46.5 MB` 双端）**，并在选牌/暂停关闭及 `onMemoryWarning` 时调用 `trimIconTemplates` 回收闲置模板。
+  3. **角色平滑法线 `16ms` 分帧合面与章节模型精确清理（`actorFace.ts` / `modelTemplate.ts` / `show.ts`）**：新增生成器 `buildSmoothCelRigSteps` 接入 `OPT.slicedRoom`，用 `Uint8Array + Float32Array` 取代字符串键，并对四角法线与颜色一致的平直体素面做 2D 贪心合面（曲面圆弧法线 100% 原样保留：`hj_boss` 面数 `31,232 → 19,946`、耗时 `-32.4%`；`fine_hat` 耗时 `174.6ms → 88.9ms`）；修正北线 `nr_jailer / nr1_..nr4_` 章节清理前缀并释放未装备主角外观。
+  4. **清零原生画布泄漏与暂停全屏贴图即关即放（`platform/index.ts` / `pauseMenu.ts` / `actorFace.ts` / `ironUi.ts` / `pixfont.ts` / `barks.ts` / `skin.ts`）**：所有动态画布统一经 `freeCanvasTex` / `recycleCanvas` 缩至 `1×1` 归池复用（修补 `force = true` 强制归池持久画布）；`PauseMenu` 全屏层上下移光标改为原地 `clearRect` 重绘，关闭或切入 `刀客` 页时立即释放 `mainPlane / setPlane` 全屏大贴图。
+  5. **TapTap 原生宿主兜底与低配云测机首帧直入 `low` 档（`platform/index.ts` / `quality.ts` / `vite.config.ts`）**：补齐 `tap` / `tj` 原生 GC、内存告警、画布、图片、帧率与震动兜底；`initQuality` 同步检测 `memorySize ≤ 4608 MB` 或 `benchmarkLevel < 18` 的小游戏设备在第 0 帧直入 `low` 档（跳过实时阴影贴图、启用接触软影与 `1×` UI 层），自适应降档响应由 `9s` 缩至 `5s`；`vite.config.ts` 将 `taptap` 模式纳入正式包剥离调试模块。

@@ -7,7 +7,7 @@ import { worldToUi } from '../ui3d/layer';
 import { bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
 import { language, t as localize, wrapWords } from './i18n';
 import { makeCanvas } from '../../platform/index';
-import { uiScale } from './uiScale';
+import { uiScale, freeCanvasTex } from './uiScale';
 
 /** the Yellow Turbans' shouts (short, rough, in their own voice) */
 export const BARK_LINES = ['苍天已死，黄天当立！', '瞎子？送死来了！', '围上去，砍了他！', '白毛的，留下刀！', '天公将军护着咱！', '一个瞎子，怕什么！',
@@ -127,5 +127,5 @@ export class Barks {
     }
   }
   clear() { for (const b of this.list) this.drop(b); this.list = []; }
-  private drop(b: Bubble) { this.L.text.scene.remove(b.mesh); b.tex.dispose(); (b.mesh.material as THREE.Material).dispose(); b.mesh.geometry.dispose(); }
+  private drop(b: Bubble) { this.L.text.scene.remove(b.mesh); freeCanvasTex(b.tex); (b.mesh.material as THREE.Material).dispose(); b.mesh.geometry.dispose(); }
 }

@@ -32,6 +32,7 @@ export function markPersistentCanvas<T>(c: T): T {
 export function recycleCanvas(c: any, force = false): void {
   if (!c || typeof c !== 'object' || c === G.canvas) return;
   if (c.__ubPersistent && !force) return;
+  if (force && c.__ubPersistent) c.__ubPersistent = false;
   if (c.__ubInPool) return;
   try {
     if (typeof c.width === 'number' && typeof c.height === 'number' && (c.width > 1 || c.height > 1)) {
@@ -55,11 +56,26 @@ export function trimCanvasPool(keep = 4): void {
   canvasPoolStats.pooled = FREE_CANVASES.length;
 }
 
+function nativeMiniHost(cap?: string): any {
+  const g = globalThis as any;
+  const cands = [
+    typeof wx !== 'undefined' ? wx : null,
+    typeof tt !== 'undefined' ? tt : null,
+    G?.wx,
+    G?.tap,
+    G?.tj,
+    g?.tap,
+    g?.tj,
+  ];
+  for (const h of cands) {
+    if (h && (!cap || typeof h[cap] === 'function')) return h;
+  }
+  return null;
+}
+
 export function triggerMiniGC(): void {
   try {
-    const wxApi = typeof wx !== 'undefined' ? (wx as { triggerGC?: () => void }) : null;
-    const ttApi = typeof tt !== 'undefined' ? (tt as { triggerGC?: () => void }) : null;
-    (wxApi?.triggerGC ?? ttApi?.triggerGC)?.();
+    nativeMiniHost('triggerGC')?.triggerGC?.();
   } catch { /* unsupported runtime */ }
 }
 
@@ -70,12 +86,8 @@ export function onMiniMemoryWarning(fn: (level: number) => void): () => void {
   if (!memHooked) {
     memHooked = true;
     try {
-      const api = typeof wx !== 'undefined' && wx
-        ? (wx as { onMemoryWarning?: (cb: (r?: { level?: number }) => void) => void })
-        : typeof tt !== 'undefined' && tt
-          ? (tt as { onMemoryWarning?: (cb: (r?: { level?: number }) => void) => void })
-          : null;
-      api?.onMemoryWarning?.(res => {
+      const api = nativeMiniHost('onMemoryWarning');
+      api?.onMemoryWarning?.((res?: { level?: number }) => {
         const lv = res?.level ?? 10;
         trimCanvasPool(2);
         for (const cb of memListeners) {
@@ -111,7 +123,7 @@ export function makeCanvas(w: number, h: number): any {
     } catch { /* fresh context */ }
     return c;
   }
-  const mini = typeof tt !== 'undefined' && tt && tt.createCanvas ? tt : typeof wx !== 'undefined' && wx && wx.createCanvas ? wx : null;
+  const mini = nativeMiniHost('createCanvas');
   if (mini && G.canvas) c = mini.createCanvas();   // the first mini-game canvas is the screen; later ones are offscreen
   else if (typeof document !== 'undefined' && document.createElement) c = document.createElement('canvas');
   else if (typeof OffscreenCanvas !== 'undefined') c = new OffscreenCanvas(W, H);
@@ -125,7 +137,7 @@ export function makeCanvas(w: number, h: number): any {
 /** 11-18 微信小游戏: an image from a URL / package path — wx.createImage (tt) in a mini-game, an <img> in a browser. (THREE.TextureLoader
  *  goes through document.createElementNS('img'), which in the WeChat devtools is the real, read-only document of the simulator page) */
 export function loadImage(url: string, done: (img: any) => void, fail?: (e: unknown) => void) {
-  const mini = typeof wx !== 'undefined' && wx && wx.createImage ? wx : typeof tt !== 'undefined' && tt && tt.createImage ? tt : null;
+  const mini = nativeMiniHost('createImage');
   const im: any = mini ? mini.createImage() : new Image();
   im.onload = () => done(im); im.onerror = (e: unknown) => fail?.(e); im.src = url;
 }
@@ -137,8 +149,8 @@ export const RUMBLE: { fn: ((level: VibeLevel) => boolean) | null } = { fn: null
 /** what this device can do: 'api' = navigator.vibrate (Android browsers), 'ios' = no vibrate API but Safari 18's switch haptic,
  *  'none' = neither (the mini-game platforms have their own) */
 export function vibeSupport(): 'api' | 'ios' | 'ios-old' | 'none' | 'mini' {
-  // (11-18: a mini-game vibrates through wx / tt.vibrateShort — the settings line said 「这个浏览器不支持」 there)
-  if ((typeof wx !== 'undefined' && wx && wx.vibrateShort) || (typeof tt !== 'undefined' && tt && tt.vibrateShort)) return 'mini';
+  // (11-18: a mini-game vibrates through wx / tt / tap.vibrateShort — the settings line said 「这个浏览器不支持」 there)
+  if (nativeMiniHost('vibrateShort')) return 'mini';
   const nav: any = G.navigator; if (nav && typeof nav.vibrate === 'function') return 'api';
   const ua = String(nav?.userAgent ?? ''), ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && (nav?.maxTouchPoints ?? 0) > 1);
   if (!ios || typeof document === 'undefined') return 'none';
@@ -169,7 +181,7 @@ if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'pointerup',
 export function initPlatform(): Platform {
   const p = createPlatform() as Platform;
   landscapeOnPortrait(p);
-  const mini = p.name === 'wx' ? wx : p.name === 'tt' ? tt : null;
+  const mini = p.name === 'wx' || p.name === 'tt' ? nativeMiniHost('vibrateShort') : null;
   p.vibrate = (level: VibeLevel) => {
     if (!VIBE.on) return;
     try {
