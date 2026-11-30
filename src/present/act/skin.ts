@@ -11,9 +11,9 @@ import type { UiLayer } from '../ui3d/layer';
 import { text, textW, PIX_H } from '../v2/overlay';
 import { UiSparks } from '../ui3d/vox';
 import { cue } from '../../audio/cues';
-import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
+import { BODY_FONT, NOTR, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { makeCanvas } from '../../platform/index';
-import { uiSafeInsets, uiTexDpr, freeCanvasTex } from './uiScale';
+import { uiSafeInsets, uiTextScale, uiTexDpr, freeCanvasTex } from './uiScale';
 
 export type SkinId = 'lacquer' | 'bamboo' | 'iron';
 export const SKINS: SkinId[] = ['lacquer', 'bamboo', 'iron'];
@@ -105,20 +105,37 @@ export function stickFace(skin: SkinId, knob: boolean) {
 }
 export type BannerTier = 'region' | 'boss' | 'clear' | 'toast';
 
-function classifyBanner(rawTitle: string, rawSub: string, rawHold: number, color?: string): BannerTier {
+export function classifyBanner(rawTitle: string, rawSub: string, rawHold: number, color?: string): BannerTier {
   if (color === '#ff8a6a') return 'boss';
-  if (rawTitle === '清场' || rawTitle === '去路' || rawTitle === '败北' || rawTitle === '残息未绝' || rawTitle === '续战') return 'clear';
-  if (rawTitle === '断碑古窑' || (rawHold >= 2.5 && !!rawSub && !rawTitle.startsWith('获') && !rawTitle.startsWith('长明灯'))) return 'region';
+  if (
+    rawTitle === '清场'
+    || rawTitle === '去路'
+    || rawTitle === '败北'
+    || rawTitle === '残息未绝'
+    || rawTitle === '续战'
+    || /^第.+间\s*·|^Room\s+\d+/i.test(rawTitle)
+  ) {
+    return 'clear';
+  }
+  if (
+    /^流派成势|^第\s*\d+\s*波|^Wave\s+\d+|^获|^长明灯|^砺刃|^借|^豪华|^已定卦|秘藏|宝库|药囊|药畦|丰收|引溪|缺种|行商|水墨|自动对话/i.test(rawTitle)
+  ) {
+    return 'toast';
+  }
+  if (rawTitle === '断碑古窑' || (rawHold >= 2.5 && !!rawSub)) {
+    return 'region';
+  }
   return 'toast';
 }
 
-function regionSealGlyph(rawTitle: string): string {
-  if (rawTitle.includes('古窑')) return '窑';
-  if (rawTitle.includes('河内') || rawTitle.includes('麦') || rawTitle.includes('荒村')) return '壹';
-  if (rawTitle.includes('洛阳')) return '贰';
-  if (rawTitle.includes('虎牢') || rawTitle.includes('函谷') || rawTitle.includes('潼关') || rawTitle.includes('关')) return '叁';
-  if (rawTitle.includes('下邳') || rawTitle.includes('淮') || rawTitle.includes('水')) return '肆';
-  if (rawTitle.includes('许都') || rawTitle.includes('宫') || rawTitle.includes('长社')) return '伍';
+export function regionSealGlyph(rawTitle: string): string {
+  if (/古窑/.test(rawTitle)) return '窑';
+  if (/北出官道/.test(rawTitle)) return '境';
+  if (/黄巾|荒驿|河内|荒村/.test(rawTitle)) return '壹';
+  if (/洛阳|毒雾/.test(rawTitle)) return '贰';
+  if (/下邳|铁甲/.test(rawTitle)) return '叁';
+  if (/锁江|乌林|函谷/.test(rawTitle)) return '肆';
+  if (/许都|崔府|宫/.test(rawTitle)) return '伍';
   return '境';
 }
 
@@ -131,6 +148,132 @@ function spaceCjk(s: string, wide: boolean): string {
   return s;
 }
 
+/** Guarantee high luminance (>= 0.72) for colored banner titles against deep sumi ink. */
+function ensureBrightBannerCol(col: string | undefined, fallback: string): string {
+  if (!col) return fallback;
+  const hex = col.trim().replace(/^#/, '');
+  let r = 0, gg = 0, b = 0;
+  if (hex.length === 3) {
+    r = parseInt(hex[0] + hex[0], 16);
+    gg = parseInt(hex[1] + hex[1], 16);
+    b = parseInt(hex[2] + hex[2], 16);
+  } else if (hex.length === 6) {
+    r = parseInt(hex.slice(0, 2), 16);
+    gg = parseInt(hex.slice(2, 4), 16);
+    b = parseInt(hex.slice(4, 6), 16);
+  } else {
+    return col;
+  }
+  if (isNaN(r) || isNaN(gg) || isNaN(b)) return fallback;
+  const luma = (0.2126 * r + 0.7152 * gg + 0.0722 * b) / 255;
+  if (luma >= 0.70) return col;
+  const k = 0.50;
+  const nr = Math.min(255, Math.round(r + (255 - r) * k));
+  const ng = Math.min(255, Math.round(gg + (248 - gg) * k));
+  const nb = Math.min(255, Math.round(b + (232 - b) * k));
+  return `#${nr.toString(16).padStart(2, '0')}${ng.toString(16).padStart(2, '0')}${nb.toString(16).padStart(2, '0')}`;
+}
+
+function setBannerFont(g: CanvasRenderingContext2D, px: number, bold = true) {
+  const fam = BODY_FONT.current === 'pixel' ? '' : BODY_FONT.family;
+  g.font = `${bold ? '600 ' : ''}${px}px ${fam || '"PingFang SC", "Microsoft YaHei", sans-serif'}`;
+  g.textBaseline = 'top';
+}
+
+let bannerMeasureCtx: CanvasRenderingContext2D | null = null;
+function resolveBannerStr(raw: string): string {
+  return raw.charCodeAt(0) === 1 ? raw.slice(1) : localize(raw);
+}
+function measureBannerW(str: string, px: number, bold = true): number {
+  const val = resolveBannerStr(str);
+  if (BODY_FONT.current === 'pixel') return textW(val, Math.max(1, Math.round(px / PIX_H)));
+  if (typeof document === 'undefined') return val.length * px;
+  const g = bannerMeasureCtx ?? (bannerMeasureCtx = (makeCanvas(8, 8) as HTMLCanvasElement).getContext('2d')!);
+  setBannerFont(g, px, bold);
+  return g.measureText(val).width;
+}
+
+/**
+ * High-contrast multi-pass banner text:
+ *   1. 4-way soft sumi halo (`rgba(2, 2, 6, 0.76)`) — zero `shadowBlur` platform quirks on iOS WeChat / TapTap
+ *   2. Heavy dark ink outline (`lineWidth >= 3.2 * sd` / `16%` of font size)
+ *   3. Crisp luminous glyph fill
+ */
+function drawBannerText(
+  g: CanvasRenderingContext2D,
+  rawStr: string,
+  x: number,
+  y: number,
+  px: number,
+  fillCol: string,
+  align: 'left' | 'center' | 'right',
+  sd: number,
+  bold = true,
+) {
+  const str = resolveBannerStr(rawStr);
+  if (BODY_FONT.current === 'pixel') {
+    text(g, str, x, y, Math.max(1, Math.round(px / PIX_H)), fillCol, align, '#040308');
+    return;
+  }
+  g.save();
+  setBannerFont(g, px, bold);
+  g.textAlign = align;
+  g.lineJoin = 'round';
+  g.miterLimit = 2;
+  const haloOff = Math.max(1, Math.round(2.0 * sd));
+  const strokeW = Math.max(Math.round(3.2 * sd), Math.round(px * 0.16));
+  g.strokeStyle = 'rgba(2, 2, 7, 0.72)';
+  g.lineWidth = strokeW + haloOff;
+  g.strokeText(str, x, y + Math.max(1, Math.round(1.2 * sd)));
+  g.strokeStyle = '#040308';
+  g.lineWidth = strokeW;
+  g.strokeText(str, x, y);
+  g.fillStyle = fillCol;
+  g.fillText(str, x, y);
+  g.restore();
+}
+
+/**
+ * Draw a frameless feathered sumi-ink band with a 94%~97% solid dark plateau across `[x0+fx .. x1-fx] × [y0+fyTop .. y1-fyBot]`,
+ * feathering smoothly to 0 alpha on all 4 sides (MUST be called first on a clean canvas before foreground elements!).
+ */
+function drawFeatheredInkPlateau(
+  g: CanvasRenderingContext2D,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  fxFrac: number,
+  fyTopFrac: number,
+  fyBotFrac: number,
+  rgb: string,
+  peakAlpha: number,
+) {
+  const w = Math.max(4, x1 - x0);
+  const h = Math.max(4, y1 - y0);
+  g.save();
+  const hg = g.createLinearGradient(x0, 0, x1, 0);
+  hg.addColorStop(0, `rgba(${rgb}, 0)`);
+  hg.addColorStop(Math.min(0.45, fxFrac * 0.45), `rgba(${rgb}, ${(peakAlpha * 0.58).toFixed(3)})`);
+  hg.addColorStop(Math.min(0.48, fxFrac), `rgba(${rgb}, ${peakAlpha.toFixed(3)})`);
+  hg.addColorStop(Math.max(0.52, 1 - fxFrac), `rgba(${rgb}, ${peakAlpha.toFixed(3)})`);
+  hg.addColorStop(Math.max(0.55, 1 - fxFrac * 0.45), `rgba(${rgb}, ${(peakAlpha * 0.58).toFixed(3)})`);
+  hg.addColorStop(1, `rgba(${rgb}, 0)`);
+  g.fillStyle = hg;
+  g.fillRect(x0, y0, w, h);
+
+  const vg = g.createLinearGradient(0, y0, 0, y1);
+  vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vg.addColorStop(Math.min(0.45, fyTopFrac), 'rgba(0, 0, 0, 1)');
+  vg.addColorStop(Math.max(0.55, 1 - fyBotFrac), 'rgba(0, 0, 0, 1)');
+  vg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  g.globalCompositeOperation = 'destination-in';
+  g.fillStyle = vg;
+  g.fillRect(x0, y0, w, h);
+  g.globalCompositeOperation = 'source-over';
+  g.restore();
+}
+
 function drawVermilionSeal(
   g: CanvasRenderingContext2D,
   x: number,
@@ -140,31 +283,33 @@ function drawVermilionSeal(
   chars: string[],
   dpr: number,
 ) {
-  const b = Math.max(1, Math.round(1.2 * dpr));
+  const b = Math.max(1, Math.round(1.4 * dpr));
   g.save();
-  g.fillStyle = 'rgba(154, 30, 24, 0.90)';
+  g.fillStyle = 'rgba(4, 2, 4, 0.85)';
+  g.fillRect(x - b, y - b, w + b * 2, h + b * 2);
+  g.fillStyle = '#ba221a';
   g.fillRect(x, y, w, h);
-  g.strokeStyle = '#f26a58';
+  g.strokeStyle = '#ff7e6b';
   g.lineWidth = b;
   g.strokeRect(x + b * 0.5, y + b * 0.5, w - b, h - b);
-  g.fillStyle = 'rgba(20, 8, 8, 0.28)';
+  g.fillStyle = 'rgba(20, 6, 6, 0.30)';
   g.fillRect(x + b * 2, y + b * 2, Math.max(2, Math.round(w * 0.18)), Math.max(2, Math.round(b * 1.4)));
   const fpx = chars.length > 1
-    ? Math.max(Math.round(9 * dpr), Math.round(Math.min(w * 0.68, (h / chars.length) * 0.76)))
-    : Math.max(Math.round(10 * dpr), Math.round(Math.min(w, h) * 0.66));
+    ? Math.max(Math.round(11 * dpr), Math.round(Math.min(w * 0.72, (h / chars.length) * 0.78)))
+    : Math.max(Math.round(13 * dpr), Math.round(Math.min(w, h) * 0.68));
   if (chars.length === 1) {
-    bodyText(g, chars[0], Math.round(x + w / 2), Math.round(y + h * 0.5 - fpx * 0.54), fpx, '#fff2e0', 'center');
+    drawBannerText(g, NOTR + chars[0], Math.round(x + w / 2), Math.round(y + h * 0.5 - fpx * 0.56), fpx, '#fff8ec', 'center', dpr * 0.6);
   } else {
-    const step = (h - b * 4) / chars.length;
+    const step = (h - b * 3) / chars.length;
     chars.forEach((ch, idx) => {
-      const cy = y + b * 2 + step * (idx + 0.5);
-      bodyText(g, ch, Math.round(x + w / 2), Math.round(cy - fpx * 0.54), fpx, '#fff2e0', 'center');
+      const cy = y + b * 1.5 + step * (idx + 0.5);
+      drawBannerText(g, NOTR + ch, Math.round(x + w / 2), Math.round(cy - fpx * 0.56), fpx, '#fff8ec', 'center', dpr * 0.6);
     });
   }
   g.restore();
 }
 
-function drawDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, col: string, hollow = false, lw = 1.2) {
+function drawDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, col: string, hollow = false, lw = 1.4) {
   g.save();
   g.beginPath();
   g.moveTo(cx, cy - r);
@@ -184,12 +329,12 @@ function drawDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: num
 }
 
 /**
- * act-205: 4-Tier Frameless Ink-Wash & Gold-Hairline Stage Banners (`v4_05`):
- *   - `region`: Feathered sumi-ink cloud + top/bottom antique-gold filigree hairlines + spaced title + vermilion seal chop
- *   - `boss`:   Curved dark-crimson & sumi-ink sword-slash brush stroke + `[首领]` chop + bold Boss name + ember sparks
- *   - `clear`:  Sleek feathered obsidian band + top/bottom `1px` cold-steel / gold blade-gleam hairlines (`清场` / `去路` / `败北`)
- *   - `toast`:  Ultra-lightweight top-center feathered ink mist + `◇` gold hairlines flanking `流派成势` / `第X波` / loot toasts
- * Returns `{ t, W, H }` where `W, H` are logical 720p CSS pixels and `t` is a linear-filtered `CanvasTexture`.
+ * act-209: High-Contrast 4-Tier Frameless Sumi-Ink & Gold-Hairline Stage Banners:
+ *   - `region`: 96% solid-plateau sumi-ink cloud + organic brush wings + antique-gold filigree hairlines + bold title + vermilion chop
+ *   - `boss`:   Centered pitch-black sumi & blood-crimson sword-slash brush body directly behind `[首领]` chop + Boss name + ember sparks
+ *   - `clear`:  95% obsidian-lacquer horizontal ribbon + crisp `2px` blade-gleam hairlines (`第X间` / `清场` / `去路` / `败北` / `续战`)
+ *   - `toast`:  93% feathered sumi-ink plaque + bright antique-gold `◇` wing hairlines (`第X波` / `流派成势` / `秘藏入手` / etc.)
+ * Rendered directly in `L.text.scene` at 100% native screen DPR with `toneMapped: false` (zero ACES dimming, zero low-tier blur).
  */
 export function bannerFace(
   skin: SkinId,
@@ -209,22 +354,22 @@ export function bannerFace(
       : locTitle;
 
   const titlePx = tier === 'boss'
-    ? (language === 'en' ? 40 : 46)
+    ? (language === 'en' ? 44 : 50)
     : tier === 'region'
-      ? (language === 'en' ? 36 : 42)
+      ? (language === 'en' ? 40 : 46)
       : tier === 'clear'
-        ? (language === 'en' ? 26 : 30)
-        : (language === 'en' ? 20 : 22);
+        ? (language === 'en' ? 30 : 34)
+        : (language === 'en' ? 24 : 28);
   const subPxBase = tier === 'boss'
-    ? (language === 'en' ? 16 : 17.5)
+    ? (language === 'en' ? 18 : 20)
     : tier === 'region'
-      ? (language === 'en' ? 15.5 : 17)
+      ? (language === 'en' ? 17.5 : 19.5)
       : tier === 'clear'
-        ? (language === 'en' ? 14 : 15)
-        : (language === 'en' ? 13.5 : 14.5);
+        ? (language === 'en' ? 16 : 17.5)
+        : (language === 'en' ? 15 : 16.5);
 
-  const maxLine = tier === 'boss' ? 540 : tier === 'region' ? 500 : tier === 'clear' ? 420 : 440;
-  const mSub = (line: string, px: number) => bodyW(line, px * 2) / 2;
+  const maxLine = tier === 'boss' ? 580 : tier === 'region' ? 540 : tier === 'clear' ? 480 : 480;
+  const mSub = (line: string, px: number) => measureBannerW(line, px * 2, false) / 2;
   let subLines = locSub ? [locSub] : [];
   if (locSub && language === 'en') {
     subLines = wrapWords(locSub, maxLine, line => mSub(line, subPxBase));
@@ -233,26 +378,26 @@ export function bannerFace(
     subLines = [chars.slice(0, mid).join(''), chars.slice(mid).join('')];
   }
   const subPx = subLines.length
-    ? Math.max(11, Math.min(subPxBase, subPxBase * maxLine / Math.max(...subLines.map(l => mSub(l, subPxBase)))))
+    ? Math.max(13, Math.min(subPxBase, subPxBase * maxLine / Math.max(...subLines.map(l => mSub(l, subPxBase)))))
     : subPxBase;
-  const tw = Math.ceil(bodyW(dispTitle, titlePx * 2) / 2);
+  const tw = Math.ceil(measureBannerW(dispTitle, titlePx * 2, true) / 2);
   const sw = subLines.length ? Math.ceil(Math.max(...subLines.map(l => mSub(l, subPx)))) : 0;
-  const subLineH = Math.ceil(subPx * 1.36);
+  const subLineH = Math.ceil(subPx * 1.40);
 
   const W = tier === 'boss'
-    ? Math.max(740, Math.max(tw + 180, sw + 180))
+    ? Math.max(760, Math.max(tw + 250, sw + 230))
     : tier === 'region'
-      ? Math.max(560, Math.max(tw + 190, sw + 170))
+      ? Math.max(600, Math.max(tw + 240, sw + 210))
       : tier === 'clear'
-        ? Math.max(380, Math.max(tw + 150, sw + 130))
-        : Math.max(420, Math.max(tw + 180, sw + 110));
+        ? Math.max(440, Math.max(tw + 200, sw + 180))
+        : Math.max(460, Math.max(tw + 210, sw + 160));
   const H = tier === 'boss'
-    ? 196 + Math.max(0, subLines.length - 1) * subLineH
+    ? (subLines.length ? 184 + (subLines.length - 1) * subLineH : 154)
     : tier === 'region'
-      ? (subLines.length ? 168 + (subLines.length - 1) * subLineH : 138)
+      ? (subLines.length ? 168 + (subLines.length - 1) * subLineH : 134)
       : tier === 'clear'
-        ? (subLines.length ? 92 + (subLines.length - 1) * subLineH : 68)
-        : (subLines.length ? 68 + (subLines.length - 1) * subLineH : 46);
+        ? (subLines.length ? 108 + (subLines.length - 1) * subLineH : 78)
+        : (subLines.length ? 92 + (subLines.length - 1) * subLineH : 62);
 
   const sd = Math.max(1.5, Math.min(3, dpr));
   const cw = Math.max(32, Math.round(W * sd)), ch = Math.max(24, Math.round(H * sd));
@@ -260,256 +405,268 @@ export function bannerFace(
   const g = c.getContext('2d')!;
   g.imageSmoothingEnabled = true;
   const cx = cw * 0.5;
-  const lw = Math.max(1, Math.round(sd));
+  const lw = Math.max(2, Math.round(1.5 * sd));
 
   if (tier === 'region') {
-    // 1. Multi-lobe organic feathered sumi-ink cloud wash (strictly bounded inside canvas so alpha hits 0 well before edges!)
+    // 1. 96% solid-plateau sumi-ink core behind full text + top/bottom gold hairlines, feathered into organic brush lobes!
+    drawFeatheredInkPlateau(g, cw * 0.03, cw * 0.97, ch * 0.04, ch * 0.96, 0.22, 0.16, 0.16, '5, 5, 10', 0.96);
     for (const [ox, oy, rx, ry, al] of [
-      [0, 0.50, 0.42, 0.36, 0.86],
-      [-0.17, 0.47, 0.25, 0.31, 0.50],
-      [0.18, 0.52, 0.26, 0.32, 0.50],
-      [-0.08, 0.40, 0.20, 0.24, 0.32],
-      [0.09, 0.59, 0.22, 0.24, 0.32],
+      [-0.24, 0.48, 0.24, 0.38, 0.72],
+      [0.25, 0.52, 0.24, 0.38, 0.72],
+      [-0.12, 0.34, 0.22, 0.26, 0.52],
+      [0.14, 0.66, 0.22, 0.26, 0.52],
     ]) {
       g.save();
       g.translate(cx + ox * cw, oy * ch);
       g.scale(1, (ry * ch) / Math.max(1, rx * cw));
       const r = rx * cw;
-      const rg = g.createRadialGradient(0, 0, r * 0.06, 0, 0, r);
-      rg.addColorStop(0, `rgba(7, 7, 11, ${al})`);
-      rg.addColorStop(0.52, `rgba(9, 8, 13, ${al * 0.56})`);
-      rg.addColorStop(1, 'rgba(7, 7, 11, 0)');
+      const rg = g.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+      rg.addColorStop(0, `rgba(6, 6, 11, ${al})`);
+      rg.addColorStop(0.58, `rgba(7, 7, 12, ${(al * 0.55).toFixed(3)})`);
+      rg.addColorStop(1, 'rgba(6, 6, 11, 0)');
       g.fillStyle = rg;
       g.fillRect(-r, -r, r * 2, r * 2);
       g.restore();
     }
 
-    // 2. Top antique-gold hairline + central filigree diamond knot
-    const topY = Math.round(28 * sd);
-    const span = cw * 0.34;
+    // 2. Crisp antique-gold top hairline + triple filigree diamond knot
+    const topY = Math.round(22 * sd);
+    const span = cw * 0.39;
     const lg = g.createLinearGradient(cx - span, 0, cx + span, 0);
-    lg.addColorStop(0, 'rgba(218, 174, 96, 0)');
-    lg.addColorStop(0.28, 'rgba(218, 174, 96, 0.68)');
-    lg.addColorStop(0.5, 'rgba(248, 218, 148, 0.92)');
-    lg.addColorStop(0.72, 'rgba(218, 174, 96, 0.68)');
-    lg.addColorStop(1, 'rgba(218, 174, 96, 0)');
-    const knotGap = Math.round(13 * sd);
+    lg.addColorStop(0, 'rgba(224, 182, 102, 0)');
+    lg.addColorStop(0.22, 'rgba(232, 192, 114, 0.82)');
+    lg.addColorStop(0.5, 'rgba(255, 238, 178, 1.0)');
+    lg.addColorStop(0.78, 'rgba(232, 192, 114, 0.82)');
+    lg.addColorStop(1, 'rgba(224, 182, 102, 0)');
+    const knotGap = Math.round(15 * sd);
     g.fillStyle = lg;
     g.fillRect(cx - span, topY, span - knotGap, lw);
     g.fillRect(cx + knotGap, topY, span - knotGap, lw);
-    drawDiamond(g, cx, topY + lw * 0.5, 4.4 * sd, '#f0cc7c', true, lw);
-    drawDiamond(g, cx - 5.4 * sd, topY + lw * 0.5, 2.1 * sd, '#d8aa58', true, Math.max(1, lw * 0.8));
-    drawDiamond(g, cx + 5.4 * sd, topY + lw * 0.5, 2.1 * sd, '#d8aa58', true, Math.max(1, lw * 0.8));
+    drawDiamond(g, cx, topY + lw * 0.5, 5.0 * sd, '#ffe49c', true, lw);
+    drawDiamond(g, cx - 6.6 * sd, topY + lw * 0.5, 2.5 * sd, '#e8bc68', false);
+    drawDiamond(g, cx + 6.6 * sd, topY + lw * 0.5, 2.5 * sd, '#e8bc68', false);
 
-    // 3. Majestic spaced calligraphic title + carved vermilion seal chop `[壹..伍 / 境]`
+    // 3. Commanding spaced calligraphic title + carved vermilion seal chop `[壹..伍 / 窑 / 北]`
     const tPx = Math.round(titlePx * sd);
-    const tY = Math.round((subLines.length ? 42 : 46) * sd);
-    const titleW = Math.ceil(bodyW(dispTitle, tPx));
-    bodyText(g, dispTitle, cx, tY, tPx, '#f7f0e2', 'center', '#050408');
+    const tY = Math.round((subLines.length ? 36 : 42) * sd);
+    const titleW = Math.ceil(measureBannerW(dispTitle, tPx, true));
+    drawBannerText(g, dispTitle, cx, tY, tPx, '#fffaf0', 'center', sd, true);
     if (language === 'zh') {
-      const chopSz = Math.round(22 * sd);
-      const chopX = Math.min(cw - chopSz - Math.round(18 * sd), Math.round(cx + titleW * 0.5 + 10 * sd));
-      const chopY = Math.round(tY + tPx * 0.12);
+      const chopSz = Math.round(26 * sd);
+      const chopX = Math.min(cw - chopSz - Math.round(20 * sd), Math.round(cx + titleW * 0.5 + 12 * sd));
+      const chopY = Math.round(tY + (tPx - chopSz) * 0.5 + 2 * sd);
       drawVermilionSeal(g, chopX, chopY, chopSz, chopSz, [regionSealGlyph(title)], sd);
     }
 
-    // 4. Subtitle + whisper-thin bottom gold hairline
+    // 4. Crisp luminous subtitle + antique-gold bottom hairline
     const sPx = Math.round(subPx * sd);
     const subStart = tY + tPx + Math.round(10 * sd);
+    const subCol = ensureBrightBannerCol(titleCol, '#f7dd9e');
     subLines.forEach((line, idx) => {
-      bodyText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, titleCol ?? '#e8cf96', 'center', '#050408');
+      drawBannerText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, subCol, 'center', sd * 0.85, false);
     });
-    const botY = ch - Math.round(26 * sd);
-    const lgBot = g.createLinearGradient(cx - span * 0.72, 0, cx + span * 0.72, 0);
-    lgBot.addColorStop(0, 'rgba(218, 174, 96, 0)');
-    lgBot.addColorStop(0.5, 'rgba(218, 174, 96, 0.42)');
-    lgBot.addColorStop(1, 'rgba(218, 174, 96, 0)');
+    const botY = ch - Math.round(20 * sd);
+    const lgBot = g.createLinearGradient(cx - span * 0.82, 0, cx + span * 0.82, 0);
+    lgBot.addColorStop(0, 'rgba(224, 182, 102, 0)');
+    lgBot.addColorStop(0.5, 'rgba(244, 208, 132, 0.82)');
+    lgBot.addColorStop(1, 'rgba(224, 182, 102, 0)');
     g.fillStyle = lgBot;
-    g.fillRect(cx - span * 0.72, botY, span * 1.44, lw);
+    g.fillRect(cx - span * 0.82, botY, span * 1.64, lw);
   } else if (tier === 'boss') {
-    // 1. Painterly multi-bristle dark-crimson & sumi-ink calligraphic brush sweep (`v4_05` Panel 2!)
+    // 1. Curved organic sumi-ink & dark-crimson sword-slash body accumulating 98% solid pitch-black core right behind the text!
     g.save();
-    const steps = 68;
+    const steps = 72;
     for (let i = 0; i <= steps; i++) {
       const u = i / steps;
       const arc = Math.sin(u * Math.PI);
-      const px = cw * (0.05 + 0.90 * u);
-      const py = ch * (0.28 + 0.34 * arc - 0.14 * u);
-      const env = Math.pow(arc, 0.65);
-      const rw = (14 + 26 * env) * sd;
-      const rh = (5 + 24 * env) * sd;
-      const isBlood = (i % 5 === 0) || u < 0.22 || u > 0.74;
-      const rCol = isBlood ? '96, 12, 12' : '12, 6, 8';
-      const al = (isBlood ? 0.34 : 0.44) * env;
-      const dg = g.createRadialGradient(0, 0, rw * 0.1, 0, 0, rw);
-      dg.addColorStop(0, `rgba(${rCol}, ${al})`);
-      dg.addColorStop(0.65, `rgba(${rCol}, ${al * 0.55})`);
-      dg.addColorStop(1, `rgba(${rCol}, 0)`);
+      const px = cw * (0.03 + 0.94 * u);
+      const py = ch * (0.40 + 0.20 * arc - 0.14 * u);
+      const env = Math.pow(arc, 0.48);
+      const rw = (24 + 46 * env) * sd;
+      const rh = (16 + 44 * env) * sd;
+      const dg = g.createRadialGradient(0, 0, rw * 0.22, 0, 0, rw);
+      dg.addColorStop(0, `rgba(6, 3, 5, ${(0.62 * env).toFixed(3)})`);
+      dg.addColorStop(0.58, `rgba(10, 4, 6, ${(0.40 * env).toFixed(3)})`);
+      dg.addColorStop(1, 'rgba(8, 3, 5, 0)');
       g.save();
       g.translate(px, py);
-      const tangent = (0.34 * Math.PI * Math.cos(u * Math.PI) - 0.14) * (ch / cw);
+      const tangent = (0.20 * Math.PI * Math.cos(u * Math.PI) - 0.14) * (ch / cw);
       g.rotate(Math.atan(tangent));
       g.scale(1, rh / Math.max(1, rw));
       g.fillStyle = dg;
       g.fillRect(-rw, -rw, rw * 2, rw * 2);
       g.restore();
     }
-    // Splintered dry-brush (`飞白`) crimson-ink bristle tails at left entry & right sweep-up!
+    // 2. Crimson-blood outer brush wash along lower belly & upper slash wings
+    for (let i = 0; i <= 56; i++) {
+      const u = i / 56;
+      const arc = Math.sin(u * Math.PI);
+      const px = cw * (0.04 + 0.92 * u);
+      const py = ch * (0.46 + 0.24 * arc - 0.18 * u);
+      const env = Math.pow(arc, 0.55);
+      const rw = (18 + 32 * env) * sd;
+      const rh = (9 + 24 * env) * sd;
+      const isBlood = (i % 2 === 0) || u < 0.28 || u > 0.70;
+      const rCol = isBlood ? '148, 18, 15' : '12, 4, 6';
+      const al = (isBlood ? 0.52 : 0.72) * env;
+      const dg = g.createRadialGradient(0, 0, rw * 0.14, 0, 0, rw);
+      dg.addColorStop(0, `rgba(${rCol}, ${al.toFixed(3)})`);
+      dg.addColorStop(0.66, `rgba(${rCol}, ${(al * 0.55).toFixed(3)})`);
+      dg.addColorStop(1, `rgba(${rCol}, 0)`);
+      g.save();
+      g.translate(px, py);
+      const tangent = (0.24 * Math.PI * Math.cos(u * Math.PI) - 0.18) * (ch / cw);
+      g.rotate(Math.atan(tangent));
+      g.scale(1, rh / Math.max(1, rw));
+      g.fillStyle = dg;
+      g.fillRect(-rw, -rw, rw * 2, rw * 2);
+      g.restore();
+    }
+    // Splintered dry-brush (`飞白`) crimson-blood & obsidian bristle tails sweeping left -> right-up
     for (const [bOff, colStr, wMul] of [
-      [-0.08, 'rgba(136, 18, 16, 0.56)', 2.4],
-      [-0.035, 'rgba(18, 7, 9, 0.72)', 3.2],
-      [0.035, 'rgba(154, 22, 18, 0.52)', 2.6],
-      [0.085, 'rgba(92, 12, 12, 0.42)', 1.7],
-      [0.125, 'rgba(168, 28, 20, 0.34)', 1.2],
+      [-0.14, 'rgba(178, 24, 20, 0.78)', 2.8],
+      [-0.06, 'rgba(12, 4, 6, 0.90)', 4.2],
+      [0.05, 'rgba(196, 30, 22, 0.74)', 3.0],
+      [0.13, 'rgba(128, 16, 14, 0.62)', 2.0],
+      [0.19, 'rgba(220, 48, 32, 0.50)', 1.4],
     ] as Array<[number, string, number]>) {
-      const sg = g.createLinearGradient(cw * 0.04, 0, cw * 0.96, 0);
-      sg.addColorStop(0, 'rgba(80, 10, 10, 0)');
-      sg.addColorStop(0.14, colStr);
-      sg.addColorStop(0.84, colStr);
-      sg.addColorStop(1, 'rgba(120, 16, 14, 0)');
+      const sg = g.createLinearGradient(cw * 0.02, 0, cw * 0.98, 0);
+      sg.addColorStop(0, 'rgba(110, 12, 10, 0)');
+      sg.addColorStop(0.12, colStr);
+      sg.addColorStop(0.86, colStr);
+      sg.addColorStop(1, 'rgba(160, 22, 18, 0)');
       g.strokeStyle = sg;
-      g.lineWidth = Math.max(1, wMul * sd);
+      g.lineWidth = Math.max(1.5, wMul * sd);
       g.lineCap = 'round';
       g.beginPath();
-      g.moveTo(cw * 0.05, ch * (0.28 + bOff * 0.7));
-      g.quadraticCurveTo(cx, ch * (0.80 + bOff), cw * 0.96, ch * (0.12 + bOff * 0.85));
+      g.moveTo(cw * 0.03, ch * (0.44 + bOff * 0.7));
+      g.quadraticCurveTo(cx, ch * (0.76 + bOff), cw * 0.97, ch * (0.20 + bOff * 0.85));
       g.stroke();
     }
 
-    // Subtle molten-gold hairline accent along the belly of the slash
-    const edgeGrad = g.createLinearGradient(cw * 0.20, 0, cw * 0.80, 0);
-    edgeGrad.addColorStop(0, 'rgba(220, 90, 56, 0)');
-    edgeGrad.addColorStop(0.5, 'rgba(246, 192, 112, 0.65)');
-    edgeGrad.addColorStop(1, 'rgba(220, 90, 56, 0)');
+    // Molten-gold + crimson razor blade-gleam arc framing the slash
+    const edgeGrad = g.createLinearGradient(cw * 0.14, 0, cw * 0.86, 0);
+    edgeGrad.addColorStop(0, 'rgba(236, 98, 60, 0)');
+    edgeGrad.addColorStop(0.5, 'rgba(255, 222, 138, 0.94)');
+    edgeGrad.addColorStop(1, 'rgba(236, 98, 60, 0)');
     g.strokeStyle = edgeGrad;
     g.lineWidth = lw;
     g.beginPath();
-    g.moveTo(cw * 0.20, ch * 0.48);
-    g.quadraticCurveTo(cx, ch * 0.81, cw * 0.80, ch * 0.38);
+    g.moveTo(cw * 0.14, ch * 0.68);
+    g.quadraticCurveTo(cx, ch * 0.90, cw * 0.86, ch * 0.52);
     g.stroke();
 
-    // Scattered warm ember flecks drifting off the slash
+    // Glowing warm ember sparks drifting off the slash
     for (const [ex, ey, er, ea] of [
-      [-0.28, 0.46, 2.8, 0.88], [-0.20, 0.64, 2.1, 0.76], [-0.13, 0.38, 1.7, 0.68],
-      [0.14, 0.40, 1.9, 0.70], [0.22, 0.60, 3.0, 0.90], [0.31, 0.38, 2.2, 0.78], [0.38, 0.26, 1.8, 0.66],
+      [-0.31, 0.46, 3.0, 0.94], [-0.22, 0.68, 2.3, 0.84], [-0.15, 0.32, 1.9, 0.76],
+      [0.16, 0.34, 2.1, 0.78], [0.24, 0.64, 3.2, 0.95], [0.33, 0.38, 2.4, 0.84], [0.40, 0.24, 2.0, 0.74],
     ]) {
       const px = cx + ex * cw, py = ey * ch, pr = er * sd;
-      const eg = g.createRadialGradient(px, py, 0, px, py, pr * 2.3);
-      eg.addColorStop(0, `rgba(255, 236, 164, ${ea})`);
-      eg.addColorStop(0.5, `rgba(246, 138, 48, ${ea * 0.68})`);
+      const eg = g.createRadialGradient(px, py, 0, px, py, pr * 2.4);
+      eg.addColorStop(0, `rgba(255, 244, 182, ${ea})`);
+      eg.addColorStop(0.5, `rgba(250, 146, 52, ${(ea * 0.74).toFixed(3)})`);
       eg.addColorStop(1, 'rgba(244, 90, 32, 0)');
       g.fillStyle = eg;
       g.beginPath();
-      g.arc(px, py, pr * 2.3, 0, Math.PI * 2);
+      g.arc(px, py, pr * 2.4, 0, Math.PI * 2);
       g.fill();
     }
     g.restore();
 
-    // 2. `[首领]` vertical two-char vermilion seal chop + bold Boss name + subtitle
+    // 3. `[首领]` vertical two-char vermilion seal chop + bold Boss name + crisp subtitle centered right on the dark slash core!
     const tPx = Math.round(titlePx * sd);
-    const tY = Math.round(56 * sd);
-    const titleW = Math.ceil(bodyW(dispTitle, tPx));
+    const tY = Math.round((subLines.length ? 34 : 48) * sd);
+    const titleW = Math.ceil(measureBannerW(dispTitle, tPx, true));
     if (language === 'zh') {
-      const sealW = Math.round(22 * sd), sealH = Math.round(42 * sd);
-      const totalW = sealW + Math.round(12 * sd) + titleW;
+      const sealW = Math.round(26 * sd), sealH = Math.round(48 * sd);
+      const gapX = Math.round(14 * sd);
+      const totalW = sealW + gapX + titleW;
       const startX = Math.round(cx - totalW * 0.5);
       drawVermilionSeal(g, startX, Math.round(tY + (tPx - sealH) * 0.5 + 2 * sd), sealW, sealH, ['首', '领'], sd);
-      bodyText(g, dispTitle, startX + sealW + Math.round(12 * sd), tY, tPx, '#fbf4e8', 'left', '#070406');
+      drawBannerText(g, dispTitle, startX + sealW + gapX, tY, tPx, '#fffbf2', 'left', sd, true);
     } else {
-      bodyText(g, dispTitle, cx, tY, tPx, '#fbf4e8', 'center', '#070406');
+      drawBannerText(g, dispTitle, cx, tY, tPx, '#fffbf2', 'center', sd, true);
     }
-    const sPx = Math.round(subPx * sd);
-    const subStart = tY + tPx + Math.round(8 * sd);
-    subLines.forEach((line, idx) => {
-      bodyText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#f0dbb4', 'center', '#070406');
-    });
-  } else if (tier === 'clear') {
-    // Sleek feathered obsidian-ink mist + crisp top/bottom `1px` blade-gleam hairlines (`v4_05` Panel 3!)
-    const isDefeat = title === '败北';
-    const rg = g.createRadialGradient(cx, ch * 0.5, cw * 0.04, cx, ch * 0.5, cw * 0.47);
-    rg.addColorStop(0, isDefeat ? 'rgba(34, 10, 12, 0.86)' : 'rgba(10, 12, 18, 0.84)');
-    rg.addColorStop(0.62, isDefeat ? 'rgba(26, 9, 11, 0.52)' : 'rgba(10, 12, 18, 0.48)');
-    rg.addColorStop(1, 'rgba(10, 11, 16, 0)');
-    g.save();
-    g.translate(cx, ch * 0.5);
-    g.scale(1, (ch * 0.90) / Math.max(1, cw * 0.94));
-    g.fillStyle = rg;
-    g.fillRect(-cw * 0.47, -cw * 0.47, cw * 0.94, cw * 0.94);
-    g.restore();
-
-    const padY = Math.round(8 * sd);
-    const lineRgb = isDefeat ? '236, 102, 84' : '238, 214, 156';
-    const glealGrad = g.createLinearGradient(cw * 0.06, 0, cw * 0.94, 0);
-    glealGrad.addColorStop(0, `rgba(${lineRgb}, 0)`);
-    glealGrad.addColorStop(0.32, `rgba(${lineRgb}, 0.65)`);
-    glealGrad.addColorStop(0.50, isDefeat ? 'rgba(255, 168, 148, 0.96)' : 'rgba(255, 248, 224, 0.98)');
-    glealGrad.addColorStop(0.68, `rgba(${lineRgb}, 0.65)`);
-    glealGrad.addColorStop(1, `rgba(${lineRgb}, 0)`);
-    g.fillStyle = glealGrad;
-    g.fillRect(cw * 0.06, padY, cw * 0.88, lw);
-    g.fillRect(cw * 0.12, ch - padY - lw, cw * 0.76, lw);
-    drawDiamond(g, cx, padY + lw * 0.5, 2.8 * sd, isDefeat ? '#ff9682' : '#fff4d4');
-
-    const tPx = Math.round(titlePx * sd);
-    const tY = subLines.length ? Math.round(15 * sd) : Math.round((ch - tPx) * 0.5 - sd);
-    bodyText(
-      g,
-      dispTitle,
-      cx,
-      tY,
-      tPx,
-      isDefeat ? '#ff8e7e' : (titleCol ?? '#f7efe0'),
-      'center',
-      '#06060a',
-    );
     if (subLines.length) {
       const sPx = Math.round(subPx * sd);
-      const subStart = tY + tPx + Math.round(5 * sd);
+      const subStart = tY + tPx + Math.round(8 * sd);
       subLines.forEach((line, idx) => {
-        bodyText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#dfd4be', 'center', '#06060a');
+        drawBannerText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#fbe6bc', 'center', sd * 0.85, false);
+      });
+    }
+  } else if (tier === 'clear') {
+    // 95% solid-plateau obsidian-lacquer horizontal ribbon + crisp `2px` blade-gleam hairlines (`第X间` / `清场` / `去路` / `败北`)
+    const isDefeat = title === '败北';
+    drawFeatheredInkPlateau(
+      g,
+      cw * 0.02,
+      cw * 0.98,
+      ch * 0.05,
+      ch * 0.95,
+      0.20,
+      0.14,
+      0.14,
+      isDefeat ? '28, 6, 8' : '6, 7, 13',
+      0.95,
+    );
+
+    const padY = Math.round(9 * sd);
+    const lineRgb = isDefeat ? '248, 108, 88' : '242, 206, 132';
+    const gleamGrad = g.createLinearGradient(cw * 0.05, 0, cw * 0.95, 0);
+    gleamGrad.addColorStop(0, `rgba(${lineRgb}, 0)`);
+    gleamGrad.addColorStop(0.24, `rgba(${lineRgb}, 0.85)`);
+    gleamGrad.addColorStop(0.50, isDefeat ? 'rgba(255, 186, 168, 1.0)' : 'rgba(255, 250, 228, 1.0)');
+    gleamGrad.addColorStop(0.76, `rgba(${lineRgb}, 0.85)`);
+    gleamGrad.addColorStop(1, `rgba(${lineRgb}, 0)`);
+    g.fillStyle = gleamGrad;
+    g.fillRect(cw * 0.05, padY, cw * 0.90, lw);
+    g.fillRect(cw * 0.10, ch - padY - lw, cw * 0.80, lw);
+    drawDiamond(g, cx, padY + lw * 0.5, 3.6 * sd, isDefeat ? '#ffb09e' : '#fff6d8');
+
+    const tPx = Math.round(titlePx * sd);
+    const tY = subLines.length ? Math.round(18 * sd) : Math.round((ch - tPx) * 0.5 - 2 * sd);
+    const mainCol = isDefeat ? '#ff9686' : ensureBrightBannerCol(titleCol, '#fffaf0');
+    drawBannerText(g, dispTitle, cx, tY, tPx, mainCol, 'center', sd, true);
+    if (subLines.length) {
+      const sPx = Math.round(subPx * sd);
+      const subStart = tY + tPx + Math.round(6 * sd);
+      subLines.forEach((line, idx) => {
+        drawBannerText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#f2e6cf', 'center', sd * 0.85, false);
       });
     }
   } else {
-    // `toast`: Ultra-clean top-center feathered ink mist + `◇` antique-gold hairlines flanking title (`v4_05` Panel 4!)
-    const rg = g.createRadialGradient(cx, ch * 0.5, cw * 0.04, cx, ch * 0.5, cw * 0.48);
-    rg.addColorStop(0, 'rgba(8, 9, 14, 0.76)');
-    rg.addColorStop(0.62, 'rgba(8, 9, 14, 0.42)');
-    rg.addColorStop(1, 'rgba(8, 9, 14, 0)');
-    g.save();
-    g.translate(cx, ch * 0.5);
-    g.scale(1, ch / Math.max(1, cw * 0.92));
-    g.fillStyle = rg;
-    g.fillRect(-cw * 0.5, -cw * 0.5, cw, cw);
-    g.restore();
+    // `toast`: 93% solid-plateau feathered sumi-ink plaque + bright antique-gold `◇` wing hairlines (`第X波` / `流派成势` / `秘藏入手`)
+    drawFeatheredInkPlateau(g, cw * 0.03, cw * 0.97, ch * 0.06, ch * 0.94, 0.21, 0.16, 0.16, '6, 7, 13', 0.93);
 
     const tPx = Math.round(titlePx * sd);
-    const tY = subLines.length ? Math.round(9 * sd) : Math.round((ch - tPx) * 0.5 - sd);
-    const titleW = Math.ceil(bodyW(dispTitle, tPx));
+    const tY = subLines.length ? Math.round(13 * sd) : Math.round((ch - tPx) * 0.5 - 2 * sd);
+    const titleW = Math.ceil(measureBannerW(dispTitle, tPx, true));
     const lineCy = Math.round(tY + tPx * 0.54);
     const innerX = titleW * 0.5 + Math.round(16 * sd);
-    const wingW = Math.max(Math.round(32 * sd), Math.min(Math.round(96 * sd), cw * 0.46 - innerX));
+    const wingW = Math.max(Math.round(36 * sd), Math.min(Math.round(104 * sd), cw * 0.47 - innerX));
     if (wingW > Math.round(16 * sd)) {
       const lgL = g.createLinearGradient(cx - innerX - wingW, 0, cx - innerX, 0);
-      lgL.addColorStop(0, 'rgba(218, 174, 96, 0)');
-      lgL.addColorStop(1, 'rgba(232, 190, 112, 0.85)');
+      lgL.addColorStop(0, 'rgba(232, 190, 112, 0)');
+      lgL.addColorStop(1, 'rgba(252, 220, 146, 0.96)');
       g.fillStyle = lgL;
-      g.fillRect(cx - innerX - wingW, lineCy, wingW - Math.round(6 * sd), lw);
-      drawDiamond(g, cx - innerX + Math.round(2 * sd), lineCy + lw * 0.5, 3.0 * sd, '#ecc272', true, lw);
+      g.fillRect(cx - innerX - wingW, lineCy, wingW - Math.round(7 * sd), lw);
+      drawDiamond(g, cx - innerX + Math.round(2 * sd), lineCy + lw * 0.5, 3.6 * sd, '#ffe094', true, lw);
 
       const lgR = g.createLinearGradient(cx + innerX, 0, cx + innerX + wingW, 0);
-      lgR.addColorStop(0, 'rgba(232, 190, 112, 0.85)');
-      lgR.addColorStop(1, 'rgba(218, 174, 96, 0)');
+      lgR.addColorStop(0, 'rgba(252, 220, 146, 0.96)');
+      lgR.addColorStop(1, 'rgba(232, 190, 112, 0)');
       g.fillStyle = lgR;
-      g.fillRect(cx + innerX + Math.round(6 * sd), lineCy, wingW - Math.round(6 * sd), lw);
-      drawDiamond(g, cx + innerX - Math.round(2 * sd), lineCy + lw * 0.5, 3.0 * sd, '#ecc272', true, lw);
+      g.fillRect(cx + innerX + Math.round(7 * sd), lineCy, wingW - Math.round(7 * sd), lw);
+      drawDiamond(g, cx + innerX - Math.round(2 * sd), lineCy + lw * 0.5, 3.6 * sd, '#ffe094', true, lw);
     }
 
-    bodyText(g, dispTitle, cx, tY, tPx, titleCol ?? '#f5dfb0', 'center', '#06060a');
+    const mainCol = ensureBrightBannerCol(titleCol, '#fff2c8');
+    drawBannerText(g, dispTitle, cx, tY, tPx, mainCol, 'center', sd, true);
     if (subLines.length) {
       const sPx = Math.round(subPx * sd);
-      const subStart = tY + tPx + Math.round(5 * sd);
+      const subStart = tY + tPx + Math.round(6 * sd);
       subLines.forEach((line, idx) => {
-        bodyText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#dcd3c2', 'center', '#06060a');
+        drawBannerText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#f0e6d2', 'center', sd * 0.85, false);
       });
     }
   }
@@ -652,7 +809,7 @@ export class SkinHp {
   dispose() { disposeTree(this.root); }
 }
 
-// ---------------------------------------------------------------- the banner (act-205: 4-tier frameless ink-wash & gold-hairline plane)
+// ---------------------------------------------------------------- the banner (act-209: native-DPR orthographic high-contrast ink & gold plane)
 export class SkinBanner {
   private m: THREE.Mesh | null = null;
   private bannerTex: THREE.CanvasTexture | null = null;
@@ -673,7 +830,7 @@ export class SkinBanner {
   }
 
   private repaint() {
-    const dpr = uiTexDpr(this.L, this.W || 480, this.H || 96);
+    const dpr = uiTexDpr(this.L, this.W || 520, this.H || 110);
     const f = bannerFace(this.skin, this.title, this.sub, this.color, this.tier, dpr);
     this.W = f.W;
     this.H = f.H;
@@ -693,7 +850,7 @@ export class SkinBanner {
     this.sub = sub;
     this.color = color && this.skin !== 'bamboo' ? color : undefined;
     this.tier = tier ?? classifyBanner(title, sub, hold, color);
-    const dpr = uiTexDpr(this.L, 520, 120);
+    const dpr = uiTexDpr(this.L, 560, 128);
     const f = bannerFace(this.skin, title, sub, this.color, this.tier, dpr);
     this.W = f.W;
     this.H = f.H;
@@ -709,10 +866,13 @@ export class SkinBanner {
     });
     this.m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
     this.m.userData.noTilt = true;
-    this.m.renderOrder = 25;
-    this.L.scene.add(this.m);
+    // Render in L.text.scene at native screen DPR (renderOrder 52: above world plates & speech barks, below pause/card modals)
+    this.m.renderOrder = 52;
+    this.m.visible = false;
+    this.L.text.scene.add(this.m);
     this.t = 0;
-    this.hold = hold * (this.tier === 'region' || this.tier === 'boss' ? 0.82 : 0.72);
+    const minHold = this.tier === 'region' ? 2.4 : this.tier === 'boss' ? 2.2 : this.tier === 'clear' ? 1.4 : 1.25;
+    this.hold = Math.max(minHold, hold);
   }
 
   hide() { this.hold = 0; this.t = 99; this.clear(); }
@@ -734,8 +894,8 @@ export class SkinBanner {
     if (this.fontVer !== BODY_FONT.version) this.repaint();
     this.t += dt;
     const L = this.L;
-    const inDur = this.tier === 'boss' ? 0.24 : this.tier === 'region' ? 0.28 : 0.18;
-    const outDur = this.tier === 'region' ? 0.34 : 0.24;
+    const inDur = this.tier === 'boss' ? 0.20 : this.tier === 'region' ? 0.22 : 0.16;
+    const outDur = this.tier === 'region' ? 0.34 : 0.26;
     const inT = Math.min(1, this.t / inDur);
     const out = Math.max(0, (this.t - inDur - this.hold) / outDur);
     if (out >= 1) { this.clear(); return; }
@@ -744,32 +904,37 @@ export class SkinBanner {
     const alpha = Math.min(1, easeIn) * (1 - out * out);
 
     const safe = uiSafeInsets(L.w, L.h);
-    const safeSpanW = Math.max(240, L.w - safe.left - safe.topRight - 16);
-    const cx = safe.left + (L.w - safe.left - safe.topRight) * 0.5;
-    const baseScale = Math.min(L.h / 720, safeSpanW * 0.90 / Math.max(1, this.W));
-    const stretchX = this.tier === 'boss' ? (0.92 + 0.08 * easeIn) : (0.96 + 0.04 * easeIn);
-    const wpx = this.W * baseScale * stretchX;
-    const hpx = this.H * baseScale;
+    const safeSpanW = Math.max(240, L.w - safe.left - safe.right - 20);
+    // Nonlinear mobile text scale (1.0x at 1280x720, ~0.78x on 844x390 / 932x430 phones instead of shrinking to 0.54x!)
+    const tk = uiTextScale(L.w, L.h, 0.78, 2.6);
+    const baseScale = Math.min(tk, (safeSpanW * 0.92) / Math.max(1, this.W));
+    const stretchX = this.tier === 'boss' ? (0.94 + 0.06 * easeIn) : (0.97 + 0.03 * easeIn);
+    const wpx = Math.max(8, Math.round(this.W * baseScale * stretchX));
+    const hpx = Math.max(8, Math.round(this.H * baseScale));
+    const cx = Math.max(safe.left + wpx * 0.5, Math.min(L.w - safe.right - wpx * 0.5, L.w * 0.5));
 
     let cy: number;
     if (this.tier === 'boss') {
       // Lower-third cinematic sweep (never collides with top Boss HP bar or mobile touch controls!)
-      const maxBot = L.h - Math.max(safe.bottom + 24, safe.compact ? L.h * 0.22 : L.h * 0.12);
-      cy = Math.min(maxBot - hpx * 0.5, L.h * (safe.compact ? 0.65 : 0.72));
+      const maxBot = L.h - Math.max(safe.bottom + 24, safe.compact ? L.h * 0.20 : L.h * 0.12);
+      cy = Math.min(maxBot - hpx * 0.5, L.h * (safe.compact ? 0.64 : 0.71));
       this.bottomY = 0;
     } else {
-      const bossPad = this.bossOn() ? L.h * 0.095 : 0;
+      const bossPad = this.bossOn() ? Math.max(46, L.h * 0.095) : 0;
+      const compactTop = safe.compact ? Math.max(safe.capsuleBottom + 8, Math.round(L.h * 0.132)) : 0;
       const top = Math.max(
-        safe.top + (this.bossOn() ? 58 * (L.h / 720) : 10),
-        L.h * (this.tier === 'region' ? 0.068 : this.tier === 'clear' ? 0.056 : 0.038) + bossPad,
+        compactTop,
+        safe.top + (this.bossOn() ? Math.round(56 * tk) : 20),
+        L.h * (this.tier === 'region' ? 0.082 : this.tier === 'clear' ? 0.072 : 0.064) + bossPad,
       );
-      const liftY = (1 - easeIn) * (this.tier === 'region' ? 12 : 16) + out * 14;
+      const liftY = (1 - easeIn) * (this.tier === 'region' ? 10 : 12) + out * 12;
       cy = top + hpx * 0.5 - liftY;
       this.bottomY = top + hpx;
     }
 
-    L.at(cx, cy, 4, this.m.position);
-    this.m.scale.set(L.px(wpx, 4), L.px(hpx, 4), 1);
+    // Orthographic pixel-exact placement in L.text.scene: x in [0, L.w], y in [-L.h, 0]
+    this.m.position.set(Math.round(cx), -Math.round(cy), 0);
+    this.m.scale.set(wpx, hpx, 1);
     this.m.visible = alpha > 0.01;
     (this.m.material as THREE.MeshBasicMaterial).opacity = alpha;
   }

@@ -4,6 +4,7 @@ import { PAD, uiBackLabel, uiPrimaryBtnLabel, uiSubBtnLabel, uiExpandLabel, uiIn
 import { skillIcon3D, skillUpgradeIcon3D } from '../src/present/act/skillIcons';
 import { itemModel } from '../src/present/act/itemModels';
 import { computeGameClubRect } from '../src/present/act/gameClubBadge';
+import { classifyBanner, regionSealGlyph } from '../src/present/act/skin';
 
 const SRC = Object.fromEntries(
   Object.entries(
@@ -135,5 +136,34 @@ describe('uiScale responsive scaling (act-146)', () => {
     const rPause = computeGameClubRect({ kind: 'pause' }, 932, 430, 92, 34)!;
     const footBarY = 430 - 38;
     expect(rPause.top + rPause.height).toBeLessThanOrEqual(footBarY - 6);
+  });
+
+  it('promotes room-entry banners to high-contrast clear tier, maps all region seals accurately, and renders SkinBanner in L.text.scene (act-209)', () => {
+    expect(classifyBanner('阎虎', '董卓旧部 · 飞熊校尉', 2.2, '#ff8a6a')).toBe('boss');
+    expect(classifyBanner('黄巾残村', '苍天已死，饿殍塞道', 2.6, '#ffe2b0')).toBe('region');
+    expect(classifyBanner('断碑古窑', '', 1.6)).toBe('region');
+    expect(classifyBanner('第一间 · 荒村', '', 1.6)).toBe('clear');
+    expect(classifyBanner('第 四 间 · 秘传', '', 1.6)).toBe('clear');
+    expect(classifyBanner('Room 3 · Boon', '', 1.6)).toBe('clear');
+    expect(classifyBanner('清场', '', 1.0, '#ffe6a0')).toBe('clear');
+    expect(classifyBanner('去路', '走进一条路口', 1.2)).toBe('clear');
+    expect(classifyBanner('败北', '', 1.6, '#ff6a5a')).toBe('clear');
+    expect(classifyBanner('第 2 波', '', 0.9)).toBe('toast');
+    expect(classifyBanner('流派成势 · 破势(2)', '全招破势削韧提高三成半', 2.2, '#e8a832')).toBe('toast');
+
+    expect(regionSealGlyph('黄巾残村')).toBe('壹');
+    expect(regionSealGlyph('荒驿官道')).toBe('壹');
+    expect(regionSealGlyph('洛阳余烬')).toBe('贰');
+    expect(regionSealGlyph('毒雾药坞')).toBe('贰');
+    expect(regionSealGlyph('下邳寒沼')).toBe('叁');
+    expect(regionSealGlyph('铁甲军寨')).toBe('叁');
+    expect(regionSealGlyph('锁江')).toBe('肆');
+    expect(regionSealGlyph('函谷玄台')).toBe('肆');
+    expect(regionSealGlyph('许都雪')).toBe('伍');
+    expect(regionSealGlyph('断碑古窑')).toBe('窑');
+
+    const skinSrc = SRC['src/present/act/skin.ts'];
+    expect(skinSrc).toContain('this.L.text.scene.add(this.m)');
+    expect(skinSrc).toContain('uiTextScale(L.w, L.h');
   });
 });
