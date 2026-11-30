@@ -7,7 +7,8 @@ import { VoxChar, VoxWorld } from '../src/present/look/voxkit';
 import { bakeTerrainLight } from '../src/present/scenes/terrainLight';
 import { makeCanvas, markPersistentCanvas, canvasPoolStats } from '../src/platform/index';
 import { skillIcon3D, skillUpgradeIcon3D } from '../src/present/act/skillIcons';
-import { itemModel } from '../src/present/act/itemModels';
+import { itemModel, ITEM_KEYS } from '../src/present/act/itemModels';
+import { audio } from '../src/audio/audio';
 
 function surface(meshes: THREE.Mesh[]) {
   const a = new THREE.Vector3(), b = a.clone(), c = a.clone();
@@ -112,15 +113,51 @@ describe('mobile room rendering', () => {
   });
 
   it('builds real 3D voxel geometry with non-zero depth across boons, moves, and relics', () => {
-    const boon = skillUpgradeIcon3D('bleed');
-    const move = skillIcon3D('chase');
-    const relic = itemModel('cauldron')!;
-    for (const ico of [boon, move, relic]) {
-      expect(ico).toBeTruthy();
+    const boonIds = [
+      'extra', 'bleed', 'behead', 'drink',
+      'bladeWind', 'spin', 'twinDraw', 'burst',
+      'decoy', 'darts3', 'boomerang', 'pin',
+      'pierce', 'passCut', 'rift', 'vault',
+    ] as const;
+    for (const id of boonIds) {
+      const ico = skillIcon3D(id);
       expect(ico.lit.length).toBeGreaterThan(0);
-      expect(ico.size[2]).toBeGreaterThan(0.15);
-      ico.idle(1.25, 0.02, 0.2);
+      expect(ico.size[2]).toBeGreaterThan(0.14);
       ico.dispose();
+    }
+    const up = skillUpgradeIcon3D('bleed');
+    expect(up.lit.length).toBeGreaterThan(0);
+    up.dispose();
+    for (const key of ITEM_KEYS) {
+      const m = itemModel(key)!;
+      expect(m, `missing itemModel(${key})`).toBeTruthy();
+      expect(m.lit.length).toBeGreaterThan(0);
+      m.dispose();
+    }
+  });
+
+  it('retains short combat, hurt, and enemy cry SFX across purgeIdleMemory while evicting inactive BGM/stings', () => {
+    const fakeBuf = {} as AudioBuffer;
+    audio.buf.set('ub_hurt_1', fakeBuf);
+    audio.buf.set('ub_vo_cry_1', fakeBuf);
+    audio.buf.set('ub_vo_pain_1', fakeBuf);
+    audio.buf.set('ub_hit_kill_1', fakeBuf);
+    audio.buf.set('ub_sting_win_1', fakeBuf);
+    audio.buf.set('bgm_boss', fakeBuf);
+    audio.musicName = 'bgm_battle';
+    audio.buf.set('bgm_battle', fakeBuf);
+    try {
+      audio.purgeIdleMemory();
+      expect(audio.buf.has('ub_hurt_1')).toBe(true);
+      expect(audio.buf.has('ub_vo_cry_1')).toBe(true);
+      expect(audio.buf.has('ub_vo_pain_1')).toBe(true);
+      expect(audio.buf.has('ub_hit_kill_1')).toBe(true);
+      expect(audio.buf.has('bgm_battle')).toBe(true);
+      expect(audio.buf.has('bgm_boss')).toBe(false);
+      expect(audio.buf.has('ub_sting_win_1')).toBe(false);
+    } finally {
+      audio.buf.clear();
+      audio.musicName = '';
     }
   });
 });

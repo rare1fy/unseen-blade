@@ -19,7 +19,7 @@ uniform vec2 uShadowOffset; uniform float uShadowBlur, uShadowStrength, uSeparat
 // 超出屏幕的 alpha 为零，避免边缘 clamp 把裁切的 UI 拉成长条阴影。
 float coverage(vec2 uv) {
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
-  return clamp(texture2D(tColor, uv).a, 0.0, 1.0);
+  return clamp(texture2D(tColor, uv).a, 0.0, 1.0) * step(texture2D(tDepth, uv).r, 0.99999);
 }
 float shadowMask() {
   vec2 p = vUv - uShadowOffset / uRes, d = uShadowBlur / uRes;

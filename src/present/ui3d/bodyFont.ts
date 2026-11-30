@@ -17,7 +17,14 @@ function savedFont(): BodyFont {
   try { const value = localStorage.getItem('ub.font') as BodyFont; if (value in BODY_FONT_NAME) return value; } catch { /* storage unavailable */ }
   return 'wenkai';
 }
-export const BODY_FONT = { current: savedFont(), version: 0 };
+export const BODY_FONT = {
+  current: savedFont(),
+  version: 0,
+  get family(): string {
+    const f = this.current === 'pixel' ? '' : loaded[this.current];
+    return f ? `"${f.replace(/"/g, '\\"')}", "STKaiti", "KaiTi", serif` : '"STKaiti", "KaiTi", sans-serif';
+  },
+};
 export function onBodyFontChange(fn: () => void) { listeners.add(fn); return () => listeners.delete(fn); }
 function changed() { BODY_FONT.version++; for (const fn of listeners) fn(); }
 onLanguageChange(changed);

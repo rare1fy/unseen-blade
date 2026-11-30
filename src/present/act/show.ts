@@ -6,7 +6,7 @@ import { ContactBatch } from '../engine/contactBatch';
 import { finishBuild, loadInFrames, BUILD_STATS } from '../engine/buildSteps';
 import { TILE_STATS } from '../engine/shadowTiles';
 import { bladeWorking, bladeBusy, bladeTimes, runRoomBuild, withLoadingBlade } from '../scenes/loadingBlade';
-import { format, language, msg, setLanguage } from './i18n';
+import { format, language, msg, setLanguage, t as localize } from './i18n';
 // 动作原型（docs: CLAUDE.md「动作原型」、docs/act/DESIGN.md）：哈迪斯式的一间间屋子。每间屋 = 一张拼装的日本场景（asm），战斗区就是屋子；
 // 敌人分两波从边上出来；清场 → 三选一秘传 → 屋子边上的路口立起高札（写着下一间的地名和清完给什么）→ 自己走进路口 → 一丛竹子
 // （或一根木柱）从镜头前扫过，换到下一间。三间屋，第三间是山贼头目。
@@ -2599,33 +2599,40 @@ export class ActShow {
         return;
       }
       const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
-      const ch = await this.cards.open([
-        {
-          boon: {
-            id: 'meal_keep', school: 'md' as never,
-            name: '行囊已备妥',
-            desc: ['已领免费干粮，直接出征即可', '每局仅领一份'],
-            col: '#d8ccb4', glyph: MEAL_GLYPH[p.meal] ?? MEAL_GLYPH.feast, tag: '已备',
-          } as CardBoon,
-          tier: 0,
-        },
-        {
-          boon: {
-            id: 'meal_ad_wine', school: 'fg' as never,
-            name: '再温一壶老酒（观影升级）',
-            desc: ['在原有干粮外，额外携带 40 铜钱 + 1 层护酒减伤', '每局出发前限一次 · 计入长明灯灯油'],
-            col: '#ffe280', glyph: MEAL_GLYPH.wine, tag: '观影升级',
-          } as CardBoon,
-          tier: 2,
-        },
-      ], {
-        leave: true,
-        header: dead
-          ? { title: '杜五的遗灶 · 伙房行囊', sub: '灶底老酒犹温，出征前可升级为豪华行囊', col: '#ffd27a' }
-          : { title: '杜五 · 伙房行囊', sub: '老酒温在灶上，出征前可升级为豪华行囊', col: '#ffd27a' },
-        footer: uiLeaveFooter(),
-      });
-      this.phase = was; this.hud.on = true;
+      this.menuCamTarget = 'hearth';
+      let ch = -1;
+      try {
+        ch = await this.cards.open([
+          {
+            boon: {
+              id: 'meal_keep', school: 'md' as never,
+              name: '行囊已备妥',
+              desc: ['已领免费干粮，直接出征即可', '每局出征前限领一份'],
+              col: '#d8ccb4', glyph: MEAL_GLYPH[p.meal] ?? MEAL_GLYPH.feast, tag: '已备',
+            } as CardBoon,
+            tier: 0,
+          },
+          {
+            boon: {
+              id: 'meal_ad_wine', school: 'fg' as never,
+              name: '再温一壶老酒',
+              desc: ['在原有干粮外，额外携带 40 铜钱 + 1 层护酒免伤', '每局出发前限一次 · 计入长明灯灯油'],
+              col: '#ffe280', glyph: MEAL_GLYPH.wine, tag: '观影升级',
+            } as CardBoon,
+            tier: 2,
+          },
+        ], {
+          leave: true,
+          consoleTopBar: true,
+          wallet: { iron: p.iron, herb: p.herb, coins: this.coins },
+          header: dead
+            ? { title: '杜五的遗灶 · 火塘行囊', col: '#ffd27a' }
+            : { title: '杜五 · 火塘行囊', col: '#ffd27a' },
+        });
+      } finally {
+        this.menuCamTarget = 'none';
+        this.phase = was; this.hud.on = true;
+      }
       if (ch === 1) {
         const ok = await this.watchAd('meal_upgrade', '杜五 · 再温一壶老酒', '下一局额外带 40 铜钱与 1 层护酒免伤');
         if (ok) {
@@ -2645,18 +2652,65 @@ export class ActShow {
         const dw = this.npcs.find(n => n.id === 'duwu');
         if (dw && !dead) (this.barks ??= new Barks(this.L)).say(() => dw.a.head(), pick(MEAL_TALK.offer));
       }
-      const cards: BoonPick[] = MEALS.map(m => ({ boon: { id: 'meal_' + m.id, school: 'md' as never, name: m.name, desc: [m.desc, ''], col: '#ffd27a', glyph: MEAL_GLYPH[m.id], tag: '免费' } as CardBoon, tier: 0 }));
+      const mealSubLine = (id: string) => id === 'feast'
+        ? '夯实气血根基 · 本趟全程生效'
+        : id === 'purse'
+          ? '可在行商购秘传与砥石升阶'
+          : '抵消首记重创 · 护身无伤';
+      const cards: BoonPick[] = MEALS.map(m => ({
+        boon: {
+          id: 'meal_' + m.id, school: 'md' as never, name: m.name,
+          desc: [m.desc, mealSubLine(m.id)],
+          col: '#ffd27a', glyph: MEAL_GLYPH[m.id], tag: '免费',
+        } as CardBoon,
+        tier: 0,
+      }));
       const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
-      const i = await this.cards.open(cards, {
-        leave: true,
-        header: dead
-          ? { title: '杜五的遗灶 · 干粮', sub: '免费任选 · 领完还可再温老酒升级', col: '#ffd27a' }
-          : { title: '行囊干粮', sub: '免费任选 · 领完还可再温老酒升级', col: '#ffd27a' },
-        footer: uiLeaveFooter(),
-      }); this.phase = was; this.hud.on = true;
+      this.menuCamTarget = 'hearth';
+      let adInFlight = false;
+      let i = -1;
+      try {
+        i = await this.cards.open(cards, {
+          leave: true,
+          consoleTopBar: true,
+          wallet: { iron: p.iron, herb: p.herb, coins: this.coins },
+          header: dead
+            ? { title: '杜五的遗灶 · 火塘行囊', col: '#ffd27a' }
+            : { title: '杜五 · 火塘行囊', col: '#ffd27a' },
+          subBar: !ads.mealUpgraded ? {
+            label: PAD.device === 'touch' ? '再温一壶老酒' : PAD.device === 'pad' ? `${padName(2)} · 再温一壶老酒` : 'F · 再温一壶老酒',
+            desc: '观影升级豪华行囊：额外携 40 铜钱 + 1 层护酒免伤',
+            onTrigger: () => {
+              if (adInFlight || ads.mealUpgraded) return;
+              adInFlight = true;
+              void (async () => {
+                try {
+                  const ok = await this.watchAd('meal_upgrade', '杜五 · 再温一壶老酒', '下一局额外带 40 铜钱与 1 层护酒免伤');
+                  if (ok) {
+                    ads.mealUpgraded = true;
+                    saveProfile();
+                    cue('coin', 0.85);
+                    this.cards.clearSubBar();
+                  }
+                } finally {
+                  adInFlight = false;
+                }
+              })();
+            },
+          } : undefined,
+        });
+      } finally {
+        this.menuCamTarget = 'none';
+        this.phase = was; this.hud.on = true;
+      }
       const m = MEALS[i]; if (!m) return;
       p.meal = m.id; saveProfile(); cue('coin', 0.6);
-      this.banner.show(msg`行囊已备 · ${m.name}`, m.desc, 1.6, '#ffd27a');
+      this.banner.show(
+        msg`行囊已备 · ${m.name}`,
+        ads.mealUpgraded ? msg`${m.desc} · 另备老酒与铜钱` : m.desc,
+        1.6,
+        '#ffd27a',
+      );
       return;
     }
   }
@@ -3432,7 +3486,30 @@ export class ActShow {
         onChange: cb => { this.storyNavSync = cb; },
       });
     // the pause menu (act-30 之后, user: 「帮我把手柄的按键映射和手柄支持做了吧」): Start / Esc, a pad pulled out, the page hidden
-    this.pause = new PauseMenu({ L: this.L, settings: [...SET.filter(x => __DEBUG_UI__ || !x.dbg).map(x => ({ label: x.short, run: x.run, show: x.show })), { id: 'language', label: () => '语言：简体中文', run: () => setLanguage(language === 'en' ? 'zh' : 'en') }], canGiveUp: () => this.canGiveUp(), giveUp: () => this.giveUp(), closed: () => this.unpaused(), toTitle: () => this.backToTitle(), onRun: () => this.canGiveUp(),
+    this.pause = new PauseMenu({ L: this.L, settings: [...SET.filter(x => __DEBUG_UI__ || !x.dbg).map(x => ({ label: x.short, run: x.run, show: x.show })), { id: 'language', label: () => language === 'en' ? 'Language: English' : '语言：简体中文', run: () => setLanguage(language === 'en' ? 'zh' : 'en') }], canGiveUp: () => this.canGiveUp(), giveUp: () => this.giveUp(), closed: () => this.unpaused(), toTitle: () => this.backToTitle(), onRun: () => this.canGiveUp(),
+      runLabel: () => {
+        if (this.room < 0 || this.phase === 'yard') return localize('断碑古窑 · 备战');
+        const regs = regionsFor(this.route);
+        const reg = regs[Math.max(0, Math.min(regs.length - 1, this.region))];
+        const chNums = ['壹', '贰', '叁', '肆', '伍'];
+        const chTag = language === 'zh' ? `${chNums[this.region] ?? String(this.region + 1)} · ` : '';
+        const rmTxt = isBossRoom(this.region, this.room, this.route)
+          ? localize('首领战')
+          : msg`第 ${this.room + 1} 间`;
+        return `${chTag}${localize(reg?.name ?? '')} · ${rmTxt}`;
+      },
+      statusLine: () => {
+        const p = profile();
+        const wid = equippedWeapon(p, this.dbgAllWeapons);
+        const wName = localize(weaponDef(wid).name);
+        const counts = archCounts(this.perks);
+        const synParts: string[] = [];
+        for (const a of ['blood', 'poise', 'shadow', 'gale'] as Archetype[]) {
+          if (counts[a] >= 2) synParts.push(`${localize(ARCH_INFO[a].name)} ${counts[a]}/2`);
+        }
+        const synTxt = synParts.length ? ` · ${synParts.join(' ')}` : '';
+        return `${localize('佩刀')}：${wName}${synTxt}  |  ${localize('铁')} ${p.iron}  ${localize('药')} ${p.herb}  ${localize('钱')} ${this.coins}`;
+      },
       build: () => this.buildSections(),
       buildTabs: () => this.buildHeroTabs(),
       heroStats: () => this.heroShowcaseData(),
@@ -3985,8 +4062,8 @@ export class ActShow {
     this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false;
     this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
-    this.phase = 'title'; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
-    const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), resumeNote: () => { const s = loadRunSave(); return s ? msg`续战 · ${runSaveLabel(s)}` : ''; }, enter: k => { this.hud.on = true; if (k === 'continue') return this.continueGame(); void this.startNewGame(); } });
+    this.phase = 'title'; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
+    const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => { this.hud.on = true; if (k === 'continue') return this.continueGame(); void this.startNewGame(); } });
     this.music();
     // (before the title's first frame: the page is still dark and loading then — a frozen first picture with the snow hanging in the
     //  air would read as a hang)
@@ -9528,9 +9605,10 @@ export class ActShow {
   }
   /** debug / captures: a fixed camera (__dh.cam([x,y,z],[lx,ly,lz],fov) / __dh.cam(null)) */
   camOverride: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
-  private menuCamTarget: 'none' | 'forge' | 'altar' = 'none';
-  private menuCamKind: 'none' | 'forge' | 'altar' | 'horizon' = 'none';
+  private menuCamTarget: 'none' | 'forge' | 'altar' | 'hearth' = 'none';
+  private menuCamKind: 'none' | 'forge' | 'altar' | 'hearth' | 'horizon' | 'pauseHero' = 'none';
   private menuCamK = 0;
+  private pauseSavedYaw: number | null = null;
   private wasHidingFieldActors = false;
   private camPose() {
     if (this.camOverride) return { base: this.camOverride.base.clone(), look: this.camOverride.look.clone(), fov: this.camOverride.fov };
@@ -9559,7 +9637,12 @@ export class ActShow {
       let mBase: THREE.Vector3;
       let mLook: THREE.Vector3;
       let mFov = 37;
-      if (this.menuCamKind === 'forge') {
+      if (this.menuCamKind === 'pauseHero' && this.hero) {
+        const hp = this.hero.pos, hy = this.hero.y || 0;
+        mBase = V3(hp.x - 1.38, hy + 1.44, hp.z + 3.95);
+        mLook = V3(hp.x - 0.76, hy + 1.12, hp.z - 0.65);
+        mFov = 32;
+      } else if (this.menuCamKind === 'forge') {
         mBase = V3(-0.65, 2.08, -5.45);
         mLook = V3(-1.55, 1.32, -11.80);
         mFov = 38;
@@ -9567,6 +9650,11 @@ export class ActShow {
         mBase = V3(10.85, 2.18, -4.15);
         mLook = V3(12.55, 1.28, -10.95);
         mFov = 39;
+      } else if (this.menuCamKind === 'hearth') {
+        const dx = HIDEOUT.people.duwu.x, dz2 = HIDEOUT.people.duwu.z;
+        mBase = V3(dx - 1.15, 2.12, dz2 + 5.15);
+        mLook = V3(dx + 0.25, 1.26, dz2 - 1.20);
+        mFov = 38;
       } else if (this.room < 0) {
         mBase = V3(0.40, 2.45, 3.20);
         mLook = V3(0.10, 1.65, -9.80);
@@ -9692,15 +9780,31 @@ export class ActShow {
     );
     {
       const uiDt = PAUSE.on ? PAUSE.rdt : rdt;
-      const wantDim = (this.cards.on || this.pause.on || this.adModal?.on) ? 1 : 0;
+      const isFramelessPause = this.pause.on && !this.pause.fromTitle && !this.cards.on && !this.adModal?.on
+        && (this.pause.page === 'main' || this.pause.page === 'ask' || this.pause.page === 'askTitle');
+      const wantDim = isFramelessPause ? 0.16 : (this.cards.on || this.pause.on || this.adModal?.on) ? 1 : 0;
       UI_LOOK.modalDim += (wantDim - UI_LOOK.modalDim) * Math.min(1, uiDt * 12);
       if (Math.abs(wantDim - UI_LOOK.modalDim) < 0.004) UI_LOOK.modalDim = wantDim;
 
-      let wantCamKind: 'none' | 'forge' | 'altar' | 'horizon' = 'none';
+      let wantCamKind: 'none' | 'forge' | 'altar' | 'hearth' | 'horizon' | 'pauseHero' = 'none';
       if (!this.ultOn && !this.previewOn && !this.demo.on && this.phase !== 'title' && this.phase !== 'opening') {
         if (this.pause.on && this.pause.page === 'build') wantCamKind = 'horizon';
+        else if (isFramelessPause) wantCamKind = 'pauseHero';
+        else if (this.pause.on && !this.pause.fromTitle) wantCamKind = 'horizon';
         else if (this.cards.on && this.menuCamTarget !== 'none') wantCamKind = this.menuCamTarget;
         else if (this.cards.on && (this.cards.isManualDojo || this.cards.isBoonSlabs)) wantCamKind = 'horizon';
+      }
+      if (wantCamKind === 'pauseHero' && this.hero) {
+        if (this.pauseSavedYaw == null) this.pauseSavedYaw = this.hero.a.root.rotation.y;
+        // Ensure Liu Bai faces a heroic 3/4 front-left angle toward the camera rather than turning her back
+        if (Math.cos(this.pauseSavedYaw) < 0.60) {
+          const targetYaw = -0.45;
+          let diff = ((targetYaw - this.hero.a.root.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          this.hero.a.root.rotation.y += diff * Math.min(1, uiDt * 10);
+        }
+      } else if (this.pauseSavedYaw != null && !this.pause.on) {
+        if (this.hero) this.hero.a.root.rotation.y = this.pauseSavedYaw;
+        this.pauseSavedYaw = null;
       }
       if (wantCamKind !== 'none') this.menuCamKind = wantCamKind;
       const wantCamK = wantCamKind !== 'none' ? 1 : 0;
@@ -10735,6 +10839,10 @@ export class ActShow {
   }
   private unpaused() {
     this.cards.setHidden(false);
+    if (this.pauseSavedYaw != null && this.hero) {
+      this.hero.a.root.rotation.y = this.pauseSavedYaw;
+      this.pauseSavedYaw = null;
+    }
     if (this.pauseHud == null) return;   // the menu was over the start screen
     this.hud.on = this.pauseHud; this.pauseHud = null; this.inp.latch();
   }

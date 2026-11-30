@@ -1,27 +1,26 @@
 import { language, msg, t } from './i18n';
-// 暂停菜单 & 刀客全屏主机面板（act-199 对齐 v3_03 刀客·总览 & v3_04 刀客·刀法/秘传）：
-//   · 暂歇 / 键位 / 设置：铁框漆面牌匾；
-//   · 刀客（page === 'build'）：顶底通栏 1px 铜金细线主机栏（[Esc] 返回 | 刀客  ·  总览 · 刀法 · 秘传  ·  铁/药/钱）；
-//     - Tab 0（总览）：左侧无框直渲 3D 全彩刘白立姿转台 + 单行四维属性，右侧佩刀/随身信物/悟性心法极简三槽（配真实 3D 模型）+ 激活成势；
-//     - Tab 1（刀法）& Tab 2（秘传）：左侧 368px 纯单行索引列（SkillList）+ 右侧 794px 无框四角准星 3D 演武场（MoveStage）。
+// 局内「暂歇」全无框寒芒主菜单 & 统一双页签「系统设置 · 键位映射」 & 三页签「刀客」主机面板（act-199 / act-205）：
+//   · 暂歇（page === 'main' | 'ask' | 'askTitle'）：无框留白水墨刀锋字排（配合 show.ts 低机位 3/4 电影定格刘白特写），右下角收拢佩刀/成势/三资；
+//   · 系统设置（page === 'set' | 'keys'）：共用顶底 1px 铜金通栏（常规设置 · 键位映射 二合一），左列步进器/开关行，右列说明与设备操控速览；
+//   · 刀客（page === 'build'）：总览（3D 刘白转台 + 极简三槽）· 刀法（3D 演武场）· 秘传（精雕 3D 秘印与成势检视）。
 import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
 import { onRealUpdate } from '../engine/world';
 import { PAUSE } from '../engine/clock';
 import { cue } from '../../audio/cues';
-import { mergeBoxes, pommel, IRON_D, IRON, LACQ, LACQ_L, BRONZE, BRONZE_D } from './title';
-import { paintTitle } from './opening';
-import { pixW, PIX_H } from '../v2/pix';
-import { ACTIONS, ACTION_WORD, BIND, PAD, padNav, paintGlyph, glyphArt, keyName, padName, rebind, resetBinds, activePad, pauseName, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H, uiConsoleFooter, type Nav } from './pad';
+import { PIX_H, pixW } from '../v2/pix';
+import {
+  ACTIONS, ACTION_WORD, BIND, PAD, padNav, paintGlyph, glyphArt, keyName, padName,
+  rebind, resetBinds, activePad, GLYPH_H, paintKeyCap, KEYCAP_H, uiConsoleFooter, type Nav,
+} from './pad';
 import type { BtnName } from './input';
 import { SkillList, type Section } from './skillList';
 import { MoveStage, type HeroShowcaseData } from './moveStage';
 import { UI_WORDS } from './skillInfo';
 import { UiPlatePool, type TabRect } from './uiPlate';
-import { backShield, type MiniShield } from './btnBadge';
-import { uiScale, uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
-import { SKIN } from './skin';
+import { uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { makeCanvas } from '../../platform/index';
+import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import type { ModelDef } from '../bestiary/models';
 import type { WeaponId } from './weapons';
 import { weaponUiModel, glyphIcon3D } from './cardBoard';
@@ -38,6 +37,8 @@ export interface PauseHost {
   giveUp(): void;
   toTitle?(): void;
   onRun?(): boolean;
+  runLabel?(): string;
+  statusLine?(): string;
   closed(): void;
   buildTabs?(): { overview: Section[]; weapon: Section[]; boons: Section[] };
   heroStats?(): HeroShowcaseData;
@@ -52,93 +53,240 @@ export interface PauseHost {
   miniContext?(): { def: ModelDef; weaponId: WeaponId; weaponLv: number };
 }
 type Page = 'main' | 'keys' | 'set' | 'ask' | 'askTitle' | 'build' | 'owned' | 'skills';
-interface Row { id: string; label: () => string; act?: BtnName; run?: () => void }
+interface Row { id: string; label: () => string; badge?: () => string; groupBreak?: boolean; act?: BtnName; run?: () => void }
 
-const TXT = { on: '#d9ccb2', sel: '#ffd88a', dim: '#8a7e70', line: '#0a0708', wait: '#ffe6b0' };
-
-function slab(w: number, h: number) {
-  const sk = SKIN.id;
-  const frameD = sk === 'lacquer' ? 0x160a0c : sk === 'bamboo' ? 0x4c341a : IRON_D;
-  const frameL = sk === 'lacquer' ? 0xd8a238 : sk === 'bamboo' ? 0xdcc482 : IRON;
-  const panel = sk === 'lacquer' ? 0x241012 : sk === 'bamboo' ? 0x382816 : LACQ;
-  const panelL = sk === 'lacquer' ? 0x5c1816 : sk === 'bamboo' ? 0x5c4424 : LACQ_L;
-  const capD = sk === 'lacquer' ? 0x8e1e18 : sk === 'bamboo' ? 0x765a30 : BRONZE_D;
-  const capL = sk === 'lacquer' ? 0xe8ba52 : sk === 'bamboo' ? 0xb82c24 : BRONZE;
-  const d = Math.max(8, h * 0.2), cap = Math.max(6, Math.round(h * 0.2)), b: Parameters<typeof mergeBoxes>[0] = [];
-  b.push({ w, h, d, x: 0, y: 0, z: 0, c: frameD });
-  b.push({ w: w - 4, h: Math.max(2, h * 0.08), d: d + 1, x: 0, y: h / 2 - Math.max(1, h * 0.05), z: 0.4, c: frameL });
-  b.push({ w: w - cap * 1.6, h: h - Math.max(5, h * 0.2), d: d + 1.2, x: 0, y: 0, z: 0.6, c: panel });
-  b.push({ w: w - cap * 1.6, h: Math.max(2, h * 0.07), d: d + 1.3, x: 0, y: h / 2 - Math.max(4, h * 0.16), z: 0.6, c: panelL });
-  for (const s of [-1, 1]) {
-    b.push({ w: cap, h: h + 4, d: d + 2, x: s * (w / 2 + 0.5), y: 0, z: 0.4, c: capD });
-    b.push({ w: cap, h: 2, d: d + 2.2, x: s * (w / 2 + 0.5), y: (h + 4) / 2 - 1, z: 0.4, c: capL });
-    b.push({ w: Math.max(3, cap * 0.55), h: Math.max(3, cap * 0.55), d: d + 3, x: s * (w / 2 - cap * 0.55), y: 0, z: 1, c: capL });
-  }
-  return new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xff7a2a, emissiveIntensity: 0 }));
-}
-
-function faceTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
-  const c = makeCanvas(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))) as HTMLCanvasElement;
-  const g = c.getContext('2d')!; g.imageSmoothingEnabled = false; draw(g);
-  const tx = new THREE.CanvasTexture(c); tx.magFilter = THREE.NearestFilter; tx.minFilter = THREE.LinearFilter; tx.generateMipmaps = false; tx.colorSpace = THREE.SRGBColorSpace;
+function makeTex(w: number, h: number, smooth: boolean, draw: (g: CanvasRenderingContext2D) => void) {
+  const c = makeCanvas(Math.max(2, Math.round(w)), Math.max(2, Math.round(h))) as HTMLCanvasElement;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = smooth;
+  draw(g);
+  const tx = new THREE.CanvasTexture(c);
+  tx.magFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter;
+  tx.minFilter = THREE.LinearFilter;
+  tx.generateMipmaps = false;
+  tx.colorSpace = THREE.SRGBColorSpace;
   return tx;
 }
 
-const textW = (s: string, S: number) => (pixW(s) + Math.max(0, [...t(s)].length - 1)) * S;
-function text(g: CanvasRenderingContext2D, s: string, x: number, y: number, S: number, col: string, align: 'l' | 'c' | 'r' = 'l') {
-  const w = textW(s, S), x0 = align === 'c' ? x - w / 2 : align === 'r' ? x - w : x;
-  paintTitle(g, s, Math.round(x0), Math.round(y), S, 1, col, TXT.line, Math.max(1, Math.round(S * 0.25)));
-  return w;
-}
-
-class Slab {
-  root = new THREE.Group(); private body: THREE.Mesh | null = null; private face: THREE.Mesh; private tex: THREE.CanvasTexture | null = null;
-  w = 0; h = 0; x = 0; y = 0; inK = 0; selK = 0; flash = 0; shake = 0; delay = 0; private bodyKey = ''; private faceKey = '';
-  constructor(private L: UiLayer, public row: Row) {
-    this.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
-    this.root.add(this.face); this.root.userData.noTilt = true; this.root.renderOrder = 60; L.scene.add(this.root);
+class PlaneLayer {
+  m = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false }),
+  );
+  private tex: THREE.CanvasTexture | null = null;
+  private key = '';
+  w = 0; h = 0;
+  constructor(private L: UiLayer, order = 60) {
+    this.m.renderOrder = order;
+    this.m.userData.noTilt = true;
+    this.m.visible = false;
+    L.scene.add(this.m);
   }
-  size(w: number, h: number) {
-    this.w = w; this.h = h; const k = `${SKIN.id}|${w.toFixed(1)}x${h.toFixed(1)}`; if (k === this.bodyKey) return; this.bodyKey = k;
-    if (this.body) { this.root.remove(this.body); this.body.geometry.dispose(); (this.body.material as THREE.Material).dispose(); }
-    this.body = slab(w, h); this.root.add(this.body); this.faceKey = '';
+  set(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, cw: number, ch: number, dpr: number) => void) {
+    const dpr = uiTexDpr(this.L, w, h);
+    const cw = Math.max(4, Math.round(w * dpr));
+    const ch = Math.max(4, Math.round(h * dpr));
+    const full = `${key}|${cw}x${ch}|${dpr}|${language}|${BODY_FONT.version}`;
+    this.w = w; this.h = h;
+    if (full !== this.key) {
+      this.key = full;
+      freeCanvasTex(this.tex);
+      this.tex = makeTex(cw, ch, true, g => draw(g, cw, ch, dpr));
+      const mat = this.m.material as THREE.MeshBasicMaterial;
+      mat.map = this.tex;
+      mat.needsUpdate = true;
+    }
   }
-  paint(key: string, draw: (g: CanvasRenderingContext2D, cw: number, ch: number, k: number) => void) {
-    const fw = this.w - Math.max(6, this.h * 0.2) * 1.6, fh = this.h * 0.86;
-    const k = uiTexDpr(this.L, fw, fh), full = `${key}|${fw.toFixed(1)}|${fh.toFixed(1)}|${k}`;
-    if (full === this.faceKey) return; this.faceKey = full;
-    freeCanvasTex(this.tex); this.tex = faceTex(fw * k, fh * k, g => draw(g, fw * k, fh * k, k));
-    const m = this.face.material as THREE.MeshBasicMaterial; m.map = this.tex; m.needsUpdate = true;
-    this.face.scale.set(fw, fh, 1); this.face.position.z = Math.max(8, this.h * 0.2) / 2 + 2;
+  place(cx: number, cy: number, a: number, z = 6) {
+    this.L.at(cx, cy, z, this.m.position);
+    this.m.scale.set(this.L.px(this.w, z), this.L.px(this.h, z), 1);
+    (this.m.material as THREE.MeshBasicMaterial).opacity = a;
+    this.m.visible = a > 0.01;
   }
-  update(dt: number, t: number, sel: boolean, on: boolean) {
-    const L = this.L;
-    this.selK += ((sel ? 1 : 0) - this.selK) * Math.min(1, dt * 12); this.flash = Math.max(0, this.flash - dt * 2.5); this.shake = Math.max(0, this.shake - dt * 3);
-    const e = this.inK * this.inK * (3 - 2 * this.inK), off = (1 - e) * -(this.w + 60), sx = Math.sin(this.shake * 40) * this.shake * 8;
-    L.at(this.x + off + this.selK * this.w * 0.04 + sx, this.y, this.selK * 3 + this.flash * 4, this.root.position);
-    this.root.scale.setScalar(L.px(1));
-    this.root.rotation.set(-0.05 + Math.sin(t * 0.8 + this.y * 0.02) * 0.015, 0.14 * (1 - 0.7 * this.selK) + Math.sin(t * 0.6 + this.y * 0.03) * 0.02, 0);
-    if (this.body) { const bm = this.body.material as THREE.MeshLambertMaterial; bm.emissiveIntensity = this.selK * (0.04 + 0.02 * Math.sin(t * 3)) + this.flash * 0.35; }
-    (this.face.material as THREE.MeshBasicMaterial).opacity = e; this.root.visible = on && e > 0.01;
-  }
-  hit(x: number, y: number) { return this.inK > 0.6 && Math.abs(x - this.x) < this.w / 2 + 6 && Math.abs(y - this.y) < this.h / 2 + 4; }
+  hide() { this.m.visible = false; }
+  invalidate() { this.key = ''; }
   dispose() {
-    this.root.parent?.remove(this.root); this.face.geometry.dispose(); (this.face.material as THREE.Material).dispose(); freeCanvasTex(this.tex); this.tex = null;
-    if (this.body) { this.body.geometry.dispose(); (this.body.material as THREE.Material).dispose(); }
+    this.m.parent?.remove(this.m);
+    this.m.geometry.dispose();
+    (this.m.material as THREE.Material).dispose();
+    freeCanvasTex(this.tex);
+    this.tex = null;
   }
 }
 
-class Sign {
-  m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
-  private tex: THREE.CanvasTexture | null = null; private key = ''; w = 0; h = 0;
-  constructor(private L: UiLayer) { this.m.renderOrder = 61; this.m.userData.noTilt = true; L.scene.add(this.m); this.m.visible = false; }
-  set(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, k: number) => void) {
-    const k = uiTexDpr(this.L, w, h), full = `${key}|${w.toFixed(0)}x${h.toFixed(0)}|${k}`; this.w = w; this.h = h;
-    if (full !== this.key) { this.key = full; freeCanvasTex(this.tex); this.tex = faceTex(w * k, h * k, g => draw(g, k)); const m = this.m.material as THREE.MeshBasicMaterial; m.map = this.tex; m.needsUpdate = true; }
-  }
-  place(x: number, y: number, a: number) { this.L.at(x, y, 10, this.m.position); this.m.scale.set(this.L.px(this.w, 10), this.L.px(this.h, 10), 1); (this.m.material as THREE.MeshBasicMaterial).opacity = a; this.m.visible = a > 0.01; }
-  dispose() { this.m.parent?.remove(this.m); this.m.geometry.dispose(); (this.m.material as THREE.Material).dispose(); freeCanvasTex(this.tex); this.tex = null; }
+function drawGoldDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, col = '#f2cb72') {
+  g.save();
+  g.strokeStyle = col;
+  g.lineWidth = Math.max(1.2, r * 0.28);
+  g.beginPath();
+  g.moveTo(cx, cy - r);
+  g.lineTo(cx + r, cy);
+  g.lineTo(cx, cy + r);
+  g.lineTo(cx - r, cy);
+  g.closePath();
+  g.stroke();
+  g.fillStyle = '#fff9e8';
+  g.beginPath();
+  g.arc(cx, cy, Math.max(1, r * 0.24), 0, Math.PI * 2);
+  g.fill();
+  g.restore();
 }
+
+/** Paint the signature curved cold-steel Han sabre underline under the focused Pause row (`pause_menu_scheme_a`). */
+function drawSabreUnderline(g: CanvasRenderingContext2D, x0: number, x1: number, y: number, dpr: number) {
+  const span = Math.max(40, x1 - x0);
+  const guardX = x0 + span * 0.11;
+  g.save();
+  // 1. Subtle bronze ring-pommel + dark cord grip on the left
+  const rR = Math.max(2, dpr * 2.4);
+  g.strokeStyle = '#c89848';
+  g.lineWidth = Math.max(1.1, dpr * 1.15);
+  g.strokeRect(x0, y - rR * 0.75, rR * 1.6, rR * 1.5);
+  g.fillStyle = '#2e221c';
+  g.fillRect(x0 + rR * 1.6, y - dpr * 1.3, Math.max(4, guardX - (x0 + rR * 1.6)), dpr * 2.6);
+  // Bronze guard tick
+  g.fillStyle = '#dfb05c';
+  g.fillRect(guardX, y - dpr * 3.2, Math.max(1.5, dpr * 1.8), dpr * 6.4);
+
+  // 2. Gleaming slight-curve Han sabre blade sweeping right and tapering to a needle point
+  const tipX = x1;
+  const tipY = y - dpr * 3.8;
+  const spineGrad = g.createLinearGradient(guardX, y, tipX, tipY);
+  spineGrad.addColorStop(0, '#788496');
+  spineGrad.addColorStop(0.55, '#dce6f4');
+  spineGrad.addColorStop(0.90, '#ffffff');
+  spineGrad.addColorStop(1, 'rgba(255,255,255,0.2)');
+  g.beginPath();
+  g.moveTo(guardX + dpr, y - dpr * 0.9);
+  g.quadraticCurveTo(guardX + span * 0.56, y + dpr * 1.5, tipX, tipY);
+  g.quadraticCurveTo(guardX + span * 0.56, y + dpr * 3.9, guardX + dpr, y + dpr * 1.4);
+  g.closePath();
+  g.fillStyle = spineGrad;
+  g.fill();
+
+  // Razor-bright upper edge glint
+  g.strokeStyle = 'rgba(255, 252, 240, 0.95)';
+  g.lineWidth = Math.max(1, dpr * 0.95);
+  g.beginPath();
+  g.moveTo(guardX + dpr * 2, y + dpr * 0.9);
+  g.quadraticCurveTo(guardX + span * 0.56, y + dpr * 2.8, tipX, tipY);
+  g.stroke();
+  g.restore();
+}
+
+function drawVermilionChop(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c1: string, c2: string, dpr: number) {
+  const rad = Math.max(2, w * 0.2);
+  g.save();
+  g.fillStyle = 'rgba(182, 38, 28, 0.90)';
+  g.beginPath();
+  g.moveTo(x + rad, y);
+  g.lineTo(x + w - rad, y);
+  g.quadraticCurveTo(x + w, y, x + w, y + rad);
+  g.lineTo(x + w, y + h - rad);
+  g.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  g.lineTo(x + rad, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - rad);
+  g.lineTo(x, y + rad);
+  g.quadraticCurveTo(x, y, x + rad, y);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = 'rgba(246, 222, 202, 0.48)';
+  g.lineWidth = Math.max(1, dpr * 0.85);
+  g.strokeRect(x + dpr * 1.6, y + dpr * 1.6, w - dpr * 3.2, h - dpr * 3.2);
+  const fpx = Math.max(9, Math.round(w * 0.62));
+  bodyText(g, c1, x + w * 0.5, y + h * 0.13, fpx, '#f8ecdc', 'center');
+  bodyText(g, c2, x + w * 0.5, y + h * 0.52, fpx, '#f8ecdc', 'center');
+  g.restore();
+}
+
+function settingHelpOf(rawTitle: string): { title: string; lines: string[] } {
+  if (/震动|Vibrate|Haptic/i.test(rawTitle)) {
+    return {
+      title: '受击与斩杀触感反馈',
+      lines: [
+        '开启后，拼刀见切、重劈破甲与「不见刀」一闪时触发设备震动反馈。',
+        '手柄与微信小游戏支持多档轻重振感；点选「试一下震动」可即时体验。',
+      ],
+    };
+  }
+  if (/画质|Quality/i.test(rawTitle)) {
+    return {
+      title: '渲染精度与阴影档位',
+      lines: [
+        '「自动」会依当前帧率动态平衡阴影分辨率与粒子密度。',
+        '若在移动设备上希望更省电稳帧，可手动切至「中」或「低」。',
+      ],
+    };
+  }
+  if (/布局|操作模式|UI Mode/i.test(rawTitle)) {
+    return {
+      title: '界面与操控布局自适应',
+      lines: [
+        '默认依最近一次输入自动在「键鼠/手柄底栏」与「触屏右下拇指弧」间无感切换。',
+        '亦在此手动锁定偏好的界面形态。',
+      ],
+    };
+  }
+  if (/操作提示|引导|Tutorial|Hint/i.test(rawTitle)) {
+    return {
+      title: '实战招式与机关提示',
+      lines: [
+        '控制在序章与关键机关旁是否展示简短操作指引。',
+        '老手重开新档时关闭此项可享纯粹无打扰节奏。',
+      ],
+    };
+  }
+  if (/水墨|Ink/i.test(rawTitle)) {
+    return {
+      title: '剑戟片黑白水墨滤镜',
+      lines: [
+        '古窑长明灯添油解锁的典藏视觉滤镜。',
+        '开启后天地化作冷冽黑白水墨，唯留鲜血朱红与刀口鎏金。',
+      ],
+    };
+  }
+  if (/界面|Skin/i.test(rawTitle)) {
+    return {
+      title: '兵戈 / 漆器 / 竹简主题',
+      lines: [
+        '切换局内血条甲片与技能盘的汉代器物材质主题。',
+        '长明灯添油可永久解锁「汉代漆器」与「竹简木牌」。',
+      ],
+    };
+  }
+  if (/语言|Language/i.test(rawTitle)) {
+    return {
+      title: '界面与剧情文本语言',
+      lines: [
+        '支持在「简体中文」与「English」之间即时切换。',
+        '所有招式名、秘传词条与人物对白同步生效。',
+      ],
+    };
+  }
+  return {
+    title: rawTitle,
+    lines: [
+      '调整当前画面、操控或调参项，改动将自动保存在本机。',
+      '使用左右方向键或直接点按即可切换。',
+    ],
+  };
+}
+
+const ACTION_FULL_TITLE: Record<BtnName, string> = {
+  attack: '斩击 · 长按藏锋',
+  dash: '疾步冲刺 · 闪避',
+  jump: '腾跃 · 二段跳',
+  special: '柳叶飞镖 · 暗器',
+  ult: '绝技 · 不见刀',
+};
+
+const ACTION_HELP: Record<BtnName, string[]> = {
+  attack: ['点按施展五段环首连斩；按住不放收刀入鞘蓄势「藏锋」，迎着敌刃松手触发听声见切。', '腾空时按斩可使出重劈落地的「天降劈山」。'],
+  dash: ['朝移动方向疾闪穿身，起步瞬间带短暂无敌帧；看准敌招擦身闪过可触发完美闪避。', '腾空时亦可空中冲刺越过宽阔深渠。'],
+  jump: ['跃过地面横扫预警、低矮掩体与窄沟；习得二段跳后可在半空踏气再起。', '跃登高台后劈落享大范围破势加成。'],
+  special: ['点按甩出一枚柳叶镖远程牵制、断绳或点爆火油坛；按住可连续攒射。', '配合影镖秘传可派生散射、折返与锁影定身。'],
+  ult: ['杀意蓄满三格后触发慢镜一闪，缩圈合拢瞬间按下施展绝杀。', '键位随主攻击/专用键自动联动。'],
+};
 
 interface OverviewSlot3D {
   key: string;
@@ -149,13 +297,34 @@ interface OverviewSlot3D {
 
 const DEFAULT_KS_GLYPH = ['...####...', '..#oooo#..', '.#oooooo#.', '.#oo##oo#.', '.#oo##oo#.', '.#oooooo#.', '..#oooo#..', '...####...', '....##....', '...####...'];
 
+interface HitRowRect {
+  i: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export class PauseMenu {
-  on = false; page: Page = 'main'; private sel = 0; private rows: Row[] = []; private slabs: Slab[] = []; private t = 0; private openT = 0;
-  private fromTitle = false;
+  on = false;
+  page: Page = 'main';
+  fromTitle = false;
   private quickClose = false;
-  private head: Sign; private foot: Sign; private marker: THREE.Mesh; private markerK = 0; private fade = 0;
+  private sel = 0;
+  private setScroll = 0;
+  private rows: Row[] = [];
+  private rowRects: HitRowRect[] = [];
+  private t = 0;
+  private openT = 0;
+  private pageT = 0;
+  private fade = 0;
   private wait: { i: number; t: number; prev: boolean[] } | null = null;
-  private list: SkillList; private stage: MoveStage; private listRel = 0;
+
+  private mainPlane: PlaneLayer;
+  private setPlane: PlaneLayer;
+  private list: SkillList;
+  private stage: MoveStage;
+  private listRel = 0;
   private heroTab: 0 | 1 | 2 = 0;
   private tabPlates: UiPlatePool;
   private tabRects: TabRect[] = [];
@@ -164,21 +333,35 @@ export class PauseMenu {
   private heroDrag: { x: number; moved: number } | null = null;
   private overviewSlots3D: Array<OverviewSlot3D | null> = [null, null, null];
   private relicEmblem3D: OverviewSlot3D | null = null;
-  private backBtn: MiniShield; private backK = 0; private backHot = 0; private backAt = { x: 0, y: 0, r: 0 };
+  private backHot = 0;
 
   constructor(private host: PauseHost) {
     const L = host.L;
-    this.head = new Sign(L); this.foot = new Sign(L);
-    this.list = new SkillList(L); this.stage = new MoveStage(L);
+    this.mainPlane = new PlaneLayer(L, 60);
+    this.setPlane = new PlaneLayer(L, 60);
+    this.list = new SkillList(L);
+    this.stage = new MoveStage(L);
     this.tabPlates = new UiPlatePool(L);
-    this.backBtn = backShield(); this.backBtn.userData.noTilt = true; this.backBtn.traverse(o => { o.renderOrder = 62; }); this.backBtn.visible = false; L.scene.add(this.backBtn);
-    this.marker = pommel(); this.marker.userData.noTilt = true; this.marker.renderOrder = 62; this.marker.visible = false; L.scene.add(this.marker);
+    onBodyFontChange(() => {
+      this.mainPlane.invalidate();
+      this.setPlane.invalidate();
+    });
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', e => this.key(e), true);
-      window.addEventListener('wheel', e => { if (this.on && this.list.on && this.heroTab !== 0) this.list.scrollBy(e.deltaY * 0.6); }, { passive: true });
+      window.addEventListener('wheel', e => {
+        if (!this.on) return;
+        if (this.list.on && this.heroTab !== 0) this.list.scrollBy(e.deltaY * 0.6);
+        else if (this.inSettings && this.rows.length > 7) {
+          this.setScroll = Math.max(0, Math.min(this.rows.length - 7, this.setScroll + (e.deltaY > 0 ? 1 : -1)));
+        }
+      }, { passive: true });
     }
     onRealUpdate(rdt => this.update(rdt));
   }
+
+  private get inBuild() { return this.page === 'build'; }
+  private get inSettings() { return this.page === 'set' || this.page === 'keys'; }
+  private get previewing() { return !!this.host.previewing?.(); }
 
   private clearOverviewSlots3D() {
     for (let i = 0; i < 3; i++) {
@@ -251,39 +434,79 @@ export class PauseMenu {
 
   open(page: Page = 'main', o: { fromTitle?: boolean; quickClose?: boolean; tab?: 0 | 1 | 2 } = {}) {
     const p: Page = page === 'owned' || page === 'skills' ? 'build' : page;
-    this.fromTitle = !!o.fromTitle; this.quickClose = !!o.quickClose; this.heroTab = o.tab ?? 0;
+    this.fromTitle = !!o.fromTitle;
+    this.quickClose = !!o.quickClose;
+    this.heroTab = o.tab ?? 0;
     this.stage.overviewSlot = 0;
-    this.on = true; PAUSE.menu = true; if (!this.fromTitle) PAUSE.on = true;
-    this.openT = 0; this.wait = null; padNav.sync(); cue('scroll', 0.6);
+    this.on = true;
+    PAUSE.menu = true;
+    if (!this.fromTitle) PAUSE.on = true;
+    this.openT = 0;
+    this.wait = null;
+    padNav.sync();
+    cue('scroll', 0.6);
     this.go(p, true);
   }
 
   close() {
     if (!this.on) return;
     this.host.stopPreview?.();
-    this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false; cue('deselect', 0.4);
-    this.list.close(); this.stage.hide();
+    this.on = false;
+    this.wait = null;
+    PAUSE.menu = false;
+    PAUSE.on = false;
+    cue('deselect', 0.4);
+    this.mainPlane.hide();
+    this.setPlane.hide();
+    this.list.close();
+    this.stage.hide();
     this.clearOverviewSlots3D();
     this.clearRelicEmblem3D();
     this.tabPlates.hidePrefix('pause.');
-    this.tabRects = []; this.topBackRect = null; this.footerRects = [];
+    this.tabRects = [];
+    this.topBackRect = null;
+    this.footerRects = [];
+    this.rowRects = [];
     this.host.closed();
   }
 
   private build(): Row[] {
     const h = this.host;
-    if (this.page === 'main') return [
-      { id: 'resume', label: () => '继续' },
-      ...(h.buildTabs || h.build || h.owned || h.skills ? [{ id: 'build', label: () => UI_WORDS.build }] : []),
-      { id: 'keys', label: () => '键位' }, { id: 'set', label: () => '设置' },
-      ...(h.canGiveUp() ? [{ id: 'quit', label: () => '回据点' }] : []),
-      ...(h.toTitle ? [{ id: 'title', label: () => h.onRun?.() ? '存盘回主画面' : '回主画面' }] : []),
-    ];
+    if (this.page === 'main') {
+      const hasBuild = !!(h.buildTabs || h.build || h.owned || h.skills);
+      const showKeysRow = PAD.device !== 'touch';
+      const exitRows: Row[] = [
+        ...(h.canGiveUp() ? [{ id: 'quit', label: () => '归返古窑' }] : []),
+        ...(h.toTitle ? [{ id: 'title', label: () => h.onRun?.() ? '存盘退出' : '回主画面' }] : []),
+      ];
+      if (exitRows.length > 0) exitRows[0].groupBreak = true;
+      return [
+        { id: 'resume', label: () => (h.onRun?.() ? '继续战斗' : '继续') },
+        ...(hasBuild ? [{
+          id: 'build',
+          label: () => '刀客总览',
+          badge: () => {
+            const bc = h.boonCount?.();
+            return bc && bc.count > 0 ? msg`秘传 ${bc.count}/${bc.cap}` : '';
+          },
+        }] : []),
+        { id: 'set', label: () => '器用设置' },
+        ...(showKeysRow ? [{ id: 'keys', label: () => '键位映射' }] : []),
+        ...exitRows,
+      ];
+    }
     if (this.page === 'build') return [];
-    if (this.page === 'keys') return [...ACTIONS.map(a => ({ id: 'act', act: a, label: () => ACTION_WORD[a] })), { id: 'reset', label: () => '恢复默认' }];
-    if (this.page === 'set') return h.settings.filter(s => !s.show || s.show()).map((s, i) => ({ id: s.id ?? `s${i}`, label: s.label, run: s.run }));
-    if (this.page === 'askTitle') return [{ id: 'yesTitle', label: () => '存盘返回' }, { id: 'no', label: () => '再想想' }];
-    return [{ id: 'yes', label: () => '回据点' }, { id: 'no', label: () => '再想想' }];
+    if (this.page === 'keys') {
+      return [
+        ...ACTIONS.map(a => ({ id: 'act', act: a, label: () => ACTION_FULL_TITLE[a] ?? ACTION_WORD[a] })),
+        { id: 'reset', label: () => '恢复默认键位', groupBreak: true },
+      ];
+    }
+    if (this.page === 'set') {
+      return h.settings.filter(s => !s.show || s.show()).map((s, i) => ({ id: s.id ?? `s${i}`, label: s.label, run: s.run }));
+    }
+    if (this.page === 'askTitle') return [{ id: 'yesTitle', label: () => '存盘退出' }, { id: 'no', label: () => '继续留下' }];
+    return [{ id: 'yes', label: () => '确认归返古窑' }, { id: 'no', label: () => '再战片刻' }];
   }
 
   private openHeroTab(tab: 0 | 1 | 2, focusId?: string, silent = false) {
@@ -309,26 +532,34 @@ export class PauseMenu {
 
   private go(page: Page, first = false) {
     const p: Page = page === 'owned' || page === 'skills' ? 'build' : page;
-    this.page = p; this.rows = this.build(); this.wait = null;
-    for (const s of this.slabs) s.dispose();
-    this.slabs = this.rows.map(r => new Slab(this.host.L, r));
+    this.page = p;
+    this.rows = this.build();
+    this.wait = null;
     this.sel = p === 'ask' || p === 'askTitle' ? 1 : 0;
-    this.slabs.forEach((s, i) => { s.inK = 0; s.delay = i * 0.05; });
-    this.pageT = 0; if (!first) cue('tick', 0.35);
+    this.setScroll = 0;
+    this.rowRects = [];
+    this.pageT = 0;
+    if (!first) cue('tick', 0.35);
     if (p === 'build') {
+      this.mainPlane.hide();
+      this.setPlane.hide();
       this.openHeroTab(this.heroTab, undefined, true);
     } else {
       this.list.close();
       this.stage.hide();
       this.clearOverviewSlots3D();
       this.clearRelicEmblem3D();
-      this.tabPlates.hidePrefix('pause.');
-      this.tabRects = []; this.topBackRect = null; this.footerRects = [];
+      if (!this.inSettings) {
+        this.setPlane.hide();
+        this.tabPlates.hidePrefix('pause.');
+        this.tabRects = [];
+        this.topBackRect = null;
+        this.footerRects = [];
+      } else {
+        this.mainPlane.hide();
+      }
     }
   }
-
-  private get inBuild() { return this.page === 'build'; }
-  private pageT = 0;
 
   private activateOverviewSlot(slot: 0 | 1 | 2) {
     if (slot === 0) {
@@ -354,18 +585,24 @@ export class PauseMenu {
     if (e.kind === 'manual' && this.host.preview?.(e.id)) { cue('select', 0.5); return; }
   }
 
-  private get previewing() { return !!this.host.previewing?.(); }
   private back() {
     if (this.previewing) { this.host.stopPreview?.(); cue('deselect', 0.4); return; }
     if (this.wait) { this.wait = null; cue('deselect', 0.4); return; }
-    if (this.page === 'main' || (this.page === 'set' && this.fromTitle) || (this.page === 'build' && this.quickClose)) { this.close(); return; }
-    const was = this.page; cue('deselect', 0.4); this.go('main');
-    this.sel = Math.max(0, this.rows.findIndex(r => r.id === (was === 'ask' ? 'quit' : was === 'askTitle' ? 'title' : was)));
+    if (this.page === 'main' || (this.inSettings && this.fromTitle) || (this.page === 'build' && this.quickClose)) {
+      this.close();
+      return;
+    }
+    const was = this.page;
+    cue('deselect', 0.4);
+    this.go('main');
+    const wantId = was === 'ask' ? 'quit' : was === 'askTitle' ? 'title' : was === 'keys' ? 'keys' : was;
+    const idx = this.rows.findIndex(r => r.id === wantId);
+    this.sel = idx >= 0 ? idx : Math.max(0, this.rows.findIndex(r => r.id === 'set'));
   }
 
   private ok() {
-    const r = this.rows[this.sel], s = this.slabs[this.sel]; if (!r || !s) return;
-    s.flash = 1;
+    const r = this.rows[this.sel];
+    if (!r) return;
     switch (r.id) {
       case 'resume': this.close(); return;
       case 'keys': cue('select', 0.5); this.go('keys'); return;
@@ -374,18 +611,37 @@ export class PauseMenu {
       case 'quit': cue('select', 0.5); this.go('ask'); return;
       case 'title': cue('select', 0.5); if (this.host.onRun?.()) this.go('askTitle'); else this.leaveToTitle(); return;
       case 'yesTitle': this.leaveToTitle(); return;
-      case 'back': this.back(); return;
-      case 'no': this.back(); return;
-      case 'yes': this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false; this.list.close(); this.stage.hide(); this.clearOverviewSlots3D(); this.clearRelicEmblem3D(); this.tabPlates.hidePrefix('pause.'); this.tabRects = []; this.host.closed(); this.host.giveUp(); return;
-      case 'reset': resetBinds(); cue('select', 0.6); for (const x of this.slabs) x.flash = 0.6; return;
-      case 'act': { const p = activePad(); this.wait = { i: this.sel, t: 5, prev: p ? p.buttons.map(b => !!b.pressed) : [] }; cue('select', 0.4); return; }
-      default: if (r.run) { r.run(); if (r.id !== 'language') cue('click', 0.5); }
+      case 'back': case 'no': this.back(); return;
+      case 'yes':
+        this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false;
+        this.mainPlane.hide(); this.setPlane.hide();
+        this.list.close(); this.stage.hide();
+        this.clearOverviewSlots3D(); this.clearRelicEmblem3D();
+        this.tabPlates.hidePrefix('pause.'); this.tabRects = [];
+        this.host.closed(); this.host.giveUp();
+        return;
+      case 'reset': resetBinds(); cue('select', 0.6); return;
+      case 'act': {
+        const p = activePad();
+        this.wait = { i: this.sel, t: 5, prev: p ? p.buttons.map(b => !!b.pressed) : [] };
+        cue('select', 0.4);
+        return;
+      }
+      default:
+        if (r.run) {
+          r.run();
+          if (r.id !== 'language') cue('click', 0.5);
+          this.rows = this.build();
+          this.sel = Math.min(this.sel, Math.max(0, this.rows.length - 1));
+        }
     }
   }
 
   private leaveToTitle() {
     this.on = false; this.wait = null; PAUSE.menu = false; PAUSE.on = false;
-    this.list.close(); this.stage.hide(); this.clearOverviewSlots3D(); this.clearRelicEmblem3D();
+    this.mainPlane.hide(); this.setPlane.hide();
+    this.list.close(); this.stage.hide();
+    this.clearOverviewSlots3D(); this.clearRelicEmblem3D();
     this.tabPlates.hidePrefix('pause.'); this.tabRects = [];
     this.host.closed(); this.host.toTitle?.();
   }
@@ -399,7 +655,19 @@ export class PauseMenu {
       }
       if (this.list.on) { this.list.move(d); cue('tick', 0.3); return; }
     }
-    const n = this.rows.length; if (!n) return; this.sel = (this.sel + d + n) % n; cue('tick', 0.3);
+    const n = this.rows.length;
+    if (!n) return;
+    this.sel = (this.sel + d + n) % n;
+    if (this.inSettings) {
+      const maxVis = this.maxVisibleSetRows();
+      if (this.sel < this.setScroll) this.setScroll = this.sel;
+      else if (this.sel >= this.setScroll + maxVis) this.setScroll = this.sel - maxVis + 1;
+    }
+    cue('tick', 0.3);
+  }
+
+  private maxVisibleSetRows() {
+    return this.host.L.h < 460 ? 5 : 7;
   }
 
   private stepHeroTab(d: number) {
@@ -408,18 +676,28 @@ export class PauseMenu {
     this.openHeroTab(next);
   }
 
+  private switchSettingsTab(toKeys: boolean) {
+    const target: Page = toKeys ? 'keys' : 'set';
+    if (this.page !== target) this.go(target);
+  }
+
   private key(e: KeyboardEvent) {
     const k = e.key.toLowerCase();
     if (!this.on || e.ctrlKey || e.metaKey || e.altKey || /^f\d+$/.test(k)) return;
     const heroTabKey = this.inBuild && !!this.host.buildTabs && ['q', 'e', 'arrowleft', 'arrowright', 'a', 'd'].includes(k);
-    const nav = ['arrowup', 'w', 'arrowdown', 's', 'enter', ' ', 'j', 'escape', 'backspace'].includes(k) || (this.inBuild && (k === 'pageup' || k === 'pagedown' || k === 'tab')) || heroTabKey;
+    const setTabKey = this.inSettings && (k === 'q' || k === 'e');
+    const setCycleKey = this.page === 'set' && (k === 'arrowleft' || k === 'arrowright' || k === 'a' || k === 'd');
+    const nav = ['arrowup', 'w', 'arrowdown', 's', 'enter', ' ', 'j', 'escape', 'backspace'].includes(k)
+      || (this.inBuild && (k === 'pageup' || k === 'pagedown' || k === 'tab'))
+      || heroTabKey || setTabKey || setCycleKey;
     if (!this.wait && !nav) return;
     e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation();
     if (e.repeat && !this.inBuild) return;
     PAD.device = 'key';
     if (this.wait) {
       if (k === 'escape') { this.wait = null; cue('deselect', 0.4); return; }
-      this.bind('key', k); return;
+      this.bind('key', k);
+      return;
     }
     if (k === 'arrowup' || k === 'w') this.moveSel(-1);
     else if (k === 'arrowdown' || k === 's') this.moveSel(1);
@@ -427,15 +705,19 @@ export class PauseMenu {
     else if (k === 'pagedown' && this.list.on) this.list.scrollBy(this.host.L.h * 0.5);
     else if (e.repeat) return;
     else if (heroTabKey) this.stepHeroTab(k === 'q' || k === 'arrowleft' || k === 'a' ? -1 : 1);
+    else if (setTabKey) this.switchSettingsTab(this.page === 'set');
+    else if (setCycleKey) this.ok();
     else if (k === 'enter' || k === ' ' || k === 'j') { if (this.inBuild) this.listOk(); else this.ok(); }
     else this.back();
   }
 
   private bind(kind: 'key' | 'pad', code: string | number) {
-    const w = this.wait, r = w ? this.rows[w.i] : null; if (!w || !r?.act) return;
-    const res = rebind(kind, r.act, code), s = this.slabs[w.i];
-    if (res === 'reserved') { cue('deny', 0.5); if (s) s.shake = 1; return; }
-    this.wait = null; cue(res === 'ok' ? 'select' : 'click', 0.5); if (s) s.flash = 1;
+    const w = this.wait, r = w ? this.rows[w.i] : null;
+    if (!w || !r?.act) return;
+    const res = rebind(kind, r.act, code);
+    if (res === 'reserved') { cue('deny', 0.5); return; }
+    this.wait = null;
+    cue(res === 'ok' ? 'select' : 'click', 0.5);
     padNav.sync();
   }
 
@@ -448,22 +730,30 @@ export class PauseMenu {
   pointer(type: string, x: number, y: number, touch = false): boolean {
     if (!this.on) return false;
     if (this.wait) return true;
-    if (this.inBuild) {
-      if (this.previewing) { if (type === 'up') { this.host.stopPreview?.(); cue('deselect', 0.4); } return true; }
-      // 1. Top Console Bar Back & Tabs
+
+    // Top Console Bar Back & Tabs (shared by `刀客` and `系统设置 · 键位映射`)
+    if ((this.inBuild && !this.previewing) || this.inSettings) {
       if (this.topBackRect) {
         const rb = this.topBackRect;
         const onTopBack = x >= rb.x && x <= rb.x + rb.w && y >= rb.y && y <= rb.y + rb.h;
         if (type === 'move') this.backHot = onTopBack ? 1 : 0;
         if (type === 'down' && onTopBack) { this.downBack = true; return true; }
-        if (type === 'up' && this.downBack) { this.downBack = false; if (onTopBack) { if (touch) PAD.device = 'touch'; this.back(); } return true; }
+        if (type === 'up' && this.downBack) {
+          this.downBack = false;
+          if (onTopBack) { if (touch) PAD.device = 'touch'; this.back(); }
+          return true;
+        }
       }
       if (type === 'down' || type === 'up') {
         const hitTab = this.tabRects.findIndex(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
         if (hitTab >= 0) {
           if (type === 'up') {
             if (touch) PAD.device = 'touch';
-            if (hitTab !== this.heroTab) this.openHeroTab(hitTab as 0 | 1 | 2);
+            if (this.inBuild) {
+              if (hitTab !== this.heroTab) this.openHeroTab(hitTab as 0 | 1 | 2);
+            } else {
+              this.switchSettingsTab(hitTab === 1);
+            }
           }
           return true;
         }
@@ -472,13 +762,20 @@ export class PauseMenu {
           if (type === 'up') {
             if (touch) PAD.device = 'touch';
             if (/Esc|\bB\b|返回/i.test(hitFoot.raw)) this.back();
-            else if (/Q\s*\/\s*E|切换页签/i.test(hitFoot.raw)) this.stepHeroTab(1);
-            else if (/Enter|\bA\b|查看详情/i.test(hitFoot.raw)) this.listOk();
+            else if (/Q\s*\/\s*E|切换页签|切页/i.test(hitFoot.raw)) {
+              if (this.inBuild) this.stepHeroTab(1);
+              else this.switchSettingsTab(this.page === 'set');
+            } else if (/Enter|\bA\b|查看详情|切换|确认/i.test(hitFoot.raw)) {
+              if (this.inBuild) this.listOk(); else this.ok();
+            }
           }
           return true;
         }
       }
-      // 2. Tab 0 (刀客·总览): 3 equipment slots + rotatable 3D Liu Bai
+    }
+
+    if (this.inBuild) {
+      if (this.previewing) { if (type === 'up') { this.host.stopPreview?.(); cue('deselect', 0.4); } return true; }
       if (this.heroTab === 0 && this.host.heroStats) {
         const hitSlot = this.stage.hitOverviewSlot(x, y);
         if (type === 'move') {
@@ -512,7 +809,6 @@ export class PauseMenu {
         if (type === 'up' && this.heroDrag) { this.heroDrag = null; return true; }
         return true;
       }
-      // 3. Tab 1/2 (刀法 / 秘传): MoveStage [实景演武] button + SkillList rows
       const onDemo = this.stage.hitDemoBtn(x, y);
       if (type === 'move') this.stage.demoBtnHot = onDemo;
       if (type === 'down' && onDemo) { this.downDemo = true; return true; }
@@ -522,24 +818,42 @@ export class PauseMenu {
       else if (type === 'up' && this.drag) {
         const tap = this.drag.moved < 8; this.drag = null;
         const li = this.list.hit(x, y);
-        if (tap && li >= 0) {
-          this.list.sel = li;
-          cue('tick', 0.25);
-        }
+        if (tap && li >= 0) { this.list.sel = li; cue('tick', 0.25); }
       }
       else if (type === 'move') { const li = this.list.hit(x, y); if (li >= 0 && li !== this.list.sel) { this.list.sel = li; cue('tick', 0.25); } }
       return true;
     }
 
-    const onBack = this.backK > 0.5 && (Math.hypot(x - this.backAt.x, y - this.backAt.y) < this.backAt.r * 1.25
-      || (x >= this.backAt.x - this.backAt.r && x <= this.backAt.x + this.backAt.r * 2.8 && Math.abs(y - this.backAt.y) < this.backAt.r * 1.1));
-    if (type === 'move') this.backHot = onBack ? 1 : 0;
-    if (type === 'down' && onBack) { this.downBack = true; return true; }
-    if (type === 'up' && this.downBack) { this.downBack = false; if (onBack) { if (touch) PAD.device = 'touch'; this.back(); } return true; }
-    const i = this.slabs.findIndex(s => s.hit(x, y));
-    if (type === 'move' && i >= 0 && i !== this.sel) { this.sel = i; cue('tick', 0.25); }
-    if (type === 'down') this.downAt = i;
-    if (type === 'up') { const was = this.downAt; this.downAt = -1; if (i >= 0 && i === was) { this.sel = i; if (touch) PAD.device = 'touch'; this.ok(); } }
+    // Main Pause / Confirm / Settings rows hit-test
+    const hit = this.rowRects.find(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    const hitIdx = hit ? hit.i : -1;
+    if (type === 'move' && hitIdx >= 0 && hitIdx !== this.sel) {
+      this.sel = hitIdx;
+      cue('tick', 0.25);
+    }
+    if (type === 'down') {
+      this.downAt = hitIdx;
+      if (this.inSettings) this.drag = { y, moved: 0 };
+    }
+    if (type === 'move' && this.inSettings && this.drag && this.rows.length > this.maxVisibleSetRows()) {
+      const dy = this.drag.y - y;
+      if (Math.abs(dy) > 26) {
+        this.drag.moved += Math.abs(dy);
+        this.drag.y = y;
+        this.setScroll = Math.max(0, Math.min(this.rows.length - this.maxVisibleSetRows(), this.setScroll + (dy > 0 ? 1 : -1)));
+      }
+    }
+    if (type === 'up') {
+      const was = this.downAt;
+      const dragged = this.drag && this.drag.moved > 14;
+      this.downAt = -1;
+      this.drag = null;
+      if (!dragged && hitIdx >= 0 && hitIdx === was) {
+        this.sel = hitIdx;
+        if (touch) PAD.device = 'touch';
+        this.ok();
+      }
+    }
     return true;
   }
 
@@ -554,7 +868,7 @@ export class PauseMenu {
       { key: `wep:${wid}`, make: () => weaponUiModel(wid, false) },
       {
         key: `ks:${hs.keepsakeId ?? 'none'}`,
-        make: () => (hs.keepsakeId ? itemModel('ks_' + hs.keepsakeId) : itemModel('jadeSeal'))
+        make: () => (hs.keepsakeId ? itemModel('ks_' + hs.keepsakeId) : itemModel('keepsakeBox'))
           ?? glyphIcon3D(`ov_ks_${hs.keepsakeId ?? 'none'}`, hs.keepsakeGlyph ?? DEFAULT_KS_GLYPH, 0x5c6270),
       },
       {
@@ -617,23 +931,531 @@ export class PauseMenu {
     }
   }
 
+  private renderMainPause() {
+    const L = this.host.L, W = L.w, H = L.h;
+    const kk = uiFitScale(W, H, 0.56, 2.8);
+    const safe = uiSafeInsets(W, H);
+    const ent = Math.min(1, this.pageT / 0.22);
+
+    const headTitle = this.page === 'ask' ? '归返古窑' : this.page === 'askTitle' ? '存盘退出' : '暂歇';
+    const sealC1 = this.page === 'ask' ? '折' : this.page === 'askTitle' ? '封' : '止';
+    const sealC2 = this.page === 'ask' ? '返' : this.page === 'askTitle' ? '刀' : '戈';
+    const subNote = this.page === 'ask'
+      ? '视同战死：本趟秘传尽失，残铁与药引照常带回'
+      : this.page === 'askTitle'
+        ? '保留当前房间与构筑进度，下次「继续江湖」接着打'
+        : (this.host.runLabel?.() ?? (this.host.onRun?.() ? '江湖途中' : '断碑古窑 · 备战'));
+    const statusStr = this.host.statusLine?.() ?? '';
+    const leftPrompt = PAD.device === 'touch'
+      ? ''
+      : PAD.device === 'pad'
+        ? `十字键 ${t('选择')} · ${padName(0)} ${t('确认')} · ${padName(1)} ${t('继续')}`
+        : `↑ ↓ ${t('选择')} · Enter ${t('确认')} · Esc ${t('继续')}`;
+
+    const rowData = this.rows.map(r => ({
+      lbl: t(r.label()),
+      bdg: r.badge ? r.badge() : '',
+      brk: !!r.groupBreak,
+    }));
+
+    const leftX = Math.max(48 * kk, safe.left + 26 * kk);
+    const rightEdge = W - Math.max(42 * kk, safe.right + 22 * kk);
+    const footBarY = H - Math.max(38 * kk, safe.bottom * 0.6 + 26 * kk);
+    const topStart = Math.max(52 * kk, safe.top + 24 * kk);
+
+    // Precompute exact CSS row hitboxes so pointer click/hover aligns 1:1 with drawn text!
+    const titleH = Math.round(54 * kk);
+    const subH = Math.round(24 * kk);
+    const ruleY = topStart + titleH + subH + Math.round(12 * kk);
+    const availRowsH = Math.max(120, footBarY - Math.round(18 * kk) - (ruleY + Math.round(20 * kk)));
+    const extraBreaks = rowData.filter(d => d.brk).length;
+    const rowH = Math.max(26, Math.min(Math.round(44 * kk), Math.floor(availRowsH / Math.max(1, rowData.length + extraBreaks * 0.45))));
+    const breakGap = Math.round(rowH * 0.42);
+    const colW = Math.min(Math.round(330 * kk), Math.round(W * 0.34));
+
+    const nextRects: HitRowRect[] = [];
+    let curY = ruleY + Math.round(18 * kk);
+    rowData.forEach((d, idx) => {
+      if (d.brk) curY += breakGap;
+      nextRects.push({ i: idx, x: leftX - 12 * kk, y: curY, w: colW + 24 * kk, h: rowH });
+      curY += rowH;
+    });
+    this.rowRects = nextRects;
+
+    const pKey = [
+      'pm4', W, H, this.page, this.sel, headTitle, subNote, statusStr, leftPrompt,
+      safe.left, safe.right, safe.top, safe.bottom,
+      rowData.map(d => `${d.lbl}:${d.bdg}:${d.brk ? 1 : 0}`).join('|'),
+    ].join('~');
+
+    this.mainPlane.set(pKey, W, H, (g, cw, ch, dpr) => {
+      // 1. Soft atmospheric sumi-ink vignette along the left 48% ONLY (leaves 3D Liu Bai on the right 100% vivid!)
+      const bgGrad = g.createLinearGradient(0, 0, cw * 0.56, 0);
+      bgGrad.addColorStop(0, 'rgba(4, 5, 10, 0.80)');
+      bgGrad.addColorStop(0.58, 'rgba(6, 7, 13, 0.52)');
+      bgGrad.addColorStop(0.86, 'rgba(6, 7, 13, 0.14)');
+      bgGrad.addColorStop(1, 'rgba(4, 5, 10, 0)');
+      g.fillStyle = bgGrad;
+      g.fillRect(0, 0, Math.round(cw * 0.58), ch);
+
+      // Subtle bottom strip gradient so the bottom hairline & status readout stay legible on bright snow/stone
+      const botGrad = g.createLinearGradient(0, ch - Math.round(68 * kk * dpr), 0, ch);
+      botGrad.addColorStop(0, 'rgba(4, 5, 10, 0)');
+      botGrad.addColorStop(1, 'rgba(4, 5, 10, 0.72)');
+      g.fillStyle = botGrad;
+      g.fillRect(0, ch - Math.round(68 * kk * dpr), cw, Math.round(68 * kk * dpr));
+
+      // 2. Calligraphic dry-brush header "暂 歇" + vermilion seal [止戈]
+      const lx = Math.round(leftX * dpr);
+      const ty = Math.round(topStart * dpr);
+      const headLoc = language === 'zh' && headTitle.length === 2 ? `${headTitle[0]} ${headTitle[1]}` : t(headTitle);
+      const headPx = Math.max(Math.round(26 * dpr), Math.round(50 * kk * dpr));
+      g.save();
+      g.font = `900 ${headPx}px ${BODY_FONT.family}`;
+      g.textBaseline = 'top';
+      g.textAlign = 'left';
+      g.fillStyle = '#05060a';
+      g.fillText(headLoc, lx + Math.round(2 * dpr), ty + Math.round(3 * dpr));
+      g.fillStyle = '#f6efe0';
+      g.fillText(headLoc, lx, ty);
+      const headW = g.measureText(headLoc).width;
+      g.restore();
+
+      if (language === 'zh') {
+        const sw = Math.max(Math.round(16 * dpr), Math.round(24 * kk * dpr));
+        const sh = Math.round(sw * 1.62);
+        drawVermilionChop(g, lx + headW + Math.round(14 * kk * dpr), ty + Math.round(6 * kk * dpr), sw, sh, sealC1, sealC2, dpr);
+      }
+
+      // 3. Chapter / room subtitle + 1px antique-gold hairline divider
+      const subPx = Math.max(Math.round(11 * dpr), Math.round(17.5 * kk * dpr));
+      const subTxt = t(subNote);
+      let fitSub = subPx;
+      const maxSubW = Math.round(cw * 0.44);
+      while (fitSub > Math.round(9.5 * dpr) && bodyW(subTxt, fitSub) > maxSubW) fitSub--;
+      bodyText(g, subTxt, lx, Math.round((topStart + titleH) * dpr), fitSub, '#d2c5ae', 'left', '#06070b');
+
+      const ry = Math.round(ruleY * dpr);
+      const ruleSpan = Math.round((colW + 24 * kk) * dpr);
+      const rGrad = g.createLinearGradient(lx, 0, lx + ruleSpan, 0);
+      rGrad.addColorStop(0, 'rgba(208, 168, 96, 0.72)');
+      rGrad.addColorStop(0.75, 'rgba(208, 168, 96, 0.28)');
+      rGrad.addColorStop(1, 'rgba(208, 168, 96, 0)');
+      g.fillStyle = rGrad;
+      g.fillRect(lx, ry, ruleSpan, Math.max(1, Math.round(dpr)));
+
+      // 4. Frameless menu rows (focused row gets sumi-ink wash + ◈ + curved cold-steel Han sabre underline!)
+      nextRects.forEach((rc, idx) => {
+        const d = rowData[idx];
+        const sel = idx === this.sel;
+        const rx = Math.round(leftX * dpr);
+        const ry0 = Math.round(rc.y * dpr);
+        const rh = Math.round(rc.h * dpr);
+        const rw = Math.round(colW * dpr);
+        const midY = Math.round(ry0 + rh * 0.46);
+
+        if (sel) {
+          const ink = g.createLinearGradient(rx - Math.round(18 * kk * dpr), 0, rx + rw, 0);
+          ink.addColorStop(0, 'rgba(5, 6, 10, 0)');
+          ink.addColorStop(0.08, 'rgba(6, 7, 12, 0.78)');
+          ink.addColorStop(0.62, 'rgba(18, 14, 11, 0.56)');
+          ink.addColorStop(1, 'rgba(5, 6, 10, 0)');
+          g.fillStyle = ink;
+          g.fillRect(rx - Math.round(18 * kk * dpr), ry0 + Math.round(rh * 0.06), rw + Math.round(18 * kk * dpr), Math.round(rh * 0.82));
+
+          drawGoldDiamond(g, rx - Math.round(2 * kk * dpr), midY, Math.max(4, Math.round(rh * 0.14)), '#f2cb72');
+          drawSabreUnderline(g, rx + Math.round(12 * kk * dpr), rx + Math.round(rw * 0.86), ry0 + rh - Math.round(rh * 0.10), dpr);
+        }
+
+        const textX = rx + Math.round(16 * kk * dpr);
+        let fpx = Math.max(Math.round(13 * dpr), Math.round(rh * (sel ? 0.56 : 0.50)));
+        while (fpx > Math.round(10.5 * dpr) && bodyW(d.lbl, fpx) > rw * 0.72) fpx--;
+        const txtCol = sel ? '#fff8e8' : (d.brk || idx > 0 && rowData.slice(0, idx).some(x => x.brk) ? '#b2a898' : '#cec5b6');
+        bodyText(g, d.lbl, textX, Math.round(midY - fpx * 0.56), fpx, txtCol, 'left', '#06070b');
+
+        if (d.bdg) {
+          const bpx = Math.max(Math.round(10 * dpr), Math.round(rh * 0.33));
+          const bTxt = d.bdg;
+          const bw = Math.ceil(bodyW(bTxt, bpx)) + Math.round(14 * kk * dpr);
+          const bh = Math.round(bpx * 1.38);
+          const bx = textX + Math.ceil(bodyW(d.lbl, fpx)) + Math.round(12 * kk * dpr);
+          const by = Math.round(midY - bh * 0.5);
+          g.fillStyle = 'rgba(58, 42, 22, 0.72)';
+          g.fillRect(bx, by, bw, bh);
+          g.strokeStyle = 'rgba(210, 168, 92, 0.52)';
+          g.lineWidth = Math.max(1, dpr * 0.85);
+          g.strokeRect(bx, by, bw, bh);
+          bodyText(g, bTxt, bx + bw * 0.5, Math.round(midY - bpx * 0.54), bpx, '#ecc878', 'center', '#06070b');
+        }
+      });
+
+      // 5. Full-width 1px bottom bronze hairline + left legend + right loadout/wallet summary
+      const fby = Math.round(footBarY * dpr);
+      const rxMax = Math.round(rightEdge * dpr);
+      g.fillStyle = 'rgba(168, 134, 82, 0.52)';
+      g.fillRect(lx, fby, Math.max(40, rxMax - lx), Math.max(1, Math.round(dpr)));
+
+      const footTextY = fby + Math.round(9 * kk * dpr);
+      const footPx = Math.max(Math.round(10.5 * dpr), Math.round(15 * kk * dpr));
+      if (leftPrompt) {
+        bodyText(g, leftPrompt, lx, footTextY, footPx, '#bcb2a0', 'left', '#06070b');
+      }
+      if (statusStr) {
+        let spx = footPx;
+        const maxStatW = leftPrompt ? (rxMax - lx) * 0.62 : (rxMax - lx) * 0.94;
+        while (spx > Math.round(9.5 * dpr) && bodyW(statusStr, spx) > maxStatW) spx--;
+        bodyText(g, statusStr, rxMax, footTextY, spx, '#dfd4be', 'right', '#06070b');
+      }
+    });
+
+    this.mainPlane.place(W * 0.5, H * 0.5, ent * this.fade, 6);
+  }
+
+  private renderUnifiedSettings() {
+    const L = this.host.L, W = L.w, H = L.h;
+    const kk = uiFitScale(W, H, 0.56, 2.8);
+    const safe = uiSafeInsets(W, H);
+    const ent = Math.min(1, this.pageT / 0.20);
+
+    // 1. Top Console Bar (`[Esc] 返回 | 系统设置   常规设置 · 键位映射`)
+    const tabs = [
+      { id: 'set', label: '常规设置' },
+      { id: 'keys', label: '键位映射' },
+    ];
+    const topRes = this.tabPlates.setConsoleTopBar('pause.topBar', {
+      title: '系统设置',
+      backHot: !!this.backHot,
+      tabs,
+      activeTab: this.page === 'keys' ? 1 : 0,
+      wallet: this.fromTitle ? undefined : this.host.wallet?.(),
+      visible: true,
+    });
+    this.topBackRect = topRes.backRect;
+    this.tabRects = topRes.tabRects;
+
+    // 2. Bottom Console Footer
+    const footStr = PAD.device === 'touch'
+      ? ''
+      : PAD.device === 'pad'
+        ? (this.page === 'keys'
+          ? `十字键 选择 | ${padName(0)} 改键 | LB / RB 切换页签 | ${padName(1)} 返回`
+          : `十字键 选择 | ◄ ► / ${padName(0)} 切换 | LB / RB 切换页签 | ${padName(1)} 返回`)
+        : (this.page === 'keys'
+          ? '↑↓ 选择 | Enter 改键 | Q / E 切换页签 | Esc 返回'
+          : '↑↓ 选择 | ← → / Enter 切换 | Q / E 切换页签 | Esc 返回');
+    if (footStr) {
+      const footY = H - Math.max(safe.compact ? 17 : 28 * kk, safe.bottom * 0.5 + 15);
+      this.footerRects = this.tabPlates.setFooter('pause.footer', footStr, safe.left + (W - safe.left - safe.right) * 0.5, footY, true);
+    } else {
+      this.footerRects = [];
+      this.tabPlates.hide('pause.footer');
+    }
+
+    const topBarH = Math.max(Math.round(H * 0.082), safe.capsuleBottom + 8, safe.top + 34);
+    const botBarH = footStr ? Math.round(H * (safe.compact ? 0.074 : 0.086)) + safe.bottom * 0.45 : Math.max(12, safe.bottom + 10);
+    const yTop = topBarH + Math.round(14 * kk);
+    const yBot = H - botBarH - Math.round(12 * kk);
+    const bandH = Math.max(160, yBot - yTop);
+
+    const xMin = Math.max(36 * kk, safe.left + 16);
+    const xMax = W - Math.max(36 * kk, safe.right + 16);
+    const bandW = Math.max(320, xMax - xMin);
+    const leftW = Math.round(bandW * 0.555);
+    const rightW = Math.round(bandW * 0.410);
+    const rightX = xMax - rightW;
+
+    const maxVis = this.maxVisibleSetRows();
+    if (this.sel < this.setScroll) this.setScroll = this.sel;
+    else if (this.sel >= this.setScroll + maxVis) this.setScroll = this.sel - maxVis + 1;
+    this.setScroll = Math.max(0, Math.min(Math.max(0, this.rows.length - maxVis), this.setScroll));
+    const visRows = this.rows.slice(this.setScroll, this.setScroll + maxVis);
+
+    const gapY = Math.round(6 * kk);
+    const rowH = Math.max(30, Math.min(Math.round(52 * kk), Math.floor((bandH - Math.max(0, visRows.length - 1) * gapY) / Math.max(1, visRows.length))));
+    const totalListH = visRows.length * rowH + Math.max(0, visRows.length - 1) * gapY;
+    const listStartY = yTop + Math.max(0, Math.round((bandH - totalListH) * 0.36));
+
+    const nextRects: HitRowRect[] = [];
+    visRows.forEach((_, idx) => {
+      const realIdx = this.setScroll + idx;
+      nextRects.push({
+        i: realIdx,
+        x: xMin,
+        y: listStartY + idx * (rowH + gapY),
+        w: leftW,
+        h: rowH,
+      });
+    });
+    this.rowRects = nextRects;
+
+    const blink = this.wait ? Math.floor(this.t * 3) % 2 : 0;
+    const rowSig = this.rows.map((r, idx) => {
+      if (r.act) {
+        return `${r.act}:${BIND.key[r.act][0]}:${BIND.pad[r.act][0]}:${this.wait?.i === idx ? 'W' + blink : ''}`;
+      }
+      return t(r.label());
+    }).join('|');
+
+    const pKey = `pset4|${W}x${H}|${this.page}|${this.sel}|${this.setScroll}|${PAD.device}|${PAD.family}|${rowSig}|${safe.left},${safe.right},${safe.top},${safe.bottom},${safe.capsuleBottom}`;
+
+    this.setPlane.set(pKey, W, H, (g, _cw, _ch, dpr) => {
+      const b = Math.max(1, Math.round(dpr));
+      // 1. Left Column: Matte Obsidian-Ink Stepper / Toggle / Keybind Rows
+      visRows.forEach((r, idx) => {
+        const realIdx = this.setScroll + idx;
+        const rc = nextRects[idx];
+        const sel = realIdx === this.sel;
+        const rx = Math.round(rc.x * dpr);
+        const ry = Math.round(rc.y * dpr);
+        const rw = Math.round(rc.w * dpr);
+        const rh = Math.round(rc.h * dpr);
+        const midY = Math.round(ry + rh * 0.5);
+
+        if (sel) {
+          g.fillStyle = 'rgba(54, 39, 21, 0.90)';
+          g.fillRect(rx, ry, rw, rh);
+          const barW = Math.max(3, Math.round(4.5 * kk * dpr));
+          g.fillStyle = '#f4ce6e';
+          g.fillRect(rx, ry, barW, rh);
+          g.fillStyle = '#c89e52';
+          g.fillRect(rx + barW, ry, rw - barW, b);
+          g.fillRect(rx + barW, ry + rh - b, rw - barW, b);
+          g.fillRect(rx + rw - b, ry, b, rh);
+        } else {
+          g.fillStyle = 'rgba(10, 11, 16, 0.78)';
+          g.fillRect(rx, ry, rw, rh);
+          g.fillStyle = 'rgba(116, 94, 66, 0.48)';
+          g.fillRect(rx, ry + rh - b, rw, b);
+        }
+
+        const padX = Math.round(18 * kk * dpr);
+        const fpx = Math.max(Math.round(12 * dpr), Math.round(20 * kk * dpr));
+
+        if (r.act) {
+          const waiting = this.wait?.i === realIdx;
+          const a = r.act;
+          const titleTxt = t(r.label());
+          let lpx = fpx;
+          while (lpx > Math.round(10 * dpr) && bodyW(titleTxt, lpx) > rw * 0.52) lpx--;
+          bodyText(g, titleTxt, rx + padX, Math.round(midY - lpx * 0.56), lpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
+
+          if (waiting) {
+            const wTxt = t('请按键…');
+            bodyText(g, wTxt, rx + rw - padX, Math.round(midY - fpx * 0.56), fpx, blink ? '#ffe89c' : '#f4b860', 'right', '#06070b');
+          } else {
+            // Draw crisp keyboard keycap + gamepad button glyph side-by-side
+            const kkCode = BIND.key[a][0];
+            const pb = BIND.pad[a][0];
+            const gs = Math.max(1, Math.round((rh * 0.44) / GLYPH_H));
+            const gw = glyphArt(pb).w * gs;
+            const gx = rx + rw - padX - gw;
+            g.imageSmoothingEnabled = false;
+            paintGlyph(g, pb, Math.round(gx), Math.round(midY - (GLYPH_H * gs) / 2), gs);
+            const ks = Math.max(1, Math.round((rh * 0.40) / KEYCAP_H));
+            const kName = keyName(kkCode);
+            const kwEst = Math.max(KEYCAP_H * ks, (pixW(t(kName)) + 8) * ks);
+            paintKeyCap(g, kName, Math.round(gx - Math.round(12 * kk * dpr) - kwEst), Math.round(midY - (KEYCAP_H * ks) / 2), ks);
+            g.imageSmoothingEnabled = true;
+          }
+          return;
+        }
+
+        const full = t(r.label());
+        const colonIdx = full.search(/[：:]/);
+        if (colonIdx > 0) {
+          const leftLbl = full.slice(0, colonIdx).trim();
+          const rightVal = full.slice(colonIdx + 1).trim();
+          let lpx = fpx;
+          while (lpx > Math.round(10 * dpr) && bodyW(leftLbl, lpx) > rw * 0.48) lpx--;
+          bodyText(g, leftLbl, rx + padX, Math.round(midY - lpx * 0.56), lpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
+
+          const isOn = /^(开|开启|On|Enabled)$/i.test(rightVal);
+          const isOff = /^(关|关闭|Off|Disabled)$/i.test(rightVal);
+          if (isOn || isOff) {
+            // Console binary pill switch: `[ ● 开 ]  关` or `开  [ ● 关 ]`
+            const onWord = language === 'en' ? 'ON' : '开';
+            const offWord = language === 'en' ? 'OFF' : '关';
+            const swPx = Math.max(Math.round(11 * dpr), Math.round(17.5 * kk * dpr));
+            const pillW = Math.round(Math.max(bodyW(onWord, swPx), bodyW(offWord, swPx)) + 26 * kk * dpr);
+            const pillH = Math.round(rh * 0.60);
+            const totalSwW = pillW * 2 + Math.round(8 * kk * dpr);
+            const sx0 = rx + rw - padX - totalSwW;
+            const sy0 = Math.round(midY - pillH * 0.5);
+            [true, false].forEach((slotOn, sIdx) => {
+              const active = slotOn === isOn;
+              const px0 = sx0 + sIdx * (pillW + Math.round(8 * kk * dpr));
+              if (active) {
+                g.fillStyle = slotOn ? 'rgba(42, 74, 54, 0.90)' : 'rgba(48, 38, 34, 0.90)';
+                g.fillRect(px0, sy0, pillW, pillH);
+                g.strokeStyle = slotOn ? '#86e2a8' : '#c8a26a';
+                g.lineWidth = Math.max(1, dpr);
+                g.strokeRect(px0, sy0, pillW, pillH);
+              }
+              const word = slotOn ? onWord : offWord;
+              const col = active ? (slotOn ? '#dcffe8' : '#f6ead4') : '#888078';
+              bodyText(g, active ? `● ${word}` : word, px0 + pillW * 0.5, Math.round(midY - swPx * 0.54), swPx, col, 'center', '#06070b');
+            });
+          } else {
+            // Console stepper: `◄  选项  ►`
+            let vpx = Math.max(Math.round(11 * dpr), Math.round(18.5 * kk * dpr));
+            const stepStr = `◄   ${rightVal}   ►`;
+            while (vpx > Math.round(9.5 * dpr) && bodyW(stepStr, vpx) > rw * 0.46) vpx--;
+            bodyText(g, stepStr, rx + rw - padX, Math.round(midY - vpx * 0.54), vpx, sel ? '#ffe294' : '#d6c8ae', 'right', '#06070b');
+          }
+        } else {
+          bodyText(g, full, rx + padX, Math.round(midY - fpx * 0.56), fpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
+          const actTag = r.id === 'reset' ? `[ ${t('重置')} ]` : `[ ${t('触发')} ]`;
+          const apx = Math.max(Math.round(10.5 * dpr), Math.round(16.5 * kk * dpr));
+          bodyText(g, actTag, rx + rw - padX, Math.round(midY - apx * 0.54), apx, sel ? '#ffe294' : '#b8ae9c', 'right', '#06070b');
+        }
+      });
+
+      if (this.rows.length > maxVis) {
+        const indPx = Math.max(Math.round(10 * dpr), Math.round(13.5 * kk * dpr));
+        const indTxt = `${this.sel + 1} / ${this.rows.length}  ↕`;
+        bodyText(g, indTxt, Math.round((xMin + leftW * 0.5) * dpr), Math.round((listStartY + totalListH + 6 * kk) * dpr), indPx, '#a89e8c', 'center', '#06070b');
+      }
+
+      // 2. Right Column: Matte Obsidian Description + Device Control Quick-Sheet
+      const bx = Math.round(rightX * dpr);
+      const by = Math.round(listStartY * dpr);
+      const bw = Math.round(rightW * dpr);
+      const bh = Math.max(Math.round(totalListH * dpr), Math.round(bandH * 0.78 * dpr));
+      g.fillStyle = 'rgba(9, 10, 15, 0.86)';
+      g.fillRect(bx, by, bw, bh);
+      g.strokeStyle = 'rgba(182, 146, 88, 0.58)';
+      g.lineWidth = Math.max(1, dpr);
+      g.strokeRect(bx, by, bw, bh);
+
+      // Subtle corner ticks
+      const ct = Math.round(10 * kk * dpr);
+      g.fillStyle = '#e8c274';
+      for (const [cx, cy, sx, sy] of [[bx, by, 1, 1], [bx + bw, by, -1, 1], [bx, by + bh, 1, -1], [bx + bw, by + bh, -1, -1]]) {
+        g.fillRect(sx > 0 ? cx : cx - ct, sy > 0 ? cy : cy - b, ct, b * 2);
+        g.fillRect(sx > 0 ? cx : cx - b * 2, sy > 0 ? cy : cy - ct, b * 2, ct);
+      }
+
+      const inPad = Math.round(22 * kk * dpr);
+      const maxTxtW = bw - inPad * 2;
+      let cy = by + Math.round(20 * kk * dpr);
+
+      const curRow = this.rows[this.sel];
+      let infoTitle = '系统说明';
+      let infoLines: string[] = [];
+      if (curRow?.act) {
+        infoTitle = ACTION_FULL_TITLE[curRow.act] ?? ACTION_WORD[curRow.act];
+        infoLines = ACTION_HELP[curRow.act] ?? [];
+      } else if (curRow?.id === 'reset') {
+        infoTitle = '恢复默认键位';
+        infoLines = ['将斩击、冲刺、跳跃与飞镖的键盘及手柄映射一键还原为出厂默认配置。'];
+      } else if (curRow) {
+        const raw = curRow.label();
+        const cIdx = raw.search(/[：:]/);
+        const help = settingHelpOf(cIdx > 0 ? raw.slice(0, cIdx) : raw);
+        infoTitle = help.title;
+        infoLines = help.lines;
+      }
+
+      const hPx = Math.max(Math.round(13 * dpr), Math.round(21 * kk * dpr));
+      let fitHPx = hPx;
+      while (fitHPx > Math.round(11 * dpr) && bodyW(t(infoTitle), fitHPx) > maxTxtW) fitHPx--;
+      bodyText(g, t(infoTitle), bx + inPad, cy, fitHPx, '#f6dfb0', 'left', '#06070b');
+      cy += Math.round(fitHPx * 1.48);
+
+      g.fillStyle = 'rgba(168, 134, 82, 0.36)';
+      g.fillRect(bx + inPad, cy, maxTxtW, b);
+      cy += Math.round(12 * kk * dpr);
+
+      const pPx = Math.max(Math.round(10.5 * dpr), Math.round(15.5 * kk * dpr));
+      const wrapDraw = (para: string, col: string) => {
+        const loc = t(para);
+        const chars = language === 'en' ? loc.split(' ') : [...loc];
+        let line = '';
+        for (const token of chars) {
+          const cand = line ? (language === 'en' ? `${line} ${token}` : line + token) : token;
+          if (bodyW(cand, pPx) > maxTxtW && line) {
+            if (cy + pPx * 1.3 < by + bh * 0.58) {
+              bodyText(g, line, bx + inPad, cy, pPx, col, 'left', '#06070b');
+              cy += Math.round(pPx * 1.38);
+            }
+            line = token;
+          } else {
+            line = cand;
+          }
+        }
+        if (line && cy + pPx * 1.3 < by + bh * 0.60) {
+          bodyText(g, line, bx + inPad, cy, pPx, col, 'left', '#06070b');
+          cy += Math.round(pPx * 1.48);
+        }
+      };
+      for (const ln of infoLines) wrapDraw(ln, '#d8cfc0');
+
+      // Device-adaptive Quick Control Reference at lower half of right card (strictly separated by device!)
+      const refTop = Math.max(cy + Math.round(8 * kk * dpr), by + Math.round(bh * 0.58));
+      if (refTop + Math.round(58 * kk * dpr) < by + bh - Math.round(12 * kk * dpr)) {
+        g.fillStyle = 'rgba(168, 134, 82, 0.32)';
+        g.fillRect(bx + inPad, refTop, maxTxtW, b);
+        const secPx = Math.max(Math.round(11 * dpr), Math.round(16 * kk * dpr));
+        const refHeader = PAD.device === 'touch' ? '触屏操控速览' : PAD.device === 'pad' ? '手柄键位速览' : '键盘键位速览';
+        bodyText(g, t(refHeader), bx + inPad, refTop + Math.round(10 * kk * dpr), secPx, '#e6c47a', 'left', '#06070b');
+        let ry2 = refTop + Math.round(10 * kk * dpr + secPx * 1.45);
+        const itemPx = Math.max(Math.round(10 * dpr), Math.round(14.5 * kk * dpr));
+        const summaryRows = PAD.device === 'touch'
+          ? [
+              ['左半屏摇杆', '移动与转向'],
+              ['右下主钮「斩」', '点按连斩 · 长按藏锋'],
+              ['拇指弧三钮', '疾冲 · 腾跃 · 柳叶镖'],
+            ]
+          : PAD.device === 'pad'
+            ? [
+                ['左摇杆 / 十字键', '移动'],
+                [`${padName(BIND.pad.attack[0])} / ${padName(BIND.pad.dash[0])}`, '斩击藏锋 · 冲刺'],
+                [`${padName(BIND.pad.jump[0])} / ${padName(BIND.pad.special[0])}`, '腾跃 · 柳叶镖'],
+              ]
+            : [
+                ['WASD / 方向键', '移动'],
+                [`${keyName(BIND.key.attack[0])} / ${keyName(BIND.key.dash[0])}`, '斩击藏锋 · 冲刺'],
+                [`${keyName(BIND.key.jump[0])} / ${keyName(BIND.key.special[0])}`, '腾跃 · 柳叶镖'],
+              ];
+        for (const [kCol, vCol] of summaryRows) {
+          if (ry2 + itemPx > by + bh - Math.round(10 * kk * dpr)) break;
+          bodyText(g, t(kCol), bx + inPad, ry2, itemPx, '#f4ecdc', 'left', '#06070b');
+          bodyText(g, t(vCol), bx + bw - inPad, ry2, itemPx, '#bdb3a2', 'right', '#06070b');
+          ry2 += Math.round(itemPx * 1.42);
+        }
+      }
+    });
+
+    this.setPlane.place(W * 0.5, H * 0.5, ent * this.fade, 6);
+  }
+
   private update(rdt: number) {
     const L = this.host.L;
-    this.fade += ((this.on ? 1 : 0) - this.fade) * Math.min(1, rdt * 10);
+    this.fade += ((this.on ? 1 : 0) - this.fade) * Math.min(1, rdt * 12);
     if (!this.on) {
-      for (const s of this.slabs) { s.inK = Math.max(0, s.inK - rdt * 5); s.update(rdt, this.t, false, s.inK > 0.01); }
-      if (this.fade < 0.02 && this.slabs.length) { for (const s of this.slabs) s.dispose(); this.slabs = []; }
-      this.head.place(0, 0, 0); this.foot.place(0, 0, 0); this.marker.visible = false;
-      this.stage.hide(); this.setOverviewSlotsVisible(false); this.setRelicEmblemVisible(false);
-      this.tabPlates.hidePrefix('pause.'); this.tabRects = []; this.topBackRect = null; this.footerRects = [];
-      this.backK = Math.max(0, this.backK - rdt * 6); this.backBtn.visible = this.backK > 0.02; if (this.backBtn.visible) this.backBtn.setOpacity(this.backK);
-      L.text.hide('pause.back'); return;
+      this.mainPlane.hide();
+      this.setPlane.hide();
+      this.stage.hide();
+      this.setOverviewSlotsVisible(false);
+      this.setRelicEmblemVisible(false);
+      this.tabPlates.hidePrefix('pause.');
+      this.tabRects = [];
+      this.topBackRect = null;
+      this.footerRects = [];
+      this.rowRects = [];
+      return;
     }
-    this.t += rdt; this.openT += rdt; this.pageT += rdt;
+
+    this.t += rdt;
+    this.openT += rdt;
+    this.pageT += rdt;
+
     if (this.wait) {
-      const w = this.wait; w.t -= rdt;
+      const w = this.wait;
+      w.t -= rdt;
       const p = activePad(), now = p ? p.buttons.map(b => !!b.pressed) : [];
-      const hit = now.findIndex((v, i) => v && !w.prev[i]); w.prev = now;
+      const hit = now.findIndex((v, i) => v && !w.prev[i]);
+      w.prev = now;
       if (hit === 9) { this.wait = null; cue('deselect', 0.4); padNav.sync(); }
       else if (hit >= 0) { PAD.device = 'pad'; this.bind('pad', hit); }
       else if (w.t <= 0) { this.wait = null; cue('deselect', 0.3); }
@@ -641,21 +1463,59 @@ export class PauseMenu {
     } else {
       const n: Nav = padNav.poll(rdt);
       if (this.openT > 0.12) {
-        if (n.up) this.moveSel(-1); else if (n.down) this.moveSel(1);
+        if (n.up) this.moveSel(-1);
+        else if (n.down) this.moveSel(1);
         else if (this.inBuild && this.host.buildTabs && (n.left || n.right || n.lb || n.rb)) this.stepHeroTab(n.left || n.lb ? -1 : 1);
-        else if (n.right && this.page === 'set') this.ok();
+        else if (this.inSettings && (n.lb || n.rb)) this.switchSettingsTab(this.page === 'set');
+        else if ((n.left || n.right) && this.page === 'set') this.ok();
         if (n.ok) { if (this.inBuild) this.listOk(); else this.ok(); }
         else if (n.back || (this.inBuild && n.select)) this.back();
         else if (n.start) { this.host.stopPreview?.(); this.close(); }
       }
     }
     if (!this.on) return;
-    this.layout();
 
     if (this.inBuild) {
+      this.mainPlane.hide();
+      this.setPlane.hide();
+      const W = L.w, H = L.h;
+      const kk = uiFitScale(W, H, 0.56, 2.8);
+      const safe = uiSafeInsets(W, H);
+      if (!this.previewing) {
+        const bc = this.host.boonCount?.();
+        const boonTabLbl = bc && bc.count > 0 ? msg`秘传 ${bc.count}/${bc.cap}` : '秘传';
+        const tabs = [
+          { id: 'overview', label: '总览' },
+          { id: 'weapon', label: '刀法' },
+          { id: 'boons', label: boonTabLbl },
+        ];
+        const topRes = this.tabPlates.setConsoleTopBar('pause.topBar', {
+          title: UI_WORDS.build,
+          backHot: !!this.backHot,
+          tabs,
+          activeTab: this.heroTab,
+          wallet: this.host.wallet?.(),
+          visible: true,
+        });
+        this.topBackRect = topRes.backRect;
+        this.tabRects = topRes.tabRects;
+        const footTxt = uiConsoleFooter(this.heroTab === 0 ? 'heroOverview' : this.heroTab === 2 ? 'heroBoons' : 'heroMoves');
+        if (footTxt) {
+          const footY = H - Math.max(safe.compact ? 17 : 28 * kk, safe.bottom * 0.5 + 15);
+          this.footerRects = this.tabPlates.setFooter('pause.footer', footTxt, safe.left + (W - safe.left - safe.right) * 0.5, footY, true);
+        } else {
+          this.footerRects = [];
+          this.tabPlates.hide('pause.footer');
+        }
+      } else {
+        this.tabPlates.hidePrefix('pause.');
+        this.tabRects = [];
+        this.topBackRect = null;
+        this.footerRects = [];
+      }
+
       const want = !this.previewing ? 1 : 0;
       this.listRel += (want - this.listRel) * Math.min(1, rdt * 12);
-      const W = L.w, H = L.h;
       const mc = this.host.miniContext?.();
       if (mc) this.stage.setContext(mc.def, mc.weaponId, mc.weaponLv);
       const isOverview = this.heroTab === 0 && !!this.host.heroStats;
@@ -672,11 +1532,9 @@ export class PauseMenu {
         this.syncOverviewSlotModels(hs, mc);
       } else {
         this.setOverviewSlotsVisible(false);
-        const safe = uiSafeInsets(W, H);
         const hasSafe = safe.compact || safe.left > 0 || safe.right > 0 || safe.topRight > 0;
         let selEntry: SkillEntry | null = null;
         if (!hasSafe) {
-          // Exact v3_04 coordinates: Left 1-line index at x=38..406 (cx=222, w=368), y=80..640; Right Dojo/Inspector at x=448..1242 (cx=845, w=794), y=78..636 (cy=357, h=558)
           this.list.layout(W * 0.1734, H * 0.1111, H * 0.8889, W * 0.2875, true);
           this.list.update(rdt, this.listRel);
           selEntry = this.list.entry;
@@ -710,158 +1568,23 @@ export class PauseMenu {
         if (this.heroTab === 2) this.syncRelicEmblem3D(selEntry);
         else this.setRelicEmblemVisible(false);
       }
-    } else {
-      this.stage.hide();
-      this.setOverviewSlotsVisible(false);
-      this.setRelicEmblemVisible(false);
-    }
-
-    this.slabs.forEach((s, i) => {
-      s.inK = Math.min(1, Math.max(s.inK, (this.pageT - s.delay) / 0.28));
-      this.paintRow(i);
-      s.update(rdt, this.t, i === this.sel, true);
-    });
-
-    const wantBackShield = this.page !== 'main' && this.page !== 'build' ? 1 : 0;
-    this.backK += (wantBackShield - this.backK) * Math.min(1, rdt * 10);
-    this.backBtn.visible = this.backK > 0.02;
-    if (this.backBtn.visible) {
-      const p = this.backAt, press = this.downBack ? 0.88 : 1, hot = this.backHot;
-      const bz = 0.6 + hot * 0.2;
-      L.at(p.x, p.y, bz, this.backBtn.position); this.backBtn.scale.setScalar(L.px(p.r * 2, bz) * press * (1 + 0.07 * hot) * (0.6 + 0.4 * this.backK));
-      this.backBtn.rotation.set(0, 0.12 + Math.sin(this.t * 0.7) * 0.03, Math.sin(this.t * 1.3) * 0.02);
-      this.backBtn.setOpacity(this.backK); this.backBtn.setRim(hot ? 0xffe498 : 0x9aa4b4, hot ? 0.65 : 0.25);
-      const dprB = L.dpr || 1, kkB = uiScale(L.w, L.h, 0.8, 2.8);
-      const pkB = Math.max(1, Math.round(18 * kkB * dprB / PIX_H));
-      const backLbl = PAD.device === 'key' ? '返回 Esc' : PAD.device === 'pad' ? msg`返回 ${padName(1)}` : '返回';
-      L.text.set('pause.back', { text: backLbl, x: p.x + p.r + 8 * kkB, y: p.y, pix: pkB, color: hot ? '#fff8d4' : '#f2e8d2', outline: '#140c0a', align: 'left', visible: this.backK > 0.35 });
-    } else {
-      L.text.hide('pause.back');
-    }
-
-    const s = this.slabs[this.sel];
-    this.markerK += ((s && s.inK > 0.9 ? 1 : 0) - this.markerK) * Math.min(1, rdt * 10);
-    this.marker.visible = this.markerK > 0.02;
-    if (s) {
-      L.at(s.x + s.selK * s.w * 0.04 - (s.w / 2 + s.h * 1.05 + Math.sin(this.t * 3.2) * 3), s.y, 6, this.marker.position);
-      this.marker.scale.setScalar(L.px(s.h * 0.95) * this.markerK); this.marker.rotation.set(0, 0, Math.sin(this.t * 1.7) * 0.06);
-    }
-  }
-
-  private lay = { cx: 0, w: 0, h: 0, top: 0, S: 1, hS: 1, gap: 0 };
-  private layout() {
-    const L = this.host.L, W = L.w, H = L.h, n = this.rows.length, k = L.dpr || 1;
-    const kk = uiFitScale(W, H, 0.56, 2.8);
-    const safe = uiSafeInsets(W, H);
-
-    // Console Top Bar + Footer on 刀客 (`page === 'build'`)
-    if (this.page === 'build') {
-      this.head.place(0, 0, 0);
-      this.foot.place(0, 0, 0);
-      if (!this.previewing) {
-        const bc = this.host.boonCount?.();
-        const boonTabLbl = bc && bc.count > 0 ? msg`秘传 ${bc.count}/${bc.cap}` : '秘传';
-        const tabs = [
-          { id: 'overview', label: '总览' },
-          { id: 'weapon', label: '刀法' },
-          { id: 'boons', label: boonTabLbl },
-        ];
-        const topRes = this.tabPlates.setConsoleTopBar('pause.topBar', {
-          title: UI_WORDS.build,
-          backHot: !!this.backHot,
-          tabs,
-          activeTab: this.heroTab,
-          wallet: this.host.wallet?.(),
-          visible: true,
-        });
-        this.topBackRect = topRes.backRect;
-        this.tabRects = topRes.tabRects;
-        const footTxt = uiConsoleFooter(this.heroTab === 0 ? 'heroOverview' : this.heroTab === 2 ? 'heroBoons' : 'heroMoves');
-        if (footTxt) {
-          const footY = H - Math.max(safe.compact ? 17 : 28 * kk, safe.bottom * 0.5 + 15);
-          this.footerRects = this.tabPlates.setFooter('pause.footer', footTxt, safe.left + (W - safe.left - safe.right) * 0.5, footY, true);
-        } else {
-          this.footerRects = [];
-          this.tabPlates.hide('pause.footer');
-        }
-      } else {
-        this.tabPlates.hidePrefix('pause.');
-        this.tabRects = []; this.topBackRect = null; this.footerRects = [];
-      }
       return;
     }
 
-    this.tabPlates.hidePrefix('pause.');
-    this.tabRects = []; this.topBackRect = null; this.footerRects = [];
+    this.stage.hide();
+    this.setOverviewSlotsVisible(false);
+    this.setRelicEmblemVisible(false);
 
-    const wide = this.page === 'keys' || this.page === 'set';
-    const w = wide ? Math.max(240 * kk, Math.min(480 * kk, W * 0.36)) : Math.max(156 * kk, Math.min(290 * kk, W * 0.22));
-    const headH = Math.max(24 * kk, Math.min(56 * kk, H * 0.075)), footH = Math.max(16 * kk, Math.min(30 * kk, H * 0.04));
-    const avail = (H - safe.top - safe.bottom) * 0.86 - headH * 1.4 - footH * 1.6;
-    const h = Math.max((language === 'en' || this.page === 'set' ? 20 : 24) * kk, Math.min((wide ? 50 : 56) * kk, avail / (Math.max(1, n) * 1.32 - 0.32))), gap = h * 0.32;
-    const total = n * h + Math.max(0, n - 1) * gap;
-    const top = Math.max(safe.top + headH * 1.45 + H * 0.04, (H - total) / 2 + headH * 0.4);
-    const cx = Math.max(safe.left + w / 2 + h * 1.6 + 20 * kk, W * 0.27);
-    const S = Math.max(1, Math.round(h * 0.45 * k / PIX_H)), hS = Math.max(1, Math.round(headH * 0.82 * k / PIX_H));
-    Object.assign(this.lay, { cx, w, h, top, S, hS, gap });
-    this.slabs.forEach((s, i) => { s.size(w, h); s.x = cx; s.y = top + h / 2 + i * (h + gap); });
-
-    const name = { main: '暂歇', keys: '键位', set: '设置', ask: '回据点？', askTitle: '存盘回主画面？', build: UI_WORDS.build, owned: UI_WORDS.build, skills: UI_WORDS.build }[this.page];
-    const note = this.page === 'ask' ? '视同战死：途中所获尽失，残铁与药引照带回' : this.page === 'askTitle' ? '保留本局关卡与强化进度，下次点「继续游戏」接着打' : this.page === 'keys' ? this.keysNote() : '';
-    const nS = Math.max(1, Math.round(hS * 0.45)), hw = Math.max(textW(name, hS), textW(note, nS) + 8 * kk) / k + 8 * kk, hh = (PIX_H * hS + (note ? PIX_H * nS + 6 * k * kk : 0)) / k + 6 * kk;
-    this.head.set(language + name + note + kk.toFixed(2), hw, hh, g => { text(g, name, 4 * k * kk, 3 * k * kk, hS, TXT.sel); if (note) text(g, note, 4 * k * kk, 3 * k * kk + PIX_H * hS + 6 * k * kk, nS, TXT.dim); });
-    const ent = Math.min(1, this.pageT / 0.25), br = Math.max(22 * kk, Math.min(32 * kk, headH * 0.60)), withBack = this.page !== 'main';
-    const leftEdge = cx - w / 2;
-    const headY = top - hh / 2 - h * 0.45;
-    const nx = leftEdge + (withBack ? br * 2 + 108 * kk : 0);
-    this.head.place(nx + hw / 2, headY, ent * ent);
-    this.backAt = { x: leftEdge + br, y: headY, r: br };
-
-    const fS = Math.max(1, Math.round(footH * 0.52 * k / PIX_H)), parts = this.prompts();
-    if (parts.length) {
-      const gs = fS * 2, ks = fS, gw = (i: number) => glyphArt(i).w * gs;
-      const width = parts.reduce((a, p) => a + (p.pad != null ? gw(p.pad) + 5 * k * kk : keyCapWidth(p.key ?? '') * ks + 6 * k * kk) + textW(p.word, fS) + 14 * k * kk, 0) / k;
-      const fh = Math.max(PIX_H * fS, GLYPH_H * gs, KEYCAP_H * ks) / k + 4 * kk, keyStr = parts.map(p => `${p.pad ?? p.key}${p.word}`).join() + PAD.device + PAD.family + language + kk.toFixed(2);
-      this.foot.set(keyStr, width, fh, g => {
-        let x = 0; const mid = fh * k / 2;
-        for (const p of parts) {
-          if (p.pad != null) { paintGlyph(g, p.pad, x, Math.round(mid - GLYPH_H * gs / 2), gs); x += gw(p.pad) + 5 * k * kk; }
-          else { const kw = paintKeyCap(g, p.key!, Math.round(x), Math.round(mid - KEYCAP_H * ks / 2), ks); x += kw.w + 6 * k * kk; }
-          x += text(g, p.word, x, Math.round(mid - PIX_H * fS / 2), fS, TXT.on) + 14 * k * kk;
-        }
-      });
-      const last = this.slabs[this.slabs.length - 1], fy = last ? last.y + h / 2 + footH * 1.1 : H * 0.9;
-      this.foot.place(cx - w / 2 + width / 2, Math.min(H - fh, fy), ent);
-    } else this.foot.place(0, 0, 0);
-  }
-
-  private keysNote() { return PAD.device === 'pad' ? msg`选中后按下新键 · ${pauseName()} 取消` : PAD.device === 'key' ? '选中后按下新键 · Esc 取消' : ''; }
-  private prompts(): Array<{ pad?: number; key?: string; word: string }> {
-    const okWord = this.wait ? '' : this.page === 'keys' && this.rows[this.sel]?.id === 'act' ? '改键' : this.page === 'set' && this.rows[this.sel]?.run ? '切换' : '确认';
-    if (this.wait || this.inBuild) return [];
-    if (PAD.device === 'pad') return [{ pad: 0, word: okWord }, { pad: 1, word: '返回' }];
-    if (PAD.device === 'key') return [{ key: '回车', word: okWord }, { key: 'Esc', word: '返回' }];
-    return [];
-  }
-
-  private paintRow(i: number) {
-    const s = this.slabs[i], r = this.rows[i], sel = i === this.sel, S = this.lay.S, col = sel ? TXT.sel : TXT.on;
-    if (r.act) {
-      const waiting = this.wait?.i === i, a = r.act, kk = BIND.key[a][0], pb = BIND.pad[a][0], blink = waiting ? Math.floor(this.t * 3) % 2 : 0;
-      s.paint(`${language}|${a}|${kk}|${pb}|${PAD.family}|${sel}|${waiting}|${blink}`, (g, cw, ch) => {
-        const ty = Math.round((ch - PIX_H * S) / 2), pad = ch * 0.3;
-        text(g, ACTION_WORD[a], pad, ty, S, col);
-        if (waiting) { text(g, '请按键…', cw * 0.72, ty, S, blink ? TXT.wait : TXT.sel, 'c'); return; }
-        text(g, keyName(kk), cw * 0.56, ty, S, col, 'c');
-        const gs = Math.max(1, Math.round(ch * 0.6 / GLYPH_H)), gw = glyphArt(pb).w * gs;
-        paintGlyph(g, pb, Math.round(cw * 0.84 - gw / 2), Math.round((ch - GLYPH_H * gs) / 2), gs);
-      });
-      return;
+    if (this.inSettings) {
+      this.mainPlane.hide();
+      this.renderUnifiedSettings();
+    } else {
+      this.setPlane.hide();
+      this.tabPlates.hidePrefix('pause.');
+      this.tabRects = [];
+      this.topBackRect = null;
+      this.footerRects = [];
+      this.renderMainPause();
     }
-    const label = t(r.label());
-    s.paint(`${label}|${sel}`, (g, cw, ch) => {
-      let SS = S; while (SS > 1 && textW(label, SS) > cw * 0.92) SS--;
-      text(g, label, cw / 2, Math.round((ch - PIX_H * SS) / 2), SS, col, 'c');
-    });
   }
 }

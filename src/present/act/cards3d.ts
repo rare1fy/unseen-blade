@@ -15,7 +15,7 @@ import {
 } from './cardBoard';
 import { UiPlatePool, type DetailSpec, type WorkbenchSpec, type GraspBarSpec, type TabRect } from './uiPlate';
 import type { WeaponId } from './weapons';
-import { bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
+import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { language, msg, t as localize } from './i18n';
 import { fillVals } from './cards';
 import { itemModel, itemForCard } from './itemModels';
@@ -46,6 +46,8 @@ export type CardBoon = Boon & {
 
 export interface CardOpenOpts {
   leave?: boolean;
+  consoleTopBar?: boolean;
+  subBar?: { label: string; desc: string; onTrigger: () => void };
   layout?: 'auto' | 'grid2' | 'keepsake' | 'weapons' | 'workbench' | 'shop' | 'arcana' | 'lantern';
   instant?: boolean;
   initialFocus?: number;
@@ -185,6 +187,12 @@ export class CardPick3D {
   private oilTrackOpt: CardOpenOpts['oilTrack'] | null = null;
   private oilBtnRect: { x: number; y: number; w: number; h: number } | null = null;
   private oilBtnHot = false;
+  private subBarOpt: CardOpenOpts['subBar'] | null = null;
+  private subBarRect: { x: number; y: number; w: number; h: number } | null = null;
+  private subBarHot = false;
+  private subBarMesh: THREE.Mesh | null = null;
+  private subBarTex: THREE.CanvasTexture | null = null;
+  private subBarKey = '';
   private footer: string | null = null;
   private footerRects: Array<{ raw: string; x: number; y: number; w: number; h: number }> = [];
   private onInspectOpt: (() => void) | null = null;
@@ -216,6 +224,13 @@ export class CardPick3D {
   setMiniContext(def: ModelDef, weaponId: WeaponId, weaponLv: number) {
     this.miniCtx = { def, weaponId, weaponLv };
     this.dojoStage?.setContext(def, weaponId, weaponLv);
+  }
+
+  clearSubBar() {
+    this.subBarOpt = null;
+    this.subBarHot = false;
+    this.subBarRect = null;
+    if (this.subBarMesh) this.subBarMesh.visible = false;
   }
 
   /** Temporarily hide CardPick3D while PauseMenu (`Tab / 刀客`) peeks over an active pick screen. */
@@ -279,6 +294,8 @@ export class CardPick3D {
     this.graspBtnRect = null; this.graspBtnHot = false;
     this.oilTrackOpt = o.oilTrack ?? null;
     this.oilBtnRect = null; this.oilBtnHot = false;
+    this.subBarOpt = o.subBar ?? null;
+    this.subBarRect = null; this.subBarHot = false; this.subBarKey = '';
     this.footer = o.footer ?? null;
     this.footerRects = [];
     this.onInspectOpt = o.onInspect ?? null;
@@ -307,13 +324,14 @@ export class CardPick3D {
     const entries = isSpecial ? boons.map(() => null) : boons.map(({ boon, tier, fromTier }) => entryOfCard(boon, tier, o.archHave, fromTier));
     const skill = entries.some(e => !!e);
     const isManualDojo = !isSpecial && boons.length > 0 && boons.every(({ boon }) => styleOf(boon) === 'manual');
-    const isBoonSlabs = !isSpecial && !isManualDojo && skill && boons.length <= 3 && boons.every(({ boon }) => styleOf(boon) === 'boon');
     const isMirrorGrid = !isSpecial && boons.length === 4 && boons.every(({ boon }) => styleOf(boon) === 'mirror');
+    const isEventSlabs = !isSpecial && !isManualDojo && !isMirrorGrid && !skill && mode !== 'grid2' && boons.length >= 1 && boons.length <= 3;
+    const isBoonSlabs = (!isSpecial && !isManualDojo && skill && boons.length <= 3 && boons.every(({ boon }) => styleOf(boon) === 'boon')) || isEventSlabs;
     const isGrid2 = !isSpecial && !isManualDojo && !isBoonSlabs && !isMirrorGrid && !skill && (mode === 'grid2' || boons.length >= 4);
 
     this.isManualDojo = isManualDojo;
     this.isBoonSlabs = isBoonSlabs;
-    this.useConsoleTopBar = isWorkbench || isArcana;
+    this.useConsoleTopBar = isWorkbench || isArcana || isShop || !!o.consoleTopBar;
     this.isHorizontalRow = isBoonSlabs || isWeapons || isShop || isLantern;
     const kk = uiFitScale(L.w, L.h, 0.52, 2.8), n = boons.length;
     const effFootPreview = o.footer !== undefined
@@ -325,9 +343,9 @@ export class CardPick3D {
       : this.header ? (this.header.sub ? 76 : 52) * kk + safe.top * 0.5 : safe.top;
     const oilH = this.oilTrackOpt ? (L.h < 460 ? 44 : 52) * kk : 0;
     const tabsH = !this.useConsoleTopBar && this.tabsOpt ? (L.h < 460 ? 46 : 56) * kk : 0;
-    const crownPad = isMirrorGrid ? 30 * kk : isShop ? 24 * kk : isLantern ? 16 * kk : 0;
+    const crownPad = isMirrorGrid ? 30 * kk : isShop ? 8 * kk : isLantern ? 16 * kk : 0;
     const topPad = (this.useConsoleTopBar || this.header || this.wallet ? Math.max(headerH, 48 * kk) : 14 * kk + safe.top) + oilH + tabsH + crownPad + 12 * kk;
-    const detailH = (isKeepsake || isWeapons || isLantern) && this.detailOpt ? (isLantern ? 88 : 122) * kk : 0;
+    const detailH = ((isKeepsake || isWeapons || isLantern) && this.detailOpt ? (isLantern ? 88 : 122) * kk : 0) + (this.subBarOpt ? 44 * kk : 0);
     const footH = effFootPreview ? Math.round(L.h * (safe.compact ? 0.072 : 0.084)) + safe.bottom : Math.max(8, safe.bottom + 6);
     const botPad = detailH + footH + 8 * kk;
     const room = Math.max(150 * kk, L.h - topPad - botPad);
@@ -577,7 +595,12 @@ export class CardPick3D {
         picture.scale.setScalar(lay.SOCKET.size * 0.94);
         picture.traverse(o2 => { o2.renderOrder = 32; });
         root.add(picture);
-        if (!isBoonSlabs && !isManualDojo && e.steps) {
+        if (isBoonSlabs && e.slotBtn) {
+          const sh = btnShield(e.slotBtn);
+          sh.setRenderOrder(33);
+          root.add(sh);
+          presses = [sh];
+        } else if (!isBoonSlabs && !isManualDojo && e.steps) {
           const row = language === 'en' ? EN_ROW : ROW;
           const fw = F.x1 - F.x0, s = F.h * row.press, lp = layoutPresses(e.steps, s, e.lit);
           items = lp.items;
@@ -722,6 +745,9 @@ export class CardPick3D {
     this.header = null; this.wallet = null; this.tabsOpt = null; this.tabRects = []; this.topBackRect = null;
     this.graspBarOpt = null; this.graspBtnRect = null; this.graspBtnHot = false;
     this.oilTrackOpt = null; this.oilBtnRect = null; this.oilBtnHot = false;
+    this.subBarOpt = null; this.subBarRect = null; this.subBarHot = false; this.subBarKey = '';
+    if (this.subBarMesh) this.subBarMesh.visible = false;
+    freeCanvasTex(this.subBarTex); this.subBarTex = null;
     this.footer = null; this.onAltOpt = null; this.onSubOpt = null;
     this.detailOpt = null; this.detailBtnRect = null; this.detailBtnHot = false;
     this.workbenchOpt = null; this.workbenchBtnRect = null; this.workbenchBtnHot = false;
@@ -800,6 +826,14 @@ export class CardPick3D {
       if (type === 'down' && onO) { this.oilTrackOpt.onAddOil(); return true; }
     } else {
       this.oilBtnHot = false;
+    }
+    if (this.subBarOpt && this.subBarRect) {
+      const r = this.subBarRect;
+      const onSb = x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+      if (type === 'move') { if (onSb && !this.subBarHot) cue('click', 0.2); this.subBarHot = onSb; }
+      if (type === 'down' && onSb) { cue('select', 0.5); this.subBarOpt.onTrigger(); return true; }
+    } else {
+      this.subBarHot = false;
     }
     if (this.workbenchBtnRect) {
       const r = this.workbenchBtnRect;
@@ -904,6 +938,7 @@ export class CardPick3D {
     const n = this.cards.length;
     if (!n) return;
     if (k === 'sub') {
+      if (this.subBarOpt) { cue('select', 0.5); this.subBarOpt.onTrigger(); return; }
       if (this.onSubOpt) this.onSubOpt(this.focus);
       else if (this.onAltOpt) this.onAltOpt(this.focus);
       return;
@@ -951,7 +986,7 @@ export class CardPick3D {
 
   private pick() {
     const c = this.cards[this.focus];
-    const snappy = this.layoutMode === 'keepsake' || this.layoutMode === 'weapons' || this.layoutMode === 'workbench' || this.layoutMode === 'shop' || this.layoutMode === 'arcana' || this.layoutMode === 'lantern' || !!this.onAltOpt;
+    const snappy = this.layoutMode === 'keepsake' || this.layoutMode === 'weapons' || this.layoutMode === 'workbench' || this.layoutMode === 'shop' || this.layoutMode === 'arcana' || this.layoutMode === 'lantern' || !!this.onAltOpt || (this.isBoonSlabs && !c?.e);
     if (snappy) {
       const i = this.focus, d = this.done;
       if (c?.locked && this.layoutMode !== 'arcana' && this.layoutMode !== 'lantern') {
@@ -975,7 +1010,7 @@ export class CardPick3D {
     const fw = c.L.shape === 'boonSlab' ? c.targetW : c.w * (F.x1 - F.x0);
     const fh = c.L.shape === 'boonSlab' ? c.targetH : c.w * F.h;
     const dpr = uiTexDpr(this.L, fw, fh);
-    const focusDep = c.L.shape === 'boonSlab' || c.L.shape === 'manualRow' || c.L.shape === 'workRow' ? (focused ? 1 : 0) : 0;
+    const focusDep = c.L.shape === 'boonSlab' || c.L.shape === 'manualRow' || c.L.shape === 'workRow' || c.L.shape === 'shop' ? (focused ? 1 : 0) : 0;
     const key = `${Math.round(fw)}x${Math.round(fh)}@${dpr}|${language}|${focusDep}|${c.b.altBadge ?? ''}|${c.locked ? 1 : 0}|${c.b.workInfo?.equipped ? 1 : 0}|${c.b.workInfo?.lv ?? 0}|${c.b.arcanaInfo?.active ? 1 : 0}|${c.b.lanternInfo?.active ? 1 : 0}|${c.b.lanternInfo?.trial ? 1 : 0}`;
     if (key === c.faceKey) return;
     c.faceKey = key;
@@ -983,6 +1018,8 @@ export class CardPick3D {
     freeCanvasTex(m.map);
     if (c.L.shape === 'boonSlab' && c.e) {
       m.map = paintBoonSlabFace(c.e, focused, fw, fh, dpr);
+    } else if (c.L.shape === 'boonSlab') {
+      m.map = paintEventSlabFace(c, focused, fw, fh, dpr);
     } else if (c.L.shape === 'manualRow' && c.e) {
       m.map = paintManualRowFace({
         name: c.e.name,
@@ -1011,7 +1048,7 @@ export class CardPick3D {
         col: c.b.col,
       }, fw, fh, dpr);
     } else if (c.L.shape === 'shop' && c.b.shopInfo) {
-      m.map = paintShopTagFace(c.b.shopInfo, fw, fh, dpr);
+      m.map = paintShopTagFace({ ...c.b.shopInfo, focused }, fw, fh, dpr);
     } else if (c.L.shape === 'workRow' && c.b.workInfo) {
       m.map = paintWorkRowFace({ ...c.b.workInfo, focused }, fw, fh, dpr);
     } else if (c.L.shape === 'stele' && c.b.steleInfo) {
@@ -1238,8 +1275,9 @@ export class CardPick3D {
 
     // 3. Dynamic Boon Slab Target Widths & Positions (v3_02: unfocused 274×408, focused 388×474)
     if (this.isBoonSlabs && this.cards.length) {
-      const wIdle = safeSpanW * 0.2141, hIdle = L.h * 0.5667;
-      const wFoc = safeSpanW * 0.3031, hFoc = L.h * 0.6583;
+      const subLift = this.subBarOpt ? L.h * 0.026 : 0;
+      const wIdle = safeSpanW * 0.2141, hIdle = L.h * (this.subBarOpt ? 0.535 : 0.5667);
+      const wFoc = safeSpanW * 0.3031, hFoc = L.h * (this.subBarOpt ? 0.620 : 0.6583);
       const gap = safeSpanW * 0.0125;
       const widths = this.cards.map((_, idx) => (idx === this.focus ? wFoc : wIdle));
       const tot = widths.reduce((a, bw, idx) => a + bw + (idx ? gap : 0), 0);
@@ -1253,7 +1291,7 @@ export class CardPick3D {
         c.x += (c.targetX - c.x) * kLerp;
         c.w += (c.targetW - c.w) * kLerp;
         c.h += (c.targetH - c.h) * kLerp;
-        c.y = !hasSafe ? L.h * 0.486 : L.h * 0.502;
+        c.y = (!hasSafe ? L.h * 0.486 : L.h * 0.502) - subLift;
       });
     }
 
@@ -1402,12 +1440,72 @@ export class CardPick3D {
       if (this.workbenchPreview) this.workbenchPreview.root.visible = false;
     }
 
+    // 5.5 Optional Deluxe Sub-Action Bar (e.g. Du Wu's `[ F · 再温一壶老酒 ]` strip above the footer)
+    if (this.subBarOpt && showChrome && this.cards.length) {
+      if (!this.subBarMesh) {
+        this.subBarMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(1, 1),
+          new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false }),
+        );
+        this.subBarMesh.userData.noTilt = true;
+        this.subBarMesh.renderOrder = 52;
+        L.scene.add(this.subBarMesh);
+      }
+      const barW = Math.min(safeSpanW * 0.86, Math.round(740 * kk));
+      const barH = Math.max(28, Math.round(36 * kk));
+      const footReserve = (this.footer !== '' && PAD.device !== 'touch') ? Math.round(L.h * (safe.compact ? 0.072 : 0.084)) + safe.bottom * 0.45 : Math.max(10, safe.bottom + 8);
+      const barCy = L.h - footReserve - barH * 0.5 - Math.round(8 * kk);
+      const dprSb = uiTexDpr(L, barW, barH);
+      const sbKey = `sb1|${Math.round(barW)}x${Math.round(barH)}@${dprSb}|${this.subBarOpt.label}|${this.subBarOpt.desc}|${this.subBarHot ? 1 : 0}|${language}|${BODY_FONT.version}`;
+      if (sbKey !== this.subBarKey) {
+        this.subBarKey = sbKey;
+        const cw = Math.max(16, Math.round(barW * dprSb)), ch = Math.max(12, Math.round(barH * dprSb));
+        const c = makeCanvas(cw, ch) as HTMLCanvasElement;
+        const g = c.getContext('2d')!;
+        g.imageSmoothingEnabled = true;
+        const b = Math.max(1, Math.round(dprSb));
+        g.fillStyle = this.subBarHot ? 'rgba(54, 38, 18, 0.94)' : 'rgba(12, 13, 19, 0.90)';
+        g.fillRect(0, 0, cw, ch);
+        g.strokeStyle = this.subBarHot ? '#ffe494' : 'rgba(206, 162, 84, 0.68)';
+        g.lineWidth = b;
+        g.strokeRect(b, b, cw - b * 2, ch - b * 2);
+        const btnStr = `[ ${localize(this.subBarOpt.label)} ]`;
+        const descStr = localize(this.subBarOpt.desc);
+        let fpx = Math.max(Math.round(10.5 * dprSb), Math.round(15.5 * kk * dprSb));
+        const gapSb = Math.round(16 * kk * dprSb);
+        while (fpx > Math.round(9 * dprSb) && bodyW(btnStr, fpx) + gapSb + bodyW(descStr, fpx) > cw - Math.round(24 * dprSb)) fpx--;
+        const tot = Math.ceil(bodyW(btnStr, fpx) + gapSb + bodyW(descStr, fpx));
+        const x0 = Math.max(Math.round(12 * dprSb), Math.round((cw - tot) / 2));
+        const ty = Math.round(ch * 0.5 - fpx * 0.55);
+        bodyText(g, btnStr, x0, ty, fpx, this.subBarHot ? '#fff8e2' : '#f4cf76', 'left', '#07060a');
+        bodyText(g, descStr, x0 + Math.ceil(bodyW(btnStr, fpx)) + gapSb, ty, fpx, '#ded4c2', 'left', '#07060a');
+        freeCanvasTex(this.subBarTex);
+        const tx = new THREE.CanvasTexture(c);
+        tx.minFilter = THREE.LinearFilter;
+        tx.magFilter = THREE.LinearFilter;
+        tx.generateMipmaps = false;
+        tx.colorSpace = THREE.SRGBColorSpace;
+        this.subBarTex = tx;
+        const sm = this.subBarMesh.material as THREE.MeshBasicMaterial;
+        sm.map = tx;
+        sm.needsUpdate = true;
+      }
+      L.at(safeCenterX, barCy, 6, this.subBarMesh.position);
+      this.subBarMesh.scale.set(L.px(barW, 6), L.px(barH, 6), 1);
+      this.subBarMesh.visible = true;
+      this.subBarRect = { x: safeCenterX - barW / 2, y: barCy - barH / 2, w: barW, h: barH };
+    } else {
+      if (this.subBarMesh) this.subBarMesh.visible = false;
+      this.subBarRect = null;
+    }
+
     // 6. Full-Width Console Footer Bar
     const cLast = this.cards[this.cards.length - 1];
     if (showChrome && cLast) {
+      const hasBoonEntries = this.cards.some(c => !!c.e);
       const defaultFoot = this.isManualDojo
         ? uiConsoleFooter('manual')
-        : this.isBoonSlabs
+        : (this.isBoonSlabs && hasBoonEntries)
           ? uiConsoleFooter('boon')
           : PAD.device === 'touch'
             ? ''
@@ -1482,6 +1580,14 @@ export class CardPick3D {
           const picLocalY = (c.h / 2 - picCy) / Math.max(1, c.w);
           c.picture.scale.setScalar(picScale);
           c.picture.position.set(0, picLocalY, 0.055 + c.picture.size[2] * picScale * 0.5);
+        } else if (c.badge) {
+          const sPic = slabScale(focused, c.targetW, c.targetH);
+          const picDiam = (focused ? 140 : 122) * sPic;
+          const picScale = picDiam / Math.max(1, c.w);
+          const picCy = c.h * (focused ? 0.304 : 0.312);
+          const picLocalY = (c.h / 2 - picCy) / Math.max(1, c.w);
+          c.badge.scale.setScalar(picScale);
+          c.badge.position.set(0, picLocalY, 0.062 + c.badge.size[2] * picScale * 0.5);
         }
         if (c.presses[0] && c.e) {
           const m = boonNameRowMetrics(c.e, focused, c.targetW, c.targetH);
@@ -1721,6 +1827,146 @@ function drawSlabSkillShield(g: CanvasRenderingContext2D, btn: string, cx: numbe
   }
 }
 
+/** act-205: Matte Obsidian-Ink Vertical Slab Face for Provisions (杜五火塘干粮), Death Verdict & Run Summary (`!c.e`). */
+function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, rawDpr: number) {
+  const dpr = Math.max(1.5, Math.min(3, rawDpr || 1));
+  const s = slabScale(focused, w, h);
+  const W = Math.max(16, Math.round(w * dpr)), H = Math.max(16, Math.round(h * dpr));
+  const cv = makeCanvas(W, H) as HTMLCanvasElement;
+  const g = cv.getContext('2d')!;
+  g.imageSmoothingEnabled = true;
+  const b = Math.max(1, Math.round(dpr * Math.min(1.15, Math.max(0.75, s))));
+  const ti = Math.max(0, Math.min(2, c.tier));
+  const isMeal = c.b.id.startsWith('meal_');
+  const isDead = c.b.id.startsWith('dead_') || c.b.id === 'haul_bonus' || c.b.id === 'return' || c.b.id === 'again';
+  const minCol = ti === 2 ? '#f0c45a' : isMeal ? '#e8b660' : ti === 1 ? '#c88af8' : '#7eb6ec';
+  const archHex = hexOf(c.b.col || (ti === 2 ? '#ffd268' : '#e0b870'));
+  const arR = (archHex >> 16) & 255, arG = (archHex >> 8) & 255, arB = archHex & 255;
+
+  // 1. Matte obsidian-ink mineral base + warm radial aura behind upper 3D item
+  g.fillStyle = focused ? 'rgba(16, 16, 23, 0.95)' : 'rgba(12, 13, 19, 0.92)';
+  g.fillRect(0, 0, W, H);
+
+  const sealCy = Math.round(H * (focused ? 0.304 : 0.312));
+  const auraR = Math.round(W * (focused ? 0.44 : 0.46));
+  const grad = g.createRadialGradient(W / 2, sealCy, Math.round(auraR * 0.10), W / 2, sealCy, auraR);
+  grad.addColorStop(0, `rgba(${arR}, ${arG}, ${arB}, ${focused ? 0.30 : 0.20})`);
+  grad.addColorStop(0.58, `rgba(${arR}, ${arG}, ${arB}, ${focused ? 0.10 : 0.06})`);
+  grad.addColorStop(1, 'rgba(14, 14, 20, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, Math.max(0, sealCy - auraR), W, Math.min(H, auraR * 2));
+
+  // 2. Crisp 1px Hairline Frame + Han Fretwork on Focused
+  if (focused) {
+    const pOut = Math.max(2, Math.round(4 * s * dpr)), pIn = Math.max(5, Math.round(9 * s * dpr));
+    g.fillStyle = minCol;
+    g.fillRect(pOut, pOut, W - pOut * 2, b);
+    g.fillRect(pOut, H - pOut - b, W - pOut * 2, b);
+    g.fillRect(pOut, pOut, b, H - pOut * 2);
+    g.fillRect(W - pOut - b, pOut, b, H - pOut * 2);
+    g.fillStyle = 'rgba(228, 196, 132, 0.36)';
+    g.fillRect(pIn, pIn, W - pIn * 2, b);
+    g.fillRect(pIn, H - pIn - b, W - pIn * 2, b);
+    g.fillRect(pIn, pIn, b, H - pIn * 2);
+    g.fillRect(W - pIn - b, pIn, b, H - pIn * 2);
+    const fretSz = Math.max(8, Math.round(18 * s * dpr));
+    drawHanCornerFret(g, pIn, pIn, 1, 1, fretSz, b, minCol);
+    drawHanCornerFret(g, W - pIn, pIn, -1, 1, fretSz, b, minCol);
+    drawHanCornerFret(g, pIn, H - pIn, 1, -1, fretSz, b, minCol);
+    drawHanCornerFret(g, W - pIn, H - pIn, -1, -1, fretSz, b, minCol);
+  } else {
+    g.fillStyle = 'rgba(88, 86, 102, 0.72)';
+    g.fillRect(0, 0, W, b); g.fillRect(0, H - b, W, b);
+    g.fillRect(0, 0, b, H); g.fillRect(W - b, 0, b, H);
+    g.fillStyle = minCol;
+    g.fillRect(0, 0, W, Math.max(2, b * 2));
+  }
+
+  // 3. Top Micro-Header + Right Tag Badge
+  const topPadX = Math.max(Math.round(10 * dpr), Math.round((focused ? 24 : 16) * s * dpr));
+  const topCy = Math.max(Math.round(12 * dpr), Math.round((focused ? 30 : 25) * s * dpr));
+  const hdrPx = Math.max(Math.round(9.5 * dpr), Math.round((focused ? 16.5 : 15.5) * s * dpr));
+  const catTxt = localize(isMeal ? '伙房干粮' : isDead ? '江湖抉择' : '抉择');
+  bodyText(g, catTxt, topPadX, Math.round(topCy - hdrPx * 0.56), hdrPx, focused ? '#ece2d0' : '#ccc2b0', 'left', '#07060a');
+
+  const tagStr = localize(tagOf(c.b, c.tier, c.st));
+  if (tagStr) {
+    let tp = hdrPx;
+    const maxTagW = W - topPadX * 2 - Math.ceil(bodyW(catTxt, hdrPx)) - Math.round(10 * dpr);
+    while (tp > Math.round(8.5 * dpr) && bodyW(tagStr, tp) > maxTagW) tp--;
+    if (maxTagW > Math.round(20 * dpr)) {
+      bodyText(g, tagStr, W - topPadX, Math.round(topCy - tp * 0.56), tp, minCol, 'right', '#07060a');
+    }
+  }
+
+  // 4. Centered Title
+  const rawName = localize(c.b.name);
+  const maxNameW = W - Math.round(26 * s * dpr);
+  let namePx = Math.max(Math.round(13 * dpr), Math.round((focused ? 29 : 25) * s * dpr));
+  while (namePx > Math.round(10.5 * dpr) && bodyW(rawName, namePx) > maxNameW) namePx--;
+  const rowCy = Math.round(H * (focused ? 0.520 : 0.548));
+  bodyText(g, rawName, W / 2, Math.round(rowCy - namePx * 0.56), namePx, c.locked ? '#a8a298' : '#faf4e6', 'center', '#07060a');
+
+  if (focused) {
+    const divY = Math.round(H * 0.588);
+    const divX0 = Math.round(32 * s * dpr), divW = W - divX0 * 2;
+    g.fillStyle = 'rgba(214, 176, 98, 0.36)';
+    g.fillRect(divX0, divY, divW, b);
+  }
+
+  // 5. Primary Description Line + Progressive Disclosure Box on Focused Slab
+  const lines = descOf(c.b, c.tier).filter(Boolean);
+  const l1 = lines[0] ?? '';
+  const l2 = lines[1] ?? '';
+  const maxEffW = W - Math.round((focused ? 32 : 22) * s * dpr);
+
+  const drawWrappedCenter = (txt: string, topY: number, basePx: number, col: string, numC: string) => {
+    const loc = localize(txt);
+    let ep = basePx;
+    const minEp = Math.max(Math.round(8.5 * dpr), Math.round(12 * s * dpr));
+    if (richLine(null, loc, 0, 0, ep, col, numC, !c.locked, false) > maxEffW) {
+      const splitIdx = loc.search(/[：:，·、 ]/);
+      if (splitIdx > 1 && splitIdx < loc.length - 1) {
+        const p1 = loc.slice(0, splitIdx + (/[：:，]/.test(loc[splitIdx]) ? 1 : 0)).trim();
+        const p2 = loc.slice(splitIdx + 1).trim();
+        while (ep > minEp && (richLine(null, p1, 0, 0, ep, col, numC, !c.locked, false) > maxEffW || richLine(null, p2, 0, 0, ep, col, numC, !c.locked, false) > maxEffW)) ep--;
+        richLine(g, p1, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center');
+        richLine(g, p2, Math.round(W / 2), topY + Math.round(ep * 1.38), ep, col, numC, !c.locked, false, 'center');
+        return;
+      }
+    }
+    while (ep > minEp && richLine(null, loc, 0, 0, ep, col, numC, !c.locked, false) > maxEffW) ep--;
+    richLine(g, loc, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center');
+  };
+
+  if (l1) {
+    const ep = Math.max(Math.round(9.5 * dpr), Math.round((focused ? 18 : 16.5) * s * dpr));
+    drawWrappedCenter(l1, Math.round(H * (focused ? 0.622 : 0.648)), ep, c.locked ? '#a8a098' : '#eee6d8', '#fff4b8');
+  }
+
+  if (focused) {
+    const boxX = Math.max(Math.round(10 * dpr), Math.round(26 * s * dpr)), boxW = W - boxX * 2;
+    const boxH = Math.max(Math.round(28 * dpr), Math.round(52 * s * dpr));
+    const boxY = Math.round(H * 0.768);
+    g.fillStyle = 'rgba(9, 11, 17, 0.82)';
+    g.fillRect(boxX, boxY, boxW, boxH);
+    g.strokeStyle = 'rgba(196, 162, 98, 0.52)';
+    g.lineWidth = b;
+    g.strokeRect(boxX, boxY, boxW, boxH);
+
+    const detailTxt = l2 || (isMeal ? '本趟出征全程生效 · 回窑后重置' : '点选立即执行');
+    const dp = Math.max(Math.round(9 * dpr), Math.round(15.5 * s * dpr));
+    drawWrappedCenter(detailTxt, Math.round(boxY + (boxH - dp * 1.15) * 0.45), dp, '#e2d6be', minCol);
+  }
+
+  const t = new THREE.CanvasTexture(cv);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** act-199 / act-201: Matte Obsidian-Ink Mineral-Pigment Boon Slab Face with Progressive Disclosure & Proportional Scaling! */
 function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number, rawDpr: number) {
   const dpr = Math.max(1.5, Math.min(3, rawDpr || 1));
@@ -1872,9 +2118,7 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
   bodyText(g, m.spName, nameX, Math.round(rowCy - namePx * 0.56), namePx, '#faf4e6', 'left', '#07060a');
   const chopNames = ['凡', '珍', '绝'];
   drawMineralChop(g, chopNames[ti], Math.round(m.chopX * dpr), rowCy, Math.round(m.chopSz * dpr), b, minCol, dpr);
-  if (e.slotBtn && m.shieldSz > 0) {
-    drawSlabSkillShield(g, e.slotBtn, Math.round(m.shieldCx * dpr), rowCy, Math.round(m.shieldSz * dpr), dpr * Math.max(0.7, s));
-  }
+  // Note: `e.slotBtn` mounts a real 3D `MiniShield` (`c.presses[0]`) at `m.shieldCx, m.rowCy` in `L.scene`!
 
   // Subtle centered hairline divider with diamond on focused slab (matching v3_02!)
   if (focused) {

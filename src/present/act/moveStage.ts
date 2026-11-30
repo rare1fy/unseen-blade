@@ -2101,47 +2101,51 @@ export class MoveStage {
   }
 
   private drawActionIcon(g: CanvasRenderingContext2D, btn: BtnName, cx: number, cy: number, p: number, active: boolean, done: boolean) {
-    const hi = active ? '#ffffff' : done ? '#f4ecd8' : '#d8dfe8';
-    const mid = active ? '#ffe898' : done ? '#c8d6e4' : '#94a0b4';
+    const hi = active ? '#ffffff' : done ? '#f6efe0' : '#e6eef8';
+    const mid = active ? '#ffe898' : done ? '#c8d6e4' : '#96a6bc';
     const px = (dx: number, dy: number, col: string, w = 1, h = 1) => {
       g.fillStyle = col;
-      g.fillRect(cx + dx * p, cy + dy * p, w * p, h * p);
+      g.fillRect(Math.round(cx + dx * p), Math.round(cy + dy * p), Math.max(1, Math.round(w * p)), Math.max(1, Math.round(h * p)));
     };
     if (btn === 'attack') {
-      for (let i = -4; i <= 2; i++) {
-        px(i + 1, -i - 1, hi);
-        px(i, -i - 1, mid);
-      }
-      px(4, -5, '#ffffff');
-      px(-2, 1, '#e8b048', 3, 1); px(-1, 2, '#e8b048');
-      px(-3, 3, '#7a5038'); px(-4, 4, '#d84848');
+      // Upright Han ring-pommel sabre (zero diagonal stair-stepping, matches HUD 3D sabre 1:1!)
+      px(0, -5.5, '#ffffff', 1, 1.5);
+      px(-1, -4.5, hi, 1.2, 6);
+      px(0.2, -4.5, mid, 1.1, 6);
+      px(-2.2, 1.5, '#eab654', 4.6, 1.1);
+      px(-0.6, 2.6, '#c83c34', 1.4, 2.0);
+      px(-1.3, 4.6, '#d8a248', 2.8, 1.2);
     } else if (btn === 'dash') {
-      const wind = active ? '#88f4ff' : '#58a8c4';
-      px(-5, -2, wind, 3, 1); px(-6, 0, wind, 4, 1); px(-4, 2, wind, 2, 1);
-      px(-1, -3, mid, 3, 4);
-      px(-1, 1, hi, 6, 2);
-      px(3, 0, hi, 2, 1);
-      px(0, -3, '#e8b048', 2, 1);
+      const wind = active ? '#88f4ff' : '#58b4d4';
+      px(-5.2, -2.2, wind, 3.2, 1); px(-5.8, 0.2, wind, 3.8, 1); px(-4.4, 2.4, wind, 2.4, 1);
+      px(-0.8, -3.4, mid, 2.8, 4.2);
+      px(-0.8, -1.2, '#ede4d0', 2.8, 1.1);
+      px(-0.8, 0.8, hi, 5.4, 2.2);
+      px(3.6, -0.2, hi, 1.6, 1.2);
+      px(-0.8, 3.0, '#d8c8aa', 5.6, 1.0);
     } else if (btn === 'jump') {
-      // Leaping figure / upward crane glyph (matching v3_01!)
-      const col = active ? '#ffe078' : '#e8c468';
-      px(1, -4, col, 2, 2);
-      px(-1, -2, col, 4, 2);
-      px(-3, -1, col, 2, 1); px(3, -3, col, 2, 1);
-      px(0, 0, col, 2, 2); px(-2, 2, col, 2, 1); px(2, 1, col, 2, 2);
-      px(-4, 4, '#8c8070', 4, 1);
+      // Broad 3-tier upward leap arrow over ground bar (zero jagged stairs, matches HUD jump 3D icon!)
+      const col = active ? '#ffe684' : '#eab854';
+      px(-0.8, -4.8, '#ffffff', 1.6, 1.2);
+      px(-2.2, -3.6, col, 4.4, 1.4);
+      px(-3.6, -2.2, col, 7.2, 1.4);
+      px(-1.1, -0.8, col, 2.2, 3.4);
+      px(-3.8, 3.6, '#8c96a8', 7.6, 1.1);
     } else if (btn === 'special') {
-      const tip = active ? '#a4d8ff' : hi;
-      px(3, -4, '#ffffff', 2, 2);
-      px(2, -3, tip, 2, 2);
-      px(1, -2, tip, 2, 2);
-      px(0, -1, '#7898e8', 2, 2);
-      px(-1, 0, '#7898e8', 2, 2);
-      px(-2, 1, mid); px(-3, 2, '#e8b048', 2, 1); px(-4, 3, '#d84848');
+      // Upright diamond-faceted willow-leaf dart with bronze ring & red tassel!
+      const tip = active ? '#bcf6ff' : hi;
+      px(-0.6, -5.4, '#ffffff', 1.2, 1.4);
+      px(-1.6, -4.0, tip, 3.2, 3.8);
+      px(-0.5, -4.0, '#ffffff', 1.0, 3.8);
+      px(-1.0, -0.2, mid, 2.0, 1.2);
+      px(-1.4, 1.0, '#e2ac50', 2.8, 1.2);
+      px(-1.2, 2.2, '#df463c', 1.1, 2.8);
+      px(0.2, 2.2, '#a82822', 1.0, 2.2);
     } else {
       const gold = active ? '#fff8a0' : '#f2c44e';
-      for (let i = -4; i <= 4; i++) { px(i, -i, gold); px(i, i, '#ff9838'); }
-      px(-1, -1, '#ffffff', 3, 3);
+      px(-4.5, -0.7, gold, 9.0, 1.4);
+      px(-0.7, -4.5, gold, 1.4, 9.0);
+      px(-1.8, -1.8, '#ffffff', 3.6, 3.6);
     }
   }
 

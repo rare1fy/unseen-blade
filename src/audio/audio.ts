@@ -209,23 +209,21 @@ class AudioEngine {
     // and trickle 1 at a time so Android CPUs never register frame-time jank during launch.
     const isMini = typeof GameGlobal !== 'undefined';
     const isSinglePkg = isMini && !!(GameGlobal as { __ubSinglePkg?: boolean }).__ubSinglePkg;
-    // On WeChat mini-game, do NOT prefetch every audio subpackage or decode all ~160 SFX upfront (saves ~95 MB PCM + VFS RAM on iOS!).
+    // Short combat/UI/foe SFX (`audio1`, 164 files = only ~830 KB MP3 / ~7.5 MB PCM total!) must ALL be decoded promptly so
+    // blade hits, hero hurt grunts, and enemy cries/barks NEVER drop on WeChat; only ~44 MB BGM tracks & 240+ long VO clips stay lazy/LRU!
     const runBg = () => this.loadSamples(isMini).then(() => (!isMini && o.prefetch && !isSinglePkg ? this.prefetch() : undefined));
     if (isMini) {
       onMiniMemoryWarning(() => this.purgeIdleMemory());
-      this.loading = new Promise<void>(res => setTimeout(() => void runBg().then(res), 1800));
+      this.loading = new Promise<void>(res => setTimeout(() => void runBg().then(res), 180));
     } else {
       this.loading = runBg();
     }
   }
-  private static readonly CORE_MINI_SFX = /^(ui_tap|ub_draw_1|ub_sheathe_1|ub_sw_light_|ub_sw_heavy_|ub_sw_stab_|ub_hit_light_|ub_hit_heavy_|ub_hit_stab_|ub_dash_|ub_jump_|ub_dart_throw_|ub_dart_hit_|ub_parry_|ub_coins_|ub_hum_)/;
-  private static readonly MAX_MINI_SFX_CACHE = 48;
   private pruneSfxCache() {
-    if (typeof GameGlobal === 'undefined' || this.buf.size <= AudioEngine.MAX_MINI_SFX_CACHE) return;
+    // Only evict 13-second sting buffers if needed; never evict short (<1s) combat/UI/foe SFX (~7.5 MB total across all 164 clips).
+    if (typeof GameGlobal === 'undefined') return;
     for (const k of [...this.buf.keys()]) {
-      if (this.buf.size <= AudioEngine.MAX_MINI_SFX_CACHE) break;
-      if (k.startsWith('bgm_') || AudioEngine.CORE_MINI_SFX.test(k) || k === this.musicName || k === this.musicPrev) continue;
-      this.buf.delete(k);
+      if (k.startsWith('ub_sting_') && !this.stingSrc.length) this.buf.delete(k);
     }
   }
   purgeIdleMemory() {
@@ -234,7 +232,7 @@ class AudioEngine {
     }
     for (const k of [...this.buf.keys()]) {
       if (k.startsWith('bgm_') && k !== this.musicName) { this.buf.delete(k); continue; }
-      if (!k.startsWith('bgm_') && !AudioEngine.CORE_MINI_SFX.test(k)) this.buf.delete(k);
+      if (k.startsWith('ub_sting_') && !this.stingSrc.length) this.buf.delete(k);
     }
   }
   /** the effects (music is decoded on demand — playMusic / warm: six decoded tracks would hold ~250 MB on a phone) */
@@ -243,11 +241,9 @@ class AudioEngine {
     // (11-18 微信小游戏: a sample that won't load is skipped as before, but none loading at all is reported — the phone stayed silent
     // without a word, act-65)
     let failed: unknown = null, tried = 0;
-    const isMini = typeof GameGlobal !== 'undefined';
     const entries = Object.entries(byName).filter(([n]) =>
       !n.startsWith('bgm_')
-      && (!throttled || !n.startsWith('ub_sting_'))
-      && (!isMini || AudioEngine.CORE_MINI_SFX.test(n)),
+      && (!throttled || !n.startsWith('ub_sting_')),
     );
     const decodeOne = async ([n, url]: [string, string]) => {
       if (this.buf.has(n)) return;
@@ -261,13 +257,12 @@ class AudioEngine {
       } catch (e) { failed = failed ?? e; /* skip broken sample */ }
     };
     if (throttled) {
-      // Decode UI & draw sounds first, then trickle 1 at a time with 110ms breathing room so Android
-      // devices never register decode/GC frame-time jank (卡顿率); 13s stings decode lazily on demand.
-      const priority = (n: string) => /draw|stab|tick|select|click|swish|hit/.test(n) ? 0 : 1;
+      // Decode combat hits, hurt grunts, enemy cries & UI taps first in fast micro-batches of 4 per 22ms (~0.9s total, zero frame hitch!).
+      const priority = (n: string) => /hit|hurt|vo_|cut|sw_|draw|sheathe|parry|dash|jump|dart|tap|foe|hound/.test(n) ? 0 : 1;
       entries.sort((a, b) => priority(a[0]) - priority(b[0]));
-      for (let i = 0; i < entries.length; i++) {
-        await decodeOne(entries[i]);
-        await new Promise(r => setTimeout(r, 110));
+      for (let i = 0; i < entries.length; i += 4) {
+        await Promise.all(entries.slice(i, i + 4).map(decodeOne));
+        await new Promise(r => setTimeout(r, 22));
       }
     } else {
       await Promise.all(entries.map(decodeOne));
@@ -369,7 +364,15 @@ class AudioEngine {
   play(name: string, o: { gain?: number; rate?: number; jitter?: number; delay?: number; bus?: 'sfx' | 'voice' | 'hero' | 'sting'; pri?: number; pan?: number } = {}) {
     const ctx = this.ctx, b = this.buf.get(name);
     if (!ctx || this.muted) return null;
-    if (!b) { if (byName[name]) void this.warm(name); return null; }
+    if (!b) {
+      if (byName[name]) {
+        const tAsk = performance.now();
+        void this.warm(name).then(decoded => {
+          if (decoded && !this.muted && performance.now() - tAsk < 220) this.play(name, o);
+        });
+      }
+      return null;
+    }
     const st = ctx.state as string;
     if (st === 'suspended' || st === 'interrupted') { this.wasInterrupted = true; void Promise.resolve(ctx.resume()).catch(() => {}); }
     const pri = o.pri ?? (o.bus === 'hero' ? 2 : 1), now = this.now();

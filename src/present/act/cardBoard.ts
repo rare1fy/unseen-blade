@@ -97,13 +97,12 @@ export function weaponLayout(H: number) {
   const y0 = -H / 2 + 0.072, y1 = DIV - 0.016;
   return { H, SOCK, SX: 0, SY, DIV, shape: 'weapon' as const, vertical: true as const, FACE: { x0: -0.44, x1: 0.44, y0, y1, h: Math.max(0.24, y1 - y0), cy: (y0 + y1) / 2 }, SOCKET: { x: 0, y: SY, size: SOCK } };
 }
-/** act-149: tall hanging wooden merchant tag layout (行商货摊) — crimson silk cord + bronze ring + upper 3D ware + big name/effect/coin bar */
+/** act-149 / act-205: Matte Obsidian-Ink Merchant Slab layout (行商货摊) — full-height face with radial aura + upper 3D ware + bottom coin bar */
 export function shopLayout(H: number) {
-  const SOCK = Math.min(0.54, H * 0.36);
-  const SY = H / 2 - 0.145 - SOCK / 2;
-  const DIV = SY - SOCK / 2 - 0.028;
-  const y0 = -H / 2 + 0.048, y1 = DIV - 0.014;
-  return { H, SOCK, SX: 0, SY, DIV, shape: 'shop' as const, vertical: true as const, FACE: { x0: -0.43, x1: 0.43, y0, y1, h: Math.max(0.32, y1 - y0), cy: (y0 + y1) / 2 }, SOCKET: { x: 0, y: SY, size: SOCK } };
+  const SOCK = Math.min(0.50, H * 0.34);
+  const SY = H * 0.19;
+  const DIV = 0;
+  return { H, SOCK, SX: 0, SY, DIV, shape: 'shop' as const, vertical: true as const, FACE: { x0: -0.495, x1: 0.495, y0: -H / 2 + 0.005, y1: H / 2 - 0.005, h: H - 0.01, cy: 0 }, SOCKET: { x: 0, y: SY, size: SOCK } };
 }
 /** act-199: Matte Obsidian-Ink Vertical Slab layout for 流派秘传 (v3_02 — 274×408 unfocused, 388×474 focused) */
 export function boonSlabLayout(H: number, focused = false) {
@@ -284,41 +283,19 @@ export function weaponBoard(Hh: number, tier: number, locked = false, accentHex?
   return { mesh, metal: M };
 }
 
-/** act-149: 3D voxel hanging wooden merchant tag (行商货摊) — crimson silk cord + bronze eyelet + weathered cedar plaque + recessed gold coin tray */
+/** act-149 / act-205: Matte Obsidian-Ink & Antique-Gold Merchant Slab (行商货摊) — replaces legacy brown wood plank */
 export function shopBoard(Hh: number, locked = false, accentHex?: number) {
-  const lay = shopLayout(Hh), H = lay.H, SOCK = lay.SOCK, SY = lay.SY, DIV = lay.DIV;
-  const M = locked ? LOCKED_METAL : STYLE_METAL.shop;
-  const cedarD = locked ? 0x222024 : 0x3c2717;
-  const cedarM = locked ? 0x2e2c32 : 0x5a3b22;
-  const cedarL = locked ? 0x44424a : 0x7c5432;
+  const lay = shopLayout(Hh), H = lay.H;
+  const M: Metal = locked ? LOCKED_METAL : { d: 0x523b18, m: 0xc69844, l: 0xf4cf76, glow: accentHex ?? 0xffd27a };
+  const fr = 0.010;
   const p: Parameters<typeof mergeBoxes>[0] = [], b: Parameters<typeof mergeBoxes>[0] = [];
-  // main cedar wood tag body with warm vertical wood grain planks
-  p.push({ w: 0.94, h: H - 0.08, d: 0.054, x: 0, y: -0.02, z: 0, c: cedarD });
-  for (let i = 0; i < 5; i++) {
-    const px = -0.36 + i * 0.18;
-    p.push({ w: 0.168, h: H - 0.12, d: 0.06, x: px, y: -0.02, z: 0.002, c: i % 2 === 0 ? cedarM : cedarD });
-  }
-  // dark-ink recessed lower reading board for crisp text contrast
-  p.push({ w: 0.86, h: lay.FACE.h + 0.02, d: 0.066, x: 0, y: lay.FACE.cy, z: 0.006, c: locked ? 0x131318 : 0x1c140e });
-  // recessed top ware showcase socket
-  const r = 0.016, sd = 0.074;
-  b.push({ w: SOCK + 2 * r, h: r, d: sd, x: 0, y: SY + SOCK / 2 + r / 2, z: 0.008, c: M.l }, { w: SOCK + 2 * r, h: r, d: sd, x: 0, y: SY - SOCK / 2 - r / 2, z: 0.008, c: M.d });
-  b.push({ w: r, h: SOCK, d: sd, x: -SOCK / 2 - r / 2, y: SY, z: 0.008, c: M.m }, { w: r, h: SOCK, d: sd, x: SOCK / 2 + r / 2, y: SY, z: 0.008, c: M.d });
-  p.push({ w: SOCK, h: SOCK, d: 0.03, x: 0, y: SY, z: 0.02, c: 0x120d0a });
-  // notched merchant hanger crown + bronze eyelet ring + crimson silk cord stub!
-  b.push({ w: 0.98, h: 0.036, d: 0.072, x: 0, y: H / 2 - 0.068, z: 0.006, c: cedarL });
-  b.push({ w: 0.42, h: 0.056, d: 0.074, x: 0, y: H / 2 - 0.024, z: 0.007, c: cedarM });
-  b.push({ w: 0.12, h: 0.044, d: 0.088, x: 0, y: H / 2 - 0.024, z: 0.01, c: M.l });
-  p.push({ w: 0.052, h: 0.026, d: 0.092, x: 0, y: H / 2 - 0.024, z: 0.012, c: 0x120c08 });
-  // crimson hanging silk cord + tassel knot above eyelet
-  b.push({ w: 0.032, h: 0.10, d: 0.044, x: 0, y: H / 2 + 0.042, z: 0.008, c: locked ? 0x5c3636 : 0xb82e24 });
-  b.push({ w: 0.064, h: 0.026, d: 0.056, x: 0, y: H / 2 + 0.006, z: 0.012, c: locked ? 0x6c4242 : 0xd63e30 });
-  // wooden side trim + bottom weighted bronze ferrule
+  p.push({ w: 1, h: H, d: 0.028, x: 0, y: 0, z: 0, c: 0x0b0b10 });
+  p.push({ w: 1 - fr * 2, h: H - fr * 2, d: 0.032, x: 0, y: 0, z: 0.002, c: locked ? 0x111217 : 0x121219 });
+  b.push({ w: 1, h: fr * 1.4, d: 0.038, x: 0, y: H / 2 - fr * 0.7, z: 0.004, c: locked ? 0x464a56 : M.l });
+  b.push({ w: 1, h: fr * 0.8, d: 0.036, x: 0, y: -H / 2 + fr * 0.4, z: 0.003, c: locked ? 0x2a2c34 : 0x36302a });
   for (const sx of [-1, 1]) {
-    b.push({ w: 0.034, h: H - 0.08, d: 0.072, x: sx * 0.472, y: -0.02, z: 0.006, c: sx < 0 ? cedarL : cedarD });
+    b.push({ w: fr * 0.8, h: H, d: 0.036, x: sx * (0.5 - fr * 0.4), y: 0, z: 0.003, c: locked ? 0x2a2c34 : 0x36302a });
   }
-  b.push({ w: 0.98, h: 0.034, d: 0.076, x: 0, y: -H / 2 + 0.016, z: 0.008, c: M.m });
-  b.push({ w: 0.86, h: 0.014, d: 0.074, x: 0, y: DIV, z: 0.009, c: locked ? 0x3c3a42 : (accentHex ?? M.l) });
   const mesh = new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: M.glow, emissiveIntensity: 0 }));
   const panel = new THREE.Mesh(mergeBoxes(p), new THREE.MeshLambertMaterial({ vertexColors: true })); panel.renderOrder = 30; mesh.add(panel);
   return { mesh, metal: M };
@@ -545,7 +522,7 @@ export function lanternBoard(Hh: number, active: boolean, unlocked: boolean, acc
 
 /** the board itself: one merged mesh (vertex colours), its emissive used for the focus glow; Hh = the board's height (CARD_H / SKILL_H) */
 export function cardBoard(style: CardStyle, tier: number, Hh = CARD_H, skill = false, accentHex?: number, locked = false, extra?: { yin?: boolean; theme?: 'forge' | 'medic'; active?: boolean; awakening?: boolean; upgrade?: boolean; boonSlab?: boolean }) {
-  if (style === 'boon' && extra?.boonSlab) return boonSlabBoard(Hh, tier);
+  if (extra?.boonSlab) return boonSlabBoard(Hh, tier);
   if (style === 'manualRow') return consoleRowBoard(Hh);
   if (style === 'manual') return scrollBoard(Hh);
   if (style === 'mirror') return steleBoard(Hh, accentHex, !!extra?.yin);
@@ -822,65 +799,98 @@ export function paintWeaponStandFace(
   return tex;
 }
 
-/** act-149: hanging wooden merchant tag face (行商货摊) — huge name + concise benefit + ONE bold recessed coin price bar */
+/** act-149 / act-205: Matte Obsidian-Ink Merchant Slab Face (行商货摊) — mineral gold aura behind 3D ware + crisp title + effect + 1px coin bar */
 export function paintShopTagFace(
-  spec: { name: string; effect: string; price: number; poor: boolean; disabled?: boolean; note?: string },
-  w: number, h: number, dpr: number,
+  spec: { name: string; effect: string; price: number; poor: boolean; disabled?: boolean; note?: string; focused?: boolean },
+  w: number, h: number, rawDpr: number,
 ) {
-  const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
-  g.imageSmoothingEnabled = false;
-  const padX = Math.round(10 * dpr), maxW = W - padX * 2;
+  const dpr = Math.max(1.5, Math.min(2.5, rawDpr || 1));
+  const W = Math.max(16, Math.round(w * dpr)), Hh = Math.max(16, Math.round(h * dpr));
+  const c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.imageSmoothingEnabled = true;
+  const b = Math.max(1, Math.round(dpr));
   const locked = spec.poor || !!spec.disabled;
-  // 1. Crisp item name centered at top
+  const focused = !!spec.focused;
+
+  // 1. Matte obsidian ink base + warm antique-gold aura behind the upper 3D ware
+  g.fillStyle = focused ? 'rgba(16, 16, 23, 0.95)' : 'rgba(12, 13, 19, 0.92)';
+  g.fillRect(0, 0, W, Hh);
+
+  const auraCy = Math.round(Hh * 0.30);
+  const auraR = Math.round(W * 0.44);
+  const aura = g.createRadialGradient(W / 2, auraCy, Math.round(auraR * 0.1), W / 2, auraCy, auraR);
+  aura.addColorStop(0, locked ? 'rgba(110, 114, 128, 0.16)' : focused ? 'rgba(232, 184, 88, 0.28)' : 'rgba(206, 158, 72, 0.18)');
+  aura.addColorStop(1, 'rgba(12, 13, 19, 0)');
+  g.fillStyle = aura;
+  g.fillRect(0, Math.max(0, auraCy - auraR), W, Math.min(Hh, auraR * 2));
+
+  // Subtle 1px hairline border + top micro-label
+  const rimCol = locked ? 'rgba(90, 92, 108, 0.65)' : focused ? '#eab85c' : 'rgba(182, 144, 78, 0.62)';
+  g.strokeStyle = rimCol;
+  g.lineWidth = b;
+  g.strokeRect(Math.round(b * 2), Math.round(b * 2), W - Math.round(b * 4), Hh - Math.round(b * 4));
+
+  const padX = Math.round(W * 0.08), maxW = W - padX * 2;
+  const topPx = Math.max(Math.round(9.5 * dpr), Math.round(Hh * 0.042));
+  bodyText(g, t('行商奇货'), padX, Math.round(Hh * 0.045), topPx, locked ? '#8e8880' : '#cbbd9e', 'left', '#07060a');
+
+  // 2. Centered Ware Name + Hairline Divider
   const nm = t(spec.name);
-  let S = Math.max(1, Math.floor((Hh * 0.21) / PIX_H));
-  while (S > 1 && pixW(nm) * S > maxW) S--;
-  const y1 = Math.round(Hh * 0.07);
-  drawPix(g, nm, W / 2, y1, { scale: S, color: locked ? '#aaa098' : '#fff2cc', outline: '#0a0708', align: 'center' });
-  // 2. Crisp short benefit line(s)
+  let namePx = Math.max(Math.round(13 * dpr), Math.round(Hh * 0.072));
+  while (namePx > Math.round(10.5 * dpr) && bodyW(nm, namePx) > maxW) namePx--;
+  const nameY = Math.round(Hh * 0.545);
+  bodyText(g, nm, W / 2, nameY, namePx, locked ? '#a8a098' : '#faf2e2', 'center', '#07060a');
+
+  const divY = Math.round(Hh * 0.645);
+  g.fillStyle = locked ? 'rgba(96, 96, 112, 0.35)' : 'rgba(208, 168, 92, 0.38)';
+  g.fillRect(padX + Math.round(W * 0.06), divY, maxW - Math.round(W * 0.12), b);
+
+  // 3. Crisp short benefit line(s)
   const eff = t(spec.effect);
-  const effY = Math.round(y1 + PIX_H * S + Hh * 0.09);
-  const effH = Math.round(Hh * 0.34);
-  let px = Math.max(Math.round(11 * dpr), Math.round(Hh * 0.145));
-  const split = eff.length > 8 ? (() => {
+  let px = Math.max(Math.round(10.5 * dpr), Math.round(Hh * 0.048));
+  const split = eff.length > 9 && richLine(null, eff, 0, 0, px, '#f2e8d4', '#fff4b0', true, true) > maxW ? (() => {
     const idx = eff.search(/[，·、 ]/);
     if (idx > 1 && idx < eff.length - 1) return [eff.slice(0, idx), eff.slice(idx + 1)];
     const mid = Math.ceil(eff.length / 2);
     return [eff.slice(0, mid), eff.slice(mid)];
   })() : [eff];
   for (const ln of split) {
-    while (px > Math.round(10 * dpr) && richLine(null, ln, 0, 0, px, '#f2e8d4', '#fff4b0', true, true) > maxW) px -= 1;
+    while (px > Math.round(9 * dpr) && richLine(null, ln, 0, 0, px, '#f2e8d4', '#fff4b0', true, true) > maxW) px -= 1;
   }
-  const lineGap = Math.round(px * 1.28);
-  const startY = effY + Math.max(0, Math.round((effH - split.length * lineGap) / 2));
+  const lineGap = Math.round(px * 1.32);
+  const effAreaTop = Math.round(Hh * 0.675);
+  const effAreaH = Math.round(Hh * 0.155);
+  const startY = effAreaTop + Math.max(0, Math.round((effAreaH - split.length * lineGap) / 2));
   split.forEach((ln, i) => {
-    richLine(g, ln, W / 2, startY + i * lineGap, px, locked ? '#b2a89c' : '#f2e8d4', locked ? '#d4c8b8' : '#fff4b0', true, true, 'center');
+    richLine(g, ln, W / 2, startY + i * lineGap, px, locked ? '#aaa094' : '#ebe2d2', locked ? '#ccc2b4' : '#fff4b8', true, true, 'center');
   });
-  // 3. Recessed gold coin price trough at bottom (ZERO duplicate price text!)
-  const barH = Math.round(Hh * 0.27);
-  const barY = Hh - barH - Math.round(Hh * 0.04);
-  const barX = padX, barW = maxW;
-  const bdr = Math.max(1, Math.round(1.5 * dpr));
-  g.fillStyle = spec.disabled ? '#54505c' : spec.poor ? '#b84234' : '#c89642';
-  g.fillRect(barX, barY, barW, barH);
-  g.fillStyle = spec.disabled ? '#18161e' : spec.poor ? '#281312' : '#18120c';
-  g.fillRect(barX + bdr, barY + bdr, barW - 2 * bdr, barH - 2 * bdr);
-  const pScale = Math.max(1, Math.floor((barH * 0.64) / PIX_H));
-  const pH = PIX_H * pScale;
+
+  // 4. Sleek 1px-rimmed Coin Price Bar at bottom
+  const barH = Math.round(Hh * 0.115);
+  const barY = Hh - barH - Math.round(Hh * 0.045);
+  g.fillStyle = spec.disabled ? 'rgba(18, 18, 24, 0.88)' : spec.poor ? 'rgba(38, 16, 16, 0.88)' : focused ? 'rgba(48, 36, 18, 0.92)' : 'rgba(20, 17, 13, 0.88)';
+  g.fillRect(padX, barY, maxW, barH);
+  g.strokeStyle = spec.disabled ? '#54505c' : spec.poor ? '#c44a3c' : focused ? '#ffe28c' : '#c89642';
+  g.lineWidth = b;
+  g.strokeRect(padX, barY, maxW, barH);
+
   const midY = Math.round(barY + barH / 2);
+  const pPx = Math.max(Math.round(11 * dpr), Math.round(barH * 0.52));
   if (spec.disabled && spec.note) {
-    let ns = pScale;
     const nt = t(spec.note);
-    while (ns > 1 && pixW(nt) * ns > barW - Math.round(10 * dpr)) ns--;
-    drawPix(g, nt, W / 2, Math.round(midY - (PIX_H * ns) / 2), { scale: ns, color: '#a8a09c', outline: '#08060c', align: 'center' });
+    let np = pPx;
+    while (np > Math.round(9 * dpr) && bodyW(nt, np) > maxW - Math.round(10 * dpr)) np--;
+    bodyText(g, nt, W / 2, Math.round(midY - np * 0.55), np, '#a8a09c', 'center', '#07060a');
   } else {
     const pTxt = `${spec.price}`;
-    const coinSz = Math.round(pH * 0.98);
-    const gap = Math.round(5 * dpr);
-    const tot = coinSz + gap + pixW(pTxt) * pScale;
+    const coinSz = Math.round(pPx * 0.96);
+    const gap = Math.round(6 * dpr);
+    const tot = coinSz + gap + Math.ceil(bodyW(pTxt, pPx));
     const x0 = Math.round((W - tot) / 2);
+    g.imageSmoothingEnabled = false;
     drawMiniIcon(g, 'coin', x0 + coinSz / 2, midY, coinSz);
-    drawPix(g, pTxt, x0 + coinSz + gap, Math.round(midY - pH / 2), { scale: pScale, color: spec.poor ? '#ff8474' : '#ffe07a', outline: '#08060c', align: 'left' });
+    g.imageSmoothingEnabled = true;
+    bodyText(g, pTxt, x0 + coinSz + gap, Math.round(midY - pPx * 0.55), pPx, spec.poor ? '#ff8474' : '#ffe694', 'left', '#07060a');
   }
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;

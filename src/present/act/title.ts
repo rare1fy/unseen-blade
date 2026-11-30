@@ -15,7 +15,9 @@ import * as THREE from 'three';
 import { V3, R, onUpdate, canvasTex, camera, scene, view, precompile } from '../engine/world';
 import { hitstop, shake, PAUSE } from '../engine/clock';
 import { activePad, PAD, padName } from './pad';
-import { uiScale } from './uiScale';
+import { uiScale, uiFitScale, uiSafeInsets, uiTexDpr, freeCanvasTex } from './uiScale';
+import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
+import { makeCanvas } from '../../platform/index';
 import { shot } from '../director';
 import { applyMood, prepareStageSteps, skyMaterial, currentStage, type Ctx, type SceneDef, type Mood, type Stage } from '../scenes/stage';
 import { GRADE } from '../look/post';
@@ -540,72 +542,151 @@ export function mergeBoxes(list: Array<{ w: number; h: number; d: number; x: num
   out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(N, 3)); out.setAttribute('color', new THREE.BufferAttribute(C, 3));
   return out;
 }
-/** the plaque body in units of its width (1 × PH), front face toward +z */
-const PH = 0.22;
-function plaqueBody() {
-  const W = 1, H = PH, b: Parameters<typeof mergeBoxes>[0] = [];
-  b.push({ w: W, h: H, d: 0.05, x: 0, y: 0, z: 0, c: IRON_D });                               // the iron back frame
-  b.push({ w: W - 0.03, h: 0.02, d: 0.06, x: 0, y: H / 2 - 0.012, z: 0.004, c: IRON });       // lit upper lip
-  b.push({ w: W - 0.08, h: H - 0.05, d: 0.056, x: 0, y: 0, z: 0.006, c: LACQ });            // the lacquer panel
-  b.push({ w: W - 0.08, h: 0.018, d: 0.058, x: 0, y: H / 2 - 0.036, z: 0.006, c: LACQ_L });  // its lit top band
-  for (const s of [-1, 1]) {
-    b.push({ w: 0.05, h: H + 0.04, d: 0.07, x: s * (W / 2 + 0.005), y: 0, z: 0.004, c: BRONZE_D });   // the bronze end caps
-    b.push({ w: 0.05, h: 0.02, d: 0.072, x: s * (W / 2 + 0.005), y: (H + 0.04) / 2 - 0.01, z: 0.004, c: BRONZE });
-    b.push({ w: 0.03, h: 0.03, d: 0.08, x: s * (W / 2 - 0.035), y: 0, z: 0.01, c: BRONZE });      // a rivet inside each cap
-  }
-  return new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xff7a2a, emissiveIntensity: 0 }));
-}
-/** the ring-pommel marker: a square bronze ring, a short grip, the stub of a blade (axis-aligned blocks) pointing right */
+/** the ring-pommel marker: kept exported for legacy callers */
 export function pommel() {
   const b: Parameters<typeof mergeBoxes>[0] = [];
-  const s = 0.07;   // the ring (a square of bronze), the wrapped grip, a small iron guard, a long straight blade with a lit edge
+  const s = 0.07;
   b.push({ w: s * 4, h: s, d: s, x: -s * 6.5, y: s * 1.5, z: 0, c: BRONZE }, { w: s * 4, h: s, d: s, x: -s * 6.5, y: -s * 1.5, z: 0, c: BRONZE_D }, { w: s, h: s * 4, d: s, x: -s * 8, y: 0, z: 0, c: BRONZE });
   b.push({ w: s * 4, h: s * 1.2, d: s, x: -s * 2.5, y: 0, z: 0, c: 0x3a2a22 }, { w: s * 0.8, h: s * 2.6, d: s * 1.4, x: s * 0.2, y: 0, z: 0, c: IRON });
   b.push({ w: s * 9, h: s * 1.3, d: s * 0.5, x: s * 5.2, y: 0, z: 0, c: 0x9aa0aa }, { w: s * 9, h: s * 0.45, d: s * 0.55, x: s * 5.2, y: -s * 0.45, z: 0, c: 0xe0e4ea }, { w: s, h: s * 0.9, d: s * 0.5, x: s * 10.2, y: s * 0.2, z: 0, c: 0xc8ccd4 });
   return new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffb060, emissiveIntensity: 0.15 }));
 }
-const TXT = { on: '#d9ccb2', sel: '#ffd88a', off: '#6a625c', line: '#0a0708' };
-class Plaque {
-  root = new THREE.Group(); private body = plaqueBody(); private face: THREE.Mesh; private texs: Record<'on' | 'sel' | 'off', THREE.CanvasTexture | null> = { on: null, sel: null, off: null };
-  x = 0; y = 0; w = 200; selK = 0; inK = 0; flash = 0; private key = '';
+
+function drawHollowDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, col: string) {
+  g.save();
+  g.strokeStyle = col;
+  g.lineWidth = Math.max(1.2, r * 0.28);
+  g.beginPath();
+  g.moveTo(cx, cy - r);
+  g.lineTo(cx + r, cy);
+  g.lineTo(cx, cy + r);
+  g.lineTo(cx - r, cy);
+  g.closePath();
+  g.stroke();
+  g.fillStyle = '#fff9e6';
+  g.beginPath();
+  g.arc(cx, cy, Math.max(1, r * 0.22), 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+/** Frameless Sumi-Ink & Cold-Steel Hairline menu row (zero bulky boxes — preserves snow-night atmosphere!). */
+class TitleRow {
+  root = new THREE.Group();
+  private face: THREE.Mesh;
+  private tex: THREE.CanvasTexture | null = null;
+  x = 0; y = 0; w = 320; h = 42; selK = 0; inK = 0; flash = 0;
+  private key = '';
   constructor(private L: UiLayer, public item: Item) {
-    this.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
-    this.face.position.z = 0.036; this.root.add(this.body, this.face); this.root.userData.noTilt = true; L.scene.add(this.root);
+    this.face = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false }),
+    );
+    this.face.renderOrder = 55;
+    this.root.add(this.face);
+    this.root.userData.noTilt = true;
+    L.scene.add(this.root);
   }
-  get h() { return this.w * PH; }
-  /** paint the name for the current size (device px), three states */
-  private paint() {
-    const label = t(this.item.label), L = this.L, k = L.dpr, fw = this.w * 0.86, fh = this.h * 0.7, key = `${label}${fw.toFixed(0)}x${fh.toFixed(0)}@${k}`;
-    if (key === this.key) return; this.key = key;
-    const track = 1, width = pixW(label) + track * (label.length - 1);
-    const ideal = Math.round(fh * 0.62 * k / PIX_H), S = Math.max(1, language === 'en' ? Math.min(ideal, Math.floor((fw * k - 6) / width)) : ideal);
-    const o = Math.max(1, Math.round(S * 0.25)), tw = width * S;
-    const cw = Math.round(fw * k), ch = Math.round(fh * k);
-    for (const st of ['on', 'sel', 'off'] as const) {
-      this.texs[st]?.dispose();
-      this.texs[st] = canvasTex(cw, ch, g => { g.imageSmoothingEnabled = false; paintTitle(g, label, Math.round((cw - tw) / 2), Math.round((ch - PIX_H * S) / 2), S, track, TXT[st], TXT.line, o); }) as THREE.CanvasTexture;
-      const t = this.texs[st]!; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+  private paint(sel: boolean, subNote: string) {
+    const label = t(this.item.label);
+    const dpr = uiTexDpr(this.L, this.w, this.h);
+    const st = !this.item.enabled ? 'off' : sel ? 'sel' : 'on';
+    const nextKey = `${label}|${st}|${subNote}|${this.w.toFixed(0)}x${this.h.toFixed(0)}@${dpr}|${language}|${BODY_FONT.version}`;
+    if (nextKey === this.key) return;
+    this.key = nextKey;
+    const cw = Math.max(16, Math.round(this.w * dpr));
+    const ch = Math.max(12, Math.round(this.h * dpr));
+    const c = makeCanvas(cw, ch) as HTMLCanvasElement;
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = true;
+
+    const padL = Math.round(cw * 0.085);
+    const textX = padL + Math.round(ch * 0.46);
+    const midY = Math.round(ch * 0.48);
+
+    if (st === 'sel') {
+      // 1. Feathered horizontal sumi-ink brush wash (zero hard rectangle edges!)
+      const inkG = g.createLinearGradient(0, 0, cw, 0);
+      inkG.addColorStop(0, 'rgba(5, 6, 11, 0)');
+      inkG.addColorStop(0.08, 'rgba(6, 7, 13, 0.72)');
+      inkG.addColorStop(0.55, 'rgba(22, 16, 12, 0.54)');
+      inkG.addColorStop(0.88, 'rgba(10, 9, 12, 0.18)');
+      inkG.addColorStop(1, 'rgba(5, 6, 11, 0)');
+      g.fillStyle = inkG;
+      g.fillRect(0, Math.round(ch * 0.08), cw, Math.round(ch * 0.84));
+
+      // Subtle dry-brush wisp streaks on the right tail
+      g.fillStyle = 'rgba(8, 8, 13, 0.35)';
+      g.fillRect(Math.round(cw * 0.56), Math.round(ch * 0.22), Math.round(cw * 0.34), Math.max(1, Math.round(dpr * 1.6)));
+      g.fillRect(Math.round(cw * 0.62), Math.round(ch * 0.68), Math.round(cw * 0.26), Math.max(1, Math.round(dpr * 1.2)));
+
+      // 2. Razor-sharp 1px warm-gold / cold-steel blade hairline underneath
+      const lineY = ch - Math.max(2, Math.round(dpr * 2.2));
+      const lineH = Math.max(1, Math.round(dpr * 1.25));
+      const bladeG = g.createLinearGradient(Math.round(cw * 0.04), 0, Math.round(cw * 0.96), 0);
+      bladeG.addColorStop(0, 'rgba(216, 172, 92, 0)');
+      bladeG.addColorStop(0.14, 'rgba(246, 208, 124, 0.92)');
+      bladeG.addColorStop(0.45, 'rgba(255, 244, 212, 0.96)');
+      bladeG.addColorStop(0.78, 'rgba(214, 170, 92, 0.56)');
+      bladeG.addColorStop(1, 'rgba(214, 170, 92, 0)');
+      g.fillStyle = bladeG;
+      g.fillRect(Math.round(cw * 0.04), lineY, Math.round(cw * 0.92), lineH);
+
+      // 3. Left hollow gold diamond ◈
+      drawHollowDiamond(g, padL + Math.round(ch * 0.14), midY, Math.max(4, Math.round(ch * 0.145)), '#f2cb72');
     }
-    this.face.scale.set(0.86, 0.7 * PH, 1);
+
+    let fontPx = Math.max(Math.round(13 * dpr), Math.round(ch * (st === 'sel' ? 0.56 : 0.51)));
+    const maxLabelW = subNote && st === 'sel' ? cw * 0.44 : cw - textX - Math.round(10 * dpr);
+    while (fontPx > Math.round(10.5 * dpr) && bodyW(label, fontPx) > maxLabelW) fontPx--;
+    const col = st === 'off' ? 'rgba(154, 148, 140, 0.40)' : st === 'sel' ? '#fff8e8' : '#c6beb0';
+    bodyText(g, label, textX, Math.round(midY - fontPx * 0.56), fontPx, col, 'left', st === 'off' ? undefined : '#06070b');
+
+    if (subNote && st === 'sel') {
+      let subPx = Math.max(Math.round(9.5 * dpr), Math.round(ch * 0.34));
+      const subX = textX + Math.ceil(bodyW(label, fontPx)) + Math.round(14 * dpr);
+      const availSubW = cw - subX - Math.round(10 * dpr);
+      if (availSubW > Math.round(36 * dpr)) {
+        while (subPx > Math.round(8.5 * dpr) && bodyW(subNote, subPx) > availSubW) subPx--;
+        bodyText(g, subNote, subX, Math.round(midY - subPx * 0.52), subPx, '#d4c6aa', 'left', '#06070b');
+      }
+    }
+
+    freeCanvasTex(this.tex);
+    const tx = new THREE.CanvasTexture(c);
+    tx.minFilter = THREE.LinearFilter;
+    tx.magFilter = THREE.LinearFilter;
+    tx.generateMipmaps = false;
+    tx.colorSpace = THREE.SRGBColorSpace;
+    this.tex = tx;
+    const mt = this.face.material as THREE.MeshBasicMaterial;
+    mt.map = tx;
+    mt.needsUpdate = true;
   }
-  update(dt: number, t: number, sel: boolean, side: 1 | -1) {
-    const L = this.L; this.paint();
-    this.selK += ((sel ? 1 : 0) - this.selK) * Math.min(1, dt * 12); this.flash = Math.max(0, this.flash - dt * 2.5);
-    const st = !this.item.enabled ? 'off' : sel ? 'sel' : 'on', mt = this.face.material as THREE.MeshBasicMaterial;
-    if (mt.map !== this.texs[st]) { mt.map = this.texs[st]; mt.needsUpdate = true; }
-    // slide in from the side (inK 0 → 1), the selected one a little toward the centre and forward
-    const e = this.inK * this.inK * (3 - 2 * this.inK), off = (1 - e) * (this.w * 0.9 + 40) * -side;
-    const x = this.x + off + side * this.selK * this.w * 0.06, z = this.selK * 3 + this.flash * 4;
-    L.at(x, this.y, z, this.root.position); this.root.scale.setScalar(L.px(this.w));
-    // a slight turn toward the screen centre (the 3D of the plaque), a slow sway; the selected one squares up
-    this.root.rotation.set(-0.05 + Math.sin(t * 0.8 + this.y * 0.02) * 0.02, side * 0.16 * (1 - 0.6 * this.selK) + Math.sin(t * 0.6 + this.y * 0.03) * 0.025, 0);
-    const bm = this.body.material as THREE.MeshLambertMaterial;
-    bm.color.setScalar(this.item.enabled ? 1 : 0.55);
-    bm.emissiveIntensity = (this.item.enabled ? this.selK * (0.035 + 0.02 * Math.sin(t * 3)) : 0) + this.flash * 0.35;
-    mt.opacity = e; this.root.visible = e > 0.01;
+  update(dt: number, _t: number, sel: boolean, side: 1 | -1, subNote = '') {
+    const L = this.L;
+    this.paint(sel, subNote);
+    this.selK += ((sel ? 1 : 0) - this.selK) * Math.min(1, dt * 14);
+    this.flash = Math.max(0, this.flash - dt * 2.8);
+    const e = this.inK * this.inK * (3 - 2 * this.inK);
+    const off = (1 - e) * 28 * -side;
+    const x = this.x + off + this.selK * 4 * -side;
+    L.at(x, this.y, 4, this.root.position);
+    this.face.scale.set(L.px(this.w, 4), L.px(this.h, 4), 1);
+    const mt = this.face.material as THREE.MeshBasicMaterial;
+    mt.opacity = e;
+    this.root.visible = e > 0.01;
   }
-  hit(x: number, y: number, gap: number) { return Math.abs(x - this.x) < this.w / 2 + 6 && Math.abs(y - this.y) < this.h / 2 + gap / 2; }
-  dispose() { this.root.parent?.remove(this.root); this.body.geometry.dispose(); (this.body.material as THREE.Material).dispose(); this.face.geometry.dispose(); (this.face.material as THREE.Material).dispose(); for (const t of Object.values(this.texs)) t?.dispose(); }
+  hit(x: number, y: number, gap: number) {
+    return Math.abs(x - this.x) < this.w * 0.48 && Math.abs(y - this.y) < this.h / 2 + gap / 2;
+  }
+  dispose() {
+    this.root.parent?.remove(this.root);
+    this.face.geometry.dispose();
+    (this.face.material as THREE.Material).dispose();
+    freeCanvasTex(this.tex);
+    this.tex = null;
+  }
 }
 
 // ================================================================== the screen
@@ -689,7 +770,19 @@ dh.add({
 
 type Beat = 'menu' | 'confirm' | 'draw' | 'cut' | 'split' | 'done';
 const TITLE = '不见刀', LINE = '#0a0d12';
-const MENU: Item[] = [{ id: 'new', label: '开始游戏', enabled: true }, { id: 'cont', label: '继续游戏', enabled: false }, { id: 'set', label: '设置', enabled: true }];
+function makeTitleMenu(hasSave: boolean): Item[] {
+  return hasSave
+    ? [
+        { id: 'cont', label: '继续江湖', enabled: true },
+        { id: 'new', label: '新的江湖', enabled: true },
+        { id: 'set', label: '器用设置', enabled: true },
+      ]
+    : [
+        { id: 'new', label: '新的江湖', enabled: true },
+        { id: 'cont', label: '继续江湖', enabled: false },
+        { id: 'set', label: '器用设置', enabled: true },
+      ];
+}
 const ASK: Item[] = [{ id: 'yes', label: '重新开始', enabled: true }, { id: 'no', label: '返回', enabled: true }];
 const ASK_NOTE = '原有进度将尽数清空';
 
@@ -709,7 +802,8 @@ class Title {
   private gust = 0.4; private fireGlow = 1; private ptr = { x: 0, y: 0, tx: 0, ty: 0 };
   private line: THREE.Mesh[] = []; private slabs: THREE.Mesh[] = []; private frame: THREE.Texture | null = null; private grab = false; private grabbed = false; private cutY = 0;
   // the menu
-  private items: Item[]; private plaques: Plaque[] = []; private sel = 0; private menuK = 0; private marker: THREE.Mesh; private markerK = 0; private gap = 10;
+  private items: Item[]; private rows: TitleRow[] = []; private sel = 0; private menuK = 0; private gap = 8;
+  private unsubFont: (() => void) | null = null;
   private choice: 'new' | 'continue' = 'new'; private padPrev = { up: false, down: false, ok: false, back: false }; private padRep = 0;
   private onKey = (e: KeyboardEvent) => this.key(e);
   constructor(private n: number, private host: TitleHost, stage: Stage) {
@@ -766,14 +860,14 @@ class Title {
     shot('title', t => this.cam(t), { cut: true });
     // ---- the menu & title fx
     this.titleFx = new TitleFx(host.ov, d.id, d.ui);
-    this.items = MENU.map(it => ({ ...it, enabled: it.id === 'cont' ? host.hasSave() : it.enabled }));
-    this.sel = this.items[1].enabled ? 1 : 0;
+    this.items = makeTitleMenu(host.hasSave());
+    this.sel = 0;
     this.buildMenu();
-    this.marker = pommel(); this.marker.userData.noTilt = true; host.L.scene.add(this.marker); this.marker.visible = false;
+    this.unsubFont = onBodyFontChange(() => { this.lay.key = ''; });
     if (typeof window !== 'undefined') window.addEventListener('keydown', this.onKey);
     host.ov.after.push(this.after);
   }
-  private buildMenu() { for (const p of this.plaques) p.dispose(); this.plaques = this.items.map(it => new Plaque(this.host.L, it)); }
+  private buildMenu() { for (const p of this.rows) p.dispose(); this.rows = this.items.map(it => new TitleRow(this.host.L, it)); }
   /** the place's mood, the stars wiped out of the sky unless the variant keeps them (the opening's trick: the sky's gradient scaled
    *  up and the whole dome tinted down by the same factor) */
   private setMood(m: Mood, to?: Mood, k = 0) {
@@ -867,24 +961,37 @@ class Title {
   }
   // ---------------------------------------------------------------- the overlay title (and the note over the confirm)
   private layout() {
-    const ov = this.host.ov, W = ov.w, H = ov.h, k = ov.dpr, key = `${W}x${H}@${k}/${language}`;
+    const ov = this.host.ov, W = ov.w, H = ov.h, k = ov.dpr;
+    const safe = uiSafeInsets(W, H);
+    const key = `${W}x${H}@${k}/${language}/${BODY_FONT.version}/${safe.left},${safe.right},${safe.top},${safe.bottom},${safe.capsuleBottom},${safe.topRight}`;
     if (key === this.lay.key) return;
     this.lay.key = key;
-    // the column: a fifth in from the side; the title a sixth of the screen tall, a whole number of device px per font px
     const label = language === 'en' ? t(TITLE).toUpperCase() : TITLE, track = language === 'en' ? 1 : 3;
     const width = pixW(label) + track * ([...label].length - 1);
-    const S = language === 'en' ? Math.max(1, Math.floor(Math.min(H * k / 70, W * k * 0.35 / width))) : Math.max(3, Math.round(Math.min(H * 0.15, W * 0.26 / 3.6) * k / PIX_H));
-    const textW = width * S / k;
-    const kk = uiScale(W, H, 0.75, 2.8);
-    const colW = Math.max(textW, Math.min(300 * kk, W * 0.22)), cx = this.def.ui === 'left' ? Math.max(W * 0.21, colW / 2 + 28 * kk) : Math.min(W * 0.79, W - colW / 2 - 28 * kk);
-    const cy = Math.round(H * 0.21);
+    const S = language === 'en'
+      ? Math.max(1, Math.floor(Math.min(H * k / 72, W * k * 0.34 / width)))
+      : Math.max(3, Math.round(Math.min(H * 0.142, W * 0.24 / 3.5) * k / PIX_H));
+    const kk = uiFitScale(W, H, 0.56, 2.8);
+    const rowW = Math.max(210 * kk, Math.min(368 * kk, W * 0.30));
+    const rowH = Math.max(28, Math.round(42 * kk));
+    const gap = Math.max(4, Math.round(6 * kk));
+    this.gap = gap;
+
+    const padSide = Math.max(34 * kk, this.def.ui === 'left' ? safe.left + 20 : Math.max(safe.right + 20, safe.capsuleBottom > 0 && H < 500 ? safe.topRight * 0.45 : 0));
+    const cx = this.def.ui === 'left'
+      ? Math.max(W * 0.22, padSide + rowW * 0.5)
+      : Math.min(W * 0.78, W - padSide - rowW * 0.5);
+    const minTitleTop = Math.max(safe.top + 14, this.def.ui === 'right' && safe.capsuleBottom > 0 ? safe.capsuleBottom + 18 : 0);
+    const cy = Math.max(minTitleTop + Math.round(H * 0.085), Math.round(H * 0.22));
     const box = this.titleFx.layout(label, cx, cy, S, track, k, W, H);
     Object.assign(this.lay, { cx: box.cx, w: box.w, h: box.h, x: box.x, y: box.y, top: box.bladeBottom });
-    // the plaques: under the title, a column
-    const pw = Math.max(150 * kk, Math.min(270 * kk, W * 0.18)), gap = Math.max(8 * kk, pw * PH * 0.34); this.gap = gap;
-    const y0 = Math.max(this.lay.top + H * 0.09, H * 0.5) + pw * PH / 2;
-    this.plaques.forEach((p, i) => { p.w = pw; p.x = cx; p.y = y0 + i * (pw * PH + gap); });
-    this.noteKey = '\0';   // re-place the note (if any) on the next frame
+
+    const totalMenuH = this.rows.length * rowH + Math.max(0, this.rows.length - 1) * gap;
+    const maxBottom = H - Math.max(safe.bottom + 26, 44 * kk);
+    const idealTop = Math.max(this.lay.top + Math.round(H * 0.055), Math.round(H * 0.50));
+    const y0 = Math.min(idealTop, maxBottom - totalMenuH) + rowH * 0.5;
+    this.rows.forEach((p, i) => { p.w = rowW; p.h = rowH; p.x = cx; p.y = y0 + i * (rowH + gap); });
+    this.noteKey = '\0';
   }
   private noteKey = '';
   private drawOverlay(rdt: number) {
@@ -902,22 +1009,22 @@ class Title {
       pointerX: this.ptr.x,
       pointerY: this.ptr.y,
     });
-    // the note over the confirm (small, under the title), or the mid-run resume badge when 继续游戏 is selected
-    const want = this.beat === 'confirm'
-      ? t(ASK_NOTE)
-      : (this.beat === 'menu' && this.items[this.sel]?.id === 'cont' && this.items[this.sel]?.enabled && this.host.resumeNote ? this.host.resumeNote() : '');
+    // Confirm wipe warning note above the confirm choices (resume progress is rendered inline on the Continue row!)
+    const want = this.beat === 'confirm' ? t(ASK_NOTE) : '';
     if (want !== this.noteKey) {
       this.noteKey = want; const ov = this.host.ov, k = ov.dpr;
-      if (this.noteM) { ov.scene.remove(this.noteM); this.noteM.geometry.dispose(); (this.noteM.material as THREE.Material).dispose(); this.noteM = null; } this.noteTex?.dispose(); this.noteTex = null;
+      if (this.noteM) { ov.scene.remove(this.noteM); this.noteM.geometry.dispose(); (this.noteM.material as THREE.Material).dispose(); this.noteM = null; } freeCanvasTex(this.noteTex); this.noteTex = null;
       if (want) {
-        const kkN = uiScale(ov.w, ov.h, 0.75, 2.8);
-        const HS = Math.max(1, Math.round(Math.max(14 * kkN, Math.min(20 * kkN, ov.h * 0.032)) * k / PIX_H)), ho = Math.max(1, Math.round(HS * 0.5)), hw = pixW(want) * HS + ho * 4, hh = PIX_H * HS + ho * 4;
-        this.noteTex = canvasTex(hw, hh, g => { g.imageSmoothingEnabled = false; paintTitle(g, want, ho * 2, ho * 2, HS, 0, '#c8c0b0', LINE, ho); }, { nearest: true }) as THREE.CanvasTexture;
+        const kkN = uiFitScale(ov.w, ov.h, 0.56, 2.8);
+        const fpx = Math.max(12, Math.round(16 * kkN));
+        const hw = Math.max(32, Math.ceil(bodyW(want, fpx * k)) + Math.round(16 * k)), hh = Math.round((fpx + 10) * k);
+        this.noteTex = canvasTex(hw, hh, g => { g.imageSmoothingEnabled = true; bodyText(g, want, hw / 2, Math.round(4 * k), fpx * k, '#e89682', 'center', '#07080d'); }) as THREE.CanvasTexture;
         this.noteM = quad(this.noteTex, 0, 1, 90); ov.scene.add(this.noteM);
-        const p0 = this.plaques[0]; place(this.noteM, Math.round(L.cx - hw / k / 2), Math.round((p0 ? p0.y - p0.h / 2 : ov.h * 0.5) - hh / k - 10 * kkN), hw / k, hh / k);
+        const p0 = this.rows[0];
+        place(this.noteM, Math.round(L.cx - hw / k / 2), Math.round((p0 ? p0.y - p0.h / 2 : ov.h * 0.5) - hh / k - 8 * kkN), hw / k, hh / k);
       }
     }
-    // the cut line: a white core in a pale glow, opening from the middle out to both edges through the chosen plaque
+    // the cut line: a white core in a pale glow, opening from the middle out to both edges through the chosen row
     if (this.beat === 'cut') {
       this.ensureLine(); const W = this.host.ov.w, [core, , inner, outer] = this.line, wk = 1 - Math.pow(1 - Math.min(1, this.bt / 0.07), 3), fade = this.bt < 0.25 ? 1 : Math.max(0.6, 1 - (this.bt - 0.25) * 1.2);
       const lw = W * wk, lx = (W - lw) / 2, th = Math.max(2, Math.round(this.host.ov.h / 240));
@@ -936,32 +1043,34 @@ class Title {
     if (this.beat === 'split' || this.beat === 'done') return;
     const side: 1 | -1 = this.def.ui === 'left' ? 1 : -1, live = (this.beat === 'menu' || this.beat === 'confirm') && !PAUSE.menu;
     this.menuK += ((PAUSE.menu ? 1 : 0) - this.menuK) * Math.min(1, rdt * 10);
-    this.plaques.forEach((p, i) => {
-      const at = 1.6 + i * 0.14;
-      // (back from the settings page: they slide in again rather than pop)
-      if (live) p.inK = Math.min(Math.min(1, Math.max(0, (this.t - at) / 0.5)), Math.max(p.inK, p.inK + rdt * 4));
-      else if (i !== this.sel || PAUSE.menu) p.inK = Math.max(0, p.inK - rdt * 4);   // the way in: the others slide away, the chosen one stays for the cut
-      p.update(rdt, this.t, i === this.sel, side);
+    const resumeStr = this.host.resumeNote ? this.host.resumeNote() : '';
+    this.rows.forEach((p, i) => {
+      const at = 1.35 + i * 0.11;
+      if (live) p.inK = Math.min(Math.min(1, Math.max(0, (this.t - at) / 0.45)), Math.max(p.inK, p.inK + rdt * 4.5));
+      else if (i !== this.sel || PAUSE.menu) p.inK = Math.max(0, p.inK - rdt * 4.5);
+      const sub = p.item.id === 'cont' && p.item.enabled ? resumeStr : '';
+      p.update(rdt, this.t, i === this.sel, side, sub);
     });
-    // the ring-pommel points at the selected plaque from the outer side, bobbing
-    const p = this.plaques[this.sel], L = this.host.L;
-    this.markerK += ((live && p && p.inK > 0.9 ? 1 : 0) - this.markerK) * Math.min(1, rdt * 10);
-    this.marker.visible = this.markerK > 0.02;
-    if (p) {
-      const mx = p.x + side * p.w * 0.06 - side * (p.w / 2 + p.h * 0.75 + Math.sin(this.t * 3.2) * 3);
-      L.at(mx, p.y, 6, this.marker.position); this.marker.scale.setScalar(L.px(p.h * 0.95) * this.markerK);
-      this.marker.rotation.set(0, side > 0 ? 0 : Math.PI, Math.sin(this.t * 1.7) * 0.06);
-    }
-    // Console/PC navigation hint tucked cleanly beneath the title menu column (hidden on touch)
-    const lastP = this.plaques[this.plaques.length - 1];
+    // Subtle frameless console/PC navigation legend in bottom-right corner (hidden on touch)
+    const lastP = this.rows[this.rows.length - 1], L = this.host.L;
     if (live && lastP && lastP.inK > 0.6 && PAD.device !== 'touch') {
-      const dpr = L.dpr || 1, kk = uiScale(L.w, L.h, 0.75, 2.8);
-      const pk = Math.max(1, Math.round(14 * kk * dpr / PIX_H));
+      const safe = uiSafeInsets(L.w, L.h);
+      const kk = uiFitScale(L.w, L.h, 0.56, 2.8);
       const hint = PAD.device === 'pad'
-        ? (this.beat === 'confirm' ? `十字键 选择 · ${padName(0)} 确认 · ${padName(1)} 返回` : `十字键 选择 · ${padName(0)} 确认`)
-        : (this.beat === 'confirm' ? '↑↓ 选择 · Enter 确认 · Esc 返回' : '↑↓ 选择 · Enter 确认');
-      const hy = Math.min(L.h - 22 * kk, lastP.y + lastP.h / 2 + 28 * kk);
-      L.text.set('title.hint', { text: hint, x: lastP.x, y: hy, pix: pk, color: '#cfc4ae', outline: '#0e0b0d', align: 'center', visible: true });
+        ? (this.beat === 'confirm' ? `十字键 选择 · ${padName(0)} 确认 · ${padName(1)} 返回` : `十字键 选择 · ${padName(0)} 拔刀入世`)
+        : (this.beat === 'confirm' ? '↑ ↓ 选择 · Enter 确认 · Esc 返回' : '↑ ↓ 选择 · Enter 拔刀入世');
+      const hx = this.def.ui === 'left' ? Math.max(safe.left + 28 * kk, lastP.x - lastP.w * 0.40) : L.w - Math.max(safe.right + 28 * kk, 34 * kk);
+      const hy = L.h - Math.max(safe.bottom + 14, 24 * kk);
+      L.text.set('title.hint', {
+        text: hint,
+        x: hx,
+        y: hy,
+        bodyPx: Math.max(12, Math.round(14.5 * kk)),
+        color: '#b8ae9c',
+        outline: '#07080c',
+        align: this.def.ui === 'left' ? 'left' : 'right',
+        visible: true,
+      });
     } else {
       L.text.hide('title.hint');
     }
@@ -977,7 +1086,7 @@ class Title {
     if (this.beat === 'menu' && this.t < 0.3) return;
     const it = this.items[this.sel]; if (!it) return;
     if (!it.enabled) { cue('deny', 0.4); return; }
-    const p = this.plaques[this.sel]; if (p) p.flash = 1;
+    const p = this.rows[this.sel]; if (p) p.flash = 1;
     if (this.beat === 'menu') {
       if (it.id === 'set') { cue('select', 0.5); this.host.settings(); return; }
       if (it.id === 'new' && this.host.hasSave()) { cue('select', 0.5); this.ask(true); return; }
@@ -988,15 +1097,16 @@ class Title {
   }
   /** the confirm before a new game wipes the save: the menu gives way to 重新开始 / 返回 */
   private ask(on: boolean) {
-    this.beat = on ? 'confirm' : 'menu'; this.items = on ? ASK.map(x => ({ ...x })) : MENU.map(it => ({ ...it, enabled: it.id === 'cont' ? this.host.hasSave() : it.enabled }));
-    this.sel = on ? 1 : 0; this.buildMenu(); for (const p of this.plaques) p.inK = 0.4; this.lay.key = ''; this.t = Math.max(this.t, 3);
+    this.beat = on ? 'confirm' : 'menu';
+    this.items = on ? ASK.map(x => ({ ...x })) : makeTitleMenu(this.host.hasSave());
+    this.sel = on ? 1 : 0; this.buildMenu(); for (const p of this.rows) p.inK = 0.4; this.lay.key = ''; this.t = Math.max(this.t, 3);
   }
   // ---------------------------------------------------------------- input: pointer (show.ts hands it over), keys, a gamepad
   private downAt = -1;
   pointer(type: string, x: number, y: number) {
     if (bladeBusy()) return;
     if (this.beat !== 'menu' && this.beat !== 'confirm') return true;
-    const i = this.plaques.findIndex(p => p.inK > 0.5 && p.hit(x, y, this.gap));
+    const i = this.rows.findIndex(p => p.inK > 0.5 && p.hit(x, y, this.gap));
     if (type === 'move') {
       this.ptr.tx = (x / Math.max(1, this.host.ov.w)) * 2 - 1;
       this.ptr.ty = (y / Math.max(1, this.host.ov.h)) * 2 - 1;
@@ -1041,7 +1151,7 @@ class Title {
     //  the screen's, she only flashes with it)
     if (this.hero) { const a = this.hero; this.walkK = 1; motionOf(a).run = 0; a.tint(0xe8f0ff, 0.6); }
     cue('draw', 1); cue('swishHeavy', 0.6);
-    const p = this.plaques[this.sel]; this.cutY = p ? p.y : this.host.ov.h * 0.5;
+    const p = this.rows[this.sel]; this.cutY = p ? p.y : this.host.ov.h * 0.5;
   }
   /** the picture of the frame just drawn (overlay after-hook): taken once, the frame the cut stands still in */
   private after = (r: THREE.WebGLRenderer) => {
@@ -1118,7 +1228,7 @@ class Title {
     if (l0 && l1) { l0.visible = l1.visible = edgeA > 0.01; place(l0, 0, c - e * (c + 8) - 2, W, 2); place(l1, 0, c + e * (H - c + 8), W, 2); for (const l of [l0, l1]) (l.material as THREE.MeshBasicMaterial).opacity = edgeA; }
     if (k >= 1) this.finish();
   }
-  private hideOverlay() { this.host.L.text.hide('title.hint'); this.titleFx.setVisible(false); for (const m of [this.noteM, ...this.line]) if (m) m.visible = false; for (const p of this.plaques) p.root.visible = false; this.marker.visible = false; }
+  private hideOverlay() { this.host.L.text.hide('title.hint'); this.titleFx.setVisible(false); for (const m of [this.noteM, ...this.line]) if (m) m.visible = false; for (const p of this.rows) p.root.visible = false; }
   // ---------------------------------------------------------------- debug / captures
   /** the shadow-casting light from the mood's direction (moonPos), its shadow box centred on (x, z): the act's followShadow keeps
    *  one fixed direction for the fights, a title wants its own low sun */
@@ -1154,8 +1264,8 @@ class Title {
     this.rain = null; this.rip = null; this.snow = null; this.embers = null; this.birds = null; this.mist = null; this.smoke = null; this.blaze = null;
     this.hero?.dispose(); this.hero = null;
     this.sword?.dispose(); this.sword = null;
-    for (const p of this.plaques) p.dispose(); this.plaques = [];
-    this.marker.parent?.remove(this.marker); this.marker.geometry.dispose(); (this.marker.material as THREE.Material).dispose();
+    for (const p of this.rows) p.dispose(); this.rows = [];
+    this.unsubFont?.(); this.unsubFont = null;
   }
   private finish() {
     if (this.beat === 'done' && !this.alive) return;

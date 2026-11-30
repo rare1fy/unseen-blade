@@ -11,8 +11,9 @@ import type { UiLayer } from '../ui3d/layer';
 import { text, textW, PIX_H } from '../v2/overlay';
 import { UiSparks } from '../ui3d/vox';
 import { cue } from '../../audio/cues';
-import { bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
+import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { makeCanvas } from '../../platform/index';
+import { uiSafeInsets, uiTexDpr, freeCanvasTex } from './uiScale';
 
 export type SkinId = 'lacquer' | 'bamboo' | 'iron';
 export const SKINS: SkinId[] = ['lacquer', 'bamboo', 'iron'];
@@ -102,42 +103,422 @@ export function stickFace(skin: SkinId, knob: boolean) {
   }
   return tex(a.c);
 }
-/** a banner plaque: the title big, the subtitle small; returns the texture and its size in art px */
-export function bannerFace(skin: SkinId, title: string, sub: string, titleCol?: string) {
-  // (11-19 用户：「过关和波次切换的横幅调整一下吧，调宽调大，现在太小了有点，英文还会超框」: a wider plaque (a floor on its width,
-  //  so 「清场」 isn't a stub), a bigger subtitle, and every width measured at the size it is drawn — the HD font measured at 10–14 px came
-  //  out narrower than the same text drawn 8× larger, so English ran past the iron frame)
-  const S0 = 8, ts = 2, tw = Math.ceil(textW(title, ts)), maxLine = language === 'en' ? Math.max(340, tw) : Math.max(260, tw);
-  const bodySize = language === 'en' ? 13 : 12, PAD = 18;
-  const measure = (line: string, px: number) => bodyW(line, px * S0) / S0;
-  sub = localize(sub);
-  let lines = sub ? [sub] : [];
-  if (sub && language === 'en') lines = wrapWords(sub, maxLine, line => measure(line, bodySize));
-  else if (sub && measure(sub, bodySize) > maxLine) {
-    const chars = [...sub], mid = Math.ceil(chars.length / 2);
-    lines = [chars.slice(0, mid).join(''), chars.slice(mid).join('')];
+export type BannerTier = 'region' | 'boss' | 'clear' | 'toast';
+
+function classifyBanner(rawTitle: string, rawSub: string, rawHold: number, color?: string): BannerTier {
+  if (color === '#ff8a6a') return 'boss';
+  if (rawTitle === '清场' || rawTitle === '去路' || rawTitle === '败北' || rawTitle === '残息未绝' || rawTitle === '续战') return 'clear';
+  if (rawTitle === '断碑古窑' || (rawHold >= 2.5 && !!rawSub && !rawTitle.startsWith('获') && !rawTitle.startsWith('长明灯'))) return 'region';
+  return 'toast';
+}
+
+function regionSealGlyph(rawTitle: string): string {
+  if (rawTitle.includes('古窑')) return '窑';
+  if (rawTitle.includes('河内') || rawTitle.includes('麦') || rawTitle.includes('荒村')) return '壹';
+  if (rawTitle.includes('洛阳')) return '贰';
+  if (rawTitle.includes('虎牢') || rawTitle.includes('函谷') || rawTitle.includes('潼关') || rawTitle.includes('关')) return '叁';
+  if (rawTitle.includes('下邳') || rawTitle.includes('淮') || rawTitle.includes('水')) return '肆';
+  if (rawTitle.includes('许都') || rawTitle.includes('宫') || rawTitle.includes('长社')) return '伍';
+  return '境';
+}
+
+function spaceCjk(s: string, wide: boolean): string {
+  if (language !== 'zh') return s;
+  const chs = [...s.trim()];
+  if (chs.length >= 2 && chs.length <= 6 && !s.includes(' ') && !s.includes('·')) {
+    return chs.join(wide ? '  ' : ' ');
   }
-  const bodyPx = lines.length ? Math.min(bodySize, bodySize * maxLine / Math.max(...lines.map(line => measure(line, bodySize)))) : bodySize;
-  const sw = lines.length ? Math.ceil(Math.max(...lines.map(line => measure(line, bodyPx)))) : 0;
-  const lineH = Math.ceil(bodyPx * 1.4);
-  const W = Math.max(200, Math.max(tw, sw) + PAD * 2), H = PIX_H * ts + (lines.length ? lineH * lines.length + 5 : 0) + 16, a = art(W, H, S0), pal = PALETTE[skin];
-  if (skin === 'bamboo') {
-    for (let i = 0; i < W; i++) a.P(i, 0, 1, H, i % 5 === 0 ? '#6e5630' : Math.floor(i / 5) % 2 ? '#c9ad6a' : '#b89a58');
-    a.P(0, 2, W, 1, '#4a2e16'); a.P(0, H - 3, W, 1, '#4a2e16');
-    a.P(W - 12, 5, 8, 8, '#b42a22');   // a small seal at the right end
-  } else if (skin === 'iron') {
-    a.P(0, 0, W, H, '#1e2026'); a.P(1, 1, W - 2, H - 2, '#3e424c'); a.P(1, 1, W - 2, 1, '#6c7380'); a.P(1, H - 2, W - 2, 1, '#2a2c32');
-    // iron corner brackets with a bronze rivet each, a red cloth strip hanging down the left edge
-    for (const [x, y] of [[1, 1], [W - 7, 1], [1, H - 7], [W - 7, H - 7]]) { a.P(x, y, 6, 6, '#5a606c'); a.P(x + 1, y + 1, 4, 4, '#30333b'); a.P(x + 2, y + 2, 2, 2, '#b07a3a'); a.P(x + 2, y + 2, 1, 1, '#e8b468'); }
-    a.P(9, 1, 3, H - 2, '#a8261f'); a.P(9, 1, 1, H - 2, '#c83a2c');
+  return s;
+}
+
+function drawVermilionSeal(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  chars: string[],
+  dpr: number,
+) {
+  const b = Math.max(1, Math.round(1.2 * dpr));
+  g.save();
+  g.fillStyle = 'rgba(154, 30, 24, 0.90)';
+  g.fillRect(x, y, w, h);
+  g.strokeStyle = '#f26a58';
+  g.lineWidth = b;
+  g.strokeRect(x + b * 0.5, y + b * 0.5, w - b, h - b);
+  g.fillStyle = 'rgba(20, 8, 8, 0.28)';
+  g.fillRect(x + b * 2, y + b * 2, Math.max(2, Math.round(w * 0.18)), Math.max(2, Math.round(b * 1.4)));
+  const fpx = chars.length > 1
+    ? Math.max(Math.round(9 * dpr), Math.round(Math.min(w * 0.68, (h / chars.length) * 0.76)))
+    : Math.max(Math.round(10 * dpr), Math.round(Math.min(w, h) * 0.66));
+  if (chars.length === 1) {
+    bodyText(g, chars[0], Math.round(x + w / 2), Math.round(y + h * 0.5 - fpx * 0.54), fpx, '#fff2e0', 'center');
   } else {
-    a.P(0, 0, W, H, '#c8962e'); a.P(1, 1, W - 2, H - 2, '#1c1315'); a.P(3, 3, W - 6, H - 6, '#a87a26'); a.P(4, 4, W - 8, H - 8, '#1c1315');
-    for (const [x, y] of [[0, 0], [W - 4, 0], [0, H - 4], [W - 4, H - 4]]) a.P(x, y, 4, 4, '#b8302a');
+    const step = (h - b * 4) / chars.length;
+    chars.forEach((ch, idx) => {
+      const cy = y + b * 2 + step * (idx + 0.5);
+      bodyText(g, ch, Math.round(x + w / 2), Math.round(cy - fpx * 0.54), fpx, '#fff2e0', 'center');
+    });
   }
-  const S = a.S;
-  text(a.g, title, (W * S - textW(title, ts * S)) / 2, 7 * S, ts * S, titleCol ?? pal.title, 'left', skin === 'bamboo' ? null : '#0a0708');
-  lines.forEach((line, i) => bodyText(a.g, line, W * S / 2, (PIX_H * ts + 10 + i * lineH) * S, bodyPx * S, pal.sub, 'center'));
-  const t = tex(a.c); t.magFilter = t.minFilter = THREE.LinearFilter;
+  g.restore();
+}
+
+function drawDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, col: string, hollow = false, lw = 1.2) {
+  g.save();
+  g.beginPath();
+  g.moveTo(cx, cy - r);
+  g.lineTo(cx + r * 1.25, cy);
+  g.lineTo(cx, cy + r);
+  g.lineTo(cx - r * 1.25, cy);
+  g.closePath();
+  if (hollow) {
+    g.strokeStyle = col;
+    g.lineWidth = lw;
+    g.stroke();
+  } else {
+    g.fillStyle = col;
+    g.fill();
+  }
+  g.restore();
+}
+
+/**
+ * act-205: 4-Tier Frameless Ink-Wash & Gold-Hairline Stage Banners (`v4_05`):
+ *   - `region`: Feathered sumi-ink cloud + top/bottom antique-gold filigree hairlines + spaced title + vermilion seal chop
+ *   - `boss`:   Curved dark-crimson & sumi-ink sword-slash brush stroke + `[首领]` chop + bold Boss name + ember sparks
+ *   - `clear`:  Sleek feathered obsidian band + top/bottom `1px` cold-steel / gold blade-gleam hairlines (`清场` / `去路` / `败北`)
+ *   - `toast`:  Ultra-lightweight top-center feathered ink mist + `◇` gold hairlines flanking `流派成势` / `第X波` / loot toasts
+ * Returns `{ t, W, H }` where `W, H` are logical 720p CSS pixels and `t` is a linear-filtered `CanvasTexture`.
+ */
+export function bannerFace(
+  skin: SkinId,
+  title: string,
+  sub: string,
+  titleCol?: string,
+  tier: BannerTier = 'toast',
+  dpr = 2,
+) {
+  void skin;
+  const locTitle = localize(title);
+  const locSub = sub ? localize(sub) : '';
+  const dispTitle = tier === 'region' || tier === 'boss'
+    ? spaceCjk(locTitle, true)
+    : tier === 'clear'
+      ? spaceCjk(locTitle, false)
+      : locTitle;
+
+  const titlePx = tier === 'boss'
+    ? (language === 'en' ? 40 : 46)
+    : tier === 'region'
+      ? (language === 'en' ? 36 : 42)
+      : tier === 'clear'
+        ? (language === 'en' ? 26 : 30)
+        : (language === 'en' ? 20 : 22);
+  const subPxBase = tier === 'boss'
+    ? (language === 'en' ? 16 : 17.5)
+    : tier === 'region'
+      ? (language === 'en' ? 15.5 : 17)
+      : tier === 'clear'
+        ? (language === 'en' ? 14 : 15)
+        : (language === 'en' ? 13.5 : 14.5);
+
+  const maxLine = tier === 'boss' ? 540 : tier === 'region' ? 500 : tier === 'clear' ? 420 : 440;
+  const mSub = (line: string, px: number) => bodyW(line, px * 2) / 2;
+  let subLines = locSub ? [locSub] : [];
+  if (locSub && language === 'en') {
+    subLines = wrapWords(locSub, maxLine, line => mSub(line, subPxBase));
+  } else if (locSub && mSub(locSub, subPxBase) > maxLine) {
+    const chars = [...locSub], mid = Math.ceil(chars.length / 2);
+    subLines = [chars.slice(0, mid).join(''), chars.slice(mid).join('')];
+  }
+  const subPx = subLines.length
+    ? Math.max(11, Math.min(subPxBase, subPxBase * maxLine / Math.max(...subLines.map(l => mSub(l, subPxBase)))))
+    : subPxBase;
+  const tw = Math.ceil(bodyW(dispTitle, titlePx * 2) / 2);
+  const sw = subLines.length ? Math.ceil(Math.max(...subLines.map(l => mSub(l, subPx)))) : 0;
+  const subLineH = Math.ceil(subPx * 1.36);
+
+  const W = tier === 'boss'
+    ? Math.max(740, Math.max(tw + 180, sw + 180))
+    : tier === 'region'
+      ? Math.max(560, Math.max(tw + 190, sw + 170))
+      : tier === 'clear'
+        ? Math.max(380, Math.max(tw + 150, sw + 130))
+        : Math.max(420, Math.max(tw + 180, sw + 110));
+  const H = tier === 'boss'
+    ? 196 + Math.max(0, subLines.length - 1) * subLineH
+    : tier === 'region'
+      ? (subLines.length ? 168 + (subLines.length - 1) * subLineH : 138)
+      : tier === 'clear'
+        ? (subLines.length ? 92 + (subLines.length - 1) * subLineH : 68)
+        : (subLines.length ? 68 + (subLines.length - 1) * subLineH : 46);
+
+  const sd = Math.max(1.5, Math.min(3, dpr));
+  const cw = Math.max(32, Math.round(W * sd)), ch = Math.max(24, Math.round(H * sd));
+  const c = makeCanvas(cw, ch) as HTMLCanvasElement;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = true;
+  const cx = cw * 0.5;
+  const lw = Math.max(1, Math.round(sd));
+
+  if (tier === 'region') {
+    // 1. Multi-lobe organic feathered sumi-ink cloud wash (strictly bounded inside canvas so alpha hits 0 well before edges!)
+    for (const [ox, oy, rx, ry, al] of [
+      [0, 0.50, 0.42, 0.36, 0.86],
+      [-0.17, 0.47, 0.25, 0.31, 0.50],
+      [0.18, 0.52, 0.26, 0.32, 0.50],
+      [-0.08, 0.40, 0.20, 0.24, 0.32],
+      [0.09, 0.59, 0.22, 0.24, 0.32],
+    ]) {
+      g.save();
+      g.translate(cx + ox * cw, oy * ch);
+      g.scale(1, (ry * ch) / Math.max(1, rx * cw));
+      const r = rx * cw;
+      const rg = g.createRadialGradient(0, 0, r * 0.06, 0, 0, r);
+      rg.addColorStop(0, `rgba(7, 7, 11, ${al})`);
+      rg.addColorStop(0.52, `rgba(9, 8, 13, ${al * 0.56})`);
+      rg.addColorStop(1, 'rgba(7, 7, 11, 0)');
+      g.fillStyle = rg;
+      g.fillRect(-r, -r, r * 2, r * 2);
+      g.restore();
+    }
+
+    // 2. Top antique-gold hairline + central filigree diamond knot
+    const topY = Math.round(28 * sd);
+    const span = cw * 0.34;
+    const lg = g.createLinearGradient(cx - span, 0, cx + span, 0);
+    lg.addColorStop(0, 'rgba(218, 174, 96, 0)');
+    lg.addColorStop(0.28, 'rgba(218, 174, 96, 0.68)');
+    lg.addColorStop(0.5, 'rgba(248, 218, 148, 0.92)');
+    lg.addColorStop(0.72, 'rgba(218, 174, 96, 0.68)');
+    lg.addColorStop(1, 'rgba(218, 174, 96, 0)');
+    const knotGap = Math.round(13 * sd);
+    g.fillStyle = lg;
+    g.fillRect(cx - span, topY, span - knotGap, lw);
+    g.fillRect(cx + knotGap, topY, span - knotGap, lw);
+    drawDiamond(g, cx, topY + lw * 0.5, 4.4 * sd, '#f0cc7c', true, lw);
+    drawDiamond(g, cx - 5.4 * sd, topY + lw * 0.5, 2.1 * sd, '#d8aa58', true, Math.max(1, lw * 0.8));
+    drawDiamond(g, cx + 5.4 * sd, topY + lw * 0.5, 2.1 * sd, '#d8aa58', true, Math.max(1, lw * 0.8));
+
+    // 3. Majestic spaced calligraphic title + carved vermilion seal chop `[壹..伍 / 境]`
+    const tPx = Math.round(titlePx * sd);
+    const tY = Math.round((subLines.length ? 42 : 46) * sd);
+    const titleW = Math.ceil(bodyW(dispTitle, tPx));
+    bodyText(g, dispTitle, cx, tY, tPx, '#f7f0e2', 'center', '#050408');
+    if (language === 'zh') {
+      const chopSz = Math.round(22 * sd);
+      const chopX = Math.min(cw - chopSz - Math.round(18 * sd), Math.round(cx + titleW * 0.5 + 10 * sd));
+      const chopY = Math.round(tY + tPx * 0.12);
+      drawVermilionSeal(g, chopX, chopY, chopSz, chopSz, [regionSealGlyph(title)], sd);
+    }
+
+    // 4. Subtitle + whisper-thin bottom gold hairline
+    const sPx = Math.round(subPx * sd);
+    const subStart = tY + tPx + Math.round(10 * sd);
+    subLines.forEach((line, idx) => {
+      bodyText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, titleCol ?? '#e8cf96', 'center', '#050408');
+    });
+    const botY = ch - Math.round(26 * sd);
+    const lgBot = g.createLinearGradient(cx - span * 0.72, 0, cx + span * 0.72, 0);
+    lgBot.addColorStop(0, 'rgba(218, 174, 96, 0)');
+    lgBot.addColorStop(0.5, 'rgba(218, 174, 96, 0.42)');
+    lgBot.addColorStop(1, 'rgba(218, 174, 96, 0)');
+    g.fillStyle = lgBot;
+    g.fillRect(cx - span * 0.72, botY, span * 1.44, lw);
+  } else if (tier === 'boss') {
+    // 1. Painterly multi-bristle dark-crimson & sumi-ink calligraphic brush sweep (`v4_05` Panel 2!)
+    g.save();
+    const steps = 68;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const arc = Math.sin(u * Math.PI);
+      const px = cw * (0.05 + 0.90 * u);
+      const py = ch * (0.28 + 0.34 * arc - 0.14 * u);
+      const env = Math.pow(arc, 0.65);
+      const rw = (14 + 26 * env) * sd;
+      const rh = (5 + 24 * env) * sd;
+      const isBlood = (i % 5 === 0) || u < 0.22 || u > 0.74;
+      const rCol = isBlood ? '96, 12, 12' : '12, 6, 8';
+      const al = (isBlood ? 0.34 : 0.44) * env;
+      const dg = g.createRadialGradient(0, 0, rw * 0.1, 0, 0, rw);
+      dg.addColorStop(0, `rgba(${rCol}, ${al})`);
+      dg.addColorStop(0.65, `rgba(${rCol}, ${al * 0.55})`);
+      dg.addColorStop(1, `rgba(${rCol}, 0)`);
+      g.save();
+      g.translate(px, py);
+      const tangent = (0.34 * Math.PI * Math.cos(u * Math.PI) - 0.14) * (ch / cw);
+      g.rotate(Math.atan(tangent));
+      g.scale(1, rh / Math.max(1, rw));
+      g.fillStyle = dg;
+      g.fillRect(-rw, -rw, rw * 2, rw * 2);
+      g.restore();
+    }
+    // Splintered dry-brush (`飞白`) crimson-ink bristle tails at left entry & right sweep-up!
+    for (const [bOff, colStr, wMul] of [
+      [-0.08, 'rgba(136, 18, 16, 0.56)', 2.4],
+      [-0.035, 'rgba(18, 7, 9, 0.72)', 3.2],
+      [0.035, 'rgba(154, 22, 18, 0.52)', 2.6],
+      [0.085, 'rgba(92, 12, 12, 0.42)', 1.7],
+      [0.125, 'rgba(168, 28, 20, 0.34)', 1.2],
+    ] as Array<[number, string, number]>) {
+      const sg = g.createLinearGradient(cw * 0.04, 0, cw * 0.96, 0);
+      sg.addColorStop(0, 'rgba(80, 10, 10, 0)');
+      sg.addColorStop(0.14, colStr);
+      sg.addColorStop(0.84, colStr);
+      sg.addColorStop(1, 'rgba(120, 16, 14, 0)');
+      g.strokeStyle = sg;
+      g.lineWidth = Math.max(1, wMul * sd);
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(cw * 0.05, ch * (0.28 + bOff * 0.7));
+      g.quadraticCurveTo(cx, ch * (0.80 + bOff), cw * 0.96, ch * (0.12 + bOff * 0.85));
+      g.stroke();
+    }
+
+    // Subtle molten-gold hairline accent along the belly of the slash
+    const edgeGrad = g.createLinearGradient(cw * 0.20, 0, cw * 0.80, 0);
+    edgeGrad.addColorStop(0, 'rgba(220, 90, 56, 0)');
+    edgeGrad.addColorStop(0.5, 'rgba(246, 192, 112, 0.65)');
+    edgeGrad.addColorStop(1, 'rgba(220, 90, 56, 0)');
+    g.strokeStyle = edgeGrad;
+    g.lineWidth = lw;
+    g.beginPath();
+    g.moveTo(cw * 0.20, ch * 0.48);
+    g.quadraticCurveTo(cx, ch * 0.81, cw * 0.80, ch * 0.38);
+    g.stroke();
+
+    // Scattered warm ember flecks drifting off the slash
+    for (const [ex, ey, er, ea] of [
+      [-0.28, 0.46, 2.8, 0.88], [-0.20, 0.64, 2.1, 0.76], [-0.13, 0.38, 1.7, 0.68],
+      [0.14, 0.40, 1.9, 0.70], [0.22, 0.60, 3.0, 0.90], [0.31, 0.38, 2.2, 0.78], [0.38, 0.26, 1.8, 0.66],
+    ]) {
+      const px = cx + ex * cw, py = ey * ch, pr = er * sd;
+      const eg = g.createRadialGradient(px, py, 0, px, py, pr * 2.3);
+      eg.addColorStop(0, `rgba(255, 236, 164, ${ea})`);
+      eg.addColorStop(0.5, `rgba(246, 138, 48, ${ea * 0.68})`);
+      eg.addColorStop(1, 'rgba(244, 90, 32, 0)');
+      g.fillStyle = eg;
+      g.beginPath();
+      g.arc(px, py, pr * 2.3, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+
+    // 2. `[首领]` vertical two-char vermilion seal chop + bold Boss name + subtitle
+    const tPx = Math.round(titlePx * sd);
+    const tY = Math.round(56 * sd);
+    const titleW = Math.ceil(bodyW(dispTitle, tPx));
+    if (language === 'zh') {
+      const sealW = Math.round(22 * sd), sealH = Math.round(42 * sd);
+      const totalW = sealW + Math.round(12 * sd) + titleW;
+      const startX = Math.round(cx - totalW * 0.5);
+      drawVermilionSeal(g, startX, Math.round(tY + (tPx - sealH) * 0.5 + 2 * sd), sealW, sealH, ['首', '领'], sd);
+      bodyText(g, dispTitle, startX + sealW + Math.round(12 * sd), tY, tPx, '#fbf4e8', 'left', '#070406');
+    } else {
+      bodyText(g, dispTitle, cx, tY, tPx, '#fbf4e8', 'center', '#070406');
+    }
+    const sPx = Math.round(subPx * sd);
+    const subStart = tY + tPx + Math.round(8 * sd);
+    subLines.forEach((line, idx) => {
+      bodyText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#f0dbb4', 'center', '#070406');
+    });
+  } else if (tier === 'clear') {
+    // Sleek feathered obsidian-ink mist + crisp top/bottom `1px` blade-gleam hairlines (`v4_05` Panel 3!)
+    const isDefeat = title === '败北';
+    const rg = g.createRadialGradient(cx, ch * 0.5, cw * 0.04, cx, ch * 0.5, cw * 0.47);
+    rg.addColorStop(0, isDefeat ? 'rgba(34, 10, 12, 0.86)' : 'rgba(10, 12, 18, 0.84)');
+    rg.addColorStop(0.62, isDefeat ? 'rgba(26, 9, 11, 0.52)' : 'rgba(10, 12, 18, 0.48)');
+    rg.addColorStop(1, 'rgba(10, 11, 16, 0)');
+    g.save();
+    g.translate(cx, ch * 0.5);
+    g.scale(1, (ch * 0.90) / Math.max(1, cw * 0.94));
+    g.fillStyle = rg;
+    g.fillRect(-cw * 0.47, -cw * 0.47, cw * 0.94, cw * 0.94);
+    g.restore();
+
+    const padY = Math.round(8 * sd);
+    const lineRgb = isDefeat ? '236, 102, 84' : '238, 214, 156';
+    const glealGrad = g.createLinearGradient(cw * 0.06, 0, cw * 0.94, 0);
+    glealGrad.addColorStop(0, `rgba(${lineRgb}, 0)`);
+    glealGrad.addColorStop(0.32, `rgba(${lineRgb}, 0.65)`);
+    glealGrad.addColorStop(0.50, isDefeat ? 'rgba(255, 168, 148, 0.96)' : 'rgba(255, 248, 224, 0.98)');
+    glealGrad.addColorStop(0.68, `rgba(${lineRgb}, 0.65)`);
+    glealGrad.addColorStop(1, `rgba(${lineRgb}, 0)`);
+    g.fillStyle = glealGrad;
+    g.fillRect(cw * 0.06, padY, cw * 0.88, lw);
+    g.fillRect(cw * 0.12, ch - padY - lw, cw * 0.76, lw);
+    drawDiamond(g, cx, padY + lw * 0.5, 2.8 * sd, isDefeat ? '#ff9682' : '#fff4d4');
+
+    const tPx = Math.round(titlePx * sd);
+    const tY = subLines.length ? Math.round(15 * sd) : Math.round((ch - tPx) * 0.5 - sd);
+    bodyText(
+      g,
+      dispTitle,
+      cx,
+      tY,
+      tPx,
+      isDefeat ? '#ff8e7e' : (titleCol ?? '#f7efe0'),
+      'center',
+      '#06060a',
+    );
+    if (subLines.length) {
+      const sPx = Math.round(subPx * sd);
+      const subStart = tY + tPx + Math.round(5 * sd);
+      subLines.forEach((line, idx) => {
+        bodyText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#dfd4be', 'center', '#06060a');
+      });
+    }
+  } else {
+    // `toast`: Ultra-clean top-center feathered ink mist + `◇` antique-gold hairlines flanking title (`v4_05` Panel 4!)
+    const rg = g.createRadialGradient(cx, ch * 0.5, cw * 0.04, cx, ch * 0.5, cw * 0.48);
+    rg.addColorStop(0, 'rgba(8, 9, 14, 0.76)');
+    rg.addColorStop(0.62, 'rgba(8, 9, 14, 0.42)');
+    rg.addColorStop(1, 'rgba(8, 9, 14, 0)');
+    g.save();
+    g.translate(cx, ch * 0.5);
+    g.scale(1, ch / Math.max(1, cw * 0.92));
+    g.fillStyle = rg;
+    g.fillRect(-cw * 0.5, -cw * 0.5, cw, cw);
+    g.restore();
+
+    const tPx = Math.round(titlePx * sd);
+    const tY = subLines.length ? Math.round(9 * sd) : Math.round((ch - tPx) * 0.5 - sd);
+    const titleW = Math.ceil(bodyW(dispTitle, tPx));
+    const lineCy = Math.round(tY + tPx * 0.54);
+    const innerX = titleW * 0.5 + Math.round(16 * sd);
+    const wingW = Math.max(Math.round(32 * sd), Math.min(Math.round(96 * sd), cw * 0.46 - innerX));
+    if (wingW > Math.round(16 * sd)) {
+      const lgL = g.createLinearGradient(cx - innerX - wingW, 0, cx - innerX, 0);
+      lgL.addColorStop(0, 'rgba(218, 174, 96, 0)');
+      lgL.addColorStop(1, 'rgba(232, 190, 112, 0.85)');
+      g.fillStyle = lgL;
+      g.fillRect(cx - innerX - wingW, lineCy, wingW - Math.round(6 * sd), lw);
+      drawDiamond(g, cx - innerX + Math.round(2 * sd), lineCy + lw * 0.5, 3.0 * sd, '#ecc272', true, lw);
+
+      const lgR = g.createLinearGradient(cx + innerX, 0, cx + innerX + wingW, 0);
+      lgR.addColorStop(0, 'rgba(232, 190, 112, 0.85)');
+      lgR.addColorStop(1, 'rgba(218, 174, 96, 0)');
+      g.fillStyle = lgR;
+      g.fillRect(cx + innerX + Math.round(6 * sd), lineCy, wingW - Math.round(6 * sd), lw);
+      drawDiamond(g, cx + innerX - Math.round(2 * sd), lineCy + lw * 0.5, 3.0 * sd, '#ecc272', true, lw);
+    }
+
+    bodyText(g, dispTitle, cx, tY, tPx, titleCol ?? '#f5dfb0', 'center', '#06060a');
+    if (subLines.length) {
+      const sPx = Math.round(subPx * sd);
+      const subStart = tY + tPx + Math.round(5 * sd);
+      subLines.forEach((line, idx) => {
+        bodyText(g, line, cx, subStart + idx * Math.round(subLineH * sd), sPx, '#dcd3c2', 'center', '#06060a');
+      });
+    }
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.colorSpace = THREE.SRGBColorSpace;
   return { t, W, H };
 }
 
@@ -271,46 +652,127 @@ export class SkinHp {
   dispose() { disposeTree(this.root); }
 }
 
-// ---------------------------------------------------------------- the banner
+// ---------------------------------------------------------------- the banner (act-205: 4-tier frameless ink-wash & gold-hairline plane)
 export class SkinBanner {
-  private m: THREE.Mesh | null = null; private t = 99; private hold = 0; private W = 1; private H = 1;
+  private m: THREE.Mesh | null = null;
+  private bannerTex: THREE.CanvasTexture | null = null;
+  private t = 99;
+  private hold = 0;
+  private W = 1;
+  private H = 1;
+  private tier: BannerTier = 'toast';
   bottomY = 0;
-  private title = ''; private sub = ''; private color?: string; private unlisten: () => void;
+  private title = '';
+  private sub = '';
+  private color?: string;
+  private fontVer = -1;
+  private unlisten: () => void;
+
   constructor(private L: UiLayer, private skin: SkinId, private bossOn: () => boolean = () => false) {
     this.unlisten = onBodyFontChange(() => { if (this.m) this.repaint(); });
   }
+
   private repaint() {
-    const f = bannerFace(this.skin, this.title, this.sub, this.color); this.W = f.W; this.H = f.H;
-    if (this.m) { const mat = (this.m.material as THREE.MeshLambertMaterial[])[4]; mat.map?.dispose(); mat.map = f.t; mat.emissiveMap = f.t; mat.needsUpdate = true; }
-  }
-  show(title: string, sub = '', hold = 1.2, color?: string) {
-    this.clear();
-    this.title = title; this.sub = sub; this.color = color && this.skin !== 'bamboo' ? color : undefined;
-    const f = bannerFace(this.skin, title, sub, this.color); this.W = f.W; this.H = f.H;
-    const mat = lam(f.t, 0xffffff, 0.6), body = lam(null, PALETTE[this.skin].side);
-    const box = new THREE.BoxGeometry(1, 1, 0.08);
-    if (OPT.bannerFaces) {
-      // Five sides share the same opaque iron. Keep the painted front in slot four for repaint().
-      const index = Array.from(box.index!.array);
-      box.setIndex([...index.slice(0,24), ...index.slice(30), ...index.slice(24,30)]);
-      box.clearGroups(); box.addGroup(0,30,0); box.addGroup(30,6,4);
+    const dpr = uiTexDpr(this.L, this.W || 480, this.H || 96);
+    const f = bannerFace(this.skin, this.title, this.sub, this.color, this.tier, dpr);
+    this.W = f.W;
+    this.H = f.H;
+    this.fontVer = BODY_FONT.version;
+    freeCanvasTex(this.bannerTex);
+    this.bannerTex = f.t;
+    if (this.m) {
+      const mat = this.m.material as THREE.MeshBasicMaterial;
+      mat.map = f.t;
+      mat.needsUpdate = true;
     }
-    this.m = new THREE.Mesh(box, [body, body, body, body, mat, body]); this.m.renderOrder = 20; this.L.scene.add(this.m);
-    this.t = 0; this.hold = hold * 0.7;
   }
+
+  show(title: string, sub = '', hold = 1.2, color?: string, tier?: BannerTier) {
+    this.clear();
+    this.title = title;
+    this.sub = sub;
+    this.color = color && this.skin !== 'bamboo' ? color : undefined;
+    this.tier = tier ?? classifyBanner(title, sub, hold, color);
+    const dpr = uiTexDpr(this.L, 520, 120);
+    const f = bannerFace(this.skin, title, sub, this.color, this.tier, dpr);
+    this.W = f.W;
+    this.H = f.H;
+    this.fontVer = BODY_FONT.version;
+    this.bannerTex = f.t;
+    const mat = new THREE.MeshBasicMaterial({
+      map: f.t,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false,
+    });
+    this.m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    this.m.userData.noTilt = true;
+    this.m.renderOrder = 25;
+    this.L.scene.add(this.m);
+    this.t = 0;
+    this.hold = hold * (this.tier === 'region' || this.tier === 'boss' ? 0.82 : 0.72);
+  }
+
   hide() { this.hold = 0; this.t = 99; this.clear(); }
-  private clear() { this.bottomY = 0; if (this.m) { disposeTree(this.m); this.m = null; } }
+
+  private clear() {
+    this.bottomY = 0;
+    freeCanvasTex(this.bannerTex);
+    this.bannerTex = null;
+    if (this.m) {
+      this.m.geometry.dispose();
+      (this.m.material as THREE.Material).dispose();
+      this.m.parent?.remove(this.m);
+      this.m = null;
+    }
+  }
+
   update(dt: number) {
     if (!this.m) return;
-    this.t += dt; const L = this.L, inT = Math.min(1, this.t / 0.22), out = Math.max(0, (this.t - 0.22 - this.hold) / 0.25);
+    if (this.fontVer !== BODY_FONT.version) this.repaint();
+    this.t += dt;
+    const L = this.L;
+    const inDur = this.tier === 'boss' ? 0.24 : this.tier === 'region' ? 0.28 : 0.18;
+    const outDur = this.tier === 'region' ? 0.34 : 0.24;
+    const inT = Math.min(1, this.t / inDur);
+    const out = Math.max(0, (this.t - inDur - this.hold) / outDur);
     if (out >= 1) { this.clear(); return; }
-    // one scale for every banner (art px → screen px), so 「清场」 and a two-line room banner have the same letter size; only a very wide one shrinks to fit
-    const scale = Math.min(L.h * 1.7 / 720, L.w * 0.8 / this.W), wpx = this.W * scale, hpx = this.H * scale;
-    const top = L.h * (this.bossOn() ? 0.13 : 0.05);
-    this.bottomY = top + hpx;
-    L.at(L.w / 2, top + hpx / 2 - (1 - inT) * 30 - out * 30, 0, this.m.position);
-    this.m.scale.set(L.px(wpx), L.px(hpx), L.px(hpx * 0.6)); this.m.visible = true;
-    (this.m.material as THREE.Material[])[4].opacity = 1;
+
+    const easeIn = 1 - Math.pow(1 - inT, 3);
+    const alpha = Math.min(1, easeIn) * (1 - out * out);
+
+    const safe = uiSafeInsets(L.w, L.h);
+    const safeSpanW = Math.max(240, L.w - safe.left - safe.topRight - 16);
+    const cx = safe.left + (L.w - safe.left - safe.topRight) * 0.5;
+    const baseScale = Math.min(L.h / 720, safeSpanW * 0.90 / Math.max(1, this.W));
+    const stretchX = this.tier === 'boss' ? (0.92 + 0.08 * easeIn) : (0.96 + 0.04 * easeIn);
+    const wpx = this.W * baseScale * stretchX;
+    const hpx = this.H * baseScale;
+
+    let cy: number;
+    if (this.tier === 'boss') {
+      // Lower-third cinematic sweep (never collides with top Boss HP bar or mobile touch controls!)
+      const maxBot = L.h - Math.max(safe.bottom + 24, safe.compact ? L.h * 0.22 : L.h * 0.12);
+      cy = Math.min(maxBot - hpx * 0.5, L.h * (safe.compact ? 0.65 : 0.72));
+      this.bottomY = 0;
+    } else {
+      const bossPad = this.bossOn() ? L.h * 0.095 : 0;
+      const top = Math.max(
+        safe.top + (this.bossOn() ? 58 * (L.h / 720) : 10),
+        L.h * (this.tier === 'region' ? 0.068 : this.tier === 'clear' ? 0.056 : 0.038) + bossPad,
+      );
+      const liftY = (1 - easeIn) * (this.tier === 'region' ? 12 : 16) + out * 14;
+      cy = top + hpx * 0.5 - liftY;
+      this.bottomY = top + hpx;
+    }
+
+    L.at(cx, cy, 4, this.m.position);
+    this.m.scale.set(L.px(wpx, 4), L.px(hpx, 4), 1);
+    this.m.visible = alpha > 0.01;
+    (this.m.material as THREE.MeshBasicMaterial).opacity = alpha;
   }
+
   dispose() { this.clear(); this.unlisten(); }
 }

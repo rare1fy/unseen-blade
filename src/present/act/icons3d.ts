@@ -39,12 +39,20 @@ const ART: Record<string, (set: Set3) => void> = {
     box(set, -13, -4, 0, -7, -4, 0, C.wind, 1); box(set, -15, -1, 0, -7, -1, 0, C.wind, 1); box(set, -12, 2, 0, -7, 2, 0, C.wind, 1);
     box(set, -10, 5, 0, -7, 5, 0, C.wind, 1);
   },
-  // an up arrow (three broad tiers, not a stair of single cells) over a glowing ground line
+  // an up arrow (smooth multi-tier gilded bronze spearhead chevron over a stepped slate launch pad)
   jump: set => {
-    const m = new Mask().rect(-3, -6, 2, 1).rect(-8, 2, 7, 4).rect(-6, 5, 5, 7).rect(-4, 8, 3, 10).rect(-2, 11, 1, 12);
-    pillow(set, m, -2, 1, C.br0, C.br1, 0, C.brG, 1);
-    box(set, -9, -10, -1, 8, -9, 0, C.st1); box(set, -8, -10, 1, 7, -10, 1, C.edgeG, 1);
-    box(set, -6, -8, 0, -5, -8, 0, C.wind, 1); box(set, 4, -8, 0, 5, -8, 0, C.wind, 1);
+    const m = new Mask()
+      .rect(-4, -9, 3, 3)
+      .rect(-13, 3, 12, 6)
+      .rect(-10, 7, 9, 10)
+      .rect(-7, 11, 6, 14)
+      .rect(-4, 15, 3, 17)
+      .rect(-2, 18, 1, 20);
+    pillow(set, m, -2, 1, C.br0, C.br1, 0, C.brG, 0.75);
+    box(set, -14, -15, -2, 13, -13, 1, C.st1);
+    box(set, -12, -15, 2, 11, -14, 2, C.edgeG, 0.85);
+    box(set, -10, -12, 0, -7, -11, 1, C.wind, 0.8);
+    box(set, 6, -12, 0, 9, -11, 1, C.wind, 0.8);
   },
   // 柳叶镖 point up: a willow-leaf blade (steel, bright edges, a lit core), the bronze ring, a red tassel
   dart: set => {

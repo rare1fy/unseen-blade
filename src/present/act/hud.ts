@@ -699,12 +699,12 @@ export class ActHud {
     for (let i = nm; i < this.marks.length; i++) this.marks[i].visible = false;
     const chief = foes.find(f => isBoss(f) && f.st !== 'dead');   // wp/foes: isBoss
     if (chief) {
-      if (!this.boss) this.boss = this.newBar();
+      if (!this.boss) this.boss = this.newBar(true);
       const bPoise = chief.d.poise > 0 ? { frac: chief.brokenT > 0 ? chief.brokenT / POISE_BREAK_DUR : chief.poise / Math.max(1, poiseCap(chief)), broken: chief.brokenT > 0, h: Math.max(4, 6 * this.k) } : null;
       const bossCx = safe.left + (this.L.w - safe.left - safe.topRight) * 0.5;
-      const bossY = 40 * this.k + safe.top * 0.6;
+      const bossY = 42 * this.k + safe.top * 0.6;
       const bossMaxW = Math.max(180, (this.L.w - safe.left - safe.topRight) * 0.44);
-      this.boss.g.visible = this.on; this.drawBar(this.boss, bossCx, bossY, Math.min(560 * this.k, bossMaxW), 12 * this.k, chief.hp / chief.maxHp, dt, bPoise);
+      this.boss.g.visible = this.on; this.drawBar(this.boss, bossCx, bossY, Math.min(560 * this.k, bossMaxW), 13 * this.k, chief.hp / chief.maxHp, dt, bPoise);
       if (this.bossName !== chief.d.name) { this.bossName = chief.d.name; }
       const bLbl = chief.inv > 0 && typeof chief.mem?.barrierLabel === 'string' && chief.mem.barrierLabel
         ? `${localize(chief.d.name)} · ${localize(chief.mem.barrierLabel)}`

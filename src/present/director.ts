@@ -2,6 +2,7 @@
 // (hitstop / slow motion never freeze the camera), plus orbit shots for kills and victory. Writes the CAM rig the frame loop renders.
 import * as THREE from 'three';
 import { V3, view, onLateUpdate } from './engine/world';
+import { PAUSE } from './engine/clock';
 import { CAM } from './engine/gfx';
 import { PX, setPixel } from './look/pixel';
 
@@ -61,6 +62,7 @@ export const orbitShot = (center: () => THREE.Vector3, r: number, h: number, w: 
 };
 
 onLateUpdate((_dt, rdt) => {
+  const stepDt = rdt || PAUSE.rdt;
   shotT += rdt;
   const s = target(shotT);
   // portrait phones need a wider vertical view than desktop for the same composition
@@ -68,10 +70,10 @@ onLateUpdate((_dt, rdt) => {
   const fov = s.fov * (portrait ? 1 : 0.86);
   const cut = cutNext;
   if (cutNext) { cur.base.copy(s.base); cur.look.copy(s.look); cur.fov = fov; cutNext = false; }
-  const k = 1 - Math.exp(-speed * rdt);
+  const k = 1 - Math.exp(-speed * stepDt);
   cur.base.lerp(s.base, k); cur.look.lerp(s.look, k); cur.fov += (fov - cur.fov) * k;
   pose.base.copy(cur.base); pose.look.copy(cur.look); pose.fov = cur.fov;
   cinePixel(cut, s);
-  CAMHOOK.fn?.(pose, rdt);
+  CAMHOOK.fn?.(pose, stepDt);
   CAM.base.copy(pose.base); CAM.look.copy(pose.look); CAM.fov = pose.fov;
 });
