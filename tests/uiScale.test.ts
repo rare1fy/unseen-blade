@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { uiScale, uiFitScale, uiSafeInsets } from '../src/present/act/uiScale';
+import { uiScale, uiFitScale, uiTextScale, uiSafeInsets } from '../src/present/act/uiScale';
 import { PAD, uiBackLabel, uiPrimaryBtnLabel, uiSubBtnLabel, uiExpandLabel, uiInspectLabel, uiConsoleFooter } from '../src/present/act/pad';
 import { skillIcon3D, skillUpgradeIcon3D } from '../src/present/act/skillIcons';
 import { itemModel } from '../src/present/act/itemModels';
+import { computeGameClubRect } from '../src/present/act/gameClubBadge';
 
 const SRC = Object.fromEntries(
   Object.entries(
@@ -116,5 +117,23 @@ describe('uiScale responsive scaling (act-146)', () => {
     manTok.dispose();
     arcTok?.dispose();
     sabreVoxel?.dispose();
+  });
+
+  it('curves mobile typography scale (uiTextScale) up by ~28-34% on phones while keeping 720p/1080p/2K desktop untouched (act-208)', () => {
+    expect(uiTextScale(1280, 720)).toBeCloseTo(1.0, 5);
+    expect(uiTextScale(1920, 1080)).toBeCloseTo(1.5, 5);
+    expect(uiTextScale(2560, 1440)).toBeCloseTo(2.0, 5);
+
+    const kIphone14 = uiTextScale(844, 390);
+    const kIphone16Max = uiTextScale(932, 430);
+    expect(kIphone14).toBeGreaterThan(0.72);
+    expect(kIphone14).toBeGreaterThan(uiFitScale(844, 390) * 1.30);
+    expect(kIphone16Max).toBeGreaterThan(0.75);
+    expect(kIphone16Max).toBeGreaterThan(uiFitScale(932, 430) * 1.25);
+
+    // Pause GameClub badge clears the bottom loadout/wallet status bar on mobile
+    const rPause = computeGameClubRect({ kind: 'pause' }, 932, 430, 92, 34)!;
+    const footBarY = 430 - 38;
+    expect(rPause.top + rPause.height).toBeLessThanOrEqual(footBarY - 6);
   });
 });

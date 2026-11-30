@@ -13,7 +13,7 @@ import { language, t } from './i18n';
 import { skillIcon3D } from './skillIcons';
 import { glyphIcon3D, TIER_TXT } from './cardBoard';
 import { itemModel, itemForCard } from './itemModels';
-import { uiScale, uiFitScale, uiTexDpr, freeCanvasTex } from './uiScale';
+import { uiScale, uiFitScale, uiTextScale, uiTexDpr, freeCanvasTex } from './uiScale';
 export type { SkillEntry } from './skillFace';
 
 export interface Section { title: string; list: SkillEntry[]; empty?: string }
@@ -147,8 +147,9 @@ export class SkillList {
   layout(x: number, top: number, bottom: number, w: number, compact = true) {
     this.compactMode = compact;
     const kk = uiScale(this.L.w, this.L.h, 0.52, 2.8);
-    const h = compact ? Math.max(30, Math.round(56 * kk)) : Math.max(52 * kk, Math.min(92 * kk, w * 0.16, (bottom - top) / 3.4));
-    const headH = compact ? Math.max(22, Math.round(38 * kk)) : Math.max(22 * kk, h * 0.40);
+    const isMob = this.L.h < 540;
+    const h = compact ? Math.max(isMob ? 36 : 30, Math.round(56 * kk)) : Math.max(52 * kk, Math.min(92 * kk, w * 0.16, (bottom - top) / 3.4));
+    const headH = compact ? Math.max(isMob ? 25 : 22, Math.round(38 * kk)) : Math.max(22 * kk, h * 0.40);
     const gap = compact ? 0 : Math.max(5 * kk, h * 0.11);
     Object.assign(this.lay, { x, top, bottom, w, h, gap, headH });
     let y = top - this.scroll;
@@ -258,25 +259,26 @@ export class SkillList {
   private paint(it: Item, focused: boolean) {
     const dpr = uiTexDpr(this.L, it.w, it.h);
     const kk = uiFitScale(this.L.w, this.L.h, 0.52);
+    const tk = uiTextScale(this.L.w, this.L.h);
     const b = Math.max(1, Math.round(dpr));
 
     if (!it.e) {
       const empty = it.title.startsWith('\u0000');
       const txt = t(empty ? it.title.slice(1) : it.title);
-      const key = `sec5|${txt}|${Math.round(it.w)}x${Math.round(it.h)}|${dpr}|${language}`;
+      const key = `sec6|${txt}|${Math.round(it.w)}x${Math.round(it.h)}|${dpr}|${language}`;
       if (key === it.faceKey) return;
       it.faceKey = key;
       const W = Math.max(8, Math.round(it.w * dpr));
       const H = Math.max(8, Math.round(it.h * dpr));
       const g = this.acquireItemCanvas(it, W, H);
       if (empty) {
-        const px = Math.max(Math.round(10.5 * dpr), Math.round(16.5 * kk * dpr));
-        bodyText(g, txt, Math.round(10 * kk * dpr), Math.round((H - px * 1.15) / 2), px, '#9c9486', 'left', '#07060a');
+        const px = Math.max(Math.round(13 * dpr), Math.round(16.5 * tk * dpr));
+        bodyText(g, txt, Math.round(10 * kk * dpr), Math.round((H - px * 1.15) / 2), px, '#aba294', 'left', '#07060a');
       } else {
-        const hp = Math.max(Math.round(11.5 * dpr), Math.round(18.5 * kk * dpr));
+        const hp = Math.max(Math.round(13.5 * dpr), Math.round(18.5 * tk * dpr));
         const padL = Math.round(4 * kk * dpr);
         const midY = Math.round(H * 0.54);
-        bodyText(g, txt, padL, Math.round(midY - hp * 0.56), hp, '#ddd2be', 'left', '#07060a');
+        bodyText(g, txt, padL, Math.round(midY - hp * 0.56), hp, '#e4d9c6', 'left', '#07060a');
         const lineX = padL + Math.ceil(bodyW(txt, hp)) + Math.round(12 * kk * dpr);
         if (lineX < W - Math.round(8 * kk * dpr)) {
           g.fillStyle = 'rgba(136, 112, 74, 0.68)';
@@ -292,7 +294,7 @@ export class SkillList {
     const e = it.e;
     if (this.compactMode) {
       const attSig = e.attached ? e.attached.map(ab => ab.tier).join(',') : '';
-      const key = `row5|${Math.round(it.w)}x${Math.round(it.h)}@${dpr}|${e.kind}:${e.id}:${e.tier}|${e.badge?.text ?? ''}|${attSig}|${focused ? 1 : 0}|${language}`;
+      const key = `row6|${Math.round(it.w)}x${Math.round(it.h)}@${dpr}|${e.kind}:${e.id}:${e.tier}|${e.badge?.text ?? ''}|${attSig}|${focused ? 1 : 0}|${language}`;
       if (key === it.faceKey) return;
       it.faceKey = key;
       const W = Math.max(8, Math.round(it.w * dpr));
@@ -314,7 +316,7 @@ export class SkillList {
         g.fillRect(barW, 0, W - barW, b);
         g.fillRect(barW, H - b, W - barW, b);
       } else {
-        g.fillStyle = 'rgba(10, 11, 16, 0.56)';
+        g.fillStyle = 'rgba(10, 11, 16, 0.58)';
         g.fillRect(0, 0, W, H);
         g.fillStyle = 'rgba(96, 80, 56, 0.58)';
         g.fillRect(0, H - b, W, b);
@@ -324,11 +326,11 @@ export class SkillList {
       const spaced = language === 'zh' && [...rawName].length <= 3 && !rawName.includes('·') && !rawName.includes(' ')
         ? [...rawName].join(' ')
         : rawName;
-      const textX = Math.max(Math.round(52 * dpr), Math.round(104 * kk * dpr));
+      const textX = Math.max(Math.round(54 * dpr), Math.round(104 * kk * dpr));
       const midY = Math.round(H / 2);
-      let np = Math.max(Math.round(12 * dpr), Math.round(21 * kk * dpr));
-      const reserveR = e.kind === 'boon' ? Math.round(84 * kk * dpr) : Math.round(52 * kk * dpr);
-      while (np > Math.round(10 * dpr) && bodyW(spaced, np) > W - textX - reserveR) np--;
+      let np = Math.max(Math.round(15 * dpr), Math.round(21 * tk * dpr));
+      const reserveR = e.kind === 'boon' ? Math.round(92 * kk * dpr) : Math.round(56 * kk * dpr);
+      while (np > Math.round(11.5 * dpr) && bodyW(spaced, np) > W - textX - reserveR) np--;
       const nameCol = focused ? '#fff8e8' : '#eee5d6';
       bodyText(g, spaced, textX, Math.round(midY - np * 0.56), np, nameCol, 'left', '#07060a');
 
@@ -344,7 +346,7 @@ export class SkillList {
         }
       } else if (e.kind === 'manual' && e.badge) {
         const bTxt = t(e.badge.text);
-        const bp = Math.max(Math.round(10 * dpr), Math.round(15 * kk * dpr));
+        const bp = Math.max(Math.round(12.5 * dpr), Math.round(15 * tk * dpr));
         const isNew = e.badge.text === '新派生';
         if (curX + bodyW(bTxt, bp) <= W - Math.round(6 * dpr)) {
           bodyText(g, bTxt, curX, Math.round(midY - bp * 0.56), bp, isNew ? '#88dec2' : '#ecc064', 'left', '#07060a');
@@ -353,8 +355,8 @@ export class SkillList {
         const ti = Math.max(0, Math.min(2, e.tier));
         const chop = t(['凡', '珍', '绝'][ti]);
         const cCol = TIER_TXT[ti] ?? '#68c4ff';
-        const cSc = Math.max(1, Math.round((14 * kk * dpr) / PIX_H));
-        const sz = Math.max(Math.round(15 * dpr), PIX_H * cSc + Math.round(6 * kk * dpr));
+        const cSc = Math.max(1, Math.round((14 * tk * dpr) / PIX_H));
+        const sz = Math.max(Math.round(16 * dpr), PIX_H * cSc + Math.round(6 * kk * dpr));
         const cy0 = Math.round(midY - sz / 2);
         g.fillStyle = 'rgba(14, 14, 20, 0.90)';
         g.fillRect(curX, cy0, sz, sz);
@@ -365,12 +367,12 @@ export class SkillList {
           scale: cSc, color: cCol, outline: null, align: 'center',
         });
         if (e.archName) {
-          const ap = Math.max(Math.round(10.5 * dpr), Math.round(15.5 * kk * dpr));
-          bodyText(g, t(e.archName), W - Math.round(10 * kk * dpr), Math.round(midY - ap * 0.56), ap, '#cfc4b2', 'right', '#07060a');
+          const ap = Math.max(Math.round(12.5 * dpr), Math.round(15.5 * tk * dpr));
+          bodyText(g, t(e.archName), W - Math.round(10 * kk * dpr), Math.round(midY - ap * 0.56), ap, '#d6cbb8', 'right', '#07060a');
         }
       } else if (e.tag) {
-        const tp = Math.max(Math.round(10 * dpr), Math.round(15 * kk * dpr));
-        bodyText(g, t(e.tag), W - Math.round(10 * kk * dpr), Math.round(midY - tp * 0.56), tp, '#c8beae', 'right', '#07060a');
+        const tp = Math.max(Math.round(12.5 * dpr), Math.round(15 * tk * dpr));
+        bodyText(g, t(e.tag), W - Math.round(10 * kk * dpr), Math.round(midY - tp * 0.56), tp, '#d0c6b6', 'right', '#07060a');
       }
 
       this.uploadItemTex(it);

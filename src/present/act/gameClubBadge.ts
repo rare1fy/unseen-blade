@@ -77,10 +77,11 @@ export function computeGameClubRect(
   }
 
   if (placement.kind === 'pause') {
-    // 暂停菜单主界面：牌匾列偏左，右下角完全空旷
+    // 暂停菜单主界面：牌匾列偏左，右下角置于底部佩刀/钱袋状态横线正上方，零遮挡铜丝底栏与文字
+    const footGuardY = H - Math.max(46, Math.round(H * 0.115));
     return {
       left: Math.round(sa.right - padX - w),
-      top: Math.round(sa.bottom - padY - h),
+      top: Math.round(Math.min(sa.bottom - padY, footGuardY) - h),
       width: w,
       height: h,
     };

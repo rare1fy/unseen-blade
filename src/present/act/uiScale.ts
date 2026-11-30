@@ -23,6 +23,18 @@ export function uiFitScale(w: number, h: number, min = 0.50, max = 2.8): number 
 }
 
 /**
+ * Mobile-legible UI typography scale (`act-208`):
+ * - Matches `1.0×` at `1280×720` and scales linearly (`1.5×` at 1080p, `2.0×` at 2K) on PC/Steam so desktop layouts stay 100% untouched.
+ * - On compact landscape phones (`844×390`..`932×430`, where linear `h / 720` drops to `0.54~0.60`), applies a gentle `raw^0.52` curve
+ *   (`~0.73~0.77×`, +28%~34% over linear) so menu, card, inspector, and status text remain crisp on ~6.8 cm handheld screens.
+ */
+export function uiTextScale(w: number, h: number, min = 0.72, max = 2.8): number {
+  const raw = Math.min(h / 720, w / 1280);
+  const curved = raw < 1 ? Math.pow(Math.max(0.25, raw), 0.52) : raw;
+  return Math.max(min, Math.min(max, curved));
+}
+
+/**
  * Memory-safe UI CanvasTexture DPR:
  * - Steam / PC Desktop (`min(w, h) >= 540` & real DOM): crisp `2×` (or `3×`) supersampling, capped to `<= 2560px` max side.
  * - Mobile / WeChat Mini-Game (`min(w, h) < 540` or `!HAS_DOM`): capped to `<= 2.0` AND `<= 1360px` max side so a phone

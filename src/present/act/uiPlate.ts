@@ -8,7 +8,7 @@ import { icon as drawPixIcon } from '../v2/overlay';
 import { bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
 import { PAD, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H, actKey, BIND, uiBackLabel, uiExpandLabel } from './pad';
 import { language, t as localize } from './i18n';
-import { uiScale, uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
+import { uiScale, uiFitScale, uiTextScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { SKIN } from './skin';
 
 export type MiniIcon =
@@ -743,7 +743,7 @@ export class UiPlatePool {
     const s = this.slot(key, spec.order ?? 46);
     if (spec.visible === false || !spec.text) { s.mesh.visible = false; return; }
     const dpr = uiTexDpr(this.L, 260, 64);
-    const kk = uiScale(this.L.w, this.L.h, 0.72, 2.8) * (spec.scale ?? 1);
+    const kk = uiScale(this.L.w, this.L.h, 0.80, 2.8) * (spec.scale ?? 1);
     const title = localize(spec.text);
     const sub = spec.sub ? localize(spec.sub) : '';
     const hasPrice = (spec.price ?? 0) > 0;
@@ -751,9 +751,9 @@ export class UiPlatePool {
     if (pKey !== s.key) {
       s.key = pKey;
       const u = Math.max(1, Math.round(1.5 * kk * dpr));
-      const pScale = Math.max(1, Math.floor(((spec.emblem ? 15 : 13) * kk * dpr) / PIX_H));
+      const pScale = Math.max(1, Math.round(((spec.emblem ? 15.5 : 13.5) * kk * dpr) / PIX_H));
       const txtH = PIX_H * pScale;
-      const subPx = Math.round((spec.emblem ? 12 : 11.5) * kk * dpr);
+      const subPx = Math.max(Math.round(12 * dpr), Math.round((spec.emblem ? 12.5 : 12) * kk * dpr));
       const rimCol = spec.poor ? '#9c362c' : (spec.accent ?? '#9a7a4a');
       if (spec.emblem && spec.icon) {
         const medSz = Math.round(32 * kk * dpr);
@@ -843,7 +843,7 @@ export class UiPlatePool {
     const s = this.slot(key, spec.order ?? 49);
     if (spec.visible === false || !spec.title) { s.mesh.visible = false; return; }
     const dpr = uiTexDpr(this.L, 320, 120);
-    const kk = uiScale(this.L.w, this.L.h, 0.72, 2.8);
+    const kk = uiScale(this.L.w, this.L.h, 0.80, 2.8);
     const title = localize(spec.title);
     const sub = spec.sub ? localize(spec.sub) : '';
     const action = spec.action ? localize(spec.action) : '';
@@ -853,10 +853,10 @@ export class UiPlatePool {
     if (pKey !== s.key) {
       s.key = pKey;
       const u = Math.max(1, Math.round(1.6 * kk * dpr));
-      const tScale = Math.max(1, Math.floor((15.5 * kk * dpr) / PIX_H));
+      const tScale = Math.max(1, Math.round((16 * kk * dpr) / PIX_H));
       const tH = PIX_H * tScale;
-      const subPx = Math.round(12.5 * kk * dpr);
-      const actScale = Math.max(1, Math.floor((13 * kk * dpr) / PIX_H));
+      const subPx = Math.max(Math.round(13 * dpr), Math.round(13 * kk * dpr));
+      const actScale = Math.max(1, Math.round((13.5 * kk * dpr) / PIX_H));
       const actH = PIX_H * actScale;
       const padX = Math.round(10 * kk * dpr), padY = Math.round(6 * kk * dpr), gap = Math.round(6 * kk * dpr);
       const icoSz = spec.icon ? Math.round(tH * 1.0) : 0;
@@ -923,21 +923,22 @@ export class UiPlatePool {
     const s = this.slot(key, 52);
     if (spec.visible === false || !spec.title) { s.mesh.visible = false; return; }
     const kk = uiFitScale(this.L.w, this.L.h);
+    const tk = uiTextScale(this.L.w, this.L.h);
     const dpr = uiTexDpr(this.L, this.L.w * 0.65, 80);
     const title = localize(spec.title);
     const sub = spec.sub ? localize(spec.sub) : '';
     const align = spec.align ?? 'center';
     const seal = spec.seal ?? '';
-    const pKey = `hdr5|${title}|${sub}|${align}|${seal}|${spec.boxed ? 1 : 0}|${spec.color ?? ''}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `hdr6|${title}|${sub}|${align}|${seal}|${spec.boxed ? 1 : 0}|${spec.color ?? ''}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const b = Math.max(1, Math.round(dpr));
-      const tScale = Math.max(1, Math.round(((align === 'left' ? 36 : spec.boxed ? 22 : 36) * kk * dpr) / PIX_H));
+      const tScale = Math.max(1, Math.round(((align === 'left' ? 36 : spec.boxed ? 22 : 36) * tk * dpr) / PIX_H));
       const tH = PIX_H * tScale;
-      const subPx = Math.max(Math.round(11 * dpr), Math.round((align === 'left' ? 18.5 : 17.5) * kk * dpr));
+      const subPx = Math.max(Math.round(14 * dpr), Math.round((align === 'left' ? 18.5 : 17.5) * tk * dpr));
       const spacedTitle = language === 'zh' && [...title].length <= 6 && !title.includes(' ') ? [...title].join('  ') : title;
       const tw = pixW(spacedTitle) * tScale;
-      const sealSz = seal ? Math.max(Math.round(16 * dpr), Math.round(28 * kk * dpr)) : 0;
+      const sealSz = seal ? Math.max(Math.round(20 * dpr), Math.round(28 * tk * dpr)) : 0;
       const sealGap = seal ? Math.round(12 * kk * dpr) : 0;
       const wingW = align === 'center' && !spec.boxed ? Math.round(132 * kk * dpr) : 0;
       const wingGap = wingW ? Math.round(18 * kk * dpr) : 0;
@@ -977,15 +978,15 @@ export class UiPlatePool {
         g.fillRect(sx + inP, sy + sealSz - inP - b, sealSz - inP * 2, b);
         g.fillRect(sx + inP, sy + inP, b, sealSz - inP * 2);
         g.fillRect(sx + sealSz - inP - b, sy + inP, b, sealSz - inP * 2);
-        const sPx = Math.max(Math.round(10 * dpr), Math.round(16 * kk * dpr));
+        const sPx = Math.max(Math.round(12.5 * dpr), Math.round(16 * tk * dpr));
         bodyText(g, localize(seal), Math.round(sx + sealSz / 2), Math.round(sy + (sealSz - sPx * 1.12) / 2), sPx, '#eb5c4c', 'center', '#160505');
       }
       if (sub) {
         const subY = topY + tH + Math.round(8 * kk * dpr);
         if (align === 'left') {
-          bodyText(g, sub, padX, subY, subPx, '#cfc5b4', 'left', '#07060a');
+          bodyText(g, sub, padX, subY, subPx, '#d6ccb8', 'left', '#07060a');
         } else {
-          bodyText(g, sub, c.width / 2, subY, subPx, '#d4cab8', 'center', '#07060a');
+          bodyText(g, sub, c.width / 2, subY, subPx, '#dcd2c0', 'center', '#07060a');
         }
       }
       this.upload(s, c, dpr, true);
@@ -1004,12 +1005,13 @@ export class UiPlatePool {
     if (spec.coins != null) items.push({ icon: 'coin', label: '钱', val: spec.coins, col: '#f8e09e', hot: spec.focus === 'coins' });
     if (!items.length) { s.mesh.visible = false; return; }
     const kk = uiFitScale(this.L.w, this.L.h);
+    const tk = uiTextScale(this.L.w, this.L.h);
     const dpr = uiTexDpr(this.L, 320, 48);
-    const pKey = `wal5|${items.map(i => `${i.icon}:${i.val}:${i.hot ? 1 : 0}`).join(',')}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `wal6|${items.map(i => `${i.icon}:${i.val}:${i.hot ? 1 : 0}`).join(',')}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
-      const fpx = Math.max(Math.round(11.5 * dpr), Math.round(18.5 * kk * dpr));
-      const icoSz = Math.max(Math.round(12 * dpr), Math.round(20 * kk * dpr));
+      const fpx = Math.max(Math.round(14.5 * dpr), Math.round(18.5 * tk * dpr));
+      const icoSz = Math.max(Math.round(15 * dpr), Math.round(20 * tk * dpr));
       const padX = Math.round(8 * kk * dpr), padY = Math.round(5 * kk * dpr), segGap = Math.round(18 * kk * dpr), iGap = Math.round(6 * kk * dpr);
       const segs = items.map(it => {
         const txt = `${localize(it.label)} ${it.val}`;
@@ -1036,11 +1038,12 @@ export class UiPlatePool {
     const s = this.slot(key, 52);
     if (!tabs.length) { s.mesh.visible = false; return []; }
     const kk = uiFitScale(this.L.w, this.L.h);
+    const tk = uiTextScale(this.L.w, this.L.h);
     const dpr = uiTexDpr(this.L, this.L.w * 0.7, 56);
-    const pKey = `tabs5|${tabs.map(t => `${t.id}:${localize(t.label)}:${t.badge ? 1 : 0}`).join('|')}|${activeIdx}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `tabs6|${tabs.map(t => `${t.id}:${localize(t.label)}:${t.badge ? 1 : 0}`).join('|')}|${activeIdx}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     const b = Math.max(1, Math.round(dpr));
     const compactRow = tabs.length >= 4 && this.L.w < 960;
-    const fpx = Math.max(Math.round(12 * dpr), Math.round((compactRow ? 17 : 21) * kk * dpr));
+    const fpx = Math.max(Math.round(15 * dpr), Math.round((compactRow ? 17 : 21) * tk * dpr));
     const tabPadX = Math.round((compactRow ? 12 : 20) * kk * dpr);
     const dotSpace = Math.round((compactRow ? 18 : 30) * kk * dpr);
     const padY = Math.round(6 * kk * dpr);
@@ -1107,8 +1110,9 @@ export class UiPlatePool {
   } {
     const s = this.slot(key, 53);
     const kk = uiFitScale(this.L.w, this.L.h);
+    const tk = uiTextScale(this.L.w, this.L.h);
     const safe = uiSafeInsets(this.L.w, this.L.h);
-    const barH = Math.round(Math.max(safe.compact ? 36 : 50 * kk, this.L.h * (safe.compact ? 0.095 : 0.078), safe.top + 30 * kk));
+    const barH = Math.round(Math.max(safe.compact ? 40 : 50 * kk, this.L.h * (safe.compact ? 0.102 : 0.078), safe.top + 30 * kk));
     if (spec.visible === false) {
       s.mesh.visible = false;
       return { barH, backRect: { x: 0, y: 0, w: 0, h: 0 }, tabRects: [], graspBtnRect: null };
@@ -1127,24 +1131,24 @@ export class UiPlatePool {
     const wal = spec.wallet;
     const walSig = wal ? `${wal.iron ?? ''},${wal.herb ?? ''},${wal.coins ?? ''},${wal.focus ?? ''}` : '';
     const safeSig = `${safe.left},${safe.topRight},${safe.top}`;
-    const pKey = `ctop5|${W}x${H}|${safeSig}|${title}|${backTxt}|${spec.backHot ? 1 : 0}|${tabSig}|${grpSig}|${walSig}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `ctop6|${W}x${H}|${safeSig}|${title}|${backTxt}|${spec.backHot ? 1 : 0}|${tabSig}|${grpSig}|${walSig}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
 
     const leftMargin = Math.round(Math.max(this.L.w * 0.024, safe.left + 12) * dpr);
     const rightMargin = Math.round(Math.max(this.L.w * 0.024, safe.topRight + 10) * dpr);
     const topOff = Math.round(safe.top * 0.45 * dpr);
     const midY = Math.round(topOff + (H - topOff) * 0.49);
 
-    const backPx = Math.max(Math.round(11.5 * dpr), Math.round(17.5 * kk * dpr));
-    const titlePx = Math.max(Math.round(13.5 * dpr), Math.round((titleRaw.length <= 2 ? 28 : 22) * kk * dpr));
-    const tabPx = Math.max(Math.round(12.5 * dpr), Math.round(21 * kk * dpr));
-    const grpPx = Math.max(Math.round(11.5 * dpr), Math.round(18 * kk * dpr));
-    const grpBtnPx = Math.max(Math.round(11 * dpr), Math.round(16 * kk * dpr));
-    const walPx = Math.max(Math.round(11.5 * dpr), Math.round(18 * kk * dpr));
+    const backPx = Math.max(Math.round(14 * dpr), Math.round(17.5 * tk * dpr));
+    const titlePx = Math.max(Math.round(16.5 * dpr), Math.round((titleRaw.length <= 2 ? 28 : 22) * tk * dpr));
+    const tabPx = Math.max(Math.round(15.5 * dpr), Math.round(21 * tk * dpr));
+    const grpPx = Math.max(Math.round(14 * dpr), Math.round(18 * tk * dpr));
+    const grpBtnPx = Math.max(Math.round(13.5 * dpr), Math.round(16 * tk * dpr));
+    const walPx = Math.max(Math.round(14 * dpr), Math.round(18 * tk * dpr));
 
     const backTxtW = Math.ceil(bodyW(backTxt, backPx));
     const backW = backTxtW + Math.round(18 * kk * dpr);
-    const sepX1 = leftMargin + backTxtW + Math.round(18 * kk * dpr);
-    const titleX = sepX1 + Math.round(20 * kk * dpr);
+    const sepX1 = leftMargin + backTxtW + Math.round(16 * kk * dpr);
+    const titleX = sepX1 + Math.round(18 * kk * dpr);
     const leftBlockEnd = titleX + Math.ceil(bodyW(title, titlePx));
 
     // Pre-measure right wallet so center Tabs / Grasp NEVER collide with either the left title or the capsule-shifted wallet!
@@ -1154,7 +1158,7 @@ export class UiPlatePool {
       if (wal.herb != null) wItems.push({ icon: 'herb', label: '药', val: wal.herb, col: '#d4f0dc', hot: wal.focus === 'herb' });
       if (wal.coins != null) wItems.push({ icon: 'coin', label: '钱', val: wal.coins, col: '#f8e09e', hot: wal.focus === 'coins' });
     }
-    const wIcoSz = Math.max(Math.round(12 * dpr), Math.round(19 * kk * dpr));
+    const wIcoSz = Math.max(Math.round(14.5 * dpr), Math.round(19 * tk * dpr));
     const wSegGap = Math.round((safe.compact ? 14 : 20) * kk * dpr);
     const wIGap = Math.round(6 * kk * dpr);
     const wSegs = wItems.map(it => {
@@ -1338,22 +1342,23 @@ export class UiPlatePool {
     const s = this.slot(key, 51);
     if (spec.visible === false || !spec.title) { s.mesh.visible = false; return null; }
     const kk = uiFitScale(this.L.w, this.L.h, 0.58);
+    const tk = uiTextScale(this.L.w, this.L.h);
     const dpr = uiTexDpr(this.L, spec.w, 120);
     const title = localize(spec.title);
     const badge = spec.badge ? localize(spec.badge) : '';
     const l1 = localize(spec.line1);
     const l2 = spec.line2 ? localize(spec.line2) : '';
     const act = spec.action ? localize(spec.action) : '';
-    const pKey = `det5|${SKIN.id}|${Math.round(spec.w)}|${title}|${badge}|${spec.badgeCol ?? ''}|${spec.stars ?? 0}/${spec.starsMax ?? 0}|${l1}|${l2}|${act}|${spec.actionHot ? 1 : 0}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `det6|${SKIN.id}|${Math.round(spec.w)}|${title}|${badge}|${spec.badgeCol ?? ''}|${spec.stars ?? 0}/${spec.starsMax ?? 0}|${l1}|${l2}|${act}|${spec.actionHot ? 1 : 0}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const u = Math.max(1, Math.round(1.8 * kk * dpr));
       const W = Math.round(spec.w * dpr);
-      const tScale = Math.max(1, Math.floor((17 * kk * dpr) / PIX_H));
+      const tScale = Math.max(1, Math.round((17 * tk * dpr) / PIX_H));
       const tH = PIX_H * tScale;
-      const bScale = Math.max(1, Math.floor((12.5 * kk * dpr) / PIX_H));
+      const bScale = Math.max(1, Math.round((12.5 * tk * dpr) / PIX_H));
       const bH = PIX_H * bScale;
-      const f1 = Math.max(Math.round(11 * dpr), Math.round(14.5 * kk * dpr)), f2 = Math.max(Math.round(10 * dpr), Math.round(13 * kk * dpr));
+      const f1 = Math.max(Math.round(13.5 * dpr), Math.round(14.5 * tk * dpr)), f2 = Math.max(Math.round(12.5 * dpr), Math.round(13 * tk * dpr));
       const padX = Math.round(16 * kk * dpr), padY = Math.round(8 * kk * dpr);
       const compactAct = !l2 && !!act;
       const H = padY * 2 + u * 2 + tH + Math.round(6 * kk * dpr) + Math.ceil(f1 * 1.32) + (l2 ? Math.round(4 * kk * dpr) + Math.ceil(f2 * 1.28) : 0);
@@ -1446,6 +1451,7 @@ export class UiPlatePool {
     const refH = style === 'altar' ? 524 : 548;
     // Exact box-proportional scale: 1.00 on 1280×720, ~0.55 on 844×390 so content NEVER overflows into buttons!
     const kk = Math.max(0.46, Math.min(2.8, Math.min(spec.w / refW, spec.h / refH)));
+    const tk = kk < 0.92 ? Math.pow(kk, 0.58) : kk;
     const dpr = uiTexDpr(this.L, spec.w, spec.h);
     const titleRaw = localize(spec.title);
     const title = language === 'zh' && [...titleRaw].length <= 5 && !titleRaw.includes(' ') ? [...titleRaw].join(' ') : titleRaw;
@@ -1457,7 +1463,7 @@ export class UiPlatePool {
     const statSig = spec.stats.map(r => `${r.icon ?? ''}:${localize(r.label)}:${localize(r.before)}>${r.after ? localize(r.after) : ''}:${r.highlight ? 1 : 0}`).join('|');
     const costSig = spec.btnCost ? `${spec.btnCost.cur}:${spec.btnCost.have ?? ''}/${spec.btnCost.amount}` : '';
     const subCostSig = spec.subBtnCost ? `${spec.subBtnCost.cur}:${spec.subBtnCost.have ?? ''}/${spec.subBtnCost.amount}` : '';
-    const pKey = `wb7|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${spec.iconKey ?? ''}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(3)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `wb8|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${spec.iconKey ?? ''}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(3)}|${dpr}|${language}|${BODY_FONT.version}`;
 
     const b = Math.max(1, Math.round(dpr));
     const W = Math.max(40, Math.round(spec.w * dpr));
@@ -1465,35 +1471,35 @@ export class UiPlatePool {
 
     const bayX = 0, bayW = W;
     const bayY = 0;
-    const bayH = style === 'weapon' ? Math.round(H * 0.60) : 0;
+    const bayH = style === 'weapon' ? Math.round(H * (kk < 0.78 ? 0.54 : 0.60)) : 0;
     const padX = style === 'weapon' ? Math.round(10 * kk * dpr) : Math.round((style === 'altar' ? 24 : 28) * kk * dpr);
     const textX = padX;
     const textW = W - padX * 2;
     const padTop = Math.round(24 * kk * dpr);
-    const icoBox = Math.max(Math.round(44 * dpr), Math.round((style === 'altar' ? 88 : 92) * kk * dpr));
-    const padBot = style === 'weapon' ? Math.round(6 * kk * dpr) : Math.round(18 * kk * dpr);
+    const icoBox = Math.max(Math.round(48 * dpr), Math.round((style === 'altar' ? 88 : 92) * kk * dpr));
+    const padBot = style === 'weapon' ? Math.round(6 * kk * dpr) : Math.round(16 * kk * dpr);
 
-    // Compute exact button rectangles in device px (generous touch height floor >= 28px CSS on mobile)
+    // Compute exact button rectangles in device px (generous touch height floor >= 30px CSS on mobile)
     let btn1Dev: { x: number; y: number; w: number; h: number } | null = null;
     let btn2Dev: { x: number; y: number; w: number; h: number } | null = null;
     if (style === 'altar') {
-      const bh = Math.max(Math.round(26 * dpr), Math.round(46 * kk * dpr));
+      const bh = Math.max(Math.round(30 * dpr), Math.round(46 * kk * dpr));
       const gap = Math.max(Math.round(6 * dpr), Math.round(12 * kk * dpr));
       const b2Y = H - padBot - bh;
       const b1Y = subBtnLbl ? b2Y - gap - bh : b2Y;
       btn1Dev = { x: textX, y: b1Y, w: textW, h: bh };
       if (subBtnLbl) btn2Dev = { x: textX, y: b2Y, w: textW, h: bh };
     } else if (style === 'weapon') {
-      const bh = Math.max(Math.round(26 * dpr), Math.round(42 * kk * dpr));
+      const bh = Math.max(Math.round(30 * dpr), Math.round(42 * kk * dpr));
       const by = H - padBot - bh;
-      const b2W = subBtnLbl ? Math.round(Math.min(284 * kk * dpr, textW * 0.40)) : 0;
+      const b2W = subBtnLbl ? Math.round(Math.min(284 * tk * dpr, textW * 0.42)) : 0;
       const b2X = textX + textW - b2W;
-      const b1W = Math.round(Math.min(184 * kk * dpr, textW * 0.26));
+      const b1W = Math.round(Math.min(184 * tk * dpr, textW * 0.28));
       const b1X = subBtnLbl ? b2X - Math.round(12 * kk * dpr) - b1W : textX + textW - b1W;
       btn1Dev = { x: b1X, y: by, w: b1W, h: bh };
       if (subBtnLbl) btn2Dev = { x: b2X, y: by, w: b2W, h: bh };
     } else {
-      const bh = Math.max(Math.round(26 * dpr), Math.round(46 * kk * dpr));
+      const bh = Math.max(Math.round(30 * dpr), Math.round(46 * kk * dpr));
       const by = H - padBot - bh;
       btn1Dev = { x: textX, y: by, w: textW, h: bh };
     }
@@ -1503,11 +1509,11 @@ export class UiPlatePool {
       const { c, g } = this.acquireCanvas(s, W, H);
 
       const rankNames = ['未入门', '一阶', '二阶', '三阶'];
-      const pipSz = Math.max(Math.round(6 * dpr), Math.round(11 * kk * dpr)), pipGap = Math.max(Math.round(3 * dpr), Math.round(7 * kk * dpr));
-      const rkPx = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
-      const titlePx = Math.max(Math.round(14 * dpr), Math.round(28 * kk * dpr));
+      const pipSz = Math.max(Math.round(7 * dpr), Math.round(11 * kk * dpr)), pipGap = Math.max(Math.round(3 * dpr), Math.round(7 * kk * dpr));
+      const rkPx = Math.max(Math.round(13 * dpr), Math.round(18 * tk * dpr));
+      const titlePx = Math.max(Math.round(17 * dpr), Math.round(28 * tk * dpr));
       const tH = Math.ceil(titlePx * 1.15);
-      const safeFloorY = btn1Dev ? btn1Dev.y - Math.round(10 * kk * dpr) : H;
+      const safeFloorY = btn1Dev ? btn1Dev.y - Math.round(8 * kk * dpr) : H;
 
       if (style === 'weapon') {
         // ── 3D Weapon Showcase Bay (only kept for 人物 & 武器!) + 360° Drag Hint ──
@@ -1532,12 +1538,12 @@ export class UiPlatePool {
 
         // Subtle ◄ 拖拽旋转 ► prompt at bottom of the 3D weapon showcase bay
         {
-          const dragY = bayY + bayH - Math.round(16 * kk * dpr);
+          const dragY = bayY + bayH - Math.round(15 * kk * dpr);
           const dragCx = Math.round(bayX + bayW / 2);
           const dragTxt = localize('拖拽旋转');
-          const dp = Math.max(Math.round(9.5 * dpr), Math.round(14.5 * kk * dpr));
+          const dp = Math.max(Math.round(12 * dpr), Math.round(14.5 * tk * dpr));
           const tw = Math.ceil(bodyW(dragTxt, dp));
-          bodyText(g, dragTxt, dragCx, Math.round(dragY - dp * 0.55), dp, '#cfc5b2', 'center', '#07060a');
+          bodyText(g, dragTxt, dragCx, Math.round(dragY - dp * 0.55), dp, '#d6ccb8', 'center', '#07060a');
           const au = Math.max(1, Math.round(1.5 * kk * dpr));
           g.fillStyle = '#d4c094';
           const lx = dragCx - Math.round(tw / 2) - Math.round(13 * kk * dpr);
@@ -1548,12 +1554,12 @@ export class UiPlatePool {
           }
         }
 
-        let curY = bayY + bayH + Math.round(20 * kk * dpr);
+        let curY = bayY + bayH + Math.round(16 * kk * dpr);
         bodyText(g, title, textX, curY, titlePx, '#f7f0e2', 'left', '#07060a');
         if (spec.maxLv > 0) {
           const rkTxt = spec.lv > 0 ? localize(rankNames[Math.min(3, spec.lv)] ?? `${spec.lv}阶`) : localize('未淬炼');
           const pipsY = Math.round(curY + (tH - pipSz) / 2);
-          let px = textX + Math.ceil(bodyW(title, titlePx)) + Math.round(20 * kk * dpr);
+          let px = textX + Math.ceil(bodyW(title, titlePx)) + Math.round(18 * kk * dpr);
           for (let i = 0; i < spec.maxLv; i++) {
             const lit = i < spec.lv;
             if (lit) {
@@ -1567,37 +1573,37 @@ export class UiPlatePool {
             }
             px += pipSz + pipGap;
           }
-          bodyText(g, rkTxt, px + Math.round(8 * kk * dpr), Math.round(curY + (tH - rkPx * 1.08) / 2), rkPx, '#d8ceba', 'left', '#07060a');
+          bodyText(g, rkTxt, px + Math.round(8 * kk * dpr), Math.round(curY + (tH - rkPx * 1.08) / 2), rkPx, '#dfd4c0', 'left', '#07060a');
         }
-        curY += tH + Math.round(10 * kk * dpr);
+        curY += tH + Math.round(8 * kk * dpr);
 
         if (trait) {
-          let tp = Math.max(Math.round(11.5 * dpr), Math.round(20 * kk * dpr));
-          while (tp > Math.round(10 * dpr) && richLine(null, trait, 0, 0, tp, '#f0e8d6', '#fff6c8', true, true) > textW) tp--;
+          let tp = Math.max(Math.round(14 * dpr), Math.round(20 * tk * dpr));
+          while (tp > Math.round(11.5 * dpr) && richLine(null, trait, 0, 0, tp, '#f0e8d6', '#fff6c8', true, true) > textW) tp--;
           richLine(g, trait, textX, curY, tp, '#f0e8d6', '#fff6c8', true, true);
         }
-        const divY = (btn1Dev ? btn1Dev.y : H - Math.round(50 * kk * dpr)) - Math.round(12 * kk * dpr);
+        const divY = (btn1Dev ? btn1Dev.y : H - Math.round(50 * kk * dpr)) - Math.round(10 * kk * dpr);
         g.fillStyle = 'rgba(128, 104, 72, 0.72)';
         g.fillRect(bayX, divY, bayW, b);
         if (note && btn1Dev) {
           const midBot = Math.round(btn1Dev.y + btn1Dev.h / 2);
-          const np = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
+          const np = Math.max(Math.round(13.5 * dpr), Math.round(18 * tk * dpr));
           const maxNoteW = Math.max(60, btn1Dev.x - textX - Math.round(14 * kk * dpr));
           const pipeIdx = note.indexOf('|');
           if (pipeIdx > 0) {
             const head = note.slice(0, pipeIdx).trim();
             const tail = note.slice(pipeIdx + 1).trim();
-            bodyText(g, head, textX, Math.round(midBot - np * 0.56), np, '#cfc5b2', 'left', '#07060a');
+            bodyText(g, head, textX, Math.round(midBot - np * 0.56), np, '#d6ccb8', 'left', '#07060a');
             const sepX = textX + Math.ceil(bodyW(head, np)) + Math.round(10 * kk * dpr);
             g.fillStyle = '#78664c';
             g.fillRect(sepX, Math.round(midBot - 9 * kk * dpr), b, Math.round(18 * kk * dpr));
             let rpx = np;
             const tailX = sepX + Math.round(10 * kk * dpr);
-            while (rpx > Math.round(9.5 * dpr) && richLine(null, tail, 0, 0, rpx, '#f0e8d6', '#90f0b8', true, true) > (textX + maxNoteW - tailX)) rpx--;
+            while (rpx > Math.round(11 * dpr) && richLine(null, tail, 0, 0, rpx, '#f0e8d6', '#90f0b8', true, true) > (textX + maxNoteW - tailX)) rpx--;
             richLine(g, tail, tailX, Math.round(midBot - rpx * 0.56), rpx, '#f0e8d6', '#90f0b8', true, true);
           } else {
             let rpx = np;
-            while (rpx > Math.round(9.5 * dpr) && richLine(null, note, 0, 0, rpx, '#dfd5c2', '#90f0b8', true, true) > maxNoteW) rpx--;
+            while (rpx > Math.round(11 * dpr) && richLine(null, note, 0, 0, rpx, '#dfd5c2', '#90f0b8', true, true) > maxNoteW) rpx--;
             richLine(g, note, textX, Math.round(midBot - rpx * 0.56), rpx, '#dfd5c2', '#90f0b8', true, true);
           }
         }
@@ -1644,12 +1650,12 @@ export class UiPlatePool {
         g.fillRect(icoX, icoY, icoBox, b); g.fillRect(icoX, icoY + icoBox - b, icoBox, b);
         g.fillRect(icoX, icoY, b, icoBox); g.fillRect(icoX + icoBox - b, icoY, b, icoBox);
 
-        const hdrX = icoX + icoBox + Math.round(20 * kk * dpr);
+        const hdrX = icoX + icoBox + Math.round(18 * kk * dpr);
         const rxEnd = textX + textW;
         const hdrAvailW = Math.max(60, rxEnd - hdrX);
-        const subPx = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
+        const subPx = Math.max(Math.round(13 * dpr), Math.round(18 * tk * dpr));
         const sH = Math.ceil(subPx * 1.18);
-        const hdrGap = Math.round(8 * kk * dpr);
+        const hdrGap = Math.round(6 * kk * dpr);
         const row1Y = Math.max(icoY, Math.round(icoY + (icoBox - (tH + hdrGap + sH)) / 2));
         const row2Y = row1Y + tH + hdrGap;
 
@@ -1660,8 +1666,8 @@ export class UiPlatePool {
             : localize(isAltar ? '未参悟' : '未锻造');
           const rkW = Math.ceil(bodyW(rkTxt, rkPx));
           const pipsY = Math.round(row1Y + (tH - pipSz) / 2);
-          bodyText(g, rkTxt, rxEnd, Math.round(row1Y + (tH - rkPx * 1.08) / 2), rkPx, '#d8ceba', 'right', '#07060a');
-          let px = rxEnd - rkW - Math.round(12 * kk * dpr) - pipSz;
+          bodyText(g, rkTxt, rxEnd, Math.round(row1Y + (tH - rkPx * 1.08) / 2), rkPx, '#dfd4c0', 'right', '#07060a');
+          let px = rxEnd - rkW - Math.round(10 * kk * dpr) - pipSz;
           for (let i = spec.maxLv - 1; i >= 0; i--) {
             const lit = i < spec.lv;
             if (lit) {
@@ -1679,8 +1685,8 @@ export class UiPlatePool {
         if (isAltar) {
           if (spec.graspCost != null && spec.graspCost > 0) {
             const gLbl = localize('占用悟性');
-            bodyText(g, gLbl, hdrX, row2Y, subPx, '#d2c8b8', 'left', '#07060a');
-            const dcx = hdrX + Math.ceil(bodyW(gLbl, subPx)) + Math.round(16 * kk * dpr);
+            bodyText(g, gLbl, hdrX, row2Y, subPx, '#d8cebe', 'left', '#07060a');
+            const dcx = hdrX + Math.ceil(bodyW(gLbl, subPx)) + Math.round(14 * kk * dpr);
             const dcy = Math.round(row2Y + subPx * 0.56);
             const r = Math.max(3, Math.round(6 * kk * dpr));
             g.fillStyle = '#aae0ba';
@@ -1688,30 +1694,30 @@ export class UiPlatePool {
             bodyText(g, String(spec.graspCost), dcx + r + Math.round(7 * kk * dpr), row2Y, subPx, '#f6efe0', 'left', '#07060a');
           } else if (sub) {
             let sp = subPx;
-            while (sp > Math.round(9.5 * dpr) && bodyW(sub, sp) > hdrAvailW) sp--;
+            while (sp > Math.round(11 * dpr) && bodyW(sub, sp) > hdrAvailW) sp--;
             bodyText(g, sub, hdrX, row2Y, sp, '#9ee4ba', 'left', '#07060a');
           }
         } else if (sub) {
           let sp = subPx;
-          while (sp > Math.round(10 * dpr) && richLine(null, sub, 0, 0, sp, '#ddd4c4', '#ffeaad', true, true) > hdrAvailW) sp--;
+          while (sp > Math.round(11 * dpr) && richLine(null, sub, 0, 0, sp, '#ddd4c4', '#ffeaad', true, true) > hdrAvailW) sp--;
           richLine(g, sub, hdrX, row2Y, sp, '#ddd4c4', '#ffeaad', true, true);
         }
 
-        let curY = icoY + icoBox + Math.round(18 * kk * dpr);
+        let curY = icoY + icoBox + Math.round(14 * kk * dpr);
         g.fillStyle = isAltar ? 'rgba(108, 152, 126, 0.56)' : 'rgba(138, 112, 74, 0.64)';
         g.fillRect(textX, curY, textW, b);
-        curY += Math.round(18 * kk * dpr);
+        curY += Math.round(14 * kk * dpr);
 
         if (isAltar) {
-          if (trait && curY + Math.round(14 * dpr) <= safeFloorY) {
-            let tp = Math.max(Math.round(11.5 * dpr), Math.round(21 * kk * dpr));
-            while (tp > Math.round(10 * dpr) && richLine(null, trait, 0, 0, tp, '#f2ead8', '#fff6d0', true, true) > textW) tp--;
+          if (trait && curY + Math.round(16 * dpr) <= safeFloorY) {
+            let tp = Math.max(Math.round(14.5 * dpr), Math.round(21 * tk * dpr));
+            while (tp > Math.round(11.5 * dpr) && richLine(null, trait, 0, 0, tp, '#f2ead8', '#fff6d0', true, true) > textW) tp--;
             richLine(g, trait, textX, curY, tp, '#f2ead8', '#fff6d0', true, true);
-            curY += Math.ceil(tp * 1.48) + Math.round(8 * kk * dpr);
+            curY += Math.ceil(tp * 1.42) + Math.round(6 * kk * dpr);
           }
           // Recessed jade progression bar for spec.stats[0]
           const st0 = spec.stats[0];
-          const barH = Math.max(Math.round(26 * dpr), Math.round(48 * kk * dpr));
+          const barH = Math.max(Math.round(30 * dpr), Math.round(48 * kk * dpr));
           if (st0 && curY + barH <= safeFloorY) {
             g.fillStyle = 'rgba(13, 24, 20, 0.80)';
             g.fillRect(textX, curY, textW, barH);
@@ -1719,38 +1725,38 @@ export class UiPlatePool {
             g.fillRect(textX, curY, textW, b); g.fillRect(textX, curY + barH - b, textW, b);
             g.fillRect(textX, curY, b, barH); g.fillRect(textX + textW - b, curY, b, barH);
             const mid = Math.round(curY + barH / 2);
-            const vp = Math.max(Math.round(11 * dpr), Math.round(19 * kk * dpr));
+            const vp = Math.max(Math.round(14 * dpr), Math.round(19 * tk * dpr));
             const inPad = Math.round(16 * kk * dpr);
             const lTxt = localize(st0.label), bTxt = localize(st0.before), aTxt = st0.after ? localize(st0.after) : '';
-            bodyText(g, lTxt, textX + inPad, Math.round(mid - vp * 0.56), vp, '#d8e8de', 'left', '#07060a');
+            bodyText(g, lTxt, textX + inPad, Math.round(mid - vp * 0.56), vp, '#e0efe6', 'left', '#07060a');
             const rEdge = rxEnd - inPad;
             if (aTxt) {
               const ar = '  →  ';
               const aW = bodyW(aTxt, vp), arW = bodyW(ar, vp);
               bodyText(g, aTxt, rEdge, Math.round(mid - vp * 0.56), vp, '#90f0b8', 'right', '#07060a');
-              bodyText(g, ar, rEdge - aW, Math.round(mid - vp * 0.56), vp, '#9cb2a6', 'right', '#07060a');
-              bodyText(g, bTxt, rEdge - aW - arW, Math.round(mid - vp * 0.56), vp, '#d4cab8', 'right', '#07060a');
+              bodyText(g, ar, rEdge - aW, Math.round(mid - vp * 0.56), vp, '#a8beb2', 'right', '#07060a');
+              bodyText(g, bTxt, rEdge - aW - arW, Math.round(mid - vp * 0.56), vp, '#dcd2c0', 'right', '#07060a');
             } else {
               bodyText(g, bTxt, rEdge, Math.round(mid - vp * 0.56), vp, '#9ef2be', 'right', '#07060a');
             }
-            curY += barH + Math.round(14 * kk * dpr);
+            curY += barH + Math.round(12 * kk * dpr);
           }
-          if (note && curY + Math.round(12 * dpr) <= safeFloorY) {
-            const np = Math.max(Math.round(10.5 * dpr), Math.round(17.5 * kk * dpr));
+          if (note && curY + Math.round(14 * dpr) <= safeFloorY) {
+            const np = Math.max(Math.round(13.5 * dpr), Math.round(17.5 * tk * dpr));
             const arrowIdx = note.indexOf('→');
             if (arrowIdx > 0) {
               const leftPart = note.slice(0, arrowIdx + 1) + ' ';
               const rightPart = note.slice(arrowIdx + 1).trim();
-              bodyText(g, leftPart, textX, curY, np, '#b8c4bc', 'left', '#07060a');
+              bodyText(g, leftPart, textX, curY, np, '#c2cec6', 'left', '#07060a');
               bodyText(g, rightPart, textX + bodyW(leftPart, np), curY, np, '#90f0b8', 'left', '#07060a');
             } else {
-              bodyText(g, note, textX, curY, np, '#b8c4bc', 'left', '#07060a');
+              bodyText(g, note, textX, curY, np, '#c2cec6', 'left', '#07060a');
             }
           }
         } else {
           // Forge Iron Upgrades: Recessed bronze-iron stat rows +跨局永久生效 footer note
-          const rowH = Math.max(Math.round(26 * dpr), Math.round(48 * kk * dpr));
-          const vp = Math.max(Math.round(11 * dpr), Math.round(19 * kk * dpr));
+          const rowH = Math.max(Math.round(30 * dpr), Math.round(48 * kk * dpr));
+          const vp = Math.max(Math.round(14 * dpr), Math.round(19 * tk * dpr));
           const inPad = Math.round(16 * kk * dpr);
           for (const r of spec.stats.slice(0, 3)) {
             if (curY + rowH > safeFloorY) break;
@@ -1761,23 +1767,23 @@ export class UiPlatePool {
             g.fillRect(textX, curY, b, rowH); g.fillRect(textX + textW - b, curY, b, rowH);
             const mid = Math.round(curY + rowH / 2);
             const lTxt = localize(r.label), bTxt = localize(r.before), aTxt = r.after ? localize(r.after) : '';
-            bodyText(g, lTxt, textX + inPad, Math.round(mid - vp * 0.56), vp, '#e8dfd0', 'left', '#07060a');
+            bodyText(g, lTxt, textX + inPad, Math.round(mid - vp * 0.56), vp, '#ece3d4', 'left', '#07060a');
             const rEdge = rxEnd - inPad;
             if (aTxt) {
               const ar = '  →  ';
               const aW = bodyW(aTxt, vp), arW = bodyW(ar, vp);
               bodyText(g, aTxt, rEdge, Math.round(mid - vp * 0.56), vp, '#90f0b8', 'right', '#07060a');
-              bodyText(g, ar, rEdge - aW, Math.round(mid - vp * 0.56), vp, '#b0a696', 'right', '#07060a');
-              bodyText(g, bTxt, rEdge - aW - arW, Math.round(mid - vp * 0.56), vp, '#d4cab8', 'right', '#07060a');
+              bodyText(g, ar, rEdge - aW, Math.round(mid - vp * 0.56), vp, '#b8ae9e', 'right', '#07060a');
+              bodyText(g, bTxt, rEdge - aW - arW, Math.round(mid - vp * 0.56), vp, '#dcd2c0', 'right', '#07060a');
             } else {
               bodyText(g, bTxt, rEdge, Math.round(mid - vp * 0.56), vp, '#f6ece0', 'right', '#07060a');
             }
-            curY += rowH + Math.round(10 * kk * dpr);
+            curY += rowH + Math.round(8 * kk * dpr);
           }
           const loreTxt = localize('古窑百炼 · 永久跨局生效');
-          const lp = Math.max(Math.round(10 * dpr), Math.round(16.5 * kk * dpr));
+          const lp = Math.max(Math.round(13 * dpr), Math.round(16.5 * tk * dpr));
           if (curY + Math.ceil(lp * 1.2) <= safeFloorY) {
-            bodyText(g, loreTxt, textX, curY + Math.round(4 * kk * dpr), lp, '#a89c88', 'left', '#07060a');
+            bodyText(g, loreTxt, textX, curY + Math.round(4 * kk * dpr), lp, '#b6aa96', 'left', '#07060a');
           }
         }
       }
@@ -1792,7 +1798,7 @@ export class UiPlatePool {
       ) => {
         const { x: bx, y: by, w: bw, h: bh } = rect;
         const bMid = Math.round(by + bh / 2);
-        let bpx = Math.max(Math.round(11 * dpr), Math.round((style === 'altar' ? 18.5 : 18) * kk * dpr));
+        let bpx = Math.max(Math.round(14 * dpr), Math.round((style === 'altar' ? 18.5 : 18) * tk * dpr));
         if (variant === 'quiet' && !enabled) {
           const qTxt = `[ ${lbl} ]`;
           while (bpx > Math.round(9.5 * dpr) && bodyW(qTxt, bpx) > bw - Math.round(8 * kk * dpr)) bpx--;
@@ -1954,22 +1960,29 @@ export class UiPlatePool {
     const s = this.slot(key, 52);
     if (!visible || !text) { s.mesh.visible = false; return []; }
     const kk = uiFitScale(this.L.w, this.L.h);
+    const tk = uiTextScale(this.L.w, this.L.h);
     const safe = uiSafeInsets(this.L.w, this.L.h);
     const txt = localize(text);
     const isTouchCompact = safe.compact && PAD.device === 'touch';
-    const barH = Math.round(Math.max(isTouchCompact ? 26 : 30, (isTouchCompact ? 40 : 56) * kk, this.L.h * (isTouchCompact ? 0.068 : 0.0847)) + safe.bottom * 0.45);
+    const barH = Math.round(Math.max(isTouchCompact ? 28 : 32, (isTouchCompact ? 42 : 56) * kk, this.L.h * (isTouchCompact ? 0.072 : 0.0847)) + safe.bottom * 0.45);
     const dpr = uiTexDpr(this.L, this.L.w, barH);
     const W = Math.max(64, Math.round(this.L.w * dpr));
     const H = Math.max(22, Math.round(barH * dpr));
-    const fpx = Math.max(Math.round(11 * dpr), Math.round(17 * kk * dpr));
+    let fpx = Math.max(Math.round(13.5 * dpr), Math.round(17 * tk * dpr));
     const parts = txt.split(/\s*\|\s*/).filter(Boolean);
-    const sepSpace = Math.round((parts.length >= 5 ? 44 : 62) * kk * dpr);
-    const partWs = parts.map(p => Math.ceil(bodyW(p, fpx)));
-    const totW = partWs.reduce((a, w, idx) => a + w + (idx ? sepSpace : 0), 0);
+    const sepSpace = Math.round((parts.length >= 5 ? 40 : 58) * kk * dpr);
     const minLeft = Math.round(Math.max(this.L.w * 0.024, safe.left + 10) * dpr);
+    const minRight = Math.round(Math.max(this.L.w * 0.024, safe.right + 10) * dpr);
+    let partWs = parts.map(p => Math.ceil(bodyW(p, fpx)));
+    let totW = partWs.reduce((a, w, idx) => a + w + (idx ? sepSpace : 0), 0);
+    while (fpx > Math.round(10.5 * dpr) && totW > W - minLeft - minRight) {
+      fpx--;
+      partWs = parts.map(p => Math.ceil(bodyW(p, fpx)));
+      totW = partWs.reduce((a, w, idx) => a + w + (idx ? sepSpace : 0), 0);
+    }
     const startX = Math.max(minLeft, Math.round((W - totW) / 2));
 
-    const pKey = `ftr5|${W}x${H}|${safe.left},${safe.right},${safe.bottom}|${txt}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `ftr6|${W}x${H}|${safe.left},${safe.right},${safe.bottom}|${txt}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const b = Math.max(1, Math.round(dpr));

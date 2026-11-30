@@ -486,8 +486,8 @@ export class ActHud {
     //   Touch mode: clean action words under the thumb-arc shields + QTE-only ult pop-in + hold-stance cue
     //   Console/PC mode: 4-medallion forged-iron skill dock with crisp pixel keycaps (J/K/空格/L); 不见刀 pops above ONLY during QTE
     const dpr = this.L.dpr || 1;
-    const pk = Math.max(1, Math.round(Math.max(wantTouch ? 15 : 14, (wantTouch ? 17 : 15) * this.k) * dpr / PIX_H));
-    const subPk = Math.max(1, Math.round(Math.max(11, 11.5 * this.k) * dpr / PIX_H));
+    const pk = Math.max(1, Math.round(Math.max(wantTouch ? 16 : 14, (wantTouch ? 17.5 : 15) * this.k) * dpr / PIX_H));
+    const subPk = Math.max(1, Math.round(Math.max(wantTouch ? 12.5 : 11, (wantTouch ? 12.5 : 11.5) * this.k) * dpr / PIX_H));
     const lh = (PIX_H + 2) * pk / dpr;
     const subLh = (PIX_H + 2) * subPk / dpr;
     for (const n of Object.keys(this.btns) as BtnName[]) {
@@ -608,7 +608,7 @@ export class ActHud {
         x: leftX,
         y: curY + 8 * fk,
         align: 'left',
-        scale: 0.9,
+        scale: wantTouch || this.H < 540 ? 1.02 : 0.9,
         color: hasBuild ? '#ffe698' : '#f2e4c2',
         accent: hasBuild ? '#d8a64e' : '#9c7d48',
         visible: true,

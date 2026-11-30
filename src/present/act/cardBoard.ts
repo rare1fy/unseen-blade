@@ -692,7 +692,7 @@ export function paintFace(f: FaceSpec, w: number, h: number, dpr: number) {
 
   // Two clean lines of description (no noisy misaligned inline 7x7 mini-icons on meta/shop cards)
   const availH = Hh - divY - Math.round(6 * dpr);
-  const basePx = Math.max(Math.round(11 * dpr), Math.min(Math.round(Hh * 0.21), Math.round(availH * 0.42)));
+  const basePx = Math.max(Math.round(13 * dpr), Math.min(Math.round(Hh * 0.22), Math.round(availH * 0.44)));
   const y0 = divY + Math.round(Math.max(4 * dpr, (availH - basePx * 2.45) * 0.35));
   const showIco = f.style === 'boon' || f.style === 'manual';
   f.desc.slice(0, 2).forEach((l, i) => {
@@ -702,7 +702,7 @@ export function paintFace(f: FaceSpec, w: number, h: number, dpr: number) {
       ? (i === 1 ? '#ff9484' : '#9c9694')
       : (i === 1 && /消耗|点击|免费|可切|佩戴|使用/.test(l) ? '#f0d89e' : '#ebe2d2');
     const numCol = f.locked ? (i === 1 ? '#ffb8ac' : '#c0b8b0') : '#ffffff';
-    while (p > Math.round(9.5 * dpr) && richLine(null, l, 0, 0, p, baseCol, numCol, !f.locked, showIco) > maxW) p -= 1;
+    while (p > Math.round(11 * dpr) && richLine(null, l, 0, 0, p, baseCol, numCol, !f.locked, showIco) > maxW) p -= 1;
     richLine(g, l, padX, y0 + i * Math.round(basePx * 1.38), p, baseCol, numCol, !f.locked, showIco);
   });
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
@@ -831,43 +831,43 @@ export function paintShopTagFace(
   g.strokeRect(Math.round(b * 2), Math.round(b * 2), W - Math.round(b * 4), Hh - Math.round(b * 4));
 
   const padX = Math.round(W * 0.08), maxW = W - padX * 2;
-  const topPx = Math.max(Math.round(9.5 * dpr), Math.round(Hh * 0.042));
-  bodyText(g, t('行商奇货'), padX, Math.round(Hh * 0.045), topPx, locked ? '#8e8880' : '#cbbd9e', 'left', '#07060a');
+  const topPx = Math.max(Math.round(12 * dpr), Math.round(Hh * 0.046));
+  bodyText(g, t('行商奇货'), padX, Math.round(Hh * 0.045), topPx, locked ? '#8e8880' : '#d6c8aa', 'left', '#07060a');
 
   // 2. Centered Ware Name + Hairline Divider
   const nm = t(spec.name);
-  let namePx = Math.max(Math.round(13 * dpr), Math.round(Hh * 0.072));
-  while (namePx > Math.round(10.5 * dpr) && bodyW(nm, namePx) > maxW) namePx--;
-  const nameY = Math.round(Hh * 0.545);
+  let namePx = Math.max(Math.round(16 * dpr), Math.round(Hh * 0.078));
+  while (namePx > Math.round(12 * dpr) && bodyW(nm, namePx) > maxW) namePx--;
+  const nameY = Math.round(Hh * 0.542);
   bodyText(g, nm, W / 2, nameY, namePx, locked ? '#a8a098' : '#faf2e2', 'center', '#07060a');
 
-  const divY = Math.round(Hh * 0.645);
+  const divY = Math.round(Hh * 0.642);
   g.fillStyle = locked ? 'rgba(96, 96, 112, 0.35)' : 'rgba(208, 168, 92, 0.38)';
   g.fillRect(padX + Math.round(W * 0.06), divY, maxW - Math.round(W * 0.12), b);
 
   // 3. Crisp short benefit line(s)
   const eff = t(spec.effect);
-  let px = Math.max(Math.round(10.5 * dpr), Math.round(Hh * 0.048));
-  const split = eff.length > 9 && richLine(null, eff, 0, 0, px, '#f2e8d4', '#fff4b0', true, true) > maxW ? (() => {
+  let px = Math.max(Math.round(13 * dpr), Math.round(Hh * 0.054));
+  const split = eff.length > 8 && richLine(null, eff, 0, 0, px, '#f2e8d4', '#fff4b0', true, true) > maxW ? (() => {
     const idx = eff.search(/[，·、 ]/);
     if (idx > 1 && idx < eff.length - 1) return [eff.slice(0, idx), eff.slice(idx + 1)];
     const mid = Math.ceil(eff.length / 2);
     return [eff.slice(0, mid), eff.slice(mid)];
   })() : [eff];
   for (const ln of split) {
-    while (px > Math.round(9 * dpr) && richLine(null, ln, 0, 0, px, '#f2e8d4', '#fff4b0', true, true) > maxW) px -= 1;
+    while (px > Math.round(10.5 * dpr) && richLine(null, ln, 0, 0, px, '#f2e8d4', '#fff4b0', true, true) > maxW) px -= 1;
   }
-  const lineGap = Math.round(px * 1.32);
-  const effAreaTop = Math.round(Hh * 0.675);
-  const effAreaH = Math.round(Hh * 0.155);
+  const lineGap = Math.round(px * 1.28);
+  const effAreaTop = Math.round(Hh * 0.668);
+  const effAreaH = Math.round(Hh * 0.162);
   const startY = effAreaTop + Math.max(0, Math.round((effAreaH - split.length * lineGap) / 2));
   split.forEach((ln, i) => {
-    richLine(g, ln, W / 2, startY + i * lineGap, px, locked ? '#aaa094' : '#ebe2d2', locked ? '#ccc2b4' : '#fff4b8', true, true, 'center');
+    richLine(g, ln, W / 2, startY + i * lineGap, px, locked ? '#aaa094' : '#f0e7d8', locked ? '#ccc2b4' : '#fff4b8', true, true, 'center');
   });
 
   // 4. Sleek 1px-rimmed Coin Price Bar at bottom
-  const barH = Math.round(Hh * 0.115);
-  const barY = Hh - barH - Math.round(Hh * 0.045);
+  const barH = Math.round(Hh * 0.118);
+  const barY = Hh - barH - Math.round(Hh * 0.042);
   g.fillStyle = spec.disabled ? 'rgba(18, 18, 24, 0.88)' : spec.poor ? 'rgba(38, 16, 16, 0.88)' : focused ? 'rgba(48, 36, 18, 0.92)' : 'rgba(20, 17, 13, 0.88)';
   g.fillRect(padX, barY, maxW, barH);
   g.strokeStyle = spec.disabled ? '#54505c' : spec.poor ? '#c44a3c' : focused ? '#ffe28c' : '#c89642';
@@ -875,7 +875,7 @@ export function paintShopTagFace(
   g.strokeRect(padX, barY, maxW, barH);
 
   const midY = Math.round(barY + barH / 2);
-  const pPx = Math.max(Math.round(11 * dpr), Math.round(barH * 0.52));
+  const pPx = Math.max(Math.round(13.5 * dpr), Math.round(barH * 0.56));
   if (spec.disabled && spec.note) {
     const nt = t(spec.note);
     let np = pPx;
@@ -937,14 +937,15 @@ export function paintManualRowFace(
   }
   const nmRaw = t(spec.name);
   const nm = nmRaw.length === 2 && !nmRaw.includes(' ') && !/[a-zA-Z]/.test(nmRaw) ? `${nmRaw[0]}  ${nmRaw[1]}` : nmRaw;
+  const ts = s < 0.92 ? Math.pow(s, 0.56) : s;
   const textX = Math.round(W * 0.288);
   const midY = Math.round(Hh / 2);
-  let namePx = Math.max(Math.round(13 * dpr), Math.round(25 * s * dpr));
-  while (namePx > Math.round(11 * dpr) && bodyW(nm, namePx) > W * 0.45) namePx--;
+  let namePx = Math.max(Math.round(16 * dpr), Math.round(25 * ts * dpr));
+  while (namePx > Math.round(12.5 * dpr) && bodyW(nm, namePx) > W * 0.45) namePx--;
   bodyText(g, nm, textX, Math.round(midY - namePx * 0.56), namePx, spec.focused ? '#fff9ea' : '#e6ddd0', 'left', '#07060a');
   if (spec.tagText) {
     const tagLoc = t(spec.tagText);
-    const tp = Math.max(Math.round(10.5 * dpr), Math.round(17.5 * s * dpr));
+    const tp = Math.max(Math.round(13 * dpr), Math.round(17.5 * ts * dpr));
     bodyText(g, tagLoc, W - Math.round(14 * s * dpr), Math.round(midY - tp * 0.56), tp, spec.isNew ? '#8ae6ca' : '#eec062', 'right', '#07060a');
   }
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement);
@@ -996,14 +997,15 @@ export function paintWorkRowFace(
 
   const nmRaw = t(spec.name);
   const nm = nmRaw.length <= 4 && !nmRaw.includes(' ') && !/[a-zA-Z]/.test(nmRaw) ? [...nmRaw].join(' ') : nmRaw;
-  const textX = Math.round(W * 0.305);
+  const ts = s < 0.92 ? Math.pow(s, 0.56) : s;
+  const textX = Math.round(W * 0.298);
   const midY = Math.round(Hh / 2);
-  let namePx = Math.max(Math.round(12 * dpr), Math.round(20.5 * s * dpr));
-  while (namePx > Math.round(10 * dpr) && bodyW(nm, namePx) > W * 0.40) namePx--;
+  let namePx = Math.max(Math.round(14.5 * dpr), Math.round(20.5 * ts * dpr));
+  while (namePx > Math.round(11.5 * dpr) && bodyW(nm, namePx) > W * 0.42) namePx--;
   bodyText(g, nm, textX, Math.round(midY - namePx * 0.56), namePx, !unlocked ? '#9c958c' : focused ? '#fff9ea' : '#ebe2d4', 'left', '#07060a');
 
-  const rightEnd = W - Math.round(14 * s * dpr);
-  const ep = Math.max(Math.round(10 * dpr), Math.round(16.5 * s * dpr));
+  const rightEnd = W - Math.round(12 * s * dpr);
+  const ep = Math.max(Math.round(12.5 * dpr), Math.round(16.5 * ts * dpr));
   if (spec.weaponId) {
     if (!unlocked) {
       bodyText(g, t('未夺回'), rightEnd, Math.round(midY - ep * 0.56), ep, '#9c948a', 'right', '#07060a');
@@ -1169,7 +1171,8 @@ export function paintArcanaFace(
   }
 
   // 1. Top-left clean unboxed ◆grasp
-  const gPx = Math.max(Math.round(10 * dpr), Math.round(17 * s * dpr));
+  const ts = s < 0.92 ? Math.pow(s, 0.56) : s;
+  const gPx = Math.max(Math.round(12.5 * dpr), Math.round(17 * ts * dpr));
   const gMidY = pad + Math.round(gPx * 0.48);
   const dR = Math.max(3, Math.round(5 * s * dpr));
   const dCx = pad + dR;
@@ -1191,14 +1194,15 @@ export function paintArcanaFace(
       g.fillRect(cx - sp, cy + dy, sp * 2 + 1, 1);
     }
   } else if (!unlocked) {
-    const lSz = Math.max(Math.round(9 * dpr), Math.round(14 * s * dpr));
+    const lSz = Math.max(Math.round(10 * dpr), Math.round(14 * ts * dpr));
     drawMiniIcon(g, 'lock', Math.round(W - pad - lSz / 2), gMidY, lSz);
   }
 
   // 3. Bottom centered 2-char name
   const nm = t(spec.short);
-  const namePx = Math.max(Math.round(11 * dpr), Math.round(19.5 * s * dpr));
-  const yName = Hh - Math.round(namePx * 1.12) - Math.max(Math.round(4 * dpr), Math.round(8 * s * dpr));
+  let namePx = Math.max(Math.round(14 * dpr), Math.round(19.5 * ts * dpr));
+  while (namePx > Math.round(11 * dpr) && bodyW(nm, namePx) > W - Math.round(8 * dpr)) namePx--;
+  const yName = Hh - Math.round(namePx * 1.12) - Math.max(Math.round(4 * dpr), Math.round(7 * s * dpr));
   const nameCol = !unlocked ? '#8a8e98' : spec.active ? '#fff8e4' : '#e6dfd0';
   bodyText(g, nm, W / 2, yName, namePx, nameCol, 'center', '#07060a');
 

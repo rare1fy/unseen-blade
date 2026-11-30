@@ -18,7 +18,7 @@ import { SkillList, type Section } from './skillList';
 import { MoveStage, type HeroShowcaseData } from './moveStage';
 import { UI_WORDS } from './skillInfo';
 import { UiPlatePool, type TabRect } from './uiPlate';
-import { uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
+import { uiFitScale, uiTextScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { makeCanvas, markPersistentCanvas, onMiniMemoryWarning, G } from '../../platform/index';
 import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import type { ModelDef } from '../bestiary/models';
@@ -969,6 +969,8 @@ export class PauseMenu {
   private renderMainPause() {
     const L = this.host.L, W = L.w, H = L.h;
     const kk = uiFitScale(W, H, 0.56, 2.8);
+    const tk = uiTextScale(W, H);
+    const isMob = H < 540;
     const safe = uiSafeInsets(W, H);
     const ent = Math.min(1, this.pageT / 0.22);
 
@@ -995,21 +997,31 @@ export class PauseMenu {
 
     const leftX = Math.max(48 * kk, safe.left + 26 * kk);
     const rightEdge = W - Math.max(42 * kk, safe.right + 22 * kk);
-    const footBarY = H - Math.max(38 * kk, safe.bottom * 0.6 + 26 * kk);
-    const topStart = Math.max(52 * kk, safe.top + 24 * kk);
+    const footBarY = isMob
+      ? H - Math.max(36, Math.round(safe.bottom * 0.65 + 24))
+      : H - Math.max(38 * kk, safe.bottom * 0.6 + 26 * kk);
+    const topStart = isMob
+      ? Math.max(24, safe.top + Math.round(16 * kk))
+      : Math.max(52 * kk, safe.top + 24 * kk);
 
     // Precompute exact CSS row hitboxes so pointer click/hover aligns 1:1 with drawn text!
-    const titleH = Math.round(54 * kk);
-    const subH = Math.round(24 * kk);
-    const ruleY = topStart + titleH + subH + Math.round(12 * kk);
-    const availRowsH = Math.max(120, footBarY - Math.round(18 * kk) - (ruleY + Math.round(20 * kk)));
+    const titleH = Math.round(isMob ? 48 * tk : 54 * kk);
+    const subH = Math.round(isMob ? 24 * tk : 24 * kk);
+    const ruleY = topStart + titleH + subH + Math.round(isMob ? 8 : 12 * kk);
+    const availRowsH = Math.max(120, footBarY - Math.round(isMob ? 12 : 18 * kk) - (ruleY + Math.round(isMob ? 12 : 20 * kk)));
     const extraBreaks = rowData.filter(d => d.brk).length;
-    const rowH = Math.max(26, Math.min(Math.round(44 * kk), Math.floor(availRowsH / Math.max(1, rowData.length + extraBreaks * 0.45))));
-    const breakGap = Math.round(rowH * 0.42);
-    const colW = Math.min(Math.round(330 * kk), Math.round(W * 0.34));
+    const rowH = Math.max(
+      isMob ? 34 : 26,
+      Math.min(
+        Math.round(isMob ? H * 0.095 : 44 * kk),
+        Math.floor(availRowsH / Math.max(1, rowData.length + extraBreaks * 0.42)),
+      ),
+    );
+    const breakGap = Math.round(rowH * 0.40);
+    const colW = Math.min(Math.round(isMob ? 340 * tk : 330 * kk), Math.round(W * (isMob ? 0.44 : 0.34)));
 
     const nextRects: HitRowRect[] = [];
-    let curY = ruleY + Math.round(18 * kk);
+    let curY = ruleY + Math.round(isMob ? 12 : 18 * kk);
     rowData.forEach((d, idx) => {
       if (d.brk) curY += breakGap;
       nextRects.push({ i: idx, x: leftX - 12 * kk, y: curY, w: colW + 24 * kk, h: rowH });
@@ -1018,7 +1030,7 @@ export class PauseMenu {
     this.rowRects = nextRects;
 
     const pKey = [
-      'pm4', W, H, this.page, this.sel, headTitle, subNote, statusStr, leftPrompt,
+      'pm5', W, H, this.page, this.sel, headTitle, subNote, statusStr, leftPrompt,
       safe.left, safe.right, safe.top, safe.bottom,
       rowData.map(d => `${d.lbl}:${d.bdg}:${d.brk ? 1 : 0}`).join('|'),
     ].join('~');
@@ -1026,25 +1038,26 @@ export class PauseMenu {
     this.mainPlane.set(pKey, W, H, (g, cw, ch, dpr) => {
       // 1. Soft atmospheric sumi-ink vignette along the left 48% ONLY (leaves 3D Liu Bai on the right 100% vivid!)
       const bgGrad = g.createLinearGradient(0, 0, cw * 0.56, 0);
-      bgGrad.addColorStop(0, 'rgba(4, 5, 10, 0.80)');
-      bgGrad.addColorStop(0.58, 'rgba(6, 7, 13, 0.52)');
-      bgGrad.addColorStop(0.86, 'rgba(6, 7, 13, 0.14)');
+      bgGrad.addColorStop(0, 'rgba(4, 5, 10, 0.82)');
+      bgGrad.addColorStop(0.58, 'rgba(6, 7, 13, 0.54)');
+      bgGrad.addColorStop(0.86, 'rgba(6, 7, 13, 0.16)');
       bgGrad.addColorStop(1, 'rgba(4, 5, 10, 0)');
       g.fillStyle = bgGrad;
       g.fillRect(0, 0, Math.round(cw * 0.58), ch);
 
       // Subtle bottom strip gradient so the bottom hairline & status readout stay legible on bright snow/stone
-      const botGrad = g.createLinearGradient(0, ch - Math.round(68 * kk * dpr), 0, ch);
+      const botBand = Math.round((isMob ? 56 : 68 * kk) * dpr);
+      const botGrad = g.createLinearGradient(0, ch - botBand, 0, ch);
       botGrad.addColorStop(0, 'rgba(4, 5, 10, 0)');
-      botGrad.addColorStop(1, 'rgba(4, 5, 10, 0.72)');
+      botGrad.addColorStop(1, 'rgba(4, 5, 10, 0.78)');
       g.fillStyle = botGrad;
-      g.fillRect(0, ch - Math.round(68 * kk * dpr), cw, Math.round(68 * kk * dpr));
+      g.fillRect(0, ch - botBand, cw, botBand);
 
       // 2. Calligraphic dry-brush header "暂 歇" + vermilion seal [止戈]
       const lx = Math.round(leftX * dpr);
       const ty = Math.round(topStart * dpr);
       const headLoc = language === 'zh' && headTitle.length === 2 ? `${headTitle[0]} ${headTitle[1]}` : t(headTitle);
-      const headPx = Math.max(Math.round(26 * dpr), Math.round(50 * kk * dpr));
+      const headPx = Math.max(Math.round(32 * dpr), Math.round((isMob ? 46 * tk : 50 * kk) * dpr));
       g.save();
       g.font = `900 ${headPx}px ${BODY_FONT.family}`;
       g.textBaseline = 'top';
@@ -1057,18 +1070,18 @@ export class PauseMenu {
       g.restore();
 
       if (language === 'zh') {
-        const sw = Math.max(Math.round(16 * dpr), Math.round(24 * kk * dpr));
+        const sw = Math.max(Math.round(18 * dpr), Math.round((isMob ? 23 * tk : 24 * kk) * dpr));
         const sh = Math.round(sw * 1.62);
-        drawVermilionChop(g, lx + headW + Math.round(14 * kk * dpr), ty + Math.round(6 * kk * dpr), sw, sh, sealC1, sealC2, dpr);
+        drawVermilionChop(g, lx + headW + Math.round(14 * kk * dpr), ty + Math.round(5 * kk * dpr), sw, sh, sealC1, sealC2, dpr);
       }
 
       // 3. Chapter / room subtitle + 1px antique-gold hairline divider
-      const subPx = Math.max(Math.round(11 * dpr), Math.round(17.5 * kk * dpr));
+      const subPx = Math.max(Math.round(14.5 * dpr), Math.round(17.5 * tk * dpr));
       const subTxt = t(subNote);
       let fitSub = subPx;
-      const maxSubW = Math.round(cw * 0.44);
-      while (fitSub > Math.round(9.5 * dpr) && bodyW(subTxt, fitSub) > maxSubW) fitSub--;
-      bodyText(g, subTxt, lx, Math.round((topStart + titleH) * dpr), fitSub, '#d2c5ae', 'left', '#06070b');
+      const maxSubW = Math.round(cw * (isMob ? 0.50 : 0.44));
+      while (fitSub > Math.round(11.5 * dpr) && bodyW(subTxt, fitSub) > maxSubW) fitSub--;
+      bodyText(g, subTxt, lx, Math.round((topStart + titleH) * dpr), fitSub, '#dcd0ba', 'left', '#06070b');
 
       const ry = Math.round(ruleY * dpr);
       const ruleSpan = Math.round((colW + 24 * kk) * dpr);
@@ -1092,8 +1105,8 @@ export class PauseMenu {
         if (sel) {
           const ink = g.createLinearGradient(rx - Math.round(18 * kk * dpr), 0, rx + rw, 0);
           ink.addColorStop(0, 'rgba(5, 6, 10, 0)');
-          ink.addColorStop(0.08, 'rgba(6, 7, 12, 0.78)');
-          ink.addColorStop(0.62, 'rgba(18, 14, 11, 0.56)');
+          ink.addColorStop(0.08, 'rgba(6, 7, 12, 0.80)');
+          ink.addColorStop(0.62, 'rgba(18, 14, 11, 0.58)');
           ink.addColorStop(1, 'rgba(5, 6, 10, 0)');
           g.fillStyle = ink;
           g.fillRect(rx - Math.round(18 * kk * dpr), ry0 + Math.round(rh * 0.06), rw + Math.round(18 * kk * dpr), Math.round(rh * 0.82));
@@ -1103,43 +1116,43 @@ export class PauseMenu {
         }
 
         const textX = rx + Math.round(16 * kk * dpr);
-        let fpx = Math.max(Math.round(13 * dpr), Math.round(rh * (sel ? 0.56 : 0.50)));
-        while (fpx > Math.round(10.5 * dpr) && bodyW(d.lbl, fpx) > rw * 0.72) fpx--;
-        const txtCol = sel ? '#fff8e8' : (d.brk || idx > 0 && rowData.slice(0, idx).some(x => x.brk) ? '#b2a898' : '#cec5b6');
+        let fpx = Math.max(Math.round(16.5 * dpr), Math.round(rh * (sel ? 0.56 : 0.50)));
+        while (fpx > Math.round(12.5 * dpr) && bodyW(d.lbl, fpx) > rw * 0.72) fpx--;
+        const txtCol = sel ? '#fff8e8' : (d.brk || idx > 0 && rowData.slice(0, idx).some(x => x.brk) ? '#c2b8a8' : '#ded6c6');
         bodyText(g, d.lbl, textX, Math.round(midY - fpx * 0.56), fpx, txtCol, 'left', '#06070b');
 
         if (d.bdg) {
-          const bpx = Math.max(Math.round(10 * dpr), Math.round(rh * 0.33));
+          const bpx = Math.max(Math.round(13.5 * dpr), Math.round(rh * 0.36));
           const bTxt = d.bdg;
-          const bw = Math.ceil(bodyW(bTxt, bpx)) + Math.round(14 * kk * dpr);
+          const bw = Math.ceil(bodyW(bTxt, bpx)) + Math.round(14 * tk * dpr);
           const bh = Math.round(bpx * 1.38);
           const bx = textX + Math.ceil(bodyW(d.lbl, fpx)) + Math.round(12 * kk * dpr);
           const by = Math.round(midY - bh * 0.5);
-          g.fillStyle = 'rgba(58, 42, 22, 0.72)';
+          g.fillStyle = 'rgba(58, 42, 22, 0.76)';
           g.fillRect(bx, by, bw, bh);
-          g.strokeStyle = 'rgba(210, 168, 92, 0.52)';
+          g.strokeStyle = 'rgba(210, 168, 92, 0.56)';
           g.lineWidth = Math.max(1, dpr * 0.85);
           g.strokeRect(bx, by, bw, bh);
-          bodyText(g, bTxt, bx + bw * 0.5, Math.round(midY - bpx * 0.54), bpx, '#ecc878', 'center', '#06070b');
+          bodyText(g, bTxt, bx + bw * 0.5, Math.round(midY - bpx * 0.54), bpx, '#f0ce82', 'center', '#06070b');
         }
       });
 
       // 5. Full-width 1px bottom bronze hairline + left legend + right loadout/wallet summary
       const fby = Math.round(footBarY * dpr);
       const rxMax = Math.round(rightEdge * dpr);
-      g.fillStyle = 'rgba(168, 134, 82, 0.52)';
+      g.fillStyle = 'rgba(168, 134, 82, 0.56)';
       g.fillRect(lx, fby, Math.max(40, rxMax - lx), Math.max(1, Math.round(dpr)));
 
-      const footTextY = fby + Math.round(9 * kk * dpr);
-      const footPx = Math.max(Math.round(10.5 * dpr), Math.round(15 * kk * dpr));
+      const footTextY = fby + Math.round((isMob ? 6 : 9 * kk) * dpr);
+      const footPx = Math.max(Math.round(14 * dpr), Math.round(15.5 * tk * dpr));
       if (leftPrompt) {
-        bodyText(g, leftPrompt, lx, footTextY, footPx, '#bcb2a0', 'left', '#06070b');
+        bodyText(g, leftPrompt, lx, footTextY, footPx, '#c4baa8', 'left', '#06070b');
       }
       if (statusStr) {
         let spx = footPx;
         const maxStatW = leftPrompt ? (rxMax - lx) * 0.62 : (rxMax - lx) * 0.94;
-        while (spx > Math.round(9.5 * dpr) && bodyW(statusStr, spx) > maxStatW) spx--;
-        bodyText(g, statusStr, rxMax, footTextY, spx, '#dfd4be', 'right', '#06070b');
+        while (spx > Math.round(11 * dpr) && bodyW(statusStr, spx) > maxStatW) spx--;
+        bodyText(g, statusStr, rxMax, footTextY, spx, '#ebe0ca', 'right', '#06070b');
       }
     });
 
@@ -1149,6 +1162,8 @@ export class PauseMenu {
   private renderUnifiedSettings() {
     const L = this.host.L, W = L.w, H = L.h;
     const kk = uiFitScale(W, H, 0.56, 2.8);
+    const tk = uiTextScale(W, H);
+    const isMob = H < 540;
     const safe = uiSafeInsets(W, H);
     const ent = Math.min(1, this.pageT / 0.20);
 
@@ -1186,10 +1201,10 @@ export class PauseMenu {
       this.tabPlates.hide('pause.footer');
     }
 
-    const topBarH = Math.max(Math.round(H * 0.082), safe.capsuleBottom + 8, safe.top + 34);
-    const botBarH = footStr ? Math.round(H * (safe.compact ? 0.074 : 0.086)) + safe.bottom * 0.45 : Math.max(12, safe.bottom + 10);
-    const yTop = topBarH + Math.round(14 * kk);
-    const yBot = H - botBarH - Math.round(12 * kk);
+    const topBarH = Math.max(topRes.barH, Math.round(H * 0.082), safe.capsuleBottom + 8, safe.top + 34);
+    const botBarH = footStr ? Math.round(H * (safe.compact ? 0.078 : 0.086)) + safe.bottom * 0.45 : Math.max(12, safe.bottom + 10);
+    const yTop = topBarH + Math.round((isMob ? 8 : 14) * kk);
+    const yBot = H - botBarH - Math.round((isMob ? 8 : 12) * kk);
     const bandH = Math.max(160, yBot - yTop);
 
     const xMin = Math.max(36 * kk, safe.left + 16);
@@ -1206,7 +1221,10 @@ export class PauseMenu {
     const visRows = this.rows.slice(this.setScroll, this.setScroll + maxVis);
 
     const gapY = Math.round(6 * kk);
-    const rowH = Math.max(30, Math.min(Math.round(52 * kk), Math.floor((bandH - Math.max(0, visRows.length - 1) * gapY) / Math.max(1, visRows.length))));
+    const rowH = Math.max(
+      isMob ? 36 : 30,
+      Math.min(Math.round(52 * tk), Math.floor((bandH - Math.max(0, visRows.length - 1) * gapY) / Math.max(1, visRows.length))),
+    );
     const totalListH = visRows.length * rowH + Math.max(0, visRows.length - 1) * gapY;
     const listStartY = yTop + Math.max(0, Math.round((bandH - totalListH) * 0.36));
 
@@ -1231,7 +1249,7 @@ export class PauseMenu {
       return t(r.label());
     }).join('|');
 
-    const pKey = `pset4|${W}x${H}|${this.page}|${this.sel}|${this.setScroll}|${PAD.device}|${PAD.family}|${rowSig}|${safe.left},${safe.right},${safe.top},${safe.bottom},${safe.capsuleBottom}`;
+    const pKey = `pset5|${W}x${H}|${this.page}|${this.sel}|${this.setScroll}|${PAD.device}|${PAD.family}|${rowSig}|${safe.left},${safe.right},${safe.top},${safe.bottom},${safe.capsuleBottom}`;
 
     this.setPlane.set(pKey, W, H, (g, _cw, _ch, dpr) => {
       const b = Math.max(1, Math.round(dpr));
@@ -1264,14 +1282,14 @@ export class PauseMenu {
         }
 
         const padX = Math.round(18 * kk * dpr);
-        const fpx = Math.max(Math.round(12 * dpr), Math.round(20 * kk * dpr));
+        const fpx = Math.max(Math.round(15.5 * dpr), Math.min(Math.round(rh * 0.50), Math.round((isMob ? 21.5 * tk : 20 * kk) * dpr)));
 
         if (r.act) {
           const waiting = this.wait?.i === realIdx;
           const a = r.act;
           const titleTxt = t(r.label());
           let lpx = fpx;
-          while (lpx > Math.round(10 * dpr) && bodyW(titleTxt, lpx) > rw * 0.52) lpx--;
+          while (lpx > Math.round(12 * dpr) && bodyW(titleTxt, lpx) > rw * 0.52) lpx--;
           bodyText(g, titleTxt, rx + padX, Math.round(midY - lpx * 0.56), lpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
 
           if (waiting) {
@@ -1301,7 +1319,7 @@ export class PauseMenu {
           const leftLbl = full.slice(0, colonIdx).trim();
           const rightVal = full.slice(colonIdx + 1).trim();
           let lpx = fpx;
-          while (lpx > Math.round(10 * dpr) && bodyW(leftLbl, lpx) > rw * 0.48) lpx--;
+          while (lpx > Math.round(12 * dpr) && bodyW(leftLbl, lpx) > rw * 0.48) lpx--;
           bodyText(g, leftLbl, rx + padX, Math.round(midY - lpx * 0.56), lpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
 
           const isOn = /^(开|开启|On|Enabled)$/i.test(rightVal);
@@ -1310,9 +1328,9 @@ export class PauseMenu {
             // Console binary pill switch: `[ ● 开 ]  关` or `开  [ ● 关 ]`
             const onWord = language === 'en' ? 'ON' : '开';
             const offWord = language === 'en' ? 'OFF' : '关';
-            const swPx = Math.max(Math.round(11 * dpr), Math.round(17.5 * kk * dpr));
+            const swPx = Math.max(Math.round(13.5 * dpr), Math.min(Math.round(rh * 0.42), Math.round(17.5 * tk * dpr)));
             const pillW = Math.round(Math.max(bodyW(onWord, swPx), bodyW(offWord, swPx)) + 26 * kk * dpr);
-            const pillH = Math.round(rh * 0.60);
+            const pillH = Math.round(rh * 0.62);
             const totalSwW = pillW * 2 + Math.round(8 * kk * dpr);
             const sx0 = rx + rw - padX - totalSwW;
             const sy0 = Math.round(midY - pillH * 0.5);
@@ -1327,35 +1345,35 @@ export class PauseMenu {
                 g.strokeRect(px0, sy0, pillW, pillH);
               }
               const word = slotOn ? onWord : offWord;
-              const col = active ? (slotOn ? '#dcffe8' : '#f6ead4') : '#888078';
+              const col = active ? (slotOn ? '#dcffe8' : '#f6ead4') : '#948b82';
               bodyText(g, active ? `● ${word}` : word, px0 + pillW * 0.5, Math.round(midY - swPx * 0.54), swPx, col, 'center', '#06070b');
             });
           } else {
             // Console stepper: `◄  选项  ►`
-            let vpx = Math.max(Math.round(11 * dpr), Math.round(18.5 * kk * dpr));
+            let vpx = Math.max(Math.round(14.5 * dpr), Math.min(Math.round(rh * 0.46), Math.round(18.5 * tk * dpr)));
             const stepStr = `◄   ${rightVal}   ►`;
-            while (vpx > Math.round(9.5 * dpr) && bodyW(stepStr, vpx) > rw * 0.46) vpx--;
-            bodyText(g, stepStr, rx + rw - padX, Math.round(midY - vpx * 0.54), vpx, sel ? '#ffe294' : '#d6c8ae', 'right', '#06070b');
+            while (vpx > Math.round(11.5 * dpr) && bodyW(stepStr, vpx) > rw * 0.48) vpx--;
+            bodyText(g, stepStr, rx + rw - padX, Math.round(midY - vpx * 0.54), vpx, sel ? '#ffe294' : '#ded0b6', 'right', '#06070b');
           }
         } else {
           bodyText(g, full, rx + padX, Math.round(midY - fpx * 0.56), fpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
           const actTag = r.id === 'reset' ? `[ ${t('重置')} ]` : `[ ${t('触发')} ]`;
-          const apx = Math.max(Math.round(10.5 * dpr), Math.round(16.5 * kk * dpr));
-          bodyText(g, actTag, rx + rw - padX, Math.round(midY - apx * 0.54), apx, sel ? '#ffe294' : '#b8ae9c', 'right', '#06070b');
+          const apx = Math.max(Math.round(13.5 * dpr), Math.round(16.5 * tk * dpr));
+          bodyText(g, actTag, rx + rw - padX, Math.round(midY - apx * 0.54), apx, sel ? '#ffe294' : '#c2b8a6', 'right', '#06070b');
         }
       });
 
       if (this.rows.length > maxVis) {
-        const indPx = Math.max(Math.round(10 * dpr), Math.round(13.5 * kk * dpr));
+        const indPx = Math.max(Math.round(12.5 * dpr), Math.round(14 * tk * dpr));
         const indTxt = `${this.sel + 1} / ${this.rows.length}  ↕`;
-        bodyText(g, indTxt, Math.round((xMin + leftW * 0.5) * dpr), Math.round((listStartY + totalListH + 6 * kk) * dpr), indPx, '#a89e8c', 'center', '#06070b');
+        bodyText(g, indTxt, Math.round((xMin + leftW * 0.5) * dpr), Math.round((listStartY + totalListH + 5 * kk) * dpr), indPx, '#b4aa98', 'center', '#06070b');
       }
 
       // 2. Right Column: Matte Obsidian Description + Device Control Quick-Sheet
       const bx = Math.round(rightX * dpr);
       const by = Math.round(listStartY * dpr);
       const bw = Math.round(rightW * dpr);
-      const bh = Math.max(Math.round(totalListH * dpr), Math.round(bandH * 0.78 * dpr));
+      const bh = Math.max(Math.round(totalListH * dpr), Math.round(bandH * (isMob ? 0.90 : 0.78) * dpr));
       g.fillStyle = 'rgba(9, 10, 15, 0.86)';
       g.fillRect(bx, by, bw, bh);
       g.strokeStyle = 'rgba(182, 146, 88, 0.58)';
@@ -1370,9 +1388,9 @@ export class PauseMenu {
         g.fillRect(sx > 0 ? cx : cx - b * 2, sy > 0 ? cy : cy - ct, b * 2, ct);
       }
 
-      const inPad = Math.round(22 * kk * dpr);
+      const inPad = Math.round(20 * kk * dpr);
       const maxTxtW = bw - inPad * 2;
-      let cy = by + Math.round(20 * kk * dpr);
+      let cy = by + Math.round(18 * kk * dpr);
 
       const curRow = this.rows[this.sel];
       let infoTitle = '系统说明';
@@ -1391,17 +1409,17 @@ export class PauseMenu {
         infoLines = help.lines;
       }
 
-      const hPx = Math.max(Math.round(13 * dpr), Math.round(21 * kk * dpr));
+      const hPx = Math.max(Math.round(16 * dpr), Math.round(21 * tk * dpr));
       let fitHPx = hPx;
-      while (fitHPx > Math.round(11 * dpr) && bodyW(t(infoTitle), fitHPx) > maxTxtW) fitHPx--;
+      while (fitHPx > Math.round(13 * dpr) && bodyW(t(infoTitle), fitHPx) > maxTxtW) fitHPx--;
       bodyText(g, t(infoTitle), bx + inPad, cy, fitHPx, '#f6dfb0', 'left', '#06070b');
-      cy += Math.round(fitHPx * 1.48);
+      cy += Math.round(fitHPx * 1.40);
 
       g.fillStyle = 'rgba(168, 134, 82, 0.36)';
       g.fillRect(bx + inPad, cy, maxTxtW, b);
-      cy += Math.round(12 * kk * dpr);
+      cy += Math.round(10 * kk * dpr);
 
-      const pPx = Math.max(Math.round(10.5 * dpr), Math.round(15.5 * kk * dpr));
+      const pPx = Math.max(Math.round(13.5 * dpr), Math.round(15.5 * tk * dpr));
       const wrapDraw = (para: string, col: string) => {
         const loc = t(para);
         const chars = language === 'en' ? loc.split(' ') : [...loc];
@@ -1409,32 +1427,32 @@ export class PauseMenu {
         for (const token of chars) {
           const cand = line ? (language === 'en' ? `${line} ${token}` : line + token) : token;
           if (bodyW(cand, pPx) > maxTxtW && line) {
-            if (cy + pPx * 1.3 < by + bh * 0.58) {
+            if (cy + pPx * 1.25 < by + bh * 0.58) {
               bodyText(g, line, bx + inPad, cy, pPx, col, 'left', '#06070b');
-              cy += Math.round(pPx * 1.38);
+              cy += Math.round(pPx * 1.34);
             }
             line = token;
           } else {
             line = cand;
           }
         }
-        if (line && cy + pPx * 1.3 < by + bh * 0.60) {
+        if (line && cy + pPx * 1.25 < by + bh * 0.60) {
           bodyText(g, line, bx + inPad, cy, pPx, col, 'left', '#06070b');
-          cy += Math.round(pPx * 1.48);
+          cy += Math.round(pPx * 1.40);
         }
       };
-      for (const ln of infoLines) wrapDraw(ln, '#d8cfc0');
+      for (const ln of infoLines) wrapDraw(ln, '#e0d7c8');
 
       // Device-adaptive Quick Control Reference at lower half of right card (strictly separated by device!)
-      const refTop = Math.max(cy + Math.round(8 * kk * dpr), by + Math.round(bh * 0.58));
-      if (refTop + Math.round(58 * kk * dpr) < by + bh - Math.round(12 * kk * dpr)) {
+      const refTop = Math.max(cy + Math.round(6 * kk * dpr), by + Math.round(bh * 0.57));
+      if (refTop + Math.round(54 * kk * dpr) < by + bh - Math.round(10 * kk * dpr)) {
         g.fillStyle = 'rgba(168, 134, 82, 0.32)';
         g.fillRect(bx + inPad, refTop, maxTxtW, b);
-        const secPx = Math.max(Math.round(11 * dpr), Math.round(16 * kk * dpr));
+        const secPx = Math.max(Math.round(14 * dpr), Math.round(16 * tk * dpr));
         const refHeader = PAD.device === 'touch' ? '触屏操控速览' : PAD.device === 'pad' ? '手柄键位速览' : '键盘键位速览';
-        bodyText(g, t(refHeader), bx + inPad, refTop + Math.round(10 * kk * dpr), secPx, '#e6c47a', 'left', '#06070b');
-        let ry2 = refTop + Math.round(10 * kk * dpr + secPx * 1.45);
-        const itemPx = Math.max(Math.round(10 * dpr), Math.round(14.5 * kk * dpr));
+        bodyText(g, t(refHeader), bx + inPad, refTop + Math.round(8 * kk * dpr), secPx, '#e6c47a', 'left', '#06070b');
+        let ry2 = refTop + Math.round(8 * kk * dpr + secPx * 1.38);
+        const itemPx = Math.max(Math.round(13 * dpr), Math.round(14.5 * tk * dpr));
         const summaryRows = PAD.device === 'touch'
           ? [
               ['左半屏摇杆', '移动与转向'],
@@ -1453,10 +1471,10 @@ export class PauseMenu {
                 [`${keyName(BIND.key.jump[0])} / ${keyName(BIND.key.special[0])}`, '腾跃 · 柳叶镖'],
               ];
         for (const [kCol, vCol] of summaryRows) {
-          if (ry2 + itemPx > by + bh - Math.round(10 * kk * dpr)) break;
+          if (ry2 + itemPx > by + bh - Math.round(8 * kk * dpr)) break;
           bodyText(g, t(kCol), bx + inPad, ry2, itemPx, '#f4ecdc', 'left', '#06070b');
-          bodyText(g, t(vCol), bx + bw - inPad, ry2, itemPx, '#bdb3a2', 'right', '#06070b');
-          ry2 += Math.round(itemPx * 1.42);
+          bodyText(g, t(vCol), bx + bw - inPad, ry2, itemPx, '#c8beae', 'right', '#06070b');
+          ry2 += Math.round(itemPx * 1.36);
         }
       }
     });
@@ -1580,7 +1598,7 @@ export class PauseMenu {
           this.stage.layout(W * 0.6602, H * 0.4958, W * 0.6203, H * 0.7750);
           this.stage.update(rdt, this.listRel);
         } else {
-          const topBarH = Math.max(Math.round(H * 0.075), safe.capsuleBottom + 6, safe.top + 32);
+          const topBarH = Math.max(this.topBackRect?.h ?? 0, Math.round(H * 0.082), safe.capsuleBottom + 6, safe.top + 32);
           const footTxt = uiConsoleFooter(this.heroTab === 2 ? 'heroBoons' : 'heroMoves');
           const botM = footTxt ? Math.round(H * 0.076) + 6 : Math.max(10, safe.bottom + 8);
           const yTop = topBarH + 8;

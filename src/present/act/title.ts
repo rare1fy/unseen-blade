@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { V3, R, onUpdate, canvasTex, camera, scene, view, precompile } from '../engine/world';
 import { hitstop, shake, PAUSE } from '../engine/clock';
 import { activePad, PAD, padName } from './pad';
-import { uiFitScale, uiSafeInsets, uiTexDpr, freeCanvasTex } from './uiScale';
+import { uiFitScale, uiTextScale, uiSafeInsets, uiTexDpr, freeCanvasTex } from './uiScale';
 import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { makeCanvas } from '../../platform/index';
 import { shot } from '../director';
@@ -423,16 +423,16 @@ class TitleRow {
     const g = c.getContext('2d')!;
     g.imageSmoothingEnabled = true;
 
-    const padL = Math.round(cw * 0.085);
-    const textX = padL + Math.round(ch * 0.46);
+    const padL = Math.round(cw * 0.072);
+    const textX = padL + Math.round(ch * 0.44);
     const midY = Math.round(ch * 0.48);
 
     if (st === 'sel') {
       const inkG = g.createLinearGradient(0, 0, cw, 0);
       inkG.addColorStop(0, 'rgba(5, 6, 11, 0)');
-      inkG.addColorStop(0.08, 'rgba(6, 7, 13, 0.72)');
-      inkG.addColorStop(0.55, 'rgba(22, 16, 12, 0.54)');
-      inkG.addColorStop(0.88, 'rgba(10, 9, 12, 0.18)');
+      inkG.addColorStop(0.08, 'rgba(6, 7, 13, 0.78)');
+      inkG.addColorStop(0.55, 'rgba(22, 16, 12, 0.60)');
+      inkG.addColorStop(0.88, 'rgba(10, 9, 12, 0.22)');
       inkG.addColorStop(1, 'rgba(5, 6, 11, 0)');
       g.fillStyle = inkG;
       g.fillRect(0, Math.round(ch * 0.08), cw, Math.round(ch * 0.84));
@@ -453,21 +453,31 @@ class TitleRow {
       g.fillRect(Math.round(cw * 0.04), lineY, Math.round(cw * 0.92), lineH);
 
       drawHollowDiamond(g, padL + Math.round(ch * 0.14), midY, Math.max(4, Math.round(ch * 0.145)), '#f2cb72');
+    } else if (st === 'on') {
+      // Soft feathered sumi-ink backing on unfocused rows so snow/stone behind never washes out text on phones
+      const idleG = g.createLinearGradient(0, 0, cw, 0);
+      idleG.addColorStop(0, 'rgba(5, 6, 11, 0)');
+      idleG.addColorStop(0.10, 'rgba(5, 6, 12, 0.44)');
+      idleG.addColorStop(0.55, 'rgba(8, 9, 15, 0.30)');
+      idleG.addColorStop(0.88, 'rgba(5, 6, 11, 0.08)');
+      idleG.addColorStop(1, 'rgba(5, 6, 11, 0)');
+      g.fillStyle = idleG;
+      g.fillRect(0, Math.round(ch * 0.12), cw, Math.round(ch * 0.76));
     }
 
-    let fontPx = Math.max(Math.round(13 * dpr), Math.round(ch * (st === 'sel' ? 0.56 : 0.51)));
-    const maxLabelW = subNote && st === 'sel' ? cw * 0.44 : cw - textX - Math.round(10 * dpr);
-    while (fontPx > Math.round(10.5 * dpr) && bodyW(label, fontPx) > maxLabelW) fontPx--;
-    const col = st === 'off' ? 'rgba(154, 148, 140, 0.40)' : st === 'sel' ? '#fff8e8' : '#c6beb0';
-    bodyText(g, label, textX, Math.round(midY - fontPx * 0.56), fontPx, col, 'left', st === 'off' ? undefined : '#06070b');
+    let fontPx = Math.max(Math.round(16 * dpr), Math.round(ch * (st === 'sel' ? 0.56 : 0.51)));
+    const maxLabelW = subNote && st === 'sel' ? cw * 0.46 : cw - textX - Math.round(10 * dpr);
+    while (fontPx > Math.round(12 * dpr) && bodyW(label, fontPx) > maxLabelW) fontPx--;
+    const col = st === 'off' ? 'rgba(154, 148, 140, 0.42)' : st === 'sel' ? '#fff8e8' : '#dfd8ca';
+    bodyText(g, label, textX, Math.round(midY - fontPx * 0.56), fontPx, col, 'left', st === 'off' ? undefined : '#05060a');
 
     if (subNote && st === 'sel') {
-      let subPx = Math.max(Math.round(9.5 * dpr), Math.round(ch * 0.34));
-      const subX = textX + Math.ceil(bodyW(label, fontPx)) + Math.round(14 * dpr);
+      let subPx = Math.max(Math.round(13.5 * dpr), Math.round(ch * 0.37));
+      const subX = textX + Math.ceil(bodyW(label, fontPx)) + Math.round(12 * dpr);
       const availSubW = cw - subX - Math.round(10 * dpr);
       if (availSubW > Math.round(36 * dpr)) {
-        while (subPx > Math.round(8.5 * dpr) && bodyW(subNote, subPx) > availSubW) subPx--;
-        bodyText(g, subNote, subX, Math.round(midY - subPx * 0.52), subPx, '#d4c6aa', 'left', '#06070b');
+        while (subPx > Math.round(11 * dpr) && bodyW(subNote, subPx) > availSubW) subPx--;
+        bodyText(g, subNote, subX, Math.round(midY - subPx * 0.52), subPx, '#e4d6ba', 'left', '#05060a');
       }
     }
 
@@ -719,9 +729,16 @@ class Title {
       : Math.max(3, Math.round(Math.min(H * 0.15, W * 0.26 / 3.6) * k / PIX_H));
     const textW = width * S / k;
     const kk = uiFitScale(W, H, 0.56, 2.8);
-    const rowW = Math.max(210 * kk, Math.min(368 * kk, W * 0.30));
-    const rowH = Math.max(28, Math.round(42 * kk));
-    const gap = Math.max(4, Math.round(6 * kk));
+    const isMob = H < 540;
+    const rowW = isMob
+      ? Math.max(288, Math.min(Math.round(W * 0.39), 368))
+      : Math.max(210 * kk, Math.min(368 * kk, W * 0.30));
+    const rowH = isMob
+      ? Math.max(38, Math.round(H * 0.096))
+      : Math.max(28, Math.round(42 * kk));
+    const gap = isMob
+      ? Math.max(6, Math.round(H * 0.016))
+      : Math.max(4, Math.round(6 * kk));
     this.gap = gap;
 
     const colW = Math.max(textW, rowW);
@@ -735,8 +752,8 @@ class Title {
     Object.assign(this.lay, { cx: box.cx, w: box.w, h: box.h, x: box.x, y: box.y, top: box.bladeBottom });
 
     const totalMenuH = this.rows.length * rowH + Math.max(0, this.rows.length - 1) * gap;
-    const maxBottom = H - Math.max(safe.bottom + 26, 44 * kk);
-    const idealTop = Math.max(this.lay.top + Math.round(H * 0.075), Math.round(H * 0.50));
+    const maxBottom = H - Math.max(safe.bottom + (isMob ? 14 : 26), Math.round(44 * kk));
+    const idealTop = Math.max(this.lay.top + Math.round(H * (isMob ? 0.055 : 0.075)), Math.round(H * (isMob ? 0.46 : 0.50)));
     const y0 = Math.min(idealTop, maxBottom - totalMenuH) + rowH * 0.5;
     this.rows.forEach((p, i) => { p.w = rowW; p.h = rowH; p.x = cx; p.y = y0 + i * (rowH + gap); });
     this.noteKey = '\0';
@@ -764,7 +781,8 @@ class Title {
       if (this.noteM) { ov.scene.remove(this.noteM); this.noteM.geometry.dispose(); (this.noteM.material as THREE.Material).dispose(); this.noteM = null; } freeCanvasTex(this.noteTex); this.noteTex = null;
       if (want) {
         const kkN = uiFitScale(ov.w, ov.h, 0.56, 2.8);
-        const fpx = Math.max(12, Math.round(16 * kkN));
+        const tkN = uiTextScale(ov.w, ov.h);
+        const fpx = Math.max(15, Math.round(17 * tkN));
         const hw = Math.max(32, Math.ceil(bodyW(want, fpx * k)) + Math.round(16 * k)), hh = Math.round((fpx + 10) * k);
         this.noteTex = canvasTex(hw, hh, g => { g.imageSmoothingEnabled = true; bodyText(g, want, hw / 2, Math.round(4 * k), fpx * k, '#e89682', 'center', '#07080d'); }) as THREE.CanvasTexture;
         this.noteM = quad(this.noteTex, 0, 1, 90); ov.scene.add(this.noteM);

@@ -27,7 +27,7 @@ import { bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
 import { drawMiniIcon, drawFocusBrackets, richLine } from './uiPlate';
 import { PAD, actKey, BIND, paintGlyph, glyphArt, GLYPH_H, padName } from './pad';
 import { language, t as localize } from './i18n';
-import { uiScale, uiFitScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
+import { uiScale, uiFitScale, uiTextScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import type { SkillEntry } from './skillFace';
 
 const MINI_X = 220;
@@ -1296,19 +1296,20 @@ export class MoveStage {
     }
 
     // Identity line: 刘 白  ·  地点
+    const tk = uiTextScale(this.L.w, this.L.h);
     {
       const idY = Math.round(H * 0.760);
       const nmRaw = localize(p.heroName);
       const nm = language === 'zh' && [...nmRaw].length === 2 ? `${nmRaw[0]} ${nmRaw[1]}` : nmRaw;
-      const nSc = Math.max(1, Math.round((28 * kk * dpr) / PIX_H));
+      const nSc = Math.max(1, Math.round((28 * tk * dpr) / PIX_H));
       const nH = PIX_H * nSc;
       const loc = localize(p.roomLabel);
-      const lp = Math.max(Math.round(11 * dpr), Math.round(18 * kk * dpr));
+      const lp = Math.max(Math.round(13.5 * dpr), Math.round(18 * tk * dpr));
       const nw = pixW(nm) * nSc;
-      const dotGap = Math.round(24 * kk * dpr);
+      const dotGap = Math.round(22 * kk * dpr);
       const lw = Math.ceil(bodyW(loc, lp));
       const tot = nw + dotGap + lw;
-      const x0 = Math.round(heroCx - tot / 2 - 8 * kk * dpr);
+      const x0 = Math.max(safeLPx + Math.round(6 * dpr), Math.round(heroCx - tot / 2 - 8 * kk * dpr));
       drawPix(g, nm, x0, idY, { scale: nSc, color: '#faf2e4', outline: '#07060a', align: 'left' });
       g.fillStyle = '#b49e78';
       g.fillRect(x0 + nw + Math.round(dotGap / 2) - b, Math.round(idY + nH / 2) - b, b * 2, b * 2);
@@ -1322,10 +1323,10 @@ export class MoveStage {
 
     // 1-Line 4-Stat Bar
     {
-      const statCy = Math.round(H * 0.862);
-      const sp = Math.max(Math.round(11 * dpr), Math.round(18 * kk * dpr));
-      const icoSz = Math.max(Math.round(11 * dpr), Math.round(17.5 * kk * dpr));
-      const sepGap = Math.round(22 * kk * dpr);
+      const statCy = Math.round(H * 0.864);
+      const sp = Math.max(Math.round(13.5 * dpr), Math.round(18 * tk * dpr));
+      const icoSz = Math.max(Math.round(13.5 * dpr), Math.round(17.5 * tk * dpr));
+      let sepGap = Math.round(20 * kk * dpr);
       const hpTxt = `${p.hp} / ${p.maxHp}`;
       const atkTxt = `${p.dmgPct}%`;
       const dartTxt = localize(`${p.maxDarts} 枚`);
@@ -1334,8 +1335,13 @@ export class MoveStage {
       const wDart = icoSz + Math.round(6 * kk * dpr) + Math.ceil(bodyW(dartTxt, sp));
       const dotR = Math.max(3, Math.round(4.8 * kk * dpr)), dotGap = Math.round(5 * kk * dpr);
       const wUlt = icoSz + Math.round(8 * kk * dpr) + 3 * (dotR * 2) + 2 * dotGap;
-      const totW = wHp + wAtk + wDart + wUlt + sepGap * 3;
-      let sx = Math.max(safeLPx + Math.round(8 * dpr), Math.round((ruleX0 + ruleX1 - totW) / 2));
+      const contentW = wHp + wAtk + wDart + wUlt;
+      const maxStatSpan = (safeLPx + Math.round(usableW * 0.495)) - (safeLPx + Math.round(6 * dpr));
+      if (contentW + sepGap * 3 > maxStatSpan) {
+        sepGap = Math.max(Math.round(8 * dpr), Math.floor((maxStatSpan - contentW) / 3));
+      }
+      const totW = contentW + sepGap * 3;
+      let sx = Math.max(safeLPx + Math.round(6 * dpr), Math.round((ruleX0 + ruleX1 - totW) / 2));
       const drawSep = () => {
         const lx = sx + Math.round(sepGap / 2);
         g.fillStyle = 'rgba(132, 108, 74, 0.72)';
@@ -1364,7 +1370,7 @@ export class MoveStage {
           g.fillRect(dx - spn, statCy + dy, spn * 2 + 1, 1);
           if (!lit && Math.abs(dy) < dotR && spn > 1) {
             g.fillStyle = '#121218';
-            g.fillRect(dx - spn + b, statCy + dy, (spn - b) * 2 + 1, 1);
+            g.fillRect(dx + spn - (spn - b) * 2, statCy + dy, (spn - b) * 2 + 1, 1);
           }
         }
         dx += dotR * 2 + dotGap;
@@ -1374,9 +1380,9 @@ export class MoveStage {
     // 2. Right 3-Slot Equipment Column (safely inside usableW!)
     const colX = safeLPx + Math.round(usableW * 0.509);
     const colW = Math.round(usableW * 0.456);
-    const slotTop = safe.compact ? 0.165 : 0.180;
-    const slotH = safe.compact ? 0.182 : 0.158;
-    const slotStep = safe.compact ? 0.204 : 0.182;
+    const slotTop = safe.compact ? 0.155 : 0.180;
+    const slotH = safe.compact ? 0.194 : 0.158;
+    const slotStep = safe.compact ? 0.212 : 0.182;
     const slots: Array<{ y: number; h: number; cat: string; title: string; kind: 'weapon' | 'keepsake' | 'arcana'; summary: string }> = [
       { y: Math.round(H * slotTop), h: Math.round(H * slotH), cat: '佩 刀', title: p.weaponName, kind: 'weapon', summary: p.weaponSummary },
       { y: Math.round(H * (slotTop + slotStep)), h: Math.round(H * slotH), cat: '随身信物', title: p.keepsakeName, kind: 'keepsake', summary: p.keepsakeDesc },
@@ -1384,9 +1390,9 @@ export class MoveStage {
     ];
     this.slotCenters = [];
     this.slotRects = [];
-    const catX = colX + Math.round(colW * 0.038);
-    const iconCenterX = colX + Math.round(colW * 0.285);
-    const infoX = colX + Math.round(colW * 0.418);
+    const catX = colX + Math.round(colW * 0.036);
+    const iconCenterX = colX + Math.round(colW * (safe.compact ? 0.295 : 0.285));
+    const infoX = colX + Math.round(colW * (safe.compact ? 0.422 : 0.418));
 
     slots.forEach((sl, idx) => {
       const focused = this.overviewSlot === idx;
@@ -1427,19 +1433,22 @@ export class MoveStage {
         g.fillRect(colX + colW - b, sy, b, sh);
       }
 
-      const cp = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
-      bodyText(g, localize(sl.cat), catX, Math.round(midY - cp * 0.56), cp, focused ? '#ece0ca' : '#c8beae', 'left', '#07060a');
+      const catLoc = localize(sl.cat);
+      let cp = Math.max(Math.round(13 * dpr), Math.round(18 * tk * dpr));
+      const maxCatW = Math.max(Math.round(36 * dpr), iconCenterX - Math.round(sh * 0.40) - catX);
+      while (cp > Math.round(11 * dpr) && bodyW(catLoc, cp) > maxCatW) cp--;
+      bodyText(g, catLoc, catX, Math.round(midY - cp * 0.56), cp, focused ? '#f0e4ce' : '#d2c8b8', 'left', '#07060a');
 
       const rawTitle = localize(sl.title);
       const spTitle = language === 'zh' && [...rawTitle].length <= 5 && !rawTitle.includes(' ') ? [...rawTitle].join(' ') : rawTitle;
-      const maxInfoW = colX + colW - infoX - Math.round(24 * kk * dpr);
-      let tp = Math.max(Math.round(12.5 * dpr), Math.round(23 * kk * dpr));
-      while (tp > Math.round(10.5 * dpr) && bodyW(spTitle, tp) > maxInfoW) tp--;
-      const y1 = sy + Math.round(sh * 0.09);
+      const maxInfoW = colX + colW - infoX - Math.round(22 * kk * dpr);
+      let tp = Math.max(Math.round(15.5 * dpr), Math.round(23 * tk * dpr));
+      while (tp > Math.round(12 * dpr) && bodyW(spTitle, tp) > maxInfoW) tp--;
+      const y1 = sy + Math.round(sh * 0.08);
       bodyText(g, spTitle, infoX, y1, tp, focused ? '#fff8e8' : '#f2e9d8', 'left', '#07060a');
 
-      const y2 = y1 + Math.round(tp * 1.12) + Math.round(3 * kk * dpr);
-      const r2Px = Math.max(Math.round(10 * dpr), Math.round(15.5 * kk * dpr));
+      const y2 = y1 + Math.round(tp * 1.12) + Math.round(2 * kk * dpr);
+      const r2Px = Math.max(Math.round(12.5 * dpr), Math.round(15.5 * tk * dpr));
       if (sl.kind === 'weapon') {
         const dR = Math.max(3, Math.round(4.8 * kk * dpr)), dGap = Math.round(5.5 * kk * dpr);
         let dx = infoX + dR;
@@ -1458,21 +1467,22 @@ export class MoveStage {
           dx += dR * 2 + dGap;
         }
         const rkNames = ['未淬炼', '一阶', '二阶', '三阶'];
-        bodyText(g, localize(rkNames[Math.min(3, p.weaponLv)]), dx + Math.round(6 * kk * dpr), y2, r2Px, '#dcd0bc', 'left', '#07060a');
+        bodyText(g, localize(rkNames[Math.min(3, p.weaponLv)]), dx + Math.round(6 * kk * dpr), y2, r2Px, '#e2d6c2', 'left', '#07060a');
       } else if (sl.kind === 'keepsake') {
         const ksStars = p.keepsakeId ? (p.keepsakeStar.match(/★/g) ?? []).length : 0;
-        const sSz = Math.max(Math.round(10 * dpr), Math.round(15 * kk * dpr)), sGap = Math.round(5 * kk * dpr);
+        const sSz = Math.max(Math.round(11.5 * dpr), Math.round(15 * tk * dpr)), sGap = Math.round(5 * kk * dpr);
         for (let i = 0; i < 3; i++) {
           drawMiniIcon(g, i < ksStars ? 'star' : 'starOff', infoX + Math.round(sSz / 2) + i * (sSz + sGap), Math.round(y2 + r2Px * 0.54), sSz);
         }
       } else {
         const gTxt = `${localize('悟性')} ${p.arcanaUsed} / ${p.arcanaCap}`;
-        bodyText(g, gTxt, infoX, y2, r2Px, '#dcd2c2', 'left', '#07060a');
-        let dx = infoX + Math.ceil(bodyW(gTxt, r2Px)) + Math.round(12 * kk * dpr);
+        bodyText(g, gTxt, infoX, y2, r2Px, '#e2d8c8', 'left', '#07060a');
+        let dx = infoX + Math.ceil(bodyW(gTxt, r2Px)) + Math.round(10 * kk * dpr);
         const dR = Math.max(3, Math.round(4.4 * kk * dpr)), dGap = Math.round(4.5 * kk * dpr);
         const dCy = Math.round(y2 + r2Px * 0.54);
-        const maxP = Math.min(safe.compact ? 8 : 10, p.arcanaCap);
+        const maxP = Math.min(safe.compact ? 7 : 10, p.arcanaCap);
         for (let i = 0; i < maxP; i++) {
+          if (dx + dR * 2 > colX + colW - Math.round(18 * kk * dpr)) break;
           const lit = i < p.arcanaUsed;
           for (let dy = -dR; dy <= dR; dy++) {
             const spn = dR - Math.abs(dy);
@@ -1487,11 +1497,11 @@ export class MoveStage {
         }
       }
 
-      let sp3 = Math.max(Math.round(10 * dpr), Math.round(15.5 * kk * dpr));
+      let sp3 = Math.max(Math.round(12.5 * dpr), Math.round(15.5 * tk * dpr));
       const sumLoc = localize(sl.summary);
-      while (sp3 > Math.round(9 * dpr) && bodyW(sumLoc, sp3) > maxInfoW) sp3--;
-      const y3 = Math.max(y2 + Math.round(r2Px * 1.15), sy + sh - Math.round(sp3 * 1.28) - Math.round(5 * kk * dpr));
-      bodyText(g, sumLoc, infoX, y3, sp3, '#cdc4b4', 'left', '#07060a');
+      while (sp3 > Math.round(10.5 * dpr) && bodyW(sumLoc, sp3) > maxInfoW) sp3--;
+      const y3 = Math.max(y2 + Math.round(r2Px * 1.14), sy + sh - Math.round(sp3 * 1.24) - Math.round(4 * kk * dpr));
+      bodyText(g, sumLoc, infoX, y3, sp3, '#d6cdc0', 'left', '#07060a');
 
       const chevX = colX + colW - Math.round(14 * kk * dpr);
       const cu = Math.max(1, Math.round(1.6 * kk * dpr));
@@ -1503,10 +1513,10 @@ export class MoveStage {
     });
 
     if (p.synergyLine) {
-      const synCy = Math.round(H * (safe.compact ? 0.845 : 0.775));
+      const synCy = Math.round(H * (safe.compact ? 0.865 : 0.775));
       const synTxt = localize(p.synergyLine);
-      const sp = Math.max(Math.round(11 * dpr), Math.round(18 * kk * dpr));
-      const sealSz = Math.max(Math.round(14 * dpr), Math.round(22 * kk * dpr));
+      const sp = Math.max(Math.round(13.5 * dpr), Math.round(18 * tk * dpr));
+      const sealSz = Math.max(Math.round(15 * dpr), Math.round(22 * kk * dpr));
       const tw = Math.ceil(bodyW(synTxt, sp));
       const totW = sealSz + Math.round(10 * kk * dpr) + tw;
       const sx0 = Math.round(colX + (colW - totW) / 2);
@@ -1533,6 +1543,7 @@ export class MoveStage {
     this.relicCenter = null;
     this.vpCss = { x: 0, y: 0, w: 0, h: 0 };
     const kk = uiFitScale(this.L.w, this.L.h, 0.52);
+    const tk = uiTextScale(this.L.w, this.L.h);
     const b = Math.max(1, Math.round(dpr));
     g.clearRect(0, 0, W, H);
 
@@ -1565,9 +1576,9 @@ export class MoveStage {
     if (!e) {
       const t1 = localize('尚未习得流派秘传');
       const t2 = localize(this.emptyNote ?? '闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法');
-      const p1 = Math.max(Math.round(13.5 * dpr), Math.round(24 * kk * dpr)), p2 = Math.max(Math.round(10.5 * dpr), Math.round(17 * kk * dpr));
+      const p1 = Math.max(Math.round(16.5 * dpr), Math.round(24 * tk * dpr)), p2 = Math.max(Math.round(13.5 * dpr), Math.round(17 * tk * dpr));
       bodyText(g, t1, Math.round(W / 2), Math.round(H * 0.42), p1, '#dfd4be', 'center', '#07060a');
-      bodyText(g, t2, Math.round(W / 2), Math.round(H * 0.42 + p1 * 1.65), p2, '#9e9688', 'center', '#07060a');
+      bodyText(g, t2, Math.round(W / 2), Math.round(H * 0.42 + p1 * 1.65), p2, '#aea698', 'center', '#07060a');
       return;
     }
 
@@ -1588,7 +1599,7 @@ export class MoveStage {
     const padL = Math.round(28 * kk * dpr);
     const padR = W - padL;
     const hdrTop = Math.round(H * 0.11);
-    const icoBox = Math.max(Math.round(48 * dpr), Math.round(Math.min(H * 0.24, 96 * kk * dpr)));
+    const icoBox = Math.max(Math.round(52 * dpr), Math.round(Math.min(H * 0.25, 96 * kk * dpr)));
     const icoX = padL;
     const icoY = hdrTop;
 
@@ -1616,12 +1627,12 @@ export class MoveStage {
 
     // 2. Right of 2D Icon: Category + Tier Tag + Title
     const infoX = icoX + icoBox + Math.round(22 * kk * dpr);
-    const cp = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
+    const cp = Math.max(Math.round(13.5 * dpr), Math.round(18 * tk * dpr));
     const catTxt = e.kind === 'boon'
       ? (e.archName ? `${localize('流派秘传')} · ${localize(e.archName)}` : localize('流派秘传'))
       : e.kind === 'arcana' ? localize('悟性心法 · 常驻加护') : localize('随身信物 · 局外佩饰');
     const catCol = e.kind === 'boon' ? minCols[ti] : e.kind === 'arcana' ? '#8ce4b8' : '#ecc86e';
-    const catY = icoY + Math.round(icoBox * 0.08);
+    const catY = icoY + Math.round(icoBox * 0.06);
     bodyText(g, catTxt, infoX, catY, cp, catCol, 'left', '#07060a');
 
     if (e.kind === 'boon') {
@@ -1635,28 +1646,28 @@ export class MoveStage {
     const spTitle = language === 'zh' && [...rawTitle].length <= 4 && !rawTitle.includes('·') && !rawTitle.includes(' ')
       ? [...rawTitle].join(' ')
       : rawTitle;
-    let tScale = Math.max(1, Math.round((32 * kk * dpr) / PIX_H));
+    let tScale = Math.max(1, Math.round((32 * tk * dpr) / PIX_H));
     while (tScale > 1 && pixW(spTitle) * tScale > (padR - infoX) * 0.85) tScale--;
     const tH = PIX_H * tScale;
-    const titleY = icoY + icoBox - tH - Math.round(icoBox * 0.06);
+    const titleY = icoY + icoBox - tH - Math.round(icoBox * 0.04);
     drawPix(g, spTitle, infoX, titleY, { scale: tScale, color: '#faf2e4', outline: '#07060a', align: 'left' });
 
     // 3. Divider
-    const divY = icoY + icoBox + Math.round(H * 0.065);
+    const divY = icoY + icoBox + Math.round(H * 0.060);
     g.fillStyle = 'rgba(148, 120, 78, 0.62)';
     g.fillRect(padL, divY, padR - padL, b);
 
     // 4. Effect Description
-    const effY = divY + Math.round(H * 0.065);
+    const effY = divY + Math.round(H * 0.060);
     const effStr = localize(e.effect);
-    let ep = Math.max(Math.round(12 * dpr), Math.round(21 * kk * dpr));
-    while (ep > Math.round(10 * dpr) && richLine(null, effStr, 0, 0, ep, '#f2eadb', '#fff4b8', true, true) > padR - padL) ep--;
+    let ep = Math.max(Math.round(15 * dpr), Math.round(21 * tk * dpr));
+    while (ep > Math.round(12 * dpr) && richLine(null, effStr, 0, 0, ep, '#f2eadb', '#fff4b8', true, true) > padR - padL) ep--;
     richLine(g, effStr, padL, effY, ep, '#f2eadb', '#fff4b8', true, true);
 
     // 5. Numeric Stat Bar (when present)
-    let curY = effY + Math.ceil(ep * 1.65) + Math.round(H * 0.04);
+    let curY = effY + Math.ceil(ep * 1.60) + Math.round(H * 0.04);
     if (e.num) {
-      const boxH = Math.max(Math.round(28 * dpr), Math.round(46 * kk * dpr));
+      const boxH = Math.max(Math.round(32 * dpr), Math.round(46 * kk * dpr));
       g.fillStyle = 'rgba(7, 8, 13, 0.78)';
       g.fillRect(padL, curY, padR - padL, boxH);
       g.fillStyle = 'rgba(138, 132, 160, 0.45)';
@@ -1667,26 +1678,26 @@ export class MoveStage {
 
       const lbl = localize('当前效果数值');
       const numLoc = localize(e.num);
-      const lp = Math.max(Math.round(10.5 * dpr), Math.round(17.5 * kk * dpr));
-      let np = Math.max(Math.round(11 * dpr), Math.round(19.5 * kk * dpr));
+      const lp = Math.max(Math.round(13.5 * dpr), Math.round(17.5 * tk * dpr));
+      let np = Math.max(Math.round(14.5 * dpr), Math.round(19.5 * tk * dpr));
       const inPad = Math.round(16 * kk * dpr);
       const maxNumW = (padR - padL) - inPad * 2 - bodyW(lbl, lp) - Math.round(16 * dpr);
-      while (np > Math.round(9.5 * dpr) && bodyW(numLoc, np) > maxNumW) np--;
+      while (np > Math.round(11.5 * dpr) && bodyW(numLoc, np) > maxNumW) np--;
       const midY = Math.round(curY + boxH / 2);
-      bodyText(g, lbl, padL + inPad, Math.round(midY - lp * 0.56), lp, '#bfb6a6', 'left', '#07060a');
+      bodyText(g, lbl, padL + inPad, Math.round(midY - lp * 0.56), lp, '#cbc2b2', 'left', '#07060a');
       bodyText(g, numLoc, padR - inPad, Math.round(midY - np * 0.56), np, '#f6d474', 'right', '#07060a');
-      curY += boxH + Math.round(H * 0.055);
+      curY += boxH + Math.round(H * 0.05);
     }
 
     // 6. School Synergy / Status Footer
-    const sp2 = Math.max(Math.round(10.5 * dpr), Math.round(18 * kk * dpr));
-    const synY = Math.min(H - Math.round(22 * kk * dpr) - sp2, Math.max(curY, Math.round(H * 0.83)));
+    const sp2 = Math.max(Math.round(13.5 * dpr), Math.round(18 * tk * dpr));
+    const synY = Math.min(H - Math.round(20 * kk * dpr) - sp2, Math.max(curY, Math.round(H * 0.83)));
     if (e.resNote) {
       const rTxt = `◆  ${localize(e.resNote)}`;
       bodyText(g, rTxt, padL, synY, sp2, '#f4d274', 'left', '#07060a');
     } else if (e.badge?.text) {
       const bTxt = `◇  ${localize(e.badge.text)}`;
-      bodyText(g, bTxt, padL, synY, sp2, e.badge.hot ? '#f4d274' : '#bfb5a4', 'left', '#07060a');
+      bodyText(g, bTxt, padL, synY, sp2, e.badge.hot ? '#f4d274' : '#c8beae', 'left', '#07060a');
     }
   }
 
@@ -1697,6 +1708,7 @@ export class MoveStage {
     this.relicCenter = null;
     const e = this.entry!;
     const kk = uiFitScale(this.L.w, this.L.h);
+    const tk = uiTextScale(this.L.w, this.L.h);
     const b = Math.max(1, Math.round(dpr));
     const isManualDojo = this.mode === 'manualDojo';
 
@@ -1704,7 +1716,7 @@ export class MoveStage {
     const left0 = this.rect.cx - this.rect.w / 2;
     const top0 = this.rect.cy - this.rect.h / 2;
 
-    const vpH = Math.round(H * (isManualDojo ? 0.648 : 0.565));
+    const vpH = Math.round(H * (isManualDojo ? 0.648 : 0.555));
     this.vpCss = { x: left0, y: top0, w: W / dpr, h: vpH / dpr };
 
     {
@@ -1733,27 +1745,27 @@ export class MoveStage {
     if (isManualDojo) {
       this.demoBtnRect = null;
       const beatMidY = Math.round(H * 0.772);
-      this.paintConsoleBeatRow(g, e, this.beat, 0, beatMidY, W, Math.max(Math.round(32 * dpr), Math.round(68 * kk * dpr)), kk, dpr, inputHint, true);
+      this.paintConsoleBeatRow(g, e, this.beat, 0, beatMidY, W, Math.max(Math.round(34 * dpr), Math.round(68 * kk * dpr)), kk, dpr, inputHint, true);
 
       const lineY = Math.round(H * 0.902);
       const fullLine = e.num ? `${localize(e.effect)}  ·  ${localize(e.num)}` : localize(e.effect);
-      let lp = Math.max(Math.round(11.5 * dpr), Math.round(19.5 * kk * dpr));
+      let lp = Math.max(Math.round(14.5 * dpr), Math.round(19.5 * tk * dpr));
       const maxW = W - Math.round(16 * kk * dpr);
-      while (lp > Math.round(10 * dpr) && richLine(null, fullLine, 0, 0, lp, '#f4ecdc', '#f4d27c', true, true) > maxW) lp--;
+      while (lp > Math.round(11.5 * dpr) && richLine(null, fullLine, 0, 0, lp, '#f4ecdc', '#f4d27c', true, true) > maxW) lp--;
       richLine(g, fullLine, Math.round(W * 0.48), lineY, lp, '#f4ecdc', '#f4d27c', true, true, 'center');
       return;
     }
 
-    const beatMidY = Math.round(H * 0.660);
-    this.paintConsoleBeatRow(g, e, this.beat, 0, beatMidY, W, Math.max(Math.round(28 * dpr), Math.round(58 * kk * dpr)), kk, dpr, inputHint, false);
+    const beatMidY = Math.round(H * 0.654);
+    this.paintConsoleBeatRow(g, e, this.beat, 0, beatMidY, W, Math.max(Math.round(30 * dpr), Math.round(58 * kk * dpr)), kk, dpr, inputHint, false);
 
     const padL = Math.round(10 * kk * dpr);
-    const curY = Math.round(H * 0.788);
+    const curY = Math.round(H * 0.782);
     const rawTitle = localize(e.name);
     const spTitle = language === 'zh' && [...rawTitle].length <= 4 && !rawTitle.includes('·') && !rawTitle.includes(' ')
       ? [...rawTitle].join(' ')
       : rawTitle;
-    let tScale = Math.max(1, Math.round((28 * kk * dpr) / PIX_H));
+    let tScale = Math.max(1, Math.round((28 * tk * dpr) / PIX_H));
     while (tScale > 1 && pixW(spTitle) * tScale > W * 0.52) tScale--;
     const tH = PIX_H * tScale;
     drawPix(g, spTitle, padL, curY, { scale: tScale, color: '#faf2e4', outline: '#07060a', align: 'left' });
@@ -1763,22 +1775,22 @@ export class MoveStage {
       const tx = padL + pixW(spTitle) * tScale + Math.round(14 * kk * dpr);
       g.fillStyle = '#b49c70';
       g.fillRect(tx, Math.round(curY + tH / 2) - b, b * 2, b * 2);
-      const sp = Math.max(Math.round(11 * dpr), Math.round(18.5 * kk * dpr));
+      const sp = Math.max(Math.round(13.5 * dpr), Math.round(18.5 * tk * dpr));
       bodyText(g, sumTxt, tx + Math.round(14 * kk * dpr), Math.round(curY + (tH - sp * 1.1) / 2), sp, '#ecc46a', 'left', '#07060a');
     }
 
-    const effY = Math.round(H * 0.878);
+    const effY = Math.round(H * 0.874);
     const effStr = localize(e.effect);
-    let ep = Math.max(Math.round(11 * dpr), Math.round(19 * kk * dpr));
-    const maxEffW = W - padL * 2 - (e.kind === 'manual' && this.canPlay3d ? Math.round(130 * kk * dpr) : 0);
-    while (ep > Math.round(9.5 * dpr) && richLine(null, effStr, 0, 0, ep, '#f2eadb', '#fff4b8', true, true) > maxEffW) ep--;
+    let ep = Math.max(Math.round(14 * dpr), Math.round(19 * tk * dpr));
+    const maxEffW = W - padL * 2 - (e.kind === 'manual' && this.canPlay3d ? Math.round(136 * kk * dpr) : 0);
+    while (ep > Math.round(11 * dpr) && richLine(null, effStr, 0, 0, ep, '#f2eadb', '#fff4b8', true, true) > maxEffW) ep--;
     richLine(g, effStr, padL, effY, ep, '#f2eadb', '#fff4b8', true, true);
 
     if (e.attached && e.attached.length) {
-      const attY = Math.round(H * 0.946);
+      const attY = Math.round(H * 0.944);
       const r = Math.max(3, Math.round(4.8 * kk * dpr));
       let ax = padL;
-      const np = Math.max(Math.round(10 * dpr), Math.round(15.5 * kk * dpr));
+      const np = Math.max(Math.round(12.5 * dpr), Math.round(15.5 * tk * dpr));
       const midAtt = attY + Math.round(np * 0.56);
       for (const ab of e.attached.slice(0, 4)) {
         const ti = Math.max(0, Math.min(2, ab.tier));
@@ -1795,14 +1807,14 @@ export class MoveStage {
       const note = language === 'en'
         ? `Augmented by ${names} (see Boons tab)`
         : `已附「${names}」${cntTxt}（切至「秘传」页查看）`;
-      bodyText(g, note, ax + Math.round(8 * kk * dpr), attY, np, '#cbc2b2', 'left', '#07060a');
+      bodyText(g, note, ax + Math.round(8 * kk * dpr), attY, np, '#d2c8b8', 'left', '#07060a');
     }
 
     if (e.kind === 'manual' && this.canPlay3d) {
       const btnTxt = localize('实景演武');
-      const bp = Math.max(Math.round(11 * dpr), Math.round(16.5 * kk * dpr));
+      const bp = Math.max(Math.round(13.5 * dpr), Math.round(16.5 * tk * dpr));
       const bw = Math.ceil(bodyW(btnTxt, bp)) + Math.round(24 * kk * dpr);
-      const bh = Math.max(Math.round(24 * dpr), Math.round(34 * kk * dpr));
+      const bh = Math.max(Math.round(28 * dpr), Math.round(34 * kk * dpr));
       const bx = W - padL - bw;
       const by = H - Math.round(4 * kk * dpr) - bh;
       const hot = this.demoBtnHot;
