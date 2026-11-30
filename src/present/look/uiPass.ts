@@ -19,7 +19,9 @@ uniform vec2 uShadowOffset; uniform float uShadowBlur, uShadowStrength, uSeparat
 // 超出屏幕的 alpha 为零，避免边缘 clamp 把裁切的 UI 拉成长条阴影。
 float coverage(vec2 uv) {
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
-  return clamp(texture2D(tColor, uv).a, 0.0, 1.0) * step(texture2D(tDepth, uv).r, 0.99999);
+  float a = clamp(texture2D(tColor, uv).a, 0.0, 1.0);
+  if (uFastUi > 0.5) return a;
+  return a * step(texture2D(tDepth, uv).r, 0.99999);
 }
 float shadowMask() {
   vec2 p = vUv - uShadowOffset / uRes, d = uShadowBlur / uRes;
@@ -144,7 +146,7 @@ export class UiPass {
     else if (n > 0) { r.clearDepth(); r.render(this.rs, this.cam); }
     this.calls = r.info.render.calls - before; r.autoClear = ac;
   }
-  private sz = new THREE.Vector2(); private box = new THREE.Box3(); private v = new THREE.Vector3();
+  private sz = new THREE.Vector2(); private box = new THREE.Box3(); private groupBox = new THREE.Box3(); private vp = new THREE.Matrix4(); private v = new THREE.Vector3();
   /** the rectangles' mesh (up to RMAX quads in clip space; the composite's uniforms, depth-tested so overlaps draw once) */
   private rs = new THREE.Scene(); private rg = new THREE.BufferGeometry();
   private rp = new Float32Array(RMAX * 12); private ru = new Float32Array(RMAX * 8);
@@ -161,21 +163,25 @@ export class UiPass {
     // (11-19 用户：「光是个大方块，看起来像个bug」: a lit button's glow spread past its rectangle and was cut off square — the margin
     //  covers the bloom's reach when it is on)
     const m = H * (!mobileTargets() && this.hdr && UI_LOOK.bloom > 0 ? 0.16 : 0.06);
+    this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     let n = 0, area = 0;
     for (const top of L.scene.children) {
       if (!top.visible) continue;
-      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, whole = false;
+      this.groupBox.makeEmpty();
       top.traverseVisible(o => {
-        const g = (o as THREE.Mesh).geometry; if (whole || o.name === 'rigidBatch' || !g || !((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite)) return;
+        const g = (o as THREE.Mesh).geometry; if (o.name === 'rigidBatch' || !g || !((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite)) return;
         if (!g.boundingBox) g.computeBoundingBox();
-        const b = this.box.copy(g.boundingBox!).applyMatrix4(o.matrixWorld);
-        for (let i = 0; i < 8; i++) {
-          this.v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix);
-          if (!isFinite(this.v.x) || Math.abs(this.v.z) > 1.0001) { whole = true; return; }
-          const sx = (this.v.x + 1) / 2 * W, sy = (this.v.y + 1) / 2 * H;
-          if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
-        }
+        this.groupBox.union(this.box.copy(g.boundingBox!).applyMatrix4(o.matrixWorld));
       });
+      if (this.groupBox.isEmpty()) continue;
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, whole = false;
+      const b = this.groupBox;
+      for (let i = 0; i < 8; i++) {
+        this.v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(this.vp);
+        if (!isFinite(this.v.x) || Math.abs(this.v.z) > 1.0001) { whole = true; break; }
+        const sx = (this.v.x + 1) / 2 * W, sy = (this.v.y + 1) / 2 * H;
+        if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+      }
       if (whole || n >= RMAX) return -1;
       if (x1 < x0) continue;
       x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W, x1 + m); y1 = Math.min(H, y1 + m);

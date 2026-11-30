@@ -286,6 +286,8 @@ export class Post {
   ui: UiPass;
   private size = { w: 4, h: 4, dpr: 1 };
   private bloomSize = { w: 256, h: 256 };
+  /** true when pixel mode renders 1:1 at exact screen dimensions (k === 1, Wa === W, Ha === H) so non-HD2D can skip the intermediate lo FBO + blit pass */
+  private directPix = false;
   private ensureBloom(): UnrealBloomPass {
     if (this.bloom) return this.bloom;
     const b = new UnrealBloomPass(new THREE.Vector2(this.bloomSize.w, this.bloomSize.h), GRADE.bloomStrength, GRADE.bloomRadius, GRADE.bloomThreshold);
@@ -345,7 +347,9 @@ export class Post {
       const rawK = dpr < 1.5 ? ((CRAFT.on || PX_POLISH.on) && pixel >= 2 ? H * pixel / PX_ROWS : pixel * dpr) : H * pixel / PX_ROWS;
       const k = Math.max(1, Math.round(rawK));
       const Wa = Math.max(1, Math.ceil(W / k)), Ha = Math.max(1, Math.ceil(H / k));
-      this.rt.setSize(Wa, Ha); this.lo.setSize(Wa, Ha);
+      this.directPix = k === 1 && Wa === W && Ha === H;
+      this.rt.setSize(Wa, Ha);
+      this.lo.setSize(this.directPix && CRAFT.mode !== 'hd2d' ? 4 : Wa, this.directPix && CRAFT.mode !== 'hd2d' ? 4 : Ha);
       this.bloomSize = { w: mobileTargets() || !this.hdr ? 32 : Wa, h: mobileTargets() || !this.hdr ? 32 : Ha };
       this.bloom?.setSize(this.bloomSize.w, this.bloomSize.h);
       (this.matPx.uniforms.uRes.value as THREE.Vector2).set(Wa, Ha);
@@ -428,8 +432,12 @@ export class Post {
       bu.uTime.value = time % 100;
     }
     this.quad.material = m; gpuMark('final');
-    if (!pix) { r.setRenderTarget(null); r.render(this.qs, this.cam); }
-    else {
+    const skipBlit = pix && this.directPix && !isHd2d;
+    if (!pix || skipBlit) {
+      r.setRenderTarget(null); r.render(this.qs, this.cam);
+      if (pix) drawOverlays(r, scene, camera);
+    } else {
+      if (this.lo.width !== this.rt.width || this.lo.height !== this.rt.height) this.lo.setSize(this.rt.width, this.rt.height);
       r.setRenderTarget(this.lo); r.render(this.qs, this.cam);
       r.setRenderTarget(null); r.render(this.bs, this.cam);
       drawOverlays(r, scene, camera);

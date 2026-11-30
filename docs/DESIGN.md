@@ -2534,3 +2534,22 @@
      - `SkillList` 手机行高 `30 → 36px`（项名 `≥ 15px`、徽签 `≥ 12.5px`），`MoveStage` 三页签属性/招式/秘传检视器全面提字并加列宽防撞保护；
      - 手机横屏 `流派秘传` 竖碑扩宽增高（`wIdle = 0.246 * safeSpanW`、`wFoc = 0.348 * safeSpanW`、`hFoc = 0.715 * H`），配 `slabTextScale = s^0.56` 放大顶标、招式名、动作富文本与数值对比表，并为聚焦碑与绝品碑计算汉代回纹净空 `cornerClearX` 彻底消除顶栏字擦碰边角回纹；
      - 孙婆婆心法牌、行商货签、遗卷刀谱行与冯铁臂名刀/铁炉工作台（按钮高 `≥ 30px`）、HUD 左上 `[刀客]` 牌及世界交互浮签同步调大字号下限。
+
+
+---
+
+## 微信小游戏与 TapTap 实时帧率深度优化（11-30，`feat/mobile-fps`）
+
+- **用户反馈**：「我觉得是帧率低，进关、切房其实不慢。」「好，你搞一下，我是在微信小游戏和taptap上测的，taptap帧率尤其底。画质上的话，我经常的测试场景是在微信小游戏上，我iphone 16pro max，一开始是自动高画质，有时候打着打着就给我自动切到中或者低了。」
+- **实机/渲染管线逐帧剖析根因**：
+  1. **地形与植被片元着色器残留死代码 `voxHole()` 与 `discard;`**：自 11-20 改为角色轮廓线透视（`occlude.ts`）后 `SEE_HOLES.value[0..3].w` 恒为 `0`，但 5.6 万面地形与 1.45 万面植被仍传 `hole: true`，GLSL 静态存在 `discard;` 直接废掉 Apple TBDR HSR / Adreno LRZ / Mali FPK 硬件 Early-Z 剔除，导致被遮挡的多层体素白白跑满整套片元计算；
+  2. **中画质（手机默认档）静态植被与可破道具仍在每 2 帧投射动态阴影**：`stageLighting` 只关闭了 `stageTerrain` 的 `castShadow`，遗漏 `flora`（~1.45 万面）和 `propBatch`（~1.14 万面），使 `mid` 档阴影 Pass 仍跑 ~2.7~4 万面、占全帧 GPU 耗时 ~23%；
+  3. **遮挡轮廓 `rigidOcc` 无条件全员双倍蒙皮渲染**：主角与全部活怪每帧都额外绘制一套完整 `SkinnedMesh`（+4~7 万蒙皮三角面，且 `OCC_FS` 含 `discard;`），哪怕处于无遮挡空旷庭院也白算；
+  4. **`TextBatch` 遇到 `renderOrder !== 50` 直接整场景退回逐条绘制 + `k===1` 冗余全屏 `lo` Blit + `UiPass.rects()` 逐帧全树 8 角点投影**：HUD 按钮/浮签往 `L.text.scene` 塞入非 50 渲染序网格，导致战斗中 11 条文本全未合批；`1x` 风格下 `k===1` 仍先写 `lo` FBO 再全屏 Blit 拷屏；`UiPass` 每帧遍历上百节点做 800 次矩阵投影，对无微信 `高性能+` JIT 的 TapTap CPU 伤害尤重；
+  5. **自动降档无尖峰过滤 + TapTap 无微信 `高性能+` 却背全套中档重负荷**：`qualityFrame` 放行高达 `500ms` 的单帧 GC/切房尖峰，在 2 秒窗口内极易把 iPhone 16 Pro Max 永久降级；手机端 `high` 档仍把 18 盏点光编进片元着色器；TapTap 中档还同时跑动态阴影贴图和全屏 `dFdx/dFdy` 倒角微分。
+- **五项零画质折损优化方案**：
+  1. **地形/植被去除死代码 `hole: true`（`voxkit.ts` / `flora.ts` / `packedStage.ts`）**：移除永不触发的 `voxHole()` 与 `discard;`，恢复手机端硬件 Early-Z / HSR；
+  2. **中/低档关闭 `flora` 与 `propBatch` 实时阴影（`stage.ts` / `packedStage.ts` / `terrainLight.ts` / `rigidBatch.ts`）**：动态阴影只留主角与活怪，静态植被/道具在移动端中低档免投实时影；
+  3. **64×64 静态遮挡体高度场驱动按需 `rigidOcc`（`stage.ts` / `show.ts`）**：建图时用 `<0.5ms` 抽取高于 `0.75m` 的建筑/柱/树/檐高度场，每帧仅在角色朝镜头射线真有高遮挡物（或靠南檐）时开启 `rigidOcc`，空场零额外蒙皮，进墙后秒出轮廓线；
+  4. **修复 `TextBatch` 分段合批 + 跳过 `k===1` 冗余 `lo` Blit + 轻量 `UiPass`（`textBatch.ts` / `post.ts` / `uiPass.ts`）**：`TextBatch` 将 `renderOrder === 50` 普通标签照常 4 槽合批、其余按序绘制；`k===1 && !isHd2d` 时直出屏幕；`UiPass` 避免重复全树投影并精简移动端投影采样；
+  5. **稳健降档防抖与 TapTap/手机分级调优（`quality.ts` / `gfx.ts` / `world.ts`）**：`qualityFrame` 过滤 `>80ms` 单帧尖峰与暂停/转场帧，需连续 2 窗口（每次 `2.5s`）持续 `<48fps` 才降档；手机 `high` 档点光上限由 18 压到 6（桌面 PC 保持全亮）；TapTap 中档默认启用 `cheapVoxel` 并关闭动态阴影贴图改走烘焙影+脚底接触影，大幅拉升 TapTap 真机帧率。

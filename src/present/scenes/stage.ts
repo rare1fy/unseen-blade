@@ -20,6 +20,7 @@ import { Cards, ambientTick, prewarmAmbient, shaft, type Ambient } from './cards
 import { clearVoxelWeather, updateVoxelWeather } from './weatherFx';
 import { PALPHA } from '../engine/particles';
 import { quietBattleGlow } from './battleGlow';
+import { mobileTargets } from '../look/quality';
 
 export interface Mood {
   sky: boolean; bg: number; fog: number; fogD: number; hemiSky: number; hemiGround: number; hemiI: number; moon: number; moonI: number; key: number; keyI: number;
@@ -115,6 +116,73 @@ export interface Stage {
   def: SceneDef; root: THREE.Group; phase2(k: number): void; dispose(): void;
   /** the stage's own point lights (scene transitions fade them) and a multiplier on all of them (1 = as built) */
   lights: THREE.Light[]; dim: number;
+  /** Fast 64×64 static-occluder heightmap query: true when a wall/tree/pillar stands between (x,y,z) and camera. */
+  isOccluded?(x: number, y: number, z: number, camX: number, camY: number, camZ: number): boolean;
+}
+
+const OCC_N = 64;
+function buildOccGrid(meshes: THREE.Mesh[]) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const m of meshes) {
+    const p = m.geometry.getAttribute('position');
+    if (!p || !p.count) continue;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      if (y <= 0.65) continue;
+      const x = p.getX(i), z = p.getZ(i);
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+  }
+  if (!Number.isFinite(x0)) return null;
+  const pad = 1.0;
+  x0 -= pad; x1 += pad; z0 -= pad; z1 += pad;
+  const invX = (OCC_N - 1) / Math.max(1, x1 - x0);
+  const invZ = (OCC_N - 1) / Math.max(1, z1 - z0);
+  const grid = new Uint8Array(OCC_N * OCC_N);
+  for (const m of meshes) {
+    const g = m.geometry, p = g.getAttribute('position'), idx = g.index;
+    if (!p || !idx) continue;
+    const arr = idx.array;
+    for (let i = 0; i < arr.length; i += 3) {
+      const a = arr[i], b = arr[i + 1], c = arr[i + 2];
+      const maxY = Math.max(p.getY(a), p.getY(b), p.getY(c));
+      if (maxY <= 0.65) continue;
+      const q = Math.min(255, Math.ceil(maxY * 20));
+      const ax = p.getX(a), bx = p.getX(b), cx = p.getX(c);
+      const az = p.getZ(a), bz = p.getZ(b), cz = p.getZ(c);
+      const gx0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) * invX));
+      const gx1 = Math.min(OCC_N - 1, Math.ceil((Math.max(ax, bx, cx) - x0) * invX));
+      const gz0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) * invZ));
+      const gz1 = Math.min(OCC_N - 1, Math.ceil((Math.max(az, bz, cz) - z0) * invZ));
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const row = gz * OCC_N;
+        for (let gx = gx0; gx <= gx1; gx++) {
+          if (q > grid[row + gx]) grid[row + gx] = q;
+        }
+      }
+    }
+  }
+  const sampleMax = (wx: number, wz: number) => {
+    const gx = Math.round((wx - x0) * invX), gz = Math.round((wz - z0) * invZ);
+    if (gx < 0 || gx >= OCC_N || gz < 0 || gz >= OCC_N) return 0;
+    let best = grid[gz * OCC_N + gx];
+    if (gx > 0) best = Math.max(best, grid[gz * OCC_N + gx - 1]);
+    if (gx + 1 < OCC_N) best = Math.max(best, grid[gz * OCC_N + gx + 1]);
+    if (gz > 0) best = Math.max(best, grid[(gz - 1) * OCC_N + gx]);
+    if (gz + 1 < OCC_N) best = Math.max(best, grid[(gz + 1) * OCC_N + gx]);
+    return best * 0.05;
+  };
+  return (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
+    const dx = camX - x, dy = camY - (y + 1.05), dz = camZ - z;
+    // Sample 9 points from ~0.5m to ~11m toward the camera (covers walls, pillars, trees, and south eaves)
+    for (let s = 1; s <= 9; s++) {
+      const t = s * 0.075;
+      const h = sampleMax(x + dx * t, z + dz * t);
+      if (h > y + 0.55 && h >= y + 1.05 + dy * t - 1.15) return true;
+    }
+    return false;
+  };
 }
 /** scene transitions (scenes/transition.ts): hold = keep the shown stage alive when the next one is built (the transition disposes
  *  it when it is done with it); built = called with every new stage right after it is built, before its first frame */
@@ -134,7 +202,15 @@ export function applyMood(md: Mood, to?: Mood, k = 0) {
   g.hemi.color.copy(m(md.hemiSky, to?.hemiSky)); g.hemi.groundColor.copy(m(md.hemiGround, to?.hemiGround)); g.hemi.intensity = n(md.hemiI, to?.hemiI);
   g.moon.color.copy(m(md.moon, to?.moon)); g.moon.intensity = n(md.moonI, to?.moonI); g.key.color.copy(m(md.key, to?.key)); g.key.intensity = n(md.keyI, to?.keyI);
   (g.skyMat.uniforms.uTint.value as THREE.Color).setRGB(1, 1, 1);
-  for (const p of g.mist) { const mm = p.material as THREE.MeshBasicMaterial; mm.color.copy(m(md.mist ?? 0x5a5c8c, to ? to.mist ?? 0x5a5c8c : undefined)); mm.opacity = n(md.mistA ?? 0.08, to ? to.mistA ?? 0.08 : undefined); }
+  const mistLite = mobileTargets();
+  for (let i = 0; i < g.mist.length; i++) {
+    const p = g.mist[i];
+    p.visible = !mistLite || i === 0;
+    const mm = p.material as THREE.MeshBasicMaterial;
+    mm.color.copy(m(md.mist ?? 0x5a5c8c, to ? to.mist ?? 0x5a5c8c : undefined));
+    const baseA = n(md.mistA ?? 0.08, to ? to.mistA ?? 0.08 : undefined);
+    mm.opacity = mistLite && i === 0 ? Math.min(0.22, baseA * 1.65) : baseA;
+  }
   // kyoto: optional sky gradient, sun / moon disc and the shadow light's position (unset = the chapter-1 night sky)
   const u = g.skyMat.uniforms, D = { top: 0x0a0a1e, mid: 0x26204a, hor: 0x5a4a78 };
   (u.uTop.value as THREE.Color).copy(m(md.skyTop ?? D.top, to ? to.skyTop ?? D.top : undefined));
@@ -271,7 +347,9 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     }
   };
   const surfaces = root.children.filter(o => o.userData.stageTerrain) as THREE.Mesh[];
-  const lighting = stageLighting(surfaces, earth, field ?? (OPT.slicedRoom ? yield* bakeTerrainLightSteps(surfaces, md.moonPos) : bakeTerrainLight(surfaces, md.moonPos)));
+  const floraMeshes = root.children.filter(o => o.userData.stageFlora || o.name === 'flora') as THREE.Mesh[];
+  const lighting = stageLighting(surfaces, earth, field ?? (OPT.slicedRoom ? yield* bakeTerrainLightSteps(surfaces, md.moonPos) : bakeTerrainLight(surfaces, md.moonPos)), floraMeshes);
+  const occCheck = buildOccGrid([...surfaces, ...floraMeshes]);
   lighting.sync(); syncStatic();
   let used = false;
   const freeAll = () => { updates.clear(); lighting.dispose(); fixed.length = check.length = 0; root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); };
@@ -306,6 +384,7 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
       });
       const st: Stage = {
         def, root, lights, dim: 1,
+        isOccluded: occCheck ?? undefined,
         phase2(k: number) {
           (g.skyMat.uniforms.uTint.value as THREE.Color).setRGB(1 - 0.25 * k, 1 + 0.15 * k, 1 - 0.2 * k);
           const f = scene.fog as THREE.FogExp2; f.density = md.fogD * (1 + 0.4 * k); f.color.set(md.fog).lerp(new THREE.Color(0x1a3a2c), 0.5 * k);

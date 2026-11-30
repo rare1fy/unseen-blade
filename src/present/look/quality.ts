@@ -34,9 +34,10 @@ export const tierNow = () => TIERS[QUALITY.tier];
 export const effectLimit = (capacity: number) => Math.max(1, Math.floor(capacity * (!OPT.effectBudget || QUALITY.tier === 'high' ? 1 : QUALITY.tier === 'mid' ? 0.7 : 0.5)));
 export const mobileTargets = () => OPT.mobileTargets && QUALITY.tier !== 'high';
 export const lowTargets = () => OPT.mobileTargets && QUALITY.tier === 'low';
+export const isTapMini = () => typeof GameGlobal !== 'undefined' && !!(GameGlobal as { __ubTapMiniGame?: boolean }).__ubTapMiniGame;
 export const cheapVoxelUniform = { value: 0 };
 export function refreshQuality() {
-  cheapVoxelUniform.value = OPT.cheapVoxels && QUALITY.tier === 'low' ? 1 : 0;
+  cheapVoxelUniform.value = OPT.cheapVoxels && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high')) ? 1 : 0;
   for (const f of subs) f();
 }
 function platformFps() {
@@ -105,18 +106,26 @@ export function initQuality(p: Platform) {
   QUALITY.tier = QUALITY.choice === 'auto' ? QUALITY.auto : QUALITY.choice; platformFps(); refreshQuality();
 }
 
-// Sustained frame-time monitor: wait `cool` (3 s on mini-games, 6 s on web) after boot so warm-up doesn't false-trigger,
-// then step mid→low over a 2 s (mini-game) / 3 s window whenever FPS dips under ~50 fps (>20 ms/frame).
-let elapsed = 0, frames = 0, cool = 6000;
+// Sustained frame-time monitor: ignore single-frame GC / scene-transition hitches (> 80 ms) and require
+// two consecutive slow 2.5 s windows (< ~46.5 fps) before stepping down, so high-end phones (e.g. iPhone 16 Pro Max)
+// are never falsely demoted by a transient burst while genuinely struggling devices still drop smoothly.
+let elapsed = 0, frames = 0, cool = 6000, slowStreak = 0;
+export function resetQualityMonitor(cooldownMs = 1800) {
+  elapsed = 0; frames = 0; slowStreak = 0;
+  cool = Math.max(cool, cooldownMs);
+}
 export function qualityFrame(ms: number) {
-  if (QUALITY.choice !== 'auto' || !QUALITY.phone || ms <= 0 || ms > 500) return;
+  if (QUALITY.choice !== 'auto' || !QUALITY.phone || ms <= 0 || ms > 80) return;
   if (cool > 0) { cool -= ms; return; }
   elapsed += ms; frames++;
-  const winMs = (P?.name === 'wx' || P?.name === 'tt') ? 2000 : 3000;
+  const winMs = (P?.name === 'wx' || P?.name === 'tt' || isTapMini()) ? 2500 : 3000;
   if (elapsed < winMs) return;
-  const slow = elapsed / frames > (QUALITY.auto === 'low' ? 24 : 20);
+  const mean = elapsed / frames;
   frames = elapsed = 0;
-  if (!slow) return;
+  const limit = QUALITY.auto === 'low' ? 25 : 21.5;
+  if (mean <= limit) { slowStreak = 0; return; }
+  if (++slowStreak < 2) return;
+  slowStreak = 0;
   if (QUALITY.auto === 'low') {
     if (QUALITY.reducedWorld) return;
     QUALITY.reducedWorld = true; refreshQuality();

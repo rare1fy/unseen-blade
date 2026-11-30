@@ -16,7 +16,7 @@ import { gpuMeasuring, gpuTimeInit, gpuMark, gpuFrameEnd, gpuCount } from './gpu
 import { updateStageTiles, installShadowTiles } from './shadowTiles';
 import { syncBatches } from './rigidBatch';
 import { OPT, CAPS } from './perfOpts';
-import { tierNow, onQualityChange, qualityFrame, QUALITY } from '../look/quality';
+import { tierNow, onQualityChange, qualityFrame, resetQualityMonitor, isTapMini, QUALITY } from '../look/quality';
 
 /** The camera rig: directors write base / look / fov / roll / shift; the loop adds shake and renders. */
 export const CAM = { base: V3(0, 12, 12), look: lightFocus, fov: 30, off: V3(), shift: 0, shakeAmt: 0.22,
@@ -82,10 +82,11 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
         { const now = platform.now(), fps = tierNow().fps; if (!(__WX__ && fps >= 60)) { const gap = 1000 / fps, minGap = fps >= 60 ? 10 : gap - 2.5; if (now - drawnAt < minGap) return; } drawnAt = now; }
         if (bladeWorking()) {
           last = platform.now();
+          resetQualityMonitor(1800);
           drawLoadingBlade(renderer, view.w / Math.max(1, view.h));
           return;
         }
-        const now = platform.now(), real = Math.min(0.05, Math.max(0, (now - last) / 1000)); const interval = now - last; stats.ms += ((now - last) - stats.ms) * 0.05; qualityFrame(now - last); last = now;
+        const now = platform.now(), real = Math.min(0.05, Math.max(0, (now - last) / 1000)); const interval = now - last; stats.ms += ((now - last) - stats.ms) * 0.05; if (!PAUSE.on) qualityFrame(interval); last = now;
         const rdt0 = o.fixedDt != null ? o.fixedDt : real, rdt = PAUSE.on ? 0 : rdt0;   // paused: the world gets a zero step
         const t0 = platform.now(), dt = tick(rdt); PAUSE.rdt = rdt0;
         const fxDt = PAUSE.on && PAUSE.fx ? rdt0 : dt;
@@ -124,13 +125,15 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
  *  frame or (低) every other frame */
 let shadowFrame = 0;
 function shadowTier(r: THREE.WebGLRenderer, sc: THREE.Scene) {
-  r.shadowMap.enabled = !(OPT.bakedShadows && QUALITY.tier === 'low');
+  r.shadowMap.enabled = !(OPT.bakedShadows && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high')));
   if (!r.shadowMap.enabled) return;
   const T = tierNow(), size = QUALITY.tier === 'high' && QUALITY.phone ? 1024 : T.shadowMap;
   for (const o of sc.children) {
     const l = o as THREE.DirectionalLight; if (!l.isDirectionalLight || !l.castShadow) continue;
     if (l.shadow.mapSize.x !== size) { l.shadow.mapSize.set(size, size); l.shadow.map?.dispose(); (l.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null; }
   }
-  shadowFrame++; r.shadowMap.autoUpdate = T.shadowEvery <= 1;
-  if (!r.shadowMap.autoUpdate) r.shadowMap.needsUpdate = shadowFrame % T.shadowEvery === 0;
+  shadowFrame++;
+  const every = QUALITY.phone && QUALITY.tier === 'high' ? Math.max(2, T.shadowEvery) : T.shadowEvery;
+  r.shadowMap.autoUpdate = every <= 1;
+  if (!r.shadowMap.autoUpdate) r.shadowMap.needsUpdate = shadowFrame % every === 0;
 }

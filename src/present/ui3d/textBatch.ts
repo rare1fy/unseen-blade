@@ -50,19 +50,47 @@ class TextQuads {
 export class TextBatch {
   readonly scene = new THREE.Scene();
   private groups: TextQuads[] = [];
+  private isBatchableLabel(o: THREE.Object3D): o is LabelMesh {
+    if (o.renderOrder !== 50 || !(o as THREE.Mesh).isMesh) return false;
+    const m = o as LabelMesh;
+    if (m.rotation.x !== 0 || m.rotation.y !== 0 || m.rotation.z !== 0) return false;
+    if (m.geometry?.type !== 'PlaneGeometry') return false;
+    const mat = m.material as THREE.MeshBasicMaterial | undefined;
+    return !!(mat && mat.isMeshBasicMaterial && mat.map && mat.color.r === 1 && mat.color.g === 1 && mat.color.b === 1);
+  }
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
-    // Gamepad glyphs have a separate painter order. Keep that compositor when one is showing.
-    for (const o of scene.children) if (o.visible && o.renderOrder !== 50) {
-      renderer.render(scene,camera); return;
+    const batched: LabelMesh[] = [];
+    const before50: THREE.Object3D[] = [];
+    const after50: THREE.Object3D[] = [];
+    for (const o of scene.children) {
+      if (!o.visible) continue;
+      if (this.isBatchableLabel(o)) batched.push(o);
+      else if (o.renderOrder < 50) before50.push(o);
+      else after50.push(o);
     }
+    if (batched.length < 2) {
+      renderer.render(scene, camera);
+      return;
+    }
+    const renderSubset = (hideA: THREE.Object3D[], hideB: THREE.Object3D[]) => {
+      for (const o of hideA) o.visible = false;
+      for (const o of hideB) o.visible = false;
+      try { renderer.render(scene, camera); }
+      finally {
+        for (const o of hideA) o.visible = true;
+        for (const o of hideB) o.visible = true;
+      }
+    };
+    if (before50.length) renderSubset(batched, after50);
     let count = 0;
-    for (const o of scene.children) if (o.visible) {
+    for (const o of batched) {
       const index = Math.floor(count / SLOTS);
       let batch = this.groups[index];
       if (!batch) { batch = new TextQuads(); batch.mesh.renderOrder = index; this.groups.push(batch); this.scene.add(batch.mesh); }
-      batch.set(count % SLOTS, o as LabelMesh); count++;
+      batch.set(count % SLOTS, o); count++;
     }
-    for (let i = 0; i < this.groups.length; i++) this.groups[i].finish(Math.max(0, Math.min(SLOTS, count - i*SLOTS)));
-    if (count) renderer.render(this.scene,camera);
+    for (let i = 0; i < this.groups.length; i++) this.groups[i].finish(Math.max(0, Math.min(SLOTS, count - i * SLOTS)));
+    renderer.render(this.scene, camera);
+    if (after50.length) renderSubset(before50, batched);
   }
 }

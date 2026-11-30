@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { PartPalette, PartState, partMaterial } from './partPalette';
 import { OPT, CAPS } from './perfOpts';
 import { occMaterial, OCC_ORDER, type OccKind } from '../look/occlude';
+import { QUALITY } from '../look/quality';
 
 const HIDE = 31;
 /** parts now hidden from the cameras → their own layer mask */
@@ -150,6 +151,9 @@ class RigidBatch {
         G.inv[p.i] = ok && vis ? ID : ZERO;
       }
       G.mesh.visible = on && visible;
+      if (this.root.userData.propBatch) {
+        G.mesh.castShadow = G.cast && !(OPT.bakedShadows && QUALITY.tier !== 'high');
+      }
       if (!this.uiRoots && !this.root.userData.propBatch) {
         const wantOcc = (this.root.userData.occ as OccKind | undefined) ?? 0;
         if (wantOcc !== 0 && !G.occ) {

@@ -43,11 +43,13 @@ export const lightFocus = V3();
 const pads: THREE.PointLight[] = [], real: THREE.PointLight[] = [], muted: THREE.PointLight[] = [];
 const lightPos = V3(), influence = new Map<THREE.PointLight, number>();
 export function padLights() {
-  const budget = OPT.pointLights ? tierNow().pointLights : 18;
+  const rawBudget = OPT.pointLights ? tierNow().pointLights : 18;
+  const budget = OPT.pointLights && QUALITY.phone && QUALITY.tier === 'high' ? Math.min(rawBudget, 6) : rawBudget;
   real.length = 0;
   scene.traverseVisible(o => { const l = o as THREE.PointLight; if (l.isPointLight && !l.userData.pad && l.layers.test(camera.layers)) real.push(l); });
-  // High quality keeps every real lamp, including rooms with more than the prewarmed eighteen.
-  if (OPT.pointLights && QUALITY.tier !== 'high' && real.length > budget) {
+  // Desktop high quality keeps every real lamp, including rooms with more than the prewarmed eighteen;
+  // phones cap high to 6 nearby lamps so fragment shaders never loop over 18 point lights per pixel.
+  if (OPT.pointLights && (QUALITY.tier !== 'high' || QUALITY.phone) && real.length > budget) {
     // Score the patch around the look target, including a lamp just beyond its centre.
     for (const l of real) {
       const d = Math.max(1, l.getWorldPosition(lightPos).distanceTo(lightFocus) - 3);

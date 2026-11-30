@@ -699,7 +699,7 @@ export class VoxWorld {
           if (OPT.slicedRoom) yield;
         }
         g.setIndex(P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1)); g.computeBoundingSphere();
-        const m = new THREE.Mesh(g, isGlow ? glowMat(o.glow ?? 2.4) : voxToon({ rim: o.rim ?? 0.35, self: o.self ?? 0.03, edge: o.edge ?? 0.16, hole: true }));
+        const m = new THREE.Mesh(g, isGlow ? glowMat(o.glow ?? 2.4) : voxToon({ rim: o.rim ?? 0.35, self: o.self ?? 0.03, edge: o.edge ?? 0.16, hole: false }));
         m.castShadow = !isGlow; m.receiveShadow = true; meshes.push(m);
         // 11-18 微信帧率: a big place draws its shadow from 12 m position-only tiles instead (engine/shadowTiles.ts)
         if (!isGlow) { const tiles = OPT.slicedRoom ? yield* shadowTileSteps(m, o.tile ?? TILE_M) : shadowTiles(m, o.tile ?? TILE_M); if (tiles.length) { m.castShadow = false; m.userData.shadowTiled = true; meshes.push(...tiles); } }

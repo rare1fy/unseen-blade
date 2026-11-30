@@ -55,8 +55,20 @@ export function* bakeTerrainLightSteps(meshes: THREE.Mesh[], sun: number[] = [-6
   return { size, left, back, step, bottom, height, dx, dz, depth };
 }
 
-export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: TerrainLight | null) {
-  if (!field) return { sync() {}, dispose() {} };
+export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: TerrainLight | null, extraShadowOff: THREE.Mesh[] = []) {
+  const extra = extraShadowOff.map(mesh => ({ mesh, casts: mesh.castShadow }));
+  if (!field) {
+    let extraOn: boolean | undefined;
+    return {
+      sync() {
+        const on = OPT.bakedShadows && QUALITY.tier !== 'high';
+        if (extraOn === on) return;
+        extraOn = on;
+        for (const e of extra) e.mesh.castShadow = !on && e.casts;
+      },
+      dispose() {},
+    };
+  }
   // RGBA8 is sampleable even on the stripped WebGL1 simulator. Only one byte per texel goes in the package.
   const rgba = new Uint8Array(field.depth.length * 4);
   for (let i = 0; i < field.depth.length; i++) rgba[i * 4] = field.depth[i];
@@ -104,6 +116,7 @@ export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: 
       for (const { mesh, original, baked, casts } of objects) {
         mesh.material = on ? baked : original; mesh.userData.usingBaked = on; mesh.castShadow = !on && casts;
       }
+      for (const e of extra) e.mesh.castShadow = !on && e.casts;
     },
     dispose() { tex.dispose(); for (const m of materials.values()) m.dispose(); },
   };

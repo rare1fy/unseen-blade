@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { padLights, restoreLights, scene } from '../src/present/engine/world';
-import { QUALITY } from '../src/present/look/quality';
+import { QUALITY, qualityFrame, resetQualityMonitor } from '../src/present/look/quality';
 import { OPT } from '../src/present/engine/perfOpts';
 import { VoxChar, VoxWorld } from '../src/present/look/voxkit';
-import { bakeTerrainLight } from '../src/present/scenes/terrainLight';
+import { bakeTerrainLight, stageLighting } from '../src/present/scenes/terrainLight';
 import { makeCanvas, markPersistentCanvas, recycleCanvas, canvasPoolStats } from '../src/platform/index';
 import { skillIcon3D, skillUpgradeIcon3D } from '../src/present/act/skillIcons';
 import { trimIconTemplates } from '../src/present/ui3d/models3d';
@@ -244,5 +244,49 @@ describe('mobile room rendering', () => {
     fh2?.dispose();
     syncRig.faceGeo?.dispose();
     slicedRig.faceGeo?.dispose();
+  });
+
+  it('caps phone high-tier point lights to 6, disables flora shadow casting on mid/low, and ignores spike hitches in qualityFrame', () => {
+    const lights = Array.from({ length: 12 }, () => new THREE.PointLight(0xffffff, 1, 10));
+    const oldTier = QUALITY.tier, oldPhone = QUALITY.phone, oldChoice = QUALITY.choice, oldAuto = QUALITY.auto, oldDrops = QUALITY.drops;
+    scene.add(...lights);
+    try {
+      QUALITY.phone = true;
+      QUALITY.tier = 'high';
+      padLights();
+      expect(lights.filter(l => l.visible)).toHaveLength(6);
+      restoreLights();
+
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(8, 0.2, 8), new THREE.MeshToonMaterial());
+      const flora = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshToonMaterial());
+      flora.castShadow = true;
+      const lighting = stageLighting([floor], floor, bakeTerrainLight([floor], [0, 1, 0]), [flora]);
+      QUALITY.tier = 'mid';
+      lighting.sync();
+      expect(flora.castShadow).toBe(false);
+      QUALITY.tier = 'high';
+      lighting.sync();
+      expect(flora.castShadow).toBe(true);
+      lighting.dispose();
+
+      // Single-frame >80ms GC/transition spikes never trigger quality demotion
+      QUALITY.choice = 'auto';
+      QUALITY.auto = 'mid';
+      QUALITY.tier = 'mid';
+      QUALITY.drops = 0;
+      resetQualityMonitor(0);
+      for (let i = 0; i < 40; i++) qualityFrame(180);
+      expect(QUALITY.auto).toBe('mid');
+      expect(QUALITY.drops).toBe(0);
+    } finally {
+      restoreLights();
+      scene.remove(...lights);
+      QUALITY.tier = oldTier;
+      QUALITY.phone = oldPhone;
+      QUALITY.choice = oldChoice;
+      QUALITY.auto = oldAuto;
+      QUALITY.drops = oldDrops;
+      resetQualityMonitor(0);
+    }
   });
 });

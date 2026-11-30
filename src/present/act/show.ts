@@ -13,7 +13,7 @@ import { format, language, msg, setLanguage, t as localize } from './i18n';
 // 打开游戏先到练武场（yard.ts：木人桩、召唤石板、换装木台），走进后面的「出发」路口开始一局；死了或打完回练武场。
 // 砍飞的箭：方向在出刀朝向左右 75° 里随机、附近有敌人就偏过去；砍中那一下顿帧 + 闪光 + 短慢放（用户：「这种属于高光操作，应该要有顿帧」）。
 import * as THREE from 'three';
-import { V3, onUpdate, onRealUpdate, R, scene, warm, frames, precompile } from '../engine/world';
+import { V3, onUpdate, onRealUpdate, R, scene, camera, warm, frames, precompile } from '../engine/world';
 import { hitstop, shake, slowmo, after, anim, clock, FX, waitReal, PAUSE } from '../engine/clock';
 import { shot, CINE_PX } from '../director';
 import { fxImpact, fxSparks, fxSmoke, fxRing, fxEmbers, fxFlare, fxGlow, fxChips, trailSeg } from '../fx/fx';
@@ -9688,23 +9688,44 @@ export class ActShow {
     }
   }
   /** 11-20 (用户：「被遮挡的人做轮廓线吧」): keep walls intact (SEE_HOLES disabled) and mark live actors so post.ts draws crisp
-   *  silhouette outlines (warm ivory-gold for hero/allies/NPCs, vermilion for foes) wherever walls/roofs/trees occlude them */
+   *  silhouette outlines (warm ivory-gold for hero/allies/NPCs, vermilion for foes) only when an occluder stands toward the camera */
+  private mayBeOccluded(x: number, y: number, z: number): boolean {
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    if (this.stage?.isOccluded?.(x, y, z, cx, cy, cz)) return true;
+    const dx = cx - x, dz = cz - z, lenSq = dx * dx + dz * dz;
+    if (lenSq < 1e-4) return false;
+    const invLenSq = 1 / lenSq;
+    for (const s of this.solids.list) {
+      if (!s.on) continue;
+      if ((s.baseY ?? 0) + (s.maxY ?? 99) <= y + 0.75) continue;
+      const t = ((s.x - x) * dx + (s.z - z) * dz) * invLenSq;
+      if (t <= 0.01 || t >= 0.75) continue;
+      const px = x + dx * t - s.x, pz = z + dz * t - s.z;
+      const pad = 0.75;
+      if (Math.abs(px) <= s.hx + pad && Math.abs(pz) <= s.hz + pad) return true;
+    }
+    return false;
+  }
   private seeThrough() {
     const H = SEE_HOLES.value, h = this.hero;
     for (const v of H) v.w = 0;
     const on = this.phase !== 'opening' && this.phase !== 'title';
-    if (h) setActorOcc(h.a.root, on && (h.alive || this.proFalling) ? 1 : 0);
-    for (const f of this.foes) setActorOcc(f.a.root, on && f.st !== 'dead' && !f.mem.hidden ? 2 : 0);
-    if (this.allyGen) setActorOcc(this.allyGen.a.root, on && this.allyGen.active ? 1 : 0);
-    for (const n of this.npcs) setActorOcc(n.a.root, on ? 1 : 0);
+    const checkPos = (p: THREE.Vector3) => on && this.mayBeOccluded(p.x, p.y, p.z);
+    if (h) setActorOcc(h.a.root, (h.alive || this.proFalling) && checkPos(h.pos) ? 1 : 0);
+    for (const f of this.foes) setActorOcc(f.a.root, f.st !== 'dead' && !f.mem.hidden && checkPos(f.pos) ? 2 : 0);
+    if (this.allyGen) setActorOcc(this.allyGen.a.root, this.allyGen.active && checkPos(this.allyGen.a.root.position) ? 1 : 0);
+    for (const n of this.npcs) setActorOcc(n.a.root, on && this.mayBeOccluded(n.x, 0, n.z) ? 1 : 0);
     // act-129 / act-132: route boards now use crisp GreaterDepth see-through plaque face (no messy wireframe silhouettes!)
-    setPropOcc(this.stele?.g, on ? 1 : 0);
-    setPropOcc(this.exitSign, on ? 1 : 0);
-    if (this.yard) for (const p of this.yard.plinths) { setActorOcc(p.actor.root, on ? 1 : 0); setPropOcc(p.sign, on ? 1 : 0); }
+    setPropOcc(this.stele?.g, this.stele?.g && checkPos(this.stele.g.position) ? 1 : 0);
+    setPropOcc(this.exitSign, this.exitSign && checkPos(this.exitSign.position) ? 1 : 0);
+    if (this.yard) for (const p of this.yard.plinths) {
+      const occ = checkPos(p.actor.root.position) ? 1 : 0;
+      setActorOcc(p.actor.root, occ); setPropOcc(p.sign, occ);
+    }
     if (this.stations) {
-      if (this.stations.merchant) setActorOcc(this.stations.merchant.root, on ? 1 : 0);
-      for (const s of this.stations.list) { const k = on && !s.done ? 1 : 0; setPropOcc(s.g, k); setPropOcc(s.sign, k); }
-      for (const f of this.stations.fires) setPropOcc(f, on ? 1 : 0);
+      if (this.stations.merchant) setActorOcc(this.stations.merchant.root, checkPos(this.stations.merchant.root.position) ? 1 : 0);
+      for (const s of this.stations.list) { const k = !s.done && checkPos(s.g.position) ? 1 : 0; setPropOcc(s.g, k); setPropOcc(s.sign, k); }
+      for (const f of this.stations.fires) setPropOcc(f, checkPos(f.position) ? 1 : 0);
     }
   }
   /** act-165 / act-199: render MoveStage's live 3D Mini-World inside its scissor bay before L.renderText */

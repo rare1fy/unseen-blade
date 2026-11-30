@@ -306,14 +306,15 @@ export function* unpackStage(file: Uint8Array, ctx: Ctx, root: THREE.Group, cut:
     }
     const material =
       surface.material === 'flora'
-        ? voxToon({ rim: 0.2, self: 0.16, edge: 0.1, hole: true })
+        ? voxToon({ rim: 0.2, self: 0.16, edge: 0.1, hole: false })
         : surface.material === 'terrain'
-          ? voxToon({ rim: 0.35, self: 0.03, edge: 0.16, hole: true })
+          ? voxToon({ rim: 0.35, self: 0.03, edge: 0.16, hole: false })
           : surface.material === 'glow'
             ? glowMat(surface.glow)
             : new THREE.MaterialLoader().parse(surface.plain as never);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = surface.name; mesh.userData.packedStatic = true;
+    if (surface.material === 'flora') mesh.userData.stageFlora = true;
     mesh.matrix.fromArray(surface.matrix);
     mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
     mesh.castShadow = surface.shadow;
