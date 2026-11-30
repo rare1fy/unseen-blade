@@ -2025,12 +2025,12 @@ export class UiPlatePool {
     return { btnRect: { x: left0 + btnX / dpr, y: top0 + btnY / dpr, w: expBtnW / dpr, h: expBtnH / dpr } };
   }
 
-  /** act-214: Unified, high-contrast vertically stacked Build & Schools Card under the portrait (replaces faint floating synergy text + separate awkward rows). */
+  /** act-215: Purely graphical, text-free Build & Schools emblem strip under the coin bar
+   *  (pixel school icons + 3 crisp progress pips + carved vermilion `[贰]`/`[叁]` chop; tiny scroll icon for manuals / empty state). */
   setBuildPanel(
     key: string,
     spec: {
-      title: string;
-      summary?: string;
+      manualCount?: number;
       schools: Array<{ id?: MiniIcon; name: string; count: number; col: string }>;
       x: number;
       y: number;
@@ -2040,101 +2040,87 @@ export class UiPlatePool {
   ) {
     const s = this.slot(key, 48);
     if (spec.visible === false) { s.mesh.visible = false; return; }
-    const dpr = uiTexDpr(this.L, 240, 140);
-    const tk = Math.max(0.78, spec.scale ?? 1);
+    const dpr = uiTexDpr(this.L, 140, 100);
+    const tk = Math.max(0.80, spec.scale ?? 1);
     const schools = spec.schools.slice(0, 3);
+    const manuals = Math.max(0, Math.min(5, spec.manualCount ?? 0));
     const sig = schools.map(it => `${it.id ?? ''}:${it.name}:${it.count}:${it.col}`).join('|');
-    const titleLoc = localize(spec.title);
-    const sumLoc = spec.summary ? localize(spec.summary) : '';
-    const pKey = `bpanel|${titleLoc}|${sumLoc}|${sig}|${tk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `bicon|${manuals}|${sig}|${tk.toFixed(2)}|${dpr}|${language}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const b = Math.max(1, Math.round(dpr));
-      const padL = Math.round(6 * tk * dpr);
-      const padR = Math.round(16 * tk * dpr);
-      const padY = Math.round(3 * tk * dpr);
-      const hdrPx = Math.max(Math.round(11.5 * dpr), Math.round(12.5 * tk * dpr));
-      const rowPx = Math.max(Math.round(11.5 * dpr), Math.round(12.5 * tk * dpr));
-      const icoSz = Math.round(rowPx * 0.85);
-      const pipW = Math.round(5 * tk * dpr), pipH = Math.round(6 * tk * dpr), pipGap = Math.round(2 * tk * dpr);
-      const pipsTotalW = pipW * 3 + pipGap * 2;
-      const chopSz = Math.round(rowPx * 1.12);
-      const hdrH = Math.round(hdrPx * 1.32);
-      const rowH = Math.round(Math.max(rowPx * 1.28, chopSz + 2 * dpr));
-      const rowGap = Math.round(2 * tk * dpr);
-      const sumW = sumLoc ? Math.ceil(bodyW(sumLoc, Math.round(hdrPx * 0.90))) : 0;
-      const hdrW = icoSz + Math.round(4 * tk * dpr) + Math.ceil(bodyW(titleLoc, hdrPx)) + (sumW ? Math.round(8 * tk * dpr) + sumW : 0);
-      let maxRowW = 0;
-      for (const sc of schools) {
-        const nw = Math.ceil(bodyW(localize(sc.name), rowPx));
-        const rw = icoSz + Math.round(4 * tk * dpr) + nw + Math.round(7 * tk * dpr) + pipsTotalW + (sc.count >= 2 ? Math.round(5 * tk * dpr) + chopSz : 0);
-        if (rw > maxRowW) maxRowW = rw;
-      }
-      const W = Math.max(Math.round(92 * tk * dpr), Math.max(hdrW, maxRowW) + padL + padR);
-      const bodyH = schools.length ? Math.round(3 * tk * dpr) + schools.length * rowH + Math.max(0, schools.length - 1) * rowGap : 0;
-      const H = padY * 2 + hdrH + bodyH;
-      const { c, g } = this.acquireCanvas(s, W, H);
-      // Lightweight frameless right-fading sumi-ink strip (zero heavy bordered box, matches console RewardFeed restraint)
-      const bg = g.createLinearGradient(0, 0, W, 0);
-      bg.addColorStop(0, 'rgba(10, 9, 15, 0.62)');
-      bg.addColorStop(0.74, 'rgba(10, 9, 15, 0.42)');
-      bg.addColorStop(1, 'rgba(10, 9, 15, 0)');
-      g.fillStyle = bg;
-      g.fillRect(0, 0, W, H);
-      // Slim antique-gold left accent bar on header only
-      g.fillStyle = schools.some(sc => sc.count >= 2) ? 'rgba(216, 174, 92, 0.88)' : 'rgba(164, 138, 86, 0.72)';
-      g.fillRect(0, padY, Math.max(2, Math.round(2 * dpr)), hdrH);
+      const icoSz = Math.max(14, Math.round(15 * tk * dpr));
+      const padX = Math.round(5 * tk * dpr);
+      const padY = Math.round(4 * tk * dpr);
+      const pipW = Math.round(5.5 * tk * dpr), pipH = Math.round(6.5 * tk * dpr), pipGap = Math.round(2.5 * tk * dpr);
+      const pipsW = pipW * 3 + pipGap * 2;
+      const chopSz = Math.round(14 * tk * dpr);
+      const rowH = Math.max(icoSz, chopSz) + Math.round(3 * tk * dpr);
+      const rowGap = Math.round(3 * tk * dpr);
 
-      // Compact header row: scroll glyph + 刀客 · 秘传 3
-      const hMid = padY + hdrH * 0.5;
-      drawMiniIcon(g, 'scroll', padL + icoSz * 0.5, hMid, icoSz);
-      const titleX = padL + icoSz + Math.round(4 * tk * dpr);
-      const titleW = Math.ceil(bodyW(titleLoc, hdrPx));
-      bodyText(g, titleLoc, titleX, Math.round(hMid - hdrPx * 0.54), hdrPx, '#f6dfa0', 'left', '#08060a');
-      if (sumLoc) {
-        const sPx = Math.round(hdrPx * 0.90);
-        bodyText(g, sumLoc, titleX + titleW + Math.round(7 * tk * dpr), Math.round(hMid - sPx * 0.54), sPx, '#cfc4ae', 'left', '#08060a');
-      }
+      if (schools.length === 0 && manuals === 0) {
+        // Minimal clickable bamboo-scroll emblem at run start (zero text, clean corner-tick icon)
+        const boxSz = icoSz + padX * 2;
+        const { c, g } = this.acquireCanvas(s, boxSz, boxSz);
+        g.fillStyle = 'rgba(10, 9, 15, 0.56)';
+        g.fillRect(b, b, boxSz - b * 2, boxSz - b * 2);
+        const tick = Math.max(2, Math.round(3 * dpr));
+        g.fillStyle = 'rgba(216, 176, 98, 0.78)';
+        g.fillRect(0, 0, tick, b); g.fillRect(0, 0, b, tick);
+        g.fillRect(boxSz - tick, 0, tick, b); g.fillRect(boxSz - b, 0, b, tick);
+        g.fillRect(0, boxSz - b, tick, b); g.fillRect(0, boxSz - tick, b, tick);
+        g.fillRect(boxSz - tick, boxSz - b, tick, b); g.fillRect(boxSz - b, boxSz - tick, b, tick);
+        drawMiniIcon(g, 'scroll', boxSz * 0.5, boxSz * 0.5, icoSz);
+        this.upload(s, c, dpr, true);
+      } else {
+        const hasAnySeal = schools.some(sc => sc.count >= 2);
+        const manualPipsW = manuals > 0 ? manuals * pipW + Math.max(0, manuals - 1) * pipGap : 0;
+        const schoolRowW = icoSz + Math.round(6 * tk * dpr) + pipsW + (hasAnySeal ? Math.round(5 * tk * dpr) + chopSz : 0);
+        const manualRowW = manuals > 0 ? icoSz + Math.round(6 * tk * dpr) + manualPipsW : 0;
+        const rowCount = schools.length + (manuals > 0 ? 1 : 0);
+        const W = padX + Math.max(schoolRowW, manualRowW) + Math.round(12 * tk * dpr);
+        const H = padY * 2 + rowCount * rowH + Math.max(0, rowCount - 1) * rowGap;
+        const { c, g } = this.acquireCanvas(s, W, H);
+        // Ultra-lightweight right-fading ink shadow (zero heavy box or border)
+        const bg = g.createLinearGradient(0, 0, W, 0);
+        bg.addColorStop(0, 'rgba(10, 9, 15, 0.58)');
+        bg.addColorStop(0.76, 'rgba(10, 9, 15, 0.36)');
+        bg.addColorStop(1, 'rgba(10, 9, 15, 0)');
+        g.fillStyle = bg;
+        g.fillRect(0, 0, W, H);
 
-      if (schools.length) {
-        let ry = padY + hdrH + Math.round(3 * tk * dpr);
+        let ry = padY;
+        // School rows: [pixel school emblem] + [■ ■ □] + [optional vermilion 贰/叁 chop] (ZERO text words!)
         for (const sc of schools) {
           const rMid = ry + rowH * 0.5;
           const active = sc.count >= 2;
-          // Thin left school color tick (no heavy inner box!)
-          g.fillStyle = sc.col;
-          g.fillRect(0, ry + Math.round(2 * dpr), Math.max(2, Math.round(2 * dpr)), rowH - Math.round(4 * dpr));
-          // Compact school icon + crisp bright name
           const iconKind: MiniIcon = sc.id ?? (/血/.test(sc.name) ? 'blood' : /破/.test(sc.name) ? 'poise' : /影/.test(sc.name) ? 'shadow' : 'gale');
-          const ix = padL + icoSz * 0.5;
-          drawMiniIcon(g, iconKind, ix, rMid, icoSz);
-          const nx = padL + icoSz + Math.round(4 * tk * dpr);
-          const nm = localize(sc.name);
-          const nw = Math.ceil(bodyW(nm, rowPx));
-          bodyText(g, nm, nx, Math.round(rMid - rowPx * 0.54), rowPx, active ? '#fff6de' : '#d2c8b6', 'left', '#07050a');
+          drawMiniIcon(g, iconKind, padX + icoSz * 0.5, rMid, icoSz);
 
-          // 3 compact crisp progress pips right after the school name
-          const pipsStartX = nx + nw + Math.round(7 * tk * dpr);
+          const pipsStartX = padX + icoSz + Math.round(6 * tk * dpr);
           const pipY = Math.round(rMid - pipH * 0.5);
           for (let pi = 0; pi < 3; pi++) {
             const px = pipsStartX + pi * (pipW + pipGap);
             const filled = pi < sc.count;
             g.fillStyle = '#09070c';
             g.fillRect(px - b, pipY - b, pipW + b * 2, pipH + b * 2);
-            g.fillStyle = filled ? sc.col : 'rgba(54, 48, 66, 0.78)';
+            g.fillStyle = filled ? sc.col : 'rgba(56, 50, 70, 0.72)';
             g.fillRect(px, pipY, pipW, pipH);
+            if (filled) {
+              g.fillStyle = 'rgba(255, 255, 255, 0.38)';
+              g.fillRect(px, pipY, pipW, Math.max(1, Math.round(1.2 * dpr)));
+            }
           }
 
-          // Compact carved vermilion seal `[贰]` / `[叁]` when synergy is active (count >= 2)
           if (active) {
             const seal = sc.count >= 3 ? (language === 'en' ? 'III' : '叁') : (language === 'en' ? 'II' : '贰');
-            const sealX = pipsStartX + pipsTotalW + Math.round(5 * tk * dpr);
+            const sealX = pipsStartX + pipsW + Math.round(5 * tk * dpr);
             const sy = Math.round(rMid - chopSz * 0.5);
             g.fillStyle = '#0a0406';
             g.fillRect(sealX - b, sy - b, chopSz + b * 2, chopSz + b * 2);
             g.fillStyle = '#bc241c';
             g.fillRect(sealX, sy, chopSz, chopSz);
-            g.fillStyle = 'rgba(255, 214, 194, 0.65)';
+            g.fillStyle = 'rgba(255, 214, 194, 0.68)';
             g.fillRect(sealX + b, sy + b, chopSz - b * 2, b);
             g.fillRect(sealX + b, sy + chopSz - b * 2, chopSz - b * 2, b);
             g.fillRect(sealX + b, sy + b, b, chopSz - b * 2);
@@ -2144,8 +2130,25 @@ export class UiPlatePool {
           }
           ry += rowH + rowGap;
         }
+
+        // Learned manuals (刀谱) row, only if > 0: [pixel scroll icon] + [golden pip squares]
+        if (manuals > 0) {
+          const rMid = ry + rowH * 0.5;
+          drawMiniIcon(g, 'scroll', padX + icoSz * 0.5, rMid, icoSz);
+          const pipsStartX = padX + icoSz + Math.round(6 * tk * dpr);
+          const pipY = Math.round(rMid - pipH * 0.5);
+          for (let mi = 0; mi < manuals; mi++) {
+            const px = pipsStartX + mi * (pipW + pipGap);
+            g.fillStyle = '#0c0806';
+            g.fillRect(px - b, pipY - b, pipW + b * 2, pipH + b * 2);
+            g.fillStyle = '#e8ba58';
+            g.fillRect(px, pipY, pipW, pipH);
+            g.fillStyle = '#fff2be';
+            g.fillRect(px, pipY, pipW, Math.max(1, Math.round(1.2 * dpr)));
+          }
+        }
+        this.upload(s, c, dpr, true);
       }
-      this.upload(s, c, dpr, true);
     }
     this.place(s, spec.x + s.w * 0.5, spec.y + s.h * 0.5, true, 1, false);
   }

@@ -580,23 +580,17 @@ export class ActHud {
     let curY = topBase + 100 * fk;
     this.L.text.hide('act.syn');
     this.hudPlates.hide('hud.syn');
-    // act-214: Unified vertical Build & Schools Card under the coin bar (clickable to open full 刀客总览; zero faint text or awkward side-by-side pills)
-    const ms = this.buildInfo.manuals, bc = this.buildInfo.boonCount;
+    // act-215: Purely graphical, text-free Build & Schools emblem strip under the coin bar (clickable to open 刀客总览)
+    const ms = this.buildInfo.manuals;
     this.L.text.hide('act.buildM');
     this.L.text.hide('act.buildB');
     if (this.on) {
-      const titleTxt = wantTouch || dev !== 'key' ? '刀客' : '[Tab] 刀客';
-      let sumTxt: string | undefined;
-      if (ms.length > 0 && bc > 0) sumTxt = `${localize('刀谱')}${ms.length} · ${localize('秘传')}${bc}`;
-      else if (ms.length > 0) sumTxt = `${localize('刀谱')} ${ms.length}`;
-      else if (bc > 0) sumTxt = `${localize('秘传')} ${bc}`;
       this.hudPlates.setBuildPanel('hud.skills', {
-        title: titleTxt,
-        summary: sumTxt,
+        manualCount: ms.length,
         schools: this.synergies,
         x: leftX,
         y: curY,
-        scale: wantTouch || this.H < 540 ? 0.88 : 0.88,
+        scale: wantTouch || this.H < 540 ? 0.94 : 0.96,
         visible: true,
       });
       const r = this.hudPlates.getRect('hud.skills');
