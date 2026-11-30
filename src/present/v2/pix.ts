@@ -138,7 +138,7 @@ let popSeq = 0;
 /** Crisp pixel-art renderer using the project's baked 长坂点宋 16 (ChangBanDianSong-16) 1-bit bitmap glyphs.
  *  Supports 8-neighbor ink outline, hard integer-pixel drop extrusion, and authentic 2-tone pixel-row shading
  *  (zero smooth vector gradients, zero slanted anime fonts). */
-function drawPixBold(
+export function drawPixBold(
   g: CanvasRenderingContext2D,
   text: string,
   cx: number,

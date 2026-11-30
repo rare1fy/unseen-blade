@@ -283,6 +283,8 @@ export class ActHud {
     for (const n of Object.keys(b) as BtnName[]) this.home[n] = { x: b[n].x, y: b[n].y, size: b[n].size };
   }
   private pausePid: number | null = null;
+  /** act-217: when a clash / chain QTE owns input, tapping anywhere on the right half (or mouse click) acts as an attack tap */
+  duelTapActive = false;
   /** the portrait was let go over (show.ts opens the menu) */
   onPause: (() => void) | null = null;
   /** 11-18 (用户：「暂停按钮不要了，点头像暂停。」): the portrait medallion (and the purse hung under it) is the pause button now */
@@ -330,6 +332,12 @@ export class ActHud {
         if (best.name === 'special') inp.aimBegin(id, best.x, best.y, x, y);
         return true;
       }   // act-14 用户：「按操作的按钮不要有音效」
+      // act-217: during QTE clash / chain parry, tapping anywhere on the right 65% of screen (or desktop left-click) fires attack!
+      if (this.duelTapActive && (!touch || x >= this.L.w * 0.35)) {
+        const ab = this.btns.attack;
+        ab.down = true; ab.pid = id; inp.press('attack', id, touch);
+        return true;
+      }
       // the virtual joystick only responds on actual touch input or when touch layout is explicitly active (never on desktop mouse clicks)
       if (!touch && !this.layoutTouch) return false;
       inp.stick.r = this.stickSize * 0.42;

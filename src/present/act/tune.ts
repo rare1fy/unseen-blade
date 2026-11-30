@@ -51,8 +51,8 @@ export const TUNE = {
   iaiWin: 0.25, iaiReflect: 18,
   /** 绝 · 一刀（杀意满三格后随时可放，完美闪避 / 见切 / 破防时亦弹出慢放 QTE）：金环收拢用多久（真实秒）、一刀的基础伤害 */
   qteTime: 1.45, ultDmg: 52,
-  /** 11-18 / act-125 QTE：拼刀——定胜负的时长（秒）、点一下推多少（满格 = 1）、对方每秒往回压多少；连环破势——接招判定窗口（± 秒） */
-  clashTime: 2.8, clashPush: 0.145, clashElite: 0.34, clashBoss: 0.58, chainWin: 0.2, qteCamD: 9.5, qteCamH: 3.3,
+  /** 11-18 / act-217 QTE：快节奏拼刀（1.9s 短平快角力、更近更紧迫低机位）与连环接刀（双刃对撞 ±0.22s 宽容窗口） */
+  clashTime: 1.9, clashPush: 0.165, clashElite: 0.38, clashBoss: 0.56, chainWin: 0.22, qteCamD: 7.4, qteCamH: 2.65,
   // 敌人
   enemyHp: 1, enemyDmg: 1, aggression: 0.94,
   /** melee cadence (0.72s base calm, scales down to 0.44s by Act 5) + 2→4 concurrent melee cap */
