@@ -520,6 +520,8 @@ export interface TagSpec {
   maxY?: number;
   visible?: boolean;
   order?: number;
+  /** render in L.underText (after 3D world, cleanly underneath 3D HUD HP bar / buttons) */
+  underUi?: boolean;
 }
 
 export interface InteractSpec {
@@ -538,6 +540,8 @@ export interface InteractSpec {
   minY?: number;
   visible?: boolean;
   order?: number;
+  /** render in L.underText (after 3D world, cleanly underneath 3D HUD HP bar / buttons) */
+  underUi?: boolean;
 }
 
 export interface HeaderSpec {
@@ -667,18 +671,20 @@ export class UiPlatePool {
   private slots = new Map<string, PlateSlot>();
   constructor(private L: UiLayer) {}
 
-  private slot(key: string, order = 48): PlateSlot {
+  private slot(key: string, order = 48, underUi = false): PlateSlot {
+    const targetScene = underUi ? this.L.underText : this.L.text.scene;
     let s = this.slots.get(key);
     if (!s) {
       const mat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
       mesh.renderOrder = order;
       mesh.visible = false;
-      this.L.text.scene.add(mesh);
+      targetScene.add(mesh);
       s = { mesh, mat, canvas: null, tex: null, key: '', w: 1, h: 1, cx: 0, cy: 0 };
       this.slots.set(key, s);
-    } else if (s.mesh.renderOrder !== order) {
-      s.mesh.renderOrder = order;
+    } else {
+      if (s.mesh.parent !== targetScene) targetScene.add(s.mesh);
+      if (s.mesh.renderOrder !== order) s.mesh.renderOrder = order;
     }
     return s;
   }
@@ -743,7 +749,7 @@ export class UiPlatePool {
 
   /** Compact 1-line world-space pixel plaque (overhead NPC name, shop price tag, exit route board, occluded treasure marker). */
   setTag(key: string, spec: TagSpec) {
-    const s = this.slot(key, spec.order ?? 46);
+    const s = this.slot(key, spec.order ?? 46, !!spec.underUi);
     if (spec.visible === false || !spec.text) { s.mesh.visible = false; return; }
     const dpr = uiTexDpr(this.L, 260, 64);
     const kk = uiScale(this.L.w, this.L.h, 0.80, 2.8) * (spec.scale ?? 1);

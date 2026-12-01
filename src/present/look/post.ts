@@ -442,7 +442,7 @@ export class Post {
       r.setRenderTarget(null); r.render(this.bs, this.cam);
       drawOverlays(r, scene, camera);
     }
-    // the UI-layer 3D scene: always at native resolution, over the finished world frame
-    const L = UI3D.layer; if (L && L.on) { gpuMark('ui'); this.ui.render(L); }
+    // the UI-layer 3D scene: always at native resolution, over the finished world frame (with under-HUD world plates layered cleanly underneath)
+    const L = UI3D.layer; if (L && L.on) { L.renderUnderUi?.(r); gpuMark('ui'); this.ui.render(L); }
   }
 }

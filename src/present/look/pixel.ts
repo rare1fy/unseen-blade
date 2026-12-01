@@ -112,7 +112,7 @@ export function pxLightsEnd() { for (const [L, i] of saved) L.intensity = i; sav
 // UI models (dice tray, heart flask, skill tablet, stone buttons…) live in their own scene + camera, drawn on top of the world.
 // R5 (UX_V3 §6 "UI 不走像素低清"): in every look they render at the screen's native resolution (MSAA, their own bloom, a thin
 // contour; look/uiPass.ts) over the finished world frame. Text stays full resolution (the UI layer draws its text after the frame).
-export interface Ui3DLayer { scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; on: boolean; /** exposure for the UI models (default 1) */ exposure?: number }
+export interface Ui3DLayer { scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; on: boolean; /** exposure for the UI models (default 1) */ exposure?: number; /** optional native-DPR world-space UI pass drawn over the world and cleanly underneath the 3D HUD (HP bar / buttons) */ renderUnderUi?(r: THREE.WebGLRenderer): void }
 export const UI3D: { layer: Ui3DLayer | null } = { layer: null };
 /** register (or clear) the UI-layer 3D scene; post.ts renders it every frame while layer.on */
 export function setUi3DLayer(layer: Ui3DLayer | null) { UI3D.layer = layer; }

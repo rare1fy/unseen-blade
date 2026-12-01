@@ -11047,10 +11047,6 @@ export class ActShow {
         a === 'shadow' ? '飞镖定身' :
         '疾闪凌空'
       );
-      const doorSafe = uiSafeInsets(this.L.w, this.L.h);
-      const fkDoor = Math.max(0.66, 0.88 * this.hud.k);
-      // Strict top-left HUD exclusion zone so exit signposts NEVER overlap portrait / HP bar / ingots!
-      const hudClearX = Math.round(Math.max(48 * this.hud.k, 38) + doorSafe.left + 328 * fkDoor);
       const doorTags: Array<{ idx: number; title: string; sub: string; ico: MiniIcon; acc: string; x: number; y: number }> = [];
       this.doors.forEach((d, i) => {
         d.lift = Math.min(1, d.lift + dt * 2.2); d.g.position.y = -2.4 * (1 - d.lift) ** 2;
@@ -11116,13 +11112,12 @@ export class ActShow {
       });
       if (doorTags.length) {
         doorTags.sort((a, b) => a.x - b.x);
-        const topHudBottom = Math.max(44, 54 * this.hud.k) + doorSafe.top * 0.65 + 112 * fkDoor;
         let prevRight = 0;
         for (const dtg of doorTags) {
-          const inTopBand = dtg.y < topHudBottom + 36;
-          const reqMinX = Math.max(inTopBand ? hudClearX : 0, prevRight > 0 ? prevRight + 10 : 0);
+          // Natural gate projection (no forced horizontal dodge away from HP bar); underUi layers signposts cleanly underneath the 3D HP bar!
+          const reqMinX = prevRight > 0 ? prevRight + 10 : 0;
           this.worldPlates.setTag('door.' + dtg.idx, {
-            text: dtg.title, sub: dtg.sub || undefined, icon: dtg.ico, emblem: true, frameless: true,
+            text: dtg.title, sub: dtg.sub || undefined, icon: dtg.ico, emblem: true, frameless: true, underUi: true,
             color: '#fff6da', accent: dtg.acc, x: dtg.x, y: dtg.y, minX: reqMinX, minY: minPlateY, visible: true,
           });
           const rect = this.worldPlates.getRect('door.' + dtg.idx);

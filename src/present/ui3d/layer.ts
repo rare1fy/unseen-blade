@@ -19,6 +19,8 @@ export class UiLayer implements Ui3DLayer {
   camZ = 40; camera = new THREE.PerspectiveCamera(24, 1, 1, 200);
   on = true;
   text = new UiText();
+  /** native-DPR ortho layer rendered AFTER the 3D world and BEFORE 3D HUD (HP bar / buttons), so world signposts layer cleanly beneath the HUD */
+  underText = new THREE.Scene();
   w = 1; h = 1; dpr = 1;
   /** scene units per CSS px on the z = 0 plane */
   upp = 0.01;
@@ -77,6 +79,13 @@ export class UiLayer implements Ui3DLayer {
   px(n: number, z = 0) { return n * this.upp * (this.camZ - z) / this.camZ; }
   /** the lens: camera distance (smaller = stronger perspective); the z = 0 plane keeps its px scale */
   setLens(camZ: number) { this.camZ = camZ; this.camera.position.z = camZ; this.camera.fov = fovFor(camZ); this.camera.updateProjectionMatrix(); }
+  /** draw native-DPR world-space plates cleanly underneath the 3D HUD (called by post.ts right before UiPass) */
+  renderUnderUi(r: THREE.WebGLRenderer) {
+    if (!this.on || !this.underText.children.length) return;
+    const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(null);
+    r.render(this.underText, this.text.cam);
+    r.autoClear = ac;
+  }
   /** draw the full-resolution text (call after the 3D frame) */
   renderText(r: THREE.WebGLRenderer) { if (this.on) this.text.render(r); }
   dispose() { setUi3DLayer(null); }
