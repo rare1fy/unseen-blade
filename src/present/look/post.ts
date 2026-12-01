@@ -22,7 +22,7 @@ const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
-uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uCraftDof, uCinemaInk, uMemory, uMemoryStyle, uFastPost; uniform vec3 uFlashCol, uLift, uGain, uInkCol;
+uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uCraftDof, uCinemaInk, uMemory, uFastPost; uniform vec3 uFlashCol, uLift, uGain, uInkCol;
 varying vec2 vUv;
 ${UI_SCENE_GLSL}
 float lin(float d){ float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
@@ -152,9 +152,9 @@ void main(){
     vec3 vivid = mix(sumi, col * vec3(1.08, 1.02, 0.96), keep);
     col = mix(col, vivid, uCinemaInk);
   }
-  // act-222/223: Flashback memory rendering (uMemory 0..1) with 7 selectable stylized memory shader options (from feat/stylized-lab):
-  //   0: 旧影留红炽焰 (default) | 1: 心眼·金石声纹拓片 (sonar) | 2: 绣像木刻·刀刻排线 (woodcut) | 3: 马王堆·玄漆错金银 (lacquer)
-  //   4: 灯影戏幕·泛黄皮影 (shadowplay) | 5: 血月暗房·暴雨剧场 (crimsonnoir) | 6: 剑戟映画·墨雪光束 (ink_cinema)
+  // act-223: Flashback memory rendering (Option E · 灯影戏幕泛黄皮影剧场, uMemory 0..1):
+  // Antique sepia oil-paper fiber + warm center backlight + crisp shadow-puppet ink contours (guarded off flames!) +
+  // theater vignette frame, preserving blazing pixel fire & crimson snow blood before dissolving smoothly into freezing present-day winter.
   if (uMemory > 0.001) {
     float ml = dot(col, vec3(0.299, 0.587, 0.114));
     vec2 sp = gl_FragCoord.xy * (720.0 / max(uRes.y, 1.0));
@@ -167,108 +167,15 @@ void main(){
     float noFireEdge = 1.0 - max(smoothstep(0.95, 1.45, max(c0.r, max(c0.g, c0.b))), smoothstep(0.32, 0.72, c0.r - c0.b) * smoothstep(0.35, 0.72, c0.r)) * 0.94;
     float dEdge = max(max(abs(dl - d0), abs(dr - d0)), max(abs(du - d0), abs(dd - d0))) / max(d0, 0.001);
     float sEdge = smoothstep(0.022, 0.068, dEdge) * (1.0 - smoothstep(38.0, 68.0, d0)) * noFireEdge;
-    vec3 fireCol = col * vec3(1.16, 0.98, 0.76);
-    vec3 bloodCol = col * vec3(0.92, 0.52, 0.48);
-    vec3 vividMem = col;
-    if (uMemoryStyle < 0.5) {
-      // 0 · 旧影留红炽焰: cool weathered ash-slate monochrome + fine film grain + vignette, preserving blazing fire & blood
-      float mc = smoothstep(0.03, 0.94, ml);
-      vec3 memBase = mix(vec3(0.052, 0.060, 0.080), vec3(0.75, 0.74, 0.71), mc);
-      memBase += vec3(0.012, 0.008, 0.001) * (1.0 - mc) * mc * 4.0;
-      float grain = (hash(floor(sp * 0.5) + floor(uTime * 14.0) * 1.37) - 0.5) * 0.034;
-      memBase += grain * (0.45 + 0.55 * mc);
-      vividMem = mix(memBase, bloodCol, clamp(bloodMask * 1.15, 0.0, 1.0));
-      vividMem = mix(vividMem, fireCol, clamp(fireMask * 1.18, 0.0, 1.0));
-      vividMem *= 1.0 - 0.46 * uMemory * smoothstep(0.20, 0.85, mDist);
-    } else if (uMemoryStyle < 1.5) {
-      // 1 · 心眼·金石声纹拓片 (stylized-lab #1 sonar): Han stone-rubbing monochrome + expanding sonar rings + silver contours + fire/blood
-      float rA = mod(uTime * 0.34 + 0.15, 1.15);
-      float rB = mod(uTime * 0.34 + 0.72, 1.15);
-      float wave = max(exp(-pow((mDist - rA) * 18.0, 2.0)) * (1.0 - smoothstep(0.65, 1.12, rA)),
-                       exp(-pow((mDist - rB) * 18.0, 2.0)) * (1.0 - smoothstep(0.65, 1.12, rB)));
-      float focus = 1.0 - smoothstep(0.16, 0.62, mDist);
-      float grain = (hash(floor(sp * 0.85)) - 0.5) * 0.055;
-      vec3 rubBase = mix(vec3(0.032, 0.042, 0.062), vec3(0.68, 0.78, 0.88), smoothstep(0.06, 0.88, ml)) + grain;
-      vec3 rubCol = rubBase * (0.50 + 0.50 * max(focus, wave)) + vec3(0.84, 0.95, 1.04) * sEdge * (0.34 + 0.86 * max(focus, wave));
-      rubCol += vec3(0.55, 0.82, 0.96) * wave * 0.24;
-      vividMem = mix(rubCol, bloodCol * 1.15, clamp(bloodMask * 1.15, 0.0, 1.0));
-      vividMem = mix(vividMem, fireCol, clamp(fireMask * 1.18, 0.0, 1.0));
-      vividMem *= 1.0 - 0.42 * uMemory * smoothstep(0.32, 0.92, mDist);
-    } else if (uMemoryStyle < 2.5) {
-      // 2 · 绣像木刻·刀刻排线版画 (stylized-lab #2 woodcut): Xuan-paper + 45°/-45° hand-carved hatching + cinnabar blood & blazing fire
-      float wv = sin(sp.y * 0.15 + sp.x * 0.06) * 0.95;
-      float p1 = fract((sp.x + sp.y + wv) * 0.20);
-      float p2 = fract((sp.x - sp.y - wv) * 0.20);
-      float h1 = step(0.72, p1), h1Dense = step(0.56, p1), h2 = step(0.66, p2);
-      float toneL = smoothstep(0.04, 0.62, ml);
-      float inkMask = toneL < 0.15 ? 1.0 : toneL < 0.34 ? max(h1Dense, h2) : toneL < 0.56 ? h1Dense : toneL < 0.72 ? h1 * 0.72 : 0.0;
-      float paperTooth = sin(sp.x * 1.4 + sin(sp.y * 0.35)) * cos(sp.y * 1.5) * 0.022 + (hash(floor(sp * 0.6)) - 0.5) * 0.025;
-      vec3 paper = vec3(0.92, 0.87, 0.76) + paperTooth;
-      vec3 sumi = vec3(0.055, 0.052, 0.058);
-      vec3 cutCol = mix(paper, sumi, clamp(max(inkMask * 0.94, sEdge * 1.25), 0.0, 1.0));
-      vividMem = mix(cutCol, vec3(0.86, 0.12, 0.09) * (0.78 + 0.32 * toneL), clamp(bloodMask * 1.25, 0.0, 0.96));
-      vividMem = mix(vividMem, fireCol * 1.05, clamp(fireMask * 1.20, 0.0, 1.0));
-      vividMem *= 1.0 - 0.32 * uMemory * smoothstep(0.28, 0.90, mDist);
-    } else if (uMemoryStyle < 3.5) {
-      // 3 · 马王堆·汉代玄漆错金银 (stylized-lab #3 lacquer): obsidian lacquer depth + inverted gold-leaf silhouette lines + cinnabar & fire
-      vec3 lac = pow(max(col, vec3(0.0)), vec3(1.25)) * vec3(0.96, 0.88, 0.82);
-      lac = mix(vec3(0.020, 0.014, 0.018), lac, smoothstep(0.03, 0.92, ml + 0.10));
-      vec3 goldLine = mix(vec3(0.42, 0.52, 0.62), vec3(1.02, 0.80, 0.38), smoothstep(0.18, 0.74, 1.0 - mDist));
-      vividMem = mix(lac, goldLine, clamp(sEdge * 0.98, 0.0, 1.0) * (0.50 + 0.42 * (1.0 - keepFireBlood)));
-      vividMem = mix(vividMem, bloodCol * 1.20, clamp(bloodMask * 1.15, 0.0, 1.0));
-      vividMem = mix(vividMem, fireCol * 1.06, clamp(fireMask * 1.18, 0.0, 1.0));
-      vividMem += (hash(floor(sp * 0.6) + floor(uTime * 12.0)) - 0.5) * 0.018;
-    } else if (uMemoryStyle < 4.5) {
-      // 4 · 灯影戏幕·逆光泛黄皮影 (stylized-lab #4 shadowplay): antique sepia oil-paper fiber + crisp ink outlines + theater frame
-      float fiber = (sin(sp.x * 0.9 + sin(sp.y * 0.22) * 2.0) * 0.5 + cos(sp.y * 1.3 + sin(sp.x * 0.18) * 1.5) * 0.5) * 0.030;
-      float speck = (hash(floor(sp * 0.5)) - 0.5) * 0.036;
-      float backlight = 1.0 + 0.24 * (1.0 - smoothstep(0.08, 0.64, mDist));
-      vec3 sepia = mix(vec3(0.08, 0.055, 0.035), vec3(0.86, 0.72, 0.50), smoothstep(0.04, 0.92, ml));
-      vec3 pup = mix(sepia, col * vec3(1.10, 0.94, 0.72), 0.38 + 0.62 * keepFireBlood) * backlight + vec3(fiber + speck) * vec3(1.0, 0.86, 0.64);
-      pup = mix(pup, vec3(0.04, 0.028, 0.024), clamp(sEdge * 1.12, 0.0, 0.95));
-      vec2 fr = abs(vUv - 0.5) * 2.0;
-      float vigStage = smoothstep(0.68, 1.08, max(fr.x * 0.96, fr.y));
-      vividMem = mix(pup, vec3(0.055, 0.032, 0.020), vigStage * 0.76);
-    } else if (uMemoryStyle < 5.5) {
-      // 5 · 血月暗房·暴雨剧场 (stylized-lab #6 crimsonnoir): neo-noir midnight indigo + edge chromatic aberration + film grain + blazing fire/blood
-      vec2 caDir = (vUv - 0.5) * 0.0048 * smoothstep(0.18, 0.75, mDist);
-      vec3 caCol = col;
-      caCol.r = mix(col.r, aces(texture2D(tColor, vUv + caDir).rgb * uExposure).r, 0.55);
-      caCol.b = mix(col.b, aces(texture2D(tColor, vUv - caDir).rgb * uExposure).b, 0.55);
-      vec3 noir = pow(max(caCol, vec3(0.0)), vec3(1.26));
-      noir = mix(vec3(0.020, 0.032, 0.074), noir * vec3(0.86, 0.94, 1.16), smoothstep(0.02, 0.94, ml + 0.08));
-      vividMem = mix(noir, bloodCol * 1.32 + vec3(0.14, 0.015, 0.01) * bloodMask, clamp(bloodMask * 1.18, 0.0, 0.96));
-      vividMem = mix(vividMem, fireCol * 1.10, clamp(fireMask * 1.20, 0.0, 1.0));
-      vividMem = mix(vividMem, vec3(0.015, 0.02, 0.045), sEdge * 0.78);
-      vividMem *= 1.0 - 0.52 * uMemory * smoothstep(0.24, 0.88, mDist);
-      vividMem += (hash(floor(sp * 0.5) + floor(uTime * 14.0)) - 0.5) * 0.040;
-    } else {
-      // 6 · 剑戟映画·墨雪光束大片 (stylized-lab #17 ink_cinema): Zhang Yimou Shadow ink-snow + 8-tap contact SSAO + diagonal moon god-rays + fire/blood
-      float aoR = max(2.2, uRes.y / 240.0);
-      vec2 aoStep = px * aoR;
-      float occ = 0.0;
-      for (int k = 0; k < 8; k++) {
-        float ang = float(k) * 0.785398 + 0.35;
-        vec2 o = vec2(cos(ang), sin(ang)) * aoStep * (mod(float(k), 2.0) < 0.5 ? 1.0 : 1.85);
-        float ds = lin(texture2D(tDepth, clamp(vUv + o, vec2(0.0), vec2(1.0))).r);
-        float diff = d0 - ds;
-        occ += smoothstep(0.07, 0.68, diff) * (1.0 - smoothstep(1.35, 3.1, diff));
-      }
-      float ssao = 1.0 - clamp(occ * 0.115, 0.0, 0.62);
-      float mc = smoothstep(0.04, 0.90, ml);
-      vec3 inkSnow = mix(vec3(0.042, 0.052, 0.074), vec3(0.84, 0.86, 0.88), mc);
-      vec3 cCol = mix(inkSnow, bloodCol * 1.12, clamp(bloodMask * 1.18, 0.0, 1.0));
-      cCol = mix(cCol, fireCol * 1.08, clamp(fireMask * 1.20, 0.0, 1.0));
-      cCol *= mix(vec3(0.44, 0.50, 0.68), vec3(1.0), ssao);
-      float rayU = vUv.x * 1.42 + vUv.y * 0.68;
-      float s1 = pow(max(0.0, sin(rayU * 5.2 + 0.4 + uTime * 0.08) * 0.5 + 0.5), 4.0);
-      float s2 = pow(max(0.0, sin(rayU * 9.8 - 1.3 - uTime * 0.05) * 0.5 + 0.5), 5.0);
-      float rays = (s1 * 0.72 + s2 * 0.42) * smoothstep(0.05, 0.92, vUv.y) * (1.0 - smoothstep(0.65, 1.05, vUv.x));
-      cCol += vec3(0.88, 0.96, 1.06) * rays * 0.24 * (1.0 - cCol * 0.45);
-      cCol = mix(cCol, vec3(0.035, 0.045, 0.068), sEdge * 0.65);
-      cCol *= 1.0 - 0.36 * uMemory * smoothstep(0.32, 0.94, mDist);
-      vividMem = cCol;
-    }
+    float fiber = (sin(sp.x * 0.9 + sin(sp.y * 0.22) * 2.0) * 0.5 + cos(sp.y * 1.3 + sin(sp.x * 0.18) * 1.5) * 0.5) * 0.030;
+    float speck = (hash(floor(sp * 0.5)) - 0.5) * 0.036;
+    float backlight = 1.0 + 0.24 * (1.0 - smoothstep(0.08, 0.64, mDist));
+    vec3 sepia = mix(vec3(0.08, 0.055, 0.035), vec3(0.86, 0.72, 0.50), smoothstep(0.04, 0.92, ml));
+    vec3 pup = mix(sepia, col * vec3(1.10, 0.94, 0.72), 0.38 + 0.62 * keepFireBlood) * backlight + vec3(fiber + speck) * vec3(1.0, 0.86, 0.64);
+    pup = mix(pup, vec3(0.04, 0.028, 0.024), clamp(sEdge * 1.12, 0.0, 0.95));
+    vec2 fr = abs(vUv - 0.5) * 2.0;
+    float vigStage = smoothstep(0.68, 1.08, max(fr.x * 0.96, fr.y));
+    vec3 vividMem = mix(pup, vec3(0.055, 0.032, 0.020), vigStage * 0.76);
     col = mix(col, vividMem, uMemory);
   }
   // vignette + cinema-grade organic radial crimson low-HP pulse (in HD-2D, smooth native pass runs in BLIT_FS)
@@ -381,7 +288,7 @@ void main(){
 }`;
 
 export const GRADE = {
-  ink: 0.85, exposure: 1.05, sat: 1.12, vig: 0.55, bloodVig: 0, desat: 0, cinemaInk: 0, memory: 0, memoryStyle: 0,
+  ink: 0.85, exposure: 1.05, sat: 1.12, vig: 0.55, bloodVig: 0, desat: 0, cinemaInk: 0, memory: 0,
   lift: new THREE.Color(0.02, 0.015, 0.05), gain: new THREE.Color(1.0, 0.98, 1.02), inkCol: new THREE.Color(0.05, 0.03, 0.08),
   flash: 0, flashCol: new THREE.Color(1, 1, 1), split: 0, impact: 0,
   bloomStrength: 0.85, bloomRadius: 0.55, bloomThreshold: 1.05,   // 2026-11-13: only real glows bloom, not white cloth
@@ -390,7 +297,7 @@ export const GRADE = {
 const uniforms = () => ({
   ...uiSceneUniforms(),
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
-  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uCraftDof: CRAFTU.uCraftDof, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uMemoryStyle: { value: 0 }, uFastPost: { value: 0 },
+  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uCraftDof: CRAFTU.uCraftDof, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() },
 });
 
@@ -542,7 +449,7 @@ export class Post {
     const cCur = cMode === 'ink' ? 0.11 : cMode === 'hd2d' ? 0.14 : cMode === 'diorama' ? 0.10 : (pix ? PX.curve : 0);
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uInk.value = cInk; u.uInkT.value = cInkT; u.uInkStep.value = inkStep;
     u.uExposure.value = GRADE.exposure * cExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
-    u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uMemory.value = GRADE.memory; u.uMemoryStyle.value = GRADE.memoryStyle; u.uFastPost.value = mobileTargets() ? 1 : 0;
+    u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uMemory.value = GRADE.memory; u.uFastPost.value = mobileTargets() ? 1 : 0;
     (u.uFlashCol.value as THREE.Color).copy(GRADE.flashCol); (u.uLift.value as THREE.Color).copy(GRADE.lift); (u.uGain.value as THREE.Color).copy(GRADE.gain); (u.uInkCol.value as THREE.Color).copy(GRADE.inkCol);
     const bu = this.blit.uniforms;
     bu.uHd2d.value = isHd2d ? 1 : 0;
