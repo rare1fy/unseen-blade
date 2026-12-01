@@ -11,6 +11,7 @@ import { BattleActor } from '../bestiary/battle';
 import { HS_FORGE, hsRoadY } from '../asm/hanshan/hs_forge';
 import { childPose, childSnap, killerPose, killerSnap, torchLight, fatherPose, CHILD_WENJIAO, CHILD_GREYS, CHILD_WHITE, FATHER_DEF, WEN_SMITH_DEF, WEN_ELDER_DEF, WEN_GUARD_DEF } from './hanshan_people';
 import { Snow, Blaze, COMPOUND_VENTS, COMPOUND_SMOKE, COMPOUND_FIRES } from './title';
+import { PALPHA } from '../engine/particles';
 import { VoxChar } from '../look/voxkit';
 import { CELL } from '../bestiary/kit';
 import { GRADE } from '../look/post';
@@ -319,9 +320,12 @@ export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; dispose
   const runners: Array<{ a: BattleActor; x0: number; z0: number; lane: number; spd: number }> = [];
 
   // Shared multi-building inferno + snowfall + flickering warm firelights matching the canonical Title Screen
+  // Hide stage's coarse PALPHA ambient snow/smoke quads during CG so Blaze's shader smoke & Snow particles stay crystal clean
+  const palphaWasVisible = PALPHA ? PALPHA.mesh.visible : true;
+  if (PALPHA) { PALPHA.clear(); PALPHA.mesh.visible = false; }
   const snow = new Snow(1450, [-16, 16, -24, 18], 0xe8eef8);
   root.add(snow.pts);
-  const blaze = new Blaze(COMPOUND_VENTS, 0.58, COMPOUND_SMOKE, [-12, 12, -21, 2], 280);
+  const blaze = new Blaze(COMPOUND_VENTS, 0.58, COMPOUND_SMOKE, [-12, 12, -21, 2], 360);
   root.add(blaze.g);
   for (const f of COMPOUND_FIRES) {
     const l = new THREE.PointLight(f.col, f.i, f.d, 1.6);
@@ -330,8 +334,8 @@ export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; dispose
     fires.push(l);
   }
   // Intimate warm ember pool near kicked-over forge brazier ([-5.35, -1.85], cleanly clear of father's head!)
-  const hearthGlow = new THREE.PointLight(0xff7830, 5.4, 10.5, 1.8);
-  hearthGlow.position.set(-5.15, 1.1, -1.95);
+  const hearthGlow = new THREE.PointLight(0xff7830, 3.6, 8.0, 1.9);
+  hearthGlow.position.set(-5.15, 0.95, -1.95);
   root.add(hearthGlow);
   fires.push(hearthGlow);
 
@@ -422,19 +426,10 @@ export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; dispose
     blaze.update(dt, elapsed);
     const fl = blaze.level(elapsed);
     fires.forEach((l, i) => {
-      const base = i < COMPOUND_FIRES.length ? COMPOUND_FIRES[i].i : 5.2;
+      const base = i < COMPOUND_FIRES.length ? COMPOUND_FIRES[i].i : 3.6;
       l.intensity = base * (0.9 + 0.14 * fl + 0.08 * Math.sin(elapsed * (7.5 + i * 2.1)));
     });
     if (girl) girl.update(dt);
-    // Gentle rising embers off the kicked-over forge coals & collapsed forge eaves
-    if (Math.random() < dt * 26) {
-      addBlock(V3(-5.35 + (Math.random() - 0.5) * 0.9, 0.18 + Math.random() * 0.15, -1.85 + (Math.random() - 0.5) * 0.8), {
-        size: 0.065 + Math.random() * 0.055,
-        v: V3(0.32 + (Math.random() - 0.5) * 0.35, 0.95 + Math.random() * 0.85, (Math.random() - 0.5) * 0.25),
-        col: Math.random() < 0.5 ? 0xffb84a : 0xe8541c,
-        bright: 1.55, life: 0.85 + Math.random() * 0.5, shrink: 0.45, drag: 0.7, grav: -0.15,
-      });
-    }
     for (const r of runners) {
       if (!runRaiders) { r.a.root.visible = false; continue; }
       const z = r.z0 - elapsed * r.spd;
@@ -508,6 +503,7 @@ export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; dispose
       for (const l of fires) l.parent?.remove(l);
       snow.dispose();
       blaze.dispose();
+      if (PALPHA) { PALPHA.clear(); PALPHA.mesh.visible = palphaWasVisible; }
       GRADE.exposure = G0.exposure;
       GRADE.vig = G0.vig;
       GRADE.sat = G0.sat;

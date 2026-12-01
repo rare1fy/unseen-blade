@@ -72,19 +72,23 @@ const HALL: [number, number] = [0, -17.6];
 const hallM = (lx: number, y: number, lz: number): P3 => locM(M(HALL[0]), M(HALL[1]), 0, lx, y, lz);
 function xyz(p: P3) { return { x: p[0], y: p[1], z: p[2] }; }
 export const COMPOUND_VENTS: Vent[] = [
-  // Main Hall (exact canonical title-snow silhouette)
-  { ...xyz(hallM(0, 9, -32)), w: 1.7, d: 0.3, h: 2.0, n: 34 },
-  { ...xyz(hallM(-55, 31, -32)), w: 0.9, d: 0.2, h: 1.3, n: 14 },
-  { ...xyz(hallM(-36, 72, 18)), w: 1.7, d: 1.6, h: 2.6, n: 40 },
-  { ...xyz(hallM(58, 9, -6)), w: 1.2, d: 0.6, h: 1.0, n: 14 },
-  // West Burning Forge Wing (西铸坊 — collapsed northern eaves, furnace breach & spilled hearth cleanly clear of father)
-  { x: -8.2, y: 3.1, z: -6.8, w: 1.9, d: 1.7, h: 2.5, n: 28 },
-  { x: -7.2, y: 1.2, z: -5.6, w: 1.1, d: 0.9, h: 1.4, n: 15 },
-  { x: -5.35, y: 0.12, z: -1.85, w: 0.85, d: 0.75, h: 0.80, n: 10 },
-  // East Burning Living Wing (东厢焚廊 — collapsed blazing eaves, burning veranda & tucked NE charred beam)
-  { x: 8.6, y: 3.1, z: -6.2, w: 1.9, d: 1.7, h: 2.5, n: 28 },
-  { x: 7.4, y: 1.2, z: -3.2, w: 1.1, d: 0.9, h: 1.5, n: 15 },
-  { x: 4.85, y: 0.22, z: -9.1, w: 1.1, d: 0.55, h: 0.95, n: 12 },
+  // Main Hall (exact canonical title-snow silhouette + bronze ding hearth)
+  { ...xyz(hallM(0, 9, -32)), w: 1.7, d: 0.35, h: 2.35, n: 26 },
+  { ...xyz(hallM(-55, 31, -32)), w: 0.95, d: 0.25, h: 1.55, n: 12 },
+  { ...xyz(hallM(-36, 72, 18)), w: 2.0, d: 1.6, h: 3.05, n: 32 },
+  { ...xyz(hallM(58, 9, -6)), w: 1.2, d: 0.6, h: 1.25, n: 12 },
+  { ...xyz(hallM(0, 39, -17)), w: 0.78, d: 0.78, h: 1.35, n: 10 },
+  // West Burning Forge Wing (西铸坊 — collapsed northern eaves, charred bay embers & spilled hearth cleanly clear of father)
+  { x: -8.3, y: 3.0, z: -6.8, w: 2.1, d: 1.8, h: 2.85, n: 24 },
+  { x: -8.0, y: 0.42, z: -7.1, w: 1.45, d: 1.25, h: 1.75, n: 16 },
+  { x: -4.95, y: 0.06, z: -1.75, w: 0.68, d: 0.60, h: 0.88, n: 10 },
+  // East Burning Living Wing (东厢焚廊 — collapsed blazing eaves, burning veranda & low smoldering NE beam clear of Title menu)
+  { x: 8.6, y: 3.0, z: -6.2, w: 2.1, d: 1.8, h: 2.85, n: 24 },
+  { x: 7.5, y: 0.95, z: -3.2, w: 1.25, d: 0.95, h: 1.75, n: 14 },
+  { x: 4.95, y: 0.14, z: -9.15, w: 1.15, d: 0.50, h: 0.82, n: 10 },
+  // Courtyard North Gate Braziers (west standing iron fire bowl + low smoldering east toppled coals)
+  { x: -2.8, y: 0.72, z: -11.4, w: 0.42, d: 0.42, h: 1.05, n: 9 },
+  { x: 3.65, y: 0.06, z: -10.65, w: 0.48, d: 0.46, h: 0.48, n: 7 },
 ];
 export const COMPOUND_SMOKE: P3[] = [
   [-2.3, 6.4, -16.6], [0.2, 3.6, -19.6], [4.0, 2.2, -18.2],
@@ -133,6 +137,12 @@ function burnHanshanCompound(c: Ctx) {
   B(22, 12, -34, 52, 36, -34, HC.earth); for (let y = 13; y < 36; y += 6) B(22, y, -34, 52, y, -34, HC.earthD);
   B(-16, 13, -26, 16, 13, -8, HC.stoneD); B(-16, 8, -5, 16, 13, -5, HC.stoneD);
   B(-10, 14, -22, 10, 14, -12, HC.char); B(-6, 14, -19, 6, 14, -15, HC.ember, 1);
+  // Clear static blocky voxel fireBed cones inside the Main Hall bronze ding & front fire bowls (live shader flames roar above!)
+  B(-9, 40, -26, 9, 47, -8, null); B(-6, 39, -23, 6, 39, -11, HC.ember, 1);
+  for (const s of [-1, 1]) {
+    B(s * 28 - 4, 10, 35, s * 28 + 4, 16, 43, null);
+    B(s * 28 - 4, 9, 35, s * 28 + 4, 9, 43, HC.ember, 1);
+  }
 
   // ── 2. West Burning Forge Wing (西铸坊, centered at [-8.6, -4.6], facing +x into courtyard) ──
   {
@@ -167,7 +177,7 @@ function burnHanshanCompound(c: Ctx) {
     // Charred rafters & blazing ember beds on the collapsed north bay
     for (const z of [-20, -6, 10]) F(18, 44, z, 42, 45, z + 2, HC.char);
     F(20, 4, -22, 54, 4, 14, HC.char);
-    F(24, 5, -18, 48, 5, 8, HC.ember, 1); F(30, 6, -12, 42, 6, 2, HC.flame, 1);
+    F(24, 5, -18, 48, 5, 8, HC.ember, 1);
     beamDown(UF, 18, 56, 18, 0, HC.char);
     tileHeap(UF, 46, -10, 14, 10, 2);
     // Brick forging furnace (锻炉) + glowing mouth + tall brick chimney piercing the roof!
@@ -225,7 +235,7 @@ function burnHanshanCompound(c: Ctx) {
     hanRoof(E, -16, 72, -40, 32, 45, [[0, 3], [7, 3], [7, 3]], 1, { cut0: true });
     for (const z of [-20, -4, 12]) E(-44, 44, z, -16, 45, z + 2, HC.char);
     E(-56, 4, -24, -14, 4, 16, HC.char);
-    E(-50, 5, -18, -18, 5, 10, HC.ember, 1); E(-44, 6, -12, -24, 6, 4, HC.flame, 1);
+    E(-50, 5, -18, -18, 5, 10, HC.ember, 1);
     tileHeap(UE, -42, 4, 14, 10, 3);
     beamDown(UE, -54, -14, 20, 0, HC.char);
     columnDown(UE, -8, 28, 34);
@@ -237,26 +247,25 @@ function burnHanshanCompound(c: Ctx) {
   // ── 4. Courtyard Gate Fire Bowls, Kicked-Over Forge Brazier, Fallen Burning Beam & Ransacked Crates ──
   {
     const C = frame(w, 0, 0, 0);
-    // Flanking iron fire bowls at the north courtyard gate (west roaring, east toppled into snow with glowing coals!)
-    fireBowl(C, M(-2.8), M(-11.4), true, 7);
+    // Flanking iron fire bowls at the north courtyard gate (west roaring with shader flame, east toppled spilling coals!)
+    fireBowl(C, M(-2.8), M(-11.4), false, 7);
+    C(M(-2.8) - 4, 10, M(-11.4) - 4, M(-2.8) + 4, 10, M(-11.4) + 4, HC.ember, 1);
     // East toppled brazier spilling glowing charcoal
     const ex = M(2.9), ez = M(-11.4);
     C(ex - 4, -1, ez - 4, ex + 4, 1, ez + 4, HC.stoneD); C(ex - 3, 2, ez - 3, ex + 3, 5, ez + 3, HC.stone);
     C(ex + 5, 0, ez + 3, ex + 12, 4, ez + 10, HC.iron); C(ex + 6, 1, ez + 4, ex + 11, 3, ez + 9, HC.ash);
-    C(ex + 10, 0, ez + 8, ex + 16, 1, ez + 14, HC.ember, 1); C(ex + 12, 1, ez + 10, ex + 14, 1, ez + 12, HC.flame, 1);
+    C(ex + 10, 0, ez + 8, ex + 16, 1, ez + 14, HC.ember, 1);
 
     // Kicked-over forge iron brazier & glowing charcoal/ash spilled onto the snow south of forge steps ([-5.35, -1.85], cleanly separated from father's head!)
     const bx = M(-5.35), bz = M(-1.85);
     C(bx - 5, 0, bz - 4, bx + 2, 4, bz + 3, HC.iron); C(bx - 4, 1, bz - 3, bx + 1, 3, bz + 2, HC.char);
     C(bx + 2, 0, bz - 3, bx + 13, 0, bz + 8, HC.ash);
-    C(bx + 3, 0, bz - 1, bx + 10, 1, bz + 5, HC.ember, 1);
-    C(bx + 5, 1, bz + 1, bx + 8, 1, bz + 3, HC.flame, 1);
+    C(bx + 3, 0, bz - 1, bx + 10, 0, bz + 5, HC.ember, 1);
 
     // Fallen smoldering charred roof beam + scattered tiles tucked in NE courtyard ([4.85, -9.1], keeping right Title menu super clean!)
     const fx = M(4.85), fz = M(-9.1);
     beamDown(C, fx - 22, fx + 20, fz, 0, HC.char);
     C(fx - 9, 1, fz - 2, fx + 10, 2, fz + 2, HC.ember, 1);
-    C(fx - 4, 2, fz - 1, fx + 4, 3, fz + 1, HC.flame, 1);
     tileHeap(C, fx + 14, fz + 11, 9, 6, 2);
 
     // Toppled wooden forge hand-cart & splintered spokes along east courtyard edge ([5.2, -1.0])
@@ -324,7 +333,7 @@ export const TITLES: TitleDef[] = [
     fx: {
       snow: { n: 1300, box: [-16, 16, -24, 18] },
       fire: COMPOUND_FIRES,
-      blaze: { vents: COMPOUND_VENTS, smoke: COMPOUND_SMOKE, sparks: [-12, 12, -21, 2], n: 260 },
+      blaze: { vents: COMPOUND_VENTS, smoke: COMPOUND_SMOKE, sparks: [-12, 12, -21, 2], n: 340 },
     },
   },
 ];
@@ -373,18 +382,49 @@ export class Snow {
 }
 
 class Embers {
-  readonly pts: THREE.Points; private n: number; private p: Float32Array; private c: Float32Array; private life: Float32Array; private age: Float32Array; private ph: Float32Array;
+  readonly pts: THREE.Points; private n: number; private p: Float32Array; private c: Float32Array; private sz: Float32Array; private life: Float32Array; private age: Float32Array; private ph: Float32Array;
   private pos: THREE.BufferAttribute; private col: THREE.BufferAttribute;
   constructor(n: number, private box: Box4, private rise?: { at: Array<[number, number, number, number, number]>; wind: number }) {
-    this.n = n; this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 3); this.life = new Float32Array(n); this.age = new Float32Array(n); this.ph = new Float32Array(n);
+    this.n = n; this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 3); this.sz = new Float32Array(n); this.life = new Float32Array(n); this.age = new Float32Array(n); this.ph = new Float32Array(n);
     const g = new THREE.BufferGeometry(); this.pos = new THREE.BufferAttribute(this.p, 3); this.pos.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.pos);
     this.col = new THREE.BufferAttribute(this.c, 3); this.col.setUsage(THREE.DynamicDrawUsage); g.setAttribute('color', this.col);
-    for (let i = 0; i < n; i++) { this.spawn(i); this.age[i] = R(0, this.life[i]); }
-    this.pts = new THREE.Points(g, pointMat(0.06, true)); this.pts.frustumCulled = false; this.pts.renderOrder = 7;
+    for (let i = 0; i < n; i++) { this.sz[i] = R(0.055, 0.135); this.spawn(i); this.age[i] = R(0, this.life[i]); }
+    g.setAttribute('aSize', new THREE.BufferAttribute(this.sz, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsLib.fog, uArtH: PXU.uArtH },
+      fog: true, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+      vertexShader: `uniform float uArtH; attribute vec3 color; attribute float aSize; varying vec3 vC;
+        #include <fog_pars_vertex>
+        void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition; vC = color;
+          gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uArtH * 0.52 / max(0.1, -mvPosition.z), 1.4, 5.2);
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `varying vec3 vC;
+        #include <fog_pars_fragment>
+        void main(){
+          vec2 q = gl_PointCoord * 2.0 - 1.0;
+          float d = length(q);
+          if (d > 1.0) discard;
+          float halo = pow(1.0 - d, 1.85);
+          float core = smoothstep(0.58, 0.08, d);
+          vec3 rgb = vC * (0.65 * halo + 0.85 * core);
+          #ifdef USE_FOG
+            float fogDepth = vFogDepth;
+            #ifdef FOG_EXP2
+              float fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogDepth * fogDepth );
+            #else
+              float fogFactor = smoothstep( fogNear, fogFar, fogDepth );
+            #endif
+            rgb *= (1.0 - fogFactor * 0.55);
+          #endif
+          gl_FragColor = vec4(rgb, halo);
+        }`,
+    });
+    this.pts = new THREE.Points(g, mat); this.pts.frustumCulled = false; this.pts.renderOrder = 7;
   }
   private spawn(i: number) {
     const b = this.box; this.age[i] = 0; this.ph[i] = R(0, 6.28);
-    if (this.rise) { const v = this.rise.at[Math.floor(Math.random() * this.rise.at.length)]; this.p[i * 3] = v[0] + R(-0.5, 0.5) * v[3]; this.p[i * 3 + 1] = v[1] + R(0, 0.6); this.p[i * 3 + 2] = v[2] + R(-0.5, 0.5) * v[4]; this.life[i] = R(2.5, 5.5); return; }
+    if (this.rise) { const v = this.rise.at[Math.floor(Math.random() * this.rise.at.length)]; this.p[i * 3] = v[0] + R(-0.55, 0.55) * v[3]; this.p[i * 3 + 1] = v[1] + R(0, 0.55); this.p[i * 3 + 2] = v[2] + R(-0.55, 0.55) * v[4]; this.life[i] = R(2.2, 5.2); return; }
     this.p[i * 3] = R(b[0], b[1]); this.p[i * 3 + 1] = R(0.1, 2.5); this.p[i * 3 + 2] = R(b[2], b[3]); this.life[i] = R(3, 7);
   }
   update(dt: number, t: number) {
@@ -392,77 +432,412 @@ class Embers {
     for (let i = 0; i < this.n; i++) {
       this.age[i] += dt; if (this.age[i] > this.life[i]) this.spawn(i);
       const i3 = i * 3, k = this.age[i] / this.life[i], ph = this.ph[i];
-      if (this.rise) { P[i3] += (0.3 + 1.6 * w * k + 0.35 * Math.sin(t * 1.3 + ph)) * dt; P[i3 + 1] += (1.6 * (1 - k) + 0.3 + 0.25 * Math.sin(t * 2.1 + ph * 2)) * dt; P[i3 + 2] += 0.2 * Math.sin(t * 0.9 + ph) * dt; }
-      else { P[i3] += (0.25 + 0.3 * Math.sin(t * 0.9 + ph)) * dt; P[i3 + 1] += (0.45 + 0.25 * Math.sin(t * 1.3 + ph * 2)) * dt; P[i3 + 2] += 0.15 * Math.sin(t * 0.7 + ph) * dt; }
-      const fl = (0.65 + 0.35 * Math.sin(t * 9 + ph * 7)) * Math.min(1, k * 6) * (1 - k) * (1 - k);
-      C[i3] = 1.6 * fl; C[i3 + 1] = 0.62 * fl; C[i3 + 2] = 0.2 * fl;
+      if (this.rise) {
+        const swirl = Math.sin(t * 2.2 + ph * 3.0) * 0.42 + Math.cos(t * 1.1 + ph) * 0.25;
+        P[i3] += (0.35 + 1.85 * w * (0.3 + k) + swirl) * dt;
+        P[i3 + 1] += (1.75 * (1 - 0.72 * k) + 0.35 + 0.32 * Math.sin(t * 2.6 + ph * 2.1)) * dt;
+        P[i3 + 2] += (0.28 * Math.sin(t * 1.35 + ph * 1.7)) * dt;
+      } else {
+        P[i3] += (0.25 + 0.3 * Math.sin(t * 0.9 + ph)) * dt; P[i3 + 1] += (0.45 + 0.25 * Math.sin(t * 1.3 + ph * 2)) * dt; P[i3 + 2] += 0.15 * Math.sin(t * 0.7 + ph) * dt;
+      }
+      const fl = (0.66 + 0.34 * Math.sin(t * 11 + ph * 7)) * Math.min(1, k * 7) * (1 - k) * (1 - k * 0.55);
+      const hot = (1 - k) * (1 - k);
+      C[i3] = (2.15 + 0.45 * hot) * fl;
+      C[i3 + 1] = (0.72 + 0.82 * hot) * fl;
+      C[i3 + 2] = (0.12 + 0.28 * hot) * fl;
     }
     this.pos.needsUpdate = true; this.col.needsUpdate = true;
   }
   dispose() { this.pts.parent?.remove(this.pts); this.pts.geometry.dispose(); (this.pts.material as THREE.Material).dispose(); }
 }
 
-function blockMat(solid: boolean) {
+const NOISE_GLSL = `
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm2(vec2 p) {
+  return 0.64 * vnoise(p) + 0.36 * vnoise(p * 2.11 + vec2(13.7, 7.9));
+}
+`;
+
+function flamePlumeMat(additive: boolean) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsLib.fog }, fog: true, transparent: !solid, depthWrite: solid, toneMapped: false,
-    vertexShader: `attribute vec4 aCol; varying vec4 vC;
+    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uWind: { value: 0.55 }, uAdd: { value: additive ? 1 : 0 } },
+    fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: `
+      uniform float uTime, uWind;
+      attribute vec3 aBase;
+      attribute vec4 aDims;
+      attribute vec2 aSeed;
+      varying vec2 vUv;
+      varying float vSeed, vSpeed, vFreq, vFlicker;
       #include <fog_pars_vertex>
-      void main(){ vC = aCol; vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
+      void main() {
+        vUv = uv;
+        vSeed = aSeed.x;
+        vSpeed = aDims.z;
+        vFreq = aDims.w;
+        float t = uTime * aDims.z + aSeed.x * 19.3;
+        float pulse = 0.90 + 0.11 * sin(t * 3.4) + 0.06 * sin(t * 7.6 + aSeed.x * 9.7);
+        vFlicker = pulse;
+        float w = aDims.x * (0.95 + 0.08 * sin(t * 4.7 + 1.4));
+        float h = aDims.y * pulse;
+        vec3 baseW = (modelMatrix * vec4(aBase, 1.0)).xyz;
+        vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+        vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        vec3 upAxis = normalize(mix(vec3(0.0, 1.0, 0.0), camUp, 0.34));
+        float y2 = uv.y * uv.y;
+        float gust = uWind * (0.80 + 0.26 * sin(uTime * 1.4 + baseW.x * 0.22 + baseW.z * 0.17));
+        vec3 windOff = vec3((gust * 0.38 + aSeed.y * 0.14) * h * y2, 0.0, aSeed.y * 0.08 * h * y2);
+        vec3 worldPos = baseW + camRight * (position.x * w) + upAxis * (position.y * h) + windOff;
+        vec4 mvPosition = viewMatrix * vec4(worldPos, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `varying vec4 vC;
+    fragmentShader: `
+      uniform float uTime, uWind, uAdd;
+      varying vec2 vUv;
+      varying float vSeed, vSpeed, vFreq, vFlicker;
       #include <fog_pars_fragment>
-      void main(){ gl_FragColor = vec4(vC.rgb, ${solid ? '1.0' : 'vC.a'});
+      ${NOISE_GLSL}
+      void main() {
+        float u = vUv.x * 2.0 - 1.0;
+        float y = vUv.y;
+        float t = uTime * vSpeed + vSeed * 23.1;
+        // Multi-scale domain-warped billowing fire: carves deeply separated curling tongues & organic fiery eddies!
+        vec2 p1 = vec2(u * vFreq * 1.35 + vSeed * 7.3 - uWind * y * 0.50, y * 1.85 - t * 1.48);
+        float w1 = fbm2(p1);
+        vec2 p2 = vec2(u * vFreq * 2.65 + (w1 - 0.5) * 1.75 - vSeed * 4.1, y * 2.95 - t * 2.45 + (w1 - 0.5) * 1.05);
+        float w2 = fbm2(p2);
+        // Strong curling draft bends upper licks sideways while keeping base anchored to embers
+        float curl = (w1 - 0.5) * 0.78 * pow(y, 0.70) + (w2 - 0.5) * 0.38 * pow(y, 1.1);
+        float wx = u - curl;
+        // Organic teardrop-cupped base (no flat horizontal straight-edge bottom!) tapering into dancing forked tongues
+        float baseCup = smoothstep(0.0, 0.22, y - 0.08 * wx * wx);
+        float halfW = mix(0.76, 0.16, pow(y, 0.84));
+        float distX = abs(wx) / max(0.08, halfW);
+        // Uneven flame crest modulation creates varied tall/short tongues & airy dark eddies between flames
+        float crest = 0.68 + 0.42 * w1 + 0.24 * w2;
+        float heightEnv = clamp(1.0 - y / max(0.35, crest), 0.0, 1.0);
+        float baseEnv = max(0.0, 1.0 - distX * distX) * baseCup * pow(heightEnv, 0.78);
+        float turb = w1 * 0.50 + w2 * 0.50;
+        float guard = (1.0 - smoothstep(0.72, 0.98, abs(u))) * (1.0 - smoothstep(0.82, 0.99, y));
+        // Carve curling negative-space licks into upper flames so internal fire texture stays vivid & alive!
+        float carve = (turb - 0.46) * (0.58 + 0.72 * y) * smoothstep(0.04, 0.22, y);
+        float field = (baseEnv * 1.12 + carve * (1.0 - smoothstep(0.55, 1.15, distX))) * guard;
+        float fogAtt = 1.0;
+        #ifdef USE_FOG
+          float fogDepth = vFogDepth;
+          #ifdef FOG_EXP2
+            float fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogDepth * fogDepth );
+          #else
+            float fogFactor = smoothstep( fogNear, fogFar, fogDepth );
+          #endif
+          fogAtt = 1.0 - fogFactor * 0.35;
+        #endif
+        if (uAdd < 0.5) {
+          // Pass 1 (NormalBlending): rich velvety deep crimson -> blazing vermilion body (deep orange contrast even over white snow!)
+          float a = smoothstep(0.16, 0.46, field) * baseCup * 0.76 * fogAtt;
+          if (a < 0.015) discard;
+          float bT = clamp((field - 0.16) / 0.72, 0.0, 1.0);
+          vec3 bodyCol = mix(vec3(0.66, 0.075, 0.01), vec3(1.12, 0.30, 0.028), smoothstep(0.08, 0.85, bT));
+          gl_FragColor = vec4(bodyCol * (0.92 + 0.12 * vFlicker), a);
+        } else {
+          // Pass 2 (AdditiveBlending): luminous orange-amber tongues with tight molten-gold heart (never blows out to flat lemon yellow!)
+          float a = smoothstep(0.22, 0.58, field) * baseCup;
+          if (a < 0.015) discard;
+          float h = clamp((field - 0.22) / 0.72, 0.0, 1.0);
+          float heart = max(0.0, 1.0 - distX * 1.35) * (1.0 - smoothstep(0.10, 0.48, y)) * 0.34;
+          float temp = clamp(pow(h, 1.25) + heart, 0.0, 1.0);
+          vec3 cEdge = vec3(0.72, 0.11, 0.012);
+          vec3 cMid  = vec3(1.08, 0.36, 0.032);
+          vec3 cHot  = vec3(1.42, 0.88, 0.16);
+          vec3 col = mix(cEdge, cMid, smoothstep(0.06, 0.48, temp));
+          col = mix(col, cHot, smoothstep(0.56, 0.94, temp));
+          // Internal swirling streaks inside the blaze give tangible fiery motion even in still frames
+          float streak = 0.84 + 0.28 * w2;
+          float lum = a * 0.58 * streak * (0.90 + 0.16 * vFlicker) * fogAtt;
+          gl_FragColor = vec4(col * lum, lum);
+        }
+      }`,
+  });
+}
+
+function fireHaloMat() {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 } },
+    fog: true, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `
+      uniform float uTime;
+      attribute vec3 aBase;
+      attribute vec4 aDims;
+      varying vec2 vUv;
+      varying float vInt, vSeed;
+      #include <fog_pars_vertex>
+      void main() {
+        vUv = uv;
+        vInt = aDims.z;
+        vSeed = aDims.w;
+        float pulse = 0.90 + 0.10 * sin(uTime * 5.2 + aDims.w * 15.0) + 0.06 * sin(uTime * 11.7 + aDims.w * 7.0);
+        vec3 baseW = (modelMatrix * vec4(aBase, 1.0)).xyz;
+        vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+        vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        vec3 worldPos = baseW + camRight * (position.x * aDims.x * pulse) + camUp * (position.y * aDims.y * pulse);
+        vec4 mvPosition = viewMatrix * vec4(worldPos, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying float vInt, vSeed;
+      #include <fog_pars_fragment>
+      void main() {
+        vec2 q = vUv * 2.0 - 1.0;
+        float r = length(q);
+        if (r > 1.0) discard;
+        float glow = pow(1.0 - r, 2.35);
+        float sh = 0.92 + 0.08 * sin(uTime * 6.5 + vSeed * 19.0 + r * 4.0);
+        vec3 col = mix(vec3(0.95, 0.22, 0.03), vec3(1.25, 0.62, 0.12), pow(1.0 - r, 1.8));
+        float att = 1.0;
+        #ifdef USE_FOG
+          float fogDepth = vFogDepth;
+          #ifdef FOG_EXP2
+            float fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogDepth * fogDepth );
+          #else
+            float fogFactor = smoothstep( fogNear, fogFar, fogDepth );
+          #endif
+          att = 1.0 - fogFactor * 0.55;
+        #endif
+        gl_FragColor = vec4(col * glow * vInt * sh * att, glow * vInt * att);
+      }`,
+  });
+}
+
+function smokePlumeMat() {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 } },
+    fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    vertexShader: `
+      attribute vec4 aPosS;
+      attribute vec4 aCol;
+      attribute vec2 aSeed;
+      varying vec2 vUv;
+      varying vec4 vCol;
+      varying vec2 vSeed;
+      #include <fog_pars_vertex>
+      void main() {
+        vUv = uv;
+        vCol = aCol;
+        vSeed = aSeed;
+        float c = cos(aSeed.y), s = sin(aSeed.y);
+        vec2 rp = vec2(position.x * c - position.y * s, position.x * s + position.y * c);
+        vec3 baseW = (modelMatrix * vec4(aPosS.xyz, 1.0)).xyz;
+        vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+        vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        vec3 worldPos = baseW + camRight * (rp.x * aPosS.w) + camUp * (rp.y * aPosS.w * 0.86);
+        vec4 mvPosition = viewMatrix * vec4(worldPos, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec4 vCol;
+      varying vec2 vSeed;
+      #include <fog_pars_fragment>
+      ${NOISE_GLSL}
+      void main() {
+        vec2 q = vUv * 2.0 - 1.0;
+        float r = length(q);
+        if (r > 1.0) discard;
+        // Billowing multi-lobe cloud silhouette with gentle curl (zero square smoke cubes!)
+        float n = fbm2(q * 2.15 + vec2(vSeed.x * 11.7 + uTime * 0.14, vSeed.x * 5.3 - uTime * 0.28));
+        float puff = smoothstep(0.96, 0.22, r + (n - 0.5) * 0.64);
+        float a = smoothstep(0.06, 0.72, puff) * vCol.a;
+        if (a < 0.012) discard;
+        // Strong fire-lit warm ember underbelly near base of puff + dark billowing charcoal smoke drifting past the moon
+        float underLit = vCol.r * smoothstep(0.55, -0.58, q.y) * (0.68 + 0.32 * n);
+        float moonRim = smoothstep(-0.1, 0.80, q.y) * (1.0 - vCol.r * 0.75) * 0.07;
+        vec3 ashCol = vec3(0.055, 0.062, 0.088) + vec3(0.045, 0.048, 0.062) * n + moonRim;
+        vec3 bellyCol = vec3(0.92, 0.30, 0.065);
+        vec3 col = mix(ashCol, bellyCol, clamp(underLit, 0.0, 0.88));
+        gl_FragColor = vec4(col, a);
         #include <fog_fragment>
       }`,
   });
 }
 
 export class Blaze {
-  readonly g = new THREE.Group(); private tongues: THREE.InstancedMesh; private smoke: THREE.InstancedMesh; private sparks: Embers;
-  private T: Array<{ v: Vent; ox: number; oz: number; ph: number; sp: number; s: number; h: number }> = [];
-  private S: Array<{ x: number; y: number; z: number; age: number; life: number; s: number; vx: number }> = [];
-  private tc: THREE.InstancedBufferAttribute; private scol: THREE.InstancedBufferAttribute;
-  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = V3(); private sc = V3(); private c = new THREE.Color();
-  private hot = new THREE.Color(1.15, 0.72, 0.28); private mid = new THREE.Color(1.0, 0.34, 0.07); private tip = new THREE.Color(0.42, 0.06, 0.02);
+  readonly g = new THREE.Group();
+  private flameBody: THREE.Mesh;
+  private flameCore: THREE.Mesh;
+  private halos: THREE.Mesh;
+  private smoke: THREE.Mesh;
+  private sparks: Embers;
+  private bodyMat: THREE.ShaderMaterial;
+  private coreMat: THREE.ShaderMaterial;
+  private haloMat: THREE.ShaderMaterial;
+  private smokeMat: THREE.ShaderMaterial;
+  private S: Array<{ x: number; y: number; z: number; age: number; life: number; s: number; vx: number; seed: number; rot: number; spin: number }> = [];
+  private spos: THREE.InstancedBufferAttribute;
+  private scol: THREE.InstancedBufferAttribute;
+  private sseed: THREE.InstancedBufferAttribute;
   constructor(vents: Vent[], private wind: number, private smokeAt: P3[], sparkBox: Box4, sparks = 170) {
-    for (const v of vents) for (let i = 0; i < v.n; i++) this.T.push({ v, ox: R(-0.5, 0.5) * v.w, oz: R(-0.5, 0.5) * v.d, ph: R(0, 1), sp: R(0.9, 1.5), s: R(0.7, 1.1), h: R(0.6, 1) });
-    this.tongues = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), blockMat(true), this.T.length);
-    this.tc = new THREE.InstancedBufferAttribute(new Float32Array(this.T.length * 4), 4); this.tc.setUsage(THREE.DynamicDrawUsage); this.tongues.geometry.setAttribute('aCol', this.tc);
-    this.tongues.frustumCulled = false; this.tongues.renderOrder = 3; this.g.add(this.tongues);
-    const n = smokeAt.length * 14;
-    for (let i = 0; i < n; i++) { const [x, y, z] = smokeAt[i % smokeAt.length]; this.S.push({ x, y, z, age: R(0, 9), life: R(8, 10), s: R(0.7, 1.2), vx: R(0.8, 1.2) }); }
-    this.smoke = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), blockMat(false), n);
-    this.scol = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.scol.setUsage(THREE.DynamicDrawUsage); this.smoke.geometry.setAttribute('aCol', this.scol);
-    this.smoke.frustumCulled = false; this.smoke.renderOrder = 4; this.g.add(this.smoke);
-    this.sparks = new Embers(sparks, sparkBox, { at: vents.map(v => [v.x, v.y + v.h * 0.4, v.z, v.w, v.d] as [number, number, number, number, number]), wind });
+    // 1. GPU-animated dual-pass billowing fire curtains (broad overlapping sheets that fuse seamlessly — ZERO spiky picket-fence look, ZERO dark cutout seams!)
+    const buildFlameGeo = (isCore: boolean) => {
+      const plumes: Array<{ x: number; y: number; z: number; w: number; h: number; sp: number; freq: number; seed: number; lean: number }> = [];
+      for (const v of vents) {
+        const count = Math.max(isCore ? 4 : 3, Math.round(v.n * (isCore ? 0.34 : 0.24)));
+        for (let i = 0; i < count; i++) {
+          const u = count > 1 ? (i / (count - 1) - 0.5) : 0;
+          const ox = u * v.w * 0.78 + R(-0.18, 0.18) * v.w;
+          const oz = R(-0.42, 0.42) * v.d;
+          const edgeK = 1 - 0.28 * Math.abs(u * 2);
+          // Broad aspect ratio (w ~ 0.65..1.15 × h) so domain-warped FBM carves lush, fat, rolling fire billows instead of narrow spikes!
+          const sheetH = v.h * R(isCore ? 0.72 : 0.80, isCore ? 1.18 : 1.24) * (0.78 + 0.22 * edgeK);
+          const sheetW = Math.max(0.75, Math.min(2.65, Math.max(v.w * 0.82, sheetH * R(0.68, 1.05)))) * (isCore ? 0.90 : 1.08);
+          plumes.push({
+            x: v.x + ox, y: v.y - 0.10 + R(-0.04, 0.08), z: v.z + oz,
+            w: sheetW, h: sheetH,
+            sp: R(isCore ? 0.95 : 0.72, isCore ? 1.45 : 1.08),
+            freq: R(1.75, 2.65),
+            seed: R(0, 100), lean: R(-0.35, 0.55),
+          });
+        }
+      }
+      const fQuad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+      const fGeo = new THREE.InstancedBufferGeometry();
+      fGeo.index = fQuad.index;
+      fGeo.setAttribute('position', fQuad.attributes.position);
+      fGeo.setAttribute('uv', fQuad.attributes.uv);
+      const fBase = new Float32Array(plumes.length * 3);
+      const fDims = new Float32Array(plumes.length * 4);
+      const fSeed = new Float32Array(plumes.length * 2);
+      plumes.forEach((p, i) => {
+        fBase.set([p.x, p.y, p.z], i * 3);
+        fDims.set([p.w, p.h, p.sp, p.freq], i * 4);
+        fSeed.set([p.seed, p.lean], i * 2);
+      });
+      fGeo.setAttribute('aBase', new THREE.InstancedBufferAttribute(fBase, 3));
+      fGeo.setAttribute('aDims', new THREE.InstancedBufferAttribute(fDims, 4));
+      fGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(fSeed, 2));
+      fGeo.instanceCount = plumes.length;
+      return fGeo;
+    };
+    this.bodyMat = flamePlumeMat(false);
+    this.bodyMat.uniforms.uWind.value = wind;
+    this.flameBody = new THREE.Mesh(buildFlameGeo(false), this.bodyMat);
+    this.flameBody.frustumCulled = false;
+    this.flameBody.renderOrder = 4;
+    this.g.add(this.flameBody);
+
+    this.coreMat = flamePlumeMat(true);
+    this.coreMat.uniforms.uWind.value = wind;
+    this.flameCore = new THREE.Mesh(buildFlameGeo(true), this.coreMat);
+    this.flameCore.frustumCulled = false;
+    this.flameCore.renderOrder = 5;
+    this.g.add(this.flameCore);
+
+    // 2. Soft additive scorching heat halos anchored at each fire vent (1 single draw call!)
+    const hQuad = new THREE.PlaneGeometry(1, 1);
+    const hGeo = new THREE.InstancedBufferGeometry();
+    hGeo.index = hQuad.index;
+    hGeo.setAttribute('position', hQuad.attributes.position);
+    hGeo.setAttribute('uv', hQuad.attributes.uv);
+    const hBase = new Float32Array(vents.length * 3);
+    const hDims = new Float32Array(vents.length * 4);
+    vents.forEach((v, i) => {
+      const span = Math.max(1.8, (v.w + v.h) * 1.25);
+      hBase.set([v.x + wind * v.h * 0.14, v.y + v.h * 0.34, v.z], i * 3);
+      hDims.set([span, span * 0.90, Math.min(0.32, 0.18 + v.h * 0.05), R(0, 100)], i * 4);
+    });
+    hGeo.setAttribute('aBase', new THREE.InstancedBufferAttribute(hBase, 3));
+    hGeo.setAttribute('aDims', new THREE.InstancedBufferAttribute(hDims, 4));
+    hGeo.instanceCount = vents.length;
+    this.haloMat = fireHaloMat();
+    this.halos = new THREE.Mesh(hGeo, this.haloMat);
+    this.halos.frustumCulled = false;
+    this.halos.renderOrder = 3;
+    this.g.add(this.halos);
+
+    // 3. Organic fire-underlit billowing smoke puffs (replaces translucent grey cubes! 1 draw call)
+    const n = smokeAt.length * 16;
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = smokeAt[i % smokeAt.length];
+      this.S.push({ x: x + R(-0.5, 0.5), y, z: z + R(-0.4, 0.4), age: R(0, 9), life: R(7.5, 10.5), s: R(1.35, 2.2), vx: R(0.8, 1.25), seed: R(0, 100), rot: R(0, 6.28), spin: R(-0.22, 0.22) });
+    }
+    const sQuad = new THREE.PlaneGeometry(1, 1);
+    const sGeo = new THREE.InstancedBufferGeometry();
+    sGeo.index = sQuad.index;
+    sGeo.setAttribute('position', sQuad.attributes.position);
+    sGeo.setAttribute('uv', sQuad.attributes.uv);
+    this.spos = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.spos.setUsage(THREE.DynamicDrawUsage);
+    this.scol = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.scol.setUsage(THREE.DynamicDrawUsage);
+    this.sseed = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); this.sseed.setUsage(THREE.DynamicDrawUsage);
+    sGeo.setAttribute('aPosS', this.spos);
+    sGeo.setAttribute('aCol', this.scol);
+    sGeo.setAttribute('aSeed', this.sseed);
+    sGeo.instanceCount = n;
+    this.smokeMat = smokePlumeMat();
+    this.smoke = new THREE.Mesh(sGeo, this.smokeMat);
+    this.smoke.frustumCulled = false;
+    this.smoke.renderOrder = 2;
+    this.g.add(this.smoke);
+
+    // 4. Swirling incandescent sparks & cinders (1 draw call)
+    this.sparks = new Embers(sparks, sparkBox, { at: vents.map(v => [v.x, v.y + v.h * 0.35, v.z, v.w, v.d] as [number, number, number, number, number]), wind });
     this.g.add(this.sparks.pts);
   }
   level(t: number) { return 1 + 0.1 * Math.sin(t * 1.7) * Math.sin(t * 0.63 + 1) + 0.06 * Math.sin(t * 4.1 + 2) + 0.03 * Math.sin(t * 9.3); }
   update(dt: number, t: number) {
-    const w = this.wind, drift = 0.25 + 0.5 * w;
-    this.T.forEach((f, i) => {
-      const v = f.v, k = (t * f.sp * 0.8 + f.ph) % 1, gust = 0.8 + 0.2 * Math.sin(t * 2.3 + f.ph * 6);
-      const life = 1 - k, wid = (0.1 + 0.16 * f.s) * Math.min(1, 0.4 + v.w * 0.5) * (0.25 + 0.75 * life), hgt = wid * (1.6 + 1.2 * f.h) * (0.6 + 0.4 * gust);
-      this.p.set(v.x + f.ox * (1 - 0.5 * k) + k * k * v.h * drift + 0.04 * Math.sin(t * 6 + f.ph * 9), v.y + k * v.h * f.h * gust, v.z + f.oz * (1 - 0.5 * k));
-      this.q.identity(); this.sc.set(wid, hgt, wid * 0.85); this.m.compose(this.p, this.q, this.sc); this.tongues.setMatrixAt(i, this.m);
-      if (k < 0.25) this.c.copy(this.hot).lerp(this.mid, k / 0.25); else this.c.copy(this.mid).lerp(this.tip, Math.min(1, (k - 0.25) / 0.6));
-      this.tc.setXYZW(i, this.c.r, this.c.g, this.c.b, 1);
-    });
-    this.tongues.instanceMatrix.needsUpdate = true; this.tc.needsUpdate = true;
+    this.bodyMat.uniforms.uTime.value = t;
+    this.coreMat.uniforms.uTime.value = t;
+    this.haloMat.uniforms.uTime.value = t;
+    this.smokeMat.uniforms.uTime.value = t;
+    const w = this.wind;
     this.S.forEach((s, i) => {
-      s.age += dt; if (s.age > s.life) { const [x, y, z] = this.smokeAt[i % this.smokeAt.length]; Object.assign(s, { x: x + R(-0.6, 0.6), y, z: z + R(-0.4, 0.4), age: 0, life: R(8, 10), s: R(0.7, 1.2), vx: R(0.8, 1.2) }); }
-      const k = s.age / s.life, rise = s.age * (0.9 - 0.3 * k);
-      this.p.set(s.x + s.age * s.age * 0.05 * (0.6 + w) * s.vx + s.age * 0.25, s.y + rise, s.z - s.age * 0.12);
-      const size = s.s * (0.4 + 1.9 * k); this.q.identity(); this.sc.set(size, size * 0.75, size);
-      this.m.compose(this.p, this.q, this.sc); this.smoke.setMatrixAt(i, this.m);
-      const a = Math.min(1, k * 6) * (1 - k) * 0.42, lit = Math.max(0, 1 - k * 3);
-      this.scol.setXYZW(i, 0.15 + 0.3 * lit, 0.15 + 0.1 * lit, 0.18 - 0.06 * lit, a);
+      s.age += dt;
+      if (s.age > s.life) {
+        const [x, y, z] = this.smokeAt[i % this.smokeAt.length];
+        Object.assign(s, { x: x + R(-0.6, 0.6), y, z: z + R(-0.4, 0.4), age: 0, life: R(7.5, 10.5), s: R(1.35, 2.2), vx: R(0.8, 1.25), rot: R(0, 6.28), spin: R(-0.22, 0.22) });
+      }
+      const k = s.age / s.life, rise = s.age * (0.95 - 0.30 * k);
+      const px = s.x + s.age * s.age * 0.055 * (0.6 + w) * s.vx + s.age * 0.28;
+      const py = s.y + rise;
+      const pz = s.z - s.age * 0.14;
+      const size = s.s * (0.58 + 2.25 * k);
+      this.spos.setXYZW(i, px, py, pz, size);
+      const a = Math.min(1, k * 4.8) * Math.pow(1 - k, 1.05) * 0.54;
+      const lit = Math.max(0, 1 - k * 2.1);
+      this.scol.setXYZW(i, lit, 0, 0, a);
+      this.sseed.setXY(i, s.seed, s.rot + s.age * s.spin);
     });
-    this.smoke.instanceMatrix.needsUpdate = true; this.scol.needsUpdate = true;
+    this.spos.needsUpdate = true;
+    this.scol.needsUpdate = true;
+    this.sseed.needsUpdate = true;
     this.sparks.update(dt, t);
   }
-  dispose() { this.g.parent?.remove(this.g); for (const im of [this.tongues, this.smoke]) { im.geometry.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); } this.sparks.dispose(); }
+  dispose() {
+    this.g.parent?.remove(this.g);
+    for (const m of [this.flameBody, this.flameCore, this.halos, this.smoke]) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    this.sparks.dispose();
+  }
 }
 
 interface RibbonStrip {

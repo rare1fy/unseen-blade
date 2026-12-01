@@ -122,6 +122,11 @@ void main(){
     }
   }
 #ifdef PIXEL
+  // Never paint background geometry's dark depth-edge ink outline on top of transparent glowing flames/HDR emissives
+  float hdrPeak = max(c0.r, max(c0.g, c0.b));
+  float warmFire = smoothstep(0.32, 0.72, c0.r - c0.b) * smoothstep(0.35, 0.72, c0.r);
+  float noInk = max(smoothstep(0.95, 1.45, hdrPeak), warmFire);
+  ink *= (1.0 - noInk * 0.96);
   vec3 inkFinal = uInkCol * 0.25;
   if (uCraft < 0.5 && uPxPolish > 0.5 && ink > 0.001) {
     // Eastward / Celeste style tinted deep-ink pixel outline: harmonizes with each surface's hue instead of harsh dead black
@@ -158,8 +163,8 @@ void main(){
     float grain = (hash(floor(gp * 0.5) + floor(uTime * 14.0) * 1.37) - 0.5) * 0.034;
     memBase += grain * (0.45 + 0.55 * mc);
     float warmDiff = col.r - max(col.g, col.b);
-    // Blazing fire orange/gold: strong R over B AND bright luminous yellow-orange core (never dim warm snow bounce)
-    float fireMask = smoothstep(0.22, 0.48, col.r - col.b) * smoothstep(0.38, 0.76, col.r) * smoothstep(0.14, 0.40, col.g);
+    // Blazing fire orange/gold: strong R over B AND luminous warm ember-to-gold ramp (never dim warm snow bounce)
+    float fireMask = smoothstep(0.28, 0.52, col.r - col.b) * smoothstep(0.36, 0.74, col.r) * smoothstep(0.09, 0.30, col.g);
     // Somber crimson blood & red hair cord: distinctly high red saturation with LOW green/blue (never washes pale snow pink!)
     float bloodMask = smoothstep(0.16, 0.30, warmDiff) * smoothstep(0.14, 0.36, col.r) * (1.0 - smoothstep(0.18, 0.30, col.g));
     vec3 fireCol = col * vec3(1.16, 0.98, 0.76);
