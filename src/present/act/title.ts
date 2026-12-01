@@ -388,7 +388,7 @@ class Embers {
     this.n = n; this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 3); this.sz = new Float32Array(n); this.life = new Float32Array(n); this.age = new Float32Array(n); this.ph = new Float32Array(n);
     const g = new THREE.BufferGeometry(); this.pos = new THREE.BufferAttribute(this.p, 3); this.pos.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.pos);
     this.col = new THREE.BufferAttribute(this.c, 3); this.col.setUsage(THREE.DynamicDrawUsage); g.setAttribute('color', this.col);
-    for (let i = 0; i < n; i++) { this.sz[i] = R(0.055, 0.135); this.spawn(i); this.age[i] = R(0, this.life[i]); }
+    for (let i = 0; i < n; i++) { this.sz[i] = R(0.045, 0.095); this.spawn(i); this.age[i] = R(0, this.life[i]); }
     g.setAttribute('aSize', new THREE.BufferAttribute(this.sz, 1));
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...THREE.UniformsLib.fog, uArtH: PXU.uArtH },
@@ -396,18 +396,18 @@ class Embers {
       vertexShader: `uniform float uArtH; attribute vec3 color; attribute float aSize; varying vec3 vC;
         #include <fog_pars_vertex>
         void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition; vC = color;
-          gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uArtH * 0.52 / max(0.1, -mvPosition.z), 1.4, 5.2);
+          // Crisp integer pixel-art sparks (1px..3px square embers matching the voxel world!)
+          gl_PointSize = floor(clamp(aSize * projectionMatrix[1][1] * uArtH * 0.48 / max(0.1, -mvPosition.z), 1.5, 3.6));
           #include <fog_vertex>
         }`,
       fragmentShader: `varying vec3 vC;
         #include <fog_pars_fragment>
         void main(){
-          vec2 q = gl_PointCoord * 2.0 - 1.0;
-          float d = length(q);
-          if (d > 1.0) discard;
-          float halo = pow(1.0 - d, 1.85);
-          float core = smoothstep(0.58, 0.08, d);
-          vec3 rgb = vC * (0.65 * halo + 0.85 * core);
+          vec2 q = abs(gl_PointCoord * 2.0 - 1.0);
+          float m = max(q.x, q.y);
+          float core = step(m, 0.72);
+          float rim = step(m, 1.0) * 0.45;
+          vec3 rgb = vC * max(core, rim);
           #ifdef USE_FOG
             float fogDepth = vFogDepth;
             #ifdef FOG_EXP2
@@ -415,9 +415,9 @@ class Embers {
             #else
               float fogFactor = smoothstep( fogNear, fogFar, fogDepth );
             #endif
-            rgb *= (1.0 - fogFactor * 0.55);
+            rgb *= (1.0 - fogFactor * 0.50);
           #endif
-          gl_FragColor = vec4(rgb, halo);
+          gl_FragColor = vec4(rgb, max(core, rim));
         }`,
     });
     this.pts = new THREE.Points(g, mat); this.pts.frustumCulled = false; this.pts.renderOrder = 7;
@@ -442,8 +442,8 @@ class Embers {
       }
       const fl = (0.66 + 0.34 * Math.sin(t * 11 + ph * 7)) * Math.min(1, k * 7) * (1 - k) * (1 - k * 0.55);
       const hot = (1 - k) * (1 - k);
-      C[i3] = (2.15 + 0.45 * hot) * fl;
-      C[i3 + 1] = (0.72 + 0.82 * hot) * fl;
+      C[i3] = (2.10 + 0.40 * hot) * fl;
+      C[i3 + 1] = (0.72 + 0.80 * hot) * fl;
       C[i3 + 2] = (0.12 + 0.28 * hot) * fl;
     }
     this.pos.needsUpdate = true; this.col.needsUpdate = true;
@@ -469,75 +469,118 @@ float vnoise(vec2 p) {
 float fbm2(vec2 p) {
   return 0.64 * vnoise(p) + 0.36 * vnoise(p * 2.11 + vec2(13.7, 7.9));
 }
+float bayer4(vec2 p) {
+  vec2 c = mod(floor(p), 4.0);
+  float x = c.x, y = c.y;
+  float r0 = x < 0.5 ? 0.0 : x < 1.5 ? 8.0 : x < 2.5 ? 2.0 : 10.0;
+  float r1 = x < 0.5 ? 12.0 : x < 1.5 ? 4.0 : x < 2.5 ? 14.0 : 6.0;
+  float r2 = x < 0.5 ? 3.0 : x < 1.5 ? 11.0 : x < 2.5 ? 1.0 : 9.0;
+  float r3 = x < 0.5 ? 15.0 : x < 1.5 ? 7.0 : x < 2.5 ? 13.0 : 5.0;
+  float v = y < 0.5 ? r0 : y < 1.5 ? r1 : y < 2.5 ? r2 : r3;
+  return (v + 0.5) / 16.0;
+}
 `;
 
-function flamePlumeMat(additive: boolean) {
+// HD-2D Pixel-Art Fire Shader (Octopath / Eastward / Metal Slug aesthetic):
+// Fine world-scale pixel grid (~5.5cm pixels matching the voxel buildings!), 12fps stepped animation cadence,
+// 100% hard-edged opaque pixel silhouettes with 4 discrete hand-picked fire bands + detached upper 1-pixel embers,
+// split into 2 depth-ordered temperature passes (Pass 0: Crimson+Orange outer flames; Pass 1: Amber+White-Gold inner heart)
+// so overlapping flames fuse seamlessly into one unified hand-pixelled inferno without seam lines or blurry gradients!
+function flamePlumeMat(corePass: boolean) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uWind: { value: 0.55 }, uAdd: { value: additive ? 1 : 0 } },
+    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uWind: { value: 0.55 }, uPass: { value: corePass ? 1 : 0 } },
     fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
-    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     vertexShader: `
       uniform float uTime, uWind;
       attribute vec3 aBase;
       attribute vec4 aDims;
       attribute vec2 aSeed;
-      varying vec2 vUv;
-      varying float vSeed, vSpeed, vFreq, vFlicker;
+      varying vec2 vUv, vGrid;
+      varying float vSeed, vSpeed, vFreq, vLean;
       #include <fog_pars_vertex>
       void main() {
         vUv = uv;
         vSeed = aSeed.x;
         vSpeed = aDims.z;
         vFreq = aDims.w;
-        float t = uTime * aDims.z + aSeed.x * 19.3;
-        float pulse = 0.90 + 0.11 * sin(t * 3.4) + 0.06 * sin(t * 7.6 + aSeed.x * 9.7);
-        vFlicker = pulse;
-        float w = aDims.x * (0.95 + 0.08 * sin(t * 4.7 + 1.4));
+        // Stepped 12fps pixel-sprite pulse so flame silhouettes breathe at crisp retro animation cadence
+        float qt = floor(uTime * 12.0) / 12.0;
+        float t = qt * aDims.z + aSeed.x * 19.3;
+        float pulse = 0.92 + 0.09 * sin(t * 3.4) + 0.05 * sin(t * 7.6 + aSeed.x * 9.7);
+        float w = aDims.x * (0.96 + 0.06 * sin(t * 4.5 + 1.4));
         float h = aDims.y * pulse;
+        // World-space art-pixel density (~5.5cm per pixel, matching the 7cm Han voxel grid — crisp upright pixel art!)
+        vGrid = clamp(floor(vec2(w, h) * 18.0 + 0.5), vec2(12.0, 14.0), vec2(44.0, 56.0));
         vec3 baseW = (modelMatrix * vec4(aBase, 1.0)).xyz;
+        float gust = uWind * (0.80 + 0.25 * sin(qt * 1.4 + baseW.x * 0.22 + baseW.z * 0.17));
+        vLean = gust * 0.44 + aSeed.y * 0.16;
+        // Strictly upright axis-aligned billboard (ZERO vertex shear so every pixel stays a crisp horizontal/vertical square!)
         vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
         vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         vec3 upAxis = normalize(mix(vec3(0.0, 1.0, 0.0), camUp, 0.34));
-        float y2 = uv.y * uv.y;
-        float gust = uWind * (0.80 + 0.26 * sin(uTime * 1.4 + baseW.x * 0.22 + baseW.z * 0.17));
-        vec3 windOff = vec3((gust * 0.38 + aSeed.y * 0.14) * h * y2, 0.0, aSeed.y * 0.08 * h * y2);
-        vec3 worldPos = baseW + camRight * (position.x * w) + upAxis * (position.y * h) + windOff;
+        vec3 worldPos = baseW + camRight * (position.x * w * 1.12) + upAxis * (position.y * h);
         vec4 mvPosition = viewMatrix * vec4(worldPos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform float uTime, uWind, uAdd;
-      varying vec2 vUv;
-      varying float vSeed, vSpeed, vFreq, vFlicker;
+      uniform float uTime, uWind, uPass;
+      varying vec2 vUv, vGrid;
+      varying float vSeed, vSpeed, vFreq, vLean;
       #include <fog_pars_fragment>
       ${NOISE_GLSL}
       void main() {
-        float u = vUv.x * 2.0 - 1.0;
-        float y = vUv.y;
-        float t = uTime * vSpeed + vSeed * 23.1;
-        // Multi-scale domain-warped billowing fire: carves deeply separated curling tongues & organic fiery eddies!
-        vec2 p1 = vec2(u * vFreq * 1.35 + vSeed * 7.3 - uWind * y * 0.50, y * 1.85 - t * 1.48);
+        // Snap UV to discrete upright art-pixel coordinates (true horizontal/vertical pixel-art stepped edges!)
+        vec2 cell = floor(vUv * vGrid);
+        vec2 pUv = (cell + 0.5) / vGrid;
+        float u = pUv.x * 2.0 - 1.0;
+        float y = pUv.y;
+        // 12fps stepped pixel-art frame timing
+        float qt = floor(uTime * 12.0) / 12.0;
+        float t = qt * vSpeed + vSeed * 23.1;
+        // Domain-warped organic licking flame silhouette + wind lean evaluated INSIDE the pixel grid!
+        float windBend = vLean * y * y;
+        float uw = u - windBend;
+        vec2 p1 = vec2(uw * vFreq * 1.35 + vSeed * 7.3, y * 1.85 - t * 1.55);
         float w1 = fbm2(p1);
-        vec2 p2 = vec2(u * vFreq * 2.65 + (w1 - 0.5) * 1.75 - vSeed * 4.1, y * 2.95 - t * 2.45 + (w1 - 0.5) * 1.05);
+        vec2 p2 = vec2(uw * vFreq * 2.75 + (w1 - 0.5) * 1.70 - vSeed * 4.1, y * 3.05 - t * 2.65 + (w1 - 0.5) * 1.0);
         float w2 = fbm2(p2);
-        // Strong curling draft bends upper licks sideways while keeping base anchored to embers
-        float curl = (w1 - 0.5) * 0.78 * pow(y, 0.70) + (w2 - 0.5) * 0.38 * pow(y, 1.1);
-        float wx = u - curl;
-        // Organic teardrop-cupped base (no flat horizontal straight-edge bottom!) tapering into dancing forked tongues
-        float baseCup = smoothstep(0.0, 0.22, y - 0.08 * wx * wx);
-        float halfW = mix(0.76, 0.16, pow(y, 0.84));
+        float curl = (w1 - 0.5) * 0.72 * pow(y, 0.68) + (w2 - 0.5) * 0.34 * pow(y, 1.08);
+        float wx = uw - curl;
+        // Cupped organic pixel base -> dancing forked pixel tongues
+        float baseCup = smoothstep(0.0, 0.20, y - 0.08 * wx * wx);
+        float halfW = mix(0.72, 0.14, pow(y, 0.84));
         float distX = abs(wx) / max(0.08, halfW);
-        // Uneven flame crest modulation creates varied tall/short tongues & airy dark eddies between flames
-        float crest = 0.68 + 0.42 * w1 + 0.24 * w2;
-        float heightEnv = clamp(1.0 - y / max(0.35, crest), 0.0, 1.0);
-        float baseEnv = max(0.0, 1.0 - distX * distX) * baseCup * pow(heightEnv, 0.78);
+        float crest = 0.66 + 0.44 * w1 + 0.26 * w2;
+        float heightEnv = clamp(1.0 - y / max(0.32, crest), 0.0, 1.0);
+        float baseEnv = max(0.0, 1.0 - distX * distX) * baseCup * pow(heightEnv, 0.76);
         float turb = w1 * 0.50 + w2 * 0.50;
-        float guard = (1.0 - smoothstep(0.72, 0.98, abs(u))) * (1.0 - smoothstep(0.82, 0.99, y));
-        // Carve curling negative-space licks into upper flames so internal fire texture stays vivid & alive!
-        float carve = (turb - 0.46) * (0.58 + 0.72 * y) * smoothstep(0.04, 0.22, y);
+        float guard = (1.0 - smoothstep(0.80, 0.97, abs(u))) * (1.0 - smoothstep(0.84, 0.98, y));
+        float carve = (turb - 0.45) * (0.60 + 0.76 * y) * smoothstep(0.03, 0.20, y);
         float field = (baseEnv * 1.12 + carve * (1.0 - smoothstep(0.55, 1.15, distX))) * guard;
-        float fogAtt = 1.0;
+        // Signature pixel-art detail: tiny detached 1-pixel dancing flame flecks snapping off above the crest!
+        float fleckNoise = hash21(cell + floor(vec2(vSeed * 19.0, -qt * 10.0 * vSpeed)));
+        float fleckZone = step(0.45, y) * step(y, 0.94) * step(distX, 1.15) * step(0.08, field) * step(field, 0.27);
+        float isFleck = fleckZone * step(0.84, fleckNoise);
+        // Tight molten core heat near the bottom center
+        float heart = max(0.0, 1.0 - distX * 1.28) * (1.0 - smoothstep(0.06, 0.48, y)) * 0.30;
+        float temp = field + heart;
+        // 4 strictly discrete, high-contrast hand-crafted pixel-art fire colors (balanced deep crimson + roaring orange + solar gold + white-gold core)
+        vec3 colRed    = vec3(0.86, 0.13, 0.03);
+        vec3 colOrange = vec3(1.26, 0.38, 0.04);
+        vec3 colGold   = vec3(1.56, 0.86, 0.14);
+        vec3 colWhite  = vec3(1.88, 1.48, 0.46);
+        vec3 col;
+        if (uPass < 0.5) {
+          // Pass 0 (back): all outer Crimson + Blaze Orange pixels (plus detached red/orange tip flecks)
+          if (field < 0.26 && isFleck < 0.5) discard;
+          col = (field >= 0.47) ? colOrange : colRed;
+          if (isFleck > 0.5) col = (fleckNoise > 0.93) ? colOrange : colRed;
+        } else {
+          // Pass 1 (front): all unified inner Solar Gold + White-Gold heart pixels (merges overlapping plumes cleanly!)
+          if (temp < 0.68) discard;
+          col = (temp >= 0.98) ? colWhite : colGold;
+        }
         #ifdef USE_FOG
           float fogDepth = vFogDepth;
           #ifdef FOG_EXP2
@@ -545,32 +588,9 @@ function flamePlumeMat(additive: boolean) {
           #else
             float fogFactor = smoothstep( fogNear, fogFar, fogDepth );
           #endif
-          fogAtt = 1.0 - fogFactor * 0.35;
+          col = mix( col, fogColor, fogFactor * 0.28 );
         #endif
-        if (uAdd < 0.5) {
-          // Pass 1 (NormalBlending): rich velvety deep crimson -> blazing vermilion body (deep orange contrast even over white snow!)
-          float a = smoothstep(0.16, 0.46, field) * baseCup * 0.76 * fogAtt;
-          if (a < 0.015) discard;
-          float bT = clamp((field - 0.16) / 0.72, 0.0, 1.0);
-          vec3 bodyCol = mix(vec3(0.66, 0.075, 0.01), vec3(1.12, 0.30, 0.028), smoothstep(0.08, 0.85, bT));
-          gl_FragColor = vec4(bodyCol * (0.92 + 0.12 * vFlicker), a);
-        } else {
-          // Pass 2 (AdditiveBlending): luminous orange-amber tongues with tight molten-gold heart (never blows out to flat lemon yellow!)
-          float a = smoothstep(0.22, 0.58, field) * baseCup;
-          if (a < 0.015) discard;
-          float h = clamp((field - 0.22) / 0.72, 0.0, 1.0);
-          float heart = max(0.0, 1.0 - distX * 1.35) * (1.0 - smoothstep(0.10, 0.48, y)) * 0.34;
-          float temp = clamp(pow(h, 1.25) + heart, 0.0, 1.0);
-          vec3 cEdge = vec3(0.72, 0.11, 0.012);
-          vec3 cMid  = vec3(1.08, 0.36, 0.032);
-          vec3 cHot  = vec3(1.42, 0.88, 0.16);
-          vec3 col = mix(cEdge, cMid, smoothstep(0.06, 0.48, temp));
-          col = mix(col, cHot, smoothstep(0.56, 0.94, temp));
-          // Internal swirling streaks inside the blaze give tangible fiery motion even in still frames
-          float streak = 0.84 + 0.28 * w2;
-          float lum = a * 0.58 * streak * (0.90 + 0.16 * vFlicker) * fogAtt;
-          gl_FragColor = vec4(col * lum, lum);
-        }
+        gl_FragColor = vec4(col, 1.0);
       }`,
   });
 }
@@ -590,7 +610,8 @@ function fireHaloMat() {
         vUv = uv;
         vInt = aDims.z;
         vSeed = aDims.w;
-        float pulse = 0.90 + 0.10 * sin(uTime * 5.2 + aDims.w * 15.0) + 0.06 * sin(uTime * 11.7 + aDims.w * 7.0);
+        float qt = floor(uTime * 12.0) / 12.0;
+        float pulse = 0.92 + 0.08 * sin(qt * 5.2 + aDims.w * 15.0) + 0.05 * sin(qt * 11.7 + aDims.w * 7.0);
         vec3 baseW = (modelMatrix * vec4(aBase, 1.0)).xyz;
         vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
         vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -605,12 +626,16 @@ function fireHaloMat() {
       varying float vInt, vSeed;
       #include <fog_pars_fragment>
       void main() {
-        vec2 q = vUv * 2.0 - 1.0;
+        // Subtle HD-2D stepped concentric pixel-light aura (matches particles.ts pixel-glow style!)
+        vec2 pUv = (floor(vUv * 24.0) + 0.5) / 24.0;
+        vec2 q = pUv * 2.0 - 1.0;
         float r = length(q);
         if (r > 1.0) discard;
-        float glow = pow(1.0 - r, 2.35);
-        float sh = 0.92 + 0.08 * sin(uTime * 6.5 + vSeed * 19.0 + r * 4.0);
-        vec3 col = mix(vec3(0.95, 0.22, 0.03), vec3(1.25, 0.62, 0.12), pow(1.0 - r, 1.8));
+        float g0 = pow(1.0 - r, 2.2);
+        // Quantized glow steps (gentle outer rim + crisp stepped warm halo, zero blurry Photoshop smudge)
+        float glow = floor(g0 * 4.0 + 0.35) / 4.0;
+        if (glow < 0.02) discard;
+        vec3 col = mix(vec3(0.95, 0.24, 0.03), vec3(1.22, 0.60, 0.10), step(0.48, glow));
         float att = 1.0;
         #ifdef USE_FOG
           float fogDepth = vFogDepth;
@@ -621,7 +646,7 @@ function fireHaloMat() {
           #endif
           att = 1.0 - fogFactor * 0.55;
         #endif
-        gl_FragColor = vec4(col * glow * vInt * sh * att, glow * vInt * att);
+        gl_FragColor = vec4(col * glow * vInt * att, glow * vInt * att);
       }`,
   });
 }
@@ -642,12 +667,11 @@ function smokePlumeMat() {
         vUv = uv;
         vCol = aCol;
         vSeed = aSeed;
-        float c = cos(aSeed.y), s = sin(aSeed.y);
-        vec2 rp = vec2(position.x * c - position.y * s, position.x * s + position.y * c);
+        // Keep smoke quad strictly upright (ZERO tilted/rotated pixel artifacts! Cloud swirl rotates inside the quantized pixel grid!)
         vec3 baseW = (modelMatrix * vec4(aPosS.xyz, 1.0)).xyz;
         vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
         vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-        vec3 worldPos = baseW + camRight * (rp.x * aPosS.w) + camUp * (rp.y * aPosS.w * 0.86);
+        vec3 worldPos = baseW + camRight * (position.x * aPosS.w) + camUp * (position.y * aPosS.w * 0.86);
         vec4 mvPosition = viewMatrix * vec4(worldPos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -660,21 +684,30 @@ function smokePlumeMat() {
       #include <fog_pars_fragment>
       ${NOISE_GLSL}
       void main() {
-        vec2 q = vUv * 2.0 - 1.0;
+        // Crisp 18x18 upright pixel-art billowing smoke puff (solid clustered cloud core + subtle Bayer dithering only on outer wisps!)
+        vec2 cell = floor(vUv * 18.0);
+        vec2 pUv = (cell + 0.5) / 18.0;
+        vec2 q = pUv * 2.0 - 1.0;
         float r = length(q);
-        if (r > 1.0) discard;
-        // Billowing multi-lobe cloud silhouette with gentle curl (zero square smoke cubes!)
-        float n = fbm2(q * 2.15 + vec2(vSeed.x * 11.7 + uTime * 0.14, vSeed.x * 5.3 - uTime * 0.28));
-        float puff = smoothstep(0.96, 0.22, r + (n - 0.5) * 0.64);
-        float a = smoothstep(0.06, 0.72, puff) * vCol.a;
-        if (a < 0.012) discard;
-        // Strong fire-lit warm ember underbelly near base of puff + dark billowing charcoal smoke drifting past the moon
-        float underLit = vCol.r * smoothstep(0.55, -0.58, q.y) * (0.68 + 0.32 * n);
-        float moonRim = smoothstep(-0.1, 0.80, q.y) * (1.0 - vCol.r * 0.75) * 0.07;
-        vec3 ashCol = vec3(0.055, 0.062, 0.088) + vec3(0.045, 0.048, 0.062) * n + moonRim;
-        vec3 bellyCol = vec3(0.92, 0.30, 0.065);
-        vec3 col = mix(ashCol, bellyCol, clamp(underLit, 0.0, 0.88));
-        gl_FragColor = vec4(col, a);
+        if (r > 0.96) discard;
+        float qt = floor(uTime * 10.0) / 10.0;
+        float c = cos(vSeed.y), s = sin(vSeed.y);
+        vec2 rq = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+        float n = fbm2(rq * 2.1 + vec2(vSeed.x * 11.7 + qt * 0.14, vSeed.x * 5.3 - qt * 0.26));
+        float density = clamp(1.0 - r - (0.50 - n) * 0.62, 0.0, 1.0) * vCol.a * 2.25;
+        // Solid crisp pixel cloud body in center; delicate 4x4 Bayer dithering on dissolving fringes
+        float th = bayer4(cell);
+        if (density < 0.22 + th * 0.34) discard;
+        float stepA = density > 0.52 ? 0.44 : 0.24;
+        // Discrete pixel-art smoke tones: subtle ember-lit underbelly + cool dark charcoal ash cloud
+        float underLit = vCol.r * smoothstep(0.25, -0.58, q.y) * (0.65 + 0.35 * n);
+        vec3 darkAsh = vec3(0.068, 0.075, 0.105);
+        vec3 midAsh  = vec3(0.135, 0.145, 0.185);
+        vec3 belly   = vec3(0.74, 0.24, 0.06);
+        vec3 col = (n > 0.50 || q.y > 0.25) ? midAsh : darkAsh;
+        if (underLit > 0.36) col = belly;
+        else if (underLit > 0.18) col = mix(darkAsh, belly, 0.45);
+        gl_FragColor = vec4(col, stepA);
         #include <fog_fragment>
       }`,
   });
@@ -682,6 +715,7 @@ function smokePlumeMat() {
 
 export class Blaze {
   readonly g = new THREE.Group();
+  private flameGeo: THREE.InstancedBufferGeometry;
   private flameBody: THREE.Mesh;
   private flameCore: THREE.Mesh;
   private halos: THREE.Mesh;
@@ -696,62 +730,61 @@ export class Blaze {
   private scol: THREE.InstancedBufferAttribute;
   private sseed: THREE.InstancedBufferAttribute;
   constructor(vents: Vent[], private wind: number, private smokeAt: P3[], sparkBox: Box4, sparks = 170) {
-    // 1. GPU-animated dual-pass billowing fire curtains (broad overlapping sheets that fuse seamlessly — ZERO spiky picket-fence look, ZERO dark cutout seams!)
-    const buildFlameGeo = (isCore: boolean) => {
-      const plumes: Array<{ x: number; y: number; z: number; w: number; h: number; sp: number; freq: number; seed: number; lean: number }> = [];
-      for (const v of vents) {
-        const count = Math.max(isCore ? 4 : 3, Math.round(v.n * (isCore ? 0.34 : 0.24)));
-        for (let i = 0; i < count; i++) {
-          const u = count > 1 ? (i / (count - 1) - 0.5) : 0;
-          const ox = u * v.w * 0.78 + R(-0.18, 0.18) * v.w;
-          const oz = R(-0.42, 0.42) * v.d;
-          const edgeK = 1 - 0.28 * Math.abs(u * 2);
-          // Broad aspect ratio (w ~ 0.65..1.15 × h) so domain-warped FBM carves lush, fat, rolling fire billows instead of narrow spikes!
-          const sheetH = v.h * R(isCore ? 0.72 : 0.80, isCore ? 1.18 : 1.24) * (0.78 + 0.22 * edgeK);
-          const sheetW = Math.max(0.75, Math.min(2.65, Math.max(v.w * 0.82, sheetH * R(0.68, 1.05)))) * (isCore ? 0.90 : 1.08);
-          plumes.push({
-            x: v.x + ox, y: v.y - 0.10 + R(-0.04, 0.08), z: v.z + oz,
-            w: sheetW, h: sheetH,
-            sp: R(isCore ? 0.95 : 0.72, isCore ? 1.45 : 1.08),
-            freq: R(1.75, 2.65),
-            seed: R(0, 100), lean: R(-0.35, 0.55),
-          });
-        }
+    // 1. Shared GPU-animated pixel-art fire geometry rendered in 2 depth-ordered temperature passes
+    //    (Pass 0: outer Crimson+Orange pixel tongues; Pass 1: inner Solar-Gold+White-Gold pixel hearts — fuses seamlessly!)
+    const plumes: Array<{ x: number; y: number; z: number; w: number; h: number; sp: number; freq: number; seed: number; lean: number }> = [];
+    for (const v of vents) {
+      const count = Math.max(3, Math.round(v.n * 0.28));
+      for (let i = 0; i < count; i++) {
+        const u = count > 1 ? (i / (count - 1) - 0.5) : 0;
+        const ox = u * v.w * 0.80 + R(-0.16, 0.16) * v.w;
+        const oz = R(-0.42, 0.42) * v.d;
+        const edgeK = 1 - 0.26 * Math.abs(u * 2);
+        const sheetH = v.h * R(0.76, 1.20) * (0.78 + 0.22 * edgeK);
+        const sheetW = Math.max(0.72, Math.min(2.55, Math.max(v.w * 0.82, sheetH * R(0.68, 1.02))));
+        plumes.push({
+          x: v.x + ox, y: v.y - 0.08 + R(-0.04, 0.06), z: v.z + oz,
+          w: sheetW, h: sheetH,
+          sp: R(0.88, 1.38),
+          freq: R(1.85, 2.75),
+          seed: R(0, 100), lean: R(-0.32, 0.52),
+        });
       }
-      const fQuad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-      const fGeo = new THREE.InstancedBufferGeometry();
-      fGeo.index = fQuad.index;
-      fGeo.setAttribute('position', fQuad.attributes.position);
-      fGeo.setAttribute('uv', fQuad.attributes.uv);
-      const fBase = new Float32Array(plumes.length * 3);
-      const fDims = new Float32Array(plumes.length * 4);
-      const fSeed = new Float32Array(plumes.length * 2);
-      plumes.forEach((p, i) => {
-        fBase.set([p.x, p.y, p.z], i * 3);
-        fDims.set([p.w, p.h, p.sp, p.freq], i * 4);
-        fSeed.set([p.seed, p.lean], i * 2);
-      });
-      fGeo.setAttribute('aBase', new THREE.InstancedBufferAttribute(fBase, 3));
-      fGeo.setAttribute('aDims', new THREE.InstancedBufferAttribute(fDims, 4));
-      fGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(fSeed, 2));
-      fGeo.instanceCount = plumes.length;
-      return fGeo;
-    };
+    }
+    const fQuad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+    const fGeo = new THREE.InstancedBufferGeometry();
+    fGeo.index = fQuad.index;
+    fGeo.setAttribute('position', fQuad.attributes.position);
+    fGeo.setAttribute('uv', fQuad.attributes.uv);
+    const fBase = new Float32Array(plumes.length * 3);
+    const fDims = new Float32Array(plumes.length * 4);
+    const fSeed = new Float32Array(plumes.length * 2);
+    plumes.forEach((p, i) => {
+      fBase.set([p.x, p.y, p.z], i * 3);
+      fDims.set([p.w, p.h, p.sp, p.freq], i * 4);
+      fSeed.set([p.seed, p.lean], i * 2);
+    });
+    fGeo.setAttribute('aBase', new THREE.InstancedBufferAttribute(fBase, 3));
+    fGeo.setAttribute('aDims', new THREE.InstancedBufferAttribute(fDims, 4));
+    fGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(fSeed, 2));
+    fGeo.instanceCount = plumes.length;
+    this.flameGeo = fGeo;
+
     this.bodyMat = flamePlumeMat(false);
     this.bodyMat.uniforms.uWind.value = wind;
-    this.flameBody = new THREE.Mesh(buildFlameGeo(false), this.bodyMat);
+    this.flameBody = new THREE.Mesh(fGeo, this.bodyMat);
     this.flameBody.frustumCulled = false;
     this.flameBody.renderOrder = 4;
     this.g.add(this.flameBody);
 
     this.coreMat = flamePlumeMat(true);
     this.coreMat.uniforms.uWind.value = wind;
-    this.flameCore = new THREE.Mesh(buildFlameGeo(true), this.coreMat);
+    this.flameCore = new THREE.Mesh(fGeo, this.coreMat);
     this.flameCore.frustumCulled = false;
     this.flameCore.renderOrder = 5;
     this.g.add(this.flameCore);
 
-    // 2. Soft additive scorching heat halos anchored at each fire vent (1 single draw call!)
+    // 2. Subtle stepped HD-2D pixel-light heat halos anchored at each fire vent (1 single draw call!)
     const hQuad = new THREE.PlaneGeometry(1, 1);
     const hGeo = new THREE.InstancedBufferGeometry();
     hGeo.index = hQuad.index;
@@ -760,9 +793,9 @@ export class Blaze {
     const hBase = new Float32Array(vents.length * 3);
     const hDims = new Float32Array(vents.length * 4);
     vents.forEach((v, i) => {
-      const span = Math.max(1.8, (v.w + v.h) * 1.25);
-      hBase.set([v.x + wind * v.h * 0.14, v.y + v.h * 0.34, v.z], i * 3);
-      hDims.set([span, span * 0.90, Math.min(0.32, 0.18 + v.h * 0.05), R(0, 100)], i * 4);
+      const span = Math.max(1.6, (v.w + v.h) * 1.15);
+      hBase.set([v.x + wind * v.h * 0.12, v.y + v.h * 0.32, v.z], i * 3);
+      hDims.set([span, span * 0.88, Math.min(0.22, 0.13 + v.h * 0.032), R(0, 100)], i * 4);
     });
     hGeo.setAttribute('aBase', new THREE.InstancedBufferAttribute(hBase, 3));
     hGeo.setAttribute('aDims', new THREE.InstancedBufferAttribute(hDims, 4));
@@ -773,7 +806,7 @@ export class Blaze {
     this.halos.renderOrder = 3;
     this.g.add(this.halos);
 
-    // 3. Organic fire-underlit billowing smoke puffs (replaces translucent grey cubes! 1 draw call)
+    // 3. Crisp pixel-art Bayer-dithered billowing smoke puffs (replaces grey cubes & blurry airbrush! 1 draw call)
     const n = smokeAt.length * 16;
     for (let i = 0; i < n; i++) {
       const [x, y, z] = smokeAt[i % smokeAt.length];
@@ -797,7 +830,7 @@ export class Blaze {
     this.smoke.renderOrder = 2;
     this.g.add(this.smoke);
 
-    // 4. Swirling incandescent sparks & cinders (1 draw call)
+    // 4. Crisp pixel sparks & cinders (1 draw call)
     this.sparks = new Embers(sparks, sparkBox, { at: vents.map(v => [v.x, v.y + v.h * 0.35, v.z, v.w, v.d] as [number, number, number, number, number]), wind });
     this.g.add(this.sparks.pts);
   }
@@ -820,7 +853,7 @@ export class Blaze {
       const pz = s.z - s.age * 0.14;
       const size = s.s * (0.58 + 2.25 * k);
       this.spos.setXYZW(i, px, py, pz, size);
-      const a = Math.min(1, k * 4.8) * Math.pow(1 - k, 1.05) * 0.54;
+      const a = Math.min(1, k * 4.8) * Math.pow(1 - k, 1.05) * 0.56;
       const lit = Math.max(0, 1 - k * 2.1);
       this.scol.setXYZW(i, lit, 0, 0, a);
       this.sseed.setXY(i, s.seed, s.rot + s.age * s.spin);
@@ -832,7 +865,10 @@ export class Blaze {
   }
   dispose() {
     this.g.parent?.remove(this.g);
-    for (const m of [this.flameBody, this.flameCore, this.halos, this.smoke]) {
+    this.flameGeo.dispose();
+    this.bodyMat.dispose();
+    this.coreMat.dispose();
+    for (const m of [this.halos, this.smoke]) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
