@@ -267,7 +267,8 @@ interface RoomIn { isYard: boolean; room: number; recent: Spec[]; locale: string
   map?: string | null; maps?: string[]; region?: number; route?: RouteId;
   /** 11-18: the region's defaults for the pick (season …: 下邳 is winter); the place's own lists still apply */ regionSpec?: Partial<Spec> | null;
   /** act-152: rotating hideout time & weather */ yardAtmo?: { time: HideoutTime; weather: HideoutWeather };
-  /** optional pre-baked stage pack key (e.g. 'pro-village', 'pro-boss') */ pack?: string }
+  /** optional pre-baked stage pack key (e.g. 'pro-village', 'pro-boss') */ pack?: string;
+  /** act-223: keep south (camera-side) road open with no perimeter wall behind hero (used by opening snowy village walk-in) */ openFront?: boolean }
 /** act-152: rotating mountain kiln moods across return visits (first visit stays warm dusk/clear) */
 export const HIDEOUT_ATMOS: ReadonlyArray<{ time: HideoutTime; weather: HideoutWeather }> = [
   { time: 'dusk', weather: 'clear' },
@@ -303,7 +304,7 @@ const PRO_BOSS_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: 
 export const PRO_ROOM_IN: RoomIn = {
   isYard: false, room: 0, recent: [], locale: PRO_ROOM.locale,
   plan: { type: 'fight', locale: PRO_ROOM.locale, reward: null, waves: PRO_ROOM.waves },
-  nextRooms: [PRO_BRIDGE_A, PRO_BRIDGE_B], viewSpec: null, forceSpec: { ...PRO_ROOM.spec }, noArena: false, pack: 'pro-village',
+  nextRooms: [PRO_BRIDGE_A, PRO_BRIDGE_B], viewSpec: null, forceSpec: { ...PRO_ROOM.spec }, noArena: false, pack: 'pro-village', openFront: true,
 };
 export const PRO_BOSS_IN: RoomIn = {
   isYard: false, room: 3, recent: [], locale: PRO_BOSS.locale,
@@ -424,6 +425,7 @@ export function roomDefinition(o: RoomIn) {
   const shape = drawn ?? (big && !o.noArena && shapeId !== 'square' ? makeShape(shapeId, spec.seed, { layout, pit: pitK }) : undefined);
   const propSeed = dm ? spec.seed : seed;
   const arena = big && !o.noArena ? arenaPlan(layout, (spec.exits ?? []) as ExitId[], propSeed, spec.locale, calm || isEvent ? 'calm' : ptype === 'boss' ? 'boss' : 'fight', shape) : null;
+  if (arena && o.openFront) arena.openFront = true;
   spec.arena = arena ?? undefined;
   if (isYard) return { spec, big, layout, arena, report: null, k, def: hideoutScene(ya) };
   const { def, report } = assemble(spec, REGISTRY);
@@ -782,33 +784,43 @@ export class ActShow {
       }
       cue('roar', 0.35); this.musicHold = null; void audio.playMusic(this.musicName(), 2.5);
     };
+    // Start slightly further back on the newly opened south snowy village road (no closed south wall behind her!)
+    // so from frame 0 of 「七年后 · 许都冬」 she is ALREADY walking slowly, heavily forward into the silent village.
+    const startZ = p0.z + 1.15;
+    const totalWalk = startZ - stopZ;
+    h.pos.set(p0.x, 0, startZ);
+    h.a.home.copy(h.pos);
+    h.a.root.position.copy(h.pos);
+    h.a.yaw = Math.PI;
+    motionOf(h.a).run = 0.16;
+    const walkDur = 6.2;   // unhurried, weighty solitary walk (~1.1 m/s) matching the calm somber opening music
     void this.cine([
-      // Shot 1 (3.0s): Aerial snow establishing over the silent village — GRADE.memory smoothly eases 1.0 → 0.0 (waking from burning memory into crisp present-day snow!)
-      { dur: 3.0, ease: 'out', caption: { text: '七年后 · 许都冬', bottom: true, at: 0.4, hold: 2.1 },
-        from: { pos: [p0.x + 4.2, 16.5, p0.z + 14.5], look: [p0.x, 0, p0.z - 5], fov: 40 },
-        to: { pos: [p0.x + 3.4, 14.2, p0.z + 12.8], look: [p0.x, 0, p0.z - 5], fov: 39 },
-        at: [[1.1, dropPov]],
+      // Shot 1 (6.2s): Unbroken rear-3/4 medium-wide tracking shot following her full solitary silhouette & slow deliberate footsteps
+      // forward along the open snow lane as GRADE.memory dissolves smoothly 1.0 → 0.0 (ZERO statue freeze, ZERO front-facing cut!)
+      { dur: walkDur, ease: 'inOut', caption: { text: '七年后 · 许都冬', bottom: true, at: 0.45, hold: 2.8 },
+        from: () => ({ pos: [p0.x + 3.1, 4.25, h.pos.z + 6.9] as V, look: [p0.x, 0.85, h.pos.z - 2.8] as V, fov: 38 }),
+        to: () => ({ pos: [p0.x + 2.8, 3.25, h.pos.z + 5.45] as V, look: [p0.x, 0.88, h.pos.z - 2.2] as V, fov: 36 }),
+        at: [[2.4, dropPov]],
         tick: (t, dt) => {
           if (fromMem) {
-            const u = Math.max(0, Math.min(1, t / 1.9));
+            const u = Math.max(0, Math.min(1, t / 2.2));
             GRADE.memory = 1 - u * u * (3 - 2 * u);
+          } else {
+            GRADE.memory = 0;
           }
+          const m = motionOf(h.a);
+          h.a.yaw = Math.PI;
+          const moveT = walkDur - 0.55;
+          const p = Math.max(0, Math.min(1, t / moveT));
+          // Steady unhurried walk pace with a gentle ease-out over the final step into stopZ
+          const easedP = p < 0.86 ? (p / 0.86) * 0.92 : 0.92 + 0.08 * (1 - Math.pow(1 - (p - 0.86) / 0.14, 2));
+          h.pos.z = startZ - totalWalk * easedP;
+          m.run = t < moveT - 0.35 ? 0.16 : Math.max(0, 0.16 * (1 - (t - (moveT - 0.35)) / 0.48));
           h.a.update(dt);
         } },
-      // Shot 2A (2.6s): Low side-tracking shot on her boots crunching snow & crimson tassels swaying (now in full crisp normal rendering!)
-      { dur: 2.6, ease: 'linear',
-        from: () => ({ pos: [p0.x + 3.6, 2.35, h.pos.z + 3.8] as V, look: [p0.x, 0.85, h.pos.z - 1.2] as V, fov: 35 }),
-        to: () => ({ pos: [p0.x + 3.3, 2.25, h.pos.z + 3.4] as V, look: [p0.x, 0.85, h.pos.z - 1.4] as V, fov: 34 }),
-        at: [[0, () => { GRADE.memory = 0; dropPov(); }]],
-        tick: (t, dt) => { const m = motionOf(h.a); h.a.yaw = Math.PI; h.pos.z = p0.z - Math.min(WALK * 0.55, t * 1.38); m.run = 0.24; h.a.update(dt); } },
-      // Shot 2B (2.2s): Reverse front-3/4 angle as she walks straight toward camera & halts sharply
-      { dur: 2.2, ease: 'out',
-        from: () => ({ pos: [p0.x - 2.6, 2.45, stopZ - 4.4] as V, look: [p0.x, 1.0, h.pos.z] as V, fov: 35 }),
-        to: () => ({ pos: [p0.x - 2.3, 2.35, stopZ - 3.9] as V, look: [p0.x, 1.05, stopZ] as V, fov: 34 }),
-        tick: (t, dt) => { const m = motionOf(h.a); h.a.yaw = Math.PI; h.pos.z = Math.max(stopZ, p0.z - WALK * 0.55 - t * 1.45); m.run = h.pos.z > stopZ + 0.05 ? 0.24 : Math.max(0, m.run - dt * 5); h.a.update(dt); } },
-      // Shot 3 (2.1s): Tight listening beat — head turns, concentric snow sound rings ripple out around her
-      { dur: 2.1, ease: 'out', from: cam(3.6, 2.45, 4.6, -0.5, 34), to: cam(3.2, 2.35, 4.1, -0.4, 33),
-        at: [[0.22, () => snowRing(p0.x - 3.2, stopZ - 1.8)], [0.65, () => snowRing(p0.x + 3.6, stopZ + 0.6)], [1.08, () => snowRing(p0.x - 1.0, stopZ - 3.8)], [1.5, () => snowRing(p0.x + 1.8, stopZ + 3.2)], [0.85, () => cue('foeSwing', 0.25)]],
+      // Shot 2 (2.1s): Continuous rear-3/4 listening beat (ZERO face cut!) — head tilts subtly as concentric snow sound rings ripple out
+      { dur: 2.1, ease: 'out', from: cam(2.8, 3.25, 5.45, -2.2, 36), to: cam(2.6, 2.95, 4.95, -1.8, 35),
+        at: [[0, () => { GRADE.memory = 0; dropPov(); }], [0.22, () => snowRing(p0.x - 3.2, stopZ - 1.8)], [0.65, () => snowRing(p0.x + 3.6, stopZ + 0.6)], [1.08, () => snowRing(p0.x - 1.0, stopZ - 3.8)], [1.5, () => snowRing(p0.x + 1.8, stopZ + 3.2)], [0.85, () => cue('foeSwing', 0.25)]],
         tick: (t, dt) => { stand(); h.a.update(dt); const hd = h.a.bones.head; if (hd) hd.rotation.y += 0.35 * Math.sin(Math.min(1, t / 1.35) * Math.PI); } },
       // Shot 4A (2.35s): High-wide ambush cut as sentries vault cleanly over the snowy village walls
       { dur: 2.35, ease: 'out', from: cam(0.6, 7.2, 8.6, -0.8, 40), to: cam(0.4, 6.4, 7.6, -0.6, 40),
@@ -4594,7 +4606,7 @@ export class ActShow {
     // (11-18: a region's own look — 下邳 is always winter — unless the prologue or a view asks otherwise)
     const rspec = !isYard && !this.prologue ? regionsFor(this.route)[this.region]?.spec ?? null : null;
     const proPack = !isYard && !this.viewSpec ? (this.prologue === 1 ? 'pro-village' : this.prologue === 4 ? 'pro-boss' : undefined) : undefined;
-    const want: RoomIn = { isYard, room: this.room, recent: this.recent, locale: this.locale, plan: this.plan, nextRooms: this.nextRooms, viewSpec: this.viewSpec, forceSpec: this.forceSpec, noArena: this.noArena, shape: this.forceShape, shapes: this.shapes, seed: res?.roomSeed ?? this.forceSeed, map: res?.mapId ?? this.forceMap, maps: this.maps, region: this.prologue ? undefined : this.region, route: this.route, regionSpec: rspec, yardAtmo: isYard ? this.yardAtmo : undefined, pack: proPack };
+    const want: RoomIn = { isYard, room: this.room, recent: this.recent, locale: this.locale, plan: this.plan, nextRooms: this.nextRooms, viewSpec: this.viewSpec, forceSpec: this.forceSpec, noArena: this.noArena, shape: this.forceShape, shapes: this.shapes, seed: res?.roomSeed ?? this.forceSeed, map: res?.mapId ?? this.forceMap, maps: this.maps, region: this.prologue ? undefined : this.region, route: this.route, regionSpec: rspec, yardAtmo: isYard ? this.yardAtmo : undefined, pack: proPack, openFront: proPack === 'pro-village' };
     const ready = this.pre && !isYard && !this.viewSpec && this.prologue === 1 && this.room === 0 && this.pre.locale === this.locale ? this.pre : null;
     if (this.pre && this.pre !== ready) this.pre.prep.drop();
     this.pre = null;

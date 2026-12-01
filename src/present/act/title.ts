@@ -388,7 +388,7 @@ class Embers {
     this.n = n; this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 3); this.sz = new Float32Array(n); this.life = new Float32Array(n); this.age = new Float32Array(n); this.ph = new Float32Array(n);
     const g = new THREE.BufferGeometry(); this.pos = new THREE.BufferAttribute(this.p, 3); this.pos.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.pos);
     this.col = new THREE.BufferAttribute(this.c, 3); this.col.setUsage(THREE.DynamicDrawUsage); g.setAttribute('color', this.col);
-    for (let i = 0; i < n; i++) { this.sz[i] = R(0.045, 0.095); this.spawn(i); this.age[i] = R(0, this.life[i]); }
+    for (let i = 0; i < n; i++) { this.sz[i] = R(0.068, 0.13); this.spawn(i); this.age[i] = R(0, this.life[i]); }
     g.setAttribute('aSize', new THREE.BufferAttribute(this.sz, 1));
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...THREE.UniformsLib.fog, uArtH: PXU.uArtH },
@@ -396,8 +396,8 @@ class Embers {
       vertexShader: `uniform float uArtH; attribute vec3 color; attribute float aSize; varying vec3 vC;
         #include <fog_pars_vertex>
         void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition; vC = color;
-          // Crisp integer pixel-art sparks (1px..3px square embers matching the voxel world!)
-          gl_PointSize = floor(clamp(aSize * projectionMatrix[1][1] * uArtH * 0.48 / max(0.1, -mvPosition.z), 1.5, 3.6));
+          // Bold integer pixel-art sparks (2px..5px chunky square embers matching the coarser pixel flames!)
+          gl_PointSize = floor(clamp(aSize * projectionMatrix[1][1] * uArtH * 0.56 / max(0.1, -mvPosition.z), 2.0, 5.2));
           #include <fog_vertex>
         }`,
       fragmentShader: `varying vec3 vC;
@@ -509,8 +509,8 @@ function flamePlumeMat(corePass: boolean) {
         float pulse = 0.92 + 0.09 * sin(t * 3.4) + 0.05 * sin(t * 7.6 + aSeed.x * 9.7);
         float w = aDims.x * (0.96 + 0.06 * sin(t * 4.5 + 1.4));
         float h = aDims.y * pulse;
-        // World-space art-pixel density (~5.5cm per pixel, matching the 7cm Han voxel grid — crisp upright pixel art!)
-        vGrid = clamp(floor(vec2(w, h) * 18.0 + 0.5), vec2(12.0, 14.0), vec2(44.0, 56.0));
+        // Chunkier bold art-pixel density (~9.5cm per pixel — punchy retro pixel art locking cleanly with Han voxel masonry!)
+        vGrid = clamp(floor(vec2(w, h) * 10.5 + 0.5), vec2(8.0, 10.0), vec2(26.0, 32.0));
         vec3 baseW = (modelMatrix * vec4(aBase, 1.0)).xyz;
         float gust = uWind * (0.80 + 0.25 * sin(qt * 1.4 + baseW.x * 0.22 + baseW.z * 0.17));
         vLean = gust * 0.44 + aSeed.y * 0.16;
@@ -555,13 +555,13 @@ function flamePlumeMat(corePass: boolean) {
         float heightEnv = clamp(1.0 - y / max(0.32, crest), 0.0, 1.0);
         float baseEnv = max(0.0, 1.0 - distX * distX) * baseCup * pow(heightEnv, 0.76);
         float turb = w1 * 0.50 + w2 * 0.50;
-        float guard = (1.0 - smoothstep(0.80, 0.97, abs(u))) * (1.0 - smoothstep(0.84, 0.98, y));
+        float guard = (1.0 - smoothstep(0.76, 0.94, abs(u))) * (1.0 - smoothstep(0.82, 0.97, y));
         float carve = (turb - 0.45) * (0.60 + 0.76 * y) * smoothstep(0.03, 0.20, y);
         float field = (baseEnv * 1.12 + carve * (1.0 - smoothstep(0.55, 1.15, distX))) * guard;
-        // Signature pixel-art detail: tiny detached 1-pixel dancing flame flecks snapping off above the crest!
+        // Signature pixel-art detail: chunky detached 1-pixel dancing flame flecks snapping off above the crest!
         float fleckNoise = hash21(cell + floor(vec2(vSeed * 19.0, -qt * 10.0 * vSpeed)));
-        float fleckZone = step(0.45, y) * step(y, 0.94) * step(distX, 1.15) * step(0.08, field) * step(field, 0.27);
-        float isFleck = fleckZone * step(0.84, fleckNoise);
+        float fleckZone = step(0.46, y) * step(y, 0.93) * step(distX, 1.12) * step(0.08, field) * step(field, 0.27);
+        float isFleck = fleckZone * step(0.86, fleckNoise);
         // Tight molten core heat near the bottom center
         float heart = max(0.0, 1.0 - distX * 1.28) * (1.0 - smoothstep(0.06, 0.48, y)) * 0.30;
         float temp = field + heart;
@@ -626,8 +626,8 @@ function fireHaloMat() {
       varying float vInt, vSeed;
       #include <fog_pars_fragment>
       void main() {
-        // Subtle HD-2D stepped concentric pixel-light aura (matches particles.ts pixel-glow style!)
-        vec2 pUv = (floor(vUv * 24.0) + 0.5) / 24.0;
+        // Subtle HD-2D stepped concentric pixel-light aura (chunkier 14x14 grid matching the coarser pixel flames!)
+        vec2 pUv = (floor(vUv * 14.0) + 0.5) / 14.0;
         vec2 q = pUv * 2.0 - 1.0;
         float r = length(q);
         if (r > 1.0) discard;
@@ -684,9 +684,9 @@ function smokePlumeMat() {
       #include <fog_pars_fragment>
       ${NOISE_GLSL}
       void main() {
-        // Crisp 18x18 upright pixel-art billowing smoke puff (solid clustered cloud core + subtle Bayer dithering only on outer wisps!)
-        vec2 cell = floor(vUv * 18.0);
-        vec2 pUv = (cell + 0.5) / 18.0;
+        // Crisp 11x11 chunky upright pixel-art billowing smoke puff (solid clustered cloud core + Bayer dithering on fringes!)
+        vec2 cell = floor(vUv * 11.0);
+        vec2 pUv = (cell + 0.5) / 11.0;
         vec2 q = pUv * 2.0 - 1.0;
         float r = length(q);
         if (r > 0.96) discard;
