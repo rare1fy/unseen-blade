@@ -7,7 +7,7 @@ import { G } from './index';
  * 若希望固化服务器域名，可直接填在这里（例如 'https://save.你的域名.com'）；
  * 也支持打包时通过环境变量 VITE_CLOUD_SAVE_URL 或 `npm run wx -- --cloud-url https://...` 注入。
  */
-export const DEFAULT_CLOUD_SAVE_URL = '';
+export const DEFAULT_CLOUD_SAVE_URL = 'https://save.sanplay.asia';
 
 export const PROFILE_KEY = 'ub.profile';
 export const RUN_SAVE_KEY = 'ub.run.v1';

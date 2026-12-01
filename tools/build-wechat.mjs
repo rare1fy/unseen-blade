@@ -198,7 +198,7 @@ let main = 0; for (const e of fs.readdirSync(OUT, { withFileTypes: true })) { co
 console.log(`微信小游戏工程：${OUT}`);
 console.log(`  主包 ${kb(main)}（game.js ${kb(fs.statSync(path.join(OUT, 'game.js')).size)}）`);
 for (const s of subpackages) console.log(`  分包 ${s.name} ${kb(size(path.join(OUT, s.name)))}`);
-console.log(`  合计 ${kb(size(OUT))}；appid ${appid}；iOS 高性能模式 ${HP ? '开' : '关'}，高性能+ ${HP_PLUS ? '开' : '关'}；云存档 ${CLOUD_URL || '未配置（纯本地）'}`);
+console.log(`  合计 ${kb(size(OUT))}；appid ${appid}；iOS 高性能模式 ${HP ? '开' : '关'}，高性能+ ${HP_PLUS ? '开' : '关'}；云存档 ${CLOUD_URL || '默认 (https://save.sanplay.asia)'}`);
 // (11-18: the upload's limits as Cocos 3.8 / the community put them: main package ≤ 4 MB, all packages ≤ 30 MB — over them, stop here
 // rather than at the upload; the project folder is already written so it can still be opened and looked at)
 { const MB = 1024 * 1024, total = size(OUT) - (fs.existsSync(path.join(OUT, 'project.private.config.json')) ? fs.statSync(path.join(OUT, 'project.private.config.json')).size : 0);
