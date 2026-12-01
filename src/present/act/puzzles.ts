@@ -138,7 +138,7 @@ interface Piece {
 interface Drop { rect: Rect; post: [number, number]; postY: number; pivot: THREE.Group; rope: THREE.Mesh; axis: 'x' | 'z'; sign: number; t: number; down: boolean; passable?: boolean; hintT: number }
 interface Bell { x: number; z: number; baseY: number; g: THREE.Group; bell: THREE.Group; note: number; swing: number; halo: THREE.Mesh }
 interface Reward { x: number; z: number; baseY: number; zone: number; g: THREE.Group; beam: THREE.Mesh; xrayBeam: THREE.Mesh; halo: THREE.Mesh; gem: THREE.Mesh; tier: RewardTier; taken: boolean; t: number; revealed?: boolean }
-interface Plate { x: number; z: number; baseY: number; slab: THREE.Group; seal: THREE.Mesh; timer: THREE.Mesh; gate: Piece; down: boolean; grace: number; hint: number }
+interface Plate { x: number; z: number; baseY: number; slab: THREE.Group; seal: THREE.Mesh; timer: THREE.Mesh; gate: Piece; down: boolean; grace: number; hint: number; shiverT: number; stepped: boolean }
 interface Causeway { rect: Rect; water: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial>; deck: THREE.Group; passable?: boolean }
 interface Wheel { x: number; z: number; baseY: number; rim: THREE.Mesh; pips: THREE.Mesh[]; paths: Causeway[]; blows: number[]; drain: number; bubbles: number; hint: number }
 type Body = { pos: THREE.Vector3; r: number };
@@ -333,16 +333,19 @@ export class RoomPieces {
       const baseY = grid.groundAt(m.x, m.z);
       const stone = new VoxWorld(CELL);
       stone.box(-11, 0, -11, 10, 0, 10, COL.tileD);
-      stone.box(-9, 1, -9, 8, 1, 8, COL.stone);
-      stone.box(-7, 1, -7, 6, 1, 6, COL.stoneD);
-      stone.box(-6, 1, -6, 5, 1, 5, COL.stone);
-      for (const a of [-8, 7]) for (const b of [-8, 7]) stone.box(a, 1, b, a, 1, b, COL.bronze);
+      stone.box(-10, 1, -10, 9, 2, 9, COL.stoneD);
+      stone.box(-8, 2, -8, 7, 2, 7, COL.stone);
+      // Carved golden cross-crack slam emblem: signals heavy aerial plunge ("跳 + 斩 劈山砸沉")
+      stone.box(-5, 2, -1, 4, 2, 0, COL.goldD);
+      stone.box(-1, 2, -5, 0, 2, 4, COL.goldD);
+      stone.box(-2, 2, -2, 1, 2, 1, COL.gold, 1);
+      for (const a of [-9, 8]) for (const b of [-9, 8]) stone.box(a, 2, b, a, 2, b, COL.bronze);
       const slab = mesh(stone); slab.position.set(m.x, baseY, m.z); this.root.add(slab);
       const seal = new THREE.Mesh(CUE_GEO, new THREE.MeshBasicMaterial({ color: PLATE_COL, transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false }));
-      seal.position.set(m.x, baseY + 0.11, m.z); seal.scale.set(0.42, 1, 0.42); seal.renderOrder = 3; this.root.add(seal);
+      seal.position.set(m.x, baseY + 0.16, m.z); seal.scale.set(0.46, 1, 0.46); seal.renderOrder = 3; this.root.add(seal);
       const timer = new THREE.Mesh(CUE_GEO, new THREE.MeshBasicMaterial({ color: GOOD, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-      timer.position.set(m.x, baseY + 0.055, m.z); timer.scale.set(0.95, 1, 0.95); timer.renderOrder = 3; this.root.add(timer);
-      this.plates.push({ x: m.x, z: m.z, baseY, slab, seal, timer, gate, down: false, grace: 0, hint: 2.5 });
+      timer.position.set(m.x, baseY + 0.08, m.z); timer.scale.set(0.95, 1, 0.95); timer.renderOrder = 3; this.root.add(timer);
+      this.plates.push({ x: m.x, z: m.z, baseY, slab, seal, timer, gate, down: false, grace: 0, hint: 2.5, shiverT: 0, stepped: false });
       if (!this.plateGates.includes(gate)) this.plateGates.push(gate);
     }
     // Bronze bells: each bell has a distinct fixed pitch & voxel scale (0 = large low, 1 = mid, 2 = small high) while play order shuffles!
@@ -841,7 +844,41 @@ export class RoomPieces {
     }
     if (w.bubbles <= 0) w.bubbles = w.drain < 0 ? 2 : 0.24;
   }
-  private updatePlates(dt: number, hero: Body, height: number, foes: readonly Body[], pillars: ReadonlyArray<[number, number, number, number]> = []) {
+  /** Aerial plunge slam ("跳 + 斩 劈山") depresses Heavy Slam Plates (镇地石印); returns how many plates were slammed down. */
+  hitSlam(x: number, z: number, r: number, y = 0): number {
+    let hit = 0;
+    for (const p of this.plates) {
+      if (p.gate.latched) continue;
+      if (Math.abs(y - p.baseY) > 0.65) continue;
+      if (Math.hypot(x - p.x, z - p.z) > r + 0.72) continue;
+      hit++;
+      p.grace = PLATE_GRACE * 1.45;
+      p.down = true;
+      p.shiverT = 0;
+      p.slab.position.y = p.baseY - CELL * 1.35;
+      cue('plate', 1);
+      shake(0.24);
+      fxChips(V3(p.x, p.baseY + 0.2, p.z), [COL.stone, COL.stoneD, COL.gold], 10, { speed: 3.4, up: 2.2 });
+      fxRing(V3(p.x, p.baseY + 0.12, p.z), GOOD, Math.min(6.5, Math.hypot(p.x - p.gate.g.position.x, p.z - p.gate.g.position.z)), { life: 0.85, width: 0.08, fill: 0 });
+      this.spawnTrail(p.x, p.z, p.gate.g.position.x, p.gate.g.position.z, GOOD);
+    }
+    if (hit > 0) this.latchReadyPlateGates();
+    return hit;
+  }
+  private latchReadyPlateGates() {
+    for (const g of this.plateGates) {
+      const linked = this.plates.filter(p => p.gate === g);
+      if (g.latched || (linked.length > 0 && linked.every(p => p.down || p.grace > 0))) {
+        if (!g.latched) {
+          g.latched = true;
+          for (const p of linked) { p.down = true; p.grace = 0; p.timer.visible = false; p.slab.position.y = p.baseY - CELL * 1.35; }
+          if (!g.open && g.t < 0) { this.openPiece(g); this.grid.set(g.rect, FLOOR); }
+        }
+        if (g.open) g.leaves?.forEach((lv, i) => { lv.rotation.y = (i ? -1 : 1) * 1.75; });
+      }
+    }
+  }
+  private updatePlates(dt: number, hero: Body, height: number, _foes: readonly Body[], pillars: ReadonlyArray<[number, number, number, number]> = []) {
     const segDist = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => {
       const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
       const t = l2 > 1e-6 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
@@ -849,55 +886,53 @@ export class RoomPieces {
     };
     for (const p of this.plates) {
       if (p.gate.latched) {
-        p.down = true; p.grace = 0; p.timer.visible = false;
-        p.slab.position.y = p.baseY - CELL * 0.85;
+        p.down = true; p.grace = 0; p.timer.visible = false; p.shiverT = 0;
+        p.slab.position.y = p.baseY - CELL * 1.35;
         const sealMat = p.seal.material as THREE.MeshBasicMaterial;
         sealMat.color.setHex(GOOD); sealMat.opacity = 0.92;
-        p.seal.position.y = p.slab.position.y + 0.11;
+        p.seal.position.y = p.slab.position.y + 0.16;
         continue;
       }
       const on = (v: THREE.Vector3) => Math.abs(v.x - p.x) <= 10 * CELL && Math.abs(v.z - p.z) <= 10 * CELL;
       const she = height <= CELL + 0.08 && Math.abs(hero.pos.y - p.baseY) <= 0.25 && on(hero.pos);
       const pinnedByPillar = pillars.some(([ax, az, bx, bz]) => segDist(p.x, p.z, ax, az, bx, bz) <= 0.85);
-      const down = she || pinnedByPillar || foes.some(f => Math.abs(f.pos.y - p.baseY) <= 0.25 && on(f.pos));
-      p.grace = she ? PLATE_GRACE : Math.max(0, p.grace - dt);
-      if (down && !p.down) {
+      // Plain walking is too light to depress a Heavy Slam Plate: emit tactile clack + micro-shiver cueing aerial plunge (跳+斩)
+      if (she && !p.stepped && p.grace <= 0 && !pinnedByPillar) {
+        p.shiverT = 0.24;
+        cue('clack', 0.42);
+        fxRing(V3(p.x, p.baseY + 0.12, p.z), PLATE_COL, 1.35, { life: 0.45, width: 0.06, fill: 0 });
+      }
+      p.stepped = she;
+      if (p.shiverT > 0) p.shiverT = Math.max(0, p.shiverT - dt);
+      p.grace = Math.max(0, p.grace - dt);
+      const down = pinnedByPillar || p.grace > 0;
+      if (pinnedByPillar && !p.down) {
         cue('plate', 1);
-        fxRing(V3(p.x, p.baseY + 0.09, p.z), GOOD, Math.min(6, Math.hypot(p.x - p.gate.g.position.x, p.z - p.gate.g.position.z)), { life: 0.8, width: 0.06, fill: 0 });
+        fxRing(V3(p.x, p.baseY + 0.12, p.z), GOOD, Math.min(6, Math.hypot(p.x - p.gate.g.position.x, p.z - p.gate.g.position.z)), { life: 0.8, width: 0.06, fill: 0 });
         this.spawnTrail(p.x, p.z, p.gate.g.position.x, p.gate.g.position.z, GOOD);
       }
-      p.down = down; p.slab.position.y = p.baseY + (down ? -CELL * 0.85 : 0);
+      p.down = down;
+      const shiverOff = p.shiverT > 0 ? -CELL * 0.28 * Math.sin((p.shiverT / 0.24) * Math.PI) : 0;
+      p.slab.position.y = p.baseY + (down ? -CELL * 1.35 : shiverOff);
       const sealMat = p.seal.material as THREE.MeshBasicMaterial;
-      sealMat.color.setHex(down || p.grace > 0 ? GOOD : PLATE_COL);
-      sealMat.opacity = down ? 0.96 : p.grace > 0 ? 0.82 : 0.52 + 0.18 * Math.sin(this.t * 3);
-      p.seal.position.y = p.slab.position.y + 0.11;
-      const showTimer = !down && p.grace > 0;
+      sealMat.color.setHex(down ? GOOD : PLATE_COL);
+      sealMat.opacity = down ? 0.96 : 0.56 + 0.20 * Math.sin(this.t * 3.4);
+      p.seal.position.y = p.slab.position.y + 0.16;
+      const showTimer = !pinnedByPillar && p.grace > 0;
       p.timer.visible = showTimer;
       if (showTimer) {
-        const frac = Math.max(0.18, p.grace / PLATE_GRACE);
+        const frac = Math.max(0.18, p.grace / (PLATE_GRACE * 1.45));
         p.timer.scale.set(0.98 * frac, 1, 0.98 * frac);
-        const urgent = p.grace < 1.1 ? (0.45 + 0.55 * Math.abs(Math.sin(this.t * 15))) : 0.85;
-        (p.timer.material as THREE.MeshBasicMaterial).color.setHex(p.grace < 1.1 ? BOMB_COL : GOOD);
+        const urgent = p.grace < 1.3 ? (0.45 + 0.55 * Math.abs(Math.sin(this.t * 15))) : 0.85;
+        (p.timer.material as THREE.MeshBasicMaterial).color.setHex(p.grace < 1.3 ? BOMB_COL : GOOD);
         (p.timer.material as THREE.MeshBasicMaterial).opacity = urgent;
       }
       p.hint -= dt;
       if (!down && p.hint <= 0 && Math.hypot(hero.pos.x - p.x, hero.pos.z - p.z) < 7) {
-        p.hint = 2.5; fxRing(V3(p.x, p.baseY + 0.09, p.z), HINT, 1.2, { life: 1, width: 0.06, bright: 0.7, fill: 0 });
+        p.hint = 2.5; fxRing(V3(p.x, p.baseY + 0.12, p.z), HINT, 1.2, { life: 1, width: 0.06, bright: 0.7, fill: 0 });
       }
     }
-    for (const g of this.plateGates) {
-      // ALL plates linked to this gate must be simultaneously active (standing/pinned or within 3.0s grace);
-      // once solved, latch permanently open so entering the secret room can NEVER re-lock and trap the player!
-      const linked = this.plates.filter(p => p.gate === g);
-      if (g.latched || (linked.length > 0 && linked.every(p => p.down || p.grace > 0))) {
-        if (!g.latched) {
-          g.latched = true;
-          for (const p of linked) { p.down = true; p.grace = 0; p.timer.visible = false; p.slab.position.y = p.baseY - CELL * 0.85; }
-          if (!g.open && g.t < 0) { this.openPiece(g); this.grid.set(g.rect, FLOOR); }
-        }
-        if (g.open) g.leaves?.forEach((lv, i) => { lv.rotation.y = (i ? -1 : 1) * 1.75; });
-      }
-    }
+    this.latchReadyPlateGates();
   }
   private pushOutside(g: Piece, body: Body) {
     const { pos, r } = body, q = g.rect, [x, z] = nearest(q, pos.x, pos.z);

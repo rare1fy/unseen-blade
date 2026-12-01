@@ -45,7 +45,7 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     color: '#ffd868',
     hex: 0xffb840,
     npc: 'fengtiebi',
-    npcLine: '火膛刚烧旺，铁砧也垫稳了。带回来的残铁拿给我，替你锻骨淬刀；礼台右首的信物匣也已漆好，随身佩上罢。',
+    npcLine: '炉烧旺了。残铁拿来，我替你淬刀。',
   },
   garden: {
     id: 'garden',
@@ -61,7 +61,7 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     color: '#8effb0',
     hex: 0x62e898,
     npc: 'luzhao',
-    npcLine: '东桥水渠清亮，新垦的药畦就归你打理。孙媪留了几包初种，趁湿土播下罢；前路各关的动静，我也替你留心着。',
+    npcLine: '水渠清亮，药畦归你。初种留着，前路风声我替你盯着。',
   },
   rack: {
     id: 'rack',
@@ -77,7 +77,7 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     color: '#ffe698',
     hex: 0xffd258,
     npc: 'huanyue',
-    npcLine: '好一座刀廊！文家散落的名刀每夺回一柄，便挂在此处。我就在西北石阶温一壶山泉酿，换了新刀尽管来试锋论刀。',
+    npcLine: '好一座刀廊！夺回来的名刀都挂这儿，换了刀来找我试锋。',
   },
 };
 

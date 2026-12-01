@@ -17,15 +17,16 @@ import { Hero } from './hero';
 import { isBoss, type Foe } from './enemy';
 import { uiScale } from './uiScale';
 
-export type LessonId = 'move' | 'attack' | 'dash' | 'jump' | 'stance' | 'parry';
-const BTN: Record<LessonId, BtnName | null> = { move: null, attack: 'attack', dash: 'dash', jump: 'jump', stance: 'attack', parry: 'attack' };
+export type LessonId = 'move' | 'attack' | 'dash' | 'dart' | 'jump' | 'stance' | 'parry';
+const BTN: Record<LessonId, BtnName | null> = { move: null, attack: 'attack', dash: 'dash', dart: 'special', jump: 'jump', stance: 'attack', parry: 'attack' };
 const COPY: Record<LessonId, { title: string; touch: string; hold?: 'hold' | 'release' }> = {
   move: { title: '移动', touch: '拖动摇杆' },
   attack: { title: '出刀', touch: '点攻击' },
   dash: { title: '闪身', touch: '点闪避' },
+  dart: { title: '甩镖断招', touch: '点飞镖' },
   jump: { title: '跃起', touch: '点跳跃' },
-  stance: { title: '藏锋', touch: '长按攻击', hold: 'hold' },
-  parry: { title: '破势', touch: '松开攻击', hold: 'release' },
+  stance: { title: '藏锋待敌', touch: '长按攻击', hold: 'hold' },
+  parry: { title: '敌至松手 · 破势', touch: '松开攻击', hold: 'release' },
 };
 const PREF = 'ub.tutorial';
 
@@ -69,6 +70,8 @@ export class Tutorial {
   force(id: LessonId) { this.done.delete(id); this.cur = id; this.sinceDone = 99; }
   /** 破势 landed */
   parried() { this.done.add('parry'); this.done.add('stance'); if (this.cur === 'parry') this.finish(); }
+  /** Heavy Slam Plate smashed in prologue */
+  notifyPlungePlate() { this.done.add('jump'); }
   stop() {
     this.cur = null; this.k = 0; FX.hold = 1; audio.slowBand(0);
     this.plate.visible = false; this.ringMain.visible = false; this.ringPulse.visible = false; this.ringBurst.visible = false;
@@ -94,8 +97,8 @@ export class Tutorial {
     if (!live) { if (this.cur || this.k > 0) this.stop(); this.fightT = 0; return; }
     this.fightT += rdt; this.sinceDone += rdt;
     const h = c.hero, inp = c.inp;
-    // Keep stance alive cleanly while waiting for Cui Xuan to swing between stance -> parry
-    if (c.prologue === 2 && this.done.has('stance') && !this.done.has('parry')) {
+    // Keep stance alive cleanly while waiting for Cui Xuan (prologue === 3) to swing between stance -> parry
+    if (c.prologue === 3 && this.done.has('stance') && !this.done.has('parry')) {
       if (h.qi < 1.5) h.qi = Math.min(Hero.QI_MAX, 1.5);
       if (h.st === 'charge') {
         h.tutHoldBreath();
@@ -117,9 +120,12 @@ export class Tutorial {
       for (const f of c.foes) if (f.st === 'windup' && f.dur > 0) f.t = Math.min(f.t, f.dur - 0.10);
       if (ok) {
         let target: Foe | null = null;
-        if (id === 'attack') {
+        if (id === 'attack' || id === 'dart') {
           let best = 99;
-          for (const f of c.foes) if (f.st !== 'dead' && f.st !== 'enter') { const d = f.pos.distanceTo(h.pos); if (d < best) { best = d; target = f; } }
+          for (const f of c.foes) if (f.st !== 'dead' && f.st !== 'enter') {
+            if (id === 'dart' && f.st === 'windup') { target = f; break; }
+            const d = f.pos.distanceTo(h.pos); if (d < best) { best = d; target = f; }
+          }
           if (target) { h.a.yaw = Math.atan2(target.pos.x - h.pos.x, target.pos.z - h.pos.z); }
         } else if (id === 'dash' || id === 'parry') {
           for (const f of c.foes) if (f.st === 'windup' && f.dur > 0) {
@@ -139,17 +145,28 @@ export class Tutorial {
     audio.slowBand(this.k);
   }
   private pick(c: TutCtx, rdt: number) {
-    const h = c.hero, d = this.done, gap = this.sinceDone > 4.5;
+    const h = c.hero, d = this.done, gap = this.sinceDone > 1.8;
     if (c.prologue === 1) {
-      if (!d.has('attack') && this.fightT > 0.9 && c.foes.some(f => f.st !== 'dead' && f.st !== 'enter' && f.pos.distanceTo(h.pos) < 2.25)) { this.cur = 'attack'; return; }
+      if (!d.has('attack') && this.fightT > 0.7 && c.foes.some(f => f.st !== 'dead' && f.st !== 'enter' && f.pos.distanceTo(h.pos) < 2.35)) { this.cur = 'attack'; return; }
       if (!d.has('dash') && d.has('attack') && gap && c.threats(0.55) > 0 && h.st !== 'dash') { this.cur = 'dash'; return; }
+      // Teach ranged dart interrupt when an enemy winds up at mid-distance
+      if (!d.has('dart') && d.has('dash') && gap && h.dartAmmo > 0 && c.foes.some(f => f.st === 'windup' && f.pos.distanceTo(h.pos) > 2.4 && f.pos.distanceTo(h.pos) < 9.5)) {
+        this.cur = 'dart'; return;
+      }
       return;
     }
-    if (c.prologue !== 2) return;
+    if (c.prologue === 2) {
+      // Room 2 (broken bridge): fallback dart prompt if missed in Room 1
+      if (!d.has('dart') && gap && h.dartAmmo > 0 && c.foes.some(f => f.st === 'windup' && f.pos.distanceTo(h.pos) > 2.4 && f.pos.distanceTo(h.pos) < 9.5)) {
+        this.cur = 'dart'; return;
+      }
+      return;
+    }
+    if (c.prologue !== 3) return;
     const boss = c.foes.find(f => isBoss(f) && f.st !== 'dead'); if (!boss) return;
     if (!d.has('dash') && gap && c.threats(0.55) > 0 && h.st !== 'dash') { this.cur = 'dash'; return; }
     if (!d.has('stance')) {
-      const near = boss.st === 'move' && boss.pos.distanceTo(h.pos) < 3.6, coming = c.threats(1.0) > 0;
+      const near = boss.st === 'move' && boss.pos.distanceTo(h.pos) < 3.8, coming = c.threats(1.0) > 0;
       if (gap && h.st === 'free' && !h.airborne && (near || coming) && c.threats(0.4) === 0) { if (h.qi < 1.6) h.qi = Math.min(Hero.QI_MAX, 1.6); this.cur = 'stance'; }
       return;
     }
@@ -159,7 +176,7 @@ export class Tutorial {
       if (c.threats(TUNE.iaiWin * 1.15) > 0 || (boss.st === 'windup' && boss.dur - boss.t < 0.35)) this.cur = 'parry';
       return;
     }
-    if ((this.stanceLeftT += rdt) > 1.1) { this.done.delete('stance'); this.stanceLeftT = 0; }
+    if ((this.stanceLeftT += rdt) > 1.35) { this.done.delete('stance'); this.stanceLeftT = 0; }
   }
 
   /** after HUD layout: subtle white-gold target button halo + sleek minimal console prompt plate */

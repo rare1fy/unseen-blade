@@ -649,4 +649,52 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(heroSrc).toContain('bigSpin: this.bigSpin');
     expect(heroSrc).toContain('keepCut: this.keepCut && this.hits === 1');
   });
+
+  it('act-218: onboarding overhaul — 3-door prologue + 2 fake forks, dart interrupt/detonate, heavy slam plates & broken bridges, interactive dialogue, early manual & terse voiced smith', async () => {
+    const showSrc = SRC['src/present/act/show.ts'];
+    const dlgSrc = SRC['src/present/act/dialogue.ts'];
+    const puzSrc = SRC['src/present/act/puzzles.ts'];
+    const voiceSrc = SRC['src/audio/voice.ts'];
+
+    // 1. Dart combat utility: windup interrupt (断招) + melee dart detonation (爆镖)
+    expect(showSrc).toContain("popPix('断招'");
+    expect(showSrc).toContain("popPix('爆镖'");
+
+    // 2. Heavy Slam Plate (aerial plunge 劈山) + Broken Bridge traversal cue visible during combat
+    expect(puzSrc).toContain('hitSlam(');
+    expect(showSrc).toContain('this.pieces?.hitSlam(');
+    expect(showSrc).toContain("this.worldPlates.setTag('pz.gap'");
+
+    // 3. Three-door prologue (1 -> 2 pro_bridge -> 3 Cui Xuan) + 2 fake forks + guaranteed Unseen Blade QTE + starter herb
+    expect(showSrc).toContain("this.forceMap = 'pro_bridge'");
+    expect(showSrc).toContain('this.proFork1Arch');
+    expect(showSrc).toContain('this.proFork2Idx');
+    expect(showSrc).toContain('this.proUltDone');
+    expect(showSrc).toContain("seeOnce('wake_starter_herb')");
+
+    // 4. Interactive dialogue choices + Detroit-style action beats
+    expect(dlgSrc).toContain('export interface ChoiceOption');
+    expect(dlgSrc).toContain('paintChoices(');
+    expect(dlgSrc).toContain('paintAction(');
+    const { PRO_AMBUSH, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, DEATH_POOL } = await import('../src/present/act/scripts');
+    expect(PRO_AMBUSH.some(l => !!l.choices?.length)).toBe(true);
+    expect(PRO_AMBUSH.some(l => !!l.action)).toBe(true);
+    expect(PRO_CUIXUAN.some(l => !!l.choices?.length)).toBe(true);
+    expect(PRO_FALL.some(l => !!l.action)).toBe(true);
+    expect(PRO_DAWN.some(l => !!l.action)).toBe(true);
+    expect(PRO_WAKE.some(l => !!l.choices?.length)).toBe(true);
+    expect(PRO_WAKE.some(l => !!l.action)).toBe(true);
+
+    // 5. Act 1 Room 3 early manual guarantee
+    const { doorsFrom } = await import('../src/present/act/run');
+    for (let s = 0; s < 10; s++) {
+      const doors = doorsFrom(1, ['fight', 'fight'], () => (s + 0.13) % 1, 0);
+      expect(doors.some(d => d.reward?.k === 'manual')).toBe(true);
+    }
+
+    // 6. Terse voiced blacksmith (冯铁臂): no longer mute, concise lines, registered in voice.ts
+    expect(dlgSrc).not.toContain("fengtiebi: { name: '冯铁臂', side: 'R', mute: true }");
+    expect(DEATH_POOL.fengtiebi.every(line => !line.startsWith('（') && line.length <= 16)).toBe(true);
+    expect(voiceSrc).toContain("['fengtiebi', 'forge_built'");
+  });
 });

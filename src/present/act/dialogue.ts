@@ -25,11 +25,28 @@ import { SKIN } from './skin';
 import { uiScale, uiSafeInsets } from './uiScale';
 import { ACTIVE_TALK } from '../look/actorFace';
 
-export interface Line { who: string; text: string; mood?: string }
+export interface ChoiceOption {
+  label: string;
+  tag?: string;
+  id?: string;
+  reply?: Line[];
+}
+export interface Line {
+  who: string;
+  text: string;
+  mood?: string;
+  /** Walking-Dead style attitude choices shown once this line finishes revealing */
+  choices?: ChoiceOption[];
+  /** Optional countdown seconds for choices (0/omitted = unhurried; >0 = stepped gold timer bar auto-picking defaultChoice) */
+  timer?: number;
+  defaultChoice?: number;
+  /** Detroit-style interactive story verb replacing passive (act) narration */
+  action?: { verb: string; hold?: number };
+}
 interface Speaker { name: string; side: 'L' | 'R'; mute?: boolean }
 /** the cast: ids match the portrait files (src/assets/portraits/<id>.png) and docs/STORY.md */
 export const CAST: Record<string, Speaker> = {
-  jiangjin: { name: '刘白', side: 'L' }, duwu: { name: '杜五', side: 'R' }, sunao: { name: '孙婆婆', side: 'R' }, fengtiebi: { name: '冯铁臂', side: 'R', mute: true },
+  jiangjin: { name: '刘白', side: 'L' }, duwu: { name: '杜五', side: 'R' }, sunao: { name: '孙婆婆', side: 'R' }, fengtiebi: { name: '冯铁臂', side: 'R' },
   luzhao: { name: '卢昭', side: 'R' }, huanyue: { name: '韩越', side: 'R' }, chulei: { name: '石雷', side: 'R' }, yanhu: { name: '阎虎', side: 'R' },
   fengzhen: { name: '封寒', side: 'R' }, zhouan: { name: '周默', side: 'R' }, cuixuan: { name: '崔玄', side: 'R' },
   /** 北出官道（第二入口）四位原创首领 */
@@ -256,6 +273,7 @@ export class Dialogue {
   };
   private outK = 0; private lastSpeaker: 'L' | 'R' | null = null;
   private onLine: ((i: number, line: Line) => void) | null = null;
+  private onChoice: ((opt: ChoiceOption, idx: number) => void) | null = null;
   private ink: InkLine;
   private lines: Line[] = []; private i = 0; private shown = 0; private charBudget = 0; private t = 0;
   private done: (() => void) | null = null; private drawn = ''; private openT = 0;
@@ -263,6 +281,14 @@ export class Dialogue {
   /** long-press skip for an entire dialogue conversation (0.65 s hold -> pixel square ring) */
   private holding = false; private holdT = 0;
   private skipRing: THREE.Mesh; private skipCanvas: HTMLCanvasElement; private skipTex: THREE.CanvasTexture; private skipStep = -1;
+  /** act-218: Walking-Dead style choice strip + Detroit-style interactive story action plaque (pure pixel art, persistent canvases) */
+  private choiceMesh: THREE.Mesh; private choiceCanvas: HTMLCanvasElement; private choiceTex: THREE.CanvasTexture | null = null;
+  private choiceKey = ''; private choiceW = 1; private choiceH = 1;
+  private choiceSel = 0; private choiceTimer = 0; private choiceOpen = false;
+  private choiceBoxes: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+  private actionMesh: THREE.Mesh; private actionCanvas: HTMLCanvasElement; private actionTex: THREE.CanvasTexture | null = null;
+  private actionKey = ''; private actionW = 1; private actionH = 1;
+  private actionHolding = false; private actionHoldT = 0;
 
   constructor(private L: UiLayer, ov: Overlay | null = null) {
     this.box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [0, 0, 0, 0, 0, 0].map((_, i) => new THREE.MeshBasicMaterial({ color: i === 4 ? 0xffffff : 0x16141d, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })));
@@ -275,23 +301,39 @@ export class Dialogue {
     this.skipTex.magFilter = this.skipTex.minFilter = THREE.NearestFilter; this.skipTex.generateMipmaps = false; this.skipTex.colorSpace = THREE.SRGBColorSpace;
     this.skipRing = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.skipTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     this.skipRing.renderOrder = 70; this.skipRing.visible = false; L.scene.add(this.skipRing);
+    this.choiceCanvas = markPersistentCanvas(makeCanvas(64, 32) as HTMLCanvasElement);
+    this.choiceMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    this.choiceMesh.renderOrder = 63; this.choiceMesh.visible = false; L.scene.add(this.choiceMesh);
+    this.actionCanvas = markPersistentCanvas(makeCanvas(64, 32) as HTMLCanvasElement);
+    this.actionMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    this.actionMesh.renderOrder = 63; this.actionMesh.visible = false; L.scene.add(this.actionMesh);
   }
   /** play lines; resolves when the last is dismissed (or skipped by long press) */
-  play(lines: Line[], onLine?: (i: number, line: Line) => void): Promise<void> {
+  play(lines: Line[], onLine?: (i: number, line: Line) => void, onChoice?: (opt: ChoiceOption, idx: number) => void): Promise<void> {
     this.onLine = onLine ?? null;
-    this.lines = lines.filter(l => l.text).map(l => (/^（[^（）]*）$/.test(l.text.trim()) ? { ...l, who: 'act' } : l));
+    this.onChoice = onChoice ?? null;
+    this.lines = lines.filter(l => l.text || l.action).map(l => (!l.action && /^（[^（）]*）$/.test(l.text.trim()) ? { ...l, who: 'act' } : l));
     this.i = 0; this.shown = 0; this.charBudget = 0; this.t = 0; this.drawn = ''; this.on = true; this.openT = 0; this.box.visible = true;
     this.outK = 0; this.autoWait = 0; this.shakeT = 0; this.tickCount = 0; this.holding = false; this.holdT = 0; this.skipStep = -1;
+    this.resetInteractive();
     for (const s of ['L', 'R'] as const) {
       const S = this.sides[s];
       if (S.mesh) { this.L.scene.remove(S.mesh); (S.mesh.material as THREE.Material).dispose(); S.mesh.geometry.dispose(); S.mesh = null; }
       S.who = ''; S.id = ''; S.on = 0; S.k = 0; S.pop = 0; S.jolt = 0; S.was = false; S.away = 0;
     }
-    { const l = this.lines[0], sp = l && CAST[l.who]; if (sp && l.who !== 'act') this.setPortrait(sp.side, l.who, resolvePortrait(l.who, l.text, l.mood, this.heroHat)); }
+    { const l = this.lines[0], sp = l && CAST[l.who]; if (sp && l.who !== 'act' && !l.action) this.setPortrait(sp.side, l.who, resolvePortrait(l.who, l.text, l.mood, this.heroHat)); }
     warmLines(this.lines, 4);
     cue('scroll', 0.4); this.say();
     return new Promise(res => { this.done = res; });
   }
+  private resetInteractive() {
+    this.choiceOpen = false; this.choiceSel = 0; this.choiceTimer = 0; this.choiceKey = ''; this.choiceBoxes = [];
+    this.choiceMesh.visible = false;
+    this.actionHolding = false; this.actionHoldT = 0; this.actionKey = '';
+    this.actionMesh.visible = false;
+  }
+  get inChoice() { return this.on && this.choiceOpen; }
+  get inAction() { return this.on && !!this.lines[this.i]?.action; }
   /** hold Escape / pointer / pad Back for 0.65 s to skip the entire conversation */
   holdSkip(down: boolean) { if (this.on || !down) this.holding = down; }
   toggleAuto() { this.autoPlay = !this.autoPlay; return this.autoPlay; }
@@ -317,37 +359,147 @@ export class Dialogue {
     if (!tex) { m.visible = false; return; }
     mat.map = tex; if (tex.image) { const img = tex.image as { width: number; height: number }; S.aspect = img.width / img.height; S.ih = img.height; m.visible = true; }
   }
-  /** a tap / Enter / the cut button: completes the current line (including InkLine narration), then advances */
+  /** a tap / Enter / the cut button: completes the current line, confirms choice, or fires interactive action beat */
   advance() {
     if (!this.on) return false;
     const line = this.lines[this.i];
+    if (line?.action) {
+      if (line.action.hold && line.action.hold > 0) { this.actionHolding = true; return true; }
+      this.finishAction();
+      return true;
+    }
     const total = line ? [...t(line.text)].length : 0;
-    if (line && this.shown < total) { this.shown = total; return true; }
-    this.i++; this.shown = 0; this.charBudget = 0; this.t = 0; this.autoWait = 0; this.tickCount = 0;
-    if (this.i >= this.lines.length) { this.close(); return true; }
-    const next = this.lines[this.i], sp = CAST[next.who];
-    if (sp && next.who !== 'act') this.setPortrait(sp.side, next.who, resolvePortrait(next.who, next.text, next.mood, this.heroHat));
-    cue('click', 0.2); this.say(); return true;
+    if (line && this.shown < total) {
+      this.shown = total;
+      if (line.choices?.length) this.openChoices(line);
+      return true;
+    }
+    if (this.choiceOpen && line?.choices?.length) {
+      this.pickChoice(this.choiceSel);
+      return true;
+    }
+    this.stepNext();
+    return true;
   }
-  /** skip every remaining line cleanly (firing onLine for any scripted state hooks along the way) */
+  private stepNext() {
+    this.resetInteractive();
+    this.i++; this.shown = 0; this.charBudget = 0; this.t = 0; this.autoWait = 0; this.tickCount = 0;
+    if (this.i >= this.lines.length) { this.close(); return; }
+    const next = this.lines[this.i], sp = CAST[next.who];
+    if (sp && next.who !== 'act' && !next.action) this.setPortrait(sp.side, next.who, resolvePortrait(next.who, next.text, next.mood, this.heroHat));
+    cue('click', 0.2); this.say();
+  }
+  private openChoices(line: Line) {
+    if (this.choiceOpen || !line.choices?.length) return;
+    this.choiceOpen = true;
+    this.choiceSel = Math.max(0, Math.min(line.choices.length - 1, line.defaultChoice ?? 0));
+    this.choiceTimer = line.timer && line.timer > 0 ? line.timer : 0;
+    this.choiceKey = '';
+    cue('scroll', 0.28);
+  }
+  private pickChoice(idx: number) {
+    const line = this.lines[this.i];
+    if (!line?.choices?.length) return;
+    const clamped = Math.max(0, Math.min(line.choices.length - 1, idx));
+    const opt = line.choices[clamped];
+    this.resetInteractive();
+    cue('click', 0.42);
+    this.onChoice?.(opt, clamped);
+    if (opt.reply?.length) {
+      this.lines.splice(this.i + 1, 0, ...opt.reply);
+      warmLines(opt.reply, 2);
+    }
+    this.stepNext();
+  }
+  private finishAction() {
+    const line = this.lines[this.i];
+    if (!line?.action) return;
+    cue(line.action.hold ? 'draw' : 'parry', 0.72);
+    shake(0.14);
+    GRADE.flash = Math.max(GRADE.flash, 0.22);
+    this.stepNext();
+  }
+  /** Keyboard / gamepad navigation for dialogue choices & interactive beats */
+  nav(cmd: 'up' | 'down' | 'ok' | number): boolean {
+    if (!this.on) return false;
+    const line = this.lines[this.i];
+    if (this.choiceOpen && line?.choices?.length) {
+      const n = line.choices.length;
+      if (typeof cmd === 'number') {
+        if (cmd >= 0 && cmd < n) { this.pickChoice(cmd); return true; }
+        return false;
+      }
+      if (cmd === 'up') { this.choiceSel = (this.choiceSel + n - 1) % n; cue('click', 0.18); return true; }
+      if (cmd === 'down') { this.choiceSel = (this.choiceSel + 1) % n; cue('click', 0.18); return true; }
+      if (cmd === 'ok') { this.pickChoice(this.choiceSel); return true; }
+    }
+    if (cmd === 'ok') return this.advance();
+    return false;
+  }
+  /** Release hold for Detroit-style hold action beats */
+  holdAction(down: boolean) {
+    if (!this.on || !this.lines[this.i]?.action?.hold) { this.actionHolding = false; return; }
+    this.actionHolding = down;
+  }
+  /** Pointer handler for dialogue: direct choice click/hover, hold-action press/release, or tap-to-advance */
+  pointer(type: string, x: number, y: number): boolean {
+    if (!this.on) return false;
+    const line = this.lines[this.i];
+    if (this.choiceOpen && line?.choices?.length) {
+      const hit = this.choiceBoxes.findIndex(b => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1);
+      if (type === 'move' && hit >= 0 && hit !== this.choiceSel) { this.choiceSel = hit; cue('click', 0.12); return true; }
+      if (type === 'down') {
+        if (hit >= 0) { this.pickChoice(hit); return true; }
+        this.holdSkip(true);
+        return true;
+      }
+      if (type === 'up' || type === 'cancel') this.holdSkip(false);
+      return true;
+    }
+    if (line?.action) {
+      if (type === 'down') {
+        if (line.action.hold && line.action.hold > 0) this.actionHolding = true;
+        else this.finishAction();
+      } else if (type === 'up' || type === 'cancel') {
+        this.actionHolding = false;
+      }
+      return true;
+    }
+    if (type === 'down') { this.advance(); this.holdSkip(true); }
+    else if (type === 'up' || type === 'cancel') this.holdSkip(false);
+    return true;
+  }
+  /** skip every remaining line cleanly (firing onLine & default choice callbacks along the way) */
   skipAll() {
     if (!this.on) return;
-    while (this.i + 1 < this.lines.length) { this.i++; const l = this.lines[this.i]; if (l) this.onLine?.(this.i, l); }
+    while (this.i < this.lines.length) {
+      const cur = this.lines[this.i];
+      if (cur?.choices?.length && this.choiceOpen) {
+        const defIdx = Math.max(0, Math.min(cur.choices.length - 1, cur.defaultChoice ?? 0));
+        this.onChoice?.(cur.choices[defIdx], defIdx);
+      }
+      this.i++;
+      if (this.i < this.lines.length) {
+        const l = this.lines[this.i];
+        if (l) this.onLine?.(this.i, l);
+      }
+    }
     this.close();
   }
   private say() {
     const l = this.lines[this.i]; if (!l) return;
-    sayLine(l.who, l.text);
+    if (!l.action) sayLine(l.who, l.text);
     if (this.i + 1 < this.lines.length) warmLines(this.lines.slice(this.i + 1, this.i + 3), 2);
     // act-114: subtle emotional micro-effects on key beats
-    if (EMPHASIS_SHAKE.test(l.text)) this.shakeT = 0.24;
-    if (l.who === 'act' && EMPHASIS_FLASH.test(l.text)) { GRADE.flash = Math.max(GRADE.flash, 0.28); shake(0.14); }
+    if (!l.action && EMPHASIS_SHAKE.test(l.text)) this.shakeT = 0.24;
+    if (l.who === 'act' && !l.action && EMPHASIS_FLASH.test(l.text)) { GRADE.flash = Math.max(GRADE.flash, 0.28); shake(0.14); }
     this.onLine?.(this.i, l);
   }
   private close() {
     audio.stopVoice();
     ACTIVE_TALK.who = ''; ACTIVE_TALK.typing = false;
     this.on = false; this.holding = false; this.holdT = 0; this.skipRing.visible = false;
+    this.resetInteractive();
     this.box.visible = false; this.nameMesh.visible = false; this.outK = 1; this.ink.off();
     const d = this.done; this.done = null; d?.();
   }
@@ -528,6 +680,28 @@ export class Dialogue {
     const sx = this.shakeT > 0 ? Math.round(Math.sin(this.shakeT * 95) * 4 * (this.shakeT / 0.24)) : 0;
     const sy = this.shakeT > 0 ? Math.round(Math.cos(this.shakeT * 75) * 2.5 * (this.shakeT / 0.24)) : 0;
 
+    // act-218: Detroit-style interactive action beat (takes over cleanly with portraits stepped aside)
+    if (line.action) {
+      this.box.visible = false; this.nameMesh.visible = false; this.choiceMesh.visible = false;
+      this.ink.fadeOut(dt);
+      const holdNeed = line.action.hold ?? 0;
+      if (holdNeed > 0) {
+        this.actionHoldT = this.actionHolding ? this.actionHoldT + dt : Math.max(0, this.actionHoldT - dt * 2.5);
+        if (this.actionHoldT >= holdNeed) { this.finishAction(); return; }
+      }
+      const uScale = uiScale(L.w, L.h, 0.72, 2.8);
+      const frac = holdNeed > 0 ? Math.min(1, this.actionHoldT / holdNeed) : 0;
+      this.paintAction(line.action, frac, uScale);
+      const cx = Math.round(L.w / 2), cy = Math.round(L.h * 0.78);
+      this.actionMesh.visible = true;
+      L.at(cx, cy, L.px(6 * uScale), this.actionMesh.position);
+      this.actionMesh.scale.set(L.px(this.actionW, L.px(6 * uScale)), L.px(this.actionH, L.px(6 * uScale)), 1);
+      this.lastSpeaker = null;
+      this.portraits(dt, null, sx, sy);
+      return;
+    }
+    this.actionMesh.visible = false;
+
     // character reveal with punctuation micro-pauses
     const fullChars = [...t(line.text)], total = fullChars.length;
     if (this.shown < total) {
@@ -544,6 +718,13 @@ export class Dialogue {
           this.tickCount++;
           if (this.tickCount % 3 === 1) cue('textTick', 0.28);
         }
+      }
+      if (this.shown >= total && line.choices?.length) this.openChoices(line);
+    } else if (line.choices?.length) {
+      if (!this.choiceOpen) this.openChoices(line);
+      if (line.timer && line.timer > 0) {
+        this.choiceTimer = Math.max(0, this.choiceTimer - dt);
+        if (this.choiceTimer <= 0) { this.pickChoice(line.defaultChoice ?? 0); return; }
       }
     } else if (this.autoPlay) {
       // wait until voice finishes + short breathing pause, then advance automatically
@@ -604,11 +785,192 @@ export class Dialogue {
       } else {
         this.nameMesh.visible = false;
       }
+      // act-218: Walking-Dead style attitude choice strip stacked cleanly above dialogue box
+      if (this.choiceOpen && line.choices?.length) {
+        const timerFrac = line.timer && line.timer > 0 ? Math.max(0, Math.min(1, this.choiceTimer / line.timer)) : -1;
+        this.paintChoices(line.choices, timerFrac, wPx, uScale);
+        const topOfBox = y - hPx / 2 - Math.round(16 * uScale);
+        const choiceCy = Math.round(topOfBox - this.choiceH / 2);
+        const choiceCx = boxCx;
+        this.choiceMesh.visible = true;
+        L.at(choiceCx, choiceCy, L.px(7 * uScale), this.choiceMesh.position);
+        this.choiceMesh.scale.set(L.px(this.choiceW, L.px(7 * uScale)), L.px(this.choiceH, L.px(7 * uScale)), 1);
+        this.updateChoiceBoxes(line.choices.length, choiceCx, choiceCy, timerFrac >= 0, uScale);
+      } else {
+        this.choiceMesh.visible = false;
+      }
     } else {
       this.nameMesh.visible = false;
+      this.choiceMesh.visible = false;
     }
     this.lastSpeaker = line.who === 'act' ? null : sp?.side ?? null;
     this.portraits(dt, this.lastSpeaker, sx, sy);
+  }
+  private updateChoiceBoxes(n: number, cx: number, cy: number, hasTimer: boolean, uScale: number) {
+    const topY = cy - this.choiceH / 2;
+    const leftX = cx - this.choiceW / 2;
+    const timerPad = hasTimer ? Math.round(12 * uScale) : 0;
+    const rowH = Math.round(44 * uScale);
+    const gapY = Math.round(8 * uScale);
+    this.choiceBoxes = [];
+    for (let i = 0; i < n; i++) {
+      const y0 = topY + timerPad + i * (rowH + gapY);
+      this.choiceBoxes.push({ x0: leftX, y0, x1: leftX + this.choiceW, y1: y0 + rowH });
+    }
+  }
+  private paintChoices(choices: ChoiceOption[], timerFrac: number, wPx: number, uScale: number) {
+    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const timerQ = timerFrac >= 0 ? Math.round(timerFrac * 48) : -1;
+    const key = `${this.i}|${this.choiceSel}|${timerQ}|${wPx}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${language}`;
+    if (key === this.choiceKey) return;
+    this.choiceKey = key;
+    const rowH = Math.round(44 * uScale * dpr);
+    const gapY = Math.round(8 * uScale * dpr);
+    const timerPad = timerFrac >= 0 ? Math.round(12 * uScale * dpr) : 0;
+    const cw = Math.round(wPx * dpr);
+    const ch = timerPad + choices.length * rowH + Math.max(0, choices.length - 1) * gapY;
+    const c = this.choiceCanvas;
+    const resized = c.width !== cw || c.height !== ch;
+    if (resized) { c.width = cw; c.height = ch; }
+    const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, cw, ch);
+    const u = Math.max(1, Math.round(2 * uScale * dpr));
+    if (timerFrac >= 0) {
+      const barH = Math.max(2 * u, Math.round(4 * uScale * dpr));
+      g.fillStyle = '#18141e';
+      g.fillRect(0, 0, cw, barH);
+      const fillW = Math.round(cw * timerFrac);
+      const bx = Math.round((cw - fillW) / 2);
+      g.fillStyle = timerFrac < 0.28 ? '#d84032' : '#e6c37a';
+      g.fillRect(bx, 0, fillW, barH);
+      g.fillStyle = timerFrac < 0.28 ? '#ff9684' : '#fff2c4';
+      g.fillRect(bx, 0, fillW, Math.max(1, Math.round(barH / 2)));
+    }
+    const fpx = Math.round(22 * uScale * dpr);
+    const tagPx = Math.round(16 * uScale * dpr);
+    const ks = Math.max(1, Math.round(1.1 * uScale * dpr));
+    choices.forEach((opt, idx) => {
+      const ry = timerPad + idx * (rowH + gapY);
+      const active = idx === this.choiceSel;
+      drawPixelPlaque(g, 0, ry, cw, rowH, u, {
+        active,
+        bg: active ? '#1e1924' : '#121019',
+        hi: active ? '#342c3e' : '#1d1926',
+        border: '#06050a',
+        inner: active ? '#e6c37a' : '#585060',
+        accent: active ? '#ffe8a8' : '#7c7062',
+        rivets: active,
+        accentBar: active ? EDGE_R : undefined,
+      });
+      let lx = Math.round(16 * uScale * dpr);
+      const midY = ry + Math.round(rowH / 2);
+      if (PAD.device === 'key') {
+        const cap = String(idx + 1);
+        const kw = keyCapWidth(cap) * ks;
+        paintKeyCap(g, cap, lx, Math.round(midY - (KEYCAP_H * ks) / 2), ks, active);
+        lx += kw + Math.round(10 * uScale * dpr);
+      } else if (active) {
+        // Crisp stepped crimson-gold selection diamond
+        const dr = Math.max(2, Math.round(4 * uScale * dpr));
+        g.fillStyle = '#e6c37a';
+        for (let dy = -dr; dy <= dr; dy++) {
+          const sp = dr - Math.abs(dy);
+          g.fillRect(lx + dr - sp, midY + dy, sp * 2 + 1, 1);
+        }
+        lx += dr * 2 + Math.round(10 * uScale * dpr);
+      }
+      if (opt.tag) {
+        const tagStr = t(opt.tag);
+        const tw = bodyW(tagStr, tagPx) + Math.round(10 * uScale * dpr);
+        const th = Math.round(tagPx * 1.28);
+        g.fillStyle = active ? '#4a1c1a' : '#231f2c';
+        g.fillRect(lx, Math.round(midY - th / 2), tw, th);
+        g.fillStyle = active ? '#e6c37a' : '#6c6270';
+        g.fillRect(lx, Math.round(midY - th / 2), tw, Math.max(1, Math.round(u / 2)));
+        bodyText(g, tagStr, lx + Math.round(5 * uScale * dpr), Math.round(midY - tagPx / 2), tagPx, active ? '#ffe49e' : '#b2a89c', 'left', '#07050b');
+        lx += tw + Math.round(10 * uScale * dpr);
+      }
+      bodyText(g, t(opt.label), lx, Math.round(midY - fpx / 2), fpx, active ? '#fff8e6' : '#cfc5b6', 'left', '#07050b');
+    });
+    const hd = BODY_FONT.current !== 'pixel';
+    if (!this.choiceTex || resized) {
+      this.choiceTex?.dispose();
+      this.choiceTex = new THREE.CanvasTexture(c);
+      this.choiceTex.colorSpace = THREE.SRGBColorSpace; this.choiceTex.generateMipmaps = false;
+      this.choiceTex.magFilter = this.choiceTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+      (this.choiceMesh.material as THREE.MeshBasicMaterial).map = this.choiceTex;
+      (this.choiceMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
+    } else {
+      this.choiceTex.magFilter = this.choiceTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+      this.choiceTex.needsUpdate = true;
+    }
+    this.choiceW = cw / dpr; this.choiceH = ch / dpr;
+  }
+  private paintAction(act: { verb: string; hold?: number }, frac: number, uScale: number) {
+    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const fq = Math.round(frac * 32);
+    const pulse = Math.round(Math.sin(this.t * 5.5) * 2);
+    const key = `${act.verb}|${act.hold ?? 0}|${fq}|${pulse}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${language}`;
+    if (key === this.actionKey) return;
+    this.actionKey = key;
+    const isHold = !!(act.hold && act.hold > 0);
+    const fpx = Math.round(24 * uScale * dpr);
+    const verb = t(act.verb);
+    const lead = PAD.device === 'touch'
+      ? t(isHold ? '按住' : '轻点')
+      : PAD.device === 'pad'
+      ? t(isHold ? '长按 X' : '轻按 X')
+      : t(isHold ? '长按 J' : '轻按 J');
+    const padX = Math.round(22 * uScale * dpr);
+    const padY = Math.round(14 * uScale * dpr);
+    const gap = Math.round(12 * uScale * dpr);
+    const leadW = bodyW(lead, Math.round(fpx * 0.82)) + Math.round(14 * uScale * dpr);
+    const verbW = bodyW(verb, fpx);
+    const cw = Math.max(Math.round(220 * uScale * dpr), padX * 2 + leadW + gap + verbW);
+    const ch = Math.round(fpx * 1.45) + padY * 2 + (isHold ? Math.round(8 * uScale * dpr) : 0);
+    const c = this.actionCanvas;
+    const resized = c.width !== cw || c.height !== ch;
+    if (resized) { c.width = cw; c.height = ch; }
+    const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, cw, ch);
+    const u = Math.max(1, Math.round(2 * uScale * dpr));
+    drawPixelPlaque(g, 0, 0, cw, ch, u, {
+      active: true, bg: '#15121c', hi: '#2a2234', border: '#06050a',
+      inner: pulse >= 0 ? '#f0cf82' : '#c89e48', accent: '#ffe8a8', rivets: true, accentBar: EDGE_R,
+    });
+    const midY = Math.round((ch - (isHold ? 6 * uScale * dpr : 0)) / 2);
+    const lx = padX;
+    const pH = Math.round(fpx * 1.15);
+    g.fillStyle = '#382a1e';
+    g.fillRect(lx, Math.round(midY - pH / 2), leadW, pH);
+    g.fillStyle = '#e6c37a';
+    g.fillRect(lx, Math.round(midY - pH / 2), leadW, u);
+    g.fillRect(lx, Math.round(midY + pH / 2 - u), leadW, u);
+    bodyText(g, lead, lx + Math.round(7 * uScale * dpr), Math.round(midY - Math.round(fpx * 0.82) / 2), Math.round(fpx * 0.82), '#ffeab0', 'left', '#07050b');
+    bodyText(g, verb, lx + leadW + gap, Math.round(midY - fpx / 2), fpx, '#fff6e4', 'left', '#07050b');
+    if (isHold) {
+      const barY = ch - u * 4;
+      const barW = cw - padX * 2;
+      g.fillStyle = '#241e2c';
+      g.fillRect(padX, barY, barW, u * 2);
+      if (frac > 0) {
+        g.fillStyle = '#ffd268';
+        g.fillRect(padX, barY, Math.round(barW * frac), u * 2);
+      }
+    }
+    const hd = BODY_FONT.current !== 'pixel';
+    if (!this.actionTex || resized) {
+      this.actionTex?.dispose();
+      this.actionTex = new THREE.CanvasTexture(c);
+      this.actionTex.colorSpace = THREE.SRGBColorSpace; this.actionTex.generateMipmaps = false;
+      this.actionTex.magFilter = this.actionTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+      (this.actionMesh.material as THREE.MeshBasicMaterial).map = this.actionTex;
+      (this.actionMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
+    } else {
+      this.actionTex.magFilter = this.actionTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+      this.actionTex.needsUpdate = true;
+    }
+    this.actionW = cw / dpr; this.actionH = ch / dpr;
   }
   private portraits(dt: number, speaker: 'L' | 'R' | null, sx: number, sy: number) {
     const L = this.L, dpr = GL.renderer?.getPixelRatio() || L.dpr || 1, Z = -0.5;
@@ -625,7 +987,8 @@ export class Dialogue {
       S.k = Math.min(1, S.k + dt * 3.2);
       S.pop = Math.max(0, S.pop - dt / 0.24);
       S.jolt = Math.max(0, S.jolt - dt / 0.34);
-      const narr = this.on && this.lines[this.i]?.who === 'act'; S.away += ((narr ? 1 : 0) - S.away) * Math.min(1, dt * 9);
+      const curL = this.lines[this.i];
+      const narr = this.on && (curL?.who === 'act' || !!curL?.action); S.away += ((narr ? 1 : 0) - S.away) * Math.min(1, dt * 9);
       const inK = 1 - Math.pow(1 - S.k, 3), outK = this.on ? 0 : 1 - this.outK * this.outK, dir = s === 'L' ? 1 : -1;
       const pkDev = Math.max(2, Math.round((L.h * dpr) / S.ih));
       const pk = (pkDev * (0.85 + 0.15 * S.on)) / dpr, hP = S.ih * pk, wP = Math.round(S.ih * S.aspect) * pk;

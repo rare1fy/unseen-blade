@@ -539,21 +539,21 @@ export function snowShots(h: PrologueHost, boss: Foe): CineShot[] {
   };
   return [
     // Shot 1: Intimate low cut as her strength fails and she pitches face-down into the snow
-    { dur: 1.85, ease: 'inOut',
+    { dur: 1.35, ease: 'inOut',
       from: camKey({ pos: [p.x + 2.8, 2.25, p.z + 3.6], look: [p.x, 0.42, p.z], fov: 34 }),
       to: camKey({ pos: [p.x + 2.5, 2.35, p.z + 3.8], look: [p.x, 0.22, p.z + 0.25], fov: 33 }),
-      at: [[0.15, () => { h.kneel.slumpWant = 1; }]],
+      at: [[0.10, () => { h.kneel.slumpWant = 1; }]],
       tick: (_t, dt) => { h.hero.a.update(dt); h.kneel.frame(h.hero.a); boss.a.update(dt); } },
     // Shot 2: HARD CUT to low over-her-body reverse angle watching Cui Xuan turn & walk coldly off into the dark court
-    { dur: 2.25, ease: 'out',
+    { dur: 1.45, ease: 'out',
       from: camKey({ pos: [p.x - away.x * 3.0 + 1.4, 2.25, p.z - away.z * 3.0 + 1.4], look: [boss.pos.x, 1.05, boss.pos.z], fov: 35 }),
       to: camKey({ pos: [p.x - away.x * 3.4 + 1.2, 2.45, p.z - away.z * 3.4 + 1.6], look: [boss.pos.x + away.x * 1.6, 1.0, boss.pos.z + away.z * 1.6], fov: 36 }),
-      at: [[0.12, () => { boss.a.yaw = Math.atan2(away.x, away.z); }]],
-      tick: (t, dt) => { h.hero.a.update(dt); h.kneel.frame(h.hero.a); if (t > 0.25) stepBoss(dt); boss.a.update(dt); } },
+      at: [[0.10, () => { boss.a.yaw = Math.atan2(away.x, away.z); }]],
+      tick: (t, dt) => { h.hero.a.update(dt); h.kneel.frame(h.hero.a); if (t > 0.18) stepBoss(dt); boss.a.update(dt); } },
     // Shot 3: HARD CUT to soaring high isolation crane-out as snow buries the silent courtyard
-    { dur: 3.35, ease: 'inOut',
+    { dur: 1.80, ease: 'inOut',
       from: camKey({ pos: [p.x + 1.8, 6.8, p.z + 5.8], look: [p.x, 0.2, p.z - 0.5], fov: 38 }),
-      to: camKey({ pos: [p.x + 1.0, 13.0, p.z + 7.2], look: [p.x, 0, p.z - 1.0], fov: 40 }),
+      to: camKey({ pos: [p.x + 1.0, 12.2, p.z + 7.0], look: [p.x, 0, p.z - 1.0], fov: 40 }),
       tick: (_t, dt) => { h.hero.a.update(dt); h.kneel.frame(h.hero.a); stepBoss(dt); boss.a.update(dt); } },
   ];
 }
@@ -594,7 +594,7 @@ export function dawnShots(h: PrologueHost, at: { x: number; z: number }, dead: A
   };
   return [
     // Shot 1: Wide dawn establishing — frozen corpses across the snowy ditch; Du Wu & grey donkey enter far-left
-    { dur: 2.7, ease: 'out', from: camKey({ pos: [ox + 9.2, 8.6, oz + 12.6], look: [ox - 2.0, 0.25, oz + 1.0], fov: 40 }), to: camKey({ pos: [ox + 7.6, 7.6, oz + 11.2], look: [ox - 2.0, 0.25, oz + 1.2], fov: 38 }),
+    { dur: 1.65, ease: 'out', from: camKey({ pos: [ox + 9.2, 8.6, oz + 12.6], look: [ox - 2.0, 0.25, oz + 1.0], fov: 40 }), to: camKey({ pos: [ox + 7.6, 7.6, oz + 11.2], look: [ox - 2.0, 0.25, oz + 1.2], fov: 38 }),
       at: [[0, () => {
         const roots: THREE.Object3D[] = [];
         for (const d of deadField(ox, oz, dead)) {
@@ -604,17 +604,17 @@ export function dawnShots(h: PrologueHost, at: { x: number; z: number }, dead: A
         const st = currentStage(); if (st) { bakeStill(roots, st.root); for (const r of roots) r.visible = false; }
         duwu = h.person('duwu', way[0][0], way[0][1], 0) as Walker; donkey = h.person('donkey', way[0][0] - 1.9, way[0][1], 0) as Walker; out.duwu = duwu; out.donkey = donkey;
       }]],
-      tick: (_t, dt) => { step(dt); h.hero.a.update(dt); h.kneel.frame(h.hero.a); } },
+      tick: (_t, dt) => { step(dt * 1.65); h.hero.a.update(dt); h.kneel.frame(h.hero.a); } },
     // Shot 2: HARD CUT to low ground-level medium following Du Wu looting the fallen soldiers
-    { dur: 2.9, ease: 'linear',
+    { dur: 1.65, ease: 'linear',
       from: () => camKey({ pos: [dead[0][1] + 4.4, 2.85, dead[0][2] + 4.6] as V, look: [dead[0][1] + 0.5, 0.65, dead[0][2] + 0.3] as V, fov: 36 }),
       to: () => camKey({ pos: [dead[1][1] + 4.2, 2.75, dead[1][2] + 4.4] as V, look: [dead[1][1] + 0.4, 0.65, dead[1][2] + 0.2] as V, fov: 35 }),
-      tick: (_t, dt) => { step(dt); h.hero.a.update(dt); h.kneel.frame(h.hero.a); } },
+      tick: (_t, dt) => { step(dt * 1.65); h.hero.a.update(dt); h.kneel.frame(h.hero.a); } },
     // Shot 3: HARD CUT to low over-Liu-Bai-in-foreground shot as Du Wu & donkey approach and halt beside her bright sabre!
-    { dur: 3.1, ease: 'out',
+    { dur: 1.75, ease: 'out',
       from: () => camKey({ pos: [ox + 4.2, 2.55, oz + 4.6] as V, look: [ox - 0.6, 0.55, oz + 0.3] as V, fov: 36 }),
       to: () => camKey({ pos: [ox + 3.8, 2.45, oz + 4.2] as V, look: [ox - 0.2, 0.50, oz + 0.2] as V, fov: 35 }),
-      tick: (_t, dt) => { step(dt); h.hero.a.update(dt); h.kneel.frame(h.hero.a); } },
+      tick: (_t, dt) => { step(dt * 1.65); h.hero.a.update(dt); h.kneel.frame(h.hero.a); } },
   ];
 }
 /** act-114 skip-safety for dawnShots: guarantees duwu & donkey are spawned and parked cleanly beside Liu Bai even if player skipped */
@@ -637,11 +637,11 @@ export function loadShots(h: PrologueHost, who: { duwu: BattleActor | null; donk
   const duwu = who.duwu as Walker | null, donkey = who.donkey as Walker | null, p = h.hero.pos.clone();
   let crouch = 0; const dir = Math.atan2(-1, 0.35);   // away to the left, toward the yard's way out
   return [
-    { dur: 2.6, ease: 'inOut', from: camKey({ pos: [p.x + 4.2, 2.8, p.z + 4.6], look: [p.x, 0.5, p.z], fov: 34 }),
-      at: [[1.0, () => { if (duwu) duwu.yaw += 0.6; }], [1.6, () => { if (duwu) duwu.yaw -= 1.1; }], [2.1, () => cue('land', 0.3)]],
-      tick: (_t, dt) => { h.hero.a.update(dt); h.kneel.frame(h.hero.a); if (!duwu) return; crouch = Math.min(1, crouch + dt * 2.5); duwu.kneel = crouch; duwu.walkPh = undefined; duwu.update(dt); donkey?.update(dt); } },
+    { dur: 1.5, ease: 'inOut', from: camKey({ pos: [p.x + 4.2, 2.8, p.z + 4.6], look: [p.x, 0.5, p.z], fov: 34 }),
+      at: [[0.55, () => { if (duwu) duwu.yaw += 0.6; }], [0.95, () => { if (duwu) duwu.yaw -= 1.1; }], [1.25, () => cue('land', 0.3)]],
+      tick: (_t, dt) => { h.hero.a.update(dt); h.kneel.frame(h.hero.a); if (!duwu) return; crouch = Math.min(1, crouch + dt * 3.5); duwu.kneel = crouch; duwu.walkPh = undefined; duwu.update(dt); donkey?.update(dt); } },
     // she is across the donkey's back now; he leads it off, she rides along limp
-    { dur: 5.5, ease: 'linear', from: camKey({ pos: [p.x + 7.5, 5.2, p.z + 8.5], look: [p.x - 2.5, 0.6, p.z + 1.5], fov: 38 }),
+    { dur: 2.8, ease: 'linear', from: camKey({ pos: [p.x + 7.5, 5.2, p.z + 8.5], look: [p.x - 2.5, 0.6, p.z + 1.5], fov: 38 }),
       at: [[0, () => {
         h.kneel.stop();
         if (!duwu || !donkey) return;

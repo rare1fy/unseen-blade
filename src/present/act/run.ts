@@ -184,5 +184,11 @@ export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx
   if (next === N - 2 && !visited.includes('shop') && !visited.includes('rest') && a !== 'shop' && a !== 'rest') b = r() < 0.5 ? 'rest' : 'shop';
   // act-161: every region shows a merchant's door at least once — at one of its last two forks if none has come up
   if (next >= N - 3 && !visited.includes('shop') && a !== 'shop' && b !== 'shop') b = 'shop';
-  return distinctFork([roomOf(a, next, r, ri, ctx, route), roomOf(b, next, r, ri, ctx, route)], r);
+  const pair = distinctFork([roomOf(a, next, r, ri, ctx, route), roomOf(b, next, r, ri, ctx, route)], r);
+  // act-218: surface the first 遗卷刀谱 (3D Dojo derived move) by Act 1 Room 3 instead of making newcomers wait until Act 1 Boss (Room 8)!
+  if (ri === 0 && next === 2) {
+    const slot = pair.find(p => p.type === 'fight' || p.type === 'elite') ?? pair[0];
+    if (slot) slot.reward = { k: 'manual' };
+  }
+  return pair;
 }

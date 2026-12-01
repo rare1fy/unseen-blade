@@ -40,6 +40,12 @@ export interface RoomMap {
   /** Authored cover models in reading order; repeat the list for further marks. */
   coverKinds?: CoverKind[];
   bellTrees?: boolean;
+  /** True when the map is reserved for scripted prologue rooms (excluded from regular regional pickMap rotation). */
+  prologueOnly?: boolean;
+  /** True when the map contains an intentional 2-cell broken bridge/gap crossed via Jump + Air-Dash (跳+闪身). */
+  brokenBridge?: boolean;
+  /** Optional [col, row] cell on the south lip of the broken bridge where a restrained traversal hint can appear. */
+  gapCell?: [number, number];
   /** the room's own decoration seed, time of day and weather */
   seed: number; time?: TimeId; weather?: WeatherId;
 }
@@ -252,6 +258,61 @@ export const ROOM_MAPS: RoomMap[] = [
       '###.....S.....###',
       '###...........###',
       '###...........###',
+    ],
+  },
+  {
+    // 荒村断桥哨卡（序章第2间专属 · 17×18 · 雪夜断桥 + 重压镇石机关门）：
+    // 南岸起手直面两格宽冰渠断桥（必须「跳 + 闪身」空中冲刺飞跃）→ 北岸迎战哨卡精锐与弓手（可飞镖断招/引爆火油坛/拼刀）→
+    // 清场后北门 `G` 闭锁，门前重压镇石 `P` 必须「跳 + 斩（劈山）」砸沉震开大门，走出两道假选路门牌！
+    id: 'pro_bridge', name: '荒村断桥', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4199, time: 'night', weather: 'snow', pit: 'water',
+    prologueOnly: true, brokenBridge: true, gapCell: [8, 13],
+    coverKinds: ['cart', 'well'],
+    rows: [
+      '####.E.....E.####',
+      '####.........####',
+      '####.........####',
+      '#######GGG#######',
+      '###.....P.....###',
+      '##..o.......o..##',
+      '##.............##',
+      '##.!....j......##',
+      '##.............##',
+      '###....===....###',
+      '~~~~~~~===~~~~~~~',
+      '~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~',
+      '~~~~~~~===~~~~~~~',
+      '##.....===.....##',
+      '##..j.......j..##',
+      '##......S......##',
+      '##.............##',
+    ],
+  },
+  {
+    // 残村断桥（第一关正式池 · 17×18 · 断桥飞跃 + 镇石秘库）：
+    // 主路正中横跨两格断桥（跳+闪身飞跃过渠），北岸东侧重压镇石 `P` 需「跳 + 斩（劈山）」砸开东库 `G` 夺宝！
+    id: 'hj_broken_bridge', name: '残村断桥', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4491, time: 'dusk', weather: 'clear', pit: 'water',
+    brokenBridge: true, gapCell: [8, 13],
+    coverKinds: ['well', 'cart'],
+    rows: [
+      '####.E.....E.####',
+      '####.........####',
+      '###...o...j..####',
+      '###..........G.$#',
+      '###.......P..G..#',
+      '##..o........####',
+      '##....t........##',
+      '##.!....j......##',
+      '##.............##',
+      '###....===....###',
+      '~~~~~~~===~~~~~~~',
+      '~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~',
+      '~~~~~~~===~~~~~~~',
+      '##.....===.....##',
+      '##..o.......j..##',
+      '##......S......##',
+      '##.............##',
     ],
   },
   {
@@ -1534,7 +1595,7 @@ export const MAP_BY_ID: Record<string, RoomMap> = Object.fromEntries(ROOM_MAPS.m
 /** Exhaust each regional deck, including on subsequent cycles. Visits to yards or other regions do not advance it. */
 export function pickMap(region: Pick<RegionDef, 'locales' | 'bossLocale'>, kind: RoomMap['kind'], used: string[], seed: number): RoomMap | null {
   const locales = kind === 'boss' ? [region.bossLocale] : region.locales;
-  const all = ROOM_MAPS.filter(m => m.kind === kind && locales.includes(m.locale));
+  const all = ROOM_MAPS.filter(m => m.kind === kind && !m.prologueOnly && locales.includes(m.locale));
   if (!all.length) return null;
   const history = used.filter(id => all.some(m => m.id === id));
   const count = history.length % all.length;
@@ -1657,7 +1718,8 @@ export function mapShape(m: RoomMap): ShapePlan {
   const rawRamps: RampRect[] = [];
   const stones: Rect[] = [];
   const fixed: FixedPlan = {
-    id: m.id, bellTrees: m.bellTrees,
+    id: m.id, bellTrees: m.bellTrees, brokenBridge: m.brokenBridge,
+    gapCue: m.gapCell ? [X0 + (m.gapCell[0] + 0.5) * MAP_CELL, Z0 + (m.gapCell[1] + 0.5) * MAP_CELL] : undefined,
     closed: [...R('D').map(q => ({ ...q, kind: 'door' as const })), ...R('G').map(q => ({ ...q, kind: 'gate' as const })),
       ...R('?').map(q => ({ ...q, kind: 'hollow' as const })), ...R('X').map(q => ({ ...q, kind: 'barricade' as const }))],
     sunk: [...R('-').map(q => ({ ...q, kind: 'drop' as const })), ...R('w').map(q => ({ ...q, kind: 'flood' as const }))],

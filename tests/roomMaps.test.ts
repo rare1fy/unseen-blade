@@ -44,7 +44,7 @@ function reach(g: FloorGrid, x: number, z: number) {
   while (st.length) { const [i, j] = st.pop()!, k = j * g.nx + i; if (seen.has(k) || g.kind(i, j) !== FLOOR) continue; seen.add(k); st.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
   return seen;
 }
-/** cells reachable by walking OR leaping across narrow <= 2.9m (<= 6 subcell) pits/stepping-stones */
+/** cells reachable by walking OR leaping / jump+air-dashing across <= 4.9m (<= 10 subcell) pits/broken bridges */
 function jumpReach(g: FloorGrid, x: number, z: number) {
   const seen = new Set<number>(), st = [[g.ix(x), g.iz(z)]];
   while (st.length) {
@@ -53,7 +53,7 @@ function jumpReach(g: FloorGrid, x: number, z: number) {
     seen.add(k);
     st.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      for (let s = 2; s <= 6; s++) {
+      for (let s = 2; s <= 10; s++) {
         const ni = i + di * s, nj = j + dj * s, nk = g.kind(ni, nj);
         if (nk === OUT) break;
         if (nk === FLOOR) { st.push([ni, nj]); break; }
@@ -136,8 +136,9 @@ describe('drawn rooms', () => {
       // every floor cell (including stepping-stone piers & jumpable canal banks) is reachable by walk + jump
       let lost = 0; for (let k = 0; k < open.c.length; k++) if (open.c[k] === FLOOR && !jumpFrom.has(k)) lost++;
       expect(lost).toBe(0);
-      // all main exits MUST be reachable on foot without jumping; rewards & puzzle marks reachable by walk/jump
-      for (const e of fx.exits) { const x = e.side === 'back' ? e.x : e.x + (e.side === 'left' ? 0.5 : -0.5), z = e.side === 'back' ? e.z + 0.5 : e.z; expect(walkFrom.has(cellOf(open, x, z)), `exit ${e.side} ${e.x},${e.z}`).toBe(true); }
+      // main exits are reachable on foot (or via Jump+Air-Dash on intentional brokenBridge maps); rewards & marks reachable by walk/jump
+      const exitReach = m.brokenBridge ? jumpFrom : walkFrom;
+      for (const e of fx.exits) { const x = e.side === 'back' ? e.x : e.x + (e.side === 'left' ? 0.5 : -0.5), z = e.side === 'back' ? e.z + 0.5 : e.z; expect(exitReach.has(cellOf(open, x, z)), `exit ${e.side} ${e.x},${e.z}`).toBe(true); }
       for (const q of fx.marks) { const ok = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([dx, dz]) => jumpFrom.has(cellOf(open, q.x + dx, q.z + dz))); expect(ok, `${q.kind} ${q.x},${q.z}`).toBe(true); }
       // shut: S's piece has no exit when there are stages; each stage's piece has room for a wave
       const shut = new FloorGrid(sp), zs = shut.zones(), z0 = shut.zoneAt(sp.enter[0], sp.enter[1]);
@@ -207,7 +208,7 @@ describe('drawn rooms', () => {
 
   it('exhausts the regional fight deck every cycle, including around calm visits', () => {
     for (const r of REGIONS.slice(0, 2)) {
-      const used: string[] = [], all = ROOM_MAPS.filter(m => m.kind === 'fight' && r.locales.includes(m.locale)).map(m => m.id).sort();
+      const used: string[] = [], all = ROOM_MAPS.filter(m => m.kind === 'fight' && !m.prologueOnly && r.locales.includes(m.locale)).map(m => m.id).sort();
       let previous = '';
       for (let cycle = 0; cycle < 3; cycle++) {
         const draws: string[] = [];
@@ -232,7 +233,7 @@ describe('drawn rooms', () => {
     expect(pickMap(REGIONS[4], 'boss', [], 1)?.id).toBe('cx_hall');
     expect(pickMap(REGIONS[4], 'calm', [], 1)?.id).toBe('yard_5');
   });
-  it('requires ALL linked twin plates (3s per-plate grace while solving), then latches gate permanently open so secret rooms never trap the player', () => {
+  it('requires aerial plunge slam (or fallen pillar) on ALL linked twin plates, then latches gate permanently open so secret rooms never trap the player', () => {
     const p = piecesFor('palace_road');
     const highPlate = p.plates.find(q => q.baseY > 0.5)!;
     const lowPlate = p.plates.find(q => q.baseY <= 0.5)!;
@@ -244,20 +245,27 @@ describe('drawn rooms', () => {
     const mid = g.g.position, atGate = () => p.grid.at(mid.x, mid.z);
     expect(atGate()).toBe(OUT);
 
-    // Stepping on ONLY one of the two linked plates must NOT open the gate!
+    // Plain walking on a Heavy Slam Plate must NOT depress it or open the gate!
+    p.update(0.1, hero, false, { foes: [foe], heroHeight: 0 });
+    expect(lowPlate.down).toBe(false);
+    expect(atGate()).toBe(OUT);
+
+    // Slamming ONLY one of the two linked plates must NOT open the gate!
+    expect(p.hitSlam(lowPlate.x, lowPlate.z, 2.0, 0)).toBe(1);
     p.update(0.1, hero, false, { foes: [foe], heroHeight: 0 });
     expect(atGate()).toBe(OUT);
 
-    // If the player takes > 4.5s before reaching the second plate, the first plate's grace expires and gate stays shut
+    // If the player takes > 6.6s before slamming the second plate, the first plate's grace expires and gate stays shut
     hero.set(lowPlate.x + 3, 0, lowPlate.z);
-    p.update(4.6, hero, false, { foes: [foe], heroHeight: 0 });
-    hero.set(highPlate.x, PLAT_H, highPlate.z);
+    p.update(6.8, hero, false, { foes: [foe], heroHeight: 0 });
+    expect(p.hitSlam(highPlate.x, highPlate.z, 2.0, PLAT_H)).toBe(1);
     p.update(0.1, hero, false, { foes: [foe], heroHeight: 0 });
     expect(atGate()).toBe(OUT);
 
-    // Pin the lower plate with a fallen pillar (or step within 4.5s grace) + step on the elevated plate -> gate opens AND latches permanently!
+    // Pin the lower plate with a fallen pillar + aerial plunge slam on the elevated plate -> gate opens AND latches permanently!
     const pillars: Array<[number, number, number, number]> = [[lowPlate.x, lowPlate.z + 2.5, lowPlate.x, lowPlate.z - 1.2]];
     hero.set(highPlate.x, PLAT_H, highPlate.z);
+    p.hitSlam(highPlate.x, highPlate.z, 2.0, PLAT_H);
     p.update(0.1, hero, false, { foes: [foe], heroHeight: 0, pillars });
     expect(atGate()).toBe(FLOOR);
 

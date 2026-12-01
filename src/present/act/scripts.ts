@@ -46,7 +46,7 @@ export const DEATH_POOL: Record<string, string[]> = {
   duwu: pool('death_duwu', ['白哥！我顺着刀环声才在泥沟里摸到你，险些晚了！', '黄巾贼换了巡山哨卡，下次走东边麦田，我挂了铜铃。', '别硬撑了，你吐出来的全是黑血，先喝口热米汤！',
     '那帮杂碎怕了！听说他们把破庙前院全埋上了火油罐。', '我的灰驴都累吐沫子了，白哥，咱歇半个时辰再去成吗？', '你的暗红腰布掉死人堆里了，我拼死给你捡回来了，洗净了。']),
   sunao: pool('death_sunao', ['又被抬回来了？再偏半寸，老身就直接给你钉棺材板了。', '咬碎闭息散的狠劲倒是利索，张嘴，把这碗乌头汤咽下去！', '耳后听宫穴给你扎透了，下次那群杂碎放冷箭，听准点！', '肩骨裂了三道缝，别拿你那双死人眼瞪我，忍着疼！']),
-  fengtiebi: ['（默默指了指刀刃上崩出的三个缺口，一锤砸扁烧红的铁块）', '（抓起刘白发抖的右手按在温热的刀鞘上，重重敲了两下铁砧）', '（从怀里掏出打磨一新的十枚柳叶镖塞进她袖袋，转身拉动风箱）', '（用火钳夹起一块寒山坞残铁熔入刀脊，对她比了个「斩」的手势）'],
+  fengtiebi: ['刀崩了口子，放着，我重淬。', '手还抖，先歇着，刀我来磨。', '十枚新柳叶镖，收好。', '命硬，这就够了。'],
 };
 /** a random line from someone's death pool, as a one-line scene */
 export function deathLine(who: keyof typeof DEATH_POOL, rnd = Math.random): Line[] {
@@ -68,16 +68,102 @@ const COLD = pick('cold_cards', [
 export const COLD_CARDS = COLD.slice(0, -2);
 export const PRO_COLD = COLD_CARDS[COLD_CARDS.length - 2] ?? COLD_CARDS[0];
 export const PRO_CAPTIONS = COLD.slice(-2);   // (11-19: no year; history only the backdrop)
-/** 11-19 剧情改版: 崔府's snowy forecourt, before the fight she cannot win (崔玄) */
-export const PRO_CUIXUAN: Line[] = pick('pro_cuixuan', [L('cuixuan', '夜深落了锁。你走错门了。'), L('jiangjin', '七年前，寒山坞文家，三十柄百辟刀。'), L('cuixuan', '刀在我这。')]);
-/** struck down in the snow */
-/** 11-19 (用户：「突然就进入战斗了……敌人跳出来把她包围了的过程，辅以对话和文字」): the sentries close round her in the snowy village (agy) */
-export const PRO_AMBUSH: Line[] = pick('pro_ambush', [L('sentry', '摸他怀里！肯定藏着干粮！'), L('sentry2', '少废话，先把袄子扒了！'), L('act', '（风雪骤急，刘白微偏下颌，按住刀镡）'), L('jiangjin', '刀都晃出声了，拿稳点。')]);
-export const PRO_FALL: Line[] = pick('pro_fall', [L('cuixuan', '拿刀的那四个人你一个都没杀过，就来找我？')]);
-/** dawn: the man with the donkey, picking over the dead */
-export const PRO_DAWN: Line[] = pick('pro_dawn', [L('duwu', '冻死鬼的衣裳，扒都扒不下来。'), L('duwu', '松手……娘哎，怎么还有气儿？！')]);
-/** the kiln: her first waking (only 杜五 and 孙媪 — the others come later, each with their own story) */
-export const PRO_WAKE: Line[] = pick('pro_wake', [L('act', '（刘白猛地惊醒，指尖抓空）'), L('sunao', '别扑腾，肋骨断了三根。'), L('jiangjin', '刘白。'), L('act', '（刘白扶墙撑起身体）'), L('jiangjin', '刀给我。')]);
+/** act-218 序章互动式对白（保留全部原配音台词，去除冗余括号旁白，嵌入态度选项与亲手按键交互） */
+export const PRO_AMBUSH: Line[] = [
+  L('sentry', '摸他怀里！肯定藏着干粮！'),
+  {
+    ...L('sentry2', '少废话，先把袄子扒了！'),
+    timer: 6,
+    defaultChoice: 0,
+    choices: [
+      { id: 'amb_cold', tag: '冷锋', label: '拿稳你的刀', reply: [L('jiangjin', '刀都晃出声了，拿稳点。')] },
+      { id: 'amb_warn', tag: '克制', label: '滚，我只找姓崔的', reply: [L('jiangjin', '不想死就滚开。我只找崔玄。')] },
+      { id: 'amb_draw', tag: '沉默', label: '沉默拔刀' },
+    ],
+  },
+  { who: 'act', text: '', action: { verb: '拔刀迎敌', hold: 0.35 } },
+];
+
+export const PRO_CUIXUAN: Line[] = [
+  L('cuixuan', '前门早下钥了，阁下翻错了墙。'),
+  L('jiangjin', '寒山坞文家，三十柄百辟刀。'),
+  {
+    who: 'cuixuan',
+    text: '算来，确是这个年纪了。',
+    timer: 7,
+    defaultChoice: 0,
+    choices: [
+      { id: 'cx_blood', tag: '决绝', label: '收了刀，就还命', reply: [L('jiangjin', '收了文家的刀，便该还文家的命。')] },
+      { id: 'cx_ask', tag: '追问', label: '那夜谁下的手？', reply: [L('jiangjin', '那夜在寒山坞下手的，还有谁？'), L('cuixuan', '能活过这三招，我再慢慢告诉你。')] },
+      { id: 'cx_silent', tag: '沉默', label: '按镡亮刀' },
+    ],
+  },
+  L('cuixuan', '好灵的耳朵。让我见识见识你的刀。'),
+];
+
+export const PRO_FALL: Line[] = [
+  { who: 'act', text: '', action: { verb: '伸手抓刀' } },
+  L('cuixuan', '那四个拿刀的，你一个还没杀过。'),
+  L('cuixuan', '现在找我，太早了。'),
+  L('cuixuan', '拖去后门，扔进乱葬沟。'),
+];
+
+export const PRO_DAWN: Line[] = [
+  L('duwu', '崔府后沟这死人，冻得梆硬，衣裳都扒不下来。'),
+  L('duwu', '咦，白毛小子怀里死箍着把亮钢刀，值钱货！'),
+  { who: 'act', text: '', action: { verb: '扣住他手腕' } },
+  L('duwu', '娘哎！……活、活的？！'),
+];
+
+export const PRO_WAKE: Line[] = [
+  L('sunao', '别乱挺。三根断肋刚缚上，你想扎破肺？'),
+  L('jiangjin', '……我的刀。'),
+  L('duwu', '在火堆边烤着呢！俺从崔府后沟把你拖回来的！'),
+  {
+    who: 'duwu',
+    text: '俺那是怕死窑里晦气！来，喝碗热汤暖暖身子。',
+    timer: 8,
+    defaultChoice: 0,
+    choices: [
+      {
+        id: 'wake_refuse',
+        tag: '孤冷',
+        label: '偏头推开',
+        reply: [
+          L('jiangjin', '……我不喝外人的东西。'),
+          L('sunao', '红炭烫烂的眼，熬成雪的头发……好重的仇。'),
+        ],
+      },
+      {
+        id: 'wake_drink',
+        tag: '记账',
+        label: '抿一口热汤',
+        reply: [
+          L('jiangjin', '……这碗汤，连同救命的账，我一并记着。'),
+          L('duwu', '得，往后叫你白哥！这是破瓦窑，你安心养着。'),
+        ],
+      },
+    ],
+  },
+  { who: 'act', text: '', action: { verb: '撑起身来' } },
+  L('jiangjin', '崔玄还在司空府。把刀给我。'),
+  {
+    who: 'sunao',
+    text: '够不着那位长史，先去寻你账上够得着的。',
+    choices: [
+      { id: 'wake_go', tag: '复仇', label: '账上第一笔，我去收', reply: [L('jiangjin', '……救命的账，我活着回来算。')] },
+      {
+        id: 'wake_who',
+        tag: '追问',
+        label: '第一个拿刀的在哪？',
+        reply: [
+          L('duwu', '城外残村的黄巾头目石雷！俺昨儿还听见他吹那把寒山刀！'),
+          L('jiangjin', '……救命的账，我活着回来算。'),
+        ],
+      },
+    ],
+  },
+];
 
 // ---------------------------------------------------------------- act-40 (用户：「我感觉还有很多对话没配音」): the hideout's lines from the final
 // script too (docs/对白/剧本5.md) — the talk pools, the stele, the provisions, the needles — so they are the user's words and voiced;

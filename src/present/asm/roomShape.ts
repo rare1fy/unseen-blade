@@ -74,6 +74,10 @@ export interface FixedPlan {
   boss?: [number, number];
   stations?: [number, number];
   bellTrees?: boolean;
+  /** True when the map features a 2-cell broken bridge/chasm intentionally crossed via Jump + Air-Dash (跳+闪身). */
+  brokenBridge?: boolean;
+  /** Optional world-space [x, z] anchor at the south lip of a broken bridge for a restrained environmental traversal cue. */
+  gapCue?: [number, number];
   /** how many pieces of the floor are fought in turn (1 = all at once): S's piece first, then on through its doors */
   stages: number;
 }

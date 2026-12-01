@@ -11,12 +11,32 @@ for (const [sec, rows] of Object.entries(SCRIPT as Record<string, Array<{ who: s
   const dir = r.who === 'sentry2' ? 'sentry' : r.who;
   const url = FILES[`../assets/voice/${dir}/${sec}_${i}.mp3`]; if (url) BY_TEXT.set(r.who + '|' + r.text, url);
 });
-/** act-132 / act-147: Breeze TTS 2 voice lines for hideout newcomers (卢昭 / 桓越); Four Generals trial voices removed */
+/** act-132 / act-147 / act-218: Breeze TTS 2 voice lines for hideout newcomers, blacksmith (冯铁臂), zone builds, and interactive prologue branches */
 const EXTRA_VOICES: Array<[string, string, string]> = [
   // Hideout: Lu Zhao & Huan Yue
   ['luzhao', 'hideout_1', '文家三十柄刀散落五地，每夺回一柄，北台刀廊便多一分锋芒。'],
+  ['luzhao', 'garden_built', '水渠清亮，药畦归你。初种留着，前路风声我替你盯着。'],
   ['huanyue', 'hideout_0', '石阶上喝一口山泉酿，倒比洛阳城里的酒痛快。刀换了手，就去西边大试剑坪先劈两下听听响。'],
   ['huanyue', 'hideout_1', '快刀重势、重刀破阵、断刃听声——哪一柄顺手，全看你自己。'],
+  ['huanyue', 'rack_built', '好一座刀廊！夺回来的名刀都挂这儿，换了刀来找我试锋。'],
+  // Hideout: Feng Tiebi (冯铁臂 — terse gruff blacksmith, act-218)
+  ['fengtiebi', 'forge_built', '炉烧旺了。残铁拿来，我替你淬刀。'],
+  ['fengtiebi', 'npc_0', '刀拿来。'],
+  ['fengtiebi', 'npc_1', '火正旺，要锻什么。'],
+  ['fengtiebi', 'npc_2', '缺口崩得不轻。'],
+  ['fengtiebi', 'npc_3', '残铁够了就放砧上。'],
+  ['fengtiebi', 'death_0', '刀崩了口子，放着，我重淬。'],
+  ['fengtiebi', 'death_1', '手还抖，先歇着，刀我来磨。'],
+  ['fengtiebi', 'death_2', '十枚新柳叶镖，收好。'],
+  ['fengtiebi', 'death_3', '命硬，这就够了。'],
+  // Hideout: North gate lock
+  ['jiangjin', 'north_locked', '官军铁链封死了北道。先去南边讨债。'],
+  // Prologue interactive choice branch replies (act-218)
+  ['jiangjin', 'pro_amb_warn', '不想死就滚开。我只找崔玄。'],
+  ['jiangjin', 'pro_cx_ask', '那夜在寒山坞下手的，还有谁？'],
+  ['cuixuan', 'pro_cx_reply', '能活过这三招，我再慢慢告诉你。'],
+  ['jiangjin', 'pro_wake_drink', '……这碗汤，连同救命的账，我一并记着。'],
+  ['duwu', 'pro_wake_who', '城外残村的黄巾头目石雷！俺昨儿还听见他吹那把寒山刀！'],
 ];
 for (const [who, lid, text] of EXTRA_VOICES) {
   const url = FILES[`../assets/voice/${who}/${lid}.mp3`];
