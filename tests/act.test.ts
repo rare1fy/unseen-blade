@@ -726,5 +726,14 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(postSrc).not.toContain('uMemoryStyle');
     expect(showSrc).toContain("pack: 'pro-village', openFront: true");
     expect(showSrc).not.toContain('Reverse front-3/4 angle');
+
+    // 10. Opening draw-clash beat: pressing 「拔刀迎敌」 (or choosing 「沉默拔刀」) triggers immediate draw-slash & zero-damage enemy blade-block knockback
+    const drawLine = PRO_AMBUSH.find(l => !!l.action);
+    expect(drawLine?.action?.verb).toBe('拔刀迎敌');
+    expect(drawLine?.action?.hold ?? 0).toBe(0);
+    const silentOpt = PRO_AMBUSH.flatMap(l => l.choices ?? []).find(c => c.id === 'amb_draw');
+    expect(silentOpt?.end).toBe(true);
+    expect(showSrc).toContain('private playOpeningDrawClash(');
+    expect(SRC['src/present/act/prologue.ts']).toContain('export function poseFoeBladeBlock(');
   });
 });

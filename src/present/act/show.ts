@@ -62,7 +62,7 @@ import { clampWithDoors } from './doorClamp';
 import { Timeline, type V } from './timeline';
 import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, type CineHost } from './cutscenes';
 import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH } from './scripts';
-import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
+import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
 import { coldOpenShots, coldCardShots, compoundColdOpenShots, BlindPOV } from './coldopen';
 import { Barks } from './barks';
@@ -917,38 +917,298 @@ export class ActShow {
     }).then(async () => {
       if (this.phase !== 'intro' || this.hero !== h) return;
       for (const j of jumpers) { j.f.a.root.visible = true; j.f.pos.copy(j.to); j.f.a.home.copy(j.to); j.f.a.off.y = 0; j.f.a.body.rotation.set(0, 0, 0); j.f.a.setRunning(false); }
-      let ambT = 0, hiltPose = false;
+      const clashFoe = jumpers.find(j => j.f.kind === 'hj_blade')?.f ?? jumpers[1]?.f ?? jumpers[0]?.f ?? null;
+      let ambT = 0, hiltPose = false, rivalStepped = false, rivalStepT = -1;
+      const rivalFrom = clashFoe ? clashFoe.pos.clone() : V3();
+      const rivalTo = clashFoe ? clashFoe.pos.clone() : V3();
+      let aimHeroYaw: number | null = null;
       // Shot 0: CRISP HARD CUT low over-hero-shoulder framing the roaring sentries ahead
       this.cutCam([h.pos.x + 2.8, 2.55, h.pos.z + 4.2], [h.pos.x, 1.05, h.pos.z - 2.6], 38, { drift: [-0.28, -0.05, -0.35], fovDrift: -1.2 });
       this.talkTick = (dt: number) => {
         ambT += dt;
-        for (const j of jumpers) j.f.a.update(dt);
+        // Aggressive step-in by the front blade sentry during his taunt so he looms cleanly at clash range (~3.0m)
+        if (clashFoe && rivalStepT >= 0 && rivalStepT < 1) {
+          rivalStepT = Math.min(1, rivalStepT + dt / 0.45);
+          const u = 1 - Math.pow(1 - rivalStepT, 2);
+          clashFoe.pos.lerpVectors(rivalFrom, rivalTo, u);
+          clashFoe.pos.y = 0;
+          this.clamp(clashFoe.pos, clashFoe.d.r);
+          clashFoe.a.home.copy(clashFoe.pos);
+          clashFoe.a.root.position.copy(clashFoe.pos);
+          clashFoe.yaw = Math.atan2(h.pos.x - clashFoe.pos.x, h.pos.z - clashFoe.pos.z);
+          clashFoe.a.yaw = clashFoe.yaw;
+          clashFoe.a.setRunning(rivalStepT < 0.92, 2.4, clashFoe.yaw);
+        }
+        if (aimHeroYaw !== null) {
+          let dy = aimHeroYaw - h.a.yaw;
+          while (dy > Math.PI) dy -= Math.PI * 2;
+          while (dy < -Math.PI) dy += Math.PI * 2;
+          h.a.yaw += dy * Math.min(1, dt * 10);
+        }
       };
       await this.talk(PRO_AMBUSH, (i, l) => {
         if (i === 0 && jumpers[0]) jumpers[0].f.a.roar();
-        if (i === 1 && jumpers[1]) {
-          jumpers[1].f.a.roar();
-          this.cutCam([h.pos.x - 3.0, 2.55, h.pos.z + 4.0], [jumpers[1].f.pos.x, 1.05, jumpers[1].f.pos.z], 37, { drift: [0.30, -0.04, -0.30], fovDrift: -1.2 });
+        if (i === 1 && clashFoe) {
+          clashFoe.a.roar();
+          if (!rivalStepped) {
+            rivalStepped = true;
+            rivalFrom.copy(clashFoe.pos);
+            const toHero = h.pos.clone().sub(clashFoe.pos).setY(0);
+            const dist = toHero.length();
+            if (dist > 3.15) {
+              rivalTo.copy(clashFoe.pos).addScaledVector(toHero.normalize(), Math.min(0.95, dist - 3.05));
+              this.clamp(rivalTo, clashFoe.d.r);
+              rivalStepT = 0;
+            }
+          }
+          this.cutCam([h.pos.x - 3.0, 2.55, h.pos.z + 4.0], [clashFoe.pos.x, 1.05, clashFoe.pos.z], 37, { drift: [0.30, -0.04, -0.30], fovDrift: -1.2 });
         }
         if (l.who === 'jiangjin' || l.action) {
+          if (clashFoe) aimHeroYaw = Math.atan2(clashFoe.pos.x - h.pos.x, clashFoe.pos.z - h.pos.z);
           if (!hiltPose) {
             hiltPose = true;
             h.scriptPose = () => heroHandOnHiltPose(h.a, ambT);
             cue('parry', 0.25); cue('snowWind', 0.45);
             fxRing(h.pos.clone().setY(0.06), 0xeef4ff, 2.2, { life: 0.85, width: 0.08, bright: 1.4 } as never);
           }
-          if (l.action) {
+          if (l.action && clashFoe) {
+            const mx = (h.pos.x + clashFoe.pos.x) * 0.5, mz = (h.pos.z + clashFoe.pos.z) * 0.5;
+            const c = this.pickClearCam([
+              [mx - 2.9, 3.35, mz + 5.3],
+              [mx + 0.6, 3.65, mz + 5.6],
+              [mx + 3.6, 3.35, mz + 5.4],
+            ], [h.pos, clashFoe.pos]);
+            this.cutCam(c, [mx, 1.0, mz], 39, { drift: [c[0] < mx ? 0.24 : -0.24, -0.05, -0.28], fovDrift: -1.0 });
+          } else if (l.action) {
             this.cutCam([h.pos.x + 4.4, 3.3, h.pos.z + 5.8], [h.pos.x, 1.0, h.pos.z - 0.6], 40, { drift: [-0.35, -0.08, -0.40], fovDrift: -1.0 });
           } else {
             this.cutCam([h.pos.x + 2.55, 2.28, h.pos.z - 2.8], [h.pos.x, 1.08, h.pos.z], 34, { drift: [-0.20, -0.04, 0.20], fovDrift: -1.4 });
           }
         }
       });
-      this.talkTick = null; h.scriptPose = null; this.releaseCutCam();
+      this.talkTick = null; h.scriptPose = null;
+      if (clashFoe) clashFoe.a.setRunning(false);
+      if (this.hero !== h) { this.releaseCutCam(); return; }
+      // Pressing 「拔刀迎敌」 (or choosing 「沉默拔刀」) immediately unleashes Liu Bai's real iai draw-slash!
+      // The front blade sentry catches it crosswise with ringing steel sparks & gets knocked back across the snow (ZERO damage).
+      if (!this.dialogue.wasSkipped && clashFoe) {
+        await this.playOpeningDrawClash(h, clashFoe);
+      } else {
+        this.releaseCutCam();
+      }
       if (this.hero !== h) return;
-      for (const j of jumpers) { j.f.st = 'move'; j.f.cd = 0.6 + Math.random() * 0.8; }
+      for (const j of jumpers) {
+        j.f.st = 'move';
+        j.f.cd = j.f === clashFoe ? 0.85 : 0.6 + Math.random() * 0.8;
+      }
       // (the ambushers ARE the first wave: the fight starts with them on the floor; cutting them down brings the second as usual)
-      this.phase = 'fight'; this.wave = 0;
+      this.phase = 'fight'; this.wave = 0; this.hud.on = true;
+      this.inp.latch(false);
+    });
+  }
+  /** Pick the candidate camera position with the fewest tall solids (lantern posts, wells, pillars) crossing its sightlines to targets. */
+  private pickClearCam(candidates: V[], targets: THREE.Vector3[]): V {
+    let best = candidates[0], bestPenalty = 1e9;
+    for (const c of candidates) {
+      let penalty = 0;
+      for (const s of this.solids.list) {
+        if (!s.on || (s.maxY ?? 99) < 1.15) continue;
+        const pad = s.r + 0.62;
+        for (const tgt of targets) {
+          const abx = tgt.x - c[0], abz = tgt.z - c[2];
+          const len2 = abx * abx + abz * abz;
+          if (len2 < 1e-4) continue;
+          const u = Math.max(0.05, Math.min(0.95, ((s.x - c[0]) * abx + (s.z - c[2]) * abz) / len2));
+          const px = c[0] + abx * u, pz = c[2] + abz * u;
+          const d = Math.hypot(s.x - px, s.z - pz);
+          if (d < pad) penalty += (pad - d) * 10 + (1 - u) * 4;
+        }
+      }
+      if (penalty < bestPenalty) { bestPenalty = penalty; best = c; }
+      if (penalty === 0) break;
+    }
+    return best;
+  }
+  /** Opening draw-clash beat: pressing 「拔刀迎敌」 / 「沉默拔刀」 immediately fires Liu Bai's explosive iai draw-slash (`rel`),
+   *  caught steel-on-steel by the front enemy (`poseFoeBladeBlock`) with bright sparks, brief hitstop & snow-skid knockback —
+   *  strictly zero HP damage — before smoothly handing off camera & control straight into live combat. */
+  private playOpeningDrawClash(h: Hero, foe: Foe): Promise<void> {
+    return new Promise<void>(resolve => {
+      this.phase = 'talk';
+      this.hud.on = false;
+      h.scriptPose = null;
+      const m = motionOf(h.a);
+      m.run = 0; m.charge = 0;
+
+      const heroStart = h.pos.clone().setY(0);
+      const foeStart = foe.pos.clone().setY(0);
+      const dir = foeStart.clone().sub(heroStart).setY(0);
+      const d0 = dir.length();
+      if (d0 > 1e-4) dir.divideScalar(d0); else dir.set(0, 0, -1);
+
+      const heroYaw = Math.atan2(dir.x, dir.z);
+      const foeYaw = Math.atan2(-dir.x, -dir.z);
+      h.a.yaw = heroYaw;
+      foe.yaw = foeYaw; foe.a.yaw = foeYaw;
+      foe.a.setRunning(false);
+      foe.a.act?.cancel(); foe.a.act = null;
+
+      // Liu Bai lunges forward cleanly to sword-clash reach (1.26m short of foe)
+      const stepDist = Math.max(0.35, Math.min(2.35, d0 - 1.26));
+      const heroEnd = heroStart.clone().addScaledVector(dir, stepDist);
+      this.clamp(heroEnd, h.r);
+
+      const knockDist = 1.65;
+      const foeEnd = foeStart.clone().addScaledVector(dir, knockDist);
+      this.clamp(foeEnd, foe.d.r);
+      const mx = (heroEnd.x + foeStart.x) * 0.5, mz = (heroEnd.z + foeStart.z) * 0.5;
+      const clashCam = this.pickClearCam([
+        [mx - 2.6, 3.25, mz + 4.85],
+        [mx + 0.5, 3.55, mz + 5.15],
+        [mx + 3.25, 3.25, mz + 4.95],
+      ], [heroEnd, foeStart, foeEnd]);
+      this.cutCam(clashCam, [mx, 1.0, mz], 37, { drift: [clashCam[0] < mx ? 0.18 : -0.18, -0.04, -0.22], fovDrift: -1.0 });
+
+      // Fire Liu Bai's genuine explosive draw-slash (ninjaAct `rel` + automatic 3D voxel blade trail!)
+      h.a.play(new Action('rel', 0.72, 0.22));
+      cue('draw', 0.95);
+      cue('swishHeavy', 0.72);
+      fxAfterimage(heroStart.clone(), 1.85, 0xc8dcff, { life: 0.26, glow: 0.38 });
+      fxSmoke(heroStart.clone().setY(0.10), 0xe8eef8, 6, { r: 0.45, spd: 1.15, up: 0.45, s: 0.34, life: 0.52, alpha: 0.64 });
+
+      const CLASH_T = 0.145;
+      const SKID_DUR = 0.36;
+      const TOTAL_T = 0.78;
+      let t = 0;
+      let midGhost = false;
+      let clashed = false;
+      let camReleased = false;
+      let flashT = 0;
+      let skidPuffs = 0;
+      let finished = false;
+
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        this.talkTick = null;
+        h.scriptPose = null;
+        GRADE.flash = 0;
+        foe.a.off.set(0, 0, 0);
+        foe.a.body.rotation.set(0, 0, 0);
+        foe.a.home.copy(foe.pos);
+        foe.a.root.position.copy(foe.pos);
+        if (!camReleased) this.releaseCutCam(false, 8.5);
+        resolve();
+      };
+
+      this.talkTick = (dt: number) => {
+        if (this.hero !== h || this.phase !== 'talk') { finish(); return; }
+        t += dt;
+
+        // Smooth flash decay so zero white veil ever lingers into combat
+        if (flashT > 0) {
+          flashT = Math.max(0, flashT - dt);
+          GRADE.flash = (flashT / 0.14) * 0.15;
+        }
+
+        // Phase 1: Explosive draw-lunge toward the front enemy
+        if (!clashed) {
+          const u = Math.max(0, Math.min(1, (t - 0.025) / Math.max(0.01, CLASH_T - 0.025)));
+          const ease = 1 - Math.pow(1 - u, 3);
+          h.pos.lerpVectors(heroStart, heroEnd, ease);
+          h.pos.y = 0;
+          this.clamp(h.pos, h.r);
+          h.a.home.copy(h.pos);
+          h.a.root.position.copy(h.pos);
+          h.a.yaw = heroYaw;
+          h.a.root.rotation.y = heroYaw;
+          if (!midGhost && stepDist > 1.05 && u >= 0.48) {
+            midGhost = true;
+            fxAfterimage(h.pos.clone(), 1.85, 0xd8e8ff, { life: 0.22, glow: 0.34 });
+          }
+        }
+
+        // Phase 2: Exact steel-on-steel blade block moment (接刀，不掉血!)
+        if (!clashed && t >= CLASH_T) {
+          clashed = true;
+          h.pos.copy(heroEnd);
+          h.pos.y = 0;
+          this.clamp(h.pos, h.r);
+          h.a.home.copy(h.pos);
+          h.a.root.position.copy(h.pos);
+          h.a.yaw = heroYaw;
+          h.a.root.rotation.y = heroYaw;
+          const clashPt = heroEnd.clone().lerp(foeStart, 0.56).setY(1.06);
+          hitstop(0.08);
+          shake(0.24);
+          cue('parry', 1.0);
+          cue('bladeRing', 0.94);
+          fxSparks(clashPt, 0xfff4c4, 34, 6.8);
+          fxSparks(clashPt, 0xffaa44, 16, 4.6);
+          fxImpact(clashPt, 0xfff8dc, 0.82, { stop: false, shake: false });
+          fxRing(clashPt.clone().setY(0.08), 0xffe4a0, 2.35, { life: 0.46, width: 0.09, bright: 1.55 } as never);
+          // Crisp 3D voxel clash sparks radiating from crossed blades
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2 + 0.35;
+            addBlock(clashPt.clone(), {
+              size: 0.065 + (k % 2) * 0.03,
+              col: k % 2 ? 0xfff6d0 : 0xffbe54,
+              bright: 2.0,
+              life: 0.26 + (k % 3) * 0.05,
+              shrink: 0.5,
+              drag: 2.0,
+              grav: 4.2,
+              v: V3(Math.cos(a) * 4.2, 1.5 + (k % 3) * 1.0, Math.sin(a) * 4.2),
+            });
+          }
+          GRADE.flashCol.setRGB(1.0, 0.95, 0.82);
+          GRADE.flash = 0.15;
+          flashT = 0.14;
+        }
+
+        // Phase 3: Enemy cross-parry pose & snow-skid knockback (strictly zero HP damage!)
+        let blockW = 0;
+        let recoil = 0;
+        if (t < CLASH_T) {
+          blockW = Math.min(1, t / 0.105);
+        } else {
+          const su = Math.max(0, Math.min(1, (t - CLASH_T) / SKID_DUR));
+          const skid = 1 - Math.pow(1 - su, 2.6);
+          foe.pos.set(foeStart.x + dir.x * knockDist * skid, 0, foeStart.z + dir.z * knockDist * skid);
+          this.clamp(foe.pos, foe.d.r);
+          foe.a.home.copy(foe.pos);
+          foe.a.root.position.copy(foe.pos);
+          foe.yaw = foeYaw; foe.a.yaw = foeYaw;
+
+          // Boot snow-skid clouds & thud during knockback
+          const wantPuff = su >= 0.58 ? 3 : su >= 0.28 ? 2 : su >= 0.03 ? 1 : 0;
+          if (wantPuff > skidPuffs) {
+            skidPuffs = wantPuff;
+            if (skidPuffs === 1) cue('land', 0.34);
+            fxSmoke(foe.pos.clone().setY(0.10), 0xe8eef8, 5, { r: 0.38, spd: 0.95, up: 0.42, s: 0.32, life: 0.50, alpha: 0.64 });
+            for (let b = 0; b < 3; b++) {
+              addBlock(foe.pos.clone().setY(0.08), {
+                size: 0.065, col: 0xe6eef8, bright: 1.0, life: 0.34, shrink: 0.5, drag: 3.0, grav: 5.5,
+                v: V3(-dir.x * 1.6 + (b - 1) * 0.9, 1.3 + b * 0.35, -dir.z * 1.6 + (1 - b) * 0.7),
+              });
+            }
+          }
+
+          recoil = Math.pow(1 - su, 1.35);
+          // Hold guard cleanly through the skid, then smoothly blend back into combat idle over the final 0.22s
+          blockW = t < 0.48 ? 1 : Math.max(0, 1 - (t - 0.48) / 0.22);
+        }
+
+        poseFoeBladeBlock(foe.a, blockW, recoil, t);
+
+        // Smoothly glide camera back into combat framing as the knockback settles
+        if (!camReleased && t >= 0.44) {
+          camReleased = true;
+          this.releaseCutCam(false, 8.5);
+        }
+
+        if (t >= TOTAL_T) finish();
+      };
     });
   }
   /** act-169: Re-stage a hero/boss cutscene pair onto guaranteed open interior floor (>= margin from all walls, solids & pits)

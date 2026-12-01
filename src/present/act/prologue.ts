@@ -1226,6 +1226,73 @@ export function duwuRecoilPose(a: BattleActor, recoil: number) {
   rot(b.legR, 0.28 * k, 0, -0.12 * k); rot(b.shinR, 0.35 * k);
 }
 
+const _blkFwd = new THREE.Vector3();
+const _blkLeft = new THREE.Vector3();
+const _blkDir = new THREE.Vector3();
+const _blkSide = new THREE.Vector3();
+const _blkUp = new THREE.Vector3();
+const _blkBack = new THREE.Vector3();
+const _blkMat = new THREE.Matrix4();
+const _blkQw = new THREE.Quaternion();
+const _blkQp = new THREE.Quaternion();
+
+/** Opening draw-clash enemy cross-parry pose (横刀接刃 + 受震击退，不掉血):
+ *  layers cleanly over `a.update(dt)` by weight `w` (0..1) so transitions in & out of idle are seamless.
+ *  `recoil` (0..1) drives impact lean-back, high-frequency blade shudder, and dug-in snow-skid bracing. */
+export function poseFoeBladeBlock(a: BattleActor, w: number, recoil: number, t: number) {
+  const k = smK(Math.max(0, Math.min(1, w)));
+  if (k <= 0.005) return;
+  const r = Math.max(0, Math.min(1, recoil));
+  const vib = r > 0.02 ? Math.sin(t * 108) * 0.055 * r : 0;
+  const b = a.bones;
+
+  // Low braced horse-stance absorbing the horizontal draw-slash while skidding backward across snow
+  mov(b.hips, 0, -(0.11 + 0.05 * r) * k, -(0.04 + 0.08 * r) * k);
+  rot(b.hips, (-0.06 - 0.10 * r) * k, (-0.18 + 0.26 * r) * k, (0.04 * r) * k);
+  rot(b.spine, (0.10 - 0.30 * r) * k, (-0.14 + 0.24 * r) * k, (0.05 * r) * k);
+  rot(b.chest, (0.06 - 0.16 * r) * k, (-0.08 + 0.14 * r) * k, 0);
+  rot(b.neck, (-0.06 - 0.10 * r) * k, (0.16 - 0.18 * r) * k, 0);
+  rot(b.head, (-0.04 - 0.10 * r) * k, (0.14 - 0.14 * r) * k, -0.05 * r * k);
+
+  // Planted front boot digging into snow + braced rear drive leg
+  const legL = (-0.42 - 0.16 * r) * k, shinL = (0.64 + 0.20 * r) * k;
+  const legR = (0.28 + 0.14 * r) * k, shinR = (0.46 + 0.16 * r) * k;
+  rot(b.legL, legL, 0, 0.10 * k); rot(b.shinL, shinL, 0, 0); rot(b.footL, -(legL + shinL) * 0.82, 0, 0);
+  rot(b.legR, legR, 0, -0.10 * k); rot(b.shinR, shinR, 0, 0); rot(b.footR, -(legR + shinR) * 0.78, 0, 0);
+
+  // Right arm holds ring-pommel sabre cleanly at lower-chest height IN FRONT of torso (never blocking face or turban!);
+  // left arm reaches forward-across to brace behind the blade guard
+  rot(b.armR, (-0.78 + 0.14 * r + vib) * k, (0.24 - 0.10 * r) * k, (0.22 + 0.08 * r) * k);
+  rot(b.foreR, (-0.56 - 0.14 * r - vib) * k, 0, 0);
+  rot(b.armL, (-0.82 + 0.14 * r - vib) * k, (-0.28 + 0.08 * r) * k, (-0.34 - 0.06 * r) * k);
+  rot(b.foreL, (-0.68 - 0.12 * r + vib) * k, 0, 0);
+
+  // World-space cross-guard sabre aim: blade projects FORWARD and diagonally UP-LEFT cleanly OUT IN FRONT of chest
+  // so it visibly intercepts Liu Bai's horizontal draw-slash with zero face/turban clipping!
+  const weapon = b.weapon;
+  if (weapon && weapon.parent) {
+    a.root.updateMatrixWorld(true);
+    _blkFwd.set(Math.sin(a.yaw), 0, Math.cos(a.yaw));
+    _blkLeft.set(_blkFwd.z, 0, -_blkFwd.x);
+    _blkDir
+      .set(0, 0.56 - 0.10 * r + vib * 0.5, 0)
+      .addScaledVector(_blkLeft, 0.58 + 0.06 * r)
+      .addScaledVector(_blkFwd, 0.59 - 0.12 * r)
+      .normalize();
+    _blkBack.copy(_blkFwd).negate();
+    _blkSide.crossVectors(_blkBack, _blkDir);
+    if (_blkSide.lengthSq() < 1e-4) _blkSide.copy(_blkLeft);
+    else _blkSide.normalize();
+    _blkUp.crossVectors(_blkDir, _blkSide).normalize();
+    _blkMat.makeBasis(_blkSide, _blkUp, _blkDir);
+    _blkQw.setFromRotationMatrix(_blkMat);
+    weapon.parent.getWorldQuaternion(_blkQp);
+    _blkQp.invert().multiply(_blkQw);
+    weapon.quaternion.slerp(_blkQp, k);
+    weapon.updateMatrixWorld(true);
+  }
+}
+
 /** act-114 (Endings A & B): reusable smooth exit walk shot — heroine walks steadily away from `from` to `to` (clamped inside room),
  *  never walking backwards or clipping walls, with crisp zero-slide stride animation. */
 export function endingWalkShots(

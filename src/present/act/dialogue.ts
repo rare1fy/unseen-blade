@@ -30,6 +30,8 @@ export interface ChoiceOption {
   tag?: string;
   id?: string;
   reply?: Line[];
+  /** Picking this choice closes the dialogue immediately (e.g. 「沉默拔刀」 launches straight into the draw-clash) */
+  end?: boolean;
 }
 export interface Line {
   who: string;
@@ -41,7 +43,7 @@ export interface Line {
   timer?: number;
   defaultChoice?: number;
   /** Detroit-style interactive story verb replacing passive (act) narration */
-  action?: { verb: string; hold?: number };
+  action?: { verb: string; hold?: number; custom?: boolean };
 }
 interface Speaker { name: string; side: 'L' | 'R'; mute?: boolean }
 /** the cast: ids match the portrait files (src/assets/portraits/<id>.png) and docs/STORY.md */
@@ -279,7 +281,8 @@ export class Dialogue {
   private done: (() => void) | null = null; private drawn = ''; private openT = 0;
   private autoWait = 0; private shakeT = 0; private tickCount = 0; private flashLeft = 0;
   /** long-press skip for an entire dialogue conversation (0.65 s hold -> pixel square ring) */
-  private holding = false; private holdT = 0;
+  private holding = false; private holdT = 0; private skipped = false;
+  get wasSkipped() { return this.skipped; }
   private skipRing: THREE.Mesh; private skipCanvas: HTMLCanvasElement; private skipTex: THREE.CanvasTexture; private skipStep = -1;
   /** act-218 / act-219: Codex-matched ortho pixel choice plaques + real-Attack-button anchored action verb plaque */
   private ov: Overlay | null = null;
@@ -327,7 +330,7 @@ export class Dialogue {
     this.onChoice = onChoice ?? null;
     this.lines = lines.filter(l => l.text || l.action).map(l => (!l.action && /^（[^（）]*）$/.test(l.text.trim()) ? { ...l, who: 'act' } : l));
     this.i = 0; this.shown = 0; this.charBudget = 0; this.t = 0; this.drawn = ''; this.on = true; this.openT = 0; this.box.visible = true;
-    this.outK = 0; this.autoWait = 0; this.shakeT = 0; this.tickCount = 0; this.holding = false; this.holdT = 0; this.skipStep = -1;
+    this.outK = 0; this.autoWait = 0; this.shakeT = 0; this.tickCount = 0; this.holding = false; this.holdT = 0; this.skipped = false; this.skipStep = -1;
     this.resetInteractive();
     for (const s of ['L', 'R'] as const) {
       const S = this.sides[s];
@@ -418,6 +421,7 @@ export class Dialogue {
     this.resetInteractive();
     cue('click', 0.42);
     this.onChoice?.(opt, clamped);
+    if (opt.end) { this.close(); return; }
     if (opt.reply?.length) {
       this.lines.splice(this.i + 1, 0, ...opt.reply);
       warmLines(opt.reply, 2);
@@ -427,11 +431,13 @@ export class Dialogue {
   private finishAction() {
     const line = this.lines[this.i];
     if (!line?.action) return;
-    cue(line.action.hold ? 'draw' : 'parry', 0.72);
-    shake(0.14);
-    GRADE.flashCol.setRGB(1, 1, 1);
-    this.flashLeft = Math.max(this.flashLeft, 0.22);
-    GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+    if (!line.action.custom) {
+      cue(line.action.hold ? 'draw' : 'parry', 0.72);
+      shake(0.14);
+      GRADE.flashCol.setRGB(1, 1, 1);
+      this.flashLeft = Math.max(this.flashLeft, 0.22);
+      GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+    }
     this.stepNext();
   }
   /** Keyboard / gamepad navigation for dialogue choices & interactive beats */
@@ -493,6 +499,7 @@ export class Dialogue {
   /** skip every remaining line cleanly (firing onLine & default choice callbacks along the way) */
   skipAll() {
     if (!this.on) return;
+    this.skipped = true;
     while (this.i < this.lines.length) {
       const cur = this.lines[this.i];
       if (cur?.choices?.length && this.choiceOpen) {

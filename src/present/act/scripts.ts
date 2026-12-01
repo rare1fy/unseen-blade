@@ -78,10 +78,10 @@ export const PRO_AMBUSH: Line[] = [
     choices: [
       { id: 'amb_cold', tag: '冷锋', label: '拿稳你的刀', reply: [L('jiangjin', '刀都晃出声了，拿稳点。')] },
       { id: 'amb_warn', tag: '克制', label: '滚，我只找姓崔的', reply: [L('jiangjin', '不想死就滚开。我只找崔玄。')] },
-      { id: 'amb_draw', tag: '沉默', label: '沉默拔刀' },
+      { id: 'amb_draw', tag: '沉默', label: '沉默拔刀', end: true },
     ],
   },
-  { who: 'act', text: '', action: { verb: '拔刀迎敌', hold: 0.35 } },
+  { who: 'act', text: '', action: { verb: '拔刀迎敌', custom: true } },
 ];
 
 export const PRO_CUIXUAN: Line[] = [
