@@ -9,6 +9,8 @@ declare const __LANG__: 'zh' | 'en';
 /** the debug switches (设置's look / skin / title / font / pixel rows, their keys, the URL switches): true in the dev server and the
  *  desktop web build, false in the WeChat and CrazyGames packages (vite.config.ts) */
 declare const __DEBUG_UI__: boolean;
+/** WeChat mini-game cloud save HTTPS endpoint (injected via VITE_CLOUD_SAVE_URL or `--cloud-url`) */
+declare const __CLOUD_SAVE_URL__: string;
 
 /** WeChat / Douyin mini-game global object (absent in browsers). */
 declare const GameGlobal: any;

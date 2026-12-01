@@ -4,6 +4,8 @@ import { frames as waitFrames, precompile as precompileAll } from './present/eng
 // 不见刀 boot: platform → renderer + post (the 3D-pixel look) → the action game (present/act/show.ts).
 import { initPlatform, G } from './platform/index';
 import { CRAZYGAMES, initCrazyGames, finishLoading, reportGameplay } from './platform/crazygames';
+import { initCloudSave, setCloudHydrateHook, getCloudSaveStatus, flushCloudSave } from './platform/cloudSave';
+import { resetProfileCache } from './present/act/profile';
 import { readFlags } from './debug/flags';
 import { dh } from './debug/dh';
 import { createGfx } from './present/engine/gfx';
@@ -69,10 +71,17 @@ dh.add({
   pxLook: PX, pxU: PXU,
   frames: () => frames,
   speed: (s: number) => { FX.speed = s; },
+  cloudSave: () => getCloudSaveStatus(),
+  flushCloudSave: () => flushCloudSave(),
 });
 dh.install();
+setCloudHydrateHook(resetProfileCache);
 
-(CRAZYGAMES ? Promise.all([initCrazyGames(), fontsReady]) : fontsReady).then(async () => {
+Promise.all([
+  fontsReady,
+  ...(CRAZYGAMES ? [initCrazyGames()] : []),
+  initCloudSave(),
+]).then(async () => {
   // 2x pixels by default on every device (act-14 用户在手机上：「我要2x」, which overrides the old 「手机上 1x」); the choice made in
   // the tuning panel is remembered on the device; the URL (px1 / px2 / px3, ?px=) and the [ ] / P keys still choose
   { const href = typeof location !== 'undefined' ? location.href : '';

@@ -1,0 +1,17 @@
+services:
+  save-api:
+    build: .
+    container_name: unseen-blade-save
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8787
+      DATA_DIR: /data
+    # 仅绑定本机回环，由宿主机 Caddy / Nginx 443 HTTPS 反向代理对外提供服务
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./data:/data
+    mem_limit: 256m

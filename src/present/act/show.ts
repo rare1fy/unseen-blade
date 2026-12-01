@@ -88,6 +88,7 @@ import { KEEPSAKES, KEEPSAKE_ORDER, KEEPSAKE_STARS, keepsakeDef, isKeepsakeUnloc
 import { SEEDS, SEED_ORDER, PLOT_COSTS, ensureGarden, plotStatus, isPlotUnlocked, canUnlockPlot, unlockPlot, plantSeed, harvestPlot, ripenPlotNow, advanceGardenRooms, totalSeeds, ripePlotIndices, hasPlantablePlot, rollSeedDrop, addSeed, buildGardenPlotMesh } from './garden';
 import { HIDEOUT_ZONES, HIDEOUT_ZONE_ORDER, hideoutProgress, isDuwuDead, isDuwuMissing, isDuwuAbsent, isNorthReady, recordStageProgress, buildZoneMonumentModel, type HideoutZoneId } from './hideoutProgress';
 import { showRewardedAd, setAdSimHost, type AdPlacement } from '../../platform/ads';
+import { flushCloudSave } from '../../platform/cloudSave';
 import { AdSimModal } from './adModal';
 import {
   COLLECTORS, LANTERN_MILESTONES, ARCHIVE_PEOPLE, SANDBOX_BOSSES, GARDEN_SPEED_DAILY_MAX,
@@ -1205,6 +1206,7 @@ export class ActShow {
     this.banked = bank(p, { rooms, elites: this.eliteKills, boss: this.bossKilled, won, kills: this.kills });
     clearRunAdBuffs(p);
     saveProfile();
+    void flushCloudSave();
     this.syncCollectorVisuals();
   }
   /** Current active weapon id, honoring B1 借刃一试 single-run rental before permanent equipped weapon */
@@ -3528,10 +3530,10 @@ export class ActShow {
     RUMBLE.fn = padRumble;
     if (typeof window !== 'undefined') {
       window.addEventListener('gamepaddisconnected', () => { if (PAD.device === 'pad') this.pauseGame(); });
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { this.flushRunSave(); this.pauseGame(); } });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { this.flushRunSave(); void flushCloudSave(); this.pauseGame(); } });
     }
     const wxg = (globalThis as unknown as { wx?: { onHide?: (cb: () => void) => void } }).wx;
-    wxg?.onHide?.(() => { this.flushRunSave(); });
+    wxg?.onHide?.(() => { this.flushRunSave(); void flushCloudSave(); });
     if (__DEBUG_UI__ && typeof window !== 'undefined') window.addEventListener('keydown', e => { if ((e.key === 'u' || e.key === 'U') && !this.cards.on) this.cycleSkin(); });
     dh.add({ voxCompare: (id: string, only = -1, x?: number, z?: number) => {
         // before (the code model) on the left, the edited file on the right, beside the hero (captures of a model edit);

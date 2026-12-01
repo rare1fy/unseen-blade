@@ -1,4 +1,5 @@
 import { G, HAS_DOM } from './index';
+import { notifyLocalSaveMutated } from './cloudSave';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 interface CrazySdk {
@@ -65,9 +66,11 @@ export const profileStorage: Store = {
   setItem(key, value) {
     try { if (sdk?.data) { sdk.data.setItem(key, value); return; } } catch { /* Data Module unavailable */ }
     localStorage.setItem(key, value);
+    notifyLocalSaveMutated(key);
   },
   removeItem(key) {
     try { if (sdk?.data) { sdk.data.removeItem(key); return; } } catch { /* Data Module unavailable */ }
     localStorage.removeItem(key);
+    notifyLocalSaveMutated(key);
   },
 };

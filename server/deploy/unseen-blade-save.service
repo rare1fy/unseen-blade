@@ -1,0 +1,23 @@
+# 裸机 Node.js（Node >= 22.5）systemd 服务配置模板
+# 复制到 /etc/systemd/system/unseen-blade-save.service 后执行：
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now unseen-blade-save
+#   sudo systemctl status unseen-blade-save
+
+[Unit]
+Description=Unseen Blade Cloud Save Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/unseen-blade-save
+ExecStart=/usr/bin/node /opt/unseen-blade-save/src/index.mjs
+Restart=always
+RestartSec=3
+MemoryMax=256M
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+{
+  "name": "unseen-blade-save-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "《不见刀》微信小游戏云存档后端服务（零第三方依赖，Node.js + SQLite WAL）",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/index.mjs"
+  }
+}
