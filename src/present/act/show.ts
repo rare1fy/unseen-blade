@@ -286,14 +286,18 @@ const WAKE_MAT: [number, number] = [6.42, -6.2];   // (her neck on the headrest 
 const PRO_ROOM = { locale: 'hj_village', waves: [['hj_mob', 'hj_blade', 'hj_mob', 'hj_archer'], ['hj_blade', 'hj_archer', 'hj_mob']] as EKind[][],
   // act-169: deterministic canonical village architecture (axis street + village elder tree, mirror: false, fixed seed 107) — zero random building/gate shifts!
   spec: { layout: 'axis', mirror: false, landmark: 'huaishu', season: 'winter', weather: 'snow', time: 'night', seed: 107 } as Partial<Spec> };
-// act-218: Prologue Room 2 (pro_bridge · 荒村断桥哨卡) — Fake Fork #1 (blood vs poise Boon) leads to the same curated broken-bridge + Heavy Slam Plate courtyard!
+// act-218 / act-219: Prologue Room 2 (pro_bridge · 荒村断桥哨卡) — Fake Fork #1 (blood vs poise Boon) leads to the broken-bridge + Heavy Slam Plate courtyard!
 const PRO_BRIDGE_WAVES: EKind[][] = [['hj_blade*', 'hj_archer', 'hj_mob']];
 const PRO_BRIDGE_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 199 };
 const PRO_BRIDGE_A: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'blood' }, waves: PRO_BRIDGE_WAVES };
 const PRO_BRIDGE_B: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'poise' }, waves: PRO_BRIDGE_WAVES };
-// act-218: Prologue Room 3 (崔府雪庭) — Fake Fork #2 (two 3D Dojo Manual directions) leads into Cui Xuan's 3-beat climax!
-const PRO_BOSS: RoomPlan = { type: 'boss', locale: 'cx_court', reward: { k: 'manual' }, waves: [['cx_boss']] };
-const PRO_BOSS_B: RoomPlan = { type: 'boss', locale: 'cx_court', reward: { k: 'manual' }, waves: [['cx_boss']] };
+// act-219: Prologue Room 3 (崔府外廊 · 15s quick guard skirmish) — Fake Fork #2 (凌空连招 vs 游身破势) pays off IMMEDIATELY upon clearing this room, then opens Door #3 to Cui Xuan!
+const PRO_OUTER_WAVES: EKind[][] = [['cx_guard', 'hj_archer', 'cx_guard']];
+const PRO_OUTER_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 205 };
+const PRO_OUTER_A: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
+const PRO_OUTER_B: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
+// Prologue Room 4 (崔府雪庭 · 崔玄): reached through Door #3 with 2 Boons + 1 3D Dojo Manual already in hand!
+const PRO_BOSS: RoomPlan = { type: 'boss', locale: 'cx_court', reward: null, waves: [['cx_boss']] };
 // act-169: deterministic canonical Cui Manor snowy forecourt architecture — west vault wall, north hall & lanterns stay 100% consistent!
 const PRO_BOSS_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 209 };
 export const PRO_ROOM_IN: RoomIn = {
@@ -302,7 +306,7 @@ export const PRO_ROOM_IN: RoomIn = {
   nextRooms: [PRO_BRIDGE_A, PRO_BRIDGE_B], viewSpec: null, forceSpec: { ...PRO_ROOM.spec }, noArena: false, pack: 'pro-village',
 };
 export const PRO_BOSS_IN: RoomIn = {
-  isYard: false, room: 2, recent: [], locale: PRO_BOSS.locale,
+  isYard: false, room: 3, recent: [], locale: PRO_BOSS.locale,
   plan: PRO_BOSS, nextRooms: [], viewSpec: null, forceSpec: { ...PRO_BOSS_SPEC }, noArena: false, pack: 'pro-boss',
 };
 /** 11-19 剧情改版: the five bosses in order (region 0 … 4), the meeting cutscene's name for each */
@@ -576,7 +580,7 @@ export class ActShow {
   }
   /** which prologue place a build now asks for (the one proAhead may hold) */
   private proTag(isYard: boolean): ProJob['tag'] | null {
-    return isYard ? 'yard' : this.prologue === 3 ? (this.viewSpec && this.noArena ? 'dawn' : this.viewSpec ? null : 'boss') : null;
+    return isYard ? 'yard' : this.prologue === 4 ? (this.viewSpec && this.noArena ? 'dawn' : this.viewSpec ? null : 'boss') : null;
   }
   /** the dawn's view of the snowy village (prologueFall builds the same) */
   private dawnView(): Partial<Spec> {
@@ -748,20 +752,27 @@ export class ActShow {
       cue('roar', 0.35); this.musicHold = null; void audio.playMusic(this.musicName(), 2.5);
     };
     void this.cine([
-      // Shot 1 (2.4s): Crisp snowy village walk-in with floating film caption (replaces 15s black-screen PPT!)
-      { dur: 2.4, ease: 'out', caption: { text: '寒山坞灭门七年 · 许都冬', big: true, at: 0.25, hold: 1.85 },
-        from: () => ({ pos: [p0.x + 3.8, 3.6, h.pos.z + 5.2] as V, look: [p0.x, 0.95, h.pos.z - 1.2] as V, fov: 36 }),
-        to: () => ({ pos: [p0.x - 2.2, 2.45, stopZ - 3.8] as V, look: [p0.x, 1.0, stopZ] as V, fov: 34 }),
-        at: [[1.35, () => snowRing(p0.x - 3.0, stopZ - 1.6)], [1.8, () => snowRing(p0.x + 3.2, stopZ + 0.8)]],
-        tick: (t, dt) => {
-          const m = motionOf(h.a); h.a.yaw = Math.PI;
-          const u = Math.min(1, t / 1.9);
-          h.pos.z = p0.z - WALK * u;
-          m.run = u < 0.95 ? 0.28 : Math.max(0, m.run - dt * 6);
-          h.a.update(dt);
-        } },
-      // Shot 2 (2.2s): High-wide ambush cut as sentries vault cleanly over the snowy village walls
-      { dur: 2.2, ease: 'out', from: cam(0.6, 7.2, 8.6, -0.8, 40), to: cam(3.8, 2.6, 4.9, -0.35, 36),
+      // Shot 1 (2.8s): Aerial snow establishing over the silent village rooftops (restores act-217 atmospheric opening without black-screen PPT!)
+      { dur: 2.8, ease: 'out', caption: { text: '东汉末年，寒山坞文家一夜灭门', big: true, at: 0.35, hold: 2.15 },
+        from: { pos: [p0.x + 4.2, 16.5, p0.z + 14.5], look: [p0.x, 0, p0.z - 5], fov: 40 },
+        to: { pos: [p0.x + 3.4, 14.2, p0.z + 12.8], look: [p0.x, 0, p0.z - 5], fov: 39 },
+        tick: (_t, dt) => h.a.update(dt) },
+      // Shot 2A (2.6s): Low side-tracking shot on her boots crunching snow & crimson tassels swaying
+      { dur: 2.6, ease: 'linear', caption: { text: '唯有盲女提刀求生 · 七年后，许都冬', big: true, at: 0.25, hold: 2.1 },
+        from: () => ({ pos: [p0.x + 3.6, 2.35, h.pos.z + 3.8] as V, look: [p0.x, 0.85, h.pos.z - 1.2] as V, fov: 35 }),
+        to: () => ({ pos: [p0.x + 3.3, 2.25, h.pos.z + 3.4] as V, look: [p0.x, 0.85, h.pos.z - 1.4] as V, fov: 34 }),
+        tick: (t, dt) => { const m = motionOf(h.a); h.a.yaw = Math.PI; h.pos.z = p0.z - Math.min(WALK * 0.55, t * 1.38); m.run = 0.24; h.a.update(dt); } },
+      // Shot 2B (2.2s): Reverse front-3/4 angle as she walks straight toward camera & halts sharply
+      { dur: 2.2, ease: 'out',
+        from: () => ({ pos: [p0.x - 2.6, 2.45, stopZ - 4.4] as V, look: [p0.x, 1.0, h.pos.z] as V, fov: 35 }),
+        to: () => ({ pos: [p0.x - 2.3, 2.35, stopZ - 3.9] as V, look: [p0.x, 1.05, stopZ] as V, fov: 34 }),
+        tick: (t, dt) => { const m = motionOf(h.a); h.a.yaw = Math.PI; h.pos.z = Math.max(stopZ, p0.z - WALK * 0.55 - t * 1.45); m.run = h.pos.z > stopZ + 0.05 ? 0.24 : Math.max(0, m.run - dt * 5); h.a.update(dt); } },
+      // Shot 3 (2.1s): Tight listening beat — head turns, concentric snow sound rings ripple out around her
+      { dur: 2.1, ease: 'out', from: cam(3.6, 2.45, 4.6, -0.5, 34), to: cam(3.2, 2.35, 4.1, -0.4, 33),
+        at: [[0.22, () => snowRing(p0.x - 3.2, stopZ - 1.8)], [0.65, () => snowRing(p0.x + 3.6, stopZ + 0.6)], [1.08, () => snowRing(p0.x - 1.0, stopZ - 3.8)], [1.5, () => snowRing(p0.x + 1.8, stopZ + 3.2)], [0.85, () => cue('foeSwing', 0.25)]],
+        tick: (t, dt) => { stand(); h.a.update(dt); const hd = h.a.bones.head; if (hd) hd.rotation.y += 0.35 * Math.sin(Math.min(1, t / 1.35) * Math.PI); } },
+      // Shot 4A (2.35s): High-wide ambush cut as sentries vault cleanly over the snowy village walls
+      { dur: 2.35, ease: 'out', from: cam(0.6, 7.2, 8.6, -0.8, 40), to: cam(0.4, 6.4, 7.6, -0.6, 40),
         at: [[0, spawnAmbushers]],
         tick: (t, dt) => {
           stand(); h.a.update(dt);
@@ -965,7 +976,7 @@ export class ActShow {
   }
   /** the fight she cannot win: the blow, his word, the snow; dawn and the man with the donkey; the kiln */
   private async prologueFall() {
-    if (this.proFalling || this.prologue !== 3) return; this.proFalling = true;
+    if (this.proFalling || this.prologue !== 4) return; this.proFalling = true;
     warmLines(PRO_FALL); warmLines(PRO_DAWN); warmLines(PRO_WAKE); warmVoiceFile('jiangjin/hurt_breath.mp3');
     this.cancelQte();
     this.foeWorld.dark?.(0);
@@ -1089,8 +1100,8 @@ export class ActShow {
   }
   /** act-127 checkpoint resume: jump straight back to Cui Xuan's forecourt duel (skipping earlier prologue rooms) */
   private async resumePrologueBoss() {
-    this.prologue = 3; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.forceMap = null; this.forceShape = null; this.tut.stop();
-    this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 2; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
+    this.prologue = 4; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.forceMap = null; this.forceShape = null; this.tut.stop();
+    this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 3; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
     this.mods = runMods(profile()); this.defy = 0; this.eliteKills = 0; this.bossKilled = false; this.wine = false;
     TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus; TUNE.aggression = 0.85 / this.mods.windupMul;
     this.baseFoe.aggression = TUNE.aggression; this.scaleFoes(0);
@@ -3633,8 +3644,8 @@ export class ActShow {
       proFall: (wallEdge = false) => {
         void (async () => {
           if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
-          this.prologue = 2; this.proFalling = false; this.proFightT = 0; this.tut.stop();
-          this.room = 1; this.region = 0;
+          this.prologue = 4; this.proFalling = false; this.proFightT = 0; this.tut.stop();
+          this.room = 3; this.region = 0;
           this.plan = { ...PRO_BOSS, waves: [] }; this.locale = PRO_BOSS.locale; this.forceSpec = { ...PRO_BOSS_SPEC };
           await this.buildRoom(false);
           this.forceSpec = null;
@@ -3654,8 +3665,8 @@ export class ActShow {
       proCuixuan: () => {
         void (async () => {
           if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
-          this.prologue = 2; this.proFalling = false; this.proFightT = 0; this.tut.stop();
-          this.room = 1; this.region = 0;
+          this.prologue = 4; this.proFalling = false; this.proFightT = 0; this.tut.stop();
+          this.room = 3; this.region = 0;
           this.plan = PRO_BOSS; this.locale = PRO_BOSS.locale; this.forceSpec = { ...PRO_BOSS_SPEC };
           await this.buildRoom(false);
           this.forceSpec = null;
@@ -4022,7 +4033,7 @@ export class ActShow {
     const t = this.plan?.type ?? 'fight', ph = this.phase as string;
     // (11-18: a region's own fight / boss track, from the songs there are — REGIONS[…].music)
     const rm = regionsFor(this.route)[this.region]?.music;
-    return ph === 'opening' || ph === 'title' ? 'bgm_opening' : this.room < 0 || ph === 'yard' ? 'bgm_yard' : this.prologue === 3 ? 'bgm_boss' : t === 'boss' ? rm?.boss ?? 'bgm_boss' : t === 'elite' ? 'bgm_elite' : t === 'shop' || t === 'rest' || t === 'boon' ? 'bgm_calm' : rm?.fight ?? 'bgm_battle';
+    return ph === 'opening' || ph === 'title' ? 'bgm_opening' : this.room < 0 || ph === 'yard' ? 'bgm_yard' : this.prologue === 4 ? 'bgm_boss' : t === 'boss' ? rm?.boss ?? 'bgm_boss' : t === 'elite' ? 'bgm_elite' : t === 'shop' || t === 'rest' || t === 'boon' ? 'bgm_calm' : rm?.fight ?? 'bgm_battle';
   }
   layout2() {
     const s = this.platform.canvasSize(), dpr = Math.min(this.platform.dpr(), 2);
@@ -4536,12 +4547,13 @@ export class ActShow {
     }
     this.nextRooms = (res && res.nextRooms.length ? res.nextRooms : null) ?? job?.next ?? (!isYard && this.plan && !this.viewSpec ? onward(this.room, this.visited, this.region, this.runCtx(), this.route) : []);
     if (this.prologue === 1 && !this.viewSpec) this.nextRooms = [PRO_BRIDGE_A, PRO_BRIDGE_B];
-    else if (this.prologue === 2 && !this.viewSpec) this.nextRooms = [PRO_BOSS, PRO_BOSS_B];
-    else if (this.prologue === 3) this.nextRooms = [];
+    else if (this.prologue === 2 && !this.viewSpec) this.nextRooms = [PRO_OUTER_A, PRO_OUTER_B];
+    else if (this.prologue === 3 && !this.viewSpec) this.nextRooms = [PRO_BOSS];
+    else if (this.prologue === 4) this.nextRooms = [];
     // act-34: the place itself — built ahead of time when it can be (the title builds a new game's first room while it loads), else now
     // (11-18: a region's own look — 下邳 is always winter — unless the prologue or a view asks otherwise)
     const rspec = !isYard && !this.prologue ? regionsFor(this.route)[this.region]?.spec ?? null : null;
-    const proPack = !isYard && !this.viewSpec ? (this.prologue === 1 ? 'pro-village' : this.prologue === 3 ? 'pro-boss' : undefined) : undefined;
+    const proPack = !isYard && !this.viewSpec ? (this.prologue === 1 ? 'pro-village' : this.prologue === 4 ? 'pro-boss' : undefined) : undefined;
     const want: RoomIn = { isYard, room: this.room, recent: this.recent, locale: this.locale, plan: this.plan, nextRooms: this.nextRooms, viewSpec: this.viewSpec, forceSpec: this.forceSpec, noArena: this.noArena, shape: this.forceShape, shapes: this.shapes, seed: res?.roomSeed ?? this.forceSeed, map: res?.mapId ?? this.forceMap, maps: this.maps, region: this.prologue ? undefined : this.region, route: this.route, regionSpec: rspec, yardAtmo: isYard ? this.yardAtmo : undefined, pack: proPack };
     const ready = this.pre && !isYard && !this.viewSpec && this.prologue === 1 && this.room === 0 && this.pre.locale === this.locale ? this.pre : null;
     if (this.pre && this.pre !== ready) this.pre.prep.drop();
@@ -4650,7 +4662,7 @@ export class ActShow {
     this.leaves = new Leaves(spec.weather === 'rain' || spec.weather === 'snow' || LOCALES[spec.locale]?.noLeaves ? 'winter' : spec.season, { rest: big ? 100 : 40, fall: big ? 1.4 : 0.8, where: lg ? (x, z) => lg.at(x, z) === FLOOR || !(x > PLAY.x0 && x < PLAY.x1 && z > PLAY.z0 && z < PLAY.z1) && lg.at(x, z) !== PIT : undefined });
     // (11-18 屋子形态: a shaped room has its own way in; PRO_BOSS in cx_court starts further forward clear of the south gatehouse beam!)
     const ent = this.arena?.shape?.enter[0] ?? 0;
-    const entZ = this.arena?.shape?.fixed ? this.arena.shape.enter[1] : (this.prologue === 3 || spec.locale === 'cx_court') ? SZ(1.6) : SZ(5.0);
+    const entZ = this.arena?.shape?.fixed ? this.arena.shape.enter[1] : (this.prologue === 4 || spec.locale === 'cx_court') ? SZ(1.6) : SZ(5.0);
     yield;
     this.roomDrinkHeal = 0;
     // act-152: hideout uses the equipped weapon's true base moveset (no longer auto-granting run-only 刀谱 manuals unless dbgAllMoves is on)
@@ -4783,21 +4795,18 @@ export class ActShow {
     if (!P.fixtures || !OPT.slicedRoom) yield* prepareFightModels(this.plan?.waves ?? []);
     yield;
     yield* prepareFight();
-    // act-165: Prologue Cui Xuan forecourt (prologue === 3) opens DIRECTLY with the snowy west-wall vault on frame 0
-    if (this.prologue === 3 && this.plan?.waves?.[0]?.some(k => kindOr(k).kind === 'cx_boss')) {
+    // act-165: Prologue Cui Xuan forecourt (prologue === 4) opens DIRECTLY with the snowy west-wall vault on frame 0
+    if (this.prologue === 4 && this.plan?.waves?.[0]?.some(k => kindOr(k).kind === 'cx_boss')) {
       this.phase = 'fight';
       this.spawnWave();
       this.log.push(`room ${this.room} ${spec.locale} ${spec.layout} ${spec.time} ${this.arena?.shape?.id ?? 'square'}`);
       return;
     }
-    // act-218: Prologue Room 2 (pro_bridge) — immediately pay off Fake Fork #1 (3D Boon Cards of chosen archetype) on entry, then spawn North Bank foes across the broken bridge!
+    // act-219: Prologue Room 2 (pro_bridge) — zero entry popup! Go straight into broken-bridge combat; reward pays off immediately upon clearing!
     if (this.prologue === 2) {
       const h = this.hero; this.introT = 0;
-      after(0.65, async () => {
+      after(0.85, () => {
         if (this.hero !== h || this.phase !== 'intro') return;
-        this.phase = 'pick';
-        await this.boonPick(undefined, this.proFork1Arch);
-        if (this.hero !== h) return;
         this.phase = 'fight';
         this.banner.show('荒村断桥', '跳 + 闪身 飞跃冰渠迎敌', 2.4, '#c8ecff');
         this.spawnWave();
@@ -5359,7 +5368,7 @@ export class ActShow {
     const way = bs || ko.kind === 'xp_diver' ? null : this.entryFromGuaranteed(p, hp, i, zb ?? null, sz);
     const f = spawnFoe(ko.kind, way ? way.from : p, hp.clone(), ko.elite); this.foes.push(f);
     // act-125: Bosses NEVER pop out of thin air mid-room — they descend with a ground-warning vortex & heavy landing shockwave!
-    if (bs && this.prologue !== 3) {
+    if (bs && this.prologue !== 4) {
       f.pos.set(p.x, p.y + 11.5, p.z); f.a.root.position.copy(f.pos); f.a.root.visible = false;
       f.st = 'enter'; f.t = 0; f.dur = 1.2; f.inv = 1.4; f.cd = 1.4;
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 2.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5a2c, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -5370,11 +5379,11 @@ export class ActShow {
       return f;
     }
     if (way) this.entering.push({ f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: 0, perched: false, landed: false, posePhase: null, poseU: 0 });
-    else if (!(bs && this.prologue === 3 && deferredBoss)) {
+    else if (!(bs && this.prologue === 4 && deferredBoss)) {
       fxSmoke(p.clone().add(V3(0, 0.3, 0)), 0x6a6a74, bs ? 14 : 8, { r: 0.7, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 });
       fxRing(p.clone().setY(0.05), bs && ko.kind === 'cx_boss' ? 0xe0e8f4 : 0xff7a4a, 1.2, { life: 0.4 } as never);
     }
-    if (bs && !(this.prologue === 3 && deferredBoss)) this.bossEnterSound(ko.kind);
+    if (bs && !(this.prologue === 4 && deferredBoss)) this.bossEnterSound(ko.kind);
     else if (!bs) cue(way ? 'foeCry' : 'summon', way ? 0.25 : 0.4);
     if (bs && !deferredBoss && EDEFS[ko.kind].intro) { this.bossLookT = 3.2; this.bossEnterPose(f); shake(0.24 * TUNE.shake); this.banner.show(EDEFS[ko.kind].name, EDEFS[ko.kind].tag ?? '', 2.2, '#ff8a6a'); after(0.9, () => { if (f.st !== 'dead') this.barks?.say(() => f.a.head(), EDEFS[ko.kind].intro!); }); }
     else if (bs && !deferredBoss) { this.bossEnterPose(f); shake(0.24 * TUNE.shake); this.banner.show(EDEFS[ko.kind].name, EDEFS[ko.kind].tag ?? '', 1.6, '#ff8a6a'); }
@@ -5513,7 +5522,7 @@ export class ActShow {
       const bk = kindOr(kinds[bossIdx]).kind;
       const bi = BOSS_ORDER.indexOf(bk);
       const nbi = (NORTH_BOSS_ORDER as readonly string[]).indexOf(bk);
-      const willIntro = this.prologue === 3
+      const willIntro = this.prologue === 4
         || (bi >= 0 && CH_BEFORE[bi].length > 0 && !profile().seen[`ch${bi + 1}_boss`])
         || (nbi >= 0 && NORTH_BEFORE[nbi]?.length > 0 && !profile().seen[`north_boss_${nbi + 1}`])
         || (nbi === 1 && !isDuwuDead(profile()) && !profile().seen['duwu_die_north']);
@@ -5930,7 +5939,7 @@ export class ActShow {
     airFoe: (p, y, r) => this.airFoe(p, y, r), airHold: (f, y) => this.airHold(f, y), airCut: o => this.airCut(o), airSlam: o => this.airSlam(o),
     swoop: o => this.swoopCut(o), reelTarget: (p, min) => this.reelTarget(p, min), reel: o => this.reelIn(o),
     stompable: (p, y) => this.stompable(p, y), stomp: o => this.stompOn(o),
-    dart: o => { this.dartsThrown++; const dmg = Math.max(1, Math.round(TUNE.dartDmg * (o.dmgMul ?? 1))); const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), dmg, TUNE.dartRange); d.link = o.link ?? 0; d.back = hasBoon(this.perks, 'boomerang') ? v(this.perks, 'boomerang') / 100 : 0; this.darts.push(d); },
+    dart: o => { this.dartsThrown++; const dmg = Math.max(1, Math.round(TUNE.dartDmg * (o.dmgMul ?? 1))); const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), dmg, TUNE.dartRange); d.link = o.link ?? 0; d.back = hasBoon(this.perks, 'boomerang') ? v(this.perks, 'boomerang') / 100 : 0; d.aimTarget = o.target ?? null; this.darts.push(d); },
     chaseTarget: () => this.chaseTarget(), chase: o => this.chaseFx(o),
     stickWorld: () => V3(this.inp.move.x, 0, -this.inp.move.y),
     // act-27: the dart's aim — the finger dragged off the dart button, else the stick (keys / pad)
@@ -5964,7 +5973,7 @@ export class ActShow {
     killFoe: (f, from) => this.killFoe(f, from), // wp/boons: lethal burn ticks use the death hook too
     bleedDamage: f => {
       let dmg = f.bleed * v(this.perks, 'bleed');
-      if (this.prologue === 3 && isBoss(f)) {
+      if (this.prologue === 4 && isBoss(f)) {
         const floor = Math.ceil(f.maxHp * 0.2);
         if (f.hp - dmg <= floor) { dmg = Math.max(0, f.hp - floor); if (!this.proFalling) after(0.25, () => void this.prologueFall()); }
       }
@@ -6030,7 +6039,7 @@ export class ActShow {
   /** 11-19 / act-114 剧情改版: a boss comes in — zero-delay cutscene + lines before the fight, then spawns any deferred wave minions */
   bossArrived(f: Foe, afterIntro?: () => void): boolean {
     const name = EDEFS[f.kind]?.name ?? '';
-    if (this.prologue === 3) {
+    if (this.prologue === 4) {
       f.mem.noHide = true;   // prologue forecourt duel stays in Phase 1-2 (never vanishes into Phase 3 dark before the climax trigger)
       this.bossIntroActive = true;
       void (async () => {
@@ -6097,14 +6106,6 @@ export class ActShow {
           });
           this.hero.scriptPose = null; this.talkTick = null; this.releaseCutCam();
           if (f.a.bones.blade) f.a.bones.blade.visible = true;
-          // act-218: Pay off Fake Fork #2 right before crossing blades with Cui Xuan — open the 3D Dojo Manual picker!
-          const wasP = this.phase; this.phase = 'pick';
-          const fork2Ids = this.proFork2Idx === 0 ? ['launch', 'dbl'] : ['keep', 'launch'];
-          const fork2List = fork2Ids
-            .map(id => MANUALS.find(m => m.id === id))
-            .filter((m): m is (typeof MANUALS)[number] => !!m && !this.perks.moves[m.id]);
-          await (fork2List.length >= 2 ? this.pickManuals(fork2List) : this.manualPick());
-          this.phase = wasP;
           this.bossEnterPose(f); this.proFightT = 0;
         } finally { this.bossIntroActive = false; }
         afterIntro?.();
@@ -7166,7 +7167,7 @@ export class ActShow {
     if (executed) d = f.hp + 1;
     const p = f.a.chest(), dir = f.pos.clone().sub(from).setY(0).normalize();
     let fallNow = false;
-    if (this.prologue === 3 && isBoss(f) && !this.proFalling) { const floor = Math.ceil(f.maxHp * 0.2); if (f.hp - d <= floor) { d = Math.max(0, f.hp - floor); fallNow = true; } }
+    if (this.prologue === 4 && isBoss(f) && !this.proFalling) { const floor = Math.ceil(f.maxHp * 0.2); if (f.hp - d <= floor) { d = Math.max(0, f.hp - floor); fallNow = true; } }
     if (this.generalEvent?.isDuelFoe(f) || this.generalEvent?.isFogFoe(f)) {
       const floor = Math.ceil(f.maxHp * 0.25);
       if (f.hp - d < floor) d = Math.max(0, f.hp - floor);
@@ -7230,12 +7231,12 @@ export class ActShow {
     this.generalEvent?.onFoeHit(f, o.counter ? 'counter' : o.kind);
     if (o.kind === 'clash') {
       this.generalEvent?.onHeroClashWin();
-      if (this.prologue === 3 && !this.proUltDone && !this.proFalling) {
+      if (this.prologue === 4 && !this.proUltDone && !this.proFalling) {
         this.addIntent(3, true);
-        after(0.28, () => { if (this.prologue === 3 && !this.proUltDone && !this.proFalling && !this.ultOn) this.startQte(); }, { real: true });
+        after(0.28, () => { if (this.prologue === 4 && !this.proUltDone && !this.proFalling && !this.ultOn) this.startQte(); }, { real: true });
       }
     }
-    if (this.prologue === 3 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.2));
+    if (this.prologue === 4 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.2));
     if (fallNow) { f.mem.noHide = true; revealFoe(f); this.foeWorld.dark?.(0); after(0.25, () => void this.prologueFall()); }
     if (this.duelGen && this.duelGen.f === f) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.72));
     if (duelDoneNow) after(0.18, () => { void this.finishDuelGeneral(); });
@@ -7246,7 +7247,7 @@ export class ActShow {
     const bloodTier = archTier(this.perks, 'blood');
     if (!died && f.inv <= 0 && f.kind !== 'dummy' && hasBoon(this.perks, 'bleed') && f.bleed >= 3 && (justBroke || heavyFinisher || (bloodTier >= 2 && f.bleed >= 4))) {
       let bDmg = Math.max(4, Math.round(f.bleed * v(this.perks, 'bleed') * 2.2 * (bloodTier >= 2 ? 1.20 : 1) * (f.brokenT > 0 ? POISE_BREAK_MUL : 1)));
-      if (this.prologue === 3 && isBoss(f)) bDmg = Math.min(bDmg, Math.max(0, f.hp - Math.ceil(f.maxHp * 0.2)));
+      if (this.prologue === 4 && isBoss(f)) bDmg = Math.min(bDmg, Math.max(0, f.hp - Math.ceil(f.maxHp * 0.2)));
       if (this.duelGen && this.duelGen.f === f) bDmg = Math.min(bDmg, Math.max(0, f.hp - Math.ceil(f.maxHp * 0.72)));
       f.bleed = 1; f.bleedT = 0;
       if (bDmg > 0) {
@@ -7255,7 +7256,7 @@ export class ActShow {
         bDmg = Math.max(1, Math.round(bDmg * guardK * (f.kind === 'hj_boss' && this.foes.some(o2 => o2.kind === 'totem_flag' && o2.st !== 'dead') ? 0.6 : 1)));
         died = damageFoe(f, bDmg, from, { knock: 0.6, stagger: 0.45, poiseDmg: armored ? 0 : 10 });
         if (__DEBUG_UI__) this.tally('bleedBurst', bDmg, f);
-        if (this.prologue === 3 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.2));
+        if (this.prologue === 4 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.2));
         if (this.duelGen && this.duelGen.f === f) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.72));
         blood.spray(p, dir, 36, 1.45);
         fxChips(p, [0xc82428, 0xff5a4a, 0xffd060], 10, { dir, speed: 5.0, up: 3.2, size: 0.09, glow: 0.85 });
@@ -7711,10 +7712,10 @@ export class ActShow {
     fxRing(h.pos.clone().setY(0.9), 0xfff2c8, 1.6, { life: 0.35 } as never); fxRing(h.pos.clone().setY(0.08), 0xffd890, 2.6, { life: 0.5 } as never); fxSparks(h.a.chest(), 0xfff2c8, 24, 7);
     popPix('识破', h.a.head().add(V3(0, 0.48, 0)), { tier: 'highlight', slash: 'white', color: '#fff8de', accent: '#ffe078', h: 0.98, life: 1.08 });
     cue('parry', 1); cue('cutHeavy', 0.9); this.platform.vibrate('heavy'); this.tut.parried();
-    // act-218: in Prologue Room 3 (崔府), landing your first 見切 immediately charges 3 bars of 杀意 & triggers the signature 「不见刀」 QTE climax!
-    if (this.prologue === 3 && !this.proUltDone && !this.proFalling) {
+    // act-218 / act-219: in Prologue Room 4 (崔府), landing your first 見切 immediately charges 3 bars of 杀意 & triggers the signature 「不见刀」 QTE climax!
+    if (this.prologue === 4 && !this.proUltDone && !this.proFalling) {
       this.addIntent(3, true);
-      after(0.28, () => { if (this.prologue === 3 && !this.proUltDone && !this.proFalling && !this.ultOn) this.startQte(); }, { real: true });
+      after(0.28, () => { if (this.prologue === 4 && !this.proUltDone && !this.proFalling && !this.ultOn) this.startQte(); }, { real: true });
     } else if (this.intent >= 3) this.startQte();
     else this.addIntent(0.60);
   }
@@ -7847,9 +7848,9 @@ export class ActShow {
         finishedOk = await this.ultHanshan(h, G0, restoreGrade, aborted, budgetOf);
       }
       if (finishedOk && !this.proFalling) h.inv = 0.5;
-      if (finishedOk && this.prologue === 3 && !this.proFalling) {
+      if (finishedOk && this.prologue === 4 && !this.proFalling) {
         this.proUltDone = true;
-        after(0.45, () => { if (this.prologue === 3 && !this.proFalling) void this.prologueFall(); }, { real: true });
+        after(0.45, () => { if (this.prologue === 4 && !this.proFalling) void this.prologueFall(); }, { real: true });
       }
     } finally {
       this.ultOn = false; h.a.body.visible = true; h.a.root.visible = true; h.y = 0; h.vy = 0;
@@ -8554,7 +8555,7 @@ export class ActShow {
       }
       slowmo(0.8, 0.25); fxRing(this.hero.pos.clone().setY(0.08), 0xbfe8ff, 3.6, { life: 0.6 } as never); cue('timeSlow', 0.7);
     }
-    if (this.prologue && this.hero.hp - dmg <= 0) { dmg = Math.max(0, this.hero.hp - 1); if (this.prologue === 3) { void this.prologueFall(); return; } }   // act-29 / act-218
+    if (this.prologue && this.hero.hp - dmg <= 0) { dmg = Math.max(0, this.hero.hp - 1); if (this.prologue === 4) { void this.prologueFall(); return; } }   // act-29 / act-218
     // act-132: Non-lethal trial defeat (e.g., Act 2 Lu Bu 1v1 duel) keeps 15% HP and opens doors without unfair death
     if (this.generalEvent && this.hero.hp - dmg <= 0 && this.generalEvent.onHeroWouldDie()) {
       this.hero.hp = Math.max(15, Math.round(this.hero.maxHp * 0.15));
@@ -8634,6 +8635,18 @@ export class ActShow {
       this.banner.show(g.name, '并肩破阵 · 气血尽复', 1.5, '#ffe2a0');
     }
     if (this.prologue) {
+      // act-219: Strictly mirror normal-run pacing — EVERY prologue room grants its upgrade IMMEDIATELY upon clearing before opening the next door!
+      if (this.prologue === 1) {
+        await this.boonPick();
+      } else if (this.prologue === 2) {
+        await this.boonPick(undefined, this.proFork1Arch);
+      } else if (this.prologue === 3) {
+        const fork2Ids = this.proFork2Idx === 0 ? ['launch', 'dbl'] : ['keep', 'launch'];
+        const fork2List = fork2Ids
+          .map(id => MANUALS.find(m => m.id === id))
+          .filter((m): m is (typeof MANUALS)[number] => !!m && !this.perks.moves[m.id]);
+        await (fork2List.length >= 2 ? this.pickManuals(fork2List) : this.manualPick());
+      }
       this.openDoors();
       if (this.prologue === 2) this.banner.show('镇石锁门', '跳起下劈砸沉镇石 · 推开前门', 2.4, '#ffe6a8');
       return;
@@ -9068,13 +9081,16 @@ export class ActShow {
     if (chosen) this.ahead.push(chosen);
     this.plan = next; const fromLocale = this.locale; this.locale = next.locale;
     if (this.prologue === 1) {
-      // Fake Fork #1: both doors lead to curated Room 2 (pro_bridge), carrying the player's chosen Boon archetype!
+      // Door #1 (Fake Fork #1): both doors lead to Room 2 (pro_bridge), carrying the player's chosen Boon archetype for post-clear reward!
       this.proFork1Arch = next.reward?.k === 'boon' && next.reward.arch ? next.reward.arch : (i === 0 ? 'blood' : 'poise');
       this.prologue = 2; this.forceMap = 'pro_bridge'; this.forceShape = null; this.forceSpec = { ...PRO_BRIDGE_SPEC };
     } else if (this.prologue === 2) {
-      // Fake Fork #2: both doors lead to Cui Xuan's forecourt (prologue === 3) + 3D Dojo Manual pick!
+      // Door #2 (Fake Fork #2): both doors lead to Room 3 (Cui Outer Corridor), carrying the chosen 3D Dojo Manual branch for post-clear reward!
       this.proFork2Idx = i;
-      this.prologue = 3; this.proFightT = 0; this.forceMap = null; this.forceShape = null; this.forceSpec = { ...PRO_BOSS_SPEC };
+      this.prologue = 3; this.forceMap = null; this.forceShape = null; this.forceSpec = { ...PRO_OUTER_SPEC };
+    } else if (this.prologue === 3) {
+      // Door #3: enter Cui Xuan's snowy forecourt (prologue === 4) fully armed with 2 Boons + 1 Manual!
+      this.prologue = 4; this.proFightT = 0; this.forceMap = null; this.forceShape = null; this.forceSpec = { ...PRO_BOSS_SPEC };
       profile().proStage = 'boss'; saveProfile();
     }
     // 11-18 一局五关: the road out of a boss room goes into the next region — its rooms count from one again, its own kinds of room,
@@ -9087,7 +9103,7 @@ export class ActShow {
       else this.room++;
       const r = this.buildRoom(false);
       // (11-19: 崔府 is up — the village at dawn starts building behind its cutscenes)
-      const q = () => { if (this.prologue === 3) this.queuePro('dawn'); };
+      const q = () => { if (this.prologue === 4) this.queuePro('dawn'); };
       if (r instanceof Promise) return r.then(q);
       q(); return r;
     }); });
@@ -10330,12 +10346,13 @@ export class ActShow {
     if (this.phase === 'opening' || this.phase === 'title') { this.hideWorldPlates(); return; }   // opening.ts / title.ts run the start screen
     // act-20: a cutscene or a conversation — the timeline / the dialogue run, the people idle, nothing fights
     // (act-26: once a conversation ends the phase moves on at once — the portraits still have to slide out, so keep driving them)
-    if (this.phase !== 'cine' && this.phase !== 'talk') { this.dialogue.update(rdt); this.timeline.update(rdt); }   // (act-36: the letterbox slides back out)
+    if (this.phase !== 'cine' && this.phase !== 'talk') { this.dialogue.actionAnchor = this.hud.attackAnchor(); this.dialogue.update(rdt); this.timeline.update(rdt); this.hud.setActionPrompt(this.dialogue.actionState()); }   // (act-36: the letterbox slides back out)
     if (this.phase === 'cine' || this.phase === 'talk' || this.dialogue.on) {
       this.cancelQte(); GRADE.bloodVig = 0; this.syncHeroHat();
       this.hideWorldPlates();
       this.banner.hide();
       if (this.fullRing) this.fullRing.visible = false;
+      this.dialogue.actionAnchor = this.hud.attackAnchor();
       if (this.phase === 'cine' || this.phase === 'talk') { this.timeline.update(rdt); this.dialogue.update(rdt); }
       // the bot reads fast: a line every 0.6 s (cutscenes play out)
       if (this.botOn && this.dialogue.on && (this.botTalkT += rdt) > 0.6) { this.botTalkT = 0; this.dialogue.advance(); }
@@ -10352,12 +10369,14 @@ export class ActShow {
       for (const f of this.puppets) if (this.phase === 'talk' && !f.a.root.userData.still) f.a.update(dt);   // (act-30: the dead stay still)
       blood.update(dt);   // (11-18: the prologue's wound bleeds through the cutscene and the talk — the drops fall instead of hanging in the air)
       const prevHud = this.hud.on; this.hud.on = false;
+      this.hud.setActionPrompt(this.dialogue.actionState());
       this.hud.update(rdt, this.inp, []); this.feed.update(rdt, this.hud.feedAt, this.hud.k, false);
       if (this.phase !== 'cine' && this.phase !== 'talk') this.hud.on = prevHud;
       this.L.on = true; return;
     }
+    this.hud.setActionPrompt(null);
     // act-29 / act-218: prologue Room 3 (崔府) — fallback timer if neither ultimate climax nor 20% HP triggered
-    if (this.prologue === 3 && this.phase === 'fight' && !this.proFalling && this.foes.some(f => isBoss(f))) { this.proFightT += dt; if (this.proFightT > 55) void this.prologueFall(); }
+    if (this.prologue === 4 && this.phase === 'fight' && !this.proFalling && this.foes.some(f => isBoss(f))) { this.proFightT += dt; if (this.proFightT > 55) void this.prologueFall(); }
     if (this.botOn) this.bot();
     // the model page plays 不见刀's QTE by itself (press as the ring closes)
     else if (this.labOn && this.qteT >= 0) { const k = this.qteT / TUNE.qteTime, b = this.inp.b.ult, on = k > 0.85 && k < 1.0; b.pressed = on && !b.down; b.down = on; }
@@ -10630,6 +10649,8 @@ export class ActShow {
       if (this.generalEvent && !d.returning && this.generalEvent.hitByDart(d.p.x, d.p.z)) { if (d.back > 0) d.turnBack(); else d.stop(); continue; }
       for (const f of this.foes) {
         if (f.st === 'dead' || d.p.y > f.pos.y + 2.4 || d.p.y < f.pos.y - 0.2 || d.passed.has(f.uid)) continue;
+        // act-219: when locked onto a distant winding-up or backline ranged target, let the dart pass cleanly past a non-winding front-row grunt standing right in hero's face (< 2.5m)!
+        if (!d.returning && d.aimTarget && d.aimTarget !== f && d.aimTarget.st !== 'dead' && d.dist < 2.5 && f.st !== 'windup') continue;
         const ab = d.p.clone().sub(p0).setY(0), L2 = Math.max(1e-6, ab.lengthSq()), t = Math.max(0, Math.min(1, f.pos.clone().sub(p0).setY(0).dot(ab) / L2)), q = p0.clone().addScaledVector(ab, t);
         if (Math.hypot(f.pos.x - q.x, f.pos.z - q.z) < f.d.r + 0.2) {
           const wasWindup = f.st === 'windup';
@@ -11063,10 +11084,12 @@ export class ActShow {
           let sub = '';
           let ico: MiniIcon = 'door';
           let acc = '#d6a856';
-          if (this.prologue === 2 && plan.type === 'boss') {
+          if (this.prologue === 2 && rw?.k === 'manual') {
             title = i === 0 ? '遗卷 · 凌空连招' : '遗卷 · 游身破势';
-            sub = i === 0 ? '潜入崔府 · 演武悟浮空新招' : '潜入崔府 · 演武悟疾闪新招';
+            sub = i === 0 ? '破廊迎敌 · 演武悟浮空新招' : '破廊迎敌 · 演武悟疾闪新招';
             ico = 'scroll'; acc = i === 0 ? '#74e0c4' : '#f0c458';
+          } else if (this.prologue === 3 && plan.type === 'boss') {
+            title = '崔府正庭'; sub = '雪夜寻仇 · 直面崔玄'; ico = 'boss'; acc = '#e84838';
           } else if (plan.type === 'boss') {
             title = '关底首领'; sub = '败此强敌 · 步入下一章'; ico = 'boss'; acc = '#e84838';
           } else if (plan.type === 'elite') {

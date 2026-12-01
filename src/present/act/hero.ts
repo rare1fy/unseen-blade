@@ -16,7 +16,7 @@ import { cue, type Cue } from '../../audio/cues';
 import { ACT_NINJA, motionOf, resetBladeSpan, type WarpKey } from './ninjaAct';
 import { TUNE } from './tune';
 import type { Input } from './input';
-import { trimShadows, lowAttack, type Foe } from './enemy';
+import { trimShadows, lowAttack, isBoss, isRangedFoe, type Foe } from './enemy';
 import { newPerks, v, v2, hasBoon, type Perks } from './boons';
 import { weaponDef, buildHeroBladeMesh, type WeaponId, type WeaponCut } from './weapons';
 import { slashArc } from './slashArc';
@@ -111,7 +111,7 @@ export interface HeroWorld {
   /** 追影: the blink's smoke, afterimage and shadow line; the darts in the foe are spent */
   chase(o: { from: THREE.Vector3; to: THREE.Vector3; foe: Foe }): void;
   /** a dart leaves the left hand, flying along dir (show.ts flies it and lands its hits) */
-  dart(o: { from: THREE.Vector3; dir: THREE.Vector3; /** 11-17: a link volley (迎面镖 / 回身镖) — its first strike fills 气 */ link?: number; dmgMul?: number }): void;
+  dart(o: { from: THREE.Vector3; dir: THREE.Vector3; /** 11-17: a link volley (迎面镖 / 回身镖) — its first strike fills 气 */ link?: number; dmgMul?: number; target?: Foe | null }): void;
   /** the blade is up: arrows inside this arc are batted away (called every frame of a cut's guard window) */
   guard(o: { from: THREE.Vector3; yaw: number; range: number }): void;
   /** the direction to the nearest arrow flying at the hero within reach (cuts turn to meet it), or null */
@@ -483,7 +483,7 @@ export class Hero {
         const hand = this.handL(), count = v(this.perks, 'darts3'), dirs = count > 1 ? fanOf(count, count >= 5 ? 0.18 : 0.24) : this.fanNext ? [-0.24, 0, 0.24] : [0];
         const link = this.fanNext ? ++this.volley : 0; const wasFan = this.fanNext || count > 1; this.fanNext = false;   // (11-17: 迎面镖's volley fills 气 once, on its first dart that strikes)
         const dmgMul = dirs.length >= 5 ? 0.65 : dirs.length >= 3 ? 0.75 : dirs.length === 2 ? 0.80 : 1;
-        for (const a of dirs) { const d = this.dartDir.clone().applyAxisAngle(V3(0, 1, 0), a); w.dart({ from: hand, dir: d, link, dmgMul }); }
+        for (const a of dirs) { const d = this.dartDir.clone().applyAxisAngle(V3(0, 1, 0), a); w.dart({ from: hand, dir: d, link, dmgMul, target: a === 0 ? this.dartTarget : null }); }
         if (wasFan) { fxSparks(hand, 0xe8f2fa, 6, 3.2, { dir: this.dartDir.clone(), dirK: 0.7 }); cue('swish', 0.42); }
         cue('dartThrow', wasFan ? 0.78 : 0.6);
       }
@@ -933,18 +933,54 @@ export class Hero {
   }
   /** a held dart volley's id (迎面镖 / 回身镖): its first strike fills 气 */
   private volley = 0;
-  /** 飞镖 (act-27): auto (aim = null) = the nearest foe in range anywhere round the hero, a little in favour of the stick / facing;
-   *  aimed = straight along aim, bent onto a foe only if one is within a narrow cone of it. Returns the direction from the left hand */
-  private dartAim(w: HeroWorld, from: THREE.Vector3, aim: THREE.Vector3 | null = null) {
-    const s = w.stickWorld(), want = aim ? aim.clone().setY(0).normalize() : s.lengthSq() > 0.04 ? s.clone().normalize() : this.a.fwd().setY(0).normalize();
+  private dartTarget: Foe | null = null;
+  /** 飞镖战术索敌 (act-219):
+   *  - 手动瞄准(aim != null): 严守瞄准锥角(±0.22 rad)
+   *  - 自动索敌(aim == null): 严格分层优先——
+   *    T0: 正在蓄力前摇且可断招的非首领敌兵(尤其距身 >2.2m 或远程兵种)
+   *    T1: 中远距离(>2.6m)的远程/施法兵种，或近身蓄力敌兵
+   *    T2: 普通近战杂兵(若场上有中远距目标且未刻意朝贴脸杂兵推摇杆，给贴脸杂兵加惩罚，避免飞镖总砸在眼前杂兵身上) */
+  private dartPick(w: HeroWorld, from: THREE.Vector3, aim: THREE.Vector3 | null = null): { dir: THREE.Vector3; target: Foe | null } {
+    const s = w.stickWorld(), stickPush = s.lengthSq() > 0.09;
+    const want = aim ? aim.clone().setY(0).normalize() : stickPush ? s.clone().normalize() : this.a.fwd().setY(0).normalize();
+    let hasMidFar = false;
+    for (const f of w.foes) {
+      if (f.st === 'dead' || f.st === 'enter') continue;
+      const l = Math.hypot(f.pos.x - this.pos.x, f.pos.z - this.pos.z);
+      if (l >= 2.2 && l <= TUNE.dartRange) { hasMidFar = true; break; }
+    }
     let best: Foe | null = null, bd = 1e9;
     for (const f of w.foes) {
-      if (f.st === 'dead') continue;
+      if (f.st === 'dead' || f.st === 'enter') continue;
       const d = f.pos.clone().sub(this.pos).setY(0), l = d.length(); if (l > TUNE.dartRange || l < 1e-3) continue;
-      const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(want) / l))); if (aim && ang > 0.22) continue;
-      const score = aim ? ang * 10 + l * 0.05 : l * (1 + ang * 0.25); if (score < bd) { bd = score; best = f; }
+      const ang = Math.acos(Math.max(-1, Math.min(1, d.dot(want) / l)));
+      if (aim) {
+        if (ang > 0.22) continue;
+        const score = ang * 10 + l * 0.05;
+        if (score < bd) { bd = score; best = f; }
+        continue;
+      }
+      const windup = f.st === 'windup' && !isBoss(f);
+      const ranged = isRangedFoe(f);
+      const midFar = l >= 2.2;
+      let score: number;
+      if (windup && (midFar || ranged)) {
+        // Tier 0: winding-up interruptible foe beyond face-hug range (or any ranged windup)
+        score = (ranged ? 0 : 2.5) + ang * 2.2 + l * 0.3;
+      } else if (windup || (ranged && l >= 2.4)) {
+        // Tier 1: close windup or backline ranged/caster threat
+        score = 40 + (windup ? 0 : 10) + ang * 2.8 + l * 0.45;
+      } else {
+        // Tier 2: regular melee enemies (penalize face-hugging grunts when mid/far foes exist unless stick points right at them)
+        const facePenalty = (!midFar && hasMidFar && !(stickPush && ang < 0.45)) ? 8.5 : 0;
+        score = 100 + facePenalty + l * 0.75 + ang * (stickPush ? 6.5 : 2.0);
+      }
+      if (score < bd) { bd = score; best = f; }
     }
-    return best ? best.a.chest().sub(from).normalize() : want.clone().setY(-0.03).normalize();
+    return { dir: best ? best.a.chest().sub(from).normalize() : want.clone().setY(-0.03).normalize(), target: best };
+  }
+  private dartAim(w: HeroWorld, from: THREE.Vector3, aim: THREE.Vector3 | null = null) {
+    return this.dartPick(w, from, aim).dir;
   }
   /** act-27: where an aimed throw would go right now (the aim line in show.ts), and whether it bends onto a foe */
   aimPreview(w: HeroWorld) { const from = this.pos.clone().add(V3(0, 1.3 + this.y, 0)), d = this.dartAim(w, from, this.aimDir); const onFoe = d.angleTo(this.aimDir.clone().setY(-0.03).normalize()) > 0.01; return { dir: d.clone().setY(0).normalize(), onFoe }; }
@@ -952,7 +988,10 @@ export class Hero {
   private startDart(w: HeroWorld, aim: THREE.Vector3 | null = null) {
     this.dartT = 0; this.dartGone = false; this.dartBack = false; this.dartCd = TUNE.dartCd; this.useDart(); this.aiming = false;
     // standing still, the hero turns to the throw; running or in the air it keeps its way
-    const from = this.pos.clone().add(V3(0, 1.3 + this.y, 0)); this.dartDir.copy(this.dartAim(w, from, aim));
+    const from = this.pos.clone().add(V3(0, 1.3 + this.y, 0));
+    const picked = this.dartPick(w, from, aim);
+    this.dartDir.copy(picked.dir);
+    this.dartTarget = picked.target;
     if (Math.hypot(this.vel.x, this.vel.z) < 1 && !this.airborne) this.a.yaw = Math.atan2(this.dartDir.x, this.dartDir.z);
   }
   /** 穿风斩: on from where the dash is now, low and fast along the same way; the cut lands when the run stops (show.ts sweep) */

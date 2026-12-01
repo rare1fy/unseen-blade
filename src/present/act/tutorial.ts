@@ -14,7 +14,7 @@ import { preferences } from '../../platform/preferences';
 import { language, t as localize } from './i18n';
 import { TUNE } from './tune';
 import { Hero } from './hero';
-import { isBoss, type Foe } from './enemy';
+import { isBoss, isRangedFoe, type Foe } from './enemy';
 import { uiScale } from './uiScale';
 
 export type LessonId = 'move' | 'attack' | 'dash' | 'dart' | 'jump' | 'stance' | 'parry';
@@ -121,10 +121,15 @@ export class Tutorial {
       if (ok) {
         let target: Foe | null = null;
         if (id === 'attack' || id === 'dart') {
-          let best = 99;
+          let best = 1e9;
           for (const f of c.foes) if (f.st !== 'dead' && f.st !== 'enter') {
-            if (id === 'dart' && f.st === 'windup') { target = f; break; }
-            const d = f.pos.distanceTo(h.pos); if (d < best) { best = d; target = f; }
+            const d = f.pos.distanceTo(h.pos);
+            if (id === 'dart') {
+              const wind = f.st === 'windup' && !isBoss(f);
+              const rng = isRangedFoe(f);
+              const score = (wind && (d > 2.2 || rng) ? 0 : wind ? 30 : rng ? 60 : 120) + d;
+              if (score < best) { best = score; target = f; }
+            } else if (d < best) { best = d; target = f; }
           }
           if (target) { h.a.yaw = Math.atan2(target.pos.x - h.pos.x, target.pos.z - h.pos.z); }
         } else if (id === 'dash' || id === 'parry') {
@@ -162,7 +167,7 @@ export class Tutorial {
       }
       return;
     }
-    if (c.prologue !== 3) return;
+    if (c.prologue !== 4) return;
     const boss = c.foes.find(f => isBoss(f) && f.st !== 'dead'); if (!boss) return;
     if (!d.has('dash') && gap && c.threats(0.55) > 0 && h.st !== 'dash') { this.cur = 'dash'; return; }
     if (!d.has('stance')) {

@@ -281,16 +281,21 @@ export class Dialogue {
   /** long-press skip for an entire dialogue conversation (0.65 s hold -> pixel square ring) */
   private holding = false; private holdT = 0;
   private skipRing: THREE.Mesh; private skipCanvas: HTMLCanvasElement; private skipTex: THREE.CanvasTexture; private skipStep = -1;
-  /** act-218: Walking-Dead style choice strip + Detroit-style interactive story action plaque (pure pixel art, persistent canvases) */
+  /** act-218 / act-219: Codex-matched ortho pixel choice plaques + real-Attack-button anchored action verb plaque */
+  private ov: Overlay | null = null;
+  actionAnchor: { x: number; y: number; size: number } | null = null;
   private choiceMesh: THREE.Mesh; private choiceCanvas: HTMLCanvasElement; private choiceTex: THREE.CanvasTexture | null = null;
   private choiceKey = ''; private choiceW = 1; private choiceH = 1;
+  private choiceRowH = 56; private choiceGapY = 10; private choiceTimerH = 26;
   private choiceSel = 0; private choiceTimer = 0; private choiceOpen = false;
   private choiceBoxes: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
   private actionMesh: THREE.Mesh; private actionCanvas: HTMLCanvasElement; private actionTex: THREE.CanvasTexture | null = null;
   private actionKey = ''; private actionW = 1; private actionH = 1;
+  private actionBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private actionHolding = false; private actionHoldT = 0;
 
   constructor(private L: UiLayer, ov: Overlay | null = null) {
+    this.ov = ov;
     this.box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [0, 0, 0, 0, 0, 0].map((_, i) => new THREE.MeshBasicMaterial({ color: i === 4 ? 0xffffff : 0x16141d, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })));
     this.box.renderOrder = 60; this.box.visible = false; L.scene.add(this.box);
     this.nameMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
@@ -303,10 +308,18 @@ export class Dialogue {
     this.skipRing.renderOrder = 70; this.skipRing.visible = false; L.scene.add(this.skipRing);
     this.choiceCanvas = markPersistentCanvas(makeCanvas(64, 32) as HTMLCanvasElement);
     this.choiceMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-    this.choiceMesh.renderOrder = 63; this.choiceMesh.visible = false; L.scene.add(this.choiceMesh);
+    this.choiceMesh.renderOrder = 66; this.choiceMesh.visible = false; (ov ? ov.scene : L.scene).add(this.choiceMesh);
     this.actionCanvas = markPersistentCanvas(makeCanvas(64, 32) as HTMLCanvasElement);
     this.actionMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-    this.actionMesh.renderOrder = 63; this.actionMesh.visible = false; L.scene.add(this.actionMesh);
+    this.actionMesh.renderOrder = 66; this.actionMesh.visible = false; (ov ? ov.scene : L.scene).add(this.actionMesh);
+  }
+  /** Current action beat state for spotlighting the real HUD Attack button */
+  actionState(): { active: boolean; hold: boolean; frac: number; holding: boolean } | null {
+    if (!this.on) return null;
+    const act = this.lines[this.i]?.action;
+    if (!act) return null;
+    const holdNeed = act.hold ?? 0;
+    return { active: true, hold: holdNeed > 0, frac: holdNeed > 0 ? Math.min(1, this.actionHoldT / holdNeed) : 0, holding: this.actionHolding };
   }
   /** play lines; resolves when the last is dismissed (or skipped by long press) */
   play(lines: Line[], onLine?: (i: number, line: Line) => void, onChoice?: (opt: ChoiceOption, idx: number) => void): Promise<void> {
@@ -458,8 +471,14 @@ export class Dialogue {
     }
     if (line?.action) {
       if (type === 'down') {
-        if (line.action.hold && line.action.hold > 0) this.actionHolding = true;
-        else this.finishAction();
+        const a = this.actionAnchor;
+        const onBtn = !a || Math.hypot(x - a.x, y - a.y) <= Math.max(56, a.size * 0.92);
+        const onPlaque = x >= this.actionBox.x0 - 16 && x <= this.actionBox.x1 + 16 && y >= this.actionBox.y0 - 16 && y <= this.actionBox.y1 + 16;
+        // Touch & desktop: accept press on the glowing real Attack button OR its adjacent verb plaque (and right-bottom quadrant)
+        if (onBtn || onPlaque || (x >= this.L.w * 0.45 && y >= this.L.h * 0.45)) {
+          if (line.action.hold && line.action.hold > 0) this.actionHolding = true;
+          else this.finishAction();
+        }
       } else if (type === 'up' || type === 'cancel') {
         this.actionHolding = false;
       }
@@ -680,7 +699,7 @@ export class Dialogue {
     const sx = this.shakeT > 0 ? Math.round(Math.sin(this.shakeT * 95) * 4 * (this.shakeT / 0.24)) : 0;
     const sy = this.shakeT > 0 ? Math.round(Math.cos(this.shakeT * 75) * 2.5 * (this.shakeT / 0.24)) : 0;
 
-    // act-218: Detroit-style interactive action beat (takes over cleanly with portraits stepped aside)
+    // act-218 / act-219: interactive story action beat — spotlights the REAL bottom-right HUD Attack button, with crisp verb plaque anchored neatly beside it (ZERO fake floating sword!)
     if (line.action) {
       this.box.visible = false; this.nameMesh.visible = false; this.choiceMesh.visible = false;
       this.ink.fadeOut(dt);
@@ -690,12 +709,31 @@ export class Dialogue {
         if (this.actionHoldT >= holdNeed) { this.finishAction(); return; }
       }
       const uScale = uiScale(L.w, L.h, 0.72, 2.8);
+      const safe = uiSafeInsets(L.w, L.h);
       const frac = holdNeed > 0 ? Math.min(1, this.actionHoldT / holdNeed) : 0;
       this.paintAction(line.action, frac, uScale);
-      const cx = Math.round(L.w / 2), cy = Math.round(L.h * 0.78);
+      const anchor = this.actionAnchor;
+      let cx: number, cy: number;
+      if (anchor && anchor.size > 0) {
+        const gap = Math.round(Math.max(12, 16 * uScale));
+        cx = Math.round(anchor.x - anchor.size * 0.58 - gap - this.actionW / 2);
+        cy = Math.round(anchor.y);
+        // Clamp safely inside viewport if attack button is near center (PC horizontal dock)
+        cx = Math.max(Math.round(safe.left + this.actionW / 2 + 12), Math.min(Math.round(L.w - safe.right - this.actionW / 2 - 12), cx));
+        if (Math.abs(cx - anchor.x) < (this.actionW + anchor.size) * 0.45) {
+          // Sit cleanly directly above the real Attack button if PC dock is centered horizontally
+          cx = Math.round(anchor.x);
+          cy = Math.round(anchor.y - anchor.size * 0.62 - this.actionH / 2 - Math.max(12, 16 * uScale));
+        }
+        cy = Math.max(Math.round(safe.top + this.actionH / 2 + 10), Math.min(Math.round(L.h - safe.bottom - this.actionH / 2 - 10), cy));
+      } else {
+        cx = Math.round(L.w * 0.68);
+        cy = Math.round(L.h * 0.78);
+      }
+      this.actionBox = { x0: cx - this.actionW / 2, y0: cy - this.actionH / 2, x1: cx + this.actionW / 2, y1: cy + this.actionH / 2 };
       this.actionMesh.visible = true;
-      L.at(cx, cy, L.px(6 * uScale), this.actionMesh.position);
-      this.actionMesh.scale.set(L.px(this.actionW, L.px(6 * uScale)), L.px(this.actionH, L.px(6 * uScale)), 1);
+      if (this.ov) { this.actionMesh.position.set(cx, -cy, 0); this.actionMesh.scale.set(this.actionW, this.actionH, 1); }
+      else { L.at(cx, cy, L.px(6 * uScale), this.actionMesh.position); this.actionMesh.scale.set(L.px(this.actionW, L.px(6 * uScale)), L.px(this.actionH, L.px(6 * uScale)), 1); }
       this.lastSpeaker = null;
       this.portraits(dt, null, sx, sy);
       return;
@@ -785,17 +823,23 @@ export class Dialogue {
       } else {
         this.nameMesh.visible = false;
       }
-      // act-218: Walking-Dead style attitude choice strip stacked cleanly above dialogue box
+      // act-218 / act-219: Codex-matched large pixel choice plaques centered cleanly in the open courtyard gap ABOVE the dialogue box & strictly BETWEEN portraits (zero overlap with faces or dialogue box!)
       if (this.choiceOpen && line.choices?.length) {
         const timerFrac = line.timer && line.timer > 0 ? Math.max(0, Math.min(1, this.choiceTimer / line.timer)) : -1;
-        this.paintChoices(line.choices, timerFrac, wPx, uScale);
-        const topOfBox = y - hPx / 2 - Math.round(16 * uScale);
-        const choiceCy = Math.round(topOfBox - this.choiceH / 2);
-        const choiceCx = boxCx;
+        // Keep choice plaques inside the clean open horizontal window between both portraits (<=36% width when both sides visible)
+        const maxWFrac = hasL && hasR ? 0.355 : 0.42;
+        const cwWant = Math.round(Math.min(L.w - safe.left - safe.right - 40, Math.max(296, Math.min(L.w * maxWFrac, 456 * uScale))));
+        this.paintChoices(line.choices, timerFrac, cwWant, uScale);
+        const topOfBox = y - hPx / 2 - Math.max(this.nameH * 0.85, Math.round(18 * uScale)) - Math.round(10 * uScale);
+        const topSafe = Math.max(safe.top + 10, Math.round(L.h * 0.05));
+        const availH = Math.max(this.choiceH, topOfBox - topSafe);
+        const choiceCy = Math.round(topSafe + availH * 0.44);
+        const portraitBias = hasL && hasR ? -L.w * 0.015 : hasL ? L.w * 0.06 : hasR ? -L.w * 0.06 : 0;
+        const choiceCx = Math.round(Math.max(safe.left + this.choiceW / 2 + 10, Math.min(L.w - safe.right - this.choiceW / 2 - 10, safeCenterX + portraitBias)));
         this.choiceMesh.visible = true;
-        L.at(choiceCx, choiceCy, L.px(7 * uScale), this.choiceMesh.position);
-        this.choiceMesh.scale.set(L.px(this.choiceW, L.px(7 * uScale)), L.px(this.choiceH, L.px(7 * uScale)), 1);
-        this.updateChoiceBoxes(line.choices.length, choiceCx, choiceCy, timerFrac >= 0, uScale);
+        if (this.ov) { this.choiceMesh.position.set(choiceCx, -choiceCy, 0); this.choiceMesh.scale.set(this.choiceW, this.choiceH, 1); }
+        else { L.at(choiceCx, choiceCy, L.px(7 * uScale), this.choiceMesh.position); this.choiceMesh.scale.set(L.px(this.choiceW, L.px(7 * uScale)), L.px(this.choiceH, L.px(7 * uScale)), 1); }
+        this.updateChoiceBoxes(line.choices.length, choiceCx, choiceCy, timerFrac >= 0);
       } else {
         this.choiceMesh.visible = false;
       }
@@ -806,27 +850,51 @@ export class Dialogue {
     this.lastSpeaker = line.who === 'act' ? null : sp?.side ?? null;
     this.portraits(dt, this.lastSpeaker, sx, sy);
   }
-  private updateChoiceBoxes(n: number, cx: number, cy: number, hasTimer: boolean, uScale: number) {
+  private updateChoiceBoxes(n: number, cx: number, cy: number, hasTimer: boolean) {
     const topY = cy - this.choiceH / 2;
     const leftX = cx - this.choiceW / 2;
-    const timerPad = hasTimer ? Math.round(12 * uScale) : 0;
-    const rowH = Math.round(44 * uScale);
-    const gapY = Math.round(8 * uScale);
+    const timerPad = hasTimer ? this.choiceTimerH : 0;
     this.choiceBoxes = [];
     for (let i = 0; i < n; i++) {
-      const y0 = topY + timerPad + i * (rowH + gapY);
-      this.choiceBoxes.push({ x0: leftX, y0, x1: leftX + this.choiceW, y1: y0 + rowH });
+      const y0 = topY + timerPad + i * (this.choiceRowH + this.choiceGapY);
+      this.choiceBoxes.push({ x0: leftX, y0, x1: leftX + this.choiceW, y1: y0 + this.choiceRowH });
+    }
+  }
+  /** Helper: draw a crisp stepped pixel diamond centered at (cx, cy) */
+  private fillPixelDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, col: string, hollow = false, holeCol = '#14111c') {
+    g.fillStyle = col;
+    for (let dy = -r; dy <= r; dy++) {
+      const sp = r - Math.abs(dy);
+      g.fillRect(cx - sp, cy + dy, sp * 2 + 1, 1);
+    }
+    if (hollow && r >= 3) {
+      const ir = Math.max(1, r - Math.max(2, Math.round(r * 0.42)));
+      g.fillStyle = holeCol;
+      for (let dy = -ir; dy <= ir; dy++) {
+        const sp = ir - Math.abs(dy);
+        g.fillRect(cx - sp, cy + dy, sp * 2 + 1, 1);
+      }
     }
   }
   private paintChoices(choices: ChoiceOption[], timerFrac: number, wPx: number, uScale: number) {
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
     const timerQ = timerFrac >= 0 ? Math.round(timerFrac * 48) : -1;
-    const key = `${this.i}|${this.choiceSel}|${timerQ}|${wPx}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${language}`;
+    // Generous touch/PC row height (>= 48 CSS px even on 932x430 mobile!) without crowding the dialogue box
+    const maxStackH = Math.max(160, Math.round(this.L.h * 0.56));
+    const timerCss = timerFrac >= 0 ? Math.max(24, Math.round(30 * uScale)) : 0;
+    const gapCss = Math.max(8, Math.round(12 * uScale));
+    const rawRowCss = Math.max(48, Math.round(62 * uScale));
+    const fitRowCss = Math.floor((maxStackH - timerCss - Math.max(0, choices.length - 1) * gapCss) / Math.max(1, choices.length));
+    const rowCss = Math.max(42, Math.min(rawRowCss, fitRowCss));
+    const key = `${this.i}|${this.choiceSel}|${timerQ}|${wPx}|${rowCss}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${language}`;
     if (key === this.choiceKey) return;
     this.choiceKey = key;
-    const rowH = Math.round(44 * uScale * dpr);
-    const gapY = Math.round(8 * uScale * dpr);
-    const timerPad = timerFrac >= 0 ? Math.round(12 * uScale * dpr) : 0;
+    this.choiceRowH = rowCss;
+    this.choiceGapY = gapCss;
+    this.choiceTimerH = timerCss;
+    const rowH = Math.round(rowCss * dpr);
+    const gapY = Math.round(gapCss * dpr);
+    const timerPad = Math.round(timerCss * dpr);
     const cw = Math.round(wPx * dpr);
     const ch = timerPad + choices.length * rowH + Math.max(0, choices.length - 1) * gapY;
     const c = this.choiceCanvas;
@@ -834,63 +902,106 @@ export class Dialogue {
     if (resized) { c.width = cw; c.height = ch; }
     const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, cw, ch);
-    const u = Math.max(1, Math.round(2 * uScale * dpr));
+    const u = Math.max(1, Math.round(2 * Math.max(0.85, uScale) * dpr));
+
+    // Top bidirectional stepped-pixel gold/crimson countdown bar with center diamond (Codex mockup)
     if (timerFrac >= 0) {
-      const barH = Math.max(2 * u, Math.round(4 * uScale * dpr));
-      g.fillStyle = '#18141e';
-      g.fillRect(0, 0, cw, barH);
-      const fillW = Math.round(cw * timerFrac);
-      const bx = Math.round((cw - fillW) / 2);
-      g.fillStyle = timerFrac < 0.28 ? '#d84032' : '#e6c37a';
-      g.fillRect(bx, 0, fillW, barH);
-      g.fillStyle = timerFrac < 0.28 ? '#ff9684' : '#fff2c4';
-      g.fillRect(bx, 0, fillW, Math.max(1, Math.round(barH / 2)));
+      const barY = Math.round(timerPad * 0.36);
+      const barH = Math.max(4 * u, Math.round(10 * uScale * dpr));
+      const barW = Math.round(cw * 0.92);
+      const barX = Math.round((cw - barW) / 2);
+      // Dark iron outer frame
+      g.fillStyle = '#07060b';
+      g.fillRect(barX - u, barY - u, barW + u * 2, barH + u * 2);
+      g.fillStyle = '#7e683e';
+      g.fillRect(barX, barY, barW, u);
+      g.fillRect(barX, barY + barH - u, barW, u);
+      g.fillStyle = '#22151b';
+      g.fillRect(barX + u, barY + u, barW - u * 2, barH - u * 2);
+      // Symmetrically shrinking inner fill (crimson urgent outer tips + bright antique gold core)
+      const innerMax = barW - u * 2;
+      const fillW = Math.max(0, Math.round(innerMax * timerFrac));
+      if (fillW > 0) {
+        const fx = Math.round(cw / 2 - fillW / 2);
+        const urgent = timerFrac < 0.32;
+        g.fillStyle = urgent ? '#c43428' : '#b8322a';
+        g.fillRect(fx, barY + u, fillW, barH - u * 2);
+        const goldW = urgent ? Math.round(fillW * 0.35) : Math.round(fillW * 0.62);
+        const gx = Math.round(cw / 2 - goldW / 2);
+        g.fillStyle = urgent ? '#f0a054' : '#e8c268';
+        g.fillRect(gx, barY + u, goldW, barH - u * 2);
+        g.fillStyle = '#fff0b8';
+        g.fillRect(gx, barY + u, goldW, Math.max(1, Math.round((barH - u * 2) * 0.38)));
+      }
+      // Center stepped antique-gold hollow diamond
+      const dR = Math.max(Math.round(barH * 0.95), 5 * u);
+      const dCy = barY + Math.round(barH / 2);
+      this.fillPixelDiamond(g, Math.round(cw / 2), dCy, dR + u, '#07060b');
+      this.fillPixelDiamond(g, Math.round(cw / 2), dCy, dR, '#f2d282', true, '#18131d');
+      this.fillPixelDiamond(g, Math.round(cw / 2), dCy, Math.max(2, Math.round(dR * 0.32)), '#fff4cc');
     }
-    const fpx = Math.round(22 * uScale * dpr);
-    const tagPx = Math.round(16 * uScale * dpr);
-    const ks = Math.max(1, Math.round(1.1 * uScale * dpr));
+
+    const fpx = Math.round(Math.max(19, Math.min(26, rowCss * 0.44)) * dpr);
+    const tagPx = Math.round(Math.max(15, Math.min(20, rowCss * 0.33)) * dpr);
+    const ks = Math.max(1, Math.round(Math.max(1.15, 1.35 * uScale) * dpr));
     choices.forEach((opt, idx) => {
       const ry = timerPad + idx * (rowH + gapY);
       const active = idx === this.choiceSel;
       drawPixelPlaque(g, 0, ry, cw, rowH, u, {
         active,
-        bg: active ? '#1e1924' : '#121019',
-        hi: active ? '#342c3e' : '#1d1926',
+        bg: active ? '#18141f' : '#12101a',
+        hi: active ? '#2c2436' : '#1b1824',
         border: '#06050a',
-        inner: active ? '#e6c37a' : '#585060',
-        accent: active ? '#ffe8a8' : '#7c7062',
-        rivets: active,
+        inner: active ? '#f0cf7a' : '#686070',
+        accent: active ? '#ffeaa8' : '#8a7e6e',
+        rivets: true,
         accentBar: active ? EDGE_R : undefined,
       });
-      let lx = Math.round(16 * uScale * dpr);
+      // Subtle diagonal golden sheen across focused plaque
+      if (active) {
+        g.fillStyle = 'rgba(240, 207, 122, 0.08)';
+        g.fillRect(u * 4, ry + u * 2, Math.round(cw * 0.42), rowH - u * 4);
+      }
       const midY = ry + Math.round(rowH / 2);
+      let lx = Math.round(Math.max(20, 24 * uScale) * dpr);
+      // Focused row gets crisp double antique-gold pixel diamond cursor (Codex mockup)
+      if (active) {
+        const dr = Math.max(3, Math.round(4.5 * Math.max(0.85, uScale) * dpr));
+        this.fillPixelDiamond(g, lx + dr, midY, dr, '#f2d282', true, '#241a18');
+        this.fillPixelDiamond(g, lx + dr * 3 + u, midY, dr, '#fff0b8', true, '#64201a');
+        lx += dr * 4 + Math.round(12 * uScale * dpr);
+      }
+      // Keyboard-only crisp square keycap [1]/[2]/[3] (hidden on touch/pad!)
       if (PAD.device === 'key') {
         const cap = String(idx + 1);
         const kw = keyCapWidth(cap) * ks;
         paintKeyCap(g, cap, lx, Math.round(midY - (KEYCAP_H * ks) / 2), ks, active);
-        lx += kw + Math.round(10 * uScale * dpr);
-      } else if (active) {
-        // Crisp stepped crimson-gold selection diamond
-        const dr = Math.max(2, Math.round(4 * uScale * dpr));
-        g.fillStyle = '#e6c37a';
-        for (let dy = -dr; dy <= dr; dy++) {
-          const sp = dr - Math.abs(dy);
-          g.fillRect(lx + dr - sp, midY + dy, sp * 2 + 1, 1);
-        }
-        lx += dr * 2 + Math.round(10 * uScale * dpr);
+        lx += kw + Math.round(12 * uScale * dpr);
       }
+      // Han-style bordered seal box (vermilion when focused, muted bronze/slate when inactive)
       if (opt.tag) {
         const tagStr = t(opt.tag);
-        const tw = bodyW(tagStr, tagPx) + Math.round(10 * uScale * dpr);
-        const th = Math.round(tagPx * 1.28);
-        g.fillStyle = active ? '#4a1c1a' : '#231f2c';
-        g.fillRect(lx, Math.round(midY - th / 2), tw, th);
-        g.fillStyle = active ? '#e6c37a' : '#6c6270';
-        g.fillRect(lx, Math.round(midY - th / 2), tw, Math.max(1, Math.round(u / 2)));
-        bodyText(g, tagStr, lx + Math.round(5 * uScale * dpr), Math.round(midY - tagPx / 2), tagPx, active ? '#ffe49e' : '#b2a89c', 'left', '#07050b');
-        lx += tw + Math.round(10 * uScale * dpr);
+        const padT = Math.round(8 * Math.max(0.85, uScale) * dpr);
+        const tw = bodyW(tagStr, tagPx) + padT * 2;
+        const th = Math.round(tagPx * 1.42);
+        const ty = Math.round(midY - th / 2);
+        const isSilent = opt.tag === '沉默' || opt.tag === '孤冷';
+        const sealBg = active ? '#8e241e' : isSilent ? '#20242e' : '#2c231a';
+        const sealRim = active ? '#f07c64' : isSilent ? '#7e8898' : '#b89452';
+        const sealTxt = active ? '#fff4dc' : isSilent ? '#c4ccd8' : '#e0c488';
+        g.fillStyle = '#07050a';
+        g.fillRect(lx - u, ty - u, tw + u * 2, th + u * 2);
+        g.fillStyle = sealBg;
+        g.fillRect(lx, ty, tw, th);
+        g.fillStyle = sealRim;
+        g.fillRect(lx, ty, tw, u);
+        g.fillRect(lx, ty + th - u, tw, u);
+        g.fillRect(lx, ty, u, th);
+        g.fillRect(lx + tw - u, ty, u, th);
+        bodyText(g, tagStr, lx + padT, Math.round(midY - tagPx / 2), tagPx, sealTxt, 'left', '#07050b');
+        lx += tw + Math.round(14 * Math.max(0.85, uScale) * dpr);
       }
-      bodyText(g, t(opt.label), lx, Math.round(midY - fpx / 2), fpx, active ? '#fff8e6' : '#cfc5b6', 'left', '#07050b');
+      bodyText(g, t(opt.label), lx, Math.round(midY - fpx / 2), fpx, active ? '#fff8e6' : '#ded6c8', 'left', '#07050b');
     });
     const hd = BODY_FONT.current !== 'pixel';
     if (!this.choiceTex || resized) {
@@ -906,56 +1017,84 @@ export class Dialogue {
     }
     this.choiceW = cw / dpr; this.choiceH = ch / dpr;
   }
+  /** act-219: Sleek Han-style verb plaque anchored directly beside the REAL bottom-right Attack button (NO fake floating sword!) */
   private paintAction(act: { verb: string; hold?: number }, frac: number, uScale: number) {
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
-    const fq = Math.round(frac * 32);
+    const fq = Math.round(frac * 36);
     const pulse = Math.round(Math.sin(this.t * 5.5) * 2);
     const key = `${act.verb}|${act.hold ?? 0}|${fq}|${pulse}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${language}`;
     if (key === this.actionKey) return;
     this.actionKey = key;
     const isHold = !!(act.hold && act.hold > 0);
-    const fpx = Math.round(24 * uScale * dpr);
+    const s = Math.max(0.82, uScale);
+    const fpx = Math.round(Math.max(22, 27 * s) * dpr);
+    const sealPx = Math.round(Math.max(13, 15 * s) * dpr);
     const verb = t(act.verb);
-    const lead = PAD.device === 'touch'
-      ? t(isHold ? '按住' : '轻点')
-      : PAD.device === 'pad'
-      ? t(isHold ? '长按 X' : '轻按 X')
-      : t(isHold ? '长按 J' : '轻按 J');
-    const padX = Math.round(22 * uScale * dpr);
-    const padY = Math.round(14 * uScale * dpr);
-    const gap = Math.round(12 * uScale * dpr);
-    const leadW = bodyW(lead, Math.round(fpx * 0.82)) + Math.round(14 * uScale * dpr);
+    const sealText = t(isHold ? '长按蓄势' : '即刻出手');
+    const padX = Math.round(22 * s * dpr);
+    const topSealH = Math.round(sealPx * 1.48);
+    const bodyH = Math.round(fpx * 1.45) + Math.round(24 * s * dpr) + (isHold ? Math.round(14 * s * dpr) : 0);
     const verbW = bodyW(verb, fpx);
-    const cw = Math.max(Math.round(220 * uScale * dpr), padX * 2 + leadW + gap + verbW);
-    const ch = Math.round(fpx * 1.45) + padY * 2 + (isHold ? Math.round(8 * uScale * dpr) : 0);
+    const sealW = bodyW(sealText, sealPx) + Math.round(18 * s * dpr);
+    const chevW = Math.round(16 * s * dpr);
+    const cw = Math.max(Math.round(210 * s * dpr), padX * 2 + verbW + chevW + Math.round(10 * s * dpr), sealW + Math.round(40 * s * dpr));
+    const topOff = Math.round(topSealH * 0.55);
+    const ch = topOff + bodyH;
     const c = this.actionCanvas;
     const resized = c.width !== cw || c.height !== ch;
     if (resized) { c.width = cw; c.height = ch; }
     const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, cw, ch);
-    const u = Math.max(1, Math.round(2 * uScale * dpr));
-    drawPixelPlaque(g, 0, 0, cw, ch, u, {
-      active: true, bg: '#15121c', hi: '#2a2234', border: '#06050a',
-      inner: pulse >= 0 ? '#f0cf82' : '#c89e48', accent: '#ffe8a8', rivets: true, accentBar: EDGE_R,
+    const u = Math.max(1, Math.round(2 * s * dpr));
+    // Double-gold chamfered dark-ink main plaque
+    drawPixelPlaque(g, 0, topOff, cw, bodyH, u, {
+      active: true, bg: '#14111c', hi: '#251e30', border: '#06050a',
+      inner: pulse >= 0 ? '#f0cf7a' : '#c89e48', accent: '#ffeaa8', rivets: true,
     });
-    const midY = Math.round((ch - (isHold ? 6 * uScale * dpr : 0)) / 2);
-    const lx = padX;
-    const pH = Math.round(fpx * 1.15);
-    g.fillStyle = '#382a1e';
-    g.fillRect(lx, Math.round(midY - pH / 2), leadW, pH);
-    g.fillStyle = '#e6c37a';
-    g.fillRect(lx, Math.round(midY - pH / 2), leadW, u);
-    g.fillRect(lx, Math.round(midY + pH / 2 - u), leadW, u);
-    bodyText(g, lead, lx + Math.round(7 * uScale * dpr), Math.round(midY - Math.round(fpx * 0.82) / 2), Math.round(fpx * 0.82), '#ffeab0', 'left', '#07050b');
-    bodyText(g, verb, lx + leadW + gap, Math.round(midY - fpx / 2), fpx, '#fff6e4', 'left', '#07050b');
+    // Top raised vermilion mini-seal ("长按蓄势" / "即刻出手")
+    const sx = Math.round((cw - sealW) / 2);
+    g.fillStyle = '#07050a';
+    g.fillRect(sx - u, 0, sealW + u * 2, topSealH + u);
+    g.fillStyle = '#92241d';
+    g.fillRect(sx, u, sealW, topSealH - u);
+    g.fillStyle = '#f0a070';
+    g.fillRect(sx, u, sealW, u);
+    g.fillRect(sx, topSealH - u, sealW, u);
+    g.fillRect(sx, u, u, topSealH - u);
+    g.fillRect(sx + sealW - u, u, u, topSealH - u);
+    bodyText(g, sealText, Math.round(cw / 2), Math.round(topSealH * 0.5 - sealPx * 0.48) + Math.round(u * 0.5), sealPx, '#fff4dc', 'center', '#07050b');
+    // Bold crisp ivory verb + right-pointing golden pixel chevron toward the real Attack button
+    const textCenterY = topOff + Math.round((bodyH - (isHold ? 12 * s * dpr : 0)) * 0.54);
+    const vx = Math.round((cw - verbW - chevW) / 2);
+    bodyText(g, verb, vx, Math.round(textCenterY - fpx / 2), fpx, '#fff6e4', 'left', '#07050b');
+    // Stepped pixel right-chevron pointing to the real bottom-right Attack button
+    const cx0 = vx + verbW + Math.round(10 * s * dpr) + (pulse > 0 ? u : 0);
+    const cr = Math.max(3, Math.round(5 * s * dpr));
+    g.fillStyle = '#f2d282';
+    for (let dy = -cr; dy <= cr; dy++) {
+      const len = cr - Math.abs(dy) + 1;
+      g.fillRect(cx0, textCenterY + dy, Math.max(u, len), 1);
+    }
+    // Integrated horizontal stepped-pixel golden charge bar for hold beats
     if (isHold) {
-      const barY = ch - u * 4;
+      const barY = ch - u * 5;
+      const barH = u * 2;
       const barW = cw - padX * 2;
+      g.fillStyle = '#09070e';
+      g.fillRect(padX - u, barY - u, barW + u * 2, barH + u * 2);
       g.fillStyle = '#241e2c';
-      g.fillRect(padX, barY, barW, u * 2);
+      g.fillRect(padX, barY, barW, barH);
       if (frac > 0) {
-        g.fillStyle = '#ffd268';
-        g.fillRect(padX, barY, Math.round(barW * frac), u * 2);
+        const fw = Math.round(barW * frac);
+        g.fillStyle = '#e8be58';
+        g.fillRect(padX, barY, fw, barH);
+        g.fillStyle = '#fff4c8';
+        g.fillRect(padX, barY, fw, Math.max(1, Math.round(barH / 2)));
+        // Crisp white-gold pixel spark cross at the charge tip
+        const tipX = padX + fw, tipY = barY + Math.round(barH / 2);
+        g.fillStyle = '#fffaf0';
+        g.fillRect(tipX - u * 2, tipY, u * 4, u);
+        g.fillRect(tipX, tipY - u * 2, u, u * 4);
       }
     }
     const hd = BODY_FONT.current !== 'pixel';

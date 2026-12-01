@@ -696,5 +696,16 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(dlgSrc).not.toContain("fengtiebi: { name: '冯铁臂', side: 'R', mute: true }");
     expect(DEATH_POOL.fengtiebi.every(line => !line.startsWith('（') && line.length <= 16)).toBe(true);
     expect(voiceSrc).toContain("['fengtiebi', 'forge_built'");
+
+    // 7. v2 fixes: tactical dart targeting past front-row grunts, immediate post-clear rewards across 3 prologue doors, real HUD Attack button action prompt
+    const heroSrc = SRC['src/present/act/hero.ts'];
+    const hudSrc = SRC['src/present/act/hud.ts'];
+    expect(heroSrc).toContain('private dartPick(');
+    expect(heroSrc).toContain('isRangedFoe(f)');
+    expect(showSrc).toContain('d.aimTarget && d.aimTarget !== f');
+    expect(showSrc).toContain('const PRO_OUTER_WAVES');
+    expect(hudSrc).toContain('setActionPrompt(');
+    expect(hudSrc).toContain('attackAnchor(');
+    expect(dlgSrc).toContain('actionState(');
   });
 });

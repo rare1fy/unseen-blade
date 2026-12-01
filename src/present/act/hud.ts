@@ -158,6 +158,15 @@ export class ActHud {
   private hudPlates: UiPlatePool;
   private buildStripRect = { x: 0, y: 0, w: 0, h: 0 };
   private buildPid: number | null = null;
+  /** act-219: story action beat (e.g. 拔刀迎敌) spotlights ONLY the real bottom-right Attack button instead of inventing a fake sword icon */
+  private actionPrompt: { active: boolean; hold: boolean; frac: number; holding: boolean } | null = null;
+  setActionPrompt(st: { active: boolean; hold: boolean; frac: number; holding: boolean } | null) {
+    this.actionPrompt = st?.active ? st : null;
+  }
+  attackAnchor(): { x: number; y: number; size: number } {
+    const b = this.btns.attack;
+    return { x: b.x, y: b.y, size: b.size };
+  }
   stickHome = { x: 150, y: 600 }; stickSize = 150; k = 1; on = true; private W = 1280; private H = 720;
   /** 11-19 获得提示: the top-left of the reward column, under the portrait's purse */
   feedAt = { x: 18, y: 112 };
@@ -482,16 +491,28 @@ export class ActHud {
       ultBtn.hot = this.ultUp;
       ultBtn.qteOn = this.ultUp;
     }
+    const actOnly = !this.on && !!this.actionPrompt?.active;
     for (const b of Object.values(this.btns)) {
-      const on = this.on && (b !== this.btns.ult || this.ultUp);
+      const isActBtn = actOnly && b === this.btns.attack;
+      const on = isActBtn || (this.on && (b !== this.btns.ult || this.ultUp));
       b.root.visible = on;
       if (b instanceof IronBtn) b.iconG.visible = on;
+    }
+    if (actOnly && this.actionPrompt) {
+      const ab = this.btns.attack;
+      if (ab instanceof IronBtn) { ab.talk = false; ab.hint = null; }
+      ab.hot = true;
+      ab.down = this.actionPrompt.holding;
+      ab.charge = this.actionPrompt.hold ? this.actionPrompt.frac : 0;
+      (ab as { now?: boolean }).now = !this.actionPrompt.hold || this.actionPrompt.frac >= 0.85;
     }
     this.flask.root.visible = this.on;
     this.makeWay(dt);
     if (this.on) {
       if (wantTouch) this.stick.update(inp.stick, this.stickHome, this.stickSize);
       for (const b of Object.values(this.btns)) if (b !== this.btns.ult || this.ultUp) b.update(dt);
+    } else if (actOnly) {
+      this.btns.attack.update(dt);
     }
     this.markFrame(dt);
     // act-28 / device-adaptive HUD:
@@ -504,7 +525,8 @@ export class ActHud {
       const b = this.btns[n];
       const isTalk = n === 'attack' && b instanceof IronBtn && b.talk;
       const word = isTalk ? '交谈' : n === 'ult' ? this.ultLabel : ACTION_WORD[n];
-      if (!this.on || (n === 'ult' && !this.ultUp)) {
+      const isActBtn = actOnly && n === 'attack';
+      if ((!this.on && !isActBtn) || (n === 'ult' && !this.ultUp)) {
         this.hideBadge(n);
         this.L.text.hide('act.btn.' + n);
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');

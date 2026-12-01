@@ -32,6 +32,9 @@ export class Dart {
   /** 11-18 秘传 折返: > 0 = it comes back (the way home strikes for this share); on the way home; the foes it has gone through (each once
    *  each way: cleared when it turns) */
   back = 0; returning = false; readonly passed = new Set<number>();
+  /** act-219: tactical locked target (winding-up / backline ranged) so front-row non-winding grunts right in front of hero don't body-block the interrupt dart */
+  aimTarget: { uid?: number; pos: THREE.Vector3; st?: string } | null = null;
+  dist = 0;
   /** turn round at the end of its run: a glint, a little whirr, then it flies home (show.ts steers it with homeTo) */
   turnBack() {
     if (this.returning) return; this.returning = true; this.passed.clear(); this.life = 2;
@@ -49,7 +52,7 @@ export class Dart {
   }
   /** fly one step; returns the start of the step (the hit test sweeps from there) */
   step(dt: number) {
-    const p0 = this.p.clone(); this.p.addScaledVector(this.v, dt); this.life -= dt; this.t += dt;
+    const p0 = this.p.clone(); this.p.addScaledVector(this.v, dt); this.dist += p0.distanceTo(this.p); this.life -= dt; this.t += dt;
     this.g.position.copy(this.p);
     // the tassel streams behind and flicks side to side
     this.tassel.rotation.y = Math.sin(this.t * 40) * 0.35; this.tassel.rotation.x = Math.sin(this.t * 31) * 0.2;
