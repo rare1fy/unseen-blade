@@ -14,7 +14,7 @@ import { uiScale } from './uiScale';
 
 export type V = [number, number, number];
 export interface CamKey { pos: V; look: V; fov: number }
-export interface Caption { text: string; at?: number; hold?: number; big?: boolean }
+export interface Caption { text: string; at?: number; hold?: number; big?: boolean; bottom?: boolean }
 export interface CineShot {
   /** seconds */ dur: number;
   from: CamKey | (() => CamKey); to?: CamKey | (() => CamKey);
@@ -117,15 +117,26 @@ export class Timeline {
     this.capSpec = null;
   }
   private paintCaption(c: Caption) {
-    // (act-37: a long line steps the scale down until it fits 88% of the width)
+    // (act-37: a long line steps the scale down until it fits 86% of the width; act-222: refined `bottom` cinema subtitle over feathered dark ink band)
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
     const kk = uiScale(this.L.w, this.L.h, 0.65, 2.8);
-    let S = Math.max(1, Math.round((c.big ? 5 : 3) * kk)) * dpr;
-    while (S > dpr && textW(c.text, S) > this.L.w * dpr * 0.88) S -= dpr;
-    const w = textW(c.text, S) + 8 * dpr, h = PIX_H * S + 8 * dpr;
+    let S = Math.max(1, Math.round((c.big ? 3.8 : c.bottom ? 2.15 : 2.6) * kk)) * dpr;
+    while (S > dpr && textW(c.text, S) > this.L.w * dpr * 0.82) S -= dpr;
+    const tw = textW(c.text, S), padX = c.bottom ? 42 * dpr : 10 * dpr, padY = c.bottom ? 9 * dpr : 5 * dpr;
+    const w = tw + padX * 2, h = PIX_H * S + padY * 2;
     const cv = makeCanvas(w, h) as HTMLCanvasElement; cv.width = w; cv.height = h;
     const g = cv.getContext('2d')!; g.imageSmoothingEnabled = false;
-    text(g, c.text, 4 * dpr, 4 * dpr, S, '#f2ece2', 'left', '#0a0710');
+    if (c.bottom) {
+      const bg = g.createLinearGradient(0, 0, w, 0);
+      bg.addColorStop(0, 'rgba(6, 5, 10, 0)');
+      bg.addColorStop(0.16, 'rgba(6, 5, 10, 0.62)');
+      bg.addColorStop(0.5, 'rgba(6, 5, 10, 0.76)');
+      bg.addColorStop(0.84, 'rgba(6, 5, 10, 0.62)');
+      bg.addColorStop(1, 'rgba(6, 5, 10, 0)');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, w, h);
+    }
+    text(g, c.text, padX, padY, S, '#f4eee2', 'left', '#07050c');
     const t = new THREE.CanvasTexture(cv); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, opacity: 0, toneMapped: false }));
     m.renderOrder = 65; this.L.scene.add(m); this.cap = m;
@@ -158,7 +169,8 @@ export class Timeline {
         const a = Math.min(1, this.capT / 0.5) * Math.max(0, Math.min(1, (hold + 0.5 - this.capT) / 0.6));
         (this.cap.material as THREE.MeshBasicMaterial).opacity = a;
         const [w, h] = (this.cap as unknown as { _wh: [number, number] })._wh, L = this.L;
-        const x = c.big ? L.w / 2 : L.w - w / 2 - L.w * 0.05, y = c.big ? L.h * 0.38 : L.h - this.barH / 2;
+        const x = (c.big || c.bottom) ? L.w / 2 : L.w - w / 2 - L.w * 0.05;
+        const y = c.big ? L.h * 0.38 : c.bottom ? L.h - this.barH - h * 0.56 - 10 : L.h - this.barH / 2;
         L.at(x, y, 0, this.cap.position); this.cap.scale.set(L.px(w), L.px(h), 1);
         if (this.capT > hold + 1.2) this.clearCaption();
       }

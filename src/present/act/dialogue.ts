@@ -277,7 +277,7 @@ export class Dialogue {
   private ink: InkLine;
   private lines: Line[] = []; private i = 0; private shown = 0; private charBudget = 0; private t = 0;
   private done: (() => void) | null = null; private drawn = ''; private openT = 0;
-  private autoWait = 0; private shakeT = 0; private tickCount = 0;
+  private autoWait = 0; private shakeT = 0; private tickCount = 0; private flashLeft = 0;
   /** long-press skip for an entire dialogue conversation (0.65 s hold -> pixel square ring) */
   private holding = false; private holdT = 0;
   private skipRing: THREE.Mesh; private skipCanvas: HTMLCanvasElement; private skipTex: THREE.CanvasTexture; private skipStep = -1;
@@ -429,7 +429,9 @@ export class Dialogue {
     if (!line?.action) return;
     cue(line.action.hold ? 'draw' : 'parry', 0.72);
     shake(0.14);
-    GRADE.flash = Math.max(GRADE.flash, 0.22);
+    GRADE.flashCol.setRGB(1, 1, 1);
+    this.flashLeft = Math.max(this.flashLeft, 0.22);
+    GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
     this.stepNext();
   }
   /** Keyboard / gamepad navigation for dialogue choices & interactive beats */
@@ -511,7 +513,7 @@ export class Dialogue {
     if (this.i + 1 < this.lines.length) warmLines(this.lines.slice(this.i + 1, this.i + 3), 2);
     // act-114: subtle emotional micro-effects on key beats
     if (!l.action && EMPHASIS_SHAKE.test(l.text)) this.shakeT = 0.24;
-    if (l.who === 'act' && !l.action && EMPHASIS_FLASH.test(l.text)) { GRADE.flash = Math.max(GRADE.flash, 0.28); shake(0.14); }
+    if (l.who === 'act' && !l.action && EMPHASIS_FLASH.test(l.text)) { GRADE.flashCol.setRGB(1, 1, 1); this.flashLeft = Math.max(this.flashLeft, 0.28); GRADE.flash = Math.max(GRADE.flash, this.flashLeft); shake(0.14); }
     this.onLine?.(this.i, l);
   }
   private close() {
@@ -681,6 +683,12 @@ export class Dialogue {
     }
   }
   update(dt: number) {
+    // Always decay any flash triggered by dialogue action/emphasis even after dialogue closes (prevents 0.22 white veil lingering into combat!)
+    if (this.flashLeft > 0) {
+      const prev = this.flashLeft;
+      this.flashLeft = Math.max(0, this.flashLeft - dt * 1.8);
+      if (GRADE.flash <= prev + 0.02) GRADE.flash = this.flashLeft;
+    }
     if (!this.on) {
       ACTIVE_TALK.who = ''; ACTIVE_TALK.typing = false;
       this.ink.fadeOut(dt);
@@ -693,8 +701,6 @@ export class Dialogue {
     const L = this.L, line = this.lines[this.i]; if (!line) return;
     this.openT = Math.min(1, this.openT + dt * 5);
     this.t += dt;
-    // decay flash smoothly if triggered by emphasis
-    if (GRADE.flash > 0) GRADE.flash = Math.max(0, GRADE.flash - dt * 1.6);
     if (this.shakeT > 0) this.shakeT = Math.max(0, this.shakeT - dt);
     const sx = this.shakeT > 0 ? Math.round(Math.sin(this.shakeT * 95) * 4 * (this.shakeT / 0.24)) : 0;
     const sy = this.shakeT > 0 ? Math.round(Math.cos(this.shakeT * 75) * 2.5 * (this.shakeT / 0.24)) : 0;

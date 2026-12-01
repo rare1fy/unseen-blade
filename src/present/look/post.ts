@@ -22,7 +22,7 @@ const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
-uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uCraftDof, uCinemaInk, uFastPost; uniform vec3 uFlashCol, uLift, uGain, uInkCol;
+uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uCraftDof, uCinemaInk, uMemory, uFastPost; uniform vec3 uFlashCol, uLift, uGain, uInkCol;
 varying vec2 vUv;
 ${UI_SCENE_GLSL}
 float lin(float d){ float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
@@ -147,6 +147,29 @@ void main(){
     vec3 vivid = mix(sumi, col * vec3(1.08, 1.02, 0.96), keep);
     col = mix(col, vivid, uCinemaInk);
   }
+  // act-222: Flashback memory rendering — cool weathered ash-slate monochrome with subtle film/scroll grain
+  // and deep vignette, selectively preserving blazing fire orange-gold & deep crimson blood (never pinkish fire-lit snow!)
+  if (uMemory > 0.001) {
+    float ml = dot(col, vec3(0.299, 0.587, 0.114));
+    float mc = smoothstep(0.03, 0.94, ml);
+    vec3 memBase = mix(vec3(0.052, 0.060, 0.080), vec3(0.75, 0.74, 0.71), mc);
+    memBase += vec3(0.012, 0.008, 0.001) * (1.0 - mc) * mc * 4.0;
+    vec2 gp = gl_FragCoord.xy * (720.0 / max(uRes.y, 1.0));
+    float grain = (hash(floor(gp * 0.5) + floor(uTime * 14.0) * 1.37) - 0.5) * 0.034;
+    memBase += grain * (0.45 + 0.55 * mc);
+    float warmDiff = col.r - max(col.g, col.b);
+    // Blazing fire orange/gold: strong R over B AND bright luminous yellow-orange core (never dim warm snow bounce)
+    float fireMask = smoothstep(0.22, 0.48, col.r - col.b) * smoothstep(0.38, 0.76, col.r) * smoothstep(0.14, 0.40, col.g);
+    // Somber crimson blood & red hair cord: distinctly high red saturation with LOW green/blue (never washes pale snow pink!)
+    float bloodMask = smoothstep(0.16, 0.30, warmDiff) * smoothstep(0.14, 0.36, col.r) * (1.0 - smoothstep(0.18, 0.30, col.g));
+    vec3 fireCol = col * vec3(1.16, 0.98, 0.76);
+    vec3 bloodCol = col * vec3(0.92, 0.52, 0.48);
+    vec3 vividMem = mix(memBase, bloodCol, clamp(bloodMask * 1.15, 0.0, 1.0));
+    vividMem = mix(vividMem, fireCol, clamp(fireMask * 1.18, 0.0, 1.0));
+    vec2 mq = vUv - 0.5; mq.x *= uRes.x / max(uRes.y, 1.0) * 0.72;
+    vividMem *= 1.0 - 0.46 * uMemory * smoothstep(0.20, 0.85, length(mq));
+    col = mix(col, vividMem, uMemory);
+  }
   // vignette + cinema-grade organic radial crimson low-HP pulse (in HD-2D, smooth native pass runs in BLIT_FS)
   if (!hd2d) {
     vec2 q = vUv - 0.5; q.x *= uRes.x / uRes.y * 0.75;
@@ -257,7 +280,7 @@ void main(){
 }`;
 
 export const GRADE = {
-  ink: 0.85, exposure: 1.05, sat: 1.12, vig: 0.55, bloodVig: 0, desat: 0, cinemaInk: 0,
+  ink: 0.85, exposure: 1.05, sat: 1.12, vig: 0.55, bloodVig: 0, desat: 0, cinemaInk: 0, memory: 0,
   lift: new THREE.Color(0.02, 0.015, 0.05), gain: new THREE.Color(1.0, 0.98, 1.02), inkCol: new THREE.Color(0.05, 0.03, 0.08),
   flash: 0, flashCol: new THREE.Color(1, 1, 1), split: 0, impact: 0,
   bloomStrength: 0.85, bloomRadius: 0.55, bloomThreshold: 1.05,   // 2026-11-13: only real glows bloom, not white cloth
@@ -266,7 +289,7 @@ export const GRADE = {
 const uniforms = () => ({
   ...uiSceneUniforms(),
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
-  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uCraftDof: CRAFTU.uCraftDof, uCinemaInk: { value: 0 }, uFastPost: { value: 0 },
+  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uCraftDof: CRAFTU.uCraftDof, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() },
 });
 
@@ -418,7 +441,7 @@ export class Post {
     const cCur = cMode === 'ink' ? 0.11 : cMode === 'hd2d' ? 0.14 : cMode === 'diorama' ? 0.10 : (pix ? PX.curve : 0);
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uInk.value = cInk; u.uInkT.value = cInkT; u.uInkStep.value = inkStep;
     u.uExposure.value = GRADE.exposure * cExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
-    u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uFastPost.value = mobileTargets() ? 1 : 0;
+    u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uMemory.value = GRADE.memory; u.uFastPost.value = mobileTargets() ? 1 : 0;
     (u.uFlashCol.value as THREE.Color).copy(GRADE.flashCol); (u.uLift.value as THREE.Color).copy(GRADE.lift); (u.uGain.value as THREE.Color).copy(GRADE.gain); (u.uInkCol.value as THREE.Color).copy(GRADE.inkCol);
     const bu = this.blit.uniforms;
     bu.uHd2d.value = isHd2d ? 1 : 0;

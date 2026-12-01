@@ -22,7 +22,10 @@ import { REGISTRY, LOCALES } from '../asm/registry';
 import { withExits, type ExitId } from '../asm/exits';
 import { arenaPlan } from '../asm/arena';
 import type { Spec } from '../asm/types';
-import { HC, frame } from '../asm/hanmo/hj_temple_kit';
+import { HC, frame, up, column, bracket, hanRoof, beamDown, columnDown, tileHeap, fireBowl, shell } from '../asm/hanmo/hj_temple_kit';
+import { disc } from '../asm/hanmo/hj_village_kit';
+import { HS, snowPine } from '../asm/hanshan/hs_kit';
+import { SNOW, SNOW_D } from '../asm/season';
 import { locM } from '../scenes/k_village';
 import { VoxChar } from '../look/voxkit';
 import { toon } from '../look/toon';
@@ -64,19 +67,57 @@ export interface TitleDef {
   };
 }
 
-// ------------------------------------------------------------------ the burning hall of 雪夜 · 破庙 (hj_temple.ts 残殿)
+// ------------------------------------------------------------------ the burning Hanshan Forge Manor of 雪夜 · 寒山坞 (extending title-snow into a complete burning Han compound)
 const HALL: [number, number] = [0, -17.6];
 const hallM = (lx: number, y: number, lz: number): P3 => locM(M(HALL[0]), M(HALL[1]), 0, lx, y, lz);
 function xyz(p: P3) { return { x: p[0], y: p[1], z: p[2] }; }
-const HALL_VENTS: Vent[] = [
+export const COMPOUND_VENTS: Vent[] = [
+  // Main Hall (exact canonical title-snow silhouette)
   { ...xyz(hallM(0, 9, -32)), w: 1.7, d: 0.3, h: 2.0, n: 34 },
   { ...xyz(hallM(-55, 31, -32)), w: 0.9, d: 0.2, h: 1.3, n: 14 },
   { ...xyz(hallM(-36, 72, 18)), w: 1.7, d: 1.6, h: 2.6, n: 40 },
   { ...xyz(hallM(58, 9, -6)), w: 1.2, d: 0.6, h: 1.0, n: 14 },
+  // West Burning Forge Wing (西铸坊 — collapsed northern eaves, furnace breach & spilled hearth cleanly clear of father)
+  { x: -8.2, y: 3.1, z: -6.8, w: 1.9, d: 1.7, h: 2.5, n: 28 },
+  { x: -7.2, y: 1.2, z: -5.6, w: 1.1, d: 0.9, h: 1.4, n: 15 },
+  { x: -5.35, y: 0.12, z: -1.85, w: 0.85, d: 0.75, h: 0.80, n: 10 },
+  // East Burning Living Wing (东厢焚廊 — collapsed blazing eaves, burning veranda & tucked NE charred beam)
+  { x: 8.6, y: 3.1, z: -6.2, w: 1.9, d: 1.7, h: 2.5, n: 28 },
+  { x: 7.4, y: 1.2, z: -3.2, w: 1.1, d: 0.9, h: 1.5, n: 15 },
+  { x: 4.85, y: 0.22, z: -9.1, w: 1.1, d: 0.55, h: 0.95, n: 12 },
+];
+export const COMPOUND_SMOKE: P3[] = [
+  [-2.3, 6.4, -16.6], [0.2, 3.6, -19.6], [4.0, 2.2, -18.2],
+  [-8.2, 5.1, -6.8], [-9.2, 4.9, -4.4],
+  [8.6, 5.0, -6.2], [7.5, 3.2, -3.2],
+];
+export const COMPOUND_FIRES: Array<{ at: P3; col: number; i: number; d: number }> = [
+  { at: [0.2, 2.6, -14.6], col: 0xff7230, i: 15, d: 26 },
+  { at: [-6.4, 2.5, -5.2], col: 0xff6e28, i: 10, d: 18 },
+  { at: [6.8, 2.5, -5.0], col: 0xff6a26, i: 10, d: 18 },
 ];
 
-function burnHall(c: Ctx) {
-  const B = frame(c.w, HALL[0], HALL[1], 0);
+/** Clean 1-cell winter snow blanket on unburned top voxels inside a local box region (melts away near fire/embers). */
+function capSnow(w: Ctx['w'], wx0: number, wz0: number, wx1: number, wz1: number, yMin: number, yMax: number, meltPts: Array<[number, number, number]>) {
+  const X0 = M(wx0), X1 = M(wx1), Z0 = M(wz0), Z1 = M(wz1);
+  for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) {
+    const px = X * 0.07, pz = Z * 0.07;
+    if (meltPts.some(([mx, mz, mr]) => (px - mx) ** 2 + (pz - mz) ** 2 < mr * mr)) continue;
+    for (let Y = yMax; Y >= yMin; Y--) {
+      const c = w.get(X, Y, Z);
+      if (!c) continue;
+      if (c.g > 0 || c.c === HC.char || c.c === HC.ember) break;
+      if (!w.has(X, Y + 1, Z)) w.set(X, Y + 1, Z, ((X + Z) & 3) === 0 ? SNOW_D : SNOW);
+      break;
+    }
+  }
+}
+
+/** Complete burning Hanshan Forge Compound (extending title-snow with West Burning Forge Wing, East Burning Wing & Courtyard ruins). */
+function burnHanshanCompound(c: Ctx) {
+  const w = c.w;
+  // ── 1. Main Burning Hall (exact canonical title-snow silhouette + strip Yellow Turban talismans into Hanshan family hall) ──
+  const B = frame(w, HALL[0], HALL[1], 0);
   B(-50, 70, 4, -22, 96, 34, null);
   for (const z of [10, 20, 30]) B(-50, 72, z, -22, 73, z + 1, HC.char);
   B(-44, 70, 4, -42, 73, 32, HC.charL); B(-34, 8, 22, -24, 10, 24, HC.char);
@@ -87,20 +128,189 @@ function burnHall(c: Ctx) {
   B(-10, 44, -33, 10, 51, -33, null); B(-10, 52, -33, 10, 52, -33, HC.char);
   B(-12, 8, -33, 12, 8, -29, HC.ember, 1); B(-6, 8, -28, 6, 8, -26, HC.ember, 1);
   B(52, 8, -8, 66, 8, -2, HC.ember, 1);
+  // Replace Yellow Turban yellow banners, yellow altar cloth & 甲子 chalk on main hall with scorched Han forge manor timber & embers
+  B(-29, 38, -33, -19, 58, -33, null); B(19, 38, -33, 29, 58, -33, null); B(-12, 42, -33, 12, 61, -33, null);
+  B(22, 12, -34, 52, 36, -34, HC.earth); for (let y = 13; y < 36; y += 6) B(22, y, -34, 52, y, -34, HC.earthD);
+  B(-16, 13, -26, 16, 13, -8, HC.stoneD); B(-16, 8, -5, 16, 13, -5, HC.stoneD);
+  B(-10, 14, -22, 10, 14, -12, HC.char); B(-6, 14, -19, 6, 14, -15, HC.ember, 1);
+
+  // ── 2. West Burning Forge Wing (西铸坊, centered at [-8.6, -4.6], facing +x into courtyard) ──
+  {
+    const F = frame(w, -8.6, -4.6, 1), UF = up(F, 4);
+    // Clear existing plain earth wall segment behind forge so forge fuses cleanly with compound wall
+    F(-66, 0, -34, 66, 48, 30, null);
+    // Stone plinth & wide courtyard stone entry steps
+    shell(F, -66, -1, -34, 66, 3, 30, HC.stone, HC.slab);
+    for (let x = -62; x <= 62; x += 10) F(x, 3, -32, x, 3, 28, HC.joint);
+    F(-66, 3, 28, 66, 3, 30, HC.stoneL);
+    F(-18, -1, 31, 18, 1, 37, HC.stone); F(-18, 2, 31, 18, 2, 34, HC.stoneL);
+    // Dark trodden forge floor with soot around the brick furnace
+    F(-62, 3, -30, 62, 3, 24, HS.floor);
+    F(-22, 3, -28, 12, 3, -4, HS.floorS);
+    // Brick-footed rammed-earth back wall & end walls (north end partially breached & charred)
+    const fWall = (x0: number, z0: number, x1: number, z1: number, topY: number) => {
+      F(x0, 4, z0, x1, 13, z1, HS.brick); for (const y of [7, 10]) F(x0, y, z0, x1, y, z1, HS.brickJ); F(x0, 13, z0, x1, 13, z1, HS.brickL);
+      F(x0, 14, z0, x1, topY, z1, HC.earth); for (let y = 19; y < topY; y += 6) F(x0, y, z0, x1, y, z1, HC.earthD);
+    };
+    fWall(-64, -34, 24, -30, 44);
+    fWall(25, -34, 64, -30, 28);
+    F(25, 24, -34, 58, 28, -30, HC.char);
+    fWall(-66, -30, -62, 26, 44);
+    fWall(62, -30, 66, 12, 24); F(62, 21, -24, 66, 24, 12, HC.char);
+    // Front red Han pillars: south two standing with brackets & beam; north two snapped & charred by fire!
+    for (const x of [-58, -20]) { column(UF, x, 24, 38); bracket(UF, x, 24, 39); }
+    column(UF, 18, 24, 28, { broken: true, char: true });
+    column(UF, 56, 24, 16, { broken: true, char: true });
+    F(-64, 42, 21, 16, 44, 27, HC.woodD); F(-64, 43, 27, 16, 43, 27, HC.redD); F(10, 42, 21, 16, 44, 27, HC.char);
+    // Half-collapsed Han tiled roof (intact over south/forge bay, broken & burning on north half)
+    hanRoof(F, -72, 18, -40, 32, 45, [[0, 3], [7, 3], [7, 3]], 1, { cut1: true });
+    // Charred rafters & blazing ember beds on the collapsed north bay
+    for (const z of [-20, -6, 10]) F(18, 44, z, 42, 45, z + 2, HC.char);
+    F(20, 4, -22, 54, 4, 14, HC.char);
+    F(24, 5, -18, 48, 5, 8, HC.ember, 1); F(30, 6, -12, 42, 6, 2, HC.flame, 1);
+    beamDown(UF, 18, 56, 18, 0, HC.char);
+    tileHeap(UF, 46, -10, 14, 10, 2);
+    // Brick forging furnace (锻炉) + glowing mouth + tall brick chimney piercing the roof!
+    UF(-18, 0, -29, 6, 15, -13, HS.brick);
+    for (const y of [4, 8, 12]) UF(-18, y, -29, 6, y, -13, HS.brickJ);
+    UF(-11, 2, -17, -1, 9, -13, null);
+    UF(-11, 2, -18, -1, 9, -18, HS.fireD, 1); UF(-10, 3, -18, -2, 8, -18, HS.fireO, 1); UF(-8, 3, -18, -4, 6, -18, HS.fire, 1);
+    UF(-11, 2, -17, -1, 2, -13, HS.fireO, 1);
+    UF(-12, 10, -13, 0, 10, -12, HS.ironL);
+    UF(-16, 16, -29, 4, 22, -18, HS.brick); UF(-12, 23, -29, 0, 64, -22, HS.brick);
+    for (let y = 28; y < 62; y += 6) UF(-12, y, -29, 0, y, -22, HS.brickJ);
+    UF(-13, 65, -30, 1, 65, -21, HS.brickL); UF(-12, 60, -29, 0, 64, -22, HS.sootB);
+    // Box bellows (风箱) on two dressed stone piers left of the furnace
+    UF(-46, 0, -24, -43, 10, -18, HS.stoneD); UF(-28, 0, -24, -25, 10, -18, HS.stoneD);
+    UF(-47, 11, -25, -24, 18, -17, 0x7a6248);
+    for (const a of [-41, -30]) UF(a, 11, -25, a, 18, -17, HS.iron);
+    UF(-54, 14, -22, -48, 15, -21, HC.woodL); UF(-23, 13, -22, -19, 15, -20, HC.clay);
+    // Anvil on oak stump + iron hammer + stone quenching trough
+    disc(UF, -6, 2, 4, 0, 4, 0x5a4632); disc(UF, -6, 2, 4, 4, 4, 0xa48a5e);
+    UF(-10, 5, 0, -2, 8, 4, HS.iron); UF(-12, 8, 1, -11, 8, 3, HS.ironL);
+    UF(-7, 9, 2, -7, 9, 6, HC.woodL); UF(-8, 9, 1, -6, 10, 2, HS.ironD);
+    UF(10, 0, 2, 26, 6, 9, HS.stone); UF(12, 4, 4, 24, 6, 7, null); UF(12, 4, 4, 24, 4, 7, HC.water);
+    // Ransacked blade rack (half-empty: raiders stole the 30 blades!) + charcoal heap
+    for (const a of [-56, -34]) UF(a, 0, 4, a + 1, 18, 6, HC.woodD);
+    UF(-56, 6, 5, -33, 7, 5, HC.wood); UF(-56, 15, 5, -42, 16, 5, HC.char);
+    for (const a of [-52, -46, -38]) { UF(a, 3, 5, a + 1, 17, 5, HS.ground); UF(a + 1, 3, 5, a + 1, 17, 5, HS.edge); }
+    UF(8, 0, -28, 22, 5, -20, HS.coal); UF(11, 6, -28, 19, 8, -23, HS.coalL);
+  }
+
+  // ── 3. East Burning Living Quarters & Collapsed Wing (东厢焚廊, centered at [9.0, -4.8], facing -x into courtyard) ──
+  {
+    const E = frame(w, 9.0, -4.8, 3), UE = up(E, 4);
+    E(-68, 0, -34, 68, 48, 30, null);
+    shell(E, -66, -1, -34, 66, 3, 30, HC.stone, HC.slab);
+    for (let x = -62; x <= 62; x += 10) E(x, 3, -32, x, 3, 28, HC.joint);
+    E(-66, 3, 28, 66, 3, 30, HC.stoneL);
+    E(-18, -1, 31, 18, 1, 37, HC.stone); E(-18, 2, 31, 18, 2, 34, HC.stoneL);
+    // Rammed-earth walls (south-center bay collapsed & glowing with fire inside the breached chamber!)
+    const eWall = (x0: number, z0: number, x1: number, z1: number, topY: number) => {
+      E(x0, 4, z0, x1, 11, z1, HC.stoneD);
+      E(x0, 12, z0, x1, topY, z1, HC.earth); for (let y = 17; y < topY; y += 6) E(x0, y, z0, x1, y, z1, HC.earthD);
+    };
+    eWall(-64, -34, -10, -30, 30); E(-58, 26, -34, -10, 30, -30, HC.char);
+    eWall(-9, -34, 64, -30, 44);
+    eWall(-66, -30, -62, 14, 24); eWall(62, -30, 66, 26, 44);
+    // Glowing breached doorway & burning timber window frames in the standing wall
+    E(12, 4, -29, 34, 28, -26, HC.char); E(16, 5, -28, 30, 10, -25, HC.ember, 1); E(19, 11, -28, 27, 15, -26, HC.flame, 1);
+    E(42, 16, -29, 54, 28, -27, HC.char); E(44, 18, -28, 52, 24, -27, HC.ember, 1);
+    // Front colonnade: north two pillars intact supporting roof; south two snapped & charred!
+    for (const x of [18, 56]) { column(UE, x, 24, 38); bracket(UE, x, 24, 39); }
+    column(UE, -18, 24, 26, { broken: true, char: true });
+    column(UE, -56, 24, 15, { broken: true, char: true });
+    E(-14, 42, 21, 64, 44, 27, HC.woodD); E(-14, 43, 27, 64, 43, 27, HC.redD); E(-14, 42, 21, -8, 44, 27, HC.char);
+    // Half-collapsed Han tiled roof (intact north half, jagged burning collapse on south half)
+    hanRoof(E, -16, 72, -40, 32, 45, [[0, 3], [7, 3], [7, 3]], 1, { cut0: true });
+    for (const z of [-20, -4, 12]) E(-44, 44, z, -16, 45, z + 2, HC.char);
+    E(-56, 4, -24, -14, 4, 16, HC.char);
+    E(-50, 5, -18, -18, 5, 10, HC.ember, 1); E(-44, 6, -12, -24, 6, 4, HC.flame, 1);
+    tileHeap(UE, -42, 4, 14, 10, 3);
+    beamDown(UE, -54, -14, 20, 0, HC.char);
+    columnDown(UE, -8, 28, 34);
+    // Overturned supply crates & split grain sacks on the east veranda steps
+    UE(34, 0, 10, 44, 8, 18, HC.wood); UE(34, 4, 10, 44, 4, 18, HC.woodD);
+    UE(46, 0, 14, 54, 6, 20, HC.sack); UE(48, 0, 21, 56, 2, 24, HC.grain);
+  }
+
+  // ── 4. Courtyard Gate Fire Bowls, Kicked-Over Forge Brazier, Fallen Burning Beam & Ransacked Crates ──
+  {
+    const C = frame(w, 0, 0, 0);
+    // Flanking iron fire bowls at the north courtyard gate (west roaring, east toppled into snow with glowing coals!)
+    fireBowl(C, M(-2.8), M(-11.4), true, 7);
+    // East toppled brazier spilling glowing charcoal
+    const ex = M(2.9), ez = M(-11.4);
+    C(ex - 4, -1, ez - 4, ex + 4, 1, ez + 4, HC.stoneD); C(ex - 3, 2, ez - 3, ex + 3, 5, ez + 3, HC.stone);
+    C(ex + 5, 0, ez + 3, ex + 12, 4, ez + 10, HC.iron); C(ex + 6, 1, ez + 4, ex + 11, 3, ez + 9, HC.ash);
+    C(ex + 10, 0, ez + 8, ex + 16, 1, ez + 14, HC.ember, 1); C(ex + 12, 1, ez + 10, ex + 14, 1, ez + 12, HC.flame, 1);
+
+    // Kicked-over forge iron brazier & glowing charcoal/ash spilled onto the snow south of forge steps ([-5.35, -1.85], cleanly separated from father's head!)
+    const bx = M(-5.35), bz = M(-1.85);
+    C(bx - 5, 0, bz - 4, bx + 2, 4, bz + 3, HC.iron); C(bx - 4, 1, bz - 3, bx + 1, 3, bz + 2, HC.char);
+    C(bx + 2, 0, bz - 3, bx + 13, 0, bz + 8, HC.ash);
+    C(bx + 3, 0, bz - 1, bx + 10, 1, bz + 5, HC.ember, 1);
+    C(bx + 5, 1, bz + 1, bx + 8, 1, bz + 3, HC.flame, 1);
+
+    // Fallen smoldering charred roof beam + scattered tiles tucked in NE courtyard ([4.85, -9.1], keeping right Title menu super clean!)
+    const fx = M(4.85), fz = M(-9.1);
+    beamDown(C, fx - 22, fx + 20, fz, 0, HC.char);
+    C(fx - 9, 1, fz - 2, fx + 10, 2, fz + 2, HC.ember, 1);
+    C(fx - 4, 2, fz - 1, fx + 4, 3, fz + 1, HC.flame, 1);
+    tileHeap(C, fx + 14, fz + 11, 9, 6, 2);
+
+    // Toppled wooden forge hand-cart & splintered spokes along east courtyard edge ([5.2, -1.0])
+    const cx = M(5.2), cz = M(-1.0);
+    C(cx - 8, 0, cz - 5, cx + 6, 2, cz + 5, HC.woodD); C(cx - 7, 3, cz - 4, cx + 5, 4, cz + 4, HC.wood);
+    C(cx - 10, 0, cz - 1, cx - 8, 5, cz + 2, HC.char); C(cx + 6, 0, cz + 2, cx + 14, 1, cz + 3, HC.woodD);
+    // Cracked stone courtyard lantern beside west forge south corner ([-5.5, 0.8])
+    const lx = M(-5.5), lz = M(0.8);
+    C(lx - 3, 0, lz - 3, lx + 3, 1, lz + 3, HC.stoneD); C(lx - 2, 2, lz - 2, lx + 2, 8, lz + 2, HC.stone);
+    C(lx - 3, 9, lz - 3, lx + 3, 10, lz + 3, HC.stoneL);
+    C(lx + 4, 0, lz + 2, lx + 9, 4, lz + 7, HC.stone); C(lx + 5, 1, lz + 3, lx + 8, 3, lz + 6, HC.ember, 1);
+
+    // Ransacked wooden weapon crate & splintered blade rack in NW courtyard ([-2.4, -8.8]) with dropped unfinished iron blades!
+    const rx = M(-2.4), rz = M(-8.8);
+    C(rx - 9, 0, rz - 5, rx + 5, 6, rz + 4, HC.woodD); C(rx - 8, 1, rz - 4, rx + 4, 6, rz + 3, null);
+    C(rx - 7, 1, rz - 3, rx + 3, 1, rz + 2, HC.wood);
+    // Dropped gleaming unfinished ring-pommel blades lying across the snow
+    for (const [dx, dz, len] of [[-1.6, -7.9, 14], [1.2, -5.8, 12], [-4.0, -2.5, 13], [3.6, -2.2, 11]] as const) {
+      const kx = M(dx), kz = M(dz);
+      C(kx, 0, kz, kx + len, 0, kz + 1, HS.ground);
+      C(kx + 2, 0, kz, kx + len, 0, kz, HS.edge);
+      C(kx - 2, 0, kz - 1, kx, 0, kz + 2, HC.woodD);
+    }
+    // Outer winter pines framing the expanded high-crane silhouette so the burning manor sits nestled in snowy mountains
+    for (const [px, pz, h, sd] of [
+      [-13.8, -11.5, 68, 1], [-14.2, -3.5, 62, 2], [-13.4, 3.2, 58, 3],
+      [14.2, -11.2, 66, 4], [14.6, -2.8, 60, 5], [13.8, 3.5, 56, 6],
+    ] as const) {
+      snowPine(w, M(px), 0, M(pz), h, sd);
+    }
+  }
+
+  // ── 5. Fresh winter snow cap on all unburned new roofs, walls & pine boughs (melts cleanly around active fires!) ──
+  const melt: Array<[number, number, number]> = [
+    [-8.2, -6.8, 3.2], [-7.2, -5.6, 2.2], [-5.35, -1.85, 1.8],
+    [8.6, -6.2, 3.2], [7.4, -3.2, 2.2], [4.85, -9.1, 2.0],
+    [-2.8, -11.4, 1.4], [3.5, -11.0, 1.5],
+  ];
+  capSnow(w, -16.5, -14.5, -5.5, 5.5, 2, 72, melt);
+  capSnow(w, 5.5, -14.5, 16.5, 5.5, 2, 72, melt);
 }
 
 export const TITLES: TitleDef[] = [
   {
     id: 'snow',
-    name: '雪夜 · 破庙',
+    name: '雪夜 · 寒山坞',
     spec: { locale: 'hj_temple', layout: 'axis', mirror: false, landmark: 'hj_canhall', season: 'winter', time: 'dusk', weather: 'snow', seed: 5 },
     walls: true,
     cover: false,
     exits: ['back'],
-    dress: burnHall,
+    dress: burnHanshanCompound,
     mood: m => ({
       ...m,
-      bg: 0x1a2030, fog: 0x2a3446, fogD: 0.03,
+      bg: 0x1a2030, fog: 0x2a3446, fogD: 0.026,
       skyTop: 0x0c1020, skyMid: 0x1e2638, skyHor: 0x4a5468,
       skyDisc: [0.11, 0.145, -1], skyDiscCol: [0.3, 0.32, 0.38],
       hemiSky: 0x8a9ab8, hemiGround: 0x4a5060, hemiI: 1.4,
@@ -112,9 +322,9 @@ export const TITLES: TitleDef[] = [
     cam: { a: [-2.2, 0.82, 11.7], b: [-1.45, 0.94, 11.3], period: 68, fov: 32, ny: -0.28, focusY: 0.74 },
     ui: 'right',
     fx: {
-      snow: { n: 1300, box: [-14, 14, -22, 18] },
-      fire: [{ at: [0.2, 2.6, -14.6], col: 0xff7230, i: 15, d: 26 }],
-      blaze: { vents: HALL_VENTS, smoke: [[-2.3, 6.4, -16.6], [0.2, 3.6, -19.6], [4.0, 2.2, -18.2]], sparks: [-8, 8, -21, -14] },
+      snow: { n: 1300, box: [-16, 16, -24, 18] },
+      fire: COMPOUND_FIRES,
+      blaze: { vents: COMPOUND_VENTS, smoke: COMPOUND_SMOKE, sparks: [-12, 12, -21, 2], n: 260 },
     },
   },
 ];
@@ -140,7 +350,7 @@ function pointMat(size: number, additive: boolean, opacity = 1) {
   });
 }
 
-class Snow {
+export class Snow {
   readonly pts: THREE.Points; private n: number; private p: Float32Array; private ph: Float32Array; private v: Float32Array; private pos: THREE.BufferAttribute;
   constructor(n: number, private box: Box4, col = 0xe8eef8) {
     this.n = n; this.p = new Float32Array(n * 3); this.ph = new Float32Array(n); this.v = new Float32Array(n);
@@ -208,7 +418,7 @@ function blockMat(solid: boolean) {
   });
 }
 
-class Blaze {
+export class Blaze {
   readonly g = new THREE.Group(); private tongues: THREE.InstancedMesh; private smoke: THREE.InstancedMesh; private sparks: Embers;
   private T: Array<{ v: Vent; ox: number; oz: number; ph: number; sp: number; s: number; h: number }> = [];
   private S: Array<{ x: number; y: number; z: number; age: number; life: number; s: number; vx: number }> = [];
@@ -573,6 +783,17 @@ export const titleRunning = () => !!running;
 export function titleClubAnchor(): { active: boolean; side: 'left' | 'right' } {
   return running ? running.clubAnchor() : { active: false, side: 'right' };
 }
+export function applyTitleSnowMood(stage: Stage): Mood {
+  const d = TITLES[0], m = d.mood({ ...stage.def.mood, earth: [...stage.def.mood.earth] });
+  applyMood(m);
+  if (!d.stars) {
+    const u = skyMaterial().uniforms, K = 0.004;
+    for (const n of ['uTop', 'uMid', 'uHor', 'uMoonCol']) (u[n].value as THREE.Color).multiplyScalar(1 / K);
+    (u.uTint.value as THREE.Color).setScalar(K);
+  }
+  return m;
+}
+
 export function stopTitle() { running?.stop(); }
 onUpdate((dt, rdt) => running?.update(dt, rdt));
 
@@ -1015,6 +1236,8 @@ class Title {
     if (sun && this.shadowSave) { const c = sun.shadow.camera, s = this.shadowSave; Object.assign(c, { left: s.l, right: s.r, top: s.t, bottom: s.b }); c.updateProjectionMatrix(); this.shadowSave = null; }
     if (typeof window !== 'undefined') window.removeEventListener('keydown', this.onKey);
     this.snow.dispose(); this.blaze.dispose();
+    for (const l of this.fires) l.parent?.remove(l); this.fires = [];
+    this.blob.parent?.remove(this.blob);
     this.sword.dispose();
     for (const p of this.rows) p.dispose(); this.rows = [];
     this.unsubFont?.(); this.unsubFont = null;

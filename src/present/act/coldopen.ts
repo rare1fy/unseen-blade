@@ -9,7 +9,10 @@ import { cue } from '../../audio/cues';
 import { ROSTER } from '../bestiary/models';
 import { BattleActor } from '../bestiary/battle';
 import { HS_FORGE, hsRoadY } from '../asm/hanshan/hs_forge';
-import { childPose, childSnap, killerPose, killerSnap, torchLight, fatherPose, CHILD_WENJIAO, CHILD_GREYS, CHILD_WHITE, FATHER_DEF } from './hanshan_people';
+import { childPose, childSnap, killerPose, killerSnap, torchLight, fatherPose, CHILD_WENJIAO, CHILD_GREYS, CHILD_WHITE, FATHER_DEF, WEN_SMITH_DEF, WEN_ELDER_DEF, WEN_GUARD_DEF } from './hanshan_people';
+import { Snow, Blaze, COMPOUND_VENTS, COMPOUND_SMOKE, COMPOUND_FIRES } from './title';
+import { VoxChar } from '../look/voxkit';
+import { CELL } from '../bestiary/kit';
 import { GRADE } from '../look/post';
 import type { CineShot, V } from './timeline';
 import { PRO_COLD, COLD_CARDS } from './scripts';
@@ -255,5 +258,262 @@ export function coldCardShots(pov: BlindPOV): CineShot[] {
       if (i === last - 1 && Math.floor((t - dt) / 0.9) !== Math.floor(t / 0.9)) pov.ring(0.5, 0.62, { r0: 10, r1: 70, life: 1.4, col: 0xdfe8ff, a: 0.35 });
     },
   }));
+}
+
+// ---------------------------------------------------------------- act-222: Cinema-grade Opening CG inside the expanded Title Snow Burning Manor
+/** Paper-thin, organic snow-flush voxel blood stain (zero thick square doormat look, zero smooth circles — deep somber crimson pops cleanly under GRADE.memory!). */
+function buildVoxelBloodPool(seed: number, big = false): { root: THREE.Object3D; geos: THREE.BufferGeometry[] } {
+  const v = new VoxChar(CELL / 2);
+  const D = 0x520a0c, M = 0x761012, L = 0x921618;
+  const s = big ? 1.25 : 0.95;
+  const H = (a: number, b: number) => Math.round(a * s) + (seed % 2 ? b : -b);
+  // Organic asymmetric cross + irregular soaked trail (never a framed square rug!)
+  v.box(-Math.round(7 * s), 0, -Math.round(4 * s), Math.round(5 * s), 0, Math.round(4 * s), D);
+  v.box(-Math.round(4 * s), 0, -Math.round(7 * s), Math.round(6 * s), 0, Math.round(6 * s), M);
+  v.box(-Math.round(10 * s), 0, -Math.round(2 * s), Math.round(2 * s), 0, Math.round(2 * s), M);
+  v.box(-Math.round(3 * s), 0, -Math.round(3 * s), Math.round(3 * s), 0, Math.round(2 * s), L);
+  // 5 irregular satellite blood splashes & streak drops radiating outward across the snow
+  const dir = seed % 2 ? 1 : -1;
+  v.box(dir * Math.round(7 * s), 0, H(2, 1), dir * Math.round(11 * s), 0, H(4, 1), M);
+  v.box(dir * Math.round(12 * s), 0, H(3, 1), dir * Math.round(14 * s), 0, H(4, 1), D);
+  v.box(-dir * Math.round(8 * s), 0, -Math.round(6 * s), -dir * Math.round(5 * s), 0, -Math.round(4 * s), D);
+  v.box(dir * Math.round(3 * s), 0, Math.round(8 * s), dir * Math.round(6 * s), 0, Math.round(10 * s), M);
+  v.box(-dir * Math.round(4 * s), 0, Math.round(7 * s), -dir * Math.round(2 * s), 0, Math.round(8 * s), D);
+  const built = v.build({ jitter: 0.03, rim: 0, self: 0.22, edge: 0 });
+  for (const m of built.meshes) { m.castShadow = false; m.receiveShadow = true; }
+  built.root.scale.set(1, 0.16, 1);   // razor-thin flush stain soaked into the snow!
+  built.root.position.y = 0.008;
+  return { root: built.root, geos: built.meshes.map(m => m.geometry) };
+}
+
+/** Dropped voxel forging hammer & unfinished iron blade beside fallen master smith */
+function buildDroppedTools(): { root: THREE.Object3D; geos: THREE.BufferGeometry[] } {
+  const v = new VoxChar(CELL / 2);
+  // Forging hammer (wood handle + dark iron head)
+  v.box(-8, 0, 0, 4, 1, 1, 0x7c5e3e);
+  v.box(4, 0, -2, 8, 2, 3, 0x34343c);
+  v.box(5, 2, -2, 7, 2, 3, 0x565662);
+  // Dropped unfinished ring-pommel blade a step away
+  v.box(-10, 0, 14, 10, 0, 15, 0xa8aeb8);
+  v.box(-8, 0, 15, 10, 0, 15, 0xd8dee6);
+  v.box(-15, 0, 14, -11, 1, 15, 0x463428);
+  const built = v.build({ jitter: 0.02, rim: 0.35, self: 0.08, edge: 0.12 });
+  built.root.position.y = 0.015;
+  return { root: built.root, geos: built.meshes.map(m => m.geometry) };
+}
+
+/**
+ * act-222 Opening CG (4 unhurried wide/crane shots, ZERO character close-ups, ~14.8s total):
+ * Staged directly inside the expanded `title-snow` Burning Hanshan Forge Manor so the idle Title Screen
+ * flows seamlessly into the massacre memory (`GRADE.memory = 1.0`: cold ash-slate monochrome preserving
+ * blazing fire orange-gold & crimson snow blood), then dissolves smoothly back into normal present-day rendering
+ * as Liu Bai walks into the snowy village seven years later.
+ */
+export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; dispose: () => void } {
+  const root = h.root, pov = h.pov;
+  const people: BattleActor[] = [];
+  const offLights: Array<() => void> = [];
+  const props: THREE.Object3D[] = [];
+  const geos: THREE.BufferGeometry[] = [];
+  const fires: THREE.PointLight[] = [];
+  const runners: Array<{ a: BattleActor; x0: number; z0: number; lane: number; spd: number }> = [];
+
+  // Shared multi-building inferno + snowfall + flickering warm firelights matching the canonical Title Screen
+  const snow = new Snow(1450, [-16, 16, -24, 18], 0xe8eef8);
+  root.add(snow.pts);
+  const blaze = new Blaze(COMPOUND_VENTS, 0.58, COMPOUND_SMOKE, [-12, 12, -21, 2], 280);
+  root.add(blaze.g);
+  for (const f of COMPOUND_FIRES) {
+    const l = new THREE.PointLight(f.col, f.i, f.d, 1.6);
+    l.position.set(...f.at);
+    root.add(l);
+    fires.push(l);
+  }
+  // Intimate warm ember pool near kicked-over forge brazier ([-5.35, -1.85], cleanly clear of father's head!)
+  const hearthGlow = new THREE.PointLight(0xff7830, 5.4, 10.5, 1.8);
+  hearthGlow.position.set(-5.15, 1.1, -1.95);
+  root.add(hearthGlow);
+  fires.push(hearthGlow);
+
+  // Father & Little Wen Jiao coordinates in the open snow right outside the West Burning Forge & beneath the towering Burning Main Hall
+  const DAD_AT: [number, number] = [-2.85, -3.55];
+  const GIRL_AT: [number, number] = [-3.32, -4.18];
+  const girlYaw = Math.atan2(DAD_AT[0] - GIRL_AT[0], DAD_AT[1] - GIRL_AT[1]);
+  let girl: BattleActor | null = null;
+  let elapsed = 0;
+
+  // Save & restore GRADE cleanly
+  const G0 = { memory: GRADE.memory, exposure: GRADE.exposure, vig: GRADE.vig, sat: GRADE.sat, bloomT: GRADE.bloomThreshold };
+  GRADE.exposure = 1.28;
+  GRADE.bloomThreshold = 1.24;
+  GRADE.vig = 0.72;
+
+  const addProp = (obj: THREE.Object3D, x: number, z: number, ry = 0, gs?: THREE.BufferGeometry[]) => {
+    obj.position.x = x; obj.position.z = z; obj.rotation.y = ry;
+    root.add(obj); props.push(obj);
+    if (gs) geos.push(...gs);
+  };
+
+  let spawned = false;
+  const setupTableau = () => {
+    if (spawned) return;
+    spawned = true;
+    // 1. Fallen Master Smith (Father) + deep crimson snow pool + dropped hammer & raw blade
+    const dad = spawn(FATHER_DEF.id, root, DAD_AT[0], DAD_AT[1], Math.PI * 0.54);
+    dad.update(0.016);
+    layDead(dad, 1, () => 0.42);
+    if (dad.bones.head) dad.bones.head.rotation.y = 0.45;
+    people.push(dad);
+    const dadPool = buildVoxelBloodPool(1, true);
+    addProp(dadPool.root, DAD_AT[0] + 0.15, DAD_AT[1] + 0.12, 0.3, dadPool.geos);
+    const tools = buildDroppedTools();
+    addProp(tools.root, DAD_AT[0] + 0.55, DAD_AT[1] - 0.55, 0.4, tools.geos);
+
+    // 2. Little Wen Jiao kneeling & bowed weeping over her fallen father (zero face close-up!)
+    girl = spawn(CHILD_WENJIAO.id, root, GIRL_AT[0], GIRL_AT[1], girlYaw);
+    Object.assign(childPose(girl), { kneel: 1, bow: 1, tremble: 0.75 });
+    childSnap(girl);
+    girl.update(0.016);
+    people.push(girl);
+
+    // 3. 7 Fallen Hanshan clan members & smith apprentices scattered across the snow courtyard + blood pools
+    const casualties: Array<{ id: string; x: number; z: number; yaw: number; side: number; big?: boolean }> = [
+      { id: WEN_GUARD_DEF.id, x: 0.95, z: -10.1, yaw: -0.75, side: 0.25, big: true },
+      { id: WEN_SMITH_DEF.id, x: -1.65, z: -7.1, yaw: 1.85, side: 0.78 },
+      { id: WEN_ELDER_DEF.id, x: 2.75, z: -5.65, yaw: 2.55, side: 0.35, big: true },
+      { id: WEN_SMITH_DEF.id, x: 4.35, z: -2.45, yaw: -2.1, side: 0.82 },
+      { id: WEN_GUARD_DEF.id, x: -0.45, z: -1.75, yaw: 0.62, side: 0.32 },
+      { id: WEN_ELDER_DEF.id, x: -4.55, z: -7.65, yaw: -1.25, side: 0.72 },
+      { id: WEN_SMITH_DEF.id, x: 1.45, z: -3.25, yaw: -0.4, side: 0.48 },
+    ];
+    casualties.forEach((c, idx) => {
+      const a = spawn(c.id, root, c.x, c.z, c.yaw);
+      a.update(0.016);
+      layDead(a, 1, () => c.side);
+      people.push(a);
+      const bp = buildVoxelBloodPool(idx + 3, !!c.big);
+      addProp(bp.root, c.x + (idx % 2 ? 0.14 : -0.16), c.z + 0.1, idx * 0.9, bp.geos);
+    });
+
+    // 4. Six torch-bearing raiders retreating north through the central gate & wall breach (far silhouettes in Shot 1)
+    const raidSpec: Array<{ id: string; x0: number; z0: number; lane: number; spd: number; torch: number }> = [
+      { id: 'killer_big', x0: -0.45, z0: -8.6, lane: -0.55, spd: 3.6, torch: 1 },
+      { id: 'killer_cloak', x0: 0.65, z0: -9.8, lane: 0.55, spd: 4.1, torch: 1 },
+      { id: 'killer_cloak', x0: -0.95, z0: -11.4, lane: -0.85, spd: 4.0, torch: 0 },
+      { id: 'killer_cloak', x0: 0.35, z0: -12.6, lane: 0.35, spd: 4.3, torch: 1 },
+      { id: 'killer_cloak', x0: 1.35, z0: -7.4, lane: 0.75, spd: 3.9, torch: 1 },
+      { id: 'killer_cloak', x0: -1.25, z0: -6.2, lane: -0.45, spd: 4.2, torch: 0 },
+    ];
+    for (const r of raidSpec) {
+      const a = spawn(r.id, root, r.x0, r.z0, Math.PI);
+      Object.assign(killerPose(a), { walk: r.spd, torch: r.torch });
+      killerSnap(a);
+      people.push(a);
+      if (r.torch) offLights.push(torchLight(a, 2.4, 7.5));
+      runners.push({ a, x0: r.x0, z0: r.z0, lane: r.lane, spd: r.spd });
+    }
+    cue('fire', 0.48);
+  };
+
+  const tickEnv = (dt: number, runRaiders: boolean) => {
+    elapsed += dt;
+    const gust = 0.42 + 0.28 * Math.sin(elapsed * 0.75);
+    snow.update(dt, elapsed, gust);
+    blaze.update(dt, elapsed);
+    const fl = blaze.level(elapsed);
+    fires.forEach((l, i) => {
+      const base = i < COMPOUND_FIRES.length ? COMPOUND_FIRES[i].i : 5.2;
+      l.intensity = base * (0.9 + 0.14 * fl + 0.08 * Math.sin(elapsed * (7.5 + i * 2.1)));
+    });
+    if (girl) girl.update(dt);
+    // Gentle rising embers off the kicked-over forge coals & collapsed forge eaves
+    if (Math.random() < dt * 26) {
+      addBlock(V3(-5.35 + (Math.random() - 0.5) * 0.9, 0.18 + Math.random() * 0.15, -1.85 + (Math.random() - 0.5) * 0.8), {
+        size: 0.065 + Math.random() * 0.055,
+        v: V3(0.32 + (Math.random() - 0.5) * 0.35, 0.95 + Math.random() * 0.85, (Math.random() - 0.5) * 0.25),
+        col: Math.random() < 0.5 ? 0xffb84a : 0xe8541c,
+        bright: 1.55, life: 0.85 + Math.random() * 0.5, shrink: 0.45, drag: 0.7, grav: -0.15,
+      });
+    }
+    for (const r of runners) {
+      if (!runRaiders) { r.a.root.visible = false; continue; }
+      const z = r.z0 - elapsed * r.spd;
+      // Funnel cleanly through the north courtyard gate (z ≈ -12.7) then spread into the dark pines beyond
+      const gateT = Math.max(0, Math.min(1, (-8 - z) / 5));
+      const x = r.x0 + (r.lane - r.x0) * gateT;
+      r.a.home.set(x, 0, z); r.a.root.position.set(x, 0, z); r.a.yaw = Math.PI; r.a.root.rotation.y = Math.PI;
+      r.a.update(dt);
+      r.a.root.visible = z > -24.5;
+    }
+  };
+
+  function darkRings(t: number, dt: number) {
+    if (Math.random() < dt * 11) pov.ring(Math.random(), 0.12 + Math.random() * 0.76, { r0: 2, r1: 11 + Math.random() * 10, life: 1.15, a: 0.30 });
+    if (Math.floor((t - dt) / 0.92) !== Math.floor(t / 0.92)) pov.ring(0.5, 0.60, { r0: 10, r1: 72, life: 1.45, col: 0xdfe8ff, a: 0.38 });
+  }
+
+  const c0 = COLD_CARDS[0] ?? '东汉末年，天下大乱，群雄争锋。';
+  const c1 = COLD_CARDS[1] ?? '寒山坞文家铸成三十柄名刀，一夜惨遭灭门夺刃。';
+  const c2 = COLD_CARDS[2] ?? '唯有铁匠之女被炉火烫瞎双眼，死里逃生。';
+  const c3 = COLD_CARDS[3] ?? '七年了，她蒙眼提刀走出山野，只为寻仇。';
+
+  const shots: CineShot[] = [
+    // Shot 1 (3.8s): Seamless crane rising from Title sightline into grand burning Hanshan Manor overview (full Main Hall + West Forge + East Wing + retreating torch raiders!)
+    {
+      dur: 3.8, ease: 'inOut',
+      caption: { text: c0, bottom: true, at: 0.45, hold: 2.85 },
+      from: { pos: [-2.1, 1.9, 11.4], look: [0.0, 2.35, -12.5], fov: 36 },
+      to: { pos: [3.6, 8.6, 11.6], look: [0.0, 2.1, -12.0], fov: 42 },
+      at: [[0, () => { setupTableau(); pov.fill(0x000000, 0, true); GRADE.memory = 0.40; }]],
+      tick: (t, dt) => {
+        GRADE.memory = Math.min(1, 0.40 + (t / 0.85) * 0.60);
+        tickEnv(dt, true);
+      },
+    },
+    // Shot 2 (4.0s): Dramatic sweeping oblique glide across burning East Wing, blood-stained snow courtyard & fallen clan, with blazing Forge & Main Hall towering behind!
+    {
+      dur: 4.0, ease: 'linear',
+      caption: { text: c1, bottom: true, at: 0.35, hold: 3.15 },
+      from: { pos: [6.8, 4.5, 4.8], look: [-1.8, 1.35, -8.2], fov: 39 },
+      to: { pos: [3.4, 3.6, 1.6], look: [-3.2, 1.25, -7.8], fov: 38 },
+      at: [[0, () => { setupTableau(); GRADE.memory = 1; cue('snowWind', 0.35); }]],
+      tick: (_t, dt) => { GRADE.memory = 1; tickEnv(dt, true); },
+    },
+    // Shot 3 (4.4s): Poetic wide-medium 3/4 tableau (~8m distance, ZERO face close-up!) — father & bowed weeping little girl framed cleanly ABOVE the subtitle, with blazing West Forge & glowing snow courtyard behind them!
+    {
+      dur: 4.4, ease: 'out',
+      caption: { text: c2, bottom: true, at: 0.35, hold: 3.3 },
+      from: { pos: [2.9, 3.25, 2.5], look: [-3.0, 0.72, -4.3], fov: 38 },
+      to: { pos: [2.0, 2.65, 1.3], look: [-3.15, 0.68, -4.4], fov: 37 },
+      at: [[0, () => { setupTableau(); GRADE.memory = 1; }], [3.65, () => { pov.fill(0x000000, 1); }]],
+      tick: (_t, dt) => { GRADE.memory = 1; tickEnv(dt, false); },
+    },
+    // Shot 4 (2.6s): Dark winter veil + pixel snow sound rings & heartbeat ring — 7 years pass
+    {
+      dur: 2.6, ease: 'linear',
+      caption: { text: c3, big: true, at: 0.22, hold: 1.95 },
+      from: { pos: [2.0, 2.65, 1.3], look: [-3.15, 0.68, -4.4], fov: 37 },
+      at: [[0, () => { pov.fill(0x000000, 1, true); }]],
+      tick: (t, dt) => { darkRings(t, dt); },
+    },
+  ];
+
+  return {
+    shots,
+    dispose: () => {
+      for (const a of people) a.dispose();
+      for (const off of offLights) off();
+      for (const o of props) o.parent?.remove(o);
+      for (const g of geos) g.dispose();
+      for (const l of fires) l.parent?.remove(l);
+      snow.dispose();
+      blaze.dispose();
+      GRADE.exposure = G0.exposure;
+      GRADE.vig = G0.vig;
+      GRADE.sat = G0.sat;
+      GRADE.bloomThreshold = G0.bloomT;
+      // Leave GRADE.memory at caller's discretion (startPrologue eases it smoothly 1.0 -> 0.0!)
+    },
+  };
 }
 

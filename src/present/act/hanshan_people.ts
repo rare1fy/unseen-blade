@@ -171,9 +171,11 @@ POSE_HOOKS.child_wenjiao = (b: Bones, t: number, _a, _off, self) => {
     rot(b.legR, -0.35 * kn, 0, -0.05 * kn); rot(b.shinR, 1.78 * kn, 0, 0); rot(b.footR, 1.6 * kn, 0, 0);
   }
   if (bw > 0.001) {
-    rot(b.spine, (0.62 + 0.05 * heave) * bw, 0, 0); rot(b.chest, (0.22 - 0.06 * heave) * bw, 0, 0); rot(b.neck, 0.15 * bw, 0, 0); rot(b.head, 0.35 * bw, 0, 0);
-    rot(b.armL, -0.95 * bw, 0, -0.12 * bw); rot(b.foreL, -0.35 * bw, 0, 0);
-    rot(b.armR, -0.95 * bw, 0, 0.12 * bw); rot(b.foreR, -0.35 * bw, 0, 0);
+    const sobW = 0.5 + 0.5 * Math.sin(t * 5.6);
+    rot(b.spine, (0.68 + 0.075 * sobW) * bw, 0, 0); rot(b.chest, (0.26 - 0.08 * sobW) * bw, Math.sin(t * 2.8) * 0.025 * bw, 0); rot(b.neck, 0.18 * bw, 0, 0); rot(b.head, (0.42 + 0.04 * sobW) * bw, 0, 0);
+    rot(b.armL, -1.05 * bw, 0, -0.14 * bw); rot(b.foreL, -0.35 * bw, 0, 0);
+    rot(b.armR, -1.05 * bw, 0, 0.14 * bw); rot(b.foreR, -0.35 * bw, 0, 0);
+    mov(b.chest, 0, 0.009 * sobW * bw, 0);
   }
   if (sb > 0.001) {
     // (the upper arms raised forward and swung in toward the middle, the forearms up and a little forward: the palms over the eyes)
@@ -452,6 +454,33 @@ POSE_HOOKS.wen_father = (b: Bones, t: number, _a, _off, self) => {
 };
 export const FATHER_DEF: ModelDef = { id: 'wen_father', name: '阿爹', group: '普通', role: '铸刀匠', line: '', kind: 'biped', attack: 'swing', tip: 8, build: buildFather };
 
+/** act-222: Distinct fallen Hanshan forge family & craftsmen variants (so courtyard casualties never look like clones!) */
+function victimVariant(id: string, name: string, over: Partial<typeof FA>): ModelDef {
+  const d: ModelDef = {
+    ...FATHER_DEF, id, name,
+    build: () => {
+      const saved = { ...FA };
+      Object.assign(FA, over);
+      try { return buildFather(); } finally { Object.assign(FA, saved); }
+    },
+  };
+  POSE_HOOKS[id] = POSE_HOOKS.wen_father;
+  return d;
+}
+export const WEN_SMITH_DEF = victimVariant('wen_smith', '文家学徒', {
+  JK: 0x5c6876, JK_D: 0x424c58, JK_L: 0x768292, APRON: 0x48382c, APRON_D: 0x32261e, APRON_L: 0x624e3e,
+  TROU: 0x4c4a46, TROU_D: 0x383632, BEARD: 0xb88a68, BAND: 0x6a5c4e,
+});
+export const WEN_ELDER_DEF = victimVariant('wen_elder', '文家妇老', {
+  HAIR: 0x76747a, BEARD: 0xc89e7e, SKIN: 0xc89e7e, SKIN_D: 0xa67e62,
+  JK: 0x6c4244, JK_D: 0x4e2e30, JK_L: 0x865658, APRON: 0x5a4c42, APRON_D: 0x42362e, APRON_L: 0x746458,
+  TROU: 0x4e4244, TROU_D: 0x382e30, BAND: 0x8a7c70,
+});
+export const WEN_GUARD_DEF = victimVariant('wen_guard', '文家护院', {
+  JK: 0x424046, JK_D: 0x2c2a30, JK_L: 0x5a5860, APRON: 0x2a2422, APRON_D: 0x1c1816, APRON_L: 0x403834,
+  TROU: 0x3c3a3e, TROU_D: 0x28262a, WRAP: 0x6a645a, BAND: 0x6e2a24,
+});
+
 // ================================================================== 杜五的驴板车（cart）：7 厘米场景格
 // 一辆平板两轮车：木板车床（顺着车身的板缝）、两边矮挡板、前挡板；车床下两根纵梁一直伸到前面成一对车辕（驴站在两根辕中间）；
 // 一根轴，两个实心木轮（两块矩形叠成的八角，深色轮缘一圈，两道板缝，铁轴头）；车上一卷草席、两个麻袋、一盘绳。
@@ -510,7 +539,7 @@ const childHair = (id: string, name: string, hair: number, hairD: number): Model
 export const CHILD_WHITE = childHair('child_wenjiao_white', '文皎（白头）', 0xe6eaf0, 0xc4c8d2);
 /** act-37 (用户：「几次闪回后头发完全变白」): the steps between black and white, one per flashback */
 export const CHILD_GREYS = [childHair('child_wenjiao_g1', '文皎（灰一）', 0x4a4852, 0x5c5a64), childHair('child_wenjiao_g2', '文皎（灰二）', 0x8a8892, 0x9c9aa4), childHair('child_wenjiao_g3', '文皎（灰三）', 0xbcbcc6, 0xa4a4ae)];
-for (const d of [CHILD_WENJIAO, CHILD_WHITE, ...CHILD_GREYS, KILLER_CLOAK, KILLER_BIG, FATHER_DEF, CART_DEF]) if (!ROSTER.some(r => r.id === d.id)) ROSTER.push(d);
+for (const d of [CHILD_WENJIAO, CHILD_WHITE, ...CHILD_GREYS, KILLER_CLOAK, KILLER_BIG, FATHER_DEF, WEN_SMITH_DEF, WEN_ELDER_DEF, WEN_GUARD_DEF, CART_DEF]) if (!ROSTER.some(r => r.id === d.id)) ROSTER.push(d);
 export const HANSHAN_PEOPLE = { child: CHILD_WENJIAO, cloak: KILLER_CLOAK, big: KILLER_BIG, cart: CART_DEF };
 
 // ================================================================== captures / tuning: a few of them stood in the scene

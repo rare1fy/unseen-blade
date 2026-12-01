@@ -707,5 +707,16 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(hudSrc).toContain('setActionPrompt(');
     expect(hudSrc).toContain('attackAnchor(');
     expect(dlgSrc).toContain('actionState(');
+
+    // 8. Opening CG overhaul (extended title-snow burning compound + memory shader + white-fog flash decay)
+    const postSrc = SRC['src/present/look/post.ts'];
+    const titleSrc = SRC['src/present/act/title.ts'];
+    const coldSrc = SRC['src/present/act/coldopen.ts'];
+    expect(postSrc).toContain('uMemory');
+    expect(postSrc).toContain('memory: 0');
+    expect(titleSrc).toContain('function burnHanshanCompound(');
+    expect(coldSrc).toContain('export function compoundColdOpenShots(');
+    expect(showSrc).toContain('compoundColdOpenShots(');
+    expect(dlgSrc).toContain('private flashLeft = 0');
   });
 });

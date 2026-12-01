@@ -26,7 +26,7 @@ import { UiLayer } from '../ui3d/layer';
 import { Overlay } from '../v2/overlay';
 import { SkinBanner, SKIN, SKINS, SKIN_NAME, setSkin, type SkinId } from './skin';
 import { uiSafeInsets } from './uiScale';
-import { showStage, prepareStageSteps, followShadow, flashSky, tickSkyFlash, type Stage, type PreparedStage } from '../scenes/stage';
+import { showStage, prepareStageSteps, currentStage, followShadow, flashSky, tickSkyFlash, type Stage, type PreparedStage } from '../scenes/stage';
 import { COPPER_Y } from '../asm/luoyang/molten';
 import { PLAY, SZ, setStage, STAGE_BIG, stageNow } from '../scenes/props';
 import { addLocales, REGISTRY, LOCALES } from '../asm/registry';
@@ -64,7 +64,7 @@ import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safe
 import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH } from './scripts';
 import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
-import { coldOpenShots, coldCardShots, BlindPOV } from './coldopen';
+import { coldOpenShots, coldCardShots, compoundColdOpenShots, BlindPOV } from './coldopen';
 import { Barks } from './barks';
 import { resolveBossRoomWaves, ROUT_BARKS } from './bossPool';
 import { installR45 } from './regions/r45_hook';
@@ -179,7 +179,7 @@ import { runBoard } from './runBoard';
 import { HitArcs } from './hitArc';
 import { playOpening, OPENING_SPEC } from './opening';
 import { wantOpening } from './openingFlag';
-import { stopTitle, playTitle, titlePointer, titleClubAnchor } from './title';
+import { stopTitle, playTitle, titlePointer, titleClubAnchor, titleDefinition, applyTitleSnowMood } from './title';
 import { GameClubBadge, type GameClubPlacement } from './gameClubBadge';
 import { getGameClubState } from '../../platform/gameClub';
 import { wantTitle } from './titleFlag';
@@ -651,41 +651,63 @@ export class ActShow {
     shot('act', () => this.camPose(), { cut: true, speed: 8 });
     this.phase = was; this.hud.on = true; return skipped;
   }
-  /** 开始游戏: zero 15s black-screen PPT — slices straight from snowy title into Prologue Room 1 with floating film caption */
+  /** 开始游戏: seamless Opening CG inside the expanded Title Snow Burning Manor (4 wide/crane memory shots, zero close-ups) → smooth memory-to-normal awakening into Prologue Room 1 */
   async startNewGame() {
     newGame();
     // a new game: 刘白 in her default look again, the white-haired one (the costume the browser remembered goes)
     { const d = HEROES.find(x => x.id === DEFAULT_HERO); if (d) { this.wearing = d; if (this.hud.flask instanceof IronHp) this.hud.flask.setFace(d.id); else HP_FACE.id = d.id; try { localStorage.setItem('act.hero7', d.id); } catch { /* storage blocked */ } } }
-    stopTitle(); audio.setWeatherSound('none', 0.3);
-    this.musicHold = 'bgm_coldopen'; void audio.playMusic('bgm_coldopen', 0.6);
+    let pov: BlindPOV | null = null;
     try {
       if (__WX__) {
         while (bladeBusy()) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       }
-      await this.startPrologue();
+      pov = await this.coldOpen();
+      await this.startPrologue(pov);
     } catch (e) {
+      GRADE.memory = 0; pov?.dispose();
       console.error('[act] startNewGame failed, falling back to hideout', e);
       try { await this.enterYard(); } catch (e2) { console.error('[act] hideout fallback failed', e2); }
     }
   }
-  /** act-37 the cold open: 寒山坞 that night (coldopen.ts) — on the place the title built while it loaded; it ends in the dark */
+  /** act-222 Opening CG: reuses the live expanded `title-snow` Burning Hanshan Manor directly (zero reload lag!),
+   *  plays 4 zero-close-up memory-rendered shots (burning manor → courtyard casualties → wide father/daughter → dark snow rings),
+   *  and hands `pov` + `GRADE.memory = 1` smoothly into `startPrologue` for the memory-to-normal render awakening! */
   private async coldOpen(): Promise<BlindPOV | null> {
-    if (COLD_AS_CARDS) {
-      const pov = new BlindPOV(this.L); pov.fill(0x000000, 1, true); this.hud.on = false; stopTitle(); audio.setWeatherSound('none', 0.3);
-      this.musicHold = 'bgm_coldopen'; void audio.playMusic('bgm_coldopen', 0.6);   // (held through the walk; the ambush crossfades it out)
-      await this.cine(coldCardShots(pov)); pov.fill(0x000000, 1, true);
-      await frames(2); return pov;
-    }
-    const ready = this.pre && this.pre.locale === 'hs_forge' ? this.pre : null; this.pre = null;
-    let r: Room; try { r = ready ?? prepRoom(COLD_ROOM); } catch (e) { console.error('[act] cold open failed', e); return null; }
+    stopTitle(); audio.setWeatherSound('none', 0.3);
+    this.hud.on = false; this.blob.visible = false; this.ring.visible = false;
+    for (const m of this.shadows) m.visible = false;
+    this.hero?.a.dispose();
+    this.musicHold = 'bgm_coldopen'; void audio.playMusic('bgm_coldopen', 0.65);
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
-    setStage(r.big, r.k); this.layout = r.layout; this.arena = null; this.spec = r.spec; this.grid = null;
-    this.stage = r.prep.attach(); this.hud.on = false;
-    const pov = new BlindPOV(this.L), co = coldOpenShots({ root: this.stage.root, pov });
-    void audio.playMusic('bgm_coldopen', 0.8, 18);   // (act-37: from 18 s in, so its louder middle lands on the flashbacks)
-    await this.cine(co.shots);
-    co.dispose(); pov.fill(0x000000, 1, true);
-    await frames(2);   // the dark is on screen before the next place is built
+    this.clearNpcs(); this.yard?.dispose(); this.yard = null;
+    this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null;
+    this.pieces?.dispose(); this.pieces = null; this.stations?.dispose(); this.stations = null;
+    let st = currentStage();
+    if (!st || st.def.pack !== 'title-snow') {
+      const def = titleDefinition(1);
+      const prepared = __WX__
+        ? await loadInFrames(prepareStageSteps(def, { background: true }), 20)
+        : await Promise.resolve(runRoomBuild(prepareStageSteps(def)));
+      st = prepared.attach();
+    }
+    this.stage = st;
+    applyTitleSnowMood(st);
+    const pov = new BlindPOV(this.L);
+    const co = compoundColdOpenShots({ root: st.root, pov });
+    let skipped = false;
+    try {
+      skipped = await this.cine(co.shots);
+    } finally {
+      co.dispose();
+    }
+    if (skipped) {
+      GRADE.memory = 0;
+      pov.dispose();
+      return null;
+    }
+    GRADE.memory = 1;
+    pov.fill(0x000000, 1, true);
+    await frames(2);
     return pov;
   }
   /** the prologue's first room as buildRoom will ask for it (so the title can build it ahead) */
@@ -693,7 +715,7 @@ export class ActShow {
     return { ...PRO_ROOM_IN, forceSpec: { ...PRO_ROOM.spec } };
   }
   /** the prologue's first room: the snowy village at night, a few sentries; then the temple (leave() moves prologue to 2) */
-  async startPrologue() {
+  async startPrologue(pov?: BlindPOV | null) {
     this.prologue = 1; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proFork1Arch = 'blood'; this.proFork2Idx = 0; this.forceMap = null; this.forceShape = null; this.tut.reset();
     warmVoicePacks(); warmLines(PRO_AMBUSH); warmLines(PRO_CUIXUAN);
     this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 0; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
@@ -703,6 +725,15 @@ export class ActShow {
     this.plan = { type: 'fight', locale: PRO_ROOM.locale, reward: null, waves: PRO_ROOM.waves };
     this.locale = PRO_ROOM.locale; this.forceSpec = { ...PRO_ROOM.spec };
     const loading = this.buildRoom(true); if (loading) await loading;
+    const fromMem = !!pov;
+    if (fromMem) {
+      GRADE.memory = 1;
+      pov!.fill(0x000000, 0);
+    } else {
+      GRADE.memory = 0;
+    }
+    let povDone = false;
+    const dropPov = () => { if (!povDone && pov) { povDone = true; pov.dispose(); } };
     // 「七年后」 over the snowy village while she walks in from the front; then the first sentries
     // (11-19 用户：「前面短促的悲伤音乐加字幕，突然就进入战斗了……需要一个timeline来放刘白走到战场中的过程，和敌人跳出来把她包围了的过程，
     //  辅以对话和文字」): the place and the year over the village from high; she walks in alone up the snowy lane (a long walk, the
@@ -752,15 +783,23 @@ export class ActShow {
       cue('roar', 0.35); this.musicHold = null; void audio.playMusic(this.musicName(), 2.5);
     };
     void this.cine([
-      // Shot 1 (2.8s): Aerial snow establishing over the silent village rooftops (restores act-217 atmospheric opening without black-screen PPT!)
-      { dur: 2.8, ease: 'out', caption: { text: '东汉末年，寒山坞文家一夜灭门', big: true, at: 0.35, hold: 2.15 },
+      // Shot 1 (3.0s): Aerial snow establishing over the silent village — GRADE.memory smoothly eases 1.0 → 0.0 (waking from burning memory into crisp present-day snow!)
+      { dur: 3.0, ease: 'out', caption: { text: '七年后 · 许都冬', bottom: true, at: 0.4, hold: 2.1 },
         from: { pos: [p0.x + 4.2, 16.5, p0.z + 14.5], look: [p0.x, 0, p0.z - 5], fov: 40 },
         to: { pos: [p0.x + 3.4, 14.2, p0.z + 12.8], look: [p0.x, 0, p0.z - 5], fov: 39 },
-        tick: (_t, dt) => h.a.update(dt) },
-      // Shot 2A (2.6s): Low side-tracking shot on her boots crunching snow & crimson tassels swaying
-      { dur: 2.6, ease: 'linear', caption: { text: '唯有盲女提刀求生 · 七年后，许都冬', big: true, at: 0.25, hold: 2.1 },
+        at: [[1.1, dropPov]],
+        tick: (t, dt) => {
+          if (fromMem) {
+            const u = Math.max(0, Math.min(1, t / 1.9));
+            GRADE.memory = 1 - u * u * (3 - 2 * u);
+          }
+          h.a.update(dt);
+        } },
+      // Shot 2A (2.6s): Low side-tracking shot on her boots crunching snow & crimson tassels swaying (now in full crisp normal rendering!)
+      { dur: 2.6, ease: 'linear',
         from: () => ({ pos: [p0.x + 3.6, 2.35, h.pos.z + 3.8] as V, look: [p0.x, 0.85, h.pos.z - 1.2] as V, fov: 35 }),
         to: () => ({ pos: [p0.x + 3.3, 2.25, h.pos.z + 3.4] as V, look: [p0.x, 0.85, h.pos.z - 1.4] as V, fov: 34 }),
+        at: [[0, () => { GRADE.memory = 0; dropPov(); }]],
         tick: (t, dt) => { const m = motionOf(h.a); h.a.yaw = Math.PI; h.pos.z = p0.z - Math.min(WALK * 0.55, t * 1.38); m.run = 0.24; h.a.update(dt); } },
       // Shot 2B (2.2s): Reverse front-3/4 angle as she walks straight toward camera & halts sharply
       { dur: 2.2, ease: 'out',
@@ -854,6 +893,7 @@ export class ActShow {
         }]],
         tick: (_t, dt) => { stand(); h.a.update(dt); for (const j of jumpers) j.f.a.update(dt); } },
     ], () => {
+      GRADE.memory = 0; dropPov();
       // act-114 skip-safety: even if player skipped shot 0/1/2, hero is at stopZ and wave-0 ambushers are landed & music is live
       h.pos.set(p0.x, 0, stopZ); h.a.home.copy(h.pos); h.a.root.position.copy(h.pos); h.a.yaw = Math.PI; motionOf(h.a).run = 0;
       spawnAmbushers();
@@ -4092,7 +4132,7 @@ export class ActShow {
     this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false;
     this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
-    this.phase = 'title'; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
+    this.phase = 'title'; GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
     const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => { this.hud.on = true; if (k === 'continue') return this.continueGame(); void this.startNewGame(); } });
     this.music();
     // (before the title's first frame: the page is still dark and loading then — a frozen first picture with the snow hanging in the
@@ -7661,6 +7701,7 @@ export class ActShow {
   private impactScreen(k: number) { this.impactK = Math.max(this.impactK, Math.min(1, k)); GRADE.impact = this.impactK; }
   private flashStep(rdt: number) {
     if (this.flashK > 0) { this.flashK = Math.max(0, this.flashK - rdt * 4.8); GRADE.flash = this.flashK * 0.62; }
+    else if (!this.timeline.on && !this.dialogue.on && GRADE.flash > 0) { GRADE.flash = Math.max(0, GRADE.flash - rdt * 2.8); }
     if (this.splitK > 0) { this.splitK = Math.max(0, this.splitK - rdt * 6.5); GRADE.split = this.splitK * 0.9; }
     if (this.impactK > 0) { this.impactK = Math.max(0, this.impactK - rdt * 22); GRADE.impact = this.impactK; }
   }
