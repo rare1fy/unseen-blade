@@ -1030,7 +1030,11 @@ export class Dialogue {
     const fpx = Math.round(Math.max(22, 27 * s) * dpr);
     const sealPx = Math.round(Math.max(13, 15 * s) * dpr);
     const verb = t(act.verb);
-    const sealText = t(isHold ? '长按蓄势' : '即刻出手');
+    const sealText = t(
+      PAD.device === 'touch'
+        ? (isHold ? '长按攻击' : '点击攻击')
+        : (isHold ? '长按' : '点按'),
+    );
     const padX = Math.round(22 * s * dpr);
     const topSealH = Math.round(sealPx * 1.48);
     const bodyH = Math.round(fpx * 1.45) + Math.round(24 * s * dpr) + (isHold ? Math.round(14 * s * dpr) : 0);
@@ -1051,7 +1055,7 @@ export class Dialogue {
       active: true, bg: '#14111c', hi: '#251e30', border: '#06050a',
       inner: pulse >= 0 ? '#f0cf7a' : '#c89e48', accent: '#ffeaa8', rivets: true,
     });
-    // Top raised vermilion mini-seal ("长按蓄势" / "即刻出手")
+    // Top raised vermilion mini-seal ("长按"/"长按攻击" or "点按"/"点击攻击")
     const sx = Math.round((cw - sealW) / 2);
     g.fillStyle = '#07050a';
     g.fillRect(sx - u, 0, sealW + u * 2, topSealH + u);
