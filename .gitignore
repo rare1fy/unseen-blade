@@ -10,3 +10,10 @@ dist-tap-minigame/
 
 __pycache__/
 dist-model/
+.env
+.env.local
+server/.env
+server/data/
+*.db
+*.db-wal
+*.db-shm

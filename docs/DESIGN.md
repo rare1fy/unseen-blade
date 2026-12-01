@@ -2674,3 +2674,20 @@
   6. **全量缺失配音排查与铁匠冯铁臂去啰嗦配音补齐（`dialogue.ts` / `hideoutProgress.ts` / `hideoutLines.ts` / `scripts.ts` / `show.ts` / `voice.ts`）**：
      - 全量扫描全部活跃脚本与运行态对白，查明实际缺配音共计 17 句：铁匠冯铁臂（建坊 1 + 招呼 4 + 战败回窑 4 = 9 句，原为静音且 46 字长句/冗长括号旁白）、卢昭药圃落成（1 句）、桓越刀廊落成（1 句）、北门铁链封锁（1 句）及本次序章互动分支（5 句）；
      - 取消 `CAST.fengtiebi.mute`，把冯铁臂台词全部重写为 3~14 字短促糙汉风（如「刀拿来。」「炉烧旺了。残铁拿来，我替你淬刀。」「命硬，这就够了。」），同步精简卢昭/桓越建区与北门封锁台词；使用本机 Breeze TTS 2（`GameProtos/voice/gen_unseen_v16_onboarding_smith.py`）为冯铁臂设计独臂老铁匠音色并生成全部 17 条 MP3 接入 `voice.ts` `EXTRA_VOICES`。
+
+
+---
+
+## 微信小游戏自建服务器云存档（`feat/wx-cloud-save`，12-01）
+
+- **用户需求**：「帮我把我游戏的进度和存档的数据存到我的服务器去，确保玩家换手机、清缓存也有存档。」（目标平台：微信小游戏；服务器：腾讯云轻量 Ubuntu 26.04 2核 2GB + 自有 HTTPS 域名；同步范围：局外存档 `ub.profile` + 局内房间断点 `ub.run.v1` + 首次拼刀记录 `ub.qte`，画质/震动/按键等设备设置留在本地。）
+- **服务端（`server/`）**：
+  - 零第三方依赖 Node.js ESM（>= 22.5）+ 内置 SQLite WAL，常驻内存约 35~50 MB，适配 2GB 轻量服务器。
+  - 鉴权：`POST /api/auth/wx-login` 携带服务端环境变量 `WX_APPID` + `WX_APPSECRET` 调微信 `jscode2session` 换稳定 `openid`（换手机/清缓存不变），签发 7 天 HMAC-SHA256 Token。
+  - 存取：`GET /api/save` 与 `PUT /api/save` 原子读写整包快照，带乐观锁 `baseRev`、256 KB 体积限制、IP/玩家速率限制、schema 校验，并自动保留 `prev_payload` 上一版备份便于运维回滚；`GET /health` 健康检查。
+  - 部署配套：`Dockerfile`、`docker-compose.yml`、`deploy/Caddyfile.example`（自动 HTTPS）、`deploy/nginx.conf.example`、`deploy/unseen-blade-save.service`、`deploy/backup-sqlite.sh` 与 `server/README.md`。
+- **客户端（`src/platform/cloudSave.ts` + 接入点）**：
+  - `src/main.ts` 冷启动并行执行 `initCloudSave()`（3s 超时保底，不阻塞标题启动；网络不可用时平滑降级本机存档）。
+  - `reconcileCloudSave` 合并策略：换机/清缓存自动拉云端恢复、老玩家升级自动迁移上传、离线双端冲突防空档覆写、主动重开 `newGame()` 带新世代号 `epoch` + `force: true` 防止云端旧档复活。
+  - 本地优先写入 `wx.setStorageSync` 后防抖 1.2s 合并上传；`newGame()`、一局结算 `bankRun()`、切后台 `wx.onHide` 立即冲刷；`401` 过期自动无感重登，断网失败标脏并在 `wx.onShow` 自动补传。
+  - 仅在配置了服务器域名且为微信小游戏运行时启用（自动排除 CrazyGames 与 TapTap 小游戏）；打包支持 `npm run wx -- --cloud-url https://...` 或 `VITE_CLOUD_SAVE_URL` / `DEFAULT_CLOUD_SAVE_URL`。

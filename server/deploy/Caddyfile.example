@@ -1,0 +1,13 @@
+# 推荐使用 Caddy：只要把你的域名 A 记录指向服务器 IP (148.70.225.143)，
+# 并放行防火墙 80 + 443 端口，Caddy 会自动申请并续期免费 Let's Encrypt HTTPS 证书！
+#
+# 把下面的 save.example.com 替换成你自己的已备案域名，放到 /etc/caddy/Caddyfile 后执行：
+#   sudo systemctl reload caddy
+
+save.example.com {
+    encode gzip
+    reverse_proxy 127.0.0.1:8787 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+    }
+}

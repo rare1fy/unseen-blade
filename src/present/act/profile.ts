@@ -2,6 +2,7 @@
 // 只存局外进度——据点里的局外成长、货币、看过的剧情和对话、解锁的东西；一局之内不存（死了 / 打完回据点再存）。
 // 「开始游戏」= 新档（有旧档时要确认），「继续游戏」= 读档回据点。
 import { profileStorage } from '../../platform/crazygames';
+import { markCloudNewGameEpoch } from '../../platform/cloudSave';
 import type { GardenState } from './garden';
 import { RUN_SAVE_KEY } from './runSave';
 
@@ -74,9 +75,11 @@ export function profile(): Profile {
   try { const raw = profileStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw) as Partial<Profile> & { scraps?: number }; if (p && p.v === 1) { const { scraps, ...saved } = p; const legacyDone = !saved.proStage && ((saved.runs ?? 0) > 0 || (saved.iron ?? scraps ?? 0) > 0 || (saved.herb ?? 0) > 0 || Object.keys(saved.seen ?? {}).length > 0); cur = { ...fresh(), ...saved, iron: p.iron ?? scraps ?? 0, herb: p.herb ?? 0, proStage: saved.proStage ?? (legacyDone ? 'done' : 'done') }; return cur; } } } catch { /* blocked / broken: start fresh */ }
   cur = fresh(); return cur;
 }
+/** reset in-memory cache so the next profile() call reloads fresh data (e.g. after cloud-save boot hydration) */
+export function resetProfileCache() { cur = null; }
 /** write the current profile to the device */
 export function save() { const p = profile(); p.at = Date.now(); try { profileStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode: keep it in memory */ } }
 /** a new game: a fresh profile, saved at once (also clears any in-progress run checkpoint) */
-export function newGame() { cur = fresh(); try { profileStorage.removeItem(RUN_SAVE_KEY); } catch { /* ignore */ } save(); return cur; }
+export function newGame() { cur = fresh(); try { profileStorage.removeItem(RUN_SAVE_KEY); } catch { /* ignore */ } markCloudNewGameEpoch(); save(); return cur; }
 /** mark a story beat / line as seen; true the first time */
 export function seeOnce(id: string) { const p = profile(); const first = !p.seen[id]; p.seen[id] = (p.seen[id] ?? 0) + 1; return first; }
