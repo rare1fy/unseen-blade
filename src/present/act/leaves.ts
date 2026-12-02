@@ -95,33 +95,37 @@ export class Leaves {
   }
   update(dt: number, camX: number, camZ: number) {
     this.live = Math.min(this.live, effectLimit(MAX)); this.mLive = Math.min(this.mLive, effectLimit(MOTES));
-    if (!this.on) { this.mesh.count = 0; this.motes.count = 0; return; }
-    // a few leaves drift down round the view
-    this.fallT -= dt * this.fallRate; while (this.fallT < 0) { this.fallT += 1; this.add(camX + (Math.random() - 0.5) * 22, 5 + Math.random() * 2.5, camZ - 4 + (Math.random() - 0.5) * 16, this.wind.x, -0.6, this.wind.y, true); }
-    const d = this.d;
-    for (let i = 0; i < this.live; i++) {
-      const o = i * N; d[o + L.age] += dt;
-      const moved = !!d[o + L.air] || this.changed[i] !== 0;
-      if (d[o + L.air]) {
-        // air: drag toward the breeze, a slow fall with a sway, spin settling
-        const k = Math.min(1, dt * 1.6); d[o + L.vx] += (this.wind.x - d[o + L.vx]) * k; d[o + L.vz] += (this.wind.y - d[o + L.vz]) * k;
-        d[o + L.vy] = Math.max(-1.1, d[o + L.vy] - 6 * dt); const sw = Math.sin(d[o + L.age] * 3.1 + d[o + L.ph]) * 0.6;
-        d[o + L.px] += (d[o + L.vx] + sw) * dt; d[o + L.py] += d[o + L.vy] * dt; d[o + L.pz] += (d[o + L.vz] + sw * 0.4) * dt;
-        d[o + L.yaw] += d[o + L.spin] * dt; d[o + L.spin] *= Math.exp(-dt * 0.8); d[o + L.flip] += d[o + L.spin] * dt * 0.6;
-        if (d[o + L.py] <= 0.012) { d[o + L.py] = 0.012; d[o + L.air] = 0; d[o + L.flip] = 0; d[o + L.age] = 0; if (this.where && !this.where(d[o + L.px], d[o + L.pz])) d[o + L.age] = d[o + L.life] + 1; }
-      } else if (d[o + L.age] > d[o + L.life]) { // an old leaf on the ground goes: swap the last one in
-        const last = --this.live; if (i !== last) { d.copyWithin(o, last * N, last * N + N); this.changed[i] = 1; const c = new THREE.Color(); this.mesh.getColorAt(last, c); instanceColor(this.mesh, i, c); if (!OPT.dirtyUploads) this.mesh.instanceColor!.needsUpdate = true; i--; } continue;
+    if (!this.on) {
+      this.mesh.count = 0;
+    } else {
+      // a few leaves drift down round the view
+      this.fallT -= dt * this.fallRate; while (this.fallT < 0) { this.fallT += 1; this.add(camX + (Math.random() - 0.5) * 22, 5 + Math.random() * 2.5, camZ - 4 + (Math.random() - 0.5) * 16, this.wind.x, -0.6, this.wind.y, true); }
+      const d = this.d;
+      for (let i = 0; i < this.live; i++) {
+        const o = i * N; d[o + L.age] += dt;
+        const moved = !!d[o + L.air] || this.changed[i] !== 0;
+        if (d[o + L.air]) {
+          // air: drag toward the breeze, a slow fall with a sway, spin settling
+          const k = Math.min(1, dt * 1.6); d[o + L.vx] += (this.wind.x - d[o + L.vx]) * k; d[o + L.vz] += (this.wind.y - d[o + L.vz]) * k;
+          d[o + L.vy] = Math.max(-1.1, d[o + L.vy] - 6 * dt); const sw = Math.sin(d[o + L.age] * 3.1 + d[o + L.ph]) * 0.6;
+          d[o + L.px] += (d[o + L.vx] + sw) * dt; d[o + L.py] += d[o + L.vy] * dt; d[o + L.pz] += (d[o + L.vz] + sw * 0.4) * dt;
+          d[o + L.yaw] += d[o + L.spin] * dt; d[o + L.spin] *= Math.exp(-dt * 0.8); d[o + L.flip] += d[o + L.spin] * dt * 0.6;
+          if (d[o + L.py] <= 0.012) { d[o + L.py] = 0.012; d[o + L.air] = 0; d[o + L.flip] = 0; d[o + L.age] = 0; if (this.where && !this.where(d[o + L.px], d[o + L.pz])) d[o + L.age] = d[o + L.life] + 1; }
+        } else if (d[o + L.age] > d[o + L.life]) { // an old leaf on the ground goes: swap the last one in
+          const last = --this.live; if (i !== last) { d.copyWithin(o, last * N, last * N + N); this.changed[i] = 1; const c = new THREE.Color(); this.mesh.getColorAt(last, c); instanceColor(this.mesh, i, c); if (!OPT.dirtyUploads) this.mesh.instanceColor!.needsUpdate = true; i--; } continue;
+        }
+        // out of the stage: gone
+        if (d[o + L.px] < PLAY.x0 - 14 || d[o + L.px] > PLAY.x1 + 14 || d[o + L.pz] < PLAY.z0 - 14 || d[o + L.pz] > PLAY.z1 + 8) d[o + L.age] = d[o + L.life] + 1, d[o + L.air] = 0;
+        // flat on the ground; in the air it turns about the vertical and flips over whole (a half turn, not a slant)
+        if (OPT.dirtyUploads && !moved) continue;
+        this.changed[i] = 0;
+        const flip = d[o + L.air] ? (Math.floor(d[o + L.flip] / 1.5708) & 1) * Math.PI : 0;
+        this.e.set(flip, d[o + L.yaw], 0); this.q.setFromEuler(this.e); const s = d[o + L.s];
+        this.m4.compose(this.pos.set(d[o + L.px], d[o + L.py], d[o + L.pz]), this.q, this.scale.set(s, 1, s)); instanceMatrix(this.mesh, i, this.m4);
       }
-      // out of the stage: gone
-      if (d[o + L.px] < PLAY.x0 - 14 || d[o + L.px] > PLAY.x1 + 14 || d[o + L.pz] < PLAY.z0 - 14 || d[o + L.pz] > PLAY.z1 + 8) d[o + L.age] = d[o + L.life] + 1, d[o + L.air] = 0;
-      // flat on the ground; in the air it turns about the vertical and flips over whole (a half turn, not a slant)
-      if (OPT.dirtyUploads && !moved) continue;
-      this.changed[i] = 0;
-      const flip = d[o + L.air] ? (Math.floor(d[o + L.flip] / 1.5708) & 1) * Math.PI : 0;
-      this.e.set(flip, d[o + L.yaw], 0); this.q.setFromEuler(this.e); const s = d[o + L.s];
-      this.m4.compose(this.pos.set(d[o + L.px], d[o + L.py], d[o + L.pz]), this.q, this.scale.set(s, 1, s)); instanceMatrix(this.mesh, i, this.m4);
+      this.mesh.count = this.live; finishInstances(this.mesh);
     }
-    this.mesh.count = this.live; finishInstances(this.mesh);
+    // Always update golden guiding-wind motes even when falling leaves are disabled (winter / Wulin / Cui)
     const md = this.md;
     for (let i = 0; i < this.mLive; i++) {
       const o = i * 8; md[o + 5] += dt; if (md[o + 5] > md[o + 6]) { const last = --this.mLive; if (i !== last) { md.copyWithin(o, last * 8, last * 8 + 8); i--; } continue; }

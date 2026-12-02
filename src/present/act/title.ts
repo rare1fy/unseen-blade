@@ -21,8 +21,8 @@ import { assemble, mirrorLayout, stageLayout } from '../asm/assemble';
 import { REGISTRY, LOCALES } from '../asm/registry';
 import { withExits, type ExitId } from '../asm/exits';
 import { arenaPlan } from '../asm/arena';
-import type { Spec } from '../asm/types';
-import { HC, frame, up, column, bracket, hanRoof, beamDown, columnDown, tileHeap, fireBowl, shell } from '../asm/hanmo/hj_temple_kit';
+import type { Group, Locale, Spec } from '../asm/types';
+import { HC, frame, up, column, bracket, hanRoof, beamDown, columnDown, tileHeap, fireBowl, shell, orient } from '../asm/hanmo/hj_temple_kit';
 import { disc } from '../asm/hanmo/hj_village_kit';
 import { HS, snowPine } from '../asm/hanshan/hs_kit';
 import { SNOW, SNOW_D } from '../asm/season';
@@ -133,8 +133,8 @@ function burnHanshanCompound(c: Ctx) {
   B(-12, 8, -33, 12, 8, -29, HC.ember, 1); B(-6, 8, -28, 6, 8, -26, HC.ember, 1);
   B(52, 8, -8, 66, 8, -2, HC.ember, 1);
   // Replace Yellow Turban yellow banners, yellow altar cloth & 甲子 chalk on main hall with scorched Han forge manor timber & embers
-  B(-29, 38, -33, -19, 58, -33, null); B(19, 38, -33, 29, 58, -33, null); B(-12, 42, -33, 12, 61, -33, null);
-  B(22, 12, -34, 52, 36, -34, HC.earth); for (let y = 13; y < 36; y += 6) B(22, y, -34, 52, y, -34, HC.earthD);
+  B(-29, 12, -33, -19, 60, -33, null); B(19, 10, -33, 29, 60, -33, null); B(-12, 42, -33, 12, 61, -33, null);
+  B(22, 12, -34, 50, 36, -34, HC.earth); for (let y = 13; y < 36; y += 6) B(22, y, -34, 50, y, -34, HC.earthD);
   B(-16, 13, -26, 16, 13, -8, HC.stoneD); B(-16, 8, -5, 16, 13, -5, HC.stoneD);
   B(-10, 14, -22, 10, 14, -12, HC.char); B(-6, 14, -19, 6, 14, -15, HC.ember, 1);
   // Clear static blocky voxel fireBed cones inside the Main Hall bronze ding & front fire bowls (live shader flames roar above!)
@@ -167,8 +167,8 @@ function burnHanshanCompound(c: Ctx) {
     F(25, 24, -34, 58, 28, -30, HC.char);
     fWall(-66, -30, -62, 26, 44);
     fWall(62, -30, 66, 12, 24); F(62, 21, -24, 66, 24, 12, HC.char);
-    // Front red Han pillars: south two standing with brackets & beam; north two snapped & charred by fire!
-    for (const x of [-58, -20]) { column(UF, x, 24, 38); bracket(UF, x, 24, 39); }
+    // Front red Han pillars: south two standing with visible dougong brackets under beam; north two snapped & charred by fire!
+    for (const x of [-58, -20]) { column(UF, x, 24, 30); bracket(UF, x, 24, 31); }
     column(UF, 18, 24, 28, { broken: true, char: true });
     column(UF, 56, 24, 16, { broken: true, char: true });
     F(-64, 42, 21, 16, 44, 27, HC.woodD); F(-64, 43, 27, 16, 43, 27, HC.redD); F(10, 42, 21, 16, 44, 27, HC.char);
@@ -226,8 +226,8 @@ function burnHanshanCompound(c: Ctx) {
     // Glowing breached doorway & burning timber window frames in the standing wall
     E(12, 4, -29, 34, 28, -26, HC.char); E(16, 5, -28, 30, 10, -25, HC.ember, 1); E(19, 11, -28, 27, 15, -26, HC.flame, 1);
     E(42, 16, -29, 54, 28, -27, HC.char); E(44, 18, -28, 52, 24, -27, HC.ember, 1);
-    // Front colonnade: north two pillars intact supporting roof; south two snapped & charred!
-    for (const x of [18, 56]) { column(UE, x, 24, 38); bracket(UE, x, 24, 39); }
+    // Front colonnade: north two pillars intact with visible dougong brackets under beam; south two snapped & charred!
+    for (const x of [18, 56]) { column(UE, x, 24, 30); bracket(UE, x, 24, 31); }
     column(UE, -18, 24, 26, { broken: true, char: true });
     column(UE, -56, 24, 15, { broken: true, char: true });
     E(-14, 42, 21, 64, 44, 27, HC.woodD); E(-14, 43, 27, 64, 43, 27, HC.redD); E(-14, 42, 21, -8, 44, 27, HC.char);
@@ -238,7 +238,8 @@ function burnHanshanCompound(c: Ctx) {
     E(-50, 5, -18, -18, 5, 10, HC.ember, 1);
     tileHeap(UE, -42, 4, 14, 10, 3);
     beamDown(UE, -54, -14, 20, 0, HC.char);
-    columnDown(UE, -8, 28, 34);
+    // Grounded fallen column resting directly on courtyard snow outside the collapsed south plinth edge (zero floating cells!)
+    columnDown(E, -58, -22, 34);
     // Overturned supply crates & split grain sacks on the east veranda steps
     UE(34, 0, 10, 44, 8, 18, HC.wood); UE(34, 4, 10, 44, 4, 18, HC.woodD);
     UE(46, 0, 14, 54, 6, 20, HC.sack); UE(48, 0, 21, 56, 2, 24, HC.grain);
@@ -289,10 +290,10 @@ function burnHanshanCompound(c: Ctx) {
       C(kx + 2, 0, kz, kx + len, 0, kz, HS.edge);
       C(kx - 2, 0, kz - 1, kx, 0, kz + 2, HC.woodD);
     }
-    // Outer winter pines framing the expanded high-crane silhouette so the burning manor sits nestled in snowy mountains
+    // Outer winter pines placed outward clear of the 2x axis wing slots so trunks & crowns never clash with manor walls/pavilions
     for (const [px, pz, h, sd] of [
-      [-13.8, -11.5, 68, 1], [-14.2, -3.5, 62, 2], [-13.4, 3.2, 58, 3],
-      [14.2, -11.2, 66, 4], [14.6, -2.8, 60, 5], [13.8, 3.5, 56, 6],
+      [-18.0, -9.4, 68, 1], [-18.6, -1.6, 62, 2], [-17.8, 5.2, 58, 3],
+      [18.2, -9.2, 66, 4], [18.8, -1.4, 60, 5], [18.0, 5.4, 56, 6],
     ] as const) {
       snowPine(w, M(px), 0, M(pz), h, sd);
     }
@@ -304,8 +305,8 @@ function burnHanshanCompound(c: Ctx) {
     [8.6, -6.2, 3.2], [7.4, -3.2, 2.2], [4.85, -9.1, 2.0],
     [-2.8, -11.4, 1.4], [3.5, -11.0, 1.5],
   ];
-  capSnow(w, -16.5, -14.5, -5.5, 5.5, 2, 72, melt);
-  capSnow(w, 5.5, -14.5, 16.5, 5.5, 2, 72, melt);
+  capSnow(w, -21.0, -14.5, -5.5, 7.5, 2, 72, melt);
+  capSnow(w, 5.5, -14.5, 21.0, 7.5, 2, 72, melt);
 }
 
 export const TITLES: TitleDef[] = [
@@ -1148,20 +1149,116 @@ export interface TitleHost {
   settings(): void;
   resumeNote?(): string;
 }
+// ------------------------------------------------------------------ 177 AD Hanshan Manor wing/garden architecture (strips Yellow Turban rebel props from Title & Opening CG)
+const REBEL_GROUP_IDS = new Set([
+  'hj_wall', 'hj_banners', 'hj_camp', 'hj_streamers', 'hj_altar', 'hj_drum',
+  'hj_que', 'hj_steles', 'hj_colonnade', 'hj_sidehall', 'hj_cypress', 'hj_peach',
+]);
+const MANOR_GROUPS: Group[] = [
+  {
+    id: 'hs_manor_wall', name: '寒山院墙', tags: ['wall', 'manor'], foot: { w: 4.8, d: 1.6 }, h: 2.8, kinds: ['wing', 'back', 'corner'], size: 'L', weight: 1.6,
+    build(c, p) {
+      const B = frame(c.w, p.x, p.z, orient(p));
+      B(-32, -1, -5, 32, 2, 5, HC.stoneD);
+      B(-32, 3, -4, 32, 11, 4, HS.brick);
+      for (const y of [6, 9]) B(-32, y, -4, 32, y, 4, HS.brickJ);
+      B(-32, 11, -4, 32, 11, 4, HS.brickL);
+      B(-32, 12, -4, 32, 30, 4, HC.earth);
+      for (const y of [17, 23, 29]) B(-32, y, -4, 32, y, 4, HC.earthD);
+      for (const px of [-30, 0, 30]) B(px - 3, -1, -6, px + 3, 31, 6, HC.stoneD);
+      B(-34, 31, -7, 34, 32, 7, HC.tile);
+      B(-33, 33, -4, 33, 34, 4, HC.tileD);
+      B(-33, 35, -1, 33, 35, 1, HC.tileL);
+      B(-32, 36, -1, 32, 36, 1, SNOW);
+    },
+  },
+  {
+    id: 'hs_pavilion', name: '寒山雪亭', tags: ['building', 'manor'], foot: { w: 4.0, d: 3.6 }, h: 4.2, kinds: ['wing', 'back', 'corner'], size: 'L', weight: 1.4,
+    build(c, p) {
+      const B = frame(c.w, p.x, p.z, orient(p)), U = up(B, 4);
+      shell(B, -26, -1, -22, 26, 3, 22, HC.stone, HC.slab);
+      for (let x = -22; x <= 22; x += 11) B(x, 3, -20, x, 3, 20, HC.joint);
+      B(-10, -1, 23, 10, 1, 27, HC.stone);
+      for (const sx of [-20, 20]) for (const sz of [-16, 16]) {
+        column(U, sx, sz, 26);
+        bracket(U, sx, sz, 27);
+      }
+      // Low carved wooden garden railing on back & flanks
+      B(-18, 4, -17, 18, 5, -15, HC.woodD); B(-18, 10, -17, 18, 11, -15, HC.redD);
+      for (let x = -14; x <= 14; x += 7) B(x, 6, -16, x + 1, 9, -16, HC.wood);
+      for (const sx of [-20, 20]) {
+        B(sx - 1, 4, -14, sx + 1, 5, 14, HC.woodD); B(sx - 1, 10, -14, sx + 1, 11, 14, HC.redD);
+        for (let z = -10; z <= 10; z += 7) B(sx, 6, z, sx, 9, z + 1, HC.wood);
+      }
+      // Ring eave beams resting cleanly atop brackets (y = 37) and supporting roof (y = 41)
+      B(-24, 38, -19, 24, 40, -13, HC.woodD); B(-24, 38, 13, 24, 40, 19, HC.woodD);
+      B(-23, 38, -18, -17, 40, 18, HC.woodD); B(17, 38, -18, 23, 40, 18, HC.woodD);
+      hanRoof(B, -30, 30, -26, 26, 41, [[0, 3], [6, 3], [6, 3]], 1);
+    },
+  },
+  {
+    id: 'hs_pine_yard', name: '雪松石坛', tags: ['tree', 'manor'], foot: { w: 2.8, d: 2.6 }, h: 4.4, kinds: ['wing', 'back', 'corner'], size: 'M', weight: 1.5,
+    build(c, p) {
+      const B = frame(c.w, p.x, p.z, orient(p));
+      B(-14, -1, -12, 14, 3, 12, HC.stoneD);
+      B(-14, 4, -12, 14, 4, 12, HC.stoneL);
+      B(-11, 4, -9, 11, 4, 9, SNOW);
+      snowPine(c.w, M(p.x), 3, M(p.z), 52 + Math.floor(p.rnd(1) * 10), p.seed + 7);
+      // Low stone garden bench facing inward
+      B(-10, -1, 15, -7, 3, 18, HC.stoneD); B(7, -1, 15, 10, 3, 18, HC.stoneD);
+      B(-12, 4, 14, 12, 5, 19, HC.stone); B(-11, 6, 15, 11, 6, 18, SNOW);
+    },
+  },
+  {
+    id: 'hs_stone_lantern', name: '庭院石灯', tags: ['stone', 'low', 'manor'], foot: { w: 1.6, d: 1.4 }, h: 1.4, kinds: ['wing', 'back', 'corner'], size: 'S', weight: 1.4,
+    build(c, p) {
+      const B = frame(c.w, p.x, p.z, orient(p));
+      B(-4, -1, -4, 4, 1, 4, HC.stoneD);
+      B(-2, 2, -2, 2, 10, 2, HC.stone);
+      B(-4, 11, -4, 4, 12, 4, HC.stoneL);
+      for (const sx of [-3, 3]) for (const sz of [-3, 3]) B(sx, 13, sz, sx, 16, sz, HC.stoneD);
+      B(-1, 13, -1, 1, 15, 1, HC.ember, 1);
+      B(-5, 17, -5, 5, 18, 5, HC.stoneD);
+      B(-3, 19, -3, 3, 19, 3, HC.stone);
+      B(-1, 20, -1, 1, 20, 1, SNOW);
+    },
+  },
+];
+
+function hanshanTitleRegistry() {
+  const base = REGISTRY.locales.hj_temple;
+  const manorLocale: Locale = {
+    ...base,
+    groups: [...MANOR_GROUPS, ...base.groups.filter(g => !REBEL_GROUP_IDS.has(g.id))],
+    dress(c, f) {
+      const origAdd = c.cards.add.bind(c.cards);
+      const filteredCards = Object.create(c.cards) as typeof c.cards;
+      filteredCards.add = (kind: string, x: number, z: number, o?: Parameters<typeof origAdd>[3]) => {
+        if (kind === 'hjfu') return;
+        origAdd(kind, x, z, o);
+      };
+      base.dress?.({ ...c, cards: filteredCards }, f);
+    },
+  };
+  return { ...REGISTRY, locales: { ...REGISTRY.locales, hj_temple: manorLocale } };
+}
+
 let running: Title | null = null;
 export function titleDefinition(_index = 1): SceneDef {
   const d = TITLES[0];
   setStage(true);
+  const reg = hanshanTitleRegistry();
   const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [] };
   if (d.walls) {
-    const lb = REGISTRY.layouts[spec.layout] ?? Object.values(LOCALES).flatMap(l => l.extraLayouts ?? []).find(l => l.id === spec.layout)!;
+    const lb = reg.layouts[spec.layout] ?? Object.values(LOCALES).flatMap(l => l.extraLayouts ?? []).find(l => l.id === spec.layout)!;
     const layout = withExits(spec.mirror ? mirrorLayout(stageLayout(lb)) : stageLayout(lb), spec.exits ?? []);
     const plan = arenaPlan(layout, (spec.exits ?? []) as ExitId[], spec.seed, spec.locale, 'calm');
     plan.props = []; if (!d.cover) plan.covers = [];
     plan.openFront = true;
+    plan.banners = false;
     spec.arena = plan;
   }
-  const { def } = assemble(spec, REGISTRY);
+  const { def } = assemble(spec, reg);
   return {
     ...def,
     pack: `title-${d.id}`,

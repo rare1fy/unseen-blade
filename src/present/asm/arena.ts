@@ -42,7 +42,9 @@ export interface ArenaPlan { style: WallStyle; gates: Gate[]; covers: Cover[]; p
    *  act-19 rectangle (the title screens) */
   shape?: ShapePlan;
   /** act-189: leave the camera-side (+z) wall open (used only by low eye-level title screens) */
-  openFront?: boolean }
+  openFront?: boolean;
+  /** whether Yellow Turban gate banners may hang on warm earth/wattle gates (false for non-HJ regions like nr1) */
+  banners?: boolean }
 
 export const WALL = { gap: 0.1, thick: 0.49, h: 1.19 };
 /** act-189: chest-high physical south (camera-side) perimeter wall height (1.19 m = 17 cells) — clearly blocks the player while keeping torso/head/telegraphs legible */
@@ -187,14 +189,14 @@ export function arenaPlan(layout: Layout, exits: ExitId[], seed: number, locale:
   // wall-aligned racks, banners, lamps, and flank fences (keeping the middle combat space & roads clean)
   const nRacks = look?.racks ?? 2;
   for (let i = 0; i < nRacks; i++) { const a = takeAnchor(4.5); if (a) putWall(a, 'rack', 0, a.along === 'z' ? 1 : 0); }
-  const wantBanners = look?.banners != null || (ARENA_STYLES[style]?.banners ?? true);
+  const wantBanners = look?.banners != null ? look.banners > 0 : (ARENA_STYLES[style]?.banners ?? true);
   const nBan = wantBanners ? (look?.banners ?? (kind === 'calm' ? 1 : 3)) : 0;
   for (let i = 0; i < nBan; i++) { const a = takeAnchor(4.8); if (a) putWall(a, 'banner', 0); }
   const nLamp = (look?.lamps ?? 2) + (wantBanners ? 0 : (kind === 'calm' ? 1 : 2));
   for (let i = 0; i < nLamp; i++) { const a = takeAnchor(5.2); if (a) putWall(a, 'lamp', 0); }
   const nFence = look?.fences ?? (kind === 'calm' ? 1 : 2);
   for (let i = 0; i < nFence; i++) { const a = takeAnchor(4.8); if (a) putWall(a, 'fence', 0, a.along === 'z' ? 1 : 0); }
-  return { style, gates, covers, props, wall: { ...WALL, ...(shape ? { gap: 0 } : {}) }, ...(shape ? { shape } : {}) };
+  return { style, gates, covers, props, wall: { ...WALL, ...(shape ? { gap: 0 } : {}) }, banners: wantBanners, ...(shape ? { shape } : {}) };
 }
 
 /** 11-18 定死的屋子 (asm/roomMaps.ts): the plan of a drawn room — every gate, cover piece and breakable where the map puts it (the
@@ -266,7 +268,7 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
   };
   const nRacks = look?.racks ?? 2;
   for (let i = 0; i < nRacks; i++) { const a = takeAnchor(4.6); if (a) putWall(a, 'rack', 0, a.along === 'z' ? 1 : 0); }
-  const wantBanners = look?.banners != null || (ARENA_STYLES[style]?.banners ?? true);
+  const wantBanners = look?.banners != null ? look.banners > 0 : (ARENA_STYLES[style]?.banners ?? true);
   const nBan = wantBanners ? (look?.banners ?? 3) : 0;
   for (let i = 0; i < nBan; i++) { const a = takeAnchor(4.8); if (a) putWall(a, 'banner', 0); }
   const nLamp = (look?.lamps ?? 2) + (wantBanners ? 0 : 2);
@@ -282,7 +284,7 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
       putWall(a, side, -1.06);
     }
   }
-  return { style, gates, covers, props, wall: { ...WALL, gap: 0 }, shape };
+  return { style, gates, covers, props, wall: { ...WALL, gap: 0 }, banners: wantBanners, shape };
 }
 
 // ================================================================== voxels: walls, gates, cover
@@ -329,7 +331,7 @@ export function buildArena(c: Ctx, plan: ArenaPlan, seed: number) {
     run('x', xl0, xr1, zf0, zf1, [[g0, g1]], 100, Hfront);
     southGateFrame(box, plan.style, gx, zf0, zf1, gw);
   }
-  for (const g of plan.gates) gateFrame(box, plan.style, g, T, G);
+  for (const g of plan.gates) gateFrame(box, plan.style, g, T, G, plan.banners !== false);
   void r;   // act-20: the cover pieces are breakable now — built by act/breakables.ts from coverVox()
 }
 
@@ -504,7 +506,7 @@ export function wallPiece(box: B, st: WallStyle, along: 'x' | 'z', a0: number, a
 }
 
 /** the gate: stone plinths, square posts, a lintel and a small two-tier eave; a closed one gets two board doors */
-export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number) {
+export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number, banners = true) {
   const along = g.along, half = Math.round(M(g.w) / 2), cA = along === 'x' ? M(g.x) : M(g.z);
   // across the wall: the wall's own band
   const b0 = along === 'x' ? M(PLAY.z0) - Gp - T : (g.out[0] < 0 ? M(PLAY.x0) - Gp - T : M(PLAY.x1) + Gp), b1 = b0 + T - 1;
@@ -555,7 +557,7 @@ export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number)
     for (const s of [-1, 1]) bx(cA + s * 6 - 1, PH - 1, m0, cA + s * 6 + 1, PH + 1, m1, postD);
   }
   // torn Yellow Turban banner draped from the high crossbeam (matching 04-combat-ui.png gatehouse, high above walking headroom)
-  if (warmGate && g.open) {
+  if (warmGate && g.open && banners) {
     const qf = m1;
     bx(cA - 4, PH - 11, qf, cA + 4, PH - 3, qf, 0xd4ac30);
     bx(cA - 4, PH - 4, qf, cA + 4, PH - 3, qf, 0xa4821e);

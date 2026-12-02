@@ -5,7 +5,7 @@
 // 头目阎虎在场地后部正中（z ≈ −9.2）出场，正好站在高炉炉口前；高炉从镜头里看是全场最高最亮的东西。
 import { burntInfill } from './ly_infill';
 import type { Ctx, Mood } from '../../scenes/stage';
-import { M, SX, SZ } from '../../scenes/props';
+import { M, AREA, SX, SZ } from '../../scenes/props';
 import type { Landmark, Layout, Locale, Place } from '../types';
 import { LY, frame, up, wp, fireLight, smoke, blastFurnace, copperMan, qianfan, coinHeap, ingots, camel, camelDown, heap, palaceWall, charPost, rubble, charTree, cashStrings, fireBasin } from './ly_kit';
 import { commonGroups, commonFiller, lyFloor, lyDress, lyFlankRuins } from './ly_common';
@@ -99,14 +99,22 @@ function floor(c: Ctx, f: { layout: Layout }) {
 // ------------------------------------------------------------------ the far ring: the palace's outer wall, its gate tower gutted, dead trees, smoke
 function far(c: Ctx, f: { layout: Layout; p: Place }) {
   const w = c.w, r = f.p.rnd, B = frame(w, 0, 0, 0);
-  const Z0 = M(SZ(-19.2)), X0 = M(SX(-17)), X1 = M(SX(17));
-  palaceWall(B, X0, X1, Z0, Z0 + 8, 54, { drops: [[M(SX(-12)), M(SX(-10)), 24], [M(SX(9)), M(SX(11.4)), 30]], seed: f.p.seed });
-  // two gutted gate towers on the wall either side, far back
-  for (const s of [-1, 1]) {
-    const cx = M(SX(s * 8.5)), U = up(B, 55);
+  const Z0 = M(SZ(-19.2)), X0 = Math.min(M(SX(-17)), M(AREA.x0 - 8)), X1 = Math.max(M(SX(17)), M(AREA.x1 + 8));
+  const dropL0 = M(SX(-12)), dropL1 = M(SX(-10));
+  const dropR0 = M(SX(9)), dropR1 = M(SX(11.4));
+  palaceWall(B, X0, X1, Z0, Z0 + 8, 54, { drops: [[dropL0, dropL1, 24], [dropR0, dropR1, 30]], seed: f.p.seed });
+  // two gutted gate towers standing strictly on intact y = 54 wall stretches (clear of both wall breaches)
+  for (const s of [-1, 1] as const) {
+    const cx = s < 0
+      ? Math.max(dropL1 + 34, M(SX(-6.5)))
+      : Math.min(dropR0 - 34, M(SX(6.2)));
+    const U = up(B, 55);
     U(cx - 30, 0, Z0 - 2, cx + 30, 4, Z0 + 10, LY.brickD);
     for (const a of [-26, -8, 8, 26]) charPost(U, cx + a, Z0 + 4, a === 26 * s ? 18 : 38, { broken: a === 26 * s, charAt: 6 });
-    U(cx - 28, 39, Z0 + 2, cx + 6 * s, 40, Z0 + 6, LY.char);
+    // top lintel beam spans all three intact standing posts (stops clear of the snapped outer post 26 * s)
+    const bx0 = s > 0 ? cx - 28 : cx - 10;
+    const bx1 = s > 0 ? cx + 10 : cx + 28;
+    U(bx0, 39, Z0 + 2, bx1, 40, Z0 + 6, LY.char);
   }
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) charTree(c, s * (SX(16.4) + (i % 2) * 1.2), SZ(-13 + i * 5), 5.4 + r(70 + i + (s > 0 ? 9 : 0)) * 2, 500 + i + (s > 0 ? 20 : 0), 0.3);
   smoke(c, [SX(-12), 3.6, SZ(-21)], { rate: 1.2, col: 0x4a4644 }); smoke(c, [SX(12 + r(2) * 2), 3.6, SZ(-21.5)], { rate: 1.0, col: 0x55504b });

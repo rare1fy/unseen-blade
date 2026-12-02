@@ -9,11 +9,12 @@
 //   los      挡住战斗机位看任何一个站位的视线（站位胸口高度那条射线穿过 1.2 m 以上的实心格）
 //   bounds   超出舞台范围
 import { CELL } from '../bestiary/kit';
+import { VOX_STRIDE, VOX_STRIDE2, voxKey, voxX, voxY, voxZ, voxCol } from '../look/worldGrid';
 import { PLAY, SX, SZ } from '../scenes/props';
 import type { Issue, Rect } from './types';
 
-const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
-const unkey = (k: number): [number, number, number] => [Math.floor(k / (1024 * 1024)) - 512, (Math.floor(k / 1024) % 1024) - 512, (k % 1024) - 512];
+const key = voxKey;
+const unkey = (k: number): [number, number, number] => [voxX(k), voxY(k), voxZ(k)];
 
 /** cells → metres (centre of the cell) */
 const m = (X: number) => (X + 0.5) * CELL;
@@ -35,12 +36,13 @@ const BODY_Y = 8;
 
 export interface Occ { cells: Set<number>; /** column keys (x, z) of body-band cells */ body: Set<number> }
 export const newOcc = (): Occ => ({ cells: new Set(), body: new Set() });
-const col = (X: number, Z: number) => (X + 512) * 1024 + (Z + 512);
+const col = voxCol;
 
 /** check the cells a group just built (keys of a temporary VoxWorld) against the scene so far. foot = declared footprint (m), mirrored
  *  and centred at the anchor. Returns the problems (empty = OK). */
 export function checkCells(cells: Iterable<number>, o: { anchor: [number, number]; foot: { w: number; d: number }; occ: Occ; walk: Rect[]; stage: Rect; skipLos?: boolean; firstOnly?: boolean }): Issue[] {
   const issues: Issue[] = [], walk = o.walk.map(toC), stage = toC(o.stage), PC = playC();
+  const frontZ = Math.max(6, PLAY.z1);
   let groundN = 0, play = 0, walkN = 0, front = 0, hit = 0, outB = 0;
   let gx0 = 1e9, gx1 = -1e9, gz0 = 1e9, gz1 = -1e9;
   const solid: Array<[number, number, number]> = [];
@@ -51,7 +53,7 @@ export function checkCells(cells: Iterable<number>, o: { anchor: [number, number
     if (Y <= BODY_Y) { gx0 = Math.min(gx0, X); gx1 = Math.max(gx1, X); gz0 = Math.min(gz0, Z); gz1 = Math.max(gz1, Z); }
     if (inC(PC, X, Z)) play++;
     if (Y >= 1 && walk.some(r => inC(r, X, Z))) walkN++;
-    if (m(Z) > 6 && Y * CELL > 0.9) front++;
+    if (m(Z) > frontZ && Y * CELL > 0.9) front++;
     if (Y <= BODY_Y && o.occ.body.has(col(X, Z))) hit++;
     if (!inC(stage, X, Z)) outB++;
     // These counts can only increase. Bounds needs the final denominator, and a group may still touch ground later.
@@ -71,8 +73,9 @@ export function checkCells(cells: Iterable<number>, o: { anchor: [number, number
   if (!o.skipLos && !issues.length) {
     // line of sight: march each eye → stand ray (chest height 1.0 m) and look for a cell of this group above 1.2 m on it
     const set = new Set<number>(); for (const [X, Y, Z] of solid) if (Y * CELL > 1.2) set.add(key(X, Y, Z));
+    const eyeZ = Math.max(EYE[2], PLAY.z1 + Math.max(5.0, EYE[2] - 6));
     if (set.size) for (const [sx0, sz0] of STANDS) { const sx = SX(sx0), sz = SZ(sz0);
-      const ax = EYE[0], ay = EYE[1], az = EYE[2], bx = sx, by = 1.0, bz = sz, L = Math.hypot(bx - ax, by - ay, bz - az), n = Math.ceil(L / (CELL * 0.5));
+      const ax = EYE[0], ay = EYE[1], az = eyeZ, bx = sx, by = 1.0, bz = sz, L = Math.hypot(bx - ax, by - ay, bz - az), n = Math.ceil(L / (CELL * 0.5));
       for (let i = 1; i < n - 2; i++) { const t = i / n, X = Math.floor((ax + (bx - ax) * t) / CELL), Y = Math.floor((ay + (by - ay) * t) / CELL), Z = Math.floor((az + (bz - az) * t) / CELL); if (set.has(key(X, Y, Z))) { issues.push({ kind: 'los', detail: `blocks the view of (${sx}, ${sz})` }); break; } }
       if (issues.length) break;
     }
@@ -87,8 +90,8 @@ export function commit(occ: Occ, cells: Iterable<number>, recordCells = true) {
 export function floatingCells(cells: Pick<Map<number, unknown>, 'has'> & { keys(): Iterable<number> }, maxReport = 8) {
   // flood from every ground-touching cell (y ≤ 0) through 6-neighbours; whatever is left unvisited floats
   const seen = new Set<number>(), stack: number[] = [];
-  for (const k of cells.keys()) { const y = (Math.floor(k / 1024) % 1024) - 512; if (y <= 0) { seen.add(k); stack.push(k); } }
-  const D = [1024 * 1024, -1024 * 1024, 1024, -1024, 1, -1];
+  for (const k of cells.keys()) { if (voxY(k) <= 0) { seen.add(k); stack.push(k); } }
+  const D = [VOX_STRIDE2, -VOX_STRIDE2, VOX_STRIDE, -VOX_STRIDE, 1, -1];
   while (stack.length) { const k = stack.pop()!; for (const d of D) { const n = k + d; if (!seen.has(n) && cells.has(n)) { seen.add(n); stack.push(n); } } }
   const left: number[] = []; for (const k of cells.keys()) if (!seen.has(k)) left.push(k);
   return { count: left.length, sample: left.slice(0, maxReport).map(unkey).map(([x, y, z]) => [+m(x).toFixed(1), +(y * CELL).toFixed(1), +m(z).toFixed(1)]) };

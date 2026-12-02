@@ -121,22 +121,19 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
     }
   }
   // (the gates sit on the walls' line: a shaped room's walls stand right on the floor's edge, no gap)
-  for (const q of plan.gates) gateFrame(box, plan.style, q, T, 0);
-  // The two sides of the near collapse and its sluice form one opening in the underlying earth plane.
+  for (const q of plan.gates) gateFrame(box, plan.style, q, T, 0, plan.banners !== false);
   const flood = sp.fixed?.id === 'fallen_hall' ? sp.pits.find(p => p.kind === 'flood') : undefined;
-  const opening = flood && sp.pits.filter(p => p.x0 === flood.x0 && p.x1 === flood.x1 && p.z1 >= flood.z0 && p.z0 <= flood.z1);
-  if (opening && flood) c.earthHole?.(flood.x0, Math.min(...opening.map(p => p.z0)), flood.x1, Math.max(...opening.map(p => p.z1)));
   for (const p of sp.pits) {
-    if (!opening?.includes(p)) c.earthHole?.(p.x0, p.z0, p.x1, p.z1);
+    c.earthHole?.(p.x0, p.z0, p.x1, p.z1);
     if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
     else pit(c, box, p, p.kind, sp.box);
   }
   for (const q of sp.bridges) {
-    const k = sp.pits.find(p => p.x0 <= q.x0 && p.x1 >= q.x1 && p.z0 <= q.z0 && p.z1 >= q.z1)?.kind;
-    bridge(box, q, k === 'molten' || k === 'ditch' || k === 'poison' ? k : 'water', plan.style);
+    const k = sp.pits.find(p => p.x0 < q.x1 && p.x1 > q.x0 && p.z0 < q.z1 && p.z1 > q.z0)?.kind;
+    bridge(box, q, k === 'molten' || k === 'ditch' || k === 'poison' ? k : 'water', plan.style, g);
   }
   for (const q of sp.stones ?? []) {
-    const k = sp.pits.find(p => p.x0 <= q.x0 + 0.1 && p.x1 >= q.x1 - 0.1 && p.z0 <= q.z0 + 0.1 && p.z1 >= q.z1 - 0.1)?.kind;
+    const k = sp.pits.find(p => p.x0 < q.x1 && p.x1 > q.x0 && p.z0 < q.z1 && p.z1 > q.z0)?.kind;
     steppingStone(box, q, k === 'molten' || k === 'ditch' || k === 'poison' ? k : 'water', plan.style);
   }
   // Build high platforms before low platforms so lower decks cleanly abut higher masonry, then broad stairs last
@@ -231,47 +228,83 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect) {
   }
 }
 
-/** a bridge across a pit: a plank deck on two beams (a rail each side, posts at the ends) for the water; a stone slab bridge with a kerb
- *  for a gully; the planks run across the way */
-function bridge(box: B, q: Rect, kind: 'water' | 'ditch' | 'molten' | 'poison', st: WallStyle) {
-  const X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0) - 1, Z1 = M(q.z1);
-  const alongZ = q.z1 - q.z0 >= q.x1 - q.x0;
+/** a bridge across a pit: planks/slabs and rails run along the crossing axis (determined from adjacent walkable banks),
+ *  with piles/piers grounded cleanly into the pit bed so nothing floats. */
+function bridge(box: B, q: Rect, kind: 'water' | 'ditch' | 'molten' | 'poison', st: WallStyle, g: FloorGrid) {
+  const midX = (q.x0 + q.x1) * 0.5, midZ = (q.z0 + q.z1) * 0.5;
+  const nsScore = (g.at(midX, q.z0 - 0.35) === FLOOR ? 1 : 0) + (g.at(midX, q.z1 + 0.35) === FLOOR ? 1 : 0);
+  const ewScore = (g.at(q.x0 - 0.35, midZ) === FLOOR ? 1 : 0) + (g.at(q.x1 + 0.35, midZ) === FLOOR ? 1 : 0);
+  const alongZ = nsScore !== ewScore ? nsScore > ewScore : (q.z1 - q.z0 >= q.x1 - q.x0);
+  const X0 = M(q.x0) - (alongZ ? 0 : 1), X1 = M(q.x1) - 1 + (alongZ ? 0 : 1);
+  const Z0 = M(q.z0) - (alongZ ? 1 : 0), Z1 = M(q.z1) - 1 + (alongZ ? 1 : 0);
+
   if (kind === 'poison') {
-    // Elevated dark bamboo & moss-timber catwalk spanning toxic emerald mire
+    // Elevated dark bamboo & moss-timber catwalk spanning toxic emerald mire (stilts grounded to y = -13)
     box(X0, -2, Z0, X1, -1, Z1, 0x2c3424);
     box(X0, 0, Z0, X1, 0, Z1, 0x5c6648);
-    if (alongZ) for (let x = X0 + 3; x < X1 - 1; x += 4) box(x, 0, Z0, x, 0, Z1, 0x3f4832);
-    else for (let z = Z0 + 3; z < Z1 - 1; z += 4) box(X0, 0, z, X1, 0, z, 0x3f4832);
-    for (const x of alongZ ? [X0, X1] : []) { box(x, 1, Z0, x, 1, Z1, 0x727e58); for (const z of [Z0, Z1]) box(x, 0, z, x, 7, z, 0x2c3424); }
+    if (alongZ) {
+      for (let x = X0 + 3; x < X1 - 1; x += 4) box(x, 0, Z0, x, 0, Z1, 0x3f4832);
+      for (const x of [X0, X1]) { box(x, 1, Z0, x, 1, Z1, 0x727e58); for (const z of [Z0, Z1]) box(x, 0, z, x, 7, z, 0x2c3424); }
+      for (const z of [Math.round(Z0 + (Z1 - Z0) / 3), Math.round(Z0 + (Z1 - Z0) * 2 / 3)]) for (const x of [X0 + 1, X1 - 1]) box(x, -13, z, x, -3, z, 0x242c1e);
+    } else {
+      for (let z = Z0 + 3; z < Z1 - 1; z += 4) box(X0, 0, z, X1, 0, z, 0x3f4832);
+      for (const z of [Z0, Z1]) { box(X0, 1, z, X1, 1, z, 0x727e58); for (const x of [X0, X1]) box(x, 0, z, x, 7, z, 0x2c3424); }
+      for (const x of [Math.round(X0 + (X1 - X0) / 3), Math.round(X0 + (X1 - X0) * 2 / 3)]) for (const z of [Z0 + 1, Z1 - 1]) box(x, -13, z, x, -3, z, 0x242c1e);
+    }
   } else if (kind === 'molten') {
-    box(X0, -6, Z0, X1, -2, Z1, 0x944a2c);
+    // Heavy firebrick/stone foundry bridge with piers grounded into the molten pit bed (y = -11)
+    box(X0, -11, Z0, X1, -3, Z1, 0x7a3c24);
     box(X0, -2, Z0, X1, 0, Z1, LY.stoneDD);
-    for (let z = Z0; z <= Z1; z += 30)
-      box(X0 + 2, 0, z, X1 - 2, 0, Math.min(z + 28, Z1), LY.stone);
-    for (const x of [X0, X1 - 1]) {
-      box(x, 1, Z0, x + 1, 3, Z1, LY.slag);
-      for (let z = Z0 + 5; z < Z1 - 2; z += 44) {
-        box(x, 4, z, x + 1, 8, z + 2, LY.iron);
-        box(x, 9, z, x + 1, 9, z + 2, LY.copper);
+    if (alongZ) {
+      for (let z = Z0; z <= Z1; z += 30) box(X0 + 2, 0, z, X1 - 2, 0, Math.min(z + 28, Z1), LY.stone);
+      for (const x of [X0, X1 - 1]) {
+        box(x, 1, Z0, x + 1, 3, Z1, LY.slag);
+        for (let z = Z0 + 5; z < Z1 - 2; z += 44) {
+          box(x, 4, z, x + 1, 8, z + 2, LY.iron);
+          box(x, 9, z, x + 1, 9, z + 2, LY.copper);
+        }
+      }
+    } else {
+      for (let x = X0; x <= X1; x += 30) box(x, 0, Z0 + 2, Math.min(x + 28, X1), 0, Z1 - 2, LY.stone);
+      for (const z of [Z0, Z1 - 1]) {
+        box(X0, 1, z, X1, 3, z + 1, LY.slag);
+        for (let x = X0 + 5; x < X1 - 2; x += 44) {
+          box(x, 4, z, x + 2, 8, z + 1, LY.iron);
+          box(x, 9, z, x + 2, 9, z + 1, LY.copper);
+        }
       }
     }
   } else if (kind === 'water' && st !== 'brick') {
-    box(X0, -2, Z0, X1, -1, Z1, PAL.woodD);
-    box(X0, 0, Z0, X1, 0, Z1, PAL.wood);
+    const wet = st === 'sandbag';
+    const wBody = wet ? 0x5c564a : PAL.wood, wDark = wet ? 0x3e3a32 : PAL.woodD, wLight = wet ? 0x8c949c : PAL.woodL, wPost = wet ? 0x2e2a26 : PAL.post;
+    box(X0, -2, Z0, X1, -1, Z1, wDark);
+    box(X0, 0, Z0, X1, 0, Z1, wBody);
     // (the board seams run along the way: seams across it, seen from the battle camera, read as a stair)
-    if (alongZ) for (let x = X0 + 4; x < X1 - 1; x += 5) box(x, 0, Z0, x, 0, Z1, PAL.woodD);
-    else for (let z = Z0 + 4; z < Z1 - 1; z += 5) box(X0, 0, z, X1, 0, z, PAL.woodD);
-    for (const x of alongZ ? [X0, X1] : []) { box(x, 1, Z0, x, 1, Z1, PAL.woodL); for (const z of [Z0, Z1]) box(x, 0, z, x, 8, z, PAL.post); box(x, 7, Z0, x, 7, Z1, PAL.woodL); }
-    // the piles under it, at a third and two thirds
-    if (alongZ) for (const z of [Math.round(Z0 + (Z1 - Z0) / 3), Math.round(Z0 + (Z1 - Z0) * 2 / 3)]) for (const x of [X0 + 1, X1 - 1]) box(x, -6, z, x, -3, z, PAL.post);
+    if (alongZ) {
+      for (let x = X0 + 4; x < X1 - 1; x += 5) box(x, 0, Z0, x, 0, Z1, wDark);
+      for (const x of [X0, X1]) { box(x, 1, Z0, x, 1, Z1, wLight); for (const z of [Z0, Z1]) box(x, 0, z, x, 8, z, wPost); box(x, 7, Z0, x, 7, Z1, wLight); }
+      for (const z of [Math.round(Z0 + (Z1 - Z0) / 3), Math.round(Z0 + (Z1 - Z0) * 2 / 3)]) for (const x of [X0 + 1, X1 - 1]) box(x, -13, z, x, -3, z, wPost);
+    } else {
+      for (let z = Z0 + 4; z < Z1 - 1; z += 5) box(X0, 0, z, X1, 0, z, wDark);
+      for (const z of [Z0, Z1]) { box(X0, 1, z, X1, 1, z, wLight); for (const x of [X0, X1]) box(x, 0, z, x, 8, z, wPost); box(X0, 7, z, X1, 7, z, wLight); }
+      for (const x of [Math.round(X0 + (X1 - X0) / 3), Math.round(X0 + (X1 - X0) * 2 / 3)]) for (const z of [Z0 + 1, Z1 - 1]) box(x, -13, z, x, -3, z, wPost);
+    }
   } else {
-    // a slab bridge: two long slabs side by side (the joint runs along the way — joints across it read as steps from the camera), a
-    // raised kerb each side with a post at each end, the span's face going down into the gully
+    // a slab bridge: two long slabs side by side, raised kerb + posts along the travel axis, piers grounded to pit floor
+    const bot = kind === 'ditch' ? -20 : -13;
     box(X0, -6, Z0, X1, -1, Z1, PAL.stoneD);
     box(X0, 0, Z0, X1, 0, Z1, PAL.stone);
-    const mid = Math.round((X0 + X1) / 2);
-    if (alongZ) box(mid, 0, Z0, mid, 0, Z1, PAL.stoneD);
-    for (const x of alongZ ? [X0, X1] : []) { box(x, 1, Z0, x, 2, Z1, PAL.stoneL); for (const z of [Z0, Z1]) box(x, 1, z, x, 5, z, PAL.stoneL); }
+    if (alongZ) {
+      const mid = Math.round((X0 + X1) / 2);
+      box(mid, 0, Z0, mid, 0, Z1, PAL.stoneD);
+      for (const x of [X0, X1]) { box(x, 1, Z0, x, 2, Z1, PAL.stoneL); for (const z of [Z0, Z1]) box(x, 1, z, x, 5, z, PAL.stoneL); }
+      for (const z of [Math.round(Z0 + (Z1 - Z0) / 3), Math.round(Z0 + (Z1 - Z0) * 2 / 3)]) box(X0 + 1, bot, z - 1, X1 - 1, -7, z + 1, PAL.stoneW);
+    } else {
+      const mid = Math.round((Z0 + Z1) / 2);
+      box(X0, 0, mid, X1, 0, mid, PAL.stoneD);
+      for (const z of [Z0, Z1]) { box(X0, 1, z, X1, 2, z, PAL.stoneL); for (const x of [X0, X1]) box(x, 1, z, x, 5, z, PAL.stoneL); }
+      for (const x of [Math.round(X0 + (X1 - X0) / 3), Math.round(X0 + (X1 - X0) * 2 / 3)]) box(x - 1, bot, Z0 + 1, x + 1, -7, Z1 - 1, PAL.stoneW);
+    }
   }
 }
 

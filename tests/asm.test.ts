@@ -10,7 +10,9 @@ import { WULIN_LOCALES } from '../src/present/asm/wulin';   // wp/regB: 第四�
 import { CUI_LOCALES } from '../src/present/asm/cui';       // wp/regB: 第五关 · 许都雪
 import { LUOYANG_LOCALES } from '../src/present/asm/luoyang';   // 11-18: 第二关 · 洛阳
 import { XIAPI_LOCALES } from '../src/present/asm/xiapi';       // 11-18: 第三关 · 下邳
-addLocales(NINJA_LOCALES); addLocales(HANMO_LOCALES); addLocales(LUOYANG_LOCALES); addLocales(XIAPI_LOCALES); addLocales(WULIN_LOCALES); addLocales(CUI_LOCALES);
+import { NORTH_LOCALES } from '../src/present/asm/north';       // 北线四关 · 荒驿 / 毒坞 / 军寨 / 函谷
+import { HANSHAN_LOCALES } from '../src/present/asm/hanshan';   // 寒山序章
+addLocales(NINJA_LOCALES); addLocales(HANMO_LOCALES); addLocales(LUOYANG_LOCALES); addLocales(XIAPI_LOCALES); addLocales(WULIN_LOCALES); addLocales(CUI_LOCALES); addLocales(NORTH_LOCALES); addLocales(HANSHAN_LOCALES);
 import { pickSpec, sameness } from '../src/present/asm/pick';
 import { setStage } from '../src/present/scenes/props';
 import { makeShape, SHAPE_K, type PitKind } from '../src/present/asm/roomShape';
@@ -65,8 +67,10 @@ describe('assembled scenes', () => {
     });
   }
   it('a chapter of 10 picks has no near-repeats', () => {
+    const pickable = locales.filter(l => l.id !== 'hs_forge');
+    if (!pickable.length) return;
     const recent: Spec[] = [];
-    for (let i = 0; i < 10; i++) recent.push(pickSpec(77 + i, locales, REGISTRY.layouts, recent));
+    for (let i = 0; i < 10; i++) recent.push(pickSpec(77 + i, pickable, REGISTRY.layouts, recent));
     for (let i = 1; i < recent.length; i++) {
       const a = recent[i], b = recent[i - 1];
       expect(sameness(a, b), `#${i} vs #${i - 1}: ${JSON.stringify(a)} / ${JSON.stringify(b)}`).toBeLessThan(8);

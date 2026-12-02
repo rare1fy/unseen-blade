@@ -69,7 +69,7 @@ export function lampFor(t: TimeId, w: WeatherId) {
 }
 /** cn: a Chinese place (the 黄巾 region) — autumn drops yellow-brown elm / poplar leaves, not red maple (which reads Japanese) */
 export function weatherAmbient(w: WeatherId, s: SeasonId, t: TimeId, cn = false): Ambient[] {
-  const A = { x0: -14, z0: -14, x1: 14, z1: 14 }, out: Ambient[] = [];
+  const A = { x0: -22, z0: -22, x1: 22, z1: 22 }, out: Ambient[] = [];
   if (w === 'rain') out.push({ kind: 'rain', color: t === 'day' || t === 'dawn' ? 0xd8eafc : 0xcce0f8, rate: 120, area: A });
   if (w === 'storm') out.push({ kind: 'storm', color: 0xe2f0ff, rate: 165, area: A }, { kind: 'dust', color: 0x7e8a9c, rate: 4, area: A });
   if (w === 'snow') {
@@ -81,8 +81,8 @@ export function weatherAmbient(w: WeatherId, s: SeasonId, t: TimeId, cn = false)
   if (w === 'embers') out.push({ kind: 'embers', color: 0xff7e30, rate: 9.5, area: A, y: [0.2, 2.2] }, { kind: 'embers', color: 0xffc058, rate: 3.5, area: A, y: [0.4, 2.8] }, { kind: 'dust', color: 0x7a6c66, rate: 4.5, area: A });
   if (w === 'mist') out.push({ kind: 'dust', color: 0xd0d8e4, rate: 5.5, area: A, y: [0.3, 2.6] });
   if (s === 'autumn' && w !== 'rain' && w !== 'storm' && w !== 'snow') out.push(cn ? { kind: 'leaves', color: 0xc89a3a, rate: 1.8, area: A } : { kind: 'leaves', color: 0xd8482a, rate: 2.2, area: A }, { kind: 'leaves', color: cn ? 0x9a7a3a : 0xe8902e, rate: 0.9, area: A });
-  if (t === 'night' && s === 'summer' && w === 'clear') out.push({ kind: 'fireflies', color: 0xc8ff8a, rate: 1.6, area: { x0: -11, z0: -11, x1: 11, z1: -1 } });
-  if ((t === 'dusk' || t === 'sunset' || t === 'night') && w !== 'snow' && w !== 'storm') out.push({ kind: 'fireflies', color: 0xffc070, rate: 0.45, area: { x0: -10, z0: -11, x1: 10, z1: -6 } });   // (no warm motes in a snowstorm / storm)
+  if (t === 'night' && s === 'summer' && w === 'clear') out.push({ kind: 'fireflies', color: 0xc8ff8a, rate: 1.6, area: { x0: -14, z0: -14, x1: 14, z1: -1 } });
+  if ((t === 'dusk' || t === 'sunset' || t === 'night') && s !== 'winter' && w !== 'snow' && w !== 'storm' && w !== 'rain' && w !== 'embers') out.push({ kind: 'fireflies', color: 0xffc070, rate: 0.45, area: { x0: -14, z0: -14, x1: 14, z1: -6 } });
   if (w !== 'rain' && w !== 'storm' && w !== 'snow' && w !== 'mist' && w !== 'embers') out.push({ kind: 'dust', color: 0xe8d8c8, rate: 1.5 });
   return out;
 }

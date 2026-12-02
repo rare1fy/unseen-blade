@@ -3,6 +3,7 @@ import { clampWithDoors, type DoorLane } from '../src/present/act/doorClamp';
 import { Solids, type Solid } from '../src/present/act/solids';
 import { HIDEOUT, hideoutScene, hideoutSolids } from '../src/present/act/hideout';
 import { VoxWorld } from '../src/present/look/voxkit';
+import { voxX, voxY, voxZ } from '../src/present/look/worldGrid';
 import { CELL } from '../src/present/bestiary/kit';
 import { ROOM_MAPS, mapStage, mapShape, drawnExits } from '../src/present/asm/roomMaps';
 import { FloorGrid, FLOOR } from '../src/present/asm/roomShape';
@@ -104,9 +105,9 @@ describe('Airwall elimination & two-way exit corridors', () => {
     const hasSolidVox = new Set<string>();
     const hasFloor = new Set<string>();
     for (const [k] of w.cells) {
-      const X = Math.floor(k / (1024 * 1024)) - 512;
-      const Y = (Math.floor(k / 1024) % 1024) - 512;
-      const Z = (k % 1024) - 512;
+      const X = voxX(k);
+      const Y = voxY(k);
+      const Z = voxZ(k);
       const key = `${X},${Z}`;
       if (Y === -1) hasFloor.add(key);
       if (Y >= 0) hasSolidVox.add(key);

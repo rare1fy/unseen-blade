@@ -1,79 +1,237 @@
-// 11-18 (用户：「木地板、靠墙一排排刀架……梁柱、烛火」): 崔玄在阁里打，架上刀的轮廓靠墙面的暖光照出来。
+// 第五关 · 许都雪 · 藏刀阁（cx_vault · 终局头目崔玄）：纯室内黑漆朱柱环首刀库，彻底移除遮挡镜头的四道横梁与室外梅雪。
+// 朱金御道地毯与北端兵器祭坛地纹直引崔玄，动态适配 PLAY 尺幅、ShapePlan 与南北/东西敞开出口，满壁环首刀架与汉式连枝铜灯映亮刀锋。
 import type { Ctx } from '../../scenes/stage';
 import { M, PLAY } from '../../scenes/props';
+import { CELL } from '../../bestiary/kit';
+import type { ArenaPlan } from '../arena';
 import { moodFor } from '../sky';
-import type { Locale } from '../types';
-import { CX, bladeRack, column, frame, paintFloor, planks, roofK, wp } from './cx_kit';
-import { cuiInfill, cuiEdgeDress } from './cx_infill';
+import type { Layout, Locale, Place } from '../types';
+import { CX, bladeRack, bronzeLamp, column, frame, paintFloor, planks, up, wp } from './cx_kit';
+import { cuiInfill, vaultDress } from './cx_infill';
 
-const TIMBER = 0x543b2e;
-const PANEL = 0x634638;
-const BASEBOARD = 0x362720;
+const TIMBER = 0x4e3528;
+const PANEL = 0x624434;
+const BASEBOARD = 0x2e201a;
 
-function floor(c: Ctx) {
+function floor(c: Ctx, f: { layout: Layout; arena?: ArenaPlan }) {
+  const boss = f.arena?.shape?.fixed?.boss;
+  const bx = boss ? boss[0] : 0;
+  const bz = boss ? boss[1] : PLAY.z0 + Math.min(6.4, (PLAY.z1 - PLAY.z0) * 0.25);
   paintFloor(c, (X, Z, x, z) => {
-    if (x < PLAY.x0 - 0.5 || x > PLAY.x1 + 0.5 || z < PLAY.z0 - 0.5 || z > PLAY.z1 + 1.8) return 0x38353a;
-    const aisle = Math.abs(x) <= 3.1;
-    return planks(X, Z, aisle ? 0x84573e : 0x69503c, aisle ? 0x6b4534 : 0x56402f);
+    const onPath = f.layout.path.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+    if (!onPath && (x < PLAY.x0 - 0.5 || x > PLAY.x1 + 0.5 || z < PLAY.z0 - 0.5 || z > PLAY.z1 + 1.8)) return 0x282120;
+    const ax = Math.abs(x - bx);
+    const dz = Math.abs(z - bz);
+    // Monumental inlaid crimson-and-gold weapon-shrine medallion flush under Cui Xuan's north dais (zero floor obstruction!)
+    if (ax <= 4.3 && dz <= 3.3 && x > PLAY.x0 + 1.2 && x < PLAY.x1 - 1.2 && z > PLAY.z0 + 0.8 && z < PLAY.z1 - 1.5) {
+      const ex = Math.abs(ax - 4.15), ez = Math.abs(dz - 3.15);
+      if (ax > 4.05 || dz > 3.05) return BASEBOARD;
+      if (ax > 3.85 || dz > 2.85 || (ex < 0.12 && dz < 3.05) || (ez < 0.12 && ax < 4.05)) return 0x9c7c3e;
+      if (ax <= 1.6 && dz <= 1.2) return (ax > 1.45 || dz > 1.05) ? 0x9c7c3e : 0x561a16;
+      return 0x68201c;
+    }
+    // Central crimson-and-gold lacquer ceremonial carpet runner leading from entry (S) to Cui Xuan's shrine (B)
+    const cx = Math.abs(x);
+    if (cx <= 2.45 && z >= PLAY.z0 - 0.2 && z <= PLAY.z1 + 1.4) {
+      if (cx >= 2.32) return BASEBOARD;
+      if (cx >= 2.14) return 0x9c7c3e;
+      const band = ((Z % 44) + 44) % 44;
+      if (band <= 1) return 0x9c7c3e;
+      if (band === 2 || band === 43) return 0x481614;
+      return 0x621e1a;
+    }
+    // Polished dark mahogany & rosewood floorboards
+    return planks(X, Z, 0x644836, 0x4d3628);
   });
 }
 
-function far(c: Ctx) {
-  const B = frame(c.w, 0, 0), roof = frame(c.cut, 0, 0);
-  const left = M(PLAY.x0), right = M(PLAY.x1), back = M(PLAY.z0), front = M(PLAY.z1);
-  // 三面木墙就是阁本身。后墙分成几间，正中给崔玄的来路留空。
-  B(left - 6, 0, back - 6, right + 6, 46, back - 2, TIMBER);
-  B(left - 7, 0, back - 6, left - 1, 31, front, TIMBER);
-  B(right, 0, back - 6, right + 6, 31, front, TIMBER);
-  for (const x of [left, right]) {
-    const outerX = x + (x < 0 ? -6 : 6);
-    B(x, 31, back - 6, outerX, 33, front, BASEBOARD);
-    roof(x, 34, back - 6, outerX, 50, front, TIMBER);
+/** Build a monumental crimson-and-gold Cui Clan archway framing an open north vault exit */
+function northVaultArch(B: ReturnType<typeof frame>, cx: number, back: number, halfW: number) {
+  for (const s of [-1, 1]) {
+    const px = cx + s * (halfW + 3);
+    column(B, px, back - 2, 39);
+    B(px - 3, 0, back - 6, px + 3, 41, back - 4, BASEBOARD);
   }
-  B(left - 7, 0, back - 2, right + 6, 3, back, BASEBOARD);
-  B(left - 7, 38, back - 2, right + 6, 45, back, BASEBOARD);
-  B(-31, 2, back - 1, 31, 36, back + 1, BASEBOARD);
-  B(-26, 3, back + 2, 26, 35, back + 2, 0x493124);
-  for (const x of [-28, 28]) B(x - 2, 3, back + 2, x + 2, 38, back + 3, CX.redD);
-  B(-32, 35, back + 2, 32, 39, back + 4, CX.redD);
+  // Soaring crimson & gold clan lintel high above the walkable doorway (zero head-height occlusion!)
+  B(cx - halfW - 7, 38, back - 5, cx + halfW + 7, 45, back, BASEBOARD);
+  B(cx - halfW - 6, 39, back - 1, cx + halfW + 6, 44, back + 1, CX.redD);
+  B(cx - 12, 40, back + 1, cx + 12, 43, back + 2, CX.ink);
+  B(cx - 9, 41, back + 2, cx + 9, 42, back + 2, CX.gold);
+}
 
-  for (const side of [-1, 1]) {
-    const a = side < 0 ? left : 41, b = side < 0 ? -41 : right;
-    B(a + 4, 4, back - 1, b - 4, 34, back, PANEL);
-    bladeRack(B, a + 7, b - 7, back + 1, 3, 9, 4 + side);
+/** Build a monumental north weapon-shrine centerpiece (when center north wall is solid) */
+function northWeaponShrine(B: ReturnType<typeof frame>, cx: number, back: number) {
+  B(cx - 32, 0, back - 2, cx + 32, 4, back + 3, BASEBOARD);
+  B(cx - 30, 4, back - 1, cx + 30, 4, back + 2, CX.redD);
+  B(cx - 28, 5, back - 1, cx + 28, 36, back, 0x442a1e);
+  for (const s of [-28, 28]) column(up(B, 4), cx + s, back + 1, 34);
+  B(cx - 32, 36, back - 1, cx + 32, 41, back + 3, CX.redD);
+  B(cx - 14, 37, back + 3, cx + 14, 40, back + 4, CX.ink);
+  B(cx - 10, 38, back + 4, cx + 10, 39, back + 4, CX.gold);
+  // Ceremonial central Han ring-pommel blade display inside the recessed shrine!
+  bladeRack(B, cx - 22, cx + 22, back + 1, 5, 7, 17);
+}
+
+function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
+  const B = frame(c.w, 0, 0);
+  const left = M(PLAY.x0), right = M(PLAY.x1), back = M(PLAY.z0), front = M(PLAY.z1);
+  const gates = f.arena?.gates ?? [];
+  const openN = gates.filter(g => g.open && g.along === 'x');
+  const openSides = gates.filter(g => g.open && g.along === 'z');
+  const sh = f.arena?.shape;
+  let lightsAdded = 0;
+  const addWarmLight = (at: [number, number, number], intensity = 2.8, dist = 7.5) => {
+    if (lightsAdded >= 5) return;
+    c.light(at, 0xffb276, intensity, dist);
+    lightsAdded++;
+  };
+
+  if (sh) {
+    // ===================== 1) DRAWN / SHAPED BOSS VAULT (cx_hall) =====================
+    // Side walls & corners are already built inward-facing by cuiInfill('vault')!
+    // Build the monumental north weapon-shrine wall strictly in the open span between NW & NE # solids, split cleanly around open north gates!
+    const nSolids = sh.solid.filter(s => s.z0 <= PLAY.z0 + 0.5);
+    const openX0 = nSolids.filter(s => s.x1 < 0).reduce((a, s) => Math.max(a, s.x1), PLAY.x0);
+    const openX1 = nSolids.filter(s => s.x0 > 0).reduce((a, s) => Math.min(a, s.x0), PLAY.x1);
+    const nx0 = M(openX0), nx1 = M(openX1);
+
+    // Cut clean spans around open north gates
+    const nGaps = openN.map(g => [M(g.x - g.w / 2 - 0.15), M(g.x + g.w / 2 + 0.15), M(g.x), Math.round(M(g.w) / 2)] as const).sort((a, b) => a[0] - b[0]);
+    const buildNorthStretch = (a: number, b: number, salt: number) => {
+      if (b - a < 8) return;
+      B(a, 0, back - 6, b, 46, back - 2, TIMBER);
+      B(a, 0, back - 2, b, 3, back - 1, BASEBOARD);
+      B(a, 38, back - 2, b, 45, back - 1, BASEBOARD);
+      if (b - a >= 22) {
+        B(a + 3, 4, back - 1, b - 3, 35, back - 1, PANEL);
+        bladeRack(B, a + 6, b - 6, back, 4, Math.min(9, Math.max(3, Math.floor((b - a) / 7))), salt);
+      }
+      // Tall multi-branch Han bronze candelabra lamp flanking the north shrine wall
+      const lx = Math.round((a + b) * 0.5);
+      const lp = bronzeLamp(B, lx, 0, back + 4, 24, true);
+      addWarmLight([lp[0] * CELL, lp[1] * CELL, (lp[2] + 6) * CELL], 2.8, 8.5);
+    };
+
+    let cur = nx0;
+    for (const [g0, g1, gcx, ghw] of nGaps) {
+      buildNorthStretch(cur, g0 - 1, 7 + cur);
+      northVaultArch(B, gcx, back, ghw);
+      // Dark interior treasury continuation beyond the open north exit so it never opens onto void!
+      B(gcx - ghw - 16, -1, back - 52, gcx + ghw + 16, -1, back - 2, 0x483226);
+      B(gcx - ghw - 16, 0, back - 52, gcx + ghw + 16, 40, back - 48, TIMBER);
+      B(gcx - ghw - 16, 0, back - 48, gcx - ghw - 12, 40, back - 4, TIMBER);
+      B(gcx + ghw + 12, 0, back - 48, gcx + ghw + 16, 40, back - 4, TIMBER);
+      bladeRack(B, gcx - 18, gcx + 18, back - 47, 4, 6, 41);
+      cur = Math.max(cur, g1 + 1);
+    }
+    if (nGaps.length === 0 && nx1 - nx0 >= 76) {
+      const mid = Math.round((nx0 + nx1) * 0.5);
+      buildNorthStretch(nx0, mid - 34, 11);
+      northWeaponShrine(B, mid, back);
+      buildNorthStretch(mid + 34, nx1, 23);
+    } else {
+      buildNorthStretch(cur, nx1, 19);
+    }
+
+    // Frame open east/west side exits (e.g. cx_hall row 9 east exit) with a recessed dark interior corridor!
+    for (const g of openSides) {
+      const s = g.out[0] < 0 ? -1 : 1;
+      const ex = s < 0 ? left : right;
+      const gz = M(g.z), ghw = Math.round(M(g.w) / 2);
+      const xIn = s < 0 ? ex - 44 : ex + 1, xOut = s < 0 ? ex - 1 : ex + 44;
+      B(xIn, -1, gz - ghw - 4, xOut, -1, gz + ghw + 4, 0x483226);
+      B(xIn, 0, gz - ghw - 6, xOut, 34, gz - ghw - 3, TIMBER);
+      B(xIn, 0, gz + ghw + 3, xOut, 34, gz + ghw + 6, TIMBER);
+      const endX = s < 0 ? xIn : xOut - 3;
+      B(endX, 0, gz - ghw - 6, endX + 3, 34, gz + ghw + 6, TIMBER);
+    }
+    // Thick exterior vault masonry buttresses flanking west/east exterior walls (keeps wide camera pans framed in dark stone rather than void)
+    for (const s of [-1, 1] as const) {
+      const ex0 = s < 0 ? left - 34 : right + 10;
+      const ex1 = s < 0 ? left - 10 : right + 34;
+      for (let wz = back + 8; wz <= front - 36; wz += 44) {
+        const blocked = openSides.some(g => Math.sign(g.out[0]) === s && Math.abs(M(g.z) - (wz + 14)) < 36);
+        if (blocked) continue;
+        B(ex0, -1, wz, ex1, -1, wz + 28, 0x26201f);
+        B(ex0 + 2, 0, wz + 2, ex1 - 2, 26, wz + 26, 0x2d2422);
+        B(ex0 + 1, 27, wz + 1, ex1 - 1, 29, wz + 27, CX.tileD);
+      }
+    }
+    return;
+  }
+
+  // ===================== 2) PROCEDURAL SQUARE VAULT (non-shaped / asm.test.ts) =====================
+  // Dynamically adapt all three interior walls, blade racks, crimson columns & tall bronze lamps to PLAY bounds — ZERO camera beams!
+  const nGaps = openN.map(g => [M(g.x - g.w / 2 - 0.15), M(g.x + g.w / 2 + 0.15), M(g.x), Math.round(M(g.w) / 2)] as const).sort((a, b) => a[0] - b[0]);
+  const buildSqNorth = (a: number, b: number, salt: number) => {
+    if (b - a < 8) return;
+    B(a, 0, back - 6, b, 46, back - 2, TIMBER);
+    B(a, 0, back - 2, b, 3, back - 1, BASEBOARD);
+    B(a, 38, back - 2, b, 45, back - 1, BASEBOARD);
+    if (b - a >= 26) {
+      B(a + 4, 4, back - 1, b - 4, 34, back, PANEL);
+      bladeRack(B, a + 7, b - 7, back + 1, 3, Math.min(9, Math.floor((b - a) / 7)), salt);
+    }
+  };
+  if (nGaps.length === 0) {
+    B(left - 6, 0, back - 6, right + 6, 46, back - 2, TIMBER);
+    B(left - 7, 0, back - 2, right + 6, 3, back, BASEBOARD);
+    B(left - 7, 38, back - 2, right + 6, 45, back, BASEBOARD);
+    northWeaponShrine(B, 0, back);
+    for (const side of [-1, 1]) {
+      const a = side < 0 ? left + 2 : 36, b = side < 0 ? -36 : right - 2;
+      if (b - a >= 22) {
+        B(a + 2, 4, back - 1, b - 2, 34, back, PANEL);
+        bladeRack(B, a + 5, b - 5, back + 1, 3, Math.min(8, Math.floor((b - a) / 7)), 4 + side);
+      }
+    }
+  } else {
+    let cur = left - 6;
+    for (const [g0, g1, gcx, ghw] of nGaps) {
+      buildSqNorth(cur, g0 - 1, 13 + cur);
+      northVaultArch(B, gcx, back, ghw);
+      cur = Math.max(cur, g1 + 1);
+    }
+    buildSqNorth(cur, right + 6, 29);
+  }
+
+  // West & East interior walls split cleanly around open side exits, with dynamically spaced blade racks, columns & multi-branch bronze lamps!
+  const zSpan = PLAY.z1 - PLAY.z0;
+  const bayCount = Math.max(2, Math.min(4, Math.round(zSpan / 4.6)));
+  for (const side of [-1, 1] as const) {
+    const sGaps = openSides.filter(g => g.out[0] === side).map(g => [M(g.z - g.w / 2 - 0.15), M(g.z + g.w / 2 + 0.15)] as const).sort((a, b) => a[0] - b[0]);
+    const wx0 = side < 0 ? left - 7 : right + 1, wx1 = side < 0 ? left - 1 : right + 7;
+    let curZ = back - 6;
+    for (const [g0, g1] of sGaps) {
+      if (g0 - 1 > curZ + 2) B(wx0, 0, curZ, wx1, 34, g0 - 1, TIMBER);
+      curZ = Math.max(curZ, g1 + 1);
+    }
+    if (front > curZ + 2) B(wx0, 0, curZ, wx1, 34, front, TIMBER);
+
     const edge = side < 0 ? PLAY.x0 - 0.22 : PLAY.x1 + 0.16;
     const rot = side < 0 ? 1 : 3;
-    for (const z of [-8.75, -4.15, 0.45, 5.05]) {
+    for (let i = 0; i < bayCount; i++) {
+      const z = PLAY.z0 + 2.2 + i * ((zSpan - 4.4) / Math.max(1, bayCount - 1));
+      if (openSides.some(g => g.out[0] === side && Math.abs(z - g.z) < g.w / 2 + 2.4)) continue;
       const S = frame(c.w, edge, z, rot);
-      S(-29, 3, 0, 29, 30, 1, PANEL);
-      bladeRack(S, -27, 27, 2, 1, 7, M(z));
+      S(-24, 3, 0, 24, 30, 1, PANEL);
+      bladeRack(S, -22, 22, 2, 1, 6, M(z));
     }
-    for (const z of [-11.65, -6.45, -1.85, 2.75, 7.35]) {
-      const x = side < 0 ? left - 3 : right + 3;
-      column(B, x, M(z), 35);
-      B(x - 4, 38, M(z) - 7, x + 4, 43, M(z) + 7, BASEBOARD);
+    for (let i = 0; i <= bayCount; i++) {
+      const z = PLAY.z0 + 0.6 + i * ((zSpan - 1.4) / bayCount);
+      if (openSides.some(g => g.out[0] === side && Math.abs(z - g.z) < g.w / 2 + 1.0)) continue;
+      const cx = side < 0 ? left - 3 : right + 3;
+      column(B, cx, M(z), 34);
     }
-    // 烛台在墙线外，烛光离地近，落在脚下和刀架下半段。
-    for (const z of [-10.7, -5.9, 0.35]) {
-      const x = side < 0 ? PLAY.x0 - 0.29 : PLAY.x1 + 0.29;
-      const C = frame(c.w, x, z);
-      C(-3, 0, -3, 3, 1, 3, CX.bronzeD);
-      C(-1, 2, -1, 1, 11, 1, CX.bronzeD);
-      C(-4, 12, -3, 4, 12, 3, CX.bronze);
-      for (const a of [-2, 2]) {
-        C(a - 1, 13, 0, a, 16, 1, 0xcfba91);
-        C(a - 1, 17, 0, a, 18, 1, 0xf5ab58, 1);
-      }
-      c.light(wp(x, z, 0, -side * 13, 21, 0), 0xffb276, 3.8, 7.5);
+    // Tall multi-branch Han bronze lamps along the side walls (strictly skipping side exits & south camera foreground!)
+    for (const t of [0.22, 0.56]) {
+      const z = PLAY.z0 + zSpan * t;
+      if (openSides.some(g => g.out[0] === side && Math.abs(z - g.z) < g.w / 2 + 1.2)) continue;
+      const lx = side < 0 ? PLAY.x0 - 0.28 : PLAY.x1 + 0.28;
+      const lp = bronzeLamp(frame(c.w, lx, z), 0, 0, 0, 22, true);
+      addWarmLight(wp(lx, z, 0, -side * 12, lp[1], 0), 3.0, 7.5);
     }
   }
-
-  // 摄影机上方的梁和瓦随挡檐层收起。背墙横梁留在画面里作为阁的上缘。
-  for (const z of [-8.75, -4.15, 0.45, 5.05]) roof(left - 7, 43, M(z) - 3, right + 6, 49, M(z) + 3, BASEBOARD);
-  roofK(roof, left - 12, right + 12, back - 10, back + 18, 50);
-  roofK(roof, left - 12, left + 16, back + 19, front + 8, 50, 1);
-  roofK(roof, right - 16, right + 12, back + 19, front + 8, 50, 1);
-  c.cutEaves(3.5);
 }
 
 const night = moodFor('night', 'winter', 'clear');
@@ -81,8 +239,8 @@ export const cxVault: Locale = {
   id: 'cx_vault', name: '藏刀阁', theme: 'cui',
   layouts: ['axis', 'garden'], landmarks: [], groups: [],
   seasons: ['winter'], times: ['night'], weathers: ['clear'], noSnow: true,
-  mood: { ...night, sky: false, bg: 0x29201e, fog: 0x33241e, fogD: 0.016, earth: [0x39302d, 0x3a302d, 0x382f2c],
-    mistA: 0, hemiSky: 0xa9907c, hemiGround: 0x68504b, hemiI: 1.15,
-    moon: 0xe8c8a8, moonI: 0.7, key: 0xffba8b, keyI: 0.4, exposure: 1.24, bloomT: 1.2 },
-  floor, far, dress: (c, f) => cuiEdgeDress(c, f), infill: cuiInfill('vault'),
+  mood: { ...night, sky: false, bg: 0x1e1614, fog: 0x2a1d18, fogD: 0.015, earth: [0x2a2220, 0x2c2422, 0x261f1d],
+    mistA: 0, hemiSky: 0xa9907c, hemiGround: 0x624a42, hemiI: 1.18,
+    moon: 0xebc8a4, moonI: 0.72, key: 0xffba8b, keyI: 0.45, exposure: 1.26, bloomT: 1.18 },
+  floor, far, dress: (c, f) => vaultDress(c, f), infill: cuiInfill('vault'),
 };

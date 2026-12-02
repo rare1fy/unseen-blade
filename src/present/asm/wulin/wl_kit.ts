@@ -5,22 +5,66 @@ import * as THREE from 'three';
 import type { Ctx, Mood } from '../../scenes/stage';
 import { M, type W } from '../../scenes/props';
 import { loc, locM, type Bx, type P3 } from '../../scenes/k_village';
+import type { WeatherId } from '../types';
 import { smoke } from '../hanmo/hj_temple_kit';
 export { smoke };
 
-/** 乌林's own light (Locale.mood, applied when the place is put up): a cold river night — deep blue-black sky and water, a low cold fill
+/** 乌林's own light (Locale.mood, applied when the place is put up): a cold winter Yangtze night — deep blue-black sky and water, a low cold fill
  *  and a weak moon for the shadows; the warm light comes from the fires on the water and the lanterns (point lights), and a red-brown
- *  glow along the horizon where the fleet burns. (The season is 'spring' only so the snow pass stays off the decks.) */
+ *  glow along the horizon where the fleet burns. (Wulin locales set seasons: ['winter'], noSnow: true, noLeaves: true.) */
 export const WL_MOOD: Mood = {
   sky: true, bg: 0x0c0e16, fog: 0x1c1a20, fogD: 0.02, hemiSky: 0x5a6488, hemiGround: 0x3a2a20, hemiI: 1.65, moon: 0x9aa8d0, moonI: 2.3, key: 0xffa060, keyI: 0.5,
-  earth: [0x101820, 0x121a22, 0x0e161e], mist: 0x5a3a30, mistA: 0.07, skyTop: 0x06080e, skyMid: 0x1a1420, skyHor: 0x6a2e1e, skyDisc: [0.2, 0.08, -1], skyDiscCol: [0.9, 0.42, 0.22],
+  earth: [0x0e161e, 0x101822, 0x0c141c], mist: 0x5a3a30, mistA: 0.07, skyTop: 0x06080e, skyMid: 0x1a1420, skyHor: 0x6a2e1e, skyDisc: [0.2, 0.08, -1], skyDiscCol: [0.9, 0.42, 0.22],
   exposure: 1.6, bloomT: 1.05, glowK: 1.8, moonPos: [-7, 14, -8],
 };
+
+/** Weather-responsive Wulin night mood: preserves the Chibi burning-fleet night identity while giving mist / rain / storm / embers distinct atmosphere */
+export function wulinMood(weather: WeatherId = 'clear', kind: 'dock' | 'camp' | 'tower' = 'dock'): Mood {
+  const m: Mood = {
+    ...WL_MOOD,
+    earth: kind === 'camp' ? [0x24201a, 0x28241e, 0x201c17] : [...WL_MOOD.earth],
+    skyDisc: [...(WL_MOOD.skyDisc ?? [0.2, 0.08, -1])] as [number, number, number],
+    skyDiscCol: [...(WL_MOOD.skyDiscCol ?? [0.9, 0.42, 0.22])] as [number, number, number],
+    moonPos: [...(WL_MOOD.moonPos ?? [-7, 14, -8])] as [number, number, number],
+  };
+  if (kind === 'tower') {
+    m.skyHor = 0x7e3420; m.skyDiscCol = [1.0, 0.48, 0.24]; m.mist = 0x6a3c2c;
+  }
+  if (weather === 'mist') {
+    m.bg = 0x121822; m.fog = 0x283240; m.fogD = 0.028;
+    m.hemiSky = 0x6a7896; m.hemiGround = 0x34302c; m.hemiI = 1.55;
+    m.moon = 0x9eb2d4; m.moonI = 1.85; m.keyI = 0.42;
+    m.mist = 0x5c687c; m.mistA = 0.14;
+    m.skyMid = 0x222836; m.skyHor = 0x5a4c50; m.skyDiscCol = [0.65, 0.48, 0.42];
+  } else if (weather === 'rain') {
+    m.bg = 0x0a0d16; m.fog = 0x181e2a; m.fogD = 0.026;
+    m.hemiSky = 0x4a5878; m.hemiGround = 0x2c2420; m.hemiI = 1.5;
+    m.moon = 0x8094bc; m.moonI = 1.65; m.key = 0xff9654; m.keyI = 0.46;
+    m.mist = 0x3e485a; m.mistA = 0.11;
+    m.skyTop = 0x05070e; m.skyMid = 0x141826; m.skyHor = 0x462a28; m.skyDiscCol = [0.46, 0.3, 0.24];
+    m.exposure = 1.55;
+  } else if (weather === 'storm') {
+    m.bg = 0x070a12; m.fog = 0x121824; m.fogD = 0.032;
+    m.hemiSky = 0x3e4c6c; m.hemiGround = 0x241e1c; m.hemiI = 1.42;
+    m.moon = 0x7488b4; m.moonI = 1.35; m.key = 0xff8c48; m.keyI = 0.52;
+    m.mist = 0x303a4e; m.mistA = 0.14;
+    m.skyTop = 0x04060c; m.skyMid = 0x101422; m.skyHor = 0x3c2224; m.skyDiscCol = [0.34, 0.24, 0.22];
+    m.exposure = 1.52;
+  } else if (weather === 'embers') {
+    m.bg = 0x120c10; m.fog = 0x281a18; m.fogD = 0.024;
+    m.hemiSky = 0x6a5872; m.hemiGround = 0x4c2e1e; m.hemiI = 1.7;
+    m.moon = 0xb49ea8; m.moonI = 2.05; m.key = 0xff9244; m.keyI = 0.72;
+    m.mist = 0x783e26; m.mistA = 0.12;
+    m.skyTop = 0x0a070d; m.skyMid = 0x2c181c; m.skyHor = 0x983a1e; m.skyDiscCol = [1.15, 0.54, 0.24];
+    m.exposure = 1.62;
+  }
+  return m;
+}
 
 /** the water mark: floor cells painted this colour at y = −1 are carved into a water channel by carveWater (as 麦田's ditches) */
 export const WATER_MARK = 0x0a1a2a;
 export const WL = {
-  water: 0x14202c, waterL: 0x2a3a48, bed: 0x16141a,
+  water: 0x162836, waterL: 0x344a5a, bed: 0x101418,
   deck: 0x5a4432, deckD: 0x46342a, deckL: 0x6e5440, deckJ: 0x2e221a, plank: 0x624a36,
   /** the floating stage's old planks: weathered grey-brown, silvered by the river (the dock reads grey, the camp brown, the tower honey) */
   old: 0x6a6258, oldD: 0x544e46, oldL: 0x7c7468, oldJ: 0x34302c,
@@ -35,15 +79,19 @@ export const WL = {
   lamp: 0xffb050, paper: 0xe8dcc0, white: 0xe8e0d0,
 };
 export const frame = (w: W, x: number, z: number, r = 0) => loc(w, M(x), M(z), r);
+/** lift a local box writer vertically by `dy` cells so deck/platform structures stand cleanly on top */
+export const up = (B: Bx, dy: number): Bx => (x0, y0, z0, x1, y1, z1, c, g) => B(x0, y0 + dy, z0, x1, y1 + dy, z1, c, g);
 /** 同一片甲板的木色连成片。只留整条板缝和交错的搭接。 */
 export function deckBoard(across: number, along: number, length: number, body: number, joint: number) {
   const board = Math.floor(across / 7);
   return across - board * 7 === 6 || (along + board * Math.floor(length / 2)) % length === 0 ? joint : body;
 }
 /** the river: a matte dark sheet (the stage's own water is glossy — under the night camera the moon's highlight on it read as a white
- *  blob); the fires and lanterns still light it warm, which is the reflection we want */
-export function river(c: Ctx, x0: number, z0: number, x1: number, z1: number, y = -0.06) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshLambertMaterial({ color: WL.water, emissive: new THREE.Color(0x0a1018) }));
+ *  blob); the fires and lanterns still light it warm, which is the reflection we want. Also adds a dark riverbed under it when covering the full stage. */
+export function river(c: Ctx, x0: number, z0: number, x1: number, z1: number, y = -0.575) {
+  const bed = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshLambertMaterial({ color: WL.bed }));
+  bed.rotation.x = -Math.PI / 2; bed.position.set((x0 + x1) / 2, y - 0.42, (z0 + z1) / 2); bed.receiveShadow = true; c.add(bed);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshLambertMaterial({ color: WL.water, emissive: new THREE.Color(0x060c12) }));
   m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.receiveShadow = true; m.renderOrder = 1; c.add(m);
 }
 export const faceOf = (s: number) => (s > 0 ? 3 : s < 0 ? 1 : 0);
@@ -58,8 +106,8 @@ export function deck(B: Bx, x0: number, x1: number, z0: number, z1: number, y: n
   if (along === 'z') { for (let x = x0 + 4; x <= x1; x += 5) B(x, y, z0, x, y, z1, WL.deckJ); for (let z = z0 + 6; z <= z1; z += 12) B(x0, y, z, x1, y, z, WL.deckD); }
   else { for (let z = z0 + 4; z <= z1; z += 5) B(x0, y, z, x1, y, z, WL.deckJ); for (let x = x0 + 6; x <= x1; x += 12) B(x, y, z0, x, y, z1, WL.deckD); }
 }
-/** a pile under a deck: a square tarred post from the water bed up, an iron band near its head */
-export function pile(B: Bx, x: number, z: number, y1: number, y0 = -3) { B(x - 1, y0, z - 1, x + 1, y1, z + 1, WL.tar); B(x - 1, y1 - 3, z - 1, x + 1, y1 - 3, z + 1, WL.ironD); }
+/** a pile under a deck: a square tarred post from the river bed up, an iron band near its head */
+export function pile(B: Bx, x: number, z: number, y1: number, y0 = -13) { B(x - 1, y0, z - 1, x + 1, y1, z + 1, WL.tar); B(x - 1, y1 - 3, z - 1, x + 1, y1 - 3, z + 1, WL.ironD); }
 /** 曹 flag on a pole: a tall square pole on a stone-weighted foot, a red banner off its top with a black border and a white panel */
 export function flagpole(B: Bx, x: number, z: number, H: number, o: { len?: number; wd?: number; burnt?: boolean } = {}) {
   const len = o.len ?? 24, wd = o.wd ?? 12;
@@ -106,10 +154,15 @@ export function chainRun(B: Bx, x0: number, x1: number, z: number, y: number) {
 /**
  * a moored warship's hull seen from the deck side (斗舰 / 蒙冲): a long hull along local x — the black tarred sides in three plank strakes
  * stepping out as they rise, a red sheer strake, the deck, a breastwork (女墙) with oar ports, a deckhouse with a stepped roof, a mast with
- * a furled sail; burning: the deckhouse black and broken, flames on it, the sail gone
+ * a furled sail; burning: the deckhouse black and broken, flames on it, the sail gone.
+ * yOff shifts all hull voxels & fire lights vertically so river-moored hulls sit grounded in the deep water, with their keel extending to y = -14.
  */
-export function hull(c: Ctx, x: number, z: number, r: number, o: { L: number; burning?: boolean; mast?: boolean; tall?: number }) {
-  const B = frame(c.w, x, z, r), hl = Math.round(o.L / 2), b = 16, burn = !!o.burning;
+export function hull(c: Ctx, x: number, z: number, r: number, o: { L: number; burning?: boolean; mast?: boolean; tall?: number; yOff?: number }) {
+  const B0 = frame(c.w, x, z, r), oy = o.yOff ?? 0, B = oy ? up(B0, oy) : B0;
+  const hl = Math.round(o.L / 2), b = 16, burn = !!o.burning;
+  // submerged tarred keel rooted cleanly down to the -14 riverbed so no hull ever floats over deep river water
+  const keelTop = oy - 3;
+  if (keelTop >= -14) B0(-hl + 9, -14, -b + 3, hl - 9, keelTop, b - 3, WL.tar);
   // the hull: the waterline row in the dark water, three strakes stepping out by one each, the sheer strake red
   for (let i = 0; i < 4; i++) { const y0 = -2 + i * 4, ins = 3 - i, col = i === 3 ? WL.red : i % 2 ? WL.tarL : WL.tar; B(-hl + ins * 3, y0, -b + ins, hl - ins * 3, y0 + 3, b - ins, col); }
   B(-hl, 14, -b, hl, 14, b, WL.redD);
@@ -135,6 +188,6 @@ export function hull(c: Ctx, x: number, z: number, r: number, o: { L: number; bu
     if (!burn) { B(mx - 1, MH - 10, -12, mx + 1, MH - 8, 12, WL.woodD); B(mx - 2, MH - 16, -11, mx + 2, MH - 11, 11, WL.canvasD); B(mx, MH - 18, -10, mx, MH - 16, 10, WL.rope); }
   }
   const lights: P3[] = [];
-  if (burn) lights.push(locM(M(x), M(z), r, Math.round((dx0 + dx1) / 2), 24, 0));
-  return { lights, deckY: 15 };
+  if (burn) lights.push(locM(M(x), M(z), r, Math.round((dx0 + dx1) / 2), 24 + oy, 0));
+  return { lights, deckY: 15 + oy };
 }

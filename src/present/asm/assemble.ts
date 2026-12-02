@@ -3,6 +3,7 @@ import { finishBuild } from '../engine/buildSteps';
 // 每个道具组都先在「沙盒」里建（临时体素层 + 记下的灯光、面片、植被），量出实际格子，过 check.ts 的检查，通过才并入场景；
 // 不通过就记进 report.rejected，换下一个候选。所以组写错了尺寸、和别的东西撞了、悬空了、挡了战斗区，都不会进最终画面。
 import { VoxWorld } from '../look/voxkit';
+import { voxKey, voxY } from '../look/worldGrid';
 import { CELL } from '../bestiary/kit';
 import { AREA, PLAY, M, hash, SX, SZ, STAGE_BIG } from '../scenes/props';
 import { plot, buildFlora } from '../scenes/flora';
@@ -16,7 +17,7 @@ import { buildArena } from './arena';
 import type { Group, Issue, Layout, Locale, Place, Rect, Report, Slot, Spec } from './types';
 import { SEASON_CN, TIME_CN, WEATHER_CN } from './types';
 
-const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
+const key = voxKey;
 export const rndOf = (seed: number, salt: number) => (k: number) => hash(seed * 7919 + 13, salt * 131 + k, 977);
 /** the stage the checks allow (a little beyond AREA: the wings run out to |x| ≈ 12); live, AREA grows on the 2x stage */
 export const stageRect = (): Rect => ({ x0: AREA.x0 - 2, x1: AREA.x1 + 2, z0: AREA.z0 - 4, z1: AREA.z1 + 1 });
@@ -94,14 +95,14 @@ function commitHeld(real: Ctx, h: Held, live: Live, cells: { hard: number[]; sof
   for (const a of h.lights) { if (live.lights >= MAX_LIGHTS) break; real.light(...a); live.lights++; }
   for (const op of h.ops) op(real);
   commit(live.occ, cells.hard, ASM_QA.reports); commit(live.occ, cells.soft, ASM_QA.reports);
-  for (const k of cells.hard) if (((Math.floor(k / 1024) % 1024) - 512) >= 0) live.hard.add(k);
+  for (const k of cells.hard) if (voxY(k) >= 0) live.hard.add(k);
   for (const k of cells.soft) live.soft.add(k);
 }
 /** hard ∩ (hard ∪ soft) and soft ∩ hard above the body band: a tree through a roof, a roof through a wall. Crowns may mingle. */
 function upperClash(cells: { hard: number[]; soft: number[] }, live: Live) {
   let n = 0;
-  for (const k of cells.hard) { const y = (Math.floor(k / 1024) % 1024) - 512; if (y > 8 && (live.hard.has(k) || live.soft.has(k))) n++; }
-  for (const k of cells.soft) { const y = (Math.floor(k / 1024) % 1024) - 512; if (y > 8 && live.hard.has(k)) n++; }
+  for (const k of cells.hard) { const y = voxY(k); if (y > 8 && (live.hard.has(k) || live.soft.has(k))) n++; }
+  for (const k of cells.soft) { const y = voxY(k); if (y > 8 && live.hard.has(k)) n++; }
   return n;
 }
 
@@ -134,7 +135,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
     id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: '户外', blurb: '', mood,
     // act-128: attach weather ambient particles in decorate() so baked WeChat packs ALSO get randomized weather particles!
     decorate(c) {
-      if (def.mood.sky) for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
+      if (def.mood.sky) for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx|nr\d|hs)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
     },
     build(c) { finishBuild(def.buildSteps!(c)); },
     *buildSteps(c) {
@@ -153,7 +154,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
         const inspect = o.strict || ASM_QA.reports;
         if (inspect && !issues.length) issues.push(...checkCells([...cells.hard, ...cells.soft], { anchor: [x, z], foot: g.foot, occ: live.occ, walk: o.strict ? walk : [], stage: stageRect(), firstOnly: !ASM_QA.reports }));
         if (inspect && !issues.length) { const n = upperClash(cells, live); if (n > 6) issues.push({ kind: 'collide', detail: `${n} cells clash above the body band (roof / crown into a building)` }); }
-        if (inspect && !issues.length && o.maxH != null) { let top = 0; for (const k of cells.hard) top = Math.max(top, (Math.floor(k / 1024) % 1024) - 512); if ((top + 1) * CELL > o.maxH + 0.05) issues.push({ kind: 'bounds', detail: `${((top + 1) * CELL).toFixed(1)} m tall > slot limit ${o.maxH} m` }); }
+        if (inspect && !issues.length && o.maxH != null) { let top = 0; for (const k of cells.hard) top = Math.max(top, voxY(k)); if ((top + 1) * CELL > o.maxH + 0.05) issues.push({ kind: 'bounds', detail: `${((top + 1) * CELL).toFixed(1)} m tall > slot limit ${o.maxH} m` }); }
         if (issues.length && o.strict) { if (ASM_QA.reports) report.rejected.push({ id: g.id, slot: slotId, issues }); return false; }
         if (ASM_QA.reports && issues.length) report.warnings.push(`${g.id} @${slotId}: ${issues.map(i => i.kind + ' ' + i.detail).join('; ')}`);
         commitHeld(c, held, live, cells); if (ASM_QA.reports) report.placed.push({ id: g.id, slot: slotId, x: +x.toFixed(2), z: +z.toFixed(2) });
@@ -260,9 +261,16 @@ function southForegroundPass(c: Ctx, spec: Spec) {
   const isHJ = loc.startsWith('hj_') || loc.startsWith('ninja_');
   const isLY = loc.startsWith('ly_');
   const isXP = loc.startsWith('xp_');
-  const isWL = loc.startsWith('wl_');
-  const isCX = loc.startsWith('cx_');
-  if (!isHJ && !isLY && !isXP && !isWL && !isCX) return;
+  const isWLCamp = loc === 'wl_camp';
+  const isWLWater = loc.startsWith('wl_') && !isWLCamp;
+  const isCXVault = loc === 'cx_vault';
+  const isCX = loc.startsWith('cx_') && !isCXVault;
+  const isNR1 = loc.startsWith('nr1_');
+  const isNR2 = loc.startsWith('nr2_');
+  const isNR3 = loc.startsWith('nr3_');
+  const isNR4 = loc.startsWith('nr4_');
+  const isHS = loc.startsWith('hs_');
+  if (!isHJ && !isLY && !isXP && !isWLCamp && !isWLWater && !isCX && !isCXVault && !isNR1 && !isNR2 && !isNR3 && !isNR4 && !isHS) return;
 
   const w = c.w, sd = spec.seed * 31 + 17;
   const r = (k: number) => hash(sd, k, 521);
@@ -279,22 +287,10 @@ function southForegroundPass(c: Ctx, spec: Spec) {
 
   // 1) Central southern approach road / avenue / jetty continuation (strictly flush y = -1..0, zero occlusion)
   const cx = (PLAY.x0 + PLAY.x1) * 0.5;
-  const roadHW = isLY ? 2.4 : isCX ? 2.0 : isWL ? 1.8 : 1.7;
+  const roadHW = isLY || isCXVault ? 2.4 : isCX || isNR4 ? 2.0 : isWLWater ? 1.8 : 1.7;
   const Xr0 = M(cx - roadHW), Xr1 = M(cx + roadHW), Zr0 = M(PLAY.z1 + 0.6), Zr1 = M(zB + 0.8);
-  if (isHJ || isLY || isCX) {
-    const body = isLY ? 0x6c5e54 : isCX ? 0x707884 : 0x8a7558;
-    const edge = isLY ? 0x4e433c : isCX ? 0x525a66 : 0x6b5840;
-    const slab = isLY ? 0x84766a : isCX ? 0x8a929e : 0x9c8868;
-    for (let X = Xr0; X <= Xr1; X++) {
-      for (let Z = Zr0; Z <= Zr1; Z++) {
-        if (!w.has(X, -1, Z)) continue;
-        if (w.has(X, 0, Z)) continue;
-        const isEdge = X <= Xr0 + 1 || X >= Xr1 - 1;
-        const isSlab = !isEdge && Math.abs(X - M(cx)) <= 8 && ((Z % 14 + 14) % 14) <= 7;
-        w.set(X, -1, Z, isEdge ? edge : isSlab ? slab : body);
-      }
-    }
-  } else if (isWL) {
+  const pileBot = loc === 'wl_tower' || isXP || isNR2 ? -9 : -5;
+  if (isWLWater) {
     // Southern timber pier extension & flanking mooring posts rooted cleanly into river bed
     const pX0 = M(cx - 1.3), pX1 = M(cx + 1.3), pZ0 = M(PLAY.z1 + 0.8), pZ1 = M(PLAY.z1 + 5.6);
     for (let X = pX0; X <= pX1; X++) {
@@ -306,8 +302,21 @@ function southForegroundPass(c: Ctx, spec: Spec) {
       }
     }
     for (const px of [pX0, pX1]) for (let pz = pZ0 + 6; pz <= pZ1; pz += 18) {
-      w.box(px, -4, pz, px + 1, 5, pz + 1, 0x382418);
+      w.box(px, pileBot, pz, px + 1, 5, pz + 1, 0x382418);
       w.box(px, 6, pz, px + 1, 6, pz + 1, 0x725036);
+    }
+  } else if (!isXP) {
+    const body = isLY ? 0x6c5e54 : isCX ? 0x707884 : isCXVault ? 0x3a3230 : isWLCamp ? 0x76644c : isNR1 ? 0x826c52 : isNR2 ? 0x465046 : isNR3 ? 0x52545a : isNR4 ? 0x3a3e48 : isHS ? 0x76726a : 0x8a7558;
+    const edge = isLY ? 0x4e433c : isCX ? 0x525a66 : isCXVault ? 0x5c221e : isWLCamp ? 0x544434 : isNR1 ? 0x604e3a : isNR2 ? 0x2f3832 : isNR3 ? 0x363840 : isNR4 ? 0xb0bac6 : isHS ? 0x58544e : 0x6b5840;
+    const slab = isLY ? 0x84766a : isCX ? 0x8a929e : isCXVault ? 0x584a44 : isWLCamp ? 0x88745a : isNR1 ? 0x947e62 : isNR2 ? 0x5a645a : isNR3 ? 0x686c74 : isNR4 ? 0x545a68 : isHS ? 0x8c887e : 0x9c8868;
+    for (let X = Xr0; X <= Xr1; X++) {
+      for (let Z = Zr0; Z <= Zr1; Z++) {
+        if (!w.has(X, -1, Z)) continue;
+        if (w.has(X, 0, Z)) continue;
+        const isEdge = X <= Xr0 + 1 || X >= Xr1 - 1;
+        const isSlab = !isEdge && Math.abs(X - M(cx)) <= 8 && ((Z % 14 + 14) % 14) <= 7;
+        w.set(X, -1, Z, isEdge ? edge : isSlab ? slab : body);
+      }
     }
   }
 
@@ -318,19 +327,18 @@ function southForegroundPass(c: Ctx, spec: Spec) {
       const fx = side < 0 ? PLAY.x0 - 2.4 : PLAY.x1 + 2.4;
       const fz = PLAY.z1 + 2.4;
       const FX = M(fx), FZ = M(fz);
-      if (isHJ) {
+      if (isHJ || isHS) {
         // Flanking village low courtyard return wall + timber woodpile / cart outside the SW/SE gate corners
         if (grounded(FX, FZ, 6) && emptyAbove(FX, FZ, 5)) {
           w.box(FX - 12, 0, FZ - 3, FX + 12, 2, FZ + 3, 0x7e6848);
-          w.box(FX - 11, 3, FZ - 2, FX + 11, 11, FZ + 2, 0xa88a60);
+          w.box(FX - 11, 3, FZ - 2, FX + 11, 11, FZ + 2, isHS ? 0x847e74 : 0xa88a60);
           w.box(FX - 12, 12, FZ - 3, FX + 12, 13, FZ + 3, 0x56585e);
           w.box(FX - 11, 14, FZ - 2, FX + 11, 14, FZ + 2, 0x72747a);
-          // Adjacent stacked supply crates & hay bale
           const sx = FX - side * 14, sz = FZ + 6;
           if (grounded(sx, sz, 4) && emptyAbove(sx, sz, 3)) {
             w.box(sx - 4, 0, sz - 3, sx + 4, 5, sz + 3, 0x6e5238);
             w.box(sx - 4, 6, sz - 3, sx + 4, 6, sz + 3, 0x8e6e4c);
-            w.box(sx + 5, 0, sz - 3, sx + 11, 4, sz + 3, 0xb89648);
+            w.box(sx + 5, 0, sz - 3, sx + 11, 4, sz + 3, isHS ? 0x68645e : 0xb89648);
           }
         }
       } else if (isLY) {
@@ -345,20 +353,39 @@ function southForegroundPass(c: Ctx, spec: Spec) {
       } else if (isXP) {
         // Flooded Xiapi stone quay bastion / timber flood-gate abutment rooted into canal bed
         if (emptyAbove(FX, FZ, 5)) {
-          w.box(FX - 8, -4, FZ - 5, FX + 8, 4, FZ + 5, 0x485058);
+          w.box(FX - 8, -9, FZ - 5, FX + 8, 4, FZ + 5, 0x485058);
           w.box(FX - 7, 5, FZ - 4, FX + 7, 8, FZ + 4, 0x646e78);
           w.box(FX - 6, 9, FZ - 3, FX + 6, 10, FZ + 3, 0x9aa6ae);
-          // Heavy dark mooring timber posts flanking the bastion
-          w.box(FX - 9, -4, FZ + 5, FX - 7, 12, FZ + 7, 0x332f29);
-          w.box(FX + 7, -4, FZ + 5, FX + 9, 12, FZ + 7, 0x332f29);
+          w.box(FX - 9, -9, FZ + 5, FX - 7, 12, FZ + 7, 0x332f29);
+          w.box(FX + 7, -9, FZ + 5, FX + 9, 12, FZ + 7, 0x332f29);
         }
-      } else if (isWL) {
-        // Yangtze camp/dock timber crib tower base + lashed palisade wing & iron-banded supply barrels
+      } else if (isWLCamp) {
+        // Dry-land river-bank camp palisade wing + supply crates (NOT a water pier!)
+        if (grounded(FX, FZ, 5) && emptyAbove(FX, FZ, 5)) {
+          w.box(FX - 10, 0, FZ - 3, FX + 10, 2, FZ + 3, 0x544434);
+          for (let px = FX - 9; px <= FX + 9; px += 3) w.box(px, 2, FZ - 2, px + 1, 11, FZ + 1, (px & 1) ? 0x5a422c : 0x463220);
+          w.box(FX - 10, 6, FZ - 3, FX + 10, 7, FZ + 2, 0x9a8058);
+          const sx = FX - side * 12, sz = FZ + 5;
+          if (grounded(sx, sz, 3) && emptyAbove(sx, sz, 3)) {
+            w.box(sx - 4, 0, sz - 3, sx + 4, 5, sz + 3, 0x68482e);
+            w.box(sx - 4, 2, sz - 3, sx + 4, 2, sz + 3, 0x383c44);
+          }
+        }
+      } else if (isWLWater) {
+        // Yangtze dock/flagship timber crib tower base + lashed palisade wing rooted into river bed
         if (emptyAbove(FX, FZ, 5)) {
-          w.box(FX - 9, -4, FZ - 4, FX + 9, 5, FZ + 4, 0x4a3220);
+          w.box(FX - 9, pileBot, FZ - 4, FX + 9, 5, FZ + 4, 0x4a3220);
           w.box(FX - 8, 6, FZ - 3, FX + 8, 12, FZ + 3, 0x68482e);
           w.box(FX - 9, 8, FZ - 4, FX + 9, 9, FZ + 4, 0x9a8058);
           w.box(FX - 8, 13, FZ - 3, FX + 8, 13, FZ + 3, 0x4a4f5a);
+        }
+      } else if (isCXVault) {
+        // Indoor Cui Vault lacquered flank dais + bronze floor brazier (ZERO outdoor snow or shrubs!)
+        if (grounded(FX, FZ, 5) && emptyAbove(FX, FZ, 4)) {
+          w.box(FX - 8, 0, FZ - 4, FX + 8, 3, FZ + 4, 0x363234);
+          w.box(FX - 7, 4, FZ - 3, FX + 7, 6, FZ + 3, 0x6e241e);
+          w.box(FX - 3, 7, FZ - 2, FX + 3, 9, FZ + 2, 0x8a6c3a);
+          w.box(FX - 2, 10, FZ - 1, FX + 2, 10, FZ + 1, 0xd86a28, 1);
         }
       } else if (isCX) {
         // Cui Manor whitewashed snow-capped garden wing wall + carved granite courtyard lantern
@@ -367,7 +394,6 @@ function southForegroundPass(c: Ctx, spec: Spec) {
           w.box(FX - 10, 4, FZ - 2, FX + 10, 12, FZ + 2, 0xdcd8cc);
           w.box(FX - 12, 13, FZ - 4, FX + 12, 14, FZ + 4, 0x34363c);
           w.box(FX - 10, 15, FZ - 2, FX + 10, 15, FZ + 2, 0xdce4ee);
-          // Carved stone garden lantern beside the wing wall
           const lx = FX - side * 13, lz = FZ + 5;
           if (grounded(lx, lz, 3) && emptyAbove(lx, lz, 2)) {
             w.box(lx - 2, 0, lz - 2, lx + 2, 2, lz + 2, 0x666c78);
@@ -377,12 +403,42 @@ function southForegroundPass(c: Ctx, spec: Spec) {
             w.box(lx - 3, 13, lz - 3, lx + 3, 14, lz + 3, 0xdce4ee);
           }
         }
+      } else if (isNR1) {
+        // Frontier post road rammed-earth parapet return + timber hitching rail
+        if (grounded(FX, FZ, 5) && emptyAbove(FX, FZ, 5)) {
+          w.box(FX - 11, 0, FZ - 3, FX + 11, 3, FZ + 3, 0x645440);
+          w.box(FX - 10, 4, FZ - 2, FX + 10, 10, FZ + 2, 0x907858);
+          w.box(FX - 11, 11, FZ - 3, FX + 11, 12, FZ + 3, 0x52483e);
+        }
+      } else if (isNR2) {
+        // Damp herb-valley mossy stone retaining pier + clustered glaze medicine vats
+        if (emptyAbove(FX, FZ, 5)) {
+          w.box(FX - 9, -9, FZ - 4, FX + 9, 4, FZ + 4, 0x323e36);
+          w.box(FX - 8, 5, FZ - 3, FX + 8, 8, FZ + 3, 0x48584c);
+          w.box(FX - 6, 9, FZ - 2, FX + 6, 9, FZ + 2, 0x5c7258);
+          w.box(FX - 3, 10, FZ - 1, FX + 1, 13, FZ + 2, 0x546a52);
+        }
+      } else if (isNR3) {
+        // Iron-camp charcoal-timber bastions + heavy iron-bound supply boxes
+        if (grounded(FX, FZ, 5) && emptyAbove(FX, FZ, 5)) {
+          w.box(FX - 10, 0, FZ - 4, FX + 10, 3, FZ + 4, 0x383a42);
+          w.box(FX - 9, 4, FZ - 3, FX + 9, 10, FZ + 3, 0x4a423c);
+          w.box(FX - 10, 7, FZ - 4, FX + 10, 8, FZ + 4, 0x2a2c34);
+          w.box(FX - 4, 11, FZ - 2, FX + 4, 12, FZ + 2, 0x866838);
+        }
+      } else if (isNR4) {
+        // Hangu obsidian-stone snow buttress + black/white Go stone marker plinth
+        if (grounded(FX, FZ, 5) && emptyAbove(FX, FZ, 5)) {
+          w.box(FX - 10, 0, FZ - 4, FX + 10, 4, FZ + 4, 0x2c303a);
+          w.box(FX - 9, 5, FZ - 3, FX + 9, 11, FZ + 3, 0x424854);
+          w.box(FX - 10, 12, FZ - 4, FX + 10, 13, FZ + 4, 0xc8d4e2);
+        }
       }
     }
   }
 
   // 2) Region-themed low-profile foreground props scattered across both south flanks (strictly y <= 8!)
-  const count = isXP || isWL ? 16 : 20;
+  const count = isXP || isWLWater ? 16 : 20;
   for (let i = 0; i < count; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const tx = cx + side * (roadHW + 1.1 + r(10 + i) * Math.max(2.0, (xMax - xMin) * 0.42 - roadHW));
@@ -391,21 +447,17 @@ function southForegroundPass(c: Ctx, spec: Spec) {
     const X = M(tx), Z = M(tz);
 
     if (isXP) {
-      // Frozen Xiapi marshes: water-rooted timber mooring posts, low wet stone piers & drifting flat ice blocks
       if (!emptyAbove(X, Z, 3)) continue;
       if (!w.has(X, -1, Z)) {
         if (i % 3 === 0) {
-          // Drifting low ice slab (rooted to -2 so zero floating voxel warnings)
-          w.box(X - 4, -2, Z - 3, X + 4, -1, Z + 3, 0x627c8e);
+          w.box(X - 4, -8, Z - 3, X + 4, -1, Z + 3, 0x4e6474);
           w.box(X - 3, 0, Z - 2, X + 3, 0, Z + 2, 0xb8d4e6);
         } else {
-          // Wet dark-timber mooring piling cluster rooted down to y = -4
-          w.box(X - 1, -4, Z - 1, X + 1, 5, Z + 1, 0x3a2e28);
+          w.box(X - 1, -9, Z - 1, X + 1, 5, Z + 1, 0x3a2e28);
           w.box(X - 1, 6, Z - 1, X + 1, 6, Z + 1, 0x5c4c42);
-          if (i % 2 === 0) w.box(X + 2, -4, Z, X + 3, 3, Z + 1, 0x2e2622);
+          if (i % 2 === 0) w.box(X + 2, -9, Z, X + 3, 3, Z + 1, 0x2e2622);
         }
       } else if (grounded(X, Z, 3)) {
-        // Low wet limestone embankment boulder
         w.box(X - 4, 0, Z - 3, X + 4, 3, Z + 3, 0x485058);
         w.box(X - 3, 4, Z - 2, X + 3, 5, Z + 2, 0x646e78);
         c.cards.add('reeds', tx + 0.5, tz, { y: 0, s: 0.7, tint: 0x9aa69a });
@@ -413,19 +465,16 @@ function southForegroundPass(c: Ctx, spec: Spec) {
       continue;
     }
 
-    if (isWL) {
-      // Wulin Yangtze riverfront: rooted mooring bollards, floating supply rafts & low riverside barrels
+    if (isWLWater) {
       if (!emptyAbove(X, Z, 3)) continue;
       if (!w.has(X, -1, Z)) {
         if (i % 3 === 0) {
-          // Floating lashed timber supply raft + low crate
-          w.box(X - 5, -2, Z - 4, X + 5, -1, Z + 4, 0x4a3220);
+          w.box(X - 5, pileBot, Z - 4, X + 5, -1, Z + 4, 0x4a3220);
           w.box(X - 5, 0, Z - 4, X + 5, 0, Z + 4, 0x68482e);
           w.box(X - 2, 1, Z - 2, X + 2, 4, Z + 2, 0x825838);
           w.box(X - 2, 5, Z - 2, X + 2, 5, Z + 2, 0xa2744a);
         } else {
-          // Iron-capped mooring bollard pilings
-          w.box(X - 1, -4, Z - 1, X + 1, 5, Z + 1, 0x3a2618);
+          w.box(X - 1, pileBot, Z - 1, X + 1, 5, Z + 1, 0x3a2618);
           w.box(X - 1, 6, Z - 1, X + 1, 6, Z + 1, 0x4c525c);
         }
       } else if (grounded(X, Z, 2)) {
@@ -435,32 +484,57 @@ function southForegroundPass(c: Ctx, spec: Spec) {
       continue;
     }
 
+    if (isNR2) {
+      if (!emptyAbove(X, Z, 3)) continue;
+      if (!w.has(X, -1, Z)) {
+        w.box(X - 1, -9, Z - 1, X + 1, 4, Z + 1, 0x2e3a28);
+        w.box(X - 1, 5, Z - 1, X + 1, 5, Z + 1, 0x526444);
+      } else if (grounded(X, Z, 3)) {
+        if (i % 3 === 0) {
+          w.box(X - 3, 0, Z - 3, X + 3, 5, Z + 3, 0x3e4c3a);
+          w.box(X - 2, 6, Z - 2, X + 2, 7, Z + 2, 0x5a7052);
+        } else {
+          w.box(X - 4, 0, Z - 3, X + 4, 3, Z + 3, 0x38443c);
+          w.box(X - 3, 4, Z - 2, X + 3, 5, Z + 2, 0x4f6450);
+          c.cards.add('reeds', tx + 0.4, tz, { y: 0, s: 0.75, tint: 0x567a52 });
+        }
+      }
+      continue;
+    }
+
     if (!grounded(X, Z, 3) || !emptyAbove(X, Z, 3)) continue;
 
-    if (isHJ) {
-      // Hanmo village / fields: low hay bundles, weathered boundary boulders, low wooden posts & autumn scrub
+    if (isHJ || isHS) {
       const kind = i % 4;
       if (kind === 0) {
-        // Low hay bale / straw stack (y <= 6)
         w.box(X - 4, 0, Z - 3, X + 4, 4, Z + 3, 0xb89648);
         w.box(X - 3, 5, Z - 2, X + 3, 6, Z + 2, 0xd4b25c);
       } else if (kind === 1) {
-        // Low weathered limestone boulder pair
         w.box(X - 4, 0, Z - 3, X + 4, 3, Z + 3, 0x6e6a62);
         w.box(X - 2, 4, Z - 2, X + 3, 5, Z + 2, 0x8a847a);
       } else if (kind === 2) {
-        // Low broken timber fence stub (y <= 7)
         w.box(X - 4, 0, Z, X - 3, 6, Z + 1, 0x4e3622);
         w.box(X + 3, 0, Z, X + 4, 5, Z + 1, 0x4e3622);
         w.box(X - 3, 3, Z, X + 3, 4, Z + 1, 0x6e4e32);
       } else {
-        // Low autumn bush mound
         w.box(X - 4, 0, Z - 4, X + 4, 3, Z + 4, 0x5c6836);
         w.box(X - 3, 4, Z - 3, X + 3, 5, Z + 3, 0x7a8244);
       }
       c.cards.add(i % 2 ? 'grass' : 'weeds', tx + 0.6, tz + 0.3, { y: 0, s: 0.65, tint: 0xb8a878 });
+    } else if (isWLCamp) {
+      const kind = i % 3;
+      if (kind === 0) {
+        w.box(X - 3, 0, Z - 3, X + 3, 5, Z + 3, 0x6c482c);
+        w.box(X - 3, 2, Z - 3, X + 3, 2, Z + 3, 0x383c44);
+      } else if (kind === 1) {
+        w.box(X - 5, 0, Z - 2, X + 5, 3, Z + 2, 0x543c28);
+        w.box(X - 4, 4, Z - 1, X + 4, 5, Z + 1, 0x725438);
+      } else {
+        w.box(X - 4, 0, Z, X - 3, 6, Z + 1, 0x463222);
+        w.box(X + 3, 0, Z, X + 4, 6, Z + 1, 0x463222);
+        w.box(X - 4, 3, Z, X + 4, 4, Z + 1, 0x9a8058);
+      }
     } else if (isLY) {
-      // Luoyang scorched avenue: low broken column drums, charred timber stubs, scorched brick piles & extinguished iron braziers
       const kind = i % 3;
       if (kind === 0) {
         w.box(X - 4, 0, Z - 4, X + 4, 3, Z + 4, 0x625a54);
@@ -469,26 +543,66 @@ function southForegroundPass(c: Ctx, spec: Spec) {
         w.box(X - 5, 0, Z - 2, X + 5, 2, Z + 2, 0x2c2624);
         w.box(X - 3, 3, Z - 1, X + 2, 3, Z + 1, 0x423632);
       } else {
-        // Low iron brazier pedestal (unlit or faint coal bed, y <= 7)
         w.box(X - 3, 0, Z - 3, X + 3, 3, Z + 3, 0x524c48);
         w.box(X - 3, 4, Z - 3, X + 3, 6, Z + 3, 0x36343a);
         w.box(X - 2, 7, Z - 2, X + 2, 7, Z + 2, 0xb84824);
       }
+    } else if (isCXVault) {
+      if (i % 3 === 0) {
+        w.box(X - 3, 0, Z - 3, X + 3, 4, Z + 3, 0x464244);
+        w.box(X - 2, 5, Z - 2, X + 2, 6, Z + 2, 0x7a5c32);
+      }
     } else if (isCX) {
-      // Cui Manor snowy courtyard: low carved stone balustrade piers, snow-capped Taihu rocks & trimmed low winter shrubs
       const kind = i % 3;
       if (kind === 0) {
-        // Low carved granite pier (y <= 7)
         w.box(X - 3, 0, Z - 3, X + 3, 5, Z + 3, 0x666c78);
         w.box(X - 4, 6, Z - 4, X + 4, 7, Z + 4, 0x868e9c);
       } else if (kind === 1) {
-        // Snow-dusted Taihu garden rock
         w.box(X - 4, 0, Z - 3, X + 4, 4, Z + 3, 0x545c66);
         w.box(X - 3, 5, Z - 2, X + 2, 6, Z + 2, 0xdce4ee);
       } else {
-        // Low snow-capped winter evergreen bush
         w.box(X - 4, 0, Z - 4, X + 4, 4, Z + 4, 0x2e4638);
         w.box(X - 3, 5, Z - 3, X + 3, 6, Z + 3, 0xd8e2ec);
+      }
+    } else if (isNR1) {
+      const kind = i % 3;
+      if (kind === 0) {
+        w.box(X - 4, 0, Z - 1, X - 3, 7, Z + 1, 0x563d28);
+        w.box(X + 3, 0, Z - 1, X + 4, 7, Z + 1, 0x563d28);
+        w.box(X - 3, 4, Z, X + 3, 5, Z, 0x76563a);
+      } else if (kind === 1) {
+        w.box(X - 4, 0, Z - 3, X + 4, 3, Z + 3, 0x766450);
+        w.box(X - 3, 4, Z - 2, X + 3, 5, Z + 2, 0x8e7c64);
+      } else {
+        w.box(X - 4, 0, Z - 3, X + 4, 4, Z + 3, 0xa0884a);
+        w.box(X - 3, 5, Z - 2, X + 3, 5, Z + 2, 0xbc9e5a);
+      }
+      c.cards.add('weeds', tx + 0.5, tz + 0.2, { y: 0, s: 0.65, tint: 0xa69470 });
+    } else if (isNR3) {
+      const kind = i % 3;
+      if (kind === 0) {
+        w.box(X - 4, 0, Z - 3, X + 4, 5, Z + 3, 0x423a34);
+        w.box(X - 4, 2, Z - 3, X + 4, 3, Z + 3, 0x2e323a);
+        w.box(X - 3, 6, Z - 2, X + 3, 6, Z + 2, 0x82683e);
+      } else if (kind === 1) {
+        w.box(X - 5, 0, Z - 1, X + 5, 3, Z + 1, 0x3a322c);
+        w.box(X - 3, 4, Z, X - 2, 7, Z, 0x5a5e68);
+        w.box(X + 2, 4, Z, X + 3, 7, Z, 0x5a5e68);
+      } else {
+        w.box(X - 3, 0, Z - 3, X + 3, 5, Z + 3, 0x363840);
+        w.box(X - 2, 6, Z - 2, X + 2, 6, Z + 2, 0xc84e22);
+      }
+    } else if (isNR4) {
+      const kind = i % 3;
+      if (kind === 0) {
+        w.box(X - 3, 0, Z - 3, X + 3, 5, Z + 3, 0x343844);
+        w.box(X - 3, 6, Z - 3, X + 3, 7, Z + 3, i % 2 === 0 ? 0x222630 : 0xdce2ec);
+      } else if (kind === 1) {
+        w.box(X - 4, 0, Z - 3, X + 4, 4, Z + 3, 0x464c5a);
+        w.box(X - 3, 5, Z - 2, X + 3, 6, Z + 2, 0xd4dce8);
+      } else {
+        w.box(X - 3, 0, Z - 3, X + 3, 3, Z + 3, 0x2c303a);
+        w.box(X - 2, 4, Z - 2, X + 2, 6, Z + 2, 0x5c6272);
       }
     }
   }

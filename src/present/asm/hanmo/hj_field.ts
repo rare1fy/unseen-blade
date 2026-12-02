@@ -5,6 +5,7 @@
 import type { Ctx } from '../../scenes/stage';
 import { M, AREA, PLAY, hash, field, SX, SZ, STAGE_BIG } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
+import { voxX, voxY, voxZ } from '../../look/worldGrid';
 import { plot, oak, tone, type Mass } from '../../scenes/flora';
 import { ground } from '../../scenes/dress';
 import type { Layout, Locale, Place, Rect, SeasonId } from '../types';
@@ -54,11 +55,40 @@ const plotAt = (ps: Plot[], x: number, z: number) => ps.find(p => x >= p.x0 - RH
 const yardOf = (l: Layout): Rect | null => l.landmark ? { x0: l.landmark.x - l.landmark.w / 2 - 0.3, x1: l.landmark.x + l.landmark.w / 2 + 0.3, z0: l.landmark.z - l.landmark.d / 2 - 0.3, z1: l.landmark.z + l.landmark.d / 2 + 0.3 } : null;
 
 // ------------------------------------------------------------------ ground
+function floorBounds() {
+  return {
+    X0: Math.min(M(AREA.x0 - 12), M(SX(-24))),
+    X1: Math.max(M(AREA.x1 + 12), M(SX(24))),
+    Z0: Math.min(M(AREA.z0 - 13), M(SZ(-26))),
+    Z1: Math.max(M(AREA.z1 + 4), M(SZ(14.5))),
+  };
+}
 function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   const w = c.w, se = f.p.season, sd = f.p.seed % 97, paths = f.layout.path, court = f.layout.court, ps = plotsOf(f.p.seed, se), yard = yardOf(f.layout);
   const isThreshing = f.arena?.shape?.fixed?.id === 'threshing';
   const G = GRASS[se], S = STUBBLE[se], q = (v: number, s: number) => Math.round(v / s) * s;
-  for (let X = M(AREA.x0 - 6); X <= M(AREA.x1 + 6); X++) for (let Z = M(AREA.z0 - 8); Z <= M(AREA.z1 + 4); Z++) {
+  const XS = xsOf(), ZS_SIDE = zsSideOf(), ZS_MID = zsMidOf();
+  // O(1) plot lookup table indexed by (xi, zi) to keep extended floor fast
+  const plotGrid: Array<Array<Plot | undefined>> = [];
+  for (let i = 0; i + 1 < XS.length; i++) {
+    const zs = i === 3 ? ZS_MID : ZS_SIDE;
+    const colArr: Array<Plot | undefined> = [];
+    for (let j = 0; j + 1 < zs.length; j++) {
+      const cx = (XS[i] + XS[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2;
+      colArr.push(plotAt(ps, cx, cz));
+    }
+    plotGrid.push(colArr);
+  }
+  const fastPlot = (x: number, z: number): Plot | undefined => {
+    let xi = -1;
+    for (let i = 0; i + 1 < XS.length; i++) if (x >= XS[i] && x < XS[i + 1]) { xi = i; break; }
+    if (xi < 0) return undefined;
+    const zs = xi === 3 ? ZS_MID : ZS_SIDE;
+    for (let j = 0; j + 1 < zs.length; j++) if (z >= zs[j] && z < zs[j + 1]) return plotGrid[xi][j];
+    return undefined;
+  };
+  const { X0, X1, Z0, Z1 } = floorBounds();
+  for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) {
     const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL; let col: number;
     const r = paths.find(p => inR(p, x, z));
     if (isThreshing && x > PLAY.x0 + 0.4 && x < PLAY.x1 - 0.4 && z > PLAY.z0 + 0.4 && z < PLAY.z1 - 0.4) {
@@ -80,7 +110,7 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
       col = inR(court, x, z, -0.21) ? HC.yardL : HC.earthD;
     } else if (yard && inR(yard, x, z)) col = inR(yard, x, z, -0.21) ? HC.yard : HC.earthD;
     else {
-      const pl = plotAt(ps, x, z);
+      const pl = fastPlot(x, z);
       if (!pl) col = G[1];
       else if (x < pl.x0 || x >= pl.x1 || z < pl.z0 || z >= pl.z1) {
         // the ridge (田埂): a grass band with a darker earth edge either side
@@ -105,7 +135,7 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
 /** carve the ditches the groups marked (WATER_MARK at y = −1) and lay one water plane per ditch */
 function carveWater(c: Ctx) {
   const w = c.w, marks = new Set<number>(), ck = (X: number, Z: number) => (X + 4096) * 8192 + (Z + 4096);
-  for (const [k, v] of w.cells) { if (v.c !== WATER_MARK) continue; const y = (Math.floor(k / 1024) % 1024) - 512; if (y !== -1) continue; const X = Math.floor(k / (1024 * 1024)) - 512, Z = (k % 1024) - 512; marks.add(ck(X, Z)); }
+  for (const [k, v] of w.cells) { if (v.c !== WATER_MARK) continue; if (voxY(k) !== -1) continue; marks.add(ck(voxX(k), voxZ(k))); }
   const seen = new Set<number>();
   for (const k0 of marks) {
     if (seen.has(k0)) continue;
@@ -113,7 +143,7 @@ function carveWater(c: Ctx) {
     while (st.length) {
       const k = st.pop()!, X = Math.floor(k / 8192) - 4096, Z = (k % 8192) - 4096;
       x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z);
-      w.set(X, -1, Z, null); w.set(X, -2, Z, HC.bed, 1);
+      w.set(X, -1, Z, null); w.set(X, -2, Z, HC.bed);
       for (const n of [ck(X + 1, Z), ck(X - 1, Z), ck(X, Z + 1), ck(X, Z - 1)]) if (marks.has(n) && !seen.has(n)) { seen.add(n); st.push(n); }
     }
     c.water(x0 * CELL, z0 * CELL, (x1 + 1) * CELL, (z1 + 1) * CELL, HC.water);
@@ -124,11 +154,11 @@ function carveWater(c: Ctx) {
 const T = 6;   // a wheat row tile (cells): 5 cells of wheat, 1 cell of furrow
 function wheatFill(c: Ctx, f: { layout: Layout; p: Place }, ps: Plot[], water: Set<number>) {
   const w = c.w, yard = yardOf(f.layout), walk = [...f.layout.path, ...(f.layout.court ? [f.layout.court] : [])];
-  // tiles taken: anything standing (cells at y ≥ 0, flora masses near the ground, the ditches), grown by 3 cells
+  // tiles taken: anything standing (cells at y ≥ 0, flora masses above ground near the floor, the ditches), grown by 3 cells
   const taken = new Set<number>(), tk = (a: number, b: number) => (a + 2048) * 4096 + (b + 2048);
   const mark = (X: number, Z: number, g = 3) => { for (let a = Math.floor((X - g) / T); a <= Math.floor((X + g) / T); a++) for (let b = Math.floor((Z - g) / T); b <= Math.floor((Z + g) / T); b++) taken.add(tk(a, b)); };
-  for (const k of w.cells.keys()) { const y = (Math.floor(k / 1024) % 1024) - 512; if (y < 0) continue; mark(Math.floor(k / (1024 * 1024)) - 512, (k % 1024) - 512); }
-  for (const m of plot(w).masses) if (m.y0 <= 14) for (let X = m.x0; X <= m.x1; X += 2) for (let Z = m.z0; Z <= m.z1; Z += 2) mark(X, Z);
+  for (const k of w.cells.keys()) { if (voxY(k) < 0) continue; mark(voxX(k), voxZ(k)); }
+  for (const m of plot(w).masses) if (m.y1 >= 0 && m.y0 <= 14) for (let X = m.x0; X <= m.x1; X += 2) for (let Z = m.z0; Z <= m.z1; Z += 2) mark(X, Z);
   for (const k of water) mark(Math.floor(k / 8192) - 4096, (k % 8192) - 4096);
   for (const pl of ps) {
     if (pl.kind !== 'wheat') continue;
@@ -222,6 +252,29 @@ function far(c: Ctx, f: { layout: Layout; p: Place }) {
   trees.forEach(([x0, z0, h], i) => { if (r(60 + i) < 0.25) return; const col = lf[i % lf.length], x = SX(x0), z = SZ(z0); oak(c.w, x, z, h + r(70 + i) * 1.5, { seed: p.seed + i * 7, bark: 0x4a3a2c, dark: 0x30241c, leaf: col[0], leafTop: col[1], low: 0.42, width: 0.85, vines: 0 }); });
   // the standing wheat: every wheat plot, in rows, round whatever already stands there
   wheatFill(c, f, ps, water);
+  // Outer bevelled ground apron strictly outside voxel floorBounds() (zero z-fighting, emitted after wheatFill so far wheat beds stand on solid ground!)
+  const { X0, X1, Z0, Z1 } = floorBounds(), G = GRASS[se], S = STUBBLE[se];
+  const baseApron = (ax0: number, az0: number, ax1: number, az1: number, col: number, y0 = -2, y1 = -2) => {
+    if (ax0 > ax1 || az0 > az1) return;
+    mass(c, ax0, y0, az0, ax1, y1, az1, col, { top: col, low: tone(col, 0.78), band: 0 });
+  };
+  const FX0 = M(SX(-72)), FX1 = M(SX(72)), FZ0 = M(SZ(-64)), FZ1 = Math.max(Z1 + 36, M(SZ(18)));
+  baseApron(FX0, FZ0, FX1, Z0 - 1, G[1], -2, -2);
+  baseApron(FX0, Z0, X0 - 1, FZ1, G[1], -2, -2);
+  baseApron(X1 + 1, Z0, FX1, FZ1, G[1], -2, -2);
+  baseApron(X0, Z1 + 1, X1, FZ1, G[1], -2, -2);
+  for (const pl of ps) {
+    const px0 = M(pl.x0), px1 = M(pl.x1), pz0 = M(pl.z0), pz1 = M(pl.z1);
+    const pCol = pl.kind === 'stubble' ? S[0] : pl.kind === 'soil' ? HC.soil : HC.soilD;
+    if (pz0 < Z0) baseApron(px0, pz0, px1, Math.min(pz1, Z0 - 1), pCol, -1, -1);
+    const mz0 = Math.max(pz0, Z0), mz1 = Math.min(pz1, Z1);
+    if (mz0 <= mz1) {
+      if (px0 < X0) baseApron(px0, mz0, Math.min(px1, X0 - 1), mz1, pCol, -1, -1);
+      if (px1 > X1) baseApron(Math.max(px0, X1 + 1), mz0, px1, mz1, pCol, -1, -1);
+    }
+  }
+  const vr = villageRect();
+  baseApron(M(vr.x0), M(vr.z0), M(vr.x1), Math.min(M(vr.z1), Z0 - 1), HC.yard, -1, -1);
 }
 
 // ------------------------------------------------------------------ dressing
@@ -239,7 +292,8 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
       if (inPlayG(cx, cz) || clear(cx, cz) || !want(cx, cz)) continue;
       for (let k = 0; k < cl && placed < n; k++) {
         const x = cx + (hash(tries, k, sd + 3) - 0.5) * sp * 2, z = cz + (hash(tries, k, sd + 4) - 0.5) * sp * 2;
-        if (inPlayG(x, z) || clear(x, z) || z > 7.2 || !want(x, z)) continue;
+        if (inPlayG(x, z) || clear(x, z) || z > PLAY.z1 + 1.2 || !want(x, z)) continue;
+        if (!c.w.has(M(x), -1, M(z))) continue;
         const y = ground(c, x, z); if (y == null || y > 0.08) continue;
         c.cards.add(kind, x, z, { y, s: s[0] + hash(tries, k, 9) * (s[1] - s[0]), tint: tints[Math.floor(hash(tries, k, 6) * tints.length)] }); placed++;
       }
@@ -254,7 +308,7 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   const w = c.w;
   const nearEdge = (x: number, z: number) => {
     const X = M(x), Z = M(z);
-    if (w.has(X, 1, Z) || w.has(X, 6, Z)) return false;
+    if (!w.has(X, -1, Z) || w.has(X, 1, Z) || w.has(X, 6, Z) || clear(x, z)) return false;
     return w.has(X + 8, 6, Z) || w.has(X - 8, 6, Z) || w.has(X, 6, Z + 8) || w.has(X, 6, Z - 8);
   };
   const plantIn = (kind: string, n: number, s: [number, number], want: (x: number, z: number) => boolean, tints: number[], yOff = 0.01) => {
@@ -263,7 +317,7 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
       tries++;
       const x = PLAY.x0 + 0.3 + hash(tries, sd + 17, kind.length * 19 + 1) * (PLAY.x1 - PLAY.x0 - 0.6);
       const z = PLAY.z0 + 0.3 + hash(tries, sd + 29, kind.length * 23 + 2) * (PLAY.z1 - PLAY.z0 - 0.6);
-      if (!want(x, z)) continue;
+      if (clear(x, z) || !w.has(M(x), -1, M(z)) || !want(x, z)) continue;
       const y = ground(c, x, z); if (y == null || y > 0.08) continue;
       c.cards.add(kind, x, z, { y: y + yOff, s: s[0] + hash(tries, sd, 37) * (s[1] - s[0]), tint: tints[Math.floor(hash(tries, sd, 43) * tints.length)] });
       placed++;
@@ -273,14 +327,21 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   plantIn('maituft', 44, [0.50, 0.72], nearEdge, [cropOf(se, 0).ear, cropOf(se, 1).ear], 0);
   plantIn('vpebble', 44, [0.70, 0.98], (x, z) => nearEdge(x, z), [0xffffff, 0xe6dcc8], 0.012);
   plantIn('straw', 48, [0.75, 1.15], (x, z) => nearEdge(x, z) || floorAt(x, z) === HC.yardL, [0xd8c07a, 0xc2a862], 0.012);
-  // small non-blocking 3D field stones tucked right along wattle fences & granary footings
+  // small non-blocking 3D field stones tucked right along wattle fences & granary footings (verified solid floor underneath so zero floating over ditches/pits!)
+  const solidStoneFoot = (X0: number, Z0: number, X1: number, Z1: number) => {
+    for (let xx = X0; xx <= X1; xx++) for (let zz = Z0; zz <= Z1; zz++) {
+      if (!w.has(xx, -1, zz) || w.has(xx, 0, zz) || w.has(xx, 2, zz)) return false;
+    }
+    return true;
+  };
   let stones = 0;
   for (let i = 0; i < 180 && stones < 16; i++) {
     const x = PLAY.x0 + 0.6 + hash(i, sd, 71) * (PLAY.x1 - PLAY.x0 - 1.2);
     const z = PLAY.z0 + 0.6 + hash(i, sd, 73) * (PLAY.z1 - PLAY.z0 - 1.2);
     const X = M(x), Z = M(z);
-    if (w.has(X, 1, Z) || f.layout.path.some(q => inR(q, x, z, 0.5))) continue;
+    if (clear(x, z) || w.has(X, 1, Z) || f.layout.path.some(q => inR(q, x, z, 0.5))) continue;
     if (!(w.has(X, 6, Z - 5) || w.has(X - 5, 6, Z) || w.has(X + 5, 6, Z))) continue;
+    if (!solidStoneFoot(X - 2, Z - 2, X + 2, Z + 1)) continue;
     w.box(X - 2, 0, Z - 2, X + 2, 1, Z + 1, 0x8d806c);
     w.box(X - 1, 2, Z - 1, X + 1, 2, Z, 0xa89a84);
     stones++;

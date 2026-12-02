@@ -1,4 +1,5 @@
 import { finishBuild } from '../engine/buildSteps';
+import { voxY } from '../look/worldGrid';
 // 据点「嵩山南麓 · 断碑古窑」（act-125 大幅扩建至约 30×27 米，分区清晰、镜头柔和跟人）：
 //   正北 · 青砖古窑锻坊：半塌砖拱窑 + 铁炉炭火 + 铁砧淬水槽，冯铁臂在窑口打铁淬刀；
 //   中庭北台（青石礼台）：
@@ -106,7 +107,7 @@ const OFFER = { X: C(HIDEOUT.stele.x + 1.15), Z: C(HIDEOUT.stele.z - 0.1) };
 const RACK = { X0: WALL.X0 + 8, Z: WALL.Z1 + 1 };                        // 30-blade memorial wall rack on north wall
 const CORNER = { X0: C(10.6), X1: C(13.8), Zp: C(-11.4), Zr: C(-11.0) }; // 孙媪's lean-to
 const SIDE = { X0: C(14.0), X1: C(14.6), Z1: C(-7.8) };
-const STOVE = { X: C(12.35), Z: C(-10.75) }, TABLE = { X: C(12.6), Z: C(-7.85) }, MAT = { X: C(9.8), Z: C(-10.2) };
+const STOVE = { X: C(11.6), Z: C(-9.8) }, TABLE = { X: C(12.6), Z: C(-7.85) }, MAT = { X: C(9.8), Z: C(-10.2) };
 const HERB_BEDS: Array<[number, number]> = [[C(9.8), C(-5.8)], [C(12.2), C(-5.8)]];
 const CH = { X0: C(14.8), X1: C(15.8), Z1: C(30.0) };                    // east stone water channel extending down the south valley
 const RAIL = { X: C(14.25), Z0: C(-3.6), Z1: C(2.8) };                   // 卢昭's waterside rail
@@ -114,15 +115,18 @@ const STEP = { X: C(-11.2), Z: C(-11.2), hw: 18, rise: 5, run: 10 };     // 桓�
 const LOGS = { x0: STEP.X + STEP.hw + 4, x1: KILN.X - 58, z0: C(-12.4), z1: C(-10.6) };
 const T1 = { z: C(-13.2), h: 18 }, T2 = { z: C(-16.8), h: 38 }, T3 = { z: C(-21.0), h: 58 };
 const FENCE = { X: C(-15.0), runs: [[C(-9.5), C(-1.8)], [C(0.4), C(9.0)]] as Array<[number, number]> };
-const PRACTICE = { X: C(-14.6), Z: C(-3.2) }, LOCKS: Array<[number, number]> = [[C(-13.5), C(-5.0)], [C(-12.9), C(-4.8)]];
+const PRACTICE = { X: C(-14.7), Z: C(-5.5) }, LOCKS: Array<[number, number]> = [[C(-13.5), C(-5.0)], [C(-12.9), C(-4.8)]];
 const CART = { X: C(11.6), Z: C(6.0) }, FEED = { X: C(12.4), Z: C(8.5) }, POT = { X: C(6.4), Z: C(5.4) };
 const DONKEY = { x: 10.8, z: 8.6 };
 const VAT = { X: C(13.6), Z: C(3.2) };
 const GATE = { x0: C(-1.0), x1: C(1.8), Z: C(10.6), w0: C(-15.4), w1: C(14.6) };
-/** 西翼大试剑坪's ring of bell posts */
+/** 西翼大试剑坪's ring of bell posts (posts 2 & 6 nudged cleanly south of the east arena entrance & west-north pass mouth) */
 const RING = { x: -10.3, z: -0.2, rx: 3.7, rz: 4.1 };
 const bellPosts = () => Array.from({ length: 8 }, (_, k) => {
+  if (k === 2) return { x: -6.75, z: 1.35, ax: -1, az: 0 };
+  if (k === 6) return { x: -13.85, z: 1.25, ax: 1, az: 0 };
   const a = (k / 8) * Math.PI * 2, x = RING.x + RING.rx * Math.sin(a), z = RING.z - RING.rz * Math.cos(a), dx = RING.x - x, dz = RING.z - z;
+  if (k === 7) return { x, z, ax: 1, az: 0 };
   const ax = Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) : 0, az = ax ? 0 : Math.sign(dz);
   return { x, z, ax, az };
 });
@@ -175,7 +179,7 @@ export function hideoutSolids(opts: HideoutSolidOpts = {}): HideoutSolid[] {
   out.push(cbox(WALL.X0, WALL.X1, WALL.Z0, WALL.Z1));
   const { X0, X1, Zp, Zr } = CORNER, Zw = WALL.Z1;
   out.push(cbox(X0 + 1, X1 - 1, Zw + 1, Zw + 4, 0.95, true), cbox(X0 + 2, X0 + 3, Zp - 1, Zp), cbox(X1 - 3, X1 - 2, Zp - 1, Zp), cbox(X0, X0 + 1, Zr, Zr + 1), cbox(X1 - 1, X1, Zr, Zr + 1));
-  out.push(circ((X0 - 4 + 0.5) * CELL, (Zw + 7 + 0.5) * CELL, 0.38, 0.78), circ((X1 + 1 + 0.5) * CELL, (Zp + 6 + 0.5) * CELL, 0.38, 0.78));
+  out.push(circ((X0 - 5 + 0.5) * CELL, (Zw + 6 + 0.5) * CELL, 0.36, 0.78), circ((X1 - 6 + 0.5) * CELL, (Zr + 11 + 0.5) * CELL, 0.36, 0.78));
   out.push(cbox(STOVE.X - 5, STOVE.X + 5, STOVE.Z - 4, STOVE.Z + 4, 0.74, true), cbox(TABLE.X - 7, TABLE.X + 6, TABLE.Z - 4, TABLE.Z + 3, 0.56, true));
   out.push(cbox(SIDE.X0, SIDE.X1, WALL.Z0, SIDE.Z1));
   for (const [bx, bz] of HERB_BEDS) out.push(cbox(bx - 12, bx + 12, bz - 6, bz + 6, 0.32, true));
@@ -288,6 +292,8 @@ function courtyardWell(c: Ctx, X: number, Z: number) {
 /** Walkable timber footbridge spanning the east bamboo stream into the Bamboo Stream Garden Terrace */
 function streamBridge(c: Ctx, X0: number, X1: number, Z0: number, Z1: number) {
   const w = c.w;
+  // Clear y = 0 stone channel curbs across the bridge opening so the deck is completely smooth & bump-free
+  w.box(X0, 0, Z0, X1, 6, Z1, null);
   // Flush deck planks at y = -1 so hero walks seamlessly over the stream with zero step bump
   for (let X = X0; X <= X1; X++) {
     const joint = (X - X0) % 4 === 0;
@@ -350,11 +356,13 @@ function gardenTerraceDressing(c: Ctx, lit: boolean) {
   }
   w.box(x1, 4, z0, x1, 5, z1, HV.wood);
   w.box(x1, 8, z0, x1, 9, z1, HV.woodL);
-  // Bamboo irrigation trough along the north edge feeding water into the garden terrace
+  // Grounded bamboo irrigation trough hugging the north garden fence (y = 0..2, zero floating bars)
   const tw = 0x5c7c3e, twL = 0x789c52;
-  w.box(CH.X1, 7, z0 + 4, x1 - 4, 8, z0 + 6, tw);
-  w.box(CH.X1, 8, z0 + 5, x1 - 4, 8, z0 + 5, K.water);
-  for (let X = CH.X1 + 14; X < x1 - 4; X += 22) w.box(X, 0, z0 + 4, X + 1, 6, z0 + 6, twL);
+  w.box(CH.X1, -2, z0 + 1, CH.X1 + 1, 2, z0 + 3, tw);
+  w.box(CH.X1 + 1, 0, z0 + 1, x1 - 4, 0, z0 + 3, HV.woodD);
+  w.box(CH.X1 + 1, 1, z0 + 1, x1 - 4, 2, z0 + 3, tw);
+  w.box(CH.X1 + 1, 2, z0 + 2, x1 - 4, 2, z0 + 2, K.water);
+  for (let X = CH.X1 + 10; X < x1 - 4; X += 12) w.box(X, 1, z0 + 1, X, 2, z0 + 3, twL);
   // Watering barrels & seed basket near the terrace entry
   const bx = C(17.2), bz = C(-6.4);
   w.box(bx - 3, 0, bz - 3, bx + 2, 6, bz + 2, HV.wood);
@@ -408,10 +416,10 @@ function ground(c: Ctx) {
     }
   };
 
-  // Broad mountain grass surround (expanded east to x=30 for Bamboo Stream Garden Terrace & south to z=31.0 so departure pass extends seamlessly past camera)
-  fill(-23, -14.0, 30, 31.0, GRASS[0]);
+  // Broad mountain grass surround (expanded west/north/east to cover NW/NE bamboo groves & south to z=31.0 so departure pass extends seamlessly past camera)
+  fill(-25, -14.6, 30.5, 31.0, GRASS[0]);
   for (let i = 0; i < 84; i++) {
-    const x = -23 + r(i) * 53, z = -13 + r(50 + i) * 43, hw = 1.2 + r(100 + i) * 2.4, hd = 1.0 + r(150 + i) * 2.0;
+    const x = -24.5 + r(i) * 54.5, z = -14.0 + r(50 + i) * 44, hw = 1.2 + r(100 + i) * 2.4, hd = 1.0 + r(150 + i) * 2.0;
     fill(snap(x - hw), snap(z - hd), snap(x + hw), snap(z + hd), r(200 + i) < 0.6 ? GRASS[1] : GRASS[2]);
   }
   fill(-15.4, -13.2, 14.8, 10.9, K.earth);
@@ -437,6 +445,8 @@ function ground(c: Ctx) {
   fill(-12.6, -3.4, -8.0, 2.8, K.yardD);
   fill(-12.2, -3.0, -8.4, 2.4, K.yard);
   for (const [sx, sz] of HIDEOUT.slabs) flagstones(sx - 0.55, sz - 0.45, sx + 0.55, sz + 0.45, 14, 12, 17);
+  // Subtle y = -1 trodden stance pads beneath the 3 sparring dummies (zero collision change)
+  for (const [dx, dz] of HIDEOUT.dummies) fill(dx - 0.55, dz - 0.55, dx + 0.55, dz + 0.55, K.yardD);
   const kx0 = C(-14.2), kx1 = C(-6.4), kz0 = C(-5.8), kz1 = C(6.8);
   const entZ0 = C(-1.8), entZ1 = C(0.6);
   for (let X = kx0; X <= kx1; X++) for (const Z of [kz0, kz1]) {
@@ -444,7 +454,7 @@ function ground(c: Ctx) {
     w.set(X, 0, Z === kz0 ? Z - 1 : Z + 1, HV.woodD);
   }
   for (let Z = kz0; Z <= kz1; Z++) for (const X of [kx0, kx1]) {
-    if (X === kx1 && Z >= entZ0 && Z <= entZ1) continue;
+    if ((X === kx1 && Z >= entZ0 && Z <= entZ1) || (X === kx0 && Z >= entZ0 && Z <= C(0.4))) continue;
     w.set(X, 0, Z, (Z - kz0) % 14 === 13 ? HV.woodD : HV.wood);
     w.set(X === kx0 ? X - 1 : X + 1, 0, Z, HV.woodD);
   }
@@ -466,12 +476,23 @@ function ground(c: Ctx) {
   softPath(-6.4, -1.6, 14.3, 0.5);        // grand east-west promenade: training yard ↔ central yard ↔ bamboo stream bridge!
   softPath(6.2, -9.2, 10.2, -6.2);        // Sun Ao herb yard → central dais
   softPath(1.6, 4.7, 5.5, 6.0);           // central road → Du Wu hearth
+  softPath(-4.6, 6.8, -0.5, 8.4);         // central south road → SW courtyard well
   softPath(-11.6, -10.6, -9.0, -5.8);     // Huan Yue stone steps → training yard
-  // Dressed stepping stones guiding the eye naturally across the expanded yard
+  // Dressed stepping stones & subtle y = -1 courtyard stone aprons guiding the eye naturally across the yard
   stepRunZ(0.45, -2.2, 10.2, 10, 12, 5, 7);
   stepRunZ(0.45, -9.8, -6.8, 9, 10, 4, 13);
   stepRunX(-0.55, -5.8, 13.8, 7, 12, 5, 21);
-  flagstones(-6.6, -1.6, -5.6, 0.4, 10, 10, 29);
+  flagstones(-1.5, -1.7, 2.4, 0.7, 10, 10, 47);       // central crossroads stone medallion
+  flagstones(-6.6, -1.6, -5.6, 0.4, 10, 10, 29);      // east training-yard threshold
+  flagstones(-5.2, -1.7, -3.6, -0.1, 8, 8, 51);       // Eternal Lantern stone pad
+  flagstones(-6.7, 2.1, -5.3, 3.5, 8, 8, 55);         // Trial Stele stone apron
+  stepRunZ(-5.95, 0.5, 2.0, 4, 8, 4, 57);
+  flagstones(-5.8, 7.8, -3.8, 9.8, 9, 9, 59);         // SW courtyard well cobble surround
+  stepRunX(7.6, -3.6, -0.4, 5, 9, 5, 63);
+  stepRunX(5.35, 1.8, 5.2, 5, 10, 5, 65);             // stepping path to Du Wu hearth
+  stepRunX(-6.6, 6.4, 10.6, 5, 10, 5, 69);            // stepping path to Sun Ao herb yard
+  flagstones(10.8, -10.5, 12.6, -9.0, 8, 8, 71);      // low hearthstone pad under Sun Ao's clay stove
+  stepRunZ(-10.3, -10.4, -6.0, 6, 10, 5, 73);         // stepping path to Huan Yue stone steps
 
   // act-132 东翼外扩「竹溪梯田药圃」地面（温润耕作土台 + 青石中心步道 + 跨溪桥头石阶）
   fill(16.4, -7.6, 23.6, 5.5, K.earth);
@@ -500,11 +521,11 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   const w = c.w, lamp = lampFor(o.time, o.weather), lit = o.time === 'dusk' || o.time === 'night', wet = o.weather === 'rain';
   yield;
   ground(c);
-  // Layered Mount Song terraces rising behind the expanded courtyard
-  terrace(c, C(-23), KILN.X - 55, T2.z + 1, T1.z, T1.h, K.grass, 1);
-  terrace(c, KILN.X + 54, C(23), T2.z + 1, WALL.Z0 - 1, T1.h, K.grass, 2);
-  terrace(c, C(-23), C(23), T3.z + 1, T2.z, T2.h, K.grass, 3);
-  terrace(c, C(-23), C(23), C(-26), T3.z, T3.h, K.grass, 4);
+  // Layered Mount Song terraces rising behind the expanded courtyard (extended east/west under NW & NE bamboo groves)
+  terrace(c, C(-24.5), KILN.X - 55, T2.z + 1, T1.z, T1.h, K.grass, 1);
+  terrace(c, KILN.X + 54, C(29.5), T2.z + 1, WALL.Z0 - 1, T1.h, K.grass, 2);
+  terrace(c, C(-24.5), C(29.5), T3.z + 1, T2.z, T2.h, K.grass, 3);
+  terrace(c, C(-24.5), C(29.5), C(-26), T3.z, T3.h, K.grass, 4);
   yield;
   // 西北 · 石阶酒台 (桓越)
   steps(c, STEP.X, STEP.Z, STEP.hw, STEP.rise, STEP.run);
@@ -532,7 +553,7 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   const stove = medStove(c, STOVE.X, STOVE.Z, true);
   lowTable(c, TABLE.X, TABLE.Z);
   for (const [bx, bz] of HERB_BEDS) herbBed(c, bx, bz);
-  pigeon(c, C(7.2), WALL.H + 3, WALL.Z0 + 3, -1); pigeon(c, C(7.8), WALL.H + 3, WALL.Z0 + 4, 1);
+  pigeon(c, C(7.2), WALL.H + 4, WALL.Z0 + 3, -1); pigeon(c, C(7.8), WALL.H + 4, WALL.Z0 + 4, 1);
   // 西翼 · 大试剑坪
   for (const p of bellPosts()) bellPost(c, C(p.x), C(p.z), p.ax, p.az);
   const L = loc(w, 0, 0, 0); for (const [a, b] of FENCE.runs) wattleZ(L, a, b, FENCE.X, 10);
@@ -588,8 +609,8 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
     w.box(GATE.x1 - 1, 28, cz1, GATE.x1 + 4, 29, cz1 + 1, HV.wood);
     lantern(c, GATE.x1, 27, cz1, true);
   }
-  lantern(c, GATE.x0 - 6, 29, GATE.Z, lit);
-  lantern(c, CORNER.X1 - 1, 25, CORNER.Zp - 1, lit);
+  lantern(c, GATE.x0 - 6, 30, GATE.Z, lit);
+  lantern(c, CORNER.X1 - 8, 25, CORNER.Zp, lit);
   // Lush layered bamboo valleys, oaks & mountain pass cliffs framing the expanded perimeter + eastern garden terrace + south departure pass!
   yield;
   grove(c, -22.0, -21.0, -8.5, -16.8, 34, 11, [6.8, 9.0]);
@@ -677,7 +698,7 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   w.box(POT.X - 8, 0, POT.Z + 3, POT.X - 7, 3, POT.Z + 5, HV.post);
   w.box(POT.X - 16, 4, POT.Z + 2, POT.X - 6, 4, POT.Z + 6, HV.wood);
   w.box(POT.X - 16, 4, POT.Z + 6, POT.X - 6, 4, POT.Z + 6, HV.woodL);
-  for (const [rx, rz] of [[-6.4, 9.6], [-2.8, 9.7], [3.6, 9.6], [13.2, 3.6], [13.2, -4.1], [-14.2, 2.2], [-14.2, -4.8], [-1.4, 11.4], [2.4, 11.5]] as const) {
+  for (const [rx, rz] of [[-6.4, 9.6], [-2.8, 9.7], [3.6, 9.6], [13.2, 3.6], [13.2, -4.1], [-14.2, 2.2], [-14.2, -6.4], [-1.4, 11.4], [2.4, 11.5]] as const) {
     const X = C(rx), Z = C(rz);
     w.box(X - 2, 0, Z - 2, X + 2, 1, Z + 1, K.stoneD);
     w.box(X - 1, 2, Z - 1, X + 1, 2, Z, K.stoneL);
@@ -726,7 +747,7 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
     c.cards.add('vleaf', lx, lz, { y: 0.010, s, tint: 0xffffff });
   }
   if (wet) {
-    for (const [k, cell] of w.cells) if ((Math.floor(k / 1024) % 1024) - 512 === -1 && !cell.g) cell.c = mixC(cell.c, 0x2a2c34, 0.18);
+    for (const [k, cell] of w.cells) if (voxY(k) === -1 && !cell.g) cell.c = mixC(cell.c, 0x2a2c34, 0.18);
     for (const [x, z, s] of [[-9.6, 0.9, 0.9], [0.4, 13.8, 0.7], [4.6, -1.4, 0.8], [-0.6, -9.1, 0.65], [8.4, 1.9, 0.65], [-11.6, -3.6, 0.6], [1.2, 6.2, 0.55]] as Array<[number, number, number]>) c.cards.add('puddle', x, z, { y: 0.004, s, tint: o.time === 'night' ? 0x7a8698 : o.time === 'dusk' ? 0xa8b4c4 : 0xd0d8e4 });
   }
   // Warm lights across every major wing of the expanded hideout (kiln, cookfire, twin dais braziers, east garden archway & road-end departure piers)
@@ -986,16 +1007,16 @@ export function buildNorthGateMesh(unlocked: boolean): THREE.Group {
     vw.box(-2, 5, zc - 2, 2, 20, zc + 2, ST);
     vw.box(-3, 21, zc - 3, 3, 23, zc + 3, ST_L);
     vw.box(-2, 24, zc - 2, 2, 25, zc + 2, ST_D);
-    // Side iron bracket + hanging pass lantern on each pier
-    vw.box(2, 18, zc - 1, 5, 19, zc + 1, IRON);
-    vw.box(4, 13, zc - 1, 6, 17, zc + 1, LAN_G);
-    vw.box(5, 14, zc, 5, 16, zc, LAN_F);
-    vw.box(4, 12, zc - 1, 6, 12, zc + 1, IRON_D);
-    vw.box(4, 18, zc - 1, 6, 18, zc + 1, IRON_D);
+    // Side iron bracket + hanging pass lantern tucked cleanly onto each pier (clear of nearby signs/racks)
+    vw.box(2, 18, zc - 1, 4, 19, zc + 1, IRON);
+    vw.box(3, 13, zc - 1, 5, 17, zc + 1, LAN_G);
+    vw.box(4, 14, zc, 4, 16, zc, LAN_F);
+    vw.box(3, 12, zc - 1, 5, 12, zc + 1, IRON_D);
+    vw.box(3, 18, zc - 1, 5, 18, zc + 1, IRON_D);
   }
-  // High weathered timber lintel beam tying the two northern pass piers cleanly overhead (y = 26..29 -> ~1.95m clearance!)
-  vw.box(-2, 27, -18, 2, 29, 18, WOOD_D);
-  vw.box(-3, 30, -19, 3, 31, 19, WOOD);
+  // High weathered timber lintel beam seated directly atop the two northern pass piers (y = 26..30, ~1.82m clearance, zero gap!)
+  vw.box(-2, 26, -18, 2, 28, 18, WOOD_D);
+  vw.box(-3, 29, -19, 3, 30, 19, WOOD);
 
   if (!unlocked) {
     // Heavy crossed iron chains & crimson official-seal timber barricade sealing the mountain pass

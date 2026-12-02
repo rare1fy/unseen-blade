@@ -1,4 +1,4 @@
-import { WorldGrid } from './worldGrid';
+import { WorldGrid, VOX_BASE, VOX_STRIDE, voxKey, voxX, voxY, voxZ } from './worldGrid';
 import { finishBuild } from '../engine/buildSteps';
 // Chunky voxel characters, authored as one statue in absolute cell coordinates (y up from the ground, front = +z, x centred so
 // symmetric pieces mirror across x = 0). Every cell belongs to a part; every part hangs on a bone of a simple joint rig, so the actor
@@ -17,7 +17,7 @@ import { OPT, CAPS } from '../engine/perfOpts';
 
 export type Col = number;
 interface Cell { c: Col; g: number; part: string }
-const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
+const key = voxKey;
 const DIRS: Array<[number, number, number]> = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 // tangent axes per face direction (t1 × t2 = +axis)
 const TAN: Array<[[number, number, number], [number, number, number]]> = [[[0, 1, 0], [0, 0, 1]], [[0, 1, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0]], [[0, 0, 1], [1, 0, 0]], [[1, 0, 0], [0, 1, 0]], [[1, 0, 0], [0, 1, 0]]];
@@ -28,7 +28,7 @@ function occupancy(cells: Map<number, unknown>) {
   if (cells.size < 4096) return null;   // small statues: the Map is fast enough and the box costs more than it saves
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const k of cells.keys()) {
-    const z = (k % 1024) - 512, y = (Math.floor(k / 1024) % 1024) - 512, x = Math.floor(k / (1024 * 1024)) - 512;
+    const z = voxZ(k), y = voxY(k), x = voxX(k);
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
   }
   const nx = x1 - x0 + 3, ny = y1 - y0 + 3, nz = z1 - z0 + 3, n = nx * ny * nz;
@@ -36,7 +36,7 @@ function occupancy(cells: Map<number, unknown>) {
   const b = new Uint32Array(Math.ceil(n / 32));
   const at = (x: number, y: number, z: number) => ((x - x0 + 1) * ny + (y - y0 + 1)) * nz + (z - z0 + 1);
   for (const k of cells.keys()) {
-    const z = (k % 1024) - 512, y = (Math.floor(k / 1024) % 1024) - 512, x = Math.floor(k / (1024 * 1024)) - 512, i = at(x, y, z);
+    const z = voxZ(k), y = voxY(k), x = voxX(k), i = at(x, y, z);
     b[i >>> 5] |= 1 << (i & 31);
   }
   const occ = (x: number, y: number, z: number) => {
@@ -578,7 +578,7 @@ export class VoxWorld {
   get(x: number, y: number, z: number) { return this.cells.get(key(x, y, z)); }
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: number | null, g = 0) {
     if (this.cells instanceof WorldGrid && [x0,y0,z0,x1,y1,z1].every(Number.isInteger)
-      && Math.min(y0,y1,z0,z1) >= -512 && Math.max(y0,y1,z0,z1) < 512) {
+      && Math.min(x0,x1,y0,y1,z0,z1) >= -VOX_BASE && Math.max(x0,x1,y0,y1,z0,z1) < VOX_BASE) {
       this.cells.box(Math.min(x0,x1), Math.min(y0,y1), Math.min(z0,z1), Math.max(x0,x1), Math.max(y0,y1), Math.max(z0,z1), c, g);
       return this;
     }
@@ -602,7 +602,7 @@ export class VoxWorld {
     const col = new THREE.Color();
     // slices for merging: (dir, plane) → (u,v) → colour key
     const slices = new Map<number, Map<number, number>>();
-    const uvKey = (u: number, v: number) => (u + 512) * 1024 + (v + 512);
+    const uvKey = (u: number, v: number) => (u + VOX_BASE) * VOX_STRIDE + (v + VOX_BASE);
     const quad = (tgt: number[][], corners: number[][], n: number[], c: THREE.Color, ao: number[], size: [number, number], open: number[], pos: boolean, cell: [number, number] = [0, 0]) => {
       const [P, N, C, U, I, E, S, K] = tgt, base = P.length / 3;
       const kx = CH ? (Math.floor(cell[0] / CH) + 0.5) * CH * s : 0, kz = CH ? (Math.floor(cell[1] / CH) + 0.5) * CH * s : 0;
@@ -619,7 +619,7 @@ export class VoxWorld {
     let visited = 0;
     for (const [k, v] of visible) {
       if ((++visited & 2047) === 0) yield;
-      const z = (k % 1024) - 512, y = (Math.floor(k / 1024) % 1024) - 512, x = Math.floor(k / (1024 * 1024)) - 512;
+      const z = voxZ(k), y = voxY(k), x = voxX(k);
       const ci = bits ? bits.at(x, y, z) : 0;
       for (let d = 0; d < 6; d++) {
         if (d === 3 && y <= 0 && GROUND) continue;   // 11-18 微信帧率: in a whole place, the underside of what lies on (or under) the ground is never seen, nor needed for a shadow
@@ -646,7 +646,7 @@ export class VoxWorld {
         const canW = aos[0] === aos[3] && aos[1] === aos[2];
         const canU = aos[0] === aos[1] && aos[3] === aos[2];
         if (v.g === 0 && (canW || canU)) {
-          const sk = d * 2048 + a + 1024; let sl = slices.get(sk); if (!sl) slices.set(sk, (sl = new Map()));
+          const sk = d * VOX_STRIDE + a + VOX_BASE; let sl = slices.get(sk); if (!sl) slices.set(sk, (sl = new Map()));
           const aoMask = aos[0] | (aos[1] << 2) | (aos[2] << 4) | (aos[3] << 6);
           sl.set(uvKey(u, w), v.c * 256 + aoMask); continue;
         }
@@ -658,13 +658,13 @@ export class VoxWorld {
     }
     // greedy rectangles / constant-AO strips per slice (exact bilinear AO preservation)
     for (const [sk, sl] of slices) {
-      const d = Math.floor(sk / 2048), a = (sk % 2048) - 1024, [dx, dy, dz] = DIRS[d], pos = dx + dy + dz > 0, plane = pos ? a + 1 : a;
+      const d = Math.floor(sk / VOX_STRIDE), a = (sk % VOX_STRIDE) - VOX_BASE, [dx, dy, dz] = DIRS[d], pos = dx + dy + dz > 0, plane = pos ? a + 1 : a;
       const keys = [...sl.keys()].sort((p, q) => p - q), done = new Set<number>();
       const cellAt = (u: number, w: number) => (dx ? [a, u, w] : dy ? [w, a, u] : [u, w, a]) as [number, number, number];
       for (const k0 of keys) {
         if ((++visited & 1023) === 0) yield;
         if (done.has(k0)) continue;
-        const ck = sl.get(k0)!, u0 = Math.floor(k0 / 1024) - 512, w0 = (k0 % 1024) - 512;
+        const ck = sl.get(k0)!, u0 = Math.floor(k0 / VOX_STRIDE) - VOX_BASE, w0 = (k0 % VOX_STRIDE) - VOX_BASE;
         const aoMask = ck & 255, colHex = Math.floor(ck / 256);
         const a0 = aoMask & 3, a1 = (aoMask >> 2) & 3, a2 = (aoMask >> 4) & 3, a3 = (aoMask >> 6) & 3;
         const canW = a0 === a3 && a1 === a2, canU = a0 === a1 && a3 === a2;

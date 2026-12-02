@@ -342,7 +342,7 @@ export class Breakables {
     for (const f of [...this.fires]) {
       f.t -= dt; f.emit -= dt;
       const m = f.disc.material as THREE.MeshBasicMaterial; m.opacity = Math.min(1, f.t / 0.6) * (0.32 + 0.08 * Math.sin(f.t * 23));
-      if (f.emit <= 0 && f.t > 0.3) { f.emit = 0.05; const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * f.r * 0.85, p = V3(f.x + Math.cos(a) * d, 0.08, f.z + Math.sin(a) * d); fxEmbers(p, 0xff8a2a, 2, { r: 0.12, up: 1.8, life: 0.7 }); if (Math.random() < 0.35) fxGlow(p.setY(0.3), 0xff6a1a, 0.7, 0.25, 2.2); }
+      if (f.emit <= 0 && f.t > 0.3) { f.emit = 0.05; const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * f.r * 0.85, p = V3(f.x + Math.cos(a) * d, f.y + 0.08, f.z + Math.sin(a) * d); fxEmbers(p, 0xff8a2a, 2, { r: 0.12, up: 1.8, life: 0.7 }); if (Math.random() < 0.35) fxGlow(p.setY(f.y + 0.3), 0xff6a1a, 0.7, 0.25, 2.2); }
     }
     this.present(res.events);
     return res;
@@ -350,25 +350,25 @@ export class Breakables {
   /** turn the logic's events into pictures and sounds (also called for the events a blow returned) */
   present(evs: BEvent[]) {
     for (const e of evs) {
-      if (e.k === 'hit') { const v = this.vis.get(e.p.id); if (v) { const k = e.p.kind === 'cover' ? 1.2 : 5; v.wob.vx += e.dir[1] * k; v.wob.vz -= e.dir[0] * k; } fxChips(V3(e.p.x, 0.6, e.p.z), SHARDS[e.p.kind], 4, { dir: V3(e.dir[0], 0.3, e.dir[1]), speed: 3 }); cue(e.p.kind === 'hay' ? 'hayBurst' : 'crateBreak', 0.4); }
+      if (e.k === 'hit') { const v = this.vis.get(e.p.id); const by = v?.baseY ?? (this.groundAt ? this.groundAt(e.p.x, e.p.z) : 0); if (v) { const k = e.p.kind === 'cover' ? 1.2 : 5; v.wob.vx += e.dir[1] * k; v.wob.vz -= e.dir[0] * k; } fxChips(V3(e.p.x, by + 0.6, e.p.z), SHARDS[e.p.kind], 4, { dir: V3(e.dir[0], 0.3, e.dir[1]), speed: 3 }); cue(e.p.kind === 'hay' ? 'hayBurst' : 'crateBreak', 0.4); }
       else if (e.k === 'break' && e.p.kind === 'cover') {
         // a cover piece crumbles: the heap replaces it, a burst of blocks and dust, it still stands in the way (smaller)
         const v = this.vis.get(e.p.id); if (!v || !v.cover) continue;
         this.root.remove(v.g); const g = new THREE.Group(), t = new THREE.Group(); t.add(coverModel(v.cover.kind, v.cover.rot, true)); g.add(t); g.position.copy(v.g.position); this.root.add(g); v.g = g; v.tilt = t;
         v.solid.hx *= BTUNE.rubbleK; v.solid.hz *= BTUNE.rubbleK; v.solid.r *= BTUNE.rubbleK; v.solid.maxY = 0.45; v.solid.steppable = true;
-        const at = V3(e.p.x, 0.6, e.p.z);
-        for (let i = 0; i < 16; i++) { const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 3; addBlock(at.clone().add(V3(Math.cos(a) * 0.3, Math.random() * 0.6, Math.sin(a) * 0.3)), { size: 0.08 + Math.random() * 0.1, v: V3(Math.cos(a) * sp + e.dir[0] * 2, 2 + Math.random() * 3.5, Math.sin(a) * sp + e.dir[1] * 2), col: SHARDS.cover[i % 3], glow: false, debris: true, grav: 14, floor: 0.03, spin: 6, life: 1.8, shrink: 0.5 }); }
+        const at = V3(e.p.x, v.baseY + 0.6, e.p.z);
+        for (let i = 0; i < 16; i++) { const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 3; addBlock(at.clone().add(V3(Math.cos(a) * 0.3, Math.random() * 0.6, Math.sin(a) * 0.3)), { size: 0.08 + Math.random() * 0.1, v: V3(Math.cos(a) * sp + e.dir[0] * 2, 2 + Math.random() * 3.5, Math.sin(a) * sp + e.dir[1] * 2), col: SHARDS.cover[i % 3], glow: false, debris: true, grav: 14, floor: v.baseY + 0.03, spin: 6, life: 1.8, shrink: 0.5 }); }
         fxSmoke(at, 0x8a7a6a, 10, { r: 0.8, spd: 1.8, up: 0.8, s: 0.5, life: 0.9, alpha: 0.5 }); shake(0.3); cue('pillarFall', 0.7); cue('wallSlam', 0.8);
       }
       else if (e.k === 'break' && (e.p.kind === 'banner' || e.p.kind === 'lamp' || e.p.kind === 'fence' || e.p.kind === 'rack')) {
         // tall / long things fall over the way they were hit, then go
         const v = this.vis.get(e.p.id); if (!v) continue; v.solid.on = false; e.p.fallDir = e.dir; v.fall = 0; v.drop = 1.6;
-        fxChips(V3(e.p.x, 0.8, e.p.z), SHARDS[e.p.kind], 8, { dir: V3(e.dir[0], 0.3, e.dir[1]), speed: 3 }); cue(e.p.kind === 'banner' ? 'swish' : 'crateBreak', 0.8);
+        fxChips(V3(e.p.x, v.baseY + 0.8, e.p.z), SHARDS[e.p.kind], 8, { dir: V3(e.dir[0], 0.3, e.dir[1]), speed: 3 }); cue(e.p.kind === 'banner' ? 'swish' : 'crateBreak', 0.8);
       }
       else if (e.k === 'break') {
-        const v = this.vis.get(e.p.id); if (v) { this.root.remove(v.g); v.solid.on = false; }
-        const at = V3(e.p.x, 0.4, e.p.z), cols = SHARDS[e.p.kind];
-        for (let i = 0; i < (e.p.kind === 'hay' ? 6 : 10); i++) { const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 2.5; addBlock(at.clone().add(V3(Math.cos(a) * 0.15, Math.random() * 0.4, Math.sin(a) * 0.15)), { size: 0.06 + Math.random() * 0.07, v: V3(Math.cos(a) * s + e.dir[0] * 2, 2 + Math.random() * 3, Math.sin(a) * s + e.dir[1] * 2), col: cols[i % cols.length], glow: false, debris: true, grav: 14, floor: 0.03, spin: 8, life: 1.4 + Math.random() * 0.6, shrink: 0.4 }); }
+        const v = this.vis.get(e.p.id); const by = v?.baseY ?? (this.groundAt ? this.groundAt(e.p.x, e.p.z) : 0); if (v) { this.root.remove(v.g); v.solid.on = false; }
+        const at = V3(e.p.x, by + 0.4, e.p.z), cols = SHARDS[e.p.kind];
+        for (let i = 0; i < (e.p.kind === 'hay' ? 6 : 10); i++) { const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 2.5; addBlock(at.clone().add(V3(Math.cos(a) * 0.15, Math.random() * 0.4, Math.sin(a) * 0.15)), { size: 0.06 + Math.random() * 0.07, v: V3(Math.cos(a) * s + e.dir[0] * 2, 2 + Math.random() * 3, Math.sin(a) * s + e.dir[1] * 2), col: cols[i % cols.length], glow: false, debris: true, grav: 14, floor: by + 0.03, spin: 8, life: 1.4 + Math.random() * 0.6, shrink: 0.4 }); }
         if (e.p.kind === 'hay') { fxSmoke(at, 0xd8c890, 6, { r: 0.5, spd: 1.4, up: 0.8, s: 0.35, life: 0.8, alpha: 0.4 }); fxChips(at, cols, 12, { speed: 3, up: 3, size: 0.05 }); }
         else fxSmoke(at, 0x7a6a5a, 3, { r: 0.3, spd: 1.2, up: 0.5, s: 0.3, life: 0.5 });
         cue(e.p.kind === 'pot' ? 'potBreak' : e.p.kind === 'crate' ? 'crateBreak' : 'hayBurst', 0.8);
@@ -383,20 +383,20 @@ export class Breakables {
             new THREE.RingGeometry(BTUNE.boomR - 0.11, BTUNE.boomR, 32).rotateX(-Math.PI / 2),
             new THREE.MeshBasicMaterial({ color: 0xff6e28, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
           );
-          ring.position.set(e.p.x, 0.055, e.p.z); ring.renderOrder = 3; this.root.add(ring); v.fuseRing = ring;
+          ring.position.set(e.p.x, v.baseY + 0.055, e.p.z); ring.renderOrder = 3; this.root.add(ring); v.fuseRing = ring;
           const disc = new THREE.Mesh(
             new THREE.CircleGeometry(BTUNE.boomR, 28).rotateX(-Math.PI / 2),
             new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
           );
-          disc.position.set(e.p.x, 0.05, e.p.z); disc.scale.setScalar(0.1); disc.renderOrder = 2; this.root.add(disc); v.fuseDisc = disc;
+          disc.position.set(e.p.x, v.baseY + 0.05, e.p.z); disc.scale.setScalar(0.1); disc.renderOrder = 2; this.root.add(disc); v.fuseDisc = disc;
         }
         cue('fuse', 0.8);
       }
       else if (e.k === 'boom') {
-        const v = this.vis.get(e.p.id); if (v) { this.clearFuseVis(v); this.root.remove(v.g); v.solid.on = false; }
-        const at = V3(e.x, 0.6, e.z);
+        const v = this.vis.get(e.p.id); const by = v?.baseY ?? (this.groundAt ? this.groundAt(e.x, e.z) : 0); if (v) { this.clearFuseVis(v); this.root.remove(v.g); v.solid.on = false; }
+        const at = V3(e.x, by + 0.6, e.z);
         fxImpact(at, 0xff7a2a, 2.6, { chips: SHARDS.oil, stop: false });
-        fxRing(V3(e.x, 0.05, e.z), 0xffb060, e.r, { life: 0.45, width: 0.4, bright: 2.2 } as never);
+        fxRing(V3(e.x, by + 0.05, e.z), 0xffb060, e.r, { life: 0.45, width: 0.4, bright: 2.2 } as never);
         fxSmoke(at, 0x2e2a28, 10, { r: 1.0, spd: 2.6, up: 1.6, s: 0.6, life: 1.2, alpha: 0.5 });
         fxEmbers(at, 0xff9a3a, 18, { r: 1.2, up: 3, life: 1.2 }); cue('boom', 1); cue('fire', 0.8);
       }

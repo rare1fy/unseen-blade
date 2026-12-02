@@ -105,14 +105,16 @@ export function lattice(B: Bx, x0: number, x1: number, z: number, y0: number, y1
 export function floodedHouse(B: Bx, cap: number, o: { hw: number; hd: number; H: number; wl: number; cut?: boolean; shop?: boolean; wet?: boolean; door?: number }) {
   const { hw, hd, H, wl } = o, dx = o.door ?? 0;
   if (o.wet !== false) markWater(B, -hw - 5, -hd - 4, hw + 5, hd + 7, 2);
+  // Extend stone footing down to y = -12 so flood-standing houses sit solidly in the riverbed below -0.52m water
+  B(-hw - 1, -12, -hd - 1, hw + 1, -1, hd + 1, XP.stoneDD);
   B(-hw - 1, 0, -hd - 1, hw + 1, 1, hd + 1, XP.stoneD);
   plasterWall(B, -hw, hw, hd - 1, hd, 2, H, { bay: 10, wl }); plasterWall(B, -hw, hw, -hd, -hd + 1, 2, H, { bay: 10, wl });
   plasterWall(B, -hw, -hw + 1, -hd, hd, 2, H, { wl }); plasterWall(B, hw - 1, hw, -hd, hd, 2, H, { wl });
   B(-hw + 2, H - 1, -hd + 2, hw - 2, H, hd - 2, XP.woodD);
   if (o.shop) {
-    // a shop front: the whole middle bay open (dark inside), a counter board, a plank awning on two posts
+    // a shop front: the whole middle bay open (dark inside), a counter board, a plank awning on two grounded posts
     B(-hw + 8, 2, hd, hw - 8, H - 4, hd, XP.dark); B(-hw + 8, 2, hd, hw - 8, 8, hd, XP.wood); B(-hw + 8, 9, hd, hw - 8, 9, hd, XP.woodL);
-    for (const s of [-1, 1]) B(s * (hw - 3) - 1, 0, hd + 9, s * (hw - 3), H - 6, hd + 10, XP.woodD);
+    for (const s of [-1, 1]) B(s * (hw - 3) - 1, -12, hd + 9, s * (hw - 3), H - 6, hd + 10, XP.woodD);
     B(-hw - 1, H - 5, hd + 1, hw + 1, H - 5, hd + 11, XP.plankD); B(-hw - 1, H - 4, hd + 1, hw + 1, H - 4, hd + 11, XP.plank);
     for (let x = -hw; x <= hw; x += 4) B(x, H - 4, hd + 1, x, H - 4, hd + 11, XP.plankL);
     B(-hw - 1, H - 3, hd + 1, hw + 1, H - 3, hd + 11, cap);
@@ -124,9 +126,10 @@ export function floodedHouse(B: Bx, cap: number, o: { hw: number; hd: number; H:
   const top = blackRoof(B, -hw - 4, hw + 4 - (o.cut ? Math.round(hw * 0.6) : 0), -hd - 5, hd + 5, H + 1, [[0, 2], [4, 2], [4, 2]], cap, { cut1: o.cut });
   if (!o.cut) icicles(B, -hw - 3, hw + 3, hd + 5, H, 3);
   else {
-    // the fallen third: the walls there broken lower in two wide steps, black tiles heaped in front of the house
+    // the fallen third: the walls there broken lower in two wide steps, black tiles heaped on a grounded shoal in front
     const x0 = hw - Math.round(hw * 0.6) + 5;
     B(x0, H - 6, -hd, hw, H, hd, null); B(x0 + 6, H - 12, -hd, hw, H - 7, hd, null);
+    B(hw - 14, -12, hd + 2, hw + 2, -1, hd + 6, XP.stoneDD);
     for (let i = 0; i < 2; i++) B(hw - 14 + i * 4, 0, hd + 2, hw + 2 - i * 4, 2 + i * 2, hd + 6 - i, i ? XP.tileL : XP.tile);
   }
   return { door: [dx, 8, hd + 1] as P3, top };
@@ -144,6 +147,14 @@ export function icicles(B: Bx, x0: number, x1: number, z: number, y: number, k =
  * a walkway on top and a crenellated parapet along the front (merlons 6 wide, gaps 4), frost / snow on every flat top.
  */
 export function cityWall(B: Bx, x0: number, x1: number, z0: number, z1: number, H: number, cap: number, o: { stain?: number; crenel?: boolean; back?: boolean; hollow?: boolean } = {}) {
+  // Grounded submerged foundation down to y = -12 so wall stretches spanning flood water never float above -0.52m
+  if (o.hollow) {
+    B(x0, -12, z1 + 1, x1, -2, z1 + 4, XP.stoneDD);
+    B(x0, -12, z0, x0 + 2, -2, z1 + 4, XP.stoneDD);
+    B(x1 - 2, -12, z0, x1, -2, z1 + 4, XP.stoneDD);
+  } else {
+    B(x0, -12, z0, x1, -2, z1 + 4, XP.stoneDD);
+  }
   B(x0, -1, z0, x1, 3, z1 + 4, XP.stoneD); B(x0, 4, z0, x1, 4, z1 + 4, XP.stone); B(x0, 5, z0, x1, 7, z1 + 2, XP.stoneD); B(x0, 8, z0, x1, 8, z1 + 2, XP.stone);
   // hollow (the long wall across a whole stage: ~200 k cells instead of ~1.6 M): only a 3-cell front skin and the top are solid —
   // the camera never sees inside or behind it
@@ -213,6 +224,8 @@ export function crate(B: Bx, x: number, z: number, s: number, y = 0) {
 export function sunkBoat(B: Bx, x: number, z: number, len: number, w = 6) {
   markWater(B, x - len / 2 - 6, z - w - 6, x + len / 2 + 6, z + w + 6, 2);
   const a = x - Math.round(len / 2), b = x + Math.round(len / 2);
+  // Submerged lower hull keel & planking rooted down to y = -11 (below -0.52m flood water) so skiff never floats in mid-air
+  B(a, -11, z - w, b, -1, z + w, XP.woodD);
   B(a, 0, z - w, b - 6, 5, z - w + 1, XP.wood); B(a, 0, z + w - 1, b - 6, 5, z + w, XP.wood);
   B(b - 5, 0, z - w + 1, b, 3, z + w - 1, XP.woodD); B(b - 5, 0, z - w + 2, b - 3, 4, z + w - 2, XP.wood);
   B(a, 0, z - w, a + 1, 7, z + w, XP.woodD); B(a, 8, z - w, a + 1, 8, z + w, XP.woodL);
@@ -238,8 +251,10 @@ export function noose(B: Bx, x: number, z: number, yTop: number, len: number) {
   B(x, yb + 1, z, x, yTop, z, XP.rope);
   B(x - 2, yb - 4, z, x - 2, yb, z, XP.rope); B(x + 2, yb - 4, z, x + 2, yb, z, XP.rope); B(x - 2, yb - 5, z, x + 2, yb - 5, z, XP.rope); B(x - 2, yb, z, x + 2, yb, z, XP.ropeD);
 }
-/** 枯柳: a bare grey willow (the dead tree's right-angle limbs), dead strands hanging off most of them like a willow's */
+/** 枯柳: a bare grey willow (the dead tree's right-angle limbs), rooted on a submerged mud hummock down to y = -12 */
 export function deadWillow(c: Ctx, x: number, z: number, h: number, seed: number) {
+  const X = M(x), Z = M(z);
+  c.w.box(X - 6, -12, Z - 6, X + 6, -2, Z + 6, XP.mudD);
   deadTree(c.w, x, z, h, XP.bark, XP.barkD, { seed, crow: 0.25, moss: 0.9, hang: 'deadvine' });
 }
 /** a heap of rubble stones: two flat tiers, whole blocks */

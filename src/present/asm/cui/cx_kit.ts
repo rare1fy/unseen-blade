@@ -1,4 +1,5 @@
-// 崔府场景共用的体素部件。按实物划分材质，大面用整块颜色。
+// 崔府场景共用的体素部件（汉魏建筑规制：平直深出檐黑瓦顶、厚重青石须弥台基、朱漆廊柱、环首刀架、汉式连枝铜灯）。
+// 按实物划分材质，大面用整块颜色，绝无逐格随机碎点与斜线阶梯。
 import type { Ctx } from '../../scenes/stage';
 import { CELL } from '../../bestiary/kit';
 import { AREA, M, type W } from '../../scenes/props';
@@ -8,11 +9,15 @@ export const CX = {
   brickD: 0x4c4e54, plaster: 0xdcd8cc, plasterD: 0xbcb8ac, ink: 0x1c1a20, inkL: 0x2c2a30,
   tile: 0x34363c, tileD: 0x26282c, tileL: 0x4a4c54,
   red: 0x7a2420, redD: 0x581a18, wood: 0x4a3626, woodD: 0x34261c,
-  stone: 0x8a8a8e, stoneD: 0x6c6c72, stoneL: 0xa4a4a8, bronze: 0x7a6a3a, bronzeD: 0x5a4c28,
+  stone: 0x8a8a8e, stoneD: 0x6c6c72, stoneL: 0xa4a4a8, bronze: 0x7a6a3a, bronzeD: 0x5a4c28, bronzeL: 0xa48c4e,
   plum: 0x3a2a26, plumD: 0x261c18, blossom: 0xd84a5a, blossomL: 0xf08090, bamboo: 0x4a6a4a, bambooD: 0x34503a, bambooL: 0x6a8a5a,
-  snow: 0xc8d0dc, steel: 0xd8dee8, steelD: 0x8a92a0, jade: 0x7a9a88,
+  snow: 0xc8d0dc, steel: 0xd8dee8, steelD: 0x8a92a0, jade: 0x7a9a88, gold: 0xc89e48,
 };
 export const frame = (w: W, x: number, z: number, r = 0) => loc(w, M(x), M(z), r);
+/** lift a local box writer vertically by `dy` cells so columns, bamboo & furniture stand cleanly on terraces */
+export const up = (B: Bx, dy: number): Bx => (x0, y0, z0, x1, y1, z1, c, g) => B(x0, y0 + dy, z0, x1, y1 + dy, z1, c, g);
+export const faceOf = (s: number) => (s > 0 ? 3 : s < 0 ? 1 : 0);
+export const orient = (p: { z: number; s: number }) => (p.z < -8.6 ? 0 : faceOf(p.s));
 export const wp = (x: number, z: number, r: number, lx: number, y: number, lz: number): P3 => locM(M(x), M(z), r, lx, y, lz);
 
 export function paintFloor(c: Ctx, color: (X: number, Z: number, x: number, z: number) => number) {
@@ -27,7 +32,7 @@ export function planks(across: number, along: number, body: number, joint: numbe
   return across - board * 8 === 7 || (along + board * 21) % 42 === 0 ? joint : body;
 }
 
-/** a black tile roof over local [x0..x1] × [z0..z1] from y: tiers stepping in front and back (Han: flat, heavy, no upturned eaves),
+/** a black tile roof over local [x0..x1] × [z0..z1] from y: tiers stepping in front and back (Han-Wei: flat, heavy, no upturned eaves),
  *  one dark ridge carries across the roof. Returns the top y */
 export function roofK(B: Bx, x0: number, x1: number, z0: number, z1: number, y: number, tiers = 2) {
   const D = z1 - z0 + 1; let top = y;
@@ -57,7 +62,6 @@ export function plum(B: Bx, x: number, z: number, H: number, seed: number) {
     B(Math.min(bx, ex), yy, Math.min(z, ez), Math.max(bx, ex), yy + 1, Math.max(z, ez), CX.plum); B(Math.min(bx, ex), yy + 2, Math.min(z, ez), Math.max(bx, ex), yy + 2, Math.max(z, ez), CX.snow);
     tips.push([ex, yy, ez]);
   }
-  // the blossom: a small cap of red over each branch tip, a lighter top (whole blocks resting on the tip, never loose points)
   for (const [tx, ty, tz] of tips) { B(tx - 1, ty + 1, tz - 1, tx + 1, ty + 2, tz + 1, CX.blossom); B(tx, ty + 3, tz - 1, tx + 1, ty + 3, tz, CX.blossomL); }
 }
 /** a stand of bamboo: a row of straight culms with nodes every 6 cells, leaf clumps at the tops in two greens, a dusting of snow */
@@ -69,23 +73,59 @@ export function bamboo(B: Bx, x0: number, x1: number, z: number, H: number, seed
   }
 }
 
-/** the garden wall with a roofed top (as the battle floor's, for the far ring): plaster on a brick foot, a two-tier black coping */
+/** the garden wall with a flat heavy Han-Wei roofed top (plaster on a substantial granite/brick foot, two-tier black coping) */
 export function gardenWall(B: Bx, x0: number, x1: number, z: number, H: number) {
-  B(x0, -1, z - 2, x1, 3, z + 2, CX.brickD); B(x0, 4, z - 2, x1, H, z + 2, CX.plaster); B(x0, 4, z - 2, x1, 4, z + 2, CX.plasterD);
+  B(x0, -1, z - 2, x1, 4, z + 2, CX.brickD); B(x0, 5, z - 2, x1, H, z + 2, CX.plaster); B(x0, 5, z - 2, x1, 5, z + 2, CX.plasterD);
   B(x0, H + 1, z - 4, x1, H + 1, z + 4, CX.tileD); B(x0, H + 2, z - 3, x1, H + 3, z + 3, CX.tile); B(x0, H + 4, z - 1, x1, H + 4, z + 1, CX.tileL);
 }
 
-/** a rack of the 文家刀 along local x: two black posts, two rails, ring-pommelled blades hanging point-down (bright steel, the pale wave
- *  line), a red cord tag on each; n blades, some places empty */
+/** a rack of Han ring-pommelled blades (环首刀架) along local x facing +z: two black lacquer posts, two rails, blades hanging point-down */
 export function bladeRack(B: Bx, x0: number, x1: number, z: number, y0: number, n: number, seed: number) {
   B(x0, y0, z, x0 + 1, y0 + 30, z + 1, CX.ink); B(x1 - 1, y0, z, x1, y0 + 30, z + 1, CX.ink); B(x0, y0 + 27, z, x1, y0 + 28, z + 1, CX.inkL); B(x0, y0 + 8, z, x1, y0 + 9, z + 1, CX.inkL);
   const step = Math.max(3, Math.floor((x1 - x0 - 4) / n));
   for (let i = 0, x = x0 + 3; i < n && x < x1 - 2; i++, x += step) {
-    if ((i * 7 + seed) % 5 === 4) continue;   // an empty place: a blade taken back
-    // the ring pommel hung on the top rail (its top row against the rail), the grip, the guard, the blade point-down; the red cord on the ring
+    if ((i * 7 + seed) % 5 === 4) continue;
     B(x - 1, y0 + 24, z + 2, x + 1, y0 + 27, z + 2, 0xc8ccd4); B(x, y0 + 25, z + 2, x, y0 + 26, z + 2, null);
     B(x, y0 + 21, z + 2, x, y0 + 23, z + 2, 0x2a1e18); B(x - 1, y0 + 20, z + 2, x + 1, y0 + 20, z + 2, 0x6a6e78);
     B(x, y0 + 4, z + 2, x, y0 + 19, z + 2, CX.steel); if (i % 2) B(x, y0 + 10, z + 2, x, y0 + 12, z + 2, CX.steelD);
     B(x + 1, y0 + 22, z + 3, x + 1, y0 + 24, z + 3, CX.red);
   }
+}
+
+/** Low horizontal Han ring-pommel blade display stand (矮式横置环首刀架, height 8 cells — camera-safe for south screens & indoor plinths!) */
+export function lowBladeStand(B: Bx, x0: number, x1: number, z: number, y0: number) {
+  if (x1 - x0 < 14) return;
+  B(x0, y0, z, x1, y0 + 1, z + 3, CX.ink);
+  for (const px of [x0 + 3, x1 - 4]) B(px, y0 + 2, z + 1, px + 1, y0 + 7, z + 2, CX.redD);
+  // two tiered horizontal Han ring-pommel blades facing local +z
+  for (const [ry, len] of [[y0 + 4, 0], [y0 + 7, 2]] as const) {
+    const bx0 = x0 + 1 + len, bx1 = x1 - 1 - len;
+    B(bx0, ry, z + 2, bx0 + 2, ry + 1, z + 2, CX.gold); // ring pommel
+    B(bx0 + 3, ry, z + 2, bx0 + 5, ry, z + 2, 0x2a1e18); // cord-wrapped grip
+    B(bx0 + 6, ry, z + 2, bx1, ry, z + 2, CX.steel);     // gleaming straight Han blade
+  }
+}
+
+/** Han-Wei tall multi-branch bronze candelabra lamp (汉式连枝铜灯) — grounded pedestal, slender bronze stem, tiered branching lamp pans & warm flames */
+export function bronzeLamp(B: Bx, x: number, y0: number, z: number, tall = 26, lit = true): P3 {
+  B(x - 4, y0, z - 4, x + 4, y0 + 1, z + 4, CX.bronzeD);
+  B(x - 3, y0 + 2, z - 3, x + 3, y0 + 3, z + 3, CX.bronze);
+  B(x - 1, y0 + 4, z - 1, x + 1, y0 + tall, z + 1, CX.bronzeD);
+  // lower pair of horizontal lamp branches
+  const midY = y0 + Math.round(tall * 0.56);
+  B(x - 7, midY, z - 1, x + 7, midY + 1, z + 1, CX.bronze);
+  for (const s of [-6, 6]) {
+    B(x + s - 1, midY + 2, z - 1, x + s + 1, midY + 2, z + 1, CX.bronzeL);
+    if (lit) B(x + s, midY + 3, z, x + s, midY + 5, z, 0xf5b660, 1);
+  }
+  // upper pair + crowning central lamp pan
+  const topY = y0 + tall;
+  B(x - 5, topY - 3, z - 1, x + 5, topY - 2, z + 1, CX.bronze);
+  for (const s of [-5, 5]) {
+    B(x + s - 1, topY - 1, z - 1, x + s + 1, topY - 1, z + 1, CX.bronzeL);
+    if (lit) B(x + s, topY, z, x + s, topY + 2, z, 0xf5b660, 1);
+  }
+  B(x - 2, topY + 1, z - 2, x + 2, topY + 1, z + 2, CX.bronzeL);
+  if (lit) B(x - 1, topY + 2, z - 1, x + 1, topY + 4, z + 1, 0xffca72, 1);
+  return [x, topY + 3, z];
 }

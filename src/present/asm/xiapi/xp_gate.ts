@@ -6,7 +6,7 @@ import type { Ctx } from '../../scenes/stage';
 import { M, AREA, PLAY, SZ, STAGE_BIG, hash } from '../../scenes/props';
 import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
 import { XP, frame, up, faceOf, orient, wp, capCol, fireLight, floodedHouse, blackRoof, plasterWall, lattice, icicles, markWater, cityWall, crate, brazier, deadWillow, noose, stoneHeap } from './xp_kit';
-import { specSeedOf, xpFloor, carveMarks, slabs, deck, inR, commonGroups, commonFiller, xpDress, farHouse, farWall } from './xp_common';
+import { clipPoolsToShape, specSeedOf, xpFloor, carveMarks, slabs, deck, inR, commonGroups, commonFiller, xpDress, farHouse, farWall, XP_GATE_MOOD } from './xp_common';
 import { xiapiInfill, xiapiEdgeDress, xiapiDistantBackdrop } from './xp_infill';
 
 // ------------------------------------------------------------------ the pools: a ring along the floor's sides (left / right, middle and front)
@@ -32,8 +32,8 @@ const WALL_Z = () => SZ(-12.4) - 3.0;
 const LANDMARKS: Landmark[] = [
   { id: 'xg_baimen', name: '白门楼', foot: { w: 15.0, d: 6.8 }, tags: ['gate', 'tower', 'tall'], build(c, p) {
     const B = frame(c.w, p.x, p.z, 0), cap = capCol(p), BH = 62;
-    // the gate base (墩台): a stone plinth, brick to the flood mark (stained dark under a black line), white plaster above with a dark
-    // course every 12 rows, a crenellated parapet on top
+    // the gate base (墩台): submerged stone footings down to y = -12 either side of the flooded passage, plinth, brick, plaster, parapet
+    B(-98, -12, -44, -21, -1, 38, XP.stoneDD); B(21, -12, -44, 98, -1, 38, XP.stoneDD);
     B(-98, 0, -44, 98, 3, 38, XP.stoneD); B(-98, 4, -44, 98, 4, 38, XP.stone);
     B(-96, 5, -44, 96, 16, 36, XP.brickW); for (let y = 8; y <= 16; y += 4) B(-96, y, 36, 96, y, 36, XP.brickD); B(-96, 17, 36, 96, 17, 36, XP.line);
     B(-96, 18, -44, 96, BH, 36, XP.plaster); for (let y = 30; y < BH; y += 12) B(-96, y, 36, 96, y, 36, XP.plasterD);
@@ -93,6 +93,7 @@ const GROUPS: Group[] = [
   { id: 'xg_gatehouse', name: '门房', tags: ['building', 'house'], foot: { w: 3.4, d: 3.4 }, h: 3.0, kinds: ['wing', 'back', 'corner'], size: 'L', weight: 1.4, build(c, p) {
     const r = orient(p), B = frame(c.w, p.x, p.z, r);
     floodedHouse(B, capCol(p), { hw: 21, hd: 13, H: 30, wl: 8, door: 0 });
+    B(-19, -12, 15, -13, -1, 21, XP.stoneDD); B(12, -12, 14, 18, -1, 20, XP.stoneDD);
     crate(B, -16, 18, 3); crate(B, 15, 17, 3); crate(B, 15, 17, 2, 7);
   } },
   { id: 'xg_gallows', name: '绞架', tags: ['gallows', 'tall'], foot: { w: 1.4, d: 3.2 }, h: 3.4, kinds: ['wing', 'back', 'corner'], size: 'M', weight: 1.3, build(c, p) {
@@ -106,14 +107,21 @@ const GROUPS: Group[] = [
     noose(B, -6, -1, 46, 18); noose(B, 7, -1, 46, 22);
   } },
   { id: 'xg_cage', name: '囚笼', tags: ['cage', 'cart'], foot: { w: 1.6, d: 2.6 }, h: 1.8, kinds: ['wing', 'back'], size: 'M', build(c, p) {
-    // a prisoner's cage on a cart: a plank bed on two square wheels, upright bars every 3 cells, a board roof with frost, shafts down
+    // a prisoner's cage on a cart: a plank bed on two square wheels + axle, upright bars every 3 cells, a board roof, stepped grounded shafts
     const B = frame(c.w, p.x, p.z, faceOf(p.s || 1)), cap = capCol(p);
     for (const s of [-1, 1]) { B(-6, 0, s * 10, 6, 11, s * 10 + s, XP.woodD); B(-4, 2, s * 10, 4, 9, s * 10 + s, XP.wood); B(-1, 5, s * 10 + s, 1, 6, s * 10 + s, XP.ironL); }
+    B(-2, 5, -10, 2, 6, 10, XP.woodD);
     B(-16, 8, -9, 16, 10, 9, XP.wood);
     for (let x = -15; x <= 15; x += 3) { B(x, 11, -9, x, 24, -9, XP.woodD); B(x, 11, 9, x, 24, 9, XP.woodD); }
     for (let z = -6; z <= 6; z += 3) { B(-15, 11, z, -15, 24, z, XP.woodD); B(15, 11, z, 15, 24, z, XP.woodD); }
     B(-16, 25, -9, 16, 26, 9, XP.plank); B(-16, 27, -9, 16, 27, 9, cap);
-    B(17, 0, -5, 30, 2, -4, XP.woodD); B(17, 0, 4, 30, 2, 5, XP.woodD);
+    // Stepped pulling shafts joined cleanly to cart bed (x = 16, y = 8..9) and grounded down to y = 0 at the front tips
+    for (const z0 of [-5, 4]) {
+      B(16, 8, z0, 22, 9, z0 + 1, XP.woodD);
+      B(21, 4, z0, 25, 7, z0 + 1, XP.woodD);
+      B(24, 0, z0, 30, 3, z0 + 1, XP.woodD);
+    }
+    B(26, 1, -4, 27, 2, 4, XP.wood);
   } },
   { id: 'xg_lion', name: '石狮', tags: ['stone', 'beast', 'low'], foot: { w: 1.4, d: 1.4 }, h: 1.4, kinds: ['wing', 'back'], size: 'S', build(c, p) {
     // a stone lion on its plinth, sitting: haunches, a raised chest, a square head with a mane block, a ball under one forepaw
@@ -133,6 +141,7 @@ const GROUPS: Group[] = [
   } },
   { id: 'xg_willow', name: '枯柳', tags: ['tree', 'tall'], foot: { w: 2.0, d: 2.0 }, h: 6.4, kinds: ['wing', 'back', 'corner'], size: 'M', max: 2, build(c, p) {
     const B = frame(c.w, p.x, p.z, 0); markWater(B, -14, -14, 14, 14, 0);
+    B(-10, -12, -10, 10, -1, 10, XP.stoneDD);
     B(-10, 0, -10, 10, 1, 10, XP.stoneD); B(-9, 2, -9, 9, 2, 9, capCol(p));
     deadWillow(c, p.x, p.z, 4.8 + p.rnd(1) * 0.8, p.seed);
   } },
@@ -145,8 +154,8 @@ const GROUPS: Group[] = [
 const FILLER: Group[] = commonFiller('xg');
 
 // ------------------------------------------------------------------ ground: the drowned square, the moat ring outside the walls, the stone ground beyond
-function floor(c: Ctx, f: { layout: Layout; p: Place }) {
-  const ps = pools(specSeedOf(f.p)), moat = 1.6, band = 0.75, dryX = AREA.x1 + 1.0;
+function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
+  const ps = clipPoolsToShape(pools(specSeedOf(f.p)), f.arena?.shape), moat = 1.6, band = 0.75, dryX = AREA.x1 + 1.0;
   const MO = { x0: PLAY.x0 - band - moat, x1: PLAY.x1 + band + moat, z0: PLAY.z0 - band - moat, z1: PLAY.z1 + 2 };
   xpFloor(c, f, ps, (X, Z, x, z, zone, path) => {
     if (zone === 'play') {
@@ -194,7 +203,7 @@ export const xpGate: Locale = {
   id: 'xp_gate', name: '白门楼', theme: 'xiapi',
   layouts: ['axis', 'garden'],
   landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
-  seasons: ['winter'], weathers: ['mist', 'snow', 'clear'], noSnow: true, noLeaves: true,
+  seasons: ['winter'], times: ['overcast', 'dusk', 'night'], weathers: ['mist', 'snow', 'clear'], noSnow: true, noLeaves: true, mood: XP_GATE_MOOD,
   pools, floor, far, dress, infill: xiapiInfill('gate'),
 };
 void (0 as unknown as Place);

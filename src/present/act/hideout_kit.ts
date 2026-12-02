@@ -234,8 +234,8 @@ export function herbCorner(c: Ctx, X0: number, X1: number, Zw: number, Zp: numbe
     const col = K.herbs[i % K.herbs.length], len = 4 + (i % 3);
     B(x, 23, Zr, x, 23, Zr, HV.rope); B(x, 23 - len, Zr, x + 1, 22, Zr + 1, col); B(x, 23 - len, Zr, x + 1, 23 - len, Zr + 1, HV.thD);
   }
-  // two big storage jars at the ends of the shelves
-  const J = loc(w, 0, 0, 0); jar(J, X0 - 4, Zw + 7, 1, false, { lid: true }); jar(J, X1 + 1, Zp + 6, 1, true);
+  // two big storage jars set cleanly clear of shelves, drying posts, SIDE wall & Sun Ao's stove
+  const J = loc(w, 0, 0, 0); jar(J, X0 - 5, Zw + 6, 1, false, { lid: true }); jar(J, X1 - 6, Zr + 11, 1, true);
 }
 /** the straw mat on the ground, along z (cells X0..X1 × Z0..Z1): a bound dark edge, woven rows every 3 cells across it, a wooden headrest
  *  at the back end, an old blood stain, an indigo quilt folded at the foot */
@@ -314,9 +314,16 @@ export function steps(c: Ctx, X: number, Zf: number, hw: number, rise: number, r
  *  ever seen) — a stone footing, tamped courses, a grassy top in two tones by big patch */
 export function terrace(c: Ctx, x0: number, x1: number, z0: number, z1: number, h: number, grass: readonly number[], seed: number) {
   const w = c.w;
+  const faceCol = (y: number) => (y <= 2 ? (y === 2 ? K.stoneL : K.stone) : (y - 3) % 6 === 5 ? K.faceS : K.face);
   for (let x = x0; x <= x1; x++) {
-    for (let y = -1; y <= h - 1; y++) for (let z = z1 - 2; z <= z1; z++) w.set(x, y, z, y <= 2 ? (y === 2 ? K.stoneL : K.stone) : (y - 3) % 6 === 5 ? K.faceS : K.face);
+    for (let y = -1; y <= h - 1; y++) for (let z = z1 - 2; z <= z1; z++) w.set(x, y, z, faceCol(y));
     for (let z = z0; z <= z1; z++) { const p = hash(Math.floor((x + 600) / 23), Math.floor((z + 600) / 17), seed); w.set(x, h, z, p < 0.55 ? grass[0] : p < 0.85 ? grass[1] : grass[2]); w.set(x, h - 1, z, HV.earthD); }
+  }
+  // Seal west & east terrace end walls from y = -1 to h - 1 so no hollow shells ever show from the flanks
+  for (const ex of [x0, x0 + 1, x1 - 1, x1]) {
+    for (let z = z0; z <= z1 - 3; z++) {
+      for (let y = -1; y <= h - 1; y++) w.set(ex, y, z, faceCol(y));
+    }
   }
 }
 

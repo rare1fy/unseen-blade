@@ -14,8 +14,67 @@ import { HV, jar, frame, roof, earth, zhiling, stain, smoke } from './hj_village
 import { banner } from './hj_village_props';
 import { HC, cropOf, wheatBed, frame as fframe, thatch } from './hj_field_kit';
 import { LANDMARKS as FIELD_LANDMARKS } from './hj_field_lm';
+import { HC as TC, hanRoof, column as tColumn, tileHeap, beamDown, banner as tBanner, fireBowl, stele as tStele, up as tUp } from './hj_temple_kit';
 
 const night = (p: Place) => p.lamp > 0.3;
+type InfillArg = Parameters<NonNullable<Locale['infill']>>[1];
+type Sides = { n: boolean; s: boolean; w: boolean; e: boolean };
+
+/** Detect whether another `#` solid rect directly touches each edge of `q` (prevents stepped roof collisions). */
+function adjSolid(q: Rect, solids?: Rect[]): Sides {
+  const eps = 0.25;
+  const out: Sides = { n: false, s: false, w: false, e: false };
+  if (!solids) return out;
+  for (const o of solids) {
+    if (o === q) continue;
+    const ox = o.x0 < q.x1 - 0.1 && o.x1 > q.x0 + 0.1;
+    const oz = o.z0 < q.z1 - 0.1 && o.z1 > q.z0 + 0.1;
+    if (ox && Math.abs(o.z1 - q.z0) < eps) out.n = true;
+    if (ox && Math.abs(o.z0 - q.z1) < eps) out.s = true;
+    if (oz && Math.abs(o.x1 - q.x0) < eps) out.w = true;
+    if (oz && Math.abs(o.x0 - q.x1) < eps) out.e = true;
+  }
+  return out;
+}
+
+/** Detect whether an exit gate sits right beside an edge of `q` (prevents roofs/extensions overwriting open gateFrames). */
+function adjExit(q: Rect, exits?: Array<{ side: 'left' | 'right' | 'back'; x: number; z: number }>): Sides {
+  const out: Sides = { n: false, s: false, w: false, e: false };
+  if (!exits) return out;
+  const pad = 2.6;
+  for (const ex of exits) {
+    if (ex.side === 'back' && Math.abs(q.z0 - ex.z) < 2.2) {
+      if (ex.x < q.x0 && q.x0 - ex.x < pad) out.w = true;
+      if (ex.x > q.x1 && ex.x - q.x1 < pad) out.e = true;
+    } else if (ex.side === 'left' && Math.abs(q.x0 - ex.x) < 2.2) {
+      if (ex.z < q.z0 && q.z0 - ex.z < pad) out.n = true;
+      if (ex.z > q.z1 && ex.z - q.z1 < pad) out.s = true;
+    } else if (ex.side === 'right' && Math.abs(q.x1 - ex.x) < 2.2) {
+      if (ex.z < q.z0 && q.z0 - ex.z < pad) out.n = true;
+      if (ex.z > q.z1 && ex.z - q.z1 < pad) out.s = true;
+    }
+  }
+  return out;
+}
+
+/** Detect which edge(s) of `q` directly border a water/ditch pit in `shape.pits`. */
+function adjPit(q: Rect, pits?: Array<Rect & { kind: string }>): Sides {
+  const eps = 0.25;
+  const out: Sides = { n: false, s: false, w: false, e: false };
+  if (!pits) return out;
+  for (const p of pits) {
+    const ox = p.x0 < q.x1 - 0.1 && p.x1 > q.x0 + 0.1;
+    const oz = p.z0 < q.z1 - 0.1 && p.z1 > q.z0 + 0.1;
+    if (ox && Math.abs(p.z1 - q.z0) < eps) out.n = true;
+    if (ox && Math.abs(p.z0 - q.z1) < eps) out.s = true;
+    if (oz && Math.abs(p.x1 - q.x0) < eps) out.w = true;
+    if (oz && Math.abs(p.x0 - q.x1) < eps) out.e = true;
+  }
+  return out;
+}
+
+/** Camera-side south zone check: any block touching or within 4.2 m of the south edge must stay strictly low (y <= 15). */
+const isSouthEdge = (q: Rect, front: boolean, box?: Rect) => !front || (!!box && q.z1 >= box.z1 - 4.2);
 
 /** warm aged lime-plaster, weathered buff sandstone & neutral charcoal-clay tile palette (matching 02-environments.png & 04-combat-ui.png) */
 export const PL = {
@@ -25,17 +84,23 @@ export const PL = {
   tile: 0x4b4849, tileD: 0x343233, tileL: 0x625f60, tileR: 0x3e3c3d,
 };
 
-/** Clear shapeBuild's perimeter mud walls inside a # rect PLUS any 1-cell overhanging coping rim left floating at y = 33..41 */
-function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number) {
+let curExits: Array<{ side: string; x: number; z: number }> | undefined;
+
+/** Clear shapeBuild's perimeter mud/brick walls inside a # rect PLUS any 1-2 cell overhanging coping/pilaster rim left floating at y = 33..42 */
+function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, _adj?: Sides, _ex?: Sides) {
   const X0 = M(q.x0), Z0 = M(q.z0);
   w.box(X0, 0, Z0, X0 + wc - 1, 44, Z0 + dc - 1, null);
-  // strip orphaned 1-cell wall-coping overhang just outside the # perimeter (never touches supported gateposts!)
+  const nearExit = (wx: number, wz: number) => !!curExits?.some(e => Math.hypot((wx + 0.5) * CELL - e.x, (wz + 0.5) * CELL - e.z) < 2.2);
+  // strip orphaned 1-2 cell wall-coping overhang around the entire perimeter + corners (never touches gate lintels or supported walls/buildings!)
   const trimRim = (wx: number, wz: number) => {
-    if (w.has(wx, 32, wz) || w.has(wx, 28, wz)) return;
+    if (nearExit(wx, wz)) return;
+    if (w.has(wx, 20, wz) || w.has(wx, 28, wz) || w.has(wx, 32, wz)) return;
     for (let y = 33; y <= 42; y++) w.set(wx, y, wz, null);
   };
-  for (let x = -1; x <= wc; x++) { trimRim(X0 + x, Z0 - 1); trimRim(X0 + x, Z0 + dc); }
-  for (let z = 0; z < dc; z++) { trimRim(X0 - 1, Z0 + z); trimRim(X0 + wc, Z0 + z); }
+  for (const off of [1, 2]) {
+    for (let x = -2; x <= wc + 1; x++) { trimRim(X0 + x, Z0 - off); trimRim(X0 + x, Z0 + dc - 1 + off); }
+    for (let z = -2; z <= dc + 1; z++) { trimRim(X0 - off, Z0 + z); trimRim(X0 + wc - 1 + off, Z0 + z); }
+  }
 }
 
 /** Warm neutral charcoal-clay Han tile roof (zero cool slate-blue cast, 100% supported tiers, never floating) */
@@ -83,6 +148,7 @@ function frontPorch(
   x0: number, x1: number, z0: number, z1: number,
   kind: 'cargo' | 'tavern',
   lit: boolean,
+  overS = 2,
 ) {
   const H = 24;
   // stone floor apron under the recessed porch
@@ -100,9 +166,10 @@ function frontPorch(
   }
   // front eave tie-beam & sloped warm timber awning roof
   B(x0, H - 1, z1 - 2, x1, H, z1, HV.woodD);
-  B(x0 - 1, H + 1, z0, x1 + 1, H + 2, z1 + 2, HV.wood);
-  B(x0 - 1, H + 2, z0, x1 + 1, H + 2, z1 + 2, HV.woodL);
-  for (let x = x0 + 2; x <= x1 - 2; x += 5) B(x, H + 2, z0, x, H + 2, z1 + 2, HV.woodD);
+  const awS = Math.min(2, overS);
+  B(x0, H + 1, z0, x1, H + 2, z1 + awS, HV.wood);
+  B(x0, H + 2, z0, x1, H + 2, z1 + awS, HV.woodL);
+  for (let x = x0 + 2; x <= x1 - 2; x += 5) B(x, H + 2, z0, x, H + 2, z1 + awS, HV.woodD);
   // interior functional storytelling under the awning
   const zBack = z0 + 2, zMid = Math.round((z0 + z1) / 2);
   if (kind === 'cargo') {
@@ -136,7 +203,8 @@ function frontPorch(
     for (let jx = mid + 6; jx <= x1 - 8; jx += 9) {
       jar(B, jx, zBack + 3, jx % 2 === 0 ? 1 : 0, true, { lid: true });
     }
-    // hanging indigo tavern cloth (酒幌) + tall projecting timber signboard pole + stone corner bollard
+    // hanging indigo tavern cloth (酒幌) anchored via timber cross-rod to the eave beam + tall projecting signboard pole + stone bollard
+    B(x0 + 4, H - 1, z1, x0 + 12, H, z1 + 1, HV.woodD);
     B(x0 + 5, H - 9, z1 + 1, x0 + 11, H - 2, z1 + 1, HV.indigo);
     B(x0 + 5, H - 11, z1 + 1, x0 + 8, H - 10, z1 + 1, HV.indigoL);
     B(x0 + 1, H - 3, z1, x0 + 2, H + 12, z1 + 1, HV.post);
@@ -155,6 +223,9 @@ function frontPorch(
 interface HallOpts {
   /** extensions BEYOND the # rect in cells (negative for W/N, positive for E/S) so grand halls bleed naturally off-camera! */
   extW?: number; extE?: number; extN?: number; extS?: number;
+  /** roof overhang per side (set to 0 whenever another # block or exit gate touches that edge!) */
+  overW?: number; overE?: number; overN?: number; overS?: number;
+  adj?: Sides; ex?: Sides; exits?: Array<{ side: string; x: number; z: number }>;
   H: number;
   roofKind?: 'tile' | 'thatch';
   tiers: 2 | 3;
@@ -168,14 +239,19 @@ interface HallOpts {
 /** Full-scale whitewashed lime-plaster & dark-timber Han hall replacing the # block directly (no enclosing mud wall cage!) */
 function hanHall(c: Ctx, q: Rect, wc: number, dc: number, o: HallOpts) {
   const w = c.w, B = frame(w, q.x0, q.z0);
-  const x0 = -(o.extW ?? 0), x1 = wc - 1 + (o.extE ?? 0);
-  const z0 = -(o.extN ?? 0), z1 = dc - 1 + (o.extS ?? 0);
+  const adj = o.adj, ex = o.ex;
+  const overW = o.overW ?? (adj?.w || ex?.w ? 0 : 3);
+  const overE = o.overE ?? (adj?.e || ex?.e ? 0 : 3);
+  const overN = o.overN ?? (adj?.n || ex?.n ? 0 : 3);
+  const overS = o.overS ?? (adj?.s || ex?.s ? 0 : 3);
+  const x0 = -(adj?.w || ex?.w ? 0 : (o.extW ?? 0)), x1 = wc - 1 + (adj?.e || ex?.e ? 0 : (o.extE ?? 0));
+  const z0 = -(adj?.n || ex?.n ? 0 : (o.extN ?? 0)), z1 = dc - 1 + (adj?.s || ex?.s ? 0 : (o.extS ?? 0));
   const H = o.H, t = 4;
 
   // 1) erase shapeBuild's mud wall cage & any 1-cell overhanging coping rim so the building facade stands directly on the street!
-  clearShapeWalls(w, q, wc, dc);
+  clearShapeWalls(w, q, wc, dc, adj, ex);
   // ground base under the full extended footprint (zero floating cells!)
-  B(x0 - 4, -1, z0 - 4, x1 + 4, -1, z1 + 4, HV.earthD);
+  B(x0 - (overW > 0 ? 4 : 0), -1, z0 - (overN > 0 ? 4 : 0), x1 + (overE > 0 ? 4 : 0), -1, z1 + (overS > 0 ? 4 : 0), HV.earthD);
 
   // if there is a recessed front porch, pull that section of the front wall back by porch.depth (staying 100% inside #!)
   const porch = o.porch;
@@ -238,10 +314,11 @@ function hanHall(c: Ctx, q: Rect, wc: number, dc: number, o: HallOpts) {
   // 4b) Two-storey articulation (腰檐 + 二层木格气窗) when hall rises tall (H >= 46)
   if (H >= 46) {
     const midY = 29;
-    B(x0 - 1, midY, mainZ1 - 1, x1 + 1, midY + 1, mainZ1 + 2, HV.woodD);
-    B(x0 - 1, midY + 2, mainZ1, x1 + 1, midY + 2, mainZ1 + 3, o.roofKind === 'thatch' ? HV.th : PL.tile);
-    B(x0 - 2, midY, z0, x0 + 1, midY + 2, z1, HV.woodD);
-    B(x1 - 1, midY, z0, x1 + 2, midY + 2, z1, HV.woodD);
+    const mW = Math.min(1, overW), mE = Math.min(1, overE), mS = Math.min(2, overS);
+    B(x0 - mW, midY, mainZ1 - 1, x1 + mE, midY + 1, mainZ1 + mS, HV.woodD);
+    B(x0 - mW, midY + 2, mainZ1, x1 + mE, midY + 2, mainZ1 + (overS > 0 ? 3 : 0), o.roofKind === 'thatch' ? HV.th : PL.tile);
+    B(x0 - Math.min(2, overW), midY, z0, x0 + 1, midY + 2, z1, HV.woodD);
+    B(x1 - 1, midY, z0, x1 + Math.min(2, overE), midY + 2, z1, HV.woodD);
     for (let ux = 14; ux <= wc - 14; ux += 26) {
       const uz = wallZ1(ux);
       zhiling(B, ux, midY + 6, Math.min(H - 5, midY + 14), uz, 3, o.lit && !o.burnt ? HV.glow : HV.dark, o.lit && !o.burnt ? 1 : 0, 5);
@@ -255,8 +332,8 @@ function hanHall(c: Ctx, q: Rect, wc: number, dc: number, o: HallOpts) {
   // heavy plank doorway
   B(doorX - 7, 5, doorZ - 3, doorX + 7, 25, doorZ, null);
   B(doorX - 7, 5, doorZ - 4, doorX + 7, 25, doorZ - 4, lit ? HV.glow : HV.dark, lit ? 1 : 0);
-  for (const s of [-1, 1]) B(doorX + s * 8, 5, doorZ - 2, doorX + s * 8 + (s > 0 ? 1 : -1), 26, doorZ + 1, HV.post);
-  B(doorX - 10, 26, doorZ - 2, doorX + 10, 28, doorZ + 1, HV.woodD);
+  for (const s of [-1, 1]) B(doorX + s * 8, 5, doorZ - 2, doorX + s * 8 + (s > 0 ? 1 : -1), 26, doorZ + (overS > 0 || porch ? 1 : 0), HV.post);
+  B(doorX - 10, 26, doorZ - 2, doorX + 10, 28, doorZ + (overS > 0 || porch ? 1 : 0), HV.woodD);
   // one wooden door leaf half-closed
   B(doorX - 6, 5, doorZ - 1, doorX - 1, 25, doorZ - 1, HV.wood);
   for (const y of [9, 17, 23]) B(doorX - 6, y, doorZ - 1, doorX - 1, y, doorZ - 1, HV.woodD);
@@ -268,14 +345,14 @@ function hanHall(c: Ctx, q: Rect, wc: number, dc: number, o: HallOpts) {
   }
 
   // 6) monumental overhanging roof (neutral charcoal-clay tile for grand halls, warm weathered thatch for tavern/secondary halls)
-  const roofZ1 = porch && porch.x0 <= 2 && porch.x1 >= wc - 3 ? mainZ1 + 3 : z1 + 3;
+  const roofZ1 = porch && porch.x0 <= 2 && porch.x1 >= wc - 3 ? mainZ1 + Math.min(3, Math.max(1, overS)) : z1 + overS;
   const rTop = o.roofKind === 'thatch'
-    ? roof(B, x0 - 3, x1 + 3, z0 - 3, roofZ1, H + 1, 'thatch', { tiers: o.tiers, th: o.th ?? 4 })
-    : hallTileRoof(B, x0 - 3, x1 + 3, z0 - 3, roofZ1, H + 1, o.tiers, o.th ?? 4);
+    ? roof(B, x0 - overW, x1 + overE, z0 - overN, roofZ1, H + 1, 'thatch', { tiers: o.tiers, th: o.th ?? 4 })
+    : hallTileRoof(B, x0 - overW, x1 + overE, z0 - overN, roofZ1, H + 1, o.tiers, o.th ?? 4);
 
   // 7) recessed porch awning & props (cargo lean-to or tavern veranda)
   if (porch) {
-    frontPorch(B, porch.x0, porch.x1, dc - porch.depth, dc - 1, porch.kind, lit);
+    frontPorch(B, porch.x0, porch.x1, dc - porch.depth, dc - 1, porch.kind, lit, Math.min(2, overS));
   }
 
   // 8) burnt half-collapsed treatment (for SE burned cottage)
@@ -307,9 +384,10 @@ function thinWallStructure(
   kind: 'shed' | 'lowFarm' | 'burnedRuin' | 'solidPier',
   alongX: boolean,
   p: Place,
+  adj?: Sides, ex?: Sides,
 ) {
   // first wipe shapeBuild's double parallel walls & overhanging coping rim cleanly
-  clearShapeWalls(w, q, wc, dc);
+  clearShapeWalls(w, q, wc, dc, adj, ex);
   B(0, -1, 0, wc - 1, -1, dc - 1, HV.earthD);
 
   if (kind === 'shed' && alongX) {
@@ -325,8 +403,8 @@ function thinWallStructure(
     B(wc - 4, 0, dc - 4, wc - 2, 2, dc - 2, PL.stoneD);
     B(wc - 4, 3, dc - 4, wc - 2, H - 1, dc - 2, HV.post);
     B(0, H - 1, dc - 4, wc - 1, H, dc - 2, HV.woodD);
-    // continuous warm thatched shed roof spanning cleanly over the full strip
-    roof(B, -1, wc, -1, dc, H + 1, 'thatch', { tiers: 2, th: 3 });
+    // continuous warm thatched shed roof spanning cleanly over the full strip (strictly clamped against neighboring blocks/exits!)
+    roof(B, adj?.w || ex?.w ? 0 : -1, adj?.e || ex?.e ? wc - 1 : wc, adj?.n || ex?.n ? 0 : -1, adj?.s || ex?.s ? dc - 1 : dc, H + 1, 'thatch', { tiers: 2, th: 3 });
     // sheltered grain crates & hemp sacks tucked cleanly inside
     for (let x = 8; x + 16 < wc - 4; x += 28) {
       B(x, 0, 9, x + 9, 7, 17, HV.wood);
@@ -407,31 +485,109 @@ function thinWallStructure(
   }
 }
 
+/** Camera-safe south-edge village foreground masonry (strictly y <= 15 = 1.05 m, ZERO combat camera occlusion!). */
+function southVillageBlock(
+  c: Ctx, q: Rect, B: ReturnType<typeof frame>, wc: number, dc: number,
+  o: { touchesW: boolean; touchesE: boolean; touchesS: boolean; burnt: boolean; adj: Sides; ex: Sides },
+) {
+  const w = c.w;
+  clearShapeWalls(w, q, wc, dc, o.adj, o.ex);
+  const extW = o.touchesW && !o.adj.w && !o.ex.w ? 28 : 0;
+  const extE = o.touchesE && !o.adj.e && !o.ex.e ? 28 : 0;
+  const extS = o.touchesS && !o.adj.s && !o.ex.s ? 18 : 0;
+  const x0 = -extW, x1 = wc - 1 + extE, z0 = 0, z1 = dc - 1 + extS;
+  B(x0, -1, z0, x1, -1, z1, HV.earthD);
+
+  // Compact vertical 1-cell south stub wall (e.g. crossroads SW divider)
+  if (wc < 36 && dc >= wc) {
+    const wx0 = Math.max(1, Math.floor(wc / 2) - 5), wx1 = Math.min(wc - 2, wx0 + 9);
+    B(wx0 - 1, 0, 0, wx1 + 1, 2, z1, PL.stone);
+    earth(B, wx0, 3, 0, wx1, 12, z1);
+    B(wx0 - 1, 13, 0, wx1 + 1, 14, z1, PL.cap);
+    B(wx0, 14, 0, wx1, 14, z1, PL.capL);
+    return;
+  }
+
+  if (o.burnt) {
+    // Low charred burned cottage foundation & collapsed masonry ruin (y <= 15!)
+    B(x0, 0, z0, x1, 2, z1, PL.stoneD);
+    B(x0 + 2, 3, z0 + 2, x1 - 2, 3, z1 - 2, HV.ash);
+    // Low broken soot-stained stone & rammed-earth perimeter stubs (strictly y <= 14)
+    B(x0, 3, z0, Math.min(x1, Math.floor(wc * 0.42)), 11, z0 + 5, HV.soot);
+    B(Math.floor(wc * 0.56), 3, z0, x1, 13, z0 + 5, HV.earth);
+    B(Math.floor(wc * 0.56), 8, z0, x1, 8, z0 + 5, HV.earthS);
+    B(Math.floor(wc * 0.56), 14, z0, x1, 14, z0 + 5, PL.capD);
+    if (o.touchesE) B(wc - 6, 3, z0, x1, 12, z1, HV.soot);
+    else if (o.touchesW) B(x0, 3, z0, 5, 12, z1, HV.soot);
+    // Fallen charred timber beams & dark broken roof-tile mounds inside the burned ruin
+    if (wc >= 32 && dc >= 26) {
+      B(6, 4, Math.floor(dc * 0.42), Math.min(wc - 8, 42), 6, Math.floor(dc * 0.42) + 3, HV.char);
+      B(Math.floor(wc * 0.36), 4, 8, Math.min(wc - 6, Math.floor(wc * 0.36) + 18), 8, Math.min(dc - 6, 22), PL.tileD);
+      B(Math.floor(wc * 0.36) + 3, 9, 10, Math.min(wc - 9, Math.floor(wc * 0.36) + 15), 11, Math.min(dc - 8, 19), HV.ashL);
+      smoke(c, [q.x0 + 2.0, 1.1, q.z0 + 1.4], { rate: 1.2, col: 0x625d58 });
+    }
+    return;
+  }
+
+  // Low weathered village yard enclosure wall (y <= 14) + stacked wheat sheaves / crates / firewood (y <= 13)
+  B(x0, 0, z0, x1, 2, z0 + 6, PL.stone);
+  B(x0, 0, z0, x1, 0, z0 + 6, PL.stoneD);
+  earth(B, x0, 3, z0 + 1, x1, 12, z0 + 5);
+  B(x0, 13, z0, x1, 14, z0 + 6, PL.cap);
+  B(x0, 14, z0 + 1, x1, 14, z0 + 5, PL.capL);
+  if (wc >= 36) {
+    const br0 = Math.floor(wc * 0.38), br1 = Math.floor(wc * 0.56);
+    B(br0, 9, z0, br1, 14, z0 + 6, null);
+    B(br0, 8, z0 + 1, br1, 8, z0 + 5, HV.earthL);
+  }
+  if (dc >= 28 && wc >= 28) {
+    sheafRow(B, 4, Math.min(wc - 4, 48), Math.min(dc - 8, 18), 0);
+    if (wc >= 54) {
+      B(wc - 20, 0, 10, wc - 10, 7, 18, HV.wood);
+      B(wc - 20, 7, 10, wc - 10, 7, 18, HV.woodL);
+      B(wc - 19, 8, 11, wc - 11, 11, 17, HV.hemp);
+    }
+  }
+}
+
 /** Village `#` infill: real-scale camera-bleeding Han halls, functional quadrant differentiation, and zero double-wall dead alleys! */
-export function villageInfill(c: Ctx, f: { rect: Rect; p: Place; back: boolean; front: boolean; shape?: { box: Rect; fixed?: { id: string } } }) {
+export function villageInfill(c: Ctx, f: InfillArg) {
+  curExits = f.shape?.fixed?.exits;
   const { rect: q, p } = f, w = c.w;
   const X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0), Z1 = M(q.z1) - 1;
   const B = frame(w, q.x0, q.z0), wc = X1 - X0 + 1, dc = Z1 - Z0 + 1;
   const W = q.x1 - q.x0, D = q.z1 - q.z0;
   const box = f.shape?.box;
   const roomId = f.shape?.fixed?.id;
+  const adj = adjSolid(q, f.shape?.solid);
+  const ex = adjExit(q, f.shape?.fixed?.exits);
   const touchesW = !!box && q.x0 <= box.x0 + 0.15;
   const touchesE = !!box && q.x1 >= box.x1 - 0.15;
   const touchesN = !!box && q.z0 <= box.z0 + 0.15;
   const touchesS = !!box && q.z1 >= box.z1 - 0.15;
+  const isSouth = isSouthEdge(q, f.front, box);
   const midZ = box ? (box.z0 + box.z1) / 2 : 0;
+
+  // --- 0) Camera-safety iron law: EVERY south-edge block stays low (y <= 15) so nothing blocks the combat camera! ---
+  if (isSouth) {
+    const burnt = (roomId === 'crossroads' && touchesE) || (p.rnd(7) < 0.35 && W >= 4 && D >= 3);
+    southVillageBlock(c, q, B, wc, dc, { touchesW, touchesE, touchesS, burnt, adj, ex });
+    return;
+  }
 
   // --- 1) Crossroads bespoke functional-quadrant architecture (大/中/小层次 + 材质反差 + 镜头外延伸 + 三层望楼地标) ---
   if (roomId === 'crossroads') {
     // NW Primary Anchor: Towering 2-storey Grand Ancestral Granary Hall + 3-storey Timber Watchtower Landmark!
     if (touchesW && touchesN && W >= 8 && D >= 5) {
+      // Cols 0..6 border row 3 `#` wall to the south (adj.s === true), while col 7 opens onto the plaza -> tuck cargo porch on open east bay!
       hanHall(c, q, wc, dc, {
-        extW: 78, extN: 70, H: 54, roofKind: 'tile', tiers: 3, th: 6,
-        porch: { kind: 'cargo', x0: Math.max(10, wc - 54), x1: wc - 3, depth: 18 },
+        extW: 78, extN: 70, adj, ex, overS: 0,
+        H: 54, roofKind: 'tile', tiers: 3, th: 6,
+        porch: { kind: 'cargo', x0: Math.max(10, wc - 32), x1: wc - 3, depth: 18 },
         lit: false, burnt: 0, yellowBanner: 'right',
       });
       // Iconic 3-storey Han timber village watchtower (三层木构谯楼/望楼, height ~6.7m = 96 voxels!) rising out of the NW hall corner
-      const tx = Math.max(16, wc - 28), tz = Math.max(10, Math.floor(dc * 0.36));
+      const tx = Math.max(16, wc - 28), tz = Math.max(10, Math.min(dc - 24, Math.floor(dc * 0.34)));
       const tB = frame(w, q.x0, q.z0);
       // 2nd-storey recessed timber shaft rising cleanly from the hall roof (y = 54..74)
       tB(tx - 15, 52, tz - 15, tx + 15, 72, tz + 15, PL.wall);
@@ -450,76 +606,62 @@ export function villageInfill(c: Ctx, f: { rect: Rect; p: Place; back: boolean; 
       banner(tB, tx + 15, tz + 16, 94, 10, 22);
       return;
     }
-    // NE Secondary Anchor: Warm-Thatched Roadside Tavern & Yellow Turban Post (H=38, clear mid-height step below NW granary!)
-    if (touchesE && touchesN && W >= 8 && D >= 4.5) {
+    // NE Secondary Anchor: Warm-Thatched Roadside Tavern & Yellow Turban Post (D = 3.92m -> D >= 3.5; porch opens strictly on west open plaza cols 13..15!)
+    if (touchesE && touchesN && W >= 8 && D >= 3.5) {
       hanHall(c, q, wc, dc, {
-        extE: 78, extN: 64, H: 38, roofKind: 'thatch', tiers: 2, th: 6,
-        porch: { kind: 'tavern', x0: 4, x1: wc - 6, depth: 16 },
+        extE: 78, extN: 64, adj, ex, overS: 0,
+        H: 38, roofKind: 'thatch', tiers: 2, th: 6,
+        porch: { kind: 'tavern', x0: 4, x1: Math.min(wc - 6, 80), depth: 16 },
         lit: true, burnt: 0, yellowBanner: 'left',
-      });
-      return;
-    }
-    // SE Burned Half-Collapsed Cottage (camera-safe foreground height H=34, bleeds OFF-CAMERA South & East!)
-    if (touchesE && touchesS && W >= 6 && D >= 3.2) {
-      hanHall(c, q, wc, dc, {
-        extE: 64, extS: 44, H: 34, roofKind: 'tile', tiers: 3, th: 5,
-        lit: false, burnt: 1, yellowBanner: 'none',
       });
       return;
     }
     // Thin 1-cell horizontal partition walls in crossroads:
     if (D < 2.6 && W >= 4.0) {
       if (touchesW && q.z0 > midZ) {
-        thinWallStructure(w, q, B, wc, dc, 'lowFarm', true, p);
+        thinWallStructure(w, q, B, wc, dc, 'lowFarm', true, p, adj, ex);
       } else if (touchesE && q.z0 > midZ - 1.5) {
-        thinWallStructure(w, q, B, wc, dc, 'burnedRuin', true, p);
+        thinWallStructure(w, q, B, wc, dc, 'burnedRuin', true, p, adj, ex);
       } else {
-        thinWallStructure(w, q, B, wc, dc, 'shed', true, p);
+        thinWallStructure(w, q, B, wc, dc, 'shed', true, p, adj, ex);
       }
       return;
     }
-    // Short 1-cell piers / SW east low wall
+    // Short 1-cell piers / vertical dividers
     if (W < 2.6 || D < 2.6) {
-      if (touchesS && q.x0 < (box ? (box.x0 + box.x1) / 2 : 0)) {
-        clearShapeWalls(w, q, wc, dc);
-        B(0, -1, 0, wc - 1, -1, dc - 1, HV.earthD);
-        const x0 = Math.floor(wc / 2) - 5, x1 = x0 + 9;
-        B(x0 - 1, 0, 0, x1 + 1, 2, dc - 1, PL.stone);
-        earth(B, x0, 3, 0, x1, 19, dc - 1);
-        B(x0 - 1, 20, 0, x1 + 1, 21, dc - 1, PL.cap);
-        B(x0, 21, 0, x1, 21, dc - 1, PL.capL);
-        return;
-      }
-      thinWallStructure(w, q, B, wc, dc, 'solidPier', W >= D, p);
+      thinWallStructure(w, q, B, wc, dc, 'solidPier', W >= D, p, adj, ex);
       return;
     }
   }
 
   // --- 1b) Courtyards (三进院): elevate the rear north Ancestral Shrine wall into a towering 2-storey double-eave Clan Shrine Landmark! ---
   if (roomId === 'courtyards' && touchesN && !touchesW && !touchesE && W >= 6 && D < 2.8) {
-    clearShapeWalls(w, q, wc, dc);
+    clearShapeWalls(w, q, wc, dc, adj, ex);
+    // Keep horizontal bounds strictly inside [0..wc-1] and south bound inside [..dc-1] so flanking E gateFrames & south col walls never collide!
     const z0 = -46, z1 = dc - 1;
-    B(-6, -1, z0 - 4, wc + 5, -1, z1 + 2, HV.earthD);
-    B(-4, 0, z0, wc + 3, 4, z1, PL.stone);
+    const oxW = ex.w || adj.w ? 0 : 2, oxE = ex.e || adj.e ? 0 : 2;
+    B(-oxW, -1, z0 - 4, wc - 1 + oxE, -1, z1, HV.earthD);
+    B(-oxW, 0, z0, wc - 1 + oxE, 4, z1, PL.stone);
     // 1st-storey red-pillared clan shrine facade + glowing shrine doors
-    B(-2, 5, z0, wc + 1, 36, z1, PL.wall);
+    B(0, 5, z0, wc - 1, 36, z1, PL.wall);
     for (let x = 2; x <= wc - 4; x += 22) B(x, 5, z1 - 2, x + 2, 36, z1, 0x7c3428);
     B(Math.floor(wc / 2) - 10, 5, z1 - 2, Math.floor(wc / 2) + 10, 26, z1, HV.glow, 1);
-    B(Math.floor(wc / 2) - 12, 27, z1 - 2, Math.floor(wc / 2) + 12, 29, z1 + 1, HV.woodD);
-    // 1st-tier heavy skirt eave (腰檐)
-    hallTileRoof(B, -10, wc + 9, z0 - 4, z1 + 5, 37, 2, 4);
+    B(Math.floor(wc / 2) - 12, 27, z1 - 2, Math.floor(wc / 2) + 12, 29, z1, HV.woodD);
+    // 1st-tier heavy skirt eave (腰檐) flush with flanking E gates and south walls
+    hallTileRoof(B, -oxW, wc - 1 + oxE, z0 - 4, z1, 37, 2, 4);
     // 2nd-storey upper ancestral hall pavilion + crowning tall charcoal-tile hip roof (y = 45..82!)
     B(10, 45, z0 + 8, wc - 11, 66, z1 - 4, PL.wall);
     for (let x = 12; x <= wc - 14; x += 20) B(x, 45, z1 - 6, x + 2, 66, z1 - 4, 0x7c3428);
     B(Math.floor(wc / 2) - 12, 52, z1 - 5, Math.floor(wc / 2) + 12, 60, z1 - 3, HV.glow, 1);
-    hallTileRoof(B, 2, wc - 3, z0 + 2, z1 + 1, 67, 3, 5);
+    hallTileRoof(B, 2, wc - 3, z0 + 2, z1 - 1, 67, 3, 5);
     return;
   }
 
   // --- 1c) New Region 1 Bespoke Landmarks (hj_granary / hj_market / hj_alley) ---
-  // Central 3-storey Grand Clan Granary in hj_granary (回字粮仓中央独栋三层大义仓!)
-  if (roomId === 'hj_granary' && !touchesW && !touchesE && !touchesN && !touchesS && W >= 7 && D >= 7) {
+  // Central 3-storey Grand Clan Granary in hj_granary (W = 5.88m, D = 7.84m -> W >= 5.5 && D >= 5.5!)
+  if (roomId === 'hj_granary' && !touchesW && !touchesE && !touchesN && !touchesS && W >= 5.5 && D >= 5.5) {
     hanHall(c, q, wc, dc, {
+      adj, ex,
       H: 48, roofKind: 'tile', tiers: 2, th: 5,
       porch: { kind: 'cargo', x0: 10, x1: wc - 11, depth: 15 },
       lit: true, burnt: 0, yellowBanner: 'right',
@@ -538,31 +680,43 @@ export function villageInfill(c: Ctx, f: { rect: Rect; p: Place; back: boolean; 
     banner(tB, cx + 22, cz + 18, 78, 10, 22);
     return;
   }
-  // 2-storey Market Guild Hall / Opera Stage (残集墟市 · 北侧二层市楼戏台)
+  // 2-storey Market Guild Hall / Opera Stage (残集墟市 · 北侧二层市楼戏台, zero roof clash with stepped south wing!)
   if (roomId === 'hj_market' && touchesN && touchesW && W >= 8) {
     hanHall(c, q, wc, dc, {
-      extW: 54, extN: 52, H: 46, roofKind: 'tile', tiers: 3, th: 5,
-      porch: { kind: 'tavern', x0: 8, x1: wc - 8, depth: 18 },
+      extW: 54, extN: 52, adj, ex, overS: adj.s ? 0 : 3,
+      H: 46, roofKind: 'tile', tiers: 3, th: 5,
+      porch: adj.s ? undefined : { kind: 'tavern', x0: 8, x1: wc - 8, depth: 18 },
       lit: false, burnt: 0, yellowBanner: 'right',
     });
     const tB = frame(w, q.x0, q.z0);
-    const cx = Math.floor(wc * 0.52), cz = Math.max(8, Math.floor(dc * 0.35));
-    // 2nd-storey open market drum-stage pavilion + hanging indigo & crimson curtains
+    const cx = Math.floor(wc * 0.52), cz = Math.max(8, Math.min(dc - 22, Math.floor(dc * 0.34)));
+    // 2nd-storey open market drum-stage pavilion + hanging crimson curtains
     tB(cx - 22, 56, cz - 14, cx + 22, 72, cz + 14, PL.wall);
     for (const ax of [-22, -8, 6, 20]) tB(cx + ax, 56, cz + 12, cx + ax + 2, 73, cz + 14, 0x7c3428);
     tB(cx - 18, 57, cz + 14, cx + 18, 61, cz + 15, 0x7c3428);
     hallTileRoof(tB, cx - 28, cx + 28, cz - 20, cz + 20, 73, 2, 4);
     return;
   }
+  // Stepped lower NW Market wing directly south of Guild Hall (stays flush north & clears West Exit E to south!)
+  if (roomId === 'hj_market' && touchesW && !touchesN && adj.n && W >= 8) {
+    hanHall(c, q, wc, dc, {
+      extW: 48, adj, ex, overN: 0, overS: adj.s || ex.s ? 0 : 3,
+      H: 34, roofKind: 'thatch', tiers: 2, th: 5,
+      porch: !adj.s && !ex.s ? { kind: 'tavern', x0: 8, x1: wc - 8, depth: 15 } : undefined,
+      lit: false, burnt: 0, yellowBanner: 'none',
+    });
+    return;
+  }
   // 3-storey Alley Watchtower Gatehouse (曲巷伏道 · 东北三层巷口谯楼)
   if (roomId === 'hj_alley' && touchesN && touchesE && W >= 7) {
     hanHall(c, q, wc, dc, {
-      extE: 58, extN: 52, H: 46, roofKind: 'tile', tiers: 2, th: 5,
-      porch: { kind: 'cargo', x0: 4, x1: Math.min(wc - 4, 42), depth: 15 },
+      extE: 58, extN: 52, adj, ex,
+      H: 46, roofKind: 'tile', tiers: 2, th: 5,
+      porch: !adj.s ? { kind: 'cargo', x0: 4, x1: Math.min(wc - 4, 42), depth: 15 } : undefined,
       lit: true, burnt: 0, yellowBanner: 'left',
     });
     const tB = frame(w, q.x0, q.z0);
-    const tx = Math.min(wc - 18, 28), tz = Math.max(10, Math.floor(dc * 0.42));
+    const tx = Math.min(wc - 18, 28), tz = Math.max(10, Math.min(dc - 22, Math.floor(dc * 0.42)));
     tB(tx - 15, 52, tz - 14, tx + 15, 74, tz + 14, PL.wall);
     for (const a of [-15, 13]) for (const b of [-14, 12]) tB(tx + a, 52, tz + b, tx + a + 2, 76, tz + b + 2, HV.post);
     tB(tx - 18, 75, tz - 17, tx + 18, 77, tz + 17, HV.woodD);
@@ -576,28 +730,29 @@ export function villageInfill(c: Ctx, f: { rect: Rect; p: Place; back: boolean; 
   // --- 2) Generic Village `#` blocks (courtyards, yard_1, random village shapes) ---
   // Narrow 1-cell strips: NEVER leave hollow double parallel walls!
   if (D < 2.6 && W >= 3.2) {
-    thinWallStructure(w, q, B, wc, dc, p.rnd(1) < 0.55 ? 'shed' : 'lowFarm', true, p);
+    thinWallStructure(w, q, B, wc, dc, p.rnd(1) < 0.55 ? 'shed' : 'lowFarm', true, p, adj, ex);
     return;
   }
   if (W < 2.6) {
-    thinWallStructure(w, q, B, wc, dc, 'solidPier', false, p);
+    thinWallStructure(w, q, B, wc, dc, 'solidPier', false, p, adj, ex);
     return;
   }
 
-  // Wide compound/building block: full-scale Han hall bleeding off any touched perimeter edge (taller on rear/flanks, camera-safe on south!)
+  // Wide compound/building block: full-scale Han hall bleeding off any touched perimeter edge (respecting adj & exits!)
   const burnt: 0 | 1 = p.rnd(1) < 0.3 ? 1 : 0;
   const big = W >= 8 && D >= 5;
-  const tallRear = !touchesS && (touchesN || big || p.rnd(5) < 0.55);
+  const tallRear = touchesN || big || p.rnd(5) < 0.55;
   hanHall(c, q, wc, dc, {
     extW: touchesW ? 60 : 0,
     extE: touchesE ? 60 : 0,
     extN: touchesN ? 55 : 0,
-    extS: touchesS && !f.back ? 32 : 0,
-    H: touchesS ? 34 : (big ? 52 : (tallRear ? 48 : 40)),
+    extS: 0,
+    adj, ex,
+    H: big ? 52 : (tallRear ? 46 : 38),
     roofKind: big || p.rnd(3) < 0.6 ? 'tile' : 'thatch',
     tiers: big || tallRear ? 3 : 2,
     th: big || tallRear ? 6 : 5,
-    porch: W >= 6.5 && D >= 4.2 && !burnt ? { kind: 'cargo', x0: Math.max(6, wc - 42), x1: wc - 3, depth: 14 } : undefined,
+    porch: !adj.s && !ex.s && W >= 6.5 && D >= 4.2 && !burnt ? { kind: 'cargo', x0: Math.max(6, wc - 42), x1: wc - 3, depth: 14 } : undefined,
     lit: night(p) && !burnt,
     burnt,
     yellowBanner: p.rnd(4) < 0.5 ? 'right' : 'none',
@@ -609,27 +764,135 @@ export function villageInfill(c: Ctx, f: { rect: Rect; p: Place; back: boolean; 
   }
 }
 
+/** Camera-safe south-edge field foreground (strictly y <= 15 = 1.05 m: low haystacks, low grain bin plinths, rail fences — NEVER a tall watchtower!). */
+function southFieldBlock(
+  w: Ctx['w'], q: Rect, wc: number, dc: number,
+  o: { touchesW: boolean; touchesE: boolean; adj: Sides; ex: Sides; pits: Sides; isMill: boolean },
+) {
+  clearShapeWalls(w, q, wc, dc, o.adj, o.ex);
+  const B = frame(w, q.x0, q.z0);
+  B(0, -1, 0, wc - 1, -1, dc - 1, HC.earthD);
+
+  // Low wooden split-rail farm fence along north face (y <= 11)
+  if (!o.adj.n) {
+    for (let x = 2; x <= wc - 3; x += 14) B(x, 0, 1, x + 1, 11, 2, HC.post);
+    B(1, 5, 1, wc - 2, 6, 2, HC.wood);
+    B(1, 9, 1, wc - 2, 10, 2, HC.woodL);
+  }
+  // If touching a water pit on north (hj_mill SE), add low riverside quay planks + low water intake sluice (y <= 13, pilings grounded to y = -13!)
+  if (o.isMill && o.pits.n && wc >= 40) {
+    B(4, 0, 0, wc - 5, 2, 10, HC.woodD);
+    B(4, 3, 0, wc - 5, 3, 10, HC.plank);
+    const sx = Math.floor(wc * 0.38);
+    // Low wooden sluice posts grounded down into the canal bed (y = -13)
+    for (const dx of [-8, 8]) B(sx + dx, -13, -3, sx + dx + 1, 12, -1, HC.post);
+    B(sx - 9, 12, -3, sx + 10, 13, -1, HC.woodD);
+    B(sx - 6, -6, -2, sx + 6, 7, -2, HC.wood);
+    // Stacked flour sacks & low stepped haystacks behind the quay (y <= 14)
+    for (let hx = 10; hx + 16 < wc - 8; hx += 24) {
+      B(hx, 0, 14, hx + 14, 8, Math.min(dc - 4, 28), 0xc8a448);
+      B(hx + 2, 9, 16, hx + 12, 13, Math.min(dc - 6, 26), 0xd6b458);
+      B(hx, 4, 14, hx + 14, 4, Math.min(dc - 4, 28), HV.rope);
+    }
+    return;
+  }
+
+  // Low stepped golden haystacks & squat clay-bin plinths (strictly y <= 15!)
+  if (wc >= 36 && dc >= 24) {
+    const spots = wc >= 72 ? [Math.floor(wc * 0.28), Math.floor(wc * 0.70)] : [Math.floor(wc * 0.5)];
+    for (const hx of spots) {
+      const rx = Math.min(14, Math.floor(wc * 0.22));
+      const zA = Math.min(dc - 14, 10), zB = dc - 4;
+      B(hx - rx, 0, zA, hx + rx, 9, zB, 0xc8a448);
+      B(hx - rx, 4, zA, hx + rx, 4, zB, HV.rope);
+      B(hx - rx + 3, 10, zA + 2, hx + rx - 3, 14, zB - 2, 0xd6b458);
+      B(hx - rx + 5, 15, zA + 4, hx + rx - 5, 15, zB - 4, 0xe0c26a);
+    }
+  } else {
+    // Narrow south strip: low bound wheat sheaves & stone curb (y <= 12)
+    B(0, 0, 1, wc - 1, 2, Math.min(dc - 2, 8), PL.stone);
+    earth(B, 0, 3, 2, wc - 1, 10, Math.min(dc - 3, 7));
+    B(0, 11, 1, wc - 1, 12, Math.min(dc - 2, 8), PL.cap);
+  }
+}
+
 /** standing wheat (or millet) on a walled-off part of the field: rows with a furrow between, a ridge round the plot; a watch-shed on a
  *  big one */
-export function fieldInfill(c: Ctx, f: Parameters<NonNullable<Locale['infill']>>[1]) {
+export function fieldInfill(c: Ctx, f: InfillArg) {
+  curExits = f.shape?.fixed?.exits;
   const { rect: q, p, shape } = f, w = c.w, se = p.season as SeasonId, X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0), Z1 = M(q.z1) - 1;
   const wc = X1 - X0 + 1, dc = Z1 - Z0 + 1;
   const W = q.x1 - q.x0, D = q.z1 - q.z0;
+  const box = shape.box;
+  const adj = adjSolid(q, shape.solid);
+  const ex = adjExit(q, shape.fixed?.exits);
+  const pits = adjPit(q, shape.pits);
+  const touchesW = q.x0 <= box.x0 + 0.15, touchesE = q.x1 >= box.x1 - 0.15;
+  const touchesN = q.z0 <= box.z0 + 0.15, touchesS = q.z1 >= box.z1 - 0.15;
+  const isSouth = isSouthEdge(q, f.front, box);
   // soil under it all, a grass ridge one cell wide round the plot
   for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) w.set(X, -1, Z, X === X0 || X === X1 || Z === Z0 || Z === Z1 ? 0x6a7a38 : HC.soilD);
 
+  // --- Special case BEFORE south cap: hj_mill SW long riverside block (`pits.n === true`, rows 9..14, D = 11.76m!) ---
+  // North half (rows 9..11, well clear of south camera edge) hosts the Timber Waterwheel Millhouse with its spoked waterwheel
+  // dipping DIRECTLY into the actual north water canal (`~` pit); south half (rows 12..14) stays strictly camera-safe (y <= 14)!
+  if (shape.fixed?.id === 'hj_mill' && pits.n && touchesW && W >= 5 && D >= 8) {
+    clearShapeWalls(w, q, wc, dc, adj, ex);
+    const B = frame(w, q.x0, q.z0);
+    const x0 = -36, x1 = wc - 3, z0 = 2, millZ1 = Math.min(dc - 66, 62), H = 38;
+    B(x0, -1, 0, wc - 1, -1, dc - 1, HC.earthD);
+    // Grounded stone & lime-plaster millhouse on the northern half facing the canal
+    B(x0, 0, z0, x1, 4, millZ1, PL.stone);
+    B(x0, 5, z0, x1, H, millZ1, PL.wall);
+    for (let x = 2; x <= x1 - 4; x += 24) B(x, 5, millZ1 - 2, x + 2, H, millZ1, HV.post);
+    B(x0, 22, z0, x1, 24, millZ1, HV.woodD);
+    hallTileRoof(B, x0 - 3, x1 + 2, z0 - 2, millZ1 + 3, H + 1, 2, 5);
+    // Giant spoked wooden waterwheel mounted on the ACTUAL WATER-FACING NORTH EDGE (z < 0), dipping into the canal!
+    const wx = Math.floor(wc * 0.52), wy = 6;
+    // Heavy outer timber bearing pier rooted cleanly down into the canal bed (y = -13) so ZERO cells float!
+    B(wx - 2, -13, -10, wx + 2, wy + 2, -8, HV.post);
+    B(wx - 3, -13, -11, wx + 3, -8, -7, PL.stoneD);
+    // Horizontal axle shaft running from the millhouse north wall (z = 2) out across the wheel to the canal pier (z = -9)
+    B(wx - 2, wy - 2, -9, wx + 2, wy + 2, 4, HV.woodD);
+    // Octagonal spoked waterwheel standing in the X-Y plane at z = -6..-3 (bottom paddles dip cleanly to y = -6 in the water!)
+    // Axis-aligned inner timber wheel rim connects all 8 paddles solidly to the spokes (zero floating voxels!)
+    B(wx - 9, wy - 9, -5, wx + 9, wy - 7, -4, HV.post);
+    B(wx - 9, wy + 7, -5, wx + 9, wy + 9, -4, HV.post);
+    B(wx - 9, wy - 9, -5, wx - 7, wy + 9, -4, HV.post);
+    B(wx + 7, wy - 9, -5, wx + 9, wy + 9, -4, HV.post);
+    for (const [dx, dy] of [[-11, 0], [11, 0], [0, -11], [0, 11], [-8, -8], [8, -8], [-8, 8], [8, 8]]) {
+      B(wx + dx - 2, wy + dy - 2, -6, wx + dx + 2, wy + dy + 2, -3, HV.wood);
+    }
+    B(wx - 11, wy - 1, -5, wx + 11, wy + 1, -4, HV.post);
+    B(wx - 1, wy - 11, -5, wx + 1, wy + 11, -4, HV.post);
+    // Low camera-safe southern half (z >= millZ1 + 6, y <= 14): stacked flour sacks, millstones & low yard fence
+    const sy0 = millZ1 + 10;
+    B(4, 0, sy0, wc - 6, 2, sy0 + 4, PL.stone);
+    B(6, 0, sy0 + 10, 22, 8, sy0 + 22, 0xc8a448);
+    B(8, 9, sy0 + 12, 20, 13, sy0 + 20, 0xd6b458);
+    B(28, 0, sy0 + 12, 42, 6, sy0 + 22, HV.hemp);
+    B(30, 7, sy0 + 13, 40, 10, sy0 + 21, HV.hempD);
+    B(10, 0, dc - 18, 22, 4, dc - 8, PL.stone);
+    B(12, 5, dc - 16, 20, 6, dc - 10, PL.stoneL);
+    return;
+  }
+
+  // --- Global camera-safety cap for ALL south-edge field blocks (including threshing SE & hj_mill SE, strictly y <= 15!) ---
+  if (isSouth) {
+    southFieldBlock(w, q, wc, dc, { touchesW, touchesE, adj, ex, pits, isMill: shape.fixed?.id === 'hj_mill' });
+    return;
+  }
+
   if (shape.fixed?.id === 'threshing') {
-    const box = shape.box;
-    const touchesW = q.x0 <= box.x0 + 0.15, touchesE = q.x1 >= box.x1 - 0.15;
-    const touchesN = q.z0 <= box.z0 + 0.15, touchesS = q.z1 >= box.z1 - 0.15;
-    // NE rear block behind the bell-locked loading yard: grand granary + paired bins
+    // NE rear block behind the bell-locked loading yard: clear shapeBuild mud cage first, then grand granary + paired bins!
     if (touchesN && touchesE && W >= 7) {
+      clearShapeWalls(w, q, wc, dc, adj, ex);
       FIELD_LANDMARKS.find(l => l.id === 'liangcang')!.build(c, p);
       return;
     }
     // NW farmstead threshing shed & stacked grain sacks bleeding off-camera West & North!
     if (touchesN && touchesW && W >= 5) {
-      clearShapeWalls(w, q, wc, dc);
+      clearShapeWalls(w, q, wc, dc, adj, ex);
       const B = frame(w, q.x0, q.z0);
       const x0 = -56, x1 = wc - 2, z0 = -46, z1 = dc - 2, H = 42;
       B(x0, -1, z0, x1, -1, z1, HC.earthD);
@@ -641,7 +904,7 @@ export function fieldInfill(c: Ctx, f: Parameters<NonNullable<Locale['infill']>>
         B(x, 4, z1 - 3, x + 2, H, z1 - 1, HV.post);
       }
       B(x0, H - 2, z1 - 3, x1, H, z1 - 1, HV.woodD);
-      roof(B, x0 - 4, x1 + 4, z0 - 4, z1 + 4, H + 1, 'thatch', { tiers: 3, th: 5 });
+      roof(B, x0 - 4, x1 + (adj.e || ex.e ? 0 : 3), z0 - 4, z1 + (adj.s || ex.s ? 0 : 3), H + 1, 'thatch', { tiers: 3, th: 5 });
       // sheltered grain sacks, wheat bundles & cart shafts under the open front shed
       for (let sx = 8; sx <= x1 - 16; sx += 18) {
         B(sx, 4, z1 - 16, sx + 11, 10, z1 - 7, 0xc4a264);
@@ -650,96 +913,64 @@ export function fieldInfill(c: Ctx, f: Parameters<NonNullable<Locale['infill']>>
       }
       return;
     }
-    // SW low farmstead yard wall + huge stepped golden haystack (大麦秸垛)
-    if (touchesW && q.z0 > (box.z0 + box.z1) * 0.5 && W >= 5 && D < 2.8) {
-      clearShapeWalls(w, q, wc, dc);
+    // SW low farmstead yard wall + huge stepped golden haystacks (matches rows 12-13 W=5.88m, D=3.92m -> D <= 4.5!)
+    if (touchesW && q.z0 > (box.z0 + box.z1) * 0.5 && W >= 5 && D <= 4.5) {
+      clearShapeWalls(w, q, wc, dc, adj, ex);
       const B = frame(w, q.x0, q.z0);
       B(0, -1, 0, wc - 1, -1, dc - 1, HC.earthD);
-      // low timber rail fence + twin stepped haystacks
+      // low rammed-earth farmyard wall + twin stepped golden haystacks (well north of south camera edge)
       B(0, 0, 2, wc - 1, 2, 7, PL.stone);
-      earth(B, 0, 3, 3, wc - 1, 16, 6);
-      B(0, 17, 2, wc - 1, 18, 7, PL.cap);
+      earth(B, 0, 3, 3, wc - 1, 15, 6);
+      B(0, 16, 2, wc - 1, 17, 7, PL.cap);
       for (const hx of [Math.floor(wc * 0.28), Math.floor(wc * 0.72)]) {
-        B(hx - 14, 0, 9, hx + 14, 10, dc - 2, 0xc8a448);
-        B(hx - 11, 11, 11, hx + 11, 18, dc - 4, 0xd6b458);
-        B(hx - 7, 19, 13, hx + 7, 23, dc - 6, 0xe0c26a);
-      }
-      return;
-    }
-    // SE timber field watchtower (田间望棚) + twin round grain bins bleeding off East!
-    if (touchesE && touchesS && W >= 4) {
-      clearShapeWalls(w, q, wc, dc);
-      const B = frame(w, q.x0, q.z0);
-      B(0, -1, 0, wc + 42, -1, dc + 28, HC.earthD);
-      const tx = Math.floor(wc * 0.45), tz = Math.floor(dc * 0.52);
-      for (const a of [-12, 12]) for (const b of [-12, 12]) B(tx + a - 1, 0, tz + b - 1, tx + a + 1, 52, tz + b + 1, HC.post);
-      B(tx - 15, 28, tz - 15, tx + 15, 30, tz + 15, HC.plank);
-      for (const u of [-15, 15]) { B(tx + u, 31, tz - 15, tx + u, 36, tz + 15, HC.wood); B(tx - 15, 36, tz + u, tx + 15, 36, tz + u, HC.woodL); }
-      thatch(B, tx - 21, tx + 21, tz - 21, tz + 21, 53, [[0, 5], [5, 5]]);
-      // ladder facing the floor
-      for (const a of [-4, 4]) B(tx + a, 0, tz + 16, tx + a, 28, tz + 16, HC.wood);
-      for (let y = 4; y <= 26; y += 5) B(tx - 3, y, tz + 16, tx + 3, y, tz + 16, HC.woodL);
-      // paired round clay-and-thatch grain bins just east
-      for (const bz of [tz - 12, tz + 14]) {
-        const bx = wc + 12;
-        B(bx - 10, 0, bz - 10, bx + 10, 2, bz + 10, PL.stone);
-        B(bx - 9, 3, bz - 9, bx + 9, 20, bz + 9, PL.wall);
-        B(bx - 9, 10, bz - 9, bx + 9, 11, bz + 9, HV.woodD);
-        thatch(B, bx - 12, bx + 12, bz - 12, bz + 12, 21, [[0, 4], [4, 4]]);
+        B(hx - 13, 0, 10, hx + 13, 10, dc - 4, 0xc8a448);
+        B(hx - 13, 5, 10, hx + 13, 5, dc - 4, HV.rope);
+        B(hx - 10, 11, 13, hx + 10, 16, dc - 7, 0xd6b458);
+        B(hx - 6, 17, 16, hx + 6, 20, dc - 10, 0xe0c26a);
       }
       return;
     }
   }
 
-  // --- New hj_field bespoke landmarks: hj_mill (水车木磨坊) & hj_ridge (麦坡烽火营楼) ---
+  // --- New hj_field bespoke landmarks: hj_mill (NW Flour Granary Barn) & hj_ridge (麦坡烽火营楼) ---
   if (shape.fixed?.id === 'hj_mill' || shape.fixed?.id === 'hj_ridge') {
-    const box = shape.box;
-    const touchesW = q.x0 <= box.x0 + 0.15, touchesE = q.x1 >= box.x1 - 0.15;
-    const touchesN = q.z0 <= box.z0 + 0.15, touchesS = q.z1 >= box.z1 - 0.15;
-    // hj_mill NW: 2-storey Timber Waterwheel Flour Mill (大木筒车水磨坊!) facing the eastern canal
+    // hj_mill NW (dry land — NO waterwheel!): 2-storey Timber Flour Barn & Sacks (waterwheel lives on the actual water-facing SW bank!)
     if (shape.fixed.id === 'hj_mill' && touchesN && touchesW && W >= 7) {
-      clearShapeWalls(w, q, wc, dc);
+      clearShapeWalls(w, q, wc, dc, adj, ex);
       const B = frame(w, q.x0, q.z0);
-      const x0 = -48, x1 = wc - 2, z0 = -42, z1 = dc - 2, H = 48;
-      B(x0, -1, z0, x1 + 4, -1, z1, HC.earthD);
-      B(x0, 0, z0, x1, 5, z1, PL.stone);
-      B(x0, 6, z0, x1, H, z1, PL.wall);
-      for (let x = 2; x <= x1 - 4; x += 26) B(x, 6, z1 - 2, x + 2, H, z1, HV.post);
-      B(x0, 28, z0, x1 + 2, 30, z1 + 2, HV.woodD); // 2nd-floor timber belt
-      hallTileRoof(B, x0 - 4, x1 + 4, z0 - 4, z1 + 5, H + 1, 3, 5);
-      // Giant vertical wooden spoked waterwheel mounted on the east canal face!
-      const wx = x1 + 1, wz = Math.floor(dc * 0.55), wy = 16;
-      B(wx - 4, wy - 2, wz - 2, wx + 6, wy + 2, wz + 2, HV.woodD); // axle shaft
-      for (const [dz, dy] of [[-12, 0], [12, 0], [0, -12], [0, 12], [-9, -9], [9, -9], [-9, 9], [9, 9]]) {
-        B(wx + 1, Math.max(0, wy + dy - 2), wz + dz - 2, wx + 5, wy + dy + 2, wz + dz + 2, HV.wood);
-      }
-      B(wx + 2, Math.max(0, wy - 12), wz - 1, wx + 4, wy + 12, wz + 1, HV.post);
-      B(wx + 2, wy - 1, wz - 12, wx + 4, wy + 1, wz + 12, HV.post);
+      const x0 = -48, x1 = wc - 2, z0 = -42, z1 = dc - 2, H = 44;
+      B(x0, -1, z0, x1 + 2, -1, z1, HC.earthD);
+      B(x0, 0, z0, x1, 4, z1, PL.stone);
+      B(x0, 5, z0, x1, H, z1, PL.wall);
+      for (let x = 2; x <= x1 - 4; x += 26) B(x, 5, z1 - 2, x + 2, H, z1, HV.post);
+      B(x0, 26, z0, x1, 28, z1, HV.woodD);
+      hallTileRoof(B, x0 - 3, x1 + (adj.e || ex.e ? 0 : 3), z0 - 3, z1 + (adj.s || ex.s ? 0 : 3), H + 1, 3, 5);
       return;
     }
-    // hj_ridge NW: 3-storey Yellow Turban Beacon Watchtower (麦坡烽火营楼!) with blazing fire brazier!
+    // hj_ridge NW: 3-storey Yellow Turban Beacon Watchtower (clamped cleanly clear of south West-Exit E gateFrame!)
     if (shape.fixed.id === 'hj_ridge' && touchesN && touchesW && W >= 6) {
-      clearShapeWalls(w, q, wc, dc);
+      clearShapeWalls(w, q, wc, dc, adj, ex);
       const B = frame(w, q.x0, q.z0);
       const x0 = -36, x1 = wc - 2, z0 = -36, z1 = dc - 2;
       B(x0, -1, z0, x1, -1, z1, HC.earthD);
       B(x0, 0, z0, x1, 6, z1, PL.stone);
       earth(B, x0, 7, z0, x1, 40, z1);
       B(x0, 39, z0, x1, 41, z1, HV.woodD);
-      const tx = Math.max(18, Math.floor(wc * 0.55)), tz = Math.max(12, Math.floor(dc * 0.45));
+      const tx = Math.max(18, Math.min(wc - 24, Math.floor(wc * 0.52)));
+      const tz = Math.max(12, Math.min(dc - 24, Math.floor(dc * 0.38)));
       for (const a of [-14, 12]) for (const b of [-14, 12]) B(tx + a, 40, tz + b, tx + a + 2, 74, tz + b + 2, HV.post);
       B(tx - 16, 42, tz - 16, tx + 16, 44, tz + 16, HC.plank);
       for (const s of [-16, 16]) { B(tx - 16, 45, tz + s, tx + 16, 50, tz + s, HV.wood); B(tx + s, 45, tz - 16, tx + s, 50, tz + 16, HV.wood); }
       // blazing bronze signal fire brazier on the watchtower deck!
       B(tx - 5, 45, tz - 5, tx + 5, 50, tz + 5, PL.tileD);
       B(tx - 3, 51, tz - 3, tx + 3, 57, tz + 3, 0xff983a, 1);
-      thatch(B, tx - 22, tx + 22, tz - 22, tz + 22, 75, [[0, 5], [5, 5]]);
-      banner(B, tx + 16, tz + 16, 78, 10, 22);
+      thatch(B, tx - 21, tx + 21, tz - 21, tz + 21, 75, [[0, 5], [5, 5]]);
+      banner(B, tx + 14, tz + 15, 78, 10, 22);
       return;
     }
     // Keep narrow 1-cell walls on hj_ridge / hj_mill clean solid earthen walls instead of hollow double mud cages!
     if (D < 2.6 || W < 2.6) {
-      clearShapeWalls(w, q, wc, dc);
+      clearShapeWalls(w, q, wc, dc, adj, ex);
       const B = frame(w, q.x0, q.z0);
       B(0, -1, 0, wc - 1, -1, dc - 1, HC.earthD);
       if (W >= D) {
@@ -755,22 +986,11 @@ export function fieldInfill(c: Ctx, f: Parameters<NonNullable<Locale['infill']>>
       }
       return;
     }
-    // South foreground farm blocks: low thatched granary / haystacks (camera-safe!)
-    if (touchesS && W >= 4 && D >= 4) {
-      clearShapeWalls(w, q, wc, dc);
-      const B = frame(w, q.x0, q.z0);
-      B(0, -1, 0, wc - 1, -1, dc - 1, HC.earthD);
-      for (const hx of [Math.floor(wc * 0.3), Math.floor(wc * 0.7)]) {
-        B(hx - 12, 0, 6, hx + 12, 10, dc - 4, 0xc8a448);
-        B(hx - 9, 11, 8, hx + 9, 18, dc - 6, 0xd6b458);
-      }
-      return;
-    }
   }
 
   const pal = cropOf(se, p.rnd(1) < 0.4 ? 1 : 0), rowsZ = p.rnd(2) < 0.6, T = 6, H = (se === 'autumn' ? 14 : 13);
-  // a big plot gets a watch-shed in the middle of its camera-side half, rows left round it
-  const shed = W > 6 && D > 6 ? { x: M((q.x0 + q.x1) / 2), z: M(f.back ? q.z1 - D * 0.3 : (q.z0 + q.z1) / 2) } : null;
+  // a big non-south plot gets a watch-shed in the middle of its camera-side half, rows left round it
+  const shed = !isSouth && W > 6 && D > 6 ? { x: M((q.x0 + q.x1) / 2), z: M(f.back ? q.z1 - D * 0.3 : (q.z0 + q.z1) / 2) } : null;
   const inShed = (X: number, Z: number) => !!shed && Math.abs(X - shed.x) < 24 && Math.abs(Z - shed.z) < 24;
   if (rowsZ) {
     for (let X = X0 + 2; X + T - 2 <= X1 - 1; X += T) {
@@ -792,4 +1012,259 @@ export function fieldInfill(c: Ctx, f: Parameters<NonNullable<Locale['infill']>>
     for (const a of [-4, 4]) B(a, -1, 16, a, 22, 16, HC.wood); for (let y = 3; y <= 21; y += 5) B(-3, y, 16, 3, y, 16, HC.woodL);
     if (night(p)) { B(10, 32, 13, 12, 36, 15, 0xe0a050, 1); c.light([shed.x * CELL + 0.77, 2.4, shed.z * CELL + 1.0], 0xffa050, 1.6 * p.lamp, 5); }
   }
+}
+
+/** Coursed grey-brick Han temple wall helper (mortar courses strictly clipped to height, zero floating cells). */
+function templeBrickWall(B: ReturnType<typeof frame>, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+  B(x0, y0, z0, x1, y1, z1, TC.slab);
+  for (let y = y0 + 3; y < y1; y += 4) B(x0, y, z0, x1, y, z1, TC.joint);
+  B(x0, y1, z0, x1, y1, z1, TC.tile);
+  B(x0, y1, z0, x1, y1, z0, TC.tileD);
+  B(x0, y1, z1, x1, y1, z1, TC.tileD);
+}
+
+/**
+ * Ruined Taoist temple `#` infill (for Region 1 Boss map `hj_boss_temple` & shaped temple rooms):
+ * - NW corner: Burnt 2-storey Taoist Bell Tower (焦黑钟楼) with hanging bronze bell & Yellow Turban banner
+ * - NE corner: Half-burnt 2-storey Taoist Drum Pavilion (古道观鼓楼) with war drum & smoking eaves
+ * - N wing transitions: Collapsed scripture wing (焚塌经阁) with snapped vermilion columns & tile mounds
+ * - W/E flanks: Ruined grey-brick & vermilion-pillar courtyard cloisters (青砖红柱残廊), strictly clear of open exits
+ * - South-edge blocks (`!front || z1 >= box.z1 - 4.2`): strictly low camera-safe (y <= 15) weathered masonry, incense pedestals & tile rubble!
+ */
+export function templeInfill(c: Ctx, f: InfillArg) {
+  curExits = f.shape?.fixed?.exits;
+  const { rect: q, p, shape } = f, w = c.w;
+  const X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0), Z1 = M(q.z1) - 1;
+  const wc = X1 - X0 + 1, dc = Z1 - Z0 + 1;
+  const W = q.x1 - q.x0, D = q.z1 - q.z0;
+  const box = shape.box;
+  const adj = adjSolid(q, shape.solid);
+  const ex = adjExit(q, shape.fixed?.exits);
+  const touchesW = q.x0 <= box.x0 + 0.15, touchesE = q.x1 >= box.x1 - 0.15;
+  const touchesN = q.z0 <= box.z0 + 0.15, touchesS = q.z1 >= box.z1 - 0.15;
+  const isSouth = isSouthEdge(q, f.front, box);
+  const B = frame(w, q.x0, q.z0), U = tUp(B, 4);
+  const lit = p.time !== 'day';
+
+  clearShapeWalls(w, q, wc, dc, adj, ex);
+  B(0, -1, 0, wc - 1, -1, dc - 1, TC.groundD);
+
+  // 1) Camera-safe South-edge temple ruins (strictly y <= 15 = 1.05 m!)
+  if (isSouth) {
+    const extW = touchesW && !adj.w && !ex.w ? 24 : 0;
+    const extE = touchesE && !adj.e && !ex.e ? 24 : 0;
+    const extS = touchesS && !adj.s && !ex.s ? 14 : 0;
+    const x0 = -extW, x1 = wc - 1 + extE, z1 = dc - 1 + extS;
+    B(x0, -1, 0, x1, -1, z1, TC.groundD);
+    // Low weathered brick courtyard plinth wall (y = 0..12) with charcoal tile coping & stepped weathered break
+    B(x0, 0, 0, x1, 2, 6, TC.stoneD);
+    templeBrickWall(B, x0, 3, 1, x1, 10, 5);
+    B(x0, 11, 0, x1, 12, 6, TC.tile);
+    B(x0, 11, 0, x1, 11, 0, TC.tileD);
+    B(x0, 12, 1, x1, 12, 5, TC.tileL);
+    if (wc >= 42) {
+      const br0 = Math.floor(wc * 0.36), br1 = Math.floor(wc * 0.56);
+      B(br0, 7, 0, br1, 12, 6, null);
+      B(br0, 6, 1, br1, 6, 5, TC.stone);
+    }
+    // Weathered stone incense pedestal & fallen vermilion column drum / tile rubble tucked cleanly behind wall (y <= 15)
+    if (dc >= 24 && wc >= 36) {
+      const px = touchesW ? Math.max(18, wc - 24) : Math.min(wc - 19, 24);
+      const pz = Math.min(dc - 10, 18);
+      B(px - 5, 0, pz - 5, px + 5, 3, pz + 5, TC.stoneD);
+      B(px - 4, 4, pz - 4, px + 4, 9, pz + 4, TC.stone);
+      B(px - 5, 10, pz - 5, px + 5, 11, pz + 5, TC.stoneL);
+      B(px - 3, 12, pz - 3, px + 3, 14, pz + 3, TC.bronze);
+      B(px - 2, 15, pz - 2, px + 2, 15, pz + 2, lit ? TC.ember : TC.ash, lit ? 1 : 0);
+      if (wc >= 64) {
+        const rx = touchesW ? Math.floor(wc * 0.32) : Math.floor(wc * 0.68);
+        tileHeap(B, rx, Math.min(dc - 8, 22), 11, 7, 2);
+        B(rx - 14, 0, 14, rx - 4, 4, 18, TC.redD);
+      }
+    }
+    return;
+  }
+
+  // 2) NW Corner: Burnt 2-Storey Taoist Bell Tower (焦黑钟楼, bleeds North & West, flush South against Row 1!)
+  if (touchesN && touchesW && W >= 7) {
+    const x0 = -52, x1 = wc - 1, z0 = -52, z1 = dc - 1;
+    B(x0 - 4, -1, z0 - 4, x1 + 2, -1, z1, TC.groundD);
+    B(x0, 0, z0, x1, 4, z1, TC.stoneD);
+    B(x0, 4, z0, x1, 4, z1, TC.stoneL);
+    // Lower brick tower hall (y = 5..36)
+    templeBrickWall(B, x0, 5, z0, x1, 36, z1);
+    for (let x = 4; x <= x1 - 4; x += 26) B(x, 5, z1 - 2, x + 2, 36, z1, TC.red);
+    B(x1 - 3, 5, z0, x1, 36, z1, TC.redD);
+    // Scorched dark arched doorway facing the arena
+    const dx = Math.max(22, Math.floor(wc * 0.56));
+    B(dx - 8, 5, z1 - 3, dx + 8, 25, z1, TC.char);
+    B(dx - 9, 26, z1 - 2, dx + 9, 27, z1, TC.woodD);
+    // 1st-tier Han tiled skirt eave (strictly z <= z1 when adj.s!)
+    const oE = adj.e || ex.e ? 0 : 4, oS = adj.s || ex.s ? 0 : 4;
+    hanRoof(B, x0 - 4, x1 + oE, z0 - 4, z1 + oS, 37, [[0, 3], [5, 3]], 1);
+    // 2nd-storey open belfry (y = 43..64) centered over the corner silhouette
+    const bx = Math.max(20, Math.min(wc - 26, Math.floor(wc * 0.42))), bz = Math.min(z1 - 18, -8);
+    B(bx - 22, 43, bz - 22, bx + 22, 45, bz + 22, TC.woodD);
+    for (const s of [-22, 22]) {
+      B(bx - 22, 46, bz + s, bx + 22, 49, bz + s, TC.redD);
+      B(bx + s, 46, bz - 22, bx + s, 49, bz + 22, TC.redD);
+    }
+    for (const ax of [-20, 18]) for (const az of [-20, 18]) B(bx + ax, 45, bz + az, bx + ax + 2, 65, bz + az + 2, TC.red);
+    B(bx - 21, 64, bz - 2, bx + 21, 66, bz + 2, TC.woodD);
+    // Hanging ancient bronze bell (古铜钟) suspended cleanly from y = 64 crossbeam
+    B(bx - 1, 60, bz - 1, bx + 1, 64, bz + 1, TC.iron);
+    B(bx - 5, 55, bz - 5, bx + 5, 59, bz + 5, TC.bronze);
+    B(bx - 7, 48, bz - 7, bx + 7, 54, bz + 7, TC.bronzeD);
+    B(bx - 7, 51, bz - 7, bx + 7, 51, bz + 7, TC.gilt);
+    // Crowning burnt Han hip roof (charred outer west corner + curling smoke)
+    hanRoof(B, bx - 28, bx + 28, bz - 28, bz + 28, 66, [[0, 3], [6, 3], [6, 3]], 2, { cut0: true });
+    tBanner(B, x1 - 16, x1 - 6, z1, 35, 22, { fu: true });
+    smoke(c, [q.x0 + (bx - 20) * CELL, 5.2, q.z0 + bz * CELL], { rate: 1.5, col: 0x5c5854 });
+    if (lit) c.light([q.x0 + dx * CELL, 2.4, q.z1 + 0.9], 0xff8a3c, 2.1 * p.lamp, 8);
+    return;
+  }
+
+  // 3) NE Corner: Half-Burnt 2-Storey Taoist Drum Pavilion (古道观鼓楼, bleeds North & East, flush South!)
+  if (touchesN && touchesE && W >= 7) {
+    const x0 = 0, x1 = wc - 1 + 52, z0 = -52, z1 = dc - 1;
+    B(x0 - 2, -1, z0 - 4, x1 + 4, -1, z1, TC.groundD);
+    B(x0, 0, z0, x1, 4, z1, TC.stoneD);
+    B(x0, 4, z0, x1, 4, z1, TC.stoneL);
+    templeBrickWall(B, x0, 5, z0, x1, 34, z1);
+    for (let x = 4; x <= wc - 4; x += 26) B(x, 5, z1 - 2, x + 2, 34, z1, TC.red);
+    const oW = adj.w || ex.w ? 0 : 4, oS = adj.s || ex.s ? 0 : 4;
+    hanRoof(B, x0 - oW, x1 + 4, z0 - 4, z1 + oS, 35, [[0, 3], [5, 3]], 1);
+    // 2nd-storey open drum pavilion (y = 41..62)
+    const bx = Math.min(wc - 20, Math.max(26, Math.floor(wc * 0.58))), bz = Math.min(z1 - 18, -8);
+    B(bx - 22, 41, bz - 22, bx + 22, 43, bz + 22, TC.woodD);
+    for (const ax of [-20, 18]) for (const az of [-20, 18]) B(bx + ax, 43, bz + az, bx + ax + 2, 62, bz + az + 2, TC.red);
+    // Great temple war drum on a timber cradle inside the open pavilion
+    B(bx - 9, 44, bz - 4, bx + 9, 46, bz + 4, TC.woodD);
+    B(bx - 8, 47, bz - 5, bx + 8, 56, bz + 5, TC.red);
+    B(bx - 6, 48, bz + 6, bx + 6, 55, bz + 6, TC.hide);
+    B(bx - 6, 48, bz - 6, bx + 6, 55, bz - 6, TC.hide);
+    B(bx - 2, 50, bz + 6, bx + 2, 53, bz + 6, TC.ink);
+    // Half-burnt roof on the west eave
+    hanRoof(B, bx - 26, bx + 28, bz - 26, bz + 26, 63, [[0, 3], [6, 3], [6, 3]], 2, { cut0: true });
+    tBanner(B, 6, 16, z1, 33, 20, { fu: true });
+    smoke(c, [q.x0 + bx * CELL, 5.0, q.z0 + bz * CELL], { rate: 1.4, col: 0x625d58 });
+    if (lit) c.light([q.x0 + 24 * CELL, 2.4, q.z1 + 0.9], 0xff8a3c, 2.1 * p.lamp, 8);
+    return;
+  }
+
+  // 4) Collapsed Scripture Wing & Stepped North-Flank Ruins (rows 1..4 of hj_boss_temple)
+  if (!touchesN && q.z0 < box.z0 + 10.5 && (touchesW || touchesE)) {
+    const extW = touchesW && !adj.w && !ex.w ? 28 : 0;
+    const extE = touchesE && !adj.e && !ex.e ? 28 : 0;
+    const x0 = -extW, x1 = wc - 1 + extE;
+    B(x0, -1, 0, x1, -1, dc - 1, TC.groundD);
+    B(x0, 0, 0, x1, 2, dc - 1, TC.stoneD);
+    B(x0, 3, 0, x1, 3, dc - 1, TC.stone);
+    if (touchesW) B(wc - 3, 3, 0, wc - 1, 3, dc - 1, TC.stoneL);
+    else B(0, 3, 0, 2, 3, dc - 1, TC.stoneL);
+    // Perimeter brick backing wall + stepped broken inner wing wall (strictly clipped mortar courses!)
+    if (touchesW) {
+      templeBrickWall(B, x0, 4, 0, 10, 30, dc - 1);
+      templeBrickWall(B, 11, 4, 0, Math.min(wc - 10, 42), 20, 6);
+      tColumn(U, wc - 8, Math.floor(dc * 0.5), dc >= 44 ? 26 : 18, { broken: true, char: D < 2.5 });
+      if (dc >= 44) {
+        tColumn(U, wc - 8, 10, 28);
+        B(x0, 33, 0, wc - 4, 34, 24, TC.woodD);
+        hanRoof(B, x0, wc - 2, 0, 26, 35, [[0, 3], [5, 3]], 1, { cut1: true, ridge: false });
+        fireBowl(U, wc - 18, dc - 12, lit, 5);
+      } else {
+        tileHeap(U, Math.floor(wc * 0.55), Math.floor(dc * 0.55), 11, 7, 2);
+        beamDown(U, 12, Math.min(wc - 6, 46), Math.floor(dc * 0.45));
+      }
+    } else {
+      templeBrickWall(B, wc - 11, 4, 0, x1, 28, dc - 1);
+      templeBrickWall(B, Math.max(10, wc - 42), 4, 0, wc - 12, 18, 6);
+      tColumn(U, 7, Math.floor(dc * 0.5), dc >= 44 ? 24 : 16, { broken: true, char: true });
+      if (dc >= 44) {
+        fireBowl(U, 18, dc - 12, lit, 5);
+        tileHeap(U, Math.floor(wc * 0.55), 18, 12, 8, 2);
+      } else {
+        tileHeap(U, Math.floor(wc * 0.45), Math.floor(dc * 0.55), 11, 7, 2);
+        beamDown(U, Math.max(6, wc - 46), wc - 12, Math.floor(dc * 0.45));
+      }
+    }
+    return;
+  }
+
+  // 5) West & East Courtyard Brick Cloisters (青砖红柱残廊, rows 5..10, flush around open exits!)
+  if ((touchesW || touchesE) && W >= 3.0 && W <= 6.2 && D >= 3.5) {
+    const isMidSouth = q.z1 > box.z1 - 12.0;
+    const extW = touchesW && !adj.w && !ex.w ? 24 : 0;
+    const extE = touchesE && !adj.e && !ex.e ? 24 : 0;
+    const x0 = -extW, x1 = wc - 1 + extE;
+    B(x0, -1, 0, x1, -1, dc - 1, TC.groundD);
+    B(x0, 0, 0, x1, 2, dc - 1, TC.stoneD);
+    B(x0, 3, 0, x1, 3, dc - 1, TC.stone);
+    if (touchesW) B(wc - 3, 3, 0, wc - 1, 3, dc - 1, TC.stoneL);
+    else B(0, 3, 0, 2, 3, dc - 1, TC.stoneL);
+    if (isMidSouth) {
+      // Stepping down smoothly toward camera-safe south blocks (y <= 22)
+      if (touchesW) {
+        templeBrickWall(B, x0, 4, 0, 12, 20, dc - 1);
+        tColumn(U, wc - 8, 12, 14, { broken: true });
+        tileHeap(U, Math.floor(wc * 0.52), Math.floor(dc * 0.62), 11, 8, 2);
+      } else {
+        templeBrickWall(B, wc - 13, 4, 0, x1, 20, dc - 1);
+        tColumn(U, 7, 12, 14, { broken: true, char: true });
+        tileHeap(U, Math.floor(wc * 0.48), Math.floor(dc * 0.62), 11, 8, 2);
+      }
+      return;
+    }
+    // Full ruined brick cloister along west or east edge (strictly flush on N/S when touching adj or exit!)
+    const wallX0 = touchesW ? x0 : wc - 10, wallX1 = touchesW ? 9 : x1;
+    const colX = touchesW ? wc - 7 : 6;
+    const roofN = adj.n || ex.n ? 0 : -2, roofS = adj.s || ex.s ? dc - 1 : dc + 1;
+    const breakZ = dc >= 100 ? Math.floor(dc * 0.58) : dc;
+    templeBrickWall(B, wallX0, 4, 0, wallX1, 32, breakZ - 1);
+    if (breakZ < dc) templeBrickWall(B, wallX0, 4, breakZ, wallX1, 18, dc - 1);
+    for (let z = 12; z <= dc - 12; z += 32) {
+      const broken = z >= breakZ;
+      tColumn(U, colX, z, broken ? 14 : 28, broken ? { broken: true, char: true } : {});
+    }
+    B(colX - 2, 33, 0, colX + 2, 34, Math.min(dc - 1, breakZ + 4), TC.woodD);
+    // Sloped charcoal-tile cloister roof over the intact bay (axis-aligned stepped tiers along X!)
+    const rX0 = touchesW ? x0 : 2, rX1 = touchesW ? wc - 3 : x1;
+    const rZ1 = Math.min(roofS, breakZ + 4);
+    if (rZ1 > roofN + 12) {
+      B(rX0, 35, roofN, rX1, 37, rZ1, TC.tile);
+      for (let z = roofN + 2; z <= rZ1 - 1; z += 4) B(rX0, 37, z, rX1, 37, z, TC.tileL);
+      const midX = touchesW ? rX0 + Math.floor((rX1 - rX0) * 0.55) : rX0 + Math.floor((rX1 - rX0) * 0.45);
+      if (touchesW) B(rX0, 38, roofN, midX, 40, rZ1, TC.tileD);
+      else B(midX, 38, roofN, rX1, 40, rZ1, TC.tileD);
+    }
+    if (breakZ < dc) {
+      tileHeap(U, Math.floor(wc * 0.5), Math.min(dc - 12, breakZ + 18), 10, 9, 2);
+    } else if (dc >= 52) {
+      tStele(U, Math.floor(wc * 0.5), Math.floor(dc * 0.5), 'broken');
+    }
+    return;
+  }
+
+  // 6) Generic shaped temple block: ruined Taoist side-hall or solid coursed grey-brick wall
+  if (W < 2.6 || D < 2.6) {
+    if (W >= D) {
+      const z0 = Math.max(1, Math.floor(dc / 2) - 4), z1 = Math.min(dc - 2, z0 + 8);
+      B(0, 0, z0 - 1, wc - 1, 2, z1 + 1, TC.stoneD);
+      templeBrickWall(B, 0, 3, z0, wc - 1, 24, z1);
+      B(0, 25, z0 - 1, wc - 1, 26, z1 + 1, TC.tile);
+    } else {
+      const x0 = Math.max(1, Math.floor(wc / 2) - 4), x1 = Math.min(wc - 2, x0 + 8);
+      B(x0 - 1, 0, 0, x1 + 1, 2, dc - 1, TC.stoneD);
+      templeBrickWall(B, x0, 3, 0, x1, 24, dc - 1);
+      B(x0 - 1, 25, 0, x1 + 1, 26, dc - 1, TC.tile);
+    }
+    return;
+  }
+  B(0, 0, 0, wc - 1, 3, dc - 1, TC.stone);
+  templeBrickWall(B, 2, 4, 2, wc - 3, 30, 8);
+  tColumn(U, 10, dc - 8, 26);
+  tColumn(U, wc - 11, dc - 8, 14, { broken: true, char: true });
+  B(2, 31, dc - 10, Math.floor(wc * 0.62), 32, dc - 6, TC.woodD);
+  hanRoof(B, adj.w || ex.w ? 0 : -2, Math.floor(wc * 0.62), adj.n || ex.n ? 0 : -2, adj.s || ex.s ? dc - 1 : dc + 1, 33, [[0, 3], [5, 3]], 1, { cut1: true });
+  tileHeap(U, Math.floor(wc * 0.72), Math.floor(dc * 0.55), 10, 8, 2);
 }

@@ -4,8 +4,11 @@
 import type { Ctx } from '../../scenes/stage';
 import { M, AREA, PLAY, SX, SZ } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
+import { voxX, voxY, voxZ } from '../../look/worldGrid';
+import type { ArenaPlan } from '../arena';
+import type { ShapePlan } from '../roomShape';
 import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
-import { WL, WL_MOOD, river, WATER_MARK, frame, deckBoard, faceOf, flagpole, fireBasket, lantern, chainCoil, chainRun, hull, smoke, wp } from './wl_kit';
+import { WL, WL_MOOD, river, WATER_MARK, frame, up, deckBoard, faceOf, flagpole, fireBasket, lantern, chainCoil, chainRun, hull, smoke, wp } from './wl_kit';
 import { wulinInfill, wulinEdgeDress, wulinDistantBackdrop } from './wl_infill';
 
 const lit = (p: Place) => p.lamp > 0.3;
@@ -44,7 +47,12 @@ const LANDMARKS: Landmark[] = [
       y += 6;
     }
     B(-30, y, -12, 30, y + 3, -4, 0x3a3c42); B(-34, y, -13, -28, y + 7, -3, 0x3a3c42); B(28, y, -13, 34, y + 7, -3, 0x3a3c42);
-    for (const s of [-1, 1]) { flagpole(frame(c.w, p.x + s * 6.4, p.z + 1.4, 0), 0, 0, 74, { len: 28, wd: 14 }); const f = lantern(B, s * 74, 26, 40, L); lampLight(c, p, wp(p.x, p.z, 0, f[0], f[1], f[2]), 1.0, 6); }
+    const U = up(B, 9);
+    for (const s of [-1, 1]) {
+      flagpole(up(frame(c.w, p.x + s * 6.4, p.z + 1.4, 0), 9), 0, 0, 65, { len: 26, wd: 14 });
+      const f = lantern(U, s * 74, 26, 32, L);
+      lampLight(c, p, wp(p.x, p.z, 0, f[0], f[1] + 9, f[2]), 1.0, 6);
+    }
     if (L) { lampLight(c, p, wp(p.x, p.z, 0, 0, 30, 24), 1.3, 8); lampLight(c, p, wp(p.x, p.z, 0, 0, 70, 12), 0.8, 7); }
   } },
 ];
@@ -65,7 +73,7 @@ const GROUPS: Group[] = [
   { id: 'wl_store2', name: '铁索盘', tags: ['stores'], foot: { w: 2.6, d: 2.6 }, h: 1.0, kinds: ['wing', 'back', 'corner'], size: 'M', build(c, p) {
     const B = frame(c.w, p.x, p.z, 0); chainCoil(B, -8, -6, 0, 9); chainCoil(B, 10, 8, 0, 7); B(-16, 0, 10, -4, 6, 18, WL.wood); B(-16, 6, 10, -4, 6, 18, WL.woodL);
   } },
-  { id: 'wl_brazier', name: '火盆', tags: ['fire', 'light'], foot: { w: 1.2, d: 1.2 }, h: 1.3, kinds: ['wing', 'back'], size: 'S', weight: 1.4, build(c, p) {
+  { id: 'wl_brazier', name: '火盆', tags: ['fire', 'light'], foot: { w: 1.2, d: 1.2 }, h: 1.3, kinds: ['wing', 'back'], size: 'S', weight: 1.4, max: 4, build(c, p) {
     const B = frame(c.w, p.x, p.z, 0), on = lit(p) || p.rnd(1) < 0.5, f = fireBasket(B, 0, 0, 12, on); if (on) c.light(wp(p.x, p.z, 0, f[0], f[1] + 2, f[2]), 0xff8a3a, 2.4 * Math.max(0.7, p.lamp), 5);
   } },
 ];
@@ -73,10 +81,13 @@ const FILLER: Group[] = [
   { id: 'wl_bolts', name: '弩箭', tags: ['small'], foot: { w: 1.2, d: 0.8 }, h: 0.4, kinds: ['wing'], size: 'S', max: 5, build(c, p) { const B = frame(c.w, p.x, p.z, 0); for (let i = 0; i < 3; i++) B(-8, i, -3 + i * 2, 8, i, -2 + i * 2, 0x6a5038); B(-9, 0, -4, -8, 2, 3, WL.iron); } },
 ];
 
-/** the deck: the battle floor and its margin out to the wings (the ship is wider than the stage); water beyond */
-function deckRect(): Rect { return { x0: PLAY.x0 - 5.6, x1: PLAY.x1 + 5.6, z0: SZ(-14), z1: PLAY.z1 + 2.8 }; }
-function floor(c: Ctx) {
-  const w = c.w, d = deckRect();
+/** the deck: trimmed cleanly to PLAY on shaped rooms (like wl_flagship) so perimeter `~` cells open seamlessly onto the Yangtze river! */
+function deckRect(shape?: ShapePlan): Rect {
+  if (shape) return { x0: PLAY.x0, x1: PLAY.x1, z0: PLAY.z0 - 1.4, z1: PLAY.z1 };
+  return { x0: PLAY.x0 - 5.6, x1: PLAY.x1 + 5.6, z0: SZ(-14), z1: PLAY.z1 + 2.8 };
+}
+function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
+  const w = c.w, sh = f.arena?.shape, d = deckRect(sh);
   for (let X = M(AREA.x0 - 6); X <= M(AREA.x1 + 6); X++) for (let Z = M(AREA.z0 - 8); Z <= M(AREA.z1 + 4); Z++) {
     const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
     if (x < d.x0 || x > d.x1 || z < d.z0 || z > d.z1) { w.set(X, -1, Z, WATER_MARK); continue; }
@@ -88,38 +99,191 @@ function floor(c: Ctx) {
     const crossRib = ((Z % 48) + 48) % 48 <= 1 && ax < PLAY.x1 - 1.2 && z > PLAY.z0 + 1.2 && z < PLAY.z1 - 1.2;
     w.set(X, -1, Z, edge ? WL.tar : runnerTrim ? WL.redD : crossRib ? WL.tar : deckBoard(Z, X, 52, body, 0x66472e));
   }
-  // the hull's sides below the deck edge, down into the water (the ship stands high): three strakes, the red sheer strake at the top
-  const B = frame(w, 0, 0, 0), X0 = M(d.x0), X1 = M(d.x1), Z1 = M(d.z1);
-  for (let i = 0; i < 4; i++) { const y = -2 - i * 3, col = i === 0 ? WL.red : i % 2 ? WL.tar : WL.tarL; B(X0 - 1 - i, y - 2, M(d.z0), X0 - 1 - i, y, Z1 + i, col); B(X1 + 1 + i, y - 2, M(d.z0), X1 + 1 + i, y, Z1 + i, col); B(X0 - i, y - 2, Z1 + 1 + i, X1 + i, y, Z1 + 1 + i, col); }
+  // On non-shaped procedural tower stages, build the flagship's outer tarred/red strakes down into the -14 river bed
+  if (!sh) {
+    const B = frame(w, 0, 0, 0), X0 = M(d.x0), X1 = M(d.x1), Z1 = M(d.z1);
+    for (let i = 0; i < 4; i++) {
+      const y = -2 - i * 3, col = i === 0 ? WL.red : i % 2 ? WL.tar : WL.tarL;
+      B(X0 - 1 - i, y - 2, M(d.z0), X0 - 1 - i, y, Z1 + i, col);
+      B(X1 + 1 + i, y - 2, M(d.z0), X1 + 1 + i, y, Z1 + i, col);
+      B(X0 - i, y - 2, Z1 + 1 + i, X1 + i, y, Z1 + 1 + i, col);
+    }
+  }
 }
-function far(c: Ctx, f: { layout: Layout; p: Place }) {
-  const r = f.p.rnd, w = c.w;
-  // carve the water (one sheet round the ship)
-  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (const [k, v] of w.cells) { if (v.c !== WATER_MARK) continue; const y = (Math.floor(k / 1024) % 1024) - 512; if (y !== -1) continue; const X = Math.floor(k / (1024 * 1024)) - 512, Z = (k % 1024) - 512; w.set(X, -1, Z, null); w.set(X, -14, Z, WL.bed, 1); x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z); }
-  if (x1 > x0) river(c, x0 * CELL, z0 * CELL, (x1 + 1) * CELL, (z1 + 1) * CELL, -0.5);
-  // the chained fleet all round, lower than the tower ship (their decks well below ours), many burning: the river on fire
-  const ships: Array<[number, number, number]> = [];
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) ships.push([s * (PLAY.x1 + 8.5), SZ(-12 + i * 5.2), s > 0 ? 1 : 3]);
-  for (let i = 0; i < 5; i++) ships.push([SX(-14 + i * 7), SZ(-21) - (i % 2) * 1.8, 0]);
-  ships.forEach(([x, z, rr], i) => {
-    const burning = r(500 + i) < 0.5, q = hull(c, x, z, rr, { L: rr ? 96 : 120, burning, tall: 12 + Math.floor(r(520 + i) * 6) });
-    if (burning) { for (const l of q.lights) c.light([l[0], l[1] - 0.6, l[2]], 0xff7a2a, 2.8, 10); smoke(c, [x, 2.4, z], { rate: 2.4, col: 0x3a3430 }); }
+
+/** Imposing twin-mast flagship stern command rig flanking the north stern of wl_flagship (strictly clear of the central north exit!) */
+function flagshipSternMast(c: Ctx, x: number, z: number, side: -1 | 1, on: boolean) {
+  const B = frame(c.w, x, z, 0);
+  // heavy tarred stern timber tower footing rooted down to the -14 riverbed
+  B(-18, -14, -14, 18, 6, 14, WL.tar);
+  B(-18, 4, -14, 18, 6, 14, WL.red);
+  B(-17, 7, -13, 17, 7, 13, WL.oilD);
+  // armored crimson stern parapet & iron-banded mast partner
+  B(-16, 8, 12, 16, 15, 13, WL.redD);
+  B(-16, 15, 12, 16, 16, 13, WL.woodL);
+  B(-7, 8, -7, 7, 16, 7, WL.tar);
+  B(-7, 12, -7, 7, 13, 7, WL.iron);
+  // soaring main flagship mast & cross-yard banner spar (reaching y = 114 ≈ 8m!)
+  B(-3, 17, -3, 3, 114, 3, WL.woodD);
+  for (let y = 26; y < 108; y += 14) B(-3, y, -3, 3, y + 1, 3, WL.iron);
+  // wide horizontal cross-yard & ribbed crimson-striped Cao flagship sail
+  B(-30, 98, 2, 30, 101, 5, WL.woodD);
+  B(-28, 42, 2, 28, 44, 5, WL.woodD);
+  for (let y = 45; y < 98; y++) {
+    const batten = (y - 45) % 8 === 0;
+    const stripe = y >= 66 && y <= 76;
+    B(-26, y, 3, 26, y, 4, batten ? WL.woodD : stripe ? WL.red : ((y - 45) % 16 < 8 ? WL.canvas : WL.canvasD));
+  }
+  // twin vertical battle banners hanging from the yardarm ends
+  for (const s of [-1, 1]) {
+    const bx = s * 28;
+    B(bx - 2, 62, 4, bx + 2, 97, 5, WL.red);
+    B(bx - 2, 62, 4, bx + 2, 63, 5, WL.black);
+    B(bx - 1, 74, 5, bx + 1, 86, 5, WL.white);
+  }
+  // crowning crimson swallowtail admiral pennant streaming outward
+  const dir = side;
+  const px0 = dir > 0 ? 4 : -26, px1 = dir > 0 ? 26 : -4;
+  B(px0, 104, 0, px1, 112, 1, WL.red);
+  B(px0, 104, 0, px1, 104, 1, WL.black);
+  // glowing stern signal brazier sitting cleanly on the y = 7 deck
+  const fb = fireBasket(up(B, 8), -side * 12, 8, 8, on);
+  if (on) c.light(wp(x, z, 0, fb[0], fb[1] + 8, fb[2]), 0xff8a36, 2.2, 8);
+}
+
+function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
+  const r = f.p.rnd, w = c.w, sh = f.arena?.shape;
+  // 1) Completely remove the -0.14m earth plane so the Yangtze river is never covered!
+  c.earthHole?.(-70, -70, 70, 70);
+  // carve all WATER_MARK cells to -14 riverbed
+  for (const [k, v] of w.cells) {
+    if (v.c !== WATER_MARK) continue;
+    if (voxY(k) !== -1) continue;
+    const X = voxX(k), Z = voxZ(k);
+    w.set(X, -1, Z, null);
+    w.set(X, -14, Z, WL.bed, 1);
+  }
+  // ONE continuous dark Yangtze river across the entire 140×140 stage at -0.575m (seamless with shapeBuild's -0.56m pits!)
+  river(c, -70, -70, 70, 70, -0.575);
+
+  // 2) On shaped flagship rooms (wl_flagship): dissolve outer grey stone pit rims into open river & clad inner pit edges as red/tar hull strakes!
+  if (sh) {
+    const b = sh.box;
+    const clearStrip = (X0: number, X1: number, Z0: number, Z1: number) => {
+      for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) {
+        if (w.has(X, 0, Z)) continue;
+        for (let y = -12; y <= -1; y++) w.set(X, y, Z, null);
+      }
+    };
+    const hullClad = (X0: number, X1: number, Z0: number, Z1: number) => {
+      for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) {
+        if (w.has(X, 0, Z)) continue;
+        w.set(X, -1, Z, WL.tar);
+        for (let y = -3; y <= -2; y++) w.set(X, y, Z, WL.red);
+        for (let y = -13; y <= -4; y++) w.set(X, y, Z, ((y + 20) % 4 < 2) ? WL.tar : WL.tarL);
+      }
+    };
+    for (const p of sh.pits) {
+      if (p.kind !== 'water') continue;
+      const X0 = M(p.x0), X1 = M(p.x1) - 1, Z0 = M(p.z0), Z1 = M(p.z1) - 1;
+      if (p.x0 <= b.x0 + 0.1) { clearStrip(X0, X0 + 1, Z0, Z1); hullClad(X1 - 1, X1, Z0, Z1); }
+      if (p.x1 >= b.x1 - 0.1) { clearStrip(X1 - 1, X1, Z0, Z1); hullClad(X0, X0 + 1, Z0, Z1); }
+      if (p.z1 >= b.z1 - 0.1) { clearStrip(X0, X1, Z1 - 1, Z1); hullClad(X0, X1, Z0, Z0 + 1); }
+      if (p.z0 <= b.z0 + 0.1) { clearStrip(X0, X1, Z0, Z0 + 1); hullClad(X0, X1, Z1 - 1, Z1); }
+    }
+  }
+
+  const drawn = f.layout.drawn;
+  const blocksSide = (side: 'left' | 'right', z: number) => {
+    const ex = drawn?.[side];
+    return !!ex && Math.abs(z - ex.z) < 4.5;
+  };
+  const blocksBack = (x: number) => {
+    const ex = drawn?.back;
+    return !!ex && Math.abs(x - ex.x) < 4.8;
+  };
+
+  // 3) Enrich wl_flagship with imposing twin north stern masts/banner-spars (framing the north exit without ever blocking it!)
+  if (sh?.fixed?.id === 'wl_flagship') {
+    const sternZ = PLAY.z0 - 3.6;
+    for (const side of [-1, 1] as const) {
+      flagshipSternMast(c, side * 7.6, sternZ, side, lit(f.p));
+    }
+  }
+
+  // 4) The 13 surrounding chained warships seated realistically IN the Yangtze river (yOff: -8, keel down to -14) BELOW our flagship deck!
+  const ships: Array<[number, number, number, boolean]> = [];
+  const zSpan = PLAY.z1 - PLAY.z0;
+  for (const s of [-1, 1]) {
+    const sideName = s < 0 ? 'left' : 'right';
+    for (let i = 0; i < 4; i++) {
+      const z = sh ? PLAY.z0 + 3.0 + i * ((zSpan - 8.5) / 3) : SZ(-12 + i * 5.2);
+      if (blocksSide(sideName, z)) continue;
+      ships.push([s * (PLAY.x1 + 8.5), z, s > 0 ? 1 : 3, r(500 + ships.length) < 0.5]);
+    }
+  }
+  const northShipZ = Math.min(PLAY.z0 - 9.2, SZ(-21));
+  for (let i = 0; i < 5; i++) {
+    const x = SX(-14 + i * 7);
+    if (blocksBack(x) && northShipZ > PLAY.z0 - 12.5) continue;
+    ships.push([x, northShipZ - (i % 2) * 1.8, 0, r(510 + i) < 0.5]);
+  }
+  // Additional burning river fire-ships (蒙冲火船) drifting on the outer flanks of wl_flagship (clear of exits & south camera!)
+  if (sh?.fixed?.id === 'wl_flagship') {
+    for (const s of [-1, 1]) {
+      const sideName = s < 0 ? 'left' : 'right';
+      for (const zf of [PLAY.z0 + 4.5, PLAY.z0 + zSpan * 0.52]) {
+        if (blocksSide(sideName, zf)) continue;
+        ships.push([s * (PLAY.x1 + 15.2), zf, s > 0 ? 1 : 3, true]);
+      }
+    }
+  }
+  let fireLights = 0;
+  const maxFireLights = sh?.fixed?.id === 'wl_flagship' ? 1 : 2;
+  ships.forEach(([x, z, rr, burning], i) => {
+    const q = hull(c, x, z, rr, { L: rr ? 94 : 118, burning, tall: 12 + Math.floor(r(520 + i) * 6), yOff: -8 });
+    if (burning) {
+      for (const l of q.lights) { if (fireLights >= maxFireLights) break; c.light(l, 0xff7a2a, 2.6, 10); fireLights++; }
+      smoke(c, [x, 2.0, z], { rate: 2.4, col: 0x3a3430 });
+    }
   });
-  for (const s of [-1, 1]) chainRun(frame(w, s * (PLAY.x1 + 4.4), 0, 1), M(SZ(-14)), M(SZ(6)), 0, -2);
+
+  // 5) Fixed chainRun orientation (r = 3 maps local +x to world +z!) & transverse mooring chains linking the fleet across the river
+  const zA = sh ? PLAY.z0 + 2.5 : SZ(-12);
+  const zB = sh ? PLAY.z1 - 4.5 : SZ(5);
+  for (const s of [-1, 1]) {
+    const sideName = s < 0 ? 'left' : 'right';
+    const ex = drawn?.[sideName];
+    const cx = s * (PLAY.x1 + 5.2);
+    if (ex && ex.z > zA && ex.z < zB) {
+      if (ex.z - 3.2 > zA) chainRun(frame(w, cx, 0, 3), M(zA), M(ex.z - 3.2), 0, -4);
+      if (zB > ex.z + 3.2) chainRun(frame(w, cx, 0, 3), M(ex.z + 3.2), M(zB), 0, -4);
+    } else {
+      chainRun(frame(w, cx, 0, 3), M(zA), M(zB), 0, -4);
+    }
+    // transverse iron mooring chains bridging flagship hull <-> flanking chained warships
+    for (let i = 0; i < 3; i++) {
+      const tz = zA + 2 + i * ((zB - zA - 4) / 2);
+      if (blocksSide(sideName, tz)) continue;
+      const xIn = s * (PLAY.x1 - (sh ? 1.8 : 0));
+      const xOut = s * (PLAY.x1 + 7.2);
+      chainRun(frame(w, 0, tz, 0), M(Math.min(xIn, xOut)), M(Math.max(xIn, xOut)), 0, -5);
+    }
+  }
   wulinDistantBackdrop(c, f, 'tower');
 }
 function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   wulinEdgeDress(c, f);
-  c.ambient({ kind: 'embers', color: 0xff8a3a, rate: 2.4, area: { x0: -18, z0: -22, x1: 18, z1: 8 } });
+  const emberRate = f.p.weather === 'embers' ? 4.2 : f.p.weather === 'storm' || f.p.weather === 'rain' ? 1.2 : 2.4;
+  c.ambient({ kind: 'embers', color: 0xff8a3a, rate: emberRate, area: { x0: -18, z0: -22, x1: 18, z1: 8 } });
   c.ambient({ kind: 'dust', color: 0x6a5e56, rate: 0.8 });
-  void f;
 }
 
 export const wlTower: Locale = {
   id: 'wl_tower', name: '督造高阁', theme: 'wulin',
   layouts: ['axis', 'garden'],
   landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
-  seasons: ['spring'], times: ['night'], weathers: ['clear'], mood: WL_MOOD,
+  seasons: ['winter'], times: ['night'], weathers: ['clear', 'mist', 'storm', 'rain', 'embers'], noSnow: true, noLeaves: true,
+  mood: { ...WL_MOOD, skyHor: 0x7e3420, skyDiscCol: [1.0, 0.48, 0.24], mist: 0x6a3c2c },
   floor, far, dress, infill: wulinInfill('tower'),
 };

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { Ctx } from './stage';
 import type { VoxWorld } from '../look/voxkit';
+import { VOX_BASE, VOX_STRIDE, voxX, voxY, voxZ } from '../look/worldGrid';
 import { Cards, ambientTick, shaft, type Ambient } from './cards';
 import { onUpdate, camera } from '../engine/world';
 import { M, hash, AREA, PLAY, patches, SX } from './props';
@@ -270,13 +271,13 @@ export function dressWorld(root: THREE.Object3D, w: VoxWorld, preset: Preset, o:
  *  skins as the trees from flora.ts, and the side faces whose foot hangs free get a drip fringe */
 function skinScene(c: Ctx, cols: Set<number>) {
   if (!cols.size) return;
-  const w = c.w, C = CELL, T = 16, off = 0.5, kz = (k: number) => (k % 1024) - 512, ky = (k: number) => (Math.floor(k / 1024) % 1024) - 512, kx = (k: number) => Math.floor(k / 1048576) - 512;
+  const w = c.w, C = CELL, T = 16, off = 0.5;
   // slices of exposed faces per direction and plane: 0 +x, 1 −x, 2 +z, 3 −z, 4 top
   const sl = new Map<string, Map<number, number>>();
   for (const [k, v] of w.cells) {
     if (!cols.has(v.c)) continue;
-    const x = kx(k), y = ky(k), z = kz(k);
-    const put = (d: number, a: number, u: number, t: number) => { const key = d + ':' + a; let m = sl.get(key); if (!m) sl.set(key, (m = new Map())); m.set((u + 512) * 1024 + t + 512, v.c); };
+    const x = voxX(k), y = voxY(k), z = voxZ(k);
+    const put = (d: number, a: number, u: number, t: number) => { const key = d + ':' + a; let m = sl.get(key); if (!m) sl.set(key, (m = new Map())); m.set((u + VOX_BASE) * VOX_STRIDE + t + VOX_BASE, v.c); };
     if (!w.has(x, y + 1, z)) put(4, y, x, z);
     if (!w.has(x + 1, y, z)) put(0, x, z, y); if (!w.has(x - 1, y, z)) put(1, x, z, y);
     if (!w.has(x, y, z + 1)) put(2, z, x, y); if (!w.has(x, y, z - 1)) put(3, z, x, y);
@@ -285,7 +286,7 @@ function skinScene(c: Ctx, cols: Set<number>) {
     const [d, a] = key.split(':').map(Number), done = new Set<number>();
     for (const k0 of [...m.keys()].sort((p, q) => p - q)) {
       if (done.has(k0)) continue;
-      const col = m.get(k0)!, u0 = Math.floor(k0 / 1024) - 512, t0 = (k0 % 1024) - 512, K = (u: number, t: number) => (u + 512) * 1024 + t + 512;
+      const col = m.get(k0)!, u0 = Math.floor(k0 / VOX_STRIDE) - VOX_BASE, t0 = (k0 % VOX_STRIDE) - VOX_BASE, K = (u: number, t: number) => (u + VOX_BASE) * VOX_STRIDE + t + VOX_BASE;
       let t1 = t0; while (m.get(K(u0, t1 + 1)) === col && !done.has(K(u0, t1 + 1))) t1++;
       let u1 = u0; grow: for (;;) { for (let t = t0; t <= t1; t++) if (m.get(K(u1 + 1, t)) !== col || done.has(K(u1 + 1, t))) break grow; u1++; }
       for (let u = u0; u <= u1; u++) for (let t = t0; t <= t1; t++) done.add(K(u, t));

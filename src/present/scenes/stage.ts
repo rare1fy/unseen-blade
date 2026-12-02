@@ -13,7 +13,7 @@ import { CELL } from '../bestiary/kit';
 import { glow } from '../look/toon';
 import { toon } from '../look/toon';
 import { buildSky, noiseTex, runeTex } from '../look/env';
-import { AREA } from './props';
+import { AREA, PLAY } from './props';
 import { GRADE } from '../look/post';
 import { attachCraftWater } from '../look/craft';
 import { Cards, ambientTick, prewarmAmbient, shaft, type Ambient } from './cards';
@@ -94,12 +94,12 @@ function globals() {
   const key = new THREE.DirectionalLight(0xffd2a8, 0.9); key.position.set(5, 8, 10); scene.add(key);
   const skyMat = buildSky(), sky = scene.children.find(o => (o as THREE.Mesh).material === skyMat) as THREE.Mesh;
   const nt = noiseTex(), mist: THREE.Mesh[] = [];
-  // the ground mist thins out over the battle floor and thickens toward the edges (fog frames the stage without hazing the fight)
-  const clearCentre = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32 + 64 * (2 / 44), 0, 32, 32 + 64 * (2 / 44), 32); gr.addColorStop(0, '#404040'); gr.addColorStop(0.24, '#404040'); gr.addColorStop(0.55, '#ffffff'); gr.addColorStop(1, '#ffffff'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
+  // the ground mist thins out over the battle floor and thickens toward the edges (sized 84×84 to cover W/L/XL stages seamlessly)
+  const clearCentre = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32 + 64 * (2 / 84), 0, 32, 32 + 64 * (2 / 84), 32); gr.addColorStop(0, '#404040'); gr.addColorStop(0.24, '#404040'); gr.addColorStop(0.55, '#ffffff'); gr.addColorStop(1, '#ffffff'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
   for (let i = 0; i < 3; i++) {
     const m = new THREE.MeshBasicMaterial({ map: nt.clone(), alphaMap: clearCentre, color: 0x5a5c8c, transparent: true, opacity: 0.08, depthWrite: false, fog: true });
-    (m.map as THREE.Texture).wrapS = (m.map as THREE.Texture).wrapT = THREE.RepeatWrapping; (m.map as THREE.Texture).repeat.set(2 + i, 2 + i); (m.map as THREE.Texture).needsUpdate = true;
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(44, 44), m); p.rotation.x = -Math.PI / 2; p.position.set(0, 0.2 + i * 0.25, -2); p.renderOrder = 3; scene.add(p); mist.push(p);
+    (m.map as THREE.Texture).wrapS = (m.map as THREE.Texture).wrapT = THREE.RepeatWrapping; (m.map as THREE.Texture).repeat.set(3 + i, 3 + i); (m.map as THREE.Texture).needsUpdate = true;
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(84, 84), m); p.rotation.x = -Math.PI / 2; p.position.set(0, 0.2 + i * 0.25, -2); p.renderOrder = 3; scene.add(p); mist.push(p);
   }
   onUpdate((_dt, rdt) => mist.forEach((p, i) => { const map = (p.material as THREE.MeshBasicMaterial).map!; map.offset.x += rdt * (0.006 + i * 0.003); map.offset.y += rdt * 0.003 * (i % 2 ? 1 : -1); }));
   return (G = { hemi, moon, key, sky, skyMat, mist });
@@ -122,6 +122,7 @@ export interface Stage {
 
 const OCC_N = 64;
 function buildOccGrid(meshes: THREE.Mesh[]) {
+  const cX0 = PLAY.x0 - 8, cX1 = PLAY.x1 + 8, cZ0 = PLAY.z0 - 8, cZ1 = PLAY.z1 + 8;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const m of meshes) {
     const p = m.geometry.getAttribute('position');
@@ -130,6 +131,7 @@ function buildOccGrid(meshes: THREE.Mesh[]) {
       const y = p.getY(i);
       if (y <= 0.65) continue;
       const x = p.getX(i), z = p.getZ(i);
+      if (x < cX0 || x > cX1 || z < cZ0 || z > cZ1) continue;
       if (x < x0) x0 = x; if (x > x1) x1 = x;
       if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
@@ -148,9 +150,10 @@ function buildOccGrid(meshes: THREE.Mesh[]) {
       const a = arr[i], b = arr[i + 1], c = arr[i + 2];
       const maxY = Math.max(p.getY(a), p.getY(b), p.getY(c));
       if (maxY <= 0.65) continue;
-      const q = Math.min(255, Math.ceil(maxY * 20));
       const ax = p.getX(a), bx = p.getX(b), cx = p.getX(c);
       const az = p.getZ(a), bz = p.getZ(b), cz = p.getZ(c);
+      if (Math.max(ax, bx, cx) < x0 || Math.min(ax, bx, cx) > x1 || Math.max(az, bz, cz) < z0 || Math.min(az, bz, cz) > z1) continue;
+      const q = Math.min(255, Math.ceil(maxY * 20));
       const gx0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) * invX));
       const gx1 = Math.min(OCC_N - 1, Math.ceil((Math.max(ax, bx, cx) - x0) * invX));
       const gz0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) * invZ));
@@ -313,14 +316,38 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   } else if (def.buildSteps) yield* def.buildSteps(ctx); else def.build(ctx);
   def.decorate?.(ctx);
   yield;
-  // (11-18 屋子形态: the ground plane cut round the pits — a shape with holes, its UVs as the plane's: 0..1 over the 140 m)
+  // Exact 2D rectangle-union subtraction for earthHole (handles touching/overlapping pit holes & full-flood cutouts cleanly without Earcut failures)
   if (holes.length) {
-    const sh = new THREE.Shape([new THREE.Vector2(-70, -70), new THREE.Vector2(70, -70), new THREE.Vector2(70, 70), new THREE.Vector2(-70, 70)]);
-    // (the plane is turned −90° about x: its local y is world −z)
-    for (const [x0, z0, x1, z1] of holes) sh.holes.push(new THREE.Path([new THREE.Vector2(x0, -z1), new THREE.Vector2(x0, -z0), new THREE.Vector2(x1, -z0), new THREE.Vector2(x1, -z1)]));
-    const sg = new THREE.ShapeGeometry(sh), pa = sg.attributes.position, uv = new Float32Array(pa.count * 2);
-    for (let i = 0; i < pa.count; i++) { uv[i * 2] = (pa.getX(i) + 70) / 140; uv[i * 2 + 1] = (pa.getY(i) + 70) / 140; }
-    sg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); earth.geometry.dispose(); earth.geometry = sg;
+    const uniq = (vals: number[]) => {
+      vals.sort((a, b) => a - b);
+      const out: number[] = [];
+      for (const v of vals) if (!out.length || v - out[out.length - 1] > 1e-4) out.push(v);
+      return out;
+    };
+    const clamp70 = (v: number) => Math.max(-70, Math.min(70, v));
+    const xs = uniq([-70, 70, ...holes.flatMap(h => [clamp70(h[0]), clamp70(h[2])])]);
+    const zs = uniq([-70, 70, ...holes.flatMap(h => [clamp70(h[1]), clamp70(h[3])])]);
+    const pos: number[] = [], nrm: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let j = 0; j < zs.length - 1; j++) {
+      const z0 = zs[j], z1 = zs[j + 1], mz = (z0 + z1) * 0.5;
+      const ly0 = -z1, ly1 = -z0;
+      for (let i = 0; i < xs.length - 1; i++) {
+        const x0 = xs[i], x1 = xs[i + 1], mx = (x0 + x1) * 0.5;
+        if (holes.some(([hx0, hz0, hx1, hz1]) => mx > hx0 && mx < hx1 && mz > hz0 && mz < hz1)) continue;
+        const base = pos.length / 3;
+        pos.push(x0, ly0, 0, x1, ly0, 0, x1, ly1, 0, x0, ly1, 0);
+        nrm.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1);
+        uv.push((x0 + 70) / 140, (ly0 + 70) / 140, (x1 + 70) / 140, (ly0 + 70) / 140, (x1 + 70) / 140, (ly1 + 70) / 140, (x0 + 70) / 140, (ly1 + 70) / 140);
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    sg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    sg.setIndex(idx);
+    sg.computeBoundingSphere();
+    earth.geometry.dispose(); earth.geometry = sg;
   }
   const staticStart = root.children.length;
   if (!packed && options.combat) quietBattleGlow(w);

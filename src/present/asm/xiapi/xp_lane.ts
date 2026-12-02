@@ -7,7 +7,8 @@ import type { Ctx } from '../../scenes/stage';
 import { M, AREA, PLAY, SX, SZ } from '../../scenes/props';
 import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
 import { XP, frame, up, faceOf, orient, wp, capCol, fireLight, floodedHouse, blackRoof, plasterWall, lattice, icicles, markWater, boardsZ, crate, brazier, deadWillow, sunkBoat } from './xp_kit';
-import { poolsOf, specSeedOf, xpFloor, carveMarks, slabs, deck, inR, commonGroups, commonFiller, xpDress, farHouse, farWall, farTower } from './xp_common';
+import { poolsOf, clipPoolsToShape, specSeedOf, xpFloor, carveMarks, slabs, deck, inR, commonGroups, commonFiller, xpDress, farHouse, farWall, farTower, XP_LANE_MOOD } from './xp_common';
+import { FloorGrid, FLOOR } from '../roomShape';
 import { xiapiInfill, xiapiEdgeDress, xiapiDistantBackdrop } from './xp_infill';
 
 /** this place's pools (its own pattern for a seed: salt 1) */
@@ -31,6 +32,9 @@ const LANDMARKS: Landmark[] = [
     // posts at every step, frost / snow on every landing and rail; icicles under the arch; a quay of wet stone in front of it
     const B = frame(c.w, p.x, p.z, 0), cap = capCol(p);
     markWater(B, -112, -48, 112, 18, 0);
+    // Grounded bridge abutments & quay embankment down to y = -12 (below -0.52m flood water)
+    B(-92, -12, -18, -41, -1, 18, XP.stoneDD); B(41, -12, -18, 92, -1, 18, XP.stoneDD);
+    B(-112, -12, 19, 112, -2, 22, XP.stoneDD);
     B(-112, -1, 19, 112, -1, 46, XP.stoneD);
     B(-112, -1, 20, 112, -1, 27, XP.slabW);
     B(-112, -1, 19, 112, -1, 19, XP.stoneDD);
@@ -76,9 +80,11 @@ const LANDMARKS: Landmark[] = [
     // roof's slabs lying on the platform), steps down into the water in front; frost / snow on the roof and the fallen slabs
     const B = frame(c.w, p.x, p.z, 0), cap = capCol(p);
     markWater(B, -54, -30, 54, 30, 0);
+    B(-50, -12, -26, 50, -1, 22, XP.stoneDD);
     B(-50, 0, -26, 50, 5, 22, XP.stone); B(-50, 0, -26, 50, 1, 22, XP.stoneD);
     for (let x = -46; x <= 46; x += 12) B(x, 2, 22, x, 5, 22, XP.stoneD);
     B(-50, 6, -26, 50, 6, 22, XP.slabC);
+    B(-12, -12, 23, 12, -1, 30, XP.stoneDD);
     B(-12, 0, 23, 12, 3, 26, XP.stone); B(-12, 0, 27, 12, 1, 30, XP.stoneD); B(-12, 4, 23, 12, 4, 26, cap);
     // the back wall (plaster between the back posts) with a lattice window, the posts
     plasterWall(B, -46, 46, -24, -23, 7, 38, { bay: 0 }); lattice(B, -10, 10, -23, 16, 28);
@@ -107,12 +113,14 @@ const GROUPS: Group[] = [
   { id: 'xl_house', name: '半淹的屋', tags: ['building', 'house'], foot: { w: 3.4, d: 3.4 }, h: 3.0, kinds: ['wing', 'back', 'corner', 'facade'], size: 'L', weight: 1.6, max: 2, build(c, p) {
     const r = orient(p), B = frame(c.w, p.x, p.z, r);
     floodedHouse(B, capCol(p), { hw: 21, hd: 13, H: 30, wl: 9 + Math.floor(p.rnd(2) * 4), cut: p.rnd(1) < 0.35, door: p.rnd(3) < 0.5 ? -8 : 8 });
-    B(-16, 0, 15, -6, 0, 19, XP.plank); B(-16, 0, 17, -6, 0, 17, XP.plankD);   // a door leaf adrift in front of it
+    B(-16, -12, 15, -6, -1, 19, XP.woodD);
+    B(-16, 0, 15, -6, 0, 19, XP.plank); B(-16, 0, 17, -6, 0, 17, XP.plankD);   // a door leaf resting on submerged stoop in front of it
   } },
   { id: 'xl_shop', name: '水淹铺子', tags: ['building', 'shop'], foot: { w: 3.4, d: 3.4 }, h: 3.0, kinds: ['wing', 'back', 'corner', 'facade'], size: 'L', build(c, p) {
     const r = orient(p), B = frame(c.w, p.x, p.z, r), H = 30;
     floodedHouse(B, capCol(p), { hw: 21, hd: 13, H, wl: 10, shop: true });
     B(-8, H - 10, 24, 8, H - 6, 24, XP.woodD); B(-7, H - 9, 24, 7, H - 7, 24, XP.plasterD);   // the shop board under the awning (no writing)
+    B(-18, -12, 14, -12, -1, 20, XP.stoneDD); B(11, -12, 15, 17, -1, 21, XP.stoneDD);
     crate(B, -15, 17, 3); crate(B, -15, 17, 2, 7); crate(B, 14, 18, 3);
   } },
   { id: 'xl_ruin', name: '塌屋', tags: ['building', 'ruin'], foot: { w: 3.2, d: 3.2 }, h: 2.4, kinds: ['wing', 'back', 'corner', 'facade'], size: 'L', build(c, p) {
@@ -120,6 +128,8 @@ const GROUPS: Group[] = [
     // the roof fallen in and lying in the water as slabs of black tile, a beam across them
     const r = orient(p), B = frame(c.w, p.x, p.z, r), cap = capCol(p);
     markWater(B, -24, -18, 24, 20, 2);
+    B(-21, -12, -16, 21, -1, -13, XP.stoneDD); B(-21, -12, -16, -18, -1, 14, XP.stoneDD);
+    B(-16, -12, -10, 12, -1, 8, XP.stoneDD);
     B(-21, 0, -16, 21, 1, -13, XP.stoneD); B(-21, 0, -16, -18, 1, 14, XP.stoneD);
     plasterWall(B, -20, 20, -15, -14, 2, 30, { bay: 10, wl: 10 }); plasterWall(B, -20, -19, -13, 13, 2, 24, { wl: 10 });
     B(8, 22, -15, 20, 30, -14, null); B(14, 14, -15, 20, 21, -14, null);
@@ -130,34 +140,35 @@ const GROUPS: Group[] = [
     B(-18, 3, -2, 16, 4, 0, XP.woodD);
   } },
   { id: 'xl_walk', name: '木栈道', tags: ['boardwalk', 'water'], foot: { w: 1.4, d: 3.6 }, h: 1.2, kinds: ['wing', 'facade'], size: 'M', weight: 1.3, build(c, p) {
-    // a boardwalk on posts over the flood, along the battle floor: two bearers, boards across, a rail on the far side, a ladder down
+    // a boardwalk on grounded posts down to y = -12 over the flood, along the battle floor
     const B = frame(c.w, p.x, p.z, faceOf(p.s || 1)), cap = capCol(p);
     markWater(B, -27, -11, 27, 11, 0);
-    for (let x = -24; x <= 24; x += 8) for (const z of [-6, 5]) B(x, 0, z, x + 1, 3, z + 1, XP.woodD);
+    for (let x = -24; x <= 24; x += 8) for (const z of [-6, 5]) B(x, -12, z, x + 1, 3, z + 1, XP.woodD);
     B(-25, 4, -6, 25, 4, -5, XP.woodD); B(-25, 4, 5, 25, 4, 6, XP.woodD);
     boardsZ(B, -25, 25, -7, 7, 5);
     for (let x = -24; x <= 24; x += 8) B(x, 6, -7, x, 13, -7, XP.wood);
     B(-24, 13, -7, 24, 14, -7, XP.woodL); B(-24, 15, -7, 24, 15, -7, cap);
-    B(26, 0, -3, 26, 5, -3, XP.wood); B(26, 0, 2, 26, 5, 2, XP.wood); for (let y = 1; y <= 4; y += 2) B(26, y, -2, 26, y, 1, XP.woodL);
+    B(26, -12, -3, 26, 5, -3, XP.wood); B(26, -12, 2, 26, 5, 2, XP.wood); for (let y = 1; y <= 4; y += 2) B(26, y, -2, 26, y, 1, XP.woodL);
   } },
   { id: 'xl_willow', name: '枯柳', tags: ['tree', 'tall'], foot: { w: 2.0, d: 2.0 }, h: 6.4, kinds: ['wing', 'back', 'corner'], size: 'M', max: 2, weight: 1.2, build(c, p) {
     const B = frame(c.w, p.x, p.z, 0);
     markWater(B, -14, -14, 14, 14, 0);
+    B(-10, -12, -10, 10, -1, 10, XP.stoneDD);
     B(-10, 0, -10, 10, 1, 10, XP.stoneD); B(-9, 2, -9, 9, 2, 9, capCol(p));
     deadWillow(c, p.x, p.z, 4.6 + p.rnd(1) * 0.8, p.seed);
   } },
   { id: 'xl_nets', name: '渔网架', tags: ['nets', 'water'], foot: { w: 1.2, d: 3.4 }, h: 2.4, kinds: ['wing', 'facade'], size: 'M', build(c, p) {
-    // three posts in the water with a pole across, two nets hung to dry (a knotted lattice, rope lines every 3 cells; the hem weighted
-    // a darker row), crates under them
+    // three posts rooted to y = -12 in the water with a pole across, two nets hung to dry, grounded crates under them
     const B = frame(c.w, p.x, p.z, faceOf(p.s || 1)), cap = capCol(p);
     markWater(B, -26, -8, 26, 8, 0);
-    for (const x of [-21, 0, 21]) { B(x - 2, 0, -2, x + 2, 1, 2, XP.stoneD); B(x - 1, 2, -1, x + 1, 30, 1, XP.woodD); }
+    for (const x of [-21, 0, 21]) { B(x - 2, -12, -2, x + 2, -1, 2, XP.stoneDD); B(x - 2, 0, -2, x + 2, 1, 2, XP.stoneD); B(x - 1, 2, -1, x + 1, 30, 1, XP.woodD); }
     B(-23, 31, -1, 23, 32, 1, XP.wood); B(-23, 33, -1, 23, 33, 1, cap);
     for (const [a, b, bot] of [[-19, -2, 10], [2, 19, 14]] as const) {
       for (let y = bot; y <= 30; y += 3) B(a - 1, y, 0, b + 1, y, 0, XP.rope);
       for (let x = a; x <= b; x += 3) B(x, bot, 0, x, 30, 0, XP.rope);
       B(a - 1, bot, 0, b + 1, bot, 0, XP.ropeD);
     }
+    B(-15, -12, 1, -9, -1, 7, XP.stoneDD); B(8, -12, -6, 12, -1, -2, XP.stoneDD);
     crate(B, -12, 4, 3); crate(B, 10, -4, 2);
   } },
   { id: 'xl_shrine', name: '水边小祠', tags: ['stone', 'shrine'], foot: { w: 1.4, d: 1.4 }, h: 1.6, kinds: ['wing', 'back'], size: 'S', build(c, p) {
@@ -172,12 +183,20 @@ const GROUPS: Group[] = [
 const FILLER: Group[] = commonFiller('xl');
 
 // ------------------------------------------------------------------ ground: the street of soaked slabs, the pools, the boardwalks, the bank, the flood
-function floor(c: Ctx, f: { layout: Layout; p: Place }) {
-  const ps = pools(specSeedOf(f.p)), dk = decksOf(ps), band = 0.75, bank = 1.4;
+function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
+  const shape = f.arena?.shape;
+  const ps = clipPoolsToShape(pools(specSeedOf(f.p)), shape), dk = decksOf(ps), band = 0.75, bank = 1.4;
+  const g = shape ? new FloorGrid(shape) : null;
+  const onFlatFloor = (x: number, z: number) => {
+    if (!g || !shape) return true;
+    const i = g.ix(x), j = g.iz(z);
+    if (g.kind(i, j) !== FLOOR || g.elevAt(i, j) !== 0) return false;
+    return !shape.pits.some(q => inR(q, x, z, 0.1)) && !shape.bridges.some(q => inR(q, x, z, 0.1));
+  };
   const BK = { x0: PLAY.x0 - band - bank, x1: PLAY.x1 + band + bank, z0: PLAY.z0 - band - bank, z1: PLAY.z1 + 2 };
   xpFloor(c, f, ps, (X, Z, x, z, zone, path) => {
     if (zone === 'play') {
-      const d = dk.find(r => inR(r, x, z));
+      const d = onFlatFloor(x, z) ? dk.find(r => inR(r, x, z)) : undefined;
       if (d) return deck(X, Z, d.alongX);
       // 水边是一整条深色湿石。高一点的路脊露出同色条石。
       if (path && path.x1 - path.x0 < 4 && path.z1 - path.z0 > path.x1 - path.x0) return slabs(X, Z, 14, 24, XP.slabB, 0x4b545a);
@@ -194,7 +213,7 @@ function floor(c: Ctx, f: { layout: Layout; p: Place }) {
     // the wet stone bank outside the walls (long kerb blocks), then the flood
     if (inR(BK, x, z)) return slabs(X, Z, 26, 12, XP.slabW, XP.stoneDD);
     return null;
-  }, { keep: (x, z) => dk.some(r => inR(r, x, z)) });
+  }, { keep: (x, z) => onFlatFloor(x, z) && dk.some(r => inR(r, x, z)) });
 }
 
 // ------------------------------------------------------------------ the far ring: rows of flooded houses down both sides and across the back, a city wall in the mist
@@ -226,6 +245,6 @@ export const xpLane: Locale = {
   id: 'xp_lane', name: '浮栈巷', theme: 'xiapi',
   layouts: ['street', 'axis', 'offset', 'pair', 'garden'],
   landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
-  seasons: ['winter'], times: ['overcast', 'dawn', 'dusk', 'night', 'sunset', 'day'], weathers: ['mist', 'snow', 'storm', 'clear'], noSnow: true, noLeaves: true,
+  seasons: ['winter'], times: ['overcast', 'dusk', 'night'], weathers: ['mist', 'snow', 'storm', 'clear'], noSnow: true, noLeaves: true, mood: XP_LANE_MOOD,
   pools, floor, far, dress, infill: xiapiInfill('lane'),
 };

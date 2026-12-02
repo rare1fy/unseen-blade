@@ -194,10 +194,11 @@ export function cashStrings(B: Bx, x0: number, x1: number, z: number, n = 3, y =
     B(x0 - 2, y, zz, x0 - 1, y + 2, zz + 1, LY.rope); B(x1 + 1, y, zz, x1 + 2, y + 2, zz + 1, LY.rope);
   }
 }
-/** copper ingots stacked in crossing layers (each layer turned a quarter, each resting right on the one below), the top layer bright */
+/** copper ingots stacked in crossing layers on a grounded timber pallet (layer 0 starts at y = 1 so floor repaints never erase it) */
 export function ingots(B: Bx, x: number, z: number, layers = 3) {
+  B(x - 6, 0, z - 6, x + 6, 0, z + 6, LY.woodD);
   for (let l = 0; l < layers; l++) {
-    const y = l * 2 - 1, col = l === layers - 1 ? LY.copperL : LY.copper;
+    const y = l * 2 + 1, col = l === layers - 1 ? LY.copperL : LY.copper;
     for (let k = -1; k <= 1; k++) l % 2 ? B(x + k * 4 - 1, y, z - 5, x + k * 4 + 1, y + 1, z + 5, col) : B(x - 5, y, z + k * 4 - 1, x + 5, y + 1, z + k * 4 + 1, col);
   }
 }
@@ -273,13 +274,26 @@ export function blastFurnace(B: Bx, x: number, z: number, lit: boolean, runTo = 
   // the run-out channel forward along the ground, the copper glowing in it
   B(x - 5, -1, z + 22, x + 5, 3, z + runTo, LY.stoneD); B(x - 5, 4, z + 22, x + 5, 4, z + runTo, LY.stone); B(x - 3, 2, z + 22, x + 3, 4, z + runTo - 2, null);
   B(x - 3, 2, z + 22, x + 3, 2, z + runTo - 2, lit ? LY.molten : LY.copperD, L); if (lit) B(x - 1, 3, z + 22, x + 1, 3, z + runTo - 4, LY.moltenL, L);
-  // the bellows sheds on its flanks: posts, a plank roof, the bellows box and its pipe into the base
+  // the bellows sheds on its flanks: posts, a plank roof, grounded bellows trestle + box and its clay blast pipe into the brick tier
   for (const s of [-1, 1]) {
-    const a = x + s * 36, b = x + s * 50;
-    for (const px of [a, b]) for (const pz of [z - 24, z + 6]) B(Math.min(px, px + s * 2), -1, pz, Math.max(px, px + s * 2), 30, pz + 2, LY.char);
-    B(Math.min(a, b) - 1, 31, z - 26, Math.max(a, b) + 3, 32, z + 10, LY.wood); for (let k = z - 24; k <= z + 8; k += 6) B(Math.min(a, b) - 1, 33, k, Math.max(a, b) + 3, 33, k + 1, LY.woodD);
-    B(Math.min(a, b) + 3, 7, z - 16, Math.max(a, b) - 1, 16, z - 2, LY.wood); B(Math.min(a, b) + 3, 17, z - 16, Math.max(a, b) - 1, 17, z - 2, LY.woodD);
-    B(Math.min(a, x + s * 34), 11, z - 10, Math.max(a, x + s * 34), 13, z - 8, LY.clay);
+    const inX = x + s * 36, outX = x + s * 50;
+    const lo = Math.min(inX, outX), hi = Math.max(inX, outX);
+    for (const px of [inX, outX]) for (const pz of [z - 24, z + 6]) B(px - 1, -1, pz, px + 1, 30, pz + 2, LY.char);
+    B(lo - 2, 31, z - 26, hi + 2, 32, z + 10, LY.wood);
+    for (let k = z - 24; k <= z + 8; k += 6) B(lo - 2, 33, k, hi + 2, 33, k + 1, LY.woodD);
+    // grounded timber trestle legs + stone footings supporting the bellows box cleanly from y = -1 to y = 6
+    const bx0 = Math.min(x + s * 38, x + s * 48), bx1 = Math.max(x + s * 38, x + s * 48);
+    for (const tz of [z - 15, z - 5]) {
+      B(bx0 + 1, -1, tz, bx1 - 1, 1, tz + 2, LY.stoneD);
+      B(bx0 + 1, 2, tz, bx1 - 1, 6, tz + 2, LY.woodD);
+    }
+    B(bx0, 7, z - 16, bx1, 16, z - 2, LY.wood);
+    B(bx0, 17, z - 16, bx1, 17, z - 2, LY.woodD);
+    B(bx0, 10, z - 16, bx1, 10, z - 2, LY.iron);
+    B(bx0, 14, z - 16, bx1, 14, z - 2, LY.iron);
+    // clay blast pipe connecting bellows box (x + s*38) solidly into the furnace brick tier (x + s*34) with collar flange
+    B(Math.min(x + s * 34, x + s * 38), 11, z - 10, Math.max(x + s * 34, x + s * 38), 13, z - 8, LY.clay);
+    B(x + s * 35, 10, z - 11, x + s * 35, 14, z - 7, LY.clayD);
   }
   return { mouth: [x, 14, z + 20], top: [x, 104, z - 4], run: [x, 4, z + Math.round((22 + runTo) / 2)] };
 }
