@@ -10,7 +10,8 @@
 // The game already loads a non-data: URL with fetch() (audio) / an image element (portraits); wechat/glue.js gives those a
 // mini-game implementation (fetch = load the subpackage, then read the file).
 import type { Plugin } from 'vite';
-import { readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const BIN = 3.8 * 1024 * 1024;
@@ -63,10 +64,12 @@ export function wxAssets(root: string): Plugin {
       }
       const [file, q = ''] = id.split('?');
       const f = norm(file);
-      // MagicaVoxel overrides: ship as whitelisted `.bin` inside main package `assets/vox/` (~115 KB total) so
-      // WeChat uploader never strips `.vox` and wx.getFileSystemManager().readFileSync works on all Android/iOS builds.
+      // MagicaVoxel overrides: ship as content-hashed `.bin` inside main package `assets/vox/` (~115 KB total) so
+      // WeChat uploader never strips `.vox`, wx.getFileSystemManager().readFileSync works on all Android/iOS builds,
+      // and iOS/DevTools main-package caches can NEVER feed a stale unhashed `.bin` to a newer `engine/game.js`.
       if (/\/vox\/[^/]+\.vox$/.test(f)) {
-        const out = `assets/vox/${path.basename(f, '.vox')}.bin`;
+        const hash = createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 8);
+        const out = `assets/vox/${path.basename(f, '.vox')}.${hash}.bin`;
         used.set(out, f);
         return `export default ${JSON.stringify(out)};`;
       }

@@ -88,7 +88,14 @@ export function installVoxEdits(defs: ModelDef[] = ROSTER) {
     let parsed: VoxFile | null | undefined;
     def.build = () => {
       if (parsed === undefined) {
-        try { parsed = readVox(voxBytes(url)); } catch (e) { console.error(`vox: can't read ${path}`, e); parsed = null; }
+        try {
+          const bytes = voxBytes(url);
+          parsed = readVox(bytes);
+          if (__WX__) console.info(`[vox] ${id} <- ${url} (${bytes.length}B)`);
+        } catch (e) {
+          console.warn(`[vox] fallback to code for ${id} (${url})`, e);
+          parsed = null;
+        }
       }
       const v = code();
       return parsed ? applyVox(v, parsed, m => console.warn(m)) : v;
