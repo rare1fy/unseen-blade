@@ -19,7 +19,7 @@ import { OPT } from './present/engine/perfOpts';
 import { batchStats } from './present/engine/rigidBatch';
 import { initQuality, setQuality, refreshQuality, QUALITY, type Choice } from './present/look/quality';
 import { PX, PXU, readPixelFlag, installPixelKeys, setPixel } from './present/look/pixel';
-import { CRAFT, PX_POLISH, initCraft, setCraft, setPxPolish, readCraftFlag, type CraftMode } from './present/look/craft';
+import { CRAFT, PX_POLISH, DH_GRADE, initCraft, setCraft, setPxPolish, setDhGrade, readCraftFlag, type CraftMode } from './present/look/craft';
 import { ActShow } from './present/act/show';
 import './present/act/hideout';   // the hideout (据点): its scene, its five people, __dh.hideout()
 import { VIBE } from './platform/index';
@@ -65,6 +65,9 @@ dh.add({
   /** classic 2x pixel craft polish toggle for A/B comparison: __dh.pxPolish(true / false) */
   pxPolish: (on = true) => setPxPolish(on),
   pxPolishState: PX_POLISH,
+  /** Dunhuang mineral color grading toggle on classic 2x for A/B comparison: __dh.dhGrade(true / false) */
+  dhGrade: (on = true) => setDhGrade(on),
+  dhGradeState: DH_GRADE,
   /** the first-load screen, brought back for a look */
   bootDemo,
   /** live tuning of the pixel look: __dh.pxLook.ink = 0.6 … (see look/pixel.ts PX) */

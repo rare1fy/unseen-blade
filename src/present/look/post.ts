@@ -22,25 +22,64 @@ const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
-uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uCraftDof, uCinemaInk, uMemory, uFastPost; uniform vec3 uFlashCol, uLift, uGain, uInkCol;
+uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost; uniform vec3 uFlashCol, uLift, uGain, uInkCol;
 varying vec2 vUv;
 ${UI_SCENE_GLSL}
 float lin(float d){ float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
 vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
-vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }
+vec3 toSRGB(vec3 c){ vec3 s = max(c, vec3(0.0)); return mix(s * 12.92, 1.055 * pow(max(s, vec3(1e-5)), vec3(1.0/2.4)) - 0.055, step(0.0031308, s)); }
+vec3 safeHdr(vec3 v){ return vec3(v.r >= 0.0 && v.r < 64.0 ? v.r : 0.0, v.g >= 0.0 && v.g < 64.0 ? v.g : 0.0, v.b >= 0.0 && v.b < 64.0 ? v.b : 0.0); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+float dhHash(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
+float dhVNoise(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f); return mix(mix(dhHash(i), dhHash(i + vec2(1.0, 0.0)), u.x), mix(dhHash(i + vec2(0.0, 1.0)), dhHash(i + vec2(1.0, 1.0)), u.x), u.y); }
+float dhFbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { v += a * dhVNoise(p); p *= 2.07; a *= 0.5; } return v; }
+vec3 dhRgb2Hsv(vec3 c){ vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g)); vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1.0e-10)), d / (q.x + 1.0e-10), q.x); }
+float dhQuant(float x, float lv, float sh){ float sc = x * lv, idx = floor(sc); return (idx + smoothstep(0.5 - sh, 0.5 + sh, sc - idx)) / lv; }
+vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float grainScale, float pxRefH, float localMix) {
+  vec3 baseS = toSRGB(clamp(linCol, 0.0, 1.0));
+  float dLum = dot(baseS, vec3(0.299, 0.587, 0.114));
+  vec3 dhHsv = dhRgb2Hsv(baseS);
+  float isRedHue = max(smoothstep(0.048, 0.0, dhHsv.x), smoothstep(0.92, 0.99, dhHsv.x));
+  float redMask = isRedHue * clamp((baseS.r - max(baseS.g, baseS.b) * 1.18) * 3.2, 0.0, 1.0) * smoothstep(0.42, 0.72, dhHsv.y) * smoothstep(0.14, 0.36, dhHsv.z);
+  float isGoldHue = smoothstep(0.055, 0.095, dhHsv.x) * (1.0 - smoothstep(0.145, 0.185, dhHsv.x));
+  float hdrPk = max(c0s.r, max(c0s.g, c0s.b));
+  float goldMask = isGoldHue * smoothstep(0.62, 0.82, dhHsv.y) * clamp(max(smoothstep(1.08, 1.55, hdrPk), smoothstep(0.84, 0.96, dhHsv.z) * smoothstep(0.70, 0.86, dhHsv.y)), 0.0, 1.0);
+  float isGreen = smoothstep(0.24, 0.33, dhHsv.x) * (1.0 - smoothstep(0.46, 0.56, dhHsv.x));
+  float poisonMask = isGreen * clamp(max(smoothstep(0.42, 0.72, dhHsv.y) * smoothstep(0.36, 0.70, dhHsv.z), clamp((c0s.g - max(c0s.r, c0s.b) * 1.12) * 1.6, 0.0, 1.0) * smoothstep(0.30, 0.85, c0s.g)), 0.0, 1.0);
+  float focalMask = clamp(max(redMask, max(goldMask * 0.90, poisonMask)), 0.0, 1.0);
+  vec2 fragPx = gl_FragCoord.xy * (pxRefH / max(uRes.y, 1.0));
+  float gStr = grainScale * uCraftGrain;
+  float chalkFine = (dhVNoise(fragPx * 0.42) - 0.5) * 0.09 * gStr;
+  float plasterMottle = uFastPost > 0.5 ? 0.0 : (dhFbm(fragPx * 0.055) - 0.5) * 0.12 * gStr;
+  float fLum = mix(dLum, dhQuant(dLum, 5.0, 0.14), quantAmt);
+  vec3 lapisShadow  = vec3(0.11, 0.24, 0.36);
+  vec3 malachiteMid = vec3(0.32, 0.48, 0.44);
+  vec3 ochreWarm    = vec3(0.80, 0.54, 0.30);
+  vec3 creamLight   = vec3(0.95, 0.88, 0.73);
+  float warmth = smoothstep(-0.08, 0.22, baseS.r - baseS.b);
+  vec3 midMineral = mix(malachiteMid, ochreWarm, warmth);
+  vec3 frescoRamp = fLum < 0.44 ? mix(lapisShadow, midMineral, fLum / 0.44) : mix(midMineral, creamLight, (fLum - 0.44) / 0.56);
+  vec3 pigment = mix(frescoRamp, baseS * vec3(1.04, 0.96, 0.84), localMix + 0.44 * focalMask);
+  pigment = pigment * (0.97 + plasterMottle) + chalkFine;
+  if (step(uFar * 0.85, d0) > 0.5) {
+    vec3 bgLapis = mix(vec3(0.14, 0.19, 0.25), pigment, 0.35);
+    pigment = bgLapis + plasterMottle * 0.45 + chalkFine * 0.4;
+  }
+  return pow(max(clamp(pigment, 0.0, 1.0), vec3(1e-5)), vec3(2.2));
+}
 void main(){
   vec2 px = 1.0 / uRes;
   vec4 c0 = texture2D(tColor, vUv);
-  vec3 col = c0.rgb;
+  vec3 c0s = safeHdr(c0.rgb);
+  vec3 col = c0s;
   // chromatic split on big impacts (radial; skipped on normal frames to save 2 full-screen color taps)
   if (uSplit > 0.001) {
     vec2 dir = (vUv - 0.5) * uSplit * 0.012;
 #ifdef PIXEL
     dir = floor(dir * uRes + 0.5) * px;   // whole art pixels
 #endif
-    col.r = texture2D(tColor, vUv + dir).r;
-    col.b = texture2D(tColor, vUv - dir).b;
+    col.r = safeHdr(texture2D(tColor, vUv + dir).rgb).r;
+    col.b = safeHdr(texture2D(tColor, vUv - dir).rgb).b;
   }
   bool hd2d = uCraft > 1.5 && uCraft < 2.5;
   // subtle diorama tilt-shift DOF in 1x craft modes (radius scaled by uRes.y / 720 for resolution independence)
@@ -64,7 +103,8 @@ void main(){
   // in HD-2D mode, smooth HDR bloom is composited at native screen resolution in BLIT_FS (Octopath Traveler style)
   if (!hd2d && uBloomCap > 0.001) {
     vec4 bt = texture2D(tBloom, vUv);   // UnrealBloom blends rgb × alpha (alpha = strength × mip weights), same here
-    vec3 bl = min(bt.rgb * bt.a, vec3(uBloomCap)); float bm = max(bl.r, max(bl.g, bl.b));
+    // Reject NaN/Inf bloom samples (in D3D11 HLSL, min(NaN, uBloomCap) returns uBloomCap!)
+    vec3 bl = min(safeHdr(bt.rgb * bt.a), vec3(uBloomCap)); float bm = max(bl.r, max(bl.g, bl.b));
     if (uBands > 0.5) {
       float bq = floor(bm * uBands / uBloomCap + 0.5) / uBands * uBloomCap;   // rounded, so the halo keeps its energy
       bq = max(bq, min(bm, 0.5 * uBloomCap / uBands));                         // the faint outer haze stays smooth
@@ -116,22 +156,34 @@ void main(){
     } else if (uCraft < 2.5) {
       // B · HD-2D 像素: Octopath-style rich indigo shadows + golden lantern highlights
       col *= mix(vec3(0.94, 0.98, 1.07), vec3(1.01, 0.98, 0.93), smoothstep(0.15, 0.78, lm));
-    } else {
+    } else if (uCraft < 3.5) {
       // C · 精致微缩: crisp, airy, clean miniature color grade
       col *= mix(vec3(0.97, 1.00, 1.04), vec3(1.00, 0.99, 0.96), smoothstep(0.18, 0.80, lm));
+    } else {
+      // D · 敦煌壁画 (1x): locked sculpture-preview benchmark (grain=0.38, quant=0.55)
+      col = applyDunhuangGrade(col, c0s, d0, 0.55, 0.38, 720.0, 0.42);
     }
+  } else if (uPxPolish > 0.5 && uDhGrade > 0.5) {
+    // Classic 2x × Dunhuang Mineral Pigment Grading: exact lapis/malachite/ochre/xuan-cream palette inside the crisp 2x pixel grid
+    // Slightly lighter quantization (0.35, since 2x cel is already 4-step hard) & clean art-pixel grain (0.24)
+    col = applyDunhuangGrade(col, c0s, d0, 0.35, 0.24, 360.0, 0.44);
   }
 #ifdef PIXEL
   // Never paint background geometry's dark depth-edge ink outline on top of transparent glowing flames/HDR emissives
-  float hdrPeak = max(c0.r, max(c0.g, c0.b));
-  float warmFire = smoothstep(0.32, 0.72, c0.r - c0.b) * smoothstep(0.35, 0.72, c0.r);
+  float hdrPeak = max(c0s.r, max(c0s.g, c0s.b));
+  float warmFire = smoothstep(0.32, 0.72, c0s.r - c0s.b) * smoothstep(0.35, 0.72, c0s.r);
   float noInk = max(smoothstep(0.95, 1.45, hdrPeak), warmFire);
   ink *= (1.0 - noInk * 0.96);
   vec3 inkFinal = uInkCol * 0.25;
-  if (uCraft < 0.5 && uPxPolish > 0.5 && ink > 0.001) {
-    // Eastward / Celeste style tinted deep-ink pixel outline: harmonizes with each surface's hue instead of harsh dead black
-    vec3 nb = aces(texture2D(tColor, nearUv).rgb * uExposure);
-    inkFinal = mix(uInkCol * 0.22, nb * vec3(0.24, 0.26, 0.36), 0.72);
+  if (uCraft > 3.5 && ink > 0.001) {
+    // Deep cinnabar-umber iron-wire contour (linear equivalent of sRGB vec3(0.20, 0.09, 0.06))
+    inkFinal = vec3(0.032, 0.006, 0.003);
+  } else if (uCraft < 0.5 && uPxPolish > 0.5 && ink > 0.001) {
+    // Eastward / Celeste style tinted deep-ink pixel outline (harmonized with cinnabar-umber in Dunhuang 2x mode)
+    vec3 nb = aces(safeHdr(texture2D(tColor, nearUv).rgb) * uExposure);
+    inkFinal = uDhGrade > 0.5
+      ? mix(vec3(0.032, 0.008, 0.004), nb * vec3(0.24, 0.22, 0.28), 0.52)
+      : mix(uInkCol * 0.22, nb * vec3(0.24, 0.26, 0.36), 0.72);
   }
   col = mix(col, inkFinal, ink);
 #endif
@@ -265,8 +317,10 @@ void main(){
     // 2. native-resolution velvety HDR bloom floating smoothly over crisp 2x pixels
     if (uBloomCap > 0.001) {
       vec4 bt = texture2D(tBloom, uvCont);
-      vec3 bl = min(bt.rgb * bt.a, vec3(uBloomCap));
-      vec3 glowSRGB = pow(max(bl, vec3(0.0)), vec3(1.0 / 2.2));
+      vec3 rBl = bt.rgb * bt.a;
+      vec3 sBl = vec3(rBl.r >= 0.0 && rBl.r < 64.0 ? rBl.r : 0.0, rBl.g >= 0.0 && rBl.g < 64.0 ? rBl.g : 0.0, rBl.b >= 0.0 && rBl.b < 64.0 ? rBl.b : 0.0);
+      vec3 bl = min(sBl, vec3(uBloomCap));
+      vec3 glowSRGB = pow(max(bl, vec3(1e-5)), vec3(1.0 / 2.2));
       col = clamp(col + glowSRGB * (1.0 - col * 0.48) * 0.80, 0.0, 1.0);
     }
     // 3. native-resolution smooth cinematic vignette + low-HP radial crimson pulse + UI background separation + fine native dither
@@ -297,7 +351,7 @@ export const GRADE = {
 const uniforms = () => ({
   ...uiSceneUniforms(),
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
-  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uCraftDof: CRAFTU.uCraftDof, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 },
+  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() },
 });
 
@@ -422,7 +476,7 @@ export class Post {
     const cMode = CRAFT.mode, isHd2d = pix && cMode === 'hd2d';
     const wantFilter = isHd2d ? THREE.LinearFilter : THREE.NearestFilter;
     if (this.lo.texture.magFilter !== wantFilter) { this.lo.texture.minFilter = this.lo.texture.magFilter = wantFilter; this.lo.texture.needsUpdate = true; }
-    const cBloomCap = cMode === 'hd2d' ? 1.25 : cMode === 'diorama' ? 1.15 : cMode === 'ink' ? 1.05 : PX.bloomCap;
+    const cBloomCap = cMode === 'hd2d' ? 1.25 : cMode === 'diorama' ? 1.15 : cMode === 'ink' || cMode === 'dunhuang' ? 1.05 : PX.bloomCap;
     const skipBloom = mobileTargets() || !this.hdr;
     if (skipBloom) { u.tBloom.value = this.rt.texture; u.uBloomCap.value = 0; u.uBands.value = 0; }
     else {
@@ -441,12 +495,12 @@ export class Post {
     // Integer texel step avoids beat-pattern stripes when sampling NearestFilter depth textures.
     const inkStep = normRes ? Math.max(1, Math.round(resScale)) : 1;
     const inkSmallFade = normRes ? Math.min(1, Math.max(0.65, resScale)) : 1;
-    const cInk = (cMode === 'ink' ? 0.68 * CRAFT.ink : cMode === 'hd2d' ? 0.50 * CRAFT.ink : cMode === 'diorama' ? 0.08 * CRAFT.ink : (pix ? (this.pixel >= 2 ? PX.ink : PX.ink1) : GRADE.ink)) * inkSmallFade;
-    const cInkT = cMode === 'ink' ? 0.045 : cMode === 'diorama' ? 0.08 : PX.inkT;
-    const cExp = cMode === 'ink' ? 0.95 : cMode === 'hd2d' ? 0.95 : cMode === 'diorama' ? 0.97 : (pix ? (this.pixel >= 2 ? PX.exposure : PX.exposure1) : 1);
-    const cSat = cMode === 'ink' ? 1.10 : cMode === 'hd2d' ? 1.14 : cMode === 'diorama' ? 1.16 : (pix ? PX.sat : 1);
-    const cVig = cMode === 'ink' ? 0.92 : cMode === 'hd2d' ? 0.92 : cMode === 'diorama' ? 0.72 : (pix ? PX.vig : 1);
-    const cCur = cMode === 'ink' ? 0.11 : cMode === 'hd2d' ? 0.14 : cMode === 'diorama' ? 0.10 : (pix ? PX.curve : 0);
+    const cInk = (cMode === 'ink' ? 0.68 * CRAFT.ink : cMode === 'dunhuang' ? 0.62 * CRAFT.ink : cMode === 'hd2d' ? 0.50 * CRAFT.ink : cMode === 'diorama' ? 0.08 * CRAFT.ink : (pix ? (this.pixel >= 2 ? PX.ink : PX.ink1) : GRADE.ink)) * inkSmallFade;
+    const cInkT = cMode === 'ink' ? 0.045 : cMode === 'dunhuang' ? 0.042 : cMode === 'diorama' ? 0.08 : PX.inkT;
+    const cExp = cMode === 'ink' ? 0.95 : cMode === 'dunhuang' ? 0.96 : cMode === 'hd2d' ? 0.95 : cMode === 'diorama' ? 0.97 : (pix ? (this.pixel >= 2 ? PX.exposure : PX.exposure1) : 1);
+    const cSat = cMode === 'ink' ? 1.10 : cMode === 'dunhuang' ? 1.04 : cMode === 'hd2d' ? 1.14 : cMode === 'diorama' ? 1.16 : (pix ? PX.sat : 1);
+    const cVig = cMode === 'ink' ? 0.92 : cMode === 'dunhuang' ? 0.78 : cMode === 'hd2d' ? 0.92 : cMode === 'diorama' ? 0.72 : (pix ? PX.vig : 1);
+    const cCur = cMode === 'ink' ? 0.11 : cMode === 'dunhuang' ? 0.04 : cMode === 'hd2d' ? 0.14 : cMode === 'diorama' ? 0.10 : (pix ? PX.curve : 0);
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uInk.value = cInk; u.uInkT.value = cInkT; u.uInkStep.value = inkStep;
     u.uExposure.value = GRADE.exposure * cExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
     u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uMemory.value = GRADE.memory; u.uFastPost.value = mobileTargets() ? 1 : 0;

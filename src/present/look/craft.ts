@@ -1,8 +1,9 @@
 // Visual style presets ("画面风格"):
-//   off     (0): Classic 2x toon-pixel look
-//   ink     (1): Ink Print (国风版画) — 1x sharp graphic ink outlines (matches 3D iron UI), crisp 2-step cel + warm terminator rim, sliced anime specular, resolution-normalized Xuan-paper tooth
-//   hd2d    (2): HD-2D — 2x crisp voxel pixel world + native-resolution silky HDR bloom, optical tilt-shift bokeh (tier-scaled), deep indigo shadows, warm lantern pools & drifting cloud dapple
-//   diorama (3): Diorama (精致微缩) — 1x pristine noiseless artisan lacquer blocks, crisp micro-chamfers, airy sky/ground bounce GI, satin clearcoat & diorama tilt-shift
+//   off      (0): Classic 2x toon-pixel look (with Dunhuang mineral color grading via DH_GRADE)
+//   ink      (1): Ink Print (国风版画) — 1x sharp graphic ink outlines (matches 3D iron UI), crisp 2-step cel + warm terminator rim, sliced anime specular, resolution-normalized Xuan-paper tooth
+//   hd2d     (2): HD-2D — 2x crisp voxel pixel world + native-resolution silky HDR bloom, optical tilt-shift bokeh (tier-scaled), deep indigo shadows, warm lantern pools & drifting cloud dapple
+//   diorama  (3): Diorama (精致微缩) — 1x pristine noiseless artisan lacquer blocks, crisp micro-chamfers, airy sky/ground bounce GI, satin clearcoat & diorama tilt-shift
+//   dunhuang (4): Dunhuang Fresco (敦煌壁画) — 1x restrained Tang/Han mineral pigment gamut (lapis shadow + malachite/ochre mid + xuan-cream light), burnished gold-leaf rim, subtle plaster tooth (0.38) & thin iron-umber wire contours (0.68)
 // Controlled purely via shared uniforms (zero shader recompilation on switch) and WebGL1-safe.
 import * as THREE from 'three';
 import type { Platform } from '../../platform/index';
@@ -10,18 +11,24 @@ import { msg } from '../act/i18n';
 import { setPixel } from './pixel';
 import { QUALITY } from './quality';
 
-export type CraftMode = 'off' | 'ink' | 'hd2d' | 'diorama';
-export const CRAFT_ORDER: CraftMode[] = ['off', 'ink', 'hd2d', 'diorama'];
-const MODE_ID: Record<CraftMode, number> = { off: 0, ink: 1, hd2d: 2, diorama: 3 };
+export type CraftMode = 'off' | 'ink' | 'dunhuang' | 'hd2d' | 'diorama';
+export const CRAFT_ORDER: CraftMode[] = ['off', 'ink', 'dunhuang', 'hd2d', 'diorama'];
+const MODE_ID: Record<CraftMode, number> = { off: 0, ink: 1, hd2d: 2, diorama: 3, dunhuang: 4 };
 const STYLE_NAME: Record<CraftMode, string> = {
   off: '经典',
   ink: '国风版画',
+  dunhuang: '敦煌壁画',
   hd2d: 'HD-2D',
   diorama: '精致微缩',
 };
 
 export const PX_POLISH = {
   /** Classic 2x pixel-voxel craft upgrades (hue-shifted 4-step cel, tinted 1px ink, wall-base grounding, pixel water, figure-ground calm, anti-bloom cap) */
+  on: true,
+};
+
+export const DH_GRADE = {
+  /** Apply Dunhuang mineral fresco color grading (lapis shadow / malachite-ochre mid / xuan-cream highlight) onto Classic 2x pixel-voxel style */
   on: true,
 };
 
@@ -37,10 +44,12 @@ export const CRAFT = {
 
 /** Shared shader uniforms updated live without recompiling materials */
 export const CRAFTU = {
-  /** 0 = off, 1 = ink, 2 = hd2d, 3 = diorama */
+  /** 0 = off, 1 = ink, 2 = hd2d, 3 = diorama, 4 = dunhuang */
   uCraft: { value: 0 },
   /** 1 = classic 2x pixel polish active (when uCraft == 0) */
   uPxPolish: { value: 1 },
+  /** 1 = Dunhuang mineral color grading active on classic 2x (when uCraft == 0) */
+  uDhGrade: { value: 1 },
   uCraftDof: { value: 0 },
   uCraftGrain: { value: 1 },
   uCraftSpec: { value: 1 },
@@ -53,6 +62,12 @@ export function setPxPolish(on: boolean): boolean {
   return PX_POLISH.on;
 }
 
+export function setDhGrade(on: boolean): boolean {
+  DH_GRADE.on = !!on;
+  CRAFTU.uDhGrade.value = DH_GRADE.on ? 1 : 0;
+  return DH_GRADE.on;
+}
+
 let P: Platform | null = null;
 
 function parseMode(v: CraftMode | boolean | number | string): CraftMode {
@@ -60,6 +75,7 @@ function parseMode(v: CraftMode | boolean | number | string): CraftMode {
   if (v === true || v === 1 || v === '1' || v === 'a' || v === 'A' || v === 'ink') return 'ink';
   if (v === 2 || v === '2' || v === 'b' || v === 'B' || v === 'hd2d') return 'hd2d';
   if (v === 3 || v === '3' || v === 'c' || v === 'C' || v === 'diorama') return 'diorama';
+  if (v === 4 || v === '4' || v === 'd' || v === 'D' || v === 'dunhuang' || v === 'fresco') return 'dunhuang';
   return 'off';
 }
 
@@ -87,6 +103,7 @@ export function syncCraftUniforms(time: number) {
   const m = MODE_ID[CRAFT.mode];
   CRAFTU.uCraft.value = m;
   CRAFTU.uPxPolish.value = PX_POLISH.on ? 1 : 0;
+  CRAFTU.uDhGrade.value = DH_GRADE.on ? 1 : 0;
   // low quality tier disables tilt-shift DOF automatically for WeChat mobile GPU safety
   const dofTier = QUALITY.tier === 'low' ? 0 : 1;
   CRAFTU.uCraftDof.value = (m === 2 ? 0.62 : m === 3 ? 0.84 : 0) * CRAFT.dof * dofTier;
@@ -157,7 +174,7 @@ export function attachCraftWater(mat: THREE.MeshStandardMaterial) {
         float spec = pow(max(dot(wn, hDir), 0.0), 46.0) * 0.62 + pow(max(dot(wn, hDir), 0.0), 14.0) * 0.12;
         float crest = smoothstep(0.62, 0.96, ripple) * 0.13;
         vec3 deepCol = diffuseColor.rgb * (0.44 + 0.18 * (ripple * 0.5 + 0.5));
-        vec3 skyRefl = vec3(0.18, 0.28, 0.42);
+        vec3 skyRefl = uCraft > 3.5 ? vec3(0.16, 0.28, 0.34) : vec3(0.18, 0.28, 0.42);
         vec3 wCol = mix(deepCol, skyRefl, clamp(fres * 0.56 + crest * 0.35, 0.0, 0.66)) + vec3(0.64, 0.76, 0.90) * (spec + crest * 0.28);
         vec3 over = max(wCol - vec3(0.84), vec3(0.0));
         outgoingLight = min(wCol, vec3(0.84)) + over / (vec3(1.0) + over * 5.0);
