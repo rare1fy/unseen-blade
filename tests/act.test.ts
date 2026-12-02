@@ -727,13 +727,41 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(showSrc).toContain("pack: 'pro-village', openFront: true");
     expect(showSrc).not.toContain('Reverse front-3/4 angle');
 
-    // 10. Opening draw-clash beat: pressing 「拔刀迎敌」 (or choosing 「沉默拔刀」) triggers immediate draw-slash & zero-damage enemy blade-block knockback
+    // 10. Opening draw-clash beat + act-225 Detroit-style swipe gestures, full dialogue branch audit & original cutscene speed
     const drawLine = PRO_AMBUSH.find(l => !!l.action);
     expect(drawLine?.action?.verb).toBe('拔刀迎敌');
+    expect(drawLine?.action?.swipe).toBe('right');
     expect(drawLine?.action?.hold ?? 0).toBe(0);
     const silentOpt = PRO_AMBUSH.flatMap(l => l.choices ?? []).find(c => c.id === 'amb_draw');
     expect(silentOpt?.end).toBe(true);
     expect(showSrc).toContain('private playOpeningDrawClash(');
     expect(SRC['src/present/act/prologue.ts']).toContain('export function poseFoeBladeBlock(');
+
+    // 11. act-225: All interactive story beats use directional swipe gestures + matching keyboard/gamepad controls
+    expect(PRO_FALL.find(l => !!l.action)?.action?.swipe).toBe('right');
+    expect(PRO_DAWN.find(l => !!l.action)?.action?.swipe).toBe('up');
+    expect(PRO_WAKE.find(l => !!l.action)?.action?.swipe).toBe('up');
+    expect(dlgSrc).toContain('paintSwipeAction(');
+    expect(dlgSrc).toContain('swipeKey(');
+    expect(dlgSrc).toContain('swipePad(');
+
+    // 12. act-225: Full dialogue branch audit — PRO_CUIXUAN has zero unconditional fall-through after cx_ask, PRO_WAKE keeps full context & name intro on both branches
+    expect(PRO_CUIXUAN.length).toBe(3);
+    const cxAsk = PRO_CUIXUAN[2].choices?.find(c => c.id === 'cx_ask');
+    expect(cxAsk?.reply?.some(l => /能活过这三招/.test(l.text))).toBe(true);
+    expect(cxAsk?.reply?.some(l => /好灵的耳朵/.test(l.text))).toBe(false);
+    expect(PRO_WAKE.some(l => /图行头？/.test(l.text))).toBe(true);
+    const wakeChoice = PRO_WAKE.find(l => l.choices?.some(c => c.id === 'wake_refuse'))?.choices ?? [];
+    for (const opt of wakeChoice) {
+      expect(opt.reply?.some(l => /刘白/.test(l.text))).toBe(true);
+      expect(opt.reply?.some(l => /破瓦窑/.test(l.text))).toBe(true);
+    }
+
+    // 13. act-225: Original cutscene speed restored (Du Wu rescue dawnShots uses natural step(dt), zero 1.65x speedup!)
+    const proSrc = SRC['src/present/act/prologue.ts'];
+    expect(proSrc).not.toContain('step(dt * 1.65)');
+    expect(proSrc).toContain('{ dur: 2.7, ease: \'out\'');
+    expect(proSrc).toContain('{ dur: 2.9, ease: \'linear\'');
+    expect(proSrc).toContain('{ dur: 3.1, ease: \'out\'');
   });
 });

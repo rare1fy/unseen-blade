@@ -46,7 +46,7 @@ import { Gates, GateGlow } from './gates';
 import { UI_LOOK } from '../look/uiLook';
 import { sayMerchant, setHurtBreath, warmLines, warmVoicePacks, warmVoiceFile } from '../../audio/voice';
 import { ALL_MOVES, drawManuals, manualCard, manualsForWeapon, SCROLL_GLYPH } from './manuals';
-import { Dialogue, type Line, type ChoiceOption } from './dialogue';
+import { Dialogue, type Line, type ChoiceOption, type TalkHooks, type SwipeDir } from './dialogue';
 import { Stele } from './stele';
 import { openLab } from './lab';
 import { HAS_DOM, onMiniMemoryWarning, triggerMiniGC } from '../../platform';
@@ -187,7 +187,7 @@ import { PX, setPixel } from '../look/pixel';
 import { craftLabel, cycleCraft } from '../look/craft';
 import { VIBE, vibeSupport, iosMajor, RUMBLE } from '../../platform/index';
 import { PauseMenu } from './pauseMenu';
-import { padNav, padRumble, PAD, actKey, actPad, padName, isTouchPointer, isTouchLayout, uiModeLabel, cycleUiMode, setUiMode, detectInitialDevice, uiPrimaryBtnLabel, uiSubBtnLabel, uiConsoleFooter, type Device, type PadFamily } from './pad';
+import { padNav, padRumble, activePad, BIND, PAD, actKey, actPad, padName, isTouchPointer, isTouchLayout, uiModeLabel, cycleUiMode, setUiMode, detectInitialDevice, uiPrimaryBtnLabel, uiSubBtnLabel, uiConsoleFooter, type Device, type PadFamily } from './pad';
 import { openingPadTap } from './opening';
 import { BattleActor } from '../bestiary/battle';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -632,13 +632,13 @@ export class ActShow {
     hold: (p, r) => this.clamp(p, r),
   };
   /** portrait lines; the fight / the hideout wait (phase 'talk') and resume */
-  async talk(lines: Line[], onLine?: (i: number, line: Line) => void, onChoice?: (opt: ChoiceOption, idx: number) => void) {
+  async talk(lines: Line[], onLine?: (i: number, line: Line) => void, onChoice?: (opt: ChoiceOption, idx: number) => void, hooks?: TalkHooks) {
     if (!lines.length) return;
     const h0 = this.hero;
     if (h0) { h0.a.root.visible = true; h0.a.body.visible = true; }
     const was = this.phase === 'talk' ? this.wasPhase : this.phase; this.wasPhase = was; this.phase = 'talk'; this.hud.on = false; this.banner.hide(); this.barks?.clear(); this.hideHideoutLabels(); this.hideWorldPlates();
     this.syncHeroHat();
-    await this.dialogue.play(lines, onLine, onChoice);
+    await this.dialogue.play(lines, onLine, onChoice, hooks);
     // (act-50 用户：「对话过后马上会蓄力」: the cut button that turned the last page was still down — read as a hold, 藏锋. It counts
     //  again once let go; the stick is left alone; guard hero identity so a room change never restores a stale phase like 'leaving')
     if (this.hero === h0 && this.phase === 'talk') { this.phase = was; this.hud.on = true; }
@@ -918,7 +918,7 @@ export class ActShow {
       if (this.phase !== 'intro' || this.hero !== h) return;
       for (const j of jumpers) { j.f.a.root.visible = true; j.f.pos.copy(j.to); j.f.a.home.copy(j.to); j.f.a.off.y = 0; j.f.a.body.rotation.set(0, 0, 0); j.f.a.setRunning(false); }
       const clashFoe = jumpers.find(j => j.f.kind === 'hj_blade')?.f ?? jumpers[1]?.f ?? jumpers[0]?.f ?? null;
-      let ambT = 0, hiltPose = false, rivalStepped = false, rivalStepT = -1;
+      let ambT = 0, hiltPose = false, drawCoil = 0, coilSparked = false, rivalStepped = false, rivalStepT = -1;
       const rivalFrom = clashFoe ? clashFoe.pos.clone() : V3();
       const rivalTo = clashFoe ? clashFoe.pos.clone() : V3();
       let aimHeroYaw: number | null = null;
@@ -967,7 +967,7 @@ export class ActShow {
           if (clashFoe) aimHeroYaw = Math.atan2(clashFoe.pos.x - h.pos.x, clashFoe.pos.z - h.pos.z);
           if (!hiltPose) {
             hiltPose = true;
-            h.scriptPose = () => heroHandOnHiltPose(h.a, ambT);
+            h.scriptPose = () => heroHandOnHiltPose(h.a, ambT, drawCoil);
             cue('parry', 0.25); cue('snowWind', 0.45);
             fxRing(h.pos.clone().setY(0.06), 0xeef4ff, 2.2, { life: 0.85, width: 0.08, bright: 1.4 } as never);
           }
@@ -985,6 +985,17 @@ export class ActShow {
             this.cutCam([h.pos.x + 2.55, 2.28, h.pos.z - 2.8], [h.pos.x, 1.08, h.pos.z], 34, { drift: [-0.20, -0.04, 0.20], fovDrift: -1.4 });
           }
         }
+      }, undefined, {
+        onActionProgress: (frac) => {
+          drawCoil = frac;
+          if (!coilSparked && frac >= 0.45) {
+            coilSparked = true;
+            fxSparks(h.pos.clone().setY(0.88), 0xffe8a0, 8, 2.6);
+            fxRing(h.pos.clone().setY(0.06), 0xffe4a0, 1.8, { life: 0.45, width: 0.07, bright: 1.4 } as never);
+          } else if (frac < 0.15) {
+            coilSparked = false;
+          }
+        },
       });
       this.talkTick = null; h.scriptPose = null;
       if (clashFoe) clashFoe.a.setRunning(false);
@@ -1076,9 +1087,9 @@ export class ActShow {
       fxAfterimage(heroStart.clone(), 1.85, 0xc8dcff, { life: 0.26, glow: 0.38 });
       fxSmoke(heroStart.clone().setY(0.10), 0xe8eef8, 6, { r: 0.45, spd: 1.15, up: 0.45, s: 0.34, life: 0.52, alpha: 0.64 });
 
-      const CLASH_T = 0.145;
-      const SKID_DUR = 0.36;
-      const TOTAL_T = 0.78;
+      const CLASH_T = 0.175;
+      const SKID_DUR = 0.44;
+      const TOTAL_T = 0.92;
       let t = 0;
       let midGhost = false;
       let clashed = false;
@@ -1139,8 +1150,8 @@ export class ActShow {
           h.a.yaw = heroYaw;
           h.a.root.rotation.y = heroYaw;
           const clashPt = heroEnd.clone().lerp(foeStart, 0.56).setY(1.06);
-          hitstop(0.08);
-          shake(0.24);
+          hitstop(0.11);
+          shake(0.26);
           cue('parry', 1.0);
           cue('bladeRing', 0.94);
           fxSparks(clashPt, 0xfff4c4, 34, 6.8);
@@ -1195,14 +1206,14 @@ export class ActShow {
           }
 
           recoil = Math.pow(1 - su, 1.35);
-          // Hold guard cleanly through the skid, then smoothly blend back into combat idle over the final 0.22s
-          blockW = t < 0.48 ? 1 : Math.max(0, 1 - (t - 0.48) / 0.22);
+          // Hold guard cleanly through the skid, then smoothly blend back into combat idle over the final 0.26s
+          blockW = t < 0.58 ? 1 : Math.max(0, 1 - (t - 0.58) / 0.26);
         }
 
         poseFoeBladeBlock(foe.a, blockW, recoil, t);
 
         // Smoothly glide camera back into combat framing as the knockback settles
-        if (!camReleased && t >= 0.44) {
+        if (!camReleased && t >= 0.56) {
           camReleased = true;
           this.releaseCutCam(false, 8.5);
         }
@@ -1341,11 +1352,28 @@ export class ActShow {
       };
       cutFallCam('wide');
       await this.talk(PRO_FALL, (i, l) => {
-        this.proKneel.reachWant = l.action ? 1 : 0;
-        if (l.action) { this.cuiInspect.setStage('approach'); cutFallCam('wide'); }
-        else if (i === 1) { this.cuiInspect.setStage('reach'); cutFallCam('reach'); }
-        else if (i === 2) { cutFallCam('cui'); }
-        else if (i >= 3) { this.cuiInspect.setStage('stand'); cutFallCam('stand'); }
+        if (l.action) {
+          this.proKneel.reachWant = 0;
+          this.cuiInspect.setStage('approach');
+          cutFallCam('wide');
+        } else if (i === 1) {
+          this.proKneel.reachWant = 1;
+          this.cuiInspect.setStage('reach');
+          cutFallCam('reach');
+        } else if (i === 2) {
+          this.proKneel.reachWant = 0;
+          cutFallCam('cui');
+        } else if (i >= 3) {
+          this.proKneel.reachWant = 0;
+          this.cuiInspect.setStage('stand');
+          cutFallCam('stand');
+        }
+      }, undefined, {
+        onActionProgress: (frac) => { this.proKneel.reachWant = frac; },
+        onActionDone: () => {
+          this.proKneel.reachWant = 1;
+          blood.drip(this.hero.a.chest());
+        },
       });
       this.cuiInspect.stop();
       this.releaseCutCam();
@@ -1392,15 +1420,20 @@ export class ActShow {
         this.cutCam([at.x + 3.0, 2.38, at.z + 3.4], [at.x + 0.2, 0.45, at.z + 0.25], 34, { drift: [-0.22, -0.04, -0.25], fovDrift: -1.2 });
       }
       if (l.action) {
-        dawnKneel = 0.92; cue('click', 0.55); shake(0.08);
+        dawnKneel = 0.92;
+        this.proKneel.reachWant = 0;
         this.cutCam([at.x + 2.45, 2.22, at.z + 2.75], [at.x + 0.15, 0.35, at.z + 0.2], 32, { drift: [-0.16, -0.03, -0.18], fovDrift: -1.2 });
       }
       if (/活、活的/.test(l.text)) {
+        this.proKneel.reachWant = 0;
         dawnRecoilWant = 1;
         cue('land', 0.35); shake(0.14);
         if (who.duwu) fxSmoke(who.duwu.home.clone().setY(0.15), 0xe8eef8, 5, { r: 0.45, spd: 0.9, up: 0.4, s: 0.3, life: 0.5, alpha: 0.6 });
         this.cutCam([at.x - 3.6, 2.65, at.z + 4.2], [at.x, 0.65, at.z + 0.2], 36, { drift: [0.24, -0.05, -0.28], fovDrift: -1.0 });
       }
+    }, undefined, {
+      onActionProgress: (frac) => { this.proKneel.reachWant = frac * 0.9; },
+      onActionDone: () => { this.proKneel.reachWant = 1; },
     });
     this.talkTick = null; this.hero.scriptPose = null; this.releaseCutCam();
     await this.cine(loadShots(this.proHost, who));
@@ -1471,7 +1504,7 @@ export class ActShow {
     await new Promise(r => after(0.65, () => r(null)));
     seeOnce('wake1'); let up = false, talked = false;
     const giveBlade = () => { const w = this.hero.a.bones.weapon; if (w) w.visible = true; };
-    const getUp = () => { if (up) return; up = true; cutWakeCam('rise'); const h = this.hero; let k = 0; const step = () => { k = Math.min(1, k + 1 / (30 * 3.2)); wakeK(k);
+    const getUp = (startK = 0) => { if (up) return; up = true; cutWakeCam('rise'); const h = this.hero; let k = Math.max(0, Math.min(0.95, startK)); const step = () => { k = Math.min(1, k + 1 / (30 * 3.2)); wakeK(k);
       if (k < 1) { after(1 / 30, step); return; }
       h.pos.x += Math.sin(h.a.yaw) * GETUP_STEP; h.pos.z += Math.cos(h.a.yaw) * GETUP_STEP; h.a.root.position.copy(h.pos); h.a.body.position.set(0, 0, 0); h.a.body.rotation.set(0, 0, 0); h.scriptPose = null; if (talked) giveBlade(); };
       step(); };
@@ -1479,8 +1512,8 @@ export class ActShow {
       if (i === 0) { wakeJolt = 1; cue('whoosh', 0.35); cutWakeCam('hero'); }
       else if (l.who === 'duwu' || l.who === 'sunao') { cutWakeCam('banter'); }
       else if (l.action) {
-        wakeTurnWant = 0; getUp();
-        blood.drip(this.hero.a.chest());
+        wakeTurnWant = 0;
+        cutWakeCam('rise');
       } else if (/不喝外人/.test(l.text)) {
         wakeTurnWant = 1; cutWakeCam('avert');
       } else if (l.who === 'jiangjin' && !up) {
@@ -1489,6 +1522,13 @@ export class ActShow {
     }, (opt) => {
       if (opt.id === 'wake_refuse') { wakeTurnWant = 1; cutWakeCam('avert'); }
       if (opt.id === 'wake_drink') { const p = profile(); p.bonds = p.bonds ?? {}; p.bonds.duwu = (p.bonds.duwu ?? 0) + 1; saveProfile(); }
+    }, {
+      onActionProgress: (frac) => { if (!up) wakeK(frac * 0.42); },
+      onActionDone: () => {
+        wakeTurnWant = 0;
+        getUp(0.42);
+        blood.drip(this.hero.a.chest());
+      },
     });
     this.talkTick = null;
     getUp(); this.musicHold = null; this.music();
@@ -6386,14 +6426,14 @@ export class ActShow {
           let proT = 0, hiltReady = false;
           this.talkTick = (dt: number) => {
             proT += dt;
-            f.a.update(dt);
           };
           await this.talk(PRO_CUIXUAN, (idx, l) => {
             if (idx === 1 || l.who === 'jiangjin') {
               this.cutCam([hp.x + 3.4, 2.40, hp.z + 4.1], [hp.x + 0.1, 1.10, hp.z - 0.1], 36, { drift: [-0.22, -0.04, -0.26], fovDrift: -1.2 });
             } else if (idx === 2) {
+              cue('click', 0.24);
               this.cutCam([bp.x + 3.2, 2.42, bp.z + 4.2], [bp.x - 0.1, 1.15, bp.z + 0.1], 35, { drift: [-0.22, -0.03, -0.26], fovDrift: -1.3 });
-            } else if (/好灵的耳朵/.test(l.text)) {
+            } else if (/好灵的耳朵|能活过这三招/.test(l.text)) {
               if (f.a.bones.blade) f.a.bones.blade.visible = true;
               f.a.play(new Action('atk1', 0.55, 0.25));
               cue('draw', 0.95); cue('bladeRing', 0.8); shake(0.14);
@@ -6407,13 +6447,13 @@ export class ActShow {
               }
               this.cutCam([mx + 4.4, 2.65, mz + 4.8], [mx, 1.1, mz], 36, { drift: [-0.30, -0.05, -0.32], fovDrift: -1.2 });
             }
-          }, () => {
-            if (f.a.bones.blade) f.a.bones.blade.visible = true;
+          }, (opt) => {
             if (!hiltReady) {
               hiltReady = true;
               this.hero.scriptPose = () => heroHandOnHiltPose(this.hero.a, proT);
             }
-            cue('parry', 0.35); cue('snowWind', 0.45);
+            if (opt.id === 'cx_silent') cue('parry', 0.42);
+            else cue('snowWind', 0.45);
             fxRing(hp.clone().setY(0.06), 0xeef4ff, 2.0, { life: 0.75, width: 0.08, bright: 1.4 } as never);
           });
           this.hero.scriptPose = null; this.talkTick = null; this.releaseCutCam();
@@ -10668,7 +10708,7 @@ export class ActShow {
       this.dialogue.actionAnchor = this.hud.attackAnchor();
       if (this.phase === 'cine' || this.phase === 'talk') { this.timeline.update(rdt); this.dialogue.update(rdt); }
       // the bot reads fast: a line every 0.6 s (cutscenes play out)
-      if (this.botOn && this.dialogue.on && (this.botTalkT += rdt) > 0.6) { this.botTalkT = 0; this.dialogue.advance(); }
+      if (this.botOn && this.dialogue.on && (this.botTalkT += rdt) > 0.6) { this.botTalkT = 0; this.dialogue.botAdvance(); }
       if (this.phase === 'talk' || this.dialogue.on) {
         this.hero?.a.update(dt); this.hero?.scriptPose?.();
         for (const f of this.foes) f.a.update(dt);
@@ -11638,6 +11678,7 @@ export class ActShow {
     if (e.key === 'Escape' && !e.repeat && this.canPause()) { e.preventDefault(); this.pauseGame(); e.stopImmediatePropagation(); return; }   // (the menu must not take the same Esc as its 返回)
     if (e.key === 'Tab' && !e.repeat && !this.dialogue.on && (this.canPause() || (this.cards.on && this.phase === 'pick' && this.room >= 0 && !this.pause.on)) && this.room >= -1) { e.preventDefault(); this.openOwnedQuick(); e.stopImmediatePropagation(); return; }
     if (this.dialogue.on) {
+      const lk = e.key.toLowerCase();
       if (e.key === 'Escape') { e.preventDefault(); this.dialogue.holdSkip(true); return; }
       if (e.key === 'Tab' && !e.repeat) {
         e.preventDefault();
@@ -11645,13 +11686,25 @@ export class ActShow {
         this.banner.show('自动对话', on ? '已开启' : '已关闭', 1.1);
         return;
       }
+      if (this.dialogue.inAction && this.dialogue.actionSwipe) {
+        const dir: SwipeDir | null =
+          lk === 'd' || lk === 'arrowright' ? 'right' :
+          lk === 'a' || lk === 'arrowleft' ? 'left' :
+          lk === 'w' || lk === 'arrowup' ? 'up' :
+          lk === 's' || lk === 'arrowdown' ? 'down' : null;
+        if (dir) {
+          e.preventDefault();
+          this.dialogue.swipeKey(dir, true);
+          return;
+        }
+      }
       if (this.dialogue.inChoice && !e.repeat) {
-        const lk = e.key.toLowerCase();
         if (lk === 'w' || lk === 'arrowup') { e.preventDefault(); this.dialogue.nav('up'); return; }
         if (lk === 's' || lk === 'arrowdown') { e.preventDefault(); this.dialogue.nav('down'); return; }
         if (lk === '1' || lk === '2' || lk === '3') { e.preventDefault(); this.dialogue.nav(Number(lk) - 1); if (!this.dialogue.on) this.inp.latch(true); return; }
       }
-      if (['Enter', ' ', 'j', 'J'].includes(e.key)) {
+      const isConfirm = e.key === 'Enter' || e.key === ' ' || lk === 'j' || BIND.key.attack.includes(lk);
+      if (isConfirm) {
         e.preventDefault();
         if (this.dialogue.inAction) this.dialogue.holdAction(true);
         if (!e.repeat) { this.dialogue.advance(); if (!this.dialogue.on) this.inp.latch(true); }
@@ -11664,11 +11717,18 @@ export class ActShow {
     if (k && !e.repeat) { e.preventDefault(); this.cards.key(k); if (!this.cards.on) this.inp.latch(true); }
   }
   private keyUp(e: KeyboardEvent) {
+    const lk = e.key.toLowerCase();
     if (e.key === 'Escape') {
       this.timeline.key(false);
       this.dialogue.holdSkip(false);
     }
-    if (['Enter', ' ', 'j', 'J'].includes(e.key)) this.dialogue.holdAction(false);
+    const dir: SwipeDir | null =
+      lk === 'd' || lk === 'arrowright' ? 'right' :
+      lk === 'a' || lk === 'arrowleft' ? 'left' :
+      lk === 'w' || lk === 'arrowup' ? 'up' :
+      lk === 's' || lk === 'arrowdown' ? 'down' : null;
+    if (dir) this.dialogue.swipeKey(dir, false);
+    if (e.key === 'Enter' || e.key === ' ' || lk === 'j' || BIND.key.attack.includes(lk)) this.dialogue.holdAction(false);
   }
   // ------------------------------------------------------------ the pad on the screens that are menus; the pause
   /** the pad on the cards, the conversations, the cutscenes, the opening; Start pauses (act-30 之后) */
@@ -11683,6 +11743,27 @@ export class ActShow {
       else if (this.padSkip && !n.backHeld) { this.padSkip = false; this.dialogue.holdSkip(false); }
     } else this.padSkip = false;
     if (this.dialogue.on) {
+      if (this.dialogue.inAction && this.dialogue.actionSwipe) {
+        const gp = activePad();
+        let px = 0, py = 0;
+        if (gp) {
+          const lx = gp.axes[0] ?? 0, ly = gp.axes[1] ?? 0;
+          const rx = gp.axes[2] ?? 0, ry = gp.axes[3] ?? 0;
+          const dx = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
+          const dy = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
+          const cands: Array<[number, number]> = [[lx, ly], [rx, ry], [dx, dy]];
+          let bestM = 0;
+          for (const [cx, cy] of cands) {
+            const m = Math.hypot(cx, cy);
+            if (m > bestM) { bestM = m; px = cx; py = cy; }
+          }
+          if (bestM > 0.35) PAD.device = 'pad';
+        }
+        this.dialogue.swipePad(px, py);
+        if (n.ok || n.x) this.dialogue.advance();
+        return;
+      }
+      this.dialogue.swipePad(0, 0);
       if (this.dialogue.inChoice) {
         if (n.up) this.dialogue.nav('up');
         else if (n.down) this.dialogue.nav('down');
@@ -11692,6 +11773,7 @@ export class ActShow {
       }
       return;
     }
+    this.dialogue.swipePad(0, 0);
     if (this.cards.on) {
       if (n.left) this.cards.key('left');
       else if (n.right) this.cards.key('right');

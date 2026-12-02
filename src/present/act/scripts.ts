@@ -68,7 +68,7 @@ const COLD = pick('cold_cards', [
 export const COLD_CARDS = COLD.slice(0, -2);
 export const PRO_COLD = COLD_CARDS[COLD_CARDS.length - 2] ?? COLD_CARDS[0];
 export const PRO_CAPTIONS = COLD.slice(-2);   // (11-19: no year; history only the backdrop)
-/** act-218 序章互动式对白（保留全部原配音台词，去除冗余括号旁白，嵌入态度选项与亲手按键交互） */
+/** act-218 / act-225 序章互动式对白（全量核对分支承接，保留 100% 原配音台词，去除莫名穿帮与冗余落回，升级滑动手势交互） */
 export const PRO_AMBUSH: Line[] = [
   L('sentry', '摸他怀里！肯定藏着干粮！'),
   {
@@ -81,7 +81,7 @@ export const PRO_AMBUSH: Line[] = [
       { id: 'amb_draw', tag: '沉默', label: '沉默拔刀', end: true },
     ],
   },
-  { who: 'act', text: '', action: { verb: '拔刀迎敌', custom: true } },
+  { who: 'act', text: '', action: { verb: '拔刀迎敌', swipe: 'right', dur: 0.26, custom: true } },
 ];
 
 export const PRO_CUIXUAN: Line[] = [
@@ -93,16 +93,38 @@ export const PRO_CUIXUAN: Line[] = [
     timer: 7,
     defaultChoice: 0,
     choices: [
-      { id: 'cx_blood', tag: '决绝', label: '收了刀，就还命', reply: [L('jiangjin', '收了文家的刀，便该还文家的命。')] },
-      { id: 'cx_ask', tag: '追问', label: '那夜谁下的手？', reply: [L('jiangjin', '那夜在寒山坞下手的，还有谁？'), L('cuixuan', '能活过这三招，我再慢慢告诉你。')] },
-      { id: 'cx_silent', tag: '沉默', label: '按镡亮刀' },
+      {
+        id: 'cx_blood',
+        tag: '决绝',
+        label: '收了刀，就还命',
+        reply: [
+          L('jiangjin', '收了文家的刀，便该还文家的命。'),
+          L('cuixuan', '好灵的耳朵。让我见识见识你的刀。'),
+        ],
+      },
+      {
+        id: 'cx_ask',
+        tag: '追问',
+        label: '那夜谁下的手？',
+        reply: [
+          L('jiangjin', '那夜在寒山坞下手的，还有谁？'),
+          L('cuixuan', '能活过这三招，我再慢慢告诉你。'),
+        ],
+      },
+      {
+        id: 'cx_silent',
+        tag: '沉默',
+        label: '按镡亮刀',
+        reply: [
+          L('cuixuan', '好灵的耳朵。让我见识见识你的刀。'),
+        ],
+      },
     ],
   },
-  L('cuixuan', '好灵的耳朵。让我见识见识你的刀。'),
 ];
 
 export const PRO_FALL: Line[] = [
-  { who: 'act', text: '', action: { verb: '伸手抓刀' } },
+  { who: 'act', text: '', action: { verb: '伸手抓刀', swipe: 'right', dur: 0.36, sfx: 'reach' } },
   L('cuixuan', '那四个拿刀的，你一个还没杀过。'),
   L('cuixuan', '现在找我，太早了。'),
   L('cuixuan', '拖去后门，扔进乱葬沟。'),
@@ -111,7 +133,7 @@ export const PRO_FALL: Line[] = [
 export const PRO_DAWN: Line[] = [
   L('duwu', '崔府后沟这死人，冻得梆硬，衣裳都扒不下来。'),
   L('duwu', '咦，白毛小子怀里死箍着把亮钢刀，值钱货！'),
-  { who: 'act', text: '', action: { verb: '扣住他手腕' } },
+  { who: 'act', text: '', action: { verb: '扣住他手腕', swipe: 'up', dur: 0.26, sfx: 'grab' } },
   L('duwu', '娘哎！……活、活的？！'),
 ];
 
@@ -119,6 +141,8 @@ export const PRO_WAKE: Line[] = [
   L('sunao', '别乱挺。三根断肋刚缚上，你想扎破肺？'),
   L('jiangjin', '……我的刀。'),
   L('duwu', '在火堆边烤着呢！俺从崔府后沟把你拖回来的！'),
+  L('duwu', '先说好，俺本来图你这身行头，可不是白救你！'),
+  L('sunao', '图行头？他把扒死人换的铜钱全塞给我，求我来接骨。'),
   {
     who: 'duwu',
     text: '俺那是怕死窑里晦气！来，喝碗热汤暖暖身子。',
@@ -132,6 +156,9 @@ export const PRO_WAKE: Line[] = [
         reply: [
           L('jiangjin', '……我不喝外人的东西。'),
           L('sunao', '红炭烫烂的眼，熬成雪的头发……好重的仇。'),
+          L('duwu', '不喝拉倒……哎，小兄弟，你叫啥名？'),
+          L('jiangjin', '……刘白。'),
+          L('duwu', '得，往后叫你白哥！这是破瓦窑，你安心养着。'),
         ],
       },
       {
@@ -140,13 +167,15 @@ export const PRO_WAKE: Line[] = [
         label: '抿一口热汤',
         reply: [
           L('jiangjin', '……这碗汤，连同救命的账，我一并记着。'),
+          L('jiangjin', '……刘白。'),
           L('duwu', '得，往后叫你白哥！这是破瓦窑，你安心养着。'),
         ],
       },
     ],
   },
-  { who: 'act', text: '', action: { verb: '撑起身来' } },
+  { who: 'act', text: '', action: { verb: '撑起身来', swipe: 'up', dur: 0.36, sfx: 'rise' } },
   L('jiangjin', '崔玄还在司空府。把刀给我。'),
+  L('sunao', '你这副散架的身子，连崔府的门槛都跨不进去。'),
   {
     who: 'sunao',
     text: '够不着那位长史，先去寻你账上够得着的。',

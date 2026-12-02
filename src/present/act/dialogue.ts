@@ -19,12 +19,25 @@ import { GRADE } from '../look/post';
 import { shake } from '../engine/clock';
 import { loadImage, makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { paintPixelSkipRing } from './timeline';
-import { PAD, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H } from './pad';
+import { PAD, isTouchLayout, padRumble, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H } from './pad';
 import { drawPixelPlaque } from './uiPlate';
 import { SKIN } from './skin';
 import { uiScale, uiSafeInsets } from './uiScale';
 import { ACTIVE_TALK } from '../look/actorFace';
 
+export type SwipeDir = 'right' | 'left' | 'up' | 'down';
+export interface ActionSpec {
+  verb: string;
+  hold?: number;
+  /** Detroit-style directional swipe/slide gesture (touch/mouse drag, matching WASD/Arrow hold on keyboard, stick/d-pad push on gamepad) */
+  swipe?: SwipeDir;
+  /** Duration (s) for keyboard/gamepad directional slide to fill 0 -> 1 (default 0.28s) */
+  dur?: number;
+  /** Suppress default completion flash/SFX when caller runs a bespoke 3D climax (e.g. playOpeningDrawClash) */
+  custom?: boolean;
+  /** Contextual completion SFX profile for non-sword beats */
+  sfx?: 'reach' | 'grab' | 'rise';
+}
 export interface ChoiceOption {
   label: string;
   tag?: string;
@@ -43,7 +56,11 @@ export interface Line {
   timer?: number;
   defaultChoice?: number;
   /** Detroit-style interactive story verb replacing passive (act) narration */
-  action?: { verb: string; hold?: number; custom?: boolean };
+  action?: ActionSpec;
+}
+export interface TalkHooks {
+  onActionProgress?: (frac: number, line: Line) => void;
+  onActionDone?: (line: Line) => void;
 }
 interface Speaker { name: string; side: 'L' | 'R'; mute?: boolean }
 /** the cast: ids match the portrait files (src/assets/portraits/<id>.png) and docs/STORY.md */
@@ -94,7 +111,7 @@ export function resolvePortrait(who: string, text: string, mood?: string, heroHa
     else if (mood === 'soft' || /好重的仇|可怜|烤烤手|热水|活着回来|苦|叹|留了|去吧|熬|药罐|阿皎|闺女|暖|傻小子|挖出来|白养|温着汤|摆了一只碗|摘了布|破布摘了|汤还烫着/.test(text)) want = 'sunao_soft';
   } else if (baseWho === 'cuixuan') {
     if (mood === 'defeat' || /亲爹|动手吧|够了|了结|认出|像你娘|抵上喉咙|反倒抖|真不杀我|破了前门/.test(text)) want = 'cuixuan_defeat';
-    else if (mood === 'blade' || /刀在我这|四个人|那四个|太早了|见识见识你的刀|听好了|配|拔刀|出刀吧|杀|第几柄|灯灭|乱葬沟|棋局/.test(text)) want = 'cuixuan_blade';
+    else if (mood === 'blade' || /刀在我这|四个人|那四个|太早了|见识见识你的刀|能活过这三招|听好了|配|拔刀|出刀吧|杀|第几柄|灯灭|乱葬沟|棋局/.test(text)) want = 'cuixuan_blade';
   } else if (baseWho === 'chulei') {
     if (mood === 'panic' || /饶|别杀|不是我|求|饶命|放过|我说|供|崔|洛阳|阎虎/.test(text)) want = 'chulei_panic';
   } else if (baseWho === 'yanhu') {
@@ -276,6 +293,8 @@ export class Dialogue {
   private outK = 0; private lastSpeaker: 'L' | 'R' | null = null;
   private onLine: ((i: number, line: Line) => void) | null = null;
   private onChoice: ((opt: ChoiceOption, idx: number) => void) | null = null;
+  private onActionProgress: ((frac: number, line: Line) => void) | null = null;
+  private onActionDone: ((line: Line) => void) | null = null;
   private ink: InkLine;
   private lines: Line[] = []; private i = 0; private shown = 0; private charBudget = 0; private t = 0;
   private done: (() => void) | null = null; private drawn = ''; private openT = 0;
@@ -284,7 +303,7 @@ export class Dialogue {
   private holding = false; private holdT = 0; private skipped = false;
   get wasSkipped() { return this.skipped; }
   private skipRing: THREE.Mesh; private skipCanvas: HTMLCanvasElement; private skipTex: THREE.CanvasTexture; private skipStep = -1;
-  /** act-218 / act-219: Codex-matched ortho pixel choice plaques + real-Attack-button anchored action verb plaque */
+  /** act-218 / act-225: Codex-matched ortho pixel choice plaques + Detroit-style directional swipe rails */
   private ov: Overlay | null = null;
   actionAnchor: { x: number; y: number; size: number } | null = null;
   private choiceMesh: THREE.Mesh; private choiceCanvas: HTMLCanvasElement; private choiceTex: THREE.CanvasTexture | null = null;
@@ -296,6 +315,10 @@ export class Dialogue {
   private actionKey = ''; private actionW = 1; private actionH = 1;
   private actionBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private actionHolding = false; private actionHoldT = 0;
+  private swipeFrac = 0; private swipeTickStep = 0; private swipeNudgeT = 0;
+  private swipeKeyDir: SwipeDir | null = null;
+  private swipePadVec = { x: 0, y: 0 };
+  private swipeDrag: { active: boolean; x0: number; y0: number; moved: number } | null = null;
 
   constructor(private L: UiLayer, ov: Overlay | null = null) {
     this.ov = ov;
@@ -316,18 +339,20 @@ export class Dialogue {
     this.actionMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     this.actionMesh.renderOrder = 66; this.actionMesh.visible = false; (ov ? ov.scene : L.scene).add(this.actionMesh);
   }
-  /** Current action beat state for spotlighting the real HUD Attack button */
+  /** Current action beat state for spotlighting the real HUD Attack button (hidden on Detroit-style swipe beats, which render their own gesture rail) */
   actionState(): { active: boolean; hold: boolean; frac: number; holding: boolean } | null {
     if (!this.on) return null;
     const act = this.lines[this.i]?.action;
-    if (!act) return null;
+    if (!act || act.swipe) return null;
     const holdNeed = act.hold ?? 0;
     return { active: true, hold: holdNeed > 0, frac: holdNeed > 0 ? Math.min(1, this.actionHoldT / holdNeed) : 0, holding: this.actionHolding };
   }
   /** play lines; resolves when the last is dismissed (or skipped by long press) */
-  play(lines: Line[], onLine?: (i: number, line: Line) => void, onChoice?: (opt: ChoiceOption, idx: number) => void): Promise<void> {
+  play(lines: Line[], onLine?: (i: number, line: Line) => void, onChoice?: (opt: ChoiceOption, idx: number) => void, hooks?: TalkHooks): Promise<void> {
     this.onLine = onLine ?? null;
     this.onChoice = onChoice ?? null;
+    this.onActionProgress = hooks?.onActionProgress ?? null;
+    this.onActionDone = hooks?.onActionDone ?? null;
     this.lines = lines.filter(l => l.text || l.action).map(l => (!l.action && /^（[^（）]*）$/.test(l.text.trim()) ? { ...l, who: 'act' } : l));
     this.i = 0; this.shown = 0; this.charBudget = 0; this.t = 0; this.drawn = ''; this.on = true; this.openT = 0; this.box.visible = true;
     this.outK = 0; this.autoWait = 0; this.shakeT = 0; this.tickCount = 0; this.holding = false; this.holdT = 0; this.skipped = false; this.skipStep = -1;
@@ -347,9 +372,21 @@ export class Dialogue {
     this.choiceMesh.visible = false;
     this.actionHolding = false; this.actionHoldT = 0; this.actionKey = '';
     this.actionMesh.visible = false;
+    this.swipeFrac = 0; this.swipeTickStep = 0; this.swipeNudgeT = 0;
+    this.swipeKeyDir = null; this.swipePadVec = { x: 0, y: 0 }; this.swipeDrag = null;
+    // Prevent hold-to-skip leaking from a tap/click that just transitioned into a choice or action beat
+    this.holding = false; this.holdT = 0; this.skipRing.visible = false;
   }
   get inChoice() { return this.on && this.choiceOpen; }
   get inAction() { return this.on && !!this.lines[this.i]?.action; }
+  get actionSwipe(): SwipeDir | null { return this.on ? (this.lines[this.i]?.action?.swipe ?? null) : null; }
+  get currentActionFrac(): number {
+    if (!this.on) return 0;
+    const act = this.lines[this.i]?.action;
+    if (!act) return 0;
+    if (act.swipe) return this.swipeFrac;
+    return act.hold && act.hold > 0 ? Math.min(1, this.actionHoldT / act.hold) : 0;
+  }
   /** hold Escape / pointer / pad Back for 0.65 s to skip the entire conversation */
   holdSkip(down: boolean) { if (this.on || !down) this.holding = down; }
   toggleAuto() { this.autoPlay = !this.autoPlay; return this.autoPlay; }
@@ -375,11 +412,15 @@ export class Dialogue {
     if (!tex) { m.visible = false; return; }
     mat.map = tex; if (tex.image) { const img = tex.image as { width: number; height: number }; S.aspect = img.width / img.height; S.ih = img.height; m.visible = true; }
   }
-  /** a tap / Enter / the cut button: completes the current line, confirms choice, or fires interactive action beat */
+  /** a tap / Enter / the cut button: completes the current line, confirms choice, or nudges/fires interactive action beat */
   advance() {
     if (!this.on) return false;
     const line = this.lines[this.i];
     if (line?.action) {
+      if (line.action.swipe) {
+        this.nudgeSwipe();
+        return true;
+      }
       if (line.action.hold && line.action.hold > 0) { this.actionHolding = true; return true; }
       this.finishAction();
       return true;
@@ -397,6 +438,56 @@ export class Dialogue {
     this.stepNext();
     return true;
   }
+  /** QA auto-bot advance: also completes swipe action beats automatically */
+  botAdvance() {
+    if (!this.on) return false;
+    if (this.lines[this.i]?.action?.swipe) { this.finishAction(); return true; }
+    return this.advance();
+  }
+  private swipeVec(dir: SwipeDir): [number, number] {
+    if (dir === 'right') return [1, 0];
+    if (dir === 'left') return [-1, 0];
+    if (dir === 'up') return [0, -1];
+    return [0, 1];
+  }
+  private nudgeSwipe() {
+    this.swipeNudgeT = 0.62;
+    cue('click', 0.28);
+    padRumble('light');
+  }
+  private setSwipeFrac(v: number) {
+    const next = Math.max(0, Math.min(1, v));
+    this.swipeFrac = next;
+    const step = Math.floor(next * 4);
+    if (step > this.swipeTickStep && step < 4) {
+      this.swipeTickStep = step;
+      cue('click', 0.22 + step * 0.08);
+      padRumble('light');
+    } else if (next < 0.08) {
+      this.swipeTickStep = 0;
+    }
+  }
+  /** Keyboard equivalent for Detroit-style directional swipe beats (W/↑, S/↓, A/←, D/→) */
+  swipeKey(dir: SwipeDir | null, down: boolean): boolean {
+    if (!this.on) return false;
+    const want = this.lines[this.i]?.action?.swipe;
+    if (!want) { this.swipeKeyDir = null; return false; }
+    if (!down) {
+      if (!dir || this.swipeKeyDir === dir) this.swipeKeyDir = null;
+      return true;
+    }
+    if (dir === want) {
+      this.swipeKeyDir = dir;
+      return true;
+    }
+    this.nudgeSwipe();
+    return true;
+  }
+  /** Gamepad analog stick / D-pad vector in screen coordinates (x right+, y down+) for directional swipe beats */
+  swipePad(x: number, y: number) {
+    this.swipePadVec.x = x;
+    this.swipePadVec.y = y;
+  }
   private stepNext() {
     this.resetInteractive();
     this.i++; this.shown = 0; this.charBudget = 0; this.t = 0; this.autoWait = 0; this.tickCount = 0;
@@ -411,6 +502,7 @@ export class Dialogue {
     this.choiceSel = Math.max(0, Math.min(line.choices.length - 1, line.defaultChoice ?? 0));
     this.choiceTimer = line.timer && line.timer > 0 ? line.timer : 0;
     this.choiceKey = '';
+    this.holding = false; this.holdT = 0; this.skipRing.visible = false;
     cue('scroll', 0.28);
   }
   private pickChoice(idx: number) {
@@ -431,12 +523,31 @@ export class Dialogue {
   private finishAction() {
     const line = this.lines[this.i];
     if (!line?.action) return;
+    this.swipeFrac = 1;
+    this.onActionProgress?.(1, line);
+    this.onActionDone?.(line);
     if (!line.action.custom) {
-      cue(line.action.hold ? 'draw' : 'parry', 0.72);
-      shake(0.14);
-      GRADE.flashCol.setRGB(1, 1, 1);
-      this.flashLeft = Math.max(this.flashLeft, 0.22);
-      GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+      if (line.action.sfx === 'reach') {
+        cue('snowWind', 0.45);
+        cue('whoosh', 0.42);
+        shake(0.08);
+      } else if (line.action.sfx === 'grab') {
+        cue('click', 0.85);
+        cue('land', 0.42);
+        shake(0.14);
+        padRumble('medium');
+      } else if (line.action.sfx === 'rise') {
+        cue('whoosh', 0.48);
+        cue('land', 0.32);
+        shake(0.09);
+        padRumble('light');
+      } else {
+        cue(line.action.hold ? 'draw' : 'parry', 0.72);
+        shake(0.14);
+        GRADE.flashCol.setRGB(1, 1, 1);
+        this.flashLeft = Math.max(this.flashLeft, 0.22);
+        GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+      }
     }
     this.stepNext();
   }
@@ -462,7 +573,7 @@ export class Dialogue {
     if (!this.on || !this.lines[this.i]?.action?.hold) { this.actionHolding = false; return; }
     this.actionHolding = down;
   }
-  /** Pointer handler for dialogue: direct choice click/hover, hold-action press/release, or tap-to-advance */
+  /** Pointer handler for dialogue: direct choice click/hover, Detroit-style swipe drag, hold-action press/release, or tap-to-advance */
   pointer(type: string, x: number, y: number): boolean {
     if (!this.on) return false;
     const line = this.lines[this.i];
@@ -478,6 +589,45 @@ export class Dialogue {
       return true;
     }
     if (line?.action) {
+      this.holdSkip(false);
+      if (line.action.swipe) {
+        const [vx, vy] = this.swipeVec(line.action.swipe);
+        if (type === 'down') {
+          this.swipeDrag = { active: true, x0: x, y0: y, moved: 0 };
+        } else if (type === 'move' && this.swipeDrag?.active) {
+          const dx = x - this.swipeDrag.x0, dy = y - this.swipeDrag.y0;
+          this.swipeDrag.moved = Math.max(this.swipeDrag.moved, Math.hypot(dx, dy));
+          const proj = dx * vx + dy * vy;
+          const perp = Math.abs(dx * -vy + dy * vx);
+          const touchNow = isTouchLayout(PAD.device);
+          const span = touchNow
+            ? Math.max(72, Math.min(108, Math.min(this.L.w, this.L.h) * 0.21))
+            : Math.max(96, Math.min(156, Math.min(this.L.w, this.L.h) * 0.24));
+          if (proj > 4 && perp <= Math.max(64, proj * 1.35)) {
+            const f = Math.max(0, Math.min(1, proj / span));
+            this.setSwipeFrac(f);
+            this.onActionProgress?.(this.swipeFrac, line);
+            if (this.swipeFrac >= (touchNow ? 0.85 : 0.88)) {
+              this.swipeDrag = null;
+              this.finishAction();
+            }
+          } else if (proj <= 0) {
+            this.setSwipeFrac(0);
+          }
+        } else if (type === 'up' || type === 'cancel') {
+          const drag = this.swipeDrag;
+          this.swipeDrag = null;
+          if (drag?.active) {
+            if (this.swipeFrac >= (isTouchLayout(PAD.device) ? 0.52 : 0.58)) {
+              this.finishAction();
+            } else if (drag.moved < 16) {
+              // Tapped without dragging: give crisp directional nudge bounce so the swipe direction is unmistakable
+              this.nudgeSwipe();
+            }
+          }
+        }
+        return true;
+      }
       if (type === 'down') {
         const a = this.actionAnchor;
         const onBtn = !a || Math.hypot(x - a.x, y - a.y) <= Math.max(56, a.size * 0.92);
@@ -492,8 +642,13 @@ export class Dialogue {
       }
       return true;
     }
-    if (type === 'down') { this.advance(); this.holdSkip(true); }
-    else if (type === 'up' || type === 'cancel') this.holdSkip(false);
+    if (type === 'down') {
+      this.advance();
+      // Only start hold-to-skip if we are STILL on a standard line (never leak holding=true into a choice or action beat!)
+      if (this.on && !this.choiceOpen && !this.lines[this.i]?.action) this.holdSkip(true);
+    } else if (type === 'up' || type === 'cancel') {
+      this.holdSkip(false);
+    }
     return true;
   }
   /** skip every remaining line cleanly (firing onLine & default choice callbacks along the way) */
@@ -712,18 +867,75 @@ export class Dialogue {
     const sx = this.shakeT > 0 ? Math.round(Math.sin(this.shakeT * 95) * 4 * (this.shakeT / 0.24)) : 0;
     const sy = this.shakeT > 0 ? Math.round(Math.cos(this.shakeT * 75) * 2.5 * (this.shakeT / 0.24)) : 0;
 
-    // act-218 / act-219: interactive story action beat — spotlights the REAL bottom-right HUD Attack button, with crisp verb plaque anchored neatly beside it (ZERO fake floating sword!)
+    // act-218 / act-225: Detroit-style directional swipe/slide gesture rail (or hold/tap plaque anchored to Attack button)
     if (line.action) {
       this.box.visible = false; this.nameMesh.visible = false; this.choiceMesh.visible = false;
       this.ink.fadeOut(dt);
+      const uScale = uiScale(L.w, L.h, 0.72, 2.8);
+      const safe = uiSafeInsets(L.w, L.h);
+      if (line.action.swipe) {
+        const dir = line.action.swipe;
+        const [vx, vy] = this.swipeVec(dir);
+        let drive = 0;
+        if (this.swipeKeyDir === dir) {
+          drive = 1;
+        } else {
+          const pProj = this.swipePadVec.x * vx + this.swipePadVec.y * vy;
+          if (pProj > 0.32) drive = Math.min(1.25, (pProj - 0.22) / 0.65);
+        }
+        if (drive > 0) {
+          const dur = line.action.dur ?? 0.28;
+          this.setSwipeFrac(this.swipeFrac + (dt / dur) * drive);
+          if (this.swipeFrac >= 1) { this.finishAction(); return; }
+        } else if (!this.swipeDrag?.active && this.swipeFrac > 0) {
+          this.setSwipeFrac(this.swipeFrac - dt * 3.8);
+        }
+        if (this.swipeNudgeT > 0) this.swipeNudgeT = Math.max(0, this.swipeNudgeT - dt);
+        this.onActionProgress?.(this.swipeFrac, line);
+        const nudgeBump = this.swipeNudgeT > 0 ? Math.sin((this.swipeNudgeT / 0.62) * Math.PI) * 0.24 : 0;
+        this.paintSwipeAction(line.action, this.swipeFrac, nudgeBump, uScale);
+        const horiz = dir === 'right' || dir === 'left';
+        const touchUI = isTouchLayout(PAD.device);
+        let cx: number, cy: number;
+        if (touchUI) {
+          // Anchor directly to the real right-thumb combat arc (Attack button resting spot, clear of right/bottom screen bezels & OS gestures!)
+          const a = this.actionAnchor;
+          const ax = a && a.size > 0 ? a.x : L.w - safe.right - Math.round(104 * uScale);
+          const ay = a && a.size > 0 ? a.y : L.h - safe.bottom - Math.round(96 * uScale);
+          if (horiz) {
+            cx = Math.round(ax - Math.round(44 * uScale));
+            cy = Math.round(ay - Math.round(8 * uScale));
+          } else {
+            // Vertical rail sits on the right edge of the plaque: align its bottom start knob right onto the thumb's Attack resting spot!
+            const railRightInset = Math.round(28 * uScale);
+            cx = Math.round(ax + railRightInset - this.actionW / 2);
+            cy = Math.round(ay - this.actionH * 0.34);
+          }
+          const padR = Math.max(36, Math.round(46 * uScale));
+          const padB = Math.max(34, Math.round(42 * uScale));
+          cx = Math.max(Math.round(safe.left + this.actionW / 2 + 16), Math.min(Math.round(L.w - safe.right - padR - this.actionW / 2), cx));
+          cy = Math.max(Math.round(safe.top + this.actionH / 2 + 16), Math.min(Math.round(L.h - safe.bottom - padB - this.actionH / 2), cy));
+        } else {
+          cx = horiz ? Math.round(L.w * 0.5) : Math.round(L.w * 0.70);
+          cy = horiz ? Math.round(L.h * 0.80) : Math.round(L.h * 0.60);
+          cx = Math.max(Math.round(safe.left + this.actionW / 2 + 14), Math.min(Math.round(L.w - safe.right - this.actionW / 2 - 14), cx));
+          cy = Math.max(Math.round(safe.top + this.actionH / 2 + 12), Math.min(Math.round(L.h - safe.bottom - this.actionH / 2 - 12), cy));
+        }
+        this.actionBox = { x0: cx - this.actionW / 2, y0: cy - this.actionH / 2, x1: cx + this.actionW / 2, y1: cy + this.actionH / 2 };
+        this.actionMesh.visible = true;
+        if (this.ov) { this.actionMesh.position.set(cx, -cy, 0); this.actionMesh.scale.set(this.actionW, this.actionH, 1); }
+        else { L.at(cx, cy, L.px(6 * uScale), this.actionMesh.position); this.actionMesh.scale.set(L.px(this.actionW, L.px(6 * uScale)), L.px(this.actionH, L.px(6 * uScale)), 1); }
+        this.lastSpeaker = null;
+        this.portraits(dt, null, sx, sy);
+        return;
+      }
       const holdNeed = line.action.hold ?? 0;
       if (holdNeed > 0) {
         this.actionHoldT = this.actionHolding ? this.actionHoldT + dt : Math.max(0, this.actionHoldT - dt * 2.5);
         if (this.actionHoldT >= holdNeed) { this.finishAction(); return; }
       }
-      const uScale = uiScale(L.w, L.h, 0.72, 2.8);
-      const safe = uiSafeInsets(L.w, L.h);
       const frac = holdNeed > 0 ? Math.min(1, this.actionHoldT / holdNeed) : 0;
+      this.onActionProgress?.(frac, line);
       this.paintAction(line.action, frac, uScale);
       const anchor = this.actionAnchor;
       let cx: number, cy: number;
@@ -1114,6 +1326,266 @@ export class Dialogue {
         g.fillRect(tipX, tipY - u * 2, u, u * 4);
       }
     }
+    const hd = BODY_FONT.current !== 'pixel';
+    if (!this.actionTex || resized) {
+      this.actionTex?.dispose();
+      this.actionTex = new THREE.CanvasTexture(c);
+      this.actionTex.colorSpace = THREE.SRGBColorSpace; this.actionTex.generateMipmaps = false;
+      this.actionTex.magFilter = this.actionTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+      (this.actionMesh.material as THREE.MeshBasicMaterial).map = this.actionTex;
+      (this.actionMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
+    } else {
+      this.actionTex.magFilter = this.actionTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+      this.actionTex.needsUpdate = true;
+    }
+    this.actionW = cw / dpr; this.actionH = ch / dpr;
+  }
+  /** Helper: draw a crisp stepped pixel directional chevron centered at (cx, cy) */
+  private fillPixelChevron(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, dir: SwipeDir, col: string, thick = 2) {
+    g.fillStyle = col;
+    for (let i = -r; i <= r; i++) {
+      const d = r - Math.abs(i);
+      if (dir === 'right') g.fillRect(cx - Math.round(r * 0.5) + d, cy + i, thick, 1);
+      else if (dir === 'left') g.fillRect(cx + Math.round(r * 0.5) - d - thick + 1, cy + i, thick, 1);
+      else if (dir === 'up') g.fillRect(cx + i, cy + Math.round(r * 0.5) - d - thick + 1, 1, thick);
+      else g.fillRect(cx + i, cy - Math.round(r * 0.5) + d, 1, thick);
+    }
+  }
+  /** act-225: Detroit-style forged-iron & antique-gold pixel swipe/slide gesture rail (horizontal or vertical) with device-adaptive prompt */
+  private paintSwipeAction(act: ActionSpec, frac: number, nudgeBump: number, uScale: number) {
+    const dir = act.swipe ?? 'right';
+    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const eff = Math.max(0, Math.min(1, Math.max(frac, nudgeBump)));
+    const fq = Math.round(eff * 48);
+    const animStep = Math.floor(this.t * 10) % 12;
+    const nudging = nudgeBump > 0.01 ? 1 : 0;
+    const touchUI = isTouchLayout(PAD.device);
+    const key = `SW|${act.verb}|${dir}|${fq}|${animStep}|${nudging}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${touchUI ? 1 : 0}|${PAD.family}|${language}`;
+    if (key === this.actionKey) return;
+    this.actionKey = key;
+
+    const s = Math.max(0.76, uScale);
+    const u = Math.max(1, Math.round(2 * s * dpr));
+    const fpx = Math.round(Math.max(22, 27 * s) * dpr);
+    const sealPx = Math.round(Math.max(13, 15 * s) * dpr);
+    const dev = PAD.device;
+    const verb = t(act.verb);
+    const keyCap = dir === 'right' ? 'D' : dir === 'left' ? 'A' : dir === 'up' ? 'W' : 'S';
+    const sealRaw =
+      dev === 'touch'
+        ? (dir === 'right' ? '向右滑动' : dir === 'left' ? '向左滑动' : dir === 'up' ? '向上滑动' : '向下滑动')
+        : dev === 'pad'
+          ? (dir === 'right' ? '右推摇杆' : dir === 'left' ? '左推摇杆' : dir === 'up' ? '上推摇杆' : '下推摇杆')
+          : (dir === 'right' ? '向右拖曳 · 按住' : dir === 'left' ? '向左拖曳 · 按住' : dir === 'up' ? '向上拖曳 · 按住' : '向下拖曳 · 按住');
+    const sealText = t(sealRaw);
+    const ks = Math.max(1, Math.round(Math.max(1.05, 1.2 * s) * dpr));
+    const capW = dev === 'key' ? keyCapWidth(keyCap) * ks : 0;
+    const capGap = dev === 'key' ? Math.round(7 * s * dpr) : 0;
+    const sealInnerW = bodyW(sealText, sealPx) + capGap + capW;
+    const sealPadX = Math.round(14 * s * dpr);
+    const sealW = sealInnerW + sealPadX * 2;
+    const topSealH = Math.max(Math.round(sealPx * 1.56), dev === 'key' ? KEYCAP_H * ks + u * 4 : 0);
+    const verbW = bodyW(verb, fpx);
+    const horiz = dir === 'right' || dir === 'left';
+
+    const c = this.actionCanvas;
+    let cw = 1, ch = 1;
+
+    if (horiz) {
+      const trackW = Math.round((touchUI ? Math.max(170, 208 * s) : Math.max(246, 304 * s)) * dpr);
+      const trackH = Math.round((touchUI ? Math.max(24, 27 * s) : Math.max(24, 28 * s)) * dpr);
+      const padX = Math.round((touchUI ? 18 : 24) * s * dpr);
+      cw = Math.max(trackW + padX * 2, verbW + padX * 2, sealW + Math.round(36 * s * dpr));
+      const topOff = Math.round(topSealH * 0.56);
+      const bodyH = Math.round(fpx * 1.42) + trackH + Math.round(44 * s * dpr);
+      ch = topOff + bodyH;
+      const resized = c.width !== cw || c.height !== ch;
+      if (resized) { c.width = cw; c.height = ch; }
+      const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+      g.clearRect(0, 0, cw, ch);
+
+      // Main forged-iron dark lacquer plaque
+      drawPixelPlaque(g, 0, topOff, cw, bodyH, u, {
+        active: true, bg: '#13101b', hi: '#241e30', border: '#06050a',
+        inner: eff > 0.1 || nudging ? '#ffe082' : '#d8ae56', accent: '#fff0b4', rivets: true,
+      });
+
+      // Top raised vermilion device badge + inline pixel keycap [D]/[A] on desktop
+      const sx = Math.round((cw - sealW) / 2);
+      g.fillStyle = '#07050a'; g.fillRect(sx - u, 0, sealW + u * 2, topSealH + u);
+      g.fillStyle = nudging ? '#b83226' : '#8e221b'; g.fillRect(sx, u, sealW, topSealH - u);
+      g.fillStyle = nudging ? '#ffe49e' : '#f0a070';
+      g.fillRect(sx, u, sealW, u); g.fillRect(sx, topSealH - u, sealW, u);
+      g.fillRect(sx, u, u, topSealH - u); g.fillRect(sx + sealW - u, u, u, topSealH - u);
+      const sealMidY = Math.round(topSealH * 0.52);
+      const slx = Math.round((cw - sealInnerW) / 2);
+      bodyText(g, sealText, slx, Math.round(sealMidY - sealPx * 0.48), sealPx, '#fff5de', 'left', '#07050b');
+      if (dev === 'key') {
+        paintKeyCap(g, keyCap, slx + bodyW(sealText, sealPx) + capGap, Math.round(sealMidY - (KEYCAP_H * ks) / 2), ks, true);
+      }
+
+      // Bold story verb centered with clean breathing room below the top seal
+      const verbY = topSealH + Math.round(10 * s * dpr);
+      bodyText(g, verb, Math.round(cw / 2), verbY, fpx, '#fff8e8', 'center', '#07050b');
+
+      // Forged-iron horizontal swipe track
+      const tx0 = Math.round((cw - trackW) / 2);
+      const ty0 = ch - trackH - Math.round(14 * s * dpr);
+      const trackMidY = ty0 + Math.round(trackH / 2);
+      g.fillStyle = '#06050a'; g.fillRect(tx0 - u, ty0 - u, trackW + u * 2, trackH + u * 2);
+      g.fillStyle = '#7e663e'; g.fillRect(tx0, ty0, trackW, u); g.fillRect(tx0, ty0 + trackH - u, trackW, u);
+      g.fillRect(tx0, ty0, u, trackH); g.fillRect(tx0 + trackW - u, ty0, u, trackH);
+      g.fillStyle = '#181422'; g.fillRect(tx0 + u, ty0 + u, trackW - u * 2, trackH - u * 2);
+
+      // Travel range inside track
+      const padKnob = Math.round(trackH * 0.62);
+      const startX = dir === 'right' ? tx0 + padKnob : tx0 + trackW - padKnob;
+      const endX = dir === 'right' ? tx0 + trackW - padKnob : tx0 + padKnob;
+      const knobX = Math.round(startX + (endX - startX) * eff);
+
+      // Animated marching golden chevrons showing exact swipe direction
+      const chevR = Math.max(3, Math.round(trackH * 0.24));
+      for (let k = 0; k < 5; k++) {
+        const uPos = ((k + animStep / 12) / 5);
+        const cx = Math.round(startX + (endX - startX) * (0.14 + uPos * 0.74));
+        const activeChev = uPos > eff;
+        const col = activeChev ? (k === Math.floor(animStep / 3) % 5 ? '#ffe89c' : '#9c7e42') : '#54462e';
+        this.fillPixelChevron(g, cx, trackMidY, chevR, dir, col, Math.max(2, u));
+      }
+
+      // Molten gold -> ivory stepped fill trail behind sliding knob
+      const fillL = Math.min(startX, knobX), fillW = Math.abs(knobX - startX);
+      if (fillW > 0) {
+        const barH = Math.max(u * 2, Math.round(trackH * 0.44));
+        const barY = trackMidY - Math.round(barH / 2);
+        g.fillStyle = '#d49a36'; g.fillRect(fillL, barY, fillW, barH);
+        g.fillStyle = '#ffe588'; g.fillRect(fillL, barY, fillW, Math.max(1, Math.round(barH * 0.52)));
+        g.fillStyle = '#fff9de'; g.fillRect(fillL, barY, fillW, Math.max(1, Math.round(barH * 0.24)));
+      }
+
+      // Destination target diamond socket
+      const tgtR = Math.max(4, Math.round(trackH * 0.34));
+      this.fillPixelDiamond(g, endX, trackMidY, tgtR + u, '#07050a');
+      this.fillPixelDiamond(g, endX, trackMidY, tgtR, eff >= 0.75 ? '#ff7452' : '#d6b05c', true, eff >= 0.75 ? '#ffe49e' : '#1b1626');
+
+      // Sliding forged-gold hilt/grip diamond knob + bright leading spark cross
+      const knobR = Math.max(6, Math.round(trackH * 0.56));
+      this.fillPixelDiamond(g, knobX, trackMidY, knobR + u, '#06050a');
+      this.fillPixelDiamond(g, knobX, trackMidY, knobR, eff > 0.08 ? '#fff0b2' : '#f0cb72');
+      this.fillPixelDiamond(g, knobX, trackMidY, Math.max(3, Math.round(knobR * 0.56)), '#98261e');
+      this.fillPixelDiamond(g, knobX, trackMidY, Math.max(2, Math.round(knobR * 0.28)), '#fff8e0');
+      if (eff > 0.05) {
+        g.fillStyle = '#fffaf0';
+        g.fillRect(knobX - u * 3, trackMidY, u * 6, u);
+        g.fillRect(knobX, trackMidY - u * 3, u, u * 6);
+      }
+
+      const hd = BODY_FONT.current !== 'pixel';
+      if (!this.actionTex || resized) {
+        this.actionTex?.dispose();
+        this.actionTex = new THREE.CanvasTexture(c);
+        this.actionTex.colorSpace = THREE.SRGBColorSpace; this.actionTex.generateMipmaps = false;
+        this.actionTex.magFilter = this.actionTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+        (this.actionMesh.material as THREE.MeshBasicMaterial).map = this.actionTex;
+        (this.actionMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
+      } else {
+        this.actionTex.magFilter = this.actionTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+        this.actionTex.needsUpdate = true;
+      }
+      this.actionW = cw / dpr; this.actionH = ch / dpr;
+      return;
+    }
+
+    // Vertical swipe rail ('up' | 'down'): sleek Han verb plaque on left + tall forged-iron vertical track on right
+    const trackW = Math.round((touchUI ? Math.max(28, 32 * s) : Math.max(30, 34 * s)) * dpr);
+    const trackH = Math.round((touchUI ? Math.max(134, 158 * s) : Math.max(152, 184 * s)) * dpr);
+    const gapX = Math.round((touchUI ? 10 : 14) * s * dpr);
+    const leftPadX = Math.round((touchUI ? 16 : 20) * s * dpr);
+    const leftW = Math.max(verbW + leftPadX * 2, sealW + Math.round(24 * s * dpr), Math.round((touchUI ? 148 : 188) * s * dpr));
+    const railPad = Math.round(12 * s * dpr);
+    cw = leftW + gapX + trackW + railPad * 2;
+    ch = trackH + railPad * 2;
+    const resized = c.width !== cw || c.height !== ch;
+    if (resized) { c.width = cw; c.height = ch; }
+    const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, cw, ch);
+
+    // Left verb & instruction plaque vertically centered alongside the rail
+    const topOff = Math.round(topSealH * 0.56);
+    const leftBodyH = Math.round(fpx * 1.54) + Math.round(34 * s * dpr);
+    const leftTotH = topOff + leftBodyH;
+    const ly0 = Math.round((ch - leftTotH) / 2);
+    drawPixelPlaque(g, 0, ly0 + topOff, leftW, leftBodyH, u, {
+      active: true, bg: '#13101b', hi: '#241e30', border: '#06050a',
+      inner: eff > 0.1 || nudging ? '#ffe082' : '#d8ae56', accent: '#fff0b4', rivets: true,
+    });
+    const sx = Math.round((leftW - sealW) / 2);
+    g.fillStyle = '#07050a'; g.fillRect(sx - u, ly0, sealW + u * 2, topSealH + u);
+    g.fillStyle = nudging ? '#b83226' : '#8e221b'; g.fillRect(sx, ly0 + u, sealW, topSealH - u);
+    g.fillStyle = nudging ? '#ffe49e' : '#f0a070';
+    g.fillRect(sx, ly0 + u, sealW, u); g.fillRect(sx, ly0 + topSealH - u, sealW, u);
+    g.fillRect(sx, ly0 + u, u, topSealH - u); g.fillRect(sx + sealW - u, ly0 + u, u, topSealH - u);
+    const sealMidY = ly0 + Math.round(topSealH * 0.52);
+    const slx = Math.round((leftW - sealInnerW) / 2);
+    bodyText(g, sealText, slx, Math.round(sealMidY - sealPx * 0.48), sealPx, '#fff5de', 'left', '#07050b');
+    if (dev === 'key') {
+      paintKeyCap(g, keyCap, slx + bodyW(sealText, sealPx) + capGap, Math.round(sealMidY - (KEYCAP_H * ks) / 2), ks, true);
+    }
+    const verbMidY = ly0 + topSealH + Math.round((leftTotH - topSealH) * 0.48);
+    bodyText(g, verb, Math.round(leftW / 2), Math.round(verbMidY - fpx / 2), fpx, '#fff8e8', 'center', '#07050b');
+
+    // Right tall forged-iron vertical track
+    const tx0 = leftW + gapX + railPad;
+    const ty0 = railPad;
+    const trackMidX = tx0 + Math.round(trackW / 2);
+    g.fillStyle = '#06050a'; g.fillRect(tx0 - u, ty0 - u, trackW + u * 2, trackH + u * 2);
+    g.fillStyle = eff > 0.1 || nudging ? '#f2cf78' : '#8c7246';
+    g.fillRect(tx0, ty0, trackW, u); g.fillRect(tx0, ty0 + trackH - u, trackW, u);
+    g.fillRect(tx0, ty0, u, trackH); g.fillRect(tx0 + trackW - u, ty0, u, trackH);
+    g.fillStyle = '#181422'; g.fillRect(tx0 + u, ty0 + u, trackW - u * 2, trackH - u * 2);
+
+    const padKnob = Math.round(trackW * 0.62);
+    const startY = dir === 'up' ? ty0 + trackH - padKnob : ty0 + padKnob;
+    const endY = dir === 'up' ? ty0 + padKnob : ty0 + trackH - padKnob;
+    const knobY = Math.round(startY + (endY - startY) * eff);
+
+    // Animated marching vertical golden chevrons
+    const chevR = Math.max(3, Math.round(trackW * 0.24));
+    for (let k = 0; k < 5; k++) {
+      const uPos = ((k + animStep / 12) / 5);
+      const cy = Math.round(startY + (endY - startY) * (0.14 + uPos * 0.74));
+      const activeChev = uPos > eff;
+      const col = activeChev ? (k === Math.floor(animStep / 3) % 5 ? '#ffe89c' : '#9c7e42') : '#54462e';
+      this.fillPixelChevron(g, trackMidX, cy, chevR, dir, col, Math.max(2, u));
+    }
+
+    // Molten gold -> ivory stepped fill trail behind rising knob
+    const fillT = Math.min(startY, knobY), fillH = Math.abs(knobY - startY);
+    if (fillH > 0) {
+      const barW = Math.max(u * 2, Math.round(trackW * 0.44));
+      const barX = trackMidX - Math.round(barW / 2);
+      g.fillStyle = '#d49a36'; g.fillRect(barX, fillT, barW, fillH);
+      g.fillStyle = '#ffe588'; g.fillRect(barX, fillT, Math.max(1, Math.round(barW * 0.52)), fillH);
+      g.fillStyle = '#fff9de'; g.fillRect(barX, fillT, Math.max(1, Math.round(barW * 0.24)), fillH);
+    }
+
+    // Destination socket diamond at top (or bottom)
+    const tgtR = Math.max(4, Math.round(trackW * 0.34));
+    this.fillPixelDiamond(g, trackMidX, endY, tgtR + u, '#07050a');
+    this.fillPixelDiamond(g, trackMidX, endY, tgtR, eff >= 0.75 ? '#ff7452' : '#d6b05c', true, eff >= 0.75 ? '#ffe49e' : '#1b1626');
+
+    // Sliding forged-gold grip diamond knob
+    const knobR = Math.max(6, Math.round(trackW * 0.56));
+    this.fillPixelDiamond(g, trackMidX, knobY, knobR + u, '#06050a');
+    this.fillPixelDiamond(g, trackMidX, knobY, knobR, eff > 0.08 ? '#fff0b2' : '#f0cb72');
+    this.fillPixelDiamond(g, trackMidX, knobY, Math.max(3, Math.round(knobR * 0.56)), '#98261e');
+    this.fillPixelDiamond(g, trackMidX, knobY, Math.max(2, Math.round(knobR * 0.28)), '#fff8e0');
+    if (eff > 0.05) {
+      g.fillStyle = '#fffaf0';
+      g.fillRect(trackMidX - u * 3, knobY, u * 6, u);
+      g.fillRect(trackMidX, knobY - u * 3, u, u * 6);
+    }
+
     const hd = BODY_FONT.current !== 'pixel';
     if (!this.actionTex || resized) {
       this.actionTex?.dispose();
