@@ -1595,6 +1595,10 @@ export class ActShow {
     }
     return true;
   }
+  /** Called by cloudSave boot/resume hydration so late mobile cloud pulls immediately re-sync equipped outfit & visuals. */
+  refreshFromCloud() {
+    this.syncCollectorVisuals();
+  }
   /** Sync all A1/A2/A3 collector visuals (outfit, blade FX skin, UI skin, Cinema Ink filter) from profile */
   private syncCollectorVisuals() {
     const p = profile(), allFree = this.dbgAllWeapons;
@@ -3080,6 +3084,25 @@ export class ActShow {
       return;
     }
   }
+  /** Settings helper: cycle through unlocked outfits (new default + classic looks + any unlocked collector outfits) */
+  private cycleUnlockedOutfit() {
+    const p = profile(), allFree = this.dbgAllWeapons;
+    const avail = COLLECTORS.filter(c => c.cat === 'outfit' && isCollectorUnlocked(p, c.id, allFree));
+    if (avail.length <= 1) return;
+    const cur = activeOutfitId(p, allFree);
+    const idx = avail.findIndex(c => c.value === cur);
+    const next = avail[(idx + 1 + avail.length) % avail.length];
+    p.wear = next.value;
+    ensureAds(p).trialOutfit = null;
+    saveProfile();
+    void flushCloudSave();
+    this.syncCollectorVisuals();
+  }
+  /** Current equipped outfit display name for Settings */
+  private currentOutfitLabel(): string {
+    const p = profile(), id = activeOutfitId(p, this.dbgAllWeapons);
+    return COLLECTORS.find(c => c.cat === 'outfit' && c.value === id)?.name ?? this.wearing.name;
+  }
   /** Settings helper: cycle through unlocked UI skins (iron + unlocked lacquer / bamboo) */
   private cycleUnlockedSkin() {
     const p = profile(), allFree = this.dbgAllWeapons || __DEBUG_UI__;
@@ -3791,6 +3814,7 @@ export class ActShow {
     // (11-18 用户：「调试只在我们本地打的桌面包里面存在就行了，比如换角色、换开场场景啥的」: dbg = a test switch — the WeChat and
     //  CrazyGames packages leave it out of 设置; they keep 震动, 试一下震动, 画质 and 语言)
     const SET: Array<{ label: () => string; short: () => string; run: () => void; dbg?: true; show?: () => boolean }> = [
+      { label: () => msg`行头：${this.currentOutfitLabel()}`, short: () => msg`行头：${this.currentOutfitLabel()}`, run: () => this.cycleUnlockedOutfit() },
       { label: () => `界面风格：${SKIN_NAME[SKIN.id]}（点这里换）`, short: () => msg`界面：${SKIN_NAME[SKIN.id]}`, run: () => this.cycleUnlockedSkin(), show: () => { const p = profile(); return isCollectorUnlocked(p, 'skin_lacquer', this.dbgAllWeapons) || isCollectorUnlocked(p, 'skin_bamboo', this.dbgAllWeapons); } },
       { label: () => msg`水墨滤镜：${profile().inkFilter && isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) ? '开' : isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) ? '关' : '长明灯解锁'}`, short: () => msg`水墨滤镜：${profile().inkFilter && isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) ? '开' : '关'}`, run: () => this.toggleInkFilterSetting(), show: () => isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) },
       { dbg: true, label: () => msg`正文字体：${BODY_FONT_NAME[BODY_FONT.current]}`, short: () => msg`正文字体：${BODY_FONT_NAME[BODY_FONT.current]}`, run: () => { const order: BodyFont[] = ['wenkai', 'serif', 'sans', 'pixel']; setBodyFont(order[(order.indexOf(BODY_FONT.current) + 1) % order.length]); } },

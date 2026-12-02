@@ -75,7 +75,11 @@ dh.add({
   flushCloudSave: () => flushCloudSave(),
 });
 dh.install();
-setCloudHydrateHook(resetProfileCache);
+let activeShow: ActShow | null = null;
+setCloudHydrateHook(() => {
+  resetProfileCache();
+  activeShow?.refreshFromCloud();
+});
 
 Promise.all([
   fontsReady,
@@ -93,7 +97,7 @@ Promise.all([
   try {
     let A: ActShow;
     const start = () => {
-      A = new ActShow(platform, true); G.__act = A;
+      A = new ActShow(platform, true); activeShow = A; G.__act = A;
       return A.startWithAudio();
     };
     gfx.start(() => {}, () => {

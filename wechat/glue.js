@@ -5,6 +5,27 @@
 // bundle after it uses.)
 var document = GameGlobal.document;
 
+// Auto-apply newly downloaded WeChat mini-game packages so phones never stay stuck on a cached old build.
+(function () {
+  try {
+    if (typeof wx === 'undefined' || !wx || typeof wx.getUpdateManager !== 'function') return;
+    var um = wx.getUpdateManager();
+    if (!um || typeof um.onUpdateReady !== 'function') return;
+    um.onUpdateReady(function () {
+      if (typeof wx.showModal === 'function') {
+        wx.showModal({
+          title: '发现新版本',
+          content: '新版本已下载完成，重启后即可生效。',
+          showCancel: false,
+          success: function () { um.applyUpdate(); }
+        });
+      } else {
+        um.applyUpdate();
+      }
+    });
+  } catch (e) { /* unsupported runtime */ }
+})();
+
 // 11-19 (act-91 on an iPhone in 高性能+: a black screen, vConsole「window.addEventListener is not a function」): under 高性能+ the runtime
 // has a bare `window` global — no addEventListener / removeEventListener — where plain 高性能 and normal mode have none. The game reads
 // `typeof window !== 'undefined'` as "a browser" in a dozen places (keys, the iOS haptic switch, the audio unlock, the pause menu's

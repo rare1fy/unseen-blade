@@ -255,7 +255,16 @@ function settingHelpOf(rawTitle: string): { title: string; lines: string[] } {
       ],
     };
   }
-  if (/造型|外观|Look|Outfit/i.test(rawTitle)) {
+  if (/行头|Outfit/i.test(rawTitle)) {
+    return {
+      title: '主角行头外观',
+      lines: [
+        '在已解锁的刘白外观之间即时切换（新版沧桑暗笠与旧版经典行头默认可用）。',
+        '更多典藏行头可在古窑长明灯中解锁。',
+      ],
+    };
+  }
+  if (/造型|外观|Look/i.test(rawTitle)) {
     return {
       title: '主角外观',
       lines: [
