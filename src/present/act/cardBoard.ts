@@ -463,26 +463,26 @@ export function keepsakeBoard(Hh: number, tier: number, locked = false, accentHe
   return { mesh, metal: M };
 }
 
-/** act-199: Matte Obsidian-Ink 3×3 悟性牌阵 tile (v3_05):
- *  Active = 1px warm antique-gold hairline + subtle warm dark-amber wash; Unlocked-Off = 1px cool dark slate hairline; Locked = deep charcoal. */
+/** act-199 / act-229: Matte Obsidian-Ink 3×3 悟性牌阵 tile:
+ *  Active = warm antique-gold rim + amber wash; Unlocked-Off = crisp celadon-jade rim + slate-jade panel; Locked = deep recessed ash-iron. */
 export function arcanaBoard(Hh: number, active: boolean, unlocked: boolean, awakening = false, _accentHex?: number) {
   const lay = arcanaLayout(Hh), H = lay.H;
   const M: Metal = !unlocked
-    ? { d: 0x1c1e24, m: 0x2c303a, l: 0x424854, glow: 0x606878 }
+    ? { d: 0x101216, m: 0x222630, l: 0x323846, glow: 0x464e5e }
     : active
       ? (awakening ? { d: 0x6a4c18, m: 0xd4a442, l: 0xf4cf74, glow: 0xffe080 } : { d: 0x5c441c, m: 0xc69840, l: 0xeac468, glow: 0xffdc78 })
-      : { d: 0x242830, m: 0x464e5a, l: 0x667080, glow: 0x8a98a8 };
-  const pc = !unlocked ? 0x111216 : active ? 0x1d1912 : 0x14161b;
-  const pl = !unlocked ? 0x16181e : active ? 0x2c2416 : 0x1b1e25;
-  const fr = 0.012;
+      : { d: 0x244034, m: 0x5e9478, l: 0x8cc8a6, glow: 0xa4e2be };
+  const pc = !unlocked ? 0x0b0c10 : active ? 0x211b12 : 0x131b19;
+  const pl = !unlocked ? 0x101218 : active ? 0x342916 : 0x22362d;
+  const fr = 0.013;
   const p: Parameters<typeof mergeBoxes>[0] = [], b: Parameters<typeof mergeBoxes>[0] = [];
-  p.push({ w: 1, h: H, d: 0.032, x: 0, y: 0, z: 0, c: 0x0b0b0f });
+  p.push({ w: 1, h: H, d: 0.032, x: 0, y: 0, z: 0, c: 0x090a0e });
   p.push({ w: 1 - 2 * fr, h: H - 2 * fr, d: 0.036, x: 0, y: 0, z: 0.002, c: pc });
-  p.push({ w: 1 - 2 * fr, h: 0.010, d: 0.038, x: 0, y: H / 2 - fr - 0.005, z: 0.003, c: pl });
-  b.push({ w: 1, h: fr, d: 0.044, x: 0, y: H / 2 - fr / 2, z: 0.004, c: active ? M.l : M.m });
+  p.push({ w: 1 - 2 * fr, h: 0.011, d: 0.038, x: 0, y: H / 2 - fr - 0.0055, z: 0.003, c: pl });
+  b.push({ w: 1, h: fr, d: 0.044, x: 0, y: H / 2 - fr / 2, z: 0.004, c: active ? M.l : unlocked ? M.l : M.m });
   b.push({ w: 1, h: fr, d: 0.044, x: 0, y: -H / 2 + fr / 2, z: 0.004, c: M.m });
   for (const s of [-1, 1]) b.push({ w: fr, h: H, d: 0.044, x: s * (0.5 - fr / 2), y: 0, z: 0.004, c: M.m });
-  const mesh = new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: M.glow, emissiveIntensity: active ? 0.12 : 0 }));
+  const mesh = new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: M.glow, emissiveIntensity: active ? 0.14 : unlocked ? 0.04 : 0 }));
   const panel = new THREE.Mesh(mergeBoxes(p), new THREE.MeshLambertMaterial({ vertexColors: true })); panel.renderOrder = 30; mesh.add(panel);
   return { mesh, metal: M };
 }
@@ -1145,8 +1145,8 @@ export function paintSteleFace(
   return tex;
 }
 
-/** act-199 / act-201: Proportionally-scaled Matte Obsidian-Ink 3×3 悟性牌阵 tile face (v3_05 — 148×158):
- *  ONLY `◆grasp` top-left + gold dot / lock top-right + 2-char name centered at bottom (zero overlap on 390p phones!). */
+/** act-199 / act-201 / act-229: Proportionally-scaled Matte Obsidian-Ink 3×3 悟性牌阵 tile face:
+ *  Clear 3-state separation: Active (warm gold glow + ●) vs Unlocked-Off (celadon-jade halo + bright title) vs Locked (recessed dark-iron diagonal seal hatch + dim ash title). */
 export function paintArcanaFace(
   spec: {
     short: string; grasp: number; rank: number; active: boolean; unlockCost: number; have?: number; canUnlock: boolean; awakening?: boolean;
@@ -1159,15 +1159,47 @@ export function paintArcanaFace(
   g.imageSmoothingEnabled = false;
   const unlocked = spec.rank > 0;
   const pad = Math.max(Math.round(5 * dpr), Math.round(10 * s * dpr));
+  const b = Math.max(1, Math.round(dpr));
 
   if (spec.active) {
-    g.fillStyle = 'rgba(54, 42, 18, 0.42)';
+    g.fillStyle = 'rgba(58, 44, 18, 0.48)';
     g.fillRect(0, 0, W, Hh);
-    g.fillStyle = 'rgba(196, 152, 68, 0.14)';
+    g.fillStyle = 'rgba(210, 162, 72, 0.16)';
     g.fillRect(0, 0, W, Math.round(Hh * 0.36));
-  } else if (!unlocked) {
-    g.fillStyle = 'rgba(6, 7, 10, 0.56)';
+    const rg = g.createRadialGradient(W * 0.5, Hh * 0.48, W * 0.06, W * 0.5, Hh * 0.48, W * 0.48);
+    rg.addColorStop(0, 'rgba(250, 210, 108, 0.24)');
+    rg.addColorStop(1, 'rgba(250, 210, 108, 0)');
+    g.fillStyle = rg;
     g.fillRect(0, 0, W, Hh);
+  } else if (unlocked) {
+    // Subtle celadon-jade illumination behind unlocked-off 3D relics so owned tiles read as alive & ready!
+    const rg = g.createRadialGradient(W * 0.5, Hh * 0.48, W * 0.05, W * 0.5, Hh * 0.48, W * 0.46);
+    rg.addColorStop(0, 'rgba(104, 198, 148, 0.20)');
+    rg.addColorStop(1, 'rgba(104, 198, 148, 0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, W, Hh);
+  } else {
+    // Deep recessed obsidian-ash veil + subtle 45° iron hatch lines so locked tiles look immediately sealed
+    g.fillStyle = 'rgba(4, 5, 8, 0.80)';
+    g.fillRect(0, 0, W, Hh);
+    g.save();
+    g.strokeStyle = 'rgba(116, 126, 148, 0.11)';
+    g.lineWidth = Math.max(1, Math.round(1.2 * dpr));
+    const step = Math.max(8, Math.round(11 * s * dpr));
+    g.beginPath();
+    for (let x = -Hh; x < W + Hh; x += step) {
+      g.moveTo(x, Hh);
+      g.lineTo(x + Hh, 0);
+    }
+    g.stroke();
+    g.restore();
+    // Subtle recessed inner iron frame
+    const ins = Math.max(3, Math.round(4 * s * dpr));
+    g.fillStyle = 'rgba(78, 86, 104, 0.26)';
+    g.fillRect(ins, ins, W - ins * 2, b);
+    g.fillRect(ins, Hh - ins - b, W - ins * 2, b);
+    g.fillRect(ins, ins, b, Hh - ins * 2);
+    g.fillRect(W - ins - b, ins, b, Hh - ins * 2);
   }
 
   // 1. Top-left clean unboxed ◆grasp
@@ -1176,15 +1208,15 @@ export function paintArcanaFace(
   const gMidY = pad + Math.round(gPx * 0.48);
   const dR = Math.max(3, Math.round(5 * s * dpr));
   const dCx = pad + dR;
-  g.fillStyle = !unlocked ? '#727884' : spec.awakening ? '#f2cf6a' : '#aae2bc';
+  g.fillStyle = !unlocked ? '#4c525e' : spec.awakening ? '#f2cf6a' : '#8ef0b2';
   for (let dy = -dR; dy <= dR; dy++) {
     const sp = dR - Math.abs(dy);
     g.fillRect(dCx - sp, gMidY + dy, sp * 2 + 1, 1);
   }
   const gTxt = String(spec.grasp);
-  bodyText(g, gTxt, dCx + dR + Math.round(5 * s * dpr), Math.round(gMidY - gPx * 0.56), gPx, !unlocked ? '#949aa6' : '#f2eadc', 'left', '#07060a');
+  bodyText(g, gTxt, dCx + dR + Math.round(5 * s * dpr), Math.round(gMidY - gPx * 0.56), gPx, !unlocked ? '#626876' : '#f4eee0', 'left', '#07060a');
 
-  // 2. Top-right: warm gold dot ● when Active, small muted lock when Locked
+  // 2. Top-right: warm gold dot ● when Active, crisp jade open ring ○ when Unlocked-Off (Locked uses prominent foreground padlock medallion!)
   if (spec.active) {
     const dotR = Math.max(3, Math.round(4.8 * s * dpr));
     const cx = W - pad - dotR, cy = gMidY;
@@ -1193,9 +1225,14 @@ export function paintArcanaFace(
       const sp = Math.round(Math.sqrt(Math.max(0, dotR * dotR - dy * dy)));
       g.fillRect(cx - sp, cy + dy, sp * 2 + 1, 1);
     }
-  } else if (!unlocked) {
-    const lSz = Math.max(Math.round(10 * dpr), Math.round(14 * ts * dpr));
-    drawMiniIcon(g, 'lock', Math.round(W - pad - lSz / 2), gMidY, lSz);
+  } else if (unlocked) {
+    const dotR = Math.max(3, Math.round(4.4 * s * dpr));
+    const cx = W - pad - dotR, cy = gMidY;
+    g.strokeStyle = '#7ec89e';
+    g.lineWidth = Math.max(1.4, 1.5 * dpr);
+    g.beginPath();
+    g.arc(cx, cy, dotR, 0, Math.PI * 2);
+    g.stroke();
   }
 
   // 3. Bottom centered 2-char name
@@ -1203,8 +1240,87 @@ export function paintArcanaFace(
   let namePx = Math.max(Math.round(14 * dpr), Math.round(19.5 * ts * dpr));
   while (namePx > Math.round(11 * dpr) && bodyW(nm, namePx) > W - Math.round(8 * dpr)) namePx--;
   const yName = Hh - Math.round(namePx * 1.12) - Math.max(Math.round(4 * dpr), Math.round(7 * s * dpr));
-  const nameCol = !unlocked ? '#8a8e98' : spec.active ? '#fff8e4' : '#e6dfd0';
+  const nameCol = !unlocked ? '#646a76' : spec.active ? '#fff8e4' : '#edf2ea';
   bodyText(g, nm, W / 2, yName, namePx, nameCol, 'center', '#07060a');
+
+  const tex = new THREE.CanvasTexture(c as HTMLCanvasElement); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** act-229: Foreground pixel-art forged-iron padlock medallion rendered IN FRONT OF locked 3D arcana relics so sealed state reads in 0.1s! */
+export function paintArcanaLockOverlay(canUnlock: boolean, w: number, h: number, rawDpr: number) {
+  const dpr = Math.min(2.5, Math.max(1.5, rawDpr || 1));
+  const s = Math.max(0.46, Math.min(2.8, Math.min(w / 148, h / 158)));
+  const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr));
+  const c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.imageSmoothingEnabled = false;
+  const b = Math.max(1, Math.round(dpr));
+
+  // Center of the 3D icon socket (slightly above vertical center, matching arcanaLayout SY = 0.04)
+  const cx = Math.round(W * 0.5);
+  const cy = Math.round(Hh * 0.47);
+
+  // Subtle horizontal sealed-iron wing lines flanking the central padlock medallion
+  const medW = Math.max(Math.round(28 * dpr), Math.round(42 * s * dpr));
+  const medH = Math.max(Math.round(30 * dpr), Math.round(44 * s * dpr));
+  const wingLen = Math.round(W * 0.16);
+  const wingY = cy;
+  g.fillStyle = canUnlock ? 'rgba(116, 218, 156, 0.42)' : 'rgba(130, 140, 162, 0.34)';
+  g.fillRect(Math.round(cx - medW * 0.5 - wingLen - 3 * dpr), wingY, wingLen, b);
+  g.fillRect(Math.round(cx + medW * 0.5 + 3 * dpr), wingY, wingLen, b);
+
+  // Compact chamfered obsidian medallion backing behind the padlock
+  const mx = Math.round(cx - medW * 0.5);
+  const my = Math.round(cy - medH * 0.5);
+  const ch = Math.max(3, Math.round(5 * s * dpr));
+  g.beginPath();
+  g.moveTo(mx + ch, my);
+  g.lineTo(mx + medW - ch, my);
+  g.lineTo(mx + medW, my + ch);
+  g.lineTo(mx + medW, my + medH - ch);
+  g.lineTo(mx + medW - ch, my + medH);
+  g.lineTo(mx + ch, my + medH);
+  g.lineTo(mx, my + medH - ch);
+  g.lineTo(mx, my + ch);
+  g.closePath();
+  g.fillStyle = 'rgba(8, 9, 14, 0.88)';
+  g.fill();
+  g.strokeStyle = canUnlock ? '#7ce2a4' : '#8c96ab';
+  g.lineWidth = Math.max(1.5, 1.6 * dpr);
+  g.stroke();
+
+  // Bold crisp 11×13 pixel-art forged-iron padlock centered inside the medallion
+  const u = Math.max(2, Math.round((medH * 0.64) / 13));
+  const x0 = Math.round(cx - 5.5 * u);
+  const y0 = Math.round(cy - 6.5 * u);
+  const R = (rx: number, ry: number, rw: number, rh: number, col: string) => {
+    g.fillStyle = col;
+    g.fillRect(x0 + rx * u, y0 + ry * u, rw * u, rh * u);
+  };
+  const shackleHi = canUnlock ? '#c8ffe0' : '#d6dfee';
+  const shackleMid = canUnlock ? '#74d89c' : '#96a2b8';
+  const bodyHi = canUnlock ? '#a4ecc0' : '#bcc6d8';
+  const bodyMid = canUnlock ? '#4e9c70' : '#788296';
+  const bodyLo = canUnlock ? '#2c5c42' : '#4a5060';
+  // Outer ink outline
+  R(2, 0, 7, 6, '#07080c');
+  R(0, 5, 11, 8, '#07080c');
+  // Shackle arch
+  R(3, 1, 5, 1, shackleHi);
+  R(2, 2, 2, 4, shackleMid);
+  R(7, 2, 2, 4, shackleMid);
+  R(2, 2, 1, 3, shackleHi);
+  R(4, 2, 3, 3, '#0a0b10');
+  // Padlock body
+  R(1, 6, 9, 6, bodyMid);
+  R(1, 6, 9, 1, bodyHi);
+  R(1, 7, 1, 4, bodyHi);
+  R(1, 11, 9, 1, bodyLo);
+  R(9, 7, 1, 4, bodyLo);
+  // Crisp keyhole
+  R(5, 8, 1, 2, '#0c0d14');
+  R(4, 8, 3, 1, '#0c0d14');
+  R(5, 10, 1, 1, '#1a1e28');
 
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;

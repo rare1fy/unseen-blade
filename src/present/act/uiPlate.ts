@@ -1721,16 +1721,25 @@ export class UiPlatePool {
         }
 
         // Header Row: Punched-through 3D Voxel Emblem Socket + Right Title / Rank Pips / Subtitle
+        const isLockedAltar = isAltar && spec.lv <= 0;
         const icoX = textX, icoY = padTop;
         g.clearRect(icoX, icoY, icoBox, icoBox);
         const rg = g.createRadialGradient(icoX + icoBox / 2, icoY + icoBox / 2, icoBox * 0.22, icoX + icoBox / 2, icoY + icoBox / 2, icoBox * 0.62);
         rg.addColorStop(0, 'rgba(8, 8, 12, 0)');
-        rg.addColorStop(1, isAltar ? 'rgba(116, 224, 160, 0.20)' : 'rgba(232, 184, 88, 0.20)');
+        rg.addColorStop(1, isLockedAltar ? 'rgba(110, 118, 138, 0.20)' : isAltar ? 'rgba(116, 224, 160, 0.20)' : 'rgba(232, 184, 88, 0.20)');
         g.fillStyle = rg;
         g.fillRect(icoX + b, icoY + b, icoBox - b * 2, icoBox - b * 2);
-        g.fillStyle = isAltar ? '#84caa0' : '#cfa65c';
+        g.fillStyle = isLockedAltar ? '#667084' : isAltar ? '#84caa0' : '#cfa65c';
         g.fillRect(icoX, icoY, icoBox, b); g.fillRect(icoX, icoY + icoBox - b, icoBox, b);
         g.fillRect(icoX, icoY, b, icoBox); g.fillRect(icoX + icoBox - b, icoY, b, icoBox);
+        if (isLockedAltar) {
+          const lSz = Math.max(Math.round(14 * dpr), Math.round(18 * kk * dpr));
+          const lx = icoX + icoBox - Math.round(lSz * 0.62);
+          const ly = icoY + icoBox - Math.round(lSz * 0.62);
+          g.fillStyle = 'rgba(8, 9, 14, 0.92)';
+          g.fillRect(lx - Math.round(lSz * 0.56), ly - Math.round(lSz * 0.56), Math.round(lSz * 1.12), Math.round(lSz * 1.12));
+          drawMiniIcon(g, 'lock', lx, ly, lSz);
+        }
 
         const hdrX = icoX + icoBox + Math.round(18 * kk * dpr);
         const rxEnd = textX + textW;
@@ -1741,26 +1750,31 @@ export class UiPlatePool {
         const row1Y = Math.max(icoY, Math.round(icoY + (icoBox - (tH + hdrGap + sH)) / 2));
         const row2Y = row1Y + tH + hdrGap;
 
-        bodyText(g, title, hdrX, row1Y, titlePx, '#f7f0e2', 'left', '#07060a');
+        bodyText(g, title, hdrX, row1Y, titlePx, isLockedAltar ? '#c6ccd8' : '#f7f0e2', 'left', '#07060a');
         if (spec.maxLv > 0) {
           const rkTxt = spec.lv > 0
             ? localize(rankNames[Math.min(3, spec.lv)] ?? `${spec.lv}阶`)
             : localize(isAltar ? '未参悟' : '未锻造');
           const rkW = Math.ceil(bodyW(rkTxt, rkPx));
           const pipsY = Math.round(row1Y + (tH - pipSz) / 2);
-          bodyText(g, rkTxt, rxEnd, Math.round(row1Y + (tH - rkPx * 1.08) / 2), rkPx, '#dfd4c0', 'right', '#07060a');
-          let px = rxEnd - rkW - Math.round(10 * kk * dpr) - pipSz;
-          for (let i = spec.maxLv - 1; i >= 0; i--) {
-            const lit = i < spec.lv;
-            if (lit) {
-              g.fillStyle = isAltar ? '#a8e0b8' : '#eec86a';
-              g.fillRect(px, pipsY, pipSz, pipSz);
-            } else {
-              g.fillStyle = '#807a72';
-              g.fillRect(px, pipsY, pipSz, b); g.fillRect(px, pipsY + pipSz - b, pipSz, b);
-              g.fillRect(px, pipsY, b, pipSz); g.fillRect(px + pipSz - b, pipsY, b, pipSz);
+          bodyText(g, rkTxt, rxEnd, Math.round(row1Y + (tH - rkPx * 1.08) / 2), rkPx, isLockedAltar ? '#9aa4b8' : '#dfd4c0', 'right', '#07060a');
+          if (isLockedAltar) {
+            const lkSz = Math.max(Math.round(11 * dpr), Math.round(14 * tk * dpr));
+            drawMiniIcon(g, 'lock', rxEnd - rkW - Math.round(10 * kk * dpr) - Math.round(lkSz * 0.5), Math.round(row1Y + tH * 0.48), lkSz);
+          } else {
+            let px = rxEnd - rkW - Math.round(10 * kk * dpr) - pipSz;
+            for (let i = spec.maxLv - 1; i >= 0; i--) {
+              const lit = i < spec.lv;
+              if (lit) {
+                g.fillStyle = isAltar ? '#a8e0b8' : '#eec86a';
+                g.fillRect(px, pipsY, pipSz, pipSz);
+              } else {
+                g.fillStyle = '#807a72';
+                g.fillRect(px, pipsY, pipSz, b); g.fillRect(px, pipsY + pipSz - b, pipSz, b);
+                g.fillRect(px, pipsY, b, pipSz); g.fillRect(px + pipSz - b, pipsY, b, pipSz);
+              }
+              px -= pipSz + pipGap;
             }
-            px -= pipSz + pipGap;
           }
         }
 

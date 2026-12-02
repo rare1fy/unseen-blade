@@ -51,10 +51,12 @@ export class Model3D extends THREE.Group {
   private disposed = false;
   addLit(...ms: THREE.Material[]) { for (const m of ms) this.lit.push({ m: m as THREE.MeshToonMaterial, base: (m as THREE.MeshToonMaterial).color.clone() }); }
   addTplRef(t: IconTpl) { t.refCount++; this.tplRefs.push(t); }
-  private dim = 0; private glowK = 1;
+  private dim = 0; private glowK = 1; private sealed = false;
   constructor(readonly kind: string) { super(); this.add(this.pivot); this.name = kind; }
   setDim(k: number) { this.dim = Math.max(0, Math.min(1, k)); this.apply(); return this; }
   setGlow(k: number) { this.glowK = Math.max(0, k); this.apply(); return this; }
+  /** Deeply desaturates and darkens a locked 3D relic into a cold ash-iron silhouette. */
+  setSealed(on: boolean) { if (this.sealed !== on) { this.sealed = on; this.apply(); } return this; }
   setOpacity(o: number) {
     const transparent = o < 0.999;
     for (const parts of [this.lit, this.glows]) for (const { m } of parts) {
@@ -63,6 +65,19 @@ export class Model3D extends THREE.Group {
     }
   }
   private apply() {
+    if (this.sealed) {
+      for (const l of this.lit) {
+        const lum = l.base.r * 0.299 + l.base.g * 0.587 + l.base.b * 0.114;
+        const v = 0.08 + lum * 0.16;
+        l.m.color.setRGB(v * 0.92, v * 0.96, v * 1.14);
+      }
+      for (const g of this.glows) {
+        const lum = g.base.r * 0.299 + g.base.g * 0.587 + g.base.b * 0.114;
+        const v = 0.05 + lum * 0.10;
+        g.m.color.setRGB(v * 0.88, v * 0.94, v * 1.12);
+      }
+      return;
+    }
     const lk = 1 - 0.62 * this.dim, gk = this.glowK * (1 - 0.85 * this.dim);
     for (const l of this.lit) l.m.color.copy(l.base).multiply(TMP.setRGB(lk, lk, lk * (1 + 0.08 * this.dim)));
     for (const g of this.glows) g.m.color.copy(g.base).multiplyScalar(gk);
