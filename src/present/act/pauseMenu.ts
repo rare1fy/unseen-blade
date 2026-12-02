@@ -403,7 +403,11 @@ export class PauseMenu {
   fromTitle = false;
   private quickClose = false;
   private sel = 0;
-  private setScroll = 0;
+  private setScrollPx = 0;
+  private setScrollMax = 0;
+  private setScrollVel = 0;
+  private setListBox = { x: 0, y: 0, w: 0, h: 0 };
+  private setRowStep = 46;
   private rows: Row[] = [];
   private rowRects: HitRowRect[] = [];
   private toggleGeoms = new Map<number, { on: boolean; x0: number; midX: number; x1: number }>();
@@ -457,9 +461,9 @@ export class PauseMenu {
       window.addEventListener('wheel', e => {
         if (!this.on) return;
         if (this.list.on && this.heroTab !== 0) this.list.scrollBy(e.deltaY * 0.6);
-        else if (this.inSettings && this.rows.length > this.maxVisibleSetRows()) {
-          const mv = this.maxVisibleSetRows();
-          this.setScroll = Math.max(0, Math.min(this.rows.length - mv, this.setScroll + (e.deltaY > 0 ? 1 : -1)));
+        else if (this.inSettings && this.setScrollMax > 0) {
+          this.setScrollVel = 0;
+          this.setScrollPx = Math.max(0, Math.min(this.setScrollMax, this.setScrollPx + e.deltaY * 0.75));
         }
       }, { passive: true });
     }
@@ -575,6 +579,9 @@ export class PauseMenu {
     this.host.stopPreview?.();
     this.on = false;
     this.wait = null;
+    this.setDrag = null;
+    this.downAt = -1;
+    this.setScrollVel = 0;
     PAUSE.menu = false;
     PAUSE.on = false;
     cue('deselect', 0.4);
@@ -648,7 +655,11 @@ export class PauseMenu {
     this.rows = this.build();
     this.wait = null;
     this.sel = p === 'ask' || p === 'askTitle' ? 1 : 0;
-    this.setScroll = 0;
+    this.setScrollPx = 0;
+    this.setScrollMax = 0;
+    this.setScrollVel = 0;
+    this.setDrag = null;
+    this.downAt = -1;
     this.rowRects = [];
     this.pageT = 0;
     if (!first) cue('tick', 0.35);
@@ -764,16 +775,23 @@ export class PauseMenu {
     const n = this.rows.length;
     if (!n) return;
     this.sel = (this.sel + d + n) % n;
-    if (this.inSettings) {
-      const maxVis = this.maxVisibleSetRows();
-      if (this.sel < this.setScroll) this.setScroll = this.sel;
-      else if (this.sel >= this.setScroll + maxVis) this.setScroll = this.sel - maxVis + 1;
-    }
+    if (this.inSettings) this.ensureSetSelVisible();
     cue('tick', 0.3);
   }
 
-  private maxVisibleSetRows() {
-    return this.host.L.h < 460 ? 5 : 7;
+  private ensureSetSelVisible() {
+    const viewH = this.setListBox.h;
+    const step = Math.max(24, this.setRowStep);
+    if (viewH <= 0 || this.setScrollMax <= 0) return;
+    const rowTop = this.sel * step;
+    const rowBot = rowTop + step;
+    const pad = Math.round(step * 0.25);
+    this.setScrollVel = 0;
+    if (rowTop < this.setScrollPx + pad) {
+      this.setScrollPx = Math.max(0, rowTop - pad);
+    } else if (rowBot > this.setScrollPx + viewH - pad) {
+      this.setScrollPx = Math.min(this.setScrollMax, rowBot - viewH + pad);
+    }
   }
 
   private stepHeroTab(d: number) {
@@ -828,6 +846,7 @@ export class PauseMenu {
   }
 
   private drag: { y: number; moved: number } | null = null;
+  private setDrag: { startY: number; lastY: number; moved: number; scrolled: boolean; vel: number; lastT: number } | null = null;
   private downBack = false;
   private downDemo = false;
   private downSlot: 0 | 1 | 2 | -1 = -1;
@@ -933,28 +952,49 @@ export class PauseMenu {
     // Main Pause / Confirm / Settings rows hit-test
     const hit = this.rowRects.find(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
     const hitIdx = hit ? hit.i : -1;
-    if (type === 'move' && hitIdx >= 0 && hitIdx !== this.sel) {
+    // Desktop mouse hover updates focus ONLY when NOT touch and NOT actively dragging/scrolling!
+    if (type === 'move' && !touch && !this.setDrag && hitIdx >= 0 && hitIdx !== this.sel) {
       this.sel = hitIdx;
       cue('tick', 0.25);
     }
     if (type === 'down') {
       this.downAt = hitIdx;
-      if (this.inSettings) this.drag = { y, moved: 0 };
-    }
-    if (type === 'move' && this.inSettings && this.drag && this.rows.length > this.maxVisibleSetRows()) {
-      const dy = this.drag.y - y;
-      if (Math.abs(dy) > 26) {
-        this.drag.moved += Math.abs(dy);
-        this.drag.y = y;
-        this.setScroll = Math.max(0, Math.min(this.rows.length - this.maxVisibleSetRows(), this.setScroll + (dy > 0 ? 1 : -1)));
+      if (this.inSettings) {
+        this.setScrollVel = 0;
+        const b = this.setListBox;
+        const inList = b.w > 0 && x >= b.x - 12 && x <= b.x + b.w + 18 && y >= b.y - 8 && y <= b.y + b.h + 8;
+        if (inList && this.setScrollMax > 0) {
+          this.setDrag = { startY: y, lastY: y, moved: 0, scrolled: false, vel: 0, lastT: performance.now() };
+        } else {
+          this.setDrag = null;
+        }
       }
     }
-    if (type === 'up') {
+    if (type === 'move' && this.inSettings && this.setDrag) {
+      const now = performance.now();
+      const dtMs = Math.max(4, now - this.setDrag.lastT);
+      const dy = this.setDrag.lastY - y;
+      this.setDrag.moved = Math.max(this.setDrag.moved, Math.abs(y - this.setDrag.startY));
+      if (this.setDrag.scrolled || this.setDrag.moved >= 6) {
+        this.setDrag.scrolled = true;
+        this.downAt = -1; // scrolling strictly cancels tap selection so finger drag NEVER selects or toggles a row
+        this.setScrollPx = Math.max(0, Math.min(this.setScrollMax, this.setScrollPx + dy));
+        const instVel = (dy / dtMs) * 1000;
+        this.setDrag.vel = this.setDrag.vel * 0.45 + instVel * 0.55;
+      }
+      this.setDrag.lastY = y;
+      this.setDrag.lastT = now;
+    }
+    if (type === 'up' || type === 'cancel') {
       const was = this.downAt;
-      const dragged = this.drag && this.drag.moved > 14;
+      const sd = this.setDrag;
+      const scrolled = !!sd && (sd.scrolled || sd.moved >= 8);
+      if (type === 'up' && sd?.scrolled && Math.abs(sd.vel) > 60) {
+        this.setScrollVel = Math.max(-1600, Math.min(1600, sd.vel));
+      }
       this.downAt = -1;
-      this.drag = null;
-      if (!dragged && hitIdx >= 0 && hitIdx === was) {
+      this.setDrag = null;
+      if (type === 'up' && !scrolled && hitIdx >= 0 && hitIdx === was) {
         this.sel = hitIdx;
         if (touch) PAD.device = 'touch';
         const tg = this.toggleGeoms.get(hitIdx);
@@ -1288,35 +1328,52 @@ export class PauseMenu {
     const xMin = Math.max(36 * kk, safe.left + 16);
     const xMax = W - Math.max(36 * kk, safe.right + 16);
     const bandW = Math.max(320, xMax - xMin);
-    const leftW = Math.round(bandW * 0.555);
+    const leftColW = Math.round(bandW * 0.555);
     const rightW = Math.round(bandW * 0.410);
     const rightX = xMax - rightW;
 
-    const maxVis = this.maxVisibleSetRows();
-    if (this.sel < this.setScroll) this.setScroll = this.sel;
-    else if (this.sel >= this.setScroll + maxVis) this.setScroll = this.sel - maxVis + 1;
-    this.setScroll = Math.max(0, Math.min(Math.max(0, this.rows.length - maxVis), this.setScroll));
-    const visRows = this.rows.slice(this.setScroll, this.setScroll + maxVis);
-
     const gapY = Math.round(6 * kk);
-    const rowH = Math.max(
-      isMob ? 36 : 30,
-      Math.min(Math.round(52 * tk), Math.floor((bandH - Math.max(0, visRows.length - 1) * gapY) / Math.max(1, visRows.length))),
-    );
-    const totalListH = visRows.length * rowH + Math.max(0, visRows.length - 1) * gapY;
-    const listStartY = yTop + Math.max(0, Math.round((bandH - totalListH) * 0.36));
+    // Size rows comfortably, and when scrollable tune rowH slightly so the bottom edge ALWAYS shows a clear ~45% half-row peek
+    const baseRowH = Math.max(isMob ? 46 : 42, Math.round((isMob ? 54 : 52) * tk));
+    let rowH = Math.min(Math.round(58 * tk), baseRowH);
+    const rawContentH = this.rows.length * rowH + Math.max(0, this.rows.length - 1) * gapY;
+    const isScrollable = rawContentH > bandH + 2;
+    if (isScrollable) {
+      const approxFull = Math.max(4, Math.floor((bandH + gapY) / (rowH + gapY)));
+      const peekH = Math.floor((bandH - approxFull * gapY) / (approxFull + 0.52));
+      if (peekH >= (isMob ? 40 : 38) && peekH <= Math.round(62 * tk)) {
+        rowH = peekH;
+      }
+    }
+    const stepY = rowH + gapY;
+    this.setRowStep = stepY;
 
+    const contentH = this.rows.length * rowH + Math.max(0, this.rows.length - 1) * gapY;
+    const scrollable = contentH > bandH + 2;
+    const viewH = scrollable ? bandH : contentH;
+    const listStartY = scrollable ? yTop : yTop + Math.max(0, Math.round((bandH - contentH) * 0.36));
+    const trackW = scrollable ? Math.max(5, Math.round(6 * kk)) : 0;
+    const trackGap = scrollable ? Math.max(8, Math.round(10 * kk)) : 0;
+    const leftW = leftColW - trackW - trackGap;
+
+    this.setScrollMax = Math.max(0, contentH - viewH);
+    this.setScrollPx = Math.max(0, Math.min(this.setScrollMax, this.setScrollPx));
+    this.setListBox = { x: xMin, y: listStartY, w: leftColW, h: viewH };
+
+    // Only hit-test rows that are actually visible inside the clipped scroll viewport (clamped to [listStartY, listStartY + viewH])
+    const viewTop = listStartY;
+    const viewBot = listStartY + viewH;
     const nextRects: HitRowRect[] = [];
-    visRows.forEach((_, idx) => {
-      const realIdx = this.setScroll + idx;
-      nextRects.push({
-        i: realIdx,
-        x: xMin,
-        y: listStartY + idx * (rowH + gapY),
-        w: leftW,
-        h: rowH,
-      });
-    });
+    for (let realIdx = 0; realIdx < this.rows.length; realIdx++) {
+      const y0 = listStartY + realIdx * stepY - this.setScrollPx;
+      const y1 = y0 + rowH;
+      if (y1 <= viewTop + 4 || y0 >= viewBot - 4) continue;
+      const cy0 = Math.max(viewTop, y0);
+      const cy1 = Math.min(viewBot, y1);
+      if (cy1 - cy0 >= 12) {
+        nextRects.push({ i: realIdx, x: xMin, y: cy0, w: leftW, h: cy1 - cy0 });
+      }
+    }
     this.rowRects = nextRects;
 
     const blink = this.wait ? Math.floor(this.t * 3) % 2 : 0;
@@ -1327,20 +1384,31 @@ export class PauseMenu {
       return t(r.label());
     }).join('|');
 
-    const pKey = `pset5|${W}x${H}|${this.page}|${this.sel}|${this.setScroll}|${PAD.device}|${PAD.family}|${rowSig}|${safe.left},${safe.right},${safe.top},${safe.bottom},${safe.capsuleBottom}`;
+    const scrollKey = Math.round(this.setScrollPx * 2);
+    const pKey = `pset6|${W}x${H}|${this.page}|${this.sel}|${scrollKey}|${PAD.device}|${PAD.family}|${rowSig}|${safe.left},${safe.right},${safe.top},${safe.bottom},${safe.capsuleBottom}`;
 
     this.setPlane.set(pKey, W, H, (g, _cw, _ch, dpr) => {
       this.toggleGeoms.clear();
       const b = Math.max(1, Math.round(dpr));
-      // 1. Left Column: Matte Obsidian-Ink Stepper / Toggle / Keybind Rows
-      visRows.forEach((r, idx) => {
-        const realIdx = this.setScroll + idx;
-        const rc = nextRects[idx];
+      const clipX = Math.round((xMin - 2) * dpr);
+      const clipY = Math.round(viewTop * dpr);
+      const clipW = Math.round((leftW + 4) * dpr);
+      const clipH = Math.round(viewH * dpr);
+
+      // 1. Left Column: Clipped Smooth-Scroll Matte Obsidian-Ink Rows
+      g.save();
+      g.beginPath();
+      g.rect(clipX, clipY, clipW, clipH);
+      g.clip();
+      for (let realIdx = 0; realIdx < this.rows.length; realIdx++) {
+        const yCss = listStartY + realIdx * stepY - this.setScrollPx;
+        if (yCss + rowH <= viewTop || yCss >= viewBot) continue;
+        const r = this.rows[realIdx];
         const sel = realIdx === this.sel;
-        const rx = Math.round(rc.x * dpr);
-        const ry = Math.round(rc.y * dpr);
-        const rw = Math.round(rc.w * dpr);
-        const rh = Math.round(rc.h * dpr);
+        const rx = Math.round(xMin * dpr);
+        const ry = Math.round(yCss * dpr);
+        const rw = Math.round(leftW * dpr);
+        const rh = Math.round(rowH * dpr);
         const midY = Math.round(ry + rh * 0.5);
 
         if (sel) {
@@ -1389,7 +1457,7 @@ export class PauseMenu {
             paintKeyCap(g, kName, Math.round(gx - Math.round(12 * kk * dpr) - kwEst), Math.round(midY - (KEYCAP_H * ks) / 2), ks);
             g.imageSmoothingEnabled = true;
           }
-          return;
+          continue;
         }
 
         const full = t(r.label());
@@ -1536,19 +1604,85 @@ export class PauseMenu {
           g.fillRect(bx0 + btnW - b, by0, b, btnH);
           bodyText(g, actWord, bx0 + btnW * 0.5, Math.round(midY - apx * 0.54), apx, sel ? '#fff8e6' : '#d6cbb8', 'center', '#06070b');
         }
-      });
+      }
 
-      if (this.rows.length > maxVis) {
-        const indPx = Math.max(Math.round(12.5 * dpr), Math.round(14 * tk * dpr));
-        const indTxt = `${this.sel + 1} / ${this.rows.length}  ↕`;
-        bodyText(g, indTxt, Math.round((xMin + leftW * 0.5) * dpr), Math.round((listStartY + totalListH + 5 * kk) * dpr), indPx, '#b4aa98', 'center', '#06070b');
+      // Soft obsidian scroll-edge fade (light enough so the half-peeking row stays legible!) + high-contrast obsidian-gold chevron badge
+      const canUp = this.setScrollPx > 2;
+      const canDown = this.setScrollPx < this.setScrollMax - 2;
+      const drawScrollBadge = (cx: number, cy: number, dir: -1 | 1) => {
+        const bw2 = Math.round((dir > 0 ? 46 : 38) * kk * dpr);
+        const bh2 = Math.round(16 * kk * dpr);
+        const bx2 = Math.round(cx - bw2 * 0.5);
+        const by2 = Math.round(cy - bh2 * 0.5);
+        g.fillStyle = 'rgba(10, 11, 16, 0.94)';
+        g.fillRect(bx2, by2, bw2, bh2);
+        g.fillStyle = 'rgba(228, 188, 102, 0.78)';
+        g.fillRect(bx2, by2, bw2, b);
+        g.fillRect(bx2, by2 + bh2 - b, bw2, b);
+        g.fillRect(bx2, by2, b, bh2);
+        g.fillRect(bx2 + bw2 - b, by2, b, bh2);
+        const cw = Math.round(6.5 * kk * dpr);
+        const ch = Math.round(3.8 * kk * dpr);
+        g.strokeStyle = '#ffe292';
+        g.lineWidth = Math.max(1.8, 2 * dpr);
+        g.beginPath();
+        if (dir > 0) {
+          g.moveTo(cx - cw, cy - ch * 1.15); g.lineTo(cx, cy - ch * 0.05); g.lineTo(cx + cw, cy - ch * 1.15);
+          g.moveTo(cx - cw * 0.78, cy + ch * 0.15); g.lineTo(cx, cy + ch * 1.15); g.lineTo(cx + cw * 0.78, cy + ch * 0.15);
+        } else {
+          g.moveTo(cx - cw, cy + ch * 0.65); g.lineTo(cx, cy - ch * 0.65); g.lineTo(cx + cw, cy + ch * 0.65);
+        }
+        g.stroke();
+      };
+      if (canUp) {
+        const fh = Math.round(18 * kk * dpr);
+        const fg = g.createLinearGradient(0, clipY, 0, clipY + fh);
+        fg.addColorStop(0, 'rgba(6, 7, 11, 0.72)');
+        fg.addColorStop(1, 'rgba(6, 7, 11, 0)');
+        g.fillStyle = fg;
+        g.fillRect(clipX, clipY, clipW, fh);
+        drawScrollBadge(Math.round((xMin + leftW * 0.5) * dpr), clipY + Math.round(9 * kk * dpr), -1);
+      }
+      if (canDown) {
+        const fh = Math.round(22 * kk * dpr);
+        const fy = clipY + clipH - fh;
+        const fg = g.createLinearGradient(0, fy, 0, clipY + clipH);
+        fg.addColorStop(0, 'rgba(6, 7, 11, 0)');
+        fg.addColorStop(1, 'rgba(6, 7, 11, 0.72)');
+        g.fillStyle = fg;
+        g.fillRect(clipX, fy, clipW, fh);
+        drawScrollBadge(Math.round((xMin + leftW * 0.5) * dpr), clipY + clipH - Math.round(9 * kk * dpr), 1);
+      }
+      g.restore();
+
+      // Crisp right-edge vertical obsidian scrollbar rail (with bronze track outline) + proportional antique-gold thumb
+      if (scrollable && this.setScrollMax > 0) {
+        const tx = Math.round((xMin + leftW + trackGap) * dpr);
+        const tw = Math.max(4, Math.round(trackW * dpr));
+        const ty = clipY + Math.round(2 * dpr);
+        const th = Math.max(24, clipH - Math.round(4 * dpr));
+        g.fillStyle = 'rgba(10, 11, 16, 0.90)';
+        g.fillRect(tx, ty, tw, th);
+        g.fillStyle = 'rgba(182, 146, 88, 0.42)';
+        g.fillRect(tx, ty, tw, b);
+        g.fillRect(tx, ty + th - b, tw, b);
+        g.fillRect(tx, ty, b, th);
+        g.fillRect(tx + tw - b, ty, b, th);
+        const ratio = Math.min(1, viewH / Math.max(1, contentH));
+        const thumbH = Math.max(Math.round(30 * kk * dpr), Math.round((th - b * 2) * ratio));
+        const prog = this.setScrollPx / Math.max(1, this.setScrollMax);
+        const thumbY = ty + b + Math.round((th - b * 2 - thumbH) * prog);
+        g.fillStyle = '#e4bc66';
+        g.fillRect(tx + b, thumbY, Math.max(2, tw - b * 2), thumbH);
+        g.fillStyle = '#fff2be';
+        g.fillRect(tx + b, thumbY, Math.max(2, tw - b * 2), Math.max(2, b * 2));
       }
 
       // 2. Right Column: Matte Obsidian Description + Device Control Quick-Sheet
       const bx = Math.round(rightX * dpr);
       const by = Math.round(listStartY * dpr);
       const bw = Math.round(rightW * dpr);
-      const bh = Math.max(Math.round(totalListH * dpr), Math.round(bandH * (isMob ? 0.90 : 0.78) * dpr));
+      const bh = Math.max(Math.round(viewH * dpr), Math.round(bandH * (isMob ? 0.90 : 0.78) * dpr));
       g.fillStyle = 'rgba(9, 10, 15, 0.86)';
       g.fillRect(bx, by, bw, bh);
       g.strokeStyle = 'rgba(182, 146, 88, 0.58)';
@@ -1813,6 +1947,12 @@ export class PauseMenu {
 
     if (this.inSettings) {
       this.mainPlane.hide();
+      if (!this.setDrag && Math.abs(this.setScrollVel) > 6 && this.setScrollMax > 0) {
+        const next = this.setScrollPx + this.setScrollVel * rdt;
+        if (next <= 0) { this.setScrollPx = 0; this.setScrollVel = 0; }
+        else if (next >= this.setScrollMax) { this.setScrollPx = this.setScrollMax; this.setScrollVel = 0; }
+        else { this.setScrollPx = next; this.setScrollVel *= Math.exp(-9.5 * rdt); }
+      }
       this.renderUnifiedSettings();
     } else {
       this.setPlane.hide();
