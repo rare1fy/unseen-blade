@@ -1118,13 +1118,29 @@ const ART: Record<string, Art> = {
 
   // —— 古窑长明灯 21 件典藏展品微缩模型 ——
   outfitHat: set => {
+    for (let i = 0; i <= 8; i++) discY(set, 0, 3 + i, 0, Math.max(2, 18 - i * 2), Math.max(2, 16 - i * 1.8), i >= 8 ? C.IRON_L : (i % 2 ? C.WOOD : C.WOOD_D));
+    ellipsoid(set, 0, -1, 0, 6, 5, 6, C.STEAM);
+    box(set, -7, 0, 5, 7, 2, 7, C.RED_L);
+    box(set, -11, -16, -5, 11, -5, 5, C.IRON_D);
+    box(set, -11, -9, -5, 11, -5, 5, C.WOOD_D);
+    box(set, -9, -12, 5, 9, -10, 6, C.RED_L);
+  },
+  outfitWhite: set => {
+    ellipsoid(set, 0, 8, 0, 7, 7, 7, C.STEAM);
+    box(set, 5, -8, -4, 11, 10, 2, C.BONE_L);
+    box(set, -8, 6, 5, 8, 8, 7, C.RED_L);
+    box(set, -11, -16, -5, 11, 1, 5, C.IRON_D);
+    box(set, -11, -5, -5, 11, 1, 5, C.WOOD_D);
+    box(set, -9, -10, 5, 9, -8, 6, C.RED_L);
+  },
+  outfitHatClassic: set => {
     for (let i = 0; i <= 8; i++) discY(set, 0, 3 + i, 0, Math.max(2, 18 - i * 2), Math.max(2, 16 - i * 1.8), i % 2 ? C.STRAW : C.STRAW_L);
     ellipsoid(set, 0, -1, 0, 6, 5, 6, C.LINEN);
     box(set, -7, 0, 5, 7, 2, 7, C.RED_L);
     box(set, -10, -16, -5, 10, -5, 5, C.CLOTH);
     box(set, -4, -14, 5, 4, -6, 6, C.LINEN_L);
   },
-  outfitWhite: set => {
+  outfitWhiteClassic: set => {
     ellipsoid(set, 0, 8, 0, 7, 7, 7, C.STEAM);
     box(set, 5, -8, -4, 11, 10, 2, C.BONE_L);
     box(set, -8, 6, 5, 8, 8, 7, C.RED_L);
@@ -1280,7 +1296,9 @@ export function itemForCard(id: string): string | null {
     shop_buy_boon: 'scroll', shop_buy_heal: 'medBowl', shop_buy_sharpen: 'whetstone',
     shop_buy_vigor: 'gourd', shop_buy_reroll: 'brazier', shop_buy_satchel: 'purse',
     // 古窑长明灯 21 件典藏展品 (行头 / 刀光 / 界面 / 时辰 / 摆件)
-    col_outfit_hat: 'outfitHat', col_outfit_white: 'outfitWhite', col_outfit_snow: 'outfitSnow',
+    col_outfit_hat: 'outfitHat', col_outfit_white: 'outfitWhite',
+    col_outfit_hat_classic: 'outfitHatClassic', col_outfit_white_classic: 'outfitWhiteClassic',
+    col_outfit_snow: 'outfitSnow',
     col_outfit_obsidian: 'outfitObsidian', col_outfit_crimson: 'outfitCrimson',
     col_fx_default: 'sabre', col_fx_ink: 'fxInk', col_fx_ember: 'fxEmber', col_fx_frostmoon: 'fxFrost',
     col_skin_iron: 'skinIron', col_skin_lacquer: 'skinLacquer', col_skin_bamboo: 'book', col_filter_ink: 'filterInk',

@@ -79,10 +79,20 @@ describe('act-139: 独游典藏激励体系、长明灯添油、收菜翻倍与�
     expect(a.mealUpgraded).toBe(false);
     expect(a.divineSchool).toBeNull();
 
-    // New 3.5cm collector outfits exist on SLIM roster
+    // New default + preserved classic skins + 3.5cm collector outfits exist on SLIM roster
+    expect(SLIM.some(h => h.id === 'fine_hat_classic')).toBe(true);
+    expect(SLIM.some(h => h.id === 'fine_white_classic')).toBe(true);
     expect(SLIM.some(h => h.id === 'fine_snow')).toBe(true);
     expect(SLIM.some(h => h.id === 'fine_obsidian')).toBe(true);
     expect(SLIM.some(h => h.id === 'fine_crimson')).toBe(true);
+
+    // Classic previous models are unlocked by default in the skin list and selectable cleanly
+    expect(isCollectorUnlocked(p, 'outfit_hat_classic')).toBe(true);
+    expect(isCollectorUnlocked(p, 'outfit_white_classic')).toBe(true);
+    p.wear = 'fine_hat_classic';
+    expect(activeOutfitId(p)).toBe('fine_hat_classic');
+    p.wear = 'fine_white_classic';
+    expect(activeOutfitId(p)).toBe('fine_white_classic');
   });
 
   it('B2 引溪催熟（每日限3次）与收菜翻倍（双倍资源 + 回赠同种种子）正常工作', () => {

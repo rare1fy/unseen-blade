@@ -29,8 +29,10 @@ export interface CollectorItem {
 
 export const COLLECTORS: CollectorItem[] = [
   // A1: 行头幻化
-  { id: 'outfit_hat', cat: 'outfit', name: '竹笠青衫', desc: '寒山旧斗笠配青灰短褐，初始行头', adCost: 0, lanternAt: 0, value: 'fine_hat', col: '#d8c89c' },
-  { id: 'outfit_white', cat: 'outfit', name: '素发赤巾', desc: '白发高马尾与赤红蒙眼布，利落干练', adCost: 2, lanternAt: 3, value: 'fine_white', col: '#f0e8dc', trial: true },
+  { id: 'outfit_hat', cat: 'outfit', name: '沧桑暗笠', desc: '沧桑暗竹斗笠配残锋短披风与赤红腰带，默认行头', adCost: 0, lanternAt: 0, value: 'fine_hat', col: '#c49e76' },
+  { id: 'outfit_white', cat: 'outfit', name: '残锋素发', desc: '银白高马尾与赤红蒙眼布，残锋断环扣短披风，利落干练', adCost: 2, lanternAt: 3, value: 'fine_white', col: '#f0e8dc', trial: true },
+  { id: 'outfit_hat_classic', cat: 'outfit', name: '竹笠青衫（旧版）', desc: '寒山旧草笠配青灰短褐与黑漆刀鞘，经典初版造型', adCost: 0, lanternAt: 0, value: 'fine_hat_classic', col: '#d8c89c' },
+  { id: 'outfit_white_classic', cat: 'outfit', name: '素发蓝袍（旧版）', desc: '白发高马尾配褪肩米白内袖与青蓝战袍，经典初版造型', adCost: 0, lanternAt: 0, value: 'fine_white_classic', col: '#8aa4c8' },
   { id: 'outfit_snow', cat: 'outfit', name: '雪夜白蓑', desc: '霜白斗笠与素雪短袍，寒夜独行', adCost: 2, lanternAt: 3, value: 'fine_snow', col: '#e4f2ff', trial: true },
   { id: 'outfit_obsidian', cat: 'outfit', name: '玄铁短氅', desc: '乌铁暗金斗笠与玄黑武袍，沉峻肃杀', adCost: 3, lanternAt: 15, value: 'fine_obsidian', col: '#c8a468', trial: true },
   { id: 'outfit_crimson', cat: 'outfit', name: '朱缨赤客', desc: '朱砂战袍配金环高马尾，如血映霜', adCost: 3, lanternAt: 15, value: 'fine_crimson', col: '#ff7a68', trial: true },

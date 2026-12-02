@@ -77,7 +77,7 @@ export function syncActorCelLight(scene: THREE.Scene) {
 export const ACTIVE_TALK = { who: '', typing: false };
 
 const SPEAKER_MATCH: Record<string, RegExp> = {
-  jiangjin: /^fine_(white|hat|snow|obsidian|crimson)$/,
+  jiangjin: /^fine_(white|hat|snow|obsidian|crimson|hat_classic|white_classic)$/,
   duwu: /^npc_duwu$/,
   sunao: /^npc_sunao$/,
   fengtiebi: /^npc_fengtiebi$/,
@@ -160,7 +160,7 @@ function isPaleOrFrostSkin(hex: number): boolean {
 
 /** Normalize live-game ModelDef.id (e.g. 'fine_white', 'npc_duwu', 'gen_zhaoyun') to canonical spec key. */
 function canonicalId(modelId: string): string {
-  if (/^fine_(white|hat|snow|obsidian|crimson)$/.test(modelId)) return 'heroine';
+  if (/^fine_(white|hat|snow|obsidian|crimson|hat_classic|white_classic)$/.test(modelId)) return 'heroine';
   if (modelId === 'npc_duwu') return 'duwu';
   if (modelId === 'npc_sunao') return 'sunao';
   if (modelId === 'npc_fengtiebi') return 'fengtiebi';
@@ -609,28 +609,17 @@ function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
 }
 
 function slimHeroineLowerFace(vc: VoxChar): void {
+  // New sculpted Liu Bai head already builds a clean tapered oval jawline (x=-4..3 at y=41, -5..4 at y=42..44)
+  // with snug hairL/hairR side-locks; only trim legacy extra-wide cheek blocks (x <= -6 || x >= 5) if present.
   const toDelete: Array<[number, number, number]> = [];
   for (const c of vc.cells.values()) {
     if (c.part !== 'head' || !isWarmSkin(c.c) || c.y >= 46) continue;
-    if (c.y >= 43 && c.y <= 45) {
-      if (c.x <= -6 || c.x >= 5) toDelete.push([c.x, c.y, c.z]);
-      else if (c.y === 43 && (c.x <= -5 || c.x >= 4) && c.z >= 4) toDelete.push([c.x, c.y, c.z]);
-    }
-    if (c.y === 42) {
-      if (c.x <= -5 || c.x >= 4) toDelete.push([c.x, c.y, c.z]);
-      else if ((c.x === -4 || c.x === 3) && c.z >= 4) toDelete.push([c.x, c.y, c.z]);
-    }
-    if (c.y === 41) {
-      if (c.x <= -4 || c.x >= 3) toDelete.push([c.x, c.y, c.z]);
-      else if ((c.x === -3 || c.x === 2) && c.z >= 4) toDelete.push([c.x, c.y, c.z]);
-    }
+    if (c.y >= 42 && c.y <= 45 && (c.x <= -6 || c.x >= 5)) toDelete.push([c.x, c.y, c.z]);
+    if (c.y === 41 && (c.x <= -5 || c.x >= 4)) toDelete.push([c.x, c.y, c.z]);
   }
+  if (!toDelete.length) return;
   vc.part('head');
   for (const [x, y, z] of toDelete) vc.set(x, y, z, null);
-  const hairL = vc.bonesAbs.get('hairL');
-  const hairR = vc.bonesAbs.get('hairR');
-  if (hairL) hairL.p.x -= 0.75;
-  if (hairR) hairR.p.x += 0.75;
 }
 
 function refineBeardAndEyepatch(vc: VoxChar, cid: string, spec: CharFaceSpec): void {
