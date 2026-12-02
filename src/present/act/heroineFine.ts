@@ -12,34 +12,34 @@ import type { ModelDef } from '../bestiary/models';
 const C = {
   // 银白发丝（暖银白三阶，立体刻画发束沟槽）
   HAIR: 0xe8e4e0, HAIR_L: 0xf6f3ee, HAIR_D: 0xbab4ae,
-  // 赤红遮眼布、发带、双赤带、腰带与垂带（俯视角 2× 像素下依旧醒目利落）
-  RED: 0xc62c26, RED_D: 0x801a1a,
-  // 深墨交领战袍与 A 字开衩下摆（沉暗冷黑，与上身暖灰短披风拉开鲜明层次）
-  ROBE: 0x2b2a31, ROBE_L: 0x43414b, ROBE_D: 0x18171e,
-  // 残锋短披风（暖烟灰褐，与深墨内袍高对比，俯视角一眼可见斜披肩氅！）
-  CAPE: 0x6b6460, CAPE_L: 0x877f7a, CAPE_D: 0x484342,
-  // 深墨内衬、米白绑腿、赤红腰带与暗褐护腕
-  INNER: 0x201f26, WRAP: 0xe2dacb, WRAP_D: 0xb0a594,
-  SASH: 0xc62c26, SASH_L: 0xe8483c,
-  BRAC: 0x423632, BRAC_L: 0x5c4d47, BRAC_D: 0x261f1e,
-  // 干净平脸肤色、暗墨紧身裤、棕褐短靴与旧铁扣件
+  // 赤红遮眼布、发带、双赤带、腰带与垂带（沉稳朱赤，还原设定图质感）
+  RED: 0xbc322b, RED_D: 0x7c1c1a,
+  // 深墨冷灰交领战袍与 A 字长裙（冷黑灰，与暖烟褐短披风拉开清晰材质与明度差）
+  ROBE: 0x33323a, ROBE_L: 0x4b4955, ROBE_D: 0x201f26,
+  // 残锋短披风（暖烟褐灰粗布，整片锥形斜披，非肩甲/胸甲）
+  CAPE: 0x6a5c52, CAPE_L: 0x857569, CAPE_D: 0x463c36,
+  // 深墨内衬、米白绑腿、赤红腰布与暗褐皮带/护腕
+  INNER: 0x222128, WRAP: 0xe2dacb, WRAP_D: 0xb0a594,
+  SASH: 0xbc322b, SASH_L: 0xd8483c,
+  BRAC: 0x4e3b2f, BRAC_L: 0x6a5242, BRAC_D: 0x2e221b,
+  // 干净平脸肤色、暗褐黑紧身裤、棕褐短靴与旧铁扣件
   SKIN: 0xf0ccb0, SKIN_D: 0xd0a486,
-  TROU: 0x1d1c22,
-  BOOT: 0x61422e, BOOT_L: 0x7d5840, BOOT_D: 0x3d281c,
-  EDGE: 0xf2f6fc, STEEL: 0x949eae, IRON: 0x8c847c,
+  TROU: 0x2b2624,
+  BOOT: 0x5d3f2c, BOOT_L: 0x78543d, BOOT_D: 0x39251a,
+  EDGE: 0xf2f6fc, STEEL: 0x949eae, IRON: 0x8e8882,
 } as const;
 
 type Pal = { -readonly [K in keyof typeof C]: number };
 
-const RED_L = 0xe6483c;
-const METAL_L = 0xc6beb4;
+const RED_L = 0xdc4a3e;
+const METAL_L = 0xc8c2ba;
 const METAL_D = 0x383432;
 const BAMBOO = {
-  MAIN: 0x765e48,
-  DARK: 0x4f3d2f,
-  DEEP: 0x34281f,
-  LITE: 0x967a60,
-  IRON: 0x565254,
+  MAIN: 0x5c4a3c,
+  DARK: 0x3d3027,
+  DEEP: 0x281f19,
+  LITE: 0x8e6f52,
+  IRON: 0x5a5658,
 } as const;
 
 /** v.box for one part */
@@ -85,7 +85,7 @@ function skeleton(v: VoxChar, mode: 'tie' | 'hat') {
   }
 }
 
-/** 棕褐短靴（y=0..4）+ 高筒米白交错绑腿（y=5..11）+ 暗墨紧身裤（y=12..21）+ 流畅 A 字开衩战裙（y=14..21） */
+/** 棕褐铁头短靴（y=0..4）+ 高筒米白交错绑腿（y=5..9）+ 束口暗褐短裤（y=10..12）+ 流畅 A 字斜襟战裙（y=13..21） */
 function legs(v: VoxChar, P: Pal) {
   for (const s of [1, -1] as const) {
     const L = s > 0 ? 'L' : 'R';
@@ -93,192 +93,265 @@ function legs(v: VoxChar, P: Pal) {
     const [x0, x1] = X(2, 5);
     const [s0, s1] = X(2, 4);
 
-    // 棕褐短靴（厚深底 y=0、靴身 y=1..3、翻边靴口 y=4）
+    // 棕褐短靴（厚深底 y=0、靴身 y=1..3、旧铁包头 z=4..5、翻边靴口 y=4）
     B(v, 'foot' + L, x0, 0, -2, x1, 0, 5, P.BOOT_D);
-    B(v, 'foot' + L, x0, 1, -2, x1, 1, 5, P.BOOT);
-    B(v, 'foot' + L, x0, 2, -2, x1, 3, 3, P.BOOT);
-    B(v, 'foot' + L, x0, 2, 4, x1, 2, 4, P.BOOT_L);
+    B(v, 'foot' + L, x0, 1, -2, x1, 1, 3, P.BOOT);
+    B(v, 'foot' + L, x0, 1, 4, x1, 1, 5, P.IRON);
+    B(v, 'foot' + L, x0, 2, -2, x1, 3, 2, P.BOOT);
+    B(v, 'foot' + L, x0, 2, 3, x1, 2, 4, METAL_D);
+    const [tc0, tc1] = X(3, 4);
+    B(v, 'foot' + L, tc0, 2, 4, tc1, 2, 4, METAL_L);
     B(v, 'foot' + L, x0, 3, -2, x1, 3, 2, P.BOOT_L);
 
     B(v, 'shin' + L, x0, 4, -2, x1, 4, 1, P.BOOT_L);
     B(v, 'shin' + L, x0, 4, -2, x1, 4, -2, P.BOOT_D);
 
-    // 高筒米白交错绑腿（y=5..11，纤瘦 3 格宽 + 清晰斜缠绑带暗纹）
-    B(v, 'shin' + L, s0, 5, -2, s1, 11, 1, P.WRAP);
+    // 高筒米白交错绑腿（y=5..9，纤瘦 3 格宽 + 清晰斜缠绑带暗纹）
+    B(v, 'shin' + L, s0, 5, -2, s1, 9, 1, P.WRAP);
     B(v, 'shin' + L, s0, 5, -2, s1, 5, 1, P.WRAP_D);
     B(v, 'shin' + L, s0, 7, -2, s1, 7, 1, P.WRAP_D);
     B(v, 'shin' + L, s0, 9, -2, s1, 9, 1, P.WRAP_D);
-    B(v, 'shin' + L, s0, 11, -2, s1, 11, 1, P.WRAP_D);
     const [cx0, cx1] = X(2, 2);
     const [ox0, ox1] = X(4, 4);
     B(v, 'shin' + L, cx0, 6, 1, cx1, 6, 1, P.WRAP_D);
     B(v, 'shin' + L, ox0, 8, 1, ox1, 8, 1, P.WRAP_D);
-    B(v, 'shin' + L, cx0, 10, 1, cx1, 10, 1, P.WRAP_D);
 
-    // 大腿深墨紧身裤（y=12..14 在裙摆下方利落微露 2 格！）
-    B(v, 'leg' + L, s0, 12, -2, s1, 14, 1, P.TROU);
-    B(v, 'leg' + L, x0, 15, -2, x1, 21, 1, P.TROU);
+    // 束口暗褐黑武裤（y=10..12 微露于 A 字裙摆之下，y=10 做一圈束腿收口）
+    B(v, 'shin' + L, x0, 10, -2, x1, 11, 1, P.TROU);
+    B(v, 'shin' + L, s0, 10, -2, s1, 10, 1, P.ROBE_D);
+    B(v, 'leg' + L, x0, 12, -2, x1, 21, 1, P.TROU);
 
-    // 流畅 A 字开衩暗墨战裙（从胯部 y=21 平顺收放至下摆 y=14，零突兀折角）
+    // 流畅 A 字外展暗墨长裙（从收腰胯部逐阶平顺展开至 y=13，呈鲜明沙漏下摆轮廓）
     const [u0, u1] = X(0, 5);
-    const [m0, m1] = X(1, 5);
-    const [l0, l1] = X(1, 6);
-    const [fi] = X(0, 0);
-    const [li] = X(1, 1);
+    const [m0, m1] = X(0, 6);
+    const [w0, w1] = X(0, 7);
+    const [o6] = X(6, 6);
+    const [o7] = X(7, 7);
     const [pl] = X(3, 3);
-    const [out] = X(6, 6);
 
-    // 上段（y=19..21，紧接胯部宽度 x=-6..5，绝不穿手）
-    B(v, 'leg' + L, u0, 19, -3, u1, 21, 2, P.ROBE);
-    B(v, 'leg' + L, fi, 19, 2, fi, 21, 2, P.ROBE_L);
+    // 上段（y=19..21，紧接胯部 x=-6..5，零穿手）
+    B(v, 'leg' + L, u0, 19, -3, u1, 21, 3, P.ROBE);
     B(v, 'leg' + L, pl, 19, -3, pl, 21, -3, P.ROBE_D);
-    B(v, 'leg' + L, pl, 19, 2, pl, 21, 2, P.ROBE_D);
+    B(v, 'leg' + L, pl, 19, 3, pl, 21, 3, P.ROBE_D);
 
-    // 中段（y=17..18，前中轻微开衩，外侧仍保持 5 格宽避免撞手）
-    B(v, 'leg' + L, m0, 17, -3, m1, 18, 2, P.ROBE);
-    B(v, 'leg' + L, fi, 18, -3, fi, 18, 2, P.ROBE);
-    B(v, 'leg' + L, li, 17, 2, li, 18, 2, P.ROBE_L);
-    B(v, 'leg' + L, pl, 17, -3, pl, 18, -3, P.ROBE_D);
-    B(v, 'leg' + L, pl, 17, 2, pl, 18, 2, P.ROBE_D);
+    // 中段（y=16..18，顺滑外展至 x=-7..6，前后倒角圆润）
+    B(v, 'leg' + L, u0, 16, -3, u1, 18, 3, P.ROBE);
+    B(v, 'leg' + L, o6, 16, -2, o6, 18, 2, P.ROBE);
+    B(v, 'leg' + L, pl, 16, -3, pl, 18, -3, P.ROBE_D);
+    B(v, 'leg' + L, pl, 16, 3, pl, 18, 3, P.ROBE_D);
 
-    // 下段 A 字外展裙摆（y=14..16，仅外缘中段柔顺外放 1 格并倒去前后棱角，侧面/背面都呈顺滑 A 字！）
-    B(v, 'leg' + L, m0, 15, -3, m1, 16, 2, P.ROBE);
-    B(v, 'leg' + L, m0, 14, -3, m1, 14, 2, P.ROBE_D);
-    B(v, 'leg' + L, out, 15, -2, out, 16, 1, P.ROBE);
-    B(v, 'leg' + L, out, 14, -2, out, 14, 1, P.ROBE_D);
-    B(v, 'leg' + L, li, 15, 2, li, 16, 2, P.ROBE_L);
-    B(v, 'leg' + L, pl, 14, -3, pl, 16, -3, P.ROBE_D);
-    B(v, 'leg' + L, pl, 14, 2, pl, 16, 2, P.ROBE_D);
+    // 下段（y=13..15，流畅 A 字外展至 x=-8..7，底部 1 格暗影滚边）
+    B(v, 'leg' + L, m0, 14, -3, m1, 15, 3, P.ROBE);
+    B(v, 'leg' + L, m0, 13, -3, m1, 13, 3, P.ROBE_D);
+    B(v, 'leg' + L, o7, 14, -2, o7, 15, 2, P.ROBE);
+    B(v, 'leg' + L, o7, 13, -2, o7, 13, 2, P.ROBE_D);
+    B(v, 'leg' + L, pl, 13, -3, pl, 15, -3, P.ROBE_D);
+    B(v, 'leg' + L, pl, 13, 3, pl, 15, 3, P.ROBE_D);
+    // 消除四角尖棱使裙摆侧面也呈顺滑锥面
+    B(v, 'leg' + L, o6, 13, -3, o6, 15, -3, null);
+    B(v, 'leg' + L, o6, 13, 3, o6, 15, 3, null);
+    // 保留 w0/w1 引用，右侧裙片前襟刻画设定图标志性的斜襟叠缝（由中腰斜落向左下摆）
+    if (s < 0) {
+      for (let i = 0; i <= 7; i++) {
+        const yy = 21 - i;
+        const xx = Math.max(w0, -1 - Math.floor(i * 0.65));
+        v.part('legR').set(xx, yy, 3, P.ROBE_D);
+        if (xx - 1 >= w0) v.part('legR').set(xx - 1, yy, 3, P.ROBE_L);
+      }
+    }
   }
 }
 
-/** 收腰胯部 + 赤红腰带、铁带扣与前垂红带 + 暗墨交领内袍 + 溜肩残锋断环扣短披风（胸肩 + 后摆 clA1） */
+/** 收腰胯部 + 叠层赤布皮带与铁扣 + 暗墨交领内袍 + 整片锥形斜披残锋布披肩（单壳通体落肩，绝不拆成肩甲/胸甲！） */
 function torsoAndMantle(v: VoxChar, P: Pal) {
-  const redL = P.RED === C.RED ? RED_L : P.SASH_L;
-
-  // 胯部暗墨战袍（y=22..25，上窄下缓放，与 A 字裙自然顺接）
+  // 1) 胯部暗墨战袍（y=22..25，由纤腰平顺外展接入 A 字长裙）
   B(v, 'hips', -5, 24, -3, 4, 25, 3, P.ROBE);
   B(v, 'hips', -6, 22, -3, 5, 23, 3, P.ROBE);
-  B(v, 'hips', -5, 22, -4, 4, 25, -4, P.ROBE_D);
-  B(v, 'hips', -1, 22, 3, 0, 25, 3, P.ROBE_D);
+  B(v, 'hips', -6, 22, -3, -6, 23, -3, null);
+  B(v, 'hips', 5, 22, -3, 5, 23, -3, null);
+  B(v, 'hips', -6, 22, 3, -6, 23, 3, null);
+  B(v, 'hips', 5, 22, 3, 5, 23, 3, null);
+  // 胯部斜襟暗线续接
+  v.part('hips').set(0, 24, 3, P.ROBE_D).set(-1, 23, 3, P.ROBE_D).set(-1, 22, 3, P.ROBE_D);
 
-  // 纤细腰段 + 360° 环绕赤红腰带（y=26..28）
-  B(v, 'spine', -5, 26, -3, 4, 31, 3, P.ROBE);
-  B(v, 'spine', -5, 26, -4, 4, 28, 3, P.SASH);
-  B(v, 'spine', -5, 28, -4, 4, 28, 3, P.SASH_L);
-  B(v, 'spine', -5, 26, -4, 4, 26, 3, P.RED_D);
-  // 前腰带微微立体突出（z=4）+ 居中偏右矩形旧铁带扣
-  B(v, 'spine', -4, 26, 4, 3, 28, 4, P.SASH);
-  B(v, 'spine', -4, 28, 4, 3, 28, 4, P.SASH_L);
-  B(v, 'spine', -4, 26, 4, 3, 26, 4, P.RED_D);
-  B(v, 'spine', -1, 26, 4, 2, 28, 4, P.IRON);
-  B(v, 'spine', -1, 28, 4, 2, 28, 4, METAL_L);
-  B(v, 'spine', 0, 27, 4, 1, 27, 4, METAL_D);
+  // 2) 纤细收腰（x=-4..3，宽 8 格）+ 设定图双层腰带（上下露赤红布边 + 中央深褐皮带 + 偏右空心铁扣）
+  B(v, 'spine', -4, 26, -3, 3, 31, 2, P.ROBE);
+  // 上下露赤红腰布边（y=28 顶边 / y=26 底边）
+  CBox(v, 'spine', -5, 28, -3, 4, 28, 3, P.SASH, 1);
+  CBox(v, 'spine', -5, 26, -3, 4, 26, 3, P.SASH, 1);
+  B(v, 'spine', -4, 28, 3, 3, 28, 3, P.SASH_L);
+  B(v, 'spine', -4, 26, 3, 3, 26, 3, P.RED_D);
+  // 中央深褐皮带（y=27 环绕腰间）
+  CBox(v, 'spine', -5, 27, -3, 4, 27, 3, P.BRAC, 1);
+  B(v, 'spine', -4, 27, 3, 3, 27, 3, P.BRAC_L);
+  // 偏右空心方形旧铁带扣（x=0..2, y=26..28, z=4，框内透出深褐皮带）
+  B(v, 'spine', 0, 26, 4, 2, 28, 4, P.IRON);
+  B(v, 'spine', 0, 28, 4, 2, 28, 4, METAL_L);
+  v.part('spine').set(1, 27, 4, P.BRAC_D);
 
-  // 前垂赤红腰带飘带（sashT：从带扣下方直垂至裙摆 y=14..25，利落修长）
-  B(v, 'sashT', 0, 16, 4, 2, 25, 4, P.SASH);
-  B(v, 'sashT', 1, 17, 4, 1, 25, 4, P.SASH_L);
-  B(v, 'sashT', 0, 16, 4, 0, 25, 4, P.RED_D);
-  B(v, 'sashT', 1, 14, 4, 2, 15, 4, P.SASH);
-  B(v, 'sashT', 1, 14, 4, 1, 14, 4, P.RED_D);
+  // 前垂赤红布带（sashT：从铁带扣下方直垂至裙摆底边 y=13..25）
+  B(v, 'sashT', 1, 13, 4, 2, 25, 4, P.SASH);
+  B(v, 'sashT', 2, 14, 4, 2, 25, 4, P.SASH_L);
+  B(v, 'sashT', 1, 13, 4, 1, 13, 4, P.RED_D);
 
-  // 上胸暗墨交领战袍（底胎 y=32..37，自然柔顺溜肩）
-  B(v, 'chest', -6, 32, -3, 5, 36, 3, P.ROBE);
-  B(v, 'chest', -5, 37, -3, 4, 37, 2, P.ROBE_L);
-  // 交领斜襟 + 领口暗墨内衬与极细赤红内领边
-  B(v, 'chest', -2, 35, 3, 1, 37, 3, P.INNER);
-  B(v, 'chest', -2, 37, 2, 1, 37, 2, P.INNER);
-  B(v, 'chest', -1, 36, 3, 0, 36, 3, P.RED_D);
-  B(v, 'chest', -2, 32, 3, -1, 34, 3, P.ROBE_L);
-  B(v, 'spine', -2, 29, 3, -1, 31, 3, P.ROBE_L);
-  B(v, 'chest', 1, 32, 3, 2, 35, 3, P.ROBE_D);
+  // 3) 瘦削暗墨上身内袍底胎（y=32..37，深墨冷灰，正面右胸清晰露于斜披肩之下）
+  B(v, 'chest', -5, 32, -3, 4, 37, 2, P.ROBE);
+  B(v, 'chest', -4, 32, 3, 3, 36, 3, P.ROBE);
+  B(v, 'chest', 1, 32, 3, 2, 35, 3, P.ROBE_L);
+  // 立领暗墨交领（y=38..39 环颈立起，正面中缝留干净 V 字露颈）
+  CBox(v, 'chest', -3, 38, -3, 2, 38, 2, P.ROBE_D, 1);
+  B(v, 'chest', -2, 38, -2, 1, 38, 1, null);
+  B(v, 'chest', -1, 38, 2, 0, 38, 2, null);
+  B(v, 'chest', -3, 39, -3, 2, 39, -2, P.ROBE);
+  B(v, 'chest', -3, 39, -1, -3, 39, 1, P.ROBE);
+  B(v, 'chest', 2, 39, -1, 2, 39, 1, P.ROBE);
 
-  // 残锋断环扣短披风 —— 柔顺溜肩领口 + 前胸斜披不对称残锋下摆
-  // 1) 环颈领肩（贴颈不臃肿，自然向两侧溜下）
-  B(v, 'chest', -5, 37, -3, 4, 37, 2, P.CAPE);
-  B(v, 'chest', -4, 37, -3, 3, 37, -2, P.CAPE_L);
-  B(v, 'chest', -3, 38, -3, 2, 38, -2, P.CAPE_D);
-  B(v, 'chest', -4, 37, 2, -2, 37, 3, P.CAPE_L);
-  B(v, 'chest', 1, 37, 2, 3, 37, 3, P.CAPE_L);
-  // 2) 前胸斜披残锋短披风（左肩高、右肋低，锯齿残锋边 + 右侧断环扣）
-  B(v, 'chest', -6, 35, 3, 5, 36, 3, P.CAPE);
-  B(v, 'chest', -6, 34, 3, 2, 35, 3, P.CAPE);
-  B(v, 'chest', -6, 33, 3, -1, 34, 3, P.CAPE);
-  B(v, 'chest', -5, 32, 3, -3, 32, 3, P.CAPE_D);
-  // 前胸 1 格立体折褶（z=4）
-  B(v, 'chest', -5, 35, 4, 4, 36, 4, P.CAPE);
-  B(v, 'chest', -5, 36, 4, -2, 36, 4, P.CAPE_L);
-  B(v, 'chest', 2, 36, 4, 4, 36, 4, P.CAPE_L);
-  B(v, 'chest', -5, 34, 4, 1, 34, 4, P.CAPE);
-  B(v, 'chest', -4, 33, 4, -1, 33, 4, P.CAPE_D);
-  B(v, 'chest', 2, 35, 4, 3, 35, 4, P.CAPE_D);
-  // 胸口旧铁断环扣（x=1..2, y=35..36, z=4）
-  B(v, 'chest', 1, 35, 4, 2, 36, 4, P.IRON);
-  v.part('chest').set(1, 36, 4, METAL_L).set(2, 35, 4, METAL_D);
-  // 前中细微 V 领露一抹深墨内领 + 赤红暗边
-  B(v, 'chest', -1, 36, 4, 0, 36, 4, null);
-  v.part('chest').set(-1, 37, 3, P.INNER).set(0, 37, 3, P.INNER);
-  v.part('chest').set(-1, 36, 3, redL).set(0, 36, 3, P.RED_D);
+  // 4) 整片锥形斜披残锋布披肩（单壳空心布斗篷，全部建于 chest，零肩甲缝隙！顺重力自然斜披双肩，收紧外檐杜绝硬伞感）
+  // 侧面与背面呈轻薄中空布罩，双袖从披肩下方自然探出；正面由锁骨断环扣向左下斜披出凌厉残锋下摆
+  const cx = -0.5;
+  const cz = -0.5;
+  const coneDims = (y: number): [number, number] => {
+    switch (y) {
+      case 38: return [4.5, 3.2];
+      case 37: return [6.2, 3.8];
+      case 36: return [7.6, 4.3];
+      case 35: return [8.7, 4.6];
+      case 34: return [9.5, 4.8];
+      case 33: return [10.0, 4.9];
+      case 32: return [10.2, 5.0];
+      case 31: return [10.1, 5.0];
+      default: return [9.8, 4.9];
+    }
+  };
+  // 下摆高度函数：正面左胸低垂至 y=30..31 形成鲜明大斜角披覆，45° 利落斜切向右锁骨断环扣（露出深墨右胸）；背面自然垂落至赤带上方
+  const hemYAt = (x: number, z: number): number => {
+    if (z > 0) {
+      // 正面左翼与左胸（视角左侧 -x）：顺重力垂坠的大斜角披布 + 利落残锋齿
+      if (x <= -10) return 33;
+      if (x === -9) return 32;
+      if (x === -8) return 31;
+      if (x === -7) return 32;
+      if (x === -6) return 30;
+      if (x === -5) return 31;
+      if (x === -4) return 30;
+      if (x === -3) return 31;
+      if (x === -2) return 30;
+      if (x === -1) return 31;
+      // 正面中右胸（x=0..+3）：干净 45° 斜切直上断环扣，大方露出暗墨内袍胸口
+      if (x === 0) return 32;
+      if (x === 1) return 34;
+      if (x === 2) return 35;
+      if (x === 3) return 36;
+      // 视角右侧肩翼（x>=4）：自然沿右肩向下垂落，包住肩头
+      if (x === 4) return 35;
+      if (x === 5) return 34;
+      if (x === 6) return 33;
+      if (x === 7) return 32;
+      if (x === 8) return 33;
+      return 33;
+    }
+    // 侧面略收高露细袖，背面流畅垂落至 y=30..32（紧收于赤红腰带上方）
+    const ax = Math.abs(x + 0.5);
+    if (z >= -1 && ax >= 7.5) return 33;
+    if (ax >= 9.0) return 33;
+    if (ax >= 7.0) return 32;
+    if (ax >= 4.5) return 31;
+    if (ax >= 2.5) return 32;
+    return 30;
+  };
 
-  // 3) 后背残锋短披风（仅 1 格薄片紧贴背脊 z=-4，严禁向后鼓包或挂 clA1 甩起成“背上黑包”！下摆利落收在赤红腰带之上）
-  B(v, 'chest', -6, 33, -4, 5, 36, -4, P.CAPE);
-  B(v, 'chest', -5, 36, -4, 4, 36, -4, P.CAPE_L);
-  B(v, 'chest', -6, 32, -4, 5, 32, -4, P.CAPE);
-  B(v, 'chest', -5, 31, -4, 4, 31, -4, P.CAPE_D);
-  B(v, 'chest', -4, 30, -4, 3, 30, -4, P.CAPE_D);
-  B(v, 'chest', -2, 29, -4, 1, 29, -4, P.CAPE_D);
-  // 细微披风纵褶高光（保持 1 格薄贴身，绝不鼓出）
-  B(v, 'chest', -4, 32, -4, -4, 35, -4, P.CAPE_L);
-  B(v, 'chest', 3, 32, -4, 3, 35, -4, P.CAPE_L);
-  B(v, 'chest', -1, 31, -4, 0, 35, -4, P.CAPE_D);
+  v.part('chest');
+  const inside = (x: number, z: number, rx: number, rz: number) =>
+    ((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2 <= 1.0;
 
-  // 纤细 2 格颈部（y=38..39）
+  // 记录断环扣挂点正面最外层 z
+  let claspZ = 3;
+  for (let y = 38; y >= 30; y--) {
+    const [rx, rz] = coneDims(y);
+    const maxX = Math.ceil(rx) + 1;
+    const maxZ = Math.ceil(rz) + 1;
+    for (let x = -maxX; x <= maxX; x++) {
+      for (let z = -maxZ; z <= maxZ; z++) {
+        if (!inside(x, z, rx, rz)) continue;
+        // 仅保留外层薄布壳，内部保持中空让双袖自然藏于披肩下
+        const isEdge =
+          !inside(x + 1, z, rx, rz) ||
+          !inside(x - 1, z, rx, rz) ||
+          !inside(x, z + 1, rx, rz) ||
+          !inside(x, z - 1, rx, rz);
+        const dNorm = Math.hypot((x - cx) / rx, (z - cz) / rz);
+        const keep = y >= 35 ? (isEdge || dNorm >= 0.72) : isEdge;
+        if (!keep) continue;
+        // 颈口留空（不遮挡立领与脖颈）
+        if (y >= 37 && x >= -3 && x <= 2 && z >= -2 && z <= 2) continue;
+        if (y === 38 && z > 0 && x >= -2 && x <= 1) continue;
+        // 按不对称斜披与残锋下摆裁剪
+        const hy = hemYAt(x, z);
+        if (y < hy) continue;
+
+        if (x === 2 && y === 36 && z > claspZ) claspZ = z;
+
+        // 干净大块布料明暗（零杂点）：正面仅保留从断环扣 (2, 36.2) 向左下斜落的一条主折褶 + 底部暗影边；背面两条柔和纵褶
+        let col: Col = P.CAPE;
+        if (y === hy) {
+          col = P.CAPE_D;
+        } else if (z > 0) {
+          const fold = (y - 36.0) - (x - 2) * 0.36;
+          if (Math.abs(fold - 0.35) < 0.55) col = P.CAPE_L;
+          else if (Math.abs(fold + 0.55) < 0.5) col = P.CAPE_D;
+          else if (y === 37 && x >= -5 && x <= 4) col = P.CAPE_L;
+        } else {
+          if (y === 37) col = P.CAPE_L;
+          else if (Math.abs(Math.abs(x + 0.5) - 3.5) < 0.8) col = P.CAPE_D;
+          else if (Math.abs(Math.abs(x + 0.5) - 5.5) < 0.8 && y <= 35) col = P.CAPE_L;
+        }
+        v.set(x, y, z, col);
+      }
+    }
+  }
+
+  // 5) 标志性旧铁断环扣（位于右锁骨斜披汇集处 x=1..3, y=35..37，离右侧鬓发留出 1 格呼吸空间，3×3 清晰空心圆环！）
+  const czRing = claspZ + 1;
+  v.part('chest')
+    .set(1, 37, czRing, METAL_L).set(2, 37, czRing, METAL_L).set(3, 37, czRing, METAL_L)
+    .set(1, 36, czRing, METAL_L).set(3, 36, czRing, P.IRON)
+    .set(1, 35, czRing, P.IRON).set(2, 35, czRing, P.IRON).set(3, 35, czRing, METAL_D);
+  v.part('chest').set(2, 36, claspZ, P.CAPE_D);
+
+  // 6) 纤细颈部（y=38..39）
   B(v, 'neck', -2, 38, -2, 1, 39, 1, P.SKIN);
   B(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D);
 }
 
-/** 对称溜肩利落双臂：斜披残锋肩披（绝不做方砖护肩！）+ 暗墨劲袖 + 小臂深褐护腕 + 纤手 */
+/** 利落细劲袖双臂（零肩甲块！上臂自然藏于中空锥形披肩之下，自披肩下摆探出深墨细袖 + 分节暗褐皮质绑带护腕 + 纤手） */
 function arms(v: VoxChar, P: Pal) {
-  // 左臂（+x）：内衬暗墨修身袖（x=6..8），肩披逐阶顺滑斜落
-  B(v, 'armL', 6, 30, -2, 8, 35, 1, P.ROBE);
-  // 溜肩斜披短披风（y=36 仅贴肩颈 x=6..7；y=35 外斜至 x=8；y=33..34 外斜至 x=9 并带残锋暗边）
-  B(v, 'armL', 6, 36, -2, 7, 36, 1, P.CAPE_L);
-  B(v, 'armL', 6, 35, -3, 8, 35, 2, P.CAPE);
-  B(v, 'armL', 8, 35, -2, 8, 35, 1, P.CAPE_L);
-  B(v, 'armL', 6, 33, -3, 9, 34, 2, P.CAPE);
-  B(v, 'armL', 9, 34, -3, 9, 34, -3, null);
-  B(v, 'armL', 9, 34, 2, 9, 34, 2, null);
-  B(v, 'armL', 7, 32, -2, 9, 32, 1, P.CAPE_D);
-  B(v, 'armL', 9, 31, -1, 9, 31, 0, P.CAPE_D);
-  // 左小臂：暗墨袖口 + 暗褐皮质绑带护腕
+  // 左臂（+x）：修身暗墨细袖（上端收在 x=6..7 藏入披肩空腔，下端顺畅探出）
+  B(v, 'armL', 6, 33, -2, 7, 36, 0, P.ROBE_D);
+  B(v, 'armL', 6, 30, -2, 8, 32, 0, P.ROBE);
+  B(v, 'armL', 8, 30, -1, 8, 32, 0, P.ROBE_L);
+  // 左小臂：暗墨袖口 + 设定图分节深褐皮质绑带护腕（横向皮带 + 亮边压条）
   B(v, 'foreL', 6, 28, -2, 8, 29, 0, P.ROBE);
   B(v, 'foreL', 6, 22, -2, 8, 27, 0, P.BRAC);
   B(v, 'foreL', 6, 27, -2, 8, 27, 0, P.BRAC_L);
+  B(v, 'foreL', 6, 25, -2, 8, 25, 0, P.BRAC_L);
   B(v, 'foreL', 6, 24, -2, 8, 24, 0, P.BRAC_D);
   B(v, 'foreL', 6, 22, -2, 8, 22, 0, P.BRAC_D);
-  B(v, 'foreL', 6, 25, 0, 8, 25, 0, P.RED_D);
-  // 左护手掌
+  // 左手
   B(v, 'handL', 6, 17, -2, 8, 21, 0, P.SKIN);
   B(v, 'handL', 8, 18, -2, 8, 20, 0, P.SKIN_D);
   B(v, 'handL', 6, 19, 1, 6, 20, 1, P.SKIN);
 
-  // 右臂（-x，持刀手）：对称溜肩斜披短披风
-  B(v, 'armR', -9, 30, -2, -7, 35, 1, P.ROBE);
-  B(v, 'armR', -8, 36, -2, -7, 36, 1, P.CAPE_L);
-  B(v, 'armR', -9, 35, -3, -7, 35, 2, P.CAPE);
-  B(v, 'armR', -9, 35, -2, -9, 35, 1, P.CAPE_L);
-  B(v, 'armR', -10, 33, -3, -7, 34, 2, P.CAPE);
-  B(v, 'armR', -10, 34, -3, -10, 34, -3, null);
-  B(v, 'armR', -10, 34, 2, -10, 34, 2, null);
-  B(v, 'armR', -10, 32, -2, -8, 32, 1, P.CAPE_D);
-  B(v, 'armR', -10, 31, -1, -10, 31, 0, P.CAPE_D);
-  // 右小臂：暗墨袖口 + 暗褐皮质绑带护腕
+  // 右臂（-x，持刀手）：对称修身暗墨细袖（零肩甲块！）
+  B(v, 'armR', -8, 33, -2, -7, 36, 0, P.ROBE_D);
+  B(v, 'armR', -9, 30, -2, -7, 32, 0, P.ROBE);
+  B(v, 'armR', -9, 30, -1, -9, 32, 0, P.ROBE_L);
+  // 右小臂：暗墨袖口 + 分节深褐皮质绑带护腕
   B(v, 'foreR', -9, 28, -2, -7, 29, 0, P.ROBE);
   B(v, 'foreR', -9, 22, -2, -7, 27, 0, P.BRAC);
   B(v, 'foreR', -9, 27, -2, -7, 27, 0, P.BRAC_L);
+  B(v, 'foreR', -9, 25, -2, -7, 25, 0, P.BRAC_L);
   B(v, 'foreR', -9, 24, -2, -7, 24, 0, P.BRAC_D);
   B(v, 'foreR', -9, 22, -2, -7, 22, 0, P.BRAC_D);
-  B(v, 'foreR', -9, 25, 0, -7, 25, 0, P.RED_D);
   // 右持刀手
   B(v, 'handR', -9, 16, -2, -7, 21, 1, P.SKIN);
   B(v, 'handR', -9, 17, -2, -9, 20, 1, P.SKIN_D);
@@ -523,16 +596,16 @@ function buildBambooHat(
           continue;
         }
 
-        // 8 条放射竹骨暗纹 + 同心竹编环箍 + 磨损高光
+        // 8 条暖棕竹篾放射筋（亮竹篾跨过深暗同心箍，高度还原设定图编织质感）+ 剑斩缺口暗边
         const ang = Math.atan2(dz, dx);
         const spoke = Math.abs(Math.sin(ang * 4));
-        const isSpoke = spoke < 0.13 && d > 3.0;
+        const isSpoke = spoke < 0.14 && d > 3.2;
         const isOuterEdge = d > t.rOut - 1.15;
         let c = cols.main;
-        if (isOuterEdge) c = t.rib ? cols.deep : cols.dark;
-        else if (t.rib) c = isSpoke ? cols.deep : cols.dark;
-        else if (isSpoke) c = cols.dark;
-        else if ((t.y === 52 || t.y === 54 || t.y === 56) && d < t.rOut - 1.2) c = cols.lite;
+        if (isSpoke) c = t.y <= 50 ? cols.main : cols.lite;
+        else if (isOuterEdge) c = t.rib ? cols.deep : cols.dark;
+        else if (t.rib) c = cols.dark;
+        else if ((t.y === 52 || t.y === 54) && d < t.rOut - 1.4) c = cols.main;
         // 剑斩缺口边缘做焦旧暗边
         if (t.y === 50 && x <= -12 && x >= -18 && z >= 4 && z <= 10 && d >= 14.2) c = cols.deep;
         v.set(x, t.y, z, c);
