@@ -216,21 +216,22 @@ export function xiapiInfill(kind: 'lane' | 'wall' | 'gate'): NonNullable<Locale[
       return;
     }
 
-    // 1) Narrow 1-cell partition strips: grounded wet brick rampart or covered canal wall
+    // 1) Narrow 1-cell partition strips: tall grounded wet brick rampart or canal wall (2.4m+, honest wall cap!)
     if (D < 2.6 || W < 2.6) {
       submergedSkirt(B, 0, wc - 1, 0, dc - 1);
       const alongX = W >= D;
-      const H = kind === 'lane' ? 28 : 30;
+      const H = 34;
       if (alongX) {
         const z0 = Math.max(2, Math.floor(dc / 2) - 5), z1 = Math.min(dc - 3, z0 + 10);
         B(0, 0, z0 - 1, wc - 1, 6, z1 + 1, XP.stoneD);
         B(0, 0, z0 - 1, wc - 1, 2, z1 + 1, XP.stoneDD);
         if (kind === 'lane') {
           plasterWall(B, 0, wc - 1, z0, z1, 7, H, { bay: 28 });
-          xuzhouRoof(B, -1, wc, z0 - 2, z1 + 2, H + 1, cap, 2, 3);
+          B(-1, H + 1, z0 - 2, wc, H + 3, z1 + 2, XP.tile);
+          B(0, H + 4, z0 - 1, wc - 1, H + 4, z1 + 1, cap);
         } else {
           B(0, 7, z0, wc - 1, H, z1, XP.stone);
-          for (let y = 11; y < H; y += 5) B(0, y, z0, wc - 1, y, z1, XP.stoneD);
+          for (let y = 12; y < H; y += 6) B(0, y, z0, wc - 1, y, z1, XP.stoneD);
           for (let x = 0; x < wc; x += 14) {
             B(x, H + 1, z0, Math.min(wc - 1, x + 8), H + 6, z1, XP.stone);
             B(x, H + 7, z0, Math.min(wc - 1, x + 8), H + 7, z1, cap);
@@ -344,65 +345,56 @@ export function xiapiInfill(kind: 'lane' | 'wall' | 'gate'): NonNullable<Locale[
     let brazierPos: [number, number] | null = null;
 
     if (isPrimaryBastion) {
-      // Towering 2-storey Double-Eave Corner Watchtower recessed cleanly behind front merlons (z1-4..z1) & east banner/brazier terrace
+      // Towering 2-storey Double-Eave Corner Watchtower recessed cleanly behind front merlons (real human scale: 34-cell lower + 22-cell upper!)
       const eastReserve = wc >= 74 && dc >= 40 ? 28 : 16;
       const px0 = Math.max(x0 + 8, -20), px1 = wc - eastReserve, pz0 = Math.max(z0 + 8, -16), pz1 = dc - 14;
-      plasterWall(U, px0, px1, pz0, pz1, 0, 24, { bay: 20 });
+      plasterWall(U, px0, px1, pz0, pz1, 0, 34, { bay: 20 });
       for (const wx of [Math.round((px0 + px1) * 0.35), Math.round((px0 + px1) * 0.72)]) {
         if (wx > px0 + 8 && wx < px1 - 8) {
-          litLattice(U, wx - 6, wx + 6, pz1, 7, 17, lit, 0xd8a04a);
+          litLattice(U, wx - 6, wx + 6, pz1, 11, 24, lit, 0xd8a04a);
         }
       }
-      // 1st-tier overhanging dark-tile skirt roof (strictly clear of merlons & SE banner/brazier corner)
-      xuzhouRoof(U, px0 - 5, px1 + 5, pz0 - 5, pz1 + 6, 25, cap, 2, 4);
-      // White Gate signature: hanging execution nooses clear of both tower wall (pz1) and front merlons (dc-5..dc-1)!
+      xuzhouRoof(U, px0 - 5, px1 + 5, pz0 - 5, pz1 + 6, 35, cap, 2, 4);
       if (roomId === 'baimen' || kind === 'gate') {
         for (const nx of [Math.max(px0 + 6, px1 - 30), Math.max(px0 + 18, px1 - 12)]) {
-          if (nx < px1 - 4) noose(U, nx, pz1 + 5, 24, 13);
+          if (nx < px1 - 4) noose(U, nx, pz1 + 5, 34, 15);
         }
       }
-      // 2nd-storey recessed lookout tower + crowning pitched roof
       const u2x0 = Math.max(px0 + 10, 2), u2x1 = px1 - 8, u2z0 = Math.max(pz0 + 8, -6), u2z1 = pz1 - 6;
       if (u2x1 - u2x0 >= 22 && u2z1 - u2z0 >= 18) {
-        plasterWall(U, u2x0, u2x1, u2z0, u2z1, 33, 50, { bay: 16 });
+        plasterWall(U, u2x0, u2x1, u2z0, u2z1, 43, 64, { bay: 16 });
         const mx = Math.round((u2x0 + u2x1) / 2);
-        litLattice(U, mx - 6, mx + 6, u2z1, 37, 46, lit, 0xd8a650);
-        xuzhouRoof(U, u2x0 - 6, u2x1 + 6, u2z0 - 6, u2z1 + 6, 51, cap, 2, 4);
+        litLattice(U, mx - 6, mx + 6, u2z1, 48, 59, lit, 0xd8a650);
+        xuzhouRoof(U, u2x0 - 6, u2x1 + 6, u2z0 - 6, u2z1 + 6, 65, cap, 2, 4);
       }
-      // Torn crimson war banner pole in open SE corner (wc-6..wc-5, dc-9..dc-8): clear of roof & merlons!
-      U(wc - 6, 0, dc - 9, wc - 5, 48, dc - 8, XP.woodD);
-      U(wc - 16, 35, dc - 8, wc - 7, 47, dc - 8, XP.redD);
-      U(wc - 16, 45, dc - 8, wc - 7, 47, dc - 8, XP.red);
+      U(wc - 6, 0, dc - 9, wc - 5, 56, dc - 8, XP.woodD);
+      U(wc - 16, 42, dc - 8, wc - 7, 55, dc - 8, XP.redD);
+      U(wc - 16, 53, dc - 8, wc - 7, 55, dc - 8, XP.red);
       if (eastReserve >= 28) brazierPos = [wc - 14, dc - 16];
     } else if (isSecondaryBastion) {
-      // Mid-height open timber garrison arrow-shed recessed to leave a clear west terrace for the brazier
+      // Full-height open timber garrison arrow-shed (34 voxels = 2.38m clear headroom!) recessed for west brazier terrace
       const px0 = wc >= 46 ? 20 : 10, px1 = Math.min(x1 - 8, wc + 16), pz0 = Math.max(z0 + 8, -10), pz1 = dc - 15;
       for (const px of [px0, Math.round((px0 + px1) / 2), px1 - 2]) {
-        for (const pz of [pz0, pz1 - 2]) U(px, 0, pz, px + 2, 22, pz + 2, XP.woodD);
+        for (const pz of [pz0, pz1 - 2]) U(px, 0, pz, px + 2, 34, pz + 2, XP.woodD);
       }
-      plasterWall(U, px0, px1, pz0, pz0 + 3, 0, 21, { bay: 18 });
-      xuzhouRoof(U, px0 - 4, px1 + 4, pz0 - 4, pz1 + 4, 23, cap, 2, 4);
+      plasterWall(U, px0, px1, pz0, pz0 + 3, 0, 33, { bay: 18 });
+      xuzhouRoof(U, px0 - 4, px1 + 4, pz0 - 4, pz1 + 4, 35, cap, 2, 4);
       sackRow(U, Math.max(px0, 18), Math.min(wc - 8, px0 + 22), dc - 11, dc - 7, 2, cap);
       if (wc >= 46 && dc >= 34) brazierPos = [9, dc - 14];
     } else {
-      // Enriched mid-flank bastion: non-overlapping timber watch-shed + frost-dusted grounded crates (y = 0!) + sandbags + brazier
-      const hasShed = wc >= 36 && dc >= 32;
-      if (hasShed) {
-        const sx0 = 4;
-        const sx1 = Math.min(wc - 22, 24);
-        const sz0 = 4, sz1 = Math.min(dc - 17, 18);
-        if (sx1 - sx0 >= 12 && sz1 - sz0 >= 10) {
-          for (const px of [sx0, sx1 - 2]) for (const pz of [sz0, sz1 - 2]) U(px, 0, pz, px + 2, 16, pz + 2, XP.woodD);
-          U(sx0, 0, sz0, sx1, 14, sz0 + 1, XP.plankD);
-          U(sx0, 6, sz0, sx1, 6, sz0 + 1, XP.woodD);
-          xuzhouRoof(U, sx0 - 3, sx1 + 3, sz0 - 3, sz1 + 3, 17, cap, 2, 3);
-        }
-      }
-      // Sandbag breastwork tucked behind front-west parapet (clear of merlons dc-5..dc-1 & east brazier)
+      // Enriched mid-flank bastion: ZERO tiny 1.1m dollhouse sheds! Real military bastion gear: crimson war banner + spear rack + sandbags + crates + brazier!
       if (wc >= 24 && dc >= 20) {
         sackRow(U, 6, Math.min(wc - 20, 24), dc - 10, dc - 6, 2, cap);
       }
-      // Grounded frost-dusted supply crates in back-east quadrant (y = 0 on U, NOT y = 5 — zero floating voxels!)
+      if (wc >= 32 && dc >= 24) {
+        // Tall crimson garrison war banner pole rising cleanly from the bastion deck
+        const fx = 9, fz = 8;
+        U(fx - 2, 0, fz - 2, fx + 2, 3, fz + 2, XP.stoneD);
+        U(fx, 4, fz, fx + 1, 46, fz + 1, XP.woodD);
+        U(fx + 2, 32, fz, fx + 11, 45, fz + 1, XP.redD);
+        U(fx + 2, 43, fz, fx + 11, 45, fz + 1, XP.red);
+      }
+      // Grounded frost-dusted supply crates in back-east quadrant (y = 0 on U, zero floating voxels!)
       if (wc >= 28 && dc >= 24) {
         const cx = wc - 9, cz = 9;
         crate(U, cx, cz, 3, 0);

@@ -359,11 +359,12 @@ export function wulinInfill(kind: 'dock' | 'camp' | 'tower'): NonNullable<Locale
       B(x0, deckY, z0, x1, deckY, z1, WL.oil);
       shieldRowX(B, Math.max(0, x0 + 2), Math.min(wc - 3, x1 - 2), 16, dc - 2);
       if (isWest && touchesN) {
-        // NW Stern Quarterdeck: Command Cabin strictly on west half + Towering Battened-Sail Main Mast on clear starboard foredeck!
+        // NW Stern Quarterdeck: Full-scale Command Cabin (32 voxels = 2.24m clear walls!) + Towering Battened-Sail Main Mast!
         const cabX1 = Math.max(24, wc - 44);
-        B(x0 + 4, deckY + 1, z0 + 4, cabX1, deckY + 17, dc - 14, WL.woodD);
-        for (let wx = 12; wx <= cabX1 - 12; wx += 22) B(wx - 5, deckY + 5, dc - 14, wx + 5, deckY + 13, dc - 13, lit ? 0xe0a24c : 0x1a1414, lit ? 1 : 0);
-        shipRoof(B, x0, cabX1 + 3, z0, dc - 10, deckY + 18, 2, 4);
+        B(x0 + 4, deckY + 1, z0 + 4, cabX1, deckY + 32, dc - 14, WL.woodD);
+        B(x0 + 4, deckY + 1, dc - 14, cabX1, deckY + 8, dc - 14, WL.red);
+        for (let wx = 12; wx <= cabX1 - 12; wx += 22) B(wx - 5, deckY + 11, dc - 14, wx + 5, deckY + 24, dc - 13, lit ? 0xe0a24c : 0x1a1414, lit ? 1 : 0);
+        shipRoof(B, x0, cabX1 + 3, z0, dc - 10, deckY + 33, 2, 4);
         // Clear starboard mast deck: sail width = 16 spans [wc-36..wc-4], cleanly clear of cabin roof ending at wc-41!
         battenedSailMast(B, wc - 20, Math.max(12, Math.floor(dc * 0.46)), deckY + 1, 86, { width: 16 });
         flagpole(U, wc - 6, dc - 8, 62, { len: 24, wd: 12 });
@@ -441,9 +442,9 @@ export function wulinInfill(kind: 'dock' | 'camp' | 'tower'): NonNullable<Locale
       B(x0, 0, z0, x1, 8, z1, WL.tar);
       B(x0, 6, z0, x1, 8, z1, WL.char);
       const split = Math.floor(wc * 0.48);
-      B(split, 9, z0 + 4, x1, 30, dc - 10, WL.char);
-      B(split, 9, dc - 10, x1, 16, dc - 10, WL.redD);
-      shipRoof(B, split - 2, x1 + 3, z0, dc - 6, 31, 2, 3);
+      B(split, 9, z0 + 4, x1, 42, dc - 10, WL.char);
+      B(split, 9, dc - 10, x1, 18, dc - 10, WL.redD);
+      shipRoof(B, split - 2, x1 + 3, z0, dc - 6, 43, 2, 4);
       battenedSailMast(B, Math.max(12, split - 14), Math.floor(dc * 0.48), 9, 58, { burnt: true });
       B(8, 9, 10, split - 4, 11, dc - 10, WL.char);
       B(12, 12, 14, split - 8, 13, dc - 14, WL.ember, 1);
@@ -459,7 +460,7 @@ export function wulinInfill(kind: 'dock' | 'camp' | 'tower'): NonNullable<Locale
     const isGrand = isNW && wc >= 46 && dc >= 34;
     const mastGap = isGrand ? (wc >= 84 ? 40 : 28) : 0;
     const cabX1 = isGrand ? wc - mastGap : x1;
-    const H1 = isGrand ? 38 : 32;
+    const H1 = isGrand ? 44 : 38;
     const porchD = dc >= 42 ? 14 : 0;
     const mainZ1 = z1 - porchD;
 

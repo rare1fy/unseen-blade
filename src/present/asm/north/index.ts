@@ -28,13 +28,15 @@ const onPath = (layout: Layout, x: number, z: number) =>
 function nr1Floor(c: Ctx, f: FloorArg) {
   const cxM = (PLAY.x0 + PLAY.x1) * 0.5;
   paintGround(c, (X, Z, x, z) => {
-    if (onPath(f.layout, x, z) || (Math.abs(x - cxM) <= 3.4 && z >= PLAY.z0 - 1 && z <= PLAY.z1 + 1)) {
-      return flagstone(X, Z, 22, 18, NR.ochreL, NR.ochreD, NR.ochre);
+    if (onPath(f.layout, x, z) || (Math.abs(x - cxM) <= 3.0 && z >= PLAY.z0 - 1 && z <= PLAY.z1 + 1)) {
+      return flagstone(X, Z, 28, 22, 0xa88f64, 0x8e7650, 0xa2885e);
     }
     if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
-      return NR.earthD;
+      return 0x745f42;
     }
-    return flagstone(X, Z, 26, 26, NR.ochre, NR.earthD, NR.earthW);
+    // Matte compacted frontier loess earth (zero busy grid lines on the combat floor!)
+    const px = Math.floor(X / 24), pz = Math.floor(Z / 24);
+    return (((px * 73 + pz * 37) & 7) === 0) ? 0x917850 : 0x977e55;
   });
 }
 
@@ -44,14 +46,15 @@ function nr2Floor(c: Ctx, f: FloorArg) {
   const edgeSpan = Math.max(4.5, (PLAY.x1 - PLAY.x0) * 0.36);
   paintGround(c, (X, Z, x, z) => {
     if (onPath(f.layout, x, z)) {
-      return flagstone(X, Z, 20, 18, NR.mireStoneL, NR.mireStoneD, NR.mireStone);
+      return flagstone(X, Z, 26, 20, 0x3b4b44, 0x2f3d37, 0x3f5048);
     }
     if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
-      return NR.mireStoneD;
+      return 0x26312c;
     }
-    const edgeGlow = Math.abs(Math.abs(x - cxM) - edgeSpan) < 0.22 && ((Z & 7) < 3);
-    if (edgeGlow) return NR.venomD;
-    return flagstone(X, Z, 20, 20, NR.mireStone, NR.mireStoneD, NR.mireStoneL);
+    const edgeGlow = Math.abs(Math.abs(x - cxM) - edgeSpan) < 0.16 && ((Z & 15) < 4);
+    if (edgeGlow) return 0x245238;
+    // Calm low-contrast damp slate courtyard (<= 5% delta so emerald poison canals & combat silhouettes read cleanly)
+    return flagstone(X, Z, 28, 24, 0x33413b, 0x293631, 0x374640);
   });
 }
 
@@ -60,14 +63,15 @@ function nr3Floor(c: Ctx, f: FloorArg) {
   const cxM = (PLAY.x0 + PLAY.x1) * 0.5;
   paintGround(c, (X, Z, x, z) => {
     if (onPath(f.layout, x, z)) {
-      return flagstone(X, Z, 22, 20, NR.ironStoneL, NR.ironStoneD, NR.ironStone);
+      return flagstone(X, Z, 28, 22, 0x454a56, 0x383c47, 0x494f5c);
     }
     if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
-      return NR.ironStoneD;
+      return 0x2d3039;
     }
-    // 演武场中央鎏金中轴线与方阵纵线
-    if (Math.abs(x - cxM) <= 0.22 || Math.abs(Math.abs(x - cxM) - 4.4) <= 0.14) return NR.goldD;
-    return flagstone(X, Z, 22, 22, NR.ironStone, NR.ironStoneD, NR.ironStoneL);
+    // Subtle weathered brass parade lines along combat yard (muted so combat telegraphs dominate)
+    if (Math.abs(Math.abs(x - cxM) - 4.4) <= 0.10) return 0x6f5932;
+    // Calm low-contrast ironstone drill courtyard (zero harsh checkerboard!)
+    return flagstone(X, Z, 28, 24, 0x3d414c, 0x323640, 0x414652);
   });
 }
 
@@ -82,7 +86,7 @@ function nr4Floor(boss: boolean) {
     const rowsHalf = Math.min(9, Math.max(3, Math.floor((M(PLAY.z1) - M(PLAY.z0) - 24) / (2 * step))));
     const hW = colsHalf * step;
     const hD = rowsHalf * step;
-    const border = 8;
+    const border = 7;
     const starX = Math.max(2, colsHalf - 3) * step;
     const starZ = Math.max(2, rowsHalf - 3) * step;
     const mod = (v: number, n: number) => ((v % n) + n) % n;
@@ -93,12 +97,11 @@ function nr4Floor(boss: boolean) {
         const dz = Z - CZ;
         const adx = Math.abs(dx);
         const adz = Math.abs(dz);
-        // 1) 居中宏大 19×19 玄台黑白大理石围棋盘 + 楚河金线 + 天元 / 八星位！
+        // 1) 中式汉魏玄石围棋坪：统一沉稳深青玄石底面 + 细刻温润金石棋线 + 天元/八星位铜钉（彻底告别刺眼黑白国际象棋格！）
         if (adx <= hW && adz <= hD) {
-          // 天元（棋盘正中）
-          if (adx <= 1 && adz <= 1) return NR.goldL;
-          if (adx <= 3 && adz <= 3) return NR.gold;
-          if (adx <= 4 && adz <= 4) return NR.obsD;
+          // 天元（正中微金石刻星位）
+          if (adx <= 1 && adz <= 1) return 0xc9ab62;
+          if (adx <= 2 && adz <= 2) return 0x8d7644;
           // 八处经典星位（四隅 + 四边中星）
           const onStar =
             ((Math.abs(adx - starX) <= 1 && Math.abs(adz - starZ) <= 1) ||
@@ -109,42 +112,38 @@ function nr4Floor(boss: boolean) {
               ((adx === starX && adz === starZ) ||
                (adx === 0 && adz === starZ) ||
                (adx === starX && adz === 0));
-            return isStarCenter ? NR.goldL : NR.gold;
+            return isStarCenter ? 0xc2a45d : 0x7e6b40;
           }
-          // 棋盘外沿金框
-          if (adx === hW || adz === hD) return NR.gold;
-          // 中央楚河鎏金分界线
-          if (adz <= 1) return NR.gold;
-          if (adz === 2) return NR.obsD;
-          // 清晰金铜纵横棋线
-          if (mod(dx, step) === 0 || mod(dz, step) === 0) return NR.goldD;
-          // 黑曜与暖白玉方格交替
+          // 棋坪外沿古铜金边
+          if (adx === hW || adz === hD) return 0x867248;
+          // 细刻 1 格温润石刻纵横棋线（一眼辨识围棋格，绝不抢角色与预警框视觉焦点）
+          if (mod(dx, step) === 0 || mod(dz, step) === 0) return 0x525763;
+          // 统一沉稳玄青石面（仅 ~3% 极轻微石材肌理，零花眼对比）
           const gx = Math.floor((dx + hW) / step);
           const gz = Math.floor((dz + hD) / step);
-          return ((gx + gz) & 1) === 0 ? 0x1b1e2a : 0xdbe2ec;
+          return (((gx * 19 + gz * 31) & 3) === 0) ? 0x2f3542 : 0x2b313d;
         }
-        // 2) 雕花玄石汉白玉棋盘石框
+        // 2) 素雅玄石围棋坪边框（低反差冷灰石框，不再刺眼亮白）
         if (adx <= hW + border && adz <= hD + border) {
-          if (adx >= hW + border - 1 || adz >= hD + border - 1) return NR.marbleD;
-          if (adx <= hW + 2 || adz <= hD + 2) return NR.marble;
-          // 四角鎏金兽面角扣
-          if (adx > hW + 2 && adz > hD + 2) return NR.goldD;
-          return NR.obsD;
+          if (adx >= hW + border - 1 || adz >= hD + border - 1) return 0x4d5668;
+          if (adx <= hW + 2 || adz <= hD + 2) return 0x5c6578;
+          if (adx > hW + 2 && adz > hD + 2) return 0x7d6b42;
+          return 0x222732;
         }
         if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
-          return onPath(f.layout, x, z) ? flagstone(X, Z, 22, 20, NR.obsL, NR.obsD, NR.obs) : NR.snowD;
+          return onPath(f.layout, x, z) ? flagstone(X, Z, 26, 22, 0x4c5669, 0x3e4758, 0x515c70) : 0x8d9aae;
         }
-        return flagstone(X, Z, 24, 24, NR.obs, NR.obsD, NR.obsL);
+        return flagstone(X, Z, 28, 24, 0x323947, 0x282e3a, 0x363e4d);
       }
 
-      // 函谷雪关：覆雪黑曜石坪 + 汉白玉镶边中轴关道
-      if (onPath(f.layout, x, z) || (Math.abs(x - cxM) <= 3.2 && z >= PLAY.z0 - 0.8 && z <= PLAY.z1 + 1.0)) {
-        return flagstone(X, Z, 24, 20, NR.marbleD, NR.obsL, NR.obs);
+      // 函谷雪关：沉静低反差青灰关城石坪 + 淡霜中轴关道（彻底告别蓝白大棋盘！）
+      if (onPath(f.layout, x, z) || (Math.abs(x - cxM) <= 3.0 && z >= PLAY.z0 - 0.8 && z <= PLAY.z1 + 1.0)) {
+        return flagstone(X, Z, 28, 22, 0x566174, 0x475162, 0x5b677a);
       }
       if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
-        return NR.snowD;
+        return 0x919eb2;
       }
-      return flagstone(X, Z, 28, 28, NR.obsL, NR.obsD, NR.snowD);
+      return flagstone(X, Z, 28, 24, 0x495467, 0x3d4758, 0x4e5a6e);
     });
   };
 }

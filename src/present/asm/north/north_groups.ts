@@ -89,21 +89,22 @@ export const N1_LANDMARKS: Landmark[] = [
 export const N1_GROUPS: Group[] = [
   {
     id: 'nr1_stable', name: '驿站马棚', tags: ['building', 'post'],
-    foot: { w: 3.4, d: 4.0 }, h: 2.8, kinds: ['wing', 'corner'], size: 'L', weight: 1.5, max: 2,
+    foot: { w: 3.4, d: 4.0 }, h: 3.8, kinds: ['wing', 'corner'], size: 'L', weight: 1.5, max: 2,
     build(c, p) {
       const r = faceOf(p.s || 1);
       const B = frame(c.w, p.x, p.z, r);
-      // 敞开式官驿马棚（面向战斗区 +z，本地 x 沿翼纵向）
+      // 敞开式官驿马棚（2.52m 真实人柱高，总高 ~3.7m！）
       B(-24, 0, -18, 24, 2, 18, NR.earthD);
-      B(-23, 3, -17, 23, 28, -13, NR.earthW);
-      B(-23, 12, -17, 23, 12, -13, NR.ochreD);
+      B(-23, 3, -17, 23, 38, -13, NR.earthW);
+      B(-23, 14, -17, 23, 14, -13, NR.ochreD);
+      B(-23, 26, -17, 23, 26, -13, NR.ochreD);
       for (const px of [-22, 0, 20]) {
-        B(px, 3, 14, px + 2, 26, 16, NR.postWoodD);
+        B(px, 3, 14, px + 2, 36, 16, NR.postWoodD);
       }
-      B(-23, 25, 14, 23, 27, 16, NR.postWood);
-      tieredRoof(B, -26, 26, -20, 20, 28, {
+      B(-23, 35, 14, 23, 37, 16, NR.postWood);
+      tieredRoof(B, -26, 26, -20, 20, 38, {
         body: NR.clayTile, dark: NR.clayTileD, light: NR.clayTileL,
-      }, { tiers: 2, th: 3, finials: false });
+      }, { tiers: 2, th: 4, finials: false });
       // 马槽与草料垛
       B(-18, 3, -11, 4, 9, -4, NR.postWood);
       B(-16, 10, -10, 2, 11, -5, NR.straw);
@@ -111,8 +112,8 @@ export const N1_GROUPS: Group[] = [
       B(9, 12, -10, 19, 14, 1, NR.strawL);
       // 挂灯
       if (lit(p)) {
-        B(-1, 20, 15, 2, 24, 17, NR.lampWarm, 1);
-        safeLight(c, wp(p.x, p.z, r, 0, 22, 20), 0xffa44e, 1.8, 5.5);
+        B(-1, 29, 15, 2, 34, 17, NR.lampWarm, 1);
+        safeLight(c, wp(p.x, p.z, r, 0, 31, 20), 0xffa44e, 1.8, 5.5);
       }
     },
   },
@@ -249,23 +250,23 @@ export const N2_LANDMARKS: Landmark[] = [
 export const N2_GROUPS: Group[] = [
   {
     id: 'nr2_shed', name: '采药竹棚', tags: ['building', 'mire'],
-    foot: { w: 3.4, d: 4.0 }, h: 2.7, kinds: ['wing', 'corner'], size: 'L', weight: 1.5, max: 2,
+    foot: { w: 3.4, d: 4.0 }, h: 3.6, kinds: ['wing', 'corner'], size: 'L', weight: 1.5, max: 2,
     build(c, p) {
       const r = faceOf(p.s || 1);
       const B = frame(c.w, p.x, p.z, r);
       B(-22, 0, -16, 22, 2, 16, NR.mireStoneD);
-      B(-20, 3, -15, 20, 25, -12, NR.bamboo);
+      B(-20, 3, -15, 20, 36, -12, NR.bamboo);
       for (const px of [-20, 0, 18]) {
-        B(px, 3, -15, px + 2, 25, -13, NR.bambooD);
-        B(px, 3, 12, px + 2, 25, 14, NR.bambooD);
+        B(px, 3, -15, px + 2, 36, -13, NR.bambooD);
+        B(px, 3, 12, px + 2, 36, 14, NR.bambooD);
       }
-      B(-21, 23, 12, 21, 25, 14, NR.bamboo);
+      B(-21, 34, 12, 21, 36, 14, NR.bamboo);
       for (let hx = -16; hx <= 14; hx += 6) {
-        B(hx, 15, 12, hx + 3, 22, 13, NR.venomD);
+        B(hx, 26, 12, hx + 3, 33, 13, NR.venomD);
       }
-      tieredRoof(B, -24, 24, -18, 18, 26, {
+      tieredRoof(B, -24, 24, -18, 18, 37, {
         body: NR.slateTile, dark: NR.slateTileD, light: NR.slateTileL,
-      }, { tiers: 2, th: 3 });
+      }, { tiers: 2, th: 4 });
       buildPoisonVat(up(B, 3), -10, 0, 3, 7);
       buildPoisonVat(up(B, 3), 8, 2, 3, 6);
     },
@@ -401,12 +402,12 @@ export const N3_LANDMARKS: Landmark[] = [
 export const N3_GROUPS: Group[] = [
   {
     id: 'nr3_tent', name: '虎贲黑金营帐', tags: ['camp', 'building'],
-    foot: { w: 3.4, d: 3.8 }, h: 2.6, kinds: ['wing', 'corner'], size: 'L', weight: 1.5, max: 2,
+    foot: { w: 3.4, d: 3.8 }, h: 3.4, kinds: ['wing', 'corner'], size: 'L', weight: 1.5, max: 2,
     build(c, p) {
       const r = faceOf(p.s || 1);
       const B = frame(c.w, p.x, p.z, r);
-      buildHubenTent(B, 20, 14, 26, lit(p), p.rnd(1) < 0.45);
-      if (lit(p)) safeLight(c, wp(p.x, p.z, r, 0, 14, 18), 0xff9c40, 1.6, 5.0);
+      buildHubenTent(B, 20, 14, 34, lit(p), p.rnd(1) < 0.45);
+      if (lit(p)) safeLight(c, wp(p.x, p.z, r, 0, 18, 18), 0xff9c40, 1.6, 5.0);
     },
   },
   {
@@ -564,19 +565,19 @@ export const N4_GROUPS: Group[] = [
   },
   {
     id: 'nr4_pavilion', name: '雪关亭榭', tags: ['building', 'tall'],
-    foot: { w: 3.4, d: 3.6 }, h: 3.4, kinds: ['wing', 'corner'], size: 'L', weight: 1.4, max: 2,
+    foot: { w: 3.4, d: 3.6 }, h: 4.2, kinds: ['wing', 'corner'], size: 'L', weight: 1.4, max: 2,
     build(c, p) {
       const r = faceOf(p.s || 1);
       const B = frame(c.w, p.x, p.z, r);
       B(-20, 0, -16, 20, 3, 16, NR.obsD);
       B(-19, 4, -15, 19, 4, 15, NR.marbleD);
       for (const px of [-17, 15]) for (const pz of [-13, 11]) {
-        B(px, 5, pz, px + 2, 30, pz + 2, NR.obs);
-        B(px, 26, pz, px + 2, 28, pz + 2, NR.gold);
+        B(px, 5, pz, px + 2, 40, pz + 2, NR.obs);
+        B(px, 35, pz, px + 2, 38, pz + 2, NR.gold);
       }
-      B(-17, 5, -13, 17, 12, -11, NR.obsL);
-      B(-17, 13, -13, 17, 13, -11, NR.snow);
-      tieredRoof(B, -23, 23, -19, 19, 31, {
+      B(-17, 5, -13, 17, 13, -11, NR.obsL);
+      B(-17, 14, -13, 17, 14, -11, NR.snow);
+      tieredRoof(B, -23, 23, -19, 19, 41, {
         body: NR.obsL, dark: NR.obsD, light: NR.marbleD, snow: NR.snow, ridge: NR.gold,
       }, { tiers: 2, th: 4, finials: true });
       // 亭心棋案

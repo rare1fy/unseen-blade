@@ -287,62 +287,59 @@ function buildN1North(
       const r = Math.min(13, Math.floor(Math.min(wc, dc) * 0.44));
       const tx = touchesW ? Math.max(r + 3, wc - r - 14) : Math.min(wc - r - 4, r + 14);
       const tz = Math.max(r + 1, Math.min(dc - r - 2, mz));
-      // Flanking rammed-earth curtain wall connecting to the watchtower
+      // Flanking rammed-earth curtain wall connecting to the watchtower (full human-towering 2.0m wall!)
       const wz0 = Math.max(2, tz - 5), wz1 = Math.min(dc - 3, tz + 5);
-      U(1, 0, wz0, wc - 2, 18, wz1, NR.earthW);
-      U(1, 6, wz0, wc - 2, 6, wz1, NR.ochreD);
-      U(1, 13, wz0, wc - 2, 13, wz1, NR.ochreD);
-      U(1, 19, wz0 - 1, wc - 2, 20, wz1 + 1, NR.ochreL);
-      // Tall signal watchtower rising cleanly from U (y = 5..49)
-      buildBeaconTower(c, U, tx, tz, q.x0, q.z0, true, { r, tall: 30, light: allowLight, yBase: 5 });
+      U(1, 0, wz0, wc - 2, 28, wz1, NR.earthW);
+      U(1, 7, wz0, wc - 2, 7, wz1, NR.ochreD);
+      U(1, 15, wz0, wc - 2, 15, wz1, NR.ochreD);
+      U(1, 23, wz0, wc - 2, 23, wz1, NR.ochreD);
+      U(1, 29, wz0 - 1, wc - 2, 30, wz1 + 1, NR.ochreL);
+      // Towering signal watchtower rising cleanly from U (world y = 5..64 ≈ 4.5m!)
+      buildBeaconTower(c, U, tx, tz, q.x0, q.z0, true, { r, tall: 44, light: allowLight, yBase: 5 });
       // Crimson frontier banner pole on the opposite wing
       const bx = tx > mx ? Math.max(6, Math.floor(wc * 0.18)) : Math.min(wc - 14, Math.floor(wc * 0.82));
-      buildBannerPole(U, bx, Math.min(dc - 4, wz1 + 1), NR.flagRed, NR.gold, 34);
+      buildBannerPole(U, bx, Math.min(dc - 4, wz1 + 1), NR.flagRed, NR.gold, 46);
       // Low stacked supply crates on inward face
       if (dc - wz1 >= 6) {
-        U(bx - 4, 0, wz1 + 1, bx + 4, 6, dc - 2, NR.postWood);
+        U(bx - 4, 0, wz1 + 1, bx + 4, 7, dc - 2, NR.postWood);
         U(bx - 4, 3, wz1 + 1, bx + 4, 3, dc - 2, NR.ironD);
       }
       return;
     }
 
-    // Weathered Han Post-Station Hall (荒驿官房): rammed-earth hall + timber eaves + open inward hitching porch!
+    // Weathered Han Post-Station Hall (荒驿官房): real-scale 3.15m eave + 2.0m doorway + heavy 3-tier roof (~4.5m tall!)
     const porchD = dc >= 36 ? 11 : 0;
     const hZ0 = 2, hZ1 = dc - 3 - porchD;
-    const H = 26;
+    const H = 40;
     U(2, 0, hZ0, wc - 3, H, hZ1, NR.earthW);
-    for (let y = 6; y < H; y += 6) U(2, y, hZ0, wc - 3, y, hZ1, NR.ochreD);
-    // Dark timber framing posts & eave beam facing inward (+z)
+    for (let y = 7; y < H; y += 7) U(2, y, hZ0, wc - 3, y, hZ1, NR.ochreD);
     for (let x = 2; x <= wc - 5; x += 18) {
       U(x, 0, hZ1 - 1, x + 2, H, hZ1, NR.postWoodD);
     }
     U(wc - 5, 0, hZ1 - 1, wc - 3, H, hZ1, NR.postWoodD);
-    U(2, H - 2, hZ1 - 1, wc - 3, H, hZ1 + 1, NR.postWoodD);
-    // Recessed doorway + warm dusk glowing lattice windows facing the arena
-    U(mx - 6, 0, hZ1 - 2, mx + 6, 17, hZ1, NR.postWoodD);
-    U(mx - 5, 0, hZ1 - 1, mx + 5, 16, hZ1, NR.lampWarm, 1);
-    U(mx - 8, 18, hZ1 - 1, mx + 8, 20, hZ1 + 1, NR.postWood);
+    U(2, H - 3, hZ1 - 1, wc - 3, H, hZ1 + 1, NR.postWoodD);
+    // Real-scale recessed doorway (28 voxels = 1.96m clear!) + warm dusk glowing lattice windows facing the arena
+    U(mx - 7, 0, hZ1 - 2, mx + 7, 27, hZ1, NR.postWoodD);
+    U(mx - 6, 0, hZ1 - 1, mx + 6, 26, hZ1, NR.lampWarm, 1);
+    U(mx - 9, 28, hZ1 - 1, mx + 9, 30, hZ1 + 1, NR.postWood);
     for (const wx of [Math.floor(wc * 0.22), Math.floor(wc * 0.78)]) {
-      if (Math.abs(wx - mx) >= 14 && wx > 8 && wx < wc - 8) {
-        U(wx - 4, 8, hZ1 - 1, wx + 4, 16, hZ1, NR.lampWarm, 1);
-        for (let lx = wx - 4; lx <= wx + 4; lx += 2) U(lx, 8, hZ1, lx, 16, hZ1, NR.postWoodD);
-        U(wx - 5, 7, hZ1, wx + 5, 7, hZ1 + 1, NR.postWoodD);
-        U(wx - 5, 17, hZ1, wx + 5, 17, hZ1 + 1, NR.postWoodD);
+      if (Math.abs(wx - mx) >= 15 && wx > 8 && wx < wc - 8) {
+        U(wx - 5, 13, hZ1 - 1, wx + 5, 25, hZ1, NR.lampWarm, 1);
+        for (let lx = wx - 5; lx <= wx + 5; lx += 2) U(lx, 13, hZ1, lx, 25, hZ1, NR.postWoodD);
+        U(wx - 6, 12, hZ1, wx + 6, 12, hZ1 + 1, NR.postWoodD);
+        U(wx - 6, 26, hZ1, wx + 6, 26, hZ1 + 1, NR.postWoodD);
       }
     }
-    // Tiered dark-clay tile roof
     tieredRoof(U, 0, wc - 1, hZ0 - 1, hZ1 + 2, H + 1, {
       body: NR.clayTile, dark: NR.clayTileD, light: NR.clayTileL,
-    }, { tiers: 2, th: 4, finials: true });
-    // Recessed inward timber hitching porch + hanging lantern
+    }, { tiers: 3, th: 4, finials: true });
     if (porchD >= 9) {
       const pZ = dc - 2;
-      for (let x = 4; x <= wc - 6; x += 22) U(x, 0, pZ - 1, x + 2, 18, pZ, NR.postWoodD);
-      U(wc - 6, 0, pZ - 1, wc - 4, 18, pZ, NR.postWoodD);
-      U(2, 18, pZ - 1, wc - 3, 19, pZ, NR.postWood);
-      U(2, 20, hZ1 + 1, wc - 3, 21, pZ + 1, NR.clayTile);
-      U(2, 21, hZ1 + 1, wc - 3, 21, pZ + 1, NR.clayTileL);
-      // Recessed inward timber hitching rail + water trough & fodder bales (strictly inside porch!)
+      for (let x = 4; x <= wc - 6; x += 22) U(x, 0, pZ - 1, x + 2, 28, pZ, NR.postWoodD);
+      U(wc - 6, 0, pZ - 1, wc - 4, 28, pZ, NR.postWoodD);
+      U(2, 27, pZ - 1, wc - 3, 29, pZ, NR.postWood);
+      U(2, 30, hZ1 + 1, wc - 3, 32, pZ + 1, NR.clayTile);
+      U(2, 32, hZ1 + 1, wc - 3, 32, pZ + 1, NR.clayTileL);
       const rx = Math.max(10, Math.floor(wc * 0.28));
       const rz = Math.min(pZ - 3, hZ1 + 4);
       U(rx - 6, 0, rz, rx - 5, 11, rz + 1, NR.postWoodD);
@@ -353,29 +350,25 @@ function buildN1North(
       U(wc - 16, 0, hZ1 + 2, wc - 8, 6, pZ - 3, NR.straw);
     }
     if (allowLight) {
-      safeLight(c, [q.x0 + mx * CELL, (5 + 18) * CELL, q.z0 + (dc + 2) * CELL], 0xffa652, 2.2, 7.5);
+      safeLight(c, [q.x0 + mx * CELL, (5 + 24) * CELL, q.z0 + (dc + 2) * CELL], 0xffa652, 2.2, 7.5);
     }
     return;
   }
 
-  // 2) Medium / Flank block: Slatted Timber Prisoner-Cart Shed (囚车棚) facing inward!
+  // 2) Medium / Flank block: Full-scale Timber Prisoner-Cart Shed (囚车棚, 2.52m clear posts, ~3.9m tall!)
   if (wc >= 24 && dc >= 24) {
-    const H = 24;
-    // Open-sided heavy timber posts on 4 corners
+    const H = 36;
     for (const px of [2, wc - 5]) for (const pz of [2, dc - 5]) {
       U(px, 0, pz, px + 2, H, pz + 2, NR.postWoodD);
     }
-    // Back/outer windbreak wall (NEVER on the inward combat face!)
     if (touchesW) U(2, 0, 2, 5, H - 2, dc - 3, NR.earthW);
     else if (touchesE) U(wc - 6, 0, 2, wc - 3, H - 2, dc - 3, NR.earthW);
     else U(2, 0, 2, wc - 3, H - 2, 5, NR.earthW);
-    // Eave tie beams + tiered clay roof
-    U(1, H - 1, 1, wc - 2, H, dc - 2, NR.postWood);
-    U(4, H - 1, 4, wc - 5, H, dc - 5, null);
+    U(1, H - 2, 1, wc - 2, H, dc - 2, NR.postWood);
+    U(4, H - 2, 4, wc - 5, H, dc - 5, null);
     tieredRoof(U, 0, wc - 1, 0, dc - 1, H + 1, {
       body: NR.clayTile, dark: NR.clayTileD, light: NR.clayTileL,
-    }, { tiers: 2, th: 3, alongZ: dc > wc });
-    // Sheltered slatted iron-barred prisoner cage inside!
+    }, { tiers: 2, th: 4, alongZ: dc > wc });
     if (wc >= 26 && dc >= 22) {
       buildPrisonCage(U, mx, mz);
     } else {
@@ -385,28 +378,26 @@ function buildN1North(
     return;
   }
 
-  // 3) Thin partition / narrow strip: buttressed rammed-earth frontier wall with timber coping & crimson banner
+  // 3) Thin partition / narrow strip: tall buttressed rammed-earth frontier wall (2.1m+, honest wall — NO miniature roof!)
   const alongX = wc >= dc;
-  const H = 20;
+  const H = 30;
   if (alongX) {
     const z0 = Math.max(2, mz - 4), z1 = Math.min(dc - 3, z0 + 8);
     U(0, 0, z0, wc - 1, H, z1, NR.earthW);
-    for (let y = 5; y < H; y += 5) U(0, y, z0, wc - 1, y, z1, NR.ochreD);
+    for (let y = 6; y < H; y += 6) U(0, y, z0, wc - 1, y, z1, NR.ochreD);
     U(0, H + 1, z0 - 1, wc - 1, H + 2, z1 + 1, NR.ochreL);
     for (let x = 4; x <= wc - 8; x += 18) {
       U(x, 0, z0 - 1, x + 3, H + 2, z1 + 1, NR.earthD);
-      U(x, H + 3, z0 - 1, x + 3, H + 4, z1 + 1, NR.ochreL);
+      U(x, H + 3, z0 - 1, x + 3, H + 5, z1 + 1, NR.ochreL);
     }
-    if (wc >= 32) buildBannerPole(U, mx, z1, NR.flagRed, NR.gold, 30);
+    if (wc >= 32) buildBannerPole(U, mx, z1, NR.flagRed, NR.gold, 42);
   } else {
     const x0 = Math.max(2, mx - 4), x1 = Math.min(wc - 3, x0 + 8);
     U(x0, 0, 0, x1, H, dc - 1, NR.earthW);
-    for (let y = 5; y < H; y += 5) U(x0, y, 0, x1, y, dc - 1, NR.ochreD);
+    for (let y = 6; y < H; y += 6) U(x0, y, 0, x1, y, dc - 1, NR.ochreD);
     U(x0 - 1, H + 1, 0, x1 + 1, H + 2, dc - 1, NR.ochreL);
-    if (dc >= 32) {
-      U(x0, H + 3, mz - 2, x1, H + 8, mz + 2, NR.postWoodD);
-      U(x0 + 1, H + 5, mz - 1, x1 - 1, H + 7, mz + 1, NR.lampWarm, 1);
-      U(x0 - 1, H + 9, mz - 3, x1 + 1, H + 10, mz + 3, NR.clayTile);
+    for (let z = 6; z <= dc - 10; z += 18) {
+      U(x0 - 1, H + 3, z, x1 + 1, H + 5, z + 5, NR.earthD);
     }
   }
 }
@@ -422,32 +413,28 @@ function buildN2North(
   if (wc >= 46 && dc >= 24) {
     const isFurnace = (touchesW && touchesN) || (!touchesE && rnd(2) < 0.5);
     if (isFurnace) {
-      // Monumental Tripod Bronze Alchemy Furnace Hall (炼丹药阁)
-      const H = 30;
-      // Mossy stone back wall + bronze corner columns (front completely open to showcase the glowing cauldron!)
+      // Monumental Tripod Bronze Alchemy Furnace Hall (炼丹药阁, 3.3m eave + 3-tier slate roof + vent ≈ 5.4m!)
+      const H = 42;
       U(2, 0, 2, wc - 3, H, 6, NR.mireStoneD);
       U(2, 0, 2, 6, H, dc - 5, NR.mireStoneD);
       U(wc - 7, 0, 2, wc - 3, H, dc - 5, NR.mireStoneD);
       for (const px of [3, wc - 6]) {
         U(px, 0, dc - 5, px + 2, H, dc - 3, NR.bronzeD);
-        U(px, 6, dc - 5, px + 2, 8, dc - 3, NR.bronzeL);
+        U(px, 10, dc - 5, px + 2, 12, dc - 3, NR.bronzeL);
+        U(px, 28, dc - 5, px + 2, 30, dc - 3, NR.bronzeL);
       }
-      // Open front header lintel with emerald lantern studs
       U(2, H - 3, dc - 5, wc - 3, H, dc - 3, NR.bronze);
       U(2, H - 2, dc - 3, wc - 3, H - 2, dc - 3, NR.bronzeL);
-      // Dark-slate tiered pagoda roof + alchemy fume vent chimney
       const rTop = tieredRoof(U, 0, wc - 1, 0, dc - 1, H + 1, {
         body: NR.slateTile, dark: NR.slateTileD, light: NR.slateTileL,
-      }, { tiers: 2, th: 4, finials: true });
-      U(mx - 5, rTop - 2, mz - 4, mx + 5, rTop + 7, mz + 4, NR.mireStoneD);
-      U(mx - 6, rTop + 8, mz - 5, mx + 6, rTop + 9, mz + 5, NR.bronze);
-      U(mx - 3, rTop + 10, mz - 2, mx + 3, rTop + 10, mz + 2, NR.venom, 1);
-      // Grounded monumental tripod cauldron inside the open pavilion (strictly inside footprint!)
+      }, { tiers: 3, th: 4, finials: true });
+      U(mx - 5, rTop - 2, mz - 4, mx + 5, rTop + 9, mz + 4, NR.mireStoneD);
+      U(mx - 6, rTop + 10, mz - 5, mx + 6, rTop + 11, mz + 5, NR.bronze);
+      U(mx - 3, rTop + 12, mz - 2, mx + 3, rTop + 12, mz + 2, NR.venom, 1);
       const bigC = dc >= 38 && wc >= 46;
       const cPad = bigC ? 16 : 11;
       const czC = Math.max(cPad, Math.min(dc - cPad, mz + 1));
       buildAlchemyCauldron(c, U, mx, czC, q.x0, q.z0, bigC, allowLight, 5);
-      // Flanking emerald poison vats
       if (wc >= 56) {
         buildPoisonVat(U, 11, dc - 7, 3, 7);
         buildPoisonVat(U, wc - 12, dc - 7, 3, 7);
@@ -455,26 +442,23 @@ function buildN2North(
       return;
     }
 
-    // Bamboo-and-Slate Herb-Drying Pavilion (晾药竹棚)
-    const H = 24;
+    // Tall Bamboo-and-Slate Herb-Drying Pavilion (晾药竹阁, 2.66m pillars + hanging herbs safely above head!)
+    const H = 38;
     for (let x = 3; x <= wc - 5; x += 22) {
       U(x, 0, 2, x + 2, H, 4, NR.bambooD);
       U(x, 0, dc - 4, x + 2, H, dc - 2, NR.bambooD);
     }
     U(wc - 5, 0, 2, wc - 3, H, 4, NR.bambooD);
     U(wc - 5, 0, dc - 4, wc - 3, H, dc - 2, NR.bambooD);
-    // Back bamboo lattice wall
-    U(3, 0, 2, wc - 4, 16, 4, NR.bamboo);
-    for (let x = 6; x < wc - 6; x += 5) U(x, 1, 4, x, 15, 4, NR.bambooD);
-    // Horizontal drying eaves & hanging medicinal herb bundles
-    U(2, H - 2, dc - 4, wc - 3, H, dc - 2, NR.bamboo);
+    U(3, 0, 2, wc - 4, 28, 4, NR.bamboo);
+    for (let x = 6; x < wc - 6; x += 5) U(x, 1, 4, x, 27, 4, NR.bambooD);
+    U(2, H - 3, dc - 4, wc - 3, H, dc - 2, NR.bamboo);
     for (let x = 8; x <= wc - 10; x += 6) {
-      U(x, H - 9, dc - 4, x + 3, H - 3, dc - 3, (x / 6) % 2 === 0 ? NR.venomD : NR.mossD);
+      U(x, H - 11, dc - 4, x + 3, H - 4, dc - 3, (x / 6) % 2 === 0 ? NR.venomD : NR.mossD);
     }
     tieredRoof(U, 0, wc - 1, 0, dc - 1, H + 1, {
       body: NR.slateTile, dark: NR.slateTileD, light: NR.slateTileL,
-    }, { tiers: 2, th: 3, finials: false });
-    // Interior herb rack & row of bubbling emerald ceramic vats facing the arena
+    }, { tiers: 3, th: 4, finials: true });
     if (wc >= 42) {
       const rz = Math.max(5, Math.min(dc - 10, mz - 1));
       buildHerbRack(U, Math.max(13, Math.floor(wc * 0.30)), rz);
@@ -483,34 +467,34 @@ function buildN2North(
       }
     }
     if (allowLight) {
-      safeLight(c, [q.x0 + mx * CELL, (5 + 15) * CELL, q.z0 + (dc + 1) * CELL], 0x4ee880, 2.0, 7.0);
+      safeLight(c, [q.x0 + mx * CELL, (5 + 22) * CELL, q.z0 + (dc + 1) * CELL], 0x4ee880, 2.0, 7.0);
     }
     return;
   }
 
-  // 2) Medium / Flank block: Terraced Mossy Stone Poison-Vat Storehouse (毒液陶缸窖)
+  // 2) Medium / Flank block: Full-scale Mossy Stone Poison-Vat Storehouse (毒液陶缸窖, 2.52m walls + roof ≈ 4.1m!)
   if (wc >= 24 && dc >= 24) {
-    const H = 22;
-    // Outer stone masonry walls leaving the combat-facing side open!
+    const H = 36;
     if (touchesW) U(2, 0, 2, 6, H, dc - 3, NR.mireStoneD);
     else if (touchesE) U(wc - 7, 0, 2, wc - 3, H, dc - 3, NR.mireStoneD);
     else U(2, 0, 2, wc - 3, H, 6, NR.mireStoneD);
     for (const px of [2, wc - 5]) for (const pz of [2, dc - 5]) {
       U(px, 0, pz, px + 2, H, pz + 2, NR.bambooD);
     }
+    U(1, H - 2, 1, wc - 2, H, dc - 2, NR.bamboo);
+    U(4, H - 2, 4, wc - 5, H, dc - 5, null);
     tieredRoof(U, 0, wc - 1, 0, dc - 1, H + 1, {
       body: NR.slateTile, dark: NR.slateTileD, light: NR.slateTileL,
-    }, { tiers: 2, th: 3, alongZ: dc > wc });
-    // Clustered glowing emerald ceramic vats visible inside the open shelter
+    }, { tiers: 2, th: 4, alongZ: dc > wc });
     buildPoisonVat(U, mx - 4, mz, 3, 7);
     if (wc >= 28) buildPoisonVat(U, mx + 5, mz + 2, 3, 6);
     if (dc >= 32) buildPoisonVat(U, mx, mz - 6, 3, 8);
     return;
   }
 
-  // 3) Thin partition / narrow strip: Mossy slate retaining wall + bamboo herb rail & emerald vats
+  // 3) Thin partition / narrow strip: Tall mossy slate retaining wall (2.0m+) + bamboo drying rail
   const alongX = wc >= dc;
-  const H = 18;
+  const H = 28;
   if (alongX) {
     const z0 = Math.max(2, mz - 4), z1 = Math.min(dc - 3, z0 + 7);
     U(0, 0, z0, wc - 1, H, z1, NR.mireStone);
@@ -542,62 +526,69 @@ function buildN3North(
   if (wc >= 46 && dc >= 24) {
     const isDrumTower = (touchesW && touchesN) || (!touchesE && rnd(3) < 0.5);
     if (isDrumTower) {
-      // Black-and-Gold Huben War-Drum Command Tower (重甲战鼓楼)
-      const H1 = 18;
-      // Armored lower ironstone bastion
+      // Monumental Black-and-Gold Huben War-Drum Command Tower (重甲战鼓楼, dark ironstone terrace + gold edge trim ONLY, total ~5.8m!)
+      const H1 = 28;
       U(2, 0, 2, wc - 3, H1, dc - 3, NR.ironStoneD);
-      U(1, 0, 2, wc - 2, 4, dc - 3, NR.ironD);
+      U(1, 0, 2, wc - 2, 6, dc - 3, NR.ironD);
+      for (let y = 12; y < H1; y += 8) U(2, y, 2, wc - 3, y, dc - 3, NR.iron);
+      // Dark ironstone top deck with subtle 1-voxel gold outer cornice rim (ZERO giant flat yellow slab!)
       U(1, H1 - 1, 1, wc - 2, H1, dc - 2, NR.iron);
-      U(1, H1, 1, wc - 2, H1, dc - 2, NR.gold);
-      // Recessed iron-banded gate relief facing the arena
-      U(mx - 8, 0, dc - 3, mx + 8, 13, dc - 2, NR.ironD);
-      U(mx - 8, 14, dc - 3, mx + 8, 15, dc - 2, NR.goldD);
-      // Upper open gold-trimmed war-drum gallery on U2 = up(U, H1 + 1)
+      U(1, H1, 1, wc - 2, H1, 1, NR.goldD);
+      U(1, H1, dc - 2, wc - 2, H1, dc - 2, NR.goldD);
+      U(1, H1, 1, 1, H1, dc - 2, NR.goldD);
+      U(wc - 2, H1, 1, wc - 2, H1, dc - 2, NR.goldD);
+      // Real-scale arched iron-banded fortress gate relief (22 voxels = 1.54m+ arch + heavy lintel!)
+      U(mx - 9, 0, dc - 3, mx + 9, 21, dc - 2, NR.ironD);
+      U(mx - 10, 22, dc - 3, mx + 10, 24, dc - 2, NR.goldD);
+      // Full-proportioned upper open gold-trimmed war-drum gallery on U2 = up(U, H1 + 1)
       const G = up(U, H1 + 1);
-      const gw = Math.max(10, Math.min(18, Math.floor(wc * 0.5) - 5));
-      const gd = Math.max(7, Math.min(10, Math.floor(dc * 0.5) - 5));
+      const gw = Math.max(14, Math.min(24, Math.floor(wc * 0.44)));
+      const gd = Math.max(8, Math.min(12, Math.floor(dc * 0.42)));
+      const galH = 30;
       for (const px of [mx - gw, mx + gw - 2]) {
         for (const pz of [mz - gd, mz + gd - 2]) {
-          G(px, 0, pz, px + 2, 22, pz + 2, NR.ironD);
-          G(px, 18, pz, px + 2, 20, pz + 2, NR.gold);
+          G(px, 0, pz, px + 2, galH, pz + 2, NR.ironD);
+          G(px, galH - 5, pz, px + 2, galH - 3, pz + 2, NR.gold);
         }
       }
-      // Gallery parapet rail facing south
-      G(mx - gw, 0, mz + gd - 1, mx + gw, 5, mz + gd, NR.iron);
-      G(mx - gw, 5, mz + gd - 1, mx + gw, 5, mz + gd, NR.goldD);
-      // Towering Huben crimson-and-gold war drum visible in the open gallery!
+      if (gw >= 18) {
+        for (const pz of [mz - gd, mz + gd - 2]) G(mx - 1, 0, pz, mx + 1, galH, pz + 2, NR.ironD);
+      }
+      G(mx - gw, 0, mz + gd - 1, mx + gw, 6, mz + gd, NR.iron);
+      G(mx - gw, 6, mz + gd - 1, mx + gw, 6, mz + gd, NR.goldD);
+      G(mx - gw - 1, galH - 2, mz - gd - 1, mx + gw + 1, galH, mz + gd + 1, NR.ironD);
+      G(mx - gw + 3, galH - 2, mz - gd + 3, mx + gw - 3, galH, mz + gd - 3, null);
       buildWarDrum(G, mx, mz);
-      // Heavy iron-ribbed dark tile hip roof crowning the drum tower
-      tieredRoof(G, mx - gw - 3, mx + gw + 3, mz - gd - 3, mz + gd + 3, 23, {
+      tieredRoof(G, mx - gw - 4, mx + gw + 4, mz - gd - 4, mz + gd + 4, galH + 1, {
         body: NR.iron, dark: NR.ironD, light: NR.ironL, ridge: NR.goldD,
-      }, { tiers: 2, th: 4, finials: true });
-      // Flanking Huben black-gold banner & blazing iron brazier on bastion wings
-      const sx = touchesW ? Math.max(4, wc - 14) : 6;
-      buildBannerPole(G, sx, mz, NR.ironD, NR.gold, 34);
-      const bx = touchesW ? 8 : Math.max(8, wc - 9);
-      G(bx - 3, 0, mz - 3, bx + 3, 4, mz + 3, NR.ironD);
-      G(bx - 2, 5, mz - 2, bx + 2, 8, mz + 2, NR.fire, 1);
-      if (allowLight) {
-        safeLight(c, [q.x0 + bx * CELL, (5 + H1 + 11) * CELL, q.z0 + mz * CELL], 0xff9e3c, 2.8, 8.5);
+      }, { tiers: 3, th: 4, finials: true });
+      const sx = touchesW ? Math.max(4, wc - 12) : 5;
+      buildBannerPole(G, sx, mz, NR.ironD, NR.gold, 38);
+      const bx = touchesW ? 6 : Math.max(6, wc - 7);
+      if (Math.abs(bx - mx) > gw + 2) {
+        G(bx - 3, 0, mz - 3, bx + 3, 5, mz + 3, NR.ironD);
+        G(bx - 2, 6, mz - 2, bx + 2, 9, mz + 2, NR.fire, 1);
+        if (allowLight) {
+          safeLight(c, [q.x0 + bx * CELL, (5 + H1 + 12) * CELL, q.z0 + mz * CELL], 0xff9e3c, 2.8, 8.5);
+        }
       }
       return;
     }
 
-    // Tiered Iron Armory Rack Shed (百辟刀库棚)
-    const H = 24;
+    // Tall Iron Armory Hall (百辟刀库殿, 2.66m iron columns + heavy 3-tier iron roof ≈ 4.6m!)
+    const H = 38;
     U(2, 0, 2, wc - 3, H, 6, NR.ironStoneD);
-    for (let y = 6; y < H; y += 6) U(2, y, 2, wc - 3, y, 6, NR.ironD);
+    for (let y = 7; y < H; y += 7) U(2, y, 2, wc - 3, y, 6, NR.ironD);
     for (let x = 2; x <= wc - 5; x += 22) {
       U(x, 0, dc - 4, x + 2, H, dc - 2, NR.ironD);
-      U(x, 12, dc - 4, x + 2, 13, dc - 2, NR.goldD);
+      U(x, 18, dc - 4, x + 2, 20, dc - 2, NR.goldD);
     }
     U(wc - 5, 0, dc - 4, wc - 3, H, dc - 2, NR.ironD);
-    U(2, H - 2, dc - 4, wc - 3, H, dc - 2, NR.iron);
+    U(2, H - 3, dc - 4, wc - 3, H, dc - 2, NR.iron);
     U(2, H - 1, dc - 2, wc - 3, H - 1, dc - 2, NR.gold);
     tieredRoof(U, 0, wc - 1, 0, dc - 1, H + 1, {
       body: NR.iron, dark: NR.ironD, light: NR.ironL, ridge: NR.goldD,
-    }, { tiers: 2, th: 4, finials: true });
-    // Gleaming steel Baipi blade racks & armored weapon chests facing inward!
+    }, { tiers: 3, th: 4, finials: true });
     if (wc >= 56) {
       buildBaipiRack(U, Math.floor(wc * 0.30), Math.max(9, mz + 1));
       buildBaipiRack(U, Math.floor(wc * 0.70), Math.max(9, mz + 1));
@@ -605,53 +596,49 @@ function buildN3North(
       buildBaipiRack(U, mx, Math.max(9, mz + 1));
     }
     if (allowLight) {
-      safeLight(c, [q.x0 + mx * CELL, (5 + 16) * CELL, q.z0 + (dc + 2) * CELL], 0xffa850, 2.0, 7.0);
+      safeLight(c, [q.x0 + mx * CELL, (5 + 22) * CELL, q.z0 + (dc + 2) * CELL], 0xffa850, 2.0, 7.0);
     }
     return;
   }
 
-  // 2) Medium / Flank block: Iron-Plated Charcoal Forge Bastion (锻炉箭楼)
+  // 2) Medium / Flank block: Full-scale Iron-Plated Charcoal Forge Bastion (锻炉箭楼, ~4.9m!)
   if (wc >= 24 && dc >= 24) {
-    const H = 26;
-    // Solid ironstone outer walls leaving combat-facing hearth side open!
+    const H = 38;
     if (touchesW) U(2, 0, 2, 7, H, dc - 3, NR.ironStoneD);
     else if (touchesE) U(wc - 8, 0, 2, wc - 3, H, dc - 3, NR.ironStoneD);
     else U(2, 0, 2, wc - 3, H, 7, NR.ironStoneD);
     for (const px of [2, wc - 5]) for (const pz of [2, dc - 5]) {
       U(px, 0, pz, px + 2, H, pz + 2, NR.ironD);
     }
-    // Iron tie-bands & gold trim
-    U(1, H - 2, 1, wc - 2, H, dc - 2, NR.iron);
+    U(1, H - 3, 1, wc - 2, H, dc - 2, NR.iron);
     U(1, H - 1, 1, wc - 2, H - 1, dc - 2, NR.goldD);
-    // Flat iron-battlemented forge roof + tall charcoal chimney stack
     U(2, H + 1, 2, wc - 3, H + 2, dc - 3, NR.ironStone);
     const rch = Math.min(6, Math.floor(Math.min(wc, dc) * 0.22));
-    U(mx - rch, H + 3, mz - rch, mx + rch, H + 16, mz + rch, NR.ironD);
-    U(mx - rch - 1, H + 10, mz - rch - 1, mx + rch + 1, H + 11, mz + rch + 1, NR.ironL);
-    U(mx - rch + 1, H + 17, mz - rch + 1, mx + rch - 1, H + 17, mz + rch - 1, NR.ember, 1);
-    // Blazing inward-facing charcoal anvil & weapon chests inside!
+    U(mx - rch, H + 3, mz - rch, mx + rch, H + 18, mz + rch, NR.ironD);
+    U(mx - rch - 1, H + 11, mz - rch - 1, mx + rch + 1, H + 12, mz + rch + 1, NR.ironL);
+    U(mx - rch + 1, H + 19, mz - rch + 1, mx + rch - 1, H + 19, mz + rch - 1, NR.ember, 1);
     buildIronAnvil(U, mx, mz, true);
     if (dc >= 34) buildArmoredChest(U, mx, dc - 9);
     return;
   }
 
-  // 3) Thin partition / narrow strip: Iron-bound charcoal stockade rampart with gold rivets
+  // 3) Thin partition / narrow strip: Tall iron-bound military stockade rampart (2.4m+!)
   const alongX = wc >= dc;
-  const H = 22;
+  const H = 34;
   if (alongX) {
     const z0 = Math.max(2, mz - 4), z1 = Math.min(dc - 3, z0 + 7);
     for (let x = 0; x < wc; x += 4) {
-      const th = H + ((x / 4) % 2 === 0 ? 2 : 0);
+      const th = H + ((x / 4) % 2 === 0 ? 3 : 0);
       U(x, 0, z0 + 1, Math.min(wc - 1, x + 2), th, z1 - 1, NR.postWoodD);
       U(x, th + 1, z0 + 1, Math.min(wc - 1, x + 2), th + 2, z1 - 1, NR.ironL);
     }
-    for (const y of [6, 15]) U(0, y, z0, wc - 1, y + 1, z1, NR.ironD);
-    U(0, 15, z1, wc - 1, 15, z1, NR.goldD);
-    if (wc >= 32) buildBannerPole(U, mx, z1, NR.ironD, NR.gold, 34);
+    for (const y of [8, 22]) U(0, y, z0, wc - 1, y + 1, z1, NR.ironD);
+    U(0, 22, z1, wc - 1, 22, z1, NR.goldD);
+    if (wc >= 32) buildBannerPole(U, mx, z1, NR.ironD, NR.gold, 44);
   } else {
     const x0 = Math.max(2, mx - 4), x1 = Math.min(wc - 3, x0 + 7);
     U(x0, 0, 0, x1, H, dc - 1, NR.ironStoneD);
-    U(x0 - 1, 10, 0, x1 + 1, 11, dc - 1, NR.iron);
+    U(x0 - 1, 14, 0, x1 + 1, 15, dc - 1, NR.iron);
     U(x0 - 1, H + 1, 0, x1 + 1, H + 2, dc - 1, NR.goldD);
   }
 }
@@ -667,123 +654,112 @@ function buildN4North(
   if (wc >= 46 && dc >= 24) {
     const isKeep = (touchesW && touchesN) || (!touchesE && rnd(4) < 0.5);
     if (isKeep) {
-      // Monumental Obsidian-and-Snow Hangu Fortress Gatehouse Keep (黑曜雄关城楼)
-      const H1 = 26;
+      // Monumental Obsidian-and-Snow Hangu Fortress Gatehouse Keep (黑曜雄关城楼, total ~6.0m!)
+      const H1 = 40;
       U(2, 0, 2, wc - 3, H1, dc - 3, NR.obs);
-      for (let y = 6; y < H1; y += 6) U(2, y, 2, wc - 3, y, dc - 3, NR.obsD);
-      // Gilded bronze cornice band + vertical obsidian pilasters
-      U(1, H1 - 2, 1, wc - 2, H1 - 1, dc - 2, NR.goldD);
+      for (let y = 7; y < H1; y += 7) U(2, y, 2, wc - 3, y, dc - 3, NR.obsD);
+      U(1, H1 - 3, 1, wc - 2, H1 - 1, dc - 2, NR.goldD);
       U(1, H1, 1, wc - 2, H1, dc - 2, NR.gold);
       for (let x = 2; x <= wc - 5; x += 20) U(x, 0, dc - 3, x + 2, H1, dc - 2, NR.obsL);
-      // Warm amber glowing lancet windows facing the combat floor
       for (const wx of [Math.floor(wc * 0.25), mx, Math.floor(wc * 0.75)]) {
         if (wx > 8 && wx < wc - 8) {
-          U(wx - 4, 9, dc - 3, wx + 4, 19, dc - 2, NR.lampWarm, 1);
-          U(wx - 5, 8, dc - 2, wx + 5, 8, dc - 2, NR.marble);
-          U(wx - 5, 20, dc - 2, wx + 5, 20, dc - 2, NR.marble);
-          U(wx, 9, dc - 2, wx, 19, dc - 2, NR.obsD);
+          U(wx - 4, 14, dc - 3, wx + 4, 28, dc - 2, NR.lampWarm, 1);
+          U(wx - 5, 13, dc - 2, wx + 5, 13, dc - 2, NR.marble);
+          U(wx - 5, 29, dc - 2, wx + 5, 29, dc - 2, NR.marble);
+          U(wx, 14, dc - 2, wx, 28, dc - 2, NR.obsD);
         }
       }
-      // 1st-tier snow-capped dark-slate eave
       const r1 = tieredRoof(U, 0, wc - 1, 0, dc - 1, H1 + 1, {
         body: NR.obsL, dark: NR.obsD, light: NR.marbleD, snow: NR.snow, ridge: NR.goldD,
-      }, { tiers: 2, th: 3, finials: false });
-      // 2nd-storey recessed obsidian watch belvedere + crowning snow-capped roof!
-      const bw = Math.min(22, Math.floor(wc * 0.34));
-      const bd = Math.min(10, Math.floor(dc * 0.36));
+      }, { tiers: 2, th: 4, finials: false });
+      const bw = Math.min(24, Math.floor(wc * 0.36));
+      const bd = Math.min(11, Math.floor(dc * 0.38));
       if (bw >= 10 && bd >= 6) {
         const y2 = r1 - 1;
-        U(mx - bw, y2, mz - bd, mx + bw, y2 + 15, mz + bd, NR.obsD);
-        U(mx - bw + 2, y2 + 4, mz + bd, mx + bw - 2, y2 + 11, mz + bd, NR.lampWarm, 1);
-        for (let lx = mx - bw + 2; lx <= mx + bw - 2; lx += 4) U(lx, y2 + 4, mz + bd, lx, y2 + 11, mz + bd, NR.obs);
-        U(mx - bw - 1, y2 + 14, mz - bd - 1, mx + bw + 1, y2 + 15, mz + bd + 1, NR.gold);
-        tieredRoof(U, mx - bw - 4, mx + bw + 4, mz - bd - 3, mz + bd + 3, y2 + 16, {
+        U(mx - bw, y2, mz - bd, mx + bw, y2 + 20, mz + bd, NR.obsD);
+        U(mx - bw + 2, y2 + 6, mz + bd, mx + bw - 2, y2 + 15, mz + bd, NR.lampWarm, 1);
+        for (let lx = mx - bw + 2; lx <= mx + bw - 2; lx += 4) U(lx, y2 + 6, mz + bd, lx, y2 + 15, mz + bd, NR.obs);
+        U(mx - bw - 1, y2 + 19, mz - bd - 1, mx + bw + 1, y2 + 20, mz + bd + 1, NR.gold);
+        tieredRoof(U, mx - bw - 4, mx + bw + 4, mz - bd - 3, mz + bd + 3, y2 + 21, {
           body: NR.obsL, dark: NR.obsD, light: NR.marbleD, snow: NR.snow, ridge: NR.gold,
-        }, { tiers: 2, th: 3, finials: true });
+        }, { tiers: 2, th: 4, finials: true });
       }
       if (allowLight) {
-        safeLight(c, [q.x0 + mx * CELL, (5 + 18) * CELL, q.z0 + (dc + 2) * CELL], 0xffd28a, 2.4, 8.5);
+        safeLight(c, [q.x0 + mx * CELL, (5 + 24) * CELL, q.z0 + (dc + 2) * CELL], 0xffd28a, 2.4, 8.5);
       }
       return;
     }
 
-    // Carved Stone Go-Spectator Pavilion (雪关观棋亭): open 4-pillar obsidian-and-gold pavilion with Go table inside!
-    const H = 26;
+    // Grand Carved Stone Go-Spectator Hall (雪关观棋殿, 2.66m pillars + 3-tier roof ≈ 4.8m!)
+    const H = 38;
     const px0 = 4, px1 = wc - 7, pz0 = 3, pz1 = dc - 6;
     for (const px of [px0, px1]) for (const pz of [pz0, pz1]) {
-      U(px - 1, 0, pz - 1, px + 3, 2, pz + 3, NR.marble);
-      U(px, 3, pz, px + 2, H, pz + 2, NR.obsD);
-      U(px, H - 3, pz, px + 2, H - 1, pz + 2, NR.gold);
+      U(px - 1, 0, pz - 1, px + 3, 3, pz + 3, NR.marble);
+      U(px, 4, pz, px + 2, H, pz + 2, NR.obsD);
+      U(px, H - 4, pz, px + 2, H - 1, pz + 2, NR.gold);
     }
     if (wc >= 60) {
-      U(mx - 1, 3, pz0, mx + 1, H, pz0 + 2, NR.obsD);
+      U(mx - 1, 4, pz0, mx + 1, H, pz0 + 2, NR.obsD);
     }
-    // Carved back balustrade
-    U(px0, 0, pz0, px1 + 2, 7, pz0 + 2, NR.obs);
-    U(px0, 8, pz0, px1 + 2, 8, pz0 + 2, NR.marble);
-    // Open header beams + snow-capped tiered pavilion roof
-    U(px0 - 1, H - 2, pz0 - 1, px1 + 3, H, pz1 + 3, NR.obsD);
-    U(px0 + 3, H - 2, pz0 + 3, px1 - 1, H, pz1 - 1, null);
+    U(px0, 0, pz0, px1 + 2, 9, pz0 + 2, NR.obs);
+    U(px0, 10, pz0, px1 + 2, 10, pz0 + 2, NR.marble);
+    U(px0 - 1, H - 3, pz0 - 1, px1 + 3, H, pz1 + 3, NR.obsD);
+    U(px0 + 3, H - 3, pz0 + 3, px1 - 1, H, pz1 - 1, null);
     U(px0 - 1, H, pz1 + 3, px1 + 3, H, pz1 + 3, NR.gold);
     tieredRoof(U, 0, wc - 1, 0, dc - 1, H + 1, {
       body: NR.obsL, dark: NR.obsD, light: NR.marbleD, snow: NR.snow, ridge: NR.gold,
-    }, { tiers: 2, th: 4, finials: true });
-    // Carved ivory-and-obsidian Go table & black/white stools inside the pavilion!
+    }, { tiers: 3, th: 4, finials: true });
     U(mx - 7, 0, mz - 4, mx + 7, 5, mz + 4, NR.obsD);
     U(mx - 8, 6, mz - 5, mx + 8, 7, mz + 5, NR.marble);
     U(mx - 6, 8, mz - 3, mx + 6, 8, mz + 3, NR.goldD);
     U(mx - 4, 8, mz - 1, mx - 2, 8, mz + 1, NR.obsD);
     U(mx + 2, 8, mz - 1, mx + 4, 8, mz + 1, NR.marbleL);
-    // Flanking black/white Go stools
     U(mx - 13, 0, mz - 2, mx - 10, 4, mz + 2, NR.obs);
     U(mx + 10, 0, mz - 2, mx + 13, 4, mz + 2, NR.marble);
     if (allowLight) {
-      safeLight(c, [q.x0 + mx * CELL, (5 + 16) * CELL, q.z0 + (dc + 1) * CELL], 0xd8e8ff, 2.0, 7.5);
+      safeLight(c, [q.x0 + mx * CELL, (5 + 22) * CELL, q.z0 + (dc + 1) * CELL], 0xd8e8ff, 2.0, 7.5);
     }
     return;
   }
 
-  // 2) Medium / Flank block: Snow-Capped Dark Granite Watchtower (寒关石哨塔)
+  // 2) Medium / Flank block: Full-scale Snow-Capped Dark Granite Watchtower (寒关石哨塔, ~4.7m!)
   if (wc >= 24 && dc >= 24) {
-    const H = 28;
+    const H = 42;
     U(2, 0, 2, wc - 3, H, dc - 3, NR.obs);
-    for (let y = 6; y < H; y += 6) U(2, y, 2, wc - 3, y, dc - 3, NR.obsD);
-    U(1, H - 2, 1, wc - 2, H - 1, dc - 2, NR.goldD);
+    for (let y = 7; y < H; y += 7) U(2, y, 2, wc - 3, y, dc - 3, NR.obsD);
+    U(1, H - 3, 1, wc - 2, H - 1, dc - 2, NR.goldD);
     U(1, H, 1, wc - 2, H, dc - 2, NR.obsL);
-    // Recessed warm lantern niche facing inward toward combat floor (+x on west, -x on east, +z on north)
     if (touchesW) {
-      U(wc - 4, 9, mz - 4, wc - 3, 18, mz + 4, NR.lampWarm, 1);
-      U(wc - 3, 8, mz - 5, wc - 2, 8, mz + 5, NR.marble);
-      U(wc - 3, 19, mz - 5, wc - 2, 19, mz + 5, NR.marble);
+      U(wc - 4, 14, mz - 4, wc - 3, 26, mz + 4, NR.lampWarm, 1);
+      U(wc - 3, 13, mz - 5, wc - 2, 13, mz + 5, NR.marble);
+      U(wc - 3, 27, mz - 5, wc - 2, 27, mz + 5, NR.marble);
     } else if (touchesE) {
-      U(2, 9, mz - 4, 3, 18, mz + 4, NR.lampWarm, 1);
-      U(1, 8, mz - 5, 2, 8, mz + 5, NR.marble);
-      U(1, 19, mz - 5, 2, 19, mz + 5, NR.marble);
+      U(2, 14, mz - 4, 3, 26, mz + 4, NR.lampWarm, 1);
+      U(1, 13, mz - 5, 2, 13, mz + 5, NR.marble);
+      U(1, 27, mz - 5, 2, 27, mz + 5, NR.marble);
     }
-    // Also south-facing warm niche so angled camera always reads crisp detail!
-    U(mx - 4, 9, dc - 4, mx + 4, 18, dc - 3, NR.lampWarm, 1);
-    U(mx - 5, 8, dc - 3, mx + 5, 8, dc - 2, NR.marble);
-    U(mx - 5, 19, dc - 3, mx + 5, 19, dc - 2, NR.marble);
-    // Crenellated snow-draped top parapet + carved Go stone crown
+    U(mx - 4, 14, dc - 4, mx + 4, 26, dc - 3, NR.lampWarm, 1);
+    U(mx - 5, 13, dc - 3, mx + 5, 13, dc - 2, NR.marble);
+    U(mx - 5, 27, dc - 3, mx + 5, 27, dc - 2, NR.marble);
     for (let x = 2; x <= wc - 6; x += 8) {
-      U(x, H + 1, 2, x + 4, H + 5, 4, NR.obsL);
-      U(x, H + 6, 2, x + 4, H + 6, 4, NR.snow);
-      U(x, H + 1, dc - 5, x + 4, H + 5, dc - 3, NR.obsL);
-      U(x, H + 6, dc - 5, x + 4, H + 6, dc - 3, NR.snow);
+      U(x, H + 1, 2, x + 4, H + 6, 4, NR.obsL);
+      U(x, H + 7, 2, x + 4, H + 7, 4, NR.snow);
+      U(x, H + 1, dc - 5, x + 4, H + 6, dc - 3, NR.obsL);
+      U(x, H + 7, dc - 5, x + 4, H + 7, dc - 3, NR.snow);
     }
     const isWhite = rnd(7) < 0.5;
     if (wc >= 26 && dc >= 26) {
       const G = up(U, H + 1);
-      G(mx - 5, 0, mz - 5, mx + 5, 9, mz + 5, isWhite ? NR.marble : NR.obsD);
+      G(mx - 5, 0, mz - 5, mx + 5, 10, mz + 5, isWhite ? NR.marble : NR.obsD);
       G(mx - 6, 5, mz - 6, mx + 6, 6, mz + 6, NR.gold);
-      G(mx - 4, 10, mz - 4, mx + 4, 11, mz + 4, NR.snow);
+      G(mx - 4, 11, mz - 4, mx + 4, 12, mz + 4, NR.snow);
     }
     return;
   }
 
-  // 3) Thin partition / narrow strip: Obsidian snow-capped battlement wall + Go lanterns
+  // 3) Thin partition / narrow strip: Tall obsidian snow-capped battlement wall (2.4m+!)
   const alongX = wc >= dc;
-  const H = 20;
+  const H = 34;
   if (alongX) {
     const z0 = Math.max(2, mz - 4), z1 = Math.min(dc - 3, z0 + 7);
     U(0, 0, z0, wc - 1, H, z1, NR.obs);

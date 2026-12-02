@@ -456,13 +456,13 @@ function wardCluster(
     if (bx1 - bx0 < 12 || bz1 - bz0 < 12) continue;
 
     const burnedOut = (bi + Math.floor(p.rnd(30 + bi) * 2)) % 2 === 1;
-    const bayH = (ext.back ? 20 : 25) + Math.floor(p.rnd(40 + bi) * 7); // world y ~27..38 (compact ward scale!)
+    const bayH = (ext.back ? 34 : 38) + Math.floor(p.rnd(40 + bi) * 6); // world y ~41..50 (real human-scale Han tenements!)
 
     if (!burnedOut) {
       // Intact-shell charred timber & rammed-earth shopfront/house
       U(bx0, 0, bz0, bx1, bayH, bz1, LY.earth);
       // Horizontal rammed-earth layer courses + upper fire-soot band
-      for (let y = 5; y < bayH - 3; y += 5) {
+      for (let y = 6; y < bayH - 4; y += 6) {
         U(bx0, y, bz0, bx1, y, bz0, LY.earthD);
         U(bx0, y, bz1, bx1, y, bz1, LY.earthD);
         U(bx0, y, bz0, bx0, y, bz1, LY.earthD);
@@ -476,30 +476,29 @@ function wardCluster(
       U(bx0, bayH - 1, bz0, bx1, bayH, bz0, LY.char);
       U(bx0, bayH - 1, bz1, bx1, bayH, bz1, LY.char);
 
-      // Dark recessed burnt shopfront doorway & timber counter/shutter facing the arena
+      // Real-scale dark recessed burnt shopfront doorway (24 voxels + plinth ≈ 2.1m!) & timber counter facing the arena
       const mx = Math.round((bx0 + bx1) / 2), mz = Math.round((bz0 + bz1) / 2);
       if (!alongZ) {
         const fz = ext.n ? bz1 : bz0;
         const dw = Math.min(8, Math.floor((bx1 - bx0) * 0.25));
-        U(mx - dw, 0, fz, mx + dw, Math.min(bayH - 5, 13), fz, LY.charD);
-        U(mx - dw - 1, Math.min(bayH - 4, 14), fz, mx + dw + 1, Math.min(bayH - 3, 15), fz, LY.woodD);
-        // timber shop counter & leaning shutter
-        U(mx - dw, 0, fz, mx + dw, 4, fz, LY.wood);
+        U(mx - dw, 0, fz, mx + dw, Math.min(bayH - 6, 24), fz, LY.charD);
+        U(mx - dw - 1, Math.min(bayH - 5, 25), fz, mx + dw + 1, Math.min(bayH - 4, 26), fz, LY.woodD);
+        U(mx - dw, 0, fz, mx + dw, 5, fz, LY.wood);
       } else {
         const fx = ext.w ? bx1 : bx0;
         const dw = Math.min(8, Math.floor((bz1 - bz0) * 0.25));
-        U(fx, 0, mz - dw, fx, Math.min(bayH - 5, 13), mz + dw, LY.charD);
-        U(fx, Math.min(bayH - 4, 14), mz - dw - 1, fx, Math.min(bayH - 3, 15), mz + dw + 1, LY.woodD);
-        U(fx, 0, mz - dw, fx, 4, mz + dw, LY.wood);
+        U(fx, 0, mz - dw, fx, Math.min(bayH - 6, 24), mz + dw, LY.charD);
+        U(fx, Math.min(bayH - 5, 25), mz - dw - 1, fx, Math.min(bayH - 4, 26), mz + dw + 1, LY.woodD);
+        U(fx, 0, mz - dw, fx, 5, mz + dw, LY.wood);
       }
 
-      // Low 2-tier charcoal-tile ward roof (no monumental chiwei palace finials!)
+      // Proportional 2-tier charcoal-tile ward roof (no monumental chiwei palace finials!)
       const rx0 = bx0 - (bi === 0 && !alongZ ? Math.min(2, ov.w) : 1);
       const rx1 = bx1 + (bi === nBays - 1 && !alongZ ? Math.min(2, ov.e) : 1);
       const rz0 = bz0 - (bi === 0 && alongZ ? Math.min(2, ov.n) : 1);
       const rz1 = bz1 + (bi === nBays - 1 && alongZ ? Math.min(2, ov.s) : 1);
       imperialRoof(U, rx0, rx1, rz0, rz1, bayH + 1, {
-        alongZ, cutMax: p.rnd(55 + bi) < 0.45, tiers: 2, th: 3, finials: false,
+        alongZ, cutMax: p.rnd(55 + bi) < 0.45, tiers: 2, th: 4, finials: false,
       });
     } else {
       // Burned-down timber-and-mud ward house: stepped rammed-earth stub walls, charred frame skeleton, rubble & clay jars
@@ -608,32 +607,42 @@ function innerPavilion(B: Bx, wc: number, dc: number, p: Place, back: boolean, p
   const cx = Math.floor(wc / 2), cz = Math.floor(dc / 2);
 
   if (place === 'ward') {
-    const H = back ? 22 : 27;
-    const split = Math.max(14, Math.round(wc * 0.56));
+    const H = back ? 34 : 38;
+    const split = Math.max(16, Math.round(wc * 0.58));
     U(3, 0, 3, split, H, 7, LY.earth);
     U(3, Math.max(4, H - 3), 3, split, H, 7, LY.charL);
     U(3, 0, 3, 6, H - 2, dc - 4, LY.earthD);
-    // Charred timber frame posts inset cleanly onto foundation
     for (const [px, pz, ph] of [[5, 5, H], [5, dc - 6, H], [split - 2, dc - 6, H], [wc - 6, 5, Math.round(H * 0.55)], [wc - 6, dc - 6, Math.round(H * 0.45)]] as const) {
       U(px - 1, 0, pz - 1, px + 1, ph, pz + 1, LY.char);
     }
     U(4, H - 1, dc - 7, split - 1, H, dc - 5, LY.charL);
-    imperialRoof(U, 1, split + 1, 1, dc - 2, H + 1, { alongZ: false, cutMax: true, tiers: 2, th: 3, finials: false });
+    // Only roof substantial footprints (>= 46 cells wide) — smaller ruin islands read far better as burned timber-and-mud skeletons!
+    if (wc >= 46 && dc >= 42) {
+      imperialRoof(U, 1, split + 1, 1, dc - 2, H + 1, { alongZ: false, cutMax: true, tiers: 2, th: 4, finials: false });
+    }
     rubble(U, Math.min(wc - 8, split + 7), cz, Math.max(5, Math.floor((wc - split) * 0.36)), Math.max(5, Math.floor(dc * 0.28)), 2, { beam: true });
     emberHeap(U, cx, cz, p.lamp > 0.3);
     return;
   }
 
-  const H = back ? 34 : 42;
+  // 'road': monumental scorched imperial colonnade terrace (NO tiny umbrella roofs on small interior islands!)
+  const H = back ? 44 : 48;
   charPost(U, 6, 6, H, { charAt: Math.round(H * 0.55) });
   charPost(U, 6, dc - 7, H, { charAt: Math.round(H * 0.55) });
-  charPost(U, wc - 7, 6, Math.round(H * 0.6), { broken: true, charAt: 8 });
-  charPost(U, wc - 7, dc - 7, Math.round(H * 0.45), { broken: true, charAt: 6 });
-  palaceWall(U, 4, Math.round(wc * 0.62), 4, 8, H - 3, { seed: p.seed + 5, plaster: 0.9 });
-  const split = Math.max(18, Math.round(wc * 0.58));
-  imperialRoof(U, 0, split, 1, dc - 2, H + 1, { alongZ: false, cutMax: true, tiers: 2, th: 3 });
+  charPost(U, wc - 7, 6, Math.round(H * 0.65), { broken: true, charAt: 10 });
+  charPost(U, wc - 7, dc - 7, Math.round(H * 0.48), { broken: true, charAt: 8 });
+  palaceWall(U, 4, Math.round(wc * 0.64), 4, 8, H - 3, { seed: p.seed + 5, plaster: 0.9 });
+  const split = Math.max(20, Math.round(wc * 0.62));
+  if (wc >= 48 && dc >= 44) {
+    imperialRoof(U, 0, split, 1, dc - 2, H + 1, { alongZ: false, cutMax: true, tiers: 2, th: 4 });
+  } else {
+    // Monumental charred tie-beam & open ruined colonnade frame (real palace scale, zero dollhouse mini-roof!)
+    U(5, H - 2, 5, 7, H, dc - 6, LY.char);
+    U(5, H - 2, 5, split, H, 7, LY.charL);
+    fireBasin(U, cx, cz, p.lamp > 0.25, 7);
+  }
   rubble(U, Math.min(wc - 8, split + 8), cz, Math.max(6, Math.floor((wc - split) * 0.36)), Math.max(6, Math.floor(dc * 0.28)), 2, { beam: true });
-  emberHeap(U, cx, cz, p.lamp > 0.3);
+  emberHeap(U, cx, Math.min(dc - 8, cz + 4), p.lamp > 0.3);
 }
 
 /** Unified single-layer breached imperial wall (road) or rammed-earth ward wall (ward) for thin 1-cell # partitions */
@@ -643,7 +652,7 @@ function palaceDivider(B: Bx, wc: number, dc: number, p: Place, back: boolean, p
   B(0, 0, 0, wc - 1, 5, dc - 1, place === 'ward' ? LY.earthD : LY.stoneD);
   B(0, 5, 0, wc - 1, 5, dc - 1, place === 'ward' ? LY.brickD : LY.stone);
   const U = up(B, 6);
-  const H = calm ? 18 : place === 'ward' ? (back ? 18 : 22) : (back ? 22 : 28);
+  const H = calm ? 26 : place === 'ward' ? (back ? 28 : 32) : (back ? 32 : 36);
 
   if (wc >= dc) {
     const z0 = Math.max(2, Math.floor(dc / 2) - 4), z1 = Math.min(dc - 3, z0 + 7);

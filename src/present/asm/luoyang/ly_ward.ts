@@ -64,8 +64,8 @@ const LANDMARKS: Landmark[] = [
 function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   const hall = f.arena?.shape;
   if (hall?.fixed?.id === 'fallen_hall') {
-    const slabs = { n: 32, m: 22, joint: 0x47413a, body: 0x827b6e };
-    lyFloor(c, f, { court: slabs, path: slabs, kerb: slabs.joint,
+    const slabs = { n: 32, m: 24, joint: 0x6a6359, body: 0x7e776c };
+    lyFloor(c, f, { court: slabs, path: slabs, kerb: 0x5c554c,
       patches: [{ rect: hall.box, surface: slabs }], outer: [LY.ashD, LY.earthD, LY.charL] });
     return;
   }

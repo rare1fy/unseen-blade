@@ -150,7 +150,7 @@ function frontPorch(
   lit: boolean,
   overS = 2,
 ) {
-  const H = 24;
+  const H = 28;
   // stone floor apron under the recessed porch
   B(x0, -1, z0, x1, -1, z1, PL.stoneD);
   B(x0, 0, z0, x1, 0, z1, PL.stone);
@@ -313,7 +313,7 @@ function hanHall(c: Ctx, q: Rect, wc: number, dc: number, o: HallOpts) {
 
   // 4b) Two-storey articulation (腰檐 + 二层木格气窗) when hall rises tall (H >= 46)
   if (H >= 46) {
-    const midY = 29;
+    const midY = 31;
     const mW = Math.min(1, overW), mE = Math.min(1, overE), mS = Math.min(2, overS);
     B(x0 - mW, midY, mainZ1 - 1, x1 + mE, midY + 1, mainZ1 + mS, HV.woodD);
     B(x0 - mW, midY + 2, mainZ1, x1 + mE, midY + 2, mainZ1 + (overS > 0 ? 3 : 0), o.roofKind === 'thatch' ? HV.th : PL.tile);
@@ -321,22 +321,22 @@ function hanHall(c: Ctx, q: Rect, wc: number, dc: number, o: HallOpts) {
     B(x1 - 1, midY, z0, x1 + Math.min(2, overE), midY + 2, z1, HV.woodD);
     for (let ux = 14; ux <= wc - 14; ux += 26) {
       const uz = wallZ1(ux);
-      zhiling(B, ux, midY + 6, Math.min(H - 5, midY + 14), uz, 3, o.lit && !o.burnt ? HV.glow : HV.dark, o.lit && !o.burnt ? 1 : 0, 5);
+      zhiling(B, ux, midY + 5, Math.min(H - 4, midY + 12), uz, 3, o.lit && !o.burnt ? HV.glow : HV.dark, o.lit && !o.burnt ? 1 : 0, 5);
     }
   }
 
-  // 5) front facade doorway & lattice windows (straight from 04-combat-ui.png!)
+  // 5) front facade doorway & lattice windows (human-scale 1.96m doorway so hero walks cleanly beneath lintel!)
   const lit = !!o.lit && !o.burnt;
   const doorX = porch ? Math.round((porch.x0 + porch.x1) / 2) : Math.round(wc * 0.5);
   const doorZ = porch ? mainZ1 : z1;
   // heavy plank doorway
-  B(doorX - 7, 5, doorZ - 3, doorX + 7, 25, doorZ, null);
-  B(doorX - 7, 5, doorZ - 4, doorX + 7, 25, doorZ - 4, lit ? HV.glow : HV.dark, lit ? 1 : 0);
-  for (const s of [-1, 1]) B(doorX + s * 8, 5, doorZ - 2, doorX + s * 8 + (s > 0 ? 1 : -1), 26, doorZ + (overS > 0 || porch ? 1 : 0), HV.post);
-  B(doorX - 10, 26, doorZ - 2, doorX + 10, 28, doorZ + (overS > 0 || porch ? 1 : 0), HV.woodD);
+  B(doorX - 7, 5, doorZ - 3, doorX + 7, 28, doorZ, null);
+  B(doorX - 7, 5, doorZ - 4, doorX + 7, 28, doorZ - 4, lit ? HV.glow : HV.dark, lit ? 1 : 0);
+  for (const s of [-1, 1]) B(doorX + s * 8, 5, doorZ - 2, doorX + s * 8 + (s > 0 ? 1 : -1), 29, doorZ + (overS > 0 || porch ? 1 : 0), HV.post);
+  B(doorX - 10, 29, doorZ - 2, doorX + 10, 31, doorZ + (overS > 0 || porch ? 1 : 0), HV.woodD);
   // one wooden door leaf half-closed
-  B(doorX - 6, 5, doorZ - 1, doorX - 1, 25, doorZ - 1, HV.wood);
-  for (const y of [9, 17, 23]) B(doorX - 6, y, doorZ - 1, doorX - 1, y, doorZ - 1, HV.woodD);
+  B(doorX - 6, 5, doorZ - 1, doorX - 1, 28, doorZ - 1, HV.wood);
+  for (const y of [10, 18, 25]) B(doorX - 6, y, doorZ - 1, doorX - 1, y, doorZ - 1, HV.woodD);
   // wooden lattice windows on visible bays (inside 0..wc-1)
   const winSpots = [Math.round(wc * 0.22), Math.round(wc * 0.52), Math.round(wc * 0.80)].filter(wx => Math.abs(wx - doorX) > 18 && wx > 10 && wx < wc - 10);
   for (const wx of winSpots) {
@@ -391,8 +391,8 @@ function thinWallStructure(
   B(0, -1, 0, wc - 1, -1, dc - 1, HV.earthD);
 
   if (kind === 'shed' && alongX) {
-    // Covered granary lean-to / thatched corridor wall: ONE solid back earth wall + timber front posts + continuous thatch roof + sheltered grain sacks!
-    const H = 24;
+    // Covered granary lean-to / thatched corridor wall: full 2.38m headroom (H = 34) so characters walk comfortably beneath eave!
+    const H = 34;
     B(0, 0, 0, wc - 1, 2, 7, PL.stone);
     earth(B, 0, 3, 1, wc - 1, H, 6);
     // front timber posts facing the street
@@ -459,8 +459,8 @@ function thinWallStructure(
     return;
   }
 
-  // solidPier (or vertical/compact 1-cell divider wall): ONE unified solid rammed-earth wall/pier with warm buff sandstone coping!
-  const H = p.rnd(9) < 0.35 ? 24 : 30;
+  // solidPier (or vertical/compact 1-cell divider wall): ONE unified solid rammed-earth wall/pier taller than a person (2.0..2.4m)!
+  const H = p.rnd(9) < 0.35 ? 28 : 34;
   if (alongX) {
     const z0 = Math.max(2, Math.floor(dc / 2) - 5), z1 = Math.min(dc - 3, z0 + 10);
     B(0, 0, z0 - 1, wc - 1, 2, z1 + 1, PL.stone);
@@ -470,7 +470,7 @@ function thinWallStructure(
     for (let x = 8; x < wc - 4; x += 12) B(x, H + 1, z0 - 1, x, H + 2, z1 + 1, PL.capD);
   } else {
     const x0 = Math.max(2, Math.floor(wc / 2) - 5), x1 = Math.min(wc - 3, x0 + 10);
-    const lowH = dc > 32 && p.rnd(8) < 0.5 ? 20 : H;
+    const lowH = dc > 32 && p.rnd(8) < 0.5 ? 26 : H;
     B(x0 - 1, 0, 0, x1 + 1, 2, dc - 1, PL.stone);
     earth(B, x0, 3, 0, x1, lowH, dc - 1);
     B(x0 - 1, lowH + 1, 0, x1 + 1, lowH + 2, dc - 1, PL.cap);
@@ -976,13 +976,13 @@ export function fieldInfill(c: Ctx, f: InfillArg) {
       if (W >= D) {
         const z0 = Math.max(1, Math.floor(dc / 2) - 5), z1 = Math.min(dc - 2, z0 + 9);
         B(0, 0, z0 - 1, wc - 1, 3, z1 + 1, PL.stone);
-        earth(B, 0, 4, z0, wc - 1, 22, z1);
-        B(0, 23, z0 - 1, wc - 1, 24, z1 + 1, PL.cap);
+        earth(B, 0, 4, z0, wc - 1, 28, z1);
+        B(0, 29, z0 - 1, wc - 1, 30, z1 + 1, PL.cap);
       } else {
         const x0 = Math.max(1, Math.floor(wc / 2) - 5), x1 = Math.min(wc - 2, x0 + 9);
         B(x0 - 1, 0, 0, x1 + 1, 3, dc - 1, PL.stone);
-        earth(B, x0, 4, 0, x1, 22, dc - 1);
-        B(x0 - 1, 23, 0, x1 + 1, 24, dc - 1, PL.cap);
+        earth(B, x0, 4, 0, x1, 28, dc - 1);
+        B(x0 - 1, 29, 0, x1 + 1, 30, dc - 1, PL.cap);
       }
       return;
     }
@@ -1091,36 +1091,36 @@ export function templeInfill(c: Ctx, f: InfillArg) {
     B(x0 - 4, -1, z0 - 4, x1 + 2, -1, z1, TC.groundD);
     B(x0, 0, z0, x1, 4, z1, TC.stoneD);
     B(x0, 4, z0, x1, 4, z1, TC.stoneL);
-    // Lower brick tower hall (y = 5..36)
-    templeBrickWall(B, x0, 5, z0, x1, 36, z1);
-    for (let x = 4; x <= x1 - 4; x += 26) B(x, 5, z1 - 2, x + 2, 36, z1, TC.red);
-    B(x1 - 3, 5, z0, x1, 36, z1, TC.redD);
-    // Scorched dark arched doorway facing the arena
+    // Lower brick tower hall (y = 5..42 = 2.94m tall storey!)
+    templeBrickWall(B, x0, 5, z0, x1, 42, z1);
+    for (let x = 4; x <= x1 - 4; x += 26) B(x, 5, z1 - 2, x + 2, 42, z1, TC.red);
+    B(x1 - 3, 5, z0, x1, 42, z1, TC.redD);
+    // Scorched dark arched doorway facing the arena (y = 5..31 -> 2.17m doorway clearance!)
     const dx = Math.max(22, Math.floor(wc * 0.56));
-    B(dx - 8, 5, z1 - 3, dx + 8, 25, z1, TC.char);
-    B(dx - 9, 26, z1 - 2, dx + 9, 27, z1, TC.woodD);
+    B(dx - 8, 5, z1 - 3, dx + 8, 31, z1, TC.char);
+    B(dx - 9, 32, z1 - 2, dx + 9, 33, z1, TC.woodD);
     // 1st-tier Han tiled skirt eave (strictly z <= z1 when adj.s!)
     const oE = adj.e || ex.e ? 0 : 4, oS = adj.s || ex.s ? 0 : 4;
-    hanRoof(B, x0 - 4, x1 + oE, z0 - 4, z1 + oS, 37, [[0, 3], [5, 3]], 1);
-    // 2nd-storey open belfry (y = 43..64) centered over the corner silhouette
+    hanRoof(B, x0 - 4, x1 + oE, z0 - 4, z1 + oS, 43, [[0, 3], [5, 3]], 1);
+    // 2nd-storey open belfry (y = 49..71) centered over the corner silhouette
     const bx = Math.max(20, Math.min(wc - 26, Math.floor(wc * 0.42))), bz = Math.min(z1 - 18, -8);
-    B(bx - 22, 43, bz - 22, bx + 22, 45, bz + 22, TC.woodD);
+    B(bx - 22, 49, bz - 22, bx + 22, 51, bz + 22, TC.woodD);
     for (const s of [-22, 22]) {
-      B(bx - 22, 46, bz + s, bx + 22, 49, bz + s, TC.redD);
-      B(bx + s, 46, bz - 22, bx + s, 49, bz + 22, TC.redD);
+      B(bx - 22, 52, bz + s, bx + 22, 55, bz + s, TC.redD);
+      B(bx + s, 52, bz - 22, bx + s, 55, bz + 22, TC.redD);
     }
-    for (const ax of [-20, 18]) for (const az of [-20, 18]) B(bx + ax, 45, bz + az, bx + ax + 2, 65, bz + az + 2, TC.red);
-    B(bx - 21, 64, bz - 2, bx + 21, 66, bz + 2, TC.woodD);
-    // Hanging ancient bronze bell (古铜钟) suspended cleanly from y = 64 crossbeam
-    B(bx - 1, 60, bz - 1, bx + 1, 64, bz + 1, TC.iron);
-    B(bx - 5, 55, bz - 5, bx + 5, 59, bz + 5, TC.bronze);
-    B(bx - 7, 48, bz - 7, bx + 7, 54, bz + 7, TC.bronzeD);
-    B(bx - 7, 51, bz - 7, bx + 7, 51, bz + 7, TC.gilt);
+    for (const ax of [-20, 18]) for (const az of [-20, 18]) B(bx + ax, 51, bz + az, bx + ax + 2, 71, bz + az + 2, TC.red);
+    B(bx - 21, 70, bz - 2, bx + 21, 72, bz + 2, TC.woodD);
+    // Hanging ancient bronze bell (古铜钟) suspended cleanly from y = 70 crossbeam
+    B(bx - 1, 66, bz - 1, bx + 1, 70, bz + 1, TC.iron);
+    B(bx - 5, 61, bz - 5, bx + 5, 65, bz + 5, TC.bronze);
+    B(bx - 7, 54, bz - 7, bx + 7, 60, bz + 7, TC.bronzeD);
+    B(bx - 7, 57, bz - 7, bx + 7, 57, bz + 7, TC.gilt);
     // Crowning burnt Han hip roof (charred outer west corner + curling smoke)
-    hanRoof(B, bx - 28, bx + 28, bz - 28, bz + 28, 66, [[0, 3], [6, 3], [6, 3]], 2, { cut0: true });
-    tBanner(B, x1 - 16, x1 - 6, z1, 35, 22, { fu: true });
-    smoke(c, [q.x0 + (bx - 20) * CELL, 5.2, q.z0 + bz * CELL], { rate: 1.5, col: 0x5c5854 });
-    if (lit) c.light([q.x0 + dx * CELL, 2.4, q.z1 + 0.9], 0xff8a3c, 2.1 * p.lamp, 8);
+    hanRoof(B, bx - 28, bx + 28, bz - 28, bz + 28, 72, [[0, 3], [6, 3], [6, 3]], 2, { cut0: true });
+    tBanner(B, x1 - 16, x1 - 6, z1, 41, 24, { fu: true });
+    smoke(c, [q.x0 + (bx - 20) * CELL, 5.6, q.z0 + bz * CELL], { rate: 1.5, col: 0x5c5854 });
+    if (lit) c.light([q.x0 + dx * CELL, 2.7, q.z1 + 0.9], 0xff8a3c, 2.1 * p.lamp, 8);
     return;
   }
 
@@ -1130,25 +1130,25 @@ export function templeInfill(c: Ctx, f: InfillArg) {
     B(x0 - 2, -1, z0 - 4, x1 + 4, -1, z1, TC.groundD);
     B(x0, 0, z0, x1, 4, z1, TC.stoneD);
     B(x0, 4, z0, x1, 4, z1, TC.stoneL);
-    templeBrickWall(B, x0, 5, z0, x1, 34, z1);
-    for (let x = 4; x <= wc - 4; x += 26) B(x, 5, z1 - 2, x + 2, 34, z1, TC.red);
+    templeBrickWall(B, x0, 5, z0, x1, 40, z1);
+    for (let x = 4; x <= wc - 4; x += 26) B(x, 5, z1 - 2, x + 2, 40, z1, TC.red);
     const oW = adj.w || ex.w ? 0 : 4, oS = adj.s || ex.s ? 0 : 4;
-    hanRoof(B, x0 - oW, x1 + 4, z0 - 4, z1 + oS, 35, [[0, 3], [5, 3]], 1);
-    // 2nd-storey open drum pavilion (y = 41..62)
+    hanRoof(B, x0 - oW, x1 + 4, z0 - 4, z1 + oS, 41, [[0, 3], [5, 3]], 1);
+    // 2nd-storey open drum pavilion (y = 47..68)
     const bx = Math.min(wc - 20, Math.max(26, Math.floor(wc * 0.58))), bz = Math.min(z1 - 18, -8);
-    B(bx - 22, 41, bz - 22, bx + 22, 43, bz + 22, TC.woodD);
-    for (const ax of [-20, 18]) for (const az of [-20, 18]) B(bx + ax, 43, bz + az, bx + ax + 2, 62, bz + az + 2, TC.red);
+    B(bx - 22, 47, bz - 22, bx + 22, 49, bz + 22, TC.woodD);
+    for (const ax of [-20, 18]) for (const az of [-20, 18]) B(bx + ax, 49, bz + az, bx + ax + 2, 68, bz + az + 2, TC.red);
     // Great temple war drum on a timber cradle inside the open pavilion
-    B(bx - 9, 44, bz - 4, bx + 9, 46, bz + 4, TC.woodD);
-    B(bx - 8, 47, bz - 5, bx + 8, 56, bz + 5, TC.red);
-    B(bx - 6, 48, bz + 6, bx + 6, 55, bz + 6, TC.hide);
-    B(bx - 6, 48, bz - 6, bx + 6, 55, bz - 6, TC.hide);
-    B(bx - 2, 50, bz + 6, bx + 2, 53, bz + 6, TC.ink);
+    B(bx - 9, 50, bz - 4, bx + 9, 52, bz + 4, TC.woodD);
+    B(bx - 8, 53, bz - 5, bx + 8, 62, bz + 5, TC.red);
+    B(bx - 6, 54, bz + 6, bx + 6, 61, bz + 6, TC.hide);
+    B(bx - 6, 54, bz - 6, bx + 6, 61, bz - 6, TC.hide);
+    B(bx - 2, 56, bz + 6, bx + 2, 59, bz + 6, TC.ink);
     // Half-burnt roof on the west eave
-    hanRoof(B, bx - 26, bx + 28, bz - 26, bz + 26, 63, [[0, 3], [6, 3], [6, 3]], 2, { cut0: true });
-    tBanner(B, 6, 16, z1, 33, 20, { fu: true });
-    smoke(c, [q.x0 + bx * CELL, 5.0, q.z0 + bz * CELL], { rate: 1.4, col: 0x625d58 });
-    if (lit) c.light([q.x0 + 24 * CELL, 2.4, q.z1 + 0.9], 0xff8a3c, 2.1 * p.lamp, 8);
+    hanRoof(B, bx - 26, bx + 28, bz - 26, bz + 26, 69, [[0, 3], [6, 3], [6, 3]], 2, { cut0: true });
+    tBanner(B, 6, 16, z1, 39, 22, { fu: true });
+    smoke(c, [q.x0 + bx * CELL, 5.4, q.z0 + bz * CELL], { rate: 1.4, col: 0x625d58 });
+    if (lit) c.light([q.x0 + 24 * CELL, 2.7, q.z1 + 0.9], 0xff8a3c, 2.1 * p.lamp, 8);
     return;
   }
 
@@ -1162,24 +1162,24 @@ export function templeInfill(c: Ctx, f: InfillArg) {
     B(x0, 3, 0, x1, 3, dc - 1, TC.stone);
     if (touchesW) B(wc - 3, 3, 0, wc - 1, 3, dc - 1, TC.stoneL);
     else B(0, 3, 0, 2, 3, dc - 1, TC.stoneL);
-    // Perimeter brick backing wall + stepped broken inner wing wall (strictly clipped mortar courses!)
+    // Perimeter brick backing wall + stepped broken inner wing wall (tall 2.7m intact scale!)
     if (touchesW) {
-      templeBrickWall(B, x0, 4, 0, 10, 30, dc - 1);
-      templeBrickWall(B, 11, 4, 0, Math.min(wc - 10, 42), 20, 6);
-      tColumn(U, wc - 8, Math.floor(dc * 0.5), dc >= 44 ? 26 : 18, { broken: true, char: D < 2.5 });
+      templeBrickWall(B, x0, 4, 0, 10, 38, dc - 1);
+      templeBrickWall(B, 11, 4, 0, Math.min(wc - 10, 42), 24, 6);
+      tColumn(U, wc - 8, Math.floor(dc * 0.5), dc >= 44 ? 28 : 20, { broken: true, char: D < 2.5 });
       if (dc >= 44) {
-        tColumn(U, wc - 8, 10, 28);
-        B(x0, 33, 0, wc - 4, 34, 24, TC.woodD);
-        hanRoof(B, x0, wc - 2, 0, 26, 35, [[0, 3], [5, 3]], 1, { cut1: true, ridge: false });
+        tColumn(U, wc - 8, 10, 36);
+        B(x0, 41, 0, wc - 4, 42, 24, TC.woodD);
+        hanRoof(B, x0, wc - 2, 0, 26, 43, [[0, 3], [5, 3]], 1, { cut1: true, ridge: false });
         fireBowl(U, wc - 18, dc - 12, lit, 5);
       } else {
         tileHeap(U, Math.floor(wc * 0.55), Math.floor(dc * 0.55), 11, 7, 2);
         beamDown(U, 12, Math.min(wc - 6, 46), Math.floor(dc * 0.45));
       }
     } else {
-      templeBrickWall(B, wc - 11, 4, 0, x1, 28, dc - 1);
-      templeBrickWall(B, Math.max(10, wc - 42), 4, 0, wc - 12, 18, 6);
-      tColumn(U, 7, Math.floor(dc * 0.5), dc >= 44 ? 24 : 16, { broken: true, char: true });
+      templeBrickWall(B, wc - 11, 4, 0, x1, 36, dc - 1);
+      templeBrickWall(B, Math.max(10, wc - 42), 4, 0, wc - 12, 22, 6);
+      tColumn(U, 7, Math.floor(dc * 0.5), dc >= 44 ? 26 : 18, { broken: true, char: true });
       if (dc >= 44) {
         fireBowl(U, 18, dc - 12, lit, 5);
         tileHeap(U, Math.floor(wc * 0.55), 18, 12, 8, 2);
@@ -1215,27 +1215,27 @@ export function templeInfill(c: Ctx, f: InfillArg) {
       }
       return;
     }
-    // Full ruined brick cloister along west or east edge (strictly flush on N/S when touching adj or exit!)
+    // Full ruined brick cloister along west or east edge (3.0m real eave height, strictly flush on N/S when touching adj or exit!)
     const wallX0 = touchesW ? x0 : wc - 10, wallX1 = touchesW ? 9 : x1;
     const colX = touchesW ? wc - 7 : 6;
     const roofN = adj.n || ex.n ? 0 : -2, roofS = adj.s || ex.s ? dc - 1 : dc + 1;
     const breakZ = dc >= 100 ? Math.floor(dc * 0.58) : dc;
-    templeBrickWall(B, wallX0, 4, 0, wallX1, 32, breakZ - 1);
-    if (breakZ < dc) templeBrickWall(B, wallX0, 4, breakZ, wallX1, 18, dc - 1);
+    templeBrickWall(B, wallX0, 4, 0, wallX1, 40, breakZ - 1);
+    if (breakZ < dc) templeBrickWall(B, wallX0, 4, breakZ, wallX1, 22, dc - 1);
     for (let z = 12; z <= dc - 12; z += 32) {
       const broken = z >= breakZ;
-      tColumn(U, colX, z, broken ? 14 : 28, broken ? { broken: true, char: true } : {});
+      tColumn(U, colX, z, broken ? 16 : 36, broken ? { broken: true, char: true } : {});
     }
-    B(colX - 2, 33, 0, colX + 2, 34, Math.min(dc - 1, breakZ + 4), TC.woodD);
+    B(colX - 2, 41, 0, colX + 2, 42, Math.min(dc - 1, breakZ + 4), TC.woodD);
     // Sloped charcoal-tile cloister roof over the intact bay (axis-aligned stepped tiers along X!)
     const rX0 = touchesW ? x0 : 2, rX1 = touchesW ? wc - 3 : x1;
     const rZ1 = Math.min(roofS, breakZ + 4);
     if (rZ1 > roofN + 12) {
-      B(rX0, 35, roofN, rX1, 37, rZ1, TC.tile);
-      for (let z = roofN + 2; z <= rZ1 - 1; z += 4) B(rX0, 37, z, rX1, 37, z, TC.tileL);
+      B(rX0, 43, roofN, rX1, 45, rZ1, TC.tile);
+      for (let z = roofN + 2; z <= rZ1 - 1; z += 4) B(rX0, 45, z, rX1, 45, z, TC.tileL);
       const midX = touchesW ? rX0 + Math.floor((rX1 - rX0) * 0.55) : rX0 + Math.floor((rX1 - rX0) * 0.45);
-      if (touchesW) B(rX0, 38, roofN, midX, 40, rZ1, TC.tileD);
-      else B(midX, 38, roofN, rX1, 40, rZ1, TC.tileD);
+      if (touchesW) B(rX0, 46, roofN, midX, 48, rZ1, TC.tileD);
+      else B(midX, 46, roofN, rX1, 48, rZ1, TC.tileD);
     }
     if (breakZ < dc) {
       tileHeap(U, Math.floor(wc * 0.5), Math.min(dc - 12, breakZ + 18), 10, 9, 2);
@@ -1245,26 +1245,26 @@ export function templeInfill(c: Ctx, f: InfillArg) {
     return;
   }
 
-  // 6) Generic shaped temple block: ruined Taoist side-hall or solid coursed grey-brick wall
+  // 6) Generic shaped temple block: ruined Taoist side-hall or solid coursed grey-brick wall (2.3m wall / 2.9m hall!)
   if (W < 2.6 || D < 2.6) {
     if (W >= D) {
       const z0 = Math.max(1, Math.floor(dc / 2) - 4), z1 = Math.min(dc - 2, z0 + 8);
       B(0, 0, z0 - 1, wc - 1, 2, z1 + 1, TC.stoneD);
-      templeBrickWall(B, 0, 3, z0, wc - 1, 24, z1);
-      B(0, 25, z0 - 1, wc - 1, 26, z1 + 1, TC.tile);
+      templeBrickWall(B, 0, 3, z0, wc - 1, 32, z1);
+      B(0, 33, z0 - 1, wc - 1, 34, z1 + 1, TC.tile);
     } else {
       const x0 = Math.max(1, Math.floor(wc / 2) - 4), x1 = Math.min(wc - 2, x0 + 8);
       B(x0 - 1, 0, 0, x1 + 1, 2, dc - 1, TC.stoneD);
-      templeBrickWall(B, x0, 3, 0, x1, 24, dc - 1);
-      B(x0 - 1, 25, 0, x1 + 1, 26, dc - 1, TC.tile);
+      templeBrickWall(B, x0, 3, 0, x1, 32, dc - 1);
+      B(x0 - 1, 33, 0, x1 + 1, 34, dc - 1, TC.tile);
     }
     return;
   }
   B(0, 0, 0, wc - 1, 3, dc - 1, TC.stone);
-  templeBrickWall(B, 2, 4, 2, wc - 3, 30, 8);
-  tColumn(U, 10, dc - 8, 26);
-  tColumn(U, wc - 11, dc - 8, 14, { broken: true, char: true });
-  B(2, 31, dc - 10, Math.floor(wc * 0.62), 32, dc - 6, TC.woodD);
-  hanRoof(B, adj.w || ex.w ? 0 : -2, Math.floor(wc * 0.62), adj.n || ex.n ? 0 : -2, adj.s || ex.s ? dc - 1 : dc + 1, 33, [[0, 3], [5, 3]], 1, { cut1: true });
+  templeBrickWall(B, 2, 4, 2, wc - 3, 38, 8);
+  tColumn(U, 10, dc - 8, 34);
+  tColumn(U, wc - 11, dc - 8, 18, { broken: true, char: true });
+  B(2, 39, dc - 10, Math.floor(wc * 0.62), 40, dc - 6, TC.woodD);
+  hanRoof(B, adj.w || ex.w ? 0 : -2, Math.floor(wc * 0.62), adj.n || ex.n ? 0 : -2, adj.s || ex.s ? dc - 1 : dc + 1, 41, [[0, 3], [5, 3]], 1, { cut1: true });
   tileHeap(U, Math.floor(wc * 0.72), Math.floor(dc * 0.55), 10, 8, 2);
 }

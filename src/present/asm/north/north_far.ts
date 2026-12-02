@@ -160,35 +160,35 @@ export function nr1Far(boss: boolean) {
 
     padFarGround(c, x0, x1, zBack, NR.earthD);
 
-    // 1) 塞北官驿夯土长墙（按北向出口切出门洞，绝不封路！）
+    // 1) 塞北官驿夯土长墙（真实尺度 2.7m 墙体 + 3.1m 雉堞，按北向出口切出门洞，绝不封路！）
     for (const [s0, s1] of wallSpans(x0, x1, gateCells, 28)) {
-      B(s0, 0, -14, s1, 5, 4, NR.earthD);
-      B(s0, 6, -14, s1, 25, 4, NR.earthW);
-      for (let y = 11; y < 25; y += 6) B(s0, y, -14, s1, y, 4, NR.ochreD);
-      B(s0, 26, -15, s1, 27, 5, NR.ochreL);
+      B(s0, 0, -14, s1, 6, 4, NR.earthD);
+      B(s0, 7, -14, s1, 36, 4, NR.earthW);
+      for (let y = 13; y < 36; y += 7) B(s0, y, -14, s1, y, 4, NR.ochreD);
+      B(s0, 37, -15, s1, 38, 5, NR.ochreL);
       for (let x = s0 + 6; x <= s1 - 10; x += 22) {
-        B(x, 28, -14, x + 8, 32, -8, NR.earthW);
-        B(x, 33, -14, x + 8, 33, -8, NR.ochreL);
+        B(x, 39, -14, x + 8, 43, -8, NR.earthW);
+        B(x, 44, -14, x + 8, 44, -8, NR.ochreL);
       }
     }
 
-    // 2) 每个北向出口上方搭起高阔官驿牌楼过门（门柱站在门洞外侧 ±31，横枋高架 y = 36..47，下通无阻！）
+    // 2) 每个北向出口上方搭起高阔官驿牌楼过门（门柱站在门洞外侧 ±31，横枋高架 y = 44..55，下通无阻！）
     const archCenters = gateCells.length ? gateCells : [M((PLAY.x0 + PLAY.x1) * 0.5)];
     for (const gx of archCenters) {
       for (const s of [-1, 1]) {
         const px = gx + s * 31;
-        B(px - 3, 0, -2, px + 3, 5, 6, NR.earthD);
-        B(px - 2, 6, 0, px + 2, 44, 4, NR.postWoodD);
-        B(px - 3, 45, -1, px + 3, 46, 5, NR.postWoodL);
+        B(px - 3, 0, -2, px + 3, 6, 6, NR.earthD);
+        B(px - 2, 7, 0, px + 2, 52, 4, NR.postWoodD);
+        B(px - 3, 53, -1, px + 3, 54, 5, NR.postWoodL);
       }
-      B(gx - 38, 36, -1, gx + 38, 40, 5, NR.postWood);
-      B(gx - 42, 41, -2, gx + 42, 44, 6, NR.flagRedD);
-      B(gx - 38, 45, -1, gx + 38, 46, 5, NR.ochreL);
+      B(gx - 38, 44, -1, gx + 38, 48, 5, NR.postWood);
+      B(gx - 42, 49, -2, gx + 42, 52, 6, NR.flagRedD);
+      B(gx - 38, 53, -1, gx + 38, 54, 5, NR.ochreL);
       // 牌楼外侧令旗
       for (const s of [-1, 1]) {
         const bx = gx + s * 46;
         if (bx > x0 + 16 && bx < x1 - 16 && clearOfGates(bx, 38)) {
-          buildBannerPole(B, bx, 6, NR.flagRed, NR.gold, 42);
+          buildBannerPole(B, bx, 6, NR.flagRed, NR.gold, 48);
         }
       }
     }
@@ -199,7 +199,7 @@ export function nr1Far(boss: boolean) {
     for (const s of [-1, 1]) {
       const tx = midX + s * towerOff;
       if (tx - 16 >= x0 && tx + 16 <= x1 && clearOfGates(tx, 46)) {
-        buildBeaconTower(c, B, tx, -6, 0, zBack, true, { r: 15, tall: 34, light: true, yBase: 0 });
+        buildBeaconTower(c, B, tx, -6, 0, zBack, true, { r: 15, tall: 44, light: true, yBase: 0 });
       }
     }
 
@@ -261,20 +261,20 @@ export function nr2Far(boss: boolean) {
 
     padFarGround(c, x0, x1, zBack, NR.mireStoneD);
 
-    // 1) 阴森青灰药谷石崖背墙（按所有北向出口切出幽谷通道，绝不封门！）
+    // 1) 阴森青灰药谷石崖背墙（真实尺度 3.1m 石崖，按所有北向出口切出幽谷通道，绝不封门！）
     for (const [s0, s1] of wallSpans(x0, x1, gateCells, 28)) {
-      B(s0, 0, -22, s1, 20, 2, NR.mireStoneD);
-      B(s0, 21, -20, s1, 34, 3, NR.mireStone);
-      B(s0, 35, -18, s1, 36, 3, NR.moss);
+      B(s0, 0, -22, s1, 24, 2, NR.mireStoneD);
+      B(s0, 25, -20, s1, 42, 3, NR.mireStone);
+      B(s0, 43, -18, s1, 44, 3, NR.moss);
     }
 
     // 2) 为每个北向出口立双侧青铜药灯崖柱（站在门洞外 ±31，保持门道完全畅通！）
     for (const gx of gateCells) {
       for (const s of [-1, 1]) {
         const px = gx + s * 31;
-        B(px - 3, 0, -4, px + 3, 24, 4, NR.mireStoneD);
-        B(px - 2, 25, -3, px + 2, 28, 3, NR.bronze);
-        B(px - 1, 29, -2, px + 1, 31, 2, NR.venomL, 1);
+        B(px - 3, 0, -4, px + 3, 30, 4, NR.mireStoneD);
+        B(px - 2, 31, -3, px + 2, 34, 3, NR.bronze);
+        B(px - 1, 35, -2, px + 1, 37, 2, NR.venomL, 1);
       }
     }
 
@@ -354,37 +354,38 @@ export function nr3Far(boss: boolean) {
 
     padFarGround(c, x0, x1, zBack, NR.ironStoneD);
 
-    // 1) 玄铁重甲军寨辕门城垣（按所有北向出口切出门洞！）
+    // 1) 玄铁重甲军寨辕门城垣（真实尺度 3.4m 雄城，按所有北向出口切出门洞！）
     for (const [s0, s1] of wallSpans(x0, x1, gateCells, 28)) {
-      B(s0, 0, -18, s1, 27, 4, NR.ironStoneD);
-      B(s0, 28, -18, s1, 31, 5, NR.iron);
-      B(s0, 32, -18, s1, 33, 5, NR.goldD);
+      B(s0, 0, -18, s1, 35, 4, NR.ironStoneD);
+      B(s0, 36, -18, s1, 39, 5, NR.iron);
+      B(s0, 40, -18, s1, 41, 5, NR.goldD);
       for (let x = s0 + 6; x <= s1 - 10; x += 18) {
-        B(x, 34, -2, x + 7, 39, 5, NR.ironD);
-        B(x, 40, -2, x + 7, 40, 5, NR.gold);
+        B(x, 42, -2, x + 7, 47, 5, NR.ironD);
+        B(x, 48, -2, x + 7, 48, 5, NR.goldD);
       }
     }
 
-    // 2) 每个北向出口高架铁金辕门过梁（门柱立于 ±31 外侧，下方通畅无阻）
+    // 2) 每个北向出口高架铁金辕门过梁（门柱立于 ±31 外侧，下方 3.0m 高门道通畅无阻）
     for (const gx of gateCells) {
       for (const s of [-1, 1]) {
         const px = gx + s * 31;
-        B(px - 3, 0, -4, px + 3, 40, 6, NR.ironD);
-        B(px - 4, 34, -5, px + 4, 36, 7, NR.gold);
+        B(px - 3, 0, -4, px + 3, 48, 6, NR.ironD);
+        B(px - 4, 42, -5, px + 4, 44, 7, NR.goldD);
       }
-      B(gx - 36, 36, -4, gx + 36, 40, 6, NR.iron);
-      B(gx - 38, 41, -5, gx + 38, 43, 7, NR.goldD);
+      B(gx - 36, 44, -4, gx + 36, 48, 6, NR.iron);
+      B(gx - 38, 49, -5, gx + 38, 51, 7, NR.goldD);
     }
 
-    // 3) 虎贲点将帅台 / 百辟刀架 / 战鼓 / 黑金大纛：全部先建台基再置 props（up(B, 7)），彻底杜绝埋没与堵门！
+    // 3) 虎贲点将帅台 / 百辟刀架 / 战鼓 / 黑金大纛：全部先建台基再置 props（up(B, 7)），彻底杜绝埋没、大黄块与堵门！
     const midX = M((PLAY.x0 + PLAY.x1) * 0.5);
     if (boss) {
       for (const s of [-1, 1]) {
         const tx = midX + s * 64;
         if (tx - 24 < x0 || tx + 24 > x1 || !clearOfGates(tx, 50)) continue;
-        // 双翼三阶黑铁鎏金点将台（先台后物，绝不埋没刀架或火炬！）
+        // 双翼黑铁点将台（沉稳玄铁台面 + 1 格暗金描边，绝不铺整片亮黄！）
         B(tx - 22, 0, -8, tx + 22, 5, 16, NR.ironD);
-        B(tx - 20, 6, -6, tx + 20, 6, 14, NR.gold);
+        B(tx - 20, 6, -6, tx + 20, 6, 14, NR.goldD);
+        B(tx - 19, 6, -5, tx + 19, 6, 13, NR.iron);
         const U = up(B, 7);
         buildBaipiRack(U, tx, 4);
         buildBannerPole(U, tx + s * 14, -4, NR.ironD, NR.gold, 42);

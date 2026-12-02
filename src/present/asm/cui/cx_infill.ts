@@ -304,29 +304,25 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
     // ===================== B) OUTDOOR SNOWY HAN-WEI CUI MANOR =====================
     B(0, -1, 0, wc - 1, -1, dc - 1, CX.snow);
 
-    // 1) Narrow 1-cell partition strips: strictly low nearS; covered veranda or crimson-pilastered garden wall elsewhere!
+    // 1) Narrow 1-cell partition strips: strictly low nearS; tall 2.5m covered veranda or crimson-pilastered garden wall elsewhere (NO miniature wall-top roof!)
     if (D < 2.6 || W < 2.6) {
       const alongX = W >= D;
-      const H = nearS ? 10 : 28;
+      const H = nearS ? 10 : 36;
       if (alongX) {
         if (!nearS && (kind === 'gallery' || roomId === 'cx_study') && wc >= 38) {
           hanPlinth(B, 0, 0, wc - 1, dc - 1, 4);
           B(0, 5, 1, wc - 1, H, 5, CX.plaster);
           for (let x = 2; x <= wc - 4; x += 24) B(x, 5, dc - 4, x + 2, H, dc - 2, CX.red);
-          B(0, H - 1, dc - 4, wc - 1, H, dc - 2, CX.woodD);
-          manorRoof(B, -1, wc, -1, dc, H + 1, 2, 3);
-          eaveLantern(B, Math.floor(wc * 0.5), H - 7, dc - 2);
+          B(0, H - 2, dc - 4, wc - 1, H, dc - 2, CX.woodD);
+          manorRoof(B, -1, wc, -1, dc, H + 1, 2, 4);
+          eaveLantern(B, Math.floor(wc * 0.5), H - 8, dc - 2);
         } else {
           const z0 = Math.max(2, Math.floor(dc / 2) - 4), z1 = Math.min(dc - 3, z0 + 8);
           B(0, 0, z0 - 1, wc - 1, 3, z1 + 1, CX.brickD);
           B(0, 4, z0, wc - 1, H, z1, CX.plaster);
           for (let x = 4; x <= wc - 5; x += 22) B(x, 4, z0 - 1, x + 2, H, z1 + 1, CX.red);
-          if (nearS) {
-            B(-1, H + 1, z0 - 2, wc, H + 2, z1 + 2, CX.tile);
-            B(0, H + 3, z0 - 1, wc - 1, H + 3, z1 + 1, CX.snow);
-          } else {
-            manorRoof(B, -1, wc, z0 - 2, z1 + 2, H + 1, 2, 3);
-          }
+          B(-1, H + 1, z0 - 2, wc, H + 3, z1 + 2, CX.tile);
+          B(0, H + 4, z0 - 1, wc - 1, H + 4, z1 + 1, CX.snow);
         }
       } else {
         // Vertical N-S courtyard wall strip: add crimson pilasters & decorative Han lattice openings facing inward!
@@ -338,12 +334,12 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
           const outDir: 1 | -1 = touchesW ? 1 : -1;
           const xf = outDir > 0 ? x1 : x0;
           for (let z = 14; z <= dc - 14; z += 26) {
-            B(xf, 13, z - 4, xf, 21, z + 4, 0xe2b068, 1);
-            for (let u = z - 3; u <= z + 3; u += 3) B(xf + outDir, 13, u, xf + outDir, 21, u, CX.woodD);
+            B(xf, 16, z - 4, xf, 26, z + 4, 0xe2b068, 1);
+            for (let u = z - 3; u <= z + 3; u += 3) B(xf + outDir, 16, u, xf + outDir, 26, u, CX.woodD);
           }
         }
-        B(x0 - 2, H + 1, 0, x1 + 2, H + 2, dc - 1, CX.tile);
-        B(x0 - 1, H + 3, 0, x1 + 1, H + 4, dc - 1, CX.snow);
+        B(x0 - 2, H + 1, 0, x1 + 2, H + 3, dc - 1, CX.tile);
+        B(x0 - 1, H + 4, 0, x1 + 1, H + 4, dc - 1, CX.snow);
       }
       return;
     }
@@ -374,10 +370,11 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
     if (isPlumGarden) {
       hanPlinth(B, x0, z0, x1, z1, 4);
       B(x0, 4, z0, x1, 4, z1, CX.snow);
-      B(x0, 5, z0, x1, 28, z0 + 6, CX.plaster);
-      manorRoof(B, x0 - 2, x1 + 2, z0 - 2, z0 + 8, 29, 2, 3);
-      if (touchesW) B(x0, 5, z0, x0 + 6, 26, z1, CX.plaster);
-      if (touchesE) B(x1 - 6, 5, z0, x1, 26, z1, CX.plaster);
+      // Full-height 2.5m plastered garden wall (avoid squat head-high wall under a roof!)
+      B(x0, 5, z0, x1, 36, z0 + 6, CX.plaster);
+      manorRoof(B, x0 - 2, x1 + 2, z0 - 2, z0 + 8, 37, 2, 3);
+      if (touchesW) B(x0, 5, z0, x0 + 6, 34, z1, CX.plaster);
+      if (touchesE) B(x1 - 6, 5, z0, x1, 34, z1, CX.plaster);
       const gx = Math.floor(wc * 0.46), gz = Math.floor(dc * 0.56);
       taihuRock(B, gx, 5, gz, 1.25);
       lushPlumTree(B, Math.max(12, gx - 16), 5, Math.max(12, gz - 10), 46, p.seed + 17);
@@ -387,14 +384,14 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
       if ((roomId === 'cx_garden' || roomId === 'cx_lotus') && wc >= 48) {
         const ax = wc - 16, az = Math.floor(dc * 0.48);
         B(ax - 15, 5, az - 13, ax + 15, 7, az + 13, CX.stone);
-        // Arbor columns lifted cleanly onto the y = 8 stone terrace!
+        // Arbor columns lifted cleanly onto the y = 8 stone terrace (32 voxels = 2.24m clear columns -> 2.8m eave!)
         const AU = up(B, 8);
-        for (const ox of [-12, 10]) for (const oz of [-10, 8]) column(AU, ax + ox, az + oz, 26);
+        for (const ox of [-12, 10]) for (const oz of [-10, 8]) column(AU, ax + ox, az + oz, 32);
         B(ax - 12, 8, az - 10, ax + 12, 13, az - 9, CX.red);
         B(ax + 11, 8, az - 10, ax + 12, 13, az + 10, CX.red);
-        const rA = manorRoof(B, ax - 19, ax + 19, az - 17, az + 17, 37, 2, 4);
+        const rA = manorRoof(B, ax - 19, ax + 19, az - 17, az + 17, 43, 2, 4);
         manorRoof(B, ax - 11, ax + 11, az - 9, az + 9, rA - 1, 2, 3);
-        eaveLantern(B, ax, 28, az + 9);
+        eaveLantern(B, ax, 34, az + 9);
       }
       stoneLantern(c, q, B, Math.min(wc - 8, Math.max(8, touchesW ? wc - 10 : 10)), 5, dc - 9);
       return;
@@ -404,13 +401,13 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
     if ((roomId === 'cx_alley' || roomId === 'cx_pavilion') && isNE) {
       hanPlinth(B, x0, z0, x1, z1, 5);
       const px = Math.floor(wc * 0.45), pz = Math.floor(dc * 0.52);
-      // Pavilion columns lifted cleanly onto y = 6 granite terrace!
+      // Pavilion columns lifted cleanly onto y = 6 granite terrace (34 voxels = 2.38m columns -> 2.94m eave!)
       const PU = up(B, 6);
-      for (const a of [-16, 14]) for (const b of [-14, 12]) column(PU, px + a, pz + b, 28);
+      for (const a of [-16, 14]) for (const b of [-14, 12]) column(PU, px + a, pz + b, 34);
       B(px - 16, 6, pz - 14, px + 16, 12, pz - 13, CX.red);
       B(px + 15, 6, pz - 14, px + 16, 12, pz + 14, CX.red);
       B(px - 16, 6, pz - 14, px - 15, 12, pz + 14, CX.red);
-      const r1 = manorRoof(B, px - 23, px + 23, pz - 20, pz + 20, 37, 2, 4);
+      const r1 = manorRoof(B, px - 23, px + 23, pz - 20, pz + 20, 43, 2, 4);
       B(px - 10, r1 - 2, pz - 8, px + 10, r1 + 10, pz + 8, CX.redD);
       B(px - 5, r1 + 1, pz + 8, px + 5, r1 + 7, pz + 9, 0xf2bc6a, 1);
       manorRoof(B, px - 15, px + 15, pz - 13, pz + 13, r1 + 11, 2, 3);

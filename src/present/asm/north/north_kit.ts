@@ -89,11 +89,15 @@ export function paintGround(c: Ctx, fn: (X: number, Z: number, x: number, z: num
   }
 }
 
+/** Calm running-bond stone paving (NO high-contrast checkerboard alternation — preserves crisp combat readability!). */
 export function flagstone(X: number, Z: number, sx: number, sz: number, main: number, seam: number, alt?: number): number {
-  const bx = Math.floor(X / sx), bz = Math.floor(Z / sz);
-  const ox = ((X % sx) + sx) % sx, oz = ((Z % sz) + sz) % sz;
+  const bz = Math.floor(Z / sz);
+  const shift = (bz & 1) ? Math.floor(sx * 0.5) : 0;
+  const xs = X + shift;
+  const bx = Math.floor(xs / sx);
+  const ox = ((xs % sx) + sx) % sx, oz = ((Z % sz) + sz) % sz;
   if (ox === 0 || oz === 0) return seam;
-  if (alt != null && ((bx + bz) & 1) === 1) return alt;
+  if (alt != null && hash(bx, bz, 47) < 0.32) return alt;
   return main;
 }
 

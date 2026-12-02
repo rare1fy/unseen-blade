@@ -117,14 +117,14 @@ function floor(c: Ctx, f: { layout: Layout; p: Place }) {
     const inCourt = (court && near(court, x, z, 0)) || (x > CX0 && x < CX1 && z > CZ0 && z < CZ1);
     const edge = !inCourt && x > CX0 - 0.22 && x < CX1 + 0.22 && z > CZ0 - 0.22 && z < CZ1 + 0.22;
     if (onPath) {
-      // the way in: long slabs in running bond, three close greys by whole slab
+      // the way in: long slabs in running bond, three close greys by whole slab with subtle mortar
       const r = Math.floor(Z / 10), lz = ((Z % 10) + 10) % 10, sx = X + (r & 1 ? 7 : 0), l = ((sx % 14) + 14) % 14;
-      col = lz === 9 || l === 13 ? HC.joint : [HC.stoneL, HC.slabB, HC.stone][Math.floor(hash(Math.floor(sx / 14), r, 7) * 3)];
+      col = lz === 9 || l === 13 ? 0x74716b : [HC.stoneL, HC.slabB, HC.stone][Math.floor(hash(Math.floor(sx / 14), r, 7) * 3)];
     } else if (kerb) col = HC.kerb;
     else if (inCourt) {
-      // the court: square slabs 0.7 m with a joint; a few slabs gone to packed earth (whole slabs, never single cells)
-      const gx = Math.floor(X / 10), gz = Math.floor(Z / 10), lx = ((X % 10) + 10) % 10, lz = ((Z % 10) + 10) % 10, h = hash(gx, gz, 31 + sd);
-      col = lx === 9 || lz === 9 ? HC.joint : h < 0.06 ? HC.groundD : [HC.slab, HC.slabB, HC.slabC][Math.floor(hash(gx, gz, 17) * 3)];
+      // the court: large calm 16x16 (1.12m) slabs with muted mortar lines for crisp combat readability
+      const gx = Math.floor(X / 16), gz = Math.floor(Z / 16), lx = ((X % 16) + 16) % 16, lz = ((Z % 16) + 16) % 16, h = hash(gx, gz, 31 + sd);
+      col = lx === 15 || lz === 15 ? 0x6f6c66 : h < 0.05 ? HC.groundD : [HC.slab, HC.slabB, HC.slabC][Math.floor(hash(gx, gz, 17) * 3)];
     } else if (edge) col = ((Math.floor(X / 6) + Math.floor(Z / 6)) & 1) ? HC.stoneD : HC.kerb;
     else { const n = field(Math.floor(X / 3) / 4, Math.floor(Z / 3) / 4, sd + 2); col = n > 0.95 ? HC.groundD : n > 0.2 ? dry[0] : n > -0.5 ? HC.ground : dry[1]; }
     w.set(X, -1, Z, col);
