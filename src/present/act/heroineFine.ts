@@ -10,36 +10,36 @@ import { CELL } from '../bestiary/kit';
 import type { ModelDef } from '../bestiary/models';
 
 const C = {
-  // 银白发丝（暖银白四阶，立体刻画发束沟槽）
+  // 银白发丝（暖银白三阶，立体刻画发束沟槽）
   HAIR: 0xe8e4e0, HAIR_L: 0xf6f3ee, HAIR_D: 0xbab4ae,
-  // 赤红遮眼布、发带、双赤带、腰带与垂带
-  RED: 0xb22c28, RED_D: 0x7a1c1c,
-  // 暗墨交领战袍与 A 字开衩下摆
-  ROBE: 0x3b3a40, ROBE_L: 0x525058, ROBE_D: 0x25242a,
-  // 残锋短披风（偏暖烟灰炭褐，与内袍拉开层次）
-  CAPE: 0x514c4b, CAPE_L: 0x686260, CAPE_D: 0x353133,
-  // 深墨内衬、米白绑腿、腰带与暗褐护腕
-  INNER: 0x28272c, WRAP: 0xded6c8, WRAP_D: 0xb0a696,
-  SASH: 0xb22c28, SASH_L: 0xd04036,
-  BRAC: 0x3e3533, BRAC_L: 0x564b48, BRAC_D: 0x262020,
+  // 赤红遮眼布、发带、双赤带、腰带与垂带（俯视角 2× 像素下依旧醒目利落）
+  RED: 0xc62c26, RED_D: 0x801a1a,
+  // 深墨交领战袍与 A 字开衩下摆（沉暗冷黑，与上身暖灰短披风拉开鲜明层次）
+  ROBE: 0x2b2a31, ROBE_L: 0x43414b, ROBE_D: 0x18171e,
+  // 残锋短披风（暖烟灰褐，与深墨内袍高对比，俯视角一眼可见斜披肩氅！）
+  CAPE: 0x6b6460, CAPE_L: 0x877f7a, CAPE_D: 0x484342,
+  // 深墨内衬、米白绑腿、赤红腰带与暗褐护腕
+  INNER: 0x201f26, WRAP: 0xe2dacb, WRAP_D: 0xb0a594,
+  SASH: 0xc62c26, SASH_L: 0xe8483c,
+  BRAC: 0x423632, BRAC_L: 0x5c4d47, BRAC_D: 0x261f1e,
   // 干净平脸肤色、暗墨紧身裤、棕褐短靴与旧铁扣件
   SKIN: 0xf0ccb0, SKIN_D: 0xd0a486,
-  TROU: 0x222126,
-  BOOT: 0x5a3e2c, BOOT_L: 0x74533d, BOOT_D: 0x3a261b,
-  EDGE: 0xf2f6fc, STEEL: 0x949eae, IRON: 0x78726c,
+  TROU: 0x1d1c22,
+  BOOT: 0x61422e, BOOT_L: 0x7d5840, BOOT_D: 0x3d281c,
+  EDGE: 0xf2f6fc, STEEL: 0x949eae, IRON: 0x8c847c,
 } as const;
 
 type Pal = { -readonly [K in keyof typeof C]: number };
 
-const RED_L = 0xd24238;
-const METAL_L = 0xa89e94;
-const METAL_D = 0x3c3836;
+const RED_L = 0xe6483c;
+const METAL_L = 0xc6beb4;
+const METAL_D = 0x383432;
 const BAMBOO = {
-  MAIN: 0x6f5a46,
-  DARK: 0x4b3b2e,
-  DEEP: 0x32271e,
-  LITE: 0x8c735a,
-  IRON: 0x524e50,
+  MAIN: 0x765e48,
+  DARK: 0x4f3d2f,
+  DEEP: 0x34281f,
+  LITE: 0x967a60,
+  IRON: 0x565254,
 } as const;
 
 /** v.box for one part */
@@ -62,7 +62,6 @@ function skeleton(v: VoxChar, mode: 'tie' | 'hat') {
   v.bone('hips', 'root', 0, 22, 0).bone('spine', 'hips', 0, 26, 0).bone('chest', 'spine', 0, 32, 0)
     .bone('neck', 'chest', 0, 38, 0).bone('head', 'neck', 0, 41, 0).bone('jaw', 'head', 0, 45, 2).bone('hat', 'head', 0, 55, 0)
     .bone('cape', 'chest', 0, 36, -4)
-    .bone('clA1', 'chest', 0, 35, -4.5)
     .bone('shL', 'chest', 8, 38, 0).bone('armL', 'shL', 8, 38, 0).bone('foreL', 'armL', 8, 30, 0).bone('handL', 'foreL', 8, 22, 0)
     .bone('shR', 'chest', -8, 38, 0).bone('armR', 'shR', -8, 38, 0).bone('foreR', 'armR', -8, 30, 0).bone('handR', 'foreR', -8, 22, 0)
     .bone('weapon', 'handR', -7, 19, 1).bone('offhand', 'handL', 8, 20, 0)
@@ -221,22 +220,17 @@ function torsoAndMantle(v: VoxChar, P: Pal) {
   v.part('chest').set(-1, 37, 3, P.INNER).set(0, 37, 3, P.INNER);
   v.part('chest').set(-1, 36, 3, redL).set(0, 36, 3, P.RED_D);
 
-  // 3) 后背残锋短披风主幅（clA1：自然展开呈柔顺三角形残锋短披，下摆错落锯齿 V 尖垂至腰带上方）
-  B(v, 'chest', -6, 35, -4, 5, 36, -3, P.CAPE);
+  // 3) 后背残锋短披风（仅 1 格薄片紧贴背脊 z=-4，严禁向后鼓包或挂 clA1 甩起成“背上黑包”！下摆利落收在赤红腰带之上）
+  B(v, 'chest', -6, 33, -4, 5, 36, -4, P.CAPE);
   B(v, 'chest', -5, 36, -4, 4, 36, -4, P.CAPE_L);
-  B(v, 'clA1', -6, 33, -5, 5, 35, -4, P.CAPE);
-  B(v, 'clA1', -7, 30, -6, 6, 33, -5, P.CAPE);
-  B(v, 'clA1', -8, 30, -5, 7, 31, -5, P.CAPE_D);
-  B(v, 'clA1', -7, 29, -6, 6, 29, -5, P.CAPE);
-  B(v, 'clA1', -7, 29, -6, -6, 29, -6, P.CAPE_D);
-  B(v, 'clA1', 5, 29, -6, 6, 29, -6, P.CAPE_D);
-  B(v, 'clA1', -5, 28, -6, 4, 28, -5, P.CAPE_D);
-  B(v, 'clA1', -3, 27, -6, 2, 27, -6, P.CAPE_D);
-  B(v, 'clA1', -1, 26, -6, 0, 26, -6, P.CAPE_D);
-  // 披风自然纵褶
-  B(v, 'clA1', -4, 30, -6, -4, 34, -6, P.CAPE_L);
-  B(v, 'clA1', 3, 30, -6, 3, 34, -6, P.CAPE_L);
-  B(v, 'clA1', -1, 28, -6, 0, 34, -6, P.CAPE_D);
+  B(v, 'chest', -6, 32, -4, 5, 32, -4, P.CAPE);
+  B(v, 'chest', -5, 31, -4, 4, 31, -4, P.CAPE_D);
+  B(v, 'chest', -4, 30, -4, 3, 30, -4, P.CAPE_D);
+  B(v, 'chest', -2, 29, -4, 1, 29, -4, P.CAPE_D);
+  // 细微披风纵褶高光（保持 1 格薄贴身，绝不鼓出）
+  B(v, 'chest', -4, 32, -4, -4, 35, -4, P.CAPE_L);
+  B(v, 'chest', 3, 32, -4, 3, 35, -4, P.CAPE_L);
+  B(v, 'chest', -1, 31, -4, 0, 35, -4, P.CAPE_D);
 
   // 纤细 2 格颈部（y=38..39）
   B(v, 'neck', -2, 38, -2, 1, 39, 1, P.SKIN);

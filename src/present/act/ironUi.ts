@@ -84,7 +84,7 @@ function disposeTree(o: THREE.Object3D) {
 function pixTex(rows: string[], bg: string, S = 6) {
   // the canvas just a little larger than the picture, so it fills the face
   const N = Math.max(16, Math.max(rows.length, ...rows.map(r => r.length)) + 3), c = makeCanvas(N * S, N * S) as HTMLCanvasElement; const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
-  const COL: Record<string, string> = { '#': '#121318', o: '#c08a44', h: '#f0c070', d: '#7a5428', r: '#b8302a', R: '#7a1814', w: '#eee8da', s: '#d9a883', y: '#c9a457', Y: '#e2c078', k: '#1e1c22', b: '#3c4654', c: '#d8e4f2', C: '#f4f8ff', g: '#e6b858', m: '#9e2420' };
+  const COL: Record<string, string> = { '#': '#121318', o: '#c08a44', h: '#f0c070', d: '#7a5428', r: '#b8302a', R: '#7a1814', w: '#eee8da', s: '#d9a883', y: '#c9a457', Y: '#e2c078', k: '#1e1c22', b: '#3c4654', c: '#d8e4f2', C: '#f4f8ff', g: '#e6b858', m: '#9e2420', t: '#6f5844', T: '#92765c', a: '#6b6460', A: '#8a827d' };
   g.fillStyle = bg; g.fillRect(0, 0, N * S, N * S);
   // a soft bevel: the upper-left lighter, the lower-right darker (two flat bands, no gradient speckle)
   g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(0, 0, N * S, Math.round(N * 0.3) * S); g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, Math.round(N * 0.75) * S, N * S, N * S);
@@ -492,8 +492,18 @@ const PORTRAIT_CRIMSON = [
   '.......gg.......', '.....wwwwww.....', '...wwwwwwwwww...', '..wwwwwwwwwwww..', '..wwwwwwwwwwww..', '..woggggggggow..', '..wggggggggggw..',
   '..wwssssssssww..', '..wwsss..sssww..', '..ww.ssssss.ww..', '..ww..ssss..ww..', '..wwmmkkkkmmww..', '..mmmmmkkmmmmm..', '.mmmmmmmmmmmmmm.',
 ];
+const PORTRAIT_HAT_NEW = [
+  // 新版沧桑暗竹斗笠 + 磕旧铁顶 + 赤红蒙眼布 + 银白鬓发 + 残锋烟灰短披风与赤领
+  '.......AA.......', '.....tTTTTt.....', '...tttttttttt...', '.ttTTTttttTTTtt.', 'tttttttttttttttt', '...wRrrrrrrRw...', '...wrrrrrrrrw...', '...wwssssssww...',
+  '...wwss..ssww...', '...ww.ssss.ww...', '...ww..ss..ww...', '...wwaarraaww...', '..aaaAAkkAAaaa..', '.aaakkkkkkkkaaa.',
+];
+const PORTRAIT_WHITE_NEW = [
+  // 新版脱笠白发：高扎红发圈 + 银白鬓发 + 赤红蒙眼布 + 残锋烟灰短披风与赤领
+  '.......rr.......', '.....wwwwww.....', '...wwwwwwwwww...', '..wwwwwwwwwwww..', '..wwwwwwwwwwww..', '..wRrrrrrrrrRw..', '..wrrrrrrrrrrw..',
+  '..wwssssssssww..', '..wwsss..sssww..', '..ww.ssssss.ww..', '..ww..ssss..ww..', '..wwaaarraaaww..', '..aaaAAkkAAaaa..', '.aaakkkkkkkkaaa.',
+];
 const PORTRAITS: Record<string, string[]> = {
-  slim_hat: PORTRAIT_HAT, slim_white: PORTRAIT_WHITE, fine_hat: PORTRAIT_HAT, fine_white: PORTRAIT_WHITE,
+  slim_hat: PORTRAIT_HAT, slim_white: PORTRAIT_WHITE, fine_hat: PORTRAIT_HAT_NEW, fine_white: PORTRAIT_WHITE_NEW,
   fine_hat_classic: PORTRAIT_HAT, fine_white_classic: PORTRAIT_WHITE,
   fine_snow: PORTRAIT_SNOW, fine_obsidian: PORTRAIT_OBSIDIAN, fine_crimson: PORTRAIT_CRIMSON,
 };
