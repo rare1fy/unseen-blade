@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { BTUNE, BreakLogic, type BTarget } from '../src/present/act/breakLogic';
+import { Breakables } from '../src/present/act/breakables';
+import { Solids } from '../src/present/act/solids';
 
 const foe = (id: string, x: number, z: number, r = 0.2): BTarget => ({ id, x, z, r, hero: false });
 const hero = (x: number, z: number): BTarget => ({ id: 'hero', x, z, r: 0.2, hero: true });
@@ -153,5 +156,53 @@ describe('breakable props', () => {
     expect(farOil.state).toBe('fuse');
     expect(farOil.vx ?? 0).toBe(0);
     expect(farOil.fuse).toBeLessThanOrEqual(0.45);
+  });
+
+  it('keeps a toppled pillar permanently flat on the ground after settling and cleans up its stump on clear()', () => {
+    const parent = new THREE.Group();
+    const solids = new Solids();
+    const props = new Breakables(parent, solids);
+    for (const _ of props.buildSteps([
+      { kind: 'pillar', x: 0, z: 0 },
+      { kind: 'banner', x: 6, z: 0 },
+    ], [], true)) { /* advance generator */ }
+
+    // Topple the pillar eastward and knock down the banner
+    const r1 = props.hitCircle(0, 0, 1, { src: 'hero', heavy: true, dir: [1, 0] }, []);
+    props.present(r1.events);
+    const r2 = props.hitCircle(0, 0, 1, { src: 'hero', heavy: true, dir: [1, 0] }, []);
+    props.present(r2.events);
+    expect(r2.events.some(e => e.k === 'topple')).toBe(true);
+
+    const rb = props.hitCircle(6, 0, 1, { src: 'hero', dir: [0, 1] }, []);
+    props.present(rb.events);
+
+    // Step 4 seconds (240 frames @ 60fps), well past both settle (0.85s) and drop (1.6s) and old 2.4s mark
+    for (let i = 0; i < 240; i++) props.update(1 / 60, []);
+
+    const visMap = (props as unknown as { vis: Map<number, { p: { kind: string; state: string }; tilt: THREE.Group; g: THREE.Group; solid: { maxY?: number; steppable?: boolean }; fall: number; stump?: THREE.Group }> }).vis;
+    const pillarVis = [...visMap.values()].find(v => v.p.kind === 'pillar')!;
+    const bannerVis = [...visMap.values()].find(v => v.p.kind === 'banner')!;
+
+    expect(pillarVis.p.state).toBe('fallen');
+    expect(pillarVis.fall).toBe(-2);
+    // Pillar must stay rotated 90 deg flat (|cos(pi/4)| = sqrt(1/2) ~= 0.7071), NOT snapped back upright (w == 1)!
+    expect(Math.abs(pillarVis.tilt.quaternion.w - Math.SQRT1_2)).toBeLessThan(0.01);
+    const upAfter = new THREE.Vector3(0, 1, 0).applyQuaternion(pillarVis.tilt.quaternion);
+    expect(Math.abs(upAfter.y)).toBeLessThan(0.02);
+    expect(upAfter.x).toBeGreaterThan(0.98);
+    expect(pillarVis.stump).toBeDefined();
+    expect(pillarVis.stump!.parent).toBe(props.root);
+    expect(pillarVis.solid.maxY).toBe(0.68);
+    expect(pillarVis.solid.steppable).toBe(true);
+
+    // Banner must drop cleanly without spawning a pillar stump
+    expect(bannerVis.fall).toBe(-2);
+    expect(bannerVis.g.parent).toBeNull();
+    expect(bannerVis.stump).toBeUndefined();
+
+    // clear() removes both the fallen pillar and its stump
+    props.clear();
+    expect(props.root.children).toHaveLength(0);
   });
 });

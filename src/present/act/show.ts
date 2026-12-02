@@ -10992,7 +10992,8 @@ export class ActShow {
       if (this.props && !d.returning) {
         const q = d.p, hit = this.props.logic.near(q.x, q.z, 0.18).find(pp => pp.state === 'idle' || pp.kind === 'pillar');
         const hitBaseY = hit && this.grid ? this.grid.groundAt(hit.x, hit.z) : 0;
-        if (hit && q.y >= hitBaseY - 0.15 && q.y < hitBaseY + (hit.kind === 'pillar' ? 2.8 : 1.35)) {
+        const hitH = hit ? (hit.kind === 'pillar' ? (hit.state === 'fallen' ? 0.68 : 2.8) : 1.35) : 0;
+        if (hit && q.y >= hitBaseY - 0.15 && q.y < hitBaseY + hitH) {
           if (hit.state === 'idle') this.applyProps(this.props.logic.hit(hit, { src: 'dart', dir: [d.p.x - p0.x, d.p.z - p0.z] }, this.targets()));
           if (d.back > 0) d.turnBack(); else d.stop();
           continue;

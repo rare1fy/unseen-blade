@@ -119,7 +119,7 @@ const STEPPABLE_COVER = new Set<CoverKind>([
   'vaultChest', 'columnBase', 'columnStub', 'charpile', 'mooring', 'bags', 'raft', 'boat',
 ]);
 
-interface Vis { p: BProp; g: THREE.Group; tilt: THREE.Group; solid: Solid; baseY: number; wob: { x: number; z: number; vx: number; vz: number }; fall: number; fuseT: number; fuseRing?: THREE.Mesh; fuseDisc?: THREE.Mesh; cover?: Cover; drop?: number; model?: 'palaceColumn' }
+interface Vis { p: BProp; g: THREE.Group; tilt: THREE.Group; solid: Solid; baseY: number; wob: { x: number; z: number; vx: number; vz: number }; fall: number; fuseT: number; fuseRing?: THREE.Mesh; fuseDisc?: THREE.Mesh; cover?: Cover; drop?: number; model?: 'palaceColumn'; stump?: THREE.Group }
 interface FireVis { id: number; x: number; z: number; y: number; r: number; t: number; disc: THREE.Mesh; emit: number }
 
 export class Breakables {
@@ -170,7 +170,7 @@ export class Breakables {
     for (const v of this.vis.values()) {
       if (!v.g.parent || !v.g.visible) continue;
       const s = v.solid, x = v.g.position.x, z = v.g.position.z;
-      if (v.fall >= 0 && v.p.fallDir) {
+      if ((v.fall >= 0 || v.fall === -2) && v.p.fallDir) {
         const reach = Math.sqrt(Math.max(0, 1 - v.tilt.quaternion.w ** 2)) * 2 * v.tilt.quaternion.w * BTUNE.toppleLen / 2;
         batch.add(x + v.p.fallDir[0] * reach, z + v.p.fallDir[1] * reach,
           s.r + Math.abs(v.p.fallDir[0] * reach), s.r + Math.abs(v.p.fallDir[1] * reach));
@@ -182,7 +182,7 @@ export class Breakables {
     if (v.fuseDisc) { this.root.remove(v.fuseDisc); v.fuseDisc.geometry.dispose(); (v.fuseDisc.material as THREE.Material).dispose(); v.fuseDisc = undefined; }
   }
   clear() {
-    for (const v of this.vis.values()) { this.clearFuseVis(v); this.root.remove(v.g); } this.vis.clear();
+    for (const v of this.vis.values()) { this.clearFuseVis(v); this.root.remove(v.g); if (v.stump) { this.root.remove(v.stump); v.stump = undefined; } } this.vis.clear();
     for (const f of this.fires) { this.root.remove(f.disc); (f.disc.material as THREE.Material).dispose(); } this.fires = [];
     this.logic.clear();
   }
@@ -274,9 +274,9 @@ export class Breakables {
   update(dt: number, targets: BTarget[]) {
     const res = this.logic.update(dt, targets, this.slideBlocked ?? undefined);
     for (const v of this.vis.values()) {
-      // the wobble: a stiff damped spring
+      // the wobble: a stiff damped spring (only for intact standing props; settled fallen pillars stay flat!)
       const o = v.wob; o.vx += (-180 * o.x - 10 * o.vx) * dt; o.vz += (-180 * o.z - 10 * o.vz) * dt; o.x += o.vx * dt; o.z += o.vz * dt;
-      if (v.fall < 0) { v.tilt.rotation.x = o.x; v.tilt.rotation.z = o.z; }
+      if (v.fall === -1) { v.tilt.rotation.x = o.x; v.tilt.rotation.z = o.z; }
       // a lit jar: sparks spit from the seal, it shivers (or arcs & spins along the ground when kicked!), its glow quickens + ground blast ring!
       if (v.p.state === 'fuse') {
         v.fuseT += dt;
@@ -316,11 +316,27 @@ export class Breakables {
         v.tilt.rotation.set(0, 0, 0); v.g.rotation.set(0, 0, 0);
         this.fallAxis.set(v.p.fallDir[1], 0, -v.p.fallDir[0]); v.tilt.quaternion.setFromAxisAngle(this.fallAxis, a);
         if (v.fall >= 0.55 && v.fall - dt < 0.55) {
-          const [dx, dz] = v.p.fallDir; for (let s = 0.6; s <= BTUNE.toppleLen; s += 0.7) fxSmoke(V3(v.p.x + dx * s, 0.2, v.p.z + dz * s), 0x8a7a6a, 2, { r: 0.4, spd: 1.6, up: 0.4, s: 0.4, life: 0.7 });
+          const [dx, dz] = v.p.fallDir; for (let s = 0.6; s <= BTUNE.toppleLen; s += 0.7) fxSmoke(V3(v.p.x + dx * s, v.baseY + 0.2, v.p.z + dz * s), 0x8a7a6a, 2, { r: 0.4, spd: 1.6, up: 0.4, s: 0.4, life: 0.7 });
           shake(v.drop != null ? 0.08 : 0.28); cue(v.drop != null ? 'land' : 'wallSlam', v.drop != null ? 0.5 : 1.0);
+          if (v.drop == null && !v.stump) {
+            const st = model(v.model === 'palaceColumn' ? 'palaceStump' : 'stump');
+            st.position.set(v.p.x, v.baseY, v.p.z);
+            v.solid.maxY = 0.68; v.solid.steppable = true;
+            this.root.add(st); v.stump = st;
+          }
         }
         if (v.drop != null && v.fall > v.drop) { this.root.remove(v.g); v.fall = -2; v.drop = undefined; continue; }
-        if (v.fall > 2.4) { const st = model(v.model === 'palaceColumn' ? 'palaceStump' : 'stump'); st.position.set(v.p.x, v.baseY, v.p.z); v.solid.maxY = 0.68; v.solid.steppable = true; this.root.add(st); v.g.position.y = v.baseY - 0.08; v.fall = -2; }
+        if (v.drop == null && v.fall > 0.85) {
+          if (!v.stump) {
+            const st = model(v.model === 'palaceColumn' ? 'palaceStump' : 'stump');
+            st.position.set(v.p.x, v.baseY, v.p.z);
+            v.solid.maxY = 0.68; v.solid.steppable = true;
+            this.root.add(st); v.stump = st;
+          }
+          v.tilt.quaternion.setFromAxisAngle(this.fallAxis, Math.PI / 2);
+          v.g.position.y = v.baseY - 0.08;
+          v.fall = -2;
+        }
       }
     }
     for (const f of [...this.fires]) {
