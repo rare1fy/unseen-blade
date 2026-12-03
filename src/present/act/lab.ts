@@ -4,6 +4,7 @@
 //   模型切换（细格子 ↔ 7 厘米）、并排对比（另一个站在旁边）。电脑上键盘照样能自己操作（WASD / J / K / L / 空格）。
 // 这是给用户看模型用的工具页，不是游戏界面，所以用普通网页按钮。
 import { onUpdate } from '../engine/world';
+import { OPT } from '../engine/perfOpts';
 
 export type Btn = 'attack' | 'dash' | 'special' | 'jump';
 export interface LabHost {
@@ -75,6 +76,7 @@ export function openLab(h: LabHost, models: Array<{ id: string; name: string }>)
 
   const head = sec('模型'); const mBtns = models.map(m => [m.id, btn(head, m.name, () => h.setModel(m.id))] as const);
   let cmp = false; const cBtn = btn(head, '并排对比', () => { cmp = !cmp; h.compare(cmp); });
+  const aBtn = btn(head, '路线A图集：开', () => { OPT.atlasActors = !OPT.atlasActors; h.setModel(h.model()); tick(); });
   const camR = sec('镜头');
   const vBtns = ([['orbit', '特写转圈'], ['front', '正面'], ['side', '侧面'], ['back', '背面'], ['game', '游戏镜头']] as const).map(([v, t]) => [v, btn(camR, t, () => setView(v))] as const);
   const sBtn = btn(camR, '暂停转圈', () => { spin = !spin; });
@@ -89,6 +91,7 @@ export function openLab(h: LabHost, models: Array<{ id: string; name: string }>)
     for (const [id, b] of mBtns) b.classList.toggle('on', h.model() === id);
     for (const [v, b] of vBtns) b.classList.toggle('on', view === v);
     cBtn.classList.toggle('on', cmp); sBtn.textContent = spin ? '暂停转圈' : '继续转圈'; pBtn.classList.toggle('on', h.pixel());
+    aBtn.classList.toggle('on', OPT.atlasActors); aBtn.textContent = OPT.atlasActors ? '路线A图集：开' : '旧版逐格：开';
   };
   const tick = () => { const s = h.stats(); info.textContent = `电脑：WASD 走 · J 斩（按住藏锋）· K 冲 · L 镖 · 空格 跳\n每帧绘制 ${s.calls} 次 · ${Math.round(s.tris / 1000)}k 三角面`; };
   window.setInterval(tick, 1000); tick(); refresh();

@@ -96,7 +96,7 @@ function far(c: Ctx, f: { layout: Layout; p: Place }) {
   const r = f.p.rnd, w = c.w;
   // carve the water (one sheet round the ship)
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (const [k, v] of w.cells) { if (v.c !== WATER_MARK) continue; const y = (Math.floor(k / 1024) % 1024) - 512; if (y !== -1) continue; const X = Math.floor(k / (1024 * 1024)) - 512, Z = (k % 1024) - 512; w.set(X, -1, Z, null); w.set(X, -14, Z, WL.bed, 1); x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z); }
+  for (const [k, v] of w.cells) { if (v.c !== WATER_MARK) continue; const y = (Math.floor(k / 1024) % 1024) - 512; if (y !== -1) continue; const X = Math.floor(k / (1024 * 1024)) - 512, Z = (k % 1024) - 512; w.set(X, -1, Z, null); w.set(X, -14, Z, WL.bed); x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z); }
   if (x1 > x0) river(c, x0 * CELL, z0 * CELL, (x1 + 1) * CELL, (z1 + 1) * CELL, -0.5);
   // the chained fleet all round, lower than the tower ship (their decks well below ours), many burning: the river on fire
   const ships: Array<[number, number, number]> = [];

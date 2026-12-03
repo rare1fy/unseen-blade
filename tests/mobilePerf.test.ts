@@ -10,6 +10,8 @@ import { skillIcon3D, skillUpgradeIcon3D } from '../src/present/act/skillIcons';
 import { trimIconTemplates } from '../src/present/ui3d/models3d';
 import { itemModel, ITEM_KEYS } from '../src/present/act/itemModels';
 import { prepareActorFaceModel, buildSmoothCelRig, buildSmoothCelRigSteps } from '../src/present/look/actorFace';
+import { modelTemplate, pruneModelTemplates } from '../src/present/bestiary/modelTemplate';
+import type { ModelDef } from '../src/present/bestiary/models';
 import { audio } from '../src/audio/audio';
 
 function surface(meshes: THREE.Mesh[]) {
@@ -288,5 +290,173 @@ describe('mobile room rendering', () => {
       QUALITY.drops = oldDrops;
       resetQualityMonitor(0);
     }
+  });
+
+  it('Route A atlas-backed smooth-cel merges multi-color curved voxels with exact 6-direction texel mapping, identical bones, and zero texture clone leaks', () => {
+    // Asymmetric multi-colored block with distinct color per voxel so any flipped/swapped UV axis on any of the 6 faces is caught immediately.
+    const makeAsymmetric = () => {
+      const a = new VoxChar(0.035);
+      a.bone('head', 'root', 0, 5, 0).bone('armR', 'root', 3, 3, 0);
+      for (let x = -1; x <= 1; x++) {
+        for (let y = 0; y <= 3; y++) {
+          for (let z = -1; z <= 2; z++) {
+            const r = 40 + (x + 1) * 70;
+            const g = 30 + y * 55;
+            const b = 50 + (z + 1) * 50;
+            a.set(x, y, z, (r << 16) | (g << 8) | b);
+          }
+        }
+      }
+      a.part('head').box(-1, 5, -1, 1, 7, 1, 0xe8c6a8);
+      a.part('armR').box(2, 1, -1, 3, 3, 1, 0x604030);
+      return a;
+    };
+
+    const saved = OPT.atlasActors;
+    try {
+      OPT.atlasActors = false;
+      const legacy = buildSmoothCelRig(makeAsymmetric(), null);
+      OPT.atlasActors = true;
+      const atlas = buildSmoothCelRig(makeAsymmetric(), null);
+
+      const legacySurf = surface(legacy.meshes);
+      const atlasSurf = surface(atlas.meshes);
+      expect(atlasSurf.area).toBeCloseTo(legacySurf.area, 5);
+      expect(atlasSurf.triangles).toBeLessThan(legacySurf.triangles * 0.35);
+      expect(atlas.meshes.length).toBe(legacy.meshes.length);
+
+      // Identical bone names, parent hierarchy, and rest pivots (zero animation impact)
+      expect(Object.keys(atlas.bones).sort()).toEqual(Object.keys(legacy.bones).sort());
+      for (const name of Object.keys(legacy.bones)) {
+        const lb = legacy.bones[name], ab = atlas.bones[name];
+        expect(ab.parent?.name ?? null).toBe(lb.parent?.name ?? null);
+        expect(ab.rest!.p.distanceTo(lb.rest!.p)).toBeLessThan(1e-6);
+      }
+
+      // Verify exact color texel mapping & front-facing CCW winding on ALL 6 face directions of the root block
+      const vc = makeAsymmetric();
+      const rootMesh = atlas.meshes.find(m => m.name === 'root')!;
+      const mat = rootMesh.material as THREE.ShaderMaterial;
+      const colorTex = mat.uniforms.uColorAtlas.value as THREE.DataTexture;
+      const normTex = mat.uniforms.uNormAoAtlas.value as THREE.DataTexture;
+      const colData = colorTex.image.data as unknown as Uint8Array;
+      const cw = colorTex.image.width as number;
+      const normData = normTex.image.data as unknown as Uint8Array;
+      const nw = normTex.image.width as number, nh = normTex.image.height as number;
+
+      // Verify clone() shares DataTexture instances (zero GPU VRAM duplication) while keeping uEmissive independent
+      const cloned = mat.clone();
+      expect(cloned.uniforms.uColorAtlas.value).toBe(colorTex);
+      expect(cloned.uniforms.uNormAoAtlas.value).toBe(normTex);
+      expect(cloned.uniforms.uEmissive.value).not.toBe(mat.uniforms.uEmissive.value);
+      expect(cloned.customProgramCacheKey()).toBe('actorCelAtlas');
+      cloned.dispose();
+
+      const pos = rootMesh.geometry.attributes.position as THREE.BufferAttribute;
+      const nrm = rootMesh.geometry.attributes.normal as THREE.BufferAttribute;
+      const uvp = rootMesh.geometry.attributes.aUvPair as THREE.BufferAttribute;
+      const cr = rootMesh.geometry.attributes.aColorRect as THREE.BufferAttribute;
+      const s = vc.s;
+      const dirsSeen = new Set<string>();
+      const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
+      const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), cross = new THREE.Vector3();
+
+      for (let q = 0; q < pos.count; q += 4) {
+        v0.fromBufferAttribute(pos, q);
+        v1.fromBufferAttribute(pos, q + 1);
+        v2.fromBufferAttribute(pos, q + 2);
+        v3.fromBufferAttribute(pos, q + 3);
+        const nx = nrm.getX(q), ny = nrm.getY(q), nz = nrm.getZ(q);
+        dirsSeen.add(`${nx},${ny},${nz}`);
+
+        // Winding must match face normal
+        e1.subVectors(v1, v0);
+        e2.subVectors(v3, v0);
+        cross.crossVectors(e1, e2).normalize();
+        expect(cross.x * nx + cross.y * ny + cross.z * nz).toBeGreaterThan(0.999);
+
+        const cx0 = cr.getX(q), cy0 = cr.getY(q), rw = cr.getZ(q), rh = cr.getW(q);
+        const nu0 = uvp.getZ(q), nv0 = uvp.getW(q);
+        const nu1 = uvp.getZ(q + 2), nv1 = uvp.getW(q + 2);
+        for (let iy = 0; iy < rh; iy++) {
+          for (let ix = 0; ix < rw; ix++) {
+            // Compute 3D voxel cell center just behind this exposed face
+            const fu = (ix + 0.5) / rw, fv = (iy + 0.5) / rh;
+            const px = v0.x + e1.x * fu + e2.x * fv - nx * s * 0.5;
+            const py = v0.y + e1.y * fu + e2.y * fv - ny * s * 0.5;
+            const pz = v0.z + e1.z * fu + e2.z * fv - nz * s * 0.5;
+            const vx = Math.floor(px / s + 1e-4);
+            const vy = Math.floor(py / s + 1e-4);
+            const vz = Math.floor(pz / s + 1e-4);
+            const cell = vc.get(vx, vy, vz);
+            expect(cell, `missing cell (${vx},${vy},${vz}) on dir (${nx},${ny},${nz})`).toBeTruthy();
+
+            const p = ((cy0 + iy) * cw + (cx0 + ix)) * 4;
+            expect(colData[p]).toBe((cell!.c >> 16) & 255);
+            expect(colData[p + 1]).toBe((cell!.c >> 8) & 255);
+            expect(colData[p + 2]).toBe(cell!.c & 255);
+          }
+        }
+        // Check normAoAtlas corner sample stays strictly inside valid bounds & unit-length normal
+        const tx = Math.round(nu0 * nw - 0.5), ty = Math.round(nv0 * nh - 0.5);
+        const tx1 = Math.round(nu1 * nw - 0.5), ty1 = Math.round(nv1 * nh - 0.5);
+        expect(tx1 - tx).toBe(rw);
+        expect(ty1 - ty).toBe(rh);
+        const np = (ty * nw + tx) * 4;
+        const snx = normData[np] / 127 - 1, sny = normData[np + 1] / 127 - 1, snz = normData[np + 2] / 127 - 1;
+        expect(Math.hypot(snx, sny, snz)).toBeGreaterThan(0.95);
+        expect(normData[np + 3] / 255).toBeGreaterThanOrEqual(0.6);
+      }
+      expect(dirsSeen.size).toBe(6);
+
+      // Clean up test rigs
+      for (const m of legacy.meshes) m.geometry.dispose();
+      for (const m of atlas.meshes) m.geometry.dispose();
+      atlas.material?.dispose();
+      for (const t of atlas.textures ?? []) t.dispose();
+    } finally {
+      OPT.atlasActors = saved;
+    }
+  });
+
+  it('disposes Route A atlas textures on pruneModelTemplates and greedy-merges VoxWorld glow surfaces', () => {
+    const saved = OPT.atlasActors;
+    try {
+      OPT.atlasActors = true;
+      const def: ModelDef = {
+        id: 'test_atlas_disposal',
+        name: 'test',
+        group: '普通',
+        role: '',
+        line: '',
+        kind: 'biped',
+        attack: 'swing',
+        build: () => {
+          const a = new VoxChar(0.035);
+          a.bone('head', 'root', 0, 5, 0);
+          a.box(-2, 0, -1, 2, 4, 1, 0x3b4858).part('head').box(-1, 5, -1, 1, 7, 1, 0xe8c6a8);
+          return a;
+        },
+      };
+      const rig = modelTemplate(def) as { textures?: THREE.Texture[] };
+      expect(rig.textures?.length).toBe(2);
+      let disposed = 0;
+      for (const t of rig.textures!) {
+        const orig = t.dispose.bind(t);
+        t.dispose = () => { disposed++; orig(); };
+      }
+      pruneModelTemplates([], new Set());
+      expect(disposed).toBe(2);
+    } finally {
+      OPT.atlasActors = saved;
+    }
+
+    // 10×10 flat glowing voxel sheet must greedy-merge to 1 quad per face (12 tris total) instead of 200+ unmerged quads
+    const w = new VoxWorld(0.07);
+    w.box(0, 0, 0, 9, 0, 9, 0x40e0ff, 1);
+    const meshes = w.build({ ground: false, cullNorth: false });
+    const st = surface(meshes);
+    expect(st.triangles).toBe(12);
+    for (const m of meshes) m.geometry.dispose();
   });
 });

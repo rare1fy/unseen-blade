@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { finishBuild } from '../engine/buildSteps';
+import { OPT } from '../engine/perfOpts';
 import { glowMat, type VoxChar } from './voxkit';
 import { OCC_ORDER } from './occlude';
 import type { Bone } from '../actors/rig';
@@ -1068,7 +1069,8 @@ export function createActorCelMaterial(): THREE.ShaderMaterial {
         vec3 transformed = position;
         #include <skinning_vertex>
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
-        vWorldN = normalize(mat3(modelMatrix) * objectNormal);
+        vec3 wn = mat3(modelMatrix) * objectNormal;
+        vWorldN = dot(wn, wn) > 1e-6 ? normalize(wn) : vec3(0.0, 1.0, 0.0);
         vViewDir = normalize(cameraPosition - wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
@@ -1084,7 +1086,7 @@ export function createActorCelMaterial(): THREE.ShaderMaterial {
       varying float vSkin;
       varying float vAo;
       void main() {
-        vec3 N = normalize(vWorldN);
+        vec3 N = dot(vWorldN, vWorldN) > 1e-6 ? normalize(vWorldN) : vec3(0.0, 1.0, 0.0);
         vec3 V = normalize(vViewDir);
         vec3 L = normalize(uLightDir);
         float ndl = dot(N, L);
@@ -1097,7 +1099,7 @@ export function createActorCelMaterial(): THREE.ShaderMaterial {
         vec3 hueShift = mix(vec3(1.0), mix(uSceneShadow, skinShadow, vSkin), shadowK * 0.52);
         float aoFactor = mix(vAo, mix(1.0, vAo, 0.25), vSkin);
         float skyBounce = (N.y * 0.5 + 0.5) * 0.07;
-        float fres = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+        float fres = pow(max(1.0 - max(dot(N, V), 0.0), 1e-4), 2.6);
         float rimMask = smoothstep(0.40, 0.74, fres) * smoothstep(-0.2, 0.55, ndl + 0.35);
         vec3 rimCol = mix(vec3(0.84, 0.90, 0.98), vec3(0.98, 0.92, 0.85), vSkin);
         vec3 base = vColor * hueShift * (lit * aoFactor + skyBounce);
@@ -1119,6 +1121,243 @@ export function createActorCelMaterial(): THREE.ShaderMaterial {
 function baseActorCelMat(): THREE.ShaderMaterial {
   if (!sharedActorCelMat) sharedActorCelMat = createActorCelMaterial();
   return sharedActorCelMat;
+}
+
+const ACTOR_CEL_ATLAS_VS = /* glsl */ `
+  #include <common>
+  #include <skinning_pars_vertex>
+  attribute vec4 aUvPair;
+  attribute vec4 aColorRect;
+  varying vec4 vUvPair;
+  varying vec4 vColorRect;
+  varying vec3 vBoneX;
+  varying vec3 vBoneY;
+  varying vec3 vBoneZ;
+  varying vec3 vViewDir;
+  void main() {
+    vUvPair = aUvPair;
+    vColorRect = aColorRect;
+    vec3 objectNormal = normal;
+    #include <skinbase_vertex>
+    #include <skinnormal_vertex>
+    vec3 transformed = position;
+    #include <skinning_vertex>
+    vec4 wp = modelMatrix * vec4(transformed, 1.0);
+    mat3 worldBasis = mat3(modelMatrix);
+    #ifdef USE_SKINNING
+      vBoneX = worldBasis * (skinMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
+      vBoneY = worldBasis * (skinMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+      vBoneZ = worldBasis * (skinMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
+    #else
+      vBoneX = worldBasis[0];
+      vBoneY = worldBasis[1];
+      vBoneZ = worldBasis[2];
+    #endif
+    vViewDir = normalize(cameraPosition - wp.xyz);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const ACTOR_CEL_ATLAS_FS = /* glsl */ `
+  uniform sampler2D uColorAtlas;
+  uniform sampler2D uNormAoAtlas;
+  uniform vec2 uColorInvSize;
+  uniform vec3 uLightDir;
+  uniform vec3 uSceneTint;
+  uniform vec3 uSceneShadow;
+  uniform vec3 uEmissive;
+  varying vec4 vUvPair;
+  varying vec4 vColorRect;
+  varying vec3 vBoneX;
+  varying vec3 vBoneY;
+  varying vec3 vBoneZ;
+  varying vec3 vViewDir;
+  vec3 srgbToLinear(vec3 c) {
+    vec3 lo = c / 12.92;
+    vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
+    return mix(lo, hi, step(vec3(0.04045), c));
+  }
+  void main() {
+    vec2 cell = clamp(floor(vUvPair.xy), vec2(0.0), vColorRect.zw - 1.0);
+    vec2 colUv = (vColorRect.xy + cell + 0.5) * uColorInvSize;
+    vec4 colSample = texture2D(uColorAtlas, colUv);
+    vec3 vColor = srgbToLinear(colSample.rgb);
+    float vSkin = colSample.a;
+
+    vec4 naSample = texture2D(uNormAoAtlas, vUvPair.zw);
+    vec3 nObj = naSample.rgb * (255.0 / 127.0) - 1.0;
+    float vAo = naSample.a;
+
+    vec3 nWorld = vBoneX * nObj.x + vBoneY * nObj.y + vBoneZ * nObj.z;
+    vec3 N = dot(nWorld, nWorld) > 1e-6 ? normalize(nWorld) : vec3(0.0, 1.0, 0.0);
+    vec3 V = normalize(vViewDir);
+    vec3 L = normalize(uLightDir);
+    float ndl = dot(N, L);
+    float wrap = ndl * 0.5 + 0.5;
+    float band1 = smoothstep(0.36, 0.52, wrap);
+    float band2 = smoothstep(0.68, 0.84, wrap);
+    float lit = mix(0.54, 0.90, band1) + 0.12 * band2;
+    float shadowK = 1.0 - band1;
+    vec3 skinShadow = vec3(0.90, 0.69, 0.67);
+    vec3 hueShift = mix(vec3(1.0), mix(uSceneShadow, skinShadow, vSkin), shadowK * 0.52);
+    float aoFactor = mix(vAo, mix(1.0, vAo, 0.25), vSkin);
+    float skyBounce = (N.y * 0.5 + 0.5) * 0.07;
+    float fres = pow(max(1.0 - max(dot(N, V), 0.0), 1e-4), 2.6);
+    float rimMask = smoothstep(0.40, 0.74, fres) * smoothstep(-0.2, 0.55, ndl + 0.35);
+    vec3 rimCol = mix(vec3(0.84, 0.90, 0.98), vec3(0.98, 0.92, 0.85), vSkin);
+    vec3 base = vColor * hueShift * (lit * aoFactor + skyBounce);
+    base += vColor * (0.04 * vSkin);
+    base += rimCol * (rimMask * (0.16 + 0.06 * (1.0 - vSkin)));
+    base *= uSceneTint;
+    base += uEmissive;
+    gl_FragColor = vec4(base, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+/**
+ * Atlas-backed smooth-cel material (Route A): samples pixel-crisp voxel albedo+skin from a NearestFilter RGBA8 atlas
+ * and bilinear-interpolated per-corner smooth normals + AO from a LinearFilter RGBA8 atlas.
+ * Overrides clone() so per-actor cloning (Actor.finish / fade.ts) shares the template atlases with zero GPU texture duplication.
+ */
+export function createActorCelAtlasMaterial(
+  colorAtlas: THREE.DataTexture,
+  normAoAtlas: THREE.DataTexture,
+  colorInvSize: THREE.Vector2 = new THREE.Vector2(1 / colorAtlas.image.width, 1 / colorAtlas.image.height),
+): THREE.ShaderMaterial {
+  const uEmissive = { value: new THREE.Color(0, 0, 0) };
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColorAtlas: { value: colorAtlas },
+      uNormAoAtlas: { value: normAoAtlas },
+      uColorInvSize: { value: colorInvSize },
+      uLightDir: ACTOR_CEL_LIGHT,
+      uSceneTint: ACTOR_CEL_TINT,
+      uSceneShadow: ACTOR_CEL_SHADOW,
+      uEmissive,
+    },
+    vertexShader: ACTOR_CEL_ATLAS_VS,
+    fragmentShader: ACTOR_CEL_ATLAS_FS,
+  });
+  mat.userData.uEmissive = uEmissive;
+  mat.customProgramCacheKey = () => 'actorCelAtlas';
+  mat.clone = function () {
+    const c = createActorCelAtlasMaterial(colorAtlas, normAoAtlas, colorInvSize);
+    c.transparent = this.transparent;
+    c.opacity = this.opacity;
+    c.depthWrite = this.depthWrite;
+    c.depthTest = this.depthTest;
+    c.side = this.side;
+    c.visible = this.visible;
+    (c.uniforms.uEmissive.value as THREE.Color).copy(this.uniforms.uEmissive.value as THREE.Color);
+    return c;
+  };
+  return mat;
+}
+
+class BytePool {
+  buf: Uint8Array;
+  len = 0;
+  constructor(initial = 16384) { this.buf = new Uint8Array(initial); }
+  alloc(bytes: number): number {
+    const off = this.len;
+    const need = off + bytes;
+    if (need > this.buf.length) {
+      let cap = this.buf.length;
+      while (cap < need) cap <<= 1;
+      const next = new Uint8Array(cap);
+      next.set(this.buf.subarray(0, off));
+      this.buf = next;
+    }
+    this.len = need;
+    return off;
+  }
+}
+
+function nextPow2(n: number): number {
+  let p = 1;
+  while (p < n) p <<= 1;
+  return p;
+}
+
+function packRectsPOT(widths: Int32Array, heights: Int32Array, count: number) {
+  let totalArea = 0, maxW = 1;
+  const order = new Int32Array(count);
+  for (let i = 0; i < count; i++) {
+    order[i] = i;
+    totalArea += widths[i] * heights[i];
+    if (widths[i] > maxW) maxW = widths[i];
+  }
+  order.sort((a, b) => (heights[b] - heights[a]) || (widths[b] - widths[a]));
+
+  const minW = Math.max(16, nextPow2(maxW));
+  const idealW = Math.max(minW, nextPow2(Math.ceil(Math.sqrt(totalArea * 1.08))));
+  const candidates: number[] = [];
+  if ((idealW >> 1) >= minW) candidates.push(idealW >> 1);
+  candidates.push(idealW);
+  if ((idealW << 1) <= 2048) candidates.push(idealW << 1);
+
+  const tryPack = (W: number) => {
+    const px = new Int32Array(count);
+    const py = new Int32Array(count);
+    const shelfY: number[] = [];
+    const shelfX: number[] = [];
+    const avail: number[] = [];
+    let totalH = 0;
+    for (let oi = 0; oi < count; oi++) {
+      const idx = order[oi];
+      const rw = widths[idx], rh = heights[idx];
+      let placed = false;
+      const scanLo = Math.max(0, avail.length - 32);
+      for (let ai = avail.length - 1; ai >= scanLo; ai--) {
+        const s = avail[ai];
+        if (W - shelfX[s] >= rw) {
+          px[idx] = shelfX[s];
+          py[idx] = shelfY[s];
+          shelfX[s] += rw;
+          if (shelfX[s] >= W) avail.splice(ai, 1);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        const s = shelfY.length;
+        shelfY.push(totalH);
+        shelfX.push(rw);
+        px[idx] = 0;
+        py[idx] = totalH;
+        totalH += rh;
+        if (rw < W) avail.push(s);
+      }
+    }
+    const H = Math.max(16, nextPow2(totalH));
+    return { width: W, height: H, x: px, y: py };
+  };
+
+  let best = tryPack(candidates[0]);
+  for (let i = 1; i < candidates.length; i++) {
+    const cur = tryPack(candidates[i]);
+    const bestArea = best.width * best.height;
+    const curArea = cur.width * cur.height;
+    if (curArea < bestArea || (curArea === bestArea && Math.max(cur.width, cur.height) < Math.max(best.width, best.height))) {
+      best = cur;
+    }
+  }
+  return best;
+}
+
+function makeAtlasTexture(data: Uint8Array, width: number, height: number, linear: boolean): THREE.DataTexture {
+  const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = linear ? THREE.LinearFilter : THREE.NearestFilter;
+  tex.magFilter = linear ? THREE.LinearFilter : THREE.NearestFilter;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = false;
+  tex.flipY = false;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 const DIRS: Array<[number, number, number]> = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -1201,11 +1440,29 @@ export function* buildSmoothCelRigSteps(
 
   const tmpCol = new THREE.Color();
   const meshes: THREE.Mesh[] = [];
-  const matSolid = baseActorCelMat();
+  const useAtlas = OPT.atlasActors;
+  const matSolidLegacy = useAtlas ? null : baseActorCelMat();
   const matGlow = glowMat(o.glow ?? 1.35);
   let headNormCopy: Float32Array | null = null;
   let headMarkCopy: Int32Array | null = null;
   let headTag = 0;
+
+  interface AtlasRect {
+    w: number;
+    h: number;
+    v0x: number; v0y: number; v0z: number;
+    ux: number; uy: number; uz: number;
+    vx: number; vy: number; vz: number;
+    nx: number; ny: number; nz: number;
+    colOff: number;
+    normOff: number;
+  }
+  const partAtlasEntries: Array<{ part: string; bp: THREE.Vector3; rectIndices: number[] }> = [];
+  const allRects: AtlasRect[] = [];
+  const colPool = useAtlas ? new BytePool(32768) : null;
+  const normPool = useAtlas ? new BytePool(65536) : null;
+  let aoSumScratch = new Float32Array(256);
+  let aoCntScratch = new Uint8Array(256);
 
   let stepBudget = 0;
   for (const [part, list] of byPart) {
@@ -1277,13 +1534,228 @@ export function* buildSmoothCelRigSteps(
       headTag = tag;
     }
 
-    // Lossless coplanar flat-quad merge: merges interior faces where all 4 corners share exact face normal & uniform AO
-    // (preserves 100.0% of curved smooth-normal silhouette shading & per-corner AO while collapsing flat armor/cloth/hat expanses!)
     const qCount = quads.length;
     const visited = new Uint8Array(qCount);
+    const qStrideD = gridVol;
+
+    if (useAtlas) {
+      // Route A: canonical 2D greedy merge of ALL coplanar exposed non-glow cells per (part, dir, slice),
+      // baking per-cell albedo+skin and per-corner smoothN+AO into compact per-template RGBA8 atlases.
+      // Moving-joint inter-bone seam faces are intentionally preserved so animation tuning never exposes holes.
+      const solidMap = new Map<number, number>();
+      const solidSlices = new Map<number, number[]>();
+      const glowMap = new Map<number, number>();
+      const glowSlices = new Map<number, number[]>();
+      for (let qi = 0; qi < qCount; qi++) {
+        const q = quads[qi];
+        const ci = (q.cx - ox) * sX + (q.cy - oy) * nz + (q.cz - oz);
+        const [dx, dy, dz] = q.n;
+        const slCoord = q.cx * dx + q.cy * dy + q.cz * dz;
+        const sk = q.d * 4096 + (slCoord + 2048);
+        if (q.glow) {
+          glowMap.set(q.d * qStrideD + ci, qi);
+          let arr = glowSlices.get(sk);
+          if (!arr) { arr = []; glowSlices.set(sk, arr); }
+          arr.push(qi);
+        } else {
+          solidMap.set(q.d * qStrideD + ci, qi);
+          let arr = solidSlices.get(sk);
+          if (!arr) { arr = []; solidSlices.set(sk, arr); }
+          arr.push(qi);
+        }
+      }
+
+      const rectIndices: number[] = [];
+      for (const sliceQis of solidSlices.values()) {
+        const d0 = quads[sliceQis[0]].d;
+        const [ux, uy, uz] = FACE_STEP_U[d0];
+        const [vxS, vyS, vzS] = FACE_STEP_V[d0];
+        const dBase = d0 * qStrideD;
+        if (sliceQis.length > 1) {
+          sliceQis.sort((a, b) => {
+            const qa = quads[a], qb = quads[b];
+            const va = qa.cx * vxS + qa.cy * vyS + qa.cz * vzS;
+            const vb = qb.cx * vxS + qb.cy * vyS + qb.cz * vzS;
+            if (va !== vb) return va - vb;
+            return (qa.cx * ux + qa.cy * uy + qa.cz * uz) - (qb.cx * ux + qb.cy * uy + qb.cz * uz);
+          });
+        }
+        for (let si = 0; si < sliceQis.length; si++) {
+          const qi = sliceQis[si];
+          if (visited[qi]) continue;
+          const q = quads[qi];
+          let w = 1, h = 1;
+          while (true) {
+            const nci = (q.cx + ux * w - ox) * sX + (q.cy + uy * w - oy) * nz + (q.cz + uz * w - oz);
+            const nqi = solidMap.get(dBase + nci);
+            if (nqi === undefined || visited[nqi]) break;
+            w++;
+          }
+          growAtlasH: while (true) {
+            for (let ix = 0; ix < w; ix++) {
+              const nci = (q.cx + ux * ix + vxS * h - ox) * sX + (q.cy + uy * ix + vyS * h - oy) * nz + (q.cz + uz * ix + vzS * h - oz);
+              const nqi = solidMap.get(dBase + nci);
+              if (nqi === undefined || visited[nqi]) break growAtlasH;
+            }
+            h++;
+          }
+
+          const nw = w + 1, nh = h + 1, nCount = nw * nh;
+          if (aoSumScratch.length < nCount) {
+            let cap = aoSumScratch.length;
+            while (cap < nCount) cap <<= 1;
+            aoSumScratch = new Float32Array(cap);
+            aoCntScratch = new Uint8Array(cap);
+          }
+          aoSumScratch.fill(0, 0, nCount);
+          aoCntScratch.fill(0, 0, nCount);
+
+          const colOff = colPool!.alloc(w * h * 4);
+          const colBuf = colPool!.buf;
+          for (let iy = 0; iy < h; iy++) {
+            for (let ix = 0; ix < w; ix++) {
+              const nci = (q.cx + ux * ix + vxS * iy - ox) * sX + (q.cy + uy * ix + vyS * iy - oy) * nz + (q.cz + uz * ix + vzS * iy - oz);
+              const nqi = solidMap.get(dBase + nci)!;
+              visited[nqi] = 1;
+              const cq = quads[nqi];
+              const p = colOff + (iy * w + ix) * 4;
+              colBuf[p] = (cq.cHex >> 16) & 255;
+              colBuf[p + 1] = (cq.cHex >> 8) & 255;
+              colBuf[p + 2] = cq.cHex & 255;
+              colBuf[p + 3] = cq.skin > 0.5 ? 255 : 0;
+
+              const k0 = iy * nw + ix;
+              const k1 = k0 + 1;
+              const k2 = k0 + nw + 1;
+              const k3 = k0 + nw;
+              aoSumScratch[k0] += cq.aos[0]; aoCntScratch[k0]++;
+              aoSumScratch[k1] += cq.aos[1]; aoCntScratch[k1]++;
+              aoSumScratch[k2] += cq.aos[2]; aoCntScratch[k2]++;
+              aoSumScratch[k3] += cq.aos[3]; aoCntScratch[k3]++;
+            }
+          }
+
+          const normOff = normPool!.alloc(nCount * 4);
+          const normBytes = normPool!.buf;
+          const v0x = q.verts[0][0], v0y = q.verts[0][1], v0z = q.verts[0][2];
+          for (let iy = 0; iy <= h; iy++) {
+            for (let ix = 0; ix <= w; ix++) {
+              const vx = v0x + ux * ix + vxS * iy;
+              const vy = v0y + uy * ix + vyS * iy;
+              const vz = v0z + uz * ix + vzS * iy;
+              const vi3 = ((vx - ox) * sX + (vy - oy) * nz + (vz - oz)) * 3;
+              const k = iy * nw + ix;
+              const p = normOff + k * 4;
+              let snx = normBuf[vi3], sny = normBuf[vi3 + 1], snz = normBuf[vi3 + 2];
+              if (snx * snx + sny * sny + snz * snz < 1e-6) {
+                snx = q.n[0]; sny = q.n[1]; snz = q.n[2];
+              }
+              let r = Math.round(snx * 127 + 127);
+              let g = Math.round(sny * 127 + 127);
+              let b = Math.round(snz * 127 + 127);
+              if (r < 0) r = 0; else if (r > 254) r = 254;
+              if (g < 0) g = 0; else if (g > 254) g = 254;
+              if (b < 0) b = 0; else if (b > 254) b = 254;
+              const ao = aoCntScratch[k] > 0 ? aoSumScratch[k] / aoCntScratch[k] : 1.0;
+              let a = Math.round(ao * 255);
+              if (a < 0) a = 0; else if (a > 255) a = 255;
+              normBytes[p] = r;
+              normBytes[p + 1] = g;
+              normBytes[p + 2] = b;
+              normBytes[p + 3] = a;
+            }
+          }
+
+          const rIdx = allRects.length;
+          allRects.push({
+            w, h,
+            v0x, v0y, v0z,
+            ux, uy, uz,
+            vx: vxS, vy: vyS, vz: vzS,
+            nx: q.n[0], ny: q.n[1], nz: q.n[2],
+            colOff, normOff,
+          });
+          rectIndices.push(rIdx);
+        }
+      }
+      if (rectIndices.length) partAtlasEntries.push({ part, bp, rectIndices });
+
+      const GP: number[] = [], GN: number[] = [], GC: number[] = [], GI: number[] = [];
+      for (const sliceQis of glowSlices.values()) {
+        const d0 = quads[sliceQis[0]].d;
+        const [ux, uy, uz] = FACE_STEP_U[d0];
+        const [vxS, vyS, vzS] = FACE_STEP_V[d0];
+        const dBase = d0 * qStrideD;
+        if (sliceQis.length > 1) {
+          sliceQis.sort((a, b) => {
+            const qa = quads[a], qb = quads[b];
+            const va = qa.cx * vxS + qa.cy * vyS + qa.cz * vzS;
+            const vb = qb.cx * vxS + qb.cy * vyS + qb.cz * vzS;
+            if (va !== vb) return va - vb;
+            return (qa.cx * ux + qa.cy * uy + qa.cz * uz) - (qb.cx * ux + qb.cy * uy + qb.cz * uz);
+          });
+        }
+        for (let si = 0; si < sliceQis.length; si++) {
+          const qi = sliceQis[si];
+          if (visited[qi]) continue;
+          const q = quads[qi];
+          const cHex = q.cHex;
+          let w = 1, h = 1;
+          while (true) {
+            const nci = (q.cx + ux * w - ox) * sX + (q.cy + uy * w - oy) * nz + (q.cz + uz * w - oz);
+            const nqi = glowMap.get(dBase + nci);
+            if (nqi === undefined || visited[nqi] || quads[nqi].cHex !== cHex) break;
+            w++;
+          }
+          growGlowH: while (true) {
+            for (let ix = 0; ix < w; ix++) {
+              const nci = (q.cx + ux * ix + vxS * h - ox) * sX + (q.cy + uy * ix + vyS * h - oy) * nz + (q.cz + uz * ix + vzS * h - oz);
+              const nqi = glowMap.get(dBase + nci);
+              if (nqi === undefined || visited[nqi] || quads[nqi].cHex !== cHex) break growGlowH;
+            }
+            h++;
+          }
+          for (let iy = 0; iy < h; iy++) {
+            for (let ix = 0; ix < w; ix++) {
+              const nci = (q.cx + ux * ix + vxS * iy - ox) * sX + (q.cy + uy * ix + vyS * iy - oy) * nz + (q.cz + uz * ix + vzS * iy - oz);
+              visited[glowMap.get(dBase + nci)!] = 1;
+            }
+          }
+          const v0 = q.verts[0];
+          const mVerts: Array<[number, number, number]> = [
+            v0,
+            [v0[0] + ux * w, v0[1] + uy * w, v0[2] + uz * w],
+            [v0[0] + ux * w + vxS * h, v0[1] + uy * w + vyS * h, v0[2] + uz * w + vzS * h],
+            [v0[0] + vxS * h, v0[1] + vyS * h, v0[2] + vzS * h],
+          ];
+          const base = GP.length / 3;
+          for (let i = 0; i < 4; i++) {
+            GP.push((mVerts[i][0] - bp.x) * s, (mVerts[i][1] - bp.y) * s, (mVerts[i][2] - bp.z) * s);
+            GN.push(q.n[0], q.n[1], q.n[2]);
+            GC.push(q.col[0], q.col[1], q.col[2]);
+          }
+          GI.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+      if (GI.length) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(GP, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(GN, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(GC, 3));
+        geo.setIndex(GI);
+        geo.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geo, matGlow);
+        mesh.name = part + '_glow';
+        bones[part].add(mesh);
+        meshes.push(mesh);
+      }
+      yield;
+      continue;
+    }
+
+    // Legacy path (OPT.atlasActors === false): lossless coplanar flat-quad merge with per-vertex attributes.
     const flatMap = new Map<number, number>(); // cell+dir index -> quad index
     const isFlat = new Uint8Array(qCount);
-    const qStrideD = gridVol;
     for (let qi = 0; qi < qCount; qi++) {
       const q = quads[qi];
       if (q.glow) continue;
@@ -1381,7 +1853,9 @@ export function* buildSmoothCelRigSteps(
         const vi3 = q.vIdx[i] * 3;
         P.push((vx - bp.x) * s, (vy - bp.y) * s, (vz - bp.z) * s);
         N.push(q.n[0], q.n[1], q.n[2]);
-        SN.push(normBuf[vi3], normBuf[vi3 + 1], normBuf[vi3 + 2]);
+        const snx = normBuf[vi3], sny = normBuf[vi3 + 1], snz = normBuf[vi3 + 2];
+        if (snx * snx + sny * sny + snz * snz < 1e-6) SN.push(q.n[0], q.n[1], q.n[2]);
+        else SN.push(snx, sny, snz);
         C.push(q.col[0], q.col[1], q.col[2]);
         SK.push(q.skin);
         AO.push(q.aos[i]);
@@ -1399,7 +1873,7 @@ export function* buildSmoothCelRigSteps(
       geo.setAttribute('aAo', new THREE.Float32BufferAttribute(AO, 1));
       geo.setIndex(I);
       geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, matSolid);
+      const mesh = new THREE.Mesh(geo, matSolidLegacy!);
       mesh.castShadow = true;
       mesh.name = part;
       bones[part].add(mesh);
@@ -1418,6 +1892,112 @@ export function* buildSmoothCelRigSteps(
       meshes.push(mesh);
     }
     yield;
+  }
+
+  let textures: THREE.Texture[] | undefined;
+  let material: THREE.Material | undefined;
+  if (useAtlas && allRects.length > 0) {
+    yield;
+    const rc = allRects.length;
+    const cW = new Int32Array(rc), cH = new Int32Array(rc);
+    const nW = new Int32Array(rc), nH = new Int32Array(rc);
+    for (let i = 0; i < rc; i++) {
+      const r = allRects[i];
+      cW[i] = r.w; cH[i] = r.h;
+      nW[i] = r.w + 1; nH[i] = r.h + 1;
+    }
+    const cPack = packRectsPOT(cW, cH, rc);
+    const nPack = packRectsPOT(nW, nH, rc);
+    const colorData = new Uint8Array(cPack.width * cPack.height * 4);
+    const normData = new Uint8Array(nPack.width * nPack.height * 4);
+    const colSrc = colPool!.buf;
+    const normSrc = normPool!.buf;
+
+    for (let i = 0; i < rc; i++) {
+      const r = allRects[i];
+      const cx0 = cPack.x[i], cy0 = cPack.y[i];
+      const rowBytesC = r.w * 4;
+      for (let iy = 0; iy < r.h; iy++) {
+        const srcOff = r.colOff + iy * rowBytesC;
+        const dstOff = ((cy0 + iy) * cPack.width + cx0) * 4;
+        colorData.set(colSrc.subarray(srcOff, srcOff + rowBytesC), dstOff);
+      }
+      const nx0 = nPack.x[i], ny0 = nPack.y[i];
+      const rowBytesN = (r.w + 1) * 4;
+      for (let iy = 0; iy <= r.h; iy++) {
+        const srcOff = r.normOff + iy * rowBytesN;
+        const dstOff = ((ny0 + iy) * nPack.width + nx0) * 4;
+        normData.set(normSrc.subarray(srcOff, srcOff + rowBytesN), dstOff);
+      }
+    }
+
+    const colorAtlas = makeAtlasTexture(colorData, cPack.width, cPack.height, false);
+    const normAoAtlas = makeAtlasTexture(normData, nPack.width, nPack.height, true);
+    const matAtlas = createActorCelAtlasMaterial(colorAtlas, normAoAtlas);
+    textures = [colorAtlas, normAoAtlas];
+    material = matAtlas;
+
+    const invNW = 1 / nPack.width;
+    const invNH = 1 / nPack.height;
+    for (let pi = 0; pi < partAtlasEntries.length; pi++) {
+      const { part, bp, rectIndices } = partAtlasEntries[pi];
+      const numR = rectIndices.length;
+      const P = new Float32Array(numR * 12);
+      const N = new Float32Array(numR * 12);
+      const UVP = new Float32Array(numR * 16);
+      const CR = new Float32Array(numR * 16);
+      const I = numR * 4 > 65535 ? new Uint32Array(numR * 6) : new Uint16Array(numR * 6);
+      let p3 = 0, p4 = 0, pi6 = 0;
+      for (let j = 0; j < numR; j++) {
+        const ri = rectIndices[j];
+        const r = allRects[ri];
+        const cx0 = cPack.x[ri], cy0 = cPack.y[ri];
+        const nx0 = nPack.x[ri], ny0 = nPack.y[ri];
+        const u0 = (nx0 + 0.5) * invNW, u1 = (nx0 + r.w + 0.5) * invNW;
+        const v0 = (ny0 + 0.5) * invNH, v1 = (ny0 + r.h + 0.5) * invNH;
+
+        const x0 = (r.v0x - bp.x) * s, y0 = (r.v0y - bp.y) * s, z0 = (r.v0z - bp.z) * s;
+        const dux = r.ux * r.w * s, duy = r.uy * r.w * s, duz = r.uz * r.w * s;
+        const dvx = r.vx * r.h * s, dvy = r.vy * r.h * s, dvz = r.vz * r.h * s;
+
+        P[p3] = x0;                 P[p3 + 1] = y0;                 P[p3 + 2] = z0;
+        P[p3 + 3] = x0 + dux;       P[p3 + 4] = y0 + duy;       P[p3 + 5] = z0 + duz;
+        P[p3 + 6] = x0 + dux + dvx; P[p3 + 7] = y0 + duy + dvy; P[p3 + 8] = z0 + duz + dvz;
+        P[p3 + 9] = x0 + dvx;       P[p3 + 10] = y0 + dvy;      P[p3 + 11] = z0 + dvz;
+
+        N[p3] = r.nx;     N[p3 + 1] = r.ny;  N[p3 + 2] = r.nz;
+        N[p3 + 3] = r.nx; N[p3 + 4] = r.ny;  N[p3 + 5] = r.nz;
+        N[p3 + 6] = r.nx; N[p3 + 7] = r.ny;  N[p3 + 8] = r.nz;
+        N[p3 + 9] = r.nx; N[p3 + 10] = r.ny; N[p3 + 11] = r.nz;
+
+        UVP[p4] = 0;       UVP[p4 + 1] = 0;   UVP[p4 + 2] = u0;  UVP[p4 + 3] = v0;
+        UVP[p4 + 4] = r.w; UVP[p4 + 5] = 0;   UVP[p4 + 6] = u1;  UVP[p4 + 7] = v0;
+        UVP[p4 + 8] = r.w; UVP[p4 + 9] = r.h; UVP[p4 + 10] = u1; UVP[p4 + 11] = v1;
+        UVP[p4 + 12] = 0;  UVP[p4 + 13] = r.h; UVP[p4 + 14] = u0; UVP[p4 + 15] = v1;
+
+        for (let k = 0; k < 16; k += 4) {
+          CR[p4 + k] = cx0; CR[p4 + k + 1] = cy0; CR[p4 + k + 2] = r.w; CR[p4 + k + 3] = r.h;
+        }
+
+        const base = j * 4;
+        I[pi6] = base; I[pi6 + 1] = base + 1; I[pi6 + 2] = base + 2;
+        I[pi6 + 3] = base; I[pi6 + 4] = base + 2; I[pi6 + 5] = base + 3;
+        p3 += 12; p4 += 16; pi6 += 6;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+      geo.setAttribute('aUvPair', new THREE.BufferAttribute(UVP, 4));
+      geo.setAttribute('aColorRect', new THREE.BufferAttribute(CR, 4));
+      geo.setIndex(new THREE.BufferAttribute(I, 1));
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, matAtlas);
+      mesh.castShadow = true;
+      mesh.name = part;
+      bones[part].add(mesh);
+      meshes.push(mesh);
+    }
   }
 
   for (const b of Object.values(bones)) b.rest = { p: b.position.clone(), r: b.rotation.clone(), s: b.scale.clone() };
@@ -1490,10 +2070,11 @@ export function* buildSmoothCelRigSteps(
             varying vec3 vWorldN;
             void main() {
               vUv = uv;
-              vec3 nLocal = normalize(aSmoothN);
+              vec3 nLocal = dot(aSmoothN, aSmoothN) > 1e-6 ? normalize(aSmoothN) : vec3(0.0, 0.0, 1.0);
               vec3 pos = position + nLocal * 0.0024;
               vec4 wp = modelMatrix * vec4(pos, 1.0);
-              vWorldN = normalize(mat3(modelMatrix) * nLocal);
+              vec3 wn = mat3(modelMatrix) * nLocal;
+              vWorldN = dot(wn, wn) > 1e-6 ? normalize(wn) : vec3(0.0, 0.0, 1.0);
               gl_Position = projectionMatrix * viewMatrix * wp;
             }
           `,
@@ -1506,7 +2087,7 @@ export function* buildSmoothCelRigSteps(
             void main() {
               vec4 texel = texture2D(uMap, vUv);
               if (texel.a < 0.04) discard;
-              vec3 N = normalize(vWorldN);
+              vec3 N = dot(vWorldN, vWorldN) > 1e-6 ? normalize(vWorldN) : vec3(0.0, 0.0, 1.0);
               vec3 L = normalize(uLightDir);
               float wrap = dot(N, L) * 0.5 + 0.5;
               float band1 = smoothstep(0.36, 0.52, wrap);
@@ -1574,5 +2155,5 @@ export function* buildSmoothCelRigSteps(
     }
   }
 
-  return { bones, meshes, root: bones.root, faceFactory, faceGeo };
+  return { bones, meshes, root: bones.root, faceFactory, faceGeo, textures, material };
 }

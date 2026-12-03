@@ -133,7 +133,7 @@ function carveWater(c: Ctx) {
   for (const [k, v] of w.cells) { if (v.c !== WATER_MARK) continue; const y = (Math.floor(k / 1024) % 1024) - 512; if (y !== -1) continue; marks.add(ck(Math.floor(k / (1024 * 1024)) - 512, (k % 1024) - 512)); }
   // one big sheet: the bounds of all the marks (the water plane lies under the deck where they overlap; the deck covers it)
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (const k of marks) { const X = Math.floor(k / 8192) - 4096, Z = (k % 8192) - 4096; x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z); w.set(X, -1, Z, null); w.set(X, -3, Z, WL.bed, 1); }
+  for (const k of marks) { const X = Math.floor(k / 8192) - 4096, Z = (k % 8192) - 4096; x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z); w.set(X, -1, Z, null); w.set(X, -3, Z, WL.bed); }
   if (marks.size) river(c, x0 * CELL, z0 * CELL, (x1 + 1) * CELL, (z1 + 1) * CELL);
 }
 // ------------------------------------------------------------------ the far ring: the chained fleet on the river, the far shore's camp fires

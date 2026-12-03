@@ -51,6 +51,10 @@ export abstract class Actor {
           if (src.uniforms.uLightDir) c.uniforms.uLightDir = src.uniforms.uLightDir;
           if (src.uniforms.uSceneTint) c.uniforms.uSceneTint = src.uniforms.uSceneTint;
           if (src.uniforms.uSceneShadow) c.uniforms.uSceneShadow = src.uniforms.uSceneShadow;
+          if (src.uniforms.uColorAtlas) c.uniforms.uColorAtlas = src.uniforms.uColorAtlas;
+          if (src.uniforms.uNormAoAtlas) c.uniforms.uNormAoAtlas = src.uniforms.uNormAoAtlas;
+          if (src.uniforms.uColorInvSize) c.uniforms.uColorInvSize = src.uniforms.uColorInvSize;
+          c.customProgramCacheKey = src.customProgramCacheKey;
           c.userData.uEmissive = c.uniforms.uEmissive;
           clones.set(src, c);
           this.ownedMats.push(c);

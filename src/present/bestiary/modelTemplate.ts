@@ -14,8 +14,17 @@ function* buildSteps(def: ModelDef) {
   const options = { glow: def.glow ?? 1.35, jitter: 0, self: (def.self ?? 0.06) + 0.1, rim: 1.1, edge: 0.13 };
   // Some roster models supply their own rig builder. They keep their pivots and unit conversion.
   // Fine 3.5 cm humanoids (heroine, NPCs, generals, bosses, soldiers) use the 100% smooth-normal cel pipeline + 2× animated faces.
-  const isFineHumanoid = def.kind === 'biped' && v.s < 0.05 && v.build === VoxChar.prototype.build && v.bonesAbs.has('head');
-  const rig: { bones: Record<string, Bone>; meshes: THREE.Mesh[]; root: Bone; faceFactory?: FaceFactory; faceGeo?: THREE.BufferGeometry } = isFineHumanoid
+  // Static props/totems (totem_flag, totem_cauldron) stay on greedy VoxChar.
+  const isFineHumanoid = def.kind === 'biped' && v.s < 0.05 && v.build === VoxChar.prototype.build && v.bonesAbs.has('head') && !def.id.startsWith('totem_');
+  const rig: {
+    bones: Record<string, Bone>;
+    meshes: THREE.Mesh[];
+    root: Bone;
+    faceFactory?: FaceFactory;
+    faceGeo?: THREE.BufferGeometry;
+    textures?: THREE.Texture[];
+    material?: THREE.Material;
+  } = isFineHumanoid
     ? (OPT.slicedRoom ? yield* buildSmoothCelRigSteps(v, prepareActorFaceModel(v, def.id), { glow: options.glow }) : buildSmoothCelRig(v, prepareActorFaceModel(v, def.id), { glow: options.glow }))
     : (OPT.slicedRoom && v.build === VoxChar.prototype.build ? yield* v.buildSteps(options) : v.build(options));
   let top = lv.extent?.top ?? 0, width = lv.extent?.width ?? 0;
@@ -28,16 +37,16 @@ function* buildSteps(def: ModelDef) {
 }
 
 type Rig = ReturnType<typeof build>;
-const cache = new Map<ModelDef, { builder: ModelDef['build']; glow?: number; self?: number; greedy: boolean; rig: Rig }>();
+const cache = new Map<ModelDef, { builder: ModelDef['build']; glow?: number; self?: number; greedy: boolean; atlas: boolean; rig: Rig }>();
 // voxEdit installs a new builder when an edited .vox is loaded. Code-only comparison models have separate definitions.
 export function modelTemplate(def: ModelDef) { return finishBuild(modelTemplateSteps(def)); }
 export function* modelTemplateSteps(def: ModelDef) {
   const prev = cache.get(def);
-  if (prev && prev.builder === def.build && prev.glow === def.glow && prev.self === def.self && prev.greedy === OPT.greedyActors) return prev.rig;
+  if (prev && prev.builder === def.build && prev.glow === def.glow && prev.self === def.self && prev.greedy === OPT.greedyActors && prev.atlas === OPT.atlasActors) return prev.rig;
   if (prev) disposeRig(prev.rig);
   const rig = yield* buildSteps(def);
   rig.root.traverse(o => { if (o instanceof THREE.Mesh) templateGeometry.add(o.geometry); });
-  cache.set(def, { builder: def.build, glow: def.glow, self: def.self, greedy: OPT.greedyActors, rig });
+  cache.set(def, { builder: def.build, glow: def.glow, self: def.self, greedy: OPT.greedyActors, atlas: OPT.atlasActors, rig });
   return rig;
 }
 
@@ -49,6 +58,8 @@ function disposeRig(rig: Rig) {
     }
   });
   rig.faceGeo?.dispose();
+  rig.material?.dispose();
+  if (rig.textures) for (const t of rig.textures) t.dispose();
 }
 
 /** Evict cached voxel character templates not needed in the current chapter/scene so 70+ ROSTER models don't accumulate in VRAM! */
