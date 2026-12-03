@@ -61,12 +61,131 @@ export function sandalLegs(v: V, o: { x0: number; x1: number; z0: number; z1: nu
     B(v, f, a, 0, o.z0, b, 0, o.toe, S0); B(v, f, a, 1, o.z0, b, 1, o.toe, S1);
     B(v, f, sa, 2, o.z0, sb, 3, o.toe - 1, sk);
     if (o.wrap) B(v, f, sa, 2, o.z0, sb, 3, o.z0 + 2, W);
+    // Crisscross sandal toe-strap & ankle cuff detail
     B(v, f, sa, 2, zs, sb, 3, zs, S0);
+    B(v, f, sa, 1, o.toe, sb, 1, o.toe, S0);
     B(v, 'shin' + L, sa, 4, o.z0, sb, o.knee - 1, zs, o.wrap ? W : sk);
-    if (o.wrap) B(v, 'shin' + L, sa, o.knee - 1, o.z0, sb, o.knee - 1, zs, WD).box(sa, 6, o.z0, sb, 6, zs, WD).box(sa, 4, o.z0, sb, 4, zs, WD);
+    if (o.wrap) {
+      B(v, 'shin' + L, sa, o.knee - 1, o.z0, sb, o.knee - 1, zs, WD);
+      for (let y = 4; y < o.knee - 1; y += 2) B(v, 'shin' + L, sa, y, o.z0, sb, y, zs, WD);
+    }
     B(v, 'leg' + L, a, o.knee, o.z0, b, o.hip - 1, o.z1, o.trou);
   }
 }
+
+export type HeadStyle = 'female' | 'scholar' | 'heroic' | 'burly' | 'elder' | 'youth';
+
+/**
+ * Liu-Bai-grade multi-tier sculpted 3D head: eliminates wide flat brick ("方块大饼脸") silhouettes
+ * with 4-tier chin/jaw taper, rounded temples/cranium, subtle chin underside depth, and 3D sculpted ears.
+ * Keeps the front skin plane cleanly at `z = F` so `actorFace.ts` 2D conformal overlays align pixel-perfectly.
+ */
+export function sculptHead(v: V, o: {
+  y0: number;
+  y1: number;
+  w?: number;
+  F?: number;
+  zBack?: number;
+  skin: Col;
+  skinD: Col;
+  style?: HeadStyle;
+  ears?: boolean;
+  earY?: number;
+}) {
+  const w = o.w ?? 6;
+  const F = o.F ?? 5;
+  const zB = o.zBack ?? -w;
+  const st = o.style ?? 'heroic';
+  const y0 = o.y0;
+  const y1 = o.y1;
+  const burly = st === 'burly';
+  const slim = st === 'female' || st === 'scholar' || st === 'youth';
+
+  // Upper cranium & forehead (y0+5 .. y1): rounded 2-cell corner chamfers
+  const yMidTop = Math.min(y1, y0 + 4);
+  if (y1 >= y0 + 5) {
+    cbox2(v, 'head', -w, y0 + 5, zB, w - 1, y1, F, o.skin, 2);
+  }
+  // Mid-cheeks (y0+3 .. y0+4): sculpted step-in from temples
+  if (yMidTop >= y0 + 3) {
+    if (burly) {
+      cbox2(v, 'head', -w, y0 + 3, zB + 1, w - 1, yMidTop, F, o.skin, 2);
+    } else {
+      cbox2(v, 'head', -(w - 1), y0 + 3, zB + 1, w - 2, yMidTop, F, o.skin, 1);
+    }
+  }
+  // Lower jaw / cheek taper (y0+2)
+  if (y1 >= y0 + 2) {
+    cbox2(v, 'head', -(w - 1), y0 + 2, zB + 1, w - 2, y0 + 2, F, o.skin, burly ? 1 : 2);
+  }
+  // Chin base (y0+1): narrows cleanly to 2*(w-2)
+  if (y1 >= y0 + 1) {
+    const cw1 = Math.max(2, w - 2);
+    cbox2(v, 'head', -cw1, y0 + 1, zB + 2, cw1 - 1, y0 + 1, F, o.skin, 1);
+  }
+  // Chin tip (y0): Liu-Bai-style tapered oval/heroic chin with subtle underside shadow
+  const cw0 = slim ? Math.max(2, w - 3) : Math.max(2, w - 2);
+  const zTip = burly ? F : F - 1;
+  cbox2(v, 'head', -cw0, y0, Math.min(zTip - 1, zB + 3), cw0 - 1, y0, zTip, o.skin, slim ? 1 : 2);
+  if (!burly && zTip >= 2) {
+    // Soft underside shadow along outer chin edge
+    B(v, 'head', -cw0, y0, zTip - 1, -cw0, y0, zTip - 1, o.skinD);
+    B(v, 'head', cw0 - 1, y0, zTip - 1, cw0 - 1, y0, zTip - 1, o.skinD);
+  }
+
+  // Sculpted 3D ears with inner contour shade (never flat blank sides)
+  if (o.ears !== false) {
+    const ey = o.earY ?? (y0 + 3);
+    const earOuter = burly ? w : w - 1;
+    const earInner = burly ? w - 1 : w - 1;
+    for (const s of [1, -1] as const) {
+      const ex = s > 0 ? earOuter : -1 - earOuter;
+      const exIn = s > 0 ? earInner : -1 - earInner;
+      B(v, 'head', ex, ey, -1, ex, ey + 2, 0, o.skin);
+      B(v, 'head', exIn, ey + 1, 0, exIn, ey + 1, 0, o.skinD);
+    }
+  }
+  return v;
+}
+
+/**
+ * Liu-Bai-grade dimensional layered belt: base sash + contrasting leather/brocade strap +
+ * hollow 3D metal buckle (recessed dark center) + optional hanging streamer tail.
+ */
+export function layeredBelt(v: V, part: string, x0: number, x1: number, y: number, z0: number, z1: number, o: {
+  sash: Col;
+  sashD?: Col;
+  strap?: Col;
+  buckle: Col;
+  buckleHole?: Col;
+  tailX?: number;
+  tailY0?: number;
+  tailC?: Col;
+  r?: number;
+}) {
+  const r = o.r ?? 2;
+  cbox2(v, part, x0, y, z0, x1, y + 1, z1, o.sash, r);
+  if (o.strap !== undefined) cbox2(v, part, x0, y + 1, z0, x1, y + 1, z1, o.strap, r);
+  if (o.sashD !== undefined) B(v, part, x0 + 2, y, z1, x1 - 2, y, z1, o.sashD);
+  // Hollow 3D buckle 1 cell proud on the front
+  const zf = z1 + 1;
+  B(v, part, -2, y, zf, 1, y + 1, zf, o.buckle);
+  if (o.buckleHole !== undefined) B(v, part, -1, y, zf, 0, y, zf, o.buckleHole);
+  if (o.tailX !== undefined && o.tailY0 !== undefined) {
+    B(v, part, o.tailX, o.tailY0, zf, o.tailX + 1, y, zf, o.tailC ?? o.sash);
+    if (o.sashD !== undefined) B(v, part, o.tailX, o.tailY0, zf, o.tailX + 1, o.tailY0, zf, o.sashD);
+  }
+  return v;
+}
+
+/** Banded leather/cloth bracer cuff detail on forearms (Liu Bai layered wrist-wrap style) */
+export function armBracer(v: V, part: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, base: Col, stripe: Col, rim?: Col) {
+  B(v, part, x0, y0, z0, x1, y1, z1, base);
+  for (let y = y0 + 1; y < y1; y += 2) B(v, part, x0, y, z0, x1, y, z1, stripe);
+  if (rim !== undefined) B(v, part, x0, y1, z0, x1, y1, z1, rim);
+  return v;
+}
+
 /** a man's face on the front plane z = F: 2-row eyes, a frown, a nose one cell proud, a mouth (rows given absolute) */
 export function face(v: V, o: { F: number; eyes: [number, number]; eyeY: number; brows: [number, number]; browY: number; nose: [number, number]; noseY: [number, number]; mouth?: [number, number, number]; noseC?: Col; browC?: Col }) {
   const bm = Math.ceil((o.brows[0] + o.brows[1]) / 2), BC = o.browC ?? HAIR;

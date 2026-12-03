@@ -4,7 +4,7 @@
 //   3. 夏侯惇（gen_xiahoudun）：对照 xiahoudun.png — 高丸子黑发髻 + 朱红双飘带、浓密络腮黑胡、左眼染血黑皮眼罩斜带、玄黑层叠札甲 + 朱红甲绳结、厚背大环首重刀
 //   4. 陆逊（gen_luxun）：对照 luxun.png — 中分两缕极细垂鬓、白玉青翠云冠 + 素白双冠带、青绿素白交领银云纹儒袍、深棕银云护腕、青玉佩、两节可动长袍、青冥云纹吴钩长剑
 import { type V } from '../../bestiary/kit';
-import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH } from './fine_kit';
+import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH, sculptHead, armBracer } from './fine_kit';
 
 // ------------------------------------------------------------------ Shared tailored warrior/scholar parts
 function makeSkel(v: V, shX: number, wx: number) {
@@ -95,9 +95,8 @@ function buildZhaoYun(): V {
     B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
 
-  // Sculpted dashing young general face (zhaoyun.png!)
-  cbox2(v, 'head', -6, 42, -6, 5, 51, 5, SK, 2);
-  cbox2(v, 'head', -4, 40, -5, 3, 41, 5, SK, 1);
+  // Sculpted dashing Liu-Bai-spec young general head (zhaoyun.png — tapered heroic jaw!)
+  sculptHead(v, { y0: 40, y1: 51, w: 6, F: 5, zBack: -6, skin: SK, skinD: SK_D, style: 'heroic', ears: false });
   v.paint(q => (q.y >= 44 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 1)) && q.c === SK ? HAIR : null), 'head');
   v.part('head')
     .symBox(1, 45, 5, 3, 45, 5, WH_L).symBox(2, 45, 5, 3, 45, 5, EYE)
@@ -197,9 +196,8 @@ function buildLuBu(): V {
     B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
 
-  // Fierce arrogant God-of-War face + windswept spiked black hair (lubu.png!)
-  cbox2(v, 'head', -6, 42, -6, 5, 52, 5, SK, 2);
-  cbox2(v, 'head', -5, 40, -5, 4, 41, 5, SK, 1);
+  // Fierce arrogant God-of-War Liu-Bai-spec sculpted face + tapered jaw + 3D ears + windswept spiked black hair (lubu.png!)
+  sculptHead(v, { y0: 40, y1: 52, w: 6, F: 5, zBack: -6, skin: SK, skinD: SK_D, style: 'burly', earY: 44 });
   v.paint(q => (q.y >= 49 || (q.y >= 44 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 2))) ? HAIR : null), 'head');
   // Windswept fierce hair tufts around crown & temples
   B(v, 'head', -7, 47, -5, -6, 51, 2, HAIR); B(v, 'head', 5, 47, -5, 6, 51, 2, HAIR);
@@ -304,9 +302,8 @@ function buildXiahouDun(): V {
     B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
 
-  // Battle-scarred rugged veteran face, full black beard & ICONIC BLOOD-STAINED BLACK EYEPATCH (xiahoudun.png!)
-  cbox2(v, 'head', -6, 42, -6, 5, 52, 5, SK, 2);
-  cbox2(v, 'head', -5, 40, -5, 4, 41, 5, SK, 1);
+  // Battle-scarred rugged veteran Liu-Bai-spec sculpted face + tapered jaw + 3D ears, full black beard & ICONIC BLOOD-STAINED BLACK EYEPATCH (xiahoudun.png!)
+  sculptHead(v, { y0: 40, y1: 52, w: 6, F: 5, zBack: -6, skin: SK, skinD: SK_D, style: 'burly', earY: 44 });
   v.paint(q => (q.y >= 50 || (q.y >= 44 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 1))) ? HAIR : null), 'head');
   // Rugged full black moustache & jaw beard framing mouth
   B(v, 'head', -5, 40, 2, 4, 42, 6, HAIR); B(v, 'head', -3, 39, 4, 2, 40, 6, HAIR);
@@ -395,15 +392,12 @@ function buildLuXun(): V {
     B(v, 'arm' + L, ua, 29, -3, ub, 37, 3, CEL);
     B(v, 'arm' + L, ua, 36, -3, ub, 37, 3, CEL_L); B(v, 'arm' + L, ox, 37, -3, ox, 37, 3, null);
     B(v, 'arm' + L, ua, 31, 2, ub, 35, 3, WH_L); // silver-white cloud brocade stripe on sleeve
-    B(v, 'fore' + L, fa, 21, -2, fb, 27, 2, BR);
-    B(v, 'fore' + L, fa, 26, -2, fb, 27, 2, SIL_L); // sculpted silver cloud cuff trim (luxun.png!)
-    B(v, 'fore' + L, fa, 21, -2, fb, 22, 2, BR_D);
+    armBracer(v, 'fore' + L, fa, fb, 21, 27, -2, 2, BR, BR_D, SIL_L); // sculpted silver cloud cuff trim (luxun.png!)
     B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
 
-  // Refined handsome young Jiangdong strategist face + wispy face-framing black strands (luxun.png!)
-  cbox2(v, 'head', -5, 42, -5, 4, 51, 5, SK, 2);
-  cbox2(v, 'head', -4, 40, -4, 3, 41, 4, SK, 1);
+  // Refined handsome young Jiangdong strategist Liu-Bai-spec oval face + 3D ears + wispy face-framing black strands (luxun.png!)
+  sculptHead(v, { y0: 40, y1: 51, w: 5, F: 5, zBack: -5, skin: SK, skinD: SK_D, style: 'scholar', earY: 44 });
   v.paint(q => (q.y >= 49 || (q.y >= 44 && (q.z <= -3 || ((q.x <= -4 || q.x >= 3) && q.z <= 1))) ? HAIR : null), 'head');
   // Two ultra-slender 1-cell wispy face-framing strands curving across forehead (luxun.png!)
   B(v, 'head', -4, 47, 5, -4, 49, 5, HAIR); B(v, 'head', 2, 47, 5, 2, 49, 5, HAIR);

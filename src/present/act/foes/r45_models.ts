@@ -6,6 +6,7 @@
 import { VoxChar, type Col } from '../../look/voxkit';
 import { CELL, type V } from '../../bestiary/kit';
 import { ROSTER, type ModelDef } from '../../bestiary/models';
+import { sculptHead, armBracer } from './fine_kit';
 
 const SKIN = 0xcc9670, SKIN_D = 0x9c6c4c, HAIR = 0x201814, EYE = 0x140e0a, MOUTH = 0x4a2a1c, LINEN = 0x9a917e, LINEN_D = 0x76705e, INNER = 0xe6dfcc;
 const STRAW = 0xc4a05a, STRAW_D = 0x9a7a3e, GOLD = 0xe2b040, GOLD_D = 0xb08424;
@@ -75,8 +76,9 @@ function body(v: V, o: Man) {
     cbox2(v, 'robe1', -9, 10, -7, 8, 19, 6, o.coat, 2);
     // Boots at z=-2..5 stay neatly tucked under the articulated hem without floating toe-slivers
   }
-  // hips, cinched V-taper waist & sloped shoulders; 交领
+  // hips, cinched V-taper waist & sloped shoulders; 交领 + hollow 3D belt buckle
   cbox2(v, 'hips', -8, 20, -6, 7, 21, 5, o.coat, 2); cbox2(v, 'hips', -9, 22, -7, 8, 23, 6, o.sash, 2);
+  B(v, 'hips', -2, 22, 7, 1, 23, 7, o.elite ? GOLD : TRIM).box(-1, 22, 7, 0, 22, 7, o.sashD);
   B(v, 'hips', 3, 21, 7, 5, 23, 7, o.sash).box(4, 16, 6, 5, 20, 6, o.sash).box(4, 16, 6, 5, 16, 6, o.sashD);
   cbox2(v, 'spine', -7, 24, -6, 6, 29, 5, o.coat, 2); cbox2(v, 'chest', -10, 30, -6, 9, 36, 5, o.coat, 2); cbox2(v, 'chest', -8, 37, -5, 7, 37, 4, shade(o.coat, 1.12), 2);
   B(v, 'neck', -2, 38, -2, 1, 39, 1, sk); B(v, 'neck', -2, 38, -2, 1, 38, 1, SKIN_D);
@@ -100,7 +102,7 @@ function body(v: V, o: Man) {
       cbox2(v, 'fore' + L, wa, 21, -5, wb, 26, 5, o.coat, 2);
       cbox2(v, 'fore' + L, wa, 21, -5, wb, 22, 5, TRIM, 2);
     }
-    else { B(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat).box(a, 37, -2, b, 37, 3, shade(o.coat, 1.12)).box(a, 30, -2, b, 30, 3, o.coatD).box(ox, 37, -2, ox, 37, 3, null); B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, sk).box(fa, 22, -2, fb, 23, 2, LINEN); }
+    else { B(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat).box(a, 37, -2, b, 37, 3, shade(o.coat, 1.12)).box(a, 30, -2, b, 30, 3, o.coatD).box(ox, 37, -2, ox, 37, 3, null); B(v, 'fore' + L, fa, 25, -2, fb, 29, 2, sk); armBracer(v, 'fore' + L, fa, fb, 22, 25, -2, 2, LINEN, LINEN_D, o.elite ? GOLD : o.coatD); }
     if (o.armour) {
       const [pa, pb] = MX(s, 10, 16), pox = s > 0 ? 16 : -17;
       B(v, 'arm' + L, pa, 33, -3, pb, 37, 4, o.elite ? 0x5a5a64 : IRON).box(pa, 37, -3, pb, 37, 4, o.elite ? GOLD : IRON_L).box(pa, 33, -3, pb, 33, 4, o.elite ? GOLD : IRON_L).box(pox, 37, -3, pox, 37, 4, null);
@@ -128,73 +130,72 @@ function body(v: V, o: Man) {
 }
 function shade(c: number, k: number) { return (Math.min(255, Math.round(((c >> 16) & 255) * k)) << 16) | (Math.min(255, Math.round(((c >> 8) & 255) * k)) << 8) | Math.min(255, Math.round((c & 255) * k)); }
 
-// ------------------------------------------------------------------ the head: Form-First rounded bevel skull, tapered jawline & sculpted headgear
-function head(v: V, o: { beard?: 'full' | 'long' | 'goatee' | 'stubble'; skin?: Col; old?: boolean }) {
+// ------------------------------------------------------------------ the head: Liu-Bai-spec 12-wide sculpted tapered skull (eliminates 16-wide pancake!) + 3D ears & snug sculpted headgear
+function head(v: V, o: { beard?: 'full' | 'long' | 'goatee' | 'stubble'; skin?: Col; old?: boolean; scholar?: boolean; ears?: boolean }) {
   const sk = o.skin ?? SKIN, BD = o.old ? 0x9a948a : 0x2a1c14;
-  cbox2(v, 'head', -8, 42, -8, 7, 53, 7, sk, 2);
-  cbox2(v, 'head', -7, 40, -7, 6, 41, 7, sk, 2);
+  sculptHead(v, { y0: 40, y1: 53, w: 6, F: 5, zBack: -6, skin: sk, skinD: SKIN_D, style: o.old ? 'elder' : o.scholar ? 'scholar' : 'heroic', ears: o.ears !== false, earY: 44 });
   // hair at the back and the sides (grey for the old men)
-  v.paint(q => (q.y >= 44 && (q.z <= -5 || ((q.x <= -6 || q.x >= 5) && q.z <= 3)) && q.c === sk ? (o.old ? 0x8a867e : HAIR) : null), 'head');
+  v.paint(q => (q.y >= 44 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 2)) && q.c === sk ? (o.old ? 0x8a867e : HAIR) : null), 'head');
   // the face: two-row eyes, a frown, a nose one cell proud
-  v.part('head').symBox(2, 44, 7, 3, 45, 7, EYE).symBox(2, 46, 7, 5, 46, 7, o.old ? 0x8a867e : HAIR).symBox(4, 47, 7, 5, 47, 7, o.old ? 0x8a867e : HAIR).box(-1, 43, 8, 0, 44, 8, SKIN_D);
-  if (o.beard === 'full') { v.paint(q => (q.y <= 44 && q.y >= 40 && (q.x <= -6 || q.x >= 5) && q.z >= 0 ? BD : null), 'head'); B(v, 'jaw', -6, 38, 6, 5, 42, 8, BD).box(-4, 36, 6, 3, 37, 8, BD).box(-3, 35, 6, 2, 35, 8, shade(BD, 0.8)).box(-2, 41, 8, 1, 41, 8, MOUTH); }
-  else if (o.beard === 'long') { B(v, 'jaw', -4, 42, 6, 3, 42, 7, BD).box(-6, 40, 7, -5, 42, 7, BD).box(4, 40, 7, 5, 42, 7, BD).box(-2, 32, 7, 1, 41, 8, BD).box(-1, 29, 7, 0, 31, 8, BD).box(-1, 41, 8, 0, 41, 8, MOUTH); }
-  else if (o.beard === 'goatee') { B(v, 'jaw', -4, 42, 6, 3, 42, 6, BD).box(-2, 36, 6, 1, 41, 7, BD).box(-1, 41, 7, 0, 41, 7, MOUTH); }
-  else if (o.beard === 'stubble') { B(v, 'jaw', -6, 40, 7, 5, 42, 7, 0x6a5444).box(-2, 41, 7, 1, 41, 7, MOUTH); }
-  else B(v, 'head', -2, 41, 7, 1, 41, 7, MOUTH);
+  v.part('head').symBox(2, 44, 5, 3, 45, 5, EYE).symBox(2, 46, 5, 4, 46, 5, o.old ? 0x8a867e : HAIR).symBox(3, 47, 5, 4, 47, 5, o.old ? 0x8a867e : HAIR).box(-1, 43, 6, 0, 44, 6, SKIN_D);
+  if (o.beard === 'full') { v.paint(q => (q.y <= 43 && q.y >= 40 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head'); B(v, 'jaw', -4, 38, 5, 3, 41, 6, BD).box(-3, 36, 5, 2, 37, 6, BD).box(-2, 35, 5, 1, 35, 6, shade(BD, 0.8)).box(-2, 41, 6, 1, 41, 6, MOUTH); }
+  else if (o.beard === 'long') { B(v, 'jaw', -3, 42, 5, 2, 42, 5, BD).box(-4, 40, 5, -3, 42, 5, BD).box(2, 40, 5, 3, 42, 5, BD).box(-2, 32, 5, 1, 41, 6, BD).box(-1, 29, 5, 0, 31, 6, BD).box(-1, 41, 6, 0, 41, 6, MOUTH); }
+  else if (o.beard === 'goatee') { B(v, 'jaw', -3, 42, 5, 2, 42, 5, BD).box(-2, 36, 5, 1, 41, 6, BD).box(-1, 41, 6, 0, 41, 6, MOUTH); }
+  else if (o.beard === 'stubble') { B(v, 'jaw', -4, 40, 5, 3, 42, 5, 0x6a5444).box(-2, 41, 5, 1, 41, 5, MOUTH); }
+  else B(v, 'head', -2, 41, 5, 1, 41, 5, MOUTH);
 }
 type Hat = (v: V, elite: boolean) => void;
-/** 帻: rounded beveled cloth cap; elite gets armored gilded brow crest & soaring crimson plume */
+/** 帻: snug rounded beveled cloth cap; elite gets armored gilded brow crest & soaring crimson plume */
 const ze = (c: Col, cd: Col): Hat => (v, el) => {
-  cbox2(v, 'head', -9, 49, -9, 8, 52, 8, c, 2); cbox2(v, 'head', -9, 49, -9, 8, 49, 8, el ? GOLD : cd, 2);
-  cbox2(v, 'head', -7, 53, -8, 6, 54, 6, c, 2); cbox2(v, 'head', -7, 54, -8, 6, 54, 6, shade(c, 1.14), 2); cbox2(v, 'head', -5, 55, -8, 4, 56, 0, cd, 2);
+  cbox2(v, 'head', -7, 49, -7, 6, 52, 6, c, 2); cbox2(v, 'head', -7, 49, -7, 6, 49, 6, el ? GOLD : cd, 2);
+  cbox2(v, 'head', -6, 53, -7, 5, 54, 5, c, 2); cbox2(v, 'head', -6, 54, -7, 5, 54, 5, shade(c, 1.14), 2); cbox2(v, 'head', -4, 55, -7, 3, 56, 0, cd, 2);
   if (el) {
-    B(v, 'head', -2, 50, 9, 1, 55, 9, GOLD).box(-1, 56, -4, 0, 62, 1, RED_L).box(-1, 59, -7, 0, 62, -4, RED);
+    B(v, 'head', -2, 50, 7, 1, 55, 7, GOLD).box(-1, 56, -4, 0, 62, 1, RED_L).box(-1, 59, -7, 0, 62, -4, RED);
   }
 };
-/** 兜鍪: rounded beveled iron helmet; elite gets winged gilded officer crest & tall cascading crimson horsehair plume */
+/** 兜鍪: snug sculpted iron helmet; elite gets winged gilded officer crest & tall cascading crimson horsehair plume */
 const helm = (plume: boolean): Hat => (v, el) => {
   const P = el ? 0x5a5a64 : IRON, PL = el ? GOLD : IRON_L;
-  cbox2(v, 'head', -9, 49, -9, 8, 53, 8, P, 2); cbox2(v, 'head', -9, 49, -9, 8, 49, 8, PL, 2);
-  for (const x of [-9, 8]) B(v, 'head', x, 42, -2, x, 48, 5, P).box(x, 48, -2, x, 48, 5, PL);
-  B(v, 'head', -8, 42, -9, 7, 48, -9, P);
-  cbox2(v, 'head', -7, 54, -7, 6, 55, 6, P, 2); cbox2(v, 'head', -6, 55, -6, 5, 55, 5, el ? 0xf4d268 : 0x828894, 2);
-  cbox2(v, 'head', -4, 56, -4, 3, 56, 3, PL, 1); B(v, 'head', -1, 57, -1, 0, 58, 0, IRON_D);
-  B(v, 'head', -2, 59, -2, 1, 60, 1, RED); B(v, 'head', -1, 54, -10, 0, 57, -10, RED);
+  cbox2(v, 'head', -7, 49, -7, 6, 53, 6, P, 2); cbox2(v, 'head', -7, 49, -7, 6, 49, 6, PL, 2);
+  for (const x of [-7, 6]) B(v, 'head', x, 42, -2, x, 48, 4, P).box(x, 48, -2, x, 48, 4, PL);
+  B(v, 'head', -6, 42, -7, 5, 48, -7, P);
+  cbox2(v, 'head', -6, 54, -6, 5, 55, 5, P, 2); cbox2(v, 'head', -5, 55, -5, 4, 55, 4, el ? 0xf4d268 : 0x828894, 2);
+  cbox2(v, 'head', -3, 56, -3, 2, 56, 2, PL, 1); B(v, 'head', -1, 57, -1, 0, 58, 0, IRON_D);
+  B(v, 'head', -2, 59, -2, 1, 60, 1, RED); B(v, 'head', -1, 54, -8, 0, 57, -8, RED);
   if (plume || el) B(v, 'head', -1, 59, -4, 0, 66, -1, RED_L).box(-1, 63, -6, 0, 66, -4, RED_L).box(-1, 66, -5, 0, 66, -2, 0xc44838);
   if (el) {
     // Winged gilded officer crest & cascading crimson plume mounted on `hat` (moves rigidly with head, keeps head Box3 clean!)
-    B(v, 'hat', -2, 50, 9, 1, 56, 9, GOLD);
-    for (const [, s] of SIDES) { const [wa, wb] = MX(s, 8, 10); B(v, 'hat', wa, 52, -1, wb, 55, 2, GOLD).box(s > 0 ? wb : wa, 56, -1, s > 0 ? wb : wa, 58, 1, 0xf6dc7a); }
-    B(v, 'hat', -2, 60, -10, 1, 67, -5, RED_L).box(-2, 53, -11, 1, 61, -9, RED);
+    B(v, 'hat', -2, 50, 7, 1, 56, 7, GOLD);
+    for (const [, s] of SIDES) { const [wa, wb] = MX(s, 7, 9); B(v, 'hat', wa, 52, -1, wb, 55, 2, GOLD).box(s > 0 ? wb : wa, 56, -1, s > 0 ? wb : wa, 58, 1, 0xf6dc7a); }
+    B(v, 'hat', -2, 60, -8, 1, 67, -4, RED_L).box(-2, 53, -9, 1, 61, -7, RED);
   }
 };
 /** soft rounded head cloth (巾); elite upgrades to a tall scholar's black-and-gold court cap */
 const jin = (c: Col, cd: Col): Hat => (v, el) => {
-  cbox2(v, 'head', -9, 48, -9, 8, 53, 6, c, 2); cbox2(v, 'head', -9, 48, -9, 8, 48, 6, el ? GOLD : cd, 2);
-  cbox2(v, 'head', -7, 54, -8, 6, 55, 4, c, 2); cbox2(v, 'head', -7, 55, -8, 6, 55, 4, shade(c, 1.14), 2);
-  B(v, 'head', -2, 46, -10, 1, 52, -10, cd).box(-3, 40, -10, -2, 45, -10, el ? GOLD : c).box(1, 41, -10, 2, 45, -10, el ? GOLD : c);
+  cbox2(v, 'head', -7, 48, -7, 6, 53, 5, c, 2); cbox2(v, 'head', -7, 48, -7, 6, 48, 5, el ? GOLD : cd, 2);
+  cbox2(v, 'head', -6, 54, -7, 5, 55, 4, c, 2); cbox2(v, 'head', -6, 55, -7, 5, 55, 4, shade(c, 1.14), 2);
+  B(v, 'head', -2, 46, -8, 1, 52, -8, cd).box(-3, 40, -8, -2, 45, -8, el ? GOLD : c).box(1, 41, -8, 2, 45, -8, el ? GOLD : c);
   if (el) {
-    cbox2(v, 'head', -5, 56, -5, 4, 61, 4, INK, 1); B(v, 'head', -5, 61, -5, 4, 61, 4, GOLD).box(-9, 58, 0, 8, 58, 0, JADE);
+    cbox2(v, 'head', -4, 56, -4, 3, 61, 3, INK, 1); B(v, 'head', -4, 61, -4, 3, 61, 3, GOLD).box(-8, 58, 0, 7, 58, 0, JADE);
   }
 };
 /** bare head: topknot tied with beveled band; elite gets gilded iron war-diadem & twin brow crests */
 const knot = (band: Col): Hat => (v, el) => {
-  cbox2(v, 'head', -8, 52, -8, 7, 53, 7, HAIR, 2);
-  cbox2(v, 'head', -9, 49, -9, 8, 50, 8, band, 3);
-  cbox2(v, 'head', -8, 49, -8, 7, 50, 7, SKIN, 2);
-  v.paint(q => (q.y >= 49 && q.y <= 50 && (q.z <= -5 || ((q.x <= -6 || q.x >= 5) && q.z <= 3)) && q.c === SKIN ? HAIR : null), 'head');
+  cbox2(v, 'head', -6, 52, -6, 5, 53, 5, HAIR, 2);
+  cbox2(v, 'head', -7, 49, -7, 6, 50, 6, band, 2);
+  cbox2(v, 'head', -6, 49, -6, 5, 50, 5, SKIN, 2);
+  v.paint(q => (q.y >= 49 && q.y <= 50 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 2)) && q.c === SKIN ? HAIR : null), 'head');
   B(v, 'head', -2, 54, -3, 1, 54, 0, band).box(-2, 55, -3, 1, 58, 0, HAIR).box(-1, 59, -2, 0, 59, -1, HAIR);
   if (el) {
-    B(v, 'head', -3, 49, 9, 2, 53, 9, GOLD).box(-6, 51, 8, -5, 55, 8, GOLD).box(4, 51, 8, 5, 55, 8, GOLD);
+    B(v, 'head', -3, 49, 7, 2, 53, 7, GOLD).box(-5, 51, 6, -4, 55, 6, GOLD).box(3, 51, 6, 4, 55, 6, GOLD);
     B(v, 'head', -3, 55, -4, 2, 59, 1, GOLD_D).box(-3, 59, -4, 2, 59, 1, GOLD);
   }
 };
 /** 进贤冠: rounded beveled official cap + sleek stepped 展筩 + jade pin */
 const jinxian = (pin: Col): Hat => v => {
-  cbox2(v, 'head', -9, 49, -9, 8, 52, 8, INK, 2); cbox2(v, 'head', -9, 49, -9, 8, 49, 8, INK_L, 2);
-  B(v, 'head', -4, 53, -6, 3, 54, 7, INK).box(-4, 55, -2, 3, 57, 7, INK).box(-4, 58, 2, 3, 61, 7, INK).box(-4, 62, 4, 3, 62, 7, 0x44404a);
-  B(v, 'head', -11, 55, 0, 10, 55, 0, pin);
+  cbox2(v, 'head', -7, 49, -7, 6, 52, 6, INK, 2); cbox2(v, 'head', -7, 49, -7, 6, 49, 6, INK_L, 2);
+  B(v, 'head', -4, 53, -5, 3, 54, 6, INK).box(-4, 55, -2, 3, 57, 6, INK).box(-4, 58, 2, 3, 61, 6, INK).box(-4, 62, 4, 3, 62, 6, 0x44404a);
+  B(v, 'head', -9, 55, 0, 8, 55, 0, pin);
 };
 /** a box with vertical corners chamfered by r cells (clean rounded sculptural form, zero bumpy stair-steps) */
 function cbox2(v: V, part: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: Col, r = 2, g = 0) {
@@ -208,30 +209,30 @@ function cbox2(v: V, part: string, x0: number, y0: number, z0: number, x1: numbe
 }
 /** 梁冠 (崔玄，严格对齐 cuixuan.png)：高耸微弧乌黑朝冠 + 鎏金竖边纹 + 正中鎏金云雷纹冠扣 + 金色横簪 */
 const liangguan: Hat = v => {
-  const I_D = 0x141218, I_M = 0x221e26, I_L = 0x38323e, G = 0xd8a852, G_L = 0xf2cc78;
-  cbox2(v, 'head', -8, 49, -8, 7, 52, 7, I_M, 2);
+  const I_D = 0x141218, I_M = 0x221e26, G = 0xd8a852, G_L = 0xf2cc78;
+  cbox2(v, 'head', -7, 49, -7, 6, 52, 6, I_M, 2);
   // 高耸乌黑弧顶朝冠（上端略微后倾，配两侧竖金边）
-  cbox2(v, 'head', -5, 53, -6, 4, 57, 5, I_M, 1);
-  cbox2(v, 'head', -5, 58, -7, 4, 62, 4, I_D, 1);
-  cbox2(v, 'head', -4, 63, -7, 3, 64, 3, I_M, 1);
+  cbox2(v, 'head', -5, 53, -6, 4, 57, 4, I_M, 1);
+  cbox2(v, 'head', -5, 58, -7, 4, 62, 3, I_D, 1);
+  cbox2(v, 'head', -4, 63, -7, 3, 64, 2, I_M, 1);
   // 两侧竖向鎏金镶边与冠顶金边（对齐 cuixuan.png）
-  B(v, 'head', -5, 53, 5, -4, 62, 5, G).box(3, 53, 5, 4, 62, 5, G);
-  B(v, 'head', -4, 64, -6, 3, 64, 3, G);
+  B(v, 'head', -5, 53, 4, -4, 62, 4, G).box(3, 53, 4, 4, 62, 4, G);
+  B(v, 'head', -4, 64, -6, 3, 64, 2, G);
   // 正中鎏金云雷纹冠扣 + 冠箍金带 + 横穿金簪
-  B(v, 'head', -6, 53, 5, 5, 54, 5, G);
-  B(v, 'head', -2, 53, 6, 1, 56, 6, G_L).box(-1, 54, 6, 0, 55, 6, I_D);
-  B(v, 'head', -10, 55, -1, 9, 55, 0, G_L).box(-10, 55, -1, -10, 55, 0, G).box(9, 55, -1, 9, 55, 0, G);
+  B(v, 'head', -5, 53, 4, 4, 54, 4, G);
+  B(v, 'head', -2, 53, 5, 1, 56, 5, G_L).box(-1, 54, 5, 0, 55, 5, I_D);
+  B(v, 'head', -9, 55, -1, 8, 55, 0, G_L).box(-9, 55, -1, -9, 55, 0, G).box(8, 55, -1, 8, 55, 0, G);
 };
 /** 武冠 (the guards): rounded beveled black cap; elite gets soaring gilded pheasant-plume imperial guard crown! */
 const wuguan: Hat = (v, el) => {
-  cbox2(v, 'head', -9, 49, -9, 8, 53, 8, INK, 2); cbox2(v, 'head', -9, 49, -9, 8, 49, 8, el ? GOLD : CRIM, 2);
-  cbox2(v, 'head', -6, 54, -6, 5, el ? 60 : 58, 5, INK, 2); cbox2(v, 'head', -6, el ? 60 : 58, -6, 5, el ? 60 : 58, 5, el ? GOLD : 0x44404a, 2);
-  B(v, 'head', -4, 44, -10, -3, 52, -10, INK).box(2, 44, -10, 3, 52, -10, INK);
+  cbox2(v, 'head', -7, 49, -7, 6, 53, 6, INK, 2); cbox2(v, 'head', -7, 49, -7, 6, 49, 6, el ? GOLD : CRIM, 2);
+  cbox2(v, 'head', -5, 54, -5, 4, el ? 60 : 58, 4, INK, 2); cbox2(v, 'head', -5, el ? 60 : 58, -5, 4, el ? 60 : 58, 4, el ? GOLD : 0x44404a, 2);
+  B(v, 'head', -3, 44, -8, -2, 52, -8, INK).box(1, 44, -8, 2, 52, -8, INK);
   if (el) {
     // Twin soaring pheasant tail plumes sweeping up & back from the gilded martial crown!
-    B(v, 'head', -2, 54, 6, 1, 60, 6, GOLD);
+    B(v, 'head', -2, 54, 5, 1, 60, 5, GOLD);
     for (const [, s] of SIDES) {
-      const [px, px2] = MX(s, 5, 6);
+      const [px, px2] = MX(s, 4, 5);
       B(v, 'head', px, 58, -2, px2, 65, 0, RED_L).box(px, 64, -5, px2, 67, -2, GOLD);
     }
   }
@@ -240,7 +241,7 @@ const wuguan: Hat = (v, el) => {
  *  and gaunt, and a short black cape over the shoulders (on the cape joint, so it swings) */
 const hood: Hat = (v, el) => {
   ze(INK, INK_L)(v, el);
-  B(v, 'head', -8, 47, 7, 7, 47, 7, INK);   // the 帻's band down to the brows
+  B(v, 'head', -6, 47, 5, 5, 47, 5, INK);   // the 帻's band down to the brows
   B(v, 'cape', -11, 22, -9, 10, 36, -7, INK).box(-11, 22, -9, 10, 22, -7, el ? GOLD : INK_L).box(-11, 36, -7, 10, 37, 4, INK).box(-3, 36, 5, 2, 37, 6, el ? GOLD : CRIM);
 };
 
@@ -379,13 +380,13 @@ function oilman(el: boolean): V {
   const v = fine(); skel(v);
   body(v, { coat: 0x5a4a3a, coatD: 0x463a2c, trim: RED_D, trou: 0x3a3436, sash: RED, sashD: RED_D, skirt: 'knee', legs: 'wrap', arms: 'sleeve', elite: el });
   head(v, { beard: 'stubble' }); ze(RED, RED_D)(v, el);
-  B(v, 'head', -8, 40, 7, 7, 42, 8, 0x8a8478).box(-8, 41, 8, 7, 41, 8, 0x6a665e);   // a grey cloth over the mouth against the fumes (the eyes and brow bare)
+  B(v, 'head', -6, 40, 5, 5, 42, 6, 0x8a8478).box(-6, 41, 6, 5, 41, 6, 0x6a665e);   // a grey cloth over the mouth against the fumes (the eyes and brow bare)
   jar(v, el); return v;
 }
 function xbowman(el: boolean): V {
   const v = fine(); skel(v);
   body(v, { coat: RED, coatD: RED_D, trim: BLACK, trou: 0x2e3444, sash: BLACK, sashD: 0x141012, skirt: 'short', legs: 'wrap', arms: 'sleeve', vest: 0x5a3e28, elite: el });
-  head(v, { beard: 'goatee' }); helm(false)(v, el); xbow(v, el);
+  head(v, { beard: 'goatee', ears: false }); helm(false)(v, el); xbow(v, el);
   // the bolt case on the right hip
   B(v, 'hips', -11, 14, -3, -9, 23, 1, 0x5a3e28).box(-11, 24, -2, -9, 26, 0, 0xe0d8c8); return v;
 }
@@ -396,13 +397,13 @@ function diver(el: boolean): V {
   cbox(v, 'chest', -10, 30, -6, 9, 37, 5, SK); cbox(v, 'spine', -8, 24, -6, 7, 29, 5, SK);
   B(v, 'chest', -10, 33, -6, 9, 34, 5, el ? GOLD : 0x2a3a4a); B(v, 'spine', -8, 26, -6, 7, 26, 5, el ? GOLD : 0x2a3a4a);
   head(v, { skin: SK }); knot(el ? GOLD : 0x2a3a4a)(v, el);
-  B(v, 'head', -8, 44, 7, 7, 45, 7, null); v.part('head').symBox(2, 44, 7, 3, 45, 7, 0xd8c890);   // pale eyes under the wet brow
+  B(v, 'head', -6, 44, 5, 5, 45, 5, null); v.part('head').symBox(2, 44, 5, 3, 45, 5, 0xd8c890);   // pale eyes under the wet brow
   hook(v, el); return v;
 }
 function shieldman(el: boolean): V {
   const v = fine(); skel(v);
   body(v, { coat: RED, coatD: RED_D, trim: BLACK, trou: 0x2e3444, sash: BLACK, sashD: 0x141012, skirt: 'knee', legs: 'boot', arms: 'sleeve', armour: true, elite: el });
-  head(v, { beard: 'full' }); helm(true)(v, el); ringBlade(v, 'weapon', el); shield(v, el); return v;
+  head(v, { beard: 'full', ears: false }); helm(true)(v, el); ringBlade(v, 'weapon', el); shield(v, el); return v;
 }
 function zhouAn(): V {
   // 周默（对齐 zhouan.png）：深玄紫黑官袍配绛红交领与米白里领、绛红腰带、深黑缠头布帻露发髻、乌黑八字须与尖山羊胡（无不符立绘的胸口铜镜与绿玉进贤冠）；左手令旗、右手袖弩、腰挂锻谱匣
@@ -414,14 +415,14 @@ function zhouAn(): V {
   B(v, 'chest', 1, 30, 6, 3, 35, 6, CRM).box(-3, 30, 6, -1, 34, 6, PLUM_D);
   // 铁包锻谱匣仍挂腰侧
   B(v, 'hips', 9, 10, -3, 12, 17, 4, 0x4a2a1c).box(9, 13, -3, 12, 13, 4, IRON).box(12, 14, 0, 12, 15, 1, GOLD).box(12, 15, 0, 12, 15, 1, 0xf8e298);
-  // 乌黑八字须 + 尖山羊胡（对齐 zhouan.png，非老白胡）
-  head(v, { beard: 'goatee', skin: SK_Z, old: false });
-  // 深黑缠头布帻 + 顶后小发髻（对齐 zhouan.png）
-  cbox2(v, 'head', -9, 49, -9, 8, 54, 7, PLUM, 2);
-  cbox2(v, 'head', -9, 50, -9, 8, 51, 7, PLUM_D, 2);
-  cbox2(v, 'head', -8, 55, -8, 7, 56, 6, PLUM, 2);
-  cbox2(v, 'head', -7, 56, -7, 6, 56, 5, 0x3e323c, 2);
-  B(v, 'head', -2, 57, -5, 2, 60, -1, HAIR);
+  // 刘白规格精雕12格清瘦文官面庞 + 3D耳廓 + 乌黑八字须与尖山羊胡（对齐 zhouan.png，告别16格大饼脸！）
+  head(v, { beard: 'goatee', skin: SK_Z, old: false, scholar: true });
+  // 深黑缠头布帻 + 顶后小发髻（紧贴精雕头型）
+  cbox2(v, 'head', -7, 49, -7, 6, 54, 6, PLUM, 2);
+  cbox2(v, 'head', -7, 50, -7, 6, 51, 6, PLUM_D, 2);
+  cbox2(v, 'head', -6, 55, -6, 5, 56, 5, PLUM, 2);
+  cbox2(v, 'head', -5, 56, -5, 4, 56, 4, 0x3e323c, 2);
+  B(v, 'head', -2, 57, -5, 1, 60, -1, HAIR);
   flag(v); sleeveBow(v); return v;
 }
 function servant(look: 0 | 1, el: boolean): V {
@@ -432,9 +433,9 @@ function servant(look: 0 | 1, el: boolean): V {
 function swordsman(el: boolean): V {
   const v = fine(); skel(v);
   body(v, { coat: el ? CRIM : SILK, coatD: el ? CRIM_D : SILK_D, trim: el ? GOLD : INK, trou: INK_L, sash: el ? GOLD_D : INK, sashD: 0x0e0c10, skirt: 'knee', legs: 'boot', arms: 'wide', elite: el });
-  head(v, { beard: 'goatee' });
+  head(v, { beard: 'goatee', scholar: true });
   // a small black crown over the topknot; ELITE upgrades to a towering gilded crimson lotus sword-master crown + jade belt pendant!
-  cbox2(v, 'head', -8, 52, -8, 7, 53, 7, HAIR, 2);
+  cbox2(v, 'head', -6, 52, -6, 5, 53, 5, HAIR, 2);
   B(v, 'head', -3, 54, -3, 2, el ? 62 : 58, 2, el ? CRIM : INK).box(-3, el ? 62 : 58, -3, 2, el ? 62 : 58, 2, el ? GOLD : INK_L).box(-6, 56, 0, 5, 56, 0, el ? GOLD : 0xc8c0a8);
   if (el) {
     B(v, 'head', -4, 54, -4, 3, 55, 3, GOLD).box(-2, 63, -2, 1, 65, 1, GOLD);
@@ -510,20 +511,18 @@ function cuiXuan(): V {
     cbox2(v, 'fore' + L, wa, 21, -5, wb, 22, 5, IV_D, 2);
     B(v, 'fore' + L, wa + 1, 23, 5, wb - 1, 26, 5, IV_L).box(wa + 1, 23, -5, wb - 1, 26, -5, IV_D);
   }
-  // Lean sculpted aristocratic scholar skull + 两鬓与长须夹银白丝（对齐 cuixuan.png！）
+  // Lean Liu-Bai-spec 12-wide sculpted aristocratic scholar skull + 3D ears + 两鬓与长须夹银白丝（对齐 cuixuan.png！）
   B(v, 'neck', -2, 38, -2, 1, 39, 1, SK).box(-2, 38, -2, 1, 38, 1, SK_D);
-  cbox2(v, 'head', -7, 43, -7, 6, 53, 6, SK, 2);
-  cbox2(v, 'head', -6, 41, -6, 5, 42, 6, SK, 2);
-  cbox2(v, 'head', -4, 40, -5, 3, 40, 5, SK, 1);
-  v.paint(q => (q.y >= 45 && (q.z <= -4 || ((q.x <= -6 || q.x >= 5) && q.z <= 2)) && q.c === SK ? 0x1b181c : null), 'head');
+  sculptHead(v, { y0: 40, y1: 53, w: 6, F: 5, zBack: -6, skin: SK, skinD: SK_D, style: 'scholar', earY: 44 });
+  v.paint(q => (q.y >= 45 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 2)) && q.c === SK ? 0x1b181c : null), 'head');
   // 鬓角与额发夹霜白丝（cuixuan.png 特征）
   const GR_H = 0xc8ccd4;
-  B(v, 'head', -7, 47, -1, -7, 48, 2, GR_H).box(6, 47, -1, 6, 48, 2, GR_H).box(-3, 51, 5, -1, 52, 5, GR_H);
-  v.part('head').symBox(2, 45, 6, 3, 46, 6, EYE).symBox(2, 47, 6, 4, 47, 6, 0x1b181c).box(-1, 44, 7, 0, 45, 7, SK_D);
+  B(v, 'head', -6, 47, -1, -6, 48, 2, GR_H).box(5, 47, -1, 5, 48, 2, GR_H).box(-3, 51, 5, -1, 52, 5, GR_H);
+  v.part('head').symBox(2, 45, 5, 3, 46, 5, EYE).symBox(2, 47, 5, 4, 47, 5, 0x1b181c).box(-1, 44, 6, 0, 45, 6, SK_D);
   const B_M = 0x1b181c;
-  B(v, 'jaw', -4, 42, 5, 3, 42, 6, B_M).box(-5, 35, 6, -4, 41, 6, B_M).box(3, 35, 6, 4, 41, 6, B_M)
-    .box(-5, 38, 6, -4, 40, 6, GR_H).box(3, 38, 6, 4, 40, 6, GR_H)
-    .box(-2, 31, 6, 1, 41, 7, B_M).box(-1, 33, 7, 0, 39, 7, GR_H).box(-1, 28, 6, 0, 30, 7, B_M).box(-1, 41, 7, 0, 41, 7, MOUTH);
+  B(v, 'jaw', -3, 42, 4, 2, 42, 5, B_M).box(-4, 35, 5, -3, 41, 5, B_M).box(2, 35, 5, 3, 41, 5, B_M)
+    .box(-4, 38, 5, -3, 40, 5, GR_H).box(2, 38, 5, 3, 40, 5, GR_H)
+    .box(-2, 31, 5, 1, 41, 6, B_M).box(-1, 33, 6, 0, 39, 6, GR_H).box(-1, 28, 5, 0, 30, 6, B_M).box(-1, 41, 6, 0, 41, 6, MOUTH);
   liangguan(v, false); fanAndBlade(v); return v;
 }
 

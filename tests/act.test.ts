@@ -321,12 +321,14 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(archTier(p, 'blood')).toBe(3);
   });
 
-  it('onboarding & QTE readability invariants (act-125): generous QTE windows for ult, clash, and chain parry', () => {
+  it('onboarding & QTE readability invariants (act-125 / act-246): balanced QTE windows with real clash pressure', () => {
     expect(TUNE.qteTime).toBeGreaterThanOrEqual(1.4);
     expect(TUNE.clashTime).toBeGreaterThanOrEqual(1.6);
-    expect(TUNE.clashTime).toBeLessThanOrEqual(2.4);
+    expect(TUNE.clashTime).toBeLessThanOrEqual(2.5);
     expect(TUNE.chainWin).toBeGreaterThanOrEqual(0.18);
-    expect(TUNE.clashPush).toBeGreaterThanOrEqual(0.14);
+    expect(TUNE.clashPush).toBeGreaterThanOrEqual(0.095);
+    expect(TUNE.clashPush).toBeLessThanOrEqual(0.13);
+    expect(TUNE.clashBoss).toBeGreaterThanOrEqual(0.65);
   });
 
   it('console polish invariants (act-126): conical hat default with full under-hat hair crown, shader bloodVig, and zombie-voice audio recovery', () => {

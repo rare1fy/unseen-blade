@@ -10,7 +10,7 @@
 // 一起藏 / 露。冰壳都比身体外扩一格，不和身体同格）。
 import { type Col } from '../../look/voxkit';
 import { type V } from '../../bestiary/kit';
-import { fine, B, cbox, cbox2, plate, SIDES, MX, skel, face, hair, def, HAIR, MOUTH } from './fine_kit';
+import { fine, B, cbox, cbox2, plate, SIDES, MX, skel, face, hair, def, HAIR, MOUTH, sculptHead, armBracer } from './fine_kit';
 
 // ------------------------------------------------------------------ palette (每种材料 2～3 档；冷色)
 const BLK = 0x1e2026, BLK_D = 0x131418, BLK_L = 0x30343c;
@@ -82,9 +82,8 @@ function assassin(elite: boolean): V {
     B(v, part, ga, 18, -2, gb, 19, 2, BLK_L).box(ga, 18, -3, gb, 19, -3, STEEL_D).box(ga, 17, 3, gb, 20, 3, elite ? SILV : STEEL_D);
     v.box(bx, 18, 4, bx, 18, dl, elite ? ICE_L : STEEL, g).box(bx, 18, dl - 1, bx, 18, dl, 0xeef4f8, g).box(bx, 19, 4, bx, 19, dl - 2, STEEL_D);
   }
-  // sleek rounded-bevel masked head; ELITE gets horned dark-iron brow diadem + long glowing cyan tails!
-  cbox2(v, 'head', -6, 41, -6, 5, 50, 5, BLK, 2);
-  cbox2(v, 'head', -5, 39, -5, 4, 40, 5, BLK, 2);
+  // sleek Liu-Bai-spec tapered masked head; ELITE gets horned dark-iron brow diadem + long glowing cyan tails!
+  sculptHead(v, { y0: 39, y1: 50, w: 5, F: 5, zBack: -5, skin: BLK, skinD: BLK_D, style: 'scholar', ears: false });
   cbox2(v, 'head', -4, 51, -4, 3, 51, 3, BLK_L, 2);
   B(v, 'head', -4, 45, 5, 3, 46, 5, CSK_D).sym(2, 46, 5, elite ? ICE_L : 0xe4eef4, g);
   B(v, 'head', -1, 42, 6, 0, 44, 6, BLK);
@@ -120,11 +119,10 @@ function needler(elite: boolean): V {
   }
   B(v, 'handL', 11, 17, -1, 13, 21, 2, CSK).box(13, 17, -1, 13, 20, 2, CSK_D);
   fist(v, 'handR', -14, -12, -13, -12, 17, 21, 18, CSK, CSK_D, -14);
-  // sculpted rounded-bevel head + tapered chin
-  cbox2(v, 'head', -7, 42, -7, 6, 52, 6, CSK, 2);
-  cbox2(v, 'head', -6, 40, -6, 5, 41, 6, CSK, 2);
-  hair(v, { y: 44, back: -4, side: 5, front: 2, skin: CSK });
-  face(v, { F: 6, eyes: [2, 3], eyeY: 44, brows: [2, 4], browY: 46, nose: [-1, 0], noseY: [42, 43], mouth: [-2, 1, 41], noseC: CSK_D });
+  // Liu-Bai-spec sculpted 12-wide head (replaces 14-wide pancake!) + 3D ears + tapered chin
+  sculptHead(v, { y0: 40, y1: 52, w: 6, F: 5, zBack: -6, skin: CSK, skinD: CSK_D, style: 'heroic', earY: 44 });
+  hair(v, { y: 44, back: -3, side: 5, front: 2, skin: CSK });
+  face(v, { F: 5, eyes: [2, 3], eyeY: 44, brows: [2, 4], browY: 46, nose: [-1, 0], noseY: [42, 43], mouth: [-2, 1, 41], noseC: CSK_D });
   // sleek octagonal wide-brimmed flat 笠; ELITE gets wider black-lacquer double-tier silver ghost hat + hanging frost pendants + dark shoulder cloak!
   const hr = elite ? 14 : 12;
   cbox2(v, 'hat', -hr, 50, -hr, hr - 1, 50, hr - 1, elite ? BLK : HAT, 4);
@@ -174,9 +172,8 @@ function frostOfficer(elite: boolean): V {
   }
   fist(v, 'handR', -13, -11, -12, -11, 17, 21, 18, CSK, CSK_D, -13);
   B(v, 'handL', 10, 17, -1, 12, 21, 2, CSK).box(12, 17, -1, 12, 20, 2, CSK_D);
-  // lean sculpted scholar head (cbox2 + tapered chin) + protective cloth mask
-  cbox2(v, 'head', -6, 42, -6, 5, 53, 5, CSK, 2);
-  cbox2(v, 'head', -5, 40, -5, 4, 41, 5, CSK, 2);
+  // lean Liu-Bai-spec sculpted scholar head + 3D ears + tapered chin + protective cloth mask
+  sculptHead(v, { y0: 40, y1: 53, w: 6, F: 5, zBack: -6, skin: CSK, skinD: CSK_D, style: 'scholar', earY: 44 });
   hair(v, { y: 44, back: -3, side: 4, front: 1, skin: CSK });
   face(v, { F: 5, eyes: [2, 3], eyeY: 45, brows: [2, 4], browY: 47, nose: [-1, 0], noseY: [43, 44], noseC: CSK_D });
   v.paint(q => (q.y <= 43 && q.z >= 1 ? MASK : null), 'head').paint(q => (q.y === 43 && (q.x <= -6 || q.x >= 5) ? MASK_D : null), 'head');
@@ -237,20 +234,19 @@ function diver(elite: boolean): V {
   // a clawed left hand (three fingers hanging under the palm, darker nails); the right fist round the haft
   B(v, 'handL', 12, 18, -1, 14, 21, 2, DSK).box(12, 16, 2, 12, 17, 2, DSK_D).box(13, 16, 2, 13, 17, 2, DSK_D).box(14, 16, 2, 14, 17, 2, DSK_D);
   fist(v, 'handR', -15, -13, -14, -13, 17, 21, 18, DSK, DSK_D, -15);
-  // sculpted rounded-bevel drowned head + seamless flowing wet hair curtain (no clunky front sticks!)
-  cbox2(v, 'head', -8, 42, -8, 7, 53, 7, DSK, 2);
-  cbox2(v, 'head', -7, 40, -7, 6, 41, 7, DSK, 2);
-  hair(v, { y: 43, back: -5, side: 6, front: 2, c: WHAIR, skin: DSK });
-  face(v, { F: 7, eyes: [2, 3], eyeY: 46, brows: [2, 5], browY: 48, nose: [-1, 0], noseY: [44, 45], noseC: DSK_D });
-  if (elite) v.part('head').symBox(2, 46, 7, 3, 47, 7, ICE_L, 1);
-  B(v, 'head', -2, 41, 7, 1, 42, 7, 0x1a1414);
-  cbox2(v, 'head', -8, 52, -8, 7, 53, 7, WHAIR, 2); cbox2(v, 'head', -6, 54, -6, 5, 54, 5, WHAIR, 2);
-  B(v, 'head', -7, 38, -9, 6, 52, -9, WHAIR).box(-7, 38, -9, 6, 38, -9, 0x232c30);
-  for (const x of [-9, 8]) B(v, 'head', x, 40, -5, x, 51, 3, WHAIR).box(x, 40, -5, x, 40, 3, 0x232c30);
+  // Liu-Bai-spec sculpted 12-wide gaunt drowned head (replaces 16-wide pancake!) + seamless flowing wet hair curtain
+  sculptHead(v, { y0: 40, y1: 53, w: 6, F: 5, zBack: -6, skin: DSK, skinD: DSK_D, style: 'heroic', earY: 44 });
+  hair(v, { y: 43, back: -3, side: 5, front: 2, c: WHAIR, skin: DSK });
+  face(v, { F: 5, eyes: [2, 3], eyeY: 46, brows: [2, 4], browY: 48, nose: [-1, 0], noseY: [44, 45], noseC: DSK_D });
+  if (elite) v.part('head').symBox(2, 46, 5, 3, 47, 5, ICE_L, 1);
+  B(v, 'head', -2, 41, 5, 1, 42, 5, 0x1a1414);
+  cbox2(v, 'head', -6, 52, -6, 5, 53, 5, WHAIR, 2); cbox2(v, 'head', -5, 54, -5, 4, 54, 4, WHAIR, 2);
+  B(v, 'head', -5, 38, -7, 4, 52, -7, WHAIR).box(-5, 38, -7, 4, 38, -7, 0x232c30);
+  for (const x of [-7, 6]) B(v, 'head', x, 40, -4, x, 51, 2, WHAIR).box(x, 40, -4, x, 40, 2, 0x232c30);
   if (elite) {
     // Elite 寒渊水煞: jagged frost-bone horns on brow + sunken iron shoulder chains & ragged sea-weed shroud!
-    B(v, 'head', -7, 53, 4, -5, 57, 6, ICE, 1).box(-8, 57, 5, -7, 60, 6, ICE_L, 1);
-    B(v, 'head', 4, 53, 4, 6, 57, 6, ICE, 1).box(6, 57, 5, 7, 60, 6, ICE_L, 1);
+    B(v, 'head', -5, 53, 3, -4, 57, 4, ICE, 1).box(-6, 57, 4, -5, 60, 5, ICE_L, 1);
+    B(v, 'head', 3, 53, 3, 4, 57, 4, ICE, 1).box(4, 57, 4, 5, 60, 5, ICE_L, 1);
     B(v, 'cape', -9, 14, -8, 8, 36, -7, WEED_D).box(-9, 14, -8, 8, 16, -7, ICE, 1);
     for (const [L, s] of SIDES) { const [pa, pb] = MX(s, 11, 16); B(v, 'arm' + L, pa, 34, -3, pb, 38, 4, IRON).box(pa, 38, -3, pb, 38, 4, ICE, 1); }
   }
@@ -305,19 +301,18 @@ function jailer(elite: boolean): V {
   }
   B(v, 'handL', 18, 16, -2, 24, 21, 4, CSK_D).box(24, 16, -2, 24, 20, 4, 0x6e5444);
   B(v, 'handR', -25, 16, -2, -19, 21, 4, CSK_D).box(-25, 16, -2, -25, 20, 4, 0x6e5444).box(-22, 18, -2, -21, 19, 4, null);
-  // sculpted rounded-bevel shaven brute skull + clean crown dome & short tapered beard
-  cbox2(v, 'head', -8, 46, -8, 7, 58, 7, CSK, 2);
-  cbox2(v, 'head', -7, 44, -7, 6, 45, 7, CSK, 2);
-  cbox2(v, 'head', -6, 59, -6, 5, 59, 5, CSK, 2);
-  v.paint(q => (q.y >= 49 && q.y <= 51 && (q.z <= -5 || q.x <= -6 || q.x >= 5) && q.c === CSK ? 0x5a4a42 : null), 'head');
-  face(v, { F: 7, eyes: [2, 3], eyeY: 50, brows: [2, 6], browY: 52, nose: [-2, 1], noseY: [47, 48], noseC: CSK_D });
-  v.paint(q => (q.y <= 49 && q.y >= 44 && (q.x <= -6 || q.x >= 5) && q.z >= 0 ? BD : null), 'head');
-  B(v, 'jaw', -6, 42, 6, 5, 45, 8, BD).box(-4, 41, 7, 3, 41, 8, BD).box(-2, 45, 8, 1, 45, 8, MOUTH).box(-5, 46, 8, 4, 46, 8, BD);
+  // Liu-Bai-spec sculpted 14-wide burly jailer skull (replaces 16-wide pancake!) + 3D ears + short tapered beard
+  sculptHead(v, { y0: 44, y1: 58, w: 7, F: 6, zBack: -7, skin: CSK, skinD: CSK_D, style: 'burly', earY: 49 });
+  cbox2(v, 'head', -5, 59, -5, 4, 59, 4, CSK, 2);
+  v.paint(q => (q.y >= 49 && q.y <= 51 && (q.z <= -4 || q.x <= -5 || q.x >= 4) && q.c === CSK ? 0x5a4a42 : null), 'head');
+  face(v, { F: 6, eyes: [2, 3], eyeY: 50, brows: [2, 5], browY: 52, nose: [-1, 0], noseY: [47, 48], noseC: CSK_D });
+  v.paint(q => (q.y <= 49 && q.y >= 44 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head');
+  B(v, 'jaw', -5, 42, 6, 4, 45, 7, BD).box(-4, 41, 6, 3, 41, 7, BD).box(-2, 45, 7, 1, 45, 7, MOUTH).box(-4, 46, 7, 3, 46, 7, BD);
   if (elite) {
-    // Elite 典狱刑官: iron executioner helm with crest & cheek plates!
-    cbox2(v, 'head', -9, 53, -9, 8, 59, 8, IRON_D, 2); cbox2(v, 'head', -7, 60, -7, 6, 61, 6, IRON, 2);
-    B(v, 'head', -9, 53, 8, 8, 53, 8, SILV).box(-2, 54, 9, 1, 63, 9, SILV).box(-1, 62, -4, 0, 64, 8, ICE, 1);
-    for (const x of [-9, 8]) B(v, 'head', x, 46, -3, x, 52, 5, IRON_D).box(x, 46, -3, x, 46, 5, SILV);
+    // Elite 典狱刑官: iron executioner helm with crest & cheek plates fitted to sculpted skull!
+    cbox2(v, 'head', -8, 53, -8, 7, 59, 7, IRON_D, 2); cbox2(v, 'head', -6, 60, -6, 5, 61, 5, IRON, 2);
+    B(v, 'head', -8, 53, 7, 7, 53, 7, SILV).box(-2, 54, 8, 1, 63, 8, SILV).box(-1, 62, -4, 0, 64, 7, ICE, 1);
+    for (const x of [-8, 7]) B(v, 'head', x, 46, -3, x, 52, 4, IRON_D).box(x, 46, -3, x, 46, 4, SILV);
   }
   // the 木枷 slung on his back, a cell clear of it: two planks (a dark seam down the middle), a dark rim, two iron bands, the neck hole
   // and the two wrist holes cut through; from above it is the big wooden board over his shoulders
@@ -370,8 +365,7 @@ function conscript(look: 0 | 1): V {
   }
   B(v, 'handL', 8, 14, -1, 10, 17, 1, CSK).box(10, 14, -1, 10, 16, 1, CSK_D);
   B(v, 'handR', -11, 13, -1, -8, 17, 2, CSK).box(-11, 13, -1, -11, 16, 2, CSK_D).box(-10, 14, -1, -9, 15, 2, null);
-  cbox2(v, 'head', -6, 36, -6, 5, 45, 5, CSK, 2);
-  cbox2(v, 'head', -5, 34, -5, 4, 35, 5, CSK, 2);
+  sculptHead(v, { y0: 34, y1: 45, w: 5, F: 5, zBack: -5, skin: CSK, skinD: CSK_D, style: 'heroic', earY: 37 });
   face(v, { F: 5, eyes: [2, 3], eyeY: 38, brows: [2, 4], browY: 40, nose: [-1, 0], noseY: [36, 37], mouth: [-2, 1, 35], noseC: CSK_D });
   if (look === 0) {
     // a straw cape down the back (two tiers, the lower wider, a dark line at the foot of every tier of straw), tied at the throat
@@ -471,9 +465,8 @@ function boss(): V {
   B(v, 'offhand', 10, 19, -3, 11, 20, 2, BLK_L).box(10, 19, -4, 11, 20, -4, SILV);
   B(v, 'offhand', 10, 18, 3, 11, 21, 3, SILV).box(10, 19, 4, 10, 19, 11, STEEL).box(10, 20, 4, 10, 20, 11, STEEL_D);
   v.part('offhand').box(10, 16, 11, 10, 19, 12, ICE_L).box(10, 17, 10, 10, 18, 10, STEEL);
-  // Sculpted gaunt aristocratic skull (faithful to fengzhen.png: pale warm-ivory cheeks, widow's peak, sharp slanted eyes, sly thin moustache & pointed goatee)
-  cbox2(v, 'head', -6, 44, -5, 5, 54, 5, FSK, 2);
-  cbox2(v, 'head', -4, 42, -4, 3, 43, 5, FSK, 1);
+  // Liu-Bai-spec sculpted gaunt aristocratic scholar head + 3D ears (faithful to fengzhen.png!)
+  sculptHead(v, { y0: 42, y1: 54, w: 6, F: 5, zBack: -5, skin: FSK, skinD: FSK_D, style: 'scholar', earY: 46 });
   hair(v, { y: 47, back: -3, side: 4, front: 1, skin: FSK });
   // Widow's peak slick black hairline
   B(v, 'head', -1, 51, 5, 0, 52, 5, FBD).box(-5, 52, 5, 4, 53, 5, FBD);

@@ -185,10 +185,10 @@ function commonShared(b: Bones, a: Action | null, off: THREE.Vector3): boolean {
   const k = a.k;
   if (a.name === 'roar') {
     const s = curve(k, [[0, 0], [0.22, 1], [0.76, 1], [1, 0]]);
-    rot(b.spine, -0.24 * s, 0, 0); rot(b.neck, -0.22 * s, 0, 0);
-    rot(b.armL, -0.95 * s, 0, 0.62 * s); rot(b.foreL, -0.4 * s, 0, 0);
-    rot(b.armR, -1.25 * s, 0, -0.52 * s); rot(b.foreR, -0.35 * s, 0, 0);
-    off.y += 0.08 * s;
+    mov(b.hips, 0, -0.035 * s, 0);
+    rot(b.spine, -0.18 * s, 0, 0); rot(b.chest, -0.06 * s, 0, 0); rot(b.neck, -0.18 * s, 0, 0);
+    rot(b.armL, -0.88 * s, 0, 0.52 * s); rot(b.foreL, -0.4 * s, 0, 0);
+    rot(b.armR, -1.12 * s, 0, -0.46 * s); rot(b.foreR, -0.35 * s, 0, 0);
     return true;
   }
   if (a.name === 'salute') {
@@ -204,9 +204,8 @@ function commonShared(b: Bones, a: Action | null, off: THREE.Vector3): boolean {
 // ================================================================== 1. 赵云（常山赵子龙 · 游龙七探枪法）
 const zhaoPose: PoseFn = (b, t, a, off, self) => {
   const { mem, dt } = getMem(self ?? b, t, self);
-  const br = asymBreath(t, 2.8);
-  mov(b.hips, 0, br * 0.015, 0);
-  rot(b.spine, 0.06 + br * 0.02, -0.22, 0); rot(b.neck, -0.05, 0.20, 0);
+  const br = asymBreath(t, 3.4);
+  rot(b.spine, 0.05 + br * 0.010, -0.20, 0); rot(b.chest, br * 0.018, 0, 0); rot(b.neck, -0.04 - br * 0.010, 0.18, 0);
   // Heroic two-handed dragon-spear guard stance
   rot(b.armR, -0.34, 0, -0.18); rot(b.foreR, -0.92, 0, 0); rot(b.weapon, -0.16, 0.18, 0);
   rot(b.armL, -0.62, -0.34, 0.08); rot(b.foreL, -0.88, 0, 0);
@@ -292,9 +291,8 @@ const zhaoPose: PoseFn = (b, t, a, off, self) => {
 // ================================================================== 2. 吕布（温侯战神 · 鬼神无双戟法）
 const lubuPose: PoseFn = (b, t, a, off, self) => {
   const { mem, dt } = getMem(self ?? b, t, self);
-  const br = asymBreath(t, 3.1);
-  mov(b.hips, 0, br * 0.02, 0);
-  rot(b.spine, 0.02 + br * 0.022, -0.16, 0); rot(b.neck, -0.06, 0.14, 0);
+  const br = asymBreath(t, 3.8);
+  rot(b.spine, 0.02 + br * 0.010, -0.14, 0); rot(b.chest, br * 0.018, 0, 0); rot(b.neck, -0.04 - br * 0.008, 0.12, 0);
   // Towering arrogant God-of-War halberd posture (held wide & proud, zero plume clipping)
   rot(b.armR, -0.22, 0, -0.34); rot(b.foreR, -0.42, 0, 0); rot(b.weapon, -0.20, 0.12, -0.14);
   rot(b.armL, 0.14, 0, 0.22); rot(b.foreL, -0.45, 0, 0);
@@ -388,9 +386,8 @@ const lubuPose: PoseFn = (b, t, a, off, self) => {
 // ================================================================== 3. 夏侯惇（独眼猛将 · 拔矢断岳重刀）
 const xiahoudunPose: PoseFn = (b, t, a, off, self) => {
   const { mem, dt } = getMem(self ?? b, t, self);
-  const br = asymBreath(t, 2.9);
-  mov(b.hips, 0, br * 0.017, 0);
-  rot(b.spine, 0.09 + br * 0.022, -0.14, 0); rot(b.neck, -0.06, 0.12, 0);
+  const br = asymBreath(t, 3.6);
+  rot(b.spine, 0.08 + br * 0.010, -0.12, 0); rot(b.chest, br * 0.018, 0, 0); rot(b.neck, -0.05 - br * 0.008, 0.10, 0);
   // Heavy prowling wolf heavy-cleaver guard
   rot(b.armR, -0.28, 0, -0.20); rot(b.foreR, -0.88, 0, 0); rot(b.weapon, -0.26, 0, 0);
   rot(b.armL, -0.16, 0, 0.18); rot(b.foreL, -0.50, 0, 0);
@@ -465,9 +462,8 @@ const xiahoudunPose: PoseFn = (b, t, a, off, self) => {
 // ================================================================== 4. 陆逊（江东儒将 · 青冥焚江剑阵）
 const luxunPose: PoseFn = (b, t, a, off, self) => {
   const { mem, dt } = getMem(self ?? b, t, self);
-  const br = asymBreath(t, 3.2);
-  mov(b.hips, 0, br * 0.012, 0);
-  rot(b.spine, 0.02 + br * 0.015, -0.18, 0); rot(b.neck, -0.03, 0.16, 0);
+  const br = asymBreath(t, 3.8);
+  rot(b.spine, 0.02 + br * 0.008, -0.16, 0); rot(b.chest, br * 0.014, 0, 0); rot(b.neck, -0.03 - br * 0.006, 0.14, 0);
   // Aristocratic poised sword-sage guard (Wu Jian angled cleanly, left sword-finger poised behind waist)
   rot(b.armR, -0.44, 0, -0.14); rot(b.foreR, -0.92, 0, 0); rot(b.weapon, -0.32, 0, 0);
   rot(b.armL, 0.24, 0, 0.20); rot(b.foreL, -0.82, 0, 0);

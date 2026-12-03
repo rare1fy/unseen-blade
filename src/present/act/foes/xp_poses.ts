@@ -211,10 +211,10 @@ reg('xp_chain', (b, t, a) => {
   // idle / walking / reeling: the arm hanging, the chain dragged behind him
   put(b.armR, 0.1, 0, -0.1); put(b.foreR, -0.35);
   if (n === 'dizzy') {
-    // reeling from the swing: the body lolls round, the head rolls, the knees loose, the chain trailing
-    const s = curve(k, [[0, 0], [0.15, 1], [0.8, 1], [1, 0]]), w1 = Math.sin(t * 7), w2 = Math.sin(t * 4.6 + 1);
-    bend(b, 0.2 * s); rot(b.spine, 0.2 * s, 0.15 * w2 * s, 0.22 * w1 * s); rot(b.neck, 0.2 * s, 0.25 * w2 * s, -0.3 * w1 * s);
-    put(b.armL, 0.15 * s, 0, 0.25 * s); put(b.foreL, -0.2 * s); rot(b.armR, 0, 0, -0.1 * w1 * s);
+    // Heavy realistic exhaustion after spinning the iron chain: stooped shoulders, braced knees, slow labored breath
+    const s = curve(k, [[0, 0], [0.15, 1], [0.8, 1], [1, 0]]), w1 = Math.sin(t * 2.2), w2 = Math.sin(t * 1.6 + 1);
+    bend(b, 0.22 * s); rot(b.spine, (0.24 + 0.04 * w1) * s, 0.05 * w2 * s, 0.05 * w1 * s); rot(b.neck, 0.12 * s, 0.06 * w2 * s, -0.04 * w1 * s);
+    put(b.armL, 0.12 * s, 0, 0.18 * s); put(b.foreL, -0.2 * s); rot(b.armR, 0, 0, -0.04 * w1 * s);
   }
   dragChain(b);
 });
@@ -287,16 +287,14 @@ reg('xp_boss', (b, t, a, off) => {
     return;
   }
   if (n === 'burst') {
-    // the hands brought together at the chest and the body drawn in over 0 → 0.8 (slowly lower), flung wide open with the head back at the
-    // blow (0.8 → 0.9), then gathered back
+    // Grounded sinister frost-burst: coiled stance gathering cold chi -> explosive upright sleeve-flung release (feet planted, zero levitation or cartoon buzzing!)
     const motion = attackBeats(a!, true);
     attackBody(b, motion, 'cast');
     const { load: gth, hit: open } = motion;
     const shrink = gth * (0.52 + 0.48 * k);
-    bend(b, 0.45 * shrink); rot(b.spine, 0.3 * shrink - 0.3 * open, 0, 0); rot(b.neck, 0.2 * shrink - 0.5 * open, 0, 0); off.y += 0.12 * open;
-    put(b.armL, -1.15 * gth - 0.35 * open, 0, -0.55 * gth + 1.4 * open); put(b.foreL, -1.25 * gth - 0.1 * open);
-    put(b.armR, -1.15 * gth - 0.35 * open, 0, 0.55 * gth - 1.4 * open); put(b.foreR, -1.25 * gth - 0.1 * open);
-    if (open < 0.1 && gth > 0.5) { const sh = Math.sin(t * 50) * 0.02 * shrink; rot(b.chest, 0, sh, sh); }
+    bend(b, 0.38 * shrink); rot(b.spine, 0.26 * shrink - 0.22 * open, 0, 0); rot(b.neck, 0.16 * shrink - 0.28 * open, 0, 0);
+    put(b.armL, -1.10 * gth - 0.30 * open, 0, -0.52 * gth + 1.25 * open); put(b.foreL, -1.15 * gth - 0.1 * open);
+    put(b.armR, -1.10 * gth - 0.30 * open, 0, 0.52 * gth - 1.25 * open); put(b.foreR, -1.15 * gth - 0.1 * open);
     return;
   }
 }, false);

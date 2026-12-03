@@ -11,25 +11,29 @@ import { drawString, engagement, followThrough, grip, stance, support, weaponArc
 import type { BattleActor } from '../../bestiary/battle';
 
 type Bones = Record<string, Bone>;
-/** The ready stance. BattleActor adds the same gait as for the other regions. */
+/** The ready stance: grounded, composed human martial posture (feet planted, subtle ribcage breath, zero rubbery hip/head wiggling). */
 function base(b: Bones, t: number, o: { hunch?: number; armed?: 'r' | 'two' | 'bow' | 'none' } = {}) {
-  const br = Math.sin(t * 2.2);
-  mov(b.hips, 0, br * 0.015, 0);
-  rot(b.spine, 0.06 + (o.hunch ?? 0) + br * 0.02, Math.sin(t * 0.6) * 0.04, 0); rot(b.chest, br * 0.02, 0, 0);
-  rot(b.neck, -0.04 - (o.hunch ?? 0) * 1.1, Math.sin(t * 0.5) * 0.1, 0);
+  const br = Math.sin(t * 1.75);
+  rot(b.spine, 0.05 + (o.hunch ?? 0) + br * 0.008, 0, 0); rot(b.chest, br * 0.016, 0, 0);
+  rot(b.neck, -0.04 - (o.hunch ?? 0) * 1.1 - br * 0.008, 0, 0);
   // arms: the empty left hangs loose (a little bend at the elbow), the right holds its weapon forward
-  rot(b.armL, 0.05 + br * 0.03, 0, 0.1); rot(b.foreL, -0.25, 0, 0);
+  rot(b.armL, 0.05 + br * 0.012, 0, 0.09); rot(b.foreL, -0.25, 0, 0);
   if (o.armed === 'r') { rot(b.armR, -0.35, 0, -0.08); rot(b.foreR, -1.2, 0, 0); rot(b.weapon, -0.4, 0, 0); }
   else if (o.armed === 'two') { rot(b.armR, -0.55, 0, -0.1); rot(b.foreR, -1.0, 0, 0); rot(b.armL, -0.55, 0, 0.1); rot(b.foreL, -1.0, 0, 0); rot(b.weapon, -0.2, 0, 0); }
-  else { rot(b.armR, 0.05 + br * 0.03, 0, -0.1); rot(b.foreR, -0.25, 0, 0); }
+  else { rot(b.armR, 0.05 + br * 0.012, 0, -0.09); rot(b.foreR, -0.25, 0, 0); }
 }
 /** BattleActor supplies hurt and death over this ready stance. */
 function shared(b: Bones, a: Action | null, off: THREE.Vector3): boolean {
   if (!a) return true;
   const k = a.k;
   if (a.name === 'roar') {
-    const s = curve(k, [[0, 0], [0.3, 1], [0.8, 1], [1, 0]]), sh = Math.sin(k * 60) * 0.03 * s;
-    rot(b.spine, -0.35 * s, sh, 0); rot(b.neck, -0.4 * s, 0, 0); rot(b.jaw, 0.6 * s, 0, 0); rot(b.armL, -1.4 * s, 0, 0.9 * s); rot(b.armR, -1.2 * s, 0, -0.9 * s); off.y += 0.12 * s;
+    // Grounded commanding battle cry: planted feet, braced knees, dignified chest expansion (zero levitation or cartoon buzzing!)
+    const s = curve(k, [[0, 0], [0.24, 1], [0.78, 1], [1, 0]]);
+    mov(b.hips, 0, -0.04 * s, 0);
+    bend(b, 0.14 * s);
+    rot(b.spine, -0.18 * s, 0, 0); rot(b.chest, -0.08 * s, 0, 0); rot(b.neck, -0.22 * s, 0, 0); rot(b.jaw, 0.42 * s, 0, 0);
+    rot(b.armL, -0.85 * s, 0, 0.55 * s); rot(b.armR, -0.85 * s, 0, -0.52 * s);
+    void off;
     return true;
   }
   return a.name !== 'attack' && a.name !== 'cast';
