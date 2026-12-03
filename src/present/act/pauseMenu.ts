@@ -161,46 +161,18 @@ function drawGoldDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r:
   g.restore();
 }
 
-/** Paint the signature curved cold-steel Han sabre underline under the focused Pause row (`pause_menu_scheme_a`). */
-function drawSabreUnderline(g: CanvasRenderingContext2D, x0: number, x1: number, y: number, dpr: number) {
+/** Paint a restrained feathered antique-gold hairline under the focused Pause row (matching TitleRow). */
+function drawFocusHairline(g: CanvasRenderingContext2D, x0: number, x1: number, y: number, dpr: number) {
   const span = Math.max(40, x1 - x0);
-  const guardX = x0 + span * 0.11;
-  g.save();
-  // 1. Subtle bronze ring-pommel + dark cord grip on the left
-  const rR = Math.max(2, dpr * 2.4);
-  g.strokeStyle = '#c89848';
-  g.lineWidth = Math.max(1.1, dpr * 1.15);
-  g.strokeRect(x0, y - rR * 0.75, rR * 1.6, rR * 1.5);
-  g.fillStyle = '#2e221c';
-  g.fillRect(x0 + rR * 1.6, y - dpr * 1.3, Math.max(4, guardX - (x0 + rR * 1.6)), dpr * 2.6);
-  // Bronze guard tick
-  g.fillStyle = '#dfb05c';
-  g.fillRect(guardX, y - dpr * 3.2, Math.max(1.5, dpr * 1.8), dpr * 6.4);
-
-  // 2. Gleaming slight-curve Han sabre blade sweeping right and tapering to a needle point
-  const tipX = x1;
-  const tipY = y - dpr * 3.8;
-  const spineGrad = g.createLinearGradient(guardX, y, tipX, tipY);
-  spineGrad.addColorStop(0, '#788496');
-  spineGrad.addColorStop(0.55, '#dce6f4');
-  spineGrad.addColorStop(0.90, '#ffffff');
-  spineGrad.addColorStop(1, 'rgba(255,255,255,0.2)');
-  g.beginPath();
-  g.moveTo(guardX + dpr, y - dpr * 0.9);
-  g.quadraticCurveTo(guardX + span * 0.56, y + dpr * 1.5, tipX, tipY);
-  g.quadraticCurveTo(guardX + span * 0.56, y + dpr * 3.9, guardX + dpr, y + dpr * 1.4);
-  g.closePath();
-  g.fillStyle = spineGrad;
-  g.fill();
-
-  // Razor-bright upper edge glint
-  g.strokeStyle = 'rgba(255, 252, 240, 0.95)';
-  g.lineWidth = Math.max(1, dpr * 0.95);
-  g.beginPath();
-  g.moveTo(guardX + dpr * 2, y + dpr * 0.9);
-  g.quadraticCurveTo(guardX + span * 0.56, y + dpr * 2.8, tipX, tipY);
-  g.stroke();
-  g.restore();
+  const lineH = Math.max(1, Math.round(dpr * 1.25));
+  const grad = g.createLinearGradient(x0, 0, x0 + span, 0);
+  grad.addColorStop(0, 'rgba(216, 172, 92, 0)');
+  grad.addColorStop(0.14, 'rgba(246, 208, 124, 0.92)');
+  grad.addColorStop(0.45, 'rgba(255, 244, 212, 0.96)');
+  grad.addColorStop(0.78, 'rgba(214, 170, 92, 0.56)');
+  grad.addColorStop(1, 'rgba(214, 170, 92, 0)');
+  g.fillStyle = grad;
+  g.fillRect(x0, y, span, lineH);
 }
 
 function drawVermilionChop(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c1: string, c2: string, dpr: number) {
@@ -1308,7 +1280,7 @@ export class PauseMenu {
           g.fillRect(rx - Math.round(18 * kk * dpr), bgTop, rw + Math.round(18 * kk * dpr), bgBot - bgTop);
 
           drawGoldDiamond(g, rx - Math.round(2 * kk * dpr), midY, Math.max(4, Math.round(rh * 0.14)), '#f2cb72');
-          drawSabreUnderline(g, rx + Math.round(12 * kk * dpr), rx + Math.round(rw * 0.86), bgBot, dpr);
+          drawFocusHairline(g, rx - Math.round(10 * kk * dpr), rx + Math.round(rw * 0.94), bgBot, dpr);
         }
 
         const textX = rx + Math.round(16 * kk * dpr);
