@@ -1,7 +1,7 @@
 // 开始界面（唯一正式版：雪夜 · 破庙 —— 前景环首刀斜插积雪飞红绸 + 远景燃烧残殿火舌浓烟飞雪 + 原版锻铁像素「不见刀」标题 + 无框烟墨 1px 刀口细线轻菜单）
 // 其余 4 套早期实验版远景开始界面已归档至 docs/archive/experimental_titles.md。
 import { bladeBusy, runRoomBuild } from '../scenes/loadingBlade';
-import { bootBusy } from '../scenes/bootScreen';
+import { bootBusy, bootBlocking } from '../scenes/bootScreen';
 import { loadInFrames } from '../engine/buildSteps';
 import { language, t } from './i18n';
 import * as THREE from 'three';
@@ -1719,7 +1719,7 @@ class Title {
 
   private downAt = -1;
   pointer(type: string, x: number, y: number) {
-    if (bladeBusy()) return;
+    if (bladeBusy() || bootBlocking()) return false;
     if (this.beat !== 'menu' && this.beat !== 'confirm') return true;
     const i = this.rows.findIndex(p => p.inK > 0.5 && p.hit(x, y, this.gap));
     if (type === 'move') {
@@ -1734,7 +1734,7 @@ class Title {
   }
 
   private key(e: KeyboardEvent) {
-    if (bladeBusy()) return;
+    if (bladeBusy() || bootBlocking()) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || PAUSE.menu) return;
     const k = e.key.toLowerCase();
     if (k === 'arrowup' || k === 'w') { e.preventDefault(); PAD.device = 'key'; this.move(-1); }
@@ -1744,6 +1744,7 @@ class Title {
   }
 
   private pad(rdt: number) {
+    if (bladeBusy() || bootBlocking()) return;
     const gp = activePad();
     if (!gp) return;
     const ay = gp.axes[1] ?? 0, up = !!gp.buttons[12]?.pressed || ay < -0.5, down = !!gp.buttons[13]?.pressed || ay > 0.5, ok = !!gp.buttons[0]?.pressed || !!gp.buttons[9]?.pressed, back = !!gp.buttons[1]?.pressed;
