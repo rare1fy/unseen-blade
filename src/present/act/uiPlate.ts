@@ -234,52 +234,78 @@ const INLINE_MINI: Record<string, string[]> = {
   crit:   ['...#...', '...#...', '..###..', '###o###', '..###..', '...#...', '...#...'],
 };
 
-const KEYS: Array<[string, string, string]> = ([
-  // Currencies & meta resources
-  ['药引', 'herb', '#82f4ac'], ['残铁', 'iron', '#c4d2e8'], ['铜钱', 'coin', '#ffe074'], ['悟性', 'grasp', '#8ef8c0'],
-  // Core stats & survivability
-  ['气血上限', 'heart', '#ff7882'], ['气血', 'heart', '#ff7882'], ['回一口血', 'heart', '#8aff9a'], ['吸回一口血', 'heart', '#8aff9a'], ['一口血', 'heart', '#8aff9a'], ['吸回', 'heart', '#8aff9a'], ['回血', 'heart', '#8aff9a'], ['生命', 'heart', '#8aff9a'],
-  ['减伤', 'shield', '#8ec4ff'], ['护盾', 'shield', '#8ec4ff'], ['霸体', 'shield', '#ffd27a'],
-  ['下刀必暴', 'crit', '#ff9852'], ['必暴', 'crit', '#ff9852'], ['暴击', 'crit', '#ff9852'], ['听声一闪', 'crit', '#ff9852'], ['一闪', 'crit', '#ff9852'],
-  // Combat skills & blade terms (triggers & combo slots)
-  ['收尾一刀', 'blade', '#ffd27a'], ['第三刀', 'blade', '#ffd27a'], ['连刺第二下', 'blade', '#ffd27a'], ['连刺', 'blade', '#ffd27a'], ['第二刀伤害', 'blade', '#ff9852'], ['第二刀', 'blade', '#ffd27a'],
-  ['连环刀', 'blade', '#ffd27a'], ['箭步斩', 'blade', '#ffd27a'], ['裂阵斩', 'bolt', '#ffe066'], ['追霜', 'frost', '#84ecff'],
-  ['劈山', 'blade', '#ffd27a'], ['挑云', 'up', '#ffe08a'], ['斩击', 'blade', '#ffd27a'], ['斩杀', 'crit', '#ff9a6a'],
-  ['重斩', 'blade', '#ffd27a'], ['连爆八刀', 'blade', '#ffd27a'], ['回锋斩', 'crit', '#ffd27a'], ['穿风斩', 'dash', '#9ad8ff'],
-  ['刀光伤害', 'moon', '#ffe08a'], ['刀影伤害', 'blade', '#ff9852'], ['回程伤害', 'dart', '#a4e6ff'],
-  ['月牙刀光', 'moon', '#ffe88c'], ['长刀光', 'moon', '#9cf8cc'], ['刀光', 'moon', '#e8fff2'], ['刺光长', 'moon', '#9cf8cc'], ['刺光', 'moon', '#9cf8cc'], ['刀芒', 'moon', '#ffe88c'],
-  ['刀影', 'blade', '#ff8e72'], ['刀痕', 'blade', '#ffd27a'],
-  ['横扫一圈', 'blade', '#ffd27a'], ['横扫', 'blade', '#ffd27a'], ['扎穿', 'blade', '#9cf8cc'], ['补一刀', 'blade', '#ff9852'], ['劈一刀', 'blade', '#9cf8cc'], ['砸地', 'fire', '#ff9852'], ['撞墙', 'bone', '#ffd27a'],
-  ['一刀就倒', 'crit', '#ff6e64'], ['亮红圈', 'crit', '#ff6a5a'], ['红圈', 'crit', '#ff6a5a'], ['亮圈', 'crit', '#ff6a5a'],
-  ['攻击', 'blade', '#ffd27a'], ['伤害', 'blade', '#ffaa5c'],
-  ['高破势', 'parry', '#ffe68c'], ['专破架势', 'parry', '#ffe68c'], ['破势', 'parry', '#ffe68c'], ['听势', 'parry', '#ffe68c'], ['藏锋', 'draw', '#ffd27a'],
-  ['不见刀', 'ingot', '#ffd468'], ['绝技', 'ingot', '#ffd468'], ['杀气', 'ingot', '#ffaa5a'],
-  ['回半格气', 'qi', '#9cf2e6'], ['一格气', 'qi', '#d6f4ec'],
-  // Range / stat modifiers (clear highlights in upgrade & stat bars)
-  ['飞行距离', 'up', '#9ad8ff'], ['半径', 'moon', '#ffe08a'], ['裂缝长', 'fire', '#ff9e58'], ['裂缝', 'fire', '#ff9e58'], ['裂开地面', 'fire', '#ff9e58'], ['掀起来', 'up', '#ffe08a'],
-  ['最多五层', 'blood', '#ff9688'], ['浮空易伤', 'up', '#ffe08a'], ['连斩不断', 'blade', '#ffd27a'],
-  // Debuffs & elements
-  ['血爆', 'blood', '#ff6a5a'], ['出血', 'blood', '#ff6a5a'], ['放血', 'blood', '#ff6a5a'], ['流血', 'blood', '#ff6a5a'], ['淌血', 'blood', '#ff6a5a'], ['失血', 'blood', '#ff6a5a'],
-  ['破甲', 'bone', '#e0d0b8'], ['硬直', 'bone', '#e0d0b8'], ['断骨', 'bone', '#e0d0b8'], ['破绽', 'bone', '#e0d0b8'],
-  ['天雷', 'bolt', '#ffe468'], ['雷裂', 'bolt', '#ffe468'], ['落雷', 'bolt', '#ffe468'], ['惊雷', 'bolt', '#ffe468'], ['雷电', 'bolt', '#ffe468'],
-  ['寒气', 'frost', '#84ecff'], ['冻结', 'frost', '#84ecff'], ['霜', 'frost', '#84ecff'],
-  ['火油', 'fire', '#ff8c42'], ['灼烧', 'fire', '#ff8c42'],
-  // Darts & shadow
-  ['柳叶镖', 'dart', '#a4e6ff'], ['飞镖', 'dart', '#a4e6ff'], ['影针', 'dart', '#8cf0ff'], ['三镖', 'dart', '#a4e6ff'],
-  ['扇形散开', 'dart', '#a4e6ff'], ['齐飞', 'dart', '#a4e6ff'], ['折回', 'dart', '#c8b4ff'], ['钉住', 'stun', '#8cf0ff'], ['定住', 'stun', '#8cf0ff'],
-  ['残影', 'dash', '#c8b4ff'], ['扯绳', 'dart', '#ff7890'],
-  // Mobility & crowd control
-  ['完美闪避', 'dash', '#9ad8ff'], ['闪避', 'dash', '#9ad8ff'], ['冲刺', 'dash', '#9ad8ff'], ['起步', 'dash', '#c8b4ff'], ['穿过', 'dash', '#9cf8cc'], ['无敌', 'dash', '#b8ecff'],
-  ['俯冲斩', 'dash', '#9cf8cc'], ['化烟闪到', 'dash', '#c8b4ff'],
-  ['攻速', 'dash', '#9ad8ff'], ['移速', 'dash', '#9ad8ff'], ['冷却', 'dash', '#9ad8ff'],
-  ['挑上半空', 'up', '#ffe08a'], ['挑人上半空', 'up', '#ffe08a'], ['半空', 'up', '#ffe08a'], ['凌空', 'up', '#ffe08a'], ['跳过', 'up', '#9cf8cc'], ['踩趴', 'up', '#ffe08a'],
-  ['踹飞', 'dash', '#ffc890'], ['震开', 'dash', '#ffc890'], ['扫退', 'dash', '#ffc890'], ['打得更远', 'dash', '#ffc890'],
-  ['震慑', 'stun', '#f0e0a0'], ['发蒙', 'stun', '#f0e0a0'], ['失衡', 'stun', '#f0e0a0'], ['身形一顿', 'stun', '#f0e0a0'],
-] as Array<[string, string, string]>).sort((a, b) => b[0].length - a[0].length);
+// act-237: Curated, act-232/act-234-synced keyword table.
+// Inline 7x7 icons ONLY appear on the 4 hard currencies/resources (铜钱/残铁/药引/悟性);
+// all other gameplay keywords use clean semantic color without icon clutter.
+const KEYS: Array<[string, string | null, string]> = ([
+  // 1. Currencies & meta resources (ONLY group with inline icons)
+  ['铜钱', 'coin', '#ffe074'], ['残铁', 'iron', '#c4d2e8'], ['药引', 'herb', '#7cf0a8'], ['悟性', 'grasp', '#8ef8c0'],
 
-const RICH_NUM = /^([+\-−]?[0-9]+(?:\.[0-9]+)?(?:%|秒|点|枚|倍|层|阶|格|米)?|[一二三四五六七八九十百半两]+(?:秒|点|成|枚|倍|层|阶|格|米))/;
+  // 2. Four build archetypes & core mechanics (strictly aligned with ARCH_INFO palette)
+  // 血刃 (#ff6e64)
+  ['血刃', null, '#ff6e64'], ['血爆', null, '#ff6e64'], ['流血', null, '#ff6e64'], ['淌血', null, '#ff6e64'],
+  ['失血', null, '#ff6e64'], ['嗜血', null, '#ff6e64'], ['饮血', null, '#ff6e64'], ['斩杀', null, '#ff6e64'],
+  // 破势 (#ffd268)
+  ['重破架势', null, '#ffd268'], ['专破架势', null, '#ffd268'], ['巨额破势', null, '#ffd268'], ['重破势', null, '#ffd268'],
+  ['破势', null, '#ffd268'], ['破甲', null, '#ffd268'], ['破盾', null, '#ffd268'], ['架势', null, '#ffd268'],
+  ['碎甲', null, '#ffd268'], ['趁虚', null, '#ffd268'], ['弹反', null, '#ffd268'], ['破招', null, '#ffd268'],
+  ['内伤', null, '#ffd268'], ['重锋', null, '#ffd268'], ['断骨', null, '#ffd268'], ['崩劲', null, '#ffd268'],
+  // 影脉 (#a4b4ff)
+  ['影脉', null, '#a4b4ff'], ['点穴定身', null, '#a4b4ff'], ['点穴', null, '#a4b4ff'], ['截脉', null, '#a4b4ff'],
+  ['暗影印', null, '#a4b4ff'], ['影印', null, '#a4b4ff'], ['影爆', null, '#a4b4ff'], ['大影刃', null, '#a4b4ff'],
+  ['影刃', null, '#a4b4ff'], ['影针', null, '#a4b4ff'], ['霜镖', null, '#a4b4ff'], ['柳叶镖', null, '#a4b4ff'],
+  ['飞镖', null, '#a4b4ff'], ['追影', null, '#a4b4ff'], ['回息', null, '#a4b4ff'], ['假身', null, '#a4b4ff'],
+  ['受控', null, '#a4b4ff'], ['失衡', null, '#a4b4ff'], ['定身', null, '#a4b4ff'], ['残影', null, '#a4b4ff'],
+  // 化劲 (#76e8c4)
+  ['化劲', null, '#76e8c4'], ['护体真气盾', null, '#76e8c4'], ['真气盾', null, '#76e8c4'], ['护体', null, '#76e8c4'],
+  ['借力', null, '#76e8c4'], ['乘风', null, '#76e8c4'], ['愈战', null, '#76e8c4'], ['完美闪避', null, '#76e8c4'],
+  ['极限闪避', null, '#76e8c4'], ['疾闪', null, '#76e8c4'], ['闪避', null, '#76e8c4'], ['冲刺', null, '#76e8c4'],
+  ['攻速', null, '#76e8c4'], ['移速', null, '#76e8c4'], ['提速', null, '#76e8c4'], ['连击', null, '#76e8c4'], ['浮空', null, '#76e8c4'],
 
-/** Hades-2-style rich inline text with crisp 7×7 pixel icons before keywords and bright highlighted numbers. */
+  // 3. Survivability & combat resources
+  ['疗伤', null, '#7ee89c'], ['回血', null, '#7ee89c'], ['回气', null, '#7ee89c'], ['回复', null, '#7ee89c'],
+  ['气血上限', null, '#ff848c'], ['生命上限', null, '#ff848c'], ['气血', null, '#ff848c'], ['生命', null, '#ff848c'],
+  ['霸体减伤', null, '#8ec4ff'], ['护酒免伤', null, '#8ec4ff'], ['护盾', null, '#8ec4ff'], ['减伤', null, '#8ec4ff'],
+  ['免伤', null, '#8ec4ff'], ['霸体', null, '#8ec4ff'], ['无敌', null, '#8ec4ff'],
+  ['回真气', null, '#8cf2e6'], ['半格气', null, '#8cf2e6'], ['一格气', null, '#8cf2e6'], ['真气', null, '#8cf2e6'],
+  ['攒杀意', null, '#ffb858'], ['杀意', null, '#ffb858'], ['杀气', null, '#ffb858'], ['不见刀', null, '#ffb858'], ['绝技', null, '#ffb858'],
+
+  // 4. Critical hits & weapon elements
+  ['下刀必暴', null, '#ff9852'], ['下击必暴', null, '#ff9852'], ['全击必暴', null, '#ff9852'], ['必暴击', null, '#ff9852'],
+  ['必暴', null, '#ff9852'], ['暴击', null, '#ff9852'], ['会心', null, '#ff9852'], ['爆发', null, '#ff9852'],
+  ['听声一闪', null, '#ff9852'], ['二段一闪', null, '#ff9852'], ['一闪', null, '#ff9852'],
+  ['天雷', null, '#ffe468'], ['惊雷', null, '#ffe468'], ['落雷', null, '#ffe468'], ['雷裂', null, '#ffe468'],
+  ['雷枪', null, '#ffe468'], ['雷爆', null, '#ffe468'], ['雷震', null, '#ffe468'], ['雷柱', null, '#ffe468'], ['雷光', null, '#ffe468'],
+  ['寒气', null, '#84ecff'], ['冻结', null, '#84ecff'], ['追霜', null, '#84ecff'], ['霜爆', null, '#84ecff'], ['寒影', null, '#84ecff'],
+  ['火油', null, '#ff8c42'], ['灼烧', null, '#ff8c42'],
+
+  // 5. Core moves, weapon arts, 16 exclusive manuals & upgrade nouns
+  ['藏锋', null, '#f4d282'], ['见切', null, '#f4d282'], ['箭步斩', null, '#f4d282'], ['裂阵斩', null, '#f4d282'],
+  ['穿风斩', null, '#f4d282'], ['回锋斩', null, '#f4d282'], ['劈山', null, '#f4d282'], ['连环刀', null, '#f4d282'],
+  ['惊雷三斩', null, '#f4d282'], ['霜鳞六连', null, '#f4d282'], ['无锋两式', null, '#f4d282'], ['空中二段跳', null, '#f4d282'], ['二段跳', null, '#f4d282'],
+  ['二段居合', null, '#f4d282'], ['地裂剑气', null, '#f4d282'], ['水墨震波', null, '#f4d282'], ['清弹幕', null, '#f4d282'],
+  ['听声窗', null, '#f4d282'], ['气劲地裂波', null, '#f4d282'], ['断招', null, '#f4d282'],
+  ['月牙刀芒', null, '#f4d282'], ['追步双绝', null, '#f4d282'], ['裂地劈山', null, '#f4d282'], ['升龙断云', null, '#f4d282'],
+  ['八方雷旋', null, '#f4d282'], ['奔雷贯阵', null, '#f4d282'], ['穿心雷踹', null, '#f4d282'], ['陨星掠地', null, '#f4d282'],
+  ['满天撒星', null, '#f4d282'], ['回旋霜镖', null, '#f4d282'], ['错身留影', null, '#f4d282'], ['寻声牵红', null, '#f4d282'],
+  ['崩劲震岳', null, '#f4d282'], ['一闪连环', null, '#f4d282'], ['错身一闪', null, '#f4d282'], ['断岳气斩', null, '#f4d282'],
+  ['秘传', null, '#f4d282'], ['刀谱', null, '#f4d282'], ['心法', null, '#f4d282'], ['常驻加护', null, '#f4d282'],
+] as Array<[string, string | null, string]>).sort((a, b) => b[0].length - a[0].length);
+
+const EN_KEYS: Array<[string, string | null, string]> = ([
+  ['Coins', 'coin', '#ffe074'], ['Iron', 'iron', '#c4d2e8'], ['Herbs', 'herb', '#7cf0a8'], ['Herb', 'herb', '#7cf0a8'], ['Grasp', 'grasp', '#8ef8c0'],
+  ['Blood Burst', null, '#ff6e64'], ['Bleed', null, '#ff6e64'], ['Execute', null, '#ff6e64'], ['Blood', null, '#ff6e64'],
+  ['Poise', null, '#ffd268'], ['Armor Break', null, '#ffd268'], ['Parry', null, '#ffd268'], ['Guard Break', null, '#ffd268'],
+  ['Shadow-Pulse', null, '#a4b4ff'], ['Shadow Mark', null, '#a4b4ff'], ['Acupoint', null, '#a4b4ff'], ['Willow Dart', null, '#a4b4ff'], ['Dart', null, '#a4b4ff'], ['Shadow', null, '#a4b4ff'],
+  ['Fluidity', null, '#76e8c4'], ['Perfect Dodge', null, '#76e8c4'], ['Qi Shield', null, '#76e8c4'], ['Shield', null, '#8ec4ff'], ['Hyper-Armor', null, '#8ec4ff'],
+  ['Max HP', null, '#ff848c'], ['HP', null, '#ff848c'], ['Heal', null, '#7ee89c'], ['Kill Intent', null, '#ffb858'], ['Qi', null, '#8cf2e6'],
+  ['Crit', null, '#ff9852'], ['Flash', null, '#ff9852'], ['Lightning', null, '#ffe468'], ['Frost', null, '#84ecff'],
+  ['Boon', null, '#f4d282'], ['Manual', null, '#f4d282'],
+] as Array<[string, string | null, string]>).sort((a, b) => b[0].length - a[0].length);
+
+const RICH_NUM = /^([+\-−]?[0-9]+(?:\.[0-9]+)?(?:%|秒|点|枚|倍|层|阶|格|米|次|s|m)?|[一二三四五六七八九十百半两]+(?:秒|点|成|枚|倍|层|阶|格|米|段|圈|刀|招)|珍品|绝品|凡品|高阶|三选一)/;
+
+/** Restrained rich inline text: highlights curated keywords & numbers, with 7×7 icons only on currency/resource keywords. */
 export function richLine(
   g: CanvasRenderingContext2D | null,
   line: string,
@@ -298,6 +324,12 @@ export function richLine(
     const ox = align === 'center' ? x - w / 2 : x - w;
     return richLine(g, line, ox, y, px, base, numCol, keys, showIcons, 'left');
   }
+  const isEn = language === 'en';
+  const wordBoundary = (s: string, idx: number, len: number) => {
+    const prev = idx > 0 ? s[idx - 1] : '';
+    const next = idx + len < s.length ? s[idx + len] : '';
+    return !/[A-Za-z]/.test(prev) && !/[A-Za-z]/.test(next);
+  };
   let i = 0, cx = x, plain = '';
   const flush = () => {
     if (!plain) return;
@@ -307,12 +339,14 @@ export function richLine(
   };
   while (i < line.length) {
     const rest = line.slice(i);
-    const k = keys ? KEYS.find(([w]) => rest.startsWith(w)) : undefined;
+    const k = !keys ? undefined : isEn
+      ? EN_KEYS.find(([w]) => rest.startsWith(w) && wordBoundary(line, i, w.length))
+      : KEYS.find(([w]) => rest.startsWith(w));
     if (k) {
       flush();
-      if (showIcons) {
+      if (showIcons && k[1] && INLINE_MINI[k[1]]) {
         const c = Math.max(1, Math.round(px / 8.2)), iw = 7 * c;
-        if (g) drawPixIcon(g, INLINE_MINI[k[1]], Math.round(cx + 1), Math.round(y + (px * 1.04 - iw) / 2), c, { main: k[2], acc: '#ffffff' });
+        if (g) drawPixIcon(g, INLINE_MINI[k[1]], Math.round(cx + 1), Math.round(y + (px * 0.94 - iw) / 2), c, { main: k[2], acc: '#ffffff' });
         cx += iw + Math.round(px * 0.22);
       }
       if (g) bodyText(g, k[0], cx, y, px, k[2], 'left', '#08060c');
@@ -321,7 +355,7 @@ export function richLine(
       continue;
     }
     const n = rest.match(RICH_NUM);
-    if (n && (i === 0 || !/[一二三四五六七八九十]/.test(line[i - 1]))) {
+    if (n && (i === 0 || !/[一二三四五六七八九十A-Za-z]/.test(line[i - 1]))) {
       flush();
       if (g) bodyText(g, n[1], cx, y, px, numCol, 'left', '#08060c');
       cx += bodyW(n[1], px);
@@ -756,7 +790,7 @@ export class UiPlatePool {
     const title = localize(spec.text);
     const sub = spec.sub ? localize(spec.sub) : '';
     const hasPrice = (spec.price ?? 0) > 0;
-    const pKey = `tag|${SKIN.id}|${title}|${sub}|${spec.color ?? ''}|${spec.accent ?? ''}|${spec.icon ?? ''}|${spec.emblem ? 1 : 0}|${spec.frameless ? 1 : 0}|${spec.price ?? 0}|${spec.poor ? 1 : 0}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `tag2|${SKIN.id}|${title}|${sub}|${spec.color ?? ''}|${spec.accent ?? ''}|${spec.icon ?? ''}|${spec.emblem ? 1 : 0}|${spec.frameless ? 1 : 0}|${spec.price ?? 0}|${spec.poor ? 1 : 0}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const u = Math.max(1, Math.round(1.5 * kk * dpr));
@@ -765,14 +799,14 @@ export class UiPlatePool {
       const subPx = Math.max(Math.round(11.5 * dpr), Math.round((spec.emblem ? 11.8 : 12) * kk * dpr));
       const rimCol = spec.poor ? '#9c362c' : (spec.accent ?? '#d4a652');
       if (spec.emblem && spec.frameless && spec.icon) {
-        // act-214: Frameless feathered sumi-ink wash + crisp antique-gold hairline & diamond accent (zero neon rectangle)
+        // act-214 / act-237: Frameless feathered sumi-ink wash + crisp antique-gold hairline & pure-color richLine subtitle
         const icoBox = Math.round(24 * kk * dpr);
         const icoSz = Math.round(icoBox * 0.84);
         const wingX = Math.round(24 * kk * dpr);
         const padY = Math.round(7 * kk * dpr);
         const gap = Math.round(7 * kk * dpr);
         const tw = pixW(title) * pScale;
-        const sw = sub ? Math.ceil(bodyW(sub, subPx)) : 0;
+        const sw = sub ? Math.ceil(richLine(null, sub, 0, 0, subPx, '#dfd4be', '#fff4b8', true, false)) : 0;
         const lineGap = Math.round(5 * kk * dpr);
         const topW = icoBox + gap + tw;
         const innerW = Math.max(topW, sw);
@@ -834,7 +868,7 @@ export class UiPlatePool {
         g.fillStyle = '#f6d686'; g.fill();
         g.restore();
         if (sub) {
-          bodyText(g, sub, Math.round(c.width / 2), ruleY + Math.round(3.5 * kk * dpr), subPx, '#dfd4be', 'center', '#07050b');
+          richLine(g, sub, Math.round(c.width / 2), ruleY + Math.round(3.5 * kk * dpr), subPx, '#dfd4be', '#fff4b8', true, false, 'center');
         }
         this.upload(s, c, dpr, true);
       } else if (spec.emblem && spec.icon) {
