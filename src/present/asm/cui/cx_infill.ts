@@ -29,11 +29,11 @@ type Bx = ReturnType<typeof frame>;
 
 function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, touchesS = false) {
   const X0 = M(q.x0), Z0 = M(q.z0);
-  w.box(X0, 0, Z0, X0 + wc - 1, 56, Z0 + dc - 1, null);
-  // Trim 2-cell plaster coping overhangs (arena.ts:502 b0-2..b1+2) along all 4 rims + corners so zero coping floats!
+  w.box(X0, 0, Z0, X0 + wc - 1, 74, Z0 + dc - 1, null);
+  // Trim 2-cell plaster coping overhangs (arena.ts b0-2..b1+2) along all 4 rims + corners so zero coping floats!
   const trim = (wx: number, wz: number) => {
-    if (w.has(wx, 32, wz) || w.has(wx, 28, wz)) return;
-    for (let y = 33; y <= 56; y++) w.set(wx, y, wz, null);
+    if (w.has(wx, 32, wz) || w.has(wx, 28, wz) || w.has(wx, 44, wz)) return;
+    for (let y = 33; y <= 74; y++) w.set(wx, y, wz, null);
   };
   for (let x = -2; x <= wc + 1; x++) {
     for (const dz of [-2, -1, dc, dc + 1]) trim(X0 + x, Z0 + dz);
@@ -41,13 +41,12 @@ function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, touchesS 
   for (let z = 0; z < dc; z++) {
     for (const dx of [-2, -1, wc, wc + 1]) trim(X0 + dx, Z0 + z);
   }
-  // When a `#` block touches the south perimeter (touchesS), shapeBuild's N-S wall runs extend T=7 cells south past q.z1
-  // (plus 2-cell coping overhang) at full height y=38! Clip that corner stub flush with the chest-high front wall (y <= 14/18).
+  // When a `#` block touches the south perimeter (touchesS), clip any full-height N-S wall corner stub above SOUTH_WALL_H (34 cells)
   if (touchesS) {
-    w.box(X0, 15, Z0 + dc, X0 + wc - 1, 56, Z0 + dc + 9, null);
+    w.box(X0, 35, Z0 + dc, X0 + wc - 1, 74, Z0 + dc + 9, null);
     for (const dx of [-2, -1, wc, wc + 1]) {
       for (let dz = dc; dz <= dc + 9; dz++) {
-        for (let y = 19; y <= 56; y++) w.set(X0 + dx, y, Z0 + dz, null);
+        for (let y = 39; y <= 74; y++) w.set(X0 + dx, y, Z0 + dz, null);
       }
     }
   }
@@ -599,18 +598,20 @@ export function cuiEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
   const nearWall = (x: number, z: number) => {
     const X = M(x), Z = M(z);
     if (w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;
+    // Full solid ground footprint (±0.49m) so petals never hang over frozen ponds or bridges
+    if (!w.has(X + 7, -1, Z) || !w.has(X - 7, -1, Z) || !w.has(X, -1, Z + 7) || !w.has(X, -1, Z - 7)) return false;
     return w.has(X + 9, 6, Z) || w.has(X - 9, 6, Z) || w.has(X, 6, Z + 9) || w.has(X, 6, Z - 9);
   };
   const hitsPath = (x: number, z: number) => (f.layout.path ?? []).some(q => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5);
+  // Removed oversized flat 'cxsnow' cardboard strips; keep delicate small plum petals tucked strictly at dry wall roots
   for (const [kind, count, sMin, sMax, salt] of [
-    ['cxpetal', 105, 0.78, 1.25, 11],
-    ['cxsnow', 86, 0.85, 1.35, 23],
+    ['cxpetal', 70, 0.44, 0.66, 11],
   ] as const) {
     let placed = 0, tries = 0;
     while (placed < count && tries < count * 24) {
       tries++;
-      const x = PLAY.x0 + 0.35 + hash(tries, sd + salt, 7) * (PLAY.x1 - PLAY.x0 - 0.7);
-      const z = PLAY.z0 + 0.35 + hash(tries, sd + salt, 17) * (PLAY.z1 - PLAY.z0 - 0.7);
+      const x = PLAY.x0 + 0.45 + hash(tries, sd + salt, 7) * (PLAY.x1 - PLAY.x0 - 0.9);
+      const z = PLAY.z0 + 0.45 + hash(tries, sd + salt, 17) * (PLAY.z1 - PLAY.z0 - 0.9);
       if (!nearWall(x, z)) continue;
       const y = ground(c, x, z); if (y == null || y > 0.08) continue;
       c.cards.add(kind, x, z, { y: y + 0.012, s: sMin + hash(tries, sd, salt + 3) * (sMax - sMin), tint: 0xffffff });
@@ -643,21 +644,7 @@ export function cuiEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
 export function vaultDress(c: Ctx, f: { layout: Layout; p: Place }) {
   const w = c.w, sd = f.p.seed;
   const hitsPath = (x: number, z: number) => (f.layout.path ?? []).some(q => x > q.x0 - 0.6 && x < q.x1 + 0.6 && z > q.z0 - 0.6 && z < q.z1 + 0.6);
-  const nearWall = (x: number, z: number) => {
-    const X = M(x), Z = M(z);
-    if (w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;
-    return w.has(X + 9, 6, Z) || w.has(X - 9, 6, Z) || w.has(X, 6, Z + 9) || w.has(X, 6, Z - 9);
-  };
-  let placed = 0, tries = 0;
-  while (placed < 48 && tries < 960) {
-    tries++;
-    const x = PLAY.x0 + 0.4 + hash(tries, sd + 19, 7) * (PLAY.x1 - PLAY.x0 - 0.8);
-    const z = PLAY.z0 + 0.4 + hash(tries, sd + 19, 17) * (PLAY.z1 - PLAY.z0 - 0.8);
-    if (!nearWall(x, z)) continue;
-    const y = ground(c, x, z); if (y == null || y > 0.08) continue;
-    c.cards.add('cxincense', x, z, { y: y + 0.012, s: 0.72 + hash(tries, sd, 29) * 0.38, tint: 0xffffff });
-    placed++;
-  }
+  // Removed oversized flat 'cxincense' cardboard strips; keep crisp 3D lacquer blade plinths & bronze floor braziers below!
   // Low non-blocking indoor vault wall-root accents (gleaming lacquer blade plinths + bronze incense braziers)
   const pts: Array<[number, number]> = [];
   for (let i = 0; i < 220 && pts.length < 10; i++) {

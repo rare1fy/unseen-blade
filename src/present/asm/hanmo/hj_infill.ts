@@ -86,16 +86,16 @@ export const PL = {
 
 let curExits: Array<{ side: string; x: number; z: number }> | undefined;
 
-/** Clear shapeBuild's perimeter mud/brick walls inside a # rect PLUS any 1-2 cell overhanging coping/pilaster rim left floating at y = 33..42 */
+/** Clear shapeBuild's perimeter mud/brick walls inside a # rect PLUS any 1-2 cell overhanging coping/pilaster rim left floating at y = 33..74 */
 function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, _adj?: Sides, _ex?: Sides) {
   const X0 = M(q.x0), Z0 = M(q.z0);
-  w.box(X0, 0, Z0, X0 + wc - 1, 44, Z0 + dc - 1, null);
+  w.box(X0, 0, Z0, X0 + wc - 1, 74, Z0 + dc - 1, null);
   const nearExit = (wx: number, wz: number) => !!curExits?.some(e => Math.hypot((wx + 0.5) * CELL - e.x, (wz + 0.5) * CELL - e.z) < 2.2);
   // strip orphaned 1-2 cell wall-coping overhang around the entire perimeter + corners (never touches gate lintels or supported walls/buildings!)
   const trimRim = (wx: number, wz: number) => {
     if (nearExit(wx, wz)) return;
-    if (w.has(wx, 20, wz) || w.has(wx, 28, wz) || w.has(wx, 32, wz)) return;
-    for (let y = 33; y <= 42; y++) w.set(wx, y, wz, null);
+    if (w.has(wx, 20, wz) || w.has(wx, 28, wz) || w.has(wx, 32, wz) || w.has(wx, 44, wz)) return;
+    for (let y = 33; y <= 74; y++) w.set(wx, y, wz, null);
   };
   for (const off of [1, 2]) {
     for (let x = -2; x <= wc + 1; x++) { trimRim(X0 + x, Z0 - off); trimRim(X0 + x, Z0 + dc - 1 + off); }

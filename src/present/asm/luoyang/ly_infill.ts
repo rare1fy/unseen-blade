@@ -52,24 +52,24 @@ function inAnyBox(boxes: CellBox[], wx: number, wz: number) {
   return false;
 }
 
-/** Clear shapeBuild's uniform perimeter wall cage (up to y = 55 for raised platform walls) without slicing open gateFrames. */
+/** Clear shapeBuild's uniform perimeter wall cage (up to y = 74 for raised tall walls) without slicing open gateFrames. */
 function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, exits?: ExitSpec[]) {
   const X0 = M(q.x0), Z0 = M(q.z0);
   const gates = exitGateBoxes(exits);
   if (!gates.length) {
-    w.box(X0, 0, Z0, X0 + wc - 1, 56, Z0 + dc - 1, null);
+    w.box(X0, 0, Z0, X0 + wc - 1, 74, Z0 + dc - 1, null);
   } else {
     for (let x = X0; x < X0 + wc; x++) {
       for (let z = Z0; z < Z0 + dc; z++) {
-        const yMax = inAnyBox(gates, x, z) ? 35 : 56;
+        const yMax = inAnyBox(gates, x, z) ? 52 : 74;
         for (let y = 0; y <= yMax; y++) w.set(x, y, z, null);
       }
     }
   }
   const trimRim = (wx: number, wz: number) => {
     if (inAnyBox(gates, wx, wz)) return;
-    if (w.has(wx, 28, wz) || w.has(wx, 32, wz) || w.has(wx, 48, wz)) return;
-    for (let y = 33; y <= 56; y++) w.set(wx, y, wz, null);
+    if (w.has(wx, 28, wz) || w.has(wx, 32, wz) || w.has(wx, 44, wz) || w.has(wx, 48, wz)) return;
+    for (let y = 33; y <= 74; y++) w.set(wx, y, wz, null);
   };
   for (let x = -1; x <= wc; x++) { trimRim(X0 + x, Z0 - 1); trimRim(X0 + x, Z0 + dc); }
   for (let z = 0; z < dc; z++) { trimRim(X0 - 1, Z0 + z); trimRim(X0 + wc, Z0 + z); }

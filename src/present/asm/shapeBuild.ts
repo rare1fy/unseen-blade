@@ -59,7 +59,7 @@ export function outline(g: FloorGrid): Run[] {
 export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number) {
   const box: B = (x0, y0, z0, x1, y1, z1, col) => { c.w.box(Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), col); };
   // (a drawn room's doors, hollow walls and barricades are moving pieces (act/puzzles.ts): the walls are built round them as if open)
-  const g = new FloorGrid(sp.fixed ? { ...sp, fixed: { ...sp.fixed, closed: [] } } : sp, 4), T = M(WALL.thick), H = M(wallHOf(plan.style)) - 1, Hfront = M(SOUTH_WALL_H) - 1;
+  const g = new FloorGrid(sp.fixed ? { ...sp, fixed: { ...sp.fixed, closed: [] } } : sp, 4), T = M(WALL.thick), H = M(plan.wallH ?? wallHOf(plan.style)) - 1, Hfront = M(SOUTH_WALL_H) - 1;
   const cX = (i: number) => M(g.x0) + i * S, cZ = (j: number) => M(g.z0) + j * S;
   const r = (k: number) => { let h = (seed * 374761393 + k * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   // gates cut their gap in the run they sit on (the run's line, and only where the gap overlaps the run)
@@ -112,8 +112,8 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
       }
       if (sp.fixed?.id === 'fallen_hall' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
         const brokenEnd = Math.floor((s0 + s1) / 2);
-        palaceWall(frame(c.w, 0, 0), s0, s1, b0, b1, 46,
-          { drops: [[s0, brokenEnd, 24]], seed, plaster: 0.95 });
+        palaceWall(frame(c.w, 0, 0), s0, s1, b0, b1, 56,
+          { drops: [[s0, brokenEnd, 42]], seed, plaster: 0.95 });
       } else wallPiece(box, plan.style, run.along, s0, s1, b0, b1, h, r, salt++);
     }
     if (southGateX != null) {

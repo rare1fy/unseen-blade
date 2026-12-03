@@ -2820,3 +2820,23 @@
   3. **零长度平滑法线 `NaN` 泛光白屏根治（`actorFace.ts`）**：修复 1 格薄片正反面平均抵消导致的 0 向量平滑法线（原 `fine_white`/`fine_hat` 各 226 顶点触发旧版 Shader `normalize(0) → NaN → UnrealBloomPass` 整块白屏），CPU 端自动回退为真实面法线，并在新旧/脸部三套 Shader 补齐 `normalize` 与 `pow(..., 2.6)` 正底数保护。
   4. **预览台一键对比（`lab.ts` / `animPreview.ts`）**：新增一键切换路线 A / 旧版逐格与实时面数统计按钮。
 - **实测结果**：113 平滑角色总面数 **1,460,748 → 150,526（-89.7%，均值 1,332 面）**，GPU 显存 **394.71 → 57.64 MB（-85.4%）**，构建提速 14.6%，全库 161 角色表面积误差 `6.445e-12`、骨骼错配 0；乌林 7 张地图总面数下降 **85.2%–88.0%**，`cx_lotus` 发光面 **11,326 → 90**。
+
+---
+
+## 开场画面去繁归简与明月回归 + 全地域围墙不可二段跳越拔高（方案 A）+ 2D 扁平「方块片」全量清理（`act-235`，12-03）
+
+- **用户反馈**：
+  1. 「经过几波场景调整过后，我开场那个刀插雪地里的画面画面里的内容变得好多好杂，天上以前那个很有氛围感的月亮也没了。」
+  2. 「然后场景里的那些墙还是不够高啊，我感觉很多墙是肉眼上二段跳就可以跳过去了。然后很多场景的地面和水上都有这个方块片，是啥东西？」
+  3. 确认采用**方案 A**（南侧镜头围墙拉高至 `2.38m` 高于人物身高，南缘近战借既有角色轮廓线透显）。
+- **根因诊断与修改要点**：
+  1. **待机画面去繁归简 & 天顶冷月回归（`title.ts` / `show.ts`）**：
+     - 查明失月与杂乱主因：① `bb021cd` 为给 4 镜开场 CG 复用而将 `title-snow` 扩建为 3 栋燃烧三合院 + 13 处火口 + 340 火星；② `6eb7bf5` 为 `title` 叠入 `MANOR_GROUPS` 亭台灯柱夹墙，并在 `hj_temple.ts:far()` 中于 `z = -61.5m` 砌起 `h = 224` 格（`15.68m`）平顶灰山墙（仰角 `0.203`），直接把仰角 `0.145` 的满月挡在山后。
+     - 将待机 `titleDefinition`（`pack: 'title-snow'`）与 4 镜开场 CG `compoundTitleDefinition`（`pack: 'compound-snow'`，由 `show.ts` 独立调用）彻底解耦；待机画面恢复极简意境——仅远景单座残殿燃烧（`burnTitleHall` 5 处定向火源 / 3 烟柱 / 110 火星、删去黄巾符幡）、清空 `groups: []`、围墙保持观景 `2.38m`、改用低矮 `titleSnowFar` 敞开墨蓝夜空，天顶正中挂回冷辉满月（`skyDisc: [0.095, 0.172, -1]`，`skyDiscCol: [0.64, 0.70, 0.84]`）。
+  2. **全地域围墙、门楼与机关门拉高至「肉眼不可二段跳越」（方案 A）（`arena.ts` / `arena_sandbag.ts` / `shapeBuild.ts` / `puzzles.ts` / 六地域 `*_infill.ts`）**：
+     - 基准身高刘白 `1.82m`、二段跳顶高约 `3.05m`：`WALL_TALL` 由 `2.45m`（35 格）抬至 `3.50m`（50 格），南侧镜头围墙 `SOUTH_WALL_H` 由 `1.19m`（17 格）抬至 `2.38m`（34 格，高于主角）；新增 `STYLE_WALL_H` 彻底升级三套原 `1.19m` 矮样式——`wattle` 升级为 `2.94m`（42 格）加固木桩高寨篱、`sandbag` 升级为 `3.08m`（44 格）沙袋垒墙配覆霜尖木栅（`arena_sandbag.ts`）、`rail` 升级为 `2.80m`（40 格）楼船高舷木挡板与立柱；
+     - 同步收紧 `wallPiece` 断墙缺口深度（`4..6 → 2..4` 格）、等比拔高 `southGateFrame` / `gateFrame` / `fallen_hall` 北墙（`46 → 56` 格）与 `puzzles.ts` 机关门高度（`PH = Math.max(38, M(wallHOf(style)) - 1)`）；同步将全部六地域 `*_infill.ts` 的 `clearShapeWalls` 清理高度上限提至 `74` 格并更新门楣与南墙根防误裁边界。
+  3. **全地域 2D 扁平「方块片」贴片清零与防悬水落脚校验（`xp_infill.ts` / `hj_{temple,village,field}.ts` / `hideout.ts` / `ly_common.ts` / `wl_infill.ts` / `cx_infill.ts` / `north_far.ts`）**：
+     - 查明用户截图中的桥面与水面「方块片」系 `xp_infill.ts` 中 `16×16` 放大至 `1.1~1.4m` 宽的 2D 平面卡片 `xpstone`（由 `nearWater` 触发且仅查中心单格地面），导致 4 条扁平方块与 `xpfrost` 压在红木桥面并悬空探出运河水面；
+     - 彻底移除下邳 `xpstone` 及全游戏同类 2D 扁平方块条（汉末/据点 `vpebble`、洛阳 `lytile`/`lyash`、乌林 `wlrope`/`wlscorch`、崔府 `cxsnow`/`cxincense`、北道 `nr1dust`–`nr4frost`/`pebbles`/`crack`）；保留的墙根 `xpfrost`、`cxpetal` 及草叶装饰严格限定干地墙根（绝不沿水边投放），并统一增加 `±6~±7` 格 3×3 实心陆地脚印校验（零上桥、零探水）。
+- **验证**：`tsc --noEmit` 0 错，`roomMaps` / `airwalls` / `roomShape` / `solids` / `i18n` 5 套件 324 项单测全绿（全地域 0 浮空体素），无头 Chrome 1280×720 实拍验收开场明月雪庭、十字路口、下邳白门楼、乌林铁链船与麦场 5 组前后对比图 0 报错。

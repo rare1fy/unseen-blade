@@ -28,10 +28,10 @@ type Bx = ReturnType<typeof frame>;
 
 function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, touchesS = false) {
   const X0 = M(q.x0), Z0 = M(q.z0);
-  w.box(X0, 0, Z0, X0 + wc - 1, 56, Z0 + dc - 1, null);
+  w.box(X0, 0, Z0, X0 + wc - 1, 74, Z0 + dc - 1, null);
   const trim = (wx: number, wz: number) => {
-    if (w.has(wx, 30, wz) || w.has(wx, 24, wz)) return;
-    for (let y = 31; y <= 56; y++) w.set(wx, y, wz, null);
+    if (w.has(wx, 30, wz) || w.has(wx, 24, wz) || w.has(wx, 42, wz)) return;
+    for (let y = 31; y <= 74; y++) w.set(wx, y, wz, null);
   };
   for (let x = -2; x <= wc + 1; x++) {
     for (const dz of [-2, -1, dc, dc + 1]) trim(X0 + x, Z0 + dz);
@@ -39,12 +39,12 @@ function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, touchesS 
   for (let z = 0; z < dc; z++) {
     for (const dx of [-2, -1, wc, wc + 1]) trim(X0 + dx, Z0 + z);
   }
-  // Clip any full-height shapeBuild N-S wall corner stub extending T=7 cells south past q.z1 on south-edge blocks!
+  // Clip any full-height shapeBuild N-S wall corner stub extending T=7 cells south past q.z1 on south-edge blocks (above SOUTH_WALL_H=34)
   if (touchesS) {
-    w.box(X0, 15, Z0 + dc, X0 + wc - 1, 56, Z0 + dc + 9, null);
+    w.box(X0, 35, Z0 + dc, X0 + wc - 1, 74, Z0 + dc + 9, null);
     for (const dx of [-2, -1, wc, wc + 1]) {
       for (let dz = dc; dz <= dc + 9; dz++) {
-        for (let y = 19; y <= 56; y++) w.set(X0 + dx, y, Z0 + dz, null);
+        for (let y = 38; y <= 74; y++) w.set(X0 + dx, y, Z0 + dz, null);
       }
     }
   }
@@ -608,21 +608,7 @@ export function wulinEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
       || !w.has(X + 12, -1, Z) || !w.has(X - 12, -1, Z) || !w.has(X, -1, Z + 12) || !w.has(X, -1, Z - 12);
   };
   const hitsPath = (x: number, z: number) => (f.layout.path ?? []).some(q => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5);
-  for (const [kind, count, sMin, sMax, salt] of [
-    ['wlrope', 72, 0.78, 1.20, 17],
-    ['wlscorch', 64, 0.78, 1.20, 31],
-  ] as const) {
-    let placed = 0, tries = 0;
-    while (placed < count && tries < count * 24) {
-      tries++;
-      const x = PLAY.x0 + 0.35 + hash(tries, sd + salt, 9) * (PLAY.x1 - PLAY.x0 - 0.7);
-      const z = PLAY.z0 + 0.35 + hash(tries, sd + salt, 13) * (PLAY.z1 - PLAY.z0 - 0.7);
-      if (!nearEdge(x, z)) continue;
-      const y = ground(c, x, z); if (y == null || y > 0.08) continue;
-      c.cards.add(kind, x, z, { y: y + 0.012, s: sMin + hash(tries, sd, salt + 3) * (sMax - sMin), tint: 0xffffff });
-      placed++;
-    }
-  }
+  // Removed oversized flat 'wlrope'/'wlscorch' cardboard strips — keep real 3D mooring bollards & shields below!
   const pts: Array<[number, number]> = [];
   for (let i = 0; i < 240 && pts.length < 14; i++) {
     const x = PLAY.x0 + 0.7 + hash(i, sd, 53) * (PLAY.x1 - PLAY.x0 - 1.4);

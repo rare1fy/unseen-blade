@@ -43,17 +43,18 @@ export interface ArenaPlan { style: WallStyle; gates: Gate[]; covers: Cover[]; p
   shape?: ShapePlan;
   /** act-189: leave the camera-side (+z) wall open (used only by low eye-level title screens) */
   openFront?: boolean;
+  /** optional wall height override (m) for scenic non-combat scenes like the low-angle Title Screen */
+  wallH?: number;
   /** whether Yellow Turban gate banners may hang on warm earth/wattle gates (false for non-HJ regions like nr1) */
   banners?: boolean }
 
 export const WALL = { gap: 0.1, thick: 0.49, h: 1.19 };
-/** act-189: chest-high physical south (camera-side) perimeter wall height (1.19 m = 17 cells) — clearly blocks the player while keeping torso/head/telegraphs legible */
-export const SOUTH_WALL_H = WALL.h;
-/** 11-18 (用户：「我觉得怎么那么多矮墙啊……感觉墙都没人高，很不自然」): a wall stands taller than a person (she is ≈ 1.7 m); a field's
- *  wattle fence, a ship's rail and a sandbag breastwork are low by nature and keep the old height */
-export const WALL_TALL = 2.45;
-const LOW_BY_NATURE: WallStyle[] = ['wattle', 'rail', 'sandbag'];
-export const wallHOf = (st: WallStyle) => LOW_BY_NATURE.includes(st) ? WALL.h : WALL_TALL;
+/** Plan A: camera-side south perimeter wall height (2.38 m = 34 cells) — taller than Liu Bai (1.82 m), clearly unjumpable, while warm-gold/vermilion silhouette outlines keep south-edge combat crystal clear */
+export const SOUTH_WALL_H = 2.38;
+/** Perimeter & interior combat wall height (3.50 m = 50 cells) — well above Liu Bai's double-jump feet apex (~3.05 m) so no arena wall ever reads as jumpable */
+export const WALL_TALL = 3.50;
+const STYLE_WALL_H: Partial<Record<WallStyle, number>> = { wattle: 2.94, sandbag: 3.08, rail: 2.80 };
+export const wallHOf = (st: WallStyle) => STYLE_WALL_H[st] ?? WALL_TALL;
 export const styleOf = (locale: string): WallStyle => ARENA_LOOK[locale]?.style ?? LOCALE_STYLE[locale] ?? (locale === 'hj_field' ? 'wattle' : locale === 'hj_temple' ? 'brick' : 'earth');
 const COVERS: Partial<Record<WallStyle, CoverKind[]>> = { earth: ['well', 'mill', 'cart', 'stones'], wattle: ['cart', 'trough', 'mill', 'stones'], brick: ['ding', 'stele', 'stones', 'well'],
   rail: ['bollard', 'chains', 'barrels'], stockade: ['barrels', 'chains', 'cart', 'stones'], plaster: ['rockery', 'screen', 'basin'] };
@@ -309,8 +310,8 @@ export function buildArena(c: Ctx, plan: ArenaPlan, seed: number) {
   if (plan.shape) { buildShape(c, plan.shape, plan, seed); return; }
   const box: B = (x0, y0, z0, x1, y1, z1, col) => { c.w.box(Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), col); };
   const r = (k: number) => hash(seed * 3 + 5, k, 919);
-  const H = M(wallHOf(plan.style)) - 1, Hfront = M(SOUTH_WALL_H) - 1, T = M(plan.wall.thick), G = M(plan.wall.gap);
-  // act-189: enclose ALL four sides with real walls — left, right, back at full height, and south (camera side) at chest height + closed entry gate (unless openFront for title screens)
+  const H = M(plan.wallH ?? wallHOf(plan.style)) - 1, Hfront = M(SOUTH_WALL_H) - 1, T = M(plan.wall.thick), G = M(plan.wall.gap);
+  // act-189 / Plan A: enclose ALL four sides with tall unjumpable walls — north/east/west at WALL_TALL (3.50 m), south at SOUTH_WALL_H (2.38 m) + closed entry gate (unless openFront for title screens)
   const xl0 = M(PLAY.x0) - G - T, xl1 = M(PLAY.x0) - G - 1, xr0 = M(PLAY.x1) + G, xr1 = M(PLAY.x1) + G + T - 1;
   const zb0 = M(PLAY.z0) - G - T, zb1 = M(PLAY.z0) - G - 1;
   const zf0 = M(PLAY.z1) + G, zf1 = zf0 + T - 1;
@@ -331,7 +332,7 @@ export function buildArena(c: Ctx, plan: ArenaPlan, seed: number) {
     run('x', xl0, xr1, zf0, zf1, [[g0, g1]], 100, Hfront);
     southGateFrame(box, plan.style, gx, zf0, zf1, gw);
   }
-  for (const g of plan.gates) gateFrame(box, plan.style, g, T, G, plan.banners !== false);
+  for (const g of plan.gates) gateFrame(box, plan.style, g, T, G, plan.banners !== false, plan.wallH);
   void r;   // act-20: the cover pieces are breakable now — built by act/breakables.ts from coverVox()
 }
 
@@ -346,8 +347,8 @@ export function southGateFrame(box: B, st: WallStyle, cx: number, z0: number, z1
   const warmGate = st === 'earth' || st === 'wattle';
   const stC = warmGate ? PAL.earth.base : PAL.stone, stD = warmGate ? PAL.earth.baseD : PAL.stoneD, stL = warmGate ? PAL.earth.baseL : PAL.stoneL;
   const m0 = Math.floor((z0 + z1) / 2) - 2, m1 = m0 + 4;
-  const pierH = st === 'wattle' || st === 'rail' || st === 'sandbag' ? 20 : 23;
-  const doorH = 15;
+  const pierH = st === 'wattle' || st === 'rail' || st === 'sandbag' ? 35 : 38;
+  const doorH = 31;
   // Stone/timber threshold across the entry doorway
   box(cA - half - 2, -1, z0 - 1, cA + half + 2, -1, z1 + 1, stC);
   box(cA - half - 2, -1, z0 - 1, cA + half + 2, -1, z0 - 1, stL);
@@ -382,18 +383,18 @@ export function southGateFrame(box: B, st: WallStyle, cx: number, z0: number, z1
   for (let x = cA - half + 4; x < cA + half - 2; x += 5) if (Math.abs(x - cA) > 1) box(x, 2, dm0, x, doorH, dm0, doorD);
   // Top timber rail & iron strap bands
   box(cA - half, doorH, dm0, cA + half, doorH, dm1, doorL);
-  for (const y of [4, 11]) box(cA - half, y, dm0 - 1, cA + half, y + 1, dm1 + 1, PAL.ironD);
+  for (const y of [6, 16, 26]) box(cA - half, y, dm0 - 1, cA + half, y + 1, dm1 + 1, PAL.ironD);
   // Heavy wooden lock-bar across the inner (north) face + twin bronze ring studs
-  box(cA - half + 2, 7, dm0 - 1, cA + half - 2, 9, dm0 - 1, PAL.woodL);
-  box(cA - 4, 8, dm0 - 1, cA - 3, 9, dm0 - 1, PAL.bronzeL);
-  box(cA + 3, 8, dm0 - 1, cA + 4, 9, dm0 - 1, PAL.bronzeL);
+  box(cA - half + 2, 14, dm0 - 1, cA + half - 2, 16, dm0 - 1, PAL.woodL);
+  box(cA - 4, 15, dm0 - 1, cA - 3, 16, dm0 - 1, PAL.bronzeL);
+  box(cA + 3, 15, dm0 - 1, cA + 4, 16, dm0 - 1, PAL.bronzeL);
 }
 
 /** one straight stretch of wall between a0..a1 (cells along the run), b0..b1 across it (shapeBuild.ts builds a shape's walls with it) */
 export function wallPiece(box: B, st: WallStyle, along: 'x' | 'z', a0: number, a1: number, b0: number, b1: number, H: number, r: (k: number) => number, salt: number) {
   const bx = (p0: number, y0: number, q0: number, p1: number, y1: number, q1: number, col: number) => along === 'x' ? box(p0, y0, q0, p1, y1, q1, col) : box(q0, y0, p0, q1, y1, p1, col);
-  // a broken stretch: one in three runs drops 4–6 cells over 1–2 m somewhere in its middle
-  const len = a1 - a0, brk = len > 40 && r(salt) < 0.45 ? { s: a0 + 8 + Math.floor(r(salt + 1) * (len - 40)), n: 14 + Math.floor(r(salt + 2) * 14), d: 4 + Math.floor(r(salt + 3) * 3) } : null;
+  // a subtle broken stretch: drops only 2–4 cells (never low enough to look jumpable!)
+  const len = a1 - a0, brk = len > 40 && r(salt) < 0.42 ? { s: a0 + 8 + Math.floor(r(salt + 1) * (len - 40)), n: 14 + Math.floor(r(salt + 2) * 14), d: 2 + Math.floor(r(salt + 3) * 3) } : null;
   const top = (a: number) => brk && a >= brk.s && a < brk.s + brk.n ? H - brk.d : H;
   const segs: Array<[number, number, number]> = []; let s = a0;
   for (let a = a0 + 1; a <= a1 + 1; a++) if (a > a1 || top(a) !== top(s)) { segs.push([s, a - 1, top(s)]); s = a; }
@@ -464,27 +465,35 @@ export function wallPiece(box: B, st: WallStyle, along: 'x' | 'z', a0: number, a
       } else bx(p0, h, c0, p1, h, c1, P.top);
     }
   } else if (st === 'wattle') {
-    // 编篱: posts every 9 cells, two rails, a woven panel between (horizontal bands, two tones)
+    // Tall reinforced village wattle-and-timber stockade fence: woven panel + triple rails + sharpened upper timber stakes
     const P = PAL.wattle, mid0 = b0 + Math.floor((b1 - b0) / 2) - 1, mid1 = mid0 + 2;
     for (const [p0, p1, h] of segs) {
-      const hh = h - 2;
-      bx(p0, 1, mid0, p1, hh - 2, mid1 - 1, P.weave);
-      for (let y = 2; y < hh - 2; y += 3) bx(p0, y, mid0, p1, y, mid1 - 1, P.weaveD);
-      bx(p0, 3, mid0 - 1, p1, 4, mid1, P.rail); bx(p0, hh - 4, mid0 - 1, p1, hh - 3, mid1, P.rail);
-      for (let a = p0; a <= p1; a += 9) { const a1 = Math.min(p1, a + 2); bx(a, 0, mid0 - 1, a1, hh, mid1, P.post); bx(a, hh, mid0 - 1, a1, hh, mid1, P.postL); }
-      bx(p1 - 2, 0, mid0 - 1, p1, hh, mid1, P.post);
+      const panelTop = Math.max(12, h - 7);
+      bx(p0, 1, mid0, p1, panelTop, mid1 - 1, P.weave);
+      for (let y = 3; y < panelTop; y += 3) bx(p0, y, mid0, p1, y, mid1 - 1, P.weaveD);
+      bx(p0, 4, mid0 - 1, p1, 5, mid1, P.rail);
+      if (panelTop > 18) bx(p0, Math.round(panelTop * 0.52), mid0 - 1, p1, Math.round(panelTop * 0.52) + 1, mid1, P.rail);
+      bx(p0, panelTop - 1, mid0 - 1, p1, panelTop, mid1, P.rail);
+      // closely-spaced defensive sharpened timber stakes crowning the fence so it reads unmistakably unjumpable
+      for (let a = p0; a <= p1; a += 4) {
+        const a1 = Math.min(p1, a + 1), stTop = h - ((a >> 2) % 2);
+        bx(a, panelTop + 1, mid0, a1, stTop, mid1 - 1, P.post);
+        bx(a, stTop + 1, mid0, a1, stTop + 1, mid1 - 1, P.postL);
+      }
+      for (let a = p0; a <= p1; a += 9) { const a1 = Math.min(p1, a + 2); bx(a, 0, mid0 - 1, a1, h, mid1, P.post); bx(a, h + 1, mid0 - 1, a1, h + 1, mid1, P.postL); }
+      bx(p1 - 2, 0, mid0 - 1, p1, h, mid1, P.post);
     }
   } else if (st === 'rail') {
-    // wp/regB 横江浮栈 / 督造高阁: a ship's rail along the deck edge — square posts every 10 cells, a heavy top rail, a mid rail, a
-    // low plank kick-board; the rail's own dark wood (tarred), iron caps on the posts
+    // Tall Han Lou-chuan warship bulwark: solid tarred timber hull planking + heavy stanchions + upper battlement parapet
     const P = PAL.rail, m0 = b0 + Math.floor((b1 - b0) / 2) - 1, m1 = m0 + 2;
     for (const [p0, p1, h] of segs) {
-      const hh = h - 2;
-      bx(p0, 0, m0 - 1, p1, 4, m1, P.board); bx(p0, 4, m0 - 1, p1, 4, m1, P.boardD);
-      bx(p0, hh - 3, m0 - 2, p1, hh - 1, m1 + 1, P.rail); bx(p0, hh - 1, m0 - 2, p1, hh - 1, m1 + 1, P.railL);
-      bx(p0, 9, m0, p1, 10, m1 - 1, P.rail);
-      for (let a = p0; a <= p1; a += 10) { const a1 = Math.min(p1, a + 2); bx(a, 0, m0 - 1, a1, hh + 1, m1, P.post); bx(a, hh + 2, m0 - 1, a1, hh + 2, m1, P.cap); }
-      bx(p1 - 2, 0, m0 - 1, p1, hh + 1, m1, P.post);
+      const hh = h - 2, plankTop = Math.max(8, hh - 8);
+      bx(p0, 0, m0 - 1, p1, plankTop, m1, P.board);
+      for (let y = 4; y <= plankTop; y += 5) bx(p0, y, m0 - 1, p1, y, m1, P.boardD);
+      bx(p0, plankTop + 1, m0 - 2, p1, plankTop + 2, m1 + 1, P.rail);
+      bx(p0, hh - 2, m0 - 2, p1, hh, m1 + 1, P.rail); bx(p0, hh, m0 - 2, p1, hh, m1 + 1, P.railL);
+      for (let a = p0; a <= p1; a += 10) { const a1 = Math.min(p1, a + 2); bx(a, 0, m0 - 1, a1, hh + 2, m1, P.post); bx(a, hh + 3, m0 - 1, a1, hh + 3, m1, P.cap); }
+      bx(p1 - 2, 0, m0 - 1, p1, hh + 2, m1, P.post);
     }
   } else if (st === 'stockade') {
     // wp/regB 乌林辕门: a camp stockade — close-set pointed logs (the points a stepped tier, never a slope), two lashing bands of rope
@@ -506,13 +515,13 @@ export function wallPiece(box: B, st: WallStyle, along: 'x' | 'z', a0: number, a
 }
 
 /** the gate: stone plinths, square posts, a lintel and a small two-tier eave; a closed one gets two board doors */
-export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number, banners = true) {
+export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number, banners = true, wallHOverride?: number) {
   const along = g.along, half = Math.round(M(g.w) / 2), cA = along === 'x' ? M(g.x) : M(g.z);
   // across the wall: the wall's own band
   const b0 = along === 'x' ? M(PLAY.z0) - Gp - T : (g.out[0] < 0 ? M(PLAY.x0) - Gp - T : M(PLAY.x1) + Gp), b1 = b0 + T - 1;
   const bx = (p0: number, y0: number, q0: number, p1: number, y1: number, q1: number, col: number) => along === 'x' ? box(p0, y0, q0, p1, y1, q1, col) : box(q0, y0, p0, q1, y1, p1, col);
   const ext = ARENA_STYLES[st]?.post, post = ext?.[0] ?? (st === 'brick' ? PAL.red : st === 'plaster' ? 0x2a2a30 : PAL.wood), postD = ext?.[1] ?? (st === 'brick' ? PAL.redD : st === 'plaster' ? 0x1a1a20 : PAL.woodD), postL = ext?.[2] ?? (st === 'brick' ? PAL.redL : st === 'plaster' ? 0x3e3e46 : PAL.woodL);
-  const PH = Math.max(35, M(wallHOf(st)) + 7), m0 = Math.floor((b0 + b1) / 2) - 2, m1 = m0 + 4;   // thick Han timber gatehouse
+  const PH = Math.max(35, M(wallHOverride ?? wallHOf(st)) + 7), m0 = Math.floor((b0 + b1) / 2) - 2, m1 = m0 + 4;   // thick Han timber gatehouse
   const warmGate = st === 'earth' || st === 'wattle';
   const stC = warmGate ? PAL.earth.base : PAL.stone, stD = warmGate ? PAL.earth.baseD : PAL.stoneD, stL = warmGate ? PAL.earth.baseL : PAL.stoneL;
   // flush stone threshold across the gate floor

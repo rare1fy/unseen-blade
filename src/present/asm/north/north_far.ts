@@ -548,6 +548,8 @@ function scatterNorthCards(
     const z = AREA.z0 - 2 + hash(tries, sd, 37) * (AREA.z1 - AREA.z0 + 2);
     if (x > PLAY.x0 - 0.8 && x < PLAY.x1 + 0.8 && z > PLAY.z0 - 0.8 && z < PLAY.z1 + 0.8) continue;
     if (isClear(x, z)) continue;
+    const X = M(x), Z = M(z);
+    if (!c.w.has(X, -1, Z) || !c.w.has(X + 6, -1, Z) || !c.w.has(X - 6, -1, Z) || !c.w.has(X, -1, Z + 6) || !c.w.has(X, -1, Z - 6)) continue;
     const y = ground(c, x, z);
     if (y == null || y > 0.08) continue;
     const pick = o.outerKinds[placed % o.outerKinds.length];
@@ -555,36 +557,19 @@ function scatterNorthCards(
     c.cards.add(pick.kind, x, z, { y, s, tint: pick.tint });
     placed++;
   }
-
-  // 2) Subtle flat ground decals along inner PLAY margins (skipped on nr4_board so Go grid stays spotless!)
-  if (o.skipInnerPlay) return;
-  let dPlaced = 0, dTries = 0;
-  while (dPlaced < o.innerCount && dTries < o.innerCount * 20) {
-    dTries++;
-    const x = PLAY.x0 + 0.5 + hash(dTries, sd, 61) * (PLAY.x1 - PLAY.x0 - 1.0);
-    const z = PLAY.z0 + 0.5 + hash(dTries, sd, 67) * (PLAY.z1 - PLAY.z0 - 1.0);
-    if (isClear(x, z)) continue;
-    const X = M(x), Z = M(z);
-    if (!c.w.has(X, -1, Z) || c.w.has(X, 1, Z)) continue;
-    const nearWall = c.w.has(X + 9, 5, Z) || c.w.has(X - 9, 5, Z) || c.w.has(X, 5, Z + 9) || c.w.has(X, 5, Z - 9);
-    if (!nearWall) continue;
-    const y = ground(c, x, z);
-    if (y == null || y > 0.08) continue;
-    c.cards.add(o.innerDecal, x, z, { y: y + 0.012, s: 0.78 + hash(dTries, sd, 71) * 0.42, tint: 0xffffff });
-    dPlaced++;
-  }
+  // Removed oversized flat innerPlay cardboard decal strips (nr1dust/nr2spore/nr3slag/nr4frost) to keep combat floors crisp and pure!
+  void o.innerDecal; void o.innerCount; void o.skipInnerPlay;
 }
 
 export function nr1Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   scatterNorthCards(c, f, {
     outerKinds: [
-      { kind: 'weeds', tint: 0xb69c70, sMin: 0.45, sMax: 0.78 },
-      { kind: 'grass', tint: 0x9b8258, sMin: 0.35, sMax: 0.62 },
-      { kind: 'pebbles', tint: 0x8e7754, sMin: 0.65, sMax: 1.05 },
+      { kind: 'weeds', tint: 0xb69c70, sMin: 0.42, sMax: 0.68 },
+      { kind: 'grass', tint: 0x9b8258, sMin: 0.34, sMax: 0.56 },
     ],
-    outerCount: 110,
+    outerCount: 80,
     innerDecal: 'nr1dust',
-    innerCount: 54,
+    innerCount: 0,
   });
   safeAmbient(c, {
     kind: 'dust', color: 0xd4b27c, rate: 1.6,
@@ -596,13 +581,13 @@ export function nr1Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] })
 export function nr2Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   scatterNorthCards(c, f, {
     outerKinds: [
-      { kind: 'reeds', tint: 0x4c7a48, sMin: 0.55, sMax: 0.92 },
-      { kind: 'fern', tint: 0x3b6e42, sMin: 0.42, sMax: 0.72 },
-      { kind: 'shroom', tint: 0x62f088, sMin: 0.36, sMax: 0.58 },
+      { kind: 'reeds', tint: 0x4c7a48, sMin: 0.50, sMax: 0.82 },
+      { kind: 'fern', tint: 0x3b6e42, sMin: 0.40, sMax: 0.68 },
+      { kind: 'shroom', tint: 0x62f088, sMin: 0.36, sMax: 0.54 },
     ],
-    outerCount: 120,
+    outerCount: 100,
     innerDecal: 'nr2spore',
-    innerCount: 58,
+    innerCount: 0,
   });
   safeAmbient(c, {
     kind: 'dust', color: 0x5ae87e, rate: 2.2,
@@ -614,13 +599,11 @@ export function nr2Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] })
 export function nr3Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   scatterNorthCards(c, f, {
     outerKinds: [
-      { kind: 'pebbles', tint: 0x434650, sMin: 0.68, sMax: 1.08 },
-      { kind: 'weeds', tint: 0x685a48, sMin: 0.35, sMax: 0.58 },
-      { kind: 'crack', tint: 0x2f323b, sMin: 0.75, sMax: 1.15 },
+      { kind: 'weeds', tint: 0x685a48, sMin: 0.34, sMax: 0.54 },
     ],
-    outerCount: 95,
+    outerCount: 48,
     innerDecal: 'nr3slag',
-    innerCount: 52,
+    innerCount: 0,
   });
   safeAmbient(c, {
     kind: 'embers', color: 0xff9a38, rate: 1.5,
@@ -633,13 +616,11 @@ export function nr4Dress(isBoard: boolean) {
   return (c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) => {
     scatterNorthCards(c, f, {
       outerKinds: [
-        { kind: 'pebbles', tint: 0x525868, sMin: 0.65, sMax: 1.05 },
-        { kind: 'weeds', tint: 0x9aa8b8, sMin: 0.35, sMax: 0.55 },
-        { kind: 'nr4frost', tint: 0xffffff, sMin: 0.75, sMax: 1.2 },
+        { kind: 'weeds', tint: 0x9aa8b8, sMin: 0.34, sMax: 0.52 },
       ],
-      outerCount: 90,
+      outerCount: 44,
       innerDecal: 'nr4frost',
-      innerCount: 48,
+      innerCount: 0,
       skipInnerPlay: isBoard,
     });
     // Crisp drifting winter snow-sparkle dust

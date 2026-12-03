@@ -317,7 +317,8 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
       tries++;
       const x = PLAY.x0 + 0.3 + hash(tries, sd + 17, kind.length * 19 + 1) * (PLAY.x1 - PLAY.x0 - 0.6);
       const z = PLAY.z0 + 0.3 + hash(tries, sd + 29, kind.length * 23 + 2) * (PLAY.z1 - PLAY.z0 - 0.6);
-      if (clear(x, z) || !w.has(M(x), -1, M(z)) || !want(x, z)) continue;
+      const X = M(x), Z = M(z);
+      if (clear(x, z) || !w.has(X, -1, Z) || !w.has(X + 6, -1, Z) || !w.has(X - 6, -1, Z) || !w.has(X, -1, Z + 6) || !w.has(X, -1, Z - 6) || !want(x, z)) continue;
       const y = ground(c, x, z); if (y == null || y > 0.08) continue;
       c.cards.add(kind, x, z, { y: y + yOff, s: s[0] + hash(tries, sd, 37) * (s[1] - s[0]), tint: tints[Math.floor(hash(tries, sd, 43) * tints.length)] });
       placed++;
@@ -325,8 +326,7 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   };
   plantIn('weeds', 36, [0.34, 0.50], nearEdge, [0xc4b078, 0xb2a06c], 0);
   plantIn('maituft', 44, [0.50, 0.72], nearEdge, [cropOf(se, 0).ear, cropOf(se, 1).ear], 0);
-  plantIn('vpebble', 44, [0.70, 0.98], (x, z) => nearEdge(x, z), [0xffffff, 0xe6dcc8], 0.012);
-  plantIn('straw', 48, [0.75, 1.15], (x, z) => nearEdge(x, z) || floorAt(x, z) === HC.yardL, [0xd8c07a, 0xc2a862], 0.012);
+  plantIn('straw', 44, [0.65, 0.95], (x, z) => nearEdge(x, z) || floorAt(x, z) === HC.yardL, [0xd8c07a, 0xc2a862], 0.012);
   // small non-blocking 3D field stones tucked right along wattle fences & granary footings (verified solid floor underneath so zero floating over ditches/pits!)
   const solidStoneFoot = (X0: number, Z0: number, X1: number, Z1: number) => {
     for (let xx = X0; xx <= X1; xx++) for (let zz = Z0; zz <= Z1; zz++) {

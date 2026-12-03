@@ -137,22 +137,7 @@ export function lyDress(c: Ctx, f: { layout?: Layout; p: Place; clear?: Rect[] }
     return w.has(X + 9, 6, Z) || w.has(X - 9, 6, Z) || w.has(X, 6, Z + 9) || w.has(X, 6, Z - 9)
       || w.has(X + 13, 6, Z) || w.has(X - 13, 6, Z) || w.has(X, 6, Z + 13) || w.has(X, 6, Z - 13);
   };
-  // street-edge broken tiles & ash splinters hugging wall footings inside PLAY (strictly clear of walkways/pits/bridges/covers)
-  for (const [kind, count, sMin, sMax, salt] of [
-    ['lytile', 90, 0.78, 1.25, 19],
-    ['lyash', 72, 0.78, 1.20, 31],
-  ] as const) {
-    let placed = 0, tries = 0;
-    while (placed < count && tries < count * 28) {
-      tries++;
-      const x = PLAY.x0 + 0.35 + hash(tries, sd + salt, 11) * (PLAY.x1 - PLAY.x0 - 0.7);
-      const z = PLAY.z0 + 0.35 + hash(tries, sd + salt, 17) * (PLAY.z1 - PLAY.z0 - 0.7);
-      if (hitsClear(x, z, 0.12) || !nearWall(x, z)) continue;
-      const y = ground(c, x, z); if (y == null || y > 0.04) continue;
-      c.cards.add(kind, x, z, { y: y + 0.012, s: sMin + hash(tries, sd, salt + 7) * (sMax - sMin), tint: 0xffffff });
-      placed++;
-    }
-  }
+  // Removed oversized flat 'lytile'/'lyash' cardboard decal strips — keep real 3D wall-root broken bricks & charred timber beams below!
   // low 3D wall-root broken bricks, charred beam stubs & cracked stone plinth fragments (zero path/pit/bridge/door obstruction)
   const pts: Array<[number, number]> = [];
   for (let i = 0; i < 320 && pts.length < 22; i++) {

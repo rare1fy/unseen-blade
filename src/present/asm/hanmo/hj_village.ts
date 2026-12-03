@@ -652,17 +652,20 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   // 1) Keep paved village streets & market squares CLEAN — ZERO grass along roads/track edges!
   //    Only tiny, withered dry-autumn weeds tucked tightly into dusty wall roots (≤ 5 cells from solid masonry)
   const hitsPath = (x: number, z: number) => f.layout.path.some(q => x > q.x0 + 0.4 && x < q.x1 - 0.4 && z > q.z0 + 0.4 && z < q.z1 - 0.4);
+  const solidCardFoot = (x: number, z: number) => {
+    const X = M(x), Z = M(z);
+    return w.has(X + 6, -1, Z) && w.has(X - 6, -1, Z) && w.has(X, -1, Z + 6) && w.has(X, -1, Z - 6);
+  };
   const tightWallRoot = (x: number, z: number) => {
     const X = M(x), Z = M(z);
-    if (!w.has(X, -1, Z) || w.has(X, 1, Z) || w.has(X, 6, Z) || hitsPath(x, z) || clear(x, z)) return false;
+    if (!w.has(X, -1, Z) || w.has(X, 1, Z) || w.has(X, 6, Z) || !solidCardFoot(x, z) || hitsPath(x, z) || clear(x, z)) return false;
     return w.has(X + 5, 6, Z) || w.has(X - 5, 6, Z) || w.has(X, 6, Z + 5) || w.has(X, 6, Z - 5);
   };
   plantIn('weeds', 24, [0.26, 0.38], tightWallRoot, weedTints, 1, 0.35, 0);
-  // 2) crisp weathered roadside pebbles & fallen autumn leaves hugging wall bases (keeps central fighting street clean!)
-  plantIn('vpebble', 56, [0.65, 0.92], tightWallRoot, [0xffffff, 0xeae2d4, 0xd8cebe], 1, 0.55, 0.012);
-  plantIn('vleaf', 48, [0.65, 0.95], (x, z) => nearWall(x, z) && !hitsPath(x, z), [0xffffff, 0xead8be], 1, 0.70, 0.010);
+  // 2) fallen autumn leaves hugging wall bases (removed flat cardboard 'vpebble' strips; keeps central fighting street clean!)
+  plantIn('vleaf', 42, [0.55, 0.78], (x, z) => nearWall(x, z) && solidCardFoot(x, z) && !hitsPath(x, z), [0xffffff, 0xead8be], 1, 0.70, 0.010);
   // 3) lived-in village ground scatter: golden straw near granary/threshing walls & corners
-  plantIn('straw', 38, [0.65, 0.95], (x, z) => tightWallRoot(x, z) && at(x, z) !== HV.ash, [0xd4bc78, 0xc2a860], 1, 0.65, 0.012);
+  plantIn('straw', 36, [0.60, 0.88], (x, z) => tightWallRoot(x, z) && at(x, z) !== HV.ash, [0xd4bc78, 0xc2a860], 1, 0.65, 0.012);
   // 4) hanging dry vines on south-facing walls inside PLAY
   let vines = 0;
   for (let i = 0; i < 200 && vines < 22; i++) {

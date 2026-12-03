@@ -178,7 +178,7 @@ import { runBoard } from './runBoard';
 import { HitArcs } from './hitArc';
 import { playOpening, OPENING_SPEC } from './opening';
 import { wantOpening } from './openingFlag';
-import { stopTitle, playTitle, titlePointer, titleClubAnchor, titleDefinition, applyTitleSnowMood } from './title';
+import { stopTitle, playTitle, titlePointer, titleClubAnchor, titleDefinition, compoundTitleDefinition, applyTitleSnowMood } from './title';
 import { GameClubBadge, type GameClubPlacement } from './gameClubBadge';
 import { getGameClubState } from '../../platform/gameClub';
 import { wantTitle } from './titleFlag';
@@ -686,8 +686,8 @@ export class ActShow {
     this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null;
     this.pieces?.dispose(); this.pieces = null; this.stations?.dispose(); this.stations = null;
     let st = currentStage();
-    if (!st || st.def.pack !== 'title-snow') {
-      const def = titleDefinition(1);
+    if (!st || st.def.pack !== 'compound-snow') {
+      const def = compoundTitleDefinition();
       const prepared = __WX__
         ? await loadInFrames(prepareStageSteps(def, { background: true }), 20)
         : await Promise.resolve(runRoomBuild(prepareStageSteps(def)));

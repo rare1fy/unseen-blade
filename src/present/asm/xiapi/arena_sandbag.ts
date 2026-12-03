@@ -14,15 +14,27 @@ const C = XPC;
 
 const sandbag: ArenaStyle = {
   wall(bx, segs, b0, b1) {
+    const mid0 = b0 + Math.floor((b1 - b0) / 2) - 1, mid1 = mid0 + 2;
     for (const [p0, p1, h] of segs) {
-      bx(p0, 0, b0, p1, h - 2, b1, C.sack);
-      // the courses: one bag = 3 rows tall, 8 cells long; the seams a dark column, staggered by half a bag each course
-      for (let y = 0, k = 0; y < h - 2; y += 3, k++) {
+      // Lower stacked sandbag breastwork (solid up to bagTop) + upper heavy timber palisade stakes & frost caps for tall siege walls
+      const bagTop = h >= 26 ? h - 10 : h - 2;
+      bx(p0, 0, b0, p1, bagTop, b1, C.sack);
+      for (let y = 0, k = 0; y < bagTop; y += 3, k++) {
         bx(p0, y, b0, p1, y, b1, k < 2 ? C.sackW : C.sackD);
-        for (let a = p0 + (k % 2 ? 4 : 0); a <= p1; a += 8) { bx(a, y + 1, b0, a, Math.min(h - 3, y + 2), b0, C.sackD); bx(a, y + 1, b1, a, Math.min(h - 3, y + 2), b1, C.sackD); }
+        for (let a = p0 + (k % 2 ? 4 : 0); a <= p1; a += 8) { bx(a, y + 1, b0, a, Math.min(bagTop - 1, y + 2), b0, C.sackD); bx(a, y + 1, b1, a, Math.min(bagTop - 1, y + 2), b1, C.sackD); }
       }
-      // the pole on top, a layer of frost along it (the wall knows no weather: frost reads in snow too)
-      bx(p0, h - 1, b0 + 1, p1, h - 1, b1 - 1, C.woodD); bx(p0, h, b0 + 2, p1, h, b1 - 2, C.frost);
+      // Heavy horizontal retaining log crowning the sandbags
+      bx(p0, bagTop + 1, b0 + 1, p1, bagTop + 2, b1 - 1, C.woodD);
+      bx(p0, bagTop + 2, b0 + 2, p1, bagTop + 2, b1 - 2, C.frost);
+      if (h >= 26) {
+        // Closely-set sharpened timber palisade stakes lashed atop the sandbag breastwork (unmistakably unjumpable siege rampart)
+        for (let a = p0; a <= p1; a += 3) {
+          const a1 = Math.min(p1, a + 1), top = h - ((a / 3) % 2 ? 1 : 0);
+          bx(a, bagTop + 2, mid0, a1, top, mid1, ((a / 3) % 3) ? C.wood : C.woodD);
+          bx(a, top + 1, mid0, a1, top + 1, mid1, C.frost);
+        }
+        bx(p0, h - 4, mid0 - 1, p1, h - 3, mid1 + 1, C.woodD);
+      }
     }
   },
   post: [C.wood, C.woodD, C.woodL],

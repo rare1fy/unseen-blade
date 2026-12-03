@@ -16,7 +16,8 @@ import { applyMood, prepareStageSteps, skyMaterial, currentStage, type Ctx, type
 import { GRADE } from '../look/post';
 import { PXU } from '../look/pixel';
 import { PALPHA } from '../engine/particles';
-import { setStage, M } from '../scenes/props';
+import { setStage, M, AREA, PLAY, SX, SZ } from '../scenes/props';
+import { pine, deadTree, plot, tone } from '../scenes/flora';
 import { assemble, mirrorLayout, stageLayout } from '../asm/assemble';
 import { REGISTRY, LOCALES } from '../asm/registry';
 import { withExits, type ExitId } from '../asm/exits';
@@ -67,10 +68,52 @@ export interface TitleDef {
   };
 }
 
-// ------------------------------------------------------------------ the burning Hanshan Forge Manor of 雪夜 · 寒山坞 (extending title-snow into a complete burning Han compound)
+// ------------------------------------------------------------------ the burning hall of 雪夜 · 破庙 (canonical clean Title Screen)
 const HALL: [number, number] = [0, -17.6];
 const hallM = (lx: number, y: number, lz: number): P3 => locM(M(HALL[0]), M(HALL[1]), 0, lx, y, lz);
 function xyz(p: P3) { return { x: p[0], y: p[1], z: p[2] }; }
+const TITLE_VENTS: Vent[] = [
+  // Only the distant Main Hall burns quietly behind the north courtyard gate — zero foreground clutter or menu-side fires
+  { ...xyz(hallM(0, 9, -32)), w: 1.65, d: 0.35, h: 2.25, n: 24 },
+  { ...xyz(hallM(-55, 31, -32)), w: 0.90, d: 0.25, h: 1.45, n: 12 },
+  { ...xyz(hallM(-36, 72, 18)), w: 1.85, d: 1.5, h: 2.75, n: 28 },
+  { ...xyz(hallM(58, 9, -6)), w: 1.15, d: 0.55, h: 1.15, n: 10 },
+  { ...xyz(hallM(0, 39, -17)), w: 0.72, d: 0.72, h: 1.25, n: 8 },
+];
+const TITLE_SMOKE: P3[] = [
+  [-2.3, 6.4, -16.6], [0.2, 3.6, -19.6], [4.0, 2.2, -18.2],
+];
+const TITLE_FIRES: Array<{ at: P3; col: number; i: number; d: number }> = [
+  { at: [0.2, 2.6, -14.6], col: 0xff7230, i: 15, d: 26 },
+];
+
+/** Canonical clean Title Screen burning hall (only the distant ruined hall burns; strips Yellow Turban banners cleanly). */
+function burnTitleHall(c: Ctx) {
+  const B = frame(c.w, HALL[0], HALL[1], 0);
+  B(-50, 70, 4, -22, 96, 34, null);
+  for (const z of [10, 20, 30]) B(-50, 72, z, -22, 73, z + 1, HC.char);
+  B(-44, 70, 4, -42, 73, 32, HC.charL); B(-34, 8, 22, -24, 10, 24, HC.char);
+  B(-50, 70, 15, -48, 85, 21, HC.char);
+  B(-62, 30, -37, -48, 44, -34, null); B(-62, 30, -38, -48, 44, -38, HC.char); B(-64, 45, -34, -46, 46, -33, HC.char);
+  B(-64, 47, -34, -46, 54, -34, HC.charL); B(-60, 55, -34, -50, 58, -34, HC.charL);
+  B(-16, 44, -34, -11, 52, -34, HC.charL); B(11, 44, -34, 16, 52, -34, HC.charL);
+  B(-10, 44, -33, 10, 51, -33, null); B(-10, 52, -33, 10, 52, -33, HC.char);
+  B(-12, 8, -33, 12, 8, -29, HC.ember, 1); B(-6, 8, -28, 6, 8, -26, HC.ember, 1);
+  B(52, 8, -8, 66, 8, -2, HC.ember, 1);
+  // Strip Yellow Turban yellow banners, yellow altar cloth & 甲子 chalk cleanly
+  B(-29, 12, -33, -19, 60, -33, null); B(19, 10, -33, 29, 60, -33, null); B(-12, 42, -33, 12, 61, -33, null);
+  B(22, 12, -34, 50, 36, -34, HC.earth); for (let y = 13; y < 36; y += 6) B(22, y, -34, 50, y, -34, HC.earthD);
+  B(-16, 13, -26, 16, 13, -8, HC.stoneD); B(-16, 8, -5, 16, 13, -5, HC.stoneD);
+  B(-10, 14, -22, 10, 14, -12, HC.char); B(-6, 14, -19, 6, 14, -15, HC.ember, 1);
+  // Clear static blocky voxel fire cones inside the bronze ding & front fire bowls (live pixel flames roar above)
+  B(-9, 40, -26, 9, 47, -8, null); B(-6, 39, -23, 6, 39, -11, HC.ember, 1);
+  for (const s of [-1, 1]) {
+    B(s * 28 - 4, 10, 35, s * 28 + 4, 16, 43, null);
+    B(s * 28 - 4, 9, 35, s * 28 + 4, 9, 43, HC.ember, 1);
+  }
+}
+
+// ------------------------------------------------------------------ the burning Hanshan Forge Manor (for 4-shot Opening CG)
 export const COMPOUND_VENTS: Vent[] = [
   // Main Hall (exact canonical title-snow silhouette + bronze ding hearth)
   { ...xyz(hallM(0, 9, -32)), w: 1.7, d: 0.35, h: 2.35, n: 26 },
@@ -312,17 +355,18 @@ function burnHanshanCompound(c: Ctx) {
 export const TITLES: TitleDef[] = [
   {
     id: 'snow',
-    name: '雪夜 · 寒山坞',
+    name: '雪夜 · 破庙',
     spec: { locale: 'hj_temple', layout: 'axis', mirror: false, landmark: 'hj_canhall', season: 'winter', time: 'dusk', weather: 'snow', seed: 5 },
     walls: true,
     cover: false,
     exits: ['back'],
-    dress: burnHanshanCompound,
+    dress: burnTitleHall,
     mood: m => ({
       ...m,
-      bg: 0x1a2030, fog: 0x2a3446, fogD: 0.026,
-      skyTop: 0x0c1020, skyMid: 0x1e2638, skyHor: 0x4a5468,
-      skyDisc: [0.11, 0.145, -1], skyDiscCol: [0.3, 0.32, 0.38],
+      bg: 0x161c2c, fog: 0x263044, fogD: 0.028,
+      skyTop: 0x0a0e1e, skyMid: 0x1b2438, skyHor: 0x424e66,
+      // Atmospheric cold full moon framed cleanly in the open night sky between the burning hall and the title
+      skyDisc: [0.095, 0.172, -1], skyDiscCol: [0.64, 0.70, 0.84],
       hemiSky: 0x8a9ab8, hemiGround: 0x4a5060, hemiI: 1.4,
       moon: 0xa8b8e0, moonI: 1.6, key: 0x8090b0, keyI: 0.3, moonPos: [-8, 14, -6],
     }),
@@ -332,9 +376,9 @@ export const TITLES: TitleDef[] = [
     cam: { a: [-2.2, 0.82, 11.7], b: [-1.45, 0.94, 11.3], period: 68, fov: 32, ny: -0.28, focusY: 0.74 },
     ui: 'right',
     fx: {
-      snow: { n: 1300, box: [-16, 16, -24, 18] },
-      fire: COMPOUND_FIRES,
-      blaze: { vents: COMPOUND_VENTS, smoke: COMPOUND_SMOKE, sparks: [-12, 12, -21, 2], n: 340 },
+      snow: { n: 1150, box: [-15, 15, -22, 18] },
+      fire: TITLE_FIRES,
+      blaze: { vents: TITLE_VENTS, smoke: TITLE_SMOKE, sparks: [-8, 8, -21, -12], n: 110 },
     },
   },
 ];
@@ -1225,16 +1269,65 @@ const MANOR_GROUPS: Group[] = [
   },
 ];
 
-function hanshanTitleRegistry() {
+/** Serene open-sky backdrop for the Title Screen (keeps the cold moon & distant hall skyline 100% unobstructed — zero flat h=224 mountain wall!). */
+function titleSnowFar(c: Ctx, f: { layout: import('../asm/types').Layout; p: import('../asm/types').Place }) {
+  const w = c.w, r = f.p.rnd, B = frame(w, 0, 0, 0);
+  // Breached outer compound wall behind the burning hall
+  const Z0 = M(SZ(-18.4)), Z1 = M(SZ(-17.8)), X0 = M(SX(-17)), X1 = M(SX(17));
+  const gaps: Array<[number, number]> = [[M(SX(-6.2)), M(SX(-4.0))], [M(SX(4.6)), M(SX(7.2))]];
+  for (let X = X0; X <= X1; X += 1) {
+    const g = gaps.find(([a, b]) => X >= a && X <= b);
+    const h = g ? 10 : 34;
+    B(X, -1, Z0, X, h, Z1, HC.earthD);
+    if (!g) {
+      for (let y = 6; y < h; y += 6) B(X, y, Z1, X, y, Z1, 0x7a6648);
+      B(X, h + 1, Z0 - 3, X, h + 2, Z1 + 3, HC.tile);
+      B(X, h + 3, Z0 - 1, X, h + 4, Z1 + 1, HC.tileD);
+    }
+  }
+  // Sparse winter pines framing far flanks only (leaving center-right night sky completely open for the moon & title!)
+  const pts: Array<[number, number, number]> = [
+    [SX(-14.8), SZ(-20.8), 7.2], [SX(-11.4), SZ(-22.2), 6.4], [SX(-7.8), SZ(-21.4), 5.6],
+    [SX(12.2), SZ(-21.6), 6.2], [SX(15.6), SZ(-20.6), 7.0],
+    [SX(-16.4), SZ(-13.5), 6.5], [SX(-17.2), SZ(-7.5), 5.8],
+    [SX(16.6), SZ(-13.2), 6.2], [SX(17.4), SZ(-7.0), 5.6],
+  ];
+  pts.forEach(([x, z, h], i) => {
+    if (i % 3 === 1) deadTree(w, x, z, h * 0.72, 0x4e4640, 0x2e2a26, { seed: 70 + i, crow: 0.15, moss: 0 });
+    else pine(w, x, z, h, 0x4a3a30, 0x2c3e36, 0x3e5448, { seed: 90 + i, slim: 0.72 });
+  });
+  void r;
+  // Grounded winter outer apron (prevents void seams) + very low distant silhouettes far below the moon's sightline
+  const addMass = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, side: number, topC?: number, lowC?: number, band = 0) => {
+    plot(w).masses.push({
+      x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1),
+      cx: 0, cz: 0, top: topC ?? tone(side, 1.12), side, low: lowC ?? tone(side, 0.74), band,
+    });
+  };
+  const Xf0 = Math.min(M(AREA.x0 - 10), M(SX(-21))), Xf1 = Math.max(M(AREA.x1 + 10), M(SX(21)));
+  const Zf0 = Math.min(M(AREA.z0 - 12), M(SZ(-25.5))), Zf1 = Math.max(M(AREA.z1 + 6), M(SZ(14)));
+  const farZ = Math.min(PLAY.z0 - 16, SZ(-25.5));
+  const apronCol = 0x6c6e74;
+  addMass(M(-96), -2, M(farZ - 58), M(96), -1, Zf0 - 1, apronCol, apronCol, tone(apronCol, 0.8), 0);
+  addMass(M(-96), -2, Zf0, Xf0 - 1, -1, Zf1 + 80, apronCol, apronCol, tone(apronCol, 0.8), 0);
+  addMass(Xf1 + 1, -2, Zf0, M(96), -1, Zf1 + 80, apronCol, apronCol, tone(apronCol, 0.8), 0);
+  // Subtle low distant hills hugging the far horizon (max y = 26 -> elevation < 0.025, NEVER blocking the moon!)
+  addMass(M(-88), -1, M(farZ - 26), M(-20), 26, M(farZ - 14), 0x424a58, 0x667082, 0x303642, 4);
+  addMass(M(26), -1, M(farZ - 28), M(90), 24, M(farZ - 15), 0x424a58, 0x667082, 0x303642, 4);
+}
+
+function hanshanTitleRegistry(cleanTitle = true) {
   const base = REGISTRY.locales.hj_temple;
   const manorLocale: Locale = {
     ...base,
-    groups: [...MANOR_GROUPS, ...base.groups.filter(g => !REBEL_GROUP_IDS.has(g.id))],
+    groups: cleanTitle ? [] : [...MANOR_GROUPS, ...base.groups.filter(g => !REBEL_GROUP_IDS.has(g.id))],
+    far: cleanTitle ? titleSnowFar : base.far,
     dress(c, f) {
       const origAdd = c.cards.add.bind(c.cards);
       const filteredCards = Object.create(c.cards) as typeof c.cards;
       filteredCards.add = (kind: string, x: number, z: number, o?: Parameters<typeof origAdd>[3]) => {
         if (kind === 'hjfu') return;
+        if (cleanTitle && (kind === 'vpebble' || kind === 'vtuft' || kind === 'grass')) return;
         origAdd(kind, x, z, o);
       };
       base.dress?.({ ...c, cards: filteredCards }, f);
@@ -1247,7 +1340,7 @@ let running: Title | null = null;
 export function titleDefinition(_index = 1): SceneDef {
   const d = TITLES[0];
   setStage(true);
-  const reg = hanshanTitleRegistry();
+  const reg = hanshanTitleRegistry(true);
   const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [] };
   if (d.walls) {
     const lb = reg.layouts[spec.layout] ?? Object.values(LOCALES).flatMap(l => l.extraLayouts ?? []).find(l => l.id === spec.layout)!;
@@ -1256,6 +1349,7 @@ export function titleDefinition(_index = 1): SceneDef {
     plan.props = []; if (!d.cover) plan.covers = [];
     plan.openFront = true;
     plan.banners = false;
+    plan.wallH = 2.38; // scenic courtyard wall height so the distant burning hall & moon stay richly framed
     spec.arena = plan;
   }
   const { def } = assemble(spec, reg);
@@ -1265,6 +1359,31 @@ export function titleDefinition(_index = 1): SceneDef {
     *buildSteps(c) {
       if (def.buildSteps) yield* def.buildSteps(c); else def.build(c);
       d.dress?.(c);
+    },
+  };
+}
+
+/** Full Burning Hanshan Forge Manor definition for the 4-shot Opening CG (decoupled so Title Screen stays serene & uncluttered). */
+export function compoundTitleDefinition(): SceneDef {
+  const d = TITLES[0];
+  setStage(true);
+  const reg = hanshanTitleRegistry(false);
+  const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [] };
+  const lb = reg.layouts[spec.layout] ?? Object.values(LOCALES).flatMap(l => l.extraLayouts ?? []).find(l => l.id === spec.layout)!;
+  const layout = withExits(spec.mirror ? mirrorLayout(stageLayout(lb)) : stageLayout(lb), spec.exits ?? []);
+  const plan = arenaPlan(layout, (spec.exits ?? []) as ExitId[], spec.seed, spec.locale, 'calm');
+  plan.props = []; plan.covers = [];
+  plan.openFront = true;
+  plan.banners = false;
+  plan.wallH = 2.45;
+  spec.arena = plan;
+  const { def } = assemble(spec, reg);
+  return {
+    ...def,
+    pack: 'compound-snow',
+    *buildSteps(c) {
+      if (def.buildSteps) yield* def.buildSteps(c); else def.build(c);
+      burnHanshanCompound(c);
     },
   };
 }

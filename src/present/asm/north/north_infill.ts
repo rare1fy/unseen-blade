@@ -61,10 +61,10 @@ export function clearShapeWalls(w: Ctx['w'], q: Rect, shape: ShapePlan) {
   const inOtherSolid = (x: number, z: number) =>
     otherSolids.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
 
-  // 1) Clear inside rect (protect gateFrame lintel/roof y >= 41 where a gate overlaps the edge of #)
+  // 1) Clear inside rect (protect gateFrame lintel/roof y >= 55 where a gate overlaps the edge of #)
   for (let x = X0; x <= X1; x++) {
     for (let z = Z0; z <= Z1; z++) {
-      const yMax = inGate(x, z) ? 40 : 56;
+      const yMax = inGate(x, z) ? 54 : 74;
       for (let y = 0; y <= yMax; y++) {
         if (w.has(x, y, z)) w.set(x, y, z, null);
       }
@@ -74,14 +74,14 @@ export function clearShapeWalls(w: Ctx['w'], q: Rect, shape: ShapePlan) {
   // 2) Strip orphaned 1–2 cell coping rims hanging over open floor/pits just outside q
   const stripOrphan = (wx: number, wz: number, outDx: number, outDz: number) => {
     if (inGate(wx, wz) || inOtherSolid(wx, wz)) return;
-    for (let y = 17; y <= 56; y++) {
+    for (let y = 17; y <= 74; y++) {
       if (!w.has(wx, y, wz)) continue;
       if (w.has(wx, y - 1, wz)) continue;
       if (outDx !== 0 && w.has(wx + outDx, y, wz)) continue;
       if (outDz !== 0 && w.has(wx, y, wz + outDz)) continue;
       let yy = y;
       while (
-        yy <= 56 &&
+        yy <= 74 &&
         w.has(wx, yy, wz) &&
         !(outDx !== 0 && w.has(wx + outDx, yy, wz)) &&
         !(outDz !== 0 && w.has(wx, yy, wz + outDz))

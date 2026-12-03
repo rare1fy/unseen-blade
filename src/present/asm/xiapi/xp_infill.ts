@@ -66,19 +66,19 @@ function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, exits?: E
   const X0 = M(q.x0), Z0 = M(q.z0);
   const gates = exitGateBoxes(exits);
   if (!gates.length) {
-    w.box(X0, 0, Z0, X0 + wc - 1, 56, Z0 + dc - 1, null);
+    w.box(X0, 0, Z0, X0 + wc - 1, 74, Z0 + dc - 1, null);
   } else {
     for (let x = X0; x < X0 + wc; x++) {
       for (let z = Z0; z < Z0 + dc; z++) {
-        const yMax = inAnyBox(gates, x, z) ? 35 : 56;
+        const yMax = inAnyBox(gates, x, z) ? 48 : 74;
         for (let y = 0; y <= yMax; y++) w.set(x, y, z, null);
       }
     }
   }
   const trim = (wx: number, wz: number) => {
     if (inAnyBox(gates, wx, wz)) return;
-    if (w.has(wx, 28, wz) || w.has(wx, 32, wz) || w.has(wx, 48, wz)) return;
-    for (let y = 33; y <= 56; y++) w.set(wx, y, wz, null);
+    if (w.has(wx, 28, wz) || w.has(wx, 32, wz) || w.has(wx, 44, wz) || w.has(wx, 48, wz)) return;
+    for (let y = 33; y <= 74; y++) w.set(wx, y, wz, null);
   };
   for (let x = -1; x <= wc; x++) { trim(X0 + x, Z0 - 1); trim(X0 + x, Z0 + dc); }
   for (let z = 0; z < dc; z++) { trim(X0 - 1, Z0 + z); trim(X0 + wc, Z0 + z); }
@@ -492,26 +492,29 @@ export function xiapiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }, ki
 /** Street-edge & quay micro-detail for all Xiapi rooms: refined frost reeds, wet stone chips & low wall-root sandbag/stone clusters */
 export function xiapiEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
   const w = c.w, sd = f.p.seed;
+  const solidDryLand = (X: number, Z: number) => {
+    if (w.has(X, 0, Z) || w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;
+    // Require full solid ground footprint (±0.49m) so ZERO frost tufts ever land on bridges or hang off canal curbs/water!
+    for (const dx of [-7, 0, 7]) for (const dz of [-7, 0, 7]) {
+      if (!w.has(X + dx, -1, Z + dz)) return false;
+    }
+    return true;
+  };
   const nearWall = (x: number, z: number) => {
     const X = M(x), Z = M(z);
-    if (w.has(X, 0, Z) || w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;
+    if (!solidDryLand(X, Z)) return false;
     return w.has(X + 9, 6, Z) || w.has(X - 9, 6, Z) || w.has(X, 6, Z + 9) || w.has(X, 6, Z - 9);
   };
-  const nearWater = (x: number, z: number) => {
-    const X = M(x), Z = M(z);
-    if (w.has(X, 0, Z) || w.has(X, 1, Z) || !w.has(X, -1, Z)) return false;
-    return !w.has(X + 6, -1, Z) || !w.has(X - 6, -1, Z) || !w.has(X, -1, Z + 6) || !w.has(X, -1, Z - 6);
-  };
+  // Removed oversized flat 'xpstone' cardboard strips; keep only subtle frost tufts strictly tucked at dry wall roots
   for (const [kind, count, sMin, sMax, salt, yOff] of [
-    ['xpfrost', 54, 0.38, 0.62, 13, 0],
-    ['xpstone', 86, 0.78, 1.22, 29, 0.012],
+    ['xpfrost', 36, 0.34, 0.52, 13, 0],
   ] as const) {
     let placed = 0, tries = 0;
     while (placed < count && tries < count * 24) {
       tries++;
-      const x = PLAY.x0 + 0.35 + hash(tries, sd + salt, 7) * (PLAY.x1 - PLAY.x0 - 0.7);
-      const z = PLAY.z0 + 0.35 + hash(tries, sd + salt, 11) * (PLAY.z1 - PLAY.z0 - 0.7);
-      if (!(nearWall(x, z) || nearWater(x, z))) continue;
+      const x = PLAY.x0 + 0.45 + hash(tries, sd + salt, 7) * (PLAY.x1 - PLAY.x0 - 0.9);
+      const z = PLAY.z0 + 0.45 + hash(tries, sd + salt, 11) * (PLAY.z1 - PLAY.z0 - 0.9);
+      if (!nearWall(x, z)) continue;
       const y = ground(c, x, z); if (y == null || y > 0.06) continue;
       c.cards.add(kind, x, z, { y: y + yOff, s: sMin + hash(tries, sd, salt + 5) * (sMax - sMin), tint: 0xffffff });
       placed++;

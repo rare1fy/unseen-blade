@@ -437,7 +437,7 @@ export class RoomPieces {
     if (p.kind === 'door' || p.kind === 'gate') {
       // two posts on stone plinths, a lintel and a little tiled eave; two plank leaves (a puzzle's gate: red lacquer, a bronze lock)
       const red = p.kind === 'gate', post = red ? COL.red : COL.woodD, leaf = red ? COL.red : COL.wood, leafD = red ? COL.redD : COL.woodD;
-      const fr = new VoxWorld(CELL), PH = 33;
+      const fr = new VoxWorld(CELL), PH = Math.max(38, M(wallHOf(style)) - 1);
       for (const s of [-1, 1]) { const a = s * (half + 1); fr.box(a - 2, 0, -3, a + 1, 3, 2, COL.stoneD); fr.box(a - 1, 4, -2, a, PH, 1, post); }
       fr.box(-half - 5, PH + 1, -2, half + 4, PH + 3, 1, COL.woodD); fr.box(-half - 7, PH + 4, -5, half + 6, PH + 5, 4, COL.tileD); fr.box(-half - 5, PH + 6, -3, half + 4, PH + 7, 2, COL.tile);
       p.g.add(mesh(fr));
@@ -446,10 +446,10 @@ export class RoomPieces {
         // built from the hinge (x = 0) toward the middle (x = −s·n)
         for (let x = 0; x < n; x++) { const a = -s * x - (s > 0 ? 1 : 0); lv.box(a, 1, -1, a, PH - 3, 0, x % 4 === 3 ? leafD : leaf); }
         const lo = Math.min(0, -s * n), hi = Math.max(-1, -s * n);
-        for (const y of [7, 20]) lv.box(lo, y, -2, hi, y + 1, -2, leafD);
+        for (const y of [8, 22, PH - 10]) lv.box(lo, y, -2, hi, y + 1, -2, leafD);
         if (red) {
           const latch = -s * (n - 3);
-          lv.box(latch - 1, 14, -3, latch + 1, 19, 1, COL.bronze);
+          lv.box(latch - 1, 16, -3, latch + 1, 21, 1, COL.bronze);
         }
         const piv = new THREE.Group(); piv.position.set(s * (half - 0.5) * CELL, 0, 0); piv.add(mesh(lv)); p.g.add(piv); return piv;
       });
