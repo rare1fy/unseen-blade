@@ -1281,8 +1281,8 @@ export function itemForCard(id: string): string | null {
     dead_home: 'boot', dead_revive: 'gourd', haul_bonus: 'purse',
     div_blood: 'jadeLotus', div_poise: 'bone', div_shadow: 'eyeSeal', div_gale: 'windSandal',
     ks_duwu: 'ks_duwu', ks_sunao: 'ks_sunao', ks_fengtiebi: 'ks_fengtiebi', ks_luzhao: 'ks_luzhao',
-    // 冯铁臂锻坊 (4 distinct forge relics)
-    mu_blade: 'anvil', mu_darts: 'dartCase', mu_reroll: 'brazier', mu_manual: 'book',
+    // 冯铁臂锻坊 (5 distinct forge relics)
+    mu_blade: 'anvil', mu_haste: 'whetstone', mu_charge: 'brazier', mu_darts: 'dartCase', mu_reroll: 'brazier', mu_manual: 'book',
     // 旧药棚兼容 + 孙媪 3×3 悟性阵 (9 distinct talisman relics)
     mu_vigor: 'medBowl', mu_breath: 'gourd', mu_intent: 'drawn', mu_ear: 'needles',
     arc_vigor: 'medBowl', arc_ear: 'needles', arc_wind: 'windSandal', arc_intent: 'drawn',

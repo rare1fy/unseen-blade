@@ -1992,19 +1992,21 @@ export class UiPlatePool {
             richLine(g, trait, textX, curY, tp, '#f2ead8', '#fff6d0', true, true, 'left', rOpts);
             curY += Math.ceil(tp * 1.42) + Math.round(6 * kk * dpr);
           }
-          // Recessed jade progression bar for spec.stats[0]
-          const st0 = spec.stats[0];
-          const barH = Math.max(Math.round(30 * dpr), Math.round(48 * kk * dpr));
-          if (st0 && curY + barH <= safeFloorY) {
+          // Recessed jade progression bars for all spec.stats rows (1 or 2 rows)
+          const barH = Math.max(Math.round(28 * dpr), Math.round((spec.stats.length > 1 ? 42 : 48) * kk * dpr));
+          const barGap = Math.round((spec.stats.length > 1 ? 8 : 12) * kk * dpr);
+          for (let si = 0; si < spec.stats.length; si++) {
+            const st = spec.stats[si];
+            if (!st || curY + barH > safeFloorY) break;
             g.fillStyle = 'rgba(13, 24, 20, 0.80)';
             g.fillRect(textX, curY, textW, barH);
             g.fillStyle = 'rgba(116, 178, 140, 0.44)';
             g.fillRect(textX, curY, textW, b); g.fillRect(textX, curY + barH - b, textW, b);
             g.fillRect(textX, curY, b, barH); g.fillRect(textX + textW - b, curY, b, barH);
             const mid = Math.round(curY + barH / 2);
-            const vp = Math.max(Math.round(14 * dpr), Math.round(19 * tk * dpr));
+            const vp = Math.max(Math.round(14 * dpr), Math.round((spec.stats.length > 1 ? 18 : 19) * tk * dpr));
             const inPad = Math.round(16 * kk * dpr);
-            const lTxt = localize(st0.label), bTxt = localize(st0.before), aTxt = st0.after ? localize(st0.after) : '';
+            const lTxt = localize(st.label), bTxt = localize(st.before), aTxt = st.after ? localize(st.after) : '';
             bodyText(g, lTxt, textX + inPad, Math.round(mid - vp * 0.56), vp, '#e0efe6', 'left', '#07060a');
             const rEdge = rxEnd - inPad;
             if (aTxt) {
@@ -2016,7 +2018,7 @@ export class UiPlatePool {
             } else {
               bodyText(g, bTxt, rEdge, Math.round(mid - vp * 0.56), vp, '#9ef2be', 'right', '#07060a');
             }
-            curY += barH + Math.round(12 * kk * dpr);
+            curY += barH + (si === spec.stats.length - 1 ? Math.round(12 * kk * dpr) : barGap);
           }
           if (note && curY + Math.round(14 * dpr) <= safeFloorY) {
             const np = Math.max(Math.round(13.5 * dpr), Math.round(17.5 * tk * dpr));

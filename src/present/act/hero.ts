@@ -205,8 +205,8 @@ export class Hero {
   /** 11-18 秘传: which dash / jump this is (错身 cuts each foe once a dash, 掠顶 once a jump; show.ts keys its sets on these), where the dash
    *  began (错身's path, 留影's afterimage, act-118 完美闪避残影); 追步: the draw going on now is the second one */
   dashN = 0; jumpN = 0; readonly dashFrom = V3(); dashStartYaw = 0; private relSecond = false;
-  /** act-118 / rework: run modifiers from 碑铭潜能 & 流派秘传 (dash cd, dart reload, haste/crit buff, move & attack speed, parry window) */
-  dashCdMul = 1; dartReloadMul = 1; galeBuffT = 0; speedMul = 1; atkSpdMul = 1; parryWinBoostT = 0;
+  /** act-118 / act-242: run modifiers from 局外养成 & 流派秘传 (dash cd, dart reload, haste/crit buff, move/attack/charge speed, qi gain, parry window) */
+  dashCdMul = 1; dartReloadMul = 1; galeBuffT = 0; speedMul = 1; atkSpdMul = 1; chargeSpdMul = 1; qiGainMul = 1; parryWinBoostT = 0;
   /** act-125: equipped Wen-family blade & forging level (0..3), combo step index, free 听声一闪 charge for 无锋断刃 */
   weaponId: WeaponId = 'hanshan'; weaponLv = 0; comboIdx = 0; freeFlash = false;
   private pendStep: number | null = null; private nextStep: number | null = null; private keepStep: number | null = null;
@@ -257,7 +257,7 @@ export class Hero {
   qi = TUNE.qiStart; qiDenied = false; dartDenied = false; dartReloaded = false; exhaled = false; private heldFull = 0; private keepCut = false;
   private qiDenyCd = 0; private dartDenyCd = 0; private qiHoldWarned = false;
   static readonly QI_MAX = 3;
-  gainQi(n: number) { if (n > 0 && this.alive) this.qi = Math.min(Hero.QI_MAX, this.qi + n * TUNE.qiGain); }
+  gainQi(n: number) { if (n > 0 && this.alive) this.qi = Math.min(Hero.QI_MAX, this.qi + n * TUNE.qiGain * Math.max(0.5, this.qiGainMul)); }
   /** 屏息: 1 → 0 over the hold allowed once the stance is full (1 while it fills or outside the stance) */
   get breath() { return this.st === 'charge' && this.chargeK >= 1 ? Math.max(0, 1 - this.heldFull / Math.max(0.05, TUNE.stanceHold)) : 1; }
   /** 挑空斩: its blow has gone out; 近身三镖: the next throw is a fan of three */
@@ -761,9 +761,9 @@ export class Hero {
         break;
       }
       case 'charge': {
-        const chargeFull = TUNE.chargeFull;
+        const chargeFull = TUNE.chargeFull / Math.max(0.6, this.chargeSpdMul);
         const wasK = this.chargeK; this.chargeK = Math.min(1, this.chargeK + dt / chargeFull); m.charge = this.chargeK;
-        this.vel.lerp(stick.clone().multiplyScalar(TUNE.heroSpeed * TUNE.stanceSpeed), 1 - Math.exp(-12 * dt));
+        this.vel.lerp(stick.clone().multiplyScalar(TUNE.heroSpeed * TUNE.stanceSpeed * this.speedMul), 1 - Math.exp(-12 * dt));
         if (sl > 0.1) this.a.yaw = Math.atan2(stick.x, stick.z);
         // (11-18: only the frame it fills — the old test held true every frame once full, so the cue, the tint and the ring repeated)
         if (this.chargeK >= 1 && wasK < 1) { cue('bladeRing', 1); this.a.tint(0xfff4d0, 0.4); this.fullT = 0.35; }

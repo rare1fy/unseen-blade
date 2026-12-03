@@ -410,6 +410,7 @@ export function weaponUiModel(id: WeaponId, locked = false): Model3D {
     mats.forEach((mat, i) => mat.color.setHex(origColors[i]).multiplyScalar(f));
     return root;
   };
+  root.setSealed = (_on: boolean) => root;
   root.setOpacity = (a: number) => {
     for (const mat of mats) { mat.transparent = a < 0.999; mat.opacity = a; mat.depthWrite = a >= 0.999; }
     return root;

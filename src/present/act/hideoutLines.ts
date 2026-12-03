@@ -9,14 +9,14 @@ export const UP_LINES: Record<string, string[]> = {"sunao": ["沸血药引备好
 /** not enough to pay */
 export const POOR_LINES: Record<string, string> = {"sunao": "药引不够，老身总不能拿白水给你熬命。", "fengtiebi": "铁不够，下趟多带点。"};
 /** the upgrades' names and two lines (meta.ts ids) */
-export const UP_COPY: Record<string, [string, string, string]> = {"blade": ["百辟刀身", "残铁重打，刀口更狠", "每级增伤五分 · 暴击加两分"], "darts": ["袖底镖匣", "匣槽改宽，暗器趁手", "每级多备一镖 · 装填加快"], "reroll": ["重铸炉火", "回炉再炼，换牌重挑", "每级每局多一次重择机会"], "manual": ["寒山旧谱", "每局动身出窑之前", "可先挑一本旧刀谱"], "vigor": ["沸血筋骨", "烈药行针，身子骨硬", "每级气血上限加十二"], "breath": ["绝处闭息", "每局一次受致命伤时", "强吊一口气留两成半血"], "intent": ["出鞘杀气", "每进一间屋子动手前", "自带一格杀气与半格气"], "leech": ["破势养气", "破甲或闪避回复气血", "每级回三或五点气血，片刻回气"], "ear": ["贯耳听宫", "长针刺穴，耳力更尖", "敌人起手更慢，更易识破"]};
+export const UP_COPY: Record<string, [string, string, string]> = {"blade": ["百辟刀身", "残铁重打，刀口更狠", "每级增伤五分 · 暴击加两分"], "haste": ["极锋开刃", "薄刃轻磨，挥刀更疾", "每级出刀速度加五分"], "charge": ["淬柄纳气", "握柄通脉，藏锋聚气更快", "藏锋蓄力提速 · 攒气加快"], "darts": ["袖底镖匣", "匣槽改宽，暗器趁手", "每级多备一镖 · 装填加快"], "reroll": ["重铸炉火", "回炉再炼，换牌重挑", "每级每局多一次重择机会"], "manual": ["寒山旧谱", "每局动身出窑之前", "可先挑一本旧刀谱"], "vigor": ["沸血筋骨", "烈药行针，身子骨硬", "每级气血上限加十二"], "breath": ["绝处闭息", "每局一次受致命伤时", "强吊一口气留两成半血"], "intent": ["出鞘杀气", "每进一间屋子动手前", "自带一格杀气与半格气"], "leech": ["破势养气", "破甲或闪避回复气血", "每级回三或五点气血，片刻回气"], "ear": ["贯耳听宫", "长针刺穴，耳力更尖", "敌人起手更慢，更易识破"]};
 /** the haul on the way home: alive / dragged back ({iron}, {herb}) */
 const HAUL_BODY = "百辟残铁 {iron} · 沸血药引 {herb}";
 export const HAUL = [["活着带回", HAUL_BODY], ["血里捞回", HAUL_BODY]] as const;
 
 /** 杜五's provisions for the next trip (agy, 11-17): pick one; it goes with her on the next run only */
-export const MEALS: Array<{ id: 'feast' | 'purse' | 'wine'; name: string; desc: string }> = [{"id": "feast", "name": "炙肉胡饼", "desc": "这一趟血量上限+15"}, {"id": "purse", "name": "五铢钱囊", "desc": "这一趟出门带40枚铜钱"}, {"id": "wine", "name": "瓦壶烈酒", "desc": "这一趟挨的第一下不掉血"}];
-export const MEAL_LINES: { offer: string[]; packed: string[]; after: Record<string, string> } = {"offer": ["白哥，窑里刚拢上火，挑样趁手的带上再走呗。", "外头死人比活人多，俺老杜别的不会，管饱还在行。", "空着肚子咋拼刀子？紧着挑一样，骡车套好等你咧。"], "packed": ["白哥，东西都揣怀里咧，快去快回！", "古窑家底就这点，莫看俺咧，赶紧动身吧。"], "after": {"feast": "俺拿三根指头揉的面，瓷实，吃饱了抗揍！", "purse": "收尸攒下的铜钱，白哥路上也好打点。", "wine": "这酒呛嗓子，闷一口壮胆，挨刀都不觉疼！"}};
+export const MEALS: Array<{ id: 'feast' | 'purse' | 'wine'; name: string; desc: string }> = [{"id": "feast", "name": "炙肉胡饼", "desc": "这一趟血量上限+15"}, {"id": "purse", "name": "五铢钱囊", "desc": "这一趟出门带40枚铜钱"}, {"id": "wine", "name": "姜枣热茶", "desc": "攻速+8% · 移速+6% · 攒气+20%"}];
+export const MEAL_LINES: { offer: string[]; packed: string[]; after: Record<string, string> } = {"offer": ["白哥，窑里刚拢上火，挑样趁手的带上再走呗。", "外头死人比活人多，俺老杜别的不会，管饱还在行。", "空着肚子咋拼刀子？紧着挑一样，骡车套好等你咧。"], "packed": ["白哥，东西都揣怀里咧，快去快回！", "古窑家底就这点，莫看俺咧，赶紧动身吧。"], "after": {"feast": "俺拿三根指头揉的面，瓷实，吃饱了抗揍！", "purse": "收尸攒下的铜钱，白哥路上也好打点。", "wine": "老姜配红枣熬滚了，喝下去身轻手快，出刀顺溜！"}};
 
 /** 刘白 at the stele of names (agy, 11-17): none struck yet / 褚雷 struck / the moment she cuts his name */
 export const STELE_LINES: { none: string[]; one: string[]; strike: string } = {"none": ["四行刻痕还在指下硌着，一个都没平。", "石雷二字抠得最深，指腹按下去，眼窝还烫。", "碑石冻手，笔画尚浅，得拿血再喂一遍。"], "one": ["第一道刀痕极深，崩开的石茬有些扎手。", "石雷那行断了，指下还剩三个名字。", "摸过这记新劈的深槽，眼底那捧沸灰才算凉透。"], "strike": "刀入青石三寸，字碎。石雷，这一笔销了。"};

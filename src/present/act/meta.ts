@@ -8,6 +8,8 @@ export interface MetaUp { id: string; who: Who; cur: Cur; name: string; desc: [s
 import { UP_COPY } from './hideoutLines';
 export const META: MetaUp[] = [
   { id: 'blade', who: 'forge', cur: 'iron', name: '刀身', desc: ['斩击增伤并提暴击', '每级+5%伤+2%暴'], costs: [20, 45, 85] },
+  { id: 'haste', who: 'forge', cur: 'iron', name: '开锋', desc: ['永久加快出刀速度', '每级攻速+5%'], costs: [18, 40, 75] },
+  { id: 'charge', who: 'forge', cur: 'iron', name: '纳气', desc: ['藏锋蓄力与攒气提速', '蓄力更快 · 攒气加快'], costs: [20, 44, 80] },
   { id: 'darts', who: 'forge', cur: 'iron', name: '镖匣', desc: ['飞镖扩容且快装', '每级+1枚-12%冷却'], costs: [25, 55] },
   { id: 'manual', who: 'forge', cur: 'iron', name: '旧谱', desc: ['每局开局', '先挑一本刀谱'], costs: [75] },
   { id: 'vigor', who: 'medic', cur: 'herb', name: '筋骨', desc: ['生命上限提高', '每级加十二'], costs: [10, 22, 38] },
@@ -112,6 +114,9 @@ export interface ArcanaDef {
   vals: [number, number, number];
   unit: string;
   statLabel: string;
+  vals2?: [number, number, number];
+  unit2?: string;
+  statLabel2?: string;
   desc: string;
   col: string;
   glyph: string[];
@@ -138,7 +143,9 @@ export const ARCANA: ArcanaDef[] = [
   },
   {
     id: 'wind', name: '踏风步', short: '踏风', grasp: 1, unlockCost: 16, upgradeCosts: [24, 48],
-    vals: [8, 14, 20], unit: '%', statLabel: '冲刺回转', desc: '吐纳轻身，闪避冲刺周转更快', col: '#8ceeff',
+    vals: [8, 14, 20], unit: '%', statLabel: '冲刺回转',
+    vals2: [5, 10, 15], unit2: '%', statLabel2: '移速提升',
+    desc: '吐纳轻身，冲刺回转更快且步履更疾', col: '#8ceeff',
     glyph: ['.......', '....#..', '######.', '#######', '######.', '....#..', '.......'],
   },
   {
@@ -148,7 +155,9 @@ export const ARCANA: ArcanaDef[] = [
   },
   {
     id: 'center', name: '周天归元', short: '归元', grasp: 0, unlockCost: 26, upgradeCosts: [36, 68],
-    vals: [5, 10, 15], unit: '%', statLabel: '全招增伤', desc: '不占悟性，同启三枚心法即自明', col: '#ffe278',
+    vals: [5, 10, 15], unit: '%', statLabel: '全招增伤',
+    vals2: [10, 20, 30], unit2: '%', statLabel2: '珍绝秘传率',
+    desc: '不占悟性，齐三枚自明增伤且珍绝频现', col: '#ffe278',
     glyph: ['...o...', '..ooo..', '.oo#oo.', 'oo###oo', '.oo#oo.', '..ooo..', '...o...'],
   },
   {
@@ -352,18 +361,32 @@ function arcanaVal(p: Profile, id: string): number {
   return def && rk > 0 ? def.vals[Math.min(2, rk - 1)] ?? 0 : 0;
 }
 
+function arcanaVal2(p: Profile, id: string): number {
+  if (!isArcanaActive(p, id)) return 0;
+  const def = ARCANA.find(a => a.id === id);
+  const rk = arcanaRank(p, id);
+  return def?.vals2 && rk > 0 ? def.vals2[Math.min(2, rk - 1)] ?? 0 : 0;
+}
+
 export interface RunMods {
   dmgMul: number; critBonus: number; dartBonus: number; startCoins: number; hpBonus: number; deathDefy: number; startIntent: number; windupMul: number; startManual: boolean; poiseHeal: number;
   /** act-118: 碑铭潜能 modifiers */
   firstStrikeBonus: number; styleBonus: number; dashCdMul: number; counterBonus: number; markedDmgBonus: number; poiseDmgMul: number; rareOddsBonus: number; interestRate: number;
+  /** act-242: high-tactile external feel growth (attack speed, move/stance speed, stance charge speed, qi gain) */
+  atkSpdMul?: number; moveSpdMul?: number; chargeSpdMul?: number; qiGainMul?: number;
 }
 
 export function runMods(p: Profile): RunMods {
   ensureArcana(p);   // act-161: old medic levels are folded into the altar here, so they count once
   const gBuff = p.garden?.buff;
   const aCenter = arcanaVal(p, 'center') / 100;
+  const aCenterRare = arcanaVal2(p, 'center') / 100;
   const aWind = arcanaVal(p, 'wind') / 100;
+  const aWindMove = arcanaVal2(p, 'wind') / 100;
   const aPoise = arcanaVal(p, 'poise') / 100;
+  const hasteLv = level(p, 'haste');
+  const chargeLv = level(p, 'charge');
+  const chargeAdd = [0, 0.12, 0.22, 0.32][Math.min(3, chargeLv)] ?? 0;
   return {
     dmgMul: (1 + 0.05 * level(p, 'blade')) * (1 + aCenter),
     critBonus: 0.02 * level(p, 'blade') + arcanaVal(p, 'keen') / 100,
@@ -381,8 +404,12 @@ export function runMods(p: Profile): RunMods {
     counterBonus: 0,
     markedDmgBonus: 0,
     poiseDmgMul: 1 + aPoise,
-    rareOddsBonus: gBuff === 'xuanzhi' ? 0.25 : 0,
+    rareOddsBonus: (gBuff === 'xuanzhi' ? 0.25 : 0) + aCenterRare,
     interestRate: 0,
+    atkSpdMul: 1 + 0.05 * hasteLv,
+    moveSpdMul: 1 + aWindMove,
+    chargeSpdMul: 1 + chargeAdd,
+    qiGainMul: 1 + 0.15 * chargeLv,
   };
 }
 

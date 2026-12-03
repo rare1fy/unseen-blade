@@ -11,7 +11,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
 describe('hideout upgrades', () => {
   it('lists the forge and medic upgrades in order with short descriptions', () => {
-    expect(META.map(x => x.id)).toEqual(['blade', 'darts', 'manual', 'vigor', 'ear', 'intent', 'leech', 'breath']);
+    expect(META.map(x => x.id)).toEqual(['blade', 'haste', 'charge', 'darts', 'manual', 'vigor', 'ear', 'intent', 'leech', 'breath']);
     expect(META.every(x => x.desc.every(line => [...line].length <= 14))).toBe(true);
   });
 
@@ -109,11 +109,24 @@ describe('hideout upgrades', () => {
     expect(isArcanaActive(p, 'wind')).toBe(true);
     expect(isArcanaActive(p, 'center')).toBe(true);
     expect(runMods(p).dmgMul).toBeCloseTo(1.05, 5);
+    expect(runMods(p).moveSpdMul).toBeCloseTo(1.05, 5);
+    expect(runMods(p).rareOddsBonus).toBeCloseTo(0.10, 5);
     // Refine vigor rank 1 -> 2 and expand Grasp 6 -> 8
     expect(upgradeArcana(p, 'vigor')).toBe(true);
     expect(runMods(p).hpBonus).toBe(24);
     expect(expandArcanaCap(p)).toBe(true);
     expect(arcanaCap(p)).toBe(8);
+
+    // act-242: forge 开锋 (haste) & 纳气 (charge) external feel growth
+    p.iron = 300;
+    expect(buy(p, 'haste')).toBe(true);
+    expect(buy(p, 'haste')).toBe(true);
+    expect(buy(p, 'charge')).toBe(true);
+    expect(buy(p, 'charge')).toBe(true);
+    const m2 = runMods(p);
+    expect(m2.atkSpdMul).toBeCloseTo(1.10, 5);
+    expect(m2.chargeSpdMul).toBeCloseTo(1.22, 5);
+    expect(m2.qiGainMul).toBeCloseTo(1.30, 5);
   });
 });
 

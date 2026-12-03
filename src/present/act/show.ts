@@ -2759,6 +2759,17 @@ export class ActShow {
           { label: '斩击增伤', before: `+${lv * 5}%`, after: isMax ? undefined : `+${next * 5}%`, highlight: !isMax },
           { label: '暴击几率', before: `+${lv * 2}%`, after: isMax ? undefined : `+${next * 2}%`, highlight: !isMax },
         ];
+      case 'haste':
+        return [
+          { label: '出刀速度', before: `+${lv * 5}%`, after: isMax ? undefined : `+${next * 5}%`, highlight: !isMax },
+        ];
+      case 'charge': {
+        const ch = [0, 12, 22, 32];
+        return [
+          { label: '藏锋蓄力', before: `+${ch[Math.min(3, lv)]}%`, after: isMax ? undefined : `+${ch[Math.min(3, next)]}%`, highlight: !isMax },
+          { label: '攒气效率', before: `+${lv * 15}%`, after: isMax ? undefined : `+${next * 15}%`, highlight: !isMax },
+        ];
+      }
       case 'darts':
         return [
           { label: '飞镖上限', before: msg`${3 + lv}枚`, after: isMax ? undefined : msg`${3 + next}枚`, highlight: !isMax },
@@ -2950,11 +2961,12 @@ export class ActShow {
           const u = ups[i];
           if (!u || nextCost(p, u.id) == null) continue;
           if (!buy(p, u.id)) { cue('deny', 0.45); continue; }
-          saveProfile(); cue('coin', 0.8);
+          saveProfile(); this.mods = runMods(p); this.syncHeroMods(); cue('coin', 0.8);
         }
       }
     } finally {
       this.menuCamTarget = 'none';
+      this.mods = runMods(profile()); this.syncHeroMods();
     }
   }
   /** act-125: 名刀淬炼直接入口（委托至合并锻坊名刀页签） */
@@ -2986,8 +2998,8 @@ export class ActShow {
           {
             boon: {
               id: 'meal_ad_wine', school: 'fg' as never,
-              name: '再温一壶老酒',
-              desc: ['在原有干粮外，额外携带 40 铜钱 + 1 层护酒免伤', '每局出发前限一次 · 计入长明灯灯油'],
+              name: '再沏一壶热茶',
+              desc: ['额外携带 40 铜钱，并附姜枣热茶（攻速+8% 移速+6% 攒气+20%）', '每局出发前限一次 · 计入长明灯灯油'],
               col: '#ffe280', glyph: MEAL_GLYPH.wine, tag: '观影升级',
             } as CardBoon,
             tier: 2,
@@ -3005,12 +3017,12 @@ export class ActShow {
         this.phase = was; this.hud.on = true;
       }
       if (ch === 1) {
-        const ok = await this.watchAd('meal_upgrade', '杜五 · 再温一壶老酒', '下一局额外带 40 铜钱与 1 层护酒免伤');
+        const ok = await this.watchAd('meal_upgrade', '杜五 · 再沏一壶热茶', '下一局额外带 40 铜钱并享姜枣热茶增益');
         if (ok) {
           ads.mealUpgraded = true;
           saveProfile();
           cue('coin', 0.85);
-          this.banner.show('豪华行囊已备', '下局额外携带 40 铜钱 + 护酒免伤', 2.0, '#ffe280');
+          this.banner.show('豪华行囊已备', '下局额外携带 40 铜钱 + 姜枣热茶增益', 2.0, '#ffe280');
         }
       }
       return;
@@ -3018,7 +3030,7 @@ export class ActShow {
     if (!p.meal) {
       if (seeOnce('greet_duwu_meal')) {
         saveProfile();
-        await this.talk([dead ? { who: 'act', text: '（东南遗灶旁温着胡饼、五铢钱与灶底老酒，白灯在晚风里轻晃）' } : { who: 'duwu', text: pick(MEAL_TALK.offer) }]);
+        await this.talk([dead ? { who: 'act', text: '（东南遗灶旁温着胡饼、五铢钱与姜枣热茶，白灯在晚风里轻晃）' } : { who: 'duwu', text: pick(MEAL_TALK.offer) }]);
       } else {
         const dw = this.npcs.find(n => n.id === 'duwu');
         if (dw && !dead) (this.barks ??= new Barks(this.L)).say(() => dw.a.head(), pick(MEAL_TALK.offer));
@@ -3027,7 +3039,7 @@ export class ActShow {
         ? '夯实气血根基 · 本趟全程生效'
         : id === 'purse'
           ? '可在行商购秘传与砥石升阶'
-          : '抵消首记重创 · 护身无伤';
+          : '身轻手快出刀更疾 · 本趟全程生效';
       const cards: BoonPick[] = MEALS.map(m => ({
         boon: {
           id: 'meal_' + m.id, school: 'md' as never, name: m.name,
@@ -3049,14 +3061,14 @@ export class ActShow {
             ? { title: '杜五的遗灶 · 火塘行囊', col: '#ffd27a' }
             : { title: '杜五 · 火塘行囊', col: '#ffd27a' },
           subBar: !ads.mealUpgraded ? {
-            label: PAD.device === 'touch' ? '再温一壶老酒' : PAD.device === 'pad' ? `${padName(2)} · 再温一壶老酒` : 'F · 再温一壶老酒',
-            desc: '观影升级豪华行囊：额外携 40 铜钱 + 1 层护酒免伤',
+            label: PAD.device === 'touch' ? '再沏一壶热茶' : PAD.device === 'pad' ? `${padName(2)} · 再沏一壶热茶` : 'F · 再沏一壶热茶',
+            desc: '观影升级豪华行囊：额外携 40 铜钱 + 姜枣热茶增益',
             onTrigger: () => {
               if (adInFlight || ads.mealUpgraded) return;
               adInFlight = true;
               void (async () => {
                 try {
-                  const ok = await this.watchAd('meal_upgrade', '杜五 · 再温一壶老酒', '下一局额外带 40 铜钱与 1 层护酒免伤');
+                  const ok = await this.watchAd('meal_upgrade', '杜五 · 再沏一壶热茶', '下一局额外带 40 铜钱并享姜枣热茶增益');
                   if (ok) {
                     ads.mealUpgraded = true;
                     saveProfile();
@@ -3078,7 +3090,7 @@ export class ActShow {
       p.meal = m.id; saveProfile(); cue('coin', 0.6);
       this.banner.show(
         msg`行囊已备 · ${m.name}`,
-        ads.mealUpgraded ? msg`${m.desc} · 另备老酒与铜钱` : m.desc,
+        ads.mealUpgraded ? msg`${m.desc} · 另备热茶与铜钱` : m.desc,
         1.6,
         '#ffd27a',
       );
@@ -3562,20 +3574,37 @@ export class ActShow {
               ? msg`不占悟性 · 已启 ${actCnt}/3 枚，齐三枚自明`
               : undefined;
             const fmt = (val: number) => def.unit ? `${val}${def.unit}` : `+${val}`;
+            const fmt2 = (val: number) => def.unit2 ? `+${val}${def.unit2}` : `+${val}`;
+            const has2 = !!(def.statLabel2 && def.vals2);
+            const cur2 = has2 ? (unlocked ? def.vals2![Math.min(2, rk - 1)] : def.vals2![0]) : 0;
+            const next2 = has2 ? (unlocked && rk < 3 ? def.vals2![rk] : def.vals2![0]) : 0;
             const statName = def.statLabel === '生命上限' ? '气血上限' : def.statLabel;
             const descLead = def.desc.includes('，') ? def.desc.split('，')[0] : def.desc;
             const trait = isAwk
-              ? msg`同启三枚心法即自明，${statName} ${fmt(curVal)}`
-              : msg`${descLead}，${statName} ${fmt(curVal)}`;
+              ? (has2
+                ? msg`同启三枚心法即自明，${statName} ${fmt(curVal)} · ${def.statLabel2!} ${fmt2(cur2)}`
+                : msg`同启三枚心法即自明，${statName} ${fmt(curVal)}`)
+              : (has2
+                ? msg`${descLead}，${statName} ${fmt(curVal)} · ${def.statLabel2!} ${fmt2(cur2)}`
+                : msg`${descLead}，${statName} ${fmt(curVal)}`);
             const nextRankTxt = rk === 1 ? '精进至二阶' : '精进至三阶';
             const note = !unlocked
-              ? msg`参悟后一阶效果：${statName} ${fmt(def.vals[0])}`
+              ? (has2
+                ? msg`参悟后一阶效果：${statName} ${fmt(def.vals[0])} · ${def.statLabel2!} ${fmt2(def.vals2![0])}`
+                : msg`参悟后一阶效果：${statName} ${fmt(def.vals[0])}`)
               : rk < 3
-                ? msg`${nextRankTxt}：${fmt(curVal)} → ${fmt(nextVal)}`
+                ? (has2
+                  ? msg`${nextRankTxt}：${statName} ${fmt(nextVal)} · ${def.statLabel2!} ${fmt2(next2)}`
+                  : msg`${nextRankTxt}：${fmt(curVal)} → ${fmt(nextVal)}`)
                 : '心法已至三阶圆满';
             const stats: WorkbenchStatRow[] = unlocked
               ? [{ label: def.statLabel, before: fmt(curVal), after: rk < 3 ? fmt(nextVal) : undefined, highlight: rk < 3 }]
               : [{ label: def.statLabel, before: '未参悟', after: fmt(def.vals[0]), highlight: true }];
+            if (has2) {
+              stats.push(unlocked
+                ? { label: def.statLabel2!, before: fmt2(cur2), after: rk < 3 ? fmt2(next2) : undefined, highlight: rk < 3 }
+                : { label: def.statLabel2!, before: '未参悟', after: fmt2(def.vals2![0]), highlight: true });
+            }
             const btnLabel = !unlocked
               ? uiPrimaryBtnLabel('参悟心法')
               : isAwk
@@ -3629,6 +3658,7 @@ export class ActShow {
       }
     } finally {
       this.menuCamTarget = 'none';
+      this.mods = runMods(profile()); this.syncHeroMods();
     }
   }
   private runEntrySave: RunSave | null = null;
@@ -4788,7 +4818,8 @@ export class ActShow {
       this.wine = meal === 'wine' || mealUp;
       this.coins = this.mods.startCoins + (meal === 'purse' ? 40 : 0) + (mealUp ? 40 : 0);
       if (meal === 'feast') this.mods.hpBonus += 15;
-      if (mealUp) this.feed.push('boon', () => '老酒豪华行囊 · 钱+40 护酒', 0, 'ad:meal');
+      if (mealUp) this.feed.push('boon', () => '热茶豪华行囊 · 钱+40 攻速移速攒气', 0, 'ad:meal');
+      else if (meal === 'wine') this.feed.push('boon', () => '姜枣热茶 · 攻速+8% 移速+6% 攒气+20%', 0, 'meal:tea');
       if (this.divineSchoolRun) {
         const ai = ARCH_INFO[this.divineSchoolRun];
         if (ai) this.feed.push('boon', () => msg`卦象定向 · 首战必出${ai.name}珍品`, 0, 'ad:divine');
@@ -7545,10 +7576,15 @@ export class ActShow {
     const swRatio = this.swiftStacks / 5;
     const swAtk = hasBoon(this.perks, 'swiftWind') ? 1 + (v(this.perks, 'swiftWind') / 100) * swRatio : 1;
     const swSpd = hasBoon(this.perks, 'swiftWind') ? 1 + (v2(this.perks, 'swiftWind') / 100) * swRatio : 1;
+    const teaAtk = this.wine ? 1.08 : 1;
+    const teaSpd = this.wine ? 1.06 : 1;
+    const teaQi = this.wine ? 1.20 : 1;
     this.hero.dashCdMul = Math.max(0.68, this.mods.dashCdMul * gale2);
     this.hero.dartReloadMul = Math.max(0.35, (1 - 0.12 * this.mods.dartBonus) * shad2 * qb);
-    this.hero.atkSpdMul = swAtk;
-    this.hero.speedMul = (this.fragileShield > 0 ? 1.10 : 1) * (archTier(this.perks, 'gale') >= 2 ? 1.10 : 1) * swSpd;
+    this.hero.atkSpdMul = (this.mods.atkSpdMul ?? 1) * swAtk * teaAtk;
+    this.hero.speedMul = (this.mods.moveSpdMul ?? 1) * (this.fragileShield > 0 ? 1.10 : 1) * (archTier(this.perks, 'gale') >= 2 ? 1.10 : 1) * swSpd * teaSpd;
+    this.hero.chargeSpdMul = this.mods.chargeSpdMul ?? 1;
+    this.hero.qiGainMul = (this.mods.qiGainMul ?? 1) * teaQi;
   }
   private grantSwiftStack() {
     if (!hasBoon(this.perks, 'swiftWind')) return;
@@ -9063,10 +9099,7 @@ export class ActShow {
       popPix('护酒', this.hero.a.head().add(V3(0, 0.45, 0)), { tier: 'highlight', color: '#ffe0a8', accent: '#ff9640', h: 0.84, life: 0.9 });
       cue('parry', 0.85); hitstop(0.06); return;
     }
-    if (this.wine && dmg > 0 && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0) {
-      // 瓦壶烈酒 (杜五's wine): the first blow of the run lands without blood — she staggers, grins, goes on
-      this.wine = false; this.hero.inv = Math.max(this.hero.inv, 0.8); fxRing(this.hero.pos.clone().setY(0.08), 0xffb060, 2.4, { life: 0.5 } as never); cue('parry', 0.8); hitstop(0.06); return;
-    }
+    // (act-242: 杜五「姜枣热茶」改为本趟常驻攻速/移速/攒气增益，不再浪费做一次性的首击免伤)
     if (this.wardShield > 0 && dmg > 0 && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0) {
       // 护体 (wardQi): 化劲罡气护盾优先吸收伤害
       const absorbed = Math.min(this.wardShield, dmg);

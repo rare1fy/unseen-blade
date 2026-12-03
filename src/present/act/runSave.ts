@@ -125,7 +125,7 @@ export function loadRunSave(): RunSave | null {
       usedPoolBosses: Array.isArray(d.usedPoolBosses) ? d.usedPoolBosses.filter((x): x is string => typeof x === 'string') : [],
       genBlessings: Array.isArray(d.genBlessings) ? d.genBlessings.filter((x): x is GeneralBlessingId => typeof x === 'string') : [],
       baseFoe: { ...d.baseFoe },
-      mods: { ...d.mods },
+      mods: { atkSpdMul: 1, moveSpdMul: 1, chargeSpdMul: 1, qiGainMul: 1, ...d.mods },
       startManualDone: !!d.startManualDone,
     };
   } catch {
