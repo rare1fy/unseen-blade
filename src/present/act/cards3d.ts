@@ -13,7 +13,8 @@ import {
   boardLayout, scrollLayout, steleLayout, keepsakeLayout, weaponLayout, shopLayout, workRowLayout, manualRowLayout, boonSlabLayout, arcanaLayout, lanternLayout,
   CARD_H, SKILL_H, TIER_HEX, TIER_TXT, richLine, type CardStyle,
 } from './cardBoard';
-import { UiPlatePool, type DetailSpec, type WorkbenchSpec, type GraspBarSpec, type TabRect } from './uiPlate';
+import { UiPlatePool, type DetailSpec, type WorkbenchSpec, type GraspBarSpec, type TabRect, type TermHit, type RichLineOpts } from './uiPlate';
+import { extractGlossaryTerms, type TermId } from './glossary';
 import type { WeaponId } from './weapons';
 import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { language, msg, t as localize } from './i18n';
@@ -125,6 +126,7 @@ interface Card {
   badge: Model3D | null; picture: Model3D | null; presses: MiniShield[]; items: PressItem[]; L: AnyLayout;
   x: number; y: number; w: number; h: number; targetX: number; targetW: number; targetH: number;
   lift: number; t0: number; landT: number; landed: boolean; unfurled: boolean; faceKey: string; focusT: number;
+  termHits: TermHit[];
 }
 
 /** Proportional scale factor relative to 1280×720 Boon Slab design dimensions (`1.0` on 720p, `~0.58~0.65` on phones). */
@@ -211,6 +213,8 @@ export class CardPick3D {
   private detailOpt: CardOpenOpts['detail'] | null = null;
   private detailBtnRect: { x: number; y: number; w: number; h: number } | null = null;
   private detailBtnHot = false;
+  private tipMode: null | { kind: 'single'; termId: TermId; anchor: TermHit; pinned: boolean } | { kind: 'sheet' } = null;
+  private curTermHits: TermHit[] = [];
   private workbenchOpt: CardOpenOpts['workbench'] | null = null;
   private workbenchBox = { x: 0, y: 0, w: 0, h: 0 };
   private arcGridX = 0;
@@ -730,6 +734,7 @@ export class CardPick3D {
         b, tier, st, locked, e, root, board, face, lockOverlay, rim, sheen: null, motes, badge, picture, presses, items, L: lay,
         x: cx, y: cy, w: cw, h: ch, targetX: cx, targetW: cw, targetH: ch,
         lift: i === defaultInitFocus ? 1 : 0, t0, landT: o.instant ? 1 : 0, landed: !!o.instant, unfurled: !!o.instant, faceKey: '', focusT: 0,
+        termHits: [],
       };
     });
 
@@ -781,6 +786,7 @@ export class CardPick3D {
     this.workbenchSubBtnRect = null; this.workbenchSubBtnHot = false;
     this.weaponYaw = 0; this.weaponDrag = null;
     this.inspectBtnRect = null; this.inspectBtnHot = false;
+    this.tipMode = null; this.curTermHits = [];
     this.plates.hidePrefix('cards.');
     this.L.text.hide('act.cards.title'); this.L.text.hide('act.cards.sub');
     this.L.text.hide('act.cards.wallet'); this.L.text.hide('act.cards.back');
@@ -791,8 +797,58 @@ export class CardPick3D {
     if (wasOn) this.onClose?.();
   }
 
+  private activeTipTermId(): TermId | null {
+    return this.tipMode?.kind === 'single' ? this.tipMode.termId : null;
+  }
+
+  focusedGlossaryTerms(): TermId[] {
+    const c = this.cards[this.focus];
+    if (!c) return [];
+    const texts: Array<string | undefined | null> = [];
+    if (c.e) {
+      texts.push(c.e.effect, c.e.num, c.e.upgrade?.diff, c.e.resNote);
+    }
+    if ((this.layoutMode === 'workbench' || this.layoutMode === 'arcana') && this.workbenchOpt) {
+      const wb = this.workbenchOpt(this.focus);
+      texts.push(wb.sub, wb.trait, wb.note);
+    }
+    if ((this.layoutMode === 'keepsake' || this.layoutMode === 'weapons' || this.layoutMode === 'lantern') && this.detailOpt) {
+      const det = this.detailOpt(this.focus);
+      texts.push(det.line1, det.line2);
+    }
+    if (!c.e && !this.workbenchOpt && !this.detailOpt) {
+      texts.push(...descOf(c.b, c.tier));
+    }
+    return extractGlossaryTerms(texts);
+  }
+
+  toggleGlossary(): boolean {
+    if (!this.on || this.hiddenByPause || this.leaving >= 0 || this.settling) return false;
+    if (this.tipMode?.kind === 'sheet') {
+      this.tipMode = null;
+      this.plates.hide('cards.glossary');
+      cue('deselect', 0.35);
+      return true;
+    }
+    const terms = this.focusedGlossaryTerms();
+    if (!terms.length) return false;
+    this.tipMode = { kind: 'sheet' };
+    cue('click', 0.35);
+    return true;
+  }
+
+  dismissGlossary(): boolean {
+    if (!this.tipMode) return false;
+    this.tipMode = null;
+    this.plates.hide('cards.glossary');
+    cue('deselect', 0.3);
+    return true;
+  }
+
   leave() {
-    if (!this.on || !this.canLeave || this.leaving >= 0 || this.settling) return false;
+    if (!this.on || this.leaving >= 0 || this.settling) return false;
+    if (this.dismissGlossary()) return true;
+    if (!this.canLeave) return false;
     cue('deselect', 0.5);
     const d = this.done; this.done = null;
     this.close();
@@ -821,6 +877,37 @@ export class CardPick3D {
       return true;
     }
     if (this.settling) return true;
+    // Interactive glossary term chips: tap to inspect/pin, hover to preview, tap outside to dismiss (strictly consumes tap so cards are never mis-picked!)
+    if (this.curTermHits.length || this.tipMode) {
+      const pad = PAD.device === 'touch' ? 7 : 3;
+      const hitTerm = this.curTermHits.find(h => x >= h.x - pad && x <= h.x + h.w + pad && y >= h.y - pad && y <= h.y + h.h + pad);
+      if (type === 'move' && this.tipMode?.kind !== 'sheet') {
+        if (hitTerm) {
+          if (!this.tipMode || this.tipMode.kind !== 'single' || this.tipMode.termId !== hitTerm.termId) {
+            this.tipMode = { kind: 'single', termId: hitTerm.termId, anchor: hitTerm, pinned: false };
+          }
+        } else if (this.tipMode?.kind === 'single' && !this.tipMode.pinned) {
+          this.tipMode = null;
+        }
+      }
+      if (type === 'down') {
+        if (hitTerm) {
+          if (this.tipMode?.kind === 'single' && this.tipMode.pinned && this.tipMode.termId === hitTerm.termId) {
+            this.tipMode = null;
+            this.plates.hide('cards.glossary');
+            cue('deselect', 0.3);
+          } else {
+            this.tipMode = { kind: 'single', termId: hitTerm.termId, anchor: hitTerm, pinned: true };
+            cue('click', 0.35);
+          }
+          return true;
+        }
+        if (this.tipMode && (this.tipMode.kind === 'sheet' || this.tipMode.pinned)) {
+          this.dismissGlossary();
+          return true;
+        }
+      }
+    }
     if (this.canLeave) {
       const tb = this.topBackRect;
       const onBack = this.useConsoleTopBar && tb
@@ -924,6 +1011,9 @@ export class CardPick3D {
           cue('click', 0.4);
           this.tabsOpt.onSwitch((this.tabsOpt.active + 1) % this.tabsOpt.items.length);
           return true;
+        } else if (/术语|Glossary/i.test(fr.raw)) {
+          this.toggleGlossary();
+          return true;
         } else if (/Enter|\bA\b|确认|研习|佩带|锻造/i.test(fr.raw)) {
           this.pick();
           return true;
@@ -993,7 +1083,11 @@ export class CardPick3D {
       }
       return;
     }
-    if (k === 'ok') { this.pick(); return; }
+    if (k === 'ok') {
+      if (this.dismissGlossary()) return;
+      this.pick();
+      return;
+    }
     const cols = this.gridCols;
     if (cols <= 1 || this.isHorizontalRow) {
       if (k === 'left' || k === 'up') this.focus = (this.focus + n - 1) % n;
@@ -1009,6 +1103,8 @@ export class CardPick3D {
         this.focus = dn < n ? dn : this.focus % cols;
       }
     }
+    if (this.tipMode?.kind === 'single') this.tipMode = null;
+    else if (this.tipMode?.kind === 'sheet' && !this.focusedGlossaryTerms().length) this.tipMode = null;
     cue('click', 0.25);
   }
 
@@ -1039,9 +1135,11 @@ export class CardPick3D {
     const fh = c.L.shape === 'boonSlab' ? c.targetH : c.w * F.h;
     const dpr = uiTexDpr(this.L, fw, fh);
     const focusDep = c.L.shape === 'boonSlab' || c.L.shape === 'manualRow' || c.L.shape === 'workRow' || c.L.shape === 'shop' ? (focused ? 1 : 0) : 0;
-    const key = `${Math.round(fw)}x${Math.round(fh)}@${dpr}|${language}|${focusDep}|${c.b.altBadge ?? ''}|${c.locked ? 1 : 0}|${c.b.workInfo?.equipped ? 1 : 0}|${c.b.workInfo?.lv ?? 0}|${c.b.arcanaInfo?.active ? 1 : 0}|${c.b.arcanaInfo?.canUnlock ? 1 : 0}|${c.b.lanternInfo?.active ? 1 : 0}|${c.b.lanternInfo?.trial ? 1 : 0}`;
+    const tipTerm = c.L.shape === 'boonSlab' ? this.activeTipTermId() : null;
+    const key = `${Math.round(fw)}x${Math.round(fh)}@${dpr}|${language}|${focusDep}|${tipTerm ?? ''}|${c.b.altBadge ?? ''}|${c.locked ? 1 : 0}|${c.b.workInfo?.equipped ? 1 : 0}|${c.b.workInfo?.lv ?? 0}|${c.b.arcanaInfo?.active ? 1 : 0}|${c.b.arcanaInfo?.canUnlock ? 1 : 0}|${c.b.lanternInfo?.active ? 1 : 0}|${c.b.lanternInfo?.trial ? 1 : 0}`;
     if (key === c.faceKey) return;
     c.faceKey = key;
+    c.termHits = [];
     const m = c.face.material as THREE.MeshBasicMaterial;
     freeCanvasTex(m.map);
     if (c.lockOverlay) {
@@ -1053,9 +1151,9 @@ export class CardPick3D {
       lm.needsUpdate = true;
     }
     if (c.L.shape === 'boonSlab' && c.e) {
-      m.map = paintBoonSlabFace(c.e, focused, fw, fh, dpr);
+      m.map = paintBoonSlabFace(c.e, focused, fw, fh, dpr, tipTerm, c.termHits);
     } else if (c.L.shape === 'boonSlab') {
-      m.map = paintEventSlabFace(c, focused, fw, fh, dpr);
+      m.map = paintEventSlabFace(c, focused, fw, fh, dpr, tipTerm, c.termHits);
     } else if (c.L.shape === 'manualRow' && c.e) {
       m.map = paintManualRowFace({
         name: c.e.name,
@@ -1306,6 +1404,7 @@ export class CardPick3D {
         this.dojoStage.layout(dojoCx, (yTop + yBot) * 0.5, dojoW, Math.max(150, yBot - yTop));
       }
       this.dojoStage.setEntry(selEntry, false);
+      this.dojoStage.setActiveTerm(this.activeTipTermId());
       this.dojoStage.update(dt, showChrome ? 1 : 0);
     }
 
@@ -1341,6 +1440,7 @@ export class CardPick3D {
       this.detailBtnRect = this.plates.setDetail('cards.detail', {
         ...det,
         actionHot: this.detailBtnHot,
+        activeTermId: this.activeTipTermId(),
         x: safeCenterX,
         y: detY,
         w: detW,
@@ -1361,6 +1461,7 @@ export class CardPick3D {
         iconKey,
         btnHot: this.workbenchBtnHot,
         subBtnHot: this.workbenchSubBtnHot,
+        activeTermId: this.activeTipTermId(),
         x: this.workbenchBox.x,
         y: this.workbenchBox.y,
         w: this.workbenchBox.w,
@@ -1552,7 +1653,11 @@ export class CardPick3D {
             : PAD.device === 'pad'
               ? (this.canLeave ? msg`十字键 选择 | ${padName(0)} 确认 | ${padName(1)} 返回` : msg`十字键 选择 | ${padName(0)} 确认`)
               : (this.canLeave ? '方向键 选择 | Enter 确认 | Esc 返回' : '方向键 选择 | Enter 确认');
-      const footTxt = this.footer !== null ? (this.footer ? localize(this.footer) : '') : defaultFoot;
+      let footTxt = this.footer !== null ? (this.footer ? localize(this.footer) : '') : defaultFoot;
+      if (footTxt && PAD.device !== 'touch' && this.focusedGlossaryTerms().length > 0 && !/术语|Glossary/i.test(footTxt)) {
+        const gHint = PAD.device === 'pad' ? `${padName(11)} ${localize('术语')}` : `H ${localize('术语')}`;
+        footTxt = `${footTxt} | ${gHint}`;
+      }
       if (footTxt) {
         const footY = L.h - Math.max(safe.compact ? 17 : 28 * kk, safe.bottom + 14);
         this.footerRects = this.plates.setFooter('cards.footer', footTxt, safeCenterX, footY, true);
@@ -1764,6 +1869,34 @@ export class CardPick3D {
     } else {
       this.plates.hide('cards.focus');
     }
+
+    // 9. Collect CSS-space clickable glossary term chip rects + render active glossary tooltip/sheet
+    const allHits: TermHit[] = [];
+    if (showChrome) {
+      allHits.push(...this.plates.termHitsOf('cards.detail'));
+      allHits.push(...this.plates.termHitsOf('cards.workbench'));
+      if (this.isManualDojo && this.dojoStage) allHits.push(...this.dojoStage.termHits);
+      for (const c of this.cards) {
+        if (c.L.shape !== 'boonSlab' || !c.termHits.length || !c.root.visible) continue;
+        const sx = c.w / Math.max(1, c.targetW), sy = c.h / Math.max(1, c.targetH);
+        const left0 = c.x - c.w / 2, top0 = c.y - c.h / 2;
+        for (const h of c.termHits) {
+          allHits.push({ termId: h.termId, x: left0 + h.x * sx, y: top0 + h.y * sy, w: h.w * sx, h: h.h * sy });
+        }
+      }
+    }
+    this.curTermHits = allHits;
+    if (showChrome && this.tipMode) {
+      if (this.tipMode.kind === 'single') {
+        this.plates.setGlossaryTip('cards.glossary', { terms: [this.tipMode.termId], anchor: this.tipMode.anchor, visible: true });
+      } else {
+        const terms = this.focusedGlossaryTerms();
+        if (terms.length) this.plates.setGlossaryTip('cards.glossary', { terms, visible: true });
+        else this.plates.hide('cards.glossary');
+      }
+    } else {
+      this.plates.hide('cards.glossary');
+    }
   }
 }
 
@@ -1873,8 +2006,10 @@ function drawSlabSkillShield(g: CanvasRenderingContext2D, btn: string, cx: numbe
 }
 
 /** act-205: Matte Obsidian-Ink Vertical Slab Face for Provisions (杜五火塘干粮), Death Verdict & Run Summary (`!c.e`). */
-function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, rawDpr: number) {
+function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, rawDpr: number, activeTermId?: TermId | null, outHits?: TermHit[]) {
   const dpr = Math.max(1.5, Math.min(3, rawDpr || 1));
+  const devHits: TermHit[] = [];
+  const rOpts: RichLineOpts = { hits: devHits, showChips: true, activeTermId: activeTermId ?? null };
   const s = slabScale(focused, w, h);
   const ts = slabTextScale(s);
   const W = Math.max(16, Math.round(w * dpr)), H = Math.max(16, Math.round(h * dpr));
@@ -1978,13 +2113,13 @@ function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, raw
         const p1 = loc.slice(0, splitIdx + (/[：:，]/.test(loc[splitIdx]) ? 1 : 0)).trim();
         const p2 = loc.slice(splitIdx + 1).trim();
         while (ep > minEp && (richLine(null, p1, 0, 0, ep, col, numC, !c.locked, false) > maxEffW || richLine(null, p2, 0, 0, ep, col, numC, !c.locked, false) > maxEffW)) ep--;
-        richLine(g, p1, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center');
-        richLine(g, p2, Math.round(W / 2), topY + Math.round(ep * 1.34), ep, col, numC, !c.locked, false, 'center');
+        richLine(g, p1, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center', rOpts);
+        richLine(g, p2, Math.round(W / 2), topY + Math.round(ep * 1.34), ep, col, numC, !c.locked, false, 'center', rOpts);
         return;
       }
     }
     while (ep > minEp && richLine(null, loc, 0, 0, ep, col, numC, !c.locked, false) > maxEffW) ep--;
-    richLine(g, loc, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center');
+    richLine(g, loc, Math.round(W / 2), topY, ep, col, numC, !c.locked, false, 'center', rOpts);
   };
 
   if (l1) {
@@ -2006,6 +2141,7 @@ function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, raw
     const dp = Math.max(Math.round(12.5 * dpr), Math.round(15.5 * ts * dpr));
     drawWrappedCenter(detailTxt, Math.round(boxY + (boxH - dp * 1.15) * 0.45), dp, '#e6dac4', minCol);
   }
+  if (outHits) for (const h of devHits) outHits.push({ termId: h.termId, x: h.x / dpr, y: h.y / dpr, w: h.w / dpr, h: h.h / dpr });
 
   const t = new THREE.CanvasTexture(cv);
   t.magFilter = THREE.LinearFilter;
@@ -2016,8 +2152,10 @@ function paintEventSlabFace(c: Card, focused: boolean, w: number, h: number, raw
 }
 
 /** act-199 / act-201: Matte Obsidian-Ink Mineral-Pigment Boon Slab Face with Progressive Disclosure & Proportional Scaling! */
-function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number, rawDpr: number) {
+function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number, rawDpr: number, activeTermId?: TermId | null, outHits?: TermHit[]) {
   const dpr = Math.max(1.5, Math.min(3, rawDpr || 1));
+  const devHits: TermHit[] = [];
+  const rOpts: RichLineOpts = { hits: devHits, showChips: true, activeTermId: activeTermId ?? null };
   const s = slabScale(focused, w, h);
   const ts = slabTextScale(s);
   const W = Math.max(16, Math.round(w * dpr)), H = Math.max(16, Math.round(h * dpr));
@@ -2198,13 +2336,13 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
     let ep2 = Math.max(Math.round(12.5 * dpr), Math.round((focused ? 17 : 16) * ts * dpr));
     while (ep2 > minEp && (richLine(null, l1, 0, 0, ep2, '#ebe2d2', '#fff4b8', true, true) > maxEffW || richLine(null, l2, 0, 0, ep2, '#ebe2d2', '#fff4b8', true, true) > maxEffW)) ep2--;
     const y1 = Math.round(H * (focused ? 0.598 : 0.630));
-    richLine(g, l1, Math.round(W / 2), y1, ep2, focused ? '#f0e8da' : '#ebe2d2', '#fff4b8', true, true, 'center');
-    richLine(g, l2, Math.round(W / 2), y1 + Math.round(ep2 * 1.30), ep2, focused ? '#f0e8da' : '#ebe2d2', '#fff4b8', true, true, 'center');
+    richLine(g, l1, Math.round(W / 2), y1, ep2, focused ? '#f0e8da' : '#ebe2d2', '#fff4b8', true, true, 'center', rOpts);
+    richLine(g, l2, Math.round(W / 2), y1 + Math.round(ep2 * 1.30), ep2, focused ? '#f0e8da' : '#ebe2d2', '#fff4b8', true, true, 'center', rOpts);
     wrappedFocusedEff = focused;
   } else {
     const effY = Math.round(H * (focused ? 0.612 : 0.646));
     while (ep > minEp && richLine(null, effStr, 0, 0, ep, '#eee6d8', '#fff4b8', true, true) > maxEffW) ep--;
-    richLine(g, effStr, Math.round(W / 2), effY, ep, '#f0e8da', '#fff4b8', true, true, 'center');
+    richLine(g, effStr, Math.round(W / 2), effY, ep, '#f0e8da', '#fff4b8', true, true, 'center', rOpts);
   }
 
   // 6. PROGRESSIVE DISCLOSURE: Unfocused slabs leave pure obsidian negative space below! Focused slab unfolds Stat Table + Resonance!
@@ -2274,7 +2412,7 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
           } else {
             let rp = lblPx;
             while (rp > Math.round(10 * dpr) && richLine(null, cl, 0, 0, rp, '#eee6d8', minCol, true, false) > boxW - padIn * 2) rp--;
-            richLine(g, cl, Math.round(W / 2), Math.round(rMid - rp * 0.54), rp, '#eee6d8', minCol, true, false, 'center');
+            richLine(g, cl, Math.round(W / 2), Math.round(rMid - rp * 0.54), rp, '#eee6d8', minCol, true, false, 'center', rOpts);
           }
         }
       });
@@ -2294,6 +2432,7 @@ function paintBoonSlabFace(e: SkillEntry, focused: boolean, w: number, h: number
       if (rx0 + wing < W - Math.round(12 * s * dpr)) g.fillRect(rx0, ry, wing, b);
     }
   }
+  if (outHits) for (const h of devHits) outHits.push({ termId: h.termId, x: h.x / dpr, y: h.y / dpr, w: h.w / dpr, h: h.h / dpr });
 
   const t = new THREE.CanvasTexture(c);
   t.magFilter = THREE.LinearFilter;

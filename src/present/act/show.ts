@@ -11938,6 +11938,7 @@ export class ActShow {
     }
     if (!this.cards.on) return;
     if ((e.key === 'Escape' || e.key === 'Backspace') && !e.repeat && this.cards.leave()) { e.preventDefault(); this.inp.latch(true); return; }
+    if ((e.key === 'h' || e.key === 'H' || e.key === '?' || e.key === '/') && !e.repeat && this.cards.toggleGlossary()) { e.preventDefault(); return; }
     const k = ({ arrowleft: 'left', a: 'left', arrowup: 'up', w: 'up', arrowright: 'right', d: 'right', arrowdown: 'down', s: 'down', enter: 'ok', ' ': 'ok', j: 'ok', q: 'tabPrev', e: 'tabNext', f: 'sub', t: 'expand', tab: 'alt' } as const)[e.key.toLowerCase() as 'a'];
     if (k && !e.repeat) { e.preventDefault(); this.cards.key(k); if (!this.cards.on) this.inp.latch(true); }
   }
@@ -12009,6 +12010,7 @@ export class ActShow {
       else if (n.y) this.cards.key('alt');
       else if (n.lb) this.cards.key('tabPrev');
       else if (n.rb) this.cards.key('tabNext');
+      else if (n.rs) this.cards.toggleGlossary();
       else if (n.select && this.room >= 0) this.openOwnedQuick();
       else if (n.back) this.cards.leave();
       return;

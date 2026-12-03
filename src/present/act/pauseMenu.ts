@@ -17,7 +17,8 @@ import type { BtnName } from './input';
 import { SkillList, type Section } from './skillList';
 import { MoveStage, type HeroShowcaseData } from './moveStage';
 import { UI_WORDS } from './skillInfo';
-import { UiPlatePool, type TabRect } from './uiPlate';
+import { UiPlatePool, type TabRect, type TermHit } from './uiPlate';
+import { extractGlossaryTerms, type TermId } from './glossary';
 import { uiFitScale, uiTextScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { makeCanvas, markPersistentCanvas, onMiniMemoryWarning, G } from '../../platform/index';
 import { BODY_FONT, bodyMidY, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
@@ -564,6 +565,7 @@ export class PauseMenu {
     this.setPlane.release();
     this.list.close();
     this.stage.hide();
+    this.tipMode = null;
     this.clearOverviewSlots3D();
     this.clearRelicEmblem3D();
     this.tabPlates.hidePrefix('pause.');
@@ -630,6 +632,9 @@ export class PauseMenu {
 
   private openHeroTab(tab: 0 | 1 | 2, focusId?: string, silent = false) {
     this.heroTab = tab;
+    this.tipMode = null;
+    this.tabPlates.hide('pause.glossary');
+    this.stage.setActiveTerm(null);
     if (tab === 0 && this.host.heroStats) {
       this.list.close();
       this.stage.overviewHot = -1;
@@ -652,6 +657,9 @@ export class PauseMenu {
   private go(page: Page, first = false) {
     const p: Page = page === 'owned' || page === 'skills' ? 'build' : page;
     this.page = p;
+    this.tipMode = null;
+    this.tabPlates.hide('pause.glossary');
+    this.stage.setActiveTerm(null);
     this.rows = this.build();
     this.wait = null;
     this.sel = p === 'ask' || p === 'askTitle' ? 1 : 0;
@@ -708,7 +716,39 @@ export class PauseMenu {
     if (e.kind === 'manual' && this.host.preview?.(e.id)) { cue('select', 0.5); return; }
   }
 
+  private tipMode: null | { kind: 'single'; termId: TermId; anchor: TermHit; pinned: boolean } | { kind: 'sheet' } = null;
+
+  private buildGlossaryTerms(): TermId[] {
+    if (!this.inBuild || this.heroTab <= 0) return [];
+    const e = this.list.entry;
+    if (!e) return [];
+    return extractGlossaryTerms([e.effect, e.num, e.resNote]);
+  }
+
+  private dismissGlossary(): boolean {
+    if (!this.tipMode) return false;
+    this.tipMode = null;
+    this.tabPlates.hide('pause.glossary');
+    this.stage.setActiveTerm(null);
+    cue('deselect', 0.3);
+    return true;
+  }
+
+  toggleGlossary(): boolean {
+    if (!this.on || !this.inBuild || this.heroTab <= 0 || this.previewing) return false;
+    if (this.tipMode?.kind === 'sheet') {
+      return this.dismissGlossary();
+    }
+    const terms = this.buildGlossaryTerms();
+    if (!terms.length) return false;
+    this.tipMode = { kind: 'sheet' };
+    this.stage.setActiveTerm(null);
+    cue('click', 0.35);
+    return true;
+  }
+
   private back() {
+    if (this.dismissGlossary()) return;
     if (this.previewing) { this.host.stopPreview?.(); cue('deselect', 0.4); return; }
     if (this.wait) { this.wait = null; cue('deselect', 0.4); return; }
     if (this.page === 'main' || (this.inSettings && this.fromTitle) || (this.page === 'build' && this.quickClose)) {
@@ -770,7 +810,13 @@ export class PauseMenu {
         cue('tick', 0.3);
         return;
       }
-      if (this.list.on) { this.list.move(d); cue('tick', 0.3); return; }
+      if (this.list.on) {
+        this.list.move(d);
+        if (this.tipMode?.kind === 'single') { this.tipMode = null; this.stage.setActiveTerm(null); }
+        else if (this.tipMode?.kind === 'sheet' && !this.buildGlossaryTerms().length) this.tipMode = null;
+        cue('tick', 0.3);
+        return;
+      }
     }
     const n = this.rows.length;
     if (!n) return;
@@ -809,11 +855,12 @@ export class PauseMenu {
     const k = e.key.toLowerCase();
     if (!this.on || e.ctrlKey || e.metaKey || e.altKey || /^f\d+$/.test(k)) return;
     const heroTabKey = this.inBuild && !!this.host.buildTabs && ['q', 'e', 'arrowleft', 'arrowright', 'a', 'd'].includes(k);
+    const glossaryKey = this.inBuild && this.heroTab > 0 && !this.previewing && (k === 'h' || k === '?' || k === '/');
     const setTabKey = this.inSettings && (k === 'q' || k === 'e');
     const setCycleKey = this.page === 'set' && (k === 'arrowleft' || k === 'arrowright' || k === 'a' || k === 'd');
     const nav = ['arrowup', 'w', 'arrowdown', 's', 'enter', ' ', 'j', 'escape', 'backspace'].includes(k)
       || (this.inBuild && (k === 'pageup' || k === 'pagedown' || k === 'tab'))
-      || heroTabKey || setTabKey || setCycleKey;
+      || heroTabKey || glossaryKey || setTabKey || setCycleKey;
     if (!this.wait && !nav) return;
     e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation();
     if (e.repeat && !this.inBuild) return;
@@ -828,6 +875,7 @@ export class PauseMenu {
     else if (k === 'pageup' && this.list.on) this.list.scrollBy(-this.host.L.h * 0.5);
     else if (k === 'pagedown' && this.list.on) this.list.scrollBy(this.host.L.h * 0.5);
     else if (e.repeat) return;
+    else if (glossaryKey) this.toggleGlossary();
     else if (heroTabKey) this.stepHeroTab(k === 'q' || k === 'arrowleft' || k === 'a' ? -1 : 1);
     else if (setTabKey) this.switchSettingsTab(this.page === 'set');
     else if (setCycleKey) this.ok();
@@ -887,6 +935,7 @@ export class PauseMenu {
           if (type === 'up') {
             if (touch) PAD.device = 'touch';
             if (/Esc|\bB\b|返回/i.test(hitFoot.raw)) this.back();
+            else if (/术语|Glossary/i.test(hitFoot.raw)) this.toggleGlossary();
             else if (/Q\s*\/\s*E|切换页签|切页/i.test(hitFoot.raw)) {
               if (this.inBuild) this.stepHeroTab(1);
               else this.switchSettingsTab(this.page === 'set');
@@ -933,6 +982,33 @@ export class PauseMenu {
         }
         if (type === 'up' && this.heroDrag) { this.heroDrag = null; return true; }
         return true;
+      }
+      const pad = touch || PAD.device === 'touch' ? 7 : 3;
+      const hitTerm = this.stage.termHits.find(h => x >= h.x - pad && x <= h.x + h.w + pad && y >= h.y - pad && y <= h.y + h.h + pad);
+      if (type === 'move' && !touch && this.tipMode?.kind !== 'sheet') {
+        if (hitTerm) {
+          if (!this.tipMode || this.tipMode.kind !== 'single' || this.tipMode.termId !== hitTerm.termId) {
+            this.tipMode = { kind: 'single', termId: hitTerm.termId, anchor: hitTerm, pinned: false };
+          }
+        } else if (this.tipMode?.kind === 'single' && !this.tipMode.pinned) {
+          this.tipMode = null;
+        }
+      }
+      if (type === 'down') {
+        if (hitTerm) {
+          if (touch) PAD.device = 'touch';
+          if (this.tipMode?.kind === 'single' && this.tipMode.pinned && this.tipMode.termId === hitTerm.termId) {
+            this.dismissGlossary();
+          } else {
+            this.tipMode = { kind: 'single', termId: hitTerm.termId, anchor: hitTerm, pinned: true };
+            cue('click', 0.35);
+          }
+          return true;
+        }
+        if (this.tipMode && (this.tipMode.kind === 'sheet' || this.tipMode.pinned)) {
+          this.dismissGlossary();
+          return true;
+        }
       }
       const onDemo = this.stage.hitDemoBtn(x, y);
       if (type === 'move') this.stage.demoBtnHot = onDemo;
@@ -1841,6 +1917,7 @@ export class PauseMenu {
         else if (this.inSettings && (n.lb || n.rb)) this.switchSettingsTab(this.page === 'set');
         else if ((n.left || n.right) && this.page === 'set') this.ok();
         if (n.ok) { if (this.inBuild) this.listOk(); else this.ok(); }
+        else if (n.rs && this.inBuild && this.heroTab > 0) this.toggleGlossary();
         else if (n.back || (this.inBuild && n.select)) this.back();
         else if (n.start) { this.host.stopPreview?.(); this.close(); }
       }
@@ -1871,7 +1948,11 @@ export class PauseMenu {
         });
         this.topBackRect = topRes.backRect;
         this.tabRects = topRes.tabRects;
-        const footTxt = uiConsoleFooter(this.heroTab === 0 ? 'heroOverview' : this.heroTab === 2 ? 'heroBoons' : 'heroMoves');
+        let footTxt = uiConsoleFooter(this.heroTab === 0 ? 'heroOverview' : this.heroTab === 2 ? 'heroBoons' : 'heroMoves');
+        if (footTxt && this.heroTab > 0 && PAD.device !== 'touch' && this.buildGlossaryTerms().length > 0 && !/术语|Glossary/i.test(footTxt)) {
+          const gHint = PAD.device === 'pad' ? `${padName(11)} ${t('术语')}` : `H ${t('术语')}`;
+          footTxt = `${footTxt} | ${gHint}`;
+        }
         if (footTxt) {
           const footY = H - Math.max(safe.compact ? 17 : 28 * kk, safe.bottom * 0.5 + 15);
           this.footerRects = this.tabPlates.setFooter('pause.footer', footTxt, safe.left + (W - safe.left - safe.right) * 0.5, footY, true);
@@ -1939,6 +2020,18 @@ export class PauseMenu {
         }
         if (this.heroTab === 2) this.syncRelicEmblem3D(selEntry);
         else this.setRelicEmblemVisible(false);
+        this.stage.setActiveTerm(this.tipMode?.kind === 'single' ? this.tipMode.termId : null);
+        if (!this.previewing && this.tipMode) {
+          if (this.tipMode.kind === 'single') {
+            this.tabPlates.setGlossaryTip('pause.glossary', { terms: [this.tipMode.termId], anchor: this.tipMode.anchor, visible: true });
+          } else {
+            const terms = this.buildGlossaryTerms();
+            if (terms.length) this.tabPlates.setGlossaryTip('pause.glossary', { terms, visible: true });
+            else this.tabPlates.hide('pause.glossary');
+          }
+        } else {
+          this.tabPlates.hide('pause.glossary');
+        }
       }
       return;
     }

@@ -24,7 +24,8 @@ import type { WeaponId } from './weapons';
 import { makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
 import { bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
-import { drawMiniIcon, drawFocusBrackets, richLine } from './uiPlate';
+import { drawMiniIcon, drawFocusBrackets, richLine, type TermHit, type RichLineOpts } from './uiPlate';
+import type { TermId } from './glossary';
 import { PAD, actKey, BIND, paintGlyph, glyphArt, GLYPH_H, padName } from './pad';
 import { language, t as localize } from './i18n';
 import { uiScale, uiFitScale, uiTextScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
@@ -1037,8 +1038,17 @@ export class MoveStage {
   overviewHot: 0 | 1 | 2 | -1 = -1;
   slotCenters: Array<{ x: number; y: number; size: number }> = [];
   slotRects: Array<{ x: number; y: number; w: number; h: number }> = [];
+  termHits: TermHit[] = [];
+  activeTermId: TermId | null = null;
   demoBtnHot = false;
   canPlay3d = false;
+
+  setActiveTerm(id: TermId | null) {
+    if (this.activeTermId !== id) {
+      this.activeTermId = id;
+      this.uiAccum = 1;
+    }
+  }
 
   constructor(private L: UiLayer, order = 62) {
     this.mat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
@@ -1126,6 +1136,7 @@ export class MoveStage {
       this.mesh.visible = false;
       this.demoBtnRect = null;
       this.relicCenter = null;
+      this.termHits = [];
       this.vpCss.w = 0;
       return;
     }
@@ -1239,6 +1250,8 @@ export class MoveStage {
     this.demoBtnRect = null;
     this.slotCenters = [];
     this.slotRects = [];
+    this.termHits = [];
+    this.activeTermId = null;
     this.overviewHot = -1;
     this.vpCss.w = 0;
     this.lastEntryKey = '';
@@ -1280,6 +1293,7 @@ export class MoveStage {
     g.clearRect(0, 0, W, H);
     this.demoBtnRect = null;
     this.relicCenter = null;
+    this.termHits = [];
 
     const left0 = this.rect.cx - this.rect.w / 2;
     const top0 = this.rect.cy - this.rect.h / 2;
@@ -1569,6 +1583,7 @@ export class MoveStage {
     this.slotRects = [];
     this.demoBtnRect = null;
     this.relicCenter = null;
+    this.termHits = [];
     this.vpCss = { x: 0, y: 0, w: 0, h: 0 };
     const kk = uiFitScale(this.L.w, this.L.h, 0.52);
     const tk = uiTextScale(this.L.w, this.L.h);
@@ -1602,6 +1617,7 @@ export class MoveStage {
 
     const e = this.entry;
     if (!e) {
+      this.termHits = [];
       const t1 = localize('尚未习得流派秘传');
       const t2 = localize(this.emptyNote ?? '闯关斩敌可获秘传石牌 · 于孙婆婆处可参悟心法');
       const p1 = Math.max(Math.round(16.5 * dpr), Math.round(24 * tk * dpr)), p2 = Math.max(Math.round(13.5 * dpr), Math.round(17 * tk * dpr));
@@ -1689,8 +1705,11 @@ export class MoveStage {
     const effY = divY + Math.round(H * 0.060);
     const effStr = localize(e.effect);
     let ep = Math.max(Math.round(15 * dpr), Math.round(21 * tk * dpr));
+    const devHits: TermHit[] = [];
+    const rOpts: RichLineOpts = { hits: devHits, showChips: true, activeTermId: this.activeTermId };
     while (ep > Math.round(12 * dpr) && richLine(null, effStr, 0, 0, ep, '#f2eadb', '#fff4b8', true, true) > padR - padL) ep--;
-    richLine(g, effStr, padL, effY, ep, '#f2eadb', '#fff4b8', true, true);
+    richLine(g, effStr, padL, effY, ep, '#f2eadb', '#fff4b8', true, true, 'left', rOpts);
+    this.termHits = devHits.map(h => ({ termId: h.termId, x: left0 + h.x / dpr, y: top0 + h.y / dpr, w: h.w / dpr, h: h.h / dpr }));
 
     // 5. Numeric Stat Bar (when present)
     let curY = effY + Math.ceil(ep * 1.60) + Math.round(H * 0.04);
@@ -1769,6 +1788,8 @@ export class MoveStage {
     }
 
     const inputHint = this.formatInputHint(e);
+    const devHits: TermHit[] = [];
+    const rOpts: RichLineOpts = { hits: devHits, showChips: true, activeTermId: this.activeTermId };
 
     if (isManualDojo) {
       this.demoBtnRect = null;
@@ -1780,7 +1801,8 @@ export class MoveStage {
       let lp = Math.max(Math.round(14.5 * dpr), Math.round(19.5 * tk * dpr));
       const maxW = W - Math.round(16 * kk * dpr);
       while (lp > Math.round(11.5 * dpr) && richLine(null, fullLine, 0, 0, lp, '#f4ecdc', '#f4d27c', true, true) > maxW) lp--;
-      richLine(g, fullLine, Math.round(W * 0.48), lineY, lp, '#f4ecdc', '#f4d27c', true, true, 'center');
+      richLine(g, fullLine, Math.round(W * 0.48), lineY, lp, '#f4ecdc', '#f4d27c', true, true, 'center', rOpts);
+      this.termHits = devHits.map(h => ({ termId: h.termId, x: left0 + h.x / dpr, y: top0 + h.y / dpr, w: h.w / dpr, h: h.h / dpr }));
       return;
     }
 
@@ -1812,7 +1834,8 @@ export class MoveStage {
     let ep = Math.max(Math.round(14 * dpr), Math.round(19 * tk * dpr));
     const maxEffW = W - padL * 2 - (e.kind === 'manual' && this.canPlay3d ? Math.round(136 * kk * dpr) : 0);
     while (ep > Math.round(11 * dpr) && richLine(null, effStr, 0, 0, ep, '#f2eadb', '#fff4b8', true, true) > maxEffW) ep--;
-    richLine(g, effStr, padL, effY, ep, '#f2eadb', '#fff4b8', true, true);
+    richLine(g, effStr, padL, effY, ep, '#f2eadb', '#fff4b8', true, true, 'left', rOpts);
+    this.termHits = devHits.map(h => ({ termId: h.termId, x: left0 + h.x / dpr, y: top0 + h.y / dpr, w: h.w / dpr, h: h.h / dpr }));
 
     if (e.attached && e.attached.length) {
       const attY = Math.round(H * 0.944);

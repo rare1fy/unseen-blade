@@ -5,11 +5,22 @@ import type { UiLayer } from '../ui3d/layer';
 import { loadImage, makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
 import { icon as drawPixIcon } from '../v2/overlay';
-import { bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
-import { PAD, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H, actKey, BIND, uiBackLabel, uiExpandLabel } from './pad';
+import { bodyMidY, bodyText, bodyW, BODY_FONT } from '../ui3d/bodyFont';
+import { PAD, padName, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H, actKey, BIND, uiBackLabel, uiExpandLabel } from './pad';
 import { language, t as localize } from './i18n';
 import { uiScale, uiFitScale, uiTextScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { SKIN } from './skin';
+import { glossaryOf, termIdForWord, type TermId } from './glossary';
+
+export interface TermHit { termId: TermId; x: number; y: number; w: number; h: number }
+export interface RichLineOpts { hits?: TermHit[]; showChips?: boolean; activeTermId?: TermId | null }
+
+function hexRgba(hex: string, a: number): string {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
 
 export type MiniIcon =
   | 'coin' | 'iron' | 'herb' | 'chest' | 'mythic' | 'scroll' | 'heal'
@@ -305,7 +316,7 @@ const EN_KEYS: Array<[string, string | null, string]> = ([
 
 const RICH_NUM = /^([+\-−]?[0-9]+(?:\.[0-9]+)?(?:%|秒|点|枚|倍|层|阶|格|米|次|s|m)?|[一二三四五六七八九十百半两]+(?:秒|点|成|枚|倍|层|阶|格|米|段|圈|刀|招)|珍品|绝品|凡品|高阶|三选一)/;
 
-/** Restrained rich inline text: highlights curated keywords & numbers, with 7×7 icons only on currency/resource keywords. */
+/** Restrained rich inline text: highlights curated keywords & numbers, renders carved lacquer inlay chips on inspectable glossary terms, and records hit rects. */
 export function richLine(
   g: CanvasRenderingContext2D | null,
   line: string,
@@ -317,14 +328,17 @@ export function richLine(
   keys = true,
   showIcons = true,
   align: 'left' | 'center' | 'right' = 'left',
+  opts?: RichLineOpts,
 ): number {
   line = localize(line);
   if (g && align !== 'left') {
-    const w = richLine(null, line, 0, 0, px, base, numCol, keys, showIcons, 'left');
+    const w = richLine(null, line, 0, 0, px, base, numCol, keys, showIcons, 'left', opts ? { showChips: opts.showChips } : undefined);
     const ox = align === 'center' ? x - w / 2 : x - w;
-    return richLine(g, line, ox, y, px, base, numCol, keys, showIcons, 'left');
+    return richLine(g, line, ox, y, px, base, numCol, keys, showIcons, 'left', opts);
   }
   const isEn = language === 'en';
+  const showChips = opts?.showChips !== false;
+  const activeTermId = opts?.activeTermId ?? null;
   const wordBoundary = (s: string, idx: number, len: number) => {
     const prev = idx > 0 ? s[idx - 1] : '';
     const next = idx + len < s.length ? s[idx + len] : '';
@@ -344,13 +358,50 @@ export function richLine(
       : KEYS.find(([w]) => rest.startsWith(w));
     if (k) {
       flush();
+      const tid = showChips ? termIdForWord(k[0], isEn) : null;
+      const wordW = bodyW(k[0], px);
+      if (tid) {
+        // Classy carved dark-lacquer inlay chip + micro top-right antique diamond pip (zero cheap web underline!)
+        const padX = Math.max(2, Math.round(px * 0.18));
+        const gapX = Math.max(2, Math.round(px * 0.10));
+        const bw = Math.max(1, Math.round(px / 18));
+        const pip = Math.max(2, Math.round(px * 0.13));
+        const chipX = Math.round(cx + gapX);
+        const chipY = Math.round(y - px * 0.14);
+        const chipW = Math.ceil(wordW) + padX * 2 + Math.round(pip * 0.6);
+        const chipH = Math.round(px * 1.18);
+        const isAct = activeTermId === tid;
+        if (g) {
+          g.fillStyle = hexRgba(k[2], isAct ? 0.30 : 0.13);
+          g.fillRect(chipX, chipY, chipW, chipH);
+          g.fillStyle = hexRgba(k[2], isAct ? 0.92 : 0.38);
+          g.fillRect(chipX, chipY, chipW, bw);
+          g.fillRect(chipX, chipY + chipH - bw, chipW, bw);
+          g.fillRect(chipX, chipY, bw, chipH);
+          g.fillRect(chipX + chipW - bw, chipY, bw, chipH);
+          // Micro top-right diamond spark inside the chip corner
+          const dx = chipX + chipW - bw - Math.max(2, Math.round(pip * 0.85));
+          const dy = chipY + bw + Math.max(2, Math.round(pip * 0.85));
+          const dr = Math.max(1, Math.round(pip * 0.55));
+          g.fillStyle = isAct ? '#fff8df' : k[2];
+          for (let oy = -dr; oy <= dr; oy++) {
+            const sp = dr - Math.abs(oy);
+            g.fillRect(dx - sp, dy + oy, sp * 2 + 1, 1);
+          }
+          bodyText(g, k[0], chipX + padX, y, px, isAct ? '#fffef4' : k[2], 'left', '#08060c');
+          opts?.hits?.push({ termId: tid, x: chipX, y: chipY, w: chipW, h: chipH });
+        }
+        cx = chipX + chipW + gapX;
+        i += k[0].length;
+        continue;
+      }
       if (showIcons && k[1] && INLINE_MINI[k[1]]) {
         const c = Math.max(1, Math.round(px / 8.2)), iw = 7 * c;
         if (g) drawPixIcon(g, INLINE_MINI[k[1]], Math.round(cx + 1), Math.round(y + (px * 0.94 - iw) / 2), c, { main: k[2], acc: '#ffffff' });
         cx += iw + Math.round(px * 0.22);
       }
       if (g) bodyText(g, k[0], cx, y, px, k[2], 'left', '#08060c');
-      cx += bodyW(k[0], px);
+      cx += wordW;
       i += k[0].length;
       continue;
     }
@@ -531,6 +582,7 @@ interface PlateSlot {
   h: number;
   cx: number;
   cy: number;
+  termHits?: TermHit[];
 }
 
 export interface TagSpec {
@@ -633,6 +685,7 @@ export interface DetailSpec {
   action?: string;
   actionHot?: boolean;
   accent?: string;
+  activeTermId?: TermId | null;
   visible?: boolean;
 }
 
@@ -655,6 +708,7 @@ export interface WorkbenchSpec {
   y: number;
   w: number;
   h: number;
+  activeTermId?: TermId | null;
   theme: 'forge' | 'medic';
   layoutStyle?: 'altar' | 'weapon' | 'forge';
   iconKey?: string;
@@ -806,7 +860,7 @@ export class UiPlatePool {
         const padY = Math.round(7 * kk * dpr);
         const gap = Math.round(7 * kk * dpr);
         const tw = pixW(title) * pScale;
-        const sw = sub ? Math.ceil(richLine(null, sub, 0, 0, subPx, '#dfd4be', '#fff4b8', true, false)) : 0;
+        const sw = sub ? Math.ceil(richLine(null, sub, 0, 0, subPx, '#dfd4be', '#fff4b8', true, false, 'left', { showChips: false })) : 0;
         const lineGap = Math.round(5 * kk * dpr);
         const topW = icoBox + gap + tw;
         const innerW = Math.max(topW, sw);
@@ -868,7 +922,7 @@ export class UiPlatePool {
         g.fillStyle = '#f6d686'; g.fill();
         g.restore();
         if (sub) {
-          richLine(g, sub, Math.round(c.width / 2), ruleY + Math.round(3.5 * kk * dpr), subPx, '#dfd4be', '#fff4b8', true, false, 'center');
+          richLine(g, sub, Math.round(c.width / 2), ruleY + Math.round(3.5 * kk * dpr), subPx, '#dfd4be', '#fff4b8', true, false, 'center', { showChips: false });
         }
         this.upload(s, c, dpr, true);
       } else if (spec.emblem && spec.icon) {
@@ -1465,9 +1519,11 @@ export class UiPlatePool {
     const l1 = localize(spec.line1);
     const l2 = spec.line2 ? localize(spec.line2) : '';
     const act = spec.action ? localize(spec.action) : '';
-    const pKey = `det6|${SKIN.id}|${Math.round(spec.w)}|${title}|${badge}|${spec.badgeCol ?? ''}|${spec.stars ?? 0}/${spec.starsMax ?? 0}|${l1}|${l2}|${act}|${spec.actionHot ? 1 : 0}|${spec.accent ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `det7|${SKIN.id}|${Math.round(spec.w)}|${title}|${badge}|${spec.badgeCol ?? ''}|${spec.stars ?? 0}/${spec.starsMax ?? 0}|${l1}|${l2}|${act}|${spec.actionHot ? 1 : 0}|${spec.accent ?? ''}|${spec.activeTermId ?? ''}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
+      const devHits: TermHit[] = [];
+      const rOpts: RichLineOpts = { hits: devHits, showChips: true, activeTermId: spec.activeTermId ?? null };
       const u = Math.max(1, Math.round(1.8 * kk * dpr));
       const W = Math.round(spec.w * dpr);
       const tScale = Math.max(1, Math.round((17 * tk * dpr) / PIX_H));
@@ -1515,14 +1571,14 @@ export class UiPlatePool {
         bodyText(g, l1, x0, y, p1, '#efe5d0', 'left', '#08060c');
       } else {
         while (p1 > Math.round(10 * dpr) && richLine(null, l1, 0, 0, p1, '#f4ebd8', '#fff6cc', true, true) > maxTextW) p1 -= 1;
-        richLine(g, l1, x0, y, p1, '#f4ebd8', '#fff6cc', true, true);
+        richLine(g, l1, x0, y, p1, '#f4ebd8', '#fff6cc', true, true, 'left', rOpts);
       }
       if (l2) {
         y += Math.ceil(f1 * 1.32) + Math.round(4 * kk * dpr);
         let p2 = f2;
         const actReserve = act ? Math.round(140 * kk * dpr) : 0;
         while (p2 > Math.round(9.5 * dpr) && richLine(null, l2, 0, 0, p2, '#bcb4a4', '#ffe8a8', true, true) > maxTextW - actReserve) p2 -= 1;
-        richLine(g, l2, x0, y, p2, '#bcb4a4', '#ffe8a8', true, true);
+        richLine(g, l2, x0, y, p2, '#bcb4a4', '#ffe8a8', true, true, 'left', rOpts);
       }
       if (act) {
         const ax = c.width - padX - u - actW;
@@ -1536,6 +1592,7 @@ export class UiPlatePool {
         drawPix(g, act, ax + actW / 2, Math.round(ay + (actH - PIX_H * actScale) / 2), { scale: actScale, color: hot ? '#fffef2' : '#ffe69c', outline: '#08060c', align: 'center' });
         if (hot) drawFocusBrackets(g, ax, ay, actW, actH, Math.max(1, Math.round(1.5 * kk * dpr)));
       }
+      s.termHits = devHits.map(h => ({ termId: h.termId, x: h.x / dpr, y: h.y / dpr, w: h.w / dpr, h: h.h / dpr }));
       this.upload(s, c, dpr, BODY_FONT.current !== 'pixel');
     }
     this.place(s, spec.x, spec.y, true, 1, true, 6);
@@ -1550,17 +1607,18 @@ export class UiPlatePool {
     };
   }
 
-  /** act-199 / act-201: Proportionally-scaled Console Inspector Panel (孙婆婆悟性牌阵 v3_05 / 冯铁臂古窑锻坊 v3_06) — zero overlap on 390p phones & 4K Steam! */
+  /** act-199 / act-201 / act-238: Proportionally-scaled Console Inspector Panel with clickable glossary term hits! */
   setWorkbench(key: string, spec: WorkbenchSpec): {
     btnRect: { x: number; y: number; w: number; h: number } | null;
     subBtnRect: { x: number; y: number; w: number; h: number } | null;
     showcase: { x: number; y: number; w: number; h: number };
     emblem: { x: number; y: number; size: number } | null;
+    termHits: TermHit[];
   } {
     const s = this.slot(key, 48);
     if (spec.visible === false || !spec.title) {
       s.mesh.visible = false;
-      return { btnRect: null, subBtnRect: null, showcase: { x: spec.x, y: spec.y, w: 120, h: 80 }, emblem: null };
+      return { btnRect: null, subBtnRect: null, showcase: { x: spec.x, y: spec.y, w: 120, h: 80 }, emblem: null, termHits: [] };
     }
     const style = spec.layoutStyle ?? (spec.theme === 'medic' ? 'altar' : 'forge');
     const refW = style === 'altar' ? 550 : 828;
@@ -1579,7 +1637,7 @@ export class UiPlatePool {
     const statSig = spec.stats.map(r => `${r.icon ?? ''}:${localize(r.label)}:${localize(r.before)}>${r.after ? localize(r.after) : ''}:${r.highlight ? 1 : 0}`).join('|');
     const costSig = spec.btnCost ? `${spec.btnCost.cur}:${spec.btnCost.have ?? ''}/${spec.btnCost.amount}` : '';
     const subCostSig = spec.subBtnCost ? `${spec.subBtnCost.cur}:${spec.subBtnCost.have ?? ''}/${spec.subBtnCost.amount}` : '';
-    const pKey = `wb8|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${spec.iconKey ?? ''}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${kk.toFixed(3)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `wb9|${Math.round(spec.w)}x${Math.round(spec.h)}|${style}|${spec.theme}|${spec.iconKey ?? ''}|${title}|${sub}|${trait}|${spec.graspCost ?? -1}|${spec.lv}/${spec.maxLv}|${statSig}|${note}|${btnLbl}|${costSig}|${spec.btnEnabled ? 1 : 0}|${spec.btnHot ? 1 : 0}|${subBtnLbl}|${subCostSig}|${spec.subBtnEnabled ? 1 : 0}|${spec.subBtnHot ? 1 : 0}|${spec.activeTermId ?? ''}|${kk.toFixed(3)}|${dpr}|${language}|${BODY_FONT.version}`;
 
     const b = Math.max(1, Math.round(dpr));
     const W = Math.max(40, Math.round(spec.w * dpr));
@@ -1622,6 +1680,8 @@ export class UiPlatePool {
 
     if (pKey !== s.key) {
       s.key = pKey;
+      const devHits: TermHit[] = [];
+      const rOpts: RichLineOpts = { hits: devHits, showChips: true, activeTermId: spec.activeTermId ?? null };
       const { c, g } = this.acquireCanvas(s, W, H);
 
       const rankNames = ['未入门', '一阶', '二阶', '三阶'];
@@ -1696,7 +1756,7 @@ export class UiPlatePool {
         if (trait) {
           let tp = Math.max(Math.round(14 * dpr), Math.round(20 * tk * dpr));
           while (tp > Math.round(11.5 * dpr) && richLine(null, trait, 0, 0, tp, '#f0e8d6', '#fff6c8', true, true) > textW) tp--;
-          richLine(g, trait, textX, curY, tp, '#f0e8d6', '#fff6c8', true, true);
+          richLine(g, trait, textX, curY, tp, '#f0e8d6', '#fff6c8', true, true, 'left', rOpts);
         }
         const divY = (btn1Dev ? btn1Dev.y : H - Math.round(50 * kk * dpr)) - Math.round(10 * kk * dpr);
         g.fillStyle = 'rgba(128, 104, 72, 0.72)';
@@ -1716,11 +1776,11 @@ export class UiPlatePool {
             let rpx = np;
             const tailX = sepX + Math.round(10 * kk * dpr);
             while (rpx > Math.round(11 * dpr) && richLine(null, tail, 0, 0, rpx, '#f0e8d6', '#90f0b8', true, true) > (textX + maxNoteW - tailX)) rpx--;
-            richLine(g, tail, tailX, Math.round(midBot - rpx * 0.56), rpx, '#f0e8d6', '#90f0b8', true, true);
+            richLine(g, tail, tailX, Math.round(midBot - rpx * 0.56), rpx, '#f0e8d6', '#90f0b8', true, true, 'left', rOpts);
           } else {
             let rpx = np;
             while (rpx > Math.round(11 * dpr) && richLine(null, note, 0, 0, rpx, '#dfd5c2', '#90f0b8', true, true) > maxNoteW) rpx--;
-            richLine(g, note, textX, Math.round(midBot - rpx * 0.56), rpx, '#dfd5c2', '#90f0b8', true, true);
+            richLine(g, note, textX, Math.round(midBot - rpx * 0.56), rpx, '#dfd5c2', '#90f0b8', true, true, 'left', rOpts);
           }
         }
       } else {
@@ -1830,7 +1890,7 @@ export class UiPlatePool {
         } else if (sub) {
           let sp = subPx;
           while (sp > Math.round(11 * dpr) && richLine(null, sub, 0, 0, sp, '#ddd4c4', '#ffeaad', true, true) > hdrAvailW) sp--;
-          richLine(g, sub, hdrX, row2Y, sp, '#ddd4c4', '#ffeaad', true, true);
+          richLine(g, sub, hdrX, row2Y, sp, '#ddd4c4', '#ffeaad', true, true, 'left', rOpts);
         }
 
         let curY = icoY + icoBox + Math.round(14 * kk * dpr);
@@ -1842,7 +1902,7 @@ export class UiPlatePool {
           if (trait && curY + Math.round(16 * dpr) <= safeFloorY) {
             let tp = Math.max(Math.round(14.5 * dpr), Math.round(21 * tk * dpr));
             while (tp > Math.round(11.5 * dpr) && richLine(null, trait, 0, 0, tp, '#f2ead8', '#fff6d0', true, true) > textW) tp--;
-            richLine(g, trait, textX, curY, tp, '#f2ead8', '#fff6d0', true, true);
+            richLine(g, trait, textX, curY, tp, '#f2ead8', '#fff6d0', true, true, 'left', rOpts);
             curY += Math.ceil(tp * 1.42) + Math.round(6 * kk * dpr);
           }
           // Recessed jade progression bar for spec.stats[0]
@@ -1993,6 +2053,7 @@ export class UiPlatePool {
         const quietMax = !spec.subBtnEnabled && !spec.subBtnCost;
         paintConsoleBtn(btn2Dev, subBtnLbl, spec.subBtnCost, !!spec.subBtnEnabled, !!spec.subBtnEnabled && !!spec.subBtnHot, quietMax ? 'quiet' : style === 'altar' ? 'celadon' : 'gold');
       }
+      s.termHits = devHits.map(h => ({ termId: h.termId, x: h.x / dpr, y: h.y / dpr, w: h.w / dpr, h: h.h / dpr }));
       this.upload(s, c, dpr, true);
     }
     this.place(s, spec.x, spec.y, true, 1, false);
@@ -2002,6 +2063,7 @@ export class UiPlatePool {
       subBtnRect: btn2Dev ? { x: left0 + btn2Dev.x / dpr, y: top0 + btn2Dev.y / dpr, w: btn2Dev.w / dpr, h: btn2Dev.h / dpr } : null,
       showcase: { x: s.cx, y: top0 + (bayY + bayH / 2) / dpr, w: bayW / dpr, h: bayH / dpr },
       emblem: style === 'weapon' ? null : { x: left0 + (textX + icoBox / 2) / dpr, y: top0 + (padTop + icoBox / 2) / dpr, size: icoBox / dpr },
+      termHits: (s.termHits ?? []).map(h => ({ termId: h.termId, x: left0 + h.x, y: top0 + h.y, w: h.w, h: h.h })),
     };
   }
 
@@ -2485,6 +2547,182 @@ export class UiPlatePool {
     return {
       btnRect: maxed ? null : { x: left0 + btnX / dpr, y: top0 + btnY / dpr, w: btnW / dpr, h: btnH / dpr },
     };
+  }
+
+  /** act-238: Obsidian-gold glossary tooltip bubble (single anchored term on touch/hover, or stacked sheet on H/RS). */
+  setGlossaryTip(
+    key: string,
+    spec: {
+      terms: TermId[];
+      anchor?: { x: number; y: number; w: number; h: number } | null;
+      visible?: boolean;
+    },
+  ): { x: number; y: number; w: number; h: number } | null {
+    const s = this.slot(key, 74);
+    const list = spec.terms.map(id => glossaryOf(id)).filter((x): x is NonNullable<typeof x> => !!x);
+    if (spec.visible === false || !list.length) {
+      s.mesh.visible = false;
+      return null;
+    }
+    const Wv = this.L.w, Hv = this.L.h;
+    const safe = uiSafeInsets(Wv, Hv);
+    const kk = uiFitScale(Wv, Hv, 0.56, 2.2);
+    const tk = uiTextScale(Wv, Hv);
+    const isMulti = list.length > 1 || !spec.anchor;
+    const maxW = Math.min(Wv - safe.left - safe.right - 24, Math.round((isMulti ? 410 : 340) * Math.max(0.76, kk)));
+    const dpr = uiTexDpr(this.L, maxW, 240);
+    const dev = PAD.device;
+    const footHint = isMulti
+      ? localize(dev === 'touch' ? '点空白处关闭' : dev === 'pad' ? '按 RS / B 关闭' : '按 H / Esc 关闭')
+      : dev === 'touch' ? localize('点空白处关闭') : '';
+
+    const pKey = `gtip1|${list.map(t => t.id).join(',')}|${maxW}|${footHint}|${dpr}|${language}|${BODY_FONT.version}`;
+    const b = Math.max(1, Math.round(dpr));
+    const padX = Math.round(16 * kk * dpr);
+    const padY = Math.round(13 * kk * dpr);
+    const titlePx = Math.max(Math.round(14.5 * dpr), Math.round(18.5 * tk * dpr));
+    const tagPx = Math.max(Math.round(11 * dpr), Math.round(13 * tk * dpr));
+    const bodyPx = Math.max(Math.round(12.5 * dpr), Math.round(15 * tk * dpr));
+    const footPx = Math.max(Math.round(11 * dpr), Math.round(12.5 * tk * dpr));
+    const innerW = Math.max(120, Math.round(maxW * dpr) - padX * 2);
+    const noLineStart = /^[。，、；：！？）》」』.,;:!?)]$/;
+
+    const wrapLines = (txt: string, px: number, limW: number): string[] => {
+      const loc = localize(txt);
+      const tokens = language === 'en' ? loc.split(' ') : [...loc];
+      const out: string[] = [];
+      let cur = '';
+      for (const tok of tokens) {
+        const cand = cur ? (language === 'en' ? `${cur} ${tok}` : cur + tok) : tok;
+        if (bodyW(cand, px) > limW && cur) {
+          let flush = cur, carry = tok;
+          if (language !== 'en' && noLineStart.test(tok) && [...cur].length > 1) {
+            const arr = [...cur];
+            carry = arr.pop()! + tok;
+            flush = arr.join('');
+          }
+          out.push(flush);
+          cur = carry;
+        } else {
+          cur = cand;
+        }
+      }
+      if (cur) out.push(cur);
+      return out;
+    };
+
+    if (pKey !== s.key) {
+      s.key = pKey;
+      const blocks = list.map(tm => ({
+        tm,
+        title: localize(tm.title),
+        tag: localize(tm.tag),
+        lines: wrapLines(tm.desc, bodyPx, innerW),
+      }));
+      const lineStep = Math.round(bodyPx * 1.34);
+      const hdrH = Math.round(titlePx * 1.24);
+      const itemGap = Math.round(12 * kk * dpr);
+      let totalH = padY * 2;
+      blocks.forEach((bk, idx) => {
+        if (idx > 0) totalH += itemGap + b + Math.round(10 * kk * dpr);
+        totalH += hdrH + Math.round(6 * kk * dpr) + bk.lines.length * lineStep;
+      });
+      if (footHint) totalH += Math.round(8 * kk * dpr) + Math.round(footPx * 1.30);
+
+      const W = Math.round(maxW * dpr);
+      const H = Math.max(Math.round(52 * dpr), totalH);
+      const { c, g } = this.acquireCanvas(s, W, H);
+
+      // Matte obsidian lacquer body + subtle warm top glow + crisp antique-gold hairline rim & 4 corner ticks
+      g.fillStyle = 'rgba(8, 9, 14, 0.96)';
+      g.fillRect(0, 0, W, H);
+      const leadCol = blocks[0].tm.color;
+      const tg = g.createLinearGradient(0, 0, 0, Math.round(54 * kk * dpr));
+      tg.addColorStop(0, hexRgba(leadCol, 0.14));
+      tg.addColorStop(1, 'rgba(8, 9, 14, 0)');
+      g.fillStyle = tg;
+      g.fillRect(b, b, W - b * 2, Math.min(H - b * 2, Math.round(54 * kk * dpr)));
+
+      g.fillStyle = 'rgba(208, 168, 96, 0.68)';
+      g.fillRect(0, 0, W, b); g.fillRect(0, H - b, W, b);
+      g.fillRect(0, 0, b, H); g.fillRect(W - b, 0, b, H);
+
+      const ct = Math.round(8 * kk * dpr);
+      g.fillStyle = '#f2ce78';
+      for (const [cx0, cy0, sx, sy] of [[0, 0, 1, 1], [W, 0, -1, 1], [0, H, 1, -1], [W, H, -1, -1]]) {
+        g.fillRect(sx > 0 ? cx0 : cx0 - ct, sy > 0 ? cy0 : cy0 - b * 2, ct, b * 2);
+        g.fillRect(sx > 0 ? cx0 : cx0 - b * 2, sy > 0 ? cy0 : cy0 - ct, b * 2, ct);
+      }
+
+      let cy = padY;
+      blocks.forEach((bk, idx) => {
+        if (idx > 0) {
+          cy += Math.round(4 * kk * dpr);
+          g.fillStyle = 'rgba(168, 134, 82, 0.34)';
+          g.fillRect(padX, cy, innerW, b);
+          cy += b + Math.round(10 * kk * dpr);
+        }
+        const dr = Math.max(3, Math.round(titlePx * 0.24));
+        const dCx = padX + dr;
+        const dCy = Math.round(cy + hdrH * 0.48);
+        g.fillStyle = bk.tm.color;
+        for (let oy = -dr; oy <= dr; oy++) {
+          const sp = dr - Math.abs(oy);
+          g.fillRect(dCx - sp, dCy + oy, sp * 2 + 1, 1);
+        }
+        bodyText(g, bk.title, padX + dr * 2 + Math.round(8 * kk * dpr), bodyMidY(dCy, titlePx), titlePx, bk.tm.color, 'left', '#05060a');
+
+        // Compact right-aligned category chip
+        const tw = Math.ceil(bodyW(bk.tag, tagPx)) + Math.round(12 * kk * dpr);
+        const th = Math.round(tagPx * 1.38);
+        const tx = W - padX - tw;
+        const ty = Math.round(dCy - th * 0.5);
+        g.fillStyle = hexRgba(bk.tm.color, 0.16);
+        g.fillRect(tx, ty, tw, th);
+        g.fillStyle = hexRgba(bk.tm.color, 0.50);
+        g.fillRect(tx, ty, tw, b); g.fillRect(tx, ty + th - b, tw, b);
+        g.fillRect(tx, ty, b, th); g.fillRect(tx + tw - b, ty, b, th);
+        bodyText(g, bk.tag, tx + tw * 0.5, bodyMidY(dCy, tagPx), tagPx, bk.tm.color, 'center', '#05060a');
+
+        cy += hdrH + Math.round(6 * kk * dpr);
+        for (const ln of bk.lines) {
+          richLine(g, ln, padX, cy, bodyPx, '#e8dfd0', '#fff4b8', false, false, 'left', { showChips: false });
+          cy += lineStep;
+        }
+      });
+
+      if (footHint) {
+        cy += Math.round(6 * kk * dpr);
+        bodyText(g, footHint, W * 0.5, cy, footPx, '#a89f8e', 'center', '#05060a');
+      }
+      this.upload(s, c, dpr, true);
+    }
+
+    const tipW = s.w, tipH = s.h;
+    const minX = safe.left + 12 + tipW / 2;
+    const maxX = Wv - safe.right - 12 - tipW / 2;
+    const minY = Math.max(safe.top + 12, 46) + tipH / 2;
+    const maxY = Hv - safe.bottom - 16 - tipH / 2;
+    let cx = Wv * 0.5, cy = Hv * 0.5;
+    if (!isMulti && spec.anchor) {
+      const a = spec.anchor;
+      cx = a.x + a.w * 0.5;
+      const aboveY = a.y - 10 - tipH / 2;
+      const belowY = a.y + a.h + 10 + tipH / 2;
+      cy = aboveY >= minY ? aboveY : belowY;
+    }
+    cx = minX <= maxX ? Math.max(minX, Math.min(maxX, cx)) : Wv * 0.5;
+    cy = minY <= maxY ? Math.max(minY, Math.min(maxY, cy)) : Hv * 0.5;
+    this.place(s, cx, cy, true, 1, false);
+    return { x: cx - tipW / 2, y: cy - tipH / 2, w: tipW, h: tipH };
+  }
+
+  /** Return screen-space CSS hit rects for inspectable glossary terms painted on the given slot. */
+  termHitsOf(key: string): TermHit[] {
+    const s = this.slots.get(key);
+    if (!s || !s.mesh.visible || !s.termHits?.length) return [];
+    const left0 = s.cx - s.w / 2, top0 = s.cy - s.h / 2;
+    return s.termHits.map(h => ({ termId: h.termId, x: left0 + h.x, y: top0 + h.y, w: h.w, h: h.h }));
   }
 
   hide(key: string) {
