@@ -60,6 +60,7 @@ import { CODE_BUILD } from '../bestiary/voxEdit';
 import { rackBlades, hideoutScene, hideoutSolids, buildDuwuMemorial, buildExtraBowl, buildFlatbreadProp, buildHeldBowl, buildLacquerBox, buildLaidBlades, buildNorthGateMesh, buildBrokenJarProp, buildTornSleeveProp, HIDEOUT, HIDEOUT_PEOPLE, type HideoutTime, type HideoutWeather } from './hideout';
 import { clampWithDoors } from './doorClamp';
 import { Timeline, type V } from './timeline';
+import { resetWalk } from './heroWalk';
 import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, type CineHost } from './cutscenes';
 import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH } from './scripts';
 import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
@@ -796,7 +797,9 @@ export class ActShow {
     h.a.home.copy(h.pos);
     h.a.root.position.copy(h.pos);
     h.a.yaw = Math.PI;
+    resetWalk(h.a);
     motionOf(h.a).run = 0.16;
+    motionOf(h.a).phase = Math.PI * 0.5;
     const walkDur = 6.2;   // unhurried, weighty solitary walk (~1.1 m/s) matching the calm somber opening music
     void this.cine([
       // Shot 1 (6.2s): Unbroken rear-3/4 medium-wide tracking shot following her full solitary silhouette & slow deliberate footsteps
@@ -818,7 +821,10 @@ export class ActShow {
           const p = Math.max(0, Math.min(1, t / moveT));
           // Steady unhurried walk pace with a gentle ease-out over the final step into stopZ
           const easedP = p < 0.86 ? (p / 0.86) * 0.92 : 0.92 + 0.08 * (1 - Math.pow(1 - (p - 0.86) / 0.14, 2));
+          const prevZ = h.pos.z;
           h.pos.z = startZ - totalWalk * easedP;
+          const dz = Math.abs(h.pos.z - prevZ);
+          if (dz > 1e-5) m.phase += (dz / 0.92) * Math.PI * 2;
           m.run = t < moveT - 0.35 ? 0.16 : Math.max(0, 0.16 * (1 - (t - (moveT - 0.35)) / 0.48));
           h.a.update(dt);
         } },

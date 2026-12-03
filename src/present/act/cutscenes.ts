@@ -16,6 +16,7 @@ import { PLAY } from '../scenes/props';
 import { WALL_TALL } from '../asm/arena';
 import { playDeath } from '../v2/death';
 import { motionOf } from './ninjaAct';
+import { resetWalk } from './heroWalk';
 import { poseHeroWallVault, snowPuff } from './prologue';
 import type { Foe, EKind } from './enemy';
 import type { Timeline, CineShot, V } from './timeline';
@@ -38,15 +39,19 @@ export function safeCam(pos: V, look: V, fov: number): { pos: V; look: V; fov: n
   return { pos: [x, y, z], look, fov };
 }
 
-/** the hero walks from a to b over dur seconds (run pose at a walk), facing the way she goes; held off walls and props */
+/** the hero walks from a to b over dur seconds (zero-slide walk IK), facing the way she goes; held off walls and props */
 function walker(h: CineHost, a: [number, number], b: [number, number], dur: number) {
-  const sp = Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.max(0.1, dur);
+  const sp = Math.min(1.95, Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.max(0.1, dur));
   return (t: number, dt: number) => {
     const p = h.hero.pos, m = motionOf(h.hero.a), dx = b[0] - p.x, dz = b[1] - p.z, d = Math.hypot(dx, dz);
     if (t < dur && d > 0.05) {
       const step = Math.min(d, sp * dt), was = p.clone();
       p.x += dx / d * step; p.z += dz / d * step; p.y = 0; h.hold?.(p, 0.42);
-      const mx = p.x - was.x, mz = p.z - was.z; if (Math.hypot(mx, mz) > 1e-4) h.hero.a.yaw = Math.atan2(mx, mz);
+      const mx = p.x - was.x, mz = p.z - was.z, moved = Math.hypot(mx, mz);
+      if (moved > 1e-4) {
+        h.hero.a.yaw = Math.atan2(mx, mz);
+        m.phase += (moved / 0.96) * Math.PI * 2;
+      }
       m.run = 0.28;
     } else m.run = Math.max(0, m.run - dt * 4);
     h.hero.a.update(dt);
@@ -151,9 +156,14 @@ export function bossIntroShots(h: CineHost, boss: Foe, name: string, o: { prolog
     );
     h.hold?.(standPos, 0.55);
     const vaultYaw = Math.atan2(landX - wallX, 0);
+    const walkDx = standPos.x - landX;
+    const walkDz = standPos.z - lz;
+    const walkDist = Math.hypot(walkDx, walkDz);
     const faceBossYaw = Math.atan2(b.x - standPos.x, b.z - standPos.z);
+    const walkYaw = walkDist > 1e-4 ? Math.atan2(walkDx, walkDz) : faceBossYaw;
+    const angDiff = (a0: number, a1: number) => Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
     const faceHeroYaw = Math.atan2(standPos.x - b.x, standPos.z - b.z);
-    let landed = false, leaped = false;
+    let landed = false, leaped = false, walkStarted = false;
 
     // True ballistic flight off the 3.85m snowy crest (apex ~4.28m, crisp accelerating drop ~0.77s)
     const PERCH_DUR = 0.62;
@@ -164,7 +174,26 @@ export function bossIntroShots(h: CineHost, boss: Foe, name: string, o: { prolog
     const AIR_A = AIR_DUR * SPLIT_U;
     const AIR_B = AIR_DUR * (1 - SPLIT_U);
     const LAND_DUR = 0.72;
-    const WALK_DUR = 1.04;
+    // Deliberate measured stride (~1.68 m/s trapezoidal cruise, strictly inside heroWalk zero-slide IK envelope <= 2.2 m/s)
+    const WALK_DUR = Math.max(1.65, walkDist / 1.38);
+    const RAMP_IN = 0.16, RAMP_OUT = 0.22;
+    const TRAP_AREA = 1 - (RAMP_IN + RAMP_OUT) * 0.5;
+    const walkProfile = (uRaw: number) => {
+      const u = Math.max(0, Math.min(1, uRaw));
+      let pos: number, spd: number;
+      if (u < RAMP_IN) {
+        spd = u / RAMP_IN;
+        pos = (0.5 * u * u) / RAMP_IN;
+      } else if (u < 1 - RAMP_OUT) {
+        spd = 1;
+        pos = 0.5 * RAMP_IN + (u - RAMP_IN);
+      } else {
+        const r = 1 - u;
+        spd = r / RAMP_OUT;
+        pos = TRAP_AREA - (0.5 * r * r) / RAMP_OUT;
+      }
+      return { pos: pos / TRAP_AREA, spd };
+    };
     const spanX = landX - wallX;
     const airState = (uRaw: number) => {
       const u = Math.max(0, Math.min(1, uRaw));
@@ -254,37 +283,46 @@ export function bossIntroShots(h: CineHost, boss: Foe, name: string, o: { prolog
         } else if (t < AIR_B + LAND_DUR) {
           if (!landed) {
             landed = true;
+            resetWalk(h.hero.a);
             cue('land', 0.68); shake(0.12);
             snowPuff(V3(landX, 0.05, lz));
             fxRing(V3(landX, 0.06, lz), 0xeef4ff, 2.4, { life: 0.95, width: 0.09, bright: 1.4 } as never);
           }
           const u = (t - AIR_B) / LAND_DUR;
-          // Smoothly start turning toward Cui Xuan as she lifts her head and rises
-          const turnK = u < 0.20 ? 0 : Math.min(1, (u - 0.20) / 0.65);
+          // Turn cleanly onto the stride line as she rises so the ensuing footsteps go straight forward (zero crab-slide!)
+          const turnK = u < 0.25 ? 0 : Math.min(1, (u - 0.25) / 0.67);
           const turnEase = turnK * turnK * (3 - 2 * turnK);
-          // Begin gentle walk momentum only on the very final blend-out of the rise so stride starts seamlessly
-          m.run = u > 0.84 ? ((u - 0.84) / 0.16) * 0.22 : 0;
+          // Stay strictly at m.run = 0 while stationary on snow; seed m.phase = PI/2 (g.ph = 0, left foot ahead matching coolIdle)
+          m.run = 0;
+          m.phase = Math.PI * 0.5;
           h.hero.pos.set(landX, 0, lz);
           h.hero.a.home.set(landX, 0, lz);
           h.hero.a.off.set(0, 0, 0);
-          h.hero.a.yaw = vaultYaw + (faceBossYaw - vaultYaw) * turnEase;
+          h.hero.a.yaw = vaultYaw + angDiff(vaultYaw, walkYaw) * turnEase;
           h.hero.a.update(dt);
           poseHeroWallVault(h.hero.a, 'land', u, { t: totalT });
           h.hero.a.root.position.set(landX, 0, lz);
         } else {
+          if (!walkStarted) {
+            walkStarted = true;
+            m.phase = Math.PI * 0.5;
+          }
           const u = Math.min(1, (t - (AIR_B + LAND_DUR)) / WALK_DUR);
-          // Smooth S-curve travel + eased walk speed (zero abrupt start/stop jerk!)
-          const posK = u * u * (3 - 2 * u);
-          const x = landX + (standPos.x - landX) * posK;
-          const z = lz + (standPos.z - lz) * posK;
+          const { pos: posK, spd: spdUnit } = walkProfile(u);
+          const prevX = h.hero.pos.x, prevZ = h.hero.pos.z;
+          const x = landX + walkDx * posK;
+          const z = lz + walkDz * posK;
           h.hero.pos.set(x, 0, z);
           h.hold?.(h.hero.pos, 0.42);
           h.hero.a.home.copy(h.hero.pos);
           h.hero.a.off.set(0, 0, 0);
-          h.hero.a.yaw = faceBossYaw;
-          const rampIn = Math.min(1, u / 0.18);
-          const rampOut = Math.min(1, Math.max(0, (1 - u) / 0.22));
-          m.run = 0.22 * (1 - rampIn) + 0.44 * Math.min(rampIn, rampOut);
+          // Walk straight along stride direction (0° slip), then pivot smoothly toward Cui Xuan on the final slowing step
+          const pivotK = u < 0.74 ? 0 : Math.min(1, (u - 0.74) / 0.26);
+          const pivotEase = pivotK * pivotK * (3 - 2 * pivotK);
+          h.hero.a.yaw = walkYaw + angDiff(walkYaw, faceBossYaw) * pivotEase;
+          const moved = Math.hypot(h.hero.pos.x - prevX, h.hero.pos.z - prevZ);
+          m.run = 0.30 * spdUnit;
+          if (moved > 1e-5) m.phase += (moved / 0.98) * Math.PI * 2;
           h.hero.a.update(dt);
         }
         boss.a.yaw = Math.PI;

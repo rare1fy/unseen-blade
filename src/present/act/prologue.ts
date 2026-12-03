@@ -1108,13 +1108,13 @@ export function poseHeroWallVault(
     lLz: 0.12, lRz: -0.12,
   });
 
-  const READY_STAND = mkGrounded(0.03, 0, -0.10, 0.12, {
-    bodyRx: 0, bodyRz: 0, hipRy: -0.08,
-    spX: 0.06, spY: -0.06, spZ: 0,
+  const READY_STAND = mkGrounded(0.03, 0, 0.08, -0.08, {
+    bodyRx: 0, bodyRz: 0, hipRy: -0.14,
+    spX: 0.06, spY: 0.06, spZ: 0,
     chX: 0.04, chY: 0,
-    nkX: 0, nkY: 0.04, hdX: -0.02, hdY: 0.04, hdZ: 0,
-    aLx: -0.14, aLy: -0.08, aLz: 0.16, fLx: -0.62,
-    aRx: 0.20, aRy: 0.10, aRz: -0.14, fRx: -0.34,
+    nkX: -0.02, nkY: 0.06, hdX: -0.02, hdY: 0.04, hdZ: 0,
+    aLx: -0.04, aLy: -0.04, aLz: 0.14, fLx: -0.32,
+    aRx: 0.16, aRy: 0.06, aRz: -0.18, fRx: -0.22,
     lLz: 0.05, lRz: -0.05,
   });
 

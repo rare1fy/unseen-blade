@@ -875,4 +875,78 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     damageFoe(boss, 20, from, { heavy: true, quiet: true });
     expect(boss.st).toBe('windup');
   });
+
+  it('prologue Cui Xuan wall-vault post-landing walk stays inside zero-slide IK envelope with planted alternating steps', async () => {
+    const THREE = await import('three');
+    const { BattleActor } = await import('../src/present/bestiary/battle');
+    const { HEROES, motionOf } = await import('../src/present/act/ninjaAct');
+    const { bossIntroShots } = await import('../src/present/act/cutscenes');
+
+    const heroActor = new BattleActor(HEROES[0]);
+    const bossActor = {
+      yaw: Math.PI,
+      bones: { blade: { visible: true }, fan: { visible: true } },
+      update: () => {},
+    } as any;
+    const boss = { kind: 'cx_boss', pos: new THREE.Vector3(0, 0, -3.5), a: bossActor } as any;
+    const host = {
+      hero: { a: heroActor, pos: heroActor.home },
+      puppet: () => boss,
+      clearPuppets: () => {},
+    };
+
+    const shots = bossIntroShots(host, boss, '崔玄', { prologue: true });
+    expect(shots.length).toBe(3);
+    const [shotA, shotB] = shots;
+
+    // Run Shot 1A (perch + launch) then Shot 1B (drop + 3-point land + walk) at fixed 60 FPS
+    const dt = 1 / 60;
+    for (const [atT, fn] of shotA.at ?? []) if (atT === 0) fn();
+    for (let t = 0; t < shotA.dur; t += dt) shotA.tick?.(t, dt);
+
+    let maxV = 0, maxRun = 0, cruiseSlipSum = 0, cruiseSlipN = 0, cruiseYawErrMax = 0;
+    let prevFoot = -1, px = 0, pz = 0, footSwaps = 0;
+    let prevPos = heroActor.home.clone();
+    let walkFrames = 0;
+    for (let t = 0; t < shotB.dur; t += dt) {
+      shotB.tick?.(t, dt);
+      const cur = heroActor.home.clone();
+      const dx = cur.x - prevPos.x, dz = cur.z - prevPos.z;
+      const d = Math.hypot(dx, dz), v = d / dt;
+      // Grounded post-landing walk frames (after AIR_B + LAND_DUR)
+      if (heroActor.root.position.y < 0.05 && t > 1.05 && v > 0.15) {
+        walkFrames++;
+        if (v > maxV) maxV = v;
+        const r = motionOf(heroActor).run;
+        if (r > maxRun) maxRun = r;
+        heroActor.root.updateMatrixWorld(true);
+        const fl = heroActor.bones.footL.localToWorld(new THREE.Vector3(0, -0.03, 0.02));
+        const fr = heroActor.bones.footR.localToWorld(new THREE.Vector3(0, -0.03, 0.02));
+        const foot = fl.y <= fr.y ? 0 : 1;
+        const fp = foot === 0 ? fl : fr;
+        const inCruise = t > 1.45 && t < shotB.dur - 0.55;
+        if (inCruise) {
+          const moveYaw = Math.atan2(dx, dz);
+          const hdDeg = Math.abs(Math.atan2(Math.sin(moveYaw - heroActor.yaw), Math.cos(moveYaw - heroActor.yaw))) * 180 / Math.PI;
+          if (hdDeg > cruiseYawErrMax) cruiseYawErrMax = hdDeg;
+          if (foot === prevFoot) {
+            cruiseSlipSum += (Math.hypot(fp.x - px, fp.z - pz) / dt) * 100;
+            cruiseSlipN++;
+          }
+        }
+        if (prevFoot >= 0 && foot !== prevFoot) footSwaps++;
+        prevFoot = foot; px = fp.x; pz = fp.z;
+      }
+      prevPos.copy(cur);
+    }
+
+    const cruiseAvgSlipCmS = cruiseSlipSum / Math.max(1, cruiseSlipN);
+    expect(walkFrames).toBeGreaterThan(60);
+    expect(maxV).toBeLessThan(2.0);            // strictly below heroWalk 2.2 m/s threshold
+    expect(maxRun).toBeLessThan(0.42);         // strictly below heroWalk 0.48 sprint threshold
+    expect(footSwaps).toBeGreaterThanOrEqual(3); // real alternating strides, never frozen legs
+    expect(cruiseYawErrMax).toBeLessThan(5);   // aligned straight forward during cruise
+    expect(cruiseAvgSlipCmS).toBeLessThan(12); // planted-foot slip < 12 cm/s (was 400-573 cm/s!)
+    heroActor.dispose();
+  });
 });
