@@ -7,7 +7,7 @@ import { voxY } from '../look/worldGrid';
 //     - 中：刻名复仇碑 + 供台香烛（碑铭潜能）
 //     - 右：乌漆铜扣信物匣（8 件随身信物选带）
 //   西翼 · 大试剑坪：宽阔夯土场 + 8 根挂铃木桩 + 3 个拉宽间距的木人桩 + 4 块陪练石板，换完名刀当场试手；
-//   西北 · 石阶酒台：上山石阶 + 酒坛酒碗，桓越坐于石阶畅饮；
+//   西北 · 石阶酒台：上山石阶 + 酒坛酒碗，韩越坐于石阶畅饮；
 //   东北 · 孙媪药庐药圃：草棚、晾药架、药炉、药圃苗床、主角醒来的草席，孙媪坐镇；
 //   东翼 · 竹溪水榭：暗渠青石溪流 + 木栏水榭 + 观溪小桥，卢昭倚栏听竹；
 //   东南 · 杜五车马伙房：黑篷车、灰驴、热气腾腾的锅灶与木凳；
@@ -111,7 +111,7 @@ const STOVE = { X: C(11.6), Z: C(-9.8) }, TABLE = { X: C(12.6), Z: C(-7.85) }, M
 const HERB_BEDS: Array<[number, number]> = [[C(9.8), C(-5.8)], [C(12.2), C(-5.8)]];
 const CH = { X0: C(14.8), X1: C(15.8), Z1: C(30.0) };                    // east stone water channel extending down the south valley
 const RAIL = { X: C(14.25), Z0: C(-3.6), Z1: C(2.8) };                   // 卢昭's waterside rail
-const STEP = { X: C(-11.2), Z: C(-11.2), hw: 18, rise: 5, run: 10 };     // 桓越's stone steps
+const STEP = { X: C(-11.2), Z: C(-11.2), hw: 18, rise: 5, run: 10 };     // 韩越's stone steps
 const LOGS = { x0: STEP.X + STEP.hw + 4, x1: KILN.X - 58, z0: C(-12.4), z1: C(-10.6) };
 const T1 = { z: C(-13.2), h: 18 }, T2 = { z: C(-16.8), h: 38 }, T3 = { z: C(-21.0), h: 58 };
 const FENCE = { X: C(-15.0), runs: [[C(-9.5), C(-1.8)], [C(0.4), C(9.0)]] as Array<[number, number]> };
@@ -527,7 +527,7 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   terrace(c, C(-24.5), C(29.5), T3.z + 1, T2.z, T2.h, K.grass, 3);
   terrace(c, C(-24.5), C(29.5), C(-26), T3.z, T3.h, K.grass, 4);
   yield;
-  // 西北 · 石阶酒台 (桓越)
+  // 西北 · 石阶酒台 (韩越)
   steps(c, STEP.X, STEP.Z, STEP.hw, STEP.rise, STEP.run);
   { const B = loc(w, STEP.X - 12, STEP.Z - 5, 0); B(-1, 5, -2, 2, 8, 1, HV.clay); B(-1, 8, -2, 2, 8, 1, HV.clayL); B(0, 9, -1, 1, 9, 0, HV.clayD); B(0, 10, -1, 1, 10, 0, HV.red); B(4, 5, -1, 6, 5, 1, HV.grey); }
   if (LOGS.x1 > LOGS.x0 + 2) logStack(c, LOGS.x0, LOGS.x1, LOGS.z0, LOGS.z1, 8);

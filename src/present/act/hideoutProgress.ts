@@ -1,9 +1,9 @@
-// 据点按「关卡推进进度」逐项渐进解锁（act-135 / act-188）：
+// 据点按「关卡推进进度」逐项渐进解锁（act-135 / act-188 / act-246）：
 //   初醒（未推进关卡）：仅 杜五（干粮）+ 孙婆婆（悟性牌阵），清爽零过载；
-//   阶段 1（第 1 关推进过 2 间）：古窑「开炉建坊」工碑 → 冯铁臂与乌漆信物匣落成，同步点亮古窑长明灯；
-//   阶段 2（斩第 1 关首领石雷 / 踏入第 2 关）：北台「立文家刀廊」工碑 → 名刀廊落成 + 桓越与试锋碑入驻；
-//   阶段 3（推进第 2 关洛阳 3 间 / 斩第 2 关首领阎虎）：东桥「开垦竹溪药圃」工碑 → 6 块药畦 + 卢昭入驻。
-//   且每次回据点最多只放出 1 座待建工碑（按 forge → rack → garden 顺序排队），杜绝多设施同时堆叠信息过载。
+//   阶段 1（第 1 关推进过 2 间）：窑口「敲铁暗语」来客 → 寒山坞断腕师叔冯铁臂入驻 + 开炉建坊与乌漆信物匣，同步点亮古窑长明灯；
+//   阶段 2（斩第 1 关首领石雷 / 踏入第 2 关）：北台「佩剑陌生人」来客 → 前羽林郎韩越破庙寻刀驻留 + 文家刀廊与试锋碑落成；
+//   阶段 3（推进第 2 关洛阳 3 间 / 斩第 2 关首领阎虎）：东桥「竹林身影」来客 → 逃出洛阳囚车的卢昭以药圃与密报结盟 + 六畦药田落成。
+//   且每次回据点最多只放出 1 座待探节点（按 forge → rack → garden 顺序排队），杜绝多设施同时堆叠信息过载。
 import * as THREE from 'three';
 import { VoxWorld } from '../look/voxkit';
 import { CELL } from '../bestiary/kit';
@@ -38,10 +38,10 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     camBase: [2.4, 9.2, 0.4],
     camLook: [1.8, 1.0, -8.2],
     camFov: 44,
-    beaconLabel: '待建 · 窑口锻坊',
-    actionLabel: '开炉建坊 · 冯铁臂与信物匣',
-    bannerTitle: '古窑开炉 · 锻坊落成',
-    bannerSub: '冯铁臂入驻锻坊 · 乌漆信物匣已备',
+    beaconLabel: '窑口来客 · 敲铁声',
+    actionLabel: '循敲铁暗语查探窑口',
+    bannerTitle: '古窑开炉 · 冯铁臂入驻',
+    bannerSub: '寒山旧匠重燃锻炉 · 文家乌漆信物匣已备',
     color: '#ffd868',
     hex: 0xffb840,
     npc: 'fengtiebi',
@@ -54,10 +54,10 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     camBase: [18.0, 12.2, 10.2],
     camLook: [18.0, 0.8, -1.2],
     camFov: 46,
-    beaconLabel: '待建 · 竹溪药圃',
-    actionLabel: '开垦竹溪药圃 · 卢昭',
-    bannerTitle: '竹溪药圃落成',
-    bannerSub: '六畦药田已备 · 卢昭入驻水榭 · 孙媪赠予初种',
+    beaconLabel: '东桥异响 · 竹林来客',
+    actionLabel: '循声截住东桥竹林来客',
+    bannerTitle: '竹溪药圃落成 · 卢昭结盟',
+    bannerSub: '六畦药田已备 · 卢昭入驻听风阁 · 孙媪赠予初种',
     color: '#8effb0',
     hex: 0x62e898,
     npc: 'luzhao',
@@ -70,10 +70,10 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     camBase: [-5.2, 9.6, 2.2],
     camLook: [-6.8, 1.0, -7.4],
     camFov: 46,
-    beaconLabel: '待建 · 文家刀廊',
-    actionLabel: '立文家刀廊 · 桓越',
-    bannerTitle: '文家刀廊落成',
-    bannerSub: '北台可拔换文家名刀 · 桓越入驻西北石阶',
+    beaconLabel: '北台来客 · 陌生剑客',
+    actionLabel: '走近北台盘问佩剑来客',
+    bannerTitle: '文家刀廊落成 · 韩越驻留',
+    bannerSub: '北台可拔换文家名刀 · 韩越立试锋碑于西翼',
     color: '#ffe698',
     hex: 0xffd258,
     npc: 'huanyue',
@@ -162,7 +162,7 @@ export function hideoutProgress(p: Profile, allWeapons = false): HideoutProgress
 
   // Stage-progress unlocks (NOT run-count):
   //   1. Forge (冯铁臂 + 信物匣): clear 2 rooms in Act 1 (or deeper / any boss)
-  //   2. Rack  (名刀廊 + 桓越): beat Act 1 Boss Shi Lei / enter Act 2
+  //   2. Rack  (名刀廊 + 韩越): beat Act 1 Boss Shi Lei / enter Act 2
   //   3. Garden (竹溪药圃 + 卢昭): reach Act 2 Room 3+ / beat Act 2 Boss Yan Hu
   const forgeReady = forgeBuilt || bestRoom >= 2 || bestReg >= 1 || down >= 1 || p.wins > 0;
   const rackReady = rackBuilt || down >= 1 || bestReg >= 1 || p.wins > 0;

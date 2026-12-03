@@ -1,0 +1,181 @@
+import { describe, it, expect } from 'vitest';
+import { fresh } from '../src/present/act/profile';
+import voiceSrc from '../src/audio/voice.ts?raw';
+import {
+  PRO_AMBUSH, PRO_CUIXUAN, PRO_WAKE, DUWU_BONDS,
+  ARRIVAL_FENG, ARRIVAL_HUANYUE, ARRIVAL_LUZHAO, ARRIVAL_BY_ZONE,
+  npcBondTier, pickNpcLine, pickMealOffer,
+  UP_TALK, POOR_TALK, MEAL_TALK,
+} from '../src/present/act/scripts';
+import { MEAL_OFFER_T0, NPC_TIER_LINES } from '../src/present/act/hideoutLines';
+import { HIDEOUT_ZONES } from '../src/present/act/hideoutProgress';
+import SCRIPT_DATA from '../src/present/act/scriptData.json';
+import type { Line } from '../src/present/act/dialogue';
+
+function collectSpokenLines(lines: ReadonlyArray<Line>): Array<{ who: string; text: string }> {
+  const out: Array<{ who: string; text: string }> = [];
+  for (const l of lines) {
+    if (l.who && l.text) out.push({ who: l.who, text: l.text });
+    if (l.choices) {
+      for (const opt of l.choices) {
+        if (opt.reply) out.push(...collectSpokenLines(opt.reply));
+      }
+    }
+  }
+  return out;
+}
+
+describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () => {
+  it('序章三幕（伏兵/崔玄/初醒）不再出现错位台词、瞬熟「白哥」或超前知道「寒山刀」', () => {
+    const ambChoices = PRO_AMBUSH.find(l => l.choices)?.choices ?? [];
+    expect(ambChoices.map(c => c.id)).toEqual(['amb_cold', 'amb_warn', 'amb_draw']);
+    // 嘴硬与警告分支都必须有伏兵恼羞反击台词，不会静默跳走
+    expect(ambChoices[0].reply?.some(r => r.who === 'sentry2')).toBe(true);
+    expect(ambChoices[1].reply?.some(r => r.who === 'sentry2')).toBe(true);
+
+    const cxChoices = PRO_CUIXUAN.find(l => l.choices)?.choices ?? [];
+    const cxBlood = cxChoices.find(c => c.id === 'cx_blood');
+    const cxSilent = cxChoices.find(c => c.id === 'cx_silent');
+    // 讨血债分支绝不再错用「好灵的耳朵」；只有沉默听声分支才触发「好灵的耳朵」
+    expect(cxBlood?.reply?.some(r => r.text.includes('好灵的耳朵'))).toBe(false);
+    expect(cxBlood?.reply?.some(r => r.text.includes('口气不小'))).toBe(true);
+    expect(cxSilent?.reply?.some(r => r.text.includes('好灵的耳朵'))).toBe(true);
+
+    const wakeAll = collectSpokenLines(PRO_WAKE);
+    // 刚醒时杜五绝不直接喊「白哥」，也不应提前认识「寒山刀」
+    expect(wakeAll.some(l => l.who === 'duwu' && l.text.includes('白哥'))).toBe(false);
+    expect(wakeAll.some(l => l.who === 'duwu' && l.text.includes('寒山刀'))).toBe(false);
+    // 问「第一个拿刀的在哪」应由孙媪交代石雷线索，且喝汤分支也必须保留孙媪红炭验伤与问名过渡
+    const wakeChoices = PRO_WAKE.flatMap(l => l.choices ?? []);
+    const drinkReply = wakeChoices.find(c => c.id === 'wake_drink')?.reply ?? [];
+    expect(drinkReply.some(l => l.who === 'sunao' && l.text.includes('红炭'))).toBe(true);
+    expect(drinkReply.some(l => l.who === 'jiangjin' && l.text.includes('刘白'))).toBe(true);
+    const whoReply = wakeChoices.find(c => c.id === 'wake_who')?.reply ?? [];
+    expect(whoReply.some(l => l.who === 'sunao' && l.text.includes('石雷'))).toBe(true);
+  });
+
+  it('全库玩家可见台词与据点指引已彻底清除「桓越」「断发」与旧「这酒呛嗓子」穿帮', () => {
+    const combined = [
+      ...collectSpokenLines(PRO_AMBUSH),
+      ...collectSpokenLines(PRO_CUIXUAN),
+      ...collectSpokenLines(PRO_WAKE),
+      ...DUWU_BONDS.flatMap(collectSpokenLines),
+      ...collectSpokenLines(ARRIVAL_FENG),
+      ...collectSpokenLines(ARRIVAL_HUANYUE),
+      ...collectSpokenLines(ARRIVAL_LUZHAO),
+      ...Object.values(SCRIPT_DATA).flat(),
+    ].map(l => l.text).join('\n');
+
+    expect(combined).not.toContain('桓越');
+    expect(combined).not.toContain('断发之仇');
+    expect(combined).not.toContain('呛嗓子');
+    expect(JSON.stringify(HIDEOUT_ZONES)).not.toContain('桓越');
+    expect(JSON.stringify(NPC_TIER_LINES)).not.toContain('桓越');
+    expect(JSON.stringify(NPC_TIER_LINES)).not.toContain('断发之仇');
+    expect(MEAL_TALK.after.wine).toContain('老姜配红枣');
+  });
+
+  it('五位据点 NPC 均具备 Lv0/Lv1/Lv2 三阶慢热关系，且初阶尊重序章选择记忆不自相矛盾', () => {
+    const p = fresh();
+    expect(npcBondTier('duwu', p)).toBe(0);
+    expect(npcBondTier('sunao', p)).toBe(0);
+    expect(npcBondTier('fengtiebi', p)).toBe(0);
+    expect(npcBondTier('huanyue', p)).toBe(0);
+    expect(npcBondTier('luzhao', p)).toBe(0);
+
+    // 序章选了「不喝」：初阶杜五绝不提「喝了俺的汤」，且招呼挑干粮时只称「刘兄弟」不喊「白哥」
+    p.seen['choice_wake_refuse'] = 1;
+    for (let i = 0; i < 12; i++) {
+      const line = pickNpcLine('duwu', p);
+      expect(line).not.toContain('白哥');
+      expect(line).not.toContain('热汤还留着半锅');
+      const offer = pickMealOffer(p);
+      expect(offer).not.toContain('白哥');
+    }
+
+    // 序章选了「喝了」：初阶杜五与孙媪都会记得喝汤这件事，但仍维持初识分寸
+    const pDrink = fresh();
+    pDrink.seen['choice_wake_drink'] = 1;
+    const duwuDrinkSet = new Set(Array.from({ length: 20 }, () => pickNpcLine('duwu', pDrink)));
+    expect([...duwuDrinkSet].some(s => s.includes('热汤还留着半锅'))).toBe(true);
+    expect([...duwuDrinkSet].every(s => !s.includes('白哥'))).toBe(true);
+    const sunaoDrinkSet = new Set(Array.from({ length: 20 }, () => pickNpcLine('sunao', pDrink)));
+    expect([...sunaoDrinkSet].some(s => s.includes('活人烟火气'))).toBe(true);
+
+    // 经历羁绊①「补破袄改口」后，杜五升入 Lv1，此后才自然改口「白哥」
+    p.seen['duwu_bond_1'] = 1;
+    expect(npcBondTier('duwu', p)).toBe(1);
+    const offerLv1 = new Set(Array.from({ length: 20 }, () => pickMealOffer(p)));
+    expect([...offerLv1].some(s => s.includes('白哥'))).toBe(true);
+
+    // 三大新人随出战与讨债进度逐阶升温到 Lv2；杜五必须经历羁绊②才会升入 Lv2（绝不单靠打 Boss 跳级）
+    p.runs = 4;
+    p.seen['ch1_boss_after'] = 1;
+    p.seen['ch2_boss_after'] = 1;
+    p.seen['ch3_boss_after'] = 1;
+    expect(npcBondTier('duwu', p)).toBe(1);
+    p.seen['duwu_bond_2'] = 1;
+    expect(npcBondTier('duwu', p)).toBe(2);
+    expect(npcBondTier('sunao', p)).toBe(2);
+    expect(npcBondTier('fengtiebi', p)).toBe(2);
+    expect(npcBondTier('huanyue', p)).toBe(2);
+    expect(npcBondTier('luzhao', p)).toBe(2);
+  });
+
+  it('三大新人入驻演出均包含完整来龙去脉与 2 选 1 互动分支，且所有新旧核心台词均已在 voice.ts 建档', () => {
+    for (const [zone, lines] of Object.entries(ARRIVAL_BY_ZONE)) {
+      const choiceLine = lines.find(l => l.choices && l.choices.length >= 2);
+      expect(choiceLine, `zone ${zone} 必须包含玩家互动选项`).toBeTruthy();
+      for (const opt of choiceLine!.choices!) {
+        expect(opt.reply && opt.reply.length >= 2, `zone ${zone}/${opt.id} 必须有完整回应台词`).toBe(true);
+      }
+    }
+
+    // 读取 voice.ts 与 scriptData.json，校验所有新剧本和慢热池台词都在 voice 注册表中且 MP3 文件物理存在
+    const voiceFiles = import.meta.glob('../src/assets/voice/*/*.mp3', { query: '?url', import: 'default', eager: true });
+    const registered = new Set<string>();
+    const missingMp3: string[] = [];
+    for (const [sec, rows] of Object.entries(SCRIPT_DATA as Record<string, Array<{ who: string; text: string }>>)) {
+      rows.forEach((r, i) => {
+        const dir = r.who === 'sentry2' ? 'sentry' : r.who;
+        const p = `../src/assets/voice/${dir}/${sec}_${i}.mp3`;
+        if (p in voiceFiles) registered.add(`${r.who}|${r.text}`);
+      });
+    }
+    const extraRe = /\[\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*'([^']+)'\s*\]/g;
+    let m: RegExpExecArray | null;
+    while ((m = extraRe.exec(voiceSrc)) !== null) {
+      const dir = m[1] === 'sentry2' ? 'sentry' : m[1];
+      const p = `../src/assets/voice/${dir}/${m[2]}.mp3`;
+      if (p in voiceFiles) registered.add(`${m[1]}|${m[3]}`);
+      else missingMp3.push(`${dir}/${m[2]}.mp3`);
+    }
+    expect(missingMp3, 'EXTRA_VOICES 中所有 MP3 文件必须物理存在').toEqual([]);
+
+    const mustBeVoiced: Array<{ who: string; text: string }> = [
+      ...collectSpokenLines(PRO_AMBUSH),
+      ...collectSpokenLines(PRO_CUIXUAN),
+      ...collectSpokenLines(PRO_WAKE),
+      ...DUWU_BONDS.flatMap(collectSpokenLines),
+      ...collectSpokenLines(ARRIVAL_FENG),
+      ...collectSpokenLines(ARRIVAL_HUANYUE),
+      ...collectSpokenLines(ARRIVAL_LUZHAO),
+      ...MEAL_OFFER_T0.map(text => ({ who: 'duwu', text })),
+      ...(UP_TALK.fengtiebi ?? []).map(text => ({ who: 'fengtiebi', text })),
+      ...(UP_TALK.sunao ?? []).map(text => ({ who: 'sunao', text })),
+      ...(POOR_TALK.fengtiebi ? [{ who: 'fengtiebi', text: POOR_TALK.fengtiebi }] : []),
+      ...(POOR_TALK.sunao ? [{ who: 'sunao', text: POOR_TALK.sunao }] : []),
+      { who: 'duwu', text: '刘兄弟，热汤还留着半锅，要出门前尽管盛。' },
+      { who: 'sunao', text: '肯喝那傻小子的汤，倒算还留着半口活人烟火气。' },
+      { who: 'sunao', text: '嘴上不肯喝外人的汤，倒记得杜五替你付的药钱。' },
+      ...Object.entries(NPC_TIER_LINES).flatMap(([who, tiers]) =>
+        tiers.flat().map(text => ({ who, text })),
+      ),
+    ];
+
+    const missingVoice = mustBeVoiced
+      .filter(item => !registered.has(`${item.who}|${item.text}`))
+      .map(item => `${item.who}|${item.text}`);
+    expect(missingVoice, '所有核心剧情、选项分支与三阶据点台词都必须已注册配音').toEqual([]);
+  });
+});

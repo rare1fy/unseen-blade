@@ -22,7 +22,87 @@ export const ENDING_A_NO_DUWU: Line[] = pick('ending_a_no_duwu', ENDING.a);
 export const ENDING_C_NO_DUWU: Line[] = pick('ending_c_no_duwu', ENDING.c);
 export const DUWU_ROAD_1: Line[] = pick('duwu_road_1', []);
 export const DUWU_ROAD_2: Line[] = pick('duwu_road_2', []);
-export const DUWU_BONDS: Line[][] = [1, 2, 3, 4].map(n => pick(`duwu_bond_${n}`, []));
+/** act-246: 杜五四段据点羁绊（带出征门槛 + 互动态度选项，从拘谨「刘兄弟」渐进过渡至「白哥」） */
+export const DUWU_BONDS: Line[][] = [
+  // 羁绊① · 补破袄（首次血战归窑后触发：杜五试探改口称「白哥」）
+  [
+    {
+      who: 'duwu',
+      text: '刘兄弟，昨夜见你袄子叫黄巾刀劈开了口子，俺趁你睡着拿粗麻线缝上了。针脚丑，可夜里挡风。',
+      mood: 'worry',
+      choices: [
+        {
+          id: 'bond1_warm',
+          tag: '默许',
+          label: '……针脚挺密',
+          sfx: 'warm',
+          postBeat: 0.32,
+          echo: '默许靠近，杜五试探改口',
+          echoSeal: '暖',
+          echoTone: 'warm',
+          reply: [
+            { who: 'jiangjin', text: '……针脚挺密。', mood: 'calm' },
+            { who: 'duwu', text: '嘿，那……往后俺叫你一声白哥，成不成？衣裳再破了扔灶边俺接着缝！', mood: 'grin' },
+          ],
+        },
+        {
+          id: 'bond1_cold',
+          tag: '戒备',
+          label: '下次别碰我衣裳',
+          sfx: 'cold',
+          postBeat: 0.30,
+          echo: '仍守防线，杜五小心应下',
+          echoSeal: '戒',
+          echoTone: 'cold',
+          reply: [
+            { who: 'jiangjin', text: '下次别趁我睡着动我东西。', mood: 'calm' },
+            { who: 'duwu', text: '是、是，俺错了！……可你一个人在外头拼命，俺叫你声白哥，总得替你缝口破袄不是？', mood: 'worry' },
+          ],
+        },
+      ],
+    },
+  ],
+  // 羁绊② · 攒钱扯布（两次出征或踏入洛阳后触发）
+  [
+    {
+      who: 'duwu',
+      text: '瓦罐里刚攒到四百二十钱了！等凑满六百，开春先扯一丈厚棉布，给咱俩各裁件新夹袄。',
+      mood: 'grin',
+      choices: [
+        {
+          id: 'bond2_refuse',
+          tag: '推辞',
+          label: '我不用，你自己留着',
+          sfx: 'cold',
+          postBeat: 0.28,
+          echo: '冷言推辞，心底记着',
+          echoSeal: '寒',
+          echoTone: 'cold',
+          reply: [
+            { who: 'jiangjin', text: '我不用。你自己留着。', mood: 'calm' },
+            { who: 'duwu', text: '那哪成！你整宿在雪堆里打滚，回头冻僵了手怎么握刀？俺顺手的事儿！', mood: 'grin' },
+          ],
+        },
+        {
+          id: 'bond2_care',
+          tag: '嘱咐',
+          label: '先给自己裁件厚的',
+          sfx: 'warm',
+          postBeat: 0.32,
+          echo: '难得松口，嘱他添衣',
+          echoSeal: '情',
+          echoTone: 'warm',
+          reply: [
+            { who: 'jiangjin', text: '你天天赶夜路，先给自己裁。', mood: 'calm' },
+            { who: 'duwu', text: '哈哈，白哥倒先惦记起俺来了！放心，一丈布够咱俩一人一件！', mood: 'grin' },
+          ],
+        },
+      ],
+    },
+  ],
+  pick('duwu_bond_3', []),
+  pick('duwu_bond_4', []),
+];
 export const DUWU_MISSING: Line[] = pick('duwu_missing', []);
 export const NORTH_CLUE_1: Line[] = pick('north_clue_1', []);
 export const NORTH_CLUE_2: Line[] = pick('north_clue_2', []);
@@ -68,7 +148,7 @@ const COLD = pick('cold_cards', [
 export const COLD_CARDS = COLD.slice(0, -2);
 export const PRO_COLD = COLD_CARDS[COLD_CARDS.length - 2] ?? COLD_CARDS[0];
 export const PRO_CAPTIONS = COLD.slice(-2);   // (11-19: no year; history only the backdrop)
-/** act-218 / act-225 / act-227 序章互动式对白（全量核对分支承接，保留 100% 原配音台词，三段式交互落印 + 3D 演出留白 + 汉印后果回响） */
+/** act-218 / act-225 / act-227 / act-246 序章互动式对白（全量核对因果顺畅、反应闭环、去提前熟络与信息穿帮） */
 export const PRO_AMBUSH: Line[] = [
   L('sentry', '摸他怀里！肯定藏着干粮！'),
   {
@@ -76,8 +156,34 @@ export const PRO_AMBUSH: Line[] = [
     timer: 6,
     defaultChoice: 0,
     choices: [
-      { id: 'amb_cold', tag: '冷锋', label: '拿稳你的刀', sfx: 'blade', postBeat: 0.34, echo: '冷言震慑，先夺气势', echoSeal: '锋', echoTone: 'blade', reply: [L('jiangjin', '刀都晃出声了，拿稳点。')] },
-      { id: 'amb_warn', tag: '克制', label: '滚，我只找姓崔的', sfx: 'cold', postBeat: 0.34, echo: '直言寻仇，志在崔玄', echoSeal: '寒', echoTone: 'cold', reply: [L('jiangjin', '不想死就滚开。我只找崔玄。')] },
+      {
+        id: 'amb_cold',
+        tag: '冷锋',
+        label: '拿稳你的刀',
+        sfx: 'blade',
+        postBeat: 0.34,
+        echo: '冷言震慑，先夺气势',
+        echoSeal: '锋',
+        echoTone: 'blade',
+        reply: [
+          L('jiangjin', '刀都晃出声了，拿稳点。'),
+          L('sentry2', '嘴硬！兄弟们上，宰了再搜！'),
+        ],
+      },
+      {
+        id: 'amb_warn',
+        tag: '克制',
+        label: '滚，我只找姓崔的',
+        sfx: 'cold',
+        postBeat: 0.34,
+        echo: '直言寻仇，志在崔玄',
+        echoSeal: '寒',
+        echoTone: 'cold',
+        reply: [
+          L('jiangjin', '不想死就滚开。我只找崔玄。'),
+          L('sentry2', '姓崔的？装什么鬼，剁了再说！'),
+        ],
+      },
       { id: 'amb_draw', tag: '沉默', label: '沉默拔刀', end: true, sfx: 'blade', echo: '不发一言，先声拔刃', echoSeal: '斩', echoTone: 'blade' },
     ],
   },
@@ -104,7 +210,7 @@ export const PRO_CUIXUAN: Line[] = [
         echoTone: 'blade',
         reply: [
           L('jiangjin', '收了文家的刀，便该还文家的命。'),
-          L('cuixuan', '好灵的耳朵。让我见识见识你的刀。'),
+          { who: 'cuixuan', text: '口气不小。让我见识见识你的刀。', mood: 'blade' },
         ],
       },
       {
@@ -118,7 +224,7 @@ export const PRO_CUIXUAN: Line[] = [
         echoTone: 'warm',
         reply: [
           L('jiangjin', '那夜在寒山坞下手的，还有谁？'),
-          L('cuixuan', '能活过这三招，我再慢慢告诉你。'),
+          { who: 'cuixuan', text: '能活过这三招，我再慢慢告诉你。', mood: 'blade' },
         ],
       },
       {
@@ -126,12 +232,12 @@ export const PRO_CUIXUAN: Line[] = [
         tag: '沉默',
         label: '按镡亮刀',
         sfx: 'blade',
-        postBeat: 0.56,
-        echo: '静按刀镡，以刃作答',
+        postBeat: 0.62,
+        echo: '听声按镡，以刃作答',
         echoSeal: '锋',
         echoTone: 'blade',
         reply: [
-          L('cuixuan', '好灵的耳朵。让我见识见识你的刀。'),
+          { who: 'cuixuan', text: '好灵的耳朵。让我见识见识你的刀。', mood: 'blade' },
         ],
       },
     ],
@@ -174,11 +280,11 @@ export const PRO_WAKE: Line[] = [
         echoSeal: '寒',
         echoTone: 'cold',
         reply: [
-          L('jiangjin', '……我不喝外人的东西。'),
-          L('sunao', '红炭烫烂的眼，熬成雪的头发……好重的仇。'),
-          L('duwu', '不喝拉倒……哎，小兄弟，你叫啥名？'),
-          L('jiangjin', '……刘白。'),
-          L('duwu', '得，往后叫你白哥！这是破瓦窑，你安心养着。'),
+          { who: 'jiangjin', text: '……我不喝外人的东西。', mood: 'calm' },
+          { who: 'sunao', text: '红炭烫烂的眼，熬成雪的头发……好重的仇。', mood: 'soft' },
+          { who: 'duwu', text: '不喝拉倒……哎，小兄弟，你叫啥名？', mood: 'worry' },
+          { who: 'jiangjin', text: '……刘白。', mood: 'calm' },
+          { who: 'duwu', text: '刘兄弟……这是城外破瓦窑，俺不图害你，你先将就养着。', mood: 'worry' },
         ],
       },
       {
@@ -187,13 +293,15 @@ export const PRO_WAKE: Line[] = [
         label: '抿一口热汤',
         sfx: 'warm',
         postBeat: 0.52,
-        echo: '杜五记在了心里',
+        echo: '记下汤债，暂留破窑',
         echoSeal: '情',
         echoTone: 'warm',
         reply: [
-          L('jiangjin', '……这碗汤，连同救命的账，我一并记着。'),
-          L('jiangjin', '……刘白。'),
-          L('duwu', '得，往后叫你白哥！这是破瓦窑，你安心养着。'),
+          { who: 'jiangjin', text: '……这碗汤，连同救命的账，我一并记着。', mood: 'calm' },
+          { who: 'sunao', text: '红炭烫烂的眼，熬成雪的头发……好重的仇。', mood: 'soft' },
+          { who: 'duwu', text: '兄弟肯喝就行！那个……不知恩公怎么称呼？', mood: 'grin' },
+          { who: 'jiangjin', text: '……刘白。', mood: 'calm' },
+          { who: 'duwu', text: '刘兄弟，外头风雪大，这是城外破瓦窑，你先将就养着。', mood: 'calm' },
         ],
       },
     ],
@@ -212,11 +320,11 @@ export const PRO_WAKE: Line[] = [
         label: '第一个拿刀的在哪？',
         sfx: 'ask',
         postBeat: 0.28,
-        echo: '记下残村头目石雷',
+        echo: '记下破庙渠帅石雷',
         echoSeal: '记',
         echoTone: 'warm',
         reply: [
-          L('duwu', '城外残村的黄巾头目石雷！俺昨儿还听见他吹那把寒山刀！'),
+          { who: 'sunao', text: '城外破庙那个黄巾渠帅石雷，腰里别着把跟你一样的缺环亮钢刀，逢人便炫耀。', mood: 'stern' },
           L('jiangjin', '……救命的账，我活着回来算。'),
         ],
       },
@@ -224,12 +332,194 @@ export const PRO_WAKE: Line[] = [
   },
 ];
 
+// ---------------------------------------------------------------- act-246 据点三大同伴入驻剧情（交代完整来龙去脉 + 戒备试探选项）
+/** 冯铁臂入驻 · 寒山叩砧（阶段 1：第 1 关推进 2 间带回百辟残铁后触发） */
+export const ARRIVAL_FENG: Line[] = [
+  { who: 'jiangjin', text: '……三轻两重。谁教你这么敲铁的。', mood: 'fierce' },
+  L('fengtiebi', '寒山坞，旧炉号。听见残村传出缺环乌沉刀的风声，一路找来的。'),
+  {
+    who: 'fengtiebi',
+    text: '七年前那夜，阎虎剁了我右腕。你爹没淬完的最后一坯……果然在你腰上。',
+    choices: [
+      {
+        id: 'arr_feng_blade',
+        tag: '验铁',
+        label: '亮出刀环缺口',
+        sfx: 'blade',
+        postBeat: 0.40,
+        echo: '师叔重逢，旧炉复燃',
+        echoSeal: '炉',
+        echoTone: 'warm',
+        reply: [
+          { who: 'jiangjin', text: '……你是冯师叔。', mood: 'calm' },
+          L('fengtiebi', '别叫师叔。师兄的刀崩了口子，我看着刺眼。残铁放砧上，窑火我给你烧着。'),
+        ],
+      },
+      {
+        id: 'arr_feng_guard',
+        tag: '戒备',
+        label: '凭什么信你？',
+        sfx: 'cold',
+        postBeat: 0.36,
+        echo: '验铁辨真，方许开炉',
+        echoSeal: '戒',
+        echoTone: 'cold',
+        reply: [
+          { who: 'jiangjin', text: '死人堆里爬出来的，不信活人嘴上功夫。', mood: 'fierce' },
+          L('fengtiebi', '好，有你爹的性子。听这火候——刀淬不顺手，你拿这只铁箍抵命。'),
+        ],
+      },
+    ],
+  },
+  L('fengtiebi', '这口乌漆匣子是我从火场废墟里抢出来的，归你了。炉子，我来点。'),
+];
+
+/** 韩越入驻 · 破庙寻刀（阶段 2：斩杀石雷夺回首柄名刀后触发） */
+export const ARRIVAL_HUANYUE: Line[] = [
+  L('huanyue', '破庙里那具雷公尸，是你一刀抹的喉？可惜，我晚到了一炷香。'),
+  { who: 'jiangjin', text: '找石雷的，还是找我的。', mood: 'fierce' },
+  {
+    who: 'huanyue',
+    text: '沛国韩越，前羽林郎。本去破庙试石雷手里那柄寒山百辟刀，倒叫你抢了先。',
+    choices: [
+      {
+        id: 'arr_hy_warn',
+        tag: '驱客',
+        label: '滚出古窑，或者出剑',
+        sfx: 'blade',
+        postBeat: 0.36,
+        echo: '宿敌立约，试锋坪开',
+        echoSeal: '锋',
+        echoTone: 'blade',
+        reply: [
+          { who: 'jiangjin', text: '这破窑不留闲人。滚，或者出剑。', mood: 'fierce' },
+          L('huanyue', '哈！就等你这股狠劲！伤还没养利索呢，韩某不趁人之危。'),
+        ],
+      },
+      {
+        id: 'arr_hy_ask',
+        tag: '质问',
+        label: '你是崔玄派来的？',
+        sfx: 'ask',
+        postBeat: 0.34,
+        echo: '明辨敌友，各凭锋芒',
+        echoSeal: '问',
+        echoTone: 'cold',
+        reply: [
+          { who: 'jiangjin', text: '司空府花了多少银子，买你来探路？', mood: 'fierce' },
+          L('huanyue', '哼，韩某的剑从不卖给官府狗贼。我只认天下快刀。'),
+        ],
+      },
+    ],
+  },
+  L('huanyue', '破庙那座旧刀架我顺手给你捎来了。西边平地我立了试锋碑——三十把刀凑齐前，不准死在杂碎手里！'),
+];
+
+/** 卢昭入驻 · 逃火入窑（阶段 3：深入洛阳 3 间或斩杀阎虎后触发） */
+export const ARRIVAL_LUZHAO: Line[] = [
+  { who: 'jiangjin', text: '止步。东桥暗渠外人寻不到，你是谁。', mood: 'fierce' },
+  L('luzhao', '洛阳卢氏，卢昭。你杀进火烧洛阳搅乱飞熊军营那夜，我借你的空档逃出了囚车。'),
+  {
+    who: 'luzhao',
+    text: '西凉骑兵满山搜捕，你这破窑背山临水正好藏身。放心，我不白住。',
+    choices: [
+      {
+        id: 'arr_lz_deal',
+        tag: '交易',
+        label: '说你的筹码',
+        sfx: 'cold',
+        postBeat: 0.34,
+        echo: '以谍换刃，冷盟初成',
+        echoSeal: '盟',
+        echoTone: 'cold',
+        reply: [
+          { who: 'jiangjin', text: '破窑不养闲人。你能拿什么换一条活路。', mood: 'calm' },
+          L('luzhao', '东边荒坡我替孙婆婆整出药圃；下邳封寒、乌林周默的动向与朝堂账册，我替你查。条件只有一个——顺手清掉名单上碍眼的狗。'),
+        ],
+      },
+      {
+        id: 'arr_lz_doubt',
+        tag: '质疑',
+        label: '世家贵女，也信瞎子的刀？',
+        sfx: 'ask',
+        postBeat: 0.34,
+        echo: '互为镜面，各取所需',
+        echoSeal: '镜',
+        echoTone: 'cold',
+        reply: [
+          { who: 'jiangjin', text: '世家门阀的人，嘴里从没半句实话。', mood: 'fierce' },
+          L('luzhao', '正因我看透了门阀，才只信你手里那把真敢杀人的刀。东坡药圃与前路密报归你，你我各取所需。'),
+        ],
+      },
+    ],
+  },
+  { who: 'jiangjin', text: '你查人，我杀。敢耍花样，先斩你。', mood: 'fierce' },
+];
+
+export const ARRIVAL_BY_ZONE = {
+  forge: ARRIVAL_FENG,
+  rack: ARRIVAL_HUANYUE,
+  garden: ARRIVAL_LUZHAO,
+} as const;
+
 // ---------------------------------------------------------------- act-40 (用户：「我感觉还有很多对话没配音」): the hideout's lines from the final
 // script too (docs/对白/剧本5.md) — the talk pools, the stele, the provisions, the needles — so they are the user's words and voiced;
-// hideoutLines.ts stays as the fallback for anything the script has no section for (冯铁臂's silent business, 卢昭, 桓越)
-import { NPC_LINES, STELE_LINES, MEAL_LINES, UP_LINES, POOR_LINES } from './hideoutLines';
+// hideoutLines.ts stays as the fallback for anything the script has no section for (冯铁臂, 卢昭, 韩越)
+import { NPC_LINES, NPC_TIER_LINES, MEAL_OFFER_T0, STELE_LINES, MEAL_LINES, UP_LINES, POOR_LINES } from './hideoutLines';
+import type { Profile } from './profile';
 const one = (id: string, fallback: string) => (S[id]?.[0]?.text ?? fallback);
 export const NPC_TALK: Record<string, string[]> = { ...NPC_LINES, duwu: pool('npc_duwu', NPC_LINES.duwu), sunao: pool('npc_sunao', NPC_LINES.sunao) };
+/** act-246: Query an NPC's slow-burn relationship tier (0 = guarded/wary, 1 = warming/respect, 2 = deep trust) */
+export function npcBondTier(id: 'duwu' | 'sunao' | 'fengtiebi' | 'luzhao' | 'huanyue', p: Profile): 0 | 1 | 2 {
+  const down = bossesDown(p.seen ?? {});
+  if (id === 'duwu') {
+    if (p.seen?.['duwu_bond_2'] || (p.bonds?.['duwu'] ?? 0) >= 3) return 2;
+    if (p.seen?.['duwu_bond_1'] || p.seen?.['duwu_road_1']) return 1;
+    return 0;
+  }
+  if (id === 'sunao') {
+    if (down >= 2 || p.seen?.['duwu_dead'] || p.seen?.['north_unlocked']) return 2;
+    if (down >= 1 || p.runs >= 2) return 1;
+    return 0;
+  }
+  if (id === 'fengtiebi') {
+    if (down >= 2 || Object.values(p.weaponLv ?? {}).some(v => (v ?? 0) >= 2)) return 2;
+    if (down >= 1 || Object.values(p.perks ?? {}).some(v => (v ?? 0) >= 1)) return 1;
+    return 0;
+  }
+  if (id === 'huanyue') {
+    if (down >= 3 || p.wins > 0) return 2;
+    if (down >= 2) return 1;
+    return 0;
+  }
+  // luzhao
+  if (down >= 3 || p.seen?.['north_unlocked']) return 2;
+  if (down >= 2) return 1;
+  return 0;
+}
+/** act-246: Pick a hideout NPC line strictly matching their current relationship tier AND prologue choice memory */
+export function pickNpcLine(id: string, p: Profile, rnd = Math.random): string {
+  const known = id as keyof typeof NPC_TIER_LINES;
+  if (!(known in NPC_TIER_LINES)) {
+    const pool0 = NPC_TALK[id] ?? [];
+    return pool0.length ? pool0[Math.floor(rnd() * pool0.length) % pool0.length] : '';
+  }
+  const tier = npcBondTier(known, p);
+  const list = [...NPC_TIER_LINES[known][tier]];
+  // Honor prologue soup choice memory (choice_wake_drink vs choice_wake_refuse) with zero contradiction!
+  if (known === 'duwu' && tier === 0) {
+    if (p.seen?.['choice_wake_drink']) list[0] = '刘兄弟，热汤还留着半锅，要出门前尽管盛。';
+  } else if (known === 'sunao' && tier === 0) {
+    if (p.seen?.['choice_wake_drink']) list.push('肯喝那傻小子的汤，倒算还留着半口活人烟火气。');
+    else if (p.seen?.['choice_wake_refuse']) list.push('嘴上不肯喝外人的汤，倒记得杜五替你付的药钱。');
+  }
+  return list[Math.floor(rnd() * list.length) % list.length] ?? '';
+}
+/** act-246: Pick Du Wu's ration offer line matching whether he has earned calling her 「白哥」 yet */
+export function pickMealOffer(p: Profile, rnd = Math.random): string {
+  const list = npcBondTier('duwu', p) === 0 ? MEAL_OFFER_T0 : MEAL_TALK.offer;
+  return list[Math.floor(rnd() * list.length) % list.length] ?? list[0];
+}
 export const STELE_TALK = {
   none: pool('stele_none', STELE_LINES.none), one: pool('stele_one', STELE_LINES.one),
   /** 11-19 剧情改版: what she says at the stone with n names cut (0 … 5; five cut = stele_five, act-114) */

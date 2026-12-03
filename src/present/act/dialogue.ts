@@ -111,22 +111,22 @@ export function resolvePortrait(who: string, text: string, mood?: string, heroHa
     if (mood === 'calm') want = heroHat ? 'jiangjin_hat' : 'jiangjin';
     else if (mood === 'hurt' || (!heroHat && /肋|血|痛|伤口|刀呢|我的刀|把刀给我|银针|躺|散架/.test(text))) want = 'jiangjin_hurt';
     else if (heroHat) {
-      if (mood === 'fierce' || /还文家的命|归位|陪她|闭嘴|命|斩|滚|拿稳|仇|销了|欠|债|放开|拔刀|来吧|碎尸万段|痛快|带回来|撑住/.test(text)) want = 'jiangjin_hat_fierce';
+      if (mood === 'fierce' || /还文家的命|归位|陪她|闭嘴|命|斩|滚|拿稳|仇|销了|欠|债|放开|拔刀|来吧|碎尸万段|痛快|带回来|撑住|谁教你|止步|不信活人/.test(text)) want = 'jiangjin_hat_fierce';
       else want = 'jiangjin_hat';
     } else want = 'jiangjin';
   } else if (mood === 'calm') {
     want = baseWho;
   } else if (baseWho === 'duwu') {
     if (mood === 'shock' || /娘哎|活、活的|诈尸|别乱动|不要命|吓|？！/.test(text)) want = 'duwu_shock';
-    else if (mood === 'grin' || /撵上|兔子快|搭两间|头一回|锅里温着肉汤|快烤火|手冻红了/.test(text)) want = 'duwu_grin';
-    else if (mood === 'worry' || /吐|血|麦饼|保重|小心|活着|白发|惨|缝|衣裳|肉饼|水囊|吃饱|半死|干粮|歇|火堆里|这毒脏|僵了|喝不着|没穿热乎/.test(text)) want = 'duwu_worry';
-    else if (/捡了便宜|值钱货|火堆边烤着|拖回来的|叫你白哥|安心养着|热汤|暖暖|手艺|尝尝|热乎|好酒|挑一样|带些|放心/.test(text)) want = 'duwu_grin';
+    else if (mood === 'grin' || /撵上|兔子快|搭两间|头一回|锅里温着肉汤|快烤火|手冻红了|成不成|惦记起俺|姜配红枣/.test(text)) want = 'duwu_grin';
+    else if (mood === 'worry' || /吐|血|麦饼|保重|小心|活着|白发|惨|缝|衣裳|肉饼|水囊|吃饱|半死|干粮|歇|火堆里|这毒脏|僵了|喝不着|没穿热乎|俺错了|不图害你|不敢多问/.test(text)) want = 'duwu_worry';
+    else if (/捡了便宜|值钱货|火堆边烤着|拖回来的|叫你白哥|安心养着|热汤|暖暖|手艺|尝尝|热乎|好酒|挑一样|带些|放心|肯喝就行/.test(text)) want = 'duwu_grin';
   } else if (baseWho === 'sunao') {
-    if (mood === 'stern' || /别乱挺|断肋|扎破肺|跨不进去|张嘴|闭嘴|瞪|忍着|咽下去|扎透|钉棺材|木棍|推回去|裹胸布|死丫头|唬老身|忍着点|不够|捻针|下针/.test(text)) want = 'sunao_stern';
-    else if (mood === 'soft' || /好重的仇|可怜|烤烤手|热水|活着回来|苦|叹|留了|去吧|熬|药罐|阿皎|闺女|暖|傻小子|挖出来|白养|温着汤|摆了一只碗|摘了布|破布摘了|汤还烫着/.test(text)) want = 'sunao_soft';
+    if (mood === 'stern' || /别乱挺|断肋|扎破肺|跨不进去|张嘴|闭嘴|瞪|忍着|咽下去|扎透|钉棺材|木棍|推回去|裹胸布|死丫头|唬老身|忍着点|不够|捻针|下针|药钱都记|别死在外头|破庙那个/.test(text)) want = 'sunao_stern';
+    else if (mood === 'soft' || /好重的仇|可怜|烤烤手|热水|活着回来|苦|叹|留了|去吧|熬|药罐|阿皎|闺女|暖|傻小子|挖出来|白养|温着汤|摆了一只碗|摘了布|破布摘了|汤还烫着|活人烟火气/.test(text)) want = 'sunao_soft';
   } else if (baseWho === 'cuixuan') {
     if (mood === 'defeat' || /亲爹|动手吧|够了|了结|认出|像你娘|抵上喉咙|反倒抖|真不杀我|破了前门/.test(text)) want = 'cuixuan_defeat';
-    else if (mood === 'blade' || /刀在我这|四个人|那四个|太早了|见识见识你的刀|能活过这三招|听好了|配|拔刀|出刀吧|杀|第几柄|灯灭|乱葬沟|棋局/.test(text)) want = 'cuixuan_blade';
+    else if (mood === 'blade' || /刀在我这|四个人|那四个|太早了|见识见识你的刀|能活过这三招|口气不小|听好了|配|拔刀|出刀吧|杀|第几柄|灯灭|乱葬沟|棋局/.test(text)) want = 'cuixuan_blade';
   } else if (baseWho === 'chulei') {
     if (mood === 'panic' || /饶|别杀|不是我|求|饶命|放过|我说|供|崔|洛阳|阎虎/.test(text)) want = 'chulei_panic';
   } else if (baseWho === 'yanhu') {

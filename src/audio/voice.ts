@@ -31,15 +31,73 @@ const EXTRA_VOICES: Array<[string, string, string]> = [
   ['fengtiebi', 'death_3', '命硬，这就够了。'],
   // Hideout: North gate lock
   ['jiangjin', 'north_locked', '官军铁链封死了北道。先去南边讨债。'],
-  // Prologue interactive choice branch replies (act-218)
+  // Prologue interactive choice branch replies (act-218 / act-246)
   ['jiangjin', 'pro_amb_warn', '不想死就滚开。我只找崔玄。'],
+  ['sentry2', 'pro_amb_cold_r', '嘴硬！兄弟们上，宰了再搜！'],
+  ['sentry2', 'pro_amb_warn_r', '姓崔的？装什么鬼，剁了再说！'],
   ['jiangjin', 'pro_cx_ask', '那夜在寒山坞下手的，还有谁？'],
   ['cuixuan', 'pro_cx_reply', '能活过这三招，我再慢慢告诉你。'],
+  ['cuixuan', 'pro_cx_blood_r', '口气不小。让我见识见识你的刀。'],
   ['jiangjin', 'pro_wake_drink', '……这碗汤，连同救命的账，我一并记着。'],
-  ['duwu', 'pro_wake_who', '城外残村的黄巾头目石雷！俺昨儿还听见他吹那把寒山刀！'],
+  ['duwu', 'pro_wake_refuse_name', '刘兄弟……这是城外破瓦窑，俺不图害你，你先将就养着。'],
+  ['duwu', 'pro_wake_drink_ask', '兄弟肯喝就行！那个……不知恩公怎么称呼？'],
+  ['duwu', 'pro_wake_drink_name', '刘兄弟，外头风雪大，这是城外破瓦窑，你先将就养着。'],
+  ['sunao', 'pro_wake_who_sunao', '城外破庙那个黄巾渠帅石雷，腰里别着把跟你一样的缺环亮钢刀，逢人便炫耀。'],
+  // Slow-burn hideout tiers & Du Wu bond choices (act-246)
+  ['duwu', 'meal_offer_t0_0', '刘兄弟，窑里刚拢上火，挑样干粮垫垫肚子再出门吧。'],
+  ['duwu', 'meal_offer_t0_1', '外头乱得很，挑一样揣怀里，俺不敢多问，保命要紧。'],
+  ['duwu', 't0_drink', '刘兄弟，热汤还留着半锅，要出门前尽管盛。'],
+  ['duwu', 't0_refuse', '刘兄弟放心，俺离远点烤火，绝不乱碰你的刀。'],
+  ['duwu', 'bond1_mend', '刘兄弟，昨夜见你袄子叫黄巾刀劈开了口子，俺趁你睡着拿粗麻线缝上了。针脚丑，可夜里挡风。'],
+  ['duwu', 'bond1_warm_r', '嘿，那……往后俺叫你一声白哥，成不成？衣裳再破了扔灶边俺接着缝！'],
+  ['jiangjin', 'bond1_cold', '下次别趁我睡着动我东西。'],
+  ['duwu', 'bond1_cold_r', '是、是，俺错了！……可你一个人在外头拼命，俺叫你声白哥，总得替你缝口破袄不是？'],
+  ['jiangjin', 'bond2_care', '你天天赶夜路，先给自己裁。'],
+  ['duwu', 'bond2_care_r', '哈哈，白哥倒先惦记起俺来了！放心，一丈布够咱俩一人一件！'],
+  ['sunao', 't0_debt', '药钱都记在窑壁上了。活着带沸血药引回来抵账，别死在外头。'],
+  ['sunao', 't0_drank', '肯喝那傻小子的汤，倒算还留着半口活人烟火气。'],
+  // Feng Tiebi arrival + forge/tier lines (act-246)
+  ['jiangjin', 'arr_feng_0', '……三轻两重。谁教你这么敲铁的。'],
+  ['fengtiebi', 'arr_feng_1', '寒山坞，旧炉号。听见残村传出缺环乌沉刀的风声，一路找来的。'],
+  ['fengtiebi', 'arr_feng_2', '七年前那夜，阎虎剁了我右腕。你爹没淬完的最后一坯……果然在你腰上。'],
+  ['jiangjin', 'arr_feng_blade', '……你是冯师叔。'],
+  ['fengtiebi', 'arr_feng_blade_r', '别叫师叔。师兄的刀崩了口子，我看着刺眼。残铁放砧上，窑火我给你烧着。'],
+  ['jiangjin', 'arr_feng_guard', '死人堆里爬出来的，不信活人嘴上功夫。'],
+  ['fengtiebi', 'arr_feng_guard_r', '好，有你爹的性子。听这火候——刀淬不顺手，你拿这只铁箍抵命。'],
+  ['fengtiebi', 'arr_feng_3', '这口乌漆匣子是我从火场废墟里抢出来的，归你了。炉子，我来点。'],
+  ['fengtiebi', 'up_0', '按稳刀脊，看火。'],
+  ['fengtiebi', 'up_1', '残铁入炉，别眨眼。'],
+  ['fengtiebi', 'poor_0', '铁不够，下趟多带点。'],
+  ['fengtiebi', 't2_0', '夺回来的文家刀，我都擦过油了。师兄泉下能瞑目。'],
+  ['fengtiebi', 't2_1', '这把乌沉越淬越像当年寒山坞的火色。别折在半路。'],
+  // Han Yue arrival + tier lines (act-246)
+  ['huanyue', 'arr_hy_0', '破庙里那具雷公尸，是你一刀抹的喉？可惜，我晚到了一炷香。'],
+  ['jiangjin', 'arr_hy_1', '找石雷的，还是找我的。'],
+  ['huanyue', 'arr_hy_2', '沛国韩越，前羽林郎。本去破庙试石雷手里那柄寒山百辟刀，倒叫你抢了先。'],
+  ['jiangjin', 'arr_hy_warn', '这破窑不留闲人。滚，或者出剑。'],
+  ['huanyue', 'arr_hy_warn_r', '哈！就等你这股狠劲！伤还没养利索呢，韩某不趁人之危。'],
+  ['jiangjin', 'arr_hy_ask', '司空府花了多少银子，买你来探路？'],
+  ['huanyue', 'arr_hy_ask_r', '哼，韩某的剑从不卖给官府狗贼。我只认天下快刀。'],
+  ['huanyue', 'arr_hy_3', '破庙那座旧刀架我顺手给你捎来了。西边平地我立了试锋碑——三十把刀凑齐前，不准死在杂碎手里！'],
+  ['huanyue', 't0_0', '破庙那一刀我可记着，你不准死在杂碎手里。'],
+  ['huanyue', 't0_1', '等你身上的伤养利索了，再来接我三剑。'],
+  ['huanyue', 't2_0', '步子虚成这样？接着，多出来的金创药。'],
+  // Lu Zhao arrival + tier lines (act-246)
+  ['jiangjin', 'arr_lz_0', '止步。东桥暗渠外人寻不到，你是谁。'],
+  ['luzhao', 'arr_lz_1', '洛阳卢氏，卢昭。你杀进火烧洛阳搅乱飞熊军营那夜，我借你的空档逃出了囚车。'],
+  ['luzhao', 'arr_lz_2', '西凉骑兵满山搜捕，你这破窑背山临水正好藏身。放心，我不白住。'],
+  ['jiangjin', 'arr_lz_deal', '破窑不养闲人。你能拿什么换一条活路。'],
+  ['luzhao', 'arr_lz_deal_r', '东边荒坡我替孙婆婆整出药圃；下邳封寒、乌林周默的动向与朝堂账册，我替你查。条件只有一个——顺手清掉名单上碍眼的狗。'],
+  ['jiangjin', 'arr_lz_doubt', '世家门阀的人，嘴里从没半句实话。'],
+  ['luzhao', 'arr_lz_doubt_r', '正因我看透了门阀，才只信你手里那把真敢杀人的刀。东坡药圃与前路密报归你，你我各取所需。'],
+  ['jiangjin', 'arr_lz_3', '你查人，我杀。敢耍花样，先斩你。'],
+  ['luzhao', 't0_0', '我要借你的刀铺路，你自然不能死得太早。'],
+  ['luzhao', 't0_1', '东边药畦我已按水势整好，各取所需罢了。'],
+  ['luzhao', 't2_0', '名册上又添了新动静。门阀的账，迟早都要算清。'],
 ];
 for (const [who, lid, text] of EXTRA_VOICES) {
-  const url = FILES[`../assets/voice/${who}/${lid}.mp3`];
+  const dir = who === 'sentry2' ? 'sentry' : who;
+  const url = FILES[`../assets/voice/${dir}/${lid}.mp3`];
   if (url) BY_TEXT.set(who + '|' + text, url);
 }
 let lastEventVoiceAt = 0;
