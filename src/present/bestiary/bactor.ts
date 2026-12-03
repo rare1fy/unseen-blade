@@ -111,20 +111,20 @@ export class BActor extends Actor {
       this.off.y = (d.hover ?? 0.4) + Math.sin(t * 2.4) * 0.15; rot(b.hat, Math.sin(t * 3) * 0.08, 0, Math.sin(t * 2.2) * 0.1);
       rot(b.armL, 0, 0, 0.3 + Math.sin(t * 9) * 0.4); rot(b.armR, 0, 0, -0.3 - Math.sin(t * 9) * 0.4); rot(b.tail, 0, t * 2, 0);
     } else {
-      // biped, robe, ghost
+      // biped, robe, ghost: grounded realistic human stance (zero bobblehead sway, zero floating hips, zero loose-hat wobble!)
       const float = kind === 'ghost' || kind === 'robe';
-      if (float) { this.off.y = (d.hover ?? 0.3) + Math.sin(t * 1.4) * (kind === 'ghost' ? 0.14 : 0.08); rot(b.hips, Math.sin(t * 1.4 + 1) * 0.06, 0, Math.sin(t * 1.1) * 0.08); }
-      else mov(b.hips, 0, br * 0.015 * this.slow, 0);
-      rot(b.spine, 0.04 + this.hunch + br * 0.02, Math.sin(t * 0.6) * 0.05, 0); rot(b.chest, br * 0.025 + this.hunch * 0.6, 0, 0);
-      rot(b.neck, -0.04 - this.hunch * 1.2, Math.sin(t * 0.5) * 0.12, 0); rot(b.head, Math.sin(t * 1.1) * 0.03, 0, Math.sin(t * 0.9) * 0.04);
-      rot(b.jaw, 0.03 + Math.max(0, Math.sin(t * 0.8) - 0.9) * 2, 0, 0); rot(b.cape, 0.08 + Math.sin(t * 1.6) * 0.06, 0, Math.sin(t * 1.2) * 0.04); rot(b.hat, Math.sin(t * 1.3) * 0.02, 0, 0);
-      rot(b.tail, 0.2, Math.sin(t * 2) * 0.3, 0);
-      for (let i = 0; i < 3; i++) for (const s of ['L', 'R']) rot(b[`sp${s}${i}`], Math.sin(t * 2 + i) * 0.12, 0, (s === 'L' ? 1 : -1) * Math.sin(t * 2.4 + i * 2) * 0.1);
-      rot(b.armL, 0.05 + br * 0.04, 0, 0.12); rot(b.foreL, -0.3, 0, 0);
+      if (float) { this.off.y = (d.hover ?? 0.3) + Math.sin(t * 1.4) * (kind === 'ghost' ? 0.14 : 0.08); rot(b.hips, Math.sin(t * 1.4 + 1) * 0.04, 0, Math.sin(t * 1.1) * 0.04); }
+      const calmBr = Math.sin(t * 1.75);
+      rot(b.spine, 0.04 + this.hunch + calmBr * 0.008, 0, 0); rot(b.chest, calmBr * 0.016 + this.hunch * 0.5, 0, 0);
+      rot(b.neck, -0.04 - this.hunch * 1.1 - calmBr * 0.008, 0, 0);
+      rot(b.cape, 0.06 + Math.sin(t * 1.4) * 0.03, 0, Math.sin(t * 1.1) * 0.02);
+      rot(b.tail, 0.2, Math.sin(t * 2) * 0.25, 0);
+      for (let i = 0; i < 3; i++) for (const s of ['L', 'R']) rot(b[`sp${s}${i}`], Math.sin(t * 2 + i) * 0.08, 0, (s === 'L' ? 1 : -1) * Math.sin(t * 2.4 + i * 2) * 0.06);
+      rot(b.armL, 0.05 + calmBr * 0.014, 0, 0.10); rot(b.foreL, -0.28, 0, 0);
       if (d.bowL) { rot(b.armL, -0.25, 0, 0.05); rot(b.foreL, -0.2, 0, 0); rot(b.offhand, -1.1, 0, 0); }
       if (d.attack === 'dual') { rot(b.armL, -0.35, 0, 0); rot(b.foreL, -1.0, 0, 0); rot(b.offhand, -0.5, 0, 0); }
-      if (this.armed) { rot(b.armR, -0.4, 0, -0.1); rot(b.foreR, -1.4, 0, 0); rot(b.weapon, d.attack === 'dual' ? -0.5 : -0.5, 0, 0); }
-      else { rot(b.armR, 0.05 + br * 0.04, 0, -0.12); rot(b.foreR, -0.3, 0, 0); }
+      if (this.armed) { rot(b.armR, -0.4, 0, -0.1); rot(b.foreR, -1.4, 0, 0); rot(b.weapon, -0.5, 0, 0); }
+      else { rot(b.armR, 0.05 + calmBr * 0.014, 0, -0.10); rot(b.foreR, -0.28, 0, 0); }
     }
     if (!a) return;
     // ---- actions
@@ -135,10 +135,16 @@ export class BActor extends Actor {
       return;
     }
     if (n === 'roar') {
-      const s = curve(k, [[0, 0], [0.3, 1], [0.8, 1], [1, 0]]), sh = Math.sin(k * 60) * 0.03 * s;
-      if (kind === 'quad') { rot(b.neck, -0.9 * s, 0, 0); rot(b.head, -0.3 * s, 0, 0); rot(b.jaw, 0.6 * s, 0, 0); return; }
+      const s = curve(k, [[0, 0], [0.24, 1], [0.78, 1], [1, 0]]);
+      if (kind === 'quad') { rot(b.neck, -0.85 * s, 0, 0); rot(b.head, -0.28 * s, 0, 0); rot(b.jaw, 0.55 * s, 0, 0); return; }
       if (kind === 'spider') { rot(b.body, -0.35 * s, 0, 0); rot(b.legL0, 0, 0, 0.8 * s); rot(b.legR0, 0, 0, -0.8 * s); rot(b.jaw, 0.4 * s, 0, 0); return; }
-      rot(b.spine, -0.35 * s, sh, 0); rot(b.neck, -0.45 * s, 0, 0); rot(b.jaw, 0.8 * s, 0, 0); rot(b.armL, -1.6 * s, 0, 1.0 * s); rot(b.armR, -1.4 * s, 0, -1.0 * s); this.off.y += 0.2 * s;
+      // Grounded, heavy war-cry: feet solidly planted (zero levitation!), knees braced, chest expanded upright
+      mov(b.hips, 0, -0.045 * s, 0);
+      rot(b.legL, -0.16 * s, 0, 0.05 * s); rot(b.shinL, 0.32 * s, 0, 0); rot(b.footL, -0.16 * s, 0, 0);
+      rot(b.legR, -0.16 * s, 0, -0.05 * s); rot(b.shinR, 0.32 * s, 0, 0); rot(b.footR, -0.16 * s, 0, 0);
+      rot(b.spine, -0.18 * s, 0, 0); rot(b.chest, -0.08 * s, 0, 0); rot(b.neck, -0.22 * s, 0, 0); rot(b.jaw, 0.45 * s, 0, 0);
+      rot(b.armL, -0.85 * s, 0, 0.58 * s); rot(b.foreL, -0.45 * s, 0, 0);
+      rot(b.armR, -0.92 * s, 0, -0.52 * s); rot(b.foreR, -0.35 * s, 0, 0);
       return;
     }
     if (n !== 'attack' && n !== 'cast') return;   // other names belong to subclasses

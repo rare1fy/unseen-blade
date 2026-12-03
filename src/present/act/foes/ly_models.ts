@@ -1,7 +1,7 @@
 // 洛阳余烬 · 西凉兵。3.5 厘米格。暗朱衣、横札、皮靴是军籍，大块兵器轮廓才是俯视下的兵种标记。
 import type { V } from '../../bestiary/kit';
 import type { ModelDef } from '../../bestiary/models';
-import { B, MX, SIDES, SKIN, SKIN_D, HAIR, GOLD, GOLD_D, cbox, cbox2, def, face, fine, hair, plate, skel } from './fine_kit';
+import { B, MX, SIDES, SKIN, SKIN_D, HAIR, GOLD, GOLD_D, cbox, cbox2, def, face, fine, hair, plate, skel, sculptHead, armBracer } from './fine_kit';
 
 const IRON = 0x555e63, BLACK = 0x343c41, EDGE = 0xdce4ee, STEEL_M = 0x9aa6b4;
 const RED = 0x8a302b, RED_D = 0x55231e, RED_L = 0xb64e3c;
@@ -36,7 +36,7 @@ function soldier(body: Body, elite = false, sleeves = RED) {
 
   cbox2(v, waistPart, -width, hip, -depth, width - 1, waist - 1, depth - 1, inside, 2);
   cbox2(v, waistPart, -width, hip + 1, -depth - 1, width - 1, hip + 2, depth, LEATHER, 2);
-  B(v, waistPart, -2, hip + 1, depth + 1, 1, hip + 2, depth + 1, elite || boss ? GOLD : BRONZE_L);
+  B(v, waistPart, -2, hip + 1, depth + 1, 1, hip + 2, depth + 1, elite || boss ? GOLD : BRONZE_L).box(-1, hip + 1, depth + 1, 0, hip + 1, depth + 1, BLACK);
   // Sculpted V-taper waist & deep 3D solid torso (full front-to-back imperial thickness!)
   cbox2(v, 'spine', -width + 1, waist, -depth, width - 2, chest - 1, depth - 1, boss ? RED_D : sleeves, 2);
   cbox2(v, 'chest', -width - 1, chest, -depth, width, neck - 2, depth - 1, boss ? RED : sleeves, 2);
@@ -47,10 +47,9 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     B(v, 'chest', -2, neck - 1, depth - 1, 1, neck - 1, depth - 1, SKIN);
   }
   B(v, 'neck', -3, neck, -3, 2, skull - 1, 2, SKIN); B(v, 'neck', -3, neck, -3, 2, neck, 2, SKIN_D);
-  // Full-depth 3D sculpted head (matching Region 1/4/5 solid depth — never flat from the side!)
-  const hw = boss ? 8 : rag ? 6 : 7, hd = boss ? 8 : rag ? 6 : 7;
-  cbox2(v, 'head', -hw, skull + 2, -hd, hw - 1, crown - 1, hd - 1, SKIN, 2);
-  cbox2(v, 'head', -hw + 1, skull, -hd + 1, hw - 2, skull + 1, hd - 1, SKIN, 2);
+  // Liu-Bai-spec sculpted head (14-wide burly on boss, 12-wide heroic on troops, 10-wide on looters — eliminates 16-wide pancake!)
+  const hw = boss ? 7 : rag ? 5 : 6, hd = boss ? 7 : rag ? 5 : 6;
+  sculptHead(v, { y0: skull, y1: crown - 1, w: hw, F: hd - 1, zBack: -hd, skin: SKIN, skinD: SKIN_D, style: boss ? 'burly' : rag ? 'youth' : 'heroic', ears: boss || rag, earY: skull + 4 });
   hair(v, { y: skull + 1, back: -hd + 3, side: hw - 1, front: 2 });
   face(v, { F: hd - 1, eyes: [2, 3], eyeY: skull + 5, brows: [1, Math.min(4, hw - 2)], browY: skull + 7,
     nose: [-1, 0], noseY: [skull + 3, skull + 5], mouth: [-2, 1, skull + 2] });
@@ -60,12 +59,12 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   }
   if (boss) {
     // 对齐 yanhu.png：浓黑络腮大胡子 + 左眉与左颊两道醒目赤红刀疤
-    B(v, 'jaw', -6, skull, hd - 1, 5, skull + 2, hd, HAIR).box(-4, skull - 3, hd, 3, skull - 1, hd, HAIR).box(-2, skull - 4, hd, 1, skull - 4, hd, 0x120c0a);
-    B(v, 'head', -hw, skull + 2, hd - 2, -hw, skull + 5, hd - 1, HAIR);
-    B(v, 'head', hw - 1, skull + 2, hd - 2, hw - 1, skull + 5, hd - 1, HAIR);
+    B(v, 'jaw', -5, skull, hd - 1, 4, skull + 2, hd, HAIR).box(-4, skull - 3, hd, 3, skull - 1, hd, HAIR).box(-2, skull - 4, hd, 1, skull - 4, hd, 0x120c0a);
+    B(v, 'head', -hw + 1, skull + 2, hd - 2, -hw + 1, skull + 5, hd - 1, HAIR);
+    B(v, 'head', hw - 2, skull + 2, hd - 2, hw - 2, skull + 5, hd - 1, HAIR);
     // 左眉斜疤 + 左颊十字疤（yanhu.png 标志特征）
     B(v, 'head', 2, skull + 8, hd - 1, 3, skull + 9, hd - 1, RED_L);
-    B(v, 'head', 3, skull + 3, hd - 1, 5, skull + 4, hd - 1, RED_L).box(4, skull + 2, hd - 1, 4, skull + 5, hd - 1, RED_L);
+    B(v, 'head', 3, skull + 3, hd - 1, 4, skull + 4, hd - 1, RED_L).box(4, skull + 2, hd - 1, 4, skull + 5, hd - 1, RED_L);
   }
 
   for (const [L, s] of SIDES) {
@@ -75,7 +74,7 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     B(v, 'arm' + L, arm0, elbow, armZ - ad, arm1, shoulder - 1, armZ + ad - 1, boss || (rag && s > 0) ? SKIN : sleeves);
     B(v, 'arm' + L, ox, shoulder - 1, armZ - ad, ox, shoulder - 1, armZ + ad - 1, null); // sloped shoulder cap!
     B(v, 'fore' + L, fore0, hand + 1, armZ - 3, fore1, elbow - 1, armZ + 2, SKIN_D);
-    if (!rag) B(v, 'fore' + L, fore0, hand + 2, armZ - 3, fore1, elbow - 2, armZ + 2, LEATHER);
+    if (!rag) armBracer(v, 'fore' + L, fore0, fore1, hand + 2, elbow - 2, armZ - 3, armZ + 2, LEATHER, boss ? RED_D : BLACK, elite || boss ? GOLD : IRON);
     // Proportionate beefy fists (6×6×6 warlord fist on boss, 5×5×5 armored soldier fist on troops, 4×5×4 on looters)
     const [fist0, fist1] = boss
       ? (s > 0 ? [sx - 3, sx + 2] : [-sx - 3, -sx + 2])

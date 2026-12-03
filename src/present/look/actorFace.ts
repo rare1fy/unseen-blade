@@ -342,7 +342,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     topShadowCol: 'rgba(54, 72, 68, 0.20)',
   },
   hj_boss: {
-    x0: -6, x1: 6, y0: 49, y1: 60, zFace: 8,
+    x0: -5, x1: 5, y0: 49, y1: 60, zFace: 7,
     skin: 0xe07e58, skinShade: 0xb45436,
     clearNose: [-1, 0, 51, 53],
     clearSkinY: [49, 59],
@@ -355,11 +355,11 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     topShadowCol: 'rgba(136, 86, 28, 0.34)',
     extraDetail: (px) => {
       // 对齐 chulei.png 左颊黑色旋纹刺青
-      px(17, 13, '#1e1210', 3, 1); px(19, 14, '#1e1210', 1, 3); px(17, 16, '#1e1210', 2, 1); px(17, 15, '#1e1210', 1, 1);
+      px(14, 13, '#1e1210', 3, 1); px(16, 14, '#1e1210', 1, 3); px(14, 16, '#1e1210', 2, 1); px(14, 15, '#1e1210', 1, 1);
     },
   },
   ly_boss: {
-    x0: -6, x1: 6, y0: 47, y1: 57, zFace: 8,
+    x0: -5, x1: 5, y0: 47, y1: 57, zFace: 7,
     skin: 0xdda276, skinShade: 0xb77a52,
     clearNose: [-1, 0, 49, 51],
     clearFrontZ: [-4, 3, 49, 49],
@@ -373,8 +373,8 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     topShadowCol: 'rgba(56, 48, 52, 0.36)',
     extraDetail: (px) => {
       // 对齐 yanhu.png：左眉斜疤 + 左颊十字交叉刀疤
-      px(15, 2, 'rgba(168, 36, 36, 0.92)', 1, 4); px(14, 4, 'rgba(168, 36, 36, 0.92)', 1, 2);
-      px(15, 11, 'rgba(168, 36, 36, 0.90)', 4, 1); px(16, 10, 'rgba(168, 36, 36, 0.90)', 1, 4);
+      px(13, 2, 'rgba(168, 36, 36, 0.92)', 1, 4); px(12, 4, 'rgba(168, 36, 36, 0.92)', 1, 2);
+      px(13, 11, 'rgba(168, 36, 36, 0.90)', 4, 1); px(14, 10, 'rgba(168, 36, 36, 0.90)', 1, 4);
     },
   },
   xp_boss: {
@@ -397,7 +397,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     },
   },
   wl_boss: {
-    x0: -6, x1: 6, y0: 41, y1: 49, zFace: 8,
+    x0: -4, x1: 4, y0: 41, y1: 49, zFace: 6,
     skin: 0xdc9e72, skinShade: 0xb47a52,
     clearNose: [-1, 0, 43, 44],
     clearSkinY: [41, 48],
@@ -409,13 +409,13 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     browCol: '#201a1e', irisCol: '#1c1818', lipCol: '#7c4840',
     topShadowCol: 'rgba(54, 42, 48, 0.30)',
     extraDetail: (px) => {
-      px(11, 4, 'rgba(130, 88, 66, 0.45)', 2, 2);
-      px(4, 9, 'rgba(130, 88, 66, 0.34)', 3, 1);
-      px(17, 9, 'rgba(130, 88, 66, 0.34)', 3, 1);
+      px(7, 4, 'rgba(130, 88, 66, 0.45)', 2, 2);
+      px(2, 9, 'rgba(130, 88, 66, 0.34)', 3, 1);
+      px(11, 9, 'rgba(130, 88, 66, 0.34)', 3, 1);
     },
   },
   cx_boss: {
-    x0: -5, x1: 5, y0: 42, y1: 51, zFace: 7,
+    x0: -4, x1: 4, y0: 42, y1: 51, zFace: 6,
     skin: 0xe6be96, skinShade: 0xbd906c,
     clearNose: [-1, 0, 44, 45],
     clearSkinY: [42, 50],
@@ -666,13 +666,13 @@ function refineBeardAndEyepatch(vc: VoxChar, cid: string, spec: CharFaceSpec): v
     for (let x = -3; x <= 2; x++) for (let z = 2; z <= 4; z++) vc.set(x, 42, z, 0x221c1c);
     return;
   }
-  if (cid === 'hj_boss') { vc.part('jaw'); for (let x = -5; x <= 4; x++) { vc.set(x, 50, 8, null); vc.set(x, 49, 8, null); } return; }
-  if (cid === 'ly_boss') { vc.part('jaw'); for (let x = -5; x <= 4; x++) vc.set(x, 48, 8, null); return; }
-  if (cid === 'wl_boss') { vc.part('jaw'); for (let x = -5; x <= 4; x++) vc.set(x, 42, 8, null); return; }
+  if (cid === 'hj_boss') { vc.part('jaw'); for (let x = -4; x <= 3; x++) { vc.set(x, 50, 7, null); vc.set(x, 49, 7, null); } return; }
+  if (cid === 'ly_boss') { vc.part('jaw'); for (let x = -4; x <= 3; x++) vc.set(x, 48, 7, null); return; }
+  if (cid === 'wl_boss') { vc.part('jaw'); for (let x = -3; x <= 2; x++) vc.set(x, 42, 5, null); return; }
   if (cid === 'cx_boss') {
     vc.part('jaw');
-    for (let x = -4; x <= 3; x++) { vc.set(x, 42, 6, null); vc.set(x, 42, 7, null); }
-    vc.set(-1, 41, 7, null).set(0, 41, 7, null);
+    for (let x = -3; x <= 2; x++) { vc.set(x, 42, 5, null); vc.set(x, 42, 6, null); }
+    vc.set(-1, 41, 6, null).set(0, 41, 6, null);
     return;
   }
   if (spec.beard2x && spec.beard2x !== 'none') {

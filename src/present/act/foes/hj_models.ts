@@ -9,6 +9,7 @@
 import { VoxChar, type Col } from '../../look/voxkit';
 import { CELL, type V } from '../../bestiary/kit';
 import { ROSTER, type ModelDef } from '../../bestiary/models';
+import { sculptHead, armBracer } from './fine_kit';
 
 const Y = 0xe4b230, Y_L = 0xf7d86c, Y_D = 0x9c6c16, GLOW = 0xffd84a, GLOW_D = 0xf0b030, GOLD = 0xe4b440, GOLD_D = 0xa67a1e;
 const SKIN = 0xd2966e, SKIN_D = 0x9e6848, HAIR = 0x221814, EYE = 0x140e0a, MOUTH = 0x4e2a1c, LINEN = 0xb8ae96, LINEN_D = 0x7a6e5a;
@@ -150,7 +151,7 @@ function soldier(elite: boolean, bow: boolean): V {
   cbox(v, 'hips', -8, 20, -6, 7, 21, 5, JK); cbox2(v, 'hips', -9, 22, -7, 8, 23, 6, SASH, 2);
   cbox2(v, 'hips', -9, 23, -7, 8, 23, 6, SASH_L, 2);
   if (!bow) {
-    B(v, 'hips', -2, 22, 7, 1, 23, 7, BRZ).box(-1, 23, 7, 0, 23, 7, BRZ_L);
+    B(v, 'hips', -2, 22, 7, 1, 23, 7, BRZ).box(-1, 23, 7, 0, 23, 7, BRZ_L).box(-1, 22, 7, 0, 22, 7, LEA_D);
     B(v, 'hips', -10, 16, -2, -9, 20, 2, LEA).box(-10, 20, -2, -9, 20, 2, LEA_L).box(-10, 16, -2, -9, 16, 2, LEA_D);
   }
   B(v, 'hips', 3, 21, 7, 5, 23, 7, SASH).box(3, 21, 6, 5, 21, 6, SASH_D).box(4, 16, 6, 5, 20, 6, SASH).box(4, 17, 6, 4, 20, 6, SASH_L).box(4, 16, 6, 5, 16, 6, SASH_D);
@@ -202,21 +203,20 @@ function soldier(elite: boolean, bow: boolean): V {
       B(v, 'head', 6, 53, -1, 7, 62, 0, 0xf2eee4).box(6, 59, -1, 7, 62, 0, GOLD).box(8, 55, -2, 8, 60, -1, 0xe8e0cc);
     }
   }
-  // sculpted rounded-bevel head (2-cell vertical corner chamfers -> breaks the flat brick head!) + tapered jaw
-  cbox2(v, 'head', -8, 42, -8, 7, 53, 7, SKIN, 2);
-  cbox2(v, 'head', -7, 40, -7, 6, 41, 7, SKIN, 2);
-  hair(v, { y: 44, back: -5, side: 6, front: 3 });
-  face(v, { F: 7, eyes: [2, 3], eyeY: 44, brows: [2, 5], browY: 46, nose: [-1, 0], noseY: [43, 44], mouth: bow ? [-2, 1, 41] : undefined });
+  // Liu-Bai-spec sculpted 12-wide heroic head (replaces 16-wide pancake!) + 3D ears + tapered jaw
+  sculptHead(v, { y0: 40, y1: 53, w: 6, F: 5, zBack: -6, skin: SKIN, skinD: SKIN_D, style: 'heroic', earY: 44 });
+  hair(v, { y: 44, back: -3, side: 5, front: 2 });
+  face(v, { F: 5, eyes: [2, 3], eyeY: 44, brows: [2, 4], browY: 46, nose: [-1, 0], noseY: [43, 44], mouth: bow ? [-2, 1, 41] : undefined });
   if (!bow) {
-    v.part('head').symBox(3, 43, 7, 4, 43, 7, 0xdfa67e);
-    // sculpted tapered two-tone full beard (chamfered sides, bold tapered chin silhouette)
+    v.part('head').symBox(3, 43, 5, 3, 43, 5, 0xdfa67e);
+    // sculpted tapered two-tone full beard fitted cleanly to tapered jaw
     const BD = 0x261a14, BD_L = 0x3a281e, BD_D = 0x160e0a;
-    v.paint(q => (q.y <= 44 && q.y >= 40 && (q.x <= -6 || q.x >= 5) && q.z >= 0 ? BD : null), 'head');
-    B(v, 'jaw', -6, 38, 6, 5, 42, 8, BD).box(-5, 42, 7, 4, 42, 8, BD_L)
-      .box(-4, 36, 6, 3, 37, 8, BD).box(-3, 35, 6, 2, 35, 8, BD_D)
-      .box(-6, 38, 8, -6, 38, 8, null).box(5, 38, 8, 5, 38, 8, null).box(-2, 41, 8, 1, 41, 8, MOUTH);
+    v.paint(q => (q.y <= 44 && q.y >= 40 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head');
+    B(v, 'jaw', -4, 38, 5, 3, 41, 6, BD).box(-4, 42, 6, 3, 42, 6, BD_L)
+      .box(-3, 36, 5, 2, 37, 6, BD).box(-2, 35, 5, 1, 35, 6, BD_D)
+      .box(-2, 41, 6, 1, 41, 6, MOUTH);
   }
-  turban(v, { x0: -8, x1: 7, z0: -8, z1: 7, yb: 50, yt: 53, tails: TAILS(elite), glow: elite });
+  turban(v, { x0: -6, x1: 5, z0: -6, z1: 5, yb: 50, yt: 53, tails: TAILS(elite), glow: elite });
   if (bow) {
     // the left fist round the bow's grip (no taller or wider than the wrist); the bow one cell thin: leather grip, staves, recurved tips, string
     const WD = elite ? 0x8a5a2a : 0x6a4a2a, WD_L = elite ? 0xa8743c : 0x84603a, GR = 0x3a2a1a, STR = 0xd8d0b8;
@@ -275,18 +275,17 @@ function mob(look: 0 | 1): V {
   }
   B(v, 'handL', 8, 14, -1, 10, 17, 1, SKIN).box(10, 14, -1, 10, 16, 1, SKIN_D);
   B(v, 'handR', -11, 13, -1, -8, 17, 2, SKIN).box(-11, 13, -1, -11, 16, 2, SKIN_D).box(-10, 14, -1, -9, 15, 2, null);
-  // sculpted rounded-bevel head with tapered jaw, smooth crown & tied topknot
-  cbox2(v, 'head', -6, 36, -6, 5, 45, 5, SKIN, 2);
-  cbox2(v, 'head', -5, 34, -5, 4, 35, 5, SKIN, 2);
+  // Liu-Bai-spec sculpted peasant head with tapered chin, 3D ears, smooth crown & tied topknot
+  sculptHead(v, { y0: 34, y1: 45, w: 5, F: 5, zBack: -5, skin: SKIN, skinD: SKIN_D, style: 'youth', earY: 37 });
   hair(v, { y: 38, back: -3, side: 4, front: 1 });
   face(v, { F: 5, eyes: [2, 3], eyeY: 38, brows: [2, 4], browY: 40, nose: [-1, 0], noseY: [36, 37], mouth: [-2, 1, 35] });
-  cbox2(v, 'head', -6, 44, -6, 5, 45, 5, HAIR, 2); cbox2(v, 'head', -4, 46, -4, 3, 46, 3, HAIR, 1);
+  cbox2(v, 'head', -5, 44, -5, 4, 45, 5, HAIR, 2); cbox2(v, 'head', -4, 46, -4, 3, 46, 3, HAIR, 1);
   B(v, 'head', -2, 46, -2, 1, 46, 1, LINEN_D).box(-2, 47, -2, 1, 48, 1, HAIR).box(-1, 49, -1, 0, 49, 0, HAIR);
-  // yellow peasant brow band following the exact beveled contour + knot and two short ends at the back
-  cbox2(v, 'head', -7, 41, -7, 6, 42, 6, Y, 3);
-  cbox2(v, 'head', -6, 41, -6, 5, 42, 5, SKIN, 2);
+  // yellow peasant brow band following the exact sculpted contour + knot and two short ends at the back
+  cbox2(v, 'head', -6, 41, -6, 5, 42, 6, Y, 2);
+  cbox2(v, 'head', -5, 41, -5, 4, 42, 5, SKIN, 2);
   hair(v, { y: 41, back: -3, side: 4, front: 1 });
-  B(v, 'head', -2, 40, -8, 1, 43, -8, Y_D).box(-3, 35, -8, -2, 39, -8, Y).box(1, 36, -8, 2, 39, -8, Y);
+  B(v, 'head', -2, 40, -7, 1, 43, -7, Y_D).box(-3, 35, -7, -2, 39, -7, Y).box(1, 36, -7, 2, 39, -7, Y);
   // the weapon through the fist: a hoe (3-tone forged iron blade) / a bamboo spear (raised nodes, cut point)
   const x0 = -10, x1 = -9, y0 = 14, y1 = 15;
   if (look === 0) {
@@ -337,14 +336,13 @@ function brute(elite: boolean): V {
   }
   B(v, 'handL', 18, 16, -2, 24, 21, 4, SKD).box(24, 16, -2, 24, 20, 4, 0x6e4228);
   B(v, 'handR', -25, 16, -2, -19, 21, 4, SKD).box(-25, 16, -2, -25, 20, 4, 0x6e4228).box(-22, 18, -2, -21, 19, 4, null);
-  // sculpted rounded-bevel brute head + fierce tapered beard (keeps y>=44 head Box3 exact!)
-  cbox2(v, 'head', -8, 46, -8, 7, 59, 7, SK, 2);
-  cbox2(v, 'head', -7, 44, -7, 6, 45, 7, SK, 2);
-  hair(v, { y: 50, back: -5, side: 6, front: 3, skin: SK });
-  v.paint(q => (q.y <= 50 && q.y >= 44 && (q.x <= -6 || q.x >= 5) && q.z >= 0 ? BD : null), 'head');
-  face(v, { F: 7, eyes: [2, 4], eyeY: 49, brows: [2, 6], browY: 51, nose: [-2, 1], noseY: [47, 48], noseC: SKD });
-  B(v, 'jaw', -6, 42, 6, 5, 45, 8, BD).box(-5, 39, 7, 4, 41, 9, BD).box(-3, 37, 7, 2, 38, 8, 0x18100c).box(-5, 46, 8, 4, 46, 8, BD).box(-2, 45, 8, 1, 45, 8, MOUTH);
-  turban(v, { x0: -8, x1: 7, z0: -8, z1: 7, yb: 56, yt: 59, tails: TAILS(elite), glow: elite });
+  // Liu-Bai-spec sculpted 14-wide burly brute head + 3D ears + fierce tapered beard (eliminates 16-wide pancake!)
+  sculptHead(v, { y0: 44, y1: 59, w: 7, F: 6, zBack: -7, skin: SK, skinD: SKD, style: 'burly', earY: 49 });
+  hair(v, { y: 50, back: -4, side: 5, front: 2, skin: SK });
+  v.paint(q => (q.y <= 50 && q.y >= 44 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head');
+  face(v, { F: 6, eyes: [2, 3], eyeY: 49, brows: [2, 5], browY: 51, nose: [-1, 0], noseY: [47, 48], noseC: SKD });
+  B(v, 'jaw', -5, 42, 6, 4, 45, 7, BD).box(-4, 39, 6, 3, 41, 8, BD).box(-3, 37, 6, 2, 38, 7, 0x18100c).box(-4, 46, 7, 3, 46, 7, BD).box(-2, 45, 7, 1, 45, 7, MOUTH);
+  turban(v, { x0: -7, x1: 6, z0: -7, z1: 6, yb: 56, yt: 59, tails: TAILS(elite), glow: elite });
   // the club: a haft through the fist with an iron butt cap; a chamfered wooden head, two iron bands one cell proud, a stud in the
   // middle of each face, an iron cap
   B(v, 'weapon', -22, 18, -6, -21, 19, 11, 0x4a3420).box(-23, 17, -7, -20, 20, -7, BAND);
@@ -402,9 +400,8 @@ function taoist(elite: boolean): V {
   B(v, 'handR', -13, 17, -1, -11, 21, 2, SKIN).box(-13, 17, -1, -13, 20, 2, SKIN_D).box(-12, 18, -1, -11, 19, 2, null);
   B(v, 'handL', 10, 17, -1, 12, 21, 2, SKIN).box(12, 17, -1, 12, 20, 2, SKIN_D);
   B(v, 'offhand', 11, 13, 3, 11, 21, 5, PAPER, elite ? 1 : 0).box(11, 14, 4, 11, 19, 4, INK);
-  // lean sculpted scholar head (cbox2 + tapered chin) + moustache and long goatee
-  cbox2(v, 'head', -6, 42, -6, 5, 53, 5, SKIN, 2);
-  cbox2(v, 'head', -5, 40, -5, 4, 41, 5, SKIN, 2);
+  // lean Liu-Bai-spec sculpted scholar head + 3D ears + tapered chin + moustache and long goatee
+  sculptHead(v, { y0: 40, y1: 53, w: 6, F: 5, zBack: -6, skin: SKIN, skinD: SKIN_D, style: 'scholar', earY: 44 });
   hair(v, { y: 44, back: -3, side: 4, front: 1 });
   face(v, { F: 5, eyes: [2, 3], eyeY: 44, brows: [2, 4], browY: 46, nose: [-1, 0], noseY: [43, 44], mouth: [-1, 0, 41] });
   B(v, 'jaw', -4, 42, 6, 3, 42, 6, HAIR).box(-4, 41, 6, -4, 41, 6, HAIR).box(3, 41, 6, 3, 41, 6, HAIR)
@@ -482,8 +479,9 @@ function boss(): V {
     B(v, 'leg' + L, a, 10, -4, b, 19, 5, TROU);
     B(v, 'leg' + L, ka, 10, -6, kb, 19, 7, YR).box(ka, 10, -6, kb, 10, 7, COLLAR).box(ka, 11, -6, kb, 11, 7, YR_D);
   }
-  // hips in bright yellow robe + dark brown waist sash with gold clasp; broad yellow warlord robe over spine & chest (no grey iron breastplate!)
-  cbox2(v, 'hips', -14, 20, -8, 13, 23, 7, YR, 2); cbox2(v, 'hips', -15, 24, -9, 14, 25, 8, BELT, 2); B(v, 'hips', -2, 23, 9, 1, 26, 9, GOLD);
+  // hips in bright yellow robe + dark brown waist sash with hollow 3D gold buckle & banded sleeves
+  cbox2(v, 'hips', -14, 20, -8, 13, 23, 7, YR, 2); cbox2(v, 'hips', -15, 24, -9, 14, 25, 8, BELT, 2);
+  B(v, 'hips', -3, 23, 9, 2, 26, 9, GOLD).box(-1, 24, 9, 0, 25, 9, COLLAR_D);
   cbox2(v, 'spine', -13, 26, -8, 12, 35, 7, YR, 2); cbox2(v, 'chest', -16, 36, -8, 15, 44, 7, YR, 2); cbox2(v, 'chest', -13, 45, -7, 12, 45, 6, YR_L, 2);
   // 宽阔深褐交领斜襟（高度对齐 chulei.png：黄外襟包深褐里领，自颈侧斜落至胸腹）
   for (let i = 0; i < 11; i++) {
@@ -506,26 +504,26 @@ function boss(): V {
     const [a, b] = MX(s, 16, 25), [pa, pb] = MX(s, 16, 26), [fa, fb] = MX(s, 17, 24), ox = s > 0 ? 26 : -27;
     B(v, 'arm' + L, a, 34, -4, b, 45, 5, YR).box(pa, 38, -5, pb, 44, 6, YR).box(pa, 38, -5, pb, 38, 6, YR_D).box(pa, 43, -5, pb, 44, 6, YR_L);
     B(v, 'arm' + L, a, 45, -4, b, 45, 5, YR_L).box(ox, 43, -5, ox, 45, 6, null).box(s > 0 ? 25 : -26, 45, -5, s > 0 ? 25 : -26, 45, 6, null);
-    B(v, 'fore' + L, fa, 28, -4, fb, 33, 4, YR).box(a, 24, -4, b, 27, 5, COLLAR).box(a, 27, -4, b, 27, 5, IRON_L);
+    B(v, 'fore' + L, fa, 28, -4, fb, 33, 4, YR);
+    armBracer(v, 'fore' + L, a, b, 24, 27, -4, 5, COLLAR, COLLAR_D, IRON_L);
   }
   B(v, 'handL', 18, 18, -2, 24, 23, 4, SK_B).box(24, 18, -2, 24, 22, 4, SK_BD);
   B(v, 'handR', -25, 18, -2, -19, 23, 4, SK_B).box(-25, 18, -2, -25, 22, 4, SK_BD).box(-22, 20, -2, -21, 21, 4, null);
-  // sculpted fierce reddish-tan warlord head + cheek spiral tattoo + bold reddish-copper full beard
-  cbox2(v, 'head', -8, 50, -8, 7, 63, 7, SK_B, 2);
-  cbox2(v, 'head', -7, 48, -7, 6, 49, 7, SK_B, 2);
-  hair(v, { y: 52, back: -5, side: 6, front: 3, skin: SK_B });
-  v.paint(q => (q.y <= 53 && q.y >= 48 && (q.x <= -6 || q.x >= 5) && q.z >= 0 ? BD : null), 'head');
-  face(v, { F: 7, eyes: [2, 4], eyeY: 53, brows: [2, 6], browY: 55, nose: [-1, 0], noseY: [51, 53], noseC: SK_BD });
+  // Liu-Bai-spec sculpted 14-wide burly warlord head (replaces 16-wide pancake!) + 3D ears + cheek spiral tattoo + reddish-copper full beard
+  sculptHead(v, { y0: 48, y1: 63, w: 7, F: 6, zBack: -7, skin: SK_B, skinD: SK_BD, style: 'burly', earY: 53 });
+  hair(v, { y: 52, back: -4, side: 5, front: 2, skin: SK_B });
+  v.paint(q => (q.y <= 53 && q.y >= 48 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head');
+  face(v, { F: 6, eyes: [2, 3], eyeY: 53, brows: [2, 5], browY: 55, nose: [-1, 0], noseY: [51, 53], noseC: SK_BD });
   // 脸颊黑色旋纹刺青（chulei.png 特征）
-  B(v, 'head', 4, 51, 7, 5, 52, 7, EYE).box(5, 50, 7, 5, 50, 7, EYE);
-  B(v, 'jaw', -6, 46, 6, 5, 49, 8, BD).box(-5, 42, 8, 4, 45, 9, BD).box(-3, 39, 8, 2, 41, 9, BD_D).box(-2, 38, 8, 1, 38, 8, BD_D);
-  B(v, 'jaw', -5, 50, 8, 4, 50, 8, BD).box(-2, 49, 8, 1, 49, 8, 0xf2ece0);
-  // 高耸三层盘结黄巾冠（对齐 chulei.png 标志性塔状缠头黄巾＋后飘双黄带）
-  turban(v, { x0: -8, x1: 7, z0: -8, z1: 7, yb: 60, yt: 63, tails: [[8, 8, 8], [8, 8, 6]], glow: false });
-  cbox2(v, 'hat', -7, 64, -7, 6, 66, 6, YR, 2);
-  cbox2(v, 'hat', -7, 64, -7, 6, 64, 6, YR_D, 2);
-  cbox2(v, 'hat', -5, 67, -5, 4, 69, 4, YR, 2);
-  cbox2(v, 'hat', -5, 67, -5, 4, 67, 4, YR_D, 2);
+  B(v, 'head', 3, 51, 6, 4, 52, 6, EYE).box(4, 50, 6, 4, 50, 6, EYE);
+  B(v, 'jaw', -5, 46, 5, 4, 49, 7, BD).box(-4, 42, 7, 3, 45, 8, BD).box(-3, 39, 7, 2, 41, 8, BD_D).box(-2, 38, 7, 1, 38, 7, BD_D);
+  B(v, 'jaw', -4, 50, 7, 3, 50, 7, BD).box(-2, 49, 7, 1, 49, 7, 0xf2ece0);
+  // 高耸三层盘结黄巾冠（对齐 chulei.png 标志性塔状缠头黄巾＋后飘双黄带，紧贴精雕头型）
+  turban(v, { x0: -7, x1: 6, z0: -7, z1: 6, yb: 60, yt: 63, tails: [[8, 8, 8], [8, 8, 6]], glow: false });
+  cbox2(v, 'hat', -6, 64, -6, 5, 66, 5, YR, 2);
+  cbox2(v, 'hat', -6, 64, -6, 5, 64, 5, YR_D, 2);
+  cbox2(v, 'hat', -4, 67, -4, 3, 69, 3, YR, 2);
+  cbox2(v, 'hat', -4, 67, -4, 3, 67, 3, YR_D, 2);
   cbox2(v, 'hat', -3, 70, -3, 2, 71, 2, YR_L, 1);
   // the 戟: a long dark haft with an iron butt, a red tassel, an iron socket, a straight spearhead one cell thin with bright edges, and
   // the 戈 blade out to the side, one cell thin, with an upturned tip
@@ -566,11 +564,10 @@ function farmhand(sickle: boolean): V {
   cbox2(v, 'chest', -10, 30, -5, 9, 36, 4, coat, 2); cbox2(v, 'chest', -8, 37, -4, 7, 37, 3, sickle ? 0x56746b : 0x925a48, 2);
   B(v, 'chest', -5, 36, 4, 1, 37, 4, INNER).box(1, 30, 4, 3, 36, 4, cuff);
   B(v, 'neck', -2, 38, -2, 1, 39, 1, SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, SKIN_D);
-  cbox2(v, 'head', -7, 42, -7, 6, 53, 6, SKIN, 2);
-  cbox2(v, 'head', -6, 40, -6, 5, 41, 6, SKIN, 2);
-  hair(v, { y: 43, back: -4, side: 5, front: 2 });
-  face(v, { F: 6, eyes: [2, 3], eyeY: 44, brows: [2, 5], browY: 46, nose: [-1, 0], noseY: [42, 44], mouth: [-2, 1, 41] });
-  turban(v, { x0: -7, x1: 6, z0: -7, z1: 6, yb: 50, yt: 53, tails: sickle ? [[8, 6], [5, 5]] : [[5, 4], [5, 4]], glow: false });
+  sculptHead(v, { y0: 40, y1: 53, w: 6, F: 5, zBack: -6, skin: SKIN, skinD: SKIN_D, style: 'heroic', earY: 44 });
+  hair(v, { y: 43, back: -3, side: 5, front: 2 });
+  face(v, { F: 5, eyes: [2, 3], eyeY: 44, brows: [2, 4], browY: 46, nose: [-1, 0], noseY: [42, 44], mouth: [-2, 1, 41] });
+  turban(v, { x0: -6, x1: 5, z0: -6, z1: 5, yb: 50, yt: 53, tails: sickle ? [[8, 6], [5, 5]] : [[5, 4], [5, 4]], glow: false });
 
   if (sickle) {
     // A long-handled grain sickle. The broad hook reads from above, with one bevel on its inside edge.

@@ -332,7 +332,7 @@ POSE_AFTER.ly_looter = looter;
 POSE_AFTER.ly_looter_b = looter;
 
 function axeReady(b: Bones, t: number, swing: number) {
-  hold(b, -0.38, 1.20 + 0.012 * Math.sin(t * 3), 0.42 + 0.048 * swing, -1.15 + 0.04 * swing, -0.76, 0.18);
+  hold(b, -0.38, 1.20 + 0.005 * Math.sin(t * 1.8), 0.42 + 0.042 * swing, -1.15 + 0.04 * swing, -0.76, 0.18);
 }
 
 /** 斧刃触地的同一个落点，劈中和卡斧之间不用换姿势。 */
@@ -404,11 +404,13 @@ POSE_AFTER.ly_boss = (b, t, a, off, self) => {
     return;
   }
   if (n === 'dazed') {
-    const stun = curve(k, [[0, 1], [0.15, 0.85], [0.72, 0.7], [1, 0]]);
-    legs(b, 0.7 * stun, 0.15 * stun);
-    rot(b.spine, 0.45 * stun, 0, 0.27 * Math.sin(t * 5) * stun);
-    rot(b.neck, -0.28 * stun, 0, -0.18 * Math.sin(t * 5) * stun);
-    hold(b, -0.34, 1.19 - 0.19 * stun, 0.28, -1.15 + 1.57 * stun, -0.76 - 0.7 * stun);
+    // Heavy, realistic staggered exhaustion (braced knees, stooped shoulders, slow labored breathing — zero cartoonish pendulum flopping!)
+    const stun = curve(k, [[0, 1], [0.15, 0.88], [0.74, 0.72], [1, 0]]);
+    const heave = Math.sin(t * 2.1) * stun;
+    legs(b, 0.65 * stun, 0.15 * stun);
+    rot(b.spine, (0.38 + 0.04 * heave) * stun, 0, 0.045 * Math.sin(t * 1.6) * stun);
+    rot(b.neck, (-0.18 - 0.03 * heave) * stun, 0, -0.03 * Math.sin(t * 1.6) * stun);
+    hold(b, -0.34, 1.19 - 0.19 * stun, 0.28, -1.15 + 1.48 * stun, -0.76 - 0.55 * stun);
     return;
   }
   if (n === 'axeThrow' && a) {

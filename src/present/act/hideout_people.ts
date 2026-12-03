@@ -14,6 +14,7 @@ import { POSE_HOOKS } from '../bestiary/poseHooks';
 import { rot, mov, type Bone } from '../actors/rig';
 import { VoxChar, type Col } from '../look/voxkit';
 import { fxSparks } from '../fx/fx';
+import { sculptHead, armBracer } from './foes/fine_kit';
 
 // ------------------------------------------------------------------ shared bits
 type V = VoxChar;
@@ -141,11 +142,9 @@ function buildDuwu(): V {
   for (const y of [13, 20]) for (const z of [-10, -3]) B(v, 'hips', -8, y, z, -7, y, z, null);
   B(v, 'hips', -8, 13, -9, -7, 13, -4, C.ROPE_D);
   B(v, 'hips', 0, 15, 4, 3, 20, 4, C.BLADE); B(v, 'hips', 0, 15, 4, 3, 15, 4, 0xeef2f8); B(v, 'hips', 1, 21, 4, 2, 23, 4, C.HAFT); B(v, 'spine', 1, 24, 4, 2, 26, 4, C.HAFT);
-  // ---------------------------------------------------------------- head: warm youthful round face, layered taupe headwrap, neat dark-brown topknot bun & left-ear tails
-  C2(v, 'head', -6, 42, -5, 5, 52, 5, C.SKIN, 2);
-  C2(v, 'head', -4, 40, -4, 3, 41, 4, C.SKIN, 1);
+  // ---------------------------------------------------------------- head: Liu-Bai-spec sculpted youthful tapered face + 3D ears, layered taupe headwrap, neat dark-brown topknot bun & left-ear tails
+  sculptHead(v, { y0: 40, y1: 52, w: 6, F: 5, zBack: -5, skin: C.SKIN, skinD: C.SKIN_D, style: 'youth', earY: 43 });
   v.paint(({ y, z }) => z <= -3 && y >= 43 ? C.HAIR : undefined, 'head');
-  S(v, 'head', 5, 43, -1, 6, 47, 1, C.SKIN); S(v, 'head', 6, 44, 0, 6, 46, 0, C.SKIN_D);
   S(v, 'head', 4, 46, 2, 5, 49, 4, C.HAIR);
   // Layered warm grey-taupe cloth headwrap (clean horizontal folds)
   C2(v, 'head', -7, 50, -6, 6, 53, 6, C.WRAP, 2);
@@ -208,16 +207,14 @@ function buildSunao(): V {
     B(v, 'hips', m0, t + (small ? 1 : 3), 5, m0, 23, 5, C.CORD);
   };
   gourd(-6, 4, 15, false); gourd(-1, 2, 17, true); gourd(3, 4, 14, false);
-  // ---------------------------------------------------------------- sloped narrow sleeves, small bony hands, silver needles & bone knife
+  // ---------------------------------------------------------------- sloped narrow sleeves with russet cuff trim, small bony hands, silver needles & bone knife
   LR(v, 'arm', 6, 26, -2, 9, 33, 1, C.JACKET); LR(v, 'arm', 6, 33, -2, 9, 33, 1, C.ROBE_L); LR(v, 'arm', 9, 33, -2, 9, 33, 1, null);
-  LR(v, 'fore', 6, 18, -2, 8, 25, 0, C.JACKET); LR(v, 'fore', 6, 18, -2, 8, 18, 0, C.ROBE_D);
+  LR(v, 'fore', 6, 18, -2, 8, 25, 0, C.JACKET); LR(v, 'fore', 6, 18, -2, 8, 19, 0, C.BINDING); LR(v, 'fore', 6, 18, -2, 8, 18, 0, C.ROBE_D);
   hands(v, 14, C.SKIN, C.SKIN_D);
   B(v, 'weapon', -8, 14, 1, -8, 14, 4, C.NEEDLE); B(v, 'weapon', -8, 16, 1, -8, 16, 6, C.NEEDLE);
   B(v, 'offhand', 7, 15, 1, 7, 16, 1, C.BELT); B(v, 'offhand', 7, 15, 2, 7, 16, 5, C.KNIFE); B(v, 'offhand', 7, 16, 5, 7, 16, 5, null);
-  // ---------------------------------------------------------------- strictly flat female face (ZERO nose!), mature sculpted cheekbones, swept silver hair & low bun + bone pin
-  C2(v, 'head', -5, 39, -5, 4, 49, 5, C.SKIN, 2);
-  C2(v, 'head', -4, 37, -4, 3, 38, 4, C.SKIN, 1);
-  S(v, 'head', 5, 41, -1, 6, 44, 1, C.SKIN); S(v, 'head', 6, 42, 0, 6, 43, 0, C.SKIN_D);
+  // ---------------------------------------------------------------- strictly flat female face (ZERO nose!), Liu-Bai-spec sculpted gaunt high-cheekbone elder head + 3D ears, swept silver hair & low bun + bone pin
+  sculptHead(v, { y0: 37, y1: 49, w: 5, F: 5, zBack: -5, skin: C.SKIN, skinD: C.SKIN_D, style: 'elder', earY: 41 });
   // Swept silver-white streaked hair (smooth rounded crown + clean silver highlight bands)
   C2(v, 'head', -6, 46, -6, 5, 50, 4, C.HAIR, 2);
   C2(v, 'head', -5, 51, -6, 4, 52, 3, C.HAIR_L, 2);
@@ -301,10 +298,8 @@ function buildFeng(): V {
   B(v, 'offhand', 12, 20, 2, 12, 20, 19, C.IRON); B(v, 'offhand', 12, 22, 2, 12, 22, 19, C.IRON); B(v, 'offhand', 12, 20, 14, 12, 22, 15, C.IRON_L);
   B(v, 'offhand', 12, 22, 9, 12, 22, 19, C.IRON_L);
   v.part('offhand').box(-14, 21, 18, 12, 21, 19, C.HOT, 1).box(-14, 21, 18, -5, 21, 19, C.HOT_L, 1);
-  // ---------------------------------------------------------------- head: silver-grey swept hair + high tied topknot bun with brown hanging tails, bold dark brows, left cheek scar & full silver-grey beard!
-  C2(v, 'head', -6, 46, -6, 5, 57, 5, C.SKIN, 2);
-  C2(v, 'head', -5, 44, -5, 4, 45, 5, C.SKIN, 2);
-  S(v, 'head', 5, 48, -1, 6, 51, 1, C.SKIN); S(v, 'head', 6, 49, 0, 6, 50, 0, C.SKIN_D);
+  // ---------------------------------------------------------------- head: Liu-Bai-spec sculpted sturdy craftsman jaw + 3D ears, silver-grey swept hair + high tied topknot bun with brown hanging tails, bold dark brows, left cheek scar & full silver-grey beard!
+  sculptHead(v, { y0: 44, y1: 57, w: 6, F: 5, zBack: -6, skin: C.SKIN, skinD: C.SKIN_D, style: 'burly', earY: 48 });
   // Swept-back silver-grey hair & prominent high rounded topknot bun bound with dark-brown cloth + two hanging back tails (fengtiebi.png!)
   v.paint(c => (c.y >= 55 ? C.HAIR : (c.z <= -3 && c.y >= 47) || ((c.x <= -5 || c.x >= 4) && c.y >= 51) ? C.HAIR_D : null), 'head');
   C2(v, 'head', -5, 58, -5, 4, 58, 4, C.HAIR_L, 2);
@@ -370,10 +365,8 @@ function buildLuzhao(): V {
   for (let x = -9; x <= 8; x++) B(v, 'chest', x, 22, 4, x, 22, 13, ((x + 9) >> 1) & 1 ? C.BAMBOO_D : C.BAMBOO);
   B(v, 'chest', -9, 22, 7, 8, 22, 7, C.CORD); B(v, 'chest', -9, 22, 12, 8, 22, 12, C.CORD);
   S(v, 'chest', -11, 22, 4, -10, 23, 13, C.BAMBOO_D);
-  // ---------------------------------------------------------------- strictly flat oval porcelain female head (ZERO nose!), plum-black parted hair, ultra-slender 1-cell wispy side strands, sweeping high-back chignon + pale-gold hairpin + drop earrings!
-  C2(v, 'head', -6, 42, -6, 5, 52, 5, C.SKIN, 2);
-  C2(v, 'head', -5, 41, -5, 4, 41, 5, C.SKIN, 2);
-  C2(v, 'head', -4, 40, -4, 3, 40, 4, C.SKIN, 1);
+  // ---------------------------------------------------------------- strictly flat Liu-Bai-spec oval porcelain female head (ZERO nose!) + sculpted chin/cheeks & ears, plum-black parted hair, ultra-slender 1-cell wispy side strands, sweeping high-back chignon + pale-gold hairpin + drop earrings!
+  sculptHead(v, { y0: 40, y1: 52, w: 6, F: 5, zBack: -6, skin: C.SKIN, skinD: C.SKIN_D, style: 'female', earY: 44 });
   // Plum-black sculpted crown & center-parted hairline
   C2(v, 'head', -5, 53, -5, 4, 53, 4, C.HAIR, 2);
   v.paint(c => (c.y >= 50 || (c.z <= -3 && c.y >= 41) || ((c.x <= -5 || c.x >= 4) && c.y >= 44) ? C.HAIR : null), 'head');
@@ -423,7 +416,8 @@ function buildHuanyue(): V {
   // ---------------------------------------------------------------- rich crimson-red Han martial robe + pale cream inner collar + leather baldric strap & bronze buckle (huanyue.png!)
   C2(v, 'hips', -6, 22, -4, 5, 25, 3, C.ROBE, 2);
   C2(v, 'spine', -5, 26, -4, 4, 31, 3, C.ROBE, 1); v.paint(c => (c.y <= 28 ? C.BELT : null), 'spine');
-  B(v, 'spine', -1, 26, 4, 0, 28, 4, C.BUCKLE);
+  B(v, 'spine', -2, 26, 4, 1, 28, 4, C.BUCKLE); B(v, 'spine', -1, 27, 4, 0, 27, 4, C.STRAP_D);
+  B(v, 'hips', 2, 19, 4, 3, 25, 4, C.ROBE_L); B(v, 'hips', 2, 19, 4, 3, 19, 4, C.ROBE_D);
   C2(v, 'chest', -7, 32, -4, 6, 37, 3, C.ROBE, 2); C2(v, 'chest', -5, 38, -3, 4, 38, 2, C.ROBE_L, 2);
   B(v, 'neck', -2, 38, -2, 1, 41, 1, C.SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, C.SKIN_D);
   // Crisp pale-cream crossed inner collar & shaded crimson outer lapel
@@ -440,15 +434,14 @@ function buildHuanyue(): V {
   B(v, 'chest', 3, 40, -6, 7, 41, -5, C.GUARD);
   B(v, 'chest', 5, 42, -6, 6, 46, -5, C.GRIP);
   B(v, 'chest', 5, 47, -6, 6, 48, -5, C.BUCKLE_L);
-  // ---------------------------------------------------------------- sloped crimson sleeves, dark leather bracers, small hands
+  // ---------------------------------------------------------------- sloped crimson sleeves, banded Liu-Bai-spec dark leather bracers, small hands
   LR(v, 'arm', 6, 30, -2, 9, 37, 1, C.ROBE); LR(v, 'arm', 6, 37, -2, 9, 37, 1, C.ROBE_L); LR(v, 'arm', 9, 37, -2, 9, 37, 1, null);
-  LR(v, 'fore', 6, 22, -2, 8, 29, 0, C.ROBE); LR(v, 'fore', 6, 22, -2, 8, 27, 0, C.BRACER); LR(v, 'fore', 6, 25, -2, 8, 25, 0, C.BELT);
+  LR(v, 'fore', 6, 22, -2, 8, 29, 0, C.ROBE);
+  armBracer(v, 'foreL', 6, 8, 22, 27, -2, 0, C.BRACER, C.BELT, C.BUCKLE);
+  armBracer(v, 'foreR', -9, -7, 22, 27, -2, 0, C.BRACER, C.BELT, C.BUCKLE);
   hands(v, 18, C.SKIN, C.SKIN_D);
-  // ---------------------------------------------------------------- handsome young swordsman head: high tied black topknot bun, charcoal-ink headband & dark hanging tails (huanyue.png!)
-  C2(v, 'head', -6, 44, -6, 5, 54, 5, C.SKIN, 2);
-  C2(v, 'head', -5, 43, -5, 4, 43, 5, C.SKIN, 2);
-  C2(v, 'head', -4, 42, -4, 3, 42, 4, C.SKIN, 1);
-  S(v, 'head', 5, 46, -1, 6, 49, 1, C.SKIN); S(v, 'head', 6, 47, 0, 6, 48, 0, C.SKIN_D);
+  // ---------------------------------------------------------------- handsome Liu-Bai-spec sculpted young swordsman head + 3D ears: high tied black topknot bun, charcoal-ink headband & dark hanging tails (huanyue.png!)
+  sculptHead(v, { y0: 42, y1: 54, w: 6, F: 5, zBack: -6, skin: C.SKIN, skinD: C.SKIN_D, style: 'heroic', earY: 46 });
   // Black swept hair + high sculpted topknot bun bound with charcoal-ink cloth
   C2(v, 'head', -5, 55, -5, 4, 55, 4, C.HAIR, 2);
   v.paint(c => (c.y >= 52 || (c.z <= -3 && c.y >= 44) || ((c.x <= -5 || c.x >= 4) && c.y >= 47) ? C.HAIR : null), 'head');
@@ -541,32 +534,27 @@ function crouchOver(b: Bones, self: unknown) {
   mov(b.hips, 0, -(T + S - reach), -0.05 * k); if (b.spine) rot(b.spine, 0.5 * k, 0, 0); if (b.head) rot(b.head, 0.2 * k, 0, 0);
   if (b.armL) rot(b.armL, -0.9 * k, 0, 0.15); if (b.armR) rot(b.armR, -0.9 * k, 0, -0.15); if (b.foreL) rot(b.foreL, -0.5 * k, 0, 0); if (b.foreR) rot(b.foreR, -0.5 * k, 0, 0);
 }
-/** 杜五: never still — rubs his hands, scratches under the head cloth, looks this way and that, shifts from foot to foot, taps a toe */
+/** 杜五: grounded camp helper — calm hand warming, occasional composed glance around, realistic planted stance */
 POSE_HOOKS.npc_duwu = (b: Bones, t: number, _a: unknown, _o: unknown, self: unknown) => {
-  const c = t % 9, br = Math.sin(t * 2.6), rub = win(c, 0.2, 3.8, 0.5), scr = win(c, 4.1, 6.1, 0.35), idle = 1 - Math.max(rub, scr);
-  // weight: a quick shift to one foot, held, then the other (eased so it reads as a shuffle, not a sway)
-  const w = Math.tanh(Math.sin(t * 1.3) * 3), tap = idle * Math.max(0, Math.sin(t * 9)) * win(c, 6.6, 8.8, 0.3);
-  mov(b.hips, 0.035 * w, -0.012 + br * 0.006, 0); rot(b.hips, 0, 0, -0.05 * w);
-  rot(b.legL, 0, 0, 0.05 * w); rot(b.legR, 0, 0, 0.05 * w); rot(b.footR, -0.35 * tap, 0, 0);
-  rot(b.spine, 0.1 + br * 0.015, 0.08 * Math.sin(t * 0.7), 0.04 * w); rot(b.chest, 0.04, 0, 0);
-  // the head: looks about, a quick glance over the shoulder now and then, nods along while rubbing
-  const glance = win(c, 6.4, 7.6, 0.15) * (Math.sin(t * 0.37) > 0 ? 1 : -1);
-  rot(b.head, -0.05 + rub * 0.06 * Math.sin(t * 7), 0.4 * Math.sin(t * 0.9) * (1 - rub) + 0.75 * glance, 0.06 * Math.sin(t * 1.3));
-  // rubbing the hands in front of the belly
-  const rr = Math.sin(t * 11) * 0.12 * rub;
-  rot(b.armL, -0.35 * rub + 0.05 * idle, 0, 0.12 - 0.2 * rub); rot(b.foreL, -1.25 * rub - 0.25 * idle + rr, 0.5 * rub, 0);
-  rot(b.armR, -0.35 * rub - 2.4 * scr + 0.05 * idle, 0, -0.12 + 0.2 * rub - 0.35 * scr); rot(b.foreR, -1.25 * rub - 1.6 * scr - 0.25 * idle - rr + Math.sin(t * 14) * 0.18 * scr, -0.5 * rub, 0);
-  rot(b.neck, 0.1 * scr, 0, -0.1 * scr);
+  const c = t % 12, br = asymBreath(t, 3.4), rub = win(c, 0.8, 4.4, 0.7), scr = win(c, 6.2, 8.0, 0.45), idle = 1 - Math.max(rub, scr);
+  const w = Math.sin(t * 0.55) * 0.45;
+  mov(b.hips, 0.010 * w, 0, 0);
+  rot(b.spine, 0.06 + br * 0.010, 0.03 * Math.sin(t * 0.4), 0); rot(b.chest, 0.02 + br * 0.014, 0, 0);
+  const glance = win(c, 8.8, 10.8, 0.45) * (Math.sin(t * 0.25) > 0 ? 1 : -1);
+  rot(b.head, -0.03 + rub * 0.04, 0.16 * Math.sin(t * 0.42) * (1 - rub) + 0.34 * glance, 0);
+  const rr = Math.sin(t * 6.5) * 0.07 * rub;
+  rot(b.armL, -0.34 * rub + 0.04 * idle, 0, 0.10 - 0.18 * rub); rot(b.foreL, -1.20 * rub - 0.24 * idle + rr, 0.45 * rub, 0);
+  rot(b.armR, -0.34 * rub - 2.25 * scr + 0.04 * idle, 0, -0.10 + 0.18 * rub - 0.30 * scr); rot(b.foreR, -1.20 * rub - 1.45 * scr - 0.24 * idle - rr + Math.sin(t * 8.5) * 0.10 * scr, -0.45 * rub, 0);
+  rot(b.neck, 0.06 * scr - br * 0.008, 0, 0);
   if (!walkOver(b, self)) crouchOver(b, self);   // act-30: cutscenes
 };
-/** 孙媪: still — a slight sway and the breath, a stoop; articulated 2-tier skirt flows gently when walking/turning */
+/** 孙媪: still — grounded elder poise, steady breathing, occasional calm needle inspection */
 POSE_HOOKS.npc_sunao = (b: Bones, t: number, _a, _o, self) => {
-  const c = t % 10, br = asymBreath(t, 3.8), look = win(c, 6.0, 8.6, 0.6);
+  const c = t % 11, br = asymBreath(t, 4.0), look = win(c, 6.4, 9.2, 0.7);
   const ph = (self as { walkPh?: number } | undefined)?.walkPh;
   const walking = typeof ph === 'number';
-  rot(b.hips, 0, 0, Math.sin(t * 0.7) * 0.02);
-  rot(b.spine, 0.22 + br * 0.015, Math.sin(t * 0.45) * 0.05, Math.sin(t * 0.7) * -0.015); rot(b.chest, 0.06 + br * 0.01, 0, 0);
-  rot(b.neck, -0.18 - br * 0.008, 0, 0); rot(b.head, -0.06 + 0.22 * look, Math.sin(t * 0.3) * 0.15 * (1 - look) + 0.15 * look, 0.05 * look);
+  rot(b.spine, 0.20 + br * 0.010, 0, 0); rot(b.chest, 0.05 + br * 0.012, 0, 0);
+  rot(b.neck, -0.16 - br * 0.008, 0, 0); rot(b.head, -0.05 + 0.18 * look, 0.08 * Math.sin(t * 0.24) * (1 - look) + 0.12 * look, 0);
   rot(b.armR, -0.3 - 0.35 * look, 0, -0.08); rot(b.foreR, -1.25 - 0.55 * look, 0.2, 0); rot(b.weapon, 0.2 - 0.6 * look, 0, 0);
   rot(b.armL, -0.08, 0, 0.1); rot(b.foreL, -0.75, -0.2, 0); rot(b.offhand, 0.4, 0, 0);
   if (walking) walkOver(b, self);
@@ -752,11 +740,9 @@ function buildMerchant(): V {
   B(v, 'chest', -11, 51, -6, -10, 54, -5, C.LANT_F);
   v.part('chest').box(-12, 48, -7, -9, 52, -4, C.LANT, 1);
   B(v, 'chest', -12, 53, -7, -9, 53, -4, C.LANT_F); B(v, 'chest', -12, 47, -7, -9, 47, -4, C.LANT_F);
-  // head: warm shrewd smiling face, short trimmed beard, wide woven merchant straw/felt hat
-  C2(v, 'head', -6, 42, -5, 5, 51, 5, C.SKIN, 2);
-  C2(v, 'head', -4, 40, -4, 3, 41, 4, C.SKIN, 1);
+  // head: Liu-Bai-spec warm sculpted shrewd smiling face + 3D ears, short trimmed beard, wide woven merchant straw/felt hat
+  sculptHead(v, { y0: 40, y1: 51, w: 6, F: 5, zBack: -5, skin: C.SKIN, skinD: C.SKIN_D, style: 'heroic', earY: 44 });
   v.paint(({ y, z }) => z <= -3 && y >= 43 ? C.BEARD : undefined, 'head');
-  S(v, 'head', 5, 43, -1, 6, 47, 1, C.SKIN);
   // shrewd brows, twinkling eyes, nose, warm beard & smile
   B(v, 'head', -4, 47, 5, -1, 47, 5, C.BEARD); B(v, 'head', 1, 47, 5, 4, 47, 5, C.BEARD);
   S(v, 'head', 1, 45, 5, 3, 45, 5, C.EYE);
@@ -771,17 +757,16 @@ function buildMerchant(): V {
   return v;
 }
 POSE_HOOKS.npc_merchant = (b: Bones, t: number) => {
-  const br = asymBreath(t, 3.2), c = t % 6.5;
-  const wave = win(c, 1.2, 3.2, 0.45), nod = win(c, 4.0, 5.4, 0.35);
-  rot(b.spine, 0.04 + br * 0.015, Math.sin(t * 0.45) * 0.06, 0);
-  rot(b.chest, br * 0.018, 0, 0);
-  rot(b.head, -0.02 + 0.08 * nod, Math.sin(t * 0.65) * 0.14 * (1 - wave * 0.5), 0.04 * wave);
-  // right arm waves warmly to beckon the player toward his stalls
-  rot(b.armR, -0.35 - 0.95 * wave, 0, -0.14 - 0.25 * wave);
-  rot(b.foreR, -0.6 - 0.85 * wave + Math.sin(t * 7.5) * 0.18 * wave, 0, 0);
-  // left arm rests cheerfully near his belt / coin pouch
-  rot(b.armL, -0.25, 0, 0.16);
-  rot(b.foreL, -0.85 + 0.12 * nod, 0, 0);
+  const br = asymBreath(t, 3.6), c = t % 9.5;
+  const wave = win(c, 1.8, 4.2, 0.65), nod = win(c, 5.4, 7.2, 0.5);
+  rot(b.spine, 0.04 + br * 0.010, 0, 0);
+  rot(b.chest, br * 0.014, 0, 0);
+  rot(b.head, -0.02 + 0.07 * nod, Math.sin(t * 0.38) * 0.10 * (1 - wave * 0.6), 0);
+  // Composed human beckoning gesture (natural pace, no cartoon frantic waving)
+  rot(b.armR, -0.28 - 0.62 * wave, 0, -0.12 - 0.16 * wave);
+  rot(b.foreR, -0.55 - 0.52 * wave + Math.sin(t * 3.8) * 0.08 * wave, 0, 0);
+  rot(b.armL, -0.22, 0, 0.12);
+  rot(b.foreL, -0.78 + 0.08 * nod, 0, 0);
 };
 export const HIDEOUT_MERCHANT: ModelDef = { id: 'npc_merchant', name: '行商', group: '普通', role: '行商', line: '', kind: 'biped', attack: 'swing', tip: 16, build: buildMerchant };
 if (!ROSTER.some(r => r.id === HIDEOUT_MERCHANT.id)) ROSTER.push(HIDEOUT_MERCHANT);

@@ -133,16 +133,15 @@ export class FoeGait {
     const stepLat = Math.sin(this.phase * TAU);
     const heading = angleDelta(this.heading - a.yaw);
     const across = Math.sin(heading), forward = Math.cos(heading);
-    // Robed foes have short hidden steps under the hem, so supply real step weight-shift (hip roll, yaw & vertical bob)
-    // to keep every walk/run grounded with tangible footfalls instead of gliding like a ghost.
-    const robeRoll = robe * 0.048 * stepLat * weight;
-    rot(hips, robe * 0.025 * Math.sin(this.phase * TAU * 2) * weight, 0.10 * twist * weight * mix(1, 0.78, robe),
-      clamp(-this.turn * this.speed * 0.015, -0.12, 0.12) * weight + robeRoll);
+    // Grounded, realistic human stride weight-shift (restrained roll/yaw — no cute penguin waddle on robed bosses!)
+    const robeRoll = robe * 0.016 * stepLat * weight;
+    rot(hips, robe * 0.012 * Math.sin(this.phase * TAU * 2) * weight, 0.055 * twist * weight * mix(1, 0.55, robe),
+      clamp(-this.turn * this.speed * 0.012, -0.09, 0.09) * weight + robeRoll);
 
     // Solve hip height from the longest reach each ankle needs. Near mid-stance the
     // support leg extends. At transfer the two splayed legs draw the pelvis down.
-    const robeBob = robe * mix(0.024, 0.040, run) * (Math.abs(stepLat) - 0.5) * weight;
-    let hipY = stand + 0.018 * run * Math.abs(stepLat) + robeBob;
+    const robeBob = robe * mix(0.012, 0.022, run) * (Math.abs(stepLat) - 0.5) * weight;
+    let hipY = stand + 0.014 * run * Math.abs(stepLat) + robeBob;
     for (const side of SIDES) {
       const foot = side === 'L' ? left : right;
       if (!foot.planted && (left.planted || right.planted)) continue;
@@ -153,7 +152,7 @@ export class FoeGait {
       hipY = Math.min(hipY, stand - length + foot.lift + reach + planted.y - target.y + robeBob);
     }
     const crouch = a.act?.name === 'stalk' ? 0.06 : a.act?.name === 'flee' ? 0.026 : 0;
-    hips.position.x = mix(hips.position.x, hips.rest!.p.x + robe * 0.020 * stepLat * weight, weight);
+    hips.position.x = mix(hips.position.x, hips.rest!.p.x + robe * 0.006 * stepLat * weight, weight);
     hips.position.y = mix(hips.position.y, hipY - 0.025 * settle - crouch, weight);
     pelvisInverse.copy(hips.quaternion).invert();
     aimLeg(b, 'L', b.legL.rest!.p.x + across * left.travel, stand - length + b.legL.rest!.p.y + left.lift, left.travel * forward, left.pitch, weight);
@@ -161,9 +160,9 @@ export class FoeGait {
 
     const swing = twist * weight;
     this.armSwing = swing;
-    rot(b.spine, (mix(0.02, 0.18, run) + clamp(acceleration * 0.012, -0.10, 0.13)) * weight, 0, 0);
-    rot(b.chest, 0.08 * run * weight, -0.14 * twist * weight, 0);
-    rot(b.neck, 0, 0.04 * twist * weight, 0);
+    rot(b.spine, (mix(0.02, 0.16, run) + clamp(acceleration * 0.010, -0.08, 0.11)) * weight, 0, 0);
+    rot(b.chest, 0.06 * run * weight, -0.085 * twist * weight, 0);
+    rot(b.neck, 0, 0.03 * twist * weight, 0);
     const shield = a.def.id.includes('shield') || a.def.id.startsWith('cx_guard');
     const leftGrip = shield ? 0.25 : b.offhand?.children.length ? 0.4 : 1;
     const rightGrip = b.weapon?.children.length ? 0.4 : 1;
@@ -305,32 +304,33 @@ export function poseFoeFall(b: Bones, off: Vector3, kind: string, from: number, 
 
 export function poseFoeIdle(a: BattleActor, speed: number) {
   const b = a.bones, t = a.t, weight = 1 - smooth(speed / 0.65);
-  const sway = Math.sin(t * 1.18) * 0.78 + Math.sin(t * 0.53 + 0.8) * 0.22;
-  // Asymmetric breathing: slightly brisker inhale (42%), slower settling exhale (58%)
-  const bu = ((t / 3.05) % 1 + 1) % 1;
-  const breath = (bu < 0.42 ? Math.sin((bu / 0.42) * Math.PI * 0.5) ** 1.3 * 2 - 1 : Math.cos(((bu - 0.42) / 0.58) * Math.PI)) * MOTION_TUNE.idleBreath;
-  const glance = smooth((Math.sin(t * 0.91 + 1.1) - 0.24) / 0.58);
-  const facing = a.lookYaw === undefined ? Math.sin(t * 0.9) * 0.28 : clamp(angleDelta(a.lookYaw - a.yaw), -0.60, 0.60);
-  mov(b.hips, sway * 0.021 * weight, -0.009 * Math.abs(sway) * weight, 0);
-  rot(b.hips, 0, 0.028 * sway * weight, 0.038 * sway * weight);
-  rot(b.chest, 0.038 * breath * weight, -0.025 * sway * weight, 0);
-  const robeK = ROBED.has(a.def.id) ? 0.2 : 1;
-  rot(b.legL, -0.092 * Math.max(0, sway) * weight * robeK, 0, 0);
-  rot(b.shinL, 0.18 * Math.max(0, sway) * weight * robeK, 0, 0);
-  rot(b.legR, -0.092 * Math.max(0, -sway) * weight * robeK, 0, 0);
-  rot(b.shinR, 0.18 * Math.max(0, -sway) * weight * robeK, 0, 0);
-  rot(b.neck, -0.018 * breath * weight, facing * glance * weight, 0.038 * sway * weight);
-  rot(b.handR, 0.026 * breath * weight, 0.024 * sway * weight, 0);
+  if (weight < 0.001) return;
+  const isBoss = a.def.group === '首领' || /_boss$|^gen_/.test(a.def.id);
+  // Serious grounded martial stance: feet & hips stay solidly planted (ZERO cute side-to-side sway, hip roll, knee wiggling, or head tilting!).
+  // Real human asymmetric breathing expands the ribcage slowly while the gaze remains locked on the opponent.
+  const period = isBoss ? 3.8 : 3.2;
+  const bu = ((t / period) % 1 + 1) % 1;
+  const breath = (bu < 0.40 ? Math.sin((bu / 0.40) * Math.PI * 0.5) ** 1.3 * 2 - 1 : Math.cos(((bu - 0.40) / 0.60) * Math.PI)) * MOTION_TUNE.idleBreath;
+  const microShift = Math.sin(t * 0.55) * (isBoss ? 0.003 : 0.005) * weight;
+  mov(b.hips, microShift, 0, 0);
+  rot(b.spine, (isBoss ? 0.006 : 0.009) * breath * weight, 0, 0);
+  rot(b.chest, (isBoss ? 0.022 : 0.026) * breath * weight, 0, 0);
+  // Subtle shoulder settle with breathing (grounded weight, never shrugging!)
+  rot(b.armR, -0.012 * breath * weight, 0, -0.006 * breath * weight);
+  rot(b.armL, -0.010 * breath * weight, 0, 0.006 * breath * weight);
+  rot(b.handR, 0.012 * breath * weight, 0, 0);
+  // Composed gaze tracking: tracks actual target yaw when present, ZERO bobblehead tilt/roll!
+  const facing = a.lookYaw === undefined ? 0 : clamp(angleDelta(a.lookYaw - a.yaw), -0.52, 0.52);
+  rot(b.neck, -0.012 * breath * weight, facing * 0.72 * weight, 0);
 
-  const fidget = smooth((Math.sin(t * 0.67 - 0.7) - 0.65) / 0.35) * weight;
-  if (a.def.id.startsWith('hj_mob') || a.def.id.startsWith('ly_looter')) {
-    rot(b.head, 0.075 * fidget, 0.31 * Math.sin(t * 4.9) * fidget, 0);
-  } else if (a.def.attack === 'slam') {
-    rot(b.shL, 0.13 * fidget, 0, -0.13 * fidget); rot(b.shR, -0.12 * fidget, 0, 0.11 * fidget);
-    mov(b.shL, 0, 0.032 * fidget, 0); mov(b.shR, 0, 0.025 * fidget, 0);
-  } else if (a.def.bowL) {
-    rot(b.armL, -0.15 * fidget, 0, 0); rot(b.foreR, -0.13 * Math.sin(t * 5.2) * fidget, 0, 0);
-    rot(b.handR, 0, 0.12 * fidget, 0);
+  // Subtle grounded character flavor ONLY for nervous low-tier mobs & archers (never goofy fidgeting on bosses!)
+  if (!isBoss) {
+    const fidget = smooth((Math.sin(t * 0.58 - 0.8) - 0.72) / 0.28) * weight;
+    if (a.def.id.startsWith('hj_mob') || a.def.id.startsWith('ly_looter')) {
+      rot(b.head, 0.03 * fidget, 0.14 * Math.sin(t * 2.1) * fidget, 0);
+    } else if (a.def.bowL) {
+      rot(b.armL, -0.06 * fidget, 0, 0);
+    }
   }
 }
 
@@ -488,7 +488,9 @@ export class FoeAccessories {
     const cloth = this.cloth.step(pitch, hdt, 14) - pitch;
     const roll = this.turn.step(clamp(twist + 0.03 * yawRate, -0.75, 0.75), hdt, 11);
     const rs = MOTION_TUNE.ribbonSpring;
-    rot(b.hat, 0.13 * cloth, -0.10 * roll, 0.11 * roll);
+    // Rigid helmets/crowns stay locked firmly to the skull (never flopping around like a loose toy hat!)
+    // Soft cloth plumes/ribbons already ride their own spring-physics chains (scA/scB, clA, zpA, plL/R).
+    rot(b.hat, 0.015 * cloth, 0, 0);
     if (b.cape) {
       if (this.hasCapeMesh && !a.def.id.startsWith('ly_looter')) {
         // Elastic 2nd-order war-cape / officer cloak: streams back on movement & attack bursts, whips laterally on turns/twists,
@@ -544,12 +546,11 @@ export class FoeAccessories {
         const lk = this.robe[i];
         const maxX = i === 0 ? 0.11 : i === 1 ? 0.15 : 0.19;
         const minX = i === 0 ? -0.08 : i === 1 ? -0.10 : -0.12;
-        // Stride-coupled traveling wave down robe1 -> robe2 -> robe3:
-        // knee-push double-step ripple in X, alternating left-right skirt sway in Z, waist-stride swish in Y!
-        const stepKickX = Math.sin(ph * 2 - i * 0.95) * (0.042 + 0.028 * i) * walkK * rs;
-        const stepSwayZ = Math.sin(ph - i * 0.78) * (0.095 + 0.055 * i) * walkK * rs;
-        const stepSwirlY = Math.cos(ph - i * 0.85) * (0.145 + 0.075 * i) * walkK * rs;
-        const idleWave = Math.sin(t * 3.2 - i * 1.15) * (0.014 + (isCast ? 0.028 : 0)) * rs;
+        // Grounded step-driven robe drape (restrained lateral sway so robed bosses stride with dignity, never waddling!)
+        const stepKickX = Math.sin(ph * 2 - i * 0.95) * (0.032 + 0.020 * i) * walkK * rs;
+        const stepSwayZ = Math.sin(ph - i * 0.78) * (0.042 + 0.024 * i) * walkK * rs;
+        const stepSwirlY = Math.cos(ph - i * 0.85) * (0.058 + 0.032 * i) * walkK * rs;
+        const idleWave = Math.sin(t * 2.2 - i * 1.15) * (0.008 + (isCast ? 0.018 : 0)) * rs;
         const tx = i === 0
           ? clamp(trailBase * 0.65 + stepKickX + idleWave * 0.6, minX, maxX)
           : clamp(prevX * 0.70 + (0.038 * walkK + 0.042 * spR + actFlutter * 0.5) * rs + stepKickX + idleWave, minX, maxX);

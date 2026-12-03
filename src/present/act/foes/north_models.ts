@@ -13,7 +13,7 @@
 //     - nr3_boss（虎贲校尉 · 铁镇）：虎贲金冠盔 + 双肩铸铜虎头肩吞 + 深蓝鎏金披风 + 虎头巨盾 + 百辟斩马刀
 //     - nr4_boss（监军太尉 · 谢渊）：玉梁高朝冠 + 银发白长须 + 玄紫鎏金蟒袍 + 黑白棋令剑与玄铁折扇
 import { type V } from '../../bestiary/kit';
-import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH } from './fine_kit';
+import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH, sculptHead, layeredBelt, armBracer, type HeadStyle } from './fine_kit';
 
 const SK = 0xdfaa7c, SK_D = 0xb47e54, PALE = 0xd2d6c8, PALE_D = 0xa2a898;
 const IRON = 0x464a56, IRON_L = 0x707686, IRON_D = 0x262932, STEEL = 0xdbe2ee;
@@ -43,19 +43,23 @@ function addCloak(v: V, w: number, col: number, colD: number, trim: number, len 
 
 interface SoldierCfg {
   coat: number; coatD: number; trim: number; trou: number; sash: number;
-  skin?: number; hair?: number; armor?: boolean; robe?: boolean; elite?: boolean;
+  skin?: number; hair?: number; armor?: boolean; robe?: boolean; elite?: boolean; headStyle?: HeadStyle;
 }
 function baseHuman(v: V, o: SoldierCfg) {
   const sk = o.skin ?? SK, skD = o.skin === PALE ? PALE_D : SK_D, hr = o.hair ?? HAIR;
   stdSkel(v, 11, 11);
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 2, 7), [sa, sb] = MX(s, 3, 6), [ta, tb] = MX(s, 1, 8);
-    B(v, 'foot' + L, a, 0, -2, b, 0, 5, 0x161418).box(a, 1, -2, b, 3, 4, 0x28242c);
+    // Cuffed boots with reinforced toe-cap & shin guard bands
+    B(v, 'foot' + L, a, 0, -2, b, 0, 5, 0x161418).box(a, 1, -2, b, 3, 4, 0x28242c).box(a, 1, 5, b, 1, 5, o.armor ? IRON_L : 0x3c3640);
     B(v, 'shin' + L, sa, 4, -2, sb, 11, 2, o.armor ? IRON_D : 0x2c2830);
-    if (o.armor) B(v, 'shin' + L, sa, 6, 2, sb, 10, 2, IRON);
+    B(v, 'shin' + L, sa, 10, -2, sb, 11, 2, o.armor ? o.trim : 0x3f3842);
+    if (o.armor) B(v, 'shin' + L, sa, 6, 2, sb, 9, 2, IRON);
+    else B(v, 'shin' + L, sa, 6, -2, sb, 6, 2, 0x1e1a22);
     B(v, 'leg' + L, a, 12, -3, b, 21, 3, o.trou);
     if (!o.robe) {
       B(v, 'leg' + L, ta, 15, -4, tb, 21, 4, o.armor ? IRON : o.coat);
+      B(v, 'leg' + L, ta, 18, -4, tb, 18, 4, o.armor ? IRON_D : o.coatD);
       B(v, 'leg' + L, ta, 15, -4, tb, 15, 4, o.trim);
     }
   }
@@ -65,17 +69,31 @@ function baseHuman(v: V, o: SoldierCfg) {
     cbox2(v, 'robe2', -11, 1, -9, 10, 2, 8, o.trim, 3);
     cbox2(v, 'robe2', -9, 7, -7, 8, 9, 6, o.coat, 2);
     cbox2(v, 'robe1', -8, 10, -6, 7, 20, 5, o.coat, 2);
+    B(v, 'robe1', -2, 10, 5, 1, 20, 5, o.coatD);
   }
-  cbox2(v, 'hips', -8, 20, -5, 7, 23, 5, o.sash, 2);
-  B(v, 'hips', -2, 20, 5, 1, 23, 6, o.trim);
+  cbox2(v, 'hips', -8, 20, -5, 7, 21, 5, o.armor ? IRON_D : o.coatD, 2);
+  layeredBelt(v, 'hips', -8, 7, 22, -5, 5, {
+    sash: o.sash,
+    strap: o.elite ? GOLD : o.coatD,
+    buckle: o.trim,
+    buckleHole: 0x18161c,
+    tailX: 2,
+    tailY0: 15,
+    tailC: o.sash,
+  });
   cbox2(v, 'spine', -7, 24, -5, 6, 29, 5, o.armor ? IRON : o.coat, 2);
-  cbox2(v, 'chest', -9, 30, -6, 8, 37, 5, o.armor ? IRON : o.coat, 2);
+  cbox2(v, 'chest', -9, 30, -6, 8, 36, 5, o.armor ? IRON : o.coat, 2);
+  cbox2(v, 'chest', -7, 37, -5, 6, 37, 4, o.armor ? IRON_L : o.coat, 2);
   if (o.armor) {
     B(v, 'chest', -7, 32, 5, 6, 32, 5, o.elite ? GOLD : IRON_L);
     B(v, 'chest', -7, 35, 5, 6, 35, 5, o.elite ? GOLD : IRON_L);
+    B(v, 'chest', -3, 36, 5, 2, 37, 5, o.sash);
   } else {
     B(v, 'chest', -3, 35, 5, 1, 37, 5, WH);
+    B(v, 'chest', -1, 36, 5, 0, 37, 5, sk);
+    B(v, 'chest', -4, 34, 5, -3, 37, 5, o.trim);
     B(v, 'chest', 1, 30, 5, 3, 37, 5, o.trim);
+    B(v, 'spine', 1, 24, 5, 2, 29, 5, o.trim);
   }
   B(v, 'neck', -2, 38, -2, 1, 40, 2, sk).box(-2, 38, -2, 1, 38, 2, skD);
   for (const [L, s] of SIDES) {
@@ -83,12 +101,11 @@ function baseHuman(v: V, o: SoldierCfg) {
     B(v, 'arm' + L, ua, 30, -3, ub, 37, 3, o.armor ? IRON : o.coat);
     B(v, 'arm' + L, ua, 37, -3, ub, 37, 3, o.elite ? GOLD : o.trim);
     B(v, 'arm' + L, ox, 37, -3, ox, 37, 3, null);
-    B(v, 'fore' + L, fa, 21, -2, fb, 29, 2, o.armor ? IRON_D : o.coatD);
-    B(v, 'fore' + L, fa, 21, -2, fb, 22, 2, o.trim);
-    B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, sk);
+    B(v, 'fore' + L, fa, 26, -2, fb, 29, 2, o.armor ? IRON : o.coat);
+    armBracer(v, 'fore' + L, fa, fb, 21, 25, -2, 2, o.armor ? IRON_D : o.coatD, o.armor ? IRON_L : o.sash, o.trim);
+    B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, sk).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, skD);
   }
-  cbox2(v, 'head', -6, 42, -6, 5, 51, 5, sk, 2);
-  cbox2(v, 'head', -4, 40, -5, 3, 41, 5, sk, 1);
+  sculptHead(v, { y0: 40, y1: 51, w: 6, F: 5, zBack: -6, skin: sk, skinD: skD, style: o.headStyle ?? (o.robe ? 'scholar' : 'heroic'), earY: 44 });
   v.paint(q => (q.y >= 44 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 1)) && q.c === sk ? hr : null), 'head');
   v.part('head')
     .symBox(1, 45, 5, 3, 45, 5, WH).symBox(2, 45, 5, 3, 45, 5, EYE)

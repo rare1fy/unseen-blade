@@ -19,6 +19,7 @@ import { VoxChar, type Col } from '../look/voxkit';
 import { BattleActor } from '../bestiary/battle';
 import { V3, scene, onUpdate } from '../engine/world';
 import { dh } from '../../debug/dh';
+import { sculptHead, armBracer } from './foes/fine_kit';
 
 type V = VoxChar;
 type Bones = Record<string, Bone>;
@@ -88,10 +89,8 @@ function buildChild(): V {
   LR(v, 'arm', 5, 22, -2, 8, 27, 1, C.JK); LR(v, 'arm', 5, 27, -2, 8, 27, 1, C.JK_L); LR(v, 'arm', 8, 27, -2, 8, 27, 1, null); LR(v, 'arm', 5, 22, -2, 8, 22, 1, C.JK_D);
   LR(v, 'fore', 6, 17, -1, 7, 21, 0, C.JK); LR(v, 'fore', 6, 17, -1, 7, 17, 0, C.JK_D);
   LR(v, 'hand', 6, 13, -1, 7, 16, 0, C.SKIN); LR(v, 'hand', 6, 13, -1, 7, 13, 0, C.SKIN_D);
-  // ---- sculpted child head: rounded bevel skull, delicate tapered chin, strictly flat female face (ZERO nose!), seamless bangs & twin buns
-  C2(v, 'head', -6, 32, -6, 5, 41, 5, C.SKIN, 2);
-  C2(v, 'head', -5, 31, -5, 4, 31, 5, C.SKIN, 2);
-  C2(v, 'head', -4, 30, -4, 3, 30, 4, C.SKIN, 1);
+  // ---- sculpted child head: Liu-Bai-spec tapered oval chin + 3D ears, strictly flat female face (ZERO nose!), seamless bangs & twin buns
+  sculptHead(v, { y0: 30, y1: 41, w: 6, F: 5, zBack: -6, skin: C.SKIN, skinD: C.SKIN_D, style: 'youth', earY: 33 });
   v.paint(q => (q.part === 'head' && q.c === C.SKIN && (q.y >= 38 || q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.y >= 33)) ? C.HAIR : null));
   B(v, 'head', -4, 34, 5, -3, 35, 5, C.EYE); B(v, 'head', 2, 34, 5, 3, 35, 5, C.EYE);
   B(v, 'head', -1, 32, 5, 0, 32, 5, C.MOUTH);
@@ -258,11 +257,14 @@ function buildKiller(big: boolean): V {
   { const [a, b] = LX(k.ax, k.aw + 0.5), [fa, fb] = LX(k.ax, k.aw - 0.5), hand = k.wrist - k.hand0;
     LR(v, 'arm', a, k.elbow, -2, b, k.neck - 1, 2, C.ROBE); LR(v, 'arm', a, k.neck - 6, -3, b + 1, k.neck - 1, 3, C.CLOAK); LR(v, 'arm', a, k.neck - 1, -3, b + 1, k.neck - 1, 3, C.CLOAK_L); LR(v, 'arm', b + 1, k.neck - 1, -3, b + 1, k.neck - 1, 3, null); LR(v, 'arm', a, k.neck - 6, -3, b + 1, k.neck - 6, 3, C.CLOAK_D);
     LR(v, 'fore', fa, k.wrist, -2, fb, k.elbow - 1, 1, C.GLOVE_D); LR(v, 'fore', fa, k.elbow - 2, -2, fb, k.elbow - 1, 1, C.ROBE);
+    armBracer(v, 'foreL', fa, fb, k.wrist, k.elbow - 3, -2, 1, C.GLOVE_D, C.BELT, C.BRONZE);
+    armBracer(v, 'foreR', -1 - fb, -1 - fa, k.wrist, k.elbow - 3, -2, 1, C.GLOVE_D, C.BELT, C.BRONZE);
     LR(v, 'hand', fa, k.hand0, -2, fb, k.hand0 + hand - 1, 1, C.GLOVE);
   }
-  // ---- sculpted rounded hood dome over the shadowed face
+  // ---- sculpted rounded hood dome with tapered lower jaw contour over the shadowed face
   { const h0 = k.head, F = 4;
-    C2(v, 'head', -7, h0 - 1, -7, 6, h0 + 11, 6, C.CLOAK, 2);
+    C2(v, 'head', -7, h0 + 2, -7, 6, h0 + 11, 6, C.CLOAK, 2);
+    C2(v, 'head', -6, h0 - 1, -6, 5, h0 + 1, 5, C.CLOAK, 2);
     C2(v, 'head', -6, h0 + 12, -6, 5, h0 + 12, 5, C.CLOAK, 2);
     C2(v, 'head', -4, h0 + 13, -4, 3, h0 + 13, 3, C.CLOAK_L, 2);
     B(v, 'head', -4, h0, F + 1, 3, h0 + 10, 6, null);
@@ -426,10 +428,9 @@ function buildFather(): V {
     LR(v, 'arm', a, k.elbow, -2, b, k.neck - 1, 2, C.JK); LR(v, 'arm', a, k.neck - 1, -2, b, k.neck - 1, 2, C.JK_L); LR(v, 'arm', b, k.neck - 1, -2, b, k.neck - 1, 2, null); LR(v, 'arm', a, k.elbow, -2, b, k.elbow, 2, C.JK_D);
     LR(v, 'fore', fa, k.wrist, -1, fb, k.elbow - 1, 1, C.SKIN); LR(v, 'hand', fa, k.hand0, -2, fb, k.wrist - 1, 1, C.SKIN); LR(v, 'hand', fa, k.hand0, -2, fb, k.hand0, 1, C.SKIN_D);
   }
-  // sculpted rounded-bevel craftsman head + tapered jaw + short beard & topknot
+  // sculpted Liu-Bai-spec craftsman head + tapered jaw + 3D ears + short beard & topknot
   { const h0 = k.head;
-    C2(v, 'head', -5, h0 + 2, -5, 4, h0 + 10, 4, C.SKIN, 2);
-    C2(v, 'head', -4, h0, -4, 3, h0 + 1, 4, C.SKIN, 1);
+    sculptHead(v, { y0: h0, y1: h0 + 10, w: 5, F: 4, zBack: -5, skin: C.SKIN, skinD: C.SKIN_D, style: 'heroic', earY: h0 + 4 });
     v.paint(q => (q.part === 'head' && q.c === C.SKIN && (q.y >= h0 + 8 || q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.y >= h0 + 5)) ? C.HAIR : null));
     C2(v, 'head', -5, h0 + 11, -5, 4, h0 + 11, 4, C.HAIR, 2);
     B(v, 'head', -3, h0 + 6, 5, -2, h0 + 6, 5, C.EYE); B(v, 'head', 1, h0 + 6, 5, 2, h0 + 6, 5, C.EYE);
