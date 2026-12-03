@@ -127,7 +127,7 @@ export function pine(w: W, x: number, z: number, h: number, trunkC: number, leaf
  */
 export function deadTree(w: W, x: number, z: number, h: number, bark: number, dark: number, o: { seed?: number; leaves?: number; leavesTop?: number; moss?: boolean | number; hang?: 'deadvine' | 'moss'; crow?: number } = {}) {
   const X = M(x), Z = M(z), T = M(h), s = o.seed ?? 1, tr = h >= 5.5 ? 3 : 2, p = plot(w);
-  flare(w, X, Z, tr, bark, dark, s, 3, h >= 5.5 ? 5 : 4);
+  flare(w, X, Z, tr, bark, dark, s, 3, h >= 5.5 ? 5 : 4, o.moss === false ? dark : MOSS_D);
   const D = dirs(s + 7), [kx, kz] = D[0], k1 = Math.round(T * 0.26), ur = Math.max(2, tr - 1), k2 = Math.round(T * 0.48), k3 = Math.round(T * 0.7);
   // the lower trunk is blocks (it carries the hollow), the rest is prisms
   w.box(X - tr, 0, Z - tr, X + tr, k1 + tr + 1, Z + tr, bark);

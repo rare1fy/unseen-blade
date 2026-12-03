@@ -37,7 +37,7 @@ const DW = path.join(ROOT, 'dist-wx'), bundle = fs.readFileSync(path.join(DW, 'g
 // Bake static terrain with the same definitions used by procedural rooms.
 // Keep the title stage in its own tiny subpackage (`scenery0`, ~0.44 MB) so the main package stays safely under WeChat's 4 MB upload limit.
 const scenes = new Map();
-const BOSS_IDS = new Set(['mint', 'baimen', 'wl_flagship', 'cx_hall']);
+const BOSS_IDS = new Set(['hj_boss_temple', 'mint', 'baimen', 'wl_flagship', 'cx_hall']);
 const packBudget = (rawBins) => {
   const allBins = rawBins.map(({ name, data }) => {
     const id = name.startsWith('map-') ? name.split('-')[1] : name.slice(0, -4);

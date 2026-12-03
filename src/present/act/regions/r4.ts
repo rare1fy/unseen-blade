@@ -43,8 +43,7 @@ export const REGION_4: RegionDef = {
   // the deck's guard first, then 周黯 with his crew (he calls his shield-bearers in himself)
   bossWaves: [['wl_shield', 'wl_xbow', 'wl_chain', 'wl_oil', 'wl_spear'], ['wl_boss', 'wl_spear', 'wl_spear']],
   boss: 'wl_boss',
-  // a night on the river: the fires on the water are the light. (The season only tints the light here: 'spring' because 'winter'
-  // snows on the decks — the snow is region five's — and 'autumn' drops maple leaves, which read Japanese.)
-  spec: { season: 'spring', time: 'night', weather: 'clear' },
+  // a winter night on the Yangtze: the burning fleet is the light (Wulin locales set noSnow: true, noLeaves: true so decks stay dark wet timber with zero pink petals or snow).
+  spec: { season: 'winter', time: 'night', weather: 'clear' },
   music: { fight: 'bgm_battle', boss: 'bgm_boss' },
 };

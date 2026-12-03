@@ -2,7 +2,7 @@
 // 麦个子 / 麦垛、黄巾旗、陶瓮、筐、车轮，以及「水渠记号」（组在沙盒里删不掉地面格子：先在 y = −1 涂记号色，far() 统一挖开放水）。
 // 铁律：横平竖直的大块体，斜面只用两三层宽台阶；花纹都是结构（夯层、板缝、麦垄、捆绳），没有逐格随机色。
 import type { Ctx } from '../../scenes/stage';
-import { M, type W } from '../../scenes/props';
+import { M, SZ, type W } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
 import { loc, locM, type Bx, type P3 } from '../../scenes/k_village';
 import { addCardKind, stamp } from '../../scenes/cards';
@@ -68,7 +68,7 @@ export const frame = (w: W, x: number, z: number, r = 0) => loc(w, M(x), M(z), r
 /** a wing group faces the battle floor (s = +1 → its front looks toward −x) */
 export const faceOf = (s: number) => (s > 0 ? 3 : s < 0 ? 1 : 0);
 /** back-row pieces face the camera, everything else faces the battle floor */
-export const orient = (p: Place) => (p.z < -8.6 ? 0 : faceOf(p.s));
+export const orient = (p: Place) => (p.s === 0 || p.z < SZ(-8.6) ? 0 : faceOf(p.s));
 export const ring = (B: Bx, a: number, c: number, b: number, e: number, y: number, col: number) => { B(a, y, c, b, y, c, col); B(a, y, e, b, y, e, col); B(a, y, c, a, y, e, col); B(b, y, c, b, y, e, col); };
 /** a plus-section pole (a round timber) from y0 to y1 */
 export const pole = (B: Bx, x: number, z: number, y0: number, y1: number, col: number) => { B(x - 1, y0, z, x + 1, y1, z, col); B(x, y0, z - 1, x, y1, z + 1, col); };

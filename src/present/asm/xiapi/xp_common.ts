@@ -5,12 +5,108 @@
 // 战斗区里的积水矩形由 poolsOf(spec.seed) 给出：show.ts 用 LOCALES[id].pools(spec.seed) 取同一份给水鬼用，所以必须只看种子。
 import * as THREE from 'three';
 import { attachCraftWater } from '../../look/craft';
-import type { Ctx } from '../../scenes/stage';
-import { M, AREA, PLAY, hash, STAGE_BIG } from '../../scenes/props';
+import type { Ctx, Mood } from '../../scenes/stage';
+import { M, AREA, PLAY, GRID, hash, STAGE_BIG } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
+import { voxX, voxZ } from '../../look/worldGrid';
 import { plot, tone } from '../../scenes/flora';
+import { FloorGrid, FLOOR, type ShapePlan } from '../roomShape';
 import type { Group, Layout, Place, Rect } from '../types';
 import { XP, XP_MARK, frame, orient, faceOf, wp, capCol, fireLight, brazier, sackRow, crate, bollard, sunkBoat, markWater } from './xp_kit';
+
+/** Moody winter river-fortress atmosphere for 浮栈巷 (xp_lane): crisp cold slate dusk, dialed-back fog (fogD <= 0.015, mistA <= 0.08). */
+export const XP_LANE_MOOD: Mood = {
+  sky: true, bg: 0x202c38, fog: 0x30404e, fogD: 0.012,
+  hemiSky: 0x829ab2, hemiGround: 0x222c34, hemiI: 1.4,
+  moon: 0xc2d8ee, moonI: 2.15, key: 0xb2c6d8, keyI: 0.44,
+  earth: [0x1c2830, 0x1f2c34, 0x18232b], mist: 0x6e8294, mistA: 0.06,
+  skyTop: 0x141e2c, skyMid: 0x2a3a4a, skyHor: 0x5c7082,
+  skyDisc: [-0.32, 0.28, -1], skyDiscCol: [0.85, 0.92, 1.05], moonPos: [-8, 14, -9],
+  exposure: 1.28, bloomT: 1.3, glowK: 1.5,
+};
+
+/** Brooding winter overcast steel-grey rampart mood for 湿马道 (xp_wall): crisp cold depth (fogD <= 0.015, mistA <= 0.08). */
+export const XP_WALL_MOOD: Mood = {
+  sky: true, bg: 0x242e38, fog: 0x364450, fogD: 0.013,
+  hemiSky: 0x889cb0, hemiGround: 0x242c34, hemiI: 1.44,
+  moon: 0xc6d8ea, moonI: 2.05, key: 0xb4c4d4, keyI: 0.42,
+  earth: [0x1c262e, 0x202a32, 0x18222a], mist: 0x768896, mistA: 0.065,
+  skyTop: 0x182230, skyMid: 0x303e4c, skyHor: 0x647686,
+  skyDisc: [0.22, 0.34, -1], skyDiscCol: [0.75, 0.82, 0.92], moonPos: [6, 15, -8],
+  exposure: 1.28, bloomT: 1.35, glowK: 1.48,
+};
+
+/** Frozen twilight mood for 白门楼 (xp_gate boss): deep indigo-slate sky with strong moonlight & glowing lanterns (fogD <= 0.015, mistA <= 0.08). */
+export const XP_GATE_MOOD: Mood = {
+  sky: true, bg: 0x182230, fog: 0x283646, fogD: 0.014,
+  hemiSky: 0x7892ae, hemiGround: 0x1e2832, hemiI: 1.38,
+  moon: 0xc8dcf4, moonI: 2.35, key: 0xb6c8dc, keyI: 0.48,
+  earth: [0x18242c, 0x1c2830, 0x141f28], mist: 0x607488, mistA: 0.07,
+  skyTop: 0x101828, skyMid: 0x243448, skyHor: 0x52667a,
+  skyDisc: [-0.28, 0.36, -1], skyDiscCol: [0.95, 1.0, 1.15], moonPos: [-9, 14, -10],
+  exposure: 1.3, bloomT: 1.25, glowK: 1.6,
+};
+
+/** Clip/filter shallow puddles strictly to flat FLOOR cells (elevAt === 0, clear of pits/bridges/stones/solid/platforms/ramps). */
+export function clipPoolsToShape(pools: Rect[], shape?: ShapePlan): Rect[] {
+  if (!shape || !pools.length) return pools;
+  const g = new FloorGrid(shape);
+  const blocked: Rect[] = [
+    ...shape.pits,
+    ...shape.bridges,
+    ...(shape.stones ?? []),
+    ...shape.solid,
+    ...(shape.platforms ?? []),
+    ...(shape.ramps ?? []),
+    ...(shape.fixed?.closed ?? []),
+  ];
+  const pad = 0.28;
+  const safeCell = (i: number, j: number) => {
+    if (g.kind(i, j) !== FLOOR || g.elevAt(i, j) !== 0) return false;
+    const x = g.cx(i), z = g.cz(j);
+    if (x <= shape.box.x0 + pad || x >= shape.box.x1 - pad || z <= shape.box.z0 + pad || z >= shape.box.z1 - pad) return false;
+    for (let k = 0; k < blocked.length; k++) {
+      const b = blocked[k];
+      if (x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad) return false;
+    }
+    return true;
+  };
+  const out: Rect[] = [];
+  for (const q of pools) {
+    const i0 = Math.max(0, g.ix(q.x0 + 0.02)), i1 = Math.min(g.nx - 1, g.ix(q.x1 - 0.02));
+    const j0 = Math.max(0, g.iz(q.z0 + 0.02)), j1 = Math.min(g.nz - 1, g.iz(q.z1 - 0.02));
+    if (i1 < i0 || j1 < j0) continue;
+    const w = i1 - i0 + 1, h = j1 - j0 + 1;
+    const heights = new Int32Array(w);
+    let bestArea = 0, bx0 = 0, bx1 = -1, bz0 = 0, bz1 = -1;
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) heights[c] = safeCell(i0 + c, j0 + r) ? heights[c] + 1 : 0;
+      for (let c0 = 0; c0 < w; c0++) {
+        let minH = heights[c0];
+        if (!minH) continue;
+        for (let c1 = c0; c1 < w; c1++) {
+          if (heights[c1] < minH) minH = heights[c1];
+          if (!minH) break;
+          const area = (c1 - c0 + 1) * minH;
+          if (area > bestArea) {
+            bestArea = area;
+            bx0 = i0 + c0; bx1 = i0 + c1;
+            bz0 = j0 + r - minH + 1; bz1 = j0 + r;
+          }
+        }
+      }
+    }
+    if (bestArea < 9) continue;
+    const rx0 = Math.max(q.x0, g.x0 + bx0 * GRID);
+    const rx1 = Math.min(q.x1, g.x0 + (bx1 + 1) * GRID);
+    const rz0 = Math.max(q.z0, g.z0 + bz0 * GRID);
+    const rz1 = Math.min(q.z1, g.z0 + (bz1 + 1) * GRID);
+    if (rx1 - rx0 >= 1.35 && rz1 - rz0 >= 1.35) {
+      out.push({ x0: +rx0.toFixed(2), x1: +rx1.toFixed(2), z0: +rz0.toFixed(2), z1: +rz1.toFixed(2) });
+    }
+  }
+  return out;
+}
 
 // ------------------------------------------------------------------ the pools on the battle floor
 /**
@@ -64,24 +160,38 @@ export const floorBox = () => ({ X0: M(AREA.x0 - 6), X1: M(AREA.x1 + 6), Z0: M(A
  * a cell the pave leaves null is water. Then the water: a dark bed plane under the whole stage and the semi-transparent surface on it
  * (both under the floor's top, so the paving hides them and only the open cells show water).
  */
-export function xpFloor(c: Ctx, f: { layout: Layout; p: Place }, pools: Rect[], pave: Pave, o: { keep?: (x: number, z: number) => boolean } = {}) {
+export function xpFloor(c: Ctx, f: { layout: Layout; p: Place; arena?: { shape?: ShapePlan } }, pools: Rect[], pave: Pave, o: { keep?: (x: number, z: number) => boolean } = {}) {
+  const safePools = clipPoolsToShape(pools, f.arena?.shape);
   const w = c.w, { X0, X1, Z0, Z1 } = floorBox(), band = 0.75, rim = CELL * 2.01;
   const PB = { x0: PLAY.x0 - band, x1: PLAY.x1 + band, z0: PLAY.z0 - band, z1: PLAY.z1 + 2 };
   for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) {
     const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
     // act-146: walkable shallow puddles (pools) keep visible wet sunken flagstones underneath instead of looking like bottomless deep canals!
-    if (pools.some(q => inR(q, x, z))) { w.set(X, -1, Z, slabs(X, Z, 10, 10, XP.shore, XP.dark)); continue; }
+    if (safePools.some(q => inR(q, x, z))) { w.set(X, -1, Z, slabs(X, Z, 10, 10, XP.shore, XP.dark)); continue; }
     const inP = inR(PB, x, z), path = f.layout.path.find(q => inR(q, x, z)) ?? null;
-    // (the place's own structure on the battle floor — the lane's boardwalk — runs right up to the water, no stone rim)
     // the pool's edge: one cell of dark wet stone at the water, then one of a pale kerb (frames the shallow puddle in every light)
-    if (!o.keep?.(x, z) && pools.some(q => inR(q, x, z, rim))) { w.set(X, -1, Z, pools.some(q => inR(q, x, z, CELL * 1.01)) ? XP.slabW : XP.kerb); continue; }
+    if (!o.keep?.(x, z) && safePools.some(q => inR(q, x, z, rim))) { w.set(X, -1, Z, safePools.some(q => inR(q, x, z, CELL * 1.01)) ? XP.slabW : XP.kerb); continue; }
     const col = pave(X, Z, x, z, inP ? 'play' : path ? 'path' : 'rest', path);
     if (col != null) w.set(X, -1, Z, col);
   }
-  // Thin translucent ankle-deep puddle glaze over each walkable pool (stone slabs & joints remain clearly visible underneath!)
-  if (pools.length) {
+  // Grounded stone embankment / boardwalk pilings at every paved shoreline facing open flood water (y = -11..-2)
+  for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) {
+    if (!w.has(X, -1, Z)) continue;
+    if (w.has(X - 1, -1, Z) && w.has(X + 1, -1, Z) && w.has(X, -1, Z - 1) && w.has(X, -1, Z + 1)) continue;
+    const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
+    const onNarrowPath = !inR(PB, x, z) && f.layout.path.some(q => inR(q, x, z) && Math.min(q.x1 - q.x0, q.z1 - q.z0) < 4);
+    if (onNarrowPath) {
+      w.set(X, -2, Z, XP.woodD);
+      if ((((X + Z) % 12) + 12) % 12 === 0) w.box(X, -12, Z, X, -3, Z, XP.woodD);
+    } else {
+      w.box(X, -11, Z, X, -2, Z, XP.stoneDD);
+      w.set(X, -7, Z, XP.shore);
+    }
+  }
+  // Thin translucent ankle-deep puddle glaze over each clipped flat-floor pool (never over moats or bridges!)
+  if (safePools.length) {
     const pMat = attachCraftWater(new THREE.MeshStandardMaterial({ color: 0x3a5462, roughness: 0.14, metalness: 0.28, transparent: true, opacity: 0.36, depthWrite: false, emissive: new THREE.Color(0x0c1820) }));
-    for (const q of pools) {
+    for (const q of safePools) {
       const pw = Math.max(0.2, q.x1 - q.x0 - CELL * 0.4), pd = Math.max(0.2, q.z1 - q.z0 - CELL * 0.4);
       const pm = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), pMat);
       pm.rotation.x = -Math.PI / 2;
@@ -92,9 +202,10 @@ export function xpFloor(c: Ctx, f: { layout: Layout; p: Place }, pools: Rect[], 
   }
   waterPlanes(c);
 }
-/** the deep flood bed and surface (once per stage). Recessed at y = -0.52 m so impassable deep canals (~ PIT) show their true
- *  stone embankment drop-off and can never be confused with walkable shallow puddles on the paved street. */
+/** the deep flood bed and surface (once per stage). Calls earthHole(-70,-70,70,70) so the -0.14m earth plane NEVER covers
+ *  Xiapi's -0.52m flood water! */
 export function waterPlanes(c: Ctx) {
+  c.earthHole?.(-70, -70, 70, 70);
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), new THREE.MeshLambertMaterial({ color: XP.bed }));
   bed.rotation.x = -Math.PI / 2; bed.position.y = -0.78; bed.receiveShadow = true; c.add(bed);
   const top = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), attachCraftWater(new THREE.MeshStandardMaterial({ color: XP.water, roughness: 0.22, metalness: 0.3, transparent: true, opacity: 0.88, emissive: new THREE.Color(0x081014) })));
@@ -107,7 +218,7 @@ export function carveMarks(c: Ctx) {
   const w = c.w, gone: number[] = [], band = 0.8;
   for (const [k, v] of w.cells) {
     if (v.c !== XP_MARK) continue;
-    const X = Math.floor(k / (1024 * 1024)) - 512, Z = (k % 1024) - 512, x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
+    const X = voxX(k), Z = voxZ(k), x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
     if (x > PLAY.x0 - band && x < PLAY.x1 + band && z > PLAY.z0 - band && z < PLAY.z1 + band) v.c = XP.shore; else gone.push(k);
   }
   for (const k of gone) w.cells.delete(k);
@@ -141,22 +252,26 @@ export function commonGroups(pre: string): Group[] {
       B(-18, -1, -9, 18, -1, 14, XP.mud);
     } },
     { id: `${pre}_float`, name: '漂箱', tags: ['water', 'low'], foot: { w: 2.2, d: 2.2 }, h: 0.6, kinds: ['wing', 'back'], size: 'S', build(c, p) {
-      // a patch of flood with crates sunk to their middles, a door leaf floating flat, a jar on its side
+      // a patch of flood with crates sunk into submerged debris/shoal down to y = -11, a door leaf and jar resting on it
       const B = frame(c.w, p.x, p.z, orient(p));
       markWater(B, -14, -12, 14, 12, 2);
+      B(-10, -11, -9, -2, -1, 0, XP.woodD); B(0, -11, -9, 6, -1, -3, XP.woodD);
+      B(-4, -11, 4, 10, -1, 10, XP.woodD); B(8, -11, -2, 12, -1, 1, 0x3a3632);
       crate(B, -6, -4, 4); crate(B, 3, -6, 3);
       B(-4, 0, 4, 10, 0, 10, XP.plank); for (let x = -4; x <= 10; x += 4) B(x, 0, 4, x, 0, 10, XP.plankD); B(-4, 0, 6, 10, 0, 6, XP.woodD);
       B(8, 0, -2, 12, 2, 1, 0x5e5650); B(9, 3, -1, 11, 3, 0, 0x4a4440);
     } },
     { id: `${pre}_moor`, name: '系船石', tags: ['stone', 'low'], foot: { w: 1.4, d: 2.2 }, h: 0.8, kinds: ['wing'], size: 'S', build(c, p) {
       const B = frame(c.w, p.x, p.z, faceOf(p.s || 1));
+      B(-14, -11, -4, -6, -1, 4, XP.stoneDD); B(6, -11, -4, 14, -1, 4, XP.stoneDD);
       bollard(B, -10, 0, 10); bollard(B, 10, 0, 9);
       B(-6, 7, 0, 6, 7, 0, XP.rope); B(-2, 0, 4, 3, 1, 8, XP.rope); B(-1, 2, 5, 2, 2, 7, XP.ropeD);
       markWater(B, -14, -9, 14, -5, 1);
     } },
     { id: `${pre}_skiff`, name: '半沉的船', tags: ['boat', 'water', 'low'], foot: { w: 3.0, d: 1.6 }, h: 0.6, kinds: ['wing', 'back'], size: 'S', build(c, p) {
       const B = frame(c.w, p.x, p.z, 0); sunkBoat(B, 0, 0, 30, 6);
-      B(-6, 2, -12, 10, 2, -11, XP.woodD);   // an oar adrift beside it
+      // Grounded oar resting cleanly along the port gunwale (y = 7 directly on y = 6 gunwale z = -6..-5, zero floating voxels!)
+      B(-12, 7, -6, 6, 7, -5, XP.woodD); B(7, 7, -6, 11, 7, -4, XP.plank);
     } },
   ];
 }
@@ -187,32 +302,37 @@ export function commonFiller(pre: string): Group[] {
 export function farMass(c: Ctx, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, side: number, o: { top?: number; low?: number; band?: number } = {}) {
   plot(c.w).masses.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1), cx: 0, cz: 0, top: o.top ?? tone(side, 1.12), side, low: o.low ?? tone(side, 0.7), band: o.band ?? 0 });
 }
-/** a far flooded house (m): a white body standing in the water (its wet foot a dark band, dark posts every 10 cells and a band of dark
- *  windows on the faces), a black roof of three stepped slabs, snow / frost on each */
-export function farHouse(c: Ctx, x: number, z: number, hw: number, hd: number, H: number, cap: number, o: { cut?: boolean } = {}) {
+/** a far flooded house (m): a white body standing solidly down to y = -12 in the flood bed (wet dark waterline band, dark posts every
+ *  10 cells, recessed dark windows), a dark black-tile three-tier roof with frost ridge & upturned gable finials */
+export function farHouse(c: Ctx, x: number, z: number, hw: number, hd: number, H: number, cap: number, o: { cut?: boolean; stone?: boolean } = {}) {
   const X = M(x), Z = M(z);
-  farMass(c, X - hw, -1, Z - hd, X + hw, H, Z + hd, XP.plasterD, { band: 7, low: XP.dampD, top: XP.plaster });
+  const body = o.stone ? XP.stone : XP.plasterD;
+  const topC = o.stone ? XP.stoneL : XP.plaster;
+  farMass(c, X - hw, -12, Z - hd, X + hw, H, Z + hd, body, { band: 18, low: o.stone ? XP.stoneDD : XP.dampD, top: topC });
   // posts and a window band as thin plates on the four faces (their own prisms, a cell proud)
-  for (let a = X - hw; a <= X + hw; a += 10) for (const zz of [Z - hd - 1, Z + hd + 1]) farMass(c, a, 6, zz, a + 1, H, zz, XP.woodD, { top: XP.woodD, low: XP.woodD });
-  for (let b = Z - hd; b <= Z + hd; b += 10) for (const xx of [X - hw - 1, X + hw + 1]) farMass(c, xx, 6, b, xx, H, b + 1, XP.woodD, { top: XP.woodD, low: XP.woodD });
-  const wy = Math.round(H * 0.55);
+  for (let a = X - hw; a <= X + hw; a += 10) for (const zz of [Z - hd - 1, Z + hd + 1]) farMass(c, a, 4, zz, a + 1, H, zz, XP.woodD, { top: XP.woodD, low: XP.woodD });
+  for (let b = Z - hd; b <= Z + hd; b += 10) for (const xx of [X - hw - 1, X + hw + 1]) farMass(c, xx, 4, b, xx, H, b + 1, XP.woodD, { top: XP.woodD, low: XP.woodD });
+  const wy = Math.round(H * 0.54);
   for (const xx of [X - hw - 1, X + hw + 1]) farMass(c, xx, wy, Z - hd + 4, xx, wy + 5, Z + hd - 4, XP.dark, { top: XP.dark, low: XP.dark });
   for (const zz of [Z - hd - 1, Z + hd + 1]) farMass(c, X - hw + 4, wy, zz, X + hw - 4, wy + 5, zz, XP.dark, { top: XP.dark, low: XP.dark });
   let y = H + 1;
   const tiers: Array<[number, number, number]> = [[hw + 4, hd + 5, 3], [hw + 1, hd + 1, 3], [hw - 2, hd - 4, 3]];
-  tiers.forEach(([a, b, th], i) => { if (b < 2) return; const a1 = o.cut && i ? Math.round(a * 0.3) : a; farMass(c, X - a, y, Z - b, X + a1, y + th - 1, Z + b, XP.tile, { top: cap === XP.snow || i === 2 ? cap : XP.tileL, low: XP.tileD, band: 1 }); y += th; });
+  tiers.forEach(([a, b, th], i) => { if (b < 2) return; const a1 = o.cut && i ? Math.round(a * 0.3) : a; farMass(c, X - a, y, Z - b, X + a1, y + th - 1, Z + b, XP.tile, { top: i === 2 ? cap : XP.tileL, low: XP.tileD, band: 1 }); y += th; });
+  // dark roof ridge beam with frost crown
+  const ra = o.cut ? Math.round((hw - 2) * 0.3) : hw - 2;
+  farMass(c, X - (hw - 2), y, Z - 2, X + ra, y + 2, Z + 2, XP.tileD, { top: cap, low: XP.tileD });
 }
-/** a far city wall along x (m) at z, H cells tall: the body, a walkway course, merlons 6 cells wide every 10 (snow / frost on top) */
+/** a far city wall along x (m) at z, H cells tall, rooted down to y = -12 in the flood bed */
 export function farWall(c: Ctx, x0: number, x1: number, z: number, H: number, cap: number, d = 30) {
   const X0 = M(x0), X1 = M(x1), Z = M(z);
-  farMass(c, X0, -1, Z - d, X1, H, Z, XP.brickD, { band: 10, low: XP.brickW, top: cap });
+  farMass(c, X0, -12, Z - d, X1, H, Z, XP.brickD, { band: 21, low: XP.brickW, top: cap });
   farMass(c, X0, H + 1, Z - 3, X1, H + 4, Z, XP.brickD, { top: cap });
   for (let x = X0; x + 5 <= X1; x += 10) farMass(c, x, H + 5, Z - 3, x + 5, H + 9, Z, XP.brickD, { top: cap });
 }
-/** a far tower on the wall (m): a brick base, a white storey, two black roof slabs (a city gate tower in the mist) */
+/** a far tower on the wall (m): a brick base rooted down to y = -12, a white storey, two black roof slabs */
 export function farTower(c: Ctx, x: number, z: number, hw: number, H: number, cap: number) {
   const X = M(x), Z = M(z);
-  farMass(c, X - hw, -1, Z - hw, X + hw, H, Z + hw, XP.brickD, { band: 10, low: XP.brickW, top: cap });
+  farMass(c, X - hw, -12, Z - hw, X + hw, H, Z + hw, XP.brickD, { band: 21, low: XP.brickW, top: cap });
   farMass(c, X - hw + 4, H + 1, Z - hw + 4, X + hw - 4, H + 22, Z + hw - 4, XP.plasterD, { top: XP.plaster });
   farMass(c, X - hw - 2, H + 23, Z - hw - 2, X + hw + 2, H + 26, Z + hw + 2, XP.tile, { top: cap, low: XP.tileD, band: 1 });
   farMass(c, X - hw + 5, H + 27, Z - hw + 5, X + hw - 5, H + 30, Z + hw - 5, XP.tile, { top: cap, low: XP.tileD, band: 1 });

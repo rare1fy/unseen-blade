@@ -4,11 +4,11 @@
 // 主色：焦砖灰、烧黑的木、剥落的暗朱、铜绿；火是暖色的点。和黄巾残村（黄土、茅草）一眼分开。
 import { burntInfill } from './ly_infill';
 import type { Ctx } from '../../scenes/stage';
-import { M, SX, SZ } from '../../scenes/props';
+import { M, AREA, SX, SZ } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
 import type { Landmark, Layout, Locale, Place } from '../types';
 import { LY, frame, up, wp, fireLight, smoke, shell, hanRoof, palaceWall, charPost, rubble, emberHeap, fireBasin, camel, lyQue, earthWall, beamDown, charTree } from './ly_kit';
-import { commonGroups, commonFiller, lyFloor, lyDress, lyFlankRuins } from './ly_common';
+import { commonGroups, commonFiller, lyFloor, lyDress, lyFlankRuins, LY_ROAD_MOOD } from './ly_common';
 import { ROAD_GROUPS } from './ly_road_props';
 
 /** a lit basin at local (x, z) of a landmark built with frame(p.x, p.z, 0), its light and (sometimes) smoke */
@@ -97,11 +97,16 @@ function floor(c: Ctx, f: { layout: Layout }) {
 // ------------------------------------------------------------------ the far ring: the outer palace wall, burnt halls behind it, dead trees, smoke
 function far(c: Ctx, f: { layout: Layout; p: Place }) {
   const w = c.w, r = f.p.rnd, B = frame(w, 0, 0, 0);
-  const Z0 = M(SZ(-18.6)), X0 = M(SX(-17)), X1 = M(SX(17));
+  const Z0 = M(SZ(-18.6)), X0 = Math.min(M(SX(-17)), M(AREA.x0 - 8)), X1 = Math.max(M(SX(17)), M(AREA.x1 + 8));
   palaceWall(B, X0, X1, Z0, Z0 + 8, 50, { drops: [[M(SX(-6.4)), M(SX(-4.6)), 16], [M(SX(4.4 + r(1) * 2)), M(SX(6.2 + r(1) * 2)), 22], [M(SX(-14)), M(SX(-12.2)), 30]], seed: f.p.seed });
-  // the halls behind it: an earth terrace each, rows of charred columns, a strip of roof left on one or two bays
-  for (let i = 0; i < 3; i++) {
-    const cx = M(SX(-10.5 + i * 10.5 + (r(10 + i) - 0.5) * 2)), cz = M(SZ(-21.6)) - Math.floor(r(20 + i) * 20), U = up(B, 10);
+  // the burnt palace halls behind the outer wall: scale count dynamically across wide W/XL maps so no blank edges appear
+  const spanM = (X1 - X0) * CELL;
+  const nHalls = Math.max(3, Math.round(spanM / 11.5));
+  const loX = X0 + 68, hiX = X1 - 68;
+  for (let i = 0; i < nHalls; i++) {
+    const t = nHalls > 1 ? i / (nHalls - 1) : 0.5;
+    const cx = Math.round(loX + t * (hiX - loX) + (r(10 + i) - 0.5) * 18);
+    const cz = M(SZ(-21.6)) - Math.floor(r(20 + i) * 20), U = up(B, 10);
     shell(B, cx - 64, -1, cz - 22, cx + 64, 9, cz + 22, LY.earth, LY.earthL);
     for (let x = cx - 56, k = 0; x <= cx + 56; x += 16, k++) {
       const h = r(30 + i * 9 + k) < 0.3 ? 14 + Math.floor(r(40 + k) * 12) : 46;
@@ -122,7 +127,7 @@ export const lyRoad: Locale = {
   infill: burntInfill('road'),
   id: 'ly_road', name: '铜驼道', theme: 'luoyang',
   layouts: ['axis', 'pair', 'offset'],
-  seasons: ['autumn', 'summer'], times: ['sunset', 'dusk', 'night', 'overcast', 'dawn'], weathers: ['embers', 'mist', 'rain', 'storm', 'clear'], noLeaves: true,
+  seasons: ['autumn'], times: ['sunset', 'dusk', 'night', 'overcast'], weathers: ['embers', 'mist', 'rain', 'storm', 'clear'], noLeaves: true, mood: LY_ROAD_MOOD,
   landmarks: LANDMARKS, groups: [...ROAD_GROUPS, ...commonGroups('ly_r')], filler: commonFiller('ly_r'),
   floor, far, dress: (c, f) => lyDress(c, f, { embers: 1.6 }),
 };

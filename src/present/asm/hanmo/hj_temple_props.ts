@@ -5,21 +5,26 @@ import type { Ctx } from '../../scenes/stage';
 import { M } from '../../scenes/props';
 import { pine, oak, deadTree } from '../../scenes/flora';
 import { locM } from '../../scenes/k_village';
-import { LEAF_BY, SAKURA } from '../season';
+import { LEAF_BY } from '../season';
 import type { Group, Place } from '../types';
 import { HC, frame, faceOf, orient, up, column, bracket, hanRoof, beamDown, columnDown, tileHeap, stele, bixie, banner, bannerPole, fuRope, fireBowl, que, jiazi, smoke } from './hj_temple_kit';
 
+const APRICOT: Array<[number, number]> = [[0xcfa09a, 0xe4beb6], [0xb8867c, 0xd8ada4]];
 const lampLight = (c: Ctx, p: Place, at: [number, number, number], k = 1, d = 4.5) => { if (p.lamp > 0.3) c.light(at, 0xff9a48, 2.4 * p.lamp * k, d); };
 /** the world point of a local cell of a piece placed with frame(p.x, p.z, r) */
 const wp = (p: Place, r: number, lx: number, y: number, lz: number) => locM(M(p.x), M(p.z), r, lx, y, lz);
-const layers = (B: ReturnType<typeof frame>, x0: number, x1: number, z: number, y0: number, y1: number) => { for (let y = y0 + 5; y < y1; y += 6) B(x0, y, z, x1, y, z, HC.earthD); };
+/** draw a rammed-earth wall segment with mortar bands strictly clipped to the segment's own height (zero floating bars) */
+const earthSeg = (B: ReturnType<typeof frame>, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, faceZ = z1) => {
+  B(x0, y0, z0, x1, y1, z1, HC.earth);
+  for (let y = y0 + 5; y < y1; y += 6) B(x0, y, faceZ, x1, y, faceZ, HC.earthD);
+};
 
 export const GROUPS: Group[] = [
   // ---- big (L)
   { id: 'hj_colonnade', name: '残廊', tags: ['building', 'ruin'], foot: { w: 2.8, d: 4.6 }, h: 4.7, kinds: ['wing', 'corner', 'back'], size: 'L', weight: 1.3, build(c, p) {
     const r = faceOf(p.s || 1), B = frame(c.w, p.x, p.z, r), U = up(B, 4);
     B(-31, -1, -16, 31, 3, 12, HC.stone); B(-31, 3, -16, 31, 3, 12, HC.earthL); B(-31, 3, 10, 31, 3, 12, HC.stoneL); B(-31, -1, 12, 31, 0, 12, HC.stoneD);
-    B(-31, 4, -15, -12, 36, -12, HC.earth); B(-11, 4, -15, 8, 26, -12, HC.earth); B(9, 4, -15, 31, 14, -12, HC.earth); layers(B, -31, 31, -12, 4, 36);
+    earthSeg(B, -31, -12, 4, 36, -15, -12); earthSeg(B, -11, 8, 4, 26, -15, -12); earthSeg(B, 9, 31, 4, 14, -15, -12);
     column(U, -22, 6, 46); column(U, 0, 6, 46); column(U, 22, 6, 16, { broken: true });
     bracket(U, -22, 6, 47); bracket(U, 0, 6, 47);
     B(-30, 58, 3, 8, 60, 9, HC.woodD); B(-30, 59, 9, 8, 59, 9, HC.redD);
@@ -27,24 +32,24 @@ export const GROUPS: Group[] = [
     banner(B, -18, -4, 10, 58, 28, { fu: true, rod: false });
     beamDown(U, 6, 28, -5); tileHeap(U, 20, -7, 8, 4, 2);
   } },
-  { id: 'hj_steles', name: '碑林', tags: ['stone', 'stele'], foot: { w: 2.6, d: 4.2 }, h: 2.7, kinds: ['wing'], size: 'L', weight: 1.2, build(c, p) {
+  { id: 'hj_steles', name: '碑林', tags: ['stone', 'stele'], foot: { w: 2.6, d: 3.8 }, h: 2.7, kinds: ['wing', 'corner'], size: 'M', weight: 1.3, build(c, p) {
     const B = frame(c.w, p.x, p.z, faceOf(p.s || 1));
-    stele(B, -16, -2, 'whole', { fu: true }); stele(B, 16, -2, 'broken');
-    B(-30, -1, 13, -4, 1, 24, HC.stone); B(-27, 2, 15, -7, 2, 22, HC.stoneD); B(-34, -1, 15, -31, 0, 22, HC.stoneL);
+    stele(B, -14, -2, 'whole', { fu: true }); stele(B, 14, -2, 'broken');
+    B(-26, -1, 13, -2, 1, 24, HC.stone); B(-23, 2, 15, -5, 2, 22, HC.stoneD); B(-28, -1, 15, -27, 0, 22, HC.stoneL);
   } },
   { id: 'hj_sidehall', name: '残配殿', tags: ['building', 'ruin', 'light'], foot: { w: 4.0, d: 4.0 }, h: 4.4, kinds: ['corner', 'wing', 'back'], size: 'L', build(c, p) {
     const r = orient(p), B = frame(c.w, p.x, p.z, r), U = up(B, 3);
     B(-28, -1, -26, 28, 2, 24, HC.stone); B(-28, 2, -26, 28, 2, 24, HC.earthL); B(-28, -1, 24, 28, 0, 24, HC.stoneD);
-    B(-26, 3, -24, 0, 38, -21, HC.earth); B(1, 3, -24, 26, 22, -21, HC.earth); layers(B, -26, 26, -21, 3, 38);
+    earthSeg(B, -26, 0, 3, 38, -24, -21); earthSeg(B, 1, 26, 3, 22, -24, -21);
     B(-26, 3, -20, -23, 38, 8, HC.earth); B(-26, 3, 9, -23, 24, 16, HC.earth); B(23, 3, -20, 26, 16, 0, HC.earth);
     column(U, -14, 14, 35); column(U, 14, 14, 14, { broken: true, char: true });
     hanRoof(B, -32, 0, -30, 20, 39, [[0, 3], [6, 3]], 1, { cut1: true });
-    banner(B, -8, 8, -20, 32, 22, { fu: true });
+    banner(B, -20, -4, -20, 32, 20, { fu: true });
     tileHeap(U, 12, -6, 10, 8, 3); beamDown(U, 2, 22, 8);
     const lit = p.time !== 'day', f = fireBowl(U, -14, -8, lit, 5);
     if (lit) lampLight(c, p, wp(p, r, f[0], f[1] + 3 + 3, f[2]), 0.9, 5);
   } },
-  { id: 'hj_camp', name: '黄巾营', tags: ['camp', 'fire', 'light', 'cloth'], foot: { w: 3.2, d: 4.4 }, h: 2.6, kinds: ['wing'], size: 'L', build(c, p) {
+  { id: 'hj_camp', name: '黄巾营', tags: ['camp', 'fire', 'light', 'cloth'], foot: { w: 3.2, d: 4.4 }, h: 2.6, kinds: ['wing', 'corner'], size: 'L', weight: 1.3, build(c, p) {
     const r = faceOf(p.s || 1), B = frame(c.w, p.x, p.z, r), CAN = 0xb09050;
     for (const a of [-27, 27]) for (const b of [-16, 8]) B(a - 1, -1, b - 1, a + 1, 34, b + 1, HC.woodD);
     B(-30, 35, -18, 30, 35, 10, CAN); B(-20, 34, -12, 20, 34, 4, CAN);
@@ -116,7 +121,7 @@ export const GROUPS: Group[] = [
     oak(c.w, p.x, p.z, 5.2 + p.rnd(1) * 1.4, { seed: p.seed, bark: 0x4a3c30, dark: 0x30261e, leaf: col[0], leafTop: col[1], low: 0.42, width: 1.15, vines: 0 });
   } },
   { id: 'hj_peach', name: '野桃', tags: ['tree', 'spring'], foot: { w: 2.2, d: 2.2 }, h: 6.8, kinds: ['wing', 'back', 'corner'], size: 'M', seasons: ['spring'], weight: 2, build(c, p) {
-    const col = SAKURA[Math.floor(p.rnd(1) * SAKURA.length) % SAKURA.length];
+    const col = APRICOT[Math.floor(p.rnd(1) * APRICOT.length) % APRICOT.length];
     oak(c.w, p.x, p.z, 4.8 + p.rnd(2) * 1.2, { seed: p.seed, bark: 0x3e2e28, dark: 0x281c18, leaf: col[0], leafTop: col[1], low: 0.42, width: 1.1, vines: 0 });
   } },
   // ---- small (S): the near rows take only the low ones (≤ 1.6 m)

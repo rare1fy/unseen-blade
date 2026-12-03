@@ -4,10 +4,11 @@
 // 和铜驼道（宫墙、石板御道、铜驼）不同：这里是民居的夯土和焦木，地面是夯土和碎砖，矮、密、乱。
 import { burntInfill } from './ly_infill';
 import type { Ctx } from '../../scenes/stage';
-import { M, SX, SZ } from '../../scenes/props';
+import { M, AREA, SX, SZ } from '../../scenes/props';
+import { CELL } from '../../bestiary/kit';
 import type { Landmark, Layout, Locale, Place } from '../types';
 import { LY, frame, up, wp, fireLight, smoke, rubble, emberHeap, fireBasin, frameBay, earthWall, hanRoof, beamDown, charTree, shell } from './ly_kit';
-import { commonGroups, commonFiller, lyFloor, lyDress, lyFlankRuins } from './ly_common';
+import { commonGroups, commonFiller, lyFloor, lyDress, lyFlankRuins, LY_WARD_MOOD } from './ly_common';
 import { WARD_GROUPS } from './ly_ward_props';
 
 function basin(c: Ctx, p: Place, B: ReturnType<typeof frame>, x: number, z: number, h = 10) {
@@ -63,8 +64,8 @@ const LANDMARKS: Landmark[] = [
 function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   const hall = f.arena?.shape;
   if (hall?.fixed?.id === 'fallen_hall') {
-    const slabs = { n: 32, m: 22, joint: 0x47413a, body: 0x827b6e };
-    lyFloor(c, f, { court: slabs, path: slabs, kerb: slabs.joint,
+    const slabs = { n: 32, m: 24, joint: 0x6a6359, body: 0x7e776c };
+    lyFloor(c, f, { court: slabs, path: slabs, kerb: 0x5c554c,
       patches: [{ rect: hall.box, surface: slabs }], outer: [LY.ashD, LY.earthD, LY.charL] });
     return;
   }
@@ -84,10 +85,15 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
 // ------------------------------------------------------------------ the far ring: the ward wall, a row of burnt houses beyond, dead trees, smoke
 function far(c: Ctx, f: { layout: Layout; p: Place }) {
   const w = c.w, r = f.p.rnd, B = frame(w, 0, 0, 0);
-  const Z0 = M(SZ(-18.4)), X0 = M(SX(-17)), X1 = M(SX(17));
+  const Z0 = M(SZ(-18.4)), X0 = Math.min(M(SX(-17)), M(AREA.x0 - 8)), X1 = Math.max(M(SX(17)), M(AREA.x1 + 8));
   earthWall(B, X0, X1, Z0, Z0 + 6, 40, [[M(SX(-7)), M(SX(-5)), 12], [M(SX(3 + r(1) * 3)), M(SX(5 + r(1) * 3)), 18], [M(SX(12)), M(SX(14)), 24]]);
-  for (let i = 0; i < 7; i++) {
-    const cx = M(SX(-15 + i * 5 + (r(10 + i) - 0.5) * 1.4)), cz = M(SZ(-21)) - Math.floor(r(20 + i) * 24), h = 18 + Math.floor(r(30 + i) * 22), H = h + 14 + Math.floor(r(40 + i) * 14);
+  const spanM = (X1 - X0) * CELL;
+  const nHouses = Math.max(7, Math.round(spanM / 4.8));
+  const loX = X0 + 30, hiX = X1 - 30;
+  for (let i = 0; i < nHouses; i++) {
+    const t = nHouses > 1 ? i / (nHouses - 1) : 0.5;
+    const cx = Math.round(loX + t * (hiX - loX) + (r(10 + i) - 0.5) * 14);
+    const cz = M(SZ(-21)) - Math.floor(r(20 + i) * 24), h = 18 + Math.floor(r(30 + i) * 22), H = h + 14 + Math.floor(r(40 + i) * 14);
     B(cx - 26, -1, cz - 16, cx + 26, h, cz - 13, LY.earth); B(cx - 26, h - 3, cz - 16, cx + 26, h, cz - 13, LY.charL);
     B(cx - 26, -1, cz - 12, cx - 23, Math.round(h * 0.7), cz + 14, LY.earthD);
     frameBay(B, [[cx - 20, cz - 8, H], [cx + 20, cz - 8, H - 10], [cx - 20, cz + 10, H - 6]], [[cx - 20, cz - 8, cx + 20, cz - 8, H - 11]]);
@@ -102,7 +108,7 @@ export const lyWard: Locale = {
   infill: burntInfill('ward'),
   id: 'ly_ward', name: '焦梁坊', theme: 'luoyang',
   layouts: ['axis', 'offset', 'garden', 'pair'],
-  seasons: ['autumn', 'summer'], times: ['sunset', 'night', 'dusk', 'overcast', 'dawn'], weathers: ['embers', 'mist', 'rain', 'storm', 'clear'], noLeaves: true,
+  seasons: ['autumn'], times: ['sunset', 'night', 'dusk', 'overcast'], weathers: ['embers', 'mist', 'rain', 'storm', 'clear'], noLeaves: true, mood: LY_WARD_MOOD,
   landmarks: LANDMARKS, groups: [...WARD_GROUPS, ...commonGroups('ly_w')], filler: commonFiller('ly_w'),
   floor, far, dress: (c, f) => lyDress(c, f, { embers: 2.2 }),
 };

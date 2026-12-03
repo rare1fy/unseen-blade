@@ -349,6 +349,13 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   // warm lantern-lit eaves & winter village silhouettes instead of a bare empty mud rectangle!
   if (!f.layout.drawn) {
     const lit = f.p.time === 'night' || f.p.time === 'dusk';
+    let streetLights = 0;
+    const MAX_STREET_LIGHTS = 2;
+    const addStreetLight = (pos: [number, number, number], col: number, power: number, dist: number) => {
+      if (!lit || streetLights >= MAX_STREET_LIGHTS) return;
+      streetLights++;
+      c.light(pos, col, power, dist);
+    };
     const buildStreetHouse = (cx: number, cz: number, rot: number, hw: number, hd: number, H: number, twoStorey: boolean, burntEnd = false) => {
       const Bh = frame(w, cx, cz, rot);
       // Stone plinth + aged lime-plaster lower hall + timber framing
@@ -400,38 +407,57 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
 
     const nearGate = (x0: number, x1: number, z0: number, z1: number) =>
       gates.some(g => g.x > x0 - 1.6 && g.x < x1 + 1.6 && g.z > z0 - 2.2 && g.z < z1 + 2.2);
+    const lm = f.layout.landmark;
+    const masses = plot(w).masses;
+    const houseClear = (x0: number, z0: number, x1: number, z1: number) => {
+      if (nearGate(x0, x1, z0, z1) || hitsRoad(x0, x1, z0, z1)) return false;
+      if (lm && x0 < lm.x + lm.w / 2 + 0.8 && x1 > lm.x - lm.w / 2 - 0.8 && z0 < lm.z + lm.d / 2 + 0.8 && z1 > lm.z - lm.d / 2 - 0.8) return false;
+      const X0 = M(x0), X1 = M(x1), Z0 = M(z0), Z1 = M(z1);
+      for (const m of masses) {
+        if (m.y0 <= 24 && m.x1 >= X0 && m.x0 <= X1 && m.z1 >= Z0 && m.z0 <= Z1) return false;
+      }
+      for (let X = X0; X <= X1; X += 3) {
+        for (let Z = Z0; Z <= Z1; Z += 3) {
+          if (w.has(X, 2, Z) || w.has(X, 10, Z) || w.has(X, 22, Z) || w.has(X, 34, Z)) return false;
+        }
+      }
+      return true;
+    };
 
-    // 1) North streetfront: flanking 2-storey village granary hall (NW) & war-scarred tavern dwelling (NE) right behind back wall!
+    // 1) North streetfront: flanking 2-storey village granary hall (NW) & war-scarred tavern dwelling (NE) right behind back wall,
+    //    checked against landmarks, back slots, gates & roads so zero structures ever clip each other!
     const nz = PLAY.z0 - 1.85;
-    if (!nearGate(PLAY.x0 + 0.2, -2.6, nz - 1.4, PLAY.z0 + 0.5)) {
-      const cx = (PLAY.x0 + 0.6 - 2.8) / 2;
-      buildStreetHouse(cx, nz, 0, 44, 15, 32, true, false);
-      if (lit) c.light([cx, 2.2, PLAY.z0 + 0.5], 0xff9d4a, 2.2 * f.p.lamp, 7.5);
+    const nHw = STAGE_BIG.on ? 42 : 28, nSpan = (nHw + 5) * 0.07;
+    for (const [cx, H, burnt, col] of [
+      [(PLAY.x0 + 0.6 - 2.8) / 2, 32, false, 0xff9d4a],
+      [(2.8 + PLAY.x1 - 0.6) / 2, 30, true, 0xff9240],
+    ] as const) {
+      if (houseClear(cx - nSpan, nz - 1.45, cx + nSpan, nz + 1.45)) {
+        buildStreetHouse(cx, nz, 0, nHw, 15, H, true, burnt);
+        addStreetLight([cx, 2.2, PLAY.z0 + 0.5], col, 2.1 * f.p.lamp, 7.5);
+      }
     }
-    if (!nearGate(2.6, PLAY.x1 - 0.2, nz - 1.4, PLAY.z0 + 0.5)) {
-      const cx = (2.8 + PLAY.x1 - 0.6) / 2;
-      buildStreetHouse(cx, nz, 0, 44, 15, 30, true, true);
-      if (lit) c.light([cx, 2.2, PLAY.z0 + 0.5], 0xff9240, 2.1 * f.p.lamp, 7.5);
-    }
-    // 2) West & East flanking village houses tucked snugly right outside left & right walls (fits inside the corridor before G-slots!)
+    // 2) West & East flanking village houses tucked snugly right outside left & right walls (non-overlapping Z spans, full clearance check)
+    const spanZ = PLAY.z1 - PLAY.z0;
+    const sHw = spanZ >= 18 ? 34 : 24;
+    const sHalfZ = (sHw + 5) * 0.07;
+    const zSlots: Array<[number, boolean, boolean]> = spanZ >= 18
+      ? [
+          [PLAY.z0 + 3.6, true, false],
+          [(PLAY.z0 + PLAY.z1) / 2, true, true],
+          [PLAY.z1 - 4.4, false, false],
+        ]
+      : [
+          [PLAY.z0 + 3.0, true, false],
+          [PLAY.z1 - 3.6, false, false],
+        ];
     for (const side of [-1, 1] as const) {
-      const hx = side < 0 ? PLAY.x0 - 1.7 : PLAY.x1 + 1.7;
+      const hx = side < 0 ? PLAY.x0 - 1.75 : PLAY.x1 + 1.75;
       const rot = side < 0 ? 1 : 3; // face inward toward the courtyard!
-      const zSlots: Array<[number, boolean, boolean]> = [
-        [PLAY.z0 + 4.2, true, false],
-        [PLAY.z0 + 12.2, true, side > 0],
-        [PLAY.z1 - 4.0, true, false],
-      ];
       for (const [hz, twoS, burnt] of zSlots) {
-        if (nearGate(hx - 1.8, hx + 1.8, hz - 3.2, hz + 3.2)) continue;
-        // check only tall structures right on the house core so outer G-slots never prevent flanking streetfronts
-        let blocked = false;
-        for (let X = M(hx - 0.6); X <= M(hx + 0.6) && !blocked; X += 4)
-          for (let Z = M(hz - 2.0); Z <= M(hz + 2.0) && !blocked; Z += 4)
-            if (w.has(X, 14, Z) || w.has(X, 28, Z)) blocked = true;
-        if (blocked) continue;
-        buildStreetHouse(hx, hz, rot, 36, 14, twoS ? 30 : 28, twoS, burnt);
-        if (lit) c.light([side < 0 ? PLAY.x0 + 0.8 : PLAY.x1 - 0.8, 2.1, hz], 0xff9c48, (twoS ? 2.0 : 1.5) * f.p.lamp, 6.5);
+        if (!houseClear(hx - 1.35, hz - sHalfZ, hx + 1.35, hz + sHalfZ)) continue;
+        buildStreetHouse(hx, hz, rot, sHw, 14, twoS ? 30 : 24, twoS, burnt && side > 0);
+        addStreetLight([side < 0 ? PLAY.x0 + 0.8 : PLAY.x1 - 0.8, 2.1, hz], 0xff9c48, (twoS ? 2.0 : 1.5) * f.p.lamp, 6.5);
       }
     }
   }
@@ -470,10 +496,43 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
       oak(w, tx, tz, th, { seed: sd2 + f.p.seed, bark: 0x4a3c30, dark: 0x30261e, leaf: L[0], leafTop: L[1], low: 0.42, width: 1.15, vines: 0 });
     }
   }
-  // loess terraces on the far flanks
-  for (const s of [-1, 1]) for (let t = 0; t < 3; t++) {
-    const xa = s > 0 ? SX(13.6 + t * 2.2) : SX(-15.8 - t * 2.2), H = 4 + t * 7, X0 = M(xa), X1 = M(xa + 2.2) - 1;
-    for (let Z = M(SZ(-17)); Z <= M(SZ(8)); Z += 26) { const Z1 = Math.min(M(SZ(8)), Z + 24); w.box(X0, -1, Z, X1, H - 1, Z1, HV.earthD); for (let y = 5; y < H; y += 6) w.box(X0, y, Z, X1, y, Z1, HV.earthS); w.box(X0, H, Z, X1, H, Z1, top[(Math.floor(Z / 26) + t) & 1]); }
+  // Staggered organic loess bluffs & asymmetric escarpments on the far flanks (uses plot(w).masses — zero VoxWorld bloat!)
+  const buildBluff = (x0: number, z0: number, x1: number, z1: number, H: number, cap: number) => {
+    const ax0 = Math.min(x0, x1), ax1 = Math.max(x0, x1), az0 = Math.min(z0, z1), az1 = Math.max(z0, z1);
+    if (hitsRoad(ax0, ax1, az0, az1)) return;
+    const X0 = M(ax0), X1 = M(ax1), Z0 = M(az0), Z1 = M(az1);
+    if (!clearSpace(X0, Z0, X1, Z1)) return;
+    plot(w).masses.push({
+      x0: X0, x1: X1, y0: -1, y1: H, z0: Z0, z1: Z1,
+      cx: 0, cz: 0, top: cap, side: HV.earthD, low: HV.earthS, band: 6,
+    });
+  };
+  for (const s of [-1, 1] as const) {
+    const si = s > 0 ? 1 : 0;
+    const bluffs: Array<[number, number, number, number, number, number]> = [
+      // [innerOff, width, zCenter, halfLen, height, capIdx]
+      // Tier 2 (back outer escarpment shoulders, built first so lower foreground toes step cleanly in front)
+      [17.4, 3.8, -12.6 + si * 1.4, 3.8, 21, 0],
+      [17.8, 3.6,  -3.4 - si * 1.2, 4.2, 23, 1],
+      [17.2, 3.4,   3.6 + si * 0.8, 2.8, 18, 0],
+      // Tier 1 (staggered mid bluffs overlapping unevenly)
+      [15.2, 3.1, -14.0 + si * 1.1, 2.6, 13, 1],
+      [15.6, 2.9,  -7.8 - si * 0.9, 3.1, 15, 0],
+      [15.0, 3.2,  -0.4 + si * 1.3, 2.7, 12, 1],
+      [15.8, 2.8,   5.2 - si * 0.6, 2.2, 11, 0],
+      // Tier 0 (low foreground toes breaking the straight flank edge)
+      [13.4, 2.3, -11.2 - si * 1.0, 2.2,  7, 0],
+      [13.8, 2.1,  -4.8 + si * 1.2, 2.0,  6, 1],
+      [13.5, 2.2,   2.0 - si * 0.9, 2.3,  8, 0],
+    ];
+    for (let i = 0; i < bluffs.length; i++) {
+      const [off, wd, zc, hl, H, ci] = bluffs[i];
+      const jx = (r(610 + si * 20 + i) - 0.5) * 0.7;
+      const jz = (r(650 + si * 20 + i) - 0.5) * 1.1;
+      const xIn = SX(s * (off + jx));
+      const xOut = xIn + s * wd;
+      buildBluff(xIn, SZ(zc - hl + jz), xOut, SZ(zc + hl + jz), H, top[ci]);
+    }
   }
   // warm rammed-earth outer village wall across the distant back (thatch/earth coping, NOT blue tile!), gaps knocked in it
   const B = frame(w, 0, SZ(-16.6)), WW = STAGE_BIG.on ? 340 : 190;
@@ -536,7 +595,8 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
       if (inPlayG(cx, cz) || clear(cx, cz) || !want(cx, cz)) continue;
       for (let k = 0; k < cl && placed < n; k++) {
         const x = cx + (hash(tries, k, sd + 3) - 0.5), z = cz + (hash(tries, k, sd + 4) - 0.5);
-        if (inPlayG(x, z) || clear(x, z) || z > 7.2) continue;
+        if (inPlayG(x, z) || clear(x, z) || z > PLAY.z1 + 1.2) continue;
+        if (!w.has(M(x), -1, M(z))) continue;
         const y = ground(c, x, z); if (y == null || y > 0.08) continue;
         c.cards.add(kind, x, z, { y, s: s[0] + hash(tries, k, 9) * (s[1] - s[0]), tint: tints[Math.floor(hash(tries, k, 6) * tints.length)] }); placed++;
       }
@@ -549,7 +609,7 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   // --- Street-edge & wall-root micro-detail INSIDE PLAY (bold visible plant cards, roadside pebbles, & lived-in 3D wall-root stones) ---
   const nearWall = (x: number, z: number) => {
     const X = M(x), Z = M(z);
-    if (w.has(X, 1, Z) || w.has(X, 6, Z)) return false;
+    if (!w.has(X, -1, Z) || w.has(X, 1, Z) || w.has(X, 6, Z) || clear(x, z)) return false;
     const hit = (ax: number, az: number) => w.has(ax, 4, az) || w.has(ax, 25, az);
     return hit(X + 10, Z) || hit(X - 10, Z) || hit(X, Z + 10) || hit(X, Z - 10);
   };
@@ -571,12 +631,14 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
       tries++;
       const cx = PLAY.x0 + 0.3 + hash(tries, sd + 19, kind.length * 29 + 1) * (PLAY.x1 - PLAY.x0 - 0.6);
       const cz = PLAY.z0 + 0.3 + hash(tries, sd + 23, kind.length * 31 + 2) * (PLAY.z1 - PLAY.z0 - 0.6);
-      if (!want(cx, cz)) continue;
+      if (clear(cx, cz) || !want(cx, cz)) continue;
       for (let k = 0; k < cl && placed < n; k++) {
         const x = cx + (hash(tries, k, sd + 41) - 0.5) * spread;
         const z = cz + (hash(tries, k, sd + 47) - 0.5) * spread;
         if (x < PLAY.x0 + 0.18 || x > PLAY.x1 - 0.18 || z < PLAY.z0 + 0.18 || z > PLAY.z1 - 0.18) continue;
-        if (w.has(M(x), 1, M(z)) || w.has(M(x), 6, M(z))) continue;
+        if (clear(x, z)) continue;
+        const X = M(x), Z = M(z);
+        if (!w.has(X, -1, Z) || w.has(X, 1, Z) || w.has(X, 6, Z)) continue;
         const y = ground(c, x, z); if (y == null || y > 0.08) continue;
         c.cards.add(kind, x, z, {
           y: y + yOff,
@@ -592,7 +654,7 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   const hitsPath = (x: number, z: number) => f.layout.path.some(q => x > q.x0 + 0.4 && x < q.x1 - 0.4 && z > q.z0 + 0.4 && z < q.z1 - 0.4);
   const tightWallRoot = (x: number, z: number) => {
     const X = M(x), Z = M(z);
-    if (w.has(X, 1, Z) || w.has(X, 6, Z) || hitsPath(x, z)) return false;
+    if (!w.has(X, -1, Z) || w.has(X, 1, Z) || w.has(X, 6, Z) || hitsPath(x, z) || clear(x, z)) return false;
     return w.has(X + 5, 6, Z) || w.has(X - 5, 6, Z) || w.has(X, 6, Z + 5) || w.has(X, 6, Z - 5);
   };
   plantIn('weeds', 24, [0.26, 0.38], tightWallRoot, weedTints, 1, 0.35, 0);
@@ -612,15 +674,23 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
       vines++;
     }
   }
-  // 5) lived-in 3D street-edge micro-props tucked strictly against wall roots (never protruding into combat lanes or doorways!)
+  // 5) lived-in 3D street-edge micro-props tucked strictly against wall roots (verified solid floor underneath so zero floating over water/ditches!)
   //    cycles between: weathered stone clusters, street-corner stone bollards (拴马石/护墙石墩), wooden hitching posts / village notice boards, and low wooden stools/benches!
+  const solidFoot = (X0: number, Z0: number, X1: number, Z1: number) => {
+    for (let xx = X0; xx <= X1; xx++) {
+      for (let zz = Z0; zz <= Z1; zz++) {
+        if (!w.has(xx, -1, zz) || w.has(xx, 0, zz) || w.has(xx, 3, zz)) return false;
+      }
+    }
+    return true;
+  };
   let edgeProps = 0;
   const placedPts: Array<[number, number]> = [];
   for (let i = 0; i < 420 && edgeProps < 34; i++) {
     const x = PLAY.x0 + 0.55 + hash(i, sd, 131) * (PLAY.x1 - PLAY.x0 - 1.1);
     const z = PLAY.z0 + 0.55 + hash(i, sd, 137) * (PLAY.z1 - PLAY.z0 - 1.1);
     const X = M(x), Z = M(z);
-    if (w.has(X, 1, Z) || w.has(X, 5, Z) || hitsPath(x, z)) continue;
+    if (clear(x, z) || hitsPath(x, z) || !w.has(X, -1, Z) || w.has(X, 0, Z) || w.has(X, 1, Z) || w.has(X, 5, Z)) continue;
     if (placedPts.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.85)) continue;
     // must hug a solid wall while keeping wide open space in front so doors, alleys, and movement stay 100% clear!
     const touchN = w.has(X, 6, Z - 5) && !w.has(X, 1, Z + 12) && !w.has(X - 5, 1, Z) && !w.has(X + 5, 1, Z);
@@ -630,22 +700,26 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
     const isAsh = at(x, z) === HV.ash;
     const kind = edgeProps % 5;
     if (kind === 0 || kind === 3 || isAsh) {
+      if (!solidFoot(X - 3, Z - 2, X + 5, Z + 1)) continue;
       // weathered wall-root stone cluster / fallen roof tiles (clean dusty masonry, no lawn grass!)
       w.box(X - 3, 0, Z - 2, X + 2, 2, Z + 1, isAsh ? 0x3e3b3c : 0x8d806c);
       w.box(X - 2, 3, Z - 1, X + 1, 3, Z, isAsh ? 0x524f50 : 0xa89a84);
       w.box(X + 3, 0, Z - 1, X + 5, 1, Z + 1, isAsh ? 0x2e2c2d : 0x766a58);
     } else if (kind === 1) {
+      if (!solidFoot(X - 2, Z - 2, X + 2, Z + 2)) continue;
       // civic stone wheel-guard / horse-hitching bollard (拴马石墩)
       w.box(X - 2, 0, Z - 2, X + 2, 1, Z + 2, 0x766a58);
       w.box(X - 1, 2, Z - 1, X + 1, 7, Z + 1, 0x988b76);
       w.box(X - 1, 8, Z - 1, X + 1, 8, Z + 1, 0xb2a48c);
     } else if (kind === 2 && touchN) {
+      if (!solidFoot(X - 8, Z - 2, X + 8, Z + 2)) continue;
       // lived-in low wooden roadside bench (长条木凳) tucked flush against a north building wall
       w.box(X - 7, 0, Z - 1, X - 6, 3, Z + 1, HV.post);
       w.box(X + 6, 0, Z - 1, X + 7, 3, Z + 1, HV.post);
       w.box(X - 8, 4, Z - 2, X + 8, 4, Z + 2, HV.wood);
       w.box(X - 8, 4, Z + 2, X + 8, 4, Z + 2, HV.woodL);
     } else if (kind === 4 && touchN) {
+      if (!solidFoot(X - 6, Z - 1, X + 6, Z + 2)) continue;
       // village wooden notice post / roadside marker (村口木牌/告示桩)
       w.box(X - 1, 0, Z - 1, X + 1, 14, Z, HV.post);
       w.box(X - 5, 9, Z + 1, X + 5, 14, Z + 1, HV.wood);
@@ -653,6 +727,7 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
       w.box(X - 3, 11, Z + 1, X + 2, 11, Z + 1, HV.char);
       w.box(X - 6, 15, Z - 1, X + 6, 16, Z + 2, HV.woodD);
     } else {
+      if (!solidFoot(X - 2, Z - 2, X + 4, Z + 1)) continue;
       // small wall-hugging clay jar + wooden bucket pair
       w.box(X - 2, 0, Z - 2, X + 1, 4, Z + 1, HV.clay);
       w.box(X - 1, 5, Z - 1, X, 5, Z, HV.clayL);
@@ -664,8 +739,9 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   }
 
   c.ambient({ kind: 'dust', color: 0xd8c8a4, rate: 1.4 });
-  c.ambient({ kind: 'dust', color: 0x8a8480, rate: 0.7, area: { x0: -11, z0: -14, x1: 11, z1: 2 } });
-  if (f.p.time === 'dusk' || f.p.time === 'night') c.ambient({ kind: 'embers', color: 0xff8a3a, rate: 0.5, area: { x0: -11, z0: -16, x1: 11, z1: -8 } });
+  c.ambient({ kind: 'dust', color: 0x8a8480, rate: 0.7, area: { x0: SX(-11), z0: SZ(-14), x1: SX(11), z1: SZ(2) } });
+  if (f.p.time === 'dusk' || f.p.time === 'night') c.ambient({ kind: 'embers', color: 0xff8a3a, rate: 0.5, area: { x0: SX(-11), z0: SZ(-16), x1: SX(11), z1: SZ(-8) } });
+  void onTrackEdge; void grassTints; void pebbleTints;
 }
 
 export const hjVillage: Locale = {

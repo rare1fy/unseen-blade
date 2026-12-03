@@ -189,11 +189,12 @@ export function buildHideoutDecor(decors: Record<HideoutDecorId, boolean>): { g:
       pt.position.set(0, 0.35, 0);
       bg.add(pt);
       root.add(bg);
-      boats.push({ g: bg, phase: i * 4.8, speed: 0.42 + i * 0.04 });
+      boats.push({ g: bg, phase: i * 2.73, speed: 0.34 + i * 0.03 });
     }
     anims.push(t => {
       for (const b of boats) {
-        const z = -7.2 + ((t * b.speed + b.phase) % 14.4);
+        // Constrain strictly south of streamBridge (z <= 0.87) and north of south wall (z >= 10.6) so boats never clip the bridge!
+        const z = 1.6 + ((t * b.speed + b.phase) % 8.2);
         b.g.position.set(15.28 + Math.sin(t * 1.4 + b.phase) * 0.08, 0.04 + Math.sin(t * 3.2 + b.phase) * 0.015, z);
         b.g.rotation.y = Math.sin(t * 1.1 + b.phase) * 0.18;
       }

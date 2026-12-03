@@ -7,7 +7,7 @@ import type { Ctx } from '../../scenes/stage';
 import { M, AREA, PLAY, SX, SZ } from '../../scenes/props';
 import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
 import { XP, frame, up, faceOf, orient, wp, capCol, fireLight, blackRoof, plasterWall, lattice, icicles, markWater, cityWall, grille, sackRow, crate, brazier, deadWillow, smoke } from './xp_kit';
-import { poolsOf, specSeedOf, xpFloor, carveMarks, slabs, commonGroups, commonFiller, xpDress, farHouse, farMass, farWall } from './xp_common';
+import { poolsOf, clipPoolsToShape, specSeedOf, xpFloor, carveMarks, slabs, commonGroups, commonFiller, xpDress, farHouse, farMass, farWall, XP_WALL_MOOD } from './xp_common';
 import { xiapiInfill, xiapiEdgeDress, xiapiDistantBackdrop } from './xp_infill';
 
 /** this place's pools (its own pattern for a seed: salt 2) */
@@ -43,9 +43,9 @@ const LANDMARKS: Landmark[] = [
     plasterWall(V, -30, -29, -23, 2, 0, 22, {}); plasterWall(V, 29, 30, -23, 2, 0, 22, {});
     lattice(V, -8, 8, 3, 8, 16);
     blackRoof(V, -40, 40, -34, 14, 23, [[0, 2], [5, 2], [5, 2]], cap); icicles(V, -38, 38, 14, 22, 3);
-    // the flag pole and a torn dark banner (its hem in three wide steps), a fire on the parapet
-    B(54, H + 3, 22, 56, H + 64, 24, XP.woodD);
-    B(40, H + 44, 23, 53, H + 62, 23, XP.redD); B(40, H + 40, 23, 45, H + 43, 23, XP.redD); B(48, H + 36, 23, 53, H + 43, 23, XP.redD); B(40, H + 60, 23, 53, H + 60, 23, XP.red);
+    // the flag pole and a torn dark banner (positioned at x = 58..60 strictly clear of the 1st-storey roof eave at x <= 56)
+    B(58, H + 3, 23, 60, H + 64, 25, XP.woodD);
+    B(44, H + 44, 24, 57, H + 62, 24, XP.redD); B(44, H + 40, 24, 49, H + 43, 24, XP.redD); B(52, H + 36, 24, 57, H + 43, 24, XP.redD); B(44, H + 60, 24, 57, H + 60, 24, XP.red);
     const lit = p.time !== 'day', f = brazier(up(B, H + 3), -56, 22, lit, 5);
     if (lit) fireLight(c, p, wp(p, 0, f[0], f[1] + H + 6, f[2]), 1.1, 7);
     markWater(B, -66, 31, 66, 38, 0);
@@ -66,15 +66,15 @@ const LANDMARKS: Landmark[] = [
     grille(B, -17, 17, -9, 0, 24); icicles(B, -21, 21, -7, 24, 3);
     // the white water where the flood comes in under the grille: three bands across the channel, the nearest the palest
     B(-18, 0, -7, 18, 0, -5, XP.iceL); B(-18, 0, -2, 18, 0, -1, XP.ice); B(-14, 0, 4, 14, 0, 4, XP.ice);
-    // the gate house on the wall top
+    // the gate house set cleanly back on the wall top (z = -37..-17), lattice window flush on front face z = -17
     const U = up(B, H + 3);
-    plasterWall(U, -26, 26, -14, -13, 0, 22, { bay: 13 }); plasterWall(U, -26, 26, -34, -33, 0, 22, { bay: 13 });
-    plasterWall(U, -26, -25, -33, -14, 0, 22, {}); plasterWall(U, 25, 26, -33, -14, 0, 22, {});
-    lattice(U, -8, 8, -12, 8, 16);
-    blackRoof(U, -34, 34, -42, -6, 23, [[0, 2], [4, 2], [4, 2]], cap); icicles(U, -32, 32, -6, 22, 3);
-    // the winch's two posts and drum on the walk between the house and the parapet
-    for (const x of [-12, 12]) B(x - 1, H + 3, -12, x + 1, H + 14, -11, XP.woodD);
-    B(-11, H + 11, -12, 11, H + 13, -11, XP.wood); B(-8, H + 11, -12, -6, H + 13, -11, XP.rope); B(6, H + 11, -12, 8, H + 13, -11, XP.rope);
+    plasterWall(U, -26, 26, -18, -17, 0, 22, { bay: 13 }); plasterWall(U, -26, 26, -37, -36, 0, 22, { bay: 13 });
+    plasterWall(U, -26, -25, -36, -18, 0, 22, {}); plasterWall(U, 25, 26, -36, -18, 0, 22, {});
+    lattice(U, -8, 8, -17, 9, 17);
+    blackRoof(U, -34, 34, -42, -11, 23, [[0, 2], [4, 2], [4, 2]], cap); icicles(U, -32, 32, -11, 22, 3);
+    // the winch's two posts and drum on the open walkway (z = -13..-12), completely clear of the window (z = -17) & parapet (z = -10..-8)
+    for (const x of [-12, 12]) B(x - 1, H + 3, -13, x + 1, H + 11, -12, XP.woodD);
+    B(-11, H + 8, -13, 11, H + 10, -12, XP.wood); B(-8, H + 8, -13, -6, H + 10, -12, XP.rope); B(6, H + 8, -13, 8, H + 10, -12, XP.rope);
     // spray over the water where it pours in
     const q = wp(p, 0, 0, 2, -2);
     smoke(c, [q[0], 0.15, q[2]], { rate: 2.2, col: 0xb8c8d2 });
@@ -118,7 +118,9 @@ const GROUPS: Group[] = [
     for (let x = -12; x <= 12; x += 4) B(x, 43, 15, x, 49, 15, XP.plankD);
     for (const a of [-14, 13]) for (const b of [-14, 13]) B(a, 50, b, a + 1, 58, b + 1, XP.woodD);
     blackRoof(B, -19, 19, -19, 19, 59, [[0, 2], [5, 2]], cap); icicles(B, -18, 18, 19, 58, 3);
-    for (const x of [-4, 3]) B(x, 0, 16, x, 40, 16, XP.wood); for (let y = 4; y <= 38; y += 5) B(-4, y, 16, 3, y, 16, XP.woodL);
+    // Ladder grounded down to y = -1 and bolted solidly into the watchtower deck at y = 41..42 (z = 15..16)
+    for (const x of [-4, 3]) { B(x, -1, 16, x, 43, 16, XP.wood); B(x, 41, 15, x, 42, 16, XP.woodD); }
+    for (let y = 4; y <= 39; y += 5) B(-4, y, 16, 3, y, 16, XP.woodL);
   } },
   { id: 'xw_rack', name: '兵器架', tags: ['camp', 'weapons', 'low'], foot: { w: 1.4, d: 2.4 }, h: 0.9, kinds: ['wing', 'back'], size: 'S', build(c, p) {
     // a low rack of spears and halberds laid flat on two trestles, a shield of hide against it, sacks either side
@@ -159,8 +161,8 @@ const GROUPS: Group[] = [
 const FILLER: Group[] = commonFiller('xw');
 
 // ------------------------------------------------------------------ ground: the drowned horse road of long blocks, mud beyond, the flood further out
-function floor(c: Ctx, f: { layout: Layout; p: Place }) {
-  const ps = pools(specSeedOf(f.p)), wz = WALL_Z(), dryX = AREA.x1 + 1.2;
+function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
+  const ps = clipPoolsToShape(pools(specSeedOf(f.p)), f.arena?.shape), wz = WALL_Z(), dryX = AREA.x1 + 1.2;
   const roadJoint = 0x464843;
   xpFloor(c, f, ps, (X, Z, x, z, zone, path) => {
     if (zone === 'play') {
@@ -218,7 +220,7 @@ export const xpWall: Locale = {
   id: 'xp_wall', name: '湿马道', theme: 'xiapi',
   layouts: ['axis', 'offset', 'ridge', 'pair'],
   landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
-  seasons: ['winter'], times: ['overcast', 'dawn', 'dusk', 'night', 'sunset', 'day'], weathers: ['mist', 'snow', 'storm', 'clear'], noSnow: true, noLeaves: true,
+  seasons: ['winter'], times: ['overcast', 'dusk', 'night'], weathers: ['mist', 'snow', 'storm', 'clear'], noSnow: true, noLeaves: true, mood: XP_WALL_MOOD,
   pools, floor, far, dress, infill: xiapiInfill('wall'),
 };
 void (0 as unknown as Place);

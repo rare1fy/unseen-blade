@@ -396,13 +396,15 @@ export function roomDefinition(o: RoomIn) {
   const ptype = o.plan?.type ?? 'fight', calm = ptype === 'shop' || ptype === 'rest' || ptype === 'boon', isEvent = ptype === 'event';
   const roomKind = calm ? 'calm' : ptype === 'boss' ? 'boss' : 'fight';
   const region = o.region == null ? null : (o.route ? regionsFor(o.route)[o.region] : REGIONS[o.region]);
-  const dm = region && !isYard && !isEvent && !o.noArena && !o.viewSpec && !o.forceSpec && !o.shape
-    ? (o.map ? MAP_BY_ID[o.map] : pickMap(region, roomKind, o.maps ?? [], seed)) : null;
+  const dm = !isYard && !isEvent && !o.noArena && !o.viewSpec && !o.shape
+    ? (o.map ? MAP_BY_ID[o.map] ?? null : (region && !o.forceSpec ? pickMap(region, roomKind, o.maps ?? [], seed) : null))
+    : null;
   if (dm) {
     const mb = pickSpec(dm.seed, Object.values(REGISTRY.locales), REGISTRY.layouts, [], { season: o.regionSpec?.season ?? 'autumn', locale: dm.locale });
-    // act-128: roll varied time-of-day & weather per room using the live run seed & recent history (while keeping dm.seed for deterministic map geometry/packs!)
+    // Respect each fixed map's authored time/weather first; fall back to regional atmospheric roll only when unspecified
     const atmo = pickSpec(seed * 13 + dm.seed, Object.values(REGISTRY.locales), REGISTRY.layouts, o.recent, { season: mb.season, locale: dm.locale });
-    Object.assign(spec, { ...mb, mirror: false, time: atmo.time, weather: atmo.weather, seed: dm.seed });
+    Object.assign(spec, { ...mb, mirror: false, time: dm.time ?? atmo.time, weather: dm.weather ?? atmo.weather, seed: dm.seed });
+    if (o.forceSpec) Object.assign(spec, o.forceSpec);
   }
   const loc = LOCALES[spec.locale], bigP = !isYard && bigStage(spec.locale);
   // act-169: lock architectural layout, mirror: false & deterministic building seed for non-drawn rooms so buildings & doorways
@@ -4318,12 +4320,17 @@ export class ActShow {
       /** 11-18 定死的屋子: enter this drawn room (asm/roomMaps.ts id) with its actual region's waves, boss or stations */
       room: (id: string, type?: RoomType) => {
         const m = MAP_BY_ID[id]; if (!m) return null;
-        const ri = REGIONS.findIndex(r => r.locales.includes(m.locale) || r.bossLocale === m.locale);
+        let route: RouteId = 'south';
+        let ri = REGIONS.findIndex(r => r.locales.includes(m.locale) || r.bossLocale === m.locale);
+        if (ri < 0) {
+          route = 'north';
+          ri = NORTH_REGIONS.findIndex(r => r.locales.includes(m.locale) || r.bossLocale === m.locale);
+        }
         if (ri < 0) return null;
         const visit = m.kind === 'boss' ? 'boss' : m.kind === 'calm' ? (type === 'rest' || type === 'boon' ? type : 'shop') : type === 'elite' ? 'elite' : 'fight';
         this.forceMap = id;
         try {
-          const result = this.jumpRegion(ri, 1, visit);
+          const result = this.jumpRegion(ri, 1, visit, route);
           if ('why' in result) return result;
           const sp = this.arena?.shape; return sp ? { id: sp.fixed?.id, box: sp.box, exits: this.spec?.exits } : null;
         } finally { this.forceMap = null; }
@@ -4990,7 +4997,7 @@ export class ActShow {
       }
       // act-37: the snowy night's braziers (the prologue's village and temple): four warm points round the floor, where it is free
       // 11-18 (用户：「场景要有差异」): 崔府各间的灯由场景摆，雪夜的通用火盆会盖住冰色和石灯。
-      if (spec.weather === 'snow' && spec.time === 'night' && !spec.locale.startsWith('cx_')) for (const [x, z] of [[PLAY.x0 + 1.6, PLAY.z0 + 1.8], [PLAY.x1 - 1.6, PLAY.z0 + 1.8], [PLAY.x0 + 1.6, PLAY.z1 - 3.2], [PLAY.x1 - 1.6, PLAY.z1 - 3.2]]) {
+      if (spec.weather === 'snow' && spec.time === 'night' && !spec.locale.startsWith('cx_') && !spec.locale.startsWith('nr')) for (const [x, z] of [[PLAY.x0 + 1.6, PLAY.z0 + 1.8], [PLAY.x1 - 1.6, PLAY.z0 + 1.8], [PLAY.x0 + 1.6, PLAY.z1 - 3.2], [PLAY.x1 - 1.6, PLAY.z1 - 3.2]]) {
         const ok = (px: number, pz: number) => this.solids.free(px, pz, 0.6, 0.3) && (!this.grid || this.grid.clear(px, pz, 0.7));
         let px = x, pz = z; for (let t = 0; t < 8 && !ok(px, pz); t++) { px += (x < 0 ? 0.7 : -0.7); pz += 0.4; }
         if (!ok(px, pz)) continue;

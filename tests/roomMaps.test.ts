@@ -9,8 +9,12 @@ import { PLAY, GRID, M } from '../src/present/scenes/props';
 import { CELL } from '../src/present/bestiary/kit';
 import { TUNE } from '../src/present/act/tune';
 import { VoxWorld } from '../src/present/look/voxkit';
+import { WorldGrid, voxKey, voxX, voxY, voxZ } from '../src/present/look/worldGrid';
 import type { Ctx } from '../src/present/scenes/stage';
 import { LUOYANG_LOCALES } from '../src/present/asm/luoyang';
+import { NORTH_LOCALES } from '../src/present/asm/north';
+import { WULIN_LOCALES } from '../src/present/asm/wulin';
+import { weatherAmbient } from '../src/present/asm/sky';
 import { FloorGrid, FLOOR, PIT, OUT, LOW_PLAT_H, PLAT_H, type ShapePlan } from '../src/present/asm/roomShape';
 import { ROOM_MAPS, MAP_BY_ID, mapShape, mapStage, MAP_CELL, drawnExits, pickMap } from '../src/present/asm/roomMaps';
 import { REGIONS } from '../src/present/act/regions';
@@ -223,7 +227,7 @@ describe('drawn rooms', () => {
     expect(pickMap(REGIONS[0], 'calm', [], 1)?.id).toBe('yard_1');
     expect(pickMap(REGIONS[1], 'calm', [], 1)?.id).toBe('yard_2');
     expect(pickMap(REGIONS[1], 'boss', [], 1)?.id).toBe('mint');
-    expect(pickMap(REGIONS[0], 'boss', [], 1)).toBeNull();
+    expect(pickMap(REGIONS[0], 'boss', [], 1)?.id).toBe('hj_boss_temple');
     expect(pickMap(REGIONS[2], 'boss', [], 1)?.id).toBe('baimen');
     expect(pickMap(REGIONS[2], 'calm', [], 1)?.id).toBe('yard_3');
     expect(pickMap(REGIONS[3], 'fight', [], 1)).not.toBeNull();
@@ -531,11 +535,47 @@ describe('drawn rooms', () => {
       buildShape(noopCtx, sp, plan, m.seed);
       const fl = floatingCells(w.cells);
       expect(fl.count, `${id} floating cells: ${JSON.stringify(fl.sample)}`).toBe(0);
-      // Verify PLAY & AREA stay safely within VoxWorld [-512, 511] key bounds
-      expect(Math.abs(M(PLAY.x0))).toBeLessThan(400);
-      expect(Math.abs(M(PLAY.x1))).toBeLessThan(400);
-      expect(Math.abs(M(PLAY.z0))).toBeLessThan(400);
-      expect(Math.abs(M(PLAY.z1))).toBeLessThan(400);
+      // Verify PLAY & AREA stay safely within 12-bit VoxWorld [-2048, 2047] key bounds
+      expect(Math.abs(M(PLAY.x0))).toBeLessThan(1600);
+      expect(Math.abs(M(PLAY.x1))).toBeLessThan(1600);
+      expect(Math.abs(M(PLAY.z0))).toBeLessThan(1600);
+      expect(Math.abs(M(PLAY.z1))).toBeLessThan(1600);
     }
+  });
+
+  it('enforces scene quality invariants: 12-bit voxel keys, sealed puzzles, no snow over poison/Go board/Wulin, and no Japanese red maples on Chinese locales', () => {
+    // 1) 12-bit voxel key round-trip across [-1800, 1800] (eliminating wraparound on W/L/XL maps)
+    const wg = new WorldGrid();
+    for (const [x, y, z] of [[-1800, -14, -1800], [-620, 42, -740], [0, 0, 0], [1750, 90, 1600]] as const) {
+      const k = voxKey(x, y, z);
+      expect([voxX(k), voxY(k), voxZ(k)]).toEqual([x, y, z]);
+      wg.set(k, { c: 0xabcdef, g: 0 });
+      expect(wg.get(k)?.c).toBe(0xabcdef);
+    }
+
+    // 2) All 5 previously bypassed puzzles genuinely seal their treasure '$' until solved
+    for (const id of ['hj_alley', 'xp_rampart', 'xp_barbican', 'wl_drydock', 'nr2_alchemy_terrace']) {
+      const p = piecesFor(id), [sx, sz] = p.sp.enter;
+      expect(p.rewards.length, `${id} has reward`).toBeGreaterThan(0);
+      const walk = p.grid.reach(sx, sz);
+      for (const rw of p.rewards) {
+        expect(walk.has(cellOf(p.grid, rw.x, rw.z)), `${id} reward must be sealed before solving puzzle`).toBe(false);
+      }
+      p.dispose();
+    }
+
+    // 3) Winter snow must never bury poison mire, Go board, or Wulin river
+    for (const id of ['nr2_mire', 'nr2_kiln', 'nr4_board']) {
+      const loc = NORTH_LOCALES.find(l => l.id === id)!;
+      expect(loc.noSnow, `${id} must set noSnow`).toBe(true);
+    }
+    for (const loc of WULIN_LOCALES) {
+      expect(loc.noSnow, `${loc.id} must set noSnow`).toBe(true);
+      expect(loc.seasons, `${loc.id} must be winter`).toContain('winter');
+    }
+
+    // 4) Chinese locales (including nr1..nr4 & hs_) must never emit Japanese red maple leaves (0xd8482a)
+    const cnAutumn = weatherAmbient('clear', 'autumn', 'dusk', true);
+    expect(cnAutumn.some(a => a.kind === 'leaves' && a.color === 0xd8482a)).toBe(false);
   });
 });

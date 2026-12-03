@@ -482,8 +482,11 @@ export class RoomPieces {
     }
   }
   private dropBridge(s: Rect, post: [number, number]): Drop {
-    // which end it hangs from: the end nearer its rope post; it stands up from there and falls across the water
-    const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, alongZ = s.z1 - s.z0 >= s.x1 - s.x0;
+    // which end it hangs from: detect crossing axis from adjacent walkable banks (handles 1×1 drop bridges cleanly!)
+    const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
+    const ns = (this.grid.at(cx, s.z0 - 0.35) === FLOOR ? 1 : 0) + (this.grid.at(cx, s.z1 + 0.35) === FLOOR ? 1 : 0);
+    const ew = (this.grid.at(s.x0 - 0.35, cz) === FLOOR ? 1 : 0) + (this.grid.at(s.x1 + 0.35, cz) === FLOOR ? 1 : 0);
+    const alongZ = ns !== ew ? ns > ew : s.z1 - s.z0 >= s.x1 - s.x0;
     const axis: 'x' | 'z' = alongZ ? 'z' : 'x', sign = alongZ ? (post[1] < cz ? -1 : 1) : (post[0] < cx ? -1 : 1);
     const L = alongZ ? s.z1 - s.z0 : s.x1 - s.x0, Wd = alongZ ? s.x1 - s.x0 : s.z1 - s.z0, n = Math.round(L / CELL), hw = Math.round(Wd / CELL / 2);
     // the deck in a frame with the hinge at the origin and the span along −z (rotating about x lifts it)
@@ -582,8 +585,9 @@ export class RoomPieces {
   }
   private causeway(rect: Rect): Causeway {
     const w = rect.x1 - rect.x0, d = rect.z1 - rect.z0;
+    const isPoison = this.sp.pits.some(p => p.kind === 'poison');
     const water = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({
-      color: 0x385668, emissive: 0x0b202c, transparent: true, opacity: 0.9, depthWrite: false,
+      color: isPoison ? 0x28984c : 0x385668, emissive: isPoison ? 0x165a2a : 0x0b202c, transparent: true, opacity: 0.9, depthWrite: false,
     }));
     water.rotation.x = -Math.PI / 2; water.position.set(rect.x0 + w / 2, -0.2, rect.z0 + d / 2);
     water.renderOrder = 2; this.root.add(water);
@@ -823,7 +827,7 @@ export class RoomPieces {
     w.hint -= dt; w.bubbles -= dt;
     if (w.drain < 0 && w.hint <= 0 && Math.hypot(hero.x - w.x, hero.z - w.z) < 7) {
       w.hint = 2.5; cue('doorOpen', 0.23);
-      fxRing(V3(w.x, 0.08, w.z), HINT, 1.3, { life: 0.9, width: 0.06 });
+      fxRing(V3(w.x, w.baseY + 0.08, w.z), HINT, 1.3, { life: 0.9, width: 0.06 });
     }
     if (w.drain >= 0) {
       w.drain = Math.min(1.5, w.drain + dt);

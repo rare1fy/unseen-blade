@@ -1,8 +1,20 @@
 // Each tile stores 8 × 8 rows of 32 voxels. The row masks double as an
 // occupancy index for the mesher. Cells stay mutable for in-place painters.
+export const VOX_BASE = 2048;
+export const VOX_STRIDE = 4096;
+export const VOX_STRIDE2 = VOX_STRIDE * VOX_STRIDE;
+export const voxKey = (x: number, y: number, z: number) =>
+  ((x + VOX_BASE) * VOX_STRIDE + (y + VOX_BASE)) * VOX_STRIDE + (z + VOX_BASE);
+export const voxX = (k: number) => Math.floor(k / VOX_STRIDE2) - VOX_BASE;
+export const voxY = (k: number) => (Math.floor(k / VOX_STRIDE) % VOX_STRIDE) - VOX_BASE;
+export const voxZ = (k: number) => (k % VOX_STRIDE) - VOX_BASE;
+export const voxCol = (x: number, z: number) => (x + VOX_BASE) * VOX_STRIDE + (z + VOX_BASE);
+export const voxColX = (ck: number) => Math.floor(ck / VOX_STRIDE) - VOX_BASE;
+export const voxColZ = (ck: number) => (ck % VOX_STRIDE) - VOX_BASE;
+
 type Cell = { c: number; g: number };
 type Tile = { x: number; y: number; z: number; rows: Uint32Array; data: Cell[] };
-const tileKey = (x: number, y: number, z: number) => x * 65536 + y * 128 + z;
+const tileKey = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 256 + (z + 128);
 export class WorldGrid {
   private tiles = new Map<number, Tile>();
   size = 0;
@@ -16,18 +28,18 @@ export class WorldGrid {
     return t;
   }
   get(k: number) {
-    const x = Math.floor(k / 1048576) - 512,
-      y = (Math.floor(k / 1024) & 1023) - 512,
-      z = (k & 1023) - 512;
+    const x = voxX(k),
+      y = voxY(k),
+      z = voxZ(k);
     return this.tile(x >> 3, y >> 3, z >> 5, false)?.data[((x & 7) * 8 + (y & 7)) * 32 + (z & 31)];
   }
   has(k: number) {
     return this.get(k) !== undefined;
   }
   set(k: number, value: Cell) {
-    const x = Math.floor(k / 1048576) - 512,
-      y = (Math.floor(k / 1024) & 1023) - 512,
-      z = (k & 1023) - 512;
+    const x = voxX(k),
+      y = voxY(k),
+      z = voxZ(k);
     const t = this.tile(x >> 3, y >> 3, z >> 5, true)!;
     const row = (x & 7) * 8 + (y & 7),
       offset = row * 32 + (z & 31);
@@ -39,9 +51,9 @@ export class WorldGrid {
     return this;
   }
   delete(k: number) {
-    const x = Math.floor(k / 1048576) - 512,
-      y = (Math.floor(k / 1024) & 1023) - 512,
-      z = (k & 1023) - 512;
+    const x = voxX(k),
+      y = voxY(k),
+      z = voxZ(k);
     const t = this.tile(x >> 3, y >> 3, z >> 5, false);
     const row = (x & 7) * 8 + (y & 7),
       offset = row * 32 + (z & 31);
@@ -130,7 +142,7 @@ export class WorldGrid {
             right = (mask >>> 1) | (b[i + 1] << 31);
           mask &= ~(left & right & b[i - dx] & b[i + dx] & b[i - dy] & b[i + dy]);
         }
-        const first = ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
+        const first = voxKey(x, y, z);
         while (mask) {
           const bit = 31 - Math.clz32(mask & -mask);
           const cell = t.data[row * 32 + bit];

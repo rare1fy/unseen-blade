@@ -2,7 +2,7 @@
 // 圆形大件（瓮、草垛、石磨）用两三块矩形叠成八角，实心车轮。烧过的房子：椽子烧剩的黑木条、墙头烟熏、屋里的灰和倒梁。
 // 铁律同忍之章：横平竖直的大块体；坡面只用两三层宽台阶（每层水平收进都比竖直高度大），不做一格一格的斜阶；
 // 花纹只用夯层、板缝、瓦垄这些结构线，不用逐格随机色。所有部件在本地框里搭（front = 本地 +z，r = 转几个 90°）。
-import { M, type W } from '../../scenes/props';
+import { M, SZ, type W } from '../../scenes/props';
 import type { Ctx } from '../../scenes/stage';
 import { loc, locM, type Bx, type P3 } from '../../scenes/k_village';
 import { addCardKind } from '../../scenes/cards';
@@ -67,7 +67,7 @@ export const frame = (w: W, x: number, z: number, r = 0) => loc(w, M(x), M(z), r
 /** a group in a wing faces the battle floor; a group at the back faces the camera */
 export const faceOf = (s: number) => (s > 0 ? 3 : s < 0 ? 1 : 0);
 /** square pieces at the back rows face the camera, everything else faces the battle floor */
-export const orient = (p: Place) => (p.z < -8.6 ? 0 : faceOf(p.s));
+export const orient = (p: Place) => (p.s === 0 || p.z < SZ(-8.6) ? 0 : faceOf(p.s));
 export const ring = (B: Bx, a: number, c: number, b: number, e: number, y: number, col: number) => { B(a, y, c, b, y, c, col); B(a, y, e, b, y, e, col); B(a, y, c, a, y, e, col); B(b, y, c, b, y, e, col); };
 /** recolour only the cells that are already there, in a local box (soot on a wall, char on a cut roof end) */
 export function stain(w: W, X: number, Z: number, r: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) {

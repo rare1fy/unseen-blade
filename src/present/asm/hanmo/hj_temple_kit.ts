@@ -3,7 +3,7 @@
 // 铁律：横平竖直的大块体，斜面一律几层宽台阶（每层 ≥ 4 格），花纹只画结构（石缝、夯土层、瓦垄、布边），没有逐格随机色。
 // 所有部件在本地框里搭（k_village.loc：本地 x 横向，本地 z 朝正面，r = 转几个 90°），同一个部件能朝镜头也能朝战斗区。
 import * as THREE from 'three';
-import { M, type W } from '../../scenes/props';
+import { M, SZ, type W } from '../../scenes/props';
 import type { Ctx } from '../../scenes/stage';
 import { loc, type Bx, type P3 } from '../../scenes/k_village';
 import { onUpdate, scene } from '../../engine/world';
@@ -35,7 +35,7 @@ export const frame = (w: W, x: number, z: number, r = 0) => loc(w, M(x), M(z), r
 /** a group in a wing faces the battle floor; a group in the middle (s = 0) faces the camera */
 export const faceOf = (s: number) => (s > 0 ? 3 : s < 0 ? 1 : 0);
 /** square pieces at the back rows face the camera, everything else faces the battle floor */
-export const orient = (p: { z: number; s: number }) => (p.z < -8.6 ? 0 : faceOf(p.s));
+export const orient = (p: { z: number; s: number }) => (p.s === 0 || p.z < SZ(-8.6) ? 0 : faceOf(p.s));
 /** a mirrored box function: local x is flipped when m = −1 (a pair of towers built from one recipe) */
 export const mir = (B: Bx, m: 1 | -1): Bx => (x0, y0, z0, x1, y1, z1, c, g) => B(m * x0, y0, z0, m * x1, y1, z1, c, g);
 

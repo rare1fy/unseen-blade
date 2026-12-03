@@ -1,18 +1,13 @@
-// 第五关 · 许都雪 · 崔府（cx_court / cx_gallery / cx_vault）深度精修版：
-// 五间房各自拥有截然不同的豪门深宅建筑与园林意境（彻底破除四角同款大殿与室内下雪穿帮）：
-//  - cx_study（三进书院）：东北三层重檐藏书阁（暖烛三层+飞檐翘角）、西北红梅太湖石偏院、东西不对称厢房与雪顶游廊；
-//  - cx_garden（回廊雪园）：西北二层临水听雪轩（暖烛琴室+朱栏）、东北太湖假山红梅林水岸、中央双桥冰荷池；
-//  - cx_alley（深宅夹道）：西北二层正宅重檐大堂、东北翠竹石灯八角茶亭、东翼机关秘库；
-//  - cx_hall（藏刀阁 Boss · 纯室内）：彻底移除室外雪顶，改建室内二层朱漆藏刀回廊、满墙刀架、青铜连枝烛台与红木兵器屏风座；
-//  - yard_5（梅雪偏院）：西北二层暖烛厢房 + 东北傲雪红梅假山石灯景；
-//  - 场外远景（cuiDistantBackdrop）：东西两翼豪门深宅雪顶与红梅翠竹 + 远景许都雪夜重檐飞阁天际线与覆雪远山层峦。
+// 第五关 · 许都雪 · 崔府（cx_court / cx_gallery / cx_vault）深度精修版（汉魏建筑规制）：
+// 平直深出檐黑瓦顶（绝无明清飞檐翘角）、厚重青石台基、东西厢房向内院开窗挂灯（绝无 23 米白粉盲墙）、
+// 露地红梅树坛（绝不埋入墙体）、南侧镜头前景严控低矮（y ≤ 15）、藏刀阁纯室内朱漆环首刀廊与连枝铜灯。
 import type { Ctx } from '../../scenes/stage';
 import { M, PLAY, SZ, hash } from '../../scenes/props';
 import { addCardKind } from '../../scenes/cards';
 import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Layout, Locale, Place, Rect } from '../types';
-import { CX, frame, roofK, plum, bamboo, bladeRack, column, wp } from './cx_kit';
+import { CX, frame, up, plum, bamboo, bladeRack, lowBladeStand, bronzeLamp, column, wp } from './cx_kit';
 
 addCardKind('cxpetal', { kind: 'decal', w: 16, h: 16 }, g => {
   const r = (x: number, y: number, w2: number, h2: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w2, h2); };
@@ -25,62 +20,100 @@ addCardKind('cxsnow', { kind: 'decal', w: 16, h: 16 }, g => {
   r(1, 2, 7, 4, '#c8d0dc'); r(2, 2, 5, 1, '#e6ecf4'); r(1, 5, 7, 1, '#8c96a6');
   r(9, 8, 6, 4, '#bcc6d4'); r(10, 8, 4, 1, '#e6ecf4'); r(3, 11, 4, 3, '#6c707a');
 });
+addCardKind('cxincense', { kind: 'decal', w: 16, h: 16 }, g => {
+  const r = (x: number, y: number, w2: number, h2: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w2, h2); };
+  r(2, 4, 6, 2, '#5a3a26'); r(9, 10, 5, 2, '#6c4830'); r(4, 11, 3, 2, '#9e7c3e'); r(10, 4, 3, 2, '#4a2820');
+});
 
 type Bx = ReturnType<typeof frame>;
 
-function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number) {
+function clearShapeWalls(w: Ctx['w'], q: Rect, wc: number, dc: number, touchesS = false) {
   const X0 = M(q.x0), Z0 = M(q.z0);
-  w.box(X0, 0, Z0, X0 + wc - 1, 44, Z0 + dc - 1, null);
+  w.box(X0, 0, Z0, X0 + wc - 1, 56, Z0 + dc - 1, null);
+  // Trim 2-cell plaster coping overhangs (arena.ts:502 b0-2..b1+2) along all 4 rims + corners so zero coping floats!
   const trim = (wx: number, wz: number) => {
     if (w.has(wx, 32, wz) || w.has(wx, 28, wz)) return;
-    for (let y = 33; y <= 42; y++) w.set(wx, y, wz, null);
+    for (let y = 33; y <= 56; y++) w.set(wx, y, wz, null);
   };
-  for (let x = -1; x <= wc; x++) { trim(X0 + x, Z0 - 1); trim(X0 + x, Z0 + dc); }
-  for (let z = 0; z < dc; z++) { trim(X0 - 1, Z0 + z); trim(X0 + wc, Z0 + z); }
+  for (let x = -2; x <= wc + 1; x++) {
+    for (const dz of [-2, -1, dc, dc + 1]) trim(X0 + x, Z0 + dz);
+  }
+  for (let z = 0; z < dc; z++) {
+    for (const dx of [-2, -1, wc, wc + 1]) trim(X0 + dx, Z0 + z);
+  }
+  // When a `#` block touches the south perimeter (touchesS), shapeBuild's N-S wall runs extend T=7 cells south past q.z1
+  // (plus 2-cell coping overhang) at full height y=38! Clip that corner stub flush with the chest-high front wall (y <= 14/18).
+  if (touchesS) {
+    w.box(X0, 15, Z0 + dc, X0 + wc - 1, 56, Z0 + dc + 9, null);
+    for (const dx of [-2, -1, wc, wc + 1]) {
+      for (let dz = dc; dz <= dc + 9; dz++) {
+        for (let y = 19; y <= 56; y++) w.set(X0 + dx, y, Z0 + dz, null);
+      }
+    }
+  }
 }
 
-/** Graceful upturned aristocratic Cui Manor snow-dusted black-tile roof (crisp ribbed black tile + clean snow cap!) */
-export function manorRoof(B: Bx, x0: number, x1: number, z0: number, z1: number, y0: number, tiers = 3, th = 4) {
+/** Stately Han-Wei flat-overhanging charcoal-tile roof (汉魏深出檐平直黑瓦顶 — heavy flat eaves, bold tile ribs, clean snow rim, ZERO upturned flying corners!) */
+export function manorRoof(
+  B: Bx, x0: number, x1: number, z0: number, z1: number, y0: number,
+  tiers = 3, th = 4, o: { alongZ?: boolean } = {},
+) {
   let ya = y0, a = x0, b = x1, c = z0, e = z1;
+  const alongZ = !!o.alongZ;
   for (let i = 0; i < tiers; i++) {
-    if (i > 0) { a += 4; b -= 4; c += 5; e -= 5; }
+    if (i > 0) {
+      if (alongZ) { a += 5; b -= 5; c += 3; e -= 3; }
+      else { a += 3; b -= 3; c += 5; e -= 5; }
+    }
     if (a + 3 >= b || c + 3 >= e) break;
     B(a, ya, c, b, ya + th - 1, e, CX.tile);
     if (i === 0) {
+      // deep heavy flat Han-Wei under-eave shadow band along all four overhangs
       B(a, ya, c, b, ya, c, CX.tileD); B(a, ya, e, b, ya, e, CX.tileD);
       B(a, ya, c, a, ya, e, CX.tileD); B(b, ya, c, b, ya, e, CX.tileD);
-      // upturned aristocratic corner eaves
-      for (const cx of [a, b - 1]) for (const cz of [c, e - 1]) B(cx, ya + th, cz, cx + 1, ya + th + 1, cz + 1, CX.tile);
+      B(a, ya + 1, c, b, ya + 1, c, CX.tileD); B(a, ya + 1, e, b, ya + 1, e, CX.tileD);
+      B(a, ya + 1, c, a, ya + 1, e, CX.tileD); B(b, ya + 1, c, b, ya + 1, e, CX.tileD);
     }
-    for (let x = a + 2; x <= b - 2; x += 5) B(x, ya + th - 1, c, x, ya + th - 1, e, CX.tileL);
-    // clean winter snow ledge along the eave edges (keeps dark tile depth visible!)
-    B(a, ya + th - 1, e, b, ya + th - 1, e, CX.snow);
-    B(a, ya + th - 1, c, b, ya + th - 1, c, CX.snow);
+    if (alongZ) {
+      for (let z = c + 2; z <= e - 2; z += 5) B(a, ya + th - 1, z, b, ya + th - 1, z, CX.tileL);
+      B(a, ya + th - 1, c, a, ya + th - 1, e, CX.snow);
+      B(b, ya + th - 1, c, b, ya + th - 1, e, CX.snow);
+    } else {
+      for (let x = a + 2; x <= b - 2; x += 5) B(x, ya + th - 1, c, x, ya + th - 1, e, CX.tileL);
+      B(a, ya + th - 1, e, b, ya + th - 1, e, CX.snow);
+      B(a, ya + th - 1, c, b, ya + th - 1, c, CX.snow);
+    }
     ya += th;
   }
-  const mz = Math.round((c + e) / 2);
-  B(a + 2, ya, mz - 2, b - 2, ya + 2, mz + 2, CX.tileD);
-  B(a + 2, ya + 3, mz - 1, b - 2, ya + 3, mz + 1, CX.snow);
-  B(a, ya, mz - 2, a + 3, ya + 5, mz + 2, CX.tileD);
-  B(b - 3, ya, mz - 2, b, ya + 5, mz + 2, CX.tileD);
-  return ya + 6;
+  // flat heavy Han-Wei roof ridge & restrained stepped end-caps
+  if (alongZ) {
+    const mx = Math.round((a + b) / 2);
+    B(mx - 2, ya, c + 1, mx + 2, ya + 2, e - 1, CX.tileD);
+    B(mx - 1, ya + 3, c + 2, mx + 1, ya + 3, e - 2, CX.snow);
+    B(mx - 2, ya, c, mx + 2, ya + 4, c + 2, CX.tileD);
+    B(mx - 2, ya, e - 2, mx + 2, ya + 4, e, CX.tileD);
+  } else {
+    const mz = Math.round((c + e) / 2);
+    B(a + 1, ya, mz - 2, b - 1, ya + 2, mz + 2, CX.tileD);
+    B(a + 2, ya + 3, mz - 1, b - 2, ya + 3, mz + 1, CX.snow);
+    B(a, ya, mz - 2, a + 2, ya + 4, mz + 2, CX.tileD);
+    B(b - 2, ya, mz - 2, b, ya + 4, mz + 2, CX.tileD);
+  }
+  return ya;
 }
 
 /** Sculptural gnarled crimson winter plum tree with full layered blossom clouds (傲雪老红梅, 100% solid connected boughs) */
 export function lushPlumTree(B: Bx, x: number, y: number, z: number, H: number, seed: number) {
   const dir = seed % 2 === 0 ? 1 : -1;
-  // gnarled dark trunk rising & leaning slightly
   B(x - 2, y, z - 2, x + 2, y + 6, z + 2, CX.ink);
   B(x - 1, y + 7, z - 1, x + 2, y + Math.floor(H * 0.45), z + 1, CX.ink);
   const mx = x + dir * 3, my = y + Math.floor(H * 0.45);
   B(Math.min(x, mx) - 1, my - 2, z - 1, Math.max(x, mx) + 1, my + 2, z + 1, CX.ink);
   B(mx - 1, my, z - 1, mx + 1, y + Math.floor(H * 0.8), z + 1, CX.ink);
-  // two sweeping side boughs
   const b1x = mx + dir * 10, b1y = y + Math.floor(H * 0.68), b1z = z + 3;
   B(Math.min(mx, b1x), b1y - 2, z - 1, Math.max(mx, b1x), b1y, b1z, CX.ink);
   const b2x = mx - dir * 10, b2y = y + Math.floor(H * 0.58), b2z = z - 3;
   B(Math.min(mx, b2x), b2y - 2, b2z, Math.max(mx, b2x), b2y, z + 1, CX.ink);
-  // bold multi-tiered crimson & soft-pink blossom canopies resting cleanly on the boughs (never floating!)
   const canopy = (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number) => {
     B(cx - rx, cy, cz - rz, cx + rx, cy + ry, cz + rz, CX.blossom);
     B(cx - rx + 2, cy + ry + 1, cz - rz + 1, cx + rx - 2, cy + ry + 2, cz + rz - 1, CX.blossomL);
@@ -96,7 +129,7 @@ export function taihuRock(B: Bx, x: number, y: number, z: number, scale = 1) {
   const s = (v: number) => Math.max(1, Math.round(v * scale));
   B(x - s(10), y, z - s(7), x + s(10), y + s(7), z + s(7), CX.stoneD);
   B(x - s(8), y + s(8), z - s(5), x + s(6), y + s(16), z + s(5), CX.stone);
-  B(x - s(3), y + s(10), z - s(2), x + s(2), y + s(13), z + s(2), null); // classic Taihu hollow aperture!
+  B(x - s(3), y + s(10), z - s(2), x + s(2), y + s(13), z + s(2), null);
   B(x - s(6), y + s(17), z - s(4), x + s(9), y + s(24), z + s(4), CX.stone);
   B(x - s(5), y + s(25), z - s(3), x + s(8), y + s(25), z + s(3), CX.snow);
   B(x + s(6), y + s(8), z - s(4), x + s(12), y + s(13), z + s(4), CX.stoneD);
@@ -104,26 +137,38 @@ export function taihuRock(B: Bx, x: number, y: number, z: number, scale = 1) {
 }
 
 /** Glowing carved stone garden lantern (庭院石灯笼) */
-function stoneLantern(c: Ctx, q: Rect, B: Bx, x: number, y: number, z: number) {
-  B(x - 4, y, z - 4, x + 4, y + 2, z + 4, CX.stoneD);
-  B(x - 2, y + 3, z - 2, x + 2, y + 12, z + 2, CX.stone);
-  B(x - 4, y + 13, z - 4, x + 4, y + 14, z + 4, CX.stoneD);
-  B(x - 2, y + 15, z - 2, x + 2, y + 19, z + 2, 0xf0be78, 1);
-  for (const a of [-3, 3]) for (const b of [-3, 3]) B(x + a, y + 15, z + b, x + a, y + 19, z + b, CX.stoneD);
-  B(x - 5, y + 20, z - 5, x + 5, y + 21, z + 5, CX.stone);
-  B(x - 3, y + 22, z - 3, x + 3, y + 22, z + 3, CX.snow);
-  if (typeof (c as Partial<Ctx>).light === 'function') {
-    c.light(wp(q.x0, q.z0, 0, x, y + 17, z + 4), 0xffbe7e, 2.2, 5.5);
+export function stoneLantern(c: Ctx, q: Rect, B: Bx, x: number, y: number, z: number, addLight = true, low = false) {
+  const shaft = low ? 5 : 12;
+  B(x - 4, y, z - 4, x + 4, y + 1, z + 4, CX.stoneD);
+  B(x - 2, y + 2, z - 2, x + 2, y + shaft, z + 2, CX.stone);
+  B(x - 4, y + shaft + 1, z - 4, x + 4, y + shaft + 2, z + 4, CX.stoneD);
+  const ly0 = y + shaft + 3, ly1 = ly0 + (low ? 2 : 4);
+  B(x - 2, ly0, z - 2, x + 2, ly1, z + 2, 0xf0be78, 1);
+  for (const a of [-3, 3]) for (const b of [-3, 3]) B(x + a, ly0, z + b, x + a, ly1, z + b, CX.stoneD);
+  B(x - 5, ly1 + 1, z - 5, x + 5, ly1 + 2, z + 5, CX.stone);
+  B(x - 3, ly1 + 3, z - 3, x + 3, ly1 + 3, z + 3, CX.snow);
+  if (addLight && typeof (c as Partial<Ctx>).light === 'function') {
+    c.light(wp(q.x0, q.z0, 0, x, ly0 + 1, z + 4), 0xffbe7e, 2.0, 5.5);
   }
 }
 
-/** Warm candlelit lattice window helper on a Cui Manor wall */
+/** Warm candlelit lattice window helper on a south-facing Cui Manor wall (+z) */
 export function manorWindow(B: Bx, wx: number, y0: number, y1: number, zf: number) {
   B(wx - 6, y0, zf - 2, wx + 6, y1, zf, null);
   B(wx - 6, y0, zf - 3, wx + 6, y1, zf - 3, 0xe2b068, 1);
   for (let u = wx - 5; u <= wx + 5; u += 3) B(u, y0, zf - 1, u, y1, zf - 1, CX.woodD);
   B(wx - 7, y0 - 1, zf, wx + 7, y0 - 1, zf + 1, CX.woodD);
   B(wx - 7, y1 + 1, zf, wx + 7, y1 + 1, zf + 1, CX.woodD);
+}
+
+/** Warm candlelit lattice window on an east (+1) or west (-1) courtyard-facing Cui Manor wall */
+function manorWindowZ(B: Bx, xf: number, outDir: 1 | -1, y0: number, y1: number, wz: number) {
+  const in1 = xf - outDir, in2 = xf - outDir * 2, in3 = xf - outDir * 3;
+  B(Math.min(xf, in2), y0, wz - 6, Math.max(xf, in2), y1, wz + 6, null);
+  B(in3, y0, wz - 6, in3, y1, wz + 6, 0xe2b068, 1);
+  for (let u = wz - 5; u <= wz + 5; u += 3) B(in1, y0, u, in1, y1, u, CX.woodD);
+  B(Math.min(xf, xf + outDir), y0 - 1, wz - 7, Math.max(xf, xf + outDir), y0 - 1, wz + 7, CX.woodD);
+  B(Math.min(xf, xf + outDir), y1 + 1, wz - 7, Math.max(xf, xf + outDir), y1 + 1, wz + 7, CX.woodD);
 }
 
 /** Hanging glowing red palace silk lantern under eaves */
@@ -133,9 +178,17 @@ export function eaveLantern(B: Bx, x: number, y: number, z: number) {
   B(x - 1, y + 1, z - 2, x + 1, y + 3, z + 2, 0xf2b868, 1);
 }
 
-/** Exclusive Cui Manor `#` infill: 5 rooms, 5 completely distinct snow-night noble manor & indoor blade-vault identities! */
+/** Substantial Han-Wei two-tier dressed granite plinth (厚重汉魏青石须弥台基) */
+function hanPlinth(B: Bx, x0: number, z0: number, x1: number, z1: number, topY = 6) {
+  B(x0, 0, z0, x1, topY - 2, z1, CX.brickD);
+  B(x0, 1, z0, x1, 1, z1, CX.inkL);
+  B(x0, topY - 1, z0, x1, topY - 1, z1, CX.stoneD);
+  B(x0, topY, z0, x1, topY, z1, CX.stone);
+}
+
+/** Exclusive Cui Manor `#` infill: 5 rooms, Han-Wei snow-night noble manor & indoor blade-vault architecture! */
 export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: Ctx, r: Rect) => void): NonNullable<Locale['infill']> {
-  return (c, { rect: q, shape, p, back }) => {
+  return (c, { rect: q, shape, p, back, front }) => {
     const w = c.w, B = frame(w, q.x0, q.z0);
     const wc = M(q.x1) - M(q.x0), dc = M(q.z1) - M(q.z0);
     const W = q.x1 - q.x0, D = q.z1 - q.z0;
@@ -143,6 +196,8 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
     const roomId = shape?.fixed?.id;
     const touchesW = !!box && q.x0 <= box.x0 + 0.15, touchesE = !!box && q.x1 >= box.x1 - 0.15;
     const touchesN = !!box && q.z0 <= box.z0 + 0.15, touchesS = !!box && q.z1 >= box.z1 - 0.15;
+    // South camera-foreground guard: keep every south/near-south block low (y <= 15 ≈ 1.05m)!
+    const nearS = !front || (!!box && q.z1 >= box.z1 - 4.2);
 
     // Preserve classical frozen lotus pond courtyard for interior islands in procedural cx_gallery (e.g. cloister)
     if (innerPool && !touchesW && !touchesE && !touchesN && !touchesS && W >= 4.5 && D >= 4.5) {
@@ -150,176 +205,233 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
       return;
     }
 
-    clearShapeWalls(w, q, wc, dc);
+    clearShapeWalls(w, q, wc, dc, touchesS);
 
-    // ===================== A) INDOOR BLADE VAULT (cx_hall Boss — ZERO OUTDOOR SNOW ROOFS!) =====================
+    // ===================== A) INDOOR BLADE VAULT (cx_hall Boss — ZERO OUTDOOR SNOW, ALL RACKS FACE INWARD!) =====================
     if (kind === 'vault') {
       const TIMBER = 0x543b2e, PANEL = 0x664838, DARK = 0x362720;
-      B(0, -1, 0, wc - 1, -1, dc - 1, 0x69503c);
-      if (touchesS) {
-        // Low indoor rosewood weapon-stand pedestal & lacquered folding screen (camera-safe H = 22!)
+      B(0, -1, 0, wc - 1, -1, dc - 1, 0x584030);
+      // 1) South foreground SW/SE blocks: strictly low (y <= 14) with weapon stands ROTATED INWARD toward the hall!
+      if (nearS) {
         B(2, 0, 2, wc - 3, 4, dc - 3, DARK);
-        B(4, 5, Math.floor(dc * 0.45), wc - 5, 22, Math.floor(dc * 0.45) + 2, PANEL);
-        B(3, 21, Math.floor(dc * 0.45) - 1, wc - 4, 23, Math.floor(dc * 0.45) + 3, CX.redD);
-        if (wc >= 28) bladeRack(B, 8, wc - 9, Math.floor(dc * 0.45) + 4, 5, 5, p.seed);
-        // glowing bronze candle pedestal at inner corner
-        const cx = touchesW ? wc - 7 : 7;
-        B(cx - 3, 5, 4, cx + 3, 14, 10, CX.bronzeD);
-        B(cx - 2, 15, 5, cx + 2, 18, 9, 0xf2b460, 1);
-        if (typeof (c as Partial<Ctx>).light === 'function') c.light(wp(q.x0, q.z0, 0, cx, 18, 4), 0xffb270, 2.0, 6);
+        B(2, 4, 2, wc - 3, 4, dc - 3, CX.redD);
+        // Low dark-lacquered folding screen along the outer-south edge (y = 5..12, red cornice y = 13)
+        const sz = Math.min(dc - 6, Math.max(10, Math.floor(dc * 0.65)));
+        B(4, 5, sz, wc - 5, 12, sz + 2, PANEL);
+        B(3, 13, sz - 1, wc - 4, 13, sz + 3, CX.redD);
+        // Rotated NORTH-facing (r = 2, facing -z into the arena!) low Han ring-pommel blade display stands
+        if (wc >= 24) {
+          const N = frame(w, (q.x0 + q.x1) * 0.5, q.z0 + (sz - 4) * 0.07, 2);
+          const halfW = Math.floor(wc * 0.5) - 6;
+          lowBladeStand(N, -halfW, halfW, 0, 5);
+        }
+        // Also an inward-facing blade stand & low bronze incense brazier at the inner hall-facing corner
+        const isW = touchesW || (q.x0 + q.x1) < 0;
+        const cx = isW ? wc - 7 : 7;
+        B(cx - 3, 5, 5, cx + 3, 9, 11, CX.bronzeD);
+        B(cx - 2, 10, 6, cx + 2, 11, 10, CX.bronze);
+        B(cx - 1, 12, 7, cx + 1, 12, 9, 0xf2b460, 1);
         return;
       }
-      // North indoor grand 2-storey lacquered Blade-Gallery Balcony (室内二层朱漆藏刀回廊!)
+
+      // 2) West & East side-wall alcoves (!touchesN): ROTATED INWARD (r = 1 on West facing +x, r = 3 on East facing -x)!
+      if (!touchesN && (touchesW || touchesE)) {
+        const isW = touchesW && !touchesE;
+        const S = frame(w, isW ? q.x1 - 0.07 : q.x0, (q.z0 + q.z1) * 0.5, isW ? 1 : 3);
+        const halfL = Math.floor(dc * 0.5) - 2;
+        const dep = wc - 1;
+        // raised dark timber plinth + recessed mahogany backing wall inside the alcove
+        S(-halfL, 0, -dep, halfL, 4, 0, DARK);
+        S(-halfL, 4, -dep, halfL, 4, 0, CX.redD);
+        S(-halfL, 5, -dep, halfL, 38, -Math.min(dep, 9), TIMBER);
+        S(-halfL + 3, 6, -Math.min(dep, 8), halfL - 3, 34, -Math.min(dep, 7), PANEL);
+        // gleaming tall Han ring-pommel blade racks facing INWARD into the hall!
+        const rackZ = -Math.min(dep - 1, 6);
+        if (halfL >= 14) {
+          bladeRack(S, -halfL + 5, halfL - 5, rackZ, 5, Math.min(12, Math.max(4, Math.floor(halfL / 4))), p.seed + (isW ? 5 : 13));
+        }
+        // crimson interior pillars lifted cleanly onto the y = 5 plinth
+        const SU = up(S, 5);
+        for (let lx = -halfL + 3; lx <= halfL - 3; lx += 24) column(SU, lx, -2, 33);
+        // 2nd-storey overhanging crimson balcony railing & upper blade gallery on wider side blocks
+        if (dep >= 26) {
+          S(-halfL, 25, -dep, halfL, 26, -1, DARK);
+          S(-halfL, 27, -3, halfL, 31, -1, CX.redD);
+          S(-halfL, 31, -3, halfL, 32, -1, CX.red);
+          if (halfL >= 16) bladeRack(S, -halfL + 6, halfL - 6, -11, 27, Math.min(10, Math.floor(halfL / 5)), p.seed + 29);
+        }
+        // tall Han multi-branch bronze lamp tucked inside the bay
+        if (halfL >= 18) {
+          const lp = bronzeLamp(S, 0, 5, -3, 22, true);
+          if (dc >= 68 && typeof (c as Partial<Ctx>).light === 'function') {
+            c.light(wp(isW ? q.x1 - 0.07 : q.x0, (q.z0 + q.z1) * 0.5, isW ? 1 : 3, lp[0], lp[1], lp[2] + 6), 0xffb270, 2.2, 7.5);
+          }
+        }
+        return;
+      }
+
+      // 3) North indoor grand 2-storey lacquered Blade-Gallery Balcony (室内二层朱漆藏刀回廊!)
       B(0, 0, 0, wc - 1, 4, dc - 1, DARK);
-      B(0, 5, 0, wc - 1, 36, 8, TIMBER);
-      B(4, 6, 9, wc - 5, 32, 10, PANEL);
-      // Lower gallery gleaming steel blade racks!
-      if (wc >= 32) bladeRack(B, 8, wc - 9, 12, 5, 8, p.seed + 3);
-      // Crimson lacquered interior pillars along the balcony front
-      for (let x = 3; x <= wc - 5; x += 24) column(B, x, dc - 4, 38);
-      // 2nd-storey overhanging wooden mezzanine balcony + crimson railing + upper illuminated blade showcase!
+      B(0, 4, 0, wc - 1, 4, dc - 1, CX.redD);
+      B(0, 5, 0, wc - 1, 38, 8, TIMBER);
+      B(4, 6, 9, wc - 5, 34, 10, PANEL);
+      // Lower gallery gleaming Han ring-pommel blade racks facing south (+z)
+      if (wc >= 32) bladeRack(B, 8, wc - 9, 12, 5, 9, p.seed + 3);
+      // Crimson lacquered interior pillars lifted cleanly onto y = 5 plinth
+      const BU = up(B, 5);
+      for (let x = 4; x <= wc - 5; x += 24) column(BU, x, dc - 4, 33);
+      // Finish inner corridor-facing flank (east edge of NW block, west edge of NE block) with crimson pilasters & timber panels
+      const innerX = touchesW ? wc - 2 : 1;
+      for (let z = 8; z <= dc - 6; z += 18) B(innerX, 5, z, innerX + 1, 36, z + 2, CX.red);
+      // 2nd-storey overhanging mezzanine balcony + crimson railing + upper illuminated blade showcase + Cui Clan banners
       B(0, 24, 0, wc - 1, 26, dc - 2, DARK);
       B(0, 27, dc - 4, wc - 1, 31, dc - 2, CX.redD);
       B(0, 31, dc - 4, wc - 1, 32, dc - 2, CX.red);
       if (wc >= 36) {
-        bladeRack(B, 10, wc - 11, 14, 27, 7, p.seed + 11);
-        // crimson & gold Cui Clan banners hung from mezzanine beam
+        bladeRack(B, 10, wc - 11, 14, 27, 8, p.seed + 11);
         for (const bx of [14, wc - 16]) {
           B(bx - 4, 12, dc - 2, bx + 4, 24, dc - 1, CX.red);
-          B(bx - 2, 16, dc - 1, bx + 2, 20, dc, 0xd8a852);
+          B(bx - 2, 16, dc - 1, bx + 2, 20, dc, CX.gold);
         }
       }
-      // Tall bronze multi-branch candelabra casting rich warm light across the blade racks!
+      // Tall Han multi-branch bronze candelabra casting warm amber light across the blade racks
       const lx = Math.floor(wc * 0.5);
-      B(lx - 4, 5, dc - 9, lx + 4, 7, dc - 3, CX.bronzeD);
-      B(lx - 1, 8, dc - 7, lx + 1, 20, dc - 5, CX.bronze);
-      B(lx - 5, 21, dc - 8, lx + 5, 22, dc - 4, CX.bronze);
-      B(lx - 4, 23, dc - 7, lx - 2, 26, dc - 5, 0xf5b660, 1);
-      B(lx + 2, 23, dc - 7, lx + 4, 26, dc - 5, 0xf5b660, 1);
-      if (typeof (c as Partial<Ctx>).light === 'function') c.light(wp(q.x0, q.z0, 0, lx, 24, dc + 4), 0xffb270, 2.8, 8);
+      const lp = bronzeLamp(B, lx, 5, dc - 6, 24, true);
+      if (typeof (c as Partial<Ctx>).light === 'function') c.light(wp(q.x0, q.z0, 0, lp[0], lp[1], dc + 4), 0xffb270, 2.6, 8);
       return;
     }
 
-    // ===================== B) OUTDOOR SNOWY CUI MANOR =====================
+    // ===================== B) OUTDOOR SNOWY HAN-WEI CUI MANOR =====================
     B(0, -1, 0, wc - 1, -1, dc - 1, CX.snow);
 
-    // 1) Narrow 1-cell partition strips: covered crimson-column winter veranda OR snow-capped garden wall!
+    // 1) Narrow 1-cell partition strips: strictly low nearS; tall 2.5m covered veranda or crimson-pilastered garden wall elsewhere (NO miniature wall-top roof!)
     if (D < 2.6 || W < 2.6) {
       const alongX = W >= D;
-      const H = 28;
+      const H = nearS ? 10 : 36;
       if (alongX) {
-        if ((kind === 'gallery' || roomId === 'cx_study') && wc >= 38) {
-          B(0, 0, 0, wc - 1, 4, dc - 1, CX.stoneD);
+        if (!nearS && (kind === 'gallery' || roomId === 'cx_study') && wc >= 38) {
+          hanPlinth(B, 0, 0, wc - 1, dc - 1, 4);
           B(0, 5, 1, wc - 1, H, 5, CX.plaster);
           for (let x = 2; x <= wc - 4; x += 24) B(x, 5, dc - 4, x + 2, H, dc - 2, CX.red);
-          B(0, H - 1, dc - 4, wc - 1, H, dc - 2, CX.woodD);
-          manorRoof(B, -1, wc, -1, dc, H + 1, 2, 3);
-          eaveLantern(B, Math.floor(wc * 0.5), H - 7, dc - 2);
+          B(0, H - 2, dc - 4, wc - 1, H, dc - 2, CX.woodD);
+          manorRoof(B, -1, wc, -1, dc, H + 1, 2, 4);
+          eaveLantern(B, Math.floor(wc * 0.5), H - 8, dc - 2);
         } else {
           const z0 = Math.max(2, Math.floor(dc / 2) - 4), z1 = Math.min(dc - 3, z0 + 8);
-          B(0, 0, z0 - 1, wc - 1, 4, z1 + 1, CX.brickD);
-          B(0, 5, z0, wc - 1, H, z1, CX.plaster);
-          manorRoof(B, -1, wc, z0 - 2, z1 + 2, H + 1, 2, 3);
+          B(0, 0, z0 - 1, wc - 1, 3, z1 + 1, CX.brickD);
+          B(0, 4, z0, wc - 1, H, z1, CX.plaster);
+          for (let x = 4; x <= wc - 5; x += 22) B(x, 4, z0 - 1, x + 2, H, z1 + 1, CX.red);
+          B(-1, H + 1, z0 - 2, wc, H + 3, z1 + 2, CX.tile);
+          B(0, H + 4, z0 - 1, wc - 1, H + 4, z1 + 1, CX.snow);
         }
       } else {
+        // Vertical N-S courtyard wall strip: add crimson pilasters & decorative Han lattice openings facing inward!
         const x0 = Math.max(2, Math.floor(wc / 2) - 4), x1 = Math.min(wc - 3, x0 + 8);
-        B(x0 - 1, 0, 0, x1 + 1, 4, dc - 1, CX.brickD);
-        B(x0, 5, 0, x1, H, dc - 1, CX.plaster);
-        B(x0 - 2, H + 1, 0, x1 + 2, H + 2, dc - 1, CX.tile);
-        B(x0 - 1, H + 3, 0, x1 + 1, H + 4, dc - 1, CX.snow);
+        B(x0 - 1, 0, 0, x1 + 1, 3, dc - 1, CX.brickD);
+        B(x0, 4, 0, x1, H, dc - 1, CX.plaster);
+        for (let z = 4; z <= dc - 5; z += 22) B(x0 - 1, 4, z, x1 + 1, H, z + 2, CX.red);
+        if (!nearS) {
+          const outDir: 1 | -1 = touchesW ? 1 : -1;
+          const xf = outDir > 0 ? x1 : x0;
+          for (let z = 14; z <= dc - 14; z += 26) {
+            B(xf, 16, z - 4, xf, 26, z + 4, 0xe2b068, 1);
+            for (let u = z - 3; u <= z + 3; u += 3) B(xf + outDir, 16, u, xf + outDir, 26, u, CX.woodD);
+          }
+        }
+        B(x0 - 2, H + 1, 0, x1 + 2, H + 3, dc - 1, CX.tile);
+        B(x0 - 1, H + 4, 0, x1 + 1, H + 4, dc - 1, CX.snow);
       }
       return;
     }
 
-    // 2) Substantial blocks: bleed off-camera on touched perimeter edges!
-    const extW = touchesW ? 64 : 0, extE = touchesE ? 64 : 0, extN = touchesN ? 56 : 0, extS = touchesS && !back ? 28 : 0;
+    // 2) Substantial blocks: bleed off-camera on touched outer edges (south foreground strictly low!)
+    const extW = touchesW ? 64 : 0, extE = touchesE ? 64 : 0, extN = touchesN ? 56 : 0, extS = touchesS && !back ? 24 : 0;
     const x0 = -extW, x1 = wc - 1 + extE, z0 = -extN, z1 = dc - 1 + extS;
     B(x0 - 3, -1, z0 - 3, x1 + 3, -1, z1 + 3, CX.snow);
 
     const isNW = touchesN && touchesW, isNE = touchesN && touchesE;
 
+    // --- Archetype 3 (checked FIRST so south foreground NEVER gets tall towers!): Low Han-Wei Snow Courtyard Balustrade (y <= 15!) ---
+    if (nearS) {
+      B(x0, 0, z0, x1, 3, z1, CX.brickD);
+      B(x0, 4, z0, x1, 4, z1, CX.stone);
+      // low whitewashed courtyard garden wall with crimson pilasters & flat snow-capped charcoal coping (top y = 14 = 0.98m!)
+      B(x0, 5, z0, x1, 10, z1, CX.plaster);
+      for (let x = Math.max(2, x0); x <= Math.min(wc - 4, x1); x += 22) B(x, 5, z0, x + 2, 11, z0 + 2, CX.red);
+      B(x0 - 1, 11, z0 - 1, x1 + 1, 12, z1 + 1, CX.tile);
+      B(x0, 13, z0, x1, 13, z1, CX.snow);
+      if (wc >= 28) stoneLantern(c, q, B, touchesW ? wc - 8 : 8, 5, 8, false, true);
+      return;
+    }
+
     // --- Archetype 1: Sculptural Taihu Rockery & Blossoming Crimson Plum Garden (假山红梅庭院) ---
     const isPlumGarden = ((roomId === 'cx_study' || roomId === 'cx_bamboo' || roomId === 'cx_archive') && isNW)
       || ((roomId === 'cx_garden' || roomId === 'cx_lotus' || roomId === 'yard_5') && isNE);
     if (isPlumGarden) {
-      // carved snowy stone garden terrace + white-plaster perimeter wall on outer back/side edges
-      B(x0, 0, z0, x1, 3, z1, CX.stoneD);
+      hanPlinth(B, x0, z0, x1, z1, 4);
       B(x0, 4, z0, x1, 4, z1, CX.snow);
-      // outer rear garden wall with upturned snow coping so it frames the garden cleanly
-      B(x0, 5, z0, x1, 28, z0 + 6, CX.plaster);
-      manorRoof(B, x0 - 2, x1 + 2, z0 - 2, z0 + 8, 29, 2, 3);
-      if (touchesW) B(x0, 5, z0, x0 + 6, 26, z1, CX.plaster);
-      if (touchesE) B(x1 - 6, 5, z0, x1, 26, z1, CX.plaster);
-      // Centerpiece: towering sculptural Taihu scholar's rockery + lush crimson-blossoming winter plum trees + bamboo!
+      // Full-height 2.5m plastered garden wall (avoid squat head-high wall under a roof!)
+      B(x0, 5, z0, x1, 36, z0 + 6, CX.plaster);
+      manorRoof(B, x0 - 2, x1 + 2, z0 - 2, z0 + 8, 37, 2, 3);
+      if (touchesW) B(x0, 5, z0, x0 + 6, 34, z1, CX.plaster);
+      if (touchesE) B(x1 - 6, 5, z0, x1, 34, z1, CX.plaster);
       const gx = Math.floor(wc * 0.46), gz = Math.floor(dc * 0.56);
       taihuRock(B, gx, 5, gz, 1.25);
       lushPlumTree(B, Math.max(12, gx - 16), 5, Math.max(12, gz - 10), 46, p.seed + 17);
       if (wc >= 42) lushPlumTree(B, Math.min(wc - 12, gx + 18), 5, Math.min(dc - 12, gz + 4), 38, p.seed + 31);
-      // winter bamboo screen tucked against the white rear wall
-      bamboo(frame(w, q.x0 + 0.9, q.z0 + 0.5), 0, Math.min(28, wc - 14), 0, 52, p.seed + 13);
-      // On cx_garden / cx_lotus NE: add a crimson-pillared snow-capped Lakeside Viewing Arbor (临水赏梅亭) on the outer east flank!
+      // Bamboo lifted cleanly onto the y = 5 terrace!
+      bamboo(up(frame(w, q.x0 + 0.9, q.z0 + 0.5), 5), 0, Math.min(28, wc - 14), 0, 47, p.seed + 13);
       if ((roomId === 'cx_garden' || roomId === 'cx_lotus') && wc >= 48) {
         const ax = wc - 16, az = Math.floor(dc * 0.48);
         B(ax - 15, 5, az - 13, ax + 15, 7, az + 13, CX.stone);
-        for (const ox of [-12, 10]) for (const oz of [-10, 8]) column(B, ax + ox, az + oz, 34);
+        // Arbor columns lifted cleanly onto the y = 8 stone terrace (32 voxels = 2.24m clear columns -> 2.8m eave!)
+        const AU = up(B, 8);
+        for (const ox of [-12, 10]) for (const oz of [-10, 8]) column(AU, ax + ox, az + oz, 32);
         B(ax - 12, 8, az - 10, ax + 12, 13, az - 9, CX.red);
         B(ax + 11, 8, az - 10, ax + 12, 13, az + 10, CX.red);
-        const rA = manorRoof(B, ax - 19, ax + 19, az - 17, az + 17, 35, 2, 4);
+        const rA = manorRoof(B, ax - 19, ax + 19, az - 17, az + 17, 43, 2, 4);
         manorRoof(B, ax - 11, ax + 11, az - 9, az + 9, rA - 1, 2, 3);
-        eaveLantern(B, ax, 27, az + 9);
+        eaveLantern(B, ax, 34, az + 9);
       }
       stoneLantern(c, q, B, Math.min(wc - 8, Math.max(8, touchesW ? wc - 10 : 10)), 5, dc - 9);
       return;
     }
 
-    // --- Archetype 2: Winter Bamboo & Open Snow-Roofed Tea Pavilion (竹影石灯茶亭) ---
+    // --- Archetype 2: Winter Bamboo & Open Han-Wei Tea Pavilion (竹影石灯茶亭) ---
     if ((roomId === 'cx_alley' || roomId === 'cx_pavilion') && isNE) {
-      B(x0, 0, z0, x1, 5, z1, CX.stoneD);
-      B(x0, 5, z0, x1, 5, z1, CX.stone);
-      // open crimson-pillared hexagonal/square tea pavilion with double snow roof & central glowing table lantern
+      hanPlinth(B, x0, z0, x1, z1, 5);
       const px = Math.floor(wc * 0.45), pz = Math.floor(dc * 0.52);
-      for (const a of [-16, 14]) for (const b of [-14, 12]) column(B, px + a, pz + b, 34);
-      // crimson decorative lattice balustrade around 3 sides
+      // Pavilion columns lifted cleanly onto y = 6 granite terrace (34 voxels = 2.38m columns -> 2.94m eave!)
+      const PU = up(B, 6);
+      for (const a of [-16, 14]) for (const b of [-14, 12]) column(PU, px + a, pz + b, 34);
       B(px - 16, 6, pz - 14, px + 16, 12, pz - 13, CX.red);
       B(px + 15, 6, pz - 14, px + 16, 12, pz + 14, CX.red);
       B(px - 16, 6, pz - 14, px - 15, 12, pz + 14, CX.red);
-      const r1 = manorRoof(B, px - 23, px + 23, pz - 20, pz + 20, 35, 2, 4);
-      // upper lantern cupola (二层亭顶)
+      const r1 = manorRoof(B, px - 23, px + 23, pz - 20, pz + 20, 43, 2, 4);
       B(px - 10, r1 - 2, pz - 8, px + 10, r1 + 10, pz + 8, CX.redD);
       B(px - 5, r1 + 1, pz + 8, px + 5, r1 + 7, pz + 9, 0xf2bc6a, 1);
       manorRoof(B, px - 15, px + 15, pz - 13, pz + 13, r1 + 11, 2, 3);
       stoneLantern(c, q, B, 9, 6, dc - 9);
-      // lush winter bamboo cluster framing behind & east of the pavilion!
-      bamboo(frame(w, q.x0 + (wc + 10) * 0.07, q.z0 + 1.0), -10, 14, 0, 54, p.seed + 7);
-      bamboo(frame(w, q.x0 + 1.2, q.z0 - 1.2), -10, 14, 0, 50, p.seed + 19);
+      // Bamboo lifted cleanly onto the y = 6 terrace!
+      bamboo(up(frame(w, q.x0 + (wc + 10) * 0.07, q.z0 + 1.0), 6), -10, 14, 0, 48, p.seed + 7);
+      bamboo(up(frame(w, q.x0 + 1.2, q.z0 - 1.2), 6), -10, 14, 0, 44, p.seed + 19);
       return;
     }
 
-    // --- Archetype 3: South Foreground Low Veranda / Garden Wall (camera-safe H = 28..32!) ---
-    if (touchesS) {
-      const H = 30;
-      B(x0, 0, z0, x1, 4, z1, CX.brickD);
-      B(x0, 5, z0, x1, 5, z1, CX.stone);
-      B(x0, 6, z0, x1, H, z1, CX.plaster);
-      for (let x = x0; x <= x1; x += 26) B(Math.min(x, x1 - 2), 6, z0, Math.min(x, x1 - 2) + 2, H, z0 + 2, CX.red);
-      manorRoof(B, x0 - 3, x1 + 3, z0 - 3, z1 + 3, H + 1, 2, 4);
-      if (wc >= 32) stoneLantern(c, q, B, touchesW ? wc - 8 : 8, 6, 8);
-      return;
-    }
-
-    // --- Archetype 4: Towering 2-Storey / 3-Storey Snow-Crowned Aristocratic Cui Manor Halls! ---
-    // Iconic 3-Storey Clan Library / Listening-Snow Pavilion on primary landmark blocks!
+    // --- Archetype 4: Towering 2-Storey / 3-Storey Han-Wei Snow-Crowned Cui Manor Halls (ALL courtyard faces articulated!) ---
     const isThreeStorey = ((roomId === 'cx_study' || roomId === 'cx_bamboo' || roomId === 'cx_archive') && isNE)
       || ((roomId === 'cx_garden' || roomId === 'cx_alley' || roomId === 'cx_lotus' || roomId === 'cx_pavilion') && isNW)
       || (roomId === 'cx_vault_wing' && !touchesW && !touchesE && !touchesN && !touchesS);
+    const isFlankHall = (touchesW || touchesE) && !touchesN && dc >= wc * 0.85;
     const H1 = isThreeStorey ? 42 : 36;
 
-    // Dressed-stone plinth + white plaster + crimson colonnade + warm candlelit lattice windows
-    B(x0, 0, z0, x1, 5, z1, CX.brickD);
-    B(x0, 6, z0, x1, 6, z1, CX.stone);
+    // Substantial Han-Wei dressed-granite plinth + whitewashed plaster + crimson colonnades on ALL exposed courtyard faces!
+    hanPlinth(B, x0, z0, x1, z1, 6);
     B(x0, 7, z0, x1, H1, z1, CX.plaster);
     B(x0, 7, z0, x1, 9, z1, CX.plasterD);
-    for (let x = x0; x <= x1; x += 28) {
+
+    // South face (+z, facing arena when front is open)
+    for (let x = x0; x <= x1; x += 26) {
       const px = Math.min(x, x1 - 2);
       B(px, 7, z1 - 2, px + 2, H1, z1, CX.red);
       B(px, 7, z0, px + 2, H1, z0 + 2, CX.redD);
@@ -330,14 +442,36 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
     const winXs = [Math.round(wc * 0.24), Math.round(wc * 0.50), Math.round(wc * 0.76)].filter(v => v > 12 && v < wc - 12);
     for (const wx of winXs.slice(0, 3)) manorWindow(B, wx, 15, 27, z1);
     for (const lx of [12, wc - 14].filter(v => v > 6 && v < wc - 6)) eaveLantern(B, lx, H1 - 8, z1 + 2);
-    if (winXs.length && typeof (c as Partial<Ctx>).light === 'function') {
-      c.light(wp(q.x0, q.z0, 0, winXs[0], 22, z1 + 6), 0xffb878, 2.1, 6.5);
+
+    // East & West courtyard-facing facades (rotate/articulate inward toward combat floor — ZERO 23m blank plaster walls!)
+    let sideLightAt: [number, number, number] | null = null;
+    const decorateSideFace = (xf: number, outDir: 1 | -1) => {
+      const xIn = outDir > 0 ? xf - 2 : xf, xOut = outDir > 0 ? xf : xf + 2;
+      for (let z = Math.max(z0, 4); z <= dc - 6; z += 24) {
+        B(xIn, 7, z, xOut, H1, z + 2, CX.red);
+      }
+      B(xIn, H1 - 2, z0, xOut, H1, z1, CX.woodD);
+      B(xf, H1 - 3, z0, xf, H1 - 3, z1, CX.redD);
+      for (let wz = 14; wz <= dc - 14; wz += 28) {
+        manorWindowZ(B, xf, outDir, 15, 27, wz);
+        if (!sideLightAt) sideLightAt = [xf + outDir * 5, 22, wz];
+      }
+      for (let lz = 18; lz <= dc - 16; lz += 42) {
+        eaveLantern(B, xf + outDir * 2, H1 - 8, lz);
+      }
+    };
+    if (!touchesE) decorateSideFace(wc - 1, 1);
+    if (!touchesW) decorateSideFace(0, -1);
+
+    if (typeof (c as Partial<Ctx>).light === 'function' && (isNW || isNE || isThreeStorey)) {
+      if (winXs.length) c.light(wp(q.x0, q.z0, 0, winXs[0], 22, z1 + 6), 0xffb878, 2.0, 6.5);
+      else if (sideLightAt) c.light(wp(q.x0, q.z0, 0, sideLightAt[0], sideLightAt[1], sideLightAt[2]), 0xffb878, 1.9, 6.5);
     }
 
-    // 1st-tier heavy upturned snow-rimmed dark tile roof (腰檐)
-    const r1Top = manorRoof(B, x0 - 4, x1 + 4, z0 - 4, z1 + 5, H1 + 1, 2, 4);
+    // 1st-tier heavy flat Han-Wei charcoal-tile roof (ridge oriented along Z for flanking wing halls!)
+    const r1Top = manorRoof(B, x0 - 4, x1 + 4, z0 - 4, z1 + 5, H1 + 1, 2, 4, { alongZ: isFlankHall });
 
-    // 2nd-storey aristocratic recessed pavilion (二层重檐楼阁) on all non-south north/flank halls!
+    // 2nd-storey aristocratic recessed pavilion (二层重檐楼阁)
     if (wc >= 42 && dc >= 30) {
       const s2x0 = touchesW ? Math.max(x0 + 14, -22) : 8;
       const s2x1 = touchesE ? Math.min(x1 - 14, wc + 22) : wc - 9;
@@ -346,14 +480,19 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
       if (s2x1 - s2x0 >= 28 && s2z1 - s2z0 >= 18) {
         B(s2x0, y2, s2z0, s2x1, y2 + H2, s2z1, CX.plaster);
         for (let x = s2x0; x <= s2x1; x += 24) B(Math.min(x, s2x1 - 2), y2, s2z1 - 2, Math.min(x, s2x1 - 2) + 2, y2 + H2, s2z1, CX.red);
-        // crimson 2nd-floor balcony railing
         B(s2x0 - 3, y2 + 1, s2z1 + 1, s2x1 + 3, y2 + 5, s2z1 + 3, CX.red);
         for (const wx of winXs.slice(0, 2)) {
           if (wx > s2x0 + 9 && wx < s2x1 - 9) manorWindow(B, wx, y2 + 7, y2 + 17, s2z1);
         }
-        const r2Top = manorRoof(B, s2x0 - 5, s2x1 + 5, s2z0 - 5, s2z1 + 6, y2 + H2 + 1, 2, 4);
+        // Articulate 2nd-storey inner flank face too on wing halls
+        if (!touchesE && s2x1 <= wc - 6) {
+          for (let wz = Math.max(s2z0 + 10, 12); wz <= s2z1 - 10; wz += 24) manorWindowZ(B, s2x1, 1, y2 + 7, y2 + 17, wz);
+        }
+        if (!touchesW && s2x0 >= 6) {
+          for (let wz = Math.max(s2z0 + 10, 12); wz <= s2z1 - 10; wz += 24) manorWindowZ(B, s2x0, -1, y2 + 7, y2 + 17, wz);
+        }
+        const r2Top = manorRoof(B, s2x0 - 5, s2x1 + 5, s2z0 - 5, s2z1 + 6, y2 + H2 + 1, 2, 4, { alongZ: isFlankHall });
 
-        // 3rd-storey Crowning Snow-Watching / Clan Library Belvedere (三层飞阁, soaring to ~6.8m = 98 voxels!)
         if (isThreeStorey) {
           const mx = Math.min(wc - 18, Math.max(18, Math.floor(wc * 0.5))), mz = Math.max(s2z0 + 10, Math.floor((s2z0 + s2z1) / 2));
           B(mx - 14, r2Top - 2, mz - 10, mx + 14, r2Top + 15, mz + 10, CX.plaster);
@@ -364,9 +503,18 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
       }
     }
 
-    // Blooming crimson winter plum tree tucked cleanly outside a rear corner
+    // Un-entombed crimson winter plum tree: NEVER plant inside extW/extE/extN walls!
+    // Place on an open snow granite planter bed strictly outside the building footprint (verified empty first).
     if (touchesN && !back && wc >= 44) {
-      plum(frame(w, touchesW ? q.x0 - 1.6 : q.x1 + 1.6, q.z0 - 1.2), 0, 0, 44, p.seed + 5);
+      const px = touchesW ? q.x1 + 1.4 : q.x0 - 1.4;
+      const pz = q.z1 - 1.0;
+      const PX = M(px), PZ = M(pz);
+      const inArena = px > PLAY.x0 + 0.4 && px < PLAY.x1 - 0.4 && pz > PLAY.z0 + 0.4 && pz < PLAY.z1 - 0.4;
+      if (!inArena && !w.has(PX, 6, PZ) && !w.has(PX, 18, PZ)) {
+        const Pb = frame(w, px, pz);
+        Pb(-6, 0, -6, 6, 2, 6, CX.stoneD); Pb(-5, 2, -5, 5, 2, 5, CX.snow);
+        plum(up(Pb, 3), 0, 0, 40, p.seed + 5);
+      }
     }
   };
 }
@@ -382,7 +530,7 @@ export function cuiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }) {
   };
   const farZ = Math.min(PLAY.z0 - 13, SZ(-22));
 
-  // 1) Distant Xudu Snowy Aristocratic Mansions & 3-Storey Pagoda Pavilions (远景许都雪夜重檐府邸剪影)
+  // 1) Distant Xudu Snowy Aristocratic Mansions & 3-Storey Han-Wei Towers (远景许都雪夜重檐府邸剪影)
   for (const [cxM, dzM, wM, dM, tiers] of [
     [-34, -10, 16, 10, [[42, 0x4e5968], [8, 0x222a36], [30, 0x626e7e], [8, 0x222a36], [22, 0x566272], [9, 0x222a36]]],
     [  0, -15, 24, 12, [[52, 0x566272], [9, 0x222a36], [38, 0x6c7888], [9, 0x222a36], [26, 0x5e6a7a], [10, 0x222a36]]],
@@ -409,7 +557,7 @@ export function cuiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }) {
     addMass(M(x0), -1, M(farZ + dz0), M(x1), h, M(farZ + dz1), col, 0x7e92a6, tone(col, 0.72));
   }
 
-  // 3) Flanking East & West snowy noble manor roofs, crimson plum groves & winter bamboo on drawn rooms
+  // 3) Flanking East & West snowy noble manor roofs & un-entombed crimson plum groves on drawn rooms
   const drawn = f.layout.drawn;
   if (!drawn) return;
   const blocksExit = (side: 'left' | 'right', z: number) => {
@@ -435,12 +583,17 @@ export function cuiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }) {
       addMass(cx - 26, -1, cz - 20, cx + 26, 6, cz + 20, CX.stoneD, CX.stone, CX.brickD);
       addMass(cx - 24, 7, cz - 18, cx + 24, hh, cz + 18, CX.plaster, CX.plaster, CX.plasterD);
       addMass(cx - 30, hh + 1, cz - 24, cx + 30, hh + 8, cz + 24, CX.tile, CX.snow, CX.tileD);
-      if (i === 1) plum(frame(w, xc - side * 2.2, zc + 1.8), 0, 0, 46, f.p.seed + 50 + (side > 0 ? 11 : 0));
+      const px = xc - side * 2.6, pz = zc + 2.2;
+      if (i === 1 && checkEmpty(M(px) - 6, M(pz) - 6, M(px) + 6, M(pz) + 6)) {
+        const Pb = frame(w, px, pz);
+        Pb(-6, 0, -6, 6, 2, 6, CX.stoneD); Pb(-5, 2, -5, 5, 2, 5, CX.snow);
+        plum(up(Pb, 3), 0, 0, 44, f.p.seed + 50 + (side > 0 ? 11 : 0));
+      }
     }
   }
 }
 
-/** Snowy courtyard micro-detail for all Cui Manor rooms: fallen crimson plum petals, snow drifts & wall-root stone curbs/mini lanterns */
+/** Snowy outdoor courtyard micro-detail for cx_court & cx_gallery: fallen crimson plum petals, snow drifts & wall-root stones */
 export function cuiEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
   const w = c.w, sd = f.p.seed;
   const nearWall = (x: number, z: number) => {
@@ -464,7 +617,6 @@ export function cuiEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
       placed++;
     }
   }
-  // Low 3D wall-root Taihu garden stones & snow-capped stone pedestals (non-blocking, zero path obstruction!)
   const pts: Array<[number, number]> = [];
   for (let i = 0; i < 200 && pts.length < 12; i++) {
     const x = PLAY.x0 + 0.7 + hash(i, sd, 61) * (PLAY.x1 - PLAY.x0 - 1.4);
@@ -475,16 +627,61 @@ export function cuiEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
     const touchN = w.has(X, 6, Z - 6) && !w.has(X, 1, Z + 12) && !w.has(X - 5, 1, Z) && !w.has(X + 5, 1, Z);
     if (!touchN) continue;
     if (pts.length % 2 === 0) {
-      // snow-dusted mini garden boulder cluster
       w.box(X - 3, 0, Z - 2, X + 2, 3, Z + 2, CX.stoneD);
       w.box(X - 2, 4, Z - 1, X + 1, 5, Z + 1, CX.stone);
       w.box(X - 2, 6, Z - 1, X + 1, 6, Z + 1, CX.snow);
     } else {
-      // carved low bronze incense brazier / garden lantern stump
       w.box(X - 2, 0, Z - 2, X + 2, 2, Z + 2, CX.stoneD);
       w.box(X - 1, 3, Z - 1, X + 1, 6, Z + 1, CX.bronzeD);
       w.box(X - 1, 7, Z - 1, X + 1, 7, Z + 1, 0xe6aa60, 1);
     }
     pts.push([x, z]);
   }
+}
+
+/** Dedicated indoor dressing for cx_vault (藏刀阁): lacquer weapon display plinths, bronze floor braziers & warm amber incense motes — ZERO snow, ZERO petals, ZERO Taihu boulders! */
+export function vaultDress(c: Ctx, f: { layout: Layout; p: Place }) {
+  const w = c.w, sd = f.p.seed;
+  const hitsPath = (x: number, z: number) => (f.layout.path ?? []).some(q => x > q.x0 - 0.6 && x < q.x1 + 0.6 && z > q.z0 - 0.6 && z < q.z1 + 0.6);
+  const nearWall = (x: number, z: number) => {
+    const X = M(x), Z = M(z);
+    if (w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;
+    return w.has(X + 9, 6, Z) || w.has(X - 9, 6, Z) || w.has(X, 6, Z + 9) || w.has(X, 6, Z - 9);
+  };
+  let placed = 0, tries = 0;
+  while (placed < 48 && tries < 960) {
+    tries++;
+    const x = PLAY.x0 + 0.4 + hash(tries, sd + 19, 7) * (PLAY.x1 - PLAY.x0 - 0.8);
+    const z = PLAY.z0 + 0.4 + hash(tries, sd + 19, 17) * (PLAY.z1 - PLAY.z0 - 0.8);
+    if (!nearWall(x, z)) continue;
+    const y = ground(c, x, z); if (y == null || y > 0.08) continue;
+    c.cards.add('cxincense', x, z, { y: y + 0.012, s: 0.72 + hash(tries, sd, 29) * 0.38, tint: 0xffffff });
+    placed++;
+  }
+  // Low non-blocking indoor vault wall-root accents (gleaming lacquer blade plinths + bronze incense braziers)
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i < 220 && pts.length < 10; i++) {
+    const x = PLAY.x0 + 0.9 + hash(i, sd, 71) * (PLAY.x1 - PLAY.x0 - 1.8);
+    const z = PLAY.z0 + 0.9 + hash(i, sd, 79) * (PLAY.z1 - PLAY.z0 - 2.6);
+    if (z > PLAY.z1 - 3.6) continue; // keep south camera approach clear
+    const X = M(x), Z = M(z);
+    if (w.has(X, 1, Z) || !w.has(X, -1, Z) || hitsPath(x, z)) continue;
+    if (pts.some(([px, pz]) => Math.hypot(px - x, pz - z) < 3.0)) continue;
+    const touchN = w.has(X, 6, Z - 6) && !w.has(X, 1, Z + 12) && !w.has(X - 7, 1, Z) && !w.has(X + 7, 1, Z);
+    if (!touchN) continue;
+    if (pts.length % 2 === 0) {
+      // gleaming low rosewood weapon display plinth with Han ring-pommel blade
+      lowBladeStand(frame(w, x, z, 0), -7, 7, -1, 0);
+    } else {
+      // carved bronze tripod floor incense brazier (博山铜香炉) with glowing amber embers
+      w.box(X - 3, 0, Z - 3, X + 3, 1, Z + 3, CX.ink);
+      w.box(X - 2, 2, Z - 2, X + 2, 5, Z + 2, CX.bronzeD);
+      w.box(X - 3, 6, Z - 3, X + 3, 7, Z + 3, CX.bronze);
+      w.box(X - 2, 8, Z - 2, X + 2, 8, Z + 2, 0xe89c48, 1);
+    }
+    pts.push([x, z]);
+  }
+  // Warm amber incense motes drifting gently in the candlelit blade vault
+  c.ambient({ kind: 'dust', color: 0xf0be78, rate: 1.5, area: { x0: PLAY.x0 + 1, z0: PLAY.z0 + 1, x1: PLAY.x1 - 1, z1: PLAY.z1 - 1 }, y: [0.35, 2.5] });
+  c.ambient({ kind: 'embers', color: 0xffa84c, rate: 0.55, area: { x0: PLAY.x0 + 2, z0: PLAY.z0 + 1, x1: PLAY.x1 - 2, z1: PLAY.z0 + 7 }, y: [0.4, 2.2] });
 }

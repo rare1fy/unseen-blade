@@ -55,5 +55,11 @@ export function withExits(l: Layout, ids: ExitId[], fixed?: FixedPlan): Layout {
 }
 function withLanes(l: Layout, lanes: Rect[]): Layout {
   if (!lanes.length) return l;
-  return { ...l, path: [...l.path, ...lanes], slots: l.slots.filter(s => !lanes.some(r => overlaps(r, { x0: s.x - s.w / 2, x1: s.x + s.w / 2, z0: s.z - s.d / 2, z1: s.z + s.d / 2 }))) };
+  const lm = l.landmark && lanes.some(r => overlaps(r, {
+    x0: l.landmark!.x - l.landmark!.w / 2 - 0.8,
+    x1: l.landmark!.x + l.landmark!.w / 2 + 0.8,
+    z0: l.landmark!.z - l.landmark!.d / 2 - 0.8,
+    z1: l.landmark!.z + l.landmark!.d / 2 + 0.8,
+  })) ? null : l.landmark;
+  return { ...l, landmark: lm, path: [...l.path, ...lanes], slots: l.slots.filter(s => !lanes.some(r => overlaps(r, { x0: s.x - s.w / 2, x1: s.x + s.w / 2, z0: s.z - s.d / 2, z1: s.z + s.d / 2 }))) };
 }

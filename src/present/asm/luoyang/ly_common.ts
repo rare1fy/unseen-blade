@@ -1,6 +1,6 @@
 // 第二关 · 洛阳余烬：三个地点共用的小件道具组、填空件、铺地、空中灰尘和火星。每个地点用自己的 id 前缀各拿一份
 // （stats 里分开统计，三个地点的近排矮件都从这里出，保证同一关的近景是一套东西）。大件和地标各在自己的文件里，三处要彼此不同。
-import type { Ctx } from '../../scenes/stage';
+import type { Ctx, Mood } from '../../scenes/stage';
 import { M, AREA, PLAY, hash, SX, SZ } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
 import { addCardKind } from '../../scenes/cards';
@@ -8,6 +8,28 @@ import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Group, Layout, Place, Rect } from '../types';
 import { LY, frame, faceOf, orient, wp, fireLight, smoke, rubble, emberHeap, fireBasin, charPost, palaceWall, hanRoof, earthWall, charTree, up, heap } from './ly_kit';
+
+/** Scorched imperial dusk mood for 铜驼道 (ly_road): smoky ember horizon & ash-charcoal earth (zero summer green / sunny dawn). */
+export const LY_ROAD_MOOD: Mood = {
+  sky: true, bg: 0x1b1618, fog: 0x2c2220, fogD: 0.014,
+  hemiSky: 0x9c8276, hemiGround: 0x2b2422, hemiI: 1.52,
+  moon: 0xe6aa80, moonI: 2.15, key: 0xdfb28e, keyI: 0.62,
+  earth: [0x36312d, 0x3b3530, 0x2c2825], mist: 0x6c584e, mistA: 0.06,
+  skyTop: 0x16141a, skyMid: 0x342424, skyHor: 0x984a2c,
+  skyDisc: [-0.45, 0.09, -1], skyDiscCol: [1.1, 0.56, 0.3], moonPos: [-10, 11, -8],
+  exposure: 1.38, bloomT: 1.15, glowK: 1.55,
+};
+
+/** Deeper smoky ash-charcoal mood for 焦梁坊 (ly_ward): smouldering ruins under soot-stained sky & ash earth. */
+export const LY_WARD_MOOD: Mood = {
+  sky: true, bg: 0x161214, fog: 0x261e1c, fogD: 0.015,
+  hemiSky: 0x8c7870, hemiGround: 0x26201e, hemiI: 1.48,
+  moon: 0xdca078, moonI: 2.0, key: 0xd4a684, keyI: 0.55,
+  earth: [0x332d28, 0x38312b, 0x292420], mist: 0x62524a, mistA: 0.065,
+  skyTop: 0x121016, skyMid: 0x2b2020, skyHor: 0x864026,
+  skyDisc: [0.42, 0.07, -1], skyDiscCol: [0.95, 0.48, 0.26], moonPos: [-8, 12, -9],
+  exposure: 1.38, bloomT: 1.12, glowK: 1.6,
+};
 
 // Luoyang street-edge micro-cards (broken Han roof tiles & ash-charred stone chips, 16×16 crisp pixel canvases)
 addCardKind('lytile', { kind: 'decal', w: 16, h: 16 }, g => {
@@ -86,7 +108,8 @@ export function lyFloor(c: Ctx, f: { layout: Layout }, o: {
   const { path, court } = f.layout, kerbC = o.kerb ?? LY.stoneD;
   const near = (r: Rect, x: number, z: number, pad = 0) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
   const apron = { x0: SX(-7.0), x1: SX(7.2), z0: SZ(-9.4), z1: SZ(7.0) };
-  for (let X = M(AREA.x0 - 6); X <= M(AREA.x1 + 6); X++) for (let Z = M(AREA.z0 - 8); Z <= M(AREA.z1 + 4); Z++) {
+  // Extended cleanly under far halls, far ward houses, outer palace wall & flank charTrees on W/XL maps
+  for (let X = M(AREA.x0 - 9); X <= M(AREA.x1 + 9); X++) for (let Z = M(AREA.z0 - 13); Z <= M(AREA.z1 + 4); Z++) {
     const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
     const inCourt = (court && near(court, x, z)) || near(apron, x, z);
     const patch = o.patches?.find(p => near(p.rect, x, z));
@@ -100,56 +123,59 @@ export function lyFloor(c: Ctx, f: { layout: Layout }, o: {
   }
 }
 
-/** 后排余火上方保留火星和灰尘，并在墙根/宫道沿边铺碎汉瓦、焦炭碎石与低矮残砖，消除空旷白模感同时保持中央战斗区干净。 */
+/** 后排余火上方保留火星和灰尘，并在墙根/宫道沿边铺碎汉瓦、焦炭碎石与低矮残砖，严格避开 clear（通道/坑/桥/掩体）。 */
 export function lyDress(c: Ctx, f: { layout?: Layout; p: Place; clear?: Rect[] }, o: { embers?: number; ashCol?: number; emberArea?: Rect } = {}) {
   const night = f.p.time === 'dusk' || f.p.time === 'night';
   const ea = o.emberArea ?? { x0: AREA.x0, z0: AREA.z0 - 6, x1: AREA.x1, z1: AREA.z0 + 6 };
   const w = c.w, sd = f.p.seed;
+  const clearList = [...(f.layout?.path ?? []), ...(f.clear ?? [])];
+  const hitsClear = (x: number, z: number, pad = 0.15) =>
+    clearList.some(q => x > q.x0 - pad && x < q.x1 + pad && z > q.z0 - pad && z < q.z1 + pad);
   const nearWall = (x: number, z: number) => {
     const X = M(x), Z = M(z);
-    if (w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;
-    return w.has(X + 9, 6, Z) || w.has(X - 9, 6, Z) || w.has(X, 6, Z + 9) || w.has(X, 6, Z - 9);
+    if (w.has(X, 0, Z) || w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;
+    return w.has(X + 9, 6, Z) || w.has(X - 9, 6, Z) || w.has(X, 6, Z + 9) || w.has(X, 6, Z - 9)
+      || w.has(X + 13, 6, Z) || w.has(X - 13, 6, Z) || w.has(X, 6, Z + 13) || w.has(X, 6, Z - 13);
   };
-  const hitsPath = (x: number, z: number) => (f.layout?.path ?? []).some(q => x > q.x0 - 0.45 && x < q.x1 + 0.45 && z > q.z0 - 0.45 && z < q.z1 + 0.45);
-  // street-edge broken tiles, ash splinters & sparse hardy dry tufts hugging palace wall footings inside PLAY
+  // street-edge broken tiles & ash splinters hugging wall footings inside PLAY (strictly clear of walkways/pits/bridges/covers)
   for (const [kind, count, sMin, sMax, salt] of [
     ['lytile', 90, 0.78, 1.25, 19],
     ['lyash', 72, 0.78, 1.20, 31],
   ] as const) {
     let placed = 0, tries = 0;
-    while (placed < count && tries < count * 24) {
+    while (placed < count && tries < count * 28) {
       tries++;
       const x = PLAY.x0 + 0.35 + hash(tries, sd + salt, 11) * (PLAY.x1 - PLAY.x0 - 0.7);
       const z = PLAY.z0 + 0.35 + hash(tries, sd + salt, 17) * (PLAY.z1 - PLAY.z0 - 0.7);
-      if (!nearWall(x, z)) continue;
-      const y = ground(c, x, z); if (y == null || y > 0.08) continue;
+      if (hitsClear(x, z, 0.12) || !nearWall(x, z)) continue;
+      const y = ground(c, x, z); if (y == null || y > 0.04) continue;
       c.cards.add(kind, x, z, { y: y + 0.012, s: sMin + hash(tries, sd, salt + 7) * (sMax - sMin), tint: 0xffffff });
       placed++;
     }
   }
-  // low 3D wall-root broken bricks, charred beam stubs & cracked stone plinth fragments (zero path/door obstruction)
+  // low 3D wall-root broken bricks, charred beam stubs & cracked stone plinth fragments (zero path/pit/bridge/door obstruction)
   const pts: Array<[number, number]> = [];
-  for (let i = 0; i < 280 && pts.length < 22; i++) {
+  for (let i = 0; i < 320 && pts.length < 22; i++) {
     const x = PLAY.x0 + 0.6 + hash(i, sd, 71) * (PLAY.x1 - PLAY.x0 - 1.2);
     const z = PLAY.z0 + 0.6 + hash(i, sd, 79) * (PLAY.z1 - PLAY.z0 - 1.2);
     const X = M(x), Z = M(z);
-    if (w.has(X, 1, Z) || !w.has(X, -1, Z) || hitsPath(x, z)) continue;
+    if (hitsClear(x, z, 0.42)) continue;
+    if (w.has(X, 0, Z) || w.has(X, 1, Z) || !w.has(X, -1, Z)) continue;
+    if (!w.has(X - 5, -1, Z) || !w.has(X + 5, -1, Z) || !w.has(X, -1, Z - 2) || !w.has(X, -1, Z + 2)) continue;
+    if (w.has(X - 5, 0, Z) || w.has(X + 5, 0, Z) || w.has(X, 0, Z - 2) || w.has(X, 0, Z + 2)) continue;
     if (pts.some(([px, pz]) => Math.hypot(px - x, pz - z) < 2.0)) continue;
-    const touchN = w.has(X, 6, Z - 5) && !w.has(X, 1, Z + 12) && !w.has(X - 5, 1, Z) && !w.has(X + 5, 1, Z);
-    const touchW = w.has(X - 5, 6, Z) && !w.has(X + 12, 1, Z) && !w.has(X, 1, Z - 5) && !w.has(X, 1, Z + 5);
-    const touchE = w.has(X + 5, 6, Z) && !w.has(X - 12, 1, Z) && !w.has(X, 1, Z - 5) && !w.has(X, 1, Z + 5);
+    const touchN = (w.has(X, 6, Z - 5) || w.has(X, 6, Z - 13)) && !w.has(X, 1, Z + 12) && !w.has(X - 5, 1, Z) && !w.has(X + 5, 1, Z);
+    const touchW = (w.has(X - 5, 6, Z) || w.has(X - 13, 6, Z)) && !w.has(X + 12, 1, Z) && !w.has(X, 1, Z - 5) && !w.has(X, 1, Z + 5);
+    const touchE = (w.has(X + 5, 6, Z) || w.has(X + 13, 6, Z)) && !w.has(X - 12, 1, Z) && !w.has(X, 1, Z - 5) && !w.has(X, 1, Z + 5);
     if (!touchN && !touchW && !touchE) continue;
     if (pts.length % 3 === 0) {
-      // fallen broken grey brick & red-lacquer plaster debris
       w.box(X - 3, 0, Z - 2, X + 2, 2, Z + 1, LY.brickD);
       w.box(X - 2, 3, Z - 1, X + 1, 3, Z, LY.brick);
       w.box(X + 2, 0, Z - 1, X + 5, 1, Z + 1, LY.redD);
     } else if (pts.length % 3 === 1) {
-      // snapped charred timber rafter end tucked at wall base
       w.box(X - 5, 0, Z - 1, X + 4, 1, Z + 1, LY.char);
       w.box(X - 4, 2, Z - 1, X + 2, 2, Z, LY.charL);
     } else {
-      // cracked stone pedestal corner block
       w.box(X - 2, 0, Z - 2, X + 2, 3, Z + 2, LY.stoneD);
       w.box(X - 2, 4, Z - 2, X + 1, 4, Z + 1, LY.stone);
     }

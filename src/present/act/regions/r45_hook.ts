@@ -15,6 +15,7 @@ import { cue } from '../../../audio/cues';
 import { audio } from '../../../audio/audio';
 import { fxEmbers } from '../../fx/fx';
 import { GRADE } from '../../look/post';
+import { applyMood } from '../../scenes/stage';
 import { PLAY } from '../../scenes/props';
 import { addLocales } from '../../asm/registry';
 import { FOE_AI, FOE_X, EDEFS, hiddenFoe, spawnFoe, isBoss, type Foe, type FoeWorld, type EKind } from '../enemy';
@@ -22,6 +23,7 @@ import { r45Frame, r45Clear, FirePatch, GroundBlow, deafAt } from '../foes/r45_a
 import { inside } from '../tele';
 import { TUNE } from '../tune';
 import { WULIN_LOCALES } from '../../asm/wulin';
+import { wulinMood } from '../../asm/wulin/wl_kit';
 import { CUI_LOCALES } from '../../asm/cui';
 import { Barks } from '../barks';
 
@@ -156,14 +158,21 @@ export function installR45(show: unknown) {
     if (!boss && fireOn) { fireOn = 0; for (const p of fires) p.kill(); fires.length = 0; }
   };
   // ---- a room change clears the rings, the stones, the fire and the dark; the river and the gardens get their own room tail;
-  // no leaf litter on the decks (the river camp's floor is planks and mud)
+  // Wulin uses winter + noLeaves so guiding-wind motes stay active without leaf litter, and adapts its Yangtze night mood to weather
   const build0 = S.buildRoom.bind(S);
   S.buildRoom = (first: boolean) => {
     r45Clear(); undark(); darkK = 0; darkNow = 0; fireOn = 0; fires.length = 0; pullTo = null;
     const loading = build0(first);
     const apply = () => {
-      const verb = ROOM_VERB[S.locale as string]; if (verb) audio.setRoom(verb);
-      if ((S.locale as string).startsWith('wl_') && S.leaves) S.leaves.on = false;
+      const loc = S.locale as string;
+      const verb = ROOM_VERB[loc]; if (verb) audio.setRoom(verb);
+      if (loc.startsWith('wl_')) {
+        const wlKind = loc === 'wl_camp' ? 'camp' : loc === 'wl_tower' ? 'tower' : 'dock';
+        const md = wulinMood(S.spec?.weather ?? 'clear', wlKind);
+        if (S.stage?.def) S.stage.def.mood = md;
+        applyMood(md);
+        if (md.exposure != null) GRADE.exposure = md.exposure;
+      }
     };
     if (loading) return loading.then(apply);
     apply();

@@ -46,6 +46,6 @@ export const NORTH_2: RegionDef = {
   waves: wavesN2,
   bossWaves: BOSS_WAVES_N2,
   boss: 'nr2_boss',
-  spec: { season: 'winter', weather: 'mist', time: 'night' },
+  spec: { season: 'autumn', weather: 'mist', time: 'night' },
   music: { fight: 'bgm_battle', boss: 'bgm_boss' },
 };
