@@ -6,7 +6,7 @@
 // GPU can), and the bloom stays smooth. The UI-layer 3D scene is always drawn at native resolution on top (look/uiPass.ts).
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { PX, PXU, UI3D, pxLightsBegin, pxLightsEnd, liftOverlays, drawOverlays } from './pixel';
+import { PX, PXU, UI3D, liftOverlays, drawOverlays } from './pixel';
 import { UiPass } from './uiPass';
 import { UI_SCENE_GLSL, uiSceneUniforms, updateUiSceneUniforms } from './uiLook';
 import { PADD } from '../engine/particles';
@@ -15,6 +15,7 @@ import { bloomMips, bloom8bit, halfFloatOk } from './bloomMips';
 import { QUALITY, lowTargets, mobileTargets, tierNow } from './quality';
 import { CRAFT, CRAFTU, PX_POLISH, syncCraftUniforms } from './craft';
 import { syncActorCelLight } from './actorFace';
+import { styleRigBegin, styleRigEnd, activePostProfile, RIG_STATE } from './styleRig';
 
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const BLIT_VS = `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -22,7 +23,7 @@ const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
-uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost; uniform vec3 uFlashCol, uLift, uGain, uInkCol;
+uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uHazeStr, uSunGlow, uDayK; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol;
 varying vec2 vUv;
 ${UI_SCENE_GLSL}
 float lin(float d){ float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
@@ -35,6 +36,16 @@ float dhVNoise(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 
 float dhFbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { v += a * dhVNoise(p); p *= 2.07; a *= 0.5; } return v; }
 vec3 dhRgb2Hsv(vec3 c){ vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g)); vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1.0e-10)), d / (q.x + 1.0e-10), q.x); }
 float dhQuant(float x, float lv, float sh){ float sc = x * lv, idx = floor(sc); return (idx + smoothstep(0.5 - sh, 0.5 + sh, sc - idx)) / lv; }
+// Reinhard soft-knee chroma restraint: tames harsh digital primaries into refined mineral pigments without erasing biome hues
+vec3 restrainChroma(vec3 c, float satScale, float softCap) {
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  vec3 diff = c - vec3(l);
+  float cMag = length(diff);
+  float sc = cMag * satScale;
+  float capped = (sc * softCap) / max(0.0001, softCap + sc);
+  float ratio = cMag > 0.0001 ? (capped / cMag) : 1.0;
+  return clamp(vec3(l) + diff * ratio, 0.0, 1.0);
+}
 vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float grainScale, float pxRefH, float localMix) {
   vec3 baseS = toSRGB(clamp(linCol, 0.0, 1.0));
   float dLum = dot(baseS, vec3(0.299, 0.587, 0.114));
@@ -59,11 +70,26 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   float warmth = smoothstep(-0.08, 0.22, baseS.r - baseS.b);
   vec3 midMineral = mix(malachiteMid, ochreWarm, warmth);
   vec3 frescoRamp = fLum < 0.44 ? mix(lapisShadow, midMineral, fLum / 0.44) : mix(midMineral, creamLight, (fLum - 0.44) / 0.56);
-  vec3 pigment = mix(frescoRamp, baseS * vec3(1.04, 0.96, 0.84), localMix + 0.44 * focalMask);
-  pigment = pigment * (0.97 + plasterMottle) + chalkFine;
+  // Protect crisp winter snow & white hair from turning muddy yellow while preserving antique xuan-silk harmony
+  float isPureBright = (1.0 - smoothstep(0.05, 0.18, dhHsv.y)) * smoothstep(0.58, 0.86, dLum);
+  vec3 cleanXuanSnow = mix(vec3(0.72, 0.79, 0.85), vec3(0.94, 0.92, 0.87), fLum);
+  frescoRamp = mix(frescoRamp, cleanXuanSnow, isPureBright * 0.56);
+  // Biome-respecting mineral harmony: preserve each chapter's 3D-lit palette (icy Xiapi / fiery Luoyang / sunlit Huangjin) with soft-knee chroma restraint
+  vec3 mutedLocal = restrainChroma(baseS, 0.92, 0.38);
+  vec3 pigment = mix(frescoRamp, mutedLocal * vec3(1.03, 0.98, 0.90), clamp(localMix + 0.36 * focalMask, 0.0, 0.90));
+  // Rich mineral cinnabar & lantern amber focal polish (never neon!)
+  pigment = mix(pigment, vec3(0.78, 0.22, 0.17) * (0.64 + 0.46 * fLum), clamp(redMask * 0.34, 0.0, 0.38));
+  pigment = mix(pigment, vec3(0.94, 0.70, 0.30) * (0.72 + 0.36 * fLum), clamp(goldMask * 0.28, 0.0, 0.32));
+  // Preserve luminous emissives (blazing flames, glowing lanterns, full moon, sparks & slash VFX) so they pop like jewel highlights
+  float fireEmissive = smoothstep(0.28, 0.65, baseS.r - baseS.b) * smoothstep(0.62, 0.92, baseS.r);
+  float emissiveKeep = clamp(max(smoothstep(0.92, 1.48, hdrPk), fireEmissive * 0.85), 0.0, 1.0);
+  pigment = mix(pigment, baseS, emissiveKeep * 0.78);
+  pigment = pigment * (0.98 + plasterMottle * (1.0 - emissiveKeep * 0.8)) + chalkFine * (1.0 - emissiveKeep * 0.8);
+  // Subtle mineral lapis tint on dark sky backdrop ONLY — never dim the moon, bright snow flakes, or depthWrite:false flames over sky!
   if (step(uFar * 0.85, d0) > 0.5) {
-    vec3 bgLapis = mix(vec3(0.14, 0.19, 0.25), pigment, 0.35);
-    pigment = bgLapis + plasterMottle * 0.45 + chalkFine * 0.4;
+    float darkSkyOnly = (1.0 - smoothstep(0.26, 0.62, dLum)) * (1.0 - emissiveKeep);
+    vec3 bgLapis = mix(pigment, mix(vec3(0.12, 0.18, 0.24), pigment, 0.55), darkSkyOnly * 0.75);
+    pigment = bgLapis + (plasterMottle * 0.40 + chalkFine * 0.35) * darkSkyOnly;
   }
   return pow(max(clamp(pigment, 0.0, 1.0), vec3(1e-5)), vec3(2.2));
 }
@@ -138,6 +164,36 @@ void main(){
   float ink = smoothstep(0.03, 0.09, edge) * uInk * (1.0 - smoothstep(30.0, 60.0, d0));
   col = mix(col, uInkCol * (0.6 + 0.4 * col), ink);
 #endif
+  // Tinted Screen-Space Voxel Contact AO (8-tap range-gated local crevice grounding: zero silhouette halos, skipped on mobile fastPost)
+  float hdrPeakPre = max(c0s.r, max(c0s.g, c0s.b));
+  float warmFirePre = smoothstep(0.32, 0.72, c0s.r - c0s.b) * smoothstep(0.35, 0.72, c0s.r);
+  float glowGuard = 1.0 - max(smoothstep(0.95, 1.45, hdrPeakPre), warmFirePre) * 0.92;
+  if (uFastPost < 0.5 && uAoStr > 0.01 && d0 < 48.0) {
+    vec2 r1 = st * 2.0;
+    vec2 r2 = st * 3.4;
+    float occ = 0.0;
+    float dA = lin(texture2D(tDepth, vUv + vec2( r1.x,  0.0)).r); occ += smoothstep(0.035, 0.14, d0 - dA) * (1.0 - smoothstep(0.45, 0.92, d0 - dA));
+    float dB = lin(texture2D(tDepth, vUv + vec2(-r1.x,  0.0)).r); occ += smoothstep(0.035, 0.14, d0 - dB) * (1.0 - smoothstep(0.45, 0.92, d0 - dB));
+    float dC = lin(texture2D(tDepth, vUv + vec2( 0.0,  r1.y)).r); occ += smoothstep(0.035, 0.14, d0 - dC) * (1.0 - smoothstep(0.45, 0.92, d0 - dC));
+    float dD = lin(texture2D(tDepth, vUv + vec2( 0.0, -r1.y)).r); occ += smoothstep(0.035, 0.14, d0 - dD) * (1.0 - smoothstep(0.45, 0.92, d0 - dD));
+    float dE = lin(texture2D(tDepth, vUv + vec2( r2.x,  r2.y) * 0.71).r); occ += 0.75 * smoothstep(0.05, 0.18, d0 - dE) * (1.0 - smoothstep(0.50, 1.05, d0 - dE));
+    float dF = lin(texture2D(tDepth, vUv + vec2(-r2.x,  r2.y) * 0.71).r); occ += 0.75 * smoothstep(0.05, 0.18, d0 - dF) * (1.0 - smoothstep(0.50, 1.05, d0 - dF));
+    float dG = lin(texture2D(tDepth, vUv + vec2( r2.x, -r2.y) * 0.71).r); occ += 0.75 * smoothstep(0.05, 0.18, d0 - dG) * (1.0 - smoothstep(0.50, 1.05, d0 - dG));
+    float dH = lin(texture2D(tDepth, vUv + vec2(-r2.x, -r2.y) * 0.71).r); occ += 0.75 * smoothstep(0.05, 0.18, d0 - dH) * (1.0 - smoothstep(0.50, 1.05, d0 - dH));
+    float ao = clamp((occ / 5.2) * uAoStr * (1.0 - smoothstep(26.0, 48.0, d0)) * glowGuard, 0.0, 0.62);
+    // Tint crevices toward the style's rich shadow pigment (lapis / ink / twilight) instead of dead grey-black
+    col = mix(col, col * (vec3(0.42) + uAoCol * 0.85), ao);
+  }
+  // Depth-driven atmospheric perspective haze + subtle directional key-corner atmospheric light veil (separates foreground arena from distant rooflines)
+  if (uHazeStr > 0.005 && d0 < uFar * 0.85) {
+    float distHaze = smoothstep(18.0, 54.0, d0) * uHazeStr * glowGuard;
+    col = mix(col, uHazeCol * (0.85 + 0.35 * uDayK), distHaze);
+  }
+  if (uSunGlow > 0.002) {
+    float sunCorner = pow(clamp(1.0 - length((vUv - vec2(0.14, 0.88)) * vec2(0.85, 1.05)), 0.0, 1.0), 2.2);
+    vec3 beamCol = mix(vec3(0.18, 0.34, 0.50), vec3(0.95, 0.76, 0.44), uDayK);
+    col += beamCol * sunCorner * uSunGlow * (0.45 + 0.55 * uDayK);
+  }
   // grade
   col *= uExposure;
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -160,13 +216,12 @@ void main(){
       // C · 精致微缩: crisp, airy, clean miniature color grade
       col *= mix(vec3(0.97, 1.00, 1.04), vec3(1.00, 0.99, 0.96), smoothstep(0.18, 0.80, lm));
     } else {
-      // D · 敦煌壁画 (1x): locked sculpture-preview benchmark (grain=0.38, quant=0.55)
-      col = applyDunhuangGrade(col, c0s, d0, 0.55, 0.38, 720.0, 0.42);
+      // D · 敦煌壁画 (1x): 3D-rig-backed mineral harmony (localMix 0.54 keeps biome identity vivid!)
+      col = applyDunhuangGrade(col, c0s, d0, 0.48, 0.34, 720.0, 0.54);
     }
   } else if (uPxPolish > 0.5 && uDhGrade > 0.5) {
-    // Classic 2x × Dunhuang Mineral Pigment Grading: exact lapis/malachite/ochre/xuan-cream palette inside the crisp 2x pixel grid
-    // Slightly lighter quantization (0.35, since 2x cel is already 4-step hard) & clean art-pixel grain (0.24)
-    col = applyDunhuangGrade(col, c0s, d0, 0.35, 0.24, 360.0, 0.44);
+    // Classic 2x × Dunhuang Mineral Lighting & Harmony: 3D StyleRig carries the light/fog/bounce; post polishes pigment cleanly
+    col = applyDunhuangGrade(col, c0s, d0, 0.30, 0.22, 360.0, 0.56);
   }
 #ifdef PIXEL
   // Never paint background geometry's dark depth-edge ink outline on top of transparent glowing flames/HDR emissives
@@ -351,8 +406,8 @@ export const GRADE = {
 const uniforms = () => ({
   ...uiSceneUniforms(),
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
-  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 },
-  uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() },
+  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 },
+  uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() }, uAoCol: { value: new THREE.Color(0.12, 0.24, 0.34) }, uHazeCol: { value: new THREE.Color(0x162e3c) },
 });
 
 /** the art rows at pixel size 1 on a high-density screen (2× ≈ 450 rows, 3× ≈ 300): a 1080p desktop window's look */
@@ -458,7 +513,6 @@ export class Post {
   setPixel(n: number) { if (n === this.pixel) return; this.pixel = n; this.setSize(this.size.w, this.size.h, this.size.dpr); }
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number) {
     syncCraftUniforms(time);
-    syncActorCelLight(scene);
     const r = this.renderer, pix = this.pixel > 0, m = pix ? this.matPx : this.matStd, u = m.uniforms;
     updateUiSceneUniforms(u, !!UI3D.layer?.on);
     // busy screens (many additive particles) pull the bloom back in the pixel look (the reference's FXB)
@@ -466,9 +520,13 @@ export class Post {
     gpuMark('world'); r.setRenderTarget(this.rt);
     if (r.getClearAlpha() !== 1) r.setClearAlpha(1);
     r.clear();
-    if (pix) { pxLightsBegin(scene); liftOverlays(scene); }
+    if (pix) { styleRigBegin(scene); liftOverlays(scene); }
+    // Sync 3D smooth-normal actor face lighting AFTER styleRigBegin so faces inherit each style's adapted 3D light temperature!
+    syncActorCelLight(scene);
     r.render(scene, camera);
-    if (pix) pxLightsEnd();
+    const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null;   // x: exp2 density, y/z: linear near / far (captured while styleRig fog is active)
+    (u.uFog.value as THREE.Vector3).set(fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0, fog && (fog as THREE.Fog).isFog ? fog.near : 0, fog && (fog as THREE.Fog).isFog ? fog.far : 0);
+    if (pix) styleRigEnd();
     // pixel look: the bloom is not blended in place; the final pass reads the composite, caps it and (at ≥ 2× art pixels) steps it into bands
     // (11-18 微信帧率: the pixel look stops at the mips — its blend back over the frame had opacity 0)
     gpuMark('bloom');
@@ -476,7 +534,8 @@ export class Post {
     const cMode = CRAFT.mode, isHd2d = pix && cMode === 'hd2d';
     const wantFilter = isHd2d ? THREE.LinearFilter : THREE.NearestFilter;
     if (this.lo.texture.magFilter !== wantFilter) { this.lo.texture.minFilter = this.lo.texture.magFilter = wantFilter; this.lo.texture.needsUpdate = true; }
-    const cBloomCap = cMode === 'hd2d' ? 1.25 : cMode === 'diorama' ? 1.15 : cMode === 'ink' || cMode === 'dunhuang' ? 1.05 : PX.bloomCap;
+    const sp = activePostProfile(this.pixel);
+    const cBloomCap = sp.bloomCap;
     const skipBloom = mobileTargets() || !this.hdr;
     if (skipBloom) { u.tBloom.value = this.rt.texture; u.uBloomCap.value = 0; u.uBands.value = 0; }
     else {
@@ -485,8 +544,6 @@ export class Post {
       if (pix) { u.tBloom.value = bloomMips(bloom, r, this.rt); u.uBloomCap.value = cBloomCap; u.uBands.value = !CRAFT.on && this.pixel >= 2 ? PX.bands : 0; }
       else { (bloom as unknown as { copyUniforms: Record<string, THREE.IUniform> }).copyUniforms.opacity.value = 1; bloom.render(r, null as unknown as THREE.WebGLRenderTarget, this.rt, 0, false); }
     }
-    const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null;   // x: exp2 density, y/z: linear near / far
-    (u.uFog.value as THREE.Vector3).set(fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0, fog && (fog as THREE.Fog).isFog ? fog.near : 0, fog && (fog as THREE.Fog).isFog ? fog.far : 0);
     // resolution-normalized outline thickness (matches UiPass's H / 720 scaling so small windows, 1080p, 2K & 4K look identical)
     const artH = (u.uRes.value as THREE.Vector2).y;
     const refH = this.pixel >= 2 ? 450 : 720;
@@ -495,14 +552,18 @@ export class Post {
     // Integer texel step avoids beat-pattern stripes when sampling NearestFilter depth textures.
     const inkStep = normRes ? Math.max(1, Math.round(resScale)) : 1;
     const inkSmallFade = normRes ? Math.min(1, Math.max(0.65, resScale)) : 1;
-    const cInk = (cMode === 'ink' ? 0.68 * CRAFT.ink : cMode === 'dunhuang' ? 0.62 * CRAFT.ink : cMode === 'hd2d' ? 0.50 * CRAFT.ink : cMode === 'diorama' ? 0.08 * CRAFT.ink : (pix ? (this.pixel >= 2 ? PX.ink : PX.ink1) : GRADE.ink)) * inkSmallFade;
-    const cInkT = cMode === 'ink' ? 0.045 : cMode === 'dunhuang' ? 0.042 : cMode === 'diorama' ? 0.08 : PX.inkT;
-    const cExp = cMode === 'ink' ? 0.95 : cMode === 'dunhuang' ? 0.96 : cMode === 'hd2d' ? 0.95 : cMode === 'diorama' ? 0.97 : (pix ? (this.pixel >= 2 ? PX.exposure : PX.exposure1) : 1);
-    const cSat = cMode === 'ink' ? 1.10 : cMode === 'dunhuang' ? 1.04 : cMode === 'hd2d' ? 1.14 : cMode === 'diorama' ? 1.16 : (pix ? PX.sat : 1);
-    const cVig = cMode === 'ink' ? 0.92 : cMode === 'dunhuang' ? 0.78 : cMode === 'hd2d' ? 0.92 : cMode === 'diorama' ? 0.72 : (pix ? PX.vig : 1);
-    const cCur = cMode === 'ink' ? 0.11 : cMode === 'dunhuang' ? 0.04 : cMode === 'hd2d' ? 0.14 : cMode === 'diorama' ? 0.10 : (pix ? PX.curve : 0);
+    const cInk = (pix ? sp.ink * (CRAFT.on ? CRAFT.ink : 1) : GRADE.ink) * inkSmallFade;
+    const cInkT = sp.inkT;
+    const cExp = pix ? sp.exp : 1;
+    const cSat = pix ? sp.sat : 1;
+    const cVig = pix ? sp.vig : 1;
+    const cCur = pix ? sp.curve : 0;
+    const rigOn = pix && RIG_STATE.enabled;
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uInk.value = cInk; u.uInkT.value = cInkT; u.uInkStep.value = inkStep;
     u.uExposure.value = GRADE.exposure * cExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
+    u.uAoStr.value = rigOn ? sp.aoStr : 0; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);
+    u.uHazeStr.value = rigOn ? sp.hazeStr : 0; (u.uHazeCol.value as THREE.Color).copy(RIG_STATE.fogColor);
+    u.uSunGlow.value = rigOn ? sp.sunGlow : 0; u.uDayK.value = RIG_STATE.dayFactor;
     u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uMemory.value = GRADE.memory; u.uFastPost.value = mobileTargets() ? 1 : 0;
     (u.uFlashCol.value as THREE.Color).copy(GRADE.flashCol); (u.uLift.value as THREE.Color).copy(GRADE.lift); (u.uGain.value as THREE.Color).copy(GRADE.gain); (u.uInkCol.value as THREE.Color).copy(GRADE.inkCol);
     const bu = this.blit.uniforms;
