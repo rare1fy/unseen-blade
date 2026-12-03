@@ -11472,43 +11472,43 @@ export class ActShow {
           let acc = '#d6a856';
           if (this.prologue === 2 && rw?.k === 'manual') {
             title = i === 0 ? '遗卷 · 凌空连招' : '遗卷 · 游身破势';
-            sub = i === 0 ? '破廊迎敌 · 演武悟浮空新招' : '破廊迎敌 · 演武悟疾闪新招';
+            sub = i === 0 ? '习得浮空连招新式' : '习得疾闪破势新式';
             ico = 'scroll'; acc = i === 0 ? '#74e0c4' : '#f0c458';
           } else if (this.prologue === 3 && plan.type === 'boss') {
-            title = '崔府正庭'; sub = '雪夜寻仇 · 直面崔玄'; ico = 'boss'; acc = '#e84838';
+            title = '崔府正庭'; sub = '直面崔玄 · 雪夜决战'; ico = 'boss'; acc = '#e84838';
           } else if (plan.type === 'boss') {
-            title = '关底首领'; sub = '败此强敌 · 步入下一章'; ico = 'boss'; acc = '#e84838';
+            title = '关底首领'; sub = '通往下一章'; ico = 'boss'; acc = '#e84838';
           } else if (plan.type === 'elite') {
             title = arch ? msg`死士 · ${arch.name}珍绝` : '死士 · 珍绝秘传';
-            sub = ap ? msg`强敌拦路 · 必得高阶${ap}秘传` : '强敌拦路 · 必得高阶秘传';
+            sub = ap ? msg`高阶${ap}秘传` : '高阶流派秘传';
             ico = archKey ?? 'scroll'; acc = arch ? arch.col : '#e85840';
-            if (rw?.k === 'meta') { title = msg`死士 · 残铁+${rw.iron} 药引+${rw.herb}`; sub = '强敌拦路 · 重赏残铁药引'; ico = 'meta'; acc = '#c8a8ff'; }
-            else if (rw?.k === 'coins') { title = msg`死士 · 铜钱 +${rw.n}`; sub = '强敌拦路 · 胜后得重金'; ico = 'coin'; acc = '#ffd258'; }
+            if (rw?.k === 'meta') { title = msg`死士 · 残铁+${rw.iron} 药引+${rw.herb}`; sub = '大量锻刀与参悟材料'; ico = 'meta'; acc = '#c8a8ff'; }
+            else if (rw?.k === 'coins') { title = msg`死士 · 铜钱 +${rw.n}`; sub = '大量行商采买铜钱'; ico = 'coin'; acc = '#ffd258'; }
           } else if (plan.type === 'event') {
-            title = info.name; sub = '过此试炼 · 得常驻加护'; ico = 'star'; acc = '#f0bc48';
+            title = info.name; sub = '常驻加护'; ico = 'star'; acc = '#f0bc48';
           } else if (plan.type === 'boon') {
             const isUp = this.scrollGives(plan.region ?? this.region) === 'up';
             title = isUp ? '遗卷 · 秘传升阶' : '稀世遗卷';
-            sub = isUp ? '无战 · 精进已得秘传' : '无战 · 研读高阶秘传';
+            sub = isUp ? '精进已得秘传' : '高阶流派秘传';
             ico = 'scroll'; acc = '#64d8ac';
           } else if (plan.type === 'shop') {
-            title = '行商'; sub = '无战 · 铜钱买秘传或疗伤'; ico = 'coin'; acc = '#f0b848';
+            title = '行商'; sub = '铜钱买秘传或疗伤'; ico = 'coin'; acc = '#f0b848';
           } else if (plan.type === 'rest') {
-            title = '歇脚'; sub = '篝火小憩 · 疗伤或砺刃'; ico = 'fire'; acc = '#ff9848';
+            title = '歇脚'; sub = '疗伤回血或精进秘传'; ico = 'fire'; acc = '#ff9848';
           } else if (rw?.k === 'boon') {
             title = arch ? msg`${arch.name}秘传` : '流派秘传';
-            sub = ap ? msg`清场得${ap}秘传` : '清场得流派秘传';
+            sub = ap ? msg`${ap}秘传` : '流派秘传三选一';
             ico = archKey ?? 'scroll'; acc = arch ? arch.col : '#ffd27a';
           } else if (rw?.k === 'coins') {
-            title = msg`铜钱 +${rw.n}`; sub = '清场得铜钱 · 行商采买'; ico = 'coin'; acc = '#ffd258';
+            title = msg`铜钱 +${rw.n}`; sub = '可供行商采买'; ico = 'coin'; acc = '#ffd258';
           } else if (rw?.k === 'maxHp') {
-            title = msg`气血上限 +${rw.n}`; sub = '清场长增气血并疗伤'; ico = 'heal'; acc = '#72e298';
+            title = msg`气血上限 +${rw.n}`; sub = '提升气血上限并疗伤'; ico = 'heal'; acc = '#72e298';
           } else if (rw?.k === 'meta') {
-            title = msg`残铁+${rw.iron} 药引+${rw.herb}`; sub = '清场得残铁药引'; ico = 'meta'; acc = '#c8a8ff';
+            title = msg`残铁+${rw.iron} 药引+${rw.herb}`; sub = '归窑锻刀与参悟材料'; ico = 'meta'; acc = '#c8a8ff';
           } else if (rw?.k === 'heal') {
-            title = '回气疗伤'; sub = '清场回两成气血'; ico = 'heal'; acc = '#68e498';
+            title = '回气疗伤'; sub = '回复两成气血'; ico = 'heal'; acc = '#68e498';
           } else if (rw?.k === 'manual') {
-            title = '武器刀谱'; sub = '清场习得佩刀新招'; ico = 'blade'; acc = '#ffe488';
+            title = '武器刀谱'; sub = '习得佩刀新招'; ico = 'blade'; acc = '#ffe488';
           }
           const pt = worldToUi(V3(d.g.position.x, d.g.position.y + 4.35, d.g.position.z));
           if (pt.z < 1) {
