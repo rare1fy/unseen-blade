@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
-import { bodyText, bodyW } from '../ui3d/bodyFont';
+import { bodyMidY, bodyText, bodyW } from '../ui3d/bodyFont';
 import { makeCanvas, markPersistentCanvas } from '../../platform/index';
 import type { Model3D } from '../ui3d/models3d';
 import type { MiniShield } from './btnBadge';
@@ -277,8 +277,8 @@ export class SkillList {
       } else {
         const hp = Math.max(Math.round(13.5 * dpr), Math.round(18.5 * tk * dpr));
         const padL = Math.round(4 * kk * dpr);
-        const midY = Math.round(H * 0.54);
-        bodyText(g, txt, padL, Math.round(midY - hp * 0.56), hp, '#e4d9c6', 'left', '#07060a');
+        const midY = Math.round(H * 0.52);
+        bodyText(g, txt, padL, bodyMidY(midY, hp), hp, '#e4d9c6', 'left', '#07060a');
         const lineX = padL + Math.ceil(bodyW(txt, hp)) + Math.round(12 * kk * dpr);
         if (lineX < W - Math.round(8 * kk * dpr)) {
           g.fillStyle = 'rgba(136, 112, 74, 0.68)';
@@ -332,7 +332,7 @@ export class SkillList {
       const reserveR = e.kind === 'boon' ? Math.round(92 * kk * dpr) : Math.round(56 * kk * dpr);
       while (np > Math.round(11.5 * dpr) && bodyW(spaced, np) > W - textX - reserveR) np--;
       const nameCol = focused ? '#fff8e8' : '#eee5d6';
-      bodyText(g, spaced, textX, Math.round(midY - np * 0.56), np, nameCol, 'left', '#07060a');
+      bodyText(g, spaced, textX, bodyMidY(midY, np), np, nameCol, 'left', '#07060a');
 
       let curX = textX + Math.ceil(bodyW(spaced, np)) + Math.round(12 * kk * dpr);
       if (e.kind === 'base' && e.attached && e.attached.length) {
@@ -349,7 +349,7 @@ export class SkillList {
         const bp = Math.max(Math.round(12.5 * dpr), Math.round(15 * tk * dpr));
         const isNew = e.badge.text === '新招';
         if (curX + bodyW(bTxt, bp) <= W - Math.round(6 * dpr)) {
-          bodyText(g, bTxt, curX, Math.round(midY - bp * 0.56), bp, isNew ? '#88dec2' : '#ecc064', 'left', '#07060a');
+          bodyText(g, bTxt, curX, bodyMidY(midY, bp), bp, isNew ? '#88dec2' : '#ecc064', 'left', '#07060a');
         }
       } else if (e.kind === 'boon') {
         const ti = Math.max(0, Math.min(2, e.tier));
@@ -368,11 +368,11 @@ export class SkillList {
         });
         if (e.archName) {
           const ap = Math.max(Math.round(12.5 * dpr), Math.round(15.5 * tk * dpr));
-          bodyText(g, t(e.archName), W - Math.round(10 * kk * dpr), Math.round(midY - ap * 0.56), ap, '#d6cbb8', 'right', '#07060a');
+          bodyText(g, t(e.archName), W - Math.round(10 * kk * dpr), bodyMidY(midY, ap), ap, '#d6cbb8', 'right', '#07060a');
         }
       } else if (e.tag) {
         const tp = Math.max(Math.round(12.5 * dpr), Math.round(15 * tk * dpr));
-        bodyText(g, t(e.tag), W - Math.round(10 * kk * dpr), Math.round(midY - tp * 0.56), tp, '#d0c6b6', 'right', '#07060a');
+        bodyText(g, t(e.tag), W - Math.round(10 * kk * dpr), bodyMidY(midY, tp), tp, '#d0c6b6', 'right', '#07060a');
       }
 
       this.uploadItemTex(it);

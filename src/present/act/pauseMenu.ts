@@ -20,7 +20,7 @@ import { UI_WORDS } from './skillInfo';
 import { UiPlatePool, type TabRect } from './uiPlate';
 import { uiFitScale, uiTextScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { makeCanvas, markPersistentCanvas, onMiniMemoryWarning, G } from '../../platform/index';
-import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
+import { BODY_FONT, bodyMidY, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import type { ModelDef } from '../bestiary/models';
 import type { WeaponId } from './weapons';
 import { weaponUiModel, glyphIcon3D } from './cardBoard';
@@ -374,9 +374,9 @@ const ACTION_FULL_TITLE: Record<BtnName, string> = {
 const ACTION_HELP: Record<BtnName, string[]> = {
   attack: ['点按发动普通连斩；长按收刀蓄力进入「藏锋」，在敌人攻击命中前松手可触发破势弹反。', '在空中按攻击键可施展下劈重击「劈山」。'],
   dash: ['向移动方向快速冲刺，起步瞬间可避开伤害；擦身躲过敌招可触发完美闪避。', '在空中同样可以冲刺，用于跨越沟渠或调整落点。'],
-  jump: ['起跳躲避贴地横扫攻击、翻越矮障与窄沟；习得「二段跳」后可在空中再次起跳。', '从高台跃下施展劈山可获得更大的冲击范围与伤害。'],
-  special: ['点按向最近敌人投掷柳叶镖，可用于打断、断绳或引爆火油坛；长按可瞄准方向投掷。', '搭配影镖流派秘传可获得散射、折返与定身效果。'],
-  ult: ['杀意蓄满三格后触发慢动作缩圈提示，在圆圈合拢瞬间按下即可释放绝技「不见刀」。', '可通过主攻击键或专用绝技键触发。'],
+  jump: ['起跳躲避贴地横扫、翻越矮障与窄沟；佩寒山旧刀、霜鳞短刃时自带空中二段跳。', '从高台跃下施展劈山可获得更大的冲击范围与伤害。'],
+  special: ['点按向最近敌人投掷柳叶镖，可用于打断普通蓄力、断绳或引爆火油坛；长按可瞄准方向投掷。', '搭配「影脉」流派秘传可触发点穴定身、暗影印引爆与影刃追斩。'],
+  ult: ['杀意蓄满三格后触发绝技机会窗，倒计时内按下即可释放当前佩刀专属绝技。', '可通过主攻击键或专用绝技键触发。'],
 };
 
 interface OverviewSlot3D {
@@ -1218,7 +1218,9 @@ export class PauseMenu {
         const ry0 = Math.round(rc.y * dpr);
         const rh = Math.round(rc.h * dpr);
         const rw = Math.round(colW * dpr);
-        const midY = Math.round(ry0 + rh * 0.46);
+        const bgTop = ry0 - Math.round(rh * 0.06);
+        const bgBot = ry0 + rh - Math.round(rh * 0.10);
+        const midY = Math.round((bgTop + bgBot) * 0.5);
 
         if (sel) {
           const ink = g.createLinearGradient(rx - Math.round(18 * kk * dpr), 0, rx + rw, 0);
@@ -1227,17 +1229,17 @@ export class PauseMenu {
           ink.addColorStop(0.62, 'rgba(18, 14, 11, 0.58)');
           ink.addColorStop(1, 'rgba(5, 6, 10, 0)');
           g.fillStyle = ink;
-          g.fillRect(rx - Math.round(18 * kk * dpr), ry0 + Math.round(rh * 0.06), rw + Math.round(18 * kk * dpr), Math.round(rh * 0.82));
+          g.fillRect(rx - Math.round(18 * kk * dpr), bgTop, rw + Math.round(18 * kk * dpr), bgBot - bgTop);
 
           drawGoldDiamond(g, rx - Math.round(2 * kk * dpr), midY, Math.max(4, Math.round(rh * 0.14)), '#f2cb72');
-          drawSabreUnderline(g, rx + Math.round(12 * kk * dpr), rx + Math.round(rw * 0.86), ry0 + rh - Math.round(rh * 0.10), dpr);
+          drawSabreUnderline(g, rx + Math.round(12 * kk * dpr), rx + Math.round(rw * 0.86), bgBot, dpr);
         }
 
         const textX = rx + Math.round(16 * kk * dpr);
         let fpx = Math.max(Math.round(16.5 * dpr), Math.round(rh * (sel ? 0.56 : 0.50)));
         while (fpx > Math.round(12.5 * dpr) && bodyW(d.lbl, fpx) > rw * 0.72) fpx--;
         const txtCol = sel ? '#fff8e8' : (d.brk || idx > 0 && rowData.slice(0, idx).some(x => x.brk) ? '#c2b8a8' : '#ded6c6');
-        bodyText(g, d.lbl, textX, Math.round(midY - fpx * 0.56), fpx, txtCol, 'left', '#06070b');
+        bodyText(g, d.lbl, textX, bodyMidY(midY, fpx), fpx, txtCol, 'left', '#06070b');
 
         if (d.bdg) {
           const bpx = Math.max(Math.round(13.5 * dpr), Math.round(rh * 0.36));
@@ -1251,7 +1253,7 @@ export class PauseMenu {
           g.strokeStyle = 'rgba(210, 168, 92, 0.56)';
           g.lineWidth = Math.max(1, dpr * 0.85);
           g.strokeRect(bx, by, bw, bh);
-          bodyText(g, bTxt, bx + bw * 0.5, Math.round(midY - bpx * 0.54), bpx, '#f0ce82', 'center', '#06070b');
+          bodyText(g, bTxt, bx + bw * 0.5, bodyMidY(midY, bpx), bpx, '#f0ce82', 'center', '#06070b');
         }
       });
 
@@ -1437,11 +1439,11 @@ export class PauseMenu {
           const titleTxt = t(r.label());
           let lpx = fpx;
           while (lpx > Math.round(12 * dpr) && bodyW(titleTxt, lpx) > rw * 0.52) lpx--;
-          bodyText(g, titleTxt, rx + padX, Math.round(midY - lpx * 0.56), lpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
+          bodyText(g, titleTxt, rx + padX, bodyMidY(midY, lpx), lpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
 
           if (waiting) {
             const wTxt = t('请按键…');
-            bodyText(g, wTxt, rx + rw - padX, Math.round(midY - fpx * 0.56), fpx, blink ? '#ffe89c' : '#f4b860', 'right', '#06070b');
+            bodyText(g, wTxt, rx + rw - padX, bodyMidY(midY, fpx), fpx, blink ? '#ffe89c' : '#f4b860', 'right', '#06070b');
           } else {
             // Draw crisp keyboard keycap + gamepad button glyph side-by-side
             const kkCode = BIND.key[a][0];
@@ -1467,7 +1469,7 @@ export class PauseMenu {
           const rightVal = full.slice(colonIdx + 1).trim();
           let lpx = fpx;
           while (lpx > Math.round(12 * dpr) && bodyW(leftLbl, lpx) > rw * 0.48) lpx--;
-          bodyText(g, leftLbl, rx + padX, Math.round(midY - lpx * 0.56), lpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
+          bodyText(g, leftLbl, rx + padX, bodyMidY(midY, lpx), lpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
 
           const isOn = /^(开|开启|On|Enabled)$/i.test(rightVal);
           const isOff = /^(关|关闭|Off|Disabled)$/i.test(rightVal);
@@ -1555,9 +1557,9 @@ export class PauseMenu {
                   g.stroke();
                 }
                 g.restore();
-                bodyText(g, word, startX + diaR * 2 + diaGap, Math.round(midY - swPx * 0.54), swPx, slotOn ? '#fff8e6' : '#e6ddd0', 'left', '#06070b');
+                bodyText(g, word, startX + diaR * 2 + diaGap, bodyMidY(midY, swPx), swPx, slotOn ? '#fff8e6' : '#e6ddd0', 'left', '#06070b');
               } else {
-                bodyText(g, word, px0 + segW * 0.5, Math.round(midY - swPx * 0.54), swPx, '#746c62', 'center', '#06070b');
+                bodyText(g, word, px0 + segW * 0.5, bodyMidY(midY, swPx), swPx, '#746c62', 'center', '#06070b');
               }
             });
           } else {
@@ -1585,10 +1587,10 @@ export class PauseMenu {
             };
             drawTri(leftEdge, -1);
             drawTri(rightEdge, 1);
-            bodyText(g, rightVal, valCx, Math.round(midY - vpx * 0.54), vpx, sel ? '#ffe69c' : '#e2d6c0', 'center', '#06070b');
+            bodyText(g, rightVal, valCx, bodyMidY(midY, vpx), vpx, sel ? '#ffe69c' : '#e2d6c0', 'center', '#06070b');
           }
         } else {
-          bodyText(g, full, rx + padX, Math.round(midY - fpx * 0.56), fpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
+          bodyText(g, full, rx + padX, bodyMidY(midY, fpx), fpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
           const actWord = r.id === 'reset' ? t('重置') : t('测试');
           const apx = Math.max(Math.round(13 * dpr), Math.min(Math.round(rh * 0.42), Math.round(16.5 * tk * dpr)));
           const btnH = Math.max(Math.round(24 * dpr), Math.round(rh * 0.62));
@@ -1602,7 +1604,7 @@ export class PauseMenu {
           g.fillRect(bx0, by0 + btnH - b, btnW, b);
           g.fillRect(bx0, by0, b, btnH);
           g.fillRect(bx0 + btnW - b, by0, b, btnH);
-          bodyText(g, actWord, bx0 + btnW * 0.5, Math.round(midY - apx * 0.54), apx, sel ? '#fff8e6' : '#d6cbb8', 'center', '#06070b');
+          bodyText(g, actWord, bx0 + btnW * 0.5, bodyMidY(midY, apx), apx, sel ? '#fff8e6' : '#d6cbb8', 'center', '#06070b');
         }
       }
 

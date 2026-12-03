@@ -9,7 +9,7 @@ import { V3, R, onUpdate, canvasTex, camera, scene, view, precompile } from '../
 import { hitstop, shake, PAUSE } from '../engine/clock';
 import { activePad, PAD, padName } from './pad';
 import { uiFitScale, uiTextScale, uiSafeInsets, uiTexDpr, freeCanvasTex } from './uiScale';
-import { BODY_FONT, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
+import { BODY_FONT, bodyMidY, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { makeCanvas } from '../../platform/index';
 import { shot } from '../director';
 import { applyMood, prepareStageSteps, skyMaterial, currentStage, type Ctx, type SceneDef, type Mood, type Stage } from '../scenes/stage';
@@ -1092,7 +1092,8 @@ class TitleRow {
 
     const padL = Math.round(cw * 0.072);
     const textX = padL + Math.round(ch * 0.44);
-    const midY = Math.round(ch * 0.48);
+    const lineY = ch - Math.max(2, Math.round(dpr * 2.2));
+    const midY = Math.round(lineY * 0.50);
 
     if (st === 'sel') {
       const inkG = g.createLinearGradient(0, 0, cw, 0);
@@ -1102,13 +1103,12 @@ class TitleRow {
       inkG.addColorStop(0.88, 'rgba(10, 9, 12, 0.22)');
       inkG.addColorStop(1, 'rgba(5, 6, 11, 0)');
       g.fillStyle = inkG;
-      g.fillRect(0, Math.round(ch * 0.08), cw, Math.round(ch * 0.84));
+      g.fillRect(0, 0, cw, lineY);
 
       g.fillStyle = 'rgba(8, 8, 13, 0.35)';
-      g.fillRect(Math.round(cw * 0.56), Math.round(ch * 0.22), Math.round(cw * 0.34), Math.max(1, Math.round(dpr * 1.6)));
+      g.fillRect(Math.round(cw * 0.56), Math.round(ch * 0.20), Math.round(cw * 0.34), Math.max(1, Math.round(dpr * 1.6)));
       g.fillRect(Math.round(cw * 0.62), Math.round(ch * 0.68), Math.round(cw * 0.26), Math.max(1, Math.round(dpr * 1.2)));
 
-      const lineY = ch - Math.max(2, Math.round(dpr * 2.2));
       const lineH = Math.max(1, Math.round(dpr * 1.25));
       const bladeG = g.createLinearGradient(Math.round(cw * 0.04), 0, Math.round(cw * 0.96), 0);
       bladeG.addColorStop(0, 'rgba(216, 172, 92, 0)');
@@ -1129,14 +1129,14 @@ class TitleRow {
       idleG.addColorStop(0.88, 'rgba(5, 6, 11, 0.08)');
       idleG.addColorStop(1, 'rgba(5, 6, 11, 0)');
       g.fillStyle = idleG;
-      g.fillRect(0, Math.round(ch * 0.12), cw, Math.round(ch * 0.76));
+      g.fillRect(0, Math.round(ch * 0.06), cw, Math.round(ch * 0.86));
     }
 
     let fontPx = Math.max(Math.round(16 * dpr), Math.round(ch * (st === 'sel' ? 0.56 : 0.51)));
     const maxLabelW = subNote && st === 'sel' ? cw * 0.46 : cw - textX - Math.round(10 * dpr);
     while (fontPx > Math.round(12 * dpr) && bodyW(label, fontPx) > maxLabelW) fontPx--;
     const col = st === 'off' ? 'rgba(154, 148, 140, 0.42)' : st === 'sel' ? '#fff8e8' : '#dfd8ca';
-    bodyText(g, label, textX, Math.round(midY - fontPx * 0.56), fontPx, col, 'left', st === 'off' ? undefined : '#05060a');
+    bodyText(g, label, textX, bodyMidY(midY, fontPx), fontPx, col, 'left', st === 'off' ? undefined : '#05060a');
 
     if (subNote && st === 'sel') {
       let subPx = Math.max(Math.round(13.5 * dpr), Math.round(ch * 0.37));
@@ -1144,7 +1144,7 @@ class TitleRow {
       const availSubW = cw - subX - Math.round(10 * dpr);
       if (availSubW > Math.round(36 * dpr)) {
         while (subPx > Math.round(11 * dpr) && bodyW(subNote, subPx) > availSubW) subPx--;
-        bodyText(g, subNote, subX, Math.round(midY - subPx * 0.52), subPx, '#e4d6ba', 'left', '#05060a');
+        bodyText(g, subNote, subX, bodyMidY(midY, subPx), subPx, '#e4d6ba', 'left', '#05060a');
       }
     }
 

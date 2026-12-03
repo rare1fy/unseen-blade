@@ -9,7 +9,7 @@ import { mergeBoxes, IRON_D, IRON, LACQ, LACQ_L } from './title';
 import { customIcon3D, type Model3D } from '../ui3d/models3d';
 import { Mask, pillow, box } from '../ui3d/models3dArt';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
-import { bodyText, bodyW } from '../ui3d/bodyFont';
+import { bodyMidY, bodyText, bodyW } from '../ui3d/bodyFont';
 import { t } from './i18n';
 import { makeCanvas } from '../../platform/index';
 import { drawMiniIcon, drawCostChip, richLine } from './uiPlate';
@@ -942,11 +942,11 @@ export function paintManualRowFace(
   const midY = Math.round(Hh / 2);
   let namePx = Math.max(Math.round(16 * dpr), Math.round(25 * ts * dpr));
   while (namePx > Math.round(12.5 * dpr) && bodyW(nm, namePx) > W * 0.45) namePx--;
-  bodyText(g, nm, textX, Math.round(midY - namePx * 0.56), namePx, spec.focused ? '#fff9ea' : '#e6ddd0', 'left', '#07060a');
+  bodyText(g, nm, textX, bodyMidY(midY, namePx), namePx, spec.focused ? '#fff9ea' : '#e6ddd0', 'left', '#07060a');
   if (spec.tagText) {
     const tagLoc = t(spec.tagText);
     const tp = Math.max(Math.round(13 * dpr), Math.round(17.5 * ts * dpr));
-    bodyText(g, tagLoc, W - Math.round(14 * s * dpr), Math.round(midY - tp * 0.56), tp, spec.isNew ? '#8ae6ca' : '#eec062', 'right', '#07060a');
+    bodyText(g, tagLoc, W - Math.round(14 * s * dpr), bodyMidY(midY, tp), tp, spec.isNew ? '#8ae6ca' : '#eec062', 'right', '#07060a');
   }
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
@@ -1002,15 +1002,15 @@ export function paintWorkRowFace(
   const midY = Math.round(Hh / 2);
   let namePx = Math.max(Math.round(14.5 * dpr), Math.round(20.5 * ts * dpr));
   while (namePx > Math.round(11.5 * dpr) && bodyW(nm, namePx) > W * 0.42) namePx--;
-  bodyText(g, nm, textX, Math.round(midY - namePx * 0.56), namePx, !unlocked ? '#9c958c' : focused ? '#fff9ea' : '#ebe2d4', 'left', '#07060a');
+  bodyText(g, nm, textX, bodyMidY(midY, namePx), namePx, !unlocked ? '#9c958c' : focused ? '#fff9ea' : '#ebe2d4', 'left', '#07060a');
 
   const rightEnd = W - Math.round(12 * s * dpr);
   const ep = Math.max(Math.round(12.5 * dpr), Math.round(16.5 * ts * dpr));
   if (spec.weaponId) {
     if (!unlocked) {
-      bodyText(g, t('未夺回'), rightEnd, Math.round(midY - ep * 0.56), ep, '#9c948a', 'right', '#07060a');
+      bodyText(g, t('未夺回'), rightEnd, bodyMidY(midY, ep), ep, '#9c948a', 'right', '#07060a');
     } else if (spec.rented) {
-      bodyText(g, t('借试中'), rightEnd, Math.round(midY - ep * 0.56), ep, '#f0be64', 'right', '#07060a');
+      bodyText(g, t('借试中'), rightEnd, bodyMidY(midY, ep), ep, '#f0be64', 'right', '#07060a');
     } else {
       const dSz = Math.max(Math.round(6 * dpr), Math.round(10 * s * dpr));
       const dGap = Math.max(Math.round(3 * dpr), Math.round(5.5 * s * dpr));
@@ -1030,22 +1030,22 @@ export function paintWorkRowFace(
         dx -= dSz + dGap;
       }
       if (spec.equipped) {
-        bodyText(g, t('已佩'), dx - Math.round(6 * s * dpr), Math.round(midY - ep * 0.56), ep, '#ecc872', 'right', '#07060a');
+        bodyText(g, t('已佩'), dx - Math.round(6 * s * dpr), bodyMidY(midY, ep), ep, '#ecc872', 'right', '#07060a');
       } else {
-        bodyText(g, t('可佩'), dx - Math.round(6 * s * dpr), Math.round(midY - ep * 0.56), ep, '#9ae2ba', 'right', '#07060a');
+        bodyText(g, t('可佩'), dx - Math.round(6 * s * dpr), bodyMidY(midY, ep), ep, '#9ae2ba', 'right', '#07060a');
       }
     }
   } else {
     const pipSz = Math.max(Math.round(5 * dpr), Math.round(8.5 * s * dpr)), pipGap = Math.max(Math.round(3 * dpr), Math.round(4.5 * s * dpr));
     let rx = rightEnd;
     if (spec.cost == null) {
-      bodyText(g, t('圆满'), rx, Math.round(midY - ep * 0.56), ep, '#ecc872', 'right', '#07060a');
+      bodyText(g, t('圆满'), rx, bodyMidY(midY, ep), ep, '#ecc872', 'right', '#07060a');
       rx -= Math.ceil(bodyW(t('圆满'), ep)) + Math.round(10 * s * dpr);
     } else {
       const cStr = String(spec.cost);
       const isz = Math.max(Math.round(11 * dpr), Math.round(17 * s * dpr));
       const cw = Math.ceil(bodyW(cStr, ep));
-      bodyText(g, cStr, rx, Math.round(midY - ep * 0.56), ep, spec.canAfford ? '#f6e4a0' : '#ff8072', 'right', '#07060a');
+      bodyText(g, cStr, rx, bodyMidY(midY, ep), ep, spec.canAfford ? '#f6e4a0' : '#ff8072', 'right', '#07060a');
       drawMiniIcon(g, spec.cur, rx - cw - Math.round(4 * s * dpr) - isz / 2, midY, isz);
       rx -= cw + Math.round(4 * s * dpr) + isz + Math.round(10 * s * dpr);
     }

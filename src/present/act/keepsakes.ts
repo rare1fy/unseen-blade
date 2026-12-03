@@ -124,7 +124,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '第一关与赵云断后护民获赠',
     arch: 'gale',
     vals: [20, 35, 50],
-    effect: s => `更易逢「凌空」秘传，穿风与空招伤害 +${[20, 35, 50][s - 1]}%`,
+    effect: s => `更易逢「化劲」秘传，穿风与空招伤害 +${[20, 35, 50][s - 1]}%`,
     col: '#7ce8ff',
     glyph: [
       '....##....',
@@ -167,7 +167,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '第三关雾巷听弦追影破夏侯惇隐身获赠',
     arch: 'shadow',
     vals: [30, 50, 75],
-    effect: s => `更易逢「影镖」秘传，弹箭与破势反击 +${[30, 50, 75][s - 1]}%`,
+    effect: s => `更易逢「影脉」秘传，弹箭与破势反击 +${[30, 50, 75][s - 1]}%`,
     col: '#b0beff',
     glyph: [
       '..........',

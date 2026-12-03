@@ -4093,5 +4093,12 @@
   "撞墙伤害翻倍 · 后两刀霸体": "2× Wall-Slam DMG · Hits 2–3 Armored",
   "贴地疾冲闪避来招，带短暂无敌": "Low dash to evade incoming blows with brief invulnerability",
   "蹬地跃起躲过贴地扫招，可接空中劈山": "Leap over low sweeps and chain into an aerial plunge",
-  "重破架势 · 后两刀霸体减伤": "Heavy Poise Break · Hits 2–3 Armored DR"
+  "重破架势 · 后两刀霸体减伤": "Heavy Poise Break · Hits 2–3 Armored DR",
+  "更易逢「化劲」秘传，穿风与空招伤害 +{0}%": "Higher chance of Fluidity Boons; Dash-Cut & air moves +{0}% dmg",
+  "更易逢「影脉」秘传，弹箭与破势反击 +{0}%": "Higher chance of Shadow-Pulse Boons; deflected shots & ripostes +{0}% dmg",
+  "起跳躲避贴地横扫、翻越矮障与窄沟；佩寒山旧刀、霜鳞短刃时自带空中二段跳。": "Jump over low sweeps, barriers, and gaps; Hanshan Blade & Frost-Scale Dagger include a built-in double jump.",
+  "点按向最近敌人投掷柳叶镖，可用于打断普通蓄力、断绳或引爆火油坛；长按可瞄准方向投掷。": "Tap to throw a Willow Dart at the nearest foe to interrupt windups, cut ropes, or detonate oil jars; hold to aim.",
+  "搭配「影脉」流派秘传可触发点穴定身、暗影印引爆与影刃追斩。": "Pair with Shadow-Pulse Boons to trigger acupoint freeze, Shadow Mark bursts, and phantom follow-up slashes.",
+  "杀意蓄满三格后触发绝技机会窗，倒计时内按下即可释放当前佩刀专属绝技。": "At 3 Kill Intent, press during the slow-mo window to unleash your equipped blade ultimate.",
+  "领悟佩刀新招": "Learn a new blade technique"
 }

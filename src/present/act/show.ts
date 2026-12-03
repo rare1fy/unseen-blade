@@ -11681,7 +11681,7 @@ export class ActShow {
           } else if (plan.type === 'boon') {
             const sg = this.scrollGives(plan.region ?? this.region);
             title = sg === 'manual' ? '古卷刀谱' : sg === 'up' ? '秘卷 · 秘传升阶' : '稀世秘卷';
-            sub = sg === 'manual' ? '无战 · 领悟佩刀新招' : sg === 'up' ? '无战 · 精进已得秘传' : '无战 · 高阶流派秘传';
+            sub = sg === 'manual' ? '领悟佩刀新招' : sg === 'up' ? '精进已得秘传' : '高阶流派秘传';
             ico = sg === 'manual' ? 'blade' : 'scroll'; acc = sg === 'manual' ? '#ffe488' : '#64d8ac';
           } else if (plan.type === 'shop') {
             title = '行商'; sub = '铜钱买秘传或疗伤'; ico = 'coin'; acc = '#f0b848';

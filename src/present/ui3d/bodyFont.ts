@@ -97,6 +97,9 @@ function useFont(g: CanvasRenderingContext2D, px: number) {
 /** 11-19: a string starting with this is drawn / measured as it is (no translation): text already in the reader's language, cut up */
 export const NOTR = '';
 const tr = (v: string) => (v.charCodeAt(0) === 1 ? v.slice(1) : t(v));
+export function bodyMidY(midY: number, px: number): number {
+  return Math.round(midY - px * (BODY_FONT.current === 'pixel' ? 0.50 : 0.44));
+}
 export function bodyText(g: CanvasRenderingContext2D, value: string, x: number, y: number, px: number, color: string,
   align: 'left' | 'center' | 'right' = 'left', outline: string | null = null) {
   value = tr(value);
