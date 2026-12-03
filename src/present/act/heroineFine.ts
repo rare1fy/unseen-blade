@@ -121,24 +121,32 @@ function legs(v: VoxChar, P: Pal) {
     B(v, 'shin' + L, s0, 10, -2, s1, 10, 1, P.ROBE_D);
     B(v, 'leg' + L, x0, 12, -2, x1, 21, 1, P.TROU);
 
-    // 流畅 A 字外展暗墨长裙（从收腰胯部逐阶平顺展开至 y=13，呈鲜明沙漏下摆轮廓）
+    // 流畅 A 字外展暗墨长裙（球窝内插结构：y=20..22 内收 1 格藏进 hips 外裙壳内，抬腿/待机前后摆动绝不裂开露顶面！）
     const [u0, u1] = X(0, 5);
+    const [in0, in1] = X(0, 4);
     const [m0, m1] = X(0, 6);
-    const [w0, w1] = X(0, 7);
+    const [w0] = X(0, 7);
     const [o6] = X(6, 6);
     const [o7] = X(7, 7);
     const [pl] = X(3, 3);
 
-    // 上段（y=19..21，紧接胯部 x=-6..5，零穿手）
-    B(v, 'leg' + L, u0, 19, -3, u1, 21, 3, P.ROBE);
-    B(v, 'leg' + L, pl, 19, -3, pl, 21, -3, P.ROBE_D);
-    B(v, 'leg' + L, pl, 19, 3, pl, 21, 3, P.ROBE_D);
+    // 顶段球窝内插（y=20..22，前后收至 z=-2..2、外侧收至 5 格宽，藏于 hips y=20..25 罩裙内部，杜绝任何角度裂出横缝）
+    B(v, 'leg' + L, in0, 20, -2, in1, 22, 2, P.ROBE);
+    B(v, 'leg' + L, pl, 20, -2, pl, 22, -2, P.ROBE_D);
+    B(v, 'leg' + L, pl, 20, 2, pl, 22, 2, P.ROBE_D);
 
-    // 中段（y=16..18，顺滑外展至 x=-7..6，前后倒角圆润）
-    B(v, 'leg' + L, u0, 16, -3, u1, 18, 3, P.ROBE);
-    B(v, 'leg' + L, o6, 16, -2, o6, 18, 2, P.ROBE);
-    B(v, 'leg' + L, pl, 16, -3, pl, 18, -3, P.ROBE_D);
-    B(v, 'leg' + L, pl, 16, 3, pl, 18, 3, P.ROBE_D);
+    // 上段（y=18..19，紧接 hips 下摆自然顺出，零突兀阶梯）
+    B(v, 'leg' + L, u0, 18, -3, u1, 19, 3, P.ROBE);
+    B(v, 'leg' + L, u0, 19, -3, u1, 19, -3, P.ROBE_D);
+    B(v, 'leg' + L, u0, 19, 3, u1, 19, 3, P.ROBE);
+    B(v, 'leg' + L, pl, 18, -3, pl, 19, -3, P.ROBE_D);
+    B(v, 'leg' + L, pl, 18, 3, pl, 19, 3, P.ROBE_D);
+
+    // 中段（y=16..17，顺滑外展至 x=-7..6，前后倒角圆润）
+    B(v, 'leg' + L, u0, 16, -3, u1, 17, 3, P.ROBE);
+    B(v, 'leg' + L, o6, 16, -2, o6, 17, 2, P.ROBE);
+    B(v, 'leg' + L, pl, 16, -3, pl, 17, -3, P.ROBE_D);
+    B(v, 'leg' + L, pl, 16, 3, pl, 17, 3, P.ROBE_D);
 
     // 下段（y=13..15，流畅 A 字外展至 x=-8..7，底部 1 格暗影滚边）
     B(v, 'leg' + L, m0, 14, -3, m1, 15, 3, P.ROBE);
@@ -150,11 +158,11 @@ function legs(v: VoxChar, P: Pal) {
     // 消除四角尖棱使裙摆侧面也呈顺滑锥面
     B(v, 'leg' + L, o6, 13, -3, o6, 15, -3, null);
     B(v, 'leg' + L, o6, 13, 3, o6, 15, 3, null);
-    // 保留 w0/w1 引用，右侧裙片前襟刻画设定图标志性的斜襟叠缝（由中腰斜落向左下摆）
+    // 右侧裙片前襟刻画设定图标志性的斜襟叠缝（由中腰斜落向左下摆）
     if (s < 0) {
-      for (let i = 0; i <= 7; i++) {
-        const yy = 21 - i;
-        const xx = Math.max(w0, -1 - Math.floor(i * 0.65));
+      for (let i = 0; i <= 5; i++) {
+        const yy = 19 - i;
+        const xx = Math.max(w0, -2 - Math.floor(i * 0.65));
         v.part('legR').set(xx, yy, 3, P.ROBE_D);
         if (xx - 1 >= w0) v.part('legR').set(xx - 1, yy, 3, P.ROBE_L);
       }
@@ -164,15 +172,25 @@ function legs(v: VoxChar, P: Pal) {
 
 /** 收腰胯部 + 叠层赤布皮带与铁扣 + 暗墨交领内袍 + 整片锥形斜披残锋布披肩（单壳通体落肩，绝不拆成肩甲/胸甲！） */
 function torsoAndMantle(v: VoxChar, P: Pal) {
-  // 1) 胯部暗墨战袍（y=22..25，由纤腰平顺外展接入 A 字长裙）
+  // 1) 胯部暗墨战袍（y=20..25：y=23..25 实心收腰接髋，y=20..22 做 1 格中空罩裙外环覆过髋关节，保留内部 legL/legR 球窝体素绝不覆盖！）
   B(v, 'hips', -5, 24, -3, 4, 25, 3, P.ROBE);
-  B(v, 'hips', -6, 22, -3, 5, 23, 3, P.ROBE);
-  B(v, 'hips', -6, 22, -3, -6, 23, -3, null);
-  B(v, 'hips', 5, 22, -3, 5, 23, -3, null);
-  B(v, 'hips', -6, 22, 3, -6, 23, 3, null);
-  B(v, 'hips', 5, 22, 3, 5, 23, 3, null);
-  // 胯部斜襟暗线续接
-  v.part('hips').set(0, 24, 3, P.ROBE_D).set(-1, 23, 3, P.ROBE_D).set(-1, 22, 3, P.ROBE_D);
+  B(v, 'hips', -6, 23, -3, 5, 23, 3, P.ROBE);
+  B(v, 'hips', -6, 23, -3, -6, 23, -3, null);
+  B(v, 'hips', 5, 23, -3, 5, 23, -3, null);
+  B(v, 'hips', -6, 23, 3, -6, 23, 3, null);
+  B(v, 'hips', 5, 23, 3, 5, 23, 3, null);
+  // 中空罩裙外环（y=20..22，仅外圈 1 格厚，内部 x=-5..4, z=-2..2 留给 legL/legR 球窝自由摆动零穿模零裂缝）
+  B(v, 'hips', -5, 20, 3, 4, 22, 3, P.ROBE);
+  B(v, 'hips', -5, 20, -3, 4, 22, -3, P.ROBE);
+  B(v, 'hips', -6, 20, -2, -6, 22, 2, P.ROBE);
+  B(v, 'hips', 5, 20, -2, 5, 22, 2, P.ROBE);
+  // 胯部斜襟暗线续接（y=20..24 平顺衔接 legR 斜襟）
+  v.part('hips')
+    .set(0, 24, 3, P.ROBE_D).set(-1, 24, 3, P.ROBE_L)
+    .set(0, 23, 3, P.ROBE_D).set(-1, 23, 3, P.ROBE_L)
+    .set(-1, 22, 3, P.ROBE_D).set(-2, 22, 3, P.ROBE_L)
+    .set(-1, 21, 3, P.ROBE_D).set(-2, 21, 3, P.ROBE_L)
+    .set(-2, 20, 3, P.ROBE_D).set(-3, 20, 3, P.ROBE_L);
 
   // 2) 纤细收腰（x=-4..3，宽 8 格）+ 设定图双层腰带（上下露赤红布边 + 中央深褐皮带 + 偏右空心铁扣）
   B(v, 'spine', -4, 26, -3, 3, 31, 2, P.ROBE);
@@ -206,30 +224,36 @@ function torsoAndMantle(v: VoxChar, P: Pal) {
   B(v, 'chest', -3, 39, -1, -3, 39, 1, P.ROBE);
   B(v, 'chest', 2, 39, -1, 2, 39, 1, P.ROBE);
 
-  // 4) 整片锥形斜披残锋布披肩（单壳空心布斗篷，全部建于 chest，零肩甲缝隙！顺重力自然斜披双肩，收紧外檐杜绝硬伞感）
-  // 侧面与背面呈轻薄中空布罩，双袖从披肩下方自然探出；正面由锁骨断环扣向左下斜披出凌厉残锋下摆
+  // 4) 整片锥形斜披残锋布披肩（单壳空心布斗篷，全部建于 chest，零肩甲缝隙！顺重力自然斜披双肩）
+  // 侧面与背面呈密实无缝薄布罩，双袖根部深藏于披肩空腔内、从袖口拱形下摆自然探出，待机/走路均零穿模
   const cx = -0.5;
   const cz = -0.5;
   const coneDims = (y: number): [number, number] => {
     switch (y) {
-      case 38: return [4.5, 3.2];
-      case 37: return [6.2, 3.8];
-      case 36: return [7.6, 4.3];
-      case 35: return [8.7, 4.6];
-      case 34: return [9.5, 4.8];
-      case 33: return [10.0, 4.9];
-      case 32: return [10.2, 5.0];
-      case 31: return [10.1, 5.0];
-      default: return [9.8, 4.9];
+      case 38: return [5.0, 3.4];
+      case 37: return [6.9, 4.0];
+      case 36: return [8.4, 4.5];
+      case 35: return [9.6, 4.9];
+      case 34: return [10.4, 5.1];
+      case 33: return [10.8, 5.2];
+      case 32: return [10.7, 5.2];
+      case 31: return [10.5, 5.1];
+      default: return [10.2, 5.0];
     }
   };
-  // 下摆高度函数：正面左胸低垂至 y=30..31 形成鲜明大斜角披覆，45° 利落斜切向右锁骨断环扣（露出深墨右胸）；背面自然垂落至赤带上方
+  // 下摆高度函数：正面左胸低垂至 y=30..31 形成鲜明大斜角披覆，45° 斜切直上右锁骨断环扣；
+  // 两侧臂窝（|x+0.5|>=7.5, z=-2..1）柔和上拱至 y=33..34 让双袖从下方自然垂出零穿模；背面垂落至赤带上方
   const hemYAt = (x: number, z: number): number => {
+    const ax = Math.abs(x + 0.5);
+    // 两侧垂臂处拱形袖口：y=33 利落收边，给待机/摆臂留足空间
+    if (ax >= 7.5 && z >= -2 && z <= 1) {
+      return ax >= 9.5 ? 34 : 33;
+    }
     if (z > 0) {
       // 正面左翼与左胸（视角左侧 -x）：顺重力垂坠的大斜角披布 + 利落残锋齿
-      if (x <= -10) return 33;
-      if (x === -9) return 32;
-      if (x === -8) return 31;
+      if (x <= -10) return 34;
+      if (x === -9) return 33;
+      if (x === -8) return 32;
       if (x === -7) return 32;
       if (x === -6) return 30;
       if (x === -5) return 31;
@@ -246,13 +270,10 @@ function torsoAndMantle(v: VoxChar, P: Pal) {
       if (x === 4) return 35;
       if (x === 5) return 34;
       if (x === 6) return 33;
-      if (x === 7) return 32;
-      if (x === 8) return 33;
-      return 33;
+      if (x === 7) return 33;
+      return 34;
     }
-    // 侧面略收高露细袖，背面流畅垂落至 y=30..32（紧收于赤红腰带上方）
-    const ax = Math.abs(x + 0.5);
-    if (z >= -1 && ax >= 7.5) return 33;
+    // 背面流畅垂落至 y=30..32（紧收于赤红腰带上方）
     if (ax >= 9.0) return 33;
     if (ax >= 7.0) return 32;
     if (ax >= 4.5) return 31;
@@ -268,19 +289,22 @@ function torsoAndMantle(v: VoxChar, P: Pal) {
   let claspZ = 3;
   for (let y = 38; y >= 30; y--) {
     const [rx, rz] = coneDims(y);
+    const [prevRx, prevRz] = y < 38 ? coneDims(y + 1) : [3.2, 2.2];
+    const inRx = Math.max(2.2, prevRx - 1.15);
+    const inRz = Math.max(1.8, prevRz - 1.05);
     const maxX = Math.ceil(rx) + 1;
     const maxZ = Math.ceil(rz) + 1;
     for (let x = -maxX; x <= maxX; x++) {
       for (let z = -maxZ; z <= maxZ; z++) {
         if (!inside(x, z, rx, rz)) continue;
-        // 仅保留外层薄布壳，内部保持中空让双袖自然藏于披肩下
+        // 密实无缝薄壳：外沿严格贴合 coneDims(y)，内壁与上一层 coneDims(y+1) 保持 >=1 格水平搭接，杜绝斜坡针孔透底，同时下方中空留给双袖
         const isEdge =
           !inside(x + 1, z, rx, rz) ||
           !inside(x - 1, z, rx, rz) ||
           !inside(x, z + 1, rx, rz) ||
           !inside(x, z - 1, rx, rz);
-        const dNorm = Math.hypot((x - cx) / rx, (z - cz) / rz);
-        const keep = y >= 35 ? (isEdge || dNorm >= 0.72) : isEdge;
+        const bridgesStep = !inside(x, z, inRx, inRz);
+        const keep = y >= 33 ? (isEdge || bridgesStep) : isEdge;
         if (!keep) continue;
         // 颈口留空（不遮挡立领与脖颈）
         if (y >= 37 && x >= -3 && x <= 2 && z >= -2 && z <= 2) continue;
@@ -291,7 +315,7 @@ function torsoAndMantle(v: VoxChar, P: Pal) {
 
         if (x === 2 && y === 36 && z > claspZ) claspZ = z;
 
-        // 干净大块布料明暗（零杂点）：正面仅保留从断环扣 (2, 36.2) 向左下斜落的一条主折褶 + 底部暗影边；背面两条柔和纵褶
+        // 干净大块布料明暗（零杂点）：正面保留断环扣斜落主折褶 + 底部暗影边；背面两条柔和纵褶
         let col: Col = P.CAPE;
         if (y === hy) {
           col = P.CAPE_D;
@@ -323,12 +347,13 @@ function torsoAndMantle(v: VoxChar, P: Pal) {
   B(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D);
 }
 
-/** 利落细劲袖双臂（零肩甲块！上臂自然藏于中空锥形披肩之下，自披肩下摆探出深墨细袖 + 分节暗褐皮质绑带护腕 + 纤手） */
+/** 利落细劲袖双臂（零肩甲块！上臂根部仅保留 y=33..34 深藏于披肩宽腔内，去掉 y=35..36 顶肩角防止抬臂/待机顶穿斜坡披肩；下摆以下探出深墨细袖 + 分节暗褐皮质绑带护腕 + 纤手） */
 function arms(v: VoxChar, P: Pal) {
-  // 左臂（+x）：修身暗墨细袖（上端收在 x=6..7 藏入披肩空腔，下端顺畅探出）
-  B(v, 'armL', 6, 33, -2, 7, 36, 0, P.ROBE_D);
-  B(v, 'armL', 6, 30, -2, 8, 32, 0, P.ROBE);
-  B(v, 'armL', 8, 30, -1, 8, 32, 0, P.ROBE_L);
+  // 左臂（+x）：上端 y=32..34 顺滑收窄深藏于披肩空腔内（以 cx=-0.5 严格对称，待机/走路零顶穿），y=30..31 自然探出完整细袖
+  B(v, 'armL', 5, 33, -1, 6, 34, 0, P.ROBE_D);
+  B(v, 'armL', 6, 32, -1, 7, 32, 0, P.ROBE_D);
+  B(v, 'armL', 6, 30, -2, 8, 31, 0, P.ROBE);
+  B(v, 'armL', 8, 30, -1, 8, 31, 0, P.ROBE_L);
   // 左小臂：暗墨袖口 + 设定图分节深褐皮质绑带护腕（横向皮带 + 亮边压条）
   B(v, 'foreL', 6, 28, -2, 8, 29, 0, P.ROBE);
   B(v, 'foreL', 6, 22, -2, 8, 27, 0, P.BRAC);
@@ -341,10 +366,11 @@ function arms(v: VoxChar, P: Pal) {
   B(v, 'handL', 8, 18, -2, 8, 20, 0, P.SKIN_D);
   B(v, 'handL', 6, 19, 1, 6, 20, 1, P.SKIN);
 
-  // 右臂（-x，持刀手）：对称修身暗墨细袖（零肩甲块！）
-  B(v, 'armR', -8, 33, -2, -7, 36, 0, P.ROBE_D);
-  B(v, 'armR', -9, 30, -2, -7, 32, 0, P.ROBE);
-  B(v, 'armR', -9, 30, -1, -9, 32, 0, P.ROBE_L);
+  // 右臂（-x，持刀手）：对称内收 y=32..34 上臂根部，彻底杜绝待机外展与摆臂时顶穿披肩
+  B(v, 'armR', -7, 33, -1, -6, 34, 0, P.ROBE_D);
+  B(v, 'armR', -8, 32, -1, -7, 32, 0, P.ROBE_D);
+  B(v, 'armR', -9, 30, -2, -7, 31, 0, P.ROBE);
+  B(v, 'armR', -9, 30, -1, -9, 31, 0, P.ROBE_L);
   // 右小臂：暗墨袖口 + 分节深褐皮质绑带护腕
   B(v, 'foreR', -9, 28, -2, -7, 29, 0, P.ROBE);
   B(v, 'foreR', -9, 22, -2, -7, 27, 0, P.BRAC);
