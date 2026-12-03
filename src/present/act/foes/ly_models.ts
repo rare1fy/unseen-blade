@@ -38,9 +38,14 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   cbox2(v, waistPart, -width, hip + 1, -depth - 1, width - 1, hip + 2, depth, LEATHER, 2);
   B(v, waistPart, -2, hip + 1, depth + 1, 1, hip + 2, depth + 1, elite || boss ? GOLD : BRONZE_L);
   // Sculpted V-taper waist & deep 3D solid torso (full front-to-back imperial thickness!)
-  cbox2(v, 'spine', -width + 1, waist, -depth, width - 2, chest - 1, depth - 1, boss ? SKIN : sleeves, 2);
-  cbox2(v, 'chest', -width - 1, chest, -depth, width, neck - 2, depth - 1, boss ? SKIN : sleeves, 2);
-  cbox2(v, 'chest', -width + 1, neck - 1, -depth + 1, width - 2, neck - 1, depth - 2, boss ? 0xdca880 : sleeves === RED ? RED_L : sleeves, 2);
+  cbox2(v, 'spine', -width + 1, waist, -depth, width - 2, chest - 1, depth - 1, boss ? RED_D : sleeves, 2);
+  cbox2(v, 'chest', -width - 1, chest, -depth, width, neck - 2, depth - 1, boss ? RED : sleeves, 2);
+  cbox2(v, 'chest', -width + 1, neck - 1, -depth + 1, width - 2, neck - 1, depth - 2, boss ? RED_L : sleeves === RED ? RED_L : sleeves, 2);
+  if (boss) {
+    // 对齐 yanhu.png：护甲上方清晰可见赤红交领里衣与古铜肤色咽喉
+    B(v, 'chest', -4, neck - 3, depth - 1, 3, neck - 1, depth - 1, RED_L);
+    B(v, 'chest', -2, neck - 1, depth - 1, 1, neck - 1, depth - 1, SKIN);
+  }
   B(v, 'neck', -3, neck, -3, 2, skull - 1, 2, SKIN); B(v, 'neck', -3, neck, -3, 2, neck, 2, SKIN_D);
   // Full-depth 3D sculpted head (matching Region 1/4/5 solid depth — never flat from the side!)
   const hw = boss ? 8 : rag ? 6 : 7, hd = boss ? 8 : rag ? 6 : 7;
@@ -54,9 +59,13 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     B(v, 'head', -4, skull + 3, hd, 3, skull + 3, hd, HAIR);
   }
   if (boss) {
-    B(v, 'jaw', -5, skull, hd, 4, skull + 2, hd, HAIR).box(-3, skull - 3, hd, 2, skull - 2, hd, HAIR).box(-2, skull - 4, hd, 1, skull - 4, hd, 0x120c0a);
+    // 对齐 yanhu.png：浓黑络腮大胡子 + 左眉与左颊两道醒目赤红刀疤
+    B(v, 'jaw', -6, skull, hd - 1, 5, skull + 2, hd, HAIR).box(-4, skull - 3, hd, 3, skull - 1, hd, HAIR).box(-2, skull - 4, hd, 1, skull - 4, hd, 0x120c0a);
     B(v, 'head', -hw, skull + 2, hd - 2, -hw, skull + 5, hd - 1, HAIR);
     B(v, 'head', hw - 1, skull + 2, hd - 2, hw - 1, skull + 5, hd - 1, HAIR);
+    // 左眉斜疤 + 左颊十字疤（yanhu.png 标志特征）
+    B(v, 'head', 2, skull + 8, hd - 1, 3, skull + 9, hd - 1, RED_L);
+    B(v, 'head', 3, skull + 3, hd - 1, 5, skull + 4, hd - 1, RED_L).box(4, skull + 2, hd - 1, 4, skull + 5, hd - 1, RED_L);
   }
 
   for (const [L, s] of SIDES) {
@@ -111,63 +120,92 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   if (boss) {
     v.bone(armor, 'chest', 0, neck - 1, 0).bone(skirt, 'hips', 0, hip + 2, 0);
   }
-  // Full-depth 3D iron 兜鍪 helmet; ELITES get unmistakable winged gilded officer war-helm + flowing crimson horsehair plume!
-  cbox2(v, 'hat', -hw - 1, crown - 1, -hd - 1, hw, crown + 2, hd, IRON, 2);
-  cbox2(v, 'hat', -hw, crown + 3, -hd, hw - 1, crown + 3, hd - 1, BLACK, 2);
-  cbox2(v, 'hat', -hw + 1, crown + 4, -hd + 1, hw - 2, crown + 4, hd - 2, elite || boss ? GOLD : STEEL_M, 2);
-  B(v, 'hat', -hw + 1, crown - 1, hd + 1, hw - 2, crown - 1, hd + 1, cap);
-  B(v, 'hat', -hw, skull + 1, -hd - 2, hw - 1, crown - 1, -hd - 1, BLACK);
-  for (const [, s] of SIDES) {
-    const [a, b] = MX(s, hw, hw + 1);
-    B(v, 'hat', a, skull + 2, -hd, b, crown - 1, 2, IRON);
-    B(v, 'hat', a, skull + 2, -hd, b, skull + 2, 2, cap);
-  }
-  B(v, 'hat', -2, crown + 5, -3, 1, crown + (boss ? 11 : elite ? 10 : 7), 0, boss || elite ? RED_L : RED);
-  if (elite || boss) {
-    // Officer winged gold crest + soaring crimson horsehair cascade visible immediately from top-down camera!
-    cbox2(v, 'hat', -hw + 2, crown + 5, -hd + 2, hw - 3, crown + 5, hd - 3, GOLD_D, 1);
-    B(v, 'hat', -2, crown + 1, hd + 1, 1, crown + 6, hd + 1, GOLD);
+  if (boss) {
+    // 阎虎（对齐 yanhu.png）：免胄露顶，乌黑高发髻 + 赤红束发带配正中鎏金方扣 + 后背垂落赤红长发带！
+    cbox2(v, 'head', -hw, crown - 1, -hd, hw - 1, crown, hd - 1, HAIR, 2);
+    cbox2(v, 'hat', -5, crown + 1, -5, 4, crown + 3, 4, RED_L, 1);
+    B(v, 'hat', -5, crown + 2, -5, 4, crown + 2, 4, RED_D);
+    B(v, 'hat', -2, crown + 1, 5, 1, crown + 3, 5, GOLD).box(-1, crown + 2, 5, 0, crown + 2, 5, BLACK);
+    cbox2(v, 'hat', -4, crown + 4, -4, 3, crown + 9, 3, HAIR, 1);
+    cbox2(v, 'hat', -3, crown + 10, -3, 2, crown + 10, 2, 0x2a2424, 1);
+    // 脑后赤红长发带垂落至肩背
+    B(v, 'hat', -3, skull - 2, -hd - 2, 2, crown + 3, -hd - 1, RED).box(-2, skull - 5, -hd - 2, 1, skull - 2, -hd - 1, RED_L);
+  } else {
+    // Full-depth 3D iron 兜鍪 helmet; ELITES get unmistakable winged gilded officer war-helm + flowing crimson horsehair plume!
+    cbox2(v, 'hat', -hw - 1, crown - 1, -hd - 1, hw, crown + 2, hd, IRON, 2);
+    cbox2(v, 'hat', -hw, crown + 3, -hd, hw - 1, crown + 3, hd - 1, BLACK, 2);
+    cbox2(v, 'hat', -hw + 1, crown + 4, -hd + 1, hw - 2, crown + 4, hd - 2, elite ? GOLD : STEEL_M, 2);
+    B(v, 'hat', -hw + 1, crown - 1, hd + 1, hw - 2, crown - 1, hd + 1, cap);
+    B(v, 'hat', -hw, skull + 1, -hd - 2, hw - 1, crown - 1, -hd - 1, BLACK);
     for (const [, s] of SIDES) {
-      const [wa, wb] = MX(s, hw + 1, hw + 3);
-      B(v, 'hat', wa, crown + 2, -1, wb, crown + 4, 2, GOLD).box(s > 0 ? wb : wa, crown + 5, -1, s > 0 ? wb : wa, crown + 6, 1, 0xf6dc7a);
+      const [a, b] = MX(s, hw, hw + 1);
+      B(v, 'hat', a, skull + 2, -hd, b, crown - 1, 2, IRON);
+      B(v, 'hat', a, skull + 2, -hd, b, skull + 2, 2, cap);
     }
-    B(v, 'hat', -3, crown + 7, -hd - 2, 2, crown + (boss ? 11 : 10), -2, RED_L);
-    B(v, 'hat', -3, crown + 2, -hd - 4, 2, crown + 7, -hd - 2, RED).box(-2, crown - 2, -hd - 5, 1, crown + 3, -hd - 3, RED_D);
+    B(v, 'hat', -2, crown + 5, -3, 1, crown + (elite ? 10 : 7), 0, elite ? RED_L : RED);
+    if (elite) {
+      // Officer winged gold crest + soaring crimson horsehair cascade visible immediately from top-down camera!
+      cbox2(v, 'hat', -hw + 2, crown + 5, -hd + 2, hw - 3, crown + 5, hd - 3, GOLD_D, 1);
+      B(v, 'hat', -2, crown + 1, hd + 1, 1, crown + 6, hd + 1, GOLD);
+      for (const [, s] of SIDES) {
+        const [wa, wb] = MX(s, hw + 1, hw + 3);
+        B(v, 'hat', wa, crown + 2, -1, wb, crown + 4, 2, GOLD).box(s > 0 ? wb : wa, crown + 5, -1, s > 0 ? wb : wa, crown + 6, 1, 0xf6dc7a);
+      }
+      B(v, 'hat', -3, crown + 7, -hd - 2, 2, crown + 10, -2, RED_L);
+      B(v, 'hat', -3, crown + 2, -hd - 4, 2, crown + 7, -hd - 2, RED).box(-2, crown - 2, -hd - 5, 1, crown + 3, -hd - 3, RED_D);
+    }
   }
 
-  // Thick 360-degree layered lamellar cuirass (front, back, AND sides wrapped solidly!)
+  // Thick 360-degree layered lamellar cuirass (boss: charcoal-black plates with vivid crimson horizontal lacing + twin gold 工 clasps matching yanhu.png!)
+  const plateC = boss ? 0x2c282a : IRON;
+  const laceC = boss ? 0xb82424 : BLACK;
   for (let y = chest; y + 2 < neck; y += 3) {
     B(v, armor, -width, y, depth, width - 1, y + 2, depth, BLACK);
-    B(v, armor, -width, y + 1, depth + 1, width - 1, y + 2, depth + 1, IRON);
+    B(v, armor, -width, y + 1, depth + 1, width - 1, y + 2, depth + 1, plateC);
+    if (boss) B(v, armor, -width, y + 2, depth + 1, width - 1, y + 2, depth + 1, laceC);
     B(v, armor, -width, y, -depth - 1, width - 1, y + 2, -depth - 1, BLACK);
-    B(v, armor, -width, y + 1, -depth - 2, width - 1, y + 2, -depth - 2, IRON);
+    B(v, armor, -width, y + 1, -depth - 2, width - 1, y + 2, -depth - 2, plateC);
+    if (boss) B(v, armor, -width, y + 2, -depth - 2, width - 1, y + 2, -depth - 2, laceC);
     // Solid side lamellar flank plates so side profile looks thick & armored!
     for (const [, s] of SIDES) {
       const [sa, sb] = MX(s, width, width);
-      B(v, armor, sa, y + 1, -depth, sb, y + 2, depth - 1, IRON);
-      B(v, armor, sa, y, -depth, sb, y, depth - 1, BLACK);
+      B(v, armor, sa, y + 1, -depth, sb, y + 2, depth - 1, plateC);
+      B(v, armor, sa, y, -depth, sb, y, depth - 1, laceC);
     }
   }
-  B(v, armor, -width, neck - 2, depth + 2, width - 1, neck - 2, depth + 2, elite || boss ? GOLD : STEEL_M);
-  if (boss || elite) {
-    // Bold bronze/gold chest mirror (护心镜) — full warlord plate on boss, sleek gilded officer disc on elites!
-    const mr = boss ? 4 : 3;
-    plate(v, armor, -mr - 1, chest + 1, mr, chest + (boss ? 8 : 6), depth + 2, BRONZE_D);
-    plate(v, armor, -mr, chest + 2, mr - 1, chest + (boss ? 7 : 5), depth + 3, GOLD_D);
-    B(v, armor, -1, chest + (boss ? 4 : 3), depth + 3, 0, chest + (boss ? 5 : 4), depth + 3, GOLD);
-    if (boss) B(v, armor, -1, chest + 5, depth + 4, 0, chest + 5, depth + 4, 0xf8e298);
+  if (boss) {
+    // 阎虎双肩甲背带与胸前左右两枚鎏金「工」字扣（对齐 yanhu.png，去掉不符立绘的铜镜）
+    for (const [, s] of SIDES) {
+      const [ba, bb] = MX(s, 5, 8);
+      B(v, armor, ba, neck - 4, depth + 2, bb, neck - 1, depth + 2, GOLD);
+      B(v, armor, ba + 1, neck - 3, depth + 2, bb - 1, neck - 2, depth + 2, BLACK);
+      B(v, armor, ba, neck - 1, -depth - 2, bb, neck, depth + 1, 0x242022);
+    }
+  } else {
+    B(v, armor, -width, neck - 2, depth + 2, width - 1, neck - 2, depth + 2, elite ? GOLD : STEEL_M);
+    if (elite) {
+      const mr = 3;
+      plate(v, armor, -mr - 1, chest + 1, mr, chest + 6, depth + 2, BRONZE_D);
+      plate(v, armor, -mr, chest + 2, mr - 1, chest + 5, depth + 3, GOLD_D);
+      B(v, armor, -1, chest + 3, depth + 3, 0, chest + 4, depth + 3, GOLD);
+    }
   }
-  // Deep sloped layered lamellar pauldrons (ELITES get 3-tier flared gilded officer wings!)
+  // Deep sloped layered lamellar pauldrons (boss: black lamellar with vivid crimson horizontal cords matching yanhu.png!)
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, sx - 1, sx + (elite || boss ? 6 : 4)), ox = s > 0 ? b : a;
     const part = boss ? 'armorSh' + L : 'sh' + L;
     if (boss) v.bone(part, 'sh' + L, s * sx, shoulder, armZ);
     B(v, part, a, shoulder, armZ - 5, b, shoulder + 1, armZ + 4, BLACK);
-    B(v, part, a, shoulder + 1, armZ - 4, b, shoulder + 2, armZ + 3, elite ? GOLD_D : IRON);
+    B(v, part, a, shoulder + 1, armZ - 4, b, shoulder + 2, armZ + 3, elite ? GOLD_D : plateC);
     B(v, part, ox, shoulder + 2, armZ - 5, ox, shoulder + 2, armZ + 4, null);
-    B(v, part, a, shoulder - 4, armZ + 4, b, shoulder - 1, armZ + 5, IRON);
-    B(v, part, a, shoulder - 4, armZ - 5, b, shoulder - 1, armZ - 4, IRON);
-    B(v, part, a, shoulder - 2, armZ + 5, b, shoulder - 2, armZ + 5, elite ? GOLD : boss ? GOLD_D : STEEL_M);
+    B(v, part, a, shoulder - 4, armZ + 4, b, shoulder - 1, armZ + 5, plateC);
+    B(v, part, a, shoulder - 4, armZ - 5, b, shoulder - 1, armZ - 4, plateC);
+    B(v, part, a, shoulder - 2, armZ + 5, b, shoulder - 2, armZ + 5, elite ? GOLD : boss ? laceC : STEEL_M);
+    if (boss) {
+      B(v, part, a, shoulder + 1, armZ + 3, b, shoulder + 1, armZ + 3, laceC);
+      B(v, part, a, shoulder - 4, armZ + 5, b, shoulder - 4, armZ + 5, laceC);
+      B(v, part, a, shoulder - 2, armZ - 5, b, shoulder - 2, armZ - 5, laceC);
+    }
     if (elite) {
       // Raised gold-trimmed shoulder ridge & extra flared lower lames for instant elite silhouette!
       B(v, part, a, shoulder + 3, armZ - 3, s > 0 ? b - 2 : a + 2, shoulder + 3, armZ + 2, GOLD);
@@ -181,14 +219,16 @@ function soldier(body: Body, elite = false, sleeves = RED) {
       const [a, b] = MX(s, 1, boss ? width : width - 1);
       const [sa, sb] = MX(s, width, width + 1);
       B(v, skirt, a, low, depth, b, hip, depth, BLACK);
-      B(v, skirt, a, low + 1, depth + 1, b, hip - 1, depth + 1, IRON);
-      B(v, skirt, a, low, depth + 1, b, low, depth + 1, elite || boss ? GOLD : RED);
+      B(v, skirt, a, low + 1, depth + 1, b, hip - 1, depth + 1, plateC);
+      if (boss) B(v, skirt, a, low + 4, depth + 1, b, low + 4, depth + 1, laceC).box(a, hip - 2, depth + 1, b, hip - 2, depth + 1, laceC);
+      B(v, skirt, a, low, depth + 1, b, low, depth + 1, boss ? laceC : elite ? GOLD : RED);
       // Side & rear lamellar skirt plates!
-      B(v, skirt, sa, low + 1, -depth + 1, sb, hip - 1, depth - 1, IRON);
-      B(v, skirt, sa, low, -depth + 1, sb, low, depth - 1, elite || boss ? GOLD_D : RED_D);
+      B(v, skirt, sa, low + 1, -depth + 1, sb, hip - 1, depth - 1, plateC);
+      B(v, skirt, sa, low, -depth + 1, sb, low, depth - 1, boss ? laceC : elite ? GOLD_D : RED_D);
     }
-    B(v, skirt, -width + 1, low + 1, -depth - 1, width - 2, hip - 1, -depth - 1, IRON);
-    B(v, skirt, -width + 1, low, -depth - 1, width - 2, low, -depth - 1, elite || boss ? GOLD_D : RED_D);
+    B(v, skirt, -width + 1, low + 1, -depth - 1, width - 2, hip - 1, -depth - 1, plateC);
+    if (boss) B(v, skirt, -width + 1, low + 4, -depth - 1, width - 2, low + 4, -depth - 1, laceC);
+    B(v, skirt, -width + 1, low, -depth - 1, width - 2, low, -depth - 1, boss ? laceC : elite ? GOLD_D : RED_D);
     // Cloak: regular troops get a crisp crimson war-cape; ELITES & BOSS get a sweeping wide gold-hemmed commander cloak!
     const cLow = hip - (boss ? 10 : elite ? 11 : 6), cw = elite || boss ? width + 2 : width;
     B(v, 'cape', -cw, cLow, -depth - 4, cw - 1, shoulder - 1, -depth - 4, elite ? BLACK : RED_D);

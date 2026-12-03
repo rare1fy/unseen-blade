@@ -79,7 +79,10 @@ export function wxAssets(root: string): Plugin {
       // Put wenkai.ttf in the main package (`assets/fonts/`) now that main package is only ~0.2 MB:
       // wx.loadFont loads it synchronously on boot with zero subpackage path issues or first-frame fallback flash.
       else if (/\/fonts\/body\/wenkai\.woff2$/.test(f)) out = `assets/fonts/${path.basename(f).replace(/\.woff2$/, '.ttf')}`;
-      else if (/\/src\/assets\/portraits\/[^/]+\.png$/.test(f)) out = `assets/portraits/${path.basename(f)}`;
+      else if (/\/src\/assets\/portraits\/[^/]+\.png$/.test(f)) {
+        const hash = createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 8);
+        out = `assets/portraits/${path.basename(f, '.png')}.${hash}.png`;
+      }
       if (!out) return null;
       used.set(out, f);
       return `export default ${JSON.stringify(out)};`;

@@ -126,6 +126,7 @@ fs.writeFileSync(path.join(OUT, 'engine', 'game.js'), engineGameJs);
 // act-179: 1x1 transparent PNG (67 bytes) for WeChat wx.createGameClubButton transparent hitbox overlay (avoids Android rgba black-box bug)
 fs.mkdirSync(path.join(OUT, 'assets'), { recursive: true });
 try { fs.rmSync(path.join(OUT, 'assets', 'vox'), { recursive: true, force: true }); } catch { /* best effort */ }
+try { fs.rmSync(path.join(OUT, 'assets', 'portraits'), { recursive: true, force: true }); } catch { /* best effort */ }
 fs.writeFileSync(path.join(OUT, 'assets', 'px_blank.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIAAAUAAeImBZsAAAAASUVORK5CYII=', 'base64'));
 const subs = new Set(['engine']);
 for (const { to, data } of scenes.values()) {

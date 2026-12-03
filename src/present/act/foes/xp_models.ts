@@ -407,63 +407,56 @@ function conscript(look: 0 | 1): V {
   return v;
 }
 
-// ------------------------------------------------------------------ 头目 · 截指鬼医 · 封鸩: towering Ghost-Physician Sovereign in frost-white & obsidian ceremonial robes, upturned high collar, sweeping frost-hemmed cloak, winged frost-crystal 进贤冠, 3-needle frost fan & hooked surgeon's blade
-const FSK = 0xa8b6ae, FSK_D = 0x768880, FBD = 0x1c1c20;
+// ------------------------------------------------------------------ 头目 · 截指鬼医 · 封寒（对齐 fengzhen.png：苍白常人肤色、美人尖乌黑束发丸髻、暗苔绿宽袖医袍配宽幅玄黑交领、八字细须与尖山羊胡）
+const FSK = 0xedc8a8, FSK_D = 0xc49878, FBD = 0x1c1c20;
 /** an octagonal block round the y axis (x0..x1 × z0..z1, its four vertical edges cut), rows y0..y1: a gourd hanging */
 const octY = (v: V, part: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: Col, g = 0) => cbox(v, part, x0, y0, z0, x1, y1, z1, c, g);
 function boss(): V {
-  const v = fine(), R = 0xd8dee2, R_D = 0xa8b4be, R_DD = 0x7e8c98, BAG = 0x36343a, JADE_D = 0x2a3c3c;
+  const v = fine(), R = 0x52583a, R_D = 0x383d28, R_DD = 0x24281a, BAG = 0x36343a, JADE_D = 0x2c3424;
   skel(v, { hip: 22, spine: 26, chest: 32, neck: 40, head: 42, jaw: [45, 4], hat: 54, cape: [38, -6], sh: [10, 40, 0], fore: 31, hand: 22,
     weapon: [-11, 19, 2], offhand: [11, 19, 1], leg: 4, knee: 11 });
-  // Grand 3-tier A-line flared frost-white & obsidian ceremonial robe (wider sovereign hem, crisp dark outer panels & silver trim)
+  // Grand 3-tier A-line flared olive-moss & obsidian physician robe (matching fengzhen.png!)
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 0, 7), [ma, mb] = MX(s, 0, 8), [wa, wb] = MX(s, 0, 9), [ia, ib] = MX(s, 1, 7), p = 'leg' + L;
     const [oa1, ob1] = MX(s, 6, 7), [oa2, ob2] = MX(s, 7, 8), [oa3, ob3] = MX(s, 8, 9);
-    B(v, p, a, 16, -5, b, 21, 4, R).box(oa1, 16, -5, ob1, 21, 4, BLK);
-    B(v, p, ma, 11, -5, mb, 15, 5, R).box(oa2, 11, -5, ob2, 15, 5, BLK).box(ma, 15, -5, mb, 15, 5, R_D);
-    B(v, p, wa, 6, -6, wb, 10, 5, R).box(oa3, 6, -6, ob3, 10, 5, BLK).box(wa, 6, -6, wb, 7, 5, BLK).box(wa, 8, -6, wb, 8, 5, SILV).box(oa3, 8, -6, ob3, 8, 5, ICE);
+    B(v, p, a, 16, -5, b, 21, 4, R).box(oa1, 16, -5, ob1, 21, 4, R_D);
+    B(v, p, ma, 11, -5, mb, 15, 5, R).box(oa2, 11, -5, ob2, 15, 5, R_D).box(ma, 15, -5, mb, 15, 5, R_D);
+    B(v, p, wa, 6, -6, wb, 10, 5, R).box(oa3, 6, -6, ob3, 10, 5, R_D).box(wa, 6, -6, wb, 7, 5, BLK).box(wa, 8, -6, wb, 8, 5, R_DD);
     B(v, p, ia, 5, -4, ib, 5, 3, R_DD);
   }
-  softLegs(v, { x0: 2, x1: 5, z0: -2, z1: 2, knee: 11, hip: 22, trou: R_D, shoe: BLK, shoeD: BLK_D, wrap: 0xc2ccd4, wrapD: 0x92a0ac, toe: 5 });
-  // Hips, ornate obsidian-silver sovereign belt, frost-jade vials & ceremonial front tabard (蔽膝)
+  softLegs(v, { x0: 2, x1: 5, z0: -2, z1: 2, knee: 11, hip: 22, trou: R_DD, shoe: BLK, shoeD: BLK_D, wrap: 0x9aa28e, wrapD: 0x6e7664, toe: 5 });
+  // Hips, obsidian belt, frost-jade vials & dark front tabard (蔽膝)
   cbox2(v, 'hips', -7, 22, -5, 6, 25, 4, R, 2);
   cbox2(v, 'hips', -8, 24, -6, 7, 26, 5, BLK, 2);
-  B(v, 'hips', -2, 24, 5, 1, 26, 5, SILV).box(-1, 25, 5, 0, 25, 5, ICE);
+  B(v, 'hips', -2, 24, 5, 1, 26, 5, SILV_D).box(-1, 25, 5, 0, 25, 5, ICE);
   // Crisp non-blooming frost-poison vials tucked along the belt
   for (const x of [-6, -4, 3, 5]) B(v, 'hips', x, 22, 5, x, 25, 5, BAG).box(x, 22, 6, x, 24, 6, ICE).box(x, 25, 6, x, 25, 6, SILV_D);
-  // Ceremonial obsidian front tabard with silver border & frost-blue sigil
-  B(v, 'hips', -2, 12, 6, 1, 23, 6, BLK).box(-2, 12, 6, 1, 12, 6, SILV).box(-1, 15, 6, 0, 18, 6, SLATE_L);
-  // Broad imposing aristocratic torso, wide obsidian crossed collar (matching portrait) & dark outer mantle drape
+  // Dark front tabard
+  B(v, 'hips', -2, 12, 6, 1, 23, 6, BLK).box(-2, 12, 6, 1, 12, 6, R_D).box(-1, 15, 6, 0, 18, 6, JADE_D);
+  // Olive-moss physician torso + bold wide matte-black crossed V-lapel (matching fengzhen.png!)
   cbox2(v, 'spine', -7, 26, -5, 6, 31, 4, R, 2);
   cbox2(v, 'chest', -8, 32, -5, 7, 39, 4, R, 2);
-  cbox2(v, 'chest', -6, 40, -4, 5, 40, 3, 0xe8eef2, 2);
-  // Wide obsidian crossed lapel + silver inner trim + venomous-jade outer shoulder panels
+  cbox2(v, 'chest', -6, 40, -4, 5, 40, 3, R_D, 2);
+  // 宽幅玄黑交领 + 露颈白皙咽喉（对齐 fengzhen.png）
   B(v, 'chest', -4, 39, -3, 3, 40, 3, BLK);
-  B(v, 'chest', -3, 36, 4, 2, 39, 4, BLK).box(-2, 38, 4, 1, 39, 4, JADE_D).box(1, 32, 4, 3, 39, 4, BLK).box(0, 32, 4, 0, 39, 4, SILV);
-  B(v, 'spine', 1, 26, 4, 3, 31, 4, BLK).box(0, 26, 4, 0, 31, 4, SILV);
-  B(v, 'chest', -8, 33, -4, -6, 39, 3, BLK).box(5, 33, -4, 7, 39, 3, BLK).box(-8, 39, -4, -6, 39, 3, SILV_D).box(5, 39, -4, 7, 39, 3, SILV_D);
-  // High upturned obsidian-and-silver standing sovereign collar framing his pale head
-  B(v, 'chest', -7, 40, -6, 6, 45, -5, BLK).box(-7, 45, -6, 6, 45, -5, SILV).box(-5, 43, -5, 4, 44, -5, JADE_D);
-  B(v, 'chest', -8, 40, -5, -7, 44, -2, BLK).box(-8, 44, -5, -7, 44, -2, SILV);
-  B(v, 'chest', 6, 40, -5, 7, 44, -2, BLK).box(6, 44, -5, 7, 44, -2, SILV);
+  B(v, 'chest', -4, 36, 4, 3, 39, 4, BLK).box(-2, 38, 4, 1, 39, 4, FSK).box(-1, 37, 4, 0, 37, 4, FSK_D);
+  B(v, 'chest', -2, 32, 4, 2, 36, 4, BLK);
+  B(v, 'spine', 0, 26, 4, 3, 31, 4, BLK);
   B(v, 'neck', -2, 40, -2, 1, 41, 2, FSK).box(-2, 40, -2, 1, 40, 2, FSK_D);
-  // Sweeping full-length obsidian & frost-hemmed sovereign cloak on cape bone
-  B(v, 'cape', -10, 32, -7, 9, 39, -6, BLK).box(-10, 39, -7, 9, 39, -6, SILV);
-  B(v, 'cape', -11, 18, -7, 10, 31, -6, BLK).box(-11, 18, -7, -11, 31, -6, SILV_D).box(10, 18, -7, 10, 31, -6, SILV_D);
-  B(v, 'cape', -6, 18, -7, -5, 31, -7, BLK_D).box(4, 18, -7, 5, 31, -7, BLK_D);
-  B(v, 'cape', -12, 6, -8, 11, 17, -6, BLK).box(-12, 6, -8, 11, 7, -6, BLK_D).box(-12, 8, -8, 11, 8, -6, ICE);
-  B(v, 'cape', -12, 9, -8, -12, 17, -6, SILV_D).box(11, 9, -8, 11, 17, -6, SILV_D);
-  // Broad obsidian-silver mantle pauldrons + dramatic bell-flared ceremonial silk sleeves
+  // Dark olive-charcoal outer cape on cape bone
+  B(v, 'cape', -10, 32, -7, 9, 39, -6, R_D).box(-10, 39, -7, 9, 39, -6, BLK);
+  B(v, 'cape', -11, 18, -7, 10, 31, -6, R_D).box(-11, 18, -7, -11, 31, -6, BLK).box(10, 18, -7, 10, 31, -6, BLK);
+  B(v, 'cape', -6, 18, -7, -5, 31, -7, R_DD).box(4, 18, -7, 5, 31, -7, R_DD);
+  B(v, 'cape', -12, 6, -8, 11, 17, -6, R_D).box(-12, 6, -8, 11, 7, -6, BLK).box(-12, 8, -8, 11, 8, -6, R_DD);
+  B(v, 'cape', -12, 9, -8, -12, 17, -6, BLK).box(11, 9, -8, 11, 17, -6, BLK);
+  // Olive-moss physician robe sleeves with matte-black inner cuffs (removing heavy silver-white pauldrons to match fengzhen.png!)
   for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 8, 11), [pa, pb] = MX(s, 7, 13), [wa, wb] = MX(s, 7, 14), ox = s > 0 ? 13 : -14;
+    const [a, b] = MX(s, 8, 11), [pa, pb] = MX(s, 8, 12), [wa, wb] = MX(s, 7, 14), ox = s > 0 ? 12 : -13;
     B(v, 'arm' + L, a, 31, -2, b, 39, 2, R);
-    // Broad sculpted sovereign shoulder mantle (obsidian + silver ridge + icy-jade accent)
-    B(v, 'arm' + L, pa, 35, -4, pb, 40, 3, BLK).box(pa, 40, -4, pb, 40, 3, SILV).box(ox, 40, -4, ox, 40, 3, null);
-    B(v, 'arm' + L, pa, 35, -4, pb, 35, 3, JADE_D).box(ox, 37, -1, ox, 38, 0, ICE);
+    B(v, 'arm' + L, pa, 36, -3, pb, 39, 3, R).box(pa, 39, -3, pb, 39, 3, R_D).box(ox, 39, -3, ox, 39, 3, null);
     cbox2(v, 'fore' + L, a, 28, -2, b, 30, 3, R, 1);
     cbox2(v, 'fore' + L, wa, 22, -4, wb, 27, 4, R, 2);
     cbox2(v, 'fore' + L, wa, 22, -4, wb, 24, 4, BLK, 2);
-    B(v, 'fore' + L, wa + 1, 24, -4, wb - 1, 24, 4, SILV);
     B(v, 'fore' + L, wa + 1, 27, -4, wb - 1, 27, 4, R_D);
   }
   fist(v, 'handL', 9, 12, 10, 11, 18, 21, 19, FSK, FSK_D, 12);
@@ -478,7 +471,7 @@ function boss(): V {
   B(v, 'offhand', 10, 19, -3, 11, 20, 2, BLK_L).box(10, 19, -4, 11, 20, -4, SILV);
   B(v, 'offhand', 10, 18, 3, 11, 21, 3, SILV).box(10, 19, 4, 10, 19, 11, STEEL).box(10, 20, 4, 10, 20, 11, STEEL_D);
   v.part('offhand').box(10, 16, 11, 10, 19, 12, ICE_L).box(10, 17, 10, 10, 18, 10, STEEL);
-  // Sculpted gaunt aristocratic skull (faithful to fengzhen.png: pale sunken cheeks, widow's peak, sharp slanted eyes, sly thin moustache & pointed goatee)
+  // Sculpted gaunt aristocratic skull (faithful to fengzhen.png: pale warm-ivory cheeks, widow's peak, sharp slanted eyes, sly thin moustache & pointed goatee)
   cbox2(v, 'head', -6, 44, -5, 5, 54, 5, FSK, 2);
   cbox2(v, 'head', -4, 42, -4, 3, 43, 5, FSK, 1);
   hair(v, { y: 47, back: -3, side: 4, front: 1, skin: FSK });
@@ -489,18 +482,12 @@ function boss(): V {
   // Sly thin dark moustache + neat sharp pointed dark goatee (山羊胡)
   B(v, 'jaw', -3, 44, 6, -1, 44, 6, FBD).box(0, 44, 6, 2, 44, 6, FBD);
   B(v, 'jaw', -1, 39, 6, 0, 42, 6, FBD).box(-1, 38, 6, 0, 38, 6, FBD);
-  // Towering Sovereign Physician Crown (进贤玄霜冠) mounted on `hat` bone (moves rigidly with head, preserves head Box3)
-  cbox2(v, 'hat', -7, 52, -6, 6, 54, 6, BLK, 2);
-  B(v, 'hat', -5, 53, 6, 4, 53, 6, SILV).box(-1, 53, 6, 0, 55, 6, ICE);
-  cbox2(v, 'hat', -5, 55, -5, 4, 57, 4, BLK, 2);
-  B(v, 'hat', -4, 58, -3, 3, 63, 3, BLK).box(-4, 63, -3, 3, 63, 3, SILV);
-  // 3 sovereign silver ridges on crown front
-  for (const rx of [-3, 0, 2]) B(v, 'hat', rx, 58, 3, rx, 62, 3, SILV);
-  // Twin swept silver-ice wing crests flanking the crown
-  B(v, 'hat', -8, 57, -2, -5, 62, 0, BLK).box(-8, 62, -2, -5, 63, 0, SILV).box(-8, 59, -1, -8, 62, -1, ICE);
-  B(v, 'hat', 4, 57, -2, 7, 62, 0, BLK).box(4, 62, -2, 7, 63, 0, SILV).box(7, 59, -1, 7, 62, -1, ICE);
-  // Long gleaming silver hairpin piercing the crown
-  B(v, 'hat', -10, 57, -2, 9, 57, -2, SILV).box(-10, 57, -2, -10, 57, -2, ICE).box(9, 57, -2, 9, 57, -2, ICE);
+  // 束发丸髻（严格对齐 fengzhen.png：无高耸银翅进贤冠，仅乌黑束发冠与深灰发带扎紧圆润高髻！）
+  cbox2(v, 'hat', -6, 53, -5, 5, 55, 5, FBD, 2);
+  cbox2(v, 'hat', -4, 56, -4, 3, 57, 3, 0x302e34, 1);
+  cbox2(v, 'hat', -3, 58, -4, 2, 61, 2, FBD, 1);
+  B(v, 'hat', -2, 62, -3, 1, 62, 1, 0x2c2c34);
+  B(v, 'hat', -2, 56, -5, 1, 57, -5, 0x3a3840);
   // Larger glowing cold-poison crystal gourd hanging at the left hip behind the hand (ONLY emissive glow element!)
   v.bone('gourd', 'hips', 9.5, 24, -5.5);
   octY(v, 'gourd', 8, 14, -8, 11, 18, -4, ICE, 1); B(v, 'gourd', 9, 19, -7, 10, 19, -5, SILV_D); octY(v, 'gourd', 8, 20, -8, 11, 22, -4, ICE, 1);

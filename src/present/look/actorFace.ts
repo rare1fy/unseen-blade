@@ -343,16 +343,20 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
   },
   hj_boss: {
     x0: -6, x1: 6, y0: 49, y1: 60, zFace: 8,
-    skin: 0xdfa678, skinShade: 0xb97e54,
+    skin: 0xe07e58, skinShade: 0xb45436,
     clearNose: [-1, 0, 51, 53],
     clearSkinY: [49, 59],
     beard2x: 'full_dark',
-    beardCol: '#1e1512',
-    beardColLight: '#3a2b24',
+    beardCol: '#b83c22',
+    beardColLight: '#d85636',
     browY: 6, eyeY: 10, noseY: 14, mouthY: 18,
     eyeStyle: 'grim', browStyle: 'fierce', mouthStyle: 'fierce',
-    browCol: '#1c1410', irisCol: '#16100e', lipCol: '#743e34',
-    topShadowCol: 'rgba(116, 84, 34, 0.34)',
+    browCol: '#321810', irisCol: '#16100e', lipCol: '#743e34',
+    topShadowCol: 'rgba(136, 86, 28, 0.34)',
+    extraDetail: (px) => {
+      // 对齐 chulei.png 左颊黑色旋纹刺青
+      px(17, 13, '#1e1210', 3, 1); px(19, 14, '#1e1210', 1, 3); px(17, 16, '#1e1210', 2, 1); px(17, 15, '#1e1210', 1, 1);
+    },
   },
   ly_boss: {
     x0: -6, x1: 6, y0: 47, y1: 57, zFace: 8,
@@ -367,11 +371,15 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     eyeStyle: 'grim', browStyle: 'fierce', mouthStyle: 'fierce',
     browCol: '#181212', irisCol: '#161010', lipCol: '#703a32',
     topShadowCol: 'rgba(56, 48, 52, 0.36)',
-    extraDetail: (px) => { px(6, 3, 'rgba(154, 64, 50, 0.85)', 1, 5); },
+    extraDetail: (px) => {
+      // 对齐 yanhu.png：左眉斜疤 + 左颊十字交叉刀疤
+      px(15, 2, 'rgba(168, 36, 36, 0.92)', 1, 4); px(14, 4, 'rgba(168, 36, 36, 0.92)', 1, 2);
+      px(15, 11, 'rgba(168, 36, 36, 0.90)', 4, 1); px(16, 10, 'rgba(168, 36, 36, 0.90)', 1, 4);
+    },
   },
   xp_boss: {
     x0: -4, x1: 4, y0: 42, y1: 52, zFace: 6,
-    skin: 0xdbe3dc, skinShade: 0xb6c4ba,
+    skin: 0xedc8a8, skinShade: 0xc49878,
     clearNose: [-1, 0, 45, 47],
     clearSkinY: [43, 51],
     beard2x: 'thin_sinister',
@@ -379,41 +387,41 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     beardColLight: '#363240',
     browY: 4, eyeY: 7, noseY: 11, mouthY: 16,
     eyeStyle: 'sinister', browStyle: 'sinister', mouthStyle: 'smirk',
-    browCol: '#18161e', irisCol: '#161c22', lipCol: '#6e444c',
-    topShadowCol: 'rgba(56, 66, 76, 0.28)',
+    browCol: '#18161e', irisCol: '#161c22', lipCol: '#86504a',
+    topShadowCol: 'rgba(62, 54, 46, 0.24)',
     extraDetail: (px) => {
-      px(2, 10, 'rgba(90, 100, 108, 0.48)', 4, 1);
-      px(10, 10, 'rgba(90, 100, 108, 0.48)', 4, 1);
-      px(1, 12, 'rgba(104, 114, 112, 0.38)', 2, 2);
-      px(13, 12, 'rgba(104, 114, 112, 0.38)', 2, 2);
+      px(2, 10, 'rgba(146, 106, 86, 0.38)', 4, 1);
+      px(10, 10, 'rgba(146, 106, 86, 0.38)', 4, 1);
+      px(1, 12, 'rgba(154, 114, 92, 0.32)', 2, 2);
+      px(13, 12, 'rgba(154, 114, 92, 0.32)', 2, 2);
     },
   },
   wl_boss: {
     x0: -6, x1: 6, y0: 41, y1: 49, zFace: 8,
-    skin: 0xd9a684, skinShade: 0xb48060,
+    skin: 0xdc9e72, skinShade: 0xb47a52,
     clearNose: [-1, 0, 43, 44],
     clearSkinY: [41, 48],
-    beard2x: 'long_grey',
-    beardCol: '#7e7a74',
-    beardColLight: '#a6a098',
+    beard2x: 'thin_sinister',
+    beardCol: '#201a1e',
+    beardColLight: '#3c3238',
     browY: 3, eyeY: 6, noseY: 10, mouthY: 13,
     eyeStyle: 'cold', browStyle: 'stern', mouthStyle: 'stern',
-    browCol: '#7c7872', irisCol: '#1c1818', lipCol: '#7c4840',
-    topShadowCol: 'rgba(64, 54, 48, 0.30)',
+    browCol: '#201a1e', irisCol: '#1c1818', lipCol: '#7c4840',
+    topShadowCol: 'rgba(54, 42, 48, 0.30)',
     extraDetail: (px) => {
-      px(11, 4, 'rgba(130, 88, 66, 0.50)', 2, 2);
-      px(4, 9, 'rgba(130, 88, 66, 0.38)', 3, 1);
-      px(17, 9, 'rgba(130, 88, 66, 0.38)', 3, 1);
+      px(11, 4, 'rgba(130, 88, 66, 0.45)', 2, 2);
+      px(4, 9, 'rgba(130, 88, 66, 0.34)', 3, 1);
+      px(17, 9, 'rgba(130, 88, 66, 0.34)', 3, 1);
     },
   },
   cx_boss: {
     x0: -5, x1: 5, y0: 42, y1: 51, zFace: 7,
-    skin: 0xe8cdb6, skinShade: 0xc5a58c,
+    skin: 0xe6be96, skinShade: 0xbd906c,
     clearNose: [-1, 0, 44, 45],
     clearSkinY: [42, 50],
     beard2x: 'five_strand',
     beardCol: '#1d1a20',
-    beardColLight: '#36323c',
+    beardColLight: '#b8bcc6',
     browY: 4, eyeY: 7, noseY: 11, mouthY: 15,
     eyeStyle: 'cold', browStyle: 'sword', mouthStyle: 'stoic',
     browCol: '#1e1a22', irisCol: '#17151e', lipCol: '#804842',

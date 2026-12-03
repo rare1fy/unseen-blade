@@ -466,47 +466,67 @@ function hound(elite: boolean): V {
   return v;
 }
 
-// ------------------------------------------------------------------ 黄巾渠帅: lamellar (札甲) over yellow robes, a bronze chest mirror, long scarf tails, a 戟
+// ------------------------------------------------------------------ 黄巾渠帅 · 石雷（严格对齐 chulei.png：明黄道袍、深褐交领、左胸红底黄雷符、赤红浓须、面部旋纹、三层盘结高黄巾与背后环首红链）
 function boss(): V {
-  const v = fine(), IRON = 0x474c58, IRON_L = 0x6c7280, IRON_D = 0x30343e, YR = 0xd0a02c, YR_D = 0x9a7418, BELT = 0x6a2a1e, BOOT = 0x2a2020, BOOT_L = 0x3e3030;
-  const BRONZE = 0xb8893a, BRONZE_L = 0xe8c070, BD = 0x1e1410, TROU = 0x2a2a30;
+  const v = fine(), IRON = 0x474c58, IRON_L = 0x6c7280, IRON_D = 0x30343e;
+  const YR = 0xe8b62c, YR_L = 0xf8d458, YR_D = 0xb48418, COLLAR = 0x4a2a1c, COLLAR_D = 0x2e1810;
+  const BELT = 0x4a2a1c, BOOT = 0x2a2020, BOOT_L = 0x3e3030, TROU = 0x2a2628;
+  const SK_B = 0xe07e58, SK_BD = 0xb45436, BD = 0xb83c22, BD_D = 0x7c2414, TAL_R = 0xc82c22, TAL_Y = 0xf8d448;
   skel(v, { hip: 20, spine: 26, chest: 36, neck: 46, head: 48, jaw: [52, 4], hat: 64, cape: [44, -8], sh: [21, 46, 1], fore: 34, hand: 24,
     weapon: [-21, 21, 1], offhand: [21, 21, 1], leg: 7, knee: 10 });
-  // high boots (a lighter cuff), dark trousers; the yellow robe's skirt to the knee with lamellar tassets over its upper part
+  // high boots, dark trousers; sweeping bright-yellow Yellow-Turban warlord robe skirt with dark-brown border
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 2, 11), [sa, sb] = MX(s, 3, 10), [ka, kb] = MX(s, 0, 13);
     B(v, 'foot' + L, a, 0, -4, b, 0, 7, 0x161212).box(a, 1, -4, b, 1, 6, BOOT).box(sa, 2, -4, sb, 3, 6, BOOT);
     B(v, 'shin' + L, sa, 4, -4, sb, 9, 4, BOOT).box(sa, 8, -4, sb, 9, 4, BOOT_L);
     B(v, 'leg' + L, a, 10, -4, b, 19, 5, TROU);
-    B(v, 'leg' + L, ka, 10, -6, kb, 19, 7, YR).box(ka, 10, -6, kb, 10, 7, YR_D).box(ka, 14, -6, kb, 19, 7, IRON).box(ka, 14, -6, kb, 14, 7, IRON_L).box(ka, 17, -6, kb, 17, 7, IRON_L);
+    B(v, 'leg' + L, ka, 10, -6, kb, 19, 7, YR).box(ka, 10, -6, kb, 10, 7, COLLAR).box(ka, 11, -6, kb, 11, 7, YR_D);
   }
-  // hips in the robe, the dark belt with antique-gold buckle; V-taper lamellar coat with sloped shoulder profile
+  // hips in bright yellow robe + dark brown waist sash with gold clasp; broad yellow warlord robe over spine & chest (no grey iron breastplate!)
   cbox2(v, 'hips', -14, 20, -8, 13, 23, 7, YR, 2); cbox2(v, 'hips', -15, 24, -9, 14, 25, 8, BELT, 2); B(v, 'hips', -2, 23, 9, 1, 26, 9, GOLD);
-  cbox2(v, 'spine', -13, 26, -8, 12, 35, 7, IRON, 2); cbox2(v, 'chest', -16, 36, -8, 15, 44, 7, IRON, 2); cbox2(v, 'chest', -13, 45, -7, 12, 45, 6, IRON_L, 2);
-  for (const p of ['spine', 'chest']) v.paint(q => ((q.y - 26) % 4 === 0 && q.c === IRON ? IRON_L : null), p);
-  // the yellow robe at the neck (round it on the shoulders, deeper at the throat), the bronze mirror on the chest
-  B(v, 'chest', -6, 45, -5, 5, 45, 4, YR).box(-6, 44, 5, 5, 45, 7, YR).box(-6, 44, 5, 5, 44, 7, YR_D);
-  plate(v, 'chest', -4, 31, 3, 38, 8, BRONZE); B(v, 'chest', -2, 33, 8, 1, 36, 8, BRONZE_L).box(-1, 34, 8, 0, 35, 8, 0xf8e298);
-  B(v, 'neck', -4, 46, -2, 3, 47, 1, SKIN); B(v, 'neck', -4, 46, -2, 3, 46, 1, SKIN_D);
-  // arms: sloped layered lamellar pauldrons (chamfered top outer edge!) + yellow robe sleeve + iron bracers
+  cbox2(v, 'spine', -13, 26, -8, 12, 35, 7, YR, 2); cbox2(v, 'chest', -16, 36, -8, 15, 44, 7, YR, 2); cbox2(v, 'chest', -13, 45, -7, 12, 45, 6, YR_L, 2);
+  // 宽阔深褐交领斜襟（高度对齐 chulei.png：黄外襟包深褐里领，自颈侧斜落至胸腹）
+  for (let i = 0; i < 11; i++) {
+    const yy = 45 - i;
+    B(v, yy >= 36 ? 'chest' : 'spine', -7 + i, yy, 7, -4 + i, yy, 8, COLLAR);
+    B(v, yy >= 36 ? 'chest' : 'spine', -8 + i, yy, 7, -8 + i, yy, 8, YR_L);
+  }
+  B(v, 'chest', -6, 44, 6, 5, 45, 7, COLLAR).box(-5, 44, 7, 4, 45, 7, COLLAR_D);
+  B(v, 'chest', -4, 42, 7, 3, 44, 7, SK_B).box(-4, 42, 7, 3, 42, 7, SK_BD);
+  // 左胸醒目红底黄雷符（chulei.png 标志特征！）
+  B(v, 'chest', 5, 33, 8, 11, 41, 8, TAL_R);
+  B(v, 'chest', 5, 33, 8, 11, 33, 8, COLLAR_D).box(5, 41, 8, 11, 41, 8, COLLAR_D).box(5, 33, 8, 5, 41, 8, COLLAR_D).box(11, 33, 8, 11, 41, 8, COLLAR_D);
+  B(v, 'chest', 8, 39, 8, 9, 40, 8, TAL_Y).box(7, 37, 8, 8, 38, 8, TAL_Y).box(8, 35, 8, 9, 36, 8, TAL_Y).box(7, 34, 8, 8, 34, 8, TAL_Y);
+  // 背后斜背铜环杖柄与赤红铁环垂链（对齐 chulei.png 左肩后方）
+  B(v, 'chest', 5, 34, -9, 7, 47, -8, 0x5c3a1e).box(7, 47, -9, 10, 52, -8, 0x7c5426).box(8, 49, -9, 9, 50, -8, null);
+  B(v, 'chest', 9, 37, -9, 10, 46, -9, TAL_R).box(9, 44, -9, 9, 44, -9, TAL_Y).box(9, 41, -9, 9, 41, -9, TAL_Y).box(9, 38, -9, 9, 38, -9, TAL_Y);
+  B(v, 'neck', -4, 46, -2, 3, 47, 1, SK_B); B(v, 'neck', -4, 46, -2, 3, 46, 1, SK_BD);
+  // arms: broad bright-yellow robe shoulders & sleeves (matching chulei.png) + dark leather/iron bracers
   for (const [L, s] of SIDES) {
     const [a, b] = MX(s, 16, 25), [pa, pb] = MX(s, 16, 26), [fa, fb] = MX(s, 17, 24), ox = s > 0 ? 26 : -27;
-    B(v, 'arm' + L, a, 34, -4, b, 45, 5, IRON).box(pa, 38, -5, pb, 44, 6, IRON).box(pa, 38, -5, pb, 38, 6, IRON_D).box(pa, 42, -5, pb, 42, 6, IRON_L);
-    B(v, 'arm' + L, a, 45, -4, b, 45, 5, IRON_L).box(ox, 43, -5, ox, 45, 6, null).box(s > 0 ? 25 : -26, 45, -5, s > 0 ? 25 : -26, 45, 6, null);
-    B(v, 'fore' + L, fa, 28, -4, fb, 33, 4, YR).box(a, 24, -4, b, 27, 5, IRON).box(a, 27, -4, b, 27, 5, IRON_L);
+    B(v, 'arm' + L, a, 34, -4, b, 45, 5, YR).box(pa, 38, -5, pb, 44, 6, YR).box(pa, 38, -5, pb, 38, 6, YR_D).box(pa, 43, -5, pb, 44, 6, YR_L);
+    B(v, 'arm' + L, a, 45, -4, b, 45, 5, YR_L).box(ox, 43, -5, ox, 45, 6, null).box(s > 0 ? 25 : -26, 45, -5, s > 0 ? 25 : -26, 45, 6, null);
+    B(v, 'fore' + L, fa, 28, -4, fb, 33, 4, YR).box(a, 24, -4, b, 27, 5, COLLAR).box(a, 27, -4, b, 27, 5, IRON_L);
   }
-  B(v, 'handL', 18, 18, -2, 24, 23, 4, SKIN_D).box(24, 18, -2, 24, 22, 4, 0x7a5038);
-  B(v, 'handR', -25, 18, -2, -19, 23, 4, SKIN_D).box(-25, 18, -2, -25, 22, 4, 0x7a5038).box(-22, 20, -2, -21, 21, 4, null);
-  // sculpted rounded-bevel warlord head + bold tapered 3-tier beard
-  cbox2(v, 'head', -8, 50, -8, 7, 63, 7, SKIN, 2);
-  cbox2(v, 'head', -7, 48, -7, 6, 49, 7, SKIN, 2);
-  hair(v, { y: 52, back: -5, side: 6, front: 3 });
+  B(v, 'handL', 18, 18, -2, 24, 23, 4, SK_B).box(24, 18, -2, 24, 22, 4, SK_BD);
+  B(v, 'handR', -25, 18, -2, -19, 23, 4, SK_B).box(-25, 18, -2, -25, 22, 4, SK_BD).box(-22, 20, -2, -21, 21, 4, null);
+  // sculpted fierce reddish-tan warlord head + cheek spiral tattoo + bold reddish-copper full beard
+  cbox2(v, 'head', -8, 50, -8, 7, 63, 7, SK_B, 2);
+  cbox2(v, 'head', -7, 48, -7, 6, 49, 7, SK_B, 2);
+  hair(v, { y: 52, back: -5, side: 6, front: 3, skin: SK_B });
   v.paint(q => (q.y <= 53 && q.y >= 48 && (q.x <= -6 || q.x >= 5) && q.z >= 0 ? BD : null), 'head');
-  face(v, { F: 7, eyes: [2, 4], eyeY: 53, brows: [2, 6], browY: 55, nose: [-1, 0], noseY: [51, 53] });
-  B(v, 'jaw', -6, 46, 6, 5, 49, 8, BD).box(-5, 42, 8, 4, 45, 9, BD).box(-3, 39, 8, 2, 41, 9, BD).box(-2, 38, 8, 1, 38, 8, 0x120c0a);
-  B(v, 'jaw', -5, 50, 8, 4, 50, 8, BD).box(-2, 49, 8, 1, 49, 8, MOUTH);
+  face(v, { F: 7, eyes: [2, 4], eyeY: 53, brows: [2, 6], browY: 55, nose: [-1, 0], noseY: [51, 53], noseC: SK_BD });
+  // 脸颊黑色旋纹刺青（chulei.png 特征）
+  B(v, 'head', 4, 51, 7, 5, 52, 7, EYE).box(5, 50, 7, 5, 50, 7, EYE);
+  B(v, 'jaw', -6, 46, 6, 5, 49, 8, BD).box(-5, 42, 8, 4, 45, 9, BD).box(-3, 39, 8, 2, 41, 9, BD_D).box(-2, 38, 8, 1, 38, 8, BD_D);
+  B(v, 'jaw', -5, 50, 8, 4, 50, 8, BD).box(-2, 49, 8, 1, 49, 8, 0xf2ece0);
+  // 高耸三层盘结黄巾冠（对齐 chulei.png 标志性塔状缠头黄巾＋后飘双黄带）
   turban(v, { x0: -8, x1: 7, z0: -8, z1: 7, yb: 60, yt: 63, tails: [[8, 8, 8], [8, 8, 6]], glow: false });
-  B(v, 'head', -2, 60, 8, 1, 63, 8, GOLD).box(-1, 61, 8, 0, 62, 8, 0xf4d070);
+  cbox2(v, 'hat', -7, 64, -7, 6, 66, 6, YR, 2);
+  cbox2(v, 'hat', -7, 64, -7, 6, 64, 6, YR_D, 2);
+  cbox2(v, 'hat', -5, 67, -5, 4, 69, 4, YR, 2);
+  cbox2(v, 'hat', -5, 67, -5, 4, 67, 4, YR_D, 2);
+  cbox2(v, 'hat', -3, 70, -3, 2, 71, 2, YR_L, 1);
   // the 戟: a long dark haft with an iron butt, a red tassel, an iron socket, a straight spearhead one cell thin with bright edges, and
   // the 戈 blade out to the side, one cell thin, with an upturned tip
   const ST = 0xc8d0dc, ED = 0xeef2f8;
