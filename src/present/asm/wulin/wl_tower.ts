@@ -161,7 +161,7 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
     if (voxY(k) !== -1) continue;
     const X = voxX(k), Z = voxZ(k);
     w.set(X, -1, Z, null);
-    w.set(X, -14, Z, WL.bed, 1);
+    w.set(X, -14, Z, WL.bed);
   }
   // ONE continuous dark Yangtze river across the entire 140×140 stage at -0.575m (seamless with shapeBuild's -0.56m pits!)
   river(c, -70, -70, 70, 70, -0.575);

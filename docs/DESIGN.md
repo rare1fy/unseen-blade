@@ -2808,3 +2808,15 @@
      - **乌林**：`wl_flagship` 西北指挥舱 `17→32`（`2.24m`），`wl_chains` 东北火船舱 `30→42`，默认尾楼一层 `32/38 → 38/44`；
      - **崔府**：窄白墙/回廊 `28→36`（平墙改瓦雪压顶去小帽）、红梅园白墙 `28/26 → 36/34`、花架与茶亭立柱 `26/28 → 32/34`；
      - **汉末**：`hanHall` 门洞 `25→28`、`frontPorch` 净高 `24→28`、`thinWallStructure` 粮棚 `24→34`、破庙 `templeInfill` 钟楼/鼓楼/北翼/东西回廊（檐高 `35→43` = `3.0m`）及通用侧殿全线拔高。
+
+---
+
+## 路线 A 图集化平滑法线角色减面 + 乌林河床/发光面贪心合并 + 零法线炸白屏根治（`act-233`，12-03）
+
+- **背景与诊断**：全量统计运行期 161 角色与 71 场景三角面后定位两大主要面数源——① 113 个 3.5cm 平滑法线角色因旧版仅合并四顶点法线与 AO 完全一致的平面格（曲面/倒角/变色格全部逐格拆分），总面数高达 146 万（单角色均值 12,927 面，最重 `ly_rider_e` 29,554 面）；② 第四关乌林 `wl_dock.ts` / `wl_tower.ts` 将不可见河床 `WL.bed` 误标 `g = 1` 且 `VoxWorld` 此前跳过 `v.g > 0` 贪心合并，导致每间乌林房白白发出 51~75 万不可见河床三角面。
+- **方案（路线 A · 零动画影响）**：
+  1. **跨色/跨法线 2D 贪心合面 + 双 POT RGBA8 图集（`actorFace.ts` / `actor.ts` / `modelTemplate.ts` / `perfOpts.ts` `OPT.atlasActors = true`）**：每根骨骼的每个 `(方向, 切片)` 平面忽略颜色/肤色/法线/AO 差异直接做标准 2D 最大矩形合并（严格保留跨骨骼活动关节封口面，确保未来任意动作调教绝不露洞）；颜色+肤色打包至 `NearestFilter` `colorAtlas`（片元精确按整数格采样并做精确 sRGB→线性解码，零渗色），`(W+1)×(H+1)` 顶点角平滑法线（`127` 中心编码零轴向误差）+ AO 打包至 `LinearFilter` `normAoAtlas`（硬件双线性插值），顶点着色器传入经 `#include <skinnormal_vertex>` 变换后的世界骨骼正交基 `vBoneX/Y/Z`（全兼容 `RigidBatch` 蒙皮与独立网格，WebGL1/微信小游戏仅占 6 个 `vec4` varying）；覆写 `createActorCelAtlasMaterial().clone()` 共享图集且 `customProgramCacheKey = 'actorCelAtlas'` 共享编译，杜绝每只怪克隆纹理泄漏；`pruneModelTemplates` 卸载模板时同步释放双图集与模板材质。
+  2. **P0 场景减面（`wl_dock.ts` / `wl_tower.ts` / `voxkit.ts` / `modelTemplate.ts`）**：去掉乌林河床 `WL.bed` 误传 `, 1`；在 `VoxWorld.buildSteps` 中新增与 `slices` 分离的 `glowSlices` 发光面贪心合并通道；将静态 `totem_*` 排除平滑人型管线。
+  3. **零长度平滑法线 `NaN` 泛光白屏根治（`actorFace.ts`）**：修复 1 格薄片正反面平均抵消导致的 0 向量平滑法线（原 `fine_white`/`fine_hat` 各 226 顶点触发旧版 Shader `normalize(0) → NaN → UnrealBloomPass` 整块白屏），CPU 端自动回退为真实面法线，并在新旧/脸部三套 Shader 补齐 `normalize` 与 `pow(..., 2.6)` 正底数保护。
+  4. **预览台一键对比（`lab.ts` / `animPreview.ts`）**：新增一键切换路线 A / 旧版逐格与实时面数统计按钮。
+- **实测结果**：113 平滑角色总面数 **1,460,748 → 150,526（-89.7%，均值 1,332 面）**，GPU 显存 **394.71 → 57.64 MB（-85.4%）**，构建提速 14.6%，全库 161 角色表面积误差 `6.445e-12`、骨骼错配 0；乌林 7 张地图总面数下降 **85.2%–88.0%**，`cx_lotus` 发光面 **11,326 → 90**。

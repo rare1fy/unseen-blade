@@ -600,8 +600,9 @@ export class VoxWorld {
     const chk = (x: number, z: number) => (CH ? Math.floor(x / CH) * 4096 + Math.floor(z / CH) : 0);
     const out = { solid: [[], [], [], [], [], [], [], []] as number[][], glow: [[], [], [], [], [], [], [], []] as number[][] };
     const col = new THREE.Color();
-    // slices for merging: (dir, plane) → (u,v) → colour key
+    // slices for merging: (dir, plane) → (u,v) → colour+AO key (separate maps keep solid and glow meshes disjoint)
     const slices = new Map<number, Map<number, number>>();
+    const glowSlices = new Map<number, Map<number, number>>();
     const uvKey = (u: number, v: number) => (u + VOX_BASE) * VOX_STRIDE + (v + VOX_BASE);
     const quad = (tgt: number[][], corners: number[][], n: number[], c: THREE.Color, ao: number[], size: [number, number], open: number[], pos: boolean, cell: [number, number] = [0, 0]) => {
       const [P, N, C, U, I, E, S, K] = tgt, base = P.length / 3;
@@ -645,7 +646,11 @@ export class VoxWorld {
         const a = dx ? x : dy ? y : z, u = dx ? y : dy ? z : x, w = dx ? z : dy ? x : y;
         const canW = aos[0] === aos[3] && aos[1] === aos[2];
         const canU = aos[0] === aos[1] && aos[3] === aos[2];
-        if (v.g === 0 && (canW || canU)) {
+        if (v.g > 0) {
+          const sk = d * VOX_STRIDE + a + VOX_BASE; let sl = glowSlices.get(sk); if (!sl) glowSlices.set(sk, (sl = new Map()));
+          sl.set(uvKey(u, w), v.c * 256 + 255); continue;
+        }
+        if (canW || canU) {
           const sk = d * VOX_STRIDE + a + VOX_BASE; let sl = slices.get(sk); if (!sl) slices.set(sk, (sl = new Map()));
           const aoMask = aos[0] | (aos[1] << 2) | (aos[2] << 4) | (aos[3] << 6);
           sl.set(uvKey(u, w), v.c * 256 + aoMask); continue;
@@ -653,11 +658,12 @@ export class VoxWorld {
         const cx = x + 0.5 + dx * 0.5, cy = y + 0.5 + dy * 0.5, cz = z + 0.5 + dz * 0.5;
         const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s1, s2]) => [cx + (t1[0] * s1 + t2[0] * s2) * 0.5, cy + (t1[1] * s1 + t2[1] * s2) * 0.5, cz + (t1[2] * s1 + t2[2] * s2) * 0.5]);
         const open = [occ(x - t1[0], y - t1[1], z - t1[2]) ? 0 : 1, occ(x + t1[0], y + t1[1], z + t1[2]) ? 0 : 1, occ(x - t2[0], y - t2[1], z - t2[2]) ? 0 : 1, occ(x + t2[0], y + t2[1], z + t2[2]) ? 0 : 1];
-        col.set(v.c); quad(v.g > 0 ? out.glow : out.solid, corners, [dx, dy, dz], col, aos.slice(), [1, 1], open, dx + dy + dz > 0, [x, z]);
+        col.set(v.c); quad(out.solid, corners, [dx, dy, dz], col, aos.slice(), [1, 1], open, dx + dy + dz > 0, [x, z]);
       }
     }
-    // greedy rectangles / constant-AO strips per slice (exact bilinear AO preservation)
-    for (const [sk, sl] of slices) {
+    // greedy rectangles / constant-AO strips per slice (exact bilinear AO preservation, solid and glow merged independently)
+    for (const [sliceMap, target] of [[slices, out.solid], [glowSlices, out.glow]] as const)
+    for (const [sk, sl] of sliceMap) {
       const d = Math.floor(sk / VOX_STRIDE), a = (sk % VOX_STRIDE) - VOX_BASE, [dx, dy, dz] = DIRS[d], pos = dx + dy + dz > 0, plane = pos ? a + 1 : a;
       const keys = [...sl.keys()].sort((p, q) => p - q), done = new Set<number>();
       const cellAt = (u: number, w: number) => (dx ? [a, u, w] : dy ? [w, a, u] : [u, w, a]) as [number, number, number];
@@ -681,7 +687,7 @@ export class VoxWorld {
         const rowW = (ww: number) => { const r: Array<[number, number, number]> = []; for (let uu = u0; uu <= u1; uu++) r.push(cellAt(uu, ww)); return r; };
         const open = [edgeOpen(colU(u0), t1, -1), edgeOpen(colU(u1), t1, 1), edgeOpen(rowW(w0), t2, -1), edgeOpen(rowW(w1), t2, 1)];
         const corners = [[u0, w0], [u1 + 1, w0], [u1 + 1, w1 + 1], [u0, w1 + 1]].map(([uu, ww]) => (dx ? [plane, uu, ww] : dy ? [ww, plane, uu] : [uu, ww, plane]));
-        col.set(colHex); quad(out.solid, corners, [dx, dy, dz], col, [a0, a1, a2, a3], [u1 - u0 + 1, w1 - w0 + 1], open, pos, [c0[0], c0[2]]);
+        col.set(colHex); quad(target, corners, [dx, dy, dz], col, [a0, a1, a2, a3], [u1 - u0 + 1, w1 - w0 + 1], open, pos, [c0[0], c0[2]]);
       }
     }
     const meshes: THREE.Mesh[] = [];

@@ -195,7 +195,7 @@ function carveWater(c: Ctx) {
   c.earthHole?.(-70, -70, 70, 70);
   const w = c.w, marks: Array<[number, number]> = [];
   for (const [k, v] of w.cells) { if (v.c !== WATER_MARK) continue; if (voxY(k) !== -1) continue; marks.push([voxX(k), voxZ(k)]); }
-  for (const [X, Z] of marks) { w.set(X, -1, Z, null); w.set(X, -13, Z, WL.bed, 1); }
+  for (const [X, Z] of marks) { w.set(X, -1, Z, null); w.set(X, -13, Z, WL.bed); }
   river(c, -70, -70, 70, 70, -0.575);
 }
 // ------------------------------------------------------------------ the far ring: the chained fleet on the river, the far shore's camp fires

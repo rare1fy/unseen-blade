@@ -9,6 +9,8 @@ export const OPT = {
   roomPacks: true, packedLighting: true, roomAhead: true, slicedRoom: true,
   foeContacts: true, bannerFaces: true, propBatch: true, mobileTargets: true, effectBudget: true, bakedShadows: true, cameraTiles: true,
   poseLod: true, cheapVoxels: true, singleMusic: true, greedyActors: true,
+  /** pack smooth-cel humanoid colors + smooth normals/AO into per-template RGBA atlases so coplanar voxel faces greedy-merge across color/normal changes */
+  atlasActors: true,
   /** big places cast their shadow from 12 m position-only tiles (engine/shadowTiles.ts) */
   shadowTiles: true,
   /** a character's body parts drawn as one skinned mesh per material (engine/rigidBatch.ts) */

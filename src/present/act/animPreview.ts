@@ -4,6 +4,7 @@
 // （仅工具页 DOM，不进入微信小游戏主流程，已在 tests/i18n.test.ts 中豁免。）
 import * as THREE from 'three';
 import { onUpdate, scene, V3 } from '../engine/world';
+import { OPT } from '../engine/perfOpts';
 import type { ModelDef } from '../bestiary/models';
 import type { BattleActor } from '../bestiary/battle';
 import { Action } from '../actors/rig';
@@ -369,6 +370,19 @@ export function openAnimPreview(h: AnimHost, rawGroups: Array<{ name: string; it
 
   // Playback / timeline row
   const playRow = document.createElement('div'); playRow.className = 'barRow'; bar.appendChild(playRow);
+  const actorTris = () => {
+    let n = 0;
+    for (const s of acts) for (const m of s.a.meshes) {
+      const g = m.geometry;
+      n += g.index ? g.index.count / 3 : (g.attributes.position?.count ?? 0) / 3;
+    }
+    return Math.round(n);
+  };
+  const atlasBtn = mkBarBtn(playRow, '⚡ 路线A图集', () => {
+    OPT.atlasActors = !OPT.atlasActors;
+    build();
+    showToast(`已切换为 ${OPT.atlasActors ? '路线A图集' : '旧版逐格'}（当前展示角色共 ${actorTris().toLocaleString()} 三角面）`);
+  });
   const loopBtn = mkBarBtn(playRow, '🔁 循环本招', () => { loopMove = !loopMove; refresh(); });
   const replayBtn = mkBarBtn(playRow, '▶ 重播当前招', () => { if (lastTrigger) lastTrigger(); else showToast('先点一个招式按钮即可重播'); });
   void replayBtn;
@@ -728,6 +742,8 @@ export function openAnimPreview(h: AnimHost, rawGroups: Array<{ name: string; it
       panes[k].classList.toggle('on', activeTab === k);
     }
     loopBtn.classList.toggle('on', loopMove);
+    atlasBtn.classList.toggle('on', OPT.atlasActors);
+    atlasBtn.textContent = `${OPT.atlasActors ? '⚡ 路线A图集' : '📦 旧版逐格'} (${actorTris().toLocaleString()}面)`;
     for (const [k, b] of barSpeedBtns) b.classList.toggle('on', slow === k);
     for (const [v, b] of verdictBtns) b.classList.toggle('on', curVerdict === v);
     gBtns.forEach((b, i) => b.classList.toggle('on', gi === i));
