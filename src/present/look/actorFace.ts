@@ -126,6 +126,8 @@ export interface CharFaceSpec {
   clearFrontZ?: [number, number, number, number];
   clearSkinY: [number, number];
   blindfolded?: boolean;
+  resScale?: number;
+  microNose?: boolean;
   sleekEyepatch?: boolean;
   maskedLower?: boolean;
   beard2x?: Beard2xStyle;
@@ -181,14 +183,16 @@ function canonicalId(modelId: string): string {
 
 const NAMED_SPECS: Record<string, CharFaceSpec> = {
   heroine: {
-    x0: -4, x1: 4, y0: 41, y1: 46, zFace: 6,
+    x0: -4, x1: 4, y0: 40, y1: 46, zFace: 6,
     skin: 0xf4d2b8, skinShade: 0xe4b496,
-    clearSkinY: [41, 45],
+    clearSkinY: [40, 45],
     blindfolded: true,
-    browY: 0, eyeY: 0, noseY: 2, mouthY: 4,
+    resScale: 4,
+    microNose: true,
+    browY: 0, eyeY: 0, noseY: 10, mouthY: 16,
     eyeStyle: 'noble', browStyle: 'delicate', mouthStyle: 'stoic',
-    browCol: '#4a4a56', irisCol: '#241a20', lipCol: '#9b5856',
-    topShadowCol: 'rgba(156, 58, 56, 0.28)',
+    browCol: '#4a4a56', irisCol: '#241a20', lipCol: '#a25658',
+    topShadowCol: 'rgba(152, 54, 52, 0.30)',
   },
   duwu: {
     x0: -4, x1: 4, y0: 41, y1: 50, zFace: 6,
@@ -716,7 +720,11 @@ export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpe
     if (c.part !== 'head' && c.part !== 'neck') return null;
     const match = isFrost ? (isWarmSkin(c.c) || isPaleOrFrostSkin(c.c)) : isWarmSkin(c.c);
     if (!match) return null;
-    if (c.part === 'neck') return c.y <= headY - 2 ? spec.skinShade : spec.skin;
+    if (c.part === 'neck') {
+      if (cid === 'heroine') return c.y <= 39 ? spec.skinShade : spec.skin;
+      return c.y <= headY - 2 ? spec.skinShade : spec.skin;
+    }
+    if (cid === 'heroine') return spec.skin;
     return c.y <= headY + 1 ? spec.skinShade : spec.skin;
   });
 
@@ -766,6 +774,120 @@ function paintFaceFrame(
   }
 
   if (spec.blindfolded) {
+    if ((spec.resScale ?? 2) >= 4) {
+      // 4× high-craft blindfolded wuxia face (32×24 crisp pixel art aligned to jiangjin.png + 3D micro-nose)
+      // Red blindfold lower-edge cast shadow seamlessly spanning full cheek width (vy=45.0 -> canvas y=4..5)
+      px(0, 4, 'rgba(148, 52, 50, 0.26)', w, 1);
+      px(0, 5, 'rgba(164, 78, 70, 0.10)', w, 1);
+      if (expr === 'battle') {
+        px(0, 4, 'rgba(128, 36, 38, 0.26)', w, 1);
+        px(0, 5, 'rgba(136, 46, 48, 0.14)', w, 1);
+      } else if (expr === 'soft') {
+        px(6, 8, 'rgba(232, 134, 128, 0.15)', 4, 2);
+        px(w - 10, 8, 'rgba(232, 134, 128, 0.15)', 4, 2);
+      }
+
+      // Whisper-clean cast shadow directly beneath the 3D micro-nose (no stacked smudge!) + airy philtrum
+      const ny = spec.noseY;
+      px(mid - 1, ny + 1, 'rgba(164, 98, 82, 0.26)', 2, 1);
+      px(mid - 2, ny, 'rgba(156, 88, 74, 0.20)', 1, 1);
+      px(mid + 1, ny, 'rgba(156, 88, 74, 0.20)', 1, 1);
+      px(mid - 1, ny + 2, 'rgba(176, 118, 104, 0.10)', 2, 1);
+
+      // Sleek, poised, thin-proportioned wuxia lips (~3.2:1 aspect, aligned with jiangjin.png)
+      const my = spec.mouthY;
+      const drawCupidBow = (alpha = 0.44) => {
+        px(mid - 2, my - 1, `rgba(174, 96, 94, ${alpha.toFixed(2)})`, 1, 1);
+        px(mid + 1, my - 1, `rgba(174, 96, 94, ${alpha.toFixed(2)})`, 1, 1);
+        px(mid - 1, my - 1, `rgba(182, 112, 108, ${(alpha * 0.52).toFixed(2)})`, 2, 1);
+        px(mid - 3, my - 1, `rgba(178, 104, 100, ${(alpha * 0.45).toFixed(2)})`, 1, 1);
+        px(mid + 2, my - 1, `rgba(178, 104, 100, ${(alpha * 0.45).toFixed(2)})`, 1, 1);
+      };
+
+      if (expr === 'idle') {
+        // Cool, aristocratic closed wuxia lips: delicate M-curve, crisp slender seam, soft lower-lip volume & faint chin crease
+        drawCupidBow(0.42);
+        px(mid - 4, my, 'rgba(148, 74, 76, 0.36)', 1, 1);
+        px(mid - 3, my, 'rgba(136, 62, 66, 0.76)', 1, 1);
+        px(mid - 2, my, 'rgba(116, 48, 54, 0.90)', 4, 1);
+        px(mid - 1, my, 'rgba(104, 40, 48, 0.94)', 2, 1);
+        px(mid + 2, my, 'rgba(136, 62, 66, 0.76)', 1, 1);
+        px(mid + 3, my, 'rgba(148, 74, 76, 0.36)', 1, 1);
+        // Subtle lower-lip fullness + soft pearl highlight
+        px(mid - 2, my + 1, 'rgba(190, 112, 108, 0.50)', 4, 1);
+        px(mid - 1, my + 1, 'rgba(228, 168, 158, 0.46)', 2, 1);
+        // Restrained chin furrow shadow
+        px(mid - 1, my + 2, 'rgba(156, 96, 82, 0.24)', 2, 1);
+      } else if (expr === 'talk') {
+        if (talkStep === 0) {
+          drawCupidBow(0.42);
+          px(mid - 3, my, 'rgba(136, 62, 66, 0.78)', 6, 1);
+          px(mid - 1, my, 'rgba(106, 42, 48, 0.92)', 2, 1);
+          px(mid - 2, my + 1, 'rgba(190, 112, 108, 0.48)', 4, 1);
+          px(mid - 1, my + 2, 'rgba(156, 96, 82, 0.22)', 2, 1);
+        } else if (talkStep === 1) {
+          drawCupidBow(0.50);
+          px(mid - 3, my, 'rgba(152, 72, 74, 0.74)', 6, 1);
+          px(mid - 2, my, 'rgba(84, 34, 40, 0.90)', 4, 1);
+          px(mid - 2, my + 1, 'rgba(184, 102, 98, 0.62)', 4, 1);
+          px(mid - 1, my + 1, 'rgba(224, 156, 146, 0.44)', 2, 1);
+          px(mid - 1, my + 2, 'rgba(156, 94, 80, 0.24)', 2, 1);
+        } else if (talkStep === 2) {
+          drawCupidBow(0.54);
+          px(mid - 3, my, 'rgba(152, 70, 74, 0.76)', 6, 1);
+          px(mid - 2, my, 'rgba(68, 26, 32, 0.94)', 4, 2);
+          px(mid - 1, my, 'rgba(234, 218, 210, 0.50)', 2, 1);
+          px(mid - 3, my + 1, 'rgba(158, 78, 80, 0.56)', 1, 1);
+          px(mid + 2, my + 1, 'rgba(158, 78, 80, 0.56)', 1, 1);
+          px(mid - 2, my + 2, 'rgba(186, 104, 100, 0.64)', 4, 1);
+          px(mid - 1, my + 2, 'rgba(224, 156, 146, 0.42)', 2, 1);
+          px(mid - 1, my + 3, 'rgba(154, 92, 78, 0.24)', 2, 1);
+        } else {
+          drawCupidBow(0.48);
+          px(mid - 2, my, 'rgba(152, 72, 74, 0.70)', 4, 1);
+          px(mid - 1, my, 'rgba(74, 30, 36, 0.92)', 2, 2);
+          px(mid - 2, my + 1, 'rgba(164, 82, 82, 0.50)', 1, 1);
+          px(mid + 1, my + 1, 'rgba(164, 82, 82, 0.50)', 1, 1);
+          px(mid - 1, my + 2, 'rgba(190, 108, 102, 0.58)', 2, 1);
+          px(mid - 1, my + 3, 'rgba(154, 92, 78, 0.22)', 2, 1);
+        }
+      } else if (expr === 'battle') {
+        // Cold, taut blade-master press
+        drawCupidBow(0.36);
+        px(mid - 3, my, 'rgba(114, 44, 50, 0.90)', 6, 1);
+        px(mid - 2, my, 'rgba(92, 34, 40, 0.94)', 4, 1);
+        px(mid - 4, my + 1, 'rgba(130, 58, 62, 0.48)', 1, 1);
+        px(mid + 3, my + 1, 'rgba(130, 58, 62, 0.48)', 1, 1);
+        px(mid - 2, my + 1, 'rgba(180, 100, 96, 0.48)', 4, 1);
+        px(mid - 1, my + 2, 'rgba(148, 86, 74, 0.30)', 2, 1);
+      } else if (expr === 'hurt') {
+        // Restrained grim wince + crisp subtle crimson trickle at lip corner (matching jiangjin_hurt.png)
+        drawCupidBow(0.36);
+        px(mid - 3, my, 'rgba(112, 42, 48, 0.92)', 6, 1);
+        px(mid - 2, my + 1, 'rgba(168, 86, 86, 0.54)', 4, 1);
+        px(mid - 1, my + 1, 'rgba(92, 36, 40, 0.64)', 2, 1);
+        px(mid - 4, my + 1, 'rgba(128, 56, 58, 0.50)', 1, 1);
+        px(mid + 3, my + 1, 'rgba(128, 56, 58, 0.50)', 1, 1);
+        px(mid - 1, my + 2, 'rgba(156, 90, 82, 0.30)', 2, 1);
+        // Fine crimson blood streak at viewer-left lip corner
+        px(mid - 3, my + 1, 'rgba(156, 26, 30, 0.90)', 1, 2);
+        px(mid - 3, my + 3, 'rgba(156, 26, 30, 0.44)', 1, 1);
+      } else {
+        // Subtle serene lift at outer corners
+        drawCupidBow(0.42);
+        px(mid - 4, my - 1, 'rgba(156, 76, 78, 0.38)', 1, 1);
+        px(mid + 3, my - 1, 'rgba(156, 76, 78, 0.38)', 1, 1);
+        px(mid - 3, my, 'rgba(134, 60, 64, 0.80)', 6, 1);
+        px(mid - 1, my, 'rgba(114, 46, 52, 0.90)', 2, 1);
+        px(mid - 2, my + 1, 'rgba(196, 118, 112, 0.52)', 4, 1);
+        px(mid - 1, my + 1, 'rgba(234, 174, 162, 0.48)', 2, 1);
+        px(mid - 1, my + 2, 'rgba(158, 96, 82, 0.20)', 2, 1);
+      }
+      // Subtle luminous highlight on the pointed V-chin tip
+      px(mid - 1, h - 3, 'rgba(255, 242, 230, 0.20)', 2, 1);
+      return;
+    }
+
     px(mid - 1, spec.noseY, 'rgba(196, 138, 114, 0.28)', 2, 1);
     if (expr === 'soft') {
       px(mid - 5, 2, 'rgba(232, 134, 128, 0.22)', 2, 1);
@@ -2017,7 +2139,7 @@ export function* buildSmoothCelRigSteps(
   if (faceSpec && headAbs && headNormCopy && headMarkCopy) {
     const spanX = faceSpec.x1 - faceSpec.x0;
     const spanY = faceSpec.y1 - faceSpec.y0;
-    const FP: number[] = [], FSN: number[] = [], FUV: number[] = [], FI: number[] = [];
+    const FP: number[] = [], FSN: number[] = [], FUV: number[] = [], FNOSE: number[] = [], FI: number[] = [];
     const corners: Array<[number, number]> = [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (let x = faceSpec.x0; x < faceSpec.x1; x++) {
       for (let y = faceSpec.y0; y < faceSpec.y1; y++) {
@@ -2033,9 +2155,60 @@ export function* buildSmoothCelRigSteps(
           FP.push((vx - headAbs.p.x) * s, (vy - headAbs.p.y) * s, (vz - headAbs.p.z) * s);
           FSN.push(hasSn ? headNormCopy[vi3] : 0, hasSn ? headNormCopy[vi3 + 1] : 0, hasSn ? headNormCopy[vi3 + 2] : 1);
           FUV.push((vx - faceSpec.x0) / spanX, (vy - faceSpec.y0) / spanY);
+          FNOSE.push(0);
         }
         FI.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
+    }
+    if (faceSpec.microNose && FI.length) {
+      // Refined sculpted 3D voxel-cel micro-nose (~0.37 voxel ≈ 1.3 cm protrusion): delicate slender bridge, jade-carved tip, crisp underside
+      const z0 = faceSpec.zFace + 0.0024 / s;
+      const yTop = 44.94;
+      const yBase = 43.36;
+      const TL: [number, number, number] = [-0.18, yTop, z0];
+      const TR: [number, number, number] = [0.18, yTop, z0];
+      const RL: [number, number, number] = [-0.08, yTop, z0 + 0.09];
+      const RR: [number, number, number] = [0.08, yTop, z0 + 0.09];
+      const NL: [number, number, number] = [-0.11, 43.62, z0 + 0.32];
+      const NR: [number, number, number] = [0.11, 43.62, z0 + 0.32];
+      const NT: [number, number, number] = [0.00, 43.52, z0 + 0.37];
+      const BL: [number, number, number] = [-0.32, 43.50, z0];
+      const BR: [number, number, number] = [0.32, 43.50, z0];
+      const UM: [number, number, number] = [0.00, yBase, z0];
+      const pushTri = (a: [number, number, number], b: [number, number, number], c: [number, number, number]) => {
+        const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
+        const e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
+        let nx = e1y * e2z - e1z * e2y;
+        let ny = e1z * e2x - e1x * e2z;
+        let nz = e1x * e2y - e1y * e2x;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        nx /= len; ny /= len; nz /= len;
+        const base = FP.length / 3;
+        for (const p of [a, b, c]) {
+          FP.push((p[0] - headAbs.p.x) * s, (p[1] - headAbs.p.y) * s, (p[2] - headAbs.p.z) * s);
+          FSN.push(nx, ny, nz);
+          // Store normalized nose height (0 at underside -> 1 at blindfold root) in uv.y for seamless top blindfold AO fade
+          FUV.push(0.5, Math.max(0, Math.min(1, (p[1] - yBase) / (yTop - yBase))));
+          FNOSE.push(1);
+        }
+        FI.push(base, base + 1, base + 2);
+      };
+      // Bridge crest + tip
+      pushTri(RL, NL, NR);
+      pushTri(RL, NR, RR);
+      pushTri(NL, NT, NR);
+      // Left & right flanks
+      pushTri(TL, BL, NL);
+      pushTri(TL, NL, RL);
+      pushTri(BL, NT, NL);
+      pushTri(RR, NR, BR);
+      pushTri(RR, BR, TR);
+      pushTri(NR, NT, BR);
+      // Crisp underside & top cap
+      pushTri(BL, UM, NT);
+      pushTri(NT, UM, BR);
+      pushTri(TL, RL, RR);
+      pushTri(TL, RR, TR);
     }
     if (FI.length) {
       const sharedGeo = new THREE.BufferGeometry();
@@ -2043,9 +2216,12 @@ export function* buildSmoothCelRigSteps(
       sharedGeo.setAttribute('position', new THREE.Float32BufferAttribute(FP, 3));
       sharedGeo.setAttribute('aSmoothN', new THREE.Float32BufferAttribute(FSN, 3));
       sharedGeo.setAttribute('uv', new THREE.Float32BufferAttribute(FUV, 2));
+      sharedGeo.setAttribute('aNose', new THREE.Float32BufferAttribute(FNOSE, 1));
       sharedGeo.setIndex(FI);
-      const cw = spanX * 2, ch = spanY * 2;
+      const scale = faceSpec.resScale ?? 2;
+      const cw = spanX * scale, ch = spanY * scale;
       const specRef = faceSpec;
+      const skinColLin = new THREE.Color(specRef.skin);
 
       faceFactory = (actorBones: Record<string, Bone>): FaceAnimHandle | null => {
         const hb = actorBones.head;
@@ -2071,18 +2247,24 @@ export function* buildSmoothCelRigSteps(
             uMap: { value: tex },
             uLightDir: ACTOR_CEL_LIGHT,
             uSceneTint: ACTOR_CEL_TINT,
+            uSkinCol: { value: skinColLin },
           },
           vertexShader: /* glsl */ `
             attribute vec3 aSmoothN;
+            attribute float aNose;
             varying vec2 vUv;
             varying vec3 vWorldN;
+            varying vec3 vViewDir;
+            varying float vNose;
             void main() {
               vUv = uv;
+              vNose = aNose;
               vec3 nLocal = dot(aSmoothN, aSmoothN) > 1e-6 ? normalize(aSmoothN) : vec3(0.0, 0.0, 1.0);
-              vec3 pos = position + nLocal * 0.0024;
+              vec3 pos = position + nLocal * (0.0024 * (1.0 - aNose));
               vec4 wp = modelMatrix * vec4(pos, 1.0);
               vec3 wn = mat3(modelMatrix) * nLocal;
               vWorldN = dot(wn, wn) > 1e-6 ? normalize(wn) : vec3(0.0, 0.0, 1.0);
+              vViewDir = normalize(cameraPosition - wp.xyz);
               gl_Position = projectionMatrix * viewMatrix * wp;
             }
           `,
@@ -2090,18 +2272,42 @@ export function* buildSmoothCelRigSteps(
             uniform sampler2D uMap;
             uniform vec3 uLightDir;
             uniform vec3 uSceneTint;
+            uniform vec3 uSkinCol;
             varying vec2 vUv;
             varying vec3 vWorldN;
+            varying vec3 vViewDir;
+            varying float vNose;
             void main() {
-              vec4 texel = texture2D(uMap, vUv);
-              if (texel.a < 0.04) discard;
               vec3 N = dot(vWorldN, vWorldN) > 1e-6 ? normalize(vWorldN) : vec3(0.0, 0.0, 1.0);
               vec3 L = normalize(uLightDir);
-              float wrap = dot(N, L) * 0.5 + 0.5;
+              float ndl = dot(N, L);
+              float wrap = ndl * 0.5 + 0.5;
               float band1 = smoothstep(0.36, 0.52, wrap);
               float band2 = smoothstep(0.68, 0.84, wrap);
               float lit = mix(0.54, 0.90, band1) + 0.12 * band2;
               float shadowK = 1.0 - band1;
+              if (vNose > 0.5) {
+                float skyBounce = (N.y * 0.5 + 0.5) * 0.07;
+                vec3 hueShift = mix(vec3(1.0), vec3(0.90, 0.69, 0.67), shadowK * 0.52);
+                vec3 V = normalize(vViewDir);
+                float fres = pow(max(1.0 - max(dot(N, V), 0.0), 1e-4), 2.6);
+                float rimMask = smoothstep(0.40, 0.74, fres) * smoothstep(-0.2, 0.55, ndl + 0.35);
+                vec3 rimCol = vec3(0.98, 0.92, 0.85);
+                float bridgeBoost = smoothstep(0.86, 0.98, N.z) * 0.028;
+                float underDim = mix(1.0, 0.94, smoothstep(-0.28, -0.68, N.y));
+                float blindfoldAo = mix(1.0, 0.87, smoothstep(0.76, 1.0, vUv.y));
+                vec3 topTint = mix(vec3(1.0), vec3(0.95, 0.82, 0.80), smoothstep(0.80, 1.0, vUv.y));
+                vec3 base = uSkinCol * hueShift * topTint * (lit * underDim * blindfoldAo + skyBounce);
+                base += uSkinCol * (0.04 + bridgeBoost * blindfoldAo);
+                base += rimCol * (rimMask * 0.16);
+                base *= uSceneTint;
+                gl_FragColor = vec4(base, 1.0);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+                return;
+              }
+              vec4 texel = texture2D(uMap, vUv);
+              if (texel.a < 0.04) discard;
               vec3 hueShift = mix(vec3(1.0), vec3(0.90, 0.69, 0.67), shadowK * 0.45);
               gl_FragColor = vec4(texel.rgb * hueShift * (lit + 0.04) * uSceneTint, texel.a);
               #include <tonemapping_fragment>

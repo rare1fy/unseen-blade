@@ -50,7 +50,7 @@ function skeleton(v: VoxChar, ribbons: 'tie' | 'knot') {
     .bone('swTassel', 'weapon', -7.5, 17, -5.5)
     .bone('sashT', 'hips', 2.5, 25, 4)
     .bone('hipSlv1', 'hips', -5, 25, -5.5).bone('hipSlv2', 'hipSlv1', -5, 21, -5.5).bone('hipSlv3', 'hipSlv2', -5, 17, -5.5)
-    .bone('hairL', 'head', 6.5, 49, 4.5).bone('hairR', 'head', -7.5, 49, 4.5);
+    .bone('hairL', 'head', 5.5, 49, 4.5).bone('hairR', 'head', -6.5, 49, 4.5);
   if (ribbons === 'tie') v.bone('bfA1', 'head', 4, 53, -10.5).bone('bfA2', 'bfA1', 4, 43, -10.5).bone('bfA3', 'bfA2', 4, 32, -10.5)
     .bone('bfB1', 'head', -4, 53, -10.5).bone('bfB2', 'bfB1', -4, 44, -10.5);
   else v.bone('bfA1', 'head', 3.5, 47, -10.5).bone('bfA2', 'bfA1', 3.5, 34, -10.5).bone('bfA3', 'bfA2', 3.5, 22, -10.5)
@@ -79,7 +79,7 @@ function torso(v: VoxChar, P: Pal) {
   B(v, 'chest', -5, 35, -4, 4, 36, -4, P.ROBE_L);
   B(v, 'chest', -2, 35, 3, 1, 37, 3, P.INNER); B(v, 'chest', -2, 37, 2, 1, 37, 2, P.INNER);
   B(v, 'chest', 2, 32, 3, 2, 36, 4, P.ROBE_L); B(v, 'spine', 2, 30, 3, 2, 31, 4, P.ROBE_L);
-  B(v, 'neck', -2, 38, -2, 1, 39, 1, P.SKIN); B(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D);
+  CBox(v, 'neck', -2, 38, -2, 1, 39, 1, P.SKIN, 1); CBox(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D, 1); B(v, 'neck', -1, 40, -1, 0, 40, 0, P.SKIN_D);
 }
 
 function arms(v: VoxChar, P: Pal, o: { armR: number; foreL: number; cuffL: number }) {
@@ -119,12 +119,18 @@ function sword(v: VoxChar, P: Pal) {
 
 function sculptedHead(v: VoxChar, P: Pal, o: { knotY?: number; crownTip?: boolean; underBrimTail?: boolean } = {}) {
   const redL = P.RED === C.RED || P.RED === HAT.RED ? RED_L : P.RED;
-  B(v, 'neck', -2, 40, -2, 1, 41, 1, null);
-  CBox(v, 'head', -4, 40, -3, 3, 40, 4, P.SKIN, 1);
-  CBox(v, 'head', -5, 41, -4, 4, 41, 5, P.SKIN, 2);
-  CBox(v, 'head', -6, 42, -5, 5, 44, 5, P.SKIN, 2);
+  B(v, 'neck', -2, 41, -2, 1, 41, 1, null);
+  // 瓜子脸精致下颌（同步新版 5 套刘白脸型：正面逐层收尖至 y=40 2 格尖下巴，后下颌斜削显脖颈折线）
+  B(v, 'head', -1, 40, 1, 0, 40, 5, P.SKIN);
+  B(v, 'head', -2, 41, 0, 1, 41, 5, P.SKIN);
+  B(v, 'head', -3, 42, -1, 2, 42, 4, P.SKIN);
+  B(v, 'head', -2, 42, 5, 1, 42, 5, P.SKIN);
+  B(v, 'head', -4, 43, -2, 3, 43, 4, P.SKIN);
+  B(v, 'head', -3, 43, 5, 2, 43, 5, P.SKIN);
+  B(v, 'head', -4, 44, -2, 3, 44, 5, P.SKIN);
   for (const y of [42, 43, 44]) CBox(v, 'head', -6, y, -6, 5, y, -3, P.HAIR, 2);
   B(v, 'head', -4, 41, -5, 3, 41, -4, P.HAIR_D);
+  B(v, 'head', -3, 41, -3, 2, 41, -3, P.HAIR_D);
   CBox(v, 'head', -6, 45, -6, 5, 50, 5, P.SKIN, 2);
   CBox(v, 'head', -6, 45, -6, 5, 50, -3, P.HAIR, 2);
   v.part('head');
@@ -149,7 +155,7 @@ function sculptedHead(v: VoxChar, P: Pal, o: { knotY?: number; crownTip?: boolea
   B(v, 'head', -2, 49, 6, 1, 49, 6, null);
   for (const s of [-1, 1] as const) {
     const rx = (n: number) => (s > 0 ? n : -1 - n);
-    const ox = s > 0 ? 6 : -7, hp = s > 0 ? 'hairL' : 'hairR';
+    const ox = s > 0 ? 5 : -6, hp = s > 0 ? 'hairL' : 'hairR';
     v.part('head').set(rx(3), 49, 6, P.HAIR_L).set(rx(3), 48, 6, P.HAIR).set(rx(4), 48, 5, P.HAIR).set(rx(4), 47, 5, P.HAIR);
     B(v, 'head', ox, 49, 4, ox, 50, 4, P.HAIR);
     B(v, hp, ox, 39, 4, ox, 48, 4, P.HAIR);
@@ -200,7 +206,7 @@ export function buildClassicHatFine(): VoxChar {
   B(v, 'chest', -6, 37, 3, -6, 37, 3, null); B(v, 'chest', 5, 37, 3, 5, 37, 3, null);
   B(v, 'legL', 6, 15, -2, 6, 17, 1, P.ROBE); B(v, 'legL', 6, 15, -2, 6, 15, 1, P.ROBE_D);
   B(v, 'legR', -7, 15, -2, -7, 17, 1, P.ROBE); B(v, 'legR', -7, 15, -2, -7, 15, 1, P.ROBE_D);
-  B(v, 'neck', -2, 40, -2, 1, 41, 1, null);
+  B(v, 'neck', -2, 41, -2, 1, 41, 1, null);
   B(v, 'sashT', 2, 18, 4, 2, 25, 4, P.RED); B(v, 'sashT', 3, 22, 4, 3, 25, 4, P.RED);
   B(v, 'hips', 6, 23, -18, 7, 24, 1, LACQ); B(v, 'hips', 6, 23, 1, 7, 24, 1, BRONZE); B(v, 'hips', 6, 24, 1, 7, 24, 1, BRONZE_L);
   B(v, 'hips', 6, 23, -8, 7, 24, -7, BRONZE); B(v, 'hips', 6, 23, -18, 7, 24, -18, BRONZE);

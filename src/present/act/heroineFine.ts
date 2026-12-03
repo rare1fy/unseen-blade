@@ -342,9 +342,10 @@ function torsoAndMantle(v: VoxChar, P: Pal) {
     .set(1, 35, czRing, P.IRON).set(2, 35, czRing, P.IRON).set(3, 35, czRing, METAL_D);
   v.part('chest').set(2, 36, claspZ, P.CAPE_D);
 
-  // 6) 纤细颈部（y=38..39）
-  B(v, 'neck', -2, 38, -2, 1, 39, 1, P.SKIN);
-  B(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D);
+  // 6) 纤细圆润颈部（y=38..39，前后倒角自然承接尖下巴；y=40 内芯柱藏于下颌后缘防侧视露缝）
+  CBox(v, 'neck', -2, 38, -2, 1, 39, 1, P.SKIN, 1);
+  CBox(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D, 1);
+  B(v, 'neck', -1, 40, -1, 0, 40, 0, P.SKIN_D);
 }
 
 /** 利落细劲袖双臂（零肩甲块！上臂根部仅保留 y=33..34 深藏于披肩宽腔内，去掉 y=35..36 顶肩角防止抬臂/待机顶穿斜坡披肩；下摆以下探出深墨细袖 + 分节暗褐皮质绑带护腕 + 纤手） */
@@ -411,18 +412,22 @@ function sword(v: VoxChar, P: Pal) {
   B(v, 'blade', -8, 19, 35, -8, 19, 35, BL_E);
 }
 
-/** 干净平脸 + 柔顺清瘦鹅蛋颌 + 3 阶赤红遮眼布 + 精细阶梯银白发冠、分缝刘海与垂颊鬓发 */
+/** 精致瓜子脸（清瘦 V 字收尖下颌）+ 3 阶赤红遮眼布 + 精细阶梯银白发冠、分缝刘海与贴颊垂鬓 */
 function sculptedHead(v: VoxChar, P: Pal, o: { knotY?: number; crownTip?: boolean } = {}) {
   const redL = P.RED === C.RED ? RED_L : P.SASH_L;
-  B(v, 'neck', -2, 40, -2, 1, 41, 1, null);
+  B(v, 'neck', -2, 41, -2, 1, 41, 1, null);
 
-  // 干净平脸与顺滑鹅蛋下颌（零锯齿缺口：y=43..45 宽 10 格，y=42 收 8 格，y=41 收 6 格，y=40 收 4 格，z=5 平整正面）
-  CBox(v, 'head', -3, 40, -3, 2, 40, 4, P.SKIN, 1);
-  CBox(v, 'head', -4, 41, -4, 3, 41, 5, P.SKIN, 1);
-  CBox(v, 'head', -5, 42, -5, 4, 42, 5, P.SKIN, 2);
-  CBox(v, 'head', -5, 43, -5, 4, 44, 5, P.SKIN, 1);
+  // 瓜子脸精致下颌（正面由 y=44 宽 8 格逐层圆润 V 字收尖至 y=40 2 格尖下巴；后下颌斜削收薄露出清冷下颌折线与修长脖颈）
+  B(v, 'head', -1, 40, 1, 0, 40, 5, P.SKIN);
+  B(v, 'head', -2, 41, 0, 1, 41, 5, P.SKIN);
+  B(v, 'head', -3, 42, -1, 2, 42, 4, P.SKIN);
+  B(v, 'head', -2, 42, 5, 1, 42, 5, P.SKIN);
+  B(v, 'head', -4, 43, -2, 3, 43, 4, P.SKIN);
+  B(v, 'head', -3, 43, 5, 2, 43, 5, P.SKIN);
+  B(v, 'head', -4, 44, -2, 3, 44, 5, P.SKIN);
   for (const y of [42, 43, 44]) CBox(v, 'head', -6, y, -6, 5, y, -3, P.HAIR, 2);
   B(v, 'head', -4, 41, -5, 3, 41, -4, P.HAIR_D);
+  B(v, 'head', -3, 41, -3, 2, 41, -3, P.HAIR_D);
   CBox(v, 'head', -6, 45, -6, 5, 50, 5, P.SKIN, 2);
   CBox(v, 'head', -6, 45, -6, 5, 50, -3, P.HAIR, 2);
 
