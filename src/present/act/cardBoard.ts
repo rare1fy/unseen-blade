@@ -1258,13 +1258,13 @@ export function paintArcanaLockOverlay(canUnlock: boolean, w: number, h: number,
 
   // Center of the 3D icon socket (slightly above vertical center, matching arcanaLayout SY = 0.04)
   const cx = Math.round(W * 0.5);
-  const cy = Math.round(Hh * 0.47);
+  const cy = Math.round(Hh * 0.46);
 
   // Subtle horizontal sealed-iron wing lines flanking the central padlock medallion
   const medW = Math.max(Math.round(28 * dpr), Math.round(42 * s * dpr));
   const medH = Math.max(Math.round(30 * dpr), Math.round(44 * s * dpr));
   const wingLen = Math.round(W * 0.16);
-  const wingY = cy;
+  const wingY = Math.round(cy - b * 0.5);
   g.fillStyle = canUnlock ? 'rgba(116, 218, 156, 0.42)' : 'rgba(130, 140, 162, 0.34)';
   g.fillRect(Math.round(cx - medW * 0.5 - wingLen - 3 * dpr), wingY, wingLen, b);
   g.fillRect(Math.round(cx + medW * 0.5 + 3 * dpr), wingY, wingLen, b);

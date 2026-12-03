@@ -314,6 +314,93 @@ const EN_KEYS: Array<[string, string | null, string]> = ([
   ['Boon', null, '#f4d282'], ['Manual', null, '#f4d282'],
 ] as Array<[string, string | null, string]>).sort((a, b) => b[0].length - a[0].length);
 
+// Tooltip action/outcome highlight table (named KEY_HINTS so i18n scanner recognizes lookup tokens).
+// Warm gold (#ffd878) = key trigger/action; coral-crimson (#ff867c) = damage/burst/kill outcome; jade (#82f0be) = control/defense/resource outcome.
+const KEY_HINTS: ReadonlyArray<readonly [string, string]> = ([
+  // Key Triggers & Actions (warm gold)
+  ['敌招命中前松手', '#ffd878'], ['擦身瞬间闪避', '#ffd878'], ['长按攻击键', '#ffd878'], ['长按攻击', '#ffd878'],
+  ['护盾未破期间', '#ffd878'], ['最大气血比例', '#ffd878'], ['柳叶镖命中', '#ffd878'], ['飞镖打断', '#ffd878'],
+  ['削空架势', '#ffd878'], ['追霜拔刀', '#ffd878'], ['挑离地面', '#ffd878'], ['迎敌松手', '#ffd878'],
+  ['蓄力出招', '#ffd878'], ['蓄力起手', '#ffd878'], ['叠满四层', '#ffd878'], ['蓄满三格', '#ffd878'],
+  ['普攻命中', '#ffd878'], ['出招期间', '#ffd878'], ['脚下亮红圈', '#ffd878'], ['完美闪避', '#ffd878'],
+  ['低血量', '#ffd878'], ['叠满', '#ffd878'], ['重击', '#ffd878'], ['破甲', '#ffd878'], ['残血', '#ffd878'],
+  ['破势', '#ffd878'], ['藏锋', '#ffd878'], ['弹箭', '#ffd878'], ['松手', '#ffd878'],
+  // Damage / Burst / Kill Outcomes (coral-crimson)
+  ['持续损耗敌方气血', '#ff867c'], ['出刀伤害额外提升', '#ff867c'], ['高额爆发伤害', '#ff867c'],
+  ['高额暗影伤害', '#ff867c'], ['自动引爆影爆', '#ff867c'], ['佩刀专属绝技', '#ff867c'],
+  ['专属拔刀技', '#ff867c'], ['一次性引爆', '#ff867c'], ['一刀毙命', '#ff867c'],
+  ['大幅增伤', '#ff867c'], ['高伤反击', '#ff867c'], ['额外扣血', '#ff867c'],
+  ['赤金一闪', '#ff867c'], ['必定暴击', '#ff867c'], ['更易受重创', '#ff867c'], ['血爆', '#ff867c'],
+  // Control / Defense / Resource Outcomes (jade-emerald)
+  ['不会被敌方攻击打断硬直', '#82f0be'], ['吸收受到的伤害', '#82f0be'], ['半空持续追斩', '#82f0be'],
+  ['破甲断招', '#82f0be'], ['架开攻击', '#82f0be'], ['重削架势', '#82f0be'], ['弹回飞箭', '#82f0be'],
+  ['原地定身', '#82f0be'], ['打断其出招', '#82f0be'], ['踉跄露绽', '#82f0be'], ['短暂慢放', '#82f0be'],
+  ['刷新冲刺', '#82f0be'], ['积攒杀意', '#82f0be'], ['无法反击', '#82f0be'], ['硬顶换招', '#82f0be'],
+  ['蓄势重招', '#82f0be'], ['全场影针', '#82f0be'], ['易伤期', '#82f0be'], ['回真气', '#82f0be'],
+  ['回锋斩', '#82f0be'], ['暗影印', '#82f0be'], ['杀意', '#82f0be'], ['回气', '#82f0be'],
+] as Array<[string, string]>).sort((a, b) => b[0].length - a[0].length);
+
+const EN_TIP_KEYS: ReadonlyArray<readonly [string, string]> = ([
+  // Triggers & Actions (warm gold)
+  ['Hold Attack', '#ffd878'], ['Perfect Dodge', '#ffd878'], ['Frost-Chase stance draw', '#ffd878'],
+  ['Willow Dart', '#ffd878'], ['Interrupting', '#ffd878'], ['Emptying it', '#ffd878'],
+  ['Max stacks', '#ffd878'], ['At 4 stacks', '#ffd878'], ['while intact', '#ffd878'],
+  ['Parry', '#ffd878'], ['parries', '#ffd878'], ['Poise', '#ffd878'], ['Stance', '#ffd878'],
+  ['low-HP', '#ffd878'], ['low HP', '#ffd878'], ['windup', '#ffd878'],
+  // Damage / Burst / Kill Outcomes (coral-crimson)
+  ['instant execution', '#ff867c'], ['heavy bonus damage', '#ff867c'], ['heavy shadow damage', '#ff867c'],
+  ['heavy damage', '#ff867c'], ['Blood Burst', '#ff867c'], ['guaranteed-crit', '#ff867c'],
+  ['weapon ultimate', '#ff867c'], ['boosts your blade damage', '#ff867c'], ['detonated all at once', '#ff867c'],
+  ['bonus damage', '#ff867c'], ['extra damage', '#ff867c'], ['counter-slash', '#ff867c'],
+  // Control / Defense / Resource Outcomes (jade-emerald)
+  ['Absorbs incoming damage', '#82f0be'], ['Prevents stagger', '#82f0be'], ['increases damage taken', '#82f0be'],
+  ['breaks their guard', '#82f0be'], ['deflect arrows', '#82f0be'], ['freezes them', '#82f0be'],
+  ['brief slow-mo', '#82f0be'], ['refreshing Dash', '#82f0be'], ['cannot retaliate', '#82f0be'],
+  ['cancels their attack', '#82f0be'], ['staggers them', '#82f0be'], ['Kill Intent', '#82f0be'],
+  ['Shadow Marks', '#82f0be'], ['Qi', '#82f0be'],
+] as Array<[string, string]>).sort((a, b) => b[0].length - a[0].length);
+
+function tokenizeTooltip(raw: string): Array<{ text: string; col: string }> {
+  const loc = localize(raw);
+  const isEn = language === 'en';
+  const tbl = isEn ? EN_TIP_KEYS : KEY_HINTS;
+  const baseCol = '#e8dfd0';
+  const numCol = '#fff4b8';
+  const wordBoundary = (s: string, idx: number, len: number) => {
+    const prev = idx > 0 ? s[idx - 1] : '';
+    const next = idx + len < s.length ? s[idx + len] : '';
+    return !/[A-Za-z]/.test(prev) && !/[A-Za-z]/.test(next);
+  };
+  const out: Array<{ text: string; col: string }> = [];
+  const push = (text: string, col: string) => {
+    if (!text) return;
+    const last = out[out.length - 1];
+    if (last && last.col === col) last.text += text;
+    else out.push({ text, col });
+  };
+  let i = 0;
+  while (i < loc.length) {
+    const rest = loc.slice(i);
+    const k = isEn
+      ? tbl.find(([w]) => rest.startsWith(w) && wordBoundary(loc, i, w.length))
+      : tbl.find(([w]) => rest.startsWith(w));
+    if (k) {
+      push(k[0], k[1]);
+      i += k[0].length;
+      continue;
+    }
+    const n = rest.match(RICH_NUM);
+    if (n && (i === 0 || !/[一二三四五六七八九十A-Za-z]/.test(loc[i - 1]))) {
+      push(n[1], numCol);
+      i += n[1].length;
+      continue;
+    }
+    push(loc[i], baseCol);
+    i++;
+  }
+  return out;
+}
+
 const RICH_NUM = /^([+\-−]?[0-9]+(?:\.[0-9]+)?(?:%|秒|点|枚|倍|层|阶|格|米|次|s|m)?|[一二三四五六七八九十百半两]+(?:秒|点|成|枚|倍|层|阶|格|米|段|圈|刀|招)|珍品|绝品|凡品|高阶|三选一)/;
 
 /** Restrained rich inline text: highlights curated keywords & numbers, renders carved lacquer inlay chips on inspectable glossary terms, and records hit rects. */
@@ -2576,7 +2663,7 @@ export class UiPlatePool {
       ? localize(dev === 'touch' ? '点空白处关闭' : dev === 'pad' ? '按 RS / B 关闭' : '按 H / Esc 关闭')
       : dev === 'touch' ? localize('点空白处关闭') : '';
 
-    const pKey = `gtip1|${list.map(t => t.id).join(',')}|${maxW}|${footHint}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `gtip2|${list.map(t => t.id).join(',')}|${maxW}|${footHint}|${dpr}|${language}|${BODY_FONT.version}`;
     const b = Math.max(1, Math.round(dpr));
     const padX = Math.round(16 * kk * dpr);
     const padY = Math.round(13 * kk * dpr);
@@ -2587,28 +2674,55 @@ export class UiPlatePool {
     const innerW = Math.max(120, Math.round(maxW * dpr) - padX * 2);
     const noLineStart = /^[。，、；：！？）》」』.,;:!?)]$/;
 
-    const wrapLines = (txt: string, px: number, limW: number): string[] => {
-      const loc = localize(txt);
-      const tokens = language === 'en' ? loc.split(' ') : [...loc];
-      const out: string[] = [];
-      let cur = '';
-      for (const tok of tokens) {
-        const cand = cur ? (language === 'en' ? `${cur} ${tok}` : cur + tok) : tok;
-        if (bodyW(cand, px) > limW && cur) {
-          let flush = cur, carry = tok;
-          if (language !== 'en' && noLineStart.test(tok) && [...cur].length > 1) {
-            const arr = [...cur];
-            carry = arr.pop()! + tok;
-            flush = arr.join('');
-          }
-          out.push(flush);
-          cur = carry;
-        } else {
-          cur = cand;
+    type StyledSpan = { text: string; col: string };
+    const wrapStyledLines = (txt: string, px: number, limW: number): StyledSpan[][] => {
+      const spans = tokenizeTooltip(txt);
+      const pieces: StyledSpan[] = [];
+      if (language === 'en') {
+        for (const sp of spans) {
+          for (const tok of sp.text.match(/\S+|\s+/g) ?? []) pieces.push({ text: tok, col: sp.col });
+        }
+      } else {
+        for (const sp of spans) {
+          for (const ch of [...sp.text]) pieces.push({ text: ch, col: sp.col });
         }
       }
-      if (cur) out.push(cur);
-      return out;
+      const mergeRuns = (arr: StyledSpan[]): StyledSpan[] => {
+        const res: StyledSpan[] = [];
+        for (const p of arr) {
+          const prev = res[res.length - 1];
+          if (prev && prev.col === p.col) prev.text += p.text;
+          else res.push({ text: p.text, col: p.col });
+        }
+        return res;
+      };
+      const lines: StyledSpan[][] = [];
+      let cur: StyledSpan[] = [];
+      let curStr = '';
+      for (const piece of pieces) {
+        if (language === 'en' && !cur.length && /^\s+$/.test(piece.text)) continue;
+        const candStr = curStr + piece.text;
+        if (bodyW(candStr, px) > limW && cur.length) {
+          if (language !== 'en' && noLineStart.test(piece.text) && cur.length > 1) {
+            const carried = cur.pop()!;
+            lines.push(mergeRuns(cur));
+            cur = [carried, piece];
+            curStr = carried.text + piece.text;
+          } else {
+            lines.push(mergeRuns(cur));
+            if (language === 'en' && /^\s+$/.test(piece.text)) {
+              cur = []; curStr = '';
+            } else {
+              cur = [piece]; curStr = piece.text;
+            }
+          }
+        } else {
+          cur.push(piece);
+          curStr = candStr;
+        }
+      }
+      if (cur.length) lines.push(mergeRuns(cur));
+      return lines;
     };
 
     if (pKey !== s.key) {
@@ -2617,7 +2731,7 @@ export class UiPlatePool {
         tm,
         title: localize(tm.title),
         tag: localize(tm.tag),
-        lines: wrapLines(tm.desc, bodyPx, innerW),
+        lines: wrapStyledLines(tm.desc, bodyPx, innerW),
       }));
       const lineStep = Math.round(bodyPx * 1.34);
       const hdrH = Math.round(titlePx * 1.24);
@@ -2685,8 +2799,12 @@ export class UiPlatePool {
         bodyText(g, bk.tag, tx + tw * 0.5, bodyMidY(dCy, tagPx), tagPx, bk.tm.color, 'center', '#05060a');
 
         cy += hdrH + Math.round(6 * kk * dpr);
-        for (const ln of bk.lines) {
-          richLine(g, ln, padX, cy, bodyPx, '#e8dfd0', '#fff4b8', false, false, 'left', { showChips: false });
+        for (const runs of bk.lines) {
+          let lx = padX;
+          for (const sp of runs) {
+            bodyText(g, sp.text, lx, cy, bodyPx, sp.col, 'left', '#05060a');
+            lx += bodyW(sp.text, bodyPx);
+          }
           cy += lineStep;
         }
       });

@@ -608,7 +608,8 @@ export class CardPick3D {
           new THREE.PlaneGeometry(1, 1),
           new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false }),
         );
-        lockOverlay.position.set((F.x0 + F.x1) / 2, F.cy, 0.24);
+        // Same Z plane as face (0.044) so perspective camera causes ZERO horizontal/vertical parallax; depthTest:false + renderOrder 35 keeps it in front of the 3D relic!
+        lockOverlay.position.set((F.x0 + F.x1) / 2, F.cy, 0.044);
         lockOverlay.scale.set(F.x1 - F.x0, F.h, 1);
         lockOverlay.renderOrder = 35;
         root.add(lockOverlay);
