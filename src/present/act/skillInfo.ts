@@ -49,9 +49,9 @@ export interface BaseSkill { id: string; name: string; steps: Step[]; effect: st
 export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkill[] {
   const combo: Record<WeaponId, { name: string; effect: string; num?: string }> = {
     hanshan: { name: '连环刀', effect: '五段连环斩，收尾跃起一记重劈', num: lv >= 1 ? '末刀带月牙刀光' : '五段均衡连招' },
-    thunder: { name: '惊雷三斩', effect: '三段重斩大开大合，末刀难被断招且强击飞', num: lv >= 1 ? '撞墙伤害翻倍' : '重破架势 · 末刀难断' },
+    thunder: { name: '惊雷三斩', effect: '三段沉重裂阵，后两刀霸体减伤且强击飞', num: lv >= 1 ? '撞墙伤害翻倍 · 后两刀霸体' : '重破架势 · 后两刀霸体减伤' },
     frost:   { name: '霜鳞六连', effect: '六段疾风快刀，每三刀顺势钉影针', num: lv >= 1 ? '飞镖装填加快两成半' : '快刀疾连 · 三刀钉针' },
-    blunt:   { name: '无锋两式', effect: '两段简练平斩，出刀随时可收刃藏锋', num: '出刀即刻纳刃藏锋' },
+    blunt:   { name: '无锋两式', effect: '两段厚重引招，出刀随时可收刃藏锋', num: '二刀重破势 · 随时藏锋' },
   };
   const stance: Record<WeaponId, { name: string; effect: string; num: string }> = {
     hanshan: { name: '藏锋 · 箭步斩', effect: '拔刀冲过一排人，停步后齐齐中刀', num: '用一格气' },
@@ -59,6 +59,12 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
     frost:   { name: '藏锋 · 追霜',   effect: '拔刀瞬穿引爆沿途所有影针与飞镖', num: lv >= 2 ? '用一格气 · 引爆附寒气' : '用一格气 · 引爆影针' },
     blunt:   { name: '藏锋 · 听声一闪', effect: '破势或闪避立得赤金一闪，拔刀瞬斩', num: lv >= 2 ? '斩杀立续下一次一闪' : '破势或闪避立得一闪' },
   };
+  const dashEff = wid === 'frost' || wid === 'blunt'
+    ? '贴地疾冲避开来招，冲后仍可续接连环刀'
+    : '贴地疾冲闪避来招，带短暂无敌';
+  const jumpEff = wid === 'hanshan' || wid === 'frost'
+    ? '蹬地跳起并自带空中二段跳，躲过贴地扫招'
+    : '蹬地跃起躲过贴地扫招，可接空中劈山';
   const parryNum = wid === 'blunt'
     ? (lv >= 1 ? '破势更从容 · 震慑周身' : '破势时机宽裕四成')
     : wid === 'hanshan' && lv >= 2 ? '用一格气 · 破势回半格气'
@@ -69,10 +75,10 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
     { id: 'lianhuan', name: combo[wid].name, steps: ['attack', 'attack', 'more'], effect: combo[wid].effect, num: combo[wid].num, icon: 'btn:attack', slot: 'attack', weaponId: wid },
     { id: 'iai', name: stance[wid].name, steps: ['hold', 'full', 'release'], effect: stance[wid].effect, num: stance[wid].num, icon: 'stance', slot: 'stance', weaponId: wid },
     { id: 'parry', name: '破势', steps: ['hold', 'cue', 'release'], effect: '架开来招，震退近敌，把箭弹回去', num: parryNum, icon: 'parry', weaponId: wid },
-    { id: 'dash', name: '冲刺', steps: ['dash'], effect: '贴地疾冲避开来招，冲后仍可续接连环刀', icon: 'btn:dash', slot: 'dash', weaponId: wid },
+    { id: 'dash', name: '冲刺', steps: ['dash'], effect: dashEff, icon: 'btn:dash', slot: 'dash', weaponId: wid },
     { id: 'dcut', name: '穿风斩', steps: ['dash', 'attack'], effect: '带刀冲到敌后，沿路每人挨一刀', icon: 'dcut', weaponId: wid },
     { id: 'counter', name: '回锋斩', steps: ['dash', 'cue', 'attack'], effect: '完美闪避来招，回手一刀劈退敌人', num: '伤害翻倍', icon: 'counter', weaponId: wid },
-    { id: 'jump', name: '跳', steps: ['jump'], effect: '蹬地跳起并自带空中二段跳，躲过贴地扫招', icon: 'btn:jump', slot: 'jump', weaponId: wid },
+    { id: 'jump', name: '跳', steps: ['jump'], effect: jumpEff, icon: 'btn:jump', slot: 'jump', weaponId: wid },
     { id: 'plunge', name: '劈山', steps: ['jump', 'air', 'attack'], effect: '空中挥刀砸地，震开周围的人', icon: 'plunge', weaponId: wid },
     { id: 'dart', name: '柳叶镖', steps: ['dart'], effect: '飞镖直奔敌人，命中普通蓄力起手可断招', num: '备三枚，用完会补', icon: 'btn:special', slot: 'dart', weaponId: wid },
     { id: 'ult', name: '不见刀', steps: ['intent', 'cue', 'ring', 'attack'], effect: '分身齐斩，归鞘时连爆八刀', num: ultNum, icon: 'ult', weaponId: wid },

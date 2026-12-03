@@ -7586,7 +7586,7 @@ export class ActShow {
       return;
     }
     const cut = bladeHit(o.kind);
-    const knock = o.knock, stagger = o.stagger ?? (o.heavy ? 0.55 : 0.3);
+    const knock = o.knock, stagger = o.stagger ?? (o.heavy ? 0.42 : 0.15);
     const wasBroken = f.brokenT > 0;
     const isPinned = this.pinned.has(f.uid) || !!f.mem.acupoint;
     const isControlled = wasBroken || f.st === 'stagger' || isPinned;

@@ -398,10 +398,10 @@ export class Hero {
   }
   hurt(dmg: number, from: THREE.Vector3): boolean {
     if (!this.alive || this.iframe) return false;
-    // act-125: 惊雷陌刀 lv3 reduces damage by 40% while in 藏锋 stance; hyper-armor finisher cuts damage in half & refuses stagger!
+    // act-125 / act-234: 惊雷陌刀 lv3 reduces damage by 40% while in 藏锋 stance; hyper-armor swings reduce damage (armorDr) & refuse stagger!
     if (this.weaponId === 'thunder' && this.weaponLv >= 3 && this.st === 'charge') dmg = Math.max(1, Math.round(dmg * 0.6));
     const armored = this.hyperArmored;
-    if (armored) dmg = Math.max(1, Math.round(dmg * 0.5));
+    if (armored) dmg = Math.max(1, Math.round(dmg * (1 - (weaponDef(this.weaponId).armorDr ?? 0.35))));
     this.hp = Math.max(0, this.hp - dmg); this.inv = TUNE.hurtIframe; this.linkT = 0; this.dashTailT = 0;
     const away = this.pos.clone().sub(from).setY(0); if (away.lengthSq() < 1e-4) away.set(0, 0, 1); away.normalize();
     // Direction blow arrived FROM in hero's local frame (0 = front, PI = back, +PI/2 = left, -PI/2 = right)
@@ -554,8 +554,8 @@ export class Hero {
         // 踏顶 (刀谱): beside someone whose head is about her height, jump = a foot on his head and up again (before the double jump,
         // which it gives back)
         if (this.buf.jump > 0 && this.stompTgt) { this.buf.jump = 0; this.startStomp(this.stompTgt); break; }
-        // 基础轻功自带二段跳: jump again in the air (once until landing)
-        if (this.buf.jump > 0 && this.jumps < 2) { this.buf.jump = 0; this.startJump2(); break; }
+        // 按武器特性决定二段跳：寒山旧刀与霜鳞短刃原生自带空中二段跳（重器惊雷/无锋脚踏实地）
+        if (this.buf.jump > 0 && this.jumps < 2 && weaponDef(this.weaponId).doubleJump) { this.buf.jump = 0; this.startJump2(); break; }
         // in the air a press is the plunge at once (no stance up here); its release then does nothing.
         // 升龙断云 (hs_cloud): with someone lofted / locked in air beside her, press cuts three times & slams down
         if (this.buf.press > 0) { this.buf.press = 0; this.buf.atk = 0; this.atkEaten = true; if (this.airTgt) this.startAirCut(this.airTgt, w); else this.startPlunge(w); break; }
@@ -729,8 +729,8 @@ export class Hero {
         if (this.buf.atk > 0 && nextPose) { this.next = nextPose; this.nextStep = nextIdx; }
         // act-125: 无锋断刃 zeroCancelCharge allows entering 藏锋 on ANY frame of a cut; other weapons after hitDone
         if ((this.hitDone || wdef.zeroCancelCharge) && holding) { if (this.tryCharge()) break; }
-        // 基础手感自带游身连斩: dash cancels anytime and natively preserves next combo step!
-        if (canDash) { const nx = this.hitDone ? nextPose : cut; const ns = this.hitDone ? nextIdx : this.comboIdx; if (nx) { this.keepNext = nx; this.keepStep = ns; this.keepT = TUNE.dashTime + TUNE.linkKeep; } this.buf.dash = 0; this.startDash(w); break; }
+        // 按武器特性决定游身连斩：霜鳞短刃与无锋断刃冲刺可无缝保留连段
+        if (canDash) { if (wdef.keepComboDash) { const nx = this.hitDone ? nextPose : cut; const ns = this.hitDone ? nextIdx : this.comboIdx; if (nx) { this.keepNext = nx; this.keepStep = ns; this.keepT = TUNE.dashTime + TUNE.linkKeep; } } this.buf.dash = 0; this.startDash(w); break; }
         const linkOn = this.hitDone || this.linkT > 0;
         if (linkOn && this.buf.sp > 0 && this.has('fr_fan') && this.dartAmmo > 0 && this.dartCd <= 0) { this.buf.sp = 0; this.spUsed = true; this.fanNext = true; this.linkT = 0; this.set('free', 0); this.startDart(w); break; }
         if (canJump && (this.hitDone || (this.linkT > 0 && this.has('hs_cloud')))) { this.buf.jump = 0; if (this.has('hs_cloud') && !this.airborne && !this.lowThreatNear(w)) this.startLaunch(w); else this.startJump(); break; }
@@ -1040,8 +1040,8 @@ export class Hero {
   get canKick() { return (this.st === 'dash' || this.inDashTail) && !this.airborne && this.has('th_kick'); }
   /** 11-17: just after a dash stopped on the ground, the dash links still on */
   private get inDashTail() { return this.st === 'free' && this.dashTailT > 0 && !this.airborne; }
-  /** 基础手感自带游身斩: a dash out of the combo preserves the next cut */
-  private get keepOpen() { return this.keepT > 0 && !!this.keepNext; }
+  /** 武器自带游身斩（霜鳞短刃 / 无锋断刃）: a dash out of the combo preserves the next cut */
+  private get keepOpen() { return weaponDef(this.weaponId).keepComboDash && this.keepT > 0 && !!this.keepNext; }
   /** 穿风斩 open: a ground dash, or just after one (unless 游身斩 is on offer then) */
   get canDashCut() { return (this.st === 'dash' && !this.airborne) || (this.inDashTail && !this.keepOpen); }
   /** act-19 挑空斩 */
@@ -1136,7 +1136,7 @@ export class Hero {
   private get cutting() { return this.st === 'k1' || this.st === 'k2' || this.st === 'k3' || this.st === 'k4' || this.st === 'k5'; }
   /** act-18 / 19 hints: what the buttons can do right now */
   get canBackDart() { return (this.st === 'dash' || this.inDashTail) && this.has('fr_fan') && !this.dashDarted && this.dartAmmo > 0; }
-  get canDoubleJump() { return this.st === 'air' && this.jumps < 2; }
+  get canDoubleJump() { return this.st === 'air' && this.jumps < 2 && weaponDef(this.weaponId).doubleJump; }
   /** the cut links: after a blow, for TUNE.linkCut (11-17), in a cut or just after one */
   private get cutLinkOn() { return ((this.cutting && this.hitDone) || this.linkT > 0) && (this.cutting || this.st === 'free'); }
   get canLaunch() { return this.cutLinkOn && this.has('hs_cloud') && !this.airborne; }

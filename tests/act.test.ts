@@ -772,4 +772,89 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(proSrc).toContain('{ dur: 2.9, ease: \'linear\'');
     expect(proSrc).toContain('{ dur: 3.1, ease: \'out\'');
   });
+
+  it('act-234: per-weapon mobility (doubleJump/keepComboDash), distinct attack cadence, and Hades-style hitstun & anti-stunlock', async () => {
+    const { WEAPONS } = await import('../src/present/act/weapons');
+    const { damageFoe } = await import('../src/present/act/enemy');
+    const THREE = await import('three');
+
+    // 1. Mobility split across the 4 Wen-family blades
+    expect(WEAPONS.hanshan.doubleJump).toBe(true);
+    expect(WEAPONS.hanshan.keepComboDash).toBe(false);
+    expect(WEAPONS.frost.doubleJump).toBe(true);
+    expect(WEAPONS.frost.keepComboDash).toBe(true);
+    expect(WEAPONS.blunt.doubleJump).toBe(false);
+    expect(WEAPONS.blunt.keepComboDash).toBe(true);
+    expect(WEAPONS.thunder.doubleJump).toBe(false);
+    expect(WEAPONS.thunder.keepComboDash).toBe(false);
+    expect(WEAPONS.thunder.armorDr).toBeCloseTo(0.35, 2);
+    expect(WEAPONS.thunder.cuts[1].hyperArmor).toBe(true);
+    expect(WEAPONS.thunder.cuts[2].hyperArmor).toBe(true);
+
+    // 2. Crisp light-to-heavy attack cadence hierarchy: frost < hanshan < blunt < thunder
+    expect(WEAPONS.frost.cuts[0].durMul).toBeLessThan(WEAPONS.hanshan.cuts[0].durMul);
+    expect(WEAPONS.hanshan.cuts[0].durMul).toBeLessThan(WEAPONS.blunt.cuts[0].durMul);
+    expect(WEAPONS.blunt.cuts[0].durMul).toBeLessThan(WEAPONS.thunder.cuts[0].durMul);
+
+    const mkFoe = (opts: { poise: number; boss?: boolean }) => ({
+      kind: 'hj_blade', role: opts.boss ? 'boss' : opts.poise > 0 ? 'brute' : 'blade',
+      d: { poise: opts.poise, mass: 1, r: 0.44, boss: !!opts.boss },
+      hp: 300, maxHp: 300, poise: opts.poise, brokenT: 0, poiseIdleT: 0, poiseBreaks: 0,
+      pos: new THREE.Vector3(2, 0, 0), vel: new THREE.Vector3(), yaw: 0,
+      st: 'move', t: 0, dur: 0, cd: 0, inv: 0, attacking: false, hitHero: false,
+      lunge: null, combo: 0, tele: null, extra: [], mem: {},
+      a: { root: new THREE.Object3D(), chest: () => new THREE.Vector3(2, 1, 0), tint: () => {}, hurt: () => {}, hit: () => {}, play: () => {} },
+    }) as any;
+    const from = new THREE.Vector3(0, 0, 0);
+
+    // 3. Unarmored mob: light hit = 0.15s stagger, heavy hit = 0.42s stagger, 3rd rapid hit triggers 1.35s anti-stunlock poiseArmorT!
+    const mob = mkFoe({ poise: 0 });
+    damageFoe(mob, 8, from, { heavy: false, quiet: true });
+    expect(mob.st).toBe('stagger');
+    expect(mob.dur).toBeCloseTo(0.15, 2);
+    expect(mob.staggerCnt).toBe(1);
+
+    mob.st = 'move';
+    damageFoe(mob, 14, from, { heavy: true, quiet: true });
+    expect(mob.st).toBe('stagger');
+    expect(mob.dur).toBeCloseTo(0.42, 2);
+    expect(mob.staggerCnt).toBe(2);
+
+    mob.st = 'move';
+    damageFoe(mob, 8, from, { heavy: false, quiet: true });
+    expect(mob.poiseArmorT).toBeCloseTo(1.35, 2);
+
+    // 4th hit while poiseArmorT > 0 must NOT interrupt windup!
+    mob.st = 'windup'; mob.t = 0.1; mob.dur = 0.9;
+    damageFoe(mob, 12, from, { heavy: true, quiet: true });
+    expect(mob.st).toBe('windup');
+
+    // 4. Poise elite: immune to stagger while poise > 0; after break, heavy attacks refresh brief 0.28s stagger (capped at 2 per break)
+    const elite = mkFoe({ poise: 30 });
+    elite.st = 'windup'; elite.t = 0.1; elite.dur = 1.0;
+    damageFoe(elite, 10, from, { heavy: true, poiseDmg: 10, quiet: true });
+    expect(elite.st).toBe('windup');
+    damageFoe(elite, 25, from, { heavy: true, poiseDmg: 25, quiet: true });
+    expect(elite.st).toBe('stagger');
+    expect(elite.brokenT).toBeGreaterThan(0);
+
+    elite.st = 'move';
+    damageFoe(elite, 14, from, { heavy: true, quiet: true });
+    expect(elite.st).toBe('stagger');
+    expect(elite.dur).toBeCloseTo(0.28, 2);
+    elite.st = 'move';
+    damageFoe(elite, 14, from, { heavy: true, quiet: true });
+    expect(elite.st).toBe('stagger');
+    elite.st = 'windup'; elite.t = 0.1; elite.dur = 1.0;
+    damageFoe(elite, 14, from, { heavy: true, quiet: true });
+    expect(elite.st).toBe('windup'); // capped at 2 refreshes!
+
+    // 5. Boss: stays immune to normal attack hitstun even during brokenT
+    const boss = mkFoe({ poise: 30, boss: true });
+    damageFoe(boss, 35, from, { heavy: true, poiseDmg: 35, quiet: true });
+    expect(boss.brokenT).toBeGreaterThan(0);
+    boss.st = 'windup'; boss.t = 0.1; boss.dur = 1.0;
+    damageFoe(boss, 20, from, { heavy: true, quiet: true });
+    expect(boss.st).toBe('windup');
+  });
 });

@@ -4079,5 +4079,19 @@
   "飞镖回弹更快，命中额外攒杀意": "Faster dart reload and extra Intent on dart hits",
   "飞镖打断敌出招点穴原地定身": "Interrupting enemy windups with darts freezes them in place",
   "飞镖直奔敌人，命中普通蓄力起手可断招": "Hurl a dart; interrupts normal enemy windups",
-  "飞镖飞尽高速折返穿刺，回程翻倍并钉针": "Darts boomerang back for heavy damage and pin needles"
+  "飞镖飞尽高速折返穿刺，回程翻倍并钉针": "Darts boomerang back for heavy damage and pin needles",
+  "三段沉重裂阵，后两刀霸体减伤且强击飞": "Three weighty cleaves; hits 2–3 gain hyper-armor & damage reduction",
+  "三段霸体 · 沉重裂阵": "3-Hit Armor · Heavy Cleave",
+  "两段厚重引招，出刀随时可收刃藏锋": "Two weighty chops; cancel into stance at any moment",
+  "两段厚重引招，自带游身连斩与随时藏锋": "Two weighty chops with dash-chain flow & instant stance cancel",
+  "二刀重破势 · 随时藏锋": "Heavy 2nd Poise Break · Instant Stance",
+  "五段连环 · 二段轻功": "5-Hit Combo · Double Jump",
+  "五段连环均衡，自带空中二段跳": "Balanced 5-hit combo with built-in aerial double jump",
+  "六段疾风 · 轻功游身": "6-Hit Swift · Double Jump & Flow",
+  "六段疾风快刀，自带二段跳与游身不断连": "6-hit swift combo with double jump & dash-chain flow",
+  "厚重两式 · 游身一闪": "Heavy 2-Hit · Dash Flow & Flash",
+  "撞墙伤害翻倍 · 后两刀霸体": "2× Wall-Slam DMG · Hits 2–3 Armored",
+  "贴地疾冲闪避来招，带短暂无敌": "Low dash to evade incoming blows with brief invulnerability",
+  "蹬地跃起躲过贴地扫招，可接空中劈山": "Leap over low sweeps and chain into an aerial plunge",
+  "重破架势 · 后两刀霸体减伤": "Heavy Poise Break · Hits 2–3 Armored DR"
 }

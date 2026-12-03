@@ -46,6 +46,12 @@ export interface WeaponDef {
   stanceMode: StanceMode;
   parryWinMul: number;
   zeroCancelCharge?: boolean;
+  /** Whether this blade natively grants aerial double jump (寒山 / 霜鳞) */
+  doubleJump: boolean;
+  /** Whether dashing mid-combo natively preserves the combo chain (霜鳞 / 无锋) */
+  keepComboDash: boolean;
+  /** Damage reduction ratio while executing hyper-armored swings (e.g. 0.35 = -35% dmg) */
+  armorDr?: number;
   pal: { light: string; heavy: string; iai: string };
   cuts: WeaponCut[];
 }
@@ -56,10 +62,10 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   hanshan: {
     id: 'hanshan',
     name: '寒山旧刀',
-    title: '五段连环 · 均衡全能',
+    title: '五段连环 · 二段轻功',
     unlockBoss: null,
     unlockHint: '初始佩刀',
-    summary: '五段连环刀顺滑连贯，攻守兼备',
+    summary: '五段连环均衡，自带空中二段跳',
     special: '藏锋蓄势出箭步斩，迎敌可借势破招',
     ult: { name: '不见刀', seal: '寒山', summary: '烟身残影穿梭群敌，收刀八段齐爆' },
     forgeCosts: [25, 50, 85],
@@ -80,22 +86,24 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ],
     stanceMode: 'dash',
     parryWinMul: 1,
+    doubleJump: true,
+    keepComboDash: false,
     pal: { light: 'light', heavy: 'heavy', iai: 'iai' },
     cuts: [
-      { pose: 'k1', durMul: 1, dmgMul: 1, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: false },
-      { pose: 'k2', durMul: 1, dmgMul: 1, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: false },
-      { pose: 'k3', durMul: 1, dmgMul: 1, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: false },
-      { pose: 'k4', durMul: 1, dmgMul: 1, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: false },
-      { pose: 'k5', durMul: 1, dmgMul: 1, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: true },
+      { pose: 'k1', durMul: 1.08, dmgMul: 1.05, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: false },
+      { pose: 'k2', durMul: 1.08, dmgMul: 1.05, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: false },
+      { pose: 'k3', durMul: 1.06, dmgMul: 1.06, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: false },
+      { pose: 'k4', durMul: 1.06, dmgMul: 1.06, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: false },
+      { pose: 'k5', durMul: 1.08, dmgMul: 1.08, rangeAdd: 0, halfMul: 1, knockMul: 1, lungeMul: 1, poiseMul: 1, qiMul: 1, heavy: true },
     ],
   },
   thunder: {
     id: 'thunder',
     name: '惊雷陌刀',
-    title: '三段霸体 · 裂阵重劈',
+    title: '三段霸体 · 沉重裂阵',
     unlockBoss: 'ch1_boss_after',
     unlockHint: '斩第一关石雷夺回',
-    summary: '三段大开大合重斩，末刀沉稳难断且强击飞',
+    summary: '三段沉重裂阵，后两刀霸体减伤且强击飞',
     special: '藏锋变招「裂阵斩」：原地劈出六米雷裂冲击波破盾',
     ult: { name: '天雷裂岳', seal: '惊雷', summary: '纵身重劈裂地成渊，三道落雷碎盾破势' },
     forgeCosts: [28, 56, 95],
@@ -116,20 +124,23 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ],
     stanceMode: 'cleave',
     parryWinMul: 1,
+    doubleJump: false,
+    keepComboDash: false,
+    armorDr: 0.35,
     pal: { light: 'thunder_light', heavy: 'thunder_heavy', iai: 'thunder_heavy' },
     cuts: [
-      { pose: 'k1', durMul: 1.24, dmgMul: 1.12, rangeAdd: 0.62, halfMul: 1.22, knockMul: 1.55, lungeMul: 0.92, poiseMul: 1.35, qiMul: 1.2, heavy: false },
-      { pose: 'k2', durMul: 1.26, dmgMul: 1.22, rangeAdd: 0.72, halfMul: 1.28, knockMul: 1.75, lungeMul: 1.0, poiseMul: 1.55, qiMul: 1.3, heavy: true },
-      { pose: 'k5', durMul: 1.15, dmgMul: 1.32, rangeAdd: 0.85, halfMul: 1.32, knockMul: 2.35, lungeMul: 1.25, poiseMul: 1.85, qiMul: 1.45, heavy: true, hyperArmor: true },
+      { pose: 'k1', durMul: 1.42, dmgMul: 1.32, rangeAdd: 0.65, halfMul: 1.24, knockMul: 1.65, lungeMul: 0.90, poiseMul: 1.55, qiMul: 1.25, heavy: true },
+      { pose: 'k2', durMul: 1.48, dmgMul: 1.48, rangeAdd: 0.75, halfMul: 1.30, knockMul: 1.85, lungeMul: 0.96, poiseMul: 1.80, qiMul: 1.38, heavy: true, hyperArmor: true },
+      { pose: 'k5', durMul: 1.32, dmgMul: 1.62, rangeAdd: 0.88, halfMul: 1.35, knockMul: 2.40, lungeMul: 1.18, poiseMul: 2.15, qiMul: 1.55, heavy: true, hyperArmor: true },
     ],
   },
   frost: {
     id: 'frost',
     name: '霜鳞短刃',
-    title: '六段疾风 · 影针引爆',
+    title: '六段疾风 · 轻功游身',
     unlockBoss: 'ch2_boss_after',
     unlockHint: '斩第二关阎虎夺回',
-    summary: '六段疾风快刀攻速极快，每三刀自动钉影针',
+    summary: '六段疾风快刀，自带二段跳与游身不断连',
     special: '藏锋变招「追霜」：瞬穿引爆沿途所有影针与飞镖',
     ult: { name: '千霜影杀', seal: '霜鳞', summary: '十二影针成网钉敌，寒影瞬斩齐爆霜晶' },
     forgeCosts: [28, 56, 95],
@@ -150,23 +161,25 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ],
     stanceMode: 'detonate',
     parryWinMul: 1,
+    doubleJump: true,
+    keepComboDash: true,
     pal: { light: 'frost_light', heavy: 'frost_heavy', iai: 'frost_heavy' },
     cuts: [
-      { pose: 'k1', durMul: 0.72, dmgMul: 0.74, rangeAdd: -0.08, halfMul: 0.96, knockMul: 0.65, lungeMul: 1.06, poiseMul: 0.85, qiMul: 0.85, heavy: false },
-      { pose: 'k2', durMul: 0.72, dmgMul: 0.76, rangeAdd: -0.08, halfMul: 0.96, knockMul: 0.65, lungeMul: 1.06, poiseMul: 0.85, qiMul: 0.85, heavy: false },
-      { pose: 'k4', durMul: 0.76, dmgMul: 0.80, rangeAdd: 0.14, halfMul: 0.95, knockMul: 0.70, lungeMul: 1.16, poiseMul: 0.95, qiMul: 1.0, heavy: false, pin: true },
-      { pose: 'k1', durMul: 0.70, dmgMul: 0.78, rangeAdd: -0.04, halfMul: 1.0, knockMul: 0.65, lungeMul: 1.1, poiseMul: 0.85, qiMul: 0.85, heavy: false },
-      { pose: 'k3', durMul: 0.74, dmgMul: 0.86, rangeAdd: 0.12, halfMul: 1.0, knockMul: 0.88, lungeMul: 0.82, poiseMul: 1.0, qiMul: 1.0, heavy: false },
-      { pose: 'k5', durMul: 0.74, dmgMul: 0.96, rangeAdd: 0.16, halfMul: 1.0, knockMul: 1.1, lungeMul: 1.15, poiseMul: 1.15, qiMul: 1.15, heavy: true, pin: true },
+      { pose: 'k1', durMul: 0.78, dmgMul: 0.78, rangeAdd: -0.08, halfMul: 0.96, knockMul: 0.65, lungeMul: 1.05, poiseMul: 0.85, qiMul: 0.85, heavy: false },
+      { pose: 'k2', durMul: 0.78, dmgMul: 0.80, rangeAdd: -0.08, halfMul: 0.96, knockMul: 0.65, lungeMul: 1.05, poiseMul: 0.85, qiMul: 0.85, heavy: false },
+      { pose: 'k4', durMul: 0.82, dmgMul: 0.84, rangeAdd: 0.14, halfMul: 0.95, knockMul: 0.70, lungeMul: 1.14, poiseMul: 0.95, qiMul: 1.0, heavy: false, pin: true },
+      { pose: 'k1', durMul: 0.76, dmgMul: 0.82, rangeAdd: -0.04, halfMul: 1.0, knockMul: 0.65, lungeMul: 1.08, poiseMul: 0.85, qiMul: 0.85, heavy: false },
+      { pose: 'k3', durMul: 0.80, dmgMul: 0.90, rangeAdd: 0.12, halfMul: 1.0, knockMul: 0.88, lungeMul: 0.82, poiseMul: 1.0, qiMul: 1.0, heavy: false },
+      { pose: 'k5', durMul: 0.82, dmgMul: 1.02, rangeAdd: 0.16, halfMul: 1.0, knockMul: 1.1, lungeMul: 1.15, poiseMul: 1.15, qiMul: 1.15, heavy: true, pin: true },
     ],
   },
   blunt: {
     id: 'blunt',
     name: '无锋断刃',
-    title: '两段引招 · 听声一闪',
+    title: '厚重两式 · 游身一闪',
     unlockBoss: 'ch3_boss_after',
     unlockHint: '斩第三关封寒夺回',
-    summary: '两段简练平斩，出刀随时可收刃藏锋',
+    summary: '两段厚重引招，自带游身连斩与随时藏锋',
     special: '破势时机宽裕四成，破势或闪避立得赤金「听声一闪」',
     ult: { name: '听声 · 一念斩', seal: '无锋', summary: '黑白水墨凝滞一瞬，心眼锁定满倍一字居合' },
     forgeCosts: [30, 60, 100],
@@ -188,10 +201,12 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     stanceMode: 'flash',
     parryWinMul: 1.4,
     zeroCancelCharge: true,
+    doubleJump: false,
+    keepComboDash: true,
     pal: { light: 'blunt_light', heavy: 'blunt_flash', iai: 'blunt_flash' },
     cuts: [
-      { pose: 'k1', durMul: 0.85, dmgMul: 0.84, rangeAdd: 0.06, halfMul: 1.0, knockMul: 0.72, lungeMul: 0.95, poiseMul: 1.1, qiMul: 1.2, heavy: false },
-      { pose: 'k2', durMul: 0.84, dmgMul: 0.92, rangeAdd: 0.12, halfMul: 1.08, knockMul: 0.88, lungeMul: 0.86, poiseMul: 1.25, qiMul: 1.35, heavy: false },
+      { pose: 'k1', durMul: 1.16, dmgMul: 1.02, rangeAdd: 0.08, halfMul: 1.02, knockMul: 0.82, lungeMul: 0.92, poiseMul: 1.25, qiMul: 1.25, heavy: false },
+      { pose: 'k2', durMul: 1.18, dmgMul: 1.14, rangeAdd: 0.14, halfMul: 1.10, knockMul: 1.05, lungeMul: 0.86, poiseMul: 1.45, qiMul: 1.40, heavy: true },
     ],
   },
 };

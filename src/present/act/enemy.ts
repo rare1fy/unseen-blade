@@ -130,6 +130,8 @@ export interface Foe {
   /** the last blow's numbers (death form), and timed blade wounds */ lastDmg: number; uid: number; bleed: number; bleedT: number; bleedTick: number; bleedDrop: number; sunderT: number;
   /** act-118: boomerang dart-mark window (keeps 寻声/牵红 working with 折返!) and exposed window (next blade hit guaranteed crit) */
   dartMarkT?: number; exposeT?: number;
+  /** act-234 Hades-style anti-stunlock & post-break punish counters */
+  staggerCnt?: number; staggerWinT?: number; poiseArmorT?: number; brokenStags?: number;
   /** the dummy's wobble (lean angles and their speeds, rad) */ wob: { x: number; z: number; vx: number; vz: number };
   /** the stronger variant (+80 % HP, bigger, one extra trick) */ elite: boolean; role: Role;
   /** the attack under way ('cut' 'slam' 'sweep' 'poke' 'lunge' 'shoot' 'cast' 'thunder' …) and follow-ups left (elite double cut / lunge) */
@@ -319,13 +321,21 @@ export function updateFoe(f: Foe, w: FoeWorld, dt: number) {
   f.sunderT = Math.max(0, f.sunderT - dt);
   if ((f.dartMarkT ?? 0) > 0) f.dartMarkT = Math.max(0, (f.dartMarkT ?? 0) - dt);
   if ((f.exposeT ?? 0) > 0) f.exposeT = Math.max(0, (f.exposeT ?? 0) - dt);
+  if ((f.staggerWinT ?? 0) > 0) {
+    f.staggerWinT = Math.max(0, (f.staggerWinT ?? 0) - dt);
+    if (f.staggerWinT <= 0) f.staggerCnt = 0;
+  }
+  if ((f.poiseArmorT ?? 0) > 0) {
+    f.poiseArmorT = Math.max(0, (f.poiseArmorT ?? 0) - dt);
+    if (f.poiseArmorT > 0 && f.st !== 'stagger') f.a.tint(0xeef4ff, 0.28);
+  }
   // act-113 / act-138: guard-break vulnerability window & escalating poise cap (+25% per break, capped at 2×)
   if (f.brokenT > 0) {
     f.brokenT = Math.max(0, f.brokenT - dt);
     if (f.brokenT <= 0) {
       f.poiseBreaks = (f.poiseBreaks ?? 0) + 1;
       const cap = Math.round((f.d?.poise ?? 0) * (1 + 0.25 * Math.min(4, f.poiseBreaks)));
-      f.poise = cap; f.poiseIdleT = 0;
+      f.poise = cap; f.poiseIdleT = 0; f.brokenStags = 0;
     }
     else if (f.st === 'stagger') f.a.tint(0xffcf54, 0.20 + 0.16 * Math.sin(clock.time * 16));
   } else if (f.d && f.d.poise > 0) {
@@ -953,9 +963,10 @@ export function damageFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock?:
   const away = f.pos.clone().sub(from).setY(0); if (away.lengthSq() < 1e-4) away.set(0, 0, -1); away.normalize();
   const isCrowd = !!f.d?.half || f.role === 'mob' || f.role === 'ly_looter' || f.role === 'xp_conscript';
   const inHotArmor = !isCrowd && f.role !== 'totem' && f.st === 'windup' && (f.dur - f.t <= HOT);
+  const antiStunlock = (f.d?.poise ?? 0) <= 0 && (f.poiseArmorT ?? 0) > 0;
   if (!o.dot) {
-    // poise foes or medium foes in HOT red-gold glint only flinch (windup stays readable & uninterruptible by light attacks)
-    if ((f.d.poise > 0 && (f.st === 'windup' || f.st === 'strike')) || (inHotArmor && !o.heavy) || f.role === 'totem') f.a.hit(Math.min(1.5, 0.75 + dmg / 16));
+    // poise foes, anti-stunlock armored mobs, or medium foes in HOT red-gold glint only flinch (windup stays readable)
+    if ((f.d.poise > 0 && (f.st === 'windup' || f.st === 'strike')) || (inHotArmor && !o.heavy) || antiStunlock || f.role === 'totem') f.a.hit(Math.min(1.5, 0.75 + dmg / 16));
     else f.a.hurt(Math.min(1.7, 0.85 + dmg / 14));
     if (f.role !== 'totem') f.vel.addScaledVector(away, ((o.knock ?? 1) * 6 * TUNE.knock) / f.d.mass);
   }
@@ -968,17 +979,34 @@ export function damageFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock?:
       if (f.poise <= 0) {
         f.poise = 0;
         f.brokenT = POISE_BREAK_DUR;
+        f.brokenStags = 0;
         dropTeles(f); f.attacking = false; f.lunge = null; f.combo = 0;
         setSt(f, 'stagger', 1.25);
         f.a.play(new Action('hurt', 1.0, 0.1, { power: 1.7 }));
         f.a.tint(0xfff0b0, 0.95);
         if (!o.quiet) cue('guardBreak', 1);
       }
+    } else if (!f.d.boss && o.heavy && f.st !== 'strike' && (f.brokenStags ?? 0) < 2) {
+      // act-234 Hades-style post-break punish: non-boss elites in brokenT eat brief heavy hitstun (max 2 refreshes per break)
+      f.brokenStags = (f.brokenStags ?? 0) + 1;
+      dropTeles(f); f.attacking = false; f.lunge = null; f.combo = 0;
+      setSt(f, 'stagger', 0.28);
+      f.cd = Math.max(f.cd, 0.28);
     }
-  } else if ((o.stagger ?? 0.28) > 0 && f.st !== 'strike') {
-    // act-138: medium melee foes gain hyper-armor during their HOT red-gold commit window — light attacks cannot interrupt them!
-    if (inHotArmor && !o.heavy) return false;
-    dropTeles(f); f.attacking = false; f.lunge = null; f.combo = 0; setSt(f, 'stagger', o.stagger ?? 0.28); f.cd = Math.max(f.cd, 0.25);
+  } else if ((o.stagger ?? (o.heavy ? 0.42 : 0.15)) > 0 && f.st !== 'strike') {
+    // act-234: unarmored mobs resist stunlock after 3 rapid hits (1.35s counter-armor) & keep HOT red-gold commit armor
+    if (antiStunlock || (inHotArmor && !o.heavy)) return false;
+    const stagDur = o.stagger ?? (o.heavy ? 0.42 : 0.15);
+    dropTeles(f); f.attacking = false; f.lunge = null; f.combo = 0;
+    setSt(f, 'stagger', stagDur);
+    f.cd = Math.max(f.cd, o.heavy ? 0.30 : 0.18);
+    f.staggerCnt = (f.staggerCnt ?? 0) + 1;
+    f.staggerWinT = 2.4;
+    if (f.staggerCnt >= 3) {
+      f.staggerCnt = 0;
+      f.poiseArmorT = 1.35;
+      fxRing(f.pos.clone().setY(0.18), 0xe8f0ff, f.d.r + 0.38, { life: 0.28 } as never);
+    }
   }
   return false;
 }

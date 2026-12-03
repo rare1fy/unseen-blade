@@ -87,10 +87,10 @@ interface MoveEntry {
 function comboSteps(wid: WeaponId, maxCuts?: number): StepEvent[] {
   const n = Math.min(maxCuts ?? WEAPONS[wid].cuts.length, WEAPONS[wid].cuts.length);
   const gaps: Record<WeaponId, number[]> = {
-    hanshan: [0, 0.28, 0.56, 0.98, 1.38],
-    thunder: [0, 0.36, 0.74],
-    frost: [0, 0.20, 0.40, 0.68, 0.88, 1.22],
-    blunt: [0, 0.24],
+    hanshan: [0, 0.34, 0.68, 1.14, 1.62],
+    thunder: [0, 0.48, 0.98],
+    frost: [0, 0.24, 0.48, 0.80, 1.04, 1.44],
+    blunt: [0, 0.38],
   };
   const ts = gaps[wid];
   const out: StepEvent[] = [];
