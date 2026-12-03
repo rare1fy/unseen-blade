@@ -142,9 +142,8 @@ import { RewardFeed } from './rewardFeed';
 import { Duel, type DuelHost } from './qte';
 /** 11-17: the 刀谱 links the first few openings of which are slowed down to teach them (二段跳 is no link; 穿风斩 / 劈山 / 回锋斩 are known from the start) */
 // (11-18: 断云, 牵红, 踏顶 too; 掠地 not — like 二段跳 it is on whenever she is in the air, so it would slow every jump)
-const TEACH = ['chase', 'back', 'cdart', 'launch', 'kick', 'keep', 'pause', 'acut', 'reel', 'stomp'];
-/** 11-18: the new 刀谱's blade blows count as cuts for the boons (出血, 裂甲, 搏命, 枭首) — boons.ts isBladeHit stays as it is */
-const bladeHit = (kind: string) => isBladeHit(kind) || kind === 'acut' || kind === 'acutF' || kind === 'acutS' || kind === 'swoop';
+const TEACH = ['hs_cloud', 'th_whirl', 'th_kick', 'th_meteor', 'fr_fan', 'fr_chase'];
+const bladeHit = (kind: string) => isBladeHit(kind);
 import { interruptFoe, POISE_BREAK_MUL } from './enemy';
 import { ROLE_AI } from './foes/roles';
 import { unfade } from './foes/fade';
@@ -4591,6 +4590,7 @@ export class ActShow {
       h.inv = 0; h.counterT = 0; h.parryT = 0;
       this.intent = setup.intent ?? 0; this.hud.intent = this.intent;
       this.perks = { moves: { ...ALL_MOVES }, owned: {} };
+      this.wardCd = 0; this.wardShield = 0; this.swiftStacks = 0; this.swiftT = 0; this.counterEdgeReady = false;
       if (setup.boons) {
         for (const [id, tier] of Object.entries(setup.boons)) {
           if (tier != null) this.perks.owned[id] = tier;
@@ -4693,7 +4693,7 @@ export class ActShow {
     }
     this.musicHold = null;
     if (this.justDied) { this.justDied = false; this.pendingDeathTalk = true; after(0.3, () => cue('stingRevive', 1)); }
-    this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.fragileShield = 0; this.burstDmg = 0; this.waveQueue = [];
+    this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.fragileShield = 0; this.wardShield = 0; this.wardCd = 0; this.swiftStacks = 0; this.swiftT = 0; this.counterEdgeReady = false; this.burstDmg = 0; this.waveQueue = [];
     this.perks = newPerks(); this.room = -1; this.kills = 0; this.locale = 'ninja_wilds'; this.recent = []; this.plan = null; this.demo.stop(); this.syncMarks();
     TUNE.heroHp = 100; return this.buildRoom(true);
   }
@@ -4775,7 +4775,7 @@ export class ActShow {
     this.fightLog = { t0: clock.time, dmg: {}, bosses: [], taken: { n: 0, sum: 0, byBoss: 0 }, healed: 0 };
     this.mods = runMods(profile()); this.defy = this.mods.deathDefy; this.usedRevive = false; this.eliteKills = 0; this.bossKilled = false; this.usedPoolBosses.clear();
     this.genBlessings.clear(); this.ksShield = 0; this.ksRevenge = false; this.intentBonusAcc = 0;
-    this.fragileShield = 0; this.burstDmg = 0; this.burstLastAt = -9; this.lastHitstopAt = -9; this.poisePopAt = -9;
+    this.fragileShield = 0; this.wardShield = 0; this.wardCd = 0; this.swiftStacks = 0; this.swiftT = 0; this.counterEdgeReady = false; this.burstDmg = 0; this.burstLastAt = -9; this.lastHitstopAt = -9; this.poisePopAt = -9;
     this.rewardBag = freshRewardBag(); this.waveQueue = []; this.waveDrainT = 0;
     this.resetCombo(); this.hud.synergies = [];
     // 杜五's provisions (one run): 炙肉胡饼 +15 血上限, 五铢钱囊 40 铜钱, 瓦壶烈酒 the first blow costs nothing
@@ -4916,7 +4916,7 @@ export class ActShow {
       this.pruneChapterModels();
     }
     triggerMiniGC();
-    this.bossDefeated = false; this.poolBossRoom = false;
+    this.bossDefeated = false; this.poolBossRoom = false; this.wardCd = 0; this.roomDrinkHeal = 0;
     if (!isYard && this.plan && !this.viewSpec && !res) this.visited.push(this.plan.type);
     const job = !res && OPT.roomAhead && !this.viewSpec && !this.forceSpec && !this.forceShape && !this.forceMap && !this.noArena
       && (!__WX__ || bladeWorking()) ? this.ahead.find(j => j.plan === this.plan && j.region === this.region && j.room === this.room) : undefined;
@@ -5245,10 +5245,10 @@ export class ActShow {
       grantChaseMove: on => {
         if (!this.hero) return;
         if (on) {
-          if (this.eventChaseBackup === null) this.eventChaseBackup = !!this.hero.moves.chase;
-          this.hero.moves.chase = true;
+          if (this.eventChaseBackup === null) this.eventChaseBackup = !!this.hero.moves.fr_chase;
+          this.hero.moves.fr_chase = true;
         } else if (this.eventChaseBackup !== null) {
-          this.hero.moves.chase = this.eventChaseBackup;
+          this.hero.moves.fr_chase = this.eventChaseBackup;
           this.eventChaseBackup = null;
         }
       },
@@ -5859,6 +5859,12 @@ export class ActShow {
   private waveDrainT = 0;
   private rewardBag: BagRewardKind[] = freshRewardBag();
   private fragileShield = 0;
+  private wardShield = 0;
+  private wardCd = 0;
+  private swiftStacks = 0;
+  private swiftT = 0;
+  private counterEdgeReady = false;
+  private shadowEchoProcAt = -9;
   private burstDmg = 0;
   private burstLastAt = -9;
   private lastHitstopAt = -9;
@@ -6322,7 +6328,7 @@ export class ActShow {
     airFoe: (p, y, r) => this.airFoe(p, y, r), airHold: (f, y) => this.airHold(f, y), airCut: o => this.airCut(o), airSlam: o => this.airSlam(o),
     swoop: o => this.swoopCut(o), reelTarget: (p, min) => this.reelTarget(p, min), reel: o => this.reelIn(o),
     stompable: (p, y) => this.stompable(p, y), stomp: o => this.stompOn(o),
-    dart: o => { this.dartsThrown++; const dmg = Math.max(1, Math.round(TUNE.dartDmg * (o.dmgMul ?? 1))); const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), dmg, TUNE.dartRange); d.link = o.link ?? 0; d.back = hasBoon(this.perks, 'boomerang') ? v(this.perks, 'boomerang') / 100 : 0; d.aimTarget = o.target ?? null; this.darts.push(d); },
+    dart: o => { this.dartsThrown++; const dmg = Math.max(1, Math.round(TUNE.dartDmg * (o.dmgMul ?? 1))); const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), dmg, TUNE.dartRange); d.link = o.link ?? 0; d.back = this.hero?.moves.fr_return ? 1.5 : 0; d.aimTarget = o.target ?? null; this.darts.push(d); },
     chaseTarget: () => this.chaseTarget(), chase: o => this.chaseFx(o),
     stickWorld: () => V3(this.inp.move.x, 0, -this.inp.move.y),
     // act-27: the dart's aim — the finger dragged off the dart button, else the stick (keys / pad)
@@ -7010,7 +7016,16 @@ export class ActShow {
       if (l > f.d.r + 0.3 && Math.abs(Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz)) > o.half) continue;
       this.hitFoe(f, o.dmg, o.from, { knock: 0.15, heavy: true, kind: 'launch', stagger: 1.5 }); n++;
       const fGy = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0;
-      if ((f.st as string) !== 'dead' && this.launchable(f)) { f.airV = 10.5; f.pos.y = Math.max(f.pos.y, fGy + 0.05); f.vel.set(fx * 1.2, 0, fz * 1.2); this.lofted.set(f, clock.time); }
+      if ((f.st as string) !== 'dead') {
+        if (this.launchable(f)) {
+          f.airV = 10.5; f.pos.y = Math.max(f.pos.y, fGy + 0.05); f.vel.set(fx * 1.2, 0, fz * 1.2);
+          this.lofted.set(f, clock.time);
+        } else {
+          // 升龙断云对霸体头目补偿：不白板，标记短暂空中锁定让断云三连与砸地同样打满！
+          f.mem.airLockAt = clock.time;
+          this.lofted.set(f, clock.time);
+        }
+      }
     }
     if (this.props) this.applyProps(this.props.hitArc(o.from, o.yaw, o.range, o.half, { src: 'hero', heavy: true }, this.targets()));
     this.leaves?.blast(o.from.x + fx, o.from.z + fz, 1.6, 4);
@@ -7034,162 +7049,207 @@ export class ActShow {
     dustBlocks(o.from.clone().addScaledVector(o.dir, 0.6), 6, o.dir.clone());
     if (this.props) this.applyProps(this.props.hitCircle(at.x, at.z, 0.75, { src: 'hero', heavy: true, slide: true, dir: [o.dir.x, o.dir.z] }, this.targets()));
     if (!best) return 0;
-    this.hitFoe(best, o.dmg, o.from, { knock: 0, heavy: true, kind: 'kick', stagger: 1.4 });
+    this.hitFoe(best, o.dmg, o.from, { knock: 0, heavy: true, kind: 'kick', stagger: 1.4, poiseMul: isBoss(best) ? 2.2 : 1.5 });
     if (best.st !== 'dead') {
-      const fly = this.launchable(best), sp = fly ? 15 : 5 / Math.max(1, best.d.mass * 0.6);
-      best.vel.copy(o.dir).setY(0).normalize().multiplyScalar(sp); if (fly) { best.airV = 4.2; best.pos.y = Math.max(best.pos.y, 0.05); }
+      const fly = this.launchable(best), sp = fly ? 16.5 : 5.5 / Math.max(1, best.d.mass * 0.6);
+      best.vel.copy(o.dir).setY(0).normalize().multiplyScalar(sp); if (fly) { best.airV = 4.6; best.pos.y = Math.max(best.pos.y, 0.05); }
     }
-    fxShock(best.pos.clone().setY(0.12), 0xeadcc4, 1.35, { life: 0.26 });
-    fxImpact(best.a.chest(), 0xfff0d0, 1.25, { dir: o.dir.clone(), ground: false, stop: false, shake: false }); cue('wallSlam', 0.55); this.feel('kick', true, 1, o.dir.clone());
+    fxShock(best.pos.clone().setY(0.12), 0xffd258, 2.2, { life: 0.34 });
+    fxRing(best.pos.clone().setY(0.1), 0xffe484, 2.6, { life: 0.35, width: 0.16 } as never);
+    // 穿心雷踹 (th_kick): 命中爆雷波及周围敌兵
+    for (const o2 of this.foes.slice()) {
+      if (o2 === best || o2.st === 'dead' || o2.pos.distanceTo(best.pos) > 2.6 + o2.d.r) continue;
+      this.hitFoe(o2, Math.round(o.dmg * 0.65), best.pos, { knock: 1.2, heavy: true, kind: 'kick', stagger: 0.7 });
+    }
+    fxImpact(best.a.chest(), 0xffe880, 1.4, { dir: o.dir.clone(), ground: false, stop: false, shake: false }); cue('wallSlam', 0.7); cue('thunder', 0.45); this.feel('kick', true, 1, o.dir.clone());
     this.leaves?.blast(best.pos.x, best.pos.z, 1.5, 6);
     return 1;
   }
   // ------------------------------------------------------------ 11-18 秘传：改招为主
   // (用户：「我打了半天了还没个新招，一直在给我加数值。强化卡片也难以辨认都是干嘛的」) every boon changes how one button plays — each of
   // these is the boon's own picture and blow; the boons.ts table is the list, its `slot` the button
-  /** 透骨 (act-138 强化): past the 2nd thrust's point a crisp 3D voxel lance-pierce beam shoots straight through a row of foes + muzzle air-ring */
-  private pierceLine(from: THREE.Vector3, dir: THREE.Vector3, dmg: number) {
-    const L = v(this.perks, 'pierce'), a = from.clone().addScaledVector(dir, 0.55).setY(1.0), b = from.clone().addScaledVector(dir, L).setY(1.0);
-    slashArc.line({ a, b, width: 0.96, y: 1.0, palette: 'stab', sweep: 0.018, fade: 0.36 });
-    fxRing(a.clone().setY(1.0), 0xdcf4ff, 0.9, { life: 0.22, width: 0.14 } as never);
-    for (let i = 1; i <= 4; i++) fxSparks(a.clone().lerp(b, i / 4), 0xeef8ff, 4, 3.6, { dir, dirK: 0.9 });
-    cue('bladeRing', 0.55);
+  /** 奔雷贯阵 (th_bolt): 8.0m unblockable golden thunder lance piercing straight through shield formations */
+  private pierceLine(from: THREE.Vector3, dir: THREE.Vector3, dmg: number, len = 8.0) {
+    const L = len, a = from.clone().addScaledVector(dir, 0.55).setY(1.0), b = from.clone().addScaledVector(dir, L).setY(1.0);
+    slashArc.line({ a, b, width: 1.18, y: 1.0, palette: 'thunder_heavy', sweep: 0.018, fade: 0.38 });
+    fxRing(a.clone().setY(1.0), 0xffe078, 1.15, { life: 0.25, width: 0.16 } as never);
+    for (let i = 1; i <= 5; i++) fxSparks(a.clone().lerp(b, i / 5), 0xfff0a0, 5, 4.2, { dir, dirK: 0.9 });
+    cue('bladeRing', 0.65); cue('thunder', 0.45);
     const ab = b.clone().sub(a).setY(0), L2 = Math.max(1e-4, ab.lengthSq()); let n = 0;
     for (const f of this.foes.slice()) {
       if (f.st === 'dead') continue;
       const t = f.pos.clone().sub(a).setY(0).dot(ab) / L2; if (t < 0 || t > 1) continue;
-      const q = a.clone().addScaledVector(ab, t); if (Math.hypot(f.pos.x - q.x, f.pos.z - q.z) > f.d.r + 0.35) continue;
-      if (f.pos.distanceTo(from) < TUNE.atkRange + 1.2) continue;   // (the thrust itself already hit the near ones)
-      this.hitFoe(f, Math.round(dmg * v2(this.perks, 'pierce') / 100), from, { knock: 0.9, heavy: false, kind: 'echo' }); n++;
+      const q = a.clone().addScaledVector(ab, t); if (Math.hypot(f.pos.x - q.x, f.pos.z - q.z) > f.d.r + 0.55) continue;
+      // kind 'plunge' bypasses frontal shield blocks so 奔雷贯阵 truly shatters shield formations!
+      this.hitFoe(f, Math.round(dmg * 1.85), from, { knock: 1.2, heavy: true, kind: 'plunge', poiseMul: 1.65 }); n++;
     }
-    if (this.props) this.applyProps(this.props.hitSeg(a, b, 0.35, { src: 'hero', heavy: false }, this.targets()));
-    if (n) this.feel('k4', false, n, dir.clone());
+    if (this.props) this.applyProps(this.props.hitSeg(a, b, 0.45, { src: 'hero', heavy: true }, this.targets()));
+    if (n) this.feel('k5', true, n, dir.clone());
   }
-  /** 荡刃 (act-138 强化): expanded 3rd-cut sweep throws a crisp 3D voxel outer wind-steel ring + flat ground draft */
-  private spinRing(at: THREE.Vector3, r: number) {
-    slashArc.ringArc(at, r, 0.92, 'spin', 0.24, 22);
-    fxRing(at.clone().setY(0.9), 0xe8f4ff, r, { life: 0.26, width: 0.14, fill: 0.03, bright: 1.25 } as never);
-    fxRing(at.clone().setY(0.08), 0xc8d8e8, r * 0.95, { life: 0.32, width: 0.09, fill: 0.02 } as never);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; fxSparks(at.clone().add(V3(Math.sin(a) * r, 0.9, Math.cos(a) * r)), 0xeaf4ff, 2, 2.8, { dir: V3(Math.cos(a), 0, -Math.sin(a)), dirK: 0.9, life: 0.22 }); }
-    this.leaves?.blast(at.x, at.z, r + 0.5, 4);
+  /** 月牙刀芒 / 八方雷旋 expanded sweep ring */
+  private spinRing(at: THREE.Vector3, r: number, gold = false) {
+    slashArc.ringArc(at, r, 0.92, gold ? 'thunder_heavy' : 'spin', 0.28, 24);
+    fxRing(at.clone().setY(0.9), gold ? 0xffe070 : 0xe8f4ff, r, { life: 0.28, width: 0.16, fill: 0.03, bright: 1.3 } as never);
+    fxRing(at.clone().setY(0.08), gold ? 0xf2b848 : 0xc8d8e8, r * 0.95, { life: 0.34, width: 0.10, fill: 0.02 } as never);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; fxSparks(at.clone().add(V3(Math.sin(a) * r, 0.9, Math.cos(a) * r)), gold ? 0xfff0a0 : 0xeaf4ff, 2, 3.2, { dir: V3(Math.cos(a), 0, -Math.sin(a)), dirK: 0.9, life: 0.24 }); }
+    this.leaves?.blast(at.x, at.z, r + 0.6, 5);
   }
-  /** 错身 (act-138 强化): each foe her dash goes through takes a crisp 3D voxel diagonal pass-slash across the chest */
+  /** 错身留影 (fr_mirage) / 错身一闪 (bl_shadow): dash pass-through slash */
   private passHit = new Map<number, number>();
   private passing(o: { a: THREE.Vector3; b: THREE.Vector3; n: number }) {
-    const hasPass = hasBoon(this.perks, 'passCut');
+    const hasFrost = !!this.hero?.moves.fr_mirage;
+    const hasBlunt = !!this.hero?.moves.bl_shadow;
     const hasLuBuKs = equippedKeepsake(profile(), this.dbgAllWeapons) === 'lubu';
-    if (!hasPass && !hasLuBuKs) return;
+    if (!hasFrost && !hasBlunt && !hasLuBuKs) return;
     const ab = o.b.clone().sub(o.a).setY(0), L2 = Math.max(1e-4, ab.lengthSq()), dir = ab.lengthSq() > 1e-6 ? ab.clone().normalize() : this.hero.a.fwd();
     for (const f of this.foes.slice()) {
       if (f.st === 'dead' || this.passHit.get(f.uid) === o.n) continue;
       const t = Math.max(0, Math.min(1, f.pos.clone().sub(o.a).setY(0).dot(ab) / L2)), q = o.a.clone().addScaledVector(ab, t);
-      if (Math.hypot(f.pos.x - q.x, f.pos.z - q.z) > f.d.r + 0.55) continue;
+      if (Math.hypot(f.pos.x - q.x, f.pos.z - q.z) > f.d.r + 0.62) continue;
       this.passHit.set(f.uid, o.n);
       const c = f.a.chest(), side = V3(dir.z, 0, -dir.x);
-      slashArc.clashCross(c, side, 0.48, hasLuBuKs && !hasPass ? 'blunt_flash' : 'dcut', 0.22, 0.82);
-      fxSparks(c, hasLuBuKs && !hasPass ? 0xffb088 : 0xdcf4ff, 6, 3.2);
-      const dmg = hasPass ? Math.max(4, Math.round(TUNE.atkDmg * v(this.perks, 'passCut') / 100)) : Math.max(4, Math.round(TUNE.atkDmg * 0.45));
-      this.hitFoe(f, dmg, o.a, { knock: 0, heavy: false, kind: 'pass', stagger: 0, poiseMul: hasLuBuKs ? 2.0 : 1 });
-      this.feel('k2', false, 1, dir.clone());
+      slashArc.clashCross(c, side, 0.48, hasBlunt || (hasLuBuKs && !hasFrost) ? 'blunt_flash' : 'dcut', 0.24, 0.92);
+      fxSparks(c, hasBlunt ? 0xffa878 : hasFrost ? 0x9cf0ff : 0xffb088, 8, 3.6);
+      const dmg = hasBlunt ? Math.round(TUNE.atkDmg * 1.35) : hasFrost ? Math.round(TUNE.atkDmg * 1.25) : Math.max(4, Math.round(TUNE.atkDmg * 0.45));
+      this.hitFoe(f, dmg, o.a, { knock: 0, heavy: hasBlunt, kind: 'pass', stagger: hasBlunt ? 0.35 : 0, poiseMul: hasBlunt ? 1.8 : hasLuBuKs ? 2.0 : 1.15 });
+      if (hasFrost && (f.st as string) !== 'dead') f.dartMarkT = Math.max(f.dartMarkT ?? 0, TUNE.chaseWin);
+      if (hasBlunt && this.hero) this.hero.parryWinBoostT = 2.4;
+      this.feel('k2', hasBlunt, 1, dir.clone());
     }
   }
-  /** 掠顶 (act-138 强化): high over a foe, a crisp vertical 3D voxel downward crescent chop onto its crown */
+  /** 掠顶 placeholder kept for HeroWorld interface compatibility (moved to weapon manuals) */
   private overHit = new Map<number, number>();
-  private overhead(o: { at: THREE.Vector3; y: number; n: number }) {
-    if (!hasBoon(this.perks, 'vault')) return 0;
-    let n = 0;
-    const fwd = this.hero.a.fwd().setY(0).normalize();
-    for (const f of this.foes.slice()) {
-      if (f.st === 'dead' || this.overHit.get(f.uid) === o.n) continue;
-      if (Math.hypot(f.pos.x - o.at.x, f.pos.z - o.at.z) > f.d.r + 0.5) continue;
-      this.overHit.set(f.uid, o.n); n++;
-      const head = f.a.head();
-      slashArc.clashCross(head.clone().add(V3(0, 0.15, 0)), fwd, Math.PI * 0.46, 'iai', 0.22, 0.78);
-      fxSparks(head, 0xfff4d8, 8, 3.2); cue('swingLight', 0.75);
-      this.hitFoe(f, v(this.perks, 'vault'), o.at.clone().setY(0), { knock: 0.2, heavy: false, kind: 'overhead', stagger: 0.45 });
-    }
-    if (n) this.feel('k1', false, n, V3(0, 0, 0));
-    return n;
+  private overhead(_o: { at: THREE.Vector3; y: number; n: number }) {
+    return 0;
   }
-  /** 留影: where a dash starts (once every few seconds) she leaves herself standing — a pale copy of her body, the foes near it turn on it
-   *  for its time; struck (or out of time) it goes up in smoke */
+  /** 错身留影 (fr_mirage): dash leaves a frost mirage decoy that taunts foes for 1.6s and detonates into frost needles on pop */
   private decoy: { g: THREE.Group; mat: THREE.MeshBasicMaterial; pos: THREE.Vector3; t: number; life: number } | null = null; private decoyCd = 0;
   private dashed(o: { at: THREE.Vector3; yaw: number }) {
-    if (!hasBoon(this.perks, 'decoy') || this.decoyCd > 0) return;
-    this.decoyCd = v2(this.perks, 'decoy'); this.dropDecoy(false);
-    const h = this.hero, body = h.a.body.clone(true), mat = new THREE.MeshBasicMaterial({ color: 0xa8b4f0, transparent: true, opacity: 0.66, depthWrite: false });
+    if (!this.hero?.moves.fr_mirage || this.decoyCd > 0) return;
+    this.decoyCd = 2.8; this.dropDecoy(false);
+    const h = this.hero, body = h.a.body.clone(true), mat = new THREE.MeshBasicMaterial({ color: 0x8ae0ff, transparent: true, opacity: 0.68, depthWrite: false });
     body.traverse(m => { const mm = m as THREE.Mesh; if (mm.isMesh) { mm.material = mat; mm.castShadow = false; } });
     const g = new THREE.Group(); g.add(body); g.position.copy(o.at).setY(0); g.rotation.y = o.yaw; scene.add(g);
-    this.decoy = { g, mat, pos: o.at.clone().setY(0), t: 0, life: v(this.perks, 'decoy') };
-    smokeBurst(o.at.clone().setY(0), 0.35, 5, { size: 0.22, life: 0.4 }); cue('whoosh', 0.4);
+    this.decoy = { g, mat, pos: o.at.clone().setY(0), t: 0, life: 1.6 };
+    smokeBurst(o.at.clone().setY(0), 0.38, 6, { size: 0.24, life: 0.4 }); cue('whoosh', 0.45);
   }
   private dropDecoy(puff = true) {
     const d = this.decoy; if (!d) return; this.decoy = null;
-    if (puff) { smokeBurst(d.pos.clone(), 0.5, 9, { size: 0.26, life: 0.55 }); cue('whoosh', 0.5); }
+    if (puff) {
+      smokeBurst(d.pos.clone(), 0.6, 10, { size: 0.28, life: 0.55 });
+      fxRing(d.pos.clone().setY(0.12), 0x8ae8ff, 3.2, { life: 0.36, width: 0.14 } as never);
+      fxSparks(d.pos.clone().setY(0.8), 0xc8f6ff, 14, 5.0);
+      cue('whoosh', 0.55); cue('dartThrow', 0.65);
+      // 错身留影假身爆裂：对 3.2m 内敌兵造成霜爆伤害并自动钉影针
+      if (this.phase === 'fight' || this.phase === 'yard') {
+        for (const f of this.foes.slice()) {
+          if (f.st === 'dead' || f.pos.distanceTo(d.pos) > 3.2 + f.d.r) continue;
+          this.hitFoe(f, Math.round(TUNE.atkDmg * 0.9), d.pos, { knock: 0.5, heavy: false, kind: 'dart', stagger: 0.35 });
+          if ((f.st as string) !== 'dead') f.dartMarkT = Math.max(f.dartMarkT ?? 0, TUNE.chaseWin);
+        }
+      }
+    }
     scene.remove(d.g); d.mat.dispose();
   }
-  /** the decoy's frame: it shimmers; the foes near it aim there (foeWorld.heroPos is moved for them — see the foe loop); a blow that lands
-   *  on it (its attacker's wind-up ends near it) bursts it */
   private decoyStep(dt: number) {
     this.decoyCd = Math.max(0, this.decoyCd - dt);
     const d = this.decoy; if (!d) return;
     d.t += dt; d.mat.opacity = (0.56 + 0.12 * Math.sin(d.t * 18)) * Math.min(1, (d.life - d.t) / 0.2 + 0.2);
     if (d.t >= d.life || !this.hero.alive || this.phase !== 'fight' && this.phase !== 'yard') this.dropDecoy();
   }
-  /** who the decoy is drawing right now: live foes within 6 m of it (not the boss), nearer to it than to her */
   private decoyFor(f: Foe) { const d = this.decoy; return !!d && f.st !== 'dead' && !isBoss(f) && f.pos.distanceTo(d.pos) < 6 && f.pos.distanceTo(d.pos) < f.pos.distanceTo(this.hero.pos) + 1.5; }
-  /** 截脉: the dart pins a foe — its blow broken off, it stands rigid (a cold ring at its feet, a pale tint) */
-  private pinFoe(f: Foe) {
-    if (f.kind === 'dummy') { f.a.tint(0xbfe8ff, 0.8); fxRing(f.pos.clone().setY(0.06), 0xbfe8ff, f.d.r + 0.4, { life: 0.5 } as never); return; }
-    if (isBoss(f)) return;
-    interruptFoe(f, v(this.perks, 'pin')); f.vel.set(0, 0, 0); this.pinned.set(f.uid, v(this.perks, 'pin'));
-    fxRing(f.pos.clone().setY(0.06), 0xbfe8ff, f.d.r + 0.45, { life: 0.4 } as never); fxSparks(f.a.chest(), 0xdff4ff, 10, 2.5);
+  /** 截脉（点穴控制）：飞镖打断敌人蓄力/施法时触发点穴，原地定身不动 2.2/3.0/3.8 秒（精英 55%，头目短定+重破势带 7s 冷却） */
+  private pinFoe(f: Foe, bossInterrupt = false) {
+    if (f.kind === 'dummy') { f.a.tint(0xffe090, 0.85); fxRing(f.pos.clone().setY(0.06), 0xc8b4ff, f.d.r + 0.5, { life: 0.55 } as never); return; }
+    const shad2 = archTier(this.perks, 'shadow') >= 2 ? 1.25 : 1;
+    const baseDur = v(this.perks, 'pin');
+    if (baseDur <= 0) return;
+    let dur = baseDur * shad2;
+    if (isBoss(f)) {
+      if (!bossInterrupt || f.inv > 0 || clock.time - (f.mem.pinBossAt ?? -99) < 7.0) return;
+      f.mem.pinBossAt = clock.time;
+      dur = (0.75 + 0.25 * tierOf(this.perks, 'pin')) * shad2;
+      // Boss 点穴同时造成高额破势冲击
+      damageFoe(f, 0, this.hero.pos.clone(), { knock: 0, stagger: dur, poiseDmg: 38, heavy: true });
+    } else if (f.elite) {
+      dur *= 0.55;
+    }
+    interruptFoe(f, dur);
+    f.vel.set(0, 0, 0);
+    f.mem.acupoint = 1;
+    this.pinned.set(f.uid, dur);
+    fxRing(f.pos.clone().setY(0.08), 0xc8b4ff, f.d.r + 0.62, { life: 0.55, width: 0.14 } as never);
+    fxRing(f.pos.clone().setY(1.05), 0xffe488, f.d.r + 0.35, { life: 0.42, width: 0.1 } as never);
+    fxSparks(f.a.chest(), 0xffe8a0, 14, 4.2);
+    cue('parry', 0.85); cue('bladeRing', 0.65, 1.35);
+    popPix('点穴！', f.a.head().add(V3(0, 0.62, 0)), { tier: 'highlight', slash: 'gold', color: '#fff8d4', accent: '#a896ff', life: 1.05 });
+    // 影脉 3 件极势：触发点穴立刻追斩一道大影刃！
+    if (archTier(this.perks, 'shadow') >= 3) this.triggerShadow3Slash(f);
   }
-  /** pinned foes this frame: stand still, tinted cold; a ring pulses at the feet */
+  /** 影脉 3 件极势大影刃：点穴或引爆影印时召出重型紫金十字影刃 */
+  private triggerShadow3Slash(f: Foe) {
+    if (f.st === 'dead' || !this.foes.includes(f)) return;
+    const c = f.a.chest();
+    slashArc.clashCross(c, V3(1, 0, 0), 0.52, 'iai', 0.28, 1.15);
+    trailSeg(c.clone().add(V3(-0.7, 0.45, 0)), c.clone().add(V3(0.7, -0.45, 0)), 0xb4a4ff, 0.16, { life: 0.28, bright: 2.8, spark: 0.5 });
+    fxSparks(c, 0xd8ccff, 12, 4.5);
+    this.hitFoe(f, Math.round(TUNE.atkDmg * 1.4), this.hero.pos.clone(), { knock: 0.2, heavy: true, kind: 'echo', stagger: 0 });
+  }
+  /** 点穴定身逐帧维持：原地僵直、金紫封穴环脉动 */
   private pinned = new Map<number, number>(); private pinFx = 0;
   private pinStep(dt: number) {
     if (!this.pinned.size) return;
-    this.pinFx -= dt; const ring = this.pinFx <= 0; if (ring) this.pinFx = 0.3;
+    this.pinFx -= dt; const ring = this.pinFx <= 0; if (ring) this.pinFx = 0.28;
     for (const f of this.foes) {
       const t = this.pinned.get(f.uid); if (t == null) continue;
-      if (f.st === 'dead' || t <= 0) { this.pinned.delete(f.uid); continue; }
-      this.pinned.set(f.uid, t - dt); f.vel.set(0, 0, 0); if (f.st !== 'stagger') { f.st = 'stagger'; f.t = 0; f.dur = t; }
-      f.a.tint(0xbfe8ff, 0.3); if (ring) fxRing(f.pos.clone().setY(0.06), 0xbfe8ff, f.d.r + 0.35, { life: 0.3 } as never);
+      if (f.st === 'dead' || t <= 0) { this.pinned.delete(f.uid); f.mem.acupoint = 0; continue; }
+      this.pinned.set(f.uid, t - dt); f.vel.set(0, 0, 0);
+      if (f.st !== 'stagger') { f.st = 'stagger'; f.t = 0; f.dur = Math.max(0.1, t); }
+      f.a.tint(0xc6b4ff, 0.38);
+      if (ring) {
+        fxRing(f.pos.clone().setY(0.06), 0xb8a4ff, f.d.r + 0.42, { life: 0.3 } as never);
+        fxRing(f.pos.clone().setY(1.05), 0xffe488, f.d.r + 0.24, { life: 0.24, width: 0.08 } as never);
+      }
     }
   }
-  /** 崩劲: the catch bursts outward — a ring of blade-light, everyone within reach thrown off and cut. (Kept low: the draw's own flash is
-   *  already on screen — act-34 「闪光太严重了」) */
+  /** 崩劲震岳 (bl_quake): 破势成功爆出 4.8m 巨型水墨赤金震波，清扫箭矢并重创周身群敌架势 */
   private burstOut(at: THREE.Vector3) {
-    const R0 = v(this.perks, 'burst');
-    fxRing(at.clone().setY(0.9), 0xffe2a8, R0, { life: 0.3, width: 0.14, fill: 0.02, bright: 1.1 } as never); fxRing(at.clone().setY(0.07), 0xd8b070, R0, { life: 0.4, width: 0.1, fill: 0.02, bright: 0.9 } as never);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; trailSeg(at.clone().add(V3(Math.sin(a) * 0.7, 0.9, Math.cos(a) * 0.7)), at.clone().add(V3(Math.sin(a) * R0, 0.9, Math.cos(a) * R0)), 0xf0d8b0, 0.05, { life: 0.18, bright: 1.6 }); }
+    const R0 = 4.8;
+    slashArc.ringArc(at, R0 * 0.92, 0.95, 'blunt_flash', 0.34, 28);
+    fxRing(at.clone().setY(0.9), 0xffc878, R0, { life: 0.36, width: 0.18, fill: 0.03, bright: 1.25 } as never);
+    fxRing(at.clone().setY(0.07), 0xf06838, R0, { life: 0.46, width: 0.14, fill: 0.03, bright: 1.1 } as never);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.15; trailSeg(at.clone().add(V3(Math.sin(a) * 0.7, 0.9, Math.cos(a) * 0.7)), at.clone().add(V3(Math.sin(a) * R0, 0.9, Math.cos(a) * R0)), 0xffd088, 0.07, { life: 0.22, bright: 1.8 }); }
+    // 清扫范围内全部敌方弹幕
+    const cut: Arrow[] = [];
+    for (const a of this.arrows) if (!a.dead && !a.friendly && Math.hypot(a.p.x - at.x, a.p.z - at.z) <= R0 + 0.5) cut.push(a);
+    if (cut.length) this.deflect(cut, this.hero.a.yaw);
+    const dmg = Math.round(TUNE.atkDmg * 1.8);
     for (const f of this.foes.slice()) {
       if (f.st === 'dead' || f.pos.distanceTo(at) > R0 + f.d.r) continue;
-      this.hitFoe(f, v2(this.perks, 'burst'), at, { knock: 2.2, heavy: true, kind: 'burst', stagger: 0.8 });
-      const out = f.pos.clone().sub(at).setY(0); if (out.lengthSq() < 1e-4) out.set(0, 0, 1); f.vel.addScaledVector(out.normalize(), isBoss(f) ? 2 : 9 / Math.max(0.7, f.d.mass));
+      this.hitFoe(f, dmg, at, { knock: 2.5, heavy: true, kind: 'burst', stagger: 1.0, poiseMul: 2.2 });
+      const out = f.pos.clone().sub(at).setY(0); if (out.lengthSq() < 1e-4) out.set(0, 0, 1); f.vel.addScaledVector(out.normalize(), isBoss(f) ? 2.6 : 10.5 / Math.max(0.7, f.d.mass));
     }
     if (this.props) this.applyProps(this.props.hitCircle(at.x, at.z, R0, { src: 'hero', heavy: true, dir: [0, 1] }, this.targets()));
-    this.leaves?.blast(at.x, at.z, R0 + 1, 8); shake(0.25 * TUNE.shake); cue('wallSlam', 0.6);
+    this.leaves?.blast(at.x, at.z, R0 + 1.2, 10); shake(0.32 * TUNE.shake); cue('wallSlam', 0.8);
   }
-  /** 裂地: the plunge's blade goes into the ground and a crack runs straight ahead — a line of raised blocks and dust walking out, the
-   *  foes on it thrown up (the light ones into the air) as the crack reaches them */
-  private riftOut(at: THREE.Vector3, yaw: number) {
-    const L = v(this.perks, 'rift'), dir = V3(Math.sin(yaw), 0, Math.cos(yaw)), STEP = 0.5, n = Math.round(L / STEP), hit = new Set<number>();
-    for (let i = 1; i <= n; i++) after(i * 0.025, () => {
-      const p = at.clone().addScaledVector(dir, i * STEP).setY(0); const q = p.clone(); this.clamp(q, 0); if (q.distanceTo(p) > 0.3) return;
-      // the crack: dark split blocks along the line, chips thrown up beside it (axis-aligned blocks, the ground's colours)
-      addBlock(p.clone().setY(0.03), { size: [0.22, 0.06, STEP * 0.9], col: 0x2a2018, glow: false, life: 1.6, shrink: 0.5, rot: yaw });
-      for (const s of [-1, 1]) addBlock(p.clone().add(V3(dir.z * 0.22 * s, 0.1, -dir.x * 0.22 * s)), { size: 0.12, v: V3(dir.z * s * 1.2, 3.2, -dir.x * s * 1.2), col: 0x8a7a64, glow: false, life: 0.6, shrink: 0.3, grav: 14, floor: 0, rot: yaw });
-      if (i % 3 === 0) fxSmoke(p.clone().setY(0.2), 0x8a7a6a, 2, { r: 0.3, spd: 1, up: 0.8, s: 0.3, life: 0.5 });
+  /** 裂地劈山 (hs_rift) / 断岳气斩 (bl_cleave): 纵深 8~8.5m 大范围地裂剑气波 */
+  private riftOut(at: THREE.Vector3, yaw: number, len = 8.5, dmg = Math.round(TUNE.atkDmg * 1.9), palette: 'iai' | 'blunt_flash' = 'iai') {
+    const L = len, dir = V3(Math.sin(yaw), 0, Math.cos(yaw)), STEP = 0.5, n = Math.round(L / STEP), hit = new Set<number>();
+    slashArc.line({ a: at.clone(), b: at.clone().addScaledVector(dir, L), width: 1.1, y: 0.28, palette, sweep: 0.03, fade: 0.36 });
+    for (let i = 1; i <= n; i++) after(i * 0.022, () => {
+      const p = at.clone().addScaledVector(dir, i * STEP).setY(0); const q = p.clone(); this.clamp(q, 0); if (q.distanceTo(p) > 0.35) return;
+      addBlock(p.clone().setY(0.04), { size: [0.28, 0.08, STEP * 0.95], col: palette === 'blunt_flash' ? 0x3e1e18 : 0x2a2018, glow: false, life: 1.8, shrink: 0.5, rot: yaw });
+      for (const s of [-1, 1]) addBlock(p.clone().add(V3(dir.z * 0.26 * s, 0.12, -dir.x * 0.26 * s)), { size: 0.14, v: V3(dir.z * s * 1.5, 3.8, -dir.x * s * 1.5), col: palette === 'blunt_flash' ? 0xd87a4a : 0x9c8a70, glow: false, life: 0.65, shrink: 0.3, grav: 14, floor: 0, rot: yaw });
+      if (i % 2 === 0) fxSmoke(p.clone().setY(0.22), 0x8a7a6a, 2, { r: 0.35, spd: 1.1, up: 0.9, s: 0.34, life: 0.55 });
       for (const f of this.foes.slice()) {
-        if (f.st === 'dead' || hit.has(f.uid) || Math.hypot(f.pos.x - p.x, f.pos.z - p.z) > f.d.r + 0.45) continue;
-        hit.add(f.uid); this.hitFoe(f, v2(this.perks, 'rift'), at, { knock: 0.4, heavy: true, kind: 'rift', stagger: 0.9 });
-        if ((f.st as string) !== 'dead' && this.launchable(f)) { f.airV = 7; f.pos.y = Math.max(f.pos.y, 0.05); }
-        fxSparks(f.a.chest(), 0xffd8a0, 8, 3);
+        if (f.st === 'dead' || hit.has(f.uid) || Math.hypot(f.pos.x - p.x, f.pos.z - p.z) > f.d.r + 0.65) continue;
+        hit.add(f.uid); this.hitFoe(f, dmg, at, { knock: 0.5, heavy: true, kind: 'rift', stagger: 0.95, poiseMul: 1.75 });
+        if ((f.st as string) !== 'dead' && this.launchable(f)) { f.airV = 7.5; f.pos.y = Math.max(f.pos.y, 0.05); }
+        fxSparks(f.a.chest(), 0xffd8a0, 10, 3.8);
       }
-      if (this.props && i % 2 === 0) this.applyProps(this.props.hitCircle(p.x, p.z, 0.4, { src: 'hero', heavy: true, dir: [dir.x, dir.z] }, this.targets()));
+      if (this.props && i % 2 === 0) this.applyProps(this.props.hitCircle(p.x, p.z, 0.5, { src: 'hero', heavy: true, dir: [dir.x, dir.z] }, this.targets()));
     });
-    cue('pillarFall', 0.5); shake(0.2 * TUNE.shake);
+    cue('pillarFall', 0.65); shake(0.26 * TUNE.shake);
   }
   /** 见红: the bleeding drip as it ticks — a drop off the wound, more for more cuts, and the body flushing dark red */
   private bleedDrip(f: Foe) {
@@ -7210,24 +7270,28 @@ export class ActShow {
     for (; i < this.markRings.length; i++) this.markRings[i].visible = false;
 
   }
-  // ------------------------------------------------------------ 11-18 四本新刀谱 (用户：「我打了半天了还没个新招，一直在给我加数值」)
-  /** 断云: the nearest live foe 挑云 threw (in the last 1.6 s, still off the ground or held up there) within reach of her. Only those —
-   *  a heavy blow that bounces someone a hand's breadth off the ground leaves the press in the air 劈山 */
+  // ------------------------------------------------------------ 升龙断云 (hs_cloud) — 含霸体头目空中锁定补偿
   private lofted = new Map<Foe, number>();
   private airFoe(p: THREE.Vector3, y: number, reach: number): Foe | null {
     let best: Foe | null = null, bd = 1e9;
     for (const [f, at] of this.lofted) {
-      if (f.st === 'dead' || !this.foes.includes(f) || clock.time - at > 1.6 || (f.airV == null && f.pos.y < 0.05)) { this.lofted.delete(f); continue; }
-      const l = Math.hypot(f.pos.x - p.x, f.pos.z - p.z); if (l > reach + f.d.r || Math.abs(f.pos.y - y) > 2) continue;
+      const bossLocked = (clock.time - (f.mem.airLockAt ?? -9)) <= 1.6;
+      if (f.st === 'dead' || !this.foes.includes(f) || clock.time - at > 1.6 || (!bossLocked && f.airV == null && f.pos.y < 0.05)) { this.lofted.delete(f); continue; }
+      const l = Math.hypot(f.pos.x - p.x, f.pos.z - p.z); if (l > reach + f.d.r || (!bossLocked && Math.abs(f.pos.y - y) > 2.2)) continue;
       if (l < bd) { bd = l; best = f; }
     }
     return best;
   }
-  /** 断云: he hangs where she is cutting him (no fall, no drift) and cannot act */
+  /** 断云: he hangs where she is cutting him (grounded bosses stay grounded while she slashes overhead) */
   private airHold(f: Foe, y: number) {
     if (f.st === 'dead') return;
-    f.pos.y += (Math.max(0.5, y - 0.1) - f.pos.y) * 0.5; f.airV = 0; f.vel.multiplyScalar(0.5); this.lofted.set(f, clock.time);
-    if (f.st !== 'stagger' || f.dur - f.t < 0.3) interruptFoe(f, 0.5);
+    if (this.launchable(f)) {
+      f.pos.y += (Math.max(0.5, y - 0.1) - f.pos.y) * 0.5; f.airV = 0; f.vel.multiplyScalar(0.5);
+      if (f.st !== 'stagger' || f.dur - f.t < 0.3) interruptFoe(f, 0.5);
+    } else {
+      f.mem.airLockAt = clock.time;
+    }
+    this.lofted.set(f, clock.time);
   }
   /** 断云 (act-138 强化): alternating mid-air X-slash voxels (n=1,2) followed by a vertical downward cleave (n=3) */
   private airCut(o: { foe: Foe | null; from: THREE.Vector3; yaw: number; dmg: number; n: number }) {
@@ -7256,11 +7320,20 @@ export class ActShow {
     if (n) this.feel('acutS', true, n); else { shake(0.2 * TUNE.shake); cue('land', 1); }
     return n;
   }
-  /** 掠地: the cut along her dive (everyone within r of it) — the sweep's own line, in a pale jade, and a small ring where she lands
-   *  (11-18: a second bright line and brighter afterimages made one white blaze at the hit-stop — 高亮克制) */
+  /** 陨星掠地 (th_meteor) / 错身一闪 (bl_shadow): diving slash + 3.6m thunder blast for 惊雷 */
   private swoopCut(o: { a: THREE.Vector3; b: THREE.Vector3; r: number; dmg: number }) {
-    const n = this.sweep({ a: o.a.clone().setY(0), b: o.b.clone().setY(0), r: o.r, dmg: o.dmg, knock: 1.1, col: 0x9ad8a8, kind: 'swoop' });
-    fxRing(o.b.clone().setY(0.06), 0xc8e8c0, 1.0, { life: 0.3 } as never);
+    const isMeteor = !!this.hero?.moves.th_meteor;
+    const n = this.sweep({ a: o.a.clone().setY(0), b: o.b.clone().setY(0), r: o.r, dmg: o.dmg, knock: 1.3, col: isMeteor ? 0xffd258 : 0xff8a58, kind: 'swoop' });
+    const at = o.b.clone().setY(0);
+    fxRing(at.clone().setY(0.06), isMeteor ? 0xffe068 : 0xffb080, isMeteor ? 3.6 : 1.4, { life: 0.36, width: isMeteor ? 0.16 : 0.1 } as never);
+    if (isMeteor) {
+      fxShock(at.clone().setY(0.1), 0xffd258, 3.4, { life: 0.38 });
+      cue('thunder', 0.65); shake(0.28 * TUNE.shake);
+      for (const f of this.foes.slice()) {
+        if (f.st === 'dead' || f.pos.distanceTo(at) > 3.6 + f.d.r) continue;
+        this.hitFoe(f, Math.round(o.dmg * 0.55), at, { knock: 1.4, heavy: true, kind: 'swoop', stagger: 0.65, poiseMul: 1.5 });
+      }
+    }
     return n;
   }
   /** 牵红: the foe with the freshest dart in him (or boomerang mark — act-118) that the cord reaches (2..dart range), and whether he is too heavy to pull */
@@ -7330,10 +7403,11 @@ export class ActShow {
     const flat = f.d.role === 'brute' || f.elite ? 0.8 : 1.2;
     this.hitFoe(f, o.dmg, f.pos.clone().add(V3(0, 0, 0.01)), { knock: 0, heavy: true, kind: 'stomp', stagger: flat });
     if ((f.st as string) !== 'dead') { f.vel.set(0, 0, 0); interruptFoe(f, flat); this.flats.set(f, flat); this.flatLen.set(f, flat); }
-    const at = f.pos.clone().setY(0); dustBlocks(at, 10); fxRing(at.clone().setY(0.06), 0xd8c8a8, 1.0, { life: 0.35 } as never);
-    fxSmoke(at.clone().setY(0.15), 0x8a7a6a, 6, { r: 0.6, spd: 1.8, up: 0.2, s: 0.4, life: 0.5 }); this.leaves?.blast(at.x, at.z, 1.4, 3);
+    const at = f.pos.clone().setY(0); dustBlocks(at, 12); fxRing(at.clone().setY(0.06), 0xffe070, 2.8, { life: 0.38, width: 0.14 } as never);
+    fxShock(at.clone().setY(0.08), 0xffd258, 2.4, { life: 0.32 });
+    fxSmoke(at.clone().setY(0.15), 0x8a7a6a, 8, { r: 0.8, spd: 2.0, up: 0.25, s: 0.45, life: 0.5 }); this.leaves?.blast(at.x, at.z, 2.2, 4);
     this.feel('stomp', true, 1, V3(0, 0, 0));
-    if (archTier(this.perks, 'gale') >= 3 && this.hero) this.hero.galeBuffT = 3.2;
+    cue('thunder', 0.45);
     return 1;
   }
   /** 踏顶: who lies flat and for how long — the body pressed down onto the ground (a squash of its own, laid over the pose each frame) */
@@ -7467,9 +7541,30 @@ export class ActShow {
     if (!this.hero) return;
     const gale2 = archTier(this.perks, 'gale') >= 2 ? 0.85 : 1;
     const shad2 = archTier(this.perks, 'shadow') >= 2 ? 0.78 : 1;
-    this.hero.dashCdMul = Math.max(0.72, this.mods.dashCdMul * gale2);
-    this.hero.dartReloadMul = Math.max(0.55, (1 - 0.12 * this.mods.dartBonus) * shad2);
-    this.hero.speedMul = this.fragileShield > 0 ? 1.10 : 1;
+    const qb = hasBoon(this.perks, 'quickBreath') ? 1 / (1 + v(this.perks, 'quickBreath') / 100) : 1;
+    const swRatio = this.swiftStacks / 5;
+    const swAtk = hasBoon(this.perks, 'swiftWind') ? 1 + (v(this.perks, 'swiftWind') / 100) * swRatio : 1;
+    const swSpd = hasBoon(this.perks, 'swiftWind') ? 1 + (v2(this.perks, 'swiftWind') / 100) * swRatio : 1;
+    this.hero.dashCdMul = Math.max(0.68, this.mods.dashCdMul * gale2);
+    this.hero.dartReloadMul = Math.max(0.35, (1 - 0.12 * this.mods.dartBonus) * shad2 * qb);
+    this.hero.atkSpdMul = swAtk;
+    this.hero.speedMul = (this.fragileShield > 0 ? 1.10 : 1) * (archTier(this.perks, 'gale') >= 2 ? 1.10 : 1) * swSpd;
+  }
+  private grantSwiftStack() {
+    if (!hasBoon(this.perks, 'swiftWind')) return;
+    this.swiftStacks = Math.min(5, this.swiftStacks + 1);
+    this.swiftT = 4.5;
+    this.syncHeroMods();
+  }
+  private drinkHeal(from0: THREE.Vector3) {
+    if (!hasBoon(this.perks, 'drink') || !this.hero?.alive) return;
+    const cap = v2(this.perks, 'drink') || 20;
+    if (this.roomDrinkHeal >= cap) return;
+    const h = this.hero, heal = Math.min(v(this.perks, 'drink'), cap - this.roomDrinkHeal);
+    if (heal <= 0) return;
+    this.roomDrinkHeal += heal;
+    for (let i = 0; i < 6; i++) addBlock(from0.clone().add(V3(R(-0.2, 0.2), R(-0.1, 0.3), R(-0.2, 0.2))), { size: 0.08, col: 0xb01818, glow: false, life: 0.32 + i * 0.03, shrink: 0.1, v: h.a.chest().sub(from0).multiplyScalar(1 / (0.3 + i * 0.03)) });
+    after(0.32, () => { if (!h.alive) return; h.hp = Math.min(h.maxHp, h.hp + heal); this.hud.flask.heal({ hp: h.hp, maxHp: h.maxHp }); h.a.tint(0xff4a3a, 0.35); popPix(`+${heal}`, h.a.head().add(V3(0, 0.3, 0)), { color: '#ff8a7a', h: 0.42, life: 0.7 }); });
   }
   private healHero(amount: number) {
     if (!this.hero?.alive || amount <= 0) return;
@@ -7493,7 +7588,10 @@ export class ActShow {
     const cut = bladeHit(o.kind);
     const knock = o.knock, stagger = o.stagger ?? (o.heavy ? 0.55 : 0.3);
     const wasBroken = f.brokenT > 0;
+    const isPinned = this.pinned.has(f.uid) || !!f.mem.acupoint;
+    const isControlled = wasBroken || f.st === 'stagger' || isPinned;
     this.recordCombo(o.kind);
+    if (o.kind !== 'school' && o.kind !== 'echo') this.grantSwiftStack();
     const style = this.comboStyle();
     const isAirHit = f.pos.y > 0.15 || f.airV != null;
     const stuckDart = this.darts.find(dr => !dr.dead && dr.stuck === f) ?? null;
@@ -7503,13 +7601,24 @@ export class ActShow {
     const firstHit = f.hp >= f.maxHp && this.mods.firstStrikeBonus > 0 && o.kind !== 'school';
     const poise3 = archTier(this.perks, 'poise') >= 3;
     const isGaleMove = ['dcut', 'pass', 'plunge', 'launch', 'acut', 'acutS', 'swoop', 'stomp', 'overhead', 'rift'].includes(o.kind);
-    const gale2 = archTier(this.perks, 'gale') >= 2 && isGaleMove;
-    const shad2 = archTier(this.perks, 'shadow') >= 2 && o.kind === 'dart';
+    const shad2 = archTier(this.perks, 'shadow') >= 2 && (o.kind === 'dart' || o.kind === 'echo');
     const prof = profile(), kid = equippedKeepsake(prof, this.dbgAllWeapons), kStar = kid ? keepsakeStar(prof, kid) : 1;
     const rollVar = o.kind === 'school' || o.kind === 'ultTick' || o.kind === 'ult' || o.kind === 'clash' ? 1 : (0.90 + Math.random() * 0.20);
     const isFixedBurst = o.kind === 'ult' || o.kind === 'ultTick' || o.kind === 'clash';
-    // act-152 Hades-2 additive damage pool (prevents exponential multiplicative blowup across 5 regions!)
+    // Zero-input pure-build additive damage pool
     let addPct = (this.mods.dmgMul - 1) + style.dmgPct / 100 + (this.fragileShield > 0 ? 0.30 : 0);
+    if (this.wardShield > 0 && hasBoon(this.perks, 'wardQi')) addPct += v2(this.perks, 'wardQi') / 100;
+    if (this.hero?.galeBuffT > 0 && archTier(this.perks, 'gale') >= 3) addPct += 0.20;
+    if (hasBoon(this.perks, 'bloodlust') && f.bleed > 0) addPct += v(this.perks, 'bloodlust') / 100;
+    if (hasBoon(this.perks, 'behead') && isBoss(f) && f.hp <= f.maxHp * 0.30) addPct += v2(this.perks, 'behead') / 100;
+    if (wasBroken && hasBoon(this.perks, 'sunder')) addPct += v2(this.perks, 'sunder') / 100;
+    if (isControlled && hasBoon(this.perks, 'exploit')) addPct += v(this.perks, 'exploit') / 100;
+    if (hasBoon(this.perks, 'momentum') && this.comboHits >= 4) {
+      const mBonus = Math.min(v2(this.perks, 'momentum'), Math.floor(this.comboHits / 4) * v(this.perks, 'momentum'));
+      addPct += mBonus / 100;
+    }
+    const useCounterEdge = !isFixedBurst && o.kind !== 'school' && o.kind !== 'echo' && this.counterEdgeReady && hasBoon(this.perks, 'counterEdge');
+    if (useCounterEdge) { this.counterEdgeReady = false; addPct += v(this.perks, 'counterEdge') / 100; }
     if (wasBroken) {
       if (kid === 'fengtiebi') addPct += KEEPSAKES.fengtiebi.vals[kStar - 1] / 100;
       if (this.genBlessings.has('lubu')) addPct += 0.20;
@@ -7518,7 +7627,6 @@ export class ActShow {
     if (firstHit) addPct += this.mods.firstStrikeBonus;
     if (cut && isMarked && this.mods.markedDmgBonus > 0) addPct += this.mods.markedDmgBonus;
     if (dartPop) addPct += 0.35;
-    if (gale2) addPct += 0.25;
     if (kid === 'zhaoyun' && isGaleMove && KEEPSAKES.zhaoyun) addPct += KEEPSAKES.zhaoyun.vals[kStar - 1] / 100;
     if (this.genBlessings.has('zhaoyun') && isGaleMove) addPct += 0.25;
     if (shad2) addPct += 0.25;
@@ -7532,8 +7640,10 @@ export class ActShow {
     if ((o.kind === 'ult' || o.kind === 'ultTick') && this.hero?.weaponId === 'blunt' && this.hero.weaponLv >= 3) mul *= 1.25;
     const exposed = cut && (f.exposeT ?? 0) > 0;
     const revengeCrit = cut && this.ksRevenge;
-    const guaranteedCrit = !isFixedBurst && (firstHit || exposed || revengeCrit || (wasBroken && poise3) || (o.kind === 'swoop' && (wasBroken || f.hp < f.maxHp * 0.5)));
-    const critChance = 0.08 + this.mods.critBonus + style.critAdd + (this.hero?.galeBuffT > 0 ? 0.18 : 0);
+    const chaseCrit = o.kind === 'chase' && !!this.hero?.moves.fr_chase;
+    const guaranteedCrit = !isFixedBurst && (firstHit || exposed || revengeCrit || useCounterEdge || chaseCrit || (wasBroken && poise3) || (o.kind === 'swoop' && (wasBroken || f.hp < f.maxHp * 0.5)));
+    const bloodCrit = hasBoon(this.perks, 'bloodlust') && f.bleed > 0 ? v2(this.perks, 'bloodlust') / 100 : 0;
+    const critChance = 0.08 + this.mods.critBonus + style.critAdd + bloodCrit + (this.hero?.galeBuffT > 0 ? 0.20 : 0);
     const crit = !isFixedBurst && o.kind !== 'school' && (guaranteedCrit || Math.random() < critChance);
     if (crit) mul *= 1.35;
     if (exposed) f.exposeT = 0;
@@ -7546,6 +7656,11 @@ export class ActShow {
     // act-132: Lu Bu 1v1 trial heavy armor suppresses mindless light-attack spam (use parry / dodge / clash / poise-break!)
     if (this.generalEvent?.isDuelFoe(f) && o.kind !== 'parry' && o.kind !== 'counter' && o.kind !== 'chase' && o.kind !== 'clash') mul *= 0.25;
     let d = Math.max(1, Math.round(dmg * mul));
+    // 重锋 (heavyEdge): 暴击与重击附带按目标最大血量计算的内伤爆发
+    if (!isFixedBurst && o.kind !== 'school' && o.kind !== 'echo' && f.kind !== 'dummy' && (crit || o.heavy) && hasBoon(this.perks, 'heavyEdge')) {
+      const pct = v(this.perks, 'heavyEdge') / 100 * (isBoss(f) ? 0.5 : 1);
+      d += Math.min(160, Math.max(4, Math.round(f.maxHp * pct)));
+    }
     const executed = cut && this.beheadable(f);
     if (executed) d = f.hp + 1;
     const p = f.a.chest(), dir = f.pos.clone().sub(from).setY(0).normalize();
@@ -7579,7 +7694,8 @@ export class ActShow {
       : (o.kind === 'rel' || o.kind === 'rel2' || o.kind === 'dcut' || o.kind === 'plunge' || o.kind === 'swoop') ? 18
       : o.heavy ? 15 : 8;
     const armored = f.kind === 'ly_boss' && f.phase === 1 && f.st !== 'stagger' && f.brokenT <= 0 && !o.heavy && o.kind !== 'parry' && o.kind !== 'clash';
-    const poiseDmg = armored ? 0 : Math.round(basePoise * (o.poiseMul ?? 1) * (dartPop ? 1.55 : 1) * this.mods.poiseDmgMul * (archTier(this.perks, 'poise') >= 2 ? 1.25 : 1) * (this.genBlessings.has('lubu') ? 1.30 : 1));
+    const sunderMul = hasBoon(this.perks, 'sunder') ? (1 + v(this.perks, 'sunder') / 100) : 1;
+    const poiseDmg = armored ? 0 : Math.round(basePoise * (o.poiseMul ?? 1) * (dartPop ? 1.55 : 1) * this.mods.poiseDmgMul * sunderMul * (archTier(this.perks, 'poise') >= 2 ? 1.35 : 1) * (this.genBlessings.has('lubu') ? 1.30 : 1));
     if (dartPop) {
       if (stuckDart) stuckDart.stop(false); else f.dartMarkT = 0;
       if (this.hero) {
@@ -7606,9 +7722,10 @@ export class ActShow {
       else popPix('破势', popAt, { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffd258', life: 1.12 });
       hitstop(0.085 * TUNE.hitstop); this.shakeAt(0.32 * TUNE.shake, f.pos, 7.5);
       this.splitScreen(0.55); this.impactScreen(0.75); this.camPunch(0.055); this.platform.vibrate('heavy');
-      this.hero?.gainQi(0.55 * style.qiMul);
+      this.hero?.gainQi(0.55 * style.qiMul + (hasBoon(this.perks, 'focusQi') ? 0.55 * v(this.perks, 'focusQi') / 100 : 0));
       if (this.mods.poiseHeal > 0 && clock.time - this.poiseHealAt >= 6.0) { this.poiseHealAt = clock.time; this.healHero(this.mods.poiseHeal); }
-      if ((this.phase === 'fight' || this.phase === 'yard') && !this.duel.on) { if (this.intent >= 3) this.startQte(); else this.addIntent(0.50); }
+      const intentAdd = 0.50 + (hasBoon(this.perks, 'focusQi') ? 0.35 * v2(this.perks, 'focusQi') / 100 : 0);
+      if ((this.phase === 'fight' || this.phase === 'yard') && !this.duel.on) { if (this.intent >= 3) this.startQte(); else this.addIntent(intentAdd); }
       this.generalEvent?.onFoePoiseBreak(f);
     }
     this.generalEvent?.onFoeHit(f, o.counter ? 'counter' : o.kind);
@@ -7624,18 +7741,16 @@ export class ActShow {
     if (this.duelGen && this.duelGen.f === f) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.72));
     if (duelDoneNow) after(0.18, () => { void this.finishDuelGeneral(); });
     const bleedCap = 5 + (kid === 'luzhao' ? KEEPSAKES.luzhao.vals[kStar - 1] : 0);
-    if (cut && !died && f.inv <= 0 && hasBoon(this.perks, 'bleed') && f.kind !== 'dummy') { f.bleed = Math.min(bleedCap, f.bleed + 1); f.bleedT = 0; }
-    // act-114 / act-118 见红 × 血刃成势: blood burst detonates on >=3 stacks; 血刃 2pc boosts damage +35%, 3pc heals 3 HP (4s CD) + empowers next cut
-    const heavyFinisher = o.kind === 'k5' || o.kind === 'rel' || o.kind === 'rel2' || o.kind === 'parry' || o.kind === 'plunge' || o.kind === 'acutS' || o.kind === 'chase';
+    if ((cut || o.kind === 'dart' || o.kind === 'wind') && !died && f.inv <= 0 && hasBoon(this.perks, 'bleed') && f.kind !== 'dummy') { f.bleed = Math.min(bleedCap, f.bleed + 1); f.bleedT = 0; }
+    // 见红 × 血刃成势: 满 5 层或重击/破甲 >=3 层自动血爆; 2件血爆+50%, 3件回血且下刀必暴; 饮血也吃血爆回血!
+    const heavyFinisher = o.kind === 'k5' || o.kind === 'rel' || o.kind === 'rel2' || o.kind === 'parry' || o.kind === 'plunge' || o.kind === 'acutS' || o.kind === 'chase' || o.kind === 'rift' || o.kind === 'burst';
     const bloodTier = archTier(this.perks, 'blood');
-    if (!died && f.inv <= 0 && f.kind !== 'dummy' && hasBoon(this.perks, 'bleed') && f.bleed >= 3 && (justBroke || heavyFinisher || (bloodTier >= 2 && f.bleed >= 4))) {
-      let bDmg = Math.max(4, Math.round(f.bleed * v(this.perks, 'bleed') * 2.2 * (bloodTier >= 2 ? 1.20 : 1) * (f.brokenT > 0 ? POISE_BREAK_MUL : 1)));
+    if (!died && f.inv <= 0 && f.kind !== 'dummy' && hasBoon(this.perks, 'bleed') && (f.bleed >= 5 || (f.bleed >= 3 && (justBroke || heavyFinisher)) || (bloodTier >= 2 && f.bleed >= 4))) {
+      let bDmg = Math.max(6, Math.round(TUNE.atkDmg * (v2(this.perks, 'bleed') / 100) * (f.bleed / 5) * (bloodTier >= 2 ? 1.50 : 1) * (f.brokenT > 0 ? POISE_BREAK_MUL : 1)));
       if (this.prologue === 4 && isBoss(f)) bDmg = Math.min(bDmg, Math.max(0, f.hp - Math.ceil(f.maxHp * 0.2)));
       if (this.duelGen && this.duelGen.f === f) bDmg = Math.min(bDmg, Math.max(0, f.hp - Math.ceil(f.maxHp * 0.72)));
       f.bleed = 1; f.bleedT = 0;
       if (bDmg > 0) {
-        // act-161: the burst's poise damage is a flat 10 (it was 0.6 × its damage — the one blow whose poise still followed its damage), none through
-        // 阎虎's phase-one plate, and the burst is cut by the guard / the thunder flags like the blow that set it off
         bDmg = Math.max(1, Math.round(bDmg * guardK * (f.kind === 'hj_boss' && this.foes.some(o2 => o2.kind === 'totem_flag' && o2.st !== 'dead') ? 0.6 : 1)));
         died = damageFoe(f, bDmg, from, { knock: 0.6, stagger: 0.45, poiseDmg: armored ? 0 : 10 });
         if (__DEBUG_UI__) this.tally('bleedBurst', bDmg, f);
@@ -7646,9 +7761,29 @@ export class ActShow {
         popPix('血爆', f.a.head().add(V3(0, 0.66, 0)), { tier: 'highlight', slash: 'blood', color: '#ff8a78', accent: '#ff3a2c', life: 1.08 });
         popPix(String(bDmg), f.a.head().add(V3(0.32, 0.36, 0)), { tier: 'crit', dirX: dir.x });
         cue('bloodBurst', 1); hitstop(0.055 * TUNE.hitstop); this.shakeAt(0.24 * TUNE.shake, f.pos, 6.5); this.splitScreen(0.45);
+        this.drinkHeal(p);
         if (bloodTier >= 3) {
-          if (clock.time - this.bloodHealAt >= 4.0) { this.bloodHealAt = clock.time; this.healHero(3); }
-          if (this.hero) this.hero.counterT = Math.max(this.hero.counterT, 2.0);
+          if (clock.time - this.bloodHealAt >= 4.0) { this.bloodHealAt = clock.time; this.healHero(4); }
+          if (this.hero) this.hero.counterT = Math.max(this.hero.counterT, 2.5);
+        }
+      }
+    }
+    // 影印 (shadowMark): 全招叠暗影印记（飞镖+2层、其余+1层），满 4 层引爆影伤；影脉 3 件追斩大影刃
+    if (!died && f.inv <= 0 && f.kind !== 'dummy' && o.kind !== 'school' && o.kind !== 'echo' && hasBoon(this.perks, 'shadowMark')) {
+      f.mem.smark = (f.mem.smark ?? 0) + (o.kind === 'dart' ? 2 : 1);
+      if (f.mem.smark >= 4) {
+        f.mem.smark = 0;
+        let smDmg = Math.max(6, Math.round(TUNE.atkDmg * (v(this.perks, 'shadowMark') / 100) * (archTier(this.perks, 'shadow') >= 2 ? 1.25 : 1) * guardK));
+        if (this.prologue === 4 && isBoss(f)) smDmg = Math.min(smDmg, Math.max(0, f.hp - Math.ceil(f.maxHp * 0.2)));
+        if (this.duelGen && this.duelGen.f === f) smDmg = Math.min(smDmg, Math.max(0, f.hp - Math.ceil(f.maxHp * 0.72)));
+        if (smDmg > 0) {
+          died = damageFoe(f, smDmg, from, { knock: 0.4, stagger: 0.35, poiseDmg: armored ? 0 : 12 });
+          fxRing(f.pos.clone().setY(0.12), 0xa494ff, 1.85, { life: 0.36, width: 0.12 } as never);
+          fxSparks(p, 0xc8beff, 16, 5.2);
+          popPix('影爆', f.a.head().add(V3(0, 0.62, 0)), { tier: 'highlight', slash: 'gold', color: '#e6e0ff', accent: '#9484ff', life: 0.98 });
+          popPix(String(smDmg), f.a.head().add(V3(-0.32, 0.36, 0)), { tier: 'crit', dirX: -dir.x });
+          cue('bladeRing', 0.72, 1.25);
+          if (!died && archTier(this.perks, 'shadow') >= 3) this.triggerShadow3Slash(f);
         }
       }
     }
@@ -7677,8 +7812,19 @@ export class ActShow {
     if (!died && o.heavy && knock >= 1.2 && this.launchable(f) && f.pos.y < 0.05) f.airV = Math.max(f.airV ?? 0, 2.2 + knock * 1.3);
     if (died) this.killFoe(f, from);
     else if (f.kind !== 'dummy' && o.kind !== 'school' && o.kind !== 'dart' && (o.heavy || Math.random() < 0.33)) cue('foePain', o.heavy ? 1 : 0.75, voiceOf(f));
-    // 叠刃 (act-138 强化): crisp delayed 3D voxel diagonal phantom cross-slash cleaving through the target 0.12s after k5!
-    if (o.kind === 'k5' && !died && f.inv <= 0 && tierOf(this.perks, 'extra') >= 0) { const target = f, origin = from.clone(), echo = dmg * v(this.perks, 'extra') / 100; after(0.12, () => { if (target.st === 'dead' || !this.foes.includes(target)) return; const c = target.a.chest(), side = V3(Math.cos(this.hero.a.yaw), 0, -Math.sin(this.hero.a.yaw)); slashArc.clashCross(c, side, -0.58, 'heavy', 0.24, 0.92); fxSparks(c, 0xffd6b0, 8, 3.2); cue('swingLight', 0.75); this.hitFoe(target, echo, origin, { knock: 0.2, heavy: false, kind: 'echo' }); }); }
+    // 追影 (shadowEcho): 暴击或命中被点穴/带影印的目标时，自动召影刃补斩（0.45s ICD）
+    const echoCond = crit || isPinned || (f.mem.smark ?? 0) > 0;
+    if (!died && f.inv <= 0 && o.kind !== 'echo' && o.kind !== 'school' && hasBoon(this.perks, 'shadowEcho') && echoCond && clock.time - this.shadowEchoProcAt >= 0.45) {
+      this.shadowEchoProcAt = clock.time;
+      const target = f, origin = from.clone(), echo = Math.max(4, Math.round(dmg * v(this.perks, 'shadowEcho') / 100));
+      after(0.10, () => {
+        if (target.st === 'dead' || !this.foes.includes(target)) return;
+        const c = target.a.chest(), side = V3(Math.cos(this.hero.a.yaw), 0, -Math.sin(this.hero.a.yaw));
+        slashArc.clashCross(c, side, -0.58, 'iai', 0.24, 0.94);
+        fxSparks(c, 0xc8b8ff, 8, 3.4); cue('swingLight', 0.72);
+        this.hitFoe(target, echo, origin, { knock: 0.15, heavy: false, kind: 'echo', stagger: 0 });
+      });
+    }
   }
   /** act-125 / act-137: 惊雷陌刀 藏锋变招「裂阵斩」— restrained storm-gold & forged-iron ground cleave shattering shields/poise */
   private thunderCleave(o: { from: THREE.Vector3; yaw: number; len: number; dmg: number; chargeK: number; lv: number }) {
@@ -7779,28 +7925,29 @@ export class ActShow {
       fxImpact(tip, 0xffd060, 1.25, { dir: V3(fx, 0, fz), ground: false, stop: false, shake: false }); fxRing(tip, 0xffe090, 1.4, { life: 0.3 } as never); cue('crit', 1.0);
     }
     // act-109 体素硬边刀弧面片: exact-reach blade crescent/lance synced to every swing, frozen crisply during hitstop
-    slashArc.swing({ kind: o.kind, from: o.from, follow: this.hero.pos, yaw: o.yaw, range: o.range, half: o.half, n: o.n, counter: o.counter, bleed: hasBoon(this.perks, 'bleed'), wide: (o.kind === 'k3' && hasBoon(this.perks, 'spin')) || !!o.bigSpin });
-    // act-138 扫八方 (pause combo): unmistakable 360° dual-tier silver-gold 3D voxel whirlwind sweep ring on both spins!
+    slashArc.swing({ kind: o.kind, from: o.from, follow: this.hero.pos, yaw: o.yaw, range: o.range, half: o.half, n: o.n, counter: o.counter, bleed: hasBoon(this.perks, 'bleed'), wide: (o.kind === 'k3' && !!this.hero?.moves.hs_wave) || !!o.bigSpin });
+    // 八方雷旋 (th_whirl): 3.8m golden lightning whirlwind sweep ring on both spins!
     if (o.bigSpin) {
-      slashArc.ringArc(o.from, o.range * 0.92, 0.92, 'iai', 0.25, 24);
-      fxRing(o.from.clone().setY(0.08), 0xe8ddc2, o.range * 0.95, { life: 0.30, width: 0.12 } as never);
-      this.leaves?.blast(o.from.x, o.from.z, o.range + 0.6, 5);
+      this.spinRing(o.from.clone(), o.range * 0.96, true);
+      cue('thunder', 0.42);
     }
-    // act-138 游身斩 (dodge-chain combo): crisp silver-jade sidestep cross-glint bridging the evasion into the cut!
+    // 游身连斩 (基础自带手感): crisp silver-jade sidestep cross-glint bridging evasion into cut
     if (o.keepCut) {
       slashArc.clashCross(o.from.clone().add(V3(fx * 1.15, 0.98, fz * 1.15)), V3(fz, 0, -fx), 0.26, 'swoop', 0.20, 0.78);
       fxSparks(o.from.clone().add(V3(fx * 0.9, 0.95, fz * 0.9)), 0xd8f0e6, 5, 2.8, { dir: V3(fx, 0, fz), dirK: 0.7 });
     }
-    // a thrust: a straight burst at the point (the lance itself is now drawn by slashArc)
+    // a thrust: a straight burst at the point
     if (o.kind === 'k4') {
       const second = (o.n ?? 1) > 1, b = o.from.clone().add(V3(fx * (o.range + (second ? 0.8 : 0.4)), 1.0, fz * (o.range + (second ? 0.8 : 0.4))));
       fxSparks(b, 0xffffff, second ? 10 : 6, second ? 4 : 3, { dir: V3(fx, 0, fz), dirK: 0.8 });
       cue('whoosh', second ? 0.8 : 0.6);
-      // 11-18 秘传 透骨: the second thrust runs on as a long white line through everyone in a row (the line is the hit)
-      if (second && hasBoon(this.perks, 'pierce')) this.pierceLine(o.from.clone(), V3(fx, 0, fz), o.dmg);
     }
-    // 11-18 秘传 荡刃: the 3rd cut throws a ring of wind as far as its reach (hero.ts widens the reach)
-    if (o.kind === 'k3' && hasBoon(this.perks, 'spin') && !o.bigSpin) this.spinRing(o.from.clone(), o.range);
+    // 奔雷贯阵 (th_bolt): 惊雷陌刀第二刀劈出 8.0m 贯通雷枪冲击波！
+    if (o.kind === 'k2' && o.weaponId === 'thunder' && this.hero?.moves.th_bolt) {
+      this.pierceLine(o.from.clone(), V3(fx, 0, fz), o.dmg, 8.0);
+    }
+    // 月牙刀芒 (hs_wave): 寒山第三刀扩圈大横扫
+    if (o.kind === 'k3' && this.hero?.moves.hs_wave && !o.bigSpin) this.spinRing(o.from.clone(), o.range, false);
     const clashHit = !!(o.counter || o.kind === 'k5');
     let clashed = false;
     for (const f of this.foes.slice()) {
@@ -7832,12 +7979,17 @@ export class ActShow {
       this.deflect(cut, o.yaw);
     }
     this.feel(o.kind, o.heavy, n, V3(fx, 0, fz)); if (o.counter && n) { hitstop(0.14 * TUNE.hitstop); shake(0.3 * TUNE.shake); }
-    // 刀芒 (or 寒山旧刀 1阶末刀自带窄月牙刀光!)
-    const hasWave = (o.kind === 'k5' && tierOf(this.perks, 'bladeWind') >= 0) || (o.finalCut && o.weaponId === 'hanshan' && this.hero.weaponLv >= 1);
+    // 月牙刀芒 (hs_wave: 双层巨型月牙刀光)、断岳气斩 (bl_cleave: 无锋二段重气浪)、寒山旧刀 1阶自带窄月牙刀光
+    const isHsWave = o.kind === 'k5' && !!this.hero?.moves.hs_wave;
+    const isBlWave = !!o.finalCut && o.weaponId === 'blunt' && !!this.hero?.moves.bl_cleave;
+    const hasWave = isHsWave || isBlWave || (o.finalCut && o.weaponId === 'hanshan' && this.hero.weaponLv >= 1);
     if (hasWave) {
-      const distMul = tierOf(this.perks, 'bladeWind') >= 0 ? (1 + v2(this.perks, 'bladeWind') / 100) : 0.72;
-      this.waves.push(new BladeWave(o.from.clone().add(V3(fx * 0.9, 0.95, fz * 0.9)), V3(fx, 0, fz), 20, 0.42 * distMul, o.weaponId ?? this.hero.weaponId));
-      cue('whoosh', 1); fxSparks(o.from.clone().add(V3(fx * 1.2, 1.0, fz * 1.2)), 0xe8edf4, 7, 3.6);
+      const distMul = isHsWave ? 1.55 : isBlWave ? 1.15 : 0.72;
+      const wv = new BladeWave(o.from.clone().add(V3(fx * 0.9, 0.95, fz * 0.9)), V3(fx, 0, fz), isHsWave ? 22 : 19, 0.44 * distMul, o.weaponId ?? this.hero.weaponId);
+      if (isHsWave) wv.g.scale.set(1.38, 1.35, 1.35);
+      else if (isBlWave) wv.g.scale.set(1.25, 1.2, 1.2);
+      this.waves.push(wv);
+      cue('whoosh', 1); fxSparks(o.from.clone().add(V3(fx * 1.2, 1.0, fz * 1.2)), isBlWave ? 0xffb078 : 0xe8edf4, 10, 4.2);
     }
     return n;
   }
@@ -7987,7 +8139,9 @@ export class ActShow {
     h.counterT = TUNE.counterTime; h.dashCd = Math.max(0, h.dashCd * 0.55); h.gainQi(0.45);
     if (h.weaponId === 'blunt') { h.freeFlash = true; popPix('一闪就绪', h.a.head().add(V3(0, 0.78, 0)), { tier: 'highlight', color: '#ffe0b8', accent: '#ff522c', h: 0.72, life: 0.85 }); }
     if (this.mods.poiseHeal > 0 && clock.time - this.poiseHealAt >= 6.0) { this.poiseHealAt = clock.time; this.healHero(this.mods.poiseHeal); }
-    if (archTier(this.perks, 'gale') >= 3) h.galeBuffT = 2.5;
+    this.grantSwiftStack();
+    if (hasBoon(this.perks, 'counterEdge')) this.counterEdgeReady = true;
+    if (archTier(this.perks, 'gale') >= 3) h.galeBuffT = 3.2;
     this.generalEvent?.onHeroPerfectDodge();
     if (this.intent >= 3) this.startQte(); else this.addIntent(0.30);
   }
@@ -8091,7 +8245,13 @@ export class ActShow {
         for (const f of this.foes) if (f.st !== 'dead' && !isBoss(f) && f.pos.distanceTo(h.pos) < 4.2) interruptFoe(f, 1.0);
       }
     }
-    if (hasBoon(this.perks, 'burst')) this.burstOut(h.pos.clone());   // 11-18 秘传 崩劲
+    if (this.hero?.moves.bl_quake) this.burstOut(h.pos.clone());   // 刀谱 崩劲震岳 (bl_quake)
+    if (hasBoon(this.perks, 'focusQi')) {
+      h.gainQi(0.45 * v(this.perks, 'focusQi') / 100);
+      this.addIntent(0.35 * v2(this.perks, 'focusQi') / 100);
+    }
+    if (hasBoon(this.perks, 'counterEdge')) this.counterEdgeReady = true;
+    if (archTier(this.perks, 'gale') >= 3) h.galeBuffT = 3.2;
     hitstop(0.1 * TUNE.hitstop); slowmo(0.18, 0.3); shake(0.35 * TUNE.shake); this.splitScreen(0.72);
     fxRing(h.pos.clone().setY(0.9), 0xfff2c8, 1.6, { life: 0.35 } as never); fxRing(h.pos.clone().setY(0.08), 0xffd890, 2.6, { life: 0.5 } as never); fxSparks(h.a.chest(), 0xfff2c8, 24, 7);
     popPix('识破', h.a.head().add(V3(0, 0.48, 0)), { tier: 'highlight', slash: 'white', color: '#fff8de', accent: '#ffe078', h: 0.98, life: 1.08 });
@@ -8674,7 +8834,8 @@ export class ActShow {
     dustBlocks(o.at.clone(), o.highDrop ? 18 : 12); this.leaves?.blast(o.at.x, o.at.z, o.r + 0.8, o.highDrop ? 8 : 5);
     fxSmoke(o.at.clone().setY(o.at.y + 0.2), 0x8a7a6a, o.highDrop ? 12 : 8, { r: o.r * 0.6, spd: 2.4, up: 0.3, s: 0.45, life: 0.6 });
     if (n) this.feel('plunge', true, n); else { shake((o.highDrop ? 0.32 : 0.2) * TUNE.shake); this.camPunch(o.highDrop ? 0.04 : 0.02); cue('land', 1); }
-    if (hasBoon(this.perks, 'rift')) this.riftOut(o.at.clone(), o.yaw);   // 11-18 秘传 裂地
+    if (this.hero?.moves.hs_rift) this.riftOut(o.at.clone(), o.yaw, 8.5, Math.round(TUNE.atkDmg * 1.9), 'iai');
+    else if (this.hero?.moves.bl_cleave) this.riftOut(o.at.clone(), o.yaw, 8.0, Math.round(TUNE.atkDmg * 2.0), 'blunt_flash');
     return n;
   }
   /** 11-18 打出界 (用户问后定「场景形态」带「打出界」: 打进水里 / 沟里直接死，哈迪斯那样): a foe whose middle is over a pit (it got there
@@ -8780,13 +8941,7 @@ export class ActShow {
         this.hitFoe(o, Math.round(TUNE.atkDmg * 1.15), f.pos, { knock: 1.0, heavy: false, kind: 'school' });
       }
     }
-    if (hasBoon(this.perks, 'drink') && this.hero.alive && this.roomDrinkHeal < 20) {
-      // 11-18 秘传 饮血: a thread of blood flies from the body to her and she heals as it arrives (capped at 20 HP per room)
-      const h = this.hero, from0 = f.a.chest(), heal = Math.min(v(this.perks, 'drink'), 20 - this.roomDrinkHeal);
-      this.roomDrinkHeal += heal;
-      for (let i = 0; i < 6; i++) addBlock(from0.clone().add(V3(R(-0.2, 0.2), R(-0.1, 0.3), R(-0.2, 0.2))), { size: 0.08, col: 0xb01818, glow: false, life: 0.32 + i * 0.03, shrink: 0.1, v: h.a.chest().sub(from0).multiplyScalar(1 / (0.3 + i * 0.03)) });
-      after(0.32, () => { if (!h.alive) return; h.hp = Math.min(h.maxHp, h.hp + heal); this.hud.flask.heal({ hp: h.hp, maxHp: h.maxHp }); h.a.tint(0xff4a3a, 0.35); popPix(`+${heal}`, h.a.head().add(V3(0, 0.3, 0)), { color: '#ff8a7a', h: 0.42, life: 0.7 }); });
-    }
+    this.drinkHeal(f.a.chest());
     if (bossClear) {
       this.bossDefeated = true;
       this.wavePending = 0;
@@ -8912,6 +9067,16 @@ export class ActShow {
       // 瓦壶烈酒 (杜五's wine): the first blow of the run lands without blood — she staggers, grins, goes on
       this.wine = false; this.hero.inv = Math.max(this.hero.inv, 0.8); fxRing(this.hero.pos.clone().setY(0.08), 0xffb060, 2.4, { life: 0.5 } as never); cue('parry', 0.8); hitstop(0.06); return;
     }
+    if (this.wardShield > 0 && dmg > 0 && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0) {
+      // 护体 (wardQi): 化劲罡气护盾优先吸收伤害
+      const absorbed = Math.min(this.wardShield, dmg);
+      this.wardShield -= absorbed;
+      dmg -= absorbed;
+      fxRing(this.hero.pos.clone().setY(0.12), 0x6ae8c4, 2.0, { life: 0.38 } as never);
+      popPix(this.wardShield <= 0 ? '护体破' : msg`护盾-${absorbed}`, this.hero.a.head().add(V3(0, 0.44, 0)), { tier: this.wardShield <= 0 ? 'highlight' : 'dot', color: '#a8ffea', accent: '#48c8a4', h: 0.62, life: 0.78 });
+      cue('parry', 0.62);
+      if (dmg <= 0) { this.hero.inv = Math.max(this.hero.inv, 0.42); hitstop(0.04); return; }
+    }
     if (this.fragileShield > 0 && dmg > 0 && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0) {
       // Hades-2 Arachne-style fragile ward (素衣护锋): absorbs damage first; if shield hits 0, the +30% dmg / +10% speed buff shatters!
       const absorbed = Math.min(this.fragileShield, dmg);
@@ -9025,7 +9190,7 @@ export class ActShow {
       } else if (this.prologue === 2) {
         await this.boonPick(undefined, this.proFork1Arch);
       } else if (this.prologue === 3) {
-        const fork2Ids = this.proFork2Idx === 0 ? ['launch', 'dbl'] : ['keep', 'launch'];
+        const fork2Ids = this.proFork2Idx === 0 ? ['hs_wave', 'hs_rift'] : ['hs_twin', 'hs_cloud'];
         const fork2List = fork2Ids
           .map(id => MANUALS.find(m => m.id === id))
           .filter((m): m is (typeof MANUALS)[number] => !!m && !this.perks.moves[m.id]);
@@ -9231,7 +9396,10 @@ export class ActShow {
     return freshBoons(this.perks, this.hero?.weaponId).length ? 'boon' : 'up';
   }
   private isScrollUp(p: RoomPlan) { return p.type === 'boon' && this.scrollGives(p.region ?? this.region) === 'up'; }
-  private boardFor(p: RoomPlan) { return runBoard(p, LOCALES[p.locale]?.name ?? ''); }
+  private boardFor(p: RoomPlan) {
+    const sg = p.type === 'boon' ? this.scrollGives(p.region ?? this.region) : undefined;
+    return runBoard(p, LOCALES[p.locale]?.name ?? '', sg);
+  }
   private settleDoors() {
     const ctx = this.runCtx();
     this.nextRooms.forEach((p, i) => {
@@ -10928,7 +11096,24 @@ export class ActShow {
         }
       }
     }
-    this.decoyStep(dt); this.pinStep(dt); this.markStep(); this.dodgeGhostStep(rdt);   // 11-18 秘传 + act-118 完美闪避残影
+    this.decoyStep(dt); this.pinStep(dt); this.markStep(); this.dodgeGhostStep(rdt);
+    // 乘风 (swiftWind) 叠层衰减 & 护体 (wardQi) 周期护盾再生
+    if (this.swiftT > 0) {
+      this.swiftT = Math.max(0, this.swiftT - dt);
+      if (this.swiftT <= 0 && this.swiftStacks > 0) { this.swiftStacks = 0; this.syncHeroMods(); }
+    }
+    if (hasBoon(this.perks, 'wardQi') && (this.phase === 'fight' || this.phase === 'yard') && h.alive) {
+      this.wardCd -= dt;
+      const cap = Math.round(v(this.perks, 'wardQi') * (archTier(this.perks, 'gale') >= 2 ? 1.3 : 1));
+      if (this.wardCd <= 0 && this.wardShield < cap) {
+        this.wardShield = cap;
+        this.wardCd = 12;
+        fxRing(h.pos.clone().setY(0.12), 0x76e8c4, 1.9, { life: 0.42 } as never);
+        popPix('护体', h.a.head().add(V3(0, 0.46, 0)), { tier: 'dot', color: '#a8ffea', h: 0.48, life: 0.7 });
+      }
+    } else if (!hasBoon(this.perks, 'wardQi')) {
+      this.wardShield = 0;
+    }
     if (this.comboT > 0) { this.comboT = Math.max(0, this.comboT - dt); if (this.comboT <= 0) this.resetCombo(); else this.hud.combo = { hits: this.comboHits, bonus: this.comboStyle().dmgPct, frac: this.comboT / 3.2 }; }
     this.drainWaveQueue(dt); this.enterStep(dt); this.bossDropStep(dt); this.fleeStep(rdt);
     if (this.movesPreviewOn) {
@@ -11001,7 +11186,9 @@ export class ActShow {
       // the light flies on real time: the hit-stop of the blow that sent it freezes the world, not the light leaving it
       const live = w.live, p0 = w.step(rdt); if (!live) continue;
       for (const f of this.foes) if (f.st !== 'dead' && !w.hit.has(f.uid) && w.sweeps(p0, f.pos, f.d.r)) {
-        w.hit.add(f.uid); this.hitFoe(f, Math.round(TUNE.finDmg * 0.7 * (v(this.perks, 'bladeWind') || 50) / 100), p0, { knock: 0.8, heavy: false, kind: 'wind' });   // (11-18: 刀芒 100 / 150 / 200 % of 0.7 × the finisher — it was a flat 12 × share)
+        w.hit.add(f.uid);
+        const wMul = this.hero?.moves.hs_wave ? 1.65 : this.hero?.moves.bl_cleave ? 1.50 : 0.65;
+        this.hitFoe(f, Math.round(TUNE.finDmg * 0.78 * wMul), p0, { knock: 1.0, heavy: !!this.hero?.moves.hs_wave || !!this.hero?.moves.bl_cleave, kind: 'wind', poiseMul: 1.35 });
         // the light cuts through: a short white bar across the body and a spray of jade sparks
         const c = f.a.chest(), side = V3(w.fwd.z, 0, -w.fwd.x);
         trailSeg(c.clone().addScaledVector(side, -0.6).add(V3(0, 0.25, 0)), c.clone().addScaledVector(side, 0.6).add(V3(0, -0.15, 0)), 0xe8fff2, 0.12, { life: 0.16, bright: 3, spark: 0.6 });
@@ -11041,25 +11228,30 @@ export class ActShow {
         if (Math.hypot(f.pos.x - q.x, f.pos.z - q.z) < f.d.r + 0.2) {
           const wasWindup = f.st === 'windup';
           this.hitFoe(f, d.dmg * (d.returning ? d.back : 1), p0, { knock: 0.12, heavy: false, kind: 'dart', stagger: 0 }); cue('dartHit', 0.7);
-          // act-218 听声断招: hitting a winding-up non-boss foe (or ranged caster) with a dart immediately breaks their attack & grants Qi!
-          if (wasWindup && (f.st as string) !== 'dead' && !isBoss(f)) {
-            interruptFoe(f, 0.85);
-            this.hero?.gainQi(0.22);
-            cue('parry', 0.62);
-            fxSparks(f.a.chest(), 0xeef4ff, 10, 4.8);
-            fxRing(f.pos.clone().setY(0.1), 0x98b4ff, 1.35, { life: 0.34 } as never);
-            popPix('断招', f.a.head().add(V3(0, 0.56, 0)), { tier: 'highlight', slash: 'gold', color: '#eef4ff', accent: '#7aa8ff', life: 0.95 });
+          // 回息 (quickBreath): 暗器命中额外积攒杀意
+          if (hasBoon(this.perks, 'quickBreath') && (this.phase === 'fight' || this.phase === 'yard')) {
+            this.addIntent(0.08 * (1 + v2(this.perks, 'quickBreath') / 100), true);
+          }
+          // 飞镖打断敌人蓄力/施法：默认触发「断招」；持有秘传「截脉」时升级为武侠「点穴」长时间原地定身控制！
+          if (wasWindup && (f.st as string) !== 'dead') {
+            if (hasBoon(this.perks, 'pin')) {
+              this.hero?.gainQi(0.28);
+              this.pinFoe(f, isBoss(f));
+            } else if (!isBoss(f)) {
+              interruptFoe(f, 0.85);
+              this.hero?.gainQi(0.22);
+              cue('parry', 0.62);
+              fxSparks(f.a.chest(), 0xeef4ff, 10, 4.8);
+              fxRing(f.pos.clone().setY(0.1), 0x98b4ff, 1.35, { life: 0.34 } as never);
+              popPix('断招', f.a.head().add(V3(0, 0.56, 0)), { tier: 'highlight', slash: 'gold', color: '#eef4ff', accent: '#7aa8ff', life: 0.95 });
+            }
           }
           if (d.link && d.link !== this.qiVolley) { this.qiVolley = d.link; this.hero.gainQi(QI_LINK); }
-          if ((f.st as string) !== 'dead' && hasBoon(this.perks, 'pin')) this.pinFoe(f);
-          // act-118 / act-152 影镖 3件: dart hits unleash a shadow-blade echo slash (0.25s ICD so fan volleys don't burst 5x)
-          if ((f.st as string) !== 'dead' && archTier(this.perks, 'shadow') >= 3 && clock.time - this.shadowEchoAt >= 0.25) {
-            this.shadowEchoAt = clock.time;
-            const c = f.a.chest();
-            trailSeg(c.clone().add(V3(-0.45, 0.3, 0)), c.clone().add(V3(0.45, -0.3, 0)), 0xa4b4ff, 0.11, { life: 0.2, bright: 2.6, spark: 0.4 });
-            this.hitFoe(f, d.dmg, p0, { knock: 0.1, heavy: false, kind: 'echo', stagger: 0 });
+          // 满天撒星 (fr_fan) / 回旋霜镖 (fr_return): 命中必留霜影针印记
+          if ((f.st as string) !== 'dead' && (this.hero?.moves.fr_fan || this.hero?.moves.fr_return)) {
+            f.dartMarkT = Math.max(f.dartMarkT ?? 0, TUNE.chaseWin);
           }
-          // act-118 修复暗坑: 折返飞镖穿透时依然留下中镖印记(dartMarkT)，不再废掉「寻声」和「牵红」
+          // 折返穿透留印记，保证寻声/牵红不断档
           if (d.back > 0) { if ((f.st as string) !== 'dead') f.dartMarkT = TUNE.chaseWin; d.passed.add(f.uid); continue; }
           if ((f.st as string) !== 'dead') d.stickIn(f, TUNE.chaseWin); else d.stop(); break;
         }
@@ -11451,10 +11643,10 @@ export class ActShow {
     this.worldPlates.hidePrefix('door.');
     if (this.phase === 'doors') {
       const archPlain = (a: Archetype) => (
-        a === 'blood' ? '淌血饮血' :
-        a === 'poise' ? '破甲重劈' :
-        a === 'shadow' ? '飞镖定身' :
-        '疾闪凌空'
+        a === 'blood' ? '流血斩杀' :
+        a === 'poise' ? '碎甲爆发' :
+        a === 'shadow' ? '点穴追影' :
+        '护体提速'
       );
       const doorTags: Array<{ idx: number; title: string; sub: string; ico: MiniIcon; acc: string; x: number; y: number }> = [];
       this.doors.forEach((d, i) => {
@@ -11471,9 +11663,9 @@ export class ActShow {
           let ico: MiniIcon = 'door';
           let acc = '#d6a856';
           if (this.prologue === 2 && rw?.k === 'manual') {
-            title = i === 0 ? '遗卷 · 凌空连招' : '遗卷 · 游身破势';
-            sub = i === 0 ? '习得浮空连招新式' : '习得疾闪破势新式';
-            ico = 'scroll'; acc = i === 0 ? '#74e0c4' : '#f0c458';
+            title = i === 0 ? '刀谱 · 刀芒裂地' : '刀谱 · 追步断云';
+            sub = i === 0 ? '习得刀光横扫与地裂剑气' : '习得二段居合与升龙断云';
+            ico = 'blade'; acc = i === 0 ? '#74e0c4' : '#f0c458';
           } else if (this.prologue === 3 && plan.type === 'boss') {
             title = '崔府正庭'; sub = '直面崔玄 · 雪夜决战'; ico = 'boss'; acc = '#e84838';
           } else if (plan.type === 'boss') {
@@ -11487,10 +11679,10 @@ export class ActShow {
           } else if (plan.type === 'event') {
             title = info.name; sub = '常驻加护'; ico = 'star'; acc = '#f0bc48';
           } else if (plan.type === 'boon') {
-            const isUp = this.scrollGives(plan.region ?? this.region) === 'up';
-            title = isUp ? '遗卷 · 秘传升阶' : '稀世遗卷';
-            sub = isUp ? '精进已得秘传' : '高阶流派秘传';
-            ico = 'scroll'; acc = '#64d8ac';
+            const sg = this.scrollGives(plan.region ?? this.region);
+            title = sg === 'manual' ? '古卷刀谱' : sg === 'up' ? '秘卷 · 秘传升阶' : '稀世秘卷';
+            sub = sg === 'manual' ? '无战 · 领悟佩刀新招' : sg === 'up' ? '无战 · 精进已得秘传' : '无战 · 高阶流派秘传';
+            ico = sg === 'manual' ? 'blade' : 'scroll'; acc = sg === 'manual' ? '#ffe488' : '#64d8ac';
           } else if (plan.type === 'shop') {
             title = '行商'; sub = '铜钱买秘传或疗伤'; ico = 'coin'; acc = '#f0b848';
           } else if (plan.type === 'rest') {
@@ -11660,7 +11852,7 @@ export class ActShow {
     this.L.text.hide('act.tip');
     if (h.exhaled) { h.exhaled = false; const at = h.a.head().add(h.a.fwd().multiplyScalar(0.25)); fxSmoke(at, 0xe6eef2, 12, { r: 0.12, spd: 1.7, up: 0.6, s: 0.24, life: 0.8 }); fxRing(h.pos.clone().setY(0.06), 0xb8a888, 0.9, { life: 0.3 } as never); }
     // the move links open right now, shown on the buttons (act-18): 追影 > 穿风斩 > 下劈 > 反击 on the cut button
-    { const fighting = this.phase === 'fight' || this.phase === 'yard', chase = fighting && !!h.moves.chase && !!this.chaseTarget();
+    { const fighting = this.phase === 'fight' || this.phase === 'yard', chase = fighting && !!h.moves.fr_chase && !!this.chaseTarget();
       const atk = (this.npcNear && !this.noTalk) || this.stationNear || this.merchantNear || this.roadDuwuNear ? 'talk' : !fighting ? null : chase ? 'chase' : h.canDashCut ? 'dcut' : h.canKeep ? 'keep' : h.canPause ? 'pause' : h.canAirCut ? 'acut' : (h.st === 'air' && h.airborne) ? 'plunge' : h.counterT > 0 ? 'counter' : null;
       // (11-18 四本新刀谱: 断云 on the cut button, 牵红 on the dart button, 踏顶 on the jump button, 掠地 on the dash button)
       const hints = { attack: atk, special: !fighting ? null : h.canBackDart ? 'back' : h.canReel ? 'reel' : h.canCutDart ? 'cdart' : null, jump: !fighting ? null : h.canLaunch ? 'launch' : h.canKick ? 'kick' : h.canStomp ? 'stomp' : h.canDoubleJump ? 'dbl' : null,

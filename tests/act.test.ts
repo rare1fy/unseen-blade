@@ -639,15 +639,23 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(showSrc).not.toContain('0x7a58d8');
     expect(showSrc).not.toContain('0x8a64f0');
 
-    // 5. act-138: every upgraded combo / manual / boon move emits crisp, unmistakable 3D voxel signature VFX (透骨 / 扫八方 / 游身斩 / 叠刃 / 错身 / 掠顶 / 挑云 / 断云 / 穿心腿 / 追步)
+    // 5. act-138 / build-rework: every upgraded combo / manual / boon move emits crisp, unmistakable 3D voxel signature VFX
     expect(arcSrc).toContain('ringArc(');
-    expect(showSrc).toContain("slashArc.line({ a, b, width: 0.96, y: 1.0, palette: 'stab'");
-    expect(showSrc).toContain("slashArc.ringArc(o.from, o.range * 0.92, 0.92, 'iai'");
+    expect(showSrc).toContain("slashArc.line({ a, b, width: 1.18, y: 1.0, palette: 'thunder_heavy'");
+    expect(showSrc).toContain("slashArc.ringArc(at, r, 0.92, gold ? 'thunder_heavy' : 'spin'");
     expect(showSrc).toContain('if (o.keepCut)');
-    expect(showSrc).toContain("slashArc.clashCross(c, side, -0.58, 'heavy'");
+    expect(showSrc).toContain("slashArc.clashCross(c, side, -0.58, 'iai'");
     expect(showSrc).toContain("slashArc.clashCross(at, last ? V3(fx, 0, fz) : side");
     expect(heroSrc).toContain('bigSpin: this.bigSpin');
     expect(heroSrc).toContain('keepCut: this.keepCut && this.hits === 1');
+
+    // 6. 3-tier build rework + 截脉点穴 (interrupt-only acupoint control) invariants
+    expect(heroSrc).not.toContain('this.moves.keep');
+    expect(heroSrc).not.toContain('this.moves.dbl');
+    expect(showSrc).toContain("popPix('点穴！'");
+    expect(showSrc).toContain('this.pinFoe(f, isBoss(f));');
+    expect(showSrc.match(/this\.pinFoe\(/g)?.length).toBe(1);
+    expect(showSrc).toContain("if (isControlled && hasBoon(this.perks, 'exploit'))");
   });
 
   it('act-218: onboarding overhaul — 3-door prologue + 2 fake forks, dart interrupt/detonate, heavy slam plates & broken bridges, interactive dialogue, early manual & terse voiced smith', async () => {

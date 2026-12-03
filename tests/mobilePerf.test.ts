@@ -116,10 +116,10 @@ describe('mobile room rendering', () => {
 
   it('builds real 3D voxel geometry with non-zero depth across boons, moves, and relics', () => {
     const boonIds = [
-      'extra', 'bleed', 'behead', 'drink',
-      'bladeWind', 'spin', 'twinDraw', 'burst',
-      'decoy', 'darts3', 'boomerang', 'pin',
-      'pierce', 'passCut', 'rift', 'vault',
+      'bleed', 'behead', 'drink', 'bloodlust',
+      'sunder', 'exploit', 'focusQi', 'heavyEdge',
+      'pin', 'shadowMark', 'shadowEcho', 'quickBreath',
+      'swiftWind', 'wardQi', 'counterEdge', 'momentum',
     ] as const;
     for (const id of boonIds) {
       const ico = skillIcon3D(id);
@@ -166,7 +166,7 @@ describe('mobile room rendering', () => {
   it('reuses base geometry + single upgrade crest in skillUpgradeIcon3D, evicts idle templates, and force-recycles persistent canvases', () => {
     const baseBleed = skillIcon3D('bleed');
     const upBleed = skillUpgradeIcon3D('bleed');
-    const upSpin = skillUpgradeIcon3D('spin');
+    const upSunder = skillUpgradeIcon3D('sunder');
     const seen = new Set<THREE.BufferGeometry>();
     const collect = (o: THREE.Object3D) => {
       let newlySeen = 0;
@@ -184,19 +184,19 @@ describe('mobile room rendering', () => {
     // Upgrade icon for 'bleed' shares baseBleed's geometry + 1 shared crest (1 solid + 1 glow geometry)
     const crestGeos = collect(upBleed);
     expect(crestGeos).toBe(2);
-    // Second upgrade icon ('spin') adds spin's base geometry only — 0 extra crest geometries!
-    const baseSpin = skillIcon3D('spin');
-    const spinBaseGeos = collect(baseSpin);
-    expect(collect(upSpin)).toBe(0);
-    expect(spinBaseGeos).toBeGreaterThan(0);
+    // Second upgrade icon ('sunder') adds sunder's base geometry only — 0 extra crest geometries!
+    const baseSunder = skillIcon3D('sunder');
+    const sunderBaseGeos = collect(baseSunder);
+    expect(collect(upSunder)).toBe(0);
+    expect(sunderBaseGeos).toBeGreaterThan(0);
 
     baseBleed.dispose();
     upBleed.dispose();
-    baseSpin.dispose();
-    // Keep upSpin alive (refCount > 0), evict all idle templates
+    baseSunder.dispose();
+    // Keep upSunder alive (refCount > 0), evict all idle templates
     const evicted = trimIconTemplates(0);
     expect(evicted).toBeGreaterThanOrEqual(1);
-    upSpin.dispose();
+    upSunder.dispose();
     trimIconTemplates(0);
 
     // Force-recycling a persistent canvas shrinks it to 1x1 and returns it to the reuse pool

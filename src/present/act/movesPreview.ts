@@ -2,7 +2,7 @@
 // 打开方式：网址加 ?moves，或桌面的「不见刀_全招式预览.html」。
 // 在据点开阔中庭内，以真实战斗引擎、真实按键输入序列与真实受击陪练敌兵，完整展示：
 //   - 四柄文家名刀（寒山旧刀 / 惊雷陌刀 / 霜鳞短刃 / 无锋断刃）切换与全段普攻
-//   - 全部基础招式（7 项）、名刀专属技（4 项）、12 本刀谱、16 项绝品秘传（共 39 项）
+//   - 全部基础招式（7 项）、名刀专属技（4 项）、16 本名刀专属刀谱、16 项零操作耦合秘传（共 43 项）
 //   - 慢放倍速（1× / 0.5× / 0.25×，步骤计时器随游戏 dt 同步，慢放连招绝不脱节）
 //   - 多镜头视角（游戏实战 / 侧面近景 / 正面 / 环绕 + 鼠标拖拽旋转与滚轮缩放）
 //   - 单招循环 / 全招式自动巡演 / 电脑键盘随时手操（WASD / J / K / L / 空格）
@@ -210,98 +210,40 @@ const ENTRIES: MoveEntry[] = [
     steps: () => [{ at: 0.0, run: c => c.hold('attack', 0.55) }],
   },
 
-  // ================================================================ 3. 全部 12 本刀谱 (12)
+  // ================================================================ 3. 全部 16 本名刀专属刀谱 (4 武器 × 4 本)
+  // —— 寒山旧刀 (4) ——
   {
-    id: 'man_chase', cat: 'manual', name: '寻声',
-    keys: '镖（L）命中 → 斩（J）',
-    tip: `${mDesc('chase')} · 靛青残影瞬步贴身斩击`,
-    formation: 'far', span: 2.2,
+    id: 'man_hs_wave', cat: 'manual', name: '寒山 · 月牙刀芒', short: '寒山·月牙刀芒',
+    weapon: 'hanshan', accent: WEAPONS.hanshan.col,
+    keys: '寒山五段收尾 / 藏锋重斩',
+    tip: `${mDesc('hs_wave')} · 10m 宽银白月牙刀芒贯通前排`,
+    formation: 'line', span: 3.1,
+    steps: () => comboSteps('hanshan'),
+  },
+  {
+    id: 'man_hs_twin', cat: 'manual', name: '寒山 · 追步双绝', short: '寒山·追步双绝',
+    weapon: 'hanshan', accent: WEAPONS.hanshan.col,
+    keys: '长按 斩（J）释放箭步斩',
+    tip: `${mDesc('hs_twin')} · 箭步斩后自动二段折返奔袭重斩`,
+    formation: 'line', span: 2.8,
+    steps: () => [{ at: 0.0, run: c => c.hold('attack', 0.92) }],
+  },
+  {
+    id: 'man_hs_rift', cat: 'manual', name: '寒山 · 裂地劈山', short: '寒山·裂地劈山',
+    weapon: 'hanshan', accent: WEAPONS.hanshan.col,
+    keys: '跳（空格）→ 空中 斩（J）',
+    tip: `${mDesc('hs_rift')} · 落地劈出 8.5m 裂地刀气掀飞整排敌人`,
+    formation: 'line', span: 2.5,
     steps: () => [
-      { at: 0.0, run: c => c.tap('special') },
-      { at: 0.34, run: c => c.tap('attack') },
+      { at: 0.0, run: c => { c.stick(1, 0, 0.25); c.tap('jump'); } },
+      { at: 0.28, run: c => c.tap('attack') },
     ],
   },
   {
-    id: 'man_backDart', cat: 'manual', name: '回身镖',
-    keys: '冲刺（K）中 → 镖（L）',
-    tip: `${mDesc('backDart')} · 反手三道霜银镖影扇形飞出`,
-    formation: 'close', span: 2.0,
-    steps: () => [
-      { at: 0.0, run: c => { c.stick(-1, 0, 0.26); c.tap('dash'); } },
-      { at: 0.11, run: c => c.tap('special') },
-    ],
-  },
-  {
-    id: 'man_dbl', cat: 'manual', name: '二段跳',
-    keys: '跳（空格）→ 空中再按 跳（空格）',
-    tip: `${mDesc('dbl')} · 半空翻身再拔高 1.8m`,
-    formation: 'close', span: 2.0,
-    steps: () => [
-      { at: 0.0, run: c => c.tap('jump') },
-      { at: 0.30, run: c => c.tap('jump') },
-    ],
-  },
-  {
-    id: 'man_launch', cat: 'manual', name: '挑云',
-    keys: '斩（J）→ 跳（空格）',
-    tip: `${mDesc('launch')} · 银青弯月上挑，将敌挑上半空并随之跃起`,
-    formation: 'close', span: 2.3,
-    steps: () => [
-      { at: 0.0, run: c => c.tap('attack') },
-      { at: 0.24, run: c => c.tap('jump') },
-    ],
-  },
-  {
-    id: 'man_cutDart', cat: 'manual', name: '迎面镖',
-    keys: '斩（J）→ 镖（L）',
-    tip: `${mDesc('cutDart')} · 斩后贴脸三道扇形飞镖封喉`,
-    formation: 'close', span: 2.0,
-    steps: () => [
-      { at: 0.0, run: c => c.tap('attack') },
-      { at: 0.24, run: c => c.tap('special') },
-    ],
-  },
-  {
-    id: 'man_keep', cat: 'manual', name: '游身斩',
-    keys: '斩（J）→ 侧向冲刺（K）→ 斩（J）',
-    tip: `${mDesc('keep')} · 侧步闪出后接银青十字错锋连段不断`,
-    formation: 'close', span: 2.4,
-    steps: () => [
-      { at: 0.0, run: c => c.tap('attack') },
-      { at: 0.24, run: c => { c.stick(0, 1, 0.26); c.tap('dash'); } },
-      { at: 0.56, run: c => c.tap('attack') },
-    ],
-  },
-  {
-    id: 'man_pause', cat: 'manual', name: '扫八方',
-    keys: '斩 → 斩 → 停顿半拍 → 斩',
-    tip: `${mDesc('pause')} · 双圈 360° 银金体素旋风刀环清退四周`,
-    allowWeapons: ['hanshan', 'thunder', 'frost'],
-    formation: 'ring', span: 3.0,
-    steps: wid => {
-      const t2 = wid === 'thunder' ? 0.36 : wid === 'frost' ? 0.20 : 0.28;
-      const tPause = wid === 'thunder' ? 1.24 : wid === 'frost' ? 0.78 : 0.96;
-      return [
-        { at: 0.0, run: c => c.tap('attack') },
-        { at: t2, run: c => c.tap('attack') },
-        { at: tPause, run: c => c.tap('attack') },
-      ];
-    },
-  },
-  {
-    id: 'man_kick', cat: 'manual', name: '穿心腿',
-    keys: '冲刺（K）→ 跳（空格）',
-    tip: `${mDesc('kick')} · 贴地飞踹弹出青白冲风体素轨迹，强力破势击退`,
-    formation: 'line', span: 2.2,
-    steps: () => [
-      { at: 0.0, run: c => { c.stick(1, 0, 0.25); c.tap('dash'); } },
-      { at: 0.11, run: c => c.tap('jump') },
-    ],
-  },
-  {
-    id: 'man_acut', cat: 'manual', name: '断云',
-    keys: '斩 → 跳（挑云）→ 空中连按 斩 × 3',
-    tip: `${mDesc('acut')} · 空中三连凌厉十字斩，第三刀砸落掀尘`,
+    id: 'man_hs_cloud', cat: 'manual', name: '寒山 · 升龙断云', short: '寒山·升龙断云',
+    weapon: 'hanshan', accent: WEAPONS.hanshan.col,
+    keys: '斩 → 跳（升龙）→ 空中连按 斩 × 3',
+    tip: `${mDesc('hs_cloud')} · 升龙挑空接空三连，首领也可凌空压斩`,
     formation: 'close', span: 3.0,
     steps: () => [
       { at: 0.0, run: c => c.tap('attack') },
@@ -311,142 +253,100 @@ const ENTRIES: MoveEntry[] = [
       { at: 1.16, run: c => c.tap('attack') },
     ],
   },
+
+  // —— 惊雷陌刀 (4) ——
   {
-    id: 'man_swoop', cat: 'manual', name: '掠地',
-    keys: '跳（空格）→ 朝敌空中 冲刺（K）',
-    tip: `${mDesc('swoop')} · 俯冲掠过整排敌兵背后，沿途各中一刀`,
+    id: 'man_th_whirl', cat: 'manual', name: '惊雷 · 八方雷旋', short: '惊雷·八方雷旋',
+    weapon: 'thunder', accent: WEAPONS.thunder.col,
+    keys: '斩 → 斩 → 停半拍 → 斩',
+    tip: `${mDesc('th_whirl')} · 4.2m 雷环旋斩清退四周并召落雷`,
+    formation: 'ring', span: 3.0,
+    steps: () => [
+      { at: 0.0, run: c => c.tap('attack') },
+      { at: 0.36, run: c => c.tap('attack') },
+      { at: 1.24, run: c => c.tap('attack') },
+    ],
+  },
+  {
+    id: 'man_th_bolt', cat: 'manual', name: '惊雷 · 奔雷贯阵', short: '惊雷·奔雷贯阵',
+    weapon: 'thunder', accent: WEAPONS.thunder.col,
+    keys: '冲刺（K）→ 斩（J）',
+    tip: `${mDesc('th_bolt')} · 8m 不可格挡破盾雷枪贯通整排`,
+    formation: 'line', span: 2.4,
+    steps: () => [
+      { at: 0.0, run: c => { c.stick(1, 0, 0.26); c.tap('dash'); } },
+      { at: 0.12, run: c => c.tap('attack') },
+    ],
+  },
+  {
+    id: 'man_th_kick', cat: 'manual', name: '惊雷 · 穿心雷踹', short: '惊雷·穿心雷踹',
+    weapon: 'thunder', accent: WEAPONS.thunder.col,
+    keys: '冲刺（K）→ 跳（空格）',
+    tip: `${mDesc('th_kick')} · 霸体飞踹引爆雷霆震击，强力破势`,
     formation: 'line', span: 2.3,
+    steps: () => [
+      { at: 0.0, run: c => { c.stick(1, 0, 0.25); c.tap('dash'); } },
+      { at: 0.11, run: c => c.tap('jump') },
+    ],
+  },
+  {
+    id: 'man_th_meteor', cat: 'manual', name: '惊雷 · 陨星掠地', short: '惊雷·陨星掠地',
+    weapon: 'thunder', accent: WEAPONS.thunder.col,
+    keys: '跳（空格）→ 空中冲刺（K）',
+    tip: `${mDesc('th_meteor')} · 3.6m 雷霆掠地俯冲砸阵，踏顶亦可震雷`,
+    formation: 'line', span: 2.4,
     steps: () => [
       { at: 0.0, run: c => c.tap('jump') },
       { at: 0.26, run: c => { c.stick(1, 0, 0.30); c.tap('dash'); } },
     ],
   },
-  {
-    id: 'man_reel', cat: 'manual', name: '牵红',
-    keys: '镖（L）命中 → 再按 镖（L）',
-    tip: `${mDesc('reel')} · 绷直赤红细索将远处敌兵拉至刀前`,
-    formation: 'far', span: 2.2,
-    steps: () => [
-      { at: 0.0, run: c => c.tap('special') },
-      { at: 0.34, run: c => c.tap('special') },
-    ],
-  },
-  {
-    id: 'man_stomp', cat: 'manual', name: '踏顶',
-    keys: '敌旁 跳（空格）→ 空中再按 跳（空格）',
-    tip: `${mDesc('stomp')} · 借敌肩头踏下震晕并高高弹起`,
-    formation: 'close', span: 2.2,
-    steps: () => [
-      { at: 0.0, run: c => { c.stick(1, 0, 0.28); c.tap('jump'); } },
-      { at: 0.28, run: c => c.tap('jump') },
-    ],
-  },
 
-  // ================================================================ 4. 全部 16 项秘传 (16, 绝品档)
+  // —— 霜鳞短刃 (4) ——
   {
-    id: 'boon_pierce', cat: 'boon', boon: 'pierce', name: '透骨（连刺长枪光）', short: '★ 透骨',
-    allowWeapons: ['hanshan', 'frost'], accent: '#e2e8ee',
-    keys: '寒山第 4 刀 / 霜鳞第 3 刀（连刺第二下）',
-    tip: `${bDesc('pierce')} · 7 米冷银体素长枪贯通整排三敌，枪尖星爆`,
-    formation: 'line', span: 2.9,
-    steps: wid => comboSteps(wid, wid === 'frost' ? 3 : 4),
-  },
-  {
-    id: 'boon_spin', cat: 'boon', boon: 'spin', name: '荡刃（扩圈旋风）', short: '★ 荡刃',
-    allowWeapons: ['hanshan', 'frost'], accent: '#b8c4c8',
-    keys: '寒山第 3 刀 / 霜鳞第 5 刀',
-    tip: `${bDesc('spin')} · 扩圈冷银体素风环席卷四周敌群`,
-    formation: 'ring', span: 2.6,
-    steps: wid => comboSteps(wid, wid === 'frost' ? 5 : 3),
-  },
-  {
-    id: 'boon_bladeWind', cat: 'boon', boon: 'bladeWind', name: '刀芒（收尾月牙）', short: '★ 刀芒',
-    allowWeapons: ['hanshan', 'thunder', 'frost'], accent: '#d0c8b8',
-    keys: '普攻收尾末刀',
-    tip: `${bDesc('bladeWind')} · 末刀甩出远距月牙体素刀气，一刀穿三敌`,
-    formation: 'line', span: 3.3,
-    steps: wid => comboSteps(wid),
-  },
-  {
-    id: 'boon_extra', cat: 'boon', boon: 'extra', name: '叠刃（延迟补刀）', short: '★ 叠刃',
-    allowWeapons: ['hanshan', 'thunder', 'frost'], accent: '#bd9b82',
-    keys: '普攻收尾末刀命中敌身',
-    tip: `${bDesc('extra')} · 末刀命中 0.12 秒后浮现体素十字刀影补斩`,
-    formation: 'close', span: 3.2,
-    steps: wid => comboSteps(wid),
-  },
-  {
-    id: 'boon_bleed', cat: 'boon', boon: 'bleed', name: '见红（叠层流血）', short: '见红',
-    accent: '#c84b52',
-    keys: '任意刀招命中叠层',
-    tip: `${bDesc('bleed')} · 刀弧泛赤红血尾，敌身持续淌血失血`,
-    formation: 'close', span: 2.8,
-    steps: wid => comboSteps(wid, Math.min(4, WEAPONS[wid].cuts.length)),
-  },
-  {
-    id: 'boon_behead', cat: 'boon', boon: 'behead', name: '枭首（低血瞬斩）', short: '枭首',
-    accent: '#d65a52',
-    keys: '低血敌脚下亮红圈 → 一刀斩杀',
-    tip: `${bDesc('behead')} · 残血目标脚下亮起斩首红环，挨一刀立毙`,
-    formation: 'lowhp', span: 2.1,
-    steps: () => [{ at: 0.25, run: c => c.tap('attack') }],
-  },
-  {
-    id: 'boon_passCut', cat: 'boon', boon: 'passCut', name: '错身（穿身顺斩）', short: '★ 错身',
-    accent: '#9ad8ff',
-    keys: '冲刺（K）直接穿过敌身',
-    tip: `${bDesc('passCut')} · 零顶人穿身冲刺，沿途每位敌身绽开霜青斜斩`,
-    formation: 'line', span: 2.0,
-    steps: () => [{ at: 0.0, run: c => { c.stick(1, 0, 0.30); c.tap('dash'); } }],
-  },
-  {
-    id: 'boon_decoy', cat: 'boon', boon: 'decoy', name: '留影（诱敌残影）', short: '留影',
-    accent: '#8a96d8',
-    keys: '冲刺（K）起步留影',
-    tip: `${bDesc('decoy')} · 原地留下靛蓝残影，吸引前方敌兵围攻假身`,
-    formation: 'decoy', span: 2.6,
-    steps: () => [{ at: 0.0, run: c => { c.stick(0, 1, 0.28); c.tap('dash'); } }],
-  },
-  {
-    id: 'boon_darts3', cat: 'boon', boon: 'darts3', name: '撒星（五镖扇射）', short: '撒星',
-    accent: '#9dabb2',
-    keys: '点按 镖（L）',
-    tip: `${bDesc('darts3')} · 绝品一次甩出五枚柳叶镖大扇形覆盖`,
-    formation: 'far', span: 2.0,
+    id: 'man_fr_fan', cat: 'manual', name: '霜鳞 · 满天撒星', short: '霜鳞·满天撒星',
+    weapon: 'frost', accent: WEAPONS.frost.col,
+    keys: '点按 镖（L） / 斩后接镖 / 冲刺接镖',
+    tip: `${mDesc('fr_fan')} · 五镖大扇形齐射并自带迎面镖与回身镖`,
+    formation: 'far', span: 2.2,
     steps: () => [
       { at: 0.0, run: c => c.tap('special') },
       { at: 0.45, run: c => c.tap('special') },
     ],
   },
   {
-    id: 'boon_boomerang', cat: 'boon', boon: 'boomerang', name: '折返（回旋飞镖）', short: '折返',
-    accent: '#c8d0d6',
+    id: 'man_fr_return', cat: 'manual', name: '霜鳞 · 回旋霜镖', short: '霜鳞·回旋霜镖',
+    weapon: 'frost', accent: WEAPONS.frost.col,
     keys: '点按 镖（L）',
-    tip: `${bDesc('boomerang')} · 柳叶镖飞至尽头折返穿敌，往返两段贯穿`,
-    formation: 'line', span: 2.4,
+    tip: `${mDesc('fr_return')} · 霜镖飞至尽头折返贯穿，返程 150% 伤害并钉针`,
+    formation: 'line', span: 2.5,
     steps: () => [{ at: 0.0, run: c => c.tap('special') }],
   },
   {
-    id: 'boon_pin', cat: 'boon', boon: 'pin', name: '截脉（寒环定身）', short: '截脉',
-    accent: '#a8d8f0',
-    keys: '镖（L）命中敌身',
-    tip: `${bDesc('pin')} · 敌足浮起冰蓝寒环定身 1.4 秒，强制打断出招`,
+    id: 'man_fr_mirage', cat: 'manual', name: '霜鳞 · 错身留影', short: '霜鳞·错身留影',
+    weapon: 'frost', accent: WEAPONS.frost.col,
+    keys: '冲刺（K）穿过敌身',
+    tip: `${mDesc('fr_mirage')} · 穿身 125% 霜斩并留爆针假身诱敌`,
+    formation: 'decoy', span: 2.6,
+    steps: () => [{ at: 0.0, run: c => { c.stick(1, 0, 0.30); c.tap('dash'); } }],
+  },
+  {
+    id: 'man_fr_chase', cat: 'manual', name: '霜鳞 · 寻声牵红', short: '霜鳞·寻声牵红',
+    weapon: 'frost', accent: WEAPONS.frost.col,
+    keys: '镖（L）命中 → 斩（J）瞬步 / 再按 镖（L）拉人',
+    tip: `${mDesc('fr_chase')} · 寻声 240% 必暴背斩，再按镖牵红拉至刀前`,
     formation: 'far', span: 2.3,
-    steps: () => [{ at: 0.0, run: c => c.tap('special') }],
+    steps: () => [
+      { at: 0.0, run: c => c.tap('special') },
+      { at: 0.34, run: c => c.tap('attack') },
+    ],
   },
+
+  // —— 无锋断刃 (4) ——
   {
-    id: 'boon_twinDraw', cat: 'boon', boon: 'twinDraw', name: '追步（藏锋二段）', short: '★ 追步',
-    weapon: 'hanshan', accent: '#ffd890',
-    keys: '长按 斩（J）释放箭步斩',
-    tip: `${bDesc('twinDraw')} · 箭步斩落定后自动折返奔袭第二敌，补出一道暖金弧斩`,
-    formation: 'line', span: 2.8,
-    steps: () => [{ at: 0.0, run: c => c.hold('attack', 0.92) }],
-  },
-  {
-    id: 'boon_burst', cat: 'boon', boon: 'burst', name: '崩劲（破势震荡）', short: '崩劲',
-    accent: '#ffe0a0',
-    keys: '藏锋破势接招',
-    tip: `${bDesc('burst')} · 弹反瞬间绽放 4.2m 鎏金冲击环震退四周敌群`,
+    id: 'man_bl_quake', cat: 'manual', name: '无锋 · 崩劲震岳', short: '无锋·崩劲震岳',
+    weapon: 'blunt', accent: WEAPONS.blunt.col,
+    keys: '藏锋（长按 J）接敌招或来箭',
+    tip: `${mDesc('bl_quake')} · 4.8m 墨金震岳波震清箭雨并重创全屏架势`,
     formation: 'ring', span: 2.5,
     steps: () => [
       { at: 0.0, run: c => c.hold('attack', 1.05) },
@@ -454,33 +354,175 @@ const ENTRIES: MoveEntry[] = [
     ],
   },
   {
-    id: 'boon_rift', cat: 'boon', boon: 'rift', name: '裂地（劈山地裂）', short: '裂地',
-    accent: '#d8b888',
-    keys: '跳（空格）→ 空中 斩（J）劈山',
-    tip: `${bDesc('rift')} · 落地裂出 8 米沿路体素地裂，将整排敌人逐一掀飞`,
-    formation: 'line', span: 2.5,
-    steps: () => [
-      { at: 0.0, run: c => { c.stick(1, 0, 0.25); c.tap('jump'); } },
-      { at: 0.28, run: c => c.tap('attack') },
-    ],
+    id: 'man_bl_flash2', cat: 'manual', name: '无锋 · 一闪连环', short: '无锋·一闪连环',
+    weapon: 'blunt', accent: WEAPONS.blunt.col,
+    keys: '一闪就绪 → 长按 斩（J）瞬发',
+    tip: `${mDesc('bl_flash2')} · 听声一闪后自动 160% 二段 6.5m 折返连闪`,
+    formation: 'line', freeFlash: true, span: 2.6,
+    steps: () => [{ at: 0.0, run: c => c.hold('attack', 0.55) }],
   },
   {
-    id: 'boon_vault', cat: 'boon', boon: 'vault', name: '掠顶（跃顶下劈）', short: '★ 掠顶',
-    accent: '#c0d0e0',
-    keys: '助跑 跳（空格）越过敌头顶',
-    tip: `${bDesc('vault')} · 腾空掠过敌顶自动劈出一道冷银垂直体素斩弧`,
-    formation: 'close', span: 2.2,
-    steps: () => [
-      { at: 0.0, run: c => { c.stick(1, 0, 0.72); c.tap('jump'); } },
-    ],
+    id: 'man_bl_shadow', cat: 'manual', name: '无锋 · 错身一闪', short: '无锋·错身一闪',
+    weapon: 'blunt', accent: WEAPONS.blunt.col,
+    keys: '冲刺（K）穿身 / 跳后空中冲刺',
+    tip: `${mDesc('bl_shadow')} · 穿身 135% 顺斩并延长 2.4 秒弹反判定窗`,
+    formation: 'line', span: 2.2,
+    steps: () => [{ at: 0.0, run: c => { c.stick(1, 0, 0.30); c.tap('dash'); } }],
   },
   {
-    id: 'boon_drink', cat: 'boon', boon: 'drink', name: '饮血（斩杀回血）', short: '饮血',
+    id: 'man_bl_cleave', cat: 'manual', name: '无锋 · 断岳气斩', short: '无锋·断岳气斩',
+    weapon: 'blunt', accent: WEAPONS.blunt.col,
+    keys: '无锋二段重斩 / 空中劈山',
+    tip: `${mDesc('bl_cleave')} · 二段重斩轰出钝浪刀气，劈山劈出 8m 断岳裂地`,
+    formation: 'line', span: 2.4,
+    steps: () => comboSteps('blunt'),
+  },
+
+  // ================================================================ 4. 全部 16 项零操作耦合秘传 (4 流派 × 4 项, 绝品档)
+  // —— 血刃 (4) ——
+  {
+    id: 'boon_bleed', cat: 'boon', boon: 'bleed', name: '血刃 · 见红', short: '见红',
+    accent: '#c84b52',
+    keys: '任意招式命中叠流血（满 5 层血爆）',
+    tip: `${bDesc('bleed')} · 刀弧泛赤红血尾，叠满流血引爆高额血爆`,
+    formation: 'close', span: 2.8,
+    steps: wid => comboSteps(wid, Math.min(4, WEAPONS[wid].cuts.length)),
+  },
+  {
+    id: 'boon_behead', cat: 'boon', boon: 'behead', name: '血刃 · 枭首', short: '枭首',
+    accent: '#d65a52',
+    keys: '残血目标一刀斩杀（首领 ≤30% 增伤）',
+    tip: `${bDesc('behead')} · 残血目标脚下亮起斩首红环，挨一刀立毙`,
+    formation: 'lowhp', span: 2.1,
+    steps: () => [{ at: 0.25, run: c => c.tap('attack') }],
+  },
+  {
+    id: 'boon_drink', cat: 'boon', boon: 'drink', name: '血刃 · 饮血', short: '饮血',
     accent: '#d65860',
-    keys: '斩杀任意敌人触发',
-    tip: `${bDesc('drink')} · 斩杀瞬间敌人迸出赤红血珠回流主角疗伤`,
+    keys: '斩杀敌人或触发血爆时回血',
+    tip: `${bDesc('drink')} · 斩杀或血爆迸出赤红血珠回流主角疗伤`,
     formation: 'lowhp', heroHp: 58, span: 2.3,
     steps: () => [{ at: 0.20, run: c => c.tap('attack') }],
+  },
+  {
+    id: 'boon_bloodlust', cat: 'boon', boon: 'bloodlust', name: '血刃 · 嗜血', short: '嗜血',
+    accent: '#e05850',
+    keys: '攻击流血敌人增伤并大幅提升暴击',
+    tip: `${bDesc('bloodlust')} · 专克流血目标，连斩越砍越凶`,
+    formation: 'close', span: 2.8,
+    steps: wid => comboSteps(wid),
+  },
+
+  // —— 破势 (4) ——
+  {
+    id: 'boon_sunder', cat: 'boon', boon: 'sunder', name: '破势 · 碎甲', short: '碎甲',
+    accent: '#e8c068',
+    keys: '全招削架势加深，破势后易伤',
+    tip: `${bDesc('sunder')} · 全武器通用破盾削势，破势瞬间易伤翻涌`,
+    formation: 'line', span: 2.8,
+    steps: wid => comboSteps(wid),
+  },
+  {
+    id: 'boon_exploit', cat: 'boon', boon: 'exploit', name: '破势 · 趁虚', short: '趁虚',
+    accent: '#ffd878',
+    keys: '攻击破势 / 硬直 / 点穴敌人大幅增伤',
+    tip: `${bDesc('exploit')} · 专打破势、硬直与截脉点穴定身目标`,
+    formation: 'close', span: 2.7,
+    steps: wid => comboSteps(wid),
+  },
+  {
+    id: 'boon_focusQi', cat: 'boon', boon: 'focusQi', name: '破势 · 蓄锐', short: '蓄锐',
+    accent: '#f2c860',
+    keys: '破势或弹反瞬间回气并涨杀意',
+    tip: `${bDesc('focusQi')} · 弹反与破势迅速充盈罡气与杀意格`,
+    formation: 'ring', span: 2.5,
+    steps: () => [
+      { at: 0.0, run: c => c.hold('attack', 1.05) },
+      { at: 0.34, run: c => c.host.arrow(5.6) },
+    ],
+  },
+  {
+    id: 'boon_heavyEdge', cat: 'boon', boon: 'heavyEdge', name: '破势 · 重锋', short: '重锋',
+    accent: '#e0a850',
+    keys: '暴击或重击附加目标最大生命内伤',
+    tip: `${bDesc('heavyEdge')} · 对厚血精英与首领稳定打出百分比内伤`,
+    formation: 'line', span: 2.6,
+    steps: () => [{ at: 0.0, run: c => c.hold('attack', 0.92) }],
+  },
+
+  // —— 影脉 (4) ——
+  {
+    id: 'boon_pin', cat: 'boon', boon: 'pin', name: '影脉 · 截脉（打断点穴）', short: '★ 截脉',
+    accent: '#b48cff',
+    keys: '镖（L）打断敌出招 → 点穴定身',
+    tip: `${bDesc('pin')} · 仅打断敌起手/施法时点穴定身，金紫穴环锁死原地`,
+    formation: 'far', span: 2.4,
+    steps: () => [{ at: 0.0, run: c => c.tap('special') }],
+  },
+  {
+    id: 'boon_shadowMark', cat: 'boon', boon: 'shadowMark', name: '影脉 · 影印', short: '影印',
+    accent: '#8a96e8',
+    keys: '任意命中叠影印（满 4 层引爆）',
+    tip: `${bDesc('shadowMark')} · 叠满 4 层触发靛紫影爆波及周围敌群`,
+    formation: 'close', span: 2.8,
+    steps: wid => comboSteps(wid),
+  },
+  {
+    id: 'boon_shadowEcho', cat: 'boon', boon: 'shadowEcho', name: '影脉 · 追影', short: '追影',
+    accent: '#98a8ff',
+    keys: '暴击 / 命中点穴或带影印敌人触发影刀补斩',
+    tip: `${bDesc('shadowEcho')} · 延迟 0.12 秒浮现靛紫影刀十字补斩`,
+    formation: 'close', span: 2.9,
+    steps: wid => comboSteps(wid),
+  },
+  {
+    id: 'boon_quickBreath', cat: 'boon', boon: 'quickBreath', name: '影脉 · 回息', short: '回息',
+    accent: '#78d8e8',
+    keys: '飞镖装填加快，镖命中回杀意',
+    tip: `${bDesc('quickBreath')} · 高频连镖不断档，远程攒杀意飞快`,
+    formation: 'far', span: 2.1,
+    steps: () => [
+      { at: 0.0, run: c => c.tap('special') },
+      { at: 0.30, run: c => c.tap('special') },
+      { at: 0.60, run: c => c.tap('special') },
+    ],
+  },
+
+  // —— 化劲 (4) ——
+  {
+    id: 'boon_swiftWind', cat: 'boon', boon: 'swiftWind', name: '化劲 · 乘风', short: '乘风',
+    accent: '#68dca8',
+    keys: '命中与闪避叠加攻速与移速',
+    tip: `${bDesc('swiftWind')} · 越打越快，攻速移速层层叠加如御疾风`,
+    formation: 'close', span: 2.7,
+    steps: wid => comboSteps(wid),
+  },
+  {
+    id: 'boon_wardQi', cat: 'boon', boon: 'wardQi', name: '化劲 · 护体', short: '护体',
+    accent: '#58c898',
+    keys: '每隔 12 秒生成护体罡盾，有盾增伤',
+    tip: `${bDesc('wardQi')} · 自动生成碧玉护体罡盾抵伤并附带常驻增伤`,
+    formation: 'close', span: 2.4,
+    steps: wid => comboSteps(wid, Math.min(3, WEAPONS[wid].cuts.length)),
+  },
+  {
+    id: 'boon_counterEdge', cat: 'boon', boon: 'counterEdge', name: '化劲 · 借力', short: '借力',
+    accent: '#82f0c8',
+    keys: '极限闪避或弹反后下一击必暴增伤',
+    tip: `${bDesc('counterEdge')} · 闪避 / 弹反接反手一刀稳出必暴重创`,
+    formation: 'line', span: 2.2,
+    steps: () => [
+      { at: 0.0, run: c => { c.stick(1, 0, 0.24); c.tap('dash'); } },
+      { at: 0.16, run: c => c.tap('attack') },
+    ],
+  },
+  {
+    id: 'boon_momentum', cat: 'boon', boon: 'momentum', name: '化劲 · 愈战', short: '愈战',
+    accent: '#78e898',
+    keys: '连击数越高伤害越高',
+    tip: `${bDesc('momentum')} · 持续连击不断增伤，越战越勇`,
+    formation: 'close', span: 2.9,
+    steps: wid => comboSteps(wid),
   },
 ];
 
@@ -792,8 +834,8 @@ export function openMovesPreview(h: MovesHost) {
   const cats: Array<{ cat: CatId; title: string; sub: string; cls: string }> = [
     { cat: 'base', title: '一、基础招式', sub: '7 招 · 随当前名刀', cls: 'grid2' },
     { cat: 'weapon', title: '二、四柄名刀专属技', sub: '4 招 · 自动切刀', cls: 'grid2' },
-    { cat: 'manual', title: '三、全部刀谱派生', sub: '12 本全收录', cls: 'grid3' },
-    { cat: 'boon', title: '四、全部秘传特效', sub: '16 项 · 绝品档', cls: 'grid2' },
+    { cat: 'manual', title: '三、名刀专属刀谱', sub: '16 本 · 形态质变', cls: 'grid2' },
+    { cat: 'boon', title: '四、流派秘传构筑', sub: '16 项 · 零操作耦合', cls: 'grid2' },
   ];
   for (const c of cats) {
     const g = addSec(c.title, c.sub, c.cls);

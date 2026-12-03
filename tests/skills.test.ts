@@ -1,5 +1,4 @@
-// 11-18 技能说明：卡面 / 已得 / 招式三处共用的数据（skillInfo.ts）——每本刀谱、每张秘传、每招本事都有按法、一句效果、落在哪颗钮；
-// 玩家看到的字都在像素字里（缺字会画成方框）。
+// 技能说明数据（skillInfo.ts）：10 招基础本事 + 16 本名刀专属刀谱 + 16 张零操作耦合秘传，字库与立体模型全覆盖。
 import { describe, it, expect, vi } from 'vitest';
 import FONT from '../ui/font.js';
 vi.mock('../src/present/v2/overlay', () => ({ text: vi.fn(), textW: vi.fn(() => 0), icon: vi.fn() }));
@@ -8,7 +7,6 @@ import { MANUALS } from '../src/present/act/manuals';
 import { BOONS } from '../src/present/act/boons';
 import { fillVals } from '../src/present/act/cards';
 import { BASE_SKILLS, baseSkillsForWeapon, MANUAL_HINT, UI_WORDS, manualSteps, manualTarget, boonSteps, boonTarget, isPress } from '../src/present/act/skillInfo';
-
 import { skillIcon3D } from '../src/present/act/skillIcons';
 
 const chars = new Set((FONT as { chars: string }).chars);
@@ -16,18 +14,20 @@ const missing = (s: string) => [...s].filter(c => c.charCodeAt(0) > 0x7e && !cha
 
 describe('技能说明数据', () => {
   it('每本刀谱：按法里至少一下、效果一句不超过 20 字、落在一颗钮上', () => {
+    expect(MANUALS).toHaveLength(16);
     for (const m of MANUALS) {
       const h = manualSteps(m); expect(h.some(isPress), m.id).toBe(true);
       const [e, n] = m.desc; expect([...e].length, `${m.id}: ${e}`).toBeLessThanOrEqual(20); expect(missing(e + n), m.id).toEqual([]);
       expect(['attack', 'dash', 'jump', 'special']).toContain(manualTarget(m));
     }
   });
-  it('每张秘传：效果一句不超过 20 字，数值填得进三档，挂键的有按法', () => {
+  it('每张秘传：效果一句不超过 20 字，数值填得进三档，且零按键耦合', () => {
+    expect(BOONS).toHaveLength(16);
     for (const b of BOONS) {
       const e = b.eff; expect([...e].length, `${b.id}: ${e}`).toBeLessThanOrEqual(20); expect(missing(e), b.id).toEqual([]);
       for (const t of [0, 1, 2]) { const n = fillVals(b.note, b, t); expect(n, b.id).not.toMatch(/\{v/); expect(missing(n), b.id).toEqual([]); }
-      const s = boonSteps(b), tg = boonTarget(b);
-      if (s) expect(['attack', 'dash', 'jump', 'special']).toContain(tg); else expect(tg).toBe('hp');
+      expect(boonSteps(b), b.id).toBeNull();
+      expect(boonTarget(b), b.id).toBe('hp');
     }
   });
   it('本事：十招，名字、效果、数值都在字库里（四把名刀各成体系）', () => {
@@ -43,19 +43,21 @@ describe('技能说明数据', () => {
     }
     for (const w of Object.values(UI_WORDS)) expect(missing(w)).toEqual([]);
   });
-  it('38 招各有立体模型', () => {
-    const ids = [...BASE_SKILLS.map(s => s.icon), ...MANUALS.map(m => MANUAL_HINT[m.id]), ...BOONS.map(b => b.id)];
-    const models = ids.map(skillIcon3D);
-    expect(new Set(models.map(m => m.kind)).size).toBe(38);
-    for (const model of models) expect(model.size[2], model.kind).toBeGreaterThan(0);
-    for (const model of models) model.dispose();
+  it('全部基础招式、16 本刀谱与 16 张秘传均有立体体素模型', () => {
+    const baseModels = BASE_SKILLS.map(s => skillIcon3D(s.icon));
+    const manModels = MANUALS.map(m => skillIcon3D(MANUAL_HINT[m.id]));
+    const boonModels = BOONS.map(b => skillIcon3D(b.id));
+    expect(new Set(boonModels.map(m => m.kind)).size).toBe(16);
+    for (const model of [...baseModels, ...manModels, ...boonModels]) {
+      expect(model.size[2], model.kind).toBeGreaterThan(0);
+      model.dispose();
+    }
   });
-  it('说明在空中前画起跳，扫八方在第三下之前画停顿', () => {
+  it('刀谱按法展示正确：空中技前置起跳，八方雷旋第三下前画停顿，寻声牵红前置命中', () => {
     const steps = (id: string) => manualSteps(MANUALS.find(m => m.id === id)!);
-    expect(steps('dbl')).toEqual(['jump', 'air', 'jump']);
-    expect(steps('stomp')).toEqual(['jump', 'air', 'nearFoe', 'jump']);
-    expect(steps('reel')).toEqual(['dart', 'dartHit', 'dart']);
-    expect(steps('swoop')).toEqual(['jump', 'air', 'dash']);
-    expect(steps('pause')).toEqual(['attack', 'attack', 'wait', 'attack']);
+    expect(steps('hs_rift')).toEqual(['jump', 'air', 'attack']);
+    expect(steps('th_meteor')).toEqual(['jump', 'air', 'dash']);
+    expect(steps('th_whirl')).toEqual(['attack', 'attack', 'wait', 'attack']);
+    expect(steps('fr_chase')).toEqual(['dart', 'dartHit', 'attack']);
   });
 });

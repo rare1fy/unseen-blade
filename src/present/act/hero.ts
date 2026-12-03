@@ -17,7 +17,7 @@ import { ACT_NINJA, motionOf, resetBladeSpan, type WarpKey } from './ninjaAct';
 import { TUNE } from './tune';
 import type { Input } from './input';
 import { trimShadows, lowAttack, isBoss, isRangedFoe, type Foe } from './enemy';
-import { newPerks, v, v2, hasBoon, type Perks } from './boons';
+import { newPerks, type Perks } from './boons';
 import { weaponDef, buildHeroBladeMesh, type WeaponId, type WeaponCut } from './weapons';
 import { slashArc } from './slashArc';
 
@@ -205,8 +205,8 @@ export class Hero {
   /** 11-18 秘传: which dash / jump this is (错身 cuts each foe once a dash, 掠顶 once a jump; show.ts keys its sets on these), where the dash
    *  began (错身's path, 留影's afterimage, act-118 完美闪避残影); 追步: the draw going on now is the second one */
   dashN = 0; jumpN = 0; readonly dashFrom = V3(); dashStartYaw = 0; private relSecond = false;
-  /** act-118: run modifiers from 碑铭潜能 & 流派成势 (dash cooldown, dart reload, 凌空 3pc haste/crit buff, 素衣护锋 speed) */
-  dashCdMul = 1; dartReloadMul = 1; galeBuffT = 0; speedMul = 1;
+  /** act-118 / rework: run modifiers from 碑铭潜能 & 流派秘传 (dash cd, dart reload, haste/crit buff, move & attack speed, parry window) */
+  dashCdMul = 1; dartReloadMul = 1; galeBuffT = 0; speedMul = 1; atkSpdMul = 1; parryWinBoostT = 0;
   /** act-125: equipped Wen-family blade & forging level (0..3), combo step index, free 听声一闪 charge for 无锋断刃 */
   weaponId: WeaponId = 'hanshan'; weaponLv = 0; comboIdx = 0; freeFlash = false;
   private pendStep: number | null = null; private nextStep: number | null = null; private keepStep: number | null = null;
@@ -236,8 +236,8 @@ export class Hero {
     const cuts = weaponDef(this.weaponId).cuts;
     return cuts[Math.max(0, Math.min(cuts.length - 1, this.comboIdx))];
   }
-  /** True during 惊雷陌刀's heavy hyper-armor finisher */
-  get hyperArmored() { return this.cutting && !!this.curCutSpec().hyperArmor; }
+  /** True during 惊雷陌刀's heavy hyper-armor finisher or 穿心雷踹 */
+  get hyperArmored() { return (this.cutting && !!this.curCutSpec().hyperArmor) || (this.st === 'kick' && this.has('th_kick')); }
   /** act-19 刀谱 (the user: 「很多都应该做进强化」): the moves this run has unlocked — chase 寻声, backDart 回身镖, dbl 二段跳,
    *  launch 挑空斩, cutDart 近身三镖, keep 游身不断招, pause 停顿变招 (the yard unlocks them all; show sets this) */
   moves: Record<string, boolean> = {};
@@ -332,7 +332,7 @@ export class Hero {
     this.comboIdx = idx;
     const spec = cuts[idx];
     const pose: Cut = big ? 'k3' : spec.pose;
-    const dur = (TUNE[pose] * (big ? 1 : spec.durMul)) / (TUNE.atkSpeed * (this.galeBuffT > 0 ? 1.10 : 1));
+    const dur = (TUNE[pose] * (big ? 1 : spec.durMul)) / (TUNE.atkSpeed * Math.max(0.6, this.atkSpdMul) * (this.galeBuffT > 0 ? 1.15 : 1));
     this.set(pose, dur); this.next = null; this.nextStep = null; const tgt = this.aim(w);
     this.counterCut = this.counterT > 0; if (this.counterCut) this.counterT = 0;
     // the step in: TUNE.atkLunge × this cut's share; with a foe ahead, stop TUNE.lungeStop short of it
@@ -449,19 +449,20 @@ export class Hero {
       this.vel.lerp(want, 1 - Math.exp(-accel * dt));
       if (sl > 0.1) { const y = Math.atan2(stick.x, stick.z); let dy = y - this.a.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; this.a.yaw += dy * Math.min(1, dt * 20); }
     };
-    // 追影 (act-118 防误抢连招): a dart marked foe + 斩 blinks to it, UNLESS mid-combo (k2-k4) against a closer foe right in front
+    // 寻声牵红: a dart marked foe + 斩 blinks to it, UNLESS mid-combo (k2-k4) against a closer foe right in front
+    this.parryWinBoostT = Math.max(0, this.parryWinBoostT - dt);
     const cutting = this.st === 'k1' || this.st === 'k2' || this.st === 'k3' || this.st === 'k4' || this.st === 'k5';
     if (A.pressed && (this.st === 'free' || this.st === 'air' || this.st === 'dash' || cutting)) {
-      const f = this.has('chase') ? w.chaseTarget() : null;
+      const f = this.has('fr_chase') ? w.chaseTarget() : null;
       const midBusy = (this.st === 'k2' || this.st === 'k3' || this.st === 'k4') && f && f.pos.distanceTo(this.pos) > 3.2 && w.foes.some(o => o !== f && o.st !== 'dead' && o.pos.distanceTo(this.pos) < 2.1);
       if (f && !midBusy) { this.atkEaten = true; this.buf.atk = 0; this.buf.press = 0; this.startChase(f, w); }
     }
-    // 11-18 新刀谱: what each of them could take right now (the buttons turn over to it; a press takes it)
+    // 刀谱触发目标探测: 升龙断云 (hs_cloud), 陨星掠地/踏顶 (th_meteor), 寻声牵红 (fr_chase)
     if (!this.airborne) { this.lastStomp = null; this.airDashed = false; this.airStomped = false; }
-    this.airTgt = this.has('acut') && this.st === 'air' && this.airborne ? w.airFoe?.(this.pos, this.y, 2.6) ?? null : null;
-    this.stompTgt = this.has('stomp') && !this.airStomped && this.st === 'air' && this.y > 0.4 ? w.stompable?.(this.pos, this.y) ?? null : null;
+    this.airTgt = this.has('hs_cloud') && this.st === 'air' && this.airborne ? w.airFoe?.(this.pos, this.y, 2.9) ?? null : null;
+    this.stompTgt = this.has('th_meteor') && !this.airStomped && this.st === 'air' && this.y > 0.4 ? w.stompable?.(this.pos, this.y) ?? null : null;
     if (this.stompTgt && this.stompTgt === this.lastStomp) this.stompTgt = null;   // (not the same head twice in one jump)
-    this.reelTgt = this.has('reel') && !this.airborne && (this.st === 'free' || (cutting && this.hitDone)) ? w.reelTarget?.(this.pos, REEL_MIN) ?? null : null;
+    this.reelTgt = this.has('fr_chase') && !this.airborne && (this.st === 'free' || (cutting && this.hitDone)) ? w.reelTarget?.(this.pos, REEL_MIN) ?? null : null;
     // 飞镖 (act-27, user: 「飞刀要自动索敌一下，按住可以通过技能按钮指定方向」): a tap throws on release at the nearest foe (auto-aim);
     // held past AIM_T it is aimed — the finger dragged off the button (touch) or the stick (keys / pad) — with a line on the ground, and
     // goes on release. Free on the ground or in the air, it never stops the hero. (Holding no longer rapid-fires.)
@@ -480,9 +481,9 @@ export class Hero {
       this.dartT += dt;
       if (!this.dartGone && this.dartT >= DART_REL) {
         this.dartGone = true;
-        const hand = this.handL(), count = v(this.perks, 'darts3'), dirs = count > 1 ? fanOf(count, count >= 5 ? 0.18 : 0.24) : this.fanNext ? [-0.24, 0, 0.24] : [0];
-        const link = this.fanNext ? ++this.volley : 0; const wasFan = this.fanNext || count > 1; this.fanNext = false;   // (11-17: 迎面镖's volley fills 气 once, on its first dart that strikes)
-        const dmgMul = dirs.length >= 5 ? 0.65 : dirs.length >= 3 ? 0.75 : dirs.length === 2 ? 0.80 : 1;
+        const hand = this.handL(), count = this.has('fr_fan') ? 5 : 1, dirs = count > 1 ? fanOf(count, 0.18) : this.fanNext ? [-0.24, 0, 0.24] : [0];
+        const link = this.fanNext ? ++this.volley : 0; const wasFan = this.fanNext || count > 1; this.fanNext = false;
+        const dmgMul = dirs.length >= 5 ? 0.72 : dirs.length >= 3 ? 0.80 : 1;
         for (const a of dirs) { const d = this.dartDir.clone().applyAxisAngle(V3(0, 1, 0), a); w.dart({ from: hand, dir: d, link, dmgMul, target: a === 0 ? this.dartTarget : null }); }
         if (wasFan) { fxSparks(hand, 0xe8f2fa, 6, 3.2, { dir: this.dartDir.clone(), dirK: 0.7 }); cue('swish', 0.42); }
         cue('dartThrow', wasFan ? 0.78 : 0.6);
@@ -510,13 +511,13 @@ export class Hero {
         // learnt, a cut pressed after the dash is 游身斩 instead (in the dash it is still 穿风斩)
         if (this.dashTailT > 0 && !this.airborne) {
           if (A.pressed && !this.keepOpen) { this.buf.press = 0; this.buf.atk = 0; this.atkEaten = true; this.startDashCut(); break; }
-          if (B.special.pressed && this.has('backDart') && !this.dashDarted && this.dartAmmo > 0) { this.buf.sp = 0; this.spUsed = true; this.dashDarted = true; this.backDarts(w); }
-          if (B.jump.pressed && this.has('kick')) { this.buf.jump = 0; this.startKick(); break; }
+          if (B.special.pressed && this.has('fr_fan') && !this.dashDarted && this.dartAmmo > 0) { this.buf.sp = 0; this.spUsed = true; this.dashDarted = true; this.backDarts(w); }
+          if (B.jump.pressed && this.has('th_kick')) { this.buf.jump = 0; this.startKick(); break; }
         }
-        // 11-17 / act-118: 挑云 only triggers on intentional quick link (not while jumping over an incoming low attack)
+        // 升龙断云 (hs_cloud) & 满天撒星 (fr_fan) cut links
         if (this.linkT > 0 && !this.airborne) {
-          if (this.buf.sp > 0 && this.has('cutDart') && this.dartAmmo > 0 && this.dartCd <= 0) { this.buf.sp = 0; this.spUsed = true; this.fanNext = true; this.linkT = 0; this.startDart(w); }
-          if (canJump && this.has('launch') && this.linkT > TUNE.linkCut * 0.36 && !this.lowThreatNear(w)) { this.buf.jump = 0; this.startLaunch(w); break; }
+          if (this.buf.sp > 0 && this.has('fr_fan') && this.dartAmmo > 0 && this.dartCd <= 0) { this.buf.sp = 0; this.spUsed = true; this.fanNext = true; this.linkT = 0; this.startDart(w); }
+          if (canJump && this.has('hs_cloud') && this.linkT > TUNE.linkCut * 0.36 && !this.lowThreatNear(w)) { this.buf.jump = 0; this.startLaunch(w); break; }
         }
         if (canDash) { this.coilT = 0; this.buf.dash = 0; this.startDash(w); break; }
         if (canJump) { this.coilT = 0; this.buf.jump = 0; this.startJump(); break; }
@@ -535,8 +536,8 @@ export class Hero {
           if (instantNoQiCut) { this.buf.press = 0; this.atkEaten = true; }
           // 游身不断招: out of a dash that broke off the combo, the combo goes on from the side
           if (this.keepOpen) { const n = this.keepNext!; const ks = this.keepStep ?? undefined; this.keepNext = null; this.keepStep = null; this.keepT = 0; this.pendT = 0; this.pendStep = null; this.startCut(n, w, false, false, true, skip, ks); this.sideCut(w); break; }
-          // 停顿变招: a beat's pause after the 2nd cut, then a press = the 3rd as a double spin that sweeps everyone outward
-          if (this.pauseT > 0 && this.pauseT < 0.8 && this.has('pause')) { this.pauseT = 0; this.pendT = 0; this.pendStep = null; this.spinsLeft = 2; this.startCut('k3', w, false, true, false, skip, Math.min(2, weaponDef(this.weaponId).cuts.length - 1)); break; }
+          // 八方雷旋 (th_whirl): a beat's pause after the 2nd cut, then a press = wide double lightning spin
+          if (this.pauseT > 0 && this.pauseT < 0.8 && this.has('th_whirl')) { this.pauseT = 0; this.pendT = 0; this.pendStep = null; this.spinsLeft = 2; this.startCut('k3', w, false, true, false, skip, Math.min(2, weaponDef(this.weaponId).cuts.length - 1)); break; }
           const n = this.pendT > 0 && this.pendNext ? this.pendNext as Cut : 'k1';
           const stp = this.pendT > 0 && this.pendStep != null ? this.pendStep : 0;
           this.pendT = 0; this.pendStep = null; this.startCut(n, w, false, false, false, skip, stp); break;
@@ -553,13 +554,13 @@ export class Hero {
         // 踏顶 (刀谱): beside someone whose head is about her height, jump = a foot on his head and up again (before the double jump,
         // which it gives back)
         if (this.buf.jump > 0 && this.stompTgt) { this.buf.jump = 0; this.startStomp(this.stompTgt); break; }
-        // the double jump: jump again in the air (once until landing)
-        if (this.buf.jump > 0 && this.jumps < 2 && this.has('dbl')) { this.buf.jump = 0; this.startJump2(); break; }
+        // 基础轻功自带二段跳: jump again in the air (once until landing)
+        if (this.buf.jump > 0 && this.jumps < 2) { this.buf.jump = 0; this.startJump2(); break; }
         // in the air a press is the plunge at once (no stance up here); its release then does nothing.
-        // 断云 (刀谱): with someone up in the air beside her (挑云 threw him), the press is three cuts on him up here instead
+        // 升龙断云 (hs_cloud): with someone lofted / locked in air beside her, press cuts three times & slams down
         if (this.buf.press > 0) { this.buf.press = 0; this.buf.atk = 0; this.atkEaten = true; if (this.airTgt) this.startAirCut(this.airTgt, w); else this.startPlunge(w); break; }
-        // 掠地 (act-118 防抢空冲): dives when dashing toward a foe ahead; dashing away into open space keeps normal defensive air-dash (capped at 1 per jump)
-        if (canDash && !this.airDashed) { this.buf.dash = 0; if (this.has('swoop') && this.hasSwoopTarget(w)) this.startSwoop(w); else this.startDash(w); break; }
+        // 陨星掠地 (th_meteor) / 错身一闪 (bl_shadow): dives when dashing toward a foe ahead
+        if (canDash && !this.airDashed) { this.buf.dash = 0; if ((this.has('th_meteor') || this.has('bl_shadow')) && this.hasSwoopTarget(w)) this.startSwoop(w); else this.startDash(w); break; }
         if (this.y <= 0) this.landed(w);
         break;
       }
@@ -574,20 +575,20 @@ export class Hero {
         }
         while (this.hits < ACUT_HITS.length && this.t >= ACUT_HITS[this.hits]) {
           this.hits++; this.hitDone = true; cue('swingLight', 0.6);
-          if ((w.airCut?.({ foe: live ? f : null, from: this.pos.clone().setY(this.y), yaw: this.a.yaw, dmg: Math.round(TUNE.atkDmg * 1.0), n: this.hits }) ?? 0) > 0) this.gainQi(QI_ACUT);
+          if ((w.airCut?.({ foe: live ? f : null, from: this.pos.clone().setY(this.y), yaw: this.a.yaw, dmg: Math.round(TUNE.atkDmg * 1.15), n: this.hits }) ?? 0) > 0) this.gainQi(QI_ACUT);
         }
         if (this.t >= this.dur) this.startAirCutDown();
         break;
       }
       case 'acutF': {
-        // 断云's third cut: the blade over the head a moment (he is still held), then it comes down and both of them with it
+        // 升龙断云's third cut: the blade over the head a moment (he is still held), then it comes down and slams hard
         const f = this.acutFoe, live = !!f && f.st !== 'dead'; this.vel.multiplyScalar(Math.exp(-dt * 10));
         if (this.t < ACUTF_HANG) { this.vy = 0; if (live) w.airHold?.(f!, this.y); break; }
-        if (!this.hitDone) { this.hitDone = true; cue('swingHeavy', 1); w.airCut?.({ foe: live ? f : null, from: this.pos.clone().setY(this.y), yaw: this.a.yaw, dmg: Math.round(TUNE.atkDmg * 1.5), n: 3 }); }
+        if (!this.hitDone) { this.hitDone = true; cue('swingHeavy', 1); w.airCut?.({ foe: live ? f : null, from: this.pos.clone().setY(this.y), yaw: this.a.yaw, dmg: Math.round(TUNE.atkDmg * 1.65), n: 3 }); }
         this.vy = -PLUNGE_V; this.y = Math.max(0, this.y + this.vy * dt);
         if (this.y <= 0) {
           this.y = 0; this.vy = 0; this.vel.set(0, 0, 0); this.jumps = 0; this.flipT = -1;
-          if ((w.airSlam?.({ at: this.pos.clone(), foe: live ? f : null, dmg: Math.round(TUNE.atkDmg * 2.2), yaw: this.a.yaw }) ?? 0) > 0) this.gainQi(QI_LINK);
+          if ((w.airSlam?.({ at: this.pos.clone(), foe: live ? f : null, dmg: Math.round(TUNE.atkDmg * 2.6), yaw: this.a.yaw }) ?? 0) > 0) this.gainQi(QI_LINK);
           this.acutFoe = null; this.set('plungeL', 0.34); this.a.play(new Action('plungeL', 0.34, 0.05));
         }
         break;
@@ -609,7 +610,7 @@ export class Hero {
           w.onLand?.(this.pos, this.r);
           this.jumps = 0; this.flipT = -1;
           this.vel.copy(this.dashDir).multiplyScalar(2.5);
-          if ((w.swoop?.({ a: this.swoopFrom.clone(), b: this.pos.clone(), r: 1.0, dmg: Math.round(TUNE.atkDmg * 2.1) }) ?? 0) > 0) this.gainQi(QI_LINK);
+          if ((w.swoop?.({ a: this.swoopFrom.clone(), b: this.pos.clone(), r: 1.15, dmg: Math.round(TUNE.atkDmg * (this.has('th_meteor') ? 2.4 : 2.2)) }) ?? 0) > 0) this.gainQi(QI_LINK);
           dustBlocks(this.pos.clone(), 8, this.dashDir.clone()); cue('land', 0.7); cue('skid', 0.5);
         }
         this.vel.multiplyScalar(Math.exp(-dt * 9));
@@ -642,7 +643,7 @@ export class Hero {
         }
         if (this.t >= half && !this.hitDone) {
           this.hitDone = true; this.y = this.stompTop;
-          if (f && (w.stomp?.({ foe: f, from: this.pos.clone().setY(this.y), dmg: Math.round(TUNE.atkDmg * 1.3) }) ?? 0) > 0) this.gainQi(QI_LINK);
+          if (f && (w.stomp?.({ foe: f, from: this.pos.clone().setY(this.y), dmg: Math.round(TUNE.atkDmg * 1.8) }) ?? 0) > 0) this.gainQi(QI_LINK);
         }
         if (this.t >= this.dur) {
           // kick off it: a jump of its own from up here (the double jump is back for after)
@@ -697,10 +698,10 @@ export class Hero {
           this.hits++; this.hitDone = true; this.linkT = TUNE.linkCut;
           // 气: a cut that finds someone fills a share of a bar; the 刀谱 links (寻声's cut, 游身斩, 扫八方) twice what a plain cut gives
           const link = (this.chaseOn || this.keepCut) && this.hits === 1 || this.bigSpin;
-          // 11-18 秘传 荡刃: the 3rd cut's ring reaches further and cuts harder (show.ts draws the wider ring of wind)
-          const wide = cut === 'k3' && hasBoon(this.perks, 'spin');
-          const range = TUNE.atkRange + sw.range + spec.rangeAdd + (this.bigSpin ? 0.9 : 0) + (wide ? v(this.perks, 'spin') : 0);
-          const dmg = Math.round(sw.dmg() * spec.dmgMul * (this.chaseOn && this.hits === 1 ? 2.0 : 1) * (this.bigSpin ? 1.35 : 1) * (wide ? v2(this.perks, 'spin') / 100 : 1));
+          // 刀谱 月牙刀芒 (hs_wave): 3rd cut expands by +1.4m; 八方雷旋 (th_whirl): bigSpin expands to 3.8m whirlwind at 175% dmg
+          const wide = cut === 'k3' && this.has('hs_wave');
+          const range = TUNE.atkRange + sw.range + spec.rangeAdd + (this.bigSpin ? 1.45 : 0) + (wide ? 1.4 : 0);
+          const dmg = Math.round(sw.dmg() * spec.dmgMul * (this.chaseOn && this.hits === 1 ? 2.4 : 1) * (this.bigSpin ? 1.75 : 1) * (wide ? 1.25 : 1));
           const got = w.swing({
             from: this.pos.clone(), yaw: this.a.yaw, range,
             half: (sw.half / 2 + (cut === 'k4' ? 0.1 : 0.35)) * spec.halfMul,
@@ -728,33 +729,33 @@ export class Hero {
         if (this.buf.atk > 0 && nextPose) { this.next = nextPose; this.nextStep = nextIdx; }
         // act-125: 无锋断刃 zeroCancelCharge allows entering 藏锋 on ANY frame of a cut; other weapons after hitDone
         if ((this.hitDone || wdef.zeroCancelCharge) && holding) { if (this.tryCharge()) break; }
-        // cancels: act-109 去黏手 — dash cancels ANYTIME (including wind-up, like Hades / Dead Cells) so dodging is never locked or swallowed
-        if (canDash) { const nx = this.hitDone ? nextPose : cut; const ns = this.hitDone ? nextIdx : this.comboIdx; if (this.has('keep') && nx) { this.keepNext = nx; this.keepStep = ns; this.keepT = TUNE.dashTime + TUNE.linkKeep; } this.buf.dash = 0; this.startDash(w); break; }
+        // 基础手感自带游身连斩: dash cancels anytime and natively preserves next combo step!
+        if (canDash) { const nx = this.hitDone ? nextPose : cut; const ns = this.hitDone ? nextIdx : this.comboIdx; if (nx) { this.keepNext = nx; this.keepStep = ns; this.keepT = TUNE.dashTime + TUNE.linkKeep; } this.buf.dash = 0; this.startDash(w); break; }
         const linkOn = this.hitDone || this.linkT > 0;
-        if (linkOn && this.buf.sp > 0 && this.has('cutDart') && this.dartAmmo > 0 && this.dartCd <= 0) { this.buf.sp = 0; this.spUsed = true; this.fanNext = true; this.linkT = 0; this.set('free', 0); this.startDart(w); break; }
-        if (canJump && (this.hitDone || (this.linkT > 0 && this.has('launch')))) { this.buf.jump = 0; if (this.has('launch') && !this.airborne && !this.lowThreatNear(w)) this.startLaunch(w); else this.startJump(); break; }
+        if (linkOn && this.buf.sp > 0 && this.has('fr_fan') && this.dartAmmo > 0 && this.dartCd <= 0) { this.buf.sp = 0; this.spUsed = true; this.fanNext = true; this.linkT = 0; this.set('free', 0); this.startDart(w); break; }
+        if (canJump && (this.hitDone || (this.linkT > 0 && this.has('hs_cloud')))) { this.buf.jump = 0; if (this.has('hs_cloud') && !this.airborne && !this.lowThreatNear(w)) this.startLaunch(w); else this.startJump(); break; }
         if (cut === 'k3' && this.spinsLeft > 1 && k >= 0.9) { this.spinsLeft--; this.startCut('k3', w, false, true, false, 0, this.comboIdx); break; }
         const last = sw.imps[sw.imps.length - 1];
         if (this.next && k >= Math.max(last + 0.04, cf.chain)) { const n = this.next as Cut; const ns = this.nextStep ?? undefined; const sk = A.last > 0 && A.last < TUNE.holdToCharge ? A.last * 0.5 : 0; this.buf.atk = 0; this.startCut(n, w, false, false, false, sk, ns); break; }
         if (!this.next && this.buf.atk <= 0 && k >= cf.chain && sl > 0.35 && !holding) { this.spinsLeft = 0; this.set('free', 0); break; }
-        if (k >= 1) { if (this.comboIdx === 1 && this.has('pause')) this.pauseT = 0.95; this.spinsLeft = 0; this.set('free', 0); }
+        if (k >= 1) { if (this.comboIdx === 1 && this.has('th_whirl')) this.pauseT = 0.95; this.spinsLeft = 0; this.set('free', 0); }
         break;
       }
       case 'kick': {
-        // a low flying kick: the body shoots on along the dash, the foot lands at KICK_IMP, then it drops and recovers
+        // 穿心雷踹 (th_kick): hyper-armored lightning flying kick (220% dmg)
         const k = this.t / this.dur;
-        this.vel.copy(this.dashDir).multiplyScalar(k < 0.38 ? 8.5 : 8.5 * Math.exp(-(k - 0.38) * 9));
-        if (!this.kickHit && k >= 0.3) { this.kickHit = true; this.hitDone = true; if ((w.kick?.({ from: this.pos.clone(), dir: this.dashDir.clone(), dmg: Math.round(TUNE.atkDmg * 1.8) }) ?? 0) > 0) this.gainQi(QI_LINK); }
+        this.vel.copy(this.dashDir).multiplyScalar(k < 0.38 ? 9.2 : 9.2 * Math.exp(-(k - 0.38) * 9));
+        if (!this.kickHit && k >= 0.3) { this.kickHit = true; this.hitDone = true; if ((w.kick?.({ from: this.pos.clone(), dir: this.dashDir.clone(), dmg: Math.round(TUNE.atkDmg * 2.2) }) ?? 0) > 0) this.gainQi(QI_LINK); }
         if (this.kickHit && k > 0.55 && canDash) { this.buf.dash = 0; this.startDash(w); break; }
         if (this.t >= this.dur) this.set('free', 0);
         break;
       }
       case 'launch': {
-        // the rising cut: a short step in, the blow at LAUNCH_IMP, then up into the air after the foes
-        const k = this.t / this.dur; this.vel.copy(this.a.fwd()).multiplyScalar(k < 0.3 ? 2.2 : 0.4);
+        // 升龙断云 (hs_cloud): rising slash (170% dmg) that lofts mobs and air-locks bosses so aerial 3-hit slam always connects
+        const k = this.t / this.dur; this.vel.copy(this.a.fwd()).multiplyScalar(k < 0.3 ? 2.4 : 0.4);
         if (!this.launchHit && k >= 0.3) {
           this.launchHit = true; this.hitDone = true;
-          if ((w.launch?.({ from: this.pos.clone(), yaw: this.a.yaw, range: TUNE.atkRange + 0.5, half: 0.95, dmg: Math.round(TUNE.atkDmg * 1.5) }) ?? 0) > 0) this.gainQi(QI_LINK);
+          if ((w.launch?.({ from: this.pos.clone(), yaw: this.a.yaw, range: TUNE.atkRange + 0.65, half: 1.05, dmg: Math.round(TUNE.atkDmg * 1.7) }) ?? 0) > 0) this.gainQi(QI_LINK);
           this.vy = Math.sqrt(2 * this.gravity * 2.3); this.y = Math.max(this.y, 0.01); this.jumps = 1; this.set('air', 99); cue('swishHeavy', 0.8); cue('jump', 0.5);
         }
         break;
@@ -779,7 +780,7 @@ export class Hero {
           m.charge = 0; this.iaiBonus = false;
           if (usingFreeFlash) this.freeFlash = false;
           else { this.qi = Math.max(0, this.qi - QI_COST); w.spentQi?.(QI_COST); }
-          const parryWin = TUNE.iaiWin * wdef.parryWinMul;
+          const parryWin = TUNE.iaiWin * wdef.parryWinMul * (this.parryWinBoostT > 0 ? 1.25 : 1);
           const caught = w.iaiCatch(parryWin);
           let len = TUNE.relDist * (0.6 + 0.4 * this.chargeK);
           if (wdef.stanceMode === 'cleave' && !caught) len = 0.85; // 惊雷陌刀「裂阵斩」: anchored forward chop + 6.5m lightning shockwave
@@ -808,28 +809,31 @@ export class Hero {
         this.ghostT -= dt; if (k < 0.36 && this.ghostT <= 0) { this.ghostT = 0.032; fxAfterimage(this.pos.clone(), 1.9, ghostCol, { life: 0.24, glow: 0.36 }); }
         if (!this.hitDone && k >= 0.36) {
           this.hitDone = true;
-          const baseDmg = Math.round(TUNE.relDmg * (1 + this.chargeK) * (this.iaiBonus ? 2 : 1) * (this.relSecond ? v(this.perks, 'twinDraw') / 100 : 1));
+          const hasTwin = this.has('hs_twin') || (this.has('bl_flash2') && (this.relMode === 'flash' || this.iaiBonus));
+          const twinMul = this.has('bl_flash2') ? 1.60 : 1.45;
+          const baseDmg = Math.round(TUNE.relDmg * (1 + this.chargeK) * (this.iaiBonus ? 2 : 1) * (this.relSecond ? twinMul : 1));
           if (this.relMode === 'cleave' && !this.relSecond && w.thunderCleave) {
-            w.thunderCleave({ from: this.pos.clone(), yaw: this.a.yaw, len: 6.5, dmg: Math.round(baseDmg * 1.15), chargeK: this.chargeK, lv: this.weaponLv });
+            w.thunderCleave({ from: this.pos.clone(), yaw: this.a.yaw, len: this.has('th_bolt') ? 8.0 : 6.5, dmg: Math.round(baseDmg * (this.has('th_bolt') ? 1.35 : 1.15)), chargeK: this.chargeK, lv: this.weaponLv });
           } else if (this.relMode === 'detonate' && !this.relSecond && w.frostDetonate) {
             const res = w.frostDetonate({ a: this.relFrom.clone(), b: this.pos.clone(), r: 1.35, dmg: Math.round(baseDmg * 0.9), lv: this.weaponLv });
             if (this.weaponLv >= 3 && res.popped >= 3) this.dashCd = 0;
           } else if (this.relMode === 'flash' && !this.relSecond && w.bluntFlash) {
             w.bluntFlash({ from: this.relFrom.clone(), to: this.pos.clone(), r: 1.25, dmg: Math.round(baseDmg * 1.0), lv: this.weaponLv });
           } else {
-            const o = { a: this.relFrom.clone(), b: this.pos.clone(), r: 1.05, dmg: baseDmg, knock: this.iaiBonus ? 2 : 1.4 };
+            const o = { a: this.relFrom.clone(), b: this.pos.clone(), r: 1.15, dmg: baseDmg, knock: this.iaiBonus ? 2 : 1.4 };
             if (w.iaiCut && !this.relSecond) w.iaiCut(o); else w.sweep({ ...o, kind: this.relSecond ? 'rel2' : 'rel' });
           }
+          void hasTwin;
         }
         const held = !!w.iaiBusy?.();
-        // 11-18 秘传 追步: once the first draw's line has opened, she goes again at the next foe near the end of it (a second, shorter
-        // streak, cut at once — no second held beat); the stance's bar of 气 pays for both
-        if (this.hitDone && !held && !this.relSecond && hasBoon(this.perks, 'twinDraw') && k >= 0.5 && this.startDraw2(w)) break;
+        const canTwin = this.has('hs_twin') || (this.has('bl_flash2') && (this.relMode === 'flash' || this.iaiBonus));
+        // 刀谱 追步双绝 (hs_twin) / 一闪连环 (bl_flash2): immediate high-impact 2nd draw chase!
+        if (this.hitDone && !held && !this.relSecond && canTwin && k >= 0.46 && this.startDraw2(w)) break;
         if (this.hitDone && !held && canDash) { this.buf.dash = 0; this.startDash(w); break; }
         if (this.hitDone && !held && canJump) { this.buf.jump = 0; this.startJump(); break; }
         // act-109 一闪去黏手: once the slash has opened, chain straight into k1 or walk out (no forced 0.27s recovery freeze)
         if (this.hitDone && !held && k >= 0.44 && this.buf.atk > 0) { this.dashEndAt = this.age; this.buf.atk = 0; this.startCut('k1', w); break; }
-        if (this.hitDone && !held && k >= 0.48 && sl > 0.4 && (!hasBoon(this.perks, 'twinDraw') || this.relSecond)) { this.dashEndAt = this.age; this.set('free', 0); break; }
+        if (this.hitDone && !held && k >= 0.48 && sl > 0.4 && (!canTwin || this.relSecond)) { this.dashEndAt = this.age; this.set('free', 0); break; }
         if (k >= 1) { this.dashEndAt = this.age; if (this.iaiBonus) this.startNoto(); else this.set('free', 0); }
         break;
       }
@@ -844,10 +848,10 @@ export class Hero {
       case 'dash': {
         // 穿风斩: 斩 pressed in a ground dash — the dash turns into a cut through everything on its way (on the press, not the release)
         if (A.pressed && !this.airborne) { this.buf.press = 0; this.buf.atk = 0; this.atkEaten = true; this.startDashCut(); break; }
-        // 飞踢 (刀谱): 跳 pressed in a ground dash — a flying kick along the dash that sends the first foe flying
-        if (B.jump.pressed && this.has('kick') && !this.airborne) { this.buf.jump = 0; this.startKick(); break; }
-        // 回身镖: 镖 pressed in a dash — darts thrown back at whoever is behind; the dash goes on
-        if (B.special.pressed && this.has('backDart') && !this.dashDarted && this.dartAmmo > 0) { this.buf.sp = 0; this.spUsed = true; this.dashDarted = true; this.backDarts(w); }
+        // 穿心雷踹 (th_kick): 跳 pressed in a ground dash
+        if (B.jump.pressed && this.has('th_kick') && !this.airborne) { this.buf.jump = 0; this.startKick(); break; }
+        // 满天撒星 (fr_fan): 镖 pressed in a dash flings 5 frost darts behind; the dash goes on
+        if (B.special.pressed && this.has('fr_fan') && !this.dashDarted && this.dartAmmo > 0) { this.buf.sp = 0; this.spUsed = true; this.dashDarted = true; this.backDarts(w); }
         const sp = TUNE.dashDist / TUNE.dashTime; this.vel.copy(this.dashDir).multiplyScalar(sp * (this.t < this.dur * 0.75 ? 1 : 0.4));
         // 11-18 秘传 错身: whoever the dash goes through is cut (show.ts, once a foe a dash) — on the ground only
         if (!this.airborne) w.passing?.({ a: this.dashFrom.clone(), b: this.pos.clone(), n: this.dashN });
@@ -1010,8 +1014,8 @@ export class Hero {
       const s = l * (1 + ang); if (s < bd) { bd = s; best = f; }
     }
     const dir = best ? best.a.chest().sub(from).normalize() : back.clone().setY(-0.03).normalize();
-    const hand = this.handL(), n = v(this.perks, 'darts3'), spread = n >= 5 ? fanOf(5, 0.18) : [-0.18, 0, 0.18];
-    const dmgMul = spread.length >= 5 ? 0.65 : 0.75;
+    const hand = this.handL(), spread = this.has('fr_fan') ? fanOf(5, 0.18) : [-0.18, 0, 0.18];
+    const dmgMul = spread.length >= 5 ? 0.72 : 0.80;
     const link = ++this.volley; for (const a of spread) w.dart({ from: hand.clone(), dir: dir.clone().applyAxisAngle(V3(0, 1, 0), a), link, dmgMul });
     fxSparks(hand, 0xe8f2fa, 7, 3.6, { dir: dir.clone(), dirK: 0.75 }); dustBlocks(this.pos.clone(), 4, back);
     this.dartT = 0; this.dartGone = true; this.dartBack = true; this.dartCd = TUNE.dartCd; this.useDart(); cue('dartThrow', 0.85); cue('swish', 0.45);
@@ -1033,11 +1037,11 @@ export class Hero {
     this.set('kick', 0.52); this.kickHit = false; this.a.yaw = Math.atan2(this.dashDir.x, this.dashDir.z);
     this.a.play(new Action('kick', 0.52, 0.3)); cue('swishHeavy', 0.6); cue('jump', 0.4);
   }
-  get canKick() { return (this.st === 'dash' || this.inDashTail) && !this.airborne && this.has('kick'); }
+  get canKick() { return (this.st === 'dash' || this.inDashTail) && !this.airborne && this.has('th_kick'); }
   /** 11-17: just after a dash stopped on the ground, the dash links still on */
   private get inDashTail() { return this.st === 'free' && this.dashTailT > 0 && !this.airborne; }
-  /** 游身斩 on offer (a dash out of the combo, the next cut held for it) */
-  private get keepOpen() { return this.keepT > 0 && !!this.keepNext && this.has('keep'); }
+  /** 基础手感自带游身斩: a dash out of the combo preserves the next cut */
+  private get keepOpen() { return this.keepT > 0 && !!this.keepNext; }
   /** 穿风斩 open: a ground dash, or just after one (unless 游身斩 is on offer then) */
   get canDashCut() { return (this.st === 'dash' && !this.airborne) || (this.inDashTail && !this.keepOpen); }
   /** act-19 挑空斩 */
@@ -1121,7 +1125,7 @@ export class Hero {
   private lastStomp: Foe | null = null;
   /** 断云 on offer: someone up in the air within reach of her up there */
   get canAirCut() { return this.st === 'air' && !!this.airTgt; }
-  get canSwoop() { return this.st === 'air' && this.airborne && !this.airDashed && this.has('swoop') && this.dashCd <= 0; }
+  get canSwoop() { return this.st === 'air' && this.airborne && !this.airDashed && (this.has('th_meteor') || this.has('bl_shadow')) && this.dashCd <= 0; }
   get canReel() { return !!this.reelTgt; }
   get canStomp() { return this.st === 'air' && !this.airStomped && !!this.stompTgt; }
   /** act-19 / act-138 游身斩: the cut out of the dodge comes from the side — restrained ink-silver sidestep silhouette aimed at the nearest foe */
@@ -1130,15 +1134,15 @@ export class Hero {
     if (f) { const d = f.pos.clone().sub(this.pos).setY(0); if (d.lengthSq() > 1e-4) this.a.yaw = Math.atan2(d.x, d.z); }
   }
   private get cutting() { return this.st === 'k1' || this.st === 'k2' || this.st === 'k3' || this.st === 'k4' || this.st === 'k5'; }
-  /** act-18 / 19 hints: what the buttons can do right now (each only when its 刀谱 is learnt) */
-  get canBackDart() { return (this.st === 'dash' || this.inDashTail) && this.has('backDart') && !this.dashDarted && this.dartAmmo > 0; }
-  get canDoubleJump() { return this.st === 'air' && this.has('dbl') && this.jumps < 2; }
+  /** act-18 / 19 hints: what the buttons can do right now */
+  get canBackDart() { return (this.st === 'dash' || this.inDashTail) && this.has('fr_fan') && !this.dashDarted && this.dartAmmo > 0; }
+  get canDoubleJump() { return this.st === 'air' && this.jumps < 2; }
   /** the cut links: after a blow, for TUNE.linkCut (11-17), in a cut or just after one */
   private get cutLinkOn() { return ((this.cutting && this.hitDone) || this.linkT > 0) && (this.cutting || this.st === 'free'); }
-  get canLaunch() { return this.cutLinkOn && this.has('launch') && !this.airborne; }
-  get canCutDart() { return this.cutLinkOn && this.has('cutDart') && this.dartAmmo > 0 && this.dartCd <= 0; }
+  get canLaunch() { return this.cutLinkOn && this.has('hs_cloud') && !this.airborne; }
+  get canCutDart() { return this.cutLinkOn && this.has('fr_fan') && this.dartAmmo > 0 && this.dartCd <= 0; }
   get canKeep() { return this.keepOpen && (this.st === 'free' || this.st === 'dash'); }
-  get canPause() { return this.st === 'free' && this.pauseT > 0 && this.pauseT < 0.8 && this.has('pause'); }
+  get canPause() { return this.st === 'free' && this.pauseT > 0 && this.pauseT < 0.8 && this.has('th_whirl'); }
   /** a dart leaves the hand: one fewer; the last one starts the reload */
   private useDart() {
     this.dartAmmo = Math.max(0, this.dartAmmo - 1);
@@ -1169,7 +1173,7 @@ export class Hero {
       const s = l * (d.dot(fwd) / (l || 1) < -0.3 ? 1.8 : 1) + (onLine ? 100 : 0); if (s < bd) { bd = s; best = f; }
     }
     if (!best) return false;
-    const d = best.pos.clone().sub(this.pos).setY(0), len = Math.max(0.6, Math.min(TUNE.relDist * 0.75, d.length() + 0.9));
+    const d = best.pos.clone().sub(this.pos).setY(0), len = Math.max(0.8, Math.min(this.has('bl_flash2') ? 6.5 : TUNE.relDist * 0.85, d.length() + 1.1));
     this.a.yaw = Math.atan2(d.x, d.z);
     this.relFrom.copy(this.pos); this.relTo.copy(this.pos).addScaledVector(this.a.fwd(), len); w.clamp(this.relTo, this.r);
     const dur = 0.36; this.set('rel', dur); this.relSecond = true; this.a.play(new Action('rel', dur, 0.3)); cue('draw', 0.8); cue('swishHeavy', 0.8);

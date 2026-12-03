@@ -19,8 +19,10 @@ export const LINK_COLORS = {
 export const STANCE_COLORS = { stance: 0xff7a2a, parry: 0xfff6e0, ult: 0xffd060 };
 export type LinkIcon = keyof typeof LINK_COLORS;
 export const MANUAL_HINT: Record<MoveId, LinkIcon> = {
-  chase: 'chase', backDart: 'back', dbl: 'dbl', launch: 'launch', cutDart: 'cdart', keep: 'keep', pause: 'pause',
-  kick: 'kick', acut: 'acut', swoop: 'swoop', reel: 'reel', stomp: 'stomp',
+  hs_wave: 'keep', hs_twin: 'dcut', hs_rift: 'plunge', hs_cloud: 'acut',
+  th_whirl: 'pause', th_bolt: 'counter', th_kick: 'kick', th_meteor: 'swoop',
+  fr_fan: 'cdart', fr_return: 'back', fr_mirage: 'dbl', fr_chase: 'chase',
+  bl_quake: 'stomp', bl_flash2: 'launch', bl_shadow: 'dcut', bl_cleave: 'plunge',
 };
 
 export const manualOf = (id: string) => MANUALS.find(m => m.id === id) ?? null;
@@ -67,12 +69,12 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
     { id: 'lianhuan', name: combo[wid].name, steps: ['attack', 'attack', 'more'], effect: combo[wid].effect, num: combo[wid].num, icon: 'btn:attack', slot: 'attack', weaponId: wid },
     { id: 'iai', name: stance[wid].name, steps: ['hold', 'full', 'release'], effect: stance[wid].effect, num: stance[wid].num, icon: 'stance', slot: 'stance', weaponId: wid },
     { id: 'parry', name: '破势', steps: ['hold', 'cue', 'release'], effect: '架开来招，震退近敌，把箭弹回去', num: parryNum, icon: 'parry', weaponId: wid },
-    { id: 'dash', name: '冲刺', steps: ['dash'], effect: '贴地疾冲，起步刹那避开来招', icon: 'btn:dash', slot: 'dash', weaponId: wid },
+    { id: 'dash', name: '冲刺', steps: ['dash'], effect: '贴地疾冲避开来招，冲后仍可续接连环刀', icon: 'btn:dash', slot: 'dash', weaponId: wid },
     { id: 'dcut', name: '穿风斩', steps: ['dash', 'attack'], effect: '带刀冲到敌后，沿路每人挨一刀', icon: 'dcut', weaponId: wid },
     { id: 'counter', name: '回锋斩', steps: ['dash', 'cue', 'attack'], effect: '完美闪避来招，回手一刀劈退敌人', num: '伤害翻倍', icon: 'counter', weaponId: wid },
-    { id: 'jump', name: '跳', steps: ['jump'], effect: '蹬地跳起，躲过贴地扫来的招', icon: 'btn:jump', slot: 'jump', weaponId: wid },
+    { id: 'jump', name: '跳', steps: ['jump'], effect: '蹬地跳起并自带空中二段跳，躲过贴地扫招', icon: 'btn:jump', slot: 'jump', weaponId: wid },
     { id: 'plunge', name: '劈山', steps: ['jump', 'air', 'attack'], effect: '空中挥刀砸地，震开周围的人', icon: 'plunge', weaponId: wid },
-    { id: 'dart', name: '柳叶镖', steps: ['dart'], effect: '飞镖直奔最近的人，扎中就钉住', num: '备三枚，用完会补', icon: 'btn:special', slot: 'dart', weaponId: wid },
+    { id: 'dart', name: '柳叶镖', steps: ['dart'], effect: '飞镖直奔敌人，命中普通蓄力起手可断招', num: '备三枚，用完会补', icon: 'btn:special', slot: 'dart', weaponId: wid },
     { id: 'ult', name: '不见刀', steps: ['intent', 'cue', 'ring', 'attack'], effect: '分身齐斩，归鞘时连爆八刀', num: ultNum, icon: 'ult', weaponId: wid },
   ];
 }

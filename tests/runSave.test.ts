@@ -37,7 +37,7 @@ function sampleSave(over: Partial<RunSave> = {}): RunSave {
     intent: 2,
     intentVal: 2.3,
     coins: 128,
-    perks: { moves: { launch: true, chase: true }, owned: { bleed: 1, bladeWind: 0 } },
+    perks: { moves: { hs_cloud: true, fr_chase: true }, owned: { bleed: 1, sunder: 0 } },
     kills: 27,
     eliteKills: 2,
     bosses: 1,
@@ -83,13 +83,21 @@ describe('mid-run checkpoint save (runSave)', () => {
     expect(loaded!.hp).toBe(74);
     expect(loaded!.maxHp).toBe(115);
     expect(loaded!.coins).toBe(128);
-    expect(loaded!.perks.moves).toEqual({ launch: true, chase: true });
-    expect(loaded!.perks.owned).toEqual({ bleed: 1, bladeWind: 0 });
+    expect(loaded!.perks.moves).toEqual({ hs_cloud: true, fr_chase: true });
+    expect(loaded!.perks.owned).toEqual({ bleed: 1, sunder: 0 });
     expect(loaded!.nextRooms).toHaveLength(2);
     expect(loaded!.spentStations).toEqual(['buy_heal']);
     expect(loaded!.shopSpecial).toBe('satchel');
     expect(loaded!.mapId).toBe('ly_m1');
     expect(loaded!.roomSeed).toBe(12345);
+  });
+
+  it('migrates legacy manual & boon IDs cleanly on loadRunSave()', () => {
+    saveRunState(sampleSave({ perks: { moves: { launch: true, chase: true, dbl: true }, owned: { bleed: 1, bladeWind: 2, passCut: 0 } } }));
+    const loaded = loadRunSave();
+    expect(loaded).not.toBeNull();
+    expect(loaded!.perks.moves).toEqual({ hs_cloud: true, fr_chase: true });
+    expect(loaded!.perks.owned).toEqual({ bleed: 1, sunder: 2, counterEdge: 0 });
   });
 
   it('rejects malformed, outdated, or dead-hero snapshots safely', () => {

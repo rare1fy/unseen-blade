@@ -3,7 +3,8 @@
 // 战败结算、五关通关、主动回据点放弃或开新档时自动清除。
 import { profileStorage } from '../../platform/crazygames';
 import type { ShapeId } from '../asm/roomShape';
-import type { Archetype, Perks } from './boons';
+import { migrateOwnedBoons, type Archetype, type Perks } from './boons';
+import { migrateMoves } from './manuals';
 import type { GeneralBlessingId } from './generalEvents';
 import type { RunMods } from './meta';
 import type { RoomPlan, RoomType } from './run';
@@ -107,7 +108,7 @@ export function loadRunSave(): RunSave | null {
       intent: typeof d.intent === 'number' && Number.isFinite(d.intent) ? Math.max(0, d.intent) : 0,
       intentVal: typeof d.intentVal === 'number' && Number.isFinite(d.intentVal) ? Math.max(0, d.intentVal) : 0,
       coins: typeof d.coins === 'number' && Number.isFinite(d.coins) ? Math.max(0, Math.round(d.coins)) : 0,
-      perks: { moves: { ...d.perks.moves }, owned: { ...d.perks.owned } },
+      perks: { moves: migrateMoves(d.perks.moves), owned: migrateOwnedBoons(d.perks.owned) },
       kills: typeof d.kills === 'number' && Number.isFinite(d.kills) ? Math.max(0, Math.floor(d.kills)) : 0,
       eliteKills: typeof d.eliteKills === 'number' && Number.isFinite(d.eliteKills) ? Math.max(0, Math.floor(d.eliteKills)) : 0,
       bosses: typeof d.bosses === 'number' && Number.isFinite(d.bosses) ? Math.max(0, Math.floor(d.bosses)) : 0,

@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Object3D, Vector3 } from 'three';
-import { BOONS, BOON_CAP, SLOT_NAMES, TIER_NAMES, applyBoon, boonTag, drawBoons, hasBoon, isBladeHit, newPerks, tierOf, upgradeBoon, v, v2 } from '../src/present/act/boons';
+import { ARCH_INFO, BOONS, BOON_CAP, TIER_NAMES, applyBoon, boonFits, boonTag, drawBoons, hasBoon, isBladeHit, migrateOwnedBoons, newPerks, tierOf, upgradeBoon, v, v2 } from '../src/present/act/boons';
 import { fillVals, fillUpgradeVals } from '../src/present/act/cards';
 import { entryOfBoon, entryOfManual } from '../src/present/act/skillFace';
 import { MANUALS } from '../src/present/act/manuals';
+import { WEAPON_ORDER } from '../src/present/act/weapons';
 import FONT from '../ui/font.js';
 
 vi.mock('../src/present/fx/fx', () => ({ trailSeg: vi.fn(), fxRing: vi.fn(), fxSparks: vi.fn(), fxSmoke: vi.fn() }));
@@ -17,84 +18,114 @@ vi.mock('../src/present/asm/registry', () => ({ LOCALES: { hj_village: {}, hj_fi
 import { updateFoe, type Foe, type FoeWorld } from '../src/present/act/enemy';
 import { firstRoom, roomOf, regionFirstRoom, doorsFrom, settleReward } from '../src/present/act/run';
 
-// 11-18 / act-138 改招为主 (Hades II paced numbers): the boon, its button, its three tiers (and the second number where it has one)
-const values: Array<[string, string | null, number[], number[]?]> = [
-  ['bladeWind', 'attack', [80, 115, 150], [0, 20, 40]], ['extra', 'attack', [30, 45, 60]], ['bleed', 'attack', [1, 1.5, 2]],
-  ['behead', 'attack', [8, 12, 16]], ['spin', 'attack', [1.0, 1.4, 1.8], [110, 125, 140]], ['pierce', 'attack', [4, 5.5, 7], [85, 110, 135]],
-  ['passCut', 'dash', [55, 75, 95]], ['decoy', 'dash', [1, 1.3, 1.6], [4, 3, 2]],
-  ['darts3', 'dart', [3, 4, 5]], ['boomerang', 'dart', [60, 80, 100]], ['pin', 'dart', [0.8, 1.1, 1.4]],
-  ['twinDraw', 'stance', [55, 70, 85]], ['burst', 'stance', [3, 3.6, 4.2], [8, 12, 16]],
-  ['rift', 'jump', [5, 6.5, 8], [10, 14, 18]], ['vault', 'jump', [7, 10, 13]],
-  ['drink', null, [1, 2, 3]],
+// 16 张零操作耦合构筑秘传（4 流派 × 4 张，全武器 100% 通用）
+const values: Array<[string, 'blood' | 'poise' | 'shadow' | 'gale', number[], number[]?]> = [
+  ['bleed', 'blood', [1.2, 1.8, 2.5], [180, 240, 310]],
+  ['behead', 'blood', [10, 14, 18], [20, 32, 45]],
+  ['drink', 'blood', [2, 3, 5], [18, 24, 32]],
+  ['bloodlust', 'blood', [18, 28, 40], [12, 20, 30]],
+  ['sunder', 'poise', [25, 40, 60], [18, 28, 40]],
+  ['exploit', 'poise', [28, 44, 62]],
+  ['focusQi', 'poise', [35, 55, 80], [25, 40, 60]],
+  ['heavyEdge', 'poise', [4, 6, 8]],
+  ['pin', 'shadow', [2.2, 3.0, 3.8]],
+  ['shadowMark', 'shadow', [115, 165, 220]],
+  ['shadowEcho', 'shadow', [45, 70, 95]],
+  ['quickBreath', 'shadow', [30, 48, 70], [20, 35, 50]],
+  ['swiftWind', 'gale', [14, 22, 32], [12, 18, 25]],
+  ['wardQi', 'gale', [14, 22, 32], [12, 18, 25]],
+  ['counterEdge', 'gale', [40, 65, 95]],
+  ['momentum', 'gale', [6, 9, 13], [30, 45, 65]],
 ];
 
-describe('秘传：改招为主', () => {
-  it('十六张，每张挂一个键，五个键都有、斩最多，被动最少', () => {
+describe('秘传：零操作耦合纯构筑词条（四流派 × 四张）', () => {
+  it('十六张全部 slot=null 且全武器通用（包括无锋断刃也能 100% 凑满任意三件套）', () => {
     expect(BOONS.map(b => b.id)).toEqual(values.map(x => x[0]));
     expect(new Set(BOONS.map(b => b.id)).size).toBe(16);
-    const per: Record<string, number> = {};
-    for (const b of BOONS) { expect(b.slot === null || b.slot! in SLOT_NAMES, b.id).toBe(true); per[String(b.slot)] = (per[String(b.slot)] ?? 0) + 1; }
-    for (const s of Object.keys(SLOT_NAMES)) expect(per[s] ?? 0, s).toBeGreaterThanOrEqual(2);
-    expect(per.attack).toBe(Math.max(...Object.values(per)));
-    expect(per.null ?? 0).toBeLessThanOrEqual(2);
-    for (const [id, slot] of values) expect(BOONS.find(b => b.id === id)!.slot).toBe(slot);
+    const byArch: Record<string, number> = {};
+    for (const [id, arch] of values) {
+      const b = BOONS.find(x => x.id === id)!;
+      expect(b.slot, id).toBeNull();
+      expect(b.arch, id).toBe(arch);
+      byArch[arch] = (byArch[arch] ?? 0) + 1;
+      for (const wid of WEAPON_ORDER) expect(boonFits(b.id, wid), `${id}/${wid}`).toBe(true);
+    }
+    expect(byArch).toEqual({ blood: 4, poise: 4, shadow: 4, gale: 4 });
+    expect(ARCH_INFO.shadow.name).toBe('影脉');
+    expect(ARCH_INFO.gale.name).toBe('化劲');
   });
-  it('效果一句、数值一行分开写：效果不带数字、键名和术语，14 字左右；卡面仍读两行', () => {
+
+  it('效果一句、数值一行分开写：字库齐全、≤16 字、不混入按键词', () => {
     const chars = new Set((FONT as { chars: string }).chars);
     for (const b of BOONS) {
-      expect(b.eff, b.id).toBeTruthy(); expect(b.note, b.id).toBeTruthy();
+      expect(b.eff, b.id).toBeTruthy();
+      expect(b.note, b.id).toBeTruthy();
       expect(b.desc).toEqual([b.eff, b.note]);
-      expect([...b.eff!].length, b.id).toBeLessThanOrEqual(16);
-      expect(b.eff, b.id).not.toMatch(/[0-9{}%＋+]|伤害|易伤|硬直|暴击|按键|按住|按下/);
+      expect([...b.eff].length, `${b.id}: ${b.eff}`).toBeLessThanOrEqual(16);
+      expect(b.eff, b.id).not.toMatch(/[0-9{}%＋+]|按键|按住|按下/);
       expect(b.glyph).toHaveLength(10);
       for (const row of b.glyph) { expect(row).toHaveLength(10); expect(row).toMatch(/^[.#o]+$/); }
-      for (const tier of [0, 1, 2]) expect(fillVals(b.note!, b, tier)).not.toMatch(/[{}]/);
-      for (const c of b.name) expect(chars.has(c), `${b.id}: ${c}`).toBe(true);
+      for (const tier of [0, 1, 2]) {
+        const filled = fillVals(b.note, b, tier);
+        expect(filled, b.id).not.toMatch(/[{}]/);
+        for (const c of filled) if (c.charCodeAt(0) > 0x7e && c !== '·') expect(chars.has(c), `${b.id} note: ${c}`).toBe(true);
+      }
+      for (const c of b.name + b.eff) if (c.charCodeAt(0) > 0x7e && c !== '·') expect(chars.has(c), `${b.id}: ${c}`).toBe(true);
     }
     expect(TIER_NAMES).toEqual(['凡品', '珍品', '绝品']);
     expect(boonTag(BOONS[0], 2)).toBe('绝品');
   });
-  it('看不见的数值秘传已经拿掉', () => {
-    for (const id of ['quick', 'sunder', 'bone', 'frenzy', 'draw', 'counter', 'evade']) {
+
+  it('已收编进刀谱的旧改招秘传全部移出秘传池，旧存档可通过 migrateOwnedBoons 平滑迁移', () => {
+    for (const id of ['bladeWind', 'spin', 'pierce', 'passCut', 'decoy', 'darts3', 'boomerang', 'twinDraw', 'burst', 'rift', 'vault', 'extra']) {
       expect(BOONS.some(b => b.id === id), id).toBe(false);
       const p = newPerks(); applyBoon(p, id, 2); expect(tierOf(p, id)).toBe(-1); expect(hasBoon(p, id)).toBe(false);
     }
+    expect(migrateOwnedBoons({ bleed: 1, bladeWind: 2, passCut: 0, decoy: 1, darts3: 2 })).toEqual({
+      bleed: 1,
+      sunder: 2,
+      counterEdge: 0,
+      shadowMark: 1,
+      shadowEcho: 2,
+    });
   });
-  it('抽卡不重复，同池支持新秘传与已持秘传升阶，满 7 张后仅抽已持升阶', () => {
-    // act-199 2-Pillar Consolidation: unified 流派秘传 pool draws both unowned fitting boons AND upgradable owned boons (fromTier -> tier)
+
+  it('抽卡不重复，全武器同享完整 16 张秘传池，满 7 张后仅抽已持升阶', () => {
     const p = newPerks(); BOONS.slice(0, 6).forEach(b => applyBoon(p, b.id));
     const picks = drawBoons('any', 30, () => 0, p);
-    expect(picks).toHaveLength(BOONS.length); // 10 fresh + 6 upgradable owned
+    expect(picks).toHaveLength(BOONS.length);
     expect(new Set(picks.map(x => x.boon.id)).size).toBe(picks.length);
     for (const x of picks) {
       if (hasBoon(p, x.boon.id)) { expect(x.fromTier).toBe(0); expect(x.tier).toBe(1); }
       else expect(x.fromTier).toBeUndefined();
     }
-    // Hand at BOON_CAP = 7: offers ONLY owned upgradable boons; once all 7 reach Tier 2, returns []
     applyBoon(p, BOONS[6].id); expect(BOON_CAP).toBe(7);
     const fullUp = drawBoons('any', 3, () => 0, p);
     expect(fullUp).toHaveLength(3);
     expect(fullUp.every(x => hasBoon(p, x.boon.id) && x.fromTier === 0 && x.tier === 1)).toBe(true);
     for (let i = 0; i < 7; i++) applyBoon(p, BOONS[i].id, 2);
     expect(drawBoons('any', 3, () => 0, p)).toEqual([]);
-    const blunt = drawBoons('any', 30, () => 0, newPerks(), undefined, null, null, 'blunt').map(x => x.boon.id);
-    expect(blunt).toHaveLength(BOONS.length - 4); for (const id of ['bladeWind', 'extra', 'spin', 'pierce']) expect(blunt).not.toContain(id);
-    const thunder = drawBoons('any', 30, () => 0, newPerks(), undefined, null, null, 'thunder').map(x => x.boon.id);
-    expect(thunder).toContain('bladeWind'); expect(thunder).not.toContain('spin'); expect(thunder).not.toContain('pierce');
+    // All 4 weapons (including blunt & thunder) can draw all 16 boons!
+    for (const wid of WEAPON_ORDER) {
+      const drawn = drawBoons('any', 30, () => 0, newPerks(), undefined, null, null, wid).map(x => x.boon.id);
+      expect(drawn, wid).toHaveLength(16);
+    }
     for (const [roll, tier] of [[0.69, 0], [0.7, 1], [0.949, 1], [0.95, 2], [0.999, 2]]) expect(drawBoons('any', 1, () => roll, newPerks())[0].tier).toBe(tier);
     expect(drawBoons('any', 2, () => 0.5, newPerks(), [0, 0, 1]).every(x => x.tier === 2)).toBe(true);
     expect(drawBoons('any', 0, Math.random, p)).toEqual([]);
   });
+
   it('磨刀只升档，重复拾取不会降档', () => {
-    const p = newPerks(); expect(tierOf(p, 'passCut')).toBe(-1); expect(v(p, 'passCut')).toBe(0);
-    applyBoon(p, 'passCut'); expect(tierOf(p, 'passCut')).toBe(0); expect(hasBoon(p, 'passCut')).toBe(true);
-    expect(upgradeBoon(p, 'passCut')).toBe(true); expect(tierOf(p, 'passCut')).toBe(1);
-    expect(upgradeBoon(p, 'passCut')).toBe(true); expect(tierOf(p, 'passCut')).toBe(2);
-    expect(upgradeBoon(p, 'passCut')).toBe(false); applyBoon(p, 'passCut', 0); expect(tierOf(p, 'passCut')).toBe(2);
+    const p = newPerks(); expect(tierOf(p, 'sunder')).toBe(-1); expect(v(p, 'sunder')).toBe(0);
+    applyBoon(p, 'sunder'); expect(tierOf(p, 'sunder')).toBe(0); expect(hasBoon(p, 'sunder')).toBe(true);
+    expect(upgradeBoon(p, 'sunder')).toBe(true); expect(tierOf(p, 'sunder')).toBe(1);
+    expect(upgradeBoon(p, 'sunder')).toBe(true); expect(tierOf(p, 'sunder')).toBe(2);
+    expect(upgradeBoon(p, 'sunder')).toBe(false); applyBoon(p, 'sunder', 0); expect(tierOf(p, 'sunder')).toBe(2);
     expect(upgradeBoon(p, 'bleed')).toBe(false);
     expect(p.moves).toEqual({});
   });
-  it.each(values)('%s 的三档主、辅数值准确', (id, _slot, primary, secondary) => {
+
+  it.each(values)('%s 的三档主、辅数值准确', (id, _arch, primary, secondary) => {
     const p = newPerks(); const b = BOONS.find(b => b.id === id)!;
     for (const tier of [0, 1, 2]) {
       applyBoon(p, id, tier); expect(tierOf(p, id)).toBe(tier);
@@ -102,29 +133,31 @@ describe('秘传：改招为主', () => {
       expect(v2(p, id)).toBe(secondary?.[tier] ?? 0);
     }
   });
-  it('卡面数值一行按档填，升阶卡直显「旧值 → 新值」且与新秘传/派生彻底区分', () => {
+
+  it('卡面数值按档填、升阶直显旧值→新值、截脉点穴与趁虚文案清晰', () => {
     const b = (id: string) => BOONS.find(x => x.id === id)!;
-    expect(fillVals(b('bladeWind').note!, b('bladeWind'), 1)).toBe('刀光伤害 115% · 飞行距离 +20%');
-    expect(fillVals(b('pin').note!, b('pin'), 2)).toBe('定住 1.4秒 · 头目除外');
-    expect(fillVals(b('decoy').note!, b('decoy'), 0)).toBe('残影停 1秒 · 每 4秒 留一个');
-    expect(fillVals(b('darts3').note!, b('darts3'), 1)).toBe('一次 4 枚');
-    // 升阶对比文案：直观显示 旧值 → 新值
-    expect(fillUpgradeVals(b('bladeWind').note!, b('bladeWind'), 0, 1)).toBe('刀光伤害 80% → 115% · 飞行距离 +0% → 20%');
-    expect(fillUpgradeVals(b('bleed').note!, b('bleed'), 0, 1)).toBe('每层每秒失血 1 → 1.5 点 · 最多五层');
-    expect(fillUpgradeVals(b('darts3').note!, b('darts3'), 1, 2)).toBe('一次 4 → 5 枚');
-    // 升阶卡去掉按键序列、不假报流派成势，三类卡片标签泾渭分明
-    const up = entryOfBoon(b('bladeWind'), 1, { poise: 1 }, 0);
+    expect(fillVals(b('sunder').note, b('sunder'), 1)).toBe('破势 +40% · 破甲易伤 +28%');
+    expect(fillVals(b('pin').note, b('pin'), 2)).toBe('点穴定身 3.8秒 · 精英减半 · 头目短定并重破势');
+    expect(fillVals(b('wardQi').note, b('wardQi'), 0)).toBe('护盾 14 点 · 未破增伤 +12%');
+    expect(fillUpgradeVals(b('sunder').note, b('sunder'), 0, 1)).toBe('破势 +25% → 40% · 破甲易伤 +18% → 28%');
+    expect(fillUpgradeVals(b('bleed').note, b('bleed'), 0, 1)).toBe('每层每秒失血 1.2 → 1.8 点 · 血爆伤 180% → 240%');
+    expect(fillUpgradeVals(b('pin').note, b('pin'), 1, 2)).toBe('点穴定身 3秒 → 3.8秒 · 精英减半 · 头目短定并重破势');
+
+    const up = entryOfBoon(b('sunder'), 1, { poise: 1 }, 0);
     expect(up.tag).toBe('凡→珍');
     expect(up.badge?.text).toBe('品阶精进');
     expect(up.resNote).toBeUndefined();
     expect(up.steps).toBeNull();
-    expect(up.upgrade?.diff).toContain('80% → 115%');
-    const fresh = entryOfBoon(b('bladeWind'), 1, { poise: 1 });
+    expect(up.upgrade?.diff).toContain('25% → 40%');
+    expect(up.upgrade?.slotLabel).toBe('全招通用');
+    const fresh = entryOfBoon(b('sunder'), 1, { poise: 1 });
     expect(fresh.tag).toBe('强化·珍');
-    expect(fresh.steps?.length).toBeGreaterThan(0);
+    expect(fresh.steps).toBeNull();
+    expect(fresh.slotBtn).toBeNull();
     const man = entryOfManual(MANUALS[0]);
     expect(man.tag).toBe('新招式');
   });
+
   it('哈迪斯2流派门保证：进入指定流派门时，三选一优先全给该流派秘传', () => {
     for (const arch of ['blood', 'poise', 'shadow', 'gale'] as const) {
       const picks = drawBoons('any', 3, () => 0.3, newPerks(), [0.7, 0.25, 0.05], null, arch);
@@ -132,9 +165,14 @@ describe('秘传：改招为主', () => {
       expect(picks.every(p => p.boon.arch === arch), arch).toBe(true);
     }
   });
-  it('斩击类型含补刀、错身、掠顶、第二段箭步斩，不含飞镖、刀芒和环境伤害', () => {
-    for (const kind of ['k1', 'k2', 'k3', 'k4', 'k5', 'rel', 'rel2', 'plunge', 'launch', 'parry', 'echo', 'pass', 'overhead']) expect(isBladeHit(kind)).toBe(true);
-    for (const kind of ['dart', 'wind', 'school', 'wall', 'prop', 'dcut', 'arrow', 'burst', 'rift']) expect(isBladeHit(kind)).toBe(false);
+
+  it('斩击类型含新刀谱派生（月牙/裂地/震岳/雷枪/断云/掠地/飞踹/寻声），不含飞镖与环境伤害', () => {
+    for (const kind of ['k1', 'k2', 'k3', 'k4', 'k5', 'rel', 'rel2', 'plunge', 'launch', 'parry', 'echo', 'pass', 'overhead', 'chase', 'wave', 'rift', 'burst', 'pierce', 'acut', 'swoop', 'kick', 'stomp']) {
+      expect(isBladeHit(kind), kind).toBe(true);
+    }
+    for (const kind of ['dart', 'wind', 'school', 'wall', 'prop', 'dcut', 'arrow']) {
+      expect(isBladeHit(kind), kind).toBe(false);
+    }
   });
 });
 
@@ -159,12 +197,10 @@ describe('哈迪斯2强化节奏与可见门奖励', () => {
     expect(roomOf('elite', 2, () => 0.8, 1, full).reward).toEqual({ k: 'boon' });
     expect(roomOf('elite', 2, () => 0.45, 0, maxed).reward).toEqual({ k: 'coins', n: 40 });
     for (let i = 0; i < 200; i++) expect(roomOf('fight', 2, () => (i + 0.5) / 200, 0, full).reward?.k).not.toBe('boon');
-    // the first room of each region: boon in R1, meta in R2, manual #2 in R3, coins in R4 & R5
     expect(regionFirstRoom(1, () => 0.3).reward).toEqual({ k: 'meta', iron: 6, herb: 6 });
     expect(regionFirstRoom(2, () => 0.3).reward).toEqual({ k: 'manual' });
     expect(regionFirstRoom(3, () => 0.3).reward?.k).toBe('coins');
     expect(regionFirstRoom(4, () => 0.3).reward?.k).toBe('coins');
-    // every region shows a merchant's door by its last two forks
     for (let s = 0; s < 40; s++) { let k = s * 7 + 1; const rnd = () => { k = (k * 1103515245 + 12345) % 2147483648; return k / 2147483648; };
       expect(doorsFrom(4, ['fight', 'fight', 'elite', 'fight', 'fight'], rnd, 0).some(d => d.type === 'shop')).toBe(true); }
   });
@@ -190,7 +226,6 @@ describe('哈迪斯2强化节奏与可见门奖励', () => {
     expect(settleReward(door('elite', boon), { boons: BOON_CAP, ups: 2 })).toEqual({ k: 'boon' });
     expect(settleReward(door('elite', boon), { boons: BOON_CAP, ups: 0 })).toEqual({ k: 'coins', n: 56 });
     expect(settleReward(door('fight', boon), { boons: BOON_CAP, ups: 2 })).toEqual({ k: 'coins', n: 46 });
-    // legacy saved 'up' normalizes cleanly
     expect(settleReward(door('elite', { k: 'up' } as never), { boons: 4, ups: 0 })).toEqual({ k: 'boon' });
     expect(settleReward(door('elite', { k: 'up' } as never), { boons: BOON_CAP, ups: 0 })).toEqual({ k: 'coins', n: 56 });
     expect(settleReward(door('elite', { k: 'up' } as never), { boons: 4, ups: 1 })).toEqual({ k: 'boon' });

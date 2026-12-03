@@ -68,7 +68,7 @@ export function entryOfBoon(b: SkillBoon, tier: number, archHave?: Partial<Recor
   if (fromTier != null) {
     const f = boonTier(fromTier);
     const upTag = f === 0 ? '凡→珍' : '珍→绝';
-    const slotLabel = b.slot ? `强化·${SLOT_NAMES[b.slot]}` : '强化·被动';
+    const slotLabel = b.slot ? `强化·${SLOT_NAMES[b.slot]}` : '全招通用';
     const curArchCnt = archHave?.[b.arch] ?? 0;
     const activeSyn = ai && curArchCnt >= 3 ? `${ai.name} · 叁重极势` : ai && curArchCnt >= 2 ? `${ai.name} · 贰重成势` : undefined;
     const activeResNote = ai && curArchCnt >= 3 ? `极势 · ${ai.b3}` : ai && curArchCnt >= 2 ? `成势 · ${ai.b2}` : undefined;

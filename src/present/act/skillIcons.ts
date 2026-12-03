@@ -332,8 +332,8 @@ function upgradeCrest(set: Set3) {
 const BOON_ART: Record<BoonId, Art> = {
   // —— 血刃 (Crimson Blood-Jade Seal + Blades & Blood Vessels) ——
 
-  // 1. 叠刃 (`extra`): Twin staggered fine Han ring-pommel sabres (silver front + crimson shadow echo) + sweeping blood-crescent!
-  extra: set => {
+  // 1. 嗜血 (`bloodlust`): Twin staggered fine Han ring-pommel sabres (silver front + crimson shadow echo) + sweeping blood-crescent!
+  bloodlust: set => {
     bloodSeal(set);
     fineSabre(at(set, 6, -4, 0), 0, 0, 21, { tint: 'crimson' });
     fineSabre(at(set, -6, -2, 3), 0, 0, 22, { tint: 'steel', tassel: true });
@@ -441,8 +441,8 @@ const BOON_ART: Record<BoonId, Art> = {
 
   // —— 破势 (Octagonal Forged-Gold Crest + Blade-Waves & Shattered Shield) ——
 
-  // 5. 刀芒 (`bladeWind`): Horizontal fine Han sabre on left launching a grand 34-cell razor crescent moon blade-wave on right!
-  bladeWind: set => {
+  // 5. 趁虚 (`exploit`): Horizontal fine Han sabre on left launching a grand 34-cell razor crescent moon blade-wave on right!
+  exploit: set => {
     poiseSeal(set);
     fineSabre(at(set, -7, 0, 3, 1), 0, 0, 16, { tint: 'steel' });
     // Sweeping 3-layer crescent moon blade-wave (`弯月刀芒`, `x = 1..18, y = -17..17`)
@@ -462,8 +462,8 @@ const BOON_ART: Record<BoonId, Art> = {
     }
   },
 
-  // 6. 旋刃 (`spin`): Central gilded octagonal guard-hub + 4 curved steel sabre blades in clockwise pinwheel vortex!
-  spin: set => {
+  // 6. 重锋 (`heavyEdge`): Central gilded octagonal guard-hub + 4 curved steel sabre blades in clockwise pinwheel vortex!
+  heavyEdge: set => {
     poiseSeal(set);
     // Outer wind-vortex ring behind blades
     ringZ(set, 0, 0, 0, 1, 16.5, 16.5, 14.5, 14.5, C.goldD);
@@ -484,8 +484,8 @@ const BOON_ART: Record<BoonId, Art> = {
     discZ(set, 0, 0, 5, 6, 2.4, 2.4, C.amberL, 0.9);
   },
 
-  // 7. 双影 (`twinDraw`): Gleaming cold-steel sabre in front + burnished-gold phantom echo sabre right behind + twin slash arc!
-  twinDraw: set => {
+  // 7. 蓄锐 (`focusQi`): Gleaming cold-steel sabre in front + burnished-gold phantom echo sabre right behind + twin slash arc!
+  focusQi: set => {
     poiseSeal(set);
     // Golden echo phantom sabre (`z = 1`) + front cold-steel sabre (`z = 4`)
     fineSabre(at(set, 6, -3, 1), 0, 0, 21, { tint: 'gold' });
@@ -495,8 +495,8 @@ const BOON_ART: Record<BoonId, Art> = {
     slashArcBand(set, -2, 5, 5, 13, 11, 2, 0.45, 2.15, C.edge, C.steelL, 0.55);
   },
 
-  // 8. 崩劲 (`burst`): Curved riveted dark-iron Heater/Tower Shield violently shattered down the middle with golden shockwave!
-  burst: set => {
+  // 8. 碎甲 (`sunder`): Curved riveted dark-iron Heater/Tower Shield violently shattered down the middle with golden shockwave!
+  sunder: set => {
     poiseSeal(set);
     // Left & right shattered halves of a curved heater shield (`x = -17..-4` and `x = 4..17`), heaved apart!
     for (const side of [-1, 1] as const) {
@@ -527,10 +527,10 @@ const BOON_ART: Record<BoonId, Art> = {
     box(set, -9, 0, 5, 9, 2, 6, C.amberL, 0.9);
   },
 
-  // —— 影镖 (Hexagonal Night-Violet Seal + Liu Bai Decoy & Willow-Leaf Darts) ——
+  // —— 影脉 (Hexagonal Night-Violet Seal + Acupoint Rune, Shadow Mark & Echoes) ——
 
-  // 9. 残影 (`decoy`): High-detail 3D bust of Liu Bai — lathed conical bamboo hat, flowing white hair, crimson blindfold & cyan ghost rim!
-  decoy: set => {
+  // 9. 影印 (`shadowMark`): High-detail 3D bust of Liu Bai — lathed conical bamboo hat, flowing white hair, crimson blindfold & cyan ghost rim!
+  shadowMark: set => {
     shadowSeal(set);
     // 1. Lathed circular conical woven bamboo hat (`斗笠`, `y = 5..15`, wide brim `r = 18` tapering to apex `r = 2`!)
     for (let i = 0; i <= 10; i++) {
@@ -563,8 +563,8 @@ const BOON_ART: Record<BoonId, Art> = {
     }
   },
 
-  // 10. 连珠 (`darts3`): Three diamond-faceted steel willow-leaf darts fanning cleanly upward with crimson tassels & cyan wake!
-  darts3: set => {
+  // 10. 追影 (`shadowEcho`): Three diamond-faceted steel willow-leaf darts fanning cleanly upward with crimson tassels & cyan wake!
+  shadowEcho: set => {
     shadowSeal(set);
     // Outer left & right fanned darts + tall front-center lead dart
     fineDart(at(set, -11, -3, 2), 0, 0, 15);
@@ -574,8 +574,8 @@ const BOON_ART: Record<BoonId, Art> = {
     slashArcBand(set, 0, -9, 2, 14, 6, 2, 3.4, 6.0, C.cyanL, C.violet, 0.75);
   },
 
-  // 11. 折返 (`boomerang`): Smooth circular cyan-violet wind-orbit ring + two sleek willow-leaf darts curving head-to-tail!
-  boomerang: set => {
+  // 11. 回息 (`quickBreath`): Smooth circular cyan-violet wind-orbit ring + two sleek willow-leaf darts curving head-to-tail!
+  quickBreath: set => {
     shadowSeal(set);
     // Smooth elliptical return-orbit wind track (`rx = 16, ry = 13`)
     slashArcBand(set, 0, 0, 2, 16, 13, 3, -0.3, 2.8, C.cyanL, C.cyan, 0.75);
@@ -585,10 +585,10 @@ const BOON_ART: Record<BoonId, Art> = {
     fineDart(at(set, 3, -10, 4, 3), 0, 0, 15, true);
   },
 
-  // 12. 钉影 (`pin`): Cracked slate ground slab with glowing cyan binding rune + large shadow willow-dart plunged straight down!
+  // 12. 截脉 (`pin`): Cracked slate ground slab with glowing cyan binding rune + large shadow willow-dart plunged straight down!
   pin: set => {
     shadowSeal(set);
-    // Bevelled slate stone floor at bottom + glowing circular cyan-violet binding rune (`锁影阵`)
+    // Bevelled slate stone floor at bottom + glowing circular cyan-violet binding rune (`点穴阵`)
     discY(set, 0, -14, 2, 15, 7, C.slateD);
     discY(set, 0, -12, 2, 14, 6.5, C.slate);
     ringZ(set, 0, -11, 3, 5, 13, 4.5, 9.5, 2.5, C.cyanL, 0.85);
@@ -601,10 +601,10 @@ const BOON_ART: Record<BoonId, Art> = {
     }
   },
 
-  // —— 凌空 (Winged Carved-Jade Seal + Armor-Pierce, Dash-Slash, Lava Rift & Helm-Vault) ——
+  // —— 化劲 (Winged Carved-Jade Seal + Ward Qi, Swift Wind, Momentum & Counter Edge) ——
 
-  // 13. 贯甲 (`pierce`): Laced Han iron lamellar cuirass (`札甲护心镜`) pierced front-to-back by a gleaming emerald-steel sabre!
-  pierce: set => {
+  // 13. 护体 (`wardQi`): Laced Han iron lamellar cuirass (`札甲护心镜`) fortified with emerald jade aura!
+  wardQi: set => {
     galeSeal(set);
     // Detailed laced Han iron lamellar breastplate (`x = -11..9, y = -14..13`)
     for (let r = 0; r < 5; r++) {
@@ -616,20 +616,19 @@ const BOON_ART: Record<BoonId, Art> = {
         set(plate + 2, y0 + 2, 3, C.string);
       }
     }
-    // Curved shoulder pauldrons + gilded chest mirror (`护心镜`) cracked in center!
+    // Curved shoulder pauldrons + gilded chest mirror (`护心镜`)
     box(set, -14, 7, 0, -10, 13, 3, C.ironL);
     box(set, 8, 7, 0, 12, 13, 3, C.ironL);
     ringZ(set, -1, 2, 3, 4, 5.2, 5.2, 2.2, 2.2, C.goldL);
-    // Long gleaming sabre thrusting horizontally straight through the breastplate & bursting out the right!
+    // Long gleaming sabre & jade qi ward shimmer
     fineSabre(at(set, -6, 1, 5, 1), 0, 0, 21, { tint: 'steel' });
-    // Emerald-white pierce shockwave & shattered armor plates flying off the exit wound (`x = 10..19`)
     box(set, 4, 0, 5, 19, 2, 7, C.jadeL, 0.9);
     box(set, 12, 6, 4, 15, 9, 6, C.ironL);
     box(set, 13, -6, 4, 16, -3, 6, C.steel);
   },
 
-  // 14. 掠影 (`passCut`): Linen-wrapped martial boot sprinting right + horizontal Han sabre & sweeping emerald gale ribbons!
-  passCut: set => {
+  // 14. 乘风 (`swiftWind`): Linen-wrapped martial boot sprinting right + horizontal Han sabre & sweeping emerald gale ribbons!
+  swiftWind: set => {
     galeSeal(set);
     boot(at(set, -3, -14, 2));
     fineSabre(at(set, -4, 7, 4, 1), 0, 0, 19, { tint: 'steel' });
@@ -637,8 +636,8 @@ const BOON_ART: Record<BoonId, Art> = {
     box(set, -16, -5, 3, 14, -4, 4, C.cyanL, 0.7);
   },
 
-  // 15. 裂地 (`rift`): Two angled craggy boulder slabs heaving apart + airborne rock chunks + multi-tongued molten lava eruption!
-  rift: set => {
+  // 15. 愈战 (`momentum`): Two angled craggy boulder slabs heaving apart + rising battle momentum surge!
+  momentum: set => {
     galeSeal(set);
     // Left & right fractured craggy cliff slabs heaving outward (`V`-shaped chasm in the middle, ZERO "face" symmetry!)
     for (let y = -18; y <= 2; y++) {
@@ -649,7 +648,7 @@ const BOON_ART: Record<BoonId, Art> = {
       const outR = 18 - Math.round(prog * 2);
       if (outL < gapL) {
         box(set, outL, y, 0, gapL, y, 4, y >= -1 ? C.earth : y % 5 === 0 ? C.slateD : C.slate);
-        box(set, gapL - 1, y, 2, gapL, y, 5, C.lava, 0.45); // Glowing hot magma rim on cracked rock face!
+        box(set, gapL - 1, y, 2, gapL, y, 5, C.lava, 0.45);
       }
       if (gapR < outR) {
         box(set, gapR, y, 0, outR, y, 4, y >= 0 ? C.earth : y % 5 === 0 ? C.slateD : C.slateL);
@@ -673,8 +672,8 @@ const BOON_ART: Record<BoonId, Art> = {
     box(set, -6, 14, 3, -3, 17, 5, C.earth);
   },
 
-  // 16. 踏顶 (`vault`): Spiked enemy iron helmet below + martial boot vaulting high above it + downward emerald-silver slash!
-  vault: set => {
+  // 16. 借力 (`counterEdge`): Spiked enemy iron helmet below + martial boot vaulting high above it + downward emerald-silver counter slash!
+  counterEdge: set => {
     galeSeal(set);
     // Enemy spiked iron war-helmet at bottom (`y = -18..-5`)
     for (let y = -17; y <= -7; y++) {

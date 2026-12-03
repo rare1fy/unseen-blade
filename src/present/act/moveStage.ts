@@ -45,18 +45,22 @@ interface ManualTiming { when?: (g: Hero, st: MiniGhostSim) => boolean; after?: 
 interface ManualScript { dist: number; steps: ManualTiming[]; tail: number }
 const TAP = 0.085;
 const MANUAL_SCRIPTS: Record<MoveId, ManualScript> = {
-  chase:    { dist: 4.1, tail: 0.95, steps: [{}, { when: (_g, s) => s.stuck }] },
-  backDart: { dist: 3.1, tail: 0.95, steps: [{ stick: 'away' }, { when: g => g.canBackDart, after: 0.06 }] },
-  dbl:      { dist: 3.1, tail: 1.0,  steps: [{}, { when: g => g.canDoubleJump, after: 0.18 }] },
-  launch:   { dist: 2.2, tail: 1.15, steps: [{}, { when: g => g.canLaunch }] },
-  cutDart:  { dist: 2.2, tail: 0.95, steps: [{}, { when: g => g.canCutDart }] },
-  keep:     { dist: 2.2, tail: 1.0,  steps: [{}, { stick: 'side', when: g => g.st === 'k1' && g.t / g.dur > 0.4 }, { when: g => g.canKeep && g.st === 'free' }] },
-  pause:    { dist: 2.2, tail: 1.25, steps: [{}, { when: g => g.st === 'k1' && g.t / g.dur > 0.35 }, { when: g => g.canPause && g.t > 0.28 }] },
-  kick:     { dist: 3.6, tail: 1.0,  steps: [{ stick: 'toFoe' }, { when: g => g.canKick, after: 0.08 }] },
-  acut:     { dist: 2.2, tail: 1.2,  steps: [{}, { when: g => g.canLaunch }, { when: g => g.canAirCut }] },
-  swoop:    { dist: 3.3, tail: 1.0,  steps: [{}, { when: g => g.canSwoop, stick: 'toFoe' }] },
-  reel:     { dist: 4.0, tail: 1.05, steps: [{}, { when: g => g.canReel }] },
-  stomp:    { dist: 1.12, tail: 1.15, steps: [{}, { when: g => g.canStomp }] },
+  hs_wave:   { dist: 2.5, tail: 1.1,  steps: [{}, { when: g => g.st === 'k1' && g.t / g.dur > 0.45 }, { when: g => g.st === 'k2' && g.t / g.dur > 0.45 }] },
+  hs_twin:   { dist: 3.4, tail: 1.15, steps: [{ stick: 'toFoe' }] },
+  hs_rift:   { dist: 2.6, tail: 1.15, steps: [{}, { when: g => g.airborne && g.y > 0.55 }] },
+  hs_cloud:  { dist: 2.2, tail: 1.2,  steps: [{}, { when: g => g.canLaunch }, { when: g => g.canAirCut }] },
+  th_whirl:  { dist: 2.4, tail: 1.25, steps: [{}, { when: g => g.st === 'k1' && g.t / g.dur > 0.35 }, { when: g => g.canPause && g.t > 0.28 }] },
+  th_bolt:   { dist: 3.5, tail: 1.1,  steps: [{ stick: 'toFoe' }] },
+  th_kick:   { dist: 3.6, tail: 1.0,  steps: [{ stick: 'toFoe' }, { when: g => g.canKick, after: 0.08 }] },
+  th_meteor: { dist: 3.3, tail: 1.05, steps: [{}, { when: g => g.canSwoop, stick: 'toFoe' }] },
+  fr_fan:    { dist: 3.6, tail: 0.95, steps: [{}] },
+  fr_return: { dist: 4.0, tail: 1.05, steps: [{}] },
+  fr_mirage: { dist: 3.3, tail: 1.0,  steps: [{ stick: 'toFoe' }] },
+  fr_chase:  { dist: 4.1, tail: 0.95, steps: [{}, { when: (_g, s) => s.stuck }] },
+  bl_quake:  { dist: 2.5, tail: 1.05, steps: [{ stick: 'toFoe' }] },
+  bl_flash2: { dist: 3.4, tail: 1.15, steps: [{ stick: 'toFoe' }] },
+  bl_shadow: { dist: 3.3, tail: 1.0,  steps: [{ stick: 'toFoe' }] },
+  bl_cleave: { dist: 2.6, tail: 1.15, steps: [{}, { when: g => g.airborne && g.y > 0.55 }] },
 };
 
 interface BeatNode {
@@ -380,8 +384,8 @@ class MiniGhostSim {
       this.keys = m ? manualSteps(m).filter(isPress) : [];
       const isMeta = e.kind === 'arcana' || e.kind === 'keepsake';
       const dist = this.manualScript ? this.manualScript.dist
-        : e.id === 'dart' || e.id === 'darts3' || e.id === 'boomerang' || e.id === 'pin' ? 4.0
-        : e.id === 'iai' || e.id === 'dcut' || e.id === 'passCut' || e.id === 'ult' ? 3.4
+        : e.id === 'dart' || e.id === 'pin' || e.id === 'quickBreath' ? 4.0
+        : e.id === 'iai' || e.id === 'dcut' || e.id === 'ult' ? 3.4
         : e.id === 'dash' || e.id === 'counter' || e.id === 'parry' ? 2.5
         : 2.3;
       const gAt = V3(isMeta ? MINI_X : MINI_X - dist / 2, 0, MINI_Z);
@@ -397,7 +401,7 @@ class MiniGhostSim {
       g.a.yaw = isMeta ? 0.35 : Math.PI / 2;
       this.lastGhostPos.copy(gAt);
 
-      const needsLiveFoe = !!m || e.id === 'parry' || e.id === 'counter' || e.id === 'ult';
+      const needsLiveFoe = !!m || e.id === 'parry' || e.id === 'counter' || e.id === 'ult' || e.id === 'pin';
       if (!isMeta) {
         if (useDummy && !needsLiveFoe) {
           const dm = this.dummyMesh = buildDojoDummy();
@@ -478,7 +482,7 @@ class MiniGhostSim {
         return Math.hypot(F.pos.x - q.x, F.pos.z - q.z) < o.r + F.d.r + 0.4 ? hit(1.25, 0xffe488) : 0;
       },
       slam: o => {
-        fxRing(o.at.clone().setY(0.08), me.entry?.id === 'rift' ? 0xff7832 : 0xffaa52, o.r * 0.9, { life: 0.34 } as never);
+        fxRing(o.at.clone().setY(0.08), me.entry?.id === 'hs_rift' || me.entry?.id === 'bl_cleave' ? 0xff7832 : 0xffaa52, o.r * 0.9, { life: 0.34 } as never);
         if (me.g) slashArc.dojoArc(me.g.pos, me.g.a.yaw, 1.50, 'down', 'heavy', 0.44);
         if (!F || Math.hypot(F.pos.x - o.at.x, F.pos.z - o.at.z) > o.r + F.d.r + 0.6) return 0;
         if (foe) me.fvy = 4.2;
@@ -580,16 +584,16 @@ class MiniGhostSim {
       const key = this.keys[i];
       const btn: BtnName = isPress(key) ? KEY_BTN[key] : 'attack';
       const dir = sc.steps[i].stick;
-      if (i === 1 && (id === 'chase' || id === 'reel')) {
+      if (i === 1 && id === 'fr_chase') {
         nodes.push({ kind: 'pin', state: this.stuck ? 1 : this.si > 1 ? 2 : 0, col: '#a884ff' });
       }
-      if (i === 1 && (id === 'dbl' || id === 'swoop' || id === 'stomp')) {
+      if (i === 1 && (id === 'hs_rift' || id === 'th_meteor' || id === 'bl_cleave')) {
         nodes.push({ kind: 'air', state: this.si >= 1 && g.y > 0.12 ? 1 : this.si > 1 ? 2 : 0, col: '#84e4ff' });
       }
-      if (i === 2 && id === 'acut') {
+      if (i === 2 && id === 'hs_cloud') {
         nodes.push({ kind: 'air', state: this.si >= 2 && g.y > 0.12 ? 1 : this.si > 2 ? 2 : 0, col: '#ff8ad8' });
       }
-      if (i === 2 && id === 'pause') {
+      if (i === 2 && id === 'th_whirl') {
         const waitFill = this.si < 2 ? 0 : this.si === 2 ? Math.min(1, Math.max(0, (this.t - this.lastT) / 0.34)) : 1;
         nodes.push({ kind: 'pause', state: this.si === 2 ? 1 : this.si > 2 ? 2 : 0, fill: waitFill, col: '#ffd26a' });
       }
@@ -839,8 +843,8 @@ class MiniGhostSim {
       return;
     }
 
-    if (id === 'dash' || id === 'dcut' || id === 'counter' || (e.kind === 'boon' && e.target === 'dash')) {
-      const isCounter = id === 'counter', isDcut = id === 'dcut' || id === 'passCut';
+    if (id === 'dash' || id === 'dcut' || id === 'counter' || id === 'counterEdge' || (e.kind === 'boon' && e.target === 'dash')) {
+      const isCounter = id === 'counter' || id === 'counterEdge', isDcut = id === 'dcut';
       const dangerStart = 0.14, dashAt = 0.52, cutAt = isCounter ? 0.96 : 0.62;
       once('foeSw', t >= 0.34 && !!foe, () => {
         foe!.attack(1.4);
@@ -880,7 +884,7 @@ class MiniGhostSim {
     }
 
     if (id === 'jump' || id === 'plunge' || (e.kind === 'boon' && e.target === 'jump')) {
-      const doPlunge = id === 'plunge' || id === 'rift' || id === 'vault';
+      const doPlunge = id === 'plunge';
       const jAt = 0.26, cutAt = 0.56;
       once('j1', t >= jAt, () => this.pressBtn('jump', TAP, 'toFoe'));
       once('jCut', doPlunge && t >= cutAt, () => this.pressBtn('attack', TAP, 'toFoe'));
@@ -900,7 +904,31 @@ class MiniGhostSim {
       return;
     }
 
-    if (id === 'dart' || (e.kind === 'boon' && e.target === 'special')) {
+    if (id === 'pin') {
+      const dangerStart = 0.14, throwAt = 0.44;
+      once('pinWind', t >= dangerStart && !!foe, () => {
+        foe!.attack(1.3);
+        fxRing(foe!.chest(), 0xff5242, 1.1, { life: 0.34 } as never);
+      });
+      once('pinDart', t >= throwAt, () => {
+        this.pressBtn('special', TAP, 'toFoe');
+      });
+      once('pinLock', t >= throwAt + 0.18 && !!foe, () => {
+        fxRing(foe!.home.clone().setY(0.14), 0xf6c860, 1.15, { life: 0.72 } as never);
+        fxRing(foe!.home.clone().setY(0.95), 0xa884ff, 0.78, { life: 0.65 } as never);
+        fxSparks(foe!.chest(), 0xd4b0ff, 12, 3.2);
+      });
+      const thrown = t >= throwAt;
+      const dangerFill = t < dangerStart ? 0 : Math.min(1, (t - dangerStart) / (throwAt - dangerStart));
+      this.beatNodes = [
+        { kind: 'danger', state: t >= dangerStart && !thrown ? 1 : thrown ? 2 : 0, fill: dangerFill, col: '#ff5242' },
+        { kind: 'btn', btn: 'special', gesture: 'tap', state: isLit('special') ? 1 : thrown ? 2 : 0, col: '#c090ff' },
+      ];
+      if (t > 2.2) this.ending = 0;
+      return;
+    }
+
+    if (id === 'dart' || id === 'quickBreath' || (e.kind === 'boon' && e.target === 'special')) {
       for (let k = 0; k < 3; k++) {
         once(`d${k}`, t >= 0.22 + k * 0.30, () => { this.pressBtn('special', TAP, 'toFoe'); this.si = k + 1; });
       }

@@ -27,18 +27,22 @@ interface Timing { when?: (g: Hero, d: MoveDemo) => boolean; after?: number; sti
 interface Script { dist: number; steps: Timing[]; tail: number }
 const TAP = 0.08;
 const SCRIPTS: Record<MoveId, Script> = {
-  chase: { dist: 4.2, tail: 0.9, steps: [{}, { when: (_g, d) => d.stuck }] },
-  backDart: { dist: 3.2, tail: 0.9, steps: [{ stick: 'away' }, { when: g => g.canBackDart, after: 0.06 }] },
-  dbl: { dist: 3.2, tail: 1.0, steps: [{}, { when: g => g.canDoubleJump, after: 0.2 }] },
-  launch: { dist: 2.3, tail: 1.2, steps: [{}, { when: g => g.canLaunch }] },
-  cutDart: { dist: 2.3, tail: 0.9, steps: [{}, { when: g => g.canCutDart }] },
-  keep: { dist: 2.3, tail: 1.0, steps: [{}, { stick: 'side', when: g => g.st === 'k1' && g.t / g.dur > 0.4 }, { when: g => g.canKeep && g.st === 'free' }] },
-  pause: { dist: 2.3, tail: 1.4, steps: [{}, { when: g => g.st === 'k1' && g.t / g.dur > 0.35 }, { when: g => g.canPause && g.t > 0.3 }] },
-  kick: { dist: 3.8, tail: 1.0, steps: [{ stick: 'toFoe' }, { when: g => g.canKick, after: 0.08 }] },
-  acut: { dist: 2.3, tail: 1.25, steps: [{}, { when: g => g.canLaunch }, { when: g => g.canAirCut }] },
-  swoop: { dist: 3.4, tail: 1.0, steps: [{}, { when: g => g.canSwoop, stick: 'toFoe' }] },
-  reel: { dist: 4.1, tail: 1.05, steps: [{}, { when: g => g.canReel }] },
-  stomp: { dist: 1.08, tail: 1.2, steps: [{}, { when: g => g.canStomp }] },
+  hs_wave:   { dist: 2.6, tail: 1.1,  steps: [{}, { when: g => g.st === 'k1' && g.t / g.dur > 0.45 }, { when: g => g.st === 'k2' && g.t / g.dur > 0.45 }] },
+  hs_twin:   { dist: 3.4, tail: 1.15, steps: [{ stick: 'toFoe' }] },
+  hs_rift:   { dist: 2.6, tail: 1.15, steps: [{}, { when: g => g.airborne && g.y > 0.6 }] },
+  hs_cloud:  { dist: 2.3, tail: 1.25, steps: [{}, { when: g => g.canLaunch }, { when: g => g.canAirCut }] },
+  th_whirl:  { dist: 2.5, tail: 1.4,  steps: [{}, { when: g => g.st === 'k1' && g.t / g.dur > 0.35 }, { when: g => g.canPause && g.t > 0.3 }] },
+  th_bolt:   { dist: 3.6, tail: 1.1,  steps: [{ stick: 'toFoe' }] },
+  th_kick:   { dist: 3.8, tail: 1.0,  steps: [{ stick: 'toFoe' }, { when: g => g.canKick, after: 0.08 }] },
+  th_meteor: { dist: 3.4, tail: 1.1,  steps: [{}, { when: g => g.canSwoop, stick: 'toFoe' }] },
+  fr_fan:    { dist: 3.6, tail: 0.95, steps: [{}] },
+  fr_return: { dist: 4.0, tail: 1.1,  steps: [{}] },
+  fr_mirage: { dist: 3.4, tail: 1.0,  steps: [{ stick: 'toFoe' }] },
+  fr_chase:  { dist: 4.2, tail: 0.95, steps: [{}, { when: (_g, d) => d.stuck }] },
+  bl_quake:  { dist: 2.6, tail: 1.1,  steps: [{ stick: 'toFoe' }] },
+  bl_flash2: { dist: 3.4, tail: 1.15, steps: [{ stick: 'toFoe' }] },
+  bl_shadow: { dist: 3.4, tail: 1.0,  steps: [{ stick: 'toFoe' }] },
+  bl_cleave: { dist: 2.6, tail: 1.15, steps: [{}, { when: g => g.airborne && g.y > 0.6 }] },
 };
 const ghostMat = (col: number) => new THREE.MeshBasicMaterial({ vertexColors: true, color: col, transparent: true, opacity: 0 });
 function ghostOf(root: THREE.Object3D, mat: THREE.Material) { root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = mat; m.castShadow = false; m.receiveShadow = false; } }); }
