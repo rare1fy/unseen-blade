@@ -2857,3 +2857,38 @@
      - **两段式电影感淡出（总长 `0.80s`，取消 `__WX__ ? 0.06` 硬切）**：前段 `0 → 0.34s` 先用 `smoothstep` 将前景雪花、声纹与文字温柔隐回纯黑（绝不与后方「不见刀」标题重叠打架），中后段 `0.16 → 0.80s` 以 `smoothstep` 丝滑淡出黑幕揭开明月雪庭；
      - **性能兼顾**：稳态加载期维持 ~20fps Canvas2D 节流不抢移动端解包 CPU；淡入与内容退场期全帧率顺滑重绘，内容隐净后仅需 GPU 调整 `opacity`（零 Canvas2D 重绘与纹理上传）。
   2. **黑幕未揭开前防误触（`src/present/act/title.ts`）**：导出 `bootBlocking()`（`state === 'on' || state === 'hold' || (state === 'fading' && alpha > 0.45)`），在 `Title` 的 `pointer`/`key`/`pad` 入口拦截透点，黑幕退去后立刻可操作。
+
+---
+
+## 修复开始界面刀切分屏拉开露出空雪夜场景（`feat/title-split-fix`，12-03）
+
+- **用户反馈**：「怎么现在一刀砍过去展开的画面不是接下来的游戏画面，是啥都没有的雪夜场景啊」
+- **根因诊断**：
+  1. 点击「新的江湖 / 继续江湖」触发 `Title.split()` 后，代码先把截屏拆成上下两半盖住屏幕，随即执行 `this.restore()` 卸载待机雪庭里的环首刀、火海、飞雪与点光，场上只剩一座空荡荡的 `title-snow` 雪夜空院；
+  2. 旧代码调用 `this.host.enter(this.choice)` 时完全忽略异步加载过程，只死等 `holdF = 3`（约 50ms）便立刻拉开两半；
+  3. `act-235` 把极简待机雪庭（`title-snow`）与三合院火海开场 CG（`compound-snow`）解耦后，「新的江湖」需要在 `coldOpen()` 中异步构建 `compound-snow`；同时微信小游戏端「继续江湖」加载 `yard.bin`/`map-*.bin` 亦为异步；两者在 3 帧后尚未附着完毕，刀切两半便提前拉开露出空雪夜院落。
+- **修改要点**：
+  1. **`Title.split()` 等待目标场景就绪后再拉开（`src/present/act/title.ts`）**：新增 `enterWait` 状态；若 `this.host.enter(this.choice)` 返回 `Promise`，保持上下切块闭合与刀光裂隙（附 12s 超时防卡死），待 Promise 完成后才进入 3 帧 `precompile()` 暖帧并拉开；`!this.grabbed` 兜底路径同样将 `enter()` Promise 交由 `wipeTransit` 等待。
+  2. **全 6 条标题入口精准触发 `onReady()`（`src/present/act/show.ts`）**：
+     - `title()` 的 `enter` 回调返回 `Promise<void>`，通过一次性的 `ready()` 通知分屏就绪并在 `finally` 兜底；
+     - `startNewGame(onReady) → coldOpen(onReady)`：微信端 `compound-snow` 分帧预算提至 `36ms`，在 `prepared.attach()` + `applyTitleSnowMood` + `compoundColdOpenShots` + `this.cine(co.shots)` 启动第 0 帧相机后立即调用 `onReady()`（不等整段 CG 播完）；
+     - `continueGame(onReady)`：`enterYard` / `resumeRun` 待 `buildRoom(true)` 完成自动触发，`startPrologue` / `resumePrologueBoss` / `playKilnWake` 均在房间挂载与首镜就位后立即触发 `onReady()`（且 `playKilnWake` 由标题直入时不再叠加重复竹帘转场）。
+
+---
+
+## 墙体加高后刘白翻墙起位/镜头适配与丝滑武侠动作重构（`feat/title-split-fix`，12-03）
+
+- **用户反馈**：「墙接高了以后，刘白翻墙那段初始的位置和镜头都要调整一下。顺便优化下这段动作，现在巨僵硬」
+- **根因诊断**：
+  1. `cutscenes.ts` 序章崔府翻墙仍写死 `wallY = 2.66m`（旧 `2.45m` 墙高），`act-235` 拉高至 `WALL_TALL = 3.50m` 后（崔府粉墙 + 瓦脊 + 冬雪顶面 = **`3.85m`**），刘白蹲踞起位陷在墙体内，且旧机位（`y = 3.45m`）视角偏低裁切跃起轨迹；
+  2. 原 `poseWallVault` 存在严重硬切与僵硬问题：`perch` 对称蛙蹲并在前 0.25s 就冻结不动、起跳无蓄力蹬伸 1 帧硬切空中、飞行曲线非真实重力、**落地 `land` 在 `k = 0` 触地首帧 `c = 0` 先把角色 1 帧拉成笔直站立再下蹲**、起身接步幅无过渡直接跳到 `run = 0.50`。
+- **修改要点**：
+  1. **新增全程连续零硬切武侠翻墙动作 `poseHeroWallVault`（`src/present/act/prologue.ts`）**：
+     - 全程共享 `VaultPose` 关键帧插值，相邻阶段边界 100% 连续（零 1 帧跳变）；
+     - **蹲脊蓄力蹬伸（`perch`）**：2-bone 脚底 IK 稳踏雪脊，非对称单膝探听蹲姿（左手轻扶覆雪瓦脊、右手按刀柄、微偏头听声、带呼吸微动）→ 下沉蓄力收紧 → 爆发蹬伸离墙扬雪；
+     - **真实重力抛物线斜掠（`leap`）**：采用真实重力 `v0y = 4.6 m/s, g = 24.5 m/s²` 从 `3.85m` 越至 `4.28m` 顶点加速坠落，空中平滑衔接「蹬伸 → 收腿斜掠 → 舒展探足预落」，长发与蒙眼红绸通过 `hangChains` 随真实飞行速度与寒风反向飞扬；
+     - **三点按雪缓冲落地与无缝接步（`land`）**：触地首帧直接承接空中预落屈膝姿态（根除笔直回弹），速沉至深蹲左手按雪、右手斜收长刀的武侠三点落姿并留 `0.18s` 凝势抬头望向崔玄，随后顺滑起身并将骨骼渐变回 `h.hero.a` 自然步态（`run` 缓升缓降）。
+  2. **同步修正高墙位置、仰拍/跟拍双机位与敌兵翻墙高度（`cutscenes.ts` / `show.ts` / `prologue.ts`）**：
+     - `wallY = WALL_TALL + 0.35`（`3.85m`）、`wallX = PLAY.x0 - 0.35`，落点微拓至 `PLAY.x0 + 3.35` 契合高墙跃距；
+     - 镜 1A 调整为院内仰望 `3.85m` 覆雪高墙脊起跳并顺势跟摇至跃起顶点，镜 1B 改为动态追踪下落高度的地面低机位衔接起身缓步对峙；
+     - 同步修复共用 `poseWallVault('land')` 触地 0 帧回弹及 `show.ts` 两处敌兵翻墙旧墙高（改为实时读取 `SOUTH_WALL_H` / `wallHOf(styleOf(locale))`）。

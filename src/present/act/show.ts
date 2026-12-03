@@ -38,7 +38,7 @@ import { XIAPI_LOCALES } from '../asm/xiapi';
 import { NORTH_LOCALES } from '../asm/north';
 import './hanshan_people';   // act-37: 寒山坞 cold open — 文皎 at eleven, the two torch-bearer looks, 杜五's cart (ROSTER)
 import { assemble, mirrorLayout, stageLayout } from '../asm/assemble';
-import { arenaPlan, bigStage, type ArenaPlan } from '../asm/arena';
+import { arenaPlan, bigStage, SOUTH_WALL_H, styleOf, wallHOf, type ArenaPlan } from '../asm/arena';
 import { FloorGrid, FLOOR, OUT, PIT, PLAT_H, makeShape, pickShape, SHAPE_K, SHAPE_CN, type ShapeId, type PitKind } from '../asm/roomShape';
 import { Solids, SLAM, slamSpeed, type Push } from './solids';
 import { Breakables } from './breakables';
@@ -655,7 +655,7 @@ export class ActShow {
     this.phase = was; this.hud.on = true; return skipped;
   }
   /** 开始游戏: seamless Opening CG inside the expanded Title Snow Burning Manor (4 wide/crane memory shots, zero close-ups) → smooth memory-to-normal awakening into Prologue Room 1 */
-  async startNewGame() {
+  async startNewGame(onReady?: () => void) {
     newGame();
     // a new game: 刘白 in her default look again, the white-haired one (the costume the browser remembered goes)
     { const d = HEROES.find(x => x.id === DEFAULT_HERO); if (d) { this.wearing = d; if (this.hud.flask instanceof IronHp) this.hud.flask.setFace(d.id); else HP_FACE.id = d.id; try { localStorage.setItem('act.hero7', d.id); } catch { /* storage blocked */ } } }
@@ -664,18 +664,19 @@ export class ActShow {
       if (__WX__) {
         while (bladeBusy()) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       }
-      pov = await this.coldOpen();
+      pov = await this.coldOpen(onReady);
       await this.startPrologue(pov);
     } catch (e) {
       GRADE.memory = 0; pov?.dispose();
       console.error('[act] startNewGame failed, falling back to hideout', e);
       try { await this.enterYard(); } catch (e2) { console.error('[act] hideout fallback failed', e2); }
+      onReady?.();
     }
   }
-  /** act-222 Opening CG: reuses the live expanded `title-snow` Burning Hanshan Manor directly (zero reload lag!),
+  /** act-222 Opening CG: stages the expanded `compound-snow` Burning Hanshan Manor,
    *  plays 4 zero-close-up memory-rendered shots (burning manor → courtyard casualties → wide father/daughter → dark snow rings),
    *  and hands `pov` + `GRADE.memory = 1` smoothly into `startPrologue` for the memory-to-normal render awakening! */
-  private async coldOpen(): Promise<BlindPOV | null> {
+  private async coldOpen(onReady?: () => void): Promise<BlindPOV | null> {
     stopTitle(); audio.setWeatherSound('none', 0.3);
     this.hud.on = false; this.blob.visible = false; this.ring.visible = false;
     for (const m of this.shadows) m.visible = false;
@@ -689,7 +690,7 @@ export class ActShow {
     if (!st || st.def.pack !== 'compound-snow') {
       const def = compoundTitleDefinition();
       const prepared = __WX__
-        ? await loadInFrames(prepareStageSteps(def, { background: true }), 20)
+        ? await loadInFrames(prepareStageSteps(def, { background: true }), 36)
         : await Promise.resolve(runRoomBuild(prepareStageSteps(def)));
       st = prepared.attach();
     }
@@ -699,7 +700,9 @@ export class ActShow {
     const co = compoundColdOpenShots({ root: st.root, pov });
     let skipped = false;
     try {
-      skipped = await this.cine(co.shots);
+      const cineDone = this.cine(co.shots);
+      onReady?.();
+      skipped = await cineDone;
     } finally {
       co.dispose();
     }
@@ -718,7 +721,7 @@ export class ActShow {
     return { ...PRO_ROOM_IN, forceSpec: { ...PRO_ROOM.spec } };
   }
   /** the prologue's first room: the snowy village at night, a few sentries; then the temple (leave() moves prologue to 2) */
-  async startPrologue(pov?: BlindPOV | null) {
+  async startPrologue(pov?: BlindPOV | null, onReady?: () => void) {
     this.prologue = 1; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proFork1Arch = 'blood'; this.proFork2Idx = 0; this.forceMap = null; this.forceShape = null; this.tut.reset();
     warmVoicePacks(); warmLines(PRO_AMBUSH); warmLines(PRO_CUIXUAN);
     this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 0; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
@@ -777,7 +780,7 @@ export class ActShow {
         const leapSpan = Math.min(2.2, edgeDist);
         const land = edgeDist <= 2.4 ? to.clone() : V3(crest.x - dx * leapSpan, 0, crest.z - dz * leapSpan);
         if (this.grid && this.grid.at(land.x, land.z) !== FLOOR) { const q = this.grid.nearestFloor(land.x, land.z); land.set(q[0], 0, q[1]); }
-        const wall = hitFront ? 1.25 : 2.45;
+        const wall = hitFront ? (this.arena?.openFront ? 1.05 : SOUTH_WALL_H + 0.14) : wallHOf(styleOf(this.locale)) + 0.18;
         const f = spawnFoe(ko.kind, from, h.pos.clone(), ko.elite); f.st = 'enter'; f.cd = 2.5;
         f.a.root.visible = false;
         this.foes.push(f);
@@ -986,7 +989,25 @@ export class ActShow {
             this.cutCam([h.pos.x + 2.55, 2.28, h.pos.z - 2.8], [h.pos.x, 1.08, h.pos.z], 34, { drift: [-0.20, -0.04, 0.20], fovDrift: -1.4 });
           }
         }
-      }, undefined, {
+      }, (opt) => {
+        if (clashFoe) aimHeroYaw = Math.atan2(clashFoe.pos.x - h.pos.x, clashFoe.pos.z - h.pos.z);
+        if (!hiltPose) {
+          hiltPose = true;
+          h.scriptPose = () => heroHandOnHiltPose(h.a, ambT, drawCoil);
+        }
+        fxRing(h.pos.clone().setY(0.06), 0xeef4ff, 2.3, { life: 0.78, width: 0.08, bright: 1.5 } as never);
+        if (opt.id === 'amb_draw') {
+          drawCoil = 0.88;
+          fxSparks(h.pos.clone().setY(0.92), 0xffe8a4, 12, 3.2);
+        } else {
+          drawCoil = opt.id === 'amb_cold' ? 0.34 : 0.22;
+          if (clashFoe) {
+            clashFoe.a.play(new Action('hurt', 0.28, 0.08, { power: 0.45 }));
+            fxSmoke(clashFoe.pos.clone().setY(0.10), 0xdce6f4, 4, { r: 0.32, spd: 0.9, up: 0.35, s: 0.22, life: 0.45, alpha: 0.55 });
+          }
+          this.cutCam([h.pos.x + 2.55, 2.28, h.pos.z - 2.8], [h.pos.x, 1.08, h.pos.z], 34, { drift: [-0.20, -0.04, 0.20], fovDrift: -1.4 });
+        }
+      }, {
         onActionProgress: (frac) => {
           drawCoil = frac;
           if (!coilSparked && frac >= 0.45) {
@@ -1017,6 +1038,7 @@ export class ActShow {
       this.phase = 'fight'; this.wave = 0; this.hud.on = true;
       this.inp.latch(false);
     });
+    onReady?.();
   }
   /** Pick the candidate camera position with the fewest tall solids (lantern posts, wells, pillars) crossing its sightlines to targets. */
   private pickClearCam(candidates: V[], targets: THREE.Vector3[]): V {
@@ -1373,6 +1395,13 @@ export class ActShow {
         onActionProgress: (frac) => { this.proKneel.reachWant = frac; },
         onActionDone: () => {
           this.proKneel.reachWant = 1;
+          this.cuiInspect.setStage('reach');
+          cutFallCam('reach');
+          const hp = this.hero.pos;
+          const f = V3(Math.sin(this.hero.a.yaw), 0, Math.cos(this.hero.a.yaw)), r = V3(-f.z, 0, f.x);
+          const hiltSpot = hp.clone().addScaledVector(f, 0.85).addScaledVector(r, 0.72).setY(0.18);
+          fxSmoke(hiltSpot, 0xe8f0fa, 5, { r: 0.28, spd: 0.7, up: 0.35, s: 0.22, life: 0.55, alpha: 0.55 });
+          fxSparks(hiltSpot.clone().add(V3(0, 0.16, 0)), 0xfff2cc, 6, 2.0);
           blood.drip(this.hero.a.chest());
         },
       });
@@ -1397,12 +1426,22 @@ export class ActShow {
     const who: { duwu: BattleActor | null; donkey: BattleActor | null } = { duwu: null, donkey: null };
     await this.cine(dawnShots(this.proHost, at, dead, who), () => snapDawn(this.proHost, at, who));
     // act-156 / act-157 / act-165: sync Du Wu's 3D acting & crisp hard-cut camera coverage with PRO_DAWN
-    let dawnKneel = 0, dawnRecoil = 0, dawnRecoilWant = 0;
+    let dawnKneel = 0, dawnRecoil = 0, dawnRecoilWant = 0, dawnGrabT = -1, dawnRecoiled = false;
     const dwOrig = who.duwu ? who.duwu.home.clone() : null;
     this.cutCam([at.x + 4.4, 3.6, at.z + 5.2], [at.x - 0.3, 0.55, at.z + 0.3], 37, { drift: [-0.30, -0.06, -0.35], fovDrift: -1.0 });
     this.talkTick = (dt: number) => {
       const dw = who.duwu as (BattleActor & { kneel?: number }) | null;
       if (!dw) return;
+      if (dawnGrabT >= 0) {
+        dawnGrabT += dt;
+        if (!dawnRecoiled && dawnGrabT >= 0.16) {
+          dawnRecoiled = true;
+          dawnRecoilWant = 1;
+          cue('land', 0.44); shake(0.16);
+          fxSmoke(dw.home.clone().setY(0.14), 0xe8eef8, 6, { r: 0.45, spd: 1.0, up: 0.45, s: 0.3, life: 0.55, alpha: 0.65 });
+          this.cutCam([at.x - 3.6, 2.65, at.z + 4.2], [at.x, 0.65, at.z + 0.2], 36, { drift: [0.24, -0.05, -0.28], fovDrift: -1.0 });
+        }
+      }
       dawnRecoil += (dawnRecoilWant - dawnRecoil) * Math.min(1, dt * 11);
       dw.kneel = dawnRecoilWant > 0 ? 0 : dawnKneel;
       if (dwOrig && dawnRecoil > 0.01) {
@@ -1427,14 +1466,22 @@ export class ActShow {
       }
       if (/活、活的/.test(l.text)) {
         this.proKneel.reachWant = 0;
-        dawnRecoilWant = 1;
-        cue('land', 0.35); shake(0.14);
-        if (who.duwu) fxSmoke(who.duwu.home.clone().setY(0.15), 0xe8eef8, 5, { r: 0.45, spd: 0.9, up: 0.4, s: 0.3, life: 0.5, alpha: 0.6 });
-        this.cutCam([at.x - 3.6, 2.65, at.z + 4.2], [at.x, 0.65, at.z + 0.2], 36, { drift: [0.24, -0.05, -0.28], fovDrift: -1.0 });
+        if (!dawnRecoiled) {
+          dawnRecoiled = true;
+          dawnRecoilWant = 1;
+          cue('land', 0.35); shake(0.14);
+          if (who.duwu) fxSmoke(who.duwu.home.clone().setY(0.15), 0xe8eef8, 5, { r: 0.45, spd: 0.9, up: 0.4, s: 0.3, life: 0.5, alpha: 0.6 });
+          this.cutCam([at.x - 3.6, 2.65, at.z + 4.2], [at.x, 0.65, at.z + 0.2], 36, { drift: [0.24, -0.05, -0.28], fovDrift: -1.0 });
+        }
       }
     }, undefined, {
-      onActionProgress: (frac) => { this.proKneel.reachWant = frac * 0.9; },
-      onActionDone: () => { this.proKneel.reachWant = 1; },
+      onActionProgress: (frac) => { this.proKneel.reachWant = frac * 0.85; },
+      onActionDone: () => {
+        this.proKneel.reachWant = 1;
+        dawnGrabT = 0;
+        fxRing(V3(at.x, 0.22, at.z), 0xdceeff, 1.35, { life: 0.48, width: 0.08, bright: 1.5 } as never);
+        fxSmoke(V3(at.x, 0.18, at.z), 0xeef4ff, 5, { r: 0.32, spd: 0.8, up: 0.45, s: 0.24, life: 0.45, alpha: 0.6 });
+      },
     });
     this.talkTick = null; this.hero.scriptPose = null; this.releaseCutCam();
     await this.cine(loadShots(this.proHost, who));
@@ -1445,7 +1492,7 @@ export class ActShow {
     await this.playKilnWake();
   }
   /** act-127 checkpoint resume: jump straight back to Cui Xuan's forecourt duel (skipping earlier prologue rooms) */
-  private async resumePrologueBoss() {
+  private async resumePrologueBoss(onReady?: () => void) {
     this.prologue = 4; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.forceMap = null; this.forceShape = null; this.tut.stop();
     this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 3; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
     this.mods = runMods(profile()); this.defy = 0; this.eliteKills = 0; this.bossKilled = false; this.wine = false;
@@ -1453,10 +1500,11 @@ export class ActShow {
     this.baseFoe.aggression = TUNE.aggression; this.scaleFoes(0);
     this.plan = PRO_BOSS; this.locale = PRO_BOSS.locale; this.forceSpec = { ...PRO_BOSS_SPEC };
     const loading = this.buildRoom(true); if (loading) await loading;
+    onReady?.();
     this.queuePro('dawn');
   }
   /** act-127 shared kiln wake-up sequence (used both at the end of prologueFall and when resuming from the 'wake' checkpoint) */
-  private async playKilnWake() {
+  private async playKilnWake(onReady?: () => void) {
     this.prologue = 0; this.proFalling = false; this.forceSpec = null;
     let wakeK: (k: number) => void = () => {};
     let bloomWas = GRADE.bloomThreshold;
@@ -1482,7 +1530,7 @@ export class ActShow {
         this.cutCam([mx - 2.45, 3.35, mz + 4.35], [mx + 0.35, 1.05, mz + 0.15], 38, { drift: [0.24, 0.08, -0.26], fovDrift: -1.0, raw: true });
       }
     };
-    await wipeTransit(async () => {
+    const setupWake = async () => {
       await this.enterYard({ time: 'dusk', weather: 'clear' }); this.noTalk = true; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels(); this.musicHold = 'bgm_kiln'; void audio.playMusic('bgm_kiln', 1.2);
       const h = this.hero; h.pos.set(wakeMat[0], 0, wakeMat[1]); h.a.place(h.pos, 0); h.a.root.visible = true; h.a.body.visible = true; let gk = 0; h.scriptPose = () => getUpPose(h.a, gk, wakeJolt, wakeTurn);
       if (h.a.bones.hat) h.a.bones.hat.visible = false;
@@ -1496,16 +1544,24 @@ export class ActShow {
       cutWakeCam('est');
       bloomWas = GRADE.bloomThreshold; GRADE.bloomThreshold = Math.max(bloomWas, 1.6);
       wakeK = (k: number) => { gk = k; };
-    });
+    };
+    if (onReady) { await setupWake(); onReady(); }
+    else { await wipeTransit(setupWake); }
     // Crisp 3D wake-up acting tick (no sluggish continuous camera lerp — angles switch via 0-frame cinema hard cuts!)
+    let duwuJoyT = 0;
     this.talkTick = (dt: number) => {
       if (wakeJolt > 0) wakeJolt = Math.max(0, wakeJolt - dt * 1.35);
       wakeTurn += (wakeTurnWant - wakeTurn) * Math.min(1, dt * 6);
+      if (duwuJoyT > 0) {
+        duwuJoyT = Math.max(0, duwuJoyT - dt);
+        const dw = this.npcs.find(n => n.id === 'duwu');
+        if (dw) dw.a.off.y = Math.sin((duwuJoyT / 0.55) * Math.PI) * 0.11;
+      }
     };
     await new Promise(r => after(0.65, () => r(null)));
     seeOnce('wake1'); let up = false, talked = false;
     const giveBlade = () => { const w = this.hero.a.bones.weapon; if (w) w.visible = true; };
-    const getUp = (startK = 0) => { if (up) return; up = true; cutWakeCam('rise'); const h = this.hero; let k = Math.max(0, Math.min(0.95, startK)); const step = () => { k = Math.min(1, k + 1 / (30 * 3.2)); wakeK(k);
+    const getUp = (startK = 0) => { if (up) return; up = true; cutWakeCam('rise'); const h = this.hero; let k = Math.max(0, Math.min(0.95, startK)); const step = () => { k = Math.min(1, k + 1 / (30 * 2.05)); wakeK(k);
       if (k < 1) { after(1 / 30, step); return; }
       h.pos.x += Math.sin(h.a.yaw) * GETUP_STEP; h.pos.z += Math.cos(h.a.yaw) * GETUP_STEP; h.a.root.position.copy(h.pos); h.a.body.position.set(0, 0, 0); h.a.body.rotation.set(0, 0, 0); h.scriptPose = null; if (talked) giveBlade(); };
       step(); };
@@ -1521,13 +1577,24 @@ export class ActShow {
         cutWakeCam('hero');
       }
     }, (opt) => {
-      if (opt.id === 'wake_refuse') { wakeTurnWant = 1; cutWakeCam('avert'); }
-      if (opt.id === 'wake_drink') { const p = profile(); p.bonds = p.bonds ?? {}; p.bonds.duwu = (p.bonds.duwu ?? 0) + 1; saveProfile(); }
+      if (opt.id === 'wake_refuse') {
+        wakeTurnWant = 1; cutWakeCam('avert');
+      } else if (opt.id === 'wake_drink') {
+        const p = profile(); p.bonds = p.bonds ?? {}; p.bonds.duwu = (p.bonds.duwu ?? 0) + 1; saveProfile();
+        duwuJoyT = 0.55;
+        cutWakeCam('banter');
+        const steamAt = V3(mx - 0.55, 0.72, mz - 0.05);
+        fxSmoke(steamAt, 0xf8eed8, 6, { r: 0.25, spd: 0.35, up: 0.75, s: 0.20, life: 0.85, alpha: 0.55 });
+        fxGlow(steamAt, 0xffbe64, 1.4, 0.55, 2.6);
+      } else if (opt.id === 'wake_go' || opt.id === 'wake_who') {
+        cutWakeCam('rise');
+      }
     }, {
       onActionProgress: (frac) => { if (!up) wakeK(frac * 0.42); },
       onActionDone: () => {
         wakeTurnWant = 0;
         getUp(0.42);
+        fxSmoke(V3(mx, 0.14, mz + 0.12), 0xd8c8a8, 5, { r: 0.38, spd: 0.65, up: 0.35, s: 0.22, life: 0.55, alpha: 0.48 });
         blood.drip(this.hero.a.chest());
       },
     });
@@ -3784,11 +3851,11 @@ export class ActShow {
     pick();
   }
   /** 继续游戏: resumes at the last prologue checkpoint, mid-run checkpoint, or directly in the hideout */
-  continueGame() {
+  continueGame(onReady?: () => void) {
     const p = profile();
-    if (p.proStage === 'village') return this.startPrologue();
-    if (p.proStage === 'boss') return this.resumePrologueBoss();
-    if (p.proStage === 'wake') return this.playKilnWake();
+    if (p.proStage === 'village') return this.startPrologue(null, onReady);
+    if (p.proStage === 'boss') return this.resumePrologueBoss(onReady);
+    if (p.proStage === 'wake') return this.playKilnWake(onReady);
     const saved = loadRunSave();
     if (saved) return this.resumeRun(saved);
     return this.enterYard();
@@ -4505,7 +4572,7 @@ export class ActShow {
     this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
-    const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => { this.hud.on = true; if (k === 'continue') return this.continueGame(); void this.startNewGame(); } });
+    const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => new Promise<void>(resolve => { let done = false; const ready = () => { if (!done) { done = true; resolve(); } }; this.hud.on = true; if (k === 'continue') { void Promise.resolve(this.continueGame(ready)).finally(ready); } else { void this.startNewGame(ready).finally(ready); } }) });
     this.music();
     // (before the title's first frame: the page is still dark and loading then — a frozen first picture with the snow hanging in the
     //  air would read as a hang)
@@ -6007,7 +6074,7 @@ export class ActShow {
       const ux = (p.x - ex) / len, uz = (p.z - ez) / len;
       let dist = -1; for (let t = 1.4 + (i % 3) * 0.55; t < Math.min(len, 6); t += 0.3) if (okAt(ex + ux * t, ez + uz * t)) { dist = t; break; }
       if (dist < 0) continue;
-      const front = k === 3, wall = front ? 1.25 : 2.45;
+      const front = k === 3, wall = front ? (this.arena?.openFront ? 1.05 : SOUTH_WALL_H + 0.14) : wallHOf(styleOf(this.locale)) + 0.18;
       const crest = V3(ex, 0, ez);
       const from = V3(ex - ux * 0.9, 0, ez - uz * 0.9);
       const to = V3(ex + ux * dist, 0, ez + uz * dist);
@@ -6040,7 +6107,7 @@ export class ActShow {
     const inDx = to.x - ex, inDz = to.z - ez, dist = Math.hypot(inDx, inDz);
     const land = dist > 2.3 ? V3(ex + (inDx / dist) * 2.1, 0, ez + (inDz / dist) * 2.1) : to.clone();
     if (g && g.at(land.x, land.z) !== FLOOR) land.copy(to);
-    return { from, crest, land, to, wall: front ? 1.25 : 2.45 };
+    return { from, crest, land, to, wall: front ? (this.arena?.openFront ? 1.05 : SOUTH_WALL_H + 0.14) : wallHOf(styleOf(this.locale)) + 0.18 };
   }
   /** act-135 / act-137: boss-summoned reinforcements climb over the arena perimeter walls / rush in from outside, staggered cleanly */
   private spawnReinforce(kind: EKind, idx = 0): Foe | null {
@@ -6466,10 +6533,10 @@ export class ActShow {
         try {
           const b = f.pos.clone();
           const landZ = Math.max(PLAY.z0 + 5.6, Math.min(PLAY.z1 - 3.0, b.z + 6.0));
-          const landPos = V3(Math.max(PLAY.x0 + 2.4, Math.min(b.x - 5.2, PLAY.x0 + 2.85)), 0, landZ);
+          const landPos = V3(Math.max(PLAY.x0 + 2.8, Math.min(b.x - 4.8, PLAY.x0 + 3.35)), 0, landZ);
           this.clamp(landPos, 0.72);
           const standPos = V3(
-            Math.min(b.x - 3.6, landPos.x + 2.55),
+            Math.min(b.x - 3.6, landPos.x + 2.35),
             0,
             Math.max(PLAY.z0 + 3.6, Math.min(PLAY.z1 - 2.6, landPos.z - 0.75)),
           );
@@ -6491,7 +6558,7 @@ export class ActShow {
           const hp = this.hero.pos, bp = f.pos;
           const mx = (hp.x + bp.x) * 0.5, mz = (hp.z + bp.z) * 0.5;
           this.cutCam([bp.x + 3.6, 2.50, bp.z + 4.6], [bp.x - 0.1, 1.15, bp.z + 0.1], 36, { drift: [-0.24, -0.04, -0.28], fovDrift: -1.2 });
-          let proT = 0, hiltReady = false;
+          let proT = 0, hiltReady = false, cuiCoil = 0;
           this.talkTick = (dt: number) => {
             proT += dt;
           };
@@ -6516,13 +6583,20 @@ export class ActShow {
               this.cutCam([mx + 4.4, 2.65, mz + 4.8], [mx, 1.1, mz], 36, { drift: [-0.30, -0.05, -0.32], fovDrift: -1.2 });
             }
           }, (opt) => {
+            cuiCoil = opt.id === 'cx_silent' ? 0.58 : opt.id === 'cx_blood' ? 0.28 : 0.14;
             if (!hiltReady) {
               hiltReady = true;
-              this.hero.scriptPose = () => heroHandOnHiltPose(this.hero.a, proT);
+              this.hero.scriptPose = () => heroHandOnHiltPose(this.hero.a, proT, cuiCoil);
             }
-            if (opt.id === 'cx_silent') cue('parry', 0.42);
-            else cue('snowWind', 0.45);
-            fxRing(hp.clone().setY(0.06), 0xeef4ff, 2.0, { life: 0.75, width: 0.08, bright: 1.4 } as never);
+            if (opt.id === 'cx_silent') {
+              cue('parry', 0.42);
+              fxSparks(hp.clone().setY(0.95), 0xfff0c0, 12, 3.0);
+              this.cutCam([hp.x + 2.85, 2.20, hp.z + 3.45], [hp.x + 0.08, 1.04, hp.z - 0.05], 34, { drift: [-0.18, -0.03, -0.22], fovDrift: -1.4 });
+            } else {
+              cue('snowWind', 0.45);
+              this.cutCam([hp.x + 3.3, 2.38, hp.z + 3.9], [hp.x + 0.1, 1.08, hp.z - 0.1], 35, { drift: [-0.20, -0.04, -0.24], fovDrift: -1.2 });
+            }
+            fxRing(hp.clone().setY(0.06), 0xeef4ff, 2.1, { life: 0.78, width: 0.08, bright: 1.45 } as never);
           });
           this.hero.scriptPose = null; this.talkTick = null; this.releaseCutCam();
           if (f.a.bones.blade) f.a.bones.blade.visible = true;

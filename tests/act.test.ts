@@ -771,6 +771,24 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(proSrc).toContain('{ dur: 2.7, ease: \'out\'');
     expect(proSrc).toContain('{ dur: 2.9, ease: \'linear\'');
     expect(proSrc).toContain('{ dur: 3.1, ease: \'out\'');
+
+    // 14. Post-interaction 3-phase dialogue feedback: choice commit stamp, swipe lock-in burst, UI-free 3D postBeat hold, Han-seal echo & prone wrist-grab fix
+    expect(dlgSrc).toContain('private choiceCommit:');
+    expect(dlgSrc).toContain('private actionCommit:');
+    expect(dlgSrc).toContain('private postBeat:');
+    expect(dlgSrc).toContain('private paintSwipeBurst(');
+    expect(dlgSrc).toContain('private paintEcho(');
+    expect(proSrc).toContain('const grab = this.lying ? smK(this.reach) : 0;');
+    for (const seq of [PRO_AMBUSH, PRO_CUIXUAN, PRO_WAKE]) {
+      for (const opt of seq.flatMap(l => l.choices ?? [])) {
+        expect(opt.sfx, `choice ${opt.id} missing sfx`).toBeTruthy();
+        expect(opt.echo, `choice ${opt.id} missing echo`).toBeTruthy();
+        if (!opt.end) expect(opt.postBeat ?? 0, `choice ${opt.id} missing postBeat`).toBeGreaterThanOrEqual(0.25);
+      }
+    }
+    expect(PRO_FALL.find(l => !!l.action)?.action?.postBeat ?? 0).toBeGreaterThanOrEqual(0.6);
+    expect(PRO_DAWN.find(l => !!l.action)?.action?.postBeat ?? 0).toBeGreaterThanOrEqual(0.5);
+    expect(PRO_WAKE.find(l => !!l.action)?.action?.postBeat ?? 0).toBeGreaterThanOrEqual(0.8);
   });
 
   it('act-234: per-weapon mobility (doubleJump/keepComboDash), distinct attack cadence, and Hades-style hitstun & anti-stunlock', async () => {

@@ -68,7 +68,7 @@ const COLD = pick('cold_cards', [
 export const COLD_CARDS = COLD.slice(0, -2);
 export const PRO_COLD = COLD_CARDS[COLD_CARDS.length - 2] ?? COLD_CARDS[0];
 export const PRO_CAPTIONS = COLD.slice(-2);   // (11-19: no year; history only the backdrop)
-/** act-218 / act-225 序章互动式对白（全量核对分支承接，保留 100% 原配音台词，去除莫名穿帮与冗余落回，升级滑动手势交互） */
+/** act-218 / act-225 / act-227 序章互动式对白（全量核对分支承接，保留 100% 原配音台词，三段式交互落印 + 3D 演出留白 + 汉印后果回响） */
 export const PRO_AMBUSH: Line[] = [
   L('sentry', '摸他怀里！肯定藏着干粮！'),
   {
@@ -76,9 +76,9 @@ export const PRO_AMBUSH: Line[] = [
     timer: 6,
     defaultChoice: 0,
     choices: [
-      { id: 'amb_cold', tag: '冷锋', label: '拿稳你的刀', reply: [L('jiangjin', '刀都晃出声了，拿稳点。')] },
-      { id: 'amb_warn', tag: '克制', label: '滚，我只找姓崔的', reply: [L('jiangjin', '不想死就滚开。我只找崔玄。')] },
-      { id: 'amb_draw', tag: '沉默', label: '沉默拔刀', end: true },
+      { id: 'amb_cold', tag: '冷锋', label: '拿稳你的刀', sfx: 'blade', postBeat: 0.34, echo: '冷言震慑，先夺气势', echoSeal: '锋', echoTone: 'blade', reply: [L('jiangjin', '刀都晃出声了，拿稳点。')] },
+      { id: 'amb_warn', tag: '克制', label: '滚，我只找姓崔的', sfx: 'cold', postBeat: 0.34, echo: '直言寻仇，志在崔玄', echoSeal: '寒', echoTone: 'cold', reply: [L('jiangjin', '不想死就滚开。我只找崔玄。')] },
+      { id: 'amb_draw', tag: '沉默', label: '沉默拔刀', end: true, sfx: 'blade', echo: '不发一言，先声拔刃', echoSeal: '斩', echoTone: 'blade' },
     ],
   },
   { who: 'act', text: '', action: { verb: '拔刀迎敌', swipe: 'right', dur: 0.26, custom: true } },
@@ -97,6 +97,11 @@ export const PRO_CUIXUAN: Line[] = [
         id: 'cx_blood',
         tag: '决绝',
         label: '收了刀，就还命',
+        sfx: 'blade',
+        postBeat: 0.36,
+        echo: '直斥血债，寸步不让',
+        echoSeal: '仇',
+        echoTone: 'blade',
         reply: [
           L('jiangjin', '收了文家的刀，便该还文家的命。'),
           L('cuixuan', '好灵的耳朵。让我见识见识你的刀。'),
@@ -106,6 +111,11 @@ export const PRO_CUIXUAN: Line[] = [
         id: 'cx_ask',
         tag: '追问',
         label: '那夜谁下的手？',
+        sfx: 'ask',
+        postBeat: 0.32,
+        echo: '追问真凶，试探崔玄',
+        echoSeal: '追',
+        echoTone: 'warm',
         reply: [
           L('jiangjin', '那夜在寒山坞下手的，还有谁？'),
           L('cuixuan', '能活过这三招，我再慢慢告诉你。'),
@@ -115,6 +125,11 @@ export const PRO_CUIXUAN: Line[] = [
         id: 'cx_silent',
         tag: '沉默',
         label: '按镡亮刀',
+        sfx: 'blade',
+        postBeat: 0.56,
+        echo: '静按刀镡，以刃作答',
+        echoSeal: '锋',
+        echoTone: 'blade',
         reply: [
           L('cuixuan', '好灵的耳朵。让我见识见识你的刀。'),
         ],
@@ -124,7 +139,7 @@ export const PRO_CUIXUAN: Line[] = [
 ];
 
 export const PRO_FALL: Line[] = [
-  { who: 'act', text: '', action: { verb: '伸手抓刀', swipe: 'right', dur: 0.36, sfx: 'reach' } },
+  { who: 'act', text: '', action: { verb: '伸手抓刀', swipe: 'right', dur: 0.36, sfx: 'reach', postBeat: 0.78 } },
   L('cuixuan', '那四个拿刀的，你一个还没杀过。'),
   L('cuixuan', '现在找我，太早了。'),
   L('cuixuan', '拖去后门，扔进乱葬沟。'),
@@ -133,7 +148,7 @@ export const PRO_FALL: Line[] = [
 export const PRO_DAWN: Line[] = [
   L('duwu', '崔府后沟这死人，冻得梆硬，衣裳都扒不下来。'),
   L('duwu', '咦，白毛小子怀里死箍着把亮钢刀，值钱货！'),
-  { who: 'act', text: '', action: { verb: '扣住他手腕', swipe: 'up', dur: 0.26, sfx: 'grab' } },
+  { who: 'act', text: '', action: { verb: '扣住他手腕', swipe: 'up', dur: 0.26, sfx: 'grab', postBeat: 0.62 } },
   L('duwu', '娘哎！……活、活的？！'),
 ];
 
@@ -153,6 +168,11 @@ export const PRO_WAKE: Line[] = [
         id: 'wake_refuse',
         tag: '孤冷',
         label: '偏头推开',
+        sfx: 'cold',
+        postBeat: 0.48,
+        echo: '冷拒温情，独背血仇',
+        echoSeal: '寒',
+        echoTone: 'cold',
         reply: [
           L('jiangjin', '……我不喝外人的东西。'),
           L('sunao', '红炭烫烂的眼，熬成雪的头发……好重的仇。'),
@@ -165,6 +185,11 @@ export const PRO_WAKE: Line[] = [
         id: 'wake_drink',
         tag: '记账',
         label: '抿一口热汤',
+        sfx: 'warm',
+        postBeat: 0.52,
+        echo: '杜五记在了心里',
+        echoSeal: '情',
+        echoTone: 'warm',
         reply: [
           L('jiangjin', '……这碗汤，连同救命的账，我一并记着。'),
           L('jiangjin', '……刘白。'),
@@ -173,18 +198,23 @@ export const PRO_WAKE: Line[] = [
       },
     ],
   },
-  { who: 'act', text: '', action: { verb: '撑起身来', swipe: 'up', dur: 0.36, sfx: 'rise' } },
+  { who: 'act', text: '', action: { verb: '撑起身来', swipe: 'up', dur: 0.36, sfx: 'rise', postBeat: 0.96 } },
   L('jiangjin', '崔玄还在司空府。把刀给我。'),
   L('sunao', '你这副散架的身子，连崔府的门槛都跨不进去。'),
   {
     who: 'sunao',
     text: '够不着那位长史，先去寻你账上够得着的。',
     choices: [
-      { id: 'wake_go', tag: '复仇', label: '账上第一笔，我去收', reply: [L('jiangjin', '……救命的账，我活着回来算。')] },
+      { id: 'wake_go', tag: '复仇', label: '账上第一笔，我去收', sfx: 'blade', postBeat: 0.34, echo: '杀意已定，先收首账', echoSeal: '锋', echoTone: 'blade', reply: [L('jiangjin', '……救命的账，我活着回来算。')] },
       {
         id: 'wake_who',
         tag: '追问',
         label: '第一个拿刀的在哪？',
+        sfx: 'ask',
+        postBeat: 0.28,
+        echo: '记下残村头目石雷',
+        echoSeal: '记',
+        echoTone: 'warm',
         reply: [
           L('duwu', '城外残村的黄巾头目石雷！俺昨儿还听见他吹那把寒山刀！'),
           L('jiangjin', '……救命的账，我活着回来算。'),

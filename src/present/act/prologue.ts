@@ -110,7 +110,8 @@ export class Kneel {
     if (a !== this.a) { this.a = a; this.lastT = a.t; }
     const dt = Math.max(0, Math.min(0.1, a.t - this.lastT)); this.lastT = a.t; this.t += dt;
     const e = smK((this.t - 0.1) / 0.55);
-    this.reach += (this.reachWant - this.reach) * Math.min(1, dt * 2.2);
+    const reachSpd = this.reachWant > this.reach ? 6.8 : 3.4;
+    this.reach += (this.reachWant - this.reach) * Math.min(1, dt * reachSpd);
     // (the fall forward: slow to start — she sways — then all at once, the last of it a heavy drop into the snow)
     if (this.slumpWant > this.slump) { const was = this.slump; this.slump = Math.min(1, this.slump + dt / 0.9); if (was < 0.7 && this.slump >= 0.7) { setHurtBreath(false); cue('bodyFall', 0.7); snowPuff(a.home.clone().addScaledVector(V3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), 0.6).setY(0.05)); } }
     if (e < 1) { this.snap.length = 0; for (const b of Object.values(a.bones)) if (b) this.snap.push([b, b.position.clone(), b.rotation.clone()]); }
@@ -177,15 +178,28 @@ export class Kneel {
       leg.rotation.x *= 1 - back; shin.rotation.x *= 1 - back * 0.9; ft.rotation.x = ft.rotation.x * (1 - back) + 0.9 * back;
       leg.rotation.z += (s === 'L' ? 0.08 : -0.1) * back;
     }
-    // the trunk straightens along the snow; the head turned to her right, cheek down
-    if (b.spine) b.spine.rotation.x *= 1 - e; if (b.chest) b.chest.rotation.x *= 1 - e;
-    if (b.neck) b.neck.rotation.x = b.neck.rotation.x * (1 - e) - 0.25 * e;
-    if (b.head) { b.head.rotation.x = b.head.rotation.x * (1 - e) - 0.1 * e; b.head.rotation.y = b.head.rotation.y * (1 - e) + 1.05 * e; }
-    // the arms: off the wound, flung out ahead and to the side as she goes down, lying slack in the snow
+    // the trunk straightens along the snow; the head turned to her right, cheek down (lifts slightly when grabbing Du Wu's wrist!)
+    const grab = this.lying ? smK(this.reach) : 0;
+    if (b.spine) { b.spine.rotation.x *= 1 - e; if (grab > 0) b.spine.rotation.y -= 0.18 * grab; }
+    if (b.chest) { b.chest.rotation.x *= 1 - e; if (grab > 0) b.chest.rotation.y -= 0.14 * grab; }
+    if (b.neck) b.neck.rotation.x = b.neck.rotation.x * (1 - e) - 0.25 * e - 0.16 * grab;
+    if (b.head) { b.head.rotation.x = b.head.rotation.x * (1 - e) - 0.1 * e - 0.24 * grab; b.head.rotation.y = b.head.rotation.y * (1 - e) + (1.05 - 0.35 * grab) * e; }
+    // the arms: off the wound, flung out ahead and to the side as she goes down, lying slack in the snow;
+    // during PRO_DAWN 「扣住他手腕」, `this.reach` (0 -> 1) snaps her pale right arm straight UP off the snow to lock onto Du Wu's wrist!
     for (const [arm, fore, sx] of [[b.armL, b.foreL, 1], [b.armR, b.foreR, -1]] as const) {
       if (!arm || !fore) continue;
-      arm.rotation.set(arm.rotation.x * (1 - e) - 2.55 * e, arm.rotation.y * (1 - e), arm.rotation.z * (1 - e) + sx * 0.5 * e);
-      fore.rotation.x = fore.rotation.x * (1 - e) - 0.35 * e;
+      if (sx < 0 && grab > 0.005) {
+        const gShiver = 0.025 * Math.sin(this.t * 44) * grab;
+        arm.rotation.set(
+          arm.rotation.x * (1 - e) - (2.55 + 1.52 * grab) * e + gShiver,
+          arm.rotation.y * (1 - e) + 0.26 * grab * e,
+          arm.rotation.z * (1 - e) + (sx * 0.5 + 0.38 * grab) * e,
+        );
+        fore.rotation.x = fore.rotation.x * (1 - e) - (0.35 + 0.58 * grab) * e;
+      } else {
+        arm.rotation.set(arm.rotation.x * (1 - e) - 2.55 * e, arm.rotation.y * (1 - e), arm.rotation.z * (1 - e) + sx * 0.5 * e);
+        fore.rotation.x = fore.rotation.x * (1 - e) - 0.35 * e;
+      }
     }
   }
   /** her sabre knocked out of her hand by the blow: it flies a little and lands flat on the snow ahead of her, to her right */
@@ -878,8 +892,8 @@ export function poseWallVault(a: BattleActor, phase: VaultPhase, u: number) {
     rot(b.armL, -0.64 * air, 0, 0.24 * air); rot(b.foreL, -0.52 * air);
     rot(b.armR, 0.42 * air, 0, -0.18 * air); rot(b.foreR, -0.58 * air);
   } else if (phase === 'land') {
-    // Front-loaded shock-absorption landing crouch -> crisp spring back upright into combat stance
-    const raw = k < 0.30 ? k / 0.30 : Math.max(0, 1 - (k - 0.30) / 0.70);
+    // Front-loaded shock-absorption landing crouch starting already pre-flexed on frame 0 (no ramrod-straight touchdown snap)
+    const raw = k < 0.18 ? 0.48 + 0.52 * (k / 0.18) : Math.max(0, 1 - (k - 0.18) / 0.82);
     const c = smK(raw);
     mov(b.hips, 0, -0.26 * c, 0);
     rot(b.spine, 0.42 * c, -0.06 * c, 0); rot(b.chest, 0.16 * c, 0, 0);
@@ -889,6 +903,277 @@ export function poseWallVault(a: BattleActor, phase: VaultPhase, u: number) {
     rot(b.armL, -0.62 * c, -0.18 * c, 0.24 * c); rot(b.foreL, -0.36 * c);
     rot(b.armR, 0.44 * c, 0.16 * c, -0.20 * c); rot(b.foreR, -0.56 * c);
     if (hasRobe) { mov(b.robe1, 0, 0.08 * c, 0); rot(b.robe1, 0.22 * c); rot(b.robe2, -0.42 * c); rot(b.robe3, -0.32 * c); }
+  }
+}
+
+interface HeroVaultKey {
+  bodyRx: number; bodyRz: number;
+  hipY: number; hipZ: number; hipRy: number;
+  spX: number; spY: number; spZ: number;
+  chX: number; chY: number;
+  nkX: number; nkY: number;
+  hdX: number; hdY: number; hdZ: number;
+  aLx: number; aLy: number; aLz: number; fLx: number;
+  aRx: number; aRy: number; aRz: number; fRx: number;
+  // Legs: either explicit joint angles (airborne) or foot-planted 2-bone IK offsets (grounded on crest/snow)
+  lLx: number; lLz: number; sLx: number; ftLx: number;
+  lRx: number; lRz: number; sRx: number; ftRx: number;
+}
+function lerpVault(a: HeroVaultKey, b: HeroVaultKey, k: number): HeroVaultKey {
+  const m = (x: number, y: number) => x + (y - x) * k;
+  return {
+    bodyRx: m(a.bodyRx, b.bodyRx), bodyRz: m(a.bodyRz, b.bodyRz),
+    hipY: m(a.hipY, b.hipY), hipZ: m(a.hipZ, b.hipZ), hipRy: m(a.hipRy, b.hipRy),
+    spX: m(a.spX, b.spX), spY: m(a.spY, b.spY), spZ: m(a.spZ, b.spZ),
+    chX: m(a.chX, b.chX), chY: m(a.chY, b.chY),
+    nkX: m(a.nkX, b.nkX), nkY: m(a.nkY, b.nkY),
+    hdX: m(a.hdX, b.hdX), hdY: m(a.hdY, b.hdY), hdZ: m(a.hdZ, b.hdZ),
+    aLx: m(a.aLx, b.aLx), aLy: m(a.aLy, b.aLy), aLz: m(a.aLz, b.aLz), fLx: m(a.fLx, b.fLx),
+    aRx: m(a.aRx, b.aRx), aRy: m(a.aRy, b.aRy), aRz: m(a.aRz, b.aRz), fRx: m(a.fRx, b.fRx),
+    lLx: m(a.lLx, b.lLx), lLz: m(a.lLz, b.lLz), sLx: m(a.sLx, b.sLx), ftLx: m(a.ftLx, b.ftLx),
+    lRx: m(a.lRx, b.lRx), lRz: m(a.lRz, b.lRz), sRx: m(a.sRx, b.sRx), ftRx: m(a.ftRx, b.ftRx),
+  };
+}
+/** Solve 2-bone leg IK for a foot planted at zOffset relative to root, keeping sole flush with ground/crest. */
+function solveFootIK(T: number, S: number, hipY: number, hipZ: number, ankY: number, footZ: number): [number, number, number] {
+  const dz = footZ - hipZ;
+  const dy = ankY - hipY;
+  const L = Math.min(T + S - 1e-4, Math.max(Math.abs(T - S) + 1e-3, Math.hypot(dz, dy)));
+  const al = Math.acos(Math.max(-1, Math.min(1, (T * T + L * L - S * S) / (2 * T * L))));
+  const be = Math.atan2(dz, -dy);
+  const thigh = -(be + al);
+  const shin = Math.PI - Math.acos(Math.max(-1, Math.min(1, (T * T + S * S - L * L) / (2 * T * S))));
+  const foot = -(thigh + shin);
+  return [thigh, shin, foot];
+}
+/** Smoothly blend a HeroVaultKey onto Liu Bai's live rig (when weight < 1, blends cleanly into her walk/idle pose for zero pop!). */
+function applyVaultKey(a: BattleActor, K: HeroVaultKey, weight = 1) {
+  const b = a.bones;
+  const w = Math.max(0, Math.min(1, weight));
+  const bx = (o: THREE.Object3D | undefined, rx: number, ry = 0, rz = 0) => {
+    if (!o) return;
+    if (w >= 0.999) { o.rotation.set(rx, ry, rz); return; }
+    o.rotation.x = o.rotation.x * (1 - w) + rx * w;
+    o.rotation.y = o.rotation.y * (1 - w) + ry * w;
+    o.rotation.z = o.rotation.z * (1 - w) + rz * w;
+  };
+  if (w >= 0.999) {
+    resetPose(b);
+    a.body.rotation.set(K.bodyRx, 0, K.bodyRz);
+    mov(b.hips, 0, K.hipY, K.hipZ);
+  } else {
+    a.body.rotation.x = a.body.rotation.x * (1 - w) + K.bodyRx * w;
+    a.body.rotation.z = a.body.rotation.z * (1 - w) + K.bodyRz * w;
+    if (b.hips) {
+      const rest = (b.hips.userData.rest as THREE.Vector3 | undefined);
+      if (rest) {
+        b.hips.position.y = b.hips.position.y * (1 - w) + (rest.y + K.hipY) * w;
+        b.hips.position.z = b.hips.position.z * (1 - w) + (rest.z + K.hipZ) * w;
+      }
+    }
+  }
+  bx(b.hips, 0, K.hipRy, 0);
+  bx(b.spine, K.spX, K.spY, K.spZ);
+  bx(b.chest, K.chX, K.chY, 0);
+  bx(b.neck, K.nkX, K.nkY, 0);
+  bx(b.head, K.hdX, K.hdY, K.hdZ);
+  bx(b.armL, K.aLx, K.aLy, K.aLz); bx(b.foreL, K.fLx, 0, 0);
+  bx(b.armR, K.aRx, K.aRy, K.aRz); bx(b.foreR, K.fRx, 0, 0);
+  bx(b.legL, K.lLx, 0, K.lLz); bx(b.shinL, K.sLx, 0, 0); bx(b.footL, K.ftLx, 0, 0);
+  bx(b.legR, K.lRx, 0, K.lRz); bx(b.shinR, K.sRx, 0, 0); bx(b.footR, K.ftRx, 0, 0);
+}
+
+/**
+ * Fluid, zero-snap wuxia wall-vault choreography for Liu Bai (pro_boss 3.85m snowy Cui Mansion crest):
+ *  - 'perch' (0..1): asymmetric listening eaves crouch (2-bone foot IK) -> spring-loaded anticipation coil -> explosive push-off extension
+ *  - 'leap'  (0..1): seamless continuation from launch extension -> diagonal wuxia aerial tuck -> sleek descent glide -> pre-flexed touchdown reach
+ *  - 'land'  (0..1): zero-snap compression straight from touchdown reach -> deep 3-point snow-hand landing hold -> fluid rise blending into live gait
+ */
+export function poseHeroWallVault(
+  a: BattleActor,
+  phase: 'perch' | 'leap' | 'land',
+  u: number,
+  env: { t: number; vx?: number; vy?: number } = { t: 0 },
+) {
+  const k = Math.max(0, Math.min(1, u));
+  const b = a.bones;
+  const H = hipHeight(a);
+  const T = b.shinL ? b.shinL.position.length() : 0.35;
+  const S = b.footL ? b.footL.position.length() : 0.28;
+  const ANK = H - T - S;
+  const br = Math.sin(env.t * 3.1);
+
+  // Grounded 2-bone IK poses (exact boot-to-crest / boot-to-snow contact)
+  const mkGrounded = (
+    hipDrop: number, hipZ: number, footLZ: number, footRZ: number,
+    base: Omit<HeroVaultKey, 'hipY' | 'hipZ' | 'lLx' | 'sLx' | 'ftLx' | 'lRx' | 'sRx' | 'ftRx'>,
+  ): HeroVaultKey => {
+    const hipY = H - hipDrop;
+    const [lLx, sLx, ftLx] = solveFootIK(T, S, hipY, hipZ, ANK, footLZ);
+    const [lRx, sRx, ftRx] = solveFootIK(T, S, hipY, hipZ, ANK, footRZ);
+    return { ...base, hipY: -hipDrop, hipZ, lLx, sLx, ftLx, lRx, sRx, ftRx };
+  };
+
+  // Shared boundary poses guarantee 100% C0/C1 continuity across perch -> leap -> land!
+  const PERCH_POISE = mkGrounded(0.24 - 0.006 * br, -0.04, 0.16, -0.18, {
+    bodyRx: 0.04, bodyRz: 0, hipRy: -0.12,
+    spX: 0.44 + 0.02 * br, spY: -0.14, spZ: -0.03,
+    chX: 0.18, chY: -0.06,
+    nkX: -0.16, nkY: 0.14, hdX: -0.24 + 0.02 * br, hdY: 0.16, hdZ: -0.05,
+    // Left fingertips steadying lightly on the snowy eaves; right hand calm on sabre hilt behind hip
+    aLx: -1.04, aLy: -0.18, aLz: 0.16, fLx: -0.34,
+    aRx: 0.42, aRy: 0.22, aRz: -0.20, fRx: -0.56,
+    lLz: 0.10, lRz: -0.10,
+  });
+
+  const PERCH_COIL = mkGrounded(0.32, 0.02, 0.18, -0.16, {
+    bodyRx: 0.08, bodyRz: 0, hipRy: -0.18,
+    spX: 0.58, spY: -0.20, spZ: -0.04,
+    chX: 0.22, chY: -0.08,
+    nkX: -0.22, nkY: 0.14, hdX: -0.30, hdY: 0.14, hdZ: -0.04,
+    aLx: -0.78, aLy: -0.22, aLz: 0.24, fLx: -0.68,
+    aRx: 0.56, aRy: 0.24, aRz: -0.26, fRx: -0.66,
+    lLz: 0.11, lRz: -0.11,
+  });
+
+  const LAUNCH: HeroVaultKey = {
+    bodyRx: -0.10, bodyRz: -0.02,
+    hipY: 0.03, hipZ: 0.05, hipRy: -0.08,
+    spX: 0.24, spY: -0.10, spZ: 0,
+    chX: 0.08, chY: -0.04,
+    nkX: -0.10, nkY: 0.06, hdX: -0.12, hdY: 0.04, hdZ: 0,
+    aLx: -1.04, aLy: -0.16, aLz: 0.36, fLx: -0.54,
+    aRx: 0.72, aRy: 0.16, aRz: -0.44, fRx: -0.26,
+    // Front leg driving forward-up; back leg extending crisply off the snowy wall ridge
+    lLx: -0.64, lLz: 0.06, sLx: 0.92, ftLx: -0.18,
+    lRx: 0.44, lRz: -0.06, sRx: 0.24, ftRx: 0.28,
+  };
+
+  const APEX_TUCK: HeroVaultKey = {
+    bodyRx: 0.28, bodyRz: -0.06,
+    hipY: 0.10, hipZ: 0.03, hipRy: 0.16,
+    spX: 0.38, spY: -0.18, spZ: 0.05,
+    chX: 0.16, chY: 0.12,
+    nkX: -0.18, nkY: 0.06, hdX: -0.20, hdY: 0.06, hdZ: 0.04,
+    aLx: -0.58, aLy: -0.36, aLz: 0.48, fLx: -0.88,
+    aRx: 0.78, aRy: 0.16, aRz: -0.52, fRx: -0.24,
+    // Crisp agile wuxia aerial scissor tuck: right knee tucked high, left leg swept cleanly back, blade swept clear outside hip
+    lLx: 0.62, lLz: 0.08, sLx: 0.72, ftLx: 0.26,
+    lRx: -1.30, lRz: -0.08, sRx: 1.75, ftRx: -0.22,
+  };
+
+  const DIVE_GLIDE: HeroVaultKey = {
+    bodyRx: 0.30, bodyRz: 0.03,
+    hipY: 0.05, hipZ: 0.01, hipRy: -0.08,
+    spX: 0.36, spY: -0.12, spZ: -0.02,
+    chX: 0.14, chY: 0.06,
+    nkX: -0.14, nkY: 0.04, hdX: -0.12, hdY: 0.02, hdZ: 0,
+    aLx: -0.74, aLy: -0.20, aLz: 0.38, fLx: -0.52,
+    aRx: 0.74, aRy: 0.14, aRz: -0.48, fRx: -0.26,
+    lLx: 0.36, lLz: 0.08, sLx: 0.74, ftLx: 0.18,
+    lRx: -0.92, lRz: -0.08, sRx: 1.24, ftRx: -0.18,
+  };
+
+  const TOUCHDOWN_PREP: HeroVaultKey = {
+    bodyRx: 0.14, bodyRz: 0,
+    hipY: -0.06, hipZ: 0.02, hipRy: -0.12,
+    spX: 0.36, spY: -0.12, spZ: 0,
+    chX: 0.14, chY: -0.04,
+    nkX: -0.12, nkY: 0.06, hdX: -0.12, hdY: 0.04, hdZ: 0,
+    aLx: -0.92, aLy: -0.18, aLz: 0.24, fLx: -0.30,
+    aRx: 0.68, aRy: 0.16, aRz: -0.42, fRx: -0.30,
+    // Pre-flexed knees opening toward the snow so touchdown compresses naturally with zero snap!
+    lLx: 0.10, lLz: 0.09, sLx: 0.54, ftLx: -0.12,
+    lRx: -0.60, lRz: -0.09, sRx: 0.80, ftRx: -0.18,
+  };
+
+  const DEEP_IMPACT = mkGrounded(0.34, -0.02, -0.22, 0.24, {
+    bodyRx: 0.08, bodyRz: 0, hipRy: -0.20,
+    spX: 0.56, spY: -0.22, spZ: -0.04,
+    chX: 0.22, chY: -0.08,
+    nkX: -0.14, nkY: 0.12, hdX: -0.06, hdY: 0.10, hdZ: -0.04,
+    // Classic 3-point wuxia snow landing: left fingertips brace the snow, right sabre swept clear back-out
+    aLx: -1.24, aLy: -0.22, aLz: 0.16, fLx: -0.20,
+    aRx: 0.74, aRy: 0.28, aRz: -0.34, fRx: -0.42,
+    lLz: 0.12, lRz: -0.12,
+  });
+
+  const IMPACT_LOOK = mkGrounded(0.31, -0.02, -0.22, 0.24, {
+    bodyRx: 0.06, bodyRz: 0, hipRy: -0.16,
+    spX: 0.48, spY: -0.16, spZ: -0.02,
+    chX: 0.18, chY: -0.04,
+    nkX: -0.20, nkY: 0.14, hdX: -0.28, hdY: 0.14, hdZ: -0.02,
+    aLx: -1.16, aLy: -0.18, aLz: 0.16, fLx: -0.24,
+    aRx: 0.66, aRy: 0.24, aRz: -0.28, fRx: -0.48,
+    lLz: 0.12, lRz: -0.12,
+  });
+
+  const READY_STAND = mkGrounded(0.03, 0, -0.10, 0.12, {
+    bodyRx: 0, bodyRz: 0, hipRy: -0.08,
+    spX: 0.06, spY: -0.06, spZ: 0,
+    chX: 0.04, chY: 0,
+    nkX: 0, nkY: 0.04, hdX: -0.02, hdY: 0.04, hdZ: 0,
+    aLx: -0.14, aLy: -0.08, aLz: 0.16, fLx: -0.62,
+    aRx: 0.20, aRy: 0.10, aRz: -0.14, fRx: -0.34,
+    lLz: 0.05, lRz: -0.05,
+  });
+
+  let pose: HeroVaultKey;
+  let weight = 1;
+  if (phase === 'perch') {
+    if (k < 0.50) {
+      pose = PERCH_POISE;
+    } else if (k < 0.78) {
+      pose = lerpVault(PERCH_POISE, PERCH_COIL, smK((k - 0.50) / 0.28));
+    } else {
+      const e = (k - 0.78) / 0.22;
+      pose = lerpVault(PERCH_COIL, LAUNCH, e * e); // explosive acceleration into takeoff
+    }
+  } else if (phase === 'leap') {
+    if (k < 0.24) {
+      pose = lerpVault(LAUNCH, APEX_TUCK, smK(k / 0.24));
+    } else if (k < 0.70) {
+      pose = lerpVault(APEX_TUCK, DIVE_GLIDE, smK((k - 0.24) / 0.46));
+    } else {
+      pose = lerpVault(DIVE_GLIDE, TOUCHDOWN_PREP, smK((k - 0.70) / 0.30));
+    }
+  } else {
+    // 'land': fast compression into 3-point impact -> poised gaze hold -> fluid rise blending into live gait
+    if (k < 0.18) {
+      const e = 1 - Math.pow(1 - k / 0.18, 3);
+      pose = lerpVault(TOUCHDOWN_PREP, DEEP_IMPACT, e);
+    } else if (k < 0.42) {
+      pose = lerpVault(DEEP_IMPACT, IMPACT_LOOK, smK((k - 0.18) / 0.24));
+    } else {
+      const up = smK((k - 0.42) / 0.58);
+      pose = lerpVault(IMPACT_LOOK, READY_STAND, up);
+      // Over the final 24% of the rise, blend seamlessly back into BattleActor's live idle/walk rig
+      if (k > 0.76) weight = 1 - smK((k - 0.76) / 0.24);
+    }
+  }
+
+  applyVaultKey(a, pose, weight);
+
+  // Expressive hair & blindfold ribbon streaming driven by wind & real airborne velocity
+  const fwd = V3(Math.sin(a.yaw), 0, Math.cos(a.yaw));
+  const side = V3(Math.cos(a.yaw), 0, -Math.sin(a.yaw));
+  const gust = Math.sin(env.t * 4.6) * 0.14;
+  if (phase === 'leap') {
+    const vy = env.vy ?? 0;
+    const vx = env.vx ?? 4.2;
+    // Trail opposite to flight velocity (streams backward on launch, sweeps dramatically upward during steep drop!)
+    const dragDir = V3(-vx * 0.22, -vy * 0.22 - 0.35, 0)
+      .addScaledVector(side, gust * 1.4);
+    if (dragDir.lengthSq() < 1e-4) dragDir.set(0, 1, 0);
+    hangChains(a, () => dragDir.clone(), 0.92);
+  } else if (phase === 'perch') {
+    hangChains(a, () => V3(0, -0.78, 0).addScaledVector(fwd, -0.55 - gust).addScaledVector(side, 0.22 + gust), 0.85);
+  } else {
+    const settle = k < 0.25 ? 0.95 : 0.85 * weight;
+    if (settle > 0.05) {
+      const whip = k < 0.22 ? 0.35 * (1 - k / 0.22) : 0;
+      hangChains(a, () => V3(0, -0.92, 0).addScaledVector(fwd, -0.32 + whip).addScaledVector(side, 0.16 + gust), settle);
+    }
   }
 }
 

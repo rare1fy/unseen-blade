@@ -26,6 +26,7 @@ import { uiScale, uiSafeInsets } from './uiScale';
 import { ACTIVE_TALK } from '../look/actorFace';
 
 export type SwipeDir = 'right' | 'left' | 'up' | 'down';
+export type EchoTone = 'warm' | 'cold' | 'blade';
 export interface ActionSpec {
   verb: string;
   hold?: number;
@@ -37,6 +38,12 @@ export interface ActionSpec {
   custom?: boolean;
   /** Contextual completion SFX profile for non-sword beats */
   sfx?: 'reach' | 'grab' | 'rise';
+  /** Cinematic UI-free 3D payoff hold (s) after the swipe lock-in burst finishes, before advancing to the next line */
+  postBeat?: number;
+  /** Optional Han-seal consequence echo shown in top-left corner after completion */
+  echo?: string;
+  echoSeal?: string;
+  echoTone?: EchoTone;
 }
 export interface ChoiceOption {
   label: string;
@@ -45,6 +52,14 @@ export interface ChoiceOption {
   reply?: Line[];
   /** Picking this choice closes the dialogue immediately (e.g. 「沉默拔刀」 launches straight into the draw-clash) */
   end?: boolean;
+  /** Distinct tactile confirmation SFX profile on commit */
+  sfx?: 'blade' | 'cold' | 'warm' | 'ask';
+  /** Cinematic UI-free 3D reaction hold (s) after choice seal-stamp finishes, before the reply line opens */
+  postBeat?: number;
+  /** Restrained Han-seal consequence echo toast shown in top-left corner */
+  echo?: string;
+  echoSeal?: string;
+  echoTone?: EchoTone;
 }
 export interface Line {
   who: string;
@@ -319,6 +334,15 @@ export class Dialogue {
   private swipeKeyDir: SwipeDir | null = null;
   private swipePadVec = { x: 0, y: 0 };
   private swipeDrag: { active: boolean; x0: number; y0: number; moved: number } | null = null;
+  /** Post-interaction 3-phase feedback states: commit lock-in -> UI-free 3D payoff hold -> Han-seal consequence echo */
+  private choiceLast = { cx: 0, cy: 0, wPx: 360, hasTimer: false, timerFrac: -1 };
+  private actionLast = { cx: 0, cy: 0 };
+  private choiceCommit: { idx: number; opt: ChoiceOption; t: number; dur: number; hasTimer: boolean; timerFrac: number; cx: number; cy: number; wPx: number } | null = null;
+  private actionCommit: { line: Line; t: number; dur: number; cx: number; cy: number } | null = null;
+  private postBeat: { t: number; dur: number; minT: number; onComplete: () => void } | null = null;
+  private echoMesh: THREE.Mesh; private echoCanvas: HTMLCanvasElement; private echoTex: THREE.CanvasTexture | null = null;
+  private echoKey = ''; private echoW = 1; private echoH = 1;
+  private echoState: { seal: string; text: string; tone: EchoTone; t: number; dur: number } | null = null;
 
   constructor(private L: UiLayer, ov: Overlay | null = null) {
     this.ov = ov;
@@ -338,6 +362,9 @@ export class Dialogue {
     this.actionCanvas = markPersistentCanvas(makeCanvas(64, 32) as HTMLCanvasElement);
     this.actionMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     this.actionMesh.renderOrder = 66; this.actionMesh.visible = false; (ov ? ov.scene : L.scene).add(this.actionMesh);
+    this.echoCanvas = markPersistentCanvas(makeCanvas(64, 32) as HTMLCanvasElement);
+    this.echoMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    this.echoMesh.renderOrder = 68; this.echoMesh.visible = false; (ov ? ov.scene : L.scene).add(this.echoMesh);
   }
   /** Current action beat state for spotlighting the real HUD Attack button (hidden on Detroit-style swipe beats, which render their own gesture rail) */
   actionState(): { active: boolean; hold: boolean; frac: number; holding: boolean } | null {
@@ -370,22 +397,38 @@ export class Dialogue {
   private resetInteractive() {
     this.choiceOpen = false; this.choiceSel = 0; this.choiceTimer = 0; this.choiceKey = ''; this.choiceBoxes = [];
     this.choiceMesh.visible = false;
+    (this.choiceMesh.material as THREE.MeshBasicMaterial).opacity = 1;
     this.actionHolding = false; this.actionHoldT = 0; this.actionKey = '';
     this.actionMesh.visible = false;
+    (this.actionMesh.material as THREE.MeshBasicMaterial).opacity = 1;
     this.swipeFrac = 0; this.swipeTickStep = 0; this.swipeNudgeT = 0;
     this.swipeKeyDir = null; this.swipePadVec = { x: 0, y: 0 }; this.swipeDrag = null;
+    this.choiceCommit = null; this.actionCommit = null; this.postBeat = null;
     // Prevent hold-to-skip leaking from a tap/click that just transitioned into a choice or action beat
     this.holding = false; this.holdT = 0; this.skipRing.visible = false;
   }
-  get inChoice() { return this.on && this.choiceOpen; }
-  get inAction() { return this.on && !!this.lines[this.i]?.action; }
-  get actionSwipe(): SwipeDir | null { return this.on ? (this.lines[this.i]?.action?.swipe ?? null) : null; }
+  get inChoice() { return this.on && (this.choiceOpen || !!this.choiceCommit); }
+  get inAction() { return this.on && (!!this.lines[this.i]?.action || !!this.actionCommit); }
+  get feedbackPhase(): 'idle' | 'choiceCommit' | 'actionCommit' | 'postBeat' {
+    if (this.choiceCommit) return 'choiceCommit';
+    if (this.actionCommit) return 'actionCommit';
+    if (this.postBeat) return 'postBeat';
+    return 'idle';
+  }
+  get activeEcho(): string | null { return this.echoState ? this.echoState.text : null; }
+  get actionSwipe(): SwipeDir | null { return this.on && !this.actionCommit && !this.postBeat ? (this.lines[this.i]?.action?.swipe ?? null) : null; }
   get currentActionFrac(): number {
     if (!this.on) return 0;
+    if (this.actionCommit) return 1;
     const act = this.lines[this.i]?.action;
     if (!act) return 0;
     if (act.swipe) return this.swipeFrac;
     return act.hold && act.hold > 0 ? Math.min(1, this.actionHoldT / act.hold) : 0;
+  }
+  /** Show a restrained Han-seal consequence echo toast in the top-left corner (persists gracefully across dialogue close) */
+  showEcho(seal: string, textStr: string, tone: EchoTone = 'blade') {
+    this.echoState = { seal, text: textStr, tone, t: 0, dur: 2.75 };
+    this.echoKey = '';
   }
   /** hold Escape / pointer / pad Back for 0.65 s to skip the entire conversation */
   holdSkip(down: boolean) { if (this.on || !down) this.holding = down; }
@@ -415,6 +458,16 @@ export class Dialogue {
   /** a tap / Enter / the cut button: completes the current line, confirms choice, or nudges/fires interactive action beat */
   advance() {
     if (!this.on) return false;
+    // During commit lock-in stamp, absorb accidental double-taps; during postBeat payoff hold, allow early skip after minT
+    if (this.choiceCommit || this.actionCommit) return true;
+    if (this.postBeat) {
+      if (this.postBeat.t >= this.postBeat.minT) {
+        const cb = this.postBeat.onComplete;
+        this.postBeat = null;
+        cb();
+      }
+      return true;
+    }
     const line = this.lines[this.i];
     if (line?.action) {
       if (line.action.swipe) {
@@ -438,9 +491,12 @@ export class Dialogue {
     this.stepNext();
     return true;
   }
-  /** QA auto-bot advance: also completes swipe action beats automatically */
+  /** QA auto-bot advance: flushes any active commit/postBeat and completes swipe action beats automatically */
   botAdvance() {
     if (!this.on) return false;
+    if (this.choiceCommit) { this.completeChoiceCommit(); return true; }
+    if (this.actionCommit) { this.completeActionCommit(); return true; }
+    if (this.postBeat) { const cb = this.postBeat.onComplete; this.postBeat = null; cb(); return true; }
     if (this.lines[this.i]?.action?.swipe) { this.finishAction(); return true; }
     return this.advance();
   }
@@ -470,6 +526,7 @@ export class Dialogue {
   /** Keyboard equivalent for Detroit-style directional swipe beats (W/↑, S/↓, A/←, D/→) */
   swipeKey(dir: SwipeDir | null, down: boolean): boolean {
     if (!this.on) return false;
+    if (this.choiceCommit || this.actionCommit || this.postBeat) { this.swipeKeyDir = null; return true; }
     const want = this.lines[this.i]?.action?.swipe;
     if (!want) { this.swipeKeyDir = null; return false; }
     if (!down) {
@@ -507,49 +564,144 @@ export class Dialogue {
   }
   private pickChoice(idx: number) {
     const line = this.lines[this.i];
-    if (!line?.choices?.length) return;
+    if (!line?.choices?.length || this.choiceCommit || this.actionCommit || this.postBeat) return;
     const clamped = Math.max(0, Math.min(line.choices.length - 1, idx));
     const opt = line.choices[clamped];
-    this.resetInteractive();
-    cue('click', 0.42);
+    this.choiceSel = clamped;
+    this.choiceOpen = false;
+    this.choiceBoxes = [];
+    this.holding = false; this.holdT = 0; this.skipRing.visible = false;
+    // Rich distinct tactile confirmation SFX + haptic pulse per choice tone
+    if (opt.sfx === 'blade') {
+      cue('sheathe', 0.48);
+      cue('bladeRing', 0.45);
+      padRumble('medium');
+      this.shakeT = Math.max(this.shakeT, 0.16);
+    } else if (opt.sfx === 'warm') {
+      cue('select', 0.65);
+      cue('scroll', 0.36);
+      padRumble('light');
+    } else if (opt.sfx === 'cold') {
+      cue('clack', 0.68);
+      cue('snowWind', 0.44);
+      padRumble('light');
+    } else if (opt.sfx === 'ask') {
+      cue('clack', 0.56);
+      cue('select', 0.50);
+      padRumble('light');
+    } else {
+      cue('select', 0.60);
+      cue('clack', 0.44);
+      padRumble('light');
+    }
+    // Trigger 3D choice reaction immediately so character pose/camera responds in real time under the seal stamp!
     this.onChoice?.(opt, clamped);
+    if (opt.echo) {
+      const seal = opt.echoSeal ?? (opt.tag ? [...opt.tag][0] : '印');
+      this.showEcho(seal, opt.echo, opt.echoTone ?? (opt.sfx === 'warm' ? 'warm' : opt.sfx === 'cold' ? 'cold' : 'blade'));
+    }
+    this.choiceCommit = {
+      idx: clamped,
+      opt,
+      t: 0,
+      dur: opt.end ? 0.22 : 0.28,
+      hasTimer: this.choiceLast.hasTimer,
+      timerFrac: this.choiceLast.timerFrac,
+      cx: this.choiceLast.cx || Math.round(this.L.w * 0.5),
+      cy: this.choiceLast.cy || Math.round(this.L.h * 0.42),
+      wPx: this.choiceLast.wPx || 360,
+    };
+    this.choiceKey = '';
+  }
+  private completeChoiceCommit() {
+    const cc = this.choiceCommit;
+    if (!cc) return;
+    this.choiceCommit = null;
+    this.choiceMesh.visible = false;
+    (this.choiceMesh.material as THREE.MeshBasicMaterial).opacity = 1;
+    const opt = cc.opt;
     if (opt.end) { this.close(); return; }
     if (opt.reply?.length) {
       this.lines.splice(this.i + 1, 0, ...opt.reply);
       warmLines(opt.reply, 2);
     }
+    const hold = opt.postBeat ?? 0;
+    if (hold > 0.04) {
+      this.enterPostBeat(hold, () => this.stepNext());
+      return;
+    }
     this.stepNext();
   }
   private finishAction() {
     const line = this.lines[this.i];
-    if (!line?.action) return;
+    if (!line?.action || this.actionCommit || this.choiceCommit || this.postBeat) return;
     this.swipeFrac = 1;
+    this.actionHolding = false;
+    this.swipeKeyDir = null;
+    this.swipeDrag = null;
     this.onActionProgress?.(1, line);
     this.onActionDone?.(line);
-    if (!line.action.custom) {
-      if (line.action.sfx === 'reach') {
-        cue('snowWind', 0.45);
-        cue('whoosh', 0.42);
-        shake(0.08);
-      } else if (line.action.sfx === 'grab') {
-        cue('click', 0.85);
-        cue('land', 0.42);
-        shake(0.14);
-        padRumble('medium');
-      } else if (line.action.sfx === 'rise') {
-        cue('whoosh', 0.48);
-        cue('land', 0.32);
-        shake(0.09);
-        padRumble('light');
-      } else {
-        cue(line.action.hold ? 'draw' : 'parry', 0.72);
-        shake(0.14);
-        GRADE.flashCol.setRGB(1, 1, 1);
-        this.flashLeft = Math.max(this.flashLeft, 0.22);
-        GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
-      }
+    if (line.action.custom) {
+      cue('bladeRing', 0.62);
+      padRumble('medium');
+    } else if (line.action.sfx === 'reach') {
+      cue('snowWind', 0.52);
+      cue('whoosh', 0.48);
+      shake(0.09);
+      padRumble('light');
+    } else if (line.action.sfx === 'grab') {
+      cue('clack', 0.92);
+      cue('land', 0.55);
+      shake(0.18);
+      padRumble('heavy');
+      GRADE.flashCol.setRGB(0.88, 0.94, 1);
+      this.flashLeft = Math.max(this.flashLeft, 0.16);
+      GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+    } else if (line.action.sfx === 'rise') {
+      cue('whoosh', 0.55);
+      cue('land', 0.38);
+      cue('breath', 0.48);
+      shake(0.10);
+      padRumble('medium');
+    } else {
+      cue(line.action.hold ? 'draw' : 'parry', 0.72);
+      shake(0.14);
+      GRADE.flashCol.setRGB(1, 1, 1);
+      this.flashLeft = Math.max(this.flashLeft, 0.22);
+      GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+    }
+    if (line.action.echo) {
+      this.showEcho(line.action.echoSeal ?? '成', line.action.echo, line.action.echoTone ?? 'blade');
+    }
+    this.actionCommit = {
+      line,
+      t: 0,
+      dur: line.action.custom ? 0.19 : 0.25,
+      cx: this.actionLast.cx || Math.round(this.L.w * 0.5),
+      cy: this.actionLast.cy || Math.round(this.L.h * 0.76),
+    };
+    this.actionKey = '';
+  }
+  private completeActionCommit() {
+    const ac = this.actionCommit;
+    if (!ac) return;
+    this.actionCommit = null;
+    this.actionMesh.visible = false;
+    (this.actionMesh.material as THREE.MeshBasicMaterial).opacity = 1;
+    const hold = ac.line.action?.postBeat ?? 0;
+    if (hold > 0.04) {
+      this.enterPostBeat(hold, () => this.stepNext());
+      return;
     }
     this.stepNext();
+  }
+  private enterPostBeat(dur: number, onComplete: () => void) {
+    this.box.visible = false;
+    this.nameMesh.visible = false;
+    this.choiceMesh.visible = false;
+    this.actionMesh.visible = false;
+    this.holding = false; this.holdT = 0; this.skipRing.visible = false;
+    this.postBeat = { t: 0, dur, minT: Math.min(0.28, dur * 0.5), onComplete };
   }
   /** Keyboard / gamepad navigation for dialogue choices & interactive beats */
   nav(cmd: 'up' | 'down' | 'ok' | number): boolean {
@@ -576,6 +728,15 @@ export class Dialogue {
   /** Pointer handler for dialogue: direct choice click/hover, Detroit-style swipe drag, hold-action press/release, or tap-to-advance */
   pointer(type: string, x: number, y: number): boolean {
     if (!this.on) return false;
+    if (this.choiceCommit || this.actionCommit) {
+      if (type === 'up' || type === 'cancel') this.holdSkip(false);
+      return true;
+    }
+    if (this.postBeat) {
+      if (type === 'down') this.advance();
+      else if (type === 'up' || type === 'cancel') this.holdSkip(false);
+      return true;
+    }
     const line = this.lines[this.i];
     if (this.choiceOpen && line?.choices?.length) {
       const hit = this.choiceBoxes.findIndex(b => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1);
@@ -645,7 +806,7 @@ export class Dialogue {
     if (type === 'down') {
       this.advance();
       // Only start hold-to-skip if we are STILL on a standard line (never leak holding=true into a choice or action beat!)
-      if (this.on && !this.choiceOpen && !this.lines[this.i]?.action) this.holdSkip(true);
+      if (this.on && !this.choiceOpen && !this.choiceCommit && !this.actionCommit && !this.postBeat && !this.lines[this.i]?.action) this.holdSkip(true);
     } else if (type === 'up' || type === 'cancel') {
       this.holdSkip(false);
     }
@@ -655,6 +816,7 @@ export class Dialogue {
   skipAll() {
     if (!this.on) return;
     this.skipped = true;
+    this.choiceCommit = null; this.actionCommit = null; this.postBeat = null;
     while (this.i < this.lines.length) {
       const cur = this.lines[this.i];
       if (cur?.choices?.length && this.choiceOpen) {
@@ -851,6 +1013,8 @@ export class Dialogue {
       this.flashLeft = Math.max(0, this.flashLeft - dt * 1.8);
       if (GRADE.flash <= prev + 0.02) GRADE.flash = this.flashLeft;
     }
+    // Han-seal consequence echo toast keeps animating smoothly across dialogue transitions & close!
+    this.updateEcho(dt);
     if (!this.on) {
       ACTIVE_TALK.who = ''; ACTIVE_TALK.typing = false;
       this.ink.fadeOut(dt);
@@ -866,6 +1030,52 @@ export class Dialogue {
     if (this.shakeT > 0) this.shakeT = Math.max(0, this.shakeT - dt);
     const sx = this.shakeT > 0 ? Math.round(Math.sin(this.shakeT * 95) * 4 * (this.shakeT / 0.24)) : 0;
     const sy = this.shakeT > 0 ? Math.round(Math.cos(this.shakeT * 75) * 2.5 * (this.shakeT / 0.24)) : 0;
+
+    // Phase 3: UI-free 3D payoff breathing hold (let the 3D reach / wrist-grab / stand-up / coil play cleanly before opening the reply!)
+    if (this.postBeat) {
+      this.box.visible = false; this.nameMesh.visible = false; this.choiceMesh.visible = false; this.actionMesh.visible = false;
+      this.ink.fadeOut(dt);
+      ACTIVE_TALK.who = ''; ACTIVE_TALK.typing = false;
+      this.lastSpeaker = null;
+      this.portraits(dt, null, 0, 0);
+      this.postBeat.t += dt;
+      if (this.postBeat.t >= this.postBeat.dur) {
+        const cb = this.postBeat.onComplete;
+        this.postBeat = null;
+        cb();
+      }
+      return;
+    }
+
+    // Phase 1B: Swipe / action completion lock-in burst (endpoint diamond starburst + molten-gold rail flash before vanishing!)
+    if (this.actionCommit) {
+      const ac = this.actionCommit;
+      ac.t += dt;
+      const u = Math.min(1, ac.t / Math.max(0.08, ac.dur));
+      this.box.visible = false; this.nameMesh.visible = false; this.choiceMesh.visible = false;
+      this.ink.fadeOut(dt);
+      const uScale = uiScale(L.w, L.h, 0.72, 2.8);
+      const act = ac.line.action!;
+      if (act.swipe) {
+        this.paintSwipeAction(act, 1, 0, uScale, u);
+      } else {
+        this.paintAction(act, 1, uScale);
+      }
+      const dir = act.swipe ?? 'right';
+      const [vx, vy] = this.swipeVec(dir);
+      const punch = Math.sin(Math.min(1, u / 0.35) * Math.PI) * 5 * uScale;
+      const cx = Math.round(ac.cx + vx * punch);
+      const cy = Math.round(ac.cy + vy * punch);
+      const alpha = u > 0.68 ? Math.max(0, 1 - (u - 0.68) / 0.32) : 1;
+      (this.actionMesh.material as THREE.MeshBasicMaterial).opacity = alpha;
+      this.actionMesh.visible = alpha > 0.01;
+      if (this.ov) { this.actionMesh.position.set(cx, -cy, 0); this.actionMesh.scale.set(this.actionW, this.actionH, 1); }
+      else { L.at(cx, cy, L.px(6 * uScale), this.actionMesh.position); this.actionMesh.scale.set(L.px(this.actionW, L.px(6 * uScale)), L.px(this.actionH, L.px(6 * uScale)), 1); }
+      this.lastSpeaker = null;
+      this.portraits(dt, null, sx, sy);
+      if (ac.t >= ac.dur) this.completeActionCommit();
+      return;
+    }
 
     // act-218 / act-225: Detroit-style directional swipe/slide gesture rail (or hold/tap plaque anchored to Attack button)
     if (line.action) {
@@ -893,7 +1103,7 @@ export class Dialogue {
         if (this.swipeNudgeT > 0) this.swipeNudgeT = Math.max(0, this.swipeNudgeT - dt);
         this.onActionProgress?.(this.swipeFrac, line);
         const nudgeBump = this.swipeNudgeT > 0 ? Math.sin((this.swipeNudgeT / 0.62) * Math.PI) * 0.24 : 0;
-        this.paintSwipeAction(line.action, this.swipeFrac, nudgeBump, uScale);
+        this.paintSwipeAction(line.action, this.swipeFrac, nudgeBump, uScale, -1);
         const horiz = dir === 'right' || dir === 'left';
         const touchUI = isTouchLayout(PAD.device);
         let cx: number, cy: number;
@@ -921,7 +1131,9 @@ export class Dialogue {
           cx = Math.max(Math.round(safe.left + this.actionW / 2 + 14), Math.min(Math.round(L.w - safe.right - this.actionW / 2 - 14), cx));
           cy = Math.max(Math.round(safe.top + this.actionH / 2 + 12), Math.min(Math.round(L.h - safe.bottom - this.actionH / 2 - 12), cy));
         }
+        this.actionLast = { cx, cy };
         this.actionBox = { x0: cx - this.actionW / 2, y0: cy - this.actionH / 2, x1: cx + this.actionW / 2, y1: cy + this.actionH / 2 };
+        (this.actionMesh.material as THREE.MeshBasicMaterial).opacity = 1;
         this.actionMesh.visible = true;
         if (this.ov) { this.actionMesh.position.set(cx, -cy, 0); this.actionMesh.scale.set(this.actionW, this.actionH, 1); }
         else { L.at(cx, cy, L.px(6 * uScale), this.actionMesh.position); this.actionMesh.scale.set(L.px(this.actionW, L.px(6 * uScale)), L.px(this.actionH, L.px(6 * uScale)), 1); }
@@ -955,7 +1167,9 @@ export class Dialogue {
         cx = Math.round(L.w * 0.68);
         cy = Math.round(L.h * 0.78);
       }
+      this.actionLast = { cx, cy };
       this.actionBox = { x0: cx - this.actionW / 2, y0: cy - this.actionH / 2, x1: cx + this.actionW / 2, y1: cy + this.actionH / 2 };
+      (this.actionMesh.material as THREE.MeshBasicMaterial).opacity = 1;
       this.actionMesh.visible = true;
       if (this.ov) { this.actionMesh.position.set(cx, -cy, 0); this.actionMesh.scale.set(this.actionW, this.actionH, 1); }
       else { L.at(cx, cy, L.px(6 * uScale), this.actionMesh.position); this.actionMesh.scale.set(L.px(this.actionW, L.px(6 * uScale)), L.px(this.actionH, L.px(6 * uScale)), 1); }
@@ -982,14 +1196,14 @@ export class Dialogue {
           if (this.tickCount % 3 === 1) cue('textTick', 0.28);
         }
       }
-      if (this.shown >= total && line.choices?.length) this.openChoices(line);
-    } else if (line.choices?.length) {
+      if (this.shown >= total && line.choices?.length && !this.choiceCommit) this.openChoices(line);
+    } else if (line.choices?.length && !this.choiceCommit) {
       if (!this.choiceOpen) this.openChoices(line);
       if (line.timer && line.timer > 0) {
         this.choiceTimer = Math.max(0, this.choiceTimer - dt);
         if (this.choiceTimer <= 0) { this.pickChoice(line.defaultChoice ?? 0); return; }
       }
-    } else if (this.autoPlay) {
+    } else if (this.autoPlay && !this.choiceCommit) {
       // wait until voice finishes + short breathing pause, then advance automatically
       if (!audio.voicing) {
         this.autoWait += dt;
@@ -1049,7 +1263,23 @@ export class Dialogue {
         this.nameMesh.visible = false;
       }
       // act-218 / act-219: Codex-matched large pixel choice plaques centered cleanly in the open courtyard gap ABOVE the dialogue box & strictly BETWEEN portraits (zero overlap with faces or dialogue box!)
-      if (this.choiceOpen && line.choices?.length) {
+      if (this.choiceCommit && line.choices?.length) {
+        const cc = this.choiceCommit;
+        cc.t += dt;
+        const u = Math.min(1, cc.t / Math.max(0.08, cc.dur));
+        this.paintChoices(line.choices, cc.hasTimer ? cc.timerFrac : -1, cc.wPx, uScale, { idx: cc.idx, u });
+        const punchY = -Math.round(Math.sin(Math.min(1, u / 0.36) * Math.PI) * 3.5 * uScale);
+        const alpha = u > 0.72 ? Math.max(0, 1 - (u - 0.72) / 0.28) : 1;
+        (this.choiceMesh.material as THREE.MeshBasicMaterial).opacity = alpha;
+        this.choiceMesh.visible = alpha > 0.01;
+        const choiceCx = cc.cx, choiceCy = cc.cy + punchY;
+        if (this.ov) { this.choiceMesh.position.set(choiceCx, -choiceCy, 0); this.choiceMesh.scale.set(this.choiceW, this.choiceH, 1); }
+        else { L.at(choiceCx, choiceCy, L.px(7 * uScale), this.choiceMesh.position); this.choiceMesh.scale.set(L.px(this.choiceW, L.px(7 * uScale)), L.px(this.choiceH, L.px(7 * uScale)), 1); }
+        if (cc.t >= cc.dur) {
+          this.completeChoiceCommit();
+          return;
+        }
+      } else if (this.choiceOpen && line.choices?.length) {
         const timerFrac = line.timer && line.timer > 0 ? Math.max(0, Math.min(1, this.choiceTimer / line.timer)) : -1;
         // Keep choice plaques inside the clean open horizontal window between both portraits (<=36% width when both sides visible)
         const maxWFrac = hasL && hasR ? 0.355 : 0.42;
@@ -1061,6 +1291,8 @@ export class Dialogue {
         const choiceCy = Math.round(topSafe + availH * 0.44);
         const portraitBias = hasL && hasR ? -L.w * 0.015 : hasL ? L.w * 0.06 : hasR ? -L.w * 0.06 : 0;
         const choiceCx = Math.round(Math.max(safe.left + this.choiceW / 2 + 10, Math.min(L.w - safe.right - this.choiceW / 2 - 10, safeCenterX + portraitBias)));
+        this.choiceLast = { cx: choiceCx, cy: choiceCy, wPx: cwWant, hasTimer: timerFrac >= 0, timerFrac };
+        (this.choiceMesh.material as THREE.MeshBasicMaterial).opacity = 1;
         this.choiceMesh.visible = true;
         if (this.ov) { this.choiceMesh.position.set(choiceCx, -choiceCy, 0); this.choiceMesh.scale.set(this.choiceW, this.choiceH, 1); }
         else { L.at(choiceCx, choiceCy, L.px(7 * uScale), this.choiceMesh.position); this.choiceMesh.scale.set(L.px(this.choiceW, L.px(7 * uScale)), L.px(this.choiceH, L.px(7 * uScale)), 1); }
@@ -1101,9 +1333,10 @@ export class Dialogue {
       }
     }
   }
-  private paintChoices(choices: ChoiceOption[], timerFrac: number, wPx: number, uScale: number) {
+  private paintChoices(choices: ChoiceOption[], timerFrac: number, wPx: number, uScale: number, commit?: { idx: number; u: number }) {
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
     const timerQ = timerFrac >= 0 ? Math.round(timerFrac * 48) : -1;
+    const commitQ = commit ? `${commit.idx}:${Math.round(commit.u * 24)}` : '';
     // Generous touch/PC row height (>= 48 CSS px even on 932x430 mobile!) without crowding the dialogue box
     const maxStackH = Math.max(160, Math.round(this.L.h * 0.56));
     const timerCss = timerFrac >= 0 ? Math.max(24, Math.round(30 * uScale)) : 0;
@@ -1111,7 +1344,7 @@ export class Dialogue {
     const rawRowCss = Math.max(48, Math.round(62 * uScale));
     const fitRowCss = Math.floor((maxStackH - timerCss - Math.max(0, choices.length - 1) * gapCss) / Math.max(1, choices.length));
     const rowCss = Math.max(42, Math.min(rawRowCss, fitRowCss));
-    const key = `${this.i}|${this.choiceSel}|${timerQ}|${wPx}|${rowCss}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${language}`;
+    const key = `${this.i}|${this.choiceSel}|${timerQ}|${commitQ}|${wPx}|${rowCss}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${language}`;
     if (key === this.choiceKey) return;
     this.choiceKey = key;
     this.choiceRowH = rowCss;
@@ -1129,8 +1362,10 @@ export class Dialogue {
     g.clearRect(0, 0, cw, ch);
     const u = Math.max(1, Math.round(2 * Math.max(0.85, uScale) * dpr));
 
-    // Top bidirectional stepped-pixel gold/crimson countdown bar with center diamond (Codex mockup)
+    // Top bidirectional stepped-pixel gold/crimson countdown bar with center diamond (fades cleanly once committed)
     if (timerFrac >= 0) {
+      g.save();
+      if (commit) g.globalAlpha = Math.max(0, 1 - commit.u * 2.8);
       const barY = Math.round(timerPad * 0.36);
       const barH = Math.max(4 * u, Math.round(10 * uScale * dpr));
       const barW = Math.round(cw * 0.92);
@@ -1164,26 +1399,51 @@ export class Dialogue {
       this.fillPixelDiamond(g, Math.round(cw / 2), dCy, dR + u, '#07060b');
       this.fillPixelDiamond(g, Math.round(cw / 2), dCy, dR, '#f2d282', true, '#18131d');
       this.fillPixelDiamond(g, Math.round(cw / 2), dCy, Math.max(2, Math.round(dR * 0.32)), '#fff4cc');
+      g.restore();
     }
 
     const fpx = Math.round(Math.max(19, Math.min(26, rowCss * 0.44)) * dpr);
     const tagPx = Math.round(Math.max(15, Math.min(20, rowCss * 0.33)) * dpr);
     const ks = Math.max(1, Math.round(Math.max(1.15, 1.35 * uScale) * dpr));
     choices.forEach((opt, idx) => {
+      const isChosen = commit ? idx === commit.idx : false;
+      const isDimmed = commit ? idx !== commit.idx : false;
+      const dimAlpha = isDimmed ? Math.max(0, 1 - commit!.u * 2.5) : 1;
+      if (dimAlpha <= 0.02) return;
+      g.save();
+      g.globalAlpha = dimAlpha;
       const ry = timerPad + idx * (rowH + gapY);
-      const active = idx === this.choiceSel;
+      const active = commit ? isChosen : idx === this.choiceSel;
+      const flashK = isChosen ? Math.max(0, 1 - commit!.u * 1.45) : 0;
       drawPixelPlaque(g, 0, ry, cw, rowH, u, {
         active,
-        bg: active ? '#18141f' : '#12101a',
-        hi: active ? '#2c2436' : '#1b1824',
+        bg: isChosen ? '#261b24' : active ? '#18141f' : '#12101a',
+        hi: isChosen ? '#443038' : active ? '#2c2436' : '#1b1824',
         border: '#06050a',
-        inner: active ? '#f0cf7a' : '#686070',
-        accent: active ? '#ffeaa8' : '#8a7e6e',
+        inner: isChosen ? '#fff2b0' : active ? '#f0cf7a' : '#686070',
+        accent: isChosen ? '#fffbe0' : active ? '#ffeaa8' : '#8a7e6e',
         rivets: true,
-        accentBar: active ? EDGE_R : undefined,
+        accentBar: active ? (isChosen ? '#e84836' : EDGE_R) : undefined,
       });
-      // Subtle diagonal golden sheen across focused plaque
-      if (active) {
+      // Subtle diagonal golden sheen across focused plaque, or crisp lock-in gold sweep on commit!
+      if (isChosen) {
+        const cu = commit!.u;
+        if (flashK > 0.02) {
+          g.fillStyle = `rgba(255, 236, 168, ${(0.28 * flashK).toFixed(2)})`;
+          g.fillRect(u * 3, ry + u * 2, cw - u * 6, rowH - u * 4);
+        }
+        const bandW = Math.round(cw * 0.24);
+        const bx = Math.round(-bandW + (cw + bandW * 1.4) * Math.min(1, cu * 1.35));
+        g.save();
+        g.beginPath();
+        g.rect(u * 3, ry + u * 2, cw - u * 6, rowH - u * 4);
+        g.clip();
+        g.fillStyle = 'rgba(255, 248, 210, 0.34)';
+        g.fillRect(bx, ry + u * 2, bandW, rowH - u * 4);
+        g.fillStyle = 'rgba(255, 252, 235, 0.55)';
+        g.fillRect(bx + Math.round(bandW * 0.35), ry + u * 2, Math.max(u * 2, Math.round(bandW * 0.22)), rowH - u * 4);
+        g.restore();
+      } else if (active) {
         g.fillStyle = 'rgba(240, 207, 122, 0.08)';
         g.fillRect(u * 4, ry + u * 2, Math.round(cw * 0.42), rowH - u * 4);
       }
@@ -1192,8 +1452,8 @@ export class Dialogue {
       // Focused row gets crisp double antique-gold pixel diamond cursor (Codex mockup)
       if (active) {
         const dr = Math.max(3, Math.round(4.5 * Math.max(0.85, uScale) * dpr));
-        this.fillPixelDiamond(g, lx + dr, midY, dr, '#f2d282', true, '#241a18');
-        this.fillPixelDiamond(g, lx + dr * 3 + u, midY, dr, '#fff0b8', true, '#64201a');
+        this.fillPixelDiamond(g, lx + dr, midY, dr, isChosen ? '#fff8cc' : '#f2d282', true, '#241a18');
+        this.fillPixelDiamond(g, lx + dr * 3 + u, midY, dr, '#fff8d4', true, isChosen ? '#b82e22' : '#64201a');
         lx += dr * 4 + Math.round(12 * uScale * dpr);
       }
       // Keyboard-only crisp square keycap [1]/[2]/[3] (hidden on touch/pad!)
@@ -1203,7 +1463,7 @@ export class Dialogue {
         paintKeyCap(g, cap, lx, Math.round(midY - (KEYCAP_H * ks) / 2), ks, active);
         lx += kw + Math.round(12 * uScale * dpr);
       }
-      // Han-style bordered seal box (vermilion when focused, muted bronze/slate when inactive)
+      // Han-style bordered seal box (vermilion stamp flash when committed!)
       if (opt.tag) {
         const tagStr = t(opt.tag);
         const padT = Math.round(8 * Math.max(0.85, uScale) * dpr);
@@ -1211,9 +1471,9 @@ export class Dialogue {
         const th = Math.round(tagPx * 1.42);
         const ty = Math.round(midY - th / 2);
         const isSilent = opt.tag === '沉默' || opt.tag === '孤冷';
-        const sealBg = active ? '#8e241e' : isSilent ? '#20242e' : '#2c231a';
-        const sealRim = active ? '#f07c64' : isSilent ? '#7e8898' : '#b89452';
-        const sealTxt = active ? '#fff4dc' : isSilent ? '#c4ccd8' : '#e0c488';
+        const sealBg = isChosen ? '#c42f24' : active ? '#8e241e' : isSilent ? '#20242e' : '#2c231a';
+        const sealRim = isChosen ? '#fff0a8' : active ? '#f07c64' : isSilent ? '#7e8898' : '#b89452';
+        const sealTxt = isChosen ? '#ffffff' : active ? '#fff4dc' : isSilent ? '#c4ccd8' : '#e0c488';
         g.fillStyle = '#07050a';
         g.fillRect(lx - u, ty - u, tw + u * 2, th + u * 2);
         g.fillStyle = sealBg;
@@ -1223,10 +1483,30 @@ export class Dialogue {
         g.fillRect(lx, ty + th - u, tw, u);
         g.fillRect(lx, ty, u, th);
         g.fillRect(lx + tw - u, ty, u, th);
+        // 4-corner vermilion seal stamp impact sparks on commit!
+        if (isChosen && commit!.u < 0.72) {
+          const sp = Math.round((1 + commit!.u * 3.5) * u);
+          g.fillStyle = '#fff5c8';
+          g.fillRect(lx - sp, ty - sp, u * 2, u); g.fillRect(lx - sp, ty - sp, u, u * 2);
+          g.fillRect(lx + tw + sp - u * 2, ty - sp, u * 2, u); g.fillRect(lx + tw + sp - u, ty - sp, u, u * 2);
+          g.fillRect(lx - sp, ty + th + sp - u, u * 2, u); g.fillRect(lx - sp, ty + th + sp - u * 2, u, u * 2);
+          g.fillRect(lx + tw + sp - u * 2, ty + th + sp - u, u * 2, u); g.fillRect(lx + tw + sp - u, ty + th + sp - u * 2, u, u * 2);
+        }
         bodyText(g, tagStr, lx + padT, Math.round(midY - tagPx / 2), tagPx, sealTxt, 'left', '#07050b');
         lx += tw + Math.round(14 * Math.max(0.85, uScale) * dpr);
       }
-      bodyText(g, t(opt.label), lx, Math.round(midY - fpx / 2), fpx, active ? '#fff8e6' : '#ded6c8', 'left', '#07050b');
+      bodyText(g, t(opt.label), lx, Math.round(midY - fpx / 2), fpx, isChosen ? '#ffffff' : active ? '#fff8e6' : '#ded6c8', 'left', '#07050b');
+      // Right-end golden pixel star burst locking in the chosen plaque!
+      if (isChosen) {
+        const starX = cw - Math.round(22 * uScale * dpr);
+        const burstR = Math.round((4 + commit!.u * 6) * Math.max(0.85, uScale) * dpr);
+        this.fillPixelDiamond(g, starX, midY, Math.max(3, Math.round(5 * uScale * dpr)), '#fff4c4');
+        this.fillPixelDiamond(g, starX, midY, Math.max(2, Math.round(2.5 * uScale * dpr)), '#b82e22');
+        g.fillStyle = '#fffbe4';
+        g.fillRect(starX - burstR, midY - Math.floor(u / 2), burstR * 2, u);
+        g.fillRect(starX - Math.floor(u / 2), midY - burstR, u, burstR * 2);
+      }
+      g.restore();
     });
     const hd = BODY_FONT.current !== 'pixel';
     if (!this.choiceTex || resized) {
@@ -1351,19 +1631,44 @@ export class Dialogue {
       else g.fillRect(cx + i, cy - Math.round(r * 0.5) + d, 1, thick);
     }
   }
+  /** Helper: draw a crisp stepped-pixel 8-ray starburst + diamond shockwave when a swipe locks into its destination socket */
+  private paintSwipeBurst(g: CanvasRenderingContext2D, cx: number, cy: number, baseR: number, u: number, commitU: number) {
+    const cu = Math.max(0, Math.min(1, commitU));
+    const ringR = Math.round(baseR * (1.15 + cu * 1.45));
+    const rayLen = Math.round(baseR * (1.2 + (1 - Math.abs(cu - 0.35) * 1.2) * 1.45));
+    // Hollow expanding golden-ivory stepped diamond shockwave
+    g.fillStyle = cu < 0.45 ? '#fffbe6' : '#ffd872';
+    for (let dy = -ringR; dy <= ringR; dy++) {
+      const sp = ringR - Math.abs(dy);
+      g.fillRect(cx - sp, cy + dy, u, 1);
+      g.fillRect(cx + sp - u + 1, cy + dy, u, 1);
+    }
+    // Crisp cardinal ivory-gold slash cross
+    g.fillStyle = '#ffffff';
+    g.fillRect(cx - rayLen, cy - Math.floor(u / 2), rayLen * 2, u);
+    g.fillRect(cx - Math.floor(u / 2), cy - rayLen, u, rayLen * 2);
+    // Stepped diagonal sparks shooting outward
+    const diag = Math.round(ringR * 0.68);
+    g.fillStyle = '#ffe588';
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+      g.fillRect(cx + dx * diag - Math.floor(u / 2), cy + dy * diag - Math.floor(u / 2), u * 2, u * 2);
+    }
+  }
   /** act-225: Detroit-style forged-iron & antique-gold pixel swipe/slide gesture rail (horizontal or vertical) with device-adaptive prompt */
-  private paintSwipeAction(act: ActionSpec, frac: number, nudgeBump: number, uScale: number) {
+  private paintSwipeAction(act: ActionSpec, frac: number, nudgeBump: number, uScale: number, commitU = -1) {
     const dir = act.swipe ?? 'right';
     const dpr = Math.max(1, Math.round(this.L.dpr || 1));
-    const eff = Math.max(0, Math.min(1, Math.max(frac, nudgeBump)));
+    const eff = commitU >= 0 ? 1 : Math.max(0, Math.min(1, Math.max(frac, nudgeBump)));
     const fq = Math.round(eff * 48);
+    const cq = commitU >= 0 ? Math.round(commitU * 20) : -1;
     const animStep = Math.floor(this.t * 10) % 12;
     const nudging = nudgeBump > 0.01 ? 1 : 0;
     const touchUI = isTouchLayout(PAD.device);
-    const key = `SW|${act.verb}|${dir}|${fq}|${animStep}|${nudging}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${touchUI ? 1 : 0}|${PAD.family}|${language}`;
+    const key = `SW|${act.verb}|${dir}|${fq}|${cq}|${animStep}|${nudging}|${uScale.toFixed(2)}|${dpr}|${PAD.device}|${touchUI ? 1 : 0}|${PAD.family}|${language}`;
     if (key === this.actionKey) return;
     this.actionKey = key;
 
+    const committed = commitU >= 0;
     const s = Math.max(0.76, uScale);
     const u = Math.max(1, Math.round(2 * s * dpr));
     const fpx = Math.round(Math.max(22, 27 * s) * dpr);
@@ -1406,15 +1711,22 @@ export class Dialogue {
 
       // Main forged-iron dark lacquer plaque
       drawPixelPlaque(g, 0, topOff, cw, bodyH, u, {
-        active: true, bg: '#13101b', hi: '#241e30', border: '#06050a',
-        inner: eff > 0.1 || nudging ? '#ffe082' : '#d8ae56', accent: '#fff0b4', rivets: true,
+        active: true, bg: committed ? '#241b24' : '#13101b', hi: committed ? '#3f2e3a' : '#241e30', border: '#06050a',
+        inner: committed ? '#fff6c4' : eff > 0.1 || nudging ? '#ffe082' : '#d8ae56', accent: committed ? '#ffffff' : '#fff0b4', rivets: true,
       });
+      if (committed) {
+        const flashK = Math.max(0, 1 - commitU * 1.4);
+        if (flashK > 0.02) {
+          g.fillStyle = `rgba(255, 240, 180, ${(0.28 * flashK).toFixed(2)})`;
+          g.fillRect(u * 3, topOff + u * 2, cw - u * 6, bodyH - u * 4);
+        }
+      }
 
       // Top raised vermilion device badge + inline pixel keycap [D]/[A] on desktop
       const sx = Math.round((cw - sealW) / 2);
       g.fillStyle = '#07050a'; g.fillRect(sx - u, 0, sealW + u * 2, topSealH + u);
-      g.fillStyle = nudging ? '#b83226' : '#8e221b'; g.fillRect(sx, u, sealW, topSealH - u);
-      g.fillStyle = nudging ? '#ffe49e' : '#f0a070';
+      g.fillStyle = committed ? '#c83424' : nudging ? '#b83226' : '#8e221b'; g.fillRect(sx, u, sealW, topSealH - u);
+      g.fillStyle = committed ? '#fff8cc' : nudging ? '#ffe49e' : '#f0a070';
       g.fillRect(sx, u, sealW, u); g.fillRect(sx, topSealH - u, sealW, u);
       g.fillRect(sx, u, u, topSealH - u); g.fillRect(sx + sealW - u, u, u, topSealH - u);
       const sealMidY = Math.round(topSealH * 0.52);
@@ -1426,16 +1738,16 @@ export class Dialogue {
 
       // Bold story verb centered with clean breathing room below the top seal
       const verbY = topSealH + Math.round(10 * s * dpr);
-      bodyText(g, verb, Math.round(cw / 2), verbY, fpx, '#fff8e8', 'center', '#07050b');
+      bodyText(g, verb, Math.round(cw / 2), verbY, fpx, committed ? '#ffffff' : '#fff8e8', 'center', '#07050b');
 
       // Forged-iron horizontal swipe track
       const tx0 = Math.round((cw - trackW) / 2);
       const ty0 = ch - trackH - Math.round(14 * s * dpr);
       const trackMidY = ty0 + Math.round(trackH / 2);
       g.fillStyle = '#06050a'; g.fillRect(tx0 - u, ty0 - u, trackW + u * 2, trackH + u * 2);
-      g.fillStyle = '#7e663e'; g.fillRect(tx0, ty0, trackW, u); g.fillRect(tx0, ty0 + trackH - u, trackW, u);
+      g.fillStyle = committed ? '#fff2b0' : '#7e663e'; g.fillRect(tx0, ty0, trackW, u); g.fillRect(tx0, ty0 + trackH - u, trackW, u);
       g.fillRect(tx0, ty0, u, trackH); g.fillRect(tx0 + trackW - u, ty0, u, trackH);
-      g.fillStyle = '#181422'; g.fillRect(tx0 + u, ty0 + u, trackW - u * 2, trackH - u * 2);
+      g.fillStyle = committed ? '#322620' : '#181422'; g.fillRect(tx0 + u, ty0 + u, trackW - u * 2, trackH - u * 2);
 
       // Travel range inside track
       const padKnob = Math.round(trackH * 0.62);
@@ -1456,25 +1768,27 @@ export class Dialogue {
       // Molten gold -> ivory stepped fill trail behind sliding knob
       const fillL = Math.min(startX, knobX), fillW = Math.abs(knobX - startX);
       if (fillW > 0) {
-        const barH = Math.max(u * 2, Math.round(trackH * 0.44));
+        const barH = Math.max(u * 2, Math.round(trackH * (committed ? 0.66 : 0.44)));
         const barY = trackMidY - Math.round(barH / 2);
-        g.fillStyle = '#d49a36'; g.fillRect(fillL, barY, fillW, barH);
-        g.fillStyle = '#ffe588'; g.fillRect(fillL, barY, fillW, Math.max(1, Math.round(barH * 0.52)));
-        g.fillStyle = '#fff9de'; g.fillRect(fillL, barY, fillW, Math.max(1, Math.round(barH * 0.24)));
+        g.fillStyle = committed ? '#ffd86a' : '#d49a36'; g.fillRect(fillL, barY, fillW, barH);
+        g.fillStyle = committed ? '#fff8cc' : '#ffe588'; g.fillRect(fillL, barY, fillW, Math.max(1, Math.round(barH * 0.62)));
+        g.fillStyle = '#ffffff'; g.fillRect(fillL, barY, fillW, Math.max(1, Math.round(barH * (committed ? 0.38 : 0.24))));
       }
 
       // Destination target diamond socket
       const tgtR = Math.max(4, Math.round(trackH * 0.34));
       this.fillPixelDiamond(g, endX, trackMidY, tgtR + u, '#07050a');
-      this.fillPixelDiamond(g, endX, trackMidY, tgtR, eff >= 0.75 ? '#ff7452' : '#d6b05c', true, eff >= 0.75 ? '#ffe49e' : '#1b1626');
+      this.fillPixelDiamond(g, endX, trackMidY, tgtR, committed ? '#ffffff' : eff >= 0.75 ? '#ff7452' : '#d6b05c', true, committed ? '#fff0a8' : eff >= 0.75 ? '#ffe49e' : '#1b1626');
 
       // Sliding forged-gold hilt/grip diamond knob + bright leading spark cross
       const knobR = Math.max(6, Math.round(trackH * 0.56));
       this.fillPixelDiamond(g, knobX, trackMidY, knobR + u, '#06050a');
-      this.fillPixelDiamond(g, knobX, trackMidY, knobR, eff > 0.08 ? '#fff0b2' : '#f0cb72');
-      this.fillPixelDiamond(g, knobX, trackMidY, Math.max(3, Math.round(knobR * 0.56)), '#98261e');
+      this.fillPixelDiamond(g, knobX, trackMidY, knobR, committed ? '#ffffff' : eff > 0.08 ? '#fff0b2' : '#f0cb72');
+      this.fillPixelDiamond(g, knobX, trackMidY, Math.max(3, Math.round(knobR * 0.56)), committed ? '#d83828' : '#98261e');
       this.fillPixelDiamond(g, knobX, trackMidY, Math.max(2, Math.round(knobR * 0.28)), '#fff8e0');
-      if (eff > 0.05) {
+      if (committed) {
+        this.paintSwipeBurst(g, endX, trackMidY, knobR, u, commitU);
+      } else if (eff > 0.05) {
         g.fillStyle = '#fffaf0';
         g.fillRect(knobX - u * 3, trackMidY, u * 6, u);
         g.fillRect(knobX, trackMidY - u * 3, u, u * 6);
@@ -1516,13 +1830,20 @@ export class Dialogue {
     const leftTotH = topOff + leftBodyH;
     const ly0 = Math.round((ch - leftTotH) / 2);
     drawPixelPlaque(g, 0, ly0 + topOff, leftW, leftBodyH, u, {
-      active: true, bg: '#13101b', hi: '#241e30', border: '#06050a',
-      inner: eff > 0.1 || nudging ? '#ffe082' : '#d8ae56', accent: '#fff0b4', rivets: true,
+      active: true, bg: committed ? '#241b24' : '#13101b', hi: committed ? '#3f2e3a' : '#241e30', border: '#06050a',
+      inner: committed ? '#fff6c4' : eff > 0.1 || nudging ? '#ffe082' : '#d8ae56', accent: committed ? '#ffffff' : '#fff0b4', rivets: true,
     });
+    if (committed) {
+      const flashK = Math.max(0, 1 - commitU * 1.4);
+      if (flashK > 0.02) {
+        g.fillStyle = `rgba(255, 240, 180, ${(0.28 * flashK).toFixed(2)})`;
+        g.fillRect(u * 3, ly0 + topOff + u * 2, leftW - u * 6, leftBodyH - u * 4);
+      }
+    }
     const sx = Math.round((leftW - sealW) / 2);
     g.fillStyle = '#07050a'; g.fillRect(sx - u, ly0, sealW + u * 2, topSealH + u);
-    g.fillStyle = nudging ? '#b83226' : '#8e221b'; g.fillRect(sx, ly0 + u, sealW, topSealH - u);
-    g.fillStyle = nudging ? '#ffe49e' : '#f0a070';
+    g.fillStyle = committed ? '#c83424' : nudging ? '#b83226' : '#8e221b'; g.fillRect(sx, ly0 + u, sealW, topSealH - u);
+    g.fillStyle = committed ? '#fff8cc' : nudging ? '#ffe49e' : '#f0a070';
     g.fillRect(sx, ly0 + u, sealW, u); g.fillRect(sx, ly0 + topSealH - u, sealW, u);
     g.fillRect(sx, ly0 + u, u, topSealH - u); g.fillRect(sx + sealW - u, ly0 + u, u, topSealH - u);
     const sealMidY = ly0 + Math.round(topSealH * 0.52);
@@ -1532,17 +1853,17 @@ export class Dialogue {
       paintKeyCap(g, keyCap, slx + bodyW(sealText, sealPx) + capGap, Math.round(sealMidY - (KEYCAP_H * ks) / 2), ks, true);
     }
     const verbMidY = ly0 + topSealH + Math.round((leftTotH - topSealH) * 0.48);
-    bodyText(g, verb, Math.round(leftW / 2), Math.round(verbMidY - fpx / 2), fpx, '#fff8e8', 'center', '#07050b');
+    bodyText(g, verb, Math.round(leftW / 2), Math.round(verbMidY - fpx / 2), fpx, committed ? '#ffffff' : '#fff8e8', 'center', '#07050b');
 
     // Right tall forged-iron vertical track
     const tx0 = leftW + gapX + railPad;
     const ty0 = railPad;
     const trackMidX = tx0 + Math.round(trackW / 2);
     g.fillStyle = '#06050a'; g.fillRect(tx0 - u, ty0 - u, trackW + u * 2, trackH + u * 2);
-    g.fillStyle = eff > 0.1 || nudging ? '#f2cf78' : '#8c7246';
+    g.fillStyle = committed ? '#fff2b0' : eff > 0.1 || nudging ? '#f2cf78' : '#8c7246';
     g.fillRect(tx0, ty0, trackW, u); g.fillRect(tx0, ty0 + trackH - u, trackW, u);
     g.fillRect(tx0, ty0, u, trackH); g.fillRect(tx0 + trackW - u, ty0, u, trackH);
-    g.fillStyle = '#181422'; g.fillRect(tx0 + u, ty0 + u, trackW - u * 2, trackH - u * 2);
+    g.fillStyle = committed ? '#322620' : '#181422'; g.fillRect(tx0 + u, ty0 + u, trackW - u * 2, trackH - u * 2);
 
     const padKnob = Math.round(trackW * 0.62);
     const startY = dir === 'up' ? ty0 + trackH - padKnob : ty0 + padKnob;
@@ -1562,25 +1883,27 @@ export class Dialogue {
     // Molten gold -> ivory stepped fill trail behind rising knob
     const fillT = Math.min(startY, knobY), fillH = Math.abs(knobY - startY);
     if (fillH > 0) {
-      const barW = Math.max(u * 2, Math.round(trackW * 0.44));
+      const barW = Math.max(u * 2, Math.round(trackW * (committed ? 0.66 : 0.44)));
       const barX = trackMidX - Math.round(barW / 2);
-      g.fillStyle = '#d49a36'; g.fillRect(barX, fillT, barW, fillH);
-      g.fillStyle = '#ffe588'; g.fillRect(barX, fillT, Math.max(1, Math.round(barW * 0.52)), fillH);
-      g.fillStyle = '#fff9de'; g.fillRect(barX, fillT, Math.max(1, Math.round(barW * 0.24)), fillH);
+      g.fillStyle = committed ? '#ffd86a' : '#d49a36'; g.fillRect(barX, fillT, barW, fillH);
+      g.fillStyle = committed ? '#fff8cc' : '#ffe588'; g.fillRect(barX, fillT, Math.max(1, Math.round(barW * 0.62)), fillH);
+      g.fillStyle = '#ffffff'; g.fillRect(barX, fillT, Math.max(1, Math.round(barW * (committed ? 0.38 : 0.24))), fillH);
     }
 
     // Destination socket diamond at top (or bottom)
     const tgtR = Math.max(4, Math.round(trackW * 0.34));
     this.fillPixelDiamond(g, trackMidX, endY, tgtR + u, '#07050a');
-    this.fillPixelDiamond(g, trackMidX, endY, tgtR, eff >= 0.75 ? '#ff7452' : '#d6b05c', true, eff >= 0.75 ? '#ffe49e' : '#1b1626');
+    this.fillPixelDiamond(g, trackMidX, endY, tgtR, committed ? '#ffffff' : eff >= 0.75 ? '#ff7452' : '#d6b05c', true, committed ? '#fff0a8' : eff >= 0.75 ? '#ffe49e' : '#1b1626');
 
     // Sliding forged-gold grip diamond knob
     const knobR = Math.max(6, Math.round(trackW * 0.56));
     this.fillPixelDiamond(g, trackMidX, knobY, knobR + u, '#06050a');
-    this.fillPixelDiamond(g, trackMidX, knobY, knobR, eff > 0.08 ? '#fff0b2' : '#f0cb72');
-    this.fillPixelDiamond(g, trackMidX, knobY, Math.max(3, Math.round(knobR * 0.56)), '#98261e');
+    this.fillPixelDiamond(g, trackMidX, knobY, knobR, committed ? '#ffffff' : eff > 0.08 ? '#fff0b2' : '#f0cb72');
+    this.fillPixelDiamond(g, trackMidX, knobY, Math.max(3, Math.round(knobR * 0.56)), committed ? '#d83828' : '#98261e');
     this.fillPixelDiamond(g, trackMidX, knobY, Math.max(2, Math.round(knobR * 0.28)), '#fff8e0');
-    if (eff > 0.05) {
+    if (committed) {
+      this.paintSwipeBurst(g, trackMidX, endY, knobR, u, commitU);
+    } else if (eff > 0.05) {
       g.fillStyle = '#fffaf0';
       g.fillRect(trackMidX - u * 3, knobY, u * 6, u);
       g.fillRect(trackMidX, knobY - u * 3, u, u * 6);
@@ -1600,6 +1923,125 @@ export class Dialogue {
     }
     this.actionW = cw / dpr; this.actionH = ch / dpr;
   }
+  /** Top-left restrained Han-seal consequence echo ("杜五记在了心里" / "静按刀镡，以刃作答") */
+  private updateEcho(dt: number) {
+    const es = this.echoState;
+    if (!es) { this.echoMesh.visible = false; return; }
+    es.t += dt;
+    if (es.t >= es.dur) {
+      this.echoState = null;
+      this.echoMesh.visible = false;
+      return;
+    }
+    const L = this.L;
+    const uScale = uiScale(L.w, L.h, 0.72, 2.8);
+    const safe = uiSafeInsets(L.w, L.h);
+    const inU = Math.min(1, es.t / 0.22);
+    const outU = es.t > es.dur - 0.55 ? Math.max(0, 1 - (es.t - (es.dur - 0.55)) / 0.55) : 1;
+    const alpha = Math.min(inU * inU * (3 - 2 * inU), outU);
+    const stampU = Math.min(1, es.t / 0.28);
+    this.paintEcho(es.seal, es.text, es.tone, stampU, uScale);
+    const easeIn = 1 - Math.pow(1 - inU, 3);
+    const slideX = Math.round(-(1 - easeIn) * 24 * uScale);
+    const driftY = Math.round(-(1 - outU) * 6 * uScale);
+    const cx = Math.round(safe.left + 18 * uScale + this.echoW / 2 + slideX);
+    const cy = Math.round(safe.top + 16 * uScale + this.echoH / 2 + driftY);
+    (this.echoMesh.material as THREE.MeshBasicMaterial).opacity = alpha;
+    this.echoMesh.visible = alpha > 0.01;
+    if (this.ov) { this.echoMesh.position.set(cx, -cy, 0); this.echoMesh.scale.set(this.echoW, this.echoH, 1); }
+    else { L.at(cx, cy, L.px(8 * uScale), this.echoMesh.position); this.echoMesh.scale.set(L.px(this.echoW, L.px(8 * uScale)), L.px(this.echoH, L.px(8 * uScale)), 1); }
+  }
+  private paintEcho(seal: string, textRaw: string, tone: EchoTone, stampU: number, uScale: number) {
+    const dpr = Math.max(1, Math.round(this.L.dpr || 1));
+    const sq = Math.round(stampU * 14);
+    const key = `EC|${seal}|${textRaw}|${tone}|${sq}|${uScale.toFixed(2)}|${dpr}|${language}`;
+    if (key === this.echoKey) return;
+    this.echoKey = key;
+
+    const s = Math.max(0.76, uScale);
+    const u = Math.max(1, Math.round(2 * s * dpr));
+    const fpx = Math.round(Math.max(17, 20 * s) * dpr);
+    const sealPx = Math.round(Math.max(16, 19 * s) * dpr);
+    const msgStr = t(textRaw);
+    const sealStr = language === 'en' ? (tone === 'warm' ? '+' : tone === 'cold' ? '-' : '*') : t(seal);
+    const sealBox = Math.round(Math.max(28, 34 * s) * dpr);
+    const padX = Math.round(14 * s * dpr);
+    const gapX = Math.round(11 * s * dpr);
+    const padY = Math.round(9 * s * dpr);
+    const textWpx = bodyW(msgStr, fpx);
+    const cw = padX + sealBox + gapX + textWpx + Math.round(18 * s * dpr);
+    const ch = Math.max(sealBox + padY * 2, Math.round(fpx * 1.45) + padY * 2);
+    const c = this.echoCanvas;
+    const resized = c.width !== cw || c.height !== ch;
+    if (resized) { c.width = cw; c.height = ch; }
+    const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, cw, ch);
+
+    const pal =
+      tone === 'warm'
+        ? { rim: '#e8b95c', acc: '#ffe9a8', sBg: '#a84220', sRim: '#ffd480', bar: '#e09644' }
+        : tone === 'cold'
+          ? { rim: '#7e96b2', acc: '#c8dced', sBg: '#233246', sRim: '#a8c2dc', bar: '#6e8aa8' }
+          : { rim: '#d8a64e', acc: '#ffe8a0', sBg: '#96221c', sRim: '#f48668', bar: '#c43228' };
+
+    drawPixelPlaque(g, 0, 0, cw, ch, u, {
+      active: true, bg: '#12101a', hi: '#221c2c', border: '#06050a',
+      inner: pal.rim, accent: pal.acc, rivets: true, accentBar: pal.bar,
+    });
+    // Initial light sweep across the echo ribbon as the Han chop stamps down
+    if (stampU < 0.95) {
+      const bandW = Math.round(cw * 0.22);
+      const bx = Math.round(-bandW + (cw + bandW) * stampU);
+      g.save();
+      g.beginPath();
+      g.rect(u * 3, u * 2, cw - u * 6, ch - u * 4);
+      g.clip();
+      g.fillStyle = 'rgba(255, 244, 200, 0.24)';
+      g.fillRect(bx, u * 2, bandW, ch - u * 4);
+      g.restore();
+    }
+
+    const midY = Math.round(ch / 2);
+    const sx = padX;
+    const sy = Math.round(midY - sealBox / 2);
+    // Square Han chop seal box
+    g.fillStyle = '#06050a';
+    g.fillRect(sx - u, sy - u, sealBox + u * 2, sealBox + u * 2);
+    g.fillStyle = pal.sBg;
+    g.fillRect(sx, sy, sealBox, sealBox);
+    g.fillStyle = pal.sRim;
+    g.fillRect(sx, sy, sealBox, u);
+    g.fillRect(sx, sy + sealBox - u, sealBox, u);
+    g.fillRect(sx, sy, u, sealBox);
+    g.fillRect(sx + sealBox - u, sy, u, sealBox);
+    bodyText(g, sealStr, Math.round(sx + sealBox / 2), Math.round(midY - sealPx / 2), sealPx, '#fff6e2', 'center', '#07050b');
+
+    if (stampU < 0.72) {
+      const sp = Math.round((1 + stampU * 2.5) * u);
+      g.fillStyle = '#fff5cc';
+      g.fillRect(sx - sp, sy - sp, u * 2, u);
+      g.fillRect(sx + sealBox + sp - u * 2, sy - sp, u * 2, u);
+      g.fillRect(sx - sp, sy + sealBox + sp - u, u * 2, u);
+      g.fillRect(sx + sealBox + sp - u * 2, sy + sealBox + sp - u, u * 2, u);
+    }
+
+    const tx = sx + sealBox + gapX;
+    bodyText(g, msgStr, tx, Math.round(midY - fpx / 2), fpx, '#f6eee0', 'left', '#07050b');
+
+    const hd = BODY_FONT.current !== 'pixel';
+    if (!this.echoTex || resized) {
+      this.echoTex?.dispose();
+      this.echoTex = new THREE.CanvasTexture(c);
+      this.echoTex.colorSpace = THREE.SRGBColorSpace; this.echoTex.generateMipmaps = false;
+      this.echoTex.magFilter = this.echoTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+      (this.echoMesh.material as THREE.MeshBasicMaterial).map = this.echoTex;
+      (this.echoMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
+    } else {
+      this.echoTex.magFilter = this.echoTex.minFilter = hd ? THREE.LinearFilter : THREE.NearestFilter;
+      this.echoTex.needsUpdate = true;
+    }
+    this.echoW = cw / dpr; this.echoH = ch / dpr;
+  }
   private portraits(dt: number, speaker: 'L' | 'R' | null, sx: number, sy: number) {
     const L = this.L, dpr = GL.renderer?.getPixelRatio() || L.dpr || 1, Z = -0.5;
     const snap = (v: number) => Math.round(v * dpr) / dpr;
@@ -1616,7 +2058,7 @@ export class Dialogue {
       S.pop = Math.max(0, S.pop - dt / 0.24);
       S.jolt = Math.max(0, S.jolt - dt / 0.34);
       const curL = this.lines[this.i];
-      const narr = this.on && (curL?.who === 'act' || !!curL?.action); S.away += ((narr ? 1 : 0) - S.away) * Math.min(1, dt * 9);
+      const narr = this.on && (curL?.who === 'act' || !!curL?.action || !!this.postBeat); S.away += ((narr ? 1 : 0) - S.away) * Math.min(1, dt * 9);
       const inK = 1 - Math.pow(1 - S.k, 3), outK = this.on ? 0 : 1 - this.outK * this.outK, dir = s === 'L' ? 1 : -1;
       const pkDev = Math.max(2, Math.round((L.h * dpr) / S.ih));
       const pk = (pkDev * (0.85 + 0.15 * S.on)) / dpr, hP = S.ih * pk, wP = Math.round(S.ih * S.aspect) * pk;

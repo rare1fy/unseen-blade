@@ -1560,7 +1560,15 @@ class Title {
       if (this.frame) this.split();
     }
     if (this.beat === 'split') {
-      if (this.holdF > 0) { if (this.holdF === 3) precompile(); this.holdF--; this.bt = 0; } else this.slide();
+      if (this.enterWait) {
+        this.enterWaitT += rdt;
+        // Keep the glowing white slash seam crisp while the destination stage finishes loading behind the closed slabs.
+        const W = this.host.ov.w, c = this.cutY;
+        this.ensureLine(); const [l0, l1] = this.line;
+        if (l0 && l1) { l0.visible = l1.visible = true; place(l0, 0, c - 2, W, 2); place(l1, 0, c, W, 2); for (const l of [l0, l1]) (l.material as THREE.MeshBasicMaterial).opacity = 1; }
+        if (this.enterWaitT > 12) { this.enterWait = false; this.holdF = 3; }
+        this.bt = 0;
+      } else if (this.holdF > 0) { if (this.holdF === 3) precompile(); this.holdF--; this.bt = 0; } else this.slide();
     }
     this.layout(); this.drawOverlay(rdt); this.drawMenu(rdt);
   }
@@ -1795,13 +1803,13 @@ class Title {
     } catch (e) { console.error('[title] frame grab failed', e); this.grabbed = false; this.frame = new THREE.CanvasTexture(document.createElement('canvas')); }
   };
 
-  private holdF = 0;
+  private holdF = 0; private enterWait = false; private enterWaitT = 0;
   private split() {
     this.beat = 'split'; this.bt = 0;
     const ov = this.host.ov, W = ov.w, H = ov.h, c = this.cutY, v = 1 - c / H;
     if (!this.grabbed) {
       this.beat = 'done';
-      void wipeTransit(() => { this.hideOverlay(); this.restore(); try { this.host.enter(this.choice); } catch (e) { console.error('[title] enter failed', e); } }).then(() => this.finish());
+      void wipeTransit(() => { this.hideOverlay(); this.restore(); try { return this.host.enter(this.choice); } catch (e) { console.error('[title] enter failed', e); } }).then(() => this.finish());
       return;
     }
     const makeSlab = (v0: number, v1: number) => {
@@ -1821,8 +1829,19 @@ class Title {
     const up = makeSlab(v, 1), dn = makeSlab(0, v);
     place(up, 0, 0, W, c); place(dn, 0, c, W, H - c); ov.scene.add(up, dn); this.slabs = [up, dn];
     this.hideOverlay(); this.restore();
-    try { this.host.enter(this.choice); } catch (e) { console.error('[title] enter failed', e); }
-    this.holdF = 3;
+    this.enterWait = false; this.enterWaitT = 0;
+    try {
+      const p = this.host.enter(this.choice);
+      if (p && typeof (p as PromiseLike<void>).then === 'function') {
+        this.enterWait = true;
+        Promise.resolve(p).catch(e => { console.error('[title] enter async failed', e); }).finally(() => {
+          this.enterWait = false;
+          this.holdF = 3;
+        });
+      } else {
+        this.holdF = 3;
+      }
+    } catch (e) { console.error('[title] enter failed', e); this.holdF = 3; }
     cue('swishHeavy', 0.7);
   }
 

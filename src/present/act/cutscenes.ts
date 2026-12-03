@@ -13,9 +13,10 @@ import { shake, slowmo, hitstop } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { flashSky } from '../scenes/stage';
 import { PLAY } from '../scenes/props';
+import { WALL_TALL } from '../asm/arena';
 import { playDeath } from '../v2/death';
 import { motionOf } from './ninjaAct';
-import { poseWallVault, snowPuff } from './prologue';
+import { poseHeroWallVault, snowPuff } from './prologue';
 import type { Foe, EKind } from './enemy';
 import type { Timeline, CineShot, V } from './timeline';
 import type { BattleActor } from '../bestiary/battle';
@@ -130,20 +131,21 @@ export function bossIntroShots(h: CineHost, boss: Foe, name: string, o: { prolog
   const b = boss.pos.clone();
   const p0 = h.hero.pos.clone();
 
-  // ---- act-157 / act-165 / act-174: Prologue Cui Xuan IMMEDIATE 3D wall-vault on frame 0
-  // Land realistically ~2.6m inside the west wall aligned with the north courtyard, then take a few crisp planted footsteps
-  // into a ~5.8m snowy standoff (ZERO 8m sliding/teleporting straight up to Cui Xuan's face!)
+  // ---- act-157 / act-165 / act-174 / act-241: Prologue Cui Xuan IMMEDIATE 3D wall-vault on frame 0
+  // Raised plaster wall (WALL_TALL = 3.50m + 4-cell coping + winter snow cap = 3.85m crest):
+  // dramatic low-to-high framing on the snowy ridge -> coil & push-off -> true-gravity ballistic arc ->
+  // zero-snap 3-point snow landing -> fluid rise into 3-4 measured footsteps toward Cui Xuan.
   if (o.prologue && boss.kind === 'cx_boss') {
-    const wallX = PLAY.x0 - 0.44;
-    const wallY = 2.66;
+    const wallX = PLAY.x0 - 0.35;
+    const wallY = WALL_TALL + 0.35; // 3.85m exact snowy ridge top of raised plaster wall
     // Choose a clean open courtyard landing Z clear of the west-wall stone plinths (around z = -5.4), ~6.5m south-west of Cui Xuan
     const landZ = Math.max(PLAY.z0 + 5.6, Math.min(PLAY.z1 - 3.0, b.z + 6.0));
-    const landPos = V3(Math.max(PLAY.x0 + 2.4, Math.min(b.x - 5.2, PLAY.x0 + 2.85)), 0, landZ);
+    const landPos = V3(Math.max(PLAY.x0 + 2.8, Math.min(b.x - 4.8, PLAY.x0 + 3.35)), 0, landZ);
     h.hold?.(landPos, 0.72);
     const landX = landPos.x;
     const lz = landPos.z;
     const standPos = V3(
-      Math.min(b.x - 3.6, landX + 2.55),
+      Math.min(b.x - 3.6, landX + 2.35),
       0,
       Math.max(PLAY.z0 + 3.6, Math.min(PLAY.z1 - 2.6, lz - 0.75)),
     );
@@ -153,11 +155,34 @@ export function bossIntroShots(h: CineHost, boss: Foe, name: string, o: { prolog
     const faceHeroYaw = Math.atan2(standPos.x - b.x, standPos.z - b.z);
     let landed = false, leaped = false;
 
-    // Shot 1A: Heroic angle on the snowy west wall crest — already crouched poised on frame 0, then springs cleanly into the yard
+    // True ballistic flight off the 3.85m snowy crest (apex ~4.28m, crisp accelerating drop ~0.77s)
+    const PERCH_DUR = 0.62;
+    const V0Y = 4.6;
+    const G_AIR = 24.5;
+    const AIR_DUR = (V0Y + Math.sqrt(V0Y * V0Y + 2 * G_AIR * wallY)) / G_AIR;
+    const SPLIT_U = 0.72; // Cut cleanly at 72% of flight from high crest camera to low ground-impact camera
+    const AIR_A = AIR_DUR * SPLIT_U;
+    const AIR_B = AIR_DUR * (1 - SPLIT_U);
+    const LAND_DUR = 0.72;
+    const WALK_DUR = 1.04;
+    const spanX = landX - wallX;
+    const airState = (uRaw: number) => {
+      const u = Math.max(0, Math.min(1, uRaw));
+      const ta = u * AIR_DUR;
+      // Slight ease-out horizontally for crisp initial spring off the eaves + steepening drop into snow
+      const xK = u * (1.16 - 0.16 * u);
+      const x = wallX + spanX * xK;
+      const y = Math.max(0, wallY + V0Y * ta - 0.5 * G_AIR * ta * ta);
+      const vx = (spanX / AIR_DUR) * (1.16 - 0.32 * u);
+      const vy = V0Y - G_AIR * ta;
+      return { u, x, y, vx, vy };
+    };
+
+    // Shot 1A: Heroic low-to-high angle inside the yard framing the towering 3.85m snowy ridge with generous apex headroom
     const shotWallPerch: CineShot = {
-      dur: 1.05, ease: 'out',
-      from: safeCam([PLAY.x0 + 6.4, 3.45, lz + 4.8], [PLAY.x0 + 0.6, 2.75, lz], 41),
-      to: safeCam([PLAY.x0 + 5.9, 3.35, lz + 4.4], [PLAY.x0 + 1.5, 2.45, lz], 40),
+      dur: PERCH_DUR + AIR_A, ease: 'inOut',
+      from: safeCam([PLAY.x0 + 8.6, 3.60, lz + 6.2], [wallX + 0.65, wallY + 0.90, lz], 44),
+      to: safeCam([PLAY.x0 + 7.8, 4.45, lz + 5.6], [wallX + 2.35, wallY + 0.95, lz], 43),
       at: [
         [0, () => {
           cue('snowWind', 0.65);
@@ -171,91 +196,95 @@ export function bossIntroShots(h: CineHost, boss: Foe, name: string, o: { prolog
           h.hero.a.off.set(0, wallY, 0);
           h.hero.a.yaw = vaultYaw;
           h.hero.a.root.position.set(wallX, wallY, lz);
-          poseWallVault(h.hero.a, 'perch', 0.35);
+          poseHeroWallVault(h.hero.a, 'perch', 0, { t: 0 });
           h.hero.a.root.position.set(wallX, wallY, lz);
         }],
       ],
       tick: (t, dt) => {
         const m = motionOf(h.hero.a);
-        if (t < 0.48) {
-          const u = t / 0.48;
+        if (t < PERCH_DUR) {
+          const u = t / PERCH_DUR;
           m.run = 0;
           h.hero.pos.set(wallX, 0, lz);
           h.hero.a.home.set(wallX, 0, lz);
           h.hero.a.off.set(0, wallY, 0);
           h.hero.a.yaw = vaultYaw;
           h.hero.a.update(dt);
-          poseWallVault(h.hero.a, 'perch', 0.35 + 0.65 * u);
+          poseHeroWallVault(h.hero.a, 'perch', u, { t });
           h.hero.a.root.position.set(wallX, wallY, lz);
         } else {
           if (!leaped) {
             leaped = true;
             cue('whoosh', 0.72);
-            snowPuff(V3(wallX + 0.25, wallY, lz));
+            snowPuff(V3(wallX + 0.18, wallY + 0.05, lz));
           }
-          // First 74% of the ballistic arc plays in Shot 1A; final 26% cuts cleanly to low ground-level impact in Shot 1B!
-          const u = ((t - 0.48) / 0.57) * 0.74;
-          const x = wallX + (landX - wallX) * u;
-          const y = wallY * (1 - u) * (1 - 0.14 * u) + 0.95 * 4 * u * (1 - u);
+          const st = airState(((t - PERCH_DUR) / AIR_A) * SPLIT_U);
           m.run = 0;
-          h.hero.pos.set(x, 0, lz);
-          h.hero.a.home.set(x, 0, lz);
-          h.hero.a.off.set(0, y, 0);
+          h.hero.pos.set(st.x, 0, lz);
+          h.hero.a.home.set(st.x, 0, lz);
+          h.hero.a.off.set(0, st.y, 0);
           h.hero.a.yaw = vaultYaw;
           h.hero.a.update(dt);
-          poseWallVault(h.hero.a, 'leap', u);
-          h.hero.a.root.position.set(x, y, lz);
+          poseHeroWallVault(h.hero.a, 'leap', st.u, { t, vx: st.vx, vy: st.vy });
+          h.hero.a.root.position.set(st.x, st.y, lz);
         }
         boss.a.yaw = Math.PI;
         boss.a.update(dt);
       },
     };
 
-    // Shot 1B: HARD CUT to low courtyard ground-level angle — drops into snow crouch near wall, rises & walks 4-5 planted steps into standoff
+    // Shot 1B: HARD CUT to dynamic ground-level angle — generous drop headroom + keeps Liu Bai centered in the golden third while walking into standoff
     const shotWallLand: CineShot = {
-      dur: 1.82, ease: 'out',
-      from: safeCam([landX + 3.8, 2.50, lz + 5.4], [landX + 0.8, 1.0, lz - 0.3], 39),
-      to: safeCam([standPos.x + 3.2, 2.45, standPos.z + 5.2], [standPos.x + 1.0, 1.08, standPos.z - 0.5], 38),
+      dur: AIR_B + LAND_DUR + WALK_DUR, ease: 'out',
+      from: () => safeCam([landX + 5.0, 2.75, lz + 6.4], [h.hero.pos.x + 0.40, 1.32 + h.hero.a.off.y * 0.62, lz - 0.15], 42),
+      to: () => safeCam([h.hero.pos.x + 3.8, 2.65, h.hero.pos.z + 5.6], [h.hero.pos.x + 0.65, 1.12, h.hero.pos.z - 0.35], 39),
       tick: (t, dt) => {
         const m = motionOf(h.hero.a);
-        if (t < 0.22) {
-          const u = 0.74 + (t / 0.22) * 0.26;
-          const x = wallX + (landX - wallX) * u;
-          const y = wallY * (1 - u) * (1 - 0.14 * u) + 0.95 * 4 * u * (1 - u);
+        const totalT = PERCH_DUR + AIR_A + t;
+        if (t < AIR_B) {
+          const st = airState(SPLIT_U + (t / AIR_B) * (1 - SPLIT_U));
           m.run = 0;
-          h.hero.pos.set(x, 0, lz);
-          h.hero.a.home.set(x, 0, lz);
-          h.hero.a.off.set(0, y, 0);
+          h.hero.pos.set(st.x, 0, lz);
+          h.hero.a.home.set(st.x, 0, lz);
+          h.hero.a.off.set(0, st.y, 0);
           h.hero.a.yaw = vaultYaw;
           h.hero.a.update(dt);
-          poseWallVault(h.hero.a, 'leap', u);
-          h.hero.a.root.position.set(x, y, lz);
-        } else if (t < 0.68) {
+          poseHeroWallVault(h.hero.a, 'leap', st.u, { t: totalT, vx: st.vx, vy: st.vy });
+          h.hero.a.root.position.set(st.x, st.y, lz);
+        } else if (t < AIR_B + LAND_DUR) {
           if (!landed) {
             landed = true;
-            cue('land', 0.65); shake(0.10);
+            cue('land', 0.68); shake(0.12);
             snowPuff(V3(landX, 0.05, lz));
-            fxRing(V3(landX, 0.06, lz), 0xeef4ff, 2.2, { life: 0.9, width: 0.09, bright: 1.4 } as never);
+            fxRing(V3(landX, 0.06, lz), 0xeef4ff, 2.4, { life: 0.95, width: 0.09, bright: 1.4 } as never);
           }
-          const u = (t - 0.22) / 0.46;
-          m.run = 0;
+          const u = (t - AIR_B) / LAND_DUR;
+          // Smoothly start turning toward Cui Xuan as she lifts her head and rises
+          const turnK = u < 0.20 ? 0 : Math.min(1, (u - 0.20) / 0.65);
+          const turnEase = turnK * turnK * (3 - 2 * turnK);
+          // Begin gentle walk momentum only on the very final blend-out of the rise so stride starts seamlessly
+          m.run = u > 0.84 ? ((u - 0.84) / 0.16) * 0.22 : 0;
           h.hero.pos.set(landX, 0, lz);
           h.hero.a.home.set(landX, 0, lz);
           h.hero.a.off.set(0, 0, 0);
-          h.hero.a.yaw = vaultYaw + (faceBossYaw - vaultYaw) * Math.min(1, u * 1.4);
+          h.hero.a.yaw = vaultYaw + (faceBossYaw - vaultYaw) * turnEase;
           h.hero.a.update(dt);
-          poseWallVault(h.hero.a, 'land', u);
+          poseHeroWallVault(h.hero.a, 'land', u, { t: totalT });
           h.hero.a.root.position.set(landX, 0, lz);
         } else {
-          const u = Math.min(1, (t - 0.68) / 1.08);
-          const x = landX + (standPos.x - landX) * u;
-          const z = lz + (standPos.z - lz) * u;
+          const u = Math.min(1, (t - (AIR_B + LAND_DUR)) / WALK_DUR);
+          // Smooth S-curve travel + eased walk speed (zero abrupt start/stop jerk!)
+          const posK = u * u * (3 - 2 * u);
+          const x = landX + (standPos.x - landX) * posK;
+          const z = lz + (standPos.z - lz) * posK;
           h.hero.pos.set(x, 0, z);
           h.hold?.(h.hero.pos, 0.42);
           h.hero.a.home.copy(h.hero.pos);
           h.hero.a.off.set(0, 0, 0);
           h.hero.a.yaw = faceBossYaw;
-          m.run = u < 0.94 ? 0.50 : 0;
+          const rampIn = Math.min(1, u / 0.18);
+          const rampOut = Math.min(1, Math.max(0, (1 - u) / 0.22));
+          m.run = 0.22 * (1 - rampIn) + 0.44 * Math.min(rampIn, rampOut);
           h.hero.a.update(dt);
         }
         boss.a.yaw = Math.PI;
