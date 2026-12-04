@@ -63,7 +63,7 @@ import { clampWithDoors } from './doorClamp';
 import { Timeline, type V } from './timeline';
 import { resetWalk } from './heroWalk';
 import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, fengFieldIntroShots, fengFieldExitShots, huanyueFieldIntroShots, huanyueFieldExitShots, luzhaoFieldIntroShots, luzhaoFieldExitShots, hideoutApproachShots, duwuMissingOpenShots, duwuMissingGateApproachShots, duwuMemorialOpenShots, type CineHost, type FieldNpcActor } from './cutscenes';
-import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
+import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, ENDING_DESC_WARM_C, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, NORTH_ENDING_CLEARED, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, DEATH_SUNAO_WALL_LINES, duwuDeathTallyLine, availableEndings, hasDeepWarmth, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
 import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
 import { coldOpenShots, coldCardShots, compoundColdOpenShots, compoundColdOpenModelDefs, BlindPOV } from './coldopen';
@@ -529,10 +529,10 @@ const STORY_TIMELINE: TuneStoryNode[] = [
   { id: 'north_gen_4', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4名将·夏侯守关', title: '北四函谷雪关歇脚 · 独眼夏侯惇守关断后助刘白孤身登玄台', accent: 'gold' },
   { id: 'n4_before', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4战前·谢渊', title: '北四函谷玄台大棋盘首领战前 · 原创终局首领太尉谢渊' },
   { id: 'n4_after', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4战后·谁在哭', title: '北四首领战后 · 熄不熄我看不见，但我听得见谁在哭' },
-  { id: 'north_ending', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北道结局·孤刃明', title: '单通北道结局 · 乱世未歇，孤刃已明' },
+  { id: 'north_ending', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北道结局·归窑', title: '单通北道结局 · 归窑温酒，余账待清' },
   { id: 'ending_a', act: '第五幕 · 军寨、函谷玄台与多结局', label: '南门结局A·孤雪', title: '南门孤雪结局（杜五已死变奏）' },
   { id: 'ending_c', act: '第五幕 · 军寨、函谷玄台与多结局', label: '南门结局C·温汤', title: '南门归窑结局（杜五已死变奏）' },
-  { id: 'true_ending', act: '第五幕 · 军寨、函谷玄台与多结局', label: '真结局·孤刃照雪', title: '双线俱破真结局 · 摘布共饮热汤（长夜有火）', accent: 'gold' },
+  { id: 'true_ending', act: '第五幕 · 军寨、函谷玄台与多结局', label: '真结局·汤尚微温', title: '双线俱破真结局 · 摘布共饮热汤（火还没灭）', accent: 'gold' },
 ];
 
 /** the camera springs' stiffness (rad/s): a push settles in ≈ 0.2 s */
@@ -7345,19 +7345,35 @@ export class ActShow {
       this.pendingDeathTalk = false;
       const prog = hideoutProgress(prof, this.dbgAllWeapons);
       if (isDuwuDead(prof)) {
-        const speakers = prog.forgeBuilt ? (['sunao', 'fengtiebi'] as const) : (['sunao'] as const);
-        const who = speakers[Math.floor(Math.random() * speakers.length)];
+        // C8.1: After Du Wu dies, the kiln wall never gets another charcoal mark — Sun Ao speaks to that wall first!
+        const wallSeen = prof.seen['death_wall_seen'] ?? 0;
         if (this.phase === 'yard') {
-          if (who === 'sunao' && DEATH_SUNAO_AFTER_DUWU.length && Math.random() < 0.65) {
-            await this.talk([{ who: 'sunao', text: DEATH_SUNAO_AFTER_DUWU[Math.floor(Math.random() * DEATH_SUNAO_AFTER_DUWU.length)] }]);
+          if (wallSeen < DEATH_SUNAO_WALL_LINES.length) {
+            prof.seen['death_wall_seen'] = wallSeen + 1;
+            saveProfile();
+            await this.talk([{ who: 'sunao', text: DEATH_SUNAO_WALL_LINES[wallSeen] }]);
           } else {
-            await this.talk(deathLine(who));
+            const speakers = prog.forgeBuilt ? (['sunao', 'fengtiebi'] as const) : (['sunao'] as const);
+            const who = speakers[Math.floor(Math.random() * speakers.length)];
+            if (who === 'sunao' && DEATH_SUNAO_AFTER_DUWU.length && Math.random() < 0.75) {
+              await this.talk([{ who: 'sunao', text: DEATH_SUNAO_AFTER_DUWU[Math.floor(Math.random() * DEATH_SUNAO_AFTER_DUWU.length)] }]);
+            } else {
+              await this.talk(deathLine(who));
+            }
           }
         }
       } else {
-        const speakers = prog.forgeBuilt ? (['duwu', 'sunao', 'fengtiebi'] as const) : (['duwu', 'sunao'] as const);
-        const who = speakers[Math.floor(Math.random() * speakers.length)];
-        if (this.phase === 'yard') await this.talk(deathLine(who));
+        // C8.1: Du Wu scores a charcoal tally on the kiln wall by profile.deaths (guaranteed first 3 deaths, then 70% weight)
+        const useTally = (prof.deaths ?? 0) <= 3 || Math.random() < 0.7;
+        if (this.phase === 'yard') {
+          if (useTally) {
+            await this.talk(duwuDeathTallyLine(Math.max(1, prof.deaths ?? 1)));
+          } else {
+            const speakers = prog.forgeBuilt ? (['sunao', 'fengtiebi'] as const) : (['sunao'] as const);
+            const who = speakers[Math.floor(Math.random() * speakers.length)];
+            await this.talk(deathLine(who));
+          }
+        }
       }
     }
   }
@@ -12221,16 +12237,25 @@ export class ActShow {
   /** 11-19 / act-114 剧情改版 (用户：「结局让玩家选」): 刀锋抵喉抉择 + A/B/C 三大实景 3D 结局演出 */
   private async ending(forced?: 'a' | 'b' | 'c') {
     this.hud.on = false; const was = this.phase; this.phase = 'pick';
-    const glyph = BOONS.find(b => b.id === 'behead')!.glyph, ids = ['a', 'b', 'c'] as const, col = ['#d8dde8', '#c8b890', '#ffb070'];
+    const p = profile();
+    const glyph = BOONS.find(b => b.id === 'behead')!.glyph;
+    const allIds = ['a', 'b', 'c'] as const, allCol = ['#d8dde8', '#c8b890', '#ffb070'];
+    // C6: Early warmth choices decide whether Ending C (「抱刀归窑」) is unlocked at Cui Xuan's throat
+    const ids = availableEndings(p);
+    const warmC = hasDeepWarmth(p);
     let id: 'a' | 'b' | 'c';
     if (forced) {
       id = forced;
     } else {
-      const i = await this.cards.open(ids.map((k, idx) => ({
-        boon: { id: `ending_${k}`, school: 'sr', name: ENDING_PICK[idx] ?? k, desc: [ENDING_DESC[idx] ?? '', ''], col: col[idx], glyph, tag: '' } as unknown as Boon,
-        tier: idx === 2 ? 2 : 0,
-      })));
-      id = ids[Math.max(0, Math.min(2, i))];
+      const i = await this.cards.open(ids.map((k) => {
+        const idx = allIds.indexOf(k);
+        const desc0 = k === 'c' && warmC ? ENDING_DESC_WARM_C : (ENDING_DESC[idx] ?? '');
+        return {
+          boon: { id: `ending_${k}`, school: 'sr', name: ENDING_PICK[idx] ?? k, desc: [desc0, ''], col: allCol[idx], glyph, tag: '' } as unknown as Boon,
+          tier: k === 'c' ? 2 : 0,
+        };
+      }));
+      id = ids[Math.max(0, Math.min(ids.length - 1, i))];
     }
     seeOnce(`ending_${id}`);
     if (id !== 'b') { seeOnce('cuixuan_dead'); seeOnce('strike_5'); }
@@ -12729,9 +12754,10 @@ export class ActShow {
   /** act-255: De-narrated North Route Ending & Dual-Route True Ending (「孤刃照雪」 — silent dusk hearth push-in + interactive 「摘下蒙眼布」 swipe!) */
   private async playNorthEnding(mode: 'auto' | 'north' | 'true' = 'auto') {
     const p = profile();
-    const isTrue = mode === 'true' ? true : mode === 'north' ? false : (!!p.seen['cuixuan_dead'] || p.wins > 0);
+    const southCleared = !!(p.seen['cuixuan_dead'] || p.seen['ending_a'] || p.seen['ending_b'] || p.seen['ending_c'] || p.wins > 0);
+    const isTrue = mode === 'true' ? true : mode === 'north' ? false : southCleared;
     const toLines = (arr: Line[]) => arr.map(l => (l.who === 'caption' ? { ...l, who: 'act' } : l));
-    const lines = toLines(isTrue ? TRUE_ENDING : NORTH_ENDING);
+    const lines = toLines(isTrue ? TRUE_ENDING : (southCleared ? NORTH_ENDING_CLEARED : NORTH_ENDING));
     this.hud.on = false;
     this.musicHold = 'bgm_afterkill';
     void audio.playMusic('bgm_afterkill', 1.2);
