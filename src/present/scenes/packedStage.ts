@@ -3,14 +3,38 @@ import type { TerrainLight } from './terrainLight';
 import * as THREE from 'three';
 import { inflateSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js';
 import { voxToon, glowMat } from '../look/voxkit';
+import { upgradeUnpackedWaterMesh } from '../look/water';
 import { OPT } from '../engine/perfOpts';
 import { shadowTiles, restoreShadowTiles, type ShadowLayout } from '../engine/shadowTiles';
 import { smoke as templeSmoke } from '../asm/hanmo/hj_temple_kit';
 import { smoke as villageSmoke } from '../asm/ninja/village_kit';
 import type { Ctx } from './stage';
+import { mobileMemorySaverEnabled } from '../../platform/edition';
+
+/** WeChat/mini-game compressed voxel-quad pack (v1/v2, zlib-deflated). */
+export const STAGE_PACK_MAGIC_V1 = 0x314b4255;
+/** Steam/PC GPU-ready pack (v3, uncompressed 4-byte aligned TypedArrays + pre-baked occGrid, zero inflate). */
+export const STAGE_PACK_MAGIC_V3 = 0x334b4255;
+
+export interface BakedOccGrid {
+  n: number;
+  x0: number;
+  z0: number;
+  invX: number;
+  invZ: number;
+  grid: Uint8Array;
+}
 
 type Part = { start: number; size: number; raw: number };
 type Span = { start: number; size: number };
+type RawAttribute = {
+  name: string;
+  type: 'Float32Array' | 'Uint16Array' | 'Uint32Array' | 'Int32Array';
+  itemSize: number;
+  count: number;
+  start: number;
+  bytes: number;
+};
 type Attribute = {
   name: string;
   type: 'Float32Array' | 'Uint16Array' | 'Uint32Array';
@@ -34,50 +58,88 @@ type VoxelQuads = {
 };
 type PackedTilesV1 = Pick<ShadowLayout, 'tiles' | 'groups'> & { order: Attribute; groupOf: Attribute; partner: Attribute };
 type PackedTilesV2 = Pick<ShadowLayout, 'tiles'> & { pCode: Span; pExtra?: Span };
+type PackedTilesV3 = Pick<ShadowLayout, 'tiles' | 'groups'> & { order: RawAttribute; groupOf: RawAttribute; partner: RawAttribute };
 type Surface = {
   material: 'terrain' | 'glow' | 'flora' | 'plain';
   glow: number;
   plain?: object;
   cut: boolean;
   shadow: boolean;
-  tiles?: PackedTilesV1 | PackedTilesV2;
+  tiles?: PackedTilesV1 | PackedTilesV2 | PackedTilesV3;
   receive: boolean;
   order: number;
   name: string;
   matrix: number[];
   attributes?: Attribute[];
+  rawAttrs?: RawAttribute[];
   voxel?: VoxelQuads;
 };
 type Operation = [string, ...any[]];
-type Meta = { version: number; ops: Operation[]; meshes: Surface[]; light?: Omit<TerrainLight, 'depth'> & { start: number; length: number }; report?: object };
+type Meta = {
+  version: number;
+  ops: Operation[];
+  meshes: Surface[];
+  light?: Omit<TerrainLight, 'depth'> & { start: number; length: number };
+  occGrid?: Omit<BakedOccGrid, 'grid'> & { start: number; length: number };
+  report?: object;
+};
 type WxFiles = { loadSubpackage(o: object): void; getFileSystemManager(): { readFile(o: object): void } };
 const recent = new Map<string, Promise<Uint8Array | null>>();
+let webManifest: Promise<Record<string, string> | null> | null = null;
+function loadWebStageManifest(): Promise<Record<string, string> | null> {
+  if (webManifest) return webManifest;
+  if (typeof fetch !== 'function') return (webManifest = Promise.resolve(null));
+  webManifest = fetch('./assets/stages/manifest.json')
+    .then(r => (r.ok ? r.json() as Promise<Record<string, string>> : null))
+    .catch(() => null);
+  return webManifest;
+}
 export function readStagePack(key: string): Promise<Uint8Array | null> {
   const globals = typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis;
-  const path = (globals as { __ubStageFiles?: Record<string, string> }).__ubStageFiles?.[key];
-  if (!path) return Promise.resolve(null);
   const cached = recent.get(key);
   if (cached) return cached;
-  const api = typeof wx !== 'undefined' ? (wx as WxFiles) : (globalThis as unknown as { wx: WxFiles }).wx;
-  const request = new Promise<Uint8Array>((resolve, reject) => {
-    const read = () => {
-      try {
-        api.getFileSystemManager().readFile({
-          filePath: path,
-          success: (result: { data: ArrayBuffer }) => resolve(new Uint8Array(result.data)),
-          fail: reject,
-        });
-      } catch (error) { reject(error); }
-    };
-    if (path.startsWith('assets/')) read();
-    else api.loadSubpackage({ name: path.split('/')[0], success: read, fail: reject });
+  const isMini = typeof GameGlobal !== 'undefined';
+  const directPath = (globals as { __ubStageFiles?: Record<string, string> }).__ubStageFiles?.[key];
+  if (isMini) {
+    if (!directPath) return Promise.resolve(null);
+    const api = typeof wx !== 'undefined' ? (wx as WxFiles) : (globalThis as unknown as { wx: WxFiles }).wx;
+    const request = new Promise<Uint8Array>((resolve, reject) => {
+      const read = () => {
+        try {
+          api.getFileSystemManager().readFile({
+            filePath: directPath,
+            success: (result: { data: ArrayBuffer }) => resolve(new Uint8Array(result.data)),
+            fail: reject,
+          });
+        } catch (error) { reject(error); }
+      };
+      if (directPath.startsWith('assets/')) read();
+      else api.loadSubpackage({ name: directPath.split('/')[0], success: read, fail: reject });
+    }).catch((e) => {
+      if (recent.get(key) === request) recent.delete(key);
+      console.warn('[stage] using procedural build', key, e);
+      return null;
+    });
+    recent.set(key, request);
+    while (recent.size > 1) recent.delete(recent.keys().next().value!);
+    return request;
+  }
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  const request = (directPath
+    ? Promise.resolve(directPath)
+    : loadWebStageManifest().then(m => m?.[key] ?? null)
+  ).then(async (url) => {
+    if (!url) return null;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    return new Uint8Array(await res.arrayBuffer());
   }).catch((e) => {
     if (recent.get(key) === request) recent.delete(key);
     console.warn('[stage] using procedural build', key, e);
     return null;
   });
   recent.set(key, request);
-  const maxKeep = typeof GameGlobal !== 'undefined' ? 1 : 3;
+  const maxKeep = mobileMemorySaverEnabled() ? 3 : 16;
   while (recent.size > maxKeep) recent.delete(recent.keys().next().value!);
   return request;
 }
@@ -85,7 +147,20 @@ export function evictStagePack(key?: string) {
   if (key) recent.delete(key);
   else recent.clear();
 }
-const constructors = { Float32Array, Uint16Array, Uint32Array };
+const constructors = { Float32Array, Uint16Array, Uint32Array, Int32Array };
+function readRawArray(file: Uint8Array, base: number, a: RawAttribute): Float32Array | Uint16Array | Uint32Array | Int32Array {
+  const Ctor = constructors[a.type];
+  const byteStart = base + a.start;
+  const byteEnd = byteStart + a.bytes;
+  if (a.start < 0 || byteEnd > file.byteLength || a.count * Ctor.BYTES_PER_ELEMENT !== a.bytes) {
+    throw new Error('Invalid raw scenery buffer');
+  }
+  const absOff = file.byteOffset + byteStart;
+  if ((absOff & (Ctor.BYTES_PER_ELEMENT - 1)) === 0) {
+    return new Ctor(file.buffer as ArrayBuffer, absOff, a.count);
+  }
+  return new Ctor(file.subarray(byteStart, byteEnd).slice().buffer);
+}
 const V_DIRS: ReadonlyArray<readonly [number, number, number]> = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const V_ORDER = [3, 4, 0, 1, 2, 5];
 const V_AO = [0.52, 0.7, 0.86, 1];
@@ -286,15 +361,35 @@ function* decodeAttribute(file: Uint8Array, base: number, a: Attribute): Generat
   }
   return new THREE.BufferAttribute(result, itemSize);
 }
-export function* unpackStage(file: Uint8Array, ctx: Ctx, root: THREE.Group, cut: THREE.Group, report?: object, opts?: { skipTiles?: boolean }) {
+export function* unpackStage(
+  file: Uint8Array,
+  ctx: Ctx,
+  root: THREE.Group,
+  cut: THREE.Group,
+  report?: object,
+  opts?: { skipTiles?: boolean; onOccGrid?: (g: BakedOccGrid) => void },
+) {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
-  if (view.getUint32(0, true) !== 0x314b4255) throw new Error('Invalid scenery pack');
-  const base = 8 + view.getUint32(4, true),
-    meta: Meta = JSON.parse(strFromU8(inflateSync(file.subarray(8, base))));
-  if (meta.version !== 1 && meta.version !== 2) throw new Error('Unsupported scenery pack');
+  const magic = view.getUint32(0, true);
+  const isV3 = magic === STAGE_PACK_MAGIC_V3;
+  if (!isV3 && magic !== STAGE_PACK_MAGIC_V1) throw new Error('Invalid scenery pack');
+  const metaLen = view.getUint32(4, true);
+  const base = isV3 ? ((8 + metaLen + 3) & ~3) : (8 + metaLen);
+  const meta: Meta = isV3
+    ? JSON.parse(strFromU8(file.subarray(8, 8 + metaLen)))
+    : JSON.parse(strFromU8(inflateSync(file.subarray(8, 8 + metaLen))));
+  if (isV3 ? meta.version !== 3 : (meta.version !== 1 && meta.version !== 2)) throw new Error('Unsupported scenery pack');
   for (const surface of meta.meshes) {
     let geometry: THREE.BufferGeometry;
-    if (surface.voxel) {
+    if (surface.rawAttrs) {
+      geometry = new THREE.BufferGeometry();
+      for (const attr of surface.rawAttrs) {
+        const arr = readRawArray(file, base, attr);
+        const ba = new THREE.BufferAttribute(arr, attr.itemSize);
+        if (attr.name === 'index') geometry.setIndex(ba);
+        else geometry.setAttribute(attr.name, ba);
+      }
+    } else if (surface.voxel) {
       geometry = yield* decodeVoxelMesh(file, base, surface.voxel, surface.tiles?.tiles);
     } else {
       geometry = new THREE.BufferGeometry();
@@ -321,6 +416,9 @@ export function* unpackStage(file: Uint8Array, ctx: Ctx, root: THREE.Group, cut:
     mesh.receiveShadow = surface.receive;
     mesh.renderOrder = surface.order;
     const parent = surface.cut ? cut : root;
+    if (surface.material !== 'terrain' && surface.material !== 'flora' && surface.material !== 'glow') {
+      upgradeUnpackedWaterMesh(mesh);
+    }
     parent.add(mesh);
     if (surface.material === 'terrain') {
       mesh.userData.stageTerrain = !surface.cut;
@@ -334,11 +432,21 @@ export function* unpackStage(file: Uint8Array, ctx: Ctx, root: THREE.Group, cut:
           const nq = geometry.index!.count / 6;
           const partner = decodePartnerV2(file, base, layout, nq);
           tiles = yield* restoreShadowTiles(mesh, { tiles: layout.tiles, partner });
+        } else if ('bytes' in layout.order) {
+          const v3 = layout as PackedTilesV3;
+          const order = readRawArray(file, base, v3.order) as Uint32Array;
+          const groupOf = readRawArray(file, base, v3.groupOf) as Uint32Array;
+          const partnerRaw = readRawArray(file, base, v3.partner);
+          const partner = partnerRaw instanceof Int32Array
+            ? partnerRaw
+            : new Int32Array(partnerRaw.buffer, partnerRaw.byteOffset, partnerRaw.length);
+          tiles = yield* restoreShadowTiles(mesh, { tiles: v3.tiles, groups: v3.groups, order, groupOf, partner });
         } else {
-          const order = (yield* decodeAttribute(file, base, layout.order)).array as Uint32Array;
-          const groupOf = (yield* decodeAttribute(file, base, layout.groupOf)).array as Uint32Array;
-          const partner = (yield* decodeAttribute(file, base, layout.partner)).array;
-          tiles = yield* restoreShadowTiles(mesh, { ...layout, order, groupOf, partner: new Int32Array(partner.buffer) });
+          const v1 = layout as PackedTilesV1;
+          const order = (yield* decodeAttribute(file, base, v1.order)).array as Uint32Array;
+          const groupOf = (yield* decodeAttribute(file, base, v1.groupOf)).array as Uint32Array;
+          const partner = (yield* decodeAttribute(file, base, v1.partner)).array;
+          tiles = yield* restoreShadowTiles(mesh, { ...v1, order, groupOf, partner: new Int32Array(partner.buffer) });
         }
       } else tiles = shadowTiles(mesh);
       if (tiles.length) {
@@ -363,9 +471,17 @@ export function* unpackStage(file: Uint8Array, ctx: Ctx, root: THREE.Group, cut:
     if ((i & 127) === 127) yield;
   }
   if (report && meta.report) Object.assign(report, meta.report);
+  if (isV3 && meta.occGrid && opts?.onOccGrid) {
+    const { start, length, ...og } = meta.occGrid;
+    if (length === og.n * og.n && base + start + length <= file.byteLength) {
+      opts.onOccGrid({ ...og, grid: file.slice(base + start, base + start + length) });
+    }
+  }
   if (!meta.light || !OPT.packedLighting) return null;
   const { start, length, ...light } = meta.light;
-  const depth = inflateSync(file.subarray(base + start, base + start + length));
+  const depth = isV3
+    ? file.slice(base + start, base + start + length)
+    : inflateSync(file.subarray(base + start, base + start + length));
   if (depth.length !== light.size * light.size) throw Error('Invalid baked light size');
   return { ...light, depth };
 }

@@ -1,5 +1,6 @@
 import { bakeTerrainLight, bakeTerrainLightSteps, stageLighting, type TerrainLight } from './terrainLight';
-import { readStagePack, unpackStage, evictStagePack } from './packedStage';
+import { readStagePack, unpackStage, evictStagePack, type BakedOccGrid } from './packedStage';
+import { isSteamEdition } from '../../platform/edition';
 import { bladeWorking } from './loadingBlade';
 import { finishBuild } from '../engine/buildSteps';
 import { OPT } from '../engine/perfOpts';
@@ -15,7 +16,7 @@ import { toon } from '../look/toon';
 import { buildSky, noiseTex, runeTex } from '../look/env';
 import { AREA, PLAY } from './props';
 import { GRADE } from '../look/post';
-import { attachCraftWater } from '../look/craft';
+import { bindStageWaterShoreMaps, createWaterMesh } from '../look/water';
 import { Cards, ambientTick, prewarmAmbient, shaft, type Ambient } from './cards';
 import { clearVoxelWeather, updateVoxelWeather } from './weatherFx';
 import { PALPHA } from '../engine/particles';
@@ -121,7 +122,7 @@ export interface Stage {
 }
 
 const OCC_N = 64;
-function buildOccGrid(meshes: THREE.Mesh[]) {
+export function bakeOccGridData(meshes: THREE.Mesh[]): BakedOccGrid | null {
   const cX0 = PLAY.x0 - 8, cX1 = PLAY.x1 + 8, cZ0 = PLAY.z0 - 8, cZ1 = PLAY.z1 + 8;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const m of meshes) {
@@ -166,14 +167,18 @@ function buildOccGrid(meshes: THREE.Mesh[]) {
       }
     }
   }
+  return { n: OCC_N, x0, z0, invX, invZ, grid };
+}
+function makeOccChecker(data: BakedOccGrid) {
+  const { n, x0, z0, invX, invZ, grid } = data;
   const sampleMax = (wx: number, wz: number) => {
     const gx = Math.round((wx - x0) * invX), gz = Math.round((wz - z0) * invZ);
-    if (gx < 0 || gx >= OCC_N || gz < 0 || gz >= OCC_N) return 0;
-    let best = grid[gz * OCC_N + gx];
-    if (gx > 0) best = Math.max(best, grid[gz * OCC_N + gx - 1]);
-    if (gx + 1 < OCC_N) best = Math.max(best, grid[gz * OCC_N + gx + 1]);
-    if (gz > 0) best = Math.max(best, grid[(gz - 1) * OCC_N + gx]);
-    if (gz + 1 < OCC_N) best = Math.max(best, grid[(gz + 1) * OCC_N + gx]);
+    if (gx < 0 || gx >= n || gz < 0 || gz >= n) return 0;
+    let best = grid[gz * n + gx];
+    if (gx > 0) best = Math.max(best, grid[gz * n + gx - 1]);
+    if (gx + 1 < n) best = Math.max(best, grid[gz * n + gx + 1]);
+    if (gz > 0) best = Math.max(best, grid[(gz - 1) * n + gx]);
+    if (gz + 1 < n) best = Math.max(best, grid[(gz + 1) * n + gx]);
     return best * 0.05;
   };
   return (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
@@ -186,6 +191,10 @@ function buildOccGrid(meshes: THREE.Mesh[]) {
     }
     return false;
   };
+}
+function buildOccGrid(meshes: THREE.Mesh[]) {
+  const data = bakeOccGridData(meshes);
+  return data ? makeOccChecker(data) : null;
 }
 /** scene transitions (scenes/transition.ts): hold = keep the shown stage alive when the next one is built (the transition disposes
  *  it when it is done with it); built = called with every new stage right after it is built, before its first frame */
@@ -282,9 +291,8 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     },
     flame(p, color, size = 0.12) { const m = new THREE.Mesh(new THREE.BoxGeometry(size, size * 1.4, size), glow(color, 3)); m.position.set(...p); root.add(m); flames.push({ m, base: size, s: Math.random() * 10 }); },
     water(x0, z0, x1, z1, color, y = -0.05) {
-      const mat = attachCraftWater(new THREE.MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82, emissive: new THREE.Color(color).multiplyScalar(0.25) }));
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat);
-      m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.renderOrder = 2; root.add(m);
+      const m = createWaterMesh(x1 - x0, z1 - z0, color, { kind: 'water', opacity: 0.86 });
+      m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); root.add(m);
     },
     earthHole(x0, z0, x1, z1) { holes.push([x0, z0, x1, z1]); },
     rune(x, y, z, r) {
@@ -297,14 +305,19 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     add(o) { root.add(o); },
   };
   let packed: Uint8Array | null = null;
-  if (__WX__ && OPT.roomPacks && def.pack && !options.procedural && STAGE_OPTS.chunk === 0 && (bladeWorking() || options.background)) {
-    yield readStagePack(def.pack).then(data => { packed = data; });
+  const wantPack = (__WX__ || isSteamEdition()) && OPT.roomPacks && def.pack && !options.procedural && STAGE_OPTS.chunk === 0 && (bladeWorking() || options.background);
+  if (wantPack) {
+    yield readStagePack(def.pack!).then(data => { packed = data; });
   }
   let field: TerrainLight | null = null;
+  let bakedOcc: BakedOccGrid | null = null;
   if (packed) {
     try {
       const skipTiles = !options.combat && def.pack === 'title-snow' && isTapMini();
-      field = yield* unpackStage(packed, ctx, root, cutRoot, def.report, skipTiles ? { skipTiles: true } : undefined);
+      field = yield* unpackStage(packed, ctx, root, cutRoot, def.report, {
+        ...(skipTiles ? { skipTiles: true } : {}),
+        onOccGrid: g => { bakedOcc = g; },
+      });
       if (__WX__ && def.pack) evictStagePack(def.pack);
       packed = null;
     } catch (error) {
@@ -376,15 +389,16 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   };
   const surfaces = root.children.filter(o => o.userData.stageTerrain) as THREE.Mesh[];
   const floraMeshes = root.children.filter(o => o.userData.stageFlora || o.name === 'flora') as THREE.Mesh[];
+  bindStageWaterShoreMaps(root, surfaces);
   const lighting = stageLighting(surfaces, earth, field ?? (OPT.slicedRoom ? yield* bakeTerrainLightSteps(surfaces, md.moonPos) : bakeTerrainLight(surfaces, md.moonPos)), floraMeshes);
-  let occCheck: ReturnType<typeof buildOccGrid> | undefined;
+  let occCheck: ReturnType<typeof buildOccGrid> | undefined = bakedOcc ? makeOccChecker(bakedOcc) : undefined;
   const isOccluded = (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
     if (occCheck === undefined) occCheck = buildOccGrid([...surfaces, ...floraMeshes]);
     return occCheck ? occCheck(x, y, z, camX, camY, camZ) : false;
   };
   lighting.sync(); syncStatic();
   let used = false;
-  const freeAll = () => { updates.clear(); lighting.dispose(); fixed.length = check.length = 0; root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); };
+  const freeAll = () => { updates.clear(); lighting.dispose(); (root.userData.waterShoreTex as THREE.Texture | undefined)?.dispose(); fixed.length = check.length = 0; root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); };
   return {
     def, root,
     drop() { if (used) return; used = true; freeAll(); },

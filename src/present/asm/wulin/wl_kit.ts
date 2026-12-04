@@ -7,6 +7,7 @@ import { M, type W } from '../../scenes/props';
 import { loc, locM, type Bx, type P3 } from '../../scenes/k_village';
 import type { WeatherId } from '../types';
 import { smoke } from '../hanmo/hj_temple_kit';
+import { createWaterMesh } from '../../look/water';
 export { smoke };
 
 /** 乌林's own light (Locale.mood, applied when the place is put up): a cold winter Yangtze night — deep blue-black sky and water, a low cold fill
@@ -91,8 +92,8 @@ export function deckBoard(across: number, along: number, length: number, body: n
 export function river(c: Ctx, x0: number, z0: number, x1: number, z1: number, y = -0.575) {
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshLambertMaterial({ color: WL.bed }));
   bed.rotation.x = -Math.PI / 2; bed.position.set((x0 + x1) / 2, y - 0.42, (z0 + z1) / 2); bed.receiveShadow = true; c.add(bed);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshLambertMaterial({ color: WL.water, emissive: new THREE.Color(0x060c12) }));
-  m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.receiveShadow = true; m.renderOrder = 1; c.add(m);
+  const m = createWaterMesh(x1 - x0, z1 - z0, WL.water, { kind: 'river', emissive: 0x060c12, opacity: 0.92 });
+  m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); c.add(m);
 }
 export const faceOf = (s: number) => (s > 0 ? 3 : s < 0 ? 1 : 0);
 export const orient = (p: { z: number; s: number }) => (p.z < -8.6 ? 0 : faceOf(p.s));

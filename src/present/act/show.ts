@@ -74,7 +74,7 @@ import { measureFight, meterLabel, toggleMeter } from '../engine/frameMeter';
 import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
 const COLD_AS_CARDS = true;
-import { newGame, profile, save as saveProfile, seeOnce, hasSave, type Profile } from './profile';
+import { newGame, profile, save as saveProfile, seeOnce, hasSave, godModeDr, type Profile } from './profile';
 import { loadRunSave, saveRunState, clearRunSave, runSaveLabel, type RunSave } from './runSave';
 import {
   runMods, runReward, bank, META, MIRROR, level, nextCost, buy, hasAffordable,
@@ -84,16 +84,27 @@ import {
   firstAffordableHint,
   type RunMods,
 } from './meta';
-import { WEAPONS, WEAPON_ORDER, weaponDef, isWeaponUnlocked, weaponLevel, weaponNextCost, canForgeWeapon, hasAnyWeaponForgeable, forgeWeapon, equippedWeapon, equipWeapon, buildCourtyardWeaponRack, type WeaponId } from './weapons';
+import { WEAPONS, WEAPON_ORDER, weaponDef, isWeaponUnlocked, weaponLevel, weaponNextCost, canForgeWeapon, hasAnyWeaponForgeable, forgeWeapon, equippedWeapon, equipWeapon, thirstWeapon, buildCourtyardWeaponRack, type WeaponId } from './weapons';
 import { KEEPSAKES, KEEPSAKE_ORDER, KEEPSAKE_STARS, keepsakeDef, isKeepsakeUnlocked, unlockKeepsake, keepsakeRooms, keepsakeStar, starLabel, equippedKeepsake, equipKeepsake, advanceKeepsake, buildKeepsakeBoxModel, type KeepsakeId } from './keepsakes';
-import { SEEDS, SEED_ORDER, PLOT_COSTS, ensureGarden, plotStatus, isPlotUnlocked, canUnlockPlot, unlockPlot, plantSeed, harvestPlot, ripenPlotNow, advanceGardenRooms, totalSeeds, ripePlotIndices, hasPlantablePlot, rollSeedDrop, addSeed, buildGardenPlotMesh } from './garden';
+import {
+  SEEDS, SEED_ORDER, PLOT_COSTS, GARDEN_WATER_HERB_COST, GARDEN_RARE_SEED_HERB_COST,
+  ensureGarden, plotStatus, seedStepsFor, gardenAbundanceActive, isPlotUnlocked, canUnlockPlot, unlockPlot,
+  plantSeed, harvestPlot, ripenPlotNow, waterPlotWithHerb, buyRareSeedWithHerb, advanceGardenRooms,
+  totalSeeds, ripePlotIndices, hasPlantablePlot, rollSeedDrop, addSeed, buildGardenPlotMesh,
+} from './garden';
 import { HIDEOUT_ZONES, HIDEOUT_ZONE_ORDER, hideoutProgress, zoneMonumentLabels, isDuwuDead, isDuwuMissing, isDuwuAbsent, isNorthReady, recordStageProgress, buildZoneMonumentModel, type HideoutZoneId } from './hideoutProgress';
 import { showRewardedAd, setAdSimHost, type AdPlacement } from '../../platform/ads';
+import { isPremiumEdition, isSteamEdition, adsEnabled, realTimeGardenEnabled, PC_VIDEO, cycleFpsCap } from '../../platform/edition';
+import {
+  isSteamDesktop, steamCycleDisplayMode, steamInitDisplayMode, steamOnOverlay,
+  steamOnBeforeQuit, steamQuitApp, steamSetRichPresence,
+} from '../../platform/steam';
 import { flushCloudSave } from '../../platform/cloudSave';
 import { AdSimModal } from './adModal';
 import {
   COLLECTORS, LANTERN_MILESTONES, ARCHIVE_PEOPLE, SANDBOX_BOSSES, GARDEN_SPEED_DAILY_MAX,
-  ensureAds, isCollectorUnlocked, collectorProgress, recordAdWatched, nextLanternMilestone,
+  ensureAds, isCollectorUnlocked, canBuyCollector, buyCollector, collectorUnlockedCount, isSandboxBossUnlocked,
+  collectorProgress, recordAdWatched, nextLanternMilestone,
   gardenSpeedLeft, consumeGardenSpeed, activeUiSkin, activeBladeFx, activeOutfitId,
   activeHideoutMood, activeHideoutDecors, clearRunAdBuffs,
   type HideoutMoodId, type HideoutDecorId, type CollectorItem,
@@ -121,6 +132,7 @@ import type { RouteOpt } from '../../core/v2/ronin/chapter';
 import { cue, type Cue } from '../../audio/cues';
 import { CAM } from '../engine/gfx';
 import { GRADE } from '../look/post';
+import { setWaterWeather } from '../look/water';
 import { blood } from './blood';
 import { slashArc } from './slashArc';
 import { voxCrater, voxCrackStep, voxDustPlume, voxLightningBolt, voxRubbleBurst, voxShockDustRing } from './pixGroundFx';
@@ -180,7 +192,7 @@ import { runBoard } from './runBoard';
 import { HitArcs } from './hitArc';
 import { playOpening, OPENING_SPEC } from './opening';
 import { wantOpening } from './openingFlag';
-import { stopTitle, playTitle, titlePointer, titleClubAnchor, titleDefinition, compoundTitleDefinition, applyTitleSnowMood } from './title';
+import { stopTitle, playTitle, titlePointer, titleBack, titleClubAnchor, titleDefinition, compoundTitleDefinition, applyTitleSnowMood } from './title';
 import { GameClubBadge, type GameClubPlacement } from './gameClubBadge';
 import { getGameClubState } from '../../platform/gameClub';
 import { wantTitle } from './titleFlag';
@@ -188,7 +200,7 @@ import { PX, setPixel } from '../look/pixel';
 import { craftLabel, cycleCraft } from '../look/craft';
 import { VIBE, vibeSupport, iosMajor, RUMBLE } from '../../platform/index';
 import { PauseMenu } from './pauseMenu';
-import { padNav, padRumble, activePad, BIND, PAD, actKey, actPad, padName, isTouchPointer, isTouchLayout, uiModeLabel, cycleUiMode, setUiMode, detectInitialDevice, uiPrimaryBtnLabel, uiSubBtnLabel, uiConsoleFooter, type Device, type PadFamily } from './pad';
+import { padNav, padRumble, activePad, BIND, PAD, actKey, actPad, padName, isTouchPointer, isTouchLayout, uiModeLabel, cycleUiMode, setUiMode, detectInitialDevice, uiPrimaryBtnLabel, uiSubBtnLabel, uiConsoleFooter, syncPadCursor, type Device, type PadFamily } from './pad';
 import { openingPadTap } from './opening';
 import { BattleActor } from '../bestiary/battle';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -522,9 +534,9 @@ export class ActShow {
   private bellGateReplay = new WeakSet<object>();
   /** act-20 meta: what the hideout's upgrades give this run; the run's tally for the trip home */
   private mods: RunMods = { dmgMul: 1, critBonus: 0, dartBonus: 0, startCoins: 0, hpBonus: 0, deathDefy: 0, startIntent: 0, windupMul: 1, startManual: false, poiseHeal: 0, firstStrikeBonus: 0, styleBonus: 0, dashCdMul: 1, counterBonus: 0, markedDmgBonus: 0, poiseDmgMul: 1, rareOddsBonus: 0, interestRate: 0 };
-  /** act-169: rewarded ad modal, per-run revive & divination trackers, and hideout 3D extras */
-  private adModal!: AdSimModal;
-  private gameClub!: GameClubBadge;
+  /** act-169: rewarded ad modal (F2P only), per-run revive & divination trackers, and hideout 3D extras */
+  private adModal?: AdSimModal;
+  private gameClub?: GameClubBadge;
   private usedRevive = false;
   private deadSeq = 0;
   private divineSchoolRun: Archetype | null = null;
@@ -698,7 +710,7 @@ export class ActShow {
     let st = currentStage();
     if (!st || st.def.pack !== 'compound-snow') {
       const def = compoundTitleDefinition();
-      const prepared = __WX__
+      const prepared = (__WX__ || isSteamEdition())
         ? await loadInFrames(prepareStageSteps(def, { background: true }), 36)
         : await Promise.resolve(runRoomBuild(prepareStageSteps(def)));
       st = prepared.attach();
@@ -1658,7 +1670,10 @@ export class ActShow {
     clearRunSave(); this.runEntrySave = null;
     this.lastWon = won;
     const p = profile();
+    const premium = isPremiumEdition();
+    const usedThirst = premium && thirstWeapon(p, this.dbgAllWeapons) === this.currentWeaponId(p);
     if (won && !this.usedRevive) { p.soloWins = (p.soloWins ?? 0) + 1; }
+    if (!won && p.godMode) { p.godModeDeaths = (p.godModeDeaths ?? 0) + 1; }
     // 11-28: extra bosses past the first count as 2 rooms each (was 5) so full clears don't short-circuit meta progression
     const rooms = roomsWorth(this.region, this.room, won, this.route) + Math.max(0, this.bosses - 1) * 2;
     recordStageProgress(p, this.region, won ? roomsIn(this.region, this.route) : this.room, this.route);
@@ -1666,16 +1681,18 @@ export class ActShow {
       p.northRuns = (p.northRuns ?? 0) + 1;
       if (won) p.northWins = (p.northWins ?? 0) + 1;
     }
-    this.banked = bank(p, { rooms, elites: this.eliteKills, boss: this.bossKilled, won, kills: this.kills });
+    this.banked = bank(p, { rooms, elites: this.eliteKills, boss: this.bossKilled, won, kills: this.kills }, { premium, thirst: usedThirst });
     clearRunAdBuffs(p);
     saveProfile();
     void flushCloudSave();
     this.syncCollectorVisuals();
   }
-  /** Current active weapon id, honoring B1 借刃一试 single-run rental before permanent equipped weapon */
+  /** Current active weapon id, honoring F2P B1 借刃一试 single-run rental (disabled on Steam buy-to-play) */
   private currentWeaponId(p = profile()): WeaponId {
-    const rent = p.ads?.rentWeapon as WeaponId | null | undefined;
-    if (rent && rent in WEAPONS) return rent;
+    if (!isPremiumEdition()) {
+      const rent = p.ads?.rentWeapon as WeaponId | null | undefined;
+      if (rent && rent in WEAPONS) return rent;
+    }
     return equippedWeapon(p, this.dbgAllWeapons);
   }
   /** Unified rewarded-ad runner: watches ad, records D1 长明灯 oil, auto-unlocks milestones & syncs visuals */
@@ -1896,7 +1913,7 @@ export class ActShow {
     // act-169 / act-188: stage-gated 古窑长明灯 (unlocks after Forge built or oil > 0) & 西翼试锋碑 (unlocks with 刀廊/韩越)
     {
       if (prog.lanternReady) {
-        const oil = ensureAds(p).total;
+        const oil = isPremiumEdition() ? collectorUnlockedCount(p, this.dbgAllWeapons) : ensureAds(p).total;
         const lt = buildLanternStand(oil);
         lt.g.position.set(HIDEOUT.lantern.x, 0, HIDEOUT.lantern.z);
         this.stage.root.add(lt.g);
@@ -2303,12 +2320,14 @@ export class ActShow {
       this.worldPlates.setInteract('ho.active', { title: '信物匣', sub: eqKs ? eqKs.name : '未佩', action: '选佩', icon: 'star', color: '#8effd0', accent: '#d4a652', x: p.x, y: p.y, minY, visible: p.z < 1 });
     } else if (near === 'lantern' && uiClear) {
       const p = worldToUi(V3(HIDEOUT.lantern.x, 2.02, HIDEOUT.lantern.z));
-      const oil = ensureAds(prof).total;
-      this.worldPlates.setInteract('ho.active', { title: '古窑长明灯', sub: msg`已添灯油 ${oil} 盏 · 典藏外观`, action: '打开典藏阁', icon: 'fire', color: '#ffe48c', accent: '#e0a448', x: p.x, y: p.y, minY, visible: p.z < 1 });
+      const lanternSub = isPremiumEdition()
+        ? msg`已藏 ${collectorUnlockedCount(prof, this.dbgAllWeapons)}/${COLLECTORS.length} · 典藏与营造`
+        : msg`已添灯油 ${ensureAds(prof).total} 盏 · 典藏外观`;
+      this.worldPlates.setInteract('ho.active', { title: '古窑长明灯', sub: lanternSub, action: '打开典藏阁', icon: 'fire', color: '#ffe48c', accent: '#e0a448', x: p.x, y: p.y, minY, visible: p.z < 1 });
     } else if (near === 'trialStele' && uiClear) {
       const p = worldToUi(V3(HIDEOUT.trialStele.x, 2.02, HIDEOUT.trialStele.z));
       const unl = isCollectorUnlocked(prof, 'archive_sandbox', this.dbgAllWeapons);
-      this.worldPlates.setInteract('ho.active', { title: '试锋碑', sub: unl ? '约战五关首领 · 自由配招练剑' : '典藏解锁 · 首领约战与自由配招', action: unl ? '开启试剑' : '查看解锁', icon: 'boss', color: '#a8e8ff', accent: '#6cb8dc', x: p.x, y: p.y, minY, visible: p.z < 1 });
+      this.worldPlates.setInteract('ho.active', { title: '试锋碑', sub: unl ? '约战五关首领 · 自由配招练剑' : (isPremiumEdition() ? '击败任意首领后开启试剑' : '典藏解锁 · 首领约战与自由配招'), action: unl ? '开启试剑' : '查看解锁', icon: 'boss', color: '#a8e8ff', accent: '#6cb8dc', x: p.x, y: p.y, minY, visible: p.z < 1 });
     } else if (near === 'duwu_memorial' && uiClear) {
       const p = worldToUi(V3(HIDEOUT.people.duwu.x, 2.05, HIDEOUT.people.duwu.z));
       const mealSub = !prof.meal ? '可领干粮' : ensureAds(prof).mealUpgraded ? '行囊已备齐' : '已领干粮 · 可温老酒';
@@ -3057,7 +3076,27 @@ export class ActShow {
       const st = plotStatus(plot, now);
       const def = SEEDS[plot.seed];
       if (st.done) {
-        // act-169: 成熟采收提供「直接采收」与「添油丰收 · 观影双倍收成」
+        if (isPremiumEdition()) {
+          // Steam buy-to-play: instant clean harvest (6 unlocked plots automatically trigger Bamboo Abundance bonus!)
+          const res = harvestPlot(p, idx, now, false);
+          if (res) {
+            saveProfile();
+            this.refreshHideoutProps();
+            const lush = !!res.abundant;
+            fxFlare(V3(gp.x, 0.85, gp.z), res.seed.col, lush ? 2.8 : 2.2, 0.6);
+            fxEmbers(V3(gp.x, 0.6, gp.z), res.seed.col, lush ? 24 : 16, { r: 0.9, up: 1.9, life: 0.95 });
+            fxRing(V3(gp.x, 0.08, gp.z), res.seed.col, 2.5, { life: 0.75, width: 0.07 });
+            cue('coin', 1);
+            const parts: string[] = [];
+            if (res.herb > 0) parts.push(msg`药引 +${res.herb}`);
+            if (res.iron > 0) parts.push(msg`残铁 +${res.iron}`);
+            if (res.bonusSeed) parts.push(msg`赠种×1`);
+            if (res.buff && res.seed.buffName) parts.push(msg`下局「${res.seed.buffName}」`);
+            this.banner.show(msg`${lush ? '丰饶采收' : '收获'} · ${res.seed.name}`, parts.join(' · '), 2.4, lush ? '#ffe478' : res.seed.hex);
+          }
+          return;
+        }
+        // act-169 (F2P): 成熟采收提供「直接采收」与「添油丰收 · 观影双倍收成」
         const baseDesc = [def.herb > 0 ? msg`药引 +${def.herb}` : '', def.iron > 0 ? msg`残铁 +${def.iron}` : '', def.buffName ? msg`赠「${def.buffName}」` : ''].filter(Boolean).join(' · ');
         const dblDesc = [def.herb > 0 ? msg`药引 +${def.herb * 2}` : '', def.iron > 0 ? msg`残铁 +${def.iron * 2}` : '', msg`另回赠${def.name}种×1`].filter(Boolean).join(' · ');
         const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
@@ -3111,7 +3150,56 @@ export class ActShow {
         }
         return;
       }
-      // B2: 生长中作物提供「引溪活水 · 观影立刻催熟」（每日限 3 次）
+      if (isPremiumEdition()) {
+        // Steam buy-to-play: pure room-driven growth + optional herb irrigation (+2 combat rooms, zero ads / zero daily cap)
+        const canWater = p.herb >= GARDEN_WATER_HERB_COST;
+        const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
+        const ch = await this.cards.open([
+          {
+            boon: {
+              id: 'gd_wait', school: 'md' as never,
+              name: msg`${def.name} · 生长中`,
+              desc: [msg`还差 ${st.leftSteps} 间战斗屋成熟`, '每通关一间战斗屋推进一格'],
+              col: def.hex, glyph: SPROUT, tag: msg`${st.stepsDone}/${st.stepsTotal}`,
+            } as CardBoon,
+            tier: 0,
+          },
+          {
+            boon: {
+              id: 'gd_water', school: 'fg' as never,
+              name: '引溪活水 · 药泉灌溉',
+              desc: [msg`消耗 ${GARDEN_WATER_HERB_COST} 药引灌溉此畦，立刻推进 2 间屋生长进度`, canWater ? '随时可浇灌，无次数限制' : '药引不足'],
+              col: canWater ? '#8effd8' : '#7e7872', glyph: SPROUT,
+              tag: msg`${GARDEN_WATER_HERB_COST}药引`,
+              locked: !canWater,
+            } as CardBoon,
+            tier: canWater ? 2 : 0,
+          },
+        ], {
+          leave: true,
+          header: { title: msg`竹溪药圃 · ${def.name}`, sub: '随局内战斗清房自然生长，亦可用药引灌溉加速', col: def.hex },
+          wallet: { iron: p.iron, herb: p.herb, focus: 'herb' },
+          footer: uiLeaveFooter(),
+        });
+        this.phase = was; this.hud.on = true;
+        if (ch === 1) {
+          const wRes = waterPlotWithHerb(p, idx, now);
+          if (!wRes) { cue('deny', 0.45); return; }
+          saveProfile();
+          this.refreshHideoutProps();
+          fxFlare(V3(gp.x, 0.7, gp.z), 0x7effd8, 2.2, 0.5);
+          fxRing(V3(gp.x, 0.08, gp.z), 0x7effd8, 2.3, { life: 0.7, width: 0.07 });
+          cue('reveal', 0.9);
+          this.banner.show(
+            msg`药泉灌溉 · ${def.name}`,
+            wRes.ripened ? '灵植已熟，可立刻采收' : '长势喜人，生长进度推进两格',
+            2.0,
+            '#8effd8',
+          );
+        }
+        return;
+      }
+      // B2 (F2P): 生长中作物提供「引溪活水 · 观影立刻催熟」（每日限 3 次）
       const leftDaily = gardenSpeedLeft(p, now);
       const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
       const ch = await this.cards.open([
@@ -3155,23 +3243,38 @@ export class ActShow {
       return;
     }
 
-    // Empty unlocked plot: open 2×2 seed-planting card board + optional B2 rare seed card!
-    const leftSeedDaily = gardenSpeedLeft(p, now);
+    // Empty unlocked plot: open 2×2 seed-planting card board + Steam herb rare seed exchange / F2P ad rare seed card
+    const premiumGarden = isPremiumEdition();
+    const useRt = realTimeGardenEnabled();
+    const leftSeedDaily = premiumGarden ? 0 : gardenSpeedLeft(p, now);
+    const canBuyRare = premiumGarden && p.herb >= GARDEN_RARE_SEED_HERB_COST;
     const cards: BoonPick[] = SEED_ORDER.map(sid => {
-      const def = SEEDS[sid], cnt = state.seeds[sid] ?? 0;
+      const def = SEEDS[sid], cnt = state.seeds[sid] ?? 0, steps = seedStepsFor(sid, useRt);
       return {
         boon: {
           id: 'seed_' + sid, school: 'md' as never,
           name: msg`${def.name} ×${cnt}`,
           desc: [def.desc, def.buffDesc ?? ''],
           col: cnt > 0 ? def.hex : '#7e7872', glyph: SPROUT,
-          tag: cnt > 0 ? msg`${def.steps}屋/${def.steps * def.minsPerStep}分` : '缺种',
+          tag: cnt > 0 ? (useRt ? msg`${steps}屋/${steps * def.minsPerStep}分` : msg`${steps}间屋`) : '缺种',
           locked: cnt <= 0,
         } as CardBoon,
         tier: cnt > 0 ? (def.buff ? 2 : 1) : 0,
       };
     });
-    if (leftSeedDaily > 0) {
+    if (premiumGarden) {
+      cards.push({
+        boon: {
+          id: 'seed_buy_rare', school: 'fg' as never,
+          name: '药棚换奇种',
+          desc: [msg`消耗 ${GARDEN_RARE_SEED_HERB_COST} 药引换取 霜魂莲 或 九叶玄芝 ×1`, gardenAbundanceActive(p) ? '六畦全开 · 丰饶采收已生效' : '开垦全部六畦永久解锁丰饶采收'],
+          col: canBuyRare ? '#e0a8ff' : '#7e7872', glyph: SPROUT,
+          tag: msg`${GARDEN_RARE_SEED_HERB_COST}药引`,
+          locked: !canBuyRare,
+        } as CardBoon,
+        tier: canBuyRare ? 2 : 0,
+      });
+    } else if (leftSeedDaily > 0) {
       cards.push({
         boon: {
           id: 'seed_ad_rare', school: 'fg' as never,
@@ -3185,12 +3288,20 @@ export class ActShow {
     const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
     const sel = await this.cards.open(cards, {
       leave: true, layout: 'grid2',
-      header: { title: '竹溪药圃 · 播种', sub: '通屋与离线皆可渐次成熟', col: '#90f0a8' },
+      header: { title: '竹溪药圃 · 播种', sub: useRt ? '通屋与离线皆可渐次成熟' : '每通关一间战斗屋自动生长一格', col: '#90f0a8' },
       wallet: { iron: p.iron, herb: p.herb, focus: 'herb' },
       footer: uiLeaveFooter(),
     });
     this.phase = was; this.hud.on = true;
     if (sel < 0) return;
+    if (sel === SEED_ORDER.length && premiumGarden) {
+      const rare = buyRareSeedWithHerb(p);
+      if (!rare) { cue('deny', 0.45); return; }
+      saveProfile();
+      cue('reveal', 0.85);
+      this.banner.show(msg`换得奇种 · ${SEEDS[rare].name}`, '已放入药囊，可立即播下', 2.0, SEEDS[rare].hex);
+      return;
+    }
     if (sel === SEED_ORDER.length && leftSeedDaily > 0) {
       const ok = await this.watchAd('garden_seed', '竹溪药圃 · 引溪求奇种', '获赠稀有灵种（霜魂莲或九叶玄芝）×1');
       if (ok && consumeGardenSpeed(p, now)) {
@@ -3213,8 +3324,8 @@ export class ActShow {
     this.refreshHideoutProps();
     fxSmoke(V3(gp.x, 0.3, gp.z), 0x6a8a4c, 10, { r: 0.7, spd: 1.0, up: 0.6, s: 0.4, life: 0.7 });
     cue('reveal', 0.75);
-    const def = SEEDS[chosen];
-    this.banner.show(def.name, msg`${def.steps}屋 · ${def.steps * def.minsPerStep}分`, 1.4, def.hex);
+    const def = SEEDS[chosen], steps = seedStepsFor(chosen, useRt);
+    this.banner.show(def.name, useRt ? msg`${steps}屋 · ${steps * def.minsPerStep}分` : msg`${steps}间战斗屋成熟`, 1.4, def.hex);
   }
   /** act-125 / act-136: 乌漆铜扣信物匣 — 4×2 Hades-style showcase grid + large bottom detail panel */
   private async keepsakeMenu() {
@@ -3425,8 +3536,9 @@ export class ActShow {
             }
             const wid = WEAPON_ORDER[idx], w = WEAPONS[wid];
             const unl = isWeaponUnlocked(p, wid, this.dbgAllWeapons), lv = weaponLevel(p, wid), cost = weaponNextCost(p, wid);
-            const eq = cur === wid, isRent = !unl && rented === wid;
+            const eq = cur === wid, isRent = !isPremiumEdition() && !unl && rented === wid;
             const can = canForgeWeapon(p, wid, this.dbgAllWeapons);
+            const isThirst = isPremiumEdition() && unl && thirstWeapon(p, this.dbgAllWeapons) === wid;
             const rankCn = ['一', '二', '三'][Math.min(2, lv)];
             const wepTrait = wid === 'hanshan'
               ? '五段连环刀顺滑连贯，收尾重劈带出月牙刀光。'
@@ -3440,12 +3552,14 @@ export class ActShow {
               maxLv: 3,
               stats: [],
               note: !unl && !isRent
-                ? '观影可借刃试手一局'
-                : lv >= 3
-                  ? msg`圆满特技 | ${w.forgeDesc[2]}`
-                  : msg`淬炼${rankCn}阶效果 | ${w.forgeDesc[lv]}`,
-              btnLabel: isRent ? '借试中' : !unl ? uiPrimaryBtnLabel('借试') : eq ? '当前佩带' : uiPrimaryBtnLabel('佩带'),
-              btnEnabled: (!unl && !isRent) || (unl && !eq),
+                ? (isPremiumEdition() ? w.unlockHint : '观影可借刃试手一局')
+                : isThirst
+                  ? '淬锋契机 · 携此刀出征结算残铁与药引 +25%'
+                  : lv >= 3
+                    ? msg`圆满特技 | ${w.forgeDesc[2]}`
+                    : msg`淬炼${rankCn}阶效果 | ${w.forgeDesc[lv]}`,
+              btnLabel: isRent ? '借试中' : !unl ? (isPremiumEdition() ? '未夺回' : uiPrimaryBtnLabel('借试')) : eq ? '当前佩带' : uiPrimaryBtnLabel('佩带'),
+              btnEnabled: (!isPremiumEdition() && !unl && !isRent) || (unl && !eq),
               subBtnLabel: !unl ? undefined : cost == null ? '三阶圆满' : uiSubBtnLabel('淬炼升阶'),
               subBtnCost: unl && cost != null ? { cur: 'iron', amount: cost, have: p.iron } : undefined,
               subBtnEnabled: unl && can,
@@ -3462,6 +3576,11 @@ export class ActShow {
           const wid = WEAPON_ORDER[i], w = WEAPONS[wid];
           if (!w) continue;
           if (!isWeaponUnlocked(p, wid, this.dbgAllWeapons)) {
+            if (isPremiumEdition()) {
+              cue('deny', 0.45);
+              this.banner.show(msg`尚未夺回 · ${w.name}`, w.unlockHint, 1.6, '#b8b0a8');
+              continue;
+            }
             if (rented === wid) {
               this.banner.show(msg`借试中 · ${w.name}`, '本局出征即携此刃上路', 1.4, w.col);
               continue;
@@ -3498,9 +3617,12 @@ export class ActShow {
   private async weaponForgeMenu() {
     await this.forgeHubMenu(0);
   }
-  /** 杜五 (or 杜五的遗灶 after Xiapi) packs provisions + B3 再温一壶老酒 (1 rewarded ad upgrades to deluxe: +40 coins & wine guard) */
+  /** 杜五 (or 杜五的遗灶 after Xiapi) packs provisions + Steam 温一壶老酒 (herb cost or free at high bond) / F2P rewarded ad */
   private async mealMenu() {
     const p = profile(), dead = isDuwuDead(p), pick = (a: string[]) => a[Math.floor(Math.random() * a.length)], ads = ensureAds(p);
+    const premium = isPremiumEdition();
+    const wineCost = (p.bonds?.['duwu'] ?? 0) >= 3 || dead ? 0 : 6;
+    const canWine = !premium || p.herb >= wineCost;
     if (p.meal) {
       if (ads.mealUpgraded) {
         await this.talk([dead ? { who: 'act', text: '（行囊里已备齐热茶与干粮，灶边余烬微红）' } : { who: 'duwu', text: pick(MEAL_TALK.packed) }]);
@@ -3524,10 +3646,17 @@ export class ActShow {
             boon: {
               id: 'meal_ad_wine', school: 'fg' as never,
               name: '再沏一壶热茶',
-              desc: ['额外携带 40 铜钱，并附姜枣热茶（攻速+8% 移速+6% 攒气+20%）', '每局出发前限一次 · 计入长明灯灯油'],
-              col: '#ffe280', glyph: MEAL_GLYPH.wine, tag: '观影升级',
+              desc: [
+                '额外携带 40 铜钱，并附姜枣热茶（攻速+8% 移速+6% 攒气+20%）',
+                premium
+                  ? (wineCost === 0 ? '情义相托 · 免费温茶加备' : msg`消耗 ${wineCost} 药引温茶加备`)
+                  : '每局出发前限一次 · 计入长明灯灯油',
+              ],
+              col: canWine ? '#ffe280' : '#7e7872', glyph: MEAL_GLYPH.wine,
+              tag: premium ? (wineCost === 0 ? '免费温茶' : msg`${wineCost}药引`) : '观影升级',
+              locked: !canWine,
             } as CardBoon,
-            tier: 2,
+            tier: canWine ? 2 : 0,
           },
         ], {
           leave: true,
@@ -3542,12 +3671,21 @@ export class ActShow {
         this.phase = was; this.hud.on = true;
       }
       if (ch === 1) {
-        const ok = await this.watchAd('meal_upgrade', '杜五 · 再沏一壶热茶', '下一局额外带 40 铜钱并享姜枣热茶增益');
-        if (ok) {
+        if (premium) {
+          if (p.herb < wineCost) { cue('deny', 0.45); return; }
+          p.herb -= wineCost;
           ads.mealUpgraded = true;
           saveProfile();
           cue('coin', 0.85);
           this.banner.show('豪华行囊已备', '下局额外携带 40 铜钱 + 姜枣热茶增益', 2.0, '#ffe280');
+        } else {
+          const ok = await this.watchAd('meal_upgrade', '杜五 · 再沏一壶热茶', '下一局额外带 40 铜钱并享姜枣热茶增益');
+          if (ok) {
+            ads.mealUpgraded = true;
+            saveProfile();
+            cue('coin', 0.85);
+            this.banner.show('豪华行囊已备', '下局额外携带 40 铜钱 + 姜枣热茶增益', 2.0, '#ffe280');
+          }
         }
       }
       return;
@@ -3588,9 +3726,20 @@ export class ActShow {
             : { title: '杜五 · 火塘行囊', col: '#ffd27a' },
           subBar: !ads.mealUpgraded ? {
             label: PAD.device === 'touch' ? '再沏一壶热茶' : PAD.device === 'pad' ? `${padName(2)} · 再沏一壶热茶` : 'F · 再沏一壶热茶',
-            desc: '观影升级豪华行囊：额外携 40 铜钱 + 姜枣热茶增益',
+            desc: premium
+              ? (wineCost === 0 ? '情义免费温茶：额外携 40 铜钱 + 姜枣热茶增益' : msg`消耗 ${wineCost} 药引升级行囊：额外携 40 铜钱 + 姜枣热茶增益`)
+              : '观影升级豪华行囊：额外携 40 铜钱 + 姜枣热茶增益',
             onTrigger: () => {
               if (adInFlight || ads.mealUpgraded) return;
+              if (premium) {
+                if (p.herb < wineCost) { cue('deny', 0.45); return; }
+                p.herb -= wineCost;
+                ads.mealUpgraded = true;
+                saveProfile();
+                cue('coin', 0.85);
+                this.cards.clearSubBar();
+                return;
+              }
               adInFlight = true;
               void (async () => {
                 try {
@@ -3667,9 +3816,11 @@ export class ActShow {
     this.syncCollectorVisuals();
     this.banner.show('剑戟水墨滤镜', p.inkFilter ? '已开启 · 黑白水墨留血金' : '已关闭', 1.4, '#f0eadc');
   }
-  /** B4: 韩越 / 卢昭 · 酒前问一卦（观影定向本局首间秘传流派并保底珍品） */
+  /** B4: 韩越 / 卢昭 · 酒前问一卦（Steam 消耗 8 药引 / F2P 观影定向本局首间秘传流派并保底珍品） */
   private async divineMenu(who: 'huanyue' | 'luzhao') {
-    const p = profile(), ads = ensureAds(p);
+    const p = profile(), ads = ensureAds(p), premium = isPremiumEdition();
+    const DIVINE_HERB_COST = 8;
+    const canPay = !premium || p.herb >= DIVINE_HERB_COST;
     const cur = ads.divineSchool as Archetype | null | undefined;
     const archs: Archetype[] = ['blood', 'poise', 'shadow', 'gale'];
     const cards: BoonPick[] = archs.map(a => {
@@ -3679,18 +3830,20 @@ export class ActShow {
           id: 'div_' + a, school: 'fg' as never,
           name: picked ? msg`${ai.name}卦 · 已定` : msg`问卦 · ${ai.name}`,
           desc: [msg`本局首间秘传必出「${ai.name}」且保底珍品`, msg`贰重成势 · ${ai.b2}`],
-          col: ai.col, glyph: NEEDLE,
-          tag: picked ? '已定向' : '观影问卦',
+          col: picked || canPay ? ai.col : '#7e7872', glyph: NEEDLE,
+          tag: picked ? '已定向' : premium ? msg`${DIVINE_HERB_COST}药引` : '观影问卦',
+          locked: !picked && !canPay,
         } as CardBoon,
-        tier: picked ? 2 : 1,
+        tier: picked ? 2 : canPay ? 1 : 0,
       };
     });
     const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
     const sel = await this.cards.open(cards, {
       leave: true, layout: 'grid2',
+      wallet: premium ? { iron: p.iron, herb: p.herb, focus: 'herb' } : undefined,
       header: {
         title: who === 'huanyue' ? '韩越 · 酒前问一卦' : '卢昭 · 听风问一卦',
-        sub: '观影定向本局首间秘传流派，且保底珍品',
+        sub: premium ? msg`消耗 ${DIVINE_HERB_COST} 药引定向本局首间秘传流派，且保底珍品` : '观影定向本局首间秘传流派，且保底珍品',
         col: '#ffd888',
       },
       footer: uiLeaveFooter(),
@@ -3702,8 +3855,13 @@ export class ActShow {
       this.banner.show(msg`已定卦 · ${ai.name}`, '出征首间秘传房必出该流派珍品', 1.5, ai.col);
       return;
     }
-    const ok = await this.watchAd('divine_school', msg`酒前问卦 · ${ai.name}`, msg`本局首间秘传必出「${ai.name}」且保底珍品`);
-    if (!ok) return;
+    if (premium) {
+      if (p.herb < DIVINE_HERB_COST) { cue('deny', 0.45); return; }
+      p.herb -= DIVINE_HERB_COST;
+    } else {
+      const ok = await this.watchAd('divine_school', msg`酒前问卦 · ${ai.name}`, msg`本局首间秘传必出「${ai.name}」且保底珍品`);
+      if (!ok) return;
+    }
     ads.divineSchool = chosen;
     saveProfile();
     cue('reveal', 0.85);
@@ -3711,6 +3869,7 @@ export class ActShow {
   }
   /** 卢昭快捷分支：免费听风阁名录 或 听风问卦 */
   private async divineOrArchiveMenu(who: 'luzhao') {
+    const premium = isPremiumEdition();
     const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
     const ch = await this.cards.open([
       {
@@ -3726,8 +3885,8 @@ export class ActShow {
         boon: {
           id: 'lz_divine', school: 'fg' as never,
           name: '听风问一卦',
-          desc: ['观影定向本局首间秘传流派并保底珍品', '每局出发前可择一流派'],
-          col: '#ffd888', glyph: NEEDLE, tag: '观影问卦',
+          desc: [premium ? '消耗 8 药引定向本局首间秘传流派并保底珍品' : '观影定向本局首间秘传流派并保底珍品', '每局出发前可择一流派'],
+          col: '#ffd888', glyph: NEEDLE, tag: premium ? '8药引' : '观影问卦',
         } as CardBoon,
         tier: 1,
       },
@@ -3740,7 +3899,7 @@ export class ActShow {
     if (ch === 0) await this.archiveMenu();
     else if (ch === 1) await this.divineMenu(who);
   }
-  /** act-185: 古窑长明灯 · 专属灯笼展柜（顶部五盏灯油进度轨 + 5个2字分类页签 + 单排悬灯体素展品 + 底部精简说明栏） */
+  /** act-185: 古窑长明灯 · 专属灯笼展柜（Steam 双轨：功绩里程碑 + 残铁/药引营造；F2P 灯油轨） */
   private async lanternMenu(initialTab = 0) {
     const TAB_DEFS: Array<{ id: string; label: string; cats: CollectorItem['cat'][] }> = [
       { id: 'outfit', label: '行头', cats: ['outfit'] },
@@ -3750,6 +3909,7 @@ export class ActShow {
       { id: 'decor', label: '摆件', cats: ['decor'] },
     ];
     let tab = Math.max(0, Math.min(TAB_DEFS.length - 1, initialTab)), focusIdx = 0, instant = false;
+    const premium = isPremiumEdition();
     for (;;) {
       const p = profile(), ads = ensureAds(p), allFree = this.dbgAllWeapons;
       const oil = ads.total;
@@ -3770,8 +3930,8 @@ export class ActShow {
       const states = items.map(item => {
         const unl = isCollectorUnlocked(p, item.id, allFree);
         let on = false, isTrial = false;
-        if (item.cat === 'outfit') { on = curOutfit === item.value; isTrial = !unl && ads.trialOutfit === item.value; }
-        else if (item.cat === 'bladefx') { on = curFx === item.value; isTrial = !unl && ads.trialBladeFx === item.value; }
+        if (item.cat === 'outfit') { on = curOutfit === item.value; isTrial = !premium && !unl && ads.trialOutfit === item.value; }
+        else if (item.cat === 'bladefx') { on = curFx === item.value; isTrial = !premium && !unl && ads.trialBladeFx === item.value; }
         else if (item.cat === 'skin') { on = SKIN.id === item.value; }
         else if (item.cat === 'filter') { on = !!(p.inkFilter && unl); }
         else if (item.cat === 'mood') { on = curMood === item.value; }
@@ -3779,50 +3939,73 @@ export class ActShow {
         return { item, unl, on, isTrial };
       });
 
-      const cards: BoonPick[] = states.map(({ item, unl, on, isTrial }) => ({
-        boon: {
-          id: 'col_' + item.id, school: 'fg' as never,
-          name: item.name, desc: [item.desc, ''],
-          col: item.col, glyph: ANVIL,
-          locked: !unl && !isTrial,
-          lanternInfo: {
-            name: item.name,
-            unlocked: unl,
-            active: on,
-            trial: isTrial,
-            lanternAt: item.lanternAt,
-            col: item.col,
-          },
-        } as CardBoon,
-        tier: on ? 2 : unl ? 1 : 0,
-      }));
+      const cards: BoonPick[] = states.map(({ item, unl, on, isTrial }) => {
+        const rule = item.steamUnlock;
+        const steamBadge = premium && !unl
+          ? (rule.kind === 'cost'
+              ? { badgeText: String(rule.amount), badgeIcon: rule.cur, badgeCol: p[rule.cur] >= rule.amount ? '#ffe48c' : '#8c848c' }
+              : { badgeText: '功绩', badgeIcon: 'star' as const, badgeCol: '#b8d4ff' })
+          : undefined;
+        return {
+          boon: {
+            id: 'col_' + item.id, school: 'fg' as never,
+            name: item.name, desc: [item.desc, ''],
+            col: item.col, glyph: ANVIL,
+            locked: !unl && !isTrial,
+            lanternInfo: {
+              name: item.name,
+              unlocked: unl,
+              active: on,
+              trial: isTrial,
+              lanternAt: item.lanternAt,
+              col: item.col,
+              ...steamBadge,
+            },
+          } as CardBoon,
+          tier: on ? 2 : unl ? 1 : 0,
+        };
+      });
 
       const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
       const i = await this.cards.open(cards, {
         leave: true, layout: 'lantern', instant, initialFocus: Math.min(focusIdx, Math.max(0, cards.length - 1)),
-        header: { title: '古窑长明灯', col: '#ffe48c', accent: '#d89e48' },
-        oilTrack: {
+        header: { title: premium ? '古窑典藏阁' : '古窑长明灯', col: '#ffe48c', accent: '#d89e48' },
+        wallet: premium ? { iron: p.iron, herb: p.herb } : undefined,
+        oilTrack: !premium ? {
           oil,
           milestones: LANTERN_MILESTONES.map(m => m.at),
           onAddOil: () => { addOilRequested = true; instant = true; this.cards.cancelSilent(); },
-        },
+        } : undefined,
         tabs,
         detail: idx => {
           const st = states[idx] ?? states[0];
           const { item, unl, on, isTrial } = st;
           const toggleable = item.cat === 'filter' || item.cat === 'decor';
-          const badge = on ? (isTrial ? '试穿中' : '已用') : unl ? '已拥有' : msg`${item.lanternAt}盏灯油`;
-          const badgeCol = on ? '#ffd868' : unl ? '#86efa8' : '#d8b478';
+          const rule = item.steamUnlock;
+          const canBuyIt = premium && !unl && canBuyCollector(p, item.id);
+          const badge = on
+            ? (isTrial ? '试穿中' : '已用')
+            : unl
+              ? '已拥有'
+              : premium
+                ? (rule.kind === 'cost' ? msg`${rule.amount}${rule.cur === 'iron' ? '残铁' : '药引'}` : '功绩解锁')
+                : msg`${item.lanternAt}盏灯油`;
+          const badgeCol = on ? '#ffd868' : unl ? '#86efa8' : canBuyIt ? '#ffe48c' : '#d8b478';
           const action = on
             ? (toggleable ? '收起' : '已用')
             : unl
               ? '使用'
-              : item.trial ? '添油试穿' : '添油 +1';
+              : premium
+                ? (rule.kind === 'cost' ? (canBuyIt ? '置办解锁' : '材料不足') : '未达成')
+                : item.trial ? '添油试穿' : '添油 +1';
+          const line1 = premium && !unl && rule.kind !== 'free'
+            ? msg`${item.desc}（${rule.hint}）`
+            : item.desc;
           return {
             title: item.name,
             badge,
             badgeCol,
-            line1: item.desc,
+            line1,
             action,
             accent: item.col,
           };
@@ -3831,7 +4014,7 @@ export class ActShow {
       });
       this.phase = was; this.hud.on = true;
 
-      if (addOilRequested) {
+      if (!premium && addOilRequested) {
         const ok = await this.watchAd('collector_unlock', '古窑长明灯 · 添油', '总灯油 +1，点亮长明灯典藏');
         if (ok) this.refreshHideoutProps();
         continue;
@@ -3841,8 +4024,28 @@ export class ActShow {
       focusIdx = i; instant = true;
 
       const { item, unl } = states[i];
+      let ownedNow = unl;
+      if (!ownedNow && premium) {
+        const rule = item.steamUnlock;
+        if (rule.kind === 'cost') {
+          if (!buyCollector(p, item.id)) {
+            cue('deny', 0.45);
+            this.banner.show('材料不足', rule.hint, 1.5, '#d0a890');
+            continue;
+          }
+          ownedNow = true;
+          saveProfile();
+          this.refreshHideoutProps();
+          cue('coin', 0.85);
+          this.banner.show(msg`典藏解锁 · ${item.name}`, item.desc, 1.8, item.col);
+        } else {
+          cue('deny', 0.45);
+          this.banner.show(msg`尚未解锁 · ${item.name}`, rule.kind === 'free' ? '' : rule.hint, 1.6, '#b8d4ff');
+          continue;
+        }
+      }
       if (item.cat === 'outfit' || item.cat === 'bladefx') {
-        if (unl) {
+        if (ownedNow) {
           if (item.cat === 'outfit') { p.wear = item.value; ads.trialOutfit = null; }
           else { p.bladeFx = item.value; ads.trialBladeFx = null; }
           saveProfile(); this.syncCollectorVisuals(); cue('reveal', 0.8);
@@ -3860,7 +4063,7 @@ export class ActShow {
           saveProfile(); this.syncCollectorVisuals(); cue('reveal', 0.85);
         }
       } else if (item.cat === 'skin' || item.cat === 'filter') {
-        if (unl) {
+        if (ownedNow) {
           if (item.cat === 'skin') { p.uiSkin = item.value as SkinId; saveProfile(); this.cycleSkin(item.value as SkinId); }
           else { p.inkFilter = !p.inkFilter; saveProfile(); this.syncCollectorVisuals(); this.banner.show(item.name, p.inkFilter ? '已开启 · 黑白水墨留血金' : '已关闭', 1.4, item.col); }
           cue('reveal', 0.8);
@@ -3872,7 +4075,7 @@ export class ActShow {
           }
         }
       } else if (item.cat === 'mood' || item.cat === 'decor') {
-        if (!unl) {
+        if (!ownedNow) {
           const ok = await this.watchAd('collector_unlock', msg`长明灯添油 · ${item.name}`, msg`灯油添至 ${oil + 1}/${item.lanternAt} 盏`);
           if (!ok || !isCollectorUnlocked(p, item.id, allFree)) continue;
         }
@@ -3930,10 +4133,15 @@ export class ActShow {
       this.banner.show(msg`${person.name} · ${person.title}`, msg`「${person.voiceText}」`, 2.2, person.col);
     }
   }
-  /** A5: 西翼试剑坪「试锋碑」自由沙盒（单挑五关首领 + 自由配招试手，不污染正式出征） */
+  /** A5: 西翼试剑坪「试锋碑」自由沙盒（Steam 击败任意首领自动解锁并逐个收录已斩首领；F2P 观影/灯油解锁） */
   private async trialSandboxMenu() {
-    const p = profile(), allFree = this.dbgAllWeapons;
+    const p = profile(), allFree = this.dbgAllWeapons, premium = isPremiumEdition();
     if (!isCollectorUnlocked(p, 'archive_sandbox', allFree)) {
+      if (premium) {
+        cue('deny', 0.45);
+        this.banner.show('试锋碑未启', '击败任意关首领后自动开启试剑约战', 2.0, '#a8e8ff');
+        return;
+      }
       const prog = collectorProgress(p, 'archive_sandbox');
       const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
       const ch = await this.cards.open([
@@ -3966,15 +4174,19 @@ export class ActShow {
       };
       let cards: BoonPick[] = [];
       if (tab === 0) {
-        cards = SANDBOX_BOSSES.map(b => ({
-          boon: {
-            id: 'sb_' + b.kind, school: 'fg' as never,
-            name: b.name,
-            desc: [b.regionName, b.tip],
-            col: b.col, glyph: WEAPONS.thunder.glyph, tag: '约战',
-          } as CardBoon,
-          tier: 2,
-        }));
+        cards = SANDBOX_BOSSES.map(b => {
+          const bossOpen = isSandboxBossUnlocked(p, b.kind, allFree);
+          return {
+            boon: {
+              id: 'sb_' + b.kind, school: 'fg' as never,
+              name: bossOpen ? b.name : msg`${b.regionName} · 未知首领`,
+              desc: bossOpen ? [b.regionName, b.tip] : ['先在正篇击败该关首领后即可随时约战', ''],
+              col: bossOpen ? b.col : '#7e7872', glyph: WEAPONS.thunder.glyph, tag: bossOpen ? '约战' : '未击败',
+              locked: !bossOpen,
+            } as CardBoon,
+            tier: bossOpen ? 2 : 0,
+          };
+        });
       } else {
         cards = BOONS.slice(0, 8).map(b => {
           const lv = this.perks.owned[b.id];
@@ -4001,6 +4213,11 @@ export class ActShow {
       if (tab === 0) {
         const sb = SANDBOX_BOSSES[i];
         if (!sb) return;
+        if (!isSandboxBossUnlocked(p, sb.kind, allFree)) {
+          cue('deny', 0.45);
+          this.banner.show('尚未击败', '先在正篇击败该关首领后解锁约战', 1.6, '#b8b0a8');
+          continue;
+        }
         for (let fi = this.foes.length - 1; fi >= 0; fi--) {
           if (this.foes[fi].kind !== 'dummy') { dropTeles(this.foes[fi]); this.foes[fi].a.dispose(); this.foes.splice(fi, 1); }
         }
@@ -4346,18 +4563,77 @@ export class ActShow {
     SELF = this; this.dialogue = new Dialogue(this.L, this.ov); this.timeline = new Timeline(this.L);
     HP_FACE.id = this.wearing.id;   // the HP medallion shows the look she wears
     this.hud = new ActHud(this.L); this.cards = new CardPick(this.L); this.worldPlates = new UiPlatePool(this.L); this.banner = new SkinBanner(this.L, SKIN.id, () => this.hud.bossOn);
-    this.adModal = new AdSimModal(this.L); setAdSimHost(info => this.adModal.open(info));
-    this.gameClub = new GameClubBadge(this.L);
+    if (adsEnabled()) {
+      this.adModal = new AdSimModal(this.L); setAdSimHost(info => this.adModal!.open(info));
+    } else {
+      setAdSimHost(null);
+    }
+    if (!isSteamEdition()) {
+      this.gameClub = new GameClubBadge(this.L);
+    }
+    if (isSteamEdition()) {
+      void steamInitDisplayMode();
+      steamOnOverlay(active => { if (active && this.canPause()) this.pauseGame(); });
+      steamOnBeforeQuit(() => { if (this.room >= 0 && this.hero?.alive) this.saveRunCheckpoint(this.phase === 'doors', this.phase !== 'doors'); saveProfile(); });
+    }
     this.syncCollectorVisuals();
     // act-165: latch all inputs whenever a modal card/hideout UI opens or closes so confirm/back presses (e.g. Pad A = dash, Space, J) never leak to the hero
     this.cards.onOpen = () => { this.inp.latch(true); padNav.sync(); };
     this.cards.onClose = () => { this.inp.latch(true); };
     this.tut = new Tutorial(this.L); this.feed = new RewardFeed(this.L); this.duel = new Duel(this.duelHost);   // 11-18 QTE 拼刀 / 连环破势 (act/qte.ts)
-    platform.onPointer(ev => { if (ev.type === 'down') this.unlockAudio(); this.pointer(ev.type, (ev as { id?: number }).id ?? 0, ev.x, ev.y, isTouchPointer(ev)); });
+    platform.onPointer(ev => {
+      const touch = isTouchPointer(ev);
+      const rawBtn = (ev as { raw?: { button?: number } }).raw?.button;
+      if (!touch && (ev.type === 'down' || ev.type === 'up') && rawBtn != null && rawBtn !== 0) return;
+      if (ev.type === 'down') this.unlockAudio();
+      this.pointer(ev.type, (ev as { id?: number }).id ?? 0, ev.x, ev.y, touch);
+    });
     platform.onResize(() => this.layout2());
     if (HAS_DOM) {
       window.addEventListener('keydown', e => this.key(e));
       window.addEventListener('keyup', e => this.keyUp(e));
+      window.addEventListener('contextmenu', e => {
+        if (isSteamEdition() || (e.target instanceof HTMLCanvasElement)) e.preventDefault();
+      });
+      let lastMx = -999, lastMy = -999;
+      window.addEventListener('mousemove', e => {
+        const dx = e.clientX - lastMx, dy = e.clientY - lastMy;
+        lastMx = e.clientX; lastMy = e.clientY;
+        const canvas = document.querySelector('canvas');
+        const rect = canvas?.getBoundingClientRect();
+        const cx = rect ? e.clientX - rect.left : e.clientX;
+        const cy = rect ? e.clientY - rect.top : e.clientY;
+        this.inp.setMousePos(cx, cy);
+        if (Math.hypot(dx, dy) > 3 && PAD.device === 'pad') {
+          PAD.device = 'key';
+          syncPadCursor('key');
+        }
+      }, { passive: true });
+      window.addEventListener('mousedown', e => {
+        if (e.button === 0 && this.pause.waitingRebind) {
+          if (this.pause.mouseRebind(0)) e.preventDefault();
+          return;
+        }
+        if (e.button === 2) {
+          this.unlockAudio();
+          if (this.pause.on) { if (this.pause.backFromMouse()) e.preventDefault(); return; }
+          if (this.cards.on) { if (this.cards.leave()) { this.inp.latch(true); e.preventDefault(); } return; }
+          if (this.phase === 'title') { if (titleBack()) e.preventDefault(); return; }
+          if (!this.adModal?.on && !bladeBusy() && !this.timeline.on && !this.dialogue.on && !this.demo.on && this.hud.on && !isTouchLayout()) {
+            this.inp.mousePress(2);
+            e.preventDefault();
+          }
+          return;
+        }
+        if (e.button === 1 || e.button === 3 || e.button === 4) {
+          if (this.pause.waitingRebind) { if (this.pause.mouseRebind(e.button)) e.preventDefault(); return; }
+          if (!this.pause.on && !this.cards.on && !this.dialogue.on && !this.timeline.on && !this.adModal?.on && this.phase !== 'title' && !bladeBusy() && !this.demo.on && this.hud.on && !isTouchLayout()) {
+            this.inp.mousePress(e.button);
+            e.preventDefault();
+          }
+        }
+      });
+      window.addEventListener('mouseup', e => { this.inp.mouseRelease(e.button); });
     }
     onUpdate((dt, rdt) => this.frame(dt, rdt));
     onRealUpdate(() => this.syncGameClub());
@@ -4380,15 +4656,52 @@ export class ActShow {
       { label: () => '试一下震动', short: () => '试一下震动', run: () => { const was = VIBE.on; VIBE.on = true; this.platform.vibrate('heavy'); VIBE.on = was; } },
       // act-20: her look (the story's heroine: the 斗笠 or the 白发 — the user's two picks); the hideout has no costume rack
       { dbg: true, label: () => `造型：${this.wearing.name}（点这里换）`, short: () => msg`造型：${this.wearing.name}`, run: () => { const ids = ['fine_hat', 'fine_white', 'fine_hat_classic', 'fine_white_classic'], n = HEROES.find(d => d.id === ids[(ids.indexOf(this.wearing.id) + 1) % ids.length]); if (n) this.wear(n); } },
-      { dbg: true, inLookTab: true, label: () => `像素：${PX.on ? PX.size + 'x' : '关'}（点这里换）`, short: () => msg`像素：${PX.on ? PX.size + 'x' : '关'}`, run: () => { const order = ['2', '3', 'off', '1'], cur = PX.on ? String(PX.size) : 'off', nx = order[(order.indexOf(cur) + 1) % order.length]; if (nx === 'off') setPixel(false); else setPixel(true, +nx); try { localStorage.setItem('ub.px', nx); } catch { /* private mode */ } } },
+      { dbg: isSteamEdition() ? undefined : true, inLookTab: true, label: () => `像素：${PX.on ? PX.size + 'x' : '关'}（点这里换）`, short: () => msg`像素：${PX.on ? PX.size + 'x' : '关'}`, run: () => { const order = ['2', '3', 'off', '1'], cur = PX.on ? String(PX.size) : 'off', nx = order[(order.indexOf(cur) + 1) % order.length]; if (nx === 'off') setPixel(false); else setPixel(true, +nx); try { localStorage.setItem('ub.px', nx); } catch { /* private mode */ } } },
+      // Steam / PC console settings: display mode, native high-refresh FPS cap, and Hades-style God Mode (护心模式)
+      {
+        show: () => isSteamEdition(),
+        label: () => msg`显示模式：${({ borderless: '无边框全屏', fullscreen: '独占全屏', windowed: '窗口模式' } as const)[PC_VIDEO.displayMode]}`,
+        short: () => msg`显示：${({ borderless: '无边框全屏', fullscreen: '独占全屏', windowed: '窗口模式' } as const)[PC_VIDEO.displayMode]}`,
+        run: () => { void steamCycleDisplayMode(); },
+      },
+      {
+        show: () => isSteamEdition() || (!__WX__ && !QUALITY.phone),
+        label: () => msg`帧率上限：${PC_VIDEO.fpsCap === 'vsync' ? '原生高刷' : `${PC_VIDEO.fpsCap} FPS`}`,
+        short: () => msg`帧率：${PC_VIDEO.fpsCap === 'vsync' ? '原生高刷' : `${PC_VIDEO.fpsCap} FPS`}`,
+        run: () => { cycleFpsCap(); },
+      },
+      {
+        show: () => isPremiumEdition(),
+        label: () => { const p = profile(), pct = Math.round(godModeDr(p) * 100); return p.godMode ? msg`护心模式：开（减伤 ${pct}%）` : '护心模式：关'; },
+        short: () => { const p = profile(), pct = Math.round(godModeDr(p) * 100); return p.godMode ? msg`护心模式：${pct}%` : '护心模式：关'; },
+        run: () => {
+          const p = profile();
+          p.godMode = !p.godMode;
+          saveProfile();
+          this.syncHeroMods();
+          const pct = Math.round(godModeDr(p) * 100);
+          this.banner.show(p.godMode ? '护心模式已启' : '护心模式已关', p.godMode ? msg`当前受击减伤 ${pct}% · 每次战败递增两成之二` : '恢复标准江湖难度', 1.8, p.godMode ? '#98f0c8' : '#d8ccb4');
+        },
+      },
       // 11-19 新手引导: the prologue's freezes can be turned off
       { label: () => msg`操作提示：${this.tut.enabled ? '开' : '关'}`, short: () => msg`操作提示：${this.tut.enabled ? '开' : '关'}`, run: () => this.tut.setEnabled(!this.tut.enabled) },
-      // Device-adaptive UI layout switch (自动 / 键鼠手柄 / 触屏)
-      { label: () => uiModeLabel(), short: () => uiModeLabel(), run: () => { cycleUiMode(); this.hud.layout(this.L.w, this.L.h); } },
-      // 11-18 微信帧率: the quality tier (自动 → 高 → 中 → 低), kept on the device
+      // Device-adaptive UI layout switch (自动 / 键鼠手柄 / 触屏 — hidden on Steam PC/Console where HUD is always PC/Console dock)
+      { show: () => !isSteamEdition(), label: () => uiModeLabel(), short: () => uiModeLabel(), run: () => { cycleUiMode(); this.hud.layout(this.L.w, this.L.h); } },
+      // 11-18 微信帧率: the quality tier (Steam: 极致 → 高 → 中 → 低; Mobile: 自动 → 高 → 中 → 低), kept on the device
       { label: () => qualityLabel(), short: () => qualityLabel(), run: () => cycleQuality() },
       // 11-21: experimental visual style presets stay in desktop/dev builds only; classic 2x pixel craft is the unified main look
       { inLookTab: true, label: () => craftLabel(), short: () => craftLabel(), run: () => cycleCraft() },
+      // Steam desktop quit button (saves in-progress run checkpoint cleanly before exit)
+      {
+        show: () => isSteamDesktop(),
+        label: () => '退出到桌面',
+        short: () => '退出到桌面',
+        run: () => {
+          if (this.room >= 0 && this.hero?.alive) this.saveRunCheckpoint(this.phase === 'doors', this.phase !== 'doors');
+          saveProfile();
+          steamQuitApp();
+        },
+      },
       // (11-19 用户：「github页面上的版本就是开发版……微信和crazygames都必须要做成面向用户的版本」: the frame meter is a debug item)
       { dbg: true, label: meterLabel, short: meterLabel, run: toggleMeter }];
     if (__DEBUG_UI__) installActTune([
@@ -5040,11 +5353,11 @@ export class ActShow {
     this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
-    const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => new Promise<void>(resolve => { let done = false; const ready = () => { if (!done) { done = true; resolve(); } }; this.hud.on = true; if (k === 'continue') { void Promise.resolve(this.continueGame(ready)).finally(ready); } else { void this.startNewGame(ready).finally(ready); } }) });
+    const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), quit: isSteamEdition() ? () => { this.flushRunSave(); void steamQuitApp(); } : undefined, resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => new Promise<void>(resolve => { let done = false; const ready = () => { if (!done) { done = true; resolve(); } }; this.hud.on = true; if (k === 'continue') { void Promise.resolve(this.continueGame(ready)).finally(ready); } else { void this.startNewGame(ready).finally(ready); } }) });
     this.music();
     // (before the title's first frame: the page is still dark and loading then — a frozen first picture with the snow hanging in the
     //  air would read as a hang)
-    if (!__WX__) this.prefetchNewGame();
+    if (!__WX__ && !isSteamEdition()) this.prefetchNewGame();
     return titleReady;
   }
   /** act-34 (用户：「开场那个一砍变成两半的效果本来很牛逼，结果卡住半天才揭开」): the first room of a new game took ~6 s to build in
@@ -5539,7 +5852,9 @@ export class ActShow {
       }
     } while (performance.now() < until && this.ahead.some(j => !j.ready && !j.wait));
   }
-  private buildRoom(first: boolean) { return runRoomBuild(this.roomSteps(first)); }
+  private buildRoom(first: boolean) {
+    return isSteamEdition() && !bladeWorking() ? loadInFrames(this.roomSteps(first), 24) : runRoomBuild(this.roomSteps(first));
+  }
   private *roomSteps(first: boolean): Generator<void | Promise<void>, void> {
     if (this.dialogue.on) this.dialogue.skipAll();
     this.camOverride = null;
@@ -5572,9 +5887,13 @@ export class ActShow {
     const targetModelReg = isYard ? -1 : this.region + (this.route === 'north' ? 10 : 0);
     if (targetModelReg !== this.lastModelRegion) {
       this.lastModelRegion = targetModelReg;
-      this.pruneChapterModels();
+      if (!isSteamEdition()) this.pruneChapterModels();
     }
-    triggerMiniGC();
+    if (!isSteamEdition()) triggerMiniGC();
+    if (isSteamEdition()) {
+      const regName = isYard ? '断碑古窑' : (regionsFor(this.route)[this.region]?.name ?? '江湖路');
+      steamSetRichPresence(regName);
+    }
     this.bossDefeated = false; this.poolBossRoom = false; this.wardCd = 0; this.roomDrinkHeal = 0;
     if (!isYard && this.plan && !this.viewSpec && !res) this.visited.push(this.plan.type);
     const job = !res && OPT.roomAhead && !this.viewSpec && !this.forceSpec && !this.forceShape && !this.forceMap && !this.noArena
@@ -5615,7 +5934,7 @@ export class ActShow {
       advanceAhead(pro);
       if (!pro.ready) yield;
     }
-    const P = job?.ready ?? pro?.ready ?? ready ?? (yield* prepRoomSteps(want)); this.buildMs = Math.round(performance.now() - t0);
+    const P = job?.ready ?? pro?.ready ?? ready ?? (yield* prepRoomSteps(want, isSteamEdition() || bladeWorking())); this.buildMs = Math.round(performance.now() - t0);
     setStage(P.big, P.k);
     const spec = P.spec; this.recent.push(spec); this.spec = spec; this.pools = LOCALES[spec.locale]?.pools?.(spec.seed) ?? [];
     if (P.arena?.shape?.fixed) {
@@ -5633,6 +5952,7 @@ export class ActShow {
     const big = P.big;
     this.stage = P.prep.attach();
     audio.setWeatherSound(spec.weather === 'storm' ? 'storm' : spec.weather === 'rain' ? 'rain' : 'none');
+    setWaterWeather(spec.weather);
     yield;
     if (isYard) Object.assign(PLAY, HIDEOUT.floor);   // act-20: the hideout 断碑古窑 (hideout.ts) is the yard now — its own stage and floor
     this.solids.clear(); this.props?.dispose(); this.props = null; this.botWp = 0;
@@ -6991,7 +7311,15 @@ export class ActShow {
     chaseTarget: () => this.chaseTarget(), chase: o => this.chaseFx(o),
     stickWorld: () => V3(this.inp.move.x, 0, -this.inp.move.y),
     // act-27: the dart's aim — the finger dragged off the dart button, else the stick (keys / pad)
-    aimWorld: () => { const a = this.inp.aimScreen(); if (a) return V3(a.x, 0, -a.y); const r = this.inp.rstick; if (Math.hypot(r.x, r.y) > 0.3) return V3(r.x, 0, -r.y); const m = this.inp.move; return Math.hypot(m.x, m.y) > 0.2 ? V3(m.x, 0, -m.y) : null; },
+    aimWorld: () => {
+      const a = this.inp.aimScreen(); if (a) return V3(a.x, 0, -a.y);
+      const r = this.inp.rstick; if (Math.hypot(r.x, r.y) > 0.3) return V3(r.x, 0, -r.y);
+      if (this.inp.mouseAimActive()) {
+        const ma = this.mouseAimWorld();
+        if (ma) return ma;
+      }
+      const m = this.inp.move; return Math.hypot(m.x, m.y) > 0.2 ? V3(m.x, 0, -m.y) : null;
+    },
     guard: o => this.guard(o), incoming: r => this.incoming(r), iaiCatch: win => this.iaiCatch(win),
     iaiGo: o => this.iaiGo(o), iaiCut: o => this.iaiCut(o), iaiBusy: () => this.iaiHeld,
     spentQi: bars => { if ((this.phase === 'fight' || this.phase === 'yard') && !this.ultOn && bars > 0) this.addIntent(0.35 * bars, true); },
@@ -8282,6 +8610,7 @@ export class ActShow {
     this.hero.speedMul = (this.mods.moveSpdMul ?? 1) * (this.fragileShield > 0 ? 1.10 : 1) * (archTier(this.perks, 'gale') >= 2 ? 1.10 : 1) * swSpd * teaSpd;
     this.hero.chargeSpdMul = this.mods.chargeSpdMul ?? 1;
     this.hero.qiGainMul = (this.mods.qiGainMul ?? 1) * teaQi;
+    this.hero.godModeDr = godModeDr(profile());
   }
   private grantSwiftStack() {
     if (!hasBoon(this.perks, 'swiftWind')) return;
@@ -10529,12 +10858,16 @@ export class ActShow {
         return;
       }
 
-      const rooms = roomsWorth(this.region, this.room, false) + Math.max(0, this.bosses - 1) * 5;
-      const preview = runReward({ rooms, elites: this.eliteKills, boss: this.bossKilled, won: false, kills: this.kills });
+      const premium = isPremiumEdition();
+      const profNow = profile();
+      const usedThirst = premium && thirstWeapon(profNow, this.dbgAllWeapons) === this.currentWeaponId(profNow);
+      const rooms = roomsWorth(this.region, this.room, false, this.route) + Math.max(0, this.bosses - 1) * 2;
+      const preview = runReward({ rooms, elites: this.eliteKills, boss: this.bossKilled, won: false, kills: this.kills }, { premium, thirst: usedThirst });
       const hasHaul = preview.iron > 0 || preview.herb > 0;
       const exIron = Math.ceil(preview.iron * 0.5), exHerb = Math.ceil(preview.herb * 0.5);
-      const pAfter = { ...profile(), iron: profile().iron + preview.iron, herb: profile().herb + preview.herb };
+      const pAfter = { ...profNow, iron: profNow.iron + preview.iron, herb: profNow.herb + preview.herb };
       const homeNext = this.campNextHint(pAfter);
+      const nextGodPct = profNow.godMode ? Math.round(Math.min(0.80, 0.20 + ((profNow.godModeDeaths ?? 0) + 1) * 0.02) * 100) : 0;
 
       const choices: Array<{ kind: 'home' | 'revive' | 'bonus'; card: BoonPick }> = [
         {
@@ -10545,15 +10878,15 @@ export class ActShow {
               name: '回断碑古窑',
               desc: [
                 hasHaul ? msg`本趟带回 残铁 ${preview.iron} · 药引 ${preview.herb}` : msg`本趟已斩 ${this.kills} 敌，结算带回残铁与药引`,
-                homeNext ?? '不借真气 · 径直归窑',
+                nextGodPct > 0 ? msg`护心真气增强 · 下趟受击减伤 ${nextGodPct}%` : (homeNext ?? (premium ? '重整锋芒 · 归窑再战' : '不借真气 · 径直归窑')),
               ],
-              col: '#d8ccb4', glyph: LEAVE, tag: '归窑',
+              col: '#d8ccb4', glyph: LEAVE, tag: usedThirst ? '淬锋加赏' : '归窑',
             } as CardBoon,
             tier: 0,
           },
         },
       ];
-      if (!this.usedRevive) {
+      if (!premium && !this.usedRevive) {
         choices.push({
           kind: 'revive',
           card: {
@@ -10567,7 +10900,7 @@ export class ActShow {
           },
         });
       }
-      if (hasHaul) {
+      if (!premium && hasHaul) {
         choices.push({
           kind: 'bonus',
           card: {
@@ -10584,11 +10917,11 @@ export class ActShow {
 
       const ch = await this.cards.open(choices.map(c => c.card), {
         header: {
-          title: '气绝倒地 · 抉择',
-          sub: hasHaul ? msg`本趟带回 残铁 ${preview.iron} · 药引 ${preview.herb}` : '可径直回古窑结算，或借一口真气再战一次',
+          title: premium ? '力竭倒地 · 折返古窑' : '气绝倒地 · 抉择',
+          sub: hasHaul ? msg`本趟带回 残铁 ${preview.iron} · 药引 ${preview.herb}` : (premium ? '留得青山在，回古窑淬刀再战' : '可径直回古窑结算，或借一口真气再战一次'),
           col: '#ff9080',
         },
-        footer: '从容抉择，不催时限',
+        footer: premium ? '点选回断碑古窑结算' : '从容抉择，不催时限',
       });
       const picked = choices[ch]?.kind ?? 'home';
 
@@ -10653,9 +10986,11 @@ export class ActShow {
         }
       : returnCard(this.kills, false, haul);
 
-    const canBonus = !this.botOn && !!b && (b.iron > 0 || b.herb > 0);
+    const canBonus = !isPremiumEdition() && !this.botOn && !!b && (b.iron > 0 || b.herb > 0);
     if (!canBonus) {
-      await this.cards.open([baseCard]);
+      await this.cards.open([baseCard], {
+        header: b ? { title: won ? '此行功成 · 满载归窑' : '整备行囊 · 折返古窑', sub: msg`本趟带回 残铁 ${b.iron} · 药引 ${b.herb}`, col: '#ffd27a' } : undefined,
+      });
       return;
     }
     const exIron = Math.ceil(b!.iron * 0.5), exHerb = Math.ceil(b!.herb * 0.5);
@@ -11942,8 +12277,10 @@ export class ActShow {
       ? this.foes.filter(f => !f.mem.hidden && !this.entering.some(e => e.f === f) && !this.bossDrops.some(d => d.f === f))
       : this.foes;
     // act-136 / act-165 / act-181: shop / rest / scroll / roadside Du Wu interact intercept BEFORE h.update (blocked during active combat)
+    // PC/Console uses dedicated Interact key (F / RB / LB); mobile touch still uses the big Attack/Talk thumb button!
     const combatNow = this.inCombat();
-    if (this.stations && this.phase === 'doors' && !combatNow && !busy && !this.pause.on && !this.dialogue.on && !this.shopOpening && this.inp.b.attack.pressed) {
+    const interactPressed = this.inp.interact.pressed || (isTouchLayout() && this.inp.b.attack.pressed);
+    if (this.stations && this.phase === 'doors' && !combatNow && !busy && !this.pause.on && !this.dialogue.on && !this.shopOpening && interactPressed) {
       let ns = this.stations.near(h.pos);
       const nearM = !ns && this.stations.nearMerchant(h.pos);
       const rd = this.roadDuwu;
@@ -11952,7 +12289,8 @@ export class ActShow {
       const nearRd = !nearM && rdDist < 2.25 && rdDist < nsDist;
       if (nearRd) ns = null;
       if (ns) {
-        this.inp.b.attack.pressed = false;
+        this.inp.interact.pressed = false;
+        if (isTouchLayout()) this.inp.b.attack.pressed = false;
         this.inp.latch(true);
         const noSharp = ns.id.endsWith('sharpen') && !this.sharpenable().length;
         if (ns.price > this.coins || noSharp) {
@@ -11962,20 +12300,23 @@ export class ActShow {
           void this.useStation(ns);
         }
       } else if (nearM) {
-        this.inp.b.attack.pressed = false;
+        this.inp.interact.pressed = false;
+        if (isTouchLayout()) this.inp.b.attack.pressed = false;
         this.inp.latch(true);
         void this.shopOverviewMenu();
       } else if (nearRd) {
-        this.inp.b.attack.pressed = false;
+        this.inp.interact.pressed = false;
+        if (isTouchLayout()) this.inp.b.attack.pressed = false;
         this.inp.latch(true);
         void this.talkRoadDuwu();
       }
     }
-    // act-165: peaceful hideout NPC/facility interact intercept BEFORE h.update so pressing J/X opens cleanly without swinging, and is completely disabled while sparring live foes!
-    if (this.phase === 'yard' && !combatNow && !busy && !this.pause.on && !this.dialogue.on && !this.noTalk && this.inp.b.attack.pressed) {
+    // act-165: peaceful hideout NPC/facility interact intercept BEFORE h.update so pressing F/RB (or mobile Attack/Talk) opens cleanly without swinging, and is completely disabled while sparring live foes!
+    if (this.phase === 'yard' && !combatNow && !busy && !this.pause.on && !this.dialogue.on && !this.noTalk && interactPressed) {
       const near = this.findHideoutNear(h);
       if (near) {
-        this.inp.b.attack.pressed = false;
+        this.inp.interact.pressed = false;
+        if (isTouchLayout()) this.inp.b.attack.pressed = false;
         this.inp.latch(true);
         this.npcNear = near;
         void this.npcTalk(near);
@@ -12827,7 +13168,7 @@ export class ActShow {
     if (h.exhaled) { h.exhaled = false; const at = h.a.head().add(h.a.fwd().multiplyScalar(0.25)); fxSmoke(at, 0xe6eef2, 12, { r: 0.12, spd: 1.7, up: 0.6, s: 0.24, life: 0.8 }); fxRing(h.pos.clone().setY(0.06), 0xb8a888, 0.9, { life: 0.3 } as never); }
     // the move links open right now, shown on the buttons (act-18): 追影 > 穿风斩 > 下劈 > 反击 on the cut button
     { const fighting = this.phase === 'fight' || this.phase === 'yard', acting = fighting || this.phase === 'doors', chase = fighting && !!h.moves.fr_chase && !!this.chaseTarget();
-      const atk = (this.npcNear && !this.noTalk) || this.stationNear || this.merchantNear || this.roadDuwuNear ? 'talk' : !acting ? null : chase ? 'chase' : h.canDashCut ? 'dcut' : fighting && h.canKeep ? 'keep' : fighting && h.canPause ? 'pause' : fighting && h.canAirCut ? 'acut' : (h.st === 'air' && h.airborne) ? 'plunge' : fighting && h.counterT > 0 ? 'counter' : null;
+      const atk = isTouchLayout() && ((this.npcNear && !this.noTalk) || this.stationNear || this.merchantNear || this.roadDuwuNear) ? 'talk' : !acting ? null : chase ? 'chase' : h.canDashCut ? 'dcut' : fighting && h.canKeep ? 'keep' : fighting && h.canPause ? 'pause' : fighting && h.canAirCut ? 'acut' : (h.st === 'air' && h.airborne) ? 'plunge' : fighting && h.counterT > 0 ? 'counter' : null;
       // (11-18 四本新刀谱: 断云 on the cut button, 牵红 on the dart button, 踏顶 on the jump button, 掠地 on the dash button)
       const hints = { attack: atk, special: !fighting ? null : h.canBackDart ? 'back' : h.canReel ? 'reel' : h.canCutDart ? 'cdart' : null, jump: !acting ? null : fighting && h.canLaunch ? 'launch' : fighting && h.canKick ? 'kick' : fighting && h.canStomp ? 'stomp' : h.canDoubleJump ? 'dbl' : null,
         dash: fighting && h.canSwoop ? 'swoop' : null } as const;
@@ -12841,11 +13182,27 @@ export class ActShow {
     this.L.on = true;
   }
   // ------------------------------------------------------------ input
+  private readonly aimRay = new THREE.Raycaster();
+  private readonly aimNdc = new THREE.Vector2();
+  private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly aimHit = new THREE.Vector3();
+  /** Raycast desktop mouse cursor onto the hero's ground plane for smooth 360° dart aiming (hold RMB). */
+  private mouseAimWorld(): THREE.Vector3 | null {
+    if (!this.hero || this.L.w <= 0 || this.L.h <= 0) return null;
+    this.aimNdc.set((this.inp.mousePos.x / this.L.w) * 2 - 1, -(this.inp.mousePos.y / this.L.h) * 2 + 1);
+    this.aimRay.setFromCamera(this.aimNdc, camera);
+    this.aimPlane.constant = -(this.hero.pos.y + 0.65);
+    if (!this.aimRay.ray.intersectPlane(this.aimPlane, this.aimHit)) return null;
+    const dx = this.aimHit.x - this.hero.pos.x, dz = this.aimHit.z - this.hero.pos.z;
+    const d = Math.hypot(dx, dz);
+    return d > 0.25 ? V3(dx / d, 0, dz / d) : null;
+  }
   private pointer(type: string, id: number, x: number, y: number, touch = false) {
+    if (!touch) this.inp.setMousePos(x, y);
     // (11-20 用户：「切场景过后上个场景的移动输入事件没结束，角色会自动跑」: a finger let go during a transition / a scene / a dialogue
     //  never reached the HUD, so the stick stayed held into the next room — free it on any intercepting branch, while letting normal
     //  HUD up events reach hud.pointer() first so portrait tap → onPause still fires!)
-    const lift = () => { if (type === 'up' || type === 'cancel') this.hud.lift(id, this.inp); };
+    const lift = () => { if (type === 'up' || type === 'cancel') { this.hud.lift(id, this.inp); if (!touch) this.inp.mouseRelease(0); } };
     if (this.adModal?.on) { lift(); this.adModal.pointer(type, x, y); return; }
     if (bladeBusy()) { lift(); return; }
     if (this.pause.on) { lift(); this.pause.pointer(type, x, y, touch); return; }
@@ -12861,7 +13218,14 @@ export class ActShow {
     // the demonstration: a tap anywhere skips it
     if (this.demo.on) { lift(); return; }   // (11-19: the demonstration plays to the end — no skipping)
     if (!this.hud.on) { lift(); return; }
-    this.hud.pointer(type, id, x, y, this.inp, touch);
+    const used = this.hud.pointer(type, id, x, y, this.inp, touch);
+    // Desktop mouse playfield click -> LMB (`mouse0`) drives attack / hold-charge 藏锋 seamlessly!
+    if (!used && !touch && !isTouchLayout()) {
+      if (type === 'down') this.inp.mousePress(0);
+      else if (type === 'up' || type === 'cancel') this.inp.mouseRelease(0);
+    } else if (!touch && (type === 'up' || type === 'cancel')) {
+      this.inp.mouseRelease(0);
+    }
   }
   /** the UI's skin: 漆器 → 竹简 → 铁器 (U key, the tuning panel, __dh.skin(id)) */
   cycleSkin(to?: SkinId) {
@@ -12902,7 +13266,7 @@ export class ActShow {
         if (lk === 's' || lk === 'arrowdown') { e.preventDefault(); this.dialogue.nav('down'); return; }
         if (lk === '1' || lk === '2' || lk === '3') { e.preventDefault(); this.dialogue.nav(Number(lk) - 1); if (!this.dialogue.on) this.inp.latch(true); return; }
       }
-      const isConfirm = e.key === 'Enter' || e.key === ' ' || lk === 'j' || BIND.key.attack.includes(lk);
+      const isConfirm = e.key === 'Enter' || e.key === ' ' || lk === 'j' || BIND.key.attack.includes(lk) || BIND.key.interact.includes(lk);
       if (isConfirm) {
         e.preventDefault();
         if (this.dialogue.inAction) this.dialogue.holdAction(true);
@@ -12928,7 +13292,7 @@ export class ActShow {
       lk === 'w' || lk === 'arrowup' ? 'up' :
       lk === 's' || lk === 'arrowdown' ? 'down' : null;
     if (dir) this.dialogue.swipeKey(dir, false);
-    if (e.key === 'Enter' || e.key === ' ' || lk === 'j' || BIND.key.attack.includes(lk)) this.dialogue.holdAction(false);
+    if (e.key === 'Enter' || e.key === ' ' || lk === 'j' || BIND.key.attack.includes(lk) || BIND.key.interact.includes(lk)) this.dialogue.holdAction(false);
   }
   // ------------------------------------------------------------ the pad on the screens that are menus; the pause
   /** the pad on the cards, the conversations, the cutscenes, the opening; Start pauses (act-30 之后) */

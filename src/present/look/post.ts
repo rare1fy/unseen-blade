@@ -16,6 +16,7 @@ import { QUALITY, lowTargets, mobileTargets, tierNow } from './quality';
 import { CRAFT, CRAFTU, DH_GRADE, PX_POLISH, syncCraftUniforms } from './craft';
 import { syncActorCelLight } from './actorFace';
 import { styleRigBegin, styleRigEnd, activePostProfile, activeRigName, RIG_STATE, LOOK_TUNER, LOOK_SNAPSHOT } from './styleRig';
+import { syncWaterUniforms } from './water';
 
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const BLIT_VS = `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -23,7 +24,7 @@ const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
-uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB;
+uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB;
 varying vec2 vUv;
 ${UI_SCENE_GLSL}
 float lin(float d){ float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
@@ -201,7 +202,22 @@ void main(){
     float dF = lin(texture2D(tDepth, vUv + vec2(-r2.x,  r2.y) * 0.71).r); occ += 0.75 * smoothstep(0.05, 0.18, d0 - dF) * (1.0 - smoothstep(0.50, 1.05, d0 - dF));
     float dG = lin(texture2D(tDepth, vUv + vec2( r2.x, -r2.y) * 0.71).r); occ += 0.75 * smoothstep(0.05, 0.18, d0 - dG) * (1.0 - smoothstep(0.50, 1.05, d0 - dG));
     float dH = lin(texture2D(tDepth, vUv + vec2(-r2.x, -r2.y) * 0.71).r); occ += 0.75 * smoothstep(0.05, 0.18, d0 - dH) * (1.0 - smoothstep(0.50, 1.05, d0 - dH));
-    float ao = clamp((occ / 5.2) * uAoStr * (1.0 - smoothstep(26.0, 48.0, d0)) * glowGuard, 0.0, 0.62);
+    float aoDenom = 5.2;
+    if (uAoHigh > 0.5) {
+      // Steam Ultra 16-tap dual-ring Contact AO: extra rotated mid-ring eliminates 2K/4K sampling grain in voxel crevices
+      vec2 r3 = st * 1.25;
+      vec2 r4 = st * 4.8;
+      float dI = lin(texture2D(tDepth, vUv + vec2( r3.x,  r3.y) * 0.71).r); occ += 0.85 * smoothstep(0.025, 0.11, d0 - dI) * (1.0 - smoothstep(0.38, 0.82, d0 - dI));
+      float dJ = lin(texture2D(tDepth, vUv + vec2(-r3.x,  r3.y) * 0.71).r); occ += 0.85 * smoothstep(0.025, 0.11, d0 - dJ) * (1.0 - smoothstep(0.38, 0.82, d0 - dJ));
+      float dK = lin(texture2D(tDepth, vUv + vec2( r3.x, -r3.y) * 0.71).r); occ += 0.85 * smoothstep(0.025, 0.11, d0 - dK) * (1.0 - smoothstep(0.38, 0.82, d0 - dK));
+      float dL = lin(texture2D(tDepth, vUv + vec2(-r3.x, -r3.y) * 0.71).r); occ += 0.85 * smoothstep(0.025, 0.11, d0 - dL) * (1.0 - smoothstep(0.38, 0.82, d0 - dL));
+      float dM = lin(texture2D(tDepth, vUv + vec2( r4.x,  0.0)).r); occ += 0.55 * smoothstep(0.06, 0.22, d0 - dM) * (1.0 - smoothstep(0.58, 1.25, d0 - dM));
+      float dN = lin(texture2D(tDepth, vUv + vec2(-r4.x,  0.0)).r); occ += 0.55 * smoothstep(0.06, 0.22, d0 - dN) * (1.0 - smoothstep(0.58, 1.25, d0 - dN));
+      float dO = lin(texture2D(tDepth, vUv + vec2( 0.0,  r4.y)).r); occ += 0.55 * smoothstep(0.06, 0.22, d0 - dO) * (1.0 - smoothstep(0.58, 1.25, d0 - dO));
+      float dP = lin(texture2D(tDepth, vUv + vec2( 0.0, -r4.y)).r); occ += 0.55 * smoothstep(0.06, 0.22, d0 - dP) * (1.0 - smoothstep(0.58, 1.25, d0 - dP));
+      aoDenom = 9.4;
+    }
+    float ao = clamp((occ / aoDenom) * uAoStr * (1.0 - smoothstep(26.0, 48.0, d0)) * glowGuard, 0.0, 0.62);
     // Tint crevices toward the style's rich shadow pigment (lapis / ink / twilight) instead of dead grey-black
     col = mix(col, col * (vec3(0.42) + uAoCol * 0.85), ao);
   }
@@ -436,7 +452,7 @@ export const GRADE = {
 const uniforms = () => ({
   ...uiSceneUniforms(),
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
-  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 }, uDhContrast: { value: 1 }, uSmoothBloom: { value: 0 },
+  uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uAoHigh: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 }, uDhContrast: { value: 1 }, uSmoothBloom: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() }, uAoCol: { value: new THREE.Color(0.12, 0.24, 0.34) }, uHazeCol: { value: new THREE.Color(0x162e3c) },
   uDhFilterA: { value: new THREE.Vector4(0.46, 1.0, 0.0, 0.0) }, uDhFilterB: { value: new THREE.Vector4(0.48, 0.76, 1.0, 0.0) },
 });
@@ -504,7 +520,7 @@ export class Post {
     // MSAA on the HDR target only where art pixels are screen pixels (1×, standard); chunky art pixels stay hard-edged
     // (high-DPI screens alias less and pay more per sample: ×2 there)
     // (11-18 微信帧率: the 中 / 低 tiers draw the world without MSAA)
-    const T = tierNow(), msx = dpr >= 1.75 ? Math.min(2, this.msaa) : this.msaa, ms = this.pixel <= 1 && T.worldMsaa ? msx : 0;
+    const T = tierNow(), msx = QUALITY.tier === 'ultra' ? this.msaa : dpr >= 1.75 ? Math.min(2, this.msaa) : this.msaa, ms = this.pixel <= 1 && T.worldMsaa ? msx : 0;
     const wantType = this.hdr && !mobileTargets() ? THREE.HalfFloatType : THREE.UnsignedByteType;
     if (this.rt.samples !== ms || this.rt.texture.type !== wantType) { this.rt.samples = ms; this.rt.texture.type = wantType; this.rt.dispose(); }
     if (this.pixel > 0) {
@@ -535,7 +551,7 @@ export class Post {
     (this.matStd.uniforms.uRes.value as THREE.Vector2).set(W, H);
     // the UI layer at no more than the tier's device px per CSS px (高 3 = native on any phone; 中 2; 低 1.5), drawn back over the
     // full-resolution frame with linear filtering
-    const rawUiDpr = !mobileTargets() && QUALITY.tier !== 'high' ? (QUALITY.tier === 'low' ? 1.5 : 2) : T.uiDpr;
+    const rawUiDpr = !mobileTargets() && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra' ? (QUALITY.tier === 'low' ? 1.5 : 2) : T.uiDpr;
     const uiDpr = QUALITY.phone ? Math.min(2, rawUiDpr) : rawUiDpr;
     const uk = Math.min(1, uiDpr / Math.max(1, dpr));
     this.ui.setSize(Math.max(1, Math.round(W * uk)), Math.max(1, Math.round(H * uk)), mobileTargets() ? 0 : msx);
@@ -546,16 +562,17 @@ export class Post {
     syncCraftUniforms(time);
     const r = this.renderer, pix = this.pixel > 0, m = pix ? this.matPx : this.matStd, u = m.uniforms;
     updateUiSceneUniforms(u, !!UI3D.layer?.on);
-    // busy screens (many additive particles) pull the bloom back in the pixel look (the reference's FXB)
-    const busy = pix ? Math.min(1, Math.max(0, ((PADD?.n ?? 0) - 450) / 900)) : 0;
+    // busy screens (many additive particles) pull the bloom back on mobile/lower tiers; Steam Ultra preserves full HDR bloom punch
+    const busy = pix && QUALITY.tier !== 'ultra' ? Math.min(1, Math.max(0, ((PADD?.n ?? 0) - 450) / 900)) : 0;
     gpuMark('world'); r.setRenderTarget(this.rt);
     if (r.getClearAlpha() !== 1) r.setClearAlpha(1);
     r.clear();
     const useRig = RIG_STATE.enabled && (pix || LOOK_TUNER.rigInStd);
     if (useRig) styleRigBegin(scene);
     if (pix) liftOverlays(scene);
-    // Sync 3D smooth-normal actor face lighting AFTER styleRigBegin so faces inherit each style's adapted 3D light temperature!
+    // Sync 3D smooth-normal actor face lighting & stylized water reflections AFTER styleRigBegin!
     syncActorCelLight(scene);
+    syncWaterUniforms(RIG_STATE.fogColor, RIG_STATE.dayFactor, mobileTargets());
     r.render(scene, camera);
     const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null;   // x: exp2 density, y/z: linear near / far (captured while styleRig fog is active)
     (u.uFog.value as THREE.Vector3).set(fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0, fog && (fog as THREE.Fog).isFog ? fog.near : 0, fog && (fog as THREE.Fog).isFog ? fog.far : 0);
@@ -614,7 +631,7 @@ export class Post {
     (u.uDhFilterA.value as THREE.Vector4).set(LOOK_TUNER.dhFilterMix, LOOK_TUNER.dhCyan, LOOK_TUNER.dhWarmth, LOOK_TUNER.dhShadowLift);
     (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint, LOOK_TUNER.dhAccent, 0);
     u.uSmoothBloom.value = smoothOverPix ? 1 : 0;
-    u.uAoStr.value = cAo; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);
+    u.uAoStr.value = cAo; u.uAoHigh.value = QUALITY.tier === 'ultra' ? 1 : 0; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);
     u.uHazeStr.value = cHaze; (u.uHazeCol.value as THREE.Color).copy(RIG_STATE.fogColor);
     u.uSunGlow.value = useRig ? sp.sunGlow : 0; u.uDayK.value = RIG_STATE.dayFactor;
     u.uFlash.value = GRADE.flash; u.uSplit.value = GRADE.split; u.uImpact.value = GRADE.impact; u.uTime.value = time % 100; u.uDesat.value = GRADE.desat; u.uCinemaInk.value = GRADE.cinemaInk; u.uMemory.value = GRADE.memory; u.uFastPost.value = mobileTargets() ? 1 : 0;
