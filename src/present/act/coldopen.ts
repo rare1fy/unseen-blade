@@ -358,9 +358,9 @@ export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; prepare
 
   // Save & restore GRADE cleanly
   const G0 = { memory: GRADE.memory, exposure: GRADE.exposure, vig: GRADE.vig, sat: GRADE.sat, bloomT: GRADE.bloomThreshold };
-  GRADE.exposure = 1.28;
-  GRADE.bloomThreshold = 1.24;
-  GRADE.vig = 0.72;
+  GRADE.exposure = 1.34;
+  GRADE.bloomThreshold = 1.28;
+  GRADE.vig = 0.40;
 
   const addProp = (obj: THREE.Object3D, x: number, z: number, ry = 0, gs?: THREE.BufferGeometry[]) => {
     obj.position.x = x; obj.position.z = z; obj.rotation.y = ry;

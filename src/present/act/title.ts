@@ -112,6 +112,12 @@ function burnTitleHall(c: Ctx) {
     B(s * 28 - 4, 10, 35, s * 28 + 4, 16, 43, null);
     B(s * 28 - 4, 9, 35, s * 28 + 4, 9, 43, HC.ember, 1);
   }
+  // Title-only fresh luminous winter snow pass: lift courtyard snow drifts & wall caps to crisp pure moonlit white
+  for (const cell of c.w.cells.values()) {
+    if (cell.g > 0) continue;
+    if (cell.c === SNOW) cell.c = 0xf6faff;
+    else if (cell.c === SNOW_D) cell.c = 0xe0eaf8;
+  }
 }
 
 // ------------------------------------------------------------------ the burning Hanshan Forge Manor (for 4-shot Opening CG)
@@ -364,15 +370,18 @@ export const TITLES: TitleDef[] = [
     dress: burnTitleHall,
     mood: m => ({
       ...m,
-      bg: 0x161c2c, fog: 0x263044, fogD: 0.028,
-      skyTop: 0x0a0e1e, skyMid: 0x1b2438, skyHor: 0x424e66,
-      // Serene cold full moon framed cleanly in the open night sky (restrained linear HDR so bloom stays a delicate silver halo, never blinding)
-      skyDisc: [0.095, 0.172, -1], skyDiscCol: [0.36, 0.40, 0.48],
-      hemiSky: 0x8a9ab8, hemiGround: 0x4a5060, hemiI: 1.4,
-      moon: 0xa8b8e0, moonI: 1.6, key: 0x8090b0, keyI: 0.3, moonPos: [-8, 14, -6],
+      bg: 0x0e182c, fog: 0x16243a, fogD: 0.020,
+      skyTop: 0x0a1326, skyMid: 0x142440, skyHor: 0x2c4266,
+      // Serene cold full moon framed cleanly in the deep winter night sky
+      skyDisc: [0.095, 0.172, -1], skyDiscCol: [0.35, 0.39, 0.47],
+      // True midnight hemisphere (keeps dayK ~0.08 so Dunhuang stays in moody winter-night atmosphere)
+      hemiSky: 0x5c76a4, hemiGround: 0x3b4860, hemiI: 1.08,
+      // Steep overhead silver moonlight keeps horizontal snow crisp white while vertical stone walls stay moody night-dark
+      moon: 0xe6f1ff, moonI: 2.05, key: 0x7c98c6, keyI: 0.34, moonPos: [-7, 19, 2],
     }),
-    exposure: 1.35,
-    bloomT: 1.3,
+    exposure: 1.28,
+    bloomT: 1.36,
+    vig: 0.52,
     sword: { at: [-2.55, 6.6], yaw: 0.32, tiltX: 0.06, tiltZ: -0.13, wind: 0.55 },
     cam: { a: [-2.2, 0.82, 11.7], b: [-1.45, 0.94, 11.3], period: 68, fov: 32, ny: -0.28, focusY: 0.74 },
     ui: 'right',
@@ -941,30 +950,30 @@ class PlantedSword {
     this.root.rotation.y = cfg.yaw;
     const S = 0.022;
     const mound = new VoxChar(S);
-    mound.box(-6, 0, -5, 6, 0, 5, 0xc8d2e2).box(-3, 1, -3, 3, 1, 3, 0xdbe4f2);
-    const builtMound = mound.build({ jitter: 0.02, rim: 0.55, self: 0.05, edge: 0.2 });
+    mound.box(-6, 0, -5, 6, 0, 5, 0xe8f1fc).box(-3, 1, -3, 3, 1, 3, 0xf8fbff);
+    const builtMound = mound.build({ jitter: 0.02, rim: 0.55, self: 0.10, edge: 0.2 });
     for (const m of builtMound.meshes) { m.castShadow = true; this.geos.push(m.geometry); }
     this.root.add(builtMound.root);
     const swordG = new THREE.Group();
     swordG.position.y = -0.08;
     swordG.rotation.set(cfg.tiltX, 0, cfg.tiltZ);
     swordG.updateMatrix();
-    // Canonical 寒山旧刀 palette matching Liu Bai's in-hand blade (3-tone cold steel blade, dark forged iron guard/collar/ring, dark-slate cord hilt + crimson silk ribbons)
+    // Canonical 寒山旧刀 palette with crisp cold-iron catchlights so guard, corded grip & hollow Han ring-pommel separate cleanly from the night wall
     const sw = new VoxChar(S);
-    sw.box(-1, 0, 0, -1, 44, 0, 0x525c6e).box(0, 0, 0, 0, 44, 0, 0xbecad8).box(1, 0, 0, 1, 44, 0, 0xf4f8ff)
-      .box(-1, 43, 0, 1, 44, 0, 0x464c5a);
-    // Dark forged iron beveled guard + collar
-    sw.box(-4, 45, -2, 4, 45, 2, 0x2a2e38).box(-4, 46, -2, 4, 46, 2, 0x464c5a)
-      .box(-3, 47, -1, 3, 47, 1, 0x6c7486);
-    // Dark-slate cord-wrapped hilt (matching heroineFine.ts GR_D / GR_L)
-    sw.box(-1, 48, -1, 1, 60, 1, 0x181922);
-    for (const y of [50, 53, 56, 59]) sw.box(-1, y, -1, 1, y, 1, 0x2c2f3f);
+    sw.box(-1, 0, 0, -1, 44, 0, 0x5c687c).box(0, 0, 0, 0, 44, 0, 0xc8d4e4).box(1, 0, 0, 1, 44, 0, 0xf8fbff)
+      .box(-1, 43, 0, 1, 44, 0, 0x525d70);
+    // Forged dark gunmetal iron beveled guard + collar with crisp moonlit top rim
+    sw.box(-4, 45, -2, 4, 45, 2, 0x282f3c).box(-4, 46, -2, 4, 46, 2, 0x465266)
+      .box(-3, 47, -1, 3, 47, 1, 0x7c8ea8);
+    // Dark corded hilt with readable cross-cord highlights (stays dark forged iron, never washed out)
+    sw.box(-1, 48, -1, 1, 60, 1, 0x1e2330);
+    for (const y of [50, 53, 56, 59]) sw.box(-1, y, -1, 1, y, 1, 0x3e485c);
     // Crimson silk knot tied cleanly at the base of the iron ring-pommel
-    sw.box(-2, 60, -1, 2, 61, 1, 0xbc322b).box(-2, 60, -1, 2, 60, 1, 0x7c1c1a);
-    // Dark forged iron hollow square Han ring-pommel (`环首`)
-    sw.box(-3, 62, -1, 3, 63, 1, 0x2a2e38).box(-3, 67, -1, 3, 68, 1, 0x6c7486)
-      .box(-3, 63, -1, -2, 67, 1, 0x464c5a).box(2, 63, -1, 3, 67, 1, 0x464c5a);
-    const builtSw = sw.build({ jitter: 0.03, rim: 0.85, self: 0.08, edge: 0.25 });
+    sw.box(-2, 60, -1, 2, 61, 1, 0xc8342c).box(-2, 60, -1, 2, 60, 1, 0x801e1a);
+    // Dark forged iron hollow square Han ring-pommel (`环首`) with delicate silver rim catchlight
+    sw.box(-3, 62, -1, 3, 63, 1, 0x2a3140).box(-3, 67, -1, 3, 68, 1, 0x8092ac)
+      .box(-3, 63, -1, -2, 67, 1, 0x4c586e).box(2, 63, -1, 3, 67, 1, 0x4c586e);
+    const builtSw = sw.build({ jitter: 0.03, rim: 0.92, self: 0.10, edge: 0.25 });
     for (const m of builtSw.meshes) { m.castShadow = true; this.geos.push(m.geometry); }
     swordG.add(builtSw.root);
     this.root.add(swordG);
@@ -1510,6 +1519,13 @@ class Title {
     const fx = d.fx, root = this.stage.root;
     this.snow = new Snow(fx.snow.n, fx.snow.box, fx.snow.col); root.add(this.snow.pts);
     for (const f of fx.fire) { const l = new THREE.PointLight(f.col, f.i, f.d, 1.6); l.position.set(...f.at); root.add(l); this.fires.push(l); }
+    // Subtle localized moon catchlight + distant hearth rim bounce on the foreground sword hilt & ring-pommel
+    const swordMoonKey = new THREE.PointLight(0xd0e6ff, 1.15, 4.6, 1.6);
+    swordMoonKey.position.set(this.heroAt.x - 1.15, 1.85, this.heroAt.z + 1.65);
+    root.add(swordMoonKey);
+    const swordWarmRim = new THREE.PointLight(0xff8a42, 0.95, 4.2, 1.6);
+    swordWarmRim.position.set(this.heroAt.x + 1.15, 1.30, this.heroAt.z - 1.05);
+    root.add(swordWarmRim);
     this.blaze = new Blaze(fx.blaze.vents, wind, fx.blaze.smoke, fx.blaze.sparks, fx.blaze.n); root.add(this.blaze.g);
     PALPHA.mesh.visible = false;
 

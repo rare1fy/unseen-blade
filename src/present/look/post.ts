@@ -296,30 +296,57 @@ void main(){
     vec3 vivid = mix(sumi, col * vec3(1.08, 1.02, 0.96), keep);
     col = mix(col, vivid, uCinemaInk);
   }
-  // act-223: Flashback memory rendering (Option E · 灯影戏幕泛黄皮影剧场, uMemory 0..1):
-  // Antique sepia oil-paper fiber + warm center backlight + crisp shadow-puppet ink contours (guarded off flames!) +
-  // theater vignette frame, preserving blazing pixel fire & crimson snow blood before dissolving smoothly into freezing present-day winter.
+  // Opening CG stylized flashback filter (素雪墨卷 · 孤红劫火 — Pure Sumi-Ink B&W Memory × Strictly Fire & Crimson Red Only, uMemory 0..1):
+  // Everything except emissive fire/embers and true crimson red (blood, red silk, red lacquer) is drained into pure,
+  // crisp black-and-white Sumi-ink & Xuan-paper monochrome (zero beige/tan/wood/firelit-snow color leak!).
   if (uMemory > 0.001) {
-    float ml = dot(col, vec3(0.299, 0.587, 0.114));
-    vec2 sp = gl_FragCoord.xy * (720.0 / max(uRes.y, 1.0));
-    vec2 mq = vUv - 0.5; mq.x *= uRes.x / max(uRes.y, 1.0) * 0.78;
-    float mDist = length(mq);
-    float warmDiff = col.r - max(col.g, col.b);
-    float fireMask = smoothstep(0.28, 0.52, col.r - col.b) * smoothstep(0.36, 0.74, col.r) * smoothstep(0.09, 0.30, col.g);
-    float bloodMask = smoothstep(0.16, 0.30, warmDiff) * smoothstep(0.14, 0.36, col.r) * (1.0 - smoothstep(0.18, 0.30, col.g));
-    float keepFireBlood = clamp(max(bloodMask * 1.15, fireMask * 1.18), 0.0, 1.0);
-    float noFireEdge = 1.0 - max(smoothstep(0.95, 1.45, max(c0.r, max(c0.g, c0.b))), smoothstep(0.32, 0.72, c0.r - c0.b) * smoothstep(0.35, 0.72, c0.r)) * 0.94;
+    float ml = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    // Perceptual luminance with lifted shadow curve (clear brick/raider detail, crisp bright snow)
+    float pl = pow(clamp(ml, 0.0, 1.0), 0.4545);
+    float plCurve = smoothstep(0.0, 0.94, pow(pl, 0.84));
+    // Soft 6-step Sumi woodblock tonal wash (stylized ink-print feel, smooth anti-aliased transitions)
+    float plStep = (floor(plCurve * 6.0) + smoothstep(0.28, 0.72, fract(plCurve * 6.0))) / 6.0;
+    float inkL = mix(plCurve, plStep, 0.44);
+    // 100% pure neutral Black & White Sumi-ink -> Silver-ash -> Xuan-paper snow linear ramp (lifted airy shadows, zero crush!)
+    vec3 inkDeep = vec3(0.017, 0.018, 0.020);   // 柔墨暗部 (soft lifted charcoal ink, sRGB ~#252629)
+    vec3 inkMid  = vec3(0.112, 0.114, 0.118);   // 烟灰石墙 (readable sculpted dark bricks & eaves, sRGB ~#5e6062)
+    vec3 inkMist = vec3(0.375, 0.378, 0.382);   // 银霜 (pure neutral silver grey)
+    vec3 inkSnow = vec3(0.860, 0.860, 0.862);   // 素雪 (pure crisp white snow)
+    vec3 sumi = mix(inkDeep, inkMid, smoothstep(0.02, 0.38, inkL));
+    sumi = mix(sumi, inkMist, smoothstep(0.36, 0.70, inkL));
+    sumi = mix(sumi, inkSnow, smoothstep(0.68, 0.96, inkL));
+    // Strict selective color isolation: ONLY true crimson red & raw HDR emissive flames/sparks survive!
+    // 1. True crimson red (blood pools, red ribbon, red lacquer): R strongly dominates BOTH G & B (> 2.0x), rejecting tan clothes/skin/wood/lit-snow!
+    float maxGB = max(col.g, col.b);
+    float redRatio = col.r / max(maxGB, 0.004);
+    float bloodMask = smoothstep(1.90, 2.75, redRatio) * smoothstep(0.032, 0.13, col.r - maxGB) * smoothstep(0.038, 0.11, col.r);
+    // 2. True emissive fire/flames/embers/sparks (gated on raw pre-tonemap HDR c0 so non-emissive tan/firelit snow stays 100% B&W!)
+    float hdrMax = max(c0.r, max(c0.g, c0.b));
+    float hdrWarm = c0.r / max(c0.b, 0.02);
+    float fireEmissive = smoothstep(0.86, 1.32, hdrMax) * smoothstep(1.38, 2.25, hdrWarm) * smoothstep(0.62, 1.05, c0.r);
+    // Also catch outer red-orange flame tongues whose emissive HDR stays slightly below 1.0 but with intense R/B chroma
+    float fireEdge = smoothstep(0.45, 0.85, c0.r) * smoothstep(3.2, 5.5, hdrWarm) * smoothstep(0.18, 0.45, c0.r - c0.g * 0.72);
+    float fireMask = clamp(max(fireEmissive, fireEdge), 0.0, 1.0);
+    float keepColor = clamp(max(bloodMask * 1.15, fireMask * 1.15), 0.0, 1.0);
+    // Vivid cinnabar-crimson blood & luminous vermilion-gold fire against pure B&W ink snow
+    vec3 flameTone = col * vec3(1.18, 0.88, 0.52);
+    vec3 bloodTone = col * vec3(1.28, 0.34, 0.32);
+    vec3 vividAccent = mix(flameTone, bloodTone, bloodMask * (1.0 - fireMask * 0.78));
+    vec3 stylized = mix(sumi, vividAccent, keepColor);
+    // Crisp, delicate Sumi-ink brush contours (guarded strictly off flames & far snow mist)
+    float noFireEdge = 1.0 - max(smoothstep(0.82, 1.32, hdrMax), fireMask) * 0.96;
     float dEdge = max(max(abs(dl - d0), abs(dr - d0)), max(abs(du - d0), abs(dd - d0))) / max(d0, 0.001);
-    float sEdge = smoothstep(0.022, 0.068, dEdge) * (1.0 - smoothstep(38.0, 68.0, d0)) * noFireEdge;
-    float fiber = (sin(sp.x * 0.9 + sin(sp.y * 0.22) * 2.0) * 0.5 + cos(sp.y * 1.3 + sin(sp.x * 0.18) * 1.5) * 0.5) * 0.030;
-    float speck = (hash(floor(sp * 0.5)) - 0.5) * 0.036;
-    float backlight = 1.0 + 0.24 * (1.0 - smoothstep(0.08, 0.64, mDist));
-    vec3 sepia = mix(vec3(0.08, 0.055, 0.035), vec3(0.86, 0.72, 0.50), smoothstep(0.04, 0.92, ml));
-    vec3 pup = mix(sepia, col * vec3(1.10, 0.94, 0.72), 0.38 + 0.62 * keepFireBlood) * backlight + vec3(fiber + speck) * vec3(1.0, 0.86, 0.64);
-    pup = mix(pup, vec3(0.04, 0.028, 0.024), clamp(sEdge * 1.12, 0.0, 0.95));
-    vec2 fr = abs(vUv - 0.5) * 2.0;
-    float vigStage = smoothstep(0.68, 1.08, max(fr.x * 0.96, fr.y));
-    vec3 vividMem = mix(pup, vec3(0.055, 0.032, 0.020), vigStage * 0.76);
+    float sEdge = smoothstep(0.024, 0.070, dEdge) * (1.0 - smoothstep(32.0, 62.0, d0)) * noFireEdge;
+    stylized = mix(stylized, vec3(0.010, 0.010, 0.012), clamp(sEdge * 0.58, 0.0, 0.60));
+    // Ultra-fine organic Xuan-paper micro-grain (zero grid artifacts!)
+    vec2 sp = floor(gl_FragCoord.xy * (720.0 / max(uRes.y, 1.0)) * 0.5);
+    float paperGrain = (dhHash(sp) - 0.5) * 0.014 * (0.30 + 0.70 * pl);
+    stylized = max(vec3(0.0), stylized + vec3(paperGrain));
+    // Soft poetic Sumi-ink wash edge fade (pure neutral ink framing, never crushes shadow edges)
+    vec2 mq = (vUv - 0.5) * vec2(1.06, 1.04);
+    float memRad = length(mq);
+    float softDream = smoothstep(0.40, 0.86, memRad);
+    vec3 vividMem = mix(stylized, stylized * 0.60 + vec3(0.014, 0.014, 0.016), softDream * 0.50);
     col = mix(col, vividMem, uMemory);
   }
   // vignette + cinema-grade organic radial crimson low-HP pulse (in HD-2D, smooth native pass runs in BLIT_FS)
