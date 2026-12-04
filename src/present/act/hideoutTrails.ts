@@ -3,7 +3,7 @@
 //   · 醒目路间实体地貌分割：拉宽相邻岔路间距至 2.8m–6.2m（成片抬高梯级麦田+木篱、礁石芦苇岬角+渔棚、4.8m 山石分水岭、
 //     石岸深涧小溪、夯土军营木栅高坎、4.0m 岩崖山脊，以及南北谷间高耸山石分水脊）；东西河岸修出自然凹凸河湾；
 //   · 北谷登山石阶劈开真实 V 形山口峡谷，背后层层垒起高耸嵩山岩峰、苍松与竹海，绝无楼梯撞平墙；
-//   · 入口出发光圈 + 醒目封关锁态：所有已开放岔路尽头地面铺设呼吸脉冲的 3D 体素八角出发光圈与上升微粒；
+//   · 原生切图特效 + 醒目封关锁态：所有已开放岔路尽头统一复用游戏原生的 GateGlow（淡金光幕 + 地面淡金色声纹波纹 + 柔光漫射）；
 //     未开放岔路满路宽竖起高对比交叉原木拒马栅栏与朱红封关横木，岔口远视即清晰展示未开放锁标与解锁条件。
 import * as THREE from 'three';
 import { VoxWorld } from '../look/voxkit';
@@ -38,8 +38,9 @@ export interface HideoutTrail {
   /** Physical environmental roadblock center when locked (metres) */
   blockPos: [number, number];
   blockHalf: [number, number];
-  /** Ground departure ring center when unlocked (metres, clearly visible before triggering!) */
-  ringPos: [number, number];
+  /** Native GateGlow departure threshold center & width when unlocked (metres, reuses gates.ts GateGlow!) */
+  exitPos: [number, number];
+  exitWidth: number;
   /** Walkable road segment belonging to this trail */
   corridor: TrailRect;
   /** Trail-end trigger box: walking into the departure ring departs straight into this chapter! */
@@ -68,9 +69,9 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 's0', route: 'south', region: 0, mode: 'chapter', dir: 'w',
     signPos: [-7.2, 13.1],
     blockPos: [-8.4, 15.3], blockHalf: [0.95, 1.85],
-    ringPos: [-20.8, 15.3],
+    exitPos: [-21.8, 15.3], exitWidth: 3.1,
     corridor: { x0: -23.5, x1: -4.8, z0: 13.6, z1: 17.0 },
-    trigger: { x0: -24.5, x1: -20.0, z0: 13.4, z1: 17.2 },
+    trigger: { x0: -24.5, x1: -20.2, z0: 13.4, z1: 17.2 },
     departYaw: -Math.PI * 0.5,
     title: '一 · 颍川残村', boss: '雷公渠帅 · 石雷', sub: '焦土雷雨 · 麦田破庙',
     lockHint: '此路已通', gateColor: 0xffd268, accentHex: '#f4c058',
@@ -86,9 +87,9 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 's1', route: 'south', region: 1, mode: 'chapter', dir: 'w',
     signPos: [-6.0, 23.5],
     blockPos: [-8.4, 25.7], blockHalf: [0.95, 1.85],
-    ringPos: [-20.8, 25.7],
+    exitPos: [-21.8, 25.7], exitWidth: 3.1,
     corridor: { x0: -23.5, x1: -4.8, z0: 24.0, z1: 27.4 },
-    trigger: { x0: -24.5, x1: -20.0, z0: 23.8, z1: 27.6 },
+    trigger: { x0: -24.5, x1: -20.2, z0: 23.8, z1: 27.6 },
     departYaw: -Math.PI * 0.5,
     title: '二 · 洛阳余烬', boss: '飞熊铁屠 · 阎虎', sub: '焦柱生烟 · 烈火铸钱',
     lockHint: '先斩石雷 · 开洛阳道', gateColor: 0xffa852, accentHex: '#f2a04e',
@@ -104,9 +105,9 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 's2', route: 'south', region: 2, mode: 'chapter', dir: 'e',
     signPos: [6.4, 13.1],
     blockPos: [8.8, 15.3], blockHalf: [0.95, 1.85],
-    ringPos: [21.4, 15.3],
+    exitPos: [22.4, 15.3], exitWidth: 2.8,
     corridor: { x0: 5.2, x1: 23.6, z0: 13.6, z1: 17.0 },
-    trigger: { x0: 20.6, x1: 24.6, z0: 13.4, z1: 17.2 },
+    trigger: { x0: 20.8, x1: 24.6, z0: 13.4, z1: 17.2 },
     departYaw: Math.PI * 0.5,
     title: '三 · 下邳寒沼', boss: '泣血医官 · 封寒', sub: '泗水灌城 · 冬雾浸骨',
     lockHint: '先斩阎虎 · 开下邳水路', gateColor: 0x9ce2f2, accentHex: '#92d8ea',
@@ -122,9 +123,9 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 's3', route: 'south', region: 3, mode: 'chapter', dir: 'e',
     signPos: [6.4, 23.5],
     blockPos: [8.8, 25.7], blockHalf: [0.95, 1.85],
-    ringPos: [20.4, 25.7],
+    exitPos: [21.8, 25.7], exitWidth: 2.9,
     corridor: { x0: 5.2, x1: 22.8, z0: 24.0, z1: 27.4 },
-    trigger: { x0: 19.6, x1: 23.6, z0: 23.8, z1: 27.6 },
+    trigger: { x0: 20.0, x1: 23.6, z0: 23.8, z1: 27.6 },
     departYaw: Math.PI * 0.5,
     title: '四 · 锁江乌林', boss: '水师督军 · 周默', sub: '铁索连环 · 一江烈火',
     lockHint: '先斩封寒 · 开乌林渡口', gateColor: 0xffbe68, accentHex: '#f4b460',
@@ -139,7 +140,7 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 's4', route: 'south', region: 4, mode: 'chapter', dir: 's',
     signPos: [-6.8, 28.8],
     blockPos: [-4.6, 29.0], blockHalf: [1.9, 0.9],
-    ringPos: [-4.6, 31.6],
+    exitPos: [-4.6, 32.6], exitWidth: 3.2,
     corridor: { x0: -6.4, x1: -2.8, z0: 28.0, z1: 33.2 },
     trigger: { x0: -6.6, x1: -2.6, z0: 31.0, z1: 34.2 },
     departYaw: 0,
@@ -156,7 +157,7 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 's_gauntlet', route: 'south', region: 0, mode: 'gauntlet', dir: 's',
     signPos: [6.8, 28.8],
     blockPos: [4.6, 29.0], blockHalf: [1.9, 0.9],
-    ringPos: [4.6, 31.6],
+    exitPos: [4.6, 32.6], exitWidth: 3.2,
     corridor: { x0: 2.8, x1: 6.4, z0: 28.0, z1: 33.2 },
     trigger: { x0: 2.6, x1: 6.6, z0: 31.0, z1: 34.2 },
     departYaw: 0,
@@ -175,9 +176,9 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 'n0', route: 'north', region: 0, mode: 'chapter', dir: 'w',
     signPos: [-28.8, -6.6],
     blockPos: [-25.2, -4.6], blockHalf: [0.95, 1.65],
-    ringPos: [-32.6, -4.6],
+    exitPos: [-33.6, -4.6], exitWidth: 3.0,
     corridor: { x0: -35.0, x1: -23.0, z0: -6.2, z1: -3.0 },
-    trigger: { x0: -36.0, x1: -31.8, z0: -6.4, z1: -2.8 },
+    trigger: { x0: -36.0, x1: -32.0, z0: -6.4, z1: -2.8 },
     departYaw: -Math.PI * 0.5,
     title: '北一 · 荒驿官道', boss: '镇驿百夫长 · 厉锋', sub: '枯苇寒风 · 官军捉夫',
     lockHint: '北道已开', gateColor: 0xf2d084, accentHex: '#ecc87c',
@@ -192,9 +193,9 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 'n1', route: 'north', region: 1, mode: 'chapter', dir: 'w',
     signPos: [-26.8, 0.7],
     blockPos: [-25.2, 2.7], blockHalf: [0.95, 1.6],
-    ringPos: [-32.6, 2.7],
+    exitPos: [-33.6, 2.7], exitWidth: 2.8,
     corridor: { x0: -35.0, x1: -23.0, z0: 1.2, z1: 4.2 },
-    trigger: { x0: -36.0, x1: -31.8, z0: 1.0, z1: 4.4 },
+    trigger: { x0: -36.0, x1: -32.0, z0: 1.0, z1: 4.4 },
     departYaw: -Math.PI * 0.5,
     title: '北二 · 毒雾药坞', boss: '鬼药师 · 殷毒', sub: '碧毒翻沼 · 寻踪杜五',
     lockHint: '先斩厉锋 · 探北谷药坞', gateColor: 0x9ce4a8, accentHex: '#94dca0',
@@ -210,9 +211,9 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 'n2', route: 'north', region: 2, mode: 'chapter', dir: 'w',
     signPos: [-26.8, 7.2],
     blockPos: [-25.2, 9.2], blockHalf: [0.95, 1.5],
-    ringPos: [-32.6, 9.2],
+    exitPos: [-33.6, 9.2], exitWidth: 2.6,
     corridor: { x0: -35.0, x1: -23.0, z0: 7.8, z1: 10.6 },
-    trigger: { x0: -36.0, x1: -31.8, z0: 7.6, z1: 10.8 },
+    trigger: { x0: -36.0, x1: -32.0, z0: 7.6, z1: 10.8 },
     departYaw: -Math.PI * 0.5,
     title: '北三 · 铁甲军寨', boss: '虎贲校尉 · 铁镇', sub: '虎贲连营 · 寒刃铸兵',
     lockHint: '先斩殷毒 · 破铁甲军寨', gateColor: 0xf4bc6c, accentHex: '#eeb464',
@@ -227,9 +228,9 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 'n3', route: 'north', region: 3, mode: 'chapter', dir: 'n',
     signPos: [-15.9, -8.6],
     blockPos: [-18.2, -7.2], blockHalf: [1.65, 0.85],
-    ringPos: [-18.2, -12.4],
+    exitPos: [-18.2, -13.6], exitWidth: 3.1,
     corridor: { x0: -19.8, x1: -16.6, z0: -14.0, z1: -6.4 },
-    trigger: { x0: -20.0, x1: -16.4, z0: -14.8, z1: -11.8 },
+    trigger: { x0: -20.0, x1: -16.4, z0: -14.8, z1: -11.9 },
     departYaw: Math.PI,
     title: '北四 · 函谷玄台', boss: '监军太尉 · 谢渊', sub: '雄关雪压 · 黑白棋局',
     lockHint: '先斩铁镇 · 登函谷玄台', gateColor: 0xd8e4f0, accentHex: '#d0dce8',
@@ -244,9 +245,9 @@ export const HIDEOUT_TRAILS: readonly HideoutTrail[] = [
     id: 'n_gauntlet', route: 'north', region: 0, mode: 'gauntlet', dir: 'n',
     signPos: [-28.0, -9.2],
     blockPos: [-26.0, -7.2], blockHalf: [1.65, 0.85],
-    ringPos: [-26.0, -12.4],
+    exitPos: [-26.0, -13.6], exitWidth: 3.1,
     corridor: { x0: -27.6, x1: -24.4, z0: -14.0, z1: -6.4 },
-    trigger: { x0: -27.8, x1: -24.2, z0: -14.8, z1: -11.8 },
+    trigger: { x0: -27.8, x1: -24.2, z0: -14.8, z1: -11.9 },
     departYaw: Math.PI,
     title: '终 · 北道千里', boss: '北境四关 · 一命连战', sub: '寒刃穿北境 · 硬核连战',
     lockHint: '斩尽北道四首领解封', gateColor: 0xffd86e, accentHex: '#ffdc76',
@@ -1138,63 +1139,10 @@ function bannerPalette(trailId: string): { cloth: number; trim: number } {
   }
 }
 
-/** Build a crisp pure-voxel 3D Ground Departure Ring (入口出发光圈, zero smooth blurry decals!) at an unlocked trailhead. */
-function buildDepartureRing(trail: HideoutTrail, state: 'active' | 'cleared'): THREE.Group {
-  const grp = new THREE.Group();
-  const rw = new VoxWorld(CELL);
-  const rx = C(trail.ringPos[0]), rz = C(trail.ringPos[1]);
-  // Distinct vivid palette: rich amber-gold for active main quest, luminous jade-teal for cleared replay!
-  const outerCol = state === 'active' ? 0xe89c28 : 0x3ea8b8;
-  const mainCol = state === 'active' ? 0xffd868 : 0x76dce8;
-  const innerCol = state === 'active' ? 0xfff6c8 : 0xc8f6fa;
-
-  // Pixel-crisp double octagonal ground ring (radius ~1.19m = 17 cells, dark-rimmed vibrant outer ring + bright inner rune ring!)
-  const R = 17;
-  for (let dx = -R; dx <= R; dx++) {
-    for (let dz = -R; dz <= R; dz++) {
-      const oct = Math.max(Math.abs(dx), Math.abs(dz), Math.round((Math.abs(dx) + Math.abs(dz)) * 0.72));
-      if (oct === R) {
-        rw.set(rx + dx, 0, rz + dz, outerCol, 1);
-      } else if (oct === R - 1) {
-        rw.set(rx + dx, 0, rz + dz, mainCol, 1);
-      } else if (oct === R - 2) {
-        rw.set(rx + dx, 0, rz + dz, innerCol, 1);
-      } else if (oct === R - 5 && ((dx + dz) & 1) === 0) {
-        rw.set(rx + dx, 0, rz + dz, outerCol, 1);
-      }
-    }
-  }
-  // Directional 3-step departure chevron inside ring pointing outward down the road!
-  const dvx = trail.dir === 'w' ? -1 : trail.dir === 'e' ? 1 : 0;
-  const dvz = trail.dir === 'n' ? -1 : trail.dir === 's' ? 1 : 0;
-  const pvx = -dvz, pvz = dvx;
-  for (let k = -5; k <= 5; k++) {
-    const fwd = 5 - Math.abs(k);
-    rw.set(rx + dvx * fwd + pvx * k, 0, rz + dvz * fwd + pvz * k, innerCol, 1);
-    rw.set(rx + dvx * (fwd - 1) + pvx * k, 0, rz + dvz * (fwd - 1) + pvz * k, mainCol, 1);
-    rw.set(rx + dvx * (fwd - 2) + pvx * k, 0, rz + dvz * (fwd - 2) + pvz * k, outerCol, 1);
-  }
-
-  for (const m of rw.build({ glow: state === 'active' ? 2.8 : 2.1, rim: 0.15, edge: 0.08 })) {
-    m.scale.y = 0.32;
-    m.position.y = 0.018;
-    m.userData.ringMesh = true;
-    grp.add(m);
-  }
-
-  // Warm breathing ground light centered over the departure ring
-  const pl = new THREE.PointLight(mainCol, state === 'active' ? 2.6 : 1.7, state === 'active' ? 8.0 : 6.0, 1.6);
-  pl.position.set(trail.ringPos[0], 0.95, trail.ringPos[1]);
-  pl.userData.baseIntensity = pl.intensity;
-  grp.add(pl);
-  grp.userData.isDepartureRing = true;
-  return grp;
-}
-
 /** Build the runtime 3-state physical overlay for one natural trail:
- *  - 'locked': Unmistakable high-contrast full-width crossed timber barricade + cinnabar-red official seal crossbeam + piled rocks/logs (NO departure ring!)
- *  - 'active': Open road + luminous pulsing voxel Ground Departure Ring (入口光圈) + warm lit milepost lantern + standing faction banner
- *  - 'cleared': Open road + calm silver-jade Ground Departure Ring + warm lantern + diagonally cleaved banner stump & fallen cloth! */
+ *  - 'locked': Unmistakable high-contrast full-width crossed timber barricade + cinnabar-red official seal crossbeam + piled rocks/logs (NO GateGlow!)
+ *  - 'active': Open road (native GateGlow mounted in show.ts) + warm lit milepost lantern + standing faction banner
+ *  - 'cleared': Open road (native GateGlow mounted in show.ts) + warm lantern + diagonally cleaved banner stump & fallen cloth! */
 export function buildTrailStateMesh(trail: HideoutTrail, state: ChapterState): THREE.Group {
   const vw = new VoxWorld(CELL);
   const pal = bannerPalette(trail.id);
@@ -1270,7 +1218,7 @@ export function buildTrailStateMesh(trail: HideoutTrail, state: ChapterState): T
     g.add(m);
   }
 
-  // 3. When UNLOCKED ('active' or 'cleared'): mount luminous pure-voxel Ground Departure Ring (入口光圈) + warm milepost light!
+  // 3. When UNLOCKED ('active' or 'cleared'): warm milepost light (departure exit glow itself reuses native gates.ts GateGlow in show.ts!)
   if (state !== 'locked') {
     const l = new THREE.PointLight(
       state === 'active' ? 0xffc670 : 0xdec89c,
@@ -1280,27 +1228,9 @@ export function buildTrailStateMesh(trail: HideoutTrail, state: ChapterState): T
     );
     l.position.set(trail.signPos[0], 1.75, trail.signPos[1] + 0.35);
     g.add(l);
-    g.add(buildDepartureRing(trail, state));
   }
 
   return g;
-}
-
-/** Gentle pulse tick for all active Ground Departure Rings (入口光圈). */
-export function tickTrailMeshes(meshes: THREE.Object3D[], timeSec: number) {
-  const pulse = 0.85 + 0.25 * Math.sin(timeSec * 3.0);
-  for (const root of meshes) {
-    for (const child of root.children) {
-      if (!child.userData.isDepartureRing) continue;
-      for (const sub of child.children) {
-        if (sub instanceof THREE.PointLight && typeof sub.userData.baseIntensity === 'number') {
-          sub.intensity = sub.userData.baseIntensity * pulse;
-        } else if (sub.userData.ringMesh) {
-          sub.position.y = 0.015 + 0.014 * Math.sin(timeSec * 2.6);
-        }
-      }
-    }
-  }
 }
 
 // ------------------------------------------------------------------ Cohesive Valley Atmosphere & Subtle Local Life Controller
@@ -1357,20 +1287,11 @@ export class HideoutTrailAtmosphere {
         ? Math.max(0, Math.min(1, (-15.2 - heroX) / 3.4))
         : 0;
 
-    // Gentle valley micro-life particles + soft rising light motes from unlocked Ground Departure Rings!
+    // Gentle valley micro-life particles (leaves, dust, fireflies)
     if (outBlend > 0.05) {
       for (const t of HIDEOUT_TRAILS) {
         if (distToRect(heroX, heroZ, t.corridor) > 16) continue;
         if (t.localParticles.length) ambientTick(t.localParticles, dt);
-        if (unlockedIds.has(t.id)) {
-          ambientTick([{
-            kind: 'embers',
-            color: t.gateColor,
-            rate: 4.2,
-            area: { x0: t.ringPos[0] - 0.95, z0: t.ringPos[1] - 0.95, x1: t.ringPos[0] + 0.95, z1: t.ringPos[1] + 0.95 },
-            y: [0.15, 1.9],
-          }], dt);
-        }
       }
     }
 

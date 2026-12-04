@@ -175,7 +175,7 @@ import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
 import { isBossRoom, afterBoss, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { chapterState, currentTargetChapter, firstClearBonus, isGauntletUnlocked, markChapterCleared, type ChapterState, type RunMode } from './chapters';
-import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, buildTrailStateMesh, tickTrailMeshes, hideoutTrailLockSolids, type HideoutTrail } from './hideoutTrails';
+import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, buildTrailStateMesh, hideoutTrailLockSolids, type HideoutTrail } from './hideoutTrails';
 import { Stations, type Station, type ShopSpecial } from './stations';
 import { Coins } from './coins';
 import { runBoard } from './runBoard';
@@ -543,6 +543,7 @@ export class ActShow {
   /** Seamless Hideout branching trails runtime state (no separate portal room!) */
   private trailAtmo: HideoutTrailAtmosphere | null = null;
   private trailMeshes: THREE.Object3D[] = [];
+  private trailGlows = new Map<string, { glow: GateGlow; state: ChapterState }>();
   private trailUnlocked = new Set<string>();
   private trailGustT = 1.2;
   private firstChapterClearBonus: { iron: number; herb: number } | null = null;
@@ -2021,9 +2022,11 @@ export class ActShow {
       for (const ge of this.gardenExclaims) if (ge) ge.visible = false;
     }
 
-    // Seamless Hideout branching trails: 3-state physical roadblocks & milepost lanterns/banners (no glowing portal doors!)
+    // Seamless Hideout branching trails: 3-state physical roadblocks, milepost lanterns/banners & native GateGlow exits!
     for (const m of this.trailMeshes) m.parent?.remove(m);
     this.trailMeshes = [];
+    for (const { glow } of this.trailGlows.values()) glow.dispose();
+    this.trailGlows.clear();
     for (const t of HIDEOUT_TRAILS) {
       const st: ChapterState = t.mode === 'gauntlet'
         ? (isGauntletUnlocked(p, t.route, this.dbgAllWeapons) ? 'active' : 'locked')
@@ -2031,6 +2034,17 @@ export class ActShow {
       const ov = buildTrailStateMesh(t, st);
       this.stage.root.add(ov);
       this.trailMeshes.push(ov);
+      if (st !== 'locked') {
+        const inward = t.dir === 'w' ? V3(1, 0, 0) : t.dir === 'e' ? V3(-1, 0, 0) : t.dir === 's' ? V3(0, 0, -1) : V3(0, 0, 1);
+        const overWater = t.id === 's2' || t.id === 's3';
+        const glow = new GateGlow(this.stage.root, V3(t.exitPos[0], 0, t.exitPos[1]), t.exitWidth, inward, {
+          radius: overWater ? 2.05 : 4.2,
+          spillLen: overWater ? 2.8 : 3.4,
+          height: 2.35,
+        });
+        glow.update(0, st === 'active' ? 1.0 : 0.72);
+        this.trailGlows.set(t.id, { glow, state: st });
+      }
     }
 
     // act-135: mount 3D voxel 落成工碑 for each newly unlocked zone awaiting hand-built ceremony
@@ -5370,17 +5384,21 @@ export class ActShow {
     this.trailAtmo?.dispose(); this.trailAtmo = null;
     for (const m of this.trailMeshes) m.parent?.remove(m);
     this.trailMeshes = [];
+    for (const { glow } of this.trailGlows.values()) glow.dispose();
+    this.trailGlows.clear();
     this.trailUnlocked.clear();
     this.worldPlates?.hidePrefix('ht.');
   }
-  /** Drive seamless Hideout branching mountain roads: real-time climate transition, guiding wind down target road,
-   *  understated roadside milepost plates, and walk-to-trailhead bamboo-hat departure (zero portal rooms or menus). */
+  /** Drive seamless Hideout branching mountain roads: real-time climate transition, native GateGlow exit ripples,
+   *  guiding wind down target road, roadside milepost plates, and walk-to-trailhead bamboo-hat departure. */
   private updateHideoutTrails(dt: number) {
     const h = this.hero;
     if (!h || this.phase !== 'yard') return;
     const prof = profile(), allOpen = this.dbgAllWeapons;
     this.trailAtmo?.update(h.pos.x, h.pos.z, dt, this.trailUnlocked);
-    tickTrailMeshes(this.trailMeshes, clock.rtime);
+    for (const { glow, state } of this.trailGlows.values()) {
+      glow.update(dt, state === 'active' ? 1.0 : 0.72);
+    }
 
     const inSouthValley = h.pos.z > 10.6;
     const inNorthValley = h.pos.x < -14.4 && h.pos.z < 11.2;
@@ -11731,6 +11749,8 @@ export class ActShow {
     this.hideWorldPlates();
     this.exitGlow?.dispose(); this.exitGlow = null;
     this.northExitGlow?.dispose(); this.northExitGlow = null;
+    for (const { glow } of this.trailGlows.values()) glow.dispose();
+    this.trailGlows.clear();
     this.inp.latch(false);
     // Keep Liu Bai right where she stopped at the trail fork end (zero lateral teleport)
     if (trail) {

@@ -216,16 +216,17 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
       expect(cx).toBeLessThanOrEqual(HIDEOUT.floor.x1);
       expect(cz).toBeGreaterThanOrEqual(HIDEOUT.floor.z0);
       expect(cz).toBeLessThanOrEqual(HIDEOUT.floor.z1);
-      // Departure ring center must lie inside floor bounds and trigger box so stepping onto the ring triggers departure
-      const [rx, rz] = t.ringPos;
-      expect(rx).toBeGreaterThanOrEqual(HIDEOUT.floor.x0);
-      expect(rx).toBeLessThanOrEqual(HIDEOUT.floor.x1);
-      expect(rz).toBeGreaterThanOrEqual(HIDEOUT.floor.z0);
-      expect(rz).toBeLessThanOrEqual(HIDEOUT.floor.z1);
-      expect(rx).toBeGreaterThanOrEqual(t.trigger.x0);
-      expect(rx).toBeLessThanOrEqual(t.trigger.x1);
-      expect(rz).toBeGreaterThanOrEqual(t.trigger.z0);
-      expect(rz).toBeLessThanOrEqual(t.trigger.z1);
+      // Native GateGlow exit center must lie inside floor bounds and trigger box so stepping onto the glow triggers departure
+      const [ex, ez] = t.exitPos;
+      expect(ex).toBeGreaterThanOrEqual(HIDEOUT.floor.x0);
+      expect(ex).toBeLessThanOrEqual(HIDEOUT.floor.x1);
+      expect(ez).toBeGreaterThanOrEqual(HIDEOUT.floor.z0);
+      expect(ez).toBeLessThanOrEqual(HIDEOUT.floor.z1);
+      expect(ex).toBeGreaterThanOrEqual(t.trigger.x0);
+      expect(ex).toBeLessThanOrEqual(t.trigger.x1);
+      expect(ez).toBeGreaterThanOrEqual(t.trigger.z0);
+      expect(ez).toBeLessThanOrEqual(t.trigger.z1);
+      expect(t.exitWidth).toBeGreaterThanOrEqual(2.4);
     }
     // Every pair of branching trails must be geometrically disjoint (zero crossing corridors!)
     for (let i = 0; i < HIDEOUT_TRAILS.length; i++) {
