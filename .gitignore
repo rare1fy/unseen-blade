@@ -11,6 +11,7 @@ dist-steam/
 steam/node_modules/
 steam/dist/
 steam/app/
+steam/steam_appid.txt
 
 __pycache__/
 dist-model/

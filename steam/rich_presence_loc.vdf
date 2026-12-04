@@ -1,0 +1,24 @@
+"lang"
+{
+	"english"
+	{
+		"tokens"
+		{
+			"#Status_Playing"	"%status%"
+		}
+	}
+	"schinese"
+	{
+		"tokens"
+		{
+			"#Status_Playing"	"%status%"
+		}
+	}
+	"tchinese"
+	{
+		"tokens"
+		{
+			"#Status_Playing"	"%status%"
+		}
+	}
+}

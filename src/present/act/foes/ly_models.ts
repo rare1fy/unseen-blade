@@ -17,7 +17,7 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   const hip = (boss ? 26 : 23) + z, waist = hip + 4, chest = hip + 8;
   // Heroic martial arm proportions (elongated from stubby 13-19 cells to full 17-23 cells so arms clear broad lamellar chests cleanly!)
   const shoulder = hip + (boss ? 16 : 13), elbow = shoulder - (boss ? 12 : mounted ? 9 : 10), hand = elbow - (boss ? 11 : mounted ? 8 : 9);
-  const sx = boss ? 14 : rag ? 9 : 11, spread = mounted ? 14 : boss ? 6 : 5, armZ = mounted ? 6 : 0;
+  const sx = boss ? 14 : rag ? 8 : 11, spread = mounted ? 14 : boss ? 6 : 5, armZ = mounted ? 6 : 0;
   const width = boss ? 10 : rag ? 5 : 8, depth = boss ? 8 : rag ? 5 : 6, knee = (boss ? 13 : 11) + z;
   const neck = shoulder + 2, skull = neck + 2, crown = skull + (boss ? 12 : rag ? 10 : 11), cap = elite ? GOLD : STEEL_M;
   const inside = boss ? SKIN_D : rag ? ASH_D : RED_D;
@@ -46,7 +46,8 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     B(v, 'chest', -4, neck - 3, depth - 1, 3, neck - 1, depth - 1, RED_L);
     B(v, 'chest', -2, neck - 1, depth - 1, 1, neck - 1, depth - 1, SKIN);
   }
-  B(v, 'neck', -3, neck, -3, 2, skull - 1, 2, SKIN); B(v, 'neck', -3, neck, -3, 2, neck, 2, SKIN_D);
+  const nw = rag ? 2 : 3;
+  B(v, 'neck', -nw, neck, -nw, nw - 1, skull - 1, nw - 1, SKIN); B(v, 'neck', -nw, neck, -nw, nw - 1, neck, nw - 1, SKIN_D);
   // Liu-Bai-spec sculpted head (14-wide burly on boss, 12-wide heroic on troops, 10-wide on looters — eliminates 16-wide pancake!)
   const hw = boss ? 7 : rag ? 5 : 6, hd = boss ? 7 : rag ? 5 : 6;
   sculptHead(v, { y0: skull, y1: crown - 1, w: hw, F: hd - 1, zBack: -hd, skin: SKIN, skinD: SKIN_D, style: boss ? 'burly' : rag ? 'youth' : 'heroic', ears: boss || rag, earY: skull + 4 });
@@ -54,7 +55,7 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   face(v, { F: hd - 1, eyes: [2, 3], eyeY: skull + 5, brows: [1, Math.min(4, hw - 2)], browY: skull + 7,
     nose: [-1, 0], noseY: [skull + 3, skull + 5], mouth: [-2, 1, skull + 2] });
   if (body === 'ragsB') {
-    B(v, 'jaw', -4, skull - 2, hd, 3, skull, hd, HAIR);
+    B(v, 'jaw', -3, skull - 2, hd - 2, 2, skull - 1, hd, HAIR);
   }
   if (boss) {
     // 对齐 yanhu.png：浓黑络腮大胡子 + 左眉与左颊两道醒目赤红刀疤（3D下颌胡严格收在 y<=skull，绝不遮挡嘴部贴纸！）
@@ -67,11 +68,11 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   }
 
   for (const [L, s] of SIDES) {
-    const [arm0, arm1] = MX(s, sx - 2, sx + (boss ? 4 : 3)), [fore0, fore1] = MX(s, sx - 1, sx + 2);
+    const [arm0, arm1] = MX(s, sx - (boss ? 3 : 2), sx + (boss ? 4 : rag ? 2 : 3)), [fore0, fore1] = MX(s, sx - 1, sx + 2);
     const ad = boss ? 4 : rag ? 3 : 4;
     const armCol = boss || (rag && s > 0) ? SKIN : sleeves;
     // Liu-Bai-spec chamfered organic arms & forearms (eliminates blocky rectangular limbs!)
-    sculptLimb(v, 'arm' + L, arm0, elbow, armZ - ad, arm1, shoulder - 1, armZ + ad - 1, armCol, {
+    sculptLimb(v, 'arm' + L, arm0, elbow, armZ - ad, arm1, rag ? shoulder : shoulder - 1, armZ + ad - 1, armCol, {
       colD: boss || (rag && s > 0) ? SKIN_D : RED_D, taperSide: s,
     });
     sculptLimb(v, 'fore' + L, fore0, hand + 1, armZ - 3, fore1, elbow - 1, armZ + 2, SKIN_D, { r: 1 });
@@ -158,15 +159,29 @@ function soldier(body: Body, elite = false, sleeves = RED) {
   }
 
   // Liu-Bai-spec contoured 360-degree chamfered lamellar cuirass (replaces sharp rectangular wall slabs!)
+  // On ly_boss, armorChest is ripped off in Phase 2 (`armorChest.visible = false`), so write ONLY on outer shell cells
+  // without overwriting the solid inner `'chest'` torso underneath!
+  const armorShell = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: number, r = 2) => {
+    if (!boss) { cbox2(v, armor, x0, y0, z0, x1, y1, z1, c, r); return; }
+    v.part(armor);
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+      const ex = Math.min(x - x0, x1 - x), ez = Math.min(z - z0, z1 - z);
+      if (ex + ez < r) continue;
+      for (let y = y0; y <= y1; y++) {
+        if (v.get(x, y, z)?.part === 'chest') continue;
+        v.set(x, y, z, c);
+      }
+    }
+  };
   const plateC = boss ? 0x2c282a : IRON;
   const laceC = boss ? 0xb82424 : BLACK;
   for (let y = chest; y + 2 < neck; y += 3) {
-    cbox2(v, armor, -width - 1, y, -depth - 1, width, y + 2, depth, BLACK, 2);
-    cbox2(v, armor, -width - 1, y + 1, -depth - 2, width, y + 2, depth + 1, plateC, 3);
+    armorShell(-width - 1, y, -depth - 1, width, y + 2, depth, BLACK, 2);
+    armorShell(-width - 1, y + 1, -depth - 2, width, y + 2, depth + 1, plateC, 3);
     if (boss) {
-      cbox2(v, armor, -width - 1, y + 2, -depth - 2, width, y + 2, depth + 1, laceC, 3);
+      armorShell(-width - 1, y + 2, -depth - 2, width, y + 2, depth + 1, laceC, 3);
     } else {
-      cbox2(v, armor, -width - 1, y, -depth - 1, width, y, depth, laceC, 2);
+      armorShell(-width - 1, y, -depth - 1, width, y, depth, laceC, 2);
     }
   }
   if (boss) {
@@ -303,7 +318,7 @@ function crossbow(elite: boolean) {
   box(-2, 1, 4, 1, 2, 30, HIDE);
   box(-3, 1, 14, 2, 3, 17, elite ? GOLD_D : BRONZE);
   box(-21, 1, 26, 20, 2, 28, elite ? IRON : LEATHER);
-  if (elite) box(-24, 1, 28, 23, 2, 30, BLACK).box(-24, 2, 28, 23, 2, 29, GOLD_D);
+  if (elite) { box(-24, 1, 28, 23, 2, 30, BLACK); box(-24, 2, 28, 23, 2, 29, GOLD_D); }
   for (const [a, b] of [[-22, -17], [16, 21]]) box(a, 1, 23, b, 2, 25, HIDE);
   box(-21, 2, 22, 20, 2, 22, ASH);
   box(-3, 0, 31, 2, 1, 34, BLACK);
@@ -317,8 +332,8 @@ function crossbow(elite: boolean) {
     bolt(row - 1, 0, 15, row + 1, 0, 18, EDGE);
     bolt(row - 1, 0, -8, row + 1, 0, -7, RED_L);
   }
-  B(v, 'chest', 4, 30, -11, 10, 43, -10, BLACK);
-  B(v, 'chest', 4, 44, -12, 10, 46, -10, elite ? GOLD_D : HIDE);
+  B(v, 'chest', 4, 30, -9, 10, 43, -7, BLACK);
+  B(v, 'chest', 4, 44, -10, 10, 46, -7, elite ? GOLD_D : HIDE);
   return v;
 }
 

@@ -54,8 +54,8 @@ import { openAnimPreview } from './animPreview';
 import { openMovesPreview, type StageSetup } from './movesPreview';
 import { IronHp, HP_FACE } from './ironUi';
 import { ROSTER } from '../bestiary/models';
-import { pruneModelTemplates } from '../bestiary/modelTemplate';
-import { evictStagePack } from '../scenes/packedStage';
+import { pruneModelTemplates, modelTemplateSteps } from '../bestiary/modelTemplate';
+import { evictStagePack, readStagePack } from '../scenes/packedStage';
 import { CODE_BUILD } from '../bestiary/voxEdit';
 import { rackBlades, hideoutScene, hideoutSolids, buildDuwuMemorial, buildExtraBowl, buildFlatbreadProp, buildHeldBowl, buildLacquerBox, buildLaidBlades, buildNorthGateMesh, buildBrokenJarProp, buildTornSleeveProp, buildRuinAnvilProp, buildPrisonCartProp, HIDEOUT, HIDEOUT_PEOPLE, type HideoutTime, type HideoutWeather } from './hideout';
 import { clampWithDoors } from './doorClamp';
@@ -65,7 +65,7 @@ import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safe
 import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
 import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
-import { coldOpenShots, coldCardShots, compoundColdOpenShots, BlindPOV } from './coldopen';
+import { coldOpenShots, coldCardShots, compoundColdOpenShots, compoundColdOpenModelDefs, BlindPOV } from './coldopen';
 import { Barks } from './barks';
 import { resolveBossRoomWaves, ROUT_BARKS } from './bossPool';
 import { installR45 } from './regions/r45_hook';
@@ -192,7 +192,7 @@ import { runBoard } from './runBoard';
 import { HitArcs } from './hitArc';
 import { playOpening, OPENING_SPEC } from './opening';
 import { wantOpening } from './openingFlag';
-import { stopTitle, playTitle, titlePointer, titleBack, titleClubAnchor, titleDefinition, compoundTitleDefinition, applyTitleSnowMood } from './title';
+import { stopTitle, playTitle, titlePointer, titleBack, titleRunning, titleClubAnchor, titleDefinition, compoundTitleDefinition, applyTitleSnowMood } from './title';
 import { GameClubBadge, type GameClubPlacement } from './gameClubBadge';
 import { getGameClubState } from '../../platform/gameClub';
 import { wantTitle } from './titleFlag';
@@ -325,6 +325,16 @@ export const PRO_ROOM_IN: RoomIn = {
   plan: { type: 'fight', locale: PRO_ROOM.locale, reward: null, waves: PRO_ROOM.waves },
   nextRooms: [PRO_BRIDGE_A, PRO_BRIDGE_B], viewSpec: null, forceSpec: { ...PRO_ROOM.spec }, noArena: false, pack: 'pro-village', openFront: true,
 };
+export const PRO_BRIDGE_IN: RoomIn = {
+  isYard: false, room: 1, recent: [], locale: PRO_BRIDGE_A.locale,
+  plan: PRO_BRIDGE_A, nextRooms: [PRO_OUTER_A, PRO_OUTER_B], viewSpec: null,
+  forceSpec: { ...PRO_BRIDGE_SPEC }, noArena: false, map: 'pro_bridge', pack: 'pro-bridge',
+};
+export const PRO_OUTER_IN: RoomIn = {
+  isYard: false, room: 2, recent: [], locale: PRO_OUTER_A.locale,
+  plan: PRO_OUTER_A, nextRooms: [PRO_BOSS], viewSpec: null,
+  forceSpec: { ...PRO_OUTER_SPEC }, noArena: false, pack: 'pro-outer',
+};
 export const PRO_BOSS_IN: RoomIn = {
   isYard: false, room: 3, recent: [], locale: PRO_BOSS.locale,
   plan: PRO_BOSS, nextRooms: [], viewSpec: null, forceSpec: { ...PRO_BOSS_SPEC }, noArena: false, pack: 'pro-boss',
@@ -370,7 +380,7 @@ type AheadRoom = {
 };
 /** 11-19 (用户：「开场剧情一系列的还是很慢」): the prologue's next place, built a slice a frame while the one before plays —
  *  'boss' (崔府, during the snowy village), 'dawn' (the village at dawn, during 崔府), 'yard' (the kiln, during the dawn) */
-type ProJob = Pick<AheadRoom, 'steps' | 'size' | 'ready' | 'wait'> & { tag: 'boss' | 'dawn' | 'yard' };
+type ProJob = Pick<AheadRoom, 'steps' | 'size' | 'ready' | 'wait'> & { tag: 'village' | 'boss' | 'dawn' | 'yard' };
 function advanceAhead(job: Pick<AheadRoom, 'steps' | 'size' | 'ready' | 'wait'>, until = 0) {
   // Both builders and gameplay read the same stage dimensions. The hideout also overrides PLAY independently.
   const live = stageNow(), floor = { ...PLAY };
@@ -595,6 +605,17 @@ export class ActShow {
   private ahead: AheadRoom[] = [];
   private aheadTurn = 0;
   private pre: (Room & { locale: string }) | null = null;
+  /** Steam PC title-screen async pre-warm of `compound-snow` Opening CG stage + actor templates so title-slash splits instantly */
+  private preCompound: PreparedStage | null = null;
+  private preCompoundJob: Promise<PreparedStage | null> | null = null;
+  private preCompoundBudget = 5;
+  private steamWarmGen = 0;
+  private dropPreCompound() {
+    this.steamWarmGen++;
+    this.preCompoundJob = null;
+    this.preCompound?.drop();
+    this.preCompound = null;
+  }
   // ------------------------------------------------------------ act-20: story — portrait dialogue, timeline cutscenes, puppets
   dialogue: Dialogue; timeline: Timeline; pause!: PauseMenu; private pauseHud: boolean | null = null; private padSkip = false; private puppets: Foe[] = []; private wasPhase: Phase = 'yard'; private justDied = false;
   /** act-218 三道门序章: 1 = 雪夜残村, 2 = 荒村断桥哨卡(假选路①秘传 + 跳闪断桥 + 镇石下劈), 3 = 崔府雪庭(假选路②刀谱 + 见切/拼刀/不见刀高光), 0 = off */
@@ -610,7 +631,10 @@ export class ActShow {
   }
   /** which prologue place a build now asks for (the one proAhead may hold) */
   private proTag(isYard: boolean): ProJob['tag'] | null {
-    return isYard ? 'yard' : this.prologue === 4 ? (this.viewSpec && this.noArena ? 'dawn' : this.viewSpec ? null : 'boss') : null;
+    return isYard ? 'yard'
+      : this.prologue === 1 ? (!this.viewSpec ? 'village' : null)
+      : this.prologue === 4 ? (this.viewSpec && this.noArena ? 'dawn' : this.viewSpec ? null : 'boss')
+      : null;
   }
   /** the dawn's view of the snowy village (prologueFall builds the same) */
   private dawnView(): Partial<Spec> {
@@ -621,7 +645,9 @@ export class ActShow {
     this.dropPro();
     if (!OPT.roomAhead) return;
     const base = { recent: this.recent.slice(), shapes: this.shapes.slice(), maps: this.maps.slice(), shape: this.forceShape, seed: this.forceSeed, map: this.forceMap, regionSpec: null };
-    const want: RoomIn = tag === 'boss'
+    const want: RoomIn = tag === 'village'
+      ? { ...base, ...this.prologueRoomIn(), region: undefined }
+      : tag === 'boss'
       ? { ...base, ...PRO_BOSS_IN, room: this.room + 1, forceSpec: { ...PRO_BOSS_SPEC }, region: undefined }
       : tag === 'dawn'
       ? { ...base, isYard: false, room: this.room, locale: this.locale, plan: this.plan, nextRooms: [], viewSpec: this.dawnView() as Spec, forceSpec: null, noArena: true, region: undefined }
@@ -715,20 +741,42 @@ export class ActShow {
     this.pieces?.dispose(); this.pieces = null; this.stations?.dispose(); this.stations = null;
     let st = currentStage();
     if (!st || st.def.pack !== 'compound-snow') {
-      const def = compoundTitleDefinition();
-      const prepared = (__WX__ || isSteamEdition())
-        ? await loadInFrames(prepareStageSteps(def, { background: true }), 36)
-        : await Promise.resolve(runRoomBuild(prepareStageSteps(def)));
+      let prepared: PreparedStage | null = this.preCompound;
+      this.preCompound = null;
+      if (!prepared && this.preCompoundJob) {
+        this.preCompoundBudget = 120;
+        const job = this.preCompoundJob;
+        this.preCompoundJob = null;
+        try {
+          const built = await job;
+          if (this.preCompound && this.preCompound === built) this.preCompound = null;
+          prepared = built;
+        } catch {
+          prepared = null;
+        }
+      }
+      if (!prepared) {
+        const def = compoundTitleDefinition();
+        prepared = (__WX__ || isSteamEdition())
+          ? await loadInFrames(prepareStageSteps(def, { background: true }), isSteamEdition() ? 120 : 36)
+          : await Promise.resolve(runRoomBuild(prepareStageSteps(def)));
+      }
+      this.steamWarmGen++;
       st = prepared.attach();
+    } else {
+      this.dropPreCompound();
     }
     this.stage = st;
     applyTitleSnowMood(st);
     const pov = new BlindPOV(this.L);
     const co = compoundColdOpenShots({ root: st.root, pov });
+    co.prepare();
     let skipped = false;
     try {
       const cineDone = this.cine(co.shots);
       onReady?.();
+      // Silently build Prologue Room 1 (`pro-village`) in background while the 14.8s Opening CG plays!
+      if (isSteamEdition()) this.queuePro('village');
       skipped = await cineDone;
     } finally {
       co.dispose();
@@ -4595,6 +4643,7 @@ export class ActShow {
   }
   /** 继续游戏: resumes at the last prologue checkpoint, mid-run checkpoint, or directly in the hideout */
   continueGame(onReady?: () => void) {
+    this.dropPreCompound();
     const p = profile();
     if (p.proStage === 'village') return this.startPrologue(null, onReady);
     if (p.proStage === 'boss') return this.resumePrologueBoss(onReady);
@@ -5417,6 +5466,8 @@ export class ActShow {
    *  the title builds its own place and poses its own heroine while frame() idles; the choice cuts into startNewGame / continueGame */
   title(n = 1) {
     this.dropAhead();
+    this.dropPreCompound();
+    const warmGen = this.steamWarmGen;
     // a room may be up (__dh.title from the yard): its actors go the way a room change sends them
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
@@ -5429,7 +5480,59 @@ export class ActShow {
     // (before the title's first frame: the page is still dark and loading then — a frozen first picture with the snow hanging in the
     //  air would read as a hang)
     if (!__WX__ && !isSteamEdition()) this.prefetchNewGame();
+    if (isSteamEdition()) {
+      void Promise.resolve(titleReady).then(() => {
+        setTimeout(() => {
+          if (warmGen === this.steamWarmGen && this.phase === 'title') {
+            void this.startSteamTitleWarmup(warmGen);
+          }
+        }, 220);
+      });
+    }
     return titleReady;
+  }
+  /** Steam PC title-screen background pre-warm: silently unpacks `compound-snow` (UBK3) + warms Opening CG actor templates
+   *  while the player sits on the Title Screen, so clicking「新的江湖」or「继续江湖」splits open instantaneously. */
+  private async startSteamTitleWarmup(gen: number) {
+    const active = () => gen === this.steamWarmGen;
+    if (!active() || this.phase !== 'title') return;
+    if (hasSave()) {
+      const p = profile();
+      const target = p.proStage === 'village' ? 'pro-village' : p.proStage === 'boss' ? 'pro-boss' : 'yard';
+      void readStagePack(target);
+      void readStagePack('compound-snow');
+      await loadInFrames(modelTemplateSteps(this.wearing), 4);
+      return;
+    }
+    // Primary New Game path: pre-build `compound-snow` from UBK3 offscreen, upload to GPU, warm 7 CG actor templates, and cache `pro-village`.
+    const keep = stageNow();
+    const def = compoundTitleDefinition();
+    setStage(keep.big, keep.k);
+    this.preCompoundBudget = 5;
+    const job = loadInFrames(prepareStageSteps(def, { background: true }), () => this.preCompoundBudget)
+      .then((prep): PreparedStage | null => {
+        if (!active()) { prep.drop(); return null; }
+        this.preCompound = prep;
+        if (this.phase === 'title' && this.preCompoundBudget < 60) warm(prep.root);
+        return prep;
+      })
+      .catch((e) => {
+        console.warn('[act] steam title prewarm failed', e);
+        return null;
+      });
+    this.preCompoundJob = job;
+    const built = await job;
+    if (this.preCompoundJob === job) this.preCompoundJob = null;
+    if (!built || !active() || this.phase !== 'title') return;
+    const models = compoundColdOpenModelDefs();
+    await loadInFrames((function* () {
+      for (const m of models) {
+        if (!active()) return;
+        yield* modelTemplateSteps(m);
+        yield;
+      }
+    })(), 4);
+    if (active()) void readStagePack('pro-village');
   }
   /** act-34 (用户：「开场那个一砍变成两半的效果本来很牛逼，结果卡住半天才揭开」): the first room of a new game took ~6 s to build in
    *  the frame the title split, so the split stood still that long. It is built now, while the title loads (the page is still
@@ -5924,7 +6027,9 @@ export class ActShow {
     } while (performance.now() < until && this.ahead.some(j => !j.ready && !j.wait));
   }
   private buildRoom(first: boolean) {
-    return isSteamEdition() && !bladeWorking() ? loadInFrames(this.roomSteps(first), 24) : runRoomBuild(this.roomSteps(first));
+    return isSteamEdition() && !bladeWorking()
+      ? loadInFrames(this.roomSteps(first), titleRunning() ? 80 : 24)
+      : runRoomBuild(this.roomSteps(first));
   }
   private *roomSteps(first: boolean): Generator<void | Promise<void>, void> {
     if (this.dialogue.on) this.dialogue.skipAll();
@@ -5985,7 +6090,12 @@ export class ActShow {
     // act-34: the place itself — built ahead of time when it can be (the title builds a new game's first room while it loads), else now
     // (11-18: a region's own look — 下邳 is always winter — unless the prologue or a view asks otherwise)
     const rspec = !isYard && !this.prologue ? regionsFor(this.route)[this.region]?.spec ?? null : null;
-    const proPack = !isYard && !this.viewSpec ? (this.prologue === 1 ? 'pro-village' : this.prologue === 4 ? 'pro-boss' : undefined) : undefined;
+    const proPack = !isYard && !this.viewSpec
+      ? (this.prologue === 1 ? 'pro-village'
+        : this.prologue === 2 ? 'pro-bridge'
+        : this.prologue === 3 ? 'pro-outer'
+        : this.prologue === 4 ? 'pro-boss' : undefined)
+      : undefined;
     const want: RoomIn = { isYard, room: this.room, recent: this.recent, locale: this.locale, plan: this.plan, nextRooms: this.nextRooms, viewSpec: this.viewSpec, forceSpec: this.forceSpec, noArena: this.noArena, shape: this.forceShape, shapes: this.shapes, seed: res?.roomSeed ?? this.forceSeed, map: res?.mapId ?? this.forceMap, maps: this.maps, region: this.prologue ? undefined : this.region, route: this.route, regionSpec: rspec, yardAtmo: isYard ? this.yardAtmo : undefined, pack: proPack, openFront: proPack === 'pro-village' };
     const ready = this.pre && !isYard && !this.viewSpec && this.prologue === 1 && this.room === 0 && this.pre.locale === this.locale ? this.pre : null;
     if (this.pre && this.pre !== ready) this.pre.prep.drop();

@@ -16,11 +16,11 @@ Object.assign(globalThis, {
   },
 });
 
-const { roomDefinition, PRO_ROOM_IN, PRO_BOSS_IN } = await import('../src/present/act/show');
+const { roomDefinition, PRO_ROOM_IN, PRO_BRIDGE_IN, PRO_OUTER_IN, PRO_BOSS_IN } = await import('../src/present/act/show');
 const { titleDefinition, compoundTitleDefinition } = await import('../src/present/act/title');
 const { bakeOccGridData } = await import('../src/present/scenes/stage');
 import { ROOM_MAPS } from '../src/present/asm/roomMaps';
-import { REGIONS } from '../src/present/act/regions';
+import { REGIONS, NORTH_REGIONS } from '../src/present/act/regions';
 import { shadowBake, type ShadowLayout } from '../src/present/engine/shadowTiles';
 import { ASM_QA } from '../src/present/asm/assemble';
 import { VoxWorld } from '../src/present/look/voxkit';
@@ -34,9 +34,16 @@ const out = process.env.UB_STAGE_OUT || path.resolve('dist-steam/assets/stages')
 fs.mkdirSync(out, { recursive: true });
 ASM_QA.floating = false;
 
+const CORE_STAGE_KEYS = ['title-snow', 'compound-snow', 'yard', 'pro-village', 'pro-bridge', 'pro-outer', 'pro-boss'] as const;
 const manifestPath = path.join(out, 'manifest.json');
 const onlySet = process.env.UB_STAGE_ONLY
-  ? new Set(process.env.UB_STAGE_ONLY.split(',').map(s => s.trim()).filter(Boolean))
+  ? new Set(
+      process.env.UB_STAGE_ONLY
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .flatMap(s => (s === 'core' ? [...CORE_STAGE_KEYS] : [s])),
+    )
   : null;
 const wantPack = (key: string) => !onlySet || onlySet.has(key);
 
@@ -228,6 +235,14 @@ if (wantPack('pro-village')) {
   const proVillage = roomDefinition(PRO_ROOM_IN);
   bakeSteamV3(proVillage.def, true, proVillage.report);
 }
+if (wantPack('pro-bridge')) {
+  const proBridge = roomDefinition(PRO_BRIDGE_IN);
+  bakeSteamV3(proBridge.def, true, proBridge.report);
+}
+if (wantPack('pro-outer')) {
+  const proOuter = roomDefinition(PRO_OUTER_IN);
+  bakeSteamV3(proOuter.def, true, proOuter.report);
+}
 if (wantPack('pro-boss')) {
   const proBoss = roomDefinition(PRO_BOSS_IN);
   bakeSteamV3(proBoss.def, true, proBoss.report);
@@ -235,25 +250,28 @@ if (wantPack('pro-boss')) {
 
 const written = new Set<string>();
 if (!onlySet || [...onlySet].some(k => k.startsWith('map-'))) {
-  for (const [region, rg] of REGIONS.entries()) {
-    for (const m of ROOM_MAPS.filter(map => map.kind === 'boss' ? rg.bossLocale === map.locale : rg.locales.includes(map.locale))) {
-      const plan = { type: m.kind === 'calm' ? 'rest' : m.kind, locale: m.locale, reward: null, waves: [] } as const;
-      // Steam has zero package-size pressure: bake BOTH 1-exit & 2-exit layouts for every room so 100% of rooms load instantaneously!
-      const exitCounts = m.kind === 'boss' ? [region === REGIONS.length - 1 ? 0 : 1] : [1, 2];
-      for (const count of exitCounts) {
-        const r = roomDefinition({
-          ...baseArgs,
-          recent: [],
-          nextRooms: Array(count).fill(plan),
-          locale: m.locale,
-          map: m.id,
-          region,
-          plan: { ...plan, waves: [] },
-          regionSpec: rg.spec,
-        });
-        if (!r.def.pack) throw Error('Missing stage key for ' + m.id);
-        if (wantPack(r.def.pack) && !written.has(r.def.pack)) bakeSteamV3(r.def, true, r.report);
-        written.add(r.def.pack);
+  for (const [route, list] of [['south', REGIONS], ['north', NORTH_REGIONS]] as const) {
+    for (const [region, rg] of list.entries()) {
+      for (const m of ROOM_MAPS.filter(map => map.kind === 'boss' ? rg.bossLocale === map.locale : rg.locales.includes(map.locale))) {
+        const plan = { type: m.kind === 'calm' ? 'rest' : m.kind, locale: m.locale, reward: null, waves: [] } as const;
+        // Steam has zero package-size pressure: bake BOTH 1-exit & 2-exit layouts for every room so 100% of rooms load instantaneously!
+        const exitCounts = m.kind === 'boss' ? [region === list.length - 1 ? 0 : 1] : [1, 2];
+        for (const count of exitCounts) {
+          const r = roomDefinition({
+            ...baseArgs,
+            recent: [],
+            nextRooms: Array(count).fill(plan),
+            locale: m.locale,
+            map: m.id,
+            region,
+            route,
+            plan: { ...plan, waves: [] },
+            regionSpec: rg.spec,
+          });
+          if (!r.def.pack) throw Error('Missing stage key for ' + m.id);
+          if (wantPack(r.def.pack) && !written.has(r.def.pack)) bakeSteamV3(r.def, true, r.report);
+          written.add(r.def.pack);
+        }
       }
     }
   }

@@ -102,7 +102,7 @@ function assassin(elite: boolean): V {
     B(v, 'head', -5, 48, 6, 4, 49, 6, SILV).box(-5, 50, 6, -4, 52, 6, ICE, 1).box(3, 50, 6, 4, 52, 6, ICE, 1).box(-1, 49, 6, 0, 51, 6, SILV);
   }
   B(v, 'head', -1, 52, -2, 0, 53, -1, BLK);
-  B(v, 'head', -2, 43, -7, 1, 45, -7, BAND).box(-3, elite ? 28 : 34, -7, -2, 42, -7, elite ? ICE : BLK_L, g).box(1, elite ? 30 : 36, -7, 2, 42, -7, elite ? ICE : BLK_L, g);
+  B(v, 'head', -2, 43, -6, 1, 45, -6, BAND).box(-3, elite ? 28 : 34, -6, -2, 42, -6, elite ? ICE : BLK_L, g).box(1, elite ? 30 : 36, -6, 2, 42, -6, elite ? ICE : BLK_L, g);
   return v;
 }
 
@@ -389,11 +389,12 @@ function conscript(look: 0 | 1): V {
     B(v, 'spine', -9, 16, -6, 8, 21, -6, ST);
     v.paint(q => (q.z <= -5 && (q.y === 16 || q.y === 22 || q.y === 26) ? ST_D : null), 'spine').paint(q => (q.z === -5 && (q.y === 26 || q.y === 29) ? ST_D : null), 'chest');
     B(v, 'chest', -2, 31, 4, 1, 31, 4, ST_D);
-    // a faded red 幘 on the crown: a band a cell proud, the flat top, the knot behind; hair under it at the back and sides
+    // a faded red 幘 on the crown: a band a cell proud fitted cleanly to the sculpted w=5 head, the flat top, the knot behind
     hair(v, { y: 38, back: -3, side: 4, front: 1, skin: CSK });
-    for (let x = -7; x <= 6; x++) for (let z = -7; z <= 6; z++) if ((x === -7 || x === 6 || z === -7 || z === 6) && !((x === -7 || x === 6) && (z === -7 || z === 6))) v.box(x, 42, z, x, 43, z, RUST_D);
-    cbox(v, 'head', -6, 44, -6, 5, 46, 5, RUST); cbox(v, 'head', -4, 47, -4, 3, 47, 3, RUST_D);
-    B(v, 'head', -2, 41, -8, 1, 44, -8, RUST_D);
+    v.part('head');
+    for (let x = -6; x <= 5; x++) for (let z = -6; z <= 5; z++) if ((x === -6 || x === 5 || z === -6 || z === 5) && !((x === -6 || x === 5) && (z === -6 || z === 5))) v.box(x, 42, z, x, 43, z, RUST_D);
+    cbox(v, 'head', -5, 44, -5, 4, 46, 4, RUST); cbox(v, 'head', -4, 47, -4, 3, 47, 3, RUST_D);
+    B(v, 'head', -2, 41, -6, 1, 44, -6, RUST_D);
     // 断矛: the haft snapped off behind the fist (a pale broken end), the socket and the spearhead
     B(v, 'weapon', -10, 14, -4, -9, 15, 19, 0x5a4636).box(-10, 14, -4, -9, 15, -4, 0xa08a66);
     B(v, 'weapon', -11, 13, 20, -8, 16, 21, IRON_D).box(-10, 14, 22, -9, 15, 28, STEEL_D).box(-10, 15, 22, -9, 15, 28, STEEL).box(-10, 14, 29, -9, 15, 30, STEEL);
@@ -405,9 +406,9 @@ function conscript(look: 0 | 1): V {
     B(v, 'chest', -8, 31, -5, 7, 31, -5, BL_D);
     hair(v, { y: 37, back: -3, side: 4, front: 1, skin: CSK });
     cbox(v, 'head', -6, 44, -6, 5, 45, 5, HAIR); B(v, 'head', -2, 46, -2, 1, 47, 1, HAIR).box(-1, 48, -1, 0, 48, 0, BL_D);
-    // the scarf: a ring round the neck and chin one cell proud of the face, its end down the chest
+    // the scarf: a ring round the neck and chin one cell proud of the sculpted w=5 face, its end down the chest
     v.paint(q => (q.y <= 36 && q.z >= 3 ? BL : null), 'head');
-    B(v, 'head', -6, 34, 6, 5, 35, 6, BL_D); B(v, 'chest', 2, 26, 4, 3, 30, 4, BL).box(2, 26, 4, 3, 26, 4, BL_D);
+    B(v, 'head', -5, 34, 5, 4, 35, 5, BL_D); B(v, 'chest', 2, 26, 4, 3, 30, 4, BL).box(2, 26, 4, 3, 26, 4, BL_D);
     // 卷刃刀: a short dark grip, the ring pommel behind the fist, the blade whose last cells are bent down a row, two notches out of the edge
     B(v, 'weapon', -10, 14, -3, -9, 15, 3, 0x2a221c).box(-10, 13, -7, -9, 16, -4, 0x6a5a3a).box(-10, 14, -6, -9, 15, -5, null);
     B(v, 'weapon', -10, 12, 4, -9, 17, 4, 0x4a3e32).box(-10, 13, 5, -10, 15, 17, STEEL_D).box(-10, 13, 5, -10, 13, 17, STEEL);
@@ -485,9 +486,9 @@ function boss(): V {
   B(v, 'head', -1, 51, 5, 0, 52, 5, FBD).box(-5, 52, 5, 4, 53, 5, FBD);
   face(v, { F: 5, eyes: [1, 3], eyeY: 48, brows: [1, 4], browY: 50, nose: [-1, 0], noseY: [45, 47], noseC: FSK_D, browC: FBD });
   v.part('head').symBox(1, 47, 5, 3, 47, 5, FSK_D).symBox(4, 44, 5, 4, 46, 5, FSK_D).box(-1, 43, 5, 0, 43, 5, MOUTH);
-  // Sly thin dark moustache + neat sharp pointed dark goatee (山羊胡)
+  // Sly thin dark moustache + neat sharp pointed dark goatee (山羊胡, anchored solidly at y=41, z=4..6 under chin!)
   B(v, 'jaw', -3, 44, 6, -1, 44, 6, FBD).box(0, 44, 6, 2, 44, 6, FBD);
-  B(v, 'jaw', -1, 39, 6, 0, 42, 6, FBD).box(-1, 38, 6, 0, 38, 6, FBD);
+  B(v, 'jaw', -1, 41, 4, 0, 41, 6, FBD).box(-1, 38, 5, 0, 40, 6, FBD);
   // 束发丸髻（严格对齐 fengzhen.png：无高耸银翅进贤冠，仅乌黑束发冠与深灰发带扎紧圆润高髻！）
   cbox2(v, 'hat', -6, 53, -5, 5, 55, 5, FBD, 2);
   cbox2(v, 'hat', -4, 56, -4, 3, 57, 3, 0x302e34, 1);
@@ -505,13 +506,13 @@ function boss(): V {
   // 二阶段的霜 (sculpted icy-blue crystal rim shell 1 cell proud — frames the obsidian shoulders & cuffs without blanking out his dark sovereign armor!)
   v.bone('frost', 'chest', 0, 41, 0);
   v.part('frost');
-  for (let x = -7; x <= 6; x += 2) v.set(x, 34, 5, ICE).set(x, 35, 5, FROST_D).set(x, 34, -6, ICE);
+  for (let x = -5; x <= 4; x += 2) v.set(x, 34, 5, ICE).set(x, 35, 5, FROST_D).set(x, 34, -6, ICE);
   v.box(-6, 36, 5, 5, 36, 5, FROST_D).box(-6, 41, 3, -4, 41, 4, ICE).box(3, 41, 3, 5, 41, 4, ICE);
   for (const [L, s] of SIDES) {
-    const A = 'frostA' + L, F = 'frostF' + L, [a, b] = MX(s, 9, 14), ox = s > 0 ? 14 : -15, [ca, cb] = MX(s, 7, 14), cx = s > 0 ? 14 : -15;
+    const A = 'frostA' + L, F = 'frostF' + L, [a, b] = MX(s, 8, 13), ox = s > 0 ? 13 : -14, [ca, cb] = MX(s, 7, 14), cx = s > 0 ? 14 : -15;
     v.bone(A, 'arm' + L, s * 10, 40, 0).bone(F, 'fore' + L, s * 10, 31, 0);
     // Crisp jagged frost crystal crests on the outer shoulder pauldrons & icicles under the bell cuffs
-    B(v, A, a, 41, -2, b, 41, 1, ICE).box(ox, 36, -2, ox, 40, 1, FROST_D).box(ox, 35, -1, ox, 35, 0, ICE);
+    B(v, A, a, 40, -2, b, 40, 1, ICE).box(ox, 35, -2, ox, 39, 1, FROST_D).box(ox, 34, -1, ox, 34, 0, ICE);
     B(v, F, ca, 22, 5, cb, 22, 5, ICE).box(ca, 22, -5, cb, 22, -5, ICE).box(cx, 22, -4, cx, 22, 4, FROST_D);
     for (let x = ca; x <= cb; x += 2) v.set(x, 21, 5, FROST_D).set(x, 21, -5, FROST_D);
     for (let z = -3; z <= 3; z += 2) v.set(cx, 21, z, ICE);

@@ -195,7 +195,7 @@ function buildSunao(): V {
     GOURD: 0xba7e36, GOURD_D: 0x855322, CORD: 0x742624, EYE: 0x281818, EYE_W: 0xebd4c0, BLIND: 0xe6dcd0, MOUTH: 0x6e4036,
     NEEDLE: 0xeef2f8, KNIFE: 0xa0a6b0, SHOE: 0x2a2224,
   };
-  rig(v, { hip: 18, spine: 22, chest: 28, neck: 34, head: 36, hat: 50, ax: 8, sh: 34, elbow: 26, wrist: 18, grip: 16, lx: 4, knee: 10, back: 4 });
+  rig(v, { hip: 18, spine: 22, chest: 28, neck: 34, head: 37, hat: 50, ax: 8, sh: 34, elbow: 26, wrist: 18, grip: 16, lx: 4, knee: 10, back: 4 });
   v.bone('robe1', 'hips', 0, 19, 0).bone('robe2', 'robe1', 0, 10, 0);
   // ---------------------------------------------------------------- articulated 2-tier A-line flared plum-burgundy skirt with vertical drapery pleats
   C2(v, 'robe2', -8, 0, -6, 7, 1, 5, C.ROBE_D, 2); C2(v, 'robe2', -8, 2, -6, 7, 5, 5, C.ROBE, 2); C2(v, 'robe2', -7, 6, -5, 6, 9, 4, C.ROBE, 2);
@@ -377,7 +377,6 @@ function buildLuzhao(): V {
   C2(v, 'neck', -2, 36, -2, 1, 36, 1, C.SKIN_D, 1);
   C2(v, 'neck', -2, 39, -2, 1, 39, 1, C.SKIN_D, 1);
   B(v, 'neck', -1, 38, 1, 0, 38, 1, C.SCAR);
-  B(v, 'neck', -1, 40, -1, 0, 40, 0, C.SKIN_D);
   // ---------------------------------------------------------------- deep plum-black draped cloak clasped across the upper chest with antique-gold circular ring brooch (luzhao.png!)
   v.paint(c => ((c.x <= -5 || c.x >= 4) && c.y >= 32) || c.y >= 35 ? (c.y === 35 ? C.CLOAK_L : C.CLOAK) : null, 'chest');
   // Draped cloak fold crossing front chest to left-front circular ring brooch
@@ -414,7 +413,9 @@ function buildLuzhao(): V {
   B(v, 'head', -3, 52, 3, 2, 52, 4, C.HAIR_L);
   B(v, 'head', -1, 50, 5, 0, 51, 5, C.HAIR_D);
 
-  // 2) Exact Liu-Bai-approved melon-seed porcelain face & jaw (8 -> 8 -> 6 -> 4 -> 2, flush z=5 front plane)
+  // 2) Exact Liu-Bai-approved melon-seed porcelain face & jaw (8 -> 8 -> 6 -> 4 -> 2, flush z=5 front plane) + solid hidden cranial base over swan neck
+  B(v, 'head', -1, 40, -1, 0, 40, 1, C.SKIN_D);
+  B(v, 'head', -2, 41, -3, 1, 41, 0, C.SKIN_D);
   B(v, 'head', -1, 40, 2, 0, 40, 4, C.SKIN);
   B(v, 'head', -2, 41, 0, 1, 41, 5, C.SKIN);
   B(v, 'head', -3, 42, -2, 2, 42, 5, C.SKIN);

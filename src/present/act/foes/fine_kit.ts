@@ -285,23 +285,28 @@ export function sculptDrapedCape(v: V, o: {
   trim: Col;
 }) {
   const yMid = o.partBot ? (o.yMid ?? Math.floor((o.yTop + o.yBot) / 2)) : o.yBot - 1;
+  let prevZBase = o.zBack;
   for (let y = o.yTop; y >= o.yBot; y--) {
     const t = o.yTop === o.yBot ? 0 : (o.yTop - y) / (o.yTop - o.yBot);
     const hw = Math.round(o.wTop + (o.wBot - o.wTop) * t);
     const part = (o.partBot && y <= yMid) ? o.partBot : o.partTop;
     const zBase = o.zBack - (t > 0.55 ? 1 : 0);
+    const steppedBack = zBase < prevZBase;
     v.part(part);
     for (let x = -hw; x <= hw - 1; x++) {
       const distEdge = Math.min(x - (-hw), (hw - 1) - x);
-      // Slight gentle curve forward at outer edges & soft vertical pleat waves
-      const zCurve = distEdge === 0 ? zBase + 1 : zBase;
       const isTrim = y <= o.yBot + 1 || distEdge === 0;
       const isFoldD = !isTrim && (Math.abs(x + 0.5) >= Math.floor(hw * 0.42) && Math.abs(x + 0.5) <= Math.floor(hw * 0.42) + 1);
       const isFoldL = !isTrim && o.colL !== undefined && (y >= o.yTop - 2 || Math.abs(x + 0.5) <= 1.2);
       const c = isTrim ? (y === o.yBot ? o.colD : o.trim) : isFoldD ? o.colD : isFoldL ? o.colL! : o.col;
-      v.set(x, y, zCurve, c);
-      if (distEdge > 0 && y >= o.yTop - 1) v.set(x, y, zCurve + 1, o.colL ?? o.col);
+      // Main draped sheet stays 6-connected across both width flare and z-step transitions (zero detached lower panel!)
+      v.set(x, y, zBase, c);
+      if (steppedBack) v.set(x, y, prevZBase, c);
+      // Soft forward wrap at outer cape edges stays face-connected to the cape body (never floating edge strips!)
+      if (distEdge === 0) v.set(x, y, zBase + 1, c);
+      if (distEdge > 0 && y >= o.yTop - 1) v.set(x, y, zBase + 1, o.colL ?? o.col);
     }
+    prevZBase = zBase;
   }
   return v;
 }
@@ -386,19 +391,22 @@ export function sculptHead(v: V, o: {
   if (y1 >= y0 + 1) {
     const cw1 = slim ? Math.max(2, w - 3) : Math.max(2, w - 2);
     skullSlice(-cw1, cw1 - 1, y0 + 1, y0 + 1, zB + 2, F, slim ? 0 : 1, 2);
+    // Solid sub-occipital base directly above the neck column so slim/youth heads never form a hollow cavity behind the jaw!
+    const baseW1 = burly ? 3 : 2;
+    B(v, 'head', -baseW1, y0 + 1, -2, baseW1 - 1, y0 + 1, 1, o.skin);
   }
   // Chin tip (y0): Liu-Bai-spec tucked oval chin (recessed 1 cell back from F on non-burly for natural chin underside contour!)
   const cw0 = slim ? Math.max(1, Math.min(2, w - 4)) : Math.max(2, w - 2);
   const zTip = burly ? F : F - 1;
   skullSlice(-cw0, cw0 - 1, y0, y0, Math.min(zTip - 1, zB + 3), zTip, slim ? 0 : 1, 1);
+  // Solid cranial-base socket at y=y0 sitting 100% flush on top of the neck column (prevents head-neck separation on slim/youth/heroic models!)
+  // Kept strictly at z <= 1 (behind the tapered chin tip) and shaded o.skinD so the front jawline silhouette stays crisp & oval.
+  const baseW0 = burly ? 3 : 2;
+  B(v, 'head', -baseW0, y0, -2, baseW0 - 1, y0, 1, o.skinD);
   if (!burly && zTip >= 2) {
     // Soft underside shadow along outer chin edge
     B(v, 'head', -cw0, y0, zTip - 1, -cw0, y0, zTip - 1, o.skinD);
     B(v, 'head', cw0 - 1, y0, zTip - 1, cw0 - 1, y0, zTip - 1, o.skinD);
-  }
-  // Liu-Bai-spec inner neck core plug at y=y0 (hidden behind chin, prevents neck-tilt seam gaps!)
-  if (v.bonesAbs.has('neck')) {
-    B(v, 'neck', -1, y0, -1, 0, y0, 0, o.skinD);
   }
 
   // Sculpted 3D ears with inner contour shade (never flat blank sides)

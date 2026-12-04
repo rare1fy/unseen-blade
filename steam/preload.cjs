@@ -1,12 +1,13 @@
 // Preload bridge exposing window.__ubSteam safely via contextBridge (matches src/types/globals.d.ts SteamBridgeApi).
 const { contextBridge, ipcRenderer } = require('electron');
 
-const meta = ipcRenderer.sendSync('ub:steam:meta') || { isElectron: true, steamReady: false, appId: 0 };
+const meta = ipcRenderer.sendSync('ub:steam:meta') || { isElectron: true, steamReady: false, appId: 0, language: '' };
 
 contextBridge.exposeInMainWorld('__ubSteam', {
   isElectron: !!meta.isElectron,
   steamReady: !!meta.steamReady,
   appId: Number(meta.appId) || 0,
+  language: typeof meta.language === 'string' ? meta.language : '',
   unlockAchievement: (id) => ipcRenderer.invoke('ub:steam:unlockAchievement', id),
   setRichPresence: (key, value) => ipcRenderer.send('ub:steam:setRichPresence', key, value),
   clearRichPresence: () => ipcRenderer.send('ub:steam:clearRichPresence'),

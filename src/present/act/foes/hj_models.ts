@@ -215,7 +215,7 @@ function soldier(elite: boolean, bow: boolean): V {
     // sculpted tapered two-tone full beard fitted cleanly to tapered jaw
     const BD = 0x261a14, BD_L = 0x3a281e, BD_D = 0x160e0a;
     v.paint(q => (q.y <= 44 && q.y >= 40 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head');
-    B(v, 'jaw', -4, 38, 5, 3, 39, 6, BD).box(-4, 40, 6, 3, 40, 6, BD)
+    B(v, 'jaw', -4, 38, 4, 3, 39, 6, BD)
       .box(-3, 36, 5, 2, 37, 6, BD).box(-2, 35, 5, 1, 35, 6, BD_D);
   }
   turban(v, { x0: -6, x1: 5, z0: -6, z1: 5, yb: 50, yt: 53, tails: TAILS(elite), glow: elite });
@@ -231,9 +231,10 @@ function soldier(elite: boolean, bow: boolean): V {
     B(v, 'handR', -15, 17, -1, -13, 21, 2, SKIN).box(-15, 17, -1, -15, 20, 2, SKIN_D);
     // the quiver on the back: a leather tube with darker rims, two bundles of fletching; its strap straight over the left shoulder
     const QV = 0x5a3a24, QV_D = 0x3e2616, FL = 0xe0d8c8;
-    B(v, 'chest', 5, 30, 6, 6, 37, 6, QV_D).box(5, 38, -6, 6, 38, 6, QV_D); B(v, 'spine', 5, 24, 6, 6, 29, 6, QV_D);
-    B(v, 'spine', 2, 24, -10, 6, 41, -7, QV).box(2, 24, -10, 6, 24, -7, QV_D).box(2, 40, -10, 6, 41, -7, QV_D)
-      .box(2, 42, -9, 3, 45, -8, FL).box(5, 42, -9, 6, 44, -8, FL);
+    const qz1 = elite ? -9 : -7, qz0 = qz1 - 3;
+    B(v, 'chest', 5, 30, 6, 6, 37, 6, QV_D).box(5, 38, qz1, 6, 38, 6, QV_D); B(v, 'spine', 5, 24, 6, 6, 29, 6, QV_D);
+    B(v, 'chest', 2, 24, qz0, 6, 41, qz1, QV).box(2, 24, qz0, 6, 24, qz1, QV_D).box(2, 40, qz0, 6, 41, qz1, QV_D)
+      .box(2, 42, qz0 + 1, 3, 45, qz1 - 1, FL).box(5, 42, qz0 + 1, 6, 44, qz1 - 1, FL);
   } else {
     // the left hand: open, small, hanging relaxed under the wrist
     B(v, 'handL', 12, 17, -1, 14, 21, 2, SKIN).box(14, 17, -1, 14, 19, 2, SKIN_D);

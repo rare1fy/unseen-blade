@@ -13,6 +13,7 @@ interface SteamBridgeApi {
   readonly isElectron: boolean;
   readonly steamReady: boolean;
   readonly appId: number;
+  readonly language?: string;
   unlockAchievement(id: string): Promise<boolean>;
   setRichPresence(key: string, value: string): void;
   clearRichPresence(): void;

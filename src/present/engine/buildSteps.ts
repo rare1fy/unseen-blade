@@ -11,10 +11,11 @@ export function finishBuild<T>(steps: BuildSteps<T>): T {
  *  steps = how many, maxStep = the longest single step (ms) — read by the transition's timings */
 export const BUILD_STATS = { busy: 0, wall: 0, frames: 0, steps: 0, maxStep: 0 };
 // Yield to rendering on a wall-clock budget. Small rooms finish in one slice.
-export async function loadInFrames<T>(steps: BuildSteps<T>, budget = 9): Promise<T> {
+export async function loadInFrames<T>(steps: BuildSteps<T>, budget: number | (() => number) = 9): Promise<T> {
   const S = BUILD_STATS, t0 = performance.now(); S.busy = 0; S.frames = 0; S.steps = 0; S.maxStep = 0;
   for (;;) {
-    const deadline = performance.now() + budget;
+    const ms = typeof budget === 'function' ? budget() : budget;
+    const deadline = performance.now() + ms;
     do {
       const a = performance.now(), step = steps.next(), b = performance.now();
       S.steps++; S.busy += b - a; S.maxStep = Math.max(S.maxStep, b - a);

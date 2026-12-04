@@ -205,8 +205,8 @@ function buildLuBu(): V {
   v.bone('plR1', 'hat', -3.5, 58, -1).bone('plR2', 'plR1', -6, 65, -7).bone('plR3', 'plR2', -7, 61, -15);
   for (const [s, L] of [[1, 'L'], [-1, 'R']] as const) {
     const px = (n: number) => (s > 0 ? n : -1 - n);
-    // Segment 1: rises smoothly upward & back from golden crown socket
-    B(v, 'pl' + L + '1', px(2), 57, -3, px(3), 60, -1, CR_L);
+    // Segment 1: rises smoothly upward & back from golden crown socket (anchored cleanly at y=55..56 into hat!)
+    B(v, 'pl' + L + '1', px(2), 55, -3, px(3), 60, -1, CR_L);
     B(v, 'pl' + L + '1', px(3), 60, -5, px(4), 63, -3, GD_L);
     B(v, 'pl' + L + '1', px(4), 63, -7, px(5), 65, -5, CR_L);
     // Segment 2: crests & sweeps dramatically backward

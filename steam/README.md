@@ -30,17 +30,23 @@
 
 ## 接入真实 Steam AppID
 
-1. 在 `steam/` 下放入你的 `steam_appid.txt`（开发测试阶段可填 `480` Spacewar，上线前换为正式 AppID）。
-2. 确保已安装 `steamworks.js`（已在 `optionalDependencies` 中声明；未安装或未开 Steam 客户端时会自动降级为本地磁盘云存模拟器，不影响正常游玩）。
-3. 打包 Windows / macOS / Linux 可执行目录供 SteamPipe 上传：
+1. **开发联调**：在 `steam/` 下放入临时 `steam_appid.txt`（测试可填 `480` Spacewar，本文件已从正式打包列表排除，切勿上传到 SteamPipe）。
+2. **正式发售**：把 `steam/main.cjs` 顶部的 `PRODUCTION_APP_ID = 0` 改为你的正式 AppID（启用 `restartAppIfNecessary`）。
+3. **Steamworks 后台配对 3 项**：
+   - **Steam Cloud**：开启总开关即可（代码直接走 SDK `cloud.writeFile` 读写 `profile.json` 与 `run_save.json`，建议配额 `10 MB` / `100` 文件）。
+   - **成就 API 名称（共 10 项）**：`ACH_BOSS_SHILEI`、`ACH_BOSS_YANHU`、`ACH_BOSS_FENGHAN`、`ACH_BOSS_ZHOUMO`、`ACH_CLEAR_SOUTH`、`ACH_CLEAR_NORTH`、`ACH_FIVE_FOES`、`ACH_SOLO_BLADE`、`ACH_ALL_WEAPONS`、`ACH_FULL_GARDEN`。
+   - **Rich Presence 本地化**：在 Steamworks 后台「社区 → 丰富状态」上传 `steam/rich_presence_loc.vdf`。
+4. 确保已安装 `steamworks.js`（已在 `optionalDependencies` 中声明；未安装或未开 Steam 客户端时会自动降级为本地磁盘云存模拟器，不影响正常游玩）。
+5. 打包 Windows / macOS / Linux 可执行目录供 SteamPipe 上传：
    ```bash
    cd steam
    npm run pack
    ```
 
 ## 已接入能力
-- **显示模式**：无边框全屏 / 独占全屏 / 窗口模式（设置页实时切换并记住）。
+- **显示模式**：无边框全屏 / 独占全屏 / 窗口模式（设置页实时切换并记住，支持 `Alt+Enter` / `F11`）。
 - **原生高刷 VSync**：不禁用垂直同步，配合渲染器零跳帧锁与 4K 软阴影 / 4x MSAA / 16 采样接触遮蔽。
-- **Steam Overlay 自动暂停**：按 `Shift+Tab` 呼出 Steam 叠层时自动暂停战斗。
-- **安全退出与断点存档**：标题页 / 暂停菜单「退出游戏 / 退出到桌面」或点击窗口关闭按钮时，自动落盘当前房间断点与局外档案。
-- **Steam Cloud & 成就**：局外进度自动同步至 `unseen_blade_profile.json`，推进主线/击败首领/收集名刀自动触发成就同步。
+- **Steam Overlay 与失焦自动暂停**：在 `app.whenReady()` 之前注册 Overlay GPU 开关，且窗口失焦（`Alt+Tab`）或触发覆盖层时自动暂停战斗。
+- **自动跟随 Steam 客户端语言**：首次启动按 `currentGameLanguage()` 自动切换简体中文 / 英文（玩家在设置里手动切换后以玩家选择为准）。
+- **安全退出与断点存档**：标题页 / 暂停菜单「退出到桌面」或点击窗口关闭按钮时，自动落盘当前房间断点与局外档案。
+- **Steam Cloud & 成就**：局外档案（`profile.json`）与局内断点（`run_save.json`）均自动双向同步，推进主线/击败首领/收集名刀/扩建药圃自动触发成就同步。

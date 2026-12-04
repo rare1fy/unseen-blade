@@ -1851,6 +1851,154 @@ const AO_VALS = [1.0, 0.88, 0.76, 0.64];
 const FACE_STEP_U: Array<[number, number, number]> = [[0, 1, 0], [0, 1, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0], [-1, 0, 0]];
 const FACE_STEP_V: Array<[number, number, number]> = [[0, 0, 1], [0, 0, -1], [0, 0, -1], [0, 0, 1], [0, 1, 0], [0, 1, 0]];
 
+interface SmoothSealBox {
+  x0: number; y0: number; z0: number;
+  x1: number; y1: number; z1: number;
+  c: number;
+  part: string;
+}
+
+const SEAL_DOWN_JOINTS = new Set(['foreL', 'foreR', 'handL', 'handR', 'shinL', 'shinR', 'footL', 'footR', 'legL', 'legR']);
+const SEAL_UP_JOINTS = new Set(['spine', 'chest', 'neck', 'head']);
+const SEAL_SIDE_JOINTS = new Set(['armL', 'armR']);
+
+/**
+ * Automatic recessed ball-and-socket joint seals for 3.5 cm smooth-cel humanoids (build-time only; never mutates vc.cells).
+ * Each seal sits strictly inside voxels already occupied by the neighboring bone and is inset by 14% on cross-section axes,
+ * making it 100% invisible at rest (zero z-fighting, zero silhouette bloat) while keeping neck↔head, chest↔neck, torso,
+ * shoulders, elbows, and knees completely seamless even under 45°–65° combat bends!
+ */
+function computeSmoothJointSeals(
+  vc: VoxChar,
+  byPart: Map<string, Array<{ x: number; y: number; z: number; c: number; g: number }>>,
+): Map<string, SmoothSealBox[]> {
+  const out = new Map<string, SmoothSealBox[]>();
+  if (vc.bonesAbs.size < 4 || vc.s > 0.06) return out;
+  const parentWithCells = (name: string): string | null => {
+    let cur = vc.bonesAbs.get(name)?.parent ?? null;
+    while (cur && cur !== 'root') {
+      if (byPart.get(cur)?.length) return cur;
+      cur = vc.bonesAbs.get(cur)?.parent ?? null;
+    }
+    return null;
+  };
+  const modeColor = (list: Array<{ c: number }>) => {
+    const counts = new Map<number, number>();
+    let best = list[0].c, bestN = 0;
+    for (const item of list) {
+      const n = (counts.get(item.c) ?? 0) + 1;
+      counts.set(item.c, n);
+      if (n > bestN) { bestN = n; best = item.c; }
+    }
+    return best;
+  };
+  const push = (box: SmoothSealBox) => {
+    let arr = out.get(box.part);
+    if (!arr) { arr = []; out.set(box.part, arr); }
+    arr.push(box);
+  };
+  const INSET = 0.14;
+  const TIP_INSET = 0.05;
+
+  for (const [part, list] of byPart) {
+    if (!list.length) continue;
+    const isDown = SEAL_DOWN_JOINTS.has(part);
+    const isUp = SEAL_UP_JOINTS.has(part);
+    const isSide = SEAL_SIDE_JOINTS.has(part);
+    if (!isDown && !isUp && !isSide) continue;
+    const par = parentWithCells(part);
+    if (!par) continue;
+    const bp = vc.bonesAbs.get(part)?.p;
+    if (!bp) continue;
+
+    if (isDown) {
+      // Find seam layer nearest bp.y where `part` meets `par` above
+      let bestY = NaN, bestValid: typeof list = [];
+      const py = Math.round(bp.y);
+      for (let y = py - 3; y <= py + 2; y++) {
+        const vld = list.filter(c => c.y === y && Math.abs(c.x + 0.5 - bp.x) <= 5.5 && Math.abs(c.z + 0.5 - bp.z) <= 5.5 && vc.get(c.x, y + 1, c.z)?.part === par);
+        if (vld.length > bestValid.length) { bestValid = vld; bestY = y; }
+      }
+      if (!bestValid.length) continue;
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const c of bestValid) { if (c.x < x0) x0 = c.x; if (c.x > x1) x1 = c.x; if (c.z < z0) z0 = c.z; if (c.z > z1) z1 = c.z; }
+      let maxD = 1;
+      let ok2 = true;
+      for (let x = x0; x <= x1 && ok2; x++) for (let z = z0; z <= z1 && ok2; z++) {
+        if (vc.get(x, bestY + 2, z)?.part !== par) ok2 = false;
+      }
+      if (ok2) maxD = 2;
+      const ix = Math.min(INSET, (x1 - x0 + 1) * 0.22);
+      const iz = Math.min(INSET, (z1 - z0 + 1) * 0.22);
+      push({ x0: x0 + ix, y0: bestY + 1 - TIP_INSET, z0: z0 + iz, x1: x1 + 1 - ix, y1: bestY + 1 + maxD - TIP_INSET, z1: z1 + 1 - iz, c: modeColor(bestValid), part });
+    } else if (isUp) {
+      // Anchor near bp.y (immune to hanging hair/beards dipping below head pivot!)
+      let bestY = NaN, bestValid: typeof list = [];
+      const py = Math.round(bp.y);
+      const rad = part === 'head' || part === 'neck' ? 4.5 : 6.5;
+      for (let y = py - 2; y <= py + 2; y++) {
+        const vld = list.filter(c => c.y === y && Math.abs(c.x + 0.5 - bp.x) <= rad && Math.abs(c.z + 0.5 - bp.z) <= rad && vc.get(c.x, y - 1, c.z)?.part === par);
+        if (vld.length > bestValid.length) { bestValid = vld; bestY = y; }
+      }
+      if (!bestValid.length) continue;
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const c of bestValid) { if (c.x < x0) x0 = c.x; if (c.x > x1) x1 = c.x; if (c.z < z0) z0 = c.z; if (c.z > z1) z1 = c.z; }
+      const ix = Math.min(INSET, (x1 - x0 + 1) * 0.22);
+      const iz = Math.min(INSET, (z1 - z0 + 1) * 0.22);
+      const parRim = bestValid.map(c => vc.get(c.x, bestY - 1, c.z)!);
+
+      if (part === 'neck') {
+        // Embed neck 2 cells DOWN into chest (rotates with neck so even -56° crouch pitch NEVER opens a throat/nape crack!)
+        let maxDown = 1;
+        let ok2 = true;
+        for (let x = x0; x <= x1 && ok2; x++) for (let z = z0; z <= z1 && ok2; z++) {
+          const below2 = vc.get(x, bestY - 2, z);
+          if (!below2 || (below2.part !== par && below2.part !== 'spine')) ok2 = false;
+        }
+        if (ok2) maxDown = 2;
+        push({ x0: x0 + ix, y0: bestY - maxDown + TIP_INSET, z0: z0 + iz, x1: x1 + 1 - ix, y1: bestY + TIP_INSET, z1: z1 + 1 - iz, c: modeColor(bestValid), part: 'neck' });
+      } else {
+        // Ball-and-socket column on `par` extending 1–2 cells UP into `part` (keeps head/chest Box3 untouched!)
+        let maxUp = 1;
+        let ok2 = true;
+        for (let x = x0; x <= x1 && ok2; x++) for (let z = z0; z <= z1 && ok2; z++) {
+          if (vc.get(x, bestY + 1, z)?.part !== part) ok2 = false;
+        }
+        if (ok2) maxUp = 2;
+        const sealCol = part === 'head' ? modeColor(parRim) : modeColor(parRim);
+        push({ x0: x0 + ix, y0: bestY - TIP_INSET, z0: z0 + iz, x1: x1 + 1 - ix, y1: bestY + maxUp - TIP_INSET, z1: z1 + 1 - iz, c: sealCol, part: par });
+      }
+    } else if (isSide) {
+      const inward = part === 'armL' ? -1 : 1;
+      let yMax = -1e9;
+      for (const c of list) if (c.y > yMax) yMax = c.y;
+      const upper = list.filter(c => c.y >= Math.floor(bp.y) - 4 && c.y <= yMax && Math.abs(c.z + 0.5 - bp.z) <= 4.5);
+      if (!upper.length) continue;
+      let xInner = inward < 0 ? 1e9 : -1e9;
+      for (const c of upper) if (inward < 0 ? c.x < xInner : c.x > xInner) xInner = c.x;
+      const rim = upper.filter(c => c.x === xInner && vc.get(xInner + inward, c.y, c.z)?.part === par);
+      if (!rim.length) continue;
+      let y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const c of rim) { if (c.y < y0) y0 = c.y; if (c.y > y1) y1 = c.y; if (c.z < z0) z0 = c.z; if (c.z > z1) z1 = c.z; }
+      let maxD = 1;
+      for (const d of [2, 3]) {
+        let ok = true;
+        for (let y = y0; y <= y1 && ok; y++) for (let z = z0; z <= z1 && ok; z++) {
+          if (vc.get(xInner + inward * d, y, z)?.part !== par) ok = false;
+        }
+        if (ok) maxD = d;
+        else break;
+      }
+      const iy = Math.min(INSET, (y1 - y0 + 1) * 0.22);
+      const iz = Math.min(INSET, (z1 - z0 + 1) * 0.22);
+      const xA = inward < 0 ? xInner - maxD + TIP_INSET : xInner + 1 - TIP_INSET;
+      const xB = inward < 0 ? xInner + TIP_INSET : xInner + 1 + maxD - TIP_INSET;
+      push({ x0: xA, y0: y0 + iy, z0: z0 + iz, x1: xB, y1: y1 + 1 - iy, z1: z1 + 1 - iz, c: modeColor(rim), part });
+    }
+  }
+  return out;
+}
+
 /**
  * Build a live-game humanoid rig with 0% corner deformation, 100% smooth averaged vertex normals,
  * 100% Japanese cel shading (1 shared RigidBatch-ready material + glowMat for emissive cells),
@@ -1936,6 +2084,8 @@ export function* buildSmoothCelRigSteps(
   const normPool = useAtlas ? new BytePool(65536) : null;
   let aoSumScratch = new Float32Array(256);
   let aoCntScratch = new Uint8Array(256);
+
+  const sealsByPart = computeSmoothJointSeals(vc, byPart);
 
   let stepBudget = 0;
   for (const [part, list] of byPart) {
@@ -2151,6 +2301,37 @@ export function* buildSmoothCelRigSteps(
           rectIndices.push(rIdx);
         }
       }
+      const partSeals = sealsByPart.get(part);
+      if (partSeals) {
+        for (const sb of partSeals) {
+          const sx = sb.x1 - sb.x0, sy = sb.y1 - sb.y0, sz = sb.z1 - sb.z0;
+          if (sx <= 0.05 || sy <= 0.05 || sz <= 0.05) continue;
+          const isSk = (isWarmSkin(sb.c) || isPaleOrFrostSkin(sb.c)) ? 255 : 0;
+          const cr = (sb.c >> 16) & 255, cg = (sb.c >> 8) & 255, cb = sb.c & 255;
+          const faces: Array<[number, number, number, number, number, number, number, number, number, number, number, number]> = [
+            [sb.x1, sb.y0, sb.z0, 0, sy, 0, 0, 0, sz, 1, 0, 0],
+            [sb.x0, sb.y0, sb.z1, 0, sy, 0, 0, 0, -sz, -1, 0, 0],
+            [sb.x0, sb.y1, sb.z1, sx, 0, 0, 0, 0, -sz, 0, 1, 0],
+            [sb.x0, sb.y0, sb.z0, sx, 0, 0, 0, 0, sz, 0, -1, 0],
+            [sb.x0, sb.y0, sb.z1, sx, 0, 0, 0, sy, 0, 0, 0, 1],
+            [sb.x1, sb.y0, sb.z0, -sx, 0, 0, 0, sy, 0, 0, 0, -1],
+          ];
+          for (const [v0x, v0y, v0z, ux, uy, uz, vx, vy, vz, nx2, ny2, nz2] of faces) {
+            const colOff = colPool!.alloc(4);
+            const colBuf = colPool!.buf;
+            colBuf[colOff] = cr; colBuf[colOff + 1] = cg; colBuf[colOff + 2] = cb; colBuf[colOff + 3] = isSk;
+            const normOff = normPool!.alloc(16);
+            const nb = normPool!.buf;
+            const nr = Math.max(0, Math.min(254, Math.round(nx2 * 127 + 127)));
+            const ng = Math.max(0, Math.min(254, Math.round(ny2 * 127 + 127)));
+            const nbl = Math.max(0, Math.min(254, Math.round(nz2 * 127 + 127)));
+            for (let k = 0; k < 16; k += 4) { nb[normOff + k] = nr; nb[normOff + k + 1] = ng; nb[normOff + k + 2] = nbl; nb[normOff + k + 3] = 224; }
+            const rIdx = allRects.length;
+            allRects.push({ w: 1, h: 1, v0x, v0y, v0z, ux, uy, uz, vx, vy, vz, nx: nx2, ny: ny2, nz: nz2, colOff, normOff });
+            rectIndices.push(rIdx);
+          }
+        }
+      }
       if (rectIndices.length) partAtlasEntries.push({ part, bp, rectIndices });
 
       const GP: number[] = [], GN: number[] = [], GC: number[] = [], GI: number[] = [];
@@ -2334,6 +2515,42 @@ export function* buildSmoothCelRigSteps(
         AO.push(q.aos[i]);
       }
       I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+
+    const legSeals = sealsByPart.get(part);
+    if (legSeals) {
+      for (const sb of legSeals) {
+        const sx = sb.x1 - sb.x0, sy = sb.y1 - sb.y0, sz = sb.z1 - sb.z0;
+        if (sx <= 0.05 || sy <= 0.05 || sz <= 0.05) continue;
+        tmpCol.setHex(sb.c);
+        const sk = (isWarmSkin(sb.c) || isPaleOrFrostSkin(sb.c)) ? 1.0 : 0.0;
+        const faces: Array<[number, number, number, number, number, number, number, number, number, number, number, number]> = [
+          [sb.x1, sb.y0, sb.z0, 0, sy, 0, 0, 0, sz, 1, 0, 0],
+          [sb.x0, sb.y0, sb.z1, 0, sy, 0, 0, 0, -sz, -1, 0, 0],
+          [sb.x0, sb.y1, sb.z1, sx, 0, 0, 0, 0, -sz, 0, 1, 0],
+          [sb.x0, sb.y0, sb.z0, sx, 0, 0, 0, 0, sz, 0, -1, 0],
+          [sb.x0, sb.y0, sb.z1, sx, 0, 0, 0, sy, 0, 0, 0, 1],
+          [sb.x1, sb.y0, sb.z0, -sx, 0, 0, 0, sy, 0, 0, 0, -1],
+        ];
+        for (const [v0x, v0y, v0z, ux, uy, uz, vx, vy, vz, nx2, ny2, nz2] of faces) {
+          const base = P.length / 3;
+          const pts: Array<[number, number, number]> = [
+            [v0x, v0y, v0z],
+            [v0x + ux, v0y + uy, v0z + uz],
+            [v0x + ux + vx, v0y + uy + vy, v0z + uz + vz],
+            [v0x + vx, v0y + vy, v0z + vz],
+          ];
+          for (const [px2, py2, pz2] of pts) {
+            P.push((px2 - bp.x) * s, (py2 - bp.y) * s, (pz2 - bp.z) * s);
+            N.push(nx2, ny2, nz2);
+            SN.push(nx2, ny2, nz2);
+            C.push(tmpCol.r, tmpCol.g, tmpCol.b);
+            SK.push(sk);
+            AO.push(0.88);
+          }
+          I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
     }
 
     if (I.length) {

@@ -17,6 +17,18 @@ export function steamAvailable(): boolean {
   return !!bridge()?.steamReady;
 }
 
+/** Map Steam client's currentGameLanguage() ('schinese', 'tchinese', 'english', ...) to game language ('zh' | 'en'). */
+export function mapSteamLanguage(raw: string | null | undefined): 'zh' | 'en' | null {
+  const s = (raw ?? '').trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'schinese' || s === 'tchinese' || s.startsWith('zh')) return 'zh';
+  return 'en';
+}
+
+export function steamClientLanguage(): 'zh' | 'en' | null {
+  return mapSteamLanguage(bridge()?.language);
+}
+
 const unlockedSession = new Set<string>();
 
 /** Unlock a Steam Achievement (deduplicated per session; silent no-op outside Steam). */

@@ -6,6 +6,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, protocol, screen } = require('electron');
 
+// Set this to your official Steam AppID once Steamworks approves your app (0 = dev / steam_appid.txt mode).
+const PRODUCTION_APP_ID = 0;
+
+// Optional steamworks.js handle (loaded early so Overlay GPU switches are registered BEFORE app.whenReady()).
+let steamworksMod = null;
+try {
+  steamworksMod = require('steamworks.js');
+} catch {
+  steamworksMod = null;
+}
+
 // Native desktop GPU & smooth high-refresh-rate VSync flags (never disable VSync — avoids tearing & coil whine!)
 if (process.platform === 'win32') {
   app.commandLine.appendSwitch('use-angle', 'd3d11');
@@ -17,6 +28,16 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 // Allow instant WebAudio playback without waiting for a first click on Steam desktop
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+// CRITICAL: steamworks.electronEnableSteamOverlay() appends `in-process-gpu` & `disable-direct-composition`,
+// which Chromium ONLY honors if registered BEFORE app.whenReady()!
+if (steamworksMod && typeof steamworksMod.electronEnableSteamOverlay === 'function' && process.env.UB_NO_OVERLAY !== '1') {
+  try {
+    steamworksMod.electronEnableSteamOverlay();
+  } catch (err) {
+    console.warn('[steam] electronEnableSteamOverlay skipped:', err?.message ?? err);
+  }
+}
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -62,19 +83,46 @@ function resolveAppDir() {
 // Optional Steamworks SDK initialization (graceful local fallback if Steam client / steam_appid.txt is absent)
 let steamClient = null;
 let steamAppId = 0;
+let steamLanguage = '';
+const richPresenceKeys = new Set(['steam_display', 'status']);
+
 function initSteamworks() {
+  if (!steamworksMod) {
+    console.log('[steam] Running in offline desktop mode (steamworks.js not installed).');
+    return true;
+  }
   try {
-    const steamworks = require('steamworks.js');
     const appIdEnv = Number(process.env.STEAM_APP_ID || 0);
-    steamClient = appIdEnv > 0 ? steamworks.init(appIdEnv) : steamworks.init();
-    steamAppId = appIdEnv || Number(steamClient?.utils?.getAppId?.() ?? 0);
-    try { steamworks.electronEnableSteamOverlay?.(); } catch { /* optional overlay hook */ }
-    console.log('[steam] Steamworks initialized:', steamClient.localplayer?.getName?.() ?? 'ok', 'appId:', steamAppId);
+    const hasDevAppIdTxt = fs.existsSync(path.join(__dirname, 'steam_appid.txt'))
+      || fs.existsSync(path.join(process.cwd(), 'steam_appid.txt'));
+    const targetAppId = appIdEnv > 0 ? appIdEnv : PRODUCTION_APP_ID;
+
+    // In production Steam builds (PRODUCTION_APP_ID > 0, no dev URL / steam_appid.txt), ensure launched through Steam
+    if (PRODUCTION_APP_ID > 0 && !process.env.UB_STEAM_DEV_URL && !hasDevAppIdTxt
+      && typeof steamworksMod.restartAppIfNecessary === 'function') {
+      if (steamworksMod.restartAppIfNecessary(PRODUCTION_APP_ID)) {
+        console.log('[steam] Relaunching through Steam client...');
+        app.quit();
+        return false;
+      }
+    }
+
+    steamClient = targetAppId > 0 ? steamworksMod.init(targetAppId) : steamworksMod.init();
+    steamAppId = targetAppId || Number(steamClient?.utils?.getAppId?.() ?? 0);
+    steamLanguage = String(steamClient?.apps?.currentGameLanguage?.() || '');
+    console.log(
+      '[steam] Steamworks initialized:',
+      steamClient.localplayer?.getName?.() ?? 'ok',
+      'appId:', steamAppId,
+      'lang:', steamLanguage || '(default)',
+    );
   } catch (err) {
     steamClient = null;
     steamAppId = 0;
+    steamLanguage = '';
     console.log('[steam] Running in offline desktop mode (Steamworks unavailable):', err?.message ?? err);
   }
+  return true;
 }
 
 function localCloudPath(file) {
@@ -122,12 +170,22 @@ function applyDisplayMode(win, mode) {
   }
 }
 
+function resolveWindowIcon() {
+  const name = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
+  const baseDir = __dirname.replace(/app\.asar([\\/]|$)/, 'app.asar.unpacked$1');
+  const candidate = path.join(baseDir, 'build', name);
+  if (fs.existsSync(candidate)) return candidate;
+  const fallback = path.join(__dirname, 'build', name);
+  return fs.existsSync(fallback) ? fallback : undefined;
+}
+
 function createWindow() {
   const disp = screen.getPrimaryDisplay();
   currentDisplayMode = loadSavedDisplayMode();
   const startFull = currentDisplayMode === 'borderless' || currentDisplayMode === 'fullscreen';
   const win = new BrowserWindow({
     title: '不见刀 · Unseen Blade',
+    icon: resolveWindowIcon(),
     width: Math.min(1600, Math.round(disp.workAreaSize.width * 0.85)),
     height: Math.min(900, Math.round(disp.workAreaSize.height * 0.85)),
     backgroundColor: '#07080d',
@@ -158,6 +216,9 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => {
     console.log('[steam] Renderer loaded cleanly:', win.webContents.getURL(), 'visible:', win.isVisible());
     if (startFull) win.setFullScreen(true);
+    win.show();
+    win.restore();
+    win.moveTop();
     win.focus();
   });
   win.webContents.on('did-fail-load', (_e, code, desc, url) => {
@@ -169,6 +230,14 @@ function createWindow() {
     }
   });
 
+  // Auto-pause when the window loses focus (Alt+Tab / clicking another screen / external overlay)
+  win.on('blur', () => {
+    if (!win.isDestroyed()) win.webContents.send('ub:steam:overlay', true);
+  });
+  win.on('focus', () => {
+    if (!win.isDestroyed()) win.webContents.send('ub:steam:overlay', false);
+  });
+
   win.on('close', (e) => {
     if (isQuitting) return;
     e.preventDefault();
@@ -177,7 +246,7 @@ function createWindow() {
     setTimeout(() => {
       if (!win.isDestroyed()) win.destroy();
       app.quit();
-    }, 180);
+    }, 350);
   });
 
   const devUrl = process.env.UB_STEAM_DEV_URL;
@@ -190,28 +259,32 @@ function createWindow() {
 
 app.whenReady().then(() => {
   const appDir = resolveAppDir();
-  protocol.handle('ub', (request) => {
+  protocol.handle('ub', async (request) => {
     const u = new URL(request.url);
     const rel = decodeURIComponent(u.pathname).replace(/^\/+/, '') || 'index.html';
     const target = path.resolve(appDir, rel);
-    if (!target.startsWith(appDir) || !fs.existsSync(target)) {
+    if (!target.startsWith(appDir)) {
       return new Response('Not Found', { status: 404 });
     }
-    const ext = path.extname(target).toLowerCase();
-    const data = fs.readFileSync(target);
-    return new Response(data, {
-      status: 200,
-      headers: {
-        'Content-Type': MIME[ext] || 'application/octet-stream',
-        'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'no-cache',
-      },
-    });
+    try {
+      const ext = path.extname(target).toLowerCase();
+      const data = await fs.promises.readFile(target);
+      return new Response(data, {
+        status: 200,
+        headers: {
+          'Content-Type': MIME[ext] || 'application/octet-stream',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-cache',
+        },
+      });
+    } catch {
+      return new Response('Not Found', { status: 404 });
+    }
   });
 
-  initSteamworks();
+  if (!initSteamworks()) return;
 
-  // Bind Steam Overlay auto-pause notification when Steamworks callback API is available
+  // Bind Steam Overlay auto-pause notification when supported by the installed steamworks.js version
   try {
     if (steamClient?.callback?.register && steamClient?.callback?.SteamCallback?.GameOverlayActivated) {
       steamClient.callback.register(steamClient.callback.SteamCallback.GameOverlayActivated, (ev) => {
@@ -223,7 +296,12 @@ app.whenReady().then(() => {
   } catch { /* optional */ }
 
   ipcMain.on('ub:steam:meta', (ev) => {
-    ev.returnValue = { isElectron: true, steamReady: !!steamClient, appId: steamAppId };
+    ev.returnValue = {
+      isElectron: true,
+      steamReady: !!steamClient,
+      appId: steamAppId,
+      language: steamLanguage,
+    };
   });
   ipcMain.handle('ub:steam:unlockAchievement', (_e, id) => {
     try {
@@ -233,12 +311,18 @@ app.whenReady().then(() => {
   });
   ipcMain.on('ub:steam:setRichPresence', (_e, key, value) => {
     try {
-      steamClient?.localplayer?.setRichPresence?.(String(key), String(value));
+      const k = String(key);
+      richPresenceKeys.add(k);
+      steamClient?.localplayer?.setRichPresence?.(k, value == null ? null : String(value));
     } catch { /* offline */ }
   });
   ipcMain.on('ub:steam:clearRichPresence', () => {
     try {
-      steamClient?.localplayer?.clearRichPresence?.();
+      if (typeof steamClient?.localplayer?.clearRichPresence === 'function') {
+        steamClient.localplayer.clearRichPresence();
+      } else if (typeof steamClient?.localplayer?.setRichPresence === 'function') {
+        for (const k of richPresenceKeys) steamClient.localplayer.setRichPresence(k, null);
+      }
     } catch { /* offline */ }
   });
   ipcMain.handle('ub:steam:cloudRead', (_e, file) => {
@@ -280,9 +364,13 @@ app.whenReady().then(() => {
     return currentDisplayMode;
   });
   ipcMain.on('ub:app:quit', () => {
+    if (isQuitting) return;
     isQuitting = true;
-    if (mainWin && !mainWin.isDestroyed()) mainWin.destroy();
-    app.quit();
+    // Brief grace window so localStorage & any just-dispatched cloudWrite IPC settle cleanly
+    setTimeout(() => {
+      if (mainWin && !mainWin.isDestroyed()) mainWin.destroy();
+      app.quit();
+    }, 120);
   });
 
   createWindow();

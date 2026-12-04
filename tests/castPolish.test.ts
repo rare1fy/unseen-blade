@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
 import { ROSTER } from '../src/present/bestiary/models';
 import '../src/present/act/ninjaAct';
 import '../src/present/act/hideout_people';
@@ -268,5 +269,137 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
       }
       a.dispose();
     }
+  });
+
+  it('zero neck-head, neck-chest, jaw-head, arm-chest, headband, or cape separations across all 110+ fine humanoids (rest & extreme combat bends)', () => {
+    const isGameHuman = (id: string) =>
+      /^(fine_|npc_|child_|wen_|killer_|gen_|hj_|ly_|xp_|wl_|cx_|nr)/.test(id) &&
+      !id.includes('donkey') && !id.includes('hound');
+    const humans = ROSTER.filter(d => d.kind === 'biped' && isGameHuman(d.id));
+    expect(humans.length).toBeGreaterThanOrEqual(100);
+
+    const DIRS6: Array<[number, number, number]> = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    const staticDefects: string[] = [];
+    const bendDefects: string[] = [];
+
+    const partWorldBBox = (bone: THREE.Object3D): THREE.Box3 => {
+      const box = new THREE.Box3();
+      const tmp = new THREE.Box3();
+      for (const ch of bone.children) {
+        if (!(ch as THREE.Mesh).isMesh || ch.name === 'face2x') continue;
+        const m = ch as THREE.Mesh;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        if (m.geometry.boundingBox && !m.geometry.boundingBox.isEmpty()) {
+          tmp.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
+          box.union(tmp);
+        }
+      }
+      return box;
+    };
+
+    for (const d of humans) {
+      const vc = d.build();
+      prepareActorFaceModel(vc, d.id);
+      type C = { x: number; y: number; z: number; c: number; part: string };
+      const byPart = new Map<string, C[]>();
+      for (const cell of vc.cells.values()) {
+        let arr = byPart.get(cell.part);
+        if (!arr) { arr = []; byPart.set(cell.part, arr); }
+        arr.push(cell);
+      }
+      const head = byPart.get('head') || [];
+      const neck = byPart.get('neck') || [];
+      const chest = byPart.get('chest') || [];
+      const jaw = byPart.get('jaw') || [];
+
+      const hasContact = (a: C[], b: C[]) => {
+        const bset = new Set(b.map(c => `${c.x},${c.y},${c.z}`));
+        let n = 0;
+        for (const c of a) {
+          for (const [dx, dy, dz] of DIRS6) if (bset.has(`${c.x + dx},${c.y + dy},${c.z + dz}`)) { n++; break; }
+        }
+        return n;
+      };
+
+      // 1) Solid neck↔head and neck↔chest voxel contact
+      if (neck.length) {
+        if (hasContact(head, neck) < 4) staticDefects.push(`${d.id}:head-neck-gap`);
+        if (hasContact(neck, chest) < 4) staticDefects.push(`${d.id}:neck-chest-gap`);
+      } else {
+        if (hasContact(head, chest) < 4) staticDefects.push(`${d.id}:head-chest-gap`);
+      }
+
+      // 2) Beards (`jaw`) must touch `head` (never float in front of sculpted chin)
+      if (jaw.length && hasContact(jaw, head) === 0) staticDefects.push(`${d.id}:jaw-detached`);
+
+      // 3) Both arms (`armL`, `armR`) must touch `chest` / `spine` (including ly_boss Phase 2 bare torso!)
+      const torso = [...chest, ...(byPart.get('spine') || [])];
+      for (const side of ['L', 'R'] as const) {
+        const arm = byPart.get('arm' + side) || [];
+        if (arm.length && hasContact(arm, torso) === 0) staticDefects.push(`${d.id}:arm${side}-detached`);
+      }
+
+      // 4) Head must be a single 6-connected component (no floating headband rings, helmet plumes, or rear tails!)
+      if (head.length) {
+        const hmap = new Set(head.map(c => `${c.x},${c.y},${c.z}`));
+        const vis = new Set<string>();
+        const q = [head[0]];
+        vis.add(`${head[0].x},${head[0].y},${head[0].z}`);
+        while (q.length) {
+          const cur = q.pop()!;
+          for (const [dx, dy, dz] of DIRS6) {
+            const nk = `${cur.x + dx},${cur.y + dy},${cur.z + dz}`;
+            if (hmap.has(nk) && !vis.has(nk)) { vis.add(nk); q.push({ x: cur.x + dx, y: cur.y + dy, z: cur.z + dz, c: 0, part: 'head' }); }
+          }
+        }
+        if (vis.size < head.length) staticDefects.push(`${d.id}:head-floating-pieces(${head.length - vis.size})`);
+      }
+
+      // 5) Capes (`cape` / `clA1`+`clA2`) must not fracture into detached lower panels or floating edge strips
+      const capeCells = [...(byPart.get('cape') || []), ...(byPart.get('clA1') || []), ...(byPart.get('clA2') || [])];
+      if (capeCells.length) {
+        const cmap = new Set(capeCells.map(c => `${c.x},${c.y},${c.z}`));
+        const vis = new Set<string>();
+        const q = [capeCells[0]];
+        vis.add(`${capeCells[0].x},${capeCells[0].y},${capeCells[0].z}`);
+        while (q.length) {
+          const cur = q.pop()!;
+          for (const [dx, dy, dz] of DIRS6) {
+            const nk = `${cur.x + dx},${cur.y + dy},${cur.z + dz}`;
+            if (cmap.has(nk) && !vis.has(nk)) { vis.add(nk); q.push({ x: cur.x + dx, y: cur.y + dy, z: cur.z + dz, c: 0, part: 'cape' }); }
+          }
+        }
+        if (vis.size < capeCells.length) staticDefects.push(`${d.id}:cape-split(${capeCells.length - vis.size})`);
+      }
+
+      // 6) Smooth-cel recessed ball-and-socket seals must hold neck↔head & chest↔neck overlap under extreme combat bends
+      const a = new BattleActor(d.id);
+      const b = a.bones;
+      if (b.head && b.neck && b.chest) {
+        const bends: Array<[string, () => void]> = [
+          ['rest', () => { b.neck.rotation.set(0, 0, 0); b.head.rotation.set(0, 0, 0); }],
+          ['crouch56', () => { b.neck.rotation.set(-0.98, 0, 0); b.head.rotation.set(0, 0, 0); }],
+          ['whiplash', () => { b.neck.rotation.set(-0.38, 0.25, -0.18); b.head.rotation.set(-0.24, 0.18, -0.15); }],
+          ['turn70', () => { b.neck.rotation.set(-0.15, 0.9, 0); b.head.rotation.set(0, 0.35, 0); }],
+        ];
+        for (const [label, apply] of bends) {
+          apply();
+          a.root.updateMatrixWorld(true);
+          const hb = partWorldBBox(b.head);
+          const nb = partWorldBBox(b.neck);
+          const cb = partWorldBBox(b.chest);
+          if (!nb.isEmpty()) {
+            if (nb.max.y - hb.min.y < 0.015) bendDefects.push(`${d.id}:${label}:neck-head`);
+            if (cb.max.y - nb.min.y < 0.015) bendDefects.push(`${d.id}:${label}:neck-chest`);
+          } else {
+            if (cb.max.y - hb.min.y < 0.015) bendDefects.push(`${d.id}:${label}:chest-head`);
+          }
+        }
+      }
+      a.dispose();
+    }
+
+    expect(staticDefects).toEqual([]);
+    expect(bendDefects).toEqual([]);
   });
 });

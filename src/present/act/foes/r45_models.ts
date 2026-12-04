@@ -152,9 +152,9 @@ function head(v: V, o: { beard?: 'full' | 'long' | 'goatee' | 'stubble'; skin?: 
   v.paint(q => (q.y >= 44 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 2)) && q.c === sk ? (o.old ? 0x8a867e : HAIR) : null), 'head');
   // the face: two-row eyes, a frown, a nose one cell proud
   v.part('head').symBox(2, 44, 5, 3, 45, 5, EYE).symBox(2, 46, 5, 4, 46, 5, o.old ? 0x8a867e : HAIR).symBox(3, 47, 5, 4, 47, 5, o.old ? 0x8a867e : HAIR).box(-1, 43, 6, 0, 44, 6, SKIN_D);
-  if (o.beard === 'full') { v.paint(q => (q.y <= 43 && q.y >= 40 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head'); B(v, 'jaw', -4, 38, 5, 3, 39, 6, BD).box(-4, 40, 6, 3, 40, 6, BD).box(-3, 36, 5, 2, 37, 6, BD).box(-2, 35, 5, 1, 35, 6, shade(BD, 0.8)); }
-  else if (o.beard === 'long') { B(v, 'jaw', -2, 32, 5, 1, 39, 6, BD).box(-2, 40, 6, 1, 40, 6, BD).box(-1, 29, 5, 0, 31, 6, BD); }
-  else if (o.beard === 'goatee') { B(v, 'jaw', -2, 36, 5, 1, 39, 6, BD).box(-2, 40, 6, 1, 40, 6, BD); }
+  if (o.beard === 'full') { v.paint(q => (q.y <= 43 && q.y >= 40 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head'); B(v, 'jaw', -4, 38, 4, 3, 39, 6, BD).box(-3, 36, 5, 2, 37, 6, BD).box(-2, 35, 5, 1, 35, 6, shade(BD, 0.8)); }
+  else if (o.beard === 'long') { B(v, 'jaw', -2, 39, 4, 1, 39, 6, BD).box(-2, 32, 5, 1, 38, 6, BD).box(-1, 29, 5, 0, 31, 6, BD); }
+  else if (o.beard === 'goatee') { B(v, 'jaw', -2, 39, 4, 1, 39, 6, BD).box(-2, 36, 5, 1, 38, 6, BD); }
   else if (o.beard === 'stubble') { B(v, 'head', -3, 40, 5, 2, 41, 5, 0x6a5444).box(-2, 41, 5, 1, 41, 5, MOUTH); }
   else B(v, 'head', -2, 41, 5, 1, 41, 5, MOUTH);
 }
@@ -171,11 +171,11 @@ const ze = (c: Col, cd: Col): Hat => (v, el) => {
 const helm = (plume: boolean): Hat => (v, el) => {
   const P = el ? 0x5a5a64 : IRON, PL = el ? GOLD : IRON_L;
   cbox2(v, 'head', -7, 49, -7, 6, 53, 6, P, 2); cbox2(v, 'head', -7, 49, -7, 6, 49, 6, PL, 2);
-  for (const x of [-7, 6]) B(v, 'head', x, 42, -2, x, 48, 4, P).box(x, 48, -2, x, 48, 4, PL);
+  for (const x of [-6, 5]) B(v, 'head', x, 42, -2, x, 48, 4, P).box(x, 48, -2, x, 48, 4, PL);
   B(v, 'head', -6, 42, -7, 5, 48, -7, P);
   cbox2(v, 'head', -6, 54, -6, 5, 55, 5, P, 2); cbox2(v, 'head', -5, 55, -5, 4, 55, 4, el ? 0xf4d268 : 0x828894, 2);
   cbox2(v, 'head', -3, 56, -3, 2, 56, 2, PL, 1); B(v, 'head', -1, 57, -1, 0, 58, 0, IRON_D);
-  B(v, 'head', -2, 59, -2, 1, 60, 1, RED); B(v, 'head', -1, 54, -8, 0, 57, -8, RED);
+  B(v, 'head', -2, 59, -2, 1, 60, 1, RED); B(v, 'head', -1, 53, -7, 0, 56, -7, RED);
   if (plume || el) B(v, 'head', -1, 59, -4, 0, 66, -1, RED_L).box(-1, 63, -6, 0, 66, -4, RED_L).box(-1, 66, -5, 0, 66, -2, 0xc44838);
   if (el) {
     // Winged gilded officer crest & cascading crimson plume mounted on `hat` (moves rigidly with head, keeps head Box3 clean!)
@@ -256,7 +256,8 @@ const wuguan: Hat = (v, el) => {
 const hood: Hat = (v, el) => {
   ze(INK, INK_L)(v, el);
   B(v, 'head', -6, 47, 5, 5, 47, 5, INK);   // the 帻's band down to the brows
-  B(v, 'cape', -11, 22, -9, 10, 36, -7, INK).box(-11, 22, -9, 10, 22, -7, el ? GOLD : INK_L).box(-11, 36, -7, 10, 37, 4, INK).box(-3, 36, 5, 2, 37, 6, el ? GOLD : CRIM);
+  B(v, 'chest', -11, 36, -7, 10, 37, 4, INK).box(-3, 36, 5, 2, 37, 6, el ? GOLD : CRIM);
+  B(v, 'cape', -11, 22, -9, 10, 36, -7, INK).box(-11, 22, -9, 10, 22, -7, el ? GOLD : INK_L);
 };
 
 // ------------------------------------------------------------------ weapons (on 'weapon' = the right fist, 'offhand' = the left)
@@ -269,7 +270,7 @@ function spear(v: V, el: boolean) {
 /** 铁索: a short iron grip; the chain hanging from the fist (links two tones), an iron hook-weight at its end; a coil over the left
  *  shoulder (the chest's part) */
 function chain(v: V, el: boolean) {
-  B(v, 'weapon', -15, 18, -3, -12, 19, 4, IRON_D);
+  B(v, 'weapon', -14, 18, -3, -13, 19, 4, IRON_D);
   let parent = 'weapon';
   for (let i = 0; i < 4; i++) {
     const part = 'link' + i, z = 4 + i * 13;
@@ -295,7 +296,8 @@ function heldOilJar(v: V, part: string, el: boolean) {
 }
 function jar(v: V, el: boolean) {
   heldOilJar(v, 'weapon', el);
-  // the back frame: two uprights, two rails, four jars sitting in it
+  // the back frame: two uprights, two rails, shoulder mounting brackets connected to chest, four jars sitting in it
+  B(v, 'chest', -9, 30, -8, -8, 31, -6, WOOD_D).box(7, 30, -8, 8, 31, -6, WOOD_D).box(-9, 36, -8, -8, 37, -6, WOOD_D).box(7, 36, -8, 8, 37, -6, WOOD_D);
   B(v, 'chest', -9, 24, -9, -8, 40, -9, WOOD_D).box(7, 24, -9, 8, 40, -9, WOOD_D).box(-9, 30, -10, 8, 31, -10, WOOD).box(-9, 38, -10, 8, 39, -10, WOOD);
   for (const [x, y] of [[-7, 31], [1, 31], [-7, 39], [1, 39]] as const) B(v, 'chest', x, y, -14, x + 5, y + 5, -10, 0x8a4a2c).box(x + 1, y + 6, -13, x + 4, y + 6, -11, 0x2a2220);
 }
@@ -332,7 +334,7 @@ function shield(v: V, el: boolean) {
 }
 /** 汉剑: a long straight double-edged sword — a grip wrapped in cord, a bronze guard, the blade with its ridge, a tassel */
 function sword(v: V, el: boolean) {
-  B(v, 'weapon', -14, 18, -4, -13, 19, 2, 0x2a2228).box(-14, 17, -5, -13, 20, -5, el ? GOLD : 0x8a7a4a).box(-14, 11, -6, -13, 16, -6, el ? GOLD : 0x2a5a4a);
+  B(v, 'weapon', -14, 18, -4, -13, 19, 2, 0x2a2228).box(-14, 17, -5, -13, 20, -5, el ? GOLD : 0x8a7a4a).box(-14, 11, -5, -13, 16, -5, el ? GOLD : 0x2a5a4a);
   B(v, 'weapon', -16, 17, 3, -11, 20, 3, el ? GOLD : 0x8a7a4a);
   B(v, 'weapon', -14, 17, 4, -14, 20, 31, STEEL).box(-14, 18, 4, -14, 19, 31, STEEL_D).box(-14, 18, 32, -14, 19, 33, STEEL);
 }

@@ -13,7 +13,9 @@ import {
 import { adsAvailable, showRewardedAd } from '../src/platform/ads';
 import { isCloudSaveEnabled } from '../src/platform/cloudSave';
 import { recycleCanvas } from '../src/platform/index';
-import { fresh, godModeDr } from '../src/present/act/profile';
+import { fresh, godModeDr, hydrateSteamCloud, resetProfileCache } from '../src/present/act/profile';
+import { RUN_SAVE_KEY, saveRunState, clearRunSave } from '../src/present/act/runSave';
+import { mapSteamLanguage } from '../src/platform/steam';
 import {
   isCollectorUnlocked,
   canBuyCollector,
@@ -54,7 +56,7 @@ import { effectiveFpsCap, QUALITY, setQuality } from '../src/present/look/qualit
 import { OPT, applySteamPerfProfile } from '../src/present/engine/perfOpts';
 import { CELL } from '../src/present/bestiary/kit';
 import { VoxWorld } from '../src/present/look/voxkit';
-import { finishBuild } from '../src/present/engine/buildSteps';
+import { finishBuild, loadInFrames } from '../src/present/engine/buildSteps';
 import { shadowBake, type ShadowLayout } from '../src/present/engine/shadowTiles';
 import {
   STAGE_PACK_MAGIC_V3,
@@ -352,5 +354,93 @@ describe('Steam high-refresh FPS, Ultra pipeline & UBK3 zero-inflate stages', ()
 
     for (const m of built) m.geometry.dispose();
     root.traverse(o => (o as THREE.Mesh).geometry?.dispose());
+  });
+
+  it('maps Steam client languages cleanly and syncs run_save.json with Steam Cloud', async () => {
+    expect(mapSteamLanguage('schinese')).toBe('zh');
+    expect(mapSteamLanguage('tchinese')).toBe('zh');
+    expect(mapSteamLanguage('english')).toBe('en');
+    expect(mapSteamLanguage('japanese')).toBe('en');
+    expect(mapSteamLanguage('')).toBeNull();
+    expect(mapSteamLanguage(undefined)).toBeNull();
+
+    setEditionOverride('steam');
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+    const mem = new Map<string, string>();
+    const cloud = new Map<string, string>();
+    (globalThis as { localStorage?: unknown }).localStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => { mem.set(k, v); },
+      removeItem: (k: string) => { mem.delete(k); },
+    };
+    (globalThis as { window?: unknown }).window = {
+      __ubSteam: {
+        isElectron: true,
+        steamReady: true,
+        appId: 480,
+        language: 'english',
+        unlockAchievement: async () => true,
+        setRichPresence: () => {},
+        clearRichPresence: () => {},
+        cloudRead: async (name: string) => cloud.get(name) ?? null,
+        cloudWrite: async (name: string, content: string) => { cloud.set(name, content); return true; },
+        cloudDelete: async (name: string) => { cloud.delete(name); return true; },
+        onOverlay: () => () => {},
+        setDisplayMode: async (m: 'borderless' | 'fullscreen' | 'windowed') => m,
+        getDisplayMode: async () => 'borderless' as const,
+        onBeforeQuit: () => () => {},
+        quit: () => {},
+      },
+    };
+    try {
+      resetProfileCache();
+      // Writing & clearing a run checkpoint mirrors to Steam Cloud `run_save.json`
+      saveRunState({ v: 1, at: 1000, region: 0, room: 2, locale: 'test' } as never);
+      expect(cloud.has('run_save.json')).toBe(true);
+      clearRunSave();
+      expect(cloud.has('run_save.json')).toBe(false);
+
+      // Hydrating adopts newer cloud profile & cloud run_save.json
+      const remoteProf = { ...fresh(), runs: 4, at: 5000 };
+      cloud.set('profile.json', JSON.stringify(remoteProf));
+      cloud.set('run_save.json', JSON.stringify({ v: 1, at: 5500, region: 1, room: 3 }));
+      expect(await hydrateSteamCloud()).toBe(true);
+      expect(JSON.parse(mem.get(RUN_SAVE_KEY)!).at).toBe(5500);
+
+      // If another device finished the run (cloud profile newer, cloud run_save deleted), stale local run_save is dropped
+      cloud.set('profile.json', JSON.stringify({ ...fresh(), runs: 5, at: 9000 }));
+      cloud.delete('run_save.json');
+      expect(await hydrateSteamCloud()).toBe(true);
+      expect(mem.has(RUN_SAVE_KEY)).toBe(false);
+    } finally {
+      resetProfileCache();
+      if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
+      else (globalThis as { window?: unknown }).window = prevWindow;
+      if (prevStorage === undefined) delete (globalThis as { localStorage?: unknown }).localStorage;
+      else (globalThis as { localStorage?: unknown }).localStorage = prevStorage;
+    }
+  });
+
+  it('loadInFrames accepts a dynamic budget getter for instant title-warmup boost', async () => {
+    const prevRaf = (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame;
+    (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (cb: () => void) => setTimeout(cb, 0);
+    try {
+      let budget = 0;
+      let calls = 0;
+      const result = await loadInFrames((function* () {
+        for (let i = 0; i < 4; i++) {
+          calls++;
+          if (i === 1) budget = 120;
+          yield;
+        }
+        return 'ready';
+      })(), () => budget);
+      expect(result).toBe('ready');
+      expect(calls).toBe(4);
+    } finally {
+      if (prevRaf === undefined) delete (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame;
+      else (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = prevRaf;
+    }
   });
 });

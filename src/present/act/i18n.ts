@@ -9,8 +9,17 @@ let english: Readonly<Record<string, string>> = typeof enSource === 'string' ? {
 let enLoading: Promise<void> | null = typeof enSource === 'string' ? null : Promise.resolve();
 const LANG_KEY = 'ub.language';
 type Language = 'zh' | 'en';
-const saved = preferences.get(LANG_KEY);
-export let language: Language = saved === 'zh' || saved === 'en' ? saved : __LANG__;
+function detectDefaultLanguage(): Language {
+  const saved = preferences.get(LANG_KEY);
+  if (saved === 'zh' || saved === 'en') return saved;
+  try {
+    const raw = typeof window !== 'undefined' ? window.__ubSteam?.language : '';
+    const s = (raw ?? '').trim().toLowerCase();
+    if (s) return (s === 'schinese' || s === 'tchinese' || s.startsWith('zh')) ? 'zh' : 'en';
+  } catch { /* non-browser */ }
+  return __LANG__;
+}
+export let language: Language = detectDefaultLanguage();
 const listeners = new Set<() => void>();
 
 function ensureEnglish() {

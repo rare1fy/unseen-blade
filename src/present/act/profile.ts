@@ -94,24 +94,58 @@ export function save() {
     syncSteamAchievements(p);
   }
 }
-/** Hydrate local profile from Steam Cloud if the cloud snapshot is newer (called once at boot in Steam desktop). */
+/** Hydrate local profile & in-progress run checkpoint from Steam Cloud if the cloud snapshot is newer (called once at boot in Steam desktop). */
 export async function hydrateSteamCloud(): Promise<boolean> {
   if (!isSteamEdition()) return false;
+  let hydrated = false;
+  let remoteProfileAt = 0;
+  let profileHydrated = false;
   try {
     const raw = await steamCloudRead('profile.json');
-    if (!raw) return false;
-    const remote = JSON.parse(raw) as Partial<Profile>;
-    if (!remote || remote.v !== 1 || typeof remote.at !== 'number') return false;
-    const local = profile();
-    if (remote.at > (local.at ?? 0) || (!hasSave() && (remote.runs ?? 0) > 0)) {
-      profileStorage.setItem(KEY, raw);
-      cur = null;
-      const synced = profile();
-      syncSteamAchievements(synced);
-      return true;
+    if (raw) {
+      const remote = JSON.parse(raw) as Partial<Profile>;
+      if (remote && remote.v === 1 && typeof remote.at === 'number') {
+        remoteProfileAt = remote.at;
+        const local = profile();
+        if (remote.at > (local.at ?? 0) || (!hasSave() && (remote.runs ?? 0) > 0)) {
+          profileStorage.setItem(KEY, raw);
+          cur = null;
+          const synced = profile();
+          syncSteamAchievements(synced);
+          hydrated = true;
+          profileHydrated = true;
+        }
+      }
     }
   } catch { /* fallback to local profile */ }
-  return false;
+
+  // Sync in-progress run checkpoint (`run_save.json`) so players can suspend on PC and resume on Steam Deck
+  try {
+    const remoteRunRaw = await steamCloudRead('run_save.json');
+    const localRunRaw = profileStorage.getItem(RUN_SAVE_KEY);
+    let localRunAt = 0;
+    if (localRunRaw) {
+      try {
+        const parsed = JSON.parse(localRunRaw) as { at?: unknown };
+        if (typeof parsed?.at === 'number') localRunAt = parsed.at;
+      } catch { /* corrupt local run save */ }
+    }
+    if (remoteRunRaw) {
+      const remoteRun = JSON.parse(remoteRunRaw) as { v?: unknown; at?: unknown };
+      if (remoteRun && remoteRun.v === 1 && typeof remoteRun.at === 'number') {
+        if (!localRunRaw || remoteRun.at > localRunAt) {
+          profileStorage.setItem(RUN_SAVE_KEY, remoteRunRaw);
+          hydrated = true;
+        }
+      }
+    } else if (profileHydrated && localRunRaw && remoteProfileAt > localRunAt) {
+      // Cloud profile is newer and cloud run_save was cleared (run ended on another device) -> drop stale local run save
+      profileStorage.removeItem(RUN_SAVE_KEY);
+      hydrated = true;
+    }
+  } catch { /* fallback to local run save */ }
+
+  return hydrated;
 }
 /** a new game: a fresh profile, saved at once (also clears any in-progress run checkpoint) */
 export function newGame() {

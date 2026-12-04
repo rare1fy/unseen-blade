@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { UiLayer } from '../ui3d/layer';
 import { onUpdate } from '../engine/world';
 import { cue } from '../../audio/cues';
-import { ROSTER } from '../bestiary/models';
+import { ROSTER, type ModelDef } from '../bestiary/models';
 import { BattleActor } from '../bestiary/battle';
 import { HS_FORGE, hsRoadY } from '../asm/hanshan/hs_forge';
 import { childPose, childSnap, killerPose, killerSnap, torchLight, fatherPose, CHILD_WENJIAO, CHILD_GREYS, CHILD_WHITE, FATHER_DEF, WEN_SMITH_DEF, WEN_ELDER_DEF, WEN_GUARD_DEF } from './hanshan_people';
@@ -303,6 +303,16 @@ function buildDroppedTools(): { root: THREE.Object3D; geos: THREE.BufferGeometry
   return { root: built.root, geos: built.meshes.map(m => m.geometry) };
 }
 
+/** Unique character model definitions spawned in `compoundColdOpenShots` (for async Title Screen pre-warming). */
+export function compoundColdOpenModelDefs(): ModelDef[] {
+  const list: ModelDef[] = [FATHER_DEF, CHILD_WENJIAO, WEN_GUARD_DEF, WEN_SMITH_DEF, WEN_ELDER_DEF];
+  for (const id of ['killer_big', 'killer_cloak']) {
+    const d = ROSTER.find(x => x.id === id);
+    if (d) list.push(d);
+  }
+  return list;
+}
+
 /**
  * act-222 Opening CG (4 unhurried wide/crane shots, ZERO character close-ups, ~14.8s total):
  * Staged directly inside the expanded `title-snow` Burning Hanshan Forge Manor so the idle Title Screen
@@ -310,7 +320,7 @@ function buildDroppedTools(): { root: THREE.Object3D; geos: THREE.BufferGeometry
  * blazing fire orange-gold & crimson snow blood), then dissolves smoothly back into normal present-day rendering
  * as Liu Bai walks into the snowy village seven years later.
  */
-export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; dispose: () => void } {
+export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; prepare: () => void; dispose: () => void } {
   const root = h.root, pov = h.pov;
   const people: BattleActor[] = [];
   const offLights: Array<() => void> = [];
@@ -495,6 +505,7 @@ export function compoundColdOpenShots(h: ColdHost): { shots: CineShot[]; dispose
 
   return {
     shots,
+    prepare: setupTableau,
     dispose: () => {
       for (const a of people) a.dispose();
       for (const off of offLights) off();

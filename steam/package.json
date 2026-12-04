@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Unseen Blade (不见刀) Steam PC desktop shell (Electron + Steamworks)",
+  "author": "Unseen Blade",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
@@ -26,18 +27,24 @@
     "directories": {
       "output": "dist"
     },
+    "afterPack": "./afterPack.cjs",
     "files": [
       "main.cjs",
       "preload.cjs",
       "app/**/*",
-      "steam_appid.txt"
+      "build/icon.ico",
+      "build/icon.png",
+      "!steam_appid.txt"
     ],
     "asar": true,
     "asarUnpack": [
       "node_modules/steamworks.js/**/*",
-      "app/assets/**/*"
+      "app/assets/**/*",
+      "build/icon.*"
     ],
     "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
       "target": [
         {
           "target": "dir",
@@ -46,10 +53,12 @@
       ]
     },
     "mac": {
+      "icon": "build/icon.png",
       "category": "public.app-category.action-games",
       "target": ["dmg"]
     },
     "linux": {
+      "icon": "build/icon.png",
       "category": "Game",
       "target": ["AppImage"]
     }
