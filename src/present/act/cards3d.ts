@@ -565,13 +565,12 @@ export class CardPick3D {
                       : boardLayout(Hh);
 
     const rows = Math.ceil(n / cols);
+    const needsInitialFocus = isManualDojo || isWorkbench || isArcana || isKeepsake || isWeapons || isLantern || n <= 1;
     const defaultInitFocus = o.initialFocus != null
       ? Math.max(0, Math.min(n - 1, o.initialFocus))
-      : isBoonSlabs
-        ? Math.min(1, n - 1)
-        : isManualDojo || isWorkbench || cols > 1
-          ? 0
-          : Math.min(1, n - 1);
+      : needsInitialFocus
+        ? 0
+        : -1;
 
     this.cards = boons.map(({ boon, tier }, i) => {
       const b = boon as CardBoon;
@@ -695,16 +694,22 @@ export class CardPick3D {
 
       let cx: number, cy: number, cw = w, ch = h;
       if (isBoonSlabs) {
-        const wIdle = safeSpanW * 0.2141, hIdle = L.h * 0.5667;
-        const wFoc = safeSpanW * 0.3031, hFoc = L.h * 0.6583;
-        const widths = boons.map((_, idx) => (idx === defaultInitFocus ? wFoc : wIdle));
+        const subLift = this.subBarOpt ? L.h * 0.026 : 0;
+        const wIdle = safeSpanW * (safe.compact ? 0.246 : 0.2141);
+        const hIdle = L.h * (safe.compact ? (this.subBarOpt ? 0.565 : 0.615) : (this.subBarOpt ? 0.535 : 0.5667));
+        const wFoc = safeSpanW * (safe.compact ? 0.348 : 0.3031);
+        const hFoc = L.h * (safe.compact ? (this.subBarOpt ? 0.650 : 0.715) : (this.subBarOpt ? 0.620 : 0.6583));
+        const wEq = (wIdle * 2 + wFoc) / 3, hEq = (hIdle + hFoc) * 0.5;
+        const widths = defaultInitFocus < 0
+          ? boons.map(() => wEq)
+          : boons.map((_, idx) => (idx === defaultInitFocus ? wFoc : wIdle));
         const tot = widths.reduce((a, bw, idx) => a + bw + (idx ? gap : 0), 0);
         let xCursor = safeCenterX - tot / 2;
         for (let k = 0; k < i; k++) xCursor += widths[k] + gap;
         cw = widths[i];
-        ch = i === defaultInitFocus ? hFoc : hIdle;
+        ch = defaultInitFocus < 0 ? hEq : (i === defaultInitFocus ? hFoc : hIdle);
         cx = xCursor + cw / 2;
-        cy = !hasSafe ? L.h * 0.486 : L.h * 0.502;
+        cy = (!hasSafe ? L.h * 0.486 : L.h * (safe.compact ? 0.514 : 0.502)) - subLift;
       } else if (isManualDojo) {
         cx = wbLeftX;
         cy = (!hasSafe ? L.h * 0.4375 : L.h * 0.485) + (i - (n - 1) / 2) * h;
@@ -740,7 +745,7 @@ export class CardPick3D {
     });
 
     this.on = true;
-    this.focus = Math.max(0, defaultInitFocus);
+    this.focus = defaultInitFocus;
     this.focusBox.init = false;
     this.leaving = -1;
     this.flyStarted = false;
@@ -804,7 +809,17 @@ export class CardPick3D {
 
   focusedGlossaryTerms(): TermId[] {
     const c = this.cards[this.focus];
-    if (!c) return [];
+    if (!c) {
+      if (this.focus < 0 && this.cards.length) {
+        const texts: Array<string | undefined | null> = [];
+        for (const card of this.cards) {
+          if (card.e) texts.push(card.e.effect, card.e.num, card.e.upgrade?.diff, card.e.resNote);
+          else texts.push(...descOf(card.b, card.tier));
+        }
+        return extractGlossaryTerms(texts);
+      }
+      return [];
+    }
     const texts: Array<string | undefined | null> = [];
     if (c.e) {
       texts.push(c.e.effect, c.e.num, c.e.upgrade?.diff, c.e.resNote);
@@ -1058,8 +1073,9 @@ export class CardPick3D {
     if (!n) return;
     if (k === 'sub') {
       if (this.subBarOpt) { cue('select', 0.5); this.subBarOpt.onTrigger(); return; }
-      if (this.onSubOpt) this.onSubOpt(this.focus);
-      else if (this.onAltOpt) this.onAltOpt(this.focus);
+      const fi = Math.max(0, this.focus);
+      if (this.onSubOpt) this.onSubOpt(fi);
+      else if (this.onAltOpt) this.onAltOpt(fi);
       return;
     }
     if (k === 'expand') {
@@ -1067,12 +1083,13 @@ export class CardPick3D {
       return;
     }
     if (k === 'alt') {
-      if (this.onAltOpt) this.onAltOpt(this.focus);
+      const fi = Math.max(0, this.focus);
+      if (this.onAltOpt) this.onAltOpt(fi);
       else if (this.tabsOpt && this.tabsOpt.items.length > 1) {
         const next = (this.tabsOpt.active + 1) % this.tabsOpt.items.length;
         cue('click', 0.4);
         this.tabsOpt.onSwitch(next);
-      } else if (this.onSubOpt) this.onSubOpt(this.focus);
+      } else if (this.onSubOpt) this.onSubOpt(fi);
       return;
     }
     if (k === 'tabPrev' || k === 'tabNext') {
@@ -1086,7 +1103,18 @@ export class CardPick3D {
     }
     if (k === 'ok') {
       if (this.dismissGlossary()) return;
+      if (this.focus < 0) {
+        this.focus = 0;
+        cue('click', 0.25);
+        return;
+      }
       this.pick();
+      return;
+    }
+    if (this.focus < 0) {
+      this.focus = k === 'left' ? n - 1 : 0;
+      if (this.tipMode?.kind === 'single') this.tipMode = null;
+      cue('click', 0.25);
       return;
     }
     const cols = this.gridCols;
@@ -1110,6 +1138,7 @@ export class CardPick3D {
   }
 
   private pick() {
+    if (this.focus < 0 || this.focus >= this.cards.length) return;
     const c = this.cards[this.focus];
     const snappy = this.layoutMode === 'keepsake' || this.layoutMode === 'weapons' || this.layoutMode === 'workbench' || this.layoutMode === 'shop' || this.layoutMode === 'arcana' || this.layoutMode === 'lantern' || !!this.onAltOpt || (this.isBoonSlabs && !c?.e);
     if (snappy) {
@@ -1417,13 +1446,17 @@ export class CardPick3D {
       const wFoc = safeSpanW * (safe.compact ? 0.348 : 0.3031);
       const hFoc = L.h * (safe.compact ? (this.subBarOpt ? 0.650 : 0.715) : (this.subBarOpt ? 0.620 : 0.6583));
       const gap = safeSpanW * (safe.compact ? 0.013 : 0.0125);
-      const widths = this.cards.map((_, idx) => (idx === this.focus ? wFoc : wIdle));
+      const wEq = (wIdle * 2 + wFoc) / 3, hEq = (hIdle + hFoc) * 0.5;
+      const neutral = this.focus < 0;
+      const widths = neutral
+        ? this.cards.map(() => wEq)
+        : this.cards.map((_, idx) => (idx === this.focus ? wFoc : wIdle));
       const tot = widths.reduce((a, bw, idx) => a + bw + (idx ? gap : 0), 0);
       let xCur = safeCenterX - tot / 2;
       const kLerp = Math.min(1, dt * 16);
       this.cards.forEach((c, idx) => {
         c.targetW = widths[idx];
-        c.targetH = idx === this.focus ? hFoc : hIdle;
+        c.targetH = neutral ? hEq : (idx === this.focus ? hFoc : hIdle);
         c.targetX = xCur + c.targetW / 2;
         xCur += c.targetW + gap;
         c.x += (c.targetX - c.x) * kLerp;
