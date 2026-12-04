@@ -41,12 +41,13 @@ export class GateGlow {
   ripple: THREE.Mesh;
   spill: THREE.Mesh;
   private t = 0;
-  constructor(parent: THREE.Object3D, centre: THREE.Vector3, w: number, inward: THREE.Vector3, o: { radius?: number; spillLen?: number; height?: number } = {}) {
+  constructor(parent: THREE.Object3D, centre: THREE.Vector3, w: number, inward: THREE.Vector3, o: { radius?: number; spillLen?: number; height?: number; color?: number } = {}) {
     const yaw = Math.abs(inward.z) >= Math.abs(inward.x) ? 0 : Math.PI / 2;
     const h = o.height ?? 2.3;
+    const colHex = o.color ?? GOLD;
     this.curtain = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({
       vertexShader: VS_UV, fragmentShader: CURTAIN_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uCol: { value: new THREE.Color(GOLD) }, uT: { value: 0 }, uK: { value: 0 } },
+      uniforms: { uCol: { value: new THREE.Color(colHex) }, uT: { value: 0 }, uK: { value: 0 } },
     }));
     this.curtain.position.copy(centre).setY(h / 2); this.curtain.rotation.y = yaw; this.curtain.renderOrder = 6; this.root.add(this.curtain);
 
@@ -54,7 +55,7 @@ export class GateGlow {
     const rg = new THREE.CircleGeometry(R, 36, 0, Math.PI); rg.rotateX(-Math.PI / 2);
     this.ripple = new THREE.Mesh(rg, new THREE.ShaderMaterial({
       vertexShader: VS_P, fragmentShader: RIPPLE_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2,
-      uniforms: { uCol: { value: new THREE.Color(GOLD) }, uT: { value: 0 }, uK: { value: 0 }, uR: { value: R } },
+      uniforms: { uCol: { value: new THREE.Color(colHex) }, uT: { value: 0 }, uK: { value: 0 }, uR: { value: R } },
     }));
     this.ripple.position.copy(centre).setY(0.045); this.ripple.rotation.y = Math.atan2(inward.x, inward.z) + Math.PI; this.ripple.renderOrder = 3; this.root.add(this.ripple);
 
@@ -64,7 +65,7 @@ export class GateGlow {
     for (let i = 0; i < pa.count; i++) { const far = pa.getZ(i) < -0.5; pa.setX(i, pa.getX(i) * (far ? w * 1.45 : w)); pa.setZ(i, pa.getZ(i) * spillLen); }
     this.spill = new THREE.Mesh(sg, new THREE.ShaderMaterial({
       vertexShader: VS_UV, fragmentShader: SPILL_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3,
-      uniforms: { uCol: { value: new THREE.Color(GOLD) }, uT: { value: 0 }, uK: { value: 0 } },
+      uniforms: { uCol: { value: new THREE.Color(colHex) }, uT: { value: 0 }, uK: { value: 0 } },
     }));
     this.spill.position.copy(centre).setY(0.05); this.spill.rotation.y = Math.atan2(-inward.x, -inward.z); this.spill.renderOrder = 4; this.root.add(this.spill);
     parent.add(this.root);

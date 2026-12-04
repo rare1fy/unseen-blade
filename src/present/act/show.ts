@@ -186,6 +186,8 @@ import { REGIONS, NORTH_REGIONS, regionsFor } from './regions';
 import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
 import { isBossRoom, afterBoss, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
+import { chapterState, currentTargetChapter, firstClearBonus, isGauntletUnlocked, markChapterCleared, type ChapterState, type RunMode } from './chapters';
+import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, buildTrailStateMesh, hideoutTrailLockSolids, type HideoutTrail } from './hideoutTrails';
 import { Stations, type Station, type ShopSpecial } from './stations';
 import { Coins } from './coins';
 import { runBoard } from './runBoard';
@@ -396,7 +398,7 @@ function advanceAhead(job: Pick<AheadRoom, 'steps' | 'size' | 'ready' | 'wait'>,
     setStage(live.big, live.k); Object.assign(PLAY, floor);
   }
 }
-function onward(room: number, visited: RoomType[], region: number, ctx?: RunCtx, route: RouteId = 'south') {
+function onward(room: number, visited: RoomType[], region: number, ctx?: RunCtx, route: RouteId = 'south', mode: RunMode = 'chapter') {
   const p = profile();
   const mustRest = route === 'north'
     ? ((region === 0 && !p.seen['north_clue_1'])
@@ -405,8 +407,8 @@ function onward(room: number, visited: RoomType[], region: number, ctx?: RunCtx,
       || (region === 3 && !p.seen['north_gen_4']))
     : ((region === 0 && !isDuwuAbsent(p) && !p.seen['duwu_road_1']) || (region === 1 && !isDuwuAbsent(p) && !p.seen['duwu_road_2']));
   if (!isBossRoom(region, room, route)) return doorsFrom(room, visited, Math.random, region, ctx, mustRest, route);
-  const next = afterBoss(region, route);
-  return next === 'won' ? [] : [regionFirstRoom(next, Math.random, route)];
+  const next = afterBoss(region, route, mode);
+  return next === 'won' ? [] : [regionFirstRoom(next, Math.random, route, mode)];
 }
 export function roomDefinition(o: RoomIn) {
   const { isYard } = o;
@@ -564,6 +566,15 @@ export class ActShow {
   private northExitGlow: GateGlow | null = null;
   /** Active expedition route ('south' 南门讨债旧道 5 关 | 'north' 西翼北出官道 4 关) */
   route: RouteId = 'south';
+  /** Active expedition mode ('chapter' 单章 7 间独立肉鸽 | 'gauntlet' 千里独行全线连战) */
+  runMode: RunMode = 'chapter';
+  /** Seamless Hideout branching trails runtime state (no separate portal room!) */
+  private trailAtmo: HideoutTrailAtmosphere | null = null;
+  private trailMeshes: THREE.Object3D[] = [];
+  private trailGlows = new Map<string, { glow: GateGlow; state: ChapterState }>();
+  private trailUnlocked = new Set<string>();
+  private trailGustT = 1.2;
+  private firstChapterClearBonus: { iron: number; herb: number } | null = null;
   private extraAnimT = 0;
   /** act-161 调试版战斗统计（__dh.fight()）: this run's damage by source, each boss's time (its body, its barrier phases), blows taken, health given
    *  back — the numbers the balance model could only guess at. Filled only under __DEBUG_UI__ (the desktop / Pages build) */
@@ -1726,16 +1737,26 @@ export class ActShow {
     const p = profile();
     const premium = isPremiumEdition();
     const usedThirst = premium && thirstWeapon(p, this.dbgAllWeapons) === this.currentWeaponId(p);
-    if (won && !this.usedRevive) { p.soloWins = (p.soloWins ?? 0) + 1; }
+    const list = regionsFor(this.route);
+    const isFinalChapter = this.region >= list.length - 1;
+    const finalWin = won && (this.runMode === 'gauntlet' || isFinalChapter);
+    if (finalWin && !this.usedRevive) { p.soloWins = (p.soloWins ?? 0) + 1; }
     if (!won && p.godMode) { p.godModeDeaths = (p.godModeDeaths ?? 0) + 1; }
-    // 11-28: extra bosses past the first count as 2 rooms each (was 5) so full clears don't short-circuit meta progression
-    const rooms = roomsWorth(this.region, this.room, won, this.route) + Math.max(0, this.bosses - 1) * 2;
+    // feat/chapter-crossroads: single-chapter roomsWorth counts only this chapter's cleared rooms with escalating chapter multipliers
+    const rooms = roomsWorth(this.region, this.room, won, this.route, this.runMode) + Math.max(0, this.bosses - 1) * 2;
     recordStageProgress(p, this.region, won ? roomsIn(this.region, this.route) : this.room, this.route);
     if (this.route === 'north') {
       p.northRuns = (p.northRuns ?? 0) + 1;
-      if (won) p.northWins = (p.northWins ?? 0) + 1;
+      if (finalWin) p.northWins = (p.northWins ?? 0) + 1;
     }
-    this.banked = bank(p, { rooms, elites: this.eliteKills, boss: this.bossKilled, won, kills: this.kills }, { premium, thirst: usedThirst });
+    const baseReward = bank(p, { rooms, elites: this.eliteKills, boss: this.bossKilled, won, kills: this.kills, finalWin }, { premium, thirst: usedThirst });
+    if (won && this.firstChapterClearBonus) {
+      p.iron += this.firstChapterClearBonus.iron;
+      p.herb += this.firstChapterClearBonus.herb;
+      baseReward.iron += this.firstChapterClearBonus.iron;
+      baseReward.herb += this.firstChapterClearBonus.herb;
+    }
+    this.banked = baseReward;
     clearRunAdBuffs(p);
     saveProfile();
     void flushCloudSave();
@@ -1787,9 +1808,9 @@ export class ActShow {
       if (def) this.wear(def);
     }
   }
-  /** 11-18: the foes' strength for region ri from the run's starting TUNE (region one: as it was) */
+  /** 11-18 / feat/chapter-crossroads: the foes' strength for region ri from the run's starting TUNE */
   private scaleFoes(ri: number) {
-    const k = regionScale(ri), b = this.baseFoe;
+    const k = regionScale(ri, this.runMode), b = this.baseFoe;
     TUNE.enemyHp = b.hp * k.hp; TUNE.enemyDmg = b.dmg * k.dmg; TUNE.aggression = b.aggression * k.quick; TUNE.atkCalm = Math.max(0.28, b.calm + k.calm); TUNE.maxAttackers = Math.max(b.attackers, k.attackers);
   }
   /** back home: the TUNE values the run started with (the tune panel's own numbers again) */
@@ -1944,6 +1965,24 @@ export class ActShow {
     for (const so of hideoutSolids({ rackBuilt: prog.rackBuilt, forgeBuilt: prog.forgeBuilt, gardenBuilt: prog.gardenBuilt })) {
       this.solids.add({ kind: 'prop', ...so });
     }
+    const p = profile(), allOpen = this.dbgAllWeapons;
+    const lockedIds = new Set<string>();
+    this.trailUnlocked.clear();
+    for (const t of HIDEOUT_TRAILS) {
+      const st: ChapterState = t.mode === 'gauntlet'
+        ? (isGauntletUnlocked(p, t.route, allOpen) ? 'active' : 'locked')
+        : chapterState(p, t.route, t.region, allOpen);
+      if (st === 'locked') lockedIds.add(t.id);
+      else this.trailUnlocked.add(t.id);
+    }
+    for (const so of hideoutTrailLockSolids(lockedIds)) {
+      this.solids.add({ kind: 'prop', ...so });
+    }
+    // Physical chain barrier sealing the West Fence pass into North Valley until Du Wu's arc unlocks North Route
+    if (!prog.northUnlocked) {
+      const ne = HIDEOUT.northExit;
+      this.solids.add({ kind: 'prop', shape: 'box', x: ne.x - 0.25, z: (ne.z0 + ne.z1) * 0.5, hx: 0.45, hz: (ne.z1 - ne.z0) * 0.5 + 0.1, maxY: 1.8 });
+    }
   }
   private refreshHideoutProps() {
     if (!this.stage || this.phase !== 'yard') return;
@@ -2054,6 +2093,31 @@ export class ActShow {
       for (const ge of this.gardenExclaims) if (ge) ge.visible = false;
     }
 
+    // Seamless Hideout branching trails: 3-state physical roadblocks, milepost lanterns/banners & native GateGlow exits!
+    for (const m of this.trailMeshes) m.parent?.remove(m);
+    this.trailMeshes = [];
+    for (const { glow } of this.trailGlows.values()) glow.dispose();
+    this.trailGlows.clear();
+    for (const t of HIDEOUT_TRAILS) {
+      const st: ChapterState = t.mode === 'gauntlet'
+        ? (isGauntletUnlocked(p, t.route, this.dbgAllWeapons) ? 'active' : 'locked')
+        : chapterState(p, t.route, t.region, this.dbgAllWeapons);
+      const ov = buildTrailStateMesh(t, st);
+      this.stage.root.add(ov);
+      this.trailMeshes.push(ov);
+      if (st !== 'locked') {
+        const inward = t.dir === 'w' ? V3(1, 0, 0) : t.dir === 'e' ? V3(-1, 0, 0) : t.dir === 's' ? V3(0, 0, -1) : V3(0, 0, 1);
+        const overWater = t.id === 's2' || t.id === 's3';
+        const glow = new GateGlow(this.stage.root, V3(t.exitPos[0], 0, t.exitPos[1]), t.exitWidth, inward, {
+          radius: overWater ? 2.05 : 4.2,
+          spillLen: overWater ? 2.8 : 3.4,
+          height: 2.35,
+        });
+        glow.update(0, st === 'active' ? 1.0 : 0.72);
+        this.trailGlows.set(t.id, { glow, state: st });
+      }
+    }
+
     // act-135: mount 3D voxel 落成工碑 for each newly unlocked zone awaiting hand-built ceremony
     for (const zid of prog.pendingZones) {
       const zdef = HIDEOUT_ZONES[zid];
@@ -2096,6 +2160,7 @@ export class ActShow {
     this.marks.clear();
     this.steleExclaim?.parent?.remove(this.steleExclaim); this.steleExclaim = null;
     this.exitGlow?.dispose(); this.exitGlow = null;
+    this.clearHideoutTrails();
     this.hideHideoutLabels();
   }
   /** Environmental hideout guidance (guiding wind leaves.gust + combat-style golden departure gate light FX + 3D voxel ! markers) */
@@ -2415,7 +2480,8 @@ export class ActShow {
     if (this.phase === 'yard' && uiClear && h) {
       const obj = this.hideoutObjective();
       const dx = obj.x - h.pos.x, dz = obj.z - h.pos.z, dist = Math.hypot(dx, dz);
-      if (dist > 2.6 && this.leaves) {
+      const inCourtyard = h.pos.z <= 11.4 && h.pos.x >= -14.8;
+      if (inCourtyard && dist > 2.6 && this.leaves) {
         this.yardGustT -= dt;
         if (this.yardGustT <= 0) {
           this.yardGustT = 3.4;
@@ -2423,33 +2489,25 @@ export class ActShow {
           cue('exitChime', 0.16);
         }
       }
-      // act-128 / act-132: combat-gate golden light curtain, expanding ripples, and floor light spill right at the far end of the departure road!
-      const ex = (HIDEOUT.exit.x0 + HIDEOUT.exit.x1) / 2, ez = HIDEOUT.exit.z + 0.2;
-      if (!this.exitGlow && this.stage) {
-        this.exitGlow = new GateGlow(this.stage.root, V3(ex, 0, ez), 2.55, V3(0, 0, -1), { radius: 4.8, spillLen: 3.8, height: 2.4 });
-      }
-      this.exitGlow?.update(dt, obj.isExit ? 1.0 : 0.72);
+      // Natural south & west mountain pass labels (no sci-fi portal GateGlow curtains; road leads seamlessly to branching chapter trails!)
+      this.exitGlow?.dispose(); this.exitGlow = null;
+      this.northExitGlow?.dispose(); this.northExitGlow = null;
+      const ex = (HIDEOUT.exit.x0 + HIDEOUT.exit.x1) / 2, ez = 11.4;
       const dExit = Math.hypot(ex - h.pos.x, ez - h.pos.z);
-      const gp = worldToUi(V3(ex, 2.48, ez));
-      pushTag('ho.exit', dExit, obj.isExit ? 2 : 1, (gp.z < 1 && (obj.isExit || dExit < 6.2))
-        ? { text: '出发', icon: 'door', x: gp.x, y: gp.y, color: '#ffe898', accent: '#d8a64e', minY, visible: true }
+      const gp = worldToUi(V3(ex, 2.35, ez));
+      pushTag('ho.exit', dExit, obj.isExit ? 2 : 1, (inCourtyard && gp.z < 1 && dExit >= 3.6 && (obj.isExit || dExit < 6.8))
+        ? { text: '嵩南古道', icon: 'door', x: gp.x, y: gp.y, color: '#ffe898', accent: '#d8a64e', minY, visible: true }
         : null);
-      // Second Entrance (West-North Mountain Pass): glowing pass curtain + ambient world tag when unlocked
       const nProg = hideoutProgress(prof, this.dbgAllWeapons);
-      if (nProg.northUnlocked && this.stage) {
+      if (nProg.northUnlocked && inCourtyard) {
         const ne = HIDEOUT.northExit, nz = (ne.z0 + ne.z1) * 0.5;
-        if (!this.northExitGlow) {
-          this.northExitGlow = new GateGlow(this.stage.root, V3(ne.x - 0.05, 0, nz), 2.15, V3(1, 0, 0), { radius: 4.4, spillLen: 3.4, height: 2.35 });
-        }
-        this.northExitGlow.update(dt, 0.92);
         const dNorth = Math.hypot(ne.x - h.pos.x, nz - h.pos.z);
-        const np = worldToUi(V3(ne.x, 2.45, nz));
+        const np = worldToUi(V3(ne.x, 2.35, nz));
         const nTag = isDuwuDead(prof) ? '北出 · 破局' : '北出官道';
         pushTag('ho.northExit', dNorth, 2, (np.z < 1 && dNorth < 10.5)
           ? { text: nTag, icon: 'door', x: np.x, y: np.y, color: '#ffd98a', accent: '#d88844', minY, visible: true }
           : null);
       } else {
-        this.northExitGlow?.dispose(); this.northExitGlow = null;
         pushTag('ho.northExit', 99, 0, null);
       }
     } else {
@@ -4530,6 +4588,7 @@ export class ActShow {
       v: 1,
       at: Date.now(),
       route: this.route,
+      mode: this.runMode,
       region: this.region,
       room: this.room,
       locale: this.locale,
@@ -4605,6 +4664,7 @@ export class ActShow {
     this.hud.on = true;
     if (this.hero) this.hero.scriptPose = null;
     this.route = saved.route === 'north' ? 'north' : 'south';
+    this.runMode = saved.mode === 'gauntlet' ? 'gauntlet' : 'chapter';
     this.region = saved.region; this.room = saved.room; this.locale = saved.locale; this.plan = saved.plan;
     this.perks = { moves: { ...saved.perks.moves }, owned: { ...saved.perks.owned } };
     this.coins = saved.coins; this.kills = saved.kills; this.eliteKills = saved.eliteKills;
@@ -4866,7 +4926,10 @@ export class ActShow {
     // the pause menu (act-30 之后, user: 「帮我把手柄的按键映射和手柄支持做了吧」): Start / Esc, a pad pulled out, the page hidden
     this.pause = new PauseMenu({ L: this.L, settings: [...SET.filter(x => __DEBUG_UI__ || !x.dbg).map(x => ({ label: x.short, run: x.run, show: x.show })), { id: 'language', label: () => language === 'en' ? 'Language: English' : '语言：简体中文', run: () => setLanguage(language === 'en' ? 'zh' : 'en') }], canGiveUp: () => this.canGiveUp(), giveUp: () => this.giveUp(), closed: () => this.unpaused(), toTitle: () => this.backToTitle(), onRun: () => this.canGiveUp(),
       runLabel: () => {
-        if (this.room < 0 || this.phase === 'yard') return localize('断碑古窑 · 备战');
+        if (this.room < 0 || this.phase === 'yard') {
+          const dom = this.trailAtmo?.dominantTrail();
+          return dom ? `${localize('断碑古窑')} · ${localize(dom.title)}` : localize('断碑古窑 · 备战');
+        }
         const regs = regionsFor(this.route);
         const reg = regs[Math.max(0, Math.min(regs.length - 1, this.region))];
         const chNums = ['壹', '贰', '叁', '肆', '伍'];
@@ -4874,7 +4937,8 @@ export class ActShow {
         const rmTxt = isBossRoom(this.region, this.room, this.route)
           ? localize('首领战')
           : msg`第 ${this.room + 1} 间`;
-        return `${chTag}${localize(reg?.name ?? '')} · ${rmTxt}`;
+        const suffix = this.runMode === 'gauntlet' ? ` · ${localize('千里独行')}` : '';
+        return `${chTag}${localize(reg?.name ?? '')} · ${rmTxt}${suffix}`;
       },
       statusLine: () => {
         const p = profile();
@@ -5108,7 +5172,29 @@ export class ActShow {
       bossAfter: (ri = 0, executeNow = false) => { void this.debugBossAfter(Math.max(0, Math.min(3, ri)), executeNow); },
       /** act-114: preview hideout stele carving cutscene for name index n (0..4) */
       steleCut: (n = 0) => { void this.debugSteleCut(Math.max(0, Math.min(4, n))); },
-      newGame: () => this.startNewGame(), talkTest: (n = 0) => this.talk(n ? CHULEI_BEFORE : WAKE_DUWU), act: () => this, bot: (on = true) => { this.botOn = on; }, run: () => this.startRun(), yard: () => this.enterYard(), wear: (id: string) => { const d = HEROES.find(h => h.id === id); if (d) this.wear(d); },
+      newGame: () => this.startNewGame(), talkTest: (n = 0) => this.talk(n ? CHULEI_BEFORE : WAKE_DUWU), act: () => this, bot: (on = true) => { this.botOn = on; }, run: (ri = 0, route: RouteId = 'south', mode: RunMode = 'chapter') => this.startRun(true, route, ri, mode), yard: () => this.enterYard(), trails: (route: RouteId = 'south', clearedCount?: number) => {
+        const p = profile();
+        if (typeof clearedCount === 'number') {
+          const list = Array.from({ length: Math.max(0, Math.min(regionsFor(route).length, clearedCount)) }, (_, i) => i);
+          if (route === 'north') { p.northCleared = list; p.seen['north_unlocked'] = 1; }
+          else p.southCleared = list;
+          saveProfile();
+        } else if (route === 'north') {
+          p.seen['north_unlocked'] = 1;
+          saveProfile();
+        }
+        const go = () => {
+          this.refreshHideoutProps();
+          if (this.hero) {
+            if (route === 'north') { this.hero.pos.set(-19.0, 0, -0.7); this.hero.a.yaw = -Math.PI * 0.5; this.cam.set(-19.0, 0, -0.7); }
+            else { this.hero.pos.set(0.4, 0, 18.2); this.hero.a.yaw = 0; this.cam.set(0.4, 0, 18.2); }
+            this.hero.a.place(this.hero.pos, this.hero.a.yaw);
+            this.trailAtmo?.update(this.hero.pos.x, this.hero.pos.z, 0.016, this.trailUnlocked, true);
+          }
+        };
+        if (this.phase === 'yard' && this.stage) { go(); return true; }
+        return Promise.resolve(this.enterYard()).then(() => { go(); return true; });
+      }, wear: (id: string) => { const d = HEROES.find(h => h.id === id); if (d) this.wear(d); },
       weather: (w: Spec['weather'], t?: Spec['time']) => {
         if (this.room < 0) {
           const hw: HideoutWeather = w === 'snow' || w === 'rain' || w === 'mist' || w === 'clear' ? w : 'rain';
@@ -5796,8 +5882,144 @@ export class ActShow {
   }
   private yardVisit = 0;
   private yardAtmo: { time: HideoutTime; weather: HideoutWeather } = { time: 'dusk', weather: 'clear' };
+  private clearHideoutTrails() {
+    this.trailAtmo?.dispose(); this.trailAtmo = null;
+    for (const m of this.trailMeshes) m.parent?.remove(m);
+    this.trailMeshes = [];
+    for (const { glow } of this.trailGlows.values()) glow.dispose();
+    this.trailGlows.clear();
+    this.trailUnlocked.clear();
+    this.worldPlates?.hidePrefix('ht.');
+  }
+  /** Drive seamless Hideout branching mountain roads: real-time climate transition, native GateGlow exit ripples,
+   *  guiding wind down target road, roadside milepost plates, and walk-to-trailhead bamboo-hat departure. */
+  private updateHideoutTrails(dt: number) {
+    const h = this.hero;
+    if (!h || this.phase !== 'yard') return;
+    const prof = profile(), allOpen = this.dbgAllWeapons;
+    this.trailAtmo?.update(h.pos.x, h.pos.z, dt, this.trailUnlocked);
+    for (const { glow, state } of this.trailGlows.values()) {
+      glow.update(dt, state === 'active' ? 1.0 : 0.72);
+    }
+
+    const inSouthValley = h.pos.z > 10.6;
+    const inNorthValley = h.pos.x < -14.4 && h.pos.z < 11.2;
+    const uiClear = this.hud.on && !this.pause.on && !this.cards.on && !this.dialogue.on && !this.timeline.on && !this.donningHat && !this.noTalk;
+    const minY = this.banner.bottomY > 0 ? this.banner.bottomY + 8 : 10;
+
+    if (!inSouthValley && !inNorthValley) {
+      this.worldPlates.hidePrefix('ht.');
+      return;
+    }
+
+    const activeRoute: RouteId = inNorthValley ? 'north' : 'south';
+    const routeTrails = HIDEOUT_TRAILS.filter(t => t.route === activeRoute);
+
+    // Subtle guiding wind blowing down the current main-quest unlocked trail when standing in the valley fork
+    if (uiClear && this.leaves) {
+      const targetReg = currentTargetChapter(prof, activeRoute, allOpen);
+      const tgt = routeTrails.find(t => t.mode === 'chapter' && t.region === targetReg) ?? routeTrails[0];
+      if (tgt) {
+        const tx = (tgt.corridor.x0 + tgt.corridor.x1) * 0.5, tz = (tgt.corridor.z0 + tgt.corridor.z1) * 0.5;
+        if (Math.hypot(tx - h.pos.x, tz - h.pos.z) > 3.2) {
+          this.trailGustT -= dt;
+          if (this.trailGustT <= 0) {
+            this.trailGustT = 3.6;
+            this.leaves.gust(h.pos.x, h.pos.z, tx, tz);
+            cue('exitChime', 0.14);
+          }
+        }
+      }
+    }
+
+    // Find closest trail for roadside milepost plaque (only in active valley)
+    let nearTrail: HideoutTrail | null = null;
+    let nearDist = 5.4;
+    for (const t of routeTrails) {
+      const ds = Math.hypot(t.signPos[0] - h.pos.x, t.signPos[1] - h.pos.z);
+      const db = Math.hypot(t.blockPos[0] - h.pos.x, t.blockPos[1] - h.pos.z);
+      const inside = h.pos.x >= t.corridor.x0 - 0.5 && h.pos.x <= t.corridor.x1 + 0.5 && h.pos.z >= t.corridor.z0 - 0.5 && h.pos.z <= t.corridor.z1 + 0.5;
+      const d = inside ? Math.min(ds, db, 2.5) : Math.min(ds, db);
+      if (d < nearDist) { nearDist = d; nearTrail = t; }
+    }
+
+    if (uiClear) {
+      const uiW = Math.max(1, this.L.w || 1280), uiH = Math.max(1, this.L.h || 720);
+      const occupied: Array<{ x: number; y: number; hw: number; hh: number }> = [];
+      const claimRect = (x: number, y: number, hw: number, hh: number) => {
+        if (occupied.some(o => Math.abs(o.x - x) < o.hw + hw && Math.abs(o.y - y) < o.hh + hh)) return false;
+        occupied.push({ x, y, hw, hh });
+        return true;
+      };
+      // Process closest trail first so active interact plate & closest road signs take priority over distant tags (zero overlap!)
+      const ordered = [...HIDEOUT_TRAILS].sort((a, b) => {
+        if (nearTrail?.id === a.id) return -1;
+        if (nearTrail?.id === b.id) return 1;
+        return Math.hypot(a.signPos[0] - h.pos.x, a.signPos[1] - h.pos.z) - Math.hypot(b.signPos[0] - h.pos.x, b.signPos[1] - h.pos.z);
+      });
+      for (const t of ordered) {
+        if (t.route !== activeRoute) { this.worldPlates.hide('ht.tag.' + t.id); continue; }
+        const st: ChapterState = t.mode === 'gauntlet'
+          ? (isGauntletUnlocked(prof, t.route, allOpen) ? 'active' : 'locked')
+          : chapterState(prof, t.route, t.region, allOpen);
+        const anchorPos = st === 'locked' ? t.blockPos : t.signPos;
+        const d = Math.hypot(anchorPos[0] - h.pos.x, anchorPos[1] - h.pos.z);
+        const p = worldToUi(V3(anchorPos[0], nearTrail?.id === t.id ? 2.55 : st === 'locked' ? 2.45 : 2.7, anchorPos[1]));
+        const ico: MiniIcon = st === 'locked' ? 'lock' : t.mode === 'gauntlet' ? 'blade' : st === 'cleared' ? 'star' : 'boss';
+        if (nearTrail?.id === t.id && p.z < 1) {
+          this.worldPlates.hide('ht.tag.' + t.id);
+          const sub = st === 'locked'
+            ? t.lockHint
+            : st === 'cleared'
+              ? msg`${t.boss} · 已伏诛`
+              : t.mode === 'gauntlet'
+                ? t.sub
+                : msg`${t.boss} · ${t.sub}`;
+          const action = st === 'locked' ? '前路受阻' : st === 'cleared' ? '顺路重温' : t.mode === 'gauntlet' ? '顺路连战' : '顺路出征';
+          claimRect(p.x, p.y, 130, 52);
+          this.worldPlates.setInteract('ht.active', {
+            title: st === 'locked' ? msg`${t.title} · 未开放` : t.title, sub, action,
+            icon: ico, showKey: false, disabled: st === 'locked',
+            color: st === 'locked' ? '#e4d2b8' : st === 'cleared' ? '#c6e2f2' : '#fff0c8',
+            accent: st === 'locked' ? '#c84438' : st === 'cleared' ? '#7aaec8' : t.accentHex,
+            x: p.x, y: p.y, minY, visible: true,
+          });
+        } else {
+          const maxTagDist = nearTrail ? 15.5 : 19.5;
+          const inHudCorner = p.x < uiW * 0.27 && p.y < uiH * 0.24;
+          const inBottomBar = p.y > uiH * 0.78 && p.x > uiW * 0.28 && p.x < uiW * 0.72;
+          const inFrame = p.z < 1 && p.x > uiW * 0.05 && p.x < uiW * 0.95 && p.y > minY && p.y < uiH * 0.92 && !inHudCorner && !inBottomBar;
+          if (d < maxTagDist && inFrame && claimRect(p.x, p.y, 108, 22)) {
+            this.worldPlates.setTag('ht.tag.' + t.id, {
+              text: st === 'locked' ? msg`${t.title} · 未开放` : t.title,
+              icon: ico, x: p.x, y: p.y,
+              color: st === 'locked' ? '#e4d2b8' : st === 'cleared' ? '#b4d6e8' : '#ffeaa8',
+              accent: st === 'locked' ? '#c84438' : st === 'cleared' ? '#6a9ab4' : t.accentHex,
+              minY, visible: true,
+            });
+          } else {
+            this.worldPlates.hide('ht.tag.' + t.id);
+          }
+        }
+      }
+      if (!nearTrail) this.worldPlates.hide('ht.active');
+    } else {
+      this.worldPlates.hidePrefix('ht.');
+    }
+
+    // Seamless walk-to-trail-end departure (zero menus, zero portal doors!)
+    for (const t of routeTrails) {
+      if (!this.trailUnlocked.has(t.id)) continue;
+      const tr = t.trigger;
+      if (h.pos.x >= tr.x0 && h.pos.x <= tr.x1 && h.pos.z >= tr.z0 && h.pos.z <= tr.z1) {
+        void this.playDepartHatCeremony({ route: t.route, region: t.region, mode: t.mode, fromTrail: t });
+        return;
+      }
+    }
+  }
   /** the training yard: dummies, summon slabs, the costume rack, the way out to a run */
   enterYard(atmo?: { time: HideoutTime; weather: HideoutWeather }) {
+    this.clearHideoutTrails();
     clearRunSave(); this.runEntrySave = null; this.currentShopSpecial = null; this.startManualDone = false;
     this.donningHat = false; this.departAnim = null; this.camOverride = null;
     if (atmo) {
@@ -5885,33 +6107,38 @@ export class ActShow {
     if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
     if (this.cards.on) void this.cards.close?.();
     this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.skipRoomIntro = false; this.noArena = false; this.musicHold = null;
-    this.startRun(false, route);
     const list = regionsFor(route);
-    const ri = Math.max(0, Math.min(list.length - 1, n)); this.region = ri; this.scaleFoes(ri);
+    const ri = Math.max(0, Math.min(list.length - 1, n));
+    this.startRun(false, route, ri, 'chapter');
     const boss = type === 'boss' || room >= list[ri].rooms; room = boss ? list[ri].rooms : room;
-    this.plan = boss ? roomOf('boss', room, Math.random, ri, undefined, route) : room === 0 && type === 'fight' ? regionFirstRoom(ri, Math.random, route) : roomOf(type, room, Math.random, ri, undefined, route);
-    this.locale = this.plan.locale; this.room = room; this.regionIn = ri > 0 && room === 0; this.buildRoom(false);
+    this.plan = boss ? roomOf('boss', room, Math.random, ri, undefined, route) : room === 0 && type === 'fight' ? regionFirstRoom(ri, Math.random, route, 'chapter') : roomOf(type, room, Math.random, ri, undefined, route);
+    this.locale = this.plan.locale; this.room = room; this.regionIn = room === 0; this.buildRoom(false);
     return { route, region: list[ri].id, room: this.room, locale: this.locale, waves: this.plan.waves };
   }
-  startRun(build = true, route: RouteId = 'south') {
+  startRun(build = true, route: RouteId = 'south', startRegion = 0, mode: RunMode = 'chapter') {
+    this.clearHideoutTrails();
     this.route = route;
+    this.runMode = mode;
+    this.firstChapterClearBonus = null;
+    const list = regionsFor(route);
+    const ri = mode === 'gauntlet' ? 0 : Math.max(0, Math.min(list.length - 1, startRegion));
     this.donningHat = false; this.departAnim = null; this.departZoom = 0; this.releaseCutCam(true);
     this.runEntrySave = null; this.currentShopSpecial = null; this.startManualDone = false; this.pendingResume = null;
     this.hud.on = true;
     if (this.hero) this.hero.scriptPose = null;
-    const fromYard = this.room < 0 && OPT.roomAhead && route === 'south';
+    const fromYard = this.room < 0 && OPT.roomAhead && route === 'south' && ri === 0 && mode === 'chapter';
     this.maps = [];
     this.intent = 0; this.intentVal = 0; this.lastIntentAt = -9; this.poiseHealAt = -9; this.bloodHealAt = -9; this.roomDrinkHeal = 0; this.shadowEchoAt = -9; this.hud.intent = 0;
     this.perks = newPerks(); this.room = 0; this.kills = 0; this.recent = []; this.demo.stop(); this.syncMarks();
-    this.plan = (build && fromYard ? this.ahead[0]?.plan : null) ?? firstRoom(Math.random, route); this.visited = []; this.coins = 0; this.locale = this.plan.locale;
-    // 11-18 一局五关: the first region; the TUNE values the regions scale from (the tune panel's, as the run starts)
-    this.region = 0; this.bosses = 0; this.regionIn = false; this.baseFoe = { hp: TUNE.enemyHp, dmg: TUNE.enemyDmg, aggression: 0.95, calm: TUNE.atkCalm, attackers: TUNE.maxAttackers };
+    this.plan = (build && fromYard ? this.ahead[0]?.plan : null) ?? firstRoom(Math.random, route, ri); this.visited = []; this.coins = 0; this.locale = this.plan.locale;
+    // feat/chapter-crossroads: single-chapter expedition starts directly at `ri` (or 0 in gauntlet); TUNE base values saved before scaling
+    this.region = ri; this.bosses = 0; this.regionIn = true; this.baseFoe = { hp: TUNE.enemyHp, dmg: TUNE.enemyDmg, aggression: 0.95, calm: TUNE.atkCalm, attackers: TUNE.maxAttackers };
     // act-20 / act-118: the hideout's upgrades & 碑铭潜能 (meta.ts) for this run
     this.fightLog = { t0: clock.time, dmg: {}, bosses: [], taken: { n: 0, sum: 0, byBoss: 0 }, healed: 0 };
     this.mods = runMods(profile()); this.defy = this.mods.deathDefy; this.usedRevive = false; this.eliteKills = 0; this.bossKilled = false; this.usedPoolBosses.clear();
     this.genBlessings.clear(); this.ksShield = 0; this.ksRevenge = false; this.intentBonusAcc = 0;
     this.fragileShield = 0; this.wardShield = 0; this.wardCd = 0; this.swiftStacks = 0; this.swiftT = 0; this.counterEdgeReady = false; this.burstDmg = 0; this.burstLastAt = -9; this.lastHitstopAt = -9; this.poisePopAt = -9;
-    this.rewardBag = freshRewardBag(); this.waveQueue = []; this.waveDrainT = 0;
+    this.rewardBag = freshRewardBag(mode); this.waveQueue = []; this.waveDrainT = 0;
     this.resetCombo(); this.hud.synergies = [];
     // 杜五's provisions (one run): 炙肉胡饼 +15 血上限, 五铢钱囊 40 铜钱, 瓦壶烈酒 the first blow costs nothing
     // + 竹溪药圃 harvested elixir buff (温脉药汤 / 玄芝丹气) + B3 杜五再温老酒 + B4 问卦定向流派
@@ -5932,7 +6159,7 @@ export class ActShow {
       if (gBuff === 'lotus') this.feed.push('boon', () => '温脉药汤 · 血+18 铜钱+35', 0, 'gd:lotus');
       else if (gBuff === 'xuanzhi') this.feed.push('boon', () => '玄芝丹气 · 绝品缘 满杀气', 0, 'gd:xuanzhi'); }
     TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus; TUNE.aggression = 0.95 / this.mods.windupMul;
-    this.baseFoe.aggression = TUNE.aggression; this.scaleFoes(0);
+    this.baseFoe.aggression = TUNE.aggression; this.scaleFoes(ri);
     const loading = build ? this.buildRoom(true) : undefined;   // (11-18: a jump to another region's room builds that one instead)
     const pick = () => { if (this.mods.startManual) after(1.4, () => { if (this.room === 0 && !this.startManualDone) { this.startManualDone = true; void this.manualPick().then(() => this.saveRunCheckpoint(this.phase === 'doors', this.phase !== 'doors')); } }); };
     if (loading) return loading.then(pick);
@@ -5995,7 +6222,7 @@ export class ActShow {
     for (const plan of plans) {
       const region = yard ? 0 : plan.region ?? this.region;
       const first = yard || region !== this.region, room = first ? 0 : this.room + 1;
-      const next = onward(room, [...(first ? [] : this.visited), plan.type], region, this.runCtx(), rt);
+      const next = onward(room, [...(first ? [] : this.visited), plan.type], region, this.runCtx(), rt, this.runMode);
       const steps = prepRoomSteps({ isYard: false, locale: plan.locale, plan, room, region, route: rt, regionSpec: regionsFor(rt)[region]?.spec,
         recent: yard ? [] : this.recent.slice(), shapes: yard ? [] : this.shapes.slice(), maps: yard ? [] : this.maps.slice(),
         seed: Date.now() % 100000 + room * 977, nextRooms: next, noArena: false, forceSpec: null, viewSpec: null }, true);
@@ -6032,6 +6259,7 @@ export class ActShow {
       : runRoomBuild(this.roomSteps(first));
   }
   private *roomSteps(first: boolean): Generator<void | Promise<void>, void> {
+    this.clearHideoutTrails();
     if (this.dialogue.on) this.dialogue.skipAll();
     this.camOverride = null;
     this.hideWorldPlates();
@@ -6082,7 +6310,7 @@ export class ActShow {
         this.poolBossRoom = true;
       }
     }
-    this.nextRooms = (res && res.nextRooms.length ? res.nextRooms : null) ?? job?.next ?? (!isYard && this.plan && !this.viewSpec ? onward(this.room, this.visited, this.region, this.runCtx(), this.route) : []);
+    this.nextRooms = (res && res.nextRooms.length ? res.nextRooms : null) ?? job?.next ?? (!isYard && this.plan && !this.viewSpec ? onward(this.room, this.visited, this.region, this.runCtx(), this.route, this.runMode) : []);
     if (this.prologue === 1 && !this.viewSpec) this.nextRooms = [PRO_BRIDGE_A, PRO_BRIDGE_B];
     else if (this.prologue === 2 && !this.viewSpec) this.nextRooms = [PRO_OUTER_A, PRO_OUTER_B];
     else if (this.prologue === 3 && !this.viewSpec) this.nextRooms = [PRO_BOSS];
@@ -6271,7 +6499,7 @@ export class ActShow {
     if (this.plan && (this.plan.type === 'shop' || this.plan.type === 'rest' || this.plan.type === 'boon')) {
       this.stations = new Stations(this.stage!.root, this.arena?.shape?.fixed?.stations);
       if (this.plan.type === 'shop') {
-        const pm = shopPriceMul(this.region);
+        const pm = shopPriceMul(this.region, this.runMode);
         const scaledPrices = {
           boon: Math.round(PRICES.boon * pm), heal: Math.round(PRICES.heal * pm), sharpen: Math.round(PRICES.sharpen * pm),
           vigor: Math.round(PRICES.vigor * pm), satchel: Math.round(PRICES.satchel * pm),
@@ -6861,12 +7089,12 @@ export class ActShow {
       if (cut < down || needNorthUnlock || this.pendingDeathTalk || (isDuwuDead(p) && !p.seen['duwu_memorial_intro'])) after(0.85, () => { void this.hideoutArrive(cut, down); }); }
     // act-37: the rack of thirty blades — one hangs for each taken back (a boss each; ending C hangs them all)
     { const p = profile(); this.stage!.root.add(rackBlades(p.seen['ending_c'] ? 30 : bossesDown(p.seen))); }
-    // the way out: outer departure mountain road past the front gate, sign standing beside the far-end stone pier
+    // Seamless outdoor mountain-road departure signpost beside South Gate exit & real-time trail atmosphere controller
     const gx = (HIDEOUT.exit.x0 + HIDEOUT.exit.x1) / 2;
-    this.exitSign = makeSign('出发', { w: 1.3, h: 0.6, post: 0.95 }); this.exitSign.position.set(HIDEOUT.exit.x1 + 1.38, 0, HIDEOUT.exit.z - 0.95); this.stage!.root.add(this.exitSign);
-    // South departure road extends seamlessly to the piers (z = 15.6) inside HIDEOUT.floor (z1 = 16.4); the door lane opens south
-    // beyond the road end so walking out & back through the gate and mountain road is 100% two-way with zero one-way airwall!
-    const ex = { ...exitInfo(this.layout!, 'back'), id: 'left' as const, dir: [0, 1] as [number, number], lane: { x0: HIDEOUT.exit.x0, x1: HIDEOUT.exit.x1, z0: PLAY.z1 - 0.8, z1: PLAY.z1 + 3.0 }, walk: [[gx, HIDEOUT.exit.z - 1.6], [gx, HIDEOUT.exit.z + 1.0]] as Array<[number, number]> };
+    this.exitSign = makeSign('嵩南古道', { w: 1.5, h: 0.6, post: 0.95 }); this.exitSign.position.set(2.9, 0, 12.1); this.stage!.root.add(this.exitSign);
+    this.trailAtmo = new HideoutTrailAtmosphere(this.stage!.def.mood, this.yardAtmo.weather === 'rain' ? 'rain' : 'none');
+    this.trailGustT = 1.2;
+    const ex = { ...exitInfo(this.layout!, 'back'), id: 'left' as const, dir: [0, 1] as [number, number], lane: { x0: HIDEOUT.exit.x0, x1: HIDEOUT.exit.x1, z0: PLAY.z1 - 0.8, z1: PLAY.z1 + 3.0 }, walk: [[gx, 11.4], [gx, 15.8], [-20.0, 15.8]] as Array<[number, number]> };
     this.doors = [{ ex, g: new THREE.Group(), lift: 1 }];
     this.banner.show('断碑古窑', '', 1.6);
     this.log.push('yard');
@@ -10246,8 +10474,9 @@ export class ActShow {
   private isFirstStoryBossKill(): boolean {
     const ai = this.region;
     if (this.route === 'north') {
+      const isLastNorth = ai === regionsFor('north').length - 1;
       return !this.poolBossRoom && !this.prologue && this.plan?.type === 'boss' && isBossRoom(ai, this.room, 'north')
-        && !!NORTH_AFTER[ai]?.length && (afterBoss(ai, 'north') === 'won' || !profile().seen[`north_after_${ai + 1}`]);
+        && !!NORTH_AFTER[ai]?.length && (isLastNorth || !profile().seen[`north_after_${ai + 1}`]);
     }
     return !this.poolBossRoom && !this.prologue && this.plan?.type === 'boss' && isBossRoom(ai, this.room)
       && !!CH_AFTER[ai]?.length && (ai === BOSS_AFTER.length - 1 || !profile().seen[BOSS_AFTER[ai]]);
@@ -10575,9 +10804,17 @@ export class ActShow {
     // road opens into the next region (a boon first, as any cleared fight)
     if (this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
       this.bosses++;
+      // feat/chapter-crossroads: mark chapter cleared permanently & award first-clear bonus
+      {
+        const p = profile();
+        if (markChapterCleared(p, this.route, this.region)) {
+          this.firstChapterClearBonus = firstClearBonus(this.route, this.region);
+        }
+        saveProfile();
+      }
       if (this.route === 'north') {
-        const ai = this.region, last = afterBoss(ai, 'north') === 'won';
-        if (NORTH_AFTER[ai]?.length && (last || seeOnce(`north_after_${ai + 1}`))) {
+        const ai = this.region, lastNorth = ai === regionsFor('north').length - 1;
+        if (NORTH_AFTER[ai]?.length && (lastNorth || seeOnce(`north_after_${ai + 1}`))) {
           this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 1.0);
           const kb = this.kneelingBoss;
           if (kb) {
@@ -10594,11 +10831,12 @@ export class ActShow {
           saveProfile();
           this.musicHold = null;
         }
-        if (last) {
+        if (lastNorth) {
           const p = profile(); p.seen['north_win'] = 1; saveProfile();
           await this.playNorthEnding();
           return;
         }
+        if (afterBoss(this.region, this.route, this.runMode) === 'won') { this.end(true); return; }
       } else {
         // (11-19 / act-114 / act-131 / act-137: canonical first-kill story boss kneels on-field with blade at throat until executed on cue in CH_AFTER!)
         const ai = this.region, last = ai === BOSS_AFTER.length - 1;
@@ -10622,9 +10860,9 @@ export class ActShow {
         if (!this.prologue && this.region === 0 && !profile().seen['met_huanyue'] && !hideoutProgress(profile(), this.dbgAllWeapons).rackBuilt) {
           await this.playFieldNewcomerEncounter('huanyue');
         }
-        if (afterBoss(this.region, this.route) === 'won') { this.end(true); return; }
+        if (afterBoss(this.region, this.route, this.runMode) === 'won') { this.end(true); return; }
       }
-      // 11-28: boss clear heals 30%; R1 boss grants Manual #1, R3 boss grants a boon, R2 & R4 grant a stat upgrade
+      // Gauntlet continuous mode: boss clear heals 30% and opens the door straight into the next region
       { const was = this.hero.hp; this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + Math.round(this.hero.maxHp * 0.30)); this.healFeed(was); this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp }); }
       if (this.region === 0 && !Object.keys(this.perks.moves).length) await this.manualPick();
       else await this.boonPick([0.08, 0.54, 0.38]);
@@ -10758,7 +10996,7 @@ export class ActShow {
     this.hud.on = true; this.phase = was === 'pick' ? 'pick' : was;
   }
   /** act-161 / Hades-2 bag: what the route planner knows of her hand and reward bag */
-  private runCtx(): RunCtx { return { boons: boonCount(this.perks), ups: upgradableBoons(this.perks).length, bag: this.rewardBag }; }
+  private runCtx(): RunCtx { return { boons: boonCount(this.perks), ups: upgradableBoons(this.perks).length, manuals: Object.keys(this.perks.moves).length, mode: this.runMode, bag: this.rewardBag }; }
   private scrollGives(region = this.region): 'manual' | 'boon' | 'up' {
     if (region >= 3 && Object.keys(this.perks.moves).length < 3 && drawManuals(this.perks.moves, 1, Math.random, this.hero?.weaponId).length) return 'manual';
     return freshBoons(this.perks, this.hero?.weaponId).length ? 'boon' : 'up';
@@ -11052,7 +11290,7 @@ export class ActShow {
       const premium = isPremiumEdition();
       const profNow = profile();
       const usedThirst = premium && thirstWeapon(profNow, this.dbgAllWeapons) === this.currentWeaponId(profNow);
-      const rooms = roomsWorth(this.region, this.room, false, this.route) + Math.max(0, this.bosses - 1) * 2;
+      const rooms = roomsWorth(this.region, this.room, false, this.route, this.runMode) + Math.max(0, this.bosses - 1) * 2;
       const preview = runReward({ rooms, elites: this.eliteKills, boss: this.bossKilled, won: false, kills: this.kills }, { premium, thirst: usedThirst });
       const hasHaul = preview.iron > 0 || preview.herb > 0;
       const exIron = Math.ceil(preview.iron * 0.5), exHerb = Math.ceil(preview.herb * 0.5);
@@ -11160,20 +11398,28 @@ export class ActShow {
     const b = this.banked;
     const haul = b ? { iron: b.iron, herb: b.herb, canUp: hasAffordable(prof) || hasMirrorAffordable(prof) } : undefined;
     const routeRegs = regionsFor(this.route);
-    const finalReg = routeRegs[routeRegs.length - 1];
+    const clearedReg = routeRegs[Math.max(0, Math.min(routeRegs.length - 1, this.region))] ?? routeRegs[routeRegs.length - 1];
+    const nextReg = this.runMode === 'chapter' && this.region + 1 < routeRegs.length ? routeRegs[this.region + 1] : null;
+    const isFinalWin = this.runMode === 'gauntlet' || this.region >= routeRegs.length - 1;
     const baseCard = won
       ? {
           boon: {
             id: 'again', school: 'sr' as never,
-            name: !this.usedRevive ? msg`${finalReg.name} · 孤刃独行` : finalReg.name,
+            name: isFinalWin && !this.usedRevive ? msg`${clearedReg.name} · 孤刃独行` : clearedReg.name,
             desc: [
-              spared ? msg`${EDEFS[finalReg.boss as EKind]?.name ?? ''}未死` : msg`${EDEFS[finalReg.boss as EKind]?.name ?? ''}伏诛`,
-              !this.usedRevive ? msg`孤刃独行通关 · 累胜 ${prof.soloWins ?? 1} 次 · 斩敌 ${this.kills}` : msg`斩敌 ${this.kills} · 点此归窑`,
+              spared ? msg`${EDEFS[clearedReg.boss as EKind]?.name ?? ''}未死` : msg`${EDEFS[clearedReg.boss as EKind]?.name ?? ''}伏诛`,
+              this.firstChapterClearBonus && nextReg
+                ? msg`首斩重赏 · 已解封「${nextReg.name}」`
+                : this.firstChapterClearBonus
+                  ? '首斩重赏 · 终局「千里独行」已解封'
+                  : isFinalWin && !this.usedRevive
+                    ? msg`孤刃独行通关 · 累胜 ${prof.soloWins ?? 1} 次 · 斩敌 ${this.kills}`
+                    : msg`斩敌 ${this.kills} · 点此归窑`,
             ],
             col: '#ffd070', glyph: BOONS.find(x => x.id === 'behead')!.glyph,
-            tag: !this.usedRevive ? '孤刃独行' : '通关',
+            tag: this.runMode === 'gauntlet' ? '千里独行' : this.firstChapterClearBonus ? '破章首斩' : !this.usedRevive ? '孤刃独行' : '本章破关',
           } as CardBoon,
-          tier: !this.usedRevive ? 2 : 1,
+          tier: !this.usedRevive || !!this.firstChapterClearBonus ? 2 : 1,
         }
       : returnCard(this.kills, false, haul);
 
@@ -12064,11 +12310,14 @@ export class ActShow {
   /** act-165 / act-174 / act-177 / dual-route: Hideout departure 3D put-on-hat ceremony (supports South Gate & West-North Gate) */
   private departAnim: { t: number; dur: number; hold: number; lifted: boolean; seated: boolean; freezeK: number | null; resolve: () => void } | null = null;
   private departZoom = 0;
-  private async playDepartHatCeremony(opts?: { preview?: boolean; freezeK?: number; route?: RouteId }) {
+  private async playDepartHatCeremony(opts?: { preview?: boolean; freezeK?: number; route?: RouteId; region?: number; mode?: RunMode; fromTrail?: HideoutTrail }) {
     if (this.phase === 'leaving' && !opts?.preview) return;
     const h = this.hero;
     if (!h) return;
     const route: RouteId = opts?.route ?? 'south';
+    const startRegion = opts?.region ?? 0;
+    const mode: RunMode = opts?.mode ?? 'chapter';
+    const trail = opts?.fromTrail ?? null;
     const E = HIDEOUT.exit, NE = HIDEOUT.northExit;
     const hasConicalHat = !!h.a.bones.hat && (
       this.wearing.id === 'fine_hat' || this.wearing.id === 'fine_hat_classic' ||
@@ -12077,8 +12326,11 @@ export class ActShow {
     );
     if (!hasConicalHat && !opts?.preview) {
       this.phase = 'leaving'; this.syncHeroHat(); WIPE.look = 'bamboo';
-      if (route === 'north') h.vel.set(-TUNE.heroSpeed * 0.8, 0, 0); else h.vel.set(0, 0, TUNE.heroSpeed * 0.8);
-      after(0.35, () => { void wipeTransit(() => this.startRun(true, route)); });
+      if (trail) {
+        h.vel.set(Math.sin(trail.departYaw) * TUNE.heroSpeed * 0.8, 0, Math.cos(trail.departYaw) * TUNE.heroSpeed * 0.8);
+      } else if (route === 'north') h.vel.set(-TUNE.heroSpeed * 0.8, 0, 0);
+      else h.vel.set(0, 0, TUNE.heroSpeed * 0.8);
+      after(0.35, () => { void wipeTransit(() => this.startRun(true, route, startRegion, mode)); });
       return;
     }
     this.phase = 'leaving';
@@ -12089,9 +12341,15 @@ export class ActShow {
     this.hideWorldPlates();
     this.exitGlow?.dispose(); this.exitGlow = null;
     this.northExitGlow?.dispose(); this.northExitGlow = null;
+    for (const { glow } of this.trailGlows.values()) glow.dispose();
+    this.trailGlows.clear();
     this.inp.latch(false);
-    // Keep Liu Bai right where she stopped at the chosen exit (no jarring lateral teleport)
-    if (route === 'north') {
+    // Keep Liu Bai right where she stopped at the trail fork end (zero lateral teleport)
+    if (trail) {
+      h.vel.set(0, 0, 0);
+      h.a.home.copy(h.pos); h.a.root.position.copy(h.pos);
+      h.a.yaw = trail.dir === 'w' ? -0.35 : trail.dir === 'e' ? 0.35 : 0.14;
+    } else if (route === 'north') {
       const gz = Math.max(NE.z0 + 0.25, Math.min(NE.z1 - 0.25, opts?.preview ? (NE.z0 + NE.z1) * 0.5 : h.pos.z));
       const gx = opts?.preview ? NE.x + 0.15 : Math.max(h.pos.x, NE.x + 0.06);
       h.pos.set(gx, 0, gz); h.vel.set(0, 0, 0);
@@ -12133,7 +12391,7 @@ export class ActShow {
     if (h.a.bones.weapon) h.a.bones.weapon.visible = true;
     h.scriptPose = null;
     WIPE.look = 'bamboo';
-    void wipeTransit(() => { this.departZoom = 0; this.hud.on = true; return this.startRun(true, route); });
+    void wipeTransit(() => { this.departZoom = 0; this.hud.on = true; return this.startRun(true, route, startRegion, mode); });
   }
   /** debug / captures: a fixed camera (__dh.cam([x,y,z],[lx,ly,lz],fov) / __dh.cam(null)) */
   camOverride: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
@@ -12602,7 +12860,7 @@ export class ActShow {
         this.npcMarks(dt, near);
       }
     } else { this.npcNear = null; this.hideHideoutLabels(); }
-    // the yard: slabs summon sparring partners, the rack swaps the costume, the back road starts a run
+    // the yard: slabs summon sparring partners, south/west mountain trails branch seamlessly into chapters
     if (this.phase === 'yard' && this.yard) {
       const ev = this.yard.update(dt, h.pos, h.y, this.foes.filter(f => f.st !== 'dead' && f.kind !== 'dummy').length);
       if (ev.summon) {
@@ -12615,18 +12873,7 @@ export class ActShow {
         h.pos.z = ev.plinth.z + 1.1; h.a.yaw = 0; fxSmoke(h.pos.clone().setY(0.6), 0x8a8a94, 10, { r: 0.6, spd: 1.2, up: 0.8, s: 0.4, life: 0.6 });
         this.banner.show(ev.wear.name, ev.wear.role || '', 1.2);
       }
-      const E = HIDEOUT.exit;
-      if (h.pos.z > E.z && h.pos.x > E.x0 - 0.2 && h.pos.x < E.x1 + 0.2) {
-        void this.playDepartHatCeremony({ route: 'south' });
-      }
-      const NE = HIDEOUT.northExit;
-      if (h.pos.x < NE.x + 0.15 && h.pos.z > NE.z0 - 0.15 && h.pos.z < NE.z1 + 0.15) {
-        if (hideoutProgress(profile(), this.dbgAllWeapons).northUnlocked) {
-          void this.playDepartHatCeremony({ route: 'north' });
-        } else {
-          h.pos.x = Math.max(h.pos.x, NE.x + 0.22);
-        }
-      }
+      this.updateHideoutTrails(dt);
     }
     this.decoyStep(dt); this.pinStep(dt); this.markStep(); this.dodgeGhostStep(rdt);
     // 乘风 (swiftWind) 叠层衰减 & 护体 (wardQi) 周期护盾再生
@@ -13276,9 +13523,11 @@ export class ActShow {
     const lead = this.camLeadV, want = h.pos.clone().add(lead).add(this.frameLean);
     // enemies come from the back of the room: the view sits a little ahead of the hero
     // held inside the room: 2.7 m in from the side edges, 2 m from the back, 3.2 m from the front (on the 2x stage it roams much more)
-    const nr = this.yard?.near ?? 0, xc = (PLAY.x0 + PLAY.x1) / 2, xr = (PLAY.x1 - PLAY.x0) / 2 - 2.7 + 1.0 * nr;
-    const yardOut = (this.phase === 'yard' || (this.phase === 'leaving' && this.room < 0)) && h.pos.z > 6.2;
-    want.z -= yardOut ? 0.0 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + 2.0, Math.min(PLAY.z1 - (yardOut ? 0.6 : 3.2), want.z)); want.y = 0;
+    const nr = this.yard?.near ?? 0, xc = (PLAY.x0 + PLAY.x1) / 2;
+    const yardOut = (this.phase === 'yard' || (this.phase === 'leaving' && this.room === -1)) && (h.pos.z > 6.2 || h.pos.x < -13.5);
+    const lookNorthStairs = yardOut && h.pos.x < -15.0 && h.pos.z < -6.0;
+    const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
+    want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(PLAY.z1 - (yardOut ? 0.6 : 3.2), want.z)); want.y = 0;
     this.cam.lerp(want, 1 - Math.exp(-5 * rdt)); followShadow(this.cam.x, this.cam.z); this.camSprings(rdt);
     // the charge: the gold ring round the feet fills, sparks off the blade's point (faster as it fills), a flash when full
     const ch = h.charge; this.ring.visible = ch > 0.01;

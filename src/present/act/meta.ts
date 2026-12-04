@@ -413,7 +413,7 @@ export function runMods(p: Profile): RunMods {
   };
 }
 
-export interface RunStats { rooms: number; elites: number; boss: boolean; won: boolean; kills: number }
+export interface RunStats { rooms: number; elites: number; boss: boolean; won: boolean; kills: number; /** true when completing the final chapter / full gauntlet (default = won); intermediate chapter clears leave p.wins unchanged */ finalWin?: boolean }
 export interface RunRewardOpts { premium?: boolean; thirst?: boolean }
 
 export function runReward(s: RunStats, opts: RunRewardOpts = {}): { iron: number; herb: number } {
@@ -431,8 +431,12 @@ export function bank(p: Profile, s: RunStats, opts: RunRewardOpts = {}): { iron:
   p.iron += reward.iron;
   p.herb += reward.herb;
   p.runs += 1;
-  if (s.won) p.wins += 1;
-  else p.deaths += 1;
+  if (s.won) {
+    p.chapterWins = (p.chapterWins ?? 0) + 1;
+    if (s.finalWin ?? true) p.wins += 1;
+  } else {
+    p.deaths += 1;
+  }
   return reward;
 }
 

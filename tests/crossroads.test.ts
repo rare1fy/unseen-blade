@@ -1,0 +1,308 @@
+// 分章独立肉鸽与断碑古窑无缝自然分岔山道单测（feat/chapter-crossroads）：
+// 覆盖 chapters.ts 进度/旧档兼容、meta.ts finalWin 保护、run.ts 7 间构筑加速节奏、
+// 以及 hideoutTrails.ts + hideout.ts 无缝拓宽地形、实体环境路障、三态里程界碑与院内↔岔路实时气候插值。
+import { describe, expect, it, vi } from 'vitest';
+
+const applyMoodSpy = vi.fn();
+const ambientTickSpy = vi.fn();
+const weatherSoundSpy = vi.fn();
+const cueSpy = vi.fn();
+
+vi.mock('../src/present/scenes/stage', () => ({
+  applyMood: (...args: unknown[]) => applyMoodSpy(...args),
+  showStage: vi.fn(),
+  currentStage: vi.fn(),
+  followShadow: vi.fn(),
+}));
+vi.mock('../src/present/scenes/cards', () => ({
+  ambientTick: (...args: unknown[]) => ambientTickSpy(...args),
+  addCardKind: vi.fn(),
+}));
+vi.mock('../src/present/look/post', () => ({
+  GRADE: { exposure: 1.2, bloomThreshold: 1.18 },
+}));
+vi.mock('../src/audio/audio', () => ({
+  audio: { setWeatherSound: (...args: unknown[]) => weatherSoundSpy(...args) },
+}));
+vi.mock('../src/audio/cues', () => ({
+  cue: (...args: unknown[]) => cueSpy(...args),
+}));
+vi.mock('../src/present/fx/fx', () => ({
+  trailSeg: vi.fn(), fxRing: vi.fn(), fxSparks: vi.fn(), fxSmoke: vi.fn(), fxGlow: vi.fn(), fxEmbers: vi.fn(), fxFlare: vi.fn(), fxImpact: vi.fn(), fxChips: vi.fn(),
+}));
+vi.mock('../src/present/fx/skillFx', () => ({ fxAfterimage: vi.fn(), fxBolt: vi.fn(), fxShock: vi.fn() }));
+vi.mock('../src/present/fx/blocks', () => ({ addBlock: vi.fn() }));
+vi.mock('../src/present/bestiary/battle', () => ({ BattleActor: class {} }));
+vi.mock('../src/present/ronin/models', () => ({}));
+
+import * as THREE from 'three';
+import { VoxWorld } from '../src/present/look/voxkit';
+import { CELL } from '../src/present/bestiary/kit';
+import { REGIONS, NORTH_REGIONS } from '../src/present/act/regions';
+import { BOSS_AFTER } from '../src/present/act/scripts';
+import type { Profile } from '../src/present/act/profile';
+import {
+  isChapterCleared, isChapterUnlocked, clearedChapterCount, isGauntletUnlocked,
+  currentTargetChapter, chapterState, markChapterCleared, firstClearBonus,
+} from '../src/present/act/chapters';
+import { bank } from '../src/present/act/meta';
+import { shopPriceMul, roomsIn } from '../src/present/act/flow';
+import { doorsFrom, firstRoom, freshRewardBag, RUN_ROOMS, type RoomType } from '../src/present/act/run';
+import { HIDEOUT, hideoutScene, hideoutSolids } from '../src/present/act/hideout';
+import {
+  HIDEOUT_TRAILS, HideoutTrailAtmosphere, buildTrailStateMesh, hideoutTrailLockSolids, isOnHideoutTrail,
+} from '../src/present/act/hideoutTrails';
+import { LOCALES } from '../src/present/asm/registry';
+import type { Locale } from '../src/present/asm/types';
+import font from '../ui/font.js';
+import EN from '../src/present/act/en.json';
+
+for (const r of [...REGIONS, ...NORTH_REGIONS]) {
+  for (const id of [...r.locales, r.bossLocale]) {
+    LOCALES[id] ??= { id, name: id, theme: 'test', layouts: [], landmarks: [], groups: [], floor() {} } as Locale;
+  }
+}
+
+const rng = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+function freshProfile(patch: Partial<Profile> = {}): Profile {
+  return {
+    v: 1, iron: 0, herb: 0, runs: 0, wins: 0, deaths: 0, bestRegion: 0,
+    perks: {}, mirror: {}, seen: {}, bonds: {}, at: 0,
+    ...patch,
+  };
+}
+
+describe('分章独立肉鸽进度（chapters.ts）', () => {
+  it('全新存档仅开首章、逐章通关永久解封下一章、全章通关解封千里独行', () => {
+    const p = freshProfile();
+    expect(isChapterUnlocked(p, 'south', 0)).toBe(true);
+    expect(isChapterUnlocked(p, 'south', 1)).toBe(false);
+    expect(chapterState(p, 'south', 0)).toBe('active');
+    expect(chapterState(p, 'south', 1)).toBe('locked');
+    expect(currentTargetChapter(p, 'south')).toBe(0);
+    expect(isGauntletUnlocked(p, 'south')).toBe(false);
+
+    expect(markChapterCleared(p, 'south', 0)).toBe(true);
+    expect(markChapterCleared(p, 'south', 0)).toBe(false);
+    expect(chapterState(p, 'south', 0)).toBe('cleared');
+    expect(chapterState(p, 'south', 1)).toBe('active');
+    expect(chapterState(p, 'south', 2)).toBe('locked');
+    expect(currentTargetChapter(p, 'south')).toBe(1);
+    expect(clearedChapterCount(p, 'south')).toBe(1);
+
+    for (let i = 1; i < REGIONS.length; i++) expect(markChapterCleared(p, 'south', i)).toBe(true);
+    expect(clearedChapterCount(p, 'south')).toBe(REGIONS.length);
+    expect(isGauntletUnlocked(p, 'south')).toBe(true);
+
+    expect(isChapterUnlocked(p, 'north', 0)).toBe(true);
+    expect(isChapterUnlocked(p, 'north', 1)).toBe(false);
+    for (let i = 0; i < NORTH_REGIONS.length; i++) expect(markChapterCleared(p, 'north', i)).toBe(true);
+    expect(isGauntletUnlocked(p, 'north')).toBe(true);
+  });
+
+  it('旧版一命五关存档平滑兼容（seen / bestRegion / wins / northWins）', () => {
+    const pSeen = freshProfile({ seen: { [BOSS_AFTER[0]]: 1 } });
+    expect(isChapterCleared(pSeen, 'south', 0)).toBe(true);
+    expect(isChapterUnlocked(pSeen, 'south', 1)).toBe(true);
+    expect(isChapterUnlocked(pSeen, 'south', 2)).toBe(false);
+
+    const pBest = freshProfile({ bestRegion: 2 });
+    expect(isChapterCleared(pBest, 'south', 0)).toBe(true);
+    expect(isChapterCleared(pBest, 'south', 1)).toBe(true);
+    expect(isChapterUnlocked(pBest, 'south', 2)).toBe(true);
+
+    const pWin = freshProfile({ wins: 1 });
+    for (let i = 0; i < REGIONS.length; i++) expect(isChapterCleared(pWin, 'south', i)).toBe(true);
+    expect(isGauntletUnlocked(pWin, 'south')).toBe(true);
+
+    const pNorthWin = freshProfile({ northWins: 1 });
+    for (let i = 0; i < NORTH_REGIONS.length; i++) expect(isChapterCleared(pNorthWin, 'north', i)).toBe(true);
+    expect(isGauntletUnlocked(pNorthWin, 'north')).toBe(true);
+  });
+
+  it('首斩重赏随章节递增，且北线高于南线', () => {
+    for (let i = 1; i < 5; i++) {
+      expect(firstClearBonus('south', i).iron).toBeGreaterThan(firstClearBonus('south', i - 1).iron);
+    }
+    expect(firstClearBonus('north', 0).iron).toBeGreaterThan(firstClearBonus('south', 0).iron);
+  });
+
+  it('bank() 仅在终章/全线通关（finalWin）时自增 p.wins，避免首章过关误开北线剧情门', () => {
+    const p = freshProfile();
+    bank(p, { rooms: 7, kills: 20, elites: 1, boss: true, won: true, finalWin: false });
+    expect(p.chapterWins).toBe(1);
+    expect(p.wins).toBe(0);
+
+    bank(p, { rooms: 7, kills: 25, elites: 1, boss: true, won: true, finalWin: true });
+    expect(p.chapterWins).toBe(2);
+    expect(p.wins).toBe(1);
+  });
+});
+
+describe('单章 7 间构筑加速节奏（run.ts + flow.ts）', () => {
+  it('南线 5 章与北线 4 章统一为 7 间（6 间 + 1 间首领）', () => {
+    expect(RUN_ROOMS).toBe(7);
+    for (let i = 0; i < REGIONS.length; i++) expect(roomsIn(i, 'south')).toBe(7);
+    for (let i = 0; i < NORTH_REGIONS.length; i++) expect(roomsIn(i, 'north')).toBe(7);
+  });
+
+  it('单章奖励袋秘传密度 50%，首间给流派秘传，第 3 间与第 5 间保底 2 本刀谱', () => {
+    const chBag = freshRewardBag('chapter');
+    expect(chBag.filter(k => k === 'boon').length / chBag.length).toBe(0.5);
+    const gBag = freshRewardBag('gauntlet');
+    expect(gBag.filter(k => k === 'boon').length / gBag.length).toBeLessThan(0.2);
+
+    for (const route of ['south', 'north'] as const) {
+      const len = route === 'south' ? REGIONS.length : NORTH_REGIONS.length;
+      for (let ri = 0; ri < len; ri++) {
+        const f = firstRoom(rng(17 + ri), route, ri);
+        expect(f.type).toBe('fight');
+        expect(f.reward?.k).toBe('boon');
+
+        const visited2: RoomType[] = ['fight', 'fight'];
+        const d2 = doorsFrom(1, visited2, rng(31 + ri), ri, { boons: 1, ups: 0, manuals: 0, mode: 'chapter', bag: freshRewardBag('chapter') }, false, route);
+        expect(d2.some(d => d.reward?.k === 'manual')).toBe(true);
+
+        const visited4: RoomType[] = ['fight', 'fight', 'fight', 'fight'];
+        const d4 = doorsFrom(3, visited4, rng(47 + ri), ri, { boons: 3, ups: 0, manuals: 1, mode: 'chapter', bag: freshRewardBag('chapter') }, false, route);
+        expect(d4.some(d => d.reward?.k === 'manual')).toBe(true);
+      }
+    }
+  });
+
+  it('商店物价在单章模式保持亲民，千里独行模式更高', () => {
+    expect(shopPriceMul(0, 'chapter')).toBe(1.0);
+    expect(shopPriceMul(4, 'chapter')).toBeLessThanOrEqual(1.25);
+    expect(shopPriceMul(4, 'gauntlet')).toBeGreaterThan(shopPriceMul(4, 'chapter'));
+  });
+});
+
+describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts）', () => {
+  function mockCtx(w: VoxWorld) {
+    return {
+      w,
+      cut: new VoxWorld(CELL),
+      root: new THREE.Group(),
+      light: vi.fn(),
+      flame: vi.fn(),
+      smoke: vi.fn(),
+      mist: vi.fn(),
+      shaft: vi.fn(),
+      ribbon: vi.fn(),
+      glow: vi.fn(),
+      water: vi.fn(),
+      ambient: vi.fn(),
+      rune: vi.fn(),
+      onPhase: vi.fn(),
+      add: vi.fn(),
+      cutEaves: vi.fn(),
+      earthHole: vi.fn(),
+      cards: { add: vi.fn() },
+    } as never;
+  }
+
+  it('11 条自然分岔山道（南 6 + 北 5）全部位于拓宽古窑边界内，且与主院无重叠', () => {
+    expect(HIDEOUT_TRAILS.length).toBe(11);
+    expect(HIDEOUT_TRAILS.filter(t => t.route === 'south').length).toBe(6);
+    expect(HIDEOUT_TRAILS.filter(t => t.route === 'north').length).toBe(5);
+    expect(new Set(HIDEOUT_TRAILS.map(t => t.id)).size).toBe(11);
+
+    for (const t of HIDEOUT_TRAILS) {
+      const cx = (t.corridor.x0 + t.corridor.x1) * 0.5;
+      const cz = (t.corridor.z0 + t.corridor.z1) * 0.5;
+      expect(isOnHideoutTrail(cx, cz)).toBe(true);
+      expect(cx).toBeGreaterThanOrEqual(HIDEOUT.floor.x0);
+      expect(cx).toBeLessThanOrEqual(HIDEOUT.floor.x1);
+      expect(cz).toBeGreaterThanOrEqual(HIDEOUT.floor.z0);
+      expect(cz).toBeLessThanOrEqual(HIDEOUT.floor.z1);
+      // Native GateGlow exit center must lie inside floor bounds and trigger box so stepping onto the glow triggers departure
+      const [ex, ez] = t.exitPos;
+      expect(ex).toBeGreaterThanOrEqual(HIDEOUT.floor.x0);
+      expect(ex).toBeLessThanOrEqual(HIDEOUT.floor.x1);
+      expect(ez).toBeGreaterThanOrEqual(HIDEOUT.floor.z0);
+      expect(ez).toBeLessThanOrEqual(HIDEOUT.floor.z1);
+      expect(ex).toBeGreaterThanOrEqual(t.trigger.x0);
+      expect(ex).toBeLessThanOrEqual(t.trigger.x1);
+      expect(ez).toBeGreaterThanOrEqual(t.trigger.z0);
+      expect(ez).toBeLessThanOrEqual(t.trigger.z1);
+      expect(t.exitWidth).toBeGreaterThanOrEqual(2.4);
+    }
+    // Every pair of branching trails must be geometrically disjoint (zero crossing corridors!)
+    for (let i = 0; i < HIDEOUT_TRAILS.length; i++) {
+      for (let j = i + 1; j < HIDEOUT_TRAILS.length; j++) {
+        const a = HIDEOUT_TRAILS[i].corridor, b = HIDEOUT_TRAILS[j].corridor;
+        const overlapX = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+        const overlapZ = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
+        expect(overlapX > 0.05 && overlapZ > 0.05, `${HIDEOUT_TRAILS[i].id} overlaps ${HIDEOUT_TRAILS[j].id}`).toBe(false);
+      }
+    }
+
+    // Expanded Hideout builds cleanly into VoxWorld with zero errors
+    const w = new VoxWorld(CELL);
+    hideoutScene({ time: 'dusk', weather: 'clear' }).build(mockCtx(w));
+    const meshes = w.build({ rim: 0.2, edge: 0.12, ground: true });
+    expect(meshes.length).toBeGreaterThan(0);
+    expect(hideoutSolids().length).toBeGreaterThan(20);
+  });
+
+  it('实体环境路障仅阻挡未解锁岔路，三态路障/里碑/战旗模型均可正常构建', () => {
+    const lockedIds = new Set(HIDEOUT_TRAILS.filter(t => t.id !== 's0').map(t => t.id));
+    const locks = hideoutTrailLockSolids(lockedIds);
+    expect(locks.length).toBe(lockedIds.size);
+    expect(hideoutTrailLockSolids(new Set()).length).toBe(0);
+
+    for (const t of HIDEOUT_TRAILS) {
+      for (const st of ['locked', 'active', 'cleared'] as const) {
+        const grp = buildTrailStateMesh(t, st);
+        expect(grp.children.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('院内保持古窑原本氛围，走入南/北任意分岔山道后平滑切换对应气候且无 NaN，折返进院柔和回暖', () => {
+    applyMoodSpy.mockClear();
+    ambientTickSpy.mockClear();
+    const baseMood = hideoutScene({ time: 'dusk', weather: 'clear' }).mood;
+    const allUnlocked = new Set(HIDEOUT_TRAILS.map(t => t.id));
+    const atmo = new HideoutTrailAtmosphere(baseMood, 'none');
+
+    // Inside Hideout courtyard -> stays on base mood (no dominant trail)
+    atmo.update(0.4, 2.0, 0.08, allUnlocked);
+    expect(atmo.dominantTrail()).toBeNull();
+
+    // Walk down every South and North trail -> smooth dominant trail switch & finite mood numbers
+    for (const t of HIDEOUT_TRAILS) {
+      const tx = (t.corridor.x0 + t.corridor.x1) * 0.5;
+      const tz = (t.corridor.z0 + t.corridor.z1) * 0.5;
+      for (let i = 0; i < 32; i++) atmo.update(tx, tz, 0.08, allUnlocked);
+      expect(atmo.dominantTrail()?.id).toBe(t.id);
+      const lastMood = applyMoodSpy.mock.calls[applyMoodSpy.mock.calls.length - 1][0];
+      expect(Number.isFinite(lastMood.fogD)).toBe(true);
+      expect(Number.isFinite(lastMood.hemiI)).toBe(true);
+      expect(Number.isFinite(lastMood.bg)).toBe(true);
+    }
+
+    // Walk back into Hideout courtyard -> dominant trail clears back to null
+    for (let i = 0; i < 32; i++) atmo.update(0.4, 2.0, 0.08, allUnlocked);
+    expect(atmo.dominantTrail()).toBeNull();
+    expect(ambientTickSpy).toHaveBeenCalled();
+    atmo.dispose();
+  });
+
+  it('所有分岔山道与文案新增汉字均包含在烘焙字库 ui/font.js 中', () => {
+    const glyphs = new Set((font as { chars: string }).chars);
+    const missing: string[] = [];
+    const texts = [
+      ...HIDEOUT_TRAILS.flatMap(t => [t.title, t.boss, t.sub, t.lockHint]),
+      '嵩南古道', '前路受阻', '未开放', '顺路出征', '顺路重温', '顺路连战', '千里独行', '本章破关', '破章首斩',
+    ];
+    for (const txt of texts) {
+      if (EN[txt as keyof typeof EN] !== undefined) expect(EN[txt as keyof typeof EN]).toBeTruthy();
+      for (const ch of txt) {
+        if (/[\u4e00-\u9fff]/.test(ch) && !glyphs.has(ch) && !missing.includes(ch)) missing.push(ch);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});

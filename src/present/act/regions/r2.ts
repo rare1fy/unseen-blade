@@ -45,7 +45,7 @@ const BOSS_WAVES_2 = [['ly_shield', 'ly_halberd', 'ly_xbow', 'ly_torch', 'ly_loo
 
 export const REGION_2: RegionDef = {
   id: 'r2_luoyang', name: '洛阳余烬', tag: '焦柱生烟，烈火铸钱',
-  locales: ['ly_road', 'ly_ward'], bossLocale: 'ly_mint', rooms: 7,
+  locales: ['ly_road', 'ly_ward'], bossLocale: 'ly_mint', rooms: 6,
   waves: waves2, bossWaves: BOSS_WAVES_2, boss: 'ly_boss',
   // a burned city: dusk and night, the fires the light; no snow
   spec: { season: 'autumn' },

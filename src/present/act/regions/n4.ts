@@ -42,7 +42,7 @@ export const NORTH_4: RegionDef = {
   tag: '雄关雪压，黑白棋局',
   locales: ['nr4_pass'],
   bossLocale: 'nr4_board',
-  rooms: 5,
+  rooms: 6,
   waves: wavesN4,
   bossWaves: BOSS_WAVES_N4,
   boss: 'nr4_boss',

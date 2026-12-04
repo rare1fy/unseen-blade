@@ -31,9 +31,9 @@ describe('一局五关', () => {
     expect(new Set(REGIONS.map(r => r.id)).size).toBe(REGIONS.length);
     for (const r of REGIONS) { expect(r.locales.length).toBeGreaterThanOrEqual(2); expect(r.locales).not.toContain(r.bossLocale); expect(r.rooms).toBeGreaterThanOrEqual(3); }
   });
-  it('第一关扩充至 8 间（7 间 + 渠帅），头目是黄巾渠帅', () => {
-    expect(roomsIn(0)).toBe(RUN_ROOMS); expect(RUN_ROOMS).toBe(8); expect(REGION_1.boss).toBe('hj_boss'); expect(REGION_1.bossLocale).toBe('hj_temple');
-    expect(isBossRoom(0, 7)).toBe(true); expect(isBossRoom(0, 6)).toBe(false);
+  it('每章统一精炼至 7 间（6 间铺垫 + 1 间首领），第一章头目是黄巾渠帅', () => {
+    expect(roomsIn(0)).toBe(RUN_ROOMS); expect(RUN_ROOMS).toBe(7); expect(REGION_1.boss).toBe('hj_boss'); expect(REGION_1.bossLocale).toBe('hj_temple');
+    expect(isBossRoom(0, 6)).toBe(true); expect(isBossRoom(0, 5)).toBe(false);
     expect(roomInfo('boss', 0).name).toBe('首领'); expect(roomInfo('fight', 0).line).toBe('杀退拦路黄巾贼');
   });
   it('每关的头目是头目、头目间里有它，每种兵都登记了（模型合进来以后）', () => {
@@ -68,26 +68,45 @@ describe('一局五关', () => {
       expect(visited[visited.length - 1]).toBe('boss'); expect(visited).toHaveLength(roomsIn(ri));
     }
   });
-  it('打完头目进下一关的第一间，最后一关打完是通关', () => {
-    for (let ri = 0; ri < REGIONS.length - 1; ri++) expect(afterBoss(ri)).toBe(ri + 1);
-    expect(afterBoss(REGIONS.length - 1)).toBe('won');
-    // walking the whole run region by region ends in a win after every region's boss, in order
+  it('分章模式打完本章首领即通关归窑；千里独行连战模式逐关贯通至终关', () => {
+    for (let ri = 0; ri < REGIONS.length; ri++) expect(afterBoss(ri, 'south', 'chapter')).toBe('won');
+    for (let ri = 0; ri < REGIONS.length - 1; ri++) expect(afterBoss(ri, 'south', 'gauntlet')).toBe(ri + 1);
+    expect(afterBoss(REGIONS.length - 1, 'south', 'gauntlet')).toBe('won');
+    // gauntlet mode walks region by region in order until the final boss
     const bosses: string[] = []; let ri: number | 'won' = 0;
-    while (ri !== 'won') { bosses.push(REGIONS[ri].boss); ri = afterBoss(ri); }
+    while (ri !== 'won') { bosses.push(REGIONS[ri].boss); ri = afterBoss(ri, 'south', 'gauntlet'); }
     expect(bosses).toEqual(REGIONS.map(r => r.boss));
     expect(regionBanner(1)).toEqual({ title: '洛阳余烬', sub: '焦柱生烟，烈火铸钱' });
   });
-  it('局外货币：越往后的关一间算得越多（act-161：1 / 1.2 / 1.4 / 1.7 / 2）', () => {
-    const r0 = roomsIn(0), r1 = roomsIn(1), W = [1, 1.2, 1.4, 1.7, 2.0];
-    expect(roomsWorth(0, 0)).toBe(0); expect(roomsWorth(0, 3)).toBe(3);
-    expect(roomsWorth(1, 2)).toBeCloseTo(r0 + 2 * 1.2, 6);
-    expect(roomsWorth(2, 2)).toBeCloseTo(r0 + r1 * 1.2 + 2 * 1.4, 6);
+  it('局外货币：分章模式按单章阶梯加成，千里独行模式跨关累计', () => {
+    const r0 = roomsIn(0), r1 = roomsIn(1);
+    const CH = [1.1, 1.45, 1.85, 2.3, 2.8];
+    expect(roomsWorth(0, 0, false, 'south', 'chapter')).toBe(0);
+    expect(roomsWorth(0, 3, false, 'south', 'chapter')).toBeCloseTo(3 * CH[0], 6);
+    expect(roomsWorth(2, 4, false, 'south', 'chapter')).toBeCloseTo(4 * CH[2], 6);
+    expect(roomsWorth(4, 0, true, 'south', 'chapter')).toBeCloseTo(roomsIn(4) * CH[4], 6);
+
+    const W = [1, 1.2, 1.4, 1.7, 2.0];
+    expect(roomsWorth(0, 0, false, 'south', 'gauntlet')).toBe(0);
+    expect(roomsWorth(0, 3, false, 'south', 'gauntlet')).toBe(3);
+    expect(roomsWorth(1, 2, false, 'south', 'gauntlet')).toBeCloseTo(r0 + 2 * 1.2, 6);
+    expect(roomsWorth(2, 2, false, 'south', 'gauntlet')).toBeCloseTo(r0 + r1 * 1.2 + 2 * 1.4, 6);
     const last = REGIONS.length - 1, all = REGIONS.reduce((n, _r, i) => n + roomsIn(i) * W[i], 0);
-    expect(roomsWorth(last, roomsIn(last) - 1, true)).toBeCloseTo(all, 6);
+    expect(roomsWorth(last, roomsIn(last) - 1, true, 'south', 'gauntlet')).toBeCloseTo(all, 6);
   });
-  it('难度：按哈迪斯2曲线逐关加码', () => {
-    expect(regionScale(0)).toEqual({ hp: 1.25, dmg: 1.15, quick: 0.98, calm: 0, attackers: 2 });
-    for (let i = 1; i < 5; i++) { const a = regionScale(i - 1), b = regionScale(i); expect(b.hp).toBeGreaterThan(a.hp); expect(b.dmg).toBeGreaterThan(a.dmg); expect(b.quick).toBeGreaterThan(a.quick); expect(b.calm).toBeLessThan(a.calm); expect(b.attackers).toBeGreaterThanOrEqual(a.attackers); }
+  it('难度：分章曲线适配局外养成，千里独行曲线更陡峭以匹配滚雪球', () => {
+    expect(regionScale(0, 'chapter')).toEqual({ hp: 1.20, dmg: 1.10, quick: 0.98, calm: 0, attackers: 2 });
+    expect(regionScale(0, 'gauntlet')).toEqual({ hp: 1.25, dmg: 1.15, quick: 0.98, calm: 0, attackers: 2 });
+    for (let i = 1; i < 5; i++) {
+      for (const mode of ['chapter', 'gauntlet'] as const) {
+        const a = regionScale(i - 1, mode), b = regionScale(i, mode);
+        expect(b.hp).toBeGreaterThan(a.hp); expect(b.dmg).toBeGreaterThan(a.dmg);
+        expect(b.quick).toBeGreaterThan(a.quick); expect(b.calm).toBeLessThan(a.calm);
+        expect(b.attackers).toBeGreaterThanOrEqual(a.attackers);
+      }
+      expect(regionScale(i, 'gauntlet').hp).toBeGreaterThan(regionScale(i, 'chapter').hp);
+      expect(regionScale(i, 'gauntlet').dmg).toBeGreaterThan(regionScale(i, 'chapter').dmg);
+    }
   });
   it('各关头目间路牌统一写作「首领」，不提前剧透具体身份', () => {
     for (let ri = 0; ri < 5; ri++) expect(roomInfo('boss', ri).name).toBe('首领');

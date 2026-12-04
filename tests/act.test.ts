@@ -395,7 +395,7 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(SRC['src/present/act/cards3d.ts']).toContain('this.dojoStage');
     expect(SRC['src/present/act/cards3d.ts']).not.toContain('rerollPlaque()');
     expect(SRC['src/present/act/show.ts']).toContain('UI_LOOK.modalDim');
-    expect(SRC['src/present/act/show.ts']).toContain('new GateGlow(');
+    expect(SRC['src/present/act/show.ts']).toContain('HideoutTrailAtmosphere');
     expect(SRC['src/present/act/show.ts']).toContain("sayMerchant('greet')");
     expect(SRC['src/present/act/show.ts']).toContain("sayMerchant('buy')");
     expect(SRC['src/present/act/prologue.ts']).toContain('setHurtBreath(true)');

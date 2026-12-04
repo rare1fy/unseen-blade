@@ -13,6 +13,7 @@ import type { RoomPlan, RoomType } from './run';
 import type { ShopSpecial } from './stations';
 import { regionsFor } from './regions';
 import type { RouteId } from './regionDef';
+import type { RunMode } from './chapters';
 import { language, msg, t } from './i18n';
 
 export const RUN_SAVE_KEY = 'ub.run.v1';
@@ -22,6 +23,8 @@ export interface RunSave {
   at: number;
   /** Dual-route id ('south' 讨债旧道 / 'north' 北出官道); defaults to 'south' for legacy saves */
   route?: RouteId;
+  /** Run mode ('chapter' single-chapter expedition | 'gauntlet' full-route continuous marathon) */
+  mode?: RunMode;
   region: number;
   room: number;
   locale: string;
@@ -94,6 +97,7 @@ export function loadRunSave(): RunSave | null {
       v: 1,
       at: typeof d.at === 'number' ? d.at : Date.now(),
       route,
+      mode: d.mode === 'gauntlet' ? 'gauntlet' : 'chapter',
       region: Math.floor(d.region),
       room: Math.floor(d.room),
       locale: typeof d.locale === 'string' && d.locale ? d.locale : d.plan.locale,
