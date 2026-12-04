@@ -130,6 +130,8 @@
   "{0}不足：要 {1}，当前 {2}": "Need {1} {0}, have {2}",
   "{0}伏诛": "Felled {0}.",
   "{0}击飞轰木栅": "{0}Launch into barricade",
+  "{0}挥刀击飞": "{0}Slash to launch",
+  "{0}挥刀击飞 · 轰木栅": "{0}Slash to launch into barricade",
   "{0}切{1}": "{0} {1}",
   "{0}卦 · 已定": "{0} Omen · Set",
   "{0}卦（已定）": "{0} Omen (Set)",

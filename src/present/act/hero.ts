@@ -92,6 +92,8 @@ export interface HeroWorld {
   foes: Foe[];
   /** act-27: the aim of a held dart in the world (the dart button dragged, or the stick), or null */
   aimWorld?(): THREE.Vector3 | null;
+  /** Scene puzzle dart targets (far-shore drawbridge ropes, unsolved bells, undrained sluice wheels) for fallback auto-aim when no foe is targeted. */
+  puzzleDartTargets?(): Array<{ x: number; y: number; z: number }>;
   /** act-19 挑空斩: a rising cut — the light foes in the arc go up into the air */
   launch?(o: { from: THREE.Vector3; yaw: number; range: number; half: number; dmg: number }): number;
   /** act-19 飞踢: the kick lands — the first foe in front is sent flying along dir */
@@ -1013,6 +1015,21 @@ export class Hero {
         score = 100 + facePenalty + l * 0.75 + ang * (stickPush ? 6.5 : 2.0);
       }
       if (score < bd) { bd = score; best = f; }
+    }
+    if (!best && w.puzzleDartTargets) {
+      let bestPuz: { x: number; y: number; z: number } | null = null, bp = 1e9;
+      const maxAng = aim ? 0.30 : 0.72;
+      for (const pt of w.puzzleDartTargets()) {
+        const dx = pt.x - this.pos.x, dz = pt.z - this.pos.z, l = Math.hypot(dx, dz);
+        if (l > TUNE.dartRange || l < 0.5) continue;
+        const ang = Math.acos(Math.max(-1, Math.min(1, (dx * want.x + dz * want.z) / l)));
+        if (ang > maxAng) continue;
+        const score = ang * 4.0 + l * 0.2;
+        if (score < bp) { bp = score; bestPuz = pt; }
+      }
+      if (bestPuz) {
+        return { dir: V3(bestPuz.x - from.x, bestPuz.y - from.y, bestPuz.z - from.z).normalize(), target: null };
+      }
     }
     return { dir: best ? best.a.chest().sub(from).normalize() : want.clone().setY(-0.03).normalize(), target: best };
   }

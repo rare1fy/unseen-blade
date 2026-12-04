@@ -6403,7 +6403,48 @@ export class ActShow {
         this.props.slideBlocked = (x, z, rr) => {
           if (!this.grid) return x < PLAY.x0 + rr || x > PLAY.x1 - rr || z < PLAY.z0 + rr || z > PLAY.z1 - rr;
           if (this.grid.at(x, z) === OUT) return true;
-          return !this.solids.free(x, z, rr * 0.5, 0, this.grid.groundAt(x, z) + 1.45);
+          const gy = this.grid.groundAt(x, z);
+          const pad = rr * 0.5;
+          for (const s of this.solids.list) {
+            if (!s.on) continue;
+            // Rolling bowling bombs glide cleanly past flimsy small props (pots, crates, hay, lamps, banners, oil jars)
+            // and only detonate on walls, barricades (OUT), heavy covers, standing pillars, or puzzle posts!
+            if (s.kind === 'prop' && s.tag) {
+              const pk = (s.tag as { kind?: string }).kind;
+              if (pk && pk !== 'pillar' && pk !== 'fence' && pk !== 'rack') continue;
+            }
+            const topY = (s.baseY ?? 0) + (s.maxY ?? 99);
+            if (gy + 0.65 > topY - 0.06) continue;
+            if (s.shape === 'circle') {
+              if (Math.hypot(x - s.x, z - s.z) < s.r + pad) return true;
+            } else {
+              const ox = Math.max(0, Math.abs(x - s.x) - s.hx);
+              const oz = Math.max(0, Math.abs(z - s.z) - s.hz);
+              if (Math.hypot(ox, oz) < pad) return true;
+            }
+          }
+          return false;
+        };
+        this.props.bombAimTargets = () => {
+          const out: Array<{ x: number; z: number; prio: number }> = [];
+          if (this.pieces) {
+            for (const p of this.pieces.pieces) {
+              if (p.kind === 'barricade' && !p.open && p.t < 0) {
+                out.push({ x: (p.rect.x0 + p.rect.x1) * 0.5, z: (p.rect.z0 + p.rect.z1) * 0.5, prio: 2 });
+              }
+            }
+          }
+          for (const f of this.foes) {
+            if (f.st === 'dead' || f.st === 'enter' || f.kind === 'dummy') continue;
+            out.push({ x: f.pos.x, z: f.pos.z, prio: 1 });
+          }
+          return out;
+        };
+        this.props.pillarSnapTargets = () => {
+          if (!this.pieces) return [];
+          return this.pieces.plates
+            .filter(pl => !pl.gate.latched && !pl.down)
+            .map(pl => ({ x: pl.x, z: pl.z }));
         };
       }
       // act-37: the snowy night's braziers (the prologue's village and temple): four warm points round the floor, where it is free
@@ -8107,6 +8148,19 @@ export class ActShow {
     swoop: o => this.swoopCut(o), reelTarget: (p, min) => this.reelTarget(p, min), reel: o => this.reelIn(o),
     stompable: (p, y) => this.stompable(p, y), stomp: o => this.stompOn(o),
     dart: o => { this.dartsThrown++; const dmg = Math.max(1, Math.round(TUNE.dartDmg * (o.dmgMul ?? 1))); const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), dmg, TUNE.dartRange); d.link = o.link ?? 0; d.back = this.hero?.moves.fr_return ? 1.5 : 0; d.aimTarget = o.target ?? null; this.darts.push(d); },
+    puzzleDartTargets: () => {
+      const out: Array<{ x: number; y: number; z: number }> = [];
+      if (!this.pieces) return out;
+      for (const d of this.pieces.drops) if (!d.down && d.t < 0) out.push({ x: d.post[0], y: d.postY + 1.15, z: d.post[1] });
+      const bp = this.pieces.bellProgress();
+      if (bp.got < bp.total) {
+        this.pieces.bells.forEach((b, idx) => {
+          if (!this.pieces!.isBellSolved(idx)) out.push({ x: b.x, y: b.baseY + 1.35, z: b.z });
+        });
+      }
+      for (const w of this.pieces.wheels) if (w.drain < 0) out.push({ x: w.x, y: w.baseY + 1.15, z: w.z });
+      return out;
+    },
     chaseTarget: () => this.chaseTarget(), chase: o => this.chaseFx(o),
     stickWorld: () => V3(this.inp.move.x, 0, -this.inp.move.y),
     // act-27: the dart's aim — the finger dragged off the dart button, else the stick (keys / pad)
@@ -13604,7 +13658,11 @@ export class ActShow {
     this.darts = this.darts.filter(d => !d.dead);
     this.hitArcs.update(rdt, h.pos);
     (this.barks ??= new Barks(this.L)).update(rdt, (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on, this.banner.bottomY);
-    if (this.props && this.phase !== 'pick') this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
+    if (this.props && this.phase !== 'pick') {
+      this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
+      const aimOn = (this.phase === 'fight' || this.phase === 'doors') && !this.cards.on && !this.dialogue.on && !this.pause.on && !this.timeline.on && !this.duel.on && h.alive;
+      this.props.updateBombAim(h.pos, h.a.yaw, dt, aimOn);
+    }
     this.gates?.update(dt);
     if (this.pieces && this.hero) {
       const bodies = this.pieces.plates.length ? this.foes.filter(f => f.st !== 'dead').map(f => ({ pos: f.pos, r: f.d.r })) : [];
@@ -13791,7 +13849,7 @@ export class ActShow {
     }
     // act-202: Restrained, device-adaptive, out-of-combat puzzle prompts (0 clutter during combat; max 1 focused puzzle nearby + fleeting ①②③ bell demo)
     this.worldPlates.hidePrefix('pz.');
-    if (this.pieces && worldUiClear && !this.stationNear && !this.merchantNear && !this.roadDuwuNear) {
+    if ((this.pieces || this.props) && worldUiClear && !this.stationNear && !this.merchantNear && !this.roadDuwuNear) {
       const pieces = this.pieces;
       const touchUi = isTouchLayout();
       const keyTag = (a: 'attack' | 'special') => touchUi ? '' : PAD.device === 'pad' ? `[${actPad(a)}] ` : `[${actKey(a)}] `;
@@ -13804,17 +13862,35 @@ export class ActShow {
       const onScreen = (pt: { x: number; y: number; z: number }) =>
         pt.z < 1 && pt.x > 24 && pt.x < this.L.w - 24 && pt.y > minPlateY && pt.y < this.L.h - 48;
 
-      // Fleeting ① / ② / ③ numeral above the bell currently chiming its sequence demo, plus ✓ on already-solved bells (only when bell is on-screen)
-      if (pieces.bells.length) {
+      // Fleeting ① / ② / ③ numeral above the bell currently chiming its sequence demo, plus ◆ on already-solved bells.
+      // Off-screen chiming bells clamp cleanly to viewport edges with a directional arrow so large rooms never hide the cue!
+      if (pieces && pieces.bells.length) {
         if (pieces.seqShowIdx >= 0 && pieces.seqShowNum >= 1 && pieces.seqShowNum <= 3) {
           const b = pieces.bells[pieces.seqShowIdx];
           if (b) {
             const pt = worldToUi(V3(b.x, b.baseY + 2.55, b.z));
+            const numSym = pieces.seqShowNum === 1 ? '①' : pieces.seqShowNum === 2 ? '②' : '③';
             if (onScreen(pt)) {
-              const numSym = pieces.seqShowNum === 1 ? '①' : pieces.seqShowNum === 2 ? '②' : '③';
               this.worldPlates.setTag('pz.bell.demo', {
                 text: numSym, icon: 'star', color: '#fff2b0', accent: '#f0b840',
                 x: pt.x, y: pt.y, minY: minPlateY, visible: true,
+              });
+            } else {
+              const cx = this.L.w * 0.5, cy = this.L.h * 0.5;
+              const flip = pt.z >= 1 ? -1 : 1;
+              let vx = (pt.x - cx) * flip, vy = (pt.y - cy) * flip;
+              if (Math.hypot(vx, vy) < 1) { vx = 0; vy = -1; }
+              const padX = 56, padTop = minPlateY + 18, padBot = this.L.h - 68;
+              const sx = vx !== 0 ? ((vx > 0 ? this.L.w - padX : padX) - cx) / vx : 1e9;
+              const sy = vy !== 0 ? ((vy > 0 ? padBot : padTop) - cy) / vy : 1e9;
+              const k = Math.max(0, Math.min(Math.abs(sx), Math.abs(sy)));
+              const ex = Math.max(padX, Math.min(this.L.w - padX, cx + vx * k));
+              const ey = Math.max(padTop, Math.min(padBot, cy + vy * k));
+              const arrow = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? ' →' : '← ') : (vy > 0 ? ' ↓' : '↑ ');
+              const tagText = arrow.endsWith(' ') ? arrow + numSym : numSym + arrow;
+              this.worldPlates.setTag('pz.bell.demo', {
+                text: tagText, icon: 'star', color: '#fff2b0', accent: '#f0b840',
+                x: ex, y: ey, minY: minPlateY, visible: true,
               });
             }
           }
@@ -13839,8 +13915,8 @@ export class ActShow {
       const consider = (c: PzCand) => { if (!best || c.score < best.score) best = c; };
       const gy = (x: number, z: number) => this.grid ? this.grid.groundAt(x, z) : 0;
 
-      // 1. Sealed barricades & nearby oil jars
-      const sealedBars = pieces.pieces.filter(p => p.kind === 'barricade' && !p.open && p.t < 0);
+      // 1. Sealed barricades & nearby oil jars (explicitly teaches slash-to-launch + highlights when magnetically locked onto barricade!)
+      const sealedBars = pieces ? pieces.pieces.filter(p => p.kind === 'barricade' && !p.open && p.t < 0) : [];
       for (const p of sealedBars) {
         const bx = (p.rect.x0 + p.rect.x1) * 0.5, bz = (p.rect.z0 + p.rect.z1) * 0.5;
         const d = Math.hypot(bx - h.pos.x, bz - h.pos.z);
@@ -13848,17 +13924,33 @@ export class ActShow {
           consider({ score: d, x: bx, y: gy(bx, bz) + 2.05, z: bz, text: '火油引爆', icon: 'fire', color: '#ffd699', accent: '#ff8a2a' });
         }
       }
-      if (sealedBars.length && this.props) {
+      if (this.props) {
         for (const oil of this.props.liveOils()) {
           const dHero = Math.hypot(oil.x - h.pos.x, oil.z - h.pos.z);
-          if (dHero > 3.8) continue;
-          const nearBar = sealedBars.some(p => Math.hypot((p.rect.x0 + p.rect.x1) * 0.5 - oil.x, (p.rect.z0 + p.rect.z1) * 0.5 - oil.z) <= 11.5);
+          if (dHero > 4.4) continue;
+          const nearBar = sealedBars.some(p => Math.hypot((p.rect.x0 + p.rect.x1) * 0.5 - oil.x, (p.rect.z0 + p.rect.z1) * 0.5 - oil.z) <= 12.0);
           if (nearBar) {
-            consider({ score: dHero - 0.35, x: oil.x, y: gy(oil.x, oil.z) + 1.55, z: oil.z, text: msg`${atkKey}击飞轰木栅`, icon: 'fire', color: '#ffd699', accent: '#ff8a2a' });
+            const locked = this.props.aimedBomb?.prop === oil && this.props.aimedBomb.lockedBarricade;
+            consider({
+              score: dHero - (locked ? 0.85 : 0.45),
+              x: oil.x, y: gy(oil.x, oil.z) + 1.55, z: oil.z,
+              text: msg`${atkKey}挥刀击飞 · 轰木栅`,
+              icon: 'fire',
+              color: locked ? '#fff0a6' : '#ffd699',
+              accent: locked ? '#ffb838' : '#ff8a2a',
+            });
+          } else if (dHero <= 2.6) {
+            consider({
+              score: dHero + 0.6,
+              x: oil.x, y: gy(oil.x, oil.z) + 1.55, z: oil.z,
+              text: msg`${atkKey}挥刀击飞`,
+              icon: 'fire', color: '#ffd699', accent: '#ff8a2a',
+            });
           }
         }
       }
 
+      if (pieces) {
       // 2. Raised drawbridge & far-shore rope post
       for (const dr of pieces.drops) {
         if (dr.down || dr.t >= 0) continue;
@@ -13943,6 +14035,7 @@ export class ActShow {
           consider({ score: d + 0.3, x: hx, y: gy(hx, hz) + 1.95, z: hz, text, icon: 'blade', color: '#eaf0f8', accent: '#a4b8d0' });
         }
       }
+      } // end if (pieces)
 
       if (best) {
         const b = best as PzCand;

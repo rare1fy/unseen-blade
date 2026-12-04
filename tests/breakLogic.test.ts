@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { BTUNE, BreakLogic, type BTarget } from '../src/present/act/breakLogic';
 import { Breakables } from '../src/present/act/breakables';
 import { Solids } from '../src/present/act/solids';
+
+vi.mock('../src/audio/cues', () => ({ cue: vi.fn() }));
+vi.mock('../src/present/fx/fx', () => ({
+  fxChips: vi.fn(), fxSmoke: vi.fn(), fxSparks: vi.fn(), fxEmbers: vi.fn(), fxGlow: vi.fn(), fxRing: vi.fn(), fxImpact: vi.fn(),
+}));
 
 const foe = (id: string, x: number, z: number, r = 0.2): BTarget => ({ id, x, z, r, hero: false });
 const hero = (x: number, z: number): BTarget => ({ id: 'hero', x, z, r: 0.2, hero: true });
@@ -204,5 +209,64 @@ describe('breakable props', () => {
     // clear() removes both the fallen pillar and its stump
     props.clear();
     expect(props.root.children).toHaveLength(0);
+  });
+
+  it('magnetically snaps bomb launch aim onto sealed barricades, renders live ground preview, and launches oil jars on light slashes', () => {
+    const parent = new THREE.Group();
+    const solids = new Solids();
+    const props = new Breakables(parent, solids);
+    for (const _ of props.buildSteps([{ kind: 'oil', x: 5.88, z: 0 }], [], true)) { /* advance */ }
+    props.bombAimTargets = () => [{ x: 0, z: 0, prio: 2 }];
+    props.slideBlocked = (x) => x <= 0.6;
+
+    // Hero stands slightly off-axis east-southeast of the jar facing roughly west (~20 deg off straight line)
+    const heroPos = new THREE.Vector3(7.4, 0, 0.4);
+    const heroYaw = Math.atan2(-1, -0.35);
+    props.updateBombAim(heroPos, heroYaw, 0.05, true);
+
+    expect(props.aimedBomb).not.toBeNull();
+    expect(props.aimedBomb!.lockedBarricade).toBe(true);
+    // Direction must snap straight westward (-1, 0) onto the barricade!
+    expect(props.aimedBomb!.dir[0]).toBeCloseTo(-1, 2);
+    expect(Math.abs(props.aimedBomb!.dir[1])).toBeLessThan(0.05);
+
+    // Light melee arc slash (heavy: false) launches the oil jar across 5.88m right into the barricade at x <= 0.6!
+    const swingRes = props.hitArc(heroPos, heroYaw, 2.5, 1.3, { src: 'hero', heavy: false }, []);
+    props.present(swingRes.events);
+    expect(swingRes.events.some(e => e.k === 'fuse')).toBe(true);
+
+    let boomX = 99;
+    for (let i = 0; i < 80 && boomX === 99; i++) {
+      const r = props.update(1 / 60, []);
+      const b = r.events.find(e => e.k === 'boom');
+      if (b && b.k === 'boom') boomX = b.x;
+    }
+    expect(boomX).toBeLessThanOrEqual(1.2);
+
+    // Once oil jar detonated, aim preview hides cleanly and clear() disposes all scene nodes
+    props.updateBombAim(heroPos, heroYaw, 0.05, true);
+    expect(props.aimedBomb).toBeNull();
+    props.clear();
+    expect(props.root.children).toHaveLength(0);
+  });
+
+  it('magnetically snaps a toppled pillar onto an adjacent unpinned pressure plate within 42 degrees', () => {
+    const parent = new THREE.Group();
+    const solids = new Solids();
+    const props = new Breakables(parent, solids);
+    for (const _ of props.buildSteps([{ kind: 'pillar', x: 0, z: 0 }], [], true)) { /* advance */ }
+    props.pillarSnapTargets = () => [{ x: 0, z: -2.0 }];
+
+    // Hero chops pillar ~28 deg off north -> must magnet-snap straight north [0, -1] onto the plate!
+    const dirYaw = Math.atan2(0.5, -0.866);
+    props.hitArc(new THREE.Vector3(-0.6, 0, 1.0), dirYaw, 2.2, 1.2, { src: 'hero', heavy: true }, []);
+    const res = props.hitArc(new THREE.Vector3(-0.6, 0, 1.0), dirYaw, 2.2, 1.2, { src: 'hero', heavy: true }, []);
+    const topple = res.events.find(e => e.k === 'topple');
+    expect(topple).toBeDefined();
+    if (topple && topple.k === 'topple') {
+      expect(Math.abs(topple.dir[0])).toBeLessThan(0.05);
+      expect(topple.dir[1]).toBeCloseTo(-1, 2);
+    }
+    props.clear();
   });
 });
