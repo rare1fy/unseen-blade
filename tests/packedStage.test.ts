@@ -5,6 +5,7 @@ import { VoxWorld } from '../src/present/look/voxkit';
 import { finishBuild } from '../src/present/engine/buildSteps';
 import { shadowBake, type ShadowLayout } from '../src/present/engine/shadowTiles';
 import { unpackStage } from '../src/present/scenes/packedStage';
+import { createWaterMesh, bindStageWaterShoreMaps, upgradeUnpackedWaterMesh, type WaterMeshMeta } from '../src/present/look/water';
 import { Cards } from '../src/present/scenes/cards';
 import type { Ctx } from '../src/present/scenes/stage';
 
@@ -253,5 +254,54 @@ describe('scenery v2 packed stage', () => {
     dv.setUint32(4, badMeta.length, true);
     bad.set(badMeta, 8);
     expect(() => finishBuild(unpackStage(bad, makeStubCtx(), new THREE.Group(), new THREE.Group()))).toThrow();
+  });
+
+  it('re-hydrates serialized waterMeta from baked plain materials without throwing on shoreRect.value.set', () => {
+    // Reproduce the WeChat/Steam baked stage round-trip: mat.toJSON() -> JSON.stringify -> MaterialLoader.parse
+    const srcWater = createWaterMesh(12, 8, 0x2a4452, { kind: 'flood', flow: [0.3, 0.1] });
+    srcWater.position.set(0, -0.35, 0);
+    const serialized = JSON.parse(JSON.stringify((srcWater.material as THREE.Material).toJSON()));
+    const parsedMat = new THREE.MaterialLoader().parse(serialized);
+
+    // Before re-hydration, parsedMat.userData.waterMeta.shoreRect.value is a plain JSON object (no .set())
+    expect(typeof (parsedMat.userData.waterMeta as WaterMeshMeta).shoreRect.value.set).toBe('undefined');
+
+    const unpackedMesh = new THREE.Mesh(srcWater.geometry.clone(), parsedMat);
+    unpackedMesh.rotation.copy(srcWater.rotation);
+    unpackedMesh.position.copy(srcWater.position);
+    unpackedMesh.renderOrder = srcWater.renderOrder;
+
+    // 1. upgradeUnpackedWaterMesh must revive serialized waterMeta with live Vector4/Texture uniforms & water shader
+    expect(upgradeUnpackedWaterMesh(unpackedMesh)).toBe(true);
+    const revivedMat = unpackedMesh.material as THREE.MeshStandardMaterial;
+    const meta = revivedMat.userData.waterMeta as WaterMeshMeta;
+    expect(meta.kind).toBe('flood');
+    expect(meta.width).toBe(12);
+    expect(meta.depth).toBe(8);
+    expect(meta.shoreRect.value).toBeInstanceOf(THREE.Vector4);
+    expect(revivedMat.customProgramCacheKey()).toBe('steamwater1_flood');
+
+    // 2. bindStageWaterShoreMaps must also safely revive even if called directly on an un-upgraded deserialized mesh
+    const directMat = new THREE.MaterialLoader().parse(serialized);
+    const directMesh = new THREE.Mesh(srcWater.geometry.clone(), directMat);
+    directMesh.rotation.copy(srcWater.rotation);
+    directMesh.position.copy(srcWater.position);
+    directMesh.renderOrder = srcWater.renderOrder;
+
+    const root = new THREE.Group();
+    root.add(unpackedMesh, directMesh);
+    const bank = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 2), new THREE.MeshStandardMaterial());
+    bank.position.set(2, -0.3, 0);
+    expect(() => bindStageWaterShoreMaps(root, [bank])).not.toThrow();
+
+    const directMeta = (directMesh.material as THREE.MeshStandardMaterial).userData.waterMeta as WaterMeshMeta;
+    expect(directMeta.shoreRect.value).toBeInstanceOf(THREE.Vector4);
+    expect(directMeta.shoreRect.value.z).toBeGreaterThan(0);
+    expect(directMeta.shoreTex.value).toBeInstanceOf(THREE.DataTexture);
+
+    srcWater.geometry.dispose();
+    unpackedMesh.geometry.dispose();
+    directMesh.geometry.dispose();
+    bank.geometry.dispose();
   });
 });

@@ -56,6 +56,18 @@ if (onlySet && fs.existsSync(manifestPath)) {
 
 const ZERO_PAD = Buffer.alloc(4);
 
+function serializePlainMaterial(mat: THREE.Material) {
+  const json = mat.toJSON() as { userData?: { waterMeta?: Record<string, unknown> } };
+  const wm = json.userData?.waterMeta;
+  if (wm && typeof wm === 'object') {
+    json.userData = {
+      ...json.userData,
+      waterMeta: { kind: wm.kind, width: wm.width, depth: wm.depth, ...(wm.flow ? { flow: wm.flow } : {}) },
+    };
+  }
+  return json;
+}
+
 function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
   const chunks: Buffer[] = [];
   const ops: unknown[][] = [];
@@ -139,7 +151,7 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
     meshes.push({
       tiles,
       material,
-      plain: material === 'plain' ? mat.toJSON() : undefined,
+      plain: material === 'plain' ? serializePlainMaterial(mat) : undefined,
       glow: cut ? 2.6 : combat ? 1.35 : (def.mood.glowK ?? 2.6),
       cut,
       shadow: mesh.castShadow || !!mesh.userData.shadowTiled,

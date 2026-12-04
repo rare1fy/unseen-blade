@@ -55,6 +55,19 @@ function byteSplitRawU16(arr: Uint16Array): Buffer {
   return raw;
 }
 
+function serializePlainMaterial(mat: THREE.Material) {
+  const json = mat.toJSON() as { userData?: { waterMeta?: Record<string, unknown> } };
+  const wm = json.userData?.waterMeta;
+  if (wm && typeof wm === 'object') {
+    // Strip runtime-only Three.js uniform objects (DataTexture / Vector4) so packs stay small and clean
+    json.userData = {
+      ...json.userData,
+      waterMeta: { kind: wm.kind, width: wm.width, depth: wm.depth, ...(wm.flow ? { flow: wm.flow } : {}) },
+    };
+  }
+  return json;
+}
+
 function bake(def: SceneDef, combat: boolean, report?: any) {
   const chunks: Buffer[] = [],
     ops: unknown[][] = [],
@@ -339,7 +352,7 @@ function bake(def: SceneDef, combat: boolean, report?: any) {
       meshes.push({
         tiles,
         material,
-        plain: material === 'plain' ? mat.toJSON() : undefined,
+        plain: material === 'plain' ? serializePlainMaterial(mat) : undefined,
         glow: cut ? 2.6 : combat ? 1.35 : (def.mood.glowK ?? 2.6),
         cut,
         shadow: mesh.castShadow || !!mesh.userData.shadowTiled,

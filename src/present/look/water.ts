@@ -69,8 +69,20 @@ export interface WaterMeshMeta {
   kind: WaterKind;
   width: number;
   depth: number;
+  flow?: [number, number];
   shoreTex: { value: THREE.Texture };
   shoreRect: { value: THREE.Vector4 };
+}
+
+/** Tracks materials whose water shader (`onBeforeCompile` + live `THREE.Vector4`/`THREE.Texture` uniforms) is attached in this runtime.
+ *  Materials deserialized from `.bin` stage packs via `MaterialLoader.parse(mat.toJSON())` carry plain-JSON `userData.waterMeta`
+ *  without `onBeforeCompile` or `Vector4.prototype.set`, so they will NOT be in this WeakSet and must be re-attached on load. */
+const LIVE_WATER_MATS = new WeakSet<THREE.Material>();
+
+function isLiveWaterMat(mat: THREE.Material | undefined, meta: WaterMeshMeta | undefined): boolean {
+  return !!mat && !!meta && LIVE_WATER_MATS.has(mat)
+    && meta.shoreRect?.value instanceof THREE.Vector4
+    && meta.shoreTex?.value instanceof THREE.Texture;
 }
 
 /** Attach the Steam-grade stylized water shader to any MeshStandardMaterial. WebGL1-safe. */
@@ -78,7 +90,7 @@ export function attachWater(mat: THREE.MeshStandardMaterial, opts: WaterOpts = {
   const kind: WaterKind = opts.kind ?? 'water';
   const w = opts.width ?? 120;
   const d = opts.depth ?? 120;
-  const flow = opts.flow ?? (kind === 'river' ? [0.42, 0.14] : kind === 'flood' ? [0.22, 0.10] : kind === 'poison' ? [0.05, 0.04] : [0.16, 0.12]);
+  const flow: [number, number] = opts.flow ?? (kind === 'river' ? [0.42, 0.14] : kind === 'flood' ? [0.22, 0.10] : kind === 'poison' ? [0.05, 0.04] : [0.16, 0.12]);
 
   const uWaterSize = { value: new THREE.Vector2(w, d) };
   const uWaterFlow = { value: new THREE.Vector2(flow[0], flow[1]) };
@@ -86,7 +98,8 @@ export function attachWater(mat: THREE.MeshStandardMaterial, opts: WaterOpts = {
   const uShoreTex = { value: FALLBACK_SHORE as THREE.Texture };
   const uShoreRect = { value: new THREE.Vector4(0, 0, 0, 0) }; // (x0, z0, invW, invD); invW <= 0 means no shore map
 
-  mat.userData.waterMeta = { kind, width: w, depth: d, shoreTex: uShoreTex, shoreRect: uShoreRect } satisfies WaterMeshMeta;
+  mat.userData.waterMeta = { kind, width: w, depth: d, flow, shoreTex: uShoreTex, shoreRect: uShoreRect } satisfies WaterMeshMeta;
+  LIVE_WATER_MATS.add(mat);
   if (kind === 'puddle') {
     mat.depthWrite = false;
   }
@@ -416,9 +429,15 @@ export function bindStageWaterShoreMaps(root: THREE.Object3D, surfaces: THREE.Me
   root.traverse(obj => {
     const m = obj as THREE.Mesh;
     if (!m.isMesh) return;
-    const mat = m.material as THREE.MeshStandardMaterial | undefined;
-    const meta = mat?.userData?.waterMeta as WaterMeshMeta | undefined;
-    if (meta && meta.kind !== 'puddle') {
+    let mat = m.material as THREE.MeshStandardMaterial | undefined;
+    let meta = mat?.userData?.waterMeta as WaterMeshMeta | undefined;
+    // Safety net: if a packed stage material carried serialized plain-JSON `waterMeta` without live uniforms, re-attach it first
+    if (mat && meta && !isLiveWaterMat(mat, meta)) {
+      upgradeUnpackedWaterMesh(m);
+      mat = m.material as THREE.MeshStandardMaterial | undefined;
+      meta = mat?.userData?.waterMeta as WaterMeshMeta | undefined;
+    }
+    if (meta && meta.kind !== 'puddle' && isLiveWaterMat(mat, meta)) {
       waters.push({ mesh: m, meta, y: m.position.y });
     }
   });
@@ -530,47 +549,75 @@ export function bindStageWaterShoreMaps(root: THREE.Object3D, surfaces: THREE.Me
   tex.needsUpdate = true;
 
   for (const w of waters) {
-    w.meta.shoreTex.value = tex;
-    w.meta.shoreRect.value.set(x0, z0, invW, invD);
+    if (w.meta.shoreTex) w.meta.shoreTex.value = tex;
+    if (w.meta.shoreRect?.value && typeof w.meta.shoreRect.value.set === 'function') {
+      w.meta.shoreRect.value.set(x0, z0, invW, invD);
+    } else if (w.meta.shoreRect) {
+      w.meta.shoreRect.value = new THREE.Vector4(x0, z0, invW, invD);
+    }
   }
   // Attach for automatic cleanup when stage disposes
   root.userData.waterShoreTex = tex;
 }
 
 /**
- * Auto-upgrade legacy unpacked water meshes from pre-baked `.bin` stage packs so Steam/WeChat rooms
- * immediately get the full stylized water shader without needing a manual scenery re-bake.
+ * Auto-upgrade / re-hydrate unpacked water meshes from pre-baked `.bin` stage packs so Steam/WeChat rooms
+ * always get the live stylized water shader & real `THREE.Vector4`/`THREE.Texture` uniforms
+ * (handles both legacy `.bin` packs without `waterMeta` and newer `.bin` packs whose `mat.toJSON()` serialized plain `waterMeta`).
  */
 export function upgradeUnpackedWaterMesh(mesh: THREE.Mesh): boolean {
   const mat = mesh.material as (THREE.MeshStandardMaterial & THREE.MeshLambertMaterial) | undefined;
-  if (!mat || mat.userData?.waterMeta) return false;
-  // Detect horizontal water planes: rotated -PI/2 around X, PlaneGeometry/flat quad at y <= 0.03, renderOrder 1 or 2
-  const isFlatPlane = Math.abs(mesh.rotation.x + Math.PI / 2) < 0.08 && mesh.position.y <= 0.03 && mesh.position.y >= -0.70 && mesh.renderOrder >= 1;
-  if (!isFlatPlane) return false;
-  const bb = new THREE.Box3().setFromBufferAttribute(mesh.geometry.getAttribute('position') as THREE.BufferAttribute);
-  const w = Math.max(0.1, (bb.max.x - bb.min.x) * Math.abs(mesh.scale.x));
-  const d = Math.max(0.1, (bb.max.y - bb.min.y) * Math.abs(mesh.scale.y));
-  // Ignore tiny decals or opaque ground beds below -0.70m
-  if (w < 0.35 || d < 0.35) return false;
+  if (!mat) return false;
+  const savedMeta = mat.userData?.waterMeta as Partial<WaterMeshMeta> | undefined;
+  if (isLiveWaterMat(mat, savedMeta as WaterMeshMeta | undefined)) return false;
+
+  const pos = mesh.geometry?.getAttribute('position') as THREE.BufferAttribute | undefined;
+  let w = typeof savedMeta?.width === 'number' && Number.isFinite(savedMeta.width) ? savedMeta.width : 0;
+  let d = typeof savedMeta?.depth === 'number' && Number.isFinite(savedMeta.depth) ? savedMeta.depth : 0;
+  if ((w <= 0 || d <= 0) && pos) {
+    const bb = new THREE.Box3().setFromBufferAttribute(pos);
+    w = Math.max(0.1, (bb.max.x - bb.min.x) * Math.abs(mesh.scale.x));
+    d = Math.max(0.1, (bb.max.y - bb.min.y) * Math.abs(mesh.scale.y));
+  }
+
+  let kind: WaterKind;
+  let flow: [number, number] | undefined;
+  if (savedMeta && typeof savedMeta.kind === 'string' && savedMeta.kind in KIND_ID) {
+    kind = savedMeta.kind as WaterKind;
+    if (Array.isArray(savedMeta.flow) && savedMeta.flow.length === 2
+      && typeof savedMeta.flow[0] === 'number' && typeof savedMeta.flow[1] === 'number') {
+      flow = [savedMeta.flow[0], savedMeta.flow[1]];
+    }
+  } else {
+    // Detect horizontal water planes: rotated -PI/2 around X, PlaneGeometry/flat quad at y <= 0.03, renderOrder 1 or 2
+    const isFlatPlane = Math.abs(mesh.rotation.x + Math.PI / 2) < 0.08 && mesh.position.y <= 0.03 && mesh.position.y >= -0.70 && mesh.renderOrder >= 1;
+    if (!isFlatPlane) return false;
+    // Ignore tiny decals or opaque ground beds below -0.70m
+    if (w < 0.35 || d < 0.35) return false;
+    const col0 = mat.color?.clone() ?? new THREE.Color(0x2a4452);
+    const isGreenPoison = col0.g > col0.r * 1.4 && col0.g > col0.b * 1.25;
+    const isPuddle0 = mesh.position.y > -0.02 && mat.transparent && mat.opacity < 0.6;
+    const isRiver = mesh.renderOrder === 1 && w >= 60 && d >= 60;
+    const isFlood = !isRiver && w >= 60 && d >= 60;
+    kind = isGreenPoison ? 'poison' : isPuddle0 ? 'puddle' : isRiver ? 'river' : isFlood ? 'flood' : 'water';
+  }
+
   const col = mat.color?.clone() ?? new THREE.Color(0x2a4452);
-  const isGreenPoison = col.g > col.r * 1.4 && col.g > col.b * 1.25;
-  const isPuddle = mesh.position.y > -0.02 && mat.transparent && mat.opacity < 0.6;
-  const isRiver = mesh.renderOrder === 1 && w >= 60 && d >= 60;
-  const isFlood = !isRiver && w >= 60 && d >= 60;
-  const kind: WaterKind = isGreenPoison ? 'poison' : isPuddle ? 'puddle' : isRiver ? 'river' : isFlood ? 'flood' : 'water';
+  const isPuddle = kind === 'puddle';
+  const isPoison = kind === 'poison';
   // Upgrade MeshLambertMaterial -> MeshStandardMaterial so full lighting + shadow + specular pipeline works cleanly
   const std = mat.isMeshStandardMaterial
     ? mat
     : new THREE.MeshStandardMaterial({
         color: col,
-        emissive: mat.emissive?.clone() ?? col.clone().multiplyScalar(0.18),
+        emissive: mat.emissive?.clone() ?? col.clone().multiplyScalar(isPoison ? 0.45 : 0.18),
         roughness: isPuddle ? 0.12 : 0.18,
         metalness: isPuddle ? 0.25 : 0.12,
         transparent: true,
-        opacity: isPuddle ? 0.42 : isGreenPoison ? 0.94 : 0.88,
+        opacity: isPuddle ? 0.42 : isPoison ? 0.94 : 0.88,
         depthWrite: !isPuddle,
       });
-  attachWater(std, { kind, width: w, depth: d });
+  attachWater(std, { kind, width: w || 120, depth: d || 120, flow });
   mesh.material = std;
   mesh.receiveShadow = true;
   return true;
