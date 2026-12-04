@@ -4786,8 +4786,11 @@ export class ActShow {
   private labOn = false; private movesPreviewOn = false; private labCmp: BattleActor | null = null; private labDummy: Foe | null = null; private labHome: () => void = () => {}; private labFaceExpr: FaceExpr | null = null;
   lab() {
     this.labOn = true; this.noTalk = true;
-    const fine = HEROES.find(d => d.id === DEFAULT_HERO); if (fine) this.wearing = fine;
+    const findLabDef = (id: string) => HEROES.find(d => d.id === id) ?? Object.values(HIDEOUT_PEOPLE).find(d => d.id === id) ?? ROSTER.find(d => d.id === id);
+    const reqModel = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('model') : null;
+    const fine = (reqModel && findLabDef(reqModel)) || HEROES.find(d => d.id === DEFAULT_HERO); if (fine) this.wearing = fine;
     this.enterYard(); this.banner.hide(); this.hud.on = false;
+    if (fine && this.wearing.id !== fine.id) { this.wearing = fine; this.hero?.setModel(fine); }
     // Wide sunlit center of the yard facing +Z so face/nose/cheekbones catch clean warm key light
     const HOME = { x: 0.0, z: 3.0, yaw: 0 };
     { const f = spawnFoe('dummy', V3(-3.2, 0, 1.0), V3(HOME.x, 0, HOME.z)); f.st = 'move'; f.a.root.visible = false; this.foes.push(f); this.labDummy = f; }
@@ -4799,8 +4802,8 @@ export class ActShow {
       if (this.hero) this.hero.a.faceOverride = expr;
       if (this.labCmp) this.labCmp.faceOverride = expr;
     };
-    const modelIds = ['fine_hat', 'fine_white', 'fine_snow', 'fine_obsidian', 'fine_crimson', 'fine_hat_classic', 'fine_white_classic', 'slim_white']
-      .filter(id => HEROES.some(x => x.id === id))
+    const modelIds = ['fine_hat', 'fine_white', 'npc_luzhao', 'fine_snow', 'fine_obsidian', 'fine_crimson', 'fine_hat_classic', 'fine_white_classic', 'slim_white']
+      .filter(id => !!findLabDef(id))
       .map(id => ({ id }));
     openLab({
       home,
@@ -4815,7 +4818,7 @@ export class ActShow {
       other: () => (this.labCmp ? { x: HOME.x + 1.15, z: HOME.z } : null),
       model: () => this.wearing.id,
       setModel: id => {
-        const d = HEROES.find(x => x.id === id); if (!d) return;
+        const d = findLabDef(id); if (!d) return;
         this.wearing = d; this.hero?.setModel(d);
         if (this.hero) this.hero.a.faceOverride = this.labFaceExpr;
         if (this.labCmp) { this.labCompare(false); this.labCompare(true); }
@@ -4957,8 +4960,8 @@ export class ActShow {
     const d = this.labDummy; if (d && on) { d.a.root.visible = false; d.pos.set(-3.2, 0, 1.0); d.a.place(d.pos.clone(), 0); }
     if (!on) return;
     this.labHome();
-    const fallbackId = this.wearing.id === 'fine_hat' ? 'fine_white' : 'fine_hat';
-    const other = HEROES.find(x => x.id === (otherId ?? fallbackId)); if (!other) return;
+    const fallbackId = this.wearing.id === 'npc_luzhao' ? 'fine_white' : (this.wearing.id === 'fine_hat' ? 'fine_white' : 'fine_hat');
+    const other = HEROES.find(x => x.id === (otherId ?? fallbackId)) ?? Object.values(HIDEOUT_PEOPLE).find(x => x.id === (otherId ?? fallbackId)); if (!other) return;
     const yaw = this.hero?.a.yaw ?? 0;
     const a = new BattleActor(other); a.faceOverride = this.labFaceExpr; a.place(V3(1.15, 0, 3.0), yaw); a.yaw = yaw; this.labCmp = a; this.lineupActors.push(a);
   }

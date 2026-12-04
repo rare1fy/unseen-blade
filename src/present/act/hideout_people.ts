@@ -346,11 +346,11 @@ function buildFeng(): V {
 function buildLuzhao(): V {
   const v = fine();
   const C = {
-    SKIN: 0xf4d6be, SKIN_D: 0xd0ae94, SCAR: 0xe4aea4,
+    SKIN: 0xf6dac4, SKIN_D: 0xdcb49c, SKIN_MID: 0xebd0ba, SCAR: 0xdeb0a6,
     ROBE: 0x6b1e30, ROBE_D: 0x481220, ROBE_L: 0x8c2c42, LINEN: 0xf0e0c6, LINEN_D: 0xcab698,
     GOLD: 0xd8a66e, GOLD_D: 0x8c5e38, CLOAK: 0x2e1a28, CLOAK_L: 0x4a2c40, CLOAK_D: 0x1c1018,
-    HAIR: 0x2a1826, HAIR_L: 0x462a3e, HAIR_D: 0x180e16, PIN: 0xe6be94, PIN_L: 0xf6dcc0,
-    MOLE: 0x8a2832, LIP: 0x9e3842, EYE: 0x261820, BAMBOO: 0xc8a874, BAMBOO_D: 0x987a4e, CORD: 0x5c3824, IVORY: 0xf0e6d0,
+    HAIR: 0x281624, HAIR_L: 0x3b2234, HAIR_D: 0x180e16, PIN: 0xe6be94, PIN_L: 0xf6dcc0,
+    MOLE: 0x8a2832, LIP: 0x9e3842, EYE: 0x261820, BAMBOO: 0xc8a874, BAMBOO_D: 0x987a4e, CORD: 0x5c3824, IVORY: 0xf6f0e4,
   };
   rig(v, { hip: 22, spine: 26, chest: 30, neck: 36, head: 40, hat: 54, ax: 8, sh: 36, elbow: 28, wrist: 20, grip: 18, lx: 4, knee: 12, back: 4 });
   v.bone('clA1', 'chest', 0, 34, -7).bone('clA2', 'clA1', 0, 16, -9)
@@ -366,7 +366,12 @@ function buildLuzhao(): V {
   // Crisp clean cream-ivory crossed inner collar at throat (luzhao.png! Replaces harsh bright yellow bar)
   B(v, 'chest', -3, 34, 3, 2, 35, 3, C.LINEN); B(v, 'chest', -2, 35, 3, 1, 35, 3, C.SKIN);
   B(v, 'chest', -2, 33, 3, 1, 34, 3, C.LINEN); B(v, 'chest', 1, 31, 3, 2, 33, 3, C.LINEN); B(v, 'chest', 0, 32, 3, 0, 33, 3, C.LINEN_D);
-  B(v, 'neck', -2, 36, -2, 1, 39, 1, C.SKIN); B(v, 'neck', -2, 36, -2, 1, 36, 1, C.SKIN_D); B(v, 'neck', -2, 38, 1, 1, 38, 1, C.SCAR);
+  // Slender shaded swan neck matching Liu Bai proportions (+ subtle lore throat scar & tucked y=40 core without back-poke)
+  C2(v, 'neck', -2, 36, -2, 1, 39, 1, C.SKIN_MID, 1);
+  C2(v, 'neck', -2, 36, -2, 1, 36, 1, C.SKIN_D, 1);
+  C2(v, 'neck', -2, 39, -2, 1, 39, 1, C.SKIN_D, 1);
+  B(v, 'neck', -1, 38, 1, 0, 38, 1, C.SCAR);
+  B(v, 'neck', -1, 40, -1, 0, 40, 0, C.SKIN_D);
   // ---------------------------------------------------------------- deep plum-black draped cloak clasped across the upper chest with antique-gold circular ring brooch (luzhao.png!)
   v.paint(c => ((c.x <= -5 || c.x >= 4) && c.y >= 32) || c.y >= 35 ? (c.y === 35 ? C.CLOAK_L : C.CLOAK) : null, 'chest');
   // Draped cloak fold crossing front chest to left-front circular ring brooch
@@ -391,25 +396,50 @@ function buildLuzhao(): V {
   for (let x = -9; x <= 8; x++) B(v, 'chest', x, 22, 4, x, 22, 13, ((x + 9) >> 1) & 1 ? C.BAMBOO_D : C.BAMBOO);
   B(v, 'chest', -9, 22, 7, 8, 22, 7, C.CORD); B(v, 'chest', -9, 22, 12, 8, 22, 12, C.CORD);
   S(v, 'chest', -11, 22, 4, -10, 23, 13, C.BAMBOO_D);
-  // ---------------------------------------------------------------- strictly flat Liu-Bai-spec oval porcelain female head (ZERO nose!) + sculpted chin/cheeks & ears, plum-black parted hair, ultra-slender 1-cell wispy side strands, sweeping high-back chignon + pale-gold hairpin + drop earrings!
-  sculptHead(v, { y0: 40, y1: 52, w: 6, F: 5, zBack: -6, skin: C.SKIN, skinD: C.SKIN_D, style: 'female', earY: 44 });
-  // Plum-black sculpted crown & center-parted hairline
-  C2(v, 'head', -5, 53, -5, 4, 53, 4, C.HAIR, 2);
-  v.paint(c => (c.y >= 50 || (c.z <= -3 && c.y >= 41) || ((c.x <= -5 || c.x >= 4) && c.y >= 44) ? C.HAIR : null), 'head');
-  B(v, 'head', -3, 50, 5, 2, 50, 5, C.SKIN); B(v, 'head', -1, 50, 5, 0, 50, 5, C.HAIR);
-  B(v, 'head', -4, 52, 5, -2, 52, 5, C.HAIR_L); B(v, 'head', 1, 52, 5, 3, 52, 5, C.HAIR_L);
-  // Two ultra-slender 1-cell-thin face-framing strands curving past her cheeks (luzhao.png!)
-  B(v, 'head', -5, 40, 5, -5, 49, 5, C.HAIR); B(v, 'head', 4, 40, 5, 4, 49, 5, C.HAIR);
-  // Delicate pale-ivory drop earrings below each ear
-  B(v, 'head', -6, 41, 0, -6, 43, 0, C.PIN_L); B(v, 'head', 5, 41, 0, 5, 43, 0, C.PIN_L);
-  // High-back sweeping double-tier chignon (云髻/堕马髻) + pale-gold hairpin angled out at upper back (luzhao.png!)
+  // ---------------------------------------------------------------- Liu-Bai-grade youthful porcelain oval/melon-seed head (8 -> 8 -> 6 -> 4 -> 2 smooth jawline, natural center-parted Han bangs framing the forehead, dainty skin ears + refined gold/ivory drop earrings, sleek wisps, high-back chignon + hairpin)
+  // 1) Back & crown plum-black hair mass (silky low-contrast highlights, rounded dome)
+  C2(v, 'head', -4, 41, -5, 3, 41, -3, C.HAIR_D, 1);
+  for (const y of [42, 43, 44]) C2(v, 'head', -5, y, -6, 4, y, -3, C.HAIR, 2);
+  C2(v, 'head', -5, 45, -6, 4, 48, 4, C.HAIR, 2);
+  C2(v, 'head', -6, 49, -6, 5, 51, 5, C.HAIR, 2);
+  C2(v, 'head', -5, 52, -5, 4, 52, 4, C.HAIR, 2);
+  C2(v, 'head', -4, 53, -4, 3, 53, 3, C.HAIR, 2);
+  // Subtle curved silk sheen along swept-back crown (no blocky forehead highlight bars)
+  B(v, 'head', -3, 52, 3, 2, 52, 4, C.HAIR_L);
+  B(v, 'head', -1, 50, 5, 0, 51, 5, C.HAIR_D);
+
+  // 2) Exact Liu-Bai-approved melon-seed porcelain face & jaw (8 -> 8 -> 6 -> 4 -> 2, flush z=5 front plane)
+  B(v, 'head', -1, 40, 2, 0, 40, 4, C.SKIN);
+  B(v, 'head', -2, 41, 0, 1, 41, 5, C.SKIN);
+  B(v, 'head', -3, 42, -2, 2, 42, 5, C.SKIN);
+  B(v, 'head', -4, 43, -2, 3, 44, 5, C.SKIN);
+  B(v, 'head', -4, 45, -2, 3, 47, 5, C.SKIN);
+  // Natural Han curved hairline (luzhao.png: eliminates overly tall bald forehead! y=48 is 6-wide skin framed by curved temple bangs at x=-4/3; y=49 keeps a soft 4-wide center-parted arch)
+  B(v, 'head', -3, 48, -2, 2, 48, 5, C.SKIN);
+  B(v, 'head', -4, 48, 5, -4, 48, 5, C.HAIR);
+  B(v, 'head', 3, 48, 5, 3, 48, 5, C.HAIR);
+  B(v, 'head', -2, 49, 4, 1, 49, 5, C.SKIN);
+
+  // 3) Slender 1-cell face-framing plum-black wisps tucked close along temples & cheeks (luzhao.png)
+  B(v, 'head', -5, 41, 4, -5, 48, 4, C.HAIR);
+  B(v, 'head', -5, 41, 4, -5, 42, 4, C.HAIR_D);
+  B(v, 'head', 4, 41, 4, 4, 48, 4, C.HAIR);
+  B(v, 'head', 4, 41, 4, 4, 42, 4, C.HAIR_D);
+
+  // 4) Dainty tucked skin ears (z=-1) + crisp delicate antique-gold & pearl-ivory drop earring (compact, refined, never bulky)
+  for (const ex of [-5, 4] as const) {
+    B(v, 'head', ex, 43, -1, ex, 44, -1, C.SKIN);
+    B(v, 'head', ex, 42, -1, ex, 42, -1, 0xd8a238);
+    B(v, 'head', ex, 41, -1, ex, 41, -1, C.IVORY);
+  }
+
+  // 5) High-back sweeping double-tier chignon (云髻/堕马髻) + pale-gold hairpin angled out at upper back (luzhao.png)
   C2(v, 'head', -4, 46, -9, 4, 52, -6, C.HAIR, 2); B(v, 'head', -2, 52, -8, 2, 52, -7, C.HAIR_L);
   C2(v, 'head', -3, 53, -8, 3, 56, -5, C.HAIR, 1); B(v, 'head', -1, 55, -7, 1, 56, -6, C.HAIR_L);
   B(v, 'head', 3, 53, -8, 9, 53, -8, C.PIN); B(v, 'head', 8, 53, -8, 9, 54, -8, C.PIN_L);
-  // Refined flat female face: delicate thin brows, graceful vertical dark eyes, right-cheek tear mole, dainty small mouth (ZERO nose!)
-  B(v, 'head', -3, 48, 5, -2, 48, 5, C.HAIR_L); B(v, 'head', 1, 48, 5, 2, 48, 5, C.HAIR_L);
+  // Base voxel facial guides (replaced at runtime by crisp 4× pixel-art face + petite 3D micro-nose)
+  B(v, 'head', -3, 47, 5, -2, 47, 5, C.HAIR_L); B(v, 'head', 1, 47, 5, 2, 47, 5, C.HAIR_L);
   B(v, 'head', -3, 45, 5, -3, 46, 5, C.EYE); B(v, 'head', 2, 45, 5, 2, 46, 5, C.EYE);
-  B(v, 'head', -4, 44, 5, -4, 44, 5, C.MOLE);
   B(v, 'head', -1, 42, 5, 0, 42, 5, C.LIP);
   fuseStill(v);
   fuse(v, 'hips', 'footL', 'footR');

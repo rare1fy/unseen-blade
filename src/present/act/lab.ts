@@ -36,6 +36,7 @@ const MODEL_LABELS: Record<string, string> = {
   fine_crimson: '绯红短袍',
   fine_hat_classic: '斗笠 · 经典',
   fine_white_classic: '白发 · 经典',
+  npc_luzhao: '卢昭 · 世家女',
   slim_white: '7cm 旧版',
 };
 
@@ -213,7 +214,7 @@ export function openLab(h: LabHost, models: Array<{ id: string; name?: string }>
 
   const hint = document.createElement('div');
   hint.id = 'labHint';
-  hint.innerHTML = '<b>刘白模型预览台</b> ｜ 左键拖：360°环绕 · 滚轮：缩放 · 右键拖：调高度 · 双击：复位';
+  hint.innerHTML = '<b>角色模型预览台</b> ｜ 左键拖：360°环绕 · 滚轮：缩放 · 右键拖：调高度 · 双击：复位';
   document.body.appendChild(hint);
 
   const box = document.createElement('div'); box.id = 'lab'; document.body.appendChild(box);
@@ -286,8 +287,8 @@ export function openLab(h: LabHost, models: Array<{ id: string; name?: string }>
   yawRow.append(yawLbl, yawSlider, yawVal, yawReset);
   box.appendChild(yawRow);
 
-  // 2. Skins
-  const skinR = sec('刘白皮肤');
+  // 2. Skins & Characters
+  const skinR = sec('角色与皮肤');
   const mBtns = models.map(m => [m.id, btn(skinR, MODEL_LABELS[m.id] ?? m.name ?? m.id, () => {
     h.setModel(m.id);
     h.setYaw?.(modelYaw);

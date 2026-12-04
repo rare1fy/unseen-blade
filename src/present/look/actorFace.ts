@@ -127,7 +127,7 @@ export interface CharFaceSpec {
   clearSkinY: [number, number];
   blindfolded?: boolean;
   resScale?: number;
-  microNose?: boolean;
+  microNose?: boolean | { yTop: number; yWing: number; yTip: number; yBase: number; halfW?: number; out?: number };
   sleekEyepatch?: boolean;
   maskedLower?: boolean;
   beard2x?: Beard2xStyle;
@@ -240,15 +240,21 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     },
   },
   luzhao: {
-    x0: -4, x1: 4, y0: 41, y1: 50, zFace: 6,
+    x0: -4, x1: 4, y0: 40, y1: 50, zFace: 6,
     skin: 0xf6dac4, skinShade: 0xdcb49c,
-    clearSkinY: [41, 49],
-    browY: 4, eyeY: 7, noseY: 11, mouthY: 14,
+    clearSkinY: [40, 49],
+    resScale: 4,
+    microNose: { yTop: 44.78, yWing: 44.04, yTip: 44.02, yBase: 43.86, halfW: 0.25, out: 0.26 },
+    browY: 11, eyeY: 14, noseY: 24, mouthY: 29,
     eyeStyle: 'noble', browStyle: 'delicate', mouthStyle: 'dainty',
-    browCol: '#2c1c28', irisCol: '#241622', irisBounce: '#5b3854', lipCol: '#a4444e',
-    blushCol: 'rgba(232, 132, 134, 0.16)',
-    topShadowCol: 'rgba(92, 58, 76, 0.18)',
-    extraDetail: (px) => { px(3, 11, '#8c2834', 1, 1); },
+    browCol: '#2a1826', irisCol: '#241422', irisBounce: '#683e60', lipCol: '#a63e4e',
+    blushCol: 'rgba(236, 136, 142, 0.16)',
+    topShadowCol: 'rgba(64, 34, 56, 0.22)',
+    extraDetail: (px) => {
+      // Signature right-cheek muted crimson tear mole (泪痣), positioned cleanly below outer right eye (luzhao.png)
+      px(6, 20, '#842c3a', 1, 1);
+      px(6, 21, 'rgba(132, 44, 58, 0.24)', 1, 1);
+    },
   },
   huanyue: {
     x0: -4, x1: 4, y0: 43, y1: 51, zFace: 6,
@@ -721,10 +727,11 @@ export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpe
     const match = isFrost ? (isWarmSkin(c.c) || isPaleOrFrostSkin(c.c)) : isWarmSkin(c.c);
     if (!match) return null;
     if (c.part === 'neck') {
-      if (cid === 'heroine') return c.y <= 39 ? spec.skinShade : spec.skin;
+      if (cid === 'heroine' || cid === 'luzhao') return c.y <= 39 ? spec.skinShade : spec.skin;
       return c.y <= headY - 2 ? spec.skinShade : spec.skin;
     }
-    if (cid === 'heroine') return spec.skin;
+    if (cid === 'luzhao' && c.y <= 42 && (c.x <= -5 || c.x >= 4)) return null;
+    if (cid === 'heroine' || cid === 'luzhao') return spec.skin;
     return c.y <= headY + 1 ? spec.skinShade : spec.skin;
   });
 
@@ -738,7 +745,7 @@ export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpe
       const cell = vc.get(x, y, zSkin);
       if (!cell || cell.part !== 'head') continue;
       if (cid === 'luxun' && y >= 47 && (x === -4 || x === 2)) continue;
-      if (cid === 'luzhao' && (x <= -5 || x >= 4)) continue;
+      if (cid === 'luzhao' && (x <= -5 || x >= 4 || (y >= 48 && (x === -4 || x === 3)) || (y >= 49 && (x <= -3 || x >= 2)))) continue;
       if (cid === 'xp_boss' && y >= 51 && (x === -1 || x === 0)) continue;
       if (vc.get(x, y, spec.zFace)?.part === 'head') continue;
       if (spec.maskedLower && !isWarmSkin(cell.c) && !isPaleOrFrostSkin(cell.c)) {
@@ -768,7 +775,7 @@ function paintFaceFrame(
   };
   const mid = Math.floor(w / 2);
 
-  if (spec.topShadowCol) {
+  if (spec.topShadowCol && (spec.resScale ?? 2) < 4) {
     px(1, 0, spec.topShadowCol, w - 2, 1);
     px(2, 1, spec.topShadowCol.replace(/[\d.]+\)$/, (m) => `${(parseFloat(m) * 0.45).toFixed(2)})`), w - 4, 1);
   }
@@ -927,6 +934,184 @@ function paintFaceFrame(
       px(mid + 1, my - 1, 'rgba(166, 86, 84, 0.48)', 1, 1);
       px(mid - 1, my + 1, 'rgba(210, 134, 126, 0.30)', 2, 1);
     }
+    return;
+  }
+
+  if ((spec.resScale ?? 2) >= 4) {
+    // 4× crisp Han noblewoman pixel-art face (32×40 NearestFilter aligned to luzhao.png + petite 3D micro-nose)
+    // Soft hairline cast shadow following her curved center-parted bangs (y=49 arch x=8..23, y=48 arch x=4..27)
+    if (spec.topShadowCol) {
+      px(8, 0, spec.topShadowCol, w - 16, 1);
+      px(4, 4, 'rgba(64, 34, 56, 0.20)', 4, 1);
+      px(w - 8, 4, 'rgba(64, 34, 56, 0.20)', 4, 1);
+      px(0, 8, 'rgba(64, 34, 56, 0.16)', 4, 1);
+      px(w - 4, 8, 'rgba(64, 34, 56, 0.16)', 4, 1);
+    }
+
+    const by = spec.browY, ey = spec.eyeY, ny = spec.noseY, my = spec.mouthY;
+    // Expressive, graceful 9px wide Han phoenix/almond eyes (lx=3..11, rx=20..28, clean 8px bridge)
+    const lx = 3, rx = w - 12;
+
+    // 1) Graceful classical Han willow-leaf arched brows (柳叶眉, 8px sweep matching luzhao.png)
+    const drawBrow4x = (x0: number, isRightSide: boolean) => {
+      const innerShift = expr === 'battle' ? 1 : expr === 'hurt' ? -1 : 0;
+      if (!isRightSide) {
+        // Viewer-left brow (x0..x0+8 = 3..11): outer taper -> graceful arch -> poised inner head
+        px(x0 + 2, by + 1, 'rgba(84, 52, 68, 0.16)', 5, 1);
+        px(x0 + 2, by, spec.browCol, 5, 1);
+        px(x0 + 7, by + 1 + innerShift, spec.browCol, 2, 1);
+        px(x0 + 1, by + 1, 'rgba(48, 28, 44, 0.80)', 1, 1);
+        px(x0, by + 1, 'rgba(58, 34, 52, 0.38)', 1, 1);
+      } else {
+        // Viewer-right brow (x0..x0+8 = 20..28): mirror
+        px(x0 + 2, by + 1, 'rgba(84, 52, 68, 0.16)', 5, 1);
+        px(x0 + 2, by, spec.browCol, 5, 1);
+        px(x0, by + 1 + innerShift, spec.browCol, 2, 1);
+        px(x0 + 7, by + 1, 'rgba(48, 28, 44, 0.80)', 1, 1);
+        px(x0 + 8, by + 1, 'rgba(58, 34, 52, 0.38)', 1, 1);
+      }
+    };
+    drawBrow4x(lx, false);
+    drawBrow4x(rx, true);
+
+    // 2) Expressive noble almond eyes (9×5 px: lush arched upper lash with winged tail, 4×3 luminous plum-obsidian iris, crisp catchlight)
+    const drawEye4x = (x0: number, isRightSide: boolean) => {
+      // Soft rose-taupe upper eyelid crease
+      px(x0 + 2, ey - 1, 'rgba(172, 110, 110, 0.26)', 5, 1);
+      if (blink > 0.55) {
+        // Graceful curved closed lash line
+        px(x0 + 1, ey + 3, '#1e101a', 7, 1);
+        px(x0, ey + 2, 'rgba(38, 20, 34, 0.72)', 1, 1);
+        px(x0 + 8, ey + 2, 'rgba(38, 20, 34, 0.72)', 1, 1);
+        px(x0 + 2, ey + 4, 'rgba(148, 94, 102, 0.22)', 5, 1);
+        return;
+      }
+      // Lush arched upper lash line (double-weight center + crisp winged outer tail)
+      px(x0 + 2, ey, '#1a0e18', 5, 1);
+      px(x0 + 1, ey + 1, '#241420', 7, 1);
+      if (!isRightSide) {
+        px(x0, ey, 'rgba(32, 18, 28, 0.78)', 2, 1);
+        px(x0, ey + 1, 'rgba(38, 22, 34, 0.52)', 1, 1);
+        px(x0 + 7, ey, 'rgba(44, 24, 38, 0.65)', 1, 1);
+      } else {
+        px(x0 + 7, ey, 'rgba(32, 18, 28, 0.78)', 2, 1);
+        px(x0 + 8, ey + 1, 'rgba(38, 22, 34, 0.52)', 1, 1);
+        px(x0 + 1, ey, 'rgba(44, 24, 38, 0.65)', 1, 1);
+      }
+
+      // Clean warm-ivory sclera (rows ey+1..ey+3, width 7px: x0+1..x0+7)
+      px(x0 + 1, ey + 2, '#fcf6f2', 7, 2);
+      // Soft top lash cast shadow on sclera corners
+      px(x0 + 1, ey + 2, '#e4d6d4', 1, 1);
+      px(x0 + 7, ey + 2, '#e4d6d4', 1, 1);
+
+      // Rich 4×3 plum-obsidian iris (slightly inner-centered for composed poised gaze!)
+      const ix = isRightSide ? x0 + 2 : x0 + 3;
+      px(ix, ey + 1, '#1e101c', 4, 1);
+      px(ix, ey + 2, spec.irisCol, 4, 1);
+      px(ix, ey + 3, spec.irisBounce ?? '#683e60', 4, 1);
+      px(ix + 1, ey + 2, '#160a14', 2, 1);
+      px(ix + 1, ey + 3, '#7e4e72', 2, 1);
+      // Crisp specular upper-left catchlight + subtle lower-right gleam
+      px(ix, ey + 2, 'rgba(255, 250, 248, 0.94)', 1, 1);
+      px(ix + 3, ey + 3, 'rgba(240, 210, 224, 0.42)', 1, 1);
+
+      // Delicate lower lash rim
+      px(x0 + 2, ey + 4, 'rgba(130, 82, 92, 0.30)', 5, 1);
+      if (expr === 'battle') {
+        px(x0 + 1, ey + 2, 'rgba(28, 16, 26, 0.42)', 7, 1);
+      } else if (expr === 'hurt') {
+        px(x0 + 1, ey + 2, 'rgba(28, 16, 26, 0.24)', 7, 1);
+      }
+    };
+    drawEye4x(lx, false);
+    drawEye4x(rx, true);
+
+    // Subtle poised cheek blush (warmer in soft expression)
+    const blushA = expr === 'soft' ? 0.20 : 0.08;
+    px(3, ey + 6, `rgba(236, 134, 142, ${blushA.toFixed(2)})`, 5, 2);
+    px(w - 8, ey + 6, `rgba(236, 134, 142, ${blushA.toFixed(2)})`, 5, 2);
+
+    // 3) Delicate warm-peach cast shadow beneath petite 3D nose tip (reads crisply even in 2× pixel mode)
+    px(mid - 1, ny + 1, 'rgba(170, 106, 98, 0.30)', 2, 1);
+    px(mid - 2, ny, 'rgba(180, 114, 106, 0.16)', 1, 1);
+    px(mid + 1, ny, 'rgba(180, 114, 106, 0.16)', 1, 1);
+
+    // 4) Aristocratic Han coral-crimson dainty lips (6px refined width matching luzhao.png + 5-state expressions)
+    const drawCupidBow = (alpha = 0.40) => {
+      px(mid - 2, my - 1, `rgba(204, 106, 114, ${alpha.toFixed(2)})`, 1, 1);
+      px(mid + 1, my - 1, `rgba(204, 106, 114, ${alpha.toFixed(2)})`, 1, 1);
+      px(mid - 1, my - 1, `rgba(218, 132, 136, ${(alpha * 0.50).toFixed(2)})`, 2, 1);
+    };
+
+    if (expr === 'idle') {
+      drawCupidBow(0.42);
+      px(mid - 3, my, 'rgba(184, 92, 98, 0.40)', 1, 1);
+      px(mid - 2, my, 'rgba(166, 68, 80, 0.76)', 1, 1);
+      px(mid - 1, my, 'rgba(144, 50, 64, 0.88)', 2, 1);
+      px(mid + 1, my, 'rgba(166, 68, 80, 0.76)', 1, 1);
+      px(mid + 2, my, 'rgba(184, 92, 98, 0.40)', 1, 1);
+      px(mid - 2, my + 1, 'rgba(216, 118, 124, 0.58)', 4, 1);
+      px(mid - 1, my + 1, 'rgba(252, 206, 202, 0.56)', 2, 1);
+      px(mid - 1, my + 2, 'rgba(178, 116, 108, 0.15)', 2, 1);
+    } else if (expr === 'talk') {
+      if (talkStep === 0) {
+        drawCupidBow(0.40);
+        px(mid - 3, my, 'rgba(180, 88, 96, 0.42)', 6, 1);
+        px(mid - 2, my, 'rgba(162, 66, 78, 0.78)', 4, 1);
+        px(mid - 1, my, 'rgba(144, 50, 64, 0.88)', 2, 1);
+        px(mid - 2, my + 1, 'rgba(216, 118, 124, 0.54)', 4, 1);
+        px(mid - 1, my + 2, 'rgba(178, 116, 108, 0.14)', 2, 1);
+      } else if (talkStep === 1) {
+        drawCupidBow(0.46);
+        px(mid - 3, my, 'rgba(184, 88, 96, 0.60)', 6, 1);
+        px(mid - 2, my, 'rgba(110, 38, 50, 0.88)', 4, 1);
+        px(mid - 2, my + 1, 'rgba(214, 114, 122, 0.64)', 4, 1);
+        px(mid - 1, my + 1, 'rgba(250, 202, 198, 0.50)', 2, 1);
+        px(mid - 1, my + 2, 'rgba(178, 116, 108, 0.15)', 2, 1);
+      } else if (talkStep === 2) {
+        drawCupidBow(0.48);
+        px(mid - 3, my, 'rgba(184, 86, 96, 0.66)', 6, 1);
+        px(mid - 2, my, 'rgba(94, 32, 44, 0.90)', 4, 2);
+        px(mid - 1, my, 'rgba(248, 234, 230, 0.54)', 2, 1);
+        px(mid - 3, my + 1, 'rgba(194, 98, 106, 0.48)', 1, 1);
+        px(mid + 2, my + 1, 'rgba(194, 98, 106, 0.48)', 1, 1);
+        px(mid - 2, my + 2, 'rgba(214, 114, 122, 0.66)', 4, 1);
+        px(mid - 1, my + 2, 'rgba(250, 202, 198, 0.46)', 2, 1);
+        px(mid - 1, my + 3, 'rgba(178, 116, 108, 0.15)', 2, 1);
+      } else {
+        drawCupidBow(0.44);
+        px(mid - 2, my, 'rgba(186, 90, 98, 0.62)', 4, 1);
+        px(mid - 1, my, 'rgba(100, 36, 48, 0.88)', 2, 2);
+        px(mid - 2, my + 1, 'rgba(198, 102, 110, 0.44)', 1, 1);
+        px(mid + 1, my + 1, 'rgba(198, 102, 110, 0.44)', 1, 1);
+        px(mid - 1, my + 2, 'rgba(216, 118, 124, 0.60)', 2, 1);
+        px(mid - 1, my + 3, 'rgba(178, 116, 108, 0.14)', 2, 1);
+      }
+    } else if (expr === 'battle') {
+      drawCupidBow(0.36);
+      px(mid - 3, my, 'rgba(142, 48, 62, 0.86)', 6, 1);
+      px(mid - 1, my, 'rgba(122, 38, 52, 0.90)', 2, 1);
+      px(mid - 2, my + 1, 'rgba(208, 112, 118, 0.52)', 4, 1);
+      px(mid - 1, my + 2, 'rgba(174, 112, 104, 0.18)', 2, 1);
+    } else if (expr === 'hurt') {
+      drawCupidBow(0.34);
+      px(mid - 3, my, 'rgba(144, 48, 62, 0.88)', 6, 1);
+      px(mid - 2, my + 1, 'rgba(204, 108, 116, 0.56)', 4, 1);
+      px(mid - 1, my + 1, 'rgba(116, 40, 52, 0.52)', 2, 1);
+    } else {
+      // Poised gentle smile lift at outer corners
+      drawCupidBow(0.42);
+      px(mid - 3, my - 1, 'rgba(186, 94, 102, 0.46)', 1, 1);
+      px(mid + 2, my - 1, 'rgba(186, 94, 102, 0.46)', 1, 1);
+      px(mid - 2, my, 'rgba(162, 66, 78, 0.82)', 4, 1);
+      px(mid - 1, my, 'rgba(144, 50, 64, 0.88)', 2, 1);
+      px(mid - 2, my + 1, 'rgba(222, 124, 128, 0.60)', 4, 1);
+      px(mid - 1, my + 1, 'rgba(252, 212, 206, 0.60)', 2, 1);
+      px(mid - 1, my + 2, 'rgba(178, 116, 108, 0.14)', 2, 1);
+    }
+
+    if (spec.extraDetail) spec.extraDetail(px, w, h, expr);
     return;
   }
 
@@ -2156,16 +2341,21 @@ export function* buildSmoothCelRigSteps(
       }
     }
     if (faceSpec.microNose && FI.length) {
-      // Petite, youthful upturned wuxia heroine nose (~0.80 voxel short, ~0.24 voxel ≈ 0.85 cm soft protrusion, smooth blended normals)
+      // Petite, youthful upturned female nose (~0.80 voxel short, ~0.24 voxel ≈ 0.85 cm soft protrusion, smooth blended normals)
+      const mn = typeof faceSpec.microNose === 'object'
+        ? faceSpec.microNose
+        : { yTop: 44.62, yWing: 43.98, yTip: 43.96, yBase: 43.80, halfW: 0.25, out: 0.24 };
       const z0 = faceSpec.zFace + 0.0024 / s;
-      const yTop = 44.62;
-      const yBase = 43.80;
+      const yTop = mn.yTop;
+      const yBase = mn.yBase;
+      const hw = mn.halfW ?? 0.25;
+      const out = mn.out ?? 0.24;
       const verts: Array<[number, number, number]> = [
-        [ 0.00, yTop,  z0],        // 0: T (root melting flush into upper cheek)
-        [-0.25, 43.98, z0],        // 1: BL (left soft wing base flush on face)
-        [ 0.25, 43.98, z0],        // 2: BR (right soft wing base flush on face)
-        [ 0.00, 43.96, z0 + 0.24], // 3: NT (dainty petite tip!)
-        [ 0.00, yBase, z0],        // 4: UM (soft underside base)
+        [ 0.00, yTop,    z0],       // 0: T (root melting flush into upper cheek/bridge)
+        [-hw,   mn.yWing, z0],      // 1: BL (left soft wing base flush on face)
+        [ hw,   mn.yWing, z0],      // 2: BR (right soft wing base flush on face)
+        [ 0.00, mn.yTip, z0 + out], // 3: NT (dainty petite tip!)
+        [ 0.00, yBase,   z0],       // 4: UM (soft underside base)
       ];
       // Smooth blended normals so the petite nose melts organically into the face plane without hard witchy polygon creases
       const norms: Array<[number, number, number]> = [
