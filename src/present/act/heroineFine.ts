@@ -8,6 +8,7 @@
 import { VoxChar, type Col } from '../look/voxkit';
 import { CELL } from '../bestiary/kit';
 import type { ModelDef } from '../bestiary/models';
+import { paintWeaponBlade, paintWeaponHilt, paintWeaponTassel } from './weapons';
 
 const C = {
   // 银白发丝（暖银白三阶，立体刻画发束沟槽）
@@ -384,32 +385,12 @@ function arms(v: VoxChar, P: Pal) {
   B(v, 'handR', -9, 17, -2, -9, 20, 1, P.SKIN_D);
 }
 
-/** 环首刀（保持与 weapons.ts / slashArc 完全一致的挂载坐标与刀尖长度） */
-function sword(v: VoxChar, P: Pal) {
-  const IR_D = 0x2a2e38, IR = 0x464c5a, IR_L = 0x6c7486, GR_D = 0x181922, GR_L = 0x2c2f3f;
-  const BL_E = 0xf4f8ff, BL_M = 0xbecad8, BL_S = 0x525c6e;
+/** 环首刀（直接复用 weapons.ts 单一真源，与锻坊展示台 / 文家刀廊 / 刀光挂载 100% 逐格一致） */
+function sword(v: VoxChar, _P: Pal) {
   B(v, 'handR', -8, 18, -2, -7, 19, 1, null);
-  B(v, 'weapon', -8, 18, -3, -8, 19, 3, GR_D);
-  B(v, 'weapon', -8, 18, -1, -8, 19, -1, GR_L);
-  B(v, 'weapon', -8, 18, 1, -8, 19, 1, GR_L);
-  B(v, 'weapon', -8, 17, -7, -8, 17, -4, IR_D);
-  B(v, 'weapon', -8, 20, -7, -8, 20, -4, IR_L);
-  B(v, 'weapon', -8, 18, -7, -8, 19, -7, IR);
-  B(v, 'weapon', -8, 18, -4, -8, 19, -4, IR);
-  B(v, 'weapon', -8, 17, 4, -8, 17, 4, IR_D);
-  B(v, 'weapon', -8, 18, 4, -8, 19, 4, IR);
-  B(v, 'weapon', -8, 20, 4, -8, 20, 4, IR_L);
-  B(v, 'swTassel', -8, 12, -6, -8, 12, -5, P.RED_D);
-  B(v, 'swTassel', -8, 13, -6, -8, 14, -5, P.RED);
-  B(v, 'swTassel', -8, 15, -6, -8, 16, -5, RED_L);
-  B(v, 'blade', -9, 16, 5, -7, 16, 5, IR_D);
-  B(v, 'blade', -9, 17, 5, -7, 19, 5, IR);
-  B(v, 'blade', -9, 20, 5, -7, 20, 5, IR_L);
-  B(v, 'blade', -8, 17, 6, -8, 17, 32, BL_E);
-  B(v, 'blade', -8, 18, 6, -8, 18, 32, BL_M);
-  B(v, 'blade', -8, 19, 6, -8, 19, 32, BL_S);
-  B(v, 'blade', -8, 18, 33, -8, 19, 34, BL_E);
-  B(v, 'blade', -8, 19, 35, -8, 19, 35, BL_E);
+  paintWeaponHilt((x0, y0, z0, x1, y1, z1, c) => B(v, 'weapon', x0 - 7, y0 + 19, z0 + 1, x1 - 7, y1 + 19, z1 + 1, c), 'hanshan');
+  paintWeaponTassel((x0, y0, z0, x1, y1, z1, c) => B(v, 'swTassel', x0 - 7, y0 + 19, z0 + 1, x1 - 7, y1 + 19, z1 + 1, c), 'hanshan', 'hand');
+  paintWeaponBlade((x0, y0, z0, x1, y1, z1, c) => B(v, 'blade', x0 - 7, y0 + 19, z0 + 6, x1 - 7, y1 + 19, z1 + 6, c), 'hanshan');
 }
 
 /** 年轻清秀鹅蛋瓜子脸（短巧 4 格下庭 + 饱满苹果肌 + 柔润收颌）+ 3 阶赤红遮眼布 + 精细阶梯银白发冠与贴颊垂鬓 */

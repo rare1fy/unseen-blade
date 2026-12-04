@@ -1545,6 +1545,14 @@ const heroHook = (b: Record<string, Bone>, t: number, a: Action | null, off: THR
   }
   // Safety guarantee: left elbow NEVER locks straight on blind swordsmen (CLAUDE.md historical rule)
   if (cool && P.fL > -0.22) P.fL = -0.22;
+  // Long-blade ground clearance (惊雷陌刀 = 1.54m): raise carry elevation slightly in calm idle/walk so tip never pokes into the floor
+  if (cool && !falling && !a && self && !(m && (m.charge > 0 || m.run > 0.65))) {
+    const sp = measureBlade(self as BActor);
+    if (sp && sp.tip.z > 1.22) {
+      P.eR = Math.max(P.eR, -0.30);
+      P.fR = Math.min(P.fR, -0.32);
+    }
+  }
   apply(b, P); fixHips(b, P);
   // Smoothly ground hips during kneel -> side-lying collapse so shoulder, hip & legs rest cleanly ON top of y=0 (zero clipping!)
   if (fallRes && b.hips) {

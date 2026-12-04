@@ -37,7 +37,7 @@ export class BActor extends Actor {
     // (11-18 用户：「哪个杜五走路的动作及其不自然，手和腿不在一个节奏上」: the hideout's people, the donkey and the cold open's people
     //  are in ROSTER too — the foes' gait layer took 杜五's legs by his movement while his own walk (walkPh) swung his arms. The five
     //  regions' enemies only)
-    this.foe = def.group !== '职业' && !isGripHero(this.hid) && /^(hj|ly|xp|wl|cx)_/.test(def.id) && ROSTER.some(model => model.id === def.id);
+    this.foe = def.group !== '职业' && !isGripHero(this.hid) && /^(hj|ly|xp|wl|cx|nr\d?)_/.test(def.id) && ROSTER.some(model => model.id === def.id);
     const r = actorModel(def);
     this.cx = r.cx; this.cy = r.cy; this.top = r.top; this.width = r.width;
     this.height = Math.min(this.top, 6);

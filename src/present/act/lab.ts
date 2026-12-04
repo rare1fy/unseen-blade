@@ -5,6 +5,7 @@
 import { onUpdate } from '../engine/world';
 import { OPT } from '../engine/perfOpts';
 import type { FaceExpr } from '../look/actorFace';
+import { WEAPON_ORDER, WEAPONS, type WeaponId } from './weapons';
 
 export type { FaceExpr };
 export type Btn = 'attack' | 'dash' | 'special' | 'jump';
@@ -17,6 +18,7 @@ export interface LabHost {
   /** rotate hero (and comparison actor) in place to inspect lighting from every angle */ setYaw?(yaw: number): void;
   /** where the side-by-side model stands, or null */ other(): { x: number; z: number } | null;
   model(): string; setModel(id: string): void;
+  /** query or switch the hero's equipped Wen-family blade inside ?lab */ weapon?(): WeaponId; setWeapon?(id: WeaponId): void;
   compare(on: boolean, otherId?: string): void;
   pixel(on?: boolean): boolean;
   /** toggle or query combat HUD visibility */ hud?(on?: boolean): boolean;
@@ -32,8 +34,8 @@ const MODEL_LABELS: Record<string, string> = {
   fine_hat: '斗笠 · 主款',
   fine_white: '白发 · 主款',
   fine_snow: '雪夜白蓑',
-  fine_obsidian: '玄甲墨衣',
-  fine_crimson: '绯红短袍',
+  fine_obsidian: '玄铁短氅',
+  fine_crimson: '朱缨赤客',
   fine_hat_classic: '斗笠 · 经典',
   fine_white_classic: '白发 · 经典',
   npc_luzhao: '卢昭 · 世家女',
@@ -296,6 +298,18 @@ export function openLab(h: LabHost, models: Array<{ id: string; name?: string }>
   })] as const);
   const cmpBtn = btn(skinR, '并排对比', () => { cmp = !cmp; h.compare(cmp); h.setYaw?.(modelYaw); h.faceExpr?.(curExpr); });
 
+  // 2.5 Wen-family Blades
+  const wBtns: Array<readonly [WeaponId, HTMLButtonElement]> = [];
+  if (h.setWeapon) {
+    const wepR = sec('文家四刀');
+    for (const wid of WEAPON_ORDER) {
+      wBtns.push([wid, btn(wepR, WEAPONS[wid].name, () => {
+        h.setWeapon?.(wid);
+        h.setYaw?.(modelYaw);
+      }, 'sm')] as const);
+    }
+  }
+
   // 3. Face Expressions
   const expR = sec('面部表情');
   const eBtns = EXPR_LIST.map(([ex, label]) => [ex, btn(expR, label, () => {
@@ -322,6 +336,7 @@ export function openLab(h: LabHost, models: Array<{ id: string; name?: string }>
   const refresh = () => {
     for (const [f, b] of fBtns) b.classList.toggle('on', !gameCam && focus === f);
     for (const [id, b] of mBtns) b.classList.toggle('on', h.model() === id);
+    if (h.weapon) for (const [wid, b] of wBtns) b.classList.toggle('on', h.weapon() === wid);
     for (const [ex, b] of eBtns) b.classList.toggle('on', curExpr === ex);
     spinBtn.classList.toggle('on', !gameCam && camSpin);
     mSpinBtn.classList.toggle('on', modelSpin);

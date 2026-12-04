@@ -111,12 +111,13 @@ function makeLayer() {
     geometry.translate(0, 0, -thickness / 2);
     blade.add(new THREE.Mesh(geometry, toon(color, { rim: 1.2 })));
   };
-  steel([[-.235, .052], [.28, .058], [.45, .086], [.555, .125], [.45, .017], [.31, -.025], [-.235, -.035]], 0xaebdc8, .06, .006);
-  steel([[-.235, -.035], [.31, -.025], [.45, .017], [.555, .125], [.477, -.006], [.32, -.056], [-.235, -.059]], 0xf4efe3, .032, .004);
-  block(blade, 0xd4ad68, -0.245, 0, 0, 0.045, 0.18, 0.12);
-  block(blade, 0x493334, -0.385, 0, 0, 0.24, 0.085, 0.09);
-  for (let i = 0; i < 4; i++) block(blade, 0x85513c, -0.3 - i * 0.053, 0, 0, 0.02, 0.094, 0.098);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.016, 6, 12), matOf(0xd4ad68));
+  // Canonical 寒山旧刀 (exact match to Liu Bai's in-hand blade): cold 3-tone steel blade, dark forged iron guard & hollow ring-pommel, dark-slate cord grip & crimson silk tassel
+  steel([[-.235, .052], [.28, .058], [.45, .086], [.555, .125], [.45, .017], [.31, -.025], [-.235, -.035]], 0xbecad8, .06, .006);
+  steel([[-.235, -.035], [.31, -.025], [.45, .017], [.555, .125], [.477, -.006], [.32, -.056], [-.235, -.059]], 0xf4f8ff, .032, .004);
+  block(blade, 0x464c5a, -0.245, 0, 0, 0.045, 0.18, 0.12);
+  block(blade, 0x181922, -0.385, 0, 0, 0.24, 0.085, 0.09);
+  for (let i = 0; i < 4; i++) block(blade, 0x2c2f3f, -0.3 - i * 0.053, 0, 0, 0.02, 0.094, 0.098);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.016, 6, 12), matOf(0x464c5a));
   ring.position.x = RING; blade.add(ring);
   // (11-19 用户：「飞刀的红绳再做长些，飘动要更明显些」: three links of cord off the ring, a knot, then a long fringe — each link its
   //  own joint, so the cord bends as it swings instead of a short stiff stub)
@@ -125,13 +126,13 @@ function makeLayer() {
     for (let k = 0; k < LINKS; k++) {
       const j = new THREE.Group(); j.position.y = k === 0 ? 0 : -LINK; parent.add(j); links.push(j);
       const w = k === LINKS - 1 ? 0.04 : 0.024;
-      block(j, k % 2 ? 0x9a2c24 : 0xb43a2c, 0, -LINK / 2, 0, w, LINK * 1.04, w);
-      if (k === 0) block(j, 0xd4ad68, 0, -0.012, 0, 0.026, 0.02, 0.026);   // (the brass cap on the ring)
-      if (k === LINKS - 2) block(j, 0x7a1e1a, 0, -LINK, 0, 0.034, 0.026, 0.034);   // the knot
+      block(j, k % 2 ? 0xbc322b : 0xdc4a3e, 0, -LINK / 2, 0, w, LINK * 1.04, w);
+      if (k === 0) block(j, 0x6c7486, 0, -0.012, 0, 0.026, 0.02, 0.026);   // dark forged iron clasp on the ring
+      if (k === LINKS - 2) block(j, 0x7c1c1a, 0, -LINK, 0, 0.034, 0.026, 0.034);   // crimson knot
       parent = j;
     }
     // the fringe: a few strands off the last link, fanned a little
-    for (const [dx, h, c] of [[-0.016, 0.15, 0xb43a2c], [-0.005, 0.18, 0xa0302a], [0.006, 0.16, 0xc0402e], [0.017, 0.14, 0x9a2c24]] as const) block(parent, c, dx, -LINK - h / 2, 0, 0.011, h, 0.012);
+    for (const [dx, h, c] of [[-0.016, 0.15, 0xdc4a3e], [-0.005, 0.18, 0xbc322b], [0.006, 0.16, 0xdc4a3e], [0.017, 0.14, 0x7c1c1a]] as const) block(parent, c, dx, -LINK - h / 2, 0, 0.011, h, 0.012);
   }
   for (const o of [rotor, shutter, crack]) o.traverse(c => { const m = c as THREE.Mesh; if (m.isMesh) m.frustumCulled = false; });
 }

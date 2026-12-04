@@ -263,55 +263,151 @@ export function equipWeapon(p: Profile, id: WeaponId, allUnlocked = false): bool
   return true;
 }
 
-/** Build a 3.5cm fine-voxel blade replacement mesh in the exact local space of heroineFine's `blade` bone (-7, 19, 6). */
-const HERO_BLADE_CACHE = new Map<WeaponId, THREE.Mesh[]>();
-export function buildHeroBladeMesh(id: WeaponId): THREE.Group {
-  let ms = HERO_BLADE_CACHE.get(id);
-  if (!ms) {
-    const w = new VoxWorld(CELL / 2);
-    if (id === 'hanshan') {
-      // Refined ring-pommel Han dao (exact match to fine_white.vox blade: 3×5 beveled iron guard + 3-tone cold steel chisel blade)
-      w.box(-2, -3, -1, 0, -3, -1, 0x2a2e38);
-      w.box(-2, -2, -1, 0, 0, -1, 0x464c5a);
-      w.box(-2, 1, -1, 0, 1, -1, 0x6c7486);
-      w.box(-1, -2, 0, -1, -2, 26, 0xf4f8ff);
-      w.box(-1, -1, 0, -1, -1, 26, 0xbecad8);
-      w.box(-1, 0, 0, -1, 0, 26, 0x525c6e);
-      w.box(-1, -1, 27, -1, 0, 28, 0xf4f8ff);
-      w.box(-1, 0, 29, -1, 0, 29, 0xf4f8ff);
-    } else if (id === 'thunder') {
-      // 惊雷陌刀: noticeably longer (42 cells = 1.47m) & wider heavy dark-iron blade with golden lightning spine & bronze guard
-      w.box(-2, -3, -1, 1, 1, -1, 0xc89234);
-      w.box(-1, -3, 0, -1, -2, 42, 0xfdf6d8);
-      w.box(-1, -1, 0, -1, 0, 41, 0x3b3f52);
-      w.box(-1, 1, 0, -1, 1, 38, 0xe8b238);
-      // Golden inlay ticks along spine
-      for (let z = 6; z <= 34; z += 7) w.box(-1, 0, z, -1, 0, z + 1, 0xffe07a);
-      // Chisel tip
-      w.box(-1, -2, 42, -1, 0, 43, 0xfff8e2);
-    } else if (id === 'frost') {
-      // 霜鳞短刃: sleek shorter (24 cells = 0.84m) icy-cyan jade-guard swift blade
-      w.box(-1, -2, -1, 0, 0, -1, 0xd8eef4);
-      w.box(-1, -2, 0, -1, -2, 24, 0xebfcff);
-      w.box(-1, -1, 0, -1, -1, 23, 0x6cd8f8);
-      w.box(-1, 0, 0, -1, 0, 20, 0x2b6288);
-      w.box(-1, -1, 24, -1, -1, 25, 0xffffff);
-    } else {
-      // 无锋断刃: thick heavy squared-off broken iron slab (27 cells) with deep crimson-gold fuller glint
-      w.box(-2, -3, -1, 1, 1, -1, 0x48444a);
-      w.box(-1, -3, 0, 0, 1, 25, 0x36343c);
-      w.box(-1, -3, 0, -1, -2, 26, 0x625e6a);
-      w.box(-1, 1, 0, 0, 1, 24, 0x4a4854);
-      // Broken jagged square tip (axis-aligned steps, no diagonal stairs)
-      w.box(-1, -3, 26, -1, 0, 27, 0x7a7682);
-      // Subtle crimson-gold fuller vein along the center
-      w.box(-1, -1, 3, -1, -1, 22, 0xd86238);
-    }
-    ms = w.build({ rim: 0.28, edge: 0.14, ground: false });
-    HERO_BLADE_CACHE.set(id, ms);
+export interface WeaponVoxelPalette {
+  gripDark: number;
+  gripWrap: number;
+  metalDark: number;
+  metalMid: number;
+  metalLight: number;
+  tasselDark: number;
+  tasselMid: number;
+  tasselLight: number;
+}
+
+/**
+ * Canonical 3.5 cm fine-voxel hilt, ring-pommel & silk-tassel palettes for all 4 Wen-family blades.
+ * `hanshan` matches Liu Bai's in-hand blade (`heroineFine.ts` / `vox/fine_white.vox` / `vox/fine_hat.vox`) voxel-for-voxel.
+ */
+export const WEAPON_VOXEL_PALETTE: Record<WeaponId, WeaponVoxelPalette> = {
+  hanshan: {
+    gripDark: 0x181922, gripWrap: 0x2c2f3f,
+    metalDark: 0x2a2e38, metalMid: 0x464c5a, metalLight: 0x6c7486,
+    tasselDark: 0x7c1c1a, tasselMid: 0xbc322b, tasselLight: 0xdc4a3e,
+  },
+  thunder: {
+    gripDark: 0x1e1916, gripWrap: 0x8c6226,
+    metalDark: 0x7a541c, metalMid: 0xc89234, metalLight: 0xffe07a,
+    tasselDark: 0x8e2c18, tasselMid: 0xd88824, tasselLight: 0xffdc72,
+  },
+  frost: {
+    gripDark: 0x1c2836, gripWrap: 0x3f647e,
+    metalDark: 0x6b92a8, metalMid: 0xb8dde8, metalLight: 0xebfcff,
+    tasselDark: 0x2b6288, tasselMid: 0x6cd8f8, tasselLight: 0xe6fcff,
+  },
+  blunt: {
+    gripDark: 0x1a171c, gripWrap: 0x6b281c,
+    metalDark: 0x28262e, metalMid: 0x48444a, metalLight: 0x7a7682,
+    tasselDark: 0x541816, tasselMid: 0xa83222, tasselLight: 0xe86c42,
+  },
+};
+
+type BoxWriter = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) => void;
+
+/** Paint 3.5 cm hilt (cord grip + hollow Han ring-pommel + blade collar) in `weapon`-bone local space (-7, 19, 1). */
+export function paintWeaponHilt(box: BoxWriter, id: WeaponId) {
+  const p = WEAPON_VOXEL_PALETTE[id];
+  // Cord-wrapped grip (z = -4..2 in weapon-bone local space; world z = -3..3)
+  box(-1, -1, -4, -1, 0, 2, p.gripDark);
+  box(-1, -1, -2, -1, 0, -2, p.gripWrap);
+  box(-1, -1, 0, -1, 0, 0, p.gripWrap);
+  // Hollow square Han ring-pommel (`环首`, z = -8..-5; world z = -7..-4)
+  box(-1, -2, -8, -1, -2, -5, p.metalDark);
+  box(-1, 1, -8, -1, 1, -5, p.metalLight);
+  box(-1, -1, -8, -1, 0, -8, p.metalMid);
+  box(-1, -1, -5, -1, 0, -5, p.metalMid);
+  // Heavy-blade reinforcement on pommel ring for 惊雷陌刀 & 无锋断刃
+  if (id === 'thunder') {
+    box(-1, -2, -9, -1, 1, -9, p.metalMid);
+    box(-1, 1, -9, -1, 1, -9, p.metalLight);
+  } else if (id === 'blunt') {
+    box(-1, -2, -8, 0, -2, -5, p.metalDark);
+    box(-1, 1, -8, 0, 1, -5, p.metalMid);
+    box(0, -1, -8, 0, 0, -8, p.metalDark);
+    box(0, -1, -5, 0, 0, -5, p.metalDark);
   }
+  // Collar (`吞口`, z = 3; world z = 4, flush against blade guard at weapon z = 4 / blade z = -1)
+  box(-1, -2, 3, -1, -2, 3, p.metalDark);
+  box(-1, -1, 3, -1, 0, 3, p.metalMid);
+  box(-1, 1, 3, -1, 1, 3, p.metalLight);
+}
+
+/** Paint 3.5 cm cross-guard + blade in `blade`-bone local space (-7, 19, 6). */
+export function paintWeaponBlade(box: BoxWriter, id: WeaponId) {
+  const p = WEAPON_VOXEL_PALETTE[id];
+  if (id === 'hanshan') {
+    // 寒山旧刀: exact match to heroineFine.ts / fine_white.vox / fine_hat.vox (3×5 dark-iron guard + 3-tone cold steel chisel blade)
+    box(-2, -3, -1, 0, -3, -1, p.metalDark);
+    box(-2, -2, -1, 0, 0, -1, p.metalMid);
+    box(-2, 1, -1, 0, 1, -1, p.metalLight);
+    box(-1, -2, 0, -1, -2, 26, 0xf4f8ff);
+    box(-1, -1, 0, -1, -1, 26, 0xbecad8);
+    box(-1, 0, 0, -1, 0, 26, 0x525c6e);
+    box(-1, -1, 27, -1, 0, 28, 0xf4f8ff);
+    box(-1, 0, 29, -1, 0, 29, 0xf4f8ff);
+  } else if (id === 'thunder') {
+    // 惊雷陌刀: longer (42 cells = 1.47m) & wider heavy dark-iron blade with golden lightning spine & gilded bronze guard
+    box(-2, -3, -1, 1, -3, -1, p.metalDark);
+    box(-2, -2, -1, 1, 0, -1, p.metalMid);
+    box(-2, 1, -1, 1, 1, -1, p.metalLight);
+    box(-1, -3, 0, -1, -2, 42, 0xfdf6d8);
+    box(-1, -1, 0, -1, 0, 41, 0x3b3f52);
+    box(-1, 1, 0, -1, 1, 38, 0xe8b238);
+    for (let z = 6; z <= 34; z += 7) box(-1, 0, z, -1, 0, z + 1, 0xffe07a);
+    box(-1, -2, 42, -1, 0, 43, 0xfff8e2);
+  } else if (id === 'frost') {
+    // 霜鳞短刃: sleek shorter (24 cells = 0.84m) icy-cyan jade-guard swift blade
+    box(-1, -2, -1, 0, -2, -1, p.metalDark);
+    box(-1, -1, -1, 0, -1, -1, p.metalMid);
+    box(-1, 0, -1, 0, 0, -1, p.metalLight);
+    box(-1, -2, 0, -1, -2, 24, 0xebfcff);
+    box(-1, -1, 0, -1, -1, 23, 0x6cd8f8);
+    box(-1, 0, 0, -1, 0, 20, 0x2b6288);
+    box(-1, -1, 24, -1, -1, 25, 0xffffff);
+  } else {
+    // 无锋断刃: thick heavy squared-off broken iron slab (27 cells) with deep crimson-gold fuller glint
+    box(-2, -3, -1, 1, -3, -1, p.metalDark);
+    box(-2, -2, -1, 1, 0, -1, p.metalMid);
+    box(-2, 1, -1, 1, 1, -1, p.metalLight);
+    box(-1, -3, 0, 0, 1, 25, 0x36343c);
+    box(-1, -3, 0, -1, -2, 26, 0x625e6a);
+    box(-1, 1, 0, 0, 1, 24, 0x4a4854);
+    box(-1, -3, 26, -1, 0, 27, 0x7a7682);
+    box(-1, -1, 3, -1, -1, 22, 0xd86238);
+  }
+}
+
+/** Paint 3.5 cm silk tassel hanging off the ring-pommel in `weapon`-bone local space (-7, 19, 1). */
+export function paintWeaponTassel(box: BoxWriter, id: WeaponId, mode: 'hand' | 'rack' | 'flat' = 'hand') {
+  const p = WEAPON_VOXEL_PALETTE[id];
+  if (mode === 'rack') {
+    // Upright rack display: blade stands along +Y (weapon +Z → world +Y), so tassel drapes cleanly over the cradle side
+    box(-1, -3, -7, -1, -3, -6, p.tasselLight);
+    box(-1, -4, -8, -1, -4, -7, p.tasselMid);
+    box(-1, -5, -9, -1, -4, -8, p.tasselMid);
+    box(-1, -5, -10, -1, -5, -9, p.tasselDark);
+    return;
+  }
+  if (mode === 'flat') {
+    // Laid flat on flagstones: tassel trails gently off the ring-pommel on the stone plane
+    box(-1, -3, -8, -1, -3, -7, p.tasselLight);
+    box(-1, -4, -9, -1, -3, -8, p.tasselMid);
+    box(-1, -5, -10, -1, -4, -9, p.tasselDark);
+    return;
+  }
+  // Exact match to heroineFine.ts `swTassel` (world x=-8, y=12..16, z=-6..-5 → weapon local x=-1, y=-7..-3, z=-7..-6)
+  box(-1, -7, -7, -1, -7, -6, p.tasselDark);
+  box(-1, -6, -7, -1, -5, -6, p.tasselMid);
+  box(-1, -4, -7, -1, -3, -6, p.tasselLight);
+}
+
+const HERO_BLADE_CACHE = new Map<WeaponId, THREE.Mesh[]>();
+const HERO_HILT_CACHE = new Map<WeaponId, THREE.Mesh[]>();
+const HERO_TASSEL_CACHE = new Map<WeaponId, THREE.Mesh[]>();
+const FULL_WEAPON_CACHE = new Map<string, THREE.Mesh[]>();
+
+function cloneCachedGroup(ms: THREE.Mesh[], name: string): THREE.Group {
   const g = new THREE.Group();
-  g.name = 'customWeaponBlade';
+  g.name = name;
   for (const m of ms) {
     const c = new THREE.Mesh(m.geometry, m.material);
     c.castShadow = true;
@@ -320,53 +416,126 @@ export function buildHeroBladeMesh(id: WeaponId): THREE.Group {
   return g;
 }
 
-/** Build the interactive 3D voxel 文家刀廊 (4-slot blade rack for the expanded hideout courtyard). */
+const WEAPON_MAT_OPTS = { rim: 0.72, self: 0.14, edge: 0.10, ground: false } as const;
+
+/** Build a 3.5 cm fine-voxel blade replacement mesh in the exact local space of heroineFine's `blade` bone (-7, 19, 6). */
+export function buildHeroBladeMesh(id: WeaponId): THREE.Group {
+  let ms = HERO_BLADE_CACHE.get(id);
+  if (!ms) {
+    const w = new VoxWorld(CELL / 2);
+    paintWeaponBlade((x0, y0, z0, x1, y1, z1, c) => w.box(x0, y0, z0, x1, y1, z1, c), id);
+    ms = w.build(WEAPON_MAT_OPTS);
+    HERO_BLADE_CACHE.set(id, ms);
+  }
+  return cloneCachedGroup(ms, 'customWeaponBlade');
+}
+
+/** Build a 3.5 cm fine-voxel hilt + hollow ring-pommel + collar mesh in the exact local space of heroineFine's `weapon` bone (-7, 19, 1). */
+export function buildHeroHiltMesh(id: WeaponId): THREE.Group {
+  let ms = HERO_HILT_CACHE.get(id);
+  if (!ms) {
+    const w = new VoxWorld(CELL / 2);
+    paintWeaponHilt((x0, y0, z0, x1, y1, z1, c) => w.box(x0, y0, z0, x1, y1, z1, c), id);
+    ms = w.build(WEAPON_MAT_OPTS);
+    HERO_HILT_CACHE.set(id, ms);
+  }
+  return cloneCachedGroup(ms, 'customWeaponHilt');
+}
+
+/** Build a 3.5 cm fine-voxel silk tassel mesh in the exact local space of heroineFine's `swTassel` bone (-7.5, 17, -5.5). */
+export function buildHeroTasselMesh(id: WeaponId): THREE.Group {
+  let ms = HERO_TASSEL_CACHE.get(id);
+  if (!ms) {
+    const w = new VoxWorld(CELL / 2);
+    const p = WEAPON_VOXEL_PALETTE[id];
+    // Cells (0, -5..-1, 0..1) shifted by (-0.5, 0, -0.5) cells match world (-8, 12..16, -6..-5) around pivot (-7.5, 17, -5.5)
+    w.box(0, -5, 0, 0, -5, 1, p.tasselDark);
+    w.box(0, -4, 0, 0, -3, 1, p.tasselMid);
+    w.box(0, -2, 0, 0, -1, 1, p.tasselLight);
+    ms = w.build(WEAPON_MAT_OPTS);
+    const S = CELL / 2;
+    for (const m of ms) m.geometry.translate(-0.5 * S, 0, -0.5 * S);
+    HERO_TASSEL_CACHE.set(id, ms);
+  }
+  return cloneCachedGroup(ms, 'customWeaponTassel');
+}
+
+/**
+ * Build the complete unified 3.5 cm fine-voxel Wen-family blade (hilt + hollow ring-pommel + collar + guard + blade + silk tassel)
+ * in `weapon`-bone space (+Z tip, -Z pommel ring, +Y spine, -Y edge, -X broad face).
+ * Shared directly by UI showcase (`weaponUiModel`), Courtyard Weapon Rack (`buildCourtyardWeaponRack`), and Ending B (`buildLaidBlades`)!
+ */
+export function buildFullWeaponMesh(
+  id: WeaponId,
+  opts: { tassel?: 'hand' | 'rack' | 'flat' | 'none' } = {},
+): THREE.Group {
+  const tasselMode = opts.tassel ?? 'hand';
+  const key = `${id}|${tasselMode}`;
+  let ms = FULL_WEAPON_CACHE.get(key);
+  if (!ms) {
+    const w = new VoxWorld(CELL / 2);
+    const add: BoxWriter = (x0, y0, z0, x1, y1, z1, c) => w.box(x0, y0, z0, x1, y1, z1, c);
+    paintWeaponHilt(add, id);
+    // Blade bone sits at +5 fine cells along Z relative to weapon bone (6 - 1 = 5)
+    paintWeaponBlade((x0, y0, z0, x1, y1, z1, c) => w.box(x0, y0, z0 + 5, x1, y1, z1 + 5, c), id);
+    if (tasselMode !== 'none') paintWeaponTassel(add, id, tasselMode);
+    ms = w.build(WEAPON_MAT_OPTS);
+    FULL_WEAPON_CACHE.set(key, ms);
+  }
+  return cloneCachedGroup(ms, `fullWeapon_${id}`);
+}
+
+/** Build the interactive 3D voxel 文家刀廊 (4-slot blade rack for the expanded hideout courtyard, mounting the real 1:1 fine-voxel Wen-family blades). */
 export function buildCourtyardWeaponRack(unlocked: Record<WeaponId, boolean>, active: WeaponId): THREE.Group {
   const g = new THREE.Group();
   const w = new VoxWorld(CELL);
-  const WD = 0x3c2818, WM = 0x583c24, WL = 0x765236, ST = 0x68645e, STL = 0x86817a, BR = 0xb8863c;
-  // Stone plinth + timber frame (3.2m wide × 1.6m tall)
+  const WD = 0x3c2818, WM = 0x583c24, WL = 0x765236, ST = 0x68645e, STL = 0x86817a, GOLD = 0xd8a848;
+  // Stone plinth + timber frame (3.2m wide × ~2.55m tall eaves so true 1:1 惊雷陌刀 fits cleanly underneath with zero clipping)
   w.box(-22, 0, -5, 22, 2, 5, ST);
   w.box(-22, 3, -5, 22, 3, 5, STL);
-  // Four upright posts + low eaves canopy
+  // Four upright posts + low eaves canopy (y = 36 beam = 2.52m underside clearance so true 1:1 惊雷陌刀 sits cleanly beneath eaves)
   for (const x of [-20, 19]) {
-    w.box(x, 4, -3, x + 1, 24, -2, WD);
-    w.box(x, 4, 2, x + 1, 24, 3, WD);
+    w.box(x, 4, -3, x + 1, 36, -2, WD);
+    w.box(x, 4, 2, x + 1, 36, 3, WD);
   }
-  // Horizontal display bars
-  w.box(-19, 8, -1, 18, 9, 1, WM);
-  w.box(-19, 15, -1, 18, 16, 1, WM);
-  w.box(-19, 23, -3, 18, 24, 3, WL);
+  // Horizontal display bars (behind the blades at z = -2..-1 so blades sit cleanly in front at z = 0)
+  w.box(-19, 10, -2, 18, 11, -1, WM);
+  w.box(-19, 21, -2, 18, 22, -1, WM);
+  w.box(-19, 36, -3, 18, 37, 3, WL);
   // Sloped stepped voxel roof tiles (axis-aligned broad eaves)
-  w.box(-23, 25, -6, 22, 26, 6, 0x3c4048);
-  w.box(-21, 27, -4, 20, 28, 4, 0x4c525c);
-  w.box(-19, 29, -2, 18, 29, 2, 0x5c626e);
+  w.box(-23, 38, -6, 22, 39, 6, 0x3c4048);
+  w.box(-21, 40, -4, 20, 41, 4, 0x4c525c);
+  w.box(-19, 42, -2, 18, 42, 2, 0x5c626e);
 
   // 4 vertical blade slots evenly spaced along x
   const xs = [-13, -4, 5, 14];
-  const styles: Record<WeaponId, { edge: number; spine: number; guard: number; len: number; wide: boolean }> = {
-    hanshan: { edge: 0xe6eef6, spine: 0x606a7c, guard: BR, len: 14, wide: false },
-    thunder: { edge: 0xffe898, spine: 0x3e4256, guard: 0xd49a38, len: 17, wide: true },
-    frost:   { edge: 0xb2f4ff, spine: 0x2e6c92, guard: 0xdcf4f8, len: 12, wide: false },
-    blunt:   { edge: 0x726e7a, spine: 0xd86238, guard: 0x4c4850, len: 13, wide: true },
-  };
+  const S = CELL / 2;
   WEAPON_ORDER.forEach((id, idx) => {
-    const cx = xs[idx], st = styles[id];
-    // Slot cradle
-    w.box(cx - 2, 4, -2, cx + 2, 5, 2, WD);
+    const cx = xs[idx];
+    const isActive = unlocked[id] && active === id;
+    // Slot cradle (active equipped weapon gets warm antique-gold inlay trim on its cradle)
+    w.box(cx - 2, 4, -2, cx + 2, 4, 2, isActive ? GOLD : WM);
     if (!unlocked[id]) {
       // Empty recessed iron peg showing the slot awaits its reclaimed blade
-      w.box(cx, 6, 0, cx, 10, 0, 0x383a42);
+      w.box(cx, 5, 0, cx, 9, 0, 0x383a42);
       return;
     }
-    const lift = active === id ? 2 : 0; // Active blade sits slightly elevated with bright brass collar
-    // Pommel ring + grip + guard
-    w.box(cx, 5 + lift, 0, cx, 5 + lift, 0, st.guard);
-    w.box(cx, 6 + lift, 0, cx, 8 + lift, 0, 0x6a241c);
-    w.box(cx - 1, 9 + lift, 0, cx + 1, 9 + lift, 0, active === id ? 0xffe078 : st.guard);
-    // Upright blade pointing skyward
-    w.box(cx, 10 + lift, 0, cx, 10 + lift + st.len, 0, st.edge);
-    if (st.wide) w.box(cx + 1, 10 + lift, 0, cx + 1, 9 + lift + st.len, 0, st.spine);
+    // Mount the exact 1:1 3.5 cm fine-voxel Wen-family blade upright (flat side facing +Z toward the courtyard!)
+    const blade = buildFullWeaponMesh(id, { tassel: 'rack' });
+    const holder = new THREE.Group();
+    // Weapon-bone space: +Z tip, +Y spine, -Y edge, -X broad face.
+    // Rotate Y by +90° (tip→+X, flat→+Z), then Z by +90° (tip→+Y UP, spine→-X, bright cutting edge→+X, flat→+Z!)
+    const inner = new THREE.Group();
+    inner.rotation.y = Math.PI / 2;
+    inner.add(blade);
+    holder.rotation.z = Math.PI / 2;
+    holder.add(inner);
+    // Ring bottom sits at weapon z = -8 (or -9 for thunder) → place lowest metal cell right atop the y = 5 cradle (+1 fine cell lift if active)
+    const minZ = id === 'thunder' ? -9 : -8;
+    const baseY = 5 * CELL + (isActive ? S : 0) - minZ * S;
+    // Center the blade's flat thickness (-1..0 in local x → local z after Y=+90°: 0..-1) on z = 0.05m clear of the horizontal rail
+    holder.position.set((cx + 0.5) * CELL, baseY, 0.05);
+    g.add(holder);
   });
 
   for (const m of w.build({ rim: 0.25, edge: 0.14 })) {

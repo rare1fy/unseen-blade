@@ -1,15 +1,23 @@
+import * as THREE from 'three';
 import { describe, it, expect } from 'vitest';
 import { fresh } from '../src/present/act/profile';
 import {
-  WEAPON_ORDER, WEAPONS, isWeaponUnlocked, equipWeapon, equippedWeapon,
-  weaponLevel, forgeWeapon, buildHeroBladeMesh, buildCourtyardWeaponRack,
+  WEAPON_ORDER, WEAPONS, WEAPON_VOXEL_PALETTE, isWeaponUnlocked, equipWeapon, equippedWeapon,
+  weaponLevel, forgeWeapon, buildHeroBladeMesh, buildHeroHiltMesh, buildHeroTasselMesh,
+  buildFullWeaponMesh, buildCourtyardWeaponRack,
 } from '../src/present/act/weapons';
+import { weaponUiModel } from '../src/present/act/cardBoard';
+import { buildWhiteFine, buildHatFine, buildSnowFine, buildObsidianFine, buildCrimsonFine, FINE_WHITE } from '../src/present/act/heroineFine';
+import { buildClassicWhiteFine, buildClassicHatFine } from '../src/present/act/heroineFineClassic';
+import { Hero } from '../src/present/act/hero';
+import { BattleActor } from '../src/present/bestiary/battle';
+import '../src/present/act/foes/north_models';
 import {
   KEEPSAKE_ORDER, KEEPSAKES, KEEPSAKE_STARS, unlockKeepsake, isKeepsakeUnlocked,
   equipKeepsake, equippedKeepsake, keepsakeStar, advanceKeepsake, buildKeepsakeBoxModel,
 } from '../src/present/act/keepsakes';
 import { drawBoons, newPerks } from '../src/present/act/boons';
-import { HIDEOUT } from '../src/present/act/hideout';
+import { HIDEOUT, buildLaidBlades } from '../src/present/act/hideout';
 import { hideoutProgress, recordStageProgress, HIDEOUT_ZONE_ORDER, buildZoneMonumentModel } from '../src/present/act/hideoutProgress';
 import { AREA } from '../src/present/scenes/props';
 import { doorsFrom, roomInfo } from '../src/present/act/run';
@@ -242,5 +250,83 @@ describe('act-135: 据点渐进解锁、落成工碑与全图南侧延展', () =
       expect(m.children.length).toBeGreaterThan(0);
     }
     expect(AREA.z1).toBeGreaterThanOrEqual(13.0);
+  });
+});
+
+describe('武器与角色全游戏视觉一致性校验', () => {
+  it('刘白全套行头手持的寒山旧刀与 weapons.ts 单一真源逐体素完全一致', () => {
+    const pal = WEAPON_VOXEL_PALETTE.hanshan;
+    const expectedHiltCols = new Set([pal.gripDark, pal.gripWrap, pal.metalDark, pal.metalMid, pal.metalLight]);
+    const expectedTasselCols = new Set([pal.tasselDark, pal.tasselMid, pal.tasselLight]);
+    const builds = [buildWhiteFine, buildHatFine, buildSnowFine, buildObsidianFine, buildCrimsonFine, buildClassicWhiteFine, buildClassicHatFine];
+    for (const fn of builds) {
+      const v = fn();
+      let weaponN = 0, bladeN = 0, tasselN = 0;
+      const hiltCols = new Set<number>();
+      const tasselCols = new Set<number>();
+      for (const c of v.cells.values()) {
+        if (c.part === 'weapon') { weaponN++; hiltCols.add(c.c); }
+        else if (c.part === 'blade') bladeN++;
+        else if (c.part === 'swTassel') { tasselN++; tasselCols.add(c.c); }
+      }
+      expect(weaponN).toBe(30);
+      expect(bladeN).toBe(101);
+      expect(tasselN).toBe(10);
+      expect(hiltCols).toEqual(expectedHiltCols);
+      expect(tasselCols).toEqual(expectedTasselCols);
+    }
+  });
+
+  it('四柄名刀在锻坊展示台、庭院文家刀廊、结局 B 置刀与主角持刀切武间完全统一', () => {
+    for (const id of WEAPON_ORDER) {
+      expect(buildHeroBladeMesh(id).children.length).toBeGreaterThan(0);
+      expect(buildHeroHiltMesh(id).children.length).toBeGreaterThan(0);
+      expect(buildHeroTasselMesh(id).children.length).toBeGreaterThan(0);
+      expect(buildFullWeaponMesh(id, { tassel: 'hand' }).children.length).toBeGreaterThan(0);
+      expect(buildFullWeaponMesh(id, { tassel: 'rack' }).children.length).toBeGreaterThan(0);
+
+      // 3D UI showcase stand wraps the exact unified fine-voxel fullWeapon_<id> (zero fake BoxGeometry hilt)
+      const ui = weaponUiModel(id, false);
+      let foundFull = false;
+      ui.traverse(o => { if (o.name === `fullWeapon_${id}`) foundFull = true; });
+      expect(foundFull).toBe(true);
+      ui.dispose();
+    }
+
+    // Courtyard 4-slot rack mounts all 4 real fine-voxel blades cleanly below the eaves
+    const rack = buildCourtyardWeaponRack({ hanshan: true, thunder: true, frost: true, blunt: true }, 'thunder');
+    const rackNames = new Set<string>();
+    rack.traverse(o => { if (o.name.startsWith('fullWeapon_')) rackNames.add(o.name); });
+    for (const id of WEAPON_ORDER) expect(rackNames.has(`fullWeapon_${id}`)).toBe(true);
+
+    // Ending B laid blades mount all 4 real fine-voxel blades
+    const laid = buildLaidBlades();
+    const laidNames = new Set<string>();
+    laid.traverse(o => { if (o.name.startsWith('fullWeapon_')) laidNames.add(o.name); });
+    for (const id of WEAPON_ORDER) expect(laidNames.has(`fullWeapon_${id}`)).toBe(true);
+
+    // Hero.applyWeapon swaps blade + hilt + tassel and cleanly restores native meshes when returning to hanshan
+    const hero = new Hero(new THREE.Vector3(), FINE_WHITE);
+    hero.applyWeapon('thunder', 2);
+    const bones = hero.a.bones as Record<string, THREE.Object3D | undefined>;
+    expect(bones.blade?.children.some(c => c.name === 'customWeaponBlade')).toBe(true);
+    expect(bones.weapon?.children.some(c => c.name === 'customWeaponHilt')).toBe(true);
+    expect(bones.swTassel?.children.some(c => c.name === 'customWeaponTassel')).toBe(true);
+    expect(bones.blade?.children.some(c => (c as THREE.Mesh).isMesh && !c.visible && c.userData.weaponBaseHidden)).toBe(true);
+    expect(bones.weapon?.children.some(c => (c as THREE.Mesh).isMesh && !c.visible && c.userData.weaponBaseHidden)).toBe(true);
+    hero.applyWeapon('hanshan', 0);
+    expect(bones.blade?.children.some(c => c.name === 'customWeaponBlade')).toBe(false);
+    expect(bones.weapon?.children.some(c => c.name === 'customWeaponHilt')).toBe(false);
+    expect(bones.swTassel?.children.some(c => c.name === 'customWeaponTassel')).toBe(false);
+    expect(bones.blade?.children.every(c => c.visible)).toBe(true);
+    hero.a.dispose();
+  });
+
+  it('北道敌兵与首领统一走 BattleActor.foe 写实步态与受击倒地系统', () => {
+    for (const id of ['nr_jailer', 'nr_baipi', 'nr1_boss', 'nr2_boss', 'nr3_boss', 'nr4_boss']) {
+      const a = new BattleActor(id);
+      expect(a.foe).toBe(true);
+      a.dispose();
+    }
   });
 });

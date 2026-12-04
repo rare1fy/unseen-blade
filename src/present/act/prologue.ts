@@ -87,7 +87,7 @@ export class Kneel {
     a.root.updateMatrixWorld(true);
     const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), s0 = new THREE.Vector3(); w.matrixWorld.decompose(p0, q0, s0);
     w.visible = false;
-    const g = w.clone(true); g.visible = true; g.traverse(o => { o.visible = true; });
+    const g = w.clone(true); g.visible = true; g.traverse(o => { if (!o.userData.weaponBaseHidden) o.visible = true; });
     const f = V3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), right = V3(-f.z, 0, f.x);
     const p1 = a.home.clone().addScaledVector(f, 0.95).addScaledVector(right, 0.95).setY(0);
     hold?.(p1, 0.35);
@@ -207,7 +207,7 @@ export class Kneel {
     const w = a.bones.weapon, parent = currentStage()?.root ?? a.root.parent; if (!w || !parent) return;
     a.root.updateMatrixWorld(true);
     const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), s0 = new THREE.Vector3(); w.matrixWorld.decompose(p0, q0, s0);
-    const g = w.clone(true); g.visible = true; g.traverse(o => { o.visible = true; });
+    const g = w.clone(true); g.visible = true; g.traverse(o => { if (!o.userData.weaponBaseHidden) o.visible = true; });
     const f = V3(Math.sin(a.yaw), 0, Math.cos(a.yaw)), right = V3(-f.z, 0, f.x);
     const dir = f.clone().multiplyScalar(0.55).addScaledVector(right, 0.84).normalize();   // (the blade across her front-right, the hilt nearest her hand)
     const q1 = new THREE.Quaternion().setFromRotationMatrix(flatBasis(dir));

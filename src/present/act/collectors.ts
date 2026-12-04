@@ -74,7 +74,7 @@ export interface LanternMilestone {
 }
 
 export const LANTERN_MILESTONES: LanternMilestone[] = [
-  { at: 3, title: '三盏灯油', summary: '解锁「汉代漆器」界面、行头「素发赤巾」「雪夜白蓑」' },
+  { at: 3, title: '三盏灯油', summary: '解锁「汉代漆器」界面、行头「残锋素发」「雪夜白蓑」' },
   { at: 6, title: '六盏灯油', summary: '解锁「竹简木牌」界面、刀光「水墨残锋」' },
   { at: 10, title: '十盏灯油', summary: '解锁「剑戟水墨滤镜」、古窑「夜雪点灯」与「檐下卧猫」' },
   { at: 15, title: '十五盏灯油', summary: '解锁全部典藏行头与全部刀锋光影' },

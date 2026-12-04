@@ -51,7 +51,7 @@ export interface PauseHost {
   preview?(id: string): boolean;
   previewing?(): boolean;
   stopPreview?(): void;
-  miniContext?(): { def: ModelDef; weaponId: WeaponId; weaponLv: number };
+  miniContext?(): { def: ModelDef; weaponId: WeaponId; weaponLv: number; hatOff?: boolean };
 }
 type Page = 'main' | 'keys' | 'set' | 'ask' | 'askTitle' | 'build' | 'owned' | 'skills';
 interface Row { id: string; label: () => string; badge?: () => string; groupBreak?: boolean; act?: BtnName; run?: () => void }
@@ -1357,7 +1357,7 @@ export class PauseMenu {
       : PAD.device === 'pad'
         ? (this.page === 'keys'
           ? `十字键 选择 | ${padName(0)} 改键 | LB / RB 切换页签 | ${padName(1)} 返回`
-          : `十字键 选择 | ◄ ► / ${padName(0)} 切换 | LB / RB 切换页签 | ${padName(1)} 返回`)
+          : `十字键 选择 | ◀ ▶ / ${padName(0)} 切换 | LB / RB 切换页签 | ${padName(1)} 返回`)
         : (this.page === 'keys'
           ? '↑↓ 选择 | Enter 改键 | Q / E 切换页签 | Esc 返回'
           : '↑↓ 选择 | ← → / Enter 切换 | Q / E 切换页签 | Esc 返回');
@@ -1942,7 +1942,7 @@ export class PauseMenu {
       const want = !this.previewing ? 1 : 0;
       this.listRel += (want - this.listRel) * Math.min(1, rdt * 12);
       const mc = this.host.miniContext?.();
-      if (mc) this.stage.setContext(mc.def, mc.weaponId, mc.weaponLv);
+      if (mc) this.stage.setContext(mc.def, mc.weaponId, mc.weaponLv, !!mc.hatOff);
       const isOverview = this.heroTab === 0 && !!this.host.heroStats;
       if (this.previewing) {
         this.stage.hide(true);

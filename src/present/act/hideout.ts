@@ -31,6 +31,7 @@ import { trimShadows } from './enemy';
 import { dh } from '../../debug/dh';
 import type { ActShow } from './show';
 import { HIDEOUT_PEOPLE, HIDEOUT_DONKEY, FENG_STRIKE } from './hideout_people';
+import { WEAPON_ORDER, buildFullWeaponMesh } from './weapons';
 import { K, kiln, forge, anvil, bladeRack, bladeWall, RACK_RAILS, trough, coalBasket, northWall, offering, logStack, herbCorner, mat, medStove, lowTable, bellPost, steps, terrace, culvert, channel, railing, cart, feed, cookFire, practiceRack, stoneLock, lantern, frontGate, pigeon, recolor, brickAt, strawCluster, stoneCluster, terraceRuin, cliffOutcrop, forgeSupply, campSupply } from './hideout_kit';
 export { HIDEOUT_PEOPLE } from './hideout_people';
 
@@ -890,20 +891,26 @@ export function buildLacquerBox(): THREE.Group {
   return g;
 }
 
-/** act-156: four gleaming Wen-family blades laid neatly on the hall flagstones in Ending B ("解下背后的四柄刀放在地上") */
+/** act-156: the 4 actual fine-voxel Wen-family blades (寒山/惊雷/霜鳞/无锋) laid neatly flat on the hall flagstones in Ending B ("解下背后的四柄刀放在地上") */
 export function buildLaidBlades(): THREE.Group {
-  const vw = new VoxWorld(CELL * 0.72);
-  const STEEL = 0xd4dde8, EDGE = 0xf4f8ff, GUARD = 0x2e2a30, GRIP = 0x8e241e, RING = 0xdca840;
-  for (let i = 0; i < 4; i++) {
-    const z = -6 + i * 4;
-    vw.box(-9, 0, z, 3, 0, z, STEEL);
-    vw.box(-9, 0, z + 1, 2, 0, z + 1, EDGE);
-    vw.box(4, 0, z - 1, 4, 1, z + 1, GUARD);
-    vw.box(5, 0, z, 8, 0, z, GRIP);
-    vw.box(9, 0, z, 10, 0, z + 1, RING);
-  }
   const g = new THREE.Group();
-  for (const m of vw.build({ rim: 0.25, edge: 0.14, ground: true })) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
+  const scale = 0.86;
+  WEAPON_ORDER.forEach((id, i) => {
+    const blade = buildFullWeaponMesh(id, { tassel: 'flat' });
+    // Lay broad side flat on the stone floor: local -X (flat) → +Y UP via rotation.z = -PI/2, then local +Z (tip) → -X via rotation.y = -PI/2
+    const holder = new THREE.Group();
+    const inner = new THREE.Group();
+    inner.rotation.z = -Math.PI / 2;
+    inner.add(blade);
+    holder.rotation.y = -Math.PI / 2;
+    holder.add(inner);
+    holder.scale.setScalar(scale);
+    holder.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(holder);
+    const cx = (bb.min.x + bb.max.x) * 0.5;
+    holder.position.set(-cx, -bb.min.y + 0.008, (-1.5 + i) * 0.34);
+    g.add(holder);
+  });
   return g;
 }
 
@@ -977,8 +984,13 @@ export function rackBlades(n: number): THREE.Group {
   const w = new VoxWorld(CELL), Z = RACK.Z;
   for (let i = 0; i < n; i++) {
     const x = RACK.X0 + 1 + (i % 10) * 2, y = RACK_RAILS[Math.floor(i / 10)];
-    w.box(x, y - 1, Z, x, y - 1, Z, 0xb08040); w.box(x, y - 2, Z, x, y - 2, Z, 0x7a2a20); w.box(x, y - 3, Z, x, y - 3, Z, 0x2a2a30);
-    w.box(x, y - 7, Z, x, y - 4, Z, 0xb4bcc6); w.box(x, y - 8, Z, x, y - 8, Z, 0xe2e8ee);
+    // Canonical Wen-family Han dao palette: dark forged iron ring & guard + dark-slate grip + cold steel blade + crimson tassel accent
+    w.box(x, y - 1, Z, x, y - 1, Z, 0x464c5a);
+    w.box(x, y - 1, Z + 1, x, y - 1, Z + 1, 0xbc322b);
+    w.box(x, y - 2, Z, x, y - 2, Z, 0x181922);
+    w.box(x, y - 3, Z, x, y - 3, Z, 0x2a2e38);
+    w.box(x, y - 7, Z, x, y - 4, Z, 0xbecad8);
+    w.box(x, y - 8, Z, x, y - 8, Z, 0xf4f8ff);
   }
   for (const m of w.build({ rim: 0.25, edge: 0.14 })) { if (!m.userData.shadowTiled && m.name !== 'shadowTile') m.castShadow = true; g.add(m); }
   return g;

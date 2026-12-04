@@ -131,25 +131,30 @@ function fineSabre(
       box(set, ox + dir * k, y, -1, ox + dir * k, y, 1, k >= reach - 1 ? cEdge : cBevel, gl);
     }
   }
-  // Bronze collar + cross-guard (`吞口刀镡`)
-  box(set, ox - 2, oy + 1, -2, ox + 2, oy + 2, 2, C.gold);
-  box(set, ox - 4, oy - 1, -2, ox + 4, oy, 2, C.gold);
-  box(set, ox - 3, oy, 2, ox + 3, oy, 2, C.goldL);
-  // Cord-wrapped grip (`缠绳柄`)
+  // Dark forged iron collar + cross-guard (`寒铁刀镡`, matching Liu Bai's 寒山旧刀; gold-tinted aura blades keep gilded fittings)
+  const cGuard = tint === 'gold' ? C.gold : 0x464c5a;
+  const cGuardL = tint === 'gold' ? C.goldL : 0x6c7486;
+  const cGripA = tint === 'gold' ? C.leather : 0x181922;
+  const cGripB = tint === 'gold' ? C.string : 0x2c2f3f;
+  const cGripHi = tint === 'gold' ? C.stringL : 0x464c5a;
+  box(set, ox - 2, oy + 1, -2, ox + 2, oy + 2, 2, cGuard);
+  box(set, ox - 4, oy - 1, -2, ox + 4, oy, 2, cGuard);
+  box(set, ox - 3, oy, 2, ox + 3, oy, 2, cGuardL);
+  // Cord-wrapped grip (`墨绳缠柄`)
   const gLen = Math.max(5, Math.round(bLen * 0.28));
   const gy0 = oy - 1 - gLen;
   for (let y = gy0; y <= oy - 2; y++) {
-    const c = (y - gy0) % 2 === 0 ? C.string : C.leather;
+    const c = (y - gy0) % 2 === 0 ? cGripB : cGripA;
     box(set, ox - 1, y, -1, ox + 1, y, 1, c);
-    if ((y - gy0) % 2 === 0) box(set, ox - 1, y, 2, ox + 1, y, 2, C.stringL);
+    if ((y - gy0) % 2 === 0) box(set, ox - 1, y, 2, ox + 1, y, 2, cGripHi);
   }
-  // Round hollow ring-pommel (`圆环首`)
+  // Round hollow ring-pommel (`寒铁环首`)
   const rCy = gy0 - 3;
-  ringZ(set, ox, rCy, -1, 1, 3.4, 3.4, 1.5, 1.5, C.gold);
-  ringZ(set, ox, rCy, 2, 2, 3.1, 3.1, 1.6, 1.6, C.goldL);
+  ringZ(set, ox, rCy, -1, 1, 3.4, 3.4, 1.5, 1.5, cGuard);
+  ringZ(set, ox, rCy, 2, 2, 3.1, 3.1, 1.6, 1.6, cGuardL);
   if (opts.tassel) {
-    box(set, ox - dir * 2, rCy - 6, 0, ox - dir, rCy - 3, 1, C.stringL);
-    box(set, ox - dir * 3, rCy - 8, -1, ox - dir * 2, rCy - 5, 0, C.string);
+    box(set, ox - dir * 2, rCy - 6, 0, ox - dir, rCy - 3, 1, 0xdc4a3e);
+    box(set, ox - dir * 3, rCy - 8, -1, ox - dir * 2, rCy - 5, 0, 0xbc322b);
   }
 }
 

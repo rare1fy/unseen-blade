@@ -110,11 +110,13 @@ function wareModel(k: Ware) {
     for (const x of [-2, 0, 1]) { w.box(x, 8, 0, x, 11, 0, BAM_D); w.box(x, 12, 0, x, 12, 0, LABEL); }
   });
   return voxModel('w_stone', w => {
-    // a wooden block, the blue-grey whetstone, a sabre lying along it (blade, dark guard, red-bound grip, bronze ring)
+    // a wooden block, the blue-grey whetstone, and Liu Bai's canonical Han ring-pommel sabre (cold steel blade, dark forged iron guard & hollow ring, dark-slate grip, crimson tassel)
     w.box(-6, 0, -2, 5, 1, 2, WM); w.box(-6, 1, -2, 5, 1, 2, WL);
     w.box(-5, 2, -2, 4, 3, 1, STONE); w.box(-5, 3, -2, 4, 3, 1, STONE_L);
-    w.box(-7, 4, 0, 4, 4, 0, STEEL); w.box(-7, 5, 0, 4, 5, 0, STEEL_L);
-    w.box(5, 3, -1, 5, 5, 2, GUARD); w.box(6, 4, 0, 8, 4, 1, GRIP); w.box(9, 4, -1, 10, 5, 2, BRONZE); w.box(9, 4, 0, 10, 4, 1, null);
+    w.box(-7, 4, 0, 4, 4, 0, 0xbecad8); w.box(-7, 5, 0, 4, 5, 0, 0xf4f8ff);
+    w.box(5, 3, -1, 5, 5, 2, 0x464c5a); w.box(6, 4, 0, 8, 4, 1, 0x181922); w.box(7, 4, 0, 7, 4, 1, 0x2c2f3f);
+    w.box(9, 4, -1, 10, 5, 2, 0x464c5a); w.box(9, 4, 0, 10, 4, 1, null);
+    w.box(10, 3, 1, 11, 3, 2, 0xbc322b);
   });
 }
 /** a counter with its ware on top; the ware is userData.ware (it lifts and turns in reach) */

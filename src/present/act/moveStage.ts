@@ -301,7 +301,7 @@ class MiniGhostSim {
   }
 
   /** act-182 / act-199: Frameless full-color rotatable 3D Liu Bai on octagonal gold floor ring (zero background box!). */
-  startHero(heroDef: ModelDef, weaponId: WeaponId, weaponLv: number) {
+  startHero(heroDef: ModelDef, weaponId: WeaponId, weaponLv: number, hatOff = false) {
     this.heroMode = true;
     this.entry = null;
     this.heroDef = heroDef;
@@ -314,6 +314,7 @@ class MiniGhostSim {
     withCueMuted(() => {
       const g = this.g = new Hero(V3(MINI_X, 0, MINI_Z), this.heroDef);
       g.applyWeapon(this.weaponId, this.weaponLv);
+      if (hatOff && g.a.bones.hat) g.a.bones.hat.visible = false;
       g.qi = Hero.QI_MAX;
       g.perks = newPerks();
       this.heroYaw = 0.16;
@@ -1058,10 +1059,12 @@ export class MoveStage {
     L.text.scene.add(this.mesh);
   }
 
-  setContext(heroDef: ModelDef, weaponId: WeaponId, weaponLv: number) {
+  private hatOff = false;
+  setContext(heroDef: ModelDef, weaponId: WeaponId, weaponLv: number, hatOff = false) {
     this.heroDef = heroDef;
     this.weaponId = weaponId;
     this.weaponLv = weaponLv;
+    this.hatOff = hatOff;
   }
 
   setEntry(e: SkillEntry | null, canPlay3d = false) {
@@ -1090,12 +1093,12 @@ export class MoveStage {
     this.relicCenter = null;
     this.lastEntryKey = '';
     this.canPlay3d = false;
-    const modelKey = `${this.heroDef.id}:${this.weaponId}:${this.weaponLv}`;
+    const modelKey = `${this.heroDef.id}:${this.weaponId}:${this.weaponLv}:${this.hatOff ? 1 : 0}`;
     const fullKey = `${modelKey}|${this.overviewSlot}|${this.overviewHot}|${profile.hp}/${profile.maxHp}|${profile.dmgPct}|${profile.maxDarts}|${profile.intent}|${profile.arcanaUsed}/${profile.arcanaCap}|${profile.keepsakeName}|${profile.keepsakeStar}|${profile.arcanaSummary}|${profile.synergyLine ?? ''}|${profile.roomLabel}`;
     const prevModelKey = this.lastHeroKey.split('|')[0];
     this.heroProfile = profile;
     if (modelKey !== prevModelKey) {
-      this.sim.startHero(this.heroDef, this.weaponId, this.weaponLv);
+      this.sim.startHero(this.heroDef, this.weaponId, this.weaponLv, this.hatOff);
     }
     if (fullKey !== this.lastHeroKey) {
       this.lastHeroKey = fullKey;

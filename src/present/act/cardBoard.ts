@@ -13,7 +13,7 @@ import { bodyMidY, bodyText, bodyW } from '../ui3d/bodyFont';
 import { t } from './i18n';
 import { makeCanvas } from '../../platform/index';
 import { drawMiniIcon, drawCostChip, richLine } from './uiPlate';
-import { buildHeroBladeMesh, type WeaponId } from './weapons';
+import { buildFullWeaponMesh, type WeaponId } from './weapons';
 import { SKIN } from './skin';
 export { richLine };
 
@@ -334,42 +334,17 @@ export function workRowBoard(Hh: number, _theme: 'forge' | 'medic', _tier: numbe
   return consoleRowBoard(Hh);
 }
 
-/** act-149: wrap a real 3.5cm fine-voxel Wen-family blade (`buildHeroBladeMesh`) with handle + ring-pommel as a diagonal gallery Model3D */
+/** act-149: wrap the canonical unified 3.5 cm fine-voxel Wen-family blade (`buildFullWeaponMesh` — exact match to Liu Bai's in-hand blade & courtyard rack) as a diagonal gallery Model3D */
 export function weaponUiModel(id: WeaponId, locked = false): Model3D {
   const root = new THREE.Group() as Model3D;
   const pivot = new THREE.Group();
-  const blade = buildHeroBladeMesh(id);
-  // Add segmented dark-cord grip wraps + authentic hollow Han ring-pommel (环首) behind the guard so the standalone display blade reads as a museum piece
-  const hiltMat = new THREE.MeshLambertMaterial({ color: locked ? 0x262830 : 0x3b281c });
-  const wrapMat = new THREE.MeshLambertMaterial({ color: locked ? 0x1d1f26 : 0x261912 });
-  const pommelMat = new THREE.MeshLambertMaterial({ color: locked ? 0x3c404c : 0xc69442 });
-  const hiltGrp = new THREE.Group();
-  const gripCore = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.058, 0.21), hiltMat);
-  gripCore.position.set(-0.02, -0.04, -0.135);
-  hiltGrp.add(gripCore);
-  for (let wi = 0; wi < 4; wi++) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.066, 0.024), wrapMat);
-    band.position.set(-0.02, -0.04, -0.055 - wi * 0.048);
-    hiltGrp.add(band);
-  }
-  // Hollow square-beveled Han ring-pommel (环首)
-  for (const [pw, ph, pd, py, pz] of [
-    [0.058, 0.022, 0.088,  0.036, -0.275],
-    [0.058, 0.022, 0.088, -0.036, -0.275],
-    [0.058, 0.094, 0.024,  0.0,   -0.242],
-    [0.058, 0.094, 0.024,  0.0,   -0.308],
-  ]) {
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), pommelMat);
-    seg.position.set(-0.02, -0.04 + py, pz);
-    hiltGrp.add(seg);
-  }
-  blade.add(hiltGrp);
-  const mats: THREE.MeshLambertMaterial[] = [];
+  const blade = buildFullWeaponMesh(id, { tassel: 'hand' });
+  const mats: Array<THREE.MeshToonMaterial | THREE.MeshLambertMaterial> = [];
   const origColors: number[] = [];
   blade.traverse(o => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    const src = m.material as THREE.MeshLambertMaterial;
+    const src = m.material as THREE.MeshToonMaterial | THREE.MeshLambertMaterial;
     const mat = src.clone();
     if (locked) {
       mat.color.setHex(0x3a3e48);
@@ -380,8 +355,7 @@ export function weaponUiModel(id: WeaponId, locked = false): Model3D {
     mats.push(mat);
     origColors.push(mat.color.getHex());
   });
-  hiltMat.dispose(); wrapMat.dispose(); pommelMat.dispose();
-  // Orient blade along +X so its broad flat side faces +Z (the camera) cleanly
+  // Orient blade along +X so its broad flat side faces +Z (the camera) cleanly, spine +Y up, cutting edge & silk tassel -Y down
   const holder = new THREE.Group();
   const bb = new THREE.Box3().setFromObject(blade);
   const center = new THREE.Vector3(), sz = new THREE.Vector3();
@@ -393,7 +367,7 @@ export function weaponUiModel(id: WeaponId, locked = false): Model3D {
   blade.scale.setScalar(norm);
   holder.add(blade);
   holder.rotation.y = Math.PI / 2;
-  // Heroic ~24° forge-showcase diagonal tilt (bottom-left ring-pommel → top-right tip, matching v3_06!)
+  // Heroic ~24° forge-showcase diagonal tilt (bottom-left ring-pommel & tassel → top-right tip, matching v3_06!)
   pivot.add(holder);
   pivot.rotation.set(0.12, 0, Math.PI * 0.135);
   root.add(pivot);
@@ -422,7 +396,6 @@ export function weaponUiModel(id: WeaponId, locked = false): Model3D {
   };
   root.dispose = () => {
     root.parent?.remove(root);
-    hiltGrp.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
     for (const mat of mats) mat.dispose();
   };
   return root;

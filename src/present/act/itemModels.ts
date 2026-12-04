@@ -155,31 +155,31 @@ function sabre(set: Set3, ox = 0, oy = 0, len = 26) {
     if (i < tipH - 1) set(maxX, y, 1, C.EDGE);
   }
 
-  // 2. Sculpted bronze `吞口` blade-collar + bevelled cross-guard (刀镡)
-  box(set, ox - 2, oy + 1, -2, ox + 3, oy + 2, 2, C.BRONZE);
-  box(set, ox - 1, oy + 1, 2, ox + 2, oy + 2, 2, C.BRONZE_L);
-  box(set, ox - 4, oy - 2, -2, ox + 5, oy, 2, C.BRONZE_D);
-  box(set, ox - 5, oy - 1, -2, ox + 6, oy, 2, C.BRONZE);
-  box(set, ox - 4, oy, 2, ox + 5, oy, 2, C.BRONZE_L);
+  // 2. Sculpted dark forged iron `吞口` blade-collar + beveled cross-guard (matching Liu Bai's 寒山旧刀)
+  box(set, ox - 2, oy + 1, -2, ox + 3, oy + 2, 2, 0x464c5a);
+  box(set, ox - 1, oy + 1, 2, ox + 2, oy + 2, 2, 0x6c7486);
+  box(set, ox - 4, oy - 2, -2, ox + 5, oy, 2, 0x2a2e38);
+  box(set, ox - 5, oy - 1, -2, ox + 6, oy, 2, 0x464c5a);
+  box(set, ox - 4, oy, 2, ox + 5, oy, 2, 0x6c7486);
 
-  // 3. Cord-wrapped martial hilt (朱绳缠柄)
+  // 3. Dark-slate cord-wrapped martial hilt (墨绳缠柄, matching heroineFine.ts GR_D / GR_L)
   const gripLen = Math.max(6, Math.round(bLen * 0.34));
   const gy0 = oy - 2 - gripLen;
-  box(set, ox - 1, gy0, -1, ox + 2, oy - 3, 1, C.WOOD_D);
+  box(set, ox - 1, gy0, -1, ox + 2, oy - 3, 1, 0x181922);
   for (let y = gy0 + 1; y <= oy - 3; y++) {
     const band = (y - gy0) % 2 === 0;
-    box(set, ox - 1, y, -1, ox + 2, y, 1, band ? C.RED : C.RED_D);
-    if (band) box(set, ox - 1, y, 2, ox + 2, y, 2, C.RED_L);
+    box(set, ox - 1, y, -1, ox + 2, y, 1, band ? 0x2c2f3f : 0x181922);
+    if (band) box(set, ox - 1, y, 2, ox + 2, y, 2, 0x464c5a);
   }
 
-  // 4. Authentic hollow round Han ring-pommel (圆环首) + flowing silk tassel
+  // 4. Authentic hollow dark forged iron Han ring-pommel (寒铁环首) + flowing crimson silk tassel
   const rCy = gy0 - 4;
-  ringZ(set, ox + 0.5, rCy, -1, 1, 4.2, 4.2, 1.9, 1.9, C.BRONZE);
-  ringZ(set, ox + 0.5, rCy + 0.4, 2, 2, 3.8, 3.8, 2.1, 2.1, C.BRONZE_L);
-  // Silk tassel streaming from pommel base
-  box(set, ox, rCy - 5, 0, ox + 1, rCy - 4, 1, C.GOLD);
-  box(set, ox - 2, rCy - 9, 0, ox, rCy - 6, 1, C.RED_L);
-  box(set, ox - 3, rCy - 11, -1, ox - 1, rCy - 8, 0, C.RED);
+  ringZ(set, ox + 0.5, rCy, -1, 1, 4.2, 4.2, 1.9, 1.9, 0x464c5a);
+  ringZ(set, ox + 0.5, rCy + 0.4, 2, 2, 3.8, 3.8, 2.1, 2.1, 0x6c7486);
+  // Crimson silk tassel streaming from pommel base
+  box(set, ox, rCy - 5, 0, ox + 1, rCy - 4, 1, 0x6c7486);
+  box(set, ox - 2, rCy - 9, 0, ox, rCy - 6, 1, 0xdc4a3e);
+  box(set, ox - 3, rCy - 11, -1, ox - 1, rCy - 8, 0, 0xbc322b);
 }
 
 /** Fine-voxel diamond-faceted steel willow-leaf throwing dart (柳叶飞镖), upright, tip at +Y, twin silk tassels at -Y. */
@@ -1116,52 +1116,74 @@ const ART: Record<string, Art> = {
     }
   },
 
-  // —— 古窑长明灯 21 件典藏展品微缩模型 ——
+  // —— 古窑长明灯 21 件典藏展品微缩模型（配色严格对齐 heroineFine.ts 刘白实机造型） ——
   outfitHat: set => {
-    for (let i = 0; i <= 8; i++) discY(set, 0, 3 + i, 0, Math.max(2, 18 - i * 2), Math.max(2, 16 - i * 1.8), i >= 8 ? C.IRON_L : (i % 2 ? C.WOOD : C.WOOD_D));
-    ellipsoid(set, 0, -1, 0, 6, 5, 6, C.STEAM);
-    box(set, -7, 0, 5, 7, 2, 7, C.RED_L);
-    box(set, -11, -16, -5, 11, -5, 5, C.IRON_D);
-    box(set, -11, -9, -5, 11, -5, 5, C.WOOD_D);
-    box(set, -9, -12, 5, 9, -10, 6, C.RED_L);
+    for (let i = 0; i <= 8; i++) discY(set, 0, 3 + i, 0, Math.max(2, 18 - i * 2), Math.max(2, 16 - i * 1.8), i >= 8 ? 0x5a5658 : (i % 2 ? 0x5c4a3c : 0x3d3027));
+    ellipsoid(set, 0, -1, 0, 6, 5, 6, 0xe8e4e0);
+    box(set, -4, -4, 3, 4, -1, 6, 0xf0ccb0);
+    box(set, -7, 0, 5, 7, 2, 7, 0xbc322b);
+    box(set, -11, -16, -5, 11, -5, 5, 0x33323a);
+    box(set, -11, -9, -5, 11, -5, 5, 0x6a5c52);
+    box(set, -9, -12, 5, 9, -10, 6, 0xbc322b);
   },
   outfitWhite: set => {
-    ellipsoid(set, 0, 8, 0, 7, 7, 7, C.STEAM);
-    box(set, 5, -8, -4, 11, 10, 2, C.BONE_L);
-    box(set, -8, 6, 5, 8, 8, 7, C.RED_L);
-    box(set, -11, -16, -5, 11, 1, 5, C.IRON_D);
-    box(set, -11, -5, -5, 11, 1, 5, C.WOOD_D);
-    box(set, -9, -10, 5, 9, -8, 6, C.RED_L);
+    ellipsoid(set, 0, 8, 0, 7, 7, 7, 0xe8e4e0);
+    box(set, -4, 2, 4, 4, 5, 7, 0xf0ccb0);
+    box(set, 5, -8, -4, 11, 10, 2, 0xf6f3ee);
+    discY(set, 0, 15, -2, 3.2, 3.2, 0xbc322b);
+    box(set, -8, 6, 5, 8, 8, 7, 0xbc322b);
+    box(set, -11, -16, -5, 11, 1, 5, 0x33323a);
+    box(set, -11, -5, -5, 11, 1, 5, 0x6a5c52);
+    box(set, -9, -10, 5, 9, -8, 6, 0xbc322b);
   },
   outfitHatClassic: set => {
     for (let i = 0; i <= 8; i++) discY(set, 0, 3 + i, 0, Math.max(2, 18 - i * 2), Math.max(2, 16 - i * 1.8), i % 2 ? C.STRAW : C.STRAW_L);
     ellipsoid(set, 0, -1, 0, 6, 5, 6, C.LINEN);
+    box(set, -4, -4, 3, 4, -1, 6, 0xf0ccb0);
     box(set, -7, 0, 5, 7, 2, 7, C.RED_L);
     box(set, -10, -16, -5, 10, -5, 5, C.CLOTH);
     box(set, -4, -14, 5, 4, -6, 6, C.LINEN_L);
   },
   outfitWhiteClassic: set => {
     ellipsoid(set, 0, 8, 0, 7, 7, 7, C.STEAM);
+    box(set, -4, 2, 4, 4, 5, 7, 0xf0ccb0);
     box(set, 5, -8, -4, 11, 10, 2, C.BONE_L);
     box(set, -8, 6, 5, 8, 8, 7, C.RED_L);
     box(set, -10, -16, -5, 10, 1, 5, C.IRON);
     box(set, -8, -15, 5, 8, -1, 5, C.CLOTH_L);
   },
   outfitSnow: set => {
-    for (let i = 0; i <= 8; i++) discY(set, 0, 3 + i, 0, Math.max(2, 18 - i * 2), Math.max(2, 16 - i * 1.8), C.STEAM);
-    box(set, -11, -16, -5, 11, 2, 5, C.BONE_L);
-    box(set, -9, -15, 5, 9, 0, 6, C.CYAN_L, 0.25);
+    // 雪夜白蓑 (heroineFine.ts buildSnowFine): 霜白斗笠 + 朱红笠顶 + 银白发与赤红蒙眼布 + 素雪短氅 + 朱红腰带
+    for (let i = 0; i <= 8; i++) discY(set, 0, 3 + i, 0, Math.max(2, 18 - i * 2), Math.max(2, 16 - i * 1.8), i >= 8 ? 0xb8302a : (i % 2 ? 0xe6eef6 : 0xa8b8cc));
+    ellipsoid(set, 0, -1, 0, 6, 5, 6, 0xe8e4e0);
+    box(set, -4, -4, 3, 4, -1, 6, 0xf0ccb0);
+    box(set, -7, 0, 5, 7, 2, 7, 0xc82c26);
+    box(set, -11, -16, -5, 11, -5, 5, 0xdce4ee);
+    box(set, -11, -9, -5, 11, -5, 5, 0xe6edf6);
+    box(set, -4, -10, 5, 4, -6, 6, 0x2a3444);
+    box(set, -9, -12, 5, 9, -10, 6, 0xc82c26);
   },
   outfitObsidian: set => {
-    for (let i = 0; i <= 8; i++) discY(set, 0, 3 + i, 0, Math.max(2, 18 - i * 2), Math.max(2, 16 - i * 1.8), i >= 7 ? C.GOLD_L : C.IRON_D);
-    box(set, -11, -16, -5, 11, 2, 5, C.IRON_D);
-    box(set, -9, -9, 5, 9, -6, 6, C.GOLD_L);
+    // 玄铁短氅 (heroineFine.ts buildObsidianFine): 乌铁斗笠 + 鎏金笠顶 + 银白发与赤金蒙眼布 + 玄黑短氅 + 暗金腰带
+    for (let i = 0; i <= 8; i++) discY(set, 0, 3 + i, 0, Math.max(2, 18 - i * 2), Math.max(2, 16 - i * 1.8), i >= 8 ? 0xe6b860 : (i % 2 ? 0x262830 : 0x16171d));
+    ellipsoid(set, 0, -1, 0, 6, 5, 6, 0xe8e4e0);
+    box(set, -4, -4, 3, 4, -1, 6, 0xf0ccb0);
+    box(set, -7, 0, 5, 7, 2, 7, 0xd09a40);
+    box(set, -11, -16, -5, 11, -5, 5, 0x1d1e24);
+    box(set, -11, -9, -5, 11, -5, 5, 0x272830);
+    box(set, -9, -12, 5, 9, -10, 6, 0xb88634);
   },
   outfitCrimson: set => {
-    ellipsoid(set, 0, 9, 0, 7, 6, 7, C.RED_L);
-    discY(set, 0, 16, 0, 3.5, 3.5, C.GOLD_L);
-    box(set, -11, -16, -5, 11, 3, 5, C.RED);
-    box(set, -9, -6, 5, 9, -3, 6, C.GOLD_L);
+    // 朱缨赤客 (heroineFine.ts buildCrimsonFine): 银白高马尾 + 金环发带 + 鎏金蒙眼布 + 朱砂战袍暗红短氅 + 玄黑金扣腰带
+    ellipsoid(set, 0, 8, 0, 7, 7, 7, 0xe8e4e0);
+    box(set, -4, 2, 4, 4, 5, 7, 0xf0ccb0);
+    box(set, 5, -8, -4, 11, 10, 2, 0xf6f3ee);
+    discY(set, 0, 15, -2, 3.2, 3.2, 0xe6be68);
+    box(set, -8, 6, 5, 8, 8, 7, 0xe6be68);
+    box(set, -11, -16, -5, 11, 1, 5, 0x8e2220);
+    box(set, -11, -5, -5, 11, 1, 5, 0x6c1a1c);
+    box(set, -9, -10, 5, 9, -8, 6, 0x1a1820);
+    box(set, -3, -10, 6, 3, -8, 6, 0xd29c46);
   },
   fxInk: set => {
     sabre(set, -6, -4, 19);

@@ -948,15 +948,21 @@ class PlantedSword {
     swordG.position.y = -0.08;
     swordG.rotation.set(cfg.tiltX, 0, cfg.tiltZ);
     swordG.updateMatrix();
+    // Canonical 寒山旧刀 palette matching Liu Bai's in-hand blade (3-tone cold steel blade, dark forged iron guard/collar/ring, dark-slate cord hilt + crimson silk ribbons)
     const sw = new VoxChar(S);
-    sw.box(-1, 0, 0, -1, 44, 0, 0x626c7c).box(0, 0, 0, 0, 44, 0, 0xa8b4c4).box(1, 0, 0, 1, 44, 0, 0xf0f6ff)
-      .box(-1, 43, 0, 1, 44, 0, 0x464c58);
-    sw.box(-4, 45, -2, 4, 46, 2, 0x363a44).box(-3, 47, -1, 3, 47, 1, 0xb8893a);
-    sw.box(-1, 48, -1, 1, 60, 1, 0x242028);
-    for (const y of [50, 53, 56]) sw.box(-1, y, -1, 1, y, 1, 0x3c3644);
-    sw.box(-2, 58, -1, 2, 60, 1, 0xc23a30).box(-2, 58, -1, 2, 58, 1, 0x8a2420);
-    sw.box(-3, 61, -1, 3, 62, 1, 0x9e7632).box(-3, 67, -1, 3, 68, 1, 0xc89e4c)
-      .box(-3, 62, -1, -2, 67, 1, 0xa88038).box(2, 62, -1, 3, 67, 1, 0xc89e4c);
+    sw.box(-1, 0, 0, -1, 44, 0, 0x525c6e).box(0, 0, 0, 0, 44, 0, 0xbecad8).box(1, 0, 0, 1, 44, 0, 0xf4f8ff)
+      .box(-1, 43, 0, 1, 44, 0, 0x464c5a);
+    // Dark forged iron beveled guard + collar
+    sw.box(-4, 45, -2, 4, 45, 2, 0x2a2e38).box(-4, 46, -2, 4, 46, 2, 0x464c5a)
+      .box(-3, 47, -1, 3, 47, 1, 0x6c7486);
+    // Dark-slate cord-wrapped hilt (matching heroineFine.ts GR_D / GR_L)
+    sw.box(-1, 48, -1, 1, 60, 1, 0x181922);
+    for (const y of [50, 53, 56, 59]) sw.box(-1, y, -1, 1, y, 1, 0x2c2f3f);
+    // Crimson silk knot tied cleanly at the base of the iron ring-pommel
+    sw.box(-2, 60, -1, 2, 61, 1, 0xbc322b).box(-2, 60, -1, 2, 60, 1, 0x7c1c1a);
+    // Dark forged iron hollow square Han ring-pommel (`环首`)
+    sw.box(-3, 62, -1, 3, 63, 1, 0x2a2e38).box(-3, 67, -1, 3, 68, 1, 0x6c7486)
+      .box(-3, 63, -1, -2, 67, 1, 0x464c5a).box(2, 63, -1, 3, 67, 1, 0x464c5a);
     const builtSw = sw.build({ jitter: 0.03, rim: 0.85, self: 0.08, edge: 0.25 });
     for (const m of builtSw.meshes) { m.castShadow = true; this.geos.push(m.geometry); }
     swordG.add(builtSw.root);
@@ -1036,10 +1042,11 @@ export function mergeBoxes(list: Array<{ w: number; h: number; d: number; x: num
 export function pommel() {
   const b: Parameters<typeof mergeBoxes>[0] = [];
   const s = 0.07;
-  b.push({ w: s * 4, h: s, d: s, x: -s * 6.5, y: s * 1.5, z: 0, c: BRONZE }, { w: s * 4, h: s, d: s, x: -s * 6.5, y: -s * 1.5, z: 0, c: BRONZE_D }, { w: s, h: s * 4, d: s, x: -s * 8, y: 0, z: 0, c: BRONZE });
-  b.push({ w: s * 4, h: s * 1.2, d: s, x: -s * 2.5, y: 0, z: 0, c: 0x3a2a22 }, { w: s * 0.8, h: s * 2.6, d: s * 1.4, x: s * 0.2, y: 0, z: 0, c: IRON });
-  b.push({ w: s * 9, h: s * 1.3, d: s * 0.5, x: s * 5.2, y: 0, z: 0, c: 0x9aa0aa }, { w: s * 9, h: s * 0.45, d: s * 0.55, x: s * 5.2, y: -s * 0.45, z: 0, c: 0xe0e4ea }, { w: s, h: s * 0.9, d: s * 0.5, x: s * 10.2, y: s * 0.2, z: 0, c: 0xc8ccd4 });
-  return new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffb060, emissiveIntensity: 0.15 }));
+  // Canonical dark forged iron hollow ring + dark-slate grip + dark iron guard + 3-tone cold steel blade
+  b.push({ w: s * 4, h: s, d: s, x: -s * 6.5, y: s * 1.5, z: 0, c: 0x6c7486 }, { w: s * 4, h: s, d: s, x: -s * 6.5, y: -s * 1.5, z: 0, c: 0x2a2e38 }, { w: s, h: s * 4, d: s, x: -s * 8, y: 0, z: 0, c: 0x464c5a });
+  b.push({ w: s * 4, h: s * 1.2, d: s, x: -s * 2.5, y: 0, z: 0, c: 0x181922 }, { w: s * 0.8, h: s * 2.6, d: s * 1.4, x: s * 0.2, y: 0, z: 0, c: 0x464c5a });
+  b.push({ w: s * 9, h: s * 1.3, d: s * 0.5, x: s * 5.2, y: 0, z: 0, c: 0xbecad8 }, { w: s * 9, h: s * 0.45, d: s * 0.55, x: s * 5.2, y: -s * 0.45, z: 0, c: 0xf4f8ff }, { w: s, h: s * 0.9, d: s * 0.5, x: s * 10.2, y: s * 0.2, z: 0, c: 0x525c6e });
+  return new THREE.Mesh(mergeBoxes(b), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xd0e2ff, emissiveIntensity: 0.12 }));
 }
 
 function drawHollowDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, col: string) {

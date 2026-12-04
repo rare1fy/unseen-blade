@@ -21,6 +21,7 @@ import type { Foe } from './enemy';
 import type { ModelDef } from '../bestiary/models';
 import { manualOf, manualSteps, MANUAL_HINT, KEY_BTN, isPress } from './skillInfo';
 import type { MoveId } from './manuals';
+import type { WeaponId } from './weapons';
 
 type Stick = 'toFoe' | 'away' | 'side' | null;
 interface Timing { when?: (g: Hero, d: MoveDemo) => boolean; after?: number; stick?: Stick }
@@ -58,7 +59,7 @@ export class MoveDemo {
   private darts: Dart[] = []; private fvy = 0; private fvel = V3(); private prone = 0; private hint: HintKey | null = null; private skipped = false; private fade = 0; private ending = -1;
   private done: (() => void) | null = null; private hud: ActHud | null = null; private dir = V3(1, 0, 0);
   /** play a manual's move beside the hero; resolves when it has played out or been skipped */
-  play(id: string, o: { at: THREE.Vector3; def: ModelDef; hud: ActHud }): Promise<void> {
+  play(id: string, o: { at: THREE.Vector3; def: ModelDef; hud: ActHud; weaponId?: WeaponId; weaponLv?: number }): Promise<void> {
     this.stop();
     const m = manualOf(id);
     if (!m) return Promise.resolve();
@@ -76,7 +77,9 @@ export class MoveDemo {
     const s = o.at.x > mid ? -1 : 1, dir = this.dir.set(s, 0, 0);
     let cx = o.at.x; cx = Math.max(PLAY.x0 + L / 2 + 1, Math.min(PLAY.x1 - L / 2 - 1, cx));
     const gAt = V3(cx - s * L / 2, 0, z), fAt = V3(cx + s * L / 2, 0, z);
-    const g = this.g = new Hero(gAt, o.def); g.moves = m.needs ? { [id]: true, [m.needs]: true } : { [id]: true }; g.a.yaw = Math.atan2(dir.x, dir.z); ghostOf(g.a.root, this.gm);
+    const g = this.g = new Hero(gAt, o.def);
+    if (o.weaponId) g.applyWeapon(o.weaponId, o.weaponLv ?? 0);
+    g.moves = m.needs ? { [id]: true, [m.needs]: true } : { [id]: true }; g.a.yaw = Math.atan2(dir.x, dir.z); ghostOf(g.a.root, this.gm);
     const foe = this.foe = new BattleActor('hj_blade'); foe.place(fAt); foe.yaw = Math.atan2(-dir.x, -dir.z); ghostOf(foe.root, this.fm);
     this.F = { st: 'idle', pos: foe.home, d: { r: 0.44 }, a: foe, vel: V3(), kind: 'hj_blade' } as unknown as Foe;
     smokeBurst(gAt, 0.5, 6, { size: 0.24, life: 0.4 }); smokeBurst(fAt, 0.5, 6, { size: 0.24, life: 0.4 }); cue('whoosh', 0.4);

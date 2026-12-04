@@ -252,7 +252,7 @@ void main() {
   vec3 col = vec3(0.0);
   float alpha = 0.0;
 
-  // 1. Ring-pommel at left end (clear hollow bronze square ring + dark border)
+  // 1. Ring-pommel at left end (clear hollow dark forged iron square ring + dark border, matching Liu Bai's Hanshan dao)
   float rx0 = u * 1.5, rx1 = u * 5.5;
   float ry0 = midY - u * 2.0, ry1 = midY + u * 2.0;
   float inRim = step(rx0 - px, x) * step(x, rx1 + px - 0.5) * step(ry0 - px, y) * step(y, ry1 + px - 0.5);
@@ -265,13 +265,13 @@ void main() {
   }
   if (ring > 0.5) {
     float topB = step(ry1 - u, y);
-    col = mix(vec3(0.50, 0.32, 0.16), vec3(0.88, 0.66, 0.34), 0.35 + 0.65 * topB);
+    col = mix(vec3(0.18, 0.20, 0.25), vec3(0.46, 0.50, 0.58), 0.35 + 0.65 * topB);
     alpha = 0.98;
   }
 
-  // 2. Wrapped grip + iron guard
+  // 2. Dark-slate cord grip + dark forged iron guard
   float grip = step(u * 5.5, x) * step(x, u * 9.0 - 0.5) * step(midY - u * 0.6, y) * step(y, midY + u * 0.6);
-  if (grip > 0.5) { col = vec3(0.28, 0.19, 0.16); alpha = 0.96; }
+  if (grip > 0.5) { col = vec3(0.11, 0.12, 0.16); alpha = 0.96; }
   float guard = step(u * 9.0, x) * step(x, u * 10.2) * step(midY - u * 1.6, y) * step(y, midY + u * 1.6);
   if (guard > 0.5) { col = mix(vec3(0.20, 0.22, 0.26), vec3(0.50, 0.54, 0.62), step(midY, y)); alpha = 0.98; }
 

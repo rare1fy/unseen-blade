@@ -18,7 +18,7 @@ import { TUNE } from './tune';
 import type { Input } from './input';
 import { trimShadows, lowAttack, isBoss, isRangedFoe, type Foe } from './enemy';
 import { newPerks, type Perks } from './boons';
-import { weaponDef, buildHeroBladeMesh, type WeaponId, type WeaponCut } from './weapons';
+import { weaponDef, buildHeroBladeMesh, buildHeroHiltMesh, buildHeroTasselMesh, type WeaponId, type WeaponCut } from './weapons';
 import { slashArc } from './slashArc';
 
 /** 11-18 秘传 撒星 / 回身镖: n darts fanned out evenly, `step` rad apart */
@@ -210,24 +210,53 @@ export class Hero {
   /** act-125: equipped Wen-family blade & forging level (0..3), combo step index, free 听声一闪 charge for 无锋断刃 */
   weaponId: WeaponId = 'hanshan'; weaponLv = 0; comboIdx = 0; freeFlash = false;
   private pendStep: number | null = null; private nextStep: number | null = null; private keepStep: number | null = null;
-  private customBlade: THREE.Group | null = null; private defaultBladeHidden: THREE.Object3D[] = [];
-  /** Swap the hero's equipped Wen-family blade (3D voxel mesh, slash palette & combat cadence). */
+  private customBlade: THREE.Group | null = null;
+  private customHilt: THREE.Group | null = null;
+  private customTassel: THREE.Group | null = null;
+  private defaultBladeHidden: THREE.Object3D[] = [];
+  /** Swap the hero's equipped Wen-family blade (3D fine-voxel blade + hilt/ring + tassel, slash palette & combat cadence). */
   applyWeapon(id: WeaponId, lv = 0) {
     this.weaponId = id; this.weaponLv = Math.max(0, Math.min(3, Math.floor(lv)));
     this.comboIdx = 0; this.freeFlash = false; this.pendStep = null; this.nextStep = null; this.keepStep = null;
     slashArc.setWeaponPalette(weaponDef(id).pal);
-    const b = (this.a.bones as Record<string, THREE.Object3D | undefined>).blade;
+    const bones = this.a.bones as Record<string, THREE.Object3D | undefined>;
+    const b = bones.blade, w = bones.weapon, ts = bones.swTassel;
     if (!b) return;
     if (this.customBlade) { this.customBlade.parent?.remove(this.customBlade); this.customBlade = null; }
-    for (const o of this.defaultBladeHidden) o.visible = true;
+    if (this.customHilt) { this.customHilt.parent?.remove(this.customHilt); this.customHilt = null; }
+    if (this.customTassel) { this.customTassel.parent?.remove(this.customTassel); this.customTassel = null; }
+    for (const o of this.defaultBladeHidden) {
+      o.visible = true;
+      delete o.userData.weaponBaseHidden;
+    }
     this.defaultBladeHidden = [];
     if (id !== 'hanshan') {
-      for (const ch of b.children) {
-        if (ch.name !== 'customWeaponBlade') { ch.visible = false; this.defaultBladeHidden.push(ch); }
+      const hideNative = (bone: THREE.Object3D | undefined, keepName: string) => {
+        if (!bone) return;
+        for (const ch of bone.children) {
+          if ((ch as THREE.Mesh).isMesh && ch.name !== keepName) {
+            ch.visible = false;
+            ch.userData.weaponBaseHidden = true;
+            this.defaultBladeHidden.push(ch);
+          }
+        }
+      };
+      hideNative(b, 'customWeaponBlade');
+      const bladeMesh = buildHeroBladeMesh(id);
+      b.add(bladeMesh);
+      this.customBlade = bladeMesh;
+      if (w) {
+        hideNative(w, 'customWeaponHilt');
+        const hiltMesh = buildHeroHiltMesh(id);
+        w.add(hiltMesh);
+        this.customHilt = hiltMesh;
       }
-      const mesh = buildHeroBladeMesh(id);
-      b.add(mesh);
-      this.customBlade = mesh;
+      if (ts) {
+        hideNative(ts, 'customWeaponTassel');
+        const tasselMesh = buildHeroTasselMesh(id);
+        ts.add(tasselMesh);
+        this.customTassel = tasselMesh;
+      }
     }
     resetBladeSpan(this.a);
   }
@@ -279,7 +308,7 @@ export class Hero {
   /** put on another body (the yard's rack): same place, facing, state reset to free */
   setModel(def: ModelDef) {
     const at = this.pos.clone(), yaw = this.a.yaw; this.a.dispose(); this.def = def; this.a = this.makeActor(def, at, yaw);
-    this.customBlade = null; this.defaultBladeHidden = [];
+    this.customBlade = null; this.customHilt = null; this.customTassel = null; this.defaultBladeHidden = [];
     this.applyWeapon(this.weaponId, this.weaponLv);
     this.set('free', 0); this.y = 0; this.vy = 0;
   }

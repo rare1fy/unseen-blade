@@ -2154,7 +2154,7 @@ export class ActShow {
     const eqKs = keepsakeDef(equippedKeepsake(prof, this.dbgAllWeapons));
     const dRack = h ? Math.hypot(h.pos.x - HIDEOUT.weaponRack.x, h.pos.z - HIDEOUT.weaponRack.z) : 99;
     if (this.weaponRackMesh && uiClear && near !== 'weaponRack' && dRack < 4.4) {
-      const p = worldToUi(V3(HIDEOUT.weaponRack.x, 2.24, HIDEOUT.weaponRack.z + 0.35));
+      const p = worldToUi(V3(HIDEOUT.weaponRack.x, 2.75, HIDEOUT.weaponRack.z + 0.35));
       pushTag('ho.weaponRack', dRack, 1, p.z < 1 ? { text: '文家刀廊', icon: 'blade', x: p.x, y: p.y, color: eqWep.col, accent: eqWep.col, minY, visible: true } : null);
     } else pushTag('ho.weaponRack', dRack, 0, null);
     const dBox = h ? Math.hypot(h.pos.x - HIDEOUT.keepsakeBox.x, h.pos.z - HIDEOUT.keepsakeBox.z) : 99;
@@ -2296,7 +2296,7 @@ export class ActShow {
         });
       }
     } else if (near === 'weaponRack' && uiClear) {
-      const p = worldToUi(V3(HIDEOUT.weaponRack.x, 2.38, HIDEOUT.weaponRack.z + 0.35));
+      const p = worldToUi(V3(HIDEOUT.weaponRack.x, 2.90, HIDEOUT.weaponRack.z + 0.35));
       this.worldPlates.setInteract('ho.active', { title: '文家刀廊', sub: eqWep.name, action: '名刀佩换', icon: 'blade', color: '#ffe698', accent: eqWep.col, x: p.x, y: p.y, minY, visible: p.z < 1 });
     } else if (near === 'keepsakeBox' && uiClear) {
       const p = worldToUi(V3(HIDEOUT.keepsakeBox.x, 2.02, HIDEOUT.keepsakeBox.z + 0.35));
@@ -4462,7 +4462,7 @@ export class ActShow {
       heroStats: () => this.heroShowcaseData(),
       wallet: () => { const p = profile(); return this.room >= 0 ? { iron: p.iron, herb: p.herb, coins: this.coins } : { iron: p.iron, herb: p.herb, coins: this.coins }; },
       boonCount: () => ({ count: boonCount(this.perks), cap: BOON_CAP }),
-      miniContext: () => { const p = profile(), wid = equippedWeapon(p, this.dbgAllWeapons); return { def: this.wearing, weaponId: wid, weaponLv: weaponLevel(p, wid) }; },
+      miniContext: () => { const p = profile(), wid = this.currentWeaponId(p); return { def: this.wearing, weaponId: wid, weaponLv: weaponLevel(p, wid), hatOff: this.hero?.a?.bones?.hat?.visible === false }; },
       preview: id => this.previewMove(id), previewing: () => this.previewOn, stopPreview: () => { if (this.previewOn) this.demo.stop(true); } });
     // 11-18 (用户：「游戏里也没有一个可以呼出暂停窗口的按钮」): the iron button at the top right opens it too
     this.hud.onPause = () => this.pauseGame();
@@ -5104,6 +5104,8 @@ export class ActShow {
         if (this.hero) this.hero.a.faceOverride = this.labFaceExpr;
         if (this.labCmp) { this.labCompare(false); this.labCompare(true); }
       },
+      weapon: () => this.hero?.weaponId ?? 'hanshan',
+      setWeapon: id => { this.hero?.applyWeapon(id, 3); },
       compare: (on, otherId) => this.labCompare(on, otherId),
       pixel: on => { if (on != null) setPixel(on); return PX.on; },
       hud: on => { if (on != null) this.hud.on = on; return this.hud.on; },
@@ -5124,12 +5126,25 @@ export class ActShow {
   animPreview() {
     this.labOn = true; this.enterYard(); this.banner.hide(); this.hud.on = false; this.noTalk = true;
     const home = { x: this.hero.pos.x, z: this.hero.pos.z };
-    const reg = (pre: string) => ROSTER.filter(d => d.id.startsWith(pre)).map(def => ({ def, npc: false, name: def.name + (def.group === '精英' && !def.name.includes('精英') ? '·精英' : def.group === '首领' ? '·头目' : '') }));
+    const reg = (pre: string | RegExp) => ROSTER.filter(d => (typeof pre === 'string' ? d.id.startsWith(pre) : pre.test(d.id)))
+      .map(def => ({ def, npc: false, name: def.name + (def.group === '精英' && !def.name.includes('精英') ? '·精英' : def.group === '首领' ? '·头目' : '') }));
     const people = [...Object.values(HIDEOUT_PEOPLE), HIDEOUT_DONKEY].map(def => ({ def, npc: true, name: def.name }));
+    const northItems = reg(/^nr\d?_/);
+    const generalItems = reg('gen_');
+    const wenItems = reg('wen_').map(it => ({ ...it, npc: true }));
     after(0.2, () => { this.hero.a.root.visible = false; this.banner.hide(); });
     openAnimPreview({ home, make: def => new BattleActor(def), cam: (b, l, fov = 30) => { this.camOverride = b ? { base: V3(b[0], b[1], b[2]), look: V3(l![0], l![1], l![2]), fov } : null; } },
-      [{ name: '据点的人', items: people }, { name: '第一关 · 黄巾', items: reg('hj_') }, { name: '第二关 · 洛阳', items: reg('ly_') }, { name: '第三关 · 下邳', items: reg('xp_') },
-       { name: '第四关 · 乌林', items: reg('wl_') }, { name: '第五关 · 崔府', items: reg('cx_') }]);
+      [
+        { name: '据点的人', items: people },
+        { name: '第一关 · 黄巾', items: reg('hj_') },
+        { name: '第二关 · 洛阳', items: reg('ly_') },
+        { name: '第三关 · 下邳', items: reg('xp_') },
+        { name: '第四关 · 乌林', items: reg('wl_') },
+        { name: '第五关 · 崔府', items: reg('cx_') },
+        ...(northItems.length ? [{ name: '北道 · 敌兵与首领', items: northItems }] : []),
+        ...(generalItems.length ? [{ name: '三国名将', items: generalItems }] : []),
+        ...(wenItems.length ? [{ name: '寒山坞', items: wenItems }] : []),
+      ]);
   }
   /** act-140 全招式预览页 (movesPreview.ts, user: 「全招式的预览做一个页面放桌面上，我想看。」):
    *  open sunlit courtyard, real hero combat engine & real sparring foes in clean formations, full 4-weapon / 12-manual / 16-boon interactive preview */
@@ -5451,6 +5466,16 @@ export class ActShow {
     const resting = this.hatForcedOff || (!this.labOn && (this.phase === 'yard' || (this.room < 0 && (this.phase === 'talk' || this.phase === 'pick'))));
     if (hat) hat.visible = !resting;
     if (this.dialogue) this.dialogue.heroHat = !resting && !!hat;
+    // Keep top-left HUD portrait medallion in sync with whether Liu Bai's hat is currently on or off
+    const unhatFace: Record<string, string> = {
+      fine_hat: 'fine_white',
+      fine_hat_classic: 'fine_white_classic',
+      slim_hat: 'slim_white',
+    };
+    const faceId = (resting && unhatFace[this.wearing.id]) ? unhatFace[this.wearing.id] : this.wearing.id;
+    if (HP_FACE.id !== faceId) {
+      if (this.hud?.flask instanceof IronHp) this.hud.flask.setFace(faceId); else HP_FACE.id = faceId;
+    }
   }
   private dropAhead(keep?: AheadRoom) {
     for (const job of this.ahead) {
@@ -7406,7 +7431,7 @@ export class ActShow {
   private async demoMove(id: string) {
     if (this.botOn || !this.hero) return;
     const was = this.phase; this.phase = 'pick'; this.hero.vel.set(0, 0, 0);
-    await this.demo.play(id, { at: this.hero.pos.clone(), def: this.wearing, hud: this.hud });
+    await this.demo.play(id, { at: this.hero.pos.clone(), def: this.wearing, hud: this.hud, weaponId: this.hero.weaponId, weaponLv: this.hero.weaponLv });
     this.inp.latch();
     if (this.phase === 'pick') this.phase = was;
   }
@@ -7416,7 +7441,7 @@ export class ActShow {
   private previewMove(id: string): boolean {
     if (!this.hero || !manualOf(id) || this.demo.on) return false;
     this.previewOn = true; PAUSE.fx = true; this.hud.on = true;
-    void this.demo.play(id, { at: this.hero.pos.clone(), def: this.wearing, hud: this.hud }).then(() => {
+    void this.demo.play(id, { at: this.hero.pos.clone(), def: this.wearing, hud: this.hud, weaponId: this.hero.weaponId, weaponLv: this.hero.weaponLv }).then(() => {
       this.previewOn = false; PAUSE.fx = false;
       if (PAUSE.on) { this.hud.on = false; this.hud.update(0, this.inp, []); }
     });
@@ -10876,6 +10901,20 @@ export class ActShow {
     this.stele.g.rotation.y = HIDEOUT.stele.yaw;
     this.stage.root.add(this.stele.g);
     this.stage.root.add(rackBlades(opts.blades));
+    const endProf = profile(), endWid = this.currentWeaponId(endProf);
+    const rackUnl: Record<WeaponId, boolean> = opts.blades >= 30
+      ? { hanshan: true, thunder: true, frost: true, blunt: true }
+      : {
+          hanshan: isWeaponUnlocked(endProf, 'hanshan', this.dbgAllWeapons),
+          thunder: isWeaponUnlocked(endProf, 'thunder', this.dbgAllWeapons),
+          frost: isWeaponUnlocked(endProf, 'frost', this.dbgAllWeapons),
+          blunt: isWeaponUnlocked(endProf, 'blunt', this.dbgAllWeapons),
+        };
+    const endRack = buildCourtyardWeaponRack(rackUnl, endWid);
+    endRack.position.set(HIDEOUT.weaponRack.x, 0, HIDEOUT.weaponRack.z);
+    endRack.rotation.y = HIDEOUT.weaponRack.yaw;
+    this.stage.root.add(endRack);
+    this.weaponRackMesh = endRack;
     const dead = isDuwuDead(profile());
     const cast = dead ? (['sunao', 'fengtiebi'] as const) : (['duwu', 'sunao', 'fengtiebi'] as const);
     for (const id of cast) {
@@ -10899,6 +10938,7 @@ export class ActShow {
     }
     this.hero.a.dispose();
     this.hero = new Hero(V3(HIDEOUT.spawn[0], 0, HIDEOUT.spawn[1]), this.wearing);
+    this.hero.applyWeapon(endWid, weaponLevel(endProf, endWid));
     this.hero.a.yaw = -0.6;
     this.hud.on = false;
     await frames(2);
@@ -11035,8 +11075,8 @@ export class ActShow {
       const fireCam = safeCam([3.8, 2.4, 7.9], [6.4, 0.8, 5.4], 34);
       await this.cine([
         { dur: 1.45, ease: 'out',
-          from: safeCam([HIDEOUT.weaponRack.x + 1.4, 3.0, HIDEOUT.weaponRack.z + 3.8], [HIDEOUT.weaponRack.x, 1.3, HIDEOUT.weaponRack.z], 38),
-          to: safeCam([HIDEOUT.weaponRack.x + 1.0, 2.9, HIDEOUT.weaponRack.z + 3.4], [HIDEOUT.weaponRack.x, 1.3, HIDEOUT.weaponRack.z], 36),
+          from: safeCam([HIDEOUT.weaponRack.x + 1.4, 3.0, HIDEOUT.weaponRack.z + 3.8], [HIDEOUT.weaponRack.x, 1.45, HIDEOUT.weaponRack.z], 38),
+          to: safeCam([HIDEOUT.weaponRack.x + 1.0, 2.9, HIDEOUT.weaponRack.z + 3.4], [HIDEOUT.weaponRack.x, 1.45, HIDEOUT.weaponRack.z], 36),
           at: [[0.15, () => cue('bladeChorus', 0.95)]],
           tick: (_t, dt) => { this.talkTick?.(dt); this.hero.a.update(dt); this.hero.scriptPose?.(); } },
         { dur: 1.35, ease: 'out',

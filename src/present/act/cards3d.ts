@@ -1553,9 +1553,9 @@ export class CardPick3D {
           const sc = res.showcase;
           L.at(sc.x, sc.y, 0.25, pv.root.position);
           const u = L.px(1, 0.25);
-          const mScale = Math.min(sc.w * 0.67, sc.h * 1.50) * u;
+          const mScale = Math.min(sc.w * 0.62, sc.h * 1.38) * u;
           pv.model.scale.setScalar(mScale);
-          pv.model.position.set(-sc.w * 0.012 * u, -sc.h * 0.015 * u, 0.28);
+          pv.model.position.set(-sc.w * 0.012 * u, sc.h * 0.055 * u, 0.28);
           pv.root.rotation.set(0, this.weaponYaw, 0);
           pv.model.idle(t, 0.010, 0.06);
           pv.model.setGlow(wb.btnEnabled ? 1.18 : 0.96);
