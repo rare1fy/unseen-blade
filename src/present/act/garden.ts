@@ -91,7 +91,7 @@ export const SEEDS: Record<SeedId, SeedDef> = {
     steps: 12, minsPerStep: 24, herb: 9, iron: 9,
     buff: 'xuanzhi', buffName: '玄芝丹气',
     desc: '药引 +9 · 残铁 +9',
-    buffDesc: '下局珍绝 +25% · 杀气 +1',
+    buffDesc: '下局高阶秘传率 +25% · 开场杀意 +1',
   },
 };
 

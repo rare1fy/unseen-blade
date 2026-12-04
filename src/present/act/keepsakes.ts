@@ -37,7 +37,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     name: '瓦壶老酒',
     source: '据点找杜五领取干粮后获赠',
     vals: [1, 1, 1],
-    effect: s => s === 1 ? '每关首战获 1 层护酒免伤，破酒震退近敌' : s === 2 ? '每关首战获 1 层护酒免伤，破酒震退并回 5 血' : '每关首战获 1 层护酒免伤，破酒震退并回 8 血',
+    effect: s => s === 1 ? '每关首战获得 1 次免伤护盾，受击破碎时震退近敌' : s === 2 ? '每关首战获得 1 次免伤护盾，破碎时震退并回 5 血' : '每关首战获得 1 次免伤护盾，破碎时震退并回 8 血',
     col: '#ffbe78',
     glyph: [
       '....##....',
@@ -80,7 +80,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '据点向冯铁臂锻造后获赠',
     arch: 'poise',
     vals: [12, 20, 28],
-    effect: s => `更易逢「破势」秘传，破甲追伤 +${[12, 20, 28][s - 1]}%`,
+    effect: s => `更易遇到「破势」秘传，对破甲敌人增伤 +${[12, 20, 28][s - 1]}%`,
     col: '#ffd268',
     glyph: [
       '..........',
@@ -102,7 +102,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '据点水榭与卢昭交谈获赠',
     arch: 'blood',
     vals: [1, 2, 3],
-    effect: s => `更易逢「血刃」秘传，流血上限 +${[1, 2, 3][s - 1]} 层`,
+    effect: s => `更易遇到「血刃」秘传，流血层数上限 +${[1, 2, 3][s - 1]}`,
     col: '#ff7870',
     glyph: [
       '.########.',
@@ -124,7 +124,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '第一关与赵云断后护民获赠',
     arch: 'gale',
     vals: [20, 35, 50],
-    effect: s => `更易逢「化劲」秘传，穿风与空招伤害 +${[20, 35, 50][s - 1]}%`,
+    effect: s => `更易遇到「化劲」秘传，穿风斩与空中招伤害 +${[20, 35, 50][s - 1]}%`,
     col: '#7ce8ff',
     glyph: [
       '....##....',
@@ -167,7 +167,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeDef> = {
     source: '第三关雾巷听弦追影破夏侯惇隐身获赠',
     arch: 'shadow',
     vals: [30, 50, 75],
-    effect: s => `更易逢「影脉」秘传，弹箭与破势反击 +${[30, 50, 75][s - 1]}%`,
+    effect: s => `更易遇到「影脉」秘传，弹箭与破势反击伤害 +${[30, 50, 75][s - 1]}%`,
     col: '#b0beff',
     glyph: [
       '..........',

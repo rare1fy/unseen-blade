@@ -7,16 +7,16 @@ export interface MetaUp { id: string; who: Who; cur: Cur; name: string; desc: [s
 
 import { UP_COPY } from './hideoutLines';
 export const META: MetaUp[] = [
-  { id: 'blade', who: 'forge', cur: 'iron', name: '刀身', desc: ['斩击增伤并提暴击', '每级+5%伤+2%暴'], costs: [20, 45, 85] },
-  { id: 'haste', who: 'forge', cur: 'iron', name: '开锋', desc: ['永久加快出刀速度', '每级攻速+5%'], costs: [18, 40, 75] },
-  { id: 'charge', who: 'forge', cur: 'iron', name: '纳气', desc: ['藏锋蓄力与攒气提速', '蓄力更快 · 攒气加快'], costs: [20, 44, 80] },
-  { id: 'darts', who: 'forge', cur: 'iron', name: '镖匣', desc: ['飞镖扩容且快装', '每级+1枚-12%冷却'], costs: [25, 55] },
-  { id: 'manual', who: 'forge', cur: 'iron', name: '旧谱', desc: ['每局开局', '先挑一本刀谱'], costs: [75] },
-  { id: 'vigor', who: 'medic', cur: 'herb', name: '筋骨', desc: ['生命上限提高', '每级加十二'], costs: [10, 22, 38] },
-  { id: 'ear', who: 'medic', cur: 'herb', name: '听宫', desc: ['敌人起手更慢', '每级慢六分易识破'], costs: [14, 30] },
-  { id: 'intent', who: 'medic', cur: 'herb', name: '杀气', desc: ['每间开场带杀气', '自带一格杀气半格气'], costs: [20] },
-  { id: 'leech', who: 'medic', cur: 'herb', name: '养气', desc: ['破甲或完美闪避', '每级回复3点生命'], costs: [24, 48] },
-  { id: 'breath', who: 'medic', cur: 'herb', name: '闭息', desc: ['每局一次', '致命伤留二成半血'], costs: [35] },
+  { id: 'blade', who: 'forge', cur: 'iron', name: '刀身', desc: ['斩击增伤并提高暴击率', '每级伤害 +5% · 暴击 +2%'], costs: [20, 45, 85] },
+  { id: 'haste', who: 'forge', cur: 'iron', name: '开锋', desc: ['永久加快出刀速度', '每级攻速 +5%'], costs: [18, 40, 75] },
+  { id: 'charge', who: 'forge', cur: 'iron', name: '纳气', desc: ['加快藏锋蓄力与攻击回气速度', '蓄力更快 · 攻击回气加快'], costs: [20, 44, 80] },
+  { id: 'darts', who: 'forge', cur: 'iron', name: '镖匣', desc: ['增加飞镖上限并加快自动装填', '每级 +1 枚 · 装填缩短 12%'], costs: [25, 55] },
+  { id: 'manual', who: 'forge', cur: 'iron', name: '旧谱', desc: ['每局开局先选一本刀谱', '开局先挑一本刀谱'], costs: [75] },
+  { id: 'vigor', who: 'medic', cur: 'herb', name: '筋骨', desc: ['气血上限永久提高', '每级 +12 气血上限'], costs: [10, 22, 38] },
+  { id: 'ear', who: 'medic', cur: 'herb', name: '听宫', desc: ['敌人出招变慢，更易闪避与破势', '每级敌招变慢 6%'], costs: [14, 30] },
+  { id: 'intent', who: 'medic', cur: 'herb', name: '杀气', desc: ['每战开场自带杀意与半格真气', '自带 1 格杀意与半格真气'], costs: [20] },
+  { id: 'leech', who: 'medic', cur: 'herb', name: '养气', desc: ['破势或完美闪避时回复气血', '每级回复 3 点气血'], costs: [24, 48] },
+  { id: 'breath', who: 'medic', cur: 'herb', name: '闭息', desc: ['每局一次，受致命伤免死续战', '保留 25% 气血'], costs: [35] },
 ];
 
 export function level(p: Profile, id: string): number { return p.perks[id] ?? 0; }
@@ -133,51 +133,51 @@ const ARCANA_CAP_REFUND = [44, 62, 84];
 export const ARCANA: ArcanaDef[] = [
   {
     id: 'vigor', name: '沸血筋骨', short: '筋骨', grasp: 1, unlockCost: 0, upgradeCosts: [22, 45],
-    vals: [12, 24, 36], unit: '', statLabel: '生命上限', desc: '运药活血，周身气血更盛', col: '#7ef0a8',
+    vals: [12, 24, 36], unit: '', statLabel: '气血上限', desc: '永久提高最大气血上限', col: '#7ef0a8',
     glyph: ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...', '.......'],
   },
   {
     id: 'ear', name: '贯耳听宫', short: '听宫', grasp: 2, unlockCost: 0, upgradeCosts: [25, 50],
-    vals: [6, 12, 18], unit: '%', statLabel: '起手放慢', desc: '凝神听风，敌人出招破绽更显', col: '#90e4ff',
+    vals: [6, 12, 18], unit: '%', statLabel: '敌招变慢', desc: '敌人出招动作变慢，更易看清与破势', col: '#90e4ff',
     glyph: ['..###..', '.#...#.', '#..o..#', '#.ooo.#', '#..o..#', '.#...#.', '..###..'],
   },
   {
     id: 'wind', name: '踏风步', short: '踏风', grasp: 1, unlockCost: 16, upgradeCosts: [24, 48],
-    vals: [8, 14, 20], unit: '%', statLabel: '冲刺回转',
+    vals: [8, 14, 20], unit: '%', statLabel: '冲刺冷却',
     vals2: [5, 10, 15], unit2: '%', statLabel2: '移速提升',
-    desc: '吐纳轻身，冲刺回转更快且步履更疾', col: '#8ceeff',
+    desc: '缩短冲刺冷却时间，同时加快移动速度', col: '#8ceeff',
     glyph: ['.......', '....#..', '######.', '#######', '######.', '....#..', '.......'],
   },
   {
     id: 'intent', name: '出鞘杀意', short: '杀意', grasp: 2, unlockCost: 22, upgradeCosts: [30, 58],
-    vals: [1, 2, 2], unit: '格', statLabel: '开场杀意', desc: '入阵先蓄杀意，更快斩出不见刀', col: '#ffb866',
+    vals: [1, 2, 2], unit: '格', statLabel: '每战开场杀意', desc: '每间开战自带杀意与半格真气，更快放绝技', col: '#ffb866',
     glyph: ['...#...', '..###..', '..###..', '.#####.', '.##o##.', '..###..', '...#...'],
   },
   {
     id: 'center', name: '周天归元', short: '归元', grasp: 0, unlockCost: 26, upgradeCosts: [36, 68],
     vals: [5, 10, 15], unit: '%', statLabel: '全招增伤',
-    vals2: [10, 20, 30], unit2: '%', statLabel2: '珍绝秘传率',
-    desc: '不占悟性，齐三枚自明增伤且珍绝频现', col: '#ffe278',
+    vals2: [10, 20, 30], unit2: '%', statLabel2: '高阶秘传率',
+    desc: '不占悟性，同启三枚心法自动生效：全招增伤并提高珍品/绝品秘传概率', col: '#ffe278',
     glyph: ['...o...', '..ooo..', '.oo#oo.', 'oo###oo', '.oo#oo.', '..ooo..', '...o...'],
   },
   {
     id: 'leech', name: '破势养气', short: '养气', grasp: 2, unlockCost: 28, upgradeCosts: [34, 64],
-    vals: [3, 5, 7], unit: '点', statLabel: '破势回血', desc: '破势弹反或完美闪避立回气血', col: '#84f6b8',
+    vals: [3, 5, 7], unit: '点', statLabel: '反击回血', desc: '成功破势弹反或完美闪避时立刻回复气血', col: '#84f6b8',
     glyph: ['...#...', '..###..', '.##o##.', '##ooo##', '.##o##.', '..###..', '...#...'],
   },
   {
     id: 'keen', name: '藏锋心眼', short: '心眼', grasp: 2, unlockCost: 34, upgradeCosts: [36, 70],
-    vals: [4, 8, 12], unit: '%', statLabel: '暴击几率', desc: '静心观隙，刀锋更易斩中要害', col: '#ffd080',
+    vals: [4, 8, 12], unit: '%', statLabel: '暴击率', desc: '永久提高所有攻击的暴击几率', col: '#ffd080',
     glyph: ['.......', '.#####.', '#..o..#', '#.ooo.#', '#..o..#', '.#####.', '.......'],
   },
   {
     id: 'poise', name: '崩岳断骨', short: '断骨', grasp: 3, unlockCost: 40, upgradeCosts: [40, 74],
-    vals: [12, 22, 32], unit: '%', statLabel: '破势加快', desc: '沉肩坠肘，全招更易崩碎敌架势', col: '#f0b880',
+    vals: [12, 22, 32], unit: '%', statLabel: '削架势伤', desc: '全招削减敌人架势加快，更易打出破甲', col: '#f0b880',
     glyph: ['.#...#.', '..###..', '...#...', '..###..', '...#...', '..###..', '.#...#.'],
   },
   {
     id: 'breath', name: '绝处闭息', short: '闭息', grasp: 4, unlockCost: 50, upgradeCosts: [46, 86],
-    vals: [1, 1, 1], unit: '次', statLabel: '死境留命', desc: '致命伤闭息护心，留二成半血续战', col: '#ff9690',
+    vals: [1, 1, 1], unit: '次', statLabel: '免死续命', desc: '每局抵挡一次致命伤害，保留 25% 气血续战', col: '#ff9690',
     glyph: ['..###..', '.#####.', '##o#o##', '#######', '.#####.', '..#.#..', '.......'],
   },
 ];

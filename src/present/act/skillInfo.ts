@@ -50,8 +50,8 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
   const combo: Record<WeaponId, { name: string; effect: string; num?: string }> = {
     hanshan: { name: '连环刀', effect: '五段连环斩，收尾跃起一记重劈', num: lv >= 1 ? '末刀带月牙刀光' : '五段均衡连招' },
     thunder: { name: '惊雷三斩', effect: '三段沉重裂阵，后两刀霸体减伤且强击飞', num: lv >= 1 ? '撞墙伤害翻倍 · 后两刀霸体' : '重破架势 · 后两刀霸体减伤' },
-    frost:   { name: '霜鳞六连', effect: '六段疾风快刀，每三刀顺势钉影针', num: lv >= 1 ? '飞镖装填加快两成半' : '快刀疾连 · 三刀钉针' },
-    blunt:   { name: '无锋两式', effect: '两段厚重引招，出刀随时可收刃藏锋', num: '二刀重破势 · 随时藏锋' },
+    frost:   { name: '霜鳞六连', effect: '六段疾风快刀，每三刀顺势钉影针', num: lv >= 1 ? '飞镖装填速度 +25%' : '快刀疾连 · 三刀钉针' },
+    blunt:   { name: '无锋两式', effect: '两段厚重劈斩，出刀随时可收刃藏锋', num: '二刀重削架势 · 随时藏锋' },
   };
   const stance: Record<WeaponId, { name: string; effect: string; num: string }> = {
     hanshan: { name: '藏锋 · 箭步斩', effect: '拔刀冲过一排人，停步后齐齐中刀', num: '用一格气' },
@@ -66,11 +66,11 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
     ? '蹬地跳起并自带空中二段跳，躲过贴地扫招'
     : '蹬地跃起躲过贴地扫招，可接空中劈山';
   const parryNum = wid === 'blunt'
-    ? (lv >= 1 ? '破势更从容 · 震慑周身' : '破势时机宽裕四成')
-    : wid === 'hanshan' && lv >= 2 ? '用一格气 · 破势回半格气'
-    : wid === 'thunder' && lv >= 3 ? '用一格气 · 蓄力减伤四成'
-    : '用一格气';
-  const ultNum = wid === 'blunt' && lv >= 3 ? '需三格杀气 · 伤害加两成半' : wid === 'hanshan' && lv >= 3 ? '需三格杀气 · 积攒快两成' : '需三格杀气';
+    ? (lv >= 1 ? '破势窗口 +40% · 震慑周身' : '破势判定加宽 40%')
+    : wid === 'hanshan' && lv >= 2 ? '用 1 格真气 · 破势回半格真气'
+    : wid === 'thunder' && lv >= 3 ? '用 1 格真气 · 蓄力减伤 40%'
+    : '用 1 格真气';
+  const ultNum = wid === 'blunt' && lv >= 3 ? '需 3 格杀意 · 伤害 +25%' : wid === 'hanshan' && lv >= 3 ? '需 3 格杀意 · 积攒快 20%' : '需 3 格杀意';
   return [
     { id: 'lianhuan', name: combo[wid].name, steps: ['attack', 'attack', 'more'], effect: combo[wid].effect, num: combo[wid].num, icon: 'btn:attack', slot: 'attack', weaponId: wid },
     { id: 'iai', name: stance[wid].name, steps: ['hold', 'full', 'release'], effect: stance[wid].effect, num: stance[wid].num, icon: 'stance', slot: 'stance', weaponId: wid },
@@ -80,7 +80,7 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
     { id: 'counter', name: '回锋斩', steps: ['dash', 'cue', 'attack'], effect: '完美闪避来招，回手一刀劈退敌人', num: '伤害翻倍', icon: 'counter', weaponId: wid },
     { id: 'jump', name: '跳', steps: ['jump'], effect: jumpEff, icon: 'btn:jump', slot: 'jump', weaponId: wid },
     { id: 'plunge', name: '劈山', steps: ['jump', 'air', 'attack'], effect: '空中挥刀砸地，震开周围的人', icon: 'plunge', weaponId: wid },
-    { id: 'dart', name: '柳叶镖', steps: ['dart'], effect: '飞镖直奔敌人，命中普通蓄力起手可断招', num: '备三枚，用完会补', icon: 'btn:special', slot: 'dart', weaponId: wid },
+    { id: 'dart', name: '柳叶镖', steps: ['dart'], effect: '飞镖直奔敌人，命中蓄力中的普通敌人可打断出招', num: '备三枚，用完自动补', icon: 'btn:special', slot: 'dart', weaponId: wid },
     { id: 'ult', name: '不见刀', steps: ['intent', 'cue', 'ring', 'attack'], effect: '分身齐斩，归鞘时连爆八刀', num: ultNum, icon: 'ult', weaponId: wid },
   ];
 }

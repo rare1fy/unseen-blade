@@ -3582,14 +3582,14 @@ export class ActShow {
       case 'charge': {
         const ch = [0, 12, 22, 32];
         return [
-          { label: '藏锋蓄力', before: `+${ch[Math.min(3, lv)]}%`, after: isMax ? undefined : `+${ch[Math.min(3, next)]}%`, highlight: !isMax },
-          { label: '攒气效率', before: `+${lv * 15}%`, after: isMax ? undefined : `+${next * 15}%`, highlight: !isMax },
+          { label: '蓄力速度', before: `+${ch[Math.min(3, lv)]}%`, after: isMax ? undefined : `+${ch[Math.min(3, next)]}%`, highlight: !isMax },
+          { label: '回气速度', before: `+${lv * 15}%`, after: isMax ? undefined : `+${next * 15}%`, highlight: !isMax },
         ];
       }
       case 'darts':
         return [
           { label: '飞镖上限', before: msg`${3 + lv}枚`, after: isMax ? undefined : msg`${3 + next}枚`, highlight: !isMax },
-          { label: '装填冷却', before: `${100 - lv * 12}%`, after: isMax ? undefined : `${100 - next * 12}%`, highlight: !isMax },
+          { label: '装填时间', before: lv > 0 ? `-${lv * 12}%` : '标准', after: isMax ? undefined : `-${next * 12}%`, highlight: !isMax },
         ];
       case 'manual':
         return [
@@ -3597,24 +3597,24 @@ export class ActShow {
         ];
       case 'vigor':
         return [
-          { label: '生命上限', before: `+${lv * 12}`, after: isMax ? undefined : `+${next * 12}`, highlight: !isMax },
+          { label: '气血上限', before: `+${lv * 12}`, after: isMax ? undefined : `+${next * 12}`, highlight: !isMax },
         ];
       case 'ear':
         return [
-          { label: '敌人起手', before: lv > 0 ? msg`放慢${lv * 6}%` : '常速', after: isMax ? undefined : msg`放慢${next * 6}%`, highlight: !isMax },
+          { label: '敌招变慢', before: lv > 0 ? msg`慢${lv * 6}%` : '常速', after: isMax ? undefined : msg`慢${next * 6}%`, highlight: !isMax },
         ];
       case 'intent':
         return [
           { label: '开场杀意', before: msg`${lv}格`, after: isMax ? undefined : msg`${next}格`, highlight: !isMax },
-          { label: '开场刀气', before: lv > 0 ? '半格' : '无', after: isMax ? undefined : '半格', highlight: !isMax },
+          { label: '开场真气', before: lv > 0 ? '半格' : '无', after: isMax ? undefined : '半格', highlight: !isMax },
         ];
       case 'leech':
         return [
-          { label: '破势回血', before: msg`${lv * 3}点`, after: isMax ? undefined : msg`${next * 3}点`, highlight: !isMax },
+          { label: '反击回血', before: msg`${lv * 3}点`, after: isMax ? undefined : msg`${next * 3}点`, highlight: !isMax },
         ];
       case 'breath':
         return [
-          { label: '死境留命', before: lv > 0 ? '每局1次' : '无', after: isMax ? undefined : '每局1次', highlight: !isMax },
+          { label: '免死续命', before: lv > 0 ? '每局1次' : '无', after: isMax ? undefined : '每局1次', highlight: !isMax },
         ];
       default:
         return [{ label: '当前等阶', before: `${lv}/${maxLv}`, after: isMax ? undefined : `${next}/${maxLv}`, highlight: !isMax }];
@@ -4494,22 +4494,21 @@ export class ActShow {
             const availGrasp = Math.max(0, cap - used);
             const canEquip = unlocked && !active && !isAwk && availGrasp >= def.grasp;
             const graspSub = isAwk
-              ? msg`不占悟性 · 已启 ${actCnt}/3 枚，齐三枚自明`
+              ? msg`不占悟性 · 已启 ${actCnt}/3 枚，满三枚自动生效`
               : undefined;
-            const fmt = (val: number) => def.unit ? `${val}${def.unit}` : `+${val}`;
+            const fmt = (val: number) => {
+              if (def.id === 'wind') return `-${val}%`;
+              if (def.id === 'ear') return msg`慢${val}%`;
+              if (def.unit === '%') return `+${val}%`;
+              if (def.unit === '点') return `+${val}点`;
+              return def.unit ? `${val}${def.unit}` : `+${val}`;
+            };
             const fmt2 = (val: number) => def.unit2 ? `+${val}${def.unit2}` : `+${val}`;
             const has2 = !!(def.statLabel2 && def.vals2);
             const cur2 = has2 ? (unlocked ? def.vals2![Math.min(2, rk - 1)] : def.vals2![0]) : 0;
             const next2 = has2 ? (unlocked && rk < 3 ? def.vals2![rk] : def.vals2![0]) : 0;
             const statName = def.statLabel === '生命上限' ? '气血上限' : def.statLabel;
-            const descLead = def.desc.includes('，') ? def.desc.split('，')[0] : def.desc;
-            const trait = isAwk
-              ? (has2
-                ? msg`同启三枚心法即自明，${statName} ${fmt(curVal)} · ${def.statLabel2!} ${fmt2(cur2)}`
-                : msg`同启三枚心法即自明，${statName} ${fmt(curVal)}`)
-              : (has2
-                ? msg`${descLead}，${statName} ${fmt(curVal)} · ${def.statLabel2!} ${fmt2(cur2)}`
-                : msg`${descLead}，${statName} ${fmt(curVal)}`);
+            const trait = def.desc;
             const nextRankTxt = rk === 1 ? '精进至二阶' : '精进至三阶';
             const note = !unlocked
               ? (has2
@@ -4531,7 +4530,7 @@ export class ActShow {
             const btnLabel = !unlocked
               ? uiPrimaryBtnLabel('参悟心法')
               : isAwk
-                ? (active ? '中宫已明' : msg`再启 ${Math.max(0, 3 - actCnt)} 枚心法自明`)
+                ? (active ? '已自动生效' : msg`再启 ${Math.max(0, 3 - actCnt)} 枚自动生效`)
                 : active
                   ? uiPrimaryBtnLabel('卸下心法')
                   : canEquip
@@ -8596,13 +8595,13 @@ export class ActShow {
       if (!isArcanaActive(p, def.id)) continue;
       const rk = Math.max(1, arcanaRank(p, def.id));
       const val = def.vals[Math.min(2, rk - 1)];
-      const valStr = def.unit ? `${val}${def.unit}` : `+${val}`;
+      const valStr = def.id === 'wind' ? `-${val}%` : def.id === 'ear' ? msg`慢${val}%` : def.unit === '%' ? `+${val}%` : def.unit === '点' ? `+${val}点` : def.unit ? `${val}${def.unit}` : `+${val}`;
       metaList.push({
         id: 'arc_' + def.id,
         kind: 'arcana',
         name: def.name,
         tag: `${roman[rk - 1]}阶`,
-        badge: { text: def.grasp === 0 ? '中宫自明' : `悟性 ${def.grasp}`, col: def.grasp === 0 ? '#ffe478' : '#88f8be', hot: def.grasp === 0 },
+        badge: { text: def.grasp === 0 ? '自动生效' : `悟性 ${def.grasp}`, col: def.grasp === 0 ? '#ffe478' : '#88f8be', hot: def.grasp === 0 },
         tier: rk - 1,
         icon: 'stance',
         customGlyph: def.glyph,
@@ -8749,10 +8748,10 @@ export class ActShow {
       if (!isArcanaActive(p, def.id)) continue;
       const rk = Math.max(1, arcanaRank(p, def.id));
       const val = def.vals[Math.min(2, rk - 1)];
-      const valStr = def.unit ? `${val}${def.unit}` : `+${val}`;
+      const valStr = def.id === 'wind' ? `-${val}%` : def.id === 'ear' ? msg`慢${val}%` : def.unit === '%' ? `+${val}%` : def.unit === '点' ? `+${val}点` : def.unit ? `${val}${def.unit}` : `+${val}`;
       metaList.push({
         id: 'arc_' + def.id, kind: 'arcana', name: def.name, tag: `${roman[rk - 1]}阶`,
-        badge: { text: def.grasp === 0 ? '中宫自明' : `悟性 ${def.grasp}`, col: def.grasp === 0 ? '#ffe478' : '#88f8be', hot: def.grasp === 0 },
+        badge: { text: def.grasp === 0 ? '自动生效' : `悟性 ${def.grasp}`, col: def.grasp === 0 ? '#ffe478' : '#88f8be', hot: def.grasp === 0 },
         tier: rk - 1, icon: 'stance', customGlyph: def.glyph, steps: null,
         effect: def.desc, num: `${def.statLabel} ${valStr}`,
         col: def.grasp === 0 ? 0xffe074 : 0x7ef0a8, target: 'hp', lit: null,
@@ -11439,7 +11438,7 @@ export class ActShow {
           const noSharp = st.id.endsWith('sharpen') && !this.sharpenable().length;
           const poor = st.price > this.coins;
           const locked = poor || noSharp;
-          const shortEff = st.id === 'buy_heal' ? '当场恢复三成血'
+          const shortEff = st.id === 'buy_heal' ? '当场回复 30% 气血'
             : st.id === 'buy_vigor' ? '本局生命上限+15'
               : st.id === 'buy_boon' ? '三选一习得秘传'
                 : st.id === 'buy_sharpen' ? '已得秘传升一阶'

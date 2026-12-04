@@ -88,7 +88,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     title: '断招 · 受控',
     tag: '机制',
     color: '#a4b4ff',
-    desc: '柳叶镖命中普通敌人的蓄力起手可直接打断其出招，使其短暂踉跄露绽。',
+    desc: '柳叶镖命中正在蓄力出招的普通敌人，可直接打断其攻击并使其短暂失衡。',
   },
   {
     id: 'qiShield',
@@ -152,7 +152,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
 const KEY_HINTS: Record<TermId, { zh: string[]; en: string[] }> = {
   bleed: { zh: ['血爆', '流血', '淌血', '失血', '嗜血'], en: ['Blood Burst', 'Bleed'] },
   execute: { zh: ['斩杀'], en: ['Execute'] },
-  poise: { zh: ['重破架势', '专破架势', '巨额破势', '重破势', '破甲', '破盾', '架势', '碎甲', '断骨'], en: ['Armor Break', 'Guard Break', 'Poise'] },
+  poise: { zh: ['重削架势', '削架势', '重破架势', '专破架势', '巨额破势', '重破势', '破甲', '破盾', '架势', '碎甲', '断骨'], en: ['Armor Break', 'Guard Break', 'Poise'] },
   parry: { zh: ['破势', '弹反', '破招', '崩劲'], en: ['Parry'] },
   internal: { zh: ['内伤'], en: ['Internal'] },
   acupoint: { zh: ['点穴定身', '点穴', '截脉'], en: ['Acupoint'] },

@@ -65,7 +65,7 @@ export const MANUALS: Manual[] = [
   {
     id: 'th_kick', name: '穿心雷踹', rel: 'new', weapons: ['thunder'],
     how: ['dash', 'jump'],
-    desc: ['冲后霸体雷踹轰飞敌阵，撞墙炸雷破势', '220% 伤 · 撞墙雷爆 +140% · 巨额破势'],
+    desc: ['冲刺后接跳使出霸体雷踹轰飞敌人，撞墙炸雷重削架势', '220% 伤 · 撞墙雷爆 +140% · 重削架势'],
   },
   {
     id: 'th_meteor', name: '陨星掠地', rel: 'alt', weapons: ['thunder'],
@@ -77,7 +77,7 @@ export const MANUALS: Manual[] = [
   {
     id: 'fr_fan', name: '满天撒星', rel: 'alt', weapons: ['frost'],
     how: ['dart'],
-    desc: ['五枚霜镖宽扇齐射，出刀与冲刺皆可接镖', '一次 5 枚 · 攻冲无缝接镖 · 命中钉影针'],
+    desc: ['五枚霜镖宽扇齐射，攻击与冲刺随时可接镖', '一次 5 枚 · 攻击/冲刺随时接镖 · 命中钉影针'],
   },
   {
     id: 'fr_return', name: '回旋霜镖', rel: 'alt', weapons: ['frost'],
@@ -109,7 +109,7 @@ export const MANUALS: Manual[] = [
   {
     id: 'bl_shadow', name: '错身一闪', rel: 'alt', weapons: ['blunt'],
     how: ['dash'],
-    desc: ['冲刺穿身顺斩并拓宽听声窗，跃起可俯斩', '穿身 135% 伤 · 空中俯冲 220% · 延长听声窗'],
+    desc: ['冲刺穿身顺斩并延长一闪时机，空中可俯冲斩', '穿身 135% 伤 · 空中俯冲 220% · 延长一闪时机'],
   },
   {
     id: 'bl_cleave', name: '断岳气斩', rel: 'alt', weapons: ['blunt'],
