@@ -16,7 +16,7 @@ export type Reward = { k: 'boon'; arch?: Archetype } | { k: 'coins'; n: number }
 /** one room of the run: what it is, where, what clearing it gives, the waves ('kind*' = the elite of that kind); region = which 关 (0 起) */
 /** act-161 / Hades-2 bag / feat/chapter-crossroads: single-chapter 7-room runs accelerate boon density (50%) so 3-piece resonance & 2 manuals complete before every Boss */
 export type BagRewardKind = 'boon' | 'coins' | 'maxHp' | 'meta' | 'heal';
-export interface RunCtx { boons: number; ups: number; manuals?: number; mode?: RunMode; bag?: BagRewardKind[] }
+export interface RunCtx { boons: number; ups: number; manuals?: number; mode?: RunMode; bag?: BagRewardKind[]; boonCap?: number }
 export function freshRewardBag(mode: RunMode = 'chapter'): BagRewardKind[] {
   return mode === 'gauntlet'
     ? ['boon', 'coins', 'coins', 'meta', 'meta', 'meta', 'maxHp', 'maxHp', 'heal', 'heal']
@@ -89,7 +89,8 @@ const metaDoorVal = (ri: number) => META_DOOR_REWARD[Math.max(0, Math.min(META_D
  *  elite rooms split 30% heavy meta haul / 70% high-rarity unified 流派秘传 (new boons + owned-boon upgrades; coins when all 7 are maxed) */
 function rewardFor(type: RoomType, r: Rnd, ri = 0, ctx?: RunCtx): Reward {
   if (type !== 'fight' && type !== 'elite') return null;
-  const full = !!ctx && ctx.boons >= BOON_CAP, canUp = !ctx || ctx.ups > 0;
+  const cap = ctx?.boonCap ?? BOON_CAP;
+  const full = !!ctx && ctx.boons >= cap, canUp = !ctx || ctx.ups > 0;
   if (type === 'elite') {
     const er = r();
     if (er < 0.30) { const m = 6 + ri * 2; return { k: 'meta', iron: m, herb: m }; }
@@ -125,7 +126,7 @@ function rewardFor(type: RoomType, r: Rnd, ri = 0, ctx?: RunCtx): Reward {
 /** act-161 / act-199: a room's doors are drawn up before its own reward is in her hand — settle doors once hand reaches BOON_CAP
  *  (normal fight boon doors become coins; elite boon doors stay unified boon upgrades while ups > 0, else coins; legacy saved 'up' normalizes cleanly) */
 export function settleReward(p: RoomPlan, ctx: RunCtx): Reward {
-  const rw = p.reward as Reward | { k: 'up' }, ri = p.region ?? 0, full = ctx.boons >= BOON_CAP;
+  const rw = p.reward as Reward | { k: 'up' }, ri = p.region ?? 0, full = ctx.boons >= (ctx.boonCap ?? BOON_CAP);
   if (p.type !== 'fight' && p.type !== 'elite') return p.reward;
   if (rw?.k === 'up') {
     return full ? (ctx.ups > 0 ? { k: 'boon' } : { k: 'coins', n: 40 + ri * 8 }) : { k: 'boon' };

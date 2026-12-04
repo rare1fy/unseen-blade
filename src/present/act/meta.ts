@@ -413,17 +413,38 @@ export function runMods(p: Profile): RunMods {
   };
 }
 
-export interface RunStats { rooms: number; elites: number; boss: boolean; won: boolean; kills: number; /** true when completing the final chapter / full gauntlet (default = won); intermediate chapter clears leave p.wins unchanged */ finalWin?: boolean }
+export interface RunStats {
+  rooms: number;
+  elites: number;
+  boss: boolean;
+  won: boolean;
+  kills: number;
+  /** true when completing the final chapter / full gauntlet (default = won); intermediate chapter clears leave p.wins unchanged */
+  finalWin?: boolean;
+  /** B1: number of chapters pressed on past the starting chapter (0 = single chapter; >=1 earns +25%/chapter streak bonus on safe settle) */
+  chaseDepth?: number;
+  /** B1: guaranteed base haul locked from already-cleared chapters in this run (75% protected on death mid-pursuit) */
+  floorIron?: number;
+  floorHerb?: number;
+}
 export interface RunRewardOpts { premium?: boolean; thirst?: boolean }
 
 export function runReward(s: RunStats, opts: RunRewardOpts = {}): { iron: number; herb: number } {
-  // 11-28 balance overhaul: pace full meta mastery across ~12–18 runs (5–7 clears); mid-Act 2 death affords 1–2 deliberate upgrades.
-  // Steam buy-to-play: +25% base payout replaces mobile haul_bonus ad; +25% extra when wielding the current 「淬锋契机」 weapon.
+  // B3 + B1 balance overhaul:
+  //   · Dying in Act 1 Room 3 yields ~14–18 iron/herb so stuck players still earn a meaningful upgrade every run.
+  //   · Pressing on (`chaseDepth >= 1`) stacks +25% per pursued chapter on safe settle (`won = true`).
+  //   · Dying mid-pursuit loses only the streak bonus while keeping >=75% of all previously cleared chapters' base haul.
   const mul = (opts.premium ? 1.25 : 1) * (opts.thirst ? 1.25 : 1);
-  return {
-    iron: Math.round((2 + 1.0 * s.rooms + 1.5 * s.elites + (s.boss ? 6 : 0) + (s.won ? 10 : 0)) * mul),
-    herb: Math.round((2 + 1.0 * s.rooms + Math.floor(s.kills / 12) * 2 + (s.boss ? 4 : 0) + (s.won ? 10 : 0)) * mul),
-  };
+  const streakMul = s.won && (s.chaseDepth ?? 0) > 0 ? (1 + 0.25 * Math.floor(s.chaseDepth!)) : 1;
+  const rawIron = Math.round((6 + 2.2 * s.rooms + 2.5 * s.elites + Math.floor(s.kills / 10) + (s.boss ? 8 : 0) + (s.won ? 10 : 0)) * mul * streakMul);
+  const rawHerb = Math.round((6 + 2.2 * s.rooms + Math.floor(s.kills / 8) * 2 + (s.boss ? 6 : 0) + (s.won ? 10 : 0)) * mul * streakMul);
+  if (!s.won && ((s.floorIron ?? 0) > 0 || (s.floorHerb ?? 0) > 0)) {
+    return {
+      iron: Math.max(rawIron, Math.round((s.floorIron ?? 0) * 0.75)),
+      herb: Math.max(rawHerb, Math.round((s.floorHerb ?? 0) * 0.75)),
+    };
+  }
+  return { iron: rawIron, herb: rawHerb };
 }
 
 export function bank(p: Profile, s: RunStats, opts: RunRewardOpts = {}): { iron: number; herb: number } {
