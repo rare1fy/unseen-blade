@@ -9,7 +9,7 @@ const MID = ['cx_sword', 'cx_shade', 'cx_guard', 'cx_zhu'];
 
 export const REGION_5: RegionDef = {
   id: 'r5_cui', name: '许都雪', tag: '深宅落子，听刀鸣',
-  locales: ['cx_court', 'cx_gallery'], bossLocale: 'cx_vault', rooms: 7,
+  locales: ['cx_court', 'cx_gallery'], bossLocale: 'cx_vault', rooms: 6,
   waves(type: RoomType, depth: number, r: () => number): string[][] {
     if (type === 'elite') {
       const head = pick(['cx_sword', 'cx_shade', 'cx_guard', 'cx_zhu'], r) + '*';

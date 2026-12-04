@@ -42,7 +42,7 @@ export const NORTH_2: RegionDef = {
   tag: '碧毒翻沼，百草炼丹',
   locales: ['nr2_mire'],
   bossLocale: 'nr2_kiln',
-  rooms: 5,
+  rooms: 6,
   waves: wavesN2,
   bossWaves: BOSS_WAVES_N2,
   boss: 'nr2_boss',

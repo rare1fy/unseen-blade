@@ -12,6 +12,7 @@ const skippedFiles = /(?:^|\/)(?:lab|tune|tunePanel|animPreview|movesPreview|han
 const internal: Record<string, RegExp> = {
   'show.ts': /^(?:界面风格：.*点这里换.*|震动：\{0\}（\{1\}）|这台设备支持|iPhone iOS .*|17 及以下|这个浏览器不支持|(?:开始画面|造型|像素)：.*点这里换.*|跳过剧情.*|打不死：.*|全部招式：.*|演出 \/ 对话还在放，放完再切|一二三四五六七八|·头目|·精英|据点的人|第[一二三四五]关 · .{2})$/,   // (the last few: the animation tool page's groups)
   'hideout.ts': /^(?:据点五人|节点|户外)$/,
+  'crossroads.ts': /^(?:节点|户外)$/,
 };
 
 function missingKeys() {

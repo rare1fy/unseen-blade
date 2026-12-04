@@ -42,7 +42,7 @@ export const NORTH_3: RegionDef = {
   tag: '虎贲连营，寒刃铸兵',
   locales: ['nr3_camp'],
   bossLocale: 'nr3_forge',
-  rooms: 5,
+  rooms: 6,
   waves: wavesN3,
   bossWaves: BOSS_WAVES_N3,
   boss: 'nr3_boss',

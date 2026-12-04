@@ -7,22 +7,25 @@ import { LOCALES } from '../asm/registry';
 import { regionsFor } from './regions';
 import type { RegionDef, RouteId } from './regionDef';
 import { BOON_CAP, type Archetype } from './boons';
+import type { RunMode } from './chapters';
 
 const ARCHS: readonly Archetype[] = ['blood', 'poise', 'shadow', 'gale'];
 
 export type RoomType = 'fight' | 'elite' | 'shop' | 'rest' | 'boon' | 'event' | 'boss';
 export type Reward = { k: 'boon'; arch?: Archetype } | { k: 'coins'; n: number } | { k: 'heal' } | { k: 'manual' } | { k: 'maxHp'; n: number } | { k: 'meta'; iron: number; herb: number } | null;
 /** one room of the run: what it is, where, what clearing it gives, the waves ('kind*' = the elite of that kind); region = which 关 (0 起) */
-/** act-161 / Hades-2 bag: what the route planner knows of her hand and optional per-run combat reward bag */
+/** act-161 / Hades-2 bag / feat/chapter-crossroads: single-chapter 7-room runs accelerate boon density (50%) so 3-piece resonance & 2 manuals complete before every Boss */
 export type BagRewardKind = 'boon' | 'coins' | 'maxHp' | 'meta' | 'heal';
-export interface RunCtx { boons: number; ups: number; bag?: BagRewardKind[] }
-export function freshRewardBag(): BagRewardKind[] {
-  return ['boon', 'coins', 'coins', 'meta', 'meta', 'meta', 'maxHp', 'maxHp', 'heal', 'heal'];
+export interface RunCtx { boons: number; ups: number; manuals?: number; mode?: RunMode; bag?: BagRewardKind[] }
+export function freshRewardBag(mode: RunMode = 'chapter'): BagRewardKind[] {
+  return mode === 'gauntlet'
+    ? ['boon', 'coins', 'coins', 'meta', 'meta', 'meta', 'maxHp', 'maxHp', 'heal', 'heal']
+    : ['boon', 'boon', 'boon', 'boon', 'coins', 'maxHp', 'meta', 'heal'];
 }
 export interface RoomPlan { type: RoomType; locale: string; reward: Reward; waves: string[][]; region?: number }
 
-/** the rooms of region one, the boss room included (act-152: 7 pre-boss + 1 boss = 8 rooms per region) */
-export const RUN_ROOMS = 8;
+/** the rooms of each chapter, its boss room included (feat/chapter-crossroads 2B: 6 pre-boss + 1 boss = 7 rooms per chapter) */
+export const RUN_ROOMS = 7;
 /** names on the route boards and in the room banner (agy) — region one's */
 export const ROOM_INFO: Record<RoomType, { name: string; line: string }> = {
   fight: { name: '乱兵', line: '杀退拦路黄巾贼' },
@@ -93,9 +96,9 @@ function rewardFor(type: RoomType, r: Rnd, ri = 0, ctx?: RunCtx): Reward {
     if (full && !canUp) return { k: 'coins', n: 40 + ri * 8 };
     return full ? { k: 'boon' } : { k: 'boon', arch: pickArch(r) };
   }
-  // Hades-2 Bag Random when a run reward bag is supplied: eliminates streaky 5-room droughts while preserving exact ratios
+  // Hades-2 Bag Random when a run reward bag is supplied: eliminates streaky droughts while preserving exact ratios
   if (ctx?.bag) {
-    if (!ctx.bag.length) ctx.bag.push(...freshRewardBag());
+    if (!ctx.bag.length) ctx.bag.push(...freshRewardBag(ctx.mode ?? 'chapter'));
     const ix = Math.floor(r() * ctx.bag.length) % ctx.bag.length;
     let k = ctx.bag.splice(ix, 1)[0];
     if (k === 'boon' && full) k = 'coins';
@@ -105,11 +108,18 @@ function rewardFor(type: RoomType, r: Rnd, ri = 0, ctx?: RunCtx): Reward {
     if (k === 'meta') { const m = metaDoorVal(ri); return { k: 'meta', iron: m, herb: m }; }
     return { k: 'heal' };
   }
-  const x = r(), pb = full ? 0 : 0.10;
-  if (x < pb) return { k: 'boon', arch: pickArch(r) };
-  if (x < pb + 0.20) return { k: 'coins', n: 30 + ri * 8 };
-  if (x < pb + 0.50) { const m = metaDoorVal(ri); return { k: 'meta', iron: m, herb: m }; }
-  if (x < pb + 0.70) return { k: 'maxHp', n: 12 };
+  const x = r(), isGauntlet = ctx?.mode === 'gauntlet';
+  if (isGauntlet) {
+    if (!full && x < 0.10) return { k: 'boon', arch: pickArch(r) };
+    if (x < 0.30) return { k: 'coins', n: 30 + ri * 8 };
+    if (x < 0.60) { const m = metaDoorVal(ri); return { k: 'meta', iron: m, herb: m }; }
+    if (x < 0.80) return { k: 'maxHp', n: 12 };
+    return { k: 'heal' };
+  }
+  if (!full && x < 0.45) return { k: 'boon', arch: pickArch(r) };
+  if (x < 0.60) return { k: 'coins', n: 30 + ri * 8 };
+  if (x < 0.78) { const m = metaDoorVal(ri); return { k: 'meta', iron: m, herb: m }; }
+  if (x < 0.90) return { k: 'maxHp', n: 12 };
   return { k: 'heal' };
 }
 /** act-161 / act-199: a room's doors are drawn up before its own reward is in her hand — settle doors once hand reaches BOON_CAP
@@ -132,16 +142,16 @@ function placeFor(type: RoomType, r: Rnd, ri = 0, route: RouteId = 'south') {
 export function roomOf(type: RoomType, depth: number, r: Rnd, ri = 0, ctx?: RunCtx, route: RouteId = 'south'): RoomPlan {
   return { type, locale: placeOr(placeFor(type, r, ri, route)), reward: rewardFor(type, r, ri, ctx), waves: wavesFor(type, depth, r, ri, route), region: ri };
 }
-/** the first room of a run: a fight in the route's opening locale, then starter archetype boon (Manual #1 is earned after Act 1 boss) */
-export function firstRoom(r: Rnd, route: RouteId = 'south'): RoomPlan {
-  const p = roomOf('fight', 0, r, 0, undefined, route);
-  p.locale = placeOr(regionAt(0, route).locales[0]);
+/** the first room of any single-chapter expedition (or gauntlet Act 1): a fight in the chapter's opening locale granting a starter archetype boon */
+export function firstRoom(r: Rnd, route: RouteId = 'south', ri = 0): RoomPlan {
+  const p = roomOf('fight', 0, r, ri, undefined, route);
+  p.locale = placeOr(regionAt(ri, route).locales[0]);
   p.reward = { k: 'boon', arch: pickArch(r) };
   return p;
 }
-/** 11-28: first room of region `ri` — R2 grants meta resources, R3 grants Manual #2, R4/R5 grant coins */
-export function regionFirstRoom(ri: number, r: Rnd, route: RouteId = 'south'): RoomPlan {
-  if (ri <= 0) return firstRoom(r, route);
+/** First room when transitioning into region `ri` during a continuous gauntlet run (or chapter start when mode === 'chapter') */
+export function regionFirstRoom(ri: number, r: Rnd, route: RouteId = 'south', mode: RunMode = 'chapter'): RoomPlan {
+  if (ri <= 0 || mode === 'chapter') return firstRoom(r, route, ri);
   const p = roomOf('fight', 0, r, ri, undefined, route);
   p.locale = placeOr(regionAt(ri, route).locales[0]);
   p.reward = ri === 2 ? { k: 'manual' } : ri === 1 ? { k: 'meta', iron: 6, herb: 6 } : { k: 'coins', n: 30 + ri * 8 };
@@ -185,10 +195,17 @@ export function doorsFrom(from: number, visited: RoomType[], r: Rnd, ri = 0, ctx
   // act-161: every region shows a merchant's door at least once — at one of its last two forks if none has come up
   if (next >= N - 3 && !visited.includes('shop') && a !== 'shop' && b !== 'shop') b = 'shop';
   const pair = distinctFork([roomOf(a, next, r, ri, ctx, route), roomOf(b, next, r, ri, ctx, route)], r);
-  // act-218: surface the first 遗卷刀谱 (3D Dojo derived move) by Act 1 Room 3 instead of making newcomers wait until Act 1 Boss (Room 8)!
-  if (ri === 0 && next === 2) {
+  const isChapter = (ctx?.mode ?? 'chapter') === 'chapter';
+  // feat/chapter-crossroads: guarantee 2 Dojo manuals per 7-room chapter (Room 3 & Room 5) so every chapter reaches full build identity before its Boss!
+  if ((isChapter || ri === 0) && next === 2 && (ctx?.manuals ?? 0) < 3) {
     const slot = pair.find(p => p.type === 'fight' || p.type === 'elite') ?? pair[0];
-    if (slot) slot.reward = { k: 'manual' };
+    if (slot && (slot.type === 'fight' || slot.type === 'elite')) slot.reward = { k: 'manual' };
+  } else if (isChapter && next === 4) {
+    const slot = pair.find(p => p.type === 'fight' || p.type === 'elite');
+    if (slot) {
+      if ((ctx?.manuals ?? 0) < 2) slot.reward = { k: 'manual' };
+      else if (slot.reward?.k !== 'boon') slot.reward = { k: 'boon', arch: pickArch(r) };
+    }
   }
   return pair;
 }

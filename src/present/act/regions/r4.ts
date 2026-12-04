@@ -10,7 +10,7 @@ const MID = ['wl_chain', 'wl_oil', 'wl_xbow', 'wl_diver'];
 
 export const REGION_4: RegionDef = {
   id: 'r4_wulin', name: '锁江', tag: '铁索连环，一江火',
-  locales: ['wl_dock', 'wl_camp'], bossLocale: 'wl_tower', rooms: 7,
+  locales: ['wl_dock', 'wl_camp'], bossLocale: 'wl_tower', rooms: 6,
   waves(type: RoomType, depth: number, r: () => number): string[][] {
     if (type === 'elite') {
       const head = pick(['wl_chain', 'wl_shield', 'wl_xbow', 'wl_diver'], r) + '*';

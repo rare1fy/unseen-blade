@@ -44,7 +44,7 @@ const BOSS_WAVES_3 = [['xp_chain', 'xp_needle', 'xp_frost', 'xp_diver', 'xp_cons
 
 export const REGION_3: RegionDef = {
   id: 'r3_xiapi', name: '下邳寒沼', tag: '泗水灌城，冬雾浸骨',
-  locales: ['xp_lane', 'xp_wall'], bossLocale: 'xp_gate', rooms: 7,
+  locales: ['xp_lane', 'xp_wall'], bossLocale: 'xp_gate', rooms: 6,
   waves: waves3, bossWaves: BOSS_WAVES_3, boss: 'xp_boss',
   // always winter; the weather from the places' own list (mist / snow / clear)
   spec: { season: 'winter' },

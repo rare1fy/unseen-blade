@@ -42,7 +42,7 @@ export const NORTH_1: RegionDef = {
   tag: '枯苇寒风，官军捉夫',
   locales: ['nr1_post'],
   bossLocale: 'nr1_yard',
-  rooms: 5,
+  rooms: 6,
   waves: wavesN1,
   bossWaves: BOSS_WAVES_N1,
   boss: 'nr1_boss',

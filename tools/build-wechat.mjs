@@ -41,7 +41,7 @@ const BOSS_IDS = new Set(['hj_boss_temple', 'mint', 'baimen', 'wl_flagship', 'cx
 const packBudget = (rawBins) => {
   const allBins = rawBins.map(({ name, data }) => {
     const id = name.startsWith('map-') ? name.split('-')[1] : name.slice(0, -4);
-    const prio = name === 'title-snow.bin' ? 0 : name === 'yard.bin' ? 1 : BOSS_IDS.has(id) ? 2 : 3;
+    const prio = name === 'title-snow.bin' ? 0 : (name === 'yard.bin' || name === 'crossroads-south.bin' || name === 'crossroads-north.bin') ? 1 : BOSS_IDS.has(id) ? 2 : 3;
     return { name, data, prio };
   }).sort((a, b) => a.prio - b.prio || b.data.length - a.data.length);
   const MAX_SC_TOTAL = 10.8 * 1024 * 1024, MAX_SC_PKG = 3.6 * 1024 * 1024;

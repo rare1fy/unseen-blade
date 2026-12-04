@@ -44,7 +44,7 @@ const BOSS_WAVES_1 = [['hj_blade', 'hj_taoist', 'hj_sickle', 'hj_mob'], ['hj_bos
 
 export const REGION_1: RegionDef = {
   id: 'r1_huangjin', name: '黄巾残村',
-  locales: ['hj_village', 'hj_field'], bossLocale: 'hj_temple', rooms: 7,
+  locales: ['hj_village', 'hj_field'], bossLocale: 'hj_temple', rooms: 6,
   waves: (type, depth, r) => waves1(type, depth, r),
   bossWaves: BOSS_WAVES_1, boss: 'hj_boss',
   music: { fight: 'bgm_battle', boss: 'bgm_boss' },

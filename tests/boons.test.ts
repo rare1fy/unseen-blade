@@ -197,25 +197,37 @@ describe('哈迪斯2强化节奏与可见门奖励', () => {
     expect(roomOf('elite', 2, () => 0.8, 1, full).reward).toEqual({ k: 'boon' });
     expect(roomOf('elite', 2, () => 0.45, 0, maxed).reward).toEqual({ k: 'coins', n: 40 });
     for (let i = 0; i < 200; i++) expect(roomOf('fight', 2, () => (i + 0.5) / 200, 0, full).reward?.k).not.toBe('boon');
-    expect(regionFirstRoom(1, () => 0.3).reward).toEqual({ k: 'meta', iron: 6, herb: 6 });
-    expect(regionFirstRoom(2, () => 0.3).reward).toEqual({ k: 'manual' });
-    expect(regionFirstRoom(3, () => 0.3).reward?.k).toBe('coins');
-    expect(regionFirstRoom(4, () => 0.3).reward?.k).toBe('coins');
+    expect(regionFirstRoom(1, () => 0.3, 'south', 'chapter').reward?.k).toBe('boon');
+    expect(regionFirstRoom(1, () => 0.3, 'south', 'gauntlet').reward).toEqual({ k: 'meta', iron: 6, herb: 6 });
+    expect(regionFirstRoom(2, () => 0.3, 'south', 'gauntlet').reward).toEqual({ k: 'manual' });
+    expect(regionFirstRoom(3, () => 0.3, 'south', 'gauntlet').reward?.k).toBe('coins');
+    expect(regionFirstRoom(4, () => 0.3, 'south', 'gauntlet').reward?.k).toBe('coins');
     for (let s = 0; s < 40; s++) { let k = s * 7 + 1; const rnd = () => { k = (k * 1103515245 + 12345) % 2147483648; return k / 2147483648; };
-      expect(doorsFrom(4, ['fight', 'fight', 'elite', 'fight', 'fight'], rnd, 0).some(d => d.type === 'shop')).toBe(true); }
+      expect(doorsFrom(3, ['fight', 'fight', 'elite', 'fight'], rnd, 0).some(d => d.type === 'shop')).toBe(true); }
   });
-  it('乱兵房提高资源节点占比（30% 残铁药引 / 20% 铜钱 / 20% 血上限 / 20% 回血 / 10% 秘传）；非战斗房无清场奖励', () => {
-    const n = 2000, seen: Record<string, number> = {};
+  it('乱兵房按模式分配节点占比（单章 45% 秘传加速构筑；千里独行 30% 残铁药引 / 10% 秘传）；非战斗房无清场奖励', () => {
+    const n = 2000;
+    const chSeen: Record<string, number> = {};
     for (let i = 0; i < n; i++) {
       const x = (i + 0.5) / n, rw = roomOf('fight', 2, () => x).reward!;
-      seen[rw.k] = (seen[rw.k] ?? 0) + 1;
+      chSeen[rw.k] = (chSeen[rw.k] ?? 0) + 1;
       if (rw.k === 'boon') expect(rw.arch).toBeTruthy();
     }
-    expect(seen.manual ?? 0).toBe(0);
-    expect(seen.boon / n).toBeGreaterThan(0.08); expect(seen.boon / n).toBeLessThan(0.13);
-    expect(seen.meta / n).toBeGreaterThan(0.27); expect(seen.meta / n).toBeLessThan(0.33);
-    expect(seen.heal / n).toBeGreaterThan(0.17);
-    expect(seen.coins).toBeGreaterThan(0); expect(seen.maxHp).toBeGreaterThan(0);
+    expect(chSeen.manual ?? 0).toBe(0);
+    expect(chSeen.boon / n).toBeGreaterThan(0.42); expect(chSeen.boon / n).toBeLessThan(0.48);
+    expect(chSeen.meta).toBeGreaterThan(0); expect(chSeen.coins).toBeGreaterThan(0); expect(chSeen.maxHp).toBeGreaterThan(0); expect(chSeen.heal).toBeGreaterThan(0);
+
+    const gSeen: Record<string, number> = {};
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) / n, rw = roomOf('fight', 2, () => x, 0, { boons: 0, ups: 0, mode: 'gauntlet' }).reward!;
+      gSeen[rw.k] = (gSeen[rw.k] ?? 0) + 1;
+      if (rw.k === 'boon') expect(rw.arch).toBeTruthy();
+    }
+    expect(gSeen.manual ?? 0).toBe(0);
+    expect(gSeen.boon / n).toBeGreaterThan(0.08); expect(gSeen.boon / n).toBeLessThan(0.13);
+    expect(gSeen.meta / n).toBeGreaterThan(0.27); expect(gSeen.meta / n).toBeLessThan(0.33);
+    expect(gSeen.heal / n).toBeGreaterThan(0.17);
+    expect(gSeen.coins).toBeGreaterThan(0); expect(gSeen.maxHp).toBeGreaterThan(0);
     for (const t of ['shop', 'rest', 'boon', 'boss'] as const) expect(roomOf(t, 2, Math.random).reward).toBeNull();
   });
   it('act-199 门是提前一间画好的：手牌后来满了，乱兵门转铜钱、死士门在可升阶时转无流派秘传升阶、全绝品时转铜钱', () => {

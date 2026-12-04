@@ -14,6 +14,7 @@ Object.assign(globalThis, {
 });
 const { roomDefinition, PRO_ROOM_IN, PRO_BOSS_IN } = await import('../src/present/act/show');
 const { titleDefinition } = await import('../src/present/act/title');
+const { crossroadsScene } = await import('../src/present/act/crossroads');
 import { ROOM_MAPS } from '../src/present/asm/roomMaps';
 import { REGIONS } from '../src/present/act/regions';
 import { shadowBake, type ShadowLayout } from '../src/present/engine/shadowTiles';
@@ -426,6 +427,8 @@ if (wantPack('yard')) {
   const yard = roomDefinition({ ...args, isYard: true, recent: [], nextRooms: [], locale: 'ninja_wilds', plan: null });
   bake(yard.def, true);
 }
+if (wantPack('crossroads-south')) bake(crossroadsScene('south'), false);
+if (wantPack('crossroads-north')) bake(crossroadsScene('north'), false);
 if (onlySet?.has('pro-village')) {
   const proVillage = roomDefinition(PRO_ROOM_IN);
   bake(proVillage.def, true, proVillage.report);
