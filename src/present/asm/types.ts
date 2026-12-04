@@ -96,7 +96,7 @@ export interface Locale {
   /** the far ring beyond the stage (hills, woods, roofs): no checks except the battle floor and the camera */
   far?(c: Ctx, f: { layout: Layout; p: Place; arena?: import('./arena').ArenaPlan }): void;
   /** cards, decals and ambient particles at the end (buildFlora is called by the assembler before this) */
-  dress?(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }): void;
+  dress?(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: import('./arena').ArenaPlan }): void;
   /** 11-18 屋子形态 (asm/roomShape.ts): the shapes this place's fight rooms take (one picked per room, never the last two again); absent =
    *  always the plain square floor */
   shapes?: import('./roomShape').ShapeId[];

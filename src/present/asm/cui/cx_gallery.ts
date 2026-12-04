@@ -7,7 +7,7 @@ import { CELL } from '../../bestiary/kit';
 import type { ArenaPlan } from '../arena';
 import { moodFor } from '../sky';
 import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
-import { CX, bamboo, column, frame, gardenWall, orient, paintFloor, planks, roofK, up, wp } from './cx_kit';
+import { CX, CX_NIGHT, bamboo, column, frame, gardenWall, orient, paintFloor, planks, roofK, up, wp } from './cx_kit';
 import { cuiInfill, cuiEdgeDress, cuiDistantBackdrop, manorRoof, lushPlumTree, taihuRock, manorWindow, eaveLantern } from './cx_infill';
 
 const lit = (p: Place) => p.lamp > 0.3;
@@ -312,7 +312,8 @@ export const cxGallery: Locale = {
   id: 'cx_gallery', name: '穿堂曲廊', theme: 'cui',
   layouts: ['axis', 'garden'], landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
   seasons: ['winter'], times: ['night'], weathers: ['snow', 'mist'], noSnow: true,
-  mood: { ...night, moon: 0xabd8ec, hemiSky: 0x7296a7, moonI: 1.87, hemiI: 1.18, fog: 0x233644 },
+  // (T4: 同前庭一套「灯火为主」的夜；回廊多水多冰，月光略强一点让冰面有冷光)
+  mood: { ...night, ...CX_NIGHT, moon: 0xaccaf2, moonI: 1.95 },
   floor, far, dress: (c, f) => cuiEdgeDress(c, f), shapes: ['cloister'],
   infill: cuiInfill('gallery', poolCourt),
 };

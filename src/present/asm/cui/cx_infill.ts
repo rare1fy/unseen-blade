@@ -7,6 +7,9 @@ import { addCardKind } from '../../scenes/cards';
 import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Layout, Locale, Place, Rect } from '../types';
+import type { ArenaPlan } from '../arena';
+import { edgeZones, spillLight } from '../groundZones';
+import { CELL } from '../../bestiary/kit';
 import { CX, frame, up, plum, bamboo, bladeRack, lowBladeStand, bronzeLamp, column, wp } from './cx_kit';
 
 addCardKind('cxpetal', { kind: 'decal', w: 16, h: 16 }, g => {
@@ -593,8 +596,10 @@ export function cuiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }) {
 }
 
 /** Snowy outdoor courtyard micro-detail for cx_court & cx_gallery: fallen crimson plum petals, snow drifts & wall-root stones */
-export function cuiEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
+export function cuiEdgeDress(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const w = c.w, sd = f.p.seed;
+  // T4: 亮着的窗和檐下的灯笼在雪地 / 石坪上投一块方的暖光（画在地面颜色里，所有画质档都有）
+  if (f.arena?.shape) spillLight(w, edgeZones(f.arena.shape, f.arena.gates, sd), CELL, { yBand: [10, 34] });
   const nearWall = (x: number, z: number) => {
     const X = M(x), Z = M(z);
     if (w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;

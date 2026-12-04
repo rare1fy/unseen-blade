@@ -26,7 +26,7 @@ import { UiLayer } from '../ui3d/layer';
 import { Overlay } from '../v2/overlay';
 import { SkinBanner, SKIN, SKINS, SKIN_NAME, setSkin, type SkinId } from './skin';
 import { uiSafeInsets } from './uiScale';
-import { showStage, prepareStageSteps, currentStage, followShadow, flashSky, tickSkyFlash, type Stage, type PreparedStage } from '../scenes/stage';
+import { showStage, prepareStageSteps, currentStage, followShadow, flashSky, tickSkyFlash, applyMood, type Stage, type PreparedStage, type Mood } from '../scenes/stage';
 import { COPPER_Y } from '../asm/luoyang/molten';
 import { PLAY, SZ, setStage, STAGE_BIG, stageNow } from '../scenes/props';
 import { addLocales, REGISTRY, LOCALES } from '../asm/registry';
@@ -5218,6 +5218,13 @@ export class ActShow {
         if (this.phase === 'yard' && this.stage) { go(); return true; }
         return Promise.resolve(this.enterYard()).then(() => { go(); return true; });
       }, wear: (id: string) => { const d = HEROES.find(h => h.id === id); if (d) this.wear(d); },
+      /** T4 场景观感: read / live-patch the shown place's mood (light colours & strengths, fog, exposure) without rebuilding — for tuning a
+       *  region's look in one page session; the numbers then go back into the locale's mood */
+      mood: (patch?: Partial<Mood>) => {
+        const st = currentStage(); if (!st) return null;
+        if (patch) { Object.assign(st.def.mood, patch); applyMood(st.def.mood); if (patch.exposure != null) GRADE.exposure = patch.exposure; if (patch.bloomT != null) GRADE.bloomThreshold = patch.bloomT; }
+        return { ...st.def.mood };
+      },
       weather: (w: Spec['weather'], t?: Spec['time']) => {
         if (this.room < 0) {
           const hw: HideoutWeather = w === 'snow' || w === 'rain' || w === 'mist' || w === 'clear' ? w : 'rain';

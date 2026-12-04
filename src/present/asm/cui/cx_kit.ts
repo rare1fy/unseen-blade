@@ -1,6 +1,6 @@
 // 崔府场景共用的体素部件（汉魏建筑规制：平直深出檐黑瓦顶、厚重青石须弥台基、朱漆廊柱、环首刀架、汉式连枝铜灯）。
 // 按实物划分材质，大面用整块颜色，绝无逐格随机碎点与斜线阶梯。
-import type { Ctx } from '../../scenes/stage';
+import type { Ctx, Mood } from '../../scenes/stage';
 import { CELL } from '../../bestiary/kit';
 import { AREA, M, type W } from '../../scenes/props';
 import { loc, locM, type Bx, type P3 } from '../../scenes/k_village';
@@ -12,6 +12,16 @@ export const CX = {
   stone: 0x8a8a8e, stoneD: 0x6c6c72, stoneL: 0xa4a4a8, bronze: 0x7a6a3a, bronzeD: 0x5a4c28, bronzeL: 0xa48c4e,
   plum: 0x3a2a26, plumD: 0x261c18, blossom: 0xd84a5a, blossomL: 0xf08090, bamboo: 0x4a6a4a, bambooD: 0x34503a, bambooL: 0x6a8a5a,
   snow: 0xc8d0dc, steel: 0xd8dee8, steelD: 0x8a92a0, jade: 0x7a9a88, gold: 0xc89e48,
+};
+/** T4 场景观感（12-05）：崔府的光。原来用通用的「雪夜」，全场只有一层冷蓝的月光，白粉墙、朱柱、石坪、屋瓦全压成一片蓝灰，
+ *  和下邳分不开。改成「深宅雪夜 · 灯火为主」：檐下一排排灯笼和亮着的窗是主光（暖、从镜头这一侧照进来，不投影——mood.key），
+ *  月亮只管冷色的影子和雪的反光；地上的雪把暖光弹回墙面（hemiGround）。夜还是夜：天、雾、远处照旧是深靛色。
+ *  手机中 / 低画质只有一两盏点光，所以这层暖光必须由方向光给，不能指望点光。 */
+export const CX_NIGHT: Partial<Mood> = {
+  bg: 0x10121c, fog: 0x1e2230, fogD: 0.021,
+  hemiSky: 0x8090b8, hemiGround: 0x8c8478, hemiI: 1.55,
+  moon: 0xaec4f2, moonI: 2.0, key: 0xffb070, keyI: 2.4,
+  mist: 0x4a4c66, mistA: 0.05, exposure: 1.22, bloomT: 1.05,
 };
 export const frame = (w: W, x: number, z: number, r = 0) => loc(w, M(x), M(z), r);
 /** lift a local box writer vertically by `dy` cells so columns, bamboo & furniture stand cleanly on terraces */
