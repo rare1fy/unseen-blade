@@ -126,6 +126,8 @@ export interface CharFaceSpec {
   clearFrontZ?: [number, number, number, number];
   clearSkinY: [number, number];
   blindfolded?: boolean;
+  resScale?: number;
+  microNose?: boolean;
   sleekEyepatch?: boolean;
   maskedLower?: boolean;
   beard2x?: Beard2xStyle;
@@ -181,14 +183,16 @@ function canonicalId(modelId: string): string {
 
 const NAMED_SPECS: Record<string, CharFaceSpec> = {
   heroine: {
-    x0: -4, x1: 4, y0: 41, y1: 46, zFace: 6,
+    x0: -4, x1: 4, y0: 40, y1: 46, zFace: 6,
     skin: 0xf4d2b8, skinShade: 0xe4b496,
-    clearSkinY: [41, 45],
+    clearSkinY: [40, 45],
     blindfolded: true,
-    browY: 0, eyeY: 0, noseY: 2, mouthY: 4,
+    resScale: 4,
+    microNose: true,
+    browY: 0, eyeY: 0, noseY: 8, mouthY: 13,
     eyeStyle: 'noble', browStyle: 'delicate', mouthStyle: 'stoic',
-    browCol: '#4a4a56', irisCol: '#241a20', lipCol: '#9b5856',
-    topShadowCol: 'rgba(156, 58, 56, 0.28)',
+    browCol: '#4a4a56', irisCol: '#241a20', lipCol: '#c66d68',
+    topShadowCol: 'rgba(152, 54, 52, 0.24)',
   },
   duwu: {
     x0: -4, x1: 4, y0: 41, y1: 50, zFace: 6,
@@ -716,7 +720,11 @@ export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpe
     if (c.part !== 'head' && c.part !== 'neck') return null;
     const match = isFrost ? (isWarmSkin(c.c) || isPaleOrFrostSkin(c.c)) : isWarmSkin(c.c);
     if (!match) return null;
-    if (c.part === 'neck') return c.y <= headY - 2 ? spec.skinShade : spec.skin;
+    if (c.part === 'neck') {
+      if (cid === 'heroine') return c.y <= 39 ? spec.skinShade : spec.skin;
+      return c.y <= headY - 2 ? spec.skinShade : spec.skin;
+    }
+    if (cid === 'heroine') return spec.skin;
     return c.y <= headY + 1 ? spec.skinShade : spec.skin;
   });
 
@@ -766,6 +774,111 @@ function paintFaceFrame(
   }
 
   if (spec.blindfolded) {
+    if ((spec.resScale ?? 2) >= 4) {
+      // 4× youthful wuxia heroine face (32×24 crisp pixel art aligned to jiangjin.png + petite 3D nose)
+      // Soft red blindfold lower-edge cast shadow seamlessly spanning full cheek width (vy=45.0 -> canvas y=4..5)
+      px(0, 4, 'rgba(154, 58, 54, 0.22)', w, 1);
+      px(0, 5, 'rgba(170, 86, 76, 0.08)', w, 1);
+      if (expr === 'battle') {
+        px(0, 4, 'rgba(136, 40, 42, 0.22)', w, 1);
+        px(0, 5, 'rgba(146, 54, 54, 0.12)', w, 1);
+      } else if (expr === 'soft') {
+        px(5, 8, 'rgba(238, 138, 130, 0.16)', 4, 2);
+        px(w - 9, 8, 'rgba(238, 138, 130, 0.16)', 4, 2);
+      }
+
+      // Delicate warm-peach cast shadow right beneath the petite 3D nose tip (clean, airy, zero harsh dark dots)
+      const ny = spec.noseY;
+      px(mid - 1, ny + 1, 'rgba(176, 112, 96, 0.24)', 2, 1);
+      px(mid - 2, ny, 'rgba(182, 118, 102, 0.14)', 1, 1);
+      px(mid + 1, ny, 'rgba(182, 118, 102, 0.14)', 1, 1);
+
+      // Fresh, youthful coral-rose lips positioned at short-lower-face golden ratio (6px refined width, zero dark-plum aging)
+      const my = spec.mouthY;
+      const drawCupidBow = (alpha = 0.36) => {
+        px(mid - 2, my - 1, `rgba(208, 126, 118, ${alpha.toFixed(2)})`, 1, 1);
+        px(mid + 1, my - 1, `rgba(208, 126, 118, ${alpha.toFixed(2)})`, 1, 1);
+        px(mid - 1, my - 1, `rgba(218, 146, 136, ${(alpha * 0.52).toFixed(2)})`, 2, 1);
+      };
+
+      if (expr === 'idle') {
+        // Cool, fresh, youthful wuxia lips: soft coral-pink M-curve, clean rose-terracotta seam, dewy lower lip + soft pearl gloss
+        drawCupidBow(0.38);
+        px(mid - 3, my, 'rgba(186, 106, 100, 0.42)', 1, 1);
+        px(mid - 2, my, 'rgba(170, 88, 84, 0.74)', 1, 1);
+        px(mid - 1, my, 'rgba(148, 68, 68, 0.84)', 2, 1);
+        px(mid + 1, my, 'rgba(170, 88, 84, 0.74)', 1, 1);
+        px(mid + 2, my, 'rgba(186, 106, 100, 0.42)', 1, 1);
+        // Dewy youthful lower lip + soft warm highlight
+        px(mid - 2, my + 1, 'rgba(218, 138, 128, 0.56)', 4, 1);
+        px(mid - 1, my + 1, 'rgba(250, 204, 192, 0.58)', 2, 1);
+        // Whisper-light warm chin crease
+        px(mid - 1, my + 2, 'rgba(180, 120, 104, 0.16)', 2, 1);
+      } else if (expr === 'talk') {
+        if (talkStep === 0) {
+          drawCupidBow(0.36);
+          px(mid - 3, my, 'rgba(182, 102, 98, 0.44)', 6, 1);
+          px(mid - 2, my, 'rgba(164, 82, 80, 0.78)', 4, 1);
+          px(mid - 1, my, 'rgba(148, 68, 68, 0.84)', 2, 1);
+          px(mid - 2, my + 1, 'rgba(218, 138, 128, 0.52)', 4, 1);
+          px(mid - 1, my + 2, 'rgba(180, 120, 104, 0.15)', 2, 1);
+        } else if (talkStep === 1) {
+          drawCupidBow(0.42);
+          px(mid - 3, my, 'rgba(188, 104, 98, 0.62)', 6, 1);
+          px(mid - 2, my, 'rgba(116, 48, 52, 0.86)', 4, 1);
+          px(mid - 2, my + 1, 'rgba(216, 134, 124, 0.64)', 4, 1);
+          px(mid - 1, my + 1, 'rgba(248, 198, 186, 0.50)', 2, 1);
+          px(mid - 1, my + 2, 'rgba(180, 120, 104, 0.16)', 2, 1);
+        } else if (talkStep === 2) {
+          drawCupidBow(0.46);
+          px(mid - 3, my, 'rgba(188, 102, 98, 0.68)', 6, 1);
+          px(mid - 2, my, 'rgba(98, 40, 46, 0.90)', 4, 2);
+          px(mid - 1, my, 'rgba(246, 232, 224, 0.56)', 2, 1);
+          px(mid - 3, my + 1, 'rgba(196, 110, 104, 0.50)', 1, 1);
+          px(mid + 2, my + 1, 'rgba(196, 110, 104, 0.50)', 1, 1);
+          px(mid - 2, my + 2, 'rgba(216, 134, 124, 0.66)', 4, 1);
+          px(mid - 1, my + 2, 'rgba(248, 198, 186, 0.48)', 2, 1);
+          px(mid - 1, my + 3, 'rgba(180, 120, 104, 0.16)', 2, 1);
+        } else {
+          drawCupidBow(0.42);
+          px(mid - 2, my, 'rgba(190, 104, 98, 0.64)', 4, 1);
+          px(mid - 1, my, 'rgba(104, 44, 50, 0.88)', 2, 2);
+          px(mid - 2, my + 1, 'rgba(202, 116, 110, 0.46)', 1, 1);
+          px(mid + 1, my + 1, 'rgba(202, 116, 110, 0.46)', 1, 1);
+          px(mid - 1, my + 2, 'rgba(218, 138, 128, 0.60)', 2, 1);
+          px(mid - 1, my + 3, 'rgba(180, 120, 104, 0.14)', 2, 1);
+        }
+      } else if (expr === 'battle') {
+        // Cool determined press (warm rose-crimson, crisp not grim-aged)
+        drawCupidBow(0.32);
+        px(mid - 3, my, 'rgba(148, 64, 66, 0.84)', 6, 1);
+        px(mid - 1, my, 'rgba(128, 52, 56, 0.90)', 2, 1);
+        px(mid - 4, my + 1, 'rgba(164, 84, 82, 0.34)', 1, 1);
+        px(mid + 3, my + 1, 'rgba(164, 84, 82, 0.34)', 1, 1);
+        px(mid - 2, my + 1, 'rgba(210, 128, 120, 0.50)', 4, 1);
+        px(mid - 1, my + 2, 'rgba(176, 116, 100, 0.20)', 2, 1);
+      } else if (expr === 'hurt') {
+        // Restrained wince + crisp subtle crimson trickle at lip corner (matching jiangjin_hurt.png)
+        drawCupidBow(0.34);
+        px(mid - 3, my, 'rgba(148, 62, 66, 0.88)', 6, 1);
+        px(mid - 2, my + 1, 'rgba(206, 122, 116, 0.56)', 4, 1);
+        px(mid - 1, my + 1, 'rgba(126, 52, 56, 0.54)', 2, 1);
+        px(mid - 3, my + 1, 'rgba(168, 32, 36, 0.88)', 1, 2);
+        px(mid - 3, my + 3, 'rgba(168, 32, 36, 0.42)', 1, 1);
+      } else {
+        // Gentle serene smile lift at outer corners
+        drawCupidBow(0.38);
+        px(mid - 3, my - 1, 'rgba(190, 108, 102, 0.42)', 1, 1);
+        px(mid + 2, my - 1, 'rgba(190, 108, 102, 0.42)', 1, 1);
+        px(mid - 2, my, 'rgba(166, 84, 82, 0.80)', 4, 1);
+        px(mid - 1, my, 'rgba(148, 68, 68, 0.86)', 2, 1);
+        px(mid - 2, my + 1, 'rgba(224, 144, 134, 0.58)', 4, 1);
+        px(mid - 1, my + 1, 'rgba(252, 210, 198, 0.60)', 2, 1);
+        px(mid - 1, my + 2, 'rgba(180, 120, 104, 0.14)', 2, 1);
+      }
+      return;
+    }
+
     px(mid - 1, spec.noseY, 'rgba(196, 138, 114, 0.28)', 2, 1);
     if (expr === 'soft') {
       px(mid - 5, 2, 'rgba(232, 134, 128, 0.22)', 2, 1);
@@ -2021,7 +2134,7 @@ export function* buildSmoothCelRigSteps(
   if (faceSpec && headAbs && headNormCopy && headMarkCopy) {
     const spanX = faceSpec.x1 - faceSpec.x0;
     const spanY = faceSpec.y1 - faceSpec.y0;
-    const FP: number[] = [], FSN: number[] = [], FUV: number[] = [], FI: number[] = [];
+    const FP: number[] = [], FSN: number[] = [], FUV: number[] = [], FNOSE: number[] = [], FI: number[] = [];
     const corners: Array<[number, number]> = [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (let x = faceSpec.x0; x < faceSpec.x1; x++) {
       for (let y = faceSpec.y0; y < faceSpec.y1; y++) {
@@ -2037,9 +2150,50 @@ export function* buildSmoothCelRigSteps(
           FP.push((vx - headAbs.p.x) * s, (vy - headAbs.p.y) * s, (vz - headAbs.p.z) * s);
           FSN.push(hasSn ? headNormCopy[vi3] : 0, hasSn ? headNormCopy[vi3 + 1] : 0, hasSn ? headNormCopy[vi3 + 2] : 1);
           FUV.push((vx - faceSpec.x0) / spanX, (vy - faceSpec.y0) / spanY);
+          FNOSE.push(0);
         }
         FI.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
+    }
+    if (faceSpec.microNose && FI.length) {
+      // Petite, youthful upturned wuxia heroine nose (~0.80 voxel short, ~0.24 voxel ≈ 0.85 cm soft protrusion, smooth blended normals)
+      const z0 = faceSpec.zFace + 0.0024 / s;
+      const yTop = 44.62;
+      const yBase = 43.80;
+      const verts: Array<[number, number, number]> = [
+        [ 0.00, yTop,  z0],        // 0: T (root melting flush into upper cheek)
+        [-0.25, 43.98, z0],        // 1: BL (left soft wing base flush on face)
+        [ 0.25, 43.98, z0],        // 2: BR (right soft wing base flush on face)
+        [ 0.00, 43.96, z0 + 0.24], // 3: NT (dainty petite tip!)
+        [ 0.00, yBase, z0],        // 4: UM (soft underside base)
+      ];
+      // Smooth blended normals so the petite nose melts organically into the face plane without hard witchy polygon creases
+      const norms: Array<[number, number, number]> = [
+        [ 0.00,  0.12,  0.99],     // 0: T (flush with face)
+        [-0.36,  0.04,  0.93],     // 1: BL (soft wrap into left cheek)
+        [ 0.36,  0.04,  0.93],     // 2: BR (soft wrap into right cheek)
+        [ 0.00,  0.22,  0.97],     // 3: NT (bright dainty tip catching key light)
+        [ 0.00, -0.58,  0.81],     // 4: UM (gentle warm-peach cel shadow beneath tip)
+      ];
+      const pushSoftTri = (ia: number, ib: number, ic: number, flatUnder = false) => {
+        const base = FP.length / 3;
+        for (const idx of [ia, ib, ic]) {
+          const p = verts[idx];
+          const n = flatUnder ? [idx === 1 ? -0.22 : idx === 2 ? 0.22 : 0, -0.68, 0.70] : norms[idx];
+          const len = Math.hypot(n[0], n[1], n[2]) || 1;
+          FP.push((p[0] - headAbs.p.x) * s, (p[1] - headAbs.p.y) * s, (p[2] - headAbs.p.z) * s);
+          FSN.push(n[0] / len, n[1] / len, n[2] / len);
+          FUV.push(0.5, Math.max(0, Math.min(1, (p[1] - yBase) / (yTop - yBase))));
+          FNOSE.push(1);
+        }
+        FI.push(base, base + 1, base + 2);
+      };
+      // Left & right gentle nose slopes
+      pushSoftTri(0, 1, 3, false);
+      pushSoftTri(0, 3, 2, false);
+      // Petite warm-shaded underside
+      pushSoftTri(1, 4, 3, true);
+      pushSoftTri(3, 4, 2, true);
     }
     if (FI.length) {
       const sharedGeo = new THREE.BufferGeometry();
@@ -2047,9 +2201,12 @@ export function* buildSmoothCelRigSteps(
       sharedGeo.setAttribute('position', new THREE.Float32BufferAttribute(FP, 3));
       sharedGeo.setAttribute('aSmoothN', new THREE.Float32BufferAttribute(FSN, 3));
       sharedGeo.setAttribute('uv', new THREE.Float32BufferAttribute(FUV, 2));
+      sharedGeo.setAttribute('aNose', new THREE.Float32BufferAttribute(FNOSE, 1));
       sharedGeo.setIndex(FI);
-      const cw = spanX * 2, ch = spanY * 2;
+      const scale = faceSpec.resScale ?? 2;
+      const cw = spanX * scale, ch = spanY * scale;
       const specRef = faceSpec;
+      const skinColLin = new THREE.Color(specRef.skin);
 
       faceFactory = (actorBones: Record<string, Bone>): FaceAnimHandle | null => {
         const hb = actorBones.head;
@@ -2075,18 +2232,24 @@ export function* buildSmoothCelRigSteps(
             uMap: { value: tex },
             uLightDir: ACTOR_CEL_LIGHT,
             uSceneTint: ACTOR_CEL_TINT,
+            uSkinCol: { value: skinColLin },
           },
           vertexShader: /* glsl */ `
             attribute vec3 aSmoothN;
+            attribute float aNose;
             varying vec2 vUv;
             varying vec3 vWorldN;
+            varying vec3 vViewDir;
+            varying float vNose;
             void main() {
               vUv = uv;
+              vNose = aNose;
               vec3 nLocal = dot(aSmoothN, aSmoothN) > 1e-6 ? normalize(aSmoothN) : vec3(0.0, 0.0, 1.0);
-              vec3 pos = position + nLocal * 0.0024;
+              vec3 pos = position + nLocal * (0.0024 * (1.0 - aNose));
               vec4 wp = modelMatrix * vec4(pos, 1.0);
               vec3 wn = mat3(modelMatrix) * nLocal;
               vWorldN = dot(wn, wn) > 1e-6 ? normalize(wn) : vec3(0.0, 0.0, 1.0);
+              vViewDir = normalize(cameraPosition - wp.xyz);
               gl_Position = projectionMatrix * viewMatrix * wp;
             }
           `,
@@ -2094,18 +2257,40 @@ export function* buildSmoothCelRigSteps(
             uniform sampler2D uMap;
             uniform vec3 uLightDir;
             uniform vec3 uSceneTint;
+            uniform vec3 uSkinCol;
             varying vec2 vUv;
             varying vec3 vWorldN;
+            varying vec3 vViewDir;
+            varying float vNose;
             void main() {
-              vec4 texel = texture2D(uMap, vUv);
-              if (texel.a < 0.04) discard;
               vec3 N = dot(vWorldN, vWorldN) > 1e-6 ? normalize(vWorldN) : vec3(0.0, 0.0, 1.0);
               vec3 L = normalize(uLightDir);
-              float wrap = dot(N, L) * 0.5 + 0.5;
+              float ndl = dot(N, L);
+              float wrap = ndl * 0.5 + 0.5;
               float band1 = smoothstep(0.36, 0.52, wrap);
               float band2 = smoothstep(0.68, 0.84, wrap);
               float lit = mix(0.54, 0.90, band1) + 0.12 * band2;
               float shadowK = 1.0 - band1;
+              if (vNose > 0.5) {
+                float skyBounce = (N.y * 0.5 + 0.5) * 0.07;
+                vec3 hueShift = mix(vec3(1.0), vec3(0.90, 0.69, 0.67), shadowK * 0.52);
+                vec3 V = normalize(vViewDir);
+                float fres = pow(max(1.0 - max(dot(N, V), 0.0), 1e-4), 2.6);
+                float rimMask = smoothstep(0.40, 0.74, fres) * smoothstep(-0.2, 0.55, ndl + 0.35);
+                vec3 rimCol = vec3(0.98, 0.92, 0.85);
+                float bridgeBoost = smoothstep(0.88, 0.99, N.z) * 0.022;
+                float underDim = mix(1.0, 0.96, smoothstep(-0.32, -0.70, N.y));
+                vec3 base = uSkinCol * hueShift * (lit * underDim + skyBounce);
+                base += uSkinCol * (0.04 + bridgeBoost);
+                base += rimCol * (rimMask * 0.16);
+                base *= uSceneTint;
+                gl_FragColor = vec4(base, 1.0);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+                return;
+              }
+              vec4 texel = texture2D(uMap, vUv);
+              if (texel.a < 0.04) discard;
               vec3 hueShift = mix(vec3(1.0), vec3(0.90, 0.69, 0.67), shadowK * 0.45);
               gl_FragColor = vec4(texel.rgb * hueShift * (lit + 0.04) * uSceneTint, texel.a);
               #include <tonemapping_fragment>
