@@ -48,7 +48,7 @@ import { sayMerchant, setHurtBreath, warmLines, warmVoicePacks, warmVoiceFile } 
 import { ALL_MOVES, drawManuals, manualCard, manualsForWeapon, SCROLL_GLYPH } from './manuals';
 import { Dialogue, type Line, type ChoiceOption, type TalkHooks, type SwipeDir } from './dialogue';
 import { Stele } from './stele';
-import { openLab } from './lab';
+import { openLab, type FaceExpr } from './lab';
 import { HAS_DOM, onMiniMemoryWarning, triggerMiniGC } from '../../platform';
 import { openAnimPreview } from './animPreview';
 import { openMovesPreview, type StageSetup } from './movesPreview';
@@ -4602,33 +4602,57 @@ export class ActShow {
   /** 模型查看页 (lab.ts, act-21, user: 「建模个白发女给我看看，在一个页面里看，带技能动作的」): the hideout's 试剑坪, the fine white-haired
    *  heroine before a dummy, a panel of moves (real button presses), views, the 2x pixels, the 7 cm model to switch to or stand beside.
    *  The look chosen here is not remembered (the game's own costume stays as it was). */
-  private labOn = false; private movesPreviewOn = false; private labCmp: BattleActor | null = null; private labDummy: Foe | null = null; private labHome: () => void = () => {};
+  private labOn = false; private movesPreviewOn = false; private labCmp: BattleActor | null = null; private labDummy: Foe | null = null; private labHome: () => void = () => {}; private labFaceExpr: FaceExpr | null = null;
   lab() {
-    this.labOn = true;
+    this.labOn = true; this.noTalk = true;
     const fine = HEROES.find(d => d.id === DEFAULT_HERO); if (fine) this.wearing = fine;
-    this.enterYard(); this.banner.hide();
-    // the open middle of the yard (the 试剑坪's posts got in front of every camera), her own dummy 1.4 m ahead
-    const HOME = { x: 0.9, z: 0.9, yaw: Math.PI };
-    { const f = spawnFoe('dummy', V3(HOME.x, 0, HOME.z - 1.4), V3(HOME.x, 0, HOME.z)); f.st = 'move'; this.foes.push(f); this.labDummy = f; }
-    const home = () => { const h = this.hero; if (!h) return; h.pos.set(HOME.x, 0, HOME.z); h.vel.set(0, 0, 0); h.a.yaw = HOME.yaw; for (const a of this.arrows) a.kill(); this.arrows.length = 0; };
+    this.enterYard(); this.banner.hide(); this.hud.on = false;
+    // Wide sunlit center of the yard facing +Z so face/nose/cheekbones catch clean warm key light
+    const HOME = { x: 0.0, z: 3.0, yaw: 0 };
+    { const f = spawnFoe('dummy', V3(-3.2, 0, 1.0), V3(HOME.x, 0, HOME.z)); f.st = 'move'; f.a.root.visible = false; this.foes.push(f); this.labDummy = f; }
+    const home = () => { const h = this.hero; if (!h) return; h.pos.set(HOME.x, 0, HOME.z); h.vel.set(0, 0, 0); h.a.yaw = HOME.yaw; h.a.place(h.pos.clone(), HOME.yaw); for (const a of this.arrows) a.kill(); this.arrows.length = 0; };
     this.labHome = home;
     after(0.1, () => { home(); this.banner.hide(); });
+    const applyExpr = (expr: FaceExpr | null) => {
+      this.labFaceExpr = expr;
+      if (this.hero) this.hero.a.faceOverride = expr;
+      if (this.labCmp) this.labCmp.faceOverride = expr;
+    };
+    const modelIds = ['fine_hat', 'fine_white', 'fine_snow', 'fine_obsidian', 'fine_crimson', 'fine_hat_classic', 'fine_white_classic', 'slim_white']
+      .filter(id => HEROES.some(x => x.id === id))
+      .map(id => ({ id }));
     openLab({
       home,
       hold: (b, sec) => this.inp.hold(b, sec),
       stick: (x, y, sec) => this.inp.push(x, y, sec),
       cam: (b, l, fov = 30) => { this.camOverride = b ? { base: V3(b[0], b[1], b[2]), look: V3(l![0], l![1], l![2]), fov } : null; },
       hero: () => ({ x: this.hero.pos.x, y: this.hero.y, z: this.hero.pos.z, yaw: this.hero.a.yaw }),
-      other: () => (this.labCmp ? { x: 2.35, z: 0.9 } : null),
-      // (side by side: she goes back to her mark; the dummy steps aside so it isn't in front of either)
+      setYaw: yaw => {
+        if (this.hero) { this.hero.a.yaw = yaw; this.hero.a.place(this.hero.pos.clone(), yaw); }
+        if (this.labCmp) { this.labCmp.yaw = yaw; this.labCmp.place(V3(HOME.x + 1.15, 0, HOME.z), yaw); }
+      },
+      other: () => (this.labCmp ? { x: HOME.x + 1.15, z: HOME.z } : null),
       model: () => this.wearing.id,
-      setModel: id => { const d = HEROES.find(x => x.id === id); if (!d) return; this.wearing = d; this.hero?.setModel(d); if (this.labCmp) { this.labCompare(false); this.labCompare(true); } },
-      compare: on => this.labCompare(on),
+      setModel: id => {
+        const d = HEROES.find(x => x.id === id); if (!d) return;
+        this.wearing = d; this.hero?.setModel(d);
+        if (this.hero) this.hero.a.faceOverride = this.labFaceExpr;
+        if (this.labCmp) { this.labCompare(false); this.labCompare(true); }
+      },
+      compare: (on, otherId) => this.labCompare(on, otherId),
       pixel: on => { if (on != null) setPixel(on); return PX.on; },
+      hud: on => { if (on != null) this.hud.on = on; return this.hud.on; },
+      dummy: on => {
+        const d = this.labDummy; if (!d) return;
+        d.a.root.visible = on;
+        d.pos.set(on ? HOME.x : -3.2, 0, on ? HOME.z + 1.45 : 1.0);
+        d.a.place(d.pos.clone(), on ? Math.PI : 0);
+      },
+      faceExpr: expr => { if (expr !== undefined) applyExpr(expr); return this.labFaceExpr; },
       arrow: d => { const h = this.hero, f = h.a.fwd(), p = h.pos.clone().addScaledVector(f, d).setY(1.25); this.arrows.push(new Arrow(p, Math.atan2(-f.x, -f.z), 8)); },
       intent: n => { this.intent = n; this.hud.intent = n; },
       stats: () => (dh.api.stats as () => { calls: number; tris: number })(),
-    }, [{ id: 'fine_white', name: '白发（细格子）' }, { id: 'fine_hat', name: '斗笠（细格子）' }, { id: 'slim_white', name: '白发（7 厘米旧版）' }]);
+    }, modelIds);
   }
   /** 11-18 动作预览 (用户：「其他角色我看不到，能不能给我做一个网页我整体预览一下」): the hideout's people and each region's enemies on
    *  a bare floor, side by side — walk, run, attack, hurt, fall, from any side, slowed down (animPreview.ts) */
@@ -4747,13 +4771,15 @@ export class ActShow {
     });
   }
   /** the other model standing beside her (not moving), for a side-by-side look */
-  private labCompare(on: boolean) {
+  private labCompare(on: boolean, otherId?: string) {
     if (this.labCmp) { this.labCmp.dispose(); this.lineupActors = this.lineupActors.filter(a => a !== this.labCmp); this.labCmp = null; }
-    const d = this.labDummy; if (d) { d.pos.set(on ? -1.6 : 0.9, 0, on ? -1.2 : -0.5); d.a.place(d.pos.clone(), d.a.yaw); }
+    const d = this.labDummy; if (d && on) { d.a.root.visible = false; d.pos.set(-3.2, 0, 1.0); d.a.place(d.pos.clone(), 0); }
     if (!on) return;
     this.labHome();
-    const other = HEROES.find(d => d.id === (this.wearing.id === 'slim_white' ? 'fine_white' : 'slim_white')); if (!other) return;
-    const a = new BattleActor(other); a.place(V3(2.35, 0, 0.9), Math.PI); a.yaw = Math.PI; this.labCmp = a; this.lineupActors.push(a);
+    const fallbackId = this.wearing.id === 'fine_hat' ? 'fine_white' : 'fine_hat';
+    const other = HEROES.find(x => x.id === (otherId ?? fallbackId)); if (!other) return;
+    const yaw = this.hero?.a.yaw ?? 0;
+    const a = new BattleActor(other); a.faceOverride = this.labFaceExpr; a.place(V3(1.15, 0, 3.0), yaw); a.yaw = yaw; this.labCmp = a; this.lineupActors.push(a);
   }
   /** 开场「雨夜听雨」(opening.ts): the room builder lays the rain road (clearing whatever room was up), then the opening poses this
    *  hero by hand while frame() idles; the tap cuts into the yard. Only the first entry plays it (a run ends in enterYard). */

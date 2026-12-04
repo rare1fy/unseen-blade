@@ -79,7 +79,7 @@ function torso(v: VoxChar, P: Pal) {
   B(v, 'chest', -5, 35, -4, 4, 36, -4, P.ROBE_L);
   B(v, 'chest', -2, 35, 3, 1, 37, 3, P.INNER); B(v, 'chest', -2, 37, 2, 1, 37, 2, P.INNER);
   B(v, 'chest', 2, 32, 3, 2, 36, 4, P.ROBE_L); B(v, 'spine', 2, 30, 3, 2, 31, 4, P.ROBE_L);
-  CBox(v, 'neck', -2, 38, -2, 1, 39, 1, P.SKIN, 1); CBox(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D, 1); B(v, 'neck', -1, 40, -1, 0, 40, 0, P.SKIN_D);
+  CBox(v, 'neck', -2, 38, -2, 1, 39, 1, P.SKIN, 1); CBox(v, 'neck', -2, 38, -2, 1, 38, 1, P.SKIN_D, 1); B(v, 'neck', -1, 40, -1, 0, 40, 1, P.SKIN_D);
 }
 
 function arms(v: VoxChar, P: Pal, o: { armR: number; foreL: number; cuffL: number }) {
@@ -120,14 +120,12 @@ function sword(v: VoxChar, P: Pal) {
 function sculptedHead(v: VoxChar, P: Pal, o: { knotY?: number; crownTip?: boolean; underBrimTail?: boolean } = {}) {
   const redL = P.RED === C.RED || P.RED === HAT.RED ? RED_L : P.RED;
   B(v, 'neck', -2, 41, -2, 1, 41, 1, null);
-  // 瓜子脸精致下颌（同步新版 5 套刘白脸型：正面逐层收尖至 y=40 2 格尖下巴，后下颌斜削显脖颈折线）
-  B(v, 'head', -1, 40, 1, 0, 40, 5, P.SKIN);
+  B(v, 'neck', -1, 41, -1, 0, 41, -1, P.SKIN_D);
+  // 年轻清秀鹅蛋瓜子颌（与手调定稿版刘白 100% 同步：8 -> 8 -> 6 -> 4 -> 2 顺滑收颌 + y=42 后缘封实 + y=41 后颈垫实）
+  B(v, 'head', -1, 40, 2, 0, 40, 4, P.SKIN);
   B(v, 'head', -2, 41, 0, 1, 41, 5, P.SKIN);
-  B(v, 'head', -3, 42, -1, 2, 42, 4, P.SKIN);
-  B(v, 'head', -2, 42, 5, 1, 42, 5, P.SKIN);
-  B(v, 'head', -4, 43, -2, 3, 43, 4, P.SKIN);
-  B(v, 'head', -3, 43, 5, 2, 43, 5, P.SKIN);
-  B(v, 'head', -4, 44, -2, 3, 44, 5, P.SKIN);
+  B(v, 'head', -3, 42, -2, 2, 42, 5, P.SKIN);
+  B(v, 'head', -4, 43, -2, 3, 44, 5, P.SKIN);
   for (const y of [42, 43, 44]) CBox(v, 'head', -6, y, -6, 5, y, -3, P.HAIR, 2);
   B(v, 'head', -4, 41, -5, 3, 41, -4, P.HAIR_D);
   B(v, 'head', -3, 41, -3, 2, 41, -3, P.HAIR_D);
