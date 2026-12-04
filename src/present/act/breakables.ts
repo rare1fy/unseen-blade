@@ -13,9 +13,10 @@ import { fxChips, fxSmoke, fxSparks, fxEmbers, fxGlow, fxRing, fxImpact } from '
 import { addBlock } from '../fx/blocks';
 import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
-import { BreakLogic, BTUNE, type BEvent, type BProp, type BTarget, type BDamage, type BSrc } from './breakLogic';
+import { BreakLogic, BTUNE, type BEvent, type BProp, type BTarget, type BDamage, type BSrc, type BKind } from './breakLogic';
 import type { Solids, Solid } from './solids';
 import { coverVox, type ArenaPlan, type PropKind, type Cover, type CoverKind } from '../asm/arena';
+import { coreOf, recordCells, type Blocks, type VCell } from './blocks';
 
 // ------------------------------------------------------------------ models (cells of 7 cm; origin = the foot's centre)
 const COL = {
@@ -27,6 +28,10 @@ type W = VoxWorld;
 /** a notched square ring (round-reading without stair-steps): half size h, y0..y1 */
 const nsq = (w: W, h: number, y0: number, y1: number, c: number) => { w.box(-h + 1, y0, -h, h - 1, y1, h, c); w.box(-h, y0, -h + 1, h, y1, h - 1, c); };
 // act-20 more breakables: a fence length (along x, 1.6 m), a weapon rack, a 黄巾 banner on its pole, a basket, a grain sack, a lantern post
+const CUTC = { cane: 0x6f9a4a, caneD: 0x4c7032, caneL: 0x90ba60, leaf: 0x5a8a3a, leafL: 0x7aa84e, leafD: 0x44702e, snow: 0xe8eef2,
+  bark: 0x3a2c2a, barkL: 0x56423a, bloom: 0xc23a40, bloomL: 0xe4686c, bloomD: 0x8e2430,
+  stone: 0x8e9098, stoneD: 0x6e7078, stoneL: 0xa8aab0, tile: 0x4a4c54, tileL: 0x62646c, flame: 0xffb860,
+  flag: 0x7a2228, flagD: 0x2a1c1e, flagL: 0xc8a878, char: 0x2c2826, charD: 0x1e1a1a, charL: 0x4c4642, ember: 0xc8562a };
 const MORE = { yellow: 0xd8b030, yellowD: 0xa8841c, red: 0xa8302a, iron: 0x6a6e78, ironL: 0x9aa0aa, glow: 0xffc070, sack: 0xc8b48a, sackD: 0x9a8662, wicker: 0xa07a44, wickerD: 0x7a5a30 };
 const BUILD = {
   palaceColumn: (w: W) => {
@@ -83,7 +88,54 @@ const BUILD = {
   pillar: w => { w.box(-4, 0, -4, 4, 2, 4, COL.stone); w.box(-4, 2, -4, 4, 2, 4, COL.stoneL); w.box(-2, 3, -2, 2, 40, 2, COL.post); w.box(-2, 3, -2, -2, 40, 2, COL.postD); w.box(2, 3, -2, 2, 40, -2, COL.postL);
     w.box(-3, 18, -3, 3, 19, 3, COL.rope); w.box(-8, 35, -1, 8, 37, 1, COL.postD); w.box(-3, 41, -3, 3, 42, 3, COL.postD); w.box(6, 30, -1, 7, 34, 0, COL.rope); w.box(5, 26, -2, 8, 29, 1, COL.clay); },
   stump: w => { w.box(-4, 0, -4, 4, 2, 4, COL.stone); w.box(-4, 2, -4, 4, 2, 4, COL.stoneL); w.box(-2, 3, -2, 2, 7, 2, COL.post); w.box(-2, 8, -2, 0, 9, 2, COL.postL); w.box(1, 8, -2, 2, 8, 0, COL.postL); },
-} satisfies Record<PropKind | 'stump' | 'palaceColumn' | 'palaceStump', (w: W) => void>;
+  // 12-05 一闪切景: tall slender things for the blade (竹丛 / 覆雪竹丛 / 红梅 / 石灯 / 旗杆 / 焦木) — big straight blocks only
+  bamboo: w => bambooVox(w, false),
+  bambooSnow: w => bambooVox(w, true),
+  plum: w => {
+    w.box(-2, 0, -2, 1, 1, 1, CUTC.bark); w.box(-1, 2, -1, 0, 16, 0, CUTC.bark); w.box(-1, 4, -1, -1, 9, 0, CUTC.barkL);
+    // three limbs, each out and then up (square turns, like a seal-script stroke)
+    w.box(1, 9, -1, 5, 10, 0, CUTC.bark); w.box(4, 11, -1, 5, 17, 0, CUTC.bark); w.box(6, 15, -1, 8, 16, 0, CUTC.bark);
+    w.box(-6, 15, -1, -2, 16, 0, CUTC.bark); w.box(-6, 17, -1, -5, 23, 0, CUTC.bark); w.box(-9, 21, -1, -7, 22, 0, CUTC.bark);
+    w.box(-1, 17, 1, 0, 18, 5, CUTC.bark); w.box(-1, 19, 4, 0, 23, 5, CUTC.bark);
+    w.box(1, 11, -1, 3, 11, 0, CUTC.snow); w.box(-4, 17, -1, -2, 17, 0, CUTC.snow); w.box(-1, 19, 1, 0, 19, 3, CUTC.snow);
+    const bloom = (x: number, y: number, z: number, big: boolean) => { w.box(x, y, z, x + (big ? 2 : 1), y + 1, z + (big ? 2 : 1), CUTC.bloom); w.box(x, y + 2, z, x + 1, y + 2, z + 1, CUTC.bloomL); w.box(x + (big ? 2 : 1), y, z, x + (big ? 2 : 1), y, z + 1, CUTC.bloomD); };
+    bloom(4, 18, -2, true); bloom(8, 16, -1, false); bloom(7, 13, 0, false);
+    bloom(-7, 24, -2, true); bloom(-10, 22, -1, false); bloom(-3, 18, -2, false);
+    bloom(-2, 24, 3, true); bloom(1, 20, 5, false); bloom(-1, 17, -1, false);
+  },
+  stoneLamp: w => {
+    w.box(-3, 0, -3, 3, 1, 3, CUTC.stoneD); w.box(-2, 2, -2, 2, 2, 2, CUTC.stone); w.box(-1, 3, -1, 1, 9, 1, CUTC.stone); w.box(-1, 3, -1, -1, 9, 1, CUTC.stoneD);
+    w.box(-3, 10, -3, 3, 10, 3, CUTC.stoneL); w.box(-2, 11, -2, 2, 15, 2, CUTC.stone);
+    for (const [x0, z0, x1, z1] of [[-2, -1, -2, 1], [2, -1, 2, 1], [-1, -2, 1, -2], [-1, 2, 1, 2]]) w.box(x0, 12, z0, x1, 14, z1, CUTC.flame);
+    w.box(-4, 16, -4, 4, 16, 4, CUTC.tile); w.box(-3, 17, -3, 3, 17, 3, CUTC.tileL); w.box(-1, 18, -1, 1, 19, 1, CUTC.tile);
+    w.box(-4, 17, -4, 4, 17, -3, CUTC.snow); w.box(-4, 17, 3, -1, 17, 4, CUTC.snow);
+  },
+  flag: w => {
+    w.box(-3, 0, -3, 2, 2, 2, COL.stone); w.box(-2, 3, -2, 1, 3, 1, COL.stoneL);
+    w.box(-1, 0, -1, 0, 45, 0, COL.postD); w.box(-1, 44, -1, 0, 45, 0, MORE.iron); w.box(1, 43, -1, 10, 43, 0, COL.postD);
+    // the Xiliang army's war flag: dark crimson, black-bordered, its lower edge torn into square tongues
+    w.box(1, 20, 0, 9, 42, 0, CUTC.flag); w.box(1, 40, 0, 9, 42, 0, CUTC.flagD); w.box(9, 20, 0, 9, 42, 0, CUTC.flagD); w.box(1, 20, 0, 1, 42, 0, CUTC.flagD);
+    w.box(4, 28, 0, 6, 35, 0, CUTC.flagL); w.box(3, 20, 0, 4, 24, 0, null); w.box(7, 20, 0, 9, 22, 0, null);
+  },
+  snag: w => {
+    w.box(-2, 0, -2, 2, 1, 2, CUTC.char); w.box(-1, 2, -1, 1, 22, 1, CUTC.char); w.box(-1, 2, 1, 1, 14, 1, CUTC.charL); w.box(1, 6, -1, 1, 19, 0, CUTC.charD);
+    w.box(2, 13, 0, 6, 14, 1, CUTC.char); w.box(5, 15, 0, 6, 20, 1, CUTC.char); w.box(-5, 9, -1, -2, 10, 0, CUTC.char); w.box(-5, 11, -1, -4, 14, 0, CUTC.charD);
+    w.box(-1, 23, -1, 0, 27, 0, CUTC.char); w.box(1, 23, 0, 1, 24, 1, CUTC.charD);
+    w.box(0, 4, 1, 0, 8, 1, CUTC.ember);   // one glowing crack, low on the camera side
+  },
+} satisfies Record<PropKind | 'stump' | 'palaceColumn' | 'palaceStump' | 'bambooSnow', (w: W) => void>;
+function bambooVox(w: W, snow: boolean) {
+  // three canes of unequal height; a dark joint and a pale band every 7 cells; the leaves are flat plates, crossing, near the top
+  for (const [x, z, h] of [[-3, -2, 44], [2, -3, 37], [0, 2, 31]]) {
+    w.box(x, 0, z, x + 1, h, z + 1, CUTC.cane);
+    for (let y = 6; y < h; y += 7) { w.box(x, y, z, x + 1, y, z + 1, CUTC.caneD); w.box(x, y + 1, z, x + 1, y + 1, z + 1, CUTC.caneL); }
+    const t = h - 2;
+    w.box(x - 3, t - 9, z, x + 4, t - 9, z + 1, CUTC.leafD);
+    w.box(x, t - 5, z - 3, x + 1, t - 5, z + 4, CUTC.leaf);
+    w.box(x - 2, t, z - 1, x + 3, t, z + 2, CUTC.leafL); w.box(x - 1, t + 1, z, x + 2, t + 1, z + 1, CUTC.leaf);
+    if (snow) { w.box(x - 2, t + 1, z - 1, x + 3, t + 1, z + 2, CUTC.snow); w.box(x - 3, t - 8, z, x, t - 8, z + 1, CUTC.snow); w.box(x, t - 4, z + 1, x + 1, t - 4, z + 4, CUTC.snow); }
+  }
+}
 const GEO = new Map<string, THREE.Mesh[]>();
 function model(kind: keyof typeof BUILD, rot: 0 | 1 = 0) {
   if (rot) { const g = model(kind, 0); g.rotation.y = Math.PI / 2; const o = new THREE.Group(); o.add(g); return o; }
@@ -99,12 +151,14 @@ function coverModel(kind: CoverKind, rot: 0 | 1, rubble: boolean) {
 /** shard colours per kind */
 const SHARDS: Record<string, number[]> = { pot: [COL.clay, COL.clayD, COL.clayL], crate: [COL.wood, COL.woodD, COL.woodL], hay: [COL.straw, COL.strawD, COL.strawL], oil: [COL.oil, COL.oilD, COL.seal], pillar: [COL.post, COL.postD, COL.postL],
   fence: [COL.wood, COL.woodD, COL.postD], rack: [COL.wood, COL.postD, 0x6a6e78], banner: [0xd8b030, 0xa8841c, 0xa8302a], basket: [0xa07a44, 0x7a5a30, 0xc8b48a], sack: [0xc8b48a, 0x9a8662, 0xe0d0a0], lamp: [0xa8302a, 0xffc070, COL.postD],
-  cover: [COL.stone, COL.stoneL, COL.woodD] };
+  cover: [COL.stone, COL.stoneL, COL.woodD],
+  bamboo: [CUTC.cane, CUTC.caneD, CUTC.leaf], plum: [CUTC.bark, CUTC.bloom, CUTC.bloomL], stoneLamp: [CUTC.stone, CUTC.stoneD, CUTC.tile], flag: [COL.postD, CUTC.flag, CUTC.flagD], snag: [CUTC.char, CUTC.charD, CUTC.charL] };
 
 /** Physical voxel heights (m) of breakable props & covers — waist-high obstacles (< 1.2 m) can be cleanly vaulted over, and flat-topped blocks/plinths can be stood upon! */
 const PROP_MAX_Y: Record<PropKind, number> = {
   pot: 0.78, crate: 0.72, hay: 0.88, oil: 0.95, basket: 0.58, sack: 0.68, fence: 0.92,
   rack: 1.28, lamp: 2.05, banner: 2.55, pillar: 2.95,
+  bamboo: 3.1, plum: 1.75, stoneLamp: 1.4, flag: 3.2, snag: 1.9,
 };
 const STEPPABLE_PROP = new Set<PropKind>(['crate', 'hay', 'basket', 'sack']);
 const COVER_MAX_Y: Partial<Record<CoverKind, number>> = {
@@ -119,11 +173,43 @@ const STEPPABLE_COVER = new Set<CoverKind>([
   'vaultChest', 'columnBase', 'columnStub', 'charpile', 'mooring', 'bags', 'raft', 'boat',
 ]);
 
-interface Vis { p: BProp; g: THREE.Group; tilt: THREE.Group; solid: Solid; baseY: number; wob: { x: number; z: number; vx: number; vz: number }; fall: number; fuseT: number; fuseRing?: THREE.Mesh; fuseDisc?: THREE.Mesh; cover?: Cover; drop?: number; model?: 'palaceColumn'; stump?: THREE.Group }
+interface Vis { p: BProp; g: THREE.Group; tilt: THREE.Group; solid: Solid; baseY: number; wob: { x: number; z: number; vx: number; vz: number }; fall: number; fuseT: number; fuseRing?: THREE.Mesh; fuseDisc?: THREE.Mesh; cover?: Cover; drop?: number; model?: 'palaceColumn' | 'bambooSnow'; stump?: THREE.Group;
+  /** the model's own turn about y inside g (a fence / rack laid along z) */ yawIn?: number; /** a blade went through it: what stands is the lower part */ cut?: boolean }
 interface FireVis { id: number; x: number; z: number; y: number; r: number; t: number; disc: THREE.Mesh; emit: number }
+
+// ------------------------------------------------------------------ 12-05 一闪切景 / 撞穿
+/** how a blade went through the props it felled in one call: its line on the floor (through (ox, oz) along (dx, dz)), its height there,
+ *  the lean of its plane, which side of the line the plane falls to (± the line's left), and how fast the cut runs along it (0 = at once) */
+interface Blade { dx: number; dz: number; ox: number; oz: number; y: number; tilt: number; side: number; wave: number }
+type SliceDef = { sfx: 'wood' | 'stone' | 'bamboo' | 'cloth'; core: number; light?: number[]; /** falls the way it was hit and stays lying (the pillar) */ along?: boolean; /** cut this high whatever the blade's height */ low?: number };
+/** what a blade cuts clean through, and the raw colour of the cut */
+const SLICE: Partial<Record<BKind, SliceDef>> = {
+  bamboo: { sfx: 'bamboo', core: 0xe6e2a6, light: [CUTC.leaf, CUTC.leafL, CUTC.leafD, CUTC.snow] },
+  plum: { sfx: 'wood', core: 0xd8b48c, light: [CUTC.bloom, CUTC.bloomL, CUTC.bloomD, CUTC.snow] },
+  stoneLamp: { sfx: 'stone', core: 0xc6c8cc }, snag: { sfx: 'wood', core: 0x7a6654 },
+  flag: { sfx: 'wood', core: 0xd8c098, light: [CUTC.flag, CUTC.flagD, CUTC.flagL] },
+  banner: { sfx: 'wood', core: 0xd8c098, light: [MORE.yellow, MORE.yellowD, MORE.red] }, lamp: { sfx: 'wood', core: 0xd8c098 },
+  fence: { sfx: 'wood', core: 0xd8c098 }, rack: { sfx: 'wood', core: 0xd8c098 }, crate: { sfx: 'wood', core: 0xdcc8a0 },
+  hay: { sfx: 'cloth', core: 0xf0e2a4 }, pillar: { sfx: 'wood', core: 0xd4b088, along: true, low: 0.56 },
+};
+/** slender things a heavy cut fells at one stroke (the rest take their blows) */
+const THIN = new Set<BKind>(['bamboo', 'flag', 'banner', 'lamp', 'plum', 'snag', 'fence', 'rack', 'hay', 'crate']);
+/** what a body sent flying goes straight through (撞穿) */
+const SOFT = new Set<BKind>(['fence', 'rack', 'banner', 'lamp', 'bamboo', 'flag', 'snag', 'plum', 'hay', 'crate', 'basket', 'sack', 'pot']);
+const SOFT_COVER = new Set<CoverKind>(['screen']);
+const CELLS = new Map<string, VCell[]>();
+const cellsOf = (k: keyof typeof BUILD) => { let c = CELLS.get(k); if (!c) CELLS.set(k, c = recordCells(BUILD[k], CELL)); return c; };
 
 export class Breakables {
   private readonly fallAxis = new THREE.Vector3();
+  /** 12-05: the room's block pieces (act/blocks.ts) — with them a blade cuts props through instead of knocking them over */
+  blocks: Blocks | null = null;
+  private cuts = new WeakMap<BEvent, Blade>(); private through = new WeakMap<BEvent, { dir: [number, number]; sp: number }>();
+  private tag(evs: BEvent[], p: BProp, b: Blade) {
+    if (!this.blocks || p.stub || !SLICE[p.kind]) return false;
+    let hit = false; for (const e of evs) if ((e.k === 'break' || e.k === 'topple') && e.p === p) { this.cuts.set(e, b); hit = true; }
+    return hit;
+  }
   logic = new BreakLogic(); root = new THREE.Group(); private vis = new Map<number, Vis>(); private fires: FireVis[] = [];
   groundAt: ((x: number, z: number) => number) | null = null;
   slideBlocked: ((x: number, z: number, r: number) => boolean) | null = null;
@@ -150,7 +236,7 @@ export class Breakables {
       const maxY = PROP_MAX_Y[it.kind] ?? 1.0, steppable = STEPPABLE_PROP.has(it.kind);
       const solid = long ? this.solids.add({ kind: 'prop', shape: 'box', x: p.x, z: p.z, hx: it.rot ? 0.2 : (it.kind === 'fence' ? 0.85 : 0.5), hz: it.rot ? (it.kind === 'fence' ? 0.85 : 0.5) : 0.2, maxY, baseY, steppable, slam: true, tag: p })
         : this.solids.add({ kind: 'prop', shape: 'circle', x: p.x, z: p.z, r: p.r * 0.85, maxY, baseY, steppable, slam: it.kind === 'pillar', tag: p });
-      this.vis.set(p.id, { p, g, tilt, solid, baseY, model: it.model, wob: { x: 0, z: 0, vx: 0, vz: 0 }, fall: -1, fuseT: 0 });
+      this.vis.set(p.id, { p, g, tilt, solid, baseY, model: it.model, yawIn: long && it.rot ? Math.PI / 2 : 0, wob: { x: 0, z: 0, vx: 0, vz: 0 }, fall: -1, fuseT: 0 });
     }
     // act-20: the cover pieces break too — a solid box that crumbles to a lower heap after enough blows
     for (const cv of covers) {
@@ -190,16 +276,20 @@ export class Breakables {
   /** a blow on every live prop the hero's arc touches (range, half angle about yaw); returns the events and prop damage */
   /** 11-18 定死的屋子: the room's puzzle pieces hear the hero's blows too (act/puzzles.ts — rope posts, hollow walls, bells) */
   onStrike: ((s: Strike) => void) | null = null;
-  hitArc(from: THREE.Vector3, yaw: number, range: number, half: number, o: { src: BSrc; heavy?: boolean }, targets: BTarget[]) {
+  hitArc(from: THREE.Vector3, yaw: number, range: number, half: number, o: { src: BSrc; heavy?: boolean; cleave?: boolean }, targets: BTarget[]) {
     if (o.src === 'hero') this.onStrike?.({ k: 'arc', x: from.x, z: from.z, yaw, range, half });
     const fx = Math.sin(yaw), fz = Math.cos(yaw), out = { events: [] as BEvent[], damage: [] as BDamage[] };
+    // (12-05: a swing's blade travels across her front; what it fells slides off away from her)
+    const k = Math.min(range, 1.7) * 0.6, blade: Blade | null = o.src === 'hero' ? { dx: fz, dz: -fx, ox: from.x + fx * k, oz: from.z + fz * k, y: 1.05, tilt: 0.3, side: 1, wave: 0 } : null;
     for (const p of this.logic.near(from.x, from.z, range)) {
       if (p.state !== 'idle') continue;
       const dx = p.x - from.x, dz = p.z - from.z, l = Math.hypot(dx, dz), ang = Math.abs(Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz));
       if (l > p.r + 0.4 && ang > half) continue;
       // Any hero melee slash launches an oil jar forward toward the aimed direction so players never accidentally pop a puzzle oil jar in place!
       const slide = o.src === 'hero' && p.kind === 'oil' ? true : undefined;
-      this.merge(out, this.logic.hit(p, { src: o.src, heavy: o.heavy, slide, dir: [fx, fz] }, targets));
+      const res = this.logic.hit(p, { src: o.src, heavy: o.heavy, slide, cleave: o.cleave || (!!blade && !!o.heavy && THIN.has(p.kind)), dir: [fx, fz] }, targets);
+      if (blade) this.tag(res.events, p, blade);
+      this.merge(out, res);
     }
     return out;
   }
@@ -216,15 +306,79 @@ export class Breakables {
     return out;
   }
   /** a blow on every live prop along a segment (the lunge, 穿风斩) */
-  hitSeg(a: THREE.Vector3, b: THREE.Vector3, r: number, o: { src: BSrc; heavy?: boolean; slide?: boolean }, targets: BTarget[]) {
+  hitSeg(a: THREE.Vector3, b: THREE.Vector3, r: number, o: { src: BSrc; heavy?: boolean; slide?: boolean; /** 12-05 一闪: the blade goes clean through everything but cover */ cleave?: boolean }, targets: BTarget[]) {
     if (o.src === 'hero') this.onStrike?.({ k: 'seg', ax: a.x, az: a.z, bx: b.x, bz: b.z, r });
     const out = { events: [] as BEvent[], damage: [] as BDamage[] }, abx = b.x - a.x, abz = b.z - a.z, L2 = Math.max(1e-4, abx * abx + abz * abz), L = Math.sqrt(L2);
+    // (12-05: one plane for the whole stroke — everything it fells is cut along it, one after the other along the blade's way)
+    const blade: Blade | null = o.src === 'hero' ? { dx: abx / L, dz: abz / L, ox: a.x, oz: a.z, y: 1.0, tilt: 0.36, side: 1, wave: 24 } : null;
+    let left = 0, right = 0;
     for (const p of this.logic.props) {
       if (p.state !== 'idle') continue;
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.z - a.z) * abz) / L2)), qx = a.x + abx * t, qz = a.z + abz * t;
-      if (Math.hypot(p.x - qx, p.z - qz) <= r + p.r) this.merge(out, this.logic.hit(p, { src: o.src, heavy: o.heavy, slide: o.slide ?? (o.src === 'hero' && p.kind === 'oil' ? true : o.heavy), dir: [abx / L, abz / L] }, targets));
+      if (Math.hypot(p.x - qx, p.z - qz) > r + p.r) continue;
+      const res = this.logic.hit(p, { src: o.src, heavy: o.heavy, slide: o.slide ?? (o.src === 'hero' && p.kind === 'oil' ? true : o.heavy), cleave: o.cleave || (!!blade && !!o.heavy && THIN.has(p.kind)), dir: [abx / L, abz / L] }, targets);
+      if (blade && this.tag(res.events, p, blade)) { const lat = (p.x - a.x) * -blade.dz + (p.z - a.z) * blade.dx; if (lat > 0.12) left++; else if (lat < -0.12) right++; }
+      this.merge(out, res);
+    }
+    // the tops slide toward her line when everything stood on one side of it; otherwise toward the camera
+    if (blade) blade.side = left && !right ? -1 : right && !left ? 1 : blade.dx < -0.2 ? -1 : 1;
+    return out;
+  }
+  /** 12-05 撞穿: a body sent flying goes through what is low and wooden — it breaks at once and its bits are thrown on along the
+   *  flight. Returns the events (present them as usual) and whether anything gave way */
+  smashThrough(x: number, z: number, r: number, dir: [number, number], sp: number, targets: BTarget[]) {
+    const out = { events: [] as BEvent[], damage: [] as BDamage[], broke: false };
+    for (const p of this.logic.near(x, z, r)) {
+      if (p.state !== 'idle') continue;
+      const v = this.vis.get(p.id), soft = p.kind === 'cover' ? !!v?.cover && SOFT_COVER.has(v.cover.kind) : SOFT.has(p.kind);
+      if (!soft) continue;
+      if (p.kind === 'cover') p.hp = Math.min(p.hp, 2);
+      const res = this.logic.hit(p, { src: 'slam', heavy: true, crush: true, dir }, targets);
+      for (const e of res.events) if (e.k === 'break' && e.p === p) { this.through.set(e, { dir, sp }); out.broke = true; }
+      this.merge(out, res);
     }
     return out;
+  }
+  /** is this solid something a flung body goes through? */
+  soft(s: Solid) {
+    const p = s.tag as BProp | undefined; if (!p || p.state !== 'idle') return false;
+    return p.kind === 'cover' ? SOFT_COVER.has(this.vis.get(p.id)?.cover?.kind as CoverKind) : SOFT.has(p.kind);
+  }
+  /** cut a felled prop along the blade's plane: the lower part stays where it stood (one more blow clears it), the upper slides off */
+  private sliceProp(p: BProp, b: Blade, dir: [number, number], topple: boolean): boolean {
+    const v = this.vis.get(p.id), S = SLICE[p.kind], blocks = this.blocks; if (!v || !S || !blocks || v.cut || v.cover) return false;
+    const key = (v.model ?? p.kind) as keyof typeof BUILD; if (!(key in BUILD)) return false;
+    const H = PROP_MAX_Y[p.kind as PropKind] ?? 1, yawIn = v.yawIn ?? 0;
+    // the plane: it holds the blade's line and leans to one side of it (a felled pillar: it leans the way the pillar goes)
+    const sx = S.along ? dir[0] : -b.dz * b.side, sz = S.along ? dir[1] : b.dx * b.side, ct = Math.cos(b.tilt), st = Math.sin(b.tilt);
+    const n = V3(sx * st, ct, sz * st);
+    // how high the plane meets this prop: kept inside its middle, so there is something to slide off and something to stand
+    let cutH = b.y - (n.x * (p.x - b.ox) + n.z * (p.z - b.oz)) / n.y;
+    cutH = S.low ?? Math.max(Math.max(0.24, H * 0.3), Math.min(Math.min(H * 0.7, H - 0.22), cutH));
+    const delay = b.wave > 0 ? Math.min(0.42, Math.max(0, ((p.x - b.ox) * b.dx + (p.z - b.oz) * b.dz) / b.wave)) : 0;
+    const light = S.light ? new Set(S.light) : null;
+    const res = blocks.sliceCells({ cells: cellsOf(key), pos: V3(p.x, v.baseY, p.z), yaw: v.g.rotation.y + yawIn, n, at: V3(p.x, v.baseY + cutH, p.z), slide: V3(sx * ct, -st, sz * ct), delay,
+      core: c => coreOf(c, S.core, 0.72), fate: S.along ? 'rest' : 'shatter', light: light ? c => light.has(c) : undefined, sfx: S.sfx, heavy: S.along ? 1 : undefined });
+    if (!res || !res.stump) return false;
+    const holder = new THREE.Group(); holder.rotation.y = yawIn; holder.add(res.stump);
+    v.tilt.clear(); v.tilt.rotation.set(0, 0, 0); v.tilt.add(holder); v.wob.x = v.wob.z = v.wob.vx = v.wob.vz = 0;
+    v.cut = true; v.solid.maxY = res.cutY + 0.02;
+    if (topple) { v.fall = -2; v.solid.r = BTUNE.stumpR; v.solid.steppable = true; cue('pillarFall', 0.9); }
+    else { p.state = 'idle'; p.hp = 1; p.stub = true; p.fallDir = null; v.solid.steppable = STEPPABLE_PROP.has(p.kind as PropKind); }
+    if (delay < 0.03) cue(S.sfx === 'stone' ? 'stoneCarve' : 'ropeSnap', S.sfx === 'stone' ? 0.6 : 0.4);
+    return true;
+  }
+  /** a flung body went through it: the whole prop breaks into its own blocks, thrown along the flight */
+  private burstProp(p: BProp, t: { dir: [number, number]; sp: number }): boolean {
+    const v = this.vis.get(p.id), blocks = this.blocks; if (!v || !blocks || v.cover || v.cut) return false;
+    const key = (v.model ?? p.kind) as keyof typeof BUILD; if (!(key in BUILD)) return false;
+    v.g.updateMatrixWorld(true);
+    const m = v.g.matrixWorld.clone().multiply(new THREE.Matrix4().makeRotationY(v.yawIn ?? 0)), S = SLICE[p.kind], light = S?.light ? new Set(S.light) : null;
+    blocks.debris.shatter(cellsOf(key), CELL, m, { dir: V3(t.dir[0], 0, t.dir[1]), kick: 2.4 + Math.min(3, t.sp * 0.3), up: 2.2, max: 16, floor: v.baseY, light: light ? c => light.has(c) : undefined });
+    fxSmoke(V3(p.x, v.baseY + 0.5, p.z), 0x8a7a66, 4, { r: 0.4, spd: 1.6, up: 0.6, s: 0.32, life: 0.5, alpha: 0.4 });
+    this.clearFuseVis(v); this.root.remove(v.g); v.solid.on = false;
+    cue(p.kind === 'pot' ? 'potBreak' : p.kind === 'hay' || p.kind === 'sack' || p.kind === 'basket' ? 'hayBurst' : 'crateBreak', 0.9);
+    return true;
   }
   private merge(a: { events: BEvent[]; damage: BDamage[] }, b: { events: BEvent[]; damage: BDamage[] }) { a.events.push(...b.events); a.damage.push(...b.damage); }
 
@@ -350,6 +504,10 @@ export class Breakables {
   /** turn the logic's events into pictures and sounds (also called for the events a blow returned) */
   present(evs: BEvent[]) {
     for (const e of evs) {
+      if ((e.k === 'break' || e.k === 'topple') && this.blocks) {
+        const b = this.cuts.get(e); if (b && this.sliceProp(e.p, b, e.dir, e.k === 'topple')) continue;
+        const t = e.k === 'break' ? this.through.get(e) : undefined; if (t && this.burstProp(e.p, t)) continue;
+      }
       if (e.k === 'hit') { const v = this.vis.get(e.p.id); const by = v?.baseY ?? (this.groundAt ? this.groundAt(e.p.x, e.p.z) : 0); if (v) { const k = e.p.kind === 'cover' ? 1.2 : 5; v.wob.vx += e.dir[1] * k; v.wob.vz -= e.dir[0] * k; } fxChips(V3(e.p.x, by + 0.6, e.p.z), SHARDS[e.p.kind], 4, { dir: V3(e.dir[0], 0.3, e.dir[1]), speed: 3 }); cue(e.p.kind === 'hay' ? 'hayBurst' : 'crateBreak', 0.4); }
       else if (e.k === 'break' && e.p.kind === 'cover') {
         // a cover piece crumbles: the heap replaces it, a burst of blocks and dust, it still stands in the way (smaller)
@@ -360,7 +518,7 @@ export class Breakables {
         for (let i = 0; i < 16; i++) { const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 3; addBlock(at.clone().add(V3(Math.cos(a) * 0.3, Math.random() * 0.6, Math.sin(a) * 0.3)), { size: 0.08 + Math.random() * 0.1, v: V3(Math.cos(a) * sp + e.dir[0] * 2, 2 + Math.random() * 3.5, Math.sin(a) * sp + e.dir[1] * 2), col: SHARDS.cover[i % 3], glow: false, debris: true, grav: 14, floor: v.baseY + 0.03, spin: 6, life: 1.8, shrink: 0.5 }); }
         fxSmoke(at, 0x8a7a6a, 10, { r: 0.8, spd: 1.8, up: 0.8, s: 0.5, life: 0.9, alpha: 0.5 }); shake(0.3); cue('pillarFall', 0.7); cue('wallSlam', 0.8);
       }
-      else if (e.k === 'break' && (e.p.kind === 'banner' || e.p.kind === 'lamp' || e.p.kind === 'fence' || e.p.kind === 'rack')) {
+      else if (e.k === 'break' && !this.vis.get(e.p.id)?.cut && (e.p.kind === 'banner' || e.p.kind === 'lamp' || e.p.kind === 'fence' || e.p.kind === 'rack' || e.p.kind === 'bamboo' || e.p.kind === 'flag' || e.p.kind === 'snag' || e.p.kind === 'plum')) {
         // tall / long things fall over the way they were hit, then go
         const v = this.vis.get(e.p.id); if (!v) continue; v.solid.on = false; e.p.fallDir = e.dir; v.fall = 0; v.drop = 1.6;
         fxChips(V3(e.p.x, v.baseY + 0.8, e.p.z), SHARDS[e.p.kind], 8, { dir: V3(e.dir[0], 0.3, e.dir[1]), speed: 3 }); cue(e.p.kind === 'banner' ? 'swish' : 'crateBreak', 0.8);
@@ -371,7 +529,7 @@ export class Breakables {
         for (let i = 0; i < (e.p.kind === 'hay' ? 6 : 10); i++) { const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 2.5; addBlock(at.clone().add(V3(Math.cos(a) * 0.15, Math.random() * 0.4, Math.sin(a) * 0.15)), { size: 0.06 + Math.random() * 0.07, v: V3(Math.cos(a) * s + e.dir[0] * 2, 2 + Math.random() * 3, Math.sin(a) * s + e.dir[1] * 2), col: cols[i % cols.length], glow: false, debris: true, grav: 14, floor: by + 0.03, spin: 8, life: 1.4 + Math.random() * 0.6, shrink: 0.4 }); }
         if (e.p.kind === 'hay') { fxSmoke(at, 0xd8c890, 6, { r: 0.5, spd: 1.4, up: 0.8, s: 0.35, life: 0.8, alpha: 0.4 }); fxChips(at, cols, 12, { speed: 3, up: 3, size: 0.05 }); }
         else fxSmoke(at, 0x7a6a5a, 3, { r: 0.3, spd: 1.2, up: 0.5, s: 0.3, life: 0.5 });
-        cue(e.p.kind === 'pot' ? 'potBreak' : e.p.kind === 'crate' ? 'crateBreak' : 'hayBurst', 0.8);
+        cue(e.p.kind === 'pot' || e.p.kind === 'stoneLamp' ? 'potBreak' : e.p.kind === 'hay' || e.p.kind === 'basket' || e.p.kind === 'sack' ? 'hayBurst' : 'crateBreak', 0.8);
       }
       else if (e.k === 'fuse') {
         const v = this.vis.get(e.p.id);
