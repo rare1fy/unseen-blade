@@ -2935,3 +2935,21 @@
   1. **鼻唇黄金微抬（`actorFace.ts`）**：`mouthY` 由 `14 → 13`、`noseY` 由 `10 → 8`，3D 微鼻顶点同步上移至 `y = 44.62 → 43.80`（鼻尖 `43.96`，微凸 `0.24` 格、`±0.25` 窄幅柔化法线），使鼻梁顺着红绫下沿自然过渡，鼻下与唇峰之间留出 2 子像素清爽人中，在 `2×` 像素模式下五官节奏同样清晰；
   2. **按用户 MagicaVoxel 手调 `fine_white.vox` 定稿 100% 同步全部 7 套皮肤（`heroineFine.ts` / `heroineFineClassic.ts` + 重导 `vox/fine_white.vox`、`vox/fine_hat.vox`）**：保留顺滑 **`8 → 8 → 6 → 4 → 2`** 瓜子脸型（`y=44..43` 完整 `x=-4..3, z=-2..5` 饱满上颊消掉侧凹台阶、`y=42` `x=-3..2, z=-2..5` 封实后缘、`y=41` `x=-2..1, z=0..5`、`y=40` `x=-1..0, z=2..4`），同步补齐后颈垫块 `neck(-1..0, 41, -1)` 防止仰头/低头露缝；新版 5 套（`fine_white / fine_hat / fine_snow / fine_obsidian / fine_crimson`）与经典 2 套（`fine_hat_classic / fine_white_classic`）零格差异对齐；
   3. **升级 `?lab` 交互式 360° 模型预览台（`lab.ts` / `show.ts` / `bactor.ts`）**：新增鼠标左键 360° 环绕、滚轮无级缩放至脸部微距、右键调观察高度、受光朝向滑块与人物自转、刘白全皮肤一键切换与并排对比、`BattleActor.faceOverride` 五态表情实时预览与 2× 像素一键对照（全部受 `__DEBUG_UI__` 守卫，正式小游戏/CrazyGames 包零增量）。
+
+---
+
+## 卢昭（`npc_luzhao` · 世家孤女）对标刘白标准面部精修（`act-248`，12-04）
+
+- **用户反馈**：「可以，同样的标准把游戏里另外一个女性角色也精修了。」「年轻女性角色，不是孙婆婆」「好多了，合成游戏里在用的正式资产，推送打包」
+- **根因诊断**：
+  1. `hideout_people.ts:buildLuzhao()` 仍使用通用 `sculptHead` 的 `8→8→8→6→4` 方块厚下巴，额顶有城垛式突兀齿痕，耳部直接漆成黑发色、缺乏柔美下颌线；
+  2. `NAMED_SPECS.luzhao` 仍为低精度 `2×` 面贴片、缺少柔化 3D 微鼻，`isWarmSkin()` 还会误将 `C.GOLD`（`0xd8a66e`）耳钉染成肤色，且 `neck` `y=41 z=-1` 在前倾待机姿态下易从后颈探出露缝。
+- **修改要点**：
+  1. **3D 鹅蛋瓜子脸与发际耳饰重构（`src/present/act/hideout_people.ts`）**：
+     - 正脸严格对齐刘白定稿的 **`8 → 8 → 6 → 4 → 2`** 年轻清秀收颌（`y=40..49` 平齐 `z=5` 正脸），配合圆润中分汉式发际线弧角（`y=48` 6 格皮肤配 `x=-4/3` 乌发斜角、`y=49` 4 格眉心拱顶）；
+     - 纤细收斜颈项（`y=36..39`，完整保留剧情颈侧暗疤 `C.SCAR` 并去掉后凸的 `y=41` 颈块），双侧 1 格轻盈贴颊垂鬓（`x=-5/4, z=4, y=41..48`），裸肤小耳配独立赤金耳钉（`0xd8a238`）与珍珠坠饰（`C.IVORY`）。
+  2. **4× 非蒙眼女相精绘 + 柔化法线 3D 微鼻（`src/present/look/actorFace.ts`）**：
+     - 扩展 `CharFaceSpec.microNose` 支持精准坐标对象配置，将 `NAMED_SPECS.luzhao` 升级至 `resScale: 4`（`32×40` `NearestFilter`）、`clearSkinY: [40, 49]`、`microNose: { yTop: 44.78, yWing: 44.04, yTip: 44.02, yBase: 43.86, halfW: 0.25, out: 0.26 }` 与通透净面肤色处理（排除赤金耳钉与发际线发角）；
+     - 新增 `!spec.blindfolded && (spec.resScale ?? 2) >= 4` 专属女相绘制路径：发际柔影、8px 远山柳叶眉、9×5 杏仁贵女眼（4×3 紫墨虹膜 + 柔紫反光 + 眸中亮点，支持眨眼）、右颊眼下绯红泪痣 `(6, 20)`、鼻底微影及 6px 暖珊瑚丹唇（覆盖 `idle / talk / battle / hurt / soft` 五态）。
+  3. **`?lab` 360° 预览台接入与质检测试同步（`lab.ts` / `show.ts` / `tests/castPolish.test.ts`）**：
+     - `?lab` 预览台新增 `卢昭 · 世家女` 快捷切换、`?lab&model=npc_luzhao` 直达参数（修复 `enterYard()` 覆盖 `wearing`）及「并排对比」与白衣刘白同框检视；`tests/castPolish.test.ts` 白名单放行卢昭圆弧发际线发角。

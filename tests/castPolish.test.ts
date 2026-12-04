@@ -94,7 +94,8 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
           if (cell.c !== spec.skin && cell.c !== spec.skinShade) {
             const isIntentionalHair =
               (d.id === 'xp_boss' && y >= 51 && (x === -1 || x === 0)) ||
-              (d.id === 'gen_luxun' && y >= 47 && (x === -4 || x === 2));
+              (d.id === 'gen_luxun' && y >= 47 && (x === -4 || x === 2)) ||
+              (d.id === 'npc_luzhao' && ((y >= 48 && (x === -4 || x === 3)) || (y >= 49 && (x <= -3 || x >= 2))));
             if (!isIntentionalHair) nonSkinExposed++;
           }
         }
