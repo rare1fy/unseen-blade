@@ -222,6 +222,68 @@ export const RIG_STATE = {
   enabled: true,
 };
 
+export type BloomMode = 'auto' | 'smooth' | 'bands' | 'off';
+
+/** Live dev-panel overrides (neutral defaults = 1.0 / 'auto' so shipped presets are untouched until tweaked). */
+export const LOOK_TUNER = {
+  /** When true, StyleRig 3D lighting & Contact AO also run in native smooth (pixel = 0) mode. */
+  rigInStd: false,
+  /** Override bloom presentation: auto | smooth (native silky HDR) | bands (pixel stepped) | off. */
+  bloomMode: 'auto' as BloomMode,
+  expMul: 1,
+  contrastMul: 1,
+  satMul: 1,
+  aoMul: 1,
+  inkMul: 1,
+  hazeMul: 1,
+};
+
+export function resetLookTuner() {
+  LOOK_TUNER.rigInStd = false;
+  LOOK_TUNER.bloomMode = 'auto';
+  LOOK_TUNER.expMul = 1;
+  LOOK_TUNER.contrastMul = 1;
+  LOOK_TUNER.satMul = 1;
+  LOOK_TUNER.aoMul = 1;
+  LOOK_TUNER.inkMul = 1;
+  LOOK_TUNER.hazeMul = 1;
+  CRAFT.grain = 1;
+  CRAFT.ink = 1;
+  CRAFT.dof = 1;
+  CRAFT.spec = 1;
+  RIG_STATE.enabled = true;
+}
+
+/** Exact ground-truth active GPU rendering parameters recorded every frame by post.ts (read by the debug panel & clipboard copy). */
+export const LOOK_SNAPSHOT = {
+  craftMode: 'off' as CraftMode,
+  pixelSize: 2,
+  artRes: '640x360',
+  msaa: 0,
+  rigActive: true,
+  rigProfile: 'dunhuang2x',
+  dhGradeActive: true,
+  pxPolishActive: true,
+  bloomActual: 'bands',
+  exposure: 1,
+  sat: 1,
+  curve: 0,
+  contrastMul: 1,
+  aoStr: 0,
+  ink: 0,
+  grain: 1,
+  hazeStr: 0,
+  vig: 0,
+  dayFactor: 0.5,
+};
+
+/** Resolve active rig name for diagnostics & debug panel readout. */
+export function activeRigName(): string {
+  const m: CraftMode = CRAFT.mode;
+  if (m === 'off') return PX_POLISH.on && DH_GRADE.on ? 'dunhuang2x' : 'raw_classic';
+  return m;
+}
+
 // Reusable zero-allocation save/restore records
 interface SavedDir { light: THREE.DirectionalLight; intensity: number; r: number; g: number; b: number; }
 interface SavedHemi { light: THREE.HemisphereLight; intensity: number; r: number; g: number; b: number; gr: number; gg: number; gb: number; }
