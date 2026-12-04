@@ -175,7 +175,7 @@ import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
 import { isBossRoom, afterBoss, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { chapterState, currentTargetChapter, firstClearBonus, isGauntletUnlocked, markChapterCleared, type ChapterState, type RunMode } from './chapters';
-import { CrossroadsAtmosphere, buildCrossroadsGateStateMesh, crossroadsLayout, crossroadsScene, crossroadsSolids, type CrossroadsSlot } from './crossroads';
+import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, buildTrailStateMesh, hideoutTrailLockSolids, type HideoutTrail } from './hideoutTrails';
 import { Stations, type Station, type ShopSpecial } from './stations';
 import { Coins } from './coins';
 import { runBoard } from './runBoard';
@@ -221,7 +221,7 @@ function contactShadow() {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), contactMaterial());
   m.renderOrder = 2; return m;
 }
-type Phase = 'intro' | 'fight' | 'pick' | 'doors' | 'leaving' | 'dead' | 'end' | 'yard' | 'crossroads' | 'opening' | 'cine' | 'talk' | 'title';
+type Phase = 'intro' | 'fight' | 'pick' | 'doors' | 'leaving' | 'dead' | 'end' | 'yard' | 'opening' | 'cine' | 'talk' | 'title';
 /** the costume the player last wore (kept in the browser; the first time: the 斗笠 swordsman) */
 /** Default heroine look: conical bamboo hat (斗笠) with full white hair underneath (hat comes off while healing in kiln, back on when departing) */
 const DEFAULT_HERO = 'fine_hat';
@@ -540,15 +540,11 @@ export class ActShow {
   route: RouteId = 'south';
   /** Active expedition mode ('chapter' 单章 7 间独立肉鸽 | 'gauntlet' 千里独行全线连战) */
   runMode: RunMode = 'chapter';
-  /** Dual Crossroads 3D stage-select runtime state */
-  private crossroadsRoute: RouteId = 'south';
-  private crossroadsAtmo: CrossroadsAtmosphere | null = null;
-  private crossroadsMeshes: THREE.Object3D[] = [];
-  private crossroadsGlows: Array<{ slot: CrossroadsSlot; glow: GateGlow; state: ChapterState }> = [];
-  private crossroadsReturnGlow: GateGlow | null = null;
-  private crossroadsUnlocked = new Set<string>();
-  private crossroadsGustT = 0;
-  private yardReturnEntry: 'south' | 'north' | null = null;
+  /** Seamless Hideout branching trails runtime state (no separate portal room!) */
+  private trailAtmo: HideoutTrailAtmosphere | null = null;
+  private trailMeshes: THREE.Object3D[] = [];
+  private trailUnlocked = new Set<string>();
+  private trailGustT = 1.2;
   private firstChapterClearBonus: { iron: number; herb: number } | null = null;
   private extraAnimT = 0;
   /** act-161 调试版战斗统计（__dh.fight()）: this run's damage by source, each boss's time (its body, its barrier phases), blows taken, health given
@@ -1897,6 +1893,24 @@ export class ActShow {
     for (const so of hideoutSolids({ rackBuilt: prog.rackBuilt, forgeBuilt: prog.forgeBuilt, gardenBuilt: prog.gardenBuilt })) {
       this.solids.add({ kind: 'prop', ...so });
     }
+    const p = profile(), allOpen = this.dbgAllWeapons;
+    const lockedIds = new Set<string>();
+    this.trailUnlocked.clear();
+    for (const t of HIDEOUT_TRAILS) {
+      const st: ChapterState = t.mode === 'gauntlet'
+        ? (isGauntletUnlocked(p, t.route, allOpen) ? 'active' : 'locked')
+        : chapterState(p, t.route, t.region, allOpen);
+      if (st === 'locked') lockedIds.add(t.id);
+      else this.trailUnlocked.add(t.id);
+    }
+    for (const so of hideoutTrailLockSolids(lockedIds)) {
+      this.solids.add({ kind: 'prop', ...so });
+    }
+    // Physical chain barrier sealing the West Fence pass into North Valley until Du Wu's arc unlocks North Route
+    if (!prog.northUnlocked) {
+      const ne = HIDEOUT.northExit;
+      this.solids.add({ kind: 'prop', shape: 'box', x: ne.x - 0.25, z: (ne.z0 + ne.z1) * 0.5, hx: 0.45, hz: (ne.z1 - ne.z0) * 0.5 + 0.1, maxY: 1.8 });
+    }
   }
   private refreshHideoutProps() {
     if (!this.stage || this.phase !== 'yard') return;
@@ -2007,6 +2021,18 @@ export class ActShow {
       for (const ge of this.gardenExclaims) if (ge) ge.visible = false;
     }
 
+    // Seamless Hideout branching trails: 3-state physical roadblocks & milepost lanterns/banners (no glowing portal doors!)
+    for (const m of this.trailMeshes) m.parent?.remove(m);
+    this.trailMeshes = [];
+    for (const t of HIDEOUT_TRAILS) {
+      const st: ChapterState = t.mode === 'gauntlet'
+        ? (isGauntletUnlocked(p, t.route, this.dbgAllWeapons) ? 'active' : 'locked')
+        : chapterState(p, t.route, t.region, this.dbgAllWeapons);
+      const ov = buildTrailStateMesh(t, st);
+      this.stage.root.add(ov);
+      this.trailMeshes.push(ov);
+    }
+
     // act-135: mount 3D voxel 落成工碑 for each newly unlocked zone awaiting hand-built ceremony
     for (const zid of prog.pendingZones) {
       const zdef = HIDEOUT_ZONES[zid];
@@ -2049,6 +2075,7 @@ export class ActShow {
     this.marks.clear();
     this.steleExclaim?.parent?.remove(this.steleExclaim); this.steleExclaim = null;
     this.exitGlow?.dispose(); this.exitGlow = null;
+    this.clearHideoutTrails();
     this.hideHideoutLabels();
   }
   /** Environmental hideout guidance (guiding wind leaves.gust + combat-style golden departure gate light FX + 3D voxel ! markers) */
@@ -2366,7 +2393,8 @@ export class ActShow {
     if (this.phase === 'yard' && uiClear && h) {
       const obj = this.hideoutObjective();
       const dx = obj.x - h.pos.x, dz = obj.z - h.pos.z, dist = Math.hypot(dx, dz);
-      if (dist > 2.6 && this.leaves) {
+      const inCourtyard = h.pos.z <= 11.4 && h.pos.x >= -14.8;
+      if (inCourtyard && dist > 2.6 && this.leaves) {
         this.yardGustT -= dt;
         if (this.yardGustT <= 0) {
           this.yardGustT = 3.4;
@@ -2374,33 +2402,25 @@ export class ActShow {
           cue('exitChime', 0.16);
         }
       }
-      // act-128 / act-132: combat-gate golden light curtain, expanding ripples, and floor light spill right at the far end of the departure road!
-      const ex = (HIDEOUT.exit.x0 + HIDEOUT.exit.x1) / 2, ez = HIDEOUT.exit.z + 0.2;
-      if (!this.exitGlow && this.stage) {
-        this.exitGlow = new GateGlow(this.stage.root, V3(ex, 0, ez), 2.55, V3(0, 0, -1), { radius: 4.8, spillLen: 3.8, height: 2.4 });
-      }
-      this.exitGlow?.update(dt, obj.isExit ? 1.0 : 0.72);
+      // Natural south & west mountain pass labels (no sci-fi portal GateGlow curtains; road leads seamlessly to branching chapter trails!)
+      this.exitGlow?.dispose(); this.exitGlow = null;
+      this.northExitGlow?.dispose(); this.northExitGlow = null;
+      const ex = (HIDEOUT.exit.x0 + HIDEOUT.exit.x1) / 2, ez = 11.4;
       const dExit = Math.hypot(ex - h.pos.x, ez - h.pos.z);
-      const gp = worldToUi(V3(ex, 2.48, ez));
-      pushTag('ho.exit', dExit, obj.isExit ? 2 : 1, (gp.z < 1 && (obj.isExit || dExit < 6.2))
-        ? { text: '出发', icon: 'door', x: gp.x, y: gp.y, color: '#ffe898', accent: '#d8a64e', minY, visible: true }
+      const gp = worldToUi(V3(ex, 2.35, ez));
+      pushTag('ho.exit', dExit, obj.isExit ? 2 : 1, (inCourtyard && gp.z < 1 && dExit >= 3.6 && (obj.isExit || dExit < 6.8))
+        ? { text: '嵩南古道', icon: 'door', x: gp.x, y: gp.y, color: '#ffe898', accent: '#d8a64e', minY, visible: true }
         : null);
-      // Second Entrance (West-North Mountain Pass): glowing pass curtain + ambient world tag when unlocked
       const nProg = hideoutProgress(prof, this.dbgAllWeapons);
-      if (nProg.northUnlocked && this.stage) {
+      if (nProg.northUnlocked && inCourtyard) {
         const ne = HIDEOUT.northExit, nz = (ne.z0 + ne.z1) * 0.5;
-        if (!this.northExitGlow) {
-          this.northExitGlow = new GateGlow(this.stage.root, V3(ne.x - 0.05, 0, nz), 2.15, V3(1, 0, 0), { radius: 4.4, spillLen: 3.4, height: 2.35 });
-        }
-        this.northExitGlow.update(dt, 0.92);
         const dNorth = Math.hypot(ne.x - h.pos.x, nz - h.pos.z);
-        const np = worldToUi(V3(ne.x, 2.45, nz));
+        const np = worldToUi(V3(ne.x, 2.35, nz));
         const nTag = isDuwuDead(prof) ? '北出 · 破局' : '北出官道';
         pushTag('ho.northExit', dNorth, 2, (np.z < 1 && dNorth < 10.5)
           ? { text: nTag, icon: 'door', x: np.x, y: np.y, color: '#ffd98a', accent: '#d88844', minY, visible: true }
           : null);
       } else {
-        this.northExitGlow?.dispose(); this.northExitGlow = null;
         pushTag('ho.northExit', 99, 0, null);
       }
     } else {
@@ -4461,8 +4481,10 @@ export class ActShow {
     // the pause menu (act-30 之后, user: 「帮我把手柄的按键映射和手柄支持做了吧」): Start / Esc, a pad pulled out, the page hidden
     this.pause = new PauseMenu({ L: this.L, settings: [...SET.filter(x => __DEBUG_UI__ || !x.dbg).map(x => ({ label: x.short, run: x.run, show: x.show })), { id: 'language', label: () => language === 'en' ? 'Language: English' : '语言：简体中文', run: () => setLanguage(language === 'en' ? 'zh' : 'en') }], canGiveUp: () => this.canGiveUp(), giveUp: () => this.giveUp(), closed: () => this.unpaused(), toTitle: () => this.backToTitle(), onRun: () => this.canGiveUp(),
       runLabel: () => {
-        if (this.phase === 'crossroads') return localize(crossroadsLayout(this.crossroadsRoute).name);
-        if (this.room < 0 || this.phase === 'yard') return localize('断碑古窑 · 备战');
+        if (this.room < 0 || this.phase === 'yard') {
+          const dom = this.trailAtmo?.dominantTrail();
+          return dom ? `${localize('断碑古窑')} · ${localize(dom.title)}` : localize('断碑古窑 · 备战');
+        }
         const regs = regionsFor(this.route);
         const reg = regs[Math.max(0, Math.min(regs.length - 1, this.region))];
         const chNums = ['壹', '贰', '叁', '肆', '伍'];
@@ -4703,15 +4725,28 @@ export class ActShow {
       bossAfter: (ri = 0, executeNow = false) => { void this.debugBossAfter(Math.max(0, Math.min(3, ri)), executeNow); },
       /** act-114: preview hideout stele carving cutscene for name index n (0..4) */
       steleCut: (n = 0) => { void this.debugSteleCut(Math.max(0, Math.min(4, n))); },
-      newGame: () => this.startNewGame(), talkTest: (n = 0) => this.talk(n ? CHULEI_BEFORE : WAKE_DUWU), act: () => this, bot: (on = true) => { this.botOn = on; }, run: (ri = 0, route: RouteId = 'south', mode: RunMode = 'chapter') => this.startRun(true, route, ri, mode), yard: () => this.enterYard(), crossroads: (route: RouteId = 'south', clearedCount?: number) => {
+      newGame: () => this.startNewGame(), talkTest: (n = 0) => this.talk(n ? CHULEI_BEFORE : WAKE_DUWU), act: () => this, bot: (on = true) => { this.botOn = on; }, run: (ri = 0, route: RouteId = 'south', mode: RunMode = 'chapter') => this.startRun(true, route, ri, mode), yard: () => this.enterYard(), trails: (route: RouteId = 'south', clearedCount?: number) => {
+        const p = profile();
         if (typeof clearedCount === 'number') {
-          const p = profile();
           const list = Array.from({ length: Math.max(0, Math.min(regionsFor(route).length, clearedCount)) }, (_, i) => i);
           if (route === 'north') { p.northCleared = list; p.seen['north_unlocked'] = 1; }
           else p.southCleared = list;
           saveProfile();
+        } else if (route === 'north') {
+          p.seen['north_unlocked'] = 1;
+          saveProfile();
         }
-        return this.enterCrossroads(route);
+        const go = () => {
+          this.refreshHideoutProps();
+          if (this.hero) {
+            if (route === 'north') { this.hero.pos.set(-19.0, 0, -0.7); this.hero.a.yaw = -Math.PI * 0.5; this.cam.set(-19.0, 0, -0.7); }
+            else { this.hero.pos.set(0.4, 0, 18.2); this.hero.a.yaw = 0; this.cam.set(0.4, 0, 18.2); }
+            this.hero.a.place(this.hero.pos, this.hero.a.yaw);
+            this.trailAtmo?.update(this.hero.pos.x, this.hero.pos.z, 0.016, this.trailUnlocked, true);
+          }
+        };
+        if (this.phase === 'yard' && this.stage) { go(); return true; }
+        return Promise.resolve(this.enterYard()).then(() => { go(); return true; });
       }, wear: (id: string) => { const d = HEROES.find(h => h.id === id); if (d) this.wear(d); },
       weather: (w: Spec['weather'], t?: Spec['time']) => {
         if (this.room < 0) {
@@ -5017,7 +5052,7 @@ export class ActShow {
     const t = this.plan?.type ?? 'fight', ph = this.phase as string;
     // (11-18: a region's own fight / boss track, from the songs there are — REGIONS[…].music)
     const rm = regionsFor(this.route)[this.region]?.music;
-    return ph === 'opening' || ph === 'title' ? 'bgm_opening' : this.room < 0 || ph === 'yard' || ph === 'crossroads' ? 'bgm_yard' : this.prologue === 4 ? 'bgm_boss' : t === 'boss' ? rm?.boss ?? 'bgm_boss' : t === 'elite' ? 'bgm_elite' : t === 'shop' || t === 'rest' || t === 'boon' ? 'bgm_calm' : rm?.fight ?? 'bgm_battle';
+    return ph === 'opening' || ph === 'title' ? 'bgm_opening' : this.room < 0 || ph === 'yard' ? 'bgm_yard' : this.prologue === 4 ? 'bgm_boss' : t === 'boss' ? rm?.boss ?? 'bgm_boss' : t === 'elite' ? 'bgm_elite' : t === 'shop' || t === 'rest' || t === 'boon' ? 'bgm_calm' : rm?.fight ?? 'bgm_battle';
   }
   layout2() {
     const s = this.platform.canvasSize(), dpr = Math.min(this.platform.dpr(), 2);
@@ -5331,249 +5366,124 @@ export class ActShow {
   }
   private yardVisit = 0;
   private yardAtmo: { time: HideoutTime; weather: HideoutWeather } = { time: 'dusk', weather: 'clear' };
-  private clearCrossroads() {
-    this.crossroadsAtmo?.dispose(); this.crossroadsAtmo = null;
-    for (const g of this.crossroadsGlows) g.glow.dispose();
-    this.crossroadsGlows = [];
-    this.crossroadsReturnGlow?.dispose(); this.crossroadsReturnGlow = null;
-    for (const m of this.crossroadsMeshes) m.parent?.remove(m);
-    this.crossroadsMeshes = [];
-    this.crossroadsUnlocked.clear();
-    this.worldPlates?.hidePrefix('cr.');
+  private clearHideoutTrails() {
+    this.trailAtmo?.dispose(); this.trailAtmo = null;
+    for (const m of this.trailMeshes) m.parent?.remove(m);
+    this.trailMeshes = [];
+    this.trailUnlocked.clear();
+    this.worldPlates?.hidePrefix('ht.');
   }
-  /** Enter the outdoor multi-gateway stage-select crossroads ('south' 嵩南五途古驿 | 'north' 北境四关官道). */
-  enterCrossroads(route: RouteId = 'south') {
-    if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
-    if (this.cards.on) void this.cards.close?.();
-    if (this.dialogue.on) this.dialogue.skipAll();
-    clearRunSave(); this.runEntrySave = null; this.currentShopSpecial = null; this.startManualDone = false;
-    this.donningHat = false; this.departAnim = null; this.departZoom = 0; this.camOverride = null; this.releaseCutCam(true);
-    this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.noArena = false;
-    this.crossroadsRoute = route; this.route = route; this.room = -2; this.plan = null; this.locale = `crossroads_${route}`;
-    return runRoomBuild(this.crossroadsSteps(route));
-  }
-  private *crossroadsSteps(route: RouteId): Generator<void | Promise<void>, void> {
-    this.clearCrossroads();
-    this.hideWorldPlates();
-    this.hideHideoutLabels();
-    blood.clear(); slashArc.clear(); this.cancelQte();
-    this.splitK = 0; this.impactK = 0; GRADE.split = 0; GRADE.impact = 0; GRADE.bloodVig = 0;
-    this.cuiInspect.stop(); this.talkTick = null;
-    this.duel?.newRoom();
-    for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0;
-    for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0;
-    for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0;
-    for (const a of this.arrows) a.kill(); this.arrows.length = 0;
-    for (const w of this.waves) w.kill(); this.waves = [];
-    for (const d of this.darts) d.kill(); this.darts = [];
-    this.entering.length = 0; this.clearBossDrops(); this.clearFleeing();
-    this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null;
-    this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
-    for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = [];
-    this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
-    this.yard?.dispose(); this.yard = null;
-    this.exitSign?.parent?.remove(this.exitSign); this.exitSign = null;
-    this.northGateMesh?.parent?.remove(this.northGateMesh); this.northGateMesh = null;
-    this.northExitSign?.parent?.remove(this.northExitSign); this.northExitSign = null;
-    this.northExitGlow?.dispose(); this.northExitGlow = null;
-    this.exitGlow?.dispose(); this.exitGlow = null;
-    this.barks?.clear();
-    this.dropAhead();
-    this.hero?.a.dispose();
+  /** Drive seamless Hideout branching mountain roads: real-time climate transition, guiding wind down target road,
+   *  understated roadside milepost plates, and walk-to-trailhead bamboo-hat departure (zero portal rooms or menus). */
+  private updateHideoutTrails(dt: number) {
+    const h = this.hero;
+    if (!h || this.phase !== 'yard') return;
+    const prof = profile(), allOpen = this.dbgAllWeapons;
+    this.trailAtmo?.update(h.pos.x, h.pos.z, dt, this.trailUnlocked);
 
-    const L = crossroadsLayout(route);
-    const def = crossroadsScene(route);
-    const prep = yield* prepareStageSteps(def, { combat: false });
-    setStage(false);
-    Object.assign(PLAY, L.floor);
-    this.grid = null; blood.skip = null; this.arena = null; this.layout = null; this.pools = [];
-    this.stage = prep.attach();
-    audio.setRoom([0.75, 0.14]);
-    yield;
+    const inSouthValley = h.pos.z > 10.6;
+    const inNorthValley = h.pos.x < -14.4 && h.pos.z < 9.8;
+    const uiClear = this.hud.on && !this.pause.on && !this.cards.on && !this.dialogue.on && !this.timeline.on && !this.donningHat && !this.noTalk;
+    const minY = this.banner.bottomY > 0 ? this.banner.bottomY + 8 : 10;
 
-    const prof = profile();
-    const allOpen = this.dbgAllWeapons;
-    const lockedIds = new Set<string>();
-    this.crossroadsUnlocked.clear();
-    const targetReg = currentTargetChapter(prof, route, allOpen);
-    let defaultSlotIdx = L.slots.findIndex(s => s.mode === 'chapter' && s.region === targetReg);
-    if (defaultSlotIdx < 0) defaultSlotIdx = 0;
-
-    for (const slot of L.slots) {
-      const st: ChapterState = slot.mode === 'gauntlet'
-        ? (isGauntletUnlocked(prof, route, allOpen) ? 'active' : 'locked')
-        : chapterState(prof, route, slot.region, allOpen);
-      if (st === 'locked') lockedIds.add(slot.id);
-      else this.crossroadsUnlocked.add(slot.id);
-
-      const overlay = buildCrossroadsGateStateMesh(slot, st);
-      this.stage.root.add(overlay);
-      this.crossroadsMeshes.push(overlay);
-
-      if (st !== 'locked') {
-        const glow = new GateGlow(this.stage.root, V3(slot.x, 0, slot.gateZ + 0.15), 2.5, V3(0, 0, 1), {
-          radius: st === 'active' ? 4.6 : 3.4,
-          spillLen: st === 'active' ? 3.8 : 2.6,
-          height: 2.45,
-          color: st === 'active' ? slot.gateColor : 0x9ec0d8,
-        });
-        this.crossroadsGlows.push({ slot, glow, state: st });
-      }
+    if (!inSouthValley && !inNorthValley) {
+      this.worldPlates.hidePrefix('ht.');
+      return;
     }
 
-    // Return-to-Hideout sign & warm amber GateGlow
-    const rz = L.returnZone;
-    const rSign = makeSign(rz.label, { w: 1.45, h: 0.62, post: 0.92 });
-    rSign.position.set(rz.signX, 0, rz.signZ);
-    this.stage.root.add(rSign);
-    this.crossroadsMeshes.push(rSign);
-    this.crossroadsReturnGlow = route === 'south'
-      ? new GateGlow(this.stage.root, V3((rz.x0 + rz.x1) * 0.5, 0, rz.z0 + 0.45), 2.5, V3(0, 0, -1), { radius: 3.4, spillLen: 2.6, height: 2.0, color: 0xffc870 })
-      : new GateGlow(this.stage.root, V3(rz.x0 + 0.4, 0, (rz.z0 + rz.z1) * 0.5), 2.6, V3(-1, 0, 0), { radius: 3.4, spillLen: 2.6, height: 2.1, color: 0xffc870 });
+    const activeRoute: RouteId = inNorthValley ? 'north' : 'south';
+    const routeTrails = HIDEOUT_TRAILS.filter(t => t.route === activeRoute);
 
-    this.solids.clear();
-    for (const s of crossroadsSolids(route, lockedIds)) this.solids.add({ kind: 'prop', ...s });
-    this.leaves = new Leaves('autumn', { rest: 48, fall: 0.9 });
-
-    this.unscaleFoes();
-    TUNE.heroHp = 100; TUNE.dartCharges = 3;
-    this.perks = newPerks(); this.resetCombo(); this.hud.synergies = [];
-    this.hero = new Hero(V3(L.spawn[0], 0, L.spawn[1]), this.wearing);
-    this.hero.moves = this.dbgAllMoves ? ALL_MOVES : this.perks.moves;
-    this.hero.perks = this.perks; this.hero.hp = 100; this.hero.maxHp = 100; this.hero.qi = Hero.QI_MAX;
-    { const wid = this.currentWeaponId(prof); this.hero.applyWeapon(wid, weaponLevel(prof, wid)); }
-    this.hero.a.yaw = L.spawn[2];
-    this.hero.a.place(this.hero.pos, L.spawn[2]);
-    this.inp.latch();
-    this.phase = 'crossroads';
-    this.syncHeroHat();
-    this.hud.on = true; this.hud.showMeta = true;
-    this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
-    this.crossroadsAtmo = new CrossroadsAtmosphere(route, defaultSlotIdx);
-    this.crossroadsAtmo.update(this.hero.pos.x, this.hero.pos.z, 0.016, this.crossroadsUnlocked, true);
-    this.crossroadsGustT = 0.7;
-    this.cam.set(this.hero.pos.x, 0, this.hero.pos.z - 1.5);
-    shot('act', () => this.camPose(), { cut: true, speed: 8 });
-    this.musicHold = null;
-    after(0.05, () => this.music());
-    this.banner.show(L.name, L.bannerSub, 2.4, '#ffe4a8');
-    this.log.push(`crossroads ${route}`);
-  }
-  private updateCrossroads(dt: number) {
-    const h = this.hero;
-    if (!h || this.phase !== 'crossroads') return;
-    const L = crossroadsLayout(this.crossroadsRoute);
-    const prof = profile(), allOpen = this.dbgAllWeapons;
-    this.crossroadsAtmo?.update(h.pos.x, h.pos.z, dt, this.crossroadsUnlocked);
-
-    const uiClear = this.hud.on && !this.pause.on && !this.cards.on && !this.dialogue.on && !this.timeline.on && !this.donningHat;
-    const minY = this.banner.bottomY > 0 ? this.banner.bottomY + 8 : 10;
-    const targetReg = currentTargetChapter(prof, this.crossroadsRoute, allOpen);
-    const targetSlot = L.slots.find(s => s.mode === 'chapter' && s.region === targetReg) ?? L.slots[0];
-
-    // Guiding wind gust toward current main-quest chapter gateway
-    if (uiClear && targetSlot && this.leaves) {
-      const dT = Math.hypot(targetSlot.x - h.pos.x, targetSlot.gateZ - h.pos.z);
-      if (dT > 3.6) {
-        this.crossroadsGustT -= dt;
-        if (this.crossroadsGustT <= 0) {
-          this.crossroadsGustT = 3.8;
-          this.leaves.gust(h.pos.x, h.pos.z, targetSlot.x, targetSlot.gateZ + 0.6);
-          cue('exitChime', 0.14);
+    // Subtle guiding wind blowing down the current main-quest unlocked trail when standing in the valley fork
+    if (uiClear && this.leaves) {
+      const targetReg = currentTargetChapter(prof, activeRoute, allOpen);
+      const tgt = routeTrails.find(t => t.mode === 'chapter' && t.region === targetReg) ?? routeTrails[0];
+      if (tgt) {
+        const tx = (tgt.corridor.x0 + tgt.corridor.x1) * 0.5, tz = (tgt.corridor.z0 + tgt.corridor.z1) * 0.5;
+        if (Math.hypot(tx - h.pos.x, tz - h.pos.z) > 3.2) {
+          this.trailGustT -= dt;
+          if (this.trailGustT <= 0) {
+            this.trailGustT = 3.6;
+            this.leaves.gust(h.pos.x, h.pos.z, tx, tz);
+            cue('exitChime', 0.14);
+          }
         }
       }
     }
 
-    // Update GateGlows & find closest gateway for active 3D world plate
-    let nearSlot: CrossroadsSlot | null = null;
+    // Find closest trail for roadside milepost plaque (only in active valley)
+    let nearTrail: HideoutTrail | null = null;
     let nearDist = 5.4;
-    for (const s of L.slots) {
-      const d = Math.hypot(s.x - h.pos.x, (s.gateZ + 1.0) - h.pos.z);
-      if (d < nearDist) { nearDist = d; nearSlot = s; }
+    for (const t of routeTrails) {
+      const ds = Math.hypot(t.signPos[0] - h.pos.x, t.signPos[1] - h.pos.z);
+      const db = Math.hypot(t.blockPos[0] - h.pos.x, t.blockPos[1] - h.pos.z);
+      const inside = h.pos.x >= t.corridor.x0 - 0.5 && h.pos.x <= t.corridor.x1 + 0.5 && h.pos.z >= t.corridor.z0 - 0.5 && h.pos.z <= t.corridor.z1 + 0.5;
+      const d = inside ? Math.min(ds, db, 2.5) : Math.min(ds, db);
+      if (d < nearDist) { nearDist = d; nearTrail = t; }
     }
-    for (const item of this.crossroadsGlows) {
-      const focused = nearSlot?.id === item.slot.id;
-      const baseK = item.state === 'active' ? 1.0 : 0.52;
-      item.glow.update(dt, focused ? Math.min(1.25, baseK + 0.25) : baseK);
-    }
-    this.crossroadsReturnGlow?.update(dt, 0.78);
 
-    // 3D world plates for gateways & return passage
     if (uiClear) {
-      for (const s of L.slots) {
-        const st: ChapterState = s.mode === 'gauntlet'
-          ? (isGauntletUnlocked(prof, this.crossroadsRoute, allOpen) ? 'active' : 'locked')
-          : chapterState(prof, this.crossroadsRoute, s.region, allOpen);
-        const d = Math.hypot(s.x - h.pos.x, (s.gateZ + 0.8) - h.pos.z);
-        const p = worldToUi(V3(s.x, nearSlot?.id === s.id ? 3.45 : 3.65, s.gateZ + 0.4));
-        const ico: MiniIcon = s.mode === 'gauntlet' ? 'blade' : st === 'cleared' ? 'star' : st === 'locked' ? 'lock' : 'boss';
-        if (nearSlot?.id === s.id && p.z < 1) {
-          this.worldPlates.hide('cr.tag.' + s.id);
+      const uiW = Math.max(1, this.L.w || 1280), uiH = Math.max(1, this.L.h || 720);
+      for (const t of HIDEOUT_TRAILS) {
+        if (t.route !== activeRoute) { this.worldPlates.hide('ht.tag.' + t.id); continue; }
+        const st: ChapterState = t.mode === 'gauntlet'
+          ? (isGauntletUnlocked(prof, t.route, allOpen) ? 'active' : 'locked')
+          : chapterState(prof, t.route, t.region, allOpen);
+        const d = Math.hypot(t.signPos[0] - h.pos.x, t.signPos[1] - h.pos.z);
+        const p = worldToUi(V3(t.signPos[0], nearTrail?.id === t.id ? 2.55 : 2.7, t.signPos[1]));
+        const ico: MiniIcon = t.mode === 'gauntlet' ? 'blade' : st === 'cleared' ? 'star' : st === 'locked' ? 'lock' : 'boss';
+        if (nearTrail?.id === t.id && p.z < 1) {
+          this.worldPlates.hide('ht.tag.' + t.id);
           const sub = st === 'locked'
-            ? s.lockHint
+            ? t.lockHint
             : st === 'cleared'
-              ? msg`${s.boss} · 已伏诛`
-              : s.mode === 'gauntlet'
-                ? s.sub
-                : msg`${s.boss} · ${s.sub}`;
-          const action = st === 'locked' ? '封关未开' : st === 'cleared' ? '步入重温' : s.mode === 'gauntlet' ? '步入连战' : '步入出征';
-          this.worldPlates.setInteract('cr.active', {
-            title: s.title, sub, action,
-            icon: ico,
-            showKey: false,
-            disabled: st === 'locked',
+              ? msg`${t.boss} · 已伏诛`
+              : t.mode === 'gauntlet'
+                ? t.sub
+                : msg`${t.boss} · ${t.sub}`;
+          const action = st === 'locked' ? '前路受阻' : st === 'cleared' ? '顺路重温' : t.mode === 'gauntlet' ? '顺路连战' : '顺路出征';
+          this.worldPlates.setInteract('ht.active', {
+            title: t.title, sub, action,
+            icon: ico, showKey: false, disabled: st === 'locked',
             color: st === 'locked' ? '#b8b0a4' : st === 'cleared' ? '#c6e2f2' : '#fff0c8',
-            accent: st === 'locked' ? '#7a5248' : st === 'cleared' ? '#7aaec8' : s.accentHex,
+            accent: st === 'locked' ? '#7a5248' : st === 'cleared' ? '#7aaec8' : t.accentHex,
             x: p.x, y: p.y, minY, visible: true,
           });
-        } else if (d < 14.5 && p.z < 1) {
-          this.worldPlates.setTag('cr.tag.' + s.id, {
-            text: s.title,
-            icon: ico,
-            x: p.x, y: p.y,
-            color: st === 'locked' ? '#9c968c' : st === 'cleared' ? '#b4d6e8' : '#ffeaa8',
-            accent: st === 'locked' ? '#6a4a42' : st === 'cleared' ? '#6a9ab4' : s.accentHex,
-            minY, visible: true,
-          });
         } else {
-          this.worldPlates.hide('cr.tag.' + s.id);
+          const maxTagDist = st === 'locked' ? 9.0 : 11.8;
+          const inHudCorner = p.x < uiW * 0.27 && p.y < uiH * 0.25;
+          const inBottomBar = p.y > uiH * 0.80;
+          const inFrame = p.z < 1 && p.x > uiW * 0.06 && p.x < uiW * 0.94 && p.y > minY && !inHudCorner && !inBottomBar;
+          if (d < maxTagDist && inFrame) {
+            this.worldPlates.setTag('ht.tag.' + t.id, {
+              text: t.title, icon: ico, x: p.x, y: p.y,
+              color: st === 'locked' ? '#9c968c' : st === 'cleared' ? '#b4d6e8' : '#ffeaa8',
+              accent: st === 'locked' ? '#6a4a42' : st === 'cleared' ? '#6a9ab4' : t.accentHex,
+              minY, visible: true,
+            });
+          } else {
+            this.worldPlates.hide('ht.tag.' + t.id);
+          }
         }
       }
-      if (!nearSlot) this.worldPlates.hide('cr.active');
-      this.worldPlates.hide('cr.return');
+      if (!nearTrail) this.worldPlates.hide('ht.active');
     } else {
-      this.worldPlates.hidePrefix('cr.');
+      this.worldPlates.hidePrefix('ht.');
     }
 
-    // Pure 3D walk-in departure (no menus!) when stepping into an unlocked gateway mouth
-    for (const s of L.slots) {
-      if (!this.crossroadsUnlocked.has(s.id)) continue;
-      if (h.pos.z < s.enterZ && Math.abs(h.pos.x - s.x) < s.enterHalfW) {
-        void this.playDepartHatCeremony({ route: s.route, region: s.region, mode: s.mode, fromCrossroads: s });
+    // Seamless walk-to-trail-end departure (zero menus, zero portal doors!)
+    for (const t of routeTrails) {
+      if (!this.trailUnlocked.has(t.id)) continue;
+      const tr = t.trigger;
+      if (h.pos.x >= tr.x0 && h.pos.x <= tr.x1 && h.pos.z >= tr.z0 && h.pos.z <= tr.z1) {
+        void this.playDepartHatCeremony({ route: t.route, region: t.region, mode: t.mode, fromTrail: t });
         return;
       }
-    }
-
-    // Walk back into return passage → seamless return to Hideout
-    const rz = L.returnZone;
-    const hitReturn = this.crossroadsRoute === 'south'
-      ? (h.pos.z > rz.z0 && h.pos.x > rz.x0 - 0.15 && h.pos.x < rz.x1 + 0.15)
-      : (h.pos.x > rz.x0 && h.pos.z > rz.z0 - 0.15 && h.pos.z < rz.z1 + 0.15);
-    if (hitReturn) {
-      this.phase = 'leaving';
-      this.yardReturnEntry = this.crossroadsRoute;
-      this.inp.latch(false);
-      this.worldPlates.hidePrefix('cr.');
-      WIPE.look = 'bamboo';
-      if (this.crossroadsRoute === 'north') h.vel.set(TUNE.heroSpeed * 0.7, 0, 0);
-      else h.vel.set(0, 0, TUNE.heroSpeed * 0.7);
-      after(0.22, () => { void wipeTransit(() => this.enterYard()); });
     }
   }
   /** the training yard: dummies, summon slabs, the costume rack, the way out to a run */
   enterYard(atmo?: { time: HideoutTime; weather: HideoutWeather }) {
-    this.clearCrossroads();
+    this.clearHideoutTrails();
     clearRunSave(); this.runEntrySave = null; this.currentShopSpecial = null; this.startManualDone = false;
     this.donningHat = false; this.departAnim = null; this.camOverride = null;
     if (atmo) {
@@ -5670,7 +5580,7 @@ export class ActShow {
     return { route, region: list[ri].id, room: this.room, locale: this.locale, waves: this.plan.waves };
   }
   startRun(build = true, route: RouteId = 'south', startRegion = 0, mode: RunMode = 'chapter') {
-    this.clearCrossroads();
+    this.clearHideoutTrails();
     this.route = route;
     this.runMode = mode;
     this.firstChapterClearBonus = null;
@@ -5731,7 +5641,7 @@ export class ActShow {
   private syncHeroHat() {
     if (this.donningHat) return;
     const hat = this.hero?.a?.bones?.hat;
-    const resting = this.hatForcedOff || (!this.labOn && (this.phase === 'yard' || this.phase === 'crossroads' || (this.room < 0 && (this.phase === 'talk' || this.phase === 'pick'))));
+    const resting = this.hatForcedOff || (!this.labOn && (this.phase === 'yard' || (this.room < 0 && (this.phase === 'talk' || this.phase === 'pick'))));
     if (hat) hat.visible = !resting;
     if (this.dialogue) this.dialogue.heroHat = !resting && !!hat;
   }
@@ -5799,7 +5709,7 @@ export class ActShow {
   }
   private buildRoom(first: boolean) { return runRoomBuild(this.roomSteps(first)); }
   private *roomSteps(first: boolean): Generator<void | Promise<void>, void> {
-    this.clearCrossroads();
+    this.clearHideoutTrails();
     if (this.dialogue.on) this.dialogue.skipAll();
     this.camOverride = null;
     this.hideWorldPlates();
@@ -5967,18 +5877,14 @@ export class ActShow {
     yield;
     this.roomDrinkHeal = 0;
     // act-152: hideout uses the equipped weapon's true base moveset (no longer auto-granting run-only 刀谱 manuals unless dbgAllMoves is on)
-    const retFrom = isYard ? this.yardReturnEntry : null;
-    this.yardReturnEntry = null;
-    const yardSpawn: [number, number] = retFrom === 'south' ? [0.4, 13.5] : retFrom === 'north' ? [-12.5, -0.7] : HIDEOUT.spawn;
-    const yardYaw = retFrom === 'south' ? Math.PI : retFrom === 'north' ? Math.PI * 0.5 : -0.6;
-    this.hero = new Hero(isYard ? V3(yardSpawn[0], 0, yardSpawn[1]) : V3(ent, 0, entZ), this.wearing); this.hero.moves = this.dbgAllMoves ? ALL_MOVES : this.perks.moves; this.hero.perks = this.perks; this.hero.hp = Math.min(hp, maxHp); this.hero.maxHp = maxHp;
+    this.hero = new Hero(isYard ? V3(HIDEOUT.spawn[0], 0, HIDEOUT.spawn[1]) : V3(ent, 0, entZ), this.wearing); this.hero.moves = this.dbgAllMoves ? ALL_MOVES : this.perks.moves; this.hero.perks = this.perks; this.hero.hp = Math.min(hp, maxHp); this.hero.maxHp = maxHp;
     { const p = profile(), wid = this.currentWeaponId(p); this.hero.applyWeapon(wid, weaponLevel(p, wid)); }
     this.syncHeroHat();
     // (11-20: a new place starts still — a stick / key still held from the last one counts only once let go)
     this.inp.latch();
     this.hero.qi = isYard ? Hero.QI_MAX : Math.min(Hero.QI_MAX, Math.max(qi, TUNE.qiStart + (this.mods.startIntent > 0 ? 0.5 : 0)));   // (11-17 气: carried on; 出鞘杀气 also grants +0.5 starting qi)
     this.syncHeroMods(); this.resetCombo();
-    this.hero.a.yaw = isYard ? yardYaw : Math.PI;
+    this.hero.a.yaw = isYard ? -0.6 : Math.PI;
     // act-125: Keepsake room-entry triggers (孙媪百草香囊回血 / 杜五瓦壶老酒首战护盾 / 陆逊江东火折加火油坛)
     if (!isYard && !this.prologue) {
       const p = profile(), kid = equippedKeepsake(p, this.dbgAllWeapons);
@@ -6614,12 +6520,12 @@ export class ActShow {
       if (cut < down || needNorthUnlock || this.pendingDeathTalk || (isDuwuDead(p) && !p.seen['duwu_memorial_intro'])) after(0.85, () => { void this.hideoutArrive(cut, down); }); }
     // act-37: the rack of thirty blades — one hangs for each taken back (a boss each; ending C hangs them all)
     { const p = profile(); this.stage!.root.add(rackBlades(p.seen['ending_c'] ? 30 : bossesDown(p.seen))); }
-    // the way out: outer departure mountain road past the front gate, sign standing beside the far-end stone pier
+    // Seamless outdoor mountain-road departure signpost beside South Gate exit & real-time trail atmosphere controller
     const gx = (HIDEOUT.exit.x0 + HIDEOUT.exit.x1) / 2;
-    this.exitSign = makeSign('出发', { w: 1.3, h: 0.6, post: 0.95 }); this.exitSign.position.set(HIDEOUT.exit.x1 + 1.38, 0, HIDEOUT.exit.z - 0.95); this.stage!.root.add(this.exitSign);
-    // South departure road extends seamlessly to the piers (z = 15.6) inside HIDEOUT.floor (z1 = 16.4); the door lane opens south
-    // beyond the road end so walking out & back through the gate and mountain road is 100% two-way with zero one-way airwall!
-    const ex = { ...exitInfo(this.layout!, 'back'), id: 'left' as const, dir: [0, 1] as [number, number], lane: { x0: HIDEOUT.exit.x0, x1: HIDEOUT.exit.x1, z0: PLAY.z1 - 0.8, z1: PLAY.z1 + 3.0 }, walk: [[gx, HIDEOUT.exit.z - 1.6], [gx, HIDEOUT.exit.z + 1.0]] as Array<[number, number]> };
+    this.exitSign = makeSign('嵩南古道', { w: 1.5, h: 0.6, post: 0.95 }); this.exitSign.position.set(2.9, 0, 12.1); this.stage!.root.add(this.exitSign);
+    this.trailAtmo = new HideoutTrailAtmosphere(this.stage!.def.mood, this.yardAtmo.weather === 'rain' ? 'rain' : 'none');
+    this.trailGustT = 1.2;
+    const ex = { ...exitInfo(this.layout!, 'back'), id: 'left' as const, dir: [0, 1] as [number, number], lane: { x0: HIDEOUT.exit.x0, x1: HIDEOUT.exit.x1, z0: PLAY.z1 - 0.8, z1: PLAY.z1 + 3.0 }, walk: [[gx, 11.4], [gx, 15.8], [-20.0, 15.8]] as Array<[number, number]> };
     this.doors = [{ ex, g: new THREE.Group(), lift: 1 }];
     this.banner.show('断碑古窑', '', 1.6);
     this.log.push('yard');
@@ -11778,14 +11684,14 @@ export class ActShow {
   /** act-165 / act-174 / act-177 / dual-route: Hideout departure 3D put-on-hat ceremony (supports South Gate & West-North Gate) */
   private departAnim: { t: number; dur: number; hold: number; lifted: boolean; seated: boolean; freezeK: number | null; resolve: () => void } | null = null;
   private departZoom = 0;
-  private async playDepartHatCeremony(opts?: { preview?: boolean; freezeK?: number; route?: RouteId; region?: number; mode?: RunMode; fromCrossroads?: CrossroadsSlot }) {
+  private async playDepartHatCeremony(opts?: { preview?: boolean; freezeK?: number; route?: RouteId; region?: number; mode?: RunMode; fromTrail?: HideoutTrail }) {
     if (this.phase === 'leaving' && !opts?.preview) return;
     const h = this.hero;
     if (!h) return;
     const route: RouteId = opts?.route ?? 'south';
     const startRegion = opts?.region ?? 0;
     const mode: RunMode = opts?.mode ?? 'chapter';
-    const crSlot = opts?.fromCrossroads ?? null;
+    const trail = opts?.fromTrail ?? null;
     const E = HIDEOUT.exit, NE = HIDEOUT.northExit;
     const hasConicalHat = !!h.a.bones.hat && (
       this.wearing.id === 'fine_hat' || this.wearing.id === 'fine_hat_classic' ||
@@ -11794,8 +11700,9 @@ export class ActShow {
     );
     if (!hasConicalHat && !opts?.preview) {
       this.phase = 'leaving'; this.syncHeroHat(); WIPE.look = 'bamboo';
-      if (crSlot) h.vel.set(0, 0, -TUNE.heroSpeed * 0.8);
-      else if (route === 'north') h.vel.set(-TUNE.heroSpeed * 0.8, 0, 0);
+      if (trail) {
+        h.vel.set(Math.sin(trail.departYaw) * TUNE.heroSpeed * 0.8, 0, Math.cos(trail.departYaw) * TUNE.heroSpeed * 0.8);
+      } else if (route === 'north') h.vel.set(-TUNE.heroSpeed * 0.8, 0, 0);
       else h.vel.set(0, 0, TUNE.heroSpeed * 0.8);
       after(0.35, () => { void wipeTransit(() => this.startRun(true, route, startRegion, mode)); });
       return;
@@ -11809,13 +11716,11 @@ export class ActShow {
     this.exitGlow?.dispose(); this.exitGlow = null;
     this.northExitGlow?.dispose(); this.northExitGlow = null;
     this.inp.latch(false);
-    // Keep Liu Bai right where she stopped at the chosen exit / crossroads gateway (no jarring lateral teleport)
-    if (crSlot) {
-      const gx = Math.max(crSlot.x - 0.8, Math.min(crSlot.x + 0.8, h.pos.x));
-      const gz = Math.max(crSlot.gateZ + 0.55, Math.min(crSlot.enterZ + 0.25, h.pos.z));
-      h.pos.set(gx, 0, gz); h.vel.set(0, 0, 0);
+    // Keep Liu Bai right where she stopped at the trail fork end (zero lateral teleport)
+    if (trail) {
+      h.vel.set(0, 0, 0);
       h.a.home.copy(h.pos); h.a.root.position.copy(h.pos);
-      h.a.yaw = 0.16;
+      h.a.yaw = trail.dir === 'w' ? -0.35 : trail.dir === 'e' ? 0.35 : 0.14;
     } else if (route === 'north') {
       const gz = Math.max(NE.z0 + 0.25, Math.min(NE.z1 - 0.25, opts?.preview ? (NE.z0 + NE.z1) * 0.5 : h.pos.z));
       const gx = opts?.preview ? NE.x + 0.15 : Math.max(h.pos.x, NE.x + 0.06);
@@ -12321,10 +12226,7 @@ export class ActShow {
         this.npcMarks(dt, near);
       }
     } else { this.npcNear = null; this.hideHideoutLabels(); }
-    if (this.phase === 'crossroads') {
-      this.updateCrossroads(dt);
-    }
-    // the yard: slabs summon sparring partners, the rack swaps the costume, the south/west exits lead into the Dual 3D Crossroads
+    // the yard: slabs summon sparring partners, south/west mountain trails branch seamlessly into chapters
     if (this.phase === 'yard' && this.yard) {
       const ev = this.yard.update(dt, h.pos, h.y, this.foes.filter(f => f.st !== 'dead' && f.kind !== 'dummy').length);
       if (ev.summon) {
@@ -12337,22 +12239,7 @@ export class ActShow {
         h.pos.z = ev.plinth.z + 1.1; h.a.yaw = 0; fxSmoke(h.pos.clone().setY(0.6), 0x8a8a94, 10, { r: 0.6, spd: 1.2, up: 0.8, s: 0.4, life: 0.6 });
         this.banner.show(ev.wear.name, ev.wear.role || '', 1.2);
       }
-      const E = HIDEOUT.exit;
-      if (h.pos.z > E.z && h.pos.x > E.x0 - 0.2 && h.pos.x < E.x1 + 0.2) {
-        this.phase = 'leaving'; this.inp.latch(false); this.hideHideoutLabels(); this.hideWorldPlates();
-        WIPE.look = 'bamboo'; h.vel.set(0, 0, TUNE.heroSpeed * 0.75);
-        after(0.22, () => { void wipeTransit(() => this.enterCrossroads('south')); });
-      }
-      const NE = HIDEOUT.northExit;
-      if (h.pos.x < NE.x + 0.15 && h.pos.z > NE.z0 - 0.15 && h.pos.z < NE.z1 + 0.15) {
-        if (hideoutProgress(profile(), this.dbgAllWeapons).northUnlocked) {
-          this.phase = 'leaving'; this.inp.latch(false); this.hideHideoutLabels(); this.hideWorldPlates();
-          WIPE.look = 'bamboo'; h.vel.set(-TUNE.heroSpeed * 0.75, 0, 0);
-          after(0.22, () => { void wipeTransit(() => this.enterCrossroads('north')); });
-        } else {
-          h.pos.x = Math.max(h.pos.x, NE.x + 0.22);
-        }
-      }
+      this.updateHideoutTrails(dt);
     }
     this.decoyStep(dt); this.pinStep(dt); this.markStep(); this.dodgeGhostStep(rdt);
     // 乘风 (swiftWind) 叠层衰减 & 护体 (wardQi) 周期护盾再生
@@ -13002,10 +12889,10 @@ export class ActShow {
     const lead = this.camLeadV, want = h.pos.clone().add(lead).add(this.frameLean);
     // enemies come from the back of the room: the view sits a little ahead of the hero
     // held inside the room: 2.7 m in from the side edges, 2 m from the back, 3.2 m from the front (on the 2x stage it roams much more)
-    const nr = this.yard?.near ?? 0, xc = (PLAY.x0 + PLAY.x1) / 2, xr = (PLAY.x1 - PLAY.x0) / 2 - (this.phase === 'crossroads' ? 1.0 : 2.7) + 1.0 * nr;
-    const yardOut = (this.phase === 'yard' || (this.phase === 'leaving' && this.room === -1)) && h.pos.z > 6.2;
-    const crLook = this.phase === 'crossroads';
-    want.z -= crLook ? 1.85 : yardOut ? 0.0 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (crLook ? 0.6 : 2.0), Math.min(PLAY.z1 - (yardOut || crLook ? 0.6 : 3.2), want.z)); want.y = 0;
+    const nr = this.yard?.near ?? 0, xc = (PLAY.x0 + PLAY.x1) / 2;
+    const yardOut = (this.phase === 'yard' || (this.phase === 'leaving' && this.room === -1)) && (h.pos.z > 6.2 || h.pos.x < -13.5);
+    const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
+    want.z -= yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (yardOut ? 0.8 : 2.0), Math.min(PLAY.z1 - (yardOut ? 0.6 : 3.2), want.z)); want.y = 0;
     this.cam.lerp(want, 1 - Math.exp(-5 * rdt)); followShadow(this.cam.x, this.cam.z); this.camSprings(rdt);
     // the charge: the gold ring round the feet fills, sparks off the blade's point (faster as it fills), a flash when full
     const ch = h.charge; this.ring.visible = ch > 0.01;
@@ -13060,7 +12947,7 @@ export class ActShow {
     const B = this.hud.btns; void B;
     // the dart button shows no cool-down (a third of a second would only flicker)
     // the dart button: dark and sinking while the three reload; the lamps show the darts left
-    this.hud.showMeta = this.phase === 'yard' || this.phase === 'crossroads';
+    this.hud.showMeta = this.phase === 'yard';
     this.hud.ultLabel = weaponDef(h.weaponId).ult.name;
     this.hud.setCooldowns({ attack: 0, jump: 0, ult: 0, dash: Math.max(0, h.dashCd / TUNE.dashCd), special: h.dartReload > 0 ? h.dartReload / TUNE.dartReload : 0 });
     this.hud.setPips('special', h.dartAmmo, TUNE.dartCharges);
@@ -13279,7 +13166,7 @@ export class ActShow {
   }
   /** the world can stand still here: walking about or fighting (not the start screen, a cutscene, a conversation, the cards, a wipe) */
   canPause() {
-    return !this.adModal?.on && !this.pause.on && !this.labOn && !this.cards.on && !this.ultOn && !this.duel.locks && !this.dialogue.on && !this.timeline.on && (['yard', 'crossroads', 'intro', 'fight', 'doors'] as Phase[]).includes(this.phase);
+    return !this.adModal?.on && !this.pause.on && !this.labOn && !this.cards.on && !this.ultOn && !this.duel.locks && !this.dialogue.on && !this.timeline.on && (['yard', 'intro', 'fight', 'doors'] as Phase[]).includes(this.phase);
   }
   pauseGame() {
     if (!this.canPause() || this.botOn) return;
@@ -13333,14 +13220,6 @@ export class ActShow {
     if (this.cards.on) { this.cardT += clock.rdt; if (this.cardT > 1.2) { this.cardT = 0; this.cards.key('ok'); } return; } else this.cardT = 0;
     const live = this.foes.filter(f => f.st !== 'dead' && f.kind !== 'dummy' && !f.mem.hidden);   // (11-18: the bot can't see the hidden ones either)
     const set = (n: 'attack' | 'dash' | 'special' | 'jump', on: boolean) => { const b = I.b[n]; b.pressed = on && !b.down; b.down = on; b.held = on ? b.held + clock.rdt : 0; };
-    if (this.phase === 'crossroads') {
-      const L = crossroadsLayout(this.crossroadsRoute);
-      const tgtIdx = currentTargetChapter(profile(), this.crossroadsRoute, this.dbgAllWeapons);
-      const slot = L.slots.find(s => s.mode === 'chapter' && s.region === tgtIdx) ?? L.slots[0];
-      const tx = slot.x, tz = Math.abs(h.pos.x - slot.x) > 1.0 ? 1.5 : slot.enterZ - 0.6;
-      const v = V3(tx - h.pos.x, 0, tz - h.pos.z).normalize();
-      I.move.x = v.x; I.move.y = -v.z; set('jump', false); set('attack', false); return;
-    }
     if ((this.phase === 'doors' || this.phase === 'yard') && this.doors.length && !(this.phase === 'yard' && this.botYard())) {
       // act-19: follow the road's points in turn (the gate's mouth, through the gate, out) — a straight line ran into the wall
       const wk = this.doors[0].ex.walk; let wi = this.botWp; while (wi < wk.length - 1 && Math.hypot(wk[wi][0] - h.pos.x, wk[wi][1] - h.pos.z) < 1.0) wi++;
