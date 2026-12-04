@@ -125,12 +125,12 @@ interface PixPlane {
   h: number;
 }
 
-/** Draw a crisp integer-pixel diamond (pure fillRect scanlines, zero anti-aliased polygon blur). */
-function drawPixDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, fill: string, rim: string, hi?: string) {
+/** Draw a crisp integer-pixel sculpted gem diamond (jade / ruby / obsidian-gold tally notch). */
+function drawPixDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, fill: string, rim: string, hi?: string, dark?: string) {
   cx = Math.round(cx); cy = Math.round(cy); r = Math.max(2, Math.round(r));
   for (let dy = -r - 1; dy <= r + 1; dy++) {
     const span = (r + 1) - Math.abs(dy);
-    g.fillStyle = '#0e090c';
+    g.fillStyle = '#0c070a';
     g.fillRect(cx - span, cy + dy, span * 2 + 1, 1);
   }
   for (let dy = -r; dy <= r; dy++) {
@@ -140,80 +140,134 @@ function drawPixDiamond(g: CanvasRenderingContext2D, cx: number, cy: number, r: 
   }
   for (let dy = -(r - 1); dy <= r - 1; dy++) {
     const span = (r - 1) - Math.abs(dy);
-    g.fillStyle = hi && dy <= -Math.floor(r * 0.25) ? hi : fill;
+    g.fillStyle = hi && dy <= -Math.floor(r * 0.22) ? hi : (dark && dy >= Math.floor(r * 0.35) ? dark : fill);
     g.fillRect(cx - span, cy + dy, span * 2 + 1, 1);
   }
-}
-
-/** Draw a crisp pixel-art horizontal Han sword rushing toward the collision diamond (dir=+1 hero steel-gold, dir=-1 foe crimson). */
-function drawPixSword(g: CanvasRenderingContext2D, tipX: number, cy: number, len: number, dir: 1 | -1, isHero: boolean, glow: boolean, holdAmber = false) {
-  tipX = Math.round(tipX); cy = Math.round(cy); len = Math.max(24, Math.round(len));
-  const xStart = dir === 1 ? tipX - len : tipX;
-  const bladeLen = len - 11;
-  const bx = dir === 1 ? xStart + 11 : tipX + 3;
-  const guardX = dir === 1 ? xStart + 9 : xStart + len - 11;
-  const hiltX = dir === 1 ? xStart + 3 : xStart + len - 9;
-  const ringX = dir === 1 ? xStart : xStart + len - 3;
-
-  // 1. Ink silhouette outline
-  g.fillStyle = '#0e070a';
-  g.fillRect(xStart - 1, cy - 3, len + 2, 7);
-  g.fillRect(guardX - 1, cy - 5, 4, 11);
-
-  // 2. Blade body + sharp pixel bevel tip
-  const edgeCol = glow ? '#ffffff' : holdAmber ? '#ffe694' : isHero ? '#f4f8ff' : '#ff9886';
-  const bodyCol = holdAmber ? '#e89634' : isHero ? '#9ab0ca' : '#d82820';
-  const shadeCol = holdAmber ? '#8a3e16' : isHero ? '#52627a' : '#7c1210';
-  const bLen = Math.max(8, bladeLen - 3);
-  g.fillStyle = edgeCol; g.fillRect(bx, cy - 2, bLen, 2);
-  g.fillStyle = bodyCol; g.fillRect(bx, cy, bLen, 1);
-  g.fillStyle = shadeCol; g.fillRect(bx, cy + 1, bLen, 2);
-  if (dir === 1) {
-    g.fillStyle = edgeCol; g.fillRect(tipX - 3, cy - 2, 2, 2); g.fillRect(tipX - 1, cy - 1, 2, 2);
-    g.fillStyle = bodyCol; g.fillRect(tipX - 3, cy, 2, 2);
-  } else {
-    g.fillStyle = edgeCol; g.fillRect(tipX + 1, cy - 2, 2, 2); g.fillRect(tipX - 1, cy - 1, 2, 2);
-    g.fillStyle = bodyCol; g.fillRect(tipX + 1, cy, 2, 2);
+  if (r >= 6 && hi) {
+    // Crisp top-left pixel specular facet
+    g.fillStyle = '#fffaf0';
+    g.fillRect(cx - 2, cy - Math.floor(r * 0.45), 2, 2);
   }
-
-  // 3. Crossguard, wrapped hilt, and ring pommel
-  g.fillStyle = isHero ? '#f2c858' : '#a8261e';
-  g.fillRect(guardX, cy - 4, 2, 9);
-  g.fillStyle = isHero ? '#fff2b0' : '#ff7a64';
-  g.fillRect(guardX, cy - 4, 2, 2);
-  g.fillStyle = isHero ? '#9c241e' : '#3a2224';
-  g.fillRect(hiltX, cy - 1, 6, 3);
-  g.fillStyle = isHero ? '#e2ae42' : '#584a50';
-  g.fillRect(ringX, cy - 2, 3, 5);
-  g.fillStyle = '#140c10';
-  g.fillRect(ringX + 1, cy - 1, 1, 3);
 }
 
-/** Draw a crisp pixel-art feathered arrow flying leftward toward the center blade diamond. */
-function drawPixArrow(g: CanvasRenderingContext2D, tipX: number, cy: number, len: number, glow: boolean) {
-  tipX = Math.round(tipX); cy = Math.round(cy); len = Math.max(26, Math.round(len));
-  // Ink outline
-  g.fillStyle = '#0e070a';
-  g.fillRect(tipX - 2, cy - 2, len + 4, 5);
-  g.fillRect(tipX + len - 9, cy - 4, 9, 9);
-  // Broad steel arrowhead pointing left
-  g.fillStyle = glow ? '#ffffff' : '#e6eef8';
-  g.fillRect(tipX, cy - 1, 5, 3);
-  g.fillRect(tipX + 3, cy - 2, 3, 5);
-  g.fillStyle = '#808ca0';
-  g.fillRect(tipX + 3, cy + 1, 3, 2);
-  // Wooden shaft
-  g.fillStyle = '#b48852';
-  g.fillRect(tipX + 6, cy - 1, len - 13, 2);
-  g.fillStyle = '#6e4c28';
-  g.fillRect(tipX + 6, cy + 1, len - 13, 1);
-  // Crisp ivory-white pixel fletching feathers at tail
-  const fx = tipX + len - 8;
-  g.fillStyle = glow ? '#fff8d4' : '#f2eadc';
-  g.fillRect(fx, cy - 3, 6, 2);
-  g.fillRect(fx, cy + 2, 6, 2);
-  g.fillStyle = '#c83424';
-  g.fillRect(fx - 1, cy - 1, 2, 3);
+/** Deterministic integer hash for crisp dry-brush ink bristle edges (zero flickering noise). */
+function brushHash(x: number, seed: number): number {
+  let n = (x * 374761393 + seed * 668265263) | 0;
+  n = (n ^ (n >>> 13)) * 1274126177;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+/** Draw a ragged Chinese dry-brush obsidian ink slash stroke along a diagonal slant (pure crisp fillRect columns). */
+function drawInkBrushSlash(
+  g: CanvasRenderingContext2D,
+  x0: number,
+  x1: number,
+  yCenter: number,
+  halfH: number,
+  slope: number,
+  seed = 7,
+) {
+  const mid = (x0 + x1) * 0.5;
+  const span = Math.max(1, x1 - x0);
+  for (let x = Math.round(x0); x <= Math.round(x1); x++) {
+    const u = (x - x0) / span; // 0..1
+    const env = u < 0.14 ? u / 0.14 : u > 0.86 ? (1 - u) / 0.14 : 1;
+    const h1 = brushHash(x, seed);
+    const h2 = brushHash(x, seed + 19);
+    // Dry-brush bristle splits at tapered ends
+    if (env < 0.72 && h1 > env * 1.18) continue;
+    const cy = Math.round(yCenter + (x - mid) * slope);
+    const hh = Math.max(1, Math.round(halfH * (0.35 + 0.65 * env) + (h2 - 0.5) * 3.0));
+    g.fillStyle = '#0c080c';
+    g.fillRect(x, cy - hh, 1, hh * 2 + 1);
+    // Occasional dry-brush stray bristle dots above/below stroke
+    if (h1 > 0.86 && env > 0.25) {
+      g.fillStyle = '#181218';
+      g.fillRect(x, cy - hh - 2, 1, 1);
+    }
+    if (h2 > 0.88 && env > 0.25) {
+      g.fillStyle = '#181218';
+      g.fillRect(x, cy + hh + 2, 1, 1);
+    }
+  }
+}
+
+/** Draw a carved Han vermilion-and-gold square seal stamp (e.g. 拼 / 接 / 箭). */
+function drawSquareSeal(g: CanvasRenderingContext2D, cx: number, cy: number, half: number, ch: string, hot: boolean, crimson = false) {
+  cx = Math.round(cx); cy = Math.round(cy); half = Math.round(half);
+  const sz = half * 2 + 1;
+  g.fillStyle = '#090406';
+  g.fillRect(cx - half - 2, cy - half - 2, sz + 4, sz + 4);
+  g.fillStyle = hot ? '#fff6c8' : crimson ? '#ff7c58' : '#e4b24c';
+  g.fillRect(cx - half - 1, cy - half - 1, sz + 2, sz + 2);
+  g.fillStyle = hot ? '#e63624' : crimson ? '#d4221a' : '#b81e18';
+  g.fillRect(cx - half + 1, cy - half + 1, sz - 2, sz - 2);
+  // Subtle inner carved seal line
+  g.fillStyle = hot ? '#ffe484' : '#d89a42';
+  g.fillRect(cx - half + 2, cy - half + 2, sz - 4, 1);
+  g.fillRect(cx - half + 2, cy + half - 2, sz - 4, 1);
+  g.fillRect(cx - half + 2, cy - half + 2, 1, sz - 4);
+  g.fillRect(cx + half - 2, cy - half + 2, 1, sz - 4);
+  drawPixBold(g, ch, cx, cy + 5, 1, {
+    topCol: hot ? '#ffffff' : '#fff5d8',
+    botCol: hot ? '#ffe684' : '#f2c462',
+    outline: '#160606',
+    shadowDepth: 1,
+    eightWay: true,
+  });
+}
+
+/** Draw a crisp angled pixel-art Han blade rushing diagonally toward the center collision seal. */
+function drawPixDiagSword(
+  g: CanvasRenderingContext2D,
+  tipX: number,
+  tipY: number,
+  len: number,
+  fromLeft: boolean,
+  glow: boolean,
+  holdAmber = false,
+) {
+  // Left hero sword points down-right (+1, +0.62); right foe sword points down-left (-1, +0.62)
+  const dx = fromLeft ? -1 : 1;
+  const dy = -0.62;
+  const edgeCol = glow ? '#ffffff' : holdAmber ? '#ffe694' : fromLeft ? '#f4f8ff' : '#ff9c88';
+  const bodyCol = holdAmber ? '#e89634' : fromLeft ? '#9cb2cc' : '#d82820';
+  const shadeCol = holdAmber ? '#7c3614' : fromLeft ? '#4e5e76' : '#781412';
+  const guardCol = fromLeft ? '#e8ba4c' : '#a6261e';
+  const bladeEnd = Math.round(len * 0.78);
+  // 1. Stepped pixel ink silhouette
+  g.fillStyle = '#0c070a';
+  for (let i = 0; i <= len; i++) {
+    const px = Math.round(tipX + dx * i);
+    const py = Math.round(tipY + dy * i);
+    const thick = i < 4 ? 2 : i === bladeEnd ? 5 : i > bladeEnd ? 3 : 3;
+    g.fillRect(px - 1, py - thick, 3, thick * 2 + 1);
+  }
+  // 2. Blade body & sharp glowing cutting edge
+  for (let i = 0; i < bladeEnd; i++) {
+    const px = Math.round(tipX + dx * i);
+    const py = Math.round(tipY + dy * i);
+    g.fillStyle = edgeCol; g.fillRect(px, py - 2, 2, 2);
+    g.fillStyle = bodyCol; g.fillRect(px, py, 2, 1);
+    if (i > 3) { g.fillStyle = shadeCol; g.fillRect(px, py + 1, 2, 1); }
+  }
+  // 3. Crossguard + wrapped hilt + ring pommel
+  const gx = Math.round(tipX + dx * bladeEnd);
+  const gy = Math.round(tipY + dy * bladeEnd);
+  g.fillStyle = guardCol;
+  g.fillRect(gx - 2, gy - 4, 4, 9);
+  g.fillStyle = fromLeft ? '#fff2b0' : '#ff8068';
+  g.fillRect(gx - 2, gy - 4, 4, 2);
+  for (let i = bladeEnd + 2; i < len - 3; i++) {
+    const px = Math.round(tipX + dx * i), py = Math.round(tipY + dy * i);
+    g.fillStyle = fromLeft ? '#9c241e' : '#3a2224';
+    g.fillRect(px - 1, py - 1, 3, 3);
+  }
+  const rx = Math.round(tipX + dx * (len - 1)), ry = Math.round(tipY + dy * (len - 1));
+  g.fillStyle = fromLeft ? '#e2ae42' : '#64545c';
+  g.fillRect(rx - 2, ry - 2, 5, 5);
+  g.fillStyle = '#120a0e';
+  g.fillRect(rx - 1, ry - 1, 3, 3);
 }
 
 class DuelUi {
@@ -221,6 +275,10 @@ class DuelUi {
   private tapP: PixPlane | null = null;
   private chainP: PixPlane | null = null;
   private teleP: PixPlane | null = null;
+  private arrowRetP: PixPlane | null = null;
+  private barTop: THREE.Mesh | null = null;
+  private barBot: THREE.Mesh | null = null;
+  private barK = 0;
   private t = 0;
   private tapFlash = 0;
   private paintT = 0;
@@ -257,42 +315,76 @@ class DuelUi {
     p.mesh.visible = true;
   }
 
+  /** Subtle cinema letterbox bars framing active QTE moments (smoothly slides in/out). */
+  setCinemaBars(on: boolean, dt: number) {
+    this.barK = Math.max(0, Math.min(1, this.barK + (on ? 1 : -1) * dt * 4.8));
+    if (this.barK <= 0.005) {
+      if (this.barTop) this.barTop.visible = false;
+      if (this.barBot) this.barBot.visible = false;
+      return;
+    }
+    if (!this.barTop) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x070508, transparent: true, opacity: 0.90, depthTest: false, depthWrite: false, toneMapped: false });
+      this.barTop = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      this.barBot = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      this.barTop.renderOrder = 50;
+      this.barBot.renderOrder = 50;
+      this.L.text.scene.add(this.barTop, this.barBot);
+    }
+    const e = this.barK * this.barK * (3 - 2 * this.barK);
+    const bh = Math.max(14, Math.round(this.L.h * 0.048 * e));
+    const cx = this.L.w * 0.5;
+    this.barTop.scale.set(this.L.w + 4, bh, 1);
+    this.barTop.position.set(cx, -bh * 0.5, 0);
+    this.barTop.visible = true;
+    this.barBot!.scale.set(this.L.w + 4, bh, 1);
+    this.barBot!.position.set(cx, -(this.L.h - bh * 0.5), 0);
+    this.barBot!.visible = true;
+  }
+
   press() { this.tapFlash = 1; }
 
-  /** Brief crisp pixel-art telegraph banner during QTE lead-in (0.36~0.42s before live input window). */
-  showTelegraph(cx: number, cy: number, scale: number, k: number, title: string, sub: string, accent: string, dt: number) {
+  /** Ink-Seal & Dry-Brush Slash Telegraph banner (zero cheap rectangle box!). */
+  showTelegraph(cx: number, cy: number, scale: number, k: number, title: string, sub: string, accent: string, sealCh: string, dt: number) {
     this.t += dt;
     this.paintT += dt;
-    const W = 256, H = 72;
+    this.setCinemaBars(true, dt);
+    const W = 312, H = 86;
     const p = this.teleP = this.ensurePlane(this.teleP, W, H);
     if (this.paintT >= 0.025 || !p.mesh.visible) {
       this.paintT = 0;
       const g = p.ctx;
       g.clearRect(0, 0, W, H);
-      const slide = Math.round((1 - Math.min(1, k * 2.6)) * 14);
-      const rw = Math.round((W - 24) * Math.min(1, k * 3.0));
-      const rx = Math.round((W - rw) / 2);
-      g.fillStyle = 'rgba(12, 9, 14, 0.86)';
-      g.fillRect(rx, 6, rw, 54);
+      const enter = Math.min(1, k * 3.0);
+      const slide = Math.round((1 - enter) * 20);
+      const x0 = Math.round(14 + (1 - enter) * 44);
+      const x1 = Math.round(W - 14 - (1 - enter) * 44);
+      // Ragged diagonal dry-brush black ink slash across frame
+      drawInkBrushSlash(g, x0, x1, 42, 26, -0.036, 11);
+      // Razor accent ink-edge gleam cleanly ABOVE title & glowing progress bar BELOW sub
+      const progW = Math.round((x1 - x0 - 52) * Math.min(1, k));
       g.fillStyle = accent;
-      g.fillRect(rx, 6, rw, 2);
-      g.fillRect(rx, 58, rw, 2);
-      const progW = Math.round(rw * Math.min(1, k));
-      g.fillStyle = '#fff4c4';
-      g.fillRect(rx, 56, progW, 2);
-      drawPixBold(g, title, W / 2 - slide, 24, 1, { topCol: '#fffaf0', botCol: accent, outline: '#12080a', shadowCol: '#090406', shadowDepth: 2, eightWay: true, slant: 0.20 });
+      g.fillRect(x0 + 26, 15, Math.max(0, x1 - x0 - 52), 1);
+      g.fillStyle = '#fff4c8';
+      g.fillRect(x0 + 26, 65, Math.max(0, progW), 2);
+      // Carved vermilion seal stamp on the left flank
+      if (enter > 0.35) {
+        drawSquareSeal(g, x0 + 30, 42, 13, sealCh, k > 0.78, true);
+      }
+      drawPixBold(g, title, W / 2 + 14 - slide, 38, 1, { topCol: '#fffaf0', botCol: accent, outline: '#12080a', shadowCol: '#080406', shadowDepth: 2, eightWay: true, slant: 0.22 });
       if (sub) {
-        drawPixBold(g, sub, W / 2, 44, 1, { topCol: '#e4dac8', botCol: '#b0a490', outline: '#0e080c', shadowDepth: 0 });
+        drawPixBold(g, sub, W / 2 + 14, 57, 1, { topCol: '#efe5ce', botCol: '#bfb096', outline: '#0e080c', shadowDepth: 1 });
       }
       p.tex.needsUpdate = true;
     }
     this.placePlane(p, cx, cy, Math.round(W * scale), Math.round(H * scale));
     if (this.clashP) this.clashP.mesh.visible = false;
     if (this.chainP) this.chainP.mesh.visible = false;
+    if (this.arrowRetP) this.arrowRetP.mesh.visible = false;
     if (this.tapP) this.tapP.mesh.visible = false;
   }
 
-  /** Pure pixel-art forged-iron Clash Tug-of-War bar with win-threshold notch & enemy surge alert. */
+  /** Option A Ink-Seal Clash Tug-of-War: slanted dry-brush ink slash + blazing vermilion 「拼」 seal + vertical golden blade threshold pin! */
   showClash(
     cx: number,
     cy: number,
@@ -308,8 +400,10 @@ class DuelUi {
     this.t += dt;
     this.tapFlash = Math.max(0, this.tapFlash - dt * 6.5);
     this.paintT += dt;
+    this.setCinemaBars(true, dt);
     if (this.teleP) this.teleP.mesh.visible = false;
-    const W = 256, H = 74;
+    if (this.arrowRetP) this.arrowRetP.mesh.visible = false;
+    const W = 320, H = 96;
     const p = this.clashP = this.ensurePlane(this.clashP, W, H);
     const shouldPaint = this.paintT >= 0.025 || this.tapFlash > 0.85 || surging || !p.mesh.visible;
     if (shouldPaint) {
@@ -317,76 +411,69 @@ class DuelUi {
       const g = p.ctx;
       g.clearRect(0, 0, W, H);
 
-      // 1. Title directly above bar — turns fiery crimson-gold during Enemy Surge!
-      const topC = surging ? '#fff0d8' : this.tapFlash > 0.35 ? '#ffffff' : '#fff8cc';
-      const botC = surging ? '#ff5c42' : this.tapFlash > 0.35 ? '#ffe078' : '#e8b648';
+      // 1. Slanted calligraphic title riding along the top-left of the ink slash
+      const topC = surging ? '#fff0d8' : this.tapFlash > 0.35 ? '#ffffff' : '#fff8d4';
+      const botC = surging ? '#ff5840' : this.tapFlash > 0.35 ? '#ffe078' : '#e8b64c';
       const titleJx = surging ? Math.round(Math.sin(this.t * 68) * 2) : 0;
-      drawPixBold(g, title, W / 2 + titleJx, 18, 1, { topCol: topC, botCol: botC, outline: '#12080a', shadowCol: '#090406', shadowDepth: 1, eightWay: true, slant: 0.22 });
+      drawPixBold(g, title, W / 2 - 24 + titleJx, 22, 1, { topCol: topC, botCol: botC, outline: '#10070a', shadowCol: '#070305', shadowDepth: 2, eightWay: true, slant: 0.24 });
 
-      // 2. Forged obsidian-iron clash bar trough
-      const bx = 22, by = 41, bw = W - 44, bh = 16;
+      // 2. Slanted ~7° ragged dry-brush obsidian ink slash backdrop (replaces bulky flat rectangle!)
+      const bx0 = 36, bx1 = W - 36, bw = bx1 - bx0;
+      const midX = W * 0.5, baseY = 58, slope = -0.095;
       const joltY = this.tapFlash > 0.4 ? -1 : 0;
-      g.fillStyle = '#0c090e';
-      g.fillRect(bx - 4, by - 3 + joltY, bw + 8, bh + 6);
-      g.fillStyle = surging ? '#b83226' : '#4c5260';
-      g.fillRect(bx - 2, by - 2 + joltY, bw + 4, bh + 4);
-      g.fillStyle = surging ? '#ff7c64' : '#788092';
-      g.fillRect(bx - 2, by - 2 + joltY, bw + 4, 2);
-      for (const ex of [bx - 7, bx + bw + 1]) {
-        g.fillStyle = '#0c090e'; g.fillRect(ex - 1, by - 5 + joltY, 8, bh + 10);
-        g.fillStyle = '#404552'; g.fillRect(ex, by - 4 + joltY, 6, bh + 8);
-        g.fillStyle = '#808898'; g.fillRect(ex, by - 4 + joltY, 6, 2);
-        g.fillStyle = '#e2b24e'; g.fillRect(ex + 2, by + 2 + joltY, 2, 2); g.fillRect(ex + 2, by + bh - 4 + joltY, 2, 2);
-      }
-      g.fillStyle = '#120e16';
-      g.fillRect(bx, by + joltY, bw, bh);
+      const yAt = (x: number) => Math.round(baseY + (x - midX) * slope) + joltY;
+      drawInkBrushSlash(g, 10, W - 10, baseY + joltY, 15, slope, 23);
 
-      // 3. Left (steel-gold) vs Right (cinnabar-crimson) dual fill colliding at markerX
+      // 3. Dual slanted ink-stream fills (steel-ivory-gold vs cinnabar blood-ink) colliding at mx
       const side = herLeft ? 1 : -1;
-      const frac = Math.max(0.06, Math.min(0.94, 0.5 + m * 0.44 * side));
-      const tremor = Math.round(Math.sin(this.t * 58) * (1 + tension * 1.6 + (surging ? 1.5 : 0)));
-      const mx = Math.max(bx + 8, Math.min(bx + bw - 8, Math.round(bx + bw * frac) + tremor));
-      const leftW = Math.max(0, mx - bx);
-      const rightW = Math.max(0, bx + bw - mx);
+      const frac = Math.max(0.08, Math.min(0.92, 0.5 + m * 0.42 * side));
+      const tremor = Math.round(Math.sin(this.t * 58) * (1 + tension * 1.5 + (surging ? 1.8 : 0)));
+      const mx = Math.max(bx0 + 16, Math.min(bx1 - 16, Math.round(bx0 + bw * frac) + tremor));
 
-      const paintHalf = (x: number, w: number, isHero: boolean) => {
-        if (w <= 0) return;
-        const hi = isHero ? (this.tapFlash > 0.35 ? '#ffffff' : '#fff2b0') : (surging ? '#ffd0b8' : '#ff8a72');
-        const mid = isHero ? '#e6b446' : (surging ? '#f23624' : '#dc2c22');
-        const lo = isHero ? '#9a681c' : '#801412';
-        g.fillStyle = hi; g.fillRect(x, by + 2 + joltY, w, 3);
-        g.fillStyle = mid; g.fillRect(x, by + 5 + joltY, w, 6);
-        g.fillStyle = lo; g.fillRect(x, by + 11 + joltY, w, 3);
-        g.fillStyle = 'rgba(12, 8, 12, 0.24)';
-        for (let sx = x + 10; sx < x + w - 4; sx += 12) g.fillRect(sx, by + 2 + joltY, 1, 12);
-      };
-      paintHalf(bx, leftW, herLeft);
-      paintHalf(mx, rightW, !herLeft);
-
-      // 3.5 Golden Victory Threshold Notch (`m = +0.28`): player clearly sees how far they must push to win!
-      const winFrac = 0.5 + CLASH_WIN_LINE * 0.44 * side;
-      const wx = Math.round(bx + bw * winFrac);
-      const passedWin = m >= CLASH_WIN_LINE;
-      g.fillStyle = '#0c090e';
-      g.fillRect(wx - 2, by - 5 + joltY, 5, bh + 10);
-      g.fillStyle = passedWin ? '#fff8cc' : '#e6b84c';
-      g.fillRect(wx - 1, by - 4 + joltY, 3, bh + 8);
-
-      // 4. Center pixel collision diamond + flying sparks
-      const dR = this.tapFlash > 0.35 ? 10 : 8;
-      const dY = by + Math.floor(bh / 2) + joltY;
-      drawPixDiamond(g, mx, dY, dR, surging ? '#ff7c48' : '#ffd858', '#fff8d4', '#ffffff');
-      const spPhase = Math.floor(this.t * 20);
-      const spOffsets: Array<[number, number, string]> = [
-        [-7 - (spPhase % 4), -11 - (spPhase % 3), '#fff8c8'],
-        [6 + ((spPhase + 1) % 4), -10 - ((spPhase + 2) % 3), '#ffae38'],
-        [-5 - ((spPhase + 2) % 3), 10 + (spPhase % 3), '#ff6c38'],
-        [7 + (spPhase % 3), 9 + ((spPhase + 1) % 3), '#fff4b0'],
-      ];
-      for (const [ox, oy, col] of spOffsets) {
-        g.fillStyle = col;
-        g.fillRect(mx + ox, dY + oy, 2, 2);
+      for (let x = bx0; x <= bx1; x++) {
+        const isHeroSide = herLeft ? x < mx : x >= mx;
+        const distEdge = isHeroSide ? (herLeft ? x - bx0 : bx1 - x) : (herLeft ? bx1 - x : x - bx0);
+        // Taper dry-brush bristles at outer ends of the energy fills
+        if (distEdge < 20 && brushHash(x, 41) > distEdge / 20) continue;
+        const cy0 = yAt(x);
+        const hi = isHeroSide ? (this.tapFlash > 0.35 ? '#ffffff' : '#fff8dc') : (surging ? '#ffd4c0' : '#f2785c');
+        const mid = isHeroSide ? '#ebd07c' : (surging ? '#ec3220' : '#c8261c');
+        const lo = isHeroSide ? '#9c7834' : '#6e1010';
+        g.fillStyle = hi; g.fillRect(x, cy0 - 5, 1, 3);
+        g.fillStyle = mid; g.fillRect(x, cy0 - 2, 1, 5);
+        g.fillStyle = lo; g.fillRect(x, cy0 + 3, 1, 3);
       }
+
+      // 4. Vertical gilded Han blade-pin marking the victory threshold (`m = +0.28`)!
+      const winFrac = 0.5 + CLASH_WIN_LINE * 0.42 * side;
+      const wx = Math.round(bx0 + bw * winFrac);
+      const wy = yAt(wx);
+      const passedWin = m >= CLASH_WIN_LINE;
+      g.fillStyle = '#0a0508';
+      g.fillRect(wx - 2, wy - 20, 5, 40);
+      g.fillRect(wx - 4, wy - 22, 9, 4);
+      g.fillStyle = passedWin ? '#ffffff' : '#f0c458';
+      g.fillRect(wx - 1, wy - 19, 3, 38);
+      g.fillRect(wx - 3, wy - 21, 7, 2);
+      g.fillStyle = passedWin ? '#fff8cc' : '#a87826';
+      g.fillRect(wx, wy - 17, 1, 34);
+
+      // 5. Blazing carved vermilion pixel seal stamp 「拼」 at the exact collision point + crisp pixel sparks!
+      const my = yAt(mx);
+      const spPhase = Math.floor(this.t * 24);
+      const sparkPts: Array<[number, number, string]> = [
+        [-18 - (spPhase % 5), -11 - (spPhase % 4), '#fff8cc'],
+        [17 + ((spPhase + 1) % 5), -13 - ((spPhase + 2) % 4), '#ffae38'],
+        [-16 - ((spPhase + 2) % 4), 12 + (spPhase % 4), '#ff6438'],
+        [18 + (spPhase % 4), 10 + ((spPhase + 1) % 4), '#fff4b0'],
+        [-22 - ((spPhase + 3) % 4), -2, '#ffe068'],
+        [21 + ((spPhase + 2) % 4), 3, surging ? '#ff4a32' : '#ffd864'],
+      ];
+      for (const [ox, oy, col] of sparkPts) {
+        g.fillStyle = col;
+        g.fillRect(mx + ox, my + oy, 2, 2);
+      }
+      drawSquareSeal(g, mx, my, this.tapFlash > 0.35 ? 14 : 13, '拼', this.tapFlash > 0.35, surging);
       p.tex.needsUpdate = true;
     }
     const cssW = Math.round(W * scale), cssH = Math.round(H * scale);
@@ -415,14 +502,7 @@ class DuelUi {
           g.fillRect(sx < 0 ? px : px - 5, py, 5, 2);
           g.fillRect(px, sy < 0 ? py : py - 5, 2, 5);
         }
-        const ir = 5 + (this.tapFlash > 0.2 ? 2 : 0);
-        g.fillStyle = 'rgba(255, 224, 122, 0.22)';
-        g.fillRect(cx0 - ir, cy0 - ir, ir * 2, ir * 2);
-        g.fillStyle = cCol;
-        g.fillRect(cx0 - ir, cy0 - ir, ir * 2, 2);
-        g.fillRect(cx0 - ir, cy0 + ir - 2, ir * 2, 2);
-        g.fillRect(cx0 - ir, cy0 - ir, 2, ir * 2);
-        g.fillRect(cx0 + ir - 2, cy0 - ir, 2, ir * 2);
+        drawSquareSeal(g, cx0, cy0, 6, '拼', this.tapFlash > 0.2, false);
         tp.tex.needsUpdate = true;
       }
       const trSz = Math.round(54 * scale);
@@ -432,8 +512,8 @@ class DuelUi {
     }
   }
 
-  /** Pure pixel-art Dual-Blade Collision Track for Chain Parry (with delay-feint amber shimmer) OR Arrow Deflect track! */
-  showTrack(
+  /** Option A Ink-Seal Chain Parry: sculpted jade/ruby tally notches + dry-brush strike ribbon + diagonal clashing pixel swords + central vermilion 「接!」 seal! */
+  showChain(
     cx: number,
     cy: number,
     scale: number,
@@ -444,7 +524,6 @@ class DuelUi {
     cur: number,
     earlyWarn: boolean,
     holdCue: boolean,
-    isArrow: boolean,
     keyHint: string,
     dt: number,
     showTouchRipple: boolean,
@@ -452,8 +531,10 @@ class DuelUi {
     this.t += dt;
     this.tapFlash = Math.max(0, this.tapFlash - dt * 6.5);
     this.paintT += dt;
+    this.setCinemaBars(true, dt);
     if (this.teleP) this.teleP.mesh.visible = false;
-    const W = 256, H = 96;
+    if (this.arrowRetP) this.arrowRetP.mesh.visible = false;
+    const W = 300, H = 112;
     const p = this.chainP = this.ensurePlane(this.chainP, W, H);
     const shouldPaint = this.paintT >= 0.025 || hot || earlyWarn || holdCue || !p.mesh.visible;
     if (shouldPaint) {
@@ -461,66 +542,64 @@ class DuelUi {
       const g = p.ctx;
       g.clearRect(0, 0, W, H);
 
-      // 1. Top row: N crisp pixel diamond notches
-      const gap = 22;
+      // 1. Top row: sculpted pixel ruby/gold/jade diamond tally notches
+      const gap = 26;
       const startX = W / 2 - ((n - 1) * gap) / 2;
-      const notchY = 14;
+      const notchY = 16;
       for (let i = 0; i < n; i++) {
         const nx = Math.round(startX + i * gap);
         const st = res[i] ?? 0;
-        if (st > 0) drawPixDiamond(g, nx, notchY, 7, '#e8b642', '#fff4b8', '#ffffff');
-        else if (st < 0) drawPixDiamond(g, nx, notchY, 6, '#8a1e1a', '#d85044');
-        else if (i === cur) drawPixDiamond(g, nx, notchY, hot ? 8 : 7, hot ? '#ffffff' : holdCue ? '#f2a43c' : '#ffe694', '#ffffff', '#ffffff');
-        else drawPixDiamond(g, nx, notchY, 6, '#343846', '#6c7488');
+        if (st > 0) drawPixDiamond(g, nx, notchY, 8, '#d42e24', '#e8c064', '#ff7864', '#7e1210');
+        else if (st < 0) drawPixDiamond(g, nx, notchY, 7, '#342024', '#7a3430', '#582428', '#1a0c10');
+        else if (i === cur) drawPixDiamond(g, nx, notchY, hot ? 9 : 8, hot ? '#ffe678' : holdCue ? '#e68c32' : '#42a874', '#fff4c4', '#ffffff', '#1e5c42');
+        else drawPixDiamond(g, nx, notchY, 7, '#1d362c', '#588270', '#2c5444', '#0f1e18');
       }
 
-      // 2. Horizontal forged-iron Collision Track
-      const tx = 18, ty = 34, tw = W - 36, th = 16;
-      const midX = Math.round(W / 2), midY = ty + Math.floor(th / 2);
-      g.fillStyle = '#0c090e'; g.fillRect(tx - 3, ty - 2, tw + 6, th + 4);
-      g.fillStyle = hot ? '#c8a654' : holdCue ? '#c47834' : '#4a505e'; g.fillRect(tx - 1, ty - 1, tw + 2, th + 2);
-      g.fillStyle = '#14111a'; g.fillRect(tx, ty, tw, th);
-      g.fillStyle = 'rgba(255, 224, 132, 0.35)';
-      g.fillRect(midX, ty, 1, th);
+      // 2. Ragged horizontal dry-brush ink strike ribbon (zero flat grey box!)
+      const midX = Math.round(W / 2), midY = 58;
+      drawInkBrushSlash(g, 18, W - 18, midY, 11, 0, 31);
+      // Thin luminous sword-line seam through the ink brush
+      g.fillStyle = hot ? '#ffe890' : holdCue ? '#e68a30' : '#b89452';
+      g.fillRect(36, midY, W - 72, 1);
 
+      // 3. Two angled diagonal pixel Han blades sweeping inward into the central vermilion seal!
       const clamped = Math.max(0, Math.min(1.04, prog));
-      const travel = (tw / 2) - 10;
-      if (isArrow) {
-        // Left: Hero's waiting steel blade poised at center; Right: Pixel feathered arrow gliding steadily into the diamond!
-        drawPixSword(g, midX - 6, midY, 54, 1, true, hot);
-        const arrowTip = Math.round(tx + tw - 8 - travel * clamped);
-        drawPixArrow(g, arrowTip, midY, 44, hot);
-      } else {
-        const swordLen = 58;
-        const leftTip = Math.round(tx + 10 + travel * clamped);
-        const rightTip = Math.round(tx + tw - 10 - travel * clamped);
-        drawPixSword(g, leftTip, midY, swordLen, 1, true, hot);
-        drawPixSword(g, rightTip, midY, swordLen, -1, false, hot, holdCue);
+      const travel = 96;
+      const leftTipX = Math.round(midX - 108 + travel * clamped);
+      const rightTipX = Math.round(midX + 108 - travel * clamped);
+      const tipY = midY + 5;
+      drawPixDiagSword(g, leftTipX, tipY, 44, true, hot, false);
+      drawPixDiagSword(g, rightTipX, tipY, 44, false, hot, holdCue);
+
+      // Hesitation-feint spark shimmer on the enemy blade when holding
+      if (holdCue) {
+        const sp = Math.floor(this.t * 20) % 3;
+        g.fillStyle = '#ffe894';
+        g.fillRect(rightTipX - 4, tipY - 8 - sp, 2, 2);
+        g.fillRect(rightTipX + 6, tipY - 12 + sp, 2, 2);
       }
 
-      // Center collision diamond
+      // 4. Center sculpted vermilion-and-gold diamond seal!
       if (hot) {
-        g.fillStyle = '#fff8c0';
-        g.fillRect(midX - 1, midY - 12, 3, 25);
-        g.fillRect(midX - 12, midY - 1, 25, 3);
-        g.fillStyle = '#ffffff';
-        g.fillRect(midX, midY - 9, 1, 19);
-        g.fillRect(midX - 9, midY, 19, 1);
-        drawPixDiamond(g, midX, midY, 8, '#ffe668', '#ffffff', '#ffffff');
+        g.fillStyle = '#fff6c0';
+        g.fillRect(midX - 1, midY - 22, 3, 45);
+        g.fillRect(midX - 24, midY - 1, 49, 3);
+        drawPixDiamond(g, midX, midY, 16, '#d6261e', '#ffe478', '#f24e38', '#86100e');
+        drawPixDiamond(g, midX, midY, 13, '#b81c16', '#f2c45a', '#df382a', '#740e0c');
+        drawPixBold(g, '接!', midX + 1, midY + 6, 1, { topCol: '#ffffff', botCol: '#ffe680', outline: '#160506', shadowDepth: 1, eightWay: true, slant: 0.20 });
       } else {
-        drawPixDiamond(g, midX, midY, 5, holdCue ? '#8a4c22' : '#6a5834', holdCue ? '#f2a848' : '#d8b260', '#fff0b0');
+        drawPixDiamond(g, midX, midY, 12, holdCue ? '#8c3416' : '#6c1a16', holdCue ? '#f2a848' : '#c89a48', holdCue ? '#c85828' : '#962820', '#380a08');
+        drawPixBold(g, '接', midX, midY + 5, 1, { topCol: '#f2e4c4', botCol: '#c8a870', outline: '#120608', shadowDepth: 0 });
       }
 
-      // 3. Bottom single-word callout
+      // 5. Crisp bottom callout
       if (earlyWarn) {
         const jx = Math.round(Math.sin(this.t * 64) * 3);
-        drawPixBold(g, '太早', midX + jx, 73, 1, { topCol: '#ffd8cc', botCol: '#f07864', outline: '#180608', shadowCol: '#0a0304', shadowDepth: 1, eightWay: true });
-      } else if (hot) {
-        drawPixBold(g, isArrow ? '斩!' : '接!', midX, 74, 1, { topCol: '#ffffff', botCol: '#ffd858', outline: '#180806', shadowCol: '#8a2214', shadowDepth: 2, eightWay: true, slant: 0.24 });
+        drawPixBold(g, '太早', midX + jx, 96, 1, { topCol: '#ffd8cc', botCol: '#f07864', outline: '#180608', shadowCol: '#0a0304', shadowDepth: 1, eightWay: true });
       } else if (holdCue) {
-        drawPixBold(g, '蓄势...', midX, 73, 1, { topCol: '#ffe8b8', botCol: '#e89640', outline: '#140908', shadowDepth: 1 });
-      } else if (keyHint) {
-        drawPixBold(g, keyHint, midX, 73, 1, { topCol: '#e4dac2', botCol: '#b6a88c', outline: '#120c10', shadowDepth: 0 });
+        drawPixBold(g, '蓄势...', midX, 96, 1, { topCol: '#ffe8b8', botCol: '#e89640', outline: '#140908', shadowDepth: 1 });
+      } else if (keyHint && !hot) {
+        drawPixBold(g, keyHint, midX, 96, 1, { topCol: '#e4dac2', botCol: '#b6a88c', outline: '#120c10', shadowDepth: 0 });
       }
       p.tex.needsUpdate = true;
     }
@@ -533,14 +612,129 @@ class DuelUi {
       if (shouldPaint) {
         const g = tp.ctx;
         g.clearRect(0, 0, TW, TH);
-        const cx0 = TW / 2, cy0 = TH / 2, br = 14;
-        g.fillStyle = '#fff8c8';
-        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-          const px = cx0 + sx * br, py = cy0 + sy * br;
-          g.fillRect(sx < 0 ? px : px - 5, py, 5, 2);
-          g.fillRect(px, sy < 0 ? py : py - 5, 2, 5);
+        drawSquareSeal(g, TW / 2, TH / 2, 11, '接', true, true);
+        tp.tex.needsUpdate = true;
+      }
+      const trSz = Math.round(52 * scale);
+      this.placePlane(tp, Math.min(this.L.w - 64 * scale, this.L.w * 0.85), Math.max(84 * scale, this.L.h * 0.34), trSz, trSz);
+    } else if (this.tapP) {
+      this.tapP.mesh.visible = false;
+    }
+  }
+
+  /** Option A/D Hybrid World-Space Bullet-Time Arrow Reticle: locks directly onto the 3D flying arrow with tightening vermilion-gold brackets + 「断箭·斩!」! */
+  showArrowWorld(
+    arrowScreenX: number,
+    arrowScreenY: number,
+    topCx: number,
+    topCy: number,
+    scale: number,
+    prog: number,
+    hot: boolean,
+    n: number,
+    res: number[],
+    cur: number,
+    earlyWarn: boolean,
+    keyHint: string,
+    dt: number,
+    showTouchRipple: boolean,
+  ) {
+    this.t += dt;
+    this.tapFlash = Math.max(0, this.tapFlash - dt * 6.5);
+    this.paintT += dt;
+    this.setCinemaBars(true, dt);
+    if (this.teleP) this.teleP.mesh.visible = false;
+    if (this.clashP) this.clashP.mesh.visible = false;
+
+    const shouldPaint = this.paintT >= 0.025 || hot || earlyWarn || !this.arrowRetP?.mesh.visible;
+
+    // 1. Minimal top tally bar (clean diamond notches + hint — zero bulky box blocking the arrow corridor!)
+    const TW0 = 180, TH0 = 42;
+    const tp0 = this.chainP = this.ensurePlane(this.chainP, TW0, TH0);
+    if (shouldPaint) {
+      const g = tp0.ctx;
+      g.clearRect(0, 0, TW0, TH0);
+      const gap = 24;
+      const sx = TW0 / 2 - ((n - 1) * gap) / 2;
+      for (let i = 0; i < n; i++) {
+        const nx = Math.round(sx + i * gap);
+        const st = res[i] ?? 0;
+        if (st > 0) drawPixDiamond(g, nx, 12, 7, '#e8b642', '#fff4b8', '#ffffff');
+        else if (st < 0) drawPixDiamond(g, nx, 12, 6, '#7a1c18', '#c8483c');
+        else if (i === cur) drawPixDiamond(g, nx, 12, hot ? 8 : 7, hot ? '#ffffff' : '#9ad8f4', '#ffffff', '#ffffff');
+        else drawPixDiamond(g, nx, 12, 6, '#2a323e', '#6c7c92');
+      }
+      if (keyHint) {
+        drawInkBrushSlash(g, 42, TW0 - 42, 30, 8, 0, 53);
+        drawPixBold(g, keyHint, TW0 / 2, 35, 1, { topCol: '#f6eedc', botCol: '#d4c4a2', outline: '#0e0a0e', shadowDepth: 1 });
+      }
+      tp0.tex.needsUpdate = true;
+    }
+    this.placePlane(tp0, topCx, topCy, Math.round(TW0 * scale), Math.round(TH0 * scale));
+
+    // 2. World-space Vermilion-Gold Corner-Bracket Reticle tracking the live 3D slow-mo arrow!
+    const RW = 224, RH = 96;
+    const rp = this.arrowRetP = this.ensurePlane(this.arrowRetP, RW, RH);
+    if (shouldPaint) {
+      this.paintT = 0;
+      const g = rp.ctx;
+      g.clearRect(0, 0, RW, RH);
+      const rcx = 64, rcy = 48; // reticle centered on left-third so callout sits cleanly to its right!
+      const clamped = Math.max(0, Math.min(1, prog));
+      const br = Math.round(30 - clamped * 14); // smoothly tightens from 30 -> 16px right onto arrow tip!
+      const arm = hot ? 10 : 8;
+      const rimOut = '#0c0508';
+      const colMain = hot ? '#fff6c0' : '#e24628';
+      const colHi = hot ? '#ffffff' : '#f2c458';
+      // 4 crisp double-stepped pixel corner brackets
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const px = rcx + sx * br, py = rcy + sy * br;
+        g.fillStyle = rimOut;
+        g.fillRect(sx < 0 ? px - 1 : px - arm - 1, py - 1, arm + 3, 4);
+        g.fillRect(px - 1, sy < 0 ? py - 1 : py - arm - 1, 4, arm + 3);
+        g.fillStyle = colMain;
+        g.fillRect(sx < 0 ? px : px - arm, py, arm + 1, 2);
+        g.fillRect(px, sy < 0 ? py : py - arm, 2, arm + 1);
+        g.fillStyle = colHi;
+        g.fillRect(px, py, 2, 2);
+      }
+      // Center crosshair + blazing diagonal pixel slash mark when hot!
+      g.fillStyle = rimOut;
+      g.fillRect(rcx - 7, rcy - 1, 15, 3);
+      g.fillRect(rcx - 1, rcy - 7, 3, 15);
+      g.fillStyle = hot ? '#ffffff' : '#f0b848';
+      g.fillRect(rcx - 6, rcy, 13, 1);
+      g.fillRect(rcx, rcy - 6, 1, 13);
+      if (hot) {
+        // Razor diagonal white-gold cut-line right across the locked arrow
+        for (let k = -18; k <= 18; k++) {
+          g.fillStyle = Math.abs(k) < 10 ? '#ffffff' : '#ffe278';
+          g.fillRect(rcx + Math.round(k * 0.55), rcy - k, 2, 2);
         }
-        drawPixDiamond(g, cx0, cy0, 6, '#ffe468', '#ffffff', '#ffffff');
+        drawInkBrushSlash(g, rcx + 24, RW - 8, rcy, 13, -0.05, 61);
+        drawPixBold(g, '断箭 · 斩!', rcx + 80, rcy + 7, 1, {
+          topCol: '#ffffff', botCol: '#ff6438', outline: '#140506', shadowCol: '#090204', shadowDepth: 2, eightWay: true, slant: 0.22,
+        });
+      } else if (earlyWarn) {
+        const jx = Math.round(Math.sin(this.t * 64) * 3);
+        drawPixBold(g, '太早', rcx + 58 + jx, rcy + 6, 1, { topCol: '#ffd8cc', botCol: '#f07864', outline: '#180608', shadowDepth: 1, eightWay: true });
+      }
+      rp.tex.needsUpdate = true;
+    }
+    // Offset plane horizontally so its reticle center `(rcx = 64)` lands right on `(arrowScreenX, arrowScreenY)`!
+    const cssW = Math.round(RW * scale), cssH = Math.round(RH * scale);
+    const offsetX = (RW * 0.5 - 64) * scale;
+    const clampedX = Math.max(76 * scale, Math.min(this.L.w - 130 * scale, arrowScreenX));
+    const clampedY = Math.max(82 * scale, Math.min(this.L.h - 110 * scale, arrowScreenY));
+    this.placePlane(rp, clampedX + offsetX, clampedY, cssW, cssH);
+
+    if (showTouchRipple && hot) {
+      const TW = 48, TH = 48;
+      const tp = this.tapP = this.ensurePlane(this.tapP, TW, TH);
+      if (shouldPaint) {
+        const g = tp.ctx;
+        g.clearRect(0, 0, TW, TH);
+        drawSquareSeal(g, TW / 2, TH / 2, 11, '斩', true, true);
         tp.tex.needsUpdate = true;
       }
       const trSz = Math.round(52 * scale);
@@ -555,6 +749,10 @@ class DuelUi {
     if (this.tapP) this.tapP.mesh.visible = false;
     if (this.chainP) this.chainP.mesh.visible = false;
     if (this.teleP) this.teleP.mesh.visible = false;
+    if (this.arrowRetP) this.arrowRetP.mesh.visible = false;
+    if (this.barTop) this.barTop.visible = false;
+    if (this.barBot) this.barBot.visible = false;
+    this.barK = 0;
     this.t = 0;
     this.tapFlash = 0;
     this.paintT = 0;
@@ -846,7 +1044,7 @@ export class Duel {
       const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
       const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
       const sub = dev === 'pad' ? msg`准备连点 ${actPad('attack')}` : dev === 'key' ? msg`准备连点 ${localize(actKey('attack'))}` : '准备连点角力';
-      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.22), scale, this.t / this.teleDur, '拼刀将至', sub, '#f0bc4e', rdt);
+      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.22), scale, this.t / this.teleDur, '拼刀将至', sub, '#f0bc4e', '拼', rdt);
       if (this.t >= this.teleDur) this.startClashLive(h, f);
       return;
     }
@@ -1037,7 +1235,7 @@ export class Duel {
       const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
       const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
       const sub = msg`${this.beats.length} 连变速斩 · 撞心即按`;
-      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.21), scale, this.t / this.teleDur, '连斩来袭', sub, '#e85840', rdt);
+      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.21), scale, this.t / this.teleDur, '连斩来袭', sub, '#e85840', '接', rdt);
       if (this.t >= this.teleDur) {
         this.stage = 'run'; this.t = 0; this.ct = 0;
         this.lastDown = A.down || J.down;
@@ -1102,7 +1300,7 @@ export class Duel {
         const cx = L.w * 0.5;
         const cy = Math.max(this.host.bannerY() + 52 * scale, L.h * 0.21);
         const keyHint = dev === 'pad' ? msg`按 ${actPad('attack')}` : dev === 'key' ? msg`按 ${localize(actKey('attack'))}` : '';
-        this.ui.showTrack(cx, cy, scale, easedProg, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, holdCue, false, keyHint, rdt, touch);
+        this.ui.showChain(cx, cy, scale, easedProg, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, holdCue, keyHint, rdt, touch);
 
         if (b.pressed && b.ok && this.ct >= Math.max(b.T - 0.02, b.pressAt)) this.catchBeat(h, f, b);
         else if (!b.pressed && this.ct > b.T + this.win) this.missBeat(h, f, b);
@@ -1201,8 +1399,8 @@ export class Duel {
       // Stage each arrow neatly at a readable bullet-time distance along its line of flight!
       const toA = a.p.clone().sub(h.pos).setY(0);
       const dir = toA.lengthSq() > 1e-4 ? toA.normalize() : this.u.clone();
-      const startDist = 3.2 + i * 1.35;
-      a.p.copy(h.pos).addScaledVector(dir, startDist).setY(1.18 + (i % 2) * 0.08);
+      const startDist = 4.4 + i * 1.65;
+      a.p.copy(h.pos).addScaledVector(dir, startDist).setY(1.22 + (i % 2) * 0.06);
       a.g.position.copy(a.p);
       a.life = Math.max(a.life, 4.0);
       const dur = arrowGaps[Math.min(i, arrowGaps.length - 1)] * slow;
@@ -1237,7 +1435,7 @@ export class Duel {
       const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
       const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
       const sub = this.beats.length > 1 ? msg`${this.beats.length} 箭连袭 · 子弹时间劈反` : '子弹时间 · 凌空斩箭弹反';
-      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.21), scale, this.t / this.teleDur, '听弦 · 断箭', sub, '#9ad8f4', rdt);
+      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.21), scale, this.t / this.teleDur, '听弦 · 断箭', sub, '#9ad8f4', '箭', rdt);
       if (this.t >= this.teleDur) {
         this.stage = 'run'; this.t = 0; this.ct = 0;
         this.lastDown = A.down || J.down;
@@ -1297,7 +1495,8 @@ export class Duel {
       const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
       const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
       const keyHint = dev === 'pad' ? msg`按 ${actPad('attack')}` : dev === 'key' ? msg`按 ${localize(actKey('attack'))}` : '';
-      this.ui.showTrack(L.w * 0.5, Math.max(this.host.bannerY() + 52 * scale, L.h * 0.21), scale, prog, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, false, true, keyHint, rdt, touch);
+      const sp = worldToUi(a.p);
+      this.ui.showArrowWorld(sp.x, sp.y, L.w * 0.5, Math.max(this.host.bannerY() + 28 * scale, L.h * 0.11), scale, prog, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, keyHint, rdt, touch);
 
       if (b.pressed && b.ok && this.ct >= Math.max(b.T - 0.02, b.pressAt)) this.catchArrow(h, b);
       else if (!b.pressed && this.ct > b.T + this.win) this.missArrow(h, b);
@@ -1431,10 +1630,14 @@ export class Duel {
     else this.camK = Math.max(0, Math.min(1, this.camOut) * (1 - this.camT / 0.24));
     const h = this.host.hero(), f = this.f; if (!this.mode || !h) return;
     if (this.mode === 'arrow') {
-      const mid = h.pos.clone().addScaledVector(this.u, 1.35);
-      const D = TUNE.qteCamD * 0.88;
-      this.cBase.copy(mid).addScaledVector(this.lookDir(this.side, 0.18), D).setY(TUNE.qteCamH * 0.86 + this.lift);
-      this.cLook.copy(mid).setY(1.18); this.cFov = 31;
+      // act-250: Dramatic over-the-shoulder 3/4 framing facing STRAIGHT INTO the incoming arrow corridor (+this.u)!
+      // Heroine stands poised in lower foreground while slow-motion arrows rush head-on downrange toward her blade!
+      const shSide = V3(this.u.z, 0, -this.u.x);
+      const tryBase = (s: number) => h.pos.clone().addScaledVector(this.u, -3.15).addScaledVector(shSide, s * 1.42).setY(1.92);
+      const bRight = tryBase(1), bLeft = tryBase(-1);
+      this.cBase.copy(this.floorOk(bRight) ? bRight : this.floorOk(bLeft) ? bLeft : h.pos.clone().addScaledVector(this.u, -2.2).addScaledVector(shSide, 1.3).setY(2.35));
+      this.cLook.copy(h.pos).addScaledVector(this.u, 4.2).setY(1.24);
+      this.cFov = 34;
     } else if (f) {
       const mid = h.pos.clone().add(f.pos).multiplyScalar(0.5), k = this.tension();
       if (this.mode === 'clash') {
@@ -1449,7 +1652,7 @@ export class Duel {
     }
     this.cBase.x = Math.max(PLAY.x0 + 0.8, Math.min(PLAY.x1 - 0.8, this.cBase.x));
     this.cBase.z = Math.max(PLAY.z0 + 0.8, Math.min(PLAY.z1 + 12, this.cBase.z));
-    this.cBase.y = Math.max(2.1, this.cBase.y);
+    this.cBase.y = Math.max(this.mode === 'arrow' ? 1.65 : 2.1, this.cBase.y);
     if (!this.floorOk(this.cBase)) this.cBase.y += 2.0;
   }
   cam(p: { base: THREE.Vector3; look: THREE.Vector3; fov: number }) {

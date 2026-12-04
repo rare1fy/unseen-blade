@@ -7687,7 +7687,15 @@ export class ActShow {
     const at = f ? f.pos.clone().setY(0) : o.at.clone();
     for (const g of this.foes.slice()) { if (g === f || g.st === 'dead' || g.pos.distanceTo(at) > 1.6 + g.d.r) continue; this.hitFoe(g, Math.round(o.dmg * 0.5), at, { knock: 1.2, heavy: false, kind: 'acutS', stagger: 0.5 }); n++; }
     if (this.props) this.applyProps(this.props.hitCircle(at.x, at.z, 1.4, { src: 'hero', heavy: true, dir: [Math.sin(o.yaw), Math.cos(o.yaw)] }, this.targets()));
-    voxCrater(at, 2.0, { rays: 6, seamCol: null, spikes: 6, dust: 12, rubble: 10, life: 1.75 });
+    const widAir = this.hero?.weaponId ?? 'hanshan';
+    if (widAir === 'frost') {
+      voxDustPlume(at, 8, { r: 0.7, spd: 2.2, up: 0.9, size: 0.18, life: 0.48, cols: [0xd4eef8, 0xa8d4e6, 0x8a9aa8, 0xe8f6fc] });
+      voxRubbleBurst(at, 5, { r: 0.4, spd: 2.4, up: 3.2, size: 0.10, life: 0.55 });
+    } else if (widAir === 'hanshan') {
+      voxCrater(at, 1.25, { rays: 4, seamCol: null, spikes: 0, dust: 9, rubble: 6, life: 1.35 });
+    } else {
+      voxCrater(at, 1.85, { rays: 6, seamCol: null, spikes: 4, dust: 11, rubble: 9, life: 1.65 });
+    }
     this.leaves?.blast(at.x, at.z, 2.4, 6); cue('wallSlam', 0.8);
     if (n) this.feel('acutS', true, n); else { shake(0.2 * TUNE.shake); cue('land', 1); }
     return n;
@@ -7978,8 +7986,11 @@ export class ActShow {
     const isAirHit = f.pos.y > 0.15 || f.airV != null;
     const stuckDart = this.darts.find(dr => !dr.dead && dr.stuck === f) ?? null;
     const isMarked = (f.dartMarkT ?? 0) > 0 || !!stuckDart;
-    // act-218 扎镖震爆: melee strike on a dart-marked target pops 1 embedded dart for +35% dmg, 1.55× poise break, +1 dart refund & +0.25 Qi
-    const dartPop = cut && isMarked && !(o.kind === 'rel' && this.hero?.weaponId === 'frost') && o.kind !== 'ult' && o.kind !== 'ultTick';
+    // act-218 / act-250 扎镖震爆: melee strike on a dart-marked target pops 1 embedded dart for +35% dmg, 1.55× poise break, +1 dart refund & +0.25 Qi.
+    // Frost blade (霜鳞短刃) plants passive frost-needle marks via basic 3rd/6th hits (f.dartMarkT), which belong to Frost's own charged-release burst —
+    // so Frost only triggers 「爆镖」 when a REAL thrown dart (`stuckDart`) is embedded in the foe!
+    const hasDartForPop = this.hero?.weaponId === 'frost' ? !!stuckDart : isMarked;
+    const dartPop = cut && hasDartForPop && !(o.kind === 'rel' && this.hero?.weaponId === 'frost') && o.kind !== 'ult' && o.kind !== 'ultTick';
     const firstHit = f.hp >= f.maxHp && this.mods.firstStrikeBonus > 0 && o.kind !== 'school';
     const poise3 = archTier(this.perks, 'poise') >= 3;
     const isGaleMove = ['dcut', 'pass', 'plunge', 'launch', 'acut', 'acutS', 'swoop', 'stomp', 'overhead', 'rift'].includes(o.kind);
@@ -9285,16 +9296,37 @@ export class ActShow {
     if (this.props) this.applyProps(this.props.hitCircle(o.at.x, o.at.z, o.r, { src: 'hero', heavy: true, slide: true, dir: [Math.sin(o.yaw), Math.cos(o.yaw)] }, this.targets()));   // act-19
     const slammedPlates = this.pieces?.hitSlam(o.at.x, o.at.z, o.r, o.at.y) ?? 0;
     if (slammedPlates > 0) this.tut?.notifyPlungePlate?.();
-    voxCrater(o.at, o.highDrop ? o.r * 1.05 : o.r * 0.85, {
-      rays: o.highDrop ? 8 : 6,
-      seamCol: o.highDrop ? 0xdca84a : null,
-      seamBright: 1.24,
-      spikes: o.highDrop ? 9 : 6,
-      dust: o.highDrop ? 16 : 11,
-      rubble: o.highDrop ? 14 : 9,
-      life: o.highDrop ? 2.1 : 1.7,
-    });
-    if (o.highDrop) voxShockDustRing(o.at, 1.0, o.r * 1.05, 2);
+    const widSlam = this.hero?.weaponId ?? 'hanshan';
+    const isHeavyBlade = widSlam === 'thunder' || widSlam === 'blunt';
+    if (widSlam === 'frost') {
+      // Light ninja short-blade: crisp frost dust + tiny ice chips, zero exaggerated ground canyon!
+      const frostCols = [0xd4eef8, 0xa8d4e6, 0x7c9eb4, 0xeef8fc];
+      voxDustPlume(o.at, o.highDrop ? 12 : 8, { r: o.highDrop ? 0.95 : 0.65, spd: o.highDrop ? 2.8 : 2.1, up: 0.85, size: 0.18, life: 0.50, cols: frostCols });
+      voxRubbleBurst(o.at, o.highDrop ? 6 : 4, { r: 0.45, spd: 2.6, up: 3.2, size: 0.09, life: 0.52, cols: [0xa6e0f4, 0xd8f4fc, 0x567a90] });
+      if (o.highDrop) {
+        voxCrater(o.at, 1.15, { rays: 3, seamCol: 0x78d8ee, seamBright: 1.22, spikes: 0, dust: 5, rubble: 3, life: 1.25, dustCols: frostCols });
+      }
+    } else if (!isHeavyBlade) {
+      // Medium blade (寒山旧刀): clean dust kick + tiny shallow floor scuff on normal plunge; proper crater only on high-drop!
+      if (o.highDrop) {
+        voxCrater(o.at, o.r * 0.85, { rays: 5, seamCol: 0xdca84a, seamBright: 1.22, spikes: 3, dust: 12, rubble: 9, life: 1.65 });
+        voxShockDustRing(o.at, 0.9, o.r * 0.95, 2);
+      } else {
+        voxCrater(o.at, 1.0, { rays: 3, seamCol: null, spikes: 0, dust: 8, rubble: 5, life: 1.2 });
+      }
+    } else {
+      // Heavy blades (惊雷陌刀 / 无锋断刃): authoritative ground-cracking craters with upturned stone slabs!
+      voxCrater(o.at, o.highDrop ? o.r * 1.05 : o.r * 0.82, {
+        rays: o.highDrop ? 7 : 5,
+        seamCol: o.highDrop ? (widSlam === 'blunt' ? 0xd05832 : 0xdca84a) : null,
+        seamBright: 1.24,
+        spikes: o.highDrop ? 7 : 4,
+        dust: o.highDrop ? 15 : 10,
+        rubble: o.highDrop ? 13 : 8,
+        life: o.highDrop ? 2.0 : 1.55,
+      });
+      if (o.highDrop) voxShockDustRing(o.at, 1.0, o.r * 1.05, 2);
+    }
     this.leaves?.blast(o.at.x, o.at.z, o.r + 0.8, o.highDrop ? 8 : 5);
     if (n) this.feel('plunge', true, n); else { shake((o.highDrop ? 0.32 : 0.2) * TUNE.shake); this.camPunch(o.highDrop ? 0.04 : 0.02); cue('land', 1); }
     if (this.hero?.moves.hs_rift) this.riftOut(o.at.clone(), o.yaw, 8.5, Math.round(TUNE.atkDmg * 1.9), 'iai');
