@@ -14,9 +14,11 @@ export { smoke };
  *  and a weak moon for the shadows; the warm light comes from the fires on the water and the lanterns (point lights), and a red-brown
  *  glow along the horizon where the fleet burns. (Wulin locales set seasons: ['winter'], noSnow: true, noLeaves: true.) */
 export const WL_MOOD: Mood = {
-  sky: true, bg: 0x0c0e16, fog: 0x1c1a20, fogD: 0.02, hemiSky: 0x5a6488, hemiGround: 0x3a2a20, hemiI: 1.65, moon: 0x9aa8d0, moonI: 2.3, key: 0xffa060, keyI: 0.5,
+  // (T4 场景观感 12-05: 原来月光 2.3、火光补光只有 0.5，甲板被冷光照成青灰，和下邳的湿石板分不开。乌林的主光应该是江上烧着的船：
+  //  火光（key，暖橙、从镜头一侧来、不投影）提到 3.8，月亮压到 1.4 只管冷色的影子；甲板读成火光下的暖褐木色，水仍是黑的。)
+  sky: true, bg: 0x0c0e16, fog: 0x1c1a20, fogD: 0.02, hemiSky: 0x56608a, hemiGround: 0x5a3a26, hemiI: 1.5, moon: 0x8a9cc8, moonI: 1.4, key: 0xff8c40, keyI: 3.8,
   earth: [0x0e161e, 0x101822, 0x0c141c], mist: 0x5a3a30, mistA: 0.07, skyTop: 0x06080e, skyMid: 0x1a1420, skyHor: 0x6a2e1e, skyDisc: [0.2, 0.08, -1], skyDiscCol: [0.9, 0.42, 0.22],
-  exposure: 1.6, bloomT: 1.05, glowK: 1.8, moonPos: [-7, 14, -8],
+  exposure: 1.5, bloomT: 1.05, glowK: 1.8, moonPos: [-7, 14, -8],
 };
 
 /** Weather-responsive Wulin night mood: preserves the Chibi burning-fleet night identity while giving mist / rain / storm / embers distinct atmosphere */
@@ -33,8 +35,8 @@ export function wulinMood(weather: WeatherId = 'clear', kind: 'dock' | 'camp' | 
   }
   if (weather === 'mist') {
     m.bg = 0x121822; m.fog = 0x283240; m.fogD = 0.028;
-    m.hemiSky = 0x6a7896; m.hemiGround = 0x34302c; m.hemiI = 1.55;
-    m.moon = 0x9eb2d4; m.moonI = 1.85; m.keyI = 0.42;
+    m.hemiSky = 0x6a7896; m.hemiGround = 0x4c3a2c; m.hemiI = 1.55;
+    m.moon = 0x9eb2d4; m.moonI = 1.5; m.keyI = 2.9;
     m.mist = 0x5c687c; m.mistA = 0.14;
     m.skyMid = 0x222836; m.skyHor = 0x5a4c50; m.skyDiscCol = [0.65, 0.48, 0.42];
   } else if (weather === 'rain') {
@@ -75,7 +77,8 @@ export const WL = {
   red: 0x8a2a22, redD: 0x621c18, redL: 0xa83a2c, black: 0x221e20,
   canvas: 0xb4ae9c, canvasD: 0x948e7e, canvasL: 0xc8c2b0, rope: 0x9a8058, ropeD: 0x7a6440,
   iron: 0x4a4f5a, ironD: 0x30343c, ironL: 0x6e7480,
-  earth: 0x8a7a5e, earthD: 0x766a50, earthL: 0x9a8a6c, mud: 0x5a4c3a, reed: 0x8a8a5a, reedD: 0x6a6a44,
+  // (T4: 大营的地原来是亮黄土，和黄巾关一个色；改成江滩的湿泥——更暗、偏灰)
+  earth: 0x74695a, earthD: 0x625848, earthL: 0x857a68, mud: 0x54483a, reed: 0x8a8a5a, reedD: 0x6a6a44,
   fire: 0xff8a30, fireL: 0xffc060, ember: 0xd85a20, char: 0x2a2220, charL: 0x3e3430, ash: 0x5a524a,
   lamp: 0xffb050, paper: 0xe8dcc0, white: 0xe8e0d0,
 };

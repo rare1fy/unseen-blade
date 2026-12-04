@@ -14,7 +14,8 @@ export { frame, up, at, mir, faceOf, orient, shell, smoke };
 
 /** 下邳调色：泡水的青石、淤泥、暗青灰的水、灰木、白灰墙、黑瓦、青灰城砖、湿麻袋、铁、霜雪。每种材料两三档（本体 / 暗 / 亮） */
 export const XP = {
-  slab: 0x50585e, slabB: 0x576066, slabC: 0x4b5358, joint: 0x343a3f, slabW: 0x424a50,
+  // (T4: 石板提亮一档——地面要是全场的中间明度，人物和深色的墙、水才压得住它)
+  slab: 0x636d73, slabB: 0x6b757b, slabC: 0x5d676d, joint: 0x414950, slabW: 0x4a5359,
   mud: 0x3c3e3b, mudD: 0x313330, mudL: 0x484a45,
   shore: 0x343c40, kerb: 0x737b80, bed: 0x10171b, water: 0x24343c,
   plank: 0x5e5749, plankD: 0x453f36, plankL: 0x736b5b, wood: 0x4e4739, woodD: 0x332f29, woodL: 0x665e4f,

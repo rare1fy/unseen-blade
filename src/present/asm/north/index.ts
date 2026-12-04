@@ -206,7 +206,9 @@ export const nr3Camp: Locale = {
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N3_LANDMARKS, groups: N3_GROUPS, filler: N3_FILLER,
   seasons: ['autumn'], times: ['night'], weathers: ['clear'],
-  mood: { ...mN3, bg: 0x181924, fog: 0x242230, fogD: 0.014, hemiSky: 0x8c96b4, hemiGround: 0x483834, moon: 0xc2d0ee, moonI: 0.85, key: 0xffa652, keyI: 0.85, exposure: 1.18 },
+  // (T4 场景观感 12-05: 原来整屏藏青，深色铠甲的敌人融在地面里。军寨的主光是炉火和火把：暖的正面光（key）提到 4.4，
+  //  天光换成中性的铁灰，地面读成玄铁色而不是蓝，人物有暖色的受光面)
+  mood: { ...mN3, bg: 0x1a1616, fog: 0x2a2424, fogD: 0.014, hemiSky: 0xa8a4a8, hemiGround: 0x7a5038, hemiI: 2.1, moon: 0xd0d4e4, moonI: 1.5, key: 0xffa050, keyI: 4.4, exposure: 1.25 },
   floor: nr3Floor, far: nr3Far(false), dress: nr3Dress, infill: northInfill('n3'),
 };
 
@@ -215,7 +217,7 @@ export const nr3Forge: Locale = {
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N3_LANDMARKS, groups: N3_GROUPS, filler: N3_FILLER,
   seasons: ['autumn'], times: ['night'], weathers: ['clear'],
-  mood: { ...mN3, bg: 0x1a1620, fog: 0x2a1f28, fogD: 0.014, hemiSky: 0x9896b2, hemiGround: 0x56382e, moon: 0xcad4ee, moonI: 0.8, key: 0xff9840, keyI: 0.95, exposure: 1.2 },
+  mood: { ...mN3, bg: 0x1c1514, fog: 0x2e2220, fogD: 0.014, hemiSky: 0xa8a0a2, hemiGround: 0x84502e, hemiI: 2.1, moon: 0xd0d4e4, moonI: 1.4, key: 0xff9440, keyI: 4.8, exposure: 1.25 },
   floor: nr3Floor, far: nr3Far(true), dress: nr3Dress, infill: northInfill('n3'),
 };
 
