@@ -215,9 +215,8 @@ function soldier(elite: boolean, bow: boolean): V {
     // sculpted tapered two-tone full beard fitted cleanly to tapered jaw
     const BD = 0x261a14, BD_L = 0x3a281e, BD_D = 0x160e0a;
     v.paint(q => (q.y <= 44 && q.y >= 40 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head');
-    B(v, 'jaw', -4, 38, 5, 3, 41, 6, BD).box(-4, 42, 6, 3, 42, 6, BD_L)
-      .box(-3, 36, 5, 2, 37, 6, BD).box(-2, 35, 5, 1, 35, 6, BD_D)
-      .box(-2, 41, 6, 1, 41, 6, MOUTH);
+    B(v, 'jaw', -4, 38, 5, 3, 39, 6, BD).box(-4, 40, 6, 3, 40, 6, BD)
+      .box(-3, 36, 5, 2, 37, 6, BD).box(-2, 35, 5, 1, 35, 6, BD_D);
   }
   turban(v, { x0: -6, x1: 5, z0: -6, z1: 5, yb: 50, yt: 53, tails: TAILS(elite), glow: elite });
   if (bow) {
@@ -345,7 +344,7 @@ function brute(elite: boolean): V {
   hair(v, { y: 50, back: -4, side: 5, front: 2, skin: SK });
   v.paint(q => (q.y <= 50 && q.y >= 44 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head');
   face(v, { F: 6, eyes: [2, 3], eyeY: 49, brows: [2, 5], browY: 51, nose: [-1, 0], noseY: [47, 48], noseC: SKD });
-  B(v, 'jaw', -5, 42, 6, 4, 45, 7, BD).box(-4, 39, 6, 3, 41, 8, BD).box(-3, 37, 6, 2, 38, 7, 0x18100c).box(-4, 46, 7, 3, 46, 7, BD).box(-2, 45, 7, 1, 45, 7, MOUTH);
+  B(v, 'jaw', -5, 42, 6, 4, 43, 7, BD).box(-5, 44, 7, 4, 44, 7, BD).box(-4, 39, 6, 3, 41, 8, BD).box(-3, 37, 6, 2, 38, 7, 0x18100c);
   turban(v, { x0: -7, x1: 6, z0: -7, z1: 6, yb: 56, yt: 59, tails: TAILS(elite), glow: elite });
   // the club: a haft through the fist with an iron butt cap; a chamfered wooden head, two iron bands one cell proud, a stud in the
   // middle of each face, an iron cap
@@ -409,8 +408,8 @@ function taoist(elite: boolean): V {
   sculptHead(v, { y0: 40, y1: 53, w: 6, F: 5, zBack: -6, skin: SKIN, skinD: SKIN_D, style: 'scholar', earY: 44 });
   hair(v, { y: 44, back: -3, side: 4, front: 1 });
   face(v, { F: 5, eyes: [2, 3], eyeY: 44, brows: [2, 4], browY: 46, nose: [-1, 0], noseY: [43, 44], mouth: [-1, 0, 41] });
-  B(v, 'jaw', -4, 42, 6, 3, 42, 6, HAIR).box(-4, 41, 6, -4, 41, 6, HAIR).box(3, 41, 6, 3, 41, 6, HAIR)
-    .box(-2, 39, 4, 1, 40, 6, HAIR).box(-2, 34, 6, 1, 38, 6, HAIR).box(-1, 32, 6, 0, 33, 6, HAIR);
+  B(v, 'jaw', -2, 39, 4, 1, 39, 6, HAIR).box(-2, 40, 6, 1, 40, 6, HAIR)
+    .box(-2, 34, 6, 1, 38, 6, HAIR).box(-1, 32, 6, 0, 33, 6, HAIR);
   turban(v, { x0: -6, x1: 5, z0: -6, z1: 5, yb: 50, yt: 53, tails: TAILS(elite), glow: elite });
   // a black crown on the topknot, a gold pin through it; ELITE gets towering gilded lotus Daoist crown + sweeping black-gold crane cloak!
   B(v, 'head', -2, 56, -2, 1, 60, 1, BLACK).box(-2, 61, -2, 1, 61, 1, 0x363238).box(-5, 59, 0, 4, 59, 0, GOLD).box(-5, 59, 0, -5, 59, 0, 0xf6dc7a).box(4, 59, 0, 4, 59, 0, 0xf6dc7a);
@@ -526,8 +525,7 @@ function boss(): V {
   face(v, { F: 6, eyes: [2, 3], eyeY: 53, brows: [2, 5], browY: 55, nose: [-1, 0], noseY: [51, 53], noseC: SK_BD });
   // 脸颊黑色旋纹刺青（chulei.png 特征）
   B(v, 'head', 3, 51, 6, 4, 52, 6, EYE).box(4, 50, 6, 4, 50, 6, EYE);
-  B(v, 'jaw', -5, 46, 5, 4, 48, 7, BD).box(-5, 49, 7, 4, 49, 7, BD).box(-4, 42, 7, 3, 45, 8, BD).box(-3, 39, 7, 2, 41, 8, BD_D).box(-2, 38, 7, 1, 38, 7, BD_D);
-  B(v, 'jaw', -4, 50, 7, 3, 50, 7, BD).box(-2, 49, 7, 1, 49, 7, 0xf2ece0);
+  B(v, 'jaw', -5, 46, 5, 4, 47, 7, BD).box(-5, 48, 7, 4, 48, 7, BD).box(-4, 42, 7, 3, 45, 8, BD).box(-3, 39, 7, 2, 41, 8, BD_D).box(-2, 38, 7, 1, 38, 7, BD_D);
   // 高耸三层盘结黄巾冠（对齐 chulei.png 标志性塔状缠头黄巾＋后飘双黄带，紧贴精雕头型）
   turban(v, { x0: -7, x1: 6, z0: -7, z1: 6, yb: 60, yt: 63, tails: [[8, 8, 8], [8, 8, 6]], glow: false });
   cbox2(v, 'hat', -6, 64, -6, 5, 66, 5, YR, 2);

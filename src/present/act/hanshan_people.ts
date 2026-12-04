@@ -288,8 +288,7 @@ function buildKiller(big: boolean): V {
     else {
       B(v, 'head', -3, h0 + 6, F, -2, h0 + 6, F, C.BEARD); B(v, 'head', 1, h0 + 6, F, 2, h0 + 6, F, C.BEARD);   // heavy brows
       B(v, 'head', -1, h0 + 3, F + 1, 0, h0 + 4, F + 1, C.SKIN_D);                                           // the nose, one cell proud
-      B(v, 'head', -4, h0, F + 1, 3, h0 + 2, F + 1, C.BEARD); B(v, 'head', -3, h0 + 2, F + 1, 2, h0 + 2, F + 1, C.BEARD);
-      B(v, 'jaw', -4, h0 - 4, F + 1, 3, h0 - 1, F + 2, C.BEARD); B(v, 'jaw', -2, h0 - 7, F + 1, 1, h0 - 5, F + 2, C.BEARD);
+      B(v, 'jaw', -4, h0 - 4, F + 1, 3, h0, F + 2, C.BEARD); B(v, 'jaw', -2, h0 - 7, F + 1, 1, h0 - 5, F + 2, C.BEARD);
     }
     B(v, 'head', -5, h0 + 11, 7, 4, h0 + 11, 7, C.CLOAK_D); B(v, 'head', -5, h0 + 12, 6, 4, h0 + 12, 6, C.CLOAK_L); v.paint(q => (q.part === 'head' && q.y === h0 - 1 && q.c === C.CLOAK ? C.CLOAK_D : null));
     B(v, 'head', -1, h0 + 2, -8, 0, h0 + 11, -8, C.CLOAK_D);   // the hood's back seam

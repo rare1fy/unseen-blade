@@ -303,7 +303,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     beard2x: 'trim_dark',
     beardCol: '#262020',
     beardColLight: '#403838',
-    browY: 2, eyeY: 5, noseY: 8, mouthY: 11,
+    browY: 1, eyeY: 3, noseY: 8, mouthY: 11,
     eyeStyle: 'grim', browStyle: 'soft', mouthStyle: 'stoic',
     browCol: '#1e1a20', irisCol: '#181214', lipCol: '#804c3e',
     topShadowCol: 'rgba(72, 54, 44, 0.24)',
@@ -390,7 +390,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     beard2x: 'full_dark',
     beardCol: '#1c1514',
     beardColLight: '#382c2a',
-    browY: 4, eyeY: 8, noseY: 12, mouthY: 16,
+    browY: 3, eyeY: 6, noseY: 11, mouthY: 15,
     eyeStyle: 'grim', browStyle: 'fierce', mouthStyle: 'fierce',
     browCol: '#181212', irisCol: '#161010', lipCol: '#703a32',
     topShadowCol: 'rgba(56, 48, 52, 0.36)',
@@ -564,24 +564,88 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
   },
 };
 
+function hexToCss(hex: number): string {
+  return '#' + hex.toString(16).padStart(6, '0');
+}
+
+function liftHexCss(hex: number, k = 1.28, add = 18): string {
+  const r = Math.min(255, Math.round(((hex >> 16) & 255) * k + add));
+  const g = Math.min(255, Math.round(((hex >> 8) & 255) * k + add));
+  const b = Math.min(255, Math.round((hex & 255) * k + add));
+  return hexToCss((r << 16) | (g << 8) | b);
+}
+
+const RAW_MOUTH_HEX = new Set([0x4a2a1c, 0x4e2a1c, 0x5a2a20, 0xf2ece0]);
+
+function detectRawEyes(vc: VoxChar, matchSkin: (hex: number) => boolean): { z: number; yMin: number; yMax: number } | null {
+  const hits: Array<{ y: number; z: number }> = [];
+  for (const c of vc.cells.values()) {
+    if (c.part !== 'head' || c.z < 3 || c.x < 1 || c.x > 4) continue;
+    const m = vc.get(-1 - c.x, c.y, c.z);
+    if (!m || m.part !== 'head' || m.c !== c.c) continue;
+    if (vc.get(c.x, c.y, c.z + 1)) continue;
+    const r = (c.c >> 16) & 255, g = (c.c >> 8) & 255, b = c.c & 255;
+    const isDarkEye = r <= 24 && g <= 20 && b <= 20;
+    const isSpecialEye = c.c === 0xd8c890 || c.c === 0xe4eef4 || (c.g > 0 && c.y <= 49);
+    if (!isDarkEye && !isSpecialEye) continue;
+    let adjSkin = false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0, -2]]) {
+      const nb = vc.get(c.x + dx, c.y + dy, c.z);
+      if (nb && nb.part === 'head' && (matchSkin(nb.c) || nb.c === 0xeaeef5)) { adjSkin = true; break; }
+    }
+    if (adjSkin) hits.push({ y: c.y, z: c.z });
+  }
+  if (!hits.length) return null;
+  const byZ = new Map<number, number[]>();
+  for (const h of hits) {
+    let arr = byZ.get(h.z);
+    if (!arr) { arr = []; byZ.set(h.z, arr); }
+    arr.push(h.y);
+  }
+  let bestZ = -1, bestYs: number[] = [];
+  for (const [z, ys] of byZ) {
+    if (ys.length > bestYs.length || (ys.length === bestYs.length && z > bestZ)) { bestZ = z; bestYs = ys; }
+  }
+  return { z: bestZ, yMin: Math.min(...bestYs), yMax: Math.max(...bestYs) };
+}
+
+function sampleDominantJawBeardHex(vc: VoxChar): number | null {
+  const counts = new Map<number, number>();
+  for (const c of vc.cells.values()) {
+    if (c.part !== 'jaw' || RAW_MOUTH_HEX.has(c.c)) continue;
+    counts.set(c.c, (counts.get(c.c) ?? 0) + 1);
+  }
+  let bestHex: number | null = null, bestN = 0;
+  for (const [hex, n] of counts) {
+    if (n > bestN) { bestN = n; bestHex = hex; }
+  }
+  return bestHex;
+}
+
+function isPaleSkinModel(id: string): boolean {
+  return id.startsWith('xp_diver') || id.startsWith('nr_potter') || id.startsWith('nr_blowdart');
+}
+
 function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
   if (id.startsWith('nr_chess_b')) return null;
-  const isFrost = id.startsWith('xp_') || id.startsWith('nr_potter') || id.startsWith('nr_blowdart');
+  const isFrost = isPaleSkinModel(id);
   const matchSkin = (hex: number) => (isFrost ? (isWarmSkin(hex) || isPaleOrFrostSkin(hex)) : isWarmSkin(hex));
 
-  const countByZ = new Map<number, number>();
-  for (const c of vc.cells.values()) {
-    if (c.part !== 'head' || !matchSkin(c.c)) continue;
-    const f = vc.get(c.x, c.y, c.z + 1);
-    if (f) continue;
-    countByZ.set(c.z, (countByZ.get(c.z) ?? 0) + 1);
+  const rawEye = detectRawEyes(vc, matchSkin);
+  let zSkin = rawEye ? rawEye.z : -999;
+  if (zSkin === -999) {
+    const countByZ = new Map<number, number>();
+    for (const c of vc.cells.values()) {
+      if (c.part !== 'head' || !matchSkin(c.c)) continue;
+      if (vc.get(c.x, c.y, c.z + 1)) continue;
+      countByZ.set(c.z, (countByZ.get(c.z) ?? 0) + 1);
+    }
+    let bestCount = 0;
+    for (const [z, n] of countByZ) {
+      if (n > bestCount || (n === bestCount && z > zSkin)) { bestCount = n; zSkin = z; }
+    }
+    if (zSkin === -999 || bestCount < 2) return null;
   }
-  let zSkin = -999;
-  let bestCount = 0;
-  for (const [z, n] of countByZ) {
-    if (n > bestCount || (n === bestCount && z > zSkin)) { bestCount = n; zSkin = z; }
-  }
-  if (zSkin === -999 || bestCount < 2) return null;
 
   let xMin = 999, xMax = -999, yMin = 999, yMax = -999;
   let skinCount = 0, rSum = 0, gSum = 0, bSum = 0;
@@ -606,24 +670,32 @@ function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
   const halfW = Math.max(3, Math.min(6, Math.max(-xMin, xMax + 1)));
   const x0 = -halfW, x1 = halfW;
 
+  const isExplicitMasked =
+    id === 'killer_cloak' || id === 'xp_assassin' || id === 'xp_assassin_e' ||
+    id.startsWith('xp_frost') || id === 'xp_conscript_b' ||
+    id === 'wl_oil' || id === 'wl_oil_e' ||
+    id.startsWith('nr_potter') || id.startsWith('nr_blowdart');
+
   let eyMin = yMin, eyMax = yMax;
   for (const c of vc.cells.values()) {
     if (c.part !== 'head' || c.z !== zSkin || c.x < x0 || c.x >= x1) continue;
     if (vc.get(c.x, c.y, zSkin + 1)?.part === 'head') continue;
     if (c.y >= yMin - 1 && c.y <= yMax) {
-      if (c.y < eyMin && c.y >= yMin - 1) eyMin = c.y;
+      if (!isExplicitMasked && c.y < eyMin && c.y >= yMin - 1 && (matchSkin(c.c) || RAW_MOUTH_HEX.has(c.c))) eyMin = c.y;
       if (c.y > eyMax) eyMax = c.y;
     }
   }
-  const y0 = eyMin, y1 = eyMax + 1, spanY = y1 - y0, ch = spanY * 2;
-  const isMasked =
-    id === 'killer_cloak' || id === 'xp_assassin' || id === 'xp_assassin_e' ||
-    id === 'wl_oil' || id === 'wl_oil_e' ||
-    id.startsWith('nr_potter') || id.startsWith('nr_blowdart') ||
-    spanY <= 3;
+  // Cap top edge above bald scalps / exposed tall foreheads using exact rawEye landmark
+  const headBoneY = vc.bonesAbs.get('head')?.p.y ?? eyMin;
+  const y0 = eyMin;
+  const rawTopCap = rawEye ? rawEye.yMax + 4 : eyMax + 1;
+  const y1 = Math.min(eyMax + 1, Math.max(y0 + 3, rawTopCap));
+  const spanY = y1 - y0, ch = spanY * 2;
+  const isMasked = isExplicitMasked || spanY <= 3;
 
   let hasJawBeard = false;
   for (const c of vc.cells.values()) { if (c.part === 'jaw' && c.z >= zSkin) { hasJawBeard = true; break; } }
+  const jawBeardHex = hasJawBeard ? sampleDominantJawBeardHex(vc) : null;
 
   const ar = Math.min(242, Math.round((rSum / skinCount) * 1.07));
   const ag = Math.min(220, Math.round((gSum / skinCount) * 1.06));
@@ -640,25 +712,50 @@ function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
   const browStyle: BrowStyle = isOccult ? 'sinister' : (isRough ? 'fierce' : (isCold ? 'sword' : 'stern'));
   const mouthStyle: MouthStyle = isMasked ? 'none' : (isRough ? 'fierce' : 'stern');
 
-  const browY = isMasked ? (ch >= 10 ? Math.max(1, Math.floor(ch * 0.16)) : Math.max(0, Math.floor(ch * 0.14))) : Math.max(1, Math.floor(ch * 0.20));
-  const eyeY = isMasked ? (ch >= 10 ? Math.min(ch - 5, browY + 2) : Math.min(ch - 3, browY + 2)) : Math.min(ch - 6, browY + 3);
-  const noseY = Math.min(ch - 4, eyeY + 4);
-  const mouthY = Math.min(ch - 2, noseY + 3);
+  // Anchor brows/eyes/nose/mouth directly to the model's true anatomical rawEye landmark (never drifting onto bald scalps or 3D beards!)
+  let browY: number, eyeY: number, noseY: number, mouthY: number;
+  if (rawEye) {
+    const rawEyeMid = (rawEye.yMin + rawEye.yMax + 1) / 2;
+    const eyeCenterPx = Math.round((y1 - rawEyeMid) * 2);
+    if (isMasked) {
+      const minEyeY = ch >= 10 ? 2 : 1;
+      const maxEyeY = ch >= 10 ? Math.max(minEyeY, ch - 5) : Math.max(minEyeY, ch - 3);
+      eyeY = Math.max(minEyeY, Math.min(maxEyeY, eyeCenterPx - 2));
+      browY = Math.max(0, eyeY - (ch >= 10 ? 3 : 2));
+    } else {
+      const maxEyeY = Math.max(2, ch - 6);
+      eyeY = Math.max(2, Math.min(maxEyeY, eyeCenterPx - 2));
+      browY = Math.max(0, eyeY - 3);
+    }
+    noseY = Math.min(ch - 4, eyeY + 4);
+    const beardBottomPad = hasJawBeard ? (ch >= 20 ? 5 : 4) : 3;
+    mouthY = Math.min(ch - 2, Math.max(noseY + 2, ch - beardBottomPad));
+  } else {
+    browY = isMasked ? (ch >= 10 ? Math.max(1, Math.floor(ch * 0.16)) : Math.max(0, Math.floor(ch * 0.14))) : Math.max(1, Math.floor(ch * 0.20));
+    eyeY = isMasked ? (ch >= 10 ? Math.min(ch - 5, browY + 2) : Math.min(ch - 3, browY + 2)) : Math.min(ch - 6, browY + 3);
+    noseY = Math.min(ch - 4, eyeY + 4);
+    mouthY = Math.min(ch - 2, noseY + 3);
+  }
 
   const beard2x: Beard2xStyle =
     isMasked ? 'none' :
     hasJawBeard ? (isElderly ? 'long_grey' : 'full_dark') :
     (id === 'wl_spear_b' || id === 'cx_club' || (isRough && !id.startsWith('hj_mob')) ? 'stubble' : 'none');
 
+  const beardCol = jawBeardHex !== null ? hexToCss(jawBeardHex) : (isElderly ? '#7c7874' : '#221a16');
+  const beardColLight = jawBeardHex !== null ? liftHexCss(jawBeardHex) : (isElderly ? '#a6a09a' : '#3c302a');
+  const clearTopY = Math.max(y1 - 1, Math.min(eyMax, rawEye ? rawEye.yMax + 2 : eyMax));
+  void headBoneY;
+
   return {
     x0, x1, y0, y1, zFace: zSkin + 1,
     skin, skinShade,
-    clearNose: [-1, 0, isMasked ? y0 : y0 + 1, Math.min(y1 - 2, y0 + 5)],
-    clearSkinY: [y0, y1 - 1],
+    clearNose: [-1, 0, isMasked ? y0 : y0 + 1, Math.min(clearTopY - 1, y0 + 5)],
+    clearSkinY: [y0, clearTopY],
     maskedLower: isMasked,
     beard2x,
-    beardCol: isElderly ? '#7c7874' : '#221a16',
-    beardColLight: isElderly ? '#a6a09a' : '#3c302a',
+    beardCol,
+    beardColLight,
     browY, eyeY, noseY, mouthY,
     eyeStyle, browStyle, mouthStyle,
     browCol: isElderly ? '#7a7672' : '#1b1514',
@@ -728,9 +825,12 @@ function refineBeardAndEyepatch(vc: VoxChar, cid: string, spec: CharFaceSpec): v
   }
   if (spec.beard2x && spec.beard2x !== 'none') {
     const zF = spec.zFace;
+    const domBeard = sampleDominantJawBeardHex(vc);
     const toRemove: Array<[number, number, number]> = [];
     for (const c of vc.cells.values()) {
-      if (c.part === 'jaw' && c.z === zF && c.y >= spec.y0 + 1 && c.x >= spec.x0 && c.x < spec.x1) toRemove.push([c.x, c.y, c.z]);
+      if (c.part !== 'jaw') continue;
+      if (domBeard !== null && RAW_MOUTH_HEX.has(c.c)) c.c = domBeard;
+      if (c.z === zF && c.y >= spec.y0 + 1 && c.x >= spec.x0 && c.x < spec.x1) toRemove.push([c.x, c.y, c.z]);
     }
     if (toRemove.length) { vc.part('jaw'); for (const [x, y, z] of toRemove) vc.set(x, y, z, null); }
   }
@@ -752,7 +852,7 @@ export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpe
       const c = vc.get(x, y, spec.zFace);
       if (!c || c.part !== 'head') continue;
       const r = (c.c >> 16) & 255, g = (c.c >> 8) & 255, b = c.c & 255;
-      const looksLikeNose = isNamed || isWarmSkin(c.c) || isPaleOrFrostSkin(c.c) || (!spec.maskedLower && r > 105 && g > 65 && (r - g) < 62 && r >= g && g >= b);
+      const looksLikeNose = isNamed || isWarmSkin(c.c) || isPaleOrFrostSkin(c.c) || (r > 105 && g > 65 && (r - g) >= 14 && (r - g) < 62 && r >= g && g >= b);
       if (looksLikeNose) vc.set(x, y, spec.zFace, null);
     }
   }
@@ -762,7 +862,7 @@ export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpe
   }
 
   const headY = vc.bonesAbs.get('head')?.p.y ?? spec.y0;
-  const isFrost = cid.startsWith('xp_');
+  const isFrost = isPaleSkinModel(cid);
   vc.paint((c) => {
     if (c.part !== 'head' && c.part !== 'neck') return null;
     const match = isFrost ? (isWarmSkin(c.c) || isPaleOrFrostSkin(c.c)) : isWarmSkin(c.c);
@@ -796,6 +896,25 @@ export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpe
       }
       cell.c = spec.skin;
       cell.g = 0;
+    }
+  }
+  // Wipe stray 1-cell outer brow tips (e.g. brows:[2,4] landing on x=spec.x0-1 / spec.x1 on xp_frost & xp_conscript_b)
+  if (!isNamed) {
+    for (const bx of [spec.x0 - 1, spec.x1]) {
+      const inX = bx < 0 ? bx + 1 : bx - 1;
+      for (let y = cy0 + 2; y <= cy1; y++) {
+        const cell = vc.get(bx, y, zSkin);
+        if (!cell || cell.part !== 'head') continue;
+        if (vc.get(bx, y, spec.zFace)?.part === 'head') continue;
+        const r = (cell.c >> 16) & 255, g = (cell.c >> 8) & 255, b = cell.c & 255;
+        if (r >= 55 || g >= 50 || b >= 50) continue;
+        const below = vc.get(bx, y - 1, zSkin);
+        const inward = vc.get(inX, y, zSkin);
+        if (below?.part === 'head' && below.c === spec.skin && inward?.part === 'head' && inward.c === spec.skin) {
+          cell.c = spec.skin;
+          cell.g = 0;
+        }
+      }
     }
   }
   return spec;
@@ -1320,16 +1439,17 @@ function paintFaceFrame(
   if (spec.beard2x && spec.beard2x !== 'none') {
     const bc = spec.beardCol ?? '#201816', bl = spec.beardColLight ?? '#3c3230';
     if (spec.beard2x === 'full_silver' || spec.beard2x === 'full_dark') {
-      const sw = wide ? 3 : 2;
-      px(0, my - 2, bc, sw, h - (my - 2));
-      px(w - sw, my - 2, bc, sw, h - (my - 2));
+      const sw = 2;
+      px(0, my - 1, bc, sw, h - (my - 1));
+      px(w - sw, my - 1, bc, sw, h - (my - 1));
       px(sw, my, bc, 1, h - my);
       px(w - sw - 1, my, bc, 1, h - my);
-      px(1, my + 2, bc, w - 2, Math.max(1, h - (my + 2)));
+      px(0, my + 2, bc, w, Math.max(1, h - (my + 2)));
       px(mid - 2, my + 2, bl, 4, 1);
-      const mw = wide ? 6 : 4;
+      const mw = wide ? 5 : 4;
       px(mid - mw, my - 1, bc, mw * 2, 1);
-      px(mid - mw + 1, my - 2, bl, (mw - 1) * 2, 1);
+      if (wide) px(mid - mw + 1, my - 2, bl, (mw - 1) * 2, 1);
+      else px(mid - mw + 1, my - 1, bl, (mw - 1) * 2, 1);
       px(mid - mw - 1, my, bc, 2, 2);
       px(mid + mw - 1, my, bc, 2, 2);
     } else if (spec.beard2x === 'trim_dark') {

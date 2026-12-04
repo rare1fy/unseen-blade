@@ -36,6 +36,8 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
     const wideFaces: string[] = [];
     const untapered: string[] = [];
     const brokenStickers: string[] = [];
+    const misalignedStickers: string[] = [];
+    const RAW_MOUTH_HEX = new Set([0x4a2a1c, 0x4e2a1c, 0x5a2a20, 0xf2ece0]);
 
     const isSkinLike = (hex: number): boolean => {
       const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
@@ -45,6 +47,29 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
     };
 
     for (const d of humans) {
+      // Sample raw original eye plane BEFORE prepareActorFaceModel wipes voxel eyes
+      const raw = d.build();
+      const rawEyeHits: Array<{ y: number; z: number }> = [];
+      for (const c of raw.cells.values()) {
+        if (c.part !== 'head' || c.z < 3 || c.x < 1 || c.x > 4) continue;
+        const m = raw.get(-1 - c.x, c.y, c.z);
+        if (!m || m.part !== 'head' || m.c !== c.c) continue;
+        if (raw.get(c.x, c.y, c.z + 1)) continue;
+        const r = (c.c >> 16) & 255, g = (c.c >> 8) & 255, b = c.c & 255;
+        const isDarkEye = r <= 24 && g <= 20 && b <= 20;
+        const isPaleEye = c.c === 0xd8c890 || c.c === 0xe4eef4;
+        if (!isDarkEye && !isPaleEye) continue;
+        let adjSkin = false;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nb = raw.get(c.x + dx, c.y + dy, c.z);
+          if (nb && nb.part === 'head') {
+            const nr = (nb.c >> 16) & 255, ng = (nb.c >> 8) & 255, nb2 = nb.c & 255;
+            if (nr > 110 && ng > 75 && nb2 > 50) { adjSkin = true; break; }
+          }
+        }
+        if (adjSkin) rawEyeHits.push({ y: c.y, z: c.z });
+      }
+
       const vc = d.build();
       const spec = prepareActorFaceModel(vc, d.id);
       if (!spec) {
@@ -53,6 +78,39 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
       }
       const headCells = [...vc.cells.values()].filter(c => c.part === 'head');
       if (!headCells.length) continue;
+
+      // Ground-truth face alignment invariants:
+      // 1) Sticker zFace-1 MUST match the model's true eye plane (never hijacked onto helmet crests!)
+      // 2) Placed sticker eyes MUST land within ±1.6 voxels of original voxel eyes (never floating onto bald scalps!)
+      // 3) ZERO leftover 3D MOUTH blocks on 'jaw' (prevents double-mouths on bearded characters!)
+      const scale = spec.resScale ?? 2;
+      if (!spec.blindfolded && rawEyeHits.length) {
+        const byZ = new Map<number, number[]>();
+        for (const h of rawEyeHits) {
+          let arr = byZ.get(h.z);
+          if (!arr) { arr = []; byZ.set(h.z, arr); }
+          arr.push(h.y);
+        }
+        let rawZ = -1, bestYs: number[] = [];
+        for (const [z, ys] of byZ) if (ys.length > bestYs.length || (ys.length === bestYs.length && z > rawZ)) { rawZ = z; bestYs = ys; }
+        const rawEyeMid = (Math.min(...bestYs) + Math.max(...bestYs) + 1) / 2;
+        const placedEyeY = spec.y1 - (spec.eyeY + 2.5) / scale;
+        const eyeRowY = Math.round(placedEyeY);
+        let eyeRowW = 0;
+        for (let x = spec.x0; x < spec.x1; x++) {
+          const cell = vc.get(x, eyeRowY, spec.zFace - 1);
+          if (cell && cell.part === 'head' && vc.get(x, eyeRowY, spec.zFace)?.part !== 'head') eyeRowW++;
+        }
+        if (spec.zFace - 1 !== rawZ || Math.abs(placedEyeY - rawEyeMid) > 1.75 || eyeRowW < 6) {
+          misalignedStickers.push(`${d.id}:zSkin=${spec.zFace - 1}(rawZ=${rawZ}),eyeY=${placedEyeY.toFixed(1)}(raw=${rawEyeMid.toFixed(1)}),eyeRowW=${eyeRowW}`);
+        }
+      }
+      for (const c of vc.cells.values()) {
+        if (c.part === 'jaw' && RAW_MOUTH_HEX.has(c.c)) {
+          misalignedStickers.push(`${d.id}:doubleMouthOnJaw(${c.x},${c.y},${c.z})`);
+          break;
+        }
+      }
 
       const yMin = Math.min(...headCells.map(c => c.y));
       // Measure actual front face plane width (at the face plane z = spec.zFace - 1, excluding hoods/helm cheek-plates/hair curtains)
@@ -121,6 +179,7 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
     expect(untapered).toEqual([]);
     expect(zeroQuad).toEqual([]);
     expect(brokenStickers).toEqual([]);
+    expect(misalignedStickers).toEqual([]);
   });
 
   it('face-demo preview pipeline produces full 2x sticker faces for all named bosses, generals, NPCs & soldiers', async () => {

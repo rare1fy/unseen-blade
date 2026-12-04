@@ -322,7 +322,7 @@ function jailer(elite: boolean): V {
   v.paint(q => (q.y >= 49 && q.y <= 51 && (q.z <= -4 || q.x <= -5 || q.x >= 4) && q.c === CSK ? 0x5a4a42 : null), 'head');
   face(v, { F: 6, eyes: [2, 3], eyeY: 50, brows: [2, 5], browY: 52, nose: [-1, 0], noseY: [47, 48], noseC: CSK_D });
   v.paint(q => (q.y <= 49 && q.y >= 44 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head');
-  B(v, 'jaw', -5, 42, 6, 4, 45, 7, BD).box(-4, 41, 6, 3, 41, 7, BD).box(-2, 45, 7, 1, 45, 7, MOUTH).box(-4, 46, 7, 3, 46, 7, BD);
+  B(v, 'jaw', -5, 42, 6, 4, 43, 7, BD).box(-5, 44, 7, 4, 44, 7, BD).box(-4, 41, 6, 3, 41, 7, BD);
   if (elite) {
     // Elite 典狱刑官: iron executioner helm with crest & cheek plates fitted to sculpted skull!
     cbox2(v, 'head', -8, 53, -8, 7, 59, 7, IRON_D, 2); cbox2(v, 'head', -6, 60, -6, 5, 61, 5, IRON, 2);

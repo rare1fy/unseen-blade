@@ -152,9 +152,9 @@ function head(v: V, o: { beard?: 'full' | 'long' | 'goatee' | 'stubble'; skin?: 
   v.paint(q => (q.y >= 44 && (q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.z <= 2)) && q.c === sk ? (o.old ? 0x8a867e : HAIR) : null), 'head');
   // the face: two-row eyes, a frown, a nose one cell proud
   v.part('head').symBox(2, 44, 5, 3, 45, 5, EYE).symBox(2, 46, 5, 4, 46, 5, o.old ? 0x8a867e : HAIR).symBox(3, 47, 5, 4, 47, 5, o.old ? 0x8a867e : HAIR).box(-1, 43, 6, 0, 44, 6, SKIN_D);
-  if (o.beard === 'full') { v.paint(q => (q.y <= 43 && q.y >= 40 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head'); B(v, 'jaw', -4, 38, 5, 3, 39, 6, BD).box(-4, 40, 6, 3, 41, 6, BD).box(-3, 36, 5, 2, 37, 6, BD).box(-2, 35, 5, 1, 35, 6, shade(BD, 0.8)).box(-2, 41, 6, 1, 41, 6, MOUTH); }
-  else if (o.beard === 'long') { B(v, 'jaw', -2, 32, 5, 1, 39, 6, BD).box(-2, 40, 6, 1, 41, 6, BD).box(-1, 29, 5, 0, 31, 6, BD).box(-1, 41, 6, 0, 41, 6, MOUTH); }
-  else if (o.beard === 'goatee') { B(v, 'jaw', -2, 36, 5, 1, 39, 6, BD).box(-2, 40, 6, 1, 41, 6, BD).box(-1, 41, 6, 0, 41, 6, MOUTH); }
+  if (o.beard === 'full') { v.paint(q => (q.y <= 43 && q.y >= 40 && (q.x <= -5 || q.x >= 4) && q.z >= 0 ? BD : null), 'head'); B(v, 'jaw', -4, 38, 5, 3, 39, 6, BD).box(-4, 40, 6, 3, 40, 6, BD).box(-3, 36, 5, 2, 37, 6, BD).box(-2, 35, 5, 1, 35, 6, shade(BD, 0.8)); }
+  else if (o.beard === 'long') { B(v, 'jaw', -2, 32, 5, 1, 39, 6, BD).box(-2, 40, 6, 1, 40, 6, BD).box(-1, 29, 5, 0, 31, 6, BD); }
+  else if (o.beard === 'goatee') { B(v, 'jaw', -2, 36, 5, 1, 39, 6, BD).box(-2, 40, 6, 1, 40, 6, BD); }
   else if (o.beard === 'stubble') { B(v, 'head', -3, 40, 5, 2, 41, 5, 0x6a5444).box(-2, 41, 5, 1, 41, 5, MOUTH); }
   else B(v, 'head', -2, 41, 5, 1, 41, 5, MOUTH);
 }
@@ -533,9 +533,9 @@ function cuiXuan(): V {
   B(v, 'head', -6, 47, -1, -6, 48, 2, GR_H).box(5, 47, -1, 5, 48, 2, GR_H).box(-3, 51, 5, -1, 52, 5, GR_H);
   v.part('head').symBox(2, 45, 5, 3, 46, 5, EYE).symBox(2, 47, 5, 4, 47, 5, 0x1b181c).box(-1, 44, 6, 0, 45, 6, SK_D);
   const B_M = 0x1b181c;
-  B(v, 'jaw', -3, 42, 4, 2, 42, 5, B_M).box(-4, 35, 5, -3, 41, 5, B_M).box(2, 35, 5, 3, 41, 5, B_M)
+  B(v, 'jaw', -4, 35, 5, -3, 40, 5, B_M).box(2, 35, 5, 3, 40, 5, B_M)
     .box(-4, 38, 5, -3, 40, 5, GR_H).box(2, 38, 5, 3, 40, 5, GR_H)
-    .box(-2, 31, 5, 1, 41, 6, B_M).box(-1, 33, 6, 0, 39, 6, GR_H).box(-1, 28, 5, 0, 30, 6, B_M).box(-1, 41, 6, 0, 41, 6, MOUTH);
+    .box(-2, 31, 5, 1, 40, 6, B_M).box(-1, 33, 6, 0, 39, 6, GR_H).box(-1, 28, 5, 0, 30, 6, B_M).box(-2, 41, 6, 1, 41, 6, B_M);
   liangguan(v, false); fanAndBlade(v); return v;
 }
 
