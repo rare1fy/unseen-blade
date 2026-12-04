@@ -94,7 +94,7 @@ describe('pad makers', () => {
   });
   it('names the buttons by position in each family', () => {
     expect([0, 1, 2, 3].map(i => padName(i, 'xbox'))).toEqual(['A', 'B', 'X', 'Y']);
-    expect([0, 1, 2, 3].map(i => padName(i, 'ps'))).toEqual(['✕', '○', '□', '△']);
+    expect([0, 1, 2, 3].map(i => padName(i, 'ps'))).toEqual(['×', '○', '□', '△']);
     expect([0, 1, 2, 3].map(i => padName(i, 'ns'))).toEqual(['B', 'A', 'Y', 'X']);
     expect(padName(7, 'ns')).toBe('ZR'); expect(keyName(' ')).toBe('空格'); expect(keyName('j')).toBe('J');
   });

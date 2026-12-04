@@ -92,7 +92,7 @@ describe('uiScale responsive scaling (act-146)', () => {
         expect(uiConsoleFooter(kind, 'pad')).not.toMatch(/\b(Enter|Esc|Tab)\b|Q\s*\/\s*E/);
         expect(uiConsoleFooter(kind, 'key')).not.toMatch(/\b(LB|RB|View)\b/);
       }
-      expect(uiBackLabel('touch')).toBe('◄ 返回');
+      expect(uiBackLabel('touch')).toBe('◀ 返回');
       expect(uiPrimaryBtnLabel('佩带', 'touch')).toBe('佩带');
       expect(uiSubBtnLabel('淬炼升阶', 'touch')).toBe('淬炼升阶');
       expect(uiExpandLabel('拓悟性', 'touch')).toBe('拓悟性');

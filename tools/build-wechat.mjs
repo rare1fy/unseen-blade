@@ -142,18 +142,45 @@ from fontTools.ttLib import TTFont
 root, src, dst = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 f = TTFont(src)
 try:
-    chars = set(''.join(chr(c) for c in range(32, 127)) + '，。、；：？！“”‘’（）《》【】「」『』…—～·％＋－×÷＝＜＞０１２３４５６７８９　←↑→↓★☆●○■□▲△◆◇✓✕一二三四五六七八九十百千万亿零年月日时分秒')
-    en = json.loads((root / 'src/present/act/en.json').read_text(encoding='utf-8'))
-    for k, v in en.items(): chars.update(k); chars.update(v)
-    sc = json.loads((root / 'src/present/act/scriptData.json').read_text(encoding='utf-8'))
-    for lines in sc.values():
-        for l in lines: chars.update(l.get('text', '')); chars.update(l.get('speaker', ''))
-    for p in (root / 'src').rglob('*.ts'):
-        txt = p.read_text(encoding='utf-8', errors='ignore')
-        txt = re.sub(r'//.*', '', txt)
-        txt = re.sub(r'/\\*[\\s\\S]*?\\*/', '', txt)
-        for ch in txt:
-            if ord(ch) > 0x7e: chars.add(ch)
+    chars = set(''.join(chr(c) for c in range(32, 127)) + '，。、；：？！“”‘’（）《》【】「」『』…—～·％＋－×÷＝＜＞０１２３４５６７８９　←↑→↓★☆●○■□▲△▼▽◀▶◆◇ⅠⅡⅢ一二三四五六七八九十百千万亿零年月日时分秒')
+    skip_parts = {'compare-demo', 'concept-demo', 'crossroads-demo', 'face-demo', 'side-demo', 'liubai-preview', 'polyfork-liubai', 'polyfork-stage1', 'stage1-showcase'}
+    skip_files = {'lab.ts', 'tunePanel.ts', 'animPreview.ts', 'movesPreview.ts'}
+    def walk_json(v):
+        if isinstance(v, str): chars.update(v)
+        elif isinstance(v, list):
+            for x in v: walk_json(x)
+        elif isinstance(v, dict):
+            for k, x in v.items(): chars.update(k); walk_json(x)
+    def strip_comments(code):
+        out, i, n = [], 0, len(code)
+        while i < n:
+            c = code[i]
+            if c in ("'", '"', '\`'):
+                q = c; out.append(c); i += 1
+                while i < n:
+                    ch = code[i]; out.append(ch)
+                    if ch == '\\\\' and i + 1 < n: out.append(code[i + 1]); i += 2; continue
+                    i += 1
+                    if ch == q: break
+            elif c == '/' and i + 1 < n and code[i + 1] == '/':
+                i += 2
+                while i < n and code[i] != '\\n': i += 1
+            elif c == '/' and i + 1 < n and code[i + 1] == '*':
+                i += 2
+                while i + 1 < n and not (code[i] == '*' and code[i + 1] == '/'): i += 1
+                i += 2
+            else: out.append(c); i += 1
+        return ''.join(out)
+    for p in (root / 'src').rglob('*'):
+        if not p.is_file() or p.name in skip_files or any(part in skip_parts or part.endswith('-demo') for part in p.parts): continue
+        if p.suffix == '.json':
+            walk_json(json.loads(p.read_text(encoding='utf-8')))
+        elif p.suffix in ('.ts', '.js'):
+            txt = strip_comments(p.read_text(encoding='utf-8', errors='ignore'))
+            txt = re.sub(r'\\\\u\\{([0-9a-fA-F]+)\\}', lambda m: chr(int(m.group(1), 16)), txt)
+            txt = re.sub(r'\\\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), txt)
+            for ch in txt:
+                if ord(ch) > 0x7e: chars.add(ch)
     cmap = f.getBestCmap() or {}
     keep = [cp for cp in cmap if chr(cp) in chars]
     opt = subset.Options(); opt.hinting = True; opt.layout_features = ['*']; opt.name_IDs = ['*']; opt.notdef_outline = True

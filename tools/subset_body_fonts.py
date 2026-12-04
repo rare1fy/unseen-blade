@@ -4,7 +4,7 @@ Noto Serif SC (思源宋体, variable, instanced at wght 600), Noto Sans SC (思
 Character set: printable ASCII + common CJK punctuation + every non-ASCII character in src/**/*.{ts,js,json}, including decoded translations.
 Re-run after adding player-facing copy:  python tools/subset_body_fonts.py
 """
-import json, pathlib
+import json, pathlib, re
 from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
@@ -15,17 +15,61 @@ if not SRC.is_dir():  # a linked worktree lives one directory deeper than the ma
     SRC = ROOT.parent.parent / 'fonts' / 'body_src'
 OUT = ROOT / 'fonts' / 'body'
 FONTS = [('wenkai', 'LXGWWenKaiGBScreen.ttf', None), ('serif', 'NotoSerifSC.ttf', 600), ('sans', 'NotoSansSC.ttf', 500)]
-BASE = ''.join(chr(c) for c in range(32, 127)) + '，。、；：？！“”‘’（）《》【】「」『』…—～·％＋－×÷＝＜＞０１２３４５６７８９　←↑→↓★☆●○■□▲△'
+BASE = ''.join(chr(c) for c in range(32, 127)) + '，。、；：？！“”‘’（）《》【】「」『』…—～·％＋－×÷＝＜＞０１２３４５６７８９　←↑→↓★☆●○■□▲△▼▽◀▶◆◇ⅠⅡⅢ一二三四五六七八九十百千万亿零年月日时分秒'
+SKIP_PARTS = {'compare-demo', 'concept-demo', 'crossroads-demo', 'face-demo', 'side-demo',
+              'liubai-preview', 'polyfork-liubai', 'polyfork-stage1', 'stage1-showcase'}
+
+def _strip_comments(code: str) -> str:
+    out, i, n = [], 0, len(code)
+    while i < n:
+        c = code[i]
+        if c in ("'", '"', '`'):
+            q = c; out.append(c); i += 1
+            while i < n:
+                ch = code[i]; out.append(ch)
+                if ch == '\\' and i + 1 < n:
+                    out.append(code[i + 1]); i += 2; continue
+                i += 1
+                if ch == q: break
+        elif c == '/' and i + 1 < n and code[i + 1] == '/':
+            i += 2
+            while i < n and code[i] != '\n': i += 1
+        elif c == '/' and i + 1 < n and code[i + 1] == '*':
+            i += 2
+            while i + 1 < n and not (code[i] == '*' and code[i + 1] == '/'): i += 1
+            i += 2
+        else:
+            out.append(c); i += 1
+    return ''.join(out)
+
+def _decode_u(text: str) -> str:
+    text = re.sub(r'\\u\{([0-9a-fA-F]+)\}', lambda m: chr(int(m.group(1), 16)), text)
+    return re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text)
+
+def _walk_json(v, out: set[str]):
+    if isinstance(v, str): out.update(v)
+    elif isinstance(v, list):
+        for x in v: _walk_json(x, out)
+    elif isinstance(v, dict):
+        for k, x in v.items():
+            out.update(k); _walk_json(x, out)
 
 def game_chars():
     out = set(BASE)
     for p in (ROOT / 'src').rglob('*'):
-        if p.suffix in ('.ts', '.js', '.json') and p.is_file():
-            for ch in p.read_text(encoding='utf-8', errors='ignore'):
+        if not p.is_file() or any(part in SKIP_PARTS or part.endswith('-demo') for part in p.parts):
+            continue
+        if p.suffix == '.json':
+            try: _walk_json(json.loads(p.read_text(encoding='utf-8')), out)
+            except Exception: pass
+        elif p.suffix in ('.ts', '.js'):
+            txt = _decode_u(_strip_comments(p.read_text(encoding='utf-8', errors='ignore')))
+            for ch in txt:
                 if ord(ch) > 0x7e: out.add(ch)
-    english = json.loads((ROOT / 'src/present/act/en.json').read_text(encoding='utf-8'))
-    for value in english.values():
-        out.update(value)
+    idx = ROOT / 'index.html'
+    if idx.is_file():
+        for ch in idx.read_text(encoding='utf-8', errors='ignore'):
+            if ord(ch) > 0x7e: out.add(ch)
     return ''.join(sorted(out))
 
 def main():
