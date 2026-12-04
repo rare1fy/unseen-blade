@@ -12,7 +12,7 @@ import { setPixel } from './pixel';
 import { QUALITY } from './quality';
 
 export type CraftMode = 'off' | 'ink' | 'dunhuang' | 'hd2d' | 'diorama';
-export const CRAFT_ORDER: CraftMode[] = ['off', 'ink', 'dunhuang', 'hd2d', 'diorama'];
+export const CRAFT_ORDER: CraftMode[] = ['dunhuang', 'off', 'ink', 'hd2d', 'diorama'];
 const MODE_ID: Record<CraftMode, number> = { off: 0, ink: 1, hd2d: 2, diorama: 3, dunhuang: 4 };
 const STYLE_NAME: Record<CraftMode, string> = {
   off: '经典',
@@ -28,12 +28,12 @@ export const PX_POLISH = {
 };
 
 export const DH_GRADE = {
-  /** Apply Dunhuang mineral fresco color grading (lapis shadow / malachite-ochre mid / xuan-cream highlight) onto Classic 2x pixel-voxel style */
-  on: true,
+  /** Optional Dunhuang mineral color grading overlay on Classic 2x mode (off by default now that Dunhuang 2x is the standalone default preset) */
+  on: false,
 };
 
 export const CRAFT = {
-  mode: 'off' as CraftMode,
+  mode: 'dunhuang' as CraftMode,
   get on() { return this.mode !== 'off'; },
   /** live-tunable multipliers */
   dof: 1.0,
@@ -45,11 +45,11 @@ export const CRAFT = {
 /** Shared shader uniforms updated live without recompiling materials */
 export const CRAFTU = {
   /** 0 = off, 1 = ink, 2 = hd2d, 3 = diorama, 4 = dunhuang */
-  uCraft: { value: 0 },
+  uCraft: { value: 4 },
   /** 1 = classic 2x pixel polish active (when uCraft == 0) */
   uPxPolish: { value: 1 },
   /** 1 = Dunhuang mineral color grading active on classic 2x (when uCraft == 0) */
-  uDhGrade: { value: 1 },
+  uDhGrade: { value: 0 },
   uCraftDof: { value: 0 },
   uCraftGrain: { value: 1 },
   uCraftSpec: { value: 1 },
@@ -85,7 +85,7 @@ export function setCraft(target: CraftMode | boolean | number | string, keepPixe
   CRAFTU.uCraft.value = MODE_ID[next];
   if (!keepPixel) {
     // always lock each preset to its canonical pixel size so earlier pixel settings never contaminate the chosen look
-    if (next === 'off' || next === 'hd2d') setPixel(true, 2);
+    if (next === 'off' || next === 'hd2d' || next === 'dunhuang') setPixel(true, 2);
     else setPixel(true, 1);
   }
   if (persist) {
@@ -118,20 +118,9 @@ export function readCraftFlag(query: (k: string) => string | null): CraftMode | 
   return parseMode(q);
 }
 
-/** Detect whether the current host is a phone / mini-game (default: classic 2x) vs desktop PC (default: ink woodblock). */
-export function defaultCraftMode(platform: Platform): CraftMode {
-  if (platform.name === 'wx' || platform.name === 'tt') return 'off';
-  try {
-    const nav = globalThis.navigator as (Navigator & { maxTouchPoints?: number }) | undefined;
-    const ua = String(nav?.userAgent ?? '');
-    if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS|MicroMessenger/i.test(ua)) return 'off';
-    const win = typeof window !== 'undefined' ? window : undefined;
-    const coarse = !!win?.matchMedia?.('(pointer: coarse)')?.matches;
-    const fine = !!win?.matchMedia?.('(pointer: fine)')?.matches;
-    // Only treat as mobile/touch-only when there is no fine mouse pointer (Windows touchscreen laptops report maxTouchPoints > 0 AND fine: true)
-    if ((coarse || (nav?.maxTouchPoints ?? 0) > 0) && !fine) return 'off';
-  } catch { /* desktop fallback */ }
-  return 'ink';
+/** Default visual style preset: locked 2x Dunhuang Fresco (mobile-safe via 2x pixel buffer + uFastPost). */
+export function defaultCraftMode(_platform: Platform): CraftMode {
+  return 'dunhuang';
 }
 
 /** Restore the player's saved visual style (all platforms: web, WeChat Mini-Game, CrazyGames), or apply platform default (PC: 国风版画, mobile: 经典). */

@@ -24,6 +24,8 @@ export interface StylePostProfile {
   vig: number;
   /** Style S-curve contrast */
   curve: number;
+  /** Dunhuang mineral chiaroscuro curve multiplier (1.0 default) */
+  dhContrast: number;
   /** Outline strength multiplier (before CRAFT.ink & resolution fade) */
   ink: number;
   /** Depth edge threshold */
@@ -85,11 +87,11 @@ const RIGS: Record<'dunhuang2x' | 'dunhuang' | 'ink' | 'hd2d' | 'diorama', RigPr
     post: {
       aoStr: 0.58, aoCol: [0.08, 0.17, 0.27],
       hazeStr: 0.19, sunGlow: 0.062,
-      exp: 1.03, sat: 1.06, vig: 0.82, curve: 0.10,
+      exp: 1.03, sat: 1.06, vig: 0.82, curve: 0.10, dhContrast: 1.00,
       ink: 0.81, inkT: 0.046, bloomCap: 1.14,
     },
   },
-  // High-Res 1x Tang/Han Mogao Grotto Mineral Chiaroscuro Fresco
+  // Default Flagship Preset: 2x Pixel-Voxel Tang/Han Mogao Grotto Mineral Fresco (user-locked Steam calibration)
   dunhuang: {
     keyMul: 1.30,
     keyDayCol: C(0xffe1ad), keyDayMix: 0.37,
@@ -109,9 +111,9 @@ const RIGS: Record<'dunhuang2x' | 'dunhuang' | 'ink' | 'hd2d' | 'diorama', RigPr
     rimCol: C(0xf8c15b), rimStrength: 0.64,
     post: {
       aoStr: 0.60, aoCol: [0.08, 0.16, 0.26],
-      hazeStr: 0.21, sunGlow: 0.064,
-      exp: 0.99, sat: 1.06, vig: 0.82, curve: 0.08,
-      ink: 0.65, inkT: 0.042, bloomCap: 1.08,
+      hazeStr: 0.23, sunGlow: 0.064,
+      exp: 0.79, sat: 1.25, vig: 0.82, curve: 0.096, dhContrast: 1.20,
+      ink: 0.36, inkT: 0.042, bloomCap: 1.08,
     },
   },
   // High-Res 1x Ming Woodblock Print (国风版画)
@@ -135,7 +137,7 @@ const RIGS: Record<'dunhuang2x' | 'dunhuang' | 'ink' | 'hd2d' | 'diorama', RigPr
     post: {
       aoStr: 0.56, aoCol: [0.10, 0.12, 0.22],
       hazeStr: 0.18, sunGlow: 0.045,
-      exp: 0.95, sat: 1.10, vig: 0.88, curve: 0.11,
+      exp: 0.95, sat: 1.10, vig: 0.88, curve: 0.11, dhContrast: 1.00,
       ink: 0.68, inkT: 0.045, bloomCap: 1.05,
     },
   },
@@ -160,7 +162,7 @@ const RIGS: Record<'dunhuang2x' | 'dunhuang' | 'ink' | 'hd2d' | 'diorama', RigPr
     post: {
       aoStr: 0.54, aoCol: [0.08, 0.10, 0.22],
       hazeStr: 0.24, sunGlow: 0.085,
-      exp: 0.96, sat: 1.14, vig: 0.90, curve: 0.14,
+      exp: 0.96, sat: 1.14, vig: 0.90, curve: 0.14, dhContrast: 1.00,
       ink: 0.50, inkT: 0.05, bloomCap: 1.25,
     },
   },
@@ -185,7 +187,7 @@ const RIGS: Record<'dunhuang2x' | 'dunhuang' | 'ink' | 'hd2d' | 'diorama', RigPr
     post: {
       aoStr: 0.46, aoCol: [0.26, 0.34, 0.48],
       hazeStr: 0.14, sunGlow: 0.04,
-      exp: 0.97, sat: 1.14, vig: 0.70, curve: 0.09,
+      exp: 0.97, sat: 1.14, vig: 0.70, curve: 0.09, dhContrast: 1.00,
       ink: 0.08, inkT: 0.08, bloomCap: 1.15,
     },
   },
@@ -194,7 +196,7 @@ const RIGS: Record<'dunhuang2x' | 'dunhuang' | 'ink' | 'hd2d' | 'diorama', RigPr
 const RAW_CLASSIC_POST: StylePostProfile = {
   aoStr: 0.0, aoCol: [0.16, 0.18, 0.26],
   hazeStr: 0.0, sunGlow: 0.0,
-  exp: PX.exposure, sat: PX.sat, vig: PX.vig, curve: PX.curve,
+  exp: PX.exposure, sat: PX.sat, vig: PX.vig, curve: PX.curve, dhContrast: 1.00,
   ink: PX.ink, inkT: PX.inkT, bloomCap: PX.bloomCap,
 };
 

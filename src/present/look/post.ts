@@ -223,8 +223,8 @@ void main(){
       // C · 精致微缩: crisp, airy, clean miniature color grade
       col *= mix(vec3(0.97, 1.00, 1.04), vec3(1.00, 0.99, 0.96), smoothstep(0.18, 0.80, lm));
     } else {
-      // D · 敦煌壁画 (1x): 3D-rig-backed mineral harmony (localMix 0.54 keeps biome identity vivid!)
-      col = applyDunhuangGrade(col, c0s, d0, 0.48, 0.34, 720.0, 0.54);
+      // D · 敦煌壁画 (2x default flagship): 3D-rig-backed mineral harmony (baked 0.85 grain = 0.29)
+      col = applyDunhuangGrade(col, c0s, d0, 0.48, 0.29, 720.0, 0.54);
     }
   } else if (uPxPolish > 0.5 && uDhGrade > 0.5) {
     // Classic 2x × Dunhuang Mineral Lighting & Harmony: 3D StyleRig carries the light/fog/bounce; post polishes pigment cleanly
@@ -592,9 +592,10 @@ export class Post {
     const cCur = (pix || useRig ? sp.curve : 0) * LOOK_TUNER.contrastMul;
     const cAo = useRig ? sp.aoStr * LOOK_TUNER.aoMul : 0;
     const cHaze = useRig ? sp.hazeStr * LOOK_TUNER.hazeMul : 0;
+    const cDhContrast = sp.dhContrast * LOOK_TUNER.contrastMul;
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uInk.value = cInk; u.uInkT.value = cInkT; u.uInkStep.value = inkStep;
     u.uExposure.value = GRADE.exposure * cExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
-    u.uDhContrast.value = LOOK_TUNER.contrastMul;
+    u.uDhContrast.value = cDhContrast;
     u.uSmoothBloom.value = smoothOverPix ? 1 : 0;
     u.uAoStr.value = cAo; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);
     u.uHazeStr.value = cHaze; (u.uHazeCol.value as THREE.Color).copy(RIG_STATE.fogColor);
@@ -614,7 +615,7 @@ export class Post {
     LOOK_SNAPSHOT.exposure = +(GRADE.exposure * cExp).toFixed(2);
     LOOK_SNAPSHOT.sat = +(GRADE.sat * cSat).toFixed(2);
     LOOK_SNAPSHOT.curve = +cCur.toFixed(2);
-    LOOK_SNAPSHOT.contrastMul = +LOOK_TUNER.contrastMul.toFixed(2);
+    LOOK_SNAPSHOT.contrastMul = +cDhContrast.toFixed(2);
     LOOK_SNAPSHOT.aoStr = +cAo.toFixed(2);
     LOOK_SNAPSHOT.ink = +cInk.toFixed(2);
     LOOK_SNAPSHOT.grain = +CRAFT.grain.toFixed(2);

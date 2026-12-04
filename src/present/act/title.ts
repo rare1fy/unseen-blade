@@ -365,8 +365,8 @@ export const TITLES: TitleDef[] = [
       ...m,
       bg: 0x161c2c, fog: 0x263044, fogD: 0.028,
       skyTop: 0x0a0e1e, skyMid: 0x1b2438, skyHor: 0x424e66,
-      // Atmospheric cold full moon framed cleanly in the open night sky between the burning hall and the title
-      skyDisc: [0.095, 0.172, -1], skyDiscCol: [0.64, 0.70, 0.84],
+      // Serene cold full moon framed cleanly in the open night sky (restrained linear HDR so bloom stays a delicate silver halo, never blinding)
+      skyDisc: [0.095, 0.172, -1], skyDiscCol: [0.36, 0.40, 0.48],
       hemiSky: 0x8a9ab8, hemiGround: 0x4a5060, hemiI: 1.4,
       moon: 0xa8b8e0, moonI: 1.6, key: 0x8090b0, keyI: 0.3, moonPos: [-8, 14, -6],
     }),

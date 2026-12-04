@@ -221,7 +221,7 @@ export function installActTune(
   const styleCard = mkCard('1. 画面风格预设', '直选预设（自动配推荐像素档）');
   const styleRow = document.createElement('div');
   Object.assign(styleRow.style, { display: 'flex', flexWrap: 'wrap', gap: '4px' });
-  const styleOrder: CraftMode[] = ['off', 'dunhuang', 'ink', 'hd2d', 'diorama'];
+  const styleOrder: CraftMode[] = ['dunhuang', 'off', 'ink', 'hd2d', 'diorama'];
   const stylePills = new Map<CraftMode, HTMLButtonElement>();
   for (const m of styleOrder) {
     const b = document.createElement('button');
