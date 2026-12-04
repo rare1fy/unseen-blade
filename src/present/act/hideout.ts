@@ -23,7 +23,7 @@ import { moodFor, lampFor, weatherAmbient } from '../asm/sky';
 import { HV, smoke, jar } from '../asm/hanmo/hj_village_kit';
 import { wattleZ } from '../asm/hanmo/hj_village_props';
 import { grove } from '../asm/ninja/wilds_kit';
-import { oak, deadTree } from '../scenes/flora';
+import { oak, deadTree, buildFlora } from '../scenes/flora';
 import { surface } from '../scenes/dress';
 import { loc } from '../scenes/k_village';
 import { BattleActor } from '../bestiary/battle';
@@ -198,11 +198,10 @@ export function hideoutSolids(opts: HideoutSolidOpts = {}): HideoutSolid[] {
   // 西北石阶 & 北侧台地前沿（西起 x=-15.2，保留北坡函谷雪阶通道畅通）
   out.push(cbox(STEP.X - STEP.hw - 3, STEP.X + STEP.hw + 2, STEP.Z - 3 * STEP.run + 1, STEP.Z, 0.98, true));
   out.push(cbox(C(-15.2), K0.X - 55, T1.z - 2, T1.z));
-  // 东翼竹溪水榭：水渠与栏杆在跨溪木桥口（z=-1.6..+0.8）、下邳浅滩（z=13.8..17.8）与乌林渡口（z>=22.6）自然留口畅通！
+  // 东翼竹溪水榭：水渠与栏杆在跨溪木桥口（z=-1.6..+0.8）留口，至 z=12.6 后自然拓宽汇入嵩溪宽河！
   out.push(
     cbox(CH.X0 - 2, CH.X1 + 2, T1.z + 2, C(-1.75), 0.85),
-    cbox(CH.X0 - 2, CH.X1 + 2, C(0.95), C(13.6), 0.85),
-    cbox(CH.X0 - 2, CH.X1 + 2, C(18.0), C(22.4), 0.85),
+    cbox(CH.X0 - 2, CH.X1 + 2, C(0.95), C(12.6), 0.85),
   );
   out.push(cbox(RAIL.X, RAIL.X + 1, RAIL.Z0, C(-1.75), 0.85), cbox(RAIL.X, RAIL.X + 1, C(0.95), RAIL.Z1 + 1, 0.85));
   out.push(circ((VAT.X + 0.5) * CELL, (VAT.Z + 0.5) * CELL, 0.4, 0.82, true), cbox(VAT.X - 9, VAT.X - 5, VAT.Z + 2, VAT.Z + 6, 0.65, true));
@@ -420,10 +419,10 @@ function ground(c: Ctx) {
     }
   };
 
-  // Broad mountain grass surround covering expanded Hideout courtyard + South & North branching mountain roads seamlessly
-  fill(-42, -20.0, 32.0, 37.5, GRASS[0]);
-  for (let i = 0; i < 110; i++) {
-    const x = -40.5 + r(i) * 71.0, z = -19.0 + r(50 + i) * 55, hw = 1.2 + r(100 + i) * 2.4, hd = 1.0 + r(150 + i) * 2.0;
+  // Broad mountain grass surround covering expanded Mount Song valley seamlessly (outer +24m anti-void ring blended via farMass + matched mood.earth!)
+  fill(-46.0, -21.0, 42.0, 39.5, GRASS[0]);
+  for (let i = 0; i < 120; i++) {
+    const x = -44.5 + r(i) * 85.0, z = -20.0 + r(50 + i) * 58, hw = 1.4 + r(100 + i) * 2.6, hd = 1.1 + r(150 + i) * 2.2;
     fill(snap(x - hw), snap(z - hd), snap(x + hw), snap(z + hd), r(200 + i) < 0.6 ? GRASS[1] : GRASS[2]);
   }
   fill(-15.4, -13.2, 14.8, 10.9, K.earth);
@@ -514,11 +513,11 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   const w = c.w, lamp = lampFor(o.time, o.weather), lit = o.time === 'dusk' || o.time === 'night', wet = o.weather === 'rain';
   yield;
   ground(c);
-  // Layered Mount Song terraces rising behind the expanded courtyard (west T1 stops at x=-15.4 so Hangu & North Gauntlet snow trails climb naturally into the mountain gorge!)
+  // Layered Mount Song terraces rising behind the expanded valley (extending wide west/east to -50..+46 so zero horizon cutoff!)
   terrace(c, C(-15.4), KILN.X - 55, T2.z + 1, T1.z, T1.h, K.grass, 1);
-  terrace(c, KILN.X + 54, C(29.5), T2.z + 1, WALL.Z0 - 1, T1.h, K.grass, 2);
-  terrace(c, C(-38.0), C(29.5), T3.z + 1, T2.z, T2.h, K.grass, 3);
-  terrace(c, C(-38.0), C(29.5), C(-26), T3.z, T3.h, K.grass, 4);
+  terrace(c, KILN.X + 54, C(46.0), T2.z + 1, WALL.Z0 - 1, T1.h, K.grass, 2);
+  terrace(c, C(-50.0), C(46.0), T3.z + 1, T2.z, T2.h, K.grass, 3);
+  terrace(c, C(-50.0), C(46.0), C(-28.0), T3.z, T3.h, K.grass, 4);
   yield;
   // 西北 · 石阶酒台 (韩越)
   steps(c, STEP.X, STEP.Z, STEP.hw, STEP.rise, STEP.run);
@@ -551,10 +550,9 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   for (const p of bellPosts()) bellPost(c, C(p.x), C(p.z), p.ax, p.az);
   const L = loc(w, 0, 0, 0); for (const [a, b] of FENCE.runs) wattleZ(L, a, b, FENCE.X, 10);
   practiceRack(c, PRACTICE.X, PRACTICE.Z); for (const [x, z] of LOCKS) stoneLock(c, x, z);
-  // 东翼 · 竹溪水榭 (卢昭) + 跨溪木桥 + 外扩竹溪梯田药圃（溪流南流在 z=13.6 自然汇入下邳浅滩、z=22.4 汇入乌林暗江！）
+  // 东翼 · 竹溪水榭 (卢昭) + 跨溪木桥 + 外扩竹溪梯田药圃（溪流至 z=12.6 后自然拓宽汇入嵩溪宽河，衔接水碓桥与松溪木渡口！）
   yield;
-  channel(c, CH.X0, CH.X1, T1.z + 2, C(13.5));
-  channel(c, CH.X0, CH.X1, C(18.1), C(22.3));
+  channel(c, CH.X0, CH.X1, T1.z + 2, C(12.6));
   culvert(c, Math.round((CH.X0 + CH.X1) / 2), WALL.Z0 - 1);
   // Split waterside rail cleanly around the wooden bridge mouth (z = -1.6..+0.8)
   railing(c, RAIL.X, RAIL.Z0, C(-1.75));
@@ -583,17 +581,17 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   // Lush layered bamboo valleys, oaks & mountain cliffs framing the courtyard & northern terraces
   yield;
   grove(c, -22.0, -21.0, -8.5, -16.8, 34, 11, [6.8, 9.0]);
-  grove(c, 7.5, -21.0, 27.5, -16.8, 42, 12, [6.8, 9.0]);
-  grove(c, -36.0, -25.5, 28.0, -21.2, 64, 13, [8.6, 11.2]);
+  grove(c, 7.5, -21.0, 38.0, -16.8, 56, 12, [6.8, 9.2]);
+  grove(c, -48.0, -26.5, 42.0, -21.2, 86, 13, [8.6, 11.4]);
   // East bamboo framing cleanly behind Bamboo Stream Garden Terrace (x >= 24.4)
-  grove(c, 16.4, -14.2, 27.5, -8.4, 34, 14, [5.6, 8.0]);
-  grove(c, 24.4, -8.2, 29.2, 11.5, 48, 16, [5.8, 8.6]);
+  grove(c, 16.4, -14.2, 38.0, -8.4, 46, 14, [5.6, 8.2]);
+  grove(c, 24.4, -8.2, 34.0, 11.2, 54, 16, [5.8, 8.6]);
   deadTree(w, -15.6, -14.2, 6.0, HV.char, HV.charD, { seed: 9, crow: 0.6, moss: false });
   oak(w, 18.4, -14.0, 7.6, { seed: 21, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x8a6a2c, leafTop: 0xb08a3a, low: 0.4, width: 1.1, vines: 0 });
   oak(w, 25.4, -5.2, 6.6, { seed: 61, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x62783a, leafTop: 0x829c4c, low: 0.40, width: 1.0, vines: 0 });
   oak(w, 25.2, 4.8, 6.4, { seed: 47, bark: 0x4a3c30, dark: 0x30261e, leaf: 0x7c6834, leafTop: 0xa28842, low: 0.42, width: 0.95, vines: 0 });
   for (const [bx, bz, r2] of [
-    [17.6, -9.6, 7], [25.0, -1.8, 8], [24.8, 2.8, 8], [18.4, 7.8, 9],
+    [17.6, -9.6, 7], [25.0, -1.8, 8], [24.8, 2.8, 8],
   ] as const) {
     const X = C(bx), Z = C(bz);
     w.box(X - r2, 0, Z - r2, X + r2, 5, Z + r2, 0x4f6434);
@@ -629,7 +627,6 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   stoneCluster(c, C(-3.2), C(11.6));
   stoneCluster(c, C(24.6), C(-3.6));
   stoneCluster(c, C(24.6), C(4.2));
-  strawCluster(c, C(17.4), C(9.8), 3);
   terraceRuin(c, C(-15.4), T1.h + 1, C(-14.2));
   terraceRuin(c, C(16.4), T2.h + 1, C(-17.8));
   // Ground dressing cards
@@ -637,12 +634,20 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   const card = (kind: string, x: number, z: number, s: number, tint?: number) => { const y = surface(c, x, z); if (y != null) c.cards.add(kind, x, z, { y, s, tint }); };
   for (let i = 0; i < 28; i++) { const x = -4.6 + hash(i, 1, 9) * 7.4, z = -16.0 + hash(i, 2, 9) * 3.3; card(i % 3 ? 'weeds' : 'grass', x, z, 0.55 + hash(i, 3, 9) * 0.3, 0xb0a078); }
   for (let i = 0; i < 110; i++) { const x = -22 + hash(i, 4, 9) * 44, z = -20 + hash(i, 5, 9) * 7.0; if (Math.abs(x + 1.0) < 4.0 && z > -16.2) continue; if (isOnHideoutTrail(x, z)) continue; card(i % 4 ? 'grass' : 'weeds', x, z, 0.5 + hash(i, 6, 9) * 0.4, i % 2 ? 0xc8b890 : 0xb4a878); }
-  for (let i = 0; i < 72; i++) { const z = -12.0 + hash(i, 7, 9) * 41, x = hash(i, 8, 9) < 0.5 ? 16.0 + hash(i, 9, 9) * 0.6 : 14.4 + hash(i, 10, 9) * 0.2; if (z > -2.2 && z < 1.4) continue; if (z > 13.4 && z < 18.2) continue; if (z > 22.0) continue; if (x < 14.8 && z < 3.0 && z > -4.0) continue; card('reeds', x, z, 0.6 + hash(i, 11, 9) * 0.5, 0xb8b088); }
-  for (let i = 0; i < 520; i++) {
-    const x = -36 + hash(i, 15, 9) * 64, z = -14 + hash(i, 16, 9) * 46;
+  for (let i = 0; i < 56; i++) { const z = -12.0 + hash(i, 7, 9) * 24.0, x = hash(i, 8, 9) < 0.5 ? 16.0 + hash(i, 9, 9) * 0.6 : 14.4 + hash(i, 10, 9) * 0.2; if (z > -2.2 && z < 1.4) continue; if (x < 14.8 && z < 3.0 && z > -4.0) continue; card('reeds', x, z, 0.6 + hash(i, 11, 9) * 0.5, 0xb8b088); }
+  // Riverbank reeds hugging the widened turquoise Mount Song river (both west & opposite east shores, clear of bridge & pier!)
+  for (let i = 0; i < 64; i++) {
+    const z = 13.0 + hash(i, 21, 9) * 24.0;
+    const west = hash(i, 22, 9) < 0.55;
+    if (west && ((z > 13.8 && z < 17.8) || (z > 22.4 && z < 26.8))) continue;
+    if (!west && z > 13.8 && z < 17.8) continue;
+    const x = west ? 12.6 + hash(i, 23, 9) * 0.35 : 29.9 + hash(i, 23, 9) * 0.55;
+    card('reeds', x, z, 0.65 + hash(i, 24, 9) * 0.5, 0x9eb27c);
+  }
+  for (let i = 0; i < 420; i++) {
+    const x = -40 + hash(i, 15, 9) * 72, z = -14 + hash(i, 16, 9) * 50;
     if (x > -15.4 && x < 14.8 && z < 11.0) continue;
     if (x > 16.2 && x < 24.0 && z > -7.8 && z < 5.8) continue;
-    if (x > -9.6 && x < -4.2 && z > 25.0 && z < 29.0) continue; // keep weeds off Xudu winter plum trees
     if (isOnHideoutTrail(x, z)) continue;
     const isFlank = x < -15.4 || x > 23.8 || z > 11.4;
     card(isFlank && i % 3 === 0 ? 'vtuft' : (i % 5 ? 'grass' : 'weeds'), x, z, 0.48 + hash(i, 17, 9) * 0.42, isFlank ? (i % 2 ? 0x9eb878 : 0xb8c488) : (i % 3 ? 0xc8b890 : 0xa8b080));
@@ -674,8 +679,9 @@ function* build(c: Ctx, o: { time: HideoutTime; weather: HideoutWeather }) {
   c.shaft(vault.hole[0], vault.hole[1] + 0.3, { w: 1.6, h: 6, tilt: 0.12, yaw: 0.2, a: o.time === 'day' ? 0.12 : 0.18 });
   if (wet) { c.ambient({ kind: 'rain', color: 0xc8dcf6, rate: 28, area: { x0: -4.2, z0: -12.5, x1: 2.2, z1: -10.2 }, follow: false }); }
   for (const a of weatherAmbient(o.weather, o.weather === 'snow' ? 'winter' : 'autumn', o.time, true)) {
-    c.ambient(a.kind === 'rain' || a.kind === 'snow' ? { ...a, area: { x0: -20, z0: -18, x1: 24, z1: 20 } } : a);
+    c.ambient(a.kind === 'rain' || a.kind === 'snow' ? { ...a, area: { x0: -38, z0: -18, x1: 30, z1: 36 } } : a);
   }
+  buildFlora(c);
   yield;
 }
 
@@ -703,7 +709,13 @@ function lineupScene(o: { time: HideoutTime; weather: HideoutWeather }): SceneDe
 const LINEUP = { x0: C(-3.5) * CELL, gap: 1.75, z: 0 };
 
 export function hideoutScene(o: { time: HideoutTime; weather: HideoutWeather }): SceneDef {
-  return { id: `hideout_${o.time}_${o.weather}`, name: '断碑古窑', group: '节点', kind: '户外', blurb: '嵩山南麓 · 断碑古窑', mood: moodFor(o.time, o.weather === 'snow' ? 'winter' : 'autumn', o.weather), pack: o.time === 'dusk' && o.weather === 'clear' ? 'yard' : undefined,
+  const baseMood = moodFor(o.time, o.weather === 'snow' ? 'winter' : 'autumn', o.weather);
+  // Match outer 140x140m earth ground plane to Mount Song grass so NO horizon drop-off or dark blue void ever appears!
+  const mood = {
+    ...baseMood,
+    earth: o.weather === 'snow' ? [0xb8c4d4, 0xa8b4c4, 0xc8d4e2] as [number, number, number] : [K.grass[0], K.grass[1], K.grass[2]] as [number, number, number],
+  };
+  return { id: `hideout_${o.time}_${o.weather}`, name: '断碑古窑', group: '节点', kind: '户外', blurb: '嵩山南麓 · 断碑古窑', mood, pack: o.time === 'dusk' && o.weather === 'clear' ? 'yard' : undefined,
     build: c => finishBuild(build(c, o)), buildSteps: c => build(c, o), decorate: addDonkey };
 }
 
