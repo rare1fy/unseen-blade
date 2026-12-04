@@ -75,8 +75,12 @@ export class BActor extends Actor {
   }
   roar() { return this.play(new Action('roar', 1.6 * this.slow, 0.35)); }
 
+  /** Optional preview override (used by ?lab model turntable to inspect face expressions). */
+  faceOverride: FaceExpr | null = null;
+
   protected updateFace() {
     if (!this.faceAnim) return;
+    if (this.faceOverride) { this.faceAnim.update(this.t, this.faceOverride); return; }
     const n = this.act?.name ?? '';
     let expr: FaceExpr = 'idle';
     if (this.dead || n === 'hurt' || n === 'fall' || n === 'collapse' || this.flash > 0.35) expr = 'hurt';
