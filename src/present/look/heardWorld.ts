@@ -41,7 +41,7 @@ export const HEARD_GLSL_MAIN = `
       float htop = hc.r > 0.97 ? 1.0e4 : floor(hc.r * 21.25 + 0.5) * uHeardBox.w;   // (a course = 12 / 255)
       float seen = (hc.r > 0.002 && hp.y <= htop + 0.02) ? 1.0 : 0.0;
       // the course just laid is lit; the ring of the sound itself runs over the floor, heard or not
-      if (seen > 0.5 && hc.g > 0.002 && hp.y > htop - uHeardBox.w - 0.02) hadd += vec3(0.20, 0.27, 0.40) * hc.g;
+      if (seen > 0.5 && hc.g > 0.002 && hp.y > htop - uHeardBox.w - 0.02) hadd += vec3(0.26, 0.34, 0.50) * hc.g;
       if (hc.b > 0.002 && hp.y < 0.24) hadd += vec3(0.34, 0.43, 0.62) * hc.b;
       hvis = seen;
       vec2 hh = hp.xz - uHeardHero.xy;
@@ -52,8 +52,9 @@ export const HEARD_GLSL_MAIN = `
   }
 `;
 
-interface Ping { x: number; z: number; r: number; max: number; speed: number; line: number; jitter: number }
-export interface PingOpts { /** how far the ring runs (m) */ max: number; /** m/s */ speed?: number; /** the ring's own line on the floor, 0..1 */ line?: number; /** how unevenly the blocks follow it (s) */ jitter?: number; /** start this far out */ from?: number }
+interface Ping { x: number; z: number; r: number; max: number; speed: number; line: number; jitter: number; chunk: number; seed: number }
+export interface PingOpts { /** how far the ring runs (m) */ max: number; /** m/s */ speed?: number; /** the ring's own line on the floor, 0..1 */ line?: number; /** how unevenly the blocks follow it (s) */ jitter?: number; /** start this far out */ from?: number;
+  /** blocks that arrive together: squares of this many cells a side (1 = each 0.42 m block on its own; 4 = 1.68 m slabs, for a sweep seen from far) */ chunk?: number }
 
 const S = {
   on: false, now: 0, x0: 0, z0: 0, pending: N * N,
@@ -88,7 +89,7 @@ export function heardBegin(cx: number, cz: number, whole = false) {
 /** a sound at (x, z): a ring runs out to `max`, the blocks it reaches are heard */
 export function heardPing(x: number, z: number, o: PingOpts) {
   if (!S.on) return;
-  S.pings.push({ x, z, r: o.from ?? 0, max: o.max, speed: o.speed ?? 6.5, line: o.line ?? 0.8, jitter: o.jitter ?? 0.22 });
+  S.pings.push({ x, z, r: o.from ?? 0, max: o.max, speed: o.speed ?? 6.5, line: o.line ?? 0.8, jitter: o.jitter ?? 0.22, chunk: Math.max(1, Math.round(o.chunk ?? 1)), seed: Math.random() * 100 });
 }
 /** the blocks within r of (x, z) go dark again at once (a hand laid on the board, a lamp put out); a later ping hears them
  *  again (the sky and what lies past the texture follow HEARDU.uHeardSky on their own) */
@@ -123,7 +124,11 @@ export function heardUpdate(dt: number) {
       const dz = z0 + (iz + 0.5) * C - p.z;
       for (let ix = ix0; ix <= ix1; ix++) {
         const dx = x0 + (ix + 0.5) * C - p.x, d = Math.sqrt(dx * dx + dz * dz), i = iz * N + ix;
-        if (d <= p.r && t0[i] >= UNHEARD) t0[i] = now + Math.random() * p.jitter;
+        if (d <= p.r && t0[i] >= UNHEARD) {
+          // (how late: one draw per chunk, so a chunk's blocks land as one slab)
+          const h = Math.sin(Math.floor(ix / p.chunk) * 12.9898 + Math.floor(iz / p.chunk) * 78.233 + p.seed) * 43758.5453;
+          t0[i] = now + (h - Math.floor(h)) * p.jitter;
+        }
         if (a > 0 && Math.abs(d - p.r) < band && a > line[i]) line[i] = a;
       }
     }

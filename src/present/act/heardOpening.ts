@@ -23,7 +23,7 @@ export const HEARD_WALK_SPEED = 1.6;
 export const HEARD_WALK_DIST = 8.4;
 const STRIDE = 0.95;
 /** the last sweep (m/s); how much larger than life the heard figures are drawn */
-const CLOSE_SPEED = 24, FIG_SCALE = 1.3;
+const CLOSE_SPEED = 24, FIG_SCALE = 1.5;
 
 export interface Lure { x: number; z: number; /** how much it builds round itself (m) */ r: number; /** seconds between sounds */ every: number; /** till the next */ t: number; sound: 'fire' | 'chime' }
 export interface HeardOpts {
@@ -86,7 +86,7 @@ export class HeardOpening {
   private last = new THREE.Vector3(); private sinceStep = STRIDE * 0.55; private steps = 0;
   private figs: Array<{ m: THREE.Mesh; at: number; x: number; z: number; rung: boolean }> = []; private figT = -1; private beatN = -1;
   private chime: { g: THREE.Group; sway: THREE.Group } | null = null; private chimeKick = 0;
-  private closeT = -1; private closeAt = new THREE.Vector3();
+  private closeT = -1;
   constructor(private o: HeardOpts) {
     const p = o.pos(); this.last.copy(p);
     heardBegin(o.cx, o.cz);
@@ -108,9 +108,9 @@ export class HeardOpening {
     if (this.closeT >= 0) {
       // the last sweep: the sky and the far hills come in four steps behind the ring; then the mask is done with
       this.closeT += dt; this.camK = Math.max(0, this.camK - dt * 1.6);
-      HEARDU.uHeardSky.value = Math.floor(Math.max(0, Math.min(1, (this.closeT - 1.3) / 0.6)) * 4) / 4;
+      HEARDU.uHeardSky.value = Math.floor(Math.max(0, Math.min(1, (this.closeT - 1.25) / 0.6)) * 4) / 4;
       if (this.closeT > 1.7) heardAll(0.2);
-      if ((HEARD.pending === 0 && this.closeT > 1.95) || this.closeT > 3.2) { this.finish(); return; }
+      if ((HEARD.pending === 0 && this.closeT > 1.9) || this.closeT > 3.6) { this.finish(); return; }
     }
     heardUpdate(dt);
   }
@@ -120,13 +120,14 @@ export class HeardOpening {
     if (this.sinceStep >= STRIDE) {
       // a step: her hearing opens a little further with each (the lane, then what stands by it, then the walls)
       this.sinceStep -= STRIDE; this.steps++;
-      heardPing(p.x, p.z, { max: Math.min(11.2, 3.2 + 0.95 * this.steps), speed: 7.5, line: 0.8, jitter: 0.24 });
+      heardPing(p.x, p.z, { max: Math.min(11.2, 3.2 + 0.95 * this.steps), speed: 7.5, line: 0.8, jitter: 0.26, chunk: 2 });
       audio.any('ub_land2_', { gain: 0.15, rate: 1.12, jitter: 0.1, bus: 'hero' });
+      for (let i = 0; i < 2; i++) audio.any('ui_tap', { gain: 0.045, rate: 0.72 + 0.1 * i, jitter: 0.06, delay: 0.2 + 0.13 * i });   // (blocks settling)
     }
     for (const l of this.o.lures) {
       l.t -= dt; if (l.t > 0) continue;
       l.t = l.every;
-      heardPing(l.x, l.z, { max: l.r, speed: 4.5, line: 0.75, jitter: 0.3 });
+      heardPing(l.x, l.z, { max: l.r, speed: 4.5, line: 0.75, jitter: 0.32, chunk: 2 });
       const far = Math.hypot(l.x - p.x, l.z - p.z), k = Math.max(0, 1 - far / 30), pan = Math.max(-1, Math.min(1, (l.x - p.x) / 10));
       if (l.sound === 'chime') { this.chimeKick = 1; audio.any('ub_exit_chime_', { gain: 0.08 + 0.42 * k * k, jitter: 0.03, pan }); }
       else audio.any('ub_fire_', { gain: 0.05 + 0.3 * k * k, jitter: 0.06, pan });
@@ -148,6 +149,8 @@ export class HeardOpening {
     if (n !== this.beatN && this.figs.some(f => f.m.visible)) {
       this.beatN = n;
       audio.tone(60, 0.2, { to: 36, gain: 0.6 }); audio.tone(52, 0.18, { to: 32, gain: 0.42, delay: 0.2 });
+      // (each beat is a sound too: a ring round each of them)
+      for (const f of this.figs) if (f.m.visible) heardPing(f.x, f.z, { max: 2.6, speed: 7, line: 1, jitter: 0.08 });
     }
     HEARDU.uHeardFig.value = this.figs.some(f => f.m.visible) ? 0.5 + 0.8 * e : 0;
     for (const f of this.figs) {
@@ -163,11 +166,12 @@ export class HeardOpening {
   /** the great ring from where she stands: everything is heard, quickly */
   complete(x: number, z: number) {
     if (this.closeT >= 0 || !HEARD.on) return;
-    this.walking = false; this.closeT = 0; this.closeAt.set(x, 0, z); HEARD.rise = 30;
-    heardPing(x, z, { max: 80, speed: CLOSE_SPEED, line: 1, jitter: 0.22 });
+    this.walking = false; this.closeT = 0; HEARD.rise = 14;
+    heardPing(x, z, { max: 80, speed: CLOSE_SPEED, line: 1, jitter: 0.34, chunk: 4 });
+    // a low swell under it, and the blocks landing: a run of taps climbing in pitch
+    audio.tone(58, 1.3, { to: 30, gain: 0.5 });
+    for (let i = 0; i < 14; i++) audio.any('ui_tap', { gain: 0.07 + 0.004 * i, rate: 0.62 + 0.05 * i, delay: 0.12 + 0.105 * i });
   }
-  /** seconds from complete() until the great ring is at (x, z) */
-  reach(x: number, z: number) { return Math.hypot(x - this.closeAt.x, z - this.closeAt.z) / CLOSE_SPEED; }
   /** the mask off now (the sweep done, or the scene skipped); what was made for the dark goes, the chime stays on its gate */
   finish() {
     this.walking = false; this.figT = -1; this.closeT = -1;

@@ -1170,7 +1170,7 @@ export class ActShow {
     if (ng) { chime = V3(ng.x, wallHOf(styleOf(this.locale)) + 0.35, ng.z + 0.14); lures.push({ x: ng.x, z: ng.z + 0.7, r: 3.7, every: 4.4, t: 1.6, sound: 'chime' }); }
     const ho = this.heard = new HeardOpening({ root: this.stage!.root, pos: () => h.pos, cx: (PLAY.x0 + PLAY.x1) / 2, cz: (PLAY.z0 + PLAY.z1) / 2, lures, chime });
     this.heardWalk = true; this.heardGoalZ = stopZ;
-    this.timeline.card({ text: '七年后 · 许都冬', bottom: true, at: 1.0, hold: 3.2 });
+    this.timeline.card({ text: '七年后 · 许都冬', bottom: true, at: 0.6, hold: 2.4 });
     this.heardArrive = () => {
       this.heardWalk = false; this.heardArrive = null; dropPov(); GRADE.memory = 0;
       // (the ring of ambushers and the shots are laid out round where she actually stopped)
@@ -1198,10 +1198,13 @@ export class ActShow {
         // the camera lifts off her to where all of them can be seen at once; they beat there in the dark
         { dur: 0.6, ease: 'out', from, to: wide(1), tick: hark },
         { dur: 1.75, ease: 'inOut', from: wide(1), to: wide(0.95), at: [[0.55, () => cue('foeSwing', 0.25)]], tick: hark },
-        // over the walls — and the great ring from her feet: the village is all there
-        { ...ambush[0], at: [[0, () => { ho.complete(h.pos.x, h.pos.z); ambushSound(); cue('snowWind', 0.5); }]],
-          // (each red figure stays until the ring has reached the wall he is behind and he has started over it)
-          tick: (t, dt) => { ambush[0].tick!(t, dt); for (const [i, j] of jumpers.entries()) if (t >= Math.max(j.t0, ho.reach(j.from.x, j.from.z) + 0.15)) ho.dropFigure(i); } },
+        // the great ring from her feet, watched from up here as the camera comes down: the whole village goes up at once,
+        // course on course, the red figures still there behind their walls
+        { dur: 2.0, ease: 'inOut', from: wide(0.95), to: (): CamKey => ({ pos: [mid.x + far * 0.1, far * 0.44, mid.z + far * 0.6] as V, look: [mid.x, 1.2, mid.z - 2.5] as V, fov: 42 }),
+          at: [[0, () => { ho.complete(h.pos.x, h.pos.z); cue('snowWind', 0.6); }]], tick: hark },
+        // over the walls (each red figure goes as the man himself starts over)
+        { ...ambush[0], at: [[0, () => ambushSound()]],
+          tick: (t, dt) => { ambush[0].tick!(t, dt); for (const [i, j] of jumpers.entries()) if (t >= j.t0) ho.dropFigure(i); } },
         { ...ambush[1], at: [[0, () => { ho.finish(); ambush[1].at![0][1](); }]] },
       ], () => { ho.finish(); landed(); }).then(afterIntro);
     };
@@ -14197,7 +14200,7 @@ export class ActShow {
     this.dodgeCd -= rdt; this.hud.btns.attack.hot = h.counterT > 0;
     this.tut.post(h, this.hud.btns as never, n => this.hud.btnKick(n, 0.6));
     // 12-05 the black walk: if she has stood a while and hardly walked, the quiet prompt plate (WASD / 拖动摇杆 + 移动)
-    if (this.heardWalk && this.heard && !this.botOn) { const ho = this.heard, a = ho.walked < 1.2 ? Math.min(1, (ho.t - 2.2) / 0.5) : Math.max(0, Math.min(1, (ho.still - 3.5) / 0.5)); this.tut.hint('move', a); }
+    if (this.heardWalk && this.heard && !this.botOn) { const ho = this.heard, a = ho.walked < 1.2 ? Math.min(1, (ho.t - 4.6) / 0.5) : Math.max(0, Math.min(1, (ho.still - 3.5) / 0.5)); this.tut.hint('move', a); }   // (the place card has gone by 4.6 s)
     if (h.counterT > 0) { this.sparkT -= rdt; if (this.sparkT <= 0) { this.sparkT = 0.06; fxSparks(h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, (h.def.tip ?? 13) * CELL)) : h.a.chest(), 0xffd060, 3, 2.5, { life: 0.3 }); } }
     // the landing spot under a jump (follows deck elevation on platforms & ramps!)
     const hGroundY = this.grid ? this.grid.groundAt(h.pos.x, h.pos.z) : 0;
