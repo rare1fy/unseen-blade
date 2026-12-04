@@ -4873,10 +4873,10 @@ export class ActShow {
       this.decoyCd = 0; this.parryCd = 0; this.dodgeCd = 0;
     };
 
-    const spawnSpar = (x: number, z: number, opts: { hp?: number; maxHp?: number; immortal?: boolean; passive?: boolean } = {}) => {
-      const f = spawnFoe('hj_blade', V3(x, 0, z), V3(HOME.x, 0, HOME.z));
+    const spawnSpar = (x: number, z: number, opts: { hp?: number; maxHp?: number; immortal?: boolean; passive?: boolean; elite?: boolean } = {}) => {
+      const f = spawnFoe('hj_blade', V3(x, 0, z), V3(HOME.x, 0, HOME.z), !!opts.elite);
       f.st = 'move'; f.t = 0; f.dur = 0;
-      const maxHp = opts.maxHp ?? 260;
+      const maxHp = opts.maxHp ?? (opts.elite ? 420 : 260);
       f.maxHp = maxHp; f.hp = opts.hp ?? maxHp;
       if (opts.passive !== false) {
         f.d = { ...f.d, speed: 0 };
@@ -4893,6 +4893,7 @@ export class ActShow {
     const resetStage = (setup: StageSetup = {}) => {
       const h = this.hero; if (!h) return;
       clearEntities();
+      this.duel?.abort();
       if (setup.weapon) curWeapon = setup.weapon;
       if (setup.weaponLv != null) curLv = setup.weaponLv;
       h.forceFree(); h.clearInput();
@@ -4901,8 +4902,12 @@ export class ActShow {
       h.maxHp = TUNE.heroHp; h.hp = setup.heroHp ?? TUNE.heroHp;
       h.qi = setup.qi ?? 3; h.dashCd = 0; h.dartCd = 0; h.dartAmmo = TUNE.dartCharges; h.dartReload = 0;
       h.inv = 0; h.counterT = 0; h.parryT = 0;
-      this.intent = setup.intent ?? 0; this.hud.intent = this.intent;
-      this.perks = { moves: { ...ALL_MOVES }, owned: {} };
+      this.intentVal = setup.intent ?? 0; this.intent = Math.floor(this.intentVal); this.hud.intent = this.intent;
+      const moveFlags: Record<string, boolean> = setup.manuals === 'all' ? { ...ALL_MOVES } : {};
+      if (Array.isArray(setup.manuals)) {
+        for (const m of setup.manuals) moveFlags[m] = true;
+      }
+      this.perks = { moves: moveFlags, owned: {} };
       this.wardCd = 0; this.wardShield = 0; this.swiftStacks = 0; this.swiftT = 0; this.counterEdgeReady = false;
       if (setup.boons) {
         for (const [id, tier] of Object.entries(setup.boons)) {
@@ -4939,6 +4944,8 @@ export class ActShow {
       } else if (form === 'decoy') {
         spawnSpar(HOME.x + 2.5, HOME.z - 0.75, { passive: false, immortal: true });
         spawnSpar(HOME.x + 2.5, HOME.z + 0.75, { passive: false, immortal: true });
+      } else if (form === 'duel') {
+        spawnSpar(HOME.x + 1.95, HOME.z, { elite: true, maxHp: 460, immortal: true, passive: true });
       }
     };
 
@@ -4954,6 +4961,38 @@ export class ActShow {
       cam: (b, l, fov = 34) => { this.camOverride = b ? { base: V3(b[0], b[1], b[2]), look: V3(l![0], l![1], l![2]), fov } : null; },
       setSpeed: s => { FX.speed = s; },
       speed: () => FX.speed,
+      ult: () => {
+        this.duel?.abort();
+        this.camOverride = null;
+        this.intentVal = 3; this.intent = 3; this.hud.intent = 3;
+        void this.ult();
+      },
+      qte: kind => {
+        this.camOverride = null;
+        this.duel?.abort();
+        if (kind !== 'arrow' && !this.foes.some(f => f.st !== 'dead' && f.elite)) {
+          spawnSpar(HOME.x + 1.95, HOME.z, { elite: true, maxHp: 460, immortal: true, passive: true });
+        }
+        return this.duel.force(kind);
+      },
+      qteState: () => this.duel.state,
+      abortQte: () => { this.duel?.abort(); },
+      popups: () => {
+        const h = this.hero; if (!h) return;
+        const f0 = this.foes.find(f => f.st !== 'dead') ?? null;
+        const pL = f0 ? f0.a.head().add(V3(-1.3, 0.25, 0)) : h.a.head().add(V3(-2.0, 0.35, 0));
+        const pC = f0 ? f0.a.head().add(V3(0.0, 0.45, 0)) : h.a.head().add(V3(0.0, 0.72, -0.6));
+        const pR = h.a.head().add(V3(2.1, 0.35, 0));
+        popPix('24', pR, { tier: 'normal', dirX: 1, life: 2.2 });
+        popPix('58', pL, { tier: 'heavy', dirX: -1, life: 2.2 });
+        popPix('136', pC, { tier: 'crit', dirX: 0.5, life: 2.2 });
+        popPix('破势', pC.clone().add(V3(-1.35, 0.72, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffd258', life: 2.2 });
+        popPix('血爆', pR.clone().add(V3(0.0, 0.85, 0)), { tier: 'highlight', slash: 'blood', color: '#ff8a78', accent: '#ff3a2c', life: 2.2 });
+        popPix('斩', pL.clone().add(V3(0.0, 0.85, 0)), { tier: 'highlight', seal: true, color: '#fff6e8', accent: '#ba221a', life: 2.2 });
+        popPix('气竭', h.a.chest().add(V3(0.62, 0.18, 0)), { tier: 'warn', color: '#ffe6dc', accent: '#c8342a', life: 2.2 });
+      },
+      setIntent: n => { this.intentVal = Math.max(0, Math.min(3, n)); this.intent = Math.floor(this.intentVal); this.hud.intent = this.intent; },
+      grantFreeFlash: () => { if (this.hero) this.hero.freeFlash = true; },
     });
   }
   /** the other model standing beside her (not moving), for a side-by-side look */
