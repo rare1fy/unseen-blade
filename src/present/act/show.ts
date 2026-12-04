@@ -175,7 +175,7 @@ import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
 import { isBossRoom, afterBoss, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { chapterState, currentTargetChapter, firstClearBonus, isGauntletUnlocked, markChapterCleared, type ChapterState, type RunMode } from './chapters';
-import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, buildTrailStateMesh, hideoutTrailLockSolids, type HideoutTrail } from './hideoutTrails';
+import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, buildTrailStateMesh, tickTrailMeshes, hideoutTrailLockSolids, type HideoutTrail } from './hideoutTrails';
 import { Stations, type Station, type ShopSpecial } from './stations';
 import { Coins } from './coins';
 import { runBoard } from './runBoard';
@@ -5380,9 +5380,10 @@ export class ActShow {
     if (!h || this.phase !== 'yard') return;
     const prof = profile(), allOpen = this.dbgAllWeapons;
     this.trailAtmo?.update(h.pos.x, h.pos.z, dt, this.trailUnlocked);
+    tickTrailMeshes(this.trailMeshes, clock.rtime);
 
     const inSouthValley = h.pos.z > 10.6;
-    const inNorthValley = h.pos.x < -14.4 && h.pos.z < 9.8;
+    const inNorthValley = h.pos.x < -14.4 && h.pos.z < 11.2;
     const uiClear = this.hud.on && !this.pause.on && !this.cards.on && !this.dialogue.on && !this.timeline.on && !this.donningHat && !this.noTalk;
     const minY = this.banner.bottomY > 0 ? this.banner.bottomY + 8 : 10;
 
@@ -5424,14 +5425,27 @@ export class ActShow {
 
     if (uiClear) {
       const uiW = Math.max(1, this.L.w || 1280), uiH = Math.max(1, this.L.h || 720);
-      for (const t of HIDEOUT_TRAILS) {
+      const occupied: Array<{ x: number; y: number; hw: number; hh: number }> = [];
+      const claimRect = (x: number, y: number, hw: number, hh: number) => {
+        if (occupied.some(o => Math.abs(o.x - x) < o.hw + hw && Math.abs(o.y - y) < o.hh + hh)) return false;
+        occupied.push({ x, y, hw, hh });
+        return true;
+      };
+      // Process closest trail first so active interact plate & closest road signs take priority over distant tags (zero overlap!)
+      const ordered = [...HIDEOUT_TRAILS].sort((a, b) => {
+        if (nearTrail?.id === a.id) return -1;
+        if (nearTrail?.id === b.id) return 1;
+        return Math.hypot(a.signPos[0] - h.pos.x, a.signPos[1] - h.pos.z) - Math.hypot(b.signPos[0] - h.pos.x, b.signPos[1] - h.pos.z);
+      });
+      for (const t of ordered) {
         if (t.route !== activeRoute) { this.worldPlates.hide('ht.tag.' + t.id); continue; }
         const st: ChapterState = t.mode === 'gauntlet'
           ? (isGauntletUnlocked(prof, t.route, allOpen) ? 'active' : 'locked')
           : chapterState(prof, t.route, t.region, allOpen);
-        const d = Math.hypot(t.signPos[0] - h.pos.x, t.signPos[1] - h.pos.z);
-        const p = worldToUi(V3(t.signPos[0], nearTrail?.id === t.id ? 2.55 : 2.7, t.signPos[1]));
-        const ico: MiniIcon = t.mode === 'gauntlet' ? 'blade' : st === 'cleared' ? 'star' : st === 'locked' ? 'lock' : 'boss';
+        const anchorPos = st === 'locked' ? t.blockPos : t.signPos;
+        const d = Math.hypot(anchorPos[0] - h.pos.x, anchorPos[1] - h.pos.z);
+        const p = worldToUi(V3(anchorPos[0], nearTrail?.id === t.id ? 2.55 : st === 'locked' ? 2.45 : 2.7, anchorPos[1]));
+        const ico: MiniIcon = st === 'locked' ? 'lock' : t.mode === 'gauntlet' ? 'blade' : st === 'cleared' ? 'star' : 'boss';
         if (nearTrail?.id === t.id && p.z < 1) {
           this.worldPlates.hide('ht.tag.' + t.id);
           const sub = st === 'locked'
@@ -5442,23 +5456,25 @@ export class ActShow {
                 ? t.sub
                 : msg`${t.boss} · ${t.sub}`;
           const action = st === 'locked' ? '前路受阻' : st === 'cleared' ? '顺路重温' : t.mode === 'gauntlet' ? '顺路连战' : '顺路出征';
+          claimRect(p.x, p.y, 130, 52);
           this.worldPlates.setInteract('ht.active', {
-            title: t.title, sub, action,
+            title: st === 'locked' ? msg`${t.title} · 未开放` : t.title, sub, action,
             icon: ico, showKey: false, disabled: st === 'locked',
-            color: st === 'locked' ? '#b8b0a4' : st === 'cleared' ? '#c6e2f2' : '#fff0c8',
-            accent: st === 'locked' ? '#7a5248' : st === 'cleared' ? '#7aaec8' : t.accentHex,
+            color: st === 'locked' ? '#e4d2b8' : st === 'cleared' ? '#c6e2f2' : '#fff0c8',
+            accent: st === 'locked' ? '#c84438' : st === 'cleared' ? '#7aaec8' : t.accentHex,
             x: p.x, y: p.y, minY, visible: true,
           });
         } else {
-          const maxTagDist = st === 'locked' ? 9.0 : 11.8;
-          const inHudCorner = p.x < uiW * 0.27 && p.y < uiH * 0.25;
-          const inBottomBar = p.y > uiH * 0.80;
-          const inFrame = p.z < 1 && p.x > uiW * 0.06 && p.x < uiW * 0.94 && p.y > minY && !inHudCorner && !inBottomBar;
-          if (d < maxTagDist && inFrame) {
+          const maxTagDist = nearTrail ? 15.5 : 19.5;
+          const inHudCorner = p.x < uiW * 0.27 && p.y < uiH * 0.24;
+          const inBottomBar = p.y > uiH * 0.78 && p.x > uiW * 0.28 && p.x < uiW * 0.72;
+          const inFrame = p.z < 1 && p.x > uiW * 0.05 && p.x < uiW * 0.95 && p.y > minY && p.y < uiH * 0.92 && !inHudCorner && !inBottomBar;
+          if (d < maxTagDist && inFrame && claimRect(p.x, p.y, 108, 22)) {
             this.worldPlates.setTag('ht.tag.' + t.id, {
-              text: t.title, icon: ico, x: p.x, y: p.y,
-              color: st === 'locked' ? '#9c968c' : st === 'cleared' ? '#b4d6e8' : '#ffeaa8',
-              accent: st === 'locked' ? '#6a4a42' : st === 'cleared' ? '#6a9ab4' : t.accentHex,
+              text: st === 'locked' ? msg`${t.title} · 未开放` : t.title,
+              icon: ico, x: p.x, y: p.y,
+              color: st === 'locked' ? '#e4d2b8' : st === 'cleared' ? '#b4d6e8' : '#ffeaa8',
+              accent: st === 'locked' ? '#c84438' : st === 'cleared' ? '#6a9ab4' : t.accentHex,
               minY, visible: true,
             });
           } else {
@@ -12891,8 +12907,9 @@ export class ActShow {
     // held inside the room: 2.7 m in from the side edges, 2 m from the back, 3.2 m from the front (on the 2x stage it roams much more)
     const nr = this.yard?.near ?? 0, xc = (PLAY.x0 + PLAY.x1) / 2;
     const yardOut = (this.phase === 'yard' || (this.phase === 'leaving' && this.room === -1)) && (h.pos.z > 6.2 || h.pos.x < -13.5);
+    const lookNorthStairs = yardOut && h.pos.x < -15.0 && h.pos.z < -6.0;
     const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
-    want.z -= yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (yardOut ? 0.8 : 2.0), Math.min(PLAY.z1 - (yardOut ? 0.6 : 3.2), want.z)); want.y = 0;
+    want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(PLAY.z1 - (yardOut ? 0.6 : 3.2), want.z)); want.y = 0;
     this.cam.lerp(want, 1 - Math.exp(-5 * rdt)); followShadow(this.cam.x, this.cam.z); this.camSprings(rdt);
     // the charge: the gold ring round the feet fills, sparks off the blade's point (faster as it fills), a flash when full
     const ch = h.charge; this.ring.visible = ch > 0.01;

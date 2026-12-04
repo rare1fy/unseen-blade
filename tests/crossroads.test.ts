@@ -216,6 +216,16 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
       expect(cx).toBeLessThanOrEqual(HIDEOUT.floor.x1);
       expect(cz).toBeGreaterThanOrEqual(HIDEOUT.floor.z0);
       expect(cz).toBeLessThanOrEqual(HIDEOUT.floor.z1);
+      // Departure ring center must lie inside floor bounds and trigger box so stepping onto the ring triggers departure
+      const [rx, rz] = t.ringPos;
+      expect(rx).toBeGreaterThanOrEqual(HIDEOUT.floor.x0);
+      expect(rx).toBeLessThanOrEqual(HIDEOUT.floor.x1);
+      expect(rz).toBeGreaterThanOrEqual(HIDEOUT.floor.z0);
+      expect(rz).toBeLessThanOrEqual(HIDEOUT.floor.z1);
+      expect(rx).toBeGreaterThanOrEqual(t.trigger.x0);
+      expect(rx).toBeLessThanOrEqual(t.trigger.x1);
+      expect(rz).toBeGreaterThanOrEqual(t.trigger.z0);
+      expect(rz).toBeLessThanOrEqual(t.trigger.z1);
     }
     // Every pair of branching trails must be geometrically disjoint (zero crossing corridors!)
     for (let i = 0; i < HIDEOUT_TRAILS.length; i++) {
@@ -284,7 +294,7 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
     const missing: string[] = [];
     const texts = [
       ...HIDEOUT_TRAILS.flatMap(t => [t.title, t.boss, t.sub, t.lockHint]),
-      '嵩南古道', '前路受阻', '顺路出征', '顺路重温', '顺路连战', '千里独行', '本章破关', '破章首斩',
+      '嵩南古道', '前路受阻', '未开放', '顺路出征', '顺路重温', '顺路连战', '千里独行', '本章破关', '破章首斩',
     ];
     for (const txt of texts) {
       if (EN[txt as keyof typeof EN] !== undefined) expect(EN[txt as keyof typeof EN]).toBeTruthy();
