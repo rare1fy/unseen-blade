@@ -5,7 +5,8 @@ import { frames as waitFrames, precompile as precompileAll } from './present/eng
 import { initPlatform, G } from './platform/index';
 import { CRAZYGAMES, initCrazyGames, finishLoading, reportGameplay } from './platform/crazygames';
 import { initCloudSave, setCloudHydrateHook, getCloudSaveStatus, flushCloudSave } from './platform/cloudSave';
-import { resetProfileCache } from './present/act/profile';
+import { isSteamEdition } from './platform/edition';
+import { resetProfileCache, hydrateSteamCloud } from './present/act/profile';
 import { readFlags } from './debug/flags';
 import { dh } from './debug/dh';
 import { createGfx } from './present/engine/gfx';
@@ -15,7 +16,7 @@ import { FX } from './present/engine/clock';
 import { paintMeter } from './present/engine/frameMeter';
 import { gpuMeasure } from './present/engine/gpuTime';
 import { scene as worldScene } from './present/engine/world';
-import { OPT } from './present/engine/perfOpts';
+import { OPT, applySteamPerfProfile } from './present/engine/perfOpts';
 import { batchStats } from './present/engine/rigidBatch';
 import { initQuality, setQuality, refreshQuality, QUALITY, type Choice } from './present/look/quality';
 import { PX, PXU, readPixelFlag, installPixelKeys, setPixel } from './present/look/pixel';
@@ -40,6 +41,7 @@ const canvas = platform.createCanvas();
 // the 3D-pixel render style (look/pixel.ts): #px1 / #px2 / #px3 or ?px=1|2|3; P toggles, [ ] pixel size
 if (__DEBUG_UI__) readPixelFlag(typeof location !== 'undefined' ? location.hash.slice(1) : '', k => platform.query(k));
 else { PX.on = true; PX.size = 2; PXU.uPx.value = 1; }
+if (isSteamEdition()) applySteamPerfProfile();
 initQuality(platform);   // (11-18 微信帧率: the quality tier, before the renderer sizes its targets)
 const gfx = createGfx(platform, canvas, { preserve: !!TEST.preserve });
 if (__DEBUG_UI__) installPixelKeys();
@@ -93,13 +95,14 @@ setCloudHydrateHook(() => {
 Promise.all([
   fontsReady,
   ...(CRAZYGAMES ? [initCrazyGames()] : []),
+  ...(isSteamEdition() ? [hydrateSteamCloud()] : []),
   initCloudSave(),
 ]).then(async () => {
   // 2x pixels by default on every device (act-14 用户在手机上：「我要2x」, which overrides the old 「手机上 1x」); the choice made in
   // the tuning panel is remembered on the device; the URL (px1 / px2 / px3, ?px=) and the [ ] / P keys still choose
   { const href = typeof location !== 'undefined' ? location.href : '';
-    // (11-18: the WeChat / CrazyGames packages have no pixel switch — always 2x, whatever a test build left on the device)
-    let saved: string | null = null; try { if (__DEBUG_UI__) saved = localStorage.getItem('ub.px'); } catch { /* private mode */ }
+    // (11-18: the WeChat / CrazyGames packages have no pixel switch — always 2x; Steam PC exposes the pixel-density setting!)
+    let saved: string | null = null; try { if (__DEBUG_UI__ || isSteamEdition()) saved = localStorage.getItem('ub.px'); } catch { /* private mode */ }
     const hasPxUrl = __DEBUG_UI__ && /[#&?]px/.test(href);
     if (!hasPxUrl) { if (saved === 'off') setPixel(false); else setPixel(true, saved && /^[123]$/.test(saved) ? +saved : 2); }
     initCraft(platform, __DEBUG_UI__ ? readCraftFlag(k => platform.query(k)) : null, hasPxUrl); }

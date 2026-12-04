@@ -112,7 +112,7 @@ export abstract class Actor {
     this.t += dt;
     if (this.act && !this.act.step(dt)) this.act = null;
     let interval = 0;
-    if (OPT.poseLod && QUALITY.tier !== 'high' && this.root.parent === scene) {
+    if (OPT.poseLod && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra' && this.root.parent === scene) {
       const p = this.posePosition.copy(this.home); p.y += this.height * 0.5;
       p.project(camera);
       if (Math.abs(p.x) > 1.35 || Math.abs(p.y) > 1.5 || p.z > 1 || this.home.distanceToSquared(camera.position) > 38 * 38) interval = 0.10;

@@ -16,7 +16,7 @@ import { gpuMeasuring, gpuTimeInit, gpuMark, gpuFrameEnd, gpuCount } from './gpu
 import { updateStageTiles, installShadowTiles } from './shadowTiles';
 import { syncBatches } from './rigidBatch';
 import { OPT, CAPS } from './perfOpts';
-import { tierNow, onQualityChange, qualityFrame, resetQualityMonitor, isTapMini, QUALITY } from '../look/quality';
+import { tierNow, onQualityChange, qualityFrame, resetQualityMonitor, isTapMini, effectiveFpsCap, QUALITY } from '../look/quality';
 
 /** The camera rig: directors write base / look / fov / roll / shift; the loop adds shake and renders. */
 export const CAM = { base: V3(0, 12, 12), look: lightFocus, fov: 30, off: V3(), shift: 0, shakeAmt: 0.22,
@@ -30,8 +30,9 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
   // (11-18 微信帧率: no MSAA on the canvas itself — the world and the UI layer are drawn in their own targets and only copied onto it)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!o.preserve });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  // Phones use 1-tap crisp BasicShadowMap (matches 2x voxel pixels & avoids 9-tap PCF per lit fragment)
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = QUALITY.phone ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+  // Phones use 1-tap crisp BasicShadowMap; Desktop Ultra uses PCFSoftShadowMap; Desktop High uses PCFShadowMap
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = QUALITY.phone ? THREE.BasicShadowMap : QUALITY.tier === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   renderer.info.autoReset = false;
   GL.renderer = renderer; installShadowTiles(renderer); gpuTimeInit(renderer);
   { const cap = renderer.capabilities, ext = renderer.extensions;
@@ -60,8 +61,8 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
     if (ready) await ready;
   });
   const fit = () => {
-    // Cap phone canvas DPR at 2 (saves ~55% full-screen fragment fill rate on 3x phones while keeping crisp pixel grid)
-    const s = platform.canvasSize(); view.w = s.w; view.h = s.h; view.dpr = Math.min(platform.dpr(), QUALITY.phone ? 2 : (PX.on ? 3 : 2));
+    // Cap phone canvas DPR at 2; Steam/PC desktop allows native up to 3x DPR for razor-sharp 2K/4K output
+    const s = platform.canvasSize(); view.w = s.w; view.h = s.h; view.dpr = Math.min(platform.dpr(), QUALITY.phone ? 2 : (PX.on || QUALITY.tier === 'ultra' ? 3 : 2));
     renderer.setPixelRatio(view.dpr); renderer.setSize(s.w, s.h, false); post.setSize(s.w, s.h, view.dpr);
   };
   platform.onResize(fit);
@@ -77,9 +78,17 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
     start(onFrame, afterRender) {
       const frame = () => {
         platform.raf(frame);
-        // 11-19 (用户：「手机发烫比较严重」): at most the tier's frame rate — on mini-games native setPreferredFramesPerSecond(60)
-        // already paces 60 fps (and 90 Hz screens deliver alternating 11.1/22.2 ms intervals that software skipping would turn into 33 ms jank).
-        { const now = platform.now(), fps = tierNow().fps; if (!(__WX__ && fps >= 60)) { const gap = 1000 / fps, minGap = fps >= 60 ? 10 : gap - 2.5; if (now - drawnAt < minGap) return; } drawnAt = now; }
+        // Frame pacing: 0 = uncapped native VSync (zero micro-stutter on 120/144/165/240Hz PC displays!);
+        // positive cap paces cleanly (on WeChat >=60fps, native setPreferredFramesPerSecond handles pacing).
+        {
+          const now = platform.now(), fps = effectiveFpsCap();
+          if (fps > 0 && !(__WX__ && fps >= 60)) {
+            const gap = 1000 / fps;
+            const minGap = gap - 1.5;
+            if (now - drawnAt < minGap) return;
+          }
+          drawnAt = now;
+        }
         if (bladeWorking()) {
           last = platform.now();
           resetQualityMonitor(1800);
@@ -125,8 +134,10 @@ export function createGfx(platform: Platform, canvas: any, o: { preserve?: boole
  *  frame or (低) every other frame */
 let shadowFrame = 0;
 function shadowTier(r: THREE.WebGLRenderer, sc: THREE.Scene) {
-  r.shadowMap.enabled = !(OPT.bakedShadows && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high')));
+  r.shadowMap.enabled = !(OPT.bakedShadows && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra')));
   if (!r.shadowMap.enabled) return;
+  const wantShadowType = QUALITY.phone ? THREE.BasicShadowMap : QUALITY.tier === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  if (r.shadowMap.type !== wantShadowType) { r.shadowMap.type = wantShadowType; r.shadowMap.needsUpdate = true; }
   const T = tierNow(), size = QUALITY.tier === 'high' && QUALITY.phone ? 1024 : T.shadowMap;
   for (const o of sc.children) {
     const l = o as THREE.DirectionalLight; if (!l.isDirectionalLight || !l.castShadow) continue;

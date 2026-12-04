@@ -5,11 +5,19 @@
 import type { Profile, AdProfileState } from './profile';
 import type { SkinId } from './skin';
 import type { HideoutTime, HideoutWeather } from './hideout';
+import { isPremiumEdition } from '../../platform/edition';
+import { bossesDown } from './scripts';
 
 export type BladeFxSkinId = 'default' | 'ink' | 'ember' | 'frostmoon';
 export type HideoutMoodId = 'default' | 'snow_night' | 'autumn_rain' | 'sunset';
 export type HideoutDecorId = 'windchime' | 'stone_lamp' | 'eaves_cat' | 'stream_boat';
 export type CollectorCategory = 'outfit' | 'bladefx' | 'skin' | 'filter' | 'mood' | 'decor' | 'archive';
+
+export type SteamUnlockRule =
+  | { kind: 'free' }
+  | { kind: 'boss_any'; hint: string }
+  | { kind: 'milestone'; hint: string; check: (p: Profile) => boolean }
+  | { kind: 'cost'; cur: 'iron' | 'herb'; amount: number; hint: string };
 
 export interface CollectorItem {
   id: string;
@@ -20,51 +28,53 @@ export interface CollectorItem {
   adCost: number;
   /** Lantern total oil milestone that also auto-unlocks this item permanently */
   lanternAt: number;
+  /** Steam / Console buy-to-play unlock rule (milestone prestige or surplus iron/herb crafting) */
+  steamUnlock: SteamUnlockRule;
   /** Payload key (outfit model id / bladeFx id / SkinId / mood id / decor id) */
   value: string;
   col: string;
-  /** Whether single-run trial via 1 ad is supported (A1 outfits & blade FX) */
+  /** Whether single-run trial via 1 ad is supported (A1 outfits & blade FX; F2P only) */
   trial?: boolean;
 }
 
 export const COLLECTORS: CollectorItem[] = [
-  // A1: 行头幻化
-  { id: 'outfit_hat', cat: 'outfit', name: '沧桑暗笠', desc: '沧桑暗竹斗笠配残锋短披风与赤红腰带，默认行头', adCost: 0, lanternAt: 0, value: 'fine_hat', col: '#c49e76' },
-  { id: 'outfit_white', cat: 'outfit', name: '残锋素发', desc: '银白高马尾与赤红蒙眼布，残锋断环扣短披风，利落干练', adCost: 2, lanternAt: 3, value: 'fine_white', col: '#f0e8dc', trial: true },
-  { id: 'outfit_hat_classic', cat: 'outfit', name: '竹笠青衫（旧版）', desc: '寒山旧草笠配青灰短褐与黑漆刀鞘，经典初版造型', adCost: 0, lanternAt: 0, value: 'fine_hat_classic', col: '#d8c89c' },
-  { id: 'outfit_white_classic', cat: 'outfit', name: '素发蓝袍（旧版）', desc: '白发高马尾配褪肩米白内袖与青蓝战袍，经典初版造型', adCost: 0, lanternAt: 0, value: 'fine_white_classic', col: '#8aa4c8' },
-  { id: 'outfit_snow', cat: 'outfit', name: '雪夜白蓑', desc: '霜白斗笠与素雪短袍，寒夜独行', adCost: 2, lanternAt: 3, value: 'fine_snow', col: '#e4f2ff', trial: true },
-  { id: 'outfit_obsidian', cat: 'outfit', name: '玄铁短氅', desc: '乌铁暗金斗笠与玄黑武袍，沉峻肃杀', adCost: 3, lanternAt: 15, value: 'fine_obsidian', col: '#c8a468', trial: true },
-  { id: 'outfit_crimson', cat: 'outfit', name: '朱缨赤客', desc: '朱砂战袍配金环高马尾，如血映霜', adCost: 3, lanternAt: 15, value: 'fine_crimson', col: '#ff7a68', trial: true },
+  // A1: 行头幻化 (Steam: 核心行头走游玩功绩/首领里程碑免费解锁)
+  { id: 'outfit_hat', cat: 'outfit', name: '沧桑暗笠', desc: '沧桑暗竹斗笠配残锋短披风与赤红腰带，默认行头', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'fine_hat', col: '#c49e76' },
+  { id: 'outfit_white', cat: 'outfit', name: '残锋素发', desc: '银白高马尾与赤红蒙眼布，残锋断环扣短披风，利落干练', adCost: 2, lanternAt: 3, steamUnlock: { kind: 'milestone', hint: '击败任意首领解锁', check: p => bossesDown(p.seen ?? {}) >= 1 || p.wins > 0 }, value: 'fine_white', col: '#f0e8dc', trial: true },
+  { id: 'outfit_hat_classic', cat: 'outfit', name: '竹笠青衫（旧版）', desc: '寒山旧草笠配青灰短褐与黑漆刀鞘，经典初版造型', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'fine_hat_classic', col: '#d8c89c' },
+  { id: 'outfit_white_classic', cat: 'outfit', name: '素发蓝袍（旧版）', desc: '白发高马尾配褪肩米白内袖与青蓝战袍，经典初版造型', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'fine_white_classic', col: '#8aa4c8' },
+  { id: 'outfit_snow', cat: 'outfit', name: '雪夜白蓑', desc: '霜白斗笠与素雪短袍，寒夜独行', adCost: 2, lanternAt: 3, steamUnlock: { kind: 'milestone', hint: '击败三名首领或通关解锁', check: p => bossesDown(p.seen ?? {}) >= 3 || p.wins > 0 }, value: 'fine_snow', col: '#e4f2ff', trial: true },
+  { id: 'outfit_obsidian', cat: 'outfit', name: '玄铁短氅', desc: '乌铁暗金斗笠与玄黑武袍，沉峻肃杀', adCost: 3, lanternAt: 15, steamUnlock: { kind: 'milestone', hint: '首次通关主线解锁', check: p => p.wins >= 1 }, value: 'fine_obsidian', col: '#c8a468', trial: true },
+  { id: 'outfit_crimson', cat: 'outfit', name: '朱缨赤客', desc: '朱砂战袍配金环高马尾，如血映霜', adCost: 3, lanternAt: 15, steamUnlock: { kind: 'milestone', hint: '通关北道或累计通关两次解锁', check: p => (p.northWins ?? 0) >= 1 || p.wins >= 2 }, value: 'fine_crimson', col: '#ff7a68', trial: true },
 
-  // A1: 刀光皮肤
-  { id: 'fx_default', cat: 'bladefx', name: '寒铁原锋', desc: '各柄名刀本色刀光，清冽分明', adCost: 0, lanternAt: 0, value: 'default', col: '#b8d8f8' },
-  { id: 'fx_ink', cat: 'bladefx', name: '水墨残锋', desc: '焦墨泼锋、重斩溅朱，剑戟水墨意境', adCost: 2, lanternAt: 6, value: 'ink', col: '#e8e2d4', trial: true },
-  { id: 'fx_ember', cat: 'bladefx', name: '赤金业火', desc: '熔金炽焰刀痕，余烬随锋四散', adCost: 3, lanternAt: 15, value: 'ember', col: '#ffb858', trial: true },
-  { id: 'fx_frostmoon', cat: 'bladefx', name: '霜月青莲', desc: '月白寒青冷光，如秋霜掠影', adCost: 3, lanternAt: 15, value: 'frostmoon', col: '#7eeeff', trial: true },
+  // A1: 刀光皮肤 (Steam: 消耗后期溢出残铁/药引铸就)
+  { id: 'fx_default', cat: 'bladefx', name: '寒铁原锋', desc: '各柄名刀本色刀光，清冽分明', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'default', col: '#b8d8f8' },
+  { id: 'fx_ink', cat: 'bladefx', name: '水墨残锋', desc: '焦墨泼锋、重斩溅朱，剑戟水墨意境', adCost: 2, lanternAt: 6, steamUnlock: { kind: 'cost', cur: 'herb', amount: 30, hint: '消耗 30 药引铸就' }, value: 'ink', col: '#e8e2d4', trial: true },
+  { id: 'fx_ember', cat: 'bladefx', name: '赤金业火', desc: '熔金炽焰刀痕，余烬随锋四散', adCost: 3, lanternAt: 15, steamUnlock: { kind: 'cost', cur: 'iron', amount: 45, hint: '消耗 45 残铁铸就' }, value: 'ember', col: '#ffb858', trial: true },
+  { id: 'fx_frostmoon', cat: 'bladefx', name: '霜月青莲', desc: '月白寒青冷光，如秋霜掠影', adCost: 3, lanternAt: 15, steamUnlock: { kind: 'cost', cur: 'herb', amount: 45, hint: '消耗 45 药引铸就' }, value: 'frostmoon', col: '#7eeeff', trial: true },
 
-  // A2: 界面材质皮肤包（精细化重制）
-  { id: 'skin_iron', cat: 'skin', name: '兵戈铁器', desc: '黑铁八角盾、甲片铜钉与铁槽血条', adCost: 0, lanternAt: 0, value: 'iron', col: '#b8c4d4' },
-  { id: 'skin_lacquer', cat: 'skin', name: '汉代漆器', desc: '黑漆描金八角盘、朱漆心与金丝垂穗', adCost: 2, lanternAt: 3, value: 'lacquer', col: '#f2c864' },
-  { id: 'skin_bamboo', cat: 'skin', name: '竹简木牌', desc: '雕竹方牌、麻绳双束与朱砂印章', adCost: 2, lanternAt: 6, value: 'bamboo', col: '#dcc07c' },
+  // A2: 界面材质皮肤包 (Steam: 消耗残铁/药引置办)
+  { id: 'skin_iron', cat: 'skin', name: '兵戈铁器', desc: '黑铁八角盾、甲片铜钉与铁槽血条', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'iron', col: '#b8c4d4' },
+  { id: 'skin_lacquer', cat: 'skin', name: '汉代漆器', desc: '黑漆描金八角盘、朱漆心与金丝垂穗', adCost: 2, lanternAt: 3, steamUnlock: { kind: 'cost', cur: 'iron', amount: 25, hint: '消耗 25 残铁置办' }, value: 'lacquer', col: '#f2c864' },
+  { id: 'skin_bamboo', cat: 'skin', name: '竹简木牌', desc: '雕竹方牌、麻绳双束与朱砂印章', adCost: 2, lanternAt: 6, steamUnlock: { kind: 'cost', cur: 'herb', amount: 25, hint: '消耗 25 药引置办' }, value: 'bamboo', col: '#dcc07c' },
 
-  // A3: 剑戟片水墨滤镜
-  { id: 'filter_ink', cat: 'filter', name: '剑戟水墨滤镜', desc: '黑白宣纸水墨，唯留血红与破势金光', adCost: 3, lanternAt: 10, value: 'inkFilter', col: '#f2ece0' },
+  // A3: 剑戟片水墨滤镜 (Steam: 击败两名首领或通关免费解锁)
+  { id: 'filter_ink', cat: 'filter', name: '剑戟水墨滤镜', desc: '黑白宣纸水墨，唯留血红与破势金光', adCost: 3, lanternAt: 10, steamUnlock: { kind: 'milestone', hint: '击败第二关首领或通关解锁', check: p => bossesDown(p.seen ?? {}) >= 2 || p.wins >= 1 }, value: 'inkFilter', col: '#f2ece0' },
 
-  // A4: 古窑时辰天气
-  { id: 'mood_default', cat: 'mood', name: '暮色古窑', desc: '残阳沉山、暮雾清朗的古窑景致', adCost: 0, lanternAt: 0, value: 'default', col: '#e6b87c' },
-  { id: 'mood_snow_night', cat: 'mood', name: '夜雪点灯', desc: '寒夜飞雪、炉火暖灯映古窑', adCost: 2, lanternAt: 10, value: 'snow_night', col: '#b8dcff' },
-  { id: 'mood_autumn_rain', cat: 'mood', name: '秋雨竹溪', desc: '细雨打竹、晓色湿润的幽静古窑', adCost: 2, lanternAt: 20, value: 'autumn_rain', col: '#88d8c8' },
-  { id: 'mood_sunset', cat: 'mood', name: '残阳薄雾', desc: '暮岚低垂、残霞漫过断碑古窑', adCost: 2, lanternAt: 20, value: 'sunset', col: '#ffb278' },
+  // A4: 古窑时辰天气 (Steam: 消耗残铁/药引营造)
+  { id: 'mood_default', cat: 'mood', name: '暮色古窑', desc: '残阳沉山、暮雾清朗的古窑景致', adCost: 0, lanternAt: 0, steamUnlock: { kind: 'free' }, value: 'default', col: '#e6b87c' },
+  { id: 'mood_snow_night', cat: 'mood', name: '夜雪点灯', desc: '寒夜飞雪、炉火暖灯映古窑', adCost: 2, lanternAt: 10, steamUnlock: { kind: 'cost', cur: 'herb', amount: 30, hint: '消耗 30 药引营造' }, value: 'snow_night', col: '#b8dcff' },
+  { id: 'mood_autumn_rain', cat: 'mood', name: '秋雨竹溪', desc: '细雨打竹、晓色湿润的幽静古窑', adCost: 2, lanternAt: 20, steamUnlock: { kind: 'cost', cur: 'herb', amount: 35, hint: '消耗 35 药引营造' }, value: 'autumn_rain', col: '#88d8c8' },
+  { id: 'mood_sunset', cat: 'mood', name: '残阳薄雾', desc: '暮岚低垂、残霞漫过断碑古窑', adCost: 2, lanternAt: 20, steamUnlock: { kind: 'cost', cur: 'iron', amount: 35, hint: '消耗 35 残铁营造' }, value: 'sunset', col: '#ffb278' },
 
-  // A4: 古窑 3D 体素小装潢
-  { id: 'decor_cat', cat: 'decor', name: '檐下卧猫', desc: '一只蜷在药炉石凳旁打盹的狸花猫', adCost: 2, lanternAt: 10, value: 'eaves_cat', col: '#ffd28e' },
-  { id: 'decor_lamp', cat: 'decor', name: '古窑石灯', desc: '中庭石阶两侧添置两盏汉制暖石灯', adCost: 2, lanternAt: 20, value: 'stone_lamp', col: '#ffe088' },
-  { id: 'decor_chime', cat: 'decor', name: '青铜风铃', desc: '东翼水榭悬一架随风轻晃的铜铃', adCost: 2, lanternAt: 20, value: 'windchime', col: '#9ee8c8' },
-  { id: 'decor_boat', cat: 'decor', name: '竹溪灯船', desc: '三盏纸灯小舟沿东翼竹溪缓缓漂流', adCost: 2, lanternAt: 20, value: 'stream_boat', col: '#ffba7a' },
+  // A4: 古窑 3D 体素小装潢 (Steam: 消耗残铁/药引营造)
+  { id: 'decor_cat', cat: 'decor', name: '檐下卧猫', desc: '一只蜷在药炉石凳旁打盹的狸花猫', adCost: 2, lanternAt: 10, steamUnlock: { kind: 'cost', cur: 'herb', amount: 28, hint: '消耗 28 药引招徕' }, value: 'eaves_cat', col: '#ffd28e' },
+  { id: 'decor_lamp', cat: 'decor', name: '古窑石灯', desc: '中庭石阶两侧添置两盏汉制暖石灯', adCost: 2, lanternAt: 20, steamUnlock: { kind: 'cost', cur: 'iron', amount: 30, hint: '消耗 30 残铁营造' }, value: 'stone_lamp', col: '#ffe088' },
+  { id: 'decor_chime', cat: 'decor', name: '青铜风铃', desc: '东翼水榭悬一架随风轻晃的铜铃', adCost: 2, lanternAt: 20, steamUnlock: { kind: 'cost', cur: 'iron', amount: 32, hint: '消耗 32 残铁营造' }, value: 'windchime', col: '#9ee8c8' },
+  { id: 'decor_boat', cat: 'decor', name: '竹溪灯船', desc: '三盏纸灯小舟沿东翼竹溪缓缓漂流', adCost: 2, lanternAt: 20, steamUnlock: { kind: 'cost', cur: 'herb', amount: 36, hint: '消耗 36 药引营造' }, value: 'stream_boat', col: '#ffba7a' },
 
-  // A5: 听风阁名录 & 自由试剑坪
-  { id: 'archive_sandbox', cat: 'archive', name: '听风阁与自由试剑', desc: '开启人物立绘语音名录、五首领破阵志及试剑坪自由约战', adCost: 4, lanternAt: 20, value: 'archive_sandbox', col: '#a8e8ff' },
+  // A5: 听风阁名录 & 自由试剑坪 (Steam: 击败任意首领自动开启)
+  { id: 'archive_sandbox', cat: 'archive', name: '听风阁与自由试剑', desc: '开启人物立绘语音名录、五首领破阵志及试剑坪自由约战', adCost: 4, lanternAt: 20, steamUnlock: { kind: 'boss_any', hint: '击败任意关首领自动开启' }, value: 'archive_sandbox', col: '#a8e8ff' },
 ];
 
 export interface LanternMilestone {
@@ -108,14 +118,59 @@ export function collectorById(id: string): CollectorItem | undefined {
 }
 
 /** Whether a collector item is permanently unlocked (or free by default, or unlocked via debug flag). */
-export function isCollectorUnlocked(p: Profile, id: string, allFree = false): boolean {
+export function isCollectorUnlocked(p: Profile, id: string, allFree = false, premium = isPremiumEdition()): boolean {
   const item = collectorById(id);
   if (!item) return false;
   if (allFree || item.adCost <= 0) return true;
+  if (premium) {
+    if (p.collectorUnlocks?.[id]) return true;
+    const rule = item.steamUnlock;
+    if (rule.kind === 'free') return true;
+    if (rule.kind === 'boss_any') return bossesDown(p.seen ?? {}) >= 1 || p.wins > 0;
+    if (rule.kind === 'milestone') return rule.check(p);
+    return false;
+  }
   const a = ensureAds(p);
   if (a.unlocks[id]) return true;
   if (item.lanternAt > 0 && a.total >= item.lanternAt) return true;
   return false;
+}
+
+/** Steam buy-to-play: whether a surplus-resource collector item can be purchased right now. */
+export function canBuyCollector(p: Profile, id: string): boolean {
+  const item = collectorById(id);
+  if (!item || item.steamUnlock.kind !== 'cost') return false;
+  if (isCollectorUnlocked(p, id, false, true)) return false;
+  return p[item.steamUnlock.cur] >= item.steamUnlock.amount;
+}
+
+/** Steam buy-to-play: permanently purchase a collector item with surplus iron or herb. */
+export function buyCollector(p: Profile, id: string): boolean {
+  const item = collectorById(id);
+  if (!item || item.steamUnlock.kind !== 'cost' || !canBuyCollector(p, id)) return false;
+  p[item.steamUnlock.cur] -= item.steamUnlock.amount;
+  if (!p.collectorUnlocks) p.collectorUnlocks = {};
+  p.collectorUnlocks[id] = true;
+  return true;
+}
+
+/** Count of unlocked collector items (powers 3D Ancient Lantern flame level on Steam instead of ad watch count). */
+export function collectorUnlockedCount(p: Profile, allFree = false, premium = isPremiumEdition()): number {
+  return COLLECTORS.filter(c => isCollectorUnlocked(p, c.id, allFree, premium)).length;
+}
+
+const SANDBOX_BOSS_FLAG: Record<SandboxBossDef['kind'], string> = {
+  hj_boss: 'ch1_boss_after',
+  ly_boss: 'ch2_boss_after',
+  xp_boss: 'ch3_boss_after',
+  wl_boss: 'ch4_boss_after',
+  cx_boss: 'ch5_boss_after',
+};
+
+/** Steam buy-to-play: a boss becomes challengeable at the Trial Stele as soon as defeated once (or after first clear). */
+export function isSandboxBossUnlocked(p: Profile, kind: SandboxBossDef['kind'], allFree = false, premium = isPremiumEdition()): boolean {
+  if (allFree || !premium) return true;
+  return !!(p.wins > 0 || p.seen?.[SANDBOX_BOSS_FLAG[kind]]);
 }
 
 /** Direct watch progress toward unlocking a single collector item early. */
@@ -181,10 +236,12 @@ export function activeUiSkin(p: Profile, allFree = false): SkinId {
   return 'iron';
 }
 
-/** Active blade FX skin (trial takes precedence for the current run). */
+/** Active blade FX skin (F2P trial takes precedence for the current run; ignored on Steam). */
 export function activeBladeFx(p: Profile, allFree = false): BladeFxSkinId {
-  const a = ensureAds(p);
-  if (a.trialBladeFx) return a.trialBladeFx as BladeFxSkinId;
+  if (!isPremiumEdition()) {
+    const a = ensureAds(p);
+    if (a.trialBladeFx) return a.trialBladeFx as BladeFxSkinId;
+  }
   const want = (p.bladeFx ?? 'default') as BladeFxSkinId;
   if (want === 'default') return 'default';
   const item = COLLECTORS.find(c => c.cat === 'bladefx' && c.value === want);
@@ -192,10 +249,12 @@ export function activeBladeFx(p: Profile, allFree = false): BladeFxSkinId {
   return 'default';
 }
 
-/** Active outfit model ID (trial takes precedence for the current run). */
+/** Active outfit model ID (F2P trial takes precedence for the current run; ignored on Steam). */
 export function activeOutfitId(p: Profile, allFree = false): string {
-  const a = ensureAds(p);
-  if (a.trialOutfit) return a.trialOutfit;
+  if (!isPremiumEdition()) {
+    const a = ensureAds(p);
+    if (a.trialOutfit) return a.trialOutfit;
+  }
   const want = p.wear ?? 'fine_hat';
   const item = COLLECTORS.find(c => c.cat === 'outfit' && c.value === want);
   if (item && isCollectorUnlocked(p, item.id, allFree)) return want;

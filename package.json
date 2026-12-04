@@ -6,9 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:steam": "vite --mode steam",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build",
+    "build:steam": "vite build --mode steam",
     "font": "node tools/bake-font.mjs",
     "vox": "vite-node tools/vox-export.ts --",
     "check": "npm run typecheck && npm test && npm run build",
@@ -17,7 +19,9 @@
     "cg": "node tools/build-crazygames.mjs",
     "taptap": "node tools/build-taptap.mjs",
     "tap-minigame": "node tools/build-tap-minigame.mjs",
-    "tap-minigame:split": "node tools/build-tap-minigame.mjs --split"
+    "tap-minigame:split": "node tools/build-tap-minigame.mjs --split",
+    "steam:bake": "vite-node tools/bake-steam-stages.ts",
+    "steam": "node tools/build-steam.mjs"
   },
   "dependencies": {
     "three": "0.162.0"

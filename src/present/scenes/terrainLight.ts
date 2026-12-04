@@ -61,7 +61,7 @@ export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: 
     let extraOn: boolean | undefined;
     return {
       sync() {
-        const on = OPT.bakedShadows && QUALITY.tier !== 'high';
+        const on = OPT.bakedShadows && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra';
         if (extraOn === on) return;
         extraOn = on;
         for (const e of extra) e.mesh.castShadow = !on && e.casts;
@@ -110,7 +110,7 @@ export function stageLighting(surfaces: THREE.Mesh[], earth: THREE.Mesh, field: 
   let enabled: boolean | undefined;
   return {
     sync() {
-      const on = OPT.bakedShadows && QUALITY.tier !== 'high';
+      const on = OPT.bakedShadows && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra';
       if (enabled === on) return;
       enabled = on;
       for (const { mesh, original, baked, casts } of objects) {

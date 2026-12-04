@@ -5,6 +5,7 @@
 //   - 网页 / 开发试玩：走游戏内 UiLayer 纯像素风模拟观影弹板（setAdSimHost），不直接碰 DOM。
 import { G } from './index';
 import { CRAZYGAMES, reportGameplay } from './crazygames';
+import { adsEnabled } from './edition';
 import { PAUSE } from '../present/engine/clock';
 import { audio } from '../audio/audio';
 
@@ -50,6 +51,7 @@ export function setAdSimHost(host: SimHost | null) {
 
 /** True when a real mini-game or CrazyGames rewarded ad SDK is ready, or the in-game preview simulator is mounted. */
 export function adsAvailable(): boolean {
+  if (!adsEnabled()) return false;
   if (typeof wx !== 'undefined' && wx && typeof wx.createRewardedVideoAd === 'function' && AD_UNITS.wx) return true;
   if (typeof tt !== 'undefined' && tt && typeof tt.createRewardedVideoAd === 'function' && AD_UNITS.tt) return true;
   if (CRAZYGAMES && G.CrazyGames?.SDK?.ad?.requestAd) return true;
@@ -140,6 +142,7 @@ function runCrazyGamesRewarded(): Promise<AdResult> {
  * Resolves `{ watched: true }` ONLY if the player finished the ad cleanly.
  */
 export async function showRewardedAd(info: AdRequestInfo): Promise<AdResult> {
+  if (!adsEnabled()) return { watched: false, reason: 'unavailable' };
   if (busy) return { watched: false, reason: 'cancelled' };
   busy = true;
   const restore = suspendForAd();

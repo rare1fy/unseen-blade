@@ -287,6 +287,7 @@ export function isCloudSaveEnabled(): boolean {
   if (!resolveConfiguredUrl()) return false;
   if (overrideTransport) return true;
   if (typeof __CG__ !== 'undefined' && __CG__) return false;
+  if (typeof __STEAM__ !== 'undefined' && __STEAM__) return false;
   if (G && G.__ubTapMiniGame) return false;
   return !!getNativeWx();
 }

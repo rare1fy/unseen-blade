@@ -630,31 +630,31 @@ export function drawFocusBrackets(g: CanvasRenderingContext2D, x: number, y: num
 }
 
 /** Paint either a gamepad button glyph or a crisp keyboard keycap for an action, returning drawn width in device px. */
-export function drawActionBadge(g: CanvasRenderingContext2D, kind: 'attack' | 'alt' | 'tab' | 'esc', x: number, cy: number, targetH: number): number {
+export function drawActionBadge(g: CanvasRenderingContext2D, kind: 'attack' | 'interact' | 'alt' | 'tab' | 'esc', x: number, cy: number, targetH: number): number {
   const dev = PAD.device;
   if (dev === 'touch') return 0;
   if (dev === 'pad') {
-    const idx = kind === 'attack' ? BIND.pad.attack[0] : kind === 'alt' ? 3 : kind === 'tab' ? 4 : 1;
+    const idx = kind === 'interact' ? BIND.pad.interact[0] : kind === 'attack' ? BIND.pad.attack[0] : kind === 'alt' ? 3 : kind === 'tab' ? 4 : 1;
     const gs = Math.max(1, Math.round(targetH / GLYPH_H));
     const aw = glyphArt(idx).w * gs;
     paintGlyph(g, idx, Math.round(x), Math.round(cy - (GLYPH_H * gs) / 2), gs);
     return aw;
   }
-  const label = kind === 'attack' ? actKey('attack') : kind === 'alt' ? 'Q' : kind === 'tab' ? 'TAB' : 'ESC';
+  const label = kind === 'interact' ? actKey('interact') : kind === 'attack' ? actKey('attack') : kind === 'alt' ? 'Q' : kind === 'tab' ? 'TAB' : 'ESC';
   const ks = Math.max(1, Math.round(targetH / KEYCAP_H));
-  const res = paintKeyCap(g, label, Math.round(x), Math.round(cy - (KEYCAP_H * ks) / 2), ks, kind === 'attack');
+  const res = paintKeyCap(g, label, Math.round(x), Math.round(cy - (KEYCAP_H * ks) / 2), ks, kind === 'attack' || kind === 'interact');
   return res.w;
 }
 
-export function measureActionBadge(kind: 'attack' | 'alt' | 'tab' | 'esc', targetH: number): number {
+export function measureActionBadge(kind: 'attack' | 'interact' | 'alt' | 'tab' | 'esc', targetH: number): number {
   const dev = PAD.device;
   if (dev === 'touch') return 0;
   if (dev === 'pad') {
-    const idx = kind === 'attack' ? BIND.pad.attack[0] : kind === 'alt' ? 3 : kind === 'tab' ? 4 : 1;
+    const idx = kind === 'interact' ? BIND.pad.interact[0] : kind === 'attack' ? BIND.pad.attack[0] : kind === 'alt' ? 3 : kind === 'tab' ? 4 : 1;
     const gs = Math.max(1, Math.round(targetH / GLYPH_H));
     return glyphArt(idx).w * gs;
   }
-  const label = kind === 'attack' ? actKey('attack') : kind === 'alt' ? 'Q' : kind === 'tab' ? 'TAB' : 'ESC';
+  const label = kind === 'interact' ? actKey('interact') : kind === 'attack' ? actKey('attack') : kind === 'alt' ? 'Q' : kind === 'tab' ? 'TAB' : 'ESC';
   const ks = Math.max(1, Math.round(targetH / KEYCAP_H));
   return keyCapWidth(label) * ks;
 }
@@ -1106,7 +1106,7 @@ export class UiPlatePool {
     const action = spec.action ? localize(spec.action) : '';
     const hasPrice = (spec.price ?? 0) > 0;
     const showKey = spec.showKey !== false && !spec.poor && !spec.disabled && PAD.device !== 'touch';
-    const pKey = `int|${SKIN.id}|${title}|${sub}|${action}|${spec.color ?? ''}|${spec.accent ?? ''}|${spec.icon ?? ''}|${spec.price ?? 0}|${spec.poor ? 1 : 0}|${spec.disabled ? 1 : 0}|${showKey ? 1 : 0}|${PAD.device}|${PAD.family}|${actKey('attack')}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
+    const pKey = `int|${SKIN.id}|${title}|${sub}|${action}|${spec.color ?? ''}|${spec.accent ?? ''}|${spec.icon ?? ''}|${spec.price ?? 0}|${spec.poor ? 1 : 0}|${spec.disabled ? 1 : 0}|${showKey ? 1 : 0}|${PAD.device}|${PAD.family}|${actKey('interact')}|${BIND.pad.interact[0]}|${kk.toFixed(2)}|${dpr}|${language}|${BODY_FONT.version}`;
     if (pKey !== s.key) {
       s.key = pKey;
       const u = Math.max(1, Math.round(1.6 * kk * dpr));
@@ -1124,7 +1124,7 @@ export class UiPlatePool {
       const row1W = (icoSz ? icoSz + gap : 0) + tw + priceW;
       const row2W = sub ? Math.ceil(bodyW(sub, subPx)) : 0;
       const badgeH = Math.round(Math.max(actH * 1.15, 16 * kk * dpr));
-      const keyW = showKey ? measureActionBadge('attack', badgeH) : 0;
+      const keyW = showKey ? measureActionBadge('interact', badgeH) : 0;
       const actW = action ? (keyW ? keyW + Math.round(5 * kk * dpr) : 0) + pixW(action) * actScale : 0;
       const innerW = Math.max(row1W, row2W, actW, Math.round(108 * kk * dpr));
       const W = innerW + padX * 2 + u * 2;
@@ -1165,7 +1165,7 @@ export class UiPlatePool {
         const r3Mid = cy + r3H / 2;
         let ax = Math.round((c.width - actW) / 2);
         if (showKey && keyW > 0) {
-          ax += drawActionBadge(g, 'attack', ax, r3Mid, badgeH) + Math.round(6 * kk * dpr);
+          ax += drawActionBadge(g, 'interact', ax, r3Mid, badgeH) + Math.round(6 * kk * dpr);
         }
         const actCol = spec.poor ? '#ff8272' : spec.disabled ? '#9c96a0' : '#ffe290';
         drawPix(g, action, ax, Math.round(r3Mid - actH / 2), { scale: actScale, color: actCol, outline: '#08060c', align: 'left' });
@@ -2476,7 +2476,7 @@ export class UiPlatePool {
           g.fillStyle = '#6e5e48';
           g.fillRect(sx, Math.round(midY - 8 * kk * dpr), b, Math.round(16 * kk * dpr));
         }
-        const mKey = p.match(/^((?:[↑↓←→✕○□△−+]+(?:\s+[↑↓←→✕○□△−+]+)*|方向键\s*\/\s*点击|方向键|十字键|[A-Za-z0-9]+(?:\s*\/\s*[A-Za-z0-9]+)?))\s+(.+)$/);
+        const mKey = p.match(/^((?:[↑↓←→◀▶×✕○□△−+]+(?:\s+[↑↓←→◀▶×✕○□△−+]+)*|方向键\s*\/\s*点击|方向键|十字键|[A-Za-z0-9]+(?:\s*\/\s*[A-Za-z0-9]+)?))\s+(.+)$/);
         if (mKey) {
           const kStr = mKey[1] + '  ';
           const vStr = mKey[2];

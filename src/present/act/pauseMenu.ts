@@ -10,8 +10,9 @@ import { PAUSE } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { PIX_H, pixW } from '../v2/pix';
 import {
-  ACTIONS, ACTION_WORD, BIND, PAD, padNav, paintGlyph, glyphArt, keyName, padName,
-  rebind, resetBinds, activePad, GLYPH_H, paintKeyCap, KEYCAP_H, uiConsoleFooter, type Nav,
+  ALL_ACTIONS, ACTION_WORD, BIND, PAD, padNav, paintGlyph, glyphArt, keyName, padName,
+  rebind, resetBinds, activePad, padBtnDown, GLYPH_H, paintKeyCap, KEYCAP_H, uiConsoleFooter,
+  controlPresetLabel, toggleControlPreset, syncPadCursor, type ActionName, type Nav,
 } from './pad';
 import type { BtnName } from './input';
 import { SkillList, type Section } from './skillList';
@@ -54,7 +55,7 @@ export interface PauseHost {
   miniContext?(): { def: ModelDef; weaponId: WeaponId; weaponLv: number; hatOff?: boolean };
 }
 type Page = 'main' | 'keys' | 'set' | 'ask' | 'askTitle' | 'build' | 'owned' | 'skills';
-interface Row { id: string; label: () => string; badge?: () => string; groupBreak?: boolean; act?: BtnName; run?: () => void }
+interface Row { id: string; label: () => string; badge?: () => string; groupBreak?: boolean; act?: ActionName; run?: () => void }
 
 class PlaneLayer {
   m = new THREE.Mesh(
@@ -268,8 +269,53 @@ function settingHelpOf(rawTitle: string): { title: string; lines: string[] } {
     return {
       title: '画面质量',
       lines: [
-        '控制阴影分辨率、动态光照与粒子密度（自动 / 高 / 中 / 低）。',
-        '「自动」会根据实时帧率动态调整；若手机发热或掉帧，建议手动调至「中」或「低」。',
+        '控制阴影分辨率、动态光照、MSAA 与接触遮蔽（自动 / 极致 / 高 / 中 / 低）。',
+        '桌面端选「极致」可解锁 4K 软阴影、全程 4x MSAA 与 16 采样体素环境遮蔽。',
+      ],
+    };
+  }
+  if (/显示模式|显示：|Display/i.test(rawTitle)) {
+    return {
+      title: '显示模式',
+      lines: [
+        '在无边框全屏、独占全屏与窗口模式间切换。',
+        '推荐使用无边框全屏，切屏流畅且完整兼容 Steam 叠层界面。',
+      ],
+    };
+  }
+  if (/帧率上限|帧率：|FPS Cap/i.test(rawTitle)) {
+    return {
+      title: '帧率上限',
+      lines: [
+        '调节画面刷新上限（原生高刷 / 60 / 120 / 144 / 240 FPS）。',
+        '选「原生高刷」可跟随高刷新率显示器丝滑同步，零软件跳帧抖动。',
+      ],
+    };
+  }
+  if (/护心模式|God Mode/i.test(rawTitle)) {
+    return {
+      title: '护心模式',
+      lines: [
+        '开启后立即获得 20% 受击减伤，此后每次战败额外增加 2%（最高 80%）。',
+        '随时可自由开关，不影响任何剧情、武器或成就解锁。',
+      ],
+    };
+  }
+  if (/退出到桌面|Quit/i.test(rawTitle)) {
+    return {
+      title: '退出到桌面',
+      lines: [
+        '自动保存当前局外进度与房间断点存档，随后安全退出游戏。',
+        '下次启动可从当前房间继续征程。',
+      ],
+    };
+  }
+  if (/操控方案|Control.*Preset/i.test(rawTitle)) {
+    return {
+      title: '操控方案预设',
+      lines: [
+        '一键切换键鼠方案（WASD + 鼠标左/右键 + Shift + F）与纯键盘方案（WASD + J/K/L + F）。',
+        '两套方案均保留常用备用键，下方各项也可自由单独改配（支持键盘、鼠标与手柄）。',
       ],
     };
   }
@@ -336,20 +382,22 @@ function settingHelpOf(rawTitle: string): { title: string; lines: string[] } {
   };
 }
 
-const ACTION_FULL_TITLE: Record<BtnName, string> = {
+const ACTION_FULL_TITLE: Record<ActionName, string> = {
   attack: '攻击 / 长按藏锋',
   dash: '冲刺 / 闪避',
   jump: '跳跃 / 二段跳',
   special: '柳叶镖（远程）',
   ult: '绝技（不见刀）',
+  interact: '交互 / 交谈',
 };
 
-const ACTION_HELP: Record<BtnName, string[]> = {
+const ACTION_HELP: Record<ActionName, string[]> = {
   attack: ['点按发动普通连斩；长按收刀蓄力进入「藏锋」，在敌人攻击命中前松手可触发破势弹反。', '在空中按攻击键可施展下劈重击「劈山」。'],
   dash: ['向移动方向快速冲刺，起步瞬间可避开伤害；擦身躲过敌招可触发完美闪避。', '在空中同样可以冲刺，用于跨越沟渠或调整落点。'],
   jump: ['起跳躲避贴地横扫、翻越矮障与窄沟；佩寒山旧刀、霜鳞短刃时自带空中二段跳。', '从高台跃下施展劈山可获得更大的冲击范围与伤害。'],
-  special: ['点按向最近敌人投掷柳叶镖，可用于打断普通蓄力、断绳或引爆火油坛；长按可瞄准方向投掷。', '搭配「影脉」流派秘传可触发点穴定身、暗影印引爆与影刃追斩。'],
+  special: ['点按向最近敌人投掷柳叶镖，可用于打断普通蓄力、断绳或引爆火油坛；长按可用鼠标或摇杆瞄准方向投掷。', '搭配「影脉」流派秘传可触发点穴定身、暗影印引爆与影刃追斩。'],
   ult: ['杀意蓄满三格后触发绝技机会窗，倒计时内按下即可释放当前佩刀专属绝技。', '可通过主攻击键或专用绝技键触发。'],
+  interact: ['在据点或安全房间靠近人物、铁砧、药畦、商摊或石碑时按下，用于交谈、锻造、采收与祈福。', '与攻击键独立分开，可在据点自由练刀而不误触对话。'],
 };
 
 interface OverviewSlot3D {
@@ -388,7 +436,8 @@ export class PauseMenu {
   private openT = 0;
   private pageT = 0;
   private fade = 0;
-  private wait: { i: number; t: number; prev: boolean[] } | null = null;
+  private wait: { i: number; t: number; startedAt: number; prev: boolean[] } | null = null;
+  get waitingRebind(): boolean { return this.on && !!this.wait; }
 
   private mainPlane: PlaneLayer;
   private setPlane: PlaneLayer;
@@ -591,7 +640,8 @@ export class PauseMenu {
     if (this.page === 'build') return [];
     if (this.page === 'keys') {
       return [
-        ...ACTIONS.map(a => ({ id: 'act', act: a, label: () => ACTION_FULL_TITLE[a] ?? ACTION_WORD[a] })),
+        { id: 'preset', label: () => controlPresetLabel() },
+        ...ALL_ACTIONS.map((a, idx) => ({ id: 'act', act: a, label: () => ACTION_FULL_TITLE[a] ?? ACTION_WORD[a], groupBreak: idx === 0 })),
         { id: 'reset', label: () => '恢复默认键位', groupBreak: true },
       ];
     }
@@ -752,10 +802,11 @@ export class PauseMenu {
         this.releaseClosedAssets();
         this.host.closed(); this.host.giveUp();
         return;
-      case 'reset': resetBinds(); cue('select', 0.6); return;
+      case 'preset': toggleControlPreset(); cue('select', 0.5); this.rows = this.build(); return;
+      case 'reset': resetBinds(); cue('select', 0.6); this.rows = this.build(); return;
       case 'act': {
         const p = activePad();
-        this.wait = { i: this.sel, t: 5, prev: p ? p.buttons.map(b => !!b.pressed) : [] };
+        this.wait = { i: this.sel, t: 5, startedAt: performance.now(), prev: p ? p.buttons.map((_, idx) => padBtnDown(p, idx)) : [] };
         cue('select', 0.4);
         return;
       }
@@ -829,14 +880,15 @@ export class PauseMenu {
     const heroTabKey = this.inBuild && !!this.host.buildTabs && ['q', 'e', 'arrowleft', 'arrowright', 'a', 'd'].includes(k);
     const glossaryKey = this.inBuild && this.heroTab > 0 && !this.previewing && (k === 'h' || k === '?' || k === '/');
     const setTabKey = this.inSettings && (k === 'q' || k === 'e');
-    const setCycleKey = this.page === 'set' && (k === 'arrowleft' || k === 'arrowright' || k === 'a' || k === 'd');
+    const setCycleKey = (this.page === 'set' || (this.page === 'keys' && this.rows[this.sel]?.id === 'preset'))
+      && (k === 'arrowleft' || k === 'arrowright' || k === 'a' || k === 'd');
     const nav = ['arrowup', 'w', 'arrowdown', 's', 'enter', ' ', 'j', 'escape', 'backspace'].includes(k)
       || (this.inBuild && (k === 'pageup' || k === 'pagedown' || k === 'tab'))
       || heroTabKey || glossaryKey || setTabKey || setCycleKey;
     if (!this.wait && !nav) return;
     e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation();
     if (e.repeat && !this.inBuild) return;
-    PAD.device = 'key';
+    PAD.device = 'key'; syncPadCursor('key');
     if (this.wait) {
       if (k === 'escape') { this.wait = null; cue('deselect', 0.4); return; }
       this.bind('key', k);
@@ -863,6 +915,22 @@ export class PauseMenu {
     this.wait = null;
     cue(res === 'ok' ? 'select' : 'click', 0.5);
     padNav.sync();
+  }
+  /** Desktop mouse button rebind (`0`=LMB, `1`=MMB, `2`=RMB, `3`/`4`=side buttons) while waiting for a key. */
+  mouseRebind(button: number): boolean {
+    if (!this.on || !this.wait) return false;
+    if (performance.now() - this.wait.startedAt < 160) return true;
+    if (button < 0 || button > 4) return false;
+    PAD.device = 'key'; syncPadCursor('key');
+    this.bind('key', `mouse${button}`);
+    return true;
+  }
+  /** Right-click = Back in Pause/Settings/Hero menus (or binds RMB when actively waiting for a key!). */
+  backFromMouse(): boolean {
+    if (!this.on) return false;
+    if (this.wait) return this.mouseRebind(2);
+    this.back();
+    return true;
   }
 
   private drag: { y: number; moved: number } | null = null;
@@ -1816,7 +1884,7 @@ export class PauseMenu {
         g.fillStyle = 'rgba(168, 134, 82, 0.32)';
         g.fillRect(bx + inPad, refTop, maxTxtW, b);
         const secPx = Math.max(Math.round(14 * dpr), Math.round(16 * tk * dpr));
-        const refHeader = PAD.device === 'touch' ? '触屏操控速览' : PAD.device === 'pad' ? '手柄键位速览' : '键盘键位速览';
+        const refHeader = PAD.device === 'touch' ? '触屏操控速览' : PAD.device === 'pad' ? '手柄键位速览' : '键鼠键位速览';
         bodyText(g, t(refHeader), bx + inPad, refTop + Math.round(8 * kk * dpr), secPx, '#e6c47a', 'left', '#06070b');
         let ry2 = refTop + Math.round(8 * kk * dpr + secPx * 1.38);
         const itemPx = Math.max(Math.round(13 * dpr), Math.round(14.5 * tk * dpr));
@@ -1831,11 +1899,13 @@ export class PauseMenu {
                 ['左摇杆 / 十字键', '移动'],
                 [`${padName(BIND.pad.attack[0])} / ${padName(BIND.pad.dash[0])}`, '斩击藏锋 · 冲刺'],
                 [`${padName(BIND.pad.jump[0])} / ${padName(BIND.pad.special[0])}`, '腾跃 · 柳叶镖'],
+                [`${padName(BIND.pad.interact[0])} / ${padName(BIND.pad.ult[0])}`, '交互 · 不见刀'],
               ]
             : [
                 ['WASD / 方向键', '移动'],
                 [`${keyName(BIND.key.attack[0])} / ${keyName(BIND.key.dash[0])}`, '斩击藏锋 · 冲刺'],
                 [`${keyName(BIND.key.jump[0])} / ${keyName(BIND.key.special[0])}`, '腾跃 · 柳叶镖'],
+                [`${keyName(BIND.key.interact[0])} / ${keyName(BIND.key.ult[0])}`, '交互 · 不见刀'],
               ];
         for (const [kCol, vCol] of summaryRows) {
           if (ry2 + itemPx > by + bh - Math.round(8 * kk * dpr)) break;
@@ -1873,11 +1943,11 @@ export class PauseMenu {
     if (this.wait) {
       const w = this.wait;
       w.t -= rdt;
-      const p = activePad(), now = p ? p.buttons.map(b => !!b.pressed) : [];
+      const p = activePad(), now = p ? p.buttons.map((_, idx) => padBtnDown(p, idx)) : [];
       const hit = now.findIndex((v, i) => v && !w.prev[i]);
       w.prev = now;
       if (hit === 9) { this.wait = null; cue('deselect', 0.4); padNav.sync(); }
-      else if (hit >= 0) { PAD.device = 'pad'; this.bind('pad', hit); }
+      else if (hit >= 0) { PAD.device = 'pad'; syncPadCursor('pad'); this.bind('pad', hit); }
       else if (w.t <= 0) { this.wait = null; cue('deselect', 0.3); }
       if (!this.wait) padNav.sync();
     } else {
@@ -1887,7 +1957,7 @@ export class PauseMenu {
         else if (n.down) this.moveSel(1);
         else if (this.inBuild && this.host.buildTabs && (n.left || n.right || n.lb || n.rb)) this.stepHeroTab(n.left || n.lb ? -1 : 1);
         else if (this.inSettings && (n.lb || n.rb)) this.switchSettingsTab(this.page === 'set');
-        else if ((n.left || n.right) && this.page === 'set') this.ok();
+        else if ((n.left || n.right) && (this.page === 'set' || (this.page === 'keys' && this.rows[this.sel]?.id === 'preset'))) this.ok();
         if (n.ok) { if (this.inBuild) this.listOk(); else this.ok(); }
         else if (n.rs && this.inBuild && this.heroTab > 0) this.toggleGlossary();
         else if (n.back || (this.inBuild && n.select)) this.back();

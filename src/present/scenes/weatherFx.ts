@@ -262,7 +262,7 @@ class VoxelWeatherPool {
       r, g, b, storm ? 0.68 : 0.62,
       storm ? 0.22 : 0.26, 0,
     );
-    const high = QUALITY.tier === 'high';
+    const high = QUALITY.tier === 'high' || QUALITY.tier === 'ultra';
     if (Math.random() < (storm ? 0.62 : 0.52)) {
       const side = R(0.45, 0.95);
       const wind = storm ? 0.65 : 0;

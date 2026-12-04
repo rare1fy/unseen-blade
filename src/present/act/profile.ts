@@ -3,6 +3,8 @@
 // 「开始游戏」= 新档（有旧档时要确认），「继续游戏」= 读档回据点。
 import { profileStorage } from '../../platform/crazygames';
 import { markCloudNewGameEpoch } from '../../platform/cloudSave';
+import { isSteamEdition } from '../../platform/edition';
+import { steamCloudRead, steamCloudWrite, steamCloudDelete, syncSteamAchievements } from '../../platform/steam';
 import type { GardenState } from './garden';
 import { RUN_SAVE_KEY } from './runSave';
 
@@ -49,6 +51,11 @@ export interface Profile {
   /** act-139 A4: hideout atmosphere preset ('default' | 'snow_night' | 'autumn_rain' | 'sunset') */ hideoutMood?: string;
   /** act-139 A4: enabled 3D voxel hideout decorations */ hideoutDecors?: Record<string, boolean>;
   /** act-139 D1: opt-in rewarded ad progress, lantern oil total, and single-run trials */ ads?: AdProfileState;
+  /** Steam buy-to-play: permanent collector unlocks purchased with surplus iron/herb or earned via milestones */
+  collectorUnlocks?: Record<string, boolean>;
+  /** Steam / Console accessibility: 护心模式 (Hades God Mode — 20% base damage reduction, +2% per death up to 80%) */
+  godMode?: boolean;
+  godModeDeaths?: number;
   /** 杜五's provisions packed for the next run (feast / purse / wine), used up when the run starts */ meal?: string;
   /** act-125: 文家名刀 equipped weapon id & forging levels (0..3) */
   weapon?: string;
@@ -77,9 +84,48 @@ export function profile(): Profile {
 }
 /** reset in-memory cache so the next profile() call reloads fresh data (e.g. after cloud-save boot hydration) */
 export function resetProfileCache() { cur = null; }
-/** write the current profile to the device */
-export function save() { const p = profile(); p.at = Date.now(); try { profileStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode: keep it in memory */ } }
+/** write the current profile to the device (and mirror to Steam Cloud + sync Steam achievements on Steam desktop) */
+export function save() {
+  const p = profile(); p.at = Date.now();
+  const json = JSON.stringify(p);
+  try { profileStorage.setItem(KEY, json); } catch { /* private mode: keep it in memory */ }
+  if (isSteamEdition()) {
+    void steamCloudWrite('profile.json', json);
+    syncSteamAchievements(p);
+  }
+}
+/** Hydrate local profile from Steam Cloud if the cloud snapshot is newer (called once at boot in Steam desktop). */
+export async function hydrateSteamCloud(): Promise<boolean> {
+  if (!isSteamEdition()) return false;
+  try {
+    const raw = await steamCloudRead('profile.json');
+    if (!raw) return false;
+    const remote = JSON.parse(raw) as Partial<Profile>;
+    if (!remote || remote.v !== 1 || typeof remote.at !== 'number') return false;
+    const local = profile();
+    if (remote.at > (local.at ?? 0) || (!hasSave() && (remote.runs ?? 0) > 0)) {
+      profileStorage.setItem(KEY, raw);
+      cur = null;
+      const synced = profile();
+      syncSteamAchievements(synced);
+      return true;
+    }
+  } catch { /* fallback to local profile */ }
+  return false;
+}
 /** a new game: a fresh profile, saved at once (also clears any in-progress run checkpoint) */
-export function newGame() { cur = fresh(); try { profileStorage.removeItem(RUN_SAVE_KEY); } catch { /* ignore */ } markCloudNewGameEpoch(); save(); return cur; }
+export function newGame() {
+  cur = fresh();
+  try { profileStorage.removeItem(RUN_SAVE_KEY); } catch { /* ignore */ }
+  if (isSteamEdition()) void steamCloudDelete('run_save.json');
+  markCloudNewGameEpoch();
+  save();
+  return cur;
+}
+/** Hades-style 护心模式 damage reduction ratio (0 when off; 20% base + 2% per death while enabled, capped at 80%). */
+export function godModeDr(p: Profile): number {
+  if (!p.godMode) return 0;
+  return Math.min(0.80, 0.20 + Math.max(0, Math.floor(p.godModeDeaths ?? 0)) * 0.02);
+}
 /** mark a story beat / line as seen; true the first time */
 export function seeOnce(id: string) { const p = profile(); const first = !p.seen[id]; p.seen[id] = (p.seen[id] ?? 0) + 1; return first; }

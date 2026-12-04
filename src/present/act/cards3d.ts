@@ -42,7 +42,7 @@ export type CardBoon = Boon & {
   workInfo?: { name: string; lv: number; maxLv: number; cost: number | null; have?: number; cur: 'iron' | 'herb'; canAfford: boolean; unlocked?: boolean; equipped?: boolean; theme: 'forge' | 'medic'; weaponId?: WeaponId };
   steleInfo?: { name: string; yin: boolean; lv: number; effect: string; cost: number | null; have: number; cur: 'iron' | 'herb'; altName: string; altBadge: string };
   arcanaInfo?: { short: string; grasp: number; rank: number; active: boolean; unlockCost: number; have?: number; canUnlock: boolean; awakening?: boolean };
-  lanternInfo?: { name: string; unlocked: boolean; active: boolean; trial?: boolean; lanternAt: number; col: string };
+  lanternInfo?: { name: string; unlocked: boolean; active: boolean; trial?: boolean; lanternAt: number; col: string; badgeText?: string; badgeIcon?: 'fire' | 'iron' | 'herb' | 'star' | 'lock'; badgeCol?: string };
 };
 
 export interface CardOpenOpts {
@@ -1137,7 +1137,7 @@ export class CardPick3D {
     const dpr = uiTexDpr(this.L, fw, fh);
     const focusDep = c.L.shape === 'boonSlab' || c.L.shape === 'manualRow' || c.L.shape === 'workRow' || c.L.shape === 'shop' ? (focused ? 1 : 0) : 0;
     const tipTerm = c.L.shape === 'boonSlab' ? this.activeTipTermId() : null;
-    const key = `${Math.round(fw)}x${Math.round(fh)}@${dpr}|${language}|${focusDep}|${tipTerm ?? ''}|${c.b.altBadge ?? ''}|${c.locked ? 1 : 0}|${c.b.workInfo?.equipped ? 1 : 0}|${c.b.workInfo?.lv ?? 0}|${c.b.arcanaInfo?.active ? 1 : 0}|${c.b.arcanaInfo?.canUnlock ? 1 : 0}|${c.b.lanternInfo?.active ? 1 : 0}|${c.b.lanternInfo?.trial ? 1 : 0}`;
+    const key = `${Math.round(fw)}x${Math.round(fh)}@${dpr}|${language}|${focusDep}|${tipTerm ?? ''}|${c.b.altBadge ?? ''}|${c.locked ? 1 : 0}|${c.b.workInfo?.equipped ? 1 : 0}|${c.b.workInfo?.lv ?? 0}|${c.b.arcanaInfo?.active ? 1 : 0}|${c.b.arcanaInfo?.canUnlock ? 1 : 0}|${c.b.lanternInfo?.active ? 1 : 0}|${c.b.lanternInfo?.trial ? 1 : 0}|${c.b.lanternInfo?.badgeText ?? ''}|${c.b.lanternInfo?.badgeCol ?? ''}`;
     if (key === c.faceKey) return;
     c.faceKey = key;
     c.termHits = [];

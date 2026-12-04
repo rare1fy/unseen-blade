@@ -5,6 +5,7 @@ import { templateGeometry } from '../engine/rigidBatch';
 import { finishBuild } from '../engine/buildSteps';
 import { VoxChar } from '../look/voxkit';
 import { OPT } from '../engine/perfOpts';
+import { mobileMemorySaverEnabled } from '../../platform/edition';
 import { prepareActorFaceModel, buildSmoothCelRig, buildSmoothCelRigSteps, type FaceFactory } from '../look/actorFace';
 
 function build(def: ModelDef) { return finishBuild(buildSteps(def)); }
@@ -62,8 +63,10 @@ function disposeRig(rig: Rig) {
   if (rig.textures) for (const t of rig.textures) t.dispose();
 }
 
-/** Evict cached voxel character templates not needed in the current chapter/scene so 70+ ROSTER models don't accumulate in VRAM! */
+/** Evict cached voxel character templates not needed in the current chapter/scene so 70+ ROSTER models don't accumulate in VRAM!
+ *  Disabled on Steam/PC (`!mobileMemorySaverEnabled()`) so every enemy/boss mesh stays resident in VRAM for zero-stutter spawns. */
 export function pruneModelTemplates(keepPrefixes?: ReadonlyArray<string>, keepExact?: ReadonlySet<string>) {
+  if (!mobileMemorySaverEnabled()) return;
   for (const [def, entry] of [...cache.entries()]) {
     if (def.id === 'rogue' || def.id === 'ronin_iai' || def.id === 'hj_blade') continue;
     if (keepExact?.has(def.id)) continue;

@@ -414,17 +414,20 @@ export function runMods(p: Profile): RunMods {
 }
 
 export interface RunStats { rooms: number; elites: number; boss: boolean; won: boolean; kills: number }
+export interface RunRewardOpts { premium?: boolean; thirst?: boolean }
 
-export function runReward(s: RunStats): { iron: number; herb: number } {
+export function runReward(s: RunStats, opts: RunRewardOpts = {}): { iron: number; herb: number } {
+  // 11-28 balance overhaul: pace full meta mastery across ~12–18 runs (5–7 clears); mid-Act 2 death affords 1–2 deliberate upgrades.
+  // Steam buy-to-play: +25% base payout replaces mobile haul_bonus ad; +25% extra when wielding the current 「淬锋契机」 weapon.
+  const mul = (opts.premium ? 1.25 : 1) * (opts.thirst ? 1.25 : 1);
   return {
-    // 11-28 balance overhaul: pace full meta mastery across ~12–18 runs (5–7 clears); mid-Act 2 death affords 1–2 deliberate upgrades
-    iron: Math.round(2 + 1.0 * s.rooms + 1.5 * s.elites + (s.boss ? 6 : 0) + (s.won ? 10 : 0)),
-    herb: Math.round(2 + 1.0 * s.rooms + Math.floor(s.kills / 12) * 2 + (s.boss ? 4 : 0) + (s.won ? 10 : 0)),
+    iron: Math.round((2 + 1.0 * s.rooms + 1.5 * s.elites + (s.boss ? 6 : 0) + (s.won ? 10 : 0)) * mul),
+    herb: Math.round((2 + 1.0 * s.rooms + Math.floor(s.kills / 12) * 2 + (s.boss ? 4 : 0) + (s.won ? 10 : 0)) * mul),
   };
 }
 
-export function bank(p: Profile, s: RunStats): { iron: number; herb: number } {
-  const reward = runReward(s);
+export function bank(p: Profile, s: RunStats, opts: RunRewardOpts = {}): { iron: number; herb: number } {
+  const reward = runReward(s, opts);
   p.iron += reward.iron;
   p.herb += reward.herb;
   p.runs += 1;

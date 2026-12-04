@@ -1300,9 +1300,9 @@ export function paintArcanaLockOverlay(canUnlock: boolean, w: number, h: number,
   return tex;
 }
 
-/** act-185: Ultra-clean Ancient Lantern showcase plaque face — ONLY item name + minimal status badge (已用 / 试穿 / dot / 🔥N). Zero prose clutter! */
+/** act-185: Ultra-clean Ancient Lantern showcase plaque face — ONLY item name + minimal status badge (已用 / 试穿 / dot / 🔥N or Steam cost/star). Zero prose clutter! */
 export function paintLanternFace(
-  spec: { name: string; unlocked: boolean; active: boolean; trial?: boolean; lanternAt: number; col: string },
+  spec: { name: string; unlocked: boolean; active: boolean; trial?: boolean; lanternAt: number; col: string; badgeText?: string; badgeIcon?: 'fire' | 'iron' | 'herb' | 'star' | 'lock'; badgeCol?: string },
   w: number, h: number, dpr: number,
 ) {
   const W = Math.max(8, Math.round(w * dpr)), Hh = Math.max(8, Math.round(h * dpr)), c = makeCanvas(W, Hh), g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -1335,13 +1335,15 @@ export function paintLanternFace(
     g.fillStyle = '#08060c'; g.fillRect(Math.round(W / 2 - dot / 2) - 1, Math.round(row2Y - dot / 2) - 1, dot + 2, dot + 2);
     g.fillStyle = '#78e8a8'; g.fillRect(Math.round(W / 2 - dot / 2), Math.round(row2Y - dot / 2), dot, dot);
   } else {
-    const num = String(spec.lanternAt);
+    const lbl = spec.badgeText != null ? t(spec.badgeText) : String(spec.lanternAt);
+    const ico = spec.badgeIcon ?? 'fire';
+    const col = spec.badgeCol ?? '#d8b478';
     const fSz = Math.round(tH2 * 1.05);
     const gap = Math.round(4 * dpr);
-    const tot = fSz + gap + pixW(num) * s2;
+    const tot = fSz + gap + pixW(lbl) * s2;
     const x0 = Math.round((W - tot) / 2);
-    drawMiniIcon(g, 'fire', x0 + fSz / 2, row2Y, fSz);
-    drawPix(g, num, x0 + fSz + gap, Math.round(row2Y - tH2 / 2), { scale: s2, color: '#d8b478', outline: '#08060c', align: 'left' });
+    drawMiniIcon(g, ico, x0 + fSz / 2, row2Y, fSz);
+    drawPix(g, lbl, x0 + fSz + gap, Math.round(row2Y - tH2 / 2), { scale: s2, color: col, outline: '#08060c', align: 'left' });
   }
   const tex = new THREE.CanvasTexture(c as HTMLCanvasElement); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;

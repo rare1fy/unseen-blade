@@ -23,3 +23,15 @@ export const OPT = {
   dirtyUploads: true,
   staticMatrices: true,
 };
+
+/**
+ * Steam / PC desktop profile: disable mobile RAM/bundle compromises that cause runtime hitches on desktop
+ * (BGM cache eviction, particle caps, mobile 8-bit targets, cheap voxel shaders, and periodic 4m CPU index-buffer rewrites).
+ */
+export function applySteamPerfProfile() {
+  OPT.singleMusic = false;
+  OPT.effectBudget = false;
+  OPT.mobileTargets = false;
+  OPT.cheapVoxels = false;
+  OPT.cameraTiles = false;
+}

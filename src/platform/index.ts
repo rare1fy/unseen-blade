@@ -2,6 +2,7 @@
 // Game code never touches window/document directly; anything platform-specific goes through here.
 import { createPlatform, type PxPlatform } from 'pxui/platform/index.js';
 import { landscapeOnPortrait } from './rotate';
+import { mobileMemorySaverEnabled } from './edition';
 
 /** The global object: GameGlobal in mini-games, globalThis elsewhere (also the worker sandbox). */
 export const G: any = typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis;
@@ -28,20 +29,25 @@ export function markPersistentCanvas<T>(c: T): T {
   return c;
 }
 
-/** Shrink an offscreen canvas to 1×1 (freeing Metal IOSurface immediately) and return it to the bounded reuse pool. */
+/** Shrink an offscreen canvas to 1×1 on mobile (freeing Metal IOSurface immediately) and return it to the bounded reuse pool.
+ *  On Steam/PC (`!mobileMemorySaverEnabled()`), skip the 1×1 resize so Skia/GPU backing surfaces are reused without reallocation jitter. */
 export function recycleCanvas(c: any, force = false): void {
   if (!c || typeof c !== 'object' || c === G.canvas) return;
   if (c.__ubPersistent && !force) return;
   if (force && c.__ubPersistent) c.__ubPersistent = false;
   if (c.__ubInPool) return;
-  try {
-    if (typeof c.width === 'number' && typeof c.height === 'number' && (c.width > 1 || c.height > 1)) {
-      c.width = 1;
-      c.height = 1;
-    }
-  } catch { /* immutable image */ }
+  const shrink = mobileMemorySaverEnabled();
+  if (shrink) {
+    try {
+      if (typeof c.width === 'number' && typeof c.height === 'number' && (c.width > 1 || c.height > 1)) {
+        c.width = 1;
+        c.height = 1;
+      }
+    } catch { /* immutable image */ }
+  }
   if (!c.__ubOffscreen || c.__ubPersistent) return;
-  if (FREE_CANVASES.length < MAX_CANVAS_POOL) {
+  const cap = shrink ? MAX_CANVAS_POOL : MAX_CANVAS_POOL * 2;
+  if (FREE_CANVASES.length < cap) {
     c.__ubInPool = true;
     FREE_CANVASES.push(c);
     canvasPoolStats.pooled = FREE_CANVASES.length;

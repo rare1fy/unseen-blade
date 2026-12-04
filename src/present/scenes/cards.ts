@@ -330,7 +330,7 @@ const _ambVel = new THREE.Vector3();
 const _ambCol = new THREE.Color();
 const _defaultArea = { x0: -12, z0: -12, x1: 12, z1: 10 };
 function weatherScale() {
-  return QUALITY.tier === 'high' ? 1 : QUALITY.tier === 'mid' ? 0.68 : 0.45;
+  return QUALITY.tier === 'high' || QUALITY.tier === 'ultra' ? 1 : QUALITY.tier === 'mid' ? 0.68 : 0.45;
 }
 function weatherBox(a: Ambient): { x0: number; z0: number; x1: number; z1: number } {
   if (a.follow !== false && (a.kind === 'rain' || a.kind === 'storm' || a.kind === 'snow')) {

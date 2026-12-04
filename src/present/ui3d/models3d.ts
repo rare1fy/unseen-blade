@@ -9,6 +9,7 @@ import { VoxChar, voxToon } from '../look/voxkit';
 import { octPrism, flat } from './vox';
 import { SKILL_ART, RELIC_ART, BADGE_ART, type Set3 } from './models3dArt';
 import { makeCanvas, markPersistentCanvas, onMiniMemoryWarning } from '../../platform/index';
+import { mobileMemorySaverEnabled } from '../../platform/edition';
 
 // ---------------------------------------------------------------- names
 const SKILL_KEY: Record<string, string> = {
@@ -132,8 +133,10 @@ function template(key: string, art: (set: Set3) => void, keepRaw = false): IconT
   tpls.set(key, t); return t;
 }
 
-/** Release unreferenced 3D icon templates beyond `maxIdle` so opening multiple shops/menus on mobile never accumulates >50 MB VBOs. */
+/** Release unreferenced 3D icon templates beyond `maxIdle` so opening multiple shops/menus on mobile never accumulates >50 MB VBOs.
+ *  Skipped on Steam/PC so menus & shops open instantaneously with zero voxel re-meshing. */
 export function trimIconTemplates(maxIdle = 18): number {
+  if (!mobileMemorySaverEnabled()) return 0;
   let idleCount = 0;
   for (const t of tpls.values()) {
     if (t.refCount <= 0 && !PINNED_TPL_RE.test(t.key)) idleCount++;

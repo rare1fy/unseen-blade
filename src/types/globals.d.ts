@@ -5,7 +5,30 @@ declare const __BUILD__: string;
 /** the WeChat mini-game bundle (vite build --mode wechat) */
 declare const __WX__: boolean;
 declare const __CG__: boolean;
+/** the Steam / PC standalone buy-to-play edition (vite --mode steam / vite build --mode steam) */
+declare const __STEAM__: boolean;
 declare const __LANG__: 'zh' | 'en';
+
+interface SteamBridgeApi {
+  readonly isElectron: boolean;
+  readonly steamReady: boolean;
+  readonly appId: number;
+  unlockAchievement(id: string): Promise<boolean>;
+  setRichPresence(key: string, value: string): void;
+  clearRichPresence(): void;
+  cloudRead(name: string): Promise<string | null>;
+  cloudWrite(name: string, content: string): Promise<boolean>;
+  cloudDelete(name: string): Promise<boolean>;
+  onOverlay(cb: (active: boolean) => void): () => void;
+  setDisplayMode(mode: 'borderless' | 'fullscreen' | 'windowed'): Promise<'borderless' | 'fullscreen' | 'windowed'>;
+  getDisplayMode(): Promise<'borderless' | 'fullscreen' | 'windowed'>;
+  onBeforeQuit(cb: () => void): () => void;
+  quit(): void;
+}
+
+interface Window {
+  __ubSteam?: SteamBridgeApi;
+}
 /** the debug switches (设置's look / skin / title / font / pixel rows, their keys, the URL switches): true in the dev server and the
  *  desktop web build, false in the WeChat and CrazyGames packages (vite.config.ts) */
 declare const __DEBUG_UI__: boolean;

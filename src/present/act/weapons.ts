@@ -263,6 +263,14 @@ export function equipWeapon(p: Profile, id: WeaponId, allUnlocked = false): bool
   return true;
 }
 
+/** Steam buy-to-play: Hades-style 「淬锋契机」 (Dark Thirst) rotating +25% iron/herb bonus among unlocked weapons once 2+ blades are reclaimed. */
+export function thirstWeapon(p: Profile, allUnlocked = false): WeaponId | null {
+  const unlocked = WEAPON_ORDER.filter(id => isWeaponUnlocked(p, id, allUnlocked));
+  if (unlocked.length < 2) return null;
+  const idx = Math.abs(Math.floor(p.runs ?? 0)) % unlocked.length;
+  return unlocked[idx];
+}
+
 export interface WeaponVoxelPalette {
   gripDark: number;
   gripWrap: number;

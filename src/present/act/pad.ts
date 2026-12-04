@@ -8,26 +8,42 @@ import { clock } from '../engine/clock';
 import { drawPix, pixW, PIX_H } from '../v2/pix';
 import { language, t as localize } from './i18n';
 import { makeCanvas } from '../../platform/index';
+import { isSteamEdition } from '../../platform/edition';
 
 export type PadFamily = 'xbox' | 'ps' | 'ns';
 export type Device = 'key' | 'touch' | 'pad';
 export type UiMode = 'auto' | 'desktop' | 'touch';
+export type ActionName = BtnName | 'interact';
+export type ControlPreset = 'kbm' | 'kbd';
 export const ACTIONS: BtnName[] = ['attack', 'dash', 'jump', 'special', 'ult'];
+export const ALL_ACTIONS: ActionName[] = ['attack', 'dash', 'jump', 'special', 'ult', 'interact'];
 /** what each action is called on screen (the words under the buttons, act-28) */
-export const ACTION_WORD: Record<BtnName, string> = { attack: '攻击', dash: '闪避', jump: '跳跃', special: '远程', ult: '不见刀' };
+export const ACTION_WORD: Record<ActionName, string> = { attack: '攻击', dash: '闪避', jump: '跳跃', special: '远程', ult: '不见刀', interact: '交互' };
 
 // ---------------------------------------------------------------- the bindings
-export interface Binds { key: Record<BtnName, string[]>; pad: Record<BtnName, number[]> }
-/** the first of each list is the one shown and the one a rebind replaces; the rest are spares (Shift / RB / RT for the dash, E for darts) */
+export interface Binds { key: Record<ActionName, string[]>; pad: Record<ActionName, number[]> }
+/** Classic F2P / pure-keyboard defaults (preserved for web/mini-games and existing binding tests). */
 export const DEFAULT_BINDS: Binds = {
-  key: { attack: ['j'], dash: ['k', 'shift'], jump: [' '], special: ['l', 'e'], ult: ['i'] },
-  // act-149 (用户：「手柄的默认按键调整下，X攻击，A闪避，B跳跃，Y远程。」): 2=X 攻击, 0=A 闪避(+RB备用), 1=B 跳跃, 3=Y 远程, 7=RT 不见刀
-  pad: { attack: [2], dash: [0, 5], jump: [1], special: [3], ult: [7] },
+  key: { attack: ['j'], dash: ['k', 'shift'], jump: [' '], special: ['l', 'e'], ult: ['i'], interact: ['f'] },
+  // act-149 (用户：「手柄的默认按键调整下，X攻击，A闪避，B跳跃，Y远程。」): 2=X 攻击, 0=A 闪避(+RB备用), 1=B 跳跃, 3=Y 远程, 7=RT 不见刀, 4=LB 交互
+  pad: { attack: [2], dash: [0, 5], jump: [1], special: [3], ult: [7], interact: [4] },
 };
+/** Steam PC & Console defaults: WASD + Mouse (LMB attack/charge, RMB dart/aim, Shift dash, Space jump, R ult, F interact) with J/K/L/I spares + Hades-style RB/R1 interact on gamepad! */
+export const STEAM_DEFAULT_BINDS: Binds = {
+  key: { attack: ['mouse0', 'j'], dash: ['shift', 'k'], jump: [' '], special: ['mouse2', 'l'], ult: ['r', 'i'], interact: ['f', 'e'] },
+  pad: { attack: [2], dash: [0, 4], jump: [1], special: [3], ult: [7], interact: [5] },
+};
+const KBM_KEYS: Record<ActionName, string[]> = {
+  attack: ['mouse0', 'j'], dash: ['shift', 'k'], jump: [' '], special: ['mouse2', 'l'], ult: ['r', 'i'], interact: ['f', 'e'],
+};
+const KBD_KEYS: Record<ActionName, string[]> = {
+  attack: ['j'], dash: ['k', 'shift'], jump: [' '], special: ['l', 'e'], ult: ['i', 'r'], interact: ['f'],
+};
+export function defaultBinds(): Binds { return isSteamEdition() ? STEAM_DEFAULT_BINDS : DEFAULT_BINDS; }
 const BIND_VER = 2;
 const copy = (b: Binds): Binds => ({ key: { ...mapVals(b.key, v => v.slice()) }, pad: { ...mapVals(b.pad, v => v.slice()) } });
-function mapVals<T, U>(o: Record<BtnName, T>, f: (v: T) => U): Record<BtnName, U> { const r = {} as Record<BtnName, U>; for (const k of ACTIONS) r[k] = f(o[k]); return r; }
-export const BIND: Binds = copy(DEFAULT_BINDS);
+function mapVals<T, U>(o: Record<ActionName, T>, f: (v: T) => U): Record<ActionName, U> { const r = {} as Record<ActionName, U>; for (const k of ALL_ACTIONS) r[k] = f(o[k]); return r; }
+export const BIND: Binds = copy(defaultBinds());
 const STORE = 'ub.bind';
 /** keys that walk, pause or belong to the debug tools — never bound to an action */
 export const KEY_RESERVED = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'escape', '`', 'tab', 'u', 'p', '[', ']',
@@ -36,9 +52,15 @@ export const KEY_RESERVED = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown',
 export const PAD_RESERVED = new Set([8, 9, 12, 13, 14, 15, 16]);
 export function loadBinds() {
   try {
-    const s = globalThis.localStorage?.getItem(STORE); if (!s) return;
+    const s = globalThis.localStorage?.getItem(STORE);
+    if (!s) {
+      const d = copy(defaultBinds());
+      for (const a of ALL_ACTIONS) { BIND.key[a] = d.key[a]; BIND.pad[a] = d.pad[a]; }
+      return;
+    }
     const o = JSON.parse(s) as Partial<Binds> & { v?: number };
-    for (const a of ACTIONS) {
+    const def = defaultBinds();
+    for (const a of ALL_ACTIONS) {
       const k = o.key?.[a], p = o.pad?.[a];
       if (Array.isArray(k) && k.length && k.every(x => typeof x === 'string' && !KEY_RESERVED.has(x))) BIND.key[a] = k.slice();
       if (Array.isArray(p) && p.length && p.every(x => Number.isInteger(x) && x >= 0 && x < 18 && !PAD_RESERVED.has(x))) BIND.pad[a] = p.slice();
@@ -46,10 +68,16 @@ export function loadBinds() {
     // 11-18: a record from before 不见刀 had its own button keeps the default I / R2 for it — and a spare elsewhere on the same key (the
     // old dash's RT) gives it up; a main key there keeps it and 不见刀 does without that one
     for (const kind of ['key', 'pad'] as const) {
-      const T = BIND[kind] as Record<BtnName, Array<string | number>>;
-      if (Array.isArray((o[kind] as Record<string, unknown> | undefined)?.ult)) continue;
-      for (const a of ACTIONS) if (a !== 'ult') { T[a] = T[a].filter((c, i) => i === 0 || !T.ult.includes(c)); if (T.ult.includes(T[a][0])) T.ult = T.ult.filter(c => c !== T[a][0]); }
-      if (!T.ult.length) T.ult = [kind === 'key' ? 'i' : 7].filter(c => !ACTIONS.some(a => a !== 'ult' && T[a].includes(c)));
+      const T = BIND[kind] as Record<ActionName, Array<string | number>>;
+      if (!Array.isArray((o[kind] as Record<string, unknown> | undefined)?.ult)) {
+        for (const a of ALL_ACTIONS) if (a !== 'ult') { T[a] = T[a].filter((c, i) => i === 0 || !T.ult.includes(c)); if (T.ult.includes(T[a][0])) T.ult = T.ult.filter(c => c !== T[a][0]); }
+        if (!T.ult.length) T.ult = [kind === 'key' ? def.key.ult[0] : def.pad.ult[0]].filter(c => !ALL_ACTIONS.some(a => a !== 'ult' && T[a].includes(c)));
+      }
+      if (!Array.isArray((o[kind] as Record<string, unknown> | undefined)?.interact)) {
+        const fb = (kind === 'key' ? def.key.interact : def.pad.interact) as Array<string | number>;
+        T.interact = fb.filter(c => !ALL_ACTIONS.some(a => a !== 'interact' && T[a].includes(c)));
+        if (!T.interact.length) T.interact = [fb[0]];
+      }
     }
     // act-149: migrate untouched pre-v2 default pad layout (B dash / A jump) to the new default (A dash / B jump) while preserving custom rebinds
     if ((o.v ?? 1) < BIND_VER && BIND.pad.attack[0] === 2 && BIND.pad.dash[0] === 1 && BIND.pad.jump[0] === 0 && BIND.pad.special[0] === 3) {
@@ -59,13 +87,27 @@ export function loadBinds() {
   } catch { /* storage blocked or a bad record: the defaults stand */ }
 }
 function saveBinds() { try { globalThis.localStorage?.setItem(STORE, JSON.stringify({ ...BIND, v: BIND_VER })); } catch { /* storage blocked */ } }
-export function resetBinds() { const d = copy(DEFAULT_BINDS); for (const a of ACTIONS) { BIND.key[a] = d.key[a]; BIND.pad[a] = d.pad[a]; } saveBinds(); }
+export function resetBinds() { const d = copy(defaultBinds()); for (const a of ALL_ACTIONS) { BIND.key[a] = d.key[a]; BIND.pad[a] = d.pad[a]; } saveBinds(); }
+export function currentControlPreset(): ControlPreset { return BIND.key.attack[0] === 'mouse0' ? 'kbm' : 'kbd'; }
+export function applyControlPreset(preset: ControlPreset) {
+  const src = preset === 'kbm' ? KBM_KEYS : KBD_KEYS;
+  for (const a of ALL_ACTIONS) BIND.key[a] = src[a].slice();
+  saveBinds();
+}
+export function toggleControlPreset(): ControlPreset {
+  const next: ControlPreset = currentControlPreset() === 'kbm' ? 'kbd' : 'kbm';
+  applyControlPreset(next);
+  return next;
+}
+export function controlPresetLabel(): string {
+  return currentControlPreset() === 'kbm' ? '操控方案：键鼠（左/右键+Shift）' : '操控方案：纯键盘（WASD+JKL）';
+}
 /** put `code` on `act`: whoever had it as its main key takes act's old one (a swap), a spare just gives it up */
-export function rebind(kind: 'key' | 'pad', act: BtnName, code: string | number): 'ok' | 'same' | 'reserved' {
+export function rebind(kind: 'key' | 'pad', act: ActionName, code: string | number): 'ok' | 'same' | 'reserved' {
   if (kind === 'key' ? KEY_RESERVED.has(code as string) : PAD_RESERVED.has(code as number)) return 'reserved';
-  const T = BIND[kind] as Record<BtnName, Array<string | number>>, old = T[act][0];
+  const T = BIND[kind] as Record<ActionName, Array<string | number>>, old = T[act][0];
   if (old === code) return 'same';
-  for (const o of ACTIONS) {
+  for (const o of ALL_ACTIONS) {
     if (o === act) continue;
     const i = T[o].indexOf(code); if (i < 0) continue;
     if (i === 0) T[o] = [old, ...T[o].slice(1).filter(c => c !== old)];
@@ -99,8 +141,9 @@ export function cycleUiMode(): UiMode {
 }
 export function uiModeLabel(): string { return `操作界面：${UI_MODE_NAME[PAD.uiMode]}`; }
 
-/** best non-gamepad input device for the current host (mini-game / phone / tablet → 'touch', PC / console → 'key') */
+/** best non-gamepad input device for the current host (Steam PC/Steam Deck → always 'key', mini-game / phone / tablet → 'touch', PC → 'key') */
 export function detectNonPadDevice(): 'key' | 'touch' {
+  if (isSteamEdition()) return 'key';
   if (typeof GameGlobal !== 'undefined') return 'touch';
   const nav = globalThis.navigator as (Navigator & { maxTouchPoints?: number }) | undefined;
   const win = typeof window !== 'undefined' ? window : undefined;
@@ -122,6 +165,7 @@ export function detectInitialDevice(): Device {
 export function isTouchLayout(dev: Device = PAD.device): boolean {
   if (PAD.uiMode === 'touch') return true;
   if (PAD.uiMode === 'desktop') return false;
+  if (isSteamEdition()) return false;
   return dev === 'touch';
 }
 /** true when a platform pointer event came from an actual finger / stylus (not a desktop mouse click) */
@@ -145,14 +189,32 @@ export const PAD = {
 };
 export function familyOf(id: string): PadFamily {
   const s = id.toLowerCase();
-  if (/xbox|045e|xinput/.test(s)) return 'xbox';   // ("Xbox Wireless Controller" — the PS4 pad is plain "Wireless Controller")
+  if (/xbox|045e|xinput|steam deck|valve|28de/.test(s)) return 'xbox';   // ("Xbox Wireless Controller" & Steam Deck both use A/B/X/Y)
   if (/054c|playstation|dualsense|dualshock|wireless controller/.test(s)) return 'ps';
   if (/057e|nintendo|pro controller|joy-con|joycon/.test(s)) return 'ns';
   return 'xbox';
 }
+/** Analog-friendly button state (triggers LT/RT report analog value > 0.35 cleanly across Xbox / DualSense / Steam Deck). */
+export function padBtnDown(p: Gamepad | null | undefined, i: number): boolean {
+  const b = p?.buttons[i];
+  return !!b && (!!b.pressed || (b.value ?? 0) > 0.35);
+}
 const pads = (): Gamepad[] => Array.from((globalThis.navigator as Navigator | undefined)?.getGamepads?.() ?? []).filter((p): p is Gamepad => !!p && p.connected);
 /** any input on this pad this frame (a button down, a stick pushed past its dead zone) */
-const busy = (p: Gamepad) => p.buttons.some(b => b.pressed) || Math.hypot(p.axes[0] ?? 0, p.axes[1] ?? 0) > 0.35 || Math.hypot(p.axes[2] ?? 0, p.axes[3] ?? 0) > 0.35;
+const busy = (p: Gamepad) => p.buttons.some((b, i) => padBtnDown(p, i) && !!b) || Math.hypot(p.axes[0] ?? 0, p.axes[1] ?? 0) > 0.35 || Math.hypot(p.axes[2] ?? 0, p.axes[3] ?? 0) > 0.35;
+/** Auto-hide OS mouse cursor on desktop when controller is active, and restore it when mouse/keyboard is used. */
+let cursorHidden = false;
+export function syncPadCursor(dev: Device = PAD.device) {
+  if (typeof document === 'undefined' || typeof GameGlobal !== 'undefined') return;
+  const wantHide = dev === 'pad';
+  if (wantHide === cursorHidden) return;
+  cursorHidden = wantHide;
+  try {
+    if (document.body) document.body.style.cursor = wantHide ? 'none' : '';
+    const canvas = document.querySelector('canvas');
+    if (canvas) canvas.style.cursor = wantHide ? 'none' : '';
+  } catch { /* headless */ }
+}
 let pickedAt = -1;
 /** the pad in use: the one with input most recently; the first connected one until someone presses something */
 export function activePad(): Gamepad | null {
@@ -197,15 +259,18 @@ if (typeof window !== 'undefined') {
 // ---------------------------------------------------------------- names
 const NAMES: Record<PadFamily, string[]> = {
   xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', '↑', '↓', '←', '→', 'Home'],
-  ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', '↑', '↓', '←', '→', 'PS'],
+  ps: ['×', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', '↑', '↓', '←', '→', 'PS'],
   ns: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'LS', 'RS', '↑', '↓', '←', '→', 'Home'],
 };
 export const padName = (i: number, f: PadFamily = PAD.family) => NAMES[f][i] ?? `#${i}`;
-const KEY_NAMES: Record<string, string> = { ' ': '空格', shift: 'Shift', enter: '回车', backspace: '退格', delete: 'Del', insert: 'Ins', home: 'Home', end: 'End', pageup: 'PgUp', pagedown: 'PgDn' };
+const KEY_NAMES: Record<string, string> = {
+  ' ': '空格', shift: 'Shift', enter: '回车', backspace: '退格', delete: 'Del', insert: 'Ins', home: 'Home', end: 'End', pageup: 'PgUp', pagedown: 'PgDn',
+  mouse0: '左键', mouse1: '中键', mouse2: '右键', mouse3: '侧键1', mouse4: '侧键2',
+};
 export const keyName = (k: string) => KEY_NAMES[k] ?? (k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1));
 /** the main key / button of an action, as text */
-export const actKey = (a: BtnName) => keyName(BIND.key[a][0]);
-export const actPad = (a: BtnName) => padName(BIND.pad[a][0]);
+export const actKey = (a: ActionName) => keyName(BIND.key[a][0]);
+export const actPad = (a: ActionName) => padName(BIND.pad[a][0]);
 /** the start-screen / pause key for the device in use */
 export const pauseName = () => PAD.family === 'ps' ? 'Options' : PAD.family === 'ns' ? '+' : 'Menu';
 
@@ -278,7 +343,7 @@ export function glyphTex(i: number, f: PadFamily = PAD.family): THREE.CanvasText
 // ---------------------------------------------------------------- device-adaptive UI prompt helpers (act-201: zero PC keys on mobile!)
 export function uiBackLabel(dev: Device = PAD.device): string {
   const back = localize('返回');
-  if (dev === 'touch') return `◄ ${back}`;
+  if (dev === 'touch') return `◀ ${back}`;
   if (dev === 'pad') return `[${padName(1)}] ${back}`;
   return `[Esc] ${back}`;
 }
@@ -434,7 +499,7 @@ class PadNav {
   poll(rdt: number): Nav {
     if (this.at === clock.frame) return this.last; this.at = clock.frame;
     const p = activePad(); if (!p) { this.prev = []; this.last = NONE; return NONE; }
-    const b = p.buttons.map(x => !!x.pressed), ax = p.axes[0] ?? 0, ay = p.axes[1] ?? 0;
+    const b = p.buttons.map((_, i) => padBtnDown(p, i)), ax = p.axes[0] ?? 0, ay = p.axes[1] ?? 0;
     const edge = (i: number) => !!b[i] && !this.prev[i];
     const dir = { up: !!b[12] || ay < -0.55, down: !!b[13] || ay > 0.55, left: !!b[14] || ax < -0.55, right: !!b[15] || ax > 0.55 };
     const held = (Object.keys(dir) as Array<keyof typeof dir>).find(k => dir[k] && this.dirPrev[k]);
@@ -443,7 +508,7 @@ class PadNav {
     if (!fire && held && this.rep <= 0) { fire = held; this.rep = 0.12; }
     const n: Nav = { up: fire === 'up', down: fire === 'down', left: fire === 'left', right: fire === 'right', ok: edge(0), back: edge(1), start: edge(9), select: edge(8), x: edge(2), y: edge(3), lb: edge(4), rb: edge(5), rs: edge(11),
       any: b.some((v, i) => v && !this.prev[i]), backHeld: !!b[1] };
-    if (n.any || fire) PAD.device = 'pad';
+    if (n.any || fire) { PAD.device = 'pad'; syncPadCursor('pad'); }
     this.prev = b; this.dirPrev = dir; this.last = n; return n;
   }
   /** forget the edges: what is held now counts as already held (a menu opening under a held button) */

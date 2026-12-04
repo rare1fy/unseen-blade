@@ -7,7 +7,8 @@ import { language, t } from './i18n';
 import * as THREE from 'three';
 import { V3, R, onUpdate, canvasTex, camera, scene, view, precompile } from '../engine/world';
 import { hitstop, shake, PAUSE } from '../engine/clock';
-import { activePad, PAD, padName } from './pad';
+import { activePad, PAD, padName, syncPadCursor } from './pad';
+import { isSteamEdition } from '../../platform/edition';
 import { uiFitScale, uiTextScale, uiSafeInsets, uiTexDpr, freeCanvasTex } from './uiScale';
 import { BODY_FONT, bodyMidY, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import { makeCanvas } from '../../platform/index';
@@ -1198,6 +1199,7 @@ export interface TitleHost {
   hasSave(): boolean;
   enter(kind: 'new' | 'continue'): void | Promise<void>;
   settings(): void;
+  quit?(): void;
   resumeNote?(): string;
 }
 // ------------------------------------------------------------------ 177 AD Hanshan Manor wing/garden architecture (strips Yellow Turban rebel props from Title & Opening CG)
@@ -1404,7 +1406,7 @@ export function playTitle(_n: number, host: TitleHost) {
     if (gen !== titleGen) { p.drop(); return; }
     running = new Title(host, p.attach());
   };
-  if (__WX__) {
+  if (__WX__ || isSteamEdition()) {
     return loadInFrames(prepareStageSteps(def, { background: true }), bootBusy() ? 40 : 16).then(show);
   }
   const prepared = runRoomBuild(prepareStageSteps(def));
@@ -1413,6 +1415,7 @@ export function playTitle(_n: number, host: TitleHost) {
 }
 
 export function titlePointer(type: string, x: number, y: number) { return running ? running.pointer(type, x, y) : false; }
+export function titleBack(): boolean { return running ? running.cancelConfirm() : false; }
 export const titleRunning = () => !!running;
 export function titleClubAnchor(): { active: boolean; side: 'left' | 'right' } {
   return running ? running.clubAnchor() : { active: false, side: 'right' };
@@ -1445,8 +1448,8 @@ dh.add({
 
 type Beat = 'menu' | 'confirm' | 'draw' | 'cut' | 'split' | 'done';
 const TITLE = '不见刀';
-function makeTitleMenu(hasSave: boolean): Item[] {
-  return hasSave
+function makeTitleMenu(hasSave: boolean, canQuit = false): Item[] {
+  const base: Item[] = hasSave
     ? [
         { id: 'cont', label: '继续江湖', enabled: true },
         { id: 'new', label: '新的江湖', enabled: true },
@@ -1457,6 +1460,8 @@ function makeTitleMenu(hasSave: boolean): Item[] {
         { id: 'cont', label: '继续江湖', enabled: false },
         { id: 'set', label: '器用设置', enabled: true },
       ];
+  if (canQuit) base.push({ id: 'quit', label: '退出游戏', enabled: true });
+  return base;
 }
 const ASK: Item[] = [{ id: 'yes', label: '重新开始', enabled: true }, { id: 'no', label: '返回', enabled: true }];
 const ASK_NOTE = '原有进度将尽数清空';
@@ -1510,7 +1515,7 @@ class Title {
 
     shot('title', t => this.cam(t), { cut: true });
     this.titleFx = new TitleFx(host.ov, d.id, d.ui);
-    this.items = makeTitleMenu(host.hasSave());
+    this.items = makeTitleMenu(host.hasSave(), !!host.quit);
     this.sel = 0;
     this.buildMenu();
     this.unsubFont = onBodyFontChange(() => { this.lay.key = ''; });
@@ -1719,16 +1724,23 @@ class Title {
     const p = this.rows[this.sel]; if (p) p.flash = 1;
     if (this.beat === 'menu') {
       if (it.id === 'set') { cue('select', 0.5); this.host.settings(); return; }
+      if (it.id === 'quit') { cue('select', 0.5); this.host.quit?.(); return; }
       if (it.id === 'new' && this.host.hasSave()) { cue('select', 0.5); this.ask(true); return; }
       this.go(it.id === 'cont' ? 'continue' : 'new');
     } else if (this.beat === 'confirm') {
       if (it.id === 'yes') this.go('new'); else { cue('deselect', 0.5); this.ask(false); }
     }
   }
+  cancelConfirm(): boolean {
+    if (this.beat !== 'confirm') return false;
+    cue('deselect', 0.5);
+    this.ask(false);
+    return true;
+  }
 
   private ask(on: boolean) {
     this.beat = on ? 'confirm' : 'menu';
-    this.items = on ? ASK.map(x => ({ ...x })) : makeTitleMenu(this.host.hasSave());
+    this.items = on ? ASK.map(x => ({ ...x })) : makeTitleMenu(this.host.hasSave(), !!this.host.quit);
     this.sel = on ? 1 : 0; this.buildMenu(); for (const p of this.rows) p.inK = 0.4; this.lay.key = ''; this.t = Math.max(this.t, 3);
   }
 
@@ -1765,10 +1777,10 @@ class Title {
     const ay = gp.axes[1] ?? 0, up = !!gp.buttons[12]?.pressed || ay < -0.5, down = !!gp.buttons[13]?.pressed || ay > 0.5, ok = !!gp.buttons[0]?.pressed || !!gp.buttons[9]?.pressed, back = !!gp.buttons[1]?.pressed;
     if (PAUSE.menu) { this.padPrev = { up, down, ok, back }; return; }
     this.padRep -= rdt;
-    if ((up && (!this.padPrev.up || this.padRep <= 0))) { PAD.device = 'pad'; this.move(-1); this.padRep = this.padPrev.up ? 0.16 : 0.4; }
-    if ((down && (!this.padPrev.down || this.padRep <= 0))) { PAD.device = 'pad'; this.move(1); this.padRep = this.padPrev.down ? 0.16 : 0.4; }
-    if (ok && !this.padPrev.ok) { PAD.device = 'pad'; this.confirm(); }
-    if (back && !this.padPrev.back && this.beat === 'confirm') { PAD.device = 'pad'; cue('deselect', 0.5); this.ask(false); }
+    if ((up && (!this.padPrev.up || this.padRep <= 0))) { PAD.device = 'pad'; syncPadCursor('pad'); this.move(-1); this.padRep = this.padPrev.up ? 0.16 : 0.4; }
+    if ((down && (!this.padPrev.down || this.padRep <= 0))) { PAD.device = 'pad'; syncPadCursor('pad'); this.move(1); this.padRep = this.padPrev.down ? 0.16 : 0.4; }
+    if (ok && !this.padPrev.ok) { PAD.device = 'pad'; syncPadCursor('pad'); this.confirm(); }
+    if (back && !this.padPrev.back && this.beat === 'confirm') { PAD.device = 'pad'; syncPadCursor('pad'); cue('deselect', 0.5); this.ask(false); }
     this.padPrev = { up, down, ok, back };
   }
 

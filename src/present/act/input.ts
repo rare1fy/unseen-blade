@@ -5,7 +5,7 @@
 // 触屏：左下一块区域里按下才出摇杆（act-08 用户：「移动的摇杆不要满屏幕都可以响应和拖着跑」）——默认按下的位置就是摇杆中心，
 // 之后底座不动，手指拖出半径只是推满；TUNE.stickFixed = 1 时摇杆固定在左下，只有按在它附近才响应（hud.ts 判定）。
 // 右下四个石钮由 hud.ts 判定后调 press / release。多指同时有效。
-import { BIND, PAD, activePad, type Device } from './pad';
+import { BIND, PAD, activePad, padBtnDown, syncPadCursor, type Device } from './pad';
 
 /** held = seconds the button has been down; last = how long the press that just ended (released this frame) was held */
 export interface Btn { down: boolean; pressed: boolean; released: boolean; held: number; last: number }
@@ -25,10 +25,16 @@ export class Input {
   /** the right stick (screen direction, x right, y up), zero inside its dead zone — darts aim with it while held */
   rstick = { x: 0, y: 0 };
   b: Record<BtnName, Btn> = { attack: btn(), dash: btn(), special: btn(), jump: btn(), ult: btn() };
+  /** Dedicated PC / Console world interact button (F / E on keyboard, RB / R1 / LB on gamepad; touch still falls back to attack/talk). */
+  interact: Btn = btn();
+  /** Desktop mouse screen coordinates (CSS px) for cursor-based dart aiming. */
+  mousePos = { x: 0, y: 0, moved: false };
   /** the touch stick: origin and current point (CSS px), the pointer that owns it */
   stick = { id: null as number | null, ox: 0, oy: 0, x: 0, y: 0, r: 70 };
-  private keys = new Set<string>(); private raw = flags();
+  private keys = new Set<string>(); private mouseBtns = new Set<string>(); private raw = flags();
+  private interactRaw = false; private interactTapped = false; private interactLatched = false;
   private touchBtn: Record<BtnName, number | null> = { attack: null, dash: null, special: null, jump: null, ult: null }; private pad = flags();
+  private padInteract = false;
   /** 11-19 (用户：「点按钮没反应」「点了有反应一会儿然后突然又不行了」): a touch is read once per frame — when a frame runs long (a hot
    *  phone, a room being built) a quick tap goes down and up between two reads and was never seen. A press now counts as held for
    *  at least one read, however soon it is let go */
@@ -36,7 +42,7 @@ export class Input {
   /** after the pause menu: a button still held from the menu counts only once it has been let go */
   private latched = flags(); private latchMove = false;
   get lastDevice(): Device { return PAD.device; }
-  set lastDevice(d: Device) { PAD.device = d; }
+  set lastDevice(d: Device) { PAD.device = d; syncPadCursor(d); }
   /** scripted input (captures / tests): buttons held for a while, a stick push for a while */
   private virt: Record<BtnName, number> = { attack: 0, dash: 0, special: 0, jump: 0, ult: 0 }; private vm = { x: 0, y: 0, t: 0 };
   hold(n: BtnName, s: number) { this.virt[n] = Math.max(this.virt[n], s); }
@@ -52,7 +58,26 @@ export class Input {
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
     });
     window.addEventListener('keyup', e => { this.keys.delete(e.key.toLowerCase()); });
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => { this.keys.clear(); this.mouseBtns.clear(); });
+  }
+  /** Desktop mouse button pressed in live gameplay playfield (`0` LMB, `1` MMB, `2` RMB, `3`/`4` side buttons). */
+  mousePress(button: number) {
+    const code = `mouse${button}`;
+    this.mouseBtns.add(code);
+    this.lastDevice = 'key';
+    for (const n of NAMES) if (BIND.key[n].includes(code)) this.tapped[n] = true;
+    if (BIND.key.interact.includes(code)) this.interactTapped = true;
+  }
+  mouseRelease(button: number) { this.mouseBtns.delete(`mouse${button}`); }
+  clearMouse() { this.mouseBtns.clear(); }
+  setMousePos(x: number, y: number) { this.mousePos.x = x; this.mousePos.y = y; this.mousePos.moved = true; }
+  /** True while the player is holding a mouse-bound ranged (`special`) button and has moved the cursor. */
+  mouseAimActive(): boolean {
+    return this.mousePos.moved && PAD.device === 'key' && BIND.key.special.some(c => c.startsWith('mouse') && this.mouseBtns.has(c));
+  }
+  /** True when the current attack press came from a mouse button (`mouse0` etc.). */
+  mouseAttackActive(): boolean {
+    return this.mousePos.moved && PAD.device === 'key' && BIND.key.attack.some(c => c.startsWith('mouse') && this.mouseBtns.has(c));
   }
   /** the HUD hands its button presses here */
   press(n: BtnName, id: number, touch = true) { this.touchBtn[n] = id; this.tapped[n] = true; if (touch) this.lastDevice = 'touch'; }
@@ -71,6 +96,7 @@ export class Input {
   }
   /** everything held now is ignored until it is let go (the pause / card / dialogue menu closing on a held button), and the buttons start up */
   latch(move = true) {
+    this.mouseBtns.clear();
     for (const n of NAMES) {
       this.latched[n] = true;
       this.tapped[n] = false;
@@ -79,10 +105,15 @@ export class Input {
       b.down = b.pressed = b.released = false;
       b.held = 0; b.last = 0;
     }
+    this.interactLatched = true;
+    this.interactTapped = false;
+    this.interactRaw = false;
+    this.interact.down = this.interact.pressed = this.interact.released = false;
+    this.interact.held = 0; this.interact.last = 0;
     if (move) { this.latchMove = true; this.move.x = this.move.y = 0; }
   }
   frame(dt: number, freezeHold = false) {
-    const k = this.keys, has = (ks: string[]) => ks.some(x => k.has(x));
+    const k = this.keys, mb = this.mouseBtns, has = (ks: string[]) => ks.some(x => k.has(x) || mb.has(x));
     let mx = (has(['d', 'arrowright']) ? 1 : 0) - (has(['a', 'arrowleft']) ? 1 : 0), my = (has(['w', 'arrowup']) ? 1 : 0) - (has(['s', 'arrowdown']) ? 1 : 0);
     // the touch stick: full speed from 55% of its radius, a small dead zone
     if (this.stick.id !== null) {
@@ -93,15 +124,19 @@ export class Input {
     // the pad in use: left stick (dead zone, then 0 → 1) or the d-pad (eight ways), the buttons by the binding table
     const gp = activePad(); this.rstick.x = this.rstick.y = 0;
     if (gp) {
-      const bt = (i: number) => !!gp.buttons[i]?.pressed;
+      const bt = (i: number) => padBtnDown(gp, i);
       const s = deadzone(gp.axes[0] ?? 0, gp.axes[1] ?? 0);
       if (s.x || s.y) { mx = s.x; my = -s.y; this.lastDevice = 'pad'; }
       const dx = (bt(15) ? 1 : 0) - (bt(14) ? 1 : 0), dy = (bt(12) ? 1 : 0) - (bt(13) ? 1 : 0);
       if (dx || dy) { mx = dx; my = dy; this.lastDevice = 'pad'; }
       const r = deadzone(gp.axes[2] ?? 0, gp.axes[3] ?? 0, 0.3); this.rstick.x = r.x; this.rstick.y = -r.y;
       for (const n of NAMES) this.pad[n] = BIND.pad[n].some(bt);
-      if (NAMES.some(n => this.pad[n])) this.lastDevice = 'pad';
-    } else for (const n of NAMES) this.pad[n] = false;
+      this.padInteract = BIND.pad.interact.some(bt);
+      if (NAMES.some(n => this.pad[n]) || this.padInteract) this.lastDevice = 'pad';
+    } else {
+      for (const n of NAMES) this.pad[n] = false;
+      this.padInteract = false;
+    }
     if (this.vm.t > 0) { this.vm.t -= dt; mx = this.vm.x; my = this.vm.y; }
     const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
     if (this.latchMove) { if (Math.hypot(mx, my) < 0.1) this.latchMove = false; else mx = my = 0; }
@@ -111,6 +146,14 @@ export class Input {
       if (this.latched[n]) { if (!this.raw[n]) this.latched[n] = false; else this.raw[n] = false; }
       if (this.virt[n] > 0) { this.virt[n] -= dt; this.raw[n] = true; }
       const b = this.b[n], d = this.raw[n];
+      const was = b.held; b.pressed = d && !b.down; b.released = !d && b.down; b.down = d;
+      b.held = d ? b.held + (freezeHold ? 0 : dt) : 0; if (b.released) b.last = was;
+    }
+    this.interactRaw = has(BIND.key.interact) || this.interactTapped || this.padInteract;
+    this.interactTapped = false;
+    if (this.interactLatched) { if (!this.interactRaw) this.interactLatched = false; else this.interactRaw = false; }
+    {
+      const b = this.interact, d = this.interactRaw;
       const was = b.held; b.pressed = d && !b.down; b.released = !d && b.down; b.down = d;
       b.held = d ? b.held + (freezeHold ? 0 : dt) : 0; if (b.released) b.last = was;
     }

@@ -207,6 +207,8 @@ export class Hero {
   dashN = 0; jumpN = 0; readonly dashFrom = V3(); dashStartYaw = 0; private relSecond = false;
   /** act-118 / act-242: run modifiers from 局外养成 & 流派秘传 (dash cd, dart reload, haste/crit buff, move/attack/charge speed, qi gain, parry window) */
   dashCdMul = 1; dartReloadMul = 1; galeBuffT = 0; speedMul = 1; atkSpdMul = 1; chargeSpdMul = 1; qiGainMul = 1; parryWinBoostT = 0;
+  /** Steam / Console accessibility: 护心模式 damage reduction ratio (0..0.8) */
+  godModeDr = 0;
   /** act-125: equipped Wen-family blade & forging level (0..3), combo step index, free 听声一闪 charge for 无锋断刃 */
   weaponId: WeaponId = 'hanshan'; weaponLv = 0; comboIdx = 0; freeFlash = false;
   private pendStep: number | null = null; private nextStep: number | null = null; private keepStep: number | null = null;
@@ -427,6 +429,8 @@ export class Hero {
   }
   hurt(dmg: number, from: THREE.Vector3): boolean {
     if (!this.alive || this.iframe) return false;
+    // Steam / Console accessibility: 护心模式 (Hades God Mode) gentle scaling damage reduction
+    if (this.godModeDr > 0) dmg = Math.max(1, Math.round(dmg * (1 - this.godModeDr)));
     // act-125 / act-234: 惊雷陌刀 lv3 reduces damage by 40% while in 藏锋 stance; hyper-armor swings reduce damage (armorDr) & refuse stagger!
     if (this.weaponId === 'thunder' && this.weaponLv >= 3 && this.st === 'charge') dmg = Math.max(1, Math.round(dmg * 0.6));
     const armored = this.hyperArmored;

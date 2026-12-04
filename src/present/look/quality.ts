@@ -1,17 +1,18 @@
 import { OPT } from '../engine/perfOpts';
 import { msg } from '../act/i18n';
-// 11-18 微信帧率: the quality tier. 高 = the look as it was (minus the work nobody saw); 中 / 低 cut what a phone pays for most.
-// 自动 picks from the device (WeChat's model tier, else phone / computer) and, on phones and mini-games, steps down a tier when the
-// frame rate stays low for a few seconds. The choice is kept on the device (platform storage 'ub.quality').
+import { isSteamEdition, PC_VIDEO } from '../../platform/edition';
+// 11-18 微信帧率: the quality tier. 极致 = Steam/PC flagship (4K soft shadows, full 4x MSAA, 16-tap AO, uncapped VSync);
+// 高 = desktop baseline; 中 / 低 cut what a phone pays for most.
 import type { Platform } from '../../platform/index';
 
-export type Tier = 'high' | 'mid' | 'low';
+export type Tier = 'ultra' | 'high' | 'mid' | 'low';
 export type Choice = 'auto' | Tier;
-export const TIER_CN: Record<Choice, string> = { auto: '自动', high: '高', mid: '中', low: '低' };
+export const TIER_CN: Record<Choice, string> = { auto: '自动', ultra: '极致', high: '高', mid: '中', low: '低' };
 
-/** what each tier draws; fps = the most frames a second it draws (11-19 用户：「手机发烫比较严重」: a 90 / 120 Hz phone ran the game
- *  at its screen's rate, twice the work of 60 for nothing the eye needs here) */
+/** what each tier draws; fps = 0 means uncapped native VSync (Steam/PC high-refresh displays) */
 export const TIERS: Record<Tier, { uiDpr: number; worldMsaa: boolean; shadowMap: number; shadowEvery: number; fps: number; pointLights: number }> = {
+  /** Steam / PC Ultra: 4096 soft shadow map, full 4x MSAA even at high DPI, 24 point lights, uncapped native high-refresh VSync */
+  ultra: { uiDpr: 3, worldMsaa: true, shadowMap: 4096, shadowEvery: 1, fps: 0, pointLights: 24 },
   /** the UI layer at up to 3 device px per CSS px (native on every phone), MSAA on the 1× world, the shadow map 2048 (1024 on phones) */
   high: { uiDpr: 3, worldMsaa: true, shadowMap: 2048, shadowEvery: 1, fps: 60, pointLights: 18 },
   /** 1.5× interface, baked scenery and a 512 shadow map refreshed every other frame for moving objects. */
@@ -31,13 +32,22 @@ export const QUALITY = {
 };
 export const tierNow = () => TIERS[QUALITY.tier];
 
-export const effectLimit = (capacity: number) => Math.max(1, Math.floor(capacity * (!OPT.effectBudget || QUALITY.tier === 'high' ? 1 : QUALITY.tier === 'mid' ? 0.7 : 0.5)));
-export const mobileTargets = () => OPT.mobileTargets && QUALITY.tier !== 'high';
+export const effectLimit = (capacity: number) => Math.max(1, Math.floor(capacity * (!OPT.effectBudget || QUALITY.tier === 'high' || QUALITY.tier === 'ultra' ? 1 : QUALITY.tier === 'mid' ? 0.7 : 0.5)));
+export const mobileTargets = () => OPT.mobileTargets && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra';
 export const lowTargets = () => OPT.mobileTargets && QUALITY.tier === 'low';
+export const isUltraQuality = () => QUALITY.tier === 'ultra';
+/** Effective software FPS ceiling (0 = native uncapped VSync; phones/mini-games stay capped at tier fps to prevent thermal throttling). */
+export function effectiveFpsCap(): number {
+  if (__WX__ || QUALITY.phone) return tierNow().fps || 60;
+  if (isSteamEdition() || QUALITY.tier === 'ultra' || !QUALITY.phone) {
+    return PC_VIDEO.fpsCap === 'vsync' ? 0 : PC_VIDEO.fpsCap;
+  }
+  return tierNow().fps;
+}
 export const isTapMini = () => typeof GameGlobal !== 'undefined' && !!(GameGlobal as { __ubTapMiniGame?: boolean }).__ubTapMiniGame;
 export const cheapVoxelUniform = { value: 0 };
 export function refreshQuality() {
-  cheapVoxelUniform.value = OPT.cheapVoxels && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high')) ? 1 : 0;
+  cheapVoxelUniform.value = OPT.cheapVoxels && (QUALITY.tier === 'low' || (isTapMini() && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra')) ? 1 : 0;
   for (const f of subs) f();
 }
 function platformFps() {
@@ -60,9 +70,14 @@ function apply() {
 }
 
 let P: Platform | null = null;
-const ORDER: Choice[] = ['auto', 'high', 'mid', 'low'];
-/** the settings row: 自动 → 高 → 中 → 低 → 自动 */
-export function cycleQuality() { setQuality(ORDER[(ORDER.indexOf(QUALITY.choice) + 1) % ORDER.length]); }
+const ORDER_MOBILE: Choice[] = ['auto', 'high', 'mid', 'low'];
+const ORDER_PC: Choice[] = ['auto', 'ultra', 'high', 'mid', 'low'];
+/** the settings row: 自动 → (极致 →) 高 → 中 → 低 → 自动 */
+export function cycleQuality() {
+  const order = !QUALITY.phone ? ORDER_PC : ORDER_MOBILE;
+  const idx = order.indexOf(QUALITY.choice);
+  setQuality(order[(idx + 1) % order.length]);
+}
 export function setQuality(c: Choice, persist = true) { const wasReduced = QUALITY.reducedWorld, wasTier = QUALITY.tier; QUALITY.choice = c; QUALITY.drops = 0; try { if (persist) P?.storage?.set('ub.quality', c); } catch { /* storage blocked */ } apply(); if (wasReduced && wasTier === QUALITY.tier) refreshQuality(); }
 export const qualityLabel = () => msg`画质：${QUALITY.choice === 'auto' ? msg`自动（${TIER_CN[QUALITY.tier]}）` : TIER_CN[QUALITY.choice]}`;
 
@@ -73,8 +88,9 @@ export function initQuality(p: Platform) {
   const mini = p.name === 'wx' || p.name === 'tt' || !!g.__ubTapMiniGame;
   let phone = mini;
   try { const n = globalThis.navigator as Navigator | undefined, s = globalThis.screen as Screen | undefined; if (n && (n.maxTouchPoints ?? 0) > 0 && s && Math.min(s.width, s.height) < 900) phone = true; } catch { /* no screen info: a computer */ }
-  QUALITY.phone = phone; QUALITY.auto = phone ? 'mid' : 'high';
-  try { const v = p.storage?.get('ub.quality'); if (v === 'auto' || v === 'high' || v === 'mid' || v === 'low') QUALITY.choice = v; } catch { /* storage blocked */ }
+  if (isSteamEdition()) phone = false;
+  QUALITY.phone = phone; QUALITY.auto = phone ? 'mid' : isSteamEdition() ? 'ultra' : 'high';
+  try { const v = p.storage?.get('ub.quality'); if (v === 'auto' || v === 'ultra' || v === 'high' || v === 'mid' || v === 'low') QUALITY.choice = v; } catch { /* storage blocked */ }
   // Mini-game (WeChat / TapTap / Douyin): start <= 4.5 GB RAM or low-benchmark cloud-test Android phones directly at 'low'
   // on Frame 0 so they skip dynamic shadow maps and expensive voxel passes from the very first frame; keep all other
   // mini-game phones capped at 'mid' (players can still choose 高 manually) to avoid full-DPR / bloom VRAM spikes.

@@ -152,7 +152,7 @@ class RigidBatch {
       }
       G.mesh.visible = on && visible;
       if (this.root.userData.propBatch) {
-        G.mesh.castShadow = G.cast && !(OPT.bakedShadows && QUALITY.tier !== 'high');
+        G.mesh.castShadow = G.cast && !(OPT.bakedShadows && QUALITY.tier !== 'high' && QUALITY.tier !== 'ultra');
       }
       if (!this.uiRoots && !this.root.userData.propBatch) {
         const wantOcc = (this.root.userData.occ as OccKind | undefined) ?? 0;

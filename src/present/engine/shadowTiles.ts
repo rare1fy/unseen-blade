@@ -79,7 +79,8 @@ function stageTilesPass(camera: THREE.Camera) {
       box.expandByScalar(visible[i] ? 5 : 2);
       const on = frustum.intersectsBox(box);
       // Choose the exterior mesh before it enters the padded view. A visible tile keeps its mesh as the camera tracks.
-      if (!visible[i] || !view.clipped || QUALITY.tier === 'high') view.coarse[i] = QUALITY.tier !== 'high' && box.distanceToPoint(camera.position) > 26;
+      const hiTier = QUALITY.tier === 'high' || QUALITY.tier === 'ultra';
+      if (!visible[i] || !view.clipped || hiTier) view.coarse[i] = !hiTier && box.distanceToPoint(camera.position) > 26;
       if (visible[i] !== on) { visible[i] = on; if (!changed) TILE_STATS.byTile++; changed = true; }
     }
     // Widened group hysteresis band (on 2.5 m out, off 7 m out) prevents index rebuild spikes during fast combat movement

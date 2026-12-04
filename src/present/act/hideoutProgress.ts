@@ -187,7 +187,7 @@ export function hideoutProgress(p: Profile, allWeapons = false): HideoutProgress
   const forgeReady = forgeBuilt || bestRoom >= 2 || bestReg >= 1 || down >= 1 || p.wins > 0;
   const rackReady = rackBuilt || down >= 1 || bestReg >= 1 || p.wins > 0;
   const gardenReady = gardenBuilt || (bestReg >= 1 && bestRoom >= 3) || bestReg >= 2 || down >= 2 || p.wins > 0;
-  const lanternReady = allWeapons || forgeBuilt || (p.ads?.total ?? 0) > 0;
+  const lanternReady = allWeapons || forgeBuilt || (p.ads?.total ?? 0) > 0 || Object.keys(p.collectorUnlocks ?? {}).length > 0;
 
   const northReady = allWeapons || isNorthReady(p);
   const northUnlocked = allWeapons || !!p.seen?.['north_unlocked'] || isDuwuDead(p);

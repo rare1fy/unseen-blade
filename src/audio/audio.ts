@@ -1,5 +1,6 @@
 import { OPT } from '../present/engine/perfOpts';
 import { onMiniMemoryWarning } from '../platform/index';
+import { isSteamEdition, mobileMemorySaverEnabled } from '../platform/edition';
 // Audio: Web Audio graph — sfx bus (random pitch / volume per play, layered cues), music bus with a low-pass that closes at low HP,
 // voice bus that ducks music and sfx, a master limiter. Samples are bundled inline (mp3 → base64) and decoded on first unlock.
 import { setCueHandler, type Cue } from './cues';
@@ -9,8 +10,8 @@ const files = import.meta.glob('../assets/audio/*.mp3', { eager: true, query: '?
 const byName: Record<string, string> = {};
 for (const [p, url] of Object.entries(files)) byName[p.split('/').pop()!.replace('.mp3', '')] = url;
 const variants = (prefix: string) => Object.keys(byName).filter(n => n.startsWith(prefix));
-/** 11-18: at most this many effects at once (a crowded fight was a wash of overlapping takes) */
-const MAX_VOICES = 12;
+/** 11-18: concurrent SFX polyphony cap (mobile 12 to avoid mix mud & CPU spikes; Steam PC 36 for rich combat layering) */
+const maxVoices = () => (isSteamEdition() ? 36 : 12);
 /** the music bus level (act-43 反馈：「BGM要降低一点音量」) */
 const MUSIC_BASE = 0.3;
 
@@ -211,7 +212,11 @@ class AudioEngine {
     const isMini = typeof GameGlobal !== 'undefined';
     const isSinglePkg = isMini && !!(GameGlobal as { __ubSinglePkg?: boolean }).__ubSinglePkg;
     const isTap = isMini && !!(GameGlobal as { __ubTapMiniGame?: boolean }).__ubTapMiniGame;
-    const runBg = () => this.loadSamples(isMini, isTap).then(() => (!isMini && o.prefetch && !isSinglePkg ? this.prefetch() : undefined));
+    const runBg = () => this.loadSamples(isMini, isTap).then(() => {
+      if (!isMini && o.prefetch && !isSinglePkg) return this.prefetch();
+      if (isSteamEdition() && !OPT.singleMusic) void this.warmSteamMusic();
+      return undefined;
+    });
     if (isMini) {
       onMiniMemoryWarning(() => this.purgeIdleMemory());
       this.loading = new Promise<void>(res => setTimeout(() => void runBg().then(res), isTap ? 2800 : 2200));
@@ -227,6 +232,7 @@ class AudioEngine {
     }
   }
   purgeIdleMemory() {
+    if (!mobileMemorySaverEnabled()) return;
     for (const k of [...this.vo.keys()]) {
       if (k !== this.voUrl && k !== this.loopUrl) this.vo.delete(k);
     }
@@ -281,11 +287,12 @@ class AudioEngine {
    *  act-201: LRU-bounded (`MAX_VO_CACHE = 8`) so 240+ voiced clips never accumulate >100 MB of uncompressed Float32 PCM on phones! */
   private vo = new Map<string, Promise<AudioBuffer | null>>(); private voSrc: AudioBufferSourceNode | null = null; private voUrl = ''; private voGen = 0;
   private loopSrc: AudioBufferSourceNode | null = null; private loopG: GainNode | null = null; private loopUrl = ''; private loopGen = 0; private loopBase = 0.55;
-  private static readonly MAX_VO_CACHE = typeof GameGlobal !== 'undefined' ? 3 : 8;
+  private static maxVoCache() { return isSteamEdition() ? 64 : (typeof GameGlobal !== 'undefined' ? 3 : 8); }
   private pruneVoiceCache() {
-    if (this.vo.size <= AudioEngine.MAX_VO_CACHE) return;
+    const cap = AudioEngine.maxVoCache();
+    if (this.vo.size <= cap) return;
     for (const k of [...this.vo.keys()]) {
-      if (this.vo.size <= AudioEngine.MAX_VO_CACHE) break;
+      if (this.vo.size <= cap) break;
       if (k === this.voUrl || k === this.loopUrl) continue;
       this.vo.delete(k);
     }
@@ -383,7 +390,7 @@ class AudioEngine {
     const pri = o.pri ?? (o.bus === 'hero' ? 2 : 1), now = this.now();
     // Prune expired voices whose onended callback may have been lost during tab/app suspension
     for (let i = this.live.length - 1; i >= 0; i--) { if (this.live[i].endAt <= now) this.live.splice(i, 1); }
-    if (o.bus !== 'voice' && this.live.length >= MAX_VOICES) {
+    if (o.bus !== 'voice' && this.live.length >= maxVoices()) {
       let worst = -1;
       for (let i = 0; i < this.live.length; i++) { const v = this.live[i]; if (v.pri <= pri && (worst < 0 || v.pri < this.live[worst].pri || (v.pri === this.live[worst].pri && v.t < this.live[worst].t))) worst = i; }
       if (worst < 0) return null;
@@ -520,6 +527,15 @@ class AudioEngine {
       try { await fetch(url); } catch { /* fetched again when the track is wanted */ }
     }
   }
+  /** Steam PC: gently pre-decode primary BGM tracks in the background (1 at a time) so room/boss transitions crossfade with 0ms decode hitch. */
+  private async warmSteamMusic() {
+    const tracks = ['bgm_yard', 'bgm_battle', 'bgm_elite', 'bgm_boss', 'bgm_calm', 'bgm_kiln'];
+    for (const name of tracks) {
+      if (!this.ctx || !byName[name] || this.buf.has(name)) continue;
+      await this.warm(name);
+      await new Promise(r => setTimeout(r, 120));
+    }
+  }
   private decodeName(n: string) {
     const ctx = this.ctx, url = byName[n]; if (!ctx || !url) return Promise.resolve(null);
     if (!url.startsWith('data:')) return fetch(url).then(r => r.arrayBuffer()).then(ab => ctx.decodeAudioData(ab)).catch(e => { console.warn('[audio] can\'t load', n, e); return null; });   // the dev server / a mini-game package file
@@ -553,8 +569,10 @@ class AudioEngine {
     src.connect(g); g.connect(this.music); src.start(t, startOff);
     this.musicSrc = src; this.musicName = name; this.musicEnded = false; this.musicStartedAt = performance.now() / 1000; this.musicOffset = startOff;
     src.onended = () => { if (this.musicSrc === src) { this.musicSrc = null; this.musicEnded = true; } };
-    // The fading source owns the old buffer until onended. The cache only needs the playing score.
-    for (const k of [...this.buf.keys()]) if (k.startsWith('bgm_') && k !== name && (OPT.singleMusic || k !== this.musicPrev)) this.buf.delete(k);
+    // The fading source owns the old buffer until onended. On Steam/PC with abundant RAM, keep all decoded BGM tracks resident for 0ms crossfades.
+    if (mobileMemorySaverEnabled()) {
+      for (const k of [...this.buf.keys()]) if (k.startsWith('bgm_') && k !== name && (OPT.singleMusic || k !== this.musicPrev)) this.buf.delete(k);
+    }
     this.musicPrev = name;
   }
   private musicPrev = '';

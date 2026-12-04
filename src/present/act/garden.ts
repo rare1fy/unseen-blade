@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { VoxWorld } from '../look/voxkit';
 import { CELL } from '../bestiary/kit';
+import { realTimeGardenEnabled } from '../../platform/edition';
 import type { Profile } from './profile';
 
 export type SeedId = 'angelica' | 'ironorchid' | 'frostlotus' | 'xuanzhi';
@@ -47,6 +48,25 @@ export interface GardenState {
 
 export const PLOT_COUNT = 6;
 export const SEED_ORDER: SeedId[] = ['angelica', 'ironorchid', 'frostlotus', 'xuanzhi'];
+/** Steam buy-to-play: crisp combat-room-only growth steps (zero real-world wall-clock waiting!) */
+export const STEAM_SEED_STEPS: Record<SeedId, number> = {
+  angelica: 3,
+  ironorchid: 4,
+  frostlotus: 6,
+  xuanzhi: 8,
+};
+/** Steam buy-to-play: herb costs for bamboo-stream irrigation (+2 rooms) and rare seed exchange (zero ads, zero daily cap). */
+export const GARDEN_WATER_HERB_COST = 4;
+export const GARDEN_RARE_SEED_HERB_COST = 10;
+
+export function seedStepsFor(seed: SeedId, useRealTime = realTimeGardenEnabled()): number {
+  return useRealTime ? (SEEDS[seed]?.steps ?? 5) : (STEAM_SEED_STEPS[seed] ?? 4);
+}
+
+/** Steam buy-to-play: unlocking all 6 garden plots permanently grants Bamboo Abundance (+50% yield & guaranteed bonus seed). */
+export function gardenAbundanceActive(p: Profile): boolean {
+  return (p.garden?.unlocked ?? 0) >= PLOT_COUNT;
+}
 
 export const SEEDS: Record<SeedId, SeedDef> = {
   angelica: {
@@ -89,8 +109,8 @@ function todayKey(now = Date.now()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Ensure profile.garden exists, grant starter seeds once, and grant Sun Ao's daily return seed gift once per calendar day */
-export function ensureGarden(p: Profile, now = Date.now()): { state: GardenState; dailyGift: SeedId[] } {
+/** Ensure profile.garden exists, grant starter seeds once, and (in F2P mode) grant Sun Ao's daily return seed gift once per calendar day */
+export function ensureGarden(p: Profile, now = Date.now(), useRealTime = realTimeGardenEnabled()): { state: GardenState; dailyGift: SeedId[] } {
   let freshInit = false;
   if (!p.garden) {
     freshInit = true;
@@ -112,12 +132,14 @@ export function ensureGarden(p: Profile, now = Date.now()): { state: GardenState
   g.unlocked = Math.max(2, Math.min(PLOT_COUNT, g.unlocked || 2));
 
   const dailyGift: SeedId[] = [];
-  const today = todayKey(now);
-  if (!freshInit && g.dailyDay !== today) {
-    g.dailyDay = today;
-    g.seeds.angelica += 1;
-    g.seeds.ironorchid += 1;
-    dailyGift.push('angelica', 'ironorchid');
+  if (useRealTime) {
+    const today = todayKey(now);
+    if (!freshInit && g.dailyDay !== today) {
+      g.dailyDay = today;
+      g.seeds.angelica += 1;
+      g.seeds.ironorchid += 1;
+      dailyGift.push('angelica', 'ironorchid');
+    }
   }
   return { state: g, dailyGift };
 }
@@ -132,19 +154,20 @@ export interface PlotStatus {
   leftMins: number;
 }
 
-export function plotStatus(plot: GardenPlot | null, now = Date.now()): PlotStatus {
+export function plotStatus(plot: GardenPlot | null, now = Date.now(), useRealTime = realTimeGardenEnabled()): PlotStatus {
   if (!plot) return { stage: 0, done: false, stepsDone: 0, stepsTotal: 0, leftSteps: 0, leftMins: 0 };
   const def = SEEDS[plot.seed] ?? SEEDS.angelica;
-  const elapsedMin = Math.max(0, (now - plot.plantedAt) / 60000);
-  const timeSteps = Math.floor(elapsedMin / def.minsPerStep);
-  const stepsDone = Math.min(def.steps, Math.max(0, plot.rooms) + timeSteps);
-  const done = stepsDone >= def.steps;
-  const ratio = stepsDone / def.steps;
+  const stepsTotal = seedStepsFor(plot.seed, useRealTime);
+  const elapsedMin = useRealTime ? Math.max(0, (now - plot.plantedAt) / 60000) : 0;
+  const timeSteps = useRealTime ? Math.floor(elapsedMin / def.minsPerStep) : 0;
+  const stepsDone = Math.min(stepsTotal, Math.max(0, plot.rooms) + timeSteps);
+  const done = stepsDone >= stepsTotal;
+  const ratio = stepsDone / stepsTotal;
   const stage: 0 | 1 | 2 | 3 = done ? 3 : ratio >= 0.45 ? 2 : 1;
-  const leftSteps = Math.max(0, def.steps - stepsDone);
-  const fracMin = elapsedMin - timeSteps * def.minsPerStep;
-  const leftMins = done ? 0 : Math.max(1, Math.ceil(leftSteps * def.minsPerStep - fracMin));
-  return { stage, done, stepsDone, stepsTotal: def.steps, leftSteps, leftMins };
+  const leftSteps = Math.max(0, stepsTotal - stepsDone);
+  const fracMin = useRealTime ? elapsedMin - timeSteps * def.minsPerStep : 0;
+  const leftMins = !useRealTime || done ? 0 : Math.max(1, Math.ceil(leftSteps * def.minsPerStep - fracMin));
+  return { stage, done, stepsDone, stepsTotal, leftSteps, leftMins };
 }
 
 export function isPlotUnlocked(p: Profile, idx: number): boolean {
@@ -181,36 +204,59 @@ export function harvestPlot(
   idx: number,
   now = Date.now(),
   double = false,
-): { seed: SeedDef; herb: number; iron: number; buff?: GardenBuffId; bonusSeed?: SeedId } | null {
+): { seed: SeedDef; herb: number; iron: number; buff?: GardenBuffId; bonusSeed?: SeedId; abundant?: boolean } | null {
   const { state } = ensureGarden(p, now);
   const plot = state.plots[idx];
   if (!plot) return null;
   const st = plotStatus(plot, now);
   if (!st.done) return null;
   const def = SEEDS[plot.seed];
-  const mul = double ? 2 : 1;
-  const herb = def.herb * mul;
-  const iron = def.iron * mul;
+  const abundant = !realTimeGardenEnabled() && gardenAbundanceActive(p);
+  const mul = double ? 2 : abundant ? 1.5 : 1;
+  const herb = Math.round(def.herb * mul);
+  const iron = Math.round(def.iron * mul);
   p.herb += herb;
   p.iron += iron;
   let bonusSeed: SeedId | undefined;
-  if (double) {
+  if (double || abundant) {
     state.seeds[plot.seed] = (state.seeds[plot.seed] ?? 0) + 1;
     bonusSeed = plot.seed;
   }
   if (def.buff) state.buff = def.buff;
   state.plots[idx] = null;
-  return { seed: def, herb, iron, buff: def.buff, bonusSeed };
+  return { seed: def, herb, iron, buff: def.buff, bonusSeed, abundant };
 }
 
-/** act-139 B2: Instantly ripen a growing plot via Bamboo Stream watering (rewarded ad). */
+/** Steam buy-to-play: spend herb to irrigate a growing plot (+2 rooms immediately, zero ads / zero daily cap). */
+export function waterPlotWithHerb(p: Profile, idx: number, now = Date.now()): { seed: SeedDef; ripened: boolean } | null {
+  const { state } = ensureGarden(p, now);
+  const plot = state.plots[idx];
+  if (!plot || p.herb < GARDEN_WATER_HERB_COST) return null;
+  if (plotStatus(plot, now).done) return null;
+  p.herb -= GARDEN_WATER_HERB_COST;
+  plot.rooms += 2;
+  return { seed: SEEDS[plot.seed], ripened: plotStatus(plot, now).done };
+}
+
+/** Steam buy-to-play: exchange herb for a rare seed (霜魂莲 / 九叶玄芝) with zero ads and zero daily cap. */
+export function buyRareSeedWithHerb(p: Profile, rng = Math.random): SeedId | null {
+  const { state } = ensureGarden(p);
+  if (p.herb < GARDEN_RARE_SEED_HERB_COST) return null;
+  p.herb -= GARDEN_RARE_SEED_HERB_COST;
+  const rare: SeedId = rng() < 0.55 ? 'frostlotus' : 'xuanzhi';
+  state.seeds[rare] = (state.seeds[rare] ?? 0) + 1;
+  return rare;
+}
+
+/** act-139 B2: Instantly ripen a growing plot via Bamboo Stream watering (F2P rewarded ad). */
 export function ripenPlotNow(p: Profile, idx: number, now = Date.now()): SeedDef | null {
   const { state } = ensureGarden(p, now);
   const plot = state.plots[idx];
   if (!plot) return null;
   const def = SEEDS[plot.seed];
+  const need = seedStepsFor(plot.seed);
   if (!def || plotStatus(plot, now).done) return null;
-  plot.rooms = Math.max(plot.rooms, def.steps);
+  plot.rooms = Math.max(plot.rooms, need);
   return def;
 }
 
