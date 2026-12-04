@@ -183,7 +183,7 @@ let lastVibe = 0;
 // asked for is tried at once and, if the next finger down / up comes within 0.15 s, played again there (act-18)
 let iosWant = 0, iosWanted = 0;
 function iosFlush() { if (iosWant && performance.now() - iosWanted < 150) { iosTick(); } iosWant = 0; }
-if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'pointerup', 'touchend'] as const) window.addEventListener(ev, iosFlush, { capture: true, passive: true });
+if (HAS_DOM) for (const ev of ['pointerdown', 'pointerup', 'touchend'] as const) window.addEventListener(ev, iosFlush, { capture: true, passive: true });
 export function initPlatform(): Platform {
   const p = createPlatform() as Platform;
   landscapeOnPortrait(p);

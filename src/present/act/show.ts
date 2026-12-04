@@ -50,6 +50,7 @@ import { Dialogue, type Line, type ChoiceOption, type TalkHooks, type SwipeDir }
 import { Stele } from './stele';
 import { openLab, type FaceExpr } from './lab';
 import { HAS_DOM, onMiniMemoryWarning, triggerMiniGC } from '../../platform';
+import { screenTurned } from '../../platform/rotate';
 import { openAnimPreview } from './animPreview';
 import { openMovesPreview, type StageSetup } from './movesPreview';
 import { IronHp, HP_FACE } from './ironUi';
@@ -71,7 +72,7 @@ import { resolveBossRoomWaves, ROUT_BARKS } from './bossPool';
 import { installR45 } from './regions/r45_hook';
 import { revealFoe } from './foes/r45_ai';
 import { measureFight, meterLabel, toggleMeter } from '../engine/frameMeter';
-import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
+import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
 const COLD_AS_CARDS = true;
 import { newGame, profile, save as saveProfile, seeOnce, hasSave, godModeDr, type Profile } from './profile';
@@ -599,6 +600,9 @@ export class ActShow {
   private npcs: Array<{ id: string; x: number; z: number; yaw: number; a: BattleActor; sh: THREE.Mesh }> = []; private npcNear: string | null = null;
   private stationNear: Station | null = null; private merchantNear = false; private roadDuwuNear = false; private shopOpening = false;
   private worldPlates!: UiPlatePool;
+  /** Direct tap-to-interact state for clicking/tapping an NPC body or overhead interaction bubble (touch & desktop mouse). */
+  private worldTap: { id: number; target: { kind: 'hideout'; id: string } | { kind: 'station'; id: string } | { kind: 'merchant' } | { kind: 'roadDuwu' }; x0: number; y0: number; touch: boolean } | null = null;
+  private walkInteract: { target: { kind: 'hideout'; id: string } | { kind: 'station'; id: string } | { kind: 'merchant' } | { kind: 'roadDuwu' }; x: number; z: number; reach: number; t: number } | null = null;
   /** act-20 the stele of names in the hideout; talk is off while a scripted moment plays there */ private stele: Stele | null = null; private noTalk = false;
   private defy = 0; private wine = false; private eliteKills = 0; private bossKilled = false; private banked: { iron: number; herb: number } | null = null;
   /** act-131: boss-death minion rout state + per-run replacement boss pool tracker (no resurrecting slain story bosses!) */
@@ -2419,7 +2423,7 @@ export class ActShow {
         const def = SEEDS[plot.seed];
         this.worldPlates.setInteract('ho.active', {
           title: def.name,
-          sub: st.done ? undefined : msg`${st.leftSteps}屋 · ${st.leftMins}分`,
+          sub: st.done ? undefined : (realTimeGardenEnabled() ? msg`${st.leftSteps}屋 · ${st.leftMins}分` : msg`还差 ${st.leftSteps} 屋成熟`),
           action: st.done ? '采收' : '查看',
           icon: 'leaf', color: st.done ? '#ffe878' : def.hex, accent: st.done ? '#ffd258' : '#5ca874',
           x: pt.x, y: pt.y, minY, visible: pt.z < 1,
@@ -2449,7 +2453,7 @@ export class ActShow {
       this.worldPlates.setInteract('ho.active', { title: '试锋碑', sub: unl ? '约战五关首领 · 自由配招练剑' : (isPremiumEdition() ? '击败任意首领后开启试剑' : '典藏解锁 · 首领约战与自由配招'), action: unl ? '开启试剑' : '查看解锁', icon: 'boss', color: '#a8e8ff', accent: '#6cb8dc', x: p.x, y: p.y, minY, visible: p.z < 1 });
     } else if (near === 'duwu_memorial' && uiClear) {
       const p = worldToUi(V3(HIDEOUT.people.duwu.x, 2.05, HIDEOUT.people.duwu.z));
-      const mealSub = !prof.meal ? '可领干粮' : ensureAds(prof).mealUpgraded ? '行囊已备齐' : '已领干粮 · 可温老酒';
+      const mealSub = !prof.meal ? '可领干粮' : ensureAds(prof).mealUpgraded ? '行囊已备齐' : '已领干粮 · 可再沏热茶';
       this.worldPlates.setInteract('ho.active', {
         title: '杜五的遗灶', sub: mealSub, action: !prof.meal ? '领干粮' : '查行囊',
         icon: 'herb', color: '#ffbe78', accent: '#d4964c', x: p.x, y: p.y, minY, visible: p.z < 1,
@@ -4785,8 +4789,8 @@ export class ActShow {
         lastMx = e.clientX; lastMy = e.clientY;
         const canvas = document.querySelector('canvas');
         const rect = canvas?.getBoundingClientRect();
-        const cx = rect ? e.clientX - rect.left : e.clientX;
-        const cy = rect ? e.clientY - rect.top : e.clientY;
+        const cx = screenTurned() ? e.clientY : (rect ? e.clientX - rect.left : e.clientX);
+        const cy = screenTurned() ? window.innerWidth - e.clientX : (rect ? e.clientY - rect.top : e.clientY);
         this.inp.setMousePos(cx, cy);
         if (Math.hypot(dx, dy) > 3 && PAD.device === 'pad') {
           PAD.device = 'key';
@@ -4836,7 +4840,7 @@ export class ActShow {
       { label: () => msg`水墨滤镜：${profile().inkFilter && isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) ? '开' : isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) ? '关' : '长明灯解锁'}`, short: () => msg`水墨滤镜：${profile().inkFilter && isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) ? '开' : '关'}`, run: () => this.toggleInkFilterSetting(), show: () => isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) },
       { dbg: true, label: () => msg`正文字体：${BODY_FONT_NAME[BODY_FONT.current]}`, short: () => msg`正文字体：${BODY_FONT_NAME[BODY_FONT.current]}`, run: () => { const order: BodyFont[] = ['wenkai', 'serif', 'sans', 'pixel']; setBodyFont(order[(order.indexOf(BODY_FONT.current) + 1) % order.length]); } },
       // act-15 用户：「我浏览器玩没有震动诶」 — a switch, a test, and what this device supports
-      { label: () => `震动：${VIBE.on ? '开' : '关'}（${({ api: '这台设备支持', ios: `iPhone iOS ${iosMajor()}：系统触感，点屏幕时最灵`, 'ios-old': `iPhone iOS ${iosMajor() || '17 及以下'}：网页没法震，要 iOS 18`, none: '这个浏览器不支持', mini: '微信：手机震动' } as const)[vibeSupport()]}）`, short: () => msg`震动：${VIBE.on ? '开' : '关'}`, run: () => { VIBE.on = !VIBE.on; try { localStorage.setItem('ub.vibe', VIBE.on ? '1' : '0'); } catch { /* private mode */ } } },
+      { label: () => `震动：${VIBE.on ? '开' : '关'}（${({ api: '这台设备支持', ios: `iPhone iOS ${iosMajor()}：系统触感，点屏幕时最灵`, 'ios-old': `iPhone iOS ${iosMajor() || '17 及以下'}：网页没法震，要 iOS 18`, none: '这个浏览器不支持', mini: isTapMini() ? 'TapTap：手机震动' : '微信：手机震动' } as const)[vibeSupport()]}）`, short: () => msg`震动：${VIBE.on ? '开' : '关'}`, run: () => { VIBE.on = !VIBE.on; try { localStorage.setItem('ub.vibe', VIBE.on ? '1' : '0'); } catch { /* private mode */ } } },
       { label: () => '试一下震动', short: () => '试一下震动', run: () => { const was = VIBE.on; VIBE.on = true; this.platform.vibrate('heavy'); VIBE.on = was; } },
       // act-20: her look (the story's heroine: the 斗笠 or the 白发 — the user's two picks); the hideout has no costume rack
       { dbg: true, label: () => `造型：${this.wearing.name}（点这里换）`, short: () => msg`造型：${this.wearing.name}`, run: () => { const ids = ['fine_hat', 'fine_white', 'fine_hat_classic', 'fine_white_classic'], n = HEROES.find(d => d.id === ids[(ids.indexOf(this.wearing.id) + 1) % ids.length]); if (n) this.wear(n); } },
@@ -5471,7 +5475,7 @@ export class ActShow {
     this.qteW.renderOrder = 3; this.qteW.visible = false; scene.add(this.qteW);
     // browsers only let sound start after a touch or a key: the first input starts the music (a touch also comes through the platform:
     // unlockAudio)
-    if (typeof window !== 'undefined') { const unlock = () => this.unlockAudio(); window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); }
+    if (HAS_DOM) { const unlock = () => this.unlockAudio(); window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock); }
     if (!deferStart) this.startWithAudio();
     installR45(this);
   }
@@ -13206,12 +13210,35 @@ export class ActShow {
     if (this.phase === 'yard' && !combatNow && !busy && !this.pause.on && !this.dialogue.on && !this.noTalk && interactPressed) {
       const near = this.findHideoutNear(h);
       if (near) {
+        this.walkInteract = null;
         this.inp.interact.pressed = false;
         if (isTouchLayout()) this.inp.b.attack.pressed = false;
         this.inp.latch(true);
         this.npcNear = near;
         void this.npcTalk(near);
         return;
+      }
+    }
+    if (this.walkInteract) {
+      const wi = this.walkInteract;
+      const userInput = Math.hypot(this.inp.move.x, this.inp.move.y) > 0.12
+        || this.inp.b.attack.down || this.inp.b.dash.down || this.inp.b.jump.down || this.inp.b.special.down || this.inp.interact.down;
+      if (combatNow || busy || this.pause.on || this.dialogue.on || this.noTalk || this.shopOpening || userInput || (this.phase !== 'yard' && this.phase !== 'doors')) {
+        this.walkInteract = null;
+      } else {
+        wi.t += dt;
+        const dx = wi.x - h.pos.x, dz = wi.z - h.pos.z, d = Math.hypot(dx, dz);
+        if (d <= wi.reach) {
+          this.walkInteract = null;
+          this.inp.move.x = 0; this.inp.move.y = 0;
+          this.executeWorldInteract(wi.target);
+          return;
+        } else if (wi.t >= 2.8) {
+          this.walkInteract = null;
+        } else {
+          this.inp.move.x = dx / d;
+          this.inp.move.y = -dz / d;
+        }
       }
     }
     h.update(dt, this.inp, this.heroWorld);
@@ -13611,7 +13638,7 @@ export class ActShow {
           const dp = rd.actor.head();
           const pt = worldToUi(V3(dp.x, dp.y + 0.65, dp.z));
           this.worldPlates.setInteract('st.duwu', {
-            title: '杜五', sub: rd.ri === 0 ? '热汤回血 · 另赠 25 铜钱' : '热胡饼回血 · 杀气 +1',
+            title: '杜五', sub: rd.ri === 0 ? '热汤回血 · 另赠 25 铜钱' : '热胡饼回血 · 杀意 +1',
             action: '叙旧', icon: 'talk',
             accent: '#ffd27a', x: pt.x, y: pt.y, minY: minPlateY, visible: pt.z < 1,
           });
@@ -14079,12 +14106,210 @@ export class ActShow {
     const d = Math.hypot(dx, dz);
     return d > 0.25 ? V3(dx / d, 0, dz / d) : null;
   }
+  private hideoutTargetPos(id: string): { x: number; z: number } | null {
+    const npc = this.npcs.find(n => n.id === id);
+    if (npc) return { x: npc.x, z: npc.z };
+    if (id === 'duwu_memorial') return { x: HIDEOUT.people.duwu.x, z: HIDEOUT.people.duwu.z };
+    if (id === 'weaponRack') return { x: HIDEOUT.weaponRack.x, z: HIDEOUT.weaponRack.z };
+    if (id === 'keepsakeBox') return { x: HIDEOUT.keepsakeBox.x, z: HIDEOUT.keepsakeBox.z };
+    if (id === 'lantern') return { x: HIDEOUT.lantern.x, z: HIDEOUT.lantern.z };
+    if (id === 'trialStele') return { x: HIDEOUT.trialStele.x, z: HIDEOUT.trialStele.z };
+    if (id === 'north_gate_locked') return { x: HIDEOUT.northExit.x + 0.3, z: (HIDEOUT.northExit.z0 + HIDEOUT.northExit.z1) * 0.5 };
+    if (id.startsWith('zone_')) {
+      const zdef = HIDEOUT_ZONES[id.slice(5) as HideoutZoneId];
+      return zdef ? { x: zdef.monument.x, z: zdef.monument.z } : null;
+    }
+    if (id.startsWith('garden_')) {
+      const gp = HIDEOUT.gardenPlots[Number(id.slice(7))];
+      return gp ? { x: gp.x, z: gp.z } : null;
+    }
+    return null;
+  }
+
+  /** Hit-test visible overhead interaction bubbles first, then 3D NPC bodies projected to screen CSS space. */
+  private hitWorldInteract(x: number, y: number, touch: boolean): { kind: 'hideout'; id: string } | { kind: 'station'; id: string } | { kind: 'merchant' } | { kind: 'roadDuwu' } | null {
+    if (this.inCombat() || this.noTalk || this.shopOpening || this.dialogue.on || this.cards.on || this.pause.on || this.timeline.on || this.donningHat || this.departAnim) return null;
+    const pad = touch ? 12 : 6;
+    const h = this.hero;
+    if (this.phase === 'yard') {
+      const hitKey = this.worldPlates.hitVisible(x, y, pad, k =>
+        k === 'ho.active' || k.startsWith('ho.npc.') || k.startsWith('ho.zone_') || k.startsWith('ho.garden_')
+        || k === 'ho.weaponRack' || k === 'ho.keepsakeBox' || k === 'ho.lantern' || k === 'ho.trialStele' || k === 'ho.duwuMemorial',
+      );
+      if (hitKey) {
+        if (hitKey === 'ho.active') {
+          const nearId = this.npcNear ?? (h ? this.findHideoutNear(h) : null);
+          if (nearId) return { kind: 'hideout', id: nearId };
+        } else if (hitKey.startsWith('ho.npc.')) {
+          return { kind: 'hideout', id: hitKey.slice(7) };
+        } else if (hitKey === 'ho.duwuMemorial') {
+          return { kind: 'hideout', id: 'duwu_memorial' };
+        } else {
+          return { kind: 'hideout', id: hitKey.slice(3) };
+        }
+      }
+      // 3D NPC body & overhead 3D ! marker screen-projected hitboxes
+      let bestId: string | null = null;
+      let bestDist = 1e9;
+      for (const n of this.npcs) {
+        if (h && Math.hypot(n.x - h.pos.x, n.z - h.pos.z) > 14.5) continue;
+        const bot = worldToUi(V3(n.x, 0.08, n.z));
+        const top = worldToUi(V3(n.x, (n.a.height ?? 1.8) + 0.62, n.z));
+        if (bot.z >= 1 || top.z >= 1) continue;
+        const cy = (bot.y + top.y) * 0.5;
+        const cx = (bot.x + top.x) * 0.5;
+        const bodyH = Math.abs(bot.y - top.y);
+        const halfW = Math.max(touch ? 34 : 26, bodyH * 0.34);
+        const halfH = Math.max(touch ? 48 : 38, bodyH * 0.55);
+        if (Math.abs(x - cx) <= halfW && Math.abs(y - cy) <= halfH) {
+          const d = Math.hypot(x - cx, y - cy);
+          if (d < bestDist) { bestDist = d; bestId = n.id; }
+        }
+      }
+      if (bestId) return { kind: 'hideout', id: bestId };
+      if (this.duwuMemorialMesh) {
+        const mx = HIDEOUT.people.duwu.x, mz = HIDEOUT.people.duwu.z;
+        const bot = worldToUi(V3(mx, 0.1, mz)), top = worldToUi(V3(mx, 2.0, mz));
+        if (bot.z < 1 && top.z < 1) {
+          const cx = (bot.x + top.x) * 0.5, cy = (bot.y + top.y) * 0.5;
+          if (Math.abs(x - cx) <= (touch ? 36 : 28) && Math.abs(y - cy) <= (touch ? 44 : 36)) {
+            return { kind: 'hideout', id: 'duwu_memorial' };
+          }
+        }
+      }
+      return null;
+    }
+    if (this.phase === 'doors' && this.stations) {
+      const hitKey = this.worldPlates.hitVisible(x, y, pad, k =>
+        k === 'st.active' || k === 'st.merchant' || k === 'st.duwu' || k === 'st.duwu.tag' || k.startsWith('st.tag.'),
+      );
+      if (hitKey) {
+        if (hitKey === 'st.merchant') return { kind: 'merchant' };
+        if (hitKey === 'st.duwu' || hitKey === 'st.duwu.tag') return { kind: 'roadDuwu' };
+        if (hitKey === 'st.active' && this.stationNear) return { kind: 'station', id: this.stationNear.id };
+        if (hitKey.startsWith('st.tag.')) return { kind: 'station', id: hitKey.slice(7) };
+      }
+      if (this.stations.merchant && this.stations.list.some(s => !s.done)) {
+        const mp = this.stations.merchantPos;
+        const bot = worldToUi(V3(mp.x, 0.1, mp.z)), top = worldToUi(V3(mp.x, 2.3, mp.z));
+        if (bot.z < 1 && top.z < 1) {
+          const cx = (bot.x + top.x) * 0.5, cy = (bot.y + top.y) * 0.5;
+          const halfW = Math.max(touch ? 36 : 28, Math.abs(bot.y - top.y) * 0.36);
+          const halfH = Math.max(touch ? 48 : 38, Math.abs(bot.y - top.y) * 0.56);
+          if (Math.abs(x - cx) <= halfW && Math.abs(y - cy) <= halfH) return { kind: 'merchant' };
+        }
+      }
+      const rd = this.roadDuwu;
+      if (rd && !rd.talked && !rd.talking) {
+        const bot = worldToUi(V3(rd.pos.x, 0.1, rd.pos.z)), top = worldToUi(V3(rd.pos.x, 2.2, rd.pos.z));
+        if (bot.z < 1 && top.z < 1) {
+          const cx = (bot.x + top.x) * 0.5, cy = (bot.y + top.y) * 0.5;
+          const halfW = Math.max(touch ? 36 : 28, Math.abs(bot.y - top.y) * 0.36);
+          const halfH = Math.max(touch ? 48 : 38, Math.abs(bot.y - top.y) * 0.56);
+          if (Math.abs(x - cx) <= halfW && Math.abs(y - cy) <= halfH) return { kind: 'roadDuwu' };
+        }
+      }
+    }
+    return null;
+  }
+
+  private executeWorldInteract(target: { kind: 'hideout'; id: string } | { kind: 'station'; id: string } | { kind: 'merchant' } | { kind: 'roadDuwu' }) {
+    if (this.inCombat() || this.noTalk || this.shopOpening || this.dialogue.on || this.cards.on || this.pause.on) return;
+    this.inp.latch(true);
+    if (target.kind === 'hideout') {
+      if (this.phase !== 'yard') return;
+      this.npcNear = target.id;
+      void this.npcTalk(target.id);
+      return;
+    }
+    if (this.phase !== 'doors' || !this.stations) return;
+    if (target.kind === 'merchant') {
+      if (this.stations.list.some(s => !s.done)) void this.shopOverviewMenu();
+      return;
+    }
+    if (target.kind === 'roadDuwu') {
+      if (this.roadDuwu && !this.roadDuwu.talked && !this.roadDuwu.talking) void this.talkRoadDuwu();
+      return;
+    }
+    const st = this.stations.list.find(s => s.id === target.id && !s.done);
+    if (!st) return;
+    const noSharp = st.id.endsWith('sharpen') && !this.sharpenable().length;
+    if (st.price > this.coins || noSharp) {
+      cue('deny', 0.45);
+      this.banner.show(st.label, noSharp ? '暂无可精进的已得秘传' : msg`铜钱不足 · 需 ${st.price} 钱`, 1.2, '#ff9884');
+    } else {
+      void this.useStation(st);
+    }
+  }
+
+  private triggerWorldInteract(target: { kind: 'hideout'; id: string } | { kind: 'station'; id: string } | { kind: 'merchant' } | { kind: 'roadDuwu' }) {
+    const h = this.hero;
+    if (!h) return;
+    if (target.kind === 'hideout') {
+      const pos = this.hideoutTargetPos(target.id);
+      if (!pos) return;
+      const dist = Math.hypot(pos.x - h.pos.x, pos.z - h.pos.z);
+      if (target.id === this.npcNear || dist <= 3.8) {
+        cue('click', 0.35);
+        this.walkInteract = null;
+        this.executeWorldInteract(target);
+      } else if (dist <= 14.5) {
+        cue('click', 0.25);
+        fxRing(V3(pos.x, 0.08, pos.z), 0xffe08a, 1.15, { life: 0.42 } as never);
+        this.walkInteract = { target, x: pos.x, z: pos.z, reach: 2.35, t: 0 };
+      }
+      return;
+    }
+    if (target.kind === 'merchant' && this.stations) {
+      const mp = this.stations.merchantPos;
+      const dist = Math.hypot(mp.x - h.pos.x, mp.z - h.pos.z);
+      if (this.merchantNear || dist <= 3.4) {
+        cue('click', 0.35);
+        this.walkInteract = null;
+        this.executeWorldInteract(target);
+      } else if (dist <= 12.0) {
+        cue('click', 0.25);
+        fxRing(V3(mp.x, 0.08, mp.z), 0xffe08a, 1.15, { life: 0.42 } as never);
+        this.walkInteract = { target, x: mp.x, z: mp.z + 1.1, reach: 2.1, t: 0 };
+      }
+      return;
+    }
+    if (target.kind === 'roadDuwu' && this.roadDuwu) {
+      const rp = this.roadDuwu.pos;
+      const dist = Math.hypot(rp.x - h.pos.x, rp.z - h.pos.z);
+      if (this.roadDuwuNear || dist <= 3.4) {
+        cue('click', 0.35);
+        this.walkInteract = null;
+        this.executeWorldInteract(target);
+      } else if (dist <= 12.0) {
+        cue('click', 0.25);
+        fxRing(V3(rp.x, 0.08, rp.z), 0xffe08a, 1.15, { life: 0.42 } as never);
+        this.walkInteract = { target, x: rp.x, z: rp.z, reach: 2.1, t: 0 };
+      }
+      return;
+    }
+    if (target.kind === 'station' && this.stations) {
+      const st = this.stations.list.find(s => s.id === target.id && !s.done);
+      if (!st) return;
+      const dist = Math.hypot(st.at.x - h.pos.x, st.at.z - h.pos.z);
+      if (this.stationNear === st || dist <= 3.1) {
+        cue('click', 0.35);
+        this.walkInteract = null;
+        this.executeWorldInteract(target);
+      } else if (dist <= 12.0) {
+        cue('click', 0.25);
+        fxRing(V3(st.at.x, 0.08, st.at.z), 0xffe08a, 1.15, { life: 0.42 } as never);
+        this.walkInteract = { target, x: st.at.x, z: st.at.z, reach: 1.9, t: 0 };
+      }
+    }
+  }
+
   private pointer(type: string, id: number, x: number, y: number, touch = false) {
     if (!touch) this.inp.setMousePos(x, y);
     // (11-20 用户：「切场景过后上个场景的移动输入事件没结束，角色会自动跑」: a finger let go during a transition / a scene / a dialogue
     //  never reached the HUD, so the stick stayed held into the next room — free it on any intercepting branch, while letting normal
     //  HUD up events reach hud.pointer() first so portrait tap → onPause still fires!)
-    const lift = () => { if (type === 'up' || type === 'cancel') { this.hud.lift(id, this.inp); if (!touch) this.inp.mouseRelease(0); } };
+    const lift = () => { if (type === 'up' || type === 'cancel') { this.worldTap = null; this.hud.lift(id, this.inp); if (!touch) this.inp.mouseRelease(0); } };
     if (this.adModal?.on) { lift(); this.adModal.pointer(type, x, y); return; }
     if (bladeBusy()) { lift(); return; }
     if (this.pause.on) { lift(); this.pause.pointer(type, x, y, touch); return; }
@@ -14100,6 +14325,35 @@ export class ActShow {
     // the demonstration: a tap anywhere skips it
     if (this.demo.on) { lift(); return; }   // (11-19: the demonstration plays to the end — no skipping)
     if (!this.hud.on) { lift(); return; }
+    // Direct tap/click on an NPC body or overhead interaction bubble (yields cleanly to HUD buttons & joystick drags!)
+    if (type === 'down' && !this.worldTap && !this.hud.hitsControl(x, y)) {
+      const hit = this.hitWorldInteract(x, y, touch);
+      if (hit) {
+        if (touch) PAD.device = 'touch';
+        this.worldTap = { id, target: hit, x0: x, y0: y, touch };
+        return;
+      }
+    } else if (this.worldTap && this.worldTap.id === id) {
+      if (type === 'move') {
+        if (Math.hypot(x - this.worldTap.x0, y - this.worldTap.y0) > 14) {
+          const wt = this.worldTap;
+          this.worldTap = null;
+          this.hud.pointer('down', id, wt.x0, wt.y0, this.inp, wt.touch);
+          this.hud.pointer('move', id, x, y, this.inp, wt.touch);
+        }
+        return;
+      }
+      if (type === 'up') {
+        const wt = this.worldTap;
+        this.worldTap = null;
+        this.triggerWorldInteract(wt.target);
+        return;
+      }
+      if (type === 'cancel') {
+        this.worldTap = null;
+        return;
+      }
+    }
     const used = this.hud.pointer(type, id, x, y, this.inp, touch);
     // Desktop mouse playfield click -> LMB (`mouse0`) drives attack / hold-charge 藏锋 seamlessly!
     if (!used && !touch && !isTouchLayout()) {

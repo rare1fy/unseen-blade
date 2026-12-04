@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { HAS_DOM, recycleCanvas } from '../../platform/index';
+import { screenTurned, turnInsets } from '../../platform/rotate';
 import { wxMenuButtonRect, wxWindowSafeArea } from '../../platform/gameClub';
 
 /**
@@ -139,20 +140,14 @@ export function uiSafeInsets(W: number, H: number): UiSafe {
     }
   }
 
-  // 2. Mobile browser CSS `env(safe-area-inset-*)` (when rotated to landscape, portrait top notch may map to left or top)
+  // 2. Mobile browser CSS `env(safe-area-inset-*)` (use exact 90° clockwise turnInsets only when rotate.ts actually turned the canvas)
   if (HAS_DOM) {
-    const d = readDomSafeArea(W, H);
-    if (window.innerHeight > window.innerWidth) {
-      // Portrait phone rotated 90° clockwise by rotate.ts: physical top -> landscape right/left, physical bottom -> opposite
-      const side = Math.max(d.t, d.b, d.l, d.r);
-      left = Math.max(left, Math.round(side));
-      right = Math.max(right, Math.round(Math.min(side, 24)));
-    } else {
-      left = Math.max(left, Math.round(d.l));
-      right = Math.max(right, Math.round(d.r));
-      top = Math.max(top, Math.round(d.t));
-      bottom = Math.max(bottom, Math.round(d.b));
-    }
+    const raw = readDomSafeArea(W, H);
+    const d = screenTurned() ? turnInsets(raw) : raw;
+    left = Math.max(left, Math.round(d.l));
+    right = Math.max(right, Math.round(d.r));
+    top = Math.max(top, Math.round(d.t));
+    bottom = Math.max(bottom, Math.round(d.b));
   }
 
   // 3. Optional debug override (`?safe=1` simulates an iPhone Dynamic Island `48px` left notch + WeChat `87×32` top-right capsule!)

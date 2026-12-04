@@ -67,6 +67,26 @@ function getWx(): any {
   return typeof wx !== 'undefined' && wx ? wx : null;
 }
 
+/** Unified mini-game host lookup (WeChat / Douyin / TapTap) for safeArea and top-right native capsule metrics. */
+function getMiniHost(cap?: string): any {
+  const g: any = typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis;
+  const gThis: any = globalThis;
+  const cands = [
+    typeof wx !== 'undefined' ? wx : null,
+    typeof tt !== 'undefined' ? tt : null,
+    g?.wx,
+    g?.tt,
+    g?.tap,
+    g?.tj,
+    gThis?.tap,
+    gThis?.tj,
+  ];
+  for (const h of cands) {
+    if (h && (!cap || typeof h[cap] === 'function')) return h;
+  }
+  return null;
+}
+
 /** 是否具备微信小游戏原生游戏圈按钮能力（TapTap 小游戏端不展示微信游戏圈） */
 export function gameClubSupported(): boolean {
   const g = typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis;
@@ -75,9 +95,9 @@ export function gameClubSupported(): boolean {
   return !!(w && typeof w.createGameClubButton === 'function');
 }
 
-/** 读取微信逻辑窗口尺寸与刘海屏安全区（优先 wx.getWindowInfo，回退 getSystemInfoSync） */
+/** 读取小游戏逻辑窗口尺寸与刘海屏安全区（微信 / 抖音 / TapTap 通用，优先 getWindowInfo，回退 getSystemInfoSync） */
 export function wxWindowSafeArea(fallbackW: number, fallbackH: number): SafeAreaRect {
-  const w = getWx();
+  const w = getMiniHost('getWindowInfo') ?? getMiniHost('getSystemInfoSync');
   let info: any = null;
   try {
     if (w && typeof w.getWindowInfo === 'function') info = w.getWindowInfo();
@@ -99,9 +119,9 @@ export function wxWindowSafeArea(fallbackW: number, fallbackH: number): SafeArea
   return { left: 0, right: ww, top: 0, bottom: wh, width: ww, height: wh };
 }
 
-/** 读取微信右上角原生胶囊按钮区域（用于据点和平态精准避让，防重叠） */
+/** 读取小游戏右上角原生胶囊按钮区域（微信 / 抖音 / TapTap 通用，用于顶栏与和平态精准避让，防重叠） */
 export function wxMenuButtonRect(): GameClubRect | null {
-  const w = getWx();
+  const w = getMiniHost('getMenuButtonBoundingClientRect');
   if (!w || typeof w.getMenuButtonBoundingClientRect !== 'function') return null;
   try {
     const r = w.getMenuButtonBoundingClientRect();

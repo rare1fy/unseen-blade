@@ -306,6 +306,20 @@ export class ActHud {
     const r = this.buildStripRect;
     return r.w > 0 && x >= r.x - 6 && x <= r.x + r.w + 8 && y >= r.y - 6 && y <= r.y + r.h + 6;
   }
+  /** True if (x, y) lands on a top HUD widget or an active action button (excludes the empty left-half joystick region). */
+  hitsControl(x: number, y: number): boolean {
+    if (!this.on) return false;
+    if (this.hitBadge(x, y)) return true;
+    if (this.onOpenOwned && this.hitBuildStrip(x, y)) return true;
+    for (const b of Object.values(this.btns)) {
+      if (b === this.btns.ult && !this.ultUp) continue;
+      const hit = b === this.btns.ult
+        ? (Math.abs(x - b.x) < Math.max(b.size, this.home.ult?.size ?? b.size) * 0.72 && Math.abs(y - b.y) < Math.max(b.size, this.home.ult?.size ?? b.size) * 0.72)
+        : b.hit(x, y);
+      if (hit) return true;
+    }
+    return false;
+  }
   /** a finger let go (whatever screen took the touch): its button, the stick, the portrait are freed */
   lift(id: number, inp: Input) {
     if (this.pausePid === id) { this.setBadgeDown(false); this.pausePid = null; }

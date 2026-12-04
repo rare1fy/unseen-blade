@@ -2846,6 +2846,28 @@ export class UiPlatePool {
     return s.termHits.map(h => ({ termId: h.termId, x: left0 + h.x, y: top0 + h.y, w: h.w, h: h.h }));
   }
 
+  /** Hit-test visible plates in screen CSS coordinates (highest renderOrder first, then closest center). */
+  hitVisible(x: number, y: number, pad = 10, filter?: (key: string) => boolean): string | null {
+    let bestKey: string | null = null;
+    let bestOrder = -1e9;
+    let bestDist = 1e9;
+    for (const [k, s] of this.slots) {
+      if (!s.mesh.visible || !s.tex || s.w <= 0 || s.h <= 0) continue;
+      if (filter && !filter(k)) continue;
+      const hw = s.w * 0.5 + pad;
+      const hh = s.h * 0.5 + pad;
+      if (Math.abs(x - s.cx) > hw || Math.abs(y - s.cy) > hh) continue;
+      const ord = s.mesh.renderOrder;
+      const dist = Math.hypot(x - s.cx, y - s.cy);
+      if (ord > bestOrder || (ord === bestOrder && dist < bestDist)) {
+        bestKey = k;
+        bestOrder = ord;
+        bestDist = dist;
+      }
+    }
+    return bestKey;
+  }
+
   hide(key: string) {
     const s = this.slots.get(key);
     if (s) s.mesh.visible = false;

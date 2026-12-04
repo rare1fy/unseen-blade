@@ -21,7 +21,7 @@ import { UI_WORDS } from './skillInfo';
 import { UiPlatePool, type TabRect, type TermHit } from './uiPlate';
 import { extractGlossaryTerms, type TermId } from './glossary';
 import { uiFitScale, uiTextScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
-import { makeCanvas, markPersistentCanvas, onMiniMemoryWarning, G } from '../../platform/index';
+import { HAS_DOM, makeCanvas, markPersistentCanvas, onMiniMemoryWarning, G } from '../../platform/index';
 import { BODY_FONT, bodyMidY, bodyText, bodyW, onBodyFontChange } from '../ui3d/bodyFont';
 import type { ModelDef } from '../bestiary/models';
 import type { WeaponId } from './weapons';
@@ -478,7 +478,7 @@ export class PauseMenu {
         this.setPlane.release();
       }
     });
-    if (typeof window !== 'undefined') {
+    if (HAS_DOM) {
       window.addEventListener('keydown', e => this.key(e), true);
       window.addEventListener('wheel', e => {
         if (!this.on) return;

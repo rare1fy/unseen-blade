@@ -31,7 +31,15 @@ export function landscapeOnPortrait(p: PxPlatform): void {
   };
 
   const createCanvas = p.createCanvas.bind(p);
-  p.createCanvas = () => { const c = createCanvas(); style(); W.addEventListener('resize', style); return c; };
+  p.createCanvas = () => {
+    const c = createCanvas();
+    const restyle = () => { style(); setTimeout(style, 120); };
+    style();
+    W.addEventListener('resize', style);
+    W.addEventListener('orientationchange', restyle);
+    W.visualViewport?.addEventListener?.('resize', style);
+    return c;
+  };
 
   const canvasSize = p.canvasSize.bind(p);
   p.canvasSize = () => (rotated() ? { w: W.innerHeight, h: W.innerWidth } : canvasSize());
