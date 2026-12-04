@@ -316,32 +316,51 @@ export function installActTune(
     { label: '空气远雾', min: 0.00, max: 2.00, step: 0.05, get: () => LOOK_TUNER.hazeMul, set: v => { LOOK_TUNER.hazeMul = v; } },
   ];
   const sliderSyncs: Array<() => void> = [];
-  for (const s of lookSliders) {
-    const wrap = document.createElement('div');
-    wrap.style.margin = '0 0 4px';
-    const top = document.createElement('div');
-    Object.assign(top.style, { display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#dfd3b8' });
-    const nameEl = document.createElement('span'); nameEl.textContent = s.label;
-    const valEl = document.createElement('span'); valEl.style.color = '#ffd98a'; valEl.style.fontFamily = 'Consolas,monospace';
-    top.append(nameEl, valEl);
-    const inp = document.createElement('input');
-    inp.type = 'range'; inp.min = String(s.min); inp.max = String(s.max); inp.step = String(s.step);
-    Object.assign(inp.style, { width: '100%', height: '14px', accentColor: '#d4a24a', cursor: 'pointer', margin: '1px 0 0' });
-    const upd = () => {
-      const v = s.get();
-      inp.value = String(v);
-      valEl.textContent = v.toFixed(2);
-    };
-    inp.oninput = () => { s.set(+inp.value); upd(); renderReadout(); };
-    upd();
-    sliderSyncs.push(upd);
-    wrap.append(top, inp);
-    slCard.append(wrap);
-  }
+  const appendSliders = (card: HTMLDivElement, specs: LookSliderSpec[]) => {
+    for (const s of specs) {
+      const wrap = document.createElement('div');
+      wrap.style.margin = '0 0 4px';
+      const top = document.createElement('div');
+      Object.assign(top.style, { display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#dfd3b8' });
+      const nameEl = document.createElement('span'); nameEl.textContent = s.label;
+      const valEl = document.createElement('span'); valEl.style.color = '#ffd98a'; valEl.style.fontFamily = 'Consolas,monospace';
+      top.append(nameEl, valEl);
+      const inp = document.createElement('input');
+      inp.type = 'range'; inp.min = String(s.min); inp.max = String(s.max); inp.step = String(s.step);
+      Object.assign(inp.style, { width: '100%', height: '14px', accentColor: '#d4a24a', cursor: 'pointer', margin: '1px 0 0' });
+      const upd = () => {
+        const v = s.get();
+        inp.value = String(v);
+        valEl.textContent = v.toFixed(2);
+      };
+      inp.oninput = () => { s.set(+inp.value); upd(); renderReadout(); };
+      upd();
+      sliderSyncs.push(upd);
+      wrap.append(top, inp);
+      card.append(wrap);
+    }
+  };
+  appendSliders(slCard, lookSliders);
   lookTab.append(slCard);
 
+  // 1D-2. Dunhuang filter & 3D light balance sliders (exposed for direct title/night cyan & lighting tuning!)
+  const dhCard = mkCard('5. 敦煌滤镜与光影精调', '调青感 / 色温 / 暗部 / 3D光');
+  const dhSliders: LookSliderSpec[] = [
+    { label: '滤镜混合强度 (默认 0.46)', min: 0.00, max: 1.00, step: 0.02, get: () => LOOK_TUNER.dhFilterMix, set: v => { LOOK_TUNER.dhFilterMix = v; } },
+    { label: '石青/青绿比重 (降=去青偏墨蓝)', min: 0.00, max: 1.40, step: 0.05, get: () => LOOK_TUNER.dhCyan, set: v => { LOOK_TUNER.dhCyan = v; } },
+    { label: '整体暖冷色温 (-冷 / +暖赭)', min: -0.30, max: 0.30, step: 0.02, get: () => LOOK_TUNER.dhWarmth, set: v => { LOOK_TUNER.dhWarmth = v; } },
+    { label: '暗部抬升 (-深压 / +提亮)', min: -0.08, max: 0.12, step: 0.01, get: () => LOOK_TUNER.dhShadowLift, set: v => { LOOK_TUNER.dhShadowLift = v; } },
+    { label: '壁画色阶阶梯感 (0=平滑)', min: 0.00, max: 1.00, step: 0.04, get: () => LOOK_TUNER.dhQuant, set: v => { LOOK_TUNER.dhQuant = v; } },
+    { label: '夜空染色强度 (0=保留原夜空)', min: 0.00, max: 1.00, step: 0.04, get: () => LOOK_TUNER.dhSkyTint, set: v => { LOOK_TUNER.dhSkyTint = v; } },
+    { label: '朱砂/金箔点缀强度', min: 0.00, max: 1.80, step: 0.05, get: () => LOOK_TUNER.dhAccent, set: v => { LOOK_TUNER.dhAccent = v; } },
+    { label: '3D 主光倍率 (Key)', min: 0.60, max: 1.50, step: 0.05, get: () => LOOK_TUNER.keyMul, set: v => { LOOK_TUNER.keyMul = v; } },
+    { label: '3D 天地环境光倍率 (Hemi)', min: 0.50, max: 1.50, step: 0.05, get: () => LOOK_TUNER.hemiMul, set: v => { LOOK_TUNER.hemiMul = v; } },
+  ];
+  appendSliders(dhCard, dhSliders);
+  lookTab.append(dhCard);
+
   // 1E. Ground-truth live GPU parameter readout (scrollable) + sticky footer Copy / Reset (always visible without scrolling!)
-  const readCard = mkCard('5. 当前生效参数（GPU 实测）', '所见即所得');
+  const readCard = mkCard('6. 当前生效参数（GPU 实测）', '所见即所得');
   const readPre = document.createElement('pre');
   Object.assign(readPre.style, {
     margin: '0', padding: '6px 7px', borderRadius: '4px',
@@ -385,6 +404,17 @@ export function installActTune(
       inkMul: +LOOK_TUNER.inkMul.toFixed(2),
       grain: +CRAFT.grain.toFixed(2),
       hazeMul: +LOOK_TUNER.hazeMul.toFixed(2),
+      keyMul: +LOOK_TUNER.keyMul.toFixed(2),
+      hemiMul: +LOOK_TUNER.hemiMul.toFixed(2),
+    },
+    dunhuangFilter: {
+      filterMix: +LOOK_TUNER.dhFilterMix.toFixed(2),
+      cyan: +LOOK_TUNER.dhCyan.toFixed(2),
+      warmth: +LOOK_TUNER.dhWarmth.toFixed(2),
+      shadowLift: +LOOK_TUNER.dhShadowLift.toFixed(2),
+      quant: +LOOK_TUNER.dhQuant.toFixed(2),
+      skyTint: +LOOK_TUNER.dhSkyTint.toFixed(2),
+      accent: +LOOK_TUNER.dhAccent.toFixed(2),
     },
     effectiveGpu: { ...LOOK_SNAPSHOT },
   });
@@ -393,14 +423,16 @@ export function installActTune(
     const s = LOOK_SNAPSHOT;
     const pxTxt = PX.on ? `${PX.size}x 像素 (${s.artRes})` : `原生平滑 0x (${s.artRes}${s.msaa > 0 ? ` · MSAA ${s.msaa}x` : ''})`;
     const rigTxt = s.rigActive ? `开 (${s.rigProfile})` : `关 (场景原光)`;
-    const dhTxt = s.dhGradeActive ? (CRAFT.mode === 'dunhuang' ? '开 (敦煌1x本体)' : '开 (4阶色阶+矿彩)') : '关';
+    const dhTxt = s.dhGradeActive ? (CRAFT.mode === 'dunhuang' ? '开 (敦煌本体)' : '开 (4阶色阶+矿彩)') : '关';
     const blTxt = BLOOM_LABELS[s.bloomActual] ?? s.bloomActual;
     badge.textContent = `${STYLE_LABELS[CRAFT.mode]} · ${PX.on ? PX.size + 'x' : '原生0x'}`;
     readPre.textContent =
       `风格: ${STYLE_LABELS[CRAFT.mode]} (${CRAFT.mode})\n` +
       `像素: ${pxTxt}\n` +
-      `3D灯光适配: ${rigTxt}\n` +
+      `3D灯光适配: ${rigTxt} (主光×${s.keyMul} 环境×${s.hemiMul})\n` +
       `敦煌矿彩: ${dhTxt} | 经典增强: ${s.pxPolishActive ? '开' : '关'}\n` +
+      `滤镜: 混合 ${s.dhFilterMix} · 石青 ${s.dhCyan} · 暖冷 ${s.dhWarmth} · 暗升 ${s.dhShadowLift}\n` +
+      `      阶梯 ${s.dhQuant} · 天染 ${s.dhSkyTint} · 点缀 ${s.dhAccent}\n` +
       `泛光实际: ${blTxt}\n` +
       `曝光 ${s.exposure} · 对比倍率 ${s.contrastMul} (S曲 ${s.curve}) · 饱和 ${s.sat}\n` +
       `接触AO ${s.aoStr} · 描边 ${s.ink} · 肌理 ${s.grain} · 远雾 ${s.hazeStr}`;

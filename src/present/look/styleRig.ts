@@ -226,7 +226,7 @@ export const RIG_STATE = {
 
 export type BloomMode = 'auto' | 'smooth' | 'bands' | 'off';
 
-/** Live dev-panel overrides (neutral defaults = 1.0 / 'auto' so shipped presets are untouched until tweaked). */
+/** Live dev-panel overrides (neutral defaults so shipped presets are untouched until tweaked). */
 export const LOOK_TUNER = {
   /** When true, StyleRig 3D lighting & Contact AO also run in native smooth (pixel = 0) mode. */
   rigInStd: false,
@@ -238,6 +238,17 @@ export const LOOK_TUNER = {
   aoMul: 1,
   inkMul: 1,
   hazeMul: 1,
+  /** Live 3D light overrides (multipliers on active StyleRig key/hemi) */
+  keyMul: 1,
+  hemiMul: 1,
+  /** Live Dunhuang mineral filter parameters */
+  dhFilterMix: 0.46,    // 1 - localMix: 0 = pure 3D colors, 0.46 = default Dunhuang blend, 1 = pure fresco ramp
+  dhCyan: 1.0,          // 0 = neutral indigo-slate (no green-cyan cast), 1 = default mineral malachite/lapis teal
+  dhWarmth: 0.0,        // -0.30 (cooler) .. +0.30 (warmer ochre)
+  dhShadowLift: 0.0,    // -0.08 (deeper blacks) .. +0.12 (lifted soft darks)
+  dhQuant: 0.48,        // 0 = smooth painterly, 0.48 = default fresco tone bands, 1 = crisp posterized
+  dhSkyTint: 0.76,      // 0 = pure scene sky color, 0.76 = default lapis sky wash
+  dhAccent: 1.0,        // 0..1.8 mineral cinnabar red & gold accent boost
 };
 
 export function resetLookTuner() {
@@ -249,6 +260,15 @@ export function resetLookTuner() {
   LOOK_TUNER.aoMul = 1;
   LOOK_TUNER.inkMul = 1;
   LOOK_TUNER.hazeMul = 1;
+  LOOK_TUNER.keyMul = 1;
+  LOOK_TUNER.hemiMul = 1;
+  LOOK_TUNER.dhFilterMix = 0.46;
+  LOOK_TUNER.dhCyan = 1.0;
+  LOOK_TUNER.dhWarmth = 0.0;
+  LOOK_TUNER.dhShadowLift = 0.0;
+  LOOK_TUNER.dhQuant = 0.48;
+  LOOK_TUNER.dhSkyTint = 0.76;
+  LOOK_TUNER.dhAccent = 1.0;
   CRAFT.grain = 1;
   CRAFT.ink = 1;
   CRAFT.dof = 1;
@@ -277,6 +297,15 @@ export const LOOK_SNAPSHOT = {
   hazeStr: 0,
   vig: 0,
   dayFactor: 0.5,
+  keyMul: 1,
+  hemiMul: 1,
+  dhFilterMix: 0.46,
+  dhCyan: 1.0,
+  dhWarmth: 0.0,
+  dhShadowLift: 0.0,
+  dhQuant: 0.48,
+  dhSkyTint: 0.76,
+  dhAccent: 1.0,
 };
 
 /** Resolve active rig name for diagnostics & debug panel readout. */
@@ -361,19 +390,19 @@ export function styleRigBegin(scene: THREE.Scene) {
         sDirs.push({ light: dl, intensity: dl.intensity, r: dl.color.r, g: dl.color.g, b: dl.color.b });
         if (dl.castShadow) {
           // Gently taper strong key boost on bright daylight/snow scenes so high-contrast key never blows out highlights
-          dl.intensity *= rig.keyMul * (1 - 0.10 * dayK);
+          dl.intensity *= rig.keyMul * (1 - 0.10 * dayK) * LOOK_TUNER.keyMul;
           _tmpCol.copy(rig.keyNightCol).lerp(rig.keyDayCol, dayK);
           dl.color.lerp(_tmpCol, THREE.MathUtils.lerp(rig.keyNightMix, rig.keyDayMix, dayK));
         } else {
           dl.intensity *= rig.fillMul;
-          dl.color.lerp(rig.fillCol, rig.fillMix);
+          dl.color.lerp(rig.fillCol, rig.fillMix * Math.min(1, LOOK_TUNER.dhCyan));
         }
       } else if ((L as THREE.HemisphereLight).isHemisphereLight) {
         const hl = L as THREE.HemisphereLight;
         sHemis.push({ light: hl, intensity: hl.intensity, r: hl.color.r, g: hl.color.g, b: hl.color.b, gr: hl.groundColor.r, gg: hl.groundColor.g, gb: hl.groundColor.b });
-        hl.intensity *= rig.hemiMul;
+        hl.intensity *= rig.hemiMul * LOOK_TUNER.hemiMul;
         _tmpCol.copy(rig.hemiSkyNight).lerp(rig.hemiSkyDay, dayK);
-        hl.color.lerp(_tmpCol, rig.hemiSkyMix);
+        hl.color.lerp(_tmpCol, rig.hemiSkyMix * Math.min(1, LOOK_TUNER.dhCyan));
         hl.groundColor.lerp(rig.hemiGndCol, rig.hemiGndMix);
       } else if ((L as THREE.PointLight).isPointLight) {
         const pl = L as THREE.PointLight;
@@ -402,12 +431,13 @@ export function styleRigBegin(scene: THREE.Scene) {
     }
   }
 
-  // 2. Adapt 3D Fog & Background color for genuine depth harmony
+  // 2. Adapt 3D Fog & Background color for genuine depth harmony (cyan intensity scales with LOOK_TUNER.dhCyan)
   const fog = scene.fog as THREE.FogExp2 | null;
+  const fogCyanMix = rig.fogMix * Math.min(1.2, LOOK_TUNER.dhCyan);
   _tmpCol.copy(rig.fogNightCol).lerp(rig.fogDayCol, dayK);
   if (fog?.isFogExp2) {
     sFog = { fog, density: fog.density, r: fog.color.r, g: fog.color.g, b: fog.color.b };
-    fog.color.lerp(_tmpCol, rig.fogMix);
+    fog.color.lerp(_tmpCol, Math.min(0.85, fogCyanMix));
     fog.density *= rig.fogDensityMul;
     RIG_STATE.fogColor.copy(fog.color);
   } else {
