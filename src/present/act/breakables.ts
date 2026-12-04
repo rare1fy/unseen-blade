@@ -215,7 +215,7 @@ export class Breakables {
   slideBlocked: ((x: number, z: number, r: number) => boolean) | null = null;
   constructor(parent: THREE.Object3D, private solids: Solids) { parent.add(this.root); }
   /** act-125: spawn an extra breakable prop at runtime (e.g. 陆逊江东火折 extra oil jars) */
-  add(kind: 'oil' | 'pot' | 'hay', x: number, z: number) {
+  add(kind: PropKind, x: number, z: number) {
     const baseY = this.groundAt ? this.groundAt(x, z) : 0;
     const p = this.logic.add(kind, x, z), tilt = new THREE.Group(), g = new THREE.Group();
     tilt.add(model(kind, 0)); g.add(tilt); g.position.set(p.x, baseY, p.z);
@@ -327,14 +327,14 @@ export class Breakables {
   /** 12-05 撞穿: a body sent flying goes through what is low and wooden — it breaks at once and its bits are thrown on along the
    *  flight. Returns the events (present them as usual) and whether anything gave way */
   smashThrough(x: number, z: number, r: number, dir: [number, number], sp: number, targets: BTarget[]) {
-    const out = { events: [] as BEvent[], damage: [] as BDamage[], broke: false };
+    const out = { events: [] as BEvent[], damage: [] as BDamage[], broke: false, /** tall or long enough that going through it hurt */ hard: false };
     for (const p of this.logic.near(x, z, r)) {
       if (p.state !== 'idle') continue;
       const v = this.vis.get(p.id), soft = p.kind === 'cover' ? !!v?.cover && SOFT_COVER.has(v.cover.kind) : SOFT.has(p.kind);
       if (!soft) continue;
       if (p.kind === 'cover') p.hp = Math.min(p.hp, 2);
       const res = this.logic.hit(p, { src: 'slam', heavy: true, crush: true, dir }, targets);
-      for (const e of res.events) if (e.k === 'break' && e.p === p) { this.through.set(e, { dir, sp }); out.broke = true; }
+      for (const e of res.events) if (e.k === 'break' && e.p === p) { this.through.set(e, { dir, sp }); out.broke = true; if (p.kind === 'cover' || (PROP_MAX_Y[p.kind as PropKind] ?? 0) > 0.9) out.hard = true; }
       this.merge(out, res);
     }
     return out;
