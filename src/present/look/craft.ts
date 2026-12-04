@@ -89,7 +89,7 @@ export function setCraft(target: CraftMode | boolean | number | string, keepPixe
     else setPixel(true, 1);
   }
   if (persist) {
-    try { P?.storage?.set('ub.craft', next); } catch { /* storage blocked */ }
+    try { P?.storage?.set('ub.craft2', next); } catch { /* storage blocked */ }
   }
   return next;
 }
@@ -131,7 +131,7 @@ export function initCraft(platform: Platform, urlOverride: CraftMode | null = nu
     return;
   }
   let saved: string | null = null;
-  try { saved = platform.storage?.get('ub.craft') ?? null; } catch { /* storage blocked */ }
+  try { saved = platform.storage?.get('ub.craft2') ?? null; } catch { /* storage blocked */ }
   if (saved != null && saved !== '') {
     setCraft(saved, keepPixel, false);
     return;
