@@ -112,7 +112,7 @@ const RIGS: Record<'dunhuang2x' | 'dunhuang' | 'ink' | 'hd2d' | 'diorama', RigPr
     post: {
       aoStr: 0.60, aoCol: [0.08, 0.16, 0.26],
       hazeStr: 0.23, sunGlow: 0.064,
-      exp: 0.79, sat: 1.25, vig: 0.82, curve: 0.096, dhContrast: 1.20,
+      exp: 0.87, sat: 1.25, vig: 0.82, curve: 0.096, dhContrast: 1.20,
       ink: 0.36, inkT: 0.042, bloomCap: 1.08,
     },
   },
