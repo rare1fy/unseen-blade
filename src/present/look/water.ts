@@ -38,14 +38,14 @@ export const WATERU = {
 };
 
 export function syncWaterUniforms(fogCol: THREE.Color, dayK: number, fast: boolean) {
-  // Derive natural luminous sky/mist reflection tint from active adapted fog & daylight level
+  // Keep sky reflection tint in true linear HDR space (never add milky linear offsets that wash out water depth!)
   const s = WATERU.uWaterSkyCol.value;
   s.copy(fogCol);
-  const boost = 1.35 + 0.55 * dayK;
+  const boost = 0.72 + 0.38 * dayK;
   s.setRGB(
-    Math.min(0.88, s.r * boost + 0.08 + 0.14 * dayK),
-    Math.min(0.92, s.g * boost + 0.12 + 0.16 * dayK),
-    Math.min(0.96, s.b * boost + 0.16 + 0.14 * dayK),
+    Math.min(0.42, s.r * boost + 0.012 + 0.025 * dayK),
+    Math.min(0.50, s.g * boost + 0.024 + 0.035 * dayK),
+    Math.min(0.62, s.b * boost + 0.042 + 0.040 * dayK),
   );
   WATERU.uWaterDayK.value = dayK;
   WATERU.uWaterFast.value = fast ? 1 : 0;
@@ -304,64 +304,64 @@ export function attachWater(mat: THREE.MeshStandardMaterial, opts: WaterOpts = {
           nx += rainRip * 0.35;
           nz -= rainRip * 0.35;
         }
-        vec3 wn = normalize(vec3(nx * 0.42, 1.0, nz * 0.42));
+        vec3 wn = normalize(vec3(nx * 0.44, 1.0, nz * 0.44));
         vec3 vDir = normalize(cameraPosition - vWPos);
         float ndv = clamp(dot(wn, vDir), 0.0, 1.0);
-        float fres = pow(1.0 - ndv, 2.25);
+        float fres = pow(1.0 - ndv, 2.9);
 
-        // 3. Beer-Lambert shallow-to-deep color absorption (scales gracefully for narrow 0.8m ditches vs wide rivers)
+        // 3. True linear-space Beer-Lambert shallow-to-deep absorption (clear blue-jade shallows -> deep ink-lapis glass!)
         float fScale = clamp(minDim / 2.2, 0.30, 1.0);
-        float depthT = smoothstep(0.04 * fScale, 0.95 * fScale + 0.15, shoreDist + (wave - 0.5) * 0.16 * fScale);
+        float depthT = smoothstep(0.03 * fScale, 0.85 * fScale + 0.12, shoreDist + (wave - 0.5) * 0.14 * fScale);
         vec3 baseTone = diffuseColor.rgb;
-        // Ensure dark river/pit colors keep rich mineral jade-teal depth instead of muddy grey
-        vec3 shallowCol = mix(baseTone * vec3(1.22, 1.56, 1.48), vec3(0.16, 0.40, 0.39), 0.32);
-        vec3 deepCol    = mix(baseTone * vec3(0.46, 0.60, 0.72), vec3(0.04, 0.12, 0.20), isRiver ? 0.42 : 0.28);
-        vec3 bodyCol = mix(shallowCol, deepCol, depthT) * (0.86 + 0.28 * wave);
+        // Linear-calibrated pigments (sRGB ~0.18/0.34/0.41 shallow teal-blue -> sRGB ~0.09/0.17/0.25 deep lapis water)
+        vec3 shallowCol = mix(baseTone * vec3(0.68, 0.96, 1.12), vec3(0.022, 0.082, 0.122), 0.42);
+        vec3 deepCol    = mix(baseTone * vec3(0.28, 0.42, 0.56), vec3(0.008, 0.026, 0.056), isRiver ? 0.55 : 0.42);
+        vec3 bodyCol = mix(shallowCol, deepCol, depthT) * (0.84 + 0.32 * wave);
 
-        // 4. Dual-layer cellular underwater caustics (warped by surface normal, brightest in sunlit shallows!)
+        // 4. Crisp linear-space cellular underwater caustics shimmering inside dark clear water (never chalky!)
         vec2 cUv = wp * (isRiver ? 0.55 : isNarrow ? 1.35 : 0.88) + wn.xz * 0.40;
         float caust = wCaustic(cUv, t);
         if (uWaterFast < 0.5) caust = max(caust, wCaustic(cUv * 1.42 + vec2(2.3, -1.7), -t * 0.78) * 0.65);
-        float caustVis = (1.0 - depthT * 0.58) * (0.36 + 0.60 * uWaterDayK) * (isRiver ? 0.48 : 0.92);
-        vec3 caustCol = mix(vec3(0.32, 0.60, 0.64), vec3(0.74, 0.84, 0.64), uWaterDayK);
-        bodyCol += caustCol * caust * caustVis * 0.48;
+        float caustVis = (1.0 - depthT * 0.55) * (0.42 + 0.58 * uWaterDayK) * (isRiver ? 0.46 : 0.92);
+        vec3 caustCol = mix(vec3(0.075, 0.185, 0.265), vec3(0.18, 0.30, 0.31), uWaterDayK);
+        bodyCol += caustCol * caust * caustVis * 0.72;
 
-        // 5. Apply real Three.js cast shadows (bridges, embankments, ships cast natural dark shadows across the water!)
-        bodyCol *= (0.48 + 0.62 * shadowLum);
+        // 5. Apply real Three.js cast shadows (bridges, embankments, ships cast crisp dark shadows across the water!)
+        bodyCol *= (0.42 + 0.68 * shadowLum);
 
-        // 6. Sky-synced Fresnel reflection + crisp sun/moon micro-sparkle glints (never a giant white blob!)
-        vec3 skyRefl = mix(uWaterSkyCol * 0.76, uWaterSkyCol * 1.02, 0.35 + 0.65 * wave);
-        vec3 wCol = mix(bodyCol, skyRefl, clamp(fres * (isFlood ? 0.48 : 0.42), 0.0, 0.54));
+        // 6. Sleek linear-space Fresnel sky reflection + crisp jewel-like sun/moon micro-sparkle glints
+        vec3 skyRefl = mix(uWaterSkyCol * 0.72, uWaterSkyCol * 1.05, 0.35 + 0.65 * wave);
+        vec3 wCol = mix(bodyCol, skyRefl, clamp(fres * (isFlood ? 0.38 : 0.34), 0.0, 0.42));
         vec3 lDir = normalize(vec3(-0.30, 0.82, 0.48));
         vec3 hDir = normalize(lDir + vDir);
         float ndh = max(dot(wn, hDir), 0.0);
-        float sparkle = pow(ndh, 76.0) * (0.48 + 0.52 * smoothstep(0.15, 0.45, micro)) * (0.45 + 0.55 * shadowLum);
-        float broadSheen = pow(ndh, 16.0) * 0.07 * shadowLum;
-        vec3 glintCol = mix(vec3(0.68, 0.82, 0.92), vec3(1.00, 0.91, 0.72), uWaterDayK);
-        wCol += glintCol * (sparkle * 0.82 + broadSheen);
+        float sparkle = pow(ndh, 84.0) * (0.45 + 0.55 * smoothstep(0.14, 0.44, micro)) * (0.42 + 0.58 * shadowLum);
+        float broadSheen = pow(ndh, 18.0) * 0.045 * shadowLum;
+        vec3 glintCol = mix(vec3(0.45, 0.62, 0.78), vec3(0.85, 0.78, 0.58), uWaterDayK);
+        wCol += glintCol * (sparkle * 0.88 + broadSheen);
 
-        // 7. Dynamic fire / lantern / burning-ship reflection shimmer dancing over the wave ripples!
-        float fireRipple = 0.52 + 1.18 * smoothstep(0.38, 0.74, wave + micro * 0.45);
-        wCol += warmLight * fireRipple * (0.55 + 0.55 * warmAmt);
+        // 7. Dynamic fire / lantern / burning-ship reflection shimmer dancing over the dark moving water!
+        float fireRipple = 0.55 + 1.25 * smoothstep(0.36, 0.74, wave + micro * 0.45);
+        wCol += warmLight * fireRipple * (0.60 + 0.60 * warmAmt);
 
-        // 8. Delicate animated scalloped shoreline foam + breathing bank lap ripple (proportionally scaled on narrow ditches!)
+        // 8. Delicate translucent shoreline foam lace + gentle bank lap ripple (linear-calibrated so it never turns opaque chalk!)
         float shoreN = wNoise(wp * (isNarrow ? 4.4 : 2.9) + flow * t * 0.9);
-        float foamW = (0.14 + shoreN * 0.11) * fScale;
+        float foamW = (0.13 + shoreN * 0.10) * fScale;
         float shoreBand = smoothstep(foamW, 0.01 * fScale, shoreDist);
-        float foamLace = shoreBand * smoothstep(0.34, 0.76, shoreN + (1.0 - shoreDist / max(foamW, 0.04)) * 0.32);
+        float foamLace = shoreBand * smoothstep(0.36, 0.78, shoreN + (1.0 - shoreDist / max(foamW, 0.04)) * 0.30);
         // Gentle breathing wave line lapping outward from the stone bank
-        float lapMax = 0.44 * fScale;
+        float lapMax = 0.42 * fScale;
         float lapWave = sin((shoreDist / max(fScale, 0.3)) * 18.0 - t * 2.3 + shoreN * 3.8);
-        float lapLine = smoothstep(0.80, 0.96, lapWave) * smoothstep(lapMax, 0.09 * fScale, shoreDist) * smoothstep(0.03 * fScale, 0.11 * fScale, shoreDist);
+        float lapLine = smoothstep(0.82, 0.96, lapWave) * smoothstep(lapMax, 0.09 * fScale, shoreDist) * smoothstep(0.03 * fScale, 0.11 * fScale, shoreDist);
         // Flowing river / flood current ribbons & subtle crest whitecaps
         float flowLine = 0.0;
         if (isRiver || isFlood) {
           vec2 fUv = vec2(dot(wp, normalize(flow + vec2(1e-4))), dot(wp, vec2(-flow.y, flow.x) / max(length(flow), 1e-4)));
           float streak = wNoise(vec2(fUv.x * 0.45 - t * 0.72, fUv.y * 2.4 + warpN * 1.4));
-          flowLine = smoothstep(0.75, 0.92, streak) * (isRiver ? 0.24 : 0.14) * (0.4 + 0.6 * wave);
+          flowLine = smoothstep(0.76, 0.93, streak) * (isRiver ? 0.22 : 0.12) * (0.4 + 0.6 * wave);
         }
-        vec3 foamCol = mix(vec3(0.58, 0.74, 0.80), vec3(0.90, 0.89, 0.82), uWaterDayK) * (0.60 + 0.42 * shadowLum);
-        float totalFoam = clamp(foamLace * 0.64 + lapLine * 0.32 + flowLine + rainRip * 0.36, 0.0, 0.76);
+        vec3 foamCol = mix(vec3(0.20, 0.31, 0.38), vec3(0.44, 0.48, 0.47), uWaterDayK) * (0.58 + 0.45 * shadowLum);
+        float totalFoam = clamp(foamLace * 0.56 + lapLine * 0.26 + flowLine + rainRip * 0.34, 0.0, 0.68);
         wCol = mix(wCol, foamCol, totalFoam);
 
         // Soft highlight shoulder so water sparkles stay jewel-like without triggering bloom blowout
