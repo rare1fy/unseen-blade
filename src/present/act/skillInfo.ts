@@ -2,7 +2,7 @@
 import type { BtnName } from './input';
 import type { Boon, BoonSlot, SkillBoon } from './boons';
 import { MANUALS, type LinkCue, type Manual, type MoveId, type MoveKey } from './manuals';
-import type { WeaponId } from './weapons';
+import { WEAPONS, type WeaponId } from './weapons';
 
 export type Step = MoveKey | LinkCue | 'wait' | 'more' | 'air' | 'cue' | 'full' | 'release' | 'intent' | 'ring';
 export const isPress = (s: Step): s is MoveKey => s === 'attack' || s === 'hold' || s === 'dash' || s === 'jump' || s === 'dart';
@@ -27,6 +27,10 @@ export const MANUAL_HINT: Record<MoveId, LinkIcon> = {
 
 export const manualOf = (id: string) => MANUALS.find(m => m.id === id) ?? null;
 export function manualSteps(m: Manual): Step[] {
+  // Parry-triggered stance manuals (e.g. 崩劲震岳) explicitly show Hold → Enemy Flash → Release.
+  if (m.id === 'bl_quake') return ['hold', 'cue', 'release'];
+  // Full-charge stance manuals (追步双绝 / 奔雷贯阵 / 一闪连环) explicitly show Hold → Full → Release.
+  if (!m.air && m.how.length === 1 && m.how[0] === 'hold') return ['hold', 'full', 'release'];
   // Air manuals still need the first jump in their teaching sequence, even if the move itself also uses jump.
   const steps: Step[] = m.air ? ['jump', 'air'] : [];
   m.how.forEach((key, i) => {
@@ -70,6 +74,7 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
     : wid === 'hanshan' && lv >= 2 ? '用 1 格真气 · 破势回半格真气'
     : wid === 'thunder' && lv >= 3 ? '用 1 格真气 · 蓄力减伤 40%'
     : '用 1 格真气';
+  const ultInfo = WEAPONS[wid].ult;
   const ultNum = wid === 'blunt' && lv >= 3 ? '需 3 格杀意 · 伤害 +25%' : wid === 'hanshan' && lv >= 3 ? '需 3 格杀意 · 积攒快 20%' : '需 3 格杀意';
   return [
     { id: 'lianhuan', name: combo[wid].name, steps: ['attack', 'attack', 'more'], effect: combo[wid].effect, num: combo[wid].num, icon: 'btn:attack', slot: 'attack', weaponId: wid },
@@ -81,7 +86,7 @@ export function baseSkillsForWeapon(wid: WeaponId = 'hanshan', lv = 0): BaseSkil
     { id: 'jump', name: '跳', steps: ['jump'], effect: jumpEff, icon: 'btn:jump', slot: 'jump', weaponId: wid },
     { id: 'plunge', name: '劈山', steps: ['jump', 'air', 'attack'], effect: '空中挥刀砸地，震开周围的人', icon: 'plunge', weaponId: wid },
     { id: 'dart', name: '柳叶镖', steps: ['dart'], effect: '飞镖直奔敌人，命中蓄力中的普通敌人可打断出招', num: '备三枚，用完自动补', icon: 'btn:special', slot: 'dart', weaponId: wid },
-    { id: 'ult', name: '不见刀', steps: ['intent', 'cue', 'ring', 'attack'], effect: '分身齐斩，归鞘时连爆八刀', num: ultNum, icon: 'ult', weaponId: wid },
+    { id: 'ult', name: ultInfo.name, steps: ['intent', 'cue', 'ring', 'attack'], effect: ultInfo.summary, num: ultNum, icon: 'ult', weaponId: wid },
   ];
 }
 export const BASE_SKILLS: BaseSkill[] = baseSkillsForWeapon('hanshan', 0);

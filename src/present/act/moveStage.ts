@@ -9,10 +9,12 @@ import { PAUSE } from '../engine/clock';
 import { BattleActor } from '../bestiary/battle';
 import { modelDef, type ModelDef } from '../bestiary/models';
 import { fxRing, fxSparks, trailSeg } from '../fx/fx';
+import { addBlock } from '../fx/blocks';
+import { voxCrackStep, voxCrater, voxDustPlume, voxLightningBolt, voxRubbleBurst, voxShockDustRing } from './pixGroundFx';
 import { smokeBurst } from '../kyoto/ninja_fx';
 import { withCueMuted } from '../../audio/cues';
 import { Hero, type HeroWorld } from './hero';
-import { Dart } from './missiles';
+import { BladeWave, Dart } from './missiles';
 import { TUNE } from './tune';
 import { slashArc } from './slashArc';
 import { applyBoon, newPerks } from './boons';
@@ -40,28 +42,63 @@ const ACTION_BTN_KEY: Record<BtnName, string> = {
 
 const wrap = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const newBtn = (): Btn => ({ down: false, pressed: false, released: false, held: 0, last: 0 });
+function crackLine(origin: THREE.Vector3, yaw: number, len: number, seamCol: number | null, life = 1.0) {
+  const dir = V3(Math.sin(yaw), 0, Math.cos(yaw));
+  const steps = Math.max(4, Math.round(len / 0.65));
+  const stepLen = len / steps;
+  for (let i = 0; i < steps; i++) {
+    const p = origin.clone().addScaledVector(dir, (i + 0.5) * stepLen);
+    voxCrackStep(p, dir, yaw, stepLen, i, { seamCol, width: 0.24, life, spikes: i % 2 === 1, branch: i % 3 === 0, dust: 0.7 });
+  }
+}
 
 type StickDir = 'toFoe' | 'away' | 'side' | null;
-interface ManualTiming { when?: (g: Hero, st: MiniGhostSim) => boolean; after?: number; stick?: StickDir }
-interface ManualScript { dist: number; steps: ManualTiming[]; tail: number }
+interface ManualTiming {
+  key?: MoveKey;
+  hold?: number;
+  when?: (g: Hero, st: MiniGhostSim) => boolean;
+  after?: number;
+  stick?: StickDir;
+}
+interface ManualScript {
+  dist: number;
+  steps: ManualTiming[];
+  tail: number;
+  freeFlash?: boolean;
+  mockIncoming?: boolean;
+}
 const TAP = 0.085;
+const HOLD_FULL = 1.04; // TUNE.holdToCharge (0.35) + TUNE.chargeFull (0.65) + margin = guaranteed 100% full stance charge
 const MANUAL_SCRIPTS: Record<MoveId, ManualScript> = {
-  hs_wave:   { dist: 2.5, tail: 1.1,  steps: [{}, { when: g => g.st === 'k1' && g.t / g.dur > 0.45 }, { when: g => g.st === 'k2' && g.t / g.dur > 0.45 }] },
-  hs_twin:   { dist: 3.4, tail: 1.15, steps: [{ stick: 'toFoe' }] },
-  hs_rift:   { dist: 2.6, tail: 1.15, steps: [{}, { when: g => g.airborne && g.y > 0.55 }] },
-  hs_cloud:  { dist: 2.2, tail: 1.2,  steps: [{}, { when: g => g.canLaunch }, { when: g => g.canAirCut }] },
-  th_whirl:  { dist: 2.4, tail: 1.25, steps: [{}, { when: g => g.st === 'k1' && g.t / g.dur > 0.35 }, { when: g => g.canPause && g.t > 0.28 }] },
-  th_bolt:   { dist: 3.5, tail: 1.1,  steps: [{ stick: 'toFoe' }] },
-  th_kick:   { dist: 3.6, tail: 1.0,  steps: [{ stick: 'toFoe' }, { when: g => g.canKick, after: 0.08 }] },
-  th_meteor: { dist: 3.3, tail: 1.05, steps: [{}, { when: g => g.canSwoop, stick: 'toFoe' }] },
-  fr_fan:    { dist: 3.6, tail: 0.95, steps: [{}] },
-  fr_return: { dist: 4.0, tail: 1.05, steps: [{}] },
-  fr_mirage: { dist: 3.3, tail: 1.0,  steps: [{ stick: 'toFoe' }] },
-  fr_chase:  { dist: 4.1, tail: 0.95, steps: [{}, { when: (_g, s) => s.stuck }] },
-  bl_quake:  { dist: 2.5, tail: 1.05, steps: [{ stick: 'toFoe' }] },
-  bl_flash2: { dist: 3.4, tail: 1.15, steps: [{ stick: 'toFoe' }] },
-  bl_shadow: { dist: 3.3, tail: 1.0,  steps: [{ stick: 'toFoe' }] },
-  bl_cleave: { dist: 2.6, tail: 1.15, steps: [{}, { when: g => g.airborne && g.y > 0.55 }] },
+  // 寒山旧刀 (4)
+  hs_wave: {
+    dist: 2.4, tail: 1.15,
+    steps: [
+      { key: 'attack' },
+      { key: 'attack', when: g => g.st === 'k1' && g.t / g.dur > 0.45 },
+      { key: 'attack', when: g => g.st === 'k2' && g.t / g.dur > 0.45 },
+      { key: 'attack', when: g => g.st === 'k3' && g.t / g.dur > 0.48 },
+      { key: 'attack', when: g => g.st === 'k4' && g.t / g.dur > 0.48 },
+    ],
+  },
+  hs_twin:   { dist: 3.3, tail: 1.35, steps: [{ key: 'hold', hold: HOLD_FULL, stick: 'toFoe' }] },
+  hs_rift:   { dist: 2.5, tail: 1.25, steps: [{ key: 'jump', stick: 'toFoe' }, { key: 'attack', when: g => g.airborne && g.y > 0.55 }] },
+  hs_cloud:  { dist: 2.1, tail: 1.35, steps: [{ key: 'attack' }, { key: 'jump', when: g => g.canLaunch }, { key: 'attack', when: g => g.canAirCut }] },
+  // 惊雷陌刀 (4)
+  th_whirl:  { dist: 2.4, tail: 1.40, steps: [{ key: 'attack' }, { key: 'attack', when: g => g.st === 'k1' && g.t / g.dur > 0.42 }, { key: 'attack', when: g => g.canPause && g.t > 0.14 }] },
+  th_bolt:   { dist: 3.6, tail: 1.25, steps: [{ key: 'hold', hold: HOLD_FULL, stick: 'toFoe' }] },
+  th_kick:   { dist: 3.4, tail: 1.15, steps: [{ key: 'dash', stick: 'toFoe' }, { key: 'jump', when: g => g.canKick, after: 0.06 }] },
+  th_meteor: { dist: 3.2, tail: 1.25, steps: [{ key: 'jump' }, { key: 'dash', when: g => g.canSwoop, stick: 'toFoe' }] },
+  // 霜鳞短刃 (4)
+  fr_fan:    { dist: 3.5, tail: 1.05, steps: [{ key: 'dart' }, { key: 'dart', after: 0.46 }] },
+  fr_return: { dist: 3.8, tail: 1.35, steps: [{ key: 'dart' }] },
+  fr_mirage: { dist: 2.2, tail: 1.45, steps: [{ key: 'dash', stick: 'toFoe' }] },
+  fr_chase:  { dist: 3.9, tail: 1.15, steps: [{ key: 'dart' }, { key: 'attack', when: (_g, s) => s.stuck }] },
+  // 无锋断刃 (4)
+  bl_quake:  { dist: 2.4, tail: 1.35, mockIncoming: true, steps: [{ key: 'hold', hold: 0.82, stick: 'toFoe' }] },
+  bl_flash2: { dist: 3.3, tail: 1.35, freeFlash: true, steps: [{ key: 'hold', hold: 0.56, stick: 'toFoe' }] },
+  bl_shadow: { dist: 2.2, tail: 1.15, steps: [{ key: 'dash', stick: 'toFoe' }] },
+  bl_cleave: { dist: 2.5, tail: 1.25, steps: [{ key: 'jump', stick: 'toFoe' }, { key: 'attack', when: g => g.airborne && g.y > 0.55 }] },
 };
 
 interface BeatNode {
@@ -168,6 +205,13 @@ class MiniGhostSim {
   private hold: Record<BtnName, number> = { attack: 0, dash: 0, special: 0, jump: 0, ult: 0 };
   private stick: { v: THREE.Vector3; t: number } = { v: V3(), t: 0 };
   private darts: Dart[] = [];
+  private waves: BladeWave[] = [];
+  private decoy: THREE.Group | null = null;
+  private decoyT = 0;
+  private dashCutN = -1;
+  private mockWindup = false;
+  private holdStartedAt = -1;
+  private holdDurCur = 0;
   private fvy = 0;
   private fvel = V3();
   private prone = 0;
@@ -369,6 +413,17 @@ class MiniGhostSim {
       }
       for (const d of this.darts) d.kill();
       this.darts = [];
+      for (const bw of this.waves) bw.kill();
+      this.waves = [];
+      if (this.decoy) {
+        this.decoy.traverse(o => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+        });
+        this.decoy.parent?.remove(this.decoy);
+        this.decoy = null;
+      }
+      this.decoyT = 0;
       this.F = null; this.w = null;
     });
   }
@@ -383,27 +438,33 @@ class MiniGhostSim {
     withCueMuted(() => {
       const m = e.kind === 'manual' ? manualOf(e.id) : null;
       this.manualScript = m ? MANUAL_SCRIPTS[m.id] : null;
-      this.keys = m ? manualSteps(m).filter(isPress) : [];
+      const baseKeys = m ? manualSteps(m).filter(isPress) : [];
+      this.keys = this.manualScript
+        ? this.manualScript.steps.map((st, idx) => st.key ?? baseKeys[idx] ?? baseKeys[baseKeys.length - 1] ?? 'attack')
+        : [];
+      const demoWeapon: WeaponId = m && !m.weapons.includes(this.weaponId) ? m.weapons[0] : this.weaponId;
       const isMeta = e.kind === 'arcana' || e.kind === 'keepsake';
       const dist = this.manualScript ? this.manualScript.dist
         : e.id === 'dart' || e.id === 'pin' || e.id === 'quickBreath' ? 4.0
-        : e.id === 'iai' || e.id === 'dcut' || e.id === 'ult' ? 3.4
-        : e.id === 'dash' || e.id === 'counter' || e.id === 'parry' ? 2.5
+        : e.id === 'iai' || e.id === 'dcut' || e.id === 'ult' ? 3.3
+        : e.id === 'dash' || e.id === 'counter' || e.id === 'parry' ? 2.4
         : 2.3;
       const gAt = V3(isMeta ? MINI_X : MINI_X - dist / 2, 0, MINI_Z);
       const fAt = V3(MINI_X + dist / 2, 0, MINI_Z);
 
       // Full-color natural voxel Hero (matching v3_01 & v3_04!)
       const g = this.g = new Hero(gAt, this.heroDef);
-      g.applyWeapon(this.weaponId, this.weaponLv);
+      g.applyWeapon(demoWeapon, this.weaponLv);
       g.qi = Hero.QI_MAX;
       g.perks = newPerks();
       if (m) g.moves = m.needs ? { [m.id]: true, [m.needs]: true } : { [m.id]: true };
+      if (this.manualScript?.freeFlash) g.freeFlash = true;
+      if (e.id === 'iai' && demoWeapon === 'blunt') g.freeFlash = true;
       if (e.kind === 'boon') applyBoon(g.perks, e.id, e.tier);
       g.a.yaw = isMeta ? 0.35 : Math.PI / 2;
       this.lastGhostPos.copy(gAt);
 
-      const needsLiveFoe = !!m || e.id === 'parry' || e.id === 'counter' || e.id === 'ult' || e.id === 'pin';
+      const needsLiveFoe = !!m || e.id === 'parry' || e.id === 'counter' || e.id === 'ult' || e.id === 'pin' || (e.id === 'iai' && demoWeapon === 'frost');
       if (!isMeta) {
         if (useDummy && !needsLiveFoe) {
           const dm = this.dummyMesh = buildDojoDummy();
@@ -417,6 +478,13 @@ class MiniGhostSim {
           foe.yaw = -Math.PI / 2;
           this.F = { st: 'idle', pos: foe.home, d: { r: 0.44 }, a: foe, vel: V3(), kind: 'hj_blade' } as unknown as Foe;
         }
+        // Pre-stick a glowing frost dart in the foe for Frost Blade's 藏锋·追霜 demo so detonation pops clearly!
+        if (e.id === 'iai' && demoWeapon === 'frost' && this.F) {
+          const d = new Dart(fAt.clone().setY(1.05), V3(1, 0, 0), 0, 10);
+          d.stickIn(this.F, 5);
+          this.darts.push(d);
+          this.stuck = true;
+        }
       }
       if (puff) {
         smokeBurst(gAt, 0.35, 4, { size: 0.18, life: 0.26 });
@@ -424,7 +492,9 @@ class MiniGhostSim {
       }
 
       this.t = 0; this.lastT = 0; this.readyAt = 0; this.si = 0;
-      this.stuck = false; this.fvy = 0; this.fvel.set(0, 0, 0); this.prone = 0;
+      this.stuck = e.id === 'iai' && demoWeapon === 'frost';
+      this.fvy = 0; this.fvel.set(0, 0, 0); this.prone = 0;
+      this.dashCutN = -1; this.mockWindup = false; this.holdStartedAt = -1; this.holdDurCur = 0;
       this.fade = 0; this.ending = -1; this.stepTimes = []; this.beatNodes = [];
       this.flags.clear(); this.auraT = 0; this.ghostCd = 0;
       this.stick.v.set(0, 0, 0); this.stick.t = 0;
@@ -460,22 +530,43 @@ class MiniGhostSim {
       foes: F ? [F] : [],
       swing: o => {
         if (me.g) {
+          const wid = o.weaponId ?? me.g.weaponId;
           slashArc.swing({ kind: o.kind, from: o.from, follow: me.g.pos, yaw: o.yaw, range: o.range, half: o.half, n: o.n, counter: o.counter });
-          const isHvy = !!o.heavy || o.kind === 'k5' || o.kind === 'plunge';
+          const isHvy = !!o.heavy || o.kind === 'k5' || o.kind === 'plunge' || !!o.bigSpin;
           const arcKind = o.kind === 'plunge' ? 'down' : 'horiz';
-          const pal = o.counter ? 'counter' : isHvy ? 'heavy' : 'light';
-          slashArc.dojoArc(me.g.pos, o.yaw, Math.min(1.62, Math.max(1.18, o.range * 0.66)), arcKind, pal, isHvy ? 0.45 : 0.34);
+          const pal = o.counter ? 'counter'
+            : wid === 'thunder' ? (isHvy ? 'thunder_heavy' : 'thunder_light')
+            : wid === 'frost' ? (isHvy ? 'frost_heavy' : 'frost_light')
+            : wid === 'blunt' ? (isHvy ? 'blunt_flash' : 'blunt_light')
+            : isHvy ? 'heavy' : 'light';
+          slashArc.dojoArc(me.g.pos, o.yaw, Math.min(1.85, Math.max(1.18, o.range * 0.66)), arcKind, pal, isHvy ? 0.45 : 0.34);
           if (isHvy || o.n === 3 || o.n === 5) me.spawnPoseGhost(0.38, 0.46, -0.34);
+          // 寒山旧刀 月牙刀芒 (hs_wave): 3rd hit wide spin ring, 5th hit double giant crescent BladeWaves
+          if (me.g.moves.hs_wave && o.kind === 'k3') {
+            fxRing(o.from.clone().setY(0.18), 0x72e6ff, o.range * 0.92, { life: 0.30, width: 0.14 } as never);
+          }
+          if (me.g.moves.hs_wave && o.finalCut) {
+            const d = V3(Math.sin(o.yaw), 0, Math.cos(o.yaw));
+            me.waves.push(new BladeWave(o.from.clone().addScaledVector(d, 0.55).setY(0.96), d, 14.5, 0.48, 'hanshan'));
+            me.waves.push(new BladeWave(o.from.clone().addScaledVector(d, 0.2).setY(1.06), d, 11.5, 0.54, 'hanshan'));
+          }
+          // 惊雷陌刀 八方雷旋 (th_whirl): 3.8m golden lightning whirlwind ring
+          if (o.bigSpin) {
+            fxRing(o.from.clone().setY(0.24), 0xffd060, 3.6, { life: 0.34, width: 0.16 } as never);
+            fxSparks(o.from.clone().setY(0.9), 0xffe488, 12, 4.2);
+          }
         }
         if (!inArc(o.from, o.yaw, o.range, o.half)) return 0;
-        const sc = me.entry?.kind === 'boon' && me.entry.accentHex ? me.entry.accentHex : 0xffe8c8;
+        const sc = o.counter ? 0xffe070 : o.bigSpin ? 0xffd060 : me.entry?.kind === 'boon' && me.entry.accentHex ? me.entry.accentHex : 0xffe8c8;
         if (o.heavy && foe) me.fvel.set(3.2, 0, 0);
-        return hit(o.heavy ? 1.3 : 0.9, sc);
+        return hit(o.counter ? 1.55 : o.heavy ? 1.3 : 0.9, sc);
       },
       sweep: o => {
         if (me.g) {
-          slashArc.line({ a: o.a, b: o.b, width: 0.85, y: 0.9, palette: 'iai', sweep: 0.025, fade: 0.3 });
+          const pal = me.g.weaponId === 'blunt' ? 'blunt_flash' : me.g.weaponId === 'frost' ? 'frost_heavy' : me.g.weaponId === 'thunder' ? 'thunder_heavy' : 'iai';
+          slashArc.line({ a: o.a, b: o.b, width: o.kind === 'rel2' ? 1.05 : 0.85, y: 0.9, palette: pal, sweep: 0.025, fade: 0.34 });
           me.spawnPoseGhost(0.42, 0.48, -0.38);
+          if (o.kind === 'rel2') fxRing(o.b.clone().setY(0.14), pal === 'blunt_flash' ? 0xff8040 : 0xffe898, 1.8, { life: 0.30 } as never);
         }
         if (!F) return 0;
         const ab = o.b.clone().sub(o.a).setY(0), L2 = Math.max(1e-6, ab.lengthSq());
@@ -483,12 +574,114 @@ class MiniGhostSim {
         const q = o.a.clone().addScaledVector(ab, t);
         return Math.hypot(F.pos.x - q.x, F.pos.z - q.z) < o.r + F.d.r + 0.4 ? hit(1.25, 0xffe488) : 0;
       },
+      thunderCleave: o => {
+        const dir = V3(Math.sin(o.yaw), 0, Math.cos(o.yaw)), to = o.from.clone().addScaledVector(dir, Math.min(o.len, 4.8));
+        slashArc.line({ a: o.from, b: to, width: 1.02, y: 0.72, palette: 'thunder_heavy', sweep: 0.025, fade: 0.34 });
+        crackLine(o.from.clone().addScaledVector(dir, 0.4), o.yaw, Math.min(o.len, 4.4), 0xffd060, 0.95);
+        voxRubbleBurst(o.from.clone().addScaledVector(dir, 1.3), 8, { spd: 3.2, cols: [0x7c7464, 0xd0a858, 0x4c505c] });
+        fxRing(o.from.clone().addScaledVector(dir, 1.4).setY(0.1), 0xffe060, 1.85, { life: 0.32 } as never);
+        if (me.g) me.spawnPoseGhost(0.42, 0.46, -0.35);
+        if (!F) return 0;
+        const ab = to.clone().sub(o.from).setY(0), L2 = Math.max(1e-4, ab.lengthSq());
+        const t = Math.max(0, Math.min(1, F.pos.clone().sub(o.from).setY(0).dot(ab) / L2)), q = o.from.clone().addScaledVector(ab, t);
+        if (Math.hypot(F.pos.x - q.x, F.pos.z - q.z) <= 1.25 + F.d.r) {
+          if (foe) me.fvel.copy(dir).multiplyScalar(5.5);
+          return hit(1.6, 0xffe468);
+        }
+        return 0;
+      },
+      frostDetonate: o => {
+        slashArc.line({ a: o.a, b: o.b, width: 0.72, y: 0.9, palette: 'frost_heavy', sweep: 0.02, fade: 0.30 });
+        if (me.g) me.spawnPoseGhost(0.42, 0.46, -0.35);
+        let hits = 0, popped = 0;
+        if (F) {
+          const stuckDarts = me.darts.filter(d => !d.dead && d.stuck === F);
+          if (stuckDarts.length > 0) {
+            for (const d of stuckDarts) d.stop(false);
+            me.stuck = false;
+            popped = stuckDarts.length;
+            const cp = foe ? foe.chest() : F.pos.clone().setY(1.05);
+            for (let i = 0; i < 6; i++) addBlock(cp.clone(), { size: 0.09, v: V3((Math.random() - 0.5) * 3.6, 1.2 + Math.random() * 2.0, (Math.random() - 0.5) * 3.6), col: i % 2 ? 0xf2fbff : 0x8bcbe0, bright: 1.2, life: 0.34, shrink: 0.45, drag: 2.5, grav: 3.2 });
+            fxRing(F.pos.clone().setY(0.12), 0x86e8ff, 1.55, { life: 0.32 } as never);
+            hits += hit(1.5, 0x9cf4ff);
+          } else {
+            hits += hit(1.15, 0x9cf4ff);
+          }
+        }
+        return { hits, popped };
+      },
+      bluntFlash: o => {
+        const ab = o.to.clone().sub(o.from).setY(0);
+        const dir = ab.lengthSq() > 1e-4 ? ab.clone().normalize() : V3(1, 0, 0);
+        slashArc.line({ a: o.from.clone().addScaledVector(dir, -0.6), b: o.to.clone().addScaledVector(dir, 0.9), width: 0.88, y: 1.0, palette: 'blunt_flash', sweep: 0.02, fade: 0.34 });
+        if (me.g) me.spawnPoseGhost(0.44, 0.48, -0.35);
+        if (F) {
+          slashArc.clashCross(foe ? foe.chest() : F.pos.clone().setY(1.05), dir, 0.14, 'blunt_flash', 0.28, 1.45);
+          if (foe) me.fvel.copy(dir).multiplyScalar(4.8);
+          return hit(1.6, 0xff8c52);
+        }
+        return 0;
+      },
+      iaiGo: o => {
+        if (me.g?.moves.bl_quake && !o.soft) {
+          voxCrater(o.from.clone(), 2.6, { rays: 7, seamCol: 0xff8c44, spikes: 7, life: 1.0 });
+          voxShockDustRing(o.from.clone(), 1.1, 3.0, 3, [0xe29a62, 0xb88a68, 0x7a685c]);
+          fxRing(o.from.clone().setY(0.14), 0xffa858, 3.6, { life: 0.38, width: 0.18 } as never);
+          if (foe) { me.fvel.set(6.4, 0, 0); hit(1.55, 0xffb868); }
+        }
+      },
+      passing: o => {
+        if (!F || !me.g) return;
+        if (!me.g.moves.fr_mirage && !me.g.moves.bl_shadow) return;
+        if (me.dashCutN === o.n) return;
+        const ab = o.b.clone().sub(o.a).setY(0), L2 = Math.max(1e-6, ab.lengthSq());
+        const t = Math.max(0, Math.min(1, F.pos.clone().sub(o.a).setY(0).dot(ab) / L2));
+        const q = o.a.clone().addScaledVector(ab, t);
+        if (Math.hypot(F.pos.x - q.x, F.pos.z - q.z) <= 1.05 + F.d.r) {
+          me.dashCutN = o.n;
+          const isFrost = !!me.g.moves.fr_mirage;
+          const cp = foe ? foe.chest() : F.pos.clone().setY(1.05);
+          slashArc.clashCross(cp, ab.clone().normalize(), 0.28, isFrost ? 'frost_heavy' : 'blunt_flash', 0.28, 1.35);
+          if (!isFrost) fxRing(me.g.pos.clone().setY(0.14), 0xffb860, 1.45, { life: 0.34 } as never);
+          hit(1.25, isFrost ? 0x8ef2ff : 0xffaa58);
+        }
+      },
+      dashed: o => {
+        if (!me.g?.moves.fr_mirage) return;
+        // Spawn glowing cyan frost mirage decoy left behind at dash start
+        if (me.decoy) { me.decoy.parent?.remove(me.decoy); me.decoy = null; }
+        const grp = new THREE.Group();
+        const mat = new THREE.MeshBasicMaterial({ color: 0x7ae8ff, transparent: true, opacity: 0.72 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.25, 0.32), mat);
+        body.position.y = 0.78;
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), mat);
+        head.position.y = 1.56;
+        grp.add(body, head);
+        grp.position.copy(o.at);
+        grp.rotation.y = o.yaw;
+        scene.add(grp);
+        me.decoy = grp;
+        me.decoyT = 0.95;
+        fxRing(o.at.clone().setY(0.1), 0x88f0ff, 1.2, { life: 0.32 } as never);
+      },
       slam: o => {
-        fxRing(o.at.clone().setY(0.08), me.entry?.id === 'hs_rift' || me.entry?.id === 'bl_cleave' ? 0xff7832 : 0xffaa52, o.r * 0.9, { life: 0.34 } as never);
-        if (me.g) slashArc.dojoArc(me.g.pos, me.g.a.yaw, 1.50, 'down', 'heavy', 0.44);
-        if (!F || Math.hypot(F.pos.x - o.at.x, F.pos.z - o.at.z) > o.r + F.d.r + 0.6) return 0;
-        if (foe) me.fvy = 4.2;
-        return hit(1.3, 0xffb868);
+        const isRift = !!me.g?.moves.hs_rift || me.entry?.id === 'hs_rift';
+        const isCleave = !!me.g?.moves.bl_cleave || me.entry?.id === 'bl_cleave';
+        if (isRift || isCleave) {
+          const dir = V3(Math.sin(o.yaw), 0, Math.cos(o.yaw));
+          const col = isCleave ? 0xff8040 : 0x7ce8ff;
+          crackLine(o.at.clone().addScaledVector(dir, 0.35), o.yaw, 4.2, col, 0.95);
+          voxCrater(o.at.clone(), 1.55, { rays: 6, seamCol: col, spikes: 6, life: 0.90 });
+          voxRubbleBurst(o.at.clone().addScaledVector(dir, 0.9), 8, { spd: 3.0, cols: [0x706a62, 0xc8bca8, 0x4c505c] });
+          fxRing(o.at.clone().setY(0.1), col, 2.2, { life: 0.36 } as never);
+        } else {
+          voxDustPlume(o.at.clone(), 8, { r: 0.85, life: 0.42 });
+          fxRing(o.at.clone().setY(0.08), 0xffaa52, o.r * 0.9, { life: 0.34 } as never);
+        }
+        if (me.g) slashArc.dojoArc(me.g.pos, me.g.a.yaw, 1.55, 'down', isCleave ? 'blunt_flash' : 'heavy', 0.44);
+        if (!F || Math.hypot(F.pos.x - o.at.x, F.pos.z - o.at.z) > o.r + F.d.r + (isRift || isCleave ? 2.8 : 0.6)) return 0;
+        if (foe) me.fvy = isRift || isCleave ? 5.6 : 4.2;
+        return hit(1.4, isCleave ? 0xff9252 : isRift ? 0x8ef0ff : 0xffb868);
       },
       launch: o => {
         if (me.g) {
@@ -504,13 +697,16 @@ class MiniGhostSim {
       kick: o => {
         if (!F) return 0;
         const d = F.pos.clone().sub(o.from).setY(0);
-        if (d.length() > 2.1 || d.dot(o.dir) < -0.1) return 0;
+        if (d.length() > 2.3 || d.dot(o.dir) < -0.1) return 0;
         if (foe) me.fvel.copy(o.dir).setY(0).normalize().multiplyScalar(8.5);
-        fxRing(F.pos.clone().setY(0.85), 0xeadcc4, 1.0, { life: 0.24 } as never);
-        return hit(1.4, 0xffd088);
+        fxRing(F.pos.clone().setY(0.85), 0xffd060, 1.35, { life: 0.28 } as never);
+        voxRubbleBurst(F.pos.clone().setY(0.35), 7, { spd: 3.4, cols: [0xffd470, 0xd0a858, 0x4c505c] });
+        return hit(1.5, 0xffd868);
       },
       dart: o => {
-        me.darts.push(new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), 0, TUNE.dartRange));
+        const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), 0, me.g?.moves.fr_return ? 5.2 : TUNE.dartRange);
+        if (me.g?.moves.fr_return) d.back = 1.5;
+        me.darts.push(d);
       },
       chaseTarget: () => (me.stuck && F ? F : null),
       chase: o => {
@@ -518,17 +714,33 @@ class MiniGhostSim {
         smokeBurst(o.from, 0.45, 7, { size: 0.24, life: 0.4 });
         smokeBurst(o.to, 0.45, 7, { size: 0.24, life: 0.4 });
         trailSeg(o.from.clone().setY(0.9), o.to.clone().setY(0.9), 0xa884ff, 0.11, { life: 0.26 });
+        if (F) slashArc.clashCross(foe ? foe.chest() : F.pos.clone().setY(1.05), o.to.clone().sub(o.from).normalize(), 0.2, 'frost_heavy', 0.28, 1.4);
         for (const d of me.darts) if (d.stuck) d.stop();
         me.stuck = false;
       },
       airFoe: () => (F && F.pos.y > 0.15 ? F : null),
       airHold: (_f, y) => { if (F && foe) F.pos.y = Math.max(0.5, y - 0.1); me.fvy = 0; },
-      airCut: o => { if (o.n === 3 && foe) me.fvy = -16; return hit(o.n === 3 ? 1.3 : 0.9, 0xff70d0); },
-      airSlam: o => { if (F && foe) F.pos.y = 0; me.fvy = 0; fxRing(o.at.clone().setY(0.06), 0xe1b5a9, 1.5); return hit(1.3); },
+      airCut: o => {
+        if (F) slashArc.clashCross(foe ? foe.chest() : F.pos.clone().setY(1.2), V3(Math.sin(o.yaw), 0, Math.cos(o.yaw)), o.n * 0.5, o.n === 3 ? 'heavy' : 'light', 0.22, o.n === 3 ? 1.35 : 1.0);
+        if (o.n === 3 && foe) me.fvy = -16;
+        return hit(o.n === 3 ? 1.3 : 0.9, 0xff70d0);
+      },
+      airSlam: o => {
+        if (F && foe) F.pos.y = 0;
+        me.fvy = 0;
+        voxCrater(o.at.clone(), 1.5, { rays: 6, seamCol: 0xff9858, spikes: 6, life: 0.85 });
+        voxShockDustRing(o.at.clone(), 0.8, 2.2, 3);
+        fxRing(o.at.clone().setY(0.06), 0xffb888, 1.8, { life: 0.32 } as never);
+        return hit(1.45, 0xffc888);
+      },
       swoop: o => {
         me.spawnPoseGhost(0.44, 0.48);
-        trailSeg(o.a.clone().setY(0.65), o.b.clone().setY(0.65), 0x9ad8a8, 0.12, { life: 0.28 });
-        return hit(1.2, 0x88f4b0);
+        const isMeteor = !!me.g?.moves.th_meteor;
+        slashArc.line({ a: o.a, b: o.b, width: 0.92, y: 0.65, palette: isMeteor ? 'thunder_heavy' : 'blunt_flash', sweep: 0.025, fade: 0.34 });
+        voxCrater(o.b.clone(), 1.8, { rays: 6, seamCol: isMeteor ? 0xffd060 : 0xff8040, spikes: 6, life: 0.90 });
+        voxShockDustRing(o.b.clone(), 0.9, 2.4, 3);
+        fxRing(o.b.clone().setY(0.1), isMeteor ? 0xffe060 : 0xff9050, 2.4, { life: 0.34 } as never);
+        return hit(1.45, isMeteor ? 0xffe468 : 0xff9858);
       },
       reelTarget: (from, min) => (me.stuck && F && from.distanceTo(F.pos) >= min ? { foe: F, heavy: false } : null),
       reel: o => {
@@ -541,10 +753,10 @@ class MiniGhostSim {
         }
       },
       stompable: (from, y) => (F && y >= 0.5 && Math.hypot(from.x - F.pos.x, from.z - F.pos.z) <= 1.45 ? F : null),
-      stomp: o => { if (foe) me.prone = 1.15; fxRing(o.foe.pos.clone().setY(0.06), 0xb8f048, 0.95); return hit(1.2, 0xc8ff68); },
+      stomp: o => { if (foe) me.prone = 1.15; fxRing(o.foe.pos.clone().setY(0.06), 0xffd060, 1.05); return hit(1.2, 0xffe078); },
       guard: () => {},
-      incoming: () => null,
-      iaiCatch: () => (me.entry?.id === 'parry' && me.flags.has('parryWin') && F ? F.pos.clone() : null),
+      incoming: () => (me.manualScript?.mockIncoming && me.g?.st === 'charge' && me.g.charge >= 0.34 && F ? F.pos.clone() : null),
+      iaiCatch: () => ((me.entry?.id === 'parry' && me.flags.has('parryWin')) || (me.manualScript?.mockIncoming && me.g?.st === 'charge' && me.g.charge >= 0.34) ? F?.pos.clone() ?? null : null),
       clamp: (p, r) => {
         p.x = Math.max(MINI_X - 5.2 + r, Math.min(MINI_X + 5.2 - r, p.x));
         p.z = Math.max(MINI_Z - 2.6 + r, Math.min(MINI_Z + 2.6 - r, p.z));
@@ -577,11 +789,58 @@ class MiniGhostSim {
     const id = e.id as MoveId;
     const accent = this.accentOf(e);
     const nodes: BeatNode[] = [];
+    // Parry-triggered stance manual (崩劲震岳): Hold → Incoming Red Track → Release!
+    if (sc.mockIncoming) {
+      const holdStart = this.holdStartedAt;
+      const holdDur = this.holdDurCur || (sc.steps[0]?.hold ?? 0.82);
+      const holding = holdStart >= 0 && this.t < holdStart + holdDur;
+      const released = holdStart >= 0 && this.t >= holdStart + holdDur;
+      const fill = holding ? Math.min(1, (this.t - holdStart) / holdDur) : released ? 1 : 0;
+      const dangerFill = !this.mockWindup ? 0 : released ? 1 : Math.min(1, Math.max(0, (fill - 0.35) / 0.65));
+      const relFlash = released && this.t < holdStart + holdDur + 0.45;
+      return [
+        { kind: 'btn', btn: 'attack', gesture: 'hold', state: holding ? 1 : released ? 2 : 0, fill, col: '#ffae48' },
+        { kind: 'danger', state: this.mockWindup && !released ? 1 : released ? 2 : 0, fill: dangerFill, col: '#ff5242' },
+        { kind: 'btn', btn: 'attack', gesture: 'release', state: relFlash ? 1 : released ? 2 : 0, col: '#fff088' },
+      ];
+    }
+    // Full-charge stance manuals (追步双绝 / 奔雷贯阵 / 一闪连环): Hold (live fill ring) → Release!
+    if (sc.steps.length === 1 && this.keys[0] === 'hold') {
+      const holdStart = this.holdStartedAt;
+      const holdDur = this.holdDurCur || (sc.steps[0]?.hold ?? HOLD_FULL);
+      const holding = holdStart >= 0 && this.t < holdStart + holdDur;
+      const released = holdStart >= 0 && this.t >= holdStart + holdDur;
+      const fill = holding ? Math.min(1, (this.t - holdStart) / holdDur) : released ? 1 : 0;
+      const relFlash = released && this.t < holdStart + holdDur + 0.45;
+      return [
+        { kind: 'btn', btn: 'attack', gesture: 'hold', state: holding ? 1 : released ? 2 : 0, fill, col: fill > 0.85 ? '#fff088' : '#ff9a3c' },
+        { kind: 'btn', btn: 'attack', gesture: 'release', state: relFlash ? 1 : released ? 2 : 0, col: accent },
+      ];
+    }
     const stepState = (idx: number): 0 | 1 | 2 => {
       if (this.si <= idx) return 0;
       const st = this.stepTimes[idx] ?? -9;
       return this.t - st < 0.28 ? 1 : 2;
     };
+    // 月牙刀芒: 5-hit combo with 3rd & 5th emphasized in gold!
+    if (id === 'hs_wave') {
+      for (let i = 0; i < sc.steps.length; i++) {
+        nodes.push({
+          kind: 'btn', btn: 'attack', gesture: 'tap',
+          state: stepState(i),
+          col: i === 2 || i === 4 ? '#f0c868' : undefined,
+        });
+      }
+      return nodes;
+    }
+    // 满天撒星: single dart beat (demo throws twice to show rhythm cleanly)
+    if (id === 'fr_fan') {
+      return [{
+        kind: 'btn', btn: 'special', gesture: 'tap',
+        state: this.inp.b.special.down || this.btnFlash.special > 0 ? 1 : this.si > 0 ? 2 : 0,
+        col: accent,
+      }];
+    }
     for (let i = 0; i < sc.steps.length; i++) {
       const key = this.keys[i];
       const btn: BtnName = isPress(key) ? KEY_BTN[key] : 'attack';
@@ -596,7 +855,7 @@ class MiniGhostSim {
         nodes.push({ kind: 'air', state: this.si >= 2 && g.y > 0.12 ? 1 : this.si > 2 ? 2 : 0, col: '#ff8ad8' });
       }
       if (i === 2 && id === 'th_whirl') {
-        const waitFill = this.si < 2 ? 0 : this.si === 2 ? Math.min(1, Math.max(0, (this.t - this.lastT) / 0.34)) : 1;
+        const waitFill = this.si < 2 ? 0 : this.si === 2 ? Math.min(1, Math.max(0, (this.t - this.lastT) / 0.55)) : 1;
         nodes.push({ kind: 'pause', state: this.si === 2 ? 1 : this.si > 2 ? 2 : 0, fill: waitFill, col: '#ffd26a' });
       }
       nodes.push({
@@ -622,21 +881,31 @@ class MiniGhostSim {
       if (this.ending < 0) {
         if (this.manualScript) {
           const sc = this.manualScript;
+          // Parry-triggered manual (bl_quake): foe visibly winds up right before stance release!
+          if (sc.mockIncoming && !this.mockWindup && foe && g.st === 'charge' && g.charge >= 0.36) {
+            this.mockWindup = true;
+            foe.attack(1.3);
+            fxRing(foe.chest(), 0xff5242, 1.25, { life: 0.32 } as never);
+            fxSparks(foe.chest(), 0xffe484, 10, 3.6);
+          }
           if (this.si < sc.steps.length) {
             const p = sc.steps[this.si], key = this.keys[this.si];
-            const ready = this.t - this.lastT >= (p.after ?? (this.si ? 0.12 : 0.35)) && (!p.when || p.when(g, this));
+            const ready = this.t - this.lastT >= (p.after ?? (this.si ? 0.12 : 0.32)) && (!p.when || p.when(g, this));
             this.readyAt = ready ? this.readyAt + dt : 0;
             const last = this.si === sc.steps.length - 1;
-            if (isPress(key) && ready && (!last || this.readyAt >= 0.12)) {
+            if (isPress(key) && ready && (!last || this.readyAt >= 0.10)) {
               const btn = KEY_BTN[key];
-              this.pressBtn(btn, TAP, p.stick);
+              const dur = p.hold ?? (key === 'hold' ? HOLD_FULL : TAP);
+              this.pressBtn(btn, dur, p.stick);
+              if (dur > TAP) { this.holdStartedAt = this.t; this.holdDurCur = dur; }
               this.stepTimes[this.si] = this.t;
-              this.lastT = this.t; this.si++; this.readyAt = 0;
+              this.lastT = this.t + (dur > TAP ? dur : 0);
+              this.si++; this.readyAt = 0;
             }
           } else if (this.t - this.lastT > sc.tail) {
             this.ending = 0;
           }
-          if (this.t > 4.6) this.ending = 0;
+          if (this.t > 5.4) this.ending = 0;
           this.beatNodes = this.buildManualNodes(e, g, sc);
         } else if (e.kind === 'arcana' || e.kind === 'keepsake') {
           this.auraT += dt;
@@ -723,20 +992,58 @@ class MiniGhostSim {
       for (const d of this.darts) {
         if (d.dead) continue;
         if (d.stuck) { d.ride(dt); continue; }
+        if (d.returning && g) d.homeTo(g.pos.clone().setY(1.0), TUNE.dartSpeed * 1.15, dt);
         const p0 = d.step(dt);
         if (this.F) {
           const fPos = this.F.pos;
           const ab = d.p.clone().sub(p0).setY(0), L2 = Math.max(1e-6, ab.lengthSq());
           const t = Math.max(0, Math.min(1, fPos.clone().sub(p0).setY(0).dot(ab) / L2));
           const q = p0.clone().addScaledVector(ab, t);
-          if (Math.hypot(fPos.x - q.x, fPos.z - q.z) < 0.68 && d.p.y < 2.4) {
-            if (foe) foe.hurt(0.45);
-            else this.dummyRock = 0.55;
-            fxSparks(fPos.clone().setY(1.0), 0x9cf0ff, 6, 2.5);
-            d.stickIn(this.F, 3);
-            this.stuck = true;
-          } else if (d.life <= 0) d.stop(false);
-        } else if (d.life <= 0) d.stop(false);
+          if (Math.hypot(fPos.x - q.x, fPos.z - q.z) < 0.72 && d.p.y < 2.4 && !d.passed.has(1)) {
+            if (foe) foe.hurt(d.returning ? 0.85 : 0.45);
+            else this.dummyRock = 0.6;
+            fxSparks(fPos.clone().setY(1.0), d.returning ? 0xffe080 : 0x9cf0ff, d.returning ? 10 : 6, 3.0);
+            if (d.back > 0) {
+              d.passed.add(1);
+            } else {
+              d.stickIn(this.F, 3);
+              this.stuck = true;
+            }
+          } else if (d.returning && g && d.p.distanceTo(g.pos.clone().setY(1.0)) < 0.75) {
+            d.stop(false);
+          } else if (d.life <= 0) {
+            if (d.back > 0 && !d.returning) d.turnBack();
+            else d.stop(false);
+          }
+        } else if (d.life <= 0) {
+          if (d.back > 0 && !d.returning) d.turnBack();
+          else d.stop(false);
+        }
+      }
+      for (const bw of this.waves) {
+        if (bw.dead) continue;
+        bw.step(dt);
+        if (this.F && !bw.hit.has(1) && Math.hypot(bw.p.x - this.F.pos.x, bw.p.z - this.F.pos.z) < 1.25) {
+          bw.hit.add(1);
+          if (foe) foe.hurt(0.85);
+          else this.dummyRock = 0.75;
+          fxSparks(this.F.pos.clone().setY(1.05), 0xdff6ff, 10, 3.4);
+        }
+        if (bw.life <= 0) bw.kill();
+      }
+      if (this.decoy) {
+        this.decoyT -= dt;
+        if (this.decoyT <= 0) {
+          const dp = this.decoy.position.clone().setY(0.95);
+          fxRing(dp.clone().setY(0.14), 0x86eeff, 1.85, { life: 0.34 } as never);
+          fxSparks(dp, 0xb8f6ff, 14, 4.2);
+          this.decoy.traverse(o => {
+            const m = o as THREE.Mesh;
+            if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+          });
+          this.decoy.parent?.remove(this.decoy);
+          this.decoy = null;
+        }
       }
 
       this.fade = Math.min(1, this.fade + dt / 0.22);
@@ -760,10 +1067,13 @@ class MiniGhostSim {
 
     if (id === 'lianhuan' || (e.kind === 'boon' && e.target === 'attack')) {
       const hits = this.weaponId === 'thunder' ? 3 : this.weaponId === 'frost' ? 6 : this.weaponId === 'blunt' ? 2 : 5;
-      const stepT = this.weaponId === 'frost' ? 0.28 : this.weaponId === 'thunder' ? 0.50 : 0.36;
-      const start = 0.12;
-      if (this.si < hits && t >= start + this.si * stepT) {
+      const inCut = g.st === 'k1' || g.st === 'k2' || g.st === 'k3' || g.st === 'k4' || g.st === 'k5';
+      const canPressNext = this.si === 0
+        ? t >= 0.14
+        : this.si < hits && t - this.lastT >= 0.16 && (inCut ? g.t / Math.max(0.05, g.dur) >= 0.44 : g.st === 'free');
+      if (canPressNext) {
         this.pressBtn('attack', TAP, 'toFoe');
+        this.lastT = t;
         this.si++;
       }
       this.beatNodes = [
@@ -774,37 +1084,23 @@ class MiniGhostSim {
           col: accent,
         },
       ];
-      if (t > start + hits * stepT + 0.85) this.ending = 0;
+      if (this.si >= hits && t - this.lastT > 0.95) this.ending = 0;
+      if (t > 4.2) this.ending = 0;
       return;
     }
 
     if (id === 'iai' || (e.kind === 'boon' && (e.steps?.includes('hold') ?? false))) {
-      const holdStart = 0.16, holdDur = 0.72, relAt = holdStart + holdDur;
+      // Full charge duration: holdToCharge (0.35) + chargeFull (0.65) = 1.00s → 1.04s guarantees real Hero stance release!
+      const holdStart = 0.16, holdDur = this.weaponId === 'blunt' ? 0.62 : HOLD_FULL, relAt = holdStart + holdDur;
       let fill = 0;
       if (t >= holdStart && t < relAt) {
         this.hold.attack = 0.08;
         fill = Math.min(1, (t - holdStart) / holdDur);
         if (Math.floor(t * 7) !== Math.floor((t - 0.03) * 7)) {
-          fxRing(g.pos.clone().setY(0.08), fill > 0.8 ? 0xfff088 : 0xff9a38, 0.7 + fill * 0.6, { life: 0.2 } as never);
+          fxRing(g.pos.clone().setY(0.08), fill > 0.85 ? 0xfff088 : 0xff9a38, 0.7 + fill * 0.6, { life: 0.2 } as never);
         }
       } else if (t >= relAt) {
         fill = 1;
-        once('relFx', true, () => {
-          this.spawnPoseGhost(0.44, 0.45);
-          const fPos = this.F?.pos;
-          if (this.weaponId === 'thunder' && fPos) {
-            fxRing(fPos.clone().setY(0.1), 0xffe060, 2.2, { life: 0.4 } as never);
-            trailSeg(g.pos.clone().setY(0.9), fPos.clone().setY(0.9), 0xffe060, 0.26, { life: 0.32 });
-            if (foe) foe.hurt(1.6); else this.dummyRock = 0.9;
-            fxSparks(fPos.clone().setY(1.0), 0xffe468, 14, 4);
-          } else if (this.weaponId === 'frost' && fPos) {
-            fxRing(fPos.clone().setY(0.1), 0x74e8ff, 1.8, { life: 0.36 } as never);
-            fxSparks(fPos.clone().setY(1.0), 0x9cf4ff, 14, 4);
-          } else if (this.weaponId === 'blunt' && fPos) {
-            slashArc.clashCross(fPos.clone().setY(1.0), V3(1, 0, 0), 0.12, 'heavy', 0.28, 1.35);
-            fxSparks(fPos.clone().setY(1.0), 0xff8c52, 16, 4.5);
-          }
-        });
       }
       const holding = t >= holdStart && t < relAt;
       const released = t >= relAt;
@@ -813,24 +1109,26 @@ class MiniGhostSim {
         { kind: 'btn', btn: 'attack', gesture: 'hold', state: holding ? 1 : released ? 2 : 0, fill, col: fill > 0.85 ? '#fff088' : '#ff9a3c' },
         { kind: 'btn', btn: 'attack', gesture: 'release', state: relFlash ? 1 : released ? 2 : 0, col: '#ffe878' },
       ];
-      if (t > 2.2) this.ending = 0;
+      if (t > relAt + 1.15) this.ending = 0;
       return;
     }
 
     if (id === 'parry') {
-      const holdStart = 0.16, dangerStart = 0.34, hitAt = 0.88;
+      const holdStart = 0.14, dangerStart = 0.34, hitAt = 0.88;
       const holding = t >= holdStart && t < hitAt;
       const parried = t >= hitAt;
       const parryFlash = parried && t < hitAt + 0.45;
       const holdFill = holding ? Math.min(1, (t - holdStart) / (hitAt - holdStart)) : parried ? 1 : 0;
       const dangerFill = t < dangerStart ? 0 : Math.min(1, (t - dangerStart) / (hitAt - dangerStart));
       if (holding) this.hold.attack = 0.08;
-      once('foeAtk', t >= 0.56 && !!foe, () => {
+      once('foeAtk', t >= 0.48 && !!foe, () => {
         foe!.attack(1.4);
-        fxRing(foe!.chest(), 0xff5242, 1.15, { life: 0.28 } as never);
+        fxRing(foe!.chest(), 0xff5242, 1.15, { life: 0.32 } as never);
+      });
+      once('parryArm', t >= hitAt - 0.06, () => {
+        this.flags.add('parryWin');
       });
       once('parryHit', parried && !!foe, () => {
-        this.flags.add('parryWin');
         fxRing(g.pos.clone().add(V3(0.7, 0.9, 0)), 0xfff6c8, 1.7, { life: 0.32 } as never);
         fxSparks(g.pos.clone().add(V3(0.7, 1.0, 0)), 0xffe488, 16, 4.5);
         foe!.hurt(1.5);
@@ -841,26 +1139,29 @@ class MiniGhostSim {
         { kind: 'danger', state: t >= dangerStart && !parried ? 1 : parried ? 2 : 0, fill: dangerFill, col: '#ff5242' },
         { kind: 'btn', btn: 'attack', gesture: 'release', state: parryFlash ? 1 : parried ? 2 : 0, col: '#fff088' },
       ];
-      if (t > 2.15) this.ending = 0;
+      if (t > 2.25) this.ending = 0;
       return;
     }
 
     if (id === 'dash' || id === 'dcut' || id === 'counter' || id === 'counterEdge' || (e.kind === 'boon' && e.target === 'dash')) {
       const isCounter = id === 'counter' || id === 'counterEdge', isDcut = id === 'dcut';
-      const dangerStart = 0.14, dashAt = 0.52, cutAt = isCounter ? 0.96 : 0.62;
+      const dangerStart = 0.14, dashAt = 0.52, cutAt = isCounter ? 0.82 : 0.62;
       once('foeSw', t >= 0.34 && !!foe, () => {
         foe!.attack(1.4);
         if (isCounter) fxRing(foe!.chest(), 0xff5242, 1.1, { life: 0.26 } as never);
       });
       once('doDash', t >= dashAt, () => {
         this.pressBtn('dash', TAP, isCounter ? 'side' : 'toFoe');
-        if (isCounter) fxRing(g.pos.clone().setY(0.12), 0x82dcff, 1.6, { life: 0.35 } as never);
+        if (isCounter) {
+          g.counterT = 0.9; // Arm real Hero 回锋斩 counter window!
+          fxRing(g.pos.clone().setY(0.12), 0x82dcff, 1.6, { life: 0.35 } as never);
+        }
       });
       once('doCut', (isDcut && t >= cutAt) || (isCounter && t >= cutAt), () => {
         this.pressBtn('attack', TAP, 'toFoe');
         if (isCounter && foe) {
           fxSparks(foe.chest(), 0xffd858, 14, 4.2);
-          slashArc.clashCross(foe.chest(), V3(1, 0, 0), 0.3, 'heavy', 0.26, 1.2);
+          slashArc.clashCross(foe.chest(), V3(1, 0, 0), 0.3, 'counter', 0.28, 1.3);
         }
       });
       const dashed = t >= dashAt, cutDone = (isDcut || isCounter) && t >= cutAt;
@@ -947,30 +1248,83 @@ class MiniGhostSim {
     }
 
     if (id === 'ult') {
-      const qteEnd = 0.55;
-      once('u0', t >= 0.22, () => {
-        this.pressBtn('ult', 0.26, 'toFoe');
-        fxRing(g.pos.clone().setY(0.1), 0xffd258, 1.9, { life: 0.45 } as never);
+      const qteEnd = 0.52;
+      const wid = this.weaponId;
+      const ultCol = wid === 'thunder' ? 0xffd458 : wid === 'frost' ? 0x86eeff : wid === 'blunt' ? 0xff8048 : 0xffd860;
+      once('u0', t >= 0.20, () => {
+        this.pressBtn('ult', 0.24, 'toFoe');
+        fxRing(g.pos.clone().setY(0.1), ultCol, 1.9, { life: 0.45 } as never);
       });
-      once('u1', t >= qteEnd && !!foe, () => {
-        this.pressBtn('dash', TAP, 'toFoe');
-        slashArc.clashCross(foe!.chest(), V3(1, 0, 0), 0.45, 'heavy', 0.3, 1.5);
-        slashArc.clashCross(foe!.chest(), V3(0, 0, 1), -0.45, 'heavy', 0.3, 1.5);
-        foe!.hurt(1.2); fxSparks(foe!.chest(), 0xffe488, 14, 4);
-      });
-      once('u2', t >= 1.15 && !!foe, () => {
-        for (let k = 0; k < 3; k++) {
-          slashArc.clashCross(foe!.chest().add(V3((k - 1) * 0.4, (k - 1) * 0.25, 0)), V3(1, 0, 0.3), k * 0.6, 'heavy', 0.32, 1.4);
-        }
-        fxRing(foe!.home.clone().setY(0.12), 0xffd860, 2.4, { life: 0.45 } as never);
-        fxSparks(foe!.chest(), 0xfff098, 22, 5.2);
-        foe!.hurt(1.8);
-      });
+      if (wid === 'thunder') {
+        // 惊雷陌刀 · 天雷裂岳：跃起劈山裂地 + 三道落雷
+        once('uJump', t >= 0.40, () => this.pressBtn('jump', TAP, 'toFoe'));
+        once('uSlam', t >= 0.68, () => this.pressBtn('attack', TAP, 'toFoe'));
+        once('uBolt1', t >= 1.02 && !!foe, () => {
+          crackLine(g.pos.clone(), Math.PI / 2, 4.0, 0xffd060, 1.0);
+          voxLightningBolt(foe!.home.clone(), { height: 5.5, coreCol: 0xffffff, rimCol: 0xffe478, life: 0.38, radius: 1.9 });
+          foe!.hurt(1.8); fxSparks(foe!.chest(), 0xfff098, 18, 5.0);
+        });
+        once('uBolt2', t >= 1.32 && !!foe, () => {
+          voxLightningBolt(foe!.home.clone().add(V3(-0.7, 0, 0.5)), { height: 5.0, coreCol: 0xffffff, rimCol: 0xffd458, life: 0.34, radius: 1.4 });
+          voxLightningBolt(foe!.home.clone().add(V3(0.6, 0, -0.5)), { height: 5.0, coreCol: 0xffffff, rimCol: 0xffd458, life: 0.34, radius: 1.4 });
+          fxRing(foe!.home.clone().setY(0.14), 0xffe060, 2.8, { life: 0.42 } as never);
+        });
+      } else if (wid === 'frost') {
+        // 霜鳞短刃 · 千霜影杀：齐射影针成网 + 寒影瞬穿齐爆霜晶
+        once('u1', t >= qteEnd && !!foe, () => {
+          for (let k = -2; k <= 2; k++) {
+            const d = new Dart(g.pos.clone().setY(1.0), V3(1, 0, k * 0.16).normalize().multiplyScalar(TUNE.dartSpeed), 0, 8);
+            this.darts.push(d);
+          }
+          fxRing(foe!.home.clone().setY(0.12), 0x86eeff, 1.9, { life: 0.4 } as never);
+        });
+        once('u2', t >= 0.92 && !!foe, () => {
+          this.pressBtn('dash', TAP, 'toFoe');
+          for (let k = 0; k < 4; k++) {
+            slashArc.clashCross(foe!.chest().add(V3((k - 1.5) * 0.28, (k % 2 - 0.5) * 0.3, 0)), V3(1, 0, (k - 1.5) * 0.3), k * 0.7, 'frost_heavy', 0.32, 1.45);
+          }
+          fxRing(foe!.home.clone().setY(0.14), 0xa8f8ff, 2.5, { life: 0.45 } as never);
+          fxSparks(foe!.chest(), 0xd8fcff, 22, 5.2);
+          foe!.hurt(1.8);
+        });
+      } else if (wid === 'blunt') {
+        // 无锋断刃 · 听声一念斩：凝滞聚势 + 一字赤金居合贯通
+        once('u1', t >= qteEnd && !!foe, () => {
+          fxRing(g.pos.clone().setY(0.95), 0xfff4e0, 2.1, { life: 0.34 } as never);
+          this.spawnPoseGhost(0.5, 0.55);
+        });
+        once('u2', t >= 0.98 && !!foe, () => {
+          const from = g.pos.clone(), to = foe!.home.clone().add(V3(1.1, 0, 0));
+          g.pos.copy(to);
+          slashArc.line({ a: from.clone().add(V3(-0.8, 0, 0)), b: to.clone().add(V3(0.8, 0, 0)), width: 1.25, y: 1.0, palette: 'blunt_flash', sweep: 0.02, fade: 0.44 });
+          slashArc.clashCross(foe!.chest(), V3(1, 0, 0), 0.12, 'blunt_flash', 0.38, 1.8);
+          voxCrater(foe!.home.clone(), 2.4, { rays: 7, seamCol: 0xff8048, spikes: 7, life: 0.95 });
+          fxRing(foe!.home.clone().setY(0.14), 0xffa870, 3.0, { life: 0.44 } as never);
+          fxSparks(foe!.chest(), 0xffe4c4, 24, 5.6);
+          foe!.hurt(2.0);
+        });
+      } else {
+        // 寒山旧刀 · 不见刀：烟身残影穿梭 + 归鞘八段齐爆
+        once('u1', t >= qteEnd && !!foe, () => {
+          this.pressBtn('dash', TAP, 'toFoe');
+          slashArc.clashCross(foe!.chest(), V3(1, 0, 0), 0.45, 'heavy', 0.3, 1.5);
+          slashArc.clashCross(foe!.chest(), V3(0, 0, 1), -0.45, 'heavy', 0.3, 1.5);
+          foe!.hurt(1.2); fxSparks(foe!.chest(), 0xffe488, 14, 4);
+        });
+        once('u2', t >= 1.12 && !!foe, () => {
+          for (let k = 0; k < 4; k++) {
+            slashArc.clashCross(foe!.chest().add(V3((k - 1.5) * 0.32, (k % 2 - 0.5) * 0.28, 0)), V3(1, 0, 0.3), k * 0.55, 'heavy', 0.34, 1.5);
+          }
+          fxRing(foe!.home.clone().setY(0.12), 0xffd860, 2.4, { life: 0.45 } as never);
+          fxSparks(foe!.chest(), 0xfff098, 22, 5.2);
+          foe!.hurt(1.8);
+        });
+      }
       this.beatNodes = [
         { kind: 'qte', state: t < qteEnd ? 1 : 2, fill: Math.min(1, t / qteEnd), col: '#ffd860' },
-        { kind: 'btn', btn: 'ult', gesture: 'tap', state: isLit('ult') ? 1 : t >= 0.22 ? 2 : 0, col: '#ffe678' },
+        { kind: 'btn', btn: 'ult', gesture: 'tap', state: isLit('ult') ? 1 : t >= 0.20 ? 2 : 0, col: '#ffe678' },
       ];
-      if (t > 2.35) this.ending = 0;
+      if (t > 2.40) this.ending = 0;
       return;
     }
 
@@ -1888,7 +2242,18 @@ export class MoveStage {
   private formatInputHint(e: SkillEntry): string {
     // act-201: Strictly match active input device — ZERO PC keyboard keys on mobile touch!
     if (PAD.device === 'touch') return '';
+    if (e.id === 'ult') return PAD.device === 'pad' ? 'RT' : 'I';
     if (!e.steps || !e.steps.length) return '';
+    const isHoldSeq = e.steps.includes('hold');
+    const lblOf = (btn: BtnName) => {
+      if (PAD.device === 'pad') return btn === 'ult' ? 'RT' : padName(BIND.pad[ACTION_BTN_KEY[btn] as 'attack'][0]);
+      if (btn === 'ult') return 'I';
+      const raw = BIND.key[ACTION_BTN_KEY[btn] as 'attack'][0];
+      return raw === ' ' ? 'Space' : actKey(ACTION_BTN_KEY[btn] as 'attack');
+    };
+    if (isHoldSeq) {
+      return `${localize('按住')} ${lblOf('attack')} → ${localize('松开')}`;
+    }
     const presses = e.steps.filter((s): s is MoveKey | 'release' => isPress(s) || s === 'release');
     if (!presses.length) return '';
     const uniqBtns: BtnName[] = [];
@@ -1896,16 +2261,7 @@ export class MoveStage {
       const btn: BtnName = st === 'release' ? 'attack' : KEY_BTN[st];
       if (uniqBtns[uniqBtns.length - 1] !== btn) uniqBtns.push(btn);
     }
-    if (PAD.device === 'pad') {
-      const padLbl = (btn: BtnName) => btn === 'ult' ? 'RT' : padName(BIND.pad[ACTION_BTN_KEY[btn] as 'attack'][0]);
-      return uniqBtns.map(padLbl).join(' → ');
-    }
-    const keyLbl = (btn: BtnName) => {
-      if (btn === 'ult') return 'I';
-      const raw = BIND.key[ACTION_BTN_KEY[btn] as 'attack'][0];
-      return raw === ' ' ? 'Space' : actKey(ACTION_BTN_KEY[btn] as 'attack');
-    };
-    return uniqBtns.map(keyLbl).join(' → ');
+    return uniqBtns.map(lblOf).join(' → ');
   }
 
   /** Clean Console Octagonal Beat Row (matching v3_01 & v3_04 — expands multi-hit pips into individual octagonal shields!). */
