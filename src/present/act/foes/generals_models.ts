@@ -4,7 +4,7 @@
 //   3. 夏侯惇（gen_xiahoudun）：对照 xiahoudun.png — 高丸子黑发髻 + 朱红双飘带、浓密络腮黑胡、左眼染血黑皮眼罩斜带、玄黑层叠札甲 + 朱红甲绳结、厚背大环首重刀
 //   4. 陆逊（gen_luxun）：对照 luxun.png — 中分两缕极细垂鬓、白玉青翠云冠 + 素白双冠带、青绿素白交领银云纹儒袍、深棕银云护腕、青玉佩、两节可动长袍、青冥云纹吴钩长剑
 import { type V } from '../../bestiary/kit';
-import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH, sculptHead, armBracer } from './fine_kit';
+import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH, sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape } from './fine_kit';
 
 // ------------------------------------------------------------------ Shared tailored warrior/scholar parts
 function makeSkel(v: V, shX: number, wx: number) {
@@ -15,38 +15,26 @@ function makeSkel(v: V, shX: number, wx: number) {
 }
 
 function warriorLegs(v: V, o: { boot: number; bootL: number; bootD: number; trou: number; armor: number; armorD: number; trim: number; sash: number }) {
-  for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 2, 7), [sa, sb] = MX(s, 3, 6), [ta, tb] = MX(s, 1, 8);
-    // Heavy sculpted war-boots with raised sole & shin greaves (inset 1 cell at knee so knees never z-fight)
-    B(v, 'foot' + L, a, 0, -3, b, 0, 5, o.bootD);
-    B(v, 'foot' + L, a, 1, -3, b, 1, 5, o.boot);
-    B(v, 'foot' + L, sa, 2, -2, sb, 3, 4, o.bootL);
-    B(v, 'shin' + L, sa, 4, -2, sb, 11, 2, o.boot);
-    B(v, 'shin' + L, sa, 6, 2, sb, 10, 2, o.armor);
-    B(v, 'shin' + L, sa, 10, -2, sb, 11, 2, o.trim);
-    B(v, 'leg' + L, a, 12, -3, b, 21, 3, o.trou);
-    // Layered lamellar thigh tassets with crisp trim hem
-    B(v, 'leg' + L, ta, 15, -4, tb, 21, 4, o.armor);
-    B(v, 'leg' + L, ta, 18, -4, tb, 18, 4, o.armorD);
-    B(v, 'leg' + L, ta, 15, -4, tb, 15, 4, o.trim);
-  }
+  // Liu-Bai-spec contoured cuffed war-boots + flared chamfered lamellar thigh tassets with ball-and-socket hip overlap!
+  sculptBootLegs(v, {
+    x0: 2, x1: 7, z0: -3, z1: 3, knee: 12, hip: 22, toe: 5,
+    trou: o.trou, boot: o.boot, bootD: o.bootD, bootL: o.bootL,
+    greave: o.armor, greaveTrim: o.trim,
+  });
+  sculptSkirtHalves(v, {
+    hip: 22, yBot: 15, xOutTop: 8, xOutBot: 9, z0: -4, z1: 4,
+    base: o.armor, dark: o.armorD, trim: o.trim, hipOverlap: true,
+  });
 }
 
 function addCape(v: V, w: number, col: number, colD: number, colL: number, trim: number, len = 26) {
   v.bone('clA1', 'cape', 0, 36, -6.5).bone('clA2', 'clA1', 0, 22, -7.5);
-  B(v, 'clA1', -w, 22, -7, w - 1, 36, -6, col);
-  B(v, 'clA1', -w, 34, -7, w - 1, 36, -6, colL);
-  B(v, 'clA1', -w, 22, -7, -w, 36, -6, trim);
-  B(v, 'clA1', w - 1, 22, -7, w - 1, 36, -6, trim);
-  // Subtle vertical drapery shadows (clean straight columns, zero diagonal noise)
-  B(v, 'clA1', -Math.floor(w * 0.5), 22, -7, -Math.floor(w * 0.5), 33, -7, colD);
-  B(v, 'clA1', Math.floor(w * 0.5) - 1, 22, -7, Math.floor(w * 0.5) - 1, 33, -7, colD);
   const y0 = Math.max(4, 36 - len);
-  B(v, 'clA2', -w - 1, y0, -8, w, 21, -7, col);
-  B(v, 'clA2', -w - 1, y0, -8, w, y0 + 1, -7, colD);
-  B(v, 'clA2', -w - 1, y0 + 2, -8, w, y0 + 2, -7, trim);
-  B(v, 'clA2', -w - 1, y0, -8, -w - 1, 21, -7, trim);
-  B(v, 'clA2', w, y0, -8, w, 21, -7, trim);
+  sculptDrapedCape(v, {
+    partTop: 'clA1', partBot: 'clA2', yTop: 36, yMid: 21, yBot: y0,
+    wTop: Math.max(6, w - 1), wBot: w + 1, zBack: -7,
+    col, colD, colL, trim,
+  });
 }
 
 // ================================================================== 1. 赵云（常山赵子龙 · 白袍银甲龙胆枪）
@@ -83,15 +71,13 @@ function buildZhaoYun(): V {
   B(v, 'chest', -1, 30, 6, 1, 33, 6, NV); B(v, 'spine', -2, 24, 5, 0, 29, 5, NV);
   B(v, 'neck', -2, 38, -2, 1, 40, 2, SK).box(-2, 38, -2, 1, 38, 2, SK_D);
 
-  // Sloped white mantle shoulder caps + cloud-embossed silver pauldrons + sleek white sleeves & silver vambraces
+  // Curved cloud-embossed silver pauldrons + chamfered white sleeves & banded silver vambraces
   for (const [L, s] of SIDES) {
-    const [ua, ub] = MX(s, 9, 14), [fa, fb] = MX(s, 10, 13), ox = s > 0 ? 14 : -15;
-    B(v, 'arm' + L, ua, 31, -3, ub, 36, 3, SIL);
-    B(v, 'arm' + L, ua, 36, -3, ub, 37, 3, WH); B(v, 'arm' + L, ox, 37, -3, ox, 37, 3, null);
-    B(v, 'arm' + L, ua, 33, -3, ub, 34, 3, SIL_L); B(v, 'arm' + L, ua, 31, -3, ub, 31, 3, NV);
-    B(v, 'arm' + L, fa, 28, -2, fb, 30, 2, WH);
-    B(v, 'fore' + L, fa, 21, -2, fb, 27, 2, SIL); B(v, 'fore' + L, fa, 24, -2, fb, 25, 2, SIL_L);
-    B(v, 'fore' + L, fa, 21, -2, fb, 22, 2, NV);
+    const [fa, fb] = MX(s, 10, 13);
+    sculptLimb(v, 'arm' + L, fa, 28, -2, fb, 35, 2, WH, { colD: WH_D, r: 1 });
+    sculptPauldron(v, 'arm' + L, s, 9, 14, 31, 37, -3, 3, { base: SIL, dark: SIL_D, light: WH, trim: NV, lace: SIL_L });
+    sculptLimb(v, 'fore' + L, fa, 21, -2, fb, 27, 2, SIL, { colL: SIL_L, colD: NV, r: 1 });
+    armBracer(v, 'fore' + L, fa, fb, 21, 26, -2, 2, SIL, SIL_D, NV);
     B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
 
@@ -183,16 +169,13 @@ function buildLuBu(): V {
   B(v, 'chest', 6, 38, -5, 7, 42, 0, CR); B(v, 'chest', 6, 42, -5, 7, 42, 0, GD_L);
   B(v, 'neck', -2, 38, -2, 1, 40, 2, SK).box(-2, 38, -2, 1, 38, 2, SK_D);
 
-  // Massive Obsidian & Gold Dragon-Scale Pauldrons + crimson mantle folds + armored vambraces
+  // Curved multi-tier Obsidian & Gold Dragon-Scale Pauldrons + chamfered armored vambraces
   for (const [L, s] of SIDES) {
-    const [ua, ub] = MX(s, 10, 16), [fa, fb] = MX(s, 11, 14), ox = s > 0 ? 16 : -17;
-    B(v, 'arm' + L, ua, 31, -4, ub, 37, 4, BK);
-    B(v, 'arm' + L, ua, 37, -4, ub, 38, 4, CR_L); B(v, 'arm' + L, ox, 38, -4, ox, 38, 4, null);
-    B(v, 'arm' + L, ua, 36, -4, ub, 36, 4, GD_L); B(v, 'arm' + L, ua, 33, -4, ub, 33, 4, GD);
-    B(v, 'arm' + L, ua, 31, -4, ub, 31, 4, GD_L);
-    B(v, 'arm' + L, fa, 28, -2, fb, 30, 2, BK_L);
-    B(v, 'fore' + L, fa, 21, -2, fb, 27, 2, BK); B(v, 'fore' + L, fa, 24, -2, fb, 25, 2, GD);
-    B(v, 'fore' + L, fa, 21, -2, fb, 22, 2, GD_L);
+    const [fa, fb] = MX(s, 11, 14);
+    sculptLimb(v, 'arm' + L, fa, 28, -2, fb, 35, 2, BK_L, { colD: BK_D, r: 1 });
+    sculptPauldron(v, 'arm' + L, s, 10, 16, 31, 38, -4, 4, { base: BK, dark: BK_D, light: CR_L, trim: GD_L, lace: GD });
+    sculptLimb(v, 'fore' + L, fa, 21, -2, fb, 27, 2, BK, { colL: GD, colD: GD_L, r: 1 });
+    armBracer(v, 'fore' + L, fa, fb, 21, 26, -2, 2, BK, GD_D, GD_L);
     B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
 
@@ -290,15 +273,13 @@ function buildXiahouDun(): V {
   for (const x of [-4, -1, 2]) B(v, 'chest', x, 33, 6, x, 33, 6, IR_L);
   B(v, 'neck', -3, 38, -2, 2, 40, 2, SK).box(-3, 38, -2, 2, 38, 2, SK_D);
 
-  // Heavy Layered Multi-Tier Obsidian Shoulder Plates laced with crimson cords (xiahoudun.png!)
+  // Curved Multi-Tier Obsidian Shoulder Plates laced with crimson cords + banded vambraces
   for (const [L, s] of SIDES) {
-    const [ua, ub] = MX(s, 10, 16), [fa, fb] = MX(s, 11, 14), ox = s > 0 ? 16 : -17;
-    B(v, 'arm' + L, ua, 31, -4, ub, 37, 4, IR);
-    B(v, 'arm' + L, ua, 37, -4, ub, 38, 4, IR_L); B(v, 'arm' + L, ox, 38, -4, ox, 38, 4, null);
-    B(v, 'arm' + L, ua, 35, -4, ub, 35, 4, CR_L); B(v, 'arm' + L, ua, 32, -4, ub, 32, 4, CR_L);
-    B(v, 'arm' + L, fa, 28, -2, fb, 30, 2, CR_D);
-    B(v, 'fore' + L, fa, 21, -2, fb, 27, 2, IR); B(v, 'fore' + L, fa, 24, -2, fb, 24, 2, IR_L);
-    B(v, 'fore' + L, fa, 21, -2, fb, 22, 2, CR_L);
+    const [fa, fb] = MX(s, 11, 14);
+    sculptLimb(v, 'arm' + L, fa, 28, -2, fb, 35, 2, CR_D, { r: 1 });
+    sculptPauldron(v, 'arm' + L, s, 10, 16, 31, 38, -4, 4, { base: IR, dark: IR_D, light: IR_L, trim: CR_L, lace: CR_L });
+    sculptLimb(v, 'fore' + L, fa, 21, -2, fb, 27, 2, IR, { colL: IR_L, colD: CR_L, r: 1 });
+    armBracer(v, 'fore' + L, fa, fb, 21, 26, -2, 2, IR, IR_L, CR_L);
     B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
 
@@ -386,13 +367,13 @@ function buildLuXun(): V {
   B(v, 'chest', -7, 32, 5, -6, 32, 5, SIL); B(v, 'chest', 5, 32, 5, 6, 32, 5, SIL);
   B(v, 'neck', -2, 38, -2, 1, 40, 2, SK).box(-2, 38, -2, 1, 38, 2, SK_D);
 
-  // Sloped celadon-jade brocade sleeves + dark-mahogany leather bracers trimmed with sculpted silver cloud cuffs (luxun.png!)
+  // Chamfered graceful celadon-jade brocade sleeves + dark-mahogany banded leather bracers with silver cloud cuffs (luxun.png!)
   for (const [L, s] of SIDES) {
-    const [ua, ub] = MX(s, 8, 13), [fa, fb] = MX(s, 9, 12), ox = s > 0 ? 13 : -14;
-    B(v, 'arm' + L, ua, 29, -3, ub, 37, 3, CEL);
-    B(v, 'arm' + L, ua, 36, -3, ub, 37, 3, CEL_L); B(v, 'arm' + L, ox, 37, -3, ox, 37, 3, null);
-    B(v, 'arm' + L, ua, 31, 2, ub, 35, 3, WH_L); // silver-white cloud brocade stripe on sleeve
-    armBracer(v, 'fore' + L, fa, fb, 21, 27, -2, 2, BR, BR_D, SIL_L); // sculpted silver cloud cuff trim (luxun.png!)
+    const [ua, ub] = MX(s, 8, 13), [fa, fb] = MX(s, 9, 12);
+    sculptLimb(v, 'arm' + L, ua, 29, -3, ub, 37, 3, CEL, { colL: CEL_L, colD: CEL_D, taperSide: s });
+    B(v, 'arm' + L, ua + 1, 31, 2, ub - 1, 35, 3, WH_L);
+    sculptLimb(v, 'fore' + L, fa, 21, -2, fb, 28, 2, BR, { r: 1 });
+    armBracer(v, 'fore' + L, fa, fb, 21, 27, -2, 2, BR, BR_D, SIL_L);
     B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, SK).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, SK_D);
   }
 

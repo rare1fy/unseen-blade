@@ -9,7 +9,7 @@
 import { VoxChar, type Col } from '../../look/voxkit';
 import { CELL, type V } from '../../bestiary/kit';
 import { ROSTER, type ModelDef } from '../../bestiary/models';
-import { sculptHead, armBracer } from './fine_kit';
+import { sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape, sculptHand, layeredBelt } from './fine_kit';
 
 const Y = 0xe4b230, Y_L = 0xf7d86c, Y_D = 0x9c6c16, GLOW = 0xffd84a, GLOW_D = 0xf0b030, GOLD = 0xe4b440, GOLD_D = 0xa67a1e;
 const SKIN = 0xd2966e, SKIN_D = 0x9e6848, HAIR = 0x221814, EYE = 0x140e0a, MOUTH = 0x4e2a1c, LINEN = 0xb8ae96, LINEN_D = 0x7a6e5a;
@@ -58,13 +58,21 @@ function sandalLegs(v: V, o: { x0: number; x1: number; z0: number; z1: number; k
   const sk = o.skin ?? SKIN, zs = o.z1 - 1;
   for (const [L, s] of SIDES) {
     const wide = o.x1 - o.x0 >= 5, [a, b] = MX(s, o.x0, o.x1), [sa, sb] = MX(s, o.x0 + (wide ? 1 : 0), o.x1 - 1), f = 'foot' + L;
-    B(v, f, a, 0, o.z0, b, 0, o.toe, STRAW_D); B(v, f, a, 1, o.z0, b, 1, o.toe, STRAW);
-    B(v, f, sa, 2, o.z0, sb, 3, o.toe - 1, sk);
-    if (o.wrap) B(v, f, sa, 2, o.z0, sb, 3, o.z0 + 2, LINEN);
+    cbox2(v, f, a, 0, o.z0, b, 0, o.toe, STRAW_D, 1);
+    cbox2(v, f, a, 1, o.z0, b, 1, o.toe, STRAW, 1);
+    cbox2(v, f, sa, 2, o.z0, sb, 3, o.toe - 1, sk, 1);
+    if (o.wrap) cbox2(v, f, sa, 2, o.z0, sb, 3, o.z0 + 2, LINEN, 1);
     B(v, f, sa, 2, zs, sb, 3, zs, STRAW_D);
-    B(v, 'shin' + L, sa, 4, o.z0, sb, o.knee - 1, zs, o.wrap ? LINEN : sk);
-    if (o.wrap) B(v, 'shin' + L, sa, o.knee - 1, o.z0, sb, o.knee - 1, zs, LINEN_D).box(sa, 6, o.z0, sb, 6, zs, LINEN_D);
-    B(v, 'leg' + L, a, o.knee, o.z0, b, o.hip - 1, o.z1, o.trou);
+    cbox2(v, 'shin' + L, sa, 4, o.z0, sb, o.knee - 1, zs, o.wrap ? LINEN : sk, 1);
+    if (o.wrap) {
+      cbox2(v, 'shin' + L, sa, o.knee - 1, o.z0, sb, o.knee - 1, zs, LINEN_D, 1);
+      for (let y = 4; y < o.knee - 1; y += 2) {
+        cbox2(v, 'shin' + L, sa, y, o.z0, sb, y, zs, LINEN_D, 1);
+        const cx = ((y >> 1) & 1) ? sa : sb;
+        B(v, 'shin' + L, cx, y + 1, zs, cx, y + 1, zs, LINEN_D);
+      }
+    }
+    cbox2(v, 'leg' + L, a, o.knee, o.z0, b, o.hip - 1, o.z1, o.trou, (b - a >= 5 && o.z1 - o.z0 >= 5) ? 2 : 1);
   }
 }
 /** a man's face on the front plane z = F: 2-row eyes, a frown (the brow on the eyes, its outer half a row thicker), a nose one cell
@@ -137,14 +145,16 @@ function soldier(elite: boolean, bow: boolean): V {
   skel(v, { hip: 20, spine: 24, chest: 30, neck: 38, head: 40, jaw: [44, 4], hat: 54, cape: [36, -6], sh: [13, 38, 1], fore: 30, hand: 22,
     weapon: bow ? [-13, 20, 1] : [-13, 19, 1], offhand: bow ? [13, 19, 1] : [13, 20, 1], leg: 5, knee: 10 });
   sandalLegs(v, { x0: 2, x1: 7, z0: -2, z1: 3, knee: 10, hip: 20, trou: TROU, wrap: true, toe: 5 });
-  // the short jacket's skirt on the thighs: flared A-line hem (!bow) + clean layered side hip guard
-  for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 0, 8), [fa, fb] = MX(s, 0, 9), [oa, ob] = MX(s, 7, 8), [pa, pb] = MX(s, 4, 5);
-    B(v, 'leg' + L, a, 16, -5, b, 19, 5, JK);
-    B(v, 'leg' + L, bow ? a : fa, 14, -5, bow ? b : fb, 15, 5, JK).box(bow ? a : fa, 14, -5, bow ? b : fb, 14, 5, TRIM);
-    if (!bow) {
-      B(v, 'leg' + L, pa, 16, 5, pb, 19, 5, JK_L);
-      B(v, 'leg' + L, oa, 15, -3, ob, 19, 3, LEA).box(oa, 19, -3, ob, 19, 3, LEA_L).box(oa, 15, -3, ob, 15, 3, LEA_D);
+  // Liu-Bai-spec flared chamfered A-line jacket skirt with ball-and-socket hip overlap & vertical pleat shading
+  sculptSkirtHalves(v, {
+    hip: 20, yBot: 14, xOutTop: 8, xOutBot: bow ? 8 : 9, z0: -5, z1: 5,
+    base: JK, dark: JK_D, light: JK_L, trim: TRIM, hipOverlap: true,
+  });
+  if (!bow) {
+    for (const [L, s] of SIDES) {
+      const [oa, ob] = MX(s, 7, 8);
+      cbox2(v, 'leg' + L, oa, 15, -3, ob, 19, 3, LEA, 1);
+      B(v, 'leg' + L, oa, 19, -2, ob, 19, 2, LEA_L).box(oa, 15, -2, ob, 15, 2, LEA_D);
     }
   }
   // hips & cinched waist (V-taper silhouette!): leather sash with restrained single bronze clasp & simple dark hip pouch
@@ -172,34 +182,27 @@ function soldier(elite: boolean, bow: boolean): V {
     B(v, 'chest', -8, 32, 5, 7, 33, 5, LEA_D);
     B(v, 'spine', -6, 24, 5, -5, 29, 5, LEA).box(4, 24, 5, 5, 29, 5, LEA).box(-6, 25, -5, 5, 28, -5, LEA_D);
   }
-  // arms: naturally sloped muscular shoulders (chamfered outer top edge!) + clean folded sleeve & wrapped forearm
+  // arms: Liu-Bai-spec chamfered organic sleeves, curved dome elite pauldrons & banded forearms
   for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 10, 15), [fa, fb] = MX(s, 11, 14), [sa, sb] = MX(s, 12, 14), outerX = s > 0 ? 15 : -16;
-    B(v, 'arm' + L, a, 30, -2, b, 37, 3, JK).box(a, 37, -2, b, 37, 3, JK_L).box(a, 30, -2, b, 30, 3, JK_D);
-    B(v, 'arm' + L, outerX, 37, -2, outerX, 37, 3, null);                      // sloped natural shoulder line!
-    B(v, 'arm' + L, outerX, 36, -2, outerX, 36, -2, null).box(outerX, 36, 3, outerX, 36, 3, null);
+    const [a, b] = MX(s, 10, 15), [fa, fb] = MX(s, 11, 14);
+    sculptLimb(v, 'arm' + L, a, 30, -2, b, 37, 3, JK, { colL: JK_L, colD: JK_D, taperSide: s });
     if (!bow) {
-      B(v, 'arm' + L, sa, 34, -2, sb, 37, 3, LEA).box(sa, 37, -2, sb, 37, 3, LEA_L).box(outerX, 34, -1, outerX, 36, 2, LEA);
+      const [sa, sb] = MX(s, 12, 14);
+      cbox2(v, 'arm' + L, sa, 34, -2, sb, 36, 3, LEA, 1);
       if (elite) {
-        // Elite 黄巾百夫长: heavy layered iron-and-gold pauldrons flaring outward over both shoulders!
-        const [pa, pb] = MX(s, 11, 17);
-        B(v, 'arm' + L, pa, 33, -4, pb, 37, 4, 0x3e4450).box(pa, 38, -3, s > 0 ? 16 : -17, 38, 3, 0x5c6474)
-          .box(pa, 33, -4, pb, 33, 4, GOLD).box(pa, 36, -4, pb, 36, 4, GOLD_D);
+        sculptPauldron(v, 'arm' + L, s, 11, 17, 33, 38, -4, 4, { base: 0x3e4450, dark: 0x262a32, light: 0x5c6474, trim: GOLD, lace: GOLD_D });
       }
     } else if (elite && s < 0) {
-      // Elite 黄巾神射: asymmetric right iron-leather archer shoulder guard!
-      B(v, 'armR', -17, 34, -3, -11, 38, 4, 0x4a3828).box(-17, 34, -3, -11, 34, 4, GOLD).box(-16, 38, -2, -11, 38, 3, 0x6c543c);
+      sculptPauldron(v, 'armR', -1, 11, 17, 34, 38, -3, 4, { base: 0x4a3828, dark: 0x2e2218, light: 0x6c543c, trim: GOLD });
     }
-    B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, SKIN).box(fa, 22, -2, fb, 25, 2, LINEN).box(fa, 22, -2, fb, 22, 2, LINEN_D).box(fa, 24, -2, fb, 24, 2, LINEN_D);
-    if (!bow) B(v, 'fore' + L, fa, 25, -2, fb, 25, 2, elite ? 0x3e4450 : LEA);
+    sculptLimb(v, 'fore' + L, fa, 22, -2, fb, 29, 2, SKIN, { r: 1 });
+    armBracer(v, 'fore' + L, fa, fb, 22, 25, -2, 2, LINEN, LINEN_D, !bow ? (elite ? 0x3e4450 : LEA) : LINEN_D);
   }
   if (elite) {
-    // Sweeping articulated officer cape (`cape` bone — swings dynamically in combat!)
     if (!bow) {
-      B(v, 'cape', -10, 14, -8, 9, 36, -7, 0x6e241e).box(-8, 15, -9, 7, 34, -9, 0x8e3026).box(-10, 14, -9, 9, 15, -7, GOLD);
+      sculptDrapedCape(v, { partTop: 'cape', yTop: 36, yBot: 14, wTop: 8, wBot: 10, zBack: -7, col: 0x6e241e, colD: 0x4c1612, colL: 0x8e3026, trim: GOLD });
     } else {
-      // Elite archer half-mantle & twin eagle feathers on turban!
-      B(v, 'cape', -10, 20, -8, 1, 36, -7, 0x3a4424).box(-10, 20, -8, 1, 21, -7, GOLD);
+      sculptDrapedCape(v, { partTop: 'cape', yTop: 36, yBot: 20, wTop: 6, wBot: 8, zBack: -7, col: 0x3a4424, colD: 0x262d18, trim: GOLD });
       B(v, 'head', 6, 53, -1, 7, 62, 0, 0xf2eee4).box(6, 59, -1, 7, 62, 0, GOLD).box(8, 55, -2, 8, 60, -1, 0xe8e0cc);
     }
   }
@@ -318,24 +321,25 @@ function brute(elite: boolean): V {
   B(v, 'chest', -6, 32, 7, 5, 41, 7, SK).box(-6, 35, 7, 5, 35, 7, SKD).box(-6, 41, 4, 5, 41, 7, 0xcf8e64);
   B(v, 'chest', -8, 32, 7, -7, 41, 8, VEST_L).box(6, 32, 7, 7, 41, 8, VEST_L);
   B(v, 'neck', -4, 42, -3, 3, 43, 2, SK); B(v, 'neck', -4, 42, -3, 3, 42, 2, SKD);
-  // sloped muscular bare shoulders & arms; ELITE gets massive spiked black-iron shoulder pauldrons & crimson war-cape!
+  // Liu-Bai-spec chamfered bare muscular arms, curved dome elite pauldrons & contoured hands
   for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 16, 25), [fa, fb] = MX(s, 17, 24), ox = s > 0 ? 25 : -26;
-    B(v, 'arm' + L, a, 32, -4, b, 41, 5, SK).box(a, 41, -4, b, 41, 5, 0xcf8e64);
-    B(v, 'arm' + L, ox, 40, -4, ox, 41, 5, null).box(s > 0 ? 24 : -25, 41, -4, s > 0 ? 24 : -25, 41, 5, null);
+    const [a, b] = MX(s, 16, 25), [fa, fb] = MX(s, 17, 24);
+    sculptLimb(v, 'arm' + L, a, 32, -4, b, 41, 5, SK, { colL: 0xcf8e64, colD: SKD, taperSide: s });
     if (elite) {
-      const [pa, pb] = MX(s, 16, 27), spx = s > 0 ? 25 : -26;
-      B(v, 'arm' + L, pa, 35, -6, pb, 42, 6, 0x363a44).box(pa, 35, -6, pb, 35, 6, GOLD).box(pa, 42, -5, pb, 42, 5, 0x565c6c);
+      sculptPauldron(v, 'arm' + L, s, 16, 27, 35, 42, -6, 6, { base: 0x363a44, dark: 0x22252c, light: 0x565c6c, trim: GOLD });
+      const spx = s > 0 ? 24 : -25;
       B(v, 'arm' + L, spx, 43, -1, spx + (s > 0 ? 1 : -1), 46, 1, GOLD);
     }
-    B(v, 'fore' + L, fa, 26, -4, fb, 31, 4, SK).box(a, 22, -4, b, 25, 5, WRAP).box(a, 25, -4, b, 25, 5, elite ? GOLD_D : LINEN_D);
+    sculptLimb(v, 'fore' + L, fa, 26, -4, fb, 31, 4, SK, { r: 2 });
+    cbox2(v, 'fore' + L, a, 22, -4, b, 25, 5, WRAP, 2);
+    cbox2(v, 'fore' + L, a, 25, -4, b, 25, 5, elite ? GOLD_D : LINEN_D, 2);
+    cbox2(v, 'fore' + L, a, 23, -4, b, 23, 5, elite ? GOLD_D : LINEN_D, 2);
   }
   if (elite) {
-    B(v, 'cape', -14, 14, -10, 13, 40, -9, 0x6a221c).box(-14, 14, -10, 13, 15, -9, GOLD);
-    B(v, 'cape', -10, 14, -10, -7, 17, -10, null).box(5, 14, -10, 8, 16, -10, null);
+    sculptDrapedCape(v, { partTop: 'cape', yTop: 40, yBot: 14, wTop: 12, wBot: 14, zBack: -9, col: 0x6a221c, colD: 0x481612, trim: GOLD });
   }
-  B(v, 'handL', 18, 16, -2, 24, 21, 4, SKD).box(24, 16, -2, 24, 20, 4, 0x6e4228);
-  B(v, 'handR', -25, 16, -2, -19, 21, 4, SKD).box(-25, 16, -2, -25, 20, 4, 0x6e4228).box(-22, 18, -2, -21, 19, 4, null);
+  sculptHand(v, 'handL', 1, 18, 23, 16, 21, -2, 3, SKD, 0x6e4228);
+  sculptHand(v, 'handR', -1, -24, -19, 16, 21, -2, 3, SKD, 0x6e4228, { x0: -22, x1: -21, y0: 18, y1: 19 });
   // Liu-Bai-spec sculpted 14-wide burly brute head + 3D ears + fierce tapered beard (eliminates 16-wide pancake!)
   sculptHead(v, { y0: 44, y1: 59, w: 7, F: 6, zBack: -7, skin: SK, skinD: SKD, style: 'burly', earY: 49 });
   hair(v, { y: 50, back: -4, side: 5, front: 2, skin: SK });
@@ -388,10 +392,11 @@ function taoist(elite: boolean): V {
     .box(4, 21, -7, 4, 22, -7, 0xc8302a).box(2, 12, -11, 6, 12, -7, 0x7a5020);
   // two articulated talismans hanging from the sash (pendR / pendL), one cell proud of the robe
   for (const [x, pn] of [[-7, 'pendR'], [-3, 'pendL']] as const) B(v, pn, x, 12, 6, x + 2, 21, 6, PAPER, elite ? 1 : 0).box(x + 1, 13, 6, x + 1, 19, 6, INK);
-  // arms: sloped Taoist shoulder + TRUE bell-flared wide sleeve on forearm
+  // arms: chamfered sloped Taoist sleeves + bell-flared cuffs + vertical drapery folds on robe
+  for (const x of [-6, -2, 1, 5]) { B(v, 'robe3', x, 3, 9, x, 5, 9, ROBE_D); B(v, 'robe2', x, 7, 7, x, 13, 7, ROBE_D); B(v, 'robe1', x, 15, 5, x, 20, 5, ROBE_D); }
   for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 8, 13), [wa, wb] = MX(s, 8, 16), ox = s > 0 ? 13 : -14;
-    B(v, 'arm' + L, a, 30, -2, b, 37, 3, ROBE).box(a, 37, -2, b, 37, 3, 0xdcb04c).box(ox, 37, -2, ox, 37, 3, null);
+    const [a, b] = MX(s, 8, 13), [wa, wb] = MX(s, 8, 16);
+    sculptLimb(v, 'arm' + L, a, 30, -2, b, 37, 3, ROBE, { colL: 0xdcb04c, colD: ROBE_D, taperSide: s });
     cbox2(v, 'fore' + L, a, 27, -3, b, 29, 4, ROBE, 1);
     cbox2(v, 'fore' + L, wa, 22, -4, wb, 26, 5, ROBE, 2);
     cbox2(v, 'fore' + L, wa, 22, -4, wb, 23, 5, TRIM, 2);
@@ -413,7 +418,7 @@ function taoist(elite: boolean): V {
     cbox2(v, 'head', -4, 56, -4, 3, 62, 3, BLACK, 1);
     B(v, 'head', -4, 57, 3, 3, 57, 3, GOLD).box(-3, 63, -3, 2, 65, 2, GOLD).box(-2, 66, -2, 1, 67, 1, GLOW, 1);
     B(v, 'head', -7, 60, 0, 6, 60, 0, GOLD).box(-7, 60, 0, -7, 60, 0, GLOW, 1).box(6, 60, 0, 6, 60, 0, GLOW, 1);
-    B(v, 'cape', -10, 10, -8, 9, 36, -7, BLACK).box(-10, 10, -8, 9, 12, -7, GOLD).box(-10, 34, -8, 9, 36, -7, GOLD_D);
+    sculptDrapedCape(v, { partTop: 'cape', yTop: 36, yBot: 10, wTop: 8, wBot: 10, zBack: -7, col: BLACK, colD: 0x100e10, colL: 0x322c34, trim: GOLD });
   }
   // the peach-wood sword: a dark grip, a red tassel on swTassel under the pommel, a guard, the wooden blade (elite: gilded glowing ritual sword!)
   B(v, 'weapon', -12, 18, -4, -11, 19, 3, 0x3a2418).box(-12, 17, -5, -11, 20, -5, elite ? GOLD : PEACH_D);
@@ -471,17 +476,21 @@ function boss(): V {
   const SK_B = 0xe07e58, SK_BD = 0xb45436, BD = 0xb83c22, BD_D = 0x7c2414, TAL_R = 0xc82c22, TAL_Y = 0xf8d448;
   skel(v, { hip: 20, spine: 26, chest: 36, neck: 46, head: 48, jaw: [52, 4], hat: 64, cape: [44, -8], sh: [21, 46, 1], fore: 34, hand: 24,
     weapon: [-21, 21, 1], offhand: [21, 21, 1], leg: 7, knee: 10 });
-  // high boots, dark trousers; sweeping bright-yellow Yellow-Turban warlord robe skirt with dark-brown border
-  for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 2, 11), [sa, sb] = MX(s, 3, 10), [ka, kb] = MX(s, 0, 13);
-    B(v, 'foot' + L, a, 0, -4, b, 0, 7, 0x161212).box(a, 1, -4, b, 1, 6, BOOT).box(sa, 2, -4, sb, 3, 6, BOOT);
-    B(v, 'shin' + L, sa, 4, -4, sb, 9, 4, BOOT).box(sa, 8, -4, sb, 9, 4, BOOT_L);
-    B(v, 'leg' + L, a, 10, -4, b, 19, 5, TROU);
-    B(v, 'leg' + L, ka, 10, -6, kb, 19, 7, YR).box(ka, 10, -6, kb, 10, 7, COLLAR).box(ka, 11, -6, kb, 11, 7, YR_D);
-  }
-  // hips in bright yellow robe + dark brown waist sash with hollow 3D gold buckle & banded sleeves
-  cbox2(v, 'hips', -14, 20, -8, 13, 23, 7, YR, 2); cbox2(v, 'hips', -15, 24, -9, 14, 25, 8, BELT, 2);
-  B(v, 'hips', -3, 23, 9, 2, 26, 9, GOLD).box(-1, 24, 9, 0, 25, 9, COLLAR_D);
+  // Liu-Bai-spec contoured cuffed war-boots + flared chamfered A-line Taoist war-robe skirt with ball-and-socket hip overlap & vertical drapery folds!
+  sculptBootLegs(v, {
+    x0: 2, x1: 10, z0: -4, z1: 5, knee: 10, hip: 20,
+    trou: TROU, boot: BOOT, bootD: 0x161212, bootL: BOOT_L, toe: 7,
+  });
+  sculptSkirtHalves(v, {
+    hip: 20, yBot: 10, xOutTop: 12, xOutBot: 14, z0: -6, z1: 7,
+    base: YR, dark: YR_D, light: YR_L, trim: COLLAR, hipOverlap: true,
+  });
+  // hips in bright yellow robe + layered dark brown waist sash, hollow 3D gold buckle & hanging cloth streamer
+  cbox2(v, 'hips', -13, 20, -7, 12, 23, 6, YR, 2);
+  layeredBelt(v, 'hips', -14, 13, 24, -8, 7, {
+    sash: BELT, sashD: COLLAR_D, strap: COLLAR, buckle: GOLD, buckleHole: COLLAR_D,
+    tailX: 4, tailY0: 14, tailC: BELT, r: 2,
+  });
   cbox2(v, 'spine', -13, 26, -8, 12, 35, 7, YR, 2); cbox2(v, 'chest', -16, 36, -8, 15, 44, 7, YR, 2); cbox2(v, 'chest', -13, 45, -7, 12, 45, 6, YR_L, 2);
   // 宽阔深褐交领斜襟（高度对齐 chulei.png：黄外襟包深褐里领，自颈侧斜落至胸腹）
   for (let i = 0; i < 11; i++) {
@@ -499,16 +508,17 @@ function boss(): V {
   B(v, 'chest', 5, 34, -9, 7, 47, -8, 0x5c3a1e).box(7, 47, -9, 10, 52, -8, 0x7c5426).box(8, 49, -9, 9, 50, -8, null);
   B(v, 'chest', 9, 37, -9, 10, 46, -9, TAL_R).box(9, 44, -9, 9, 44, -9, TAL_Y).box(9, 41, -9, 9, 41, -9, TAL_Y).box(9, 38, -9, 9, 38, -9, TAL_Y);
   B(v, 'neck', -4, 46, -2, 3, 47, 1, SK_B); B(v, 'neck', -4, 46, -2, 3, 46, 1, SK_BD);
-  // arms: broad bright-yellow robe shoulders & sleeves (matching chulei.png) + dark leather/iron bracers
+  // arms: Liu-Bai-spec chamfered curved yellow war-robe sleeves + layered draped shoulder cap + banded bracers + contoured hands (replaces giant rectangular brick arms!)
   for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 16, 25), [pa, pb] = MX(s, 16, 26), [fa, fb] = MX(s, 17, 24), ox = s > 0 ? 26 : -27;
-    B(v, 'arm' + L, a, 34, -4, b, 45, 5, YR).box(pa, 38, -5, pb, 44, 6, YR).box(pa, 38, -5, pb, 38, 6, YR_D).box(pa, 43, -5, pb, 44, 6, YR_L);
-    B(v, 'arm' + L, a, 45, -4, b, 45, 5, YR_L).box(ox, 43, -5, ox, 45, 6, null).box(s > 0 ? 25 : -26, 45, -5, s > 0 ? 25 : -26, 45, 6, null);
-    B(v, 'fore' + L, fa, 28, -4, fb, 33, 4, YR);
-    armBracer(v, 'fore' + L, a, b, 24, 27, -4, 5, COLLAR, COLLAR_D, IRON_L);
+    const [a, b] = MX(s, 16, 24), [fa, fb] = MX(s, 17, 23);
+    sculptLimb(v, 'arm' + L, a, 34, -4, b, 45, 5, YR, { colL: YR_L, colD: YR_D, taperSide: s, r: 2 });
+    sculptPauldron(v, 'arm' + L, s, 16, 25, 38, 45, -5, 6, { base: YR, dark: YR_D, light: YR_L, trim: COLLAR, lace: YR_D });
+    sculptLimb(v, 'fore' + L, fa, 28, -4, fb, 33, 4, YR, { colD: YR_D, r: 2 });
+    cbox2(v, 'fore' + L, fa, 24, -4, fb, 27, 4, COLLAR, 1);
+    B(v, 'fore' + L, fa + 1, 25, -4, fb - 1, 25, 4, COLLAR_D).box(fa + 1, 27, -4, fb - 1, 27, 4, IRON_L);
   }
-  B(v, 'handL', 18, 18, -2, 24, 23, 4, SK_B).box(24, 18, -2, 24, 22, 4, SK_BD);
-  B(v, 'handR', -25, 18, -2, -19, 23, 4, SK_B).box(-25, 18, -2, -25, 22, 4, SK_BD).box(-22, 20, -2, -21, 21, 4, null);
+  sculptHand(v, 'handL', 1, 18, 23, 18, 23, -2, 3, SK_B, SK_BD);
+  sculptHand(v, 'handR', -1, -24, -19, 18, 23, -2, 3, SK_B, SK_BD, { x0: -22, x1: -21, y0: 20, y1: 21 });
   // Liu-Bai-spec sculpted 14-wide burly warlord head (replaces 16-wide pancake!) + 3D ears + cheek spiral tattoo + reddish-copper full beard
   sculptHead(v, { y0: 48, y1: 63, w: 7, F: 6, zBack: -7, skin: SK_B, skinD: SK_BD, style: 'burly', earY: 53 });
   hair(v, { y: 52, back: -4, side: 5, front: 2, skin: SK_B });
@@ -552,11 +562,15 @@ function farmhand(sickle: boolean): V {
   skel(v, { hip: 20, spine: 24, chest: 30, neck: 38, head: 40, jaw: [44, 4], hat: 54, cape: [36, -6], sh: [12, 38, 0], fore: 30, hand: 22,
     weapon: [-12, 20, 0], offhand: [12, 20, 0], leg: 5, knee: 10 });
   sandalLegs(v, { x0: 2, x1: 7, z0: -3, z1: 3, knee: 10, hip: 20, trou: 0x3c3632, wrap: true, toe: 5 });
+  sculptSkirtHalves(v, {
+    hip: 20, yBot: 15, xOutTop: 8, xOutBot: 9, z0: -5, z1: 5,
+    base: coat, dark: cuff, trim: cuff, hipOverlap: true,
+  });
   for (const [side, sign] of SIDES) {
-    const [x0, x1] = MX(sign, 0, 9), [a, b] = MX(sign, 10, 15), [u, w] = MX(sign, 11, 14), ox = sign > 0 ? 15 : -16;
-    B(v, 'leg' + side, x0, 15, -5, x1, 19, 5, coat).box(x0, 15, -5, x1, 15, 5, cuff);
-    B(v, 'arm' + side, a, 31, -3, b, 37, 2, coat).box(a, 30, -3, b, 31, 2, cuff).box(ox, 37, -3, ox, 37, 2, null);
-    B(v, 'fore' + side, u, 24, -2, w, 29, 1, SKIN).box(u, 22, -2, w, 24, 1, LINEN_D);
+    const [a, b] = MX(sign, 10, 15), [u, w] = MX(sign, 11, 14);
+    sculptLimb(v, 'arm' + side, a, 30, -3, b, 37, 2, coat, { colD: cuff, taperSide: sign });
+    sculptLimb(v, 'fore' + side, u, 22, -2, w, 29, 1, SKIN, { r: 1 });
+    B(v, 'fore' + side, u, 22, -2, w, 24, 1, LINEN_D);
     B(v, 'hand' + side, u, 18, -2, w, 21, 1, SKIN_D);
   }
   cbox2(v, 'hips', -9, 20, -6, 8, 23, 5, 0x48382a, 2);

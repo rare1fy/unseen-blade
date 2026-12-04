@@ -19,7 +19,7 @@ import { VoxChar, type Col } from '../look/voxkit';
 import { BattleActor } from '../bestiary/battle';
 import { V3, scene, onUpdate } from '../engine/world';
 import { dh } from '../../debug/dh';
-import { sculptHead, armBracer } from './foes/fine_kit';
+import { sculptHead, armBracer, sculptLimb, sculptPauldron, sculptSkirtHalves, sculptDrapedCape, MX, SIDES } from './foes/fine_kit';
 
 type V = VoxChar;
 type Bones = Record<string, Bone>;
@@ -74,8 +74,11 @@ function buildChild(): V {
   LR(v, 'foot', 1, 0, -2, 3, 0, 3, C.SOLE); LR(v, 'foot', 1, 1, -2, 3, 1, 3, C.SHOE); LR(v, 'foot', 1, 1, 2, 3, 1, 3, 0x3c3636); LR(v, 'foot', 1, 2, -2, 3, 2, 1, C.SHOE);
   LR(v, 'shin', 1, 3, -2, 3, 8, 1, C.TROU); LR(v, 'shin', 1, 3, -2, 3, 3, 1, C.TROU_D);
   LR(v, 'leg', 0, 9, -3, 4, 15, 2, C.TROU);
-  // the jacket's skirt over each thigh to mid-thigh (each thigh carries its half, so a stride opens it), its hem a shade darker
-  LR(v, 'leg', 0, 12, -4, 4, 15, 3, C.JK); LR(v, 'leg', 0, 12, -4, 4, 12, 3, C.JK_D);
+  // Liu-Bai-spec flared chamfered child jacket skirt with hip overlap
+  sculptSkirtHalves(v, {
+    hip: 16, yBot: 12, xOutTop: 4, xOutBot: 5, z0: -4, z1: 3,
+    base: C.JK, dark: C.JK_D, light: C.JK_L, trim: C.JK_D, hipOverlap: true,
+  });
   // ---- hips, waist with the cloth sash (one cell proud) and its knot at the front, the chest with a soft shoulder line
   R(v, 'hips', -5, 16, -4, 4, 18, 3, C.JK);
   R(v, 'spine', -5, 19, -3, 4, 22, 2, C.JK); B(v, 'spine', -6, 19, -4, 5, 20, 3, C.SASH);
@@ -85,8 +88,11 @@ function buildChild(): V {
   // 交领: the light inner collar at the throat, the outer edge straight down the front to the sash
   B(v, 'chest', -2, 26, 3, 1, 27, 3, C.JK_L); B(v, 'chest', 2, 23, 3, 2, 27, 3, C.JK_D); B(v, 'spine', 2, 21, 3, 2, 22, 3, C.JK_D);
   B(v, 'neck', -2, 28, -2, 1, 29, 1, C.SKIN); B(v, 'neck', -2, 28, -2, 1, 28, 1, C.SKIN_D);
-  // ---- arms: sloped child sleeves, narrower forearm sleeves, small hands
-  LR(v, 'arm', 5, 22, -2, 8, 27, 1, C.JK); LR(v, 'arm', 5, 27, -2, 8, 27, 1, C.JK_L); LR(v, 'arm', 8, 27, -2, 8, 27, 1, null); LR(v, 'arm', 5, 22, -2, 8, 22, 1, C.JK_D);
+  // ---- arms: chamfered sloped child sleeves, narrower forearm sleeves, small hands
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 5, 8);
+    sculptLimb(v, 'arm' + L, a, 22, -2, b, 27, 1, C.JK, { colL: C.JK_L, colD: C.JK_D, taperSide: s, r: 1 });
+  }
   LR(v, 'fore', 6, 17, -1, 7, 21, 0, C.JK); LR(v, 'fore', 6, 17, -1, 7, 17, 0, C.JK_D);
   LR(v, 'hand', 6, 13, -1, 7, 16, 0, C.SKIN); LR(v, 'hand', 6, 13, -1, 7, 13, 0, C.SKIN_D);
   // ---- sculpted child head: Liu-Bai-spec tapered oval chin + 3D ears, strictly flat female face (ZERO nose!), seamless bangs & twin buns
@@ -250,15 +256,23 @@ function buildKiller(big: boolean): V {
     B(v, 'chest', -cw + 1, k.neck, -d, cw - 2, k.neck, d - 1, C.CLOAK_L);
     B(v, 'chest', -cw, y0, -d - 1, cw - 1, y0, -d - 1, C.CLOAK_D);
     const cz = -d - 2, bot = big ? 9 : 8;
-    B(v, 'cape', -cw - 1, bot, cz, cw, y0 - 1, cz, C.CLOAK); B(v, 'cape', -cw - 1, bot, cz, cw, bot + 1, cz, C.CLOAK_D);
-    for (const x of [-Math.round(cw * 0.45), Math.round(cw * 0.45) - 1]) B(v, 'cape', x, bot + 2, cz, x, y0 - 1, cz, C.CLOAK_D);
+    sculptDrapedCape(v, {
+      partTop: 'cape', yTop: y0 - 1, yBot: bot, wTop: cw, wBot: cw + 1, zBack: cz,
+      col: C.CLOAK, colD: C.CLOAK_D, colL: C.CLOAK_L, trim: C.CLOAK_D,
+    });
   }
-  // ---- arms: sloped cloaked shoulders, robe sleeve, leather bracers, gloved fists
+  // ---- arms: chamfered cloaked shoulders, curved dome mantle cap, leather bracers, gloved fists
   { const [a, b] = LX(k.ax, k.aw + 0.5), [fa, fb] = LX(k.ax, k.aw - 0.5), hand = k.wrist - k.hand0;
-    LR(v, 'arm', a, k.elbow, -2, b, k.neck - 1, 2, C.ROBE); LR(v, 'arm', a, k.neck - 6, -3, b + 1, k.neck - 1, 3, C.CLOAK); LR(v, 'arm', a, k.neck - 1, -3, b + 1, k.neck - 1, 3, C.CLOAK_L); LR(v, 'arm', b + 1, k.neck - 1, -3, b + 1, k.neck - 1, 3, null); LR(v, 'arm', a, k.neck - 6, -3, b + 1, k.neck - 6, 3, C.CLOAK_D);
-    LR(v, 'fore', fa, k.wrist, -2, fb, k.elbow - 1, 1, C.GLOVE_D); LR(v, 'fore', fa, k.elbow - 2, -2, fb, k.elbow - 1, 1, C.ROBE);
-    armBracer(v, 'foreL', fa, fb, k.wrist, k.elbow - 3, -2, 1, C.GLOVE_D, C.BELT, C.BRONZE);
-    armBracer(v, 'foreR', -1 - fb, -1 - fa, k.wrist, k.elbow - 3, -2, 1, C.GLOVE_D, C.BELT, C.BRONZE);
+    for (const [L, s] of SIDES) {
+      const [ua, ub] = MX(s, a, b), [f0, f1] = MX(s, fa, fb);
+      sculptLimb(v, 'arm' + L, ua, k.elbow, -2, ub, k.neck - 1, 2, C.ROBE, { colD: C.ROBE_D, taperSide: s });
+      sculptPauldron(v, 'arm' + L, s, a, b + 1, k.neck - 6, k.neck - 1, -3, 3, {
+        base: C.CLOAK, dark: C.CLOAK_D, light: C.CLOAK_L, trim: C.CLOAK_D,
+      });
+      sculptLimb(v, 'fore' + L, f0, k.wrist, -2, f1, k.elbow - 1, 1, C.GLOVE_D, { r: 1 });
+      B(v, 'fore' + L, f0, k.elbow - 2, -2, f1, k.elbow - 1, 1, C.ROBE);
+      armBracer(v, 'fore' + L, f0, f1, k.wrist, k.elbow - 3, -2, 1, C.GLOVE_D, C.BELT, C.BRONZE);
+    }
     LR(v, 'hand', fa, k.hand0, -2, fb, k.hand0 + hand - 1, 1, C.GLOVE);
   }
   // ---- sculpted rounded hood dome with tapered lower jaw contour over the shadowed face
@@ -423,9 +437,12 @@ function buildFather(): V {
   B(v, 'spine', -6, k.spine, d, 5, k.chest - 1, d, C.APRON); B(v, 'hips', -6, k.hip, d, 5, k.spine - 1, d, C.APRON);
   for (const x of [-5, 3]) B(v, 'chest', x, k.neck - 3, -d, x + 1, k.neck - 1, d, C.APRON_D);
   B(v, 'neck', -2, k.neck, -2, 1, k.head - 1, 1, C.SKIN); B(v, 'neck', -2, k.neck, -2, 1, k.neck, 1, C.SKIN_D);
-  // arms: sloped sleeves to the elbow, bare forearms, hands
+  // arms: chamfered sloped sleeves to the elbow, bare forearms, hands
   { const [a, b] = LX(k.ax, k.aw + 0.5), [fa, fb] = LX(k.ax, k.aw - 0.5);
-    LR(v, 'arm', a, k.elbow, -2, b, k.neck - 1, 2, C.JK); LR(v, 'arm', a, k.neck - 1, -2, b, k.neck - 1, 2, C.JK_L); LR(v, 'arm', b, k.neck - 1, -2, b, k.neck - 1, 2, null); LR(v, 'arm', a, k.elbow, -2, b, k.elbow, 2, C.JK_D);
+    for (const [L, s] of SIDES) {
+      const [ua, ub] = MX(s, a, b);
+      sculptLimb(v, 'arm' + L, ua, k.elbow, -2, ub, k.neck - 1, 2, C.JK, { colL: C.JK_L, colD: C.JK_D, taperSide: s });
+    }
     LR(v, 'fore', fa, k.wrist, -1, fb, k.elbow - 1, 1, C.SKIN); LR(v, 'hand', fa, k.hand0, -2, fb, k.wrist - 1, 1, C.SKIN); LR(v, 'hand', fa, k.hand0, -2, fb, k.hand0, 1, C.SKIN_D);
   }
   // sculpted Liu-Bai-spec craftsman head + tapered jaw + 3D ears + short beard & topknot

@@ -6,7 +6,7 @@
 import { VoxChar, type Col } from '../../look/voxkit';
 import { CELL, type V } from '../../bestiary/kit';
 import { ROSTER, type ModelDef } from '../../bestiary/models';
-import { sculptHead, armBracer } from './fine_kit';
+import { sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape, sandalLegs } from './fine_kit';
 
 const SKIN = 0xcc9670, SKIN_D = 0x9c6c4c, HAIR = 0x201814, EYE = 0x140e0a, MOUTH = 0x4a2a1c, LINEN = 0x9a917e, LINEN_D = 0x76705e, INNER = 0xe6dfcc;
 const STRAW = 0xc4a05a, STRAW_D = 0x9a7a3e, GOLD = 0xe2b040, GOLD_D = 0xb08424;
@@ -54,27 +54,40 @@ interface Man {
 }
 function body(v: V, o: Man) {
   const sk = o.skin ?? SKIN, TRIM = o.elite ? GOLD : o.trim;
-  // legs and feet
-  for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 2, 7), [sa, sb] = MX(s, 3, 6), f = 'foot' + L;
-    if (o.legs === 'boot') { B(v, f, a, 0, -2, b, 0, 5, 0x161212).box(a, 1, -2, b, 3, 4, 0x2a2020).box(sa, 2, 3, sb, 2, 4, 0x3e3030); B(v, 'shin' + L, sa, 4, -2, sb, 9, 2, 0x2a2020).box(sa, 8, -2, sb, 9, 2, 0x3e3030); }
-    else {
-      B(v, f, a, 0, -2, b, 0, 5, STRAW_D).box(a, 1, -2, b, 1, 5, STRAW).box(sa, 2, -2, sb, 3, 4, sk).box(sa, 2, 2, sb, 3, 2, STRAW_D);
-      if (o.legs === 'wrap') { B(v, f, sa, 2, -2, sb, 3, 0, LINEN); B(v, 'shin' + L, sa, 4, -2, sb, 9, 2, LINEN).box(sa, 9, -2, sb, 9, 2, LINEN_D).box(sa, 6, -2, sb, 6, 2, LINEN_D); }
-      else B(v, 'shin' + L, sa, 4, -2, sb, 9, 2, sk);
-    }
-    B(v, 'leg' + L, a, 10, -2, b, 19, 3, o.trou);
-    if (o.legs === 'bare') B(v, 'leg' + L, a, 10, -2, b, 11, 3, shade(o.trou, 0.8));   // the trousers rolled up above the knee
+  // Liu-Bai-spec sculpted legs, boots/sandals & flared chamfered skirts with ball-and-socket hip overlap
+  if (o.legs === 'boot') {
+    sculptBootLegs(v, {
+      x0: 2, x1: 7, z0: -2, z1: 3, knee: 10, hip: 20, toe: 5,
+      trou: o.trou, boot: 0x2a2020, bootD: 0x161212, bootL: 0x3e3030,
+      greave: o.armour ? (o.elite ? 0x5a5a64 : IRON) : undefined,
+      greaveTrim: o.elite ? GOLD : 0x3e3030,
+    });
+  } else {
+    sandalLegs(v, {
+      x0: 2, x1: 7, z0: -2, z1: 3, knee: 10, hip: 20, trou: o.trou, wrap: o.legs === 'wrap', toe: 5, skin: sk,
+    });
+    if (o.legs === 'bare') for (const [L, s] of SIDES) { const [a, b] = MX(s, 2, 7); cbox2(v, 'leg' + L, a, 10, -2, b, 11, 3, shade(o.trou, 0.8), 1); }
   }
-  if (o.skirt === 'short') for (const [L, s] of SIDES) { const [a, b] = MX(s, 0, 8), [fa, fb] = MX(s, 0, 9); B(v, 'leg' + L, a, 16, -5, b, 19, 5, o.coat); B(v, 'leg' + L, fa, 14, -5, fb, 15, 5, o.coat).box(fa, 14, -5, fb, 14, 5, TRIM); }
-  if (o.skirt === 'knee') for (const [L, s] of SIDES) { const [a, b] = MX(s, 0, 9), [fa, fb] = MX(s, 0, 10); B(v, 'leg' + L, a, 13, -6, b, 19, 6, o.coat); B(v, 'leg' + L, fa, 9, -6, fb, 12, 6, o.coat).box(fa, 9, -6, fb, 9, 6, TRIM); }
+  if (o.skirt === 'short') {
+    sculptSkirtHalves(v, {
+      hip: 20, yBot: 14, xOutTop: 8, xOutBot: 9, z0: -5, z1: 5,
+      base: o.coat, dark: o.coatD, light: shade(o.coat, 1.12), trim: TRIM, hipOverlap: true,
+    });
+  }
+  if (o.skirt === 'knee') {
+    sculptSkirtHalves(v, {
+      hip: 20, yBot: 9, xOutTop: 9, xOutBot: 10, z0: -6, z1: 6,
+      base: o.coat, dark: o.coatD, light: shade(o.coat, 1.12), trim: TRIM, hipOverlap: true,
+    });
+  }
   if (o.skirt === 'long') {
-    // articulated 2-bone, 3-tier A-line flared octagonal robe (robe1 mid-skirt -> robe2 wide hem)
+    // articulated 2-bone, 3-tier A-line flared octagonal robe (robe1 mid-skirt -> robe2 wide hem) + vertical drapery pleats!
     v.bone('robe1', 'hips', 0, 20, 0).bone('robe2', 'robe1', 0, 10, 0);
     cbox2(v, 'robe2', -12, 1, -10, 11, 5, 9, o.coat, 3); cbox2(v, 'robe2', -12, 1, -10, 11, 2, 9, TRIM, 3); cbox2(v, 'robe2', -12, 5, -10, 11, 5, 9, o.coatD, 3);
     cbox2(v, 'robe2', -10, 6, -8, 9, 9, 7, o.coat, 2); cbox2(v, 'robe2', -10, 9, -8, 9, 9, 7, o.coatD, 2);
     cbox2(v, 'robe1', -9, 10, -7, 8, 19, 6, o.coat, 2);
-    // Boots at z=-2..5 stay neatly tucked under the articulated hem without floating toe-slivers
+    for (const x of [-5, -1, 2, 5]) { B(v, 'robe2', x, 3, 9, x, 5, 9, o.coatD); B(v, 'robe2', x, 6, 7, x, 9, 7, o.coatD); B(v, 'robe1', x, 10, 6, x, 19, 6, o.coatD); }
+    for (const x of [-4, 0, 3]) { B(v, 'robe1', x, 10, 6, x, 19, 6, shade(o.coat, 1.12)); }
   }
   // hips, cinched V-taper waist & sloped shoulders; 交领 + hollow 3D belt buckle
   cbox2(v, 'hips', -8, 20, -6, 7, 21, 5, o.coat, 2); cbox2(v, 'hips', -9, 22, -7, 8, 23, 6, o.sash, 2);
@@ -92,37 +105,38 @@ function body(v: V, o: Man) {
     for (const [L, s] of SIDES) { const [a, b] = MX(s, 0, 8); B(v, 'leg' + L, a, 15, -6, b, 19, 6, P).box(a, 15, -6, b, 15, 6, PL).box(a, 17, -6, b, 17, 6, PL); }
   }
   if (o.vest) { cbox2(v, 'chest', -11, 30, -7, 10, 36, 6, o.vest, 2); cbox2(v, 'chest', -9, 37, -6, 8, 37, 5, o.vest, 2); cbox2(v, 'spine', -8, 24, -7, 7, 29, 6, o.vest, 2); B(v, 'chest', -3, 30, 6, 2, 37, 6, o.coat); B(v, 'spine', -3, 24, 6, 2, 29, 6, o.coat); }
-  // arms: sloped natural shoulder lines + true bell-flared wide sleeves when o.arms === 'wide'
+  // arms: Liu-Bai-spec chamfered organic sleeves, curved dome pauldrons & bell-flared wide cuffs
   for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 10, 15), [fa, fb] = MX(s, 11, 14), [wa, wb] = MX(s, 9, 17), ox = s > 0 ? 15 : -16;
-    if (o.arms === 'bare') { B(v, 'arm' + L, a, 30, -2, b, 37, 3, sk).box(a, 37, -2, b, 37, 3, shade(sk, 1.07)).box(ox, 37, -2, ox, 37, 3, null); B(v, 'fore' + L, fa, 22, -2, fb, 29, 2, sk).box(fa, 22, -2, fb, 23, 2, LINEN); }
-    else if (o.arms === 'wide') {
-      B(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat).box(a, 37, -2, b, 37, 3, shade(o.coat, 1.12)).box(ox, 37, -2, ox, 37, 3, null);
+    const [a, b] = MX(s, 10, 15), [fa, fb] = MX(s, 11, 14), [wa, wb] = MX(s, 9, 17);
+    if (o.arms === 'bare') {
+      sculptLimb(v, 'arm' + L, a, 30, -2, b, 37, 3, sk, { colL: shade(sk, 1.07), colD: SKIN_D, taperSide: s });
+      sculptLimb(v, 'fore' + L, fa, 22, -2, fb, 29, 2, sk, { r: 1 });
+      cbox2(v, 'fore' + L, fa, 22, -2, fb, 23, 2, LINEN, 1);
+    } else if (o.arms === 'wide') {
+      sculptLimb(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat, { colL: shade(o.coat, 1.12), colD: o.coatD, taperSide: s });
       cbox2(v, 'fore' + L, a, 27, -3, b, 29, 4, o.coat, 1);
       cbox2(v, 'fore' + L, wa, 21, -5, wb, 26, 5, o.coat, 2);
       cbox2(v, 'fore' + L, wa, 21, -5, wb, 22, 5, TRIM, 2);
+    } else {
+      sculptLimb(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat, { colL: shade(o.coat, 1.12), colD: o.coatD, taperSide: s });
+      sculptLimb(v, 'fore' + L, fa, 25, -2, fb, 29, 2, sk, { r: 1 });
+      armBracer(v, 'fore' + L, fa, fb, 22, 25, -2, 2, LINEN, LINEN_D, o.elite ? GOLD : o.coatD);
     }
-    else { B(v, 'arm' + L, a, 30, -2, b, 37, 3, o.coat).box(a, 37, -2, b, 37, 3, shade(o.coat, 1.12)).box(a, 30, -2, b, 30, 3, o.coatD).box(ox, 37, -2, ox, 37, 3, null); B(v, 'fore' + L, fa, 25, -2, fb, 29, 2, sk); armBracer(v, 'fore' + L, fa, fb, 22, 25, -2, 2, LINEN, LINEN_D, o.elite ? GOLD : o.coatD); }
     if (o.armour) {
-      const [pa, pb] = MX(s, 10, 16), pox = s > 0 ? 16 : -17;
-      B(v, 'arm' + L, pa, 33, -3, pb, 37, 4, o.elite ? 0x5a5a64 : IRON).box(pa, 37, -3, pb, 37, 4, o.elite ? GOLD : IRON_L).box(pa, 33, -3, pb, 33, 4, o.elite ? GOLD : IRON_L).box(pox, 37, -3, pox, 37, 4, null);
-      if (o.elite) {
-        // Elite armored commander: raised 3-tier gilded wing pauldrons!
-        const [ea, eb] = MX(s, 11, 17);
-        B(v, 'arm' + L, ea, 38, -2, eb, 39, 3, GOLD).box(pox, 32, -4, pox + (s > 0 ? 1 : -1), 36, 4, 0x3e424c).box(pox, 32, -4, pox + (s > 0 ? 1 : -1), 32, 4, GOLD);
-      }
+      sculptPauldron(v, 'arm' + L, s, 10, 16, 33, 38, -3, 4, {
+        base: o.elite ? 0x5a5a64 : IRON, dark: IRON_D, light: o.elite ? GOLD : IRON_L, trim: o.elite ? GOLD : IRON_L,
+      });
     } else if (o.elite) {
-      // Non-armored elites: bold sculpted shoulder mantle / iron-gold shoulder guards so silhouette jumps out immediately!
-      const [pa, pb] = MX(s, 10, 16), pox = s > 0 ? 16 : -17;
       const sc = o.arms === 'wide' ? o.coat : IRON;
-      B(v, 'arm' + L, pa, 34, -3, pb, 38, 4, sc).box(pa, 38, -3, pb, 38, 4, GOLD).box(pa, 34, -3, pb, 34, 4, GOLD_D).box(pox, 38, -3, pox, 38, 4, null);
+      sculptPauldron(v, 'arm' + L, s, 10, 16, 34, 38, -3, 4, {
+        base: sc, dark: o.coatD, light: GOLD, trim: GOLD_D,
+      });
     }
   }
   if (o.elite) {
-    // Sweeping articulated officer / master cape (`cape` bone — swings dynamically in combat!)
     const cc = o.coat === INK ? INK : o.coat === RED || o.coat === CRIM ? RED_D : o.coatD;
     const cl = o.coat === INK ? INK_L : o.coat === RED || o.coat === CRIM ? RED_L : o.coat;
-    B(v, 'cape', -10, 12, -8, 9, 36, -7, cc).box(-8, 14, -9, 7, 34, -9, cl).box(-10, 12, -9, 9, 14, -7, GOLD);
+    sculptDrapedCape(v, { partTop: 'cape', yTop: 36, yBot: 12, wTop: 8, wBot: 10, zBack: -7, col: cc, colD: INK, colL: cl, trim: GOLD });
   }
   // the fists (small; the right one open for its grip, the left closed)
   B(v, 'handL', 12, 17, -1, 14, 21, 2, sk).box(14, 17, -1, 14, 20, 2, SKIN_D);
@@ -500,12 +514,11 @@ function cuiXuan(): V {
   // 胸前系绳圆形古玉璧（cuixuan.png 标志特征！）
   B(v, 'chest', -1, 34, 7, 0, 36, 7, CORD);
   B(v, 'chest', -2, 31, 7, 1, 33, 7, CJ).box(-1, 32, 7, 0, 32, 7, IN_D).box(-2, 33, 7, 1, 33, 7, WJ);
-  // Unified pale silver-ash upper sleeves & TRUE bell-flared wide silk sleeves (matching cuixuan.png!)
+  // Unified pale silver-ash chamfered upper sleeves & TRUE bell-flared wide silk sleeves (matching cuixuan.png!)
   for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 10, 15), outerX = s > 0 ? 15 : -16;
+    const [a, b] = MX(s, 10, 15);
     const [ea, eb] = MX(s, 10, 15), [wa, wb] = MX(s, 9, 17);
-    B(v, 'arm' + L, a, 30, -2, b, 37, 3, IV).box(a, 37, -2, b, 37, 3, IV_L).box(a, 30, -2, b, 30, 3, IV_D);
-    B(v, 'arm' + L, outerX, 37, -2, outerX, 37, 3, null).box(outerX, 36, -2, outerX, 36, -2, null).box(outerX, 36, 3, outerX, 36, 3, null);
+    sculptLimb(v, 'arm' + L, a, 30, -2, b, 37, 3, IV, { colL: IV_L, colD: IV_D, taperSide: s });
     cbox2(v, 'fore' + L, ea, 27, -3, eb, 29, 4, IV, 1);
     cbox2(v, 'fore' + L, wa, 21, -5, wb, 26, 5, IV, 2);
     cbox2(v, 'fore' + L, wa, 21, -5, wb, 22, 5, IV_D, 2);

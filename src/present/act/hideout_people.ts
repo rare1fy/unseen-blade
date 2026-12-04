@@ -14,7 +14,7 @@ import { POSE_HOOKS } from '../bestiary/poseHooks';
 import { rot, mov, type Bone } from '../actors/rig';
 import { VoxChar, type Col } from '../look/voxkit';
 import { fxSparks } from '../fx/fx';
-import { sculptHead, armBracer } from './foes/fine_kit';
+import { sculptHead, armBracer, sculptLimb, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape, MX, SIDES } from './foes/fine_kit';
 
 // ------------------------------------------------------------------ shared bits
 type V = VoxChar;
@@ -99,15 +99,23 @@ function buildDuwu(): V {
     WOK: 0x2a2a30, WOK_L: 0x4e4e58, ROPE: 0xa48050, ROPE_D: 0x725232, BLADE: 0xaeb4bc, HAFT: 0x5c3e26, EYE: 0x241816,
   };
   rig(v, { hip: 20, spine: 24, chest: 30, neck: 36, head: 40, hat: 54, ax: 8, sh: 36, elbow: 28, wrist: 20, grip: 18, lx: 4, knee: 10, back: 4 });
-  // ---------------------------------------------------------------- legs: rolled trousers, bare shins, straw sandals (separate bones for walk/squat)
-  LR(v, 'leg', 2, 10, -2, 5, 19, 1, C.TROU);
-  LR(v, 'shin', 2, 8, -2, 5, 9, 1, C.TROU_L); LR(v, 'shin', 3, 4, -2, 5, 7, 0, C.SKIN);
-  LR(v, 'foot', 2, 0, -2, 5, 0, 4, C.STRAW_D); LR(v, 'foot', 2, 1, -2, 5, 1, 4, C.SKIN); LR(v, 'foot', 2, 2, -2, 5, 2, 2, C.SKIN); LR(v, 'foot', 3, 3, -2, 5, 3, 0, C.SKIN);
-  LR(v, 'foot', 2, 1, -2, 5, 2, -2, C.STRAW); LR(v, 'foot', 2, 1, 0, 5, 2, 0, C.STRAW);
-  // ---------------------------------------------------------------- warm amber-ochre patched short jacket + deep-brown crossed lapel + cream inner collar
+  // ---------------------------------------------------------------- legs: chamfered rolled trousers, bare shins, contoured straw sandals + flared chamfered short jacket skirt with hip overlap
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 2, 5), [sa, sb] = MX(s, 3, 5);
+    C2(v, 'leg' + L, a, 10, -2, b, 19, 1, C.TROU, 1);
+    C2(v, 'shin' + L, a, 8, -2, b, 9, 1, C.TROU_L, 1);
+    B(v, 'shin' + L, sa, 4, -2, sb, 7, 0, C.SKIN);
+    C2(v, 'foot' + L, a, 0, -2, b, 0, 4, C.STRAW_D, 1);
+    C2(v, 'foot' + L, a, 1, -2, b, 1, 4, C.SKIN, 1);
+    C2(v, 'foot' + L, a, 2, -2, b, 2, 2, C.SKIN, 1);
+    B(v, 'foot' + L, sa, 3, -2, sb, 3, 0, C.SKIN);
+    B(v, 'foot' + L, a, 1, -2, b, 2, -2, C.STRAW); B(v, 'foot' + L, a, 1, 0, b, 2, 0, C.STRAW);
+  }
+  sculptSkirtHalves(v, {
+    hip: 20, yBot: 14, xOutTop: 6, xOutBot: 7, z0: -4, z1: 3,
+    base: C.JK, dark: C.JK_D, light: C.JK_L, trim: C.JK_D, hipOverlap: true,
+  });
   C2(v, 'hips', -6, 20, -4, 5, 23, 3, C.JK, 2);
-  R(v, 'legL', 0, 14, -4, 5, 19, 3, C.JK); R(v, 'legR', -6, 14, -4, -1, 19, 3, C.JK);
-  for (const L of ['legL', 'legR']) v.paint(c => (c.y === 14 ? C.JK_D : null), L);
   B(v, 'legR', -6, 16, 3, -4, 18, 3, C.PATCH);
   C2(v, 'spine', -6, 24, -4, 5, 29, 3, C.JK, 2); v.paint(c => (c.y <= 25 ? C.ROPE : null), 'spine');
   B(v, 'spine', -4, 24, 4, -3, 25, 4, C.ROPE_D); B(v, 'hips', -4, 20, 4, -4, 23, 4, C.ROPE); B(v, 'hips', -3, 21, 4, -3, 23, 4, C.ROPE);
@@ -119,8 +127,11 @@ function buildDuwu(): V {
   B(v, 'spine', -1, 26, 3, 1, 29, 3, C.LAPEL); B(v, 'chest', -1, 30, 3, 0, 33, 3, C.LAPEL);
   // Crisp square shoulder patch on right shoulder (portrait)
   B(v, 'chest', -7, 33, 0, -5, 35, 3, C.PATCH); B(v, 'chest', -7, 33, 3, -5, 33, 3, C.PATCH_D);
-  // ---------------------------------------------------------------- arms: sloped rolled sleeves with crisp patches, bare forearms, 3-fingered left hand
-  LR(v, 'arm', 6, 28, -2, 9, 35, 1, C.JK); LR(v, 'arm', 6, 35, -2, 9, 35, 1, C.JK_L); LR(v, 'arm', 9, 35, -2, 9, 35, 1, null);
+  // ---------------------------------------------------------------- arms: chamfered sloped rolled sleeves with crisp patches, bare forearms, 3-fingered left hand
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 6, 9);
+    sculptLimb(v, 'arm' + L, a, 28, -2, b, 35, 1, C.JK, { colL: C.JK_L, colD: C.JK_D, taperSide: s, r: 1 });
+  }
   B(v, 'armR', -10, 31, -1, -10, 33, 1, C.PATCH); B(v, 'armL', 7, 29, 1, 9, 31, 1, C.PATCH); B(v, 'armL', 7, 29, 1, 9, 29, 1, C.PATCH_D);
   LR(v, 'fore', 6, 26, -2, 9, 27, 1, C.JK_L); LR(v, 'fore', 6, 20, -2, 8, 25, 0, C.SKIN);
   hands(v, 16, C.SKIN, C.SKIN_D);
@@ -181,9 +192,10 @@ function buildSunao(): V {
   };
   rig(v, { hip: 18, spine: 22, chest: 28, neck: 34, head: 36, hat: 50, ax: 8, sh: 34, elbow: 26, wrist: 18, grip: 16, lx: 4, knee: 10, back: 4 });
   v.bone('robe1', 'hips', 0, 19, 0).bone('robe2', 'robe1', 0, 10, 0);
-  // ---------------------------------------------------------------- articulated 2-tier A-line flared plum-burgundy skirt (robe1 -> robe2)
+  // ---------------------------------------------------------------- articulated 2-tier A-line flared plum-burgundy skirt with vertical drapery pleats
   C2(v, 'robe2', -8, 0, -6, 7, 1, 5, C.ROBE_D, 2); C2(v, 'robe2', -8, 2, -6, 7, 5, 5, C.ROBE, 2); C2(v, 'robe2', -7, 6, -5, 6, 9, 4, C.ROBE, 2);
   C2(v, 'robe1', -6, 10, -5, 5, 19, 4, C.JACKET, 2); C2(v, 'robe1', -6, 10, -5, 5, 10, 4, C.ROBE_D, 2);
+  for (const x of [-4, 0, 3]) { B(v, 'robe2', x, 2, 5, x, 5, 5, C.ROBE_D); B(v, 'robe2', x, 6, 4, x, 9, 4, C.ROBE_D); B(v, 'robe1', x, 11, 4, x, 19, 4, C.ROBE_D); }
   C2(v, 'hips', -6, 20, -5, 5, 21, 4, C.JACKET, 2);
   B(v, 'robe1', -3, 11, 4, -2, 19, 4, C.ROBE_L); B(v, 'hips', -3, 20, 4, -2, 21, 4, C.ROBE_L);
   S(v, 'robe2', 2, 0, 5, 4, 1, 5, C.SHOE);
@@ -207,8 +219,11 @@ function buildSunao(): V {
     B(v, 'hips', m0, t + (small ? 1 : 3), 5, m0, 23, 5, C.CORD);
   };
   gourd(-6, 4, 15, false); gourd(-1, 2, 17, true); gourd(3, 4, 14, false);
-  // ---------------------------------------------------------------- sloped narrow sleeves with russet cuff trim, small bony hands, silver needles & bone knife
-  LR(v, 'arm', 6, 26, -2, 9, 33, 1, C.JACKET); LR(v, 'arm', 6, 33, -2, 9, 33, 1, C.ROBE_L); LR(v, 'arm', 9, 33, -2, 9, 33, 1, null);
+  // ---------------------------------------------------------------- chamfered sloped narrow sleeves with russet cuff trim, small bony hands, silver needles & bone knife
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 6, 9);
+    sculptLimb(v, 'arm' + L, a, 26, -2, b, 33, 1, C.JACKET, { colL: C.ROBE_L, colD: C.ROBE_D, taperSide: s, r: 1 });
+  }
   LR(v, 'fore', 6, 18, -2, 8, 25, 0, C.JACKET); LR(v, 'fore', 6, 18, -2, 8, 19, 0, C.BINDING); LR(v, 'fore', 6, 18, -2, 8, 18, 0, C.ROBE_D);
   hands(v, 14, C.SKIN, C.SKIN_D);
   B(v, 'weapon', -8, 14, 1, -8, 14, 4, C.NEEDLE); B(v, 'weapon', -8, 16, 1, -8, 16, 6, C.NEEDLE);
@@ -254,10 +269,11 @@ function buildFeng(): V {
     HOT: 0xff7a30, HOT_L: 0xffb058, EYE: 0x1a1210,
   };
   rig(v, { hip: 22, spine: 26, chest: 34, neck: 42, head: 44, hat: 58, ax: 13, az: 1, sh: 42, elbow: 32, wrist: 24, grip: 22, lx: 5, knee: 12, back: 6 });
-  // ---------------------------------------------------------------- coarse hemp trousers & heavy smith boots
-  LR(v, 'leg', 2, 12, -2, 7, 21, 3, C.TROU);
-  LR(v, 'shin', 3, 6, -2, 7, 11, 2, C.TROU); LR(v, 'shin', 3, 4, -2, 7, 5, 2, C.TROU_D);
-  LR(v, 'foot', 2, 0, -2, 7, 1, 5, C.SHOE); LR(v, 'foot', 2, 2, -2, 7, 3, 3, C.SHOE);
+  // ---------------------------------------------------------------- coarse hemp trousers & contoured heavy smith boots
+  sculptBootLegs(v, {
+    x0: 2, x1: 7, z0: -2, z1: 3, knee: 12, hip: 22, toe: 5,
+    trou: C.TROU, boot: C.SHOE, bootD: 0x161210, bootL: C.TROU_D,
+  });
   // ---------------------------------------------------------------- warm tan coarse-hemp short-sleeved Han work tunic + crisp pale inner collar (fengtiebi.png!)
   C2(v, 'hips', -8, 22, -6, 7, 25, 5, C.TROU, 2);
   C2(v, 'spine', -8, 26, -6, 7, 33, 5, C.TUNIC, 2);
@@ -281,12 +297,15 @@ function buildFeng(): V {
   B(v, 'hips', -8, 22, 6, 7, 25, 6, C.APRON); B(v, 'hips', -8, 10, 4, 7, 21, 6, C.APRON); B(v, 'hips', -8, 10, 6, 7, 10, 6, C.APRON_L);
   B(v, 'spine', -8, 30, -7, 7, 31, -7, C.APRON); B(v, 'spine', -9, 30, -6, -9, 31, 5, C.APRON); B(v, 'spine', 8, 30, -6, 8, 31, 5, C.APRON);
   B(v, 'spine', -2, 29, -8, 1, 32, -8, C.APRON_D); B(v, 'spine', -2, 24, -8, -1, 28, -8, C.APRON_D); B(v, 'spine', 0, 25, -8, 1, 28, -8, C.APRON_D);
-  // ---------------------------------------------------------------- hulking arms: tan short sleeves with pale rolled cuffs & brown ties; iron hammer prosthetic on right!
-  LR(v, 'arm', 10, 34, -2, 15, 41, 3, C.TUNIC); LR(v, 'arm', 10, 41, -2, 15, 41, 3, C.TUNIC_L); LR(v, 'arm', 15, 41, -2, 15, 41, 3, null);
-  // Rolled pale-cream cuff bands with dark-brown knots on both upper arms (fengtiebi.png!)
-  LR(v, 'arm', 10, 32, -2, 15, 33, 3, C.LINEN); LR(v, 'arm', 15, 32, 0, 16, 33, 1, C.TIE); LR(v, 'arm', 15, 30, 0, 16, 31, 1, C.TIE_D);
-  // Left bare muscular forearm + hand holding blacksmith tongs
-  B(v, 'foreL', 10, 24, -2, 14, 31, 2, C.SKIN);
+  // ---------------------------------------------------------------- chamfered hulking arms: tan short sleeves with pale rolled cuffs & brown ties; iron hammer prosthetic on right!
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 10, 15);
+    sculptLimb(v, 'arm' + L, a, 34, -2, b, 41, 3, C.TUNIC, { colL: C.TUNIC_L, colD: C.TUNIC_D, taperSide: s });
+    C2(v, 'arm' + L, a, 32, -2, b, 33, 3, C.LINEN, 1);
+  }
+  LR(v, 'arm', 15, 32, 0, 16, 33, 1, C.TIE); LR(v, 'arm', 15, 30, 0, 16, 31, 1, C.TIE_D);
+  // Left bare muscular chamfered forearm + hand holding blacksmith tongs
+  sculptLimb(v, 'foreL', 10, 24, -2, 14, 31, 2, C.SKIN, { colD: C.SKIN_D, r: 1 });
   B(v, 'handL', 11, 20, -2, 14, 23, 1, C.SKIN); B(v, 'handL', 11, 20, 1, 14, 21, 1, C.SKIN_D);
   // Right iron prosthetic sleeve + welded square forging hammer (exact strike coords preserved!)
   B(v, 'foreR', -16, 24, -2, -11, 31, 3, C.IRON);
@@ -336,10 +355,11 @@ function buildLuzhao(): V {
   rig(v, { hip: 22, spine: 26, chest: 30, neck: 36, head: 40, hat: 54, ax: 8, sh: 36, elbow: 28, wrist: 20, grip: 18, lx: 4, knee: 12, back: 4 });
   v.bone('clA1', 'chest', 0, 34, -7).bone('clA2', 'clA1', 0, 16, -9)
     .bone('robe1', 'hips', 0, 22, 0).bone('robe2', 'robe1', 0, 10, 0);
-  // ---------------------------------------------------------------- articulated 2-tier A-line flared deep wine-crimson 曲裾 robe
+  // ---------------------------------------------------------------- articulated 2-tier A-line flared deep wine-crimson 曲裾 robe with vertical silk folds
   C2(v, 'robe2', -10, 0, -6, 9, 2, 5, C.ROBE_D, 3); C2(v, 'robe2', -10, 3, -6, 9, 5, 5, C.ROBE, 3); C2(v, 'robe2', -10, 4, -6, 9, 4, 5, C.GOLD_D, 3);
   C2(v, 'robe2', -8, 6, -5, 7, 9, 4, C.ROBE, 2);
   C2(v, 'robe1', -6, 10, -4, 5, 21, 3, C.ROBE, 2); C2(v, 'robe1', -6, 16, -4, 5, 17, 3, C.ROBE_D, 2); C2(v, 'robe1', -6, 18, -4, 5, 18, 3, C.GOLD_D, 2);
+  for (const x of [-4, 0, 3]) { B(v, 'robe2', x, 6, 4, x, 9, 4, C.ROBE_D); B(v, 'robe1', x, 10, 3, x, 15, 3, C.ROBE_D); }
   C2(v, 'hips', -6, 22, -4, 5, 25, 3, C.ROBE, 2);
   C2(v, 'spine', -5, 26, -4, 4, 29, 3, C.ROBE, 1); v.paint(c => (c.y <= 27 ? C.ROBE_D : null), 'spine');
   C2(v, 'chest', -7, 30, -4, 6, 35, 3, C.ROBE, 2); C2(v, 'chest', -5, 36, -3, 4, 36, 2, C.CLOAK_L, 2);
@@ -355,11 +375,17 @@ function buildLuzhao(): V {
   S(v, 'hips', -11, 2, -5, -11, 15, 1, C.CLOAK); S(v, 'hips', -11, 16, -4, -11, 25, 1, C.CLOAK); S(v, 'spine', -11, 26, -4, -11, 29, 1, C.CLOAK);
   S(v, 'spine', -10, 26, -4, -7, 29, -3, C.CLOAK); S(v, 'hips', -10, 12, 1, -10, 21, 1, C.CLOAK_L);
   C2(v, 'chest', -5, 36, -5, 4, 38, -3, C.CLOAK_L, 1); B(v, 'chest', -4, 36, -5, 3, 36, -3, C.CLOAK);
-  B(v, 'clA1', -11, 16, -5, 10, 35, -5, C.CLOAK); S(v, 'clA1', -11, 16, -5, -11, 35, -5, C.CLOAK_L);
-  B(v, 'clA2', -11, 2, -6, 10, 15, -6, C.CLOAK); B(v, 'clA2', -11, 2, -6, 10, 2, -6, C.CLOAK_D);
-  // ---------------------------------------------------------------- sloped wide plum-black sleeves, wine-crimson inner cuff, small hands & bamboo map
-  LR(v, 'arm', 6, 28, -2, 9, 35, 1, C.CLOAK); LR(v, 'arm', 6, 35, -2, 9, 35, 1, C.CLOAK_L); LR(v, 'arm', 9, 35, -2, 9, 35, 1, null);
-  LR(v, 'fore', 6, 22, -2, 9, 27, 1, C.CLOAK); LR(v, 'fore', 6, 20, -2, 8, 21, 0, C.ROBE);
+  sculptDrapedCape(v, {
+    partTop: 'clA1', partBot: 'clA2', yTop: 35, yMid: 15, yBot: 2,
+    wTop: 9, wBot: 11, zBack: -5, col: C.CLOAK, colD: C.CLOAK_D, colL: C.CLOAK_L, trim: C.CLOAK_L,
+  });
+  // ---------------------------------------------------------------- chamfered sloped wide plum-black sleeves, wine-crimson inner cuff, small hands & bamboo map
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 6, 9);
+    sculptLimb(v, 'arm' + L, a, 28, -2, b, 35, 1, C.CLOAK, { colL: C.CLOAK_L, colD: C.CLOAK_D, taperSide: s, r: 1 });
+    sculptLimb(v, 'fore' + L, a, 22, -2, b, 27, 1, C.CLOAK, { r: 1 });
+  }
+  LR(v, 'fore', 6, 20, -2, 8, 21, 0, C.ROBE);
   hands(v, 16, C.SKIN, C.SKIN_D);
   B(v, 'foreL', 8, 17, 1, 8, 19, 1, C.IVORY); B(v, 'foreL', 8, 16, 1, 8, 16, 1, C.GOLD); B(v, 'foreL', 8, 20, 1, 8, 20, 1, C.GOLD_D);
   for (let x = -9; x <= 8; x++) B(v, 'chest', x, 22, 4, x, 22, 13, ((x + 9) >> 1) & 1 ? C.BAMBOO_D : C.BAMBOO);
@@ -407,12 +433,15 @@ function buildHuanyue(): V {
   };
   rig(v, { hip: 22, spine: 26, chest: 32, neck: 38, head: 42, hat: 56, ax: 8, sh: 38, elbow: 30, wrist: 22, grip: 20, lx: 4, knee: 12, back: 4 });
   v.bone('tlA1', 'head', 0, 49, -8);
-  // ---------------------------------------------------------------- dark martial trousers, crimson coat hem & black boots
-  LR(v, 'leg', 2, 12, -2, 5, 21, 1, C.TROU);
-  R(v, 'legL', 0, 14, -4, 5, 21, 3, C.ROBE); R(v, 'legR', -6, 14, -4, -1, 21, 3, C.ROBE);
-  for (const L of ['legL', 'legR']) v.paint(c => (c.y === 14 ? C.ROBE_D : null), L);
-  LR(v, 'shin', 3, 10, -2, 5, 11, 0, C.TROU); LR(v, 'shin', 2, 4, -2, 5, 9, 1, C.BOOT); LR(v, 'shin', 2, 9, -2, 5, 9, 1, 0x36323a);
-  LR(v, 'foot', 2, 0, -2, 5, 1, 5, C.BOOT); LR(v, 'foot', 2, 2, -2, 5, 3, 3, C.BOOT);
+  // ---------------------------------------------------------------- dark martial trousers, flared chamfered crimson coat hem with hip overlap & contoured black boots
+  sculptBootLegs(v, {
+    x0: 2, x1: 5, z0: -2, z1: 2, knee: 12, hip: 22, toe: 5,
+    trou: C.TROU, boot: C.BOOT, bootD: 0x100e12, bootL: 0x36323a,
+  });
+  sculptSkirtHalves(v, {
+    hip: 22, yBot: 14, xOutTop: 6, xOutBot: 7, z0: -4, z1: 3,
+    base: C.ROBE, dark: C.ROBE_D, light: C.ROBE_L, trim: C.ROBE_D, hipOverlap: true,
+  });
   // ---------------------------------------------------------------- rich crimson-red Han martial robe + pale cream inner collar + leather baldric strap & bronze buckle (huanyue.png!)
   C2(v, 'hips', -6, 22, -4, 5, 25, 3, C.ROBE, 2);
   C2(v, 'spine', -5, 26, -4, 4, 31, 3, C.ROBE, 1); v.paint(c => (c.y <= 28 ? C.BELT : null), 'spine');
@@ -434,8 +463,11 @@ function buildHuanyue(): V {
   B(v, 'chest', 3, 40, -6, 7, 41, -5, C.GUARD);
   B(v, 'chest', 5, 42, -6, 6, 46, -5, C.GRIP);
   B(v, 'chest', 5, 47, -6, 6, 48, -5, C.BUCKLE_L);
-  // ---------------------------------------------------------------- sloped crimson sleeves, banded Liu-Bai-spec dark leather bracers, small hands
-  LR(v, 'arm', 6, 30, -2, 9, 37, 1, C.ROBE); LR(v, 'arm', 6, 37, -2, 9, 37, 1, C.ROBE_L); LR(v, 'arm', 9, 37, -2, 9, 37, 1, null);
+  // ---------------------------------------------------------------- chamfered sloped crimson sleeves, banded Liu-Bai-spec dark leather bracers, small hands
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 6, 9);
+    sculptLimb(v, 'arm' + L, a, 30, -2, b, 37, 1, C.ROBE, { colL: C.ROBE_L, colD: C.ROBE_D, taperSide: s, r: 1 });
+  }
   LR(v, 'fore', 6, 22, -2, 8, 29, 0, C.ROBE);
   armBracer(v, 'foreL', 6, 8, 22, 27, -2, 0, C.BRACER, C.BELT, C.BUCKLE);
   armBracer(v, 'foreR', -9, -7, 22, 27, -2, 0, C.BRACER, C.BELT, C.BUCKLE);
@@ -699,14 +731,16 @@ function buildMerchant(): V {
     LANT: 0xffd078, LANT_F: 0x3a2414,
   };
   rig(v, { hip: 20, spine: 24, chest: 30, neck: 36, head: 40, hat: 52, ax: 8, sh: 36, elbow: 28, wrist: 20, grip: 18, lx: 4, knee: 10, back: 4 });
-  // legs & sturdy road boots
-  LR(v, 'leg', 2, 10, -2, 5, 19, 1, C.TROU);
-  LR(v, 'shin', 2, 4, -2, 5, 9, 1, C.TROU);
-  LR(v, 'foot', 2, 0, -2, 5, 1, 4, C.BOOT); LR(v, 'foot', 2, 2, -2, 5, 3, 2, C.BOOT);
-  // indigo traveling coat with warm ochre hem & crossed collar + crimson merchant sash & hanging bronze coin pouch
+  // contoured sturdy road boots + flared chamfered indigo traveling coat skirt with hip overlap
+  sculptBootLegs(v, {
+    x0: 2, x1: 5, z0: -2, z1: 2, knee: 10, hip: 20, toe: 4,
+    trou: C.TROU, boot: C.BOOT, bootD: 0x161210, bootL: C.TROU,
+  });
+  sculptSkirtHalves(v, {
+    hip: 20, yBot: 12, xOutTop: 6, xOutBot: 7, z0: -4, z1: 3,
+    base: C.COAT, dark: C.COAT_D, light: C.COAT_L, trim: C.TRIM, hipOverlap: true,
+  });
   C2(v, 'hips', -6, 18, -4, 5, 23, 3, C.COAT, 2);
-  R(v, 'legL', 0, 12, -4, 5, 19, 3, C.COAT); R(v, 'legR', -6, 12, -4, -1, 19, 3, C.COAT);
-  for (const L of ['legL', 'legR']) v.paint(c => (c.y === 12 ? C.TRIM : c.y === 13 ? C.COAT_D : null), L);
   C2(v, 'spine', -6, 24, -4, 5, 29, 3, C.COAT, 2);
   ring(v, 'spine', -6, 5, -4, 3, 24, 25, C.SASH);
   B(v, 'spine', -2, 24, 4, 1, 25, 4, C.SASH_L);
@@ -720,8 +754,11 @@ function buildMerchant(): V {
   B(v, 'spine', -1, 26, 3, 1, 29, 3, C.TRIM);
   // pack shoulder straps across chest
   for (const sx of [-5, 4]) B(v, 'chest', sx, 28, 3, sx, 36, 3, C.STRAP);
-  // arms & sleeves with ochre cuffs
-  LR(v, 'arm', 6, 28, -2, 9, 35, 1, C.COAT); LR(v, 'arm', 6, 35, -2, 9, 35, 1, C.COAT_L); LR(v, 'arm', 9, 35, -2, 9, 35, 1, null);
+  // chamfered arms & sleeves with ochre cuffs
+  for (const [L, s] of SIDES) {
+    const [a, b] = MX(s, 6, 9);
+    sculptLimb(v, 'arm' + L, a, 28, -2, b, 35, 1, C.COAT, { colL: C.COAT_L, colD: C.COAT_D, taperSide: s, r: 1 });
+  }
   LR(v, 'fore', 6, 21, -2, 8, 27, 0, C.COAT); LR(v, 'fore', 6, 21, -2, 8, 22, 0, C.TRIM);
   hands(v, 17, C.SKIN, C.SKIN_D);
   // iconic tall wooden peddler pack-frame (背架货箱) on chest back: wooden frame, cloth bolts, scroll roll, gourd & warm glowing lantern!

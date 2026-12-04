@@ -53,24 +53,271 @@ export function skel(v: V, k: Skel) {
   }
   v.bone('weapon', 'handR', ...k.weapon).bone('offhand', 'handL', ...k.offhand);
 }
-/** legs in straw sandals (see hj_models.ts sandalLegs): the shin keeps one cell clear of the thigh's outer side */
+/** legs in straw sandals (Liu-Bai-spec chamfered thighs, crisscross wrapped shins, tapered contoured sandals) */
 export function sandalLegs(v: V, o: { x0: number; x1: number; z0: number; z1: number; knee: number; hip: number; trou: Col; wrap: boolean; toe: number; skin?: Col; wrapC?: Col; wrapD?: Col; sole?: [Col, Col] }) {
   const sk = o.skin ?? SKIN, zs = o.z1 - 1, W = o.wrapC ?? LINEN, WD = o.wrapD ?? LINEN_D, [S0, S1] = o.sole ?? [STRAW_D, STRAW];
   for (const [L, s] of SIDES) {
     const wide = o.x1 - o.x0 >= 5, [a, b] = MX(s, o.x0, o.x1), [sa, sb] = MX(s, o.x0 + (wide ? 1 : 0), o.x1 - 1), f = 'foot' + L;
-    B(v, f, a, 0, o.z0, b, 0, o.toe, S0); B(v, f, a, 1, o.z0, b, 1, o.toe, S1);
-    B(v, f, sa, 2, o.z0, sb, 3, o.toe - 1, sk);
-    if (o.wrap) B(v, f, sa, 2, o.z0, sb, 3, o.z0 + 2, W);
+    // Chamfered tapered straw sole & contoured instep
+    cbox2(v, f, a, 0, o.z0, b, 0, o.toe, S0, 1);
+    cbox2(v, f, a, 1, o.z0, b, 1, o.toe, S1, 1);
+    cbox2(v, f, sa, 2, o.z0, sb, 3, o.toe - 1, sk, 1);
+    if (o.wrap) cbox2(v, f, sa, 2, o.z0, sb, 3, o.z0 + 2, W, 1);
     // Crisscross sandal toe-strap & ankle cuff detail
     B(v, f, sa, 2, zs, sb, 3, zs, S0);
-    B(v, f, sa, 1, o.toe, sb, 1, o.toe, S0);
-    B(v, 'shin' + L, sa, 4, o.z0, sb, o.knee - 1, zs, o.wrap ? W : sk);
+    B(v, f, sa + 1, 1, o.toe, Math.max(sa + 1, sb - 1), 1, o.toe, S0);
+    // Tapered chamfered shin with crisscross/banded wrap ties
+    cbox2(v, 'shin' + L, sa, 4, o.z0, sb, o.knee - 1, zs, o.wrap ? W : sk, 1);
     if (o.wrap) {
-      B(v, 'shin' + L, sa, o.knee - 1, o.z0, sb, o.knee - 1, zs, WD);
-      for (let y = 4; y < o.knee - 1; y += 2) B(v, 'shin' + L, sa, y, o.z0, sb, y, zs, WD);
+      cbox2(v, 'shin' + L, sa, o.knee - 1, o.z0, sb, o.knee - 1, zs, WD, 1);
+      for (let y = 4; y < o.knee - 1; y += 2) {
+        cbox2(v, 'shin' + L, sa, y, o.z0, sb, y, zs, WD, 1);
+        const cx = ((y >> 1) & 1) ? sa : sb;
+        B(v, 'shin' + L, cx, y + 1, zs, cx, y + 1, zs, WD);
+      }
     }
-    B(v, 'leg' + L, a, o.knee, o.z0, b, o.hip - 1, o.z1, o.trou);
+    // Chamfered contoured thigh tucked cleanly toward hip
+    cbox2(v, 'leg' + L, a, o.knee, o.z0, b, o.hip - 1, o.z1, o.trou, (b - a >= 5 && o.z1 - o.z0 >= 5) ? 2 : 1);
   }
+}
+
+/** Liu-Bai-spec contoured booted legs: chamfered tapered sole, rounded vamp + toe-cap, cuffed ankle, chamfered shin greave/wrap, rounded thigh */
+export function sculptBootLegs(v: V, o: {
+  x0: number; x1: number; z0: number; z1: number; knee: number; hip: number;
+  trou: Col; boot: Col; bootD: Col; bootL: Col;
+  greave?: Col; greaveTrim?: Col; toe?: number; zOff?: number;
+}) {
+  const zOff = o.zOff ?? 0;
+  const toe = o.toe ?? (o.z1 + 2);
+  for (const [L, s] of SIDES) {
+    const wide = o.x1 - o.x0 >= 5;
+    const [a, b] = MX(s, o.x0, o.x1);
+    const [sa, sb] = MX(s, o.x0 + (wide ? 1 : 0), o.x1 - 1);
+    const f = 'foot' + L;
+    const zs = o.z1 - 1;
+    // Tapered chamfered boot sole + contoured rounded upper + reinforced toe cap
+    cbox2(v, f, a, zOff, o.z0, b, zOff, toe, o.bootD, 1);
+    cbox2(v, f, a, zOff + 1, o.z0, b, zOff + 1, toe, o.boot, 1);
+    cbox2(v, f, sa, zOff + 2, o.z0, sb, zOff + 3, toe - 1, o.boot, 1);
+    B(v, f, sa, zOff + 1, toe, sb, zOff + 1, toe, o.bootL);
+    B(v, f, sa, zOff + 2, toe - 1, sb, zOff + 2, toe - 1, o.bootL);
+    // Tapered chamfered shin with cuffed collar & optional contoured greave plate
+    cbox2(v, 'shin' + L, sa, zOff + 4, o.z0, sb, o.knee - 1, zs, o.boot, 1);
+    cbox2(v, 'shin' + L, sa, o.knee - 2, o.z0, sb, o.knee - 1, zs, o.greaveTrim ?? o.bootL, 1);
+    if (o.greave !== undefined) {
+      B(v, 'shin' + L, sa, zOff + 6, zs, sb, o.knee - 3, zs, o.greave);
+      B(v, 'shin' + L, sa, zOff + 5, zs, sb, zOff + 5, zs, o.bootD);
+    } else {
+      for (let y = zOff + 5; y < o.knee - 2; y += 2) B(v, 'shin' + L, sa, y, zs, sb, y, zs, o.bootD);
+    }
+    // Chamfered thigh
+    cbox2(v, 'leg' + L, a, o.knee, o.z0, b, o.hip - 1, o.z1, o.trou, (b - a >= 5 && o.z1 - o.z0 >= 5) ? 2 : 1);
+  }
+  return v;
+}
+
+/**
+ * Liu-Bai-spec chamfered organic limb segment (eliminates sharp rectangular brick arms/sleeves):
+ * octagonal cross-section, smooth deltoid shoulder taper on top, optional highlight ridge & bottom hem shade.
+ */
+export function sculptLimb(v: V, part: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: Col, o: {
+  colL?: Col;
+  colD?: Col;
+  /** +1 for left arm (+x outer), -1 for right arm (-x outer): carves smooth natural shoulder slope */
+  taperSide?: 1 | -1;
+  /** chamfer radius override (default auto from width/depth) */
+  r?: number;
+} = {}) {
+  const w = x1 - x0 + 1, d = z1 - z0 + 1;
+  const r = o.r ?? ((w >= 6 && d >= 6) ? 2 : (w >= 4 && d >= 4) ? 1 : 0);
+  if (r > 0) cbox2(v, part, x0, y0, z0, x1, y1, z1, col, r);
+  else B(v, part, x0, y0, z0, x1, y1, z1, col);
+  if (o.colL !== undefined) {
+    if (r > 0) cbox2(v, part, x0, y1, z0, x1, y1, z1, o.colL, r);
+    else B(v, part, x0, y1, z0, x1, y1, z1, o.colL);
+  }
+  if (o.colD !== undefined) {
+    if (r > 0) cbox2(v, part, x0, y0, z0, x1, y0, z1, o.colD, r);
+    else B(v, part, x0, y0, z0, x1, y0, z1, o.colD);
+  }
+  if (o.taperSide) {
+    const ox = o.taperSide > 0 ? x1 : x0;
+    const oxIn = o.taperSide > 0 ? x1 - 1 : x0 + 1;
+    // Smooth 2-tier deltoid slope: rounds off outer shoulder top corner & front/back edges!
+    B(v, part, ox, y1, z0, ox, y1, z1, null);
+    if (w >= 5 && y1 - y0 >= 4) {
+      B(v, part, ox, y1 - 1, z0, ox, y1 - 1, z0, null);
+      B(v, part, ox, y1 - 1, z1, ox, y1 - 1, z1, null);
+      B(v, part, oxIn, y1, z0, oxIn, y1, z0, null);
+      B(v, part, oxIn, y1, z1, oxIn, y1, z1, null);
+    }
+    if (w >= 8 && y1 - y0 >= 6) {
+      B(v, part, ox, y1 - 2, z0, ox, y1 - 1, z1, null);
+      B(v, part, oxIn, y1, z0, oxIn, y1, z1, null);
+    }
+  }
+  return v;
+}
+
+/**
+ * Liu-Bai-spec curved multi-tier beveled dome pauldron (replaces boxy square roof-tile shoulder pads!):
+ * 3 stepped overlapping curved tiers narrowing toward the shoulder crown with chamfered front/back edges.
+ */
+export function sculptPauldron(v: V, part: string, s: 1 | -1, xIn: number, xOut: number, yBot: number, yTop: number, z0: number, z1: number, o: {
+  base: Col;
+  dark: Col;
+  light: Col;
+  trim: Col;
+  lace?: Col;
+}) {
+  const [a, b] = MX(s, xIn, xOut);
+  const [ma, mb] = MX(s, xIn, Math.max(xIn + 1, xOut - 1));
+  const [ta, tb] = MX(s, xIn, Math.max(xIn, xOut - 2));
+  const h = yTop - yBot + 1;
+  const yMid = yBot + Math.max(1, Math.floor(h * 0.45));
+  const yCrown = Math.max(yMid + 1, yTop - 1);
+  // Lower flared beveled skirt tier
+  cbox2(v, part, a, yBot, z0, b, Math.min(yMid, yTop), z1, o.base, 2);
+  cbox2(v, part, a, yBot, z0, b, yBot, z1, o.trim, 2);
+  // Mid curved tier (steps inward & narrows in z for true deltoid dome!)
+  if (yCrown > yBot) {
+    cbox2(v, part, ma, yMid, z0 + 1, mb, Math.min(yCrown, yTop), z1 - 1, o.base, 2);
+    if (o.lace !== undefined) cbox2(v, part, ma, yMid + 1, z0 + 1, mb, yMid + 1, z1 - 1, o.lace, 2);
+  }
+  // Upper crown cap (rounded top dome)
+  if (yTop >= yCrown) {
+    cbox2(v, part, ta, yTop, z0 + 2, tb, yTop, z1 - 2, o.light, 1);
+  }
+  // Crisp inner shadow ridge separating lames
+  if (yMid > yBot + 1) cbox2(v, part, a, yMid - 1, z0, b, yMid - 1, z1, o.dark, 2);
+  return v;
+}
+
+/**
+ * Liu-Bai-spec ball-and-socket hip overlap + multi-step flared chamfered A-line skirt/tassets:
+ * eliminates boxy split-thigh slabs AND prevents leg-joint cracking during movement!
+ */
+export function sculptSkirtHalves(v: V, o: {
+  hip: number;
+  yBot: number;
+  xOutTop: number;
+  xOutBot: number;
+  z0: number;
+  z1: number;
+  base: Col;
+  dark: Col;
+  light?: Col;
+  trim: Col;
+  /** optional hollow hip-skirt overlap collar on 'hips' (Liu Bai signature anti-crack seam!) */
+  hipOverlap?: boolean;
+}) {
+  const yMid = Math.floor((o.yBot + o.hip - 1) / 2);
+  for (const [L, s] of SIDES) {
+    const [a0, b0] = MX(s, 0, o.xOutTop);
+    const [a1, b1] = MX(s, 0, Math.round((o.xOutTop + o.xOutBot) / 2));
+    const [a2, b2] = MX(s, 0, o.xOutBot);
+    const p = 'leg' + L;
+    // Helper: chamfer ONLY outer front/back corners (keep inner centerline seam crisp & flush!)
+    const putHalf = (xa: number, xb: number, ya: number, yb: number, za: number, zb: number, col: Col, rOuter: number) => {
+      v.part(p);
+      for (let x = xa; x <= xb; x++) {
+        const exOut = s > 0 ? (xb - x) : (x - xa);
+        for (let z = za; z <= zb; z++) {
+          const ez = Math.min(z - za, zb - z);
+          if (exOut + ez < rOuter) continue;
+          for (let y = ya; y <= yb; y++) v.set(x, y, z, col);
+        }
+      }
+    };
+    // Upper hip tier
+    putHalf(a0, b0, Math.max(yMid + 1, o.yBot + 1), o.hip - 1, o.z0, o.z1, o.base, 2);
+    // Mid flared tier
+    if (yMid > o.yBot) {
+      putHalf(a1, b1, o.yBot + 1, yMid, o.z0, o.z1, o.base, 2);
+    }
+    // Flared bottom hem tier with contrasting border
+    putHalf(a2, b2, o.yBot, Math.min(o.yBot + 1, o.hip - 1), o.z0, o.z1, o.base, 2);
+    putHalf(a2, b2, o.yBot, o.yBot, o.z0, o.z1, o.trim, 2);
+    // Vertical drapery pleat shadow & subtle highlight columns (Liu Bai skirt language!)
+    const [plA, plB] = MX(s, Math.max(2, Math.floor(o.xOutTop * 0.45)), Math.max(2, Math.floor(o.xOutTop * 0.45)));
+    B(v, p, plA, o.yBot + 1, o.z1, plB, o.hip - 1, o.z1, o.dark);
+    B(v, p, plA, o.yBot + 1, o.z0, plB, o.hip - 1, o.z0, o.dark);
+    if (o.light !== undefined) {
+      const [hlA, hlB] = MX(s, Math.max(1, Math.floor(o.xOutTop * 0.45) - 1), Math.max(1, Math.floor(o.xOutTop * 0.45) - 1));
+      B(v, p, hlA, o.yBot + 1, o.z1, hlB, o.hip - 1, o.z1, o.light);
+    }
+  }
+  if (o.hipOverlap !== false) {
+    // Hollow 1-cell outer hip-skirt band on 'hips' overlapping leg top row so hips->thigh flow seamlessly!
+    const x0 = -(o.xOutTop + 1), x1 = o.xOutTop;
+    const za = o.z0 - 1, zb = o.z1 + 1;
+    v.part('hips');
+    for (let y = o.hip - 1; y <= o.hip; y++) {
+      for (let x = x0; x <= x1; x++) for (let z = za; z <= zb; z++) {
+        const ex = Math.min(x - x0, x1 - x), ez = Math.min(z - za, zb - z);
+        if (ex + ez < 2) continue;
+        // Only outer shell ring at y = hip - 1 (hollow inside so leg tops sit cleanly inside!)
+        if (y === o.hip - 1 && x > x0 && x < x1 && z > za && z < zb && ex + ez >= 3) continue;
+        v.set(x, y, z, y === o.hip - 1 ? o.dark : o.base);
+      }
+    }
+  }
+  return v;
+}
+
+/**
+ * Liu-Bai-spec draped contoured cape (replaces flat rectangular plywood back-boards!):
+ * tapers naturally at the shoulder yoke, flares downward with curved beveled corners,
+ * vertical cloth pleat shading, and contrasting trimmed hem.
+ */
+export function sculptDrapedCape(v: V, o: {
+  partTop: string;
+  partBot?: string;
+  yTop: number;
+  yMid?: number;
+  yBot: number;
+  wTop: number;
+  wBot: number;
+  zBack: number;
+  col: Col;
+  colD: Col;
+  colL?: Col;
+  trim: Col;
+}) {
+  const yMid = o.partBot ? (o.yMid ?? Math.floor((o.yTop + o.yBot) / 2)) : o.yBot - 1;
+  for (let y = o.yTop; y >= o.yBot; y--) {
+    const t = o.yTop === o.yBot ? 0 : (o.yTop - y) / (o.yTop - o.yBot);
+    const hw = Math.round(o.wTop + (o.wBot - o.wTop) * t);
+    const part = (o.partBot && y <= yMid) ? o.partBot : o.partTop;
+    const zBase = o.zBack - (t > 0.55 ? 1 : 0);
+    v.part(part);
+    for (let x = -hw; x <= hw - 1; x++) {
+      const distEdge = Math.min(x - (-hw), (hw - 1) - x);
+      // Slight gentle curve forward at outer edges & soft vertical pleat waves
+      const zCurve = distEdge === 0 ? zBase + 1 : zBase;
+      const isTrim = y <= o.yBot + 1 || distEdge === 0;
+      const isFoldD = !isTrim && (Math.abs(x + 0.5) >= Math.floor(hw * 0.42) && Math.abs(x + 0.5) <= Math.floor(hw * 0.42) + 1);
+      const isFoldL = !isTrim && o.colL !== undefined && (y >= o.yTop - 2 || Math.abs(x + 0.5) <= 1.2);
+      const c = isTrim ? (y === o.yBot ? o.colD : o.trim) : isFoldD ? o.colD : isFoldL ? o.colL! : o.col;
+      v.set(x, y, zCurve, c);
+      if (distEdge > 0 && y >= o.yTop - 1) v.set(x, y, zCurve + 1, o.colL ?? o.col);
+    }
+  }
+  return v;
+}
+
+/**
+ * Compact contoured hand (replaces giant blocky 7×6×7 cube hands!):
+ * beveled wrist/knuckle profile, thumb hint, outer shading, optional weapon grip hole.
+ */
+export function sculptHand(v: V, part: string, s: 1 | -1, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, skin: Col, skinD: Col, gripHole?: { x0: number; x1: number; y0: number; y1: number }) {
+  const w = x1 - x0 + 1, d = z1 - z0 + 1;
+  if (w >= 4 && d >= 4) cbox2(v, part, x0, y0, z0, x1, y1, z1, skin, 1);
+  else B(v, part, x0, y0, z0, x1, y1, z1, skin);
+  const ox = s > 0 ? x1 : x0;
+  B(v, part, ox, y0, z0 + 1, ox, y1 - 1, Math.max(z0 + 1, z1 - 1), skinD);
+  if (gripHole) B(v, part, gripHole.x0, gripHole.y0, z0, gripHole.x1, gripHole.y1, z1, null);
+  return v;
 }
 
 export type HeadStyle = 'female' | 'scholar' | 'heroic' | 'burly' | 'elder' | 'youth';
@@ -78,7 +325,8 @@ export type HeadStyle = 'female' | 'scholar' | 'heroic' | 'burly' | 'elder' | 'y
 /**
  * Liu-Bai-grade multi-tier sculpted 3D head: eliminates wide flat brick ("方块大饼脸") silhouettes
  * with 4-tier chin/jaw taper, rounded temples/cranium, subtle chin underside depth, and 3D sculpted ears.
- * Keeps the front skin plane cleanly at `z = F` so `actorFace.ts` 2D conformal overlays align pixel-perfectly.
+ * Keeps the front skin plane cleanly flat & full-width at `z = F` so `actorFace.ts` 2× conformal sticker faces
+ * never clip at outer eye/cheek corners!
  */
 export function sculptHead(v: V, o: {
   y0: number;
@@ -101,32 +349,48 @@ export function sculptHead(v: V, o: {
   const burly = st === 'burly';
   const slim = st === 'female' || st === 'scholar' || st === 'youth';
 
-  // Upper cranium & forehead (y0+5 .. y1): rounded 2-cell corner chamfers
+  // Helper: round back cranium corners heavily (rBack=2), keep front face plane crisp (rFront=1 or 2)
+  // so 2× sticker faces get 100% quad coverage across eye/cheek/mouth rows!
+  const skullSlice = (xa: number, xb: number, ya: number, yb: number, za: number, zb: number, rFront: number, rBack: number) => {
+    v.part('head');
+    for (let x = xa; x <= xb; x++) {
+      const ex = Math.min(x - xa, xb - x);
+      for (let z = za; z <= zb; z++) {
+        const ezFront = zb - z;
+        const ezBack = z - za;
+        if (ex + ezFront < rFront) continue;
+        if (ex + ezBack < rBack) continue;
+        for (let y = ya; y <= yb; y++) v.set(x, y, z, o.skin);
+      }
+    }
+  };
+
+  // Upper cranium & forehead (y0+5 .. y1): full flat face width at z=F (rFront=2 on w>=6 -> -(w-2)..w-3; rFront=1 on w=5 -> -4..3!)
   const yMidTop = Math.min(y1, y0 + 4);
   if (y1 >= y0 + 5) {
-    cbox2(v, 'head', -w, y0 + 5, zB, w - 1, y1, F, o.skin, 2);
+    skullSlice(-w, w - 1, y0 + 5, y1, zB, F, w >= 6 ? 2 : 1, 2);
   }
-  // Mid-cheeks (y0+3 .. y0+4): sculpted step-in from temples
+  // Mid-cheeks (y0+3 .. y0+4): sculpted step-in from temples while keeping full sticker face width!
   if (yMidTop >= y0 + 3) {
-    if (burly) {
-      cbox2(v, 'head', -w, y0 + 3, zB + 1, w - 1, yMidTop, F, o.skin, 2);
+    if (burly || w <= 5) {
+      skullSlice(-w, w - 1, y0 + 3, yMidTop, zB + 1, F, w >= 6 ? 2 : 1, 2);
     } else {
-      cbox2(v, 'head', -(w - 1), y0 + 3, zB + 1, w - 2, yMidTop, F, o.skin, 1);
+      skullSlice(-(w - 1), w - 2, y0 + 3, yMidTop, zB + 1, F, 1, 2);
     }
   }
-  // Lower jaw / cheek taper (y0+2)
+  // Lower jaw / cheek taper (y0+2): smooth 1-cell front bevel (no abrupt 2-cell notch!)
   if (y1 >= y0 + 2) {
-    cbox2(v, 'head', -(w - 1), y0 + 2, zB + 1, w - 2, y0 + 2, F, o.skin, burly ? 1 : 2);
+    skullSlice(-(w - 1), w - 2, y0 + 2, y0 + 2, zB + 1, F, 1, 2);
   }
   // Chin base (y0+1): narrows cleanly to 2*(w-2)
   if (y1 >= y0 + 1) {
     const cw1 = Math.max(2, w - 2);
-    cbox2(v, 'head', -cw1, y0 + 1, zB + 2, cw1 - 1, y0 + 1, F, o.skin, 1);
+    skullSlice(-cw1, cw1 - 1, y0 + 1, y0 + 1, zB + 2, F, 1, 2);
   }
   // Chin tip (y0): Liu-Bai-style tapered oval/heroic chin with subtle underside shadow
   const cw0 = slim ? Math.max(2, w - 3) : Math.max(2, w - 2);
   const zTip = burly ? F : F - 1;
-  cbox2(v, 'head', -cw0, y0, Math.min(zTip - 1, zB + 3), cw0 - 1, y0, zTip, o.skin, slim ? 1 : 2);
+  skullSlice(-cw0, cw0 - 1, y0, y0, Math.min(zTip - 1, zB + 3), zTip, 1, 1);
   if (!burly && zTip >= 2) {
     // Soft underside shadow along outer chin edge
     B(v, 'head', -cw0, y0, zTip - 1, -cw0, y0, zTip - 1, o.skinD);

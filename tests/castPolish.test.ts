@@ -71,13 +71,70 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
             quads++;
           }
         }
-        if (quads === 0) zeroQuad.push(`${d.id}(zFace=${spec.zFace},y=${spec.y0}..${spec.y1})`);
+        const minQuads = (spec.blindfolded || spec.maskedLower) ? 6 : 24;
+        if (quads < minQuads) zeroQuad.push(`${d.id}:quads=${quads}<${minQuads}(zFace=${spec.zFace},y=${spec.y0}..${spec.y1})`);
       }
     }
 
     expect(wideFaces).toEqual([]);
     expect(untapered).toEqual([]);
     expect(zeroQuad).toEqual([]);
+  });
+
+  it('face-demo preview pipeline produces full 2x sticker faces for all named bosses, generals, NPCs & soldiers', async () => {
+    let prepareModelSchemeB: typeof prepareActorFaceModel;
+    try {
+      const demoSpecPath = '../src/face-demo/' + 'faces';
+      const mod = await import(/* @vite-ignore */ demoSpecPath);
+      prepareModelSchemeB = mod.prepareModelSchemeB as typeof prepareActorFaceModel;
+    } catch {
+      return; // face-demo is an optional untracked local preview tool
+    }
+    const DEMO_MAP: Record<string, string> = {
+      fine_white: 'white', fine_hat: 'hat',
+      npc_duwu: 'duwu', npc_sunao: 'sunao', npc_fengtiebi: 'fengtiebi',
+      npc_luzhao: 'luzhao', npc_huanyue: 'huanyue', npc_merchant: 'merchant',
+      child_wenjiao: 'child', wen_father: 'father',
+      gen_zhaoyun: 'zhaoyun', gen_lubu: 'lubu', gen_xiahoudun: 'xiahoudun', gen_luxun: 'luxun',
+      gen_huatuo: 'huatuo', gen_zhangliao: 'zhangliao',
+    };
+    const broken: string[] = [];
+    for (const id of [...Object.keys(DEMO_MAP), ...BOSS_IDS, 'hj_blade', 'ly_halberd', 'xp_frost', 'wl_spear', 'cx_guard']) {
+      const def = ROSTER.find(d => d.id === id);
+      if (!def) continue;
+      const vc = def.build();
+      const demoId = DEMO_MAP[id] ?? id;
+      const spec = prepareModelSchemeB(vc, demoId);
+      if (!spec) { broken.push(`${id}:noSpec`); continue; }
+      let quads = 0;
+      for (let x = spec.x0; x < spec.x1; x++) {
+        for (let y = spec.y0; y < spec.y1; y++) {
+          const cell = vc.get(x, y, spec.zFace - 1);
+          if (!cell || cell.part !== 'head') continue;
+          if (vc.get(x, y, spec.zFace)?.part === 'head') continue;
+          quads++;
+        }
+      }
+      const minQuads = (spec.blindfolded || spec.maskedLower) ? 6 : 24;
+      if (quads < minQuads) broken.push(`${id}->${demoId}:quads=${quads}<${minQuads}(zFace=${spec.zFace})`);
+    }
+    expect(broken).toEqual([]);
+  });
+
+  it('all bosses & generals have chamfered/tapered non-brick arm volumes (no solid rectangular box arms)', () => {
+    const boxyArms: string[] = [];
+    for (const id of BOSS_IDS) {
+      const def = ROSTER.find(d => d.id === id)!;
+      const vc = def.build();
+      const armCells = [...vc.cells.values()].filter(c => c.part === 'armL');
+      if (!armCells.length) continue;
+      const xs = armCells.map(c => c.x), ys = armCells.map(c => c.y), zs = armCells.map(c => c.z);
+      const bboxVol = (Math.max(...xs) - Math.min(...xs) + 1) * (Math.max(...ys) - Math.min(...ys) + 1) * (Math.max(...zs) - Math.min(...zs) + 1);
+      const fillRatio = armCells.length / bboxVol;
+      // A raw rectangular brick has fillRatio ~ 0.95-1.0; chamfered + shoulder-tapered limbs are cleanly <= 0.85
+      if (fillRatio > 0.88) boxyArms.push(`${id}:armFill=${fillRatio.toFixed(2)}`);
+    }
+    expect(boxyArms).toEqual([]);
   });
 
   it('all bosses & generals maintain grounded serious idle and roar poses (no cute hip-wiggle, head-tilt, or levitation)', () => {

@@ -898,21 +898,25 @@ function paintFaceFrame(
 
     if (isGrimCast) {
       const yTop = ey;
-      // Deeper brow-bone socket shadow + muted weathered sclera (no bright anime white pop on soldiers/bosses)
-      px(ex, yTop, expr === 'battle' ? 'rgba(24, 13, 12, 0.56)' : 'rgba(30, 16, 14, 0.44)', eyeW, 1);
+      // Deeper brow-bone socket shadow + crisp readable 2× sticker eyes (muted sclera, 2-row dark iris, ZERO watery anime sparkle!)
+      px(ex, yTop, expr === 'battle' ? 'rgba(24, 13, 12, 0.56)' : 'rgba(30, 16, 14, 0.42)', eyeW, 1);
       px(ex, yTop + 1, '#160f0f', eyeW, 1);
       if (spec.eyeStyle === 'shrewd') {
-        px(ex, yTop + 2, '#b6aca0', eyeW, 1);
+        px(ex, yTop + 2, '#c8beb0', eyeW, 1);
         px(ex + Math.floor(eyeW / 2) - 1, yTop + 2, spec.irisCol, 2, 1);
         return;
       }
-      const eyeH = (spec.eyeStyle === 'masked' || spec.eyeStyle === 'cold' || spec.eyeStyle === 'sinister' || expr === 'battle') ? 1 : (wide ? 2 : 1);
-      const sclera = spec.eyeStyle === 'sinister' ? '#a6b0ae' : (spec.eyeStyle === 'cold' ? '#adb2b8' : '#b2a496');
+      const eyeH = (spec.eyeStyle === 'masked') ? 1 : (expr === 'battle' && !wide ? 1 : 2);
+      const sclera = spec.eyeStyle === 'sinister' ? '#c2ccc8' : (spec.eyeStyle === 'cold' ? '#cbd0d6' : '#d6c8b8');
       px(ex, yTop + 2, sclera, eyeW, eyeH);
       const irisW = eyeW >= 5 ? 3 : 2;
       const irisX = ex + Math.floor((eyeW - irisW) / 2);
       px(irisX, yTop + 2, spec.irisCol, irisW, eyeH);
-      px(ex, yTop + 2 + eyeH, 'rgba(92, 54, 42, 0.44)', eyeW, 1);
+      if (eyeH >= 2) {
+        const irisLow = spec.irisBounce ?? (spec.eyeStyle === 'sinister' ? '#364a4c' : (spec.eyeStyle === 'cold' ? '#343846' : '#4a2e26'));
+        px(irisX, yTop + 3, irisLow, irisW, 1);
+      }
+      px(ex, yTop + 2 + eyeH, 'rgba(92, 54, 42, 0.42)', eyeW, 1);
       return;
     }
 

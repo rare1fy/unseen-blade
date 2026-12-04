@@ -13,7 +13,7 @@
 //     - nr3_boss（虎贲校尉 · 铁镇）：虎贲金冠盔 + 双肩铸铜虎头肩吞 + 深蓝鎏金披风 + 虎头巨盾 + 百辟斩马刀
 //     - nr4_boss（监军太尉 · 谢渊）：玉梁高朝冠 + 银发白长须 + 玄紫鎏金蟒袍 + 黑白棋令剑与玄铁折扇
 import { type V } from '../../bestiary/kit';
-import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH, sculptHead, layeredBelt, armBracer, type HeadStyle } from './fine_kit';
+import { fine, skel, B, cbox2, SIDES, MX, def, HAIR, EYE, MOUTH, sculptHead, layeredBelt, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptSkirtHalves, sculptDrapedCape, type HeadStyle } from './fine_kit';
 
 const SK = 0xdfaa7c, SK_D = 0xb47e54, PALE = 0xd2d6c8, PALE_D = 0xa2a898;
 const IRON = 0x464a56, IRON_L = 0x707686, IRON_D = 0x262932, STEEL = 0xdbe2ee;
@@ -32,13 +32,12 @@ function stdSkel(v: V, shX = 11, wx = 11) {
 
 function addCloak(v: V, w: number, col: number, colD: number, trim: number, len = 24) {
   v.bone('clA1', 'cape', 0, 36, -6.5).bone('clA2', 'clA1', 0, 22, -7.5);
-  B(v, 'clA1', -w, 22, -7, w - 1, 36, -6, col);
-  B(v, 'clA1', -w, 22, -7, -w, 36, -6, trim);
-  B(v, 'clA1', w - 1, 22, -7, w - 1, 36, -6, trim);
   const y0 = Math.max(5, 36 - len);
-  B(v, 'clA2', -w - 1, y0, -8, w, 21, -7, col);
-  B(v, 'clA2', -w - 1, y0, -8, w, y0 + 1, -7, colD);
-  B(v, 'clA2', -w - 1, y0 + 2, -8, w, y0 + 2, -7, trim);
+  sculptDrapedCape(v, {
+    partTop: 'clA1', partBot: 'clA2', yTop: 36, yMid: 21, yBot: y0,
+    wTop: Math.max(6, w - 1), wBot: w + 1, zBack: -7,
+    col, colD, trim,
+  });
 }
 
 interface SoldierCfg {
@@ -48,20 +47,17 @@ interface SoldierCfg {
 function baseHuman(v: V, o: SoldierCfg) {
   const sk = o.skin ?? SK, skD = o.skin === PALE ? PALE_D : SK_D, hr = o.hair ?? HAIR;
   stdSkel(v, 11, 11);
-  for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, 2, 7), [sa, sb] = MX(s, 3, 6), [ta, tb] = MX(s, 1, 8);
-    // Cuffed boots with reinforced toe-cap & shin guard bands
-    B(v, 'foot' + L, a, 0, -2, b, 0, 5, 0x161418).box(a, 1, -2, b, 3, 4, 0x28242c).box(a, 1, 5, b, 1, 5, o.armor ? IRON_L : 0x3c3640);
-    B(v, 'shin' + L, sa, 4, -2, sb, 11, 2, o.armor ? IRON_D : 0x2c2830);
-    B(v, 'shin' + L, sa, 10, -2, sb, 11, 2, o.armor ? o.trim : 0x3f3842);
-    if (o.armor) B(v, 'shin' + L, sa, 6, 2, sb, 9, 2, IRON);
-    else B(v, 'shin' + L, sa, 6, -2, sb, 6, 2, 0x1e1a22);
-    B(v, 'leg' + L, a, 12, -3, b, 21, 3, o.trou);
-    if (!o.robe) {
-      B(v, 'leg' + L, ta, 15, -4, tb, 21, 4, o.armor ? IRON : o.coat);
-      B(v, 'leg' + L, ta, 18, -4, tb, 18, 4, o.armor ? IRON_D : o.coatD);
-      B(v, 'leg' + L, ta, 15, -4, tb, 15, 4, o.trim);
-    }
+  // Liu-Bai-spec contoured cuffed boots, chamfered thighs & flared skirt/tassets with ball-and-socket hip overlap
+  sculptBootLegs(v, {
+    x0: 2, x1: 7, z0: -3, z1: 3, knee: 12, hip: 22, toe: 5,
+    trou: o.trou, boot: o.armor ? IRON_D : 0x28242c, bootD: 0x161418, bootL: o.armor ? IRON_L : 0x3f3842,
+    greave: o.armor ? IRON : undefined, greaveTrim: o.armor ? o.trim : 0x3f3842,
+  });
+  if (!o.robe) {
+    sculptSkirtHalves(v, {
+      hip: 22, yBot: 15, xOutTop: 8, xOutBot: 9, z0: -4, z1: 4,
+      base: o.armor ? IRON : o.coat, dark: o.armor ? IRON_D : o.coatD, trim: o.trim, hipOverlap: true,
+    });
   }
   if (o.robe) {
     v.bone('robe1', 'hips', 0, 20, 0).bone('robe2', 'robe1', 0, 10, 0);
@@ -69,7 +65,7 @@ function baseHuman(v: V, o: SoldierCfg) {
     cbox2(v, 'robe2', -11, 1, -9, 10, 2, 8, o.trim, 3);
     cbox2(v, 'robe2', -9, 7, -7, 8, 9, 6, o.coat, 2);
     cbox2(v, 'robe1', -8, 10, -6, 7, 20, 5, o.coat, 2);
-    B(v, 'robe1', -2, 10, 5, 1, 20, 5, o.coatD);
+    for (const x of [-5, -1, 2, 5]) { B(v, 'robe2', x, 3, 8, x, 6, 8, o.coatD); B(v, 'robe1', x, 10, 5, x, 20, 5, o.coatD); }
   }
   cbox2(v, 'hips', -8, 20, -5, 7, 21, 5, o.armor ? IRON_D : o.coatD, 2);
   layeredBelt(v, 'hips', -8, 7, 22, -5, 5, {
@@ -97,11 +93,16 @@ function baseHuman(v: V, o: SoldierCfg) {
   }
   B(v, 'neck', -2, 38, -2, 1, 40, 2, sk).box(-2, 38, -2, 1, 38, 2, skD);
   for (const [L, s] of SIDES) {
-    const [ua, ub] = MX(s, 9, 14), [fa, fb] = MX(s, 10, 13), ox = s > 0 ? 14 : -15;
-    B(v, 'arm' + L, ua, 30, -3, ub, 37, 3, o.armor ? IRON : o.coat);
-    B(v, 'arm' + L, ua, 37, -3, ub, 37, 3, o.elite ? GOLD : o.trim);
-    B(v, 'arm' + L, ox, 37, -3, ox, 37, 3, null);
-    B(v, 'fore' + L, fa, 26, -2, fb, 29, 2, o.armor ? IRON : o.coat);
+    const [ua, ub] = MX(s, 9, 14), [fa, fb] = MX(s, 10, 13);
+    sculptLimb(v, 'arm' + L, ua, 30, -3, ub, 37, 3, o.armor ? IRON : o.coat, {
+      colL: o.elite ? GOLD : o.trim, colD: o.armor ? IRON_D : o.coatD, taperSide: s,
+    });
+    if (o.armor) {
+      sculptPauldron(v, 'arm' + L, s, 9, 15, 32, 38, -3, 3, {
+        base: IRON, dark: IRON_D, light: o.elite ? GOLD : IRON_L, trim: o.trim,
+      });
+    }
+    sculptLimb(v, 'fore' + L, fa, 21, -2, fb, 29, 2, o.armor ? IRON : o.coat, { r: 1 });
     armBracer(v, 'fore' + L, fa, fb, 21, 25, -2, 2, o.armor ? IRON_D : o.coatD, o.armor ? IRON_L : o.sash, o.trim);
     B(v, 'hand' + L, fa, 17, -1, fb, 20, 2, sk).box(s > 0 ? fb : fa, 17, -1, s > 0 ? fb : fa, 19, 2, skD);
   }
@@ -219,11 +220,11 @@ function buildTieZhen(): V {
   cbox2(v, 'chest', -10, 30, -7, 9, 37, 6, IRON_D, 2);
   B(v, 'chest', -8, 31, 6, 7, 31, 6, GOLD); B(v, 'chest', -8, 34, 6, 7, 34, 6, GOLD);
   B(v, 'chest', -4, 35, 6, 3, 37, 7, NAVY);
-  // 双肩硕大铸铜虎头肩吞！
+  // 双肩硕大铸铜虎头弧形肩吞（刘白级弧面分层肩甲，告别大方块！）
   for (const [L, s] of SIDES) {
-    const [pa, pb] = MX(s, 10, 17);
-    B(v, 'arm' + L, pa, 32, -4, pb, 39, 4, BRZ).box(pa, 37, -4, pb, 39, 4, GOLD);
-    B(v, 'arm' + L, pa, 32, -4, pb, 33, 4, GOLD_L);
+    sculptPauldron(v, 'arm' + L, s, 10, 17, 32, 39, -4, 4, {
+      base: BRZ, dark: 0x5c3c18, light: GOLD, trim: GOLD_L, lace: GOLD,
+    });
   }
   // 银灰短髯 + 虎贲金冠盔（双虎耳冠）
   B(v, 'head', -4, 38, 4, 3, 42, 6, 0xa8aeb8);

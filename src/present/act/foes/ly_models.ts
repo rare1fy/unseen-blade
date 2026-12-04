@@ -1,7 +1,7 @@
 // 洛阳余烬 · 西凉兵。3.5 厘米格。暗朱衣、横札、皮靴是军籍，大块兵器轮廓才是俯视下的兵种标记。
 import type { V } from '../../bestiary/kit';
 import type { ModelDef } from '../../bestiary/models';
-import { B, MX, SIDES, SKIN, SKIN_D, HAIR, GOLD, GOLD_D, cbox, cbox2, def, face, fine, hair, plate, skel, sculptHead, armBracer } from './fine_kit';
+import { B, MX, SIDES, SKIN, SKIN_D, HAIR, GOLD, GOLD_D, cbox, cbox2, def, face, fine, hair, plate, skel, sculptHead, armBracer, sculptLimb, sculptPauldron, sculptBootLegs, sculptDrapedCape, sculptHand } from './fine_kit';
 
 const IRON = 0x555e63, BLACK = 0x343c41, EDGE = 0xdce4ee, STEEL_M = 0x9aa6b4;
 const RED = 0x8a302b, RED_D = 0x55231e, RED_L = 0xb64e3c;
@@ -69,35 +69,38 @@ function soldier(body: Body, elite = false, sleeves = RED) {
 
   for (const [L, s] of SIDES) {
     const [arm0, arm1] = MX(s, sx - 2, sx + (boss ? 4 : 3)), [fore0, fore1] = MX(s, sx - 1, sx + 2);
-    const ox = s > 0 ? arm1 : arm0;
     const ad = boss ? 4 : rag ? 3 : 4;
-    B(v, 'arm' + L, arm0, elbow, armZ - ad, arm1, shoulder - 1, armZ + ad - 1, boss || (rag && s > 0) ? SKIN : sleeves);
-    B(v, 'arm' + L, ox, shoulder - 1, armZ - ad, ox, shoulder - 1, armZ + ad - 1, null); // sloped shoulder cap!
-    B(v, 'fore' + L, fore0, hand + 1, armZ - 3, fore1, elbow - 1, armZ + 2, SKIN_D);
-    if (!rag) armBracer(v, 'fore' + L, fore0, fore1, hand + 2, elbow - 2, armZ - 3, armZ + 2, LEATHER, boss ? RED_D : BLACK, elite || boss ? GOLD : IRON);
-    // Proportionate beefy fists (6×6×6 warlord fist on boss, 5×5×5 armored soldier fist on troops, 4×5×4 on looters)
+    const armCol = boss || (rag && s > 0) ? SKIN : sleeves;
+    // Liu-Bai-spec chamfered organic arms & forearms (eliminates blocky rectangular limbs!)
+    sculptLimb(v, 'arm' + L, arm0, elbow, armZ - ad, arm1, shoulder - 1, armZ + ad - 1, armCol, {
+      colD: boss || (rag && s > 0) ? SKIN_D : RED_D, taperSide: s,
+    });
+    sculptLimb(v, 'fore' + L, fore0, hand + 1, armZ - 3, fore1, elbow - 1, armZ + 2, SKIN_D, { r: 1 });
+    if (!rag) {
+      cbox2(v, 'fore' + L, fore0, hand + 2, armZ - 3, fore1, elbow - 2, armZ + 2, LEATHER, 1);
+      for (let y = hand + 3; y < elbow - 2; y += 2) cbox2(v, 'fore' + L, fore0, y, armZ - 3, fore1, y, armZ + 2, boss ? RED_D : BLACK, 1);
+      cbox2(v, 'fore' + L, fore0, elbow - 2, armZ - 3, fore1, elbow - 2, armZ + 2, elite || boss ? GOLD : IRON, 1);
+    }
+    // Contoured proportioned martial fists (chamfered corners, clean grip hole!)
     const [fist0, fist1] = boss
-      ? (s > 0 ? [sx - 3, sx + 2] : [-sx - 3, -sx + 2])
+      ? (s > 0 ? [sx - 2, sx + 2] : [-sx - 3, -sx + 1])
       : rag
         ? (s > 0 ? [sx - 2, sx + 1] : [-sx - 2, -sx + 1])
         : (s > 0 ? [sx - 2, sx + 2] : [-sx - 3, -sx + 1]);
     const fy0 = hand - (boss ? 5 : 4), fz0 = armZ - (boss ? 3 : 2), fz1 = armZ + (rag ? 1 : 2);
-    const knX = s > 0 ? fist1 : fist0;
-    B(v, 'hand' + L, fist0, fy0, fz0, fist1, hand, fz1, SKIN)
-      .box(knX, fy0, fz0, knX, hand - 1, fz1, SKIN_D);
-    if (!rag) B(v, 'hand' + L, fist0, hand, fz0, fist1, hand, fz1, boss ? IRON : LEATHER);
-    // 握心是通孔。两只手都能接长兵器，柄随手转时不会把掌心盖掉。
     const grip = s * sx, gh0 = rag ? hand - 2 : hand - 3, gh1 = rag ? hand - 1 : hand - 2;
-    B(v, 'hand' + L, grip - 1, gh0, fz0, grip, gh1, fz1, null);
-
-    const [a, b] = MX(s, spread - 3, spread + (boss ? 4 : rag ? 1 : 3)), [ia, ib] = MX(s, spread - 2, spread + 2);
-    const ld = rag ? 3 : 4;
-    B(v, 'leg' + L, a, knee, -ld, b, hip - 1, ld, rag ? (s > 0 ? ASH : ASH_D) : RED_D);
-    B(v, 'shin' + L, ia, z + 4, -ld + 1, ib, knee - 1, ld - 1, rag ? HIDE : LEATHER);
-    B(v, 'shin' + L, ia, knee - 2, -ld + 1, ib, knee - 1, ld, rag ? ASH_D : HIDE);
-    B(v, 'foot' + L, ia, z, -ld, ib, z, 6, SOLE);
-    B(v, 'foot' + L, ia, z + 1, -ld + 1, ib, z + 3, 6, rag ? HIDE : LEATHER);
+    sculptHand(v, 'hand' + L, s, fist0, fist1, fy0, hand, fz0, fz1, SKIN, SKIN_D, { x0: grip - 1, x1: grip, y0: gh0, y1: gh1 });
+    if (!rag) cbox2(v, 'hand' + L, fist0, hand, fz0, fist1, hand, fz1, boss ? IRON : LEATHER, 1);
   }
+  // Liu-Bai-spec contoured cuffed war-boots & chamfered thighs (eliminates flat rectangular boots & legs!)
+  sculptBootLegs(v, {
+    x0: spread - 3, x1: spread + (boss ? 3 : rag ? 1 : 3), z0: rag ? -3 : -4, z1: rag ? 3 : 4,
+    knee, hip, zOff: z, toe: 6,
+    trou: rag ? ASH : RED_D,
+    boot: rag ? HIDE : LEATHER, bootD: SOLE, bootL: rag ? ASH_D : HIDE,
+    greave: rag ? undefined : (boss ? 0x2c282a : IRON),
+    greaveTrim: boss ? RED_L : (elite ? GOLD : HIDE),
+  });
 
   if (rag) {
     // 两人各穿几件凑成的衣服。宽窄不同的布幅和露出的胳膊在远处也看得见。
@@ -155,25 +158,20 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     }
   }
 
-  // Thick 360-degree layered lamellar cuirass (boss: charcoal-black plates with vivid crimson horizontal lacing + twin gold 工 clasps matching yanhu.png!)
+  // Liu-Bai-spec contoured 360-degree chamfered lamellar cuirass (replaces sharp rectangular wall slabs!)
   const plateC = boss ? 0x2c282a : IRON;
   const laceC = boss ? 0xb82424 : BLACK;
   for (let y = chest; y + 2 < neck; y += 3) {
-    B(v, armor, -width, y, depth, width - 1, y + 2, depth, BLACK);
-    B(v, armor, -width, y + 1, depth + 1, width - 1, y + 2, depth + 1, plateC);
-    if (boss) B(v, armor, -width, y + 2, depth + 1, width - 1, y + 2, depth + 1, laceC);
-    B(v, armor, -width, y, -depth - 1, width - 1, y + 2, -depth - 1, BLACK);
-    B(v, armor, -width, y + 1, -depth - 2, width - 1, y + 2, -depth - 2, plateC);
-    if (boss) B(v, armor, -width, y + 2, -depth - 2, width - 1, y + 2, -depth - 2, laceC);
-    // Solid side lamellar flank plates so side profile looks thick & armored!
-    for (const [, s] of SIDES) {
-      const [sa, sb] = MX(s, width, width);
-      B(v, armor, sa, y + 1, -depth, sb, y + 2, depth - 1, plateC);
-      B(v, armor, sa, y, -depth, sb, y, depth - 1, laceC);
+    cbox2(v, armor, -width - 1, y, -depth - 1, width, y + 2, depth, BLACK, 2);
+    cbox2(v, armor, -width - 1, y + 1, -depth - 2, width, y + 2, depth + 1, plateC, 3);
+    if (boss) {
+      cbox2(v, armor, -width - 1, y + 2, -depth - 2, width, y + 2, depth + 1, laceC, 3);
+    } else {
+      cbox2(v, armor, -width - 1, y, -depth - 1, width, y, depth, laceC, 2);
     }
   }
   if (boss) {
-    // 阎虎双肩甲背带与胸前左右两枚鎏金「工」字扣（对齐 yanhu.png，去掉不符立绘的铜镜）
+    // 阎虎双肩甲背带与胸前左右两枚鎏金「工」字扣（对齐 yanhu.png）
     for (const [, s] of SIDES) {
       const [ba, bb] = MX(s, 5, 8);
       B(v, armor, ba, neck - 4, depth + 2, bb, neck - 1, depth + 2, GOLD);
@@ -181,7 +179,7 @@ function soldier(body: Body, elite = false, sleeves = RED) {
       B(v, armor, ba, neck - 1, -depth - 2, bb, neck, depth + 1, 0x242022);
     }
   } else {
-    B(v, armor, -width, neck - 2, depth + 2, width - 1, neck - 2, depth + 2, elite ? GOLD : STEEL_M);
+    cbox2(v, armor, -width, neck - 2, -depth - 1, width - 1, neck - 2, depth + 1, elite ? GOLD : STEEL_M, 2);
     if (elite) {
       const mr = 3;
       plate(v, armor, -mr - 1, chest + 1, mr, chest + 6, depth + 2, BRONZE_D);
@@ -189,55 +187,46 @@ function soldier(body: Body, elite = false, sleeves = RED) {
       B(v, armor, -1, chest + 3, depth + 3, 0, chest + 4, depth + 3, GOLD);
     }
   }
-  // Deep sloped layered lamellar pauldrons (boss: black lamellar with vivid crimson horizontal cords matching yanhu.png!)
+  // Liu-Bai-spec curved multi-tier beveled dome lamellar pauldrons (eliminates boxy square shoulder pads!)
   for (const [L, s] of SIDES) {
-    const [a, b] = MX(s, sx - 1, sx + (elite || boss ? 6 : 4)), ox = s > 0 ? b : a;
     const part = boss ? 'armorSh' + L : 'sh' + L;
     if (boss) v.bone(part, 'sh' + L, s * sx, shoulder, armZ);
-    B(v, part, a, shoulder, armZ - 5, b, shoulder + 1, armZ + 4, BLACK);
-    B(v, part, a, shoulder + 1, armZ - 4, b, shoulder + 2, armZ + 3, elite ? GOLD_D : plateC);
-    B(v, part, ox, shoulder + 2, armZ - 5, ox, shoulder + 2, armZ + 4, null);
-    B(v, part, a, shoulder - 4, armZ + 4, b, shoulder - 1, armZ + 5, plateC);
-    B(v, part, a, shoulder - 4, armZ - 5, b, shoulder - 1, armZ - 4, plateC);
-    B(v, part, a, shoulder - 2, armZ + 5, b, shoulder - 2, armZ + 5, elite ? GOLD : boss ? laceC : STEEL_M);
-    if (boss) {
-      B(v, part, a, shoulder + 1, armZ + 3, b, shoulder + 1, armZ + 3, laceC);
-      B(v, part, a, shoulder - 4, armZ + 5, b, shoulder - 4, armZ + 5, laceC);
-      B(v, part, a, shoulder - 2, armZ - 5, b, shoulder - 2, armZ - 5, laceC);
-    }
+    sculptPauldron(v, part, s, sx - 1, sx + (elite || boss ? 6 : 4), shoulder - 4, shoulder + 2, armZ - 5, armZ + 5, {
+      base: plateC, dark: BLACK, light: elite ? GOLD_D : (boss ? 0x3e3a3e : STEEL_M),
+      trim: boss ? laceC : elite ? GOLD : STEEL_M,
+      lace: boss ? laceC : (elite ? GOLD : BLACK),
+    });
     if (elite) {
-      // Raised gold-trimmed shoulder ridge & extra flared lower lames for instant elite silhouette!
-      B(v, part, a, shoulder + 3, armZ - 3, s > 0 ? b - 2 : a + 2, shoulder + 3, armZ + 2, GOLD);
-      B(v, part, ox, shoulder - 5, armZ - 4, ox, shoulder - 1, armZ + 4, GOLD_D);
+      const [ra, rb] = MX(s, sx, sx + 3);
+      cbox2(v, part, ra, shoulder + 3, armZ - 2, rb, shoulder + 3, armZ + 2, GOLD, 1);
     }
   }
   if (!mounted) {
-    // 360-degree wrap-around heavy lamellar war-skirt (front, sides, AND back — full solid thickness!)
+    // Liu-Bai-spec multi-tier flared chamfered octagonal lamellar war-skirt (eliminates flat boxy skirt walls!)
     const low = hip - (boss ? 10 : elite ? 9 : 7);
-    for (const [, s] of SIDES) {
-      const [a, b] = MX(s, 1, boss ? width : width - 1);
-      const [sa, sb] = MX(s, width, width + 1);
-      B(v, skirt, a, low, depth, b, hip, depth, BLACK);
-      B(v, skirt, a, low + 1, depth + 1, b, hip - 1, depth + 1, plateC);
-      if (boss) B(v, skirt, a, low + 4, depth + 1, b, low + 4, depth + 1, laceC).box(a, hip - 2, depth + 1, b, hip - 2, depth + 1, laceC);
-      B(v, skirt, a, low, depth + 1, b, low, depth + 1, boss ? laceC : elite ? GOLD : RED);
-      // Side & rear lamellar skirt plates!
-      B(v, skirt, sa, low + 1, -depth + 1, sb, hip - 1, depth - 1, plateC);
-      B(v, skirt, sa, low, -depth + 1, sb, low, depth - 1, boss ? laceC : elite ? GOLD_D : RED_D);
-    }
-    B(v, skirt, -width + 1, low + 1, -depth - 1, width - 2, hip - 1, -depth - 1, plateC);
-    if (boss) B(v, skirt, -width + 1, low + 4, -depth - 1, width - 2, low + 4, -depth - 1, laceC);
-    B(v, skirt, -width + 1, low, -depth - 1, width - 2, low, -depth - 1, boss ? laceC : elite ? GOLD_D : RED_D);
-    // Cloak: regular troops get a crisp crimson war-cape; ELITES & BOSS get a sweeping wide gold-hemmed commander cloak!
+    const mid = Math.floor((low + hip) / 2);
+    // Upper hip tier
+    cbox2(v, skirt, -width - 1, mid + 1, -depth - 1, width, hip - 1, depth + 1, plateC, 3);
+    cbox2(v, skirt, -width - 1, hip - 2, -depth - 1, width, hip - 2, depth + 1, boss ? laceC : BLACK, 3);
+    // Flared lower lamellar tasset tier with center front split & crisp hem
+    cbox2(v, skirt, -width - 2, low + 1, -depth - 2, width + 1, mid, depth + 1, plateC, 3);
+    if (boss) cbox2(v, skirt, -width - 2, low + 4, -depth - 2, width + 1, low + 4, depth + 1, laceC, 3);
+    cbox2(v, skirt, -width - 2, low, -depth - 2, width + 1, low, depth + 1, boss ? laceC : elite ? GOLD : RED, 3);
+    // Hollow center leg-space & clean front battle split so thighs move freely without flat wall look!
+    B(v, skirt, -width + 2, low, -depth + 1, width - 3, hip - 2, depth - 1, null);
+    B(v, skirt, -1, low, depth + 1, 0, hip - 2, depth + 1, null);
+    // Sculpted draped war-cloak (eliminates flat plywood back-board!)
     const cLow = hip - (boss ? 10 : elite ? 11 : 6), cw = elite || boss ? width + 2 : width;
-    B(v, 'cape', -cw, cLow, -depth - 4, cw - 1, shoulder - 1, -depth - 4, elite ? BLACK : RED_D);
-    B(v, 'cape', -cw + 2, cLow, -depth - 5, cw - 3, shoulder - 2, -depth - 5, elite ? RED_L : RED);
-    if (elite || boss) B(v, 'cape', -cw, cLow, -depth - 5, cw - 1, cLow + 1, -depth - 4, GOLD);
+    sculptDrapedCape(v, {
+      partTop: 'cape', yTop: shoulder - 1, yBot: cLow, wTop: Math.max(6, cw - 2), wBot: cw,
+      zBack: -depth - 4, col: elite ? BLACK : RED_D, colD: RED_D, colL: elite ? RED_L : RED,
+      trim: elite || boss ? GOLD : RED,
+    });
   } else if (elite) {
-    // Mounted elite commander gets a dramatic billowing crimson-and-gold cavalry cloak!
-    B(v, 'cape', -width - 1, hip - 6, -depth - 4, width, shoulder - 1, -depth - 4, RED_D);
-    B(v, 'cape', -width + 1, hip - 6, -depth - 5, width - 2, shoulder - 2, -depth - 5, RED_L);
-    B(v, 'cape', -width - 1, hip - 6, -depth - 5, width, hip - 5, -depth - 4, GOLD);
+    sculptDrapedCape(v, {
+      partTop: 'cape', yTop: shoulder - 1, yBot: hip - 6, wTop: width - 1, wBot: width + 1,
+      zBack: -depth - 4, col: RED_D, colD: BLACK, colL: RED_L, trim: GOLD,
+    });
   }
   return v;
 }
