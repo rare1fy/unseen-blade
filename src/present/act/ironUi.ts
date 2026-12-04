@@ -338,14 +338,15 @@ export class IronBtn {
     this.wasReady = ready; this.flashT = Math.max(0, this.flashT - dt); this.popT = Math.min(1, this.popT + dt / 0.5);
     const altKey: FaceKey | null = this.talk ? 'talk' : this.qteOn ? 'ult' : this.now ? 'parry' : ch > 0 ? 'stance' : this.hint;
     const link = altKey != null && altKey !== 'talk' && isLinkIcon(altKey);
-    const hc = altKey && !link && !this.now ? FACE_COLS[altKey] : null;
+    const dblGlow = altKey === 'dbl';
+    const hc = altKey && (!link || dblGlow) && !this.now ? FACE_COLS[altKey] : null;
     const pulse = 0.5 + 0.5 * Math.sin(this.tt * 12), geo = this.ring.plates.geometry;
     for (let i = 0; i < 8; i++) {
       // cool-down: the plates come back one by one like a clock face from the top; charge: they heat up from the bottom
       const prog = 1 - frac;
       const lit = ready || i / 8 < prog;
       const fromBottom = (4 - Math.abs(i - 4)) / 4, heat = ch > 0 ? Math.max(0, Math.min(1, (ch - (1 - fromBottom) * 0.85) * 3)) : 0;
-      const glow = this.now ? 0.9 : hc ? (altKey === 'talk' ? 0.42 : altKey === 'stance' ? heat : 1.12) : this.flashT > 0 ? Math.min(0.5, this.flashT * 1.6) : (this.hot && !link) || full ? 0.45 + 0.4 * pulse : heat;
+      const glow = this.now ? 0.9 : hc ? (altKey === 'talk' ? 0.42 : dblGlow ? 0.44 : altKey === 'stance' ? heat : 1.12) : this.flashT > 0 ? Math.min(0.5, this.flashT * 1.6) : (this.hot && !link) || full ? 0.45 + 0.4 * pulse : heat;
       this.col.copy(lit ? this.base : this.dark).lerp(this.now ? WHITE : hc ?? this.ember, lit ? glow * 0.8 : 0);
       // act-214: crisp silver-gold clockwise reload sweep on the Dart button (and clear leading ember edge on dash)
       if (!ready && this.name === 'special') {
@@ -365,7 +366,8 @@ export class IronBtn {
     // 11-18 (用户：「那个圈有点丑」): the shield keeps its iron colour. Turn the icon to its edge before changing the visible face.
     const wasFace = this.altK >= 0.5 ? this.altKey : null;
     const wasLink = this.altKey != null && this.altKey !== 'talk' && isLinkIcon(this.altKey);
-    const flip = link || wasLink ? LINK_FLIP_S : 0.14;
+    const fastDbl = altKey === 'dbl' || this.altKey === 'dbl';
+    const flip = fastDbl ? 0.09 : link || wasLink ? LINK_FLIP_S : 0.14;
     if (altKey && !this.altKey && !link) this.scV += 0.9;
     if (altKey && this.altK < 0.5) this.altKey = altKey;
     if (altKey && this.altKey !== altKey) {

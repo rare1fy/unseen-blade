@@ -1136,7 +1136,7 @@ export class Hero {
   private get cutting() { return this.st === 'k1' || this.st === 'k2' || this.st === 'k3' || this.st === 'k4' || this.st === 'k5'; }
   /** act-18 / 19 hints: what the buttons can do right now */
   get canBackDart() { return (this.st === 'dash' || this.inDashTail) && this.has('fr_fan') && !this.dashDarted && this.dartAmmo > 0; }
-  get canDoubleJump() { return this.st === 'air' && this.jumps < 2 && weaponDef(this.weaponId).doubleJump; }
+  get canDoubleJump() { return (this.st === 'air' || this.st === 'squat') && this.jumps < 2 && weaponDef(this.weaponId).doubleJump; }
   /** the cut links: after a blow, for TUNE.linkCut (11-17), in a cut or just after one */
   private get cutLinkOn() { return ((this.cutting && this.hitDone) || this.linkT > 0) && (this.cutting || this.st === 'free'); }
   get canLaunch() { return this.cutLinkOn && this.has('hs_cloud') && !this.airborne; }

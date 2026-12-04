@@ -524,7 +524,8 @@ export class ActHud {
     for (const n of Object.keys(this.btns) as BtnName[]) {
       const b = this.btns[n];
       const isTalk = n === 'attack' && b instanceof IronBtn && b.talk;
-      const word = isTalk ? '交谈' : n === 'ult' ? this.ultLabel : ACTION_WORD[n];
+      const isDbl = n === 'jump' && b instanceof IronBtn && b.hint === 'dbl';
+      const word = isTalk ? '交谈' : isDbl ? '二段跳' : n === 'ult' ? this.ultLabel : ACTION_WORD[n];
       const isActBtn = actOnly && n === 'attack';
       if ((!this.on && !isActBtn) || (n === 'ult' && !this.ultUp)) {
         this.hideBadge(n);
@@ -532,7 +533,7 @@ export class ActHud {
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
         continue;
       }
-      const lblCol = n === 'ult' ? '#ffe892' : '#f4ecd8';
+      const lblCol = n === 'ult' ? '#ffe892' : isDbl ? '#c8f4ff' : '#f4ecd8';
       if (wantTouch) {
         // Mobile touch thumb-arc: single crisp verb neatly tucked beneath each shield with zero rim overlap or bottom clipping
         const y = Math.min(this.H - lh * 0.65 - 6, b.y + b.size * 0.5 + lh * 0.44 + 2 * this.k);

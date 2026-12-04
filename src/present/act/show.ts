@@ -12387,10 +12387,10 @@ export class ActShow {
     this.L.text.hide('act.tip');
     if (h.exhaled) { h.exhaled = false; const at = h.a.head().add(h.a.fwd().multiplyScalar(0.25)); fxSmoke(at, 0xe6eef2, 12, { r: 0.12, spd: 1.7, up: 0.6, s: 0.24, life: 0.8 }); fxRing(h.pos.clone().setY(0.06), 0xb8a888, 0.9, { life: 0.3 } as never); }
     // the move links open right now, shown on the buttons (act-18): 追影 > 穿风斩 > 下劈 > 反击 on the cut button
-    { const fighting = this.phase === 'fight' || this.phase === 'yard', chase = fighting && !!h.moves.fr_chase && !!this.chaseTarget();
-      const atk = (this.npcNear && !this.noTalk) || this.stationNear || this.merchantNear || this.roadDuwuNear ? 'talk' : !fighting ? null : chase ? 'chase' : h.canDashCut ? 'dcut' : h.canKeep ? 'keep' : h.canPause ? 'pause' : h.canAirCut ? 'acut' : (h.st === 'air' && h.airborne) ? 'plunge' : h.counterT > 0 ? 'counter' : null;
+    { const fighting = this.phase === 'fight' || this.phase === 'yard', acting = fighting || this.phase === 'doors', chase = fighting && !!h.moves.fr_chase && !!this.chaseTarget();
+      const atk = (this.npcNear && !this.noTalk) || this.stationNear || this.merchantNear || this.roadDuwuNear ? 'talk' : !acting ? null : chase ? 'chase' : h.canDashCut ? 'dcut' : fighting && h.canKeep ? 'keep' : fighting && h.canPause ? 'pause' : fighting && h.canAirCut ? 'acut' : (h.st === 'air' && h.airborne) ? 'plunge' : fighting && h.counterT > 0 ? 'counter' : null;
       // (11-18 四本新刀谱: 断云 on the cut button, 牵红 on the dart button, 踏顶 on the jump button, 掠地 on the dash button)
-      const hints = { attack: atk, special: !fighting ? null : h.canBackDart ? 'back' : h.canReel ? 'reel' : h.canCutDart ? 'cdart' : null, jump: !fighting ? null : h.canLaunch ? 'launch' : h.canKick ? 'kick' : h.canStomp ? 'stomp' : h.canDoubleJump ? 'dbl' : null,
+      const hints = { attack: atk, special: !fighting ? null : h.canBackDart ? 'back' : h.canReel ? 'reel' : h.canCutDart ? 'cdart' : null, jump: !acting ? null : fighting && h.canLaunch ? 'launch' : fighting && h.canKick ? 'kick' : fighting && h.canStomp ? 'stomp' : h.canDoubleJump ? 'dbl' : null,
         dash: fighting && h.canSwoop ? 'swoop' : null } as const;
       if (!this.demo.on) { this.hud.setHints(hints); this.teach(hints); } }   // (the demonstration drives the buttons' links itself)
     this.hud.heroAt.copy(h.pos);
