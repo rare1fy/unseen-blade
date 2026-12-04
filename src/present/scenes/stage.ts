@@ -119,6 +119,9 @@ export interface Stage {
   lights: THREE.Light[]; dim: number;
   /** Fast 64×64 static-occluder heightmap query: true when a wall/tree/pillar stands between (x,y,z) and camera. */
   isOccluded?(x: number, y: number, z: number, camX: number, camY: number, camZ: number): boolean;
+  /** the same heightmap read directly: the tallest static scenery (m, 0 = none above knee height) around (x, z) — a staged
+   *  camera checks its own sightline with it (A19 大招收招镜头) */
+  occHeight?(x: number, z: number): number;
 }
 
 const OCC_N = 64;
@@ -181,7 +184,7 @@ function makeOccChecker(data: BakedOccGrid) {
     if (gz + 1 < n) best = Math.max(best, grid[(gz + 1) * n + gx]);
     return best * 0.05;
   };
-  return (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
+  const check = (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
     const dx = camX - x, dy = camY - (y + 1.05), dz = camZ - z;
     // Sample 9 points from ~0.5m to ~11m toward the camera (covers walls, pillars, trees, and south eaves)
     for (let s = 1; s <= 9; s++) {
@@ -191,6 +194,7 @@ function makeOccChecker(data: BakedOccGrid) {
     }
     return false;
   };
+  return Object.assign(check, { height: sampleMax });
 }
 function buildOccGrid(meshes: THREE.Mesh[]) {
   const data = bakeOccGridData(meshes);
@@ -396,6 +400,10 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     if (occCheck === undefined) occCheck = buildOccGrid([...surfaces, ...floraMeshes]);
     return occCheck ? occCheck(x, y, z, camX, camY, camZ) : false;
   };
+  const occHeight = (x: number, z: number) => {
+    if (occCheck === undefined) occCheck = buildOccGrid([...surfaces, ...floraMeshes]);
+    return occCheck ? occCheck.height(x, z) : 0;
+  };
   lighting.sync(); syncStatic();
   let used = false;
   const freeAll = () => { updates.clear(); lighting.dispose(); (root.userData.waterShoreTex as THREE.Texture | undefined)?.dispose(); fixed.length = check.length = 0; root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); };
@@ -430,7 +438,7 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
       });
       const st: Stage = {
         def, root, lights, dim: 1,
-        isOccluded,
+        isOccluded, occHeight,
         phase2(k: number) {
           (g.skyMat.uniforms.uTint.value as THREE.Color).setRGB(1 - 0.25 * k, 1 + 0.15 * k, 1 - 0.2 * k);
           const f = scene.fog as THREE.FogExp2; f.density = md.fogD * (1 + 0.4 * k); f.color.set(md.fog).lerp(new THREE.Color(0x1a3a2c), 0.5 * k);

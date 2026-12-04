@@ -1,0 +1,495 @@
+// A19 大招收招定格（12-05；用户：「大招后的ending pose要更明显更自然，更帅，现在让人注意不到」「主角ending pose我现在也不是满意状态的，
+// 很敷衍其实」）。四把刀各自的收招——不是同一个姿势换把刀：
+//   寒山旧刀「不见刀」    血振甩出一条大斜线 → 刀背搭上左胯、左手引着缓缓送入 → 「咔」胯一沉、帽檐一压 → 手不离柄，侧头听
+//   惊雷陌刀「天雷裂岳」  从裂开的地里把刀拔出来（身子反着压住它的分量）→ 拖过身侧、借腰一悠 → 横担在双肩后，最后一道雷落下时膝一沉
+//   霜鳞短刃「千霜影杀」  反手转刀，落地成仆步 → 空着的手两指并在脸侧 → 手指一弹冰才碎 → 起身，短刃收到腰后
+//   无锋断刃「听声·一念斩」一字斩的低弓步，长长的静 → 不回头，慢慢起身，反手立刀归鞘 → 「咔」身后才炸 → 抬头，吐一口气
+// 她是瞎子：每一把的残心都不是「看」，是「听」——定住以后头微侧，一只耳朵朝着身后，听还有没有人喘气；最后才松下来。
+//
+// How it is built:
+//  · The poses run on show.ts's closing clock — real seconds that hit-stop freezes (Action.data.t) — so the click / the landing and
+//    the frame that shows it are the same instant (the action's own game-time clock fell behind under hit-stop and slow motion).
+//  · Each blade is a handful of key poses on that clock. A key says where the body is AND where the hands are: the sword hand's
+//    grip point, the free hand's, each with the way its elbow points; a two-bone reach puts them there (so the hand on the hilt,
+//    the hand on the blade's back, the arm over the blade are exact, not angles that happen to land near). Between keys the body
+//    moves as a wave — hips first, chest after, the hands last, the blade a beat behind them — never one even interpolation.
+//  · Every stance is solved from the hip height, so both soles stay on the ground through the weight shifts; a heel can lift, the
+//    toes turn out.
+//  · On top: the sink of the click, the breath in the hold, the listening head.
+import * as THREE from 'three';
+import type { Bone } from '../actors/rig';
+import { wrist } from '../bestiary/heroPose';
+import { mix, type Pose } from '../kyoto/ninja_pose';
+
+const TAU = Math.PI * 2;
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+const sm = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+export type UltBlade = 'hanshan' | 'thunder' | 'frost' | 'blunt';
+/** the closing clock's marks (s). click = the pay-off: the blade home / on the shoulders / the fingers' snap */
+export const ULT_END = {
+  /** flick = the chiburi's stop; seat = the blade's back laid on the left hand; from there the slow draw home to the click */
+  hanshan: { flick: 0.20, rest: 0.46, seat: 0.76, click: 1.38 },
+  /** brace = leaning back against it; tear = the blade comes out of the ground; drag = low round her side; click = down on both shoulders */
+  thunder: { brace: 0.30, tear: 0.44, drag: 0.72, heave: 0.96, click: 1.12 },
+  /** land = the soles touch; poise = the fingers by the face; click = the snap */
+  frost: { land: 0.15, poise: 0.40, click: 0.74 },
+  /** still = the long quiet in the lunge; mouth = the blade upright over the left hand; click */
+  blunt: { still: 0.64, gather: 1.02, mouth: 1.30, click: 1.60 },
+  /** after the click: the shot stays on her (`hold`; nothing is read for `lock`), then the camera goes home while she eases
+   *  (`rise`), stays as she is a little (`linger`) and goes back to the idle (`back`). From `lock` on anything pressed ends it. */
+  hold: 0.70, lock: 0.45, rise: 0.45, linger: 0.75, back: 0.40,
+};
+export const ultEndLen = (w: UltBlade) => ULT_END[w].click + ULT_END.hold + ULT_END.rise + ULT_END.linger + ULT_END.back;
+
+type V3T = [number, number, number];
+/** the hands' frames: 0 her root (x left, y up, z ahead; m), 1 the hips, 2 the chest, 3 on the blade ([across, off its back, along
+ *  from the grip]), 4 (sword hand only) on the blade's own line through the free hand: [how far the grip is from it, 0, 0] */
+type Frame = 0 | 1 | 2 | 3 | 4;
+/** what a closing pose adds past the shared pose table */
+export interface UltX {
+  /** how much of all this is on (the blend to and from the idle) */
+  w: number;
+  /** the head on its own joint: nod (+ down), turn (+ to her left), cant (+ toward her right shoulder) */
+  hdx: number; hdy: number; hdz: number;
+  /** toes out, heel up (toes down) */
+  outL: number; outR: number; heelL: number; heelR: number;
+  /** the root carried (m): up, ahead, to her left */
+  up: number; fwd: number; side: number;
+  /** the sword hand: two targets and the way between them (k), its elbow's direction */
+  rA: V3T; rAf: Frame; rB: V3T; rBf: Frame; rk: number; rArc: V3T; rp: V3T; rw: number;
+  /** the free hand */
+  lA: V3T; lAf: Frame; lB: V3T; lBf: Frame; lk: number; lArc: V3T; lp: V3T; lw: number;
+  /** the free hand turned on its forearm (rad): curl, twist */
+  lhx: number; lhy: number;
+}
+export const ultX = (): UltX => ({
+  w: 0, hdx: 0, hdy: 0, hdz: 0, outL: 0, outR: 0, heelL: 0, heelR: 0, up: 0, fwd: 0, side: 0,
+  rA: [0, 0, 0], rAf: 0, rB: [0, 0, 0], rBf: 0, rk: 0, rArc: [0, 0, 0], rp: [-1, -0.5, -0.3], rw: 0,
+  lA: [0, 0, 0], lAf: 0, lB: [0, 0, 0], lBf: 0, lk: 0, lArc: [0, 0, 0], lp: [1, -0.5, -0.3], lw: 0, lhx: 0, lhy: 0,
+});
+export function resetUltX(X: UltX) { Object.assign(X, ultX()); }
+
+/** one key pose: the stance (solved), the body, the two hands, the blade */
+interface Key {
+  /** hips sink (m), thighs (− = ahead), splay, heel lift, toes out; raw knees skip the solving (in the air) */
+  drop: number; tL: number; tR: number; pL?: number; pR?: number; heelL?: number; heelR?: number; outL?: number; outR?: number; kL?: number; kR?: number;
+  px?: number; pz?: number; hx?: number; hy: number; hz?: number; sx: number; sy: number; sz?: number; cx?: number; nx: number; ny: number;
+  hdx?: number; hdy?: number; hdz?: number; up?: number; fwd?: number; side?: number;
+  /** sword hand: grip point, frame, elbow; the blade's elevation / yaw / roll in her frame */
+  rg: V3T; rf: Frame; rp: V3T; eR: number; yR: number; rR: number;
+  /** free hand (lw 0 = the arm by angles: aLx / aLz / fL) */
+  lg: V3T; lf: Frame; lp: V3T; lw?: number; aLx?: number; aLz?: number; fL?: number; lhx?: number; lhy?: number;
+  lift: number; flut: number;
+}
+type Ease = 'io' | 'in' | 'out' | 'ob' | 'whip' | 'lin' | 'hold';
+/** a beat of the timeline: at `t` she is in `key`, having come by `ease`; arc = the sword hand's way there bulged (root frame, m) */
+interface Beat { t: number; key: Key; ease: Ease; arc?: V3T; larc?: V3T }
+
+function easeOf(e: Ease, x: number) {
+  const t = clamp(x, 0, 1);
+  switch (e) {
+    case 'in': return t * t * (0.6 + 0.4 * t);
+    case 'out': return 1 - (1 - t) ** 3;
+    case 'ob': { const c1 = 1.55, c3 = c1 + 1; return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2; }   // past it, then back
+    case 'whip': return t < 0.45 ? 0.18 * (t / 0.45) ** 2 : 0.18 + 0.82 * (1 - (1 - (t - 0.45) / 0.55) ** 2.4) * (1 + 0.07 * Math.sin(Math.min(1, (t - 0.45) / 0.55) * Math.PI));
+    case 'lin': return t;
+    case 'hold': return t >= 1 ? 1 : 0;
+    default: return t * t * (3 - 2 * t);
+  }
+}
+/** where the timeline is at time t: between beats[i − 1] and beats[i], k of the way */
+function at(beats: Beat[], t: number): { a: Beat; b: Beat; k: number } {
+  if (t <= beats[0].t) return { a: beats[0], b: beats[0], k: 1 };
+  for (let i = 1; i < beats.length; i++) {
+    const b = beats[i];
+    if (t <= b.t) { const a = beats[i - 1]; return { a, b, k: easeOf(b.ease, (t - a.t) / Math.max(1e-4, b.t - a.t)) }; }
+  }
+  const z = beats[beats.length - 1]; return { a: z, b: z, k: 1 };
+}
+
+interface LegLen { T: number; S: number }
+const ANKLE_H = 0.14, TOE_R = 0.175;
+/** the knee that keeps this leg's sole on the ground with the hips `drop` lower (heel up: the ankle rides higher) */
+function knee(L: LegLen, drop: number, th: number, splay: number, heel: number) {
+  const lift = heel > 0 ? ANKLE_H * (Math.cos(heel) - 1) + TOE_R * Math.sin(heel) : 0;
+  const d = drop + lift - (L.T + L.S) * (1 - Math.cos(splay)) - L.T * (1 - Math.cos(th));
+  return { k: Math.max(0.03, Math.acos(clamp(1 - d / L.S, -1, 1)) - th), lift };
+}
+
+const _keyOut = { drop: 0, tL: 0, tR: 0, pL: 0, pR: 0, heelL: 0, heelR: 0, outL: 0, outR: 0 };
+const num = (v: number | undefined, d = 0) => v ?? d;
+/** the key poses blended into a Pose + X. The body runs as a wave: the legs and hips a little ahead of the clock, the chest on
+ *  it, the arms behind, the blade last (lag in seconds) */
+function play(beats: Beat[], t: number, I: Pose, X: UltX, L: LegLen, lag = 1): Pose {
+  const gL = at(beats, t + 0.035 * lag), gS = at(beats, t + 0.012 * lag), gA = at(beats, t - 0.018 * lag), gB = at(beats, t - 0.04 * lag);
+  const f = (g: { a: Beat; b: Beat; k: number }, pick: (k: Key) => number | undefined, d = 0) => lerp(num(pick(g.a.key), d), num(pick(g.b.key), d), g.k);
+  const o = _keyOut;
+  o.drop = f(gL, k => k.drop); o.tL = f(gL, k => k.tL); o.tR = f(gL, k => k.tR); o.pL = f(gL, k => k.pL, 0.06); o.pR = f(gL, k => k.pR, -0.06);
+  o.heelL = f(gL, k => k.heelL); o.heelR = f(gL, k => k.heelR); o.outL = f(gL, k => k.outL); o.outR = f(gL, k => k.outR);
+  const kl = knee(L, o.drop, o.tL, o.pL, o.heelL), kr = knee(L, o.drop, o.tR, o.pR, o.heelR);
+  const rawL = gL.a.key.kL != null || gL.b.key.kL != null, rawR = gL.a.key.kR != null || gL.b.key.kR != null;
+  const kL = rawL ? lerp(gL.a.key.kL ?? kl.k, gL.b.key.kL ?? kl.k, gL.k) : kl.k, kR = rawR ? lerp(gL.a.key.kR ?? kr.k, gL.b.key.kR ?? kr.k, gL.k) : kr.k;
+  const A: Partial<Pose> = {
+    tL: o.tL, kL, pL: o.pL, tR: o.tR, kR, pR: o.pR,
+    px: f(gL, k => k.px), pz: f(gL, k => k.pz), hx: f(gL, k => k.hx), hy: f(gL, k => k.hy), hz: f(gL, k => k.hz),
+    sx: f(gS, k => k.sx), sy: f(gS, k => k.sy), sz: f(gS, k => k.sz), cx: f(gS, k => k.cx), nx: f(gS, k => k.nx), ny: f(gS, k => k.ny),
+    eR: f(gB, k => k.eR), yR: f(gB, k => k.yR), rR: f(gB, k => k.rR), eL: 0, yL: 0.15,
+    aLx: f(gA, k => k.aLx, -0.02), aLz: f(gA, k => k.aLz, 0.13), fL: f(gA, k => k.fL, -0.3),
+    lift: f(gS, k => k.lift), flut: f(gS, k => k.flut),
+  };
+  X.hdx = f(gS, k => k.hdx); X.hdy = f(gS, k => k.hdy); X.hdz = f(gS, k => k.hdz);
+  X.outL = o.outL; X.outR = o.outR; X.heelL = o.heelL; X.heelR = o.heelR;
+  X.up = f(gL, k => k.up) + (rawL || rawR ? 0 : (kl.lift + kr.lift) / 2); X.fwd = f(gL, k => k.fwd); X.side = f(gL, k => k.side);
+  X.rA = gA.a.key.rg; X.rAf = gA.a.key.rf; X.rB = gA.b.key.rg; X.rBf = gA.b.key.rf; X.rk = gA.k; X.rArc = gA.b.arc ?? ZERO3; X.rw = 1;
+  X.rp = [lerp(gA.a.key.rp[0], gA.b.key.rp[0], gA.k), lerp(gA.a.key.rp[1], gA.b.key.rp[1], gA.k), lerp(gA.a.key.rp[2], gA.b.key.rp[2], gA.k)];
+  X.lA = gA.a.key.lg; X.lAf = gA.a.key.lf; X.lB = gA.b.key.lg; X.lBf = gA.b.key.lf; X.lk = gA.k; X.lArc = gA.b.larc ?? ZERO3; X.lw = f(gA, k => k.lw, 1);
+  X.lp = [lerp(gA.a.key.lp[0], gA.b.key.lp[0], gA.k), lerp(gA.a.key.lp[1], gA.b.key.lp[1], gA.k), lerp(gA.a.key.lp[2], gA.b.key.lp[2], gA.k)];
+  X.lhx = f(gA, k => k.lhx); X.lhy = f(gA, k => k.lhy);
+  X.w = 1;
+  return mix(I, A, 1);
+}
+const ZERO3: V3T = [0, 0, 0];
+
+/** the beat only she has. u = seconds since the click. The brim dips with the click; a moment later the head comes up a little
+ *  and cants — one ear turned to what is behind her — and stays; once the last of them is down (≈ `ease` s) it lets go.
+ *  turn: + = toward her left shoulder; cant: + = toward her right */
+function listen(X: UltX, P: Pose, u: number, o: { dip: number; turn: number; cant: number; lift?: number; from?: number; ease?: number }) {
+  if (u <= 0) return;
+  const from = o.from ?? 0.16, ease = o.ease ?? ULT_END.hold + 0.25;
+  const dip = Math.exp(-u * 5.5) * Math.sin(Math.min(1, u / 0.07) * Math.PI / 2);
+  const on = sm(from, from + 0.26, u) * (1 - 0.75 * sm(ease, ease + 0.5, u));
+  P.nx += o.dip * dip;
+  X.hdx += -(o.lift ?? 0.06) * on; X.hdy += o.turn * on; X.hdz += o.cant * on;
+}
+/** alive in the hold: the breath (chest, a hair of the shoulders), u = seconds since the click */
+function breathe(P: Pose, u: number, amp = 1) {
+  if (u <= 0.2) return;
+  const b = Math.sin((u - 0.2) * TAU / 2.9) * sm(0.2, 0.7, u) * amp;
+  P.cx += 0.035 * b; P.sx += 0.012 * b; P.nx -= 0.02 * b;
+}
+/** the last thing: she lets the breath go — the shoulders come down a little (u0 = when) */
+function letGo(P: Pose, u: number, u0: number) {
+  const k = sm(u0, u0 + 0.35, u);
+  P.sx += 0.035 * k; P.cx += 0.03 * k;
+}
+/** back to the idle at the very end */
+function fadeOut(I: Pose, P: Pose, X: UltX, t: number, click: number): Pose {
+  const t0 = click + ULT_END.hold + ULT_END.rise + ULT_END.linger, k = sm(t0, t0 + ULT_END.back, t);
+  if (k <= 0) return P;
+  X.w = 1 - k;
+  return mix(P, I, k);
+}
+
+// ------------------------------------------------------------------------------------------------------------ 寒山旧刀
+// (the blade's line when it lies at the left hip: back, a little out and down — outside the hip and the thigh; user 11-17:
+// 「右手持刀把刀刃别在左腿胯部外侧……左手手掌轻轻扶刃」)
+const HS_E = -0.20, HS_Y = 2.50, HS_R = -0.85;
+const HS_MOUTH: V3T = [0.325, 0.075, 0.015];   // the left hand's place at the hip (hips frame): the scabbard's mouth
+const HS_COIL: Key = {
+  drop: 0.06, tL: 0.30, tR: -0.42, outL: 0.35, hy: 0.30, sy: 0.50, sx: 0.04, nx: -0.06, ny: -0.55,
+  rg: [0.16, 0.44, 0.16], rf: 2, rp: [-0.7, -0.5, 0.4], eR: 1.0, yR: 2.5, rR: -0.2,
+  lg: [0.30, 0.10, 0.0], lf: 1, lp: [0.9, -0.1, -0.5], lift: 0.9, flut: 0.8,
+};
+const HS_FLICK: Key = {
+  drop: 0.15, tL: 0.48, tR: -0.82, heelL: 0.32, outL: 0.25, hy: -0.34, sy: -0.40, sx: 0.24, sz: -0.05, nx: 0.08, ny: 0.62,
+  rg: [-0.60, 0.66, 0.26], rf: 0, rp: [-0.6, 0.5, -0.7], eR: -0.60, yR: -0.98, rR: -0.5,
+  lg: [0.30, 0.09, -0.02], lf: 1, lp: [0.9, 0.1, -0.5], lift: 1.35, flut: 1.1,
+};
+const HS_REST: Key = { ...HS_FLICK, drop: 0.14, tR: -0.78, sx: 0.21, rg: [-0.57, 0.68, 0.25], eR: -0.56, yR: -0.94, lift: 0.7, flut: 0.6 };
+const HS_SEAT: Key = {
+  drop: 0.09, tL: 0.36, tR: -0.58, outL: 0.55, hy: 0.12, sy: 0.46, sx: 0.17, nx: 0.10, ny: -0.20,
+  rg: [0.70, 0, 0], rf: 4, rp: [-0.9, -0.2, 0.1], eR: HS_E, yR: HS_Y, rR: HS_R,
+  lg: HS_MOUTH, lf: 1, lp: [0.8, 0.0, -0.7], lift: 0.6, flut: 0.5,
+};
+const HS_HOME: Key = { ...HS_SEAT, drop: 0.11, hy: 0.15, sy: 0.54, sx: 0.19, nx: 0.16, ny: -0.24, rg: [0.19, 0, 0], rp: [-0.9, -0.3, -0.1], lift: 0.5, flut: 0.45 };
+const HS_UP: Key = { ...HS_HOME, drop: 0.045, tL: 0.24, tR: -0.40, hy: 0.10, sy: 0.38, sx: 0.07, nx: 0.04, ny: -0.14, lift: 0.4, flut: 0.35 };
+const HS = ULT_END.hanshan;
+const HS_BEATS: Beat[] = [
+  { t: 0, key: HS_COIL, ease: 'hold' },
+  { t: 0.08, key: HS_COIL, ease: 'hold' },
+  { t: HS.flick, key: HS_FLICK, ease: 'whip', arc: [-0.22, 0.05, 0.22] },
+  { t: 0.30, key: HS_REST, ease: 'out' },
+  { t: HS.rest, key: HS_REST, ease: 'hold' },
+  { t: HS.seat, key: HS_SEAT, ease: 'io', arc: [-0.10, 0.10, 0.20] },
+  { t: HS.click, key: HS_HOME, ease: 'in' },
+  { t: HS.click + ULT_END.hold, key: HS_HOME, ease: 'hold' },
+  { t: HS.click + ULT_END.hold + ULT_END.rise, key: HS_UP, ease: 'io' },
+];
+function hanshan(I: Pose, t: number, X: UltX, L: LegLen): Pose {
+  const u = t - HS.click;
+  const P = play(HS_BEATS, t, I, X, L);
+  if (u > 0) {
+    // 「咔」: the hips drop a hand's breadth and ride back; the hat's brim comes down with it
+    const sink = 0.05 * Math.exp(-u * 6.5) * Math.cos(u * 13);
+    const d = knee(L, 0.11 + sink, P.tL, P.pL, 0).k - knee(L, 0.11, P.tL, P.pL, 0).k, e = knee(L, 0.11 + sink, P.tR, P.pR, 0).k - knee(L, 0.11, P.tR, P.pR, 0).k;
+    const w = 1 - sm(ULT_END.hold, ULT_END.hold + 0.2, u);
+    P.kL += d * w; P.kR += e * w;
+  }
+  listen(X, P, u, { dip: 0.20, turn: 0.42, cant: -0.20 });
+  breathe(P, u); letGo(P, u, ULT_END.hold - 0.1);
+  return fadeOut(I, P, X, t, HS.click);
+}
+
+// ------------------------------------------------------------------------------------------------------------ 惊雷陌刀
+const TH = ULT_END.thunder;
+const TH_SLAM: Key = {
+  drop: 0.33, tL: -1.32, tR: 0.92, heelR: 0.35, hy: 0.18, sy: 0.26, sx: 0.70, cx: 0.12, nx: -0.42, ny: -0.26,
+  rg: [-0.06, 0.50, 0.56], rf: 0, rp: [-0.9, -0.2, -0.3], eR: -0.80, yR: 0.08, rR: 0,
+  lg: [0, 0.02, -0.15], lf: 3, lp: [0.9, -0.2, -0.3], lift: 1.2, flut: 1.0,
+};
+const TH_BRACE: Key = {
+  drop: 0.30, tL: -1.02, tR: 0.38, hy: 0.05, sy: 0.08, sx: 0.16, cx: -0.04, nx: 0.14, ny: -0.08, pz: -0.10,
+  rg: [-0.05, 0.64, 0.50], rf: 0, rp: [-0.9, -0.3, -0.3], eR: -0.86, yR: 0.06, rR: 0,
+  lg: [0, 0.02, -0.15], lf: 3, lp: [0.9, -0.3, -0.3], lift: 0.7, flut: 0.6,
+};
+const TH_TEAR: Key = {
+  drop: 0.17, tL: -0.62, tR: 0.42, hy: -0.16, sy: -0.20, sx: -0.10, cx: -0.06, nx: 0.10, ny: 0.22, pz: -0.06,
+  rg: [-0.30, 0.86, 0.30], rf: 0, rp: [-0.8, -0.2, -0.6], eR: -0.36, yR: -0.42, rR: -0.2,
+  lg: [0.36, 0.20, 0.30], lf: 2, lp: [0.9, -0.3, -0.2], lift: 1.1, flut: 1.0,
+};
+const TH_DRAG: Key = {
+  drop: 0.20, tL: -0.50, tR: 0.30, outR: 0.5, hy: -0.42, sy: -0.52, sx: 0.20, sz: -0.06, nx: 0.06, ny: 0.70,
+  rg: [-0.44, 0.72, -0.14], rf: 0, rp: [-0.9, 0.3, -0.5], eR: -0.36, yR: -2.30, rR: -0.3,
+  lg: [0.44, 0.06, 0.26], lf: 2, lp: [0.9, -0.3, -0.2], lift: 1.0, flut: 0.9,
+};
+const TH_HEAVE: Key = {
+  drop: 0.24, tL: -0.62, tR: 0.36, outR: 0.4, pL: 0.16, pR: -0.14, hy: -0.10, sy: -0.16, sx: 0.36, cx: 0.06, nx: -0.16, ny: 0.20,
+  rg: [-0.40, 0.14, -0.16], rf: 2, rp: [-0.9, -0.4, 0.3], eR: 0.34, yR: -3.05, rR: -0.6,
+  lg: [0.40, 0.24, 0.10], lf: 2, lp: [0.9, -0.5, 0.2], lift: 1.2, flut: 1.0,
+};
+const TH_YOKE: Key = {
+  drop: 0.085, tL: -0.26, tR: 0.14, pL: 0.20, pR: -0.20, outL: 0.25, outR: 0.4, hy: 0.10, hz: -0.07, sy: 0.12, sx: -0.03, sz: 0.05, cx: -0.05, nx: 0.04, ny: -0.10,
+  rg: [-0.32, 0.31, -0.115], rf: 2, rp: [-0.5, -0.2, 0.9], eR: 0.10, yR: -4.62, rR: -1.57,
+  lg: [0.035, 0.05, 0.84], lf: 3, lp: [0.5, -0.9, 0.5], lhx: -0.5, lift: 0.9, flut: 0.7,
+};
+const TH_EASY: Key = { ...TH_YOKE, drop: 0.05, tL: -0.20, hz: -0.09, sx: -0.05, lift: 0.5, flut: 0.4 };
+const TH_BEATS: Beat[] = [
+  { t: 0, key: TH_SLAM, ease: 'hold' },
+  { t: 0.12, key: TH_SLAM, ease: 'hold' },
+  { t: TH.brace, key: TH_BRACE, ease: 'io' },
+  { t: 0.36, key: TH_BRACE, ease: 'hold' },
+  { t: TH.tear, key: TH_TEAR, ease: 'out' },
+  { t: TH.drag, key: TH_DRAG, ease: 'io', arc: [-0.22, -0.08, 0.10] },
+  { t: TH.heave, key: TH_HEAVE, ease: 'in', arc: [-0.10, -0.12, -0.14] },
+  { t: TH.click, key: TH_YOKE, ease: 'out', arc: [-0.06, 0.10, -0.10] },
+  { t: TH.click + ULT_END.hold, key: TH_YOKE, ease: 'hold' },
+  { t: TH.click + ULT_END.hold + ULT_END.rise, key: TH_EASY, ease: 'io' },
+];
+function thunder(I: Pose, t: number, X: UltX, L: LegLen): Pose {
+  const u = t - TH.click;
+  const P = play(TH_BEATS, t, I, X, L, 1.4);
+  // straining against the ground before it lets go
+  if (t > 0.14 && t < TH.tear) { const s = Math.sin(t * 95) * 0.006 * sm(0.14, TH.brace, t); P.px = (P.px ?? 0) + s; P.sx += s * 1.5; }
+  if (u > 0) {
+    // the blade comes down on her shoulders with the last bolt: the knees take it, the head is jolted, she pushes back up
+    const sink = 0.10 * Math.exp(-u * 5.2) * Math.cos(u * 10.5);
+    const w = 1 - sm(ULT_END.hold, ULT_END.hold + 0.2, u);
+    P.kL += (knee(L, 0.085 + sink, P.tL, P.pL, 0).k - knee(L, 0.085, P.tL, P.pL, 0).k) * w;
+    P.kR += (knee(L, 0.085 + sink, P.tR, P.pR, 0).k - knee(L, 0.085, P.tR, P.pR, 0).k) * w;
+    P.sx += 0.9 * sink * w;
+  }
+  listen(X, P, u, { dip: 0.16, turn: -0.40, cant: 0.22, from: 0.2 });
+  breathe(P, u, 1.3); letGo(P, u, ULT_END.hold - 0.1);
+  return fadeOut(I, P, X, t, TH.click);
+}
+
+// ------------------------------------------------------------------------------------------------------------ 霜鳞短刃
+const FR = ULT_END.frost;
+const FR_AIR: Key = {
+  drop: 0.2, tL: -0.55, tR: -1.25, kL: 1.05, kR: 1.75, pL: 0.30, pR: -0.14, up: 0.95, hy: 0.25, sy: 0.35, sx: 0.30, nx: 0.05, ny: -0.35,
+  rg: [-0.34, 0.30, 0.20], rf: 2, rp: [-0.9, -0.2, -0.3], eR: 1.3, yR: -0.3, rR: 0,
+  lg: [0.42, 0.10, 0.05], lf: 2, lp: [0.9, 0.2, -0.4], lift: 1.4, flut: 1.0,
+};
+const FR_LAND: Key = {
+  drop: 0.385, tL: 0, tR: -1.24, kL: 0.05, kR: 2.26, pL: 1.13, pR: -0.24, outR: 0.3, hy: -0.10, hz: -0.10, sy: -0.22, sx: 0.36, sz: 0.06, cx: 0.04, nx: 0.20, ny: 0.26,
+  rg: [-0.56, 0.47, -0.04], rf: 0, rp: [-0.4, 0.5, -0.9], eR: 0.26, yR: -2.10, rR: 1.2,
+  lg: [0.34, 0.22, 0.18], lf: 2, lp: [0.9, -0.3, -0.2], lift: 1.5, flut: 1.1,
+};
+const FR_POISE: Key = {
+  ...FR_LAND, drop: 0.365, hz: -0.08, sx: 0.28, sy: -0.16, nx: 0.14, ny: 0.20,
+  rg: [-0.60, 0.50, -0.08], rp: [-0.4, 0.5, -0.9], eR: 0.20, yR: -2.16,
+  lg: [0.135, 0.345, 0.215], lf: 2, lp: [0.8, -0.7, 0.1], lhx: 0.5, lift: 0.55, flut: 0.5,
+};
+const FR_UP: Key = {
+  drop: 0.04, tL: -0.14, tR: 0.12, outR: 0.35, hy: -0.12, sy: -0.14, sx: 0.03, nx: 0.02, ny: 0.2,
+  rg: [-0.17, 0.13, -0.19], rf: 1, rp: [-0.9, 0.1, -0.6], eR: -0.10, yR: 1.95, rR: 1.2,
+  lg: [0.30, -0.02, 0.08], lf: 1, lp: [0.9, -0.2, -0.4], lw: 0, lift: 0.45, flut: 0.4,
+};
+const FR_BEATS: Beat[] = [
+  { t: 0, key: FR_AIR, ease: 'hold' },
+  { t: FR.land, key: FR_LAND, ease: 'in', arc: [-0.12, 0.10, 0.16] },
+  { t: FR.poise, key: FR_POISE, ease: 'out' },
+  { t: FR.click + ULT_END.hold, key: FR_POISE, ease: 'hold' },
+  { t: FR.click + ULT_END.hold + ULT_END.rise, key: FR_UP, ease: 'io', arc: [-0.10, 0.0, -0.22] },
+];
+function frost(I: Pose, t: number, X: UltX, L: LegLen): Pose {
+  const u = t - FR.click;
+  const P = play(FR_BEATS, t, I, X, L, 0.8);
+  // 反手转刀: the short blade goes once round in the hand on the way down and stops reversed, along the forearm
+  if (t < FR.land + 0.05) P.eR += TAU * (1 - sm(0, FR.land + 0.05, t) ** 0.8);
+  // the landing: sinks past the stance and comes back up into it
+  const v = t - FR.land;
+  if (v > 0 && v < 0.6) { const s = 0.07 * Math.exp(-v * 9) * Math.sin(v * 17); P.sx += 1.6 * s; X.up -= s * 0.6; }
+  // the snap: the hand flicks out from the cheek and back
+  if (u > -0.05 && u < 0.3) { const s = Math.exp(-Math.max(0, u) * 14) * sm(-0.05, 0, u); X.lArc = [0.085 * s, 0.03 * s, 0.03 * s]; X.lhx += -0.7 * s; }
+  listen(X, P, u, { dip: 0.12, turn: -0.36, cant: 0.24, from: 0.14 });
+  breathe(P, u, 0.8); letGo(P, u, ULT_END.hold - 0.1);
+  return fadeOut(I, P, X, t, FR.click);
+}
+
+// ------------------------------------------------------------------------------------------------------------ 无锋断刃
+const BL = ULT_END.blunt;
+const BL_CANE: V3T = [0.085, 0.985, 0.255];   // the grip when the blade stands home (root): its point on the ground like a blind man's cane
+const BL_THRU: Key = {
+  drop: 0.25, tL: -1.26, tR: 0.86, heelR: 0.55, outR: 0.1, fwd: -0.26, hx: 0.06, hy: 0.30, sy: 0.24, sx: 0.50, cx: 0.05, nx: 0.02, ny: -0.42,
+  rg: [-0.17, 0.90, 0.60], rf: 0, rp: [-0.8, -0.5, -0.2], eR: 0.03, yR: -0.12, rR: 0.35,
+  lg: [0.32, 0.80, -0.50], lf: 0, lp: [0.6, 0.7, -0.2], lift: 1.6, flut: 1.0,
+};
+const BL_STILL: Key = { ...BL_THRU, drop: 0.27, sx: 0.52, rg: [-0.17, 0.88, 0.60], lift: 0.4, flut: 0.3 };
+const BL_GATHER: Key = {
+  drop: 0.11, tL: -0.46, tR: 0.32, heelR: 0.2, outR: 0.3, fwd: -0.10, hy: 0.18, sy: 0.12, sx: 0.20, nx: 0.16, ny: -0.2,
+  rg: [0.0, 0.14, 0.38], rf: 2, rp: [-0.9, -0.3, 0.0], eR: -0.85, yR: 0.25, rR: 0.2,
+  lg: [0.13, 0.13, 0.22], lf: 1, lp: [0.9, -0.3, -0.3], lift: 0.5, flut: 0.4,
+};
+const BL_MOUTH: Key = {
+  drop: 0.035, tL: -0.10, tR: 0.11, outR: 0.45, hy: 0.06, sy: 0.05, sx: 0.05, nx: 0.20, ny: -0.08,
+  rg: [BL_CANE[0], BL_CANE[1] + 0.36, BL_CANE[2]], rf: 0, rp: [-0.9, 0.1, 0.1], eR: -1.50, yR: 0.4, rR: -0.3,
+  lg: [0, -0.02, 0.50], lf: 3, lp: [0.9, -0.3, -0.2], lift: 0.4, flut: 0.35,
+};
+const BL_HOME: Key = { ...BL_MOUTH, drop: 0.04, nx: 0.24, rg: BL_CANE, rp: [-0.9, -0.2, 0.1], lg: [0, -0.02, 0.15] };
+const BL_BEATS: Beat[] = [
+  { t: 0, key: BL_THRU, ease: 'hold' },
+  { t: 0.16, key: BL_STILL, ease: 'out' },
+  { t: BL.still, key: BL_STILL, ease: 'hold' },
+  { t: BL.gather, key: BL_GATHER, ease: 'io' },
+  { t: BL.mouth, key: BL_MOUTH, ease: 'io' },
+  { t: BL.click, key: BL_HOME, ease: 'in' },
+  { t: BL.click + ULT_END.hold + ULT_END.rise + ULT_END.linger, key: BL_HOME, ease: 'hold' },
+];
+function blunt(I: Pose, t: number, X: UltX, L: LegLen): Pose {
+  const u = t - BL.click;
+  const P = play(BL_BEATS, t, I, X, L, 0.9);
+  if (u > 0) { const s = 0.03 * Math.exp(-u * 8) * Math.cos(u * 15); P.kL += 0.5 * s; P.kR += 0.5 * s; }
+  // 抬头: the bowed head comes up after it — the listening is the lifting
+  listen(X, P, u, { dip: 0.14, turn: 0.30, cant: -0.16, lift: 0.26, from: 0.22 });
+  breathe(P, u, 1.1); letGo(P, u, ULT_END.hold - 0.05);
+  return fadeOut(I, P, X, t, BL.click);
+}
+
+const POSES: Record<string, (I: Pose, t: number, X: UltX, L: LegLen) => Pose> = { hanshan, thunder, frost, blunt };
+/** the closing pose of `name` ('ultEnd_hanshan'…) at t seconds on the closing clock */
+export function ultEndPose(name: string, I: Pose, t: number, X: UltX, L: LegLen): Pose {
+  const fn = POSES[name.slice(7)];
+  return fn ? fn(I, t, X, L) : I;
+}
+
+// ------------------------------------------------------------------------------------------------------------ onto the bones
+type Bones = Record<string, Bone>;
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _goal = new THREE.Vector3(), _pole = new THREE.Vector3(), _d = new THREE.Vector3(), _j = new THREE.Vector3(), _o = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _e = new THREE.Euler();
+const DOWN = new THREE.Vector3(0, -1, 0);
+/** a point given in one of the frames → her root frame */
+function toRoot(b: Bones, f: Frame, p: V3T, out: THREE.Vector3, anchor?: THREE.Vector3, bladeDir?: THREE.Vector3) {
+  out.set(p[0], p[1], p[2]);
+  if (f === 0) return out;
+  if (f === 4) { return anchor && bladeDir ? out.copy(anchor).addScaledVector(bladeDir, -p[0]) : out; }
+  const bone = f === 1 ? b.hips : f === 2 ? b.chest : b.weapon;
+  if (!bone) return out;
+  return b.root.worldToLocal(bone.localToWorld(out));
+}
+/** a parent chain's rotation in her root frame */
+function rootQ(b: Bones, bone: THREE.Object3D | null, out: THREE.Quaternion) {
+  out.identity();
+  for (let p = bone; p && p !== b.root; p = p.parent) out.premultiply(p.quaternion);
+  return out;
+}
+/** two-bone reach: the point `ext` past this arm's wrist (the palm, where a grip sits) goes to `goal` (root frame), the elbow
+ *  toward `pole` (root frame direction) */
+function armReach(b: Bones, side: 'L' | 'R', goal: THREE.Vector3, pole: V3T, w: number, ext: number) {
+  const up = b['arm' + side], lo = b['fore' + side], hand = b['hand' + side];
+  if (!up || !lo || !hand || !up.parent || w <= 0.001) return;
+  b.root.updateMatrixWorld(true);
+  const par = up.parent;
+  par.worldToLocal(b.root.localToWorld(_a.copy(goal)));
+  rootQ(b, par, _pq).invert(); _pole.set(pole[0], pole[1], pole[2]).applyQuaternion(_pq);
+  _d.copy(_a).sub(up.position);
+  const la = lo.position.length(), lc = hand.position.length() + ext;
+  const dist = clamp(_d.length(), Math.abs(la - lc) + 0.02, la + lc - 0.004);
+  _d.normalize();
+  _pole.addScaledVector(_d, -_pole.dot(_d));
+  if (_pole.lengthSq() < 1e-6) _pole.set(side === 'L' ? 1 : -1, -0.4, -0.3).addScaledVector(_d, -_d.dot(_pole));
+  _pole.normalize();
+  const along = (la * la - lc * lc + dist * dist) / (2 * dist);
+  _j.copy(_d).multiplyScalar(along).addScaledVector(_pole, Math.sqrt(Math.max(0, la * la - along * along)));
+  _q.setFromUnitVectors(DOWN, _o.copy(_j).normalize());
+  up.quaternion.slerp(_q, w);
+  _o.copy(_d).multiplyScalar(dist).sub(_j).applyQuaternion(_q2.copy(up.quaternion).invert()).normalize();
+  lo.quaternion.slerp(_q.setFromUnitVectors(DOWN, _o), w);
+}
+/** flat on the ground whatever the leg does, the toes turned `yaw` (root frame), the heel up by `heel` */
+function sole(b: Bones, side: 'L' | 'R', yaw: number, heel: number, w: number) {
+  const f = b['foot' + side]; if (!f || w <= 0.001) return;
+  rootQ(b, f.parent, _pq).invert();
+  _q.setFromEuler(_e.set(heel, yaw, 0, 'YXZ'));
+  f.quaternion.slerp(_pq.multiply(_q), w);
+}
+const _bladeDir = new THREE.Vector3(), _anchor = new THREE.Vector3();
+/** after apply() + fixHips: the head, the toes, the soles, the sword hand (then the caller limits the wrist) */
+export function ultApply(b: Bones, P: Pose, X: UltX) {
+  const w = X.w; if (w <= 0.001) return;
+  if (b.head) { b.head.rotation.x += X.hdx * w; b.head.rotation.y += X.hdy * w; b.head.rotation.z += X.hdz * w; }
+  if (b.legL) b.legL.rotation.y += X.outL * w;
+  if (b.legR) b.legR.rotation.y -= X.outR * w;
+  sole(b, 'L', P.hy + X.outL, X.heelL, w); sole(b, 'R', P.hy - X.outR, X.heelR, w);
+  if (X.rw > 0.001) {
+    // the blade's direction in her frame (the hand takes it whatever the arm does)
+    const e = P.eR, y = P.yR;
+    _bladeDir.set(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e));
+    b.root.updateMatrixWorld(true);
+    // (frame 4: the sword hand rides the blade's own line through the free hand's place — the slow draw home)
+    if (X.rAf === 4 || X.rBf === 4) toRoot(b, X.lBf === 3 || X.lBf === 4 ? 1 : X.lBf, X.lB, _anchor);
+    toRoot(b, X.rAf, X.rA, _a, _anchor, _bladeDir); toRoot(b, X.rBf, X.rB, _b, _anchor, _bladeDir);
+    const k = X.rk, bulge = Math.sin(clamp(k, 0, 1) * Math.PI);
+    _goal.copy(_a).lerp(_b, k); _goal.x += X.rArc[0] * bulge; _goal.y += X.rArc[1] * bulge; _goal.z += X.rArc[2] * bulge;
+    armReach(b, 'R', _goal, X.rp, X.rw * w, 0.105);
+    wrist(b, 'R', P.eR, P.yR, P.rR ?? 0);
+  }
+}
+/** after the wrist is limited (the blade is where it will be drawn): the free hand — it may lie on the blade */
+export function ultApplyLate(b: Bones, X: UltX) {
+  const w = X.w * X.lw; if (w <= 0.001) return;
+  b.root.updateMatrixWorld(true);
+  toRoot(b, X.lAf, X.lA, _a); toRoot(b, X.lBf, X.lB, _b);
+  const k = X.lk, bulge = Math.sin(clamp(k, 0, 1) * Math.PI);
+  _goal.copy(_a).lerp(_b, k); _goal.x += X.lArc[0] * bulge; _goal.y += X.lArc[1] * bulge; _goal.z += X.lArc[2] * bulge;
+  armReach(b, 'L', _goal, X.lp, w, 0.07);
+}
+
+// ------------------------------------------------------------------------------------------------------------ in and out
+// The closing pose starts from wherever the body was (the slam's crouch, the last cut) and may be broken off by any key: the body
+// eases over from the frame before instead of jumping (the bones themselves — the reach has no angles to blend)
+const FADE_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'shL', 'shR', 'armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'weapon', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR'];
+interface Snap { q: THREE.Quaternion[]; p: THREE.Vector3[]; off: THREE.Vector3 }
+const snapNew = (): Snap => ({ q: FADE_BONES.map(() => new THREE.Quaternion()), p: FADE_BONES.map(() => new THREE.Vector3()), off: new THREE.Vector3() });
+interface FadeRec { last: Snap; from: Snap; t0: number; dur: number; act: unknown; ult: boolean; has: boolean }
+const FADES = new WeakMap<object, FadeRec>();
+/** call at the end of her pose every frame (before the cloth). now = real seconds; inUlt = a closing pose is on; dur = how long
+ *  the ease from the frame before takes when one starts (xin) or is left (0.14 s) */
+export function ultFade(self: object, b: Bones, off: THREE.Vector3, act: unknown, inUlt: boolean, now: number, xin = 0.09) {
+  let r = FADES.get(self);
+  if (!r) { r = { last: snapNew(), from: snapNew(), t0: -9, dur: 0.1, act: null, ult: false, has: false }; FADES.set(self, r); }
+  if (r.has && act !== r.act && (inUlt || r.ult)) {
+    for (let i = 0; i < FADE_BONES.length; i++) { r.from.q[i].copy(r.last.q[i]); r.from.p[i].copy(r.last.p[i]); }
+    r.from.off.copy(r.last.off); r.t0 = now; r.dur = inUlt ? xin : 0.14;
+  }
+  const u = (now - r.t0) / Math.max(1e-3, r.dur);
+  if (u >= 0 && u < 1) {
+    const w = 1 - u * u * (3 - 2 * u);
+    for (let i = 0; i < FADE_BONES.length; i++) { const bn = b[FADE_BONES[i]]; if (!bn) continue; bn.quaternion.slerp(r.from.q[i], w); bn.position.lerp(r.from.p[i], w); }
+    off.lerp(r.from.off, w);
+  }
+  for (let i = 0; i < FADE_BONES.length; i++) { const bn = b[FADE_BONES[i]]; if (!bn) continue; r.last.q[i].copy(bn.quaternion); r.last.p[i].copy(bn.position); }
+  r.last.off.copy(off); r.act = act; r.ult = inUlt; r.has = true;
+}

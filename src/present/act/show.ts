@@ -177,7 +177,8 @@ import { BOONS, ARCH_INFO, archCounts, archTier, applyBoon, drawBoons, upgradeBo
 import { TUNE } from './tune';
 import { installActTune, type TuneStoryNode } from './tunePanel';
 import { BODY_FONT, BODY_FONT_NAME, setBodyFont, type BodyFont } from '../ui3d/bodyFont';
-import { HEROES, RACK, motionOf } from './ninjaAct';
+import { HEROES, RACK, motionOf, ULT_DEBUG } from './ninjaAct';
+import { ULT_END, ultEndLen, type UltBlade } from './ultEnd';
 import { Yard, makeSign, SPAWN_AT } from './yard';
 import type { ModelDef } from '../bestiary/models';
 import { dustBlocks, spawnClone, smokeBurst, cut as cloneCut } from '../kyoto/ninja_fx';
@@ -5355,6 +5356,17 @@ export class ActShow {
       intent: (n = 3) => { this.intentVal = Math.max(0, Math.min(3, n)); this.intent = Math.floor(this.intentVal); this.hud.intent = this.intent; },
       /** act-214 visual QA: equip a blade and trigger its signature Ultimate immediately */
       ultNow: (w?: WeaponId) => { if (w && this.hero) this.hero.applyWeapon(w, 2); this.intentVal = 3; this.intent = 3; this.hud.intent = 3; void this.ult(); return this.hero?.weaponId; },
+      /** A19 captures: hold a blade's closing pose at t seconds on its clock (w null = let go); yaw turns her; ov / x lay values over the pose */
+      ultPose: (w: WeaponId | null, t = 0, yaw?: number, ov: Record<string, number> | null = null, x: Record<string, unknown> | null = null) => {
+        const h = this.hero; if (!h) return null;
+        ULT_DEBUG.ov = ov; ULT_DEBUG.x = x as typeof ULT_DEBUG.x;
+        if (!w) { h.a.act?.cancel(); h.a.act = null; return null; }
+        if (h.weaponId !== w) h.applyWeapon(w, 2);
+        if (yaw != null) { h.a.yaw = yaw; h.a.root.rotation.y = yaw; }
+        const cur = h.a.act;
+        if (cur && cur.name === 'ultEnd_' + w) cur.data.t = t; else h.a.play(new Action('ultEnd_' + w, 9999, 2, { t, xin: 0.001 }));
+        return { w, t, len: ultEndLen(w as UltBlade), marks: ULT_END[w as UltBlade] };
+      },
       /** act-214 visual QA: fire all 4 floating combat text tiers + low-energy callouts around hero/foes */
       demoPopups: () => {
         const h = this.hero; if (!h) return;
