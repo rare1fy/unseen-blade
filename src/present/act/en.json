@@ -4724,5 +4724,12 @@
   "（风雪骤停。刘白慢慢松开怀里渐冷的身子，起身，缓缓按上刀柄）": "(The wind stills. Liu Bai slowly releases his cooling body, rises to her feet, and lays her hand upon the hilt.)",
   "（风雪骤急，刘白微偏下颌，按住刀镡）": "(The snow thickens. Liu Bai tilts her chin, a hand on the guard.)",
   "（默默指了指刀刃上崩出的三个缺口，一锤砸扁烧红的铁块）": "(He points out three nicks in the blade, then flattens a red-hot billet.)",
-  "稳住": "Hold Fast!"
+  "稳住": "Hold Fast!",
+  "白框缩进红框时 按 {0} 斩箭": "Press {0} when white meets red",
+  "白框缩进红框时 点按斩箭": "Tap when white meets red",
+  "合框按 {0}": "Wait · {0}",
+  "合框即斩": "Wait",
+  "斩! {0}": "SLASH! {0}",
+  "立即斩!": "SLASH!",
+  "稍等合框": "Wait!"
 }
