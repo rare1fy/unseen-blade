@@ -58,8 +58,8 @@ function soldier(body: Body, elite = false, sleeves = RED) {
     B(v, 'head', -4, skull + 3, hd, 3, skull + 3, hd, HAIR);
   }
   if (boss) {
-    // 对齐 yanhu.png：浓黑络腮大胡子 + 左眉与左颊两道醒目赤红刀疤
-    B(v, 'jaw', -5, skull, hd - 1, 4, skull + 2, hd, HAIR).box(-4, skull - 3, hd, 3, skull - 1, hd, HAIR).box(-2, skull - 4, hd, 1, skull - 4, hd, 0x120c0a);
+    // 对齐 yanhu.png：浓黑络腮大胡子 + 左眉与左颊两道醒目赤红刀疤（jaw 绝不覆写 z=hd-1 脸皮层！）
+    B(v, 'jaw', -5, skull, hd, 4, skull + 1, hd, HAIR).box(-4, skull - 3, hd, 3, skull - 1, hd, HAIR).box(-2, skull - 4, hd, 1, skull - 4, hd, 0x120c0a);
     B(v, 'head', -hw + 1, skull + 2, hd - 2, -hw + 1, skull + 5, hd - 1, HAIR);
     B(v, 'head', hw - 2, skull + 2, hd - 2, hw - 2, skull + 5, hd - 1, HAIR);
     // 左眉斜疤 + 左颊十字疤（yanhu.png 标志特征）

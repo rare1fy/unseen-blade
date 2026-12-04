@@ -378,23 +378,27 @@ export function sculptHead(v: V, o: {
       skullSlice(-(w - 1), w - 2, y0 + 3, yMidTop, zB + 1, F, 1, 2);
     }
   }
-  // Lower jaw / cheek taper (y0+2): smooth 1-cell front bevel (no abrupt 2-cell notch!)
+  // Lower jaw / cheek taper (y0+2): Liu-Bai-spec smooth 1-cell front bevel + filled rear jaw (zero side notch!)
   if (y1 >= y0 + 2) {
     skullSlice(-(w - 1), w - 2, y0 + 2, y0 + 2, zB + 1, F, 1, 2);
   }
-  // Chin base (y0+1): narrows cleanly to 2*(w-2)
+  // Chin base (y0+1): smooth oval taper (8->6->4 on Liu-Bai-spec slim heads, crisp jaw on heroic/burly)
   if (y1 >= y0 + 1) {
-    const cw1 = Math.max(2, w - 2);
-    skullSlice(-cw1, cw1 - 1, y0 + 1, y0 + 1, zB + 2, F, 1, 2);
+    const cw1 = slim ? Math.max(2, w - 3) : Math.max(2, w - 2);
+    skullSlice(-cw1, cw1 - 1, y0 + 1, y0 + 1, zB + 2, F, slim ? 0 : 1, 2);
   }
-  // Chin tip (y0): Liu-Bai-style tapered oval/heroic chin with subtle underside shadow
-  const cw0 = slim ? Math.max(2, w - 3) : Math.max(2, w - 2);
+  // Chin tip (y0): Liu-Bai-spec tucked oval chin (recessed 1 cell back from F on non-burly for natural chin underside contour!)
+  const cw0 = slim ? Math.max(1, Math.min(2, w - 4)) : Math.max(2, w - 2);
   const zTip = burly ? F : F - 1;
-  skullSlice(-cw0, cw0 - 1, y0, y0, Math.min(zTip - 1, zB + 3), zTip, 1, 1);
+  skullSlice(-cw0, cw0 - 1, y0, y0, Math.min(zTip - 1, zB + 3), zTip, slim ? 0 : 1, 1);
   if (!burly && zTip >= 2) {
     // Soft underside shadow along outer chin edge
     B(v, 'head', -cw0, y0, zTip - 1, -cw0, y0, zTip - 1, o.skinD);
     B(v, 'head', cw0 - 1, y0, zTip - 1, cw0 - 1, y0, zTip - 1, o.skinD);
+  }
+  // Liu-Bai-spec inner neck core plug at y=y0 (hidden behind chin, prevents neck-tilt seam gaps!)
+  if (v.bonesAbs.has('neck')) {
+    B(v, 'neck', -1, y0, -1, 0, y0, 0, o.skinD);
   }
 
   // Sculpted 3D ears with inner contour shade (never flat blank sides)
