@@ -78,9 +78,9 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
       vec3 specCol = mix( vec3(1.0, 0.99, 0.96), mix( vec3(1.0, 0.88, 0.62), vec3(0.98, 1.0, 1.06), isSteel ), max( isSteel, isBronze ) );
       reflectedLight.directDiffuse += dioIrr * directLight.color * BRDF_Lambert( dc ) + specCol * pow( ndhSafe, specPow ) * specAmt * litMask * directLight.color;
     } else {
-      // D · 敦煌壁画 (1x): dramatic sculpted matte mineral chiaroscuro (deep lapis shadow -> sunlit ochre highlight)
-      float wrap = smoothstep( -0.10, 0.76, ndl );
-      vec3 dhIrr = mix( vec3(0.12, 0.18, 0.30), vec3(1.06, 1.00, 0.90), wrap );
+      // D · 敦煌壁画 (1x): balanced sculpted matte mineral chiaroscuro (deep lapis shadow -> sunlit ochre highlight)
+      float wrap = smoothstep( -0.14, 0.78, ndl );
+      vec3 dhIrr = mix( vec3(0.16, 0.22, 0.34), vec3(1.04, 0.99, 0.90), wrap );
       float litMask = smoothstep( -0.02, 0.24, ndl );
       float specPow = mix( 24.0, mix( 30.0, 48.0, isSteel ), max( isSteel, isBronze ) );
       float specAmt = (0.04 * isActor + 0.42 * isSteel + 0.32 * isBronze) * uCraftSpec;
@@ -91,10 +91,10 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
     vec3 dc = material.diffuseColor;
     vec3 irr;
     if (uPxPolish > 0.5) {
-      // Classic 2x Hue-Shifted 4-step hard cel ramp (dramatic lapis chiaroscuro when uDhGrade > 0.5)
+      // Classic 2x Hue-Shifted 4-step hard cel ramp (balanced lapis chiaroscuro when uDhGrade > 0.5)
       float t = dot( geometryNormal, directLight.direction ) * 0.5 + 0.5;
       if (uDhGrade > 0.5) {
-        irr = t < 0.24 ? vec3(0.11, 0.19, 0.30) : t < 0.48 ? vec3(0.32, 0.40, 0.48) : t < 0.74 ? vec3(0.76, 0.73, 0.67) : vec3(1.06, 1.00, 0.89);
+        irr = t < 0.23 ? vec3(0.16, 0.24, 0.35) : t < 0.47 ? vec3(0.37, 0.45, 0.52) : t < 0.74 ? vec3(0.78, 0.75, 0.69) : vec3(1.03, 0.98, 0.88);
       } else {
         irr = t < 0.22 ? vec3(0.27, 0.31, 0.45) : t < 0.45 ? vec3(0.47, 0.51, 0.62) : t < 0.75 ? vec3(0.79, 0.78, 0.76) : vec3(0.99, 0.97, 0.93);
       }
