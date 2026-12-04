@@ -234,8 +234,8 @@ export function startAttack(f: Foe, w: FoeWorld, shape: TeleShape | null, windup
   f.a.tint(0x8a1a10, 0.7);
   for (const e of o.extra ?? []) { const t = new Tele(e.s, { low: e.low }); t.set(f.telePos.x, f.telePos.z, yaw + e.dy, 0); f.extra.push({ t, dy: e.dy }); }
   const wu = windup / TUNE.aggression * (f.elite ? 0.82 : 1) * (f.phase > 1 ? 0.78 : 1); setSt(f, 'windup', wu);
-  // act-113 / act-188: wider staggered cross-beat between melee and ranged so arrows and slashes alternate cleanly
-  crossBeatUntil = Math.max(crossBeatUntil, clock.time + 0.55);
+  // act-113 / act-188: wider staggered cross-beat between melee and ranged so arrows and slashes alternate cleanly (extra generous when maxAttackers <= 1 in opening rooms)
+  crossBeatUntil = Math.max(crossBeatUntil, clock.time + (TUNE.maxAttackers <= 1 ? 0.90 : 0.55));
   // the body's own wind-up: the attack action timed so its impact frame lands at the end of the wind-up
   const imp = o.act?.imp ?? (f.role === 'hound' ? 0.42 : 0.5), total = Math.max(wu / imp, wu + (o.act?.tail ?? 0));
   if (o.act) f.a.play(new Action(o.act.name, total, wu / total, o.act.data ?? {}));
@@ -261,8 +261,12 @@ export const canStrike = (f: Foe, w: FoeWorld, o: { calm?: boolean; slots?: numb
   if (!w.heroAlive || f.cd > 0) return false;
   if (isRangedFoe(f)) {
     const rCap = TUNE.maxAttackers >= 3 ? 2 : 1;
+    // In low-intensity opening rooms (maxAttackers <= 1), don't snipe on the exact same beat a melee foe is already winding up!
+    if (TUNE.maxAttackers <= 1 && meleeAttackers(w) > 0) return false;
     return rangedAttackers(w) < rCap && (clock.time >= rangedCalmUntil || !!o.calm) && clock.time >= crossBeatUntil;
   }
+  // Never swing melee attacks straight through a solid wall when line-of-sight is blocked (bosses' global casts excluded)
+  if (!f.d.boss && w.sees && !w.sees(f)) return false;
   return meleeAttackers(w) < (o.slots ?? TUNE.maxAttackers) && (clock.time >= meleeCalmUntil || !!o.calm || !!f.d.boss);
 };
 /** the calm after a blow starts now (an AI that recovers in its own way) */
@@ -295,11 +299,15 @@ export function steerFoe(f: Foe, want: THREE.Vector3, sp: number, dt: number, ya
   if (world) {
     applyAllySpread(f, world, want);
     const m0 = want.length();
-    if (m0 > 0.05 && world.way) {
+    const blockedWall = !!(world.sees && !world.sees(f));
+    if (blockedWall && world.way) {
+      // Behind a solid wall: ALWAYS route around the wall instead of standing still or strafing into brick!
+      const wd = world.way(f);
+      if (wd) want.copy(wd);
+    } else if (m0 > 0.05 && world.way) {
       const toH = world.heroPos.clone().sub(f.pos).setY(0), dH = toH.length();
       if (dH > 1e-3 && want.dot(toH) > 0.3 * m0 * dH) { const wd = world.way(f); if (wd) want.copy(wd).multiplyScalar(m0); }
     }
-    if (aim && world.way && world.sees && !world.sees(f)) { const wd = world.way(f); if (wd) want.copy(wd); }
   }
   const m = want.length();
   if (m > 0.05) { want.multiplyScalar(sp / m); turnFoe(f, aim && (!world?.sees || world.sees(f)) ? yawTo : Math.atan2(want.x, want.z), dt, 8); } else turnFoe(f, yawTo, dt, 6);
@@ -513,8 +521,12 @@ function roleThink(ai: NonNullable<(typeof ROLE_AI)[string]>, f: Foe, w: FoeWorl
   const want = r.want.clone(), sp = f.d.speed * (r.sp ?? 1);
   applyAllySpread(f, w, want);
   const m = want.length();
-  if (m > 0.05 && w.way && want.dot(dir) > 0.3 * m) { const wd = w.way(f); if (wd) want.copy(wd).multiplyScalar(m); }
-  if (r.aim && w.way && w.sees && !w.sees(f)) { const wd = w.way(f); if (wd) want.copy(wd); }
+  if (w.sees && !w.sees(f) && w.way) {
+    const wd = w.way(f);
+    if (wd) want.copy(wd);
+  } else if (m > 0.05 && w.way && want.dot(dir) > 0.3 * m) {
+    const wd = w.way(f); if (wd) want.copy(wd).multiplyScalar(m);
+  }
   const l = want.length();
   if (l > 0.05) { want.multiplyScalar(sp / l); face(r.aim && (!w.sees || w.sees(f)) ? yawTo : Math.atan2(want.x, want.z), 8); } else face(yawTo, 6);
   f.vel.lerp(want, Math.min(1, dt * 6)); f.a.setRunning(f.vel.length() > 0.6, Math.hypot(f.vel.x, f.vel.z), yawTo, f.vel);
@@ -593,11 +605,14 @@ function think(f: Foe, w: FoeWorld, dt: number, dist: number, dir: THREE.Vector3
   // act-118 / act-122: soft ally-spread steering so foes fan out into flanking arcs / crossfire instead of clumping on one spot
   applyAllySpread(f, w, want);
   const m = want.length();
-  // 11-18 敌人绕路 (屋子形态): a foe walking at the hero with a wall, a walled-off block or a pit between them follows the floor grid's
-  // way round instead (the attack choices above are untouched: they still read the straight distance). Backing off / circling stay
-  // as they were — the clamp holds them on the floor. A ranged foe that cannot see her walks round too, until it can.
-  if (m > 0.05 && w.way && want.dot(dir) > 0.3 * m) { const wd = w.way(f); if (wd) want.copy(wd).multiplyScalar(m); }
-  if (aim && w.way && w.sees && !w.sees(f)) { const wd = w.way(f); if (wd) want.copy(wd); }
+  // 11-18 敌人绕路 (屋子形态) + wall-behind fix: ANY foe (melee or ranged) behind a solid wall ALWAYS follows FloorGrid's path round the wall,
+  // even when straight-line dist is close or it is waiting in a flanking hold — never standing frozen behind brick!
+  if (w.sees && !w.sees(f) && w.way) {
+    const wd = w.way(f);
+    if (wd) want.copy(wd);
+  } else if (m > 0.05 && w.way && want.dot(dir) > 0.3 * m) {
+    const wd = w.way(f); if (wd) want.copy(wd).multiplyScalar(m);
+  }
   if (want.lengthSq() > 0.0025) { const l = want.length(); want.multiplyScalar(sp / l); face(aim && (!w.sees || w.sees(f)) ? yawTo : Math.atan2(want.x, want.z), 8); }
   else face(yawTo, 6);
   f.vel.lerp(want, Math.min(1, dt * 6));

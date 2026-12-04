@@ -689,8 +689,9 @@ FOE_AI.cx_boss = {
       return true;
     }
     // summons through the first two phases: one at each sixth of his life (Phase 2 includes 击筑客 to jam auditory cues!)
+    // Prologue Cui Xuan (prologueBoss) keeps it a clean 1v1 snowy forecourt duel with ZERO minion summons!
     const sixth = Math.floor((1 - f.hp / f.maxHp) * 6);
-    if (f.phase < 3 && sixth > (x.calls ?? 0)) {
+    if (!f.mem.prologueBoss && f.phase < 3 && sixth > (x.calls ?? 0)) {
       x.calls = sixth;
       const pick = f.phase === 2 && !w.foes.some(o => o.kind === 'cx_zhu' && o.st !== 'dead') ? 'cx_zhu' : (Math.random() < 0.5 ? 'cx_sword' : 'cx_guard');
       callIn(w, [pick], f);
@@ -698,26 +699,31 @@ FOE_AI.cx_boss = {
     if ((x.exposed ?? 0) > 0) x.exposed = Math.max(0, x.exposed - dt);
     // phase three: in the dark — hidden, only footsteps; three cuts, then a shade called
     if (f.phase === 3) return darkTick(f, w, dt);
-    // the stones: one move every 6 s (phase one: every 4.5)
+    // the stones: one move every 6 s (phase one: every 4.5); prologue keeps a much calmer beginner cadence (7.5–10.5 s)
     x.stone -= dt;
-    if (x.stone <= 0 && f.st === 'move' && w.heroAlive) { x.stone = f.phase === 1 ? R(4, 5) : R(5.5, 6.5); if (Math.random() < 0.5) dragon(f, w); else ring(f, w); f.a.play(new Action('cast', 0.6, 0.45)); }
+    if (x.stone <= 0 && f.st === 'move' && w.heroAlive) {
+      x.stone = f.mem.prologueBoss ? (f.phase === 1 ? R(7.5, 9.0) : R(9.0, 11.0)) : (f.phase === 1 ? R(4, 5) : R(5.5, 6.5));
+      if (Math.random() < 0.5) dragon(f, w); else ring(f, w);
+      f.a.play(new Action('cast', 0.6, 0.45));
+    }
     return false;
   },
   think(f, w, dt, dist, dir, yawTo) {
     const want = V3(), can = canStrike(f, w, { calm: true });
     // the dark: out of the smoke for a moment after a cut (or caught by 破势) — he only falls back toward the dark; the cuts come hidden
     if (f.phase === 3) { if (dist < 4) want.copy(dir).multiplyScalar(-1).addScaledVector(side(dir, f.strafe), 0.4); steerFoe(f, want, f.d.speed * 0.8, dt, yawTo, true); return; }
+    const pro = !!f.mem.prologueBoss;
     if (f.phase === 1) {
       // a slow walk, never hurried: keeps 4–7 m, edging round her
       if (dist < 3.5) want.copy(dir).multiplyScalar(-0.6).addScaledVector(side(dir, f.strafe), 0.5); else if (dist > 7) want.copy(dir).multiplyScalar(0.6); else want.copy(side(dir, f.strafe)).multiplyScalar(0.35);
-      if (can && dist < 2.6) { startAttack(f, w, { k: 'cone', r: 2.4, half: 0.9 }, 0.5, 10, yawTo, { atk: 'fan' }); f.cd = R(1.0, 1.5); return; }
+      if (can && dist < 2.6) { startAttack(f, w, { k: 'cone', r: 2.4, half: 0.9 }, pro ? 0.68 : 0.5, pro ? 6 : 10, yawTo, { atk: 'fan' }); f.cd = pro ? R(1.6, 2.2) : R(1.0, 1.5); return; }
       steerFoe(f, want, f.d.speed * 0.6, dt, yawTo, true); return;
     }
-    // phase two: the blade
+    // phase two: the blade (prologue uses readable 2-hit rhythm & fair damage instead of Region-5 final-boss burst)
     if (dist > 3) want.copy(dir).addScaledVector(side(dir, f.strafe), 0.2);
-    if (can && dist < 3.4) { bladeRing(w); cue('draw', 0.72); f.combo = 2; startAttack(f, w, { k: 'cone', r: 3.0, half: 0.9 }, 0.42 + 0.35, 11, yawTo + 0.35, { atk: 'cut' }); f.cd = R(0.6, 1.0); return; }
-    if (can && dist >= 3.4 && dist < 7 && Math.random() < dt * 1.3) { bladeRing(w); cue('draw', 0.85); cue('snowWind', 0.55); startAttack(f, w, { k: 'rect', len: 6, w: 1.2 }, 0.55 + 0.35, 18, yawTo, { atk: 'lunge' }); f.cd = R(1.0, 1.4); return; }
-    steerFoe(f, want, f.d.speed, dt, yawTo);
+    if (can && dist < 3.4) { bladeRing(w); cue('draw', 0.72); f.combo = pro ? 1 : 2; startAttack(f, w, { k: 'cone', r: 3.0, half: 0.9 }, pro ? 0.96 : (0.42 + 0.35), pro ? 7 : 11, yawTo + 0.35, { atk: 'cut' }); f.cd = pro ? R(1.3, 1.8) : R(0.6, 1.0); return; }
+    if (can && dist >= 3.4 && dist < 7 && Math.random() < dt * (pro ? 0.75 : 1.3)) { bladeRing(w); cue('draw', 0.85); cue('snowWind', 0.55); startAttack(f, w, { k: 'rect', len: 6, w: 1.2 }, pro ? 1.15 : (0.55 + 0.35), pro ? 10 : 18, yawTo, { atk: 'lunge' }); f.cd = pro ? R(1.7, 2.3) : R(1.0, 1.4); return; }
+    steerFoe(f, want, f.d.speed * (pro ? 0.86 : 1), dt, yawTo);
   },
   windup(f, _w, dt, p, yawTo) { if (p < 0.4) { f.teleYaw = f.atk === 'cut' ? f.teleYaw : yawTo; turnFoe(f, yawTo, dt, 10); } return true; },
   strike(f, w) {
@@ -727,7 +733,7 @@ FOE_AI.cx_boss = {
     if (meleeLands(f, w)) w.pull?.(w.heroPos.clone().add(w.heroPos.clone().sub(f.pos).setY(0).normalize().multiplyScalar(2.4)));
     return true;
   },
-  follow(f, w, yawTo) { if (f.combo > 0 && f.atk === 'cut') { const s = f.combo % 2 ? -0.35 : 0.35; f.combo--; cue('bladeRing', 0.65); startAttack(f, w, { k: 'cone', r: 3.0, half: 0.9 }, 0.3, 11, yawTo + s, { atk: 'cut' }); return true; } return false; },
+  follow(f, w, yawTo) { if (f.combo > 0 && f.atk === 'cut') { const pro = !!f.mem.prologueBoss; const s = f.combo % 2 ? -0.35 : 0.35; f.combo--; cue('bladeRing', 0.65); startAttack(f, w, { k: 'cone', r: 3.0, half: 0.9 }, pro ? 0.48 : 0.3, pro ? 7 : 11, yawTo + s, { atk: 'cut' }); return true; } return false; },
   // act-138 Phase 3 灭灯暗室: blind swings deal only 40% dmg until exposed by 破势 / 闪反 / 追影!
   taken: f => (f.phase === 3 && f.st !== 'stagger' && f.brokenT <= 0 && (X(f).exposed ?? 0) <= 0 ? 0.4 : 1),
   recover: f => (f.atk === 'lunge' ? 0.7 : f.phase > 1 ? 0.5 : 0.8),
@@ -767,20 +773,24 @@ function darkTick(f: Foe, w: FoeWorld, dt: number) {
 }
 /** 一条龙: five black stones falling one after another from him toward her (circles r 1.2, 0.15 s apart, each filling 0.8 s) */
 function dragon(f: Foe, w: FoeWorld) {
+  const pro = !!f.mem.prologueBoss;
   const d = w.heroPos.clone().sub(f.pos).setY(0), L = Math.max(4, d.length() + 2); d.normalize();
-  for (let i = 0; i < 5; i++) { const p = f.pos.clone().addScaledVector(d, 1.6 + i * (L - 1.6) / 4); w.clamp(p, 0.3); w.arrows.push(stone(p, 1.2, 0.15 * i, 0.8, f, true)); }
+  const count = pro ? 4 : 5;
+  for (let i = 0; i < count; i++) { const p = f.pos.clone().addScaledVector(d, 1.6 + i * (L - 1.6) / (count - 1)); w.clamp(p, 0.3); w.arrows.push(stone(p, pro ? 1.05 : 1.2, (pro ? 0.22 : 0.15) * i, pro ? 1.15 : 0.8, f, true, pro ? 7 : 12)); }
   cue('stoneCarve', 0.85); cue('snowWind', 0.55);
 }
 /** 围 (act-138 真棋局气眼): 8 dense high-damage black stones encircle the hero with ONE bright white-stone safe gap (气眼) — must step into the eye! */
 function ring(f: Foe, w: FoeWorld) {
+  const pro = !!f.mem.prologueBoss;
   const n = 8, gap = Math.floor(Math.random() * n), a0 = Math.random() * Math.PI * 2;
+  const fill = pro ? 1.65 : 1.25, bd = pro ? 9 : 18;
   for (let i = 0; i < n; i++) {
     const a = a0 + i * Math.PI * 2 / n, p = w.heroPos.clone().add(V3(Math.sin(a) * 2.55, 0, Math.cos(a) * 2.55));
     w.clamp(p, 0.3);
-    if (i === gap) { whiteStone(p); continue; }
-    w.arrows.push(stone(p, 1.55, 0, 1.25, f, true, 18));
+    if (i === gap || (pro && i === (gap + 1) % n)) { whiteStone(p); continue; }
+    w.arrows.push(stone(p, pro ? 1.35 : 1.55, 0, fill, f, true, bd));
   }
-  w.arrows.push(stone(w.heroPos.clone(), 1.25, 0, 1.25, f, true, 18));
+  w.arrows.push(stone(w.heroPos.clone(), pro ? 1.1 : 1.25, 0, fill, f, true, bd));
   cue('stoneCarve', 0.9); cue('snowWind', 0.65); cue('bladeRing', 0.45);
 }
 const stoneGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.12, 12), blackMat = toon(0x1a1a20), whiteMat = toon(0xeeeee6);

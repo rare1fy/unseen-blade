@@ -376,17 +376,17 @@ export class FloorGrid {
     this.block(rects);
   }
   /** a cell the way round may use */
-  walk(i: number, j: number) { return this.kind(i, j) === FLOOR && !(this.blk && this.blk[j * this.nx + i]); }
+  walk(i: number, j: number, ignoreBlk = false) { return this.kind(i, j) === FLOOR && (ignoreBlk || !(this.blk && this.blk[j * this.nx + i])); }
   /** can a walking actor step directly between adjacent cells (a, b) and (ia, jb) without jumping a sheer ledge? */
   private stepElevOk(a: number, b: number, ia: number, jb: number) {
     return this.canStep(this.elevAt(a, b), this.elevAt(ia, jb));
   }
-  private nearestWalk(i0: number, j0: number, maxR: number): [number, number] | null {
-    if (this.walk(i0, j0)) return [i0, j0];
+  private nearestWalk(i0: number, j0: number, maxR: number, ignoreBlk = false): [number, number] | null {
+    if (this.walk(i0, j0, ignoreBlk)) return [i0, j0];
     for (let rr = 1; rr <= maxR; rr++) {
       let best: [number, number] | null = null, bd = 1e9;
       for (let j = j0 - rr; j <= j0 + rr; j++) for (let i = i0 - rr; i <= i0 + rr; i++) {
-        if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== rr || !this.walk(i, j)) continue;
+        if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== rr || !this.walk(i, j, ignoreBlk)) continue;
         const d = (i - i0) ** 2 + (j - j0) ** 2; if (d < bd) { bd = d; best = [i, j]; }
       }
       if (best) return best;
@@ -394,20 +394,22 @@ export class FloorGrid {
     return null;
   }
   /** steps over the floor (8-neighbour, no corner cutting, round the blocked cells & sheer cliffs) from every cell to cell (ti, tj); −1 = no way. */
-  field(ti: number, tj: number): Int16Array {
-    const key = tj * this.nx + ti, hit = this.fields.get(key); if (hit) { this.fields.delete(key); this.fields.set(key, hit); return hit; }
+  field(ti: number, tj: number, ignoreBlk = false): Int16Array {
+    const key = (tj * this.nx + ti) * 2 + (ignoreBlk ? 1 : 0);
+    const hit = this.fields.get(key); if (hit) { this.fields.delete(key); this.fields.set(key, hit); return hit; }
     const d = new Int16Array(this.nx * this.nz).fill(-1), q = new Int32Array(this.nx * this.nz); let h = 0, t = 0;
-    if (this.walk(ti, tj)) { d[key] = 0; q[t++] = key; }
+    const startIdx = tj * this.nx + ti;
+    if (this.walk(ti, tj, ignoreBlk)) { d[startIdx] = 0; q[t++] = startIdx; }
     while (h < t) {
       const k = q[h++], a = k % this.nx, b = (k - a) / this.nx, dk = d[k] + 1;
       for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
         if (!u && !v) continue; const ia = a + u, jb = b + v;
-        if (!this.walk(ia, jb) || !this.stepElevOk(a, b, ia, jb)) continue;
-        if (u && v && (!this.walk(a + u, b) || !this.walk(a, b + v) || !this.stepElevOk(a, b, a + u, b) || !this.stepElevOk(a, b, a, b + v))) continue;
+        if (!this.walk(ia, jb, ignoreBlk) || !this.stepElevOk(a, b, ia, jb)) continue;
+        if (u && v && (!this.walk(a + u, b, ignoreBlk) || !this.walk(a, b + v, ignoreBlk) || !this.stepElevOk(a, b, a + u, b) || !this.stepElevOk(a, b, a, b + v))) continue;
         const n = jb * this.nx + ia; if (d[n] >= 0) continue; d[n] = dk; q[t++] = n;
       }
     }
-    this.fields.set(key, d); if (this.fields.size > 4) this.fields.delete(this.fields.keys().next().value!);
+    this.fields.set(key, d); if (this.fields.size > 6) this.fields.delete(this.fields.keys().next().value!);
     return d;
   }
   /** a ranged foe can see / shoot from a to b: no wall or walled-off part between (water, gullies and terraces allow cross-fire) */
@@ -447,25 +449,41 @@ export class FloorGrid {
     return true;
   }
   /** which way to walk from (x, z) to reach (tx, tz) over the floor: null = straight at it (the line is open, or there is no way
-   *  round); else a unit [dx, dz] toward the farthest point of the way round that can be seen from here */
+   *  round); else a unit [dx, dz] toward the farthest point of the way round that can be seen from here.
+   *  Automatically falls back to walls-only FLOOR BFS if small breakable props temporarily pinch an alley shut. */
   way(x: number, z: number, tx: number, tz: number, r: number): [number, number] | null {
     if (this.lineOpen(x, z, tx, tz, r)) return null;
-    const tc = this.nearestWalk(this.ix(tx), this.iz(tz), 6); if (!tc) return null;
-    const d = this.field(tc[0], tc[1]); const c = this.nearestWalk(this.ix(x), this.iz(z), 4); if (!c || d[c[1] * this.nx + c[0]] < 0) return null;
-    let aim: [number, number] = [this.cx(c[0]), this.cz(c[1])], cur: [number, number] = c;
-    for (let s = 0; s < 8; s++) {
-      const k = d[cur[1] * this.nx + cur[0]]; if (k <= 0) break;
-      let best: [number, number] | null = null, bd = k;
-      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const ia: number = cur[0] + u, jb: number = cur[1] + v; if (ia < 0 || jb < 0 || ia >= this.nx || jb >= this.nz) continue; const dn = d[jb * this.nx + ia]; if (dn >= 0 && dn < bd) { bd = dn; best = [ia, jb]; } }
-      if (!best) break; cur = best;
-      const px = this.cx(cur[0]), pz = this.cz(cur[1]);
-      if (s === 0 || this.lineOpen(x, z, px, pz, r * 0.8)) aim = [px, pz]; else break;
-    }
-    const ax = aim[0] - x, az = aim[1] - z, l = Math.hypot(ax, az); return l > 1e-3 ? [ax / l, az / l] : null;
+    const solve = (ignoreBlk: boolean): [number, number] | null => {
+      const tc = this.nearestWalk(this.ix(tx), this.iz(tz), 8, ignoreBlk); if (!tc) return null;
+      const d = this.field(tc[0], tc[1], ignoreBlk);
+      const c = this.nearestWalk(this.ix(x), this.iz(z), 8, ignoreBlk);
+      if (!c || d[c[1] * this.nx + c[0]] < 0) return null;
+      let aim: [number, number] = [this.cx(c[0]), this.cz(c[1])], cur: [number, number] = c;
+      for (let s = 0; s < 8; s++) {
+        const k = d[cur[1] * this.nx + cur[0]]; if (k <= 0) break;
+        let best: [number, number] | null = null, bd = k;
+        for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
+          const ia: number = cur[0] + u, jb: number = cur[1] + v;
+          if (ia < 0 || jb < 0 || ia >= this.nx || jb >= this.nz) continue;
+          const dn = d[jb * this.nx + ia]; if (dn >= 0 && dn < bd) { bd = dn; best = [ia, jb]; }
+        }
+        if (!best) break; cur = best;
+        const px = this.cx(cur[0]), pz = this.cz(cur[1]);
+        if (s === 0 || (ignoreBlk ? this.chargeOpen(x, z, px, pz, r * 0.7) : this.lineOpen(x, z, px, pz, r * 0.8))) aim = [px, pz]; else break;
+      }
+      const ax = aim[0] - x, az = aim[1] - z, l = Math.hypot(ax, az); return l > 1e-3 ? [ax / l, az / l] : null;
+    };
+    return solve(false) ?? solve(true);
   }
-  /** steps over the floor from (x, z) to (tx, tz); −1 = no way */
+  /** steps over the floor from (x, z) to (tx, tz); −1 = no way (checks with prop blocks first, then walls-only FLOOR fallback) */
   steps(x: number, z: number, tx: number, tz: number) {
-    const tc = this.nearestWalk(this.ix(tx), this.iz(tz), 6), c = this.nearestWalk(this.ix(x), this.iz(z), 6); if (!tc || !c) return -1;
-    return this.field(tc[0], tc[1])[c[1] * this.nx + c[0]];
+    const tc = this.nearestWalk(this.ix(tx), this.iz(tz), 8, false), c = this.nearestWalk(this.ix(x), this.iz(z), 8, false);
+    if (tc && c) {
+      const s = this.field(tc[0], tc[1], false)[c[1] * this.nx + c[0]];
+      if (s >= 0) return s;
+    }
+    const tc2 = this.nearestWalk(this.ix(tx), this.iz(tz), 8, true), c2 = this.nearestWalk(this.ix(x), this.iz(z), 8, true);
+    if (!tc2 || !c2) return -1;
+    return this.field(tc2[0], tc2[1], true)[c2[1] * this.nx + c2[0]];
   }
 }
