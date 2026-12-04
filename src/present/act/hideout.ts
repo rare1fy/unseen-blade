@@ -1032,6 +1032,57 @@ export function buildTornSleeveProp(): THREE.Group {
   return g;
 }
 
+/** act-255 Act II "灶冷空车" 3D clue prop mounted flush onto Du Wu's cart at (11.6, 0, 6.0):
+ *  dark brown spilled herb-dreg stain on the planks + crooked charcoal arrow scratched on the south sideboard pointing west-north! */
+export function buildCartClueProp(): THREE.Group {
+  const vw = new VoxWorld(CELL);
+  const STAIN_D = 0x1a2618, STAIN = 0x26351e, MUD = 0x332419;
+  const CHAR = 0x100f10, ASH = 0x9c8e78;
+  // Dark medicinal dreg smears across the cart bed & dripping down the south plank rim (y = 12..13, z = 3..8)
+  vw.box(-14, 13, 2, -6, 13, 7, STAIN_D);
+  vw.box(-12, 13, 3, -7, 13, 6, STAIN);
+  vw.box(-10, 13, 1, -4, 13, 4, MUD);
+  vw.box(-11, 12, 8, -9, 13, 8, STAIN_D);
+  // Crooked charcoal arrow pointing WEST (-x, straight toward the chained north gate!) on south exterior sideboard (z = 9, y = 12..15)
+  vw.box(-15, 13, 9, -7, 14, 9, ASH);      // subtle scraped wood border so the arrow reads cleanly in dusk lighting
+  vw.box(-14, 14, 9, -8, 14, 9, CHAR);     // horizontal charcoal arrow shaft
+  vw.box(-15, 14, 9, -15, 14, 9, CHAR);    // west arrowhead tip
+  vw.box(-13, 15, 9, -12, 15, 9, CHAR);    // upper barb
+  vw.box(-13, 13, 9, -12, 13, 9, CHAR);    // lower barb
+  // Small dropped black charcoal stub on the ground right below the sideboard
+  vw.box(-12, 0, 12, -11, 0, 13, CHAR);
+  const g = new THREE.Group();
+  for (const m of vw.build({ rim: 0.24, edge: 0.14 })) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  const glow = new THREE.PointLight(0xffcf88, 1.45, 4.4, 1.8);
+  glow.position.set(-0.82, 1.08, 0.85);
+  g.add(glow);
+  return g;
+}
+
+/** act-255 Flying voxel debris chunk (snapped iron chain link or crimson-sealed barricade timber) for the chain-cut climax */
+export function buildChainShardMesh(kind: 'iron' | 'wood' | 'seal'): THREE.Mesh {
+  const col = kind === 'iron' ? 0x4b5262 : kind === 'seal' ? 0xc83428 : 0x583c28;
+  const geo = kind === 'iron'
+    ? new THREE.BoxGeometry(0.11, 0.08, 0.16)
+    : kind === 'seal'
+      ? new THREE.BoxGeometry(0.14, 0.06, 0.14)
+      : new THREE.BoxGeometry(0.18, 0.09, 0.09);
+  const mat = new THREE.MeshStandardMaterial({
+    color: col,
+    roughness: kind === 'iron' ? 0.35 : 0.82,
+    metalness: kind === 'iron' ? 0.72 : 0.05,
+    emissive: kind === 'iron' ? 0x261c10 : 0x000000,
+    emissiveIntensity: kind === 'iron' ? 0.45 : 0,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true;
+  return m;
+}
+
 /** act-252 Field cutscene prop (Act 1 Village · Feng Tiebi): scorched ruined anvil stump, glowing blade billet, embers & rescued black-lacquer bronze-clasped box */
 export function buildRuinAnvilProp(): THREE.Group {
   const vw = new VoxWorld(CELL * 0.92);

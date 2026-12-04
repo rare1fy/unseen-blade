@@ -619,8 +619,8 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(proSrc).toContain('export function bossKneelDefeatPose(');
     expect(showSrc).toContain('private isFirstStoryBossKill()');
     expect(showSrc).toContain('const holdKneel = bossClear && !fell && this.isFirstStoryBossKill();');
-    expect(showSrc).toContain('private stageBossAfterScene(ai: number)');
-    expect(showSrc).toContain('/抹喉|断喉|划过颈侧/.test(l.text)');
+    expect(showSrc).toContain('private stageBossAfterScene(ai: number, opts?: { route?: \'south\' | \'north\' })');
+    expect(showSrc).toContain('onActionDone: () => {');
     expect(showSrc).toContain('heroHoldThroatPose(this.hero.a, throatStop, afterT)');
 
     // 2. Articulated parkour wall-vault (climb -> perch -> leap -> land -> sprint-in)

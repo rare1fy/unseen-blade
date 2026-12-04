@@ -2,7 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { fresh } from '../src/present/act/profile';
 import voiceSrc from '../src/audio/voice.ts?raw';
 import {
-  PRO_AMBUSH, PRO_CUIXUAN, PRO_WAKE, DUWU_BONDS,
+  PRO_AMBUSH, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, DUWU_BONDS,
+  DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW,
+  DUWU_MEMORIAL_INTRO, DUWU_ROAD_1, DUWU_ROAD_2,
+  NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4,
+  DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B,
+  CH_BEFORE, CH_AFTER, NORTH_BEFORE, NORTH_AFTER,
+  ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, NORTH_ENDING, TRUE_ENDING,
+  GEN_BEFORE, GEN_AFTER,
   ARRIVAL_FENG, ARRIVAL_HUANYUE, ARRIVAL_LUZHAO, ARRIVAL_BY_ZONE,
   ARRIVAL_FENG_FIELD, ARRIVAL_HUANYUE_FIELD, ARRIVAL_LUZHAO_FIELD, ARRIVAL_FIELD_BY_NPC,
   npcBondTier, pickNpcLine, pickMealOffer,
@@ -203,5 +210,74 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
       .filter(item => !registered.has(`${item.who}|${item.text}`))
       .map(item => `${item.who}|${item.text}`);
     expect(missingVoice, '所有核心剧情、选项分支与三阶据点台词都必须已注册配音').toEqual([]);
+  });
+
+  it('act-255: 全流程剧情彻底去旁白化（零干瘪 act 旁白框），关键演出配有底特律式滑动交互且 100% 保留完整配音', () => {
+    const allStoryScenes: Record<string, ReadonlyArray<Line>> = {
+      PRO_AMBUSH, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE,
+      DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW,
+      DUWU_MEMORIAL_INTRO, DUWU_ROAD_1, DUWU_ROAD_2,
+      NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4,
+      DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B,
+      ENDING_A: ENDING.a, ENDING_B: ENDING.b, ENDING_C: ENDING.c,
+      ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, NORTH_ENDING, TRUE_ENDING,
+      ARRIVAL_FENG, ARRIVAL_HUANYUE, ARRIVAL_LUZHAO,
+      ARRIVAL_FENG_FIELD, ARRIVAL_HUANYUE_FIELD, ARRIVAL_LUZHAO_FIELD,
+      ...Object.fromEntries(CH_BEFORE.map((s, i) => [`CH_BEFORE_${i + 1}`, s])),
+      ...Object.fromEntries(CH_AFTER.map((s, i) => [`CH_AFTER_${i + 1}`, s])),
+      ...Object.fromEntries(NORTH_BEFORE.map((s, i) => [`NORTH_BEFORE_${i + 1}`, s])),
+      ...Object.fromEntries(NORTH_AFTER.map((s, i) => [`NORTH_AFTER_${i + 1}`, s])),
+      ...Object.fromEntries(GEN_BEFORE.map((s, i) => [`GEN_BEFORE_${i + 1}`, s])),
+      ...Object.fromEntries(GEN_AFTER.map((s, i) => [`GEN_AFTER_${i + 1}`, s])),
+      ...Object.fromEntries(DUWU_BONDS.map((s, i) => [`DUWU_BOND_${i + 1}`, s])),
+    };
+
+    // 1. 全流程绝不允许残存任何干瘪的 who:'act' 文字旁白（仅有 action 互动节点允许使用 who:'act', text:''）
+    const residualNarration: string[] = [];
+    for (const [name, lines] of Object.entries(allStoryScenes)) {
+      for (const l of lines) {
+        if (l.who === 'act' && l.text.trim().length > 0) {
+          residualNarration.push(`${name}: ${l.text}`);
+        }
+      }
+    }
+    expect(residualNarration, '全流程剧情脚本不得残留任何文字旁白框').toEqual([]);
+
+    // 2. 重点演出必须配有对应底特律式滑动交互
+    const verbs = (lines: ReadonlyArray<Line>) => lines.map(l => l.action?.verb).filter(Boolean);
+    expect(verbs(DUWU_MISSING)).toEqual(['俯身验车', '斩断铁链']);
+    expect(verbs(DUWU_DIE_NORTH)).toEqual(['扑雪扶住他', '起身按刀']);
+    expect(verbs(DUWU_ROAD_2)).toEqual(['接过胡饼']);
+    expect(verbs(NORTH_CLUE_2)).toEqual(['服散攥袖']);
+    expect(CH_AFTER.slice(0, 4).map(verbs)).toEqual([['按灰抹喉'], ['横刃断颈'], ['一刀断喉'], ['挥刀了结']]);
+    expect(NORTH_AFTER.map(verbs)).toEqual([['斩栅入谷'], ['断喉夺令'], ['拔刃斩甲'], ['一刀落定']]);
+    expect(verbs(ENDING.b)).toEqual(['归鞘放刀']);
+    expect(verbs(ENDING.c)).toEqual(['解开蒙眼布', '捧起热汤']);
+    expect(verbs(TRUE_ENDING)).toEqual(['摘下蒙眼布']);
+
+    // 3. 去旁白化后的全部主支线角色台词必须 100% 映射至物理 MP3 配音文件
+    const voiceFiles = import.meta.glob('../src/assets/voice/*/*.mp3', { query: '?url', import: 'default', eager: true });
+    const registered = new Set<string>();
+    for (const [sec, rows] of Object.entries(SCRIPT_DATA as Record<string, Array<{ who: string; text: string }>>)) {
+      rows.forEach((r, i) => {
+        const dir = r.who === 'sentry2' ? 'sentry' : r.who;
+        if (`../src/assets/voice/${dir}/${sec}_${i}.mp3` in voiceFiles) registered.add(`${r.who}|${r.text}`);
+      });
+    }
+    const extraRe = /\[\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*'([^']+)'\s*\]/g;
+    let m: RegExpExecArray | null;
+    while ((m = extraRe.exec(voiceSrc)) !== null) {
+      const dir = m[1] === 'sentry2' ? 'sentry' : m[1];
+      if (`../src/assets/voice/${dir}/${m[2]}.mp3` in voiceFiles) registered.add(`${m[1]}|${m[3]}`);
+    }
+    const missingStoryVoice: string[] = [];
+    for (const [name, lines] of Object.entries(allStoryScenes)) {
+      if (name.startsWith('GEN_')) continue; // act-147 已移除旧南门名将奇遇，主线三国名将全走 NORTH_CLUE / NORTH_GEN
+      for (const l of collectSpokenLines(lines)) {
+        if (l.who === 'act' || l.who === 'caption') continue;
+        if (!registered.has(`${l.who}|${l.text}`)) missingStoryVoice.push(`${name}: ${l.who}|${l.text}`);
+      }
+    }
+    expect(missingStoryVoice, '全流程去旁白化剧情所有台词必须保持 100% 配音覆盖').toEqual([]);
   });
 });

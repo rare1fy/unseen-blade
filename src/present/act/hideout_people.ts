@@ -560,6 +560,59 @@ function stepNpcCloth(key: object, t: number, tx: number, tz: number, k = 32, d 
   return [s.x, s.z];
 }
 
+/** act-255: Grounded 2-bone analytic leg IK walk matching foe_motion.ts (56% planted stance duty cycle + smooth swing clearance + exact sagittal knee bend + zero foot-skating!) */
+function ikWalkLegs(
+  b: Bones,
+  ph: number,
+  eW: number,
+  strideReach: number,
+  liftH: number,
+  standPose: { lLx: number; lLz: number; sLx: number; lRx: number; lRz: number; sRx: number },
+): { hipDip: number; fwdL: number; lat: number } {
+  const TAU = Math.PI * 2;
+  const wrap01 = (x: number) => x - Math.floor(x);
+  const duty = 0.56;
+  const [T, S] = legLen(b);
+  const L = T + S;
+  const sample = (u: number) => {
+    const sw = clamp01((u - duty) / (1 - duty));
+    const adv = sw * sw * (3 - 2 * sw);
+    const travel = strideReach * (duty * 0.5 - u + adv);
+    const lift = liftH * Math.sin(Math.PI * sw) ** 2;
+    return { planted: u <= duty, travel, lift };
+  };
+  const left = sample(wrap01(ph / TAU));
+  const right = sample(wrap01(ph / TAU + 0.5));
+  // Solve natural double-support hip dip from planted foot horizontal reach (never lets boots float or clip floor)
+  let hipDrop = 0;
+  for (const f of [left, right]) {
+    if (!f.planted && (left.planted || right.planted)) continue;
+    const vReach = Math.sqrt(Math.max(0.01, (L * 0.996) ** 2 - f.travel ** 2));
+    hipDrop = Math.max(hipDrop, L - vReach);
+  }
+  const solve = (f: { travel: number; lift: number }) => {
+    const dy = -(L - hipDrop - f.lift); // negative = downward from hip to ankle target
+    const dz = f.travel;                // positive = forward (+Z)
+    const dist = Math.min(L * 0.996, Math.max(0.08, Math.hypot(dy, dz)));
+    const cosK = Math.max(-1, Math.min(1, (dist * dist - T * T - S * S) / (2 * T * S)));
+    const knee = Math.acos(cosK);
+    const thigh = Math.atan2(-dz, -dy) - Math.atan2(S * Math.sin(knee), T + S * Math.cos(knee));
+    return { thigh, knee };
+  };
+  const sL = solve(left), sR = solve(right);
+  const tL = standPose.lLx * (1 - eW) + sL.thigh * eW;
+  const kL = standPose.sLx * (1 - eW) + sL.knee * eW;
+  const tR = standPose.lRx * (1 - eW) + sR.thigh * eW;
+  const kR = standPose.sRx * (1 - eW) + sR.knee * eW;
+  rot(b.legL, tL, 0, standPose.lLz * (1 - eW) + 0.03 * eW);
+  if (b.shinL) rot(b.shinL, kL, 0, 0);
+  rot(b.legR, tR, 0, standPose.lRz * (1 - eW) - 0.03 * eW);
+  if (b.shinR) rot(b.shinR, kR, 0, 0);
+  const hipDip = -hipDrop * eW;
+  // fwdL = +1 when left foot is forward (uL≈0), -1 when right foot is forward (uL≈0.5); lat = +1 when weight is over planted left foot
+  return { hipDip, fwdL: Math.cos(ph), lat: Math.sin(ph) };
+}
+
 /** act-30 / act-253: smooth weighted walk cycle (walkW 0..1 eliminates 1-frame knee-snaps on walk start/stop!) */
 function walkOver(b: Bones, self: unknown, stoop = 0, amp = 0.42, kneeAmp = 0.68) {
   const sObj = self as { walkPh?: number; walkW?: number } | undefined;
@@ -679,23 +732,16 @@ POSE_HOOKS.npc_fengtiebi = (b: Bones, t: number, _a, _off, self) => {
     rot(b.foreL, -0.28 * (1 - eTap) - 0.42 * eTap, 0, 0);
     if (eWalk > 1e-3) {
       const ph = s!.walkPh!;
-      const sn = Math.sin(ph), cs = Math.cos(ph);
-      const tL = -sn * 0.32 * eWalk, tR = sn * 0.32 * eWalk;
-      const kL = Math.max(0, cs) * 0.50 * eWalk, kR = Math.max(0, -cs) * 0.50 * eWalk;
-      rot(b.legL, -0.05 * (1 - eWalk) + tL, 0, 0.06 * (1 - eWalk));
-      rot(b.legR, 0.05 * (1 - eWalk) + tR, 0, -0.06 * (1 - eWalk));
-      if (b.shinL) rot(b.shinL, 0.05 * (1 - eWalk) + kL, 0, 0);
-      if (b.shinR) rot(b.shinR, 0.04 * (1 - eWalk) + kR, 0, 0);
-      const [T, S] = legLen(b);
-      const reach = Math.max(T * Math.cos(tL) + S * Math.cos(tL + kL), T * Math.cos(tR) + S * Math.cos(tR + kR));
-      mov(b.hips, 0, -(T + S - reach), 0);
-      rot(b.hips, 0, -sn * 0.055 * eWalk, -sn * 0.018 * eWalk);
-      rot(b.spine, 0.05 + 0.04 * eWalk + br * 0.01, sn * 0.075 * eWalk, 0);
+      const g = ikWalkLegs(b, ph, eWalk, 0.92, 0.068, { lLx: -0.05, lLz: 0.06, sLx: 0.05, lRx: 0.05, lRz: -0.06, sRx: 0.04 });
+      mov(b.hips, 0.014 * g.lat * eWalk, g.hipDip, 0);
+      rot(b.hips, 0, -0.045 * g.fwdL * eWalk, -0.016 * g.lat * eWalk);
+      rot(b.spine, 0.04 + 0.03 * eWalk + br * 0.010, 0.065 * g.fwdL * eWalk, 0);
+      rot(b.chest, 0.02 + br * 0.012, 0.025 * g.fwdL * eWalk, 0);
       // Heavy iron hammer arm swings gently with mass; left bare arm counter-swings naturally
-      rot(b.armR, 0.04 - sn * 0.16 * eWalk, 0, -0.09);
-      rot(b.foreR, -0.26 - 0.08 * Math.max(0, sn) * eWalk, 0, 0);
-      rot(b.armL, -0.04 + sn * 0.24 * eWalk, 0, 0.10);
-      rot(b.foreL, -0.28 - 0.10 * Math.max(0, -sn) * eWalk, 0, 0);
+      rot(b.armR, 0.04 - 0.14 * g.fwdL * eWalk, 0, -0.09);
+      rot(b.foreR, -0.26 - 0.06 * Math.max(0, g.fwdL) * eWalk, 0, 0);
+      rot(b.armL, -0.04 + 0.24 * g.fwdL * eWalk, 0, 0.10);
+      rot(b.foreL, -0.28 - 0.10 * Math.max(0, -g.fwdL) * eWalk, 0, 0);
     }
     return;
   }
@@ -891,30 +937,23 @@ POSE_HOOKS.npc_huanyue = (b: Bones, t: number, _a, _o, self) => {
     restOf(b, WALK_BONES, 1);
     const eW = walkW * walkW * (3 - 2 * walkW);
     const ph = s?.walkPh ?? 0;
-    const sn = Math.sin(ph), cs = Math.cos(ph);
-    // Smooth blend between HY_READY swordsman stand (eW=0) and confident martial stride (eW=1)
-    const tL = HY_READY.lLx * (1 - eW) + (-sn * 0.36) * eW;
-    const tR = HY_READY.lRx * (1 - eW) + (sn * 0.36) * eW;
-    const kL = HY_READY.sLx * (1 - eW) + (Math.max(0, cs) * 0.56) * eW;
-    const kR = HY_READY.sRx * (1 - eW) + (Math.max(0, -cs) * 0.56) * eW;
-    rot(b.legL, tL, 0, HY_READY.lLz * (1 - eW)); rot(b.shinL, kL, 0, 0);
-    rot(b.legR, tR, 0, HY_READY.lRz * (1 - eW)); rot(b.shinR, kR, 0, 0);
-    const [T, S] = legLen(b);
-    const reach = Math.max(T * Math.cos(tL) + S * Math.cos(tL + kL), T * Math.cos(tR) + S * Math.cos(tR + kR));
-    mov(b.hips, 0, -(T + S - reach) * eW, 0);
-    rot(b.hips, 0, HY_READY.hipRy * (1 - eW) - sn * 0.06 * eW, -sn * 0.018 * eW);
-    rot(b.spine, HY_READY.spX + 0.03 * eW + br * 0.012, HY_READY.spY * (1 - eW) + sn * 0.08 * eW, 0);
-    rot(b.chest, HY_READY.chX + br * 0.010, HY_READY.chY * (1 - eW) - sn * 0.03 * eW, 0);
-    rot(b.neck, HY_READY.nkX, 0.02 * (1 - eW), 0);
-    rot(b.head, HY_READY.hdX, HY_READY.hdY * (1 - eW) + Math.sin(t * 0.42) * 0.04 * (1 - eW), 0.01);
-    // Right hand carries 4-chi Han sword naturally angled downward-back along right flank (never poking straight ahead!)
-    rot(b.armR, HY_READY.aRx - sn * 0.14 * eW, HY_READY.aRy, HY_READY.aRz);
-    rot(b.foreR, HY_READY.fRx - 0.06 * Math.max(0, sn) * eW, 0, 0);
-    rot(b.weapon, HY_READY.wpX - 0.08 * eW, 0, 0);
-    rot(b.armL, HY_READY.aLx + sn * 0.28 * eW, 0, HY_READY.aLz);
-    rot(b.foreL, HY_READY.fLx - 0.10 * Math.max(0, -sn) * eW, 0, 0);
-    const tx = (0.20 + 0.24 * eW) + 0.07 * Math.sin(t * 2.4);
-    const tz = 0.09 * Math.sin(t * 1.8);
+    // act-255: Real 2-bone planted-foot IK gait (56% ground stance, smooth swing clearance, subtle weight shift & shoulder counter-twist)
+    const g = ikWalkLegs(b, ph, eW, 0.96, 0.075, HY_READY);
+    mov(b.hips, 0.015 * g.lat * eW, g.hipDip, 0);
+    rot(b.hips, 0, HY_READY.hipRy * (1 - eW) - 0.052 * g.fwdL * eW, -0.018 * g.lat * eW);
+    rot(b.spine, HY_READY.spX + 0.025 * eW + br * 0.012, HY_READY.spY * (1 - eW) + 0.072 * g.fwdL * eW, 0.010 * g.lat * eW);
+    rot(b.chest, HY_READY.chX + br * 0.010, HY_READY.chY * (1 - eW) + 0.026 * g.fwdL * eW, 0);
+    rot(b.neck, HY_READY.nkX, 0.02 * (1 - eW) - 0.03 * g.fwdL * eW, 0);
+    rot(b.head, HY_READY.hdX, HY_READY.hdY * (1 - eW) + Math.sin(t * 0.42) * 0.035 * (1 - eW), 0.01 * (1 - eW));
+    // Right hand carries 4-chi Han sword naturally angled downward-back along right flank with poised restrained follow-through
+    rot(b.armR, HY_READY.aRx - 0.13 * g.fwdL * eW, HY_READY.aRy, HY_READY.aRz);
+    rot(b.foreR, HY_READY.fRx - 0.06 * Math.max(0, g.fwdL) * eW, 0, 0);
+    rot(b.weapon, HY_READY.wpX - 0.05 * eW, 0, 0);
+    // Left bare arm counter-swings naturally opposite left leg
+    rot(b.armL, HY_READY.aLx + 0.25 * g.fwdL * eW, 0, HY_READY.aLz);
+    rot(b.foreL, HY_READY.fLx - 0.10 * Math.max(0, -g.fwdL) * eW, 0, 0);
+    const tx = (0.20 + 0.22 * eW) + 0.06 * Math.sin(t * 2.2);
+    const tz = 0.08 * Math.sin(t * 1.6);
     const [rx, rz] = stepNpcCloth(b.tlA1 ?? (self as object), t, tx, tz, 28, 7.0);
     rot(b.tlA1, Math.max(0.05, rx), 0, rz);
     return;

@@ -643,9 +643,10 @@ function stepFieldNpc(
   from: THREE.Vector3,
   to: THREE.Vector3,
   uRaw: number,
-  strideM = 0.94,
+  strideM = 1.28,
   rampIn = 0.22,
   rampOut = 0.28,
+  dt = 0.016,
 ): number {
   const { pos: pK, w } = trapWalk(uRaw, rampIn, rampOut);
   const prevX = actor.home.x, prevZ = actor.home.z;
@@ -657,7 +658,10 @@ function stepFieldNpc(
   actor.walkW = w;
   const moved = Math.hypot(x - prevX, z - prevZ);
   if (moved > 1e-4) {
-    actor.walkPh = (actor.walkPh ?? 0) + (moved / strideM) * Math.PI * 2;
+    // True 2-step full-cycle stride length + hard human cadence ceiling (<= 1.85 cycles/sec) so NO NPC can ever scurry frantically!
+    const maxStep = Math.max(0.001, dt) * 1.85 * Math.PI * 2;
+    const dPh = Math.min((moved / strideM) * Math.PI * 2, maxStep);
+    actor.walkPh = (actor.walkPh ?? 0) + dPh;
   }
   return w;
 }
@@ -806,7 +810,7 @@ export function fengFieldIntroShots(
           const uTurn = Math.max(0, Math.min(1, (u - 0.68) / 0.32));
           actor.yaw = strideYaw + angDiff(strideYaw, faceHeroYaw) * (uTurn * uTurn * (3 - 2 * uTurn));
         }
-        stepFieldNpc(actor, startPos, stopPos, u, 0.98, 0.22, 0.28);
+        stepFieldNpc(actor, startPos, stopPos, u, 1.30, 0.22, 0.28, dt);
       } else {
         actor.walkW = 0;
         actor.walkPh = undefined;
@@ -831,19 +835,19 @@ export function fengFieldExitShots(h: CineHost, actor: FieldNpcActor, exitPos: T
   const startYaw = actor.yaw;
   const exitYaw = Math.atan2(exitPos.x - from.x, exitPos.z - from.z);
   return [{
-    dur: 1.85, ease: 'out',
+    dur: 2.15, ease: 'out',
     // Over-the-shoulder departing shot from Liu Bai's guaranteed-open corridor (zero foreground props/wells blocking!)
     from: safeCam([hp.x - fx * 1.9 + nx * 2.1, 2.55, hp.z - fz * 1.9 + nz * 2.1 + 0.7], [from.x, 1.12, from.z], 38),
     to: safeCam([hp.x - fx * 1.3 + nx * 2.4, 2.75, hp.z - fz * 1.3 + nz * 2.4 + 0.9], [exitPos.x * 0.62 + from.x * 0.38, 1.08, exitPos.z * 0.62 + from.z * 0.38], 39),
     at: [[0, () => { actor.field = true; actor.tap = undefined; actor.stand = true; actor.walkPh = 0; actor.walkW = 0; }]],
     tick: (t, dt) => {
-      if (t < 0.32) {
-        const u = t / 0.32;
+      if (t < 0.35) {
+        const u = t / 0.35;
         actor.yaw = startYaw + angDiff(startYaw, exitYaw) * (u * u * (3 - 2 * u));
         actor.walkW = 0;
       } else {
         actor.yaw = exitYaw;
-        stepFieldNpc(actor, from, exitPos, (t - 0.32) / 1.53, 0.98, 0.24, 0.04);
+        stepFieldNpc(actor, from, exitPos, (t - 0.35) / 1.80, 1.30, 0.24, 0.04, dt);
       }
       const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
       const relax = Math.max(0, 0.32 * (1 - t / 0.8));
@@ -952,9 +956,9 @@ export function huanyueFieldIntroShots(
     },
   };
 
-  const WALK_DUR = 1.45;
+  const WALK_DUR = 1.85;
   const shot2: CineShot = {
-    dur: 2.15, ease: 'out',
+    dur: 2.45, ease: 'out',
     from: () => {
       const fx = hp.x * 0.42 + actor.home.x * 0.58, fz = hp.z * 0.42 + actor.home.z * 0.58;
       return safeCam([fx + nx * 5.6, 2.55, fz + nz * 5.6 + 1.8], [fx, 1.12, fz], 40);
@@ -963,7 +967,7 @@ export function huanyueFieldIntroShots(
       const fx = hp.x * 0.46 + actor.home.x * 0.54, fz = hp.z * 0.46 + actor.home.z * 0.54;
       return safeCam([fx + nx * 4.9, 2.38, fz + nz * 4.9 + 1.4], [fx, 1.12, fz], 38);
     },
-    caption: { text: '前羽林郎 · 韩越', at: 0.42, hold: 1.55 },
+    caption: { text: '前羽林郎 · 韩越', at: 0.42, hold: 1.70 },
     at: [
       [0, () => {
         actor.field = true;
@@ -981,7 +985,8 @@ export function huanyueFieldIntroShots(
     tick: (t, dt) => {
       if (t < WALK_DUR) {
         const u = t / WALK_DUR;
-        stepFieldNpc(actor, landPos, stopPos, u, 0.96, 0.24, 0.28);
+        // Unhurried, grounded martial stroll (~1.5 m/s, ~2.5 steps/sec — zero frantic scurrying!)
+        stepFieldNpc(actor, landPos, stopPos, u, 1.26, 0.24, 0.30, dt);
         const uT = Math.max(0, Math.min(1, (u - 0.68) / 0.32));
         actor.yaw = strideYaw + angDiff(strideYaw, faceHeroYaw) * (uT * uT * (3 - 2 * uT));
       } else {
@@ -1008,20 +1013,20 @@ export function huanyueFieldExitShots(h: CineHost, actor: FieldNpcActor, exitPos
   const fx = dx / dl, fz = dz / dl;
   const startYaw = actor.yaw;
   const exitYaw = Math.atan2(exitPos.x - from.x, exitPos.z - from.z);
-  // Crisp grounded swordsman turn & brisk exit stride framed cleanly from Liu Bai's corridor (zero pillars/jars blocking!)
+  // Crisp grounded swordsman turn & unhurried exit stride framed cleanly from Liu Bai's corridor (zero pillars/jars blocking!)
   return [{
-    dur: 1.75, ease: 'out',
+    dur: 2.15, ease: 'out',
     from: safeCam([hp.x - fx * 1.9 + nx * 2.2, 2.52, hp.z - fz * 1.9 + nz * 2.2 + 0.7], [from.x, 1.12, from.z], 38),
     to: safeCam([hp.x - fx * 1.3 + nx * 2.5, 2.72, hp.z - fz * 1.3 + nz * 2.5 + 0.9], [exitPos.x * 0.62 + from.x * 0.38, 1.10, exitPos.z * 0.62 + from.z * 0.38], 39),
     at: [[0, () => { actor.field = true; actor.vault = undefined; actor.stand = true; actor.walkPh = 0; actor.walkW = 0; }]],
     tick: (t, dt) => {
-      if (t < 0.28) {
-        const u = t / 0.28;
+      if (t < 0.35) {
+        const u = t / 0.35;
         actor.yaw = startYaw + angDiff(startYaw, exitYaw) * (u * u * (3 - 2 * u));
         actor.walkW = 0;
       } else {
         actor.yaw = exitYaw;
-        stepFieldNpc(actor, from, exitPos, (t - 0.28) / 1.47, 0.92, 0.22, 0.04);
+        stepFieldNpc(actor, from, exitPos, (t - 0.35) / 1.80, 1.26, 0.24, 0.04, dt);
       }
       const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
       const relax = Math.max(0, 0.35 * (1 - t / 0.85));
@@ -1091,7 +1096,7 @@ export function luzhaoFieldIntroShots(
       if (t >= 0.55) {
         actor.yaw = walkYaw;
         // Ramp in smoothly and stay at walkW = 1 across the cut into Shot 2 (ZERO pause/snap between Shot 1 & Shot 2!)
-        stepFieldNpc(actor, emergeStart, midPos, (t - 0.55) / (SHOT1_DUR - 0.55), 0.96, 0.28, 0);
+        stepFieldNpc(actor, emergeStart, midPos, (t - 0.55) / (SHOT1_DUR - 0.55), 1.22, 0.28, 0, dt);
       }
       const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
       tickHeroAlert(h, t, dt, hYaw, 0.15 * Math.min(1, Math.max(0, (t - 0.55) / 1.2)));
@@ -1119,7 +1124,7 @@ export function luzhaoFieldIntroShots(
       if (t < WALK2_DUR) {
         const u = t / WALK2_DUR;
         // Continue seamlessly from walkW = 1 (rampIn = 0) and decelerate smoothly to planted stop (rampOut = 0.40)
-        stepFieldNpc(actor, midPos, stopPos, u, 0.96, 0, 0.40);
+        stepFieldNpc(actor, midPos, stopPos, u, 1.22, 0, 0.40, dt);
         const uT = Math.max(0, Math.min(1, (u - 0.60) / 0.40));
         actor.yaw = walkYaw + angDiff(walkYaw, faceHeroYaw) * (uT * uT * (3 - 2 * uT));
       } else {
@@ -1149,7 +1154,7 @@ export function luzhaoFieldExitShots(h: CineHost, actor: FieldNpcActor, exitPos:
   const exitYaw = Math.atan2(exitPos.x - from.x, exitPos.z - from.z);
   let fireAcc = 0;
   return [{
-    dur: 1.85, ease: 'out',
+    dur: 2.15, ease: 'out',
     // Over-the-shoulder departing shot anchored on Liu Bai's clear street corridor (never occluded by Luoyang lantern pillars!)
     from: safeCam([hp.x - fx * 1.9 + nx * 2.1, 2.48, hp.z - fz * 1.9 + nz * 2.1 + 0.7], [from.x, 1.12, from.z], 38),
     to: safeCam([hp.x - fx * 1.3 + nx * 2.4, 2.68, hp.z - fz * 1.3 + nz * 2.4 + 0.9], [exitPos.x * 0.62 + from.x * 0.38, 1.08, exitPos.z * 0.62 + from.z * 0.38], 39),
@@ -1160,13 +1165,13 @@ export function luzhaoFieldExitShots(h: CineHost, actor: FieldNpcActor, exitPos:
         fireAcc = 0;
         fxEmbers(cartPos.clone().add(V3(0.4, 0.9, 0)), 0xff8a2a, 2, { r: 0.6, up: 2.2, life: 1.0 });
       }
-      if (t < 0.34) {
-        const u = t / 0.34;
+      if (t < 0.36) {
+        const u = t / 0.36;
         actor.yaw = startYaw + angDiff(startYaw, exitYaw) * (u * u * (3 - 2 * u));
         actor.walkW = 0;
       } else {
         actor.yaw = exitYaw;
-        stepFieldNpc(actor, from, exitPos, (t - 0.34) / 1.51, 0.96, 0.25, 0.04);
+        stepFieldNpc(actor, from, exitPos, (t - 0.36) / 1.79, 1.22, 0.25, 0.04, dt);
       }
       const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
       const relax = Math.max(0, 0.28 * (1 - t / 0.85));
@@ -1242,7 +1247,7 @@ export function hideoutApproachShots(
       } else {
         if (t < 1.35) {
           const u = t / 1.35;
-          stepFieldNpc(actor, fromPos, toPos, u, 0.96, 0.24, 0.30);
+          stepFieldNpc(actor, fromPos, toPos, u, 1.24, 0.24, 0.30, dt);
           const uT = Math.max(0, Math.min(1, (u - 0.65) / 0.35));
           actor.yaw = moveYaw + angDiff(moveYaw, endYaw) * (uT * uT * (3 - 2 * uT));
         } else {
@@ -1256,6 +1261,138 @@ export function hideoutApproachShots(
       const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
       tickHeroAlert(h, t, dt, hYaw, 0.32 * Math.min(1, t / 0.7));
       actor.update(dt);
+    },
+  }];
+}
+
+/**
+ * act-255 第二幕「灶冷空车」开场三镜电影运镜（彻底去旁白化）：
+ *  1) 东南灶冷凳空（寒风掠烟，不见杜五身影）；
+ *  2) 孤驴独守空车，推镜特写车帮暗褐药渍与西指焦炭箭号；
+ *  3) 刘白缓步趋近车帮，孙媪面色凝重候于身侧。
+ */
+export function duwuMissingOpenShots(
+  h: CineHost,
+  sunao: { a: BattleActor; x: number; z: number; yaw: number } | null,
+  heroFrom: [number, number],
+  heroTo: [number, number],
+  potAt: [number, number] = [6.4, 5.4],
+  clueAt: [number, number] = [10.65, 6.65],
+): CineShot[] {
+  const walkFn = walker(h, heroFrom, heroTo, 1.52);
+  const faceCartYaw = Math.atan2(clueAt[0] - heroTo[0], clueAt[1] - heroTo[1]);
+  let smokeAcc = 0;
+  const tickColdSmoke = (dt: number) => {
+    smokeAcc += dt;
+    if (smokeAcc >= 0.24) {
+      smokeAcc = 0;
+      fxSmoke(V3(potAt[0], 0.58, potAt[1]), 0xb8bec6, 2, { r: 0.24, spd: 0.32, up: 0.72, s: 0.26, life: 1.0, alpha: 0.42 });
+    }
+    if (sunao) sunao.a.update(dt);
+  };
+  return [
+    // Shot 1: Empty southeast cook-fire & cold bench (no Du Wu!)
+    {
+      dur: 1.65, ease: 'out',
+      from: safeCam([potAt[0] - 2.35, 2.25, potAt[1] + 3.45], [potAt[0] + 0.15, 0.72, potAt[1] + 0.1], 36),
+      to: safeCam([potAt[0] - 1.55, 2.02, potAt[1] + 2.95], [potAt[0] + 0.35, 0.68, potAt[1] + 0.15], 34),
+      at: [[0, () => {
+        cue('snowWind', 0.68);
+        h.hero.pos.set(heroFrom[0], 0, heroFrom[1]);
+        h.hero.a.home.copy(h.hero.pos);
+        h.hero.a.yaw = Math.atan2(heroTo[0] - heroFrom[0], heroTo[1] - heroFrom[1]);
+        motionOf(h.hero.a).run = 0;
+      }]],
+      tick: (_t, dt) => { tickColdSmoke(dt); h.hero.a.update(dt); },
+    },
+    // Shot 2: Lonely donkey & empty cart — crisp push onto the dark medicinal stain & crooked charcoal arrow!
+    {
+      dur: 1.85, ease: 'inOut',
+      from: safeCam([clueAt[0] - 1.75, 2.15, clueAt[1] + 3.55], [clueAt[0] + 0.35, 0.88, clueAt[1] + 0.35], 37),
+      to: safeCam([clueAt[0] - 0.75, 1.52, clueAt[1] + 2.15], [clueAt[0], 0.92, clueAt[1] - 0.05], 31),
+      at: [[0.45, () => {
+        fxRing(V3(clueAt[0], 0.95, clueAt[1] + 0.08), 0xd8d0be, 0.95, { life: 0.75, width: 0.06, bright: 1.1 } as never);
+      }]],
+      tick: (_t, dt) => { tickColdSmoke(dt); h.hero.a.update(dt); },
+    },
+    // Shot 3: Liu Bai walks steadily up to the stained cart sideboard beside Sun Ao
+    {
+      dur: 1.75, ease: 'out',
+      from: safeCam([heroTo[0] - 2.45, 2.35, heroTo[1] + 3.15], [heroTo[0] + 0.25, 0.98, heroTo[1] - 0.2], 36),
+      to: safeCam([heroTo[0] - 2.05, 2.18, heroTo[1] + 2.75], [heroTo[0] + 0.35, 0.96, heroTo[1] - 0.3], 34),
+      tick: (t, dt) => {
+        tickColdSmoke(dt);
+        walkFn(t, dt);
+        if (t > 1.35) {
+          const u = Math.min(1, (t - 1.35) / 0.38);
+          const e = u * u * (3 - 2 * u);
+          h.hero.a.yaw = h.hero.a.yaw + angDiff(h.hero.a.yaw, faceCartYaw) * Math.min(1, dt * 8 + e * 0.25);
+        }
+      },
+    },
+  ];
+}
+
+/**
+ * act-255 第二幕转场镜：刘白提刀缓步走向西翼被铁链与官印封死的北道石阙，准备斩链破封！
+ */
+export function duwuMissingGateApproachShots(
+  h: CineHost,
+  gateX: number,
+  gateZ: number,
+): CineShot[] {
+  const from: [number, number] = [gateX + 4.65, gateZ + 0.08];
+  const to: [number, number] = [gateX + 1.75, gateZ + 0.08];
+  const walkFn = walker(h, from, to, 1.82);
+  let stepRingT = 0.28;
+  return [{
+    dur: 2.05, ease: 'out',
+    from: safeCam([gateX + 5.6, 2.48, gateZ + 3.65], [gateX + 1.25, 1.08, gateZ], 37),
+    to: safeCam([gateX + 4.25, 2.15, gateZ + 2.75], [gateX + 0.65, 1.05, gateZ], 34),
+    at: [[0, () => {
+      cue('snowWind', 0.72);
+      h.hero.pos.set(from[0], 0, from[1]);
+      h.hero.a.home.copy(h.hero.pos);
+      h.hero.a.yaw = -Math.PI * 0.5;
+      motionOf(h.hero.a).run = 0;
+    }]],
+    tick: (t, dt) => {
+      walkFn(t, dt);
+      if (t < 1.80) {
+        stepRingT -= dt;
+        if (stepRingT <= 0) {
+          stepRingT = 0.44;
+          fxRing(h.hero.pos.clone().setY(0.05), 0xe6eefc, 0.95, { life: 0.6, width: 0.07, bright: 1.15 } as never);
+        }
+      } else {
+        h.hero.a.yaw = -Math.PI * 0.5;
+      }
+    },
+  }];
+}
+
+/**
+ * act-255 杜五遗灶移交开场运镜（去旁白化）：低机位缓缓扫过余火未熄的火塘、空木凳、红布老酒坛与白纸灯。
+ */
+export function duwuMemorialOpenShots(
+  h: CineHost,
+  memPos: [number, number],
+  sunao: { a: BattleActor } | null,
+): CineShot[] {
+  let acc = 0;
+  return [{
+    dur: 2.05, ease: 'inOut',
+    from: safeCam([memPos[0] - 2.95, 2.25, memPos[1] + 3.55], [memPos[0] - 0.1, 0.78, memPos[1]], 36),
+    to: safeCam([memPos[0] - 2.15, 2.05, memPos[1] + 2.65], [memPos[0] - 0.25, 0.82, memPos[1] - 0.15], 33),
+    at: [[0, () => { cue('snowWind', 0.45); }]],
+    tick: (_t, dt) => {
+      acc += dt;
+      if (acc >= 0.22) {
+        acc = 0;
+        fxEmbers(V3(memPos[0] - 0.85, 0.55, memPos[1] - 1.15), 0xffa652, 2, { r: 0.3, up: 1.15, life: 0.85 });
+      }
+      h.hero.a.update(dt);
+      sunao?.a.update(dt);
     },
   }];
 }

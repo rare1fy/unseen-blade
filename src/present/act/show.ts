@@ -57,12 +57,12 @@ import { ROSTER } from '../bestiary/models';
 import { pruneModelTemplates, modelTemplateSteps } from '../bestiary/modelTemplate';
 import { evictStagePack, readStagePack } from '../scenes/packedStage';
 import { CODE_BUILD } from '../bestiary/voxEdit';
-import { rackBlades, hideoutScene, hideoutSolids, buildDuwuMemorial, buildExtraBowl, buildFlatbreadProp, buildHeldBowl, buildLacquerBox, buildLaidBlades, buildNorthGateMesh, buildBrokenJarProp, buildTornSleeveProp, buildRuinAnvilProp, buildPrisonCartProp, HIDEOUT, HIDEOUT_PEOPLE, type HideoutTime, type HideoutWeather } from './hideout';
+import { rackBlades, hideoutScene, hideoutSolids, buildDuwuMemorial, buildExtraBowl, buildFlatbreadProp, buildHeldBowl, buildLacquerBox, buildLaidBlades, buildNorthGateMesh, buildBrokenJarProp, buildTornSleeveProp, buildCartClueProp, buildChainShardMesh, buildRuinAnvilProp, buildPrisonCartProp, HIDEOUT, HIDEOUT_PEOPLE, type HideoutTime, type HideoutWeather } from './hideout';
 import { clampWithDoors } from './doorClamp';
 import { Timeline, type V } from './timeline';
 import { resetWalk } from './heroWalk';
-import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, fengFieldIntroShots, fengFieldExitShots, huanyueFieldIntroShots, huanyueFieldExitShots, luzhaoFieldIntroShots, luzhaoFieldExitShots, hideoutApproachShots, type CineHost, type FieldNpcActor } from './cutscenes';
-import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
+import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, fengFieldIntroShots, fengFieldExitShots, huanyueFieldIntroShots, huanyueFieldExitShots, luzhaoFieldIntroShots, luzhaoFieldExitShots, hideoutApproachShots, duwuMissingOpenShots, duwuMissingGateApproachShots, duwuMemorialOpenShots, type CineHost, type FieldNpcActor } from './cutscenes';
+import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
 import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
 import { coldOpenShots, coldCardShots, compoundColdOpenShots, compoundColdOpenModelDefs, BlindPOV } from './coldopen';
@@ -1984,8 +1984,8 @@ export class ActShow {
       this.solids.add({ kind: 'prop', shape: 'box', x: ne.x - 0.25, z: (ne.z0 + ne.z1) * 0.5, hx: 0.45, hz: (ne.z1 - ne.z0) * 0.5 + 0.1, maxY: 1.8 });
     }
   }
-  private refreshHideoutProps() {
-    if (!this.stage || this.phase !== 'yard') return;
+  private refreshHideoutProps(force = false) {
+    if (!this.stage || (!force && this.phase !== 'yard')) return;
     if (this.weaponRackMesh) { this.weaponRackMesh.parent?.remove(this.weaponRackMesh); this.weaponRackMesh = null; }
     if (this.keepsakeBoxMesh) { this.keepsakeBoxMesh.parent?.remove(this.keepsakeBoxMesh); this.keepsakeBoxMesh = null; }
     if (this.duwuMemorialMesh) { this.duwuMemorialMesh.parent?.remove(this.duwuMemorialMesh); this.duwuMemorialMesh = null; }
@@ -2848,12 +2848,19 @@ export class ActShow {
       return v;
     };
 
-    // Place Liu Bai in an open unobstructed courtyard/street spot near her current position
-    const heroSpot = safeSpot(
-      Math.max(PLAY.x0 + 3.6, Math.min(PLAY.x1 - 3.6, h.pos.x)),
-      Math.max(PLAY.z0 + 4.2, Math.min(PLAY.z1 - 2.4, Math.max(h.pos.z, 0.8))),
-      0.65,
-    );
+    // Place Liu Bai in an open unobstructed courtyard/street spot; for Han Yue's temple wall-vault, anchor in the upper-middle
+    // courtyard (~7.2m south of north wall) so Han Yue strolls a natural ~2.8m after landing instead of sprinting 8m across the yard!
+    const heroSpot = which === 'huanyue'
+      ? safeSpot(
+        Math.max(PLAY.x0 + 3.6, Math.min(PLAY.x1 - 3.6, h.pos.x)),
+        Math.max(PLAY.z0 + 6.8, Math.min(PLAY.z0 + 7.6, h.pos.z)),
+        0.65,
+      )
+      : safeSpot(
+        Math.max(PLAY.x0 + 3.6, Math.min(PLAY.x1 - 3.6, h.pos.x)),
+        Math.max(PLAY.z0 + 4.2, Math.min(PLAY.z1 - 2.4, Math.max(h.pos.z, 0.8))),
+        0.65,
+      );
     h.pos.copy(heroSpot);
     h.vel.set(0, 0, 0);
     h.a.place(heroSpot, h.a.yaw);
@@ -2887,11 +2894,11 @@ export class ActShow {
     if (which === 'fengtiebi') {
       anvilPos = safeSpot(stopPos.x + side * 1.45, stopPos.z - 1.55, 0.85);
       const startPos = safeSpot(anvilPos.x + side * 0.45, anvilPos.z - 0.85, 0.65);
-      // Pick an unobstructed village exit spot clear of wells & carts
+      // Pick an unobstructed village exit spot ~3.2-3.5m away (unhurried dignified stride, clear of wells & carts)
       const fengExitTries: Array<[number, number]> = [
-        [stopPos.x + side * 3.8, stopPos.z - 2.2],
-        [stopPos.x + side * 4.0, stopPos.z + 0.4],
-        [stopPos.x + side * 3.9, stopPos.z + 2.6],
+        [stopPos.x + side * 3.0, stopPos.z - 1.5],
+        [stopPos.x + side * 3.3, stopPos.z + 0.4],
+        [stopPos.x + side * 3.0, stopPos.z + 1.8],
       ];
       exitPos = safeSpot(fengExitTries[0][0], fengExitTries[0][1], 0.85);
       for (const [tx, tz] of fengExitTries) {
@@ -2925,19 +2932,19 @@ export class ActShow {
       }
       const wallY = wallHOf(this.arena?.style ?? styleOf(this.locale)) + 0.21;
       const wallPos = V3(wallX, wallY, wallZ);
-      // Choose an unobstructed courtyard landing zone clear of oil jars / pots
+      // Choose an unobstructed courtyard landing zone ~2.6-3.1m north of stopPos clear of oil jars / pots
       const landTries: Array<[number, number]> = [
-        [wallX - side * 0.25, wallZ + 3.9],
-        [wallX - side * 1.15, wallZ + 4.2],
-        [wallX + side * 0.85, wallZ + 4.3],
-        [wallX - side * 0.25, wallZ + 5.1],
+        [wallX - side * 0.25, wallZ + 3.6],
+        [wallX - side * 1.05, wallZ + 3.8],
+        [wallX + side * 0.75, wallZ + 3.9],
+        [wallX - side * 0.25, wallZ + 4.4],
       ];
       let landPos = safeSpot(landTries[0][0], landTries[0][1], 0.75);
       for (const [lx, lz] of landTries) {
         const cand = safeSpot(lx, lz, 0.75);
         if (this.solids.free(cand.x, cand.z, 1.35, 0.3)) { landPos = cand; break; }
       }
-      exitPos = safeSpot(stopPos.x + side * 4.4, stopPos.z + 2.2, 0.72);
+      exitPos = safeSpot(stopPos.x + side * 3.0, stopPos.z + 1.6, 0.72);
       introShots = huanyueFieldIntroShots(this.cineHost, actor, wallPos, landPos, stopPos);
     } else {
       // Pick an unobstructed Luoyang street spot clear of lantern posts & crates for the burning overturned prison cart
@@ -2951,7 +2958,7 @@ export class ActShow {
         const cand = safeSpot(tx, tz, 1.15);
         if (this.solids.free(cand.x, cand.z, 1.35, 0.3)) { cartPos = cand; break; }
       }
-      exitPos = safeSpot(stopPos.x + side * 4.0, stopPos.z + 2.5, 0.72);
+      exitPos = safeSpot(stopPos.x + side * 3.0, stopPos.z + 1.6, 0.72);
       const toHero = V3(stopPos.x - cartPos.x, 0, stopPos.z - cartPos.z);
       if (toHero.lengthSq() < 0.01) toHero.set(-side, 0, 1);
       toHero.normalize();
@@ -6789,7 +6796,7 @@ export class ActShow {
     };
     tryAutoTalk(0);
   }
-  /** act-181: player-initiated roadside campfire talk with Du Wu (zero forced blocking, zero race with doors/stations/pause) */
+  /** act-181 / act-255: De-narrated roadside campfire talk with Du Wu — live shot-reverse-shot framing + tactile 「接过胡饼」 swipe in Road 2 */
   private async talkRoadDuwu() {
     const rd = this.roadDuwu, h = this.hero;
     if (!rd || !h || rd.talked || rd.talking) return;
@@ -6799,8 +6806,38 @@ export class ActShow {
     void audio.playMusic('bgm_kiln', 1.1);
     try {
       const lines = rd.ri === 0 ? DUWU_ROAD_1 : DUWU_ROAD_2;
-      rd.actor.yaw = Math.atan2(h.pos.x - rd.pos.x, h.pos.z - rd.pos.z);
-      await this.talk(lines);
+      const dp = rd.pos;
+      const hp = V3(dp.x + 1.85, 0, dp.z + 0.65);
+      this.clamp(hp, 0.55);
+      h.pos.copy(hp);
+      h.a.place(hp, Math.atan2(dp.x - hp.x, dp.z - hp.z));
+      rd.actor.yaw = Math.atan2(hp.x - dp.x, hp.z - dp.z);
+      const mx = (dp.x + hp.x) * 0.5, mz = (dp.z + hp.z) * 0.5;
+      this.cutCam([mx + 0.55, 2.28, mz + 3.95], [mx - 0.1, 0.96, mz], 35, { drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
+      let rt = 0;
+      this.talkTick = (dt: number) => {
+        rt += dt;
+        rd.actor.update(dt);
+        npcWarmPose(rd.actor, rt, 0.52);
+      };
+      await this.talk(lines, (_idx, l) => {
+        if (l.action) {
+          this.cutCam([mx + 0.25, 1.98, mz + 2.85], [mx, 0.92, mz], 32, { drift: [-0.10, -0.02, -0.14], fovDrift: -1.1 });
+        } else if (l.who === 'jiangjin') {
+          this.cutCam([hp.x - 1.25, 2.10, hp.z + 2.95], [hp.x - 0.1, 1.05, hp.z], 34, { drift: [0.10, -0.02, -0.14], fovDrift: -0.9 });
+        } else {
+          this.cutCam([dp.x + 1.45, 2.12, dp.z + 3.05], [dp.x, 1.02, dp.z], 34, { drift: [-0.12, -0.02, -0.15], fovDrift: -0.9 });
+        }
+      }, undefined, {
+        onActionDone: () => {
+          const mid = V3(mx, 0.88, mz);
+          cue('reveal', 0.45);
+          fxSmoke(mid, 0xf8eed8, 7, { r: 0.25, spd: 0.35, up: 0.8, s: 0.20, life: 0.85, alpha: 0.55 });
+          fxGlow(mid, 0xffbe64, 1.5, 0.65, 2.6);
+        },
+      });
+      this.talkTick = null;
+      this.releaseCutCam();
       if (this.hero !== h || this.roadDuwu !== rd) return;
       rd.talked = true;
       if (rd.exclaim) rd.exclaim.visible = false;
@@ -6819,6 +6856,8 @@ export class ActShow {
         this.banner.show('杜五的热胡饼', '恢复气血 · 杀气 +1', 2.2, '#ffd27a');
       }
     } finally {
+      this.talkTick = null;
+      this.releaseCutCam();
       rd.talking = false;
       this.musicHold = null;
       void audio.playMusic(this.musicName(), 1.6);
@@ -6838,9 +6877,11 @@ export class ActShow {
       { key: 'north_gen_4',  lines: NORTH_GEN_4,  model: 'gen_xiahoudun', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '独眼夏侯 · 守关断后', sub: '气血回满 · 杀气 +1 · 孤身登函谷玄台',   col: '#ff9c78', heal: true,  intent: 1 },
     ][ri];
     // Mount 3D trail prop beside the general for Acts 1 & 2 (broken 600-coin clay jar / torn toxic cotton sleeve)
+    let propPos: THREE.Vector3 | null = null;
     if (meta.prop === 'jar' || meta.prop === 'sleeve') {
       const pp = V3(cp.x - 1.05, 0, cp.z + 0.35);
       this.clamp(pp, 0.5);
+      propPos = pp.clone();
       const prop = meta.prop === 'jar' ? buildBrokenJarProp() : buildTornSleeveProp();
       prop.position.copy(pp);
       this.stage.root.add(prop);
@@ -6887,17 +6928,47 @@ export class ActShow {
               genActor.place(cp.clone(), yawG);
             }
             const mx = (cp.x + hp.x) * 0.5, mz = (cp.z + hp.z) * 0.5;
+            // act-255: De-narrated 3D opening establish shot (pans from broken clay jar / torn sleeve up to the Three Kingdoms general!)
+            await this.cine([{
+              dur: 1.45, ease: 'out',
+              from: propPos
+                ? safeCam([propPos.x - 0.55, 1.45, propPos.z + 2.35], [propPos.x, 0.42, propPos.z], 34)
+                : safeCam([cp.x + 0.85, 1.85, cp.z + 3.95], [cp.x, 1.25, cp.z], 37),
+              to: safeCam([mx + 0.65, 2.35, mz + 4.35], [mx - 0.15, 1.05, mz], 35),
+              at: [[0, () => { cue('snowWind', 0.45); }]],
+              tick: (_t, dt) => { h.a.update(dt); genActor?.update(dt); },
+            }]);
+            let ct = 0, grip = 0;
+            this.talkTick = (dt: number) => {
+              ct += dt;
+              genActor?.update(dt);
+              if (grip > 0.01) heroHandOnHiltPose(h.a, ct, grip);
+            };
             this.cutCam([mx + 0.65, 2.35, mz + 4.35], [mx - 0.15, 1.05, mz], 35, { drift: [-0.14, -0.03, -0.18], fovDrift: -1.0 });
             await this.talk(meta.lines, (_idx, l) => {
-              if (l.who === 'jiangjin') {
+              if (l.action) {
+                this.cutCam([hp.x - 1.05, 2.02, hp.z + 2.75], [hp.x - 0.1, 1.04, hp.z], 32, { drift: [0.10, -0.02, -0.14], fovDrift: -1.1 });
+              } else if (l.who === 'jiangjin') {
                 this.cutCam([hp.x - 1.35, 2.15, hp.z + 3.15], [hp.x - 0.15, 1.08, hp.z], 34, { drift: [0.12, -0.02, -0.15], fovDrift: -0.9 });
-              } else if (l.who !== 'act') {
-                this.cutCam([cp.x + 1.55, 2.18, cp.z + 3.25], [cp.x, 1.12, cp.z], 34, { drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
               } else {
-                this.cutCam([mx + 0.55, 2.32, mz + 4.25], [mx - 0.15, 1.02, mz], 35, { drift: [-0.12, -0.03, -0.16], fovDrift: -0.8 });
+                this.cutCam([cp.x + 1.55, 2.18, cp.z + 3.25], [cp.x, 1.12, cp.z], 34, { drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
               }
+            }, undefined, {
+              onActionProgress: (frac) => {
+                grip = frac;
+                if (frac > 0.05 && !h.scriptPose) h.scriptPose = () => heroHandOnHiltPose(h.a, ct, grip);
+              },
+              onActionDone: () => {
+                grip = 1;
+                h.scriptPose = () => heroHandOnHiltPose(h.a, ct, 1);
+                cue('reveal', 0.72); cue('draw', 0.45);
+                fxRing(hp.clone().setY(0.08), 0x8ef2a8, 2.1, { life: 0.75, width: 0.09, bright: 1.4 } as never);
+                fxSparks(hp.clone().setY(1.0), 0x9cf8b6, 16, 3.4);
+              },
             });
           } finally {
+            h.scriptPose = null;
+            this.talkTick = null;
             if (this.stations) this.stations.root.visible = true;
             this.releaseCutCam();
             this.musicHold = null;
@@ -6917,12 +6988,18 @@ export class ActShow {
     };
     tryPlay(0);
   }
-  /** Act II Hideout Inciting Event: half-cold hearth, empty donkey cart with charcoal arrow, Liu Bai snaps west iron chains to open the Second Entrance! */
+  /** act-255: Full cinema-grade Act II "灶冷空车 · 斩链开北道" —
+   *  3-shot silent film establishing empty hearth & stained cart → live 「俯身验车」 swipe →
+   *  stride to chained West-North stone pass → live 「斩断铁链」 swipe → bespoke 3D chain-shatter climax + closing vow! */
   private async playDuwuMissingEvent(force = false) {
     const p = profile();
     if (!force && (p.seen['north_unlocked'] || isDuwuDead(p))) return;
     if (this.phase !== 'yard' || !this.hero) return;
+    const h = this.hero;
     this.noTalk = true;
+    const prevHud = this.hud.on;
+    this.hud.on = false;
+    if (this.northExitSign) this.northExitSign.visible = false;
     // Remove Du Wu from the yard IMMEDIATELY so the hearth & donkey cart are genuinely empty during "灶冷空车"!
     const dwPreIdx = this.npcs.findIndex(n => n.id === 'duwu');
     if (dwPreIdx >= 0) {
@@ -6931,52 +7008,256 @@ export class ActShow {
       this.npcs.splice(dwPreIdx, 1);
     }
     this.musicHold = 'bgm_fall'; void audio.playMusic('bgm_fall', 1.0);
-    // Focus on empty southeast hearth & cart; place Liu Bai kneeling/standing by the cart
-    const hOrig = this.hero.pos.clone();
-    this.hero.pos.set(8.6, 0, 8.9);
-    this.hero.a.place(this.hero.pos, Math.atan2(10.2 - 8.6, 7.6 - 8.9));
-    const sa = this.npcs.find(n => n.id === 'sunao');
+    warmLines(DUWU_MISSING, 6);
+
+    const hOrig = h.pos.clone();
+    const sa = this.npcs.find(n => n.id === 'sunao') ?? null;
     const saOrig = sa ? { x: sa.x, z: sa.z, yaw: sa.yaw } : null;
+    const clueAt: [number, number] = [10.65, 6.65];
+    const heroFrom: [number, number] = [8.15, 6.85];
+    const heroTo: [number, number] = [10.15, 7.22];
+    const faceCartYaw = Math.atan2(clueAt[0] - heroTo[0], clueAt[1] - heroTo[1]);
     if (sa) {
-      sa.x = 7.1; sa.z = 7.4; sa.yaw = Math.atan2(8.6 - sa.x, 8.9 - sa.z);
+      sa.x = 8.35; sa.z = 7.65; sa.yaw = Math.atan2(heroTo[0] - sa.x, heroTo[1] - sa.z);
       sa.a.place(V3(sa.x, 0, sa.z), sa.yaw); sa.sh.position.set(sa.x, 0.025, sa.z);
     }
-    this.cutCam([5.2, 3.2, 11.8], [8.5, 0.9, 8.1], 37, { drift: [0.22, -0.04, -0.24], fovDrift: -1.0 });
-    await new Promise(r => after(0.55, () => r(null)));
-    await this.talk(DUWU_MISSING, (idx) => {
-      if (idx === 5) {
-        // Hard cut to West-North Gate as Liu Bai slices the iron chain open!
-        const ne = HIDEOUT.northExit, nz = (ne.z0 + ne.z1) * 0.5;
-        this.hero.pos.set(ne.x + 1.45, 0, nz + 0.12);
-        this.hero.a.place(this.hero.pos, -Math.PI * 0.5);
-        this.cutCam([ne.x + 4.8, 2.75, nz + 3.5], [ne.x + 0.35, 1.15, nz], 36, { drift: [-0.24, -0.03, -0.18], fovDrift: -1.2 });
-        cue('cutHeavy', 0.95); cue('bladeRing', 0.85); shake(0.24);
-        fxSparks(V3(ne.x - 0.1, 1.1, nz), 0xffe49c, 22, 5.2);
-        fxRing(V3(ne.x + 0.2, 1.0, nz), 0xffe090, 1.9, { life: 0.45, width: 0.08 });
+
+    // Mount 3D charcoal arrow & spilled dark herb-dreg stain flush onto Du Wu's cart at (11.6, 0, 6.0)
+    let cartClue: THREE.Group | null = null;
+    if (this.stage) {
+      cartClue = buildCartClueProp();
+      cartClue.position.set(11.6, 0, 6.0);
+      this.stage.root.add(cartClue);
+    }
+
+    let skipped = false;
+    try {
+      // 1) Opening 3-shot silent cinema (cold hearth -> empty donkey cart & charcoal arrow -> Liu Bai walking up to cart)
+      await this.cine(duwuMissingOpenShots(this.cineHost, sa, heroFrom, heroTo, [6.4, 5.4], clueAt));
+      if (this.hero !== h) return;
+
+      // 2) Part A at the cart: Sun Ao speaks -> player swipes DOWN 「俯身验车」 -> Liu Bai rises & turns west-north -> Sun Ao warns of North Road
+      h.pos.set(heroTo[0], 0, heroTo[1]);
+      h.a.place(h.pos, faceCartYaw);
+      let cartT = 0, kneelWant = 0, kneelBlend = 0, clueSparked = false;
+      h.scriptPose = () => {
+        if (kneelBlend > 0.01) heroKneelBesidePose(h.a, cartT, kneelBlend);
+      };
+      this.talkTick = (dt: number) => {
+        cartT += dt;
+        kneelBlend += (kneelWant - kneelBlend) * Math.min(1, dt * 7.0);
+        if (sa) sa.a.update(dt);
+      };
+      this.cutCam([8.1, 2.25, 9.65], [9.65, 0.96, 7.25], 35, { drift: [0.16, -0.03, -0.20], fovDrift: -1.0 });
+      await this.talk(DUWU_MISSING_CART, (idx, l) => {
+        if (l.action) {
+          // Clean SE->NW 3/4 side-profile close-up: unobstructed view of BOTH Liu Bai crouching (left) AND the charcoal arrow & dark herb stain on the cart sideboard (right)!
+          this.cutCam([12.15, 1.78, 8.55], [10.35, 0.85, 6.86], 34, { drift: [-0.14, -0.03, -0.14], fovDrift: -1.1 });
+        } else if (idx === 0) {
+          // Reverse shot on worried Sun Ao with lonely donkey behind
+          this.cutCam([10.55, 2.15, 9.15], [8.55, 1.05, 7.65], 34, { drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
+        } else if (l.who === 'jiangjin') {
+          // Rise & glance westward toward the chained North Pass
+          kneelWant = 0;
+          h.a.yaw = -Math.PI * 0.42;
+          this.cutCam([8.45, 2.05, 8.65], [10.15, 1.08, 7.20], 33, { drift: [-0.15, -0.02, -0.14], fovDrift: -1.0 });
+        } else {
+          // Intense reverse close-up on Sun Ao
+          this.cutCam([10.45, 2.12, 8.95], [8.45, 1.08, 7.62], 33, { drift: [-0.12, -0.02, -0.16], fovDrift: -1.1 });
+        }
+      }, undefined, {
+        onActionProgress: (frac) => {
+          kneelWant = frac;
+          if (!clueSparked && frac >= 0.55) {
+            clueSparked = true;
+            fxSmoke(V3(clueAt[0], 0.92, clueAt[1] + 0.08), 0x4c5442, 6, { r: 0.28, spd: 0.45, up: 0.55, s: 0.22, life: 0.72, alpha: 0.55 });
+            fxRing(V3(clueAt[0], 0.94, clueAt[1] + 0.08), 0xe6dcc8, 1.35, { life: 0.72, width: 0.07, bright: 1.3 } as never);
+          } else if (frac < 0.15) {
+            clueSparked = false;
+          }
+        },
+        onActionDone: () => {
+          kneelWant = 1;
+          cue('snowWind', 0.55);
+          fxRing(V3(clueAt[0], 0.94, clueAt[1] + 0.08), 0xffe4a8, 1.65, { life: 0.85, width: 0.08, bright: 1.45 } as never);
+        },
+      });
+      h.scriptPose = null;
+      this.talkTick = null;
+      skipped = this.dialogue.wasSkipped;
+
+      // 3) Hard cut to the sealed West-North stone pass -> Liu Bai strides up to the heavy crossed iron chains!
+      const ne = HIDEOUT.northExit, nz = (ne.z0 + ne.z1) * 0.5;
+      if (this.northExitSign) this.northExitSign.visible = false;
+      if (!skipped && this.hero === h) {
+        await this.cine(duwuMissingGateApproachShots(this.cineHost, ne.x, nz));
+      }
+      if (!skipped && this.hero === h) {
+        // 4) Interactive Detroit Climax: slide RIGHT 「斩断铁链」 with live blade-draw coil!
+        this.hud.on = false;
+        h.pos.set(ne.x + 1.75, 0, nz + 0.08);
+        h.a.place(h.pos, -Math.PI * 0.5);
+        let cutT = 0, cutCoil = 0.18, hiltSparked = false;
+        h.scriptPose = () => heroHandOnHiltPose(h.a, cutT, cutCoil);
+        this.talkTick = (dt: number) => { cutT += dt; };
+        // Low heroic OTS angle along the clear stone pass lane (zero foreground training-block occlusion!) framing BOTH Liu Bai (right) & chained stone pass (left)
+        this.cutCam([ne.x + 4.05, 2.08, nz + 1.65], [ne.x + 0.15, 1.05, nz - 0.10], 37, { drift: [-0.16, -0.02, -0.14], fovDrift: -1.1 });
+        await this.talk(DUWU_MISSING_GATE_CUT, undefined, undefined, {
+          onActionProgress: (frac) => {
+            cutCoil = 0.18 + frac * 0.82;
+            if (!hiltSparked && frac >= 0.45) {
+              hiltSparked = true;
+              cue('parry', 0.42);
+              fxSparks(h.pos.clone().setY(0.92), 0xffe8a0, 10, 3.0);
+              fxRing(h.pos.clone().setY(0.06), 0xffe4a0, 1.9, { life: 0.48, width: 0.08, bright: 1.45 } as never);
+            } else if (frac < 0.15) {
+              hiltSparked = false;
+            }
+          },
+        });
+        h.scriptPose = null;
+        this.talkTick = null;
+        skipped = this.dialogue.wasSkipped;
+      }
+
+      if (!skipped && this.hero === h) {
+        // 5) Bespoke 3D Iai Chain-Shatter Climax: explosive draw-slash + hitstop + flying iron links + live gate unseal!
+        await this.playChainCutClimax(ne.x, nz);
+        // 6) Closing vow as Liu Bai slowly sheathes her blade facing the freshly opened Mount Song north pass
+        if (this.hero === h) {
+          this.hud.on = false;
+          h.a.play(new Action('noto', 0.68, 0.48));
+          after(0.28, () => cue('sheathe', 0.78));
+          this.cutCam([ne.x + 3.85, 2.08, nz + 1.65], [ne.x + 0.35, 1.06, nz], 35, { drift: [-0.14, -0.02, -0.12], fovDrift: -0.8 });
+          await this.talk(DUWU_MISSING_GATE_VOW);
+        }
+      } else {
+        // Skipped cleanly: still unseal gate & place Liu Bai facing north pass
+        h.pos.set(ne.x + 1.45, 0, nz + 0.12);
+        h.a.place(h.pos, -Math.PI * 0.5);
         seeOnce('duwu_missing'); seeOnce('north_unlocked'); saveProfile();
         this.refreshHideoutProps();
       }
-    });
-    seeOnce('duwu_missing'); seeOnce('north_unlocked'); saveProfile();
-    this.releaseCutCam();
-    // Keep Liu Bai facing the newly unsealed West-North Gate (or restore if somehow invalid)
-    if (!this.northGateMesh) { this.hero.pos.copy(hOrig); this.hero.a.place(hOrig, 0); }
-    if (sa && saOrig) {
-      sa.x = saOrig.x; sa.z = saOrig.z; sa.yaw = saOrig.yaw;
-      sa.a.place(V3(sa.x, 0, sa.z), sa.yaw); sa.sh.position.set(sa.x, 0.025, sa.z);
+    } finally {
+      if (cartClue) cartClue.parent?.remove(cartClue);
+      h.scriptPose = null;
+      this.talkTick = null;
+      seeOnce('duwu_missing'); seeOnce('north_unlocked'); saveProfile();
+      this.releaseCutCam();
+      if (!this.northGateMesh) { h.pos.copy(hOrig); h.a.place(hOrig, 0); }
+      if (sa && saOrig) {
+        sa.x = saOrig.x; sa.z = saOrig.z; sa.yaw = saOrig.yaw;
+        sa.a.place(V3(sa.x, 0, sa.z), sa.yaw); sa.sh.position.set(sa.x, 0.025, sa.z);
+      }
+      const dwIdx = this.npcs.findIndex(n => n.id === 'duwu');
+      if (dwIdx >= 0) {
+        const dw = this.npcs[dwIdx];
+        dw.a.dispose(); dw.sh.parent?.remove(dw.sh);
+        this.npcs.splice(dwIdx, 1);
+      }
+      this.refreshHideoutProps();
+      if (this.northExitSign) this.northExitSign.visible = true;
+      this.hud.on = prevHud;
+      this.musicHold = null; void audio.playMusic('bgm_yard', 1.6);
+      this.noTalk = false;
     }
-    // Remove Du Wu NPC from the yard now that he is missing on the North Road
-    const dwIdx = this.npcs.findIndex(n => n.id === 'duwu');
-    if (dwIdx >= 0) {
-      const dw = this.npcs[dwIdx];
-      dw.a.dispose(); dw.sh.parent?.remove(dw.sh);
-      this.npcs.splice(dwIdx, 1);
-    }
-    this.refreshHideoutProps();
-    this.musicHold = null; void audio.playMusic('bgm_yard', 1.6);
-    this.noTalk = false;
     cue('reveal', 0.9);
     this.banner.show('北出官道 · 已解封', '走西翼石道追查杜五下落与百辟刀黑幕', 3.2, '#ffe280');
+  }
+  /** act-255: Bespoke UI-free 3D iai draw-slash shattering the West-North Gate's iron chains & crimson seal barricade */
+  private playChainCutClimax(gateX: number, gateZ: number): Promise<void> {
+    const h = this.hero;
+    if (!h) return Promise.resolve();
+    return new Promise<void>(resolve => {
+      const prevPhase = this.phase;
+      this.phase = 'talk';
+      this.hud.on = false;
+      const startPos = h.pos.clone().setY(0);
+      const endPos = V3(gateX + 1.22, 0, gateZ + 0.08);
+      h.scriptPose = null;
+      const m = motionOf(h.a); m.run = 0; m.charge = 0;
+      h.a.yaw = -Math.PI * 0.5;
+      // Dynamic low side-angle along the open pass lane framing the lunge & iron chains exploding apart
+      this.cutCam([gateX + 3.85, 2.02, gateZ + 1.85], [gateX + 0.15, 1.05, gateZ], 37, { drift: [-0.24, -0.02, -0.14], fovDrift: -1.3 });
+      h.a.play(new Action('rel', 0.72, 0.24));
+      cue('draw', 0.95); cue('swishHeavy', 0.82);
+      fxAfterimage(startPos.clone(), 1.85, 0xd4e6ff, { life: 0.28, glow: 0.42 });
+      fxSmoke(startPos.clone().setY(0.10), 0xe8eef8, 6, { r: 0.42, spd: 1.1, up: 0.4, s: 0.32, life: 0.52, alpha: 0.6 });
+
+      const shards: Array<{ mesh: THREE.Mesh; vel: THREE.Vector3; rot: THREE.Vector3 }> = [];
+      const IMPACT_T = 0.16;
+      const TOTAL_T = 1.28;
+      let t = 0, impacted = false, pulled = false, finished = false;
+
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        this.talkTick = null;
+        this.phase = prevPhase;
+        for (const s of shards) {
+          s.mesh.parent?.remove(s.mesh);
+          s.mesh.geometry.dispose();
+          (s.mesh.material as THREE.Material).dispose();
+        }
+        shards.length = 0;
+        resolve();
+      };
+
+      this.talkTick = (dt: number) => {
+        t += dt;
+        const lungeU = Math.min(1, t / IMPACT_T);
+        const lungeEase = 1 - Math.pow(1 - lungeU, 3);
+        h.pos.lerpVectors(startPos, endPos, lungeEase);
+        h.a.home.copy(h.pos); h.a.root.position.copy(h.pos); h.a.yaw = -Math.PI * 0.5;
+        if (!impacted && t >= IMPACT_T) {
+          impacted = true;
+          this.flashScreen(0.26, 0xfff4d0);
+          hitstop(0.11); shake(0.36 * TUNE.shake); this.splitScreen(0.58);
+          cue('cutHeavy', 1.0); cue('bladeRing', 0.95); cue('parry', 0.88);
+          const hitAt = V3(gateX + 0.05, 1.02, gateZ);
+          fxSparks(hitAt, 0xffe49c, 36, 6.2);
+          fxRing(hitAt.clone().setY(0.95), 0xffe49c, 2.8, { life: 0.55, width: 0.10, bright: 1.6 } as never);
+          fxRing(V3(gateX + 0.3, 0.08, gateZ), 0xfff0c0, 3.2, { life: 0.65, width: 0.09, bright: 1.4 } as never);
+          // Spawn 12 physical flying iron chain links & crimson-sealed barricade wood chunks!
+          if (this.stage) {
+            for (let i = 0; i < 12; i++) {
+              const kind: 'iron' | 'wood' | 'seal' = i < 7 ? 'iron' : i < 10 ? 'wood' : 'seal';
+              const mesh = buildChainShardMesh(kind);
+              mesh.position.set(gateX + (Math.random() - 0.5) * 0.25, 0.72 + Math.random() * 0.62, gateZ + (Math.random() - 0.5) * 1.45);
+              this.stage.root.add(mesh);
+              shards.push({
+                mesh,
+                vel: V3(-2.6 - Math.random() * 3.4, 2.1 + Math.random() * 2.8, (Math.random() - 0.5) * 4.4),
+                rot: V3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
+              });
+            }
+          }
+          // Swap sealed iron barricade to open pass with dangling severed chain stubs & lit golden wayfinder lanterns!
+          seeOnce('duwu_missing'); seeOnce('north_unlocked'); saveProfile();
+          this.refreshHideoutProps(true);
+          if (this.northExitSign) this.northExitSign.visible = false;
+        }
+        if (impacted && !pulled && t >= IMPACT_T + 0.24) {
+          pulled = true;
+          cue('snowWind', 0.72);
+          // Heroic wide silhouette framing Liu Bai standing before the freshly unsealed Mount Song northern pass (clear of SW training block!)
+          this.cutCam([gateX + 4.55, 2.28, gateZ + 1.75], [gateX - 0.65, 1.08, gateZ - 0.05], 38, { drift: [-0.22, 0.03, -0.14], fovDrift: -1.0 });
+        }
+        for (const s of shards) {
+          s.vel.y -= 13.5 * dt;
+          s.mesh.position.addScaledVector(s.vel, dt);
+          if (s.mesh.position.y < 0.05) {
+            s.mesh.position.y = 0.05;
+            s.vel.y = Math.abs(s.vel.y) * 0.34;
+            s.vel.x *= 0.62; s.vel.z *= 0.62;
+          }
+          s.mesh.rotation.x += s.rot.x * dt;
+          s.mesh.rotation.y += s.rot.y * dt;
+          s.mesh.rotation.z += s.rot.z * dt;
+        }
+        if (t >= TOTAL_T) finish();
+      };
+    });
   }
   /** act-114 据点归来统一事件队列（断碑划名优先 -> 北道解封「灶冷空车」 -> 杜五遗灶移交 -> 战败安慰对白） */
   private async hideoutArrive(cut: number, down: number) {
@@ -7009,25 +7290,32 @@ export class ActShow {
       await this.playDuwuMissingEvent();
       return;
     }
-    // act-154: First kiln return after Du Wu dies at Xiapi — Sun Ao gently hands over his SE ration hearth
+    // act-154 / act-255: First kiln return after Du Wu dies — silent 3D memorial hearth dolly -> Sun Ao gently hands over his SE ration hearth (zero narration!)
     if (isDuwuDead(prof) && !prof.seen['duwu_memorial_intro'] && this.hero === h && this.phase === 'yard' && !this.inCombat()) {
       this.pendingDeathTalk = false;
       seeOnce('duwu_memorial_intro'); saveProfile();
       this.noTalk = true;
       this.musicHold = 'bgm_afterkill';
       void audio.playMusic('bgm_afterkill', 1.0);
-      const sa = this.npcs.find(n => n.id === 'sunao');
+      const dwP = HIDEOUT.people.duwu;
+      const sa = this.npcs.find(n => n.id === 'sunao') ?? null;
       const saOrig = sa ? { x: sa.x, z: sa.z, yaw: sa.yaw } : null;
       if (sa) {
-        sa.x = 7.05; sa.z = 6.95; sa.yaw = Math.atan2(HIDEOUT.people.duwu.x - sa.x, HIDEOUT.people.duwu.z - sa.z);
+        sa.x = 7.05; sa.z = 6.95; sa.yaw = Math.atan2(dwP.x - sa.x, dwP.z - sa.z);
         sa.a.place(V3(sa.x, 0, sa.z), sa.yaw); sa.sh.position.set(sa.x, 0.025, sa.z);
       }
-      const memCam = safeCam([5.3, 3.25, 10.6], [7.65, 0.85, 7.25], 36);
-      this.camOverride = { base: V3(...memCam.pos), look: V3(...memCam.look), fov: memCam.fov };
-      shot('act', () => this.camPose(), { cut: false, speed: 4.5 });
-      await new Promise(r => after(0.65, () => r(null)));
-      if (this.hero === h && this.phase === 'yard' && !this.inCombat()) await this.talk(DUWU_MEMORIAL_INTRO);
-      this.camOverride = null;
+      await this.cine(duwuMemorialOpenShots(this.cineHost, [dwP.x, dwP.z], sa));
+      if (this.hero === h && this.phase === 'yard' && !this.inCombat()) {
+        this.cutCam([5.3, 2.55, 9.85], [7.45, 0.88, 7.25], 34, { drift: [0.16, -0.03, -0.18], fovDrift: -0.9 });
+        await this.talk(DUWU_MEMORIAL_INTRO, (_idx, l) => {
+          if (l.who === 'jiangjin') {
+            this.cutCam([h.pos.x + 2.2, 2.15, h.pos.z + 2.6], [h.pos.x, 1.05, h.pos.z], 34, { drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
+          } else {
+            this.cutCam([5.35, 2.35, 9.35], [7.25, 0.92, 7.15], 33, { drift: [0.14, -0.03, -0.16], fovDrift: -1.0 });
+          }
+        });
+      }
+      this.releaseCutCam();
       if (sa && saOrig) {
         sa.x = saOrig.x; sa.z = saOrig.z; sa.yaw = saOrig.yaw;
         sa.a.place(V3(sa.x, 0, sa.z), sa.yaw); sa.sh.position.set(sa.x, 0.025, sa.z);
@@ -7989,13 +8277,13 @@ export class ActShow {
 
           warmLines(DUWU_DIE_NORTH, 5);
           await this.cine(duwuDieShots(this.cineHost, duwu, donkey, f, dPos));
-          let dieT = 0, deadPose = false, kneelWant = 0, kneelBlend = 0, hiltReady = false;
+          let dieT = 0, deadPose = false, kneelWant = 0, kneelBlend = 0, hiltReady = false, hiltCoil = 0;
           let bread: THREE.Group | null = null, breadT = 0;
           const breadStart = V3(dPos.x + 0.16, 0.26, dPos.z + 0.18);
           const breadEnd = V3(dPos.x + 0.36, 0.02, dPos.z + 0.62);
-          this.cutCam([dPos.x + 3.3, 3.15, dPos.z + 4.5], [dPos.x + 0.35, 0.55, dPos.z + 0.05], 36, { drift: [-0.24, -0.05, -0.28], fovDrift: -1.0 });
+          this.cutCam([f.pos.x + 2.8, 2.55, f.pos.z + 3.8], [f.pos.x, 1.12, f.pos.z], 34, { drift: [-0.20, -0.04, -0.24], fovDrift: -1.2 });
           this.hero.scriptPose = () => {
-            if (hiltReady) heroHandOnHiltPose(this.hero.a, dieT);
+            if (hiltReady || hiltCoil > 0.01) heroHandOnHiltPose(this.hero.a, dieT, hiltReady ? 1 : hiltCoil);
             else if (kneelBlend > 0.01) heroKneelBesidePose(this.hero.a, dieT, kneelBlend);
           };
           this.talkTick = (dt: number) => {
@@ -8012,48 +8300,105 @@ export class ActShow {
               bread.rotation.set(ease * 3.2, ease * 1.4, ease * 2.1);
             }
           };
-          await this.talk(DUWU_DIE_NORTH, (idx) => {
-            if (idx === 1) {
-              // Cold reverse hard-cut on Yin Du standing aloof across the snow (still dead wind silence)
+          // Stage 2 — De-narrated Part A: Yin Du mocks -> player swipes DOWN 「扑雪扶住他」 -> heartbreaking final words!
+          let elegyStarted = false;
+          const startKneelElegy = () => {
+            if (elegyStarted) return;
+            elegyStarted = true;
+            this.musicHold = 'bgm_afterkill';
+            void audio.playMusic('bgm_afterkill', 0.9);
+            kneelWant = 1;
+            cue('land', 0.38);
+            fxSmoke(this.hero.pos.clone().setY(0.12), 0xe8eef8, 6, { r: 0.45, spd: 0.8, up: 0.35, s: 0.32, life: 0.55, alpha: 0.6 });
+          };
+          await this.talk(DUWU_DIE_NORTH_A, (idx, l) => {
+            if (idx === 0) {
               this.cutCam([f.pos.x + 2.8, 2.55, f.pos.z + 3.8], [f.pos.x, 1.12, f.pos.z], 34, { drift: [-0.20, -0.04, -0.24], fovDrift: -1.2 });
+            } else if (l.action) {
+              this.cutCam([dPos.x + 2.95, 2.55, dPos.z + 3.85], [dPos.x + 0.35, 0.52, dPos.z + 0.1], 35, { drift: [-0.20, -0.06, -0.24], fovDrift: -1.4 });
+            } else if (l.who === 'jiangjin') {
+              startKneelElegy();
+              this.cutCam([dPos.x + 2.35, 2.05, dPos.z + 2.95], [dPos.x + 0.42, 0.56, dPos.z + 0.16], 33, { drift: [-0.14, -0.03, -0.18], fovDrift: -1.1 });
+            } else {
+              startKneelElegy();
+              this.cutCam([dPos.x + 2.65, 2.15, dPos.z + 3.35], [dPos.x + 0.28, 0.48, dPos.z + 0.10], 33, { drift: [-0.16, -0.03, -0.20], fovDrift: -1.3 });
             }
-            if (idx === 2) {
-              // Stage 2 — Dying Farewell Soundstage: heartbreaking weeping solo pipa/guqin elegy enters as Liu Bai drops beside him!
-              this.musicHold = 'bgm_afterkill';
-              void audio.playMusic('bgm_afterkill', 0.9);
-              kneelWant = 1;
-              cue('land', 0.38);
-              fxSmoke(this.hero.pos.clone().setY(0.12), 0xe8eef8, 6, { r: 0.45, spd: 0.8, up: 0.35, s: 0.32, life: 0.55, alpha: 0.6 });
-              this.cutCam([dPos.x + 2.75, 2.35, dPos.z + 3.45], [dPos.x + 0.35, 0.52, dPos.z + 0.12], 34, { drift: [-0.18, -0.04, -0.22], fovDrift: -1.4 });
-            }
-            if (idx >= 6 && !deadPose) {
-              // Stage 3A — Fingers slip open, warm flatbread rolls into snow -> abrupt icy silence!
-              deadPose = true; cue('bodyFall', 0.55);
-              this.musicHold = null;
-              audio.stopMusic(0.28);
-              if (this.stage) {
-                bread = buildFlatbreadProp();
-                bread.position.copy(breadStart);
-                this.stage.root.add(bread);
-                this.roadExtras.push(bread);
-              }
-            }
-            if (idx === 7) {
-              // Cold sneer hard-cut back to Yin Du in dead silence ("啧，可惜了半副好药引...")
-              this.cutCam([f.pos.x - 2.6, 2.45, f.pos.z + 3.6], [f.pos.x, 1.15, f.pos.z], 33, { drift: [0.20, -0.04, -0.22], fovDrift: -1.2 });
-            }
-            if (idx >= 8 && !hiltReady) {
-              // Stage 3B — Liu Bai rises slowly, grips hilt -> blade chime -> vengeance boss battle music erupts!
-              kneelWant = 0; hiltReady = true;
-              this.hero.a.yaw = Math.atan2(f.pos.x - this.hero.pos.x, f.pos.z - this.hero.pos.z);
-              cue('draw', 0.78); cue('bladeRing', 0.72);
-              fxRing(this.hero.pos.clone().setY(0.06), 0xffe4a0, 2.2, { life: 0.75, width: 0.08, bright: 1.5 } as never);
-              const hp = this.hero.pos;
-              const dx = f.pos.x - hp.x, dz = f.pos.z - hp.z, l = Math.hypot(dx, dz) || 1;
-              this.cutCam([hp.x - (dx / l) * 2.8 + 1.4, 2.35, hp.z - (dz / l) * 2.8 + 1.2], [f.pos.x, 1.05, f.pos.z], 35, { drift: [(dx / l) * 0.25, -0.04, (dz / l) * 0.25], fovDrift: -1.4 });
-              void audio.playMusic('bgm_boss', 0.55);
-            }
+          }, undefined, {
+            onActionProgress: (frac) => { kneelWant = frac; },
+            onActionDone: () => { startKneelElegy(); },
           });
+          let dieSkipped = this.dialogue.wasSkipped;
+          // Stage 3A — UI-free 1.75s silent cinema beat: Du Wu's hand slips limp -> abrupt icy music cut -> warm flatbread tumbles into snow!
+          deadPose = true;
+          if (!dieSkipped) {
+            cue('bodyFall', 0.55);
+            this.musicHold = null;
+            audio.stopMusic(0.28);
+            if (this.stage) {
+              bread = buildFlatbreadProp();
+              bread.position.copy(breadStart);
+              this.stage.root.add(bread);
+              this.roadExtras.push(bread);
+            }
+            this.cutCam([dPos.x + 1.55, 1.38, dPos.z + 2.15], [breadEnd.x, 0.18, breadEnd.z], 30, { drift: [-0.16, -0.04, -0.18], fovDrift: -1.5 });
+            let steamAcc = 0;
+            const prevDiePhase = this.phase;
+            this.phase = 'talk';
+            this.hud.on = false;
+            await new Promise<void>(resolve => {
+              let holdT = 0;
+              const prevTick = this.talkTick;
+              this.talkTick = (dt: number) => {
+                prevTick?.(dt);
+                holdT += dt;
+                steamAcc += dt;
+                if (bread && breadT >= 0.85 && steamAcc >= 0.25) {
+                  steamAcc = 0;
+                  fxSmoke(breadEnd.clone().setY(0.10), 0xf6efe0, 2, { r: 0.12, spd: 0.22, up: 0.55, s: 0.16, life: 0.8, alpha: 0.45 });
+                }
+                if (holdT >= 1.75) {
+                  this.talkTick = prevTick;
+                  this.phase = prevDiePhase;
+                  resolve();
+                }
+              };
+            });
+          } else {
+            this.musicHold = null;
+            audio.stopMusic(0.28);
+          }
+          // Stage 3B — De-narrated Part B: Yin Du sneers -> player swipes UP 「起身按刀」 -> vengeance music & icy vow!
+          const riseToBlade = () => {
+            if (hiltReady) return;
+            kneelWant = 0; hiltReady = true; hiltCoil = 1;
+            this.hero.a.yaw = Math.atan2(f.pos.x - this.hero.pos.x, f.pos.z - this.hero.pos.z);
+            cue('draw', 0.82); cue('bladeRing', 0.78);
+            fxRing(this.hero.pos.clone().setY(0.06), 0xffe4a0, 2.3, { life: 0.78, width: 0.09, bright: 1.5 } as never);
+            fxSparks(this.hero.pos.clone().setY(0.95), 0xffe4a0, 14, 3.6);
+            const hp = this.hero.pos;
+            const dx = f.pos.x - hp.x, dz = f.pos.z - hp.z, l = Math.hypot(dx, dz) || 1;
+            this.cutCam([hp.x - (dx / l) * 2.8 + 1.4, 2.35, hp.z - (dz / l) * 2.8 + 1.2], [f.pos.x, 1.05, f.pos.z], 35, { drift: [(dx / l) * 0.25, -0.04, (dz / l) * 0.25], fovDrift: -1.4 });
+            void audio.playMusic('bgm_boss', 0.55);
+          };
+          if (!dieSkipped) {
+            await this.talk(DUWU_DIE_NORTH_B, (_idx, l) => {
+              if (l.who === 'yindu') {
+                this.cutCam([f.pos.x - 2.6, 2.45, f.pos.z + 3.6], [f.pos.x, 1.15, f.pos.z], 33, { drift: [0.20, -0.04, -0.22], fovDrift: -1.2 });
+              } else if (l.action) {
+                this.cutCam([dPos.x + 2.65, 2.15, dPos.z + 3.35], [this.hero.pos.x, 0.88, this.hero.pos.z], 34, { drift: [-0.14, 0.10, -0.18], fovDrift: -1.3 });
+              } else {
+                riseToBlade();
+              }
+            }, undefined, {
+              onActionProgress: (frac) => {
+                kneelWant = Math.max(0, 1 - frac);
+                hiltCoil = frac > 0.45 ? (frac - 0.45) / 0.55 : 0;
+              },
+              onActionDone: () => { riseToBlade(); },
+            });
+          } else {
+            void audio.playMusic('bgm_boss', 0.55);
+          }
           this.hero.scriptPose = null; this.talkTick = null; this.releaseCutCam();
           this.musicHold = null;
           // Freeze Du Wu completely still on the snow edge during the revenge duel; donkey flees offstage
@@ -8102,28 +8447,32 @@ export class ActShow {
       f.a.update(dt);
     };
     await this.talk(lines, (_idx, l) => {
-      if (l.who === 'act') {
-        if (/刀镡|刀背|侧耳|按住/.test(l.text)) {
+      if (l.who === 'jiangjin') {
+        if (/该归位了|你下炉去陪她|匣子留下|欠他的命|一起算/.test(l.text)) {
           if (!hiltOn) { hiltOn = true; this.hero.scriptPose = () => heroHandOnHiltPose(this.hero.a, bt); }
-          cue('parry', 0.35);
-          fxRing(hp.clone().setY(0.06), 0xeef4ff, 2.0, { life: 0.75, width: 0.08, bright: 1.4 } as never);
-          setCam([hp.x + nx * 2.8 + dirX * 1.4, 2.30, hp.z + nz * 2.8 + dirZ * 1.4], [hp.x, 1.08, hp.z], 35);
-        } else if (/朱漆匣/.test(l.text)) {
-          cue('click', 0.55);
+          cue('parry', 0.42);
+          fxRing(hp.clone().setY(0.06), 0xeef4ff, 2.1, { life: 0.75, width: 0.08, bright: 1.45 } as never);
+          if (/下炉/.test(l.text)) fxEmbers(hp.clone().setY(0.75), 0xff8a2c, 14, { r: 0.9, up: 2.2, life: 0.95 });
+          setCam([hp.x + nx * 2.75 + dirX * 1.35, 2.28, hp.z + nz * 2.75 + dirZ * 1.35], [hp.x, 1.08, hp.z], 34);
+        } else if (/喂了你三天姜汤/.test(l.text)) {
+          fxRing(hp.clone().setY(0.06), 0xeef4ff, 1.85, { life: 0.70, width: 0.07, bright: 1.3 } as never);
+          setCam([hp.x + nx * 2.85 + dirX * 1.25, 2.28, hp.z + nz * 2.85 + dirZ * 1.25], [hp.x, 1.08, hp.z], 34);
+        } else {
+          setCam([hp.x + nx * 3.1 + dirX * 1.2, 2.38, hp.z + nz * 3.1 + dirZ * 1.2], [hp.x + dirX * 0.4, 1.08, hp.z + dirZ * 0.4], 35);
+        }
+      } else {
+        if (/拇指，泡在药酒里/.test(l.text)) {
+          cue('click', 0.58);
           fxSparks(bp.clone().setY(1.2), 0xffc868, 12, 3.0);
           setCam([bp.x - nx * 2.9 - dirX * 1.8, 2.38, bp.z - nz * 2.9 - dirZ * 1.8], [bp.x, 1.15, bp.z], 35);
-        } else if (/取下一柄亮钢刀/.test(l.text)) {
+        } else if (/出刀吧。我看看他把你教成了什么样/.test(l.text)) {
           if (f.a.bones.blade) f.a.bones.blade.visible = true;
-          cue('draw', 0.9); cue('bladeRing', 0.75);
+          cue('draw', 0.9); cue('bladeRing', 0.78);
           fxSparks(bp.clone().setY(1.25), 0xfff0c0, 14, 3.8);
           setCam([bp.x + nx * 2.9 - dirX * 1.6, 2.34, bp.z + nz * 2.9 - dirZ * 1.6], [bp.x, 1.15, bp.z], 35);
         } else {
-          setCam([mx + nx * 5.0, 2.65, mz + nz * 5.0 + 0.8], [mx, 1.15, mz], 36);
+          setCam([bp.x + nx * 3.7 - dirX * 1.85, 2.58, bp.z + nz * 3.7 - dirZ * 1.85], [bp.x, 1.32, bp.z], 36);
         }
-      } else if (l.who === 'jiangjin') {
-        setCam([hp.x + nx * 3.1 + dirX * 1.2, 2.38, hp.z + nz * 3.1 + dirZ * 1.2], [hp.x + dirX * 0.4, 1.08, hp.z + dirZ * 0.4], 35);
-      } else {
-        setCam([bp.x + nx * 3.7 - dirX * 1.85, 2.58, bp.z + nz * 3.7 - dirZ * 1.85], [bp.x, 1.32, bp.z], 36);
       }
     });
     if (i === 4 && f.a.bones.blade) f.a.bones.blade.visible = true;
@@ -10816,18 +11165,9 @@ export class ActShow {
         const ai = this.region, lastNorth = ai === regionsFor('north').length - 1;
         if (NORTH_AFTER[ai]?.length && (lastNorth || seeOnce(`north_after_${ai + 1}`))) {
           this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 1.0);
-          const kb = this.kneelingBoss;
-          if (kb) {
-            const bp = kb.f.pos;
-            this.cutCam([bp.x + 2.6, 2.35, bp.z + 3.8], [bp.x, 0.95, bp.z + 0.35], 35, { drift: [-0.18, -0.04, -0.2], fovDrift: -1.0 });
-          }
-          await this.talk(NORTH_AFTER[ai]);
-          if (this.kneelingBoss) {
-            const kf = this.kneelingBoss.f;
-            this.kneelingBoss = null;
-            void playDeath(kf.a, { from: this.hero.pos.clone(), ratio: 1, boss: true }).then(() => { kf.a.dispose(); });
-          }
-          this.releaseCutCam();
+          const exec = this.stageBossAfterScene(ai, { route: 'north' });
+          await this.talk(NORTH_AFTER[ai], (idx, l) => exec.onLine(idx, l), undefined, exec.hooks);
+          exec.cleanup();
           saveProfile();
           this.musicHold = null;
         }
@@ -10838,7 +11178,7 @@ export class ActShow {
         }
         if (afterBoss(this.region, this.route, this.runMode) === 'won') { this.end(true); return; }
       } else {
-        // (11-19 / act-114 / act-131 / act-137: canonical first-kill story boss kneels on-field with blade at throat until executed on cue in CH_AFTER!)
+        // (11-19 / act-114 / act-131 / act-137 / act-255: canonical first-kill story boss kneels on-field with blade at throat until player executes via Detroit swipe!)
         const ai = this.region, last = ai === BOSS_AFTER.length - 1;
         if (!this.poolBossRoom && CH_AFTER[ai]?.length && (last || seeOnce(BOSS_AFTER[ai]))) {
           this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 1.0);
@@ -10851,7 +11191,7 @@ export class ActShow {
           const exec = this.stageBossAfterScene(ai);
           await this.talk(CH_AFTER[ai], (idx, l) => {
             exec.onLine(idx, l);
-          });
+          }, undefined, exec.hooks);
           exec.cleanup();
           saveProfile();
           this.musicHold = null;
@@ -11457,9 +11797,10 @@ export class ActShow {
     }
   }
   /** act-114 第五关战后 3D 刀锋抵喉构图：崔玄卸兵跪地、刘白持刀平指喉前半寸（2.05m 安全间距让完整刀身清晰可见、零穿模） */
-  /** act-137: stage Ch1–Ch4 first-kill confrontation — wounded boss kneeling on the battlefield, Liu Bai's blade poised at his
-   *  throat, and a clean iai execution slash + physical collapse triggered at the exact throat-slit beat in CH_AFTER! */
-  private stageBossAfterScene(ai: number) {
+  /** act-137 / act-255: stage South (Ch1–Ch4) or North (Act 1–4) first-kill confrontation — wounded boss kneeling on the battlefield,
+   *  Liu Bai's blade poised at his throat, and an interactive Detroit swipe execution slash + physical collapse + signature VFX! */
+  private stageBossAfterScene(ai: number, opts?: { route?: 'south' | 'north' }) {
+    const isNorth = opts?.route === 'north';
     const kb = this.kneelingBoss;
     const bossFoe = kb && kb.f.a.root.parent ? kb.f : null;
     for (const e of this.entering) { if (e.f !== bossFoe) { dropTeles(e.f); e.f.a.dispose(); } } this.entering.length = 0;
@@ -11472,8 +11813,12 @@ export class ActShow {
     // Keep this.foes array identity intact so this.foeWorld.foes never detaches across chapters!
     this.foes.length = 0;
     if (bossFoe) this.foes.push(bossFoe);
-    const bossKind = bossFoe ? bossFoe.kind : (BOSS_ORDER[ai] ?? 'hj_boss');
-    const defiant = ai === 1 || bossKind === 'ly_boss';
+    const bossKind = bossFoe
+      ? bossFoe.kind
+      : isNorth
+        ? (NORTH_BOSS_ORDER[ai] ?? 'nr1_boss')
+        : (BOSS_ORDER[ai] ?? 'hj_boss');
+    const defiant = !isNorth && (ai === 1 || bossKind === 'ly_boss');
     const bossR = bossFoe ? bossFoe.d.r : (EDEFS[bossKind]?.r ?? 0.65);
     const gap = Math.max(2.35, 1.74 + bossR * 1.15);
     const bossPos = bossFoe ? bossFoe.pos.clone().setY(0) : V3(0, 0, -2.0);
@@ -11491,11 +11836,13 @@ export class ActShow {
       bossFoe.yaw = actor.yaw;
       actor.dead = false; actor.setRunning(false);
     } else {
-      const def = ROSTER.find(d => d.id === bossKind) ?? ROSTER.find(d => d.id === 'hj_boss')!;
+      const modelId = isNorth ? (EDEFS[bossKind]?.model ?? 'cx_boss') : bossKind;
+      const def = ROSTER.find(d => d.id === modelId) ?? ROSTER.find(d => d.id === 'hj_boss')!;
       actor = new BattleActor(def);
       actor.place(bossPos.clone(), Math.atan2(heroPos.x - bossPos.x, heroPos.z - bossPos.z));
       actor.yaw = Math.atan2(heroPos.x - bossPos.x, heroPos.z - bossPos.z);
       trimShadows(actor.root, 4);
+      this.stage?.root.add(actor.root);
       ownsActor = true;
     }
 
@@ -11510,6 +11857,7 @@ export class ActShow {
     const throatStop = V3(bossPos.x, throatY, bossPos.z + Math.max(0.34, bossR * 0.62));
     let afterT = kb ? Math.max(0.45, kb.t) : 0.6;
     let executed = false;
+    let coilSparked = false;
     const bossPose = (t: number) => defiant ? bossDefiantPose(actor, t) : bossKneelDefeatPose(actor, t);
     this.hero.scriptPose = () => heroHoldThroatPose(this.hero.a, throatStop, afterT);
     bossPose(afterT);
@@ -11525,7 +11873,7 @@ export class ActShow {
     setAfterCam([bossPos.x + 4.4, 2.38, bossPos.z + gap * 1.12], [bossPos.x, throatY, bossPos.z + gap * 0.48], 36);
 
     let lacquerBox: THREE.Group | null = null;
-    if (ai === 2 && this.stage) {
+    if (!isNorth && ai === 2 && this.stage) {
       lacquerBox = buildLacquerBox();
       lacquerBox.position.set(bossPos.x + 0.52, 0, bossPos.z + 0.42);
       this.stage.root.add(lacquerBox);
@@ -11535,6 +11883,18 @@ export class ActShow {
       if (executed) return;
       executed = true;
       if (this.kneelingBoss) this.kneelingBoss.executed = true;
+      if (!isNorth && ai === 0) {
+        // Ch1 Shi Lei: hot incense ash flung into his eyes right before the throat slash!
+        fxSmoke(actor.head(), 0xb8b2a8, 10, { r: 0.4, spd: 1.2, up: 0.6, s: 0.36, life: 0.75, alpha: 0.7 });
+        fxEmbers(actor.head(), 0xff8a30, 12, { r: 0.5, up: 1.4, life: 0.8 });
+      } else if (!isNorth && ai === 3) {
+        // Ch4 Zhou Mo: burning river embers sweeping across the deck
+        fxEmbers(bossPos.clone().setY(0.8), 0xff7a24, 22, { r: 1.8, up: 2.8, life: 1.2 });
+      } else if (isNorth && ai === 3) {
+        // North 4 Xie Yuan: burning scrolls & military orders swirling into snow ash
+        fxEmbers(bossPos.clone().setY(0.9), 0xff9a38, 28, { r: 2.1, up: 3.1, life: 1.4 });
+        fxSmoke(bossPos.clone().setY(0.7), 0xd4cfc8, 10, { r: 1.2, spd: 1.1, up: 1.8, s: 0.42, life: 1.2, alpha: 0.65 });
+      }
       this.hero.scriptPose = null;
       this.hero.a.play(new Action('rel', 0.45, 0.30));
       setAfterCam([bossPos.x + 3.6, 2.25, bossPos.z + gap * 0.55], [bossPos.x, throatY, bossPos.z + gap * 0.35], 35);
@@ -11544,34 +11904,41 @@ export class ActShow {
       after(0.32, () => cue('bodyFall', 0.72));
       blood.spray(actor.head().add(V3(0, -0.22, 0)), V3(0, 0.15, -1), 24, 1.25);
       blood.pool(bossPos.x, bossPos.z, 1.9, 260);
-      fxSparks(actor.chest(), 0xffe4b8, 12, 4.2);
+      fxSparks(actor.chest(), 0xffe4b8, 16, 4.6);
       actor.fall(Math.atan2(heroPos.x - bossPos.x, heroPos.z - bossPos.z));
-    };
-
-    const onAct = (txt: string) => {
-      if (/香炉灰/.test(txt)) {
-        fxSmoke(actor.head(), 0xb8b2a8, 10, { r: 0.4, spd: 1.2, up: 0.6, s: 0.36, life: 0.75, alpha: 0.7 });
-        fxEmbers(actor.head(), 0xff8a30, 12, { r: 0.5, up: 1.4, life: 0.8 });
+      if (lacquerBox) {
+        const lb = lacquerBox;
+        after(0.45, () => {
+          fxSparks(lb.position.clone().setY(0.25), 0xffd27a, 10, 2.8);
+          lb.parent?.remove(lb);
+        });
+        lacquerBox = null;
       }
-      if (/火风扑面/.test(txt)) {
-        fxEmbers(bossPos.clone().setY(0.8), 0xff7a24, 22, { r: 1.8, up: 2.8, life: 1.2 });
-      }
-      if (/抹喉|断喉|划过颈侧/.test(txt)) execute();
-      if (/朱漆匣/.test(txt) && lacquerBox) {
-        fxSparks(lacquerBox.position.clone().setY(0.25), 0xffd27a, 10, 2.8);
-        lacquerBox.parent?.remove(lacquerBox); lacquerBox = null;
-      }
-      if (/解下|拾起|拔出|拔起/.test(txt)) {
+      after(0.52, () => {
         cue('bladeRing', 0.78);
         fxRing(this.hero.pos.clone().setY(0.08), 0xffe4a0, 2.2, { life: 0.75, width: 0.08, bright: 1.5 } as never);
         setAfterCam([heroPos.x - 2.6, 2.3, heroPos.z + 3.0], [heroPos.x, 1.05, heroPos.z], 34);
-      }
+      });
+    };
+
+    const hooks: TalkHooks = {
+      onActionProgress: (frac) => {
+        if (!coilSparked && frac >= 0.45) {
+          coilSparked = true;
+          cue('parry', 0.38);
+          fxSparks(throatStop.clone(), 0xffe8a4, 8, 2.8);
+        } else if (frac < 0.15) {
+          coilSparked = false;
+        }
+      },
+      onActionDone: () => {
+        execute();
+      },
     };
 
     const onLine = (idx: number, l: Line) => {
-      if (l.who === 'act') {
-        if (/抹喉|断喉|划过颈侧/.test(l.text)) execute();
-        onAct(l.text);
+      if (l.action) {
+        setAfterCam([bossPos.x + 3.8, 2.15, bossPos.z + gap * 0.92], [bossPos.x, throatY, bossPos.z + gap * 0.42], 34);
       } else if (!executed) {
         if (l.who === 'jiangjin') {
           setAfterCam([heroPos.x + 3.4, 2.35, heroPos.z - 2.6], [heroPos.x, 1.08, heroPos.z], 36);
@@ -11596,9 +11963,9 @@ export class ActShow {
       });
     };
 
-    return { execute, onAct, onLine, cleanup, wasExecuted: () => executed };
+    return { execute, onLine, hooks, cleanup, wasExecuted: () => executed };
   }
-  /** act-137 debug preview for Ch1–Ch4 boss first-kill kneeling confrontation & execution slash */
+  /** act-137 / act-255 debug preview for Ch1–Ch4 boss first-kill kneeling confrontation & interactive Detroit execution slash */
   private async debugBossAfter(ri: number, executeNow = false) {
     if (this.phase === 'title') stopTitle();
     if (this.cards.on) void this.cards.close?.();
@@ -11611,7 +11978,7 @@ export class ActShow {
     if (executeNow) { exec.execute(); return; }
     await this.talk(CH_AFTER[ri], (idx, l) => {
       exec.onLine(idx, l);
-    });
+    }, undefined, exec.hooks);
     exec.cleanup();
   }
   private stageCh5ThroatScene() {
@@ -11753,7 +12120,7 @@ export class ActShow {
     const endC = duwuDead ? ENDING_C_NO_DUWU : ENDING.c;
 
     if (id === 'a') {
-      // Ending A: lethal draw in vault → snowy night Hideout stele 5th strike → walk out gate into snow alone
+      // Ending A (act-255 de-narrated): lethal draw in vault → 1.75s UI-free snow drift → snowy night Hideout stele 5th strike → spoken lines → walk out gate into snow → poetic epigraph
       this.hero.scriptPose = null; this.talkTick = null;
       this.hero.a.play(new Action('rel', 0.45, 0.32));
       this.flashScreen(0.45, 0xffffff); hitstop(0.14); shake(0.42);
@@ -11762,14 +12129,15 @@ export class ActShow {
         blood.spray(this.endCui.chest(), V3(0, 0.15, -1), 28, 1.3);
         blood.pool(this.endCui.home.x, this.endCui.home.z, 1.4, 300);
         this.endCui.fall();
+        this.cutCam([this.endCui.home.x + 3.4, 2.35, this.endCui.home.z + 3.6], [this.endCui.home.x, 0.55, this.endCui.home.z], 35, { drift: [-0.24, 0.12, 0.32], fovDrift: 1.5 });
       }
-      await this.talk(toLines(endA.slice(0, 2)));
+      await new Promise(r => after(1.75, () => r(null)));
       await wipeTransit(() => this.buildEndingHideout({ time: 'night', weather: 'snow', blades: 5, cuts: 4 }));
       const st = this.stele;
       if (st) await this.cine(steleStrikeShots(this.cineHost, HIDEOUT.stele, () => st.strike(4)), () => st.strike(4));
       const dw = this.npcs.find(n => n.id === 'duwu');
       if (dw) { dw.yaw = Math.atan2(this.hero.pos.x - dw.x, this.hero.pos.z - dw.z); dw.a.yaw = dw.yaw; }
-      await this.talk(toLines(endA.slice(2, 5)));
+      await this.talk(toLines(endA.slice(0, 2)));
       const gx = (HIDEOUT.exit.x0 + HIDEOUT.exit.x1) / 2;
       await this.cine(endingWalkShots(
         this.hero, [gx, HIDEOUT.exit.z - 4.4], [gx, HIDEOUT.exit.z + 1.6], 4.2,
@@ -11777,29 +12145,44 @@ export class ActShow {
         { pos: [gx + 3.2, 4.8, HIDEOUT.exit.z + 5.8], look: [gx, 0.95, HIDEOUT.exit.z + 0.6], fov: 40 },
         { at: [[0.3, () => cue('snowWind', 0.72)]] },
       ));
-      await this.talk(toLines(endA.slice(5)));
+      await this.talk(toLines(endA.slice(2)));
     } else if (id === 'b') {
-      // Ending B: sheath blade, lay down 4 Wen-family blades on flagstones, spare kneeling Cui Xuan → war horn & firelight → walk out into snow
-      this.hero.scriptPose = null;
-      this.hero.a.play(new Action('noto', 0.75, 0.55));
-      cue('sheathe', 0.95);
+      // Ending B (act-255 de-narrated): interactive 「归鞘放刀」 swipe lays down 4 Wen-family blades → spoken exchange → UI-free firelight corridor glance → walk out into snow!
       let laid: THREE.Group | null = null;
-      await this.talk(toLines(ENDING.b.slice(0, 4)), (idx) => {
-        if (idx === 1 && !laid && this.stage) {
+      const layBladesDown = () => {
+        if (laid) return;
+        this.hero.scriptPose = null;
+        this.hero.a.play(new Action('noto', 0.75, 0.55));
+        cue('sheathe', 0.95);
+        if (this.stage) {
           laid = buildLaidBlades();
           laid.position.set(this.hero.pos.x, 0.02, this.hero.pos.z - 1.05);
           this.stage.root.add(laid);
           this.roadExtras.push(laid);
-          cue('parry', 0.42);
-          fxSparks(laid.position.clone().setY(0.18), 0xffe4a0, 10, 2.5);
+          cue('parry', 0.45);
+          fxSparks(laid.position.clone().setY(0.18), 0xffe4a0, 12, 2.8);
+          this.cutCam([this.hero.pos.x + 2.8, 2.05, this.hero.pos.z + 2.1], [laid.position.x, 0.35, laid.position.z], 34, { drift: [-0.18, -0.02, -0.18], fovDrift: -1.0 });
         }
+      };
+      await this.talk(toLines(ENDING.b), (_idx, l) => {
+        if (l.who === 'jiangjin') {
+          layBladesDown();
+          this.cutCam([this.hero.pos.x + 3.1, 2.25, this.hero.pos.z - 2.3], [this.hero.pos.x, 1.08, this.hero.pos.z], 35, { drift: [-0.16, -0.02, 0.16], fovDrift: -0.9 });
+        } else if (l.who === 'cuixuan' && this.endCui) {
+          const cp = this.endCui.home;
+          this.cutCam([cp.x - 3.3, 2.32, cp.z + 4.1], [cp.x, 0.95, cp.z + 0.15], 34, { drift: [0.18, -0.03, -0.18], fovDrift: -1.0 });
+        }
+      }, undefined, {
+        onActionDone: () => { layBladesDown(); },
       });
+      layBladesDown();
       const gateAt = V3(0, 0.6, PLAY.z1 - 0.8);
-      cue('warHorn', 0.9); cue('fire', 0.7);
-      fxGlow(gateAt, 0xff6a24, 3.6, 1.4, 2.2);
-      fxEmbers(gateAt, 0xff8a30, 18, { r: 2.2, up: 3.4, life: 1.6 });
-      fxRing(gateAt.clone().setY(0.1), 0xff4a2a, 3.4, { life: 1.1, width: 0.14, bright: 1.5 } as never);
-      await this.talk(toLines(ENDING.b.slice(4, 5)));
+      cue('warHorn', 0.9); cue('fire', 0.75);
+      fxGlow(gateAt, 0xff6a24, 3.8, 1.5, 2.4);
+      fxEmbers(gateAt, 0xff8a30, 22, { r: 2.2, up: 3.4, life: 1.6 });
+      fxRing(gateAt.clone().setY(0.1), 0xff4a2a, 3.6, { life: 1.15, width: 0.14, bright: 1.5 } as never);
+      this.cutCam([2.4, 2.65, this.hero.pos.z - 1.2], [0, 1.25, PLAY.z1 - 0.6], 37, { drift: [-0.18, 0.04, 0.25], fovDrift: -1.2 });
+      await new Promise(r => after(1.45, () => r(null)));
       const fromPos: [number, number] = [this.hero.pos.x, this.hero.pos.z];
       const toPos: [number, number] = [0, Math.min(PLAY.z1 - 0.9, this.hero.pos.z + 5.6)];
       const cui = this.endCui; let ct = 0;
@@ -11812,9 +12195,8 @@ export class ActShow {
           at: [[0.4, () => cue('snowWind', 0.65)]],
           tickExtra: (_t, dt) => { ct += dt; if (cui) { cui.update(dt); cuiKneelDefeatPose(cui, ct); } } },
       ));
-      await this.talk(toLines(ENDING.b.slice(5)));
     } else {
-      // Ending C: lethal slash → warm dusk Hideout with 30-blade rack + 5-cut stele → camera glide → seated ON Du Wu's bench, unblinded!
+      // Ending C (act-255 de-narrated): lethal slash → 1.55s UI-free hold → warm dusk Hideout 3-shot cine → interactive 「解开蒙眼布」 & 「捧起热汤」 swipes!
       this.hero.scriptPose = null; this.talkTick = null;
       this.hero.a.play(new Action('rel', 0.45, 0.32));
       this.flashScreen(0.45, 0xffffff); hitstop(0.14); shake(0.42);
@@ -11823,7 +12205,7 @@ export class ActShow {
         blood.spray(this.endCui.chest(), V3(0, 0.15, -1), 24, 1.2);
         this.endCui.fall();
       }
-      await this.talk(toLines(endC.slice(0, 1)));
+      await new Promise(r => after(1.55, () => r(null)));
       await wipeTransit(() => this.buildEndingHideout({ time: 'dusk', weather: 'clear', blades: 30, cuts: 5 }));
       // Ending C: hat OFF & portrait matches unhatted unblinded Liu Bai warmly seated by the hearth
       this.hatForcedOff = true;
@@ -11860,21 +12242,30 @@ export class ActShow {
           to: fireCam,
           tick: (_t, dt) => { this.talkTick?.(dt); this.hero.a.update(dt); this.hero.scriptPose?.(); } },
       ]);
-      this.cutCam(fireCam.pos, fireCam.look, fireCam.fov, { drift: [0.22, -0.04, -0.22], fovDrift: -1.0 });
-      await this.talk(toLines(endC.slice(1)), (idx) => {
-        // Line idx 1 corresponds to ENDING.c[2] ("她在断碑底下划完最后一道，抬手解开蒙眼布")
-        if (idx >= 1) unblind = true;
-        if (idx >= 5) {
-          // Beat: "两只手捧住温热的陶碗" -> mount warm voxel clay bowl cleanly between her cupped hands!
-          if (!heldBowl && this.stage) {
-            heldBowl = buildHeldBowl();
-            const fDir = V3(Math.sin(this.hero.a.yaw), 0, Math.cos(this.hero.a.yaw));
-            heldBowl.position.copy(this.hero.pos).addScaledVector(fDir, 0.34).setY(0.76);
-            this.stage.root.add(heldBowl);
-            this.roadExtras.push(heldBowl);
-          }
-          this.cutCam([pot.x - 1.9, 2.05, pot.z + 1.95], [pot.x - 0.1, 0.78, pot.z + 0.05], 32, { drift: [0.16, -0.03, -0.16], fovDrift: -1.2 });
+      const mountWarmBowl = () => {
+        if (!heldBowl && this.stage) {
+          heldBowl = buildHeldBowl();
+          const fDir = V3(Math.sin(this.hero.a.yaw), 0, Math.cos(this.hero.a.yaw));
+          heldBowl.position.copy(this.hero.pos).addScaledVector(fDir, 0.34).setY(0.76);
+          this.stage.root.add(heldBowl);
+          this.roadExtras.push(heldBowl);
+          fxSmoke(heldBowl.position.clone().setY(0.86), 0xf8eed8, 6, { r: 0.18, spd: 0.25, up: 0.65, s: 0.16, life: 0.9, alpha: 0.5 });
         }
+        this.cutCam([pot.x - 1.9, 2.05, pot.z + 1.95], [pot.x - 0.1, 0.78, pot.z + 0.05], 32, { drift: [0.16, -0.03, -0.16], fovDrift: -1.2 });
+      };
+      this.cutCam(fireCam.pos, fireCam.look, fireCam.fov, { drift: [0.22, -0.04, -0.22], fovDrift: -1.0 });
+      await this.talk(toLines(endC), (_idx, l) => {
+        if (l.who === 'jiangjin') mountWarmBowl();
+      }, undefined, {
+        onActionDone: (l) => {
+          if (l.action?.verb === '解开蒙眼布') {
+            unblind = true;
+            cue('reveal', 0.58);
+            fxGlow(this.hero.pos.clone().setY(1.2), 0xffcb78, 1.8, 0.8, 2.6);
+          } else if (l.action?.verb === '捧起热汤') {
+            mountWarmBowl();
+          }
+        },
       });
     }
 
@@ -12186,7 +12577,7 @@ export class ActShow {
     this.jumpRegion(ri, NORTH_REGIONS[ri].rooms, 'boss', 'north');
     if (this.plan && this.plan.waves.length > 1) this.plan.waves = [this.plan.waves[this.plan.waves.length - 1]];
   }
-  /** Stage defeated North Act 1..4 Boss kneeling in front of Liu Bai and play NORTH_AFTER[ri] (pre-locks aftermath BGM & opens onward doors!) */
+  /** act-255: Stage defeated North Act 1..4 Boss kneeling in front of Liu Bai with interactive Detroit execution swipe! */
   private async playNorthBossAfterNode(ri: 0 | 1 | 2 | 3) {
     const lines = NORTH_AFTER[ri];
     if (!lines?.length) return;
@@ -12200,28 +12591,10 @@ export class ActShow {
     this.route = 'north'; this.region = ri; this.room = reg.rooms; this.locale = reg.bossLocale;
     this.plan = { type: 'boss', locale: reg.bossLocale, reward: null, waves: [] };
     await this.buildRoom(false);
-    const bossKind = NORTH_BOSS_ORDER[ri];
-    const modelId = EDEFS[bossKind]?.model ?? 'cx_boss';
-    const def = ROSTER.find(d => d.id === modelId);
-    const bPos = V3(0, 0, -2.0); this.clamp(bPos, 0.7);
-    const hPos = V3(bPos.x, 0, bPos.z + 2.25); this.clamp(hPos, 0.55);
-    this.hero.pos.copy(hPos);
-    this.hero.a.place(hPos, Math.atan2(bPos.x - hPos.x, bPos.z - hPos.z));
-    let actor: BattleActor | null = null;
-    let t0 = 0;
-    if (def && this.stage) {
-      actor = new BattleActor(def);
-      actor.place(bPos.clone(), Math.atan2(hPos.x - bPos.x, hPos.z - bPos.z));
-      trimShadows(actor.root, 4);
-      this.stage.root.add(actor.root);
-      this.talkTick = (dt: number) => { t0 += dt; actor?.update(dt); if (actor) bossKneelDefeatPose(actor, t0); };
-    }
-    this.cutCam([bPos.x + 2.7, 2.35, bPos.z + 4.0], [bPos.x, 0.95, bPos.z + 0.55], 35, { drift: [-0.2, -0.04, -0.22], fovDrift: -1.1 });
+    const exec = this.stageBossAfterScene(ri, { route: 'north' });
     await frames(2);
-    await this.talk(lines);
-    this.talkTick = null;
-    actor?.dispose();
-    this.releaseCutCam();
+    await this.talk(lines, (idx, l) => exec.onLine(idx, l), undefined, exec.hooks);
+    exec.cleanup();
     if (!this.storySkip && !this.pendingStoryJump && this.nextRooms.length) {
       if (this.pieces) for (const q of this.pieces.pieces) if (q.kind === 'door') this.pieces.openPiece(q);
       this.musicHold = 'bgm_calm';
@@ -12231,11 +12604,12 @@ export class ActShow {
       this.musicHold = null;
     }
   }
-  /** North Route Ending & Dual-Route True Ending (「孤刃照雪」 when both South Cui Mansion & North Hangu Citadel are cleared!) */
+  /** act-255: De-narrated North Route Ending & Dual-Route True Ending (「孤刃照雪」 — silent dusk hearth push-in + interactive 「摘下蒙眼布」 swipe!) */
   private async playNorthEnding(mode: 'auto' | 'north' | 'true' = 'auto') {
     const p = profile();
     const isTrue = mode === 'true' ? true : mode === 'north' ? false : (!!p.seen['cuixuan_dead'] || p.wins > 0);
-    const lines = isTrue ? TRUE_ENDING : NORTH_ENDING;
+    const toLines = (arr: Line[]) => arr.map(l => (l.who === 'caption' ? { ...l, who: 'act' } : l));
+    const lines = toLines(isTrue ? TRUE_ENDING : NORTH_ENDING);
     this.hud.on = false;
     this.musicHold = 'bgm_afterkill';
     void audio.playMusic('bgm_afterkill', 1.2);
@@ -12249,20 +12623,63 @@ export class ActShow {
     const dwP = HIDEOUT.people.duwu;
     this.hero.pos.set(dwP.x - 1.55, 0, dwP.z + 0.55);
     this.hero.a.place(this.hero.pos, Math.atan2(dwP.x - this.hero.pos.x, dwP.z - this.hero.pos.z));
-    const sa = this.npcs.find(n => n.id === 'sunao');
+    const sa = this.npcs.find(n => n.id === 'sunao') ?? null;
     if (sa) {
       sa.x = dwP.x - 0.55; sa.z = dwP.z - 1.35; sa.yaw = Math.atan2(this.hero.pos.x - sa.x, this.hero.pos.z - sa.z);
       sa.a.place(V3(sa.x, 0, sa.z), sa.yaw); sa.sh.position.set(sa.x, 0.025, sa.z);
     }
     let extraBowl: THREE.Group | null = null;
+    let heldBowl: THREE.Group | null = null;
     if (isTrue && this.stage) {
       extraBowl = buildExtraBowl();
       extraBowl.position.set(dwP.x - 0.35, 0.42, dwP.z + 0.15);
       this.stage.root.add(extraBowl);
     }
-    this.cutCam([dwP.x - 4.4, 3.05, dwP.z + 3.8], [dwP.x - 0.55, 0.85, dwP.z - 0.15], 35, { drift: [0.18, -0.04, -0.22], fovDrift: -1.1 });
-    await this.talk(lines);
+    let endT = 0, unblind = false, steamAcc = 0;
+    if (isTrue) {
+      this.hero.scriptPose = () => heroSitFirePose(this.hero.a, endT, unblind);
+    }
+    this.talkTick = (dt: number) => {
+      endT += dt;
+      if (sa) npcWarmPose(sa.a, endT, 0.55);
+      if (extraBowl) {
+        steamAcc += dt;
+        if (steamAcc >= 0.28) {
+          steamAcc = 0;
+          fxSmoke(extraBowl.position.clone().setY(0.55), 0xf8eed8, 2, { r: 0.14, spd: 0.22, up: 0.55, s: 0.16, life: 0.85, alpha: 0.48 });
+        }
+      }
+    };
+    // Silent dusk establishing dolly over the memorial hearth & steaming bowl before Sun Ao speaks!
+    await this.cine([{
+      dur: 1.65, ease: 'inOut',
+      from: safeCam([dwP.x - 4.8, 3.25, dwP.z + 4.2], [dwP.x - 0.55, 0.82, dwP.z - 0.1], 36),
+      to: safeCam([dwP.x - 4.1, 2.85, dwP.z + 3.45], [dwP.x - 0.55, 0.85, dwP.z - 0.15], 34),
+      at: [[0, () => { cue('snowWind', 0.42); }]],
+      tick: (_t, dt) => { this.talkTick?.(dt); this.hero.a.update(dt); this.hero.scriptPose?.(); },
+    }]);
+    this.cutCam([dwP.x - 4.1, 2.85, dwP.z + 3.45], [dwP.x - 0.55, 0.85, dwP.z - 0.15], 34, { drift: [0.18, -0.04, -0.22], fovDrift: -1.1 });
+    await this.talk(lines, undefined, undefined, {
+      onActionDone: (l) => {
+        if (l.action?.verb === '摘下蒙眼布') {
+          unblind = true;
+          cue('reveal', 0.62);
+          fxGlow(this.hero.pos.clone().setY(1.15), 0xffcb78, 1.8, 0.85, 2.6);
+          if (!heldBowl && this.stage) {
+            heldBowl = buildHeldBowl();
+            const fDir = V3(Math.sin(this.hero.a.yaw), 0, Math.cos(this.hero.a.yaw));
+            heldBowl.position.copy(this.hero.pos).addScaledVector(fDir, 0.34).setY(0.76);
+            this.stage.root.add(heldBowl);
+          }
+          this.cutCam([dwP.x - 3.05, 2.15, dwP.z + 2.35], [this.hero.pos.x + 0.15, 0.92, this.hero.pos.z], 31, { drift: [0.14, -0.02, -0.16], fovDrift: -1.1 });
+        }
+      },
+    });
     if (extraBowl) extraBowl.parent?.remove(extraBowl);
+    const hb = heldBowl as THREE.Group | null;
+    if (hb) hb.parent?.remove(hb);
+    this.hero.scriptPose = null;
+    this.talkTick = null;
     this.releaseCutCam();
     this.hatForcedOff = false;
     this.noTalk = false;

@@ -1,27 +1,61 @@
 // 第一章的立绘对话台词（agy 写，docs/STORY.md 第 8 节，我核对）。who 用 dialogue.ts CAST 的 id。
-import type { Line } from './dialogue';
+import type { ActionSpec, Line } from './dialogue';
 const L = (who: string, text: string): Line => ({ who, text });
+const ACT = (action: ActionSpec): Line => ({ who: 'act', text: '', action });
 // act-30: the script the user writes with agy (docs/对白/剧本.md → `npm run script` → scriptData.json); a section there replaces the
 // lines below; sections it does not have keep the code's
 import SCRIPT from './scriptData.json';
 const S = SCRIPT as Record<string, Line[]>;
 const pick = (id: string, fallback: Line[]) => (S[id]?.length ? S[id] : fallback);
+/** act-255: De-narrate a scriptData section — strip all passive `who: 'act'` stage-direction boxes while keeping exact voiced spoken text & poetic captions intact! */
+const noAct = (id: string, fallback: Line[] = []): Line[] => pick(id, fallback).filter(l => l.who !== 'act');
+/** act-255: Insert a Detroit-style interactive swipe action into a de-narrated script at `at` (negative indexes count from the end) */
+const withAct = (id: string, at: number, action: ActionSpec, fallback: Line[] = []): Line[] => {
+  const base = noAct(id, fallback);
+  const idx = at < 0 ? Math.max(0, base.length + at) : Math.min(base.length, at);
+  return [...base.slice(0, idx), ACT(action), ...base.slice(idx)];
+};
 const pool = (id: string, fallback: string[]) => (S[id]?.length ? S[id].map(l => l.text) : fallback);
 
 /** the first time she wakes in the hideout (debug talkTest only; the prologue's waking is PRO_WAKE) */
 export const WAKE_DUWU: Line[] = [L('duwu', '白哥！别乱动，你肋下还插着孙婆婆的银针！'), L('jiangjin', '……刀呢。'), L('duwu', '在火堆边烤着呢！')];
 export const WAKE_SUNAO: Line[] = [L('sunao', '醒了？命倒硬。'), L('jiangjin', '银针拔了，我要出门。')];
-/** 11-19 剧情改版: each region's boss, before and after the fight (index 0 = 石雷 … 4 = 崔玄; ch5_after is the blade at his throat,
- *  then the ending she picks) */
-export const CH_BEFORE: Line[][] = [1, 2, 3, 4, 5].map(n => pick(`ch${n}_before`, []));
-export const CH_AFTER: Line[][] = [1, 2, 3, 4, 5].map(n => pick(`ch${n}_after`, []));
+/** 11-19 / act-255: De-narrated South boss confrontations — 3D camera cuts & Detroit execution swipes replace every passive `(act)` narration box */
+export const CH_BEFORE: Line[][] = [1, 2, 3, 4, 5].map(n => noAct(`ch${n}_before`, []));
+export const CH_AFTER: Line[][] = [
+  withAct('ch1_after', -1, { verb: '按灰抹喉', swipe: 'right', dur: 0.26, custom: true, postBeat: 0.95, echo: '收回第一柄文家刀', echoSeal: '斩', echoTone: 'blade' }),
+  withAct('ch2_after', -1, { verb: '横刃断颈', swipe: 'right', dur: 0.26, custom: true, postBeat: 0.95, echo: '收回第二柄文家刀', echoSeal: '斩', echoTone: 'blade' }),
+  withAct('ch3_after', -1, { verb: '一刀断喉', swipe: 'right', dur: 0.24, custom: true, postBeat: 0.95, echo: '夺回朱漆匣与第三刀', echoSeal: '斩', echoTone: 'blade' }),
+  withAct('ch4_after', -2, { verb: '挥刀了结', swipe: 'right', dur: 0.28, custom: true, postBeat: 1.0, echo: '收回第四柄文家刀', echoSeal: '斩', echoTone: 'blade' }),
+  noAct('ch5_after', []),
+];
 export const CHULEI_BEFORE = CH_BEFORE[0], CHULEI_AFTER = CH_AFTER[0];
-/** the three endings (A 一个人走进雪里 / B 不杀、只带走阿爹那柄 / C 回破窑挂满刀架) and the choices' words, in that order */
-export const ENDING: Record<'a' | 'b' | 'c', Line[]> = { a: pick('ending_a', []), b: pick('ending_b', []), c: pick('ending_c', []) };
-export const ENDING_A_NO_DUWU: Line[] = pick('ending_a_no_duwu', ENDING.a);
-export const ENDING_C_NO_DUWU: Line[] = pick('ending_c_no_duwu', ENDING.c);
-export const DUWU_ROAD_1: Line[] = pick('duwu_road_1', []);
-export const DUWU_ROAD_2: Line[] = pick('duwu_road_2', []);
+/** act-255: De-narrated endings — 3D cinematography & interactive Detroit swipes replace every passive stage direction; final poetic `caption` epigraphs stay intact */
+const endingCInteractive = (id: string, fallback: Line[] = []): Line[] => {
+  const base = noAct(id, fallback);
+  if (base.length < 2) return base;
+  return [
+    ACT({ verb: '解开蒙眼布', swipe: 'right', dur: 0.36, sfx: 'reach', postBeat: 0.85, echo: '雪夜已尽，重见窑火', echoSeal: '明', echoTone: 'warm' }),
+    ...base.slice(0, -1),
+    ACT({ verb: '捧起热汤', swipe: 'up', dur: 0.32, sfx: 'reach', postBeat: 0.70 }),
+    base[base.length - 1],
+  ];
+};
+export const ENDING: Record<'a' | 'b' | 'c', Line[]> = {
+  a: noAct('ending_a', []),
+  b: [
+    ACT({ verb: '归鞘放刀', swipe: 'down', dur: 0.34, sfx: 'reach', postBeat: 0.80, echo: '归鞘留刀，只带父刃', echoSeal: '释', echoTone: 'warm' }),
+    ...noAct('ending_b', []),
+  ],
+  c: endingCInteractive('ending_c'),
+};
+export const ENDING_A_NO_DUWU: Line[] = noAct('ending_a_no_duwu', ENDING.a);
+export const ENDING_C_NO_DUWU: Line[] = endingCInteractive('ending_c_no_duwu', ENDING.c);
+export const DUWU_ROAD_1: Line[] = noAct('duwu_road_1', []);
+export const DUWU_ROAD_2: Line[] = withAct('duwu_road_2', 2, {
+  verb: '接过胡饼', swipe: 'up', dur: 0.28, sfx: 'reach', postBeat: 0.48,
+  echo: '收下热饼，心底微暖', echoSeal: '暖', echoTone: 'warm',
+});
 /** act-246: 杜五四段据点羁绊（带出征门槛 + 互动态度选项，从拘谨「刘兄弟」渐进过渡至「白哥」） */
 export const DUWU_BONDS: Line[][] = [
   // 羁绊① · 补破袄（首次血战归窑后触发：杜五试探改口称「白哥」）
@@ -103,24 +137,61 @@ export const DUWU_BONDS: Line[][] = [
   pick('duwu_bond_3', []),
   pick('duwu_bond_4', []),
 ];
-export const DUWU_MISSING: Line[] = pick('duwu_missing', []);
-export const NORTH_CLUE_1: Line[] = pick('north_clue_1', []);
-export const NORTH_CLUE_2: Line[] = pick('north_clue_2', []);
-export const NORTH_GEN_3: Line[] = pick('north_gen_3', []);
-export const NORTH_GEN_4: Line[] = pick('north_gen_4', []);
-export const DUWU_DIE_NORTH: Line[] = pick('duwu_die_north', pick('duwu_die', []));
+/** act-255: De-narrated Act II "灶冷空车 · 斩链开北道" — Part A at empty donkey cart (with 俯身验车 swipe), Part B at chained West-North gate (with 斩断铁链 swipe climax + closing vow) */
+export const DUWU_MISSING_CART: Line[] = [
+  L('sunao', '灰驴自己跑回来的。天黑透了，人没见影。'),
+  ACT({ verb: '俯身验车', swipe: 'down', dur: 0.30, sfx: 'reach', postBeat: 0.65, echo: '指尖触得焦炭箭号', echoSeal: '迹', echoTone: 'cold' }),
+  { who: 'jiangjin', text: '……是他留的记号。车板上有药渣味。', mood: 'fierce' },
+  { who: 'sunao', text: '北边官驿这两日封道捉夫，专往毒雾药坞送人。傻小子是去换盐扯棉布撞进网里的！', mood: 'stern' },
+];
+export const DUWU_MISSING_GATE_CUT: Line[] = [
+  ACT({ verb: '斩断铁链', swipe: 'right', dur: 0.32, custom: true, echo: '斩链破封，北道已开', echoSeal: '断', echoTone: 'blade' }),
+];
+export const DUWU_MISSING_GATE_VOW: Line[] = [
+  { who: 'jiangjin', text: '我去把他带回来。', mood: 'fierce' },
+];
+export const DUWU_MISSING: Line[] = [...DUWU_MISSING_CART, ...DUWU_MISSING_GATE_CUT, ...DUWU_MISSING_GATE_VOW];
+export const NORTH_CLUE_1: Line[] = noAct('north_clue_1', []);
+export const NORTH_CLUE_2: Line[] = withAct('north_clue_2', -1, {
+  verb: '服散攥袖', swipe: 'up', dur: 0.28, sfx: 'grab', postBeat: 0.55,
+  echo: '服辟毒散，攥破袖入雾', echoSeal: '誓', echoTone: 'warm',
+});
+export const NORTH_GEN_3: Line[] = noAct('north_gen_3', []);
+export const NORTH_GEN_4: Line[] = noAct('north_gen_4', []);
+/** act-255: De-narrated Act IV Climax (毒雾药坞 · 杜五诀别) — Part A (with 扑雪扶住他 swipe) → 1.75s UI-free rolling-flatbread silence shot → Part B (with 起身按刀 swipe) */
+export const DUWU_DIE_NORTH_A: Line[] = [
+  L('yindu', '哦？墙角那块废药渣，姑娘认得？……今早捉来试新方子的，骨头太脆，半碗都没扛过去。'),
+  ACT({ verb: '扑雪扶住他', swipe: 'down', dur: 0.30, sfx: 'reach', postBeat: 0.55 }),
+  { who: 'duwu', text: '白、白哥……别碰俺……这毒脏……别沾你手上……', mood: 'worry' },
+  { who: 'jiangjin', text: '杜五！……撑住。我背你回窑，找孙婆婆。', mood: 'fierce' },
+  { who: 'duwu', text: '别费劲了……冷……棉袄买了……没穿热乎……饼还揣里衣呢……没沾药……热的……', mood: 'worry' },
+];
+export const DUWU_DIE_NORTH_B: Line[] = [
+  L('yindu', '啧，可惜了半副好药引。连个名姓都没问出来，便断了气。'),
+  ACT({ verb: '起身按刀', swipe: 'up', dur: 0.32, custom: true, postBeat: 0.55, echo: '风雪骤停，杀意如冰', echoSeal: '诛', echoTone: 'blade' }),
+  { who: 'jiangjin', text: '……殷毒。你别想死得痛快。', mood: 'fierce' },
+];
+export const DUWU_DIE_NORTH: Line[] = [...DUWU_DIE_NORTH_A, ...DUWU_DIE_NORTH_B];
 export const DUWU_DIE: Line[] = DUWU_DIE_NORTH;
-export const NORTH_BEFORE: Line[][] = [1, 2, 3, 4].map(n => pick(`north_before_${n}`, []));
-export const NORTH_AFTER: Line[][] = [1, 2, 3, 4].map(n => pick(`north_after_${n}`, []));
-export const NORTH_ENDING: Line[] = pick('north_ending', []);
-export const TRUE_ENDING: Line[] = pick('true_ending', []);
-export const DUWU_MEMORIAL_INTRO: Line[] = pick('duwu_memorial_intro', []);
+export const NORTH_BEFORE: Line[][] = [1, 2, 3, 4].map(n => noAct(`north_before_${n}`, []));
+export const NORTH_AFTER: Line[][] = [
+  withAct('north_after_1', -1, { verb: '斩栅入谷', swipe: 'right', dur: 0.26, custom: true, postBeat: 0.85, echo: '斩断官驿木栅，直入北谷', echoSeal: '破', echoTone: 'blade' }),
+  withAct('north_after_2', -1, { verb: '断喉夺令', swipe: 'right', dur: 0.26, custom: true, postBeat: 0.90, echo: '手刃殷毒，夺得虎贲军令', echoSeal: '诛', echoTone: 'blade' }),
+  withAct('north_after_3', -1, { verb: '拔刃斩甲', swipe: 'right', dur: 0.28, custom: true, postBeat: 0.85, echo: '破铁甲军寨，剑指函谷', echoSeal: '斩', echoTone: 'blade' }),
+  withAct('north_after_4', 99, { verb: '一刀落定', swipe: 'right', dur: 0.30, custom: true, postBeat: 1.0, echo: '斩执棋太尉，焚尽黑棋卷宗', echoSeal: '决', echoTone: 'blade' }),
+];
+export const NORTH_ENDING: Line[] = noAct('north_ending', []);
+export const TRUE_ENDING: Line[] = withAct('true_ending', 2, {
+  verb: '摘下蒙眼布', swipe: 'right', dur: 0.36, sfx: 'reach', postBeat: 0.85,
+  echo: '孤刃照雪，长夜有火', echoSeal: '明', echoTone: 'warm',
+});
+export const DUWU_MEMORIAL_INTRO: Line[] = noAct('duwu_memorial_intro', []);
 export const DEATH_SUNAO_AFTER_DUWU: string[] = pool('death_sunao_after_duwu', []);
 export const ENDING_PICK: string[] = pool('ending_pick', ['挥刀封喉，独入风雪', '留刀阁内，抽身而去', '斩断恩仇，抱刀归窑']);
 export const ENDING_DESC: string[] = ['一刀封喉，孤身没入风雪', '留他性命，只带阿爹旧刀', '斩尽血仇，抱三十刀归窑'];
-/** act-114 三国名将客串（一～四关：赵云 / 吕布 / 夏侯惇 / 陆逊） */
-export const GEN_BEFORE: Line[][] = [1, 2, 3, 4].map(n => pick(`gen${n}_before`, []));
-export const GEN_AFTER: Line[][] = [1, 2, 3, 4].map(n => pick(`gen${n}_after`, []));
+/** act-114 / act-255 三国名将客串（一～四关：赵云 / 吕布 / 夏侯惇 / 陆逊 — 已彻底去旁白） */
+export const GEN_BEFORE: Line[][] = [1, 2, 3, 4].map(n => noAct(`gen${n}_before`, []));
+export const GEN_AFTER: Line[][] = [1, 2, 3, 4].map(n => noAct(`gen${n}_after`, []));
 /** what they say when she is dragged back after a death (one line each, picked at random) */
 export const DEATH_POOL: Record<string, string[]> = {
   duwu: pool('death_duwu', ['白哥！我顺着刀环声才在泥沟里摸到你，险些晚了！', '黄巾贼换了巡山哨卡，下次走东边麦田，我挂了铜铃。', '别硬撑了，你吐出来的全是黑血，先喝口热米汤！',
@@ -332,14 +403,14 @@ export const PRO_WAKE: Line[] = [
   },
 ];
 
-// ---------------------------------------------------------------- act-246 据点三大同伴入驻剧情（交代完整来龙去脉 + 戒备试探选项）
-/** 冯铁臂入驻 · 寒山叩砧（阶段 1：第 1 关推进 2 间带回百辟残铁后触发） */
+// ---------------------------------------------------------------- act-246 / act-255 据点三大同伴入驻剧情（精简电影短锋，去说明书感）
+/** 冯铁臂入驻 · 寒山叩砧（老档据点兜底） */
 export const ARRIVAL_FENG: Line[] = [
   { who: 'jiangjin', text: '……三轻两重。谁教你这么敲铁的。', mood: 'fierce' },
-  L('fengtiebi', '寒山坞，旧炉号。听见残村传出缺环乌沉刀的风声，一路找来的。'),
+  L('fengtiebi', '寒山坞旧炉号。缺环刀出世，我循声来的。'),
   {
     who: 'fengtiebi',
-    text: '七年前那夜，阎虎剁了我右腕。你爹没淬完的最后一坯……果然在你腰上。',
+    text: '阎虎剁了我右腕。你爹没淬完的刀，果然在你手里。',
     choices: [
       {
         id: 'arr_feng_blade',
@@ -352,7 +423,7 @@ export const ARRIVAL_FENG: Line[] = [
         echoTone: 'warm',
         reply: [
           { who: 'jiangjin', text: '……你是冯师叔。', mood: 'calm' },
-          L('fengtiebi', '别叫师叔。师兄的刀崩了口子，我看着刺眼。残铁放砧上，窑火我给你烧着。'),
+          L('fengtiebi', '少废话。你爹的刀崩了口，看着刺眼。'),
         ],
       },
       {
@@ -365,22 +436,22 @@ export const ARRIVAL_FENG: Line[] = [
         echoSeal: '戒',
         echoTone: 'cold',
         reply: [
-          { who: 'jiangjin', text: '死人堆里爬出来的，不信活人嘴上功夫。', mood: 'fierce' },
-          L('fengtiebi', '好，有你爹的性子。听这火候——刀淬不顺手，你拿这只铁箍抵命。'),
+          { who: 'jiangjin', text: '死人堆里爬出来的，不信嘴。', mood: 'fierce' },
+          L('fengtiebi', '像你爹。刀淬废了，拿我这命抵。'),
         ],
       },
     ],
   },
-  L('fengtiebi', '这口乌漆匣子是我从火场废墟里抢出来的，归你了。炉子，我来点。'),
+  L('fengtiebi', '火场抢出的旧匣子，归你。炉子，我来点。'),
 ];
 
-/** 韩越入驻 · 破庙寻刀（阶段 2：斩杀石雷夺回首柄名刀后触发） */
+/** 韩越入驻 · 破庙寻刀（老档据点兜底） */
 export const ARRIVAL_HUANYUE: Line[] = [
-  L('huanyue', '破庙里那具雷公尸，是你一刀抹的喉？可惜，我晚到了一炷香。'),
+  L('huanyue', '石雷是你一刀封喉的？可惜，晚了一步。'),
   { who: 'jiangjin', text: '找石雷的，还是找我的。', mood: 'fierce' },
   {
     who: 'huanyue',
-    text: '沛国韩越，前羽林郎。本去破庙试石雷手里那柄寒山百辟刀，倒叫你抢了先。',
+    text: '沛国韩越。本想试石雷那把快刀，叫你抢了先。',
     choices: [
       {
         id: 'arr_hy_warn',
@@ -393,7 +464,7 @@ export const ARRIVAL_HUANYUE: Line[] = [
         echoTone: 'blade',
         reply: [
           { who: 'jiangjin', text: '这破窑不留闲人。滚，或者出剑。', mood: 'fierce' },
-          L('huanyue', '哈！就等你这股狠劲！伤还没养利索呢，韩某不趁人之危。'),
+          L('huanyue', '哈！够狠！刚杀完人，我不趁人之危。'),
         ],
       },
       {
@@ -406,22 +477,22 @@ export const ARRIVAL_HUANYUE: Line[] = [
         echoSeal: '问',
         echoTone: 'cold',
         reply: [
-          { who: 'jiangjin', text: '司空府花了多少银子，买你来探路？', mood: 'fierce' },
-          L('huanyue', '哼，韩某的剑从不卖给官府狗贼。我只认天下快刀。'),
+          { who: 'jiangjin', text: '崔玄花了多少钱，买你来探路？', mood: 'fierce' },
+          L('huanyue', '呸，我的剑不卖官狗，只认快刀。'),
         ],
       },
     ],
   },
-  L('huanyue', '破庙那座旧刀架我顺手给你捎来了。西边平地我立了试锋碑——三十把刀凑齐前，不准死在杂碎手里！'),
+  L('huanyue', '刀架我捎来了。别死在杂碎手里，你的刀归我试！'),
 ];
 
-/** 卢昭入驻 · 逃火入窑（阶段 3：深入洛阳 3 间或斩杀阎虎后触发） */
+/** 卢昭入驻 · 逃火入窑（老档据点兜底） */
 export const ARRIVAL_LUZHAO: Line[] = [
   { who: 'jiangjin', text: '止步。东桥暗渠外人寻不到，你是谁。', mood: 'fierce' },
-  L('luzhao', '洛阳卢氏，卢昭。你杀进火烧洛阳搅乱飞熊军营那夜，我借你的空档逃出了囚车。'),
+  L('luzhao', '洛阳卢昭。火烧洛阳那夜，借你的乱逃出来的。'),
   {
     who: 'luzhao',
-    text: '西凉骑兵满山搜捕，你这破窑背山临水正好藏身。放心，我不白住。',
+    text: '追兵搜得紧，借你破窑藏身。我不白住。',
     choices: [
       {
         id: 'arr_lz_deal',
@@ -433,8 +504,8 @@ export const ARRIVAL_LUZHAO: Line[] = [
         echoSeal: '盟',
         echoTone: 'cold',
         reply: [
-          { who: 'jiangjin', text: '破窑不养闲人。你能拿什么换一条活路。', mood: 'calm' },
-          L('luzhao', '东边荒坡我替孙婆婆整出药圃；下邳封寒、乌林周默的动向与朝堂账册，我替你查。条件只有一个——顺手清掉名单上碍眼的狗。'),
+          { who: 'jiangjin', text: '说。拿什么换活路。', mood: 'calm' },
+          L('luzhao', '药草我打理，仇家行踪我来查。你只管杀人。'),
         ],
       },
       {
@@ -447,8 +518,8 @@ export const ARRIVAL_LUZHAO: Line[] = [
         echoSeal: '镜',
         echoTone: 'cold',
         reply: [
-          { who: 'jiangjin', text: '世家门阀的人，嘴里从没半句实话。', mood: 'fierce' },
-          L('luzhao', '正因我看透了门阀，才只信你手里那把真敢杀人的刀。东坡药圃与前路密报归你，你我各取所需。'),
+          { who: 'jiangjin', text: '世家嘴里，没一句实话。', mood: 'fierce' },
+          L('luzhao', '看透了世家，才只信真敢杀人的刀。各取所需。'),
         ],
       },
     ],
@@ -462,14 +533,14 @@ export const ARRIVAL_BY_ZONE = {
   garden: ARRIVAL_LUZHAO,
 } as const;
 
-// ---------------------------------------------------------------- act-252 三大据点同伴「大世界初遇」对话（与专属登场/离场过场配套）
-/** 冯铁臂初遇 · 第一章黄巾残村（过第 2 间后废砧叩铁认亲，交代先赴城外古窑点火） */
+// ---------------------------------------------------------------- act-252 / act-255 三大据点同伴「大世界初遇」对话（短锋克制，零说明书腔）
+/** 冯铁臂初遇 · 第一章黄巾残村 */
 export const ARRIVAL_FENG_FIELD: Line[] = [
   { who: 'jiangjin', text: '……三轻两重。谁教你这么敲铁的。', mood: 'fierce' },
-  L('fengtiebi', '寒山坞，旧炉号。听见残村传出缺环乌沉刀的风声，一路找来的。'),
+  L('fengtiebi', '寒山坞旧炉号。缺环刀出世，我循声来的。'),
   {
     who: 'fengtiebi',
-    text: '七年前那夜，阎虎剁了我右腕。你爹没淬完的最后一坯……果然在你腰上。',
+    text: '阎虎剁了我右腕。你爹没淬完的刀，果然在你手里。',
     choices: [
       {
         id: 'arr_feng_blade',
@@ -482,7 +553,7 @@ export const ARRIVAL_FENG_FIELD: Line[] = [
         echoTone: 'warm',
         reply: [
           { who: 'jiangjin', text: '……你是冯师叔。', mood: 'calm' },
-          L('fengtiebi', '别叫师叔。师兄的刀崩了口子，我看着刺眼。残铁放砧上，窑火我给你烧着。'),
+          L('fengtiebi', '少废话。你爹的刀崩了口，看着刺眼。'),
         ],
       },
       {
@@ -495,22 +566,22 @@ export const ARRIVAL_FENG_FIELD: Line[] = [
         echoSeal: '戒',
         echoTone: 'cold',
         reply: [
-          { who: 'jiangjin', text: '死人堆里爬出来的，不信活人嘴上功夫。', mood: 'fierce' },
-          L('fengtiebi', '好，有你爹的性子。听这火候——刀淬不顺手，你拿这只铁箍抵命。'),
+          { who: 'jiangjin', text: '死人堆里爬出来的，不信嘴。', mood: 'fierce' },
+          L('fengtiebi', '像你爹。刀淬废了，拿我这命抵。'),
         ],
       },
     ],
   },
-  L('fengtiebi', '这口乌漆匣子是我从火场废墟里抢出来的，归你了。城外破瓦窑的冷炉，我去替你先点上。'),
+  L('fengtiebi', '火场抢出的旧匣子，归你。破窑冷炉，我去点。'),
 ];
 
-/** 韩越初遇 · 第一章破庙石雷战后（越墙飞剑登场，扛走庙内旧刀架往古窑立试锋碑） */
+/** 韩越初遇 · 第一章破庙石雷战后 */
 export const ARRIVAL_HUANYUE_FIELD: Line[] = [
-  L('huanyue', '破庙里那具雷公尸，是你一刀抹的喉？可惜，我晚到了一炷香。'),
+  L('huanyue', '石雷是你一刀封喉的？可惜，晚了一步。'),
   { who: 'jiangjin', text: '找石雷的，还是找我的。', mood: 'fierce' },
   {
     who: 'huanyue',
-    text: '沛国韩越，前羽林郎。本去破庙试石雷手里那柄寒山百辟刀，倒叫你抢了先。',
+    text: '沛国韩越。本想试石雷那把快刀，叫你抢了先。',
     choices: [
       {
         id: 'arr_hy_warn',
@@ -523,7 +594,7 @@ export const ARRIVAL_HUANYUE_FIELD: Line[] = [
         echoTone: 'blade',
         reply: [
           { who: 'jiangjin', text: '挡路的，滚，或者出剑。', mood: 'fierce' },
-          L('huanyue', '哈！就等你这股狠劲！伤还没养利索呢，韩某不趁人之危。'),
+          L('huanyue', '哈！够狠！刚杀完人，我不趁人之危。'),
         ],
       },
       {
@@ -536,22 +607,22 @@ export const ARRIVAL_HUANYUE_FIELD: Line[] = [
         echoSeal: '问',
         echoTone: 'cold',
         reply: [
-          { who: 'jiangjin', text: '司空府花了多少银子，买你来探路？', mood: 'fierce' },
-          L('huanyue', '哼，韩某的剑从不卖给官府狗贼。我只认天下快刀。'),
+          { who: 'jiangjin', text: '崔玄花了多少钱，买你来探路？', mood: 'fierce' },
+          L('huanyue', '呸，我的剑不卖官狗，只认快刀。'),
         ],
       },
     ],
   },
-  L('huanyue', '庙里这座旧刀架我替你扛去城外破窑，西边空地再给你立座试锋碑——三十把刀凑齐前，不准死在杂碎手里！'),
+  L('huanyue', '破窑等你。别死在杂碎手里，你的刀归我试！'),
 ];
 
-/** 卢昭初遇 · 第二章洛阳焚街（破翻覆燃火西凉囚车步出，冷盟换藏身与前路密报） */
+/** 卢昭初遇 · 第二章洛阳焚街 */
 export const ARRIVAL_LUZHAO_FIELD: Line[] = [
   { who: 'jiangjin', text: '止步。囚车里出来的，你是谁。', mood: 'fierce' },
-  L('luzhao', '洛阳卢氏，卢昭。刚借你搅乱飞熊军营的空档，逃出了囚车。'),
+  L('luzhao', '洛阳卢昭。借你的乱，砸开了铁锁。'),
   {
     who: 'luzhao',
-    text: '西凉骑兵封死了城门，听说你落脚在嵩山断碑古窑——背山临水正好藏身。放心，我不白住。',
+    text: '城门封了，借你嵩山破窑避避风头。我不白住。',
     choices: [
       {
         id: 'arr_lz_deal',
@@ -563,8 +634,8 @@ export const ARRIVAL_LUZHAO_FIELD: Line[] = [
         echoSeal: '盟',
         echoTone: 'cold',
         reply: [
-          { who: 'jiangjin', text: '破窑不养闲人。你能拿什么换一条活路。', mood: 'calm' },
-          L('luzhao', '东边荒坡我替孙婆婆整出药圃；下邳封寒、乌林周默的动向与朝堂账册，我替你查。条件只有一个——顺手清掉名单上碍眼的狗。'),
+          { who: 'jiangjin', text: '说。拿什么换活路。', mood: 'calm' },
+          L('luzhao', '药草我打理，仇家行踪我来查。你只管杀人。'),
         ],
       },
       {
@@ -577,8 +648,8 @@ export const ARRIVAL_LUZHAO_FIELD: Line[] = [
         echoSeal: '镜',
         echoTone: 'cold',
         reply: [
-          { who: 'jiangjin', text: '世家门阀的人，嘴里从没半句实话。', mood: 'fierce' },
-          L('luzhao', '正因我看透了门阀，才只信你手里那把真敢杀人的刀。东坡药圃与前路密报归你，你我各取所需。'),
+          { who: 'jiangjin', text: '世家嘴里，没一句实话。', mood: 'fierce' },
+          L('luzhao', '看透了世家，才只信真敢杀人的刀。各取所需。'),
         ],
       },
     ],

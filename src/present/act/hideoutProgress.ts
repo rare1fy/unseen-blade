@@ -68,7 +68,7 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     color: '#8effb0',
     hex: 0x62e898,
     npc: 'luzhao',
-    npcLine: '水渠清亮，药畦归你。初种留着，前路风声我替你盯着。',
+    npcLine: '药畦整好了。前路风声，我替你盯着。',
   },
   rack: {
     id: 'rack',
@@ -86,7 +86,7 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     color: '#ffe698',
     hex: 0xffd258,
     npc: 'huanyue',
-    npcLine: '好一座刀廊！夺回来的名刀都挂这儿，换了刀来找我试锋。',
+    npcLine: '刀架立好了。换了新刀，来找我试锋。',
   },
 };
 
