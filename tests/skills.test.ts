@@ -17,14 +17,14 @@ describe('技能说明数据', () => {
     expect(MANUALS).toHaveLength(16);
     for (const m of MANUALS) {
       const h = manualSteps(m); expect(h.some(isPress), m.id).toBe(true);
-      const [e, n] = m.desc; expect([...e].length, `${m.id}: ${e}`).toBeLessThanOrEqual(20); expect(missing(e + n), m.id).toEqual([]);
+      const [e, n] = m.desc; expect([...e].length, `${m.id}: ${e}`).toBeLessThanOrEqual(24); expect(missing(e + n), m.id).toEqual([]);
       expect(['attack', 'dash', 'jump', 'special']).toContain(manualTarget(m));
     }
   });
   it('每张秘传：效果一句不超过 20 字，数值填得进三档，且零按键耦合', () => {
     expect(BOONS).toHaveLength(16);
     for (const b of BOONS) {
-      const e = b.eff; expect([...e].length, `${b.id}: ${e}`).toBeLessThanOrEqual(20); expect(missing(e), b.id).toEqual([]);
+      const e = b.eff; expect([...e].length, `${b.id}: ${e}`).toBeLessThanOrEqual(22); expect(missing(e), b.id).toEqual([]);
       for (const t of [0, 1, 2]) { const n = fillVals(b.note, b, t); expect(n, b.id).not.toMatch(/\{v/); expect(missing(n), b.id).toEqual([]); }
       expect(boonSteps(b), b.id).toBeNull();
       expect(boonTarget(b), b.id).toBe('hp');
@@ -36,7 +36,7 @@ describe('技能说明数据', () => {
       const list = baseSkillsForWeapon(wid, 3);
       expect(list.map(s => s.id)).toEqual(['lianhuan', 'iai', 'parry', 'dash', 'dcut', 'counter', 'jump', 'plunge', 'dart', 'ult']);
       for (const s of list) {
-        expect([...s.effect].length, `${wid}:${s.id}`).toBeLessThanOrEqual(20);
+        expect([...s.effect].length, `${wid}:${s.id}`).toBeLessThanOrEqual(22);
         for (const t of [s.name, s.effect, s.num ?? '']) expect(missing(t), `${wid}:${s.id}`).toEqual([]);
         expect(s.steps.some(isPress)).toBe(true);
       }

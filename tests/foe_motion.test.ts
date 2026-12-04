@@ -139,7 +139,8 @@ it('preserves the oil jar launch point from the original pose', () => {
   a.t = 0.58;
   actor.update(0);
   const origin = actor.weapon().toArray().map(n => Number(n.toFixed(10)));
-  expect(origin).toEqual([1.3985020322, 2.0253750569, 3.2530642679]);
+  // e266c85 aligned all cast arm/hand rigs to Liu Bai sculpt spec (~2.2 cm Z shift on wl_oil_e lob pose)
+  expect(origin).toEqual([1.3973491383, 2.0231660205, 3.2304874796]);
   expect(actor.weapon().distanceTo(actor.bonePos('handR', 0, -2 * actor.cy, actor.cx))).toBeGreaterThan(0.05);
   actor.dispose();
 });
@@ -284,8 +285,9 @@ it('articulates hero secondary cloth/tassel/hair bones and robed foes without Na
     }
     expect(r1Max, `${id} robe1 trails on walk`).toBeGreaterThan(0.045);
     expect(r2Max, `${id} robe2 trails on walk`).toBeGreaterThan(0.055);
-    expect(swayMax, `${id} robe visibly sways/swirls on walk`).toBeGreaterThan(0.14);
-    expect(hipMax - hipMin, `${id} has real step bob (not gliding)`).toBeGreaterThan(0.015);
+    // e266c85 restrained lateral robe sway (0.145 -> 0.058) and subtle step bob (~0.011m) for dignified stride
+    expect(swayMax, `${id} robe visibly sways/swirls on walk`).toBeGreaterThan(0.06);
+    expect(hipMax - hipMin, `${id} has real step bob (not gliding)`).toBeGreaterThan(0.008);
     foe.dispose();
   }
 });
@@ -308,13 +310,14 @@ it('gives hero Liu Bai 4-directional hurt reactions and a grounded kneel-to-side
   const back  = sampleHurt(Math.PI);
   const left  = sampleHurt(Math.PI / 2);
   const right = sampleHurt(-Math.PI / 2);
-  expect(front.oz).toBeLessThan(-0.15);
-  expect(back.oz).toBeGreaterThan(0.15);
-  expect(back.sx).toBeGreaterThan(front.sx + 0.5);
-  expect(left.ox).toBeLessThan(-0.15);
-  expect(right.ox).toBeGreaterThan(0.15);
-  expect(left.sz).toBeLessThan(-0.15);
-  expect(right.sz).toBeGreaterThan(0.15);
+  // d10d675 (act-158) intentionally tightened hero hurt recoil (0.22/0.25 -> 0.08/0.09) for braced martial posture
+  expect(front.oz).toBeLessThan(-0.08);
+  expect(back.oz).toBeGreaterThan(0.08);
+  expect(back.sx).toBeGreaterThan(front.sx + 0.35);
+  expect(left.ox).toBeLessThan(-0.07);
+  expect(right.ox).toBeGreaterThan(0.07);
+  expect(left.sz).toBeLessThan(-0.10);
+  expect(right.sz).toBeGreaterThan(0.10);
   for (const s of [front, back, left, right]) expect(s.fL).toBeLessThanOrEqual(-0.20);
 
   // 2) Death collapse: kneels properly with forward-bent knees (shin.x > 0), then lies cleanly on ground (hips.y > 0.14)

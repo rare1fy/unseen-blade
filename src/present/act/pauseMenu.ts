@@ -31,7 +31,7 @@ import { skillIcon3D, skillUpgradeIcon3D } from './skillIcons';
 import type { SkillEntry } from './skillFace';
 import { trimIconTemplates, type Model3D } from '../ui3d/models3d';
 
-export interface MenuSetting { id?: string; label: () => string; run: () => void; show?: () => boolean }
+export interface MenuSetting { id?: string; label: () => string; run: () => void; step?: (dir: -1 | 1) => void; show?: () => boolean }
 export interface PauseHost {
   L: UiLayer;
   settings: MenuSetting[];
@@ -55,7 +55,7 @@ export interface PauseHost {
   miniContext?(): { def: ModelDef; weaponId: WeaponId; weaponLv: number; hatOff?: boolean };
 }
 type Page = 'main' | 'keys' | 'set' | 'ask' | 'askTitle' | 'build' | 'owned' | 'skills';
-interface Row { id: string; label: () => string; badge?: () => string; groupBreak?: boolean; act?: ActionName; run?: () => void }
+interface Row { id: string; label: () => string; badge?: () => string; groupBreak?: boolean; act?: ActionName; run?: () => void; step?: (dir: -1 | 1) => void }
 
 class PlaneLayer {
   m = new THREE.Mesh(
@@ -202,6 +202,69 @@ function drawVermilionChop(g: CanvasRenderingContext2D, x: number, y: number, w:
 }
 
 function settingHelpOf(rawTitle: string): { title: string; lines: string[] } {
+  if (/总音量|Master Volume/i.test(rawTitle)) {
+    return {
+      title: '总音量',
+      lines: [
+        '统一调节音乐、音效与人物配音的整体输出音量（0%–100%）。',
+        '按左右方向键或点击两侧箭头可按 10% 增减，即时生效。',
+      ],
+    };
+  }
+  if (/音乐音量|音乐：|Music Volume|Music/i.test(rawTitle)) {
+    return {
+      title: '音乐音量',
+      lines: [
+        '调节古窑、战斗与首领配乐的音量（0%–100%）。',
+        '与对话压低及曲目淡入淡出按比例叠加，不会互相覆盖。',
+      ],
+    };
+  }
+  if (/音效音量|音效：|SFX Volume|SFX/i.test(rawTitle)) {
+    return {
+      title: '音效音量',
+      lines: [
+        '调节刀剑斩击、破势弹反、界面点击与风雨环境声的音量（0%–100%）。',
+        '按左右方向键或点击两侧箭头可按 10% 增减。',
+      ],
+    };
+  }
+  if (/语音音量|语音：|Voice Volume|Voice/i.test(rawTitle)) {
+    return {
+      title: '语音音量',
+      lines: [
+        '调节剧情对白与角色配音的音量（0%–100%）。',
+        '调至 0% 可静音配音并仅保留文字字幕。',
+      ],
+    };
+  }
+  if (/震屏强度|震屏|Screen Shake/i.test(rawTitle)) {
+    return {
+      title: '震屏强度',
+      lines: [
+        '调节重击、破势与受击时的镜头震动幅度（0%–100%）。',
+        '容易晕屏时可调低或关闭，不影响顿帧与打击判定。',
+      ],
+    };
+  }
+  if (/闪白效果|闪白|Screen Flash/i.test(rawTitle)) {
+    return {
+      title: '闪白效果',
+      lines: [
+        '控制一闪、破势、重创与处决时是否触发全屏闪白或血红闪光。',
+        '对强闪光敏感的玩家建议关闭，不影响其余战斗特效。',
+      ],
+    };
+  }
+  if (/打开日志文件夹|Log Folder/i.test(rawTitle)) {
+    return {
+      title: '打开日志文件夹',
+      lines: [
+        '在系统文件管理器中打开本地错误与崩溃日志目录。',
+        '日志仅存于本机，不会自动上传；反馈问题时可附上最近日志。',
+      ],
+    };
+  }
   if (/试一下震动|Test.*Vibrate|Test.*Rumble/i.test(rawTitle)) {
     return {
       title: '测试震动',
@@ -432,6 +495,7 @@ export class PauseMenu {
   private rows: Row[] = [];
   private rowRects: HitRowRect[] = [];
   private toggleGeoms = new Map<number, { on: boolean; x0: number; midX: number; x1: number }>();
+  private stepperGeoms = new Map<number, { x0: number; midX: number; x1: number }>();
   private t = 0;
   private openT = 0;
   private pageT = 0;
@@ -646,7 +710,7 @@ export class PauseMenu {
       ];
     }
     if (this.page === 'set') {
-      return h.settings.filter(s => !s.show || s.show()).map((s, i) => ({ id: s.id ?? `s${i}`, label: s.label, run: s.run }));
+      return h.settings.filter(s => !s.show || s.show()).map((s, i) => ({ id: s.id ?? `s${i}`, label: s.label, run: s.run, step: s.step }));
     }
     if (this.page === 'askTitle') return [{ id: 'yesTitle', label: () => '存盘退出' }, { id: 'no', label: () => '继续留下' }];
     return [{ id: 'yes', label: () => '确认归返古窑' }, { id: 'no', label: () => '再战片刻' }];
@@ -874,6 +938,19 @@ export class PauseMenu {
     if (this.page !== target) this.go(target);
   }
 
+  private stepSetting(dir: -1 | 1) {
+    const r = this.rows[this.sel];
+    if (!r) return;
+    if (r.step) {
+      r.step(dir);
+      cue('tick', 0.4);
+      this.rows = this.build();
+      this.sel = Math.min(this.sel, Math.max(0, this.rows.length - 1));
+    } else {
+      this.ok();
+    }
+  }
+
   private key(e: KeyboardEvent) {
     const k = e.key.toLowerCase();
     if (!this.on || e.ctrlKey || e.metaKey || e.altKey || /^f\d+$/.test(k)) return;
@@ -902,7 +979,7 @@ export class PauseMenu {
     else if (glossaryKey) this.toggleGlossary();
     else if (heroTabKey) this.stepHeroTab(k === 'q' || k === 'arrowleft' || k === 'a' ? -1 : 1);
     else if (setTabKey) this.switchSettingsTab(this.page === 'set');
-    else if (setCycleKey) this.ok();
+    else if (setCycleKey) this.stepSetting(k === 'arrowleft' || k === 'a' ? -1 : 1);
     else if (k === 'enter' || k === ' ' || k === 'j') { if (this.inBuild) this.listOk(); else this.ok(); }
     else this.back();
   }
@@ -1114,10 +1191,13 @@ export class PauseMenu {
         this.sel = hitIdx;
         if (touch) PAD.device = 'touch';
         const tg = this.toggleGeoms.get(hitIdx);
+        const sg = this.stepperGeoms.get(hitIdx);
         if (tg && x >= tg.x0 && x <= tg.x1) {
           const wantOn = x < tg.midX;
           if (wantOn !== tg.on) this.ok();
           else cue('tick', 0.2);
+        } else if (sg && x >= sg.x0 && x <= sg.x1 && this.rows[hitIdx]?.step) {
+          this.stepSetting(x < sg.midX ? -1 : 1);
         } else {
           this.ok();
         }
@@ -1507,6 +1587,7 @@ export class PauseMenu {
 
     this.setPlane.set(pKey, W, H, (g, _cw, _ch, dpr) => {
       this.toggleGeoms.clear();
+      this.stepperGeoms.clear();
       const b = Math.max(1, Math.round(dpr));
       const clipX = Math.round((xMin - 2) * dpr);
       const clipY = Math.round(viewTop * dpr);
@@ -1691,6 +1772,7 @@ export class PauseMenu {
             const rightEdge = rx + rw - padX;
             const leftEdge = rightEdge - minSpan;
             const valCx = Math.round((leftEdge + rightEdge) * 0.5);
+            this.stepperGeoms.set(realIdx, { x0: (leftEdge - triW - arrowPad) / dpr, midX: valCx / dpr, x1: (rightEdge + triW + arrowPad) / dpr });
             const triCol = sel ? '#f0ca72' : '#9c8c72';
             const drawTri = (tipX: number, dir: -1 | 1) => {
               g.fillStyle = triCol;
@@ -1707,7 +1789,7 @@ export class PauseMenu {
           }
         } else {
           bodyText(g, full, rx + padX, bodyMidY(midY, fpx), fpx, sel ? '#fff8e8' : '#e4dcd0', 'left', '#06070b');
-          const actWord = r.id === 'reset' ? t('重置') : t('测试');
+          const actWord = r.id === 'reset' ? t('重置') : r.id === 'openLogs' ? t('打开') : r.id === 'quitDesktop' ? t('退出') : t('测试');
           const apx = Math.max(Math.round(13 * dpr), Math.min(Math.round(rh * 0.42), Math.round(16.5 * tk * dpr)));
           const btnH = Math.max(Math.round(24 * dpr), Math.round(rh * 0.62));
           const btnW = Math.max(Math.round(68 * kk * dpr), Math.ceil(bodyW(actWord, apx)) + Math.round(28 * kk * dpr));
@@ -1957,7 +2039,7 @@ export class PauseMenu {
         else if (n.down) this.moveSel(1);
         else if (this.inBuild && this.host.buildTabs && (n.left || n.right || n.lb || n.rb)) this.stepHeroTab(n.left || n.lb ? -1 : 1);
         else if (this.inSettings && (n.lb || n.rb)) this.switchSettingsTab(this.page === 'set');
-        else if ((n.left || n.right) && (this.page === 'set' || (this.page === 'keys' && this.rows[this.sel]?.id === 'preset'))) this.ok();
+        else if ((n.left || n.right) && (this.page === 'set' || (this.page === 'keys' && this.rows[this.sel]?.id === 'preset'))) this.stepSetting(n.left ? -1 : 1);
         if (n.ok) { if (this.inBuild) this.listOk(); else this.ok(); }
         else if (n.rs && this.inBuild && this.heroTab > 0) this.toggleGlossary();
         else if (n.back || (this.inBuild && n.select)) this.back();

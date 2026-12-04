@@ -4,7 +4,65 @@
 // exposes IPC for Achievements, Cloud Save, Rich Presence, Display Mode, Overlay auto-pause, and safe Quit.
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, protocol, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, screen, shell } = require('electron');
+
+// Local crash & error log writer (zero external telemetry; written strictly under userData/logs)
+const LOG_MAX_BYTES = 512 * 1024;
+const LOG_RECENT_MAX = 40;
+const recentLogEntries = [];
+let logBurstWindowStart = 0;
+let logBurstCount = 0;
+
+function getLogDir() {
+  const dir = path.join(app.getPath('userData'), 'logs');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function getLogFilePath() {
+  return path.join(getLogDir(), 'unseen-blade.log');
+}
+
+function writeLocalLog(level, source, message, detail = '') {
+  try {
+    const now = Date.now();
+    if (now - logBurstWindowStart > 60_000) {
+      logBurstWindowStart = now;
+      logBurstCount = 0;
+    }
+    logBurstCount++;
+    if (logBurstCount > 80) return;
+
+    const ver = typeof app.getVersion === 'function' ? app.getVersion() : '0.0.0';
+    const stamp = new Date(now).toISOString();
+    const cleanMsg = String(message || '').replace(/\r?\n/g, ' ').slice(0, 1200);
+    const cleanDetail = detail ? `\n${String(detail).slice(0, 4000)}` : '';
+    const line = `[${stamp}] [v${ver}] [${level}] [${source}] ${cleanMsg}${cleanDetail}\n`;
+
+    recentLogEntries.push(line.trim());
+    if (recentLogEntries.length > LOG_RECENT_MAX) recentLogEntries.shift();
+
+    const filePath = getLogFilePath();
+    try {
+      const st = fs.statSync(filePath);
+      if (st.size >= LOG_MAX_BYTES) {
+        const prev = path.join(getLogDir(), 'unseen-blade.prev.log');
+        try { fs.unlinkSync(prev); } catch { /* none */ }
+        fs.renameSync(filePath, prev);
+      }
+    } catch { /* first write */ }
+    fs.appendFileSync(filePath, line, 'utf8');
+  } catch { /* never crash while logging */ }
+}
+
+process.on('uncaughtException', (err) => {
+  writeLocalLog('FATAL', 'main:uncaughtException', err?.message || String(err), err?.stack || '');
+});
+process.on('unhandledRejection', (reason) => {
+  const msg = reason && typeof reason === 'object' && 'message' in reason ? reason.message : String(reason);
+  const stack = reason && typeof reason === 'object' && 'stack' in reason ? reason.stack : '';
+  writeLocalLog('ERROR', 'main:unhandledRejection', msg, stack);
+});
 
 // Set this to your official Steam AppID once Steamworks approves your app (0 = dev / steam_appid.txt mode).
 const PRODUCTION_APP_ID = 0;
@@ -223,10 +281,26 @@ function createWindow() {
   });
   win.webContents.on('did-fail-load', (_e, code, desc, url) => {
     console.error('[steam] Renderer failed to load:', code, desc, url);
+    writeLocalLog('ERROR', 'renderer:did-fail-load', `code=${code} desc=${desc} url=${url}`);
+  });
+  win.webContents.on('render-process-gone', (_e, details) => {
+    const info = `reason=${details?.reason ?? 'unknown'} exitCode=${details?.exitCode ?? 'n/a'}`;
+    console.error('[steam] Renderer process gone:', info);
+    writeLocalLog('FATAL', 'renderer:render-process-gone', info, recentLogEntries.slice(-8).join('\n'));
+  });
+  win.on('unresponsive', () => {
+    console.error('[steam] Main window unresponsive');
+    writeLocalLog('WARN', 'window:unresponsive', 'Renderer window stopped responding');
+  });
+  win.on('responsive', () => {
+    writeLocalLog('INFO', 'window:responsive', 'Renderer window resumed responding');
   });
   win.webContents.on('console-message', (ev) => {
     if (ev && (ev.level === 'warning' || ev.level === 'error')) {
       console.error(`[renderer:${ev.level}] ${ev.message} (${ev.sourceId}:${ev.lineNumber})`);
+      if (ev.level === 'error') {
+        writeLocalLog('ERROR', 'renderer:console', `${ev.message} (${ev.sourceId}:${ev.lineNumber})`);
+      }
     }
   });
 
@@ -283,6 +357,11 @@ app.whenReady().then(() => {
   });
 
   if (!initSteamworks()) return;
+  writeLocalLog(
+    'INFO',
+    'main:boot',
+    `platform=${process.platform}/${process.arch} electron=${process.versions.electron} steamReady=${!!steamClient} appId=${steamAppId} lang=${steamLanguage || 'default'}`,
+  );
 
   // Bind Steam Overlay auto-pause notification when supported by the installed steamworks.js version
   try {
@@ -362,6 +441,25 @@ app.whenReady().then(() => {
       applyDisplayMode(mainWin, mode);
     }
     return currentDisplayMode;
+  });
+  ipcMain.on('ub:log:error', (_e, payload) => {
+    if (!payload || typeof payload !== 'object') return;
+    const kind = String(payload.kind || 'error');
+    const loc = payload.source ? ` (${payload.source}:${payload.line ?? 0}:${payload.col ?? 0})` : '';
+    const build = payload.build ? ` [build ${payload.build}]` : '';
+    writeLocalLog('ERROR', `renderer:${kind}`, `${payload.message || 'Unknown error'}${loc}${build}`, payload.stack || '');
+  });
+  ipcMain.handle('ub:log:openDir', async () => {
+    try {
+      const dir = getLogDir();
+      if (!fs.existsSync(getLogFilePath())) {
+        writeLocalLog('INFO', 'main:logDir', 'Opened local diagnostics log folder');
+      }
+      const errMsg = await shell.openPath(dir);
+      return !errMsg;
+    } catch {
+      return false;
+    }
   });
   ipcMain.on('ub:app:quit', () => {
     if (isQuitting) return;

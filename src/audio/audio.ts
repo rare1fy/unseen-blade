@@ -31,8 +31,29 @@ export const VOICE_LINES: Record<string, string> = {
   death: '不……你以为这就结束了？',
 };
 
+export type AudioBus = 'master' | 'music' | 'sfx' | 'voice';
+
 class AudioEngine {
   ctx: AudioContext | null = null; master!: GainNode; sfx!: GainNode; music!: GainNode; voice!: GainNode; lp?: BiquadFilterNode; private noFilter = false; duck!: GainNode; private bandHi?: BiquadFilterNode; private bandLo?: BiquadFilterNode; private bandK = 0;
+  /** D1: user volume stages in series with duck/fade/recover nodes so settings always multiply and never get overwritten */
+  volMaster?: GainNode; volMusic?: GainNode; volSfx?: GainNode; volVoice?: GainNode;
+  readonly vols: Record<AudioBus, number> = { master: 1, music: 1, sfx: 1, voice: 1 };
+  getVolume(bus: AudioBus): number { return this.vols[bus]; }
+  setVolume(bus: AudioBus, v: number): number {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 1));
+    this.vols[bus] = clamped;
+    const node = bus === 'master' ? this.volMaster : bus === 'music' ? this.volMusic : bus === 'sfx' ? this.volSfx : this.volVoice;
+    if (node && this.ctx) {
+      const t = this.now();
+      try {
+        node.gain.cancelScheduledValues(t);
+        node.gain.setTargetAtTime(clamped, t, 0.015);
+      } catch {
+        node.gain.value = clamped;
+      }
+    }
+    return clamped;
+  }
   /** 11-18 混音 (用户：「音效……听起来很乱」): the hero's own sounds (her blade, her steps) on their own bus; the world's (foes, props,
    *  ambience) under `hush`, which dips when her blow lands; both send a little into a room reverb (setRoom) that glues them */
   /** act-50: the win / lose stings, whole (the user's own files run ~13 s) — on their own bus so the next scene's music can fade them */
@@ -178,12 +199,15 @@ class AudioEngine {
     // act-129: on WeChat mini-game (noFilter), route master directly into glue.js's native outGate without DynamicsCompressorNode
     // (whose lookahead buffer causes sharp electrical pops when closing the mini-game!)
     this.master = ctx.createGain();
+    this.volMaster = ctx.createGain();
+    this.volMaster.gain.value = this.vols.master;
     if (noFilter) {
       this.master.gain.value = 0.85;
-      this.master.connect(ctx.destination);
+      this.master.connect(this.volMaster);
+      this.volMaster.connect(ctx.destination);
     } else {
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -2.5; comp.knee.value = 0; comp.ratio.value = 20; comp.attack.value = 0.001; comp.release.value = 0.12;
-      this.master.gain.value = 0.9; this.master.connect(comp); comp.connect(ctx.destination);
+      this.master.gain.value = 0.9; this.master.connect(this.volMaster); this.volMaster.connect(comp); comp.connect(ctx.destination);
     }
     this.duck = ctx.createGain();
     if (noFilter) this.duck.connect(this.master);
@@ -192,19 +216,22 @@ class AudioEngine {
       this.bandLo = ctx.createBiquadFilter(); this.bandLo.type = 'lowpass'; this.bandLo.frequency.value = 20000; this.bandLo.Q.value = 0.7;
       this.bandHi.connect(this.bandLo); this.bandLo.connect(this.master); this.duck.connect(this.bandHi);
     }
-    this.hush = ctx.createGain(); this.hush.connect(this.duck);
+    this.volSfx = ctx.createGain(); this.volSfx.gain.value = this.vols.sfx; this.volSfx.connect(this.duck);
+    this.volMusic = ctx.createGain(); this.volMusic.gain.value = this.vols.music; this.volMusic.connect(this.duck);
+    this.hush = ctx.createGain(); this.hush.connect(this.volSfx);
     this.sfx = ctx.createGain(); this.sfx.gain.value = 0.72; this.sfx.connect(this.hush);
-    this.hero = ctx.createGain(); this.hero.gain.value = 0.85; this.hero.connect(this.duck);
-    this.sting = ctx.createGain(); this.sting.connect(this.duck);
+    this.hero = ctx.createGain(); this.hero.gain.value = 0.85; this.hero.connect(this.volSfx);
+    this.sting = ctx.createGain(); this.sting.connect(this.volMusic);
     this.conv = ctx.createConvolver(); this.send = ctx.createGain(); this.wet = ctx.createGain(); this.wet.gain.value = 0;
-    this.sfx.connect(this.send); this.hero.connect(this.send); this.send.connect(this.conv); this.conv.connect(this.wet); this.wet.connect(this.duck);
-    this.musicHush = ctx.createGain(); this.musicHush.connect(this.duck);
+    this.sfx.connect(this.send); this.hero.connect(this.send); this.send.connect(this.conv); this.conv.connect(this.wet); this.wet.connect(this.volSfx);
+    this.musicHush = ctx.createGain(); this.musicHush.connect(this.volMusic);
     // (act-43 反馈：「BGM要降低一点音量」: 0.42 → 0.3, about −3 dB)
     this.music = ctx.createGain(); this.music.gain.value = MUSIC_BASE;
     if (noFilter) this.music.connect(this.musicHush);
     else { this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 18000; this.lp.Q.value = 0.7; this.music.connect(this.lp); this.lp.connect(this.musicHush); }
     this.setRoom(this.room);
-    this.voice = ctx.createGain(); this.voice.gain.value = 1.0; this.voice.connect(this.master);
+    this.volVoice = ctx.createGain(); this.volVoice.gain.value = this.vols.voice; this.volVoice.connect(this.master);
+    this.voice = ctx.createGain(); this.voice.gain.value = 1.0; this.voice.connect(this.volVoice);
     void Promise.all((o.warm ?? []).map(n => this.warm(n))).then(() => firstSoundsIn());
     // Defer bulk SFX decoding on mini-games until well after cold-start & first-screen stabilization (2600ms),
     // then trickle strictly 1 sample at a time so Android/iOS CPUs register 0% launch jank while still keeping
@@ -723,7 +750,7 @@ function loadingSound(sample: string, volume: number) {
     const player = wx.createInnerAudioContext();
     const release = () => player.destroy();
     player.onEnded?.(release); player.onError?.(release);
-    player.volume = volume;
+    player.volume = volume * audio.vols.master * audio.vols.sfx;
     player.src = byName[sample];
     player.play();
   } catch (error) { console.warn('[audio] loading blade', error); }

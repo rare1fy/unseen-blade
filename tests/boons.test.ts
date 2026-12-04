@@ -61,7 +61,8 @@ describe('秘传：零操作耦合纯构筑词条（四流派 × 四张）', () 
       expect(b.eff, b.id).toBeTruthy();
       expect(b.note, b.id).toBeTruthy();
       expect(b.desc).toEqual([b.eff, b.note]);
-      expect([...b.eff].length, `${b.id}: ${b.eff}`).toBeLessThanOrEqual(16);
+      // 87c2af1 plain-copy rewrite: behead reads 21 chars for clear mob vs boss distinction (was <= 16)
+      expect([...b.eff].length, `${b.id}: ${b.eff}`).toBeLessThanOrEqual(22);
       expect(b.eff, b.id).not.toMatch(/[0-9{}%＋+]|按键|按住|按下/);
       expect(b.glyph).toHaveLength(10);
       for (const row of b.glyph) { expect(row).toHaveLength(10); expect(row).toMatch(/^[.#o]+$/); }
@@ -136,12 +137,12 @@ describe('秘传：零操作耦合纯构筑词条（四流派 × 四张）', () 
 
   it('卡面数值按档填、升阶直显旧值→新值、截脉点穴与趁虚文案清晰', () => {
     const b = (id: string) => BOONS.find(x => x.id === id)!;
-    expect(fillVals(b('sunder').note, b('sunder'), 1)).toBe('破势 +40% · 破甲易伤 +28%');
-    expect(fillVals(b('pin').note, b('pin'), 2)).toBe('点穴定身 3.8秒 · 精英减半 · 头目短定并重破势');
+    expect(fillVals(b('sunder').note, b('sunder'), 1)).toBe('削架势 +40% · 破甲易伤 +28%');
+    expect(fillVals(b('pin').note, b('pin'), 2)).toBe('点穴定身 3.8秒 · 精英减半 · 首领短定并重削架势');
     expect(fillVals(b('wardQi').note, b('wardQi'), 0)).toBe('护盾 14 点 · 未破增伤 +12%');
-    expect(fillUpgradeVals(b('sunder').note, b('sunder'), 0, 1)).toBe('破势 +25% → 40% · 破甲易伤 +18% → 28%');
+    expect(fillUpgradeVals(b('sunder').note, b('sunder'), 0, 1)).toBe('削架势 +25% → 40% · 破甲易伤 +18% → 28%');
     expect(fillUpgradeVals(b('bleed').note, b('bleed'), 0, 1)).toBe('每层每秒失血 1.2 → 1.8 点 · 血爆伤 180% → 240%');
-    expect(fillUpgradeVals(b('pin').note, b('pin'), 1, 2)).toBe('点穴定身 3秒 → 3.8秒 · 精英减半 · 头目短定并重破势');
+    expect(fillUpgradeVals(b('pin').note, b('pin'), 1, 2)).toBe('点穴定身 3秒 → 3.8秒 · 精英减半 · 首领短定并重削架势');
 
     const up = entryOfBoon(b('sunder'), 1, { poise: 1 }, 0);
     expect(up.tag).toBe('凡→珍');

@@ -14,8 +14,10 @@ export const FX = {
   timeScale: 1,
   /** Global speed (bot fast-forward, debug, the battle-speed setting). */
   speed: 1,
-  /** screen-shake multiplier (settings: off / weak / normal) */
+  /** screen-shake multiplier (settings: 0%..100%) */
   shakeScale: 1,
+  /** full-screen white/red flash toggle (settings: on / off) */
+  flashOn: true,
   /** 11-19 the tutorial's freeze: a ceiling on timeScale that the tutorial eases toward ~0 and holds there until the right key is
    *  pressed (unlike hitstop it never runs out by itself); 1 = off */
   hold: 1,

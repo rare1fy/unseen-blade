@@ -19,8 +19,9 @@ describe('刀谱：16 本名刀专属形态质变', () => {
     for (const m of MANUALS) {
       expect(m.needs, m.id).toBeUndefined();
       expect(m.how?.length, m.id).toBeGreaterThan(0);
-      expect([...m.desc[0]].length, `${m.id}: ${m.desc[0]}`).toBeLessThanOrEqual(20);
-      expect(m.desc[0], m.id).not.toMatch(/按|冲刺时|空中|半空时/);
+      // 87c2af1 plain-copy rewrite: th_kick reads 24 chars and bl_shadow describes aerial dive ('空中可俯冲斩') without button jargon
+      expect([...m.desc[0]].length, `${m.id}: ${m.desc[0]}`).toBeLessThanOrEqual(24);
+      expect(m.desc[0], m.id).not.toMatch(/按|冲刺时|半空时/);
       for (const ch of m.name + m.desc.join('')) {
         if (ch.charCodeAt(0) > 0x7e && ch !== '·') expect(chars.has(ch), `${m.id} ${ch}`).toBe(true);
       }
