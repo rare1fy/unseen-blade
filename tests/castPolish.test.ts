@@ -35,25 +35,37 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
     const zeroQuad: string[] = [];
     const wideFaces: string[] = [];
     const untapered: string[] = [];
+    const brokenStickers: string[] = [];
+
+    const isSkinLike = (hex: number): boolean => {
+      const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+      const warm = r >= 135 && g >= 82 && b >= 52 && (r - g) >= 12 && (r - b) >= 20 && !(r > 180 && g > 150 && b < 95 && (g - b) > 70);
+      const pale = r >= 110 && g >= 120 && b >= 110 && r <= 235 && g <= 240 && b <= 235 && Math.abs(r - g) <= 28 && Math.abs(g - b) <= 28;
+      return warm || pale;
+    };
 
     for (const d of humans) {
       const vc = d.build();
       const spec = prepareActorFaceModel(vc, d.id);
+      if (!spec) {
+        if (!d.id.startsWith('nr_chess_b')) brokenStickers.push(`${d.id}:noSpec`);
+        continue;
+      }
       const headCells = [...vc.cells.values()].filter(c => c.part === 'head');
       if (!headCells.length) continue;
 
       const yMin = Math.min(...headCells.map(c => c.y));
       // Measure actual front face plane width (at the face plane z = spec.zFace - 1, excluding hoods/helm cheek-plates/hair curtains)
-      const faceZ = spec ? spec.zFace - 1 : Math.max(...headCells.map(c => c.z));
+      const faceZ = spec.zFace - 1;
       const frontCells = headCells.filter(c => c.z === faceZ);
       const midW = new Set(frontCells.filter(c => c.y >= yMin + 3 && c.y <= yMin + 6).map(c => c.x)).size;
       const craniumW = new Set(headCells.filter(c => c.y >= yMin + 5 && c.y <= yMin + 8 && c.z >= 0).map(c => c.x)).size;
       const chinW = new Set(headCells.filter(c => c.y === yMin && c.z >= 0).map(c => c.x)).size;
       const maxAllowed = /^(hj_boss|hj_brute|ly_boss|xp_chain|killer_big)/.test(d.id) ? 14 : 12;
       if (midW > maxAllowed && !d.id.endsWith('_classic') && !d.id.startsWith('killer_')) {
-        wideFaces.push(`${d.id}:midW=${midW}>${maxAllowed}(faceZ=${faceZ},yMin=${yMin},spec=${spec?.zFace})`);
+        wideFaces.push(`${d.id}:midW=${midW}>${maxAllowed}(faceZ=${faceZ},yMin=${yMin},spec=${spec.zFace})`);
       }
-      if (spec && spec.zFace < 5) {
+      if (spec.zFace < 5) {
         zeroQuad.push(`${d.id}:badZFace=${spec.zFace}`);
       }
       const hasChinWrap = /^(killer_|nr_chess_b|nr_potter|nr_blowdart|nr2_boss|wl_oil|xp_conscript_b)/.test(d.id);
@@ -61,24 +73,53 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
         untapered.push(`${d.id}:chinW=${chinW},craniumW=${craniumW}`);
       }
 
-      if (spec) {
-        let quads = 0;
-        for (let x = spec.x0; x < spec.x1; x++) {
-          for (let y = spec.y0; y < spec.y1; y++) {
-            const cell = vc.get(x, y, spec.zFace - 1);
-            if (!cell || cell.part !== 'head') continue;
-            if (vc.get(x, y, spec.zFace)?.part === 'head') continue;
-            quads++;
+      // Exhaustive zero-defect sticker face audit across every exposed skin voxel
+      let quads = 0;
+      let nonSkinExposed = 0;
+      let glowExposed = 0;
+      let jawOnSkinZ = 0;
+      let noseRemaining = 0;
+      for (let x = spec.x0; x < spec.x1; x++) {
+        for (let y = spec.y0; y < spec.y1; y++) {
+          const front = vc.get(x, y, spec.zFace);
+          const cell = vc.get(x, y, faceZ);
+          if (cell && cell.part === 'jaw') jawOnSkinZ++;
+          if (front && front.part === 'head' && x >= -1 && x <= 0 && y >= spec.y0 && y <= spec.y1 - 2 && isSkinLike(front.c)) {
+            noseRemaining++;
+          }
+          if (!cell || cell.part !== 'head') continue;
+          if (front && front.part === 'head') continue;
+          quads++;
+          if (cell.g > 0) glowExposed++;
+          if (cell.c !== spec.skin && cell.c !== spec.skinShade) {
+            const isIntentionalHair =
+              (d.id === 'xp_boss' && y >= 51 && (x === -1 || x === 0)) ||
+              (d.id === 'gen_luxun' && y >= 47 && (x === -4 || x === 2));
+            if (!isIntentionalHair) nonSkinExposed++;
           }
         }
-        const minQuads = (spec.blindfolded || spec.maskedLower) ? 6 : 24;
-        if (quads < minQuads) zeroQuad.push(`${d.id}:quads=${quads}<${minQuads}(zFace=${spec.zFace},y=${spec.y0}..${spec.y1})`);
+      }
+      let blockedEyes = 0;
+      if (!spec.blindfolded) {
+        const eyeYWorld = spec.y1 - 1 - Math.floor(spec.eyeY / (spec.resScale ?? 2));
+        for (let x = spec.x0 + 1; x < spec.x1 - 1; x++) {
+          for (let y = Math.max(spec.y0, eyeYWorld - 1); y <= Math.min(spec.y1 - 1, eyeYWorld + 1); y++) {
+            const f = vc.get(x, y, spec.zFace);
+            if (f && (f.part === 'head' || f.part === 'jaw')) blockedEyes++;
+          }
+        }
+      }
+      const minQuads = (spec.blindfolded || spec.maskedLower) ? 16 : 24;
+      if (quads < minQuads) zeroQuad.push(`${d.id}:quads=${quads}<${minQuads}(zFace=${spec.zFace},y=${spec.y0}..${spec.y1})`);
+      if (nonSkinExposed > 0 || glowExposed > 0 || jawOnSkinZ > 0 || noseRemaining > 0 || blockedEyes > 0) {
+        brokenStickers.push(`${d.id}:nonSkin=${nonSkinExposed},glow=${glowExposed},jawZ=${jawOnSkinZ},nose=${noseRemaining},blkEye=${blockedEyes}`);
       }
     }
 
     expect(wideFaces).toEqual([]);
     expect(untapered).toEqual([]);
     expect(zeroQuad).toEqual([]);
+    expect(brokenStickers).toEqual([]);
   });
 
   it('face-demo preview pipeline produces full 2x sticker faces for all named bosses, generals, NPCs & soldiers', async () => {
@@ -99,7 +140,13 @@ describe('all-cast Liu-Bai-spec sculpt & serious martial motion invariants', () 
       gen_huatuo: 'huatuo', gen_zhangliao: 'zhangliao',
     };
     const broken: string[] = [];
-    for (const id of [...Object.keys(DEMO_MAP), ...BOSS_IDS, 'hj_blade', 'ly_halberd', 'xp_frost', 'wl_spear', 'cx_guard']) {
+    for (const id of [
+      ...Object.keys(DEMO_MAP),
+      ...BOSS_IDS,
+      'hj_blade', 'ly_halberd', 'xp_frost', 'xp_assassin', 'xp_assassin_e', 'xp_needle', 'xp_needle_e',
+      'wl_spear', 'wl_spear_b', 'wl_oil', 'wl_oil_e', 'wl_diver', 'wl_diver_e',
+      'cx_club', 'cx_guard', 'nr_potter', 'nr_blowdart', 'wen_smith', 'wen_elder', 'wen_guard',
+    ]) {
       const def = ROSTER.find(d => d.id === id);
       if (!def) continue;
       const vc = def.build();

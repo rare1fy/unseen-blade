@@ -450,9 +450,9 @@ function buildFather(): V {
     sculptHead(v, { y0: h0, y1: h0 + 10, w: 5, F: 4, zBack: -5, skin: C.SKIN, skinD: C.SKIN_D, style: 'heroic', earY: h0 + 4 });
     v.paint(q => (q.part === 'head' && q.c === C.SKIN && (q.y >= h0 + 8 || q.z <= -3 || ((q.x <= -5 || q.x >= 4) && q.y >= h0 + 5)) ? C.HAIR : null));
     C2(v, 'head', -5, h0 + 11, -5, 4, h0 + 11, 4, C.HAIR, 2);
-    B(v, 'head', -3, h0 + 6, 5, -2, h0 + 6, 5, C.EYE); B(v, 'head', 1, h0 + 6, 5, 2, h0 + 6, 5, C.EYE);
+    B(v, 'head', -3, h0 + 6, 4, -2, h0 + 6, 4, C.EYE); B(v, 'head', 1, h0 + 6, 4, 2, h0 + 6, 4, C.EYE);
     B(v, 'head', -1, h0 + 4, 5, 0, h0 + 5, 5, C.SKIN_D);
-    B(v, 'head', -4, h0, 5, 3, h0 + 2, 5, C.BEARD); B(v, 'head', -3, h0 + 3, 5, -2, h0 + 3, 5, C.BEARD); B(v, 'head', 1, h0 + 3, 5, 2, h0 + 3, 5, C.BEARD);
+    B(v, 'head', -3, h0, 4, 2, h0 + 1, 4, C.BEARD);
     B(v, 'head', -5, h0 + 1, -1, -5, h0 + 3, 3, C.BEARD); B(v, 'head', 4, h0 + 1, -1, 4, h0 + 3, 3, C.BEARD);
     C2(v, 'head', -2, h0 + 12, -3, 1, h0 + 15, 0, C.HAIR, 1); B(v, 'head', -3, h0 + 12, -4, 2, h0 + 12, 1, C.BAND);
   }

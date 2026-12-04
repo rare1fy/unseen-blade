@@ -95,7 +95,7 @@ function assassin(elite: boolean): V {
   // sleek Liu-Bai-spec tapered masked head; ELITE gets horned dark-iron brow diadem + long glowing cyan tails!
   sculptHead(v, { y0: 39, y1: 50, w: 5, F: 5, zBack: -5, skin: BLK, skinD: BLK_D, style: 'scholar', ears: false });
   cbox2(v, 'head', -4, 51, -4, 3, 51, 3, BLK_L, 2);
-  B(v, 'head', -4, 45, 5, 3, 46, 5, CSK_D).sym(2, 46, 5, elite ? ICE_L : 0xe4eef4, g);
+  B(v, 'head', -4, 45, 5, 3, 47, 5, CSK).sym(2, 46, 5, elite ? ICE_L : 0xe4eef4, g);
   B(v, 'head', -1, 42, 6, 0, 44, 6, BLK);
   v.paint(q => (q.y === 48 && q.c === BLK ? BAND : null), 'head');
   if (elite) {

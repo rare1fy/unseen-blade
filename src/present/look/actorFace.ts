@@ -199,6 +199,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xf0be90, skinShade: 0xd89d6e,
     clearNose: [-1, 0, 44, 44],
     clearSkinY: [42, 49],
+    microNose: true,
     browY: 3, eyeY: 6, noseY: 10, mouthY: 13,
     eyeStyle: 'bright', browStyle: 'friendly', mouthStyle: 'smile',
     browCol: '#3d281f', irisCol: '#2c1b15', irisBounce: '#7e4d2e', lipCol: '#96503c',
@@ -209,6 +210,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     x0: -4, x1: 4, y0: 39, y1: 48, zFace: 6,
     skin: 0xe5b790, skinShade: 0xc89570,
     clearSkinY: [39, 47],
+    microNose: true,
     browY: 4, eyeY: 7, noseY: 11, mouthY: 14,
     eyeStyle: 'sunao', browStyle: 'stern', mouthStyle: 'stern',
     browCol: '#695e66', irisCol: '#1b1113', lipCol: '#80473f',
@@ -225,6 +227,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     clearNose: [-1, 0, 47, 49],
     clearFrontZ: [-5, 4, 52, 52],
     clearSkinY: [44, 54],
+    microNose: true,
     beard2x: 'full_silver',
     beardCol: '#968f8a',
     beardColLight: '#bfb8b2',
@@ -261,6 +264,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xf2caa4, skinShade: 0xd4a47e,
     clearNose: [-1, 0, 45, 46],
     clearSkinY: [43, 50],
+    microNose: true,
     browY: 2, eyeY: 5, noseY: 9, mouthY: 12,
     eyeStyle: 'bright', browStyle: 'sword', mouthStyle: 'smirk',
     browCol: '#1f1820', irisCol: '#22151a', irisBounce: '#6e3438', lipCol: '#965448',
@@ -271,6 +275,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xecb98c, skinShade: 0xd0986a,
     clearNose: [-1, 0, 44, 44],
     clearSkinY: [42, 49],
+    microNose: true,
     browY: 3, eyeY: 6, noseY: 10, mouthY: 13,
     eyeStyle: 'shrewd', browStyle: 'friendly', mouthStyle: 'smile',
     browCol: '#4a362a', irisCol: '#2a1c16', lipCol: '#9a5440',
@@ -281,6 +286,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     x0: -4, x1: 4, y0: 31, y1: 38, zFace: 6,
     skin: 0xf4d2b6, skinShade: 0xdcb092,
     clearSkinY: [31, 37],
+    microNose: true,
     browY: 1, eyeY: 4, noseY: 8, mouthY: 11,
     eyeStyle: 'innocent', browStyle: 'soft', mouthStyle: 'small',
     browCol: '#26222c', irisCol: '#1c1824', irisBounce: '#4c4660', lipCol: '#b06c64',
@@ -293,6 +299,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     clearNose: [-1, 0, 46, 47],
     clearFrontZ: [-4, 3, 42, 48],
     clearSkinY: [42, 49],
+    microNose: true,
     beard2x: 'trim_dark',
     beardCol: '#262020',
     beardColLight: '#403838',
@@ -306,6 +313,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xf0c29a, skinShade: 0xd29c74,
     clearNose: [-1, 0, 43, 44],
     clearSkinY: [40, 47],
+    microNose: true,
     browY: 2, eyeY: 5, noseY: 9, mouthY: 12,
     eyeStyle: 'bright', browStyle: 'sword', mouthStyle: 'stoic',
     browCol: '#222430', irisCol: '#1e2234', irisBounce: '#4d648c', lipCol: '#9e5c52',
@@ -316,6 +324,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xe6b084, skinShade: 0xc2885e,
     clearNose: [-1, 0, 43, 44],
     clearSkinY: [40, 48],
+    microNose: true,
     browY: 3, eyeY: 6, noseY: 10, mouthY: 13,
     eyeStyle: 'grim', browStyle: 'fierce', mouthStyle: 'fierce',
     browCol: '#161218', irisCol: '#181010', lipCol: '#7e423a',
@@ -332,6 +341,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     clearNose: [-1, 0, 44, 45],
     clearFrontZ: [-5, 4, 41, 49],
     clearSkinY: [41, 49],
+    microNose: true,
     sleekEyepatch: true,
     beard2x: 'full_dark',
     beardCol: '#1d1616',
@@ -346,6 +356,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xf4ccb0, skinShade: 0xd8a888,
     clearNose: [-1, 0, 43, 44],
     clearSkinY: [41, 48],
+    microNose: true,
     browY: 3, eyeY: 6, noseY: 10, mouthY: 13,
     eyeStyle: 'noble', browStyle: 'sword', mouthStyle: 'smirk',
     browCol: '#222028', irisCol: '#1c2628', irisBounce: '#4c8076', lipCol: '#a25c54',
@@ -356,6 +367,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xe07e58, skinShade: 0xb45436,
     clearNose: [-1, 0, 51, 53],
     clearSkinY: [49, 59],
+    microNose: true,
     beard2x: 'full_dark',
     beardCol: '#b83c22',
     beardColLight: '#d85636',
@@ -374,6 +386,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     clearNose: [-1, 0, 49, 51],
     clearFrontZ: [-4, 3, 49, 49],
     clearSkinY: [47, 56],
+    microNose: true,
     beard2x: 'full_dark',
     beardCol: '#1c1514',
     beardColLight: '#382c2a',
@@ -392,6 +405,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xedc8a8, skinShade: 0xc49878,
     clearNose: [-1, 0, 45, 47],
     clearSkinY: [43, 51],
+    microNose: true,
     beard2x: 'thin_sinister',
     beardCol: '#1a1820',
     beardColLight: '#363240',
@@ -411,6 +425,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xdc9e72, skinShade: 0xb47a52,
     clearNose: [-1, 0, 43, 44],
     clearSkinY: [41, 48],
+    microNose: true,
     beard2x: 'thin_sinister',
     beardCol: '#201a1e',
     beardColLight: '#3c3238',
@@ -429,6 +444,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xe6be96, skinShade: 0xbd906c,
     clearNose: [-1, 0, 44, 45],
     clearSkinY: [42, 50],
+    microNose: true,
     beard2x: 'five_strand',
     beardCol: '#1d1a20',
     beardColLight: '#b8bcc6',
@@ -443,6 +459,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     clearNose: [-1, 0, 43, 44],
     clearFrontZ: [-4, 3, 39, 42],
     clearSkinY: [40, 47],
+    microNose: true,
     beard2x: 'full_silver',
     beardCol: '#cfd6de',
     beardColLight: '#edf2f7',
@@ -457,6 +474,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     clearNose: [-1, 0, 43, 44],
     clearFrontZ: [-4, 3, 39, 41],
     clearSkinY: [40, 47],
+    microNose: true,
     beard2x: 'trim_dark',
     beardCol: '#1c181a',
     beardColLight: '#362f32',
@@ -470,6 +488,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     skin: 0xdfaa7c, skinShade: 0xb47e54,
     clearNose: [-1, 0, 43, 44],
     clearSkinY: [40, 47],
+    microNose: true,
     beard2x: 'stubble',
     beardCol: '#241a18',
     beardColLight: '#3e302c',
@@ -499,6 +518,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     clearNose: [-1, 0, 43, 44],
     clearFrontZ: [-5, 4, 38, 42],
     clearSkinY: [40, 47],
+    microNose: true,
     beard2x: 'trim_dark',
     beardCol: '#7e8490',
     beardColLight: '#aab0bc',
@@ -513,6 +533,7 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     clearNose: [-1, 0, 43, 44],
     clearFrontZ: [-4, 3, 39, 42],
     clearSkinY: [40, 48],
+    microNose: true,
     beard2x: 'long_grey',
     beardCol: '#cfd5de',
     beardColLight: '#eef2f8',
@@ -520,6 +541,26 @@ const NAMED_SPECS: Record<string, CharFaceSpec> = {
     eyeStyle: 'cold', browStyle: 'sword', mouthStyle: 'stoic',
     browCol: '#bfc6d2', irisCol: '#18141e', lipCol: '#824d46',
     topShadowCol: 'rgba(46, 38, 62, 0.30)',
+  },
+  xp_assassin: {
+    x0: -4, x1: 4, y0: 45, y1: 48, zFace: 6,
+    skin: 0xc29e88, skinShade: 0x9c7a66,
+    clearSkinY: [45, 47],
+    maskedLower: true,
+    browY: 0, eyeY: 2, noseY: 5, mouthY: 6,
+    eyeStyle: 'masked', browStyle: 'sinister', mouthStyle: 'none',
+    browCol: '#16141a', irisCol: '#141820', irisBounce: '#426a7a', lipCol: '#583834',
+    topShadowCol: 'rgba(22, 24, 32, 0.42)',
+  },
+  xp_assassin_e: {
+    x0: -4, x1: 4, y0: 45, y1: 48, zFace: 6,
+    skin: 0xc29e88, skinShade: 0x9c7a66,
+    clearSkinY: [45, 47],
+    maskedLower: true,
+    browY: 0, eyeY: 2, noseY: 5, mouthY: 6,
+    eyeStyle: 'masked', browStyle: 'sinister', mouthStyle: 'none',
+    browCol: '#161822', irisCol: '#14242c', irisBounce: '#5ec8e0', lipCol: '#583834',
+    topShadowCol: 'rgba(22, 32, 42, 0.45)',
   },
 };
 
@@ -532,7 +573,7 @@ function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
   for (const c of vc.cells.values()) {
     if (c.part !== 'head' || !matchSkin(c.c)) continue;
     const f = vc.get(c.x, c.y, c.z + 1);
-    if (f && f.part === 'head') continue;
+    if (f) continue;
     countByZ.set(c.z, (countByZ.get(c.z) ?? 0) + 1);
   }
   let zSkin = -999;
@@ -577,7 +618,7 @@ function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
   const y0 = eyMin, y1 = eyMax + 1, spanY = y1 - y0, ch = spanY * 2;
   const isMasked =
     id === 'killer_cloak' || id === 'xp_assassin' || id === 'xp_assassin_e' ||
-    id === 'xp_needle' || id === 'xp_needle_e' || id === 'wl_oil' || id === 'wl_oil_e' ||
+    id === 'wl_oil' || id === 'wl_oil_e' ||
     id.startsWith('nr_potter') || id.startsWith('nr_blowdart') ||
     spanY <= 3;
 
@@ -591,7 +632,7 @@ function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
   const skinShade = (Math.round(ar * 0.83) << 16) | (Math.round(ag * 0.80) << 8) | Math.round(ab * 0.78);
 
   const isOccult = id.startsWith('hj_taoist') || id.startsWith('xp_frost') || id.startsWith('xp_diver') || id.startsWith('wl_diver') || id.startsWith('nr_potter') || id.startsWith('nr_blowdart');
-  const isCold = id.startsWith('cx_sword') || id.startsWith('cx_shade') || id.startsWith('cx_zhu') || id.startsWith('nr_chess_w');
+  const isCold = id.startsWith('cx_sword') || id.startsWith('cx_shade') || id.startsWith('cx_zhu') || id.startsWith('nr_chess_w') || id.startsWith('xp_needle');
   const isElderly = id.startsWith('cx_zhu') || id.startsWith('hj_taoist');
   const isRough = id.startsWith('hj_brute') || id.startsWith('hj_blade') || id.startsWith('ly_') || id === 'killer_big' || id.startsWith('xp_chain') || id.startsWith('wl_shield') || id.startsWith('cx_guard') || id.startsWith('nr_jailer') || id.startsWith('nr_halberd') || id.startsWith('nr_baipi');
 
@@ -599,20 +640,20 @@ function buildAutoSoldierSpec(vc: VoxChar, id: string): CharFaceSpec | null {
   const browStyle: BrowStyle = isOccult ? 'sinister' : (isRough ? 'fierce' : (isCold ? 'sword' : 'stern'));
   const mouthStyle: MouthStyle = isMasked ? 'none' : (isRough ? 'fierce' : 'stern');
 
-  const browY = isMasked ? Math.max(0, Math.floor(ch * 0.14)) : Math.max(1, Math.floor(ch * 0.20));
-  const eyeY = isMasked ? Math.min(ch - 3, browY + 2) : Math.min(ch - 6, browY + 3);
+  const browY = isMasked ? (ch >= 10 ? Math.max(1, Math.floor(ch * 0.16)) : Math.max(0, Math.floor(ch * 0.14))) : Math.max(1, Math.floor(ch * 0.20));
+  const eyeY = isMasked ? (ch >= 10 ? Math.min(ch - 5, browY + 2) : Math.min(ch - 3, browY + 2)) : Math.min(ch - 6, browY + 3);
   const noseY = Math.min(ch - 4, eyeY + 4);
   const mouthY = Math.min(ch - 2, noseY + 3);
 
   const beard2x: Beard2xStyle =
     isMasked ? 'none' :
     hasJawBeard ? (isElderly ? 'long_grey' : 'full_dark') :
-    (isRough && !id.startsWith('hj_mob') && !id.startsWith('cx_club') ? 'stubble' : 'none');
+    (id === 'wl_spear_b' || id === 'cx_club' || (isRough && !id.startsWith('hj_mob')) ? 'stubble' : 'none');
 
   return {
     x0, x1, y0, y1, zFace: zSkin + 1,
     skin, skinShade,
-    clearNose: [-1, 0, y0 + 1, Math.min(y1 - 2, y0 + 4)],
+    clearNose: [-1, 0, isMasked ? y0 : y0 + 1, Math.min(y1 - 2, y0 + 5)],
     clearSkinY: [y0, y1 - 1],
     maskedLower: isMasked,
     beard2x,
@@ -750,9 +791,11 @@ export function prepareActorFaceModel(vc: VoxChar, modelId: string): CharFaceSpe
       if (vc.get(x, y, spec.zFace)?.part === 'head') continue;
       if (spec.maskedLower && !isWarmSkin(cell.c) && !isPaleOrFrostSkin(cell.c)) {
         const r = (cell.c >> 16) & 255, g = (cell.c >> 8) & 255, b = cell.c & 255;
-        if (!(r < 40 && g < 35 && b < 35 && y >= cy1 - 1)) continue;
+        const isEyeOrBrow = (r < 55 && g < 50 && b < 50) || (r > 210 && g > 210 && b > 210) || cell.g > 0;
+        if (!isEyeOrBrow) continue;
       }
       cell.c = spec.skin;
+      cell.g = 0;
     }
   }
   return spec;
@@ -1204,7 +1247,7 @@ function paintFaceFrame(
         px(ex + Math.floor(eyeW / 2) - 1, yTop + 2, spec.irisCol, 2, 1);
         return;
       }
-      const eyeH = (spec.eyeStyle === 'masked') ? 1 : (expr === 'battle' && !wide ? 1 : 2);
+      const eyeH = (spec.eyeStyle === 'masked' && h < 10) ? 1 : (expr === 'battle' && !wide ? 1 : 2);
       const sclera = spec.eyeStyle === 'sinister' ? '#c2ccc8' : (spec.eyeStyle === 'cold' ? '#cbd0d6' : '#d6c8b8');
       px(ex, yTop + 2, sclera, eyeW, eyeH);
       const irisW = eyeW >= 5 ? 3 : 2;
@@ -2340,22 +2383,24 @@ export function* buildSmoothCelRigSteps(
         FI.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
     }
-    if (faceSpec.microNose && FI.length) {
-      // Petite, youthful upturned female nose (~0.80 voxel short, ~0.24 voxel ≈ 0.85 cm soft protrusion, smooth blended normals)
-      const mn = typeof faceSpec.microNose === 'object'
-        ? faceSpec.microNose
-        : { yTop: 44.62, yWing: 43.98, yTip: 43.96, yBase: 43.80, halfW: 0.25, out: 0.24 };
+    if (faceSpec.microNose && !faceSpec.maskedLower && FI.length) {
+      // Liu-Bai-spec petite smooth-shaded 3D micro-nose (supports custom object coords for Lu Zhao, exact hand-tuned coords for Liu Bai, and auto-aligned noseY for named cast)
       const z0 = faceSpec.zFace + 0.0024 / s;
-      const yTop = mn.yTop;
-      const yBase = mn.yBase;
-      const hw = mn.halfW ?? 0.25;
-      const out = mn.out ?? 0.24;
+      const isHeroine = Boolean(faceSpec.blindfolded && (faceSpec.resScale ?? 2) >= 4);
+      const scale = faceSpec.resScale ?? 2;
+      const mn = typeof faceSpec.microNose === 'object' ? faceSpec.microNose : null;
+      const yTip = mn ? mn.yTip : (isHeroine ? 43.96 : (faceSpec.y1 - (faceSpec.noseY + 0.35) / scale));
+      const yTop = mn ? mn.yTop : (isHeroine ? 44.62 : (yTip + 0.66));
+      const yWing = mn ? mn.yWing : (isHeroine ? 43.98 : (yTip + 0.02));
+      const yBase = mn ? mn.yBase : (isHeroine ? 43.80 : (yTip - 0.16));
+      const hw = mn?.halfW ?? 0.25;
+      const dz = mn?.out ?? (isHeroine ? 0.24 : 0.22);
       const verts: Array<[number, number, number]> = [
-        [ 0.00, yTop,    z0],       // 0: T (root melting flush into upper cheek/bridge)
-        [-hw,   mn.yWing, z0],      // 1: BL (left soft wing base flush on face)
-        [ hw,   mn.yWing, z0],      // 2: BR (right soft wing base flush on face)
-        [ 0.00, mn.yTip, z0 + out], // 3: NT (dainty petite tip!)
-        [ 0.00, yBase,   z0],       // 4: UM (soft underside base)
+        [ 0.00, yTop,  z0],        // 0: T (root melting flush into upper cheek/bridge)
+        [-hw,   yWing, z0],        // 1: BL (left soft wing base flush on face)
+        [ hw,   yWing, z0],        // 2: BR (right soft wing base flush on face)
+        [ 0.00, yTip,  z0 + dz],   // 3: NT (dainty petite tip!)
+        [ 0.00, yBase, z0],        // 4: UM (soft underside base)
       ];
       // Smooth blended normals so the petite nose melts organically into the face plane without hard witchy polygon creases
       const norms: Array<[number, number, number]> = [
