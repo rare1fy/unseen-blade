@@ -108,7 +108,8 @@ function tempoProgress(k: number, curve: TempoCurve): number {
 }
 
 const TELE_DUR_MELEE = 0.42;
-const TELE_DUR_ARROW = 0.36;
+const TELE_DUR_ARROW = 0.72;
+const ARROW_WIN_MIN = 0.22;
 const CLASH_WIN_LINE = 0.28;
 const HOLD_K = 0.52;
 
@@ -622,7 +623,9 @@ class DuelUi {
     }
   }
 
-  /** Option A/D Hybrid World-Space Bullet-Time Arrow Reticle: locks directly onto the 3D flying arrow with tightening vermilion-gold brackets + 「断箭·斩!」! */
+  /** Option A/D Hybrid World-Space Bullet-Time Arrow Reticle:
+   *  Rhythm-game clear DUAL-FRAME alignment — fixed vermilion target box on the arrow + shrinking bright white-silver outer brackets!
+   *  When outer brackets snap into the red target box -> blazing gold-white lock + 「斩! J」! */
   showArrowWorld(
     arrowScreenX: number,
     arrowScreenY: number,
@@ -635,100 +638,134 @@ class DuelUi {
     res: number[],
     cur: number,
     earlyWarn: boolean,
-    keyHint: string,
+    waitLabel: string,
+    slashLabel: string,
     dt: number,
     showTouchRipple: boolean,
+    previewOnly = false,
   ) {
     this.t += dt;
     this.tapFlash = Math.max(0, this.tapFlash - dt * 6.5);
     this.paintT += dt;
     this.setCinemaBars(true, dt);
-    if (this.teleP) this.teleP.mesh.visible = false;
+    if (!previewOnly && this.teleP) this.teleP.mesh.visible = false;
     if (this.clashP) this.clashP.mesh.visible = false;
 
     const shouldPaint = this.paintT >= 0.025 || hot || earlyWarn || !this.arrowRetP?.mesh.visible;
 
-    // 1. Minimal top tally bar (clean diamond notches + hint — zero bulky box blocking the arrow corridor!)
-    const TW0 = 180, TH0 = 42;
-    const tp0 = this.chainP = this.ensurePlane(this.chainP, TW0, TH0);
-    if (shouldPaint) {
-      const g = tp0.ctx;
-      g.clearRect(0, 0, TW0, TH0);
-      const gap = 24;
-      const sx = TW0 / 2 - ((n - 1) * gap) / 2;
-      for (let i = 0; i < n; i++) {
-        const nx = Math.round(sx + i * gap);
-        const st = res[i] ?? 0;
-        if (st > 0) drawPixDiamond(g, nx, 12, 7, '#e8b642', '#fff4b8', '#ffffff');
-        else if (st < 0) drawPixDiamond(g, nx, 12, 6, '#7a1c18', '#c8483c');
-        else if (i === cur) drawPixDiamond(g, nx, 12, hot ? 8 : 7, hot ? '#ffffff' : '#9ad8f4', '#ffffff', '#ffffff');
-        else drawPixDiamond(g, nx, 12, 6, '#2a323e', '#6c7c92');
+    // 1. Minimal top tally bar (clean diamond notches; hidden during telegraph preview because the telegraph banner is already on top)
+    if (!previewOnly) {
+      const TW0 = 180, TH0 = 28;
+      const tp0 = this.chainP = this.ensurePlane(this.chainP, TW0, TH0);
+      if (shouldPaint) {
+        const g = tp0.ctx;
+        g.clearRect(0, 0, TW0, TH0);
+        const gap = 24;
+        const sx = TW0 / 2 - ((n - 1) * gap) / 2;
+        for (let i = 0; i < n; i++) {
+          const nx = Math.round(sx + i * gap);
+          const st = res[i] ?? 0;
+          if (st > 0) drawPixDiamond(g, nx, 14, 7, '#e8b642', '#fff4b8', '#ffffff');
+          else if (st < 0) drawPixDiamond(g, nx, 14, 6, '#7a1c18', '#c8483c');
+          else if (i === cur) drawPixDiamond(g, nx, 14, hot ? 8 : 7, hot ? '#ffffff' : '#9ad8f4', '#ffffff', '#ffffff');
+          else drawPixDiamond(g, nx, 14, 6, '#2a323e', '#6c7c92');
+        }
+        tp0.tex.needsUpdate = true;
       }
-      if (keyHint) {
-        drawInkBrushSlash(g, 42, TW0 - 42, 30, 8, 0, 53);
-        drawPixBold(g, keyHint, TW0 / 2, 35, 1, { topCol: '#f6eedc', botCol: '#d4c4a2', outline: '#0e0a0e', shadowDepth: 1 });
-      }
-      tp0.tex.needsUpdate = true;
+      this.placePlane(tp0, topCx, topCy, Math.round(TW0 * scale), Math.round(TH0 * scale));
+    } else if (this.chainP) {
+      this.chainP.mesh.visible = false;
     }
-    this.placePlane(tp0, topCx, topCy, Math.round(TW0 * scale), Math.round(TH0 * scale));
 
-    // 2. World-space Vermilion-Gold Corner-Bracket Reticle tracking the live 3D slow-mo arrow!
-    const RW = 224, RH = 96;
+    // 2. World-space Dual-Frame Reticle (Fixed Red Target Box + Shrinking Bright White Outer Brackets -> Snap Gold to Slash!)
+    // Centered callout sits cleanly BELOW the dual-frame box so it never clips off the right shoulder or right edge!
+    const RW = 168, RH = 148;
     const rp = this.arrowRetP = this.ensurePlane(this.arrowRetP, RW, RH);
     if (shouldPaint) {
       this.paintT = 0;
       const g = rp.ctx;
       g.clearRect(0, 0, RW, RH);
-      const rcx = 64, rcy = 48; // reticle centered on left-third so callout sits cleanly to its right!
-      const clamped = Math.max(0, Math.min(1, prog));
-      const br = Math.round(30 - clamped * 14); // smoothly tightens from 30 -> 16px right onto arrow tip!
-      const arm = hot ? 10 : 8;
-      const rimOut = '#0c0508';
-      const colMain = hot ? '#fff6c0' : '#e24628';
-      const colHi = hot ? '#ffffff' : '#f2c458';
-      // 4 crisp double-stepped pixel corner brackets
+      const rcx = Math.round(RW * 0.5), rcy = 54;
+      const TARGET_R = 16;
+      const clamped = previewOnly ? 0 : Math.max(0, Math.min(1, prog));
+      const pulse = previewOnly ? Math.round(Math.sin(this.t * 14) * 2) : 0;
+      const outerR = Math.round(44 - clamped * (44 - TARGET_R)) + pulse;
+      const rimOut = '#0a0408';
+
+      // 2a. FIXED TARGET ZONE BOX (Red-vermilion inner square frame at TARGET_R = 16px — always shows the exact lock target!)
+      const tCol = hot ? '#fff6c0' : '#d83624';
+      const tHi = hot ? '#ffffff' : '#ff7b58';
+      const tSpan = TARGET_R * 2 + 1;
+      g.fillStyle = rimOut;
+      g.fillRect(rcx - TARGET_R - 1, rcy - TARGET_R - 1, tSpan + 2, 4);
+      g.fillRect(rcx - TARGET_R - 1, rcy + TARGET_R - 2, tSpan + 2, 4);
+      g.fillRect(rcx - TARGET_R - 1, rcy - TARGET_R - 1, 4, tSpan + 2);
+      g.fillRect(rcx + TARGET_R - 2, rcy - TARGET_R - 1, 4, tSpan + 2);
+      g.fillStyle = tCol;
+      g.fillRect(rcx - TARGET_R, rcy - TARGET_R, tSpan, 2);
+      g.fillRect(rcx - TARGET_R, rcy + TARGET_R - 1, tSpan, 2);
+      g.fillRect(rcx - TARGET_R, rcy - TARGET_R, 2, tSpan);
+      g.fillRect(rcx + TARGET_R - 1, rcy - TARGET_R, 2, tSpan);
+      g.fillStyle = tHi;
+      g.fillRect(rcx - TARGET_R, rcy - TARGET_R, 3, 3);
+      g.fillRect(rcx + TARGET_R - 2, rcy - TARGET_R, 3, 3);
+      g.fillRect(rcx - TARGET_R, rcy + TARGET_R - 2, 3, 3);
+      g.fillRect(rcx + TARGET_R - 2, rcy + TARGET_R - 2, 3, 3);
+
+      // Center crosshair on the arrow tip
+      g.fillStyle = rimOut;
+      g.fillRect(rcx - 6, rcy - 1, 13, 3);
+      g.fillRect(rcx - 1, rcy - 6, 3, 13);
+      g.fillStyle = hot ? '#ffffff' : '#f2c054';
+      g.fillRect(rcx - 5, rcy, 11, 1);
+      g.fillRect(rcx, rcy - 5, 1, 11);
+
+      // 2b. SHRINKING OUTER CORNER BRACKETS (Bright crisp white-cyan converging smoothly into the fixed red target box!)
+      const arm = hot ? 11 : 10;
+      const oMain = hot ? '#ffffff' : previewOnly ? '#b8e8ff' : '#eef8ff';
+      const oHi = hot ? '#ffe680' : '#7cd4f8';
       for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        const px = rcx + sx * br, py = rcy + sy * br;
+        const px = rcx + sx * outerR, py = rcy + sy * outerR;
         g.fillStyle = rimOut;
-        g.fillRect(sx < 0 ? px - 1 : px - arm - 1, py - 1, arm + 3, 4);
-        g.fillRect(px - 1, sy < 0 ? py - 1 : py - arm - 1, 4, arm + 3);
-        g.fillStyle = colMain;
-        g.fillRect(sx < 0 ? px : px - arm, py, arm + 1, 2);
-        g.fillRect(px, sy < 0 ? py : py - arm, 2, arm + 1);
-        g.fillStyle = colHi;
+        g.fillRect(sx < 0 ? px - 1 : px - arm - 1, py - 1, arm + 3, 5);
+        g.fillRect(px - 1, sy < 0 ? py - 1 : py - arm - 1, 5, arm + 3);
+        g.fillStyle = oMain;
+        g.fillRect(sx < 0 ? px : px - arm, py, arm + 1, 3);
+        g.fillRect(px, sy < 0 ? py : py - arm, 3, arm + 1);
+        g.fillStyle = oHi;
         g.fillRect(px, py, 2, 2);
       }
-      // Center crosshair + blazing diagonal pixel slash mark when hot!
-      g.fillStyle = rimOut;
-      g.fillRect(rcx - 7, rcy - 1, 15, 3);
-      g.fillRect(rcx - 1, rcy - 7, 3, 15);
-      g.fillStyle = hot ? '#ffffff' : '#f0b848';
-      g.fillRect(rcx - 6, rcy, 13, 1);
-      g.fillRect(rcx, rcy - 6, 1, 13);
-      if (hot) {
-        // Razor diagonal white-gold cut-line right across the locked arrow
-        for (let k = -18; k <= 18; k++) {
-          g.fillStyle = Math.abs(k) < 10 ? '#ffffff' : '#ffe278';
-          g.fillRect(rcx + Math.round(k * 0.55), rcy - k, 2, 2);
+
+      // 2c. Contextual centered callout directly BELOW the dual-frame reticle (zero right-edge clipping!)
+      const labelY = 122;
+      if (!previewOnly) {
+        if (hot) {
+          for (let k = -20; k <= 20; k++) {
+            g.fillStyle = Math.abs(k) < 11 ? '#ffffff' : '#ffe278';
+            g.fillRect(rcx + Math.round(k * 0.55), rcy - k, 2, 2);
+          }
+          drawInkBrushSlash(g, 14, RW - 14, labelY, 15, -0.03, 61);
+          drawPixBold(g, slashLabel, rcx, labelY + 7, 1, {
+            topCol: '#ffffff', botCol: '#ff6c3c', outline: '#140506', shadowCol: '#090204', shadowDepth: 2, eightWay: true, slant: 0.18,
+          });
+        } else if (earlyWarn) {
+          const jx = Math.round(Math.sin(this.t * 64) * 3);
+          drawInkBrushSlash(g, 18, RW - 18, labelY, 13, 0, 67);
+          drawPixBold(g, '稍等合框', rcx + jx, labelY + 6, 1, { topCol: '#ffe2d4', botCol: '#f28268', outline: '#180608', shadowDepth: 1, eightWay: true });
+        } else if (waitLabel) {
+          drawInkBrushSlash(g, 20, RW - 20, labelY, 13, 0, 53);
+          drawPixBold(g, waitLabel, rcx, labelY + 6, 1, { topCol: '#eef6ff', botCol: '#a6cde2', outline: '#0e0a10', shadowDepth: 1 });
         }
-        drawInkBrushSlash(g, rcx + 24, RW - 8, rcy, 13, -0.05, 61);
-        drawPixBold(g, '断箭 · 斩!', rcx + 80, rcy + 7, 1, {
-          topCol: '#ffffff', botCol: '#ff6438', outline: '#140506', shadowCol: '#090204', shadowDepth: 2, eightWay: true, slant: 0.22,
-        });
-      } else if (earlyWarn) {
-        const jx = Math.round(Math.sin(this.t * 64) * 3);
-        drawPixBold(g, '太早', rcx + 58 + jx, rcy + 6, 1, { topCol: '#ffd8cc', botCol: '#f07864', outline: '#180608', shadowDepth: 1, eightWay: true });
       }
       rp.tex.needsUpdate = true;
     }
-    // Offset plane horizontally so its reticle center `(rcx = 64)` lands right on `(arrowScreenX, arrowScreenY)`!
     const cssW = Math.round(RW * scale), cssH = Math.round(RH * scale);
-    const offsetX = (RW * 0.5 - 64) * scale;
-    const clampedX = Math.max(76 * scale, Math.min(this.L.w - 130 * scale, arrowScreenX));
-    const clampedY = Math.max(82 * scale, Math.min(this.L.h - 110 * scale, arrowScreenY));
-    this.placePlane(rp, clampedX + offsetX, clampedY, cssW, cssH);
+    const offsetY = (RH * 0.5 - 54) * scale;
+    const clampedX = Math.max(92 * scale, Math.min(this.L.w - 92 * scale, arrowScreenX));
+    const clampedY = Math.max(84 * scale, Math.min(this.L.h - 120 * scale, arrowScreenY));
+    this.placePlane(rp, clampedX, clampedY + offsetY, cssW, cssH);
 
-    if (showTouchRipple && hot) {
+    if (!previewOnly && showTouchRipple && hot) {
       const TW = 48, TH = 48;
       const tp = this.tapP = this.ensurePlane(this.tapP, TW, TH);
       if (shouldPaint) {
@@ -1392,23 +1429,23 @@ export class Duel {
     this.savedInk = GRADE.cinemaInk;
     const slow = this.first ? 1.18 : 1;
     this.win = Math.max(0.19, TUNE.chainWin * 1.05) * (this.first ? 1.2 : 1);
-    const arrowGaps = [0.72, 0.52, 0.48];
+    const arrowGaps = [1.05, 0.86, 0.82];
     this.beats = []; let T = 0, start = 0;
     for (let i = 0; i < this.arrowList.length; i++) {
       const a = this.arrowList[i];
       // Stage each arrow neatly at a readable bullet-time distance along its line of flight!
       const toA = a.p.clone().sub(h.pos).setY(0);
       const dir = toA.lengthSq() > 1e-4 ? toA.normalize() : this.u.clone();
-      const startDist = 4.4 + i * 1.65;
+      const startDist = 4.6 + i * 1.65;
       a.p.copy(h.pos).addScaledVector(dir, startDist).setY(1.22 + (i % 2) * 0.06);
       a.g.position.copy(a.p);
-      a.life = Math.max(a.life, 4.0);
+      a.life = Math.max(a.life, 5.0);
       const dur = arrowGaps[Math.min(i, arrowGaps.length - 1)] * slow;
       T = start + dur;
       this.beats.push({
         move: ['k1', 0.5],
         start, T,
-        curve: i === 0 ? 'lin' : 'rush',
+        curve: 'lin', // smooth steady linear convergence so players read the dual-frame snap with zero guesswork!
         heavy: i === this.arrowList.length - 1,
         pressed: false, ok: false, pressAt: -1, res: 0,
         played: false, glinted: false, holdGlinted: false, earlyCd: 0,
@@ -1428,14 +1465,35 @@ export class Duel {
   }
   private arrowFrame(rdt: number, h: Hero) {
     const inp = this.host.inp, A = inp.b.attack, J = inp.b.jump;
+    const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
+    const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
+    const keyName = dev === 'pad' ? actPad('attack') : dev === 'key' ? localize(actKey('attack')) : '';
+    const arrowWin = Math.max(this.win, ARROW_WIN_MIN);
+
     if (this.stage === 'telegraph') {
       slowmo(0.05, 0.12);
-      GRADE.cinemaInk = Math.max(this.savedInk, 0.42 * Math.min(1, this.t / 0.20));
+      GRADE.cinemaInk = Math.max(this.savedInk, 0.42 * Math.min(1, this.t / 0.24));
       h.pos.copy(this.hero0); h.vel.set(0, 0, 0); h.a.yaw = Math.atan2(this.u.x, this.u.z);
-      const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
-      const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
-      const sub = this.beats.length > 1 ? msg`${this.beats.length} 箭连袭 · 子弹时间劈反` : '子弹时间 · 凌空斩箭弹反';
-      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.21), scale, this.t / this.teleDur, '听弦 · 断箭', sub, '#9ad8f4', '箭', rdt);
+      const sub = keyName ? msg`白框缩进红框时 按 ${keyName} 斩箭` : '白框缩进红框时 点按斩箭';
+      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.18), scale, this.t / this.teleDur, '听弦 · 断箭', sub, '#9ad8f4', '箭', rdt);
+      // Pre-lock the dual-frame reticle ON the arrow + drift silver trajectory particles during telegraph so the player's eyes lock onto the arrow BEFORE it moves!
+      const a0 = this.beats[0]?.arrow;
+      if (a0 && !a0.dead) {
+        const sp0 = worldToUi(a0.p);
+        this.ui.showArrowWorld(sp0.x, sp0.y, L.w * 0.5, Math.max(this.host.bannerY() + 28 * scale, L.h * 0.11), scale, 0, false, this.beats.length, this.beats.map(x => x.res), 0, false, '', '', rdt, false, true);
+        this.arrowTrailT -= rdt;
+        if (this.arrowTrailT <= 0) {
+          this.arrowTrailT = 0.08;
+          const cutSpot = h.pos.clone().addScaledVector(this.u, 0.85).setY(1.18);
+          const frac = 0.15 + Math.random() * 0.65;
+          const tp = a0.p.clone().lerp(cutSpot, frac);
+          addBlock(tp, {
+            size: [0.055, 0.055, 0.24],
+            v: cutSpot.clone().sub(a0.p).normalize().multiplyScalar(2.4),
+            col: 0xd8f0ff, glow: true, bright: 1.25, life: 0.26, shrink: 0.3, drag: 2, grav: 0,
+          });
+        }
+      }
       if (this.t >= this.teleDur) {
         this.stage = 'run'; this.t = 0; this.ct = 0;
         this.lastDown = A.down || J.down;
@@ -1459,24 +1517,24 @@ export class Duel {
       a.p.copy(b.arrowStartPos!).lerp(cutSpot, Math.min(1.06, prog));
       a.g.position.copy(a.p);
       h.a.yaw = Math.atan2(a.p.x - h.pos.x, a.p.z - h.pos.z);
-      // Drift crisp white pixel slipstream cubes behind the slow-motion arrow!
+      // Crisp silver-ice pixel slipstream + subtle trajectory cue so the arrow stands out sharply against any background!
       this.arrowTrailT -= rdt;
       if (this.arrowTrailT <= 0) {
-        this.arrowTrailT = 0.055;
-        addBlock(a.p.clone().addScaledVector(this.u, 0.35), {
-          size: [0.06, 0.06, 0.16],
-          v: this.u.clone().multiplyScalar(0.8),
-          col: 0xe6edf6, glow: false, life: 0.32, shrink: 0.25, drag: 3, grav: 0,
+        this.arrowTrailT = 0.05;
+        addBlock(a.p.clone().addScaledVector(this.u, 0.32), {
+          size: [0.065, 0.065, 0.20],
+          v: this.u.clone().multiplyScalar(0.9),
+          col: 0xe6f2ff, glow: true, bright: 1.24, life: 0.30, shrink: 0.25, drag: 3, grav: 0,
         });
       }
 
       b.earlyCd = Math.max(0, b.earlyCd - rdt);
-      const hot = Math.abs(this.ct - b.T) <= this.win;
+      const hot = Math.abs(this.ct - b.T) <= arrowWin;
       if (hot && !b.glinted) {
         b.glinted = true;
         this.spawnPixelGlint(a.p.clone(), 0xfff8dc, 0x9cd8f4);
         this.host.hud().btnKick('attack', 0.55, 0xfff8cc);
-        cue('bladeRing', 0.68, 1.50);
+        cue('bladeRing', 0.72, 1.50);
       }
 
       const pressed = this.edge(A, J);
@@ -1485,21 +1543,20 @@ export class Duel {
           b.pressed = true; b.pressAt = this.ct; b.ok = true;
           this.ui.press();
           this.host.hud().btnKick('attack', 0.45, 0xfff4c0);
-        } else if (this.ct >= b.T - 0.44 && this.ct < b.T - this.win) {
-          b.earlyCd = 0.18;
-          this.earlyWarnT = 0.32;
+        } else if (this.ct >= b.T - 0.56 && this.ct < b.T - arrowWin) {
+          b.earlyCd = 0.14;
+          this.earlyWarnT = 0.30;
           cue('swish', 0.45);
         }
       }
 
-      const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
-      const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
-      const keyHint = dev === 'pad' ? msg`按 ${actPad('attack')}` : dev === 'key' ? msg`按 ${localize(actKey('attack'))}` : '';
+      const waitLabel = keyName ? msg`合框按 ${keyName}` : '合框即斩';
+      const slashLabel = keyName ? msg`斩! ${keyName}` : '立即斩!';
       const sp = worldToUi(a.p);
-      this.ui.showArrowWorld(sp.x, sp.y, L.w * 0.5, Math.max(this.host.bannerY() + 28 * scale, L.h * 0.11), scale, prog, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, keyHint, rdt, touch);
+      this.ui.showArrowWorld(sp.x, sp.y, L.w * 0.5, Math.max(this.host.bannerY() + 26 * scale, L.h * 0.11), scale, prog, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, waitLabel, slashLabel, rdt, touch, false);
 
-      if (b.pressed && b.ok && this.ct >= Math.max(b.T - 0.02, b.pressAt)) this.catchArrow(h, b);
-      else if (!b.pressed && this.ct > b.T + this.win) this.missArrow(h, b);
+      if (b.pressed && b.ok && this.ct >= Math.max(b.T - 0.04, b.pressAt)) this.catchArrow(h, b);
+      else if (!b.pressed && this.ct > b.T + arrowWin) this.missArrow(h, b);
       return;
     }
     this.ui.hideAll();

@@ -306,16 +306,16 @@ interface Room { fixtures?: Fixtures; spec: Spec; big: boolean; layout: Layout; 
 /** the prologue's first room (act-29) and its one way on */
 /** act-44: where her hips lie on 孙媪's mat when she first wakes (the mat runs along z; her head toward the wall, a metre clear) */
 const WAKE_MAT: [number, number] = [6.42, -6.2];   // (her neck on the headrest at the wall end, her heels short of the folded quilt)
-const PRO_ROOM = { locale: 'hj_village', waves: [['hj_mob', 'hj_blade', 'hj_mob', 'hj_archer'], ['hj_blade', 'hj_archer', 'hj_mob']] as EKind[][],
+const PRO_ROOM = { locale: 'hj_village', waves: [['hj_mob', 'hj_blade', 'hj_archer'], ['hj_blade', 'hj_mob', 'hj_archer']] as EKind[][],
   // act-169: deterministic canonical village architecture (axis street + village elder tree, mirror: false, fixed seed 107) — zero random building/gate shifts!
   spec: { layout: 'axis', mirror: false, landmark: 'huaishu', season: 'winter', weather: 'snow', time: 'night', seed: 107 } as Partial<Spec> };
 // act-218 / act-219: Prologue Room 2 (pro_bridge · 荒村断桥哨卡) — Fake Fork #1 (blood vs poise Boon) leads to the broken-bridge + Heavy Slam Plate courtyard!
-const PRO_BRIDGE_WAVES: EKind[][] = [['hj_blade*', 'hj_archer', 'hj_mob']];
+const PRO_BRIDGE_WAVES: EKind[][] = [['hj_mob', 'hj_blade*', 'hj_archer']];
 const PRO_BRIDGE_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 199 };
 const PRO_BRIDGE_A: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'blood' }, waves: PRO_BRIDGE_WAVES };
 const PRO_BRIDGE_B: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'poise' }, waves: PRO_BRIDGE_WAVES };
 // act-219: Prologue Room 3 (崔府外廊 · 15s quick guard skirmish) — Fake Fork #2 (凌空连招 vs 游身破势) pays off IMMEDIATELY upon clearing this room, then opens Door #3 to Cui Xuan!
-const PRO_OUTER_WAVES: EKind[][] = [['cx_guard', 'hj_archer', 'cx_guard']];
+const PRO_OUTER_WAVES: EKind[][] = [['cx_guard', 'hj_mob', 'hj_archer']];
 const PRO_OUTER_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 205 };
 const PRO_OUTER_A: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
 const PRO_OUTER_B: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
@@ -635,7 +635,7 @@ export class ActShow {
   dialogue: Dialogue; timeline: Timeline; pause!: PauseMenu; private pauseHud: boolean | null = null; private padSkip = false; private puppets: Foe[] = []; private wasPhase: Phase = 'yard'; private justDied = false;
   /** act-218 三道门序章: 1 = 雪夜残村, 2 = 荒村断桥哨卡(假选路①秘传 + 跳闪断桥 + 镇石下劈), 3 = 崔府雪庭(假选路②刀谱 + 见切/拼刀/不见刀高光), 0 = off */
   prologue = 0; private forceSpec: Partial<Spec> | null = null; private proFightT = 0; private proFalling = false; private proPeople: BattleActor[] = [];
-  private proFork1Arch: Archetype = 'blood'; private proFork2Idx = 0; private proUltDone = false;
+  private proFork1Arch: Archetype = 'blood'; private proFork2Idx = 0; private proUltDone = false; private proSecondWind = false;
   /** 11-19 剧情改版: the snowy village and the spot she stood ringed in — dawn is there (the ditch outside 崔府's back gate) */
   private proSpec0: Spec | null = null; private proAt0: { x: number; z: number } | null = null;
   private proAhead: ProJob | null = null;
@@ -812,12 +812,14 @@ export class ActShow {
   }
   /** the prologue's first room: the snowy village at night, a few sentries; then the temple (leave() moves prologue to 2) */
   async startPrologue(pov?: BlindPOV | null, onReady?: () => void) {
-    this.prologue = 1; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proFork1Arch = 'blood'; this.proFork2Idx = 0; this.forceMap = null; this.forceShape = null; this.tut.reset();
+    this.prologue = 1; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proSecondWind = false; this.proFork1Arch = 'blood'; this.proFork2Idx = 0; this.forceMap = null; this.forceShape = null; this.tut.reset();
     warmVoicePacks(); warmLines(PRO_AMBUSH); warmLines(PRO_CUIXUAN);
     this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 0; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
     this.mods = runMods(profile()); this.defy = 0; this.eliteKills = 0; this.bossKilled = false; this.wine = false;
-    TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus; TUNE.aggression = 0.85 / this.mods.windupMul;
-    this.baseFoe.aggression = TUNE.aggression; this.scaleFoes(0);
+    TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus;
+    // Calm beginner-friendly prologue tuning: 1 attacker at a time, wide calm window, readable windups (never full Chapter-1 1.2×/2-attacker swarm!)
+    TUNE.enemyHp = 0.85; TUNE.enemyDmg = 0.72; TUNE.aggression = 0.78 / this.mods.windupMul; TUNE.atkCalm = 1.65; TUNE.maxAttackers = 1;
+    this.baseFoe.aggression = TUNE.aggression;
     this.plan = { type: 'fight', locale: PRO_ROOM.locale, reward: null, waves: PRO_ROOM.waves };
     this.locale = PRO_ROOM.locale; this.forceSpec = { ...PRO_ROOM.spec };
     const loading = this.buildRoom(true); if (loading) await loading;
@@ -1597,11 +1599,12 @@ export class ActShow {
   }
   /** act-127 checkpoint resume: jump straight back to Cui Xuan's forecourt duel (skipping earlier prologue rooms) */
   private async resumePrologueBoss(onReady?: () => void) {
-    this.prologue = 4; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.forceMap = null; this.forceShape = null; this.tut.stop();
+    this.prologue = 4; this.proFalling = false; this.proFightT = 0; this.proUltDone = false; this.proSecondWind = false; this.forceMap = null; this.forceShape = null; this.tut.stop();
     this.intent = 0; this.intentVal = 0; this.hud.intent = 0; this.perks = newPerks(); this.room = 3; this.kills = 0; this.recent = []; this.visited = []; this.coins = 0;
     this.mods = runMods(profile()); this.defy = 0; this.eliteKills = 0; this.bossKilled = false; this.wine = false;
-    TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus; TUNE.aggression = 0.85 / this.mods.windupMul;
-    this.baseFoe.aggression = TUNE.aggression; this.scaleFoes(0);
+    TUNE.heroHp = 100 + this.mods.hpBonus; TUNE.dartCharges = 3 + this.mods.dartBonus;
+    TUNE.enemyHp = 0.85; TUNE.enemyDmg = 0.72; TUNE.aggression = 0.78 / this.mods.windupMul; TUNE.atkCalm = 1.65; TUNE.maxAttackers = 1;
+    this.baseFoe.aggression = TUNE.aggression;
     this.plan = PRO_BOSS; this.locale = PRO_BOSS.locale; this.forceSpec = { ...PRO_BOSS_SPEC };
     const loading = this.buildRoom(true); if (loading) await loading;
     onReady?.();
@@ -1812,10 +1815,20 @@ export class ActShow {
       if (def) this.wear(def);
     }
   }
-  /** 11-18 / feat/chapter-crossroads: the foes' strength for region ri from the run's starting TUNE */
+  /** 11-18 / feat/chapter-crossroads: the foes' strength for region ri from the run's starting TUNE (gentle ramp on Ch1 opening rooms 0–1) */
   private scaleFoes(ri: number) {
     const k = regionScale(ri, this.runMode), b = this.baseFoe;
     TUNE.enemyHp = b.hp * k.hp; TUNE.enemyDmg = b.dmg * k.dmg; TUNE.aggression = b.aggression * k.quick; TUNE.atkCalm = Math.max(0.28, b.calm + k.calm); TUNE.maxAttackers = Math.max(b.attackers, k.attackers);
+    if (!this.prologue && ri === 0 && this.runMode === 'chapter') {
+      if (this.room <= 0) {
+        TUNE.maxAttackers = 1;
+        TUNE.atkCalm = Math.max(1.55, TUNE.atkCalm + 0.25);
+        TUNE.aggression *= 0.88;
+      } else if (this.room === 1) {
+        TUNE.atkCalm = Math.max(1.38, TUNE.atkCalm + 0.08);
+        TUNE.aggression *= 0.94;
+      }
+    }
   }
   /** back home: the TUNE values the run started with (the tune panel's own numbers again) */
   private unscaleFoes() { const b = this.baseFoe; if (!this.region) return; TUNE.enemyHp = b.hp; TUNE.enemyDmg = b.dmg; TUNE.atkCalm = b.calm; TUNE.maxAttackers = b.attackers; this.region = 0; }
@@ -6561,7 +6574,7 @@ export class ActShow {
       return;
     }
     // Mid-run room-entry checkpoint: guarantees crash/backgrounding/save-quit resumes cleanly at the start of this room
-    if (!this.prologue && !this.viewSpec) this.saveRunCheckpoint(false, true);
+    if (!this.prologue && !this.viewSpec) { this.scaleFoes(this.region); this.saveRunCheckpoint(false, true); }
     // act-125: Three Kingdoms Famous General Puzzle Encounter room ('event')
     if (this.plan && this.plan.type === 'event') {
       const h = this.hero; this.introT = 0;
@@ -7397,14 +7410,24 @@ export class ActShow {
     const hp = this.hero.pos;
     let p = V3();
     const gd = this.grid;
-    // act-218: on brokenBridge maps (e.g. pro_bridge), spawn foes on the North Bank across the 2-cell broken bridge!
+    const ko = kindOr(k), bs = !!EDEFS[ko.kind].boss;
+    // act-218 / brokenBridge fix: split Wave 0 across BOTH banks (vanguard melee on hero's bank so combat starts right away;
+    // elite/ranged guard the North Bank across the broken bridge), and spawn Wave 1+ on whichever bank the hero currently stands on!
     let sz = this.stageZ.length ? this.stageZ[this.stageOf[this.wave] ?? 0] : -1;
     if (gd?.sp.fixed?.brokenBridge && this.pieces && sz >= 0) {
+      const heroZone = this.pieces.zoneAt(hp.x, hp.z);
       const northZ = this.pieces.zoneAt(0, (PLAY.z0 + PLAY.z1) * 0.5 - 3.5);
-      if (northZ >= 0 && northZ !== sz) sz = northZ;
+      if (this.wave >= 1 && heroZone >= 0) {
+        sz = heroZone;
+      } else if (northZ >= 0 && heroZone >= 0 && northZ !== heroZone) {
+        const ranged = isRangedFoe({ kind: ko.kind, role: EDEFS[ko.kind].role });
+        const wave = this.plan?.waves?.[this.wave] ?? [];
+        const meleeIdx = wave.slice(0, i).filter(x => { const kx = kindOr(x); return !kx.elite && !isRangedFoe({ kind: kx.kind, role: EDEFS[kx.kind].role }); }).length;
+        const putNearBank = !bs && !ko.elite && !ranged && (meleeIdx === 0 || ko.kind === 'hj_mob');
+        sz = putNearBank ? heroZone : northZ;
+      }
     }
     const zb = sz >= 0 ? this.pieces?.zoneBox(sz) : null;
-    const ko = kindOr(k), bs = !!EDEFS[ko.kind].boss;
     const preferHigh = !!gd?.sp.platforms?.length && !bs && isRangedFoe({ kind: ko.kind, role: EDEFS[ko.kind].role }) && Math.random() < 0.78;
     let placedHigh = false;
     if (preferHigh && gd?.sp.platforms) {
@@ -7438,6 +7461,15 @@ export class ActShow {
     if (gd) p.y = gd.groundAt(p.x, p.z);
     const way = bs || ko.kind === 'xp_diver' ? null : this.entryFromGuaranteed(p, hp, i, zb ?? null, sz);
     const f = spawnFoe(ko.kind, way ? way.from : p, hp.clone(), ko.elite); this.foes.push(f);
+    // Prologue Cui Xuan (prologue === 4): fair 1v1 beginner-tuned sparring stats (380 HP, 64 poise, no minion summons) instead of raw Region-5 1260 HP boss!
+    if (this.prologue === 4 && ko.kind === 'cx_boss') {
+      f.mem.prologueBoss = true;
+      f.mem.noHide = true;
+      f.maxHp = 380;
+      f.hp = 380;
+      f.d = { ...f.d, poise: 64 };
+      f.poise = 64;
+    }
     // act-125: Bosses NEVER pop out of thin air mid-room — they descend with a ground-warning vortex & heavy landing shockwave!
     if (bs && this.prologue !== 4) {
       f.pos.set(p.x, p.y + 11.5, p.z); f.a.root.position.copy(f.pos); f.a.root.visible = false;
@@ -7660,6 +7692,8 @@ export class ActShow {
       && this.foes.every(f => f.pos.distanceTo(V3(x, 0, z)) > 1.8) && this.entering.every(e => e.to.distanceTo(V3(x, 0, z)) > 2.2) && hp.distanceTo(V3(x, 0, z)) > 3.6;
     for (const { d, k } of order) {
       const ex = d[0] ? (d[0] < 0 ? b.x0 : b.x1) : p.x, ez = d[1] ? (d[1] < 0 ? b.z0 : b.z1) : p.z;
+      // Never vault from an open water/lava/ditch edge (e.g. brokenBridge canal edge); require a real dry perimeter wall!
+      if (g && (g.pitAt(ex, ez) || g.pitAt(ex + d[0] * 0.9, ez + d[1] * 0.9))) continue;
       const len = Math.hypot(p.x - ex, p.z - ez); if (len < 1.6) continue;
       const ux = (p.x - ex) / len, uz = (p.z - ez) / len;
       let dist = -1; for (let t = 1.4 + (i % 3) * 0.55; t < Math.min(len, 6); t += 0.3) if (okAt(ex + ux * t, ez + uz * t)) { dist = t; break; }
@@ -7689,7 +7723,10 @@ export class ActShow {
     const to = p.clone().setY(0);
     if (g && g.at(to.x, to.z) !== FLOOR) { const q = g.nearestFloor(to.x, to.z); to.set(q[0], 0, q[1]); }
     this.clamp(to, 0.55);
-    const chosen = order[0];
+    const chosen = order.find(({ d }) => {
+      const ex0 = d[0] ? (d[0] < 0 ? b.x0 : b.x1) : to.x, ez0 = d[1] ? (d[1] < 0 ? b.z0 : b.z1) : to.z;
+      return !g || (!g.pitAt(ex0, ez0) && !g.pitAt(ex0 + d[0] * 0.95, ez0 + d[1] * 0.95));
+    }) ?? order[0];
     const [dx, dz] = chosen.d, front = chosen.k === 3;
     const ex = dx ? (dx < 0 ? b.x0 : b.x1) : to.x, ez = dz ? (dz < 0 ? b.z0 : b.z1) : to.z;
     const crest = V3(ex, 0, ez);
@@ -7811,6 +7848,59 @@ export class ActShow {
       }
       f.a.yaw = f.yaw;
       f.a.home.copy(f.pos);
+    }
+  }
+  /** Broken-bridge melee leap: on brokenBridge maps (pro_bridge / hj_broken_bridge), melee foes stranded on the opposite bank
+   *  sprint up to their bridge pier and vault across the 2-cell gap to engage the hero instead of standing frozen across the water! */
+  private bridgeLeapStep(dt: number) {
+    const g = this.grid, pieces = this.pieces, h = this.hero;
+    if (!g?.sp.fixed?.brokenBridge || !pieces || !h || !h.alive || this.phase !== 'fight' || this.ultOn) return;
+    const heroZone = pieces.zoneAt(h.pos.x, h.pos.z);
+    if (heroZone < 0) return;
+    const midZ = (PLAY.z0 + PLAY.z1) * 0.5;
+    const heroNorth = h.pos.z < midZ;
+    // Find actual bridge pier centers on the north and south sides of the broken water gap
+    const bridges = g.sp.bridges;
+    let northPierZ = midZ - 2.6, southPierZ = midZ + 2.6, pierX = 0;
+    if (bridges.length) {
+      let bestN = -1e9, bestS = 1e9;
+      for (const b of bridges) {
+        const cz = (b.z0 + b.z1) * 0.5, cx = (b.x0 + b.x1) * 0.5;
+        if (cz < midZ && cz > bestN) { bestN = cz; pierX = cx; }
+        if (cz >= midZ && cz < bestS) { bestS = cz; pierX = cx; }
+      }
+      if (bestN > -1e8) northPierZ = bestN;
+      if (bestS < 1e8) southPierZ = bestS;
+    }
+    const waitGoal = this.prologue === 2 ? 3.8 : 1.8;
+    for (const f of this.foes) {
+      if (f.st !== 'move' || isRangedFoe(f) || isBoss(f) || f.kind === 'dummy' || f.airV != null) continue;
+      if (this.entering.some(e => e.f === f)) continue;
+      const fz = pieces.zoneAt(f.pos.x, f.pos.z);
+      if (fz < 0 || fz === heroZone) { f.mem.bridgeWaitT = 0; continue; }
+      const wt = (f.mem.bridgeWaitT ?? 0) + dt;
+      f.mem.bridgeWaitT = wt;
+      const takeOffZ = heroNorth ? southPierZ : northPierZ;
+      const landZ = heroNorth ? northPierZ - 0.85 : southPierZ + 0.85;
+      const dx = pierX - f.pos.x, dz = takeOffZ - f.pos.z, distPier = Math.hypot(dx, dz);
+      // Steer stranded melee foe toward its own bridge pier edge so it actively approaches the crossing
+      if (distPier > 0.95 && wt < waitGoal + 2.2) {
+        const sp = f.d.speed * 0.95;
+        f.vel.set((dx / distPier) * sp, 0, (dz / distPier) * sp);
+        f.yaw = Math.atan2(dx, dz);
+        f.a.yaw = f.yaw;
+        f.a.setRunning(true, sp, f.yaw, f.vel);
+      } else if (wt >= waitGoal) {
+        // Launch ballistic hurdle leap across the broken bridge onto the hero's bank!
+        f.mem.bridgeWaitT = 0;
+        const land = V3(pierX + R(-0.65, 0.65), 0, landZ);
+        const nf = g.nearestFloor(land.x, land.z);
+        land.set(nf[0], g.groundAt(nf[0], nf[1]), nf[1]);
+        const crest = f.pos.clone().lerp(land, 0.5);
+        fxSmoke(f.pos.clone().setY(0.1), 0x8a7a6a, 5, { r: 0.45, spd: 1.0, up: 0.4, s: 0.3, life: 0.45 });
+        cue('foeCry', 0.4); cue('jump', 0.55);
+        this.entering.push({ f, from: f.pos.clone(), crest, land, to: land.clone(), wall: 0.85, t: 0, perched: false, landed: false, posePhase: null, poseU: 0 });
+      }
     }
   }
   // ------------------------------------------------------------ the world the hero / foes see
@@ -8075,7 +8165,7 @@ export class ActShow {
     bleedDamage: f => {
       let dmg = f.bleed * v(this.perks, 'bleed');
       if (this.prologue === 4 && isBoss(f)) {
-        const floor = Math.ceil(f.maxHp * 0.2);
+        const floor = Math.ceil(f.maxHp * 0.25);
         if (f.hp - dmg <= floor) { dmg = Math.max(0, f.hp - floor); if (!this.proFalling) after(0.25, () => void this.prologueFall()); }
       }
       if (this.duelGen && !this.duelGen.done && this.duelGen.f === f) {
@@ -8142,6 +8232,9 @@ export class ActShow {
     const name = EDEFS[f.kind]?.name ?? '';
     if (this.prologue === 4) {
       f.mem.noHide = true;   // prologue forecourt duel stays in Phase 1-2 (never vanishes into Phase 3 dark before the climax trigger)
+      f.mem.prologueBoss = true;
+      this.proSecondWind = false;
+      this.proUltDone = false;
       this.bossIntroActive = true;
       void (async () => {
         try {
@@ -9500,7 +9593,7 @@ export class ActShow {
     if (executed) d = f.hp + 1;
     const p = f.a.chest(), dir = f.pos.clone().sub(from).setY(0).normalize();
     let fallNow = false;
-    if (this.prologue === 4 && isBoss(f) && !this.proFalling) { const floor = Math.ceil(f.maxHp * 0.2); if (f.hp - d <= floor) { d = Math.max(0, f.hp - floor); fallNow = true; } }
+    if (this.prologue === 4 && isBoss(f) && !this.proFalling) { const floor = Math.ceil(f.maxHp * 0.25); if (f.hp - d <= floor) { d = Math.max(0, f.hp - floor); fallNow = true; } }
     if (this.generalEvent?.isDuelFoe(f) || this.generalEvent?.isFogFoe(f)) {
       const floor = Math.ceil(f.maxHp * 0.25);
       if (f.hp - d < floor) d = Math.max(0, f.hp - floor);
@@ -9571,7 +9664,7 @@ export class ActShow {
         after(0.28, () => { if (this.prologue === 4 && !this.proUltDone && !this.proFalling && !this.ultOn) this.startQte(); }, { real: true });
       }
     }
-    if (this.prologue === 4 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.2));
+    if (this.prologue === 4 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.25));
     if (fallNow) { f.mem.noHide = true; revealFoe(f); this.foeWorld.dark?.(0); after(0.25, () => void this.prologueFall()); }
     if (this.duelGen && this.duelGen.f === f) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.72));
     if (duelDoneNow) after(0.18, () => { void this.finishDuelGeneral(); });
@@ -9589,7 +9682,7 @@ export class ActShow {
         bDmg = Math.max(1, Math.round(bDmg * guardK * (f.kind === 'hj_boss' && this.foes.some(o2 => o2.kind === 'totem_flag' && o2.st !== 'dead') ? 0.6 : 1)));
         died = damageFoe(f, bDmg, from, { knock: 0.6, stagger: 0.45, poiseDmg: armored ? 0 : 10 });
         if (__DEBUG_UI__) this.tally('bleedBurst', bDmg, f);
-        if (this.prologue === 4 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.2));
+        if (this.prologue === 4 && isBoss(f)) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.25));
         if (this.duelGen && this.duelGen.f === f) f.hp = Math.max(f.hp, Math.ceil(f.maxHp * 0.72));
         blood.spray(p, dir, 36, 1.45);
         fxChips(p, [0xc82428, 0xff5a4a, 0xffd060], 10, { dir, speed: 5.0, up: 3.2, size: 0.09, glow: 0.85 });
@@ -10228,8 +10321,12 @@ export class ActShow {
       }
       if (finishedOk && !this.proFalling) h.inv = 0.5;
       if (finishedOk && this.prologue === 4 && !this.proFalling) {
+        // Never force-kill the player right after landing their 1st Ult! Let them keep fighting to Cui Xuan's 25% HP climax (or a 2nd Ult).
+        const wasUltDone = this.proUltDone;
         this.proUltDone = true;
-        after(0.45, () => { if (this.prologue === 4 && !this.proFalling) void this.prologueFall(); }, { real: true });
+        if (wasUltDone) {
+          after(0.45, () => { if (this.prologue === 4 && !this.proFalling) void this.prologueFall(); }, { real: true });
+        }
       }
     } finally {
       this.ultOn = false; h.a.body.visible = true; h.a.root.visible = true; h.y = 0; h.vy = 0;
@@ -11039,7 +11136,29 @@ export class ActShow {
       }
       slowmo(0.8, 0.25); fxRing(this.hero.pos.clone().setY(0.08), 0xbfe8ff, 3.6, { life: 0.6 } as never); cue('timeSlow', 0.7);
     }
-    if (this.prologue && this.hero.hp - dmg <= 0) { dmg = Math.max(0, this.hero.hp - 1); if (this.prologue === 4) { void this.prologueFall(); return; } }   // act-29 / act-218
+    if (this.prologue && this.hero.hp - dmg <= 0) {
+      if (this.prologue === 4) {
+        // Never abruptly plot-kill a beginner after 2 hits! Grant a dramatic Second Wind ("稳住") once before allowing defeat climax.
+        if (!this.proSecondWind || this.proFightT < 18) {
+          this.proSecondWind = true;
+          this.hero.hp = Math.max(this.hero.hp, Math.round(this.hero.maxHp * 0.48));
+          this.hero.inv = Math.max(this.hero.inv, 1.6);
+          this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+          for (const f of this.foes) if (f.st !== 'dead' && f.pos.distanceTo(this.hero.pos) < 4.5) {
+            const out = f.pos.clone().sub(this.hero.pos).setY(0).normalize();
+            f.vel.addScaledVector(out, 4.5);
+          }
+          fxRing(this.hero.pos.clone().setY(0.1), 0xffe6a4, 2.8, { life: 0.5 } as never);
+          popPix('稳住', this.hero.a.head().add(V3(0, 0.5, 0)), { tier: 'highlight', slash: 'gold', color: '#fff8de', accent: '#ffd258', h: 0.88, life: 1.0 });
+          cue('parry', 0.82); hitstop(0.06);
+          return;
+        }
+        dmg = Math.max(0, this.hero.hp - 1);
+        void this.prologueFall();
+        return;
+      }
+      dmg = Math.max(0, this.hero.hp - 1);
+    }   // act-29 / act-218
     // act-132: Non-lethal trial defeat (e.g., Act 2 Lu Bu 1v1 duel) keeps 15% HP and opens doors without unfair death
     if (this.generalEvent && this.hero.hp - dmg <= 0 && this.generalEvent.onHeroWouldDie()) {
       this.hero.hp = Math.max(15, Math.round(this.hero.maxHp * 0.15));
@@ -13132,8 +13251,8 @@ export class ActShow {
       this.L.on = true; return;
     }
     this.hud.setActionPrompt(null);
-    // act-29 / act-218: prologue Room 3 (崔府) — fallback timer if neither ultimate climax nor 20% HP triggered
-    if (this.prologue === 4 && this.phase === 'fight' && !this.proFalling && this.foes.some(f => isBoss(f))) { this.proFightT += dt; if (this.proFightT > 55) void this.prologueFall(); }
+    // act-29 / act-218: prologue Room 4 (崔府) — fallback timer if neither 25% HP climax nor defeat triggered
+    if (this.prologue === 4 && this.phase === 'fight' && !this.proFalling && this.foes.some(f => isBoss(f))) { this.proFightT += dt; if (this.proFightT > 70) void this.prologueFall(); }
     if (this.botOn) this.bot();
     // the model page plays 不见刀's QTE by itself (press as the ring closes)
     else if (this.labOn && this.qteT >= 0) { const k = this.qteT / TUNE.qteTime, b = this.inp.b.ult, on = k > 0.85 && k < 1.0; b.pressed = on && !b.down; b.down = on; }
@@ -13337,7 +13456,7 @@ export class ActShow {
       this.wardShield = 0;
     }
     if (this.comboT > 0) { this.comboT = Math.max(0, this.comboT - dt); if (this.comboT <= 0) this.resetCombo(); else this.hud.combo = { hits: this.comboHits, bonus: this.comboStyle().dmgPct, frac: this.comboT / 3.2 }; }
-    this.drainWaveQueue(dt); this.enterStep(dt); this.bossDropStep(dt); this.fleeStep(rdt);
+    this.drainWaveQueue(dt); this.enterStep(dt); this.bridgeLeapStep(dt); this.bossDropStep(dt); this.fleeStep(rdt);
     if (this.movesPreviewOn) {
       if (h.hp < 15) h.hp = 60;
       for (const f of this.foes) {
