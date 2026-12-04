@@ -149,7 +149,7 @@ void voxHole() {
               bev *= mix(1.0, 1.0 + cloudLight, gK);
               diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0 + cloudLight * 0.45, 1.0 + cloudLight * 0.1, 1.0 - cloudLight * 0.55), gK);
             }`}
-          } else {
+          } else if (uCraft < 3.5) {
             // C · 精致微缩: pristine noiseless artisan lacquer blocks + luminous precision-milled chamfer edge (The Touryst / Tunic)
             float tone = wn.y > 0.6 ? 1.05 : wn.y < -0.6 ? 0.78 : wn.x > 0.6 ? 0.94 : wn.x < -0.6 ? 0.96 : wn.z > 0.6 ? 1.0 : 0.90;
             float chamf = (1.0 - smoothstep(0.0, ${o.actor ? '0.26' : '0.22'}, d)) * ${o.actor ? '0.20' : '0.25'} * (wn.y > -0.2 ? 1.0 : 0.45);
@@ -157,6 +157,15 @@ void voxHole() {
             ${o.actor ? '' : `
             if (abs(wn.y) < 0.5) {
               bev *= mix(0.88, 1.0, smoothstep(0.0, 0.48, max(vWP.y, 0.0)));
+            }`}
+          } else {
+            // D · 敦煌壁画 (1x): matte lime-clay fresco planes + subtle warm chamfer edge + calm mineral wall-base grounding
+            float tone = wn.y > 0.6 ? 1.03 : wn.y < -0.6 ? 0.72 : wn.x > 0.6 ? 0.90 : wn.x < -0.6 ? 0.95 : wn.z > 0.6 ? 1.0 : 0.84;
+            float chamf = (1.0 - smoothstep(0.02, ${o.actor ? '0.18' : '0.16'}, d)) * ${o.actor ? '0.14' : '0.14'} * (wn.y > -0.2 ? 1.0 : 0.30);
+            bev = tone * (1.0 + chamf);
+            ${o.actor ? '' : `
+            if (abs(wn.y) < 0.5) {
+              bev *= mix(0.80, 1.0, smoothstep(0.0, 0.68, max(vWP.y, 0.0)));
             }`}
           }
         } else if (uPx > 0.5) {

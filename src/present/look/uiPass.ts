@@ -113,9 +113,10 @@ export class UiPass {
     if (OPT.uiScissor && L.scene.children.every(c => !c.visible)) { this.calls = 0; return; }
     const r = this.renderer, u = this.mat.uniforms, ca = r.getClearAlpha(), before = r.info.render.calls; r.getClearColor(this.cc);
     r.setRenderTarget(this.rt); r.setClearColor(0x000000, 0); r.clear();
-    // isolate the 3D UI layer completely from world craft/polish shaders (zero impact on buttons, HUD or 3D icons)
-    const prevCraft = CRAFTU.uCraft.value, prevPolish = CRAFTU.uPxPolish.value; CRAFTU.uCraft.value = 0; CRAFTU.uPxPolish.value = 0;
-    try { r.render(L.scene, L.camera); } finally { CRAFTU.uCraft.value = prevCraft; CRAFTU.uPxPolish.value = prevPolish; }
+    // isolate the 3D UI layer completely from world craft/polish/grade shaders (zero impact on buttons, HUD or 3D icons)
+    const prevCraft = CRAFTU.uCraft.value, prevPolish = CRAFTU.uPxPolish.value, prevDh = CRAFTU.uDhGrade.value;
+    CRAFTU.uCraft.value = 0; CRAFTU.uPxPolish.value = 0; CRAFTU.uDhGrade.value = 0;
+    try { r.render(L.scene, L.camera); } finally { CRAFTU.uCraft.value = prevCraft; CRAFTU.uPxPolish.value = prevPolish; CRAFTU.uDhGrade.value = prevDh; }
     r.setClearColor(this.cc, ca);
     const bOn = !mobileTargets() && this.hdr && UI_LOOK.bloom > 0;
     if (bOn) {

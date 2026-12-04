@@ -92,6 +92,11 @@ export function pxLightsBegin(scene: THREE.Scene) {
         if ((L as THREE.DirectionalLight).isDirectionalLight) k = L.castShadow ? 1.20 : 0.62;
         else if ((L as THREE.HemisphereLight).isHemisphereLight) k = 0.86;
         else if ((L as THREE.PointLight).isPointLight) k = 1.44;
+      } else if (CRAFT.mode === 'dunhuang') {
+        // D · 敦煌壁画: grounded directional key + calm mineral fill + glowing warm lanterns/kiln fire
+        if ((L as THREE.DirectionalLight).isDirectionalLight) k = L.castShadow ? 1.16 : 0.60;
+        else if ((L as THREE.HemisphereLight).isHemisphereLight) k = 0.90;
+        else if ((L as THREE.PointLight).isPointLight) k = 1.42;
       } else {
         // C · 精致微缩: airy luminous tabletop sun + clean sky bounce
         if ((L as THREE.DirectionalLight).isDirectionalLight) k = L.castShadow ? 1.14 : 0.78;

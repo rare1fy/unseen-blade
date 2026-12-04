@@ -30,8 +30,8 @@ export function toon(color: THREE.ColorRepresentation, o: ToonOpts = {}): THREE.
   const rimK = o.rim ?? 1, selfK = o.self ?? 0;
   m.onBeforeCompile = sh => {
     sh.uniforms.uRimColor = rimUniforms.uRimColor; sh.uniforms.uRimStrength = rimUniforms.uRimStrength; sh.uniforms.uRimPow = rimUniforms.uRimPow; sh.uniforms.uRimK = { value: rimK }; sh.uniforms.uSelf = { value: selfK };
-    sh.uniforms.uCraft = CRAFTU.uCraft; sh.uniforms.uCraftSpec = CRAFTU.uCraftSpec; sh.uniforms.uPxPolish = CRAFTU.uPxPolish;
-    sh.fragmentShader = 'uniform vec3 uRimColor; uniform float uRimStrength, uRimPow, uRimK, uSelf, uCraft, uCraftSpec, uPxPolish;\n' + sh.fragmentShader
+    sh.uniforms.uCraft = CRAFTU.uCraft; sh.uniforms.uCraftSpec = CRAFTU.uCraftSpec; sh.uniforms.uPxPolish = CRAFTU.uPxPolish; sh.uniforms.uDhGrade = CRAFTU.uDhGrade;
+    sh.fragmentShader = 'uniform vec3 uRimColor; uniform float uRimStrength, uRimPow, uRimK, uSelf, uCraft, uCraftSpec, uPxPolish, uDhGrade;\n' + sh.fragmentShader
       .replace('#include <lights_toon_pars_fragment>', `varying vec3 vViewPosition;
 struct ToonMaterial { vec3 diffuseColor; };
 void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight ) {
@@ -45,8 +45,10 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
     float isActor = step( 0.04, uSelf );
     float isSteel = isActor * step( sat, 0.18 ) * smoothstep( 0.22, 0.36, cMax ) * (1.0 - smoothstep( 0.64, 0.74, cMax ));
     float isBronze = isActor * smoothstep( 0.22, 0.36, sat ) * step( sat, 0.68 ) * smoothstep( 0.32, 0.50, cMax ) * (1.0 - smoothstep( 0.70, 0.82, cMax )) * step( dc.g * 1.08, dc.r ) * step( dc.b * 1.25, dc.g );
-    vec3 halfDir = normalize( directLight.direction + geometryViewDir );
+    vec3 halfRaw = directLight.direction + geometryViewDir;
+    vec3 halfDir = halfRaw * inversesqrt( max( dot( halfRaw, halfRaw ), 1e-6 ) );
     float ndh = max( dot( geometryNormal, halfDir ), 0.0 );
+    float ndhSafe = max( ndh, 1e-4 );
     if (uCraft < 1.5) {
       // A · 国风版画: crisp graphic 2-step cel + deep indigo shadow + saturated warm terminator band + sliced anime specular (actors only)
       float cel = smoothstep( 0.06, 0.17, ndl );
@@ -65,8 +67,8 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
       float specPow = mix( 22.0, mix( 32.0, 50.0, isSteel ), max( isSteel, isBronze ) );
       float specAmt = (0.05 * isActor + 0.60 * isSteel + 0.38 * isBronze) * uCraftSpec;
       vec3 specCol = mix( vec3(0.95, 0.96, 1.0), mix( vec3(1.0, 0.86, 0.56), vec3(0.96, 0.99, 1.08), isSteel ), max( isSteel, isBronze ) );
-      reflectedLight.directDiffuse += hdIrr * directLight.color * BRDF_Lambert( dc ) + specCol * pow( ndh, specPow ) * specAmt * litMask * directLight.color;
-    } else {
+      reflectedLight.directDiffuse += hdIrr * directLight.color * BRDF_Lambert( dc ) + specCol * pow( ndhSafe, specPow ) * specAmt * litMask * directLight.color;
+    } else if (uCraft < 3.5) {
       // C · 精致微缩: The Touryst / Tunic airy translucent sky shadows + satin lacquer clearcoat sheen
       float wrap = smoothstep( -0.28, 0.82, ndl );
       vec3 dioIrr = mix( vec3(0.32, 0.39, 0.54), vec3(1.02, 1.00, 0.96), wrap );
@@ -74,15 +76,28 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
       float specPow = mix( 28.0, mix( 36.0, 56.0, isSteel ), max( isSteel, isBronze ) );
       float specAmt = (0.06 + 0.08 * isActor + 0.48 * isSteel + 0.32 * isBronze) * uCraftSpec;
       vec3 specCol = mix( vec3(1.0, 0.99, 0.96), mix( vec3(1.0, 0.88, 0.62), vec3(0.98, 1.0, 1.06), isSteel ), max( isSteel, isBronze ) );
-      reflectedLight.directDiffuse += dioIrr * directLight.color * BRDF_Lambert( dc ) + specCol * pow( ndh, specPow ) * specAmt * litMask * directLight.color;
+      reflectedLight.directDiffuse += dioIrr * directLight.color * BRDF_Lambert( dc ) + specCol * pow( ndhSafe, specPow ) * specAmt * litMask * directLight.color;
+    } else {
+      // D · 敦煌壁画 (1x): balanced sculpted matte mineral chiaroscuro (deep lapis shadow -> sunlit ochre highlight)
+      float wrap = smoothstep( -0.14, 0.78, ndl );
+      vec3 dhIrr = mix( vec3(0.16, 0.22, 0.34), vec3(1.04, 0.99, 0.90), wrap );
+      float litMask = smoothstep( -0.02, 0.24, ndl );
+      float specPow = mix( 24.0, mix( 30.0, 48.0, isSteel ), max( isSteel, isBronze ) );
+      float specAmt = (0.04 * isActor + 0.42 * isSteel + 0.32 * isBronze) * uCraftSpec;
+      vec3 specCol = mix( vec3(1.0, 0.92, 0.72), mix( vec3(1.0, 0.84, 0.46), vec3(0.94, 0.96, 1.00), isSteel ), max( isSteel, isBronze ) );
+      reflectedLight.directDiffuse += dhIrr * directLight.color * BRDF_Lambert( dc ) + specCol * pow( ndhSafe, specPow ) * specAmt * litMask * directLight.color;
     }
   } else {
     vec3 dc = material.diffuseColor;
     vec3 irr;
     if (uPxPolish > 0.5) {
-      // Classic 2x Hue-Shifted 4-step hard cel ramp (zero softness, skips gradientMap texture read)
+      // Classic 2x Hue-Shifted 4-step hard cel ramp (balanced lapis chiaroscuro when uDhGrade > 0.5)
       float t = dot( geometryNormal, directLight.direction ) * 0.5 + 0.5;
-      irr = t < 0.22 ? vec3(0.27, 0.31, 0.45) : t < 0.45 ? vec3(0.47, 0.51, 0.62) : t < 0.75 ? vec3(0.79, 0.78, 0.76) : vec3(0.99, 0.97, 0.93);
+      if (uDhGrade > 0.5) {
+        irr = t < 0.23 ? vec3(0.16, 0.24, 0.35) : t < 0.47 ? vec3(0.37, 0.45, 0.52) : t < 0.74 ? vec3(0.78, 0.75, 0.69) : vec3(1.03, 0.98, 0.88);
+      } else {
+        irr = t < 0.22 ? vec3(0.27, 0.31, 0.45) : t < 0.45 ? vec3(0.47, 0.51, 0.62) : t < 0.75 ? vec3(0.79, 0.78, 0.76) : vec3(0.99, 0.97, 0.93);
+      }
     } else {
       irr = getGradientIrradiance( geometryNormal, directLight.direction );
     }
@@ -97,8 +112,9 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
       float isBronze = smoothstep( 0.28, 0.42, sat ) * step( sat, 0.76 ) * smoothstep( 0.42, 0.64, cMax ) * (1.0 - smoothstep( 0.72, 0.84, cMax )) * step( dc.g * 1.06, dc.r ) * step( dc.b * 1.30, dc.g );
       float mMask = max( isSteel, isBronze );
       if (mMask > 0.01 && ndl > 0.02) {
-        vec3 halfDir = normalize( directLight.direction + geometryViewDir );
-        float ndh = max( dot( geometryNormal, halfDir ), 0.0 );
+        vec3 halfRaw2 = directLight.direction + geometryViewDir;
+        vec3 halfDir = halfRaw2 * inversesqrt( max( dot( halfRaw2, halfRaw2 ), 1e-6 ) );
+        float ndh = max( dot( geometryNormal, halfDir ), 1e-4 );
         float specPow = mix( 26.0, 44.0, isSteel );
         float specAmt = 0.34 * isSteel + 0.24 * isBronze;
         vec3 specCol = mix( vec3(1.0, 0.88, 0.58), vec3(0.95, 0.98, 1.06), isSteel );
@@ -110,7 +126,9 @@ void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryP
 }
 void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight ) {
   vec3 ind = irradiance;
-  if (uCraft > 2.5) {
+  if (uCraft > 3.5) {
+    ind *= mix( vec3(1.05, 0.97, 0.88), vec3(0.94, 0.98, 1.04), clamp( geometryNormal.y * 0.5 + 0.5, 0.0, 1.0 ) );
+  } else if (uCraft > 2.5) {
     // C · 精致微缩: warm tabletop bounce light lifting upward/side undersides
     ind *= mix( vec3(1.08, 0.99, 0.88), vec3(0.95, 1.0, 1.10), clamp( geometryNormal.y * 0.5 + 0.5, 0.0, 1.0 ) );
   }
@@ -120,13 +138,29 @@ void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPo
 #define RE_IndirectDiffuse RE_IndirectDiffuse_Toon`)
       .replace('#include <opaque_fragment>',
       `{ float rimK = uRimStrength * uRimK;
-        if (rimK > 0.001) {
-          float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), uRimPow);
-          float rimBand = uCraft > 0.5 ? (uCraft < 1.5 ? smoothstep(0.42, 0.54, rim) * 1.05 : smoothstep(0.18, 0.84, rim) * 0.78) : smoothstep(0.35, 0.6, rim);
-          float actorBoost = (uCraft < 0.5 && uPxPolish > 0.5 && uSelf > 0.04) ? 1.15 : 1.0;
-          outgoingLight += uRimColor * rimBand * rimK * actorBoost * (0.5 + 0.5 * diffuseColor.rgb);
+        float nLen2 = dot(normal, normal);
+        float vLen2 = dot(vViewPosition, vViewPosition);
+        if (nLen2 > 1e-6 && vLen2 > 1e-6) {
+          float ndv = clamp(dot(normal * inversesqrt(nLen2), vViewPosition * inversesqrt(vLen2)), 0.0, 1.0);
+          float invNdv = max(1.0 - ndv, 1e-4);
+          if (uCraft > 3.5 && uRimK > 0.001) {
+            // D · 敦煌壁画 (1x): burnished antique gold-leaf Fresnel rim (沥粉贴金, NaN-safe)
+            float dhFres = pow(invNdv, 2.5);
+            float dhLum = dot(max(outgoingLight, vec3(0.0)), vec3(0.299, 0.587, 0.114));
+            float dhGate = smoothstep(0.10, 0.48, dhLum);
+            float dhK = mix(0.22, 0.44, step(0.04, uSelf)) * max(0.35, uRimK);
+            outgoingLight += vec3(0.92, 0.66, 0.18) * dhFres * dhGate * dhK;
+          } else if (rimK > 0.001) {
+            float rim = pow(invNdv, uRimPow);
+            float rimBand = uCraft > 0.5 ? (uCraft < 1.5 ? smoothstep(0.42, 0.54, rim) * 1.05 : smoothstep(0.18, 0.84, rim) * 0.78) : smoothstep(0.35, 0.6, rim);
+            float actorBoost = (uCraft < 0.5 && uPxPolish > 0.5 && uSelf > 0.04) ? 1.15 : 1.0;
+            vec3 rCol = (uCraft < 0.5 && uPxPolish > 0.5 && uDhGrade > 0.5)
+              ? mix(uRimColor, vec3(0.96, 0.78, 0.38), step(0.04, uSelf) * 0.62 + 0.18)
+              : uRimColor;
+            outgoingLight += rCol * rimBand * rimK * actorBoost * (0.5 + 0.5 * diffuseColor.rgb);
+          }
         }
-        outgoingLight += diffuseColor.rgb * uSelf;
+        outgoingLight = max(outgoingLight + diffuseColor.rgb * uSelf, vec3(0.0));
         // non-emissive surfaces roll off smoothly under the bloom threshold (knee 0.76, asymptote 1.07 < 1.12),
         // keeping midtones punchy while preserving snow/stone highlight gradation and preventing white-hair bloom
         if ((uCraft > 0.5 || uPxPolish > 0.5) && dot(totalEmissiveRadiance, vec3(1.0)) < 0.05) {

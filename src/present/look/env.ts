@@ -114,7 +114,7 @@ export function buildSky() {
         vec3 c = mix(uHor, uMid, smoothstep(-0.05, 0.25, y)); c = mix(c, uTop, smoothstep(0.25, 0.8, y));
         vec3 g = floor(d * 220.0); float s = h(g); float star = step(0.9965, s) * smoothstep(0.0, 0.3, y) * (0.6 + 0.4 * sin(uTime * 2.0 + s * 50.0));
         c += vec3(star) * 1.4;
-        float m = dot(d, uMoonDir); c += uMoonCol * smoothstep(0.9985, 0.9992, m) * 2.4; c += uMoonCol * 0.35 * pow(max(m, 0.0), 120.0) + uMoonCol * 0.12 * pow(max(m, 0.0), 12.0);
+        float m = dot(d, uMoonDir); c += uMoonCol * smoothstep(0.9985, 0.9992, m) * 2.15; c += uMoonCol * 0.24 * pow(max(m, 0.0), 120.0) + uMoonCol * 0.07 * pow(max(m, 0.0), 12.0);
         float band = smoothstep(0.02, 0.12, y) * (1.0 - smoothstep(0.12, 0.3, y)); c = mix(c, uHor * 0.6, band * 0.35);
         gl_FragColor = vec4(c * uTint, 1.0); }`,
   });

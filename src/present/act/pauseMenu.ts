@@ -259,7 +259,7 @@ function settingHelpOf(rawTitle: string): { title: string; lines: string[] } {
     return {
       title: '画面风格',
       lines: [
-        '切换游戏整体渲染预设（经典 / 国风版画 / HD-2D / 精致微缩）。',
+        '切换游戏整体渲染预设（敦煌壁画 / 经典 / 国风版画 / HD-2D / 精致微缩）。',
         '不同预设在轮廓描边、景深和光影对比上各有侧重，切换后立即生效。',
       ],
     };
