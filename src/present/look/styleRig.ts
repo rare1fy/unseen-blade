@@ -64,54 +64,54 @@ interface RigProfile {
 const C = (hex: number) => new THREE.Color(hex);
 
 const RIGS: Record<'dunhuang2x' | 'dunhuang' | 'ink' | 'hd2d' | 'diorama', RigProfile> = {
-  // Steam Signature Flagship: Classic 2x Pixel-Voxel × Dunhuang Mineral Lighting & Atmosphere
+  // Steam Signature Flagship: Classic 2x Pixel-Voxel × Dunhuang Mineral Chiaroscuro & Atmosphere
   dunhuang2x: {
-    keyMul: 1.28,
-    keyDayCol: C(0xffe0ac), keyDayMix: 0.36,
-    keyNightCol: C(0xc2d8ec), keyNightMix: 0.24,
-    fillMul: 0.46,
-    fillCol: C(0x668ca0), fillMix: 0.34,
-    hemiMul: 0.88,
-    hemiSkyDay: C(0x76aeb6), hemiSkyNight: C(0x42748a), hemiSkyMix: 0.40,
-    hemiGndCol: C(0x724a2e), hemiGndMix: 0.46,
-    pointMul: 1.66, pointDistMul: 1.32,
-    pointWarmCol: C(0xff9e3c), pointWarmMix: 0.32,
+    keyMul: 1.42,
+    keyDayCol: C(0xffe2ae), keyDayMix: 0.36,
+    keyNightCol: C(0xc4daf0), keyNightMix: 0.24,
+    fillMul: 0.30,
+    fillCol: C(0x527a92), fillMix: 0.36,
+    hemiMul: 0.66,
+    hemiSkyDay: C(0x649ea8), hemiSkyNight: C(0x326278), hemiSkyMix: 0.42,
+    hemiGndCol: C(0x5a3820), hemiGndMix: 0.46,
+    pointMul: 1.92, pointDistMul: 1.40,
+    pointWarmCol: C(0xff9a36), pointWarmMix: 0.34,
     fogDensityMul: 1.12,
-    fogDayCol: C(0x648088), fogNightCol: C(0x162e3c), fogMix: 0.34,
+    fogDayCol: C(0x56747e), fogNightCol: C(0x0f2432), fogMix: 0.36,
     mistAlphaMul: 1.15,
-    skyTopCol: C(0x0c2030), skyTopMix: 0.30,
-    skyHorCol: C(0xc9a574), skyHorMix: 0.24,
-    rimCol: C(0xf2c060), rimStrength: 0.64,
+    skyTopCol: C(0x081826), skyTopMix: 0.34,
+    skyHorCol: C(0xc9a574), skyHorMix: 0.22,
+    rimCol: C(0xffcb66), rimStrength: 0.72,
     post: {
-      aoStr: 0.54, aoCol: [0.11, 0.23, 0.34],
-      hazeStr: 0.20, sunGlow: 0.06,
-      exp: 1.01, sat: 1.05, vig: 0.78, curve: 0.05,
-      ink: 0.80, inkT: 0.046, bloomCap: 1.12,
+      aoStr: 0.66, aoCol: [0.05, 0.12, 0.21],
+      hazeStr: 0.18, sunGlow: 0.065,
+      exp: 1.06, sat: 1.07, vig: 0.88, curve: 0.15,
+      ink: 0.82, inkT: 0.046, bloomCap: 1.15,
     },
   },
-  // High-Res 1x Tang/Han Mogao Grotto Mineral Fresco
+  // High-Res 1x Tang/Han Mogao Grotto Mineral Chiaroscuro Fresco
   dunhuang: {
-    keyMul: 1.20,
-    keyDayCol: C(0xffe0ad), keyDayMix: 0.36,
-    keyNightCol: C(0xbed6ea), keyNightMix: 0.26,
-    fillMul: 0.54,
-    fillCol: C(0x6d90a0), fillMix: 0.34,
-    hemiMul: 0.92,
-    hemiSkyDay: C(0x78aeb4), hemiSkyNight: C(0x44768a), hemiSkyMix: 0.40,
-    hemiGndCol: C(0x724c30), hemiGndMix: 0.46,
-    pointMul: 1.54, pointDistMul: 1.28,
-    pointWarmCol: C(0xff9e3e), pointWarmMix: 0.30,
+    keyMul: 1.38,
+    keyDayCol: C(0xffe2ae), keyDayMix: 0.38,
+    keyNightCol: C(0xc0d8ee), keyNightMix: 0.26,
+    fillMul: 0.34,
+    fillCol: C(0x527890), fillMix: 0.36,
+    hemiMul: 0.68,
+    hemiSkyDay: C(0x649ca6), hemiSkyNight: C(0x326076), hemiSkyMix: 0.42,
+    hemiGndCol: C(0x5c3a22), hemiGndMix: 0.48,
+    pointMul: 1.90, pointDistMul: 1.38,
+    pointWarmCol: C(0xff9836), pointWarmMix: 0.34,
     fogDensityMul: 1.14,
-    fogDayCol: C(0x648088), fogNightCol: C(0x152c3a), fogMix: 0.36,
+    fogDayCol: C(0x56747e), fogNightCol: C(0x0e2230), fogMix: 0.38,
     mistAlphaMul: 1.18,
-    skyTopCol: C(0x0c2030), skyTopMix: 0.32,
-    skyHorCol: C(0xcba674), skyHorMix: 0.26,
-    rimCol: C(0xf0bc58), rimStrength: 0.60,
+    skyTopCol: C(0x081826), skyTopMix: 0.36,
+    skyHorCol: C(0xcba674), skyHorMix: 0.24,
+    rimCol: C(0xffc65e), rimStrength: 0.68,
     post: {
-      aoStr: 0.54, aoCol: [0.11, 0.22, 0.33],
-      hazeStr: 0.22, sunGlow: 0.06,
-      exp: 0.96, sat: 1.04, vig: 0.78, curve: 0.04,
-      ink: 0.64, inkT: 0.042, bloomCap: 1.05,
+      aoStr: 0.68, aoCol: [0.05, 0.11, 0.20],
+      hazeStr: 0.20, sunGlow: 0.068,
+      exp: 1.02, sat: 1.07, vig: 0.88, curve: 0.13,
+      ink: 0.66, inkT: 0.042, bloomCap: 1.10,
     },
   },
   // High-Res 1x Ming Woodblock Print (国风版画)
@@ -296,7 +296,8 @@ export function styleRigBegin(scene: THREE.Scene) {
         const dl = L as THREE.DirectionalLight;
         sDirs.push({ light: dl, intensity: dl.intensity, r: dl.color.r, g: dl.color.g, b: dl.color.b });
         if (dl.castShadow) {
-          dl.intensity *= rig.keyMul;
+          // Gently taper strong key boost on bright daylight/snow scenes so high-contrast key never blows out highlights
+          dl.intensity *= rig.keyMul * (1 - 0.10 * dayK);
           _tmpCol.copy(rig.keyNightCol).lerp(rig.keyDayCol, dayK);
           dl.color.lerp(_tmpCol, THREE.MathUtils.lerp(rig.keyNightMix, rig.keyDayMix, dayK));
         } else {

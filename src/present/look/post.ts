@@ -62,24 +62,29 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   float gStr = grainScale * uCraftGrain;
   float chalkFine = (dhVNoise(fragPx * 0.42) - 0.5) * 0.09 * gStr;
   float plasterMottle = uFastPost > 0.5 ? 0.0 : (dhFbm(fragPx * 0.055) - 0.5) * 0.12 * gStr;
-  float fLum = mix(dLum, dhQuant(dLum, 5.0, 0.14), quantAmt);
-  vec3 lapisShadow  = vec3(0.11, 0.24, 0.36);
-  vec3 malachiteMid = vec3(0.32, 0.48, 0.44);
-  vec3 ochreWarm    = vec3(0.80, 0.54, 0.30);
-  vec3 creamLight   = vec3(0.95, 0.88, 0.73);
+  // Chiaroscuro mineral tonal curve: deep velvety Prussian-lapis darks + crisp sunlit parchment highlights (never washed out!)
+  float cLum = clamp(pow(max(dLum, 1e-4), 1.14) * 1.09, 0.0, 1.0);
+  cLum = mix(cLum, cLum * cLum * (3.0 - 2.0 * cLum), 0.34);
+  float fLum = mix(cLum, dhQuant(cLum, 5.0, 0.14), quantAmt);
+  vec3 lapisShadow  = vec3(0.045, 0.115, 0.205);
+  vec3 malachiteMid = vec3(0.28, 0.45, 0.42);
+  vec3 ochreWarm    = vec3(0.82, 0.55, 0.28);
+  vec3 creamLight   = vec3(0.99, 0.93, 0.78);
   float warmth = smoothstep(-0.08, 0.22, baseS.r - baseS.b);
   vec3 midMineral = mix(malachiteMid, ochreWarm, warmth);
-  vec3 frescoRamp = fLum < 0.44 ? mix(lapisShadow, midMineral, fLum / 0.44) : mix(midMineral, creamLight, (fLum - 0.44) / 0.56);
+  vec3 frescoRamp = fLum < 0.46 ? mix(lapisShadow, midMineral, fLum / 0.46) : mix(midMineral, creamLight, (fLum - 0.46) / 0.54);
   // Protect crisp winter snow & white hair from turning muddy yellow while preserving antique xuan-silk harmony
   float isPureBright = (1.0 - smoothstep(0.05, 0.18, dhHsv.y)) * smoothstep(0.58, 0.86, dLum);
-  vec3 cleanXuanSnow = mix(vec3(0.72, 0.79, 0.85), vec3(0.94, 0.92, 0.87), fLum);
-  frescoRamp = mix(frescoRamp, cleanXuanSnow, isPureBright * 0.56);
+  vec3 cleanXuanSnow = mix(vec3(0.68, 0.76, 0.83), vec3(0.97, 0.95, 0.90), fLum);
+  frescoRamp = mix(frescoRamp, cleanXuanSnow, isPureBright * 0.58);
   // Biome-respecting mineral harmony: preserve each chapter's 3D-lit palette (icy Xiapi / fiery Luoyang / sunlit Huangjin) with soft-knee chroma restraint
-  vec3 mutedLocal = restrainChroma(baseS, 0.92, 0.38);
-  vec3 pigment = mix(frescoRamp, mutedLocal * vec3(1.03, 0.98, 0.90), clamp(localMix + 0.36 * focalMask, 0.0, 0.90));
+  vec3 mutedLocal = restrainChroma(baseS, 0.94, 0.40);
+  // Anchor local shadow contrast to match fresco chiaroscuro so cast shadows stay crisp and deep
+  float localContrast = mix(0.76, 1.06, smoothstep(0.06, 0.82, cLum));
+  vec3 pigment = mix(frescoRamp, clamp(mutedLocal * vec3(1.03, 0.98, 0.90) * localContrast, 0.0, 1.0), clamp(localMix + 0.36 * focalMask, 0.0, 0.90));
   // Rich mineral cinnabar & lantern amber focal polish (never neon!)
-  pigment = mix(pigment, vec3(0.78, 0.22, 0.17) * (0.64 + 0.46 * fLum), clamp(redMask * 0.34, 0.0, 0.38));
-  pigment = mix(pigment, vec3(0.94, 0.70, 0.30) * (0.72 + 0.36 * fLum), clamp(goldMask * 0.28, 0.0, 0.32));
+  pigment = mix(pigment, vec3(0.82, 0.22, 0.16) * (0.64 + 0.48 * fLum), clamp(redMask * 0.36, 0.0, 0.40));
+  pigment = mix(pigment, vec3(0.96, 0.72, 0.30) * (0.72 + 0.38 * fLum), clamp(goldMask * 0.30, 0.0, 0.34));
   // Preserve luminous emissives (blazing flames, glowing lanterns, full moon, sparks & slash VFX) so they pop like jewel highlights
   float fireEmissive = smoothstep(0.28, 0.65, baseS.r - baseS.b) * smoothstep(0.62, 0.92, baseS.r);
   float emissiveKeep = clamp(max(smoothstep(0.92, 1.48, hdrPk), fireEmissive * 0.85), 0.0, 1.0);
@@ -88,8 +93,8 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   // Subtle mineral lapis tint on dark sky backdrop ONLY — never dim the moon, bright snow flakes, or depthWrite:false flames over sky!
   if (step(uFar * 0.85, d0) > 0.5) {
     float darkSkyOnly = (1.0 - smoothstep(0.26, 0.62, dLum)) * (1.0 - emissiveKeep);
-    vec3 bgLapis = mix(pigment, mix(vec3(0.12, 0.18, 0.24), pigment, 0.55), darkSkyOnly * 0.75);
-    pigment = bgLapis + (plasterMottle * 0.40 + chalkFine * 0.35) * darkSkyOnly;
+    vec3 bgLapis = mix(pigment, mix(vec3(0.055, 0.105, 0.165), pigment, 0.52), darkSkyOnly * 0.78);
+    pigment = bgLapis + (plasterMottle * 0.38 + chalkFine * 0.32) * darkSkyOnly;
   }
   return pow(max(clamp(pigment, 0.0, 1.0), vec3(1e-5)), vec3(2.2));
 }
