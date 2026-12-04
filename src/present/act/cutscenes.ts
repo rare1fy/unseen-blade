@@ -17,7 +17,7 @@ import { WALL_TALL } from '../asm/arena';
 import { playDeath } from '../v2/death';
 import { motionOf } from './ninjaAct';
 import { resetWalk } from './heroWalk';
-import { poseHeroWallVault, snowPuff } from './prologue';
+import { poseHeroWallVault, heroHandOnHiltPose, snowPuff } from './prologue';
 import type { Foe, EKind } from './enemy';
 import type { Timeline, CineShot, V } from './timeline';
 import type { BattleActor } from '../bestiary/battle';
@@ -598,11 +598,13 @@ export function steleStrikeShots(h: CineHost, stelePos: { x: number; z: number }
   }];
 }
 
-// ================================================================== act-252 三位据点同伴「大世界初遇」与「体面离场」专属过场
+// ================================================================== act-252 / act-253 三位据点同伴「大世界初遇」与「体面离场」专属过场（零硬切、平滑权值步态与武侠轻功）
 export type FieldNpcActor = BattleActor & {
+  field?: boolean;
   walkPh?: number;
+  walkW?: number;
   stand?: boolean;
-  tapK?: number;
+  tap?: { w: number; lift: number; hit: number; reb: number };
   vault?: { phase: 'crest' | 'air' | 'land'; u: number };
 };
 
@@ -617,26 +619,61 @@ function perpCamSide(ax: number, az: number, bx: number, bz: number): [number, n
   return [nx, nz];
 }
 
-function stepFieldNpc(actor: FieldNpcActor, from: THREE.Vector3, to: THREE.Vector3, uRaw: number, strideM = 0.92): number {
+/** Smooth trapezoidal gait curve: returns normalized position (0..1) and gait blend weight (0..1) so walks NEVER snap on start/stop */
+function trapWalk(uRaw: number, rampIn = 0.22, rampOut = 0.28): { pos: number; w: number } {
   const u = Math.max(0, Math.min(1, uRaw));
-  const ease = u * u * (3 - 2 * u);
+  const area = 1 - 0.5 * (rampIn + rampOut);
+  let pos: number, w: number;
+  if (rampIn > 0 && u < rampIn) {
+    w = u / rampIn;
+    pos = (0.5 * u * u) / rampIn;
+  } else if (rampOut > 0 && u > 1 - rampOut) {
+    const r = 1 - u;
+    w = r / rampOut;
+    pos = area - (0.5 * r * r) / rampOut;
+  } else {
+    w = 1;
+    pos = 0.5 * rampIn + (u - rampIn);
+  }
+  return { pos: Math.max(0, Math.min(1, pos / Math.max(1e-4, area))), w: Math.max(0, Math.min(1, w)) };
+}
+
+function stepFieldNpc(
+  actor: FieldNpcActor,
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  uRaw: number,
+  strideM = 0.94,
+  rampIn = 0.22,
+  rampOut = 0.28,
+): number {
+  const { pos: pK, w } = trapWalk(uRaw, rampIn, rampOut);
   const prevX = actor.home.x, prevZ = actor.home.z;
-  const x = from.x + (to.x - from.x) * ease;
-  const z = from.z + (to.z - from.z) * ease;
+  const x = from.x + (to.x - from.x) * pK;
+  const z = from.z + (to.z - from.z) * pK;
   actor.home.set(x, 0, z);
   actor.off.set(0, 0, 0);
   actor.root.position.set(x, 0, z);
+  actor.walkW = w;
   const moved = Math.hypot(x - prevX, z - prevZ);
   if (moved > 1e-4) {
     actor.walkPh = (actor.walkPh ?? 0) + (moved / strideM) * Math.PI * 2;
   }
-  return moved;
+  return w;
+}
+
+/** Smoothly blend Liu Bai into her grounded hand-on-hilt alert stance during field encounters (no frozen statue!) */
+function tickHeroAlert(h: CineHost, t: number, dt: number, yaw: number, coil: number) {
+  motionOf(h.hero.a).run = 0;
+  h.hero.a.yaw = yaw;
+  h.hero.a.update(dt);
+  if (coil > 0.01) heroHandOnHiltPose(h.hero.a, t, coil);
 }
 
 /**
- * act-252 冯铁臂 · 第一章黄巾残村「叩砧暗号」登场过场（4.5s）：
- *   Shot 1: 残垣断砧冒出星火，寒山铁匠独有「三轻两重」叩铁声响起；刘白骤然回身按刀警觉；
- *   Shot 2: 独臂老匠离砧大步走入烟尘与刘白正面相对，字幕「寒山旧匠 · 冯铁臂」。
+ * act-252 / act-253 冯铁臂 · 第一章黄巾残村「叩砧暗号」登场过场（5.5s）：
+ *   Shot 1 (3.15s): 残村废砧旁，独臂老匠有分量地敲出寒山「三轻两重」旧炉号（慢蓄重落+阻尼余震，绝无鬼畜快抖）；刘白闻声旋身按柄戒备；
+ *   Shot 2 (2.35s): 铁锤自然垂落身侧，稳健大步走出烟尘、平滑收步与刘白正面对峙，字幕「寒山旧匠 · 冯铁臂」。
  */
 export function fengFieldIntroShots(
   h: CineHost,
@@ -653,110 +690,132 @@ export function fengFieldIntroShots(
   const heroInitYaw = Math.atan2(hp.x - anvilPos.x, hp.z - anvilPos.z) + 0.55;
   const heroAlertYaw = Math.atan2(anvilPos.x - hp.x, anvilPos.z - hp.z);
   const heroFaceStopYaw = Math.atan2(stopPos.x - hp.x, stopPos.z - hp.z);
+  // Measured weighty Hanshan 3-light-2-heavy blacksmith strikes (real hoist -> taut beat -> weighted strike -> damped recoil)
   const taps = [
-    { t: 0.28, heavy: false },
-    { t: 0.56, heavy: false },
-    { t: 0.84, heavy: false },
-    { t: 1.32, heavy: true },
-    { t: 1.72, heavy: true },
+    { start: 0.06, hit: 0.36, end: 0.56, heavy: false },
+    { start: 0.50, hit: 0.78, end: 0.98, heavy: false },
+    { start: 0.92, hit: 1.20, end: 1.42, heavy: false },
+    { start: 1.44, hit: 1.92, end: 2.24, heavy: true },
+    { start: 2.14, hit: 2.64, end: 3.00, heavy: true },
   ];
   let emberAcc = 0;
   const sparkAnvil = (heavy: boolean) => {
     const p = anvilPos.clone().add(V3(0, 0.78, 0));
-    fxSparks(p, heavy ? 0xffc864 : 0xff9a44, heavy ? 16 : 9, heavy ? 4.4 : 2.9, { life: 0.45, size: 0.06, grav: 9 });
-    fxRing(anvilPos.clone().setY(0.08), heavy ? 0xffb450 : 0xff8a38, heavy ? 2.4 : 1.3, { life: 0.65, width: heavy ? 0.11 : 0.07, bright: 1.45 } as never);
+    fxSparks(p, heavy ? 0xffc864 : 0xff9a44, heavy ? 16 : 8, heavy ? 4.2 : 2.6, { life: 0.48, size: 0.06, grav: 9 });
+    fxRing(anvilPos.clone().setY(0.08), heavy ? 0xffb450 : 0xff8a38, heavy ? 2.4 : 1.3, { life: 0.70, width: heavy ? 0.11 : 0.07, bright: 1.45 } as never);
     if (heavy) {
       cue('parry', 0.88);
       cue('bladeRing', 0.68);
       shake(0.11);
       introBlocks(p, 0xffa840, 0xff5a1e, 10, 2.8, 2.2);
     } else {
-      cue('armor', 0.62);
-      cue('clack', 0.55);
+      cue('armor', 0.60);
+      cue('clack', 0.52);
     }
   };
 
+  const SHOT1_DUR = 3.15;
+  const fmx = startPos.x * 0.58 + anvilPos.x * 0.42, fmz = startPos.z * 0.58 + anvilPos.z * 0.42;
   const shot1: CineShot = {
-    dur: 2.25, ease: 'out',
-    from: safeCam([anvilPos.x + nx * 4.6 + (hp.x - anvilPos.x) * 0.25, 2.75, anvilPos.z + nz * 4.6 + 2.1], [anvilPos.x * 0.68 + hp.x * 0.32, 1.05, anvilPos.z * 0.68 + hp.z * 0.32], 38),
-    to: safeCam([anvilPos.x + nx * 4.2 + (hp.x - anvilPos.x) * 0.32, 2.45, anvilPos.z + nz * 4.2 + 1.8], [anvilPos.x * 0.62 + hp.x * 0.38, 1.08, anvilPos.z * 0.62 + hp.z * 0.38], 36),
+    dur: SHOT1_DUR, ease: 'out',
+    from: safeCam([fmx + nx * 4.2 + (hp.x - fmx) * 0.22, 2.55, fmz + nz * 4.2 + 1.8], [fmx, 1.15, fmz], 38),
+    to: safeCam([fmx + nx * 4.0 + (hp.x - fmx) * 0.30, 2.40, fmz + nz * 4.0 + 1.6], [fmx * 0.80 + hp.x * 0.20, 1.12, fmz * 0.80 + hp.z * 0.20], 36),
     at: [
       [0, () => {
         motionOf(h.hero.a).run = 0;
         h.hero.a.yaw = heroInitYaw;
+        actor.field = true;
         actor.home.copy(startPos);
         actor.off.set(0, 0, 0);
         actor.root.position.copy(startPos);
         actor.yaw = faceAnvilYaw;
         actor.stand = true;
         actor.walkPh = undefined;
-        actor.tapK = 0;
+        actor.walkW = 0;
+        actor.tap = { w: 1, lift: 0, hit: 0, reb: 0 };
       }],
-      ...taps.map(tp => [tp.t, () => sparkAnvil(tp.heavy)] as [number, () => void]),
-      [0.92, () => {
+      ...taps.map(tp => [tp.hit, () => sparkAnvil(tp.heavy)] as [number, () => void]),
+      [1.26, () => {
         cue('draw', 0.72);
-        fxRing(hp.clone().setY(0.06), 0xdceeff, 1.6, { life: 0.75, width: 0.08, bright: 1.25 } as never);
+        fxRing(hp.clone().setY(0.06), 0xdceeff, 1.7, { life: 0.78, width: 0.08, bright: 1.25 } as never);
       }],
     ],
     tick: (t, dt) => {
-      // Smooth hammer tap pulse synchronized to the 3-light-2-heavy Hanshan cipher
-      let k = 0;
+      // Weighted blacksmith hoist -> rapid strike -> damped metallic recoil (no robotic twitching!)
+      let lift = 0, hit = 0, reb = 0;
       for (const tp of taps) {
-        const d = t - tp.t;
-        if (d > -0.14 && d < 0.18) {
-          const peak = tp.heavy ? 1.0 : 0.62;
-          const env = d < 0 ? 1 - Math.abs(d) / 0.14 : Math.max(0, 1 - d / 0.18);
-          k = Math.max(k, peak * env * env);
+        if (t < tp.start || t > tp.end) continue;
+        const amp = tp.heavy ? 1.0 : 0.46;
+        if (t < tp.hit) {
+          const u = (t - tp.start) / (tp.hit - tp.start);
+          const hoist = u < 0.74 ? (u / 0.74) * (u / 0.74) * (3 - 2 * (u / 0.74)) : 1 - Math.pow((u - 0.74) / 0.26, 2.2);
+          lift = Math.max(lift, amp * hoist);
+        } else {
+          const post = t - tp.hit;
+          const dur = tp.end - tp.hit;
+          const u = post / dur;
+          hit = Math.max(hit, amp * Math.exp(-u * 3.8));
+          reb += amp * Math.sin(post * 58) * Math.exp(-post * 22) * 0.08;
         }
       }
-      actor.tapK = k;
-      // Liu Bai hears the Hanshan rhythm at 0.88s and whips smoothly around to face the anvil
-      if (t >= 0.88) {
-        const u = Math.min(1, (t - 0.88) / 0.34);
+      // Smoothly lower hammer arm out of tapping stance in the final 0.35s so Shot 2 enters seamlessly
+      const tapW = t > SHOT1_DUR - 0.35 ? Math.max(0, (SHOT1_DUR - t) / 0.35) : 1;
+      actor.tap = { w: tapW, lift, hit, reb };
+      // Liu Bai hears the 3 light taps at 1.22s, smoothly pivots and coils hand onto hilt!
+      let hYaw = heroInitYaw, coil = 0;
+      if (t >= 1.22) {
+        const u = Math.min(1, (t - 1.22) / 0.42);
         const e = u * u * (3 - 2 * u);
-        h.hero.a.yaw = heroInitYaw + angDiff(heroInitYaw, heroAlertYaw) * e;
+        hYaw = heroInitYaw + angDiff(heroInitYaw, heroAlertYaw) * e;
+        coil = 0.46 * e;
       }
       emberAcc += dt;
       if (emberAcc >= 0.14) {
         emberAcc = 0;
         fxEmbers(anvilPos.clone().add(V3(0.25, 0.35, 0)), 0xff8a30, 2, { r: 0.45, up: 1.8, life: 0.95 });
       }
-      h.hero.a.update(dt);
+      tickHeroAlert(h, t, dt, hYaw, coil);
       actor.update(dt);
     },
   };
 
-  const WALK_DUR = 1.45;
+  const WALK_DUR = 1.65;
   const mx = (hp.x + stopPos.x) * 0.5, mz = (hp.z + stopPos.z) * 0.5;
   const shot2: CineShot = {
-    dur: 2.25, ease: 'inOut',
-    from: safeCam([mx + nx * 4.8, 2.55, mz + nz * 4.8 + 1.5], [stopPos.x, 1.12, stopPos.z], 37),
+    dur: 2.35, ease: 'inOut',
+    from: safeCam([mx + nx * 4.9, 2.55, mz + nz * 4.9 + 1.5], [stopPos.x, 1.12, stopPos.z], 37),
     to: safeCam([mx + nx * 4.4, 2.38, mz + nz * 4.4 + 1.3], [mx, 1.12, mz], 36),
-    caption: { text: '寒山旧匠 · 冯铁臂', at: 0.48, hold: 1.55 },
+    caption: { text: '寒山旧匠 · 冯铁臂', at: 0.48, hold: 1.60 },
     at: [
       [0, () => {
-        actor.tapK = 0;
+        actor.field = true;
+        actor.tap = undefined;
         actor.stand = true;
         actor.walkPh = 0;
-        actor.yaw = strideYaw;
-        cue('whoosh', 0.45);
+        actor.walkW = 0;
       }],
     ],
     tick: (t, dt) => {
       if (t < WALK_DUR) {
-        stepFieldNpc(actor, startPos, stopPos, t / WALK_DUR, 0.96);
-        const uTurn = Math.max(0, Math.min(1, (t / WALK_DUR - 0.72) / 0.28));
-        actor.yaw = strideYaw + angDiff(strideYaw, faceHeroYaw) * (uTurn * uTurn * (3 - 2 * uTurn));
+        const u = t / WALK_DUR;
+        // Turn smoothly onto stride line during first 0.25s, then pivot cleanly onto Liu Bai while decelerating
+        if (u < 0.18) {
+          const e0 = u / 0.18;
+          actor.yaw = faceAnvilYaw + angDiff(faceAnvilYaw, strideYaw) * (e0 * e0 * (3 - 2 * e0));
+        } else {
+          const uTurn = Math.max(0, Math.min(1, (u - 0.68) / 0.32));
+          actor.yaw = strideYaw + angDiff(strideYaw, faceHeroYaw) * (uTurn * uTurn * (3 - 2 * uTurn));
+        }
+        stepFieldNpc(actor, startPos, stopPos, u, 0.98, 0.22, 0.28);
       } else {
+        actor.walkW = 0;
         actor.walkPh = undefined;
         actor.stand = true;
         actor.home.copy(stopPos);
         actor.root.position.copy(stopPos);
         actor.yaw = faceHeroYaw;
       }
-      h.hero.a.yaw = heroFaceStopYaw;
-      motionOf(h.hero.a).run = 0;
-      h.hero.a.update(dt);
+      tickHeroAlert(h, SHOT1_DUR + t, dt, heroFaceStopYaw, 0.46);
       actor.update(dt);
     },
   };
@@ -767,33 +826,37 @@ export function fengFieldExitShots(h: CineHost, actor: FieldNpcActor, exitPos: T
   const from = actor.home.clone();
   const hp = h.hero.pos.clone();
   const [nx, nz] = perpCamSide(hp.x, hp.z, from.x, from.z);
+  const dx = from.x - hp.x, dz = from.z - hp.z, dl = Math.hypot(dx, dz) || 1;
+  const fx = dx / dl, fz = dz / dl;
   const startYaw = actor.yaw;
   const exitYaw = Math.atan2(exitPos.x - from.x, exitPos.z - from.z);
   return [{
-    dur: 1.65, ease: 'out',
-    from: safeCam([from.x + nx * 4.6, 2.55, from.z + nz * 4.6 + 1.6], [from.x, 1.1, from.z], 38),
-    to: safeCam([from.x + nx * 5.2, 2.75, from.z + nz * 5.2 + 2.0], [exitPos.x * 0.65 + from.x * 0.35, 1.05, exitPos.z * 0.65 + from.z * 0.35], 39),
-    at: [[0.25, () => { actor.walkPh = 0; actor.stand = true; }]],
+    dur: 1.85, ease: 'out',
+    // Over-the-shoulder departing shot from Liu Bai's guaranteed-open corridor (zero foreground props/wells blocking!)
+    from: safeCam([hp.x - fx * 1.9 + nx * 2.1, 2.55, hp.z - fz * 1.9 + nz * 2.1 + 0.7], [from.x, 1.12, from.z], 38),
+    to: safeCam([hp.x - fx * 1.3 + nx * 2.4, 2.75, hp.z - fz * 1.3 + nz * 2.4 + 0.9], [exitPos.x * 0.62 + from.x * 0.38, 1.08, exitPos.z * 0.62 + from.z * 0.38], 39),
+    at: [[0, () => { actor.field = true; actor.tap = undefined; actor.stand = true; actor.walkPh = 0; actor.walkW = 0; }]],
     tick: (t, dt) => {
-      if (t < 0.25) {
-        const u = t / 0.25;
+      if (t < 0.32) {
+        const u = t / 0.32;
         actor.yaw = startYaw + angDiff(startYaw, exitYaw) * (u * u * (3 - 2 * u));
+        actor.walkW = 0;
       } else {
         actor.yaw = exitYaw;
-        stepFieldNpc(actor, from, exitPos, (t - 0.25) / 1.4, 0.96);
+        stepFieldNpc(actor, from, exitPos, (t - 0.32) / 1.53, 0.98, 0.24, 0.04);
       }
-      h.hero.a.yaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
-      motionOf(h.hero.a).run = 0;
-      h.hero.a.update(dt);
+      const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
+      const relax = Math.max(0, 0.32 * (1 - t / 0.8));
+      tickHeroAlert(h, t, dt, hYaw, relax);
       actor.update(dt);
     },
   }];
 }
 
 /**
- * act-252 韩越 · 第一章破庙石雷战后「越墙飞剑」登场过场（3.7s）：
- *   Shot 1: 残庙高墙一声剑鸣，绯衣剑客踞墙俯瞰后腾身跃下、三点稳落青石院中激起尘浪；
- *   Shot 2: 提四尺汉剑顺势起身、大步迈近至刘白身前三米，字幕「前羽林郎 · 韩越」。
+ * act-252 / act-253 韩越 · 第一章破庙石雷战后「越墙飞剑」登场过场（4.3s）：
+ *   Shot 1 (2.15s): 破庙正北高墙一声剑鸣，绯衣剑客踞墙蓄势→剪刀收腿腾跃→三点稳落青石院中扬尘抬头（对标刘白翻墙精度，无葫芦穿帮）；
+ *   Shot 2 (2.15s): 无缝顺步迈近、四尺汉剑自然斜垂身侧与按刀刘白双人对峙，字幕「前羽林郎 · 韩越」。
  */
 export function huanyueFieldIntroShots(
   h: CineHost,
@@ -804,35 +867,38 @@ export function huanyueFieldIntroShots(
 ): CineShot[] {
   const hp = h.hero.pos.clone();
   const [nx, nz] = perpCamSide(hp.x, hp.z, landPos.x, landPos.z);
-  const wallY = Math.max(2.75, wallPos.y || 3.05);
+  const wallY = Math.max(2.75, wallPos.y || 2.95);
   const leapYaw = Math.atan2(landPos.x - wallPos.x, landPos.z - wallPos.z);
   const strideYaw = Math.atan2(stopPos.x - landPos.x, stopPos.z - landPos.z);
   const faceHeroYaw = Math.atan2(hp.x - stopPos.x, hp.z - stopPos.z);
   const heroFaceWallYaw = Math.atan2(wallPos.x - hp.x, wallPos.z - hp.z);
 
-  const CREST_DUR = 0.48;
+  const CREST_DUR = 0.56;
   const V0Y = 4.2, G_AIR = 22.0;
   const AIR_DUR = (V0Y + Math.sqrt(V0Y * V0Y + 2 * G_AIR * wallY)) / G_AIR; // ~0.75s
-  const LAND_DUR = 0.52;
+  const LAND_DUR = 0.82;
   let leaped = false, landed = false;
-  // Open courtyard camera positioned south of landing spot, angled from hero's side looking cleanly north-up at the dusk wall crest
   const camSideX = hp.x <= wallPos.x ? -3.4 : 3.4;
 
   const shot1: CineShot = {
-    dur: CREST_DUR + AIR_DUR + LAND_DUR, ease: 'out',
-    from: safeCam([landPos.x + camSideX, 2.35, landPos.z + 5.8], [wallPos.x, wallY + 0.30, wallPos.z], 43),
-    to: safeCam([landPos.x + camSideX * 0.82, 2.22, landPos.z + 5.0], [landPos.x, 1.15, landPos.z], 39),
+    dur: CREST_DUR + AIR_DUR + LAND_DUR, ease: 'inOut',
+    // Live-track Han Yue's vertical arc from 3.71m wall perch -> 4.1m mid-air scissor apex -> 0m landing so he is NEVER clipped by top letterbox!
+    from: () => safeCam([landPos.x + camSideX, 2.58, landPos.z + 6.4], [actor.home.x, Math.max(1.18, actor.home.y + 0.88), actor.home.z], 44),
+    to: () => safeCam([landPos.x + camSideX * 0.82, 2.26, landPos.z + 5.2], [actor.home.x, Math.max(1.14, actor.home.y + 0.82), actor.home.z], 40),
     at: [
       [0, () => {
         cue('bladeRing', 0.85);
         fxSparks(V3(wallPos.x, wallY + 1.15, wallPos.z), 0xffe4a0, 12, 3.6);
         motionOf(h.hero.a).run = 0;
         h.hero.a.yaw = heroFaceWallYaw;
-        actor.home.set(wallPos.x, 0, wallPos.z);
-        actor.off.set(0, wallY, 0);
+        actor.field = true;
+        // Put wallY in actor.home.y (Actor.update() resets actor.off to 0 every frame!)
+        actor.home.set(wallPos.x, wallY, wallPos.z);
+        actor.off.set(0, 0, 0);
         actor.root.position.set(wallPos.x, wallY, wallPos.z);
         actor.yaw = leapYaw;
         actor.walkPh = undefined;
+        actor.walkW = 0;
         actor.stand = true;
         actor.vault = { phase: 'crest', u: 0 };
       }],
@@ -840,8 +906,8 @@ export function huanyueFieldIntroShots(
     tick: (t, dt) => {
       if (t < CREST_DUR) {
         const u = t / CREST_DUR;
-        actor.home.set(wallPos.x, 0, wallPos.z);
-        actor.off.set(0, wallY, 0);
+        actor.home.set(wallPos.x, wallY, wallPos.z);
+        actor.off.set(0, 0, 0);
         actor.root.position.set(wallPos.x, wallY, wallPos.z);
         actor.yaw = leapYaw;
         actor.vault = { phase: 'crest', u };
@@ -857,12 +923,11 @@ export function huanyueFieldIntroShots(
         const x = wallPos.x + (landPos.x - wallPos.x) * xK;
         const z = wallPos.z + (landPos.z - wallPos.z) * xK;
         const y = Math.max(0, wallY + V0Y * ta - 0.5 * G_AIR * ta * ta);
-        actor.home.set(x, 0, z);
-        actor.off.set(0, y, 0);
+        actor.home.set(x, y, z);
+        actor.off.set(0, 0, 0);
         actor.root.position.set(x, y, z);
         actor.yaw = leapYaw;
         actor.vault = { phase: 'air', u };
-        h.hero.a.yaw = Math.atan2(x - hp.x, z - hp.z);
       } else {
         if (!landed) {
           landed = true;
@@ -873,21 +938,23 @@ export function huanyueFieldIntroShots(
           introBlocks(landPos, 0xd8c8a8, 0xb83028, 14, 3.2, 1.9);
         }
         const u = Math.max(0, Math.min(1, (t - CREST_DUR - AIR_DUR) / LAND_DUR));
+        const turnU = Math.max(0, Math.min(1, (u - 0.35) / 0.65));
         actor.home.set(landPos.x, 0, landPos.z);
         actor.off.set(0, 0, 0);
         actor.root.position.set(landPos.x, 0, landPos.z);
-        actor.yaw = leapYaw + angDiff(leapYaw, strideYaw) * (u * u * (3 - 2 * u));
+        actor.yaw = leapYaw + angDiff(leapYaw, strideYaw) * (turnU * turnU * (3 - 2 * turnU));
         actor.vault = { phase: 'land', u };
-        h.hero.a.yaw = Math.atan2(landPos.x - hp.x, landPos.z - hp.z);
       }
-      h.hero.a.update(dt);
+      const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
+      const coil = Math.min(0.45, Math.max(0, (t - 0.25) / 0.65) * 0.45);
+      tickHeroAlert(h, t, dt, hYaw, coil);
       actor.update(dt);
     },
   };
 
-  const WALK_DUR = 1.25;
+  const WALK_DUR = 1.45;
   const shot2: CineShot = {
-    dur: 2.05, ease: 'out',
+    dur: 2.15, ease: 'out',
     from: () => {
       const fx = hp.x * 0.42 + actor.home.x * 0.58, fz = hp.z * 0.42 + actor.home.z * 0.58;
       return safeCam([fx + nx * 5.6, 2.55, fz + nz * 5.6 + 1.8], [fx, 1.12, fz], 40);
@@ -896,34 +963,37 @@ export function huanyueFieldIntroShots(
       const fx = hp.x * 0.46 + actor.home.x * 0.54, fz = hp.z * 0.46 + actor.home.z * 0.54;
       return safeCam([fx + nx * 4.9, 2.38, fz + nz * 4.9 + 1.4], [fx, 1.12, fz], 38);
     },
-    caption: { text: '前羽林郎 · 韩越', at: 0.42, hold: 1.50 },
+    caption: { text: '前羽林郎 · 韩越', at: 0.42, hold: 1.55 },
     at: [
       [0, () => {
+        actor.field = true;
         actor.vault = undefined;
         actor.stand = true;
         actor.walkPh = 0;
+        actor.walkW = 0;
         actor.home.set(landPos.x, 0, landPos.z);
         actor.off.set(0, 0, 0);
         actor.root.position.set(landPos.x, 0, landPos.z);
         actor.yaw = strideYaw;
-        cue('draw', 0.72);
+        cue('draw', 0.68);
       }],
     ],
     tick: (t, dt) => {
       if (t < WALK_DUR) {
-        stepFieldNpc(actor, landPos, stopPos, t / WALK_DUR, 0.94);
-        const uT = Math.max(0, Math.min(1, (t / WALK_DUR - 0.68) / 0.32));
+        const u = t / WALK_DUR;
+        stepFieldNpc(actor, landPos, stopPos, u, 0.96, 0.24, 0.28);
+        const uT = Math.max(0, Math.min(1, (u - 0.68) / 0.32));
         actor.yaw = strideYaw + angDiff(strideYaw, faceHeroYaw) * (uT * uT * (3 - 2 * uT));
       } else {
+        actor.walkW = 0;
         actor.walkPh = undefined;
         actor.stand = true;
         actor.home.copy(stopPos);
         actor.root.position.copy(stopPos);
         actor.yaw = faceHeroYaw;
       }
-      h.hero.a.yaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
-      motionOf(h.hero.a).run = 0;
-      h.hero.a.update(dt);
+      const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
+      tickHeroAlert(h, 2.15 + t, dt, hYaw, 0.48);
       actor.update(dt);
     },
   };
@@ -934,52 +1004,37 @@ export function huanyueFieldExitShots(h: CineHost, actor: FieldNpcActor, exitPos
   const from = actor.home.clone();
   const hp = h.hero.pos.clone();
   const [nx, nz] = perpCamSide(hp.x, hp.z, from.x, from.z);
+  const dx = from.x - hp.x, dz = from.z - hp.z, dl = Math.hypot(dx, dz) || 1;
+  const fx = dx / dl, fz = dz / dl;
   const startYaw = actor.yaw;
   const exitYaw = Math.atan2(exitPos.x - from.x, exitPos.z - from.z);
-  let leaped = false;
+  // Crisp grounded swordsman turn & brisk exit stride framed cleanly from Liu Bai's corridor (zero pillars/jars blocking!)
   return [{
-    dur: 1.60, ease: 'out',
-    from: safeCam([from.x + nx * 4.8, 2.50, from.z + nz * 4.8 + 1.5], [from.x, 1.12, from.z], 38),
-    to: safeCam([from.x + nx * 5.4, 2.85, from.z + nz * 5.4 + 2.0], [exitPos.x * 0.7 + from.x * 0.3, 1.35, exitPos.z * 0.7 + from.z * 0.3], 40),
-    at: [[0.2, () => { actor.vault = undefined; actor.stand = true; actor.walkPh = 0; }]],
+    dur: 1.75, ease: 'out',
+    from: safeCam([hp.x - fx * 1.9 + nx * 2.2, 2.52, hp.z - fz * 1.9 + nz * 2.2 + 0.7], [from.x, 1.12, from.z], 38),
+    to: safeCam([hp.x - fx * 1.3 + nx * 2.5, 2.72, hp.z - fz * 1.3 + nz * 2.5 + 0.9], [exitPos.x * 0.62 + from.x * 0.38, 1.10, exitPos.z * 0.62 + from.z * 0.38], 39),
+    at: [[0, () => { actor.field = true; actor.vault = undefined; actor.stand = true; actor.walkPh = 0; actor.walkW = 0; }]],
     tick: (t, dt) => {
-      if (t < 0.2) {
-        const u = t / 0.2;
+      if (t < 0.28) {
+        const u = t / 0.28;
         actor.yaw = startYaw + angDiff(startYaw, exitYaw) * (u * u * (3 - 2 * u));
-      } else if (t < 1.15) {
-        actor.yaw = exitYaw;
-        const mid = from.clone().lerp(exitPos, 0.68);
-        stepFieldNpc(actor, from, mid, (t - 0.2) / 0.95, 0.88);
+        actor.walkW = 0;
       } else {
-        if (!leaped) {
-          leaped = true;
-          cue('whoosh', 0.72);
-          fxRing(actor.home.clone().setY(0.06), 0xffd2a0, 1.8, { life: 0.65, width: 0.08, bright: 1.25 } as never);
-        }
-        const u = Math.max(0, Math.min(1, (t - 1.15) / 0.45));
-        const mid = from.clone().lerp(exitPos, 0.68);
-        const x = mid.x + (exitPos.x - mid.x) * u;
-        const z = mid.z + (exitPos.z - mid.z) * u;
-        const y = Math.sin(u * Math.PI * 0.85) * 1.95;
-        actor.walkPh = undefined;
-        actor.vault = { phase: 'air', u };
-        actor.home.set(x, 0, z);
-        actor.off.set(0, y, 0);
-        actor.root.position.set(x, y, z);
         actor.yaw = exitYaw;
+        stepFieldNpc(actor, from, exitPos, (t - 0.28) / 1.47, 0.92, 0.22, 0.04);
       }
-      h.hero.a.yaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
-      motionOf(h.hero.a).run = 0;
-      h.hero.a.update(dt);
+      const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
+      const relax = Math.max(0, 0.35 * (1 - t / 0.85));
+      tickHeroAlert(h, t, dt, hYaw, relax);
       actor.update(dt);
     },
   }];
 }
 
 /**
- * act-252 卢昭 · 第二章洛阳焚城「破囚而出」登场过场（4.2s）：
- *   Shot 1: 焚街角落一架侧翻起火的西凉囚车冒出黑烟火星，铁槛震开，素袍女子从烟火中镇定步出；
- *   Shot 2: 刘白拔刀半寸横锋喝止，卢昭停步从容抬头直视，字幕「洛阳卢氏 · 卢昭」。
+ * act-252 / act-253 卢昭 · 第二章洛阳焚城「破囚而出」登场过场（4.5s）：
+ *   Shot 1 (2.45s): 焚街侧翻起火西凉囚车冒出黑烟火星，铁槛震开，素袍女子轻挽披氅从容步出烟火（无违和竹简托盘）；
+ *   Shot 2 (2.05s): 刘白顺势按柄半出鞘喝止，卢昭平滑收步抬头直视，字幕「洛阳卢氏 · 卢昭」。
  */
 export function luzhaoFieldIntroShots(
   h: CineHost,
@@ -990,7 +1045,7 @@ export function luzhaoFieldIntroShots(
 ): CineShot[] {
   const hp = h.hero.pos.clone();
   const [nx, nz] = perpCamSide(hp.x, hp.z, stopPos.x, stopPos.z);
-  const midPos = emergeStart.clone().lerp(stopPos, 0.55);
+  const midPos = emergeStart.clone().lerp(stopPos, 0.56);
   const walkYaw = Math.atan2(stopPos.x - emergeStart.x, stopPos.z - emergeStart.z);
   const faceHeroYaw = Math.atan2(hp.x - stopPos.x, hp.z - stopPos.z);
   const heroFaceCartYaw = Math.atan2(cartPos.x - hp.x, cartPos.z - hp.z);
@@ -1005,8 +1060,9 @@ export function luzhaoFieldIntroShots(
     }
   };
 
+  const SHOT1_DUR = 2.45;
   const shot1: CineShot = {
-    dur: 2.25, ease: 'out',
+    dur: SHOT1_DUR, ease: 'out',
     from: safeCam([cartPos.x + nx * 4.8 + (hp.x - cartPos.x) * 0.22, 2.70, cartPos.z + nz * 4.8 + 2.1], [cartPos.x, 1.05, cartPos.z], 38),
     to: safeCam([midPos.x + nx * 4.5 + (hp.x - midPos.x) * 0.18, 2.48, midPos.z + nz * 4.5 + 1.8], [midPos.x * 0.65 + cartPos.x * 0.35, 1.10, midPos.z * 0.65 + cartPos.z * 0.35], 36),
     at: [
@@ -1014,40 +1070,42 @@ export function luzhaoFieldIntroShots(
         cue('fire', 0.72);
         motionOf(h.hero.a).run = 0;
         h.hero.a.yaw = heroFaceCartYaw;
+        actor.field = true;
         actor.home.copy(emergeStart);
         actor.off.set(0, 0, 0);
         actor.root.position.copy(emergeStart);
         actor.yaw = walkYaw;
         actor.stand = true;
-        actor.walkPh = undefined;
+        actor.walkPh = 0;
+        actor.walkW = 0;
       }],
-      [0.32, () => {
+      [0.34, () => {
         cue('guardBreak', 0.72);
         cue('gateOpen', 0.75);
         fxSparks(emergeStart.clone().add(V3(0, 0.9, 0)), 0xffc878, 12, 3.4);
         fxSmoke(emergeStart.clone().add(V3(0, 0.8, 0)), 0x383230, 8, { r: 0.6, spd: 1.2, up: 1.4, s: 0.75, life: 1.2, alpha: 0.52 });
       }],
-      [0.52, () => { actor.walkPh = 0; }],
     ],
     tick: (t, dt) => {
       tickCartFire(dt);
-      if (t >= 0.52) {
+      if (t >= 0.55) {
         actor.yaw = walkYaw;
-        stepFieldNpc(actor, emergeStart, midPos, (t - 0.52) / 1.73, 0.90);
+        // Ramp in smoothly and stay at walkW = 1 across the cut into Shot 2 (ZERO pause/snap between Shot 1 & Shot 2!)
+        stepFieldNpc(actor, emergeStart, midPos, (t - 0.55) / (SHOT1_DUR - 0.55), 0.96, 0.28, 0);
       }
-      h.hero.a.yaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
-      h.hero.a.update(dt);
+      const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
+      tickHeroAlert(h, t, dt, hYaw, 0.15 * Math.min(1, Math.max(0, (t - 0.55) / 1.2)));
       actor.update(dt);
     },
   };
 
   const mx = (hp.x + stopPos.x) * 0.5, mz = (hp.z + stopPos.z) * 0.5;
-  const WALK2_DUR = 1.05;
+  const WALK2_DUR = 1.20;
   const shot2: CineShot = {
-    dur: 2.00, ease: 'inOut',
+    dur: 2.05, ease: 'inOut',
     from: safeCam([mx + nx * 4.8, 2.46, mz + nz * 4.8 + 1.5], [stopPos.x, 1.15, stopPos.z], 37),
     to: safeCam([mx + nx * 4.35, 2.32, mz + nz * 4.35 + 1.25], [mx, 1.12, mz], 36),
-    caption: { text: '洛阳卢氏 · 卢昭', at: 0.45, hold: 1.45 },
+    caption: { text: '洛阳卢氏 · 卢昭', at: 0.45, hold: 1.48 },
     at: [
       [0.24, () => {
         cue('draw', 0.88);
@@ -1059,19 +1117,22 @@ export function luzhaoFieldIntroShots(
     tick: (t, dt) => {
       tickCartFire(dt);
       if (t < WALK2_DUR) {
-        stepFieldNpc(actor, midPos, stopPos, t / WALK2_DUR, 0.90);
-        const uT = Math.max(0, Math.min(1, (t / WALK2_DUR - 0.65) / 0.35));
+        const u = t / WALK2_DUR;
+        // Continue seamlessly from walkW = 1 (rampIn = 0) and decelerate smoothly to planted stop (rampOut = 0.40)
+        stepFieldNpc(actor, midPos, stopPos, u, 0.96, 0, 0.40);
+        const uT = Math.max(0, Math.min(1, (u - 0.60) / 0.40));
         actor.yaw = walkYaw + angDiff(walkYaw, faceHeroYaw) * (uT * uT * (3 - 2 * uT));
       } else {
+        actor.walkW = 0;
         actor.walkPh = undefined;
         actor.stand = true;
         actor.home.copy(stopPos);
         actor.root.position.copy(stopPos);
         actor.yaw = faceHeroYaw;
       }
-      h.hero.a.yaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
-      motionOf(h.hero.a).run = 0;
-      h.hero.a.update(dt);
+      const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
+      const coil = 0.15 + 0.42 * Math.min(1, Math.max(0, (t - 0.18) / 0.32));
+      tickHeroAlert(h, SHOT1_DUR + t, dt, hYaw, coil);
       actor.update(dt);
     },
   };
@@ -1082,38 +1143,42 @@ export function luzhaoFieldExitShots(h: CineHost, actor: FieldNpcActor, exitPos:
   const from = actor.home.clone();
   const hp = h.hero.pos.clone();
   const [nx, nz] = perpCamSide(hp.x, hp.z, from.x, from.z);
+  const dx = from.x - hp.x, dz = from.z - hp.z, dl = Math.hypot(dx, dz) || 1;
+  const fx = dx / dl, fz = dz / dl;
   const startYaw = actor.yaw;
   const exitYaw = Math.atan2(exitPos.x - from.x, exitPos.z - from.z);
   let fireAcc = 0;
   return [{
-    dur: 1.70, ease: 'out',
-    from: safeCam([from.x + nx * 4.6, 2.48, from.z + nz * 4.6 + 1.5], [from.x, 1.12, from.z], 38),
-    to: safeCam([from.x + nx * 5.2, 2.68, from.z + nz * 5.2 + 2.0], [exitPos.x * 0.65 + from.x * 0.35, 1.08, exitPos.z * 0.65 + from.z * 0.35], 39),
-    at: [[0.28, () => { actor.walkPh = 0; actor.stand = true; }]],
+    dur: 1.85, ease: 'out',
+    // Over-the-shoulder departing shot anchored on Liu Bai's clear street corridor (never occluded by Luoyang lantern pillars!)
+    from: safeCam([hp.x - fx * 1.9 + nx * 2.1, 2.48, hp.z - fz * 1.9 + nz * 2.1 + 0.7], [from.x, 1.12, from.z], 38),
+    to: safeCam([hp.x - fx * 1.3 + nx * 2.4, 2.68, hp.z - fz * 1.3 + nz * 2.4 + 0.9], [exitPos.x * 0.62 + from.x * 0.38, 1.08, exitPos.z * 0.62 + from.z * 0.38], 39),
+    at: [[0, () => { actor.field = true; actor.stand = true; actor.walkPh = 0; actor.walkW = 0; }]],
     tick: (t, dt) => {
       fireAcc += dt;
       if (fireAcc >= 0.12) {
         fireAcc = 0;
         fxEmbers(cartPos.clone().add(V3(0.4, 0.9, 0)), 0xff8a2a, 2, { r: 0.6, up: 2.2, life: 1.0 });
       }
-      if (t < 0.28) {
-        const u = t / 0.28;
+      if (t < 0.34) {
+        const u = t / 0.34;
         actor.yaw = startYaw + angDiff(startYaw, exitYaw) * (u * u * (3 - 2 * u));
+        actor.walkW = 0;
       } else {
         actor.yaw = exitYaw;
-        stepFieldNpc(actor, from, exitPos, (t - 0.28) / 1.42, 0.90);
+        stepFieldNpc(actor, from, exitPos, (t - 0.34) / 1.51, 0.96, 0.25, 0.04);
       }
-      h.hero.a.yaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
-      motionOf(h.hero.a).run = 0;
-      h.hero.a.update(dt);
+      const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
+      const relax = Math.max(0, 0.28 * (1 - t / 0.85));
+      tickHeroAlert(h, t, dt, hYaw, relax);
       actor.update(dt);
     },
   }];
 }
 
 /**
- * act-252 老档兜底：若玩家跳过了大世界初遇、直接在据点开启工坊，同伴也绝不「原地瞬移刷出」，
- * 而是由外沿步入或轻身跃落就位后再展开对话。
+ * act-252 / act-253 老档兜底：若玩家跳过了大世界初遇、直接在据点开启工坊，同伴也绝不「原地瞬移刷出」，
+ * 而是由外沿平滑步入或轻身跃落就位后再展开对话。
  */
 export function hideoutApproachShots(
   h: CineHost,
@@ -1129,13 +1194,14 @@ export function hideoutApproachShots(
   const mx = (hp.x + toPos.x) * 0.5, mz = (hp.z + toPos.z) * 0.5;
   let landed = false;
   return [{
-    dur: 1.45, ease: 'out',
+    dur: 1.65, ease: 'out',
     from: { pos: [mx + nx * 5.0, 2.75, mz + nz * 5.0 + 1.8], look: [fromPos.x * 0.5 + toPos.x * 0.5, 1.2, fromPos.z * 0.5 + toPos.z * 0.5], fov: 39 },
     to: { pos: [mx + nx * 4.4, 2.45, mz + nz * 4.4 + 1.4], look: [toPos.x, 1.12, toPos.z], fov: 37 },
     at: [
       [0, () => {
-        actor.home.copy(fromPos);
-        actor.off.set(0, isVault ? 2.2 : 0, 0);
+        actor.field = true;
+        actor.home.set(fromPos.x, isVault ? 2.2 : 0, fromPos.z);
+        actor.off.set(0, 0, 0);
         actor.root.position.set(fromPos.x, isVault ? 2.2 : 0, fromPos.z);
         actor.yaw = moveYaw;
         actor.stand = true;
@@ -1144,6 +1210,7 @@ export function hideoutApproachShots(
           cue('whoosh', 0.78);
         } else {
           actor.walkPh = 0;
+          actor.walkW = 0;
         }
       }],
     ],
@@ -1154,8 +1221,8 @@ export function hideoutApproachShots(
           const x = fromPos.x + (toPos.x - fromPos.x) * u;
           const z = fromPos.z + (toPos.z - fromPos.z) * u;
           const y = Math.max(0, 2.2 * (1 - u) + Math.sin(u * Math.PI) * 1.1);
-          actor.home.set(x, 0, z);
-          actor.off.set(0, y, 0);
+          actor.home.set(x, y, z);
+          actor.off.set(0, 0, 0);
           actor.root.position.set(x, y, z);
           actor.vault = { phase: 'air', u };
         } else {
@@ -1164,28 +1231,30 @@ export function hideoutApproachShots(
             cue('land', 0.76);
             fxRing(toPos.clone().setY(0.06), 0xffd2a0, 2.2, { life: 0.8, width: 0.1, bright: 1.35 } as never);
           }
-          const u = Math.min(1, (t - 0.72) / 0.73);
+          const u = Math.min(1, (t - 0.72) / 0.93);
           actor.home.copy(toPos);
           actor.off.set(0, 0, 0);
           actor.root.position.copy(toPos);
-          actor.yaw = moveYaw + angDiff(moveYaw, endYaw) * (u * u * (3 - 2 * u));
-          actor.vault = u < 0.85 ? { phase: 'land', u: u / 0.85 } : undefined;
+          const turnU = Math.max(0, Math.min(1, (u - 0.35) / 0.65));
+          actor.yaw = moveYaw + angDiff(moveYaw, endYaw) * (turnU * turnU * (3 - 2 * turnU));
+          actor.vault = u < 0.98 ? { phase: 'land', u } : undefined;
         }
       } else {
-        if (t < 1.2) {
-          stepFieldNpc(actor, fromPos, toPos, t / 1.2, 0.92);
-          const uT = Math.max(0, Math.min(1, (t / 1.2 - 0.65) / 0.35));
+        if (t < 1.35) {
+          const u = t / 1.35;
+          stepFieldNpc(actor, fromPos, toPos, u, 0.96, 0.24, 0.30);
+          const uT = Math.max(0, Math.min(1, (u - 0.65) / 0.35));
           actor.yaw = moveYaw + angDiff(moveYaw, endYaw) * (uT * uT * (3 - 2 * uT));
         } else {
+          actor.walkW = 0;
           actor.walkPh = undefined;
           actor.home.copy(toPos);
           actor.root.position.copy(toPos);
           actor.yaw = endYaw;
         }
       }
-      h.hero.a.yaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
-      motionOf(h.hero.a).run = 0;
-      h.hero.a.update(dt);
+      const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
+      tickHeroAlert(h, t, dt, hYaw, 0.32 * Math.min(1, t / 0.7));
       actor.update(dt);
     },
   }];

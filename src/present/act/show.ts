@@ -215,6 +215,12 @@ addLocales(NINJA_LOCALES); addLocales(HANMO_LOCALES); addLocales(HANSHAN_LOCALES
 /** 11-28 balance overhaul: de-inflated shop prices paired with tighter per-region coin income & gentle 1.0→1.6× ramp */
 const PRICES = { boon: 80, heal: 35, sharpen: 60, vigor: 65, satchel: 45 };
 const SHOP_SPECIALS: ShopSpecial[] = ['vigor', 'satchel'];
+/** act-253: Per-character fitting emotional BGM for the 3 newcomer field cutscenes & veteran hideout arrivals */
+const FIELD_NEWCOMER_BGM = {
+  fengtiebi: 'bgm_kiln',
+  huanyue: 'bgm_coldopen',
+  luzhao: 'bgm_calm',
+} as const;
 const uiLeaveFooter = () => uiConsoleFooter('simpleLeave');
 const uiTabLeaveFooter = () => uiConsoleFooter('lantern');
 /** a soft dark spot for under the feet: a radial fade drawn once, shared by every spot */
@@ -2508,8 +2514,12 @@ export class ActShow {
       await this.talk([{ who: zdef.npc, text: zdef.npcLine }]);
       this.releaseCutCam();
     } else {
-      // act-252 Veteran fallback: walk/vault cleanly onto post (never instant pop-in!) before hideout confrontation
+      // act-252 / act-253 Veteran fallback: walk/vault cleanly onto post (never instant pop-in!) with fitting character BGM & no field-held hideout props
+      this.musicHold = FIELD_NEWCOMER_BGM[zdef.npc];
+      void audio.playMusic(this.musicHold, 1.0);
       if (arriving && arrivingActor) {
+        arrivingActor.field = true;
+        arrivingActor.walkW = 0;
         const approachFrom = zone === 'forge'
           ? V3(sp.x - 2.6, 0, sp.z - 0.6)
           : zone === 'rack'
@@ -2518,6 +2528,8 @@ export class ActShow {
         const snapArriving = () => {
           arrivingActor.vault = undefined;
           arrivingActor.walkPh = undefined;
+          arrivingActor.walkW = 0;
+          arrivingActor.field = true;
           arrivingActor.stand = true;
           arrivingActor.home.copy(npcPos);
           arrivingActor.off.set(0, 0, 0);
@@ -2533,15 +2545,13 @@ export class ActShow {
       }
       // Opening environmental audio/VFX beat establishing WHY Liu Bai stops and grips her blade
       let arrT = 0, arrCoil = 0.42, hiltGuard = false;
-      let npcLean = 0, npcLeanTarget = 0, npcNodT = 0;
+      let npcLean = 0, npcLeanTarget = 0;
       this.talkTick = (dt: number) => {
         arrT += dt;
-        npcLean += (npcLeanTarget - npcLean) * Math.min(1, dt * 6);
-        if (npcNodT > 0) npcNodT = Math.max(0, npcNodT - dt);
+        npcLean += (npcLeanTarget - npcLean) * Math.min(1, dt * 3.2);
         if (arriving) {
           const b = arriving.a.bones;
-          if (b.spine && Math.abs(npcLean) > 0.005) b.spine.rotation.x += 0.16 * npcLean;
-          if (b.head && npcNodT > 0) b.head.rotation.x += Math.sin((1 - npcNodT / 0.42) * Math.PI) * 0.24;
+          if (b.spine && Math.abs(npcLean) > 0.005) b.spine.rotation.x += 0.06 * npcLean;
         }
       };
       cutArrCam('npc');
@@ -2584,8 +2594,7 @@ export class ActShow {
           }
           cutArrCam('hero');
         } else if (l.who === zdef.npc) {
-          npcNodT = 0.42;
-          npcLeanTarget = zone === 'garden' ? 0.65 : zone === 'forge' ? 0.35 : -0.25;
+          npcLeanTarget = zone === 'garden' ? 0.45 : zone === 'forge' ? 0.28 : -0.20;
           if (idx === 0) cutArrCam('two');
           else cutArrCam('npc');
         }
@@ -2596,31 +2605,31 @@ export class ActShow {
           h.scriptPose = () => heroHandOnHiltPose(h.a, arrT, arrCoil);
         }
         if (opt.id === 'arr_feng_blade') {
-          arrCoil = 0.10; npcLeanTarget = 0.7; npcNodT = 0.42;
+          arrCoil = 0.10; npcLeanTarget = 0.55;
           cue('bladeRing', 0.55);
           fxSparks(heroSpot.clone().setY(0.95), 0xffe8a4, 10, 2.8);
           cutArrCam('two');
         } else if (opt.id === 'arr_feng_guard') {
-          arrCoil = 0.65; npcLeanTarget = -0.35; npcNodT = 0.42;
+          arrCoil = 0.65; npcLeanTarget = -0.28;
           cue('parry', 0.70); shake(0.12);
           fxSparks(V3(sp.x, 0.92, sp.z), 0xffb040, 14, 4.0);
           cutArrCam('hero');
         } else if (opt.id === 'arr_hy_warn') {
-          arrCoil = 0.72; npcLeanTarget = 0.45; npcNodT = 0.42;
+          arrCoil = 0.72; npcLeanTarget = 0.35;
           cue('bladeRing', 0.68); shake(0.10);
           fxSparks(heroSpot.clone().setY(0.94), 0xffe698, 12, 3.2);
           fxRing(V3(sp.x, 0.08, sp.z), 0xffe698, 2.2, { life: 0.6, width: 0.08 });
           cutArrCam('two');
         } else if (opt.id === 'arr_hy_ask') {
-          arrCoil = 0.35; npcLeanTarget = -0.35; npcNodT = 0.42;
+          arrCoil = 0.35; npcLeanTarget = -0.28;
           cue('draw', 0.52);
           fxSparks(V3(sp.x, 1.05, sp.z), 0xdceeff, 10, 3.0);
           cutArrCam('npc');
         } else if (opt.id === 'arr_lz_deal') {
-          arrCoil = 0.22; npcLeanTarget = 0.85; npcNodT = 0.42;
+          arrCoil = 0.22; npcLeanTarget = 0.65;
           cutArrCam('two');
         } else if (opt.id === 'arr_lz_doubt') {
-          arrCoil = 0.58; npcLeanTarget = -0.25; npcNodT = 0.42;
+          arrCoil = 0.58; npcLeanTarget = -0.22;
           fxRing(heroSpot.clone().setY(0.06), 0xeef4ff, 1.9, { life: 0.65, width: 0.07 });
           cutArrCam('hero');
         }
@@ -2630,7 +2639,15 @@ export class ActShow {
       this.releaseCutCam();
     }
 
-    if (arrivingActor) arrivingActor.stand = undefined;
+    if (arrivingActor) {
+      arrivingActor.stand = undefined;
+      arrivingActor.field = undefined;
+      arrivingActor.walkW = 0;
+    }
+    if (!alreadyMet) {
+      this.musicHold = null;
+      if (!this.storySkip && !this.pendingStoryJump) this.music();
+    }
 
     // If user skipped directly to another story node during Stage 1, settle meshes immediately without stalling on Stage 2 celebration
     if (this.storySkip || this.pendingStoryJump) {
@@ -2706,11 +2723,14 @@ export class ActShow {
     this.noTalk = false;
   }
 
-  /** act-252: Full in-world field newcomer encounter cutscene (Act 1 Village -> Feng Tiebi; Act 1 Temple -> Han Yue; Act 2 Luoyang -> Lu Zhao).
-   *  Features bespoke 3D props, multi-shot entry animation, interactive 2-choice confrontation, and graceful exit walk/vault! */
+  /** act-252 / act-253: Full in-world field newcomer encounter cutscene (Act 1 Village -> Feng Tiebi; Act 1 Temple -> Han Yue; Act 2 Luoyang -> Lu Zhao).
+   *  Features fitting character BGM, bespoke 3D props, zero-snap weighted entry/exit animations, and calm interactive 2-choice confrontation! */
   private async playFieldNewcomerEncounter(which: 'fengtiebi' | 'huanyue' | 'luzhao') {
     if (!this.stage || !this.hero || this.noTalk) return;
     this.noTalk = true;
+    const bgm = FIELD_NEWCOMER_BGM[which];
+    this.musicHold = bgm;
+    void audio.playMusic(bgm, 0.95);
     this.hideWorldPlates();
     this.banner.hide();
     const h = this.hero;
@@ -2742,6 +2762,8 @@ export class ActShow {
 
     const actor = new BattleActor(HIDEOUT_PEOPLE[which]) as FieldNpcActor;
     trimShadows(actor.root, 4);
+    actor.field = true;
+    actor.walkW = 0;
     actor.stand = true;
     this.stage.root.add(actor.root);
     const sh = contactShadow();
@@ -2759,7 +2781,17 @@ export class ActShow {
     if (which === 'fengtiebi') {
       anvilPos = safeSpot(stopPos.x + side * 1.45, stopPos.z - 1.55, 0.85);
       const startPos = safeSpot(anvilPos.x + side * 0.45, anvilPos.z - 0.85, 0.65);
-      exitPos = safeSpot(stopPos.x + side * 3.9, stopPos.z + 2.6, 0.72);
+      // Pick an unobstructed village exit spot clear of wells & carts
+      const fengExitTries: Array<[number, number]> = [
+        [stopPos.x + side * 3.8, stopPos.z - 2.2],
+        [stopPos.x + side * 4.0, stopPos.z + 0.4],
+        [stopPos.x + side * 3.9, stopPos.z + 2.6],
+      ];
+      exitPos = safeSpot(fengExitTries[0][0], fengExitTries[0][1], 0.85);
+      for (const [tx, tz] of fengExitTries) {
+        const cand = safeSpot(tx, tz, 0.85);
+        if (this.solids.free(cand.x, cand.z, 1.05, 0.3)) { exitPos = cand; break; }
+      }
       prop = buildRuinAnvilProp();
       prop.position.copy(anvilPos);
       prop.rotation.y = Math.atan2(heroSpot.x - anvilPos.x, heroSpot.z - anvilPos.z) + 0.35;
@@ -2767,11 +2799,38 @@ export class ActShow {
       sh.position.set(startPos.x, 0.025, startPos.z);
       introShots = fengFieldIntroShots(this.cineHost, actor, anvilPos, startPos, stopPos);
     } else if (which === 'huanyue') {
-      // Perch atop the open NORTH temple wall facing south so the dusk sky & courtyard frame his vault with zero side-wall occlusion!
-      const wallX = Math.max(PLAY.x0 + 3.6, Math.min(PLAY.x1 - 3.6, stopPos.x + side * 0.5));
-      const wallZ = PLAY.z0 + 0.55;
-      const wallPos = V3(wallX, 2.95, wallZ);
-      const landPos = safeSpot(wallX - side * 0.25, PLAY.z0 + 3.85, 0.65);
+      // act-253: Perch squarely atop the real solid NORTH brick wall coping (3.71m), strictly clear of any north gate doorway!
+      const northGates = (this.arena?.gates ?? []).filter(g => g.along === 'x' && Math.abs(g.z - PLAY.z0) < 1.0);
+      const clearOfNorthGate = (x: number) => !northGates.some(g => Math.abs(x - g.x) < g.w * 0.5 + 1.85);
+      let wallX = Math.max(PLAY.x0 + 3.4, Math.min(PLAY.x1 - 3.4, stopPos.x + side * 0.5));
+      if (!clearOfNorthGate(wallX)) {
+        const cands = [stopPos.x + side * 3.6, stopPos.x - side * 3.6, PLAY.x0 + 4.4, PLAY.x1 - 4.4]
+          .map(x => Math.max(PLAY.x0 + 3.2, Math.min(PLAY.x1 - 3.2, x)));
+        const ok = cands.find(clearOfNorthGate);
+        if (ok != null) wallX = ok;
+      }
+      const wallGap = this.arena?.wall.gap ?? 0.1;
+      let wallZ = PLAY.z0 - wallGap - 0.24;
+      if (this.grid) {
+        // On fixed shaped temple map (hj_boss_temple), trace north from open courtyard floor to exact solid brick wall crest
+        let zProbe = Math.max(PLAY.z0 + 4.5, stopPos.z - 1.0);
+        while (zProbe > PLAY.z0 - 0.4 && this.grid.at(wallX, zProbe) !== OUT) zProbe -= 0.25;
+        wallZ = zProbe - 0.24;
+      }
+      const wallY = wallHOf(this.arena?.style ?? styleOf(this.locale)) + 0.21;
+      const wallPos = V3(wallX, wallY, wallZ);
+      // Choose an unobstructed courtyard landing zone clear of oil jars / pots
+      const landTries: Array<[number, number]> = [
+        [wallX - side * 0.25, wallZ + 3.9],
+        [wallX - side * 1.15, wallZ + 4.2],
+        [wallX + side * 0.85, wallZ + 4.3],
+        [wallX - side * 0.25, wallZ + 5.1],
+      ];
+      let landPos = safeSpot(landTries[0][0], landTries[0][1], 0.75);
+      for (const [lx, lz] of landTries) {
+        const cand = safeSpot(lx, lz, 0.75);
+        if (this.solids.free(cand.x, cand.z, 1.35, 0.3)) { landPos = cand; break; }
+      }
       exitPos = safeSpot(stopPos.x + side * 4.4, stopPos.z + 2.2, 0.72);
       introShots = huanyueFieldIntroShots(this.cineHost, actor, wallPos, landPos, stopPos);
     } else {
@@ -2803,7 +2862,9 @@ export class ActShow {
     const snapStand = () => {
       actor.vault = undefined;
       actor.walkPh = undefined;
-      actor.tapK = 0;
+      actor.walkW = 0;
+      actor.tap = undefined;
+      actor.field = true;
       actor.stand = true;
       actor.home.copy(stopPos);
       actor.off.set(0, 0, 0);
@@ -2850,20 +2911,18 @@ export class ActShow {
       await this.cine(introShots, snapStand);
       snapStand();
 
-      // Phase 2: Interactive 2-choice confrontation dialogue with live 3D acting & prop atmosphere
+      // Phase 2: Interactive 2-choice confrontation dialogue with restrained calm 3D acting & prop atmosphere
       if (!this.storySkip && !this.pendingStoryJump) {
         let arrT = 0, arrCoil = 0.45, hiltGuard = true;
-        let npcLean = 0, npcLeanTarget = 0, npcNodT = 0, fxAcc = 0;
+        let npcLean = 0, npcLeanTarget = 0, fxAcc = 0;
         h.scriptPose = () => heroHandOnHiltPose(h.a, arrT, arrCoil);
         this.talkTick = (dt: number) => {
           arrT += dt;
-          npcLean += (npcLeanTarget - npcLean) * Math.min(1, dt * 6);
-          if (npcNodT > 0) npcNodT = Math.max(0, npcNodT - dt);
+          npcLean += (npcLeanTarget - npcLean) * Math.min(1, dt * 3.2);
           actor.update(dt);
           sh.position.set(actor.home.x, 0.025, actor.home.z);
           const b = actor.bones;
-          if (b.spine && Math.abs(npcLean) > 0.005) b.spine.rotation.x += 0.16 * npcLean;
-          if (b.head && npcNodT > 0) b.head.rotation.x += Math.sin((1 - npcNodT / 0.42) * Math.PI) * 0.24;
+          if (b.spine && Math.abs(npcLean) > 0.005) b.spine.rotation.x += 0.06 * npcLean;
           fxAcc += dt;
           if (fxAcc >= 0.14) {
             fxAcc = 0;
@@ -2879,8 +2938,7 @@ export class ActShow {
             if (/先斩你/.test(l.text)) { cue('sheathe', 0.65); arrCoil = 0.08; }
             cutFieldCam('hero');
           } else if (l.who === which) {
-            npcNodT = 0.42;
-            npcLeanTarget = which === 'luzhao' ? 0.55 : which === 'fengtiebi' ? 0.35 : -0.22;
+            npcLeanTarget = which === 'luzhao' ? 0.42 : which === 'fengtiebi' ? 0.28 : -0.18;
             cutFieldCam(idx === 0 ? 'two' : 'npc');
           }
         }, (opt) => {
@@ -2890,21 +2948,21 @@ export class ActShow {
             h.scriptPose = () => heroHandOnHiltPose(h.a, arrT, arrCoil);
           }
           if (opt.id === 'arr_feng_blade') {
-            arrCoil = 0.10; npcLeanTarget = 0.7; npcNodT = 0.42;
+            arrCoil = 0.10; npcLeanTarget = 0.55;
             cue('bladeRing', 0.55); fxSparks(heroSpot.clone().setY(0.95), 0xffe8a4, 10, 2.8); cutFieldCam('two');
           } else if (opt.id === 'arr_feng_guard') {
-            arrCoil = 0.65; npcLeanTarget = -0.35; npcNodT = 0.42;
+            arrCoil = 0.65; npcLeanTarget = -0.28;
             cue('parry', 0.70); shake(0.12); fxSparks(stopPos.clone().setY(0.95), 0xffb040, 14, 4.0); cutFieldCam('hero');
           } else if (opt.id === 'arr_hy_warn') {
-            arrCoil = 0.72; npcLeanTarget = 0.45; npcNodT = 0.42;
+            arrCoil = 0.72; npcLeanTarget = 0.35;
             cue('bladeRing', 0.68); shake(0.10); fxSparks(heroSpot.clone().setY(0.94), 0xffe698, 12, 3.2); cutFieldCam('two');
           } else if (opt.id === 'arr_hy_ask') {
-            arrCoil = 0.35; npcLeanTarget = -0.35; npcNodT = 0.42;
+            arrCoil = 0.35; npcLeanTarget = -0.28;
             cue('draw', 0.52); fxSparks(stopPos.clone().setY(1.05), 0xdceeff, 10, 3.0); cutFieldCam('npc');
           } else if (opt.id === 'arr_lz_deal') {
-            arrCoil = 0.22; npcLeanTarget = 0.85; npcNodT = 0.42; cutFieldCam('two');
+            arrCoil = 0.22; npcLeanTarget = 0.65; cutFieldCam('two');
           } else if (opt.id === 'arr_lz_doubt') {
-            arrCoil = 0.58; npcLeanTarget = -0.25; npcNodT = 0.42;
+            arrCoil = 0.58; npcLeanTarget = -0.22;
             fxRing(heroSpot.clone().setY(0.06), 0xeef4ff, 1.9, { life: 0.65, width: 0.07 }); cutFieldCam('hero');
           }
         });
@@ -2913,7 +2971,7 @@ export class ActShow {
         this.releaseCutCam(true);
       }
 
-      // Phase 3: Graceful exit walk / agile vault off stage (never teleporting out!)
+      // Phase 3: Grounded, dignified exit stride off stage (never teleporting or floating out!)
       if (!this.storySkip && !this.pendingStoryJump) {
         sh.visible = false;
         const exitShots = which === 'fengtiebi'
@@ -2936,6 +2994,15 @@ export class ActShow {
       actor.dispose();
       sh.parent?.remove(sh);
       prop?.parent?.remove(prop);
+      if (this.storySkip || this.pendingStoryJump) {
+        this.musicHold = null;
+      } else if (bgm === 'bgm_coldopen') {
+        // Hold calm temple aftermath while choosing reward & walking out to Act 2 Luoyang (released cleanly in leave())
+        this.musicHold = 'bgm_calm';
+        void audio.playMusic('bgm_calm', 1.8);
+      } else {
+        this.musicHold = bgm;
+      }
       this.noTalk = false;
     }
   }
@@ -4550,6 +4617,8 @@ export class ActShow {
   private coinsFx = new Coins(); private stations: Stations | null = null; private hitArcs = new HitArcs();
   /** __dh.scene: the spec overrides for a fight-less view of one place; the last assembler report */
   private viewSpec: Partial<Spec> | null = null; private lastReport: Report | null = null;
+  /** act-253: story-node room build flag — builds real onward() doors & gates while skipping intro banner & wave spawn */
+  private skipRoomIntro = false;
   private spec: Spec | null = null; private layout: Layout | null = null; private doors: Array<{ ex: ExitInfo; g: THREE.Group; lift: number; scrollUp?: boolean }> = []; private locale = 'ninja_wilds';
   private cam = V3(0, 0, 0); private recent: Spec[] = [];
   private botWp = 0; private botTalkT = 0; botOn = false; kills = 0; log: string[] = []; private introT = 0; private audioOn = false; private hinted = false; tut!: Tutorial; feed!: RewardFeed;
@@ -4839,6 +4908,8 @@ export class ActShow {
       testDead: () => { this.usedRevive = false; this.dead(); return true; },
       gameClub: () => getGameClubState(),
       allWeapons: (on = true) => { this.dbgAllWeapons = on; this.syncHideoutNpcs(); this.refreshHideoutProps(); return on; },
+      /** act-253: inspect current music score & exit-door state for automated verification */
+      musicState: () => ({ want: this.musicName(), hold: this.musicHold, playing: audio.musicName, doors: this.doors.length, next: this.nextRooms.length, phase: this.phase }),
       /** act-135 / act-252: preview a hideout zone monument (run=false), already-met quick build (alreadyMet=true), or veteran approach arrival */
       revealZone: (zone: HideoutZoneId = 'forge', run = true, alreadyMet = false) => {
         const p = profile();
@@ -5710,7 +5781,7 @@ export class ActShow {
     if (this.phase === 'cine' || this.phase === 'talk' || this.phase === 'opening' || this.timeline.on || this.dialogue.on) return { why: '演出 / 对话还在放，放完再切' };
     if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
     if (this.cards.on) void this.cards.close?.();
-    this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.noArena = false;
+    this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.skipRoomIntro = false; this.noArena = false; this.musicHold = null;
     this.startRun(false, route);
     const list = regionsFor(route);
     const ri = Math.max(0, Math.min(list.length - 1, n)); this.region = ri; this.scaleFoes(ri);
@@ -5899,7 +5970,7 @@ export class ActShow {
     const job = !res && OPT.roomAhead && !this.viewSpec && !this.forceSpec && !this.forceShape && !this.forceMap && !this.noArena
       && (!__WX__ || bladeWorking()) ? this.ahead.find(j => j.plan === this.plan && j.region === this.region && j.room === this.room) : undefined;
     this.dropAhead(job);
-    if (!res && !isYard && !this.prologue && this.route === 'south' && this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
+    if (!res && !isYard && !this.prologue && !this.skipRoomIntro && this.route === 'south' && this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) {
       const resolved = resolveBossRoomWaves(this.plan.waves, this.region, profile().seen, this.usedPoolBosses);
       if (resolved.replaced) {
         this.plan = { ...this.plan, waves: resolved.waves };
@@ -6061,6 +6132,7 @@ export class ActShow {
     after(0.05, () => this.music());
     if (isYard) { yield* this.openYard(); return; }
     if (this.viewSpec) { this.phase = 'yard'; this.log.push(`view ${spec.locale} ${spec.layout} ${spec.time}`); return; }
+    if (this.skipRoomIntro) { this.skipRoomIntro = false; this.phase = 'doors'; this.log.push(`story-room ${this.room} ${spec.locale}`); return; }
     this.phase = 'intro'; this.wave = 0;
     if (this.mods.startIntent > 0 && this.intent < this.mods.startIntent) { this.intent = this.mods.startIntent; this.intentVal = Math.max(this.intentVal, this.intent); this.hud.intent = this.intent; }
     // act-118 聚财 (碑铭潜能) — act-161: paid once on stepping into a new region (10 / 18 / 25% of her purse, 80 / 140 / 200 at most);
@@ -6385,6 +6457,8 @@ export class ActShow {
     if (!rd || !h || rd.talked || rd.talking) return;
     if (this.phase !== 'doors' || this.isUiModalOpen() || this.inCombat() || bladeBusy()) return;
     rd.talking = true;
+    this.musicHold = 'bgm_kiln';
+    void audio.playMusic('bgm_kiln', 1.1);
     try {
       const lines = rd.ri === 0 ? DUWU_ROAD_1 : DUWU_ROAD_2;
       rd.actor.yaw = Math.atan2(h.pos.x - rd.pos.x, h.pos.z - rd.pos.z);
@@ -6408,6 +6482,8 @@ export class ActShow {
       }
     } finally {
       rd.talking = false;
+      this.musicHold = null;
+      void audio.playMusic(this.musicName(), 1.6);
     }
   }
   /** North Route Acts 1–4 mandatory Three Kingdoms General main-story rest scenes (赵云 / 华佗 / 张辽 / 夏侯惇) */
@@ -6420,8 +6496,8 @@ export class ActShow {
     const meta = [
       { key: 'north_clue_1', lines: NORTH_CLUE_1, model: 'gen_zhaoyun',  prop: 'jar'    as const, bgm: 'bgm_fall',  title: '常山赵云 · 荒驿寻踪', sub: '赵云救下发烧孩童 · 杜五被押往毒雾药坞', col: '#ffd27a', heal: false, intent: 0 },
       { key: 'north_clue_2', lines: NORTH_CLUE_2, model: 'gen_huatuo',   prop: 'sleeve' as const, bgm: 'bgm_fall',  title: '神医华佗 · 青囊辟毒', sub: '气血回满 · 杀气 +1 · 丹炉高台就在前方', col: '#7ef2a6', heal: true,  intent: 1 },
-      { key: 'north_gen_3',  lines: NORTH_GEN_3,  model: 'gen_zhangliao', prop: 'none'  as const, bgm: 'bgm_yard',  title: '雁门张辽 · 引开外营', sub: '杀气 +1 · 虎贲点将台门户已开',         col: '#ffd27a', heal: false, intent: 1 },
-      { key: 'north_gen_4',  lines: NORTH_GEN_4,  model: 'gen_xiahoudun', prop: 'none'  as const, bgm: 'bgm_yard',  title: '独眼夏侯 · 守关断后', sub: '气血回满 · 杀气 +1 · 孤身登函谷玄台',   col: '#ff9c78', heal: true,  intent: 1 },
+      { key: 'north_gen_3',  lines: NORTH_GEN_3,  model: 'gen_zhangliao', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '雁门张辽 · 引开外营', sub: '杀气 +1 · 虎贲点将台门户已开',         col: '#ffd27a', heal: false, intent: 1 },
+      { key: 'north_gen_4',  lines: NORTH_GEN_4,  model: 'gen_xiahoudun', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '独眼夏侯 · 守关断后', sub: '气血回满 · 杀气 +1 · 孤身登函谷玄台',   col: '#ff9c78', heal: true,  intent: 1 },
     ][ri];
     // Mount 3D trail prop beside the general for Acts 1 & 2 (broken 600-coin clay jar / torn toxic cotton sleeve)
     if (meta.prop === 'jar' || meta.prop === 'sleeve') {
@@ -6600,6 +6676,8 @@ export class ActShow {
       this.pendingDeathTalk = false;
       seeOnce('duwu_memorial_intro'); saveProfile();
       this.noTalk = true;
+      this.musicHold = 'bgm_afterkill';
+      void audio.playMusic('bgm_afterkill', 1.0);
       const sa = this.npcs.find(n => n.id === 'sunao');
       const saOrig = sa ? { x: sa.x, z: sa.z, yaw: sa.yaw } : null;
       if (sa) {
@@ -6616,6 +6694,8 @@ export class ActShow {
         sa.x = saOrig.x; sa.z = saOrig.z; sa.yaw = saOrig.yaw;
         sa.a.place(V3(sa.x, 0, sa.z), sa.yaw); sa.sh.position.set(sa.x, 0.025, sa.z);
       }
+      this.musicHold = null;
+      this.music();
       this.noTalk = false;
       return;
     }
@@ -10805,6 +10885,7 @@ export class ActShow {
   private leave(i: number) {
     if (this.phase !== 'doors') return;
     this.hideWorldPlates();
+    this.musicHold = null;
     this.phase = 'leaving'; audio.stopSting(1.2); const d = this.doors[i], next = this.nextRooms[i];
     const chosen = this.ahead.find(job => job.plan === next);
     this.dropAhead(chosen);
@@ -11609,7 +11690,7 @@ export class ActShow {
       case 'true_ending': this.previewDuwuArc('trueEnding'); break;
     }
   }
-  /** act-246: Play Du Wu hearth bond scene 0..3 with live 2-shot camera coverage and reactive 3D choice acting */
+  /** act-246 / act-253: Play Du Wu hearth bond scene 0..3 with live 2-shot camera coverage, warm bgm_kiln scoring, and reactive 3D choice acting */
   private async playDuwuBondInteractive(bi: number) {
     const lines = DUWU_BONDS[bi];
     if (!lines?.length) return;
@@ -11619,10 +11700,12 @@ export class ActShow {
     this.hero.a.place(this.hero.pos, Math.atan2(dwP.x - this.hero.pos.x, dwP.z - this.hero.pos.z));
     let dwLean = 0, dwLeanWant = 0;
     this.talkTick = (dt: number) => {
-      dwLean += (dwLeanWant - dwLean) * Math.min(1, dt * 7);
-      if (dw && Math.abs(dwLean) > 0.01 && dw.a.bones.spine) dw.a.bones.spine.rotation.x += 0.22 * dwLean;
+      dwLean += (dwLeanWant - dwLean) * Math.min(1, dt * 4);
+      if (dw && Math.abs(dwLean) > 0.01 && dw.a.bones.spine) dw.a.bones.spine.rotation.x += 0.12 * dwLean;
     };
     this.noTalk = true;
+    this.musicHold = 'bgm_kiln';
+    void audio.playMusic('bgm_kiln', 1.1);
     const cutHearth = (mode: 'two' | 'hero' | 'duwu') => {
       if (mode === 'hero') {
         this.cutCam([dwP.x - 4.1, 2.75, dwP.z + 3.35], [this.hero.pos.x * 0.65 + dwP.x * 0.35, 0.96, this.hero.pos.z * 0.65 + dwP.z * 0.35], 37, { drift: [0.14, -0.02, -0.14], fovDrift: -0.8 });
@@ -11632,49 +11715,60 @@ export class ActShow {
         this.cutCam([dwP.x - 4.45, 3.05, dwP.z + 3.85], [dwP.x - 0.65, 0.92, dwP.z + 0.15], 38, { drift: [0.16, -0.03, -0.18], fovDrift: -0.8 });
       }
     };
-    cutHearth('two');
-    await frames(2);
-    await this.talk(lines, (idx, l) => {
-      if (idx === 0) cutHearth('two');
-      else if (l.who === 'jiangjin') cutHearth('hero');
-      else cutHearth('duwu');
-    }, (opt) => {
-      if (opt.id) { seeOnce('choice_' + opt.id); saveProfile(); }
-      if (opt.id === 'bond1_warm' || opt.id === 'bond2_care') {
-        dwLeanWant = 0.85;
-        fxEmbers(V3(dwP.x + 0.45, 0.55, dwP.z - 0.35), 0xffb858, 12, { r: 0.55, up: 1.5, life: 0.85 });
-        cutHearth('two');
-      } else if (opt.id === 'bond1_cold' || opt.id === 'bond2_refuse') {
-        dwLeanWant = -0.45;
-        cutHearth('hero');
-      }
-    });
-    this.talkTick = null;
-    this.releaseCutCam();
-    this.noTalk = false;
+    try {
+      cutHearth('two');
+      await frames(2);
+      await this.talk(lines, (idx, l) => {
+        if (idx === 0) cutHearth('two');
+        else if (l.who === 'jiangjin') cutHearth('hero');
+        else cutHearth('duwu');
+      }, (opt) => {
+        if (opt.id) { seeOnce('choice_' + opt.id); saveProfile(); }
+        if (opt.id === 'bond1_warm' || opt.id === 'bond2_care') {
+          dwLeanWant = 0.75;
+          fxEmbers(V3(dwP.x + 0.45, 0.55, dwP.z - 0.35), 0xffb858, 12, { r: 0.55, up: 1.5, life: 0.85 });
+          cutHearth('two');
+        } else if (opt.id === 'bond1_cold' || opt.id === 'bond2_refuse') {
+          dwLeanWant = -0.35;
+          cutHearth('hero');
+        }
+      });
+    } finally {
+      this.talkTick = null;
+      this.releaseCutCam();
+      this.musicHold = null;
+      if (!this.storySkip && !this.pendingStoryJump) this.music();
+      this.noTalk = false;
+    }
   }
-  /** act-252: Story Director preview for the 3 authentic in-world field newcomer encounter cutscenes */
+  /** act-252 / act-253: Story Director preview for the 3 authentic in-world field newcomer encounter cutscenes —
+   *  pre-locks fitting character BGM before room build, builds real onward() doorways, and opens exits cleanly afterward! */
   private async previewFieldNewcomer(which: 'fengtiebi' | 'huanyue' | 'luzhao') {
     const p = profile();
     delete p.seen['met_' + which];
     saveProfile();
     if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
-    this.prologue = 0; this.forceSpec = null; this.noArena = false; this.route = 'south';
+    const bgm = FIELD_NEWCOMER_BGM[which];
+    this.musicHold = bgm;
+    void audio.playMusic(bgm, 0.9);
+    this.prologue = 0; this.viewSpec = null; this.noArena = false; this.route = 'south';
+    this.visited = [];
+    this.skipRoomIntro = true;
     if (which === 'fengtiebi') {
       this.region = 0; this.room = 1; this.locale = 'hj_village';
       this.plan = { type: 'fight', locale: 'hj_village', reward: null, waves: [] };
-      this.viewSpec = { locale: 'hj_village', time: 'dusk', weather: 'clear', seed: 101 };
+      this.forceSpec = { locale: 'hj_village', time: 'dusk', weather: 'clear', seed: 101 };
     } else if (which === 'huanyue') {
-      this.region = 0; this.room = 7; this.locale = 'hj_temple';
-      this.plan = { type: 'fight', locale: 'hj_temple', reward: null, waves: [] };
-      this.viewSpec = { locale: 'hj_temple', time: 'dusk', weather: 'clear', seed: 107 };
+      this.region = 0; this.room = REGIONS[0].rooms; this.locale = 'hj_temple';
+      this.plan = { type: 'boss', locale: 'hj_temple', reward: null, waves: [] };
+      this.forceSpec = { locale: 'hj_temple', time: 'dusk', weather: 'clear', seed: 107 };
     } else {
       this.region = 1; this.room = 2; this.locale = 'ly_road';
       this.plan = { type: 'fight', locale: 'ly_road', reward: null, waves: [] };
-      this.viewSpec = { locale: 'ly_road', time: 'night', weather: 'clear', season: 'autumn', seed: 203 };
+      this.forceSpec = { locale: 'ly_road', time: 'night', weather: 'clear', season: 'autumn', seed: 203 };
     }
     await this.buildRoom(false);
-    this.viewSpec = null;
+    this.forceSpec = null;
     this.phase = 'doors';
     this.waveGen++;
     if (this.hero) {
@@ -11685,6 +11779,10 @@ export class ActShow {
     }
     await frames(2);
     await this.playFieldNewcomerEncounter(which);
+    if (!this.storySkip && !this.pendingStoryJump) {
+      if (this.pieces) for (const q of this.pieces.pieces) if (q.kind === 'door') this.pieces.openPiece(q);
+      if (this.nextRooms.length) this.openDoors();
+    }
   }
   /** act-246: Story Director preview for the 3 hideout newcomer arrival cutscenes (legacy hideout helper) */
   private async previewArrivalZone(zone: HideoutZoneId) {
@@ -11732,14 +11830,17 @@ export class ActShow {
     this.jumpRegion(ri, NORTH_REGIONS[ri].rooms, 'boss', 'north');
     if (this.plan && this.plan.waves.length > 1) this.plan.waves = [this.plan.waves[this.plan.waves.length - 1]];
   }
-  /** Stage defeated North Act 1..4 Boss kneeling in front of Liu Bai and play NORTH_AFTER[ri] */
+  /** Stage defeated North Act 1..4 Boss kneeling in front of Liu Bai and play NORTH_AFTER[ri] (pre-locks aftermath BGM & opens onward doors!) */
   private async playNorthBossAfterNode(ri: 0 | 1 | 2 | 3) {
     const lines = NORTH_AFTER[ri];
     if (!lines?.length) return;
     if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
     if (this.cards.on) void this.cards.close?.();
     const reg = NORTH_REGIONS[ri];
+    this.musicHold = 'bgm_afterkill';
+    void audio.playMusic('bgm_afterkill', 0.9);
     this.prologue = 0; this.forceSpec = null; this.viewSpec = null; this.noArena = false;
+    this.visited = []; this.skipRoomIntro = true;
     this.route = 'north'; this.region = ri; this.room = reg.rooms; this.locale = reg.bossLocale;
     this.plan = { type: 'boss', locale: reg.bossLocale, reward: null, waves: [] };
     await this.buildRoom(false);
@@ -11759,14 +11860,20 @@ export class ActShow {
       this.stage.root.add(actor.root);
       this.talkTick = (dt: number) => { t0 += dt; actor?.update(dt); if (actor) bossKneelDefeatPose(actor, t0); };
     }
-    this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 0.9);
     this.cutCam([bPos.x + 2.7, 2.35, bPos.z + 4.0], [bPos.x, 0.95, bPos.z + 0.55], 35, { drift: [-0.2, -0.04, -0.22], fovDrift: -1.1 });
     await frames(2);
     await this.talk(lines);
     this.talkTick = null;
     actor?.dispose();
     this.releaseCutCam();
-    this.musicHold = null;
+    if (!this.storySkip && !this.pendingStoryJump && this.nextRooms.length) {
+      if (this.pieces) for (const q of this.pieces.pieces) if (q.kind === 'door') this.pieces.openPiece(q);
+      this.musicHold = 'bgm_calm';
+      void audio.playMusic('bgm_calm', 1.6);
+      this.openDoors();
+    } else {
+      this.musicHold = null;
+    }
   }
   /** North Route Ending & Dual-Route True Ending (「孤刃照雪」 when both South Cui Mansion & North Hangu Citadel are cleared!) */
   private async playNorthEnding(mode: 'auto' | 'north' | 'true' = 'auto') {
