@@ -85,7 +85,7 @@ export function setCraft(target: CraftMode | boolean | number | string, keepPixe
   CRAFTU.uCraft.value = MODE_ID[next];
   if (!keepPixel) {
     // always lock each preset to its canonical pixel size so earlier pixel settings never contaminate the chosen look
-    if (next === 'off' || next === 'hd2d' || next === 'dunhuang') setPixel(true, 2);
+    if (next === 'off' || next === 'hd2d') setPixel(true, 2);
     else setPixel(true, 1);
   }
   if (persist) {
