@@ -529,7 +529,7 @@ class AudioEngine {
   private musicWant = '';
   /** cross-fade to a music track (decoded now if needed; only the playing and the last one stay decoded). Same track: nothing. */
   async playMusic(name: string, fade = 1.6, offset = 0) {
-    const ctx = this.ctx; if (!ctx || this.musicWant === name) return; this.musicWant = name; this.stopSting(1.8);
+    const ctx = this.ctx; if (!ctx || (this.musicWant === name && !this.musicEnded)) return; this.musicWant = name; this.stopSting(1.8);
     // On mini-games (`GameGlobal`), release the old ~44 MB stereo BGM AudioBuffer BEFORE decoding the next track so two
     // full-length uncompressed Float32 tracks never overlap at ~88 MB right during room-transition scene builds!
     if (typeof GameGlobal !== 'undefined' && !this.buf.has(name)) {

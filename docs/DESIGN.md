@@ -2977,3 +2977,27 @@
    - 野外已遇（`met_*`）后回窑，对应工碑标牌显示故人已至（`古窑锻坊 · 冯师叔已至` / `文家刀廊 · 韩越已扛架来` / `东桥药圃 · 卢昭已整田`），交互直接上演设施 3D 弹起落成 + 招牌一句；若老存档未经历野外初遇，回窑点碑仍演带真实走入/跃墙运镜的完整登场（绝不原地闪现）。
    - 顶部 33 节点剧情目录的 `arr_feng` / `arr_hy` / `arr_lz` 升级为直入对应真实大关场景（残村 / 破庙 / 火烧洛阳）完整播放三场电影级登场过场动画。
    - 仅补录 6 条现场衔接 Breeze TTS 2 配音（`fengtiebi/arr_feng_3_field`、`jiangjin/arr_hy_warn_field`、`huanyue/arr_hy_3_field`、`jiangjin/arr_lz_0_field`、`luzhao/arr_lz_1_field`、`luzhao/arr_lz_2_field`），逐条亲耳听审保证全库 100% 有声零穿帮。
+
+---
+
+## act-253（12-04）：修复 GM 跳剧情被关死在无门空院 + 全剧情过场补配应景专属配乐 + 三大新同伴过场动作/违和道具全盘重写去鬼畜
+
+### 一、问题根因
+1. **播完被关在四面封死的院子里**：`previewFieldNewcomer()`（剧情目录 `入驻①/②/③`）此前借用 `this.viewSpec` 跳过刷怪，导致 `roomSteps` 直接将 `this.nextRooms = []`（`prepRoomSteps` 于是 `exits: []` 四面筑死无门洞），且播完后从未调用 `openDoors()`；`playNorthBossAfterNode()`（北道首领战后 `n1_after..n3_after`）同样在播完后未开门。
+2. **过场放默认战斗音乐 `bgm_battle`**：`playFieldNewcomerEncounter()` 与 `previewFieldNewcomer()` 均未设置 `musicHold`，`buildRoom` 在 `0.05s` 后自动触发 `this.music()` 播起快节奏战斗曲 `bgm_battle`，且杜五羁绊/路途篝火/遗灶移交与北道名将场景均未配或错配据点欢快曲；另 `audio.ts` 对已播毕的单次场景曲（`MUSIC_ONCE`）未检查 `musicEnded`，重播会静默。
+3. **人物动作滑稽、不自然、敷衍、鬼畜**：
+   - 据点道具带入野外：冯铁臂左手一直举着烧红铁条夹钳四处走、卢昭从燃烧囚车逃出还像端托盘一样端着展开的竹简地图（原焊死在 `chest`）、韩越翻墙时左手还举着黄酒葫芦（原 `fuse` 进 `foreL`）；
+   - 步态与动作 1 帧瞬跳鬼畜：`walkOver()` 无步态渐变权重（起步/停步瞬间 47° 瞬折腿）；冯铁臂敲铁 `tapK` 用 0.14s 急尖峰导致机械手抖；韩越翻墙仅 15 行对称青蛙蹲且剑尖戳地、站墙高度错按旧 `2.95m` 且未避开北门洞、离场更是滑稽超人原地起飞；卢昭用硬腿摆幅穿透曲裾长袍；对白 `talkTick` 每句加 `0.42s` 机械正弦点头 `npcNodT`。
+
+### 二、修复方案（`hideout_people.ts` / `cutscenes.ts` / `show.ts` / `audio.ts`）
+1. **零鬼畜、去违和道具、武侠电影级动作重构**：
+   - **道具分离**：`buildLuzhao()` 拆分独立 `'scroll'` 骨（`b.scroll.visible = !field`）；`buildHuanyue()` 解除 `foreL` 与 `offhand` 融合（`b.offhand.visible = !s?.field`）；`npc_fengtiebi` 同步隐藏野外 `b.offhand` 烧红铁条夹钳；
+   - **平滑步态与重量感**：`walkOver()` 接入 `walkW (0→1→0)` 梯形权重；冯铁臂敲铁重做 `tap: { w, lift, hit, reb }` 真实起落分量（慢抬→顶蓄→重力下砸→落锤微弹）+ 低持重锤稳步；卢昭改端庄长袍覆腿滑步（零大腿穿裙）；
+   - **韩越对标刘白级 9 关键帧 C0/C1 破庙高墙翻落**：精准锚定真实砖墙顶脊（`wallHOf + 0.21 = 3.71m`、`wallZ = PLAY.z0 - wallGap - 0.24` 且避开北门洞或贴合固定图真实墙沿），演完 `HY_PERCH → HY_COIL → HY_LAUNCH → HY_APEX → HY_GLIDE → HY_TOUCH → HY_IMPACT → HY_LOOK → HY_READY` 空中非对称剪刀腿、斜后曳剑、三点落地稳起，再 1:1 零跳变过渡至持剑迈步（剑尖自然斜向身侧下方）与干脆迈步退场（删去超人起飞）；
+   - **自然对白演技**：刘白全程切 `heroHandOnHiltPose` 动态呼吸按柄；删去全处机械木偶点头 `npcNodT`，仅保留极克制的慢阻尼重心中幅微调。
+2. **GM 跳剧情建真出口并在过场结束后自动开门（零死院）**：
+   - 新增 `private skipRoomIntro = false` 控制位，供 `previewFieldNewcomer()` 与 `playNorthBossAfterNode()` 以 `forceSpec` 正常构建带 `onward()` 真实门洞与木栅的房间；
+   - 过场播完后立即打开内部机关门并调用 `this.openDoors()` 放下木栅、亮起金色去路光幕、吹起引路风并竖起下间/下章路牌。
+3. **应景专属配乐映射与无缝释放（零战斗乐抢戏）**：
+   - `FIELD_NEWCOMER_BGM`：冯铁臂 `bgm_kiln`、韩越 `bgm_coldopen`、卢昭 `bgm_calm`；在 `buildRoom()` 前即锁定 `this.musicHold`，过场结束停留在已清场房间选路期间柔和维持 `bgm_calm` / `bgm_kiln`，迈入出口 `leave()` 或 `jumpRegion()` 时释放 `this.musicHold = null` 恢复正常战斗乐；
+   - 同步为据点杜五火塘羁绊与路途篝火配 `bgm_kiln`、孙媪交接遗灶配 `bgm_afterkill`、北道张辽/夏侯惇配 `bgm_coldopen`、老档回窑入驻对峙配对应角色曲、北道战后前置锁定 `bgm_afterkill`，并在 `audio.ts` 修复单次曲播毕后重播静默。
