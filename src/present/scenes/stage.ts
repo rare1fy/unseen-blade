@@ -15,7 +15,7 @@ import { toon } from '../look/toon';
 import { buildSky, noiseTex, runeTex } from '../look/env';
 import { AREA, PLAY } from './props';
 import { GRADE } from '../look/post';
-import { attachCraftWater } from '../look/craft';
+import { bindStageWaterShoreMaps, createWaterMesh } from '../look/water';
 import { Cards, ambientTick, prewarmAmbient, shaft, type Ambient } from './cards';
 import { clearVoxelWeather, updateVoxelWeather } from './weatherFx';
 import { PALPHA } from '../engine/particles';
@@ -282,9 +282,9 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     },
     flame(p, color, size = 0.12) { const m = new THREE.Mesh(new THREE.BoxGeometry(size, size * 1.4, size), glow(color, 3)); m.position.set(...p); root.add(m); flames.push({ m, base: size, s: Math.random() * 10 }); },
     water(x0, z0, x1, z1, color, y = -0.05) {
-      const mat = attachCraftWater(new THREE.MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82, emissive: new THREE.Color(color).multiplyScalar(0.25) }));
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat);
-      m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.renderOrder = 2; root.add(m);
+      const m = createWaterMesh(x1 - x0, z1 - z0, color, { kind: 'water', opacity: 0.86 });
+      m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+      root.add(m);
     },
     earthHole(x0, z0, x1, z1) { holes.push([x0, z0, x1, z1]); },
     rune(x, y, z, r) {
@@ -383,6 +383,7 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     return occCheck ? occCheck(x, y, z, camX, camY, camZ) : false;
   };
   lighting.sync(); syncStatic();
+  bindStageWaterShoreMaps(root, surfaces);
   let used = false;
   const freeAll = () => { updates.clear(); lighting.dispose(); fixed.length = check.length = 0; root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); };
   return {

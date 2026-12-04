@@ -10,6 +10,7 @@ import { FloorGrid, FLOOR, OUT, PIT, LOW_PLAT_H, PLAT_H, type PitKind, type Plat
 import { wallPiece, gateFrame, southGateFrame, WALL, SOUTH_WALL_H, wallHOf, type ArenaPlan, type WallStyle } from './arena';
 import { castPit } from './luoyang/molten';
 import { LY, palaceWall, frame } from './luoyang/ly_kit';
+import { createWaterMesh } from '../look/water';
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -196,11 +197,8 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect) {
     box(X0, -13, Z0, X1, -13, Z1, 0x0b1c12);
     rim(-12, -2, 0, 0x22362a); rim(-12, -2, 1, 0x1b2c22);
     rim(-1, -1, 0, 0x425648); rim(-1, -1, 1, 0x2e4236);
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(p.x1 - p.x0 - 2 * CELL, p.z1 - p.z0 - 2 * CELL),
-      new THREE.MeshLambertMaterial({ color: 0x28984c, emissive: 0x165a2a, transparent: true, opacity: 0.92 }),
-    );
-    m.rotation.x = -Math.PI / 2; m.position.set((p.x0 + p.x1) / 2, -0.46, (p.z0 + p.z1) / 2); m.renderOrder = 2; c.add(m);
+    const m = createWaterMesh(p.x1 - p.x0 - 2 * CELL, p.z1 - p.z0 - 2 * CELL, 0x28984c, { kind: 'poison', emissive: 0x165a2a });
+    m.position.set((p.x0 + p.x1) / 2, -0.46, (p.z0 + p.z1) / 2); c.add(m);
     box(X0 + 2, -7, Z0 + 2, X1 - 2, -7, Z0 + 2, 0x62dc78);
     c.ambient({ kind: 'dust', color: 0x64e27a, rate: 2.2, area: p, y: [-0.35, 0.9] });
   } else if (kind === 'water') {
@@ -210,9 +208,9 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect) {
     rim(-12, -2, 0, PAL.stoneW); rim(-12, -2, 1, PAL.stoneW);
     rim(-1, -1, 0, PAL.stoneL); rim(-1, -1, 1, PAL.stone);
     for (let y = -4; y >= -7; y -= 3) rim(y, y, 0, PAL.stoneD);   // the courses of the wall
-    // the water: a matte dark surface (the shared c.water is glossy — the moon put a white blot the size of a man on it)
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(p.x1 - p.x0 - 2 * CELL, p.z1 - p.z0 - 2 * CELL), new THREE.MeshLambertMaterial({ color: PAL.water, emissive: PAL.waterE, transparent: true, opacity: 0.9 }));
-    m.rotation.x = -Math.PI / 2; m.position.set((p.x0 + p.x1) / 2, -0.56, (p.z0 + p.z1) / 2); m.renderOrder = 2; m.receiveShadow = true; c.add(m);
+    // Steam-grade stylized animated water with shoreline foam, underwater caustics, bridge shadow & Fresnel reflections
+    const m = createWaterMesh(p.x1 - p.x0 - 2 * CELL, p.z1 - p.z0 - 2 * CELL, PAL.water, { kind: 'water', emissive: PAL.waterE, opacity: 0.90 });
+    m.position.set((p.x0 + p.x1) / 2, -0.56, (p.z0 + p.z1) / 2); c.add(m);
     // a pale line where the water meets the far wall (it catches the sky), the cells just at the surface
     box(X0 + 2, -8, Z0 + 2, X1 - 2, -8, Z0 + 2, PAL.waterL);
   } else {

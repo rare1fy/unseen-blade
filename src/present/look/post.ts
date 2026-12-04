@@ -16,6 +16,7 @@ import { QUALITY, lowTargets, mobileTargets, tierNow } from './quality';
 import { CRAFT, CRAFTU, DH_GRADE, PX_POLISH, syncCraftUniforms } from './craft';
 import { syncActorCelLight } from './actorFace';
 import { styleRigBegin, styleRigEnd, activePostProfile, activeRigName, RIG_STATE, LOOK_TUNER, LOOK_SNAPSHOT } from './styleRig';
+import { syncWaterUniforms } from './water';
 
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const BLIT_VS = `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -554,8 +555,9 @@ export class Post {
     const useRig = RIG_STATE.enabled && (pix || LOOK_TUNER.rigInStd);
     if (useRig) styleRigBegin(scene);
     if (pix) liftOverlays(scene);
-    // Sync 3D smooth-normal actor face lighting AFTER styleRigBegin so faces inherit each style's adapted 3D light temperature!
+    // Sync 3D smooth-normal actor face lighting & stylized water reflections AFTER styleRigBegin!
     syncActorCelLight(scene);
+    syncWaterUniforms(RIG_STATE.fogColor, RIG_STATE.dayFactor, mobileTargets());
     r.render(scene, camera);
     const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null;   // x: exp2 density, y/z: linear near / far (captured while styleRig fog is active)
     (u.uFog.value as THREE.Vector3).set(fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0, fog && (fog as THREE.Fog).isFog ? fog.near : 0, fog && (fog as THREE.Fog).isFog ? fog.far : 0);

@@ -3,6 +3,7 @@ import type { TerrainLight } from './terrainLight';
 import * as THREE from 'three';
 import { inflateSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js';
 import { voxToon, glowMat } from '../look/voxkit';
+import { upgradeUnpackedWaterMesh } from '../look/water';
 import { OPT } from '../engine/perfOpts';
 import { shadowTiles, restoreShadowTiles, type ShadowLayout } from '../engine/shadowTiles';
 import { smoke as templeSmoke } from '../asm/hanmo/hj_temple_kit';
@@ -320,6 +321,7 @@ export function* unpackStage(file: Uint8Array, ctx: Ctx, root: THREE.Group, cut:
     mesh.castShadow = surface.shadow;
     mesh.receiveShadow = surface.receive;
     mesh.renderOrder = surface.order;
+    if (surface.material === 'plain') upgradeUnpackedWaterMesh(mesh);
     const parent = surface.cut ? cut : root;
     parent.add(mesh);
     if (surface.material === 'terrain') {

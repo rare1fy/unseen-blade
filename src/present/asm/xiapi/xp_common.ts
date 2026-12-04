@@ -4,7 +4,7 @@
 // 道具组建在沙盒里拿不走地面格子，所以要「泡在水里」的组在地面层涂 XP_MARK，far() 里统一挖掉（carveMarks）。
 // 战斗区里的积水矩形由 poolsOf(spec.seed) 给出：show.ts 用 LOCALES[id].pools(spec.seed) 取同一份给水鬼用，所以必须只看种子。
 import * as THREE from 'three';
-import { attachCraftWater } from '../../look/craft';
+import { createWaterMesh } from '../../look/water';
 import type { Ctx, Mood } from '../../scenes/stage';
 import { M, AREA, PLAY, GRID, hash, STAGE_BIG } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
@@ -188,15 +188,12 @@ export function xpFloor(c: Ctx, f: { layout: Layout; p: Place; arena?: { shape?:
       w.set(X, -7, Z, XP.shore);
     }
   }
-  // Thin translucent ankle-deep puddle glaze over each clipped flat-floor pool (never over moats or bridges!)
+  // Thin translucent ankle-deep glossy wet-stone puddle glaze over each clipped flat-floor pool (never over moats or bridges!)
   if (safePools.length) {
-    const pMat = attachCraftWater(new THREE.MeshStandardMaterial({ color: 0x3a5462, roughness: 0.14, metalness: 0.28, transparent: true, opacity: 0.36, depthWrite: false, emissive: new THREE.Color(0x0c1820) }));
     for (const q of safePools) {
       const pw = Math.max(0.2, q.x1 - q.x0 - CELL * 0.4), pd = Math.max(0.2, q.z1 - q.z0 - CELL * 0.4);
-      const pm = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), pMat);
-      pm.rotation.x = -Math.PI / 2;
+      const pm = createWaterMesh(pw, pd, 0x3a5462, { kind: 'puddle', emissive: 0x0c1820, opacity: 0.42 });
       pm.position.set((q.x0 + q.x1) / 2, 0.012, (q.z0 + q.z1) / 2);
-      pm.renderOrder = 2; pm.receiveShadow = true;
       c.add(pm);
     }
   }
@@ -208,8 +205,8 @@ export function waterPlanes(c: Ctx) {
   c.earthHole?.(-70, -70, 70, 70);
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), new THREE.MeshLambertMaterial({ color: XP.bed }));
   bed.rotation.x = -Math.PI / 2; bed.position.y = -0.78; bed.receiveShadow = true; c.add(bed);
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), attachCraftWater(new THREE.MeshStandardMaterial({ color: XP.water, roughness: 0.22, metalness: 0.3, transparent: true, opacity: 0.88, emissive: new THREE.Color(0x081014) })));
-  top.rotation.x = -Math.PI / 2; top.position.y = -0.52; top.renderOrder = 2; top.receiveShadow = true; c.add(top);
+  const top = createWaterMesh(150, 150, XP.water, { kind: 'flood', emissive: 0x081014, opacity: 0.88 });
+  top.position.y = -0.52; c.add(top);
 }
 /** dig out what the groups marked as water (XP_MARK at y = −1): no cell there, so the water shows. A mark that reached the battle
  *  floor or the wall's band round it becomes dark wet stone instead: the only water on the floor is the pools (the 水鬼 swim in

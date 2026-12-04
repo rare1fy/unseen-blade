@@ -121,6 +121,7 @@ import type { RouteOpt } from '../../core/v2/ronin/chapter';
 import { cue, type Cue } from '../../audio/cues';
 import { CAM } from '../engine/gfx';
 import { GRADE } from '../look/post';
+import { setWaterWeather } from '../look/water';
 import { blood } from './blood';
 import { slashArc } from './slashArc';
 import { voxCrater, voxCrackStep, voxDustPlume, voxLightningBolt, voxRubbleBurst, voxShockDustRing } from './pixGroundFx';
@@ -5704,6 +5705,7 @@ export class ActShow {
     const big = P.big;
     this.stage = P.prep.attach();
     audio.setWeatherSound(spec.weather === 'storm' ? 'storm' : spec.weather === 'rain' ? 'rain' : 'none');
+    setWaterWeather(spec.weather);
     yield;
     if (isYard) Object.assign(PLAY, HIDEOUT.floor);   // act-20: the hideout 断碑古窑 (hideout.ts) is the yard now — its own stage and floor
     this.solids.clear(); this.props?.dispose(); this.props = null; this.botWp = 0;
