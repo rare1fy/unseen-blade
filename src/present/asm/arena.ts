@@ -81,19 +81,25 @@ const PROP_R0: Record<PropKind, number> = { pot: 0.32, crate: 0.4, hay: 0.55, oi
 type CutSet = Array<{ kind: PropKind; n: number; rows: number; gap?: number }>;
 const CUT_SETS: Array<[RegExp, CutSet]> = [
   [/^hj_/, [{ kind: 'bamboo', n: 4, rows: 2 }, { kind: 'bamboo', n: 2, rows: 1 }]],
-  [/^ly_/, [{ kind: 'snag', n: 3, rows: 1, gap: 1.15 }, { kind: 'flag', n: 1, rows: 2 }, { kind: 'snag', n: 1, rows: 1 }]],
+  [/^ly_/, [{ kind: 'flag', n: 3, rows: 1, gap: 1.25 }, { kind: 'snag', n: 2, rows: 2, gap: 1.15 }, { kind: 'flag', n: 1, rows: 1 }]],
   [/^cx_(court|gallery)/, [{ kind: 'bamboo', n: 4, rows: 1 }, { kind: 'stoneLamp', n: 2, rows: 2, gap: 1.9 }, { kind: 'plum', n: 1, rows: 2 }]],
   [/^cx_vault/, [{ kind: 'stoneLamp', n: 2, rows: 1, gap: 1.9 }]],
   [/^nr2_/, [{ kind: 'bamboo', n: 3, rows: 2 }]],
   [/^nr1_/, [{ kind: 'snag', n: 2, rows: 1, gap: 1.2 }]],
   [/^xp_/, [{ kind: 'snag', n: 2, rows: 1, gap: 1.2 }]],
 ];
-function cutRows(locale: string, kind: 'fight' | 'boss' | 'calm', take: (minGap: number) => WallAnchor | null, putWall: (a: WallAnchor, k: PropKind, tang?: number, rot?: 0 | 1) => boolean, southZ: number, props: ArenaPlan['props']) {
+function cutRows(locale: string, kind: 'fight' | 'boss' | 'calm', take: (minGap: number, ok?: (a: WallAnchor) => boolean) => WallAnchor | null, putWall: (a: WallAnchor, k: PropKind, tang?: number, rot?: 0 | 1) => boolean, southZ: number, props: ArenaPlan['props']) {
   if (kind === 'calm') return;
   const set = CUT_SETS.find(([re]) => re.test(locale))?.[1]; if (!set) return;
   for (const s of set) for (let i = 0; i < (kind === 'boss' ? Math.min(1, s.rows) : s.rows); i++) {
+    // a row reads best across the picture (along the back wall or an inner wall running east–west); down a side wall its members
+    // stand one behind the other. So: a station along x first, else any that is not near the camera
+    // (a station is only taken when it suits; the gap to what already stands at the wall gives way before the row does)
     let a: WallAnchor | null = null;
-    for (let t = 0; t < 6 && !a; t++) { const c = take(s.n > 1 ? 4.2 : 3.6); if (!c) break; if (c.z < southZ) a = c; }
+    for (const [g, across] of [[4.2, true], [3.0, true], [4.2, false], [3.0, false], [2.0, true], [2.0, false]] as Array<[number, boolean]>) {
+      if (across && s.n === 1) continue;
+      a = take(g, c => c.z < southZ && (!across || c.along === 'x')); if (a) break;
+    }
     if (!a) continue;
     const gap = s.gap ?? 0.95;
     for (let k = 0; k < s.n; k++) putWall(a, s.kind, (k - (s.n - 1) / 2) * gap);
@@ -284,8 +290,9 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
   // 2) ordered wall-snapped dressing along wide courtyard walls (never blocking lanes, doors, or puzzles)
   const anchors = wallAnchors(grid, shape.box).map(a => ({ a, o: r(salt++) })).sort((p, q) => p.o - q.o).map(q => q.a);
   const usedStations: Array<[number, number]> = [];
-  const takeAnchor = (minGap: number) => {
+  const takeAnchor = (minGap: number, ok?: (a: WallAnchor) => boolean) => {
     for (const a of anchors) {
+      if (ok && !ok(a)) continue;
       if (clear.some(c => a.x > c.x0 - 0.6 && a.x < c.x1 + 0.6 && a.z > c.z0 - 0.6 && a.z < c.z1 + 0.6)) continue;
       if (usedStations.some(([ux, uz]) => Math.hypot(ux - a.x, uz - a.z) < minGap)) continue;
       usedStations.push([a.x, a.z]);

@@ -57,10 +57,11 @@ interface Fall {
   sdir: THREE.Vector3; sv: number; slid: number; slideLen: number;
   vel: THREE.Vector3; axis: THREE.Vector3; w: number; pivot: THREE.Vector3; floor: number;
   fate: 'shatter' | 'rest'; light?: (c: number) => boolean; heavy: number; max0: number;
-  seam?: { at: THREE.Vector3; q: THREE.Quaternion; w: number; d: number };
+  seam?: { at: THREE.Vector3; q: THREE.Quaternion; len: number };
+  /** its turn about its own height as it comes away (rad/s) */ spin?: number;
   onLand?: (at: THREE.Vector3, dir: THREE.Vector3, len: number) => void; sfx: 'wood' | 'stone' | 'bamboo' | 'cloth';
 }
-interface Seam { mesh: THREE.Mesh; t: number; w: number; d: number }
+interface Seam { mesh: THREE.Mesh; t: number; len: number }
 
 // ------------------------------------------------------------------ a registered piece
 export interface Piece {
@@ -129,22 +130,30 @@ export class Blocks {
     const ext = (min: THREE.Vector3, max: THREE.Vector3) => { const d = _b.copy(sdir).applyQuaternion(_q.copy(q0).invert()); return Math.abs(d.x) * (max.x - min.x) + Math.abs(d.z) * (max.z - min.z); };
     const foot = lo ? ext(lo.min, lo.max) : ext(hi.min, hi.max);
     const com = hi.com.clone().applyQuaternion(q0).add(o.pos);
-    const capC = _a.copy(hi.min).add(hi.max).multiplyScalar(0.5); capC.y = hi.min.y; const seamAt = capC.clone().applyQuaternion(q0).add(o.pos);
-    // (the seam's own turn: its thin side along the plane's normal)
-    const sq = new THREE.Quaternion().setFromUnitVectors(UP, n).multiply(q0);
+    // the cut itself: the cells the plane went through (their span is the white line's)
+    const e0 = V3(Infinity, Infinity, Infinity), e1 = V3(-Infinity, -Infinity, -Infinity);
+    for (const c of hi.edge) { e0.min(_a.set(c.x * s, c.y * s, c.z * s)); e1.max(_a.set((c.x + 1) * s, (c.y + 1) * s, (c.z + 1) * s)); }
+    if (!hi.edge.length) { e0.copy(hi.min); e1.copy(hi.max); e1.y = e0.y; }
+    const capC = _a.copy(e0).add(e1).multiplyScalar(0.5).clone(); capC.y = (h - nl.x * capC.x - nl.z * capC.z) / Math.max(0.2, nl.y);
+    const seamAt = capC.applyQuaternion(q0).add(o.pos);
+    // the white line of the cut: a hair along the blade's way (the level line of the plane), lying in the plane, as long as what it went through
+    const bd = V3(-n.z, 0, n.x); if (bd.lengthSq() < 1e-5) bd.set(sdir.z, 0, -sdir.x); bd.normalize();
+    const bl = _b.copy(bd).applyQuaternion(_q.copy(q0).invert()), seamLen = Math.abs(bl.x) * (e1.x - e0.x) + Math.abs(bl.z) * (e1.z - e0.z) + 0.3;
+    const sq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(bd, n, _b.crossVectors(bd, n).normalize().clone()));
     const tall = hi.max.y - hi.min.y;
     this.falls.push({ mesh, cells: hi.cells.concat(hi.edge), s, com, q: q0.clone(), comL: hi.com.clone(), min: hi.min, max: hi.max,
       phase: 'wait', delay: o.delay ?? 0, t: 0, sdir, sv: 0, slid: 0, slideLen: o.slideLen ?? Math.min(0.5, Math.max(0.16, foot * 0.62 + 0.04)),
       vel: V3(), axis, w: 0, pivot: V3(), floor: this.host.groundAt(o.pos.x, o.pos.z), fate: o.fate ?? 'shatter', light: o.light, heavy: o.heavy ?? Math.min(1, tall / 2.4),
-      max0: o.maxBits ?? 20, seam: { at: seamAt, q: sq, w: hi.max.x - hi.min.x + 0.18, d: hi.max.z - hi.min.z + 0.18 }, onLand: o.onLand, sfx: o.sfx ?? 'wood' });
+      max0: o.maxBits ?? 20, seam: { at: seamAt, q: sq, len: seamLen }, spin: (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.9) * (tall > 1.2 ? 1 : 1.6), onLand: o.onLand, sfx: o.sfx ?? 'wood' });
     return { stump, lo, cutY: lo ? lo.max.y : 0 };
   }
 
   private seamFx(f: Fall) {
     const root = this.host.root(), sm = f.seam; if (!root || !sm) return;
-    const m = new THREE.Mesh(this.seamGeo, this.seamMat); m.position.copy(sm.at); m.quaternion.copy(sm.q); m.scale.set(sm.w, 0.022, sm.d); m.renderOrder = 6; m.userData.noBatch = true;
-    root.add(m); this.seams.push({ mesh: m, t: 0, w: sm.w, d: sm.d });
+    const m = new THREE.Mesh(this.seamGeo, this.seamMat); m.position.copy(sm.at); m.quaternion.copy(sm.q); m.scale.set(sm.len, 0.02, 0.035); m.renderOrder = 6; m.userData.noBatch = true;
+    root.add(m); this.seams.push({ mesh: m, t: 0, len: sm.len });
     fxSparks(sm.at, 0xfff2d8, 3, 2.4, { life: 0.22, size: 0.05 });
+    cue(f.sfx === 'stone' ? 'stoneCarve' : 'ropeSnap', f.sfx === 'stone' ? 0.6 : 0.4);
   }
 
   /** where the block's box is lowest now (world), and that height */
@@ -403,9 +412,10 @@ export class Blocks {
     this.scarStep(dt);
     // the white line of the cut: a hair-thin bright slab in the plane, gone in a blink
     for (let i = this.seams.length - 1; i >= 0; i--) {
-      const s = this.seams[i]; s.t += dt; const k = s.t / 0.11;
+      const s = this.seams[i]; s.t += dt; const k = s.t / 0.12;
       if (k >= 1) { s.mesh.parent?.remove(s.mesh); this.seams.splice(i, 1); continue; }
-      s.mesh.scale.set(s.w * (1 + 0.25 * k), 0.022 * (1 - k * 0.6), s.d * (1 + 0.25 * k));
+      // full at once, then it draws out along the blade and thins away
+      s.mesh.scale.set(s.len * (1 + 0.5 * k), 0.02 * (1 - k * 0.7), 0.035 * (1 - k * 0.7));
     }
     for (let i = this.falls.length - 1; i >= 0; i--) {
       const f = this.falls[i];
@@ -416,11 +426,12 @@ export class Blocks {
       f.t += dt;
       if (f.phase === 'slide') {
         // sticks for a breath, then lets go: slow, then fast (先慢后快)
-        f.sv += (f.t < 0.09 ? 0.9 : 9.5) * dt; const d = f.sv * dt; f.com.addScaledVector(f.sdir, d); f.slid += d;
+        f.sv += (f.t < 0.07 ? 0.8 : 12) * dt; const d = f.sv * dt; f.com.addScaledVector(f.sdir, d); f.slid += d;
+        if (f.spin && f.t > 0.07) f.q.multiply(_q.setFromAxisAngle(UP, f.spin * dt));
         if (f.slid >= f.slideLen) { f.phase = 'drop'; f.vel.copy(f.sdir).multiplyScalar(f.sv); f.w = 0.7; }
       } else if (f.phase === 'drop') {
         f.vel.y -= 19 * dt; f.com.addScaledVector(f.vel, dt); f.w += 1.6 * dt;
-        f.q.premultiply(_q.setFromAxisAngle(f.axis, f.w * dt));
+        f.q.premultiply(_q.setFromAxisAngle(f.axis, f.w * dt)); if (f.spin) f.q.multiply(_q.setFromAxisAngle(UP, f.spin * dt));
         const low = V3(), y = this.lowest(f, low);
         if (y <= f.floor) {
           f.com.y += f.floor - y;

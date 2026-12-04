@@ -95,36 +95,51 @@ export class DebrisPool {
   shatter(cells: VCell[], s: number, toWorld: THREE.Matrix4, o: { vel?: THREE.Vector3; ang?: THREE.Vector3; pivot?: THREE.Vector3; kick?: number; up?: number; max?: number; floor?: number; light?: (c: number) => boolean; dir?: THREE.Vector3 } = {}) {
     if (!cells.length) return;
     const max = Math.max(4, Math.min(o.max ?? 22, this.limit));
-    let y0 = Infinity, y1 = -Infinity; for (const c of cells) { if (c.y < y0) y0 = c.y; if (c.y > y1) y1 = c.y; }
-    // runs along y of uneven length, coarser until the count fits
-    let gx = 3, out: Map<string, { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; cols: Map<number, number>; n: number }>;
-    const PAT = [5, 3, 7, 4, 9, 3, 6];
-    for (let scale = 1; ; scale++) {
-      out = new Map();
-      const cuts: number[] = []; for (let y = y0, i = 0; y <= y1; i++) { cuts.push(y); y += PAT[i % PAT.length] * scale; }
-      const seg = (y: number) => { let k = 0; while (k + 1 < cuts.length && cuts[k + 1] <= y) k++; return k; };
-      for (const c of cells) {
-        const k = `${Math.floor(c.x / gx)},${seg(c.y)},${Math.floor(c.z / gx)}`; let b = out.get(k);
-        if (!b) out.set(k, b = { x0: c.x, y0: c.y, z0: c.z, x1: c.x, y1: c.y, z1: c.z, cols: new Map(), n: 0 });
-        if (c.x < b.x0) b.x0 = c.x; if (c.x > b.x1) b.x1 = c.x; if (c.y < b.y0) b.y0 = c.y; if (c.y > b.y1) b.y1 = c.y; if (c.z < b.z0) b.z0 = c.z; if (c.z > b.z1) b.z1 = c.z;
-        b.cols.set(c.c, (b.cols.get(c.c) ?? 0) + 1); b.n++;
-      }
-      if (out.size <= max || scale >= 6) break;
-      gx += 1;
+    type Box = { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; cols: Map<number, number>; light: boolean };
+    const grow = (m: Map<string, Box>, k: string, c: VCell, light: boolean) => {
+      let b = m.get(k); if (!b) m.set(k, b = { x0: c.x, y0: c.y, z0: c.z, x1: c.x, y1: c.y, z1: c.z, cols: new Map(), light });
+      if (c.x < b.x0) b.x0 = c.x; if (c.x > b.x1) b.x1 = c.x; if (c.y < b.y0) b.y0 = c.y; if (c.y > b.y1) b.y1 = c.y; if (c.z < b.z0) b.z0 = c.z; if (c.z > b.z1) b.z1 = c.z;
+      b.cols.set(c.c, (b.cols.get(c.c) ?? 0) + 1);
+    };
+    // the solid part: each upright member (a cane, a post — a connected patch of the footprint) breaks into runs of uneven length
+    const solid: VCell[] = [], thin: VCell[] = []; for (const c of cells) (o.light?.(c.c) ? thin : solid).push(c);
+    const foot = new Map<number, number>(), fk = (x: number, z: number) => (x + 512) * 1024 + (z + 512);
+    for (const c of solid) foot.set(fk(c.x, c.z), -1);
+    let nComp = 0;
+    for (const k0 of foot.keys()) {
+      if (foot.get(k0)! >= 0) continue;
+      const st = [k0]; foot.set(k0, nComp);
+      while (st.length) { const k = st.pop()!, x = Math.floor(k / 1024) - 512, z = (k % 1024) - 512; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = fk(x + dx, z + dz); if (foot.get(q) === -1) { foot.set(q, nComp); st.push(q); } } }
+      nComp++;
     }
+    let y0 = Infinity; for (const c of solid) if (c.y < y0) y0 = c.y;
+    const PAT = [5, 3, 7, 4, 9, 3, 6]; let boxes = new Map<string, Box>();
+    const maxSolid = thin.length ? Math.max(3, Math.round(max * 0.62)) : max;
+    for (let scale = 1, gx = 4; ; scale++, gx += 2) {
+      boxes = new Map();
+      for (const c of solid) {
+        const comp = foot.get(fk(c.x, c.z))!;
+        // the run this cell falls in, the pattern starting at a different place for each member
+        let y = c.y - y0, i = comp * 3, seg = 0; while (y >= PAT[i % PAT.length] * scale) { y -= PAT[i % PAT.length] * scale; i++; seg++; }
+        grow(boxes, `${comp},${Math.floor(c.x / gx)},${seg},${Math.floor(c.z / gx)}`, c, false);
+      }
+      if (boxes.size <= maxSolid || scale >= 6) break;
+    }
+    // leaves, petals, cloth: flat plates, a few of them
+    const plates = new Map<string, Box>(); for (const c of thin) grow(plates, `${Math.floor(c.x / 4)},${c.y},${Math.floor(c.z / 4)}`, c, true);
+    const all = [...boxes.values()].slice(0, maxSolid), pl = [...plates.values()], room = max - all.length, step = Math.max(1, Math.ceil(pl.length / Math.max(1, room)));
+    for (let i = 0; i < pl.length; i += step) all.push(pl[i]);
     toWorld.decompose(_v, _q, _ax); const q0 = _q.clone();
     const vel = o.vel, ang = o.ang, pv = o.pivot, kick = o.kick ?? 1.6;
-    let i = 0;
-    for (const b of out.values()) {
-      if (i++ >= max) break;
+    for (const b of all) {
       let col = 0, best = 0; for (const [c, n] of b.cols) if (n > best) { best = n; col = c; }
       const p = new THREE.Vector3((b.x0 + b.x1 + 1) / 2 * s, (b.y0 + b.y1 + 1) / 2 * s, (b.z0 + b.z1 + 1) / 2 * s).applyMatrix4(toWorld);
       let vx = vel?.x ?? 0, vy = vel?.y ?? 0, vz = vel?.z ?? 0;
       if (ang && pv) { const rx = p.x - pv.x, ry = p.y - pv.y, rz = p.z - pv.z; vx += ang.y * rz - ang.z * ry; vy += ang.z * rx - ang.x * rz; vz += ang.x * ry - ang.y * rx; }
-      const a = Math.random() * Math.PI * 2, k = kick * (0.3 + Math.random() * 0.9), light = !!o.light?.(col);
+      const a = Math.random() * Math.PI * 2, k = kick * (0.3 + Math.random() * 0.9);
       this.add(p.x, p.y, p.z, { hx: (b.x1 - b.x0 + 1) / 2 * s, hy: (b.y1 - b.y0 + 1) / 2 * s, hz: (b.z1 - b.z0 + 1) / 2 * s, col, q: q0,
-        vx: vx * 0.55 + Math.cos(a) * k + (o.dir?.x ?? 0) * kick, vy: Math.max(vy * 0.2, 0) + (o.up ?? 1.6) * (0.4 + Math.random() * 0.9), vz: vz * 0.55 + Math.sin(a) * k + (o.dir?.z ?? 0) * kick,
-        spin: light ? 2 : 3 + Math.random() * 6, floor: o.floor, light });
+        vx: vx * 0.55 + Math.cos(a) * k + (o.dir?.x ?? 0) * kick, vy: Math.max(vy * 0.2, 0) + (o.up ?? 1.6) * (b.light ? 0.3 : 0.4 + Math.random() * 0.9), vz: vz * 0.55 + Math.sin(a) * k + (o.dir?.z ?? 0) * kick,
+        spin: b.light ? 2.5 : 3 + Math.random() * 6, floor: o.floor, light: b.light });
     }
   }
 
