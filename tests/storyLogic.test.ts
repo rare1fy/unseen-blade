@@ -4,11 +4,12 @@ import voiceSrc from '../src/audio/voice.ts?raw';
 import {
   PRO_AMBUSH, PRO_CUIXUAN, PRO_WAKE, DUWU_BONDS,
   ARRIVAL_FENG, ARRIVAL_HUANYUE, ARRIVAL_LUZHAO, ARRIVAL_BY_ZONE,
+  ARRIVAL_FENG_FIELD, ARRIVAL_HUANYUE_FIELD, ARRIVAL_LUZHAO_FIELD, ARRIVAL_FIELD_BY_NPC,
   npcBondTier, pickNpcLine, pickMealOffer,
   UP_TALK, POOR_TALK, MEAL_TALK,
 } from '../src/present/act/scripts';
 import { MEAL_OFFER_T0, NPC_TIER_LINES } from '../src/present/act/hideoutLines';
-import { HIDEOUT_ZONES } from '../src/present/act/hideoutProgress';
+import { HIDEOUT_ZONES, zoneMonumentLabels } from '../src/present/act/hideoutProgress';
 import SCRIPT_DATA from '../src/present/act/scriptData.json';
 import type { Line } from '../src/present/act/dialogue';
 
@@ -63,6 +64,9 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
       ...collectSpokenLines(ARRIVAL_FENG),
       ...collectSpokenLines(ARRIVAL_HUANYUE),
       ...collectSpokenLines(ARRIVAL_LUZHAO),
+      ...collectSpokenLines(ARRIVAL_FENG_FIELD),
+      ...collectSpokenLines(ARRIVAL_HUANYUE_FIELD),
+      ...collectSpokenLines(ARRIVAL_LUZHAO_FIELD),
       ...Object.values(SCRIPT_DATA).flat(),
     ].map(l => l.text).join('\n');
 
@@ -131,6 +135,25 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
       }
     }
 
+    for (const [npc, lines] of Object.entries(ARRIVAL_FIELD_BY_NPC)) {
+      const choiceLine = lines.find(l => l.choices && l.choices.length >= 2);
+      expect(choiceLine, `field newcomer ${npc} 必须包含玩家互动选项`).toBeTruthy();
+      for (const opt of choiceLine!.choices!) {
+        expect(opt.reply && opt.reply.length >= 2, `field newcomer ${npc}/${opt.id} 必须有完整回应台词`).toBe(true);
+      }
+    }
+
+    // act-252: 野外初遇完成后，回据点工碑应自动切换为熟络落成文案而非陌生来客文案
+    const pMet = fresh();
+    expect(zoneMonumentLabels('forge', pMet).alreadyMet).toBe(false);
+    expect(zoneMonumentLabels('forge', pMet).beacon).toContain('窑口来客');
+    pMet.seen['met_fengtiebi'] = 1;
+    pMet.seen['met_huanyue'] = 1;
+    pMet.seen['met_luzhao'] = 1;
+    expect(zoneMonumentLabels('forge', pMet)).toMatchObject({ alreadyMet: true, beacon: '古窑锻坊 · 冯师叔已至' });
+    expect(zoneMonumentLabels('rack', pMet)).toMatchObject({ alreadyMet: true, beacon: '文家刀廊 · 韩越已扛架来' });
+    expect(zoneMonumentLabels('garden', pMet)).toMatchObject({ alreadyMet: true, beacon: '东桥药圃 · 卢昭已整田' });
+
     // 读取 voice.ts 与 scriptData.json，校验所有新剧本和慢热池台词都在 voice 注册表中且 MP3 文件物理存在
     const voiceFiles = import.meta.glob('../src/assets/voice/*/*.mp3', { query: '?url', import: 'default', eager: true });
     const registered = new Set<string>();
@@ -160,6 +183,9 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
       ...collectSpokenLines(ARRIVAL_FENG),
       ...collectSpokenLines(ARRIVAL_HUANYUE),
       ...collectSpokenLines(ARRIVAL_LUZHAO),
+      ...collectSpokenLines(ARRIVAL_FENG_FIELD),
+      ...collectSpokenLines(ARRIVAL_HUANYUE_FIELD),
+      ...collectSpokenLines(ARRIVAL_LUZHAO_FIELD),
       ...MEAL_OFFER_T0.map(text => ({ who: 'duwu', text })),
       ...(UP_TALK.fengtiebi ?? []).map(text => ({ who: 'fengtiebi', text })),
       ...(UP_TALK.sunao ?? []).map(text => ({ who: 'sunao', text })),

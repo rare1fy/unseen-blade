@@ -336,7 +336,7 @@ function buildFeng(): V {
   B(v, 'head', -5, 52, 6, -2, 52, 6, C.BROW); B(v, 'head', 1, 52, 6, 4, 52, 6, C.BROW);
   B(v, 'head', 3, 48, 5, 3, 48, 5, 0xc27c50); B(v, 'head', 4, 47, 5, 4, 47, 5, 0xc27c50);
   fuseStill(v);
-  fuse(v, 'hips', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR');
+  fuse(v, 'shinL', 'footL'); fuse(v, 'shinR', 'footR');
   return v;
 }
 
@@ -626,10 +626,35 @@ POSE_HOOKS.npc_sunao = (b: Bones, t: number, _a, _o, self) => {
   const [rx2, rz2] = stepNpcCloth(b.robe2 ?? (self as object), t, rx1 * 0.75 + (walking ? 0.05 : 0.01 * Math.sin(t * 1.4 - 0.7)), rz1 * 0.7, 26, 6.0);
   rot(b.robe1, rx1, 0, rz1); rot(b.robe2, rx2, 0, rz2);
 };
-/** 冯铁臂: one heavy forged blow every 2.4 s — lift high with chest inhale & top hold, hip-led drop onto the blank, anvil rebound shudder */
+/** 冯铁臂: forging idle at the kiln anvil, OR grounded standing/walking/rhythm-tap cutscene modes (act-252) */
 const FENG_LAST = new WeakMap<object, number>();
 POSE_HOOKS.npc_fengtiebi = (b: Bones, t: number, _a, _off, self) => {
-  const P = 2.4, k = (t % P) / P, br = asymBreath(t, 3.2);
+  const s = self as { walkPh?: number; stand?: boolean; tapK?: number } | undefined;
+  const br = asymBreath(t, 3.2);
+  const walking = typeof s?.walkPh === 'number';
+  const standing = !!s?.stand;
+  const tapK = s?.tapK ?? 0;
+  if (walking || standing) {
+    restOf(b, WALK_BONES, 1);
+    rot(b.spine, 0.05 + br * 0.012 + 0.14 * tapK, -0.06 * tapK, 0);
+    rot(b.chest, 0.03 + br * 0.014 + 0.08 * tapK, -0.04 * tapK, 0);
+    rot(b.neck, 0.02, 0, 0);
+    rot(b.head, -0.02 + 0.10 * tapK, Math.sin(t * 0.35) * 0.06 * (1 - tapK), 0);
+    // Right prosthetic hammer arm lowers naturally at his side when confronting/walking (or drives down cleanly on tapK)
+    rot(b.armR, -0.22 - 1.35 * tapK, 0, -0.10);
+    rot(b.foreR, -0.35 - 0.55 * tapK, 0, 0);
+    rot(b.armL, -0.16, 0, 0.10);
+    rot(b.foreL, -0.45, 0, 0);
+    rot(b.offhand, 0.15, 0, 0);
+    if (walking) {
+      walkOver(b, self, 0.04);
+      // Keep heavy iron hammer arm steady & purposeful while striding
+      rot(b.armR, -0.28 - Math.sin(s!.walkPh!) * 0.30, 0, -0.10);
+      rot(b.foreR, -0.42, 0, 0);
+    }
+    return;
+  }
+  const P = 2.4, k = (t % P) / P;
   // Slow heavy hoist (0.10->0.52), taut apex beat (0.52->0.66), explosive 2-3 frame downward drop (0.66->0.76)
   const liftUp = ss(0.10, 0.50, k);
   const drop = k < 0.66 ? 0 : k < 0.76 ? ((k - 0.66) / 0.10) ** 2.1 : 1;
@@ -652,16 +677,17 @@ POSE_HOOKS.npc_fengtiebi = (b: Bones, t: number, _a, _off, self) => {
   FENG_LAST.set(self as object, k);
   if (act?.local && act.root?.parent && prev < 0.76 && k >= 0.76) fxSparks(act.local(FENG_STRIKE.x, FENG_STRIKE.y + 0.08, FENG_STRIKE.z), 0xffb050, 9, 3.4, { life: 0.4, size: 0.06, grav: 9, spread: 0.08 });
 };
-/** 卢昭: composed — reads the bamboo map, breathes, cloak & articulated 2-tier 曲裾 robe stir on damped springs */
+/** 卢昭: composed — reads the bamboo map at the hideout, OR stands poised looking up during field cutscenes (act-252) */
 POSE_HOOKS.npc_luzhao = (b: Bones, t: number, _a, _o, self) => {
-  const c = t % 11, br = asymBreath(t, 4.2), up = win(c, 6.5, 9.5, 0.8);
-  const ph = (self as { walkPh?: number } | undefined)?.walkPh;
+  const s = self as { walkPh?: number; stand?: boolean } | undefined;
+  const c = t % 11, br = asymBreath(t, 4.2), up = s?.stand ? 1 : win(c, 6.5, 9.5, 0.8);
+  const ph = s?.walkPh;
   const walking = typeof ph === 'number';
   rot(b.spine, 0.03 + br * 0.01, 0, 0); rot(b.chest, br * 0.014, 0, 0);
-  rot(b.neck, 0.12 * (1 - up), 0, 0); rot(b.head, 0.22 * (1 - up) - 0.04 * up, 0.38 * up * (Math.sin(t * 0.21) > 0 ? 1 : -1), 0.03 * up);
+  rot(b.neck, 0.12 * (1 - up), 0, 0); rot(b.head, 0.22 * (1 - up) - 0.03 * up, s?.stand ? Math.sin(t * 0.4) * 0.06 : 0.38 * up * (Math.sin(t * 0.21) > 0 ? 1 : -1), 0.02 * up);
   rot(b.armL, -0.22, 0, 0.16); rot(b.foreL, -1.18, 0, 0); rot(b.armR, -0.22, 0, -0.16); rot(b.foreR, -1.18, 0, 0);
   if (walking) walkOver(b, self);
-  const gust = (walking ? 0.24 : 0.06) + 0.035 * Math.sin(t * 1.15) + 0.02 * Math.sin(t * 2.7 + 0.9);
+  const gust = (walking ? 0.28 : 0.07) + 0.035 * Math.sin(t * 1.15) + 0.02 * Math.sin(t * 2.7 + 0.9);
   const side = (walking ? 0.055 * Math.sin(ph!) : 0.025 * Math.sin(t * 0.85)) + 0.015 * Math.sin(t * 2.1);
   const [cx1, cz1] = stepNpcCloth(b.clA1 ?? (self as object), t, gust, side, 22, 7.0);
   const [cx2, cz2] = stepNpcCloth(b.clA2 ?? b, t, cx1 * 0.65 + 0.025 * Math.sin(t * 1.15 - 0.8), cz1 * 0.55, 16, 5.8);
@@ -672,9 +698,71 @@ POSE_HOOKS.npc_luzhao = (b: Bones, t: number, _a, _o, self) => {
   const [rx2, rz2] = stepNpcCloth(b.robe2 ?? b.spine, t, rx1 * 0.78 + (walking ? 0.06 : 0.015 * Math.sin(t * 1.3 - 0.8)), rz1 * 0.72, 24, 5.6);
   rot(b.robe1, rx1, 0, rz1); rot(b.robe2, rx2, 0, rz2);
 };
-/** 韩越: sits on the bottom step, sword grounded, drinks from gourd, headband tails on damped spring */
+/** 韩越: sits on the hideout step, OR vaults over temple walls / strides / stands with angled Han sword in field cutscenes (act-252) */
 POSE_HOOKS.npc_huanyue = (b: Bones, t: number, _a, _o, self) => {
-  const c = t % 8, br = asymBreath(t, 4.0), drink = win(c, 5.0, 7.0, 0.45);
+  const s = self as { walkPh?: number; stand?: boolean; vault?: { phase: 'crest' | 'air' | 'land'; u: number } } | undefined;
+  const br = asymBreath(t, 4.0);
+  if (s?.vault) {
+    const { phase, u } = s.vault;
+    restOf(b, WALK_BONES, 1);
+    if (phase === 'crest') {
+      const coil = ss(0, 1, u);
+      mov(b.hips, 0, -0.22 - 0.10 * coil, 0);
+      rot(b.legL, -1.18 - 0.22 * coil, 0, 0.14); rot(b.shinL, 1.55 + 0.25 * coil, 0, 0);
+      rot(b.legR, -0.82 - 0.20 * coil, 0, -0.10); rot(b.shinR, 1.32 + 0.20 * coil, 0, 0);
+      rot(b.spine, 0.42 + 0.18 * coil, -0.12, 0); rot(b.chest, 0.14, 0, 0);
+      rot(b.head, -0.35, 0.06, 0);
+      rot(b.armR, 0.45 + 0.25 * coil, 0, -0.22); rot(b.foreR, -0.65, 0, 0); rot(b.weapon, 0.35, 0, 0);
+      rot(b.armL, -0.85, 0, 0.28); rot(b.foreL, -0.55, 0, 0);
+    } else if (phase === 'air') {
+      const arc = Math.sin(u * Math.PI);
+      mov(b.hips, 0, 0, 0);
+      rot(b.legL, -0.75 * arc - 0.25, 0, 0.12); rot(b.shinL, 1.15 * arc + 0.35, 0, 0);
+      rot(b.legR, -0.45 * arc + 0.15, 0, -0.10); rot(b.shinR, 0.85 * arc + 0.20, 0, 0);
+      rot(b.spine, 0.26 - 0.12 * u, -0.18, 0); rot(b.chest, 0.10, 0.12, 0);
+      rot(b.head, -0.14, 0, 0);
+      rot(b.armR, 0.65 - 0.30 * u, 0, -0.35); rot(b.foreR, -0.42, 0, 0); rot(b.weapon, 0.48, 0, 0);
+      rot(b.armL, -0.55, 0, 0.48); rot(b.foreL, -0.60, 0, 0);
+    } else {
+      // 3-point agile martial landing -> smooth rise to upright swordsman stance
+      const crouch = 1 - ss(0.18, 1.0, u);
+      mov(b.hips, 0, -0.30 * crouch, 0);
+      rot(b.legL, -1.25 * crouch - 0.06, 0, 0.14 * crouch + 0.06); rot(b.shinL, 1.65 * crouch + 0.06, 0, 0);
+      rot(b.legR, -0.75 * crouch + 0.06, 0, -0.10 * crouch - 0.05); rot(b.shinR, 1.25 * crouch + 0.04, 0, 0);
+      rot(b.spine, 0.48 * crouch + 0.04, -0.16 * crouch, 0); rot(b.chest, 0.14 * crouch, 0.08 * crouch, 0);
+      rot(b.head, -0.30 * crouch, 0.04, 0);
+      rot(b.armR, 0.32 * crouch - 0.38 * (1 - crouch), 0, -0.24); rot(b.foreR, -0.45 - 0.20 * (1 - crouch), 0, 0);
+      rot(b.weapon, 0.65 * (1 - crouch) + 0.25 * crouch, 0, 0);
+      rot(b.armL, -0.95 * crouch - 0.18 * (1 - crouch), 0, 0.22); rot(b.foreL, -0.45 * crouch - 0.38 * (1 - crouch), 0, 0);
+    }
+    const [rx, rz] = stepNpcCloth(b.tlA1 ?? (self as object), t, phase === 'air' ? 0.95 : 0.48, 0.14 * Math.sin(t * 7), 34, 6.0);
+    rot(b.tlA1, Math.max(0.08, rx), 0, rz);
+    return;
+  }
+  const walking = typeof s?.walkPh === 'number';
+  if (walking || s?.stand) {
+    restOf(b, WALK_BONES, 1);
+    mov(b.hips, 0, 0, 0);
+    rot(b.legL, -0.06, 0, 0.08); rot(b.shinL, 0.06, 0, 0);
+    rot(b.legR, 0.08, 0, -0.08); rot(b.shinR, 0.04, 0, 0);
+    rot(b.spine, 0.04 + br * 0.012, -0.14, 0); rot(b.chest, 0.02 + br * 0.010, 0.10, 0);
+    rot(b.neck, -0.02, 0.04, 0); rot(b.head, -0.05, 0.06 + Math.sin(t * 0.45) * 0.08, 0.02);
+    // Confident standing swordsman pose: right hand holds four-chi Han sword angled crisp & ready, left hand relaxed with gourd
+    rot(b.armR, -0.36, 0, -0.20); rot(b.foreR, -0.58, 0, 0); rot(b.weapon, 0.72, 0, 0);
+    rot(b.armL, -0.18, 0, 0.16); rot(b.foreL, -0.42, 0, 0);
+    if (walking) {
+      walkOver(b, self, 0.02);
+      rot(b.armR, -0.22 - Math.sin(s!.walkPh!) * 0.22, 0, -0.18);
+      rot(b.foreR, -0.46, 0, 0);
+      rot(b.weapon, 0.58, 0, 0);
+    }
+    const tx = (walking ? 0.44 : 0.24) + 0.08 * Math.sin(t * 2.4);
+    const tz = 0.10 * Math.sin(t * 1.8);
+    const [rx, rz] = stepNpcCloth(b.tlA1 ?? (self as object), t, tx, tz, 28, 7.0);
+    rot(b.tlA1, Math.max(0.05, rx), 0, rz);
+    return;
+  }
+  const c = t % 8, drink = win(c, 5.0, 7.0, 0.45);
   mov(b.hips, 0, -0.35, 0);
   rot(b.legL, -1.5, 0, 0.16); rot(b.shinL, 1.38, 0, -0.1); rot(b.legR, -1.42, 0, -0.08); rot(b.shinR, 1.5, 0, 0.06);
   const sp = -0.1 + br * 0.014, ch = 0.06 + br * 0.008;

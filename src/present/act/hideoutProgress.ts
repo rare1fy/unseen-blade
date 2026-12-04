@@ -22,6 +22,9 @@ export interface HideoutZoneDef {
   camFov: number;
   beaconLabel: string;
   actionLabel: string;
+  /** act-252: Warm arrived-at-hideout label shown after the player already met this newcomer in the field cutscene */
+  metBeaconLabel: string;
+  metActionLabel: string;
   bannerTitle: string;
   bannerSub: string;
   color: string;
@@ -40,6 +43,8 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     camFov: 44,
     beaconLabel: '窑口来客 · 敲铁声',
     actionLabel: '循敲铁暗语查探窑口',
+    metBeaconLabel: '古窑锻坊 · 冯师叔已至',
+    metActionLabel: '走近窑口与冯铁臂开炉建坊',
     bannerTitle: '古窑开炉 · 冯铁臂入驻',
     bannerSub: '寒山旧匠重燃锻炉 · 文家乌漆信物匣已备',
     color: '#ffd868',
@@ -56,6 +61,8 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     camFov: 46,
     beaconLabel: '东桥异响 · 竹林来客',
     actionLabel: '循声截住东桥竹林来客',
+    metBeaconLabel: '东桥药圃 · 卢昭已整田',
+    metActionLabel: '走近东桥验收竹溪药圃',
     bannerTitle: '竹溪药圃落成 · 卢昭结盟',
     bannerSub: '六畦药田已备 · 卢昭入驻听风阁 · 孙媪赠予初种',
     color: '#8effb0',
@@ -72,6 +79,8 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     camFov: 46,
     beaconLabel: '北台来客 · 陌生剑客',
     actionLabel: '走近北台盘问佩剑来客',
+    metBeaconLabel: '文家刀廊 · 韩越已扛架来',
+    metActionLabel: '走近北台与韩越立架试锋',
     bannerTitle: '文家刀廊落成 · 韩越驻留',
     bannerSub: '北台可拔换文家名刀 · 韩越立试锋碑于西翼',
     color: '#ffe698',
@@ -80,6 +89,17 @@ export const HIDEOUT_ZONES: Record<HideoutZoneId, HideoutZoneDef> = {
     npcLine: '好一座刀廊！夺回来的名刀都挂这儿，换了刀来找我试锋。',
   },
 };
+
+/** act-252: Pick warm settled copy if already met in the field cutscene, else mysterious first-time arrival copy */
+export function zoneMonumentLabels(zone: HideoutZoneId, p: Profile): { beacon: string; action: string; alreadyMet: boolean } {
+  const zdef = HIDEOUT_ZONES[zone];
+  const alreadyMet = !!p.seen?.['met_' + zdef.npc];
+  return {
+    beacon: alreadyMet ? zdef.metBeaconLabel : zdef.beaconLabel,
+    action: alreadyMet ? zdef.metActionLabel : zdef.actionLabel,
+    alreadyMet,
+  };
+}
 
 const FORGE_PERK_KEYS = ['blade', 'darts', 'manual'];
 

@@ -57,12 +57,12 @@ import { ROSTER } from '../bestiary/models';
 import { pruneModelTemplates } from '../bestiary/modelTemplate';
 import { evictStagePack } from '../scenes/packedStage';
 import { CODE_BUILD } from '../bestiary/voxEdit';
-import { rackBlades, hideoutScene, hideoutSolids, buildDuwuMemorial, buildExtraBowl, buildFlatbreadProp, buildHeldBowl, buildLacquerBox, buildLaidBlades, buildNorthGateMesh, buildBrokenJarProp, buildTornSleeveProp, HIDEOUT, HIDEOUT_PEOPLE, type HideoutTime, type HideoutWeather } from './hideout';
+import { rackBlades, hideoutScene, hideoutSolids, buildDuwuMemorial, buildExtraBowl, buildFlatbreadProp, buildHeldBowl, buildLacquerBox, buildLaidBlades, buildNorthGateMesh, buildBrokenJarProp, buildTornSleeveProp, buildRuinAnvilProp, buildPrisonCartProp, HIDEOUT, HIDEOUT_PEOPLE, type HideoutTime, type HideoutWeather } from './hideout';
 import { clampWithDoors } from './doorClamp';
 import { Timeline, type V } from './timeline';
 import { resetWalk } from './heroWalk';
-import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, type CineHost } from './cutscenes';
-import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, pickNpcLine, pickMealOffer } from './scripts';
+import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, fengFieldIntroShots, fengFieldExitShots, huanyueFieldIntroShots, huanyueFieldExitShots, luzhaoFieldIntroShots, luzhaoFieldExitShots, hideoutApproachShots, type CineHost, type FieldNpcActor } from './cutscenes';
+import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
 import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
 import { coldOpenShots, coldCardShots, compoundColdOpenShots, BlindPOV } from './coldopen';
@@ -87,7 +87,7 @@ import {
 import { WEAPONS, WEAPON_ORDER, weaponDef, isWeaponUnlocked, weaponLevel, weaponNextCost, canForgeWeapon, hasAnyWeaponForgeable, forgeWeapon, equippedWeapon, equipWeapon, buildCourtyardWeaponRack, type WeaponId } from './weapons';
 import { KEEPSAKES, KEEPSAKE_ORDER, KEEPSAKE_STARS, keepsakeDef, isKeepsakeUnlocked, unlockKeepsake, keepsakeRooms, keepsakeStar, starLabel, equippedKeepsake, equipKeepsake, advanceKeepsake, buildKeepsakeBoxModel, type KeepsakeId } from './keepsakes';
 import { SEEDS, SEED_ORDER, PLOT_COSTS, ensureGarden, plotStatus, isPlotUnlocked, canUnlockPlot, unlockPlot, plantSeed, harvestPlot, ripenPlotNow, advanceGardenRooms, totalSeeds, ripePlotIndices, hasPlantablePlot, rollSeedDrop, addSeed, buildGardenPlotMesh } from './garden';
-import { HIDEOUT_ZONES, HIDEOUT_ZONE_ORDER, hideoutProgress, isDuwuDead, isDuwuMissing, isDuwuAbsent, isNorthReady, recordStageProgress, buildZoneMonumentModel, type HideoutZoneId } from './hideoutProgress';
+import { HIDEOUT_ZONES, HIDEOUT_ZONE_ORDER, hideoutProgress, zoneMonumentLabels, isDuwuDead, isDuwuMissing, isDuwuAbsent, isNorthReady, recordStageProgress, buildZoneMonumentModel, type HideoutZoneId } from './hideoutProgress';
 import { showRewardedAd, setAdSimHost, type AdPlacement } from '../../platform/ads';
 import { flushCloudSave } from '../../platform/cloudSave';
 import { AdSimModal } from './adModal';
@@ -467,14 +467,14 @@ const STORY_TIMELINE: TuneStoryNode[] = [
   { id: 'pro_ambush', act: '序章 · 盲刀雪夜与古窑初醒', label: '序章①·雪夜伏兵', title: '寒山雪夜 · 崔府暗哨拦路与三选一对峙拔刀', accent: 'gold' },
   { id: 'pro_cuixuan', act: '序章 · 盲刀雪夜与古窑初醒', label: '序章②·崔府听刀', title: '司空府正堂 · 面对灭门仇人崔玄的三选一对峙与听声接招', accent: 'gold' },
   { id: 'pro_wake', act: '序章 · 盲刀雪夜与古窑初醒', label: '序章③·古窑初醒', title: '破瓦窑草席 · 杜五热汤与孙媪验伤，开启慢热羁绊与讨债之路', accent: 'gold' },
-  // 第一幕 · 南门初识、据点来客与杜五铺垫
-  { id: 'arr_feng', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '入驻①·冯铁臂叩砧', title: '窑口来客 · 寒山坞断腕师叔三轻两重敲铁暗语认亲与开炉建坊', accent: 'gold' },
+  // 第一幕 · 南门初识、大世界同伴登场与杜五铺垫
+  { id: 'arr_feng', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '入驻①·残村叩砧', title: '第一章黄巾残村 · 独臂旧匠冯铁臂残砧三轻两重敲铁认亲登场过场', accent: 'gold' },
   { id: 'bond_1', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '羁绊①·补破袄改口', title: '据点火塘 · 首战带血归窑后杜五补袄并试探改口称「白哥」' },
   { id: 'road_1', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '南1·热汤偶遇', title: '南门第一关歇脚 · 顺着血脚印送热汤与六百钱棉袄盼头' },
-  { id: 'arr_hy', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '入驻②·韩越寻刀', title: '北台来客 · 前羽林郎韩越破庙晚来半步寻快刀立试锋碑', accent: 'gold' },
+  { id: 'arr_hy', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '入驻②·破庙飞剑', title: '第一章破庙石雷战后 · 前羽林郎韩越越墙飞剑登场与扛架立约过场', accent: 'gold' },
   { id: 'bond_2', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '羁绊②·攒六百钱', title: '据点火塘 · 瓦罐攒到四百二十钱，盘算开春扯厚棉布' },
   { id: 'road_2', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '南2·洛阳胡饼', title: '南门第二关洛阳歇脚 · 刘白头一回收下杜五的胡饼' },
-  { id: 'arr_lz', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '入驻③·卢昭冷盟', title: '东桥竹林来客 · 逃出洛阳囚车的卢昭以药圃密报换藏身冷盟', accent: 'gold' },
+  { id: 'arr_lz', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '入驻③·洛阳破囚', title: '第二章洛阳焚街 · 卢昭破翻覆燃火西凉囚车步出与冷盟过场', accent: 'gold' },
   { id: 'bond_3', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '羁绊③·西门风声', title: '据点火塘 · 铁链门外官军往北药坞押送流民的风声' },
   { id: 'south_ch3_before', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '南3·白门楼封寒', title: '南门第三关首领战前 · 杜五不再在此仓促牺牲' },
   { id: 'bond_4', act: '第一幕 · 南门初识、据点来客与杜五铺垫', label: '羁绊④·北道换盐', title: '据点火塘 · 杜五说明早去北道换盐扯布并立焦炭箭号伏笔' },
@@ -2142,7 +2142,8 @@ export class ActShow {
       const dZone = h ? Math.hypot(h.pos.x - zdef.monument.x, h.pos.z - zdef.monument.z) : 99;
       if (uiClear && near !== key && dZone < 8.5) {
         const pt = worldToUi(V3(zdef.monument.x, 2.42, zdef.monument.z));
-        pushTag('ho.' + key, dZone, 4, pt.z < 1 ? { text: zdef.beaconLabel, icon: 'forge', x: pt.x, y: pt.y, color: zdef.color, accent: zdef.color, minY, visible: true } : null);
+        const zl = zoneMonumentLabels(zid, prof);
+        pushTag('ho.' + key, dZone, 4, pt.z < 1 ? { text: zl.beacon, icon: 'forge', x: pt.x, y: pt.y, color: zdef.color, accent: zdef.color, minY, visible: true } : null);
       } else pushTag('ho.' + key, dZone, 0, null);
     }
     // act-185: 复仇碑 is purely an in-world 3D story monument (no popup menu / no interaction prompt)
@@ -2263,10 +2264,12 @@ export class ActShow {
     // Active nearest interactive plaque (crisp dark-iron plaque + keycap/gamepad glyph)
     const nn = near ? this.npcs.find(x => x.id === near) : null;
     if (near && near.startsWith('zone_') && uiClear) {
-      const zdef = HIDEOUT_ZONES[near.slice(5) as HideoutZoneId];
+      const zid = near.slice(5) as HideoutZoneId;
+      const zdef = HIDEOUT_ZONES[zid];
       if (zdef) {
+        const zl = zoneMonumentLabels(zid, prof);
         const pt = worldToUi(V3(zdef.monument.x, 2.48, zdef.monument.z));
-        this.worldPlates.setInteract('ho.active', { title: zdef.beaconLabel, sub: zdef.actionLabel, action: '落成启建', icon: 'forge', color: zdef.color, accent: zdef.color, x: pt.x, y: pt.y, minY, visible: pt.z < 1 });
+        this.worldPlates.setInteract('ho.active', { title: zl.beacon, sub: zl.action, action: '落成启建', icon: 'forge', color: zdef.color, accent: zdef.color, x: pt.x, y: pt.y, minY, visible: pt.z < 1 });
       }
     } else if (near && near.startsWith('garden_') && uiClear && gState) {
       const idx = Number(near.slice(7)), gp = HIDEOUT.gardenPlots[idx];
@@ -2401,7 +2404,9 @@ export class ActShow {
       if (!shownKeys.has(k)) this.worldPlates.hide(k);
     }
   }
-  /** act-135 / act-246: Full cinematic newcomer arrival (mystery cue -> guarded confrontation with player choice & 3D acting -> facility construction!) */
+  /** act-135 / act-246 / act-252: Hideout zone settlement ceremony!
+   *  - If already met in the field cutscene (`met_<npc>`), plays a brisk warm arrival greeting + juicy Stage 2 3D construction!
+   *  - Veteran fallback (`!met_<npc>`): plays a smooth walk-in / vault-in approach (`hideoutApproachShots`, ZERO pop-in!) -> guarded confrontation -> Stage 2 construction! */
   private async buildHideoutZone(zone: HideoutZoneId) {
     if (this.phase !== 'yard' || this.noTalk) return;
     const zdef = HIDEOUT_ZONES[zone];
@@ -2410,8 +2415,9 @@ export class ActShow {
     this.banner.hide();
     const h = this.hero;
     const mx = zdef.monument.x, mz = zdef.monument.z;
+    const alreadyMet = !!profile().seen['met_' + zdef.npc];
 
-    // Stage 1: Persist unlock so the arriving newcomer stands cleanly at their post (facilities pop in Stage 2 after confrontation!)
+    // Stage 1: Persist unlock so the arriving newcomer stands cleanly at their post (facilities pop in Stage 2!)
     seeOnce(zdef.flag);
     seeOnce('greet_' + zdef.npc);
     const p = profile();
@@ -2428,6 +2434,7 @@ export class ActShow {
     this.syncHideoutNpcs();
 
     const arriving = this.npcs.find(n => n.id === zdef.npc);
+    const arrivingActor = arriving?.a as FieldNpcActor | undefined;
     const sp = HIDEOUT.people[zdef.npc];
     const npcPos = V3(sp.x, 0, sp.z);
     // Position Liu Bai cleanly facing the newcomer at ~2.5-2.8m confrontation distance
@@ -2440,8 +2447,9 @@ export class ActShow {
     h.pos.copy(heroSpot); h.vel.set(0, 0, 0);
     const heroYaw = Math.atan2(npcPos.x - heroSpot.x, npcPos.z - heroSpot.z);
     h.a.place(heroSpot, heroYaw); h.a.yaw = heroYaw;
-    if (arriving) {
-      const npcYaw = Math.atan2(heroSpot.x - npcPos.x, heroSpot.z - npcPos.z);
+    const npcYaw = Math.atan2(heroSpot.x - npcPos.x, heroSpot.z - npcPos.z);
+    if (arriving && arrivingActor) {
+      arrivingActor.stand = true;
       arriving.yaw = npcYaw; arriving.a.yaw = npcYaw; arriving.a.root.rotation.y = npcYaw;
     }
 
@@ -2474,106 +2482,136 @@ export class ActShow {
       }
     };
 
-    // Opening environmental audio/VFX beat establishing WHY Liu Bai stops and grips her blade
-    let arrT = 0, arrCoil = 0.42, hiltGuard = false;
-    let npcLean = 0, npcLeanTarget = 0, npcNodT = 0;
-    this.talkTick = (dt: number) => {
-      arrT += dt;
-      npcLean += (npcLeanTarget - npcLean) * Math.min(1, dt * 6);
-      if (npcNodT > 0) npcNodT = Math.max(0, npcNodT - dt);
-      if (arriving) {
-        const b = arriving.a.bones;
-        if (b.spine && Math.abs(npcLean) > 0.005) b.spine.rotation.x += 0.16 * npcLean;
-        if (b.head && npcNodT > 0) b.head.rotation.x += Math.sin((1 - npcNodT / 0.42) * Math.PI) * 0.24;
-      }
-    };
-    cutArrCam('npc');
-    if (zone === 'forge') {
-      // Hanshan secret smith rhythm: 3 light taps + 2 heavy hammer strikes on the cold anvil!
-      const tap = (heavy: boolean) => {
-        cue(heavy ? 'parry' : 'clack', heavy ? 0.72 : 0.42);
-        fxSparks(V3(sp.x, 0.92, sp.z), heavy ? 0xffb840 : 0xffe8a8, heavy ? 14 : 6, heavy ? 3.8 : 2.2);
-        fxRing(V3(sp.x, 0.08, sp.z), heavy ? 0xffc060 : 0xeef4ff, heavy ? 2.1 : 1.3, { life: 0.55, width: 0.07 });
-        if (heavy) shake(0.11);
-      };
-      tap(false);
-      await new Promise(r => after(0.22, () => { tap(false); r(null); }));
-      await new Promise(r => after(0.22, () => { tap(false); r(null); }));
-      await new Promise(r => after(0.32, () => { tap(true); r(null); }));
-      await new Promise(r => after(0.30, () => { tap(true); r(null); }));
-      await new Promise(r => after(0.25, () => r(null)));
-    } else if (zone === 'rack') {
-      // Crisp sword-scabbard thud + cold ring on the stone steps
-      cue('bladeRing', 0.65); cue('clack', 0.55);
-      fxRing(V3(sp.x, 0.08, sp.z), 0xffe698, 2.0, { life: 0.65, width: 0.08 });
-      fxSmoke(V3(sp.x, 0.16, sp.z), 0xc8c0b4, 6, { r: 0.45, spd: 0.85, up: 0.35, s: 0.26, life: 0.55, alpha: 0.5 });
-      await new Promise(r => after(0.55, () => r(null)));
+    if (alreadyMet) {
+      // act-252: Already had the full field intro cutscene — warm 1-line greeting then jump straight into juicy facility pop!
+      cutArrCam('two');
+      await frames(2);
+      await this.talk([{ who: zdef.npc, text: zdef.npcLine }]);
+      this.releaseCutCam();
     } else {
-      // Rustling bamboo wind & swirling mist across the east bridge
-      cue('snowWind', 0.60); cue('whoosh', 0.35);
-      fxSmoke(V3(sp.x, 0.55, sp.z), 0x98cfa0, 9, { r: 0.75, spd: 0.9, up: 0.45, s: 0.32, life: 0.85, alpha: 0.45 });
-      fxRing(heroSpot.clone().setY(0.08), 0xd8f4e2, 2.0, { life: 0.65, width: 0.07 });
-      await new Promise(r => after(0.55, () => r(null)));
-    }
+      // act-252 Veteran fallback: walk/vault cleanly onto post (never instant pop-in!) before hideout confrontation
+      if (arriving && arrivingActor) {
+        const approachFrom = zone === 'forge'
+          ? V3(sp.x - 2.6, 0, sp.z - 0.6)
+          : zone === 'rack'
+            ? V3(sp.x - 2.6, 0, sp.z - 1.5)
+            : V3(sp.x + 1.8, 0, sp.z - 2.4);
+        const snapArriving = () => {
+          arrivingActor.vault = undefined;
+          arrivingActor.walkPh = undefined;
+          arrivingActor.stand = true;
+          arrivingActor.home.copy(npcPos);
+          arrivingActor.off.set(0, 0, 0);
+          arrivingActor.root.position.copy(npcPos);
+          arriving.yaw = npcYaw; arrivingActor.yaw = npcYaw; arrivingActor.root.rotation.y = npcYaw;
+          arriving.sh.position.set(npcPos.x, 0.025, npcPos.z);
+        };
+        await this.cine(
+          hideoutApproachShots(this.cineHost, arrivingActor, approachFrom, npcPos, npcYaw, zone === 'rack'),
+          snapArriving,
+        );
+        snapArriving();
+      }
+      // Opening environmental audio/VFX beat establishing WHY Liu Bai stops and grips her blade
+      let arrT = 0, arrCoil = 0.42, hiltGuard = false;
+      let npcLean = 0, npcLeanTarget = 0, npcNodT = 0;
+      this.talkTick = (dt: number) => {
+        arrT += dt;
+        npcLean += (npcLeanTarget - npcLean) * Math.min(1, dt * 6);
+        if (npcNodT > 0) npcNodT = Math.max(0, npcNodT - dt);
+        if (arriving) {
+          const b = arriving.a.bones;
+          if (b.spine && Math.abs(npcLean) > 0.005) b.spine.rotation.x += 0.16 * npcLean;
+          if (b.head && npcNodT > 0) b.head.rotation.x += Math.sin((1 - npcNodT / 0.42) * Math.PI) * 0.24;
+        }
+      };
+      cutArrCam('npc');
+      if (zone === 'forge') {
+        const tap = (heavy: boolean) => {
+          cue(heavy ? 'parry' : 'clack', heavy ? 0.72 : 0.42);
+          fxSparks(V3(sp.x, 0.92, sp.z), heavy ? 0xffb840 : 0xffe8a8, heavy ? 14 : 6, heavy ? 3.8 : 2.2);
+          fxRing(V3(sp.x, 0.08, sp.z), heavy ? 0xffc060 : 0xeef4ff, heavy ? 2.1 : 1.3, { life: 0.55, width: 0.07 });
+          if (heavy) shake(0.11);
+        };
+        tap(false);
+        await new Promise(r => after(0.22, () => { tap(false); r(null); }));
+        await new Promise(r => after(0.22, () => { tap(false); r(null); }));
+        await new Promise(r => after(0.32, () => { tap(true); r(null); }));
+        await new Promise(r => after(0.30, () => { tap(true); r(null); }));
+        await new Promise(r => after(0.25, () => r(null)));
+      } else if (zone === 'rack') {
+        cue('bladeRing', 0.65); cue('clack', 0.55);
+        fxRing(V3(sp.x, 0.08, sp.z), 0xffe698, 2.0, { life: 0.65, width: 0.08 });
+        fxSmoke(V3(sp.x, 0.16, sp.z), 0xc8c0b4, 6, { r: 0.45, spd: 0.85, up: 0.35, s: 0.26, life: 0.55, alpha: 0.5 });
+        await new Promise(r => after(0.55, () => r(null)));
+      } else {
+        cue('snowWind', 0.60); cue('whoosh', 0.35);
+        fxSmoke(V3(sp.x, 0.55, sp.z), 0x98cfa0, 9, { r: 0.75, spd: 0.9, up: 0.45, s: 0.32, life: 0.85, alpha: 0.45 });
+        fxRing(heroSpot.clone().setY(0.08), 0xd8f4e2, 2.0, { life: 0.65, width: 0.07 });
+        await new Promise(r => after(0.55, () => r(null)));
+      }
 
-    const arrivalLines = ARRIVAL_BY_ZONE[zone];
-    await this.talk(arrivalLines, (idx, l) => {
-      if (l.who === 'jiangjin') {
-        if (!hiltGuard && idx === 0) {
+      const arrivalLines = ARRIVAL_BY_ZONE[zone];
+      await this.talk(arrivalLines, (idx, l) => {
+        if (l.who === 'jiangjin') {
+          if (!hiltGuard && idx === 0) {
+            hiltGuard = true;
+            h.scriptPose = () => heroHandOnHiltPose(h.a, arrT, arrCoil);
+            fxRing(heroSpot.clone().setY(0.06), 0xeef4ff, 2.0, { life: 0.75, width: 0.08, bright: 1.4 } as never);
+          }
+          if (/先斩你/.test(l.text)) {
+            cue('sheathe', 0.65);
+            arrCoil = 0.08;
+          }
+          cutArrCam('hero');
+        } else if (l.who === zdef.npc) {
+          npcNodT = 0.42;
+          npcLeanTarget = zone === 'garden' ? 0.65 : zone === 'forge' ? 0.35 : -0.25;
+          if (idx === 0) cutArrCam('two');
+          else cutArrCam('npc');
+        }
+      }, (opt) => {
+        if (opt.id) { seeOnce('choice_' + opt.id); saveProfile(); }
+        if (!hiltGuard) {
           hiltGuard = true;
           h.scriptPose = () => heroHandOnHiltPose(h.a, arrT, arrCoil);
-          fxRing(heroSpot.clone().setY(0.06), 0xeef4ff, 2.0, { life: 0.75, width: 0.08, bright: 1.4 } as never);
         }
-        if (/先斩你/.test(l.text)) {
-          cue('sheathe', 0.65);
-          arrCoil = 0.08;
+        if (opt.id === 'arr_feng_blade') {
+          arrCoil = 0.10; npcLeanTarget = 0.7; npcNodT = 0.42;
+          cue('bladeRing', 0.55);
+          fxSparks(heroSpot.clone().setY(0.95), 0xffe8a4, 10, 2.8);
+          cutArrCam('two');
+        } else if (opt.id === 'arr_feng_guard') {
+          arrCoil = 0.65; npcLeanTarget = -0.35; npcNodT = 0.42;
+          cue('parry', 0.70); shake(0.12);
+          fxSparks(V3(sp.x, 0.92, sp.z), 0xffb040, 14, 4.0);
+          cutArrCam('hero');
+        } else if (opt.id === 'arr_hy_warn') {
+          arrCoil = 0.72; npcLeanTarget = 0.45; npcNodT = 0.42;
+          cue('bladeRing', 0.68); shake(0.10);
+          fxSparks(heroSpot.clone().setY(0.94), 0xffe698, 12, 3.2);
+          fxRing(V3(sp.x, 0.08, sp.z), 0xffe698, 2.2, { life: 0.6, width: 0.08 });
+          cutArrCam('two');
+        } else if (opt.id === 'arr_hy_ask') {
+          arrCoil = 0.35; npcLeanTarget = -0.35; npcNodT = 0.42;
+          cue('draw', 0.52);
+          fxSparks(V3(sp.x, 1.05, sp.z), 0xdceeff, 10, 3.0);
+          cutArrCam('npc');
+        } else if (opt.id === 'arr_lz_deal') {
+          arrCoil = 0.22; npcLeanTarget = 0.85; npcNodT = 0.42;
+          cutArrCam('two');
+        } else if (opt.id === 'arr_lz_doubt') {
+          arrCoil = 0.58; npcLeanTarget = -0.25; npcNodT = 0.42;
+          fxRing(heroSpot.clone().setY(0.06), 0xeef4ff, 1.9, { life: 0.65, width: 0.07 });
+          cutArrCam('hero');
         }
-        cutArrCam('hero');
-      } else if (l.who === zdef.npc) {
-        npcNodT = 0.42;
-        npcLeanTarget = zone === 'garden' ? 0.65 : zone === 'forge' ? 0.35 : -0.25;
-        if (idx === 0) cutArrCam('two');
-        else cutArrCam('npc');
-      }
-    }, (opt) => {
-      if (opt.id) { seeOnce('choice_' + opt.id); saveProfile(); }
-      if (!hiltGuard) {
-        hiltGuard = true;
-        h.scriptPose = () => heroHandOnHiltPose(h.a, arrT, arrCoil);
-      }
-      if (opt.id === 'arr_feng_blade') {
-        arrCoil = 0.10; npcLeanTarget = 0.7; npcNodT = 0.42;
-        cue('bladeRing', 0.55);
-        fxSparks(heroSpot.clone().setY(0.95), 0xffe8a4, 10, 2.8);
-        cutArrCam('two');
-      } else if (opt.id === 'arr_feng_guard') {
-        arrCoil = 0.65; npcLeanTarget = -0.35; npcNodT = 0.42;
-        cue('parry', 0.70); shake(0.12);
-        fxSparks(V3(sp.x, 0.92, sp.z), 0xffb040, 14, 4.0);
-        cutArrCam('hero');
-      } else if (opt.id === 'arr_hy_warn') {
-        arrCoil = 0.72; npcLeanTarget = 0.45; npcNodT = 0.42;
-        cue('bladeRing', 0.68); shake(0.10);
-        fxSparks(heroSpot.clone().setY(0.94), 0xffe698, 12, 3.2);
-        fxRing(V3(sp.x, 0.08, sp.z), 0xffe698, 2.2, { life: 0.6, width: 0.08 });
-        cutArrCam('two');
-      } else if (opt.id === 'arr_hy_ask') {
-        arrCoil = 0.35; npcLeanTarget = -0.35; npcNodT = 0.42;
-        cue('draw', 0.52);
-        fxSparks(V3(sp.x, 1.05, sp.z), 0xdceeff, 10, 3.0);
-        cutArrCam('npc');
-      } else if (opt.id === 'arr_lz_deal') {
-        arrCoil = 0.22; npcLeanTarget = 0.85; npcNodT = 0.42;
-        cutArrCam('two');
-      } else if (opt.id === 'arr_lz_doubt') {
-        arrCoil = 0.58; npcLeanTarget = -0.25; npcNodT = 0.42;
-        fxRing(heroSpot.clone().setY(0.06), 0xeef4ff, 1.9, { life: 0.65, width: 0.07 });
-        cutArrCam('hero');
-      }
-    });
-    this.talkTick = null;
-    h.scriptPose = null;
-    this.releaseCutCam();
+      });
+      this.talkTick = null;
+      h.scriptPose = null;
+      this.releaseCutCam();
+    }
+
+    if (arrivingActor) arrivingActor.stand = undefined;
 
     // If user skipped directly to another story node during Stage 1, settle meshes immediately without stalling on Stage 2 celebration
     if (this.storySkip || this.pendingStoryJump) {
@@ -2647,6 +2685,240 @@ export class ActShow {
       arriving.yaw = sp.yaw; arriving.a.yaw = sp.yaw; arriving.a.root.rotation.y = sp.yaw;
     }
     this.noTalk = false;
+  }
+
+  /** act-252: Full in-world field newcomer encounter cutscene (Act 1 Village -> Feng Tiebi; Act 1 Temple -> Han Yue; Act 2 Luoyang -> Lu Zhao).
+   *  Features bespoke 3D props, multi-shot entry animation, interactive 2-choice confrontation, and graceful exit walk/vault! */
+  private async playFieldNewcomerEncounter(which: 'fengtiebi' | 'huanyue' | 'luzhao') {
+    if (!this.stage || !this.hero || this.noTalk) return;
+    this.noTalk = true;
+    this.hideWorldPlates();
+    this.banner.hide();
+    const h = this.hero;
+    const safeSpot = (x: number, z: number, r = 0.72) => {
+      const cx = Math.max(PLAY.x0 + 2.4, Math.min(PLAY.x1 - 2.4, x));
+      const cz = Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.2, z));
+      const v = this.grid ? V3(...this.grid.nearestFloor(cx, cz)) : V3(cx, 0, cz);
+      this.clamp(v, r);
+      return v;
+    };
+
+    // Place Liu Bai in an open unobstructed courtyard/street spot near her current position
+    const heroSpot = safeSpot(
+      Math.max(PLAY.x0 + 3.6, Math.min(PLAY.x1 - 3.6, h.pos.x)),
+      Math.max(PLAY.z0 + 4.2, Math.min(PLAY.z1 - 2.4, Math.max(h.pos.z, 0.8))),
+      0.65,
+    );
+    h.pos.copy(heroSpot);
+    h.vel.set(0, 0, 0);
+    h.a.place(heroSpot, h.a.yaw);
+
+    // Stage newcomer & prop on the more open horizontal side of the arena
+    const side = heroSpot.x <= 0 ? 1 : -1;
+    const stopPos = safeSpot(heroSpot.x + side * 2.55, heroSpot.z - 1.55, 0.65);
+    if (Math.hypot(stopPos.x - heroSpot.x, stopPos.z - heroSpot.z) < 2.2) {
+      stopPos.copy(safeSpot(heroSpot.x + side * 3.1, heroSpot.z - 0.8, 0.65));
+    }
+    const faceHeroYaw = Math.atan2(heroSpot.x - stopPos.x, heroSpot.z - stopPos.z);
+
+    const actor = new BattleActor(HIDEOUT_PEOPLE[which]) as FieldNpcActor;
+    trimShadows(actor.root, 4);
+    actor.stand = true;
+    this.stage.root.add(actor.root);
+    const sh = contactShadow();
+    sh.scale.setScalar(which === 'fengtiebi' ? 0.55 : 0.42);
+    sh.position.set(stopPos.x, 0.025, stopPos.z);
+    sh.visible = which !== 'huanyue';
+    this.stage.root.add(sh);
+
+    let prop: THREE.Group | null = null;
+    let anvilPos: THREE.Vector3 | null = null;
+    let cartPos: THREE.Vector3 | null = null;
+    let exitPos = safeSpot(stopPos.x + side * 5.2, stopPos.z - 2.4, 0.65);
+
+    let introShots;
+    if (which === 'fengtiebi') {
+      anvilPos = safeSpot(stopPos.x + side * 1.45, stopPos.z - 1.55, 0.85);
+      const startPos = safeSpot(anvilPos.x + side * 0.45, anvilPos.z - 0.85, 0.65);
+      exitPos = safeSpot(stopPos.x + side * 3.9, stopPos.z + 2.6, 0.72);
+      prop = buildRuinAnvilProp();
+      prop.position.copy(anvilPos);
+      prop.rotation.y = Math.atan2(heroSpot.x - anvilPos.x, heroSpot.z - anvilPos.z) + 0.35;
+      this.stage.root.add(prop);
+      sh.position.set(startPos.x, 0.025, startPos.z);
+      introShots = fengFieldIntroShots(this.cineHost, actor, anvilPos, startPos, stopPos);
+    } else if (which === 'huanyue') {
+      // Perch atop the open NORTH temple wall facing south so the dusk sky & courtyard frame his vault with zero side-wall occlusion!
+      const wallX = Math.max(PLAY.x0 + 3.6, Math.min(PLAY.x1 - 3.6, stopPos.x + side * 0.5));
+      const wallZ = PLAY.z0 + 0.55;
+      const wallPos = V3(wallX, 2.95, wallZ);
+      const landPos = safeSpot(wallX - side * 0.25, PLAY.z0 + 3.85, 0.65);
+      exitPos = safeSpot(stopPos.x + side * 4.4, stopPos.z + 2.2, 0.72);
+      introShots = huanyueFieldIntroShots(this.cineHost, actor, wallPos, landPos, stopPos);
+    } else {
+      // Pick an unobstructed Luoyang street spot clear of lantern posts & crates for the burning overturned prison cart
+      const cartTries: Array<[number, number]> = [
+        [stopPos.x + side * 1.95, stopPos.z - 2.05],
+        [stopPos.x + side * 2.35, stopPos.z - 1.25],
+        [stopPos.x + side * 1.45, stopPos.z - 2.65],
+      ];
+      cartPos = safeSpot(cartTries[0][0], cartTries[0][1], 1.15);
+      for (const [tx, tz] of cartTries) {
+        const cand = safeSpot(tx, tz, 1.15);
+        if (this.solids.free(cand.x, cand.z, 1.35, 0.3)) { cartPos = cand; break; }
+      }
+      exitPos = safeSpot(stopPos.x + side * 4.0, stopPos.z + 2.5, 0.72);
+      const toHero = V3(stopPos.x - cartPos.x, 0, stopPos.z - cartPos.z);
+      if (toHero.lengthSq() < 0.01) toHero.set(-side, 0, 1);
+      toHero.normalize();
+      prop = buildPrisonCartProp();
+      prop.position.copy(cartPos);
+      // Orient busted-open front iron gate (+z local) directly toward Liu Bai so Lu Zhao visibly steps straight out!
+      prop.rotation.y = Math.atan2(toHero.x, toHero.z);
+      this.stage.root.add(prop);
+      const emergeStart = safeSpot(cartPos.x + toHero.x * 1.05, cartPos.z + toHero.z * 1.05, 0.6);
+      sh.position.set(emergeStart.x, 0.025, emergeStart.z);
+      introShots = luzhaoFieldIntroShots(this.cineHost, actor, cartPos, emergeStart, stopPos);
+    }
+
+    const snapStand = () => {
+      actor.vault = undefined;
+      actor.walkPh = undefined;
+      actor.tapK = 0;
+      actor.stand = true;
+      actor.home.copy(stopPos);
+      actor.off.set(0, 0, 0);
+      actor.root.position.copy(stopPos);
+      actor.yaw = faceHeroYaw;
+      actor.root.rotation.y = faceHeroYaw;
+      sh.visible = true;
+      sh.position.set(stopPos.x, 0.025, stopPos.z);
+      h.pos.copy(heroSpot);
+      h.a.place(heroSpot, Math.atan2(stopPos.x - heroSpot.x, stopPos.z - heroSpot.z));
+    };
+
+    const midX = (heroSpot.x + stopPos.x) * 0.5, midZ = (heroSpot.z + stopPos.z) * 0.5;
+    const cutFieldCam = (shotMode: 'two' | 'hero' | 'npc') => {
+      const dx = stopPos.x - heroSpot.x, dz = stopPos.z - heroSpot.z;
+      const l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
+      let nx = -fz, nz = fx; if (nz < 0) { nx = -nx; nz = -nz; }
+      if (shotMode === 'hero') {
+        this.cutCam(
+          [heroSpot.x + fx * 3.1 + nx * 3.4, 2.55, heroSpot.z + fz * 3.1 + nz * 3.4],
+          [heroSpot.x * 0.68 + midX * 0.32, 1.02, heroSpot.z * 0.68 + midZ * 0.32],
+          37,
+          { drift: [-nx * 0.16, -0.02, -nz * 0.16], fovDrift: -0.9 },
+        );
+      } else if (shotMode === 'npc') {
+        this.cutCam(
+          [stopPos.x - fx * 3.1 + nx * 3.4, 2.60, stopPos.z - fz * 3.1 + nz * 3.4],
+          [stopPos.x * 0.68 + midX * 0.32, 1.05, stopPos.z * 0.68 + midZ * 0.32],
+          37,
+          { drift: [nx * 0.16, -0.02, nz * 0.16], fovDrift: -0.9 },
+        );
+      } else {
+        this.cutCam(
+          [midX + nx * 5.2, 3.05, midZ + nz * 5.2 + 1.0],
+          [midX, 1.02, midZ],
+          38,
+          { drift: [-nx * 0.20, -0.04, -nz * 0.20], fovDrift: -0.9 },
+        );
+      }
+    };
+
+    try {
+      // Phase 1: Full multi-shot cinematic field entrance
+      await this.cine(introShots, snapStand);
+      snapStand();
+
+      // Phase 2: Interactive 2-choice confrontation dialogue with live 3D acting & prop atmosphere
+      if (!this.storySkip && !this.pendingStoryJump) {
+        let arrT = 0, arrCoil = 0.45, hiltGuard = true;
+        let npcLean = 0, npcLeanTarget = 0, npcNodT = 0, fxAcc = 0;
+        h.scriptPose = () => heroHandOnHiltPose(h.a, arrT, arrCoil);
+        this.talkTick = (dt: number) => {
+          arrT += dt;
+          npcLean += (npcLeanTarget - npcLean) * Math.min(1, dt * 6);
+          if (npcNodT > 0) npcNodT = Math.max(0, npcNodT - dt);
+          actor.update(dt);
+          sh.position.set(actor.home.x, 0.025, actor.home.z);
+          const b = actor.bones;
+          if (b.spine && Math.abs(npcLean) > 0.005) b.spine.rotation.x += 0.16 * npcLean;
+          if (b.head && npcNodT > 0) b.head.rotation.x += Math.sin((1 - npcNodT / 0.42) * Math.PI) * 0.24;
+          fxAcc += dt;
+          if (fxAcc >= 0.14) {
+            fxAcc = 0;
+            if (anvilPos) fxEmbers(anvilPos.clone().add(V3(0.2, 0.45, 0)), 0xff8a30, 2, { r: 0.45, up: 1.7, life: 0.9 });
+            if (cartPos) fxEmbers(cartPos.clone().add(V3(0.4, 0.95, 0)), 0xff8628, 3, { r: 0.65, up: 2.3, life: 1.0 });
+          }
+        };
+
+        cutFieldCam('two');
+        await frames(2);
+        await this.talk(ARRIVAL_FIELD_BY_NPC[which], (idx, l) => {
+          if (l.who === 'jiangjin') {
+            if (/先斩你/.test(l.text)) { cue('sheathe', 0.65); arrCoil = 0.08; }
+            cutFieldCam('hero');
+          } else if (l.who === which) {
+            npcNodT = 0.42;
+            npcLeanTarget = which === 'luzhao' ? 0.55 : which === 'fengtiebi' ? 0.35 : -0.22;
+            cutFieldCam(idx === 0 ? 'two' : 'npc');
+          }
+        }, (opt) => {
+          if (opt.id) { seeOnce('choice_' + opt.id); saveProfile(); }
+          if (!hiltGuard) {
+            hiltGuard = true;
+            h.scriptPose = () => heroHandOnHiltPose(h.a, arrT, arrCoil);
+          }
+          if (opt.id === 'arr_feng_blade') {
+            arrCoil = 0.10; npcLeanTarget = 0.7; npcNodT = 0.42;
+            cue('bladeRing', 0.55); fxSparks(heroSpot.clone().setY(0.95), 0xffe8a4, 10, 2.8); cutFieldCam('two');
+          } else if (opt.id === 'arr_feng_guard') {
+            arrCoil = 0.65; npcLeanTarget = -0.35; npcNodT = 0.42;
+            cue('parry', 0.70); shake(0.12); fxSparks(stopPos.clone().setY(0.95), 0xffb040, 14, 4.0); cutFieldCam('hero');
+          } else if (opt.id === 'arr_hy_warn') {
+            arrCoil = 0.72; npcLeanTarget = 0.45; npcNodT = 0.42;
+            cue('bladeRing', 0.68); shake(0.10); fxSparks(heroSpot.clone().setY(0.94), 0xffe698, 12, 3.2); cutFieldCam('two');
+          } else if (opt.id === 'arr_hy_ask') {
+            arrCoil = 0.35; npcLeanTarget = -0.35; npcNodT = 0.42;
+            cue('draw', 0.52); fxSparks(stopPos.clone().setY(1.05), 0xdceeff, 10, 3.0); cutFieldCam('npc');
+          } else if (opt.id === 'arr_lz_deal') {
+            arrCoil = 0.22; npcLeanTarget = 0.85; npcNodT = 0.42; cutFieldCam('two');
+          } else if (opt.id === 'arr_lz_doubt') {
+            arrCoil = 0.58; npcLeanTarget = -0.25; npcNodT = 0.42;
+            fxRing(heroSpot.clone().setY(0.06), 0xeef4ff, 1.9, { life: 0.65, width: 0.07 }); cutFieldCam('hero');
+          }
+        });
+        this.talkTick = null;
+        h.scriptPose = null;
+        this.releaseCutCam(true);
+      }
+
+      // Phase 3: Graceful exit walk / agile vault off stage (never teleporting out!)
+      if (!this.storySkip && !this.pendingStoryJump) {
+        sh.visible = false;
+        const exitShots = which === 'fengtiebi'
+          ? fengFieldExitShots(this.cineHost, actor, exitPos)
+          : which === 'huanyue'
+            ? huanyueFieldExitShots(this.cineHost, actor, exitPos)
+            : luzhaoFieldExitShots(this.cineHost, actor, exitPos, cartPos ?? stopPos);
+        await this.cine(exitShots);
+      }
+
+      seeOnce('met_' + which);
+      saveProfile();
+      if (which === 'fengtiebi') this.feed.push('boon', () => '冯铁臂已往城外古窑去 · 回据点可启建锻坊', 0, 'met:feng');
+      else if (which === 'huanyue') this.feed.push('boon', () => '韩越扛走旧刀架往古窑去 · 回据点可立刀廊试锋碑', 0, 'met:hy');
+      else this.feed.push('boon', () => '卢昭已往嵩山古窑去 · 回据点可启建竹溪药圃', 0, 'met:lz');
+    } finally {
+      this.talkTick = null;
+      h.scriptPose = null;
+      this.releaseCutCam();
+      actor.dispose();
+      sh.parent?.remove(sh);
+      prop?.parent?.remove(prop);
+      this.noTalk = false;
+    }
   }
   /** Grant a hideout/general keepsake on first unlock with banner + toast */
   private grantKeepsake(id: KeepsakeId) {
@@ -4254,11 +4526,13 @@ export class ActShow {
       testDead: () => { this.usedRevive = false; this.dead(); return true; },
       gameClub: () => getGameClubState(),
       allWeapons: (on = true) => { this.dbgAllWeapons = on; this.syncHideoutNpcs(); this.refreshHideoutProps(); return on; },
-      /** act-135: preview a hideout zone construction monument (run=false) or full 3D construction ceremony (run=true) */
-      revealZone: (zone: HideoutZoneId = 'forge', run = true) => {
+      /** act-135 / act-252: preview a hideout zone monument (run=false), already-met quick build (alreadyMet=true), or veteran approach arrival */
+      revealZone: (zone: HideoutZoneId = 'forge', run = true, alreadyMet = false) => {
         const p = profile();
         this.dbgAllWeapons = false;
         delete p.seen[HIDEOUT_ZONES[zone].flag];
+        if (alreadyMet) p.seen['met_' + HIDEOUT_ZONES[zone].npc] = 1;
+        else delete p.seen['met_' + HIDEOUT_ZONES[zone].npc];
         if (zone === 'forge') { recordStageProgress(p, 0, 2); }
         else if (zone === 'rack') { p.seen['build_forge'] = 1; recordStageProgress(p, 1, 0); p.weapon = 'hanshan'; p.weaponLv = {}; }
         else { p.seen['build_forge'] = 1; p.seen['build_rack'] = 1; recordStageProgress(p, 1, 3); delete p.garden; }
@@ -4266,7 +4540,12 @@ export class ActShow {
         this.syncHideoutNpcs();
         this.refreshHideoutProps();
         if (run && this.phase === 'yard') void this.buildHideoutZone(zone);
-        return { zone, run, pending: hideoutProgress(p, this.dbgAllWeapons).pendingZones };
+        return { zone, run, alreadyMet, pending: hideoutProgress(p, this.dbgAllWeapons).pendingZones };
+      },
+      /** act-252: preview the full in-world field newcomer encounter cutscene (Act 1 Village / Act 1 Temple / Act 2 Luoyang) */
+      fieldNewcomer: (which: 'fengtiebi' | 'huanyue' | 'luzhao' = 'fengtiebi') => {
+        void this.previewFieldNewcomer(which);
+        return { stage: 'fieldNewcomer', which };
       },
       gardenDemo: () => {
         const p = profile();
@@ -9795,6 +10074,10 @@ export class ActShow {
           saveProfile();
           this.musicHold = null;
         }
+        // act-252: Act 1 Ruined Temple right after executing Shi Lei — Han Yue vaults over the temple wall!
+        if (!this.prologue && this.region === 0 && !profile().seen['met_huanyue'] && !hideoutProgress(profile(), this.dbgAllWeapons).rackBuilt) {
+          await this.playFieldNewcomerEncounter('huanyue');
+        }
         if (afterBoss(this.region, this.route) === 'won') { this.end(true); return; }
       }
       // 11-28: boss clear heals 30%; R1 boss grants Manual #1, R3 boss grants a boon, R2 & R4 grant a stat upgrade
@@ -9802,6 +10085,16 @@ export class ActShow {
       if (this.region === 0 && !Object.keys(this.perks.moves).length) await this.manualPick();
       else await this.boonPick([0.08, 0.54, 0.38]);
       this.openDoors(); return;
+    }
+    // act-252: South route field newcomer encounters at their fitting stages (Act 1 Room 2 -> Feng Tiebi; Act 2 Room 3 -> Lu Zhao)
+    if (!this.prologue && this.route === 'south') {
+      const pNow = profile();
+      const progNow = hideoutProgress(pNow, this.dbgAllWeapons);
+      if (this.region === 0 && this.room === 1 && !pNow.seen['met_fengtiebi'] && !progNow.forgeBuilt) {
+        await this.playFieldNewcomerEncounter('fengtiebi');
+      } else if (this.region === 1 && this.room === 2 && !pNow.seen['met_luzhao'] && !progNow.gardenBuilt) {
+        await this.playFieldNewcomerEncounter('luzhao');
+      }
     }
     const rw = this.plan?.reward ?? null;
     if (rw?.k === 'coins') { this.coinsFx.drop(this.hero.pos.clone().add(V3(0, 0, -1.5)), 10, Math.max(1, Math.round(rw.n / 10))); }
@@ -10904,9 +11197,9 @@ export class ActShow {
         })();
         break;
       }
-      case 'arr_feng': void this.previewArrivalZone('forge'); break;
-      case 'arr_hy': void this.previewArrivalZone('rack'); break;
-      case 'arr_lz': void this.previewArrivalZone('garden'); break;
+      case 'arr_feng': void this.previewFieldNewcomer('fengtiebi'); break;
+      case 'arr_hy': void this.previewFieldNewcomer('huanyue'); break;
+      case 'arr_lz': void this.previewFieldNewcomer('luzhao'); break;
       case 'bond_1': void this.playDuwuBondNode(0); break;
       case 'road_1': this.previewDuwuArc('road1'); break;
       case 'bond_2': void this.playDuwuBondNode(1); break;
@@ -10985,7 +11278,40 @@ export class ActShow {
     this.releaseCutCam();
     this.noTalk = false;
   }
-  /** act-246: Story Director preview for the 3 hideout newcomer arrival cutscenes */
+  /** act-252: Story Director preview for the 3 authentic in-world field newcomer encounter cutscenes */
+  private async previewFieldNewcomer(which: 'fengtiebi' | 'huanyue' | 'luzhao') {
+    const p = profile();
+    delete p.seen['met_' + which];
+    saveProfile();
+    if (this.phase === 'title') { stopTitle(); this.hud.on = true; }
+    this.prologue = 0; this.forceSpec = null; this.noArena = false; this.route = 'south';
+    if (which === 'fengtiebi') {
+      this.region = 0; this.room = 1; this.locale = 'hj_village';
+      this.plan = { type: 'fight', locale: 'hj_village', reward: null, waves: [] };
+      this.viewSpec = { locale: 'hj_village', time: 'dusk', weather: 'clear', seed: 101 };
+    } else if (which === 'huanyue') {
+      this.region = 0; this.room = 7; this.locale = 'hj_temple';
+      this.plan = { type: 'fight', locale: 'hj_temple', reward: null, waves: [] };
+      this.viewSpec = { locale: 'hj_temple', time: 'dusk', weather: 'clear', seed: 107 };
+    } else {
+      this.region = 1; this.room = 2; this.locale = 'ly_road';
+      this.plan = { type: 'fight', locale: 'ly_road', reward: null, waves: [] };
+      this.viewSpec = { locale: 'ly_road', time: 'night', weather: 'clear', season: 'autumn', seed: 203 };
+    }
+    await this.buildRoom(false);
+    this.viewSpec = null;
+    this.phase = 'doors';
+    this.waveGen++;
+    if (this.hero) {
+      const sp = this.grid ? V3(...this.grid.nearestFloor(-1.2, 1.4)) : V3(-1.2, 0, 1.4);
+      this.clamp(sp, 0.65);
+      this.hero.pos.copy(sp);
+      this.hero.a.place(sp, 0.4);
+    }
+    await frames(2);
+    await this.playFieldNewcomerEncounter(which);
+  }
+  /** act-246: Story Director preview for the 3 hideout newcomer arrival cutscenes (legacy hideout helper) */
   private async previewArrivalZone(zone: HideoutZoneId) {
     const p = profile();
     delete p.seen[HIDEOUT_ZONES[zone].flag];

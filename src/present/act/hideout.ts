@@ -1083,3 +1083,134 @@ export function buildTornSleeveProp(): THREE.Group {
   g.add(glow);
   return g;
 }
+
+/** act-252 Field cutscene prop (Act 1 Village · Feng Tiebi): scorched ruined anvil stump, glowing blade billet, embers & rescued black-lacquer bronze-clasped box */
+export function buildRuinAnvilProp(): THREE.Group {
+  const vw = new VoxWorld(CELL * 0.92);
+  const BARK = 0x3b2c22, CHAR = 0x1e1916, TOP = 0x866c4a;
+  const IRON_D = 0x222228, IRON = 0x3a3b44, IRON_L = 0x626572;
+  const HOT = 0xd8461c, HOT_L = 0xff9238, COAL = 0x241e1c;
+  const LACQ = 0x1a1518, LACQ_L = 0x2c2226, BRONZE = 0xc89a4a, BRONZE_L = 0xe8be6a;
+
+  // Charred round timber stump (grounded y = 0..5)
+  for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) {
+    if (x * x + z * z > 18) continue;
+    for (let y = 0; y <= 4; y++) vw.set(x, y, z, (x + y + z) % 5 === 0 ? CHAR : BARK);
+    vw.set(x, 5, z, x * x + z * z <= 6 ? 0x6c563a : TOP);
+  }
+  // Heavy iron anvil seated flush on stump (y = 6..10)
+  vw.box(-3, 6, -2, 3, 7, 2, IRON_D);
+  vw.box(-2, 8, -1, 2, 8, 1, IRON);
+  vw.box(-5, 9, -2, 5, 10, 2, IRON);
+  vw.box(-4, 10, -1, 4, 10, 1, IRON_L);
+  vw.box(-7, 9, -1, -6, 10, 0, IRON); // tapered anvil horn
+  // Red-hot half-forged billet resting across the anvil face
+  vw.box(-2, 11, -1, 3, 11, 0, HOT, 1);
+  vw.box(-1, 11, 0, 1, 11, 0, HOT_L, 1);
+
+  // Smoldering rubble coal bed & broken brick hearth beside the stump (+x)
+  vw.box(5, 0, -4, 10, 1, 3, 0x4c4844);
+  vw.box(6, 0, -3, 9, 1, 2, COAL);
+  vw.box(6, 1, -2, 8, 1, 1, HOT, 1);
+  vw.box(7, 2, -1, 8, 2, 0, HOT_L, 1);
+
+  // Rescued black-lacquer bronze-clasped keepsake box (乌漆铜扣匣) resting beside the anvil (-x)
+  vw.box(-10, 0, -2, -6, 3, 2, LACQ);
+  vw.box(-10, 3, -2, -6, 3, 2, LACQ_L);
+  vw.box(-9, 1, 2, -7, 2, 2, BRONZE);
+  vw.box(-8, 2, 2, -8, 2, 2, BRONZE_L);
+  vw.box(-10, 0, -2, -10, 3, -2, BRONZE);
+  vw.box(-6, 0, -2, -6, 3, -2, BRONZE);
+
+  const g = new THREE.Group();
+  for (const m of vw.build({ rim: 0.25, edge: 0.14, ground: true })) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  const glow = new THREE.PointLight(0xff7e30, 1.9, 6.2, 1.7);
+  glow.position.set(0.35, 0.9, 0.1);
+  g.add(glow);
+  return g;
+}
+
+/** act-252 Field cutscene prop (Act 2 Burning Luoyang · Lu Zhao): overturned burning Xiliang iron-barred prison cart with busted open door */
+export function buildPrisonCartProp(): THREE.Group {
+  const vw = new VoxWorld(CELL * 0.95);
+  const WOOD_D = 0x2c1d14, WOOD = 0x462f20, WOOD_L = 0x5c3e2b, CHAR = 0x181412;
+  const IRON_D = 0x1d2026, IRON = 0x343942, IRON_L = 0x545b68;
+  const FIRE = 0xe84818, FIRE_L = 0xffa634, FLAG = 0x8a1c16, FLAG_D = 0x56100e;
+
+  // Heavy scorched timber cart bed & side beams (roughly 1.9m wide × 1.3m deep, resting slightly tilted/wrecked on the street)
+  vw.box(-12, 0, -8, 12, 2, 7, WOOD_D);
+  vw.box(-11, 2, -7, 11, 2, 6, WOOD);
+  vw.box(-12, 0, -8, -9, 3, -5, CHAR);
+  vw.box(8, 0, 4, 12, 3, 7, CHAR);
+
+  // Corner timber posts & iron-bound upper cage frame (y = 3..18)
+  for (const [px, pz] of [[-11, -7], [10, -7], [-11, 6], [10, 6]] as const) {
+    vw.box(px, 3, pz, px + 1, 17, pz + 1, pz < 0 ? WOOD : WOOD_D);
+    vw.box(px, 7, pz, px + 1, 8, pz + 1, IRON);
+    vw.box(px, 14, pz, px + 1, 15, pz + 1, IRON);
+  }
+  // Roof crossbeams (partially collapsed & charred on the right side)
+  vw.box(-12, 17, -8, 12, 18, -6, WOOD_D);
+  vw.box(-12, 17, 5, 11, 18, 7, WOOD_D);
+  vw.box(-12, 17, -7, -10, 18, 6, WOOD);
+  vw.box(9, 16, -7, 11, 17, 6, CHAR);
+  for (let x = -8; x <= 6; x += 4) vw.box(x, 18, -7, x + 1, 18, 6, x > 0 ? CHAR : WOOD_L);
+
+  // Heavy vertical iron prison cage bars along back (-z) and both flanks (-x, +x)
+  for (let x = -8; x <= 8; x += 3) vw.box(x, 3, -7, x, 16, -7, x % 2 === 0 ? IRON : IRON_D);
+  for (let z = -4; z <= 3; z += 3) {
+    vw.box(-11, 3, z, -11, 16, z, IRON);
+    vw.box(11, 3, z, 11, 16, z, IRON_D);
+  }
+  // Horizontal iron locking rail across the back & sides
+  vw.box(-11, 10, -7, 11, 10, -7, IRON_L);
+
+  // Busted-open front cage gate (+z) swung outward to the left so Lu Zhao visibly stepped out of it!
+  vw.box(-11, 3, 7, -10, 15, 13, WOOD_D);
+  for (let z = 8; z <= 12; z += 2) vw.box(-11, 4, z, -11, 14, z, IRON_L);
+  vw.box(-11, 9, 7, -10, 9, 13, IRON);
+  // Snapped iron chain & broken padlock spilled on the flagstones right outside the open gate
+  vw.box(-6, 0, 8, -4, 0, 9, IRON_L);
+  vw.box(-3, 0, 10, -1, 0, 10, IRON);
+  vw.box(1, 0, 9, 3, 0, 11, IRON_D);
+
+  // Rear heavy iron-rimmed spoked cart wheel (intact, -z side) + shattered fallen wheel (+x side)
+  for (let y = 0; y <= 10; y++) for (let x = -5; x <= 5; x++) {
+    const r2 = x * x + (y - 5) * (y - 5);
+    if (r2 >= 18 && r2 <= 27) vw.set(x - 4, y, -9, r2 >= 24 ? IRON : WOOD_L);
+    else if (r2 <= 2) vw.set(x - 4, y, -9, IRON_L);
+    else if (r2 < 18 && (x === 0 || y === 5 || Math.abs(x) === Math.abs(y - 5))) vw.set(x - 4, y, -9, WOOD);
+  }
+  // Broken fallen cart wheel resting flat beside right side
+  for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) {
+    const r2 = x * x + z * z;
+    if (r2 >= 11 && r2 <= 18 && x <= 2) vw.set(15 + x, 0, z, r2 >= 15 ? IRON_D : WOOD);
+    else if (r2 <= 1) vw.set(15 + x, 0, z, IRON);
+  }
+
+  // Torn crimson Xiliang prisoner cart banner clinging to the top-left corner post
+  vw.box(-12, 12, -6, -12, 17, -2, FLAG);
+  vw.box(-12, 10, -5, -12, 12, -3, FLAG_D);
+
+  // Burning ember cores tucked in the charred right corner & splintered roof
+  vw.box(5, 3, -5, 9, 4, 1, CHAR);
+  vw.box(6, 4, -4, 8, 5, 0, FIRE, 1);
+  vw.box(7, 5, -3, 8, 6, -1, FIRE_L, 1);
+  vw.box(6, 17, -4, 9, 18, -1, FIRE, 1);
+  vw.box(7, 19, -3, 8, 19, -2, FIRE_L, 1);
+
+  const g = new THREE.Group();
+  for (const m of vw.build({ rim: 0.26, edge: 0.14, ground: true })) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  const fireLight = new THREE.PointLight(0xff6c24, 2.5, 7.8, 1.6);
+  fireLight.position.set(0.55, 1.15, -0.15);
+  g.add(fireLight);
+  return g;
+}

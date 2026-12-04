@@ -94,6 +94,13 @@ const EXTRA_VOICES: Array<[string, string, string]> = [
   ['luzhao', 't0_0', '我要借你的刀铺路，你自然不能死得太早。'],
   ['luzhao', 't0_1', '东边药畦我已按水势整好，各取所需罢了。'],
   ['luzhao', 't2_0', '名册上又添了新动静。门阀的账，迟早都要算清。'],
+  // act-252 Field newcomer encounter cutscenes (Act 1 Village / Act 1 Temple / Act 2 Burning Luoyang)
+  ['fengtiebi', 'arr_feng_3_field', '这口乌漆匣子是我从火场废墟里抢出来的，归你了。城外破瓦窑的冷炉，我去替你先点上。'],
+  ['jiangjin', 'arr_hy_warn_field', '挡路的，滚，或者出剑。'],
+  ['huanyue', 'arr_hy_3_field', '庙里这座旧刀架我替你扛去城外破窑，西边空地再给你立座试锋碑——三十把刀凑齐前，不准死在杂碎手里！'],
+  ['jiangjin', 'arr_lz_0_field', '止步。囚车里出来的，你是谁。'],
+  ['luzhao', 'arr_lz_1_field', '洛阳卢氏，卢昭。刚借你搅乱飞熊军营的空档，逃出了囚车。'],
+  ['luzhao', 'arr_lz_2_field', '西凉骑兵封死了城门，听说你落脚在嵩山断碑古窑——背山临水正好藏身。放心，我不白住。'],
 ];
 for (const [who, lid, text] of EXTRA_VOICES) {
   const dir = who === 'sentry2' ? 'sentry' : who;

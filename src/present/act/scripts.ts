@@ -462,6 +462,136 @@ export const ARRIVAL_BY_ZONE = {
   garden: ARRIVAL_LUZHAO,
 } as const;
 
+// ---------------------------------------------------------------- act-252 三大据点同伴「大世界初遇」对话（与专属登场/离场过场配套）
+/** 冯铁臂初遇 · 第一章黄巾残村（过第 2 间后废砧叩铁认亲，交代先赴城外古窑点火） */
+export const ARRIVAL_FENG_FIELD: Line[] = [
+  { who: 'jiangjin', text: '……三轻两重。谁教你这么敲铁的。', mood: 'fierce' },
+  L('fengtiebi', '寒山坞，旧炉号。听见残村传出缺环乌沉刀的风声，一路找来的。'),
+  {
+    who: 'fengtiebi',
+    text: '七年前那夜，阎虎剁了我右腕。你爹没淬完的最后一坯……果然在你腰上。',
+    choices: [
+      {
+        id: 'arr_feng_blade',
+        tag: '验铁',
+        label: '亮出刀环缺口',
+        sfx: 'blade',
+        postBeat: 0.40,
+        echo: '师叔重逢，旧炉复燃',
+        echoSeal: '炉',
+        echoTone: 'warm',
+        reply: [
+          { who: 'jiangjin', text: '……你是冯师叔。', mood: 'calm' },
+          L('fengtiebi', '别叫师叔。师兄的刀崩了口子，我看着刺眼。残铁放砧上，窑火我给你烧着。'),
+        ],
+      },
+      {
+        id: 'arr_feng_guard',
+        tag: '戒备',
+        label: '凭什么信你？',
+        sfx: 'cold',
+        postBeat: 0.36,
+        echo: '验铁辨真，方许开炉',
+        echoSeal: '戒',
+        echoTone: 'cold',
+        reply: [
+          { who: 'jiangjin', text: '死人堆里爬出来的，不信活人嘴上功夫。', mood: 'fierce' },
+          L('fengtiebi', '好，有你爹的性子。听这火候——刀淬不顺手，你拿这只铁箍抵命。'),
+        ],
+      },
+    ],
+  },
+  L('fengtiebi', '这口乌漆匣子是我从火场废墟里抢出来的，归你了。城外破瓦窑的冷炉，我去替你先点上。'),
+];
+
+/** 韩越初遇 · 第一章破庙石雷战后（越墙飞剑登场，扛走庙内旧刀架往古窑立试锋碑） */
+export const ARRIVAL_HUANYUE_FIELD: Line[] = [
+  L('huanyue', '破庙里那具雷公尸，是你一刀抹的喉？可惜，我晚到了一炷香。'),
+  { who: 'jiangjin', text: '找石雷的，还是找我的。', mood: 'fierce' },
+  {
+    who: 'huanyue',
+    text: '沛国韩越，前羽林郎。本去破庙试石雷手里那柄寒山百辟刀，倒叫你抢了先。',
+    choices: [
+      {
+        id: 'arr_hy_warn',
+        tag: '驱客',
+        label: '滚开，或者出剑',
+        sfx: 'blade',
+        postBeat: 0.36,
+        echo: '宿敌立约，试锋坪开',
+        echoSeal: '锋',
+        echoTone: 'blade',
+        reply: [
+          { who: 'jiangjin', text: '挡路的，滚，或者出剑。', mood: 'fierce' },
+          L('huanyue', '哈！就等你这股狠劲！伤还没养利索呢，韩某不趁人之危。'),
+        ],
+      },
+      {
+        id: 'arr_hy_ask',
+        tag: '质问',
+        label: '你是崔玄派来的？',
+        sfx: 'ask',
+        postBeat: 0.34,
+        echo: '明辨敌友，各凭锋芒',
+        echoSeal: '问',
+        echoTone: 'cold',
+        reply: [
+          { who: 'jiangjin', text: '司空府花了多少银子，买你来探路？', mood: 'fierce' },
+          L('huanyue', '哼，韩某的剑从不卖给官府狗贼。我只认天下快刀。'),
+        ],
+      },
+    ],
+  },
+  L('huanyue', '庙里这座旧刀架我替你扛去城外破窑，西边空地再给你立座试锋碑——三十把刀凑齐前，不准死在杂碎手里！'),
+];
+
+/** 卢昭初遇 · 第二章洛阳焚街（破翻覆燃火西凉囚车步出，冷盟换藏身与前路密报） */
+export const ARRIVAL_LUZHAO_FIELD: Line[] = [
+  { who: 'jiangjin', text: '止步。囚车里出来的，你是谁。', mood: 'fierce' },
+  L('luzhao', '洛阳卢氏，卢昭。刚借你搅乱飞熊军营的空档，逃出了囚车。'),
+  {
+    who: 'luzhao',
+    text: '西凉骑兵封死了城门，听说你落脚在嵩山断碑古窑——背山临水正好藏身。放心，我不白住。',
+    choices: [
+      {
+        id: 'arr_lz_deal',
+        tag: '交易',
+        label: '说你的筹码',
+        sfx: 'cold',
+        postBeat: 0.34,
+        echo: '以谍换刃，冷盟初成',
+        echoSeal: '盟',
+        echoTone: 'cold',
+        reply: [
+          { who: 'jiangjin', text: '破窑不养闲人。你能拿什么换一条活路。', mood: 'calm' },
+          L('luzhao', '东边荒坡我替孙婆婆整出药圃；下邳封寒、乌林周默的动向与朝堂账册，我替你查。条件只有一个——顺手清掉名单上碍眼的狗。'),
+        ],
+      },
+      {
+        id: 'arr_lz_doubt',
+        tag: '质疑',
+        label: '世家贵女，也信瞎子的刀？',
+        sfx: 'ask',
+        postBeat: 0.34,
+        echo: '互为镜面，各取所需',
+        echoSeal: '镜',
+        echoTone: 'cold',
+        reply: [
+          { who: 'jiangjin', text: '世家门阀的人，嘴里从没半句实话。', mood: 'fierce' },
+          L('luzhao', '正因我看透了门阀，才只信你手里那把真敢杀人的刀。东坡药圃与前路密报归你，你我各取所需。'),
+        ],
+      },
+    ],
+  },
+  { who: 'jiangjin', text: '你查人，我杀。敢耍花样，先斩你。', mood: 'fierce' },
+];
+
+export const ARRIVAL_FIELD_BY_NPC = {
+  fengtiebi: ARRIVAL_FENG_FIELD,
+  huanyue: ARRIVAL_HUANYUE_FIELD,
+  luzhao: ARRIVAL_LUZHAO_FIELD,
+} as const;
+
 // ---------------------------------------------------------------- act-40 (用户：「我感觉还有很多对话没配音」): the hideout's lines from the final
 // script too (docs/对白/剧本5.md) — the talk pools, the stele, the provisions, the needles — so they are the user's words and voiced;
 // hideoutLines.ts stays as the fallback for anything the script has no section for (冯铁臂, 卢昭, 韩越)
