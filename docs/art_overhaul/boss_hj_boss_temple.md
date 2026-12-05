@@ -215,6 +215,57 @@
 - **测试与实机**：`npm run typecheck` 0 错误；`roomMaps`（288/288）、`airwalls`（7/7）、`roomShape`（12/12）、`ASM_LOCALE=hj_temple asm.test.ts`（3/3，48 场景 `slots empty >50%: none`）全过；`act.test.ts` 27/28 通过（1 条失败为上游既有 `post.ts` `vigStage` 断言）。实机自然触发转阶段 → 二阶段 → `__dh.bot(true)` 走位正常 → 击杀石雷沉回地面 → 战后与韩越登场零穿帮，控制台 0 error。
 - **验收图路径**（`%TEMP%\ub_art\v2\temple\`，上轮旧图已归档至 `v2\`，首轮在 `v1\`）：`rise.webm`、`rise_sheet.jpg`（2.0–10.6 s 每 0.3 s 共 29 格，每格 640×360）、`rise_key.jpg`（5 格 1280×720 大图）、`palette.png`（5×6 色条及十六进制核验）、`V1_V3.jpg`（首轮与本轮三关键帧上下对照）。
 
+---
+
+## 十、第四轮专攻天与地：像素量化体积雷云 + 程序像素云片雨幕 + 活体细胞火海（按 `agy_art_13d_temple_v2_sky_fire.md`）
+
+> 本轮严守边界：镜头样条、地质岩柱、分层掉落物、首领战斗数值/招式、场内地面高度与碰撞、公共 `skyDome.ts` 均**零改动**。完整体积云技术细节与其余 8 房复用指南另见 [volumetric_pixel_clouds.md](./volumetric_pixel_clouds.md)。
+
+### 1. 能飞进去、被雷从内部照亮的像素量化体积云（`src/present/look/volumetricClouds.ts` + `post.ts`）
+- **独立挂载与干净远天**：通过 `VOLUMETRIC_SKY` 挂在 `post.ts` 主场景之后、最终 ACES/敦煌调色之前，单独以 `gpuMark('clouds')` 计时；Pass 2a（`SKY_FS`，`z = 0.99999`）直接绘出清晰黄昏玫瑰金窄带 + 5 级分层静谧靛蓝夜空，消除天际拉丝与橙墙且不动 `skyDome.ts`。
+- **三维菜花积雨云密度场**：纯 GLSL ES 1.00 3D 噪声明暗场（零 3D 纹理），涵盖平云底 + 悬垂乳状云底 + 多瓣菜花塔 + 外扩云砧、Hero Hold 起伏云海与右下不规则火海破洞、二阶段单向流云海与 5 处火缝；穿云段（`6.9–8.3 s`）沿相机至石台视线挖出带 3D 噪声的旋涡云洞，镜头真正穿行云内同时石台剪影居中可读；同时将 `AscentRushFX` 彻底去掉竖杆，改为紧凑体积云团与离散像素火星。
+- **像素量化与内部闪雷**：`NearestFilter` 低分 `cloudRt` + 窄过渡带 4×4 Bayer 抖动（`quantBayer`）+ 5 级靛紫主色板（`#2a2f52 → #7a7ea3`）+ 12 fps 步进漂移与底映脉动；支持最多 4 盏**云内点光**（`flashAt`），经轻量中点吸收（`sampleCloudFast`）从云肚子里照亮三维菜花褶皱，并把 Windows D3D11/FXC 冷编译压到 **< 4 秒**。
+- **三档自动退路**：高档 `1/2` 分辨率 48 步；中档 `1/4` 分辨率 24 步；低档关闭体积云（**0 ms**）由 `PixelSkyCardRing` 完整接管，全档位彻底禁用旧灰体素云方块（并清空 `hj_boss_temple` 基础 `voxClouds`）。
+
+### 2. 天边程序像素云片、斜向像素雨幕、薄雾与远山（`src/present/look/pixelSkyCards.ts`）
+- 启动时在 CPU 一次性绘制单张 `512×512` 整数像素图集（`NearestFilter`、硬 Alpha 边、零平滑模糊）：两款菜花积雨云山及其配套**独立云内雷芯图**、低云带、穿云像素云团、Bayer 抖动薄雾带、1 px 斜向像素雨幕、双层冷靛远山。
+- 全画质档位常驻 4 层远景地平线环（12 fps 分层视差漂移 + 定时内部闪雷）；低档高空自动展开全套像素云山、云海与掠镜穿云片，保证低档亦呈完整手绘像素画质感。
+
+### 3. 在贴图上真正跑起来的活体火海（`src/present/act/fireSeaSim.ts` + `temple_vista.ts`）
+- **256×256 细胞自动机火海地图**（覆盖 `560 m × 480 m`，`NearestFilter` `DataTexture`）：地貌含蜿蜒主河道与 4 条灌溉渠（含干燥闸口缺口）、麦田、麦茬、田埂、带两座木桥的土路与村落基底。
+- **12 Hz 实时蔓延与因果联动**：随缓慢旋转风向实时烧展、燃尽留温暖深褐焦土（`#2e2420..#46332a`），河渠作为不可逾越防火带迫使火线绕过闸口缺口；预兆落雷、Hero Hold 雷击、二阶段云海远雷与战斗内石雷落雷（`pingBell`）均实时调用 `igniteAt()` 在地图上点燃新火环。
+- **水面碎段像素火影与近景联动**：自定义 GLSL ES 1.00 地表着色器带田垄纹理、细亮金红火线及 6 采样 12 fps 水平碎段河面火影；75 m 近场挂载动态 `Blaze` 活火舌，16 股低矮强风切烟柱（`SmokePlumeField`）与 200 粒浮力火星实时追踪当前最旺活火点；`temple_vista.ts` 替换旧木地板条为水边亮灯/着火/半塌草房、哨楼、水磨与两座木桥。
+
+### 4. 第四轮实测性能与验证（1280×720，高档，`px = 1`，实机真 GPU）
+
+| 场景 | `__dh.perf(60)` `clouds` 独立耗时 | `world` | `world:shadow` | `final` | 整帧 GPU 总计 | Draw Calls / Tris |
+|---|---:|---:|---:|---:|---:|---:|
+| **Hero Hold（高空定格，高档 1/2 48 步）** | **1.32 ms**（3 calls / 6 tris） | 0.77 ms | 0.27 ms | 0.37 ms | **2.79 ms** | 116 / 72,348 |
+| **二阶段云顶战斗（稳态，高档）** | **0.27 ms**（3 calls / 6 tris） | 1.57 ms | 0.30 ms | 0.40 ms | **2.70 ms** | 139 / 74,799 |
+
+- **着色器与运行态**：实机共编译 **122 个 WebGLProgram，0 个失败**；控制台 **0 error**；自然触发转场 → 二阶段云顶战斗 → `__dh.bot(true)` 走位正常 → 沉回地面（`riseDist: 0, descended: true`）全通。
+- **自动化测试**：`npm run typecheck` **0 错误**；`roomMaps`（288/288）、`airwalls`（7/7）、`roomShape`（12/12）、`ASM_LOCALE=hj_temple asm.test.ts`（3/3，48 场景 `slots empty >50%: none`）全过；`act.test.ts` 27/28 通过（1 条失败为上游既有 `post.ts` `vigStage` 断言）。
+- **本轮验收交付物（`%TEMP%\ub_art\v2\temple\sky\`）**：
+  - `cloud_key.jpg`（2566×2256，5 格 1280 宽大图：地面预兆仰视云墙 / 加速末云底压顶 / 穿云被云包围 / 穿云雷闪照亮 / 穿出后 Hero Hold）
+  - `cloud_flash.jpg`（2566×1502，同一座积雨云塔 4 格：闪前 / 峰值内部亮起 / +3 帧余光衰减 / 恢复暗靛）
+  - `cloud_tiers.jpg`（1280×2256，Hero Hold 高/中/低三档对比）
+  - `cards.png`（2312×1052，2× 最近邻程序像素云片图集 + 分层天际雨幕薄雾远山实景）
+  - `fire_map.jpg`（2412×1710，间隔 6 s 的 6 格俯视蔓延/水渠阻断/闸口绕行/落雷新火/河面像素火影 + 1 格地面平视火线）
+  - `sky.webm`（1280×720，11 s 完整高光段录屏，5.38 MB）
+
+---
+
+## 十一、第四轮返工精修：暗调穿云、窄点阵、发光火星、二阶段云海、定格纵深与高光火海（按 `agy_art_13d2_sky_polish.md`）
+
+1. **穿云去白雾与圆泡（`volumetricClouds.ts` + `templeSetpiece.ts`）**：抬高加速段云底至相机上方避免提前吞镜；去除穿云段圆形隧道与追光环，改用非对称多频噪声在相机—石台视线间不规则变薄；云内压暗为深靛紫并随距离快速降能见度，仅在 `t = 7.46 s` 左上深处定向闪雷 1–2 帧（零整屏发白），末段透出头顶天光后于 `8.1–8.3 s` 冲出云海。
+2. **收窄点阵与 6 级平色（`volumetricClouds.ts` + `pixelSkyCards.ts`）**：主云扩展为 6 级冷靛紫（压顶防米白），暖底映扩展为 4 级；`quantBayer` 交界带收窄至 `[0.44, 0.56]`（外缘 Alpha `[0.24, 0.40]`），色阶内为干净平色、仅交界 2–3 px 留点阵。
+3. **发光火星去黄方块（`templeSetpiece.ts`）**：`AscentRushFX` 新增独立 HDR 自发光火星批处理，火星缩小加密、由低到高呈金橙→暗红递暗，近镜余烬以暗焦壳+亮金芯双层渲染，并在体积云开启时停用笨重体素云块；山谷浮力火星同步缩小至 `0.11 m`。
+4. **二阶段云顶云海与去穿帮（`hj_infill.ts` + `volumetricClouds.ts` + `templeSetpiece.ts`）**：移除贴在台缘的假发光黄条（`p2WarmRim`），将西/东侧空白浅灰大平板改建为风化深石板缝 + 断柱基座 + 残缺砖石矮墙（碰撞零改动）；云海抬升至 `-4.2 m` 紧贴台缘，`p2SeaCrest` 共享高度场提供清晰明暗鼓包云顶，3–4 处斜切琥珀边破洞下透 `-44 m` 活体火海；台外落雷（`triggerP2CloudBolt`）从内部照亮整片云海。
+5. **定格左后纵深（`volumetricClouds.ts`）**：完整保留右侧主云塔与玫瑰金天光，左后方远距增设 2 座更小、更浅、更冷的远景云山（`tFarL1 / tFarL2`）及低远云线（`farLine`），拉开整片雷暴纵深。
+6. **高光火海与有序火线（`fireSeaSim.ts` + `templeSetpiece.ts`）**：新增曲面推进火线 `igniteArcLine` 与起升加固 `escalateForRise()`，起升瞬间已有 6 道长火线在金黄麦田与焦褐余烬间推进，预兆三道远→近落雷各点新火；地表着色器改用 4 级有序温度带（亮黄白 1–2 格火线 → 橙 → 猩红 → 暗红，窄 Bayer 交界）+ 焦褐地稀疏明暗余烬点，保留河面碎段火影与村舍灯光。
+7. **实测性能与验收（1280×720 高档，实机真 GPU）**：`clouds` 耗时 **Hero Hold `0.70 ms` / 二阶段 `0.58 ms`**，整帧 GPU 总计 **2.75 ms / 2.33 ms**；121 个 WebGLProgram **0 编译失败**，控制台 **0 error**；`punch.jpg` 8 格零整屏发白、二阶段 `p2_combat.jpg` 无 HUD 可一眼辨认云海之上；高/中/低三档均完好。交付图位于 `%TEMP%\ub_art\v2\temple\sky\`（旧图已归档至 `sky\v1\`）：`punch.jpg`、`cloud_key.jpg`、`cloud_flash.jpg`、`p2_combat.jpg`、`fire_rise.jpg`、`fire_map.jpg`、`cloud_tiers.jpg`、`sky.webm`。
+
+
 
 
 

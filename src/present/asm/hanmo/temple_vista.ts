@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { PLAY, hash } from '../../scenes/props';
 import type { Ctx } from '../../scenes/stage';
+import { TEMPLE_VILLAGE_SITES, riverCenterX, riverHalfWidth } from '../../act/fireSeaSim';
 
 export interface TempleFireLineSpec {
   z: number;
@@ -142,12 +143,7 @@ function buildLayerGroup(name: string, staticBoxes: BoxRec[], glowBoxes: BoxRec[
   return g;
 }
 
-function swellY(x: number, z: number): number {
-  const s = Math.sin(x * 0.048 + z * 0.028) * 0.42 + Math.cos(x * 0.029 - z * 0.041) * 0.28;
-  return Math.round(s / 0.14) * 0.14;
-}
-
-/** Build the 3-tier parallax grand vista for `hj_boss_temple` (Near bluff + Mid inferno plain + Far mountains). */
+/** Build the 3-tier parallax grand vista for `hj_boss_temple` (Near bluff + Mid riverside landmarks + Far mountains). */
 export function buildTempleVista(c: Ctx, seed: number) {
   const zEdge = PLAY.z0 - 0.56;
   const valleyY = TEMPLE_VALLEY_Y;
@@ -229,219 +225,97 @@ export function buildTempleVista(c: Ctx, seed: number) {
   addNS(PLAY.x0 - 0.08, 2.08, PLAY.z0 + 2.2, PLAY.x0 + 0.74, 2.26, PLAY.z1 - 4.0, 0x3b3a3e, 0x4e4d52);
   addNS(PLAY.x1 - 0.74, 2.08, PLAY.z0 + 2.2, PLAY.x1 + 0.08, 2.26, PLAY.z1 - 4.0, 0x3b3a3e, 0x4e4d52);
 
-  // 1d. Small burnt peasant sheds tucked along the bluff base (small scale makes the wheatfield valley look vast!)
+  // 1d. Small peasant cottages (lit lantern windows / burning / collapsed) for monumental scale!
   const addSmallCottage = (
     destS: typeof addNS, destG: typeof addNG,
     cx: number, y0: number, cz: number, hw: number, hd: number, h: number,
-    state: 'intact' | 'burning' | 'collapsed', haze: number,
+    state: 'lit' | 'burning' | 'collapsed', haze: number,
   ) => {
-    const wallC = gradeTier(state === 'intact' ? 0x5a4c3b : 0x2c221c, haze);
-    const roofC = gradeTier(state === 'intact' ? 0x3a3634 : 0x1e1816, haze);
-    const rimC  = gradeTier(0x7c3c18, haze);
+    const wallC = gradeTier(state === 'lit' ? 0x625240 : 0x2e231d, haze);
+    const roofC = gradeTier(state === 'lit' ? 0x424858 : 0x221b19, haze);
+    const rimC  = gradeTier(0x88421c, haze);
     if (state === 'collapsed') {
-      // Half-caved walls + slumped tile pile + glowing embers
-      destS(cx - hw, y0, cz - hd, cx + hw * 0.4, y0 + h * 0.55, cz - hd + 0.5, wallC, roofC);
-      destS(cx - hw, y0, cz - hd, cx - hw + 0.5, y0 + h * 0.45, cz + hd * 0.5, wallC, roofC);
-      destS(cx - hw * 0.3, y0, cz - hd * 0.4, cx + hw, y0 + h * 0.32, cz + hd, roofC, wallC);
-      destG(cx - hw * 0.2, y0 + 0.08, cz - hd * 0.2, cx + hw * 0.6, y0 + 0.34, cz + hd * 0.4, 0xc84608, 0xf27a12);
+      destS(cx - hw, y0, cz - hd, cx + hw * 0.4, y0 + h * 0.52, cz - hd + 0.5, wallC, roofC);
+      destS(cx - hw, y0, cz - hd, cx - hw + 0.5, y0 + h * 0.42, cz + hd * 0.5, wallC, roofC);
+      destS(cx - hw * 0.3, y0, cz - hd * 0.4, cx + hw, y0 + h * 0.30, cz + hd, roofC, wallC);
+      destG(cx - hw * 0.2, y0 + 0.08, cz - hd * 0.2, cx + hw * 0.6, y0 + 0.34, cz + hd * 0.4, 0xc2452e, 0xf08a3c);
       return;
     }
     destS(cx - hw, y0, cz - hd, cx + hw, y0 + h, cz + hd, wallC, wallC);
     destS(cx - hw - 0.4, y0 + h, cz - hd - 0.4, cx + hw + 0.4, y0 + h + 0.65, cz + hd + 0.4, roofC, state === 'burning' ? rimC : roofC);
     destS(cx - hw * 0.55, y0 + h + 0.65, cz - hd * 0.55, cx + hw * 0.55, y0 + h + 1.25, cz + hd * 0.55, roofC, roofC);
     if (state === 'burning') {
-      destG(cx - hw * 0.5, y0 + h + 0.45, cz - hd * 0.3, cx + hw * 0.4, y0 + h + 1.35, cz + hd * 0.3, 0xe8640e, 0xffc838);
-      destG(cx - hw * 0.3, y0 + 0.3, cz + hd - 0.05, cx + hw * 0.3, y0 + h * 0.65, cz + hd + 0.12, 0xd8520a, 0xff981c);
+      destG(cx - hw * 0.5, y0 + h + 0.45, cz - hd * 0.3, cx + hw * 0.4, y0 + h + 1.35, cz + hd * 0.3, 0xe87830, 0xffd27a);
+      destG(cx - hw * 0.3, y0 + 0.3, cz + hd - 0.05, cx + hw * 0.3, y0 + h * 0.65, cz + hd + 0.14, 0xc8482c, 0xf08a3c);
+    } else {
+      // Warm cozy lantern-lit cottage windows & doorway (human scale reference in the dark valley!)
+      destG(cx - hw * 0.55, y0 + h * 0.32, cz + hd - 0.04, cx - hw * 0.18, y0 + h * 0.68, cz + hd + 0.12, 0xe69838, 0xffdc80);
+      destG(cx + hw * 0.18, y0 + h * 0.32, cz + hd - 0.04, cx + hw * 0.55, y0 + h * 0.68, cz + hd + 0.12, 0xe69838, 0xffdc80);
+      destG(cx - hw * 0.18, y0 + 0.12, cz + hd - 0.04, cx + hw * 0.18, y0 + h * 0.52, cz + hd + 0.10, 0xd47e2c, 0xf5b856);
     }
   };
   addSmallCottage(addNS, addNG, -28.0, valleyY + 0.15, -24.5, 3.2, 2.0, 2.2, 'burning', 0);
   addSmallCottage(addNS, addNG,  29.0, valleyY + 0.15, -25.2, 3.4, 2.1, 2.3, 'collapsed', 0);
-  addSmallCottage(addNS, addNG, -36.5, valleyY + 0.15, -27.5, 2.4, 1.7, 1.8, 'intact', 0.04);
+  addSmallCottage(addNS, addNG, -36.5, valleyY + 0.15, -27.5, 2.4, 1.7, 1.8, 'lit', 0.04);
 
-  // ================================================================== LAYER 2: MID WHEATFIELD SEA & SCALE LANDMARKS (0.90× speed -> drops 190m+!)
-  // Vast valley floor base extending to z = -390, x = ±320 so Hero Hold lower-right crater is 100% filled with warm dark umber burned ground (#2e2420 -> #46332a)!
-  addMS(-300, valleyY - 2.2, -390, 340, valleyY, 110, 0x42302a, 0x523b33);
+  // ================================================================== LAYER 2: MID SCALE LANDMARKS (Living Fire Sea terrain lives in LivingFireSea DataTexture shader!)
+  // Subtle recessed dark-umber safety bed far below the LivingFireSea plane (zero z-fighting, zero floorboard strips!)
+  addMS(-300, valleyY - 3.6, -390, 340, valleyY - 1.4, 110, 0x322420, 0x3c2c26);
 
-  // Muted ochre-gold unburned wheat (#b8923e / #d1aa52 post-ACES — NEVER harsh lemon yellow!)
-  const wheatTops = [0xb68f40, 0xc49c4c, 0xac863a, 0xbe9646, 0xb28b3e];
-  const wheatSides = [0x826430, 0x765a2c, 0x8c6c34, 0x6e5328];
-
-  interface SwathSpec {
-    zSouth: number;
-    zNorth: number;
-    burnt: boolean;
-    xMin: number;
-    xMax: number;
-    haze: number;
-    ridgePitch: number;
-    ridgeW: number;
+  // Timber bridges spanning the winding river at the two main dirt-road crossings (scale reference!)
+  for (const bz of [-52.0, -112.0]) {
+    const rx = riverCenterX(bz);
+    const rw = riverHalfWidth(bz) + 2.8;
+    addMS(rx - rw, valleyY - 0.1, bz - 2.2, rx + rw, valleyY + 0.65, bz + 2.2, 0x624632, 0x7c5b42);
+    // Bridge parapets & warm lantern posts on bridge ends
+    addMS(rx - rw, valleyY + 0.65, bz - 2.3, rx + rw, valleyY + 1.25, bz - 1.8, 0x4e3728, 0x684b36);
+    addMS(rx - rw, valleyY + 0.65, bz + 1.8, rx + rw, valleyY + 1.25, bz + 2.3, 0x4e3728, 0x684b36);
+    addMG(rx - rw - 0.4, valleyY + 1.2, bz - 2.2, rx - rw + 0.4, valleyY + 2.0, bz - 1.5, 0xe89638, 0xffda7a);
+    addMG(rx + rw - 0.4, valleyY + 1.2, bz + 1.5, rx + rw + 0.4, valleyY + 2.0, bz + 2.2, 0xe89638, 0xffda7a);
   }
 
-  // Alternating vast swaths of golden autumn wheat & scorched black fire-scars (split unevenly E/W so 190m aerial view looks like an authentic wildfire map!)
-  const swaths: ReadonlyArray<SwathSpec> = [
-    // Band 0 (-22..-31): golden wheat below the bluff
-    { zSouth: -22.5, zNorth: -30.5, burnt: false, xMin: -120, xMax: 120, haze: 0.00, ridgePitch: 2.4, ridgeW: 1.5 },
-    // Band 1 (-31..-45): west half burnt behind Fire Line 0, east half still golden ahead of Fire Line 1!
-    { zSouth: -31.8, zNorth: -44.8, burnt: true,  xMin: -135, xMax:  24, haze: 0.04, ridgePitch: 2.8, ridgeW: 1.6 },
-    { zSouth: -31.8, zNorth: -44.8, burnt: false, xMin:  26, xMax: 145, haze: 0.04, ridgePitch: 2.8, ridgeW: 1.7 },
-    // Band 2 (-45..-63): west half golden ahead of Fire Line 2, east half huge scorched black burn behind Fire Line 1!
-    { zSouth: -46.0, zNorth: -62.5, burnt: false, xMin: -155, xMax: -22, haze: 0.08, ridgePitch: 3.2, ridgeW: 1.9 },
-    { zSouth: -46.0, zNorth: -62.5, burnt: true,  xMin: -20, xMax: 160, haze: 0.08, ridgePitch: 3.2, ridgeW: 1.8 },
-    // Band 3 (-64..-83): west-center massive scorched scar behind Fire Line 2, east golden sea ahead of Fire Line 3!
-    { zSouth: -64.0, zNorth: -82.5, burnt: true,  xMin: -175, xMax:  44, haze: 0.12, ridgePitch: 3.8, ridgeW: 2.2 },
-    { zSouth: -64.0, zNorth: -82.5, burnt: false, xMin:  46, xMax: 180, haze: 0.12, ridgePitch: 3.8, ridgeW: 2.3 },
-    // Band 4 (-84..-107): west golden expanse, east scorched plain
-    { zSouth: -84.0, zNorth: -106.5, burnt: false, xMin: -195, xMax: -32, haze: 0.16, ridgePitch: 4.6, ridgeW: 2.8 },
-    { zSouth: -84.0, zNorth: -106.5, burnt: true,  xMin: -30, xMax: 198, haze: 0.16, ridgePitch: 4.6, ridgeW: 2.6 },
-    // Band 5 (-108..-137): west scorched sea, east bright golden wheat sea!
-    { zSouth: -108.0, zNorth: -136.5, burnt: true,  xMin: -215, xMax:  28, haze: 0.21, ridgePitch: 5.8, ridgeW: 3.4 },
-    { zSouth: -108.0, zNorth: -136.5, burnt: false, xMin:  30, xMax: 215, haze: 0.21, ridgePitch: 5.8, ridgeW: 3.6 },
-    // Band 6 (-138..-172): vast distant wheat & burn patchwork reaching the foothills!
-    { zSouth: -138.0, zNorth: -171.0, burnt: false, xMin: -225, xMax: -12, haze: 0.26, ridgePitch: 7.2, ridgeW: 4.4 },
-    { zSouth: -138.0, zNorth: -171.0, burnt: true,  xMin: -10, xMax: 225, haze: 0.26, ridgePitch: 7.2, ridgeW: 4.2 },
-    // Band 7 (-172..-206): far smoldering plain before mountain ridges
-    { zSouth: -172.0, zNorth: -206.0, burnt: true,  xMin: -232, xMax: 232, haze: 0.30, ridgePitch: 9.0, ridgeW: 5.2 },
-  ];
-
-  for (let si = 0; si < swaths.length; si++) {
-    const sw = swaths[si];
-    // Warm dark umber burned soil (#2e2420 -> #46332a post-ACES) vs muted ochre-brown unburned furrow soil!
-    const soilSide = sw.burnt ? gradeTier(0x3a2b24, sw.haze) : gradeTier(0x523e2a, sw.haze);
-    const soilTop  = sw.burnt ? gradeTier(0x4c372d, sw.haze) : gradeTier(0x644c32, sw.haze);
-    addMS(sw.xMin, valleyY - 0.1, sw.zNorth - 0.6, sw.xMax, valleyY + 0.18, sw.zSouth + 0.6, soilSide, soilTop);
-
-    let ri = 0;
-    for (let zc = sw.zSouth - sw.ridgeW * 0.55; zc >= sw.zNorth + sw.ridgeW * 0.45; zc -= sw.ridgePitch, ri++) {
-      const spanLen = si <= 2 ? 22.0 : 32.0;
-      const xOff = (ri & 1) ? 7.5 : -4.0;
-      for (let x0 = sw.xMin + xOff; x0 < sw.xMax; x0 += spanLen) {
-        const ax0 = Math.max(sw.xMin, x0);
-        const ax1 = Math.min(sw.xMax, x0 + spanLen - 0.35);
-        if (ax1 - ax0 < 5.0) continue;
-        if (si === 0 && zc > -26.5 && ax0 < 4.5 && ax1 > -4.5) continue;
-
-        const xm = (ax0 + ax1) * 0.5;
-        const r0 = hash(seed, si * 73 + ri * 17 + Math.round(xm), 29);
-        const r1 = hash(seed, si * 41 + ri * 23 + Math.round(xm), 53);
-        const elev = swellY(xm, zc);
-        const z0 = zc - sw.ridgeW * 0.5;
-        const z1 = zc + sw.ridgeW * 0.5;
-
-        if (!sw.burnt) {
-          const cropH = 0.78 + r0 * 0.56 + (ri % 3 === 1 ? 0.18 : 0);
-          const yTop = valleyY + 0.18 + elev + cropH;
-          const topC = gradeTier(wheatTops[Math.floor(r1 * wheatTops.length)], sw.haze);
-          const sideC = gradeTier(wheatSides[Math.floor(r0 * wheatSides.length)], sw.haze);
-          addMS(ax0, valleyY + 0.12, z0, ax1, yTop, z1, sideC, topC);
-        } else {
-          const stubH = 0.20 + r0 * 0.24;
-          const yTop = valleyY + 0.16 + elev * 0.5 + stubH;
-          const ashSide = gradeTier(r0 > 0.5 ? 0x3e2e27 : 0x48352c, sw.haze);
-          const ashTop = gradeTier(r1 > 0.5 ? 0x503b31 : 0x443229, sw.haze);
-          addMS(ax0, valleyY + 0.10, z0, ax1, yTop, z1, ashSide, ashTop);
-          // Delicate glowing ember seams (#c2452e -> #f08a3c) tucked inside the warm dark-umber scorched plain!
-          if (r0 > 0.62 && Math.abs(xm) < 130) {
-            const ex = ax0 + (ax1 - ax0) * (0.2 + r1 * 0.6);
-            const ew = 1.4 + r0 * 2.0;
-            const colLow = r1 > 0.5 ? 0xb43e2a : 0xc2452e;
-            const colHi  = r1 > 0.5 ? 0xdc6e34 : 0xea8238;
-            addMG(ex - ew * 0.5, yTop - 0.02, zc - 0.22, ex + ew * 0.5, yTop + 0.16, zc + 0.22, colLow, colHi);
-          }
-        }
-      }
-    }
-  }
-
-  // Crisp THIN 3-band glowing wildfire lines (small bright area, large warm dark-umber area — reads like real wildfire at night!):
-  //   Ember trailing #c2452e -> Amber outer #f08a3c -> Narrow gold core #ffd27a!
-  for (let li = 0; li < TEMPLE_FIRE_LINES.length; li++) {
-    const line = TEMPLE_FIRE_LINES[li];
-    const segW = li >= 4 ? 12.0 : 8.0;
-    const d = line.advanceDir;
-    const wMul = li >= 4 ? 0.92 : 0.68;
-    for (let x = line.xMin; x < line.xMax; x += segW) {
-      const xm = x + segW * 0.5;
-      const zc = fireLineZ(line, xm);
-      const y0 = line.y - 0.14 + swellY(xm, zc) * 0.4;
-      // Ember trailing edge (#c2452e)
-      addMG(x, y0, zc - d * 2.4 * wMul, x + segW + 0.15, y0 + 0.22, zc - d * 0.65 * wMul, 0xa83a26, 0xc2452e);
-      // Warm amber outer band (#f08a3c)
-      addMG(x, y0 + 0.06, zc - d * 0.72 * wMul, x + segW + 0.15, y0 + 0.36, zc + d * 0.32 * wMul, 0xde7a34, 0xf08a3c);
-      // Very thin luminous gold leading core (#ffd27a)
-      addMG(x + 0.6, y0 + 0.14, zc + d * 0.12 * wMul, x + segW - 0.6, y0 + 0.48, zc + d * 0.78 * wMul, 0xf6c468, 0xffd27a);
-    }
-  }
-  // Additional thin glowing wildfire veins curving beneath & deep behind the lower-right Hero Hold crater (x = -120..+310, z = -340..+65)
-  for (const [fx0, fx1, fz, fd] of [
-    [-115, 290, -18,  1],
-    [  18, 300,  -2, -1],
-    [-125, -24,  12, -1],
-    [  24, 300,  18,  1],
-    [ -40, 290,  42, -1],
-    [  10, 310, -225,  1],
-    [  20, 310, -262, -1],
-    [  15, 310, -305,  1],
-    [  30, 310, -345, -1],
-  ] as const) {
-    for (let x = fx0; x < fx1; x += 14) {
-      const zc = fz + Math.sin(x * 0.052 + fz * 0.1) * 5.8;
-      addMG(x, valleyY + 0.04, zc - fd * 1.6, x + 14.2, valleyY + 0.24, zc - fd * 0.35, 0xae3e2c, 0xc84830);
-      addMG(x, valleyY + 0.08, zc - fd * 0.48, x + 14.2, valleyY + 0.36, zc + fd * 0.48, 0xe47e36, 0xf28e3e);
-      addMG(x + 1.0, valleyY + 0.16, zc + fd * 0.15, x + 13.0, valleyY + 0.48, zc + fd * 0.78, 0xf8c86c, 0xffd27a);
-    }
-  }
-
-  // Scale reference landmarks scattered across the burning wheatfield sea (SMALL villages, watchtowers, windmills!)
-  // 1) Small peasant hamlets (some burning, some collapsed, some intact!)
-  addSmallCottage(addMS, addMG, -44, valleyY + 0.18, -40, 2.6, 1.7, 1.9, 'burning', 0.08);
-  addSmallCottage(addMS, addMG, -37, valleyY + 0.18, -42, 2.2, 1.5, 1.7, 'collapsed', 0.08);
-  addSmallCottage(addMS, addMG,  36, valleyY + 0.18, -50, 2.8, 1.8, 2.0, 'burning', 0.13);
-  addSmallCottage(addMS, addMG,  43, valleyY + 0.18, -52, 2.3, 1.6, 1.7, 'intact', 0.14);
-  addSmallCottage(addMS, addMG, -16, valleyY + 0.18, -68, 2.9, 1.9, 2.1, 'burning', 0.20);
-  addSmallCottage(addMS, addMG, -64, valleyY + 0.18, -74, 3.0, 2.0, 2.2, 'collapsed', 0.22);
-  addSmallCottage(addMS, addMG,  62, valleyY + 0.18, -82, 3.2, 2.0, 2.2, 'burning', 0.26);
-
-  // 2) Small wooden Han watchtowers (望楼 — tiny silhouettes that make the field scale monumental!)
-  const addWatchtower = (cx: number, cz: number, h: number, burning: boolean, collapsed: boolean, haze: number) => {
-    const y0 = valleyY + 0.18;
-    const body = gradeTier(burning || collapsed ? 0x261e1a : 0x42352a, haze);
-    const roof = gradeTier(0x282426, haze);
-    if (collapsed) {
-      // Snapped tower stump + fallen upper timber cage beside it
+  // Riverside & roadside village landmarks (lit intact cottages, actively burning cottages, collapsed ruins, watchtowers, windmills!)
+  const addWatchtower = (cx: number, cz: number, h: number, state: 'lit' | 'burning' | 'collapsed', haze: number) => {
+    const y0 = valleyY + 0.22;
+    const body = gradeTier(state !== 'lit' ? 0x2a211d : 0x4c3d30, haze);
+    const roof = gradeTier(0x2c2b34, haze);
+    if (state === 'collapsed') {
       addMS(cx - 1.2, y0, cz - 1.2, cx + 1.2, y0 + h * 0.42, cz + 1.2, body, body);
       addMS(cx + 1.4, y0, cz - 1.0, cx + 1.4 + h * 0.55, y0 + 1.5, cz + 1.0, body, roof);
-      addMG(cx + 0.6, y0 + 0.2, cz - 0.6, cx + 2.8, y0 + 0.9, cz + 0.6, 0xd8500a, 0xff981c);
+      addMG(cx + 0.6, y0 + 0.2, cz - 0.6, cx + 2.8, y0 + 0.9, cz + 0.6, 0xc2452e, 0xf08a3c);
       return;
     }
     addMS(cx - 1.1, y0, cz - 1.1, cx + 1.1, y0 + h, cz + 1.1, body, body);
     addMS(cx - 1.8, y0 + h, cz - 1.8, cx + 1.8, y0 + h + 0.9, cz + 1.8, body, roof);
     addMS(cx - 1.2, y0 + h + 0.9, cz - 1.2, cx + 1.2, y0 + h + 1.7, cz + 1.2, roof, roof);
-    if (burning) {
-      addMG(cx - 1.3, y0 + h + 0.5, cz - 1.3, cx + 1.3, y0 + h + 1.9, cz + 1.3, 0xe8640e, 0xffd040);
+    if (state === 'burning') {
+      addMG(cx - 1.3, y0 + h + 0.5, cz - 1.3, cx + 1.3, y0 + h + 1.9, cz + 1.3, 0xe87830, 0xffd27a);
+    } else {
+      // Warm watchtower signal lantern
+      addMG(cx - 0.45, y0 + h - 0.4, cz + 1.0, cx + 0.45, y0 + h + 0.3, cz + 1.4, 0xe69838, 0xffdc80);
     }
   };
-  addWatchtower(-22, -47, 5.4, true, false, 0.10);
-  addWatchtower( 16, -63, 6.0, false, true, 0.18);
-  addWatchtower( 52, -72, 6.4, true, false, 0.22);
-  addWatchtower(-54, -88, 6.8, false, false, 0.28);
-
-  // 3) Small wooden windmills (风车 — orthogonal voxel towers with crisp cross-blades!)
-  const addWindmill = (cx: number, cz: number, burning: boolean, haze: number) => {
-    const y0 = valleyY + 0.18;
-    const base = gradeTier(burning ? 0x261e1a : 0x544434, haze);
-    const sail = gradeTier(burning ? 0x3a2418 : 0xb89c68, haze);
+  const addWindmill = (cx: number, cz: number, state: 'lit' | 'burning' | 'collapsed', haze: number) => {
+    const y0 = valleyY + 0.22;
+    const burning = state === 'burning';
+    const base = gradeTier(burning ? 0x2a211d : 0x5c4a38, haze);
+    const sail = gradeTier(burning ? 0x42281c : 0xc0a470, haze);
     addMS(cx - 1.2, y0, cz - 1.2, cx + 1.2, y0 + 4.4, cz + 1.2, base, base);
     addMS(cx - 0.9, y0 + 4.4, cz - 0.9, cx + 0.9, y0 + 5.6, cz + 0.9, base, base);
-    // Crisp orthogonal voxel windmill cross-sails (vertical + horizontal blades, ZERO diagonals!)
     addMS(cx - 0.28, y0 + 2.2, cz + 1.2, cx + 0.28, y0 + 7.4, cz + 1.5, sail, sail);
     addMS(cx - 2.6, y0 + 4.5, cz + 1.2, cx + 2.6, y0 + 5.1, cz + 1.5, sail, sail);
     if (burning) {
-      addMG(cx - 0.9, y0 + 4.6, cz + 0.8, cx + 1.2, y0 + 6.4, cz + 1.6, 0xee6c10, 0xffd444);
+      addMG(cx - 0.9, y0 + 4.6, cz + 0.8, cx + 1.2, y0 + 6.4, cz + 1.6, 0xee7c24, 0xffd460);
+    } else {
+      addMG(cx - 0.35, y0 + 1.6, cz + 1.15, cx + 0.35, y0 + 2.5, cz + 1.35, 0xe69838, 0xffdc80);
     }
   };
-  addWindmill( 26, -37, false, 0.06);
-  addWindmill(-34, -64, true,  0.19);
-  addWindmill(  6, -86, false, 0.27);
+
+  for (const v of TEMPLE_VILLAGE_SITES) {
+    if (v.kind === 'cottage') addSmallCottage(addMS, addMG, v.x, valleyY + 0.22, v.z, v.hw, v.hd, v.h, v.state, v.haze);
+    else if (v.kind === 'watchtower') addWatchtower(v.x, v.z, v.h, v.state, v.haze);
+    else addWindmill(v.x, v.z, v.state, v.haze);
+  }
 
   // 4) Mid-ground stepped loess hills & cool slate-indigo cypress belts (farther = cooler & lighter!)
   const hillSide = gradeTier(0x4a4256, 0.34);
@@ -464,47 +338,11 @@ export function buildTempleVista(c: Ctx, seed: number) {
     }
   }
 
-  // ================================================================== LAYER 3: FAR HORIZON MOUNTAINS & STEPPED FIRE-LIT LOW CLOUDS (0.52× speed!)
-  const farBaseY = valleyY - 2.5;
-  // Farther = lighter & cooler true indigo-violet (compensated for Dunhuang teal shift!)
-  const mtnSide = gradeTier(0x4b4278, 0.45, true);
-  const mtnTop  = gradeTier(0x645a98, 0.45, true);
-  // Wide stepped distant mountain silhouettes wrapping NW -> N -> NE (wide flat mesas & tall peaks, zero diagonal stairs!)
-  const peaks: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-230, -225, 58, 18, 36],
-    [-145, -238, 56, 18, 48],
-    [ -60, -244, 52, 18, 34],
-    [  24, -246, 58, 18, 52],
-    [ 114, -238, 54, 18, 42],
-    [ 204, -225, 58, 18, 38],
-    [-232, -110, 24, 72, 30],
-    [ 232, -110, 24, 72, 30],
-  ];
-  for (const [px, pz, hw, hd, ph] of peaks) {
-    addFS(px - hw, farBaseY, pz - hd, px + hw, farBaseY + ph * 0.5, pz + hd, mtnSide, mtnTop);
-    addFS(px - hw * 0.62, farBaseY + ph * 0.5, pz - hd * 0.7, px + hw * 0.62, farBaseY + ph * 0.82, pz + hd * 0.7, mtnSide, mtnTop);
-    addFS(px - hw * 0.30, farBaseY + ph * 0.82, pz - hd * 0.45, px + hw * 0.30, farBaseY + ph, pz + hd * 0.45, mtnSide, mtnTop);
-  }
+  // ================================================================== LAYER 3: FAR HORIZON (Owned cleanly by PixelSkyCardRing pixel-art mountains, rain & cloud cards!)
+  void addFS; void addFG; void farS; void farG;
 
-  // Thin far horizon burning veins (restrained amber-ember, NOT thick neon red stripes!)
-  addFG(-220, valleyY + 0.25, -185.0, 220, valleyY + 1.15, -183.4, 0xb8462c, 0xe07c38);
-  addFG(-225, valleyY + 0.35, -203.0, 225, valleyY + 1.25, -201.4, 0xa83c28, 0xc86434);
-  // Multi-tier fire-lit low cloud shelves suspended between the smoke plumes (2-step muted amber-rose #b9714e -> #d99a5b underneath slate-violet body!)
-  const lowClouds: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-115, 11.5, -155, 34, 2.8],
-    [ -24, 13.0, -172, 38, 3.0],
-    [  68, 12.2, -162, 36, 2.8],
-    [ 152, 11.8, -178, 34, 2.6],
-  ];
-  for (const [cx, cy, cz, hw, hh] of lowClouds) {
-    addFS(cx - hw, cy + 0.4, cz - 6, cx + hw, cy + hh * 0.65, cz + 6, 0x524880, 0x7268a4);
-    addFS(cx - hw * 0.72, cy + hh * 0.65, cz - 4.5, cx + hw * 0.72, cy + hh * 1.15, cz + 4.5, 0x645a96, 0x867cb8);
-    addFG(cx - hw * 0.92, cy - 0.10, cz - 5.2, cx + hw * 0.92, cy + 0.45, cz + 5.2, 0x865062, 0xb26a56);
-    addFG(cx - hw * 0.68, cy - 0.45, cz - 3.8, cx + hw * 0.68, cy - 0.05, cz + 3.8, 0xb66d50, 0xd4925c);
-  }
-
-  // ================================================================== Attach 3 Parallax Groups (ONLY 6 draw calls total!)
+  // ================================================================== Attach Parallax Groups (4 draw calls total!)
   c.add(buildLayerGroup('templeVistaNear', nearS, nearG));
   c.add(buildLayerGroup('templeVistaMid',  midS,  midG));
-  c.add(buildLayerGroup('templeVistaFar',  farS,  farG));
+  c.add(buildLayerGroup('templeVistaFar',  [],    []));
 }

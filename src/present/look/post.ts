@@ -18,6 +18,7 @@ import { syncActorCelLight } from './actorFace';
 import { styleRigBegin, styleRigEnd, activePostProfile, activeRigName, RIG_STATE, LOOK_TUNER, LOOK_SNAPSHOT } from './styleRig';
 import { syncWaterUniforms } from './water';
 import { HEARD, HEARDU, HEARD_GLSL_DECL, HEARD_GLSL_MAIN, heardCamera } from './heardWorld';
+import { VOLUMETRIC_SKY } from './volumetricClouds';
 
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const BLIT_VS = `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -618,6 +619,10 @@ export class Post {
     syncActorCelLight(scene);
     syncWaterUniforms(RIG_STATE.fogColor, RIG_STATE.dayFactor, mobileTargets());
     r.render(scene, camera);
+    if (VOLUMETRIC_SKY.active) {
+      gpuMark('clouds');
+      VOLUMETRIC_SKY.active.render(r, camera, this.rt, time);
+    }
     if (HEARD.on || HEARDU.uMoonRim.value > 0.001) heardCamera(camera);
     const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null;   // x: exp2 density, y/z: linear near / far (captured while styleRig fog is active)
     (u.uFog.value as THREE.Vector3).set(fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0, fog && (fog as THREE.Fog).isFog ? fog.near : 0, fog && (fog as THREE.Fog).isFog ? fog.far : 0);
