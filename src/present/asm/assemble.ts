@@ -144,6 +144,11 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
     mood.mistA = 0;
     mood.fogD = 0.009;
   }
+  if (roomId === 'hj_boss_temple') {
+    // Clear golden dusk visibility so the burning wheatfields & smoke columns 35-95m north stay crisp!
+    mood.mistA = 0;
+    mood.fogD = 0.0064;
+  }
   const def: SceneDef = {
     id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: '户外', blurb: '', mood,
     // act-128: attach weather ambient particles in decorate() so baked WeChat packs ALSO get randomized weather particles!
@@ -152,7 +157,12 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       if (def.mood.sky) {
         for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx|nr\d|hs)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
         const theme = themeForLocale(spec.locale, { season: spec.season, weather: spec.weather, time: spec.time });
-        if (theme) attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed });
+        if (theme) {
+          const hOpts = roomId === 'hj_boss_temple'
+            ? { theme, mood: def.mood, seed: spec.seed, inner: { x0: -65, x1: 65, z0: -92, z1: 28 }, radiusScale: 1.25 }
+            : { theme, mood: def.mood, seed: spec.seed };
+          attachFarHorizon(c, hOpts);
+        }
       }
     },
     build(c) { finishBuild(def.buildSteps!(c)); },
@@ -180,8 +190,9 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
         return true;
       };
       // 1) the landmark (its own checks are warnings: a landmark that breaks the rules is a locale bug, still shown so QA sees it)
-      // (mint boss room has an open 9m cliff north of PLAY.z0 with the blast furnace moved to the NW corner bastion)
-      if (layout.landmark && loc.landmarks.length && roomId !== 'mint') {
+      // (mint & hj_boss_temple boss rooms open north onto elevated cliff vistas instead of static north landmarks)
+      const openNorthBoss = roomId === 'mint' || roomId === 'hj_boss_temple';
+      if (layout.landmark && loc.landmarks.length && !openNorthBoss) {
         const lm = loc.landmarks.find(l => l.id === spec.landmark) ?? loc.landmarks[Math.floor(r(1) * loc.landmarks.length)];
         tryPlace(lm, layout.landmark.x, layout.landmark.z, 0, 2, 'landmark', { strict: false });
       }
@@ -190,7 +201,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       const slots = [...layout.slots].sort((a, b) => SIZE_RANK[b.size] - SIZE_RANK[a.size] || a.id.localeCompare(b.id));
       for (const [si, sl] of slots.entries()) {
         yield;
-        if (roomId === 'mint' && sl.z - sl.d * 0.5 < PLAY.z0 + 0.5) continue;
+        if (openNorthBoss && sl.z - sl.d * 0.5 < PLAY.z0 + 0.5) continue;
         const fitK = (g: Group) => { const d = SIZE_RANK[sl.size] - SIZE_RANK[g.size]; return d === 0 ? 3 : d === 1 ? 1 : 0.25; };
         const cand = weightedOrder(pool.map(g => ({ ...g, weight: (g.weight ?? 1) * fitK(g) })), r, 100 + si * 37).filter(g => fits(g, sl, !g.seasons || g.seasons.includes(spec.season)));
         let ok = false;
@@ -216,7 +227,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           yield;
           const g = fill[t % fill.length], s: -1 | 1 = r(950 + t) < 0.5 ? -1 : 1;
           const x = s * (PLAY.x1 + (STAGE_BIG.on ? 1.2 : 0.6) + g.foot.w / 2 + r(960 + t) * 4.2), z = SZ(-9.5) + r(970 + t) * (SZ(4.5) - SZ(-9.5));
-          if (roomId === 'mint' && z < PLAY.z0 + 1.5) continue;
+          if (openNorthBoss && z < PLAY.z0 + 1.5) continue;
           if ((count.get(g.id) ?? 0) >= (g.max ?? 3)) continue;
           if (tryPlace(g, x, z, s, 300 + t, 'filler', { strict: true })) n++;
           else if (ASM_QA.reports) report.rejected.pop();   // filler misses are expected (it probes for room), keep them out of the report
