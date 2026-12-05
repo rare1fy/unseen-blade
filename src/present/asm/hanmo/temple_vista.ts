@@ -338,32 +338,11 @@ export function buildTempleVista(c: Ctx, seed: number) {
     }
   }
 
-  // ================================================================== LAYER 3: FAR HORIZON MOUNTAINS & STEPPED FIRE-LIT LOW CLOUDS (0.52× speed!)
-  const farBaseY = valleyY - 2.5;
-  // Farther = lighter & cooler true indigo-violet (compensated for Dunhuang teal shift!)
-  const mtnSide = gradeTier(0x4b4278, 0.45, true);
-  const mtnTop  = gradeTier(0x645a98, 0.45, true);
-  // Wide stepped distant mountain silhouettes wrapping NW -> N -> NE (wide flat mesas & tall peaks, zero diagonal stairs!)
-  const peaks: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-230, -225, 58, 18, 36],
-    [-145, -238, 56, 18, 48],
-    [ -60, -244, 52, 18, 34],
-    [  24, -246, 58, 18, 52],
-    [ 114, -238, 54, 18, 42],
-    [ 204, -225, 58, 18, 38],
-    [-232, -110, 24, 72, 30],
-    [ 232, -110, 24, 72, 30],
-  ];
-  for (const [px, pz, hw, hd, ph] of peaks) {
-    addFS(px - hw, farBaseY, pz - hd, px + hw, farBaseY + ph * 0.5, pz + hd, mtnSide, mtnTop);
-    addFS(px - hw * 0.62, farBaseY + ph * 0.5, pz - hd * 0.7, px + hw * 0.62, farBaseY + ph * 0.82, pz + hd * 0.7, mtnSide, mtnTop);
-    addFS(px - hw * 0.30, farBaseY + ph * 0.82, pz - hd * 0.45, px + hw * 0.30, farBaseY + ph, pz + hd * 0.45, mtnSide, mtnTop);
-  }
+  // ================================================================== LAYER 3: FAR HORIZON (Owned cleanly by PixelSkyCardRing pixel-art mountains, rain & cloud cards!)
+  void addFS; void addFG; void farS; void farG;
 
-  // Far mountains only (all wildfire veins live dynamically in LivingFireSea DataTexture!)
-
-  // ================================================================== Attach 3 Parallax Groups (ONLY 6 draw calls total!)
+  // ================================================================== Attach Parallax Groups (4 draw calls total!)
   c.add(buildLayerGroup('templeVistaNear', nearS, nearG));
   c.add(buildLayerGroup('templeVistaMid',  midS,  midG));
-  c.add(buildLayerGroup('templeVistaFar',  farS,  farG));
+  c.add(buildLayerGroup('templeVistaFar',  [],    []));
 }

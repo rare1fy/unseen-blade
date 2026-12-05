@@ -5615,6 +5615,8 @@ export class ActShow {
       templeFreeze: (t: number | null) => { this.templeSetpiece?.freezeShiftAt(t); return this.templeSetpiece?.state() ?? null; },
       templeFireStep: (sec = 6) => { this.templeSetpiece?.fireSea.advanceSeconds(sec); },
       templeFireIgnite: (x: number, z: number, r = 12) => { this.templeSetpiece?.fireSea.igniteAt(x, z, r); },
+      templeCardAtlas: () => this.templeSetpiece?.skyCards.exportAtlas2xDataUrl() ?? null,
+      templeCardFlash: (idx?: number) => { this.templeSetpiece?.skyCards.flashCard(idx); },
       demoBolt: (x = 0.0, z = -4.0, seed = 2026) => {
         const lx = getActiveLightning();
         if (!lx) return false;

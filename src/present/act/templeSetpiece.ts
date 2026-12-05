@@ -29,6 +29,7 @@ import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
 import { GRADE } from '../look/post';
 import { VolumetricCloudSystem, setVolumetricSky } from '../look/volumetricClouds';
+import { PixelSkyCardRing } from '../look/pixelSkyCards';
 import {
   LightningSystem,
   setActiveLightning,
@@ -1576,6 +1577,7 @@ export class TempleSetpiece {
   private lightning: LightningSystem;
   private clouds: ThundercloudCanopy;
   readonly volClouds: VolumetricCloudSystem;
+  readonly skyCards: PixelSkyCardRing;
   private pillarSkirt: THREE.Group;
   private clingGroup = new THREE.Group();
   private clingSlabs: ClingSlab[] = [];
@@ -1732,13 +1734,18 @@ export class TempleSetpiece {
     this.lightning = new LightningSystem({ parent: this.group, withLight: true, maxBoxes: 820 });
     setActiveLightning(this.lightning);
 
-    // Pixel-quantized volumetric thunderclouds + crisp banded dusk sky (High & Mid tiers; Low falls back cleanly!)
+    // Pixel-quantized volumetric thunderclouds + crisp banded dusk sky (High & Mid tiers; Low falls back to PixelSkyCardRing!)
     this.volClouds = new VolumetricCloudSystem();
     setVolumetricSky(this.volClouds);
 
-    // Fallback blocky thunderclouds (strictly hidden on High & Mid tiers so nothing stacks underneath volumetric clouds!)
+    // Procedural pixel-art horizon cards (cloud mountains + internal lightning cores + slanted rain + mist + far mountains)
+    // Always active on the far horizon across ALL tiers, and expands into full fallback deck on Low tier!
+    this.skyCards = new PixelSkyCardRing();
+    this.skyCards.setLowFallback(!this.volClouds.isVolumetricActive());
+
+    // Old voxel cloud canopy kept disabled on all tiers (replaced by VolumetricCloudSystem + PixelSkyCardRing!)
     this.clouds = new ThundercloudCanopy();
-    this.clouds.group.visible = !this.volClouds.isVolumetricActive();
+    this.clouds.group.visible = false;
     this.pillarSkirt = buildRockPillarSkirt();
     this.fractureRim = buildFractureSeamRing();
     this.p2WarmRim = buildPhase2WarmRim();
@@ -1774,6 +1781,7 @@ export class TempleSetpiece {
     this.group.add(
       this.nearDynamicGroup,
       this.midDynamicGroup,
+      this.skyCards.group,
       this.clouds.group,
       this.pillarSkirt,
       this.clingGroup,
@@ -1949,7 +1957,9 @@ export class TempleSetpiece {
     const mode: CloudMode = cloudModeOverride ?? (dist > 195 && cloudLiftExtra < 10 ? 'p2' : 'p1');
     this.clouds.setMode(mode);
     const useVol = this.volClouds.isVolumetricActive();
-    this.clouds.group.visible = !this.cloudsForcedOff && !useVol && !this.descended;
+    this.clouds.group.visible = false;
+    this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
+    this.skyCards.setLowFallback(!useVol && !this.cloudsForcedOff);
 
     let effCloudY: number;
     if (cloudYOverride != null) {
@@ -2199,6 +2209,7 @@ export class TempleSetpiece {
     // Restore ground elevation (y = 0) & lift clouds high overhead so burnt ruins + Han Yue's wall are 100% grounded!
     this.applyRiseOffset(0, 30);
     this.clouds.group.visible = false;
+    this.skyCards.group.visible = false;
     this.volClouds.cfg.opacity = 0;
     this.volClouds.cfg.punchAmt = 0;
     this.volClouds.cfg.skyMood = 0;
@@ -2369,8 +2380,12 @@ export class TempleSetpiece {
     this.burnWood.update(dt);
     this.volClouds.update(dt);
     const useVolNow = this.volClouds.isVolumetricActive();
-    this.clouds.group.visible = !this.cloudsForcedOff && !useVolNow && !this.descended;
-    if (!useVolNow && !this.cloudsForcedOff) this.clouds.update(dt);
+    this.clouds.group.visible = false;
+    this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
+    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff);
+    // Horizon card ring moves gently with far parallax (sits cleanly behind volumetric clouds during Hero Hold & ground views!)
+    const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -18.0 : -this.riseDist * 0.22);
+    this.skyCards.update(dt, cardBaseY, this.volClouds.cfg.punchAmt, worldCamera.position);
     this.lightning.update(dt);
     this.fireLight.update(dt);
 
@@ -3020,13 +3035,16 @@ export class TempleSetpiece {
       this.volClouds.cfg.tierOverride = 'low';
       this.volClouds.cfg.opacity = 0;
       this.clouds.group.visible = false;
+      this.skyCards.group.visible = false;
       return 'off';
     }
     this.cloudsForcedOff = false;
     this.volClouds.cfg.opacity = this.descended ? 0 : 1;
     this.volClouds.cfg.tierOverride = tier;
     const useVol = this.volClouds.isVolumetricActive();
-    this.clouds.group.visible = !useVol && !this.descended;
+    this.clouds.group.visible = false;
+    this.skyCards.group.visible = !this.descended;
+    this.skyCards.setLowFallback(!useVol);
     return this.volClouds.effectiveTier();
   }
 
@@ -3077,6 +3095,7 @@ export class TempleSetpiece {
     this.clearWarns();
     this.lightning.dispose();
     this.volClouds.dispose();
+    this.skyCards.dispose();
     this.clouds.dispose();
     this.rushFx.dispose();
     this.fireSea.dispose();
