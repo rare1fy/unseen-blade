@@ -10,7 +10,7 @@ import { FloorGrid, FLOOR, OUT, PIT, LOW_PLAT_H, PLAT_H, type PitKind, type Plat
 import { wallPiece, gateFrame, southGateFrame, WALL, SOUTH_WALL_H, wallHOf, type ArenaPlan, type WallStyle } from './arena';
 import { castPit } from './luoyang/molten';
 import { LY, palaceWall, frame } from './luoyang/ly_kit';
-import { createWaterMesh } from '../look/water';
+import { createWaterMesh, createMergedWaterMesh } from '../look/water';
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -145,6 +145,43 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
         for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x363a44);
         box(s0, 0, b0, s1, 4, b1, 0x3c414d);
         box(s0, 5, b0, s1, 6, b1, 0x545a68);
+      } else if (sp.fixed?.id === 'nr1_boss_yard' && (
+        (run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1)
+        || (run.along === 'z' && run.out > 0 && Math.abs(L - M(sp.box.x1)) <= 1)
+      )) {
+        // Loess Plateau conscript camp north & east rims: low weathered timber palisade (max y = 9 => 0.63m, never blocks the plateau road & chain-gang vista!)
+        // West-north breakable fence span (-11.0 .. -0.8m) keeps only a low earth/timber sill so YardSetpiece builds the smashable wooden palisade right on top!
+        if (run.along === 'x') {
+          for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x484238);
+          box(s0, 0, b0, s1, 2, b1, 0x4c4438);
+          const brk0 = M(-11.2), brk1 = M(-0.6);
+          for (let x = s0 + 2; x <= s1 - 2; x += 10) {
+            if (x >= brk0 && x <= brk1) continue; // dynamic smashable palisade built in YardSetpiece!
+            box(x - 1, 3, b0 + 1, x + 1, 8, b1 - 1, 0x7c5e3c);
+            box(x - 1, 9, b0 + 1, x + 1, 9, b1 - 1, 0x9c7a50);
+          }
+          // Horizontal timber rails outside the breakable span
+          if (s0 < brk0) { box(s0, 5, b0 + 1, Math.min(s1, brk0 - 1), 6, b1 - 1, 0x8e6e48); }
+          if (s1 > brk1) { box(Math.max(s0, brk1 + 1), 5, b0 + 1, s1, 6, b1 - 1, 0x8e6e48); }
+        } else {
+          for (let Z = s0; Z <= s1; Z++) for (let X = b0; X <= b1; X++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x484238);
+          box(b0, 0, s0, b1, 2, s1, 0x4c4438);
+          box(b0 + 1, 5, s0, b1 - 1, 6, s1, 0x8e6e48);
+          for (let z = s0 + 2; z <= s1 - 2; z += 10) {
+            box(b0 + 1, 3, z - 1, b1 - 1, 8, z + 1, 0x7c5e3c);
+            box(b0 + 1, 9, z - 1, b1 - 1, 9, z + 1, 0x9c7a50);
+          }
+        }
+      } else if (sp.fixed?.id === 'nr2_boss_kiln' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
+        // Elevated alchemy kiln terrace north rim: low cool dark-bluestone parapet + bronze cap bollards (max y = 9 => 0.63m, leaves sunken Medicine Valley wide open!)
+        for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x262f3a);
+        box(s0, 0, b0, s1, 4, b1, 0x2b3440);
+        box(s0, 5, b0, s1, 6, b1, 0x3a4654);
+        box(s0, 7, b0 + 1, s1, 7, b1 - 1, 0x4b5868);
+        for (let x = s0 + 3; x <= s1 - 3; x += 26) {
+          box(x - 2, 0, b0, x + 2, 8, b1, 0x323d4a);
+          box(x - 2, 9, b0, x + 2, 9, b1, 0x6c8276);
+        }
       } else if (sp.fixed?.id === 'mint' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
         // Elevated mint dais north rim: cool dark-slate low stone balustrade + forged iron rail (unobstructed vista of burning Luoyang!)
         for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x262b32);
@@ -217,6 +254,39 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
       }
       continue;
     }
+    if (sp.fixed?.id === 'nr1_boss_yard' && (
+      (q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2)
+      || (q.along === 'z' && Math.abs(M(q.x) - M(sp.box.x1)) <= 2)
+    )) {
+      // Open low timber gate posts for nr1_boss_yard north & east exits (never blocks the loess plateau vista!)
+      const cA = M(q.along === 'x' ? q.x : q.z), half = Math.round(M(q.w) / 2);
+      const b0 = M(q.along === 'x' ? q.z : q.x) - T, b1 = b0 + T - 1;
+      for (const s of [-1, 1]) {
+        const ax = cA + s * (half + 2);
+        if (q.along === 'x') {
+          box(ax - 2, 0, b0, ax + 2, 10, b1, 0x705436);
+          box(ax - 2, 11, b0, ax + 2, 11, b1, 0x9c7a50);
+          box(ax - 1, 12, b0 + 1, ax + 1, 13, b1 - 1, 0x5e6872);
+        } else {
+          box(b0, 0, ax - 2, b1, 10, ax + 2, 0x705436);
+          box(b0, 11, ax - 2, b1, 11, ax + 2, 0x9c7a50);
+          box(b0 + 1, 12, ax - 1, b1 - 1, 13, ax + 1, 0x5e6872);
+        }
+      }
+      continue;
+    }
+    if (sp.fixed?.id === 'nr2_boss_kiln' && q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2) {
+      // Open low bluestone threshold + paired short bronze-capped piers for the nr2_boss_kiln north valley exit
+      const cA = M(q.x), half = Math.round(M(q.w) / 2), b0 = M(q.z) - T, b1 = b0 + T - 1;
+      box(cA - half - 2, -1, b0 - 1, cA + half + 2, -1, b1 + 1, 0x39434e);
+      for (const s of [-1, 1]) {
+        const ax = cA + s * (half + 2);
+        box(ax - 2, 0, b0, ax + 2, 9, b1, 0x303b47);
+        box(ax - 2, 10, b0, ax + 2, 10, b1, 0x6c8276);
+        box(ax - 1, 11, b0 + 1, ax + 1, 12, b1 - 1, 0x24dc68);
+      }
+      continue;
+    }
     if (sp.fixed?.id === 'mint' && q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2) {
       // Open low stone threshold + paired flanking short stone bollards for the mint north cliff exit (never blocks the burning city!)
       const cA = M(q.x), half = Math.round(M(q.w) / 2), b0 = M(q.z) - T, b1 = b0 + T - 1;
@@ -233,14 +303,23 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   }
   const flood = sp.fixed?.id === 'fallen_hall' ? sp.pits.find(p => p.kind === 'flood') : undefined;
   const moltenPits = sp.pits.filter(p => p.kind === 'molten');
+  const poisonPits = sp.pits.filter(p => p.kind === 'poison');
   const waterPits = sp.fixed?.id === 'baimen' ? sp.pits.filter(p => p.kind === 'water') : undefined;
+  const poisonSurfRects: Rect[] = [];
   for (const p of sp.pits) {
     c.earthHole?.(p.x0, p.z0, p.x1, p.z1);
     if (sp.fixed?.id === 'wl_flagship' && p.kind === 'water') {
       // Seamless deep Yangtze river at y = -2.2m is rendered by wl_flagship_vista.ts: only carve floor cells here!
       box(M(p.x0), -1, M(p.z0), M(p.x1) - 1, -1, M(p.z1) - 1, null);
     } else if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
-    else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits);
+    else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits, poisonPits, poisonSurfRects);
+  }
+  if (poisonSurfRects.length) {
+    const pm = createMergedWaterMesh(poisonSurfRects, -0.46, 0x24b454, { kind: 'poison', emissive: 0x12662e });
+    if (pm) { pm.name = 'poisonMireSurface'; c.add(pm); }
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const r of poisonSurfRects) { x0 = Math.min(x0, r.x0); x1 = Math.max(x1, r.x1); z0 = Math.min(z0, r.z0); z1 = Math.max(z1, r.z1); }
+    c.ambient({ kind: 'dust', color: 0x52e878, rate: Math.min(5.0, 1.4 + poisonSurfRects.length * 0.45), area: { x0, x1, z0, z1 }, y: [-0.35, 0.9] });
   }
   for (const q of sp.bridges) {
     const k = sp.pits.find(p => p.x0 < q.x1 && p.x1 > q.x0 && p.z0 < q.z1 && p.z1 > q.z0)?.kind;
@@ -295,7 +374,7 @@ function collapsedFloor(c: Ctx, box: B, p: Rect, channel?: Rect) {
 
 /** a pit: the ground cells taken out, a bed below; water: a stone kerb round the edge going down to a dark plane 0.2 m below the floor;
  *  a gully (深沟): two earth ledges stepping in and down, black at the bottom 0.8 m down */
-function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Rect[], waterPits?: Rect[]) {
+function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Rect[], waterPits?: Rect[], poisonPits?: Rect[], poisonSurfRects?: Rect[]) {
   const X0 = M(p.x0), X1 = M(p.x1) - 1, Z0 = M(p.z0), Z1 = M(p.z1) - 1;
   const rim = (y0: number, y1: number, k: number, col: number) => { for (const [a0, b0, a1, b1] of [[X0 + k, Z0 + k, X1 - k, Z0 + k], [X0 + k, Z1 - k, X1 - k, Z1 - k], [X0 + k, Z0 + k, X0 + k, Z1 - k], [X1 - k, Z0 + k, X1 - k, Z1 - k]]) box(a0, y0, b0, a1, y1, b1, col); };
   box(X0, -1, Z0, X1, -1, Z1, null);
@@ -306,14 +385,26 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Re
   } else if (kind === 'molten') {
     castPit(c, p, room, moltenPits);
   } else if (kind === 'poison') {
-    // Toxic emerald-jade bubbling swamp mire (北二 · 毒雾药坞 exclusive terrain pit!)
+    // Toxic emerald-jade bubbling swamp mire (北二 · 毒雾药坞 exclusive terrain pit — omit shared interior kerbs & merge into 1 water mesh!)
     box(X0, -13, Z0, X1, -13, Z1, 0x0b1c12);
-    rim(-12, -2, 0, 0x22362a); rim(-12, -2, 1, 0x1b2c22);
-    rim(-1, -1, 0, 0x425648); rim(-1, -1, 1, 0x2e4236);
-    const m = createWaterMesh(p.x1 - p.x0 - 2 * CELL, p.z1 - p.z0 - 2 * CELL, 0x28984c, { kind: 'poison', emissive: 0x165a2a });
-    m.position.set((p.x0 + p.x1) / 2, -0.46, (p.z0 + p.z1) / 2); c.add(m);
-    box(X0 + 2, -7, Z0 + 2, X1 - 2, -7, Z0 + 2, 0x62dc78);
-    c.ambient({ kind: 'dust', color: 0x64e27a, rate: 2.2, area: p, y: [-0.35, 0.9] });
+    const eps = 0.08;
+    const touchN = !!poisonPits && poisonPits.some(o => o !== p && Math.abs(o.z1 - p.z0) < eps && o.x0 < p.x1 - eps && o.x1 > p.x0 + eps);
+    const touchS = !!poisonPits && poisonPits.some(o => o !== p && Math.abs(o.z0 - p.z1) < eps && o.x0 < p.x1 - eps && o.x1 > p.x0 + eps);
+    const touchW = !!poisonPits && poisonPits.some(o => o !== p && Math.abs(o.x1 - p.x0) < eps && o.z0 < p.z1 - eps && o.z1 > p.z0 + eps);
+    const touchE = !!poisonPits && poisonPits.some(o => o !== p && Math.abs(o.x0 - p.x1) < eps && o.z0 < p.z1 - eps && o.z1 > p.z0 + eps);
+    if (!touchN) { box(X0, -12, Z0, X1, -2, Z0 + 1, 0x1f3328); box(X0, -1, Z0, X1, -1, Z0 + 1, 0x425648); box(X0 + (touchW ? 0 : 2), -7, Z0 + 2, X1 - (touchE ? 0 : 2), -7, Z0 + 2, 0x4ee67c); }
+    if (!touchS) { box(X0, -12, Z1 - 1, X1, -2, Z1, 0x1f3328); box(X0, -1, Z1 - 1, X1, -1, Z1, 0x425648); }
+    if (!touchW) { box(X0, -12, Z0, X0 + 1, -2, Z1, 0x1f3328); box(X0, -1, Z0, X0 + 1, -1, Z1, 0x425648); }
+    if (!touchE) { box(X1 - 1, -12, Z0, X1, -2, Z1, 0x1f3328); box(X1 - 1, -1, Z0, X1, -1, Z1, 0x425648); }
+    const padN = touchN ? 0 : CELL, padS = touchS ? 0 : CELL, padW = touchW ? 0 : CELL, padE = touchE ? 0 : CELL;
+    const sr: Rect = { x0: p.x0 + padW, x1: p.x1 - padE, z0: p.z0 + padN, z1: p.z1 - padS };
+    if (poisonSurfRects) {
+      poisonSurfRects.push(sr);
+    } else {
+      const m = createWaterMesh(sr.x1 - sr.x0, sr.z1 - sr.z0, 0x24b454, { kind: 'poison', emissive: 0x12662e });
+      m.position.set((sr.x0 + sr.x1) / 2, -0.46, (sr.z0 + sr.z1) / 2); c.add(m);
+      c.ambient({ kind: 'dust', color: 0x52e878, rate: 2.2, area: p, y: [-0.35, 0.9] });
+    }
   } else if (kind === 'water') {
     // a dressed-stone kerb two cells wide at floor level (light outer course, a darker inner one), the stone wall going down inside it to
     // the water 0.56 m below the floor (the camera sees the far side's wall above the water: the drop), a near-black bed under the water
