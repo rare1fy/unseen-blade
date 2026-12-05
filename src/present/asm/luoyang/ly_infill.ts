@@ -12,7 +12,7 @@ import type { FixedPlan } from '../roomShape';
 import { M } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
 import {
-  frame, up, palaceWall, earthWall, charPost, ingots, qianfan, heap, rubble, emberHeap, fireBasin, smoke, fireLight, LY,
+  frame, up, palaceWall, earthWall, charPost, ingots, qianfan, heap, rubble, emberHeap, fireBasin, smoke, fireLight, blastFurnace, LY,
 } from './ly_kit';
 import { smallFurnace } from './ly_mint_props';
 
@@ -537,10 +537,12 @@ function wardCluster(
   }
 }
 
-/** Towering black-brick smelting foundry hall for Region 2 Boss Mint (ly_mint) */
+/** Towering black-brick smelting foundry hall for Region 2 Boss Mint (ly_mint):
+ *  - NW corner bastion (touchesW && touchesN): the monumental Blast Furnace (高炉) moved from center-north to the corner so the north cliff opens out!
+ *  - NE corner bastion (touchesE && touchesN): bellows foundry shed, iron chain winch tower & broken palace wall stub framing the vista! */
 function mintHall(
   c: Ctx, q: Rect, B: Bx, wc: number, dc: number, p: Place,
-  ext: { w: number; e: number; n: number; s: number; back: boolean; over: { w: number; e: number; n: number; s: number } },
+  ext: { w: number; e: number; n: number; s: number; back: boolean; nwFurnace?: boolean; neWinch?: boolean; over: { w: number; e: number; n: number; s: number } },
 ) {
   const ax0 = -ext.w, ax1 = wc - 1 + ext.e, az0 = -ext.n, az1 = dc - 1 + ext.s;
   B(ax0 - 1, -1, az0 - 1, ax1 + 1, -1, az1 + 1, LY.slag);
@@ -548,6 +550,56 @@ function mintHall(
   B(ax0, 6, az0, ax1, 6, az1, LY.charD);
 
   const U = up(B, 7);
+  // NW Corner Bastion: the great Blast Furnace towering on the left-north corner, pouring molten copper toward the canal!
+  if (ext.nwFurnace && wc >= 50 && dc >= 80) {
+    const fx = Math.floor(wc * 0.45), fz = 56;
+    const f = blastFurnace(U, fx, fz, true, Math.max(46, dc - fz - 4));
+    tryInfillLight(c, () => c.light([q.x0 + f.mouth[0] * CELL, (f.mouth[1] + 7) * CELL, q.z0 + (f.mouth[2] + 6) * CELL], 0xff7a2a, 4.2, 11));
+    tryInfillLight(c, () => c.light([q.x0 + f.top[0] * CELL, (f.top[1] + 10) * CELL, q.z0 + f.top[2] * CELL], 0xff9438, 2.8, 8));
+    if (typeof (c as Partial<Ctx>).flame === 'function') {
+      c.flame([q.x0 + fx * CELL, (98 + 7) * CELL, q.z0 + (fz - 4) * CELL], 0xff8a38, 0.26);
+    }
+    if (typeof (c as Partial<Ctx>).add === 'function') {
+      smoke(c, [q.x0 + f.top[0] * CELL, (f.top[1] + 9) * CELL, q.z0 + f.top[2] * CELL], { rate: 3.0, col: 0x3e3a37 });
+    }
+    // Iron-banded furnace buttress & slag pile framing the western cliff rim
+    heap(U, Math.max(ax0 + 16, fx - 44), fz + 44, 14, 12, 3, LY.slag, LY.charL);
+    ingots(U, Math.min(wc - 10, fx + 34), Math.min(dc - 12, fz + 58), 4);
+    return;
+  }
+
+  // NE Corner Bastion: charred bellows shed + heavy iron chain winch tower + broken Han palace wall squeezing the view north!
+  if (ext.neWinch && wc >= 50 && dc >= 80) {
+    const wx = Math.floor(wc * 0.5), wz = 48;
+    // Heavy black-brick & iron winch tower (anchored solidly down to plinth y = 0)
+    U(wx - 22, 0, wz - 22, wx + 22, 54, wz + 20, LY.brickD);
+    for (let y = 8; y < 54; y += 9) U(wx - 23, y, wz - 23, wx + 23, y + 1, wz + 21, LY.iron);
+    // Glowing crucible furnace mouth on the arena-facing west wall of the NE bastion
+    U(wx - 23, 2, wz - 8, wx - 22, 14, wz + 8, LY.charD);
+    U(wx - 23, 3, wz - 6, wx - 22, 12, wz + 6, LY.molten, 1);
+    U(wx - 23, 4, wz - 4, wx - 22, 9, wz + 4, LY.moltenL, 1);
+    tryInfillLight(c, () => c.light([q.x0 + (wx - 28) * CELL, 1.3, q.z0 + wz * CELL], 0xff7c28, 2.8, 8));
+    // Heavy overhead iron winch drum & timber A-frame (visual anchor for the bronze colossus's chains!)
+    U(wx - 26, 48, wz - 16, wx - 16, 62, wz + 16, LY.iron);
+    U(wx - 28, 52, wz - 12, wx - 18, 58, wz + 12, LY.ironL);
+    // Half-collapsed Han roof over the winch tower + tall soot chimney on outer east flank
+    imperialRoof(U, wx - 26, wx + 26, wz - 26, wz + 24, 55, { alongZ: true, cutMin: true, tiers: 2, th: 4, finials: false });
+    const chX = Math.min(ax1 - 10, wx + 28);
+    U(chX - 7, 0, wz - 7, chX + 7, 74, wz + 7, LY.brickD);
+    U(chX - 8, 34, wz - 8, chX + 8, 35, wz + 8, LY.iron);
+    U(chX - 8, 58, wz - 8, chX + 8, 59, wz + 8, LY.iron);
+    U(chX - 5, 75, wz - 5, chX + 5, 86, wz + 5, LY.char);
+    U(chX - 3, 86, wz - 3, chX + 3, 86, wz + 3, LY.ember, 1);
+    if (typeof (c as Partial<Ctx>).add === 'function') {
+      smoke(c, [q.x0 + chX * CELL, 94 * CELL, q.z0 + wz * CELL], { rate: 2.0, col: 0x3a3432 });
+    }
+    // Scorched red Han palace wall stub on the front-south flank + coal pile & coin moulds
+    palaceWall(U, 4, wc - 6, dc - 14, dc - 10, 26, { seed: p.seed + 11, plaster: 0.85, drops: [[4, 24, 14]] });
+    heap(U, 18, dc - 30, 10, 8, 3, LY.charD, LY.charL);
+    ingots(U, wc - 18, dc - 28, 3);
+    return;
+  }
+
   const H = ext.back ? 42 : 52;
   const wallH = H - 7;
   const midZ = Math.round((az0 + az1) * 0.45);
@@ -723,14 +775,17 @@ export function burntInfill(place: 'road' | 'ward' | 'mint'): NonNullable<Locale
     const over = roofOverhangs(rect, exits);
     const touchesOuter = touchesW || touchesE || touchesN;
 
-    // 1) Foundry Boss Room (ly_mint): black-brick smelting workshops bleeding off-camera on north/flanks
+    // 1) Foundry Boss Room (ly_mint): NW corner Blast Furnace & NE corner winch bastion (n = 0 so nothing hangs past the north cliff rim!)
     if (place === 'mint') {
+      const isBossMint = shape?.fixed?.id === 'mint';
       mintHall(c, rect, B, wc, dc, p, {
         w: touchesW && !blocksExitW ? 58 : 0,
         e: touchesE && !blocksExitE ? 58 : 0,
-        n: touchesN && !blocksExitN ? 48 : 0,
+        n: touchesN && !blocksExitN && !isBossMint ? 48 : 0,
         s: 0,
         back,
+        nwFurnace: isBossMint && touchesW && touchesN,
+        neWinch: isBossMint && touchesE && touchesN,
         over,
       });
       return;

@@ -25,12 +25,12 @@ const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
-uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB;
+uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB, uPauseFocus;
 varying vec2 vUv;
 ${HEARD_GLSL_DECL}
 ${UI_SCENE_GLSL}
 float lin(float d){ float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
-vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
+vec3 aces(vec3 x){ vec3 p = max(x, vec3(0.0)); const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((p*(a*p+b))/(p*(c*p+d)+e),0.0,1.0); }
 vec3 toSRGB(vec3 c){ vec3 s = max(c, vec3(0.0)); return mix(s * 12.92, 1.055 * pow(max(s, vec3(1e-5)), vec3(1.0/2.4)) - 0.055, step(0.0031308, s)); }
 vec3 safeHdr(vec3 v){ return vec3(v.r >= 0.0 && v.r < 64.0 ? v.r : 0.0, v.g >= 0.0 && v.g < 64.0 ? v.g : 0.0, v.b >= 0.0 && v.b < 64.0 ? v.b : 0.0); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
@@ -235,6 +235,18 @@ void main(){
   }
   // grade
   col *= uExposure;
+  if (uPauseFocus.x > 0.001) {
+    // Pause freeze-frame depth grade: keep the heroine (at uPauseFocus.y depth on the right third) crisp & bright while darkening background & left menu side by ~1 stop
+    float behind = smoothstep(uPauseFocus.y + 0.90, uPauseFocus.y + 2.50, d0);
+    float nearFloor = smoothstep(uPauseFocus.y - 1.15, uPauseFocus.y - 2.60, d0);
+    float leftMenu = 1.0 - smoothstep(0.28, 0.52, vUv.x);
+    float bg = clamp(max(max(behind, nearFloor * 0.55), leftMenu * 0.85), 0.0, 1.0) * uPauseFocus.x;
+    col *= mix(1.0, 0.44, bg);
+    float pl0 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(col, vec3(pl0), 0.22 * bg);
+    float heroBand = (1.0 - bg) * smoothstep(0.45, 0.62, vUv.x) * uPauseFocus.x;
+    col *= 1.0 + 0.08 * heroBand;
+  }
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(l), col, uSat * (1.0 - uDesat));
   col = aces(col);
@@ -474,7 +486,7 @@ void main(){
 }`;
 
 export const GRADE = {
-  ink: 0.85, exposure: 1.05, sat: 1.12, vig: 0.55, bloodVig: 0, desat: 0, cinemaInk: 0, memory: 0,
+  ink: 0.85, exposure: 1.05, sat: 1.12, vig: 0.55, bloodVig: 0, desat: 0, cinemaInk: 0, memory: 0, pauseDim: 0, pauseDepth: 6.8,
   lift: new THREE.Color(0.02, 0.015, 0.05), gain: new THREE.Color(1.0, 0.98, 1.02), inkCol: new THREE.Color(0.05, 0.03, 0.08),
   flash: 0, flashCol: new THREE.Color(1, 1, 1), split: 0, impact: 0,
   bloomStrength: 0.85, bloomRadius: 0.55, bloomThreshold: 1.05,   // 2026-11-13: only real glows bloom, not white cloth
@@ -486,7 +498,7 @@ const uniforms = () => ({
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
   uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uAoHigh: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 }, uDhContrast: { value: 1 }, uSmoothBloom: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() }, uAoCol: { value: new THREE.Color(0.12, 0.24, 0.34) }, uHazeCol: { value: new THREE.Color(0x162e3c) },
-  uDhFilterA: { value: new THREE.Vector4(0.46, 1.0, 0.0, 0.0) }, uDhFilterB: { value: new THREE.Vector4(0.48, 0.76, 1.0, 0.0) },
+  uDhFilterA: { value: new THREE.Vector4(0.46, 1.0, 0.0, 0.0) }, uDhFilterB: { value: new THREE.Vector4(0.48, 0.76, 1.0, 0.0) }, uPauseFocus: { value: new THREE.Vector4(0, 6.8, 0.66, 0.52) },
 });
 
 /** the art rows at pixel size 1 on a high-density screen (2× ≈ 450 rows, 3× ≈ 300): a 1080p desktop window's look */
@@ -666,6 +678,7 @@ export class Post {
     u.uDhContrast.value = cDhContrast;
     (u.uDhFilterA.value as THREE.Vector4).set(LOOK_TUNER.dhFilterMix, LOOK_TUNER.dhCyan, LOOK_TUNER.dhWarmth, LOOK_TUNER.dhShadowLift);
     (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint * (1 - lowCamK * 0.65), LOOK_TUNER.dhAccent, 0);
+    (u.uPauseFocus.value as THREE.Vector4).set(GRADE.pauseDim, GRADE.pauseDepth, 0.66, 0.52);
     u.uSmoothBloom.value = smoothOverPix ? 1 : 0;
     u.uAoStr.value = cAo; u.uAoHigh.value = QUALITY.tier === 'ultra' ? 1 : 0; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);
     u.uHazeStr.value = cHaze; (u.uHazeCol.value as THREE.Color).copy(RIG_STATE.fogColor);

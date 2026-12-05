@@ -79,6 +79,8 @@ export interface FixedPlan {
   closed: Array<Rect & { kind: 'door' | 'gate' | 'hollow' | 'barricade' }>;
   /** pits at the start that become floor: a drop-bridge (-) / a flooded causeway (w) */
   sunk: Array<Rect & { kind: 'drop' | 'flood' }>;
+  /** floor slabs built over baked pits (','): walkable initially, then sunk via blocks.sink during a boss phase shift */
+  collapsible?: Array<Rect & { kind: PitKind }>;
   /** the ways out on the box's edge (E): which side, the centre of the gap on the edge line */
   exits: Array<{ side: 'left' | 'right' | 'back'; x: number; z: number }>;
   covers: Array<{ x: number; z: number; big: boolean; kind?: CoverKind }>;
@@ -217,7 +219,7 @@ export class FloorGrid {
         if (pl) this.elev[k] = (pl.h ?? PLAT_H) <= LOW_PLAT_H + 0.05 ? 2 : 4;
       }
       if (sp.fixed?.closed.some(q => inR(q, x, z))) { this.c[k] = OUT; continue; }
-      if (sp.bridges.some(q => inR(q, x, z)) || inStone(x, z)) { this.c[k] = FLOOR; continue; }
+      if (sp.bridges.some(q => inR(q, x, z)) || inStone(x, z) || sp.fixed?.collapsible?.some(q => inR(q, x, z))) { this.c[k] = FLOOR; continue; }
       const p = sp.pits.find(q => inR(q, x, z));
       if (p) { this.c[k] = PIT; this.pitTypes[k] = p.kind === 'ditch' ? 0 : p.kind === 'molten' ? 2 : p.kind === 'poison' ? 3 : 1; continue; }
       this.c[k] = sp.solid.some(q => inR(q, x, z)) ? OUT : FLOOR;

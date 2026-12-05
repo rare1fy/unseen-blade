@@ -8,7 +8,7 @@
 // 图的外框就是这间屋的场地（PLAY）。每次进去都一模一样：形状、掩体、可破坏物、机关、出口照图摆，布景用这间屋自己的种子和时段天气。
 //
 // 图例：`#` 实地（地点的 infill 建房子 / 麦地）  `.` 地面  `+` 低月台（0.56m 半高台，单跳极顺或走两级广阶上）  `^` 高台（1.12m 体素高台，可跳上或走 `/` 广阶上）  `/` 阶梯（相邻并排自动合为广阶）  `:` 跳石墩（立在坑中的孤立石墩，需跳跃踏过）
-//   `~` 坑（水 / 沟，打下去会死，腾空可跃过窄渠）  `=` 桥  `-` 吊桥（斩断对岸/高处绳桩 `r` 放桥）  `w` 泡在水下的路（开闸前是坑）
+//   `~` 坑（水 / 沟，打下去会死，腾空可跃过窄渠）  `=` 桥  `-` 吊桥（斩断对岸/高处绳桩 `r` 放桥）  `w` 泡在水下的路（开闸前是坑）  `,` 可塌陷地砖（一阶段可走，底面已挖坑，转阶段由积木件逐排陷落）
 //   `D` 门（这一块打完开）  `G` 机关门（铜铃 / 全压板开）  `?` 空心暗墙（听风敲三下塌）  `X` 木栅（火油坛滑踢或远射引爆）
 //   `S` 起点  `E` 出口（在图的外沿上）  `B` 头目站位  `o` 掩体  `0` 大掩体  `j` 可破坏小件  `t` 会倒的立柱  `!` 火油坛
 //   `b` 铜铃  `r` 绳桩  `W` 闸轮  `P` 压板  `$` 奖励  `C` 小院摊位中心
@@ -548,31 +548,31 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 铸钱场（第二关头目 · XL码 22×19 · 专属去同质化设计）：
-    // 彻底撤掉妨碍骑兵冲锋的左右 4 块碎耳台！中央沸腾熔铜大坑 + 双石桥保留，外环跑马道拓宽至 4 格畅快周旋；
-    // 北端靠宫墙建一座宏大二级「司炉高台」（`+` 须弥月台 + 居中 4 格御路广阶 `////` → `^` 司炉高台），供跃台劈山与引诱阎虎撞台！
+    // 铸钱场（第二关头目 · XL码 22×19 · 「远、大、变」首领场样板）：
+    // 垫高 9 米的铸钱高台：北侧 14 格（27.4 米）全敞开低石栏，俯瞰三层燃烧洛阳；高炉挪至西北角，东北角为风箱绞盘残楼；
+    // 场中偏北横卧十几米半熔铜人（头、手、躯干成地形与掩体）；`,` 为一阶段石板覆盖、二阶段由北向南逐排陷落的熔铜区，塌出四座岛与两道窄石梁。
     id: 'mint', name: '铸钱场', locale: 'ly_mint', kind: 'boss', stages: 1, seed: 5502, time: 'night', weather: 'clear', pit: 'molten',
     coverKinds: ['mintPress'],
     rows: [
-      '#######...E.....######',
-      '#######.........######',
-      '#####............#####',
-      '#####.....B......#####',
-      '#####............#####',
+      '####.............E####',
       '####..............####',
-      '....o............o....',
-      '.....~~~=~~~~=~~~.....',
-      '.....~~~=~~~~=~~~....E',
-      '.....~~~=~~~~=~~~.....',
-      '.....~~~=~~~~=~~~.....',
-      '.....~~~=~~~~=~~~.....',
-      '.....~~~=~~~~=~~~.....',
-      '....o............o....',
-      '......................',
-      '#####............#####',
-      '#####.....S......#####',
-      '#####............#####',
-      '#####............#####',
+      '####..............####',
+      '####..............####',
+      '####......B.......####',
+      '####..............####',
+      ',,,,,,,.,,,,,,.,,,,,,,',
+      '.....,,.,,,,,,.,,.....',
+      '.....,,.,,,,,,.,,....E',
+      '.....,~=~~~~~~=~,.....',
+      '.....,,.,,,,,,.,,.....',
+      '.....,,.,,,,,,.,,.....',
+      '.....,,.,,,,,,.,,.....',
+      '.....,o........o,.....',
+      '######..........######',
+      '######..........######',
+      '######....S.....######',
+      '######..........######',
+      '######..........######',
     ],
   },
   {
@@ -1658,8 +1658,8 @@ export function mapStage(m: RoomMap): { x: number; z: number } {
 }
 
 // ---------------------------------------------------------------- map → plan
-const FLOORISH = '.^+/:SEBCo0jt!brWP$am';
-const LOW_FLOOR = '.SEBC=:-w';
+const FLOORISH = '.^+/:SEBCo0jt!brWP$am,';
+const LOW_FLOOR = '.SEBC=:-w,';
 /** Merge adjacent side-by-side stair cells sharing the same climb direction & elevation span into broad grand staircases. */
 function mergeRamps(raw: RampRect[]): RampRect[] {
   const out: RampRect[] = [];
@@ -1748,12 +1748,14 @@ export function mapShape(m: RoomMap): ShapePlan {
   ];
   const rawRamps: RampRect[] = [];
   const stones: Rect[] = [];
+  const collapsible = R(',').map(q => ({ ...q, kind: pitK }));
   const fixed: FixedPlan = {
     id: m.id, bellTrees: m.bellTrees, brokenBridge: m.brokenBridge,
     gapCue: m.gapCell ? [X0 + (m.gapCell[0] + 0.5) * MAP_CELL, Z0 + (m.gapCell[1] + 0.5) * MAP_CELL] : undefined,
     closed: [...R('D').map(q => ({ ...q, kind: 'door' as const })), ...R('G').map(q => ({ ...q, kind: 'gate' as const })),
       ...R('?').map(q => ({ ...q, kind: 'hollow' as const })), ...R('X').map(q => ({ ...q, kind: 'barricade' as const }))],
     sunk: [...R('-').map(q => ({ ...q, kind: 'drop' as const })), ...R('w').map(q => ({ ...q, kind: 'flood' as const }))],
+    ...(collapsible.length ? { collapsible } : {}),
     exits: [], covers: [], props: [], marks: [], stages: m.stages,
   };
   let enter: [number, number] = [(X0 + PLAY.x1) / 2, PLAY.z1 - 2.5];
@@ -1813,8 +1815,8 @@ export function mapShape(m: RoomMap): ShapePlan {
     };
   }
   const ramps = mergeRamps(rawRamps);
-  // the pits under bridges, drop-bridges and stepping stones too; a flooded path's pit is its own kind
-  const pits = [...R('~=-:').map(q => ({ ...q, kind: pitK })), ...R('w').map(q => ({ ...q, kind: 'flood' as const }))];
+  // the pits under bridges, drop-bridges and stepping stones first, then collapsible floor pits (so sp.pits[0] stays open molten/water)
+  const pits = [...R('~=-:').map(q => ({ ...q, kind: pitK })), ...R('w').map(q => ({ ...q, kind: 'flood' as const })), ...collapsible];
   return {
     id: 'map', k: { x: 0, z: 0 }, box, solid: R('#'), pits, bridges: R('='),
     ...(stones.length ? { stones } : {}),

@@ -180,7 +180,8 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
         return true;
       };
       // 1) the landmark (its own checks are warnings: a landmark that breaks the rules is a locale bug, still shown so QA sees it)
-      if (layout.landmark && loc.landmarks.length) {
+      // (mint boss room has an open 9m cliff north of PLAY.z0 with the blast furnace moved to the NW corner bastion)
+      if (layout.landmark && loc.landmarks.length && roomId !== 'mint') {
         const lm = loc.landmarks.find(l => l.id === spec.landmark) ?? loc.landmarks[Math.floor(r(1) * loc.landmarks.length)];
         tryPlace(lm, layout.landmark.x, layout.landmark.z, 0, 2, 'landmark', { strict: false });
       }
@@ -189,6 +190,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       const slots = [...layout.slots].sort((a, b) => SIZE_RANK[b.size] - SIZE_RANK[a.size] || a.id.localeCompare(b.id));
       for (const [si, sl] of slots.entries()) {
         yield;
+        if (roomId === 'mint' && sl.z - sl.d * 0.5 < PLAY.z0 + 0.5) continue;
         const fitK = (g: Group) => { const d = SIZE_RANK[sl.size] - SIZE_RANK[g.size]; return d === 0 ? 3 : d === 1 ? 1 : 0.25; };
         const cand = weightedOrder(pool.map(g => ({ ...g, weight: (g.weight ?? 1) * fitK(g) })), r, 100 + si * 37).filter(g => fits(g, sl, !g.seasons || g.seasons.includes(spec.season)));
         let ok = false;
@@ -214,6 +216,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           yield;
           const g = fill[t % fill.length], s: -1 | 1 = r(950 + t) < 0.5 ? -1 : 1;
           const x = s * (PLAY.x1 + (STAGE_BIG.on ? 1.2 : 0.6) + g.foot.w / 2 + r(960 + t) * 4.2), z = SZ(-9.5) + r(970 + t) * (SZ(4.5) - SZ(-9.5));
+          if (roomId === 'mint' && z < PLAY.z0 + 1.5) continue;
           if ((count.get(g.id) ?? 0) >= (g.max ?? 3)) continue;
           if (tryPlace(g, x, z, s, 300 + t, 'filler', { strict: true })) n++;
           else if (ASM_QA.reports) report.rejected.pop();   // filler misses are expected (it probes for room), keep them out of the report

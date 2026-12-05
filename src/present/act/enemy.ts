@@ -159,6 +159,8 @@ export interface FoeWorld {
   clamp(p: THREE.Vector3, r: number): void;
   /** 11-18 屋子形态 (asm/roomShape.ts): a projectile's clamp — the walls stop it, the pits don't (absent = clamp) */
   clampAir?(p: THREE.Vector3, r: number): void;
+  /** 12-05 首领场转阶段回调（如铸钱场阎虎半血触发断链滚首与地面陷落） */
+  onBossPhase2?(f: Foe): void;
   /** a foe's own clamp: knocked back hard or thrown, it can go over a pit's edge (and falls); walking, the edge holds it (absent = clamp) */
   clampFoe?(f: Foe): void;
   /** the way round to the hero over the floor grid: a unit direction to walk, or null = straight at her (absent = always straight) */
