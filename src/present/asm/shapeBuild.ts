@@ -145,6 +145,33 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
         for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x363a44);
         box(s0, 0, b0, s1, 4, b1, 0x3c414d);
         box(s0, 5, b0, s1, 6, b1, 0x545a68);
+      } else if (sp.fixed?.id === 'nr1_boss_yard' && (
+        (run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1)
+        || (run.along === 'z' && run.out > 0 && Math.abs(L - M(sp.box.x1)) <= 1)
+      )) {
+        // Loess Plateau conscript camp north & east rims: low weathered timber palisade (max y = 9 => 0.63m, never blocks the plateau road & chain-gang vista!)
+        // West-north breakable fence span (-11.0 .. -0.8m) keeps only a low earth/timber sill so YardSetpiece builds the smashable wooden palisade right on top!
+        if (run.along === 'x') {
+          for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x484238);
+          box(s0, 0, b0, s1, 2, b1, 0x4c4438);
+          const brk0 = M(-11.2), brk1 = M(-0.6);
+          for (let x = s0 + 2; x <= s1 - 2; x += 10) {
+            if (x >= brk0 && x <= brk1) continue; // dynamic smashable palisade built in YardSetpiece!
+            box(x - 1, 3, b0 + 1, x + 1, 8, b1 - 1, 0x7c5e3c);
+            box(x - 1, 9, b0 + 1, x + 1, 9, b1 - 1, 0x9c7a50);
+          }
+          // Horizontal timber rails outside the breakable span
+          if (s0 < brk0) { box(s0, 5, b0 + 1, Math.min(s1, brk0 - 1), 6, b1 - 1, 0x8e6e48); }
+          if (s1 > brk1) { box(Math.max(s0, brk1 + 1), 5, b0 + 1, s1, 6, b1 - 1, 0x8e6e48); }
+        } else {
+          for (let Z = s0; Z <= s1; Z++) for (let X = b0; X <= b1; X++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x484238);
+          box(b0, 0, s0, b1, 2, s1, 0x4c4438);
+          box(b0 + 1, 5, s0, b1 - 1, 6, s1, 0x8e6e48);
+          for (let z = s0 + 2; z <= s1 - 2; z += 10) {
+            box(b0 + 1, 3, z - 1, b1 - 1, 8, z + 1, 0x7c5e3c);
+            box(b0 + 1, 9, z - 1, b1 - 1, 9, z + 1, 0x9c7a50);
+          }
+        }
       } else if (sp.fixed?.id === 'nr2_boss_kiln' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
         // Elevated alchemy kiln terrace north rim: low cool dark-bluestone parapet + bronze cap bollards (max y = 9 => 0.63m, leaves sunken Medicine Valley wide open!)
         for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x262f3a);
@@ -224,6 +251,27 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
         const ax = cA + s * (half + 2);
         box(ax - 2, 0, b0, ax + 2, 8, b1, 0x3e2a20);
         box(ax - 2, 9, b0, ax + 2, 9, b1, 0x8e1e18);
+      }
+      continue;
+    }
+    if (sp.fixed?.id === 'nr1_boss_yard' && (
+      (q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2)
+      || (q.along === 'z' && Math.abs(M(q.x) - M(sp.box.x1)) <= 2)
+    )) {
+      // Open low timber gate posts for nr1_boss_yard north & east exits (never blocks the loess plateau vista!)
+      const cA = M(q.along === 'x' ? q.x : q.z), half = Math.round(M(q.w) / 2);
+      const b0 = M(q.along === 'x' ? q.z : q.x) - T, b1 = b0 + T - 1;
+      for (const s of [-1, 1]) {
+        const ax = cA + s * (half + 2);
+        if (q.along === 'x') {
+          box(ax - 2, 0, b0, ax + 2, 10, b1, 0x705436);
+          box(ax - 2, 11, b0, ax + 2, 11, b1, 0x9c7a50);
+          box(ax - 1, 12, b0 + 1, ax + 1, 13, b1 - 1, 0x5e6872);
+        } else {
+          box(b0, 0, ax - 2, b1, 10, ax + 2, 0x705436);
+          box(b0, 11, ax - 2, b1, 11, ax + 2, 0x9c7a50);
+          box(b0 + 1, 12, ax - 1, b1 - 1, 13, ax + 1, 0x5e6872);
+        }
       }
       continue;
     }

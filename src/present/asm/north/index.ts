@@ -59,6 +59,24 @@ function nr1Floor(c: Ctx, f: FloorArg) {
   }
 }
 
+// ------------------------------------------------------------------ 1b. 北一首领场 · 捉夫囚营（压暗偏冷偏灰的土黄与灰褐大块，绝不与黄巾同色；暖橙只留黄昏天际与火墙）
+function nr1YardFloor(c: Ctx, f: FloorArg) {
+  const cxM = (PLAY.x0 + PLAY.x1) * 0.5;
+  paintGround(c, (X, Z, x, z) => {
+    if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
+      return 0x383632;
+    }
+    // Broad darkened cool ash-ochre & grey-brown slabs (cool/desaturated vs warm Yellow Turban!) so raw timber watchtower, logs, hero, Li Feng, and orange fire pop!
+    const px = Math.floor(X / 44), pz = Math.floor(Z / 44);
+    const broad = ((px * 53 + pz * 29) & 3);
+    if (onPath(f.layout, x, z) || Math.abs(x - cxM) <= 2.6) {
+      return flagstone(X, Z, 32, 26, 0x4f4d47, 0x3b3a35, 0x56544e);
+    }
+    if (broad === 0) return flagstone(X, Z, 36, 30, 0x43423d, 0x33322e, 0x4a4843);
+    return flagstone(X, Z, 36, 30, 0x4a4842, 0x383733, 0x514f49);
+  });
+}
+
 // ------------------------------------------------------------------ 2. 北二 · 毒雾药谷 & 百草丹炉台
 function nr2Floor(c: Ctx, f: FloorArg) {
   const cxM = (PLAY.x0 + PLAY.x1) * 0.5;
@@ -260,22 +278,24 @@ export const nr1Yard: Locale = {
   id: 'nr1_yard', name: '捉夫囚营', theme: 'north',
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N1_LANDMARKS, groups: N1_GROUPS, filler: N1_FILLER,
-  seasons: ['autumn'], times: ['overcast'], weathers: ['mist'],
+  seasons: ['autumn'], times: ['dusk'], weathers: ['mist'],
   mood: {
-    ...mN1,
-    bg: 0x565e68, fog: 0x7d848c, fogD: 0.016,
-    skyTop: 0x505456, skyMid: 0x7c7a70, skyHor: 0xb0a48c, skyDisc: [-0.42, 0.21, -1], skyDiscCol: [0.90, 0.82, 0.64],
+    // Dusk golden-orange ONLY in sky & distant Loess Plateau vista; cool twilight fill + crisp directional key makes raw timber, hero, and Li Feng pop over darkened ash-ochre floor!
+    ...moodFor('dusk', 'autumn', 'mist'),
+    bg: 0x4c403c, fog: 0x6a554a, fogD: 0.0088, mistA: 0.0,
+    skyTop: 0x262a3c, skyMid: 0x624d50, skyHor: 0xd98a4a,
+    skyDisc: [0.06, 0.14, -1], skyDiscCol: [1.05, 0.72, 0.36],
     skyStyle: {
-      horGlow: 0xcec0a0, groundCol: 0x867e6e,
-      cloudCol: 0x807a6e, cloudTop: 0x9e9688, cloudLit: 0xc2b498,
-      stars: 0, cloudCover: 0.82, discKind: 'haze', discSize: 0.044, glowAz: -0.40, glowFocus: 0.24, drift: 1.45,
+      horGlow: 0xee9a4e, groundCol: 0x52453b,
+      cloudCol: 0x5e4a4a, cloudTop: 0x8e6754, cloudLit: 0xe69c58,
+      stars: 0.08, cloudCover: 0.56, discKind: 'haze', discSize: 0.052, glowAz: 0.06, glowFocus: 0.34, drift: 1.2,
     },
-    earth: [0x847f74, 0x7c776c, 0x746f64], mist: 0x92989e, mistA: 0.12,
-    hemiSky: 0xa0acb8, hemiGround: 0x747066, hemiI: 1.52,
-    moon: 0xd4d8de, moonI: 2.3, key: 0xb8c0c8, keyI: 0.92,
-    moonPos: [-22, 7.0, -9], exposure: 1.12,
+    earth: [0x44423d, 0x3c3a35, 0x35332f],
+    hemiSky: 0x94a8c2, hemiGround: 0x3f3e3a, hemiI: 1.90,
+    moon: 0xe6c8a8, moonI: 1.95, key: 0xf4dec4, keyI: 2.95,
+    moonPos: [-18, 8.5, -14], exposure: 1.15,
   },
-  floor: noZones(nr1Floor), far: nr1Far(true), dress: nr1Dress, infill: northInfill('n1'),
+  floor: noZones(nr1YardFloor), far: nr1Far(true), dress: nr1Dress, infill: northInfill('n1'),
 };
 
 export const nr2Mire: Locale = {

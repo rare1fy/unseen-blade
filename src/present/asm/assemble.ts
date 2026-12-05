@@ -186,7 +186,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       if (def.mood.sky) {
         for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx|nr\d|hs)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
         const theme = themeForLocale(spec.locale, { season: spec.season, weather: spec.weather, time: spec.time });
-        if (theme && roomId !== 'baimen' && roomId !== 'wl_flagship' && roomId !== 'cx_hall' && roomId !== 'nr2_boss_kiln') {
+        if (theme && roomId !== 'baimen' && roomId !== 'wl_flagship' && roomId !== 'cx_hall' && roomId !== 'nr2_boss_kiln' && roomId !== 'nr1_boss_yard') {
           const hOpts = roomId === 'hj_boss_temple'
             ? { theme, mood: def.mood, seed: spec.seed, inner: { x0: -65, x1: 65, z0: -92, z1: 28 }, radiusScale: 1.25 }
             : { theme, mood: def.mood, seed: spec.seed };
@@ -220,7 +220,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       };
       // 1) the landmark (its own checks are warnings: a landmark that breaks the rules is a locale bug, still shown so QA sees it)
       // (mint, hj_boss_temple & baimen boss rooms open north onto elevated cliff vistas instead of static north landmarks)
-      const openNorthBoss = roomId === 'mint' || roomId === 'hj_boss_temple' || roomId === 'baimen' || roomId === 'wl_flagship' || roomId === 'cx_hall' || roomId === 'nr2_boss_kiln';
+      const openNorthBoss = roomId === 'mint' || roomId === 'hj_boss_temple' || roomId === 'baimen' || roomId === 'wl_flagship' || roomId === 'cx_hall' || roomId === 'nr2_boss_kiln' || roomId === 'nr1_boss_yard';
       if (layout.landmark && loc.landmarks.length && !openNorthBoss) {
         const lm = loc.landmarks.find(l => l.id === spec.landmark) ?? loc.landmarks[Math.floor(r(1) * loc.landmarks.length)];
         tryPlace(lm, layout.landmark.x, layout.landmark.z, 0, 2, 'landmark', { strict: false });
