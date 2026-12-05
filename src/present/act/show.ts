@@ -42,6 +42,8 @@ import { arenaPlan, bigStage, SOUTH_WALL_H, styleOf, wallHOf, type ArenaPlan } f
 import { FloorGrid, FLOOR, OUT, PIT, PLAT_H, makeShape, pickShape, SHAPE_K, SHAPE_CN, type ShapeId, type PitKind } from '../asm/roomShape';
 import { Solids, SLAM, slamSpeed, type Push } from './solids';
 import { Breakables } from './breakables';
+import { Blocks } from './blocks';
+import { blocksDemo } from './blocksDemo';
 import { Gates, GateGlow } from './gates';
 import { UI_LOOK } from '../look/uiLook';
 import { sayMerchant, setHurtBreath, warmLines, warmVoicePacks, warmVoiceFile } from '../../audio/voice';
@@ -4735,6 +4737,18 @@ export class ActShow {
     if (saved) return this.resumeRun(saved);
     return this.enterYard();
   }
+  /** 12-05 破坏系统 (act/blocks.ts): the room's block pieces — what a blade cuts through, what collapses, the debris, the scars */
+  blocks = new Blocks({
+    root: () => this.stage?.root ?? null,
+    groundAt: (x, z) => this.grid ? this.grid.groundAt(x, z) : 0,
+    grid: () => this.grid, solids: () => this.solids, refreshNav: () => this.refreshGridBlocks(),
+    hurt: o => {
+      const from = V3(o.x, 0.5, o.z), sh = { k: 'rect' as const, len: o.len, w: o.w };
+      for (const f of this.foes.slice()) if (f.st !== 'dead' && f.kind !== 'dummy' && inside(sh, o.x, o.z, o.yaw, f.pos.x, f.pos.z, f.d.r)) this.hitFoe(f, o.dmgFoe, from, { knock: 1.2, heavy: true, kind: 'school', stagger: isBoss(f) ? 0 : o.down });
+      const h = this.hero; if (h?.alive && h.y < 0.6 && !h.iframe && inside(sh, o.x, o.z, o.yaw, h.pos.x, h.pos.z, 0.38)) this.hurtHero(o.dmgHero, from);
+    },
+    sunk: r => { const h = this.hero; if (h?.alive && h.y < 0.1 && h.pos.x > r.x0 && h.pos.x < r.x1 && h.pos.z > r.z0 && h.pos.z < r.z1) this.onHeroLand(h.pos, h.r); },
+  });
   solids = new Solids(); props: Breakables | null = null; gates: Gates | null = null; leaves: Leaves | null = null; private gustT = 0; arena: ArenaPlan | null = null; private lastPush: Push | null = null; private slamAt = new WeakMap<Foe, number>();
   /** 11-18 屋子形态: this room's floor grid (null = the act-19 rectangle), the shapes of the run's last rooms, a forced shape (__dh.shape) */
   grid: FloorGrid | null = null; private shapes: ShapeId[] = []; private forceShape: ShapeId | null = null; private forceSeed: number | null = null;
@@ -5423,6 +5437,9 @@ export class ActShow {
       tileStats: () => { const o = { ...TILE_STATS }; TILE_STATS.frames = TILE_STATS.rebuilds = TILE_STATS.byCam = TILE_STATS.byTile = TILE_STATS.byGroup = 0; TILE_STATS.rebuildMs = TILE_STATS.passMs = 0; return o; },
       bladeTimes: () => bladeTimes.map(m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v)]))),
       bladeDemo: (ms = 800, cover: 'bamboo' = 'bamboo') => withLoadingBlade(() => new Promise<void>(r => setTimeout(r, ms)), cover),
+      /** 12-05 破坏系统: the block pieces at work near her — 'slice' | 'collapse' | 'topple' | 'floor' | 'scar' | 'row' (a row of bamboo to cut) | 'all' */
+      blocksDemo: (kind = 'all') => blocksDemo(this.blocks, this.props, this.hero?.pos ?? V3(), this.grid, kind),
+      blocks: () => this.blocks,
       /** 11-18 定死的屋子: enter this drawn room (asm/roomMaps.ts id) with its actual region's waves, boss or stations */
       room: (id: string, type?: RoomType) => {
         const m = MAP_BY_ID[id]; if (!m) return null;
@@ -6387,7 +6404,7 @@ export class ActShow {
     setWaterWeather(spec.weather);
     yield;
     if (isYard) Object.assign(PLAY, HIDEOUT.floor);   // act-20: the hideout 断碑古窑 (hideout.ts) is the yard now — its own stage and floor
-    this.solids.clear(); this.props?.dispose(); this.props = null; this.botWp = 0;
+    this.solids.clear(); this.props?.dispose(); this.props = null; this.botWp = 0; this.blocks.reset();
     if (P.fixtures) this.solids = P.fixtures.solids;
     if (isYard) this.syncHideoutSolids();
     if (this.arena && this.stage) {
@@ -6399,6 +6416,7 @@ export class ActShow {
         yield* this.props.buildSteps(this.arena.props, this.arena.covers);
       }
       if (this.props) {
+        this.props.blocks = this.blocks;
         this.props.groundAt = this.grid ? (x, z) => this.grid!.groundAt(x, z) : null;
         this.props.slideBlocked = (x, z, rr) => {
           if (!this.grid) return x < PLAY.x0 + rr || x > PLAY.x1 - rr || z < PLAY.z0 + rr || z > PLAY.z1 - rr;
@@ -9403,6 +9421,20 @@ export class ActShow {
     if (f.st !== 'stagger' && f.airV == null) return;
     if (slamSpeed(f.vel.x, f.vel.z, lp.nx, lp.nz) < SLAM.minSpeed) return;
     const last = this.slamAt.get(f) ?? -9; if (clock.time - last < SLAM.cooldown) return; this.slamAt.set(f, clock.time);
+    // 12-05 撞穿: a body sent flying goes straight through what is low and wooden (a fence, a rack, bamboo, a screen): it breaks,
+    // its bits go on along the flight, and the body with it (slowed) — still taking the knock of having hit something
+    if (lp.s.kind !== 'wall' && this.props?.soft(lp.s)) {
+      const sp = Math.hypot(f.vel.x, f.vel.z), d: [number, number] = sp > 1e-3 ? [f.vel.x / sp, f.vel.z / sp] : [-lp.nx, -lp.nz];
+      const r = this.props.smashThrough(lp.s.x, lp.s.z, 0.08, d, sp, this.targets());
+      if (r.broke) {
+        const keep = Math.max(sp * 0.9, 9), vx = d[0] * keep, vz = d[1] * keep;
+        this.applyProps(r); shake(0.12 * TUNE.shake);
+        if (r.hard) this.hitFoe(f, SLAM.dmg, f.pos.clone().addScaledVector(V3(d[0], 0, d[1]), f.d.r), { knock: 0, heavy: true, kind: 'school', stagger: isBoss(f) ? 0 : SLAM.stun });
+        // (the knock of it does not stop the body: it goes on through what gave way, with enough left to come out the far side)
+        if (f.hp > 0) { f.vel.x = vx; f.vel.z = vz; }
+        return;
+      }
+    }
     const vn = f.vel.x * lp.nx + f.vel.z * lp.nz; f.vel.x -= vn * lp.nx * 1.4; f.vel.z -= vn * lp.nz * 1.4;   // a little bounce off it
     const at = f.pos.clone().addScaledVector(V3(lp.nx, 0, lp.nz), -f.d.r);
     if (lp.s.kind === 'prop') { const r = this.props?.hitCircle(at.x, at.z, 0.35, { src: 'slam', heavy: true, dir: [-lp.nx, -lp.nz] }, this.targets()); if (r) this.applyProps(r); if (!lp.s.slam) return; }
@@ -9779,7 +9811,8 @@ export class ActShow {
         n++;
       }
     }
-    if (this.props) this.applyProps(this.props.hitSeg(o.from, to, 1.25, { src: 'hero', heavy: true }, this.targets()));
+    if (this.props) this.applyProps(this.props.hitSeg(o.from, to, 1.25, { src: 'hero', heavy: true, cleave: true }, this.targets()));
+    this.blocks.scar((o.from.x + to.x) / 2, (o.from.z + to.z) / 2, 'line', { dir: [dir.x, dir.z], len: Math.min(4.5, o.from.distanceTo(to) * 0.7) });
     this.generalEvent?.strike({ k: 'seg', ax: o.from.x, az: o.from.z, bx: to.x, bz: to.z, r: 1.25 });
     this.feel('rel', true, Math.max(1, n), dir);
     cue('boom', 0.72); shake(0.28 * TUNE.shake);
@@ -9811,7 +9844,7 @@ export class ActShow {
         if (o.lv >= 2 && (f.st as string) !== 'dead') { interruptFoe(f, 1.4); f.a.tint(0x88cde4, 0.65); }
       }
     }
-    if (this.props) this.applyProps(this.props.hitSeg(o.a, o.b, o.r, { src: 'hero', heavy: true }, this.targets()));
+    if (this.props) this.applyProps(this.props.hitSeg(o.a, o.b, o.r, { src: 'hero', heavy: true, cleave: true }, this.targets()));
     this.generalEvent?.strike({ k: 'seg', ax: o.a.x, az: o.a.z, bx: o.b.x, bz: o.b.z, r: o.r });
     this.feel('rel', true, Math.max(1, hits + popped), ab.clone());
     if (popped > 0) cue('bladeRing', 0.9);
@@ -9839,7 +9872,7 @@ export class ActShow {
       if (this.intent >= 3) this.startQte(); else this.addIntent(0.50);
       if (o.lv >= 2 && killed) this.hero.freeFlash = true;
     }
-    if (this.props) this.applyProps(this.props.hitSeg(o.from, o.to, o.r, { src: 'hero', heavy: true }, this.targets()));
+    if (this.props) this.applyProps(this.props.hitSeg(o.from, o.to, o.r, { src: 'hero', heavy: true, cleave: true }, this.targets()));
     this.generalEvent?.strike({ k: 'seg', ax: o.from.x, az: o.from.z, bx: o.to.x, bz: o.to.z, r: o.r });
     this.feel('rel', true, Math.max(1, n), ab.clone());
     return n;
@@ -9895,6 +9928,7 @@ export class ActShow {
       }
     }
     if (this.props) this.applyProps(this.props.hitArc(o.from, o.yaw, o.range, o.half, { src: 'hero', heavy: o.heavy }, this.targets()));   // act-19
+    if (o.kind === 'k5' && o.heavy) this.blocks.scar(o.from.x + fx * 1.2, o.from.z + fz * 1.2, 'line', { dir: [fx, fz], len: 1.5 });   // (12-05 重招留痕)
     if (this.generalEvent) {
       this.generalEvent.strike({ k: 'arc', x: o.from.x, z: o.from.z, yaw: o.yaw, range: o.range + 0.35, half: o.half + 0.15 });
       if (o.heavy || o.counter) this.generalEvent.deflectBolts(o.from, o.yaw, o.range + 0.5, false);
@@ -9955,7 +9989,7 @@ export class ActShow {
         this.hitFoe(f, o.dmg, q, { knock: o.knock, heavy: true, kind: o.kind ?? 'rel' }); n++;
       }
     }
-    if (this.props) this.applyProps(this.props.hitSeg(o.a, o.b, o.r, { src: 'hero', heavy: true }, this.targets()));   // act-19
+    if (this.props) this.applyProps(this.props.hitSeg(o.a, o.b, o.r, { src: 'hero', heavy: true, cleave: (o.kind ?? 'rel') === 'rel' || o.kind === 'rel2' }, this.targets()));   // act-19 (12-05: 一闪 cuts what stands on its line clean through)
     this.generalEvent?.strike({ k: 'seg', ax: o.a.x, az: o.a.z, bx: o.b.x, bz: o.b.z, r: o.r + 0.25 });
     if ((o.kind ?? 'rel') === 'rel' || o.kind === 'rel2') {
       // 11-18 一闪 → act-109 / act-138: sculpted wide white-gold Iai cleave ribbon; 追步 (rel2) adds crisp pivot chime & steel-gold ring
@@ -10833,6 +10867,7 @@ export class ActShow {
       n++;
     }
     if (this.props) this.applyProps(this.props.hitCircle(o.at.x, o.at.z, o.r, { src: 'hero', heavy: true, slide: true, dir: [Math.sin(o.yaw), Math.cos(o.yaw)] }, this.targets()));   // act-19
+    this.blocks.scar(o.at.x, o.at.z, 'slam', { r: Math.min(1.6, o.r * 0.62) });   // (12-05 重招留痕)
     const slammedPlates = this.pieces?.hitSlam(o.at.x, o.at.z, o.r, o.at.y) ?? 0;
     if (slammedPlates > 0) this.tut?.notifyPlungePlate?.();
     const widSlam = this.hero?.weaponId ?? 'hanshan';
@@ -13605,6 +13640,7 @@ export class ActShow {
     this.hitArcs.update(rdt, h.pos);
     (this.barks ??= new Barks(this.L)).update(rdt, (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on, this.banner.bottomY);
     if (this.props && this.phase !== 'pick') this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
+    this.blocks.update(dt);
     this.gates?.update(dt);
     if (this.pieces && this.hero) {
       const bodies = this.pieces.plates.length ? this.foes.filter(f => f.st !== 'dead').map(f => ({ pos: f.pos, r: f.d.r })) : [];

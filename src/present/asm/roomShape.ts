@@ -211,6 +211,12 @@ export class FloorGrid {
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) if (inR(this.cx(i), this.cz(j))) this.c[j * this.nx + i] = kind;
     this.fields.clear(); this.zl = null;
   }
+  /** 12-05 积木件: a piece of floor gave way (act/blocks.ts sink / collapse): the cells under r are a pit of this kind from now on */
+  setPit(r: Rect, kind: PitKind) {
+    const t = kind === 'ditch' ? 0 : kind === 'molten' ? 2 : kind === 'poison' ? 3 : 1;
+    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) { const x = this.cx(i), z = this.cz(j); if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) { this.c[j * this.nx + i] = PIT; this.pitTypes[j * this.nx + i] = t; } }
+    this.fields.clear(); this.zl = null;
+  }
   private zl: Int16Array | null = null;
   /** the floor cut into pieces by what is shut now (4-neighbour): a label per cell (−1 = not floor) — a drawn room's zones */
   zones(): Int16Array {
