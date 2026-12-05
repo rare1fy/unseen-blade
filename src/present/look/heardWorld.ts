@@ -93,6 +93,8 @@ export const HEARD_GLSL_MAIN = `
         }
       }
     }
+    // Heard-exempt actors / giant hand / glowing warnings write alpha ~0.91 (>= 0.88 so occlusion pass ignores them)
+    if (c0.a > 0.885 && c0.a < 0.985) { hvis = 1.0; hadd = vec3(0.0); }
     col = col * hvis + hadd;
     if (uHeardFig > 0.001 && c0.r > 0.8 && max(c0.g, c0.b) < c0.r * 0.16) col = vec3(1.0, 0.105, 0.075) * (c0.r * c0.r * uHeardFig);
   }
@@ -172,6 +174,18 @@ export function heardSnuff(x: number, z: number, r: number) {
   const ix0 = Math.max(0, Math.round((x - r - S.x0) / C)), ix1 = Math.min(N - 1, Math.round((x + r - S.x0) / C) - 1);
   const iz0 = Math.max(0, Math.round((z - r - S.z0) / C)), iz1 = Math.min(N - 1, Math.round((z + r - S.z0) / C) - 1);
   for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) t0[iz * N + ix] = UNHEARD;
+}
+/** every block OUTSIDE the square of half-side r centred on (x, z) goes dark at once (shrinking the heard courtyard) */
+export function heardSnuffOutside(x: number, z: number, r: number) {
+  if (!S.on || !S.t0) return;
+  const C = HEARD_CELL, t0 = S.t0;
+  const ix0 = Math.round((x - r - S.x0) / C), ix1 = Math.round((x + r - S.x0) / C) - 1;
+  const iz0 = Math.round((z - r - S.z0) / C), iz1 = Math.round((z + r - S.z0) / C) - 1;
+  for (let iz = 0; iz < N; iz++) {
+    const outZ = iz < iz0 || iz > iz1;
+    const row = iz * N;
+    for (let ix = 0; ix < N; ix++) if (outZ || ix < ix0 || ix > ix1) t0[row + ix] = UNHEARD;
+  }
 }
 /** is the block at (x, z) in place (heard and locked in)? */
 export function heardAt(x: number, z: number) {
