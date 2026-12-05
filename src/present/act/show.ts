@@ -162,6 +162,8 @@ import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './gi
 import { MintSetpiece } from './mintSetpiece';
 import { TempleSetpiece } from './templeSetpiece';
 import { BaimenSetpiece } from './baimenSetpiece';
+import { FlagshipSetpiece } from './flagshipSetpiece';
+import { flagshipLayout } from '../asm/wulin/wl_flagship_vista';
 import { RewardFeed } from './rewardFeed';
 import { Duel, type DuelHost } from './qte';
 /** 11-17: the 刀谱 links the first few openings of which are slowed down to teach them (二段跳 is no link; 穿风斩 / 劈山 / 回锋斩 are known from the start) */
@@ -656,6 +658,7 @@ export class ActShow {
   private mintSetpiece: MintSetpiece | null = null;
   private templeSetpiece: TempleSetpiece | null = null;
   private baimenSetpiece: BaimenSetpiece | null = null;
+  private flagshipSetpiece: FlagshipSetpiece | null = null;
   private proAhead: ProJob | null = null;
   private dropPro() {
     const j = this.proAhead; this.proAhead = null;
@@ -5602,6 +5605,8 @@ export class ActShow {
       templeShift: () => { this.templeSetpiece?.startShift(); return this.templeSetpiece?.state() ?? null; },
       baimenState: () => this.baimenSetpiece?.state() ?? null,
       baimenShift: () => { this.baimenSetpiece?.startShift(); return this.baimenSetpiece?.state() ?? null; },
+      flagshipState: () => this.flagshipSetpiece?.state() ?? null,
+      flagshipShift: () => { this.flagshipSetpiece?.startShift(); return this.flagshipSetpiece?.state() ?? null; },
       giantHand: (arg?: boolean | 'model' | 'only') => {
         if (typeof arg === 'boolean') { setGiantHand(arg); return giantHandOn(); }
         const startInCourt = async () => {
@@ -6578,6 +6583,7 @@ export class ActShow {
     this.mintSetpiece?.dispose(); this.mintSetpiece = null; setTeleHighContrast(false);
     this.templeSetpiece?.dispose(); this.templeSetpiece = null;
     this.baimenSetpiece?.dispose(); this.baimenSetpiece = null;
+    this.flagshipSetpiece?.dispose(); this.flagshipSetpiece = null;
     if (this.allyGen) { this.allyGen.dispose(); this.allyGen = null; }
     if (this.generalEvent) { this.generalEvent.dispose(); this.generalEvent = null; }
     this.duelGen = null;
@@ -6883,6 +6889,56 @@ export class ActShow {
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
     }
+    // 乌林楼船首领场（双船连环铁索阵 + 像素火 Blaze 燃烧远景 + 进场亮相镜头 + 二阶段火烧沉船、倒桅、断舷、落跳板）
+    if (this.arena?.shape?.fixed?.id === 'wl_flagship' && this.stage && this.grid) {
+      this.flagshipSetpiece = new FlagshipSetpiece({
+        root: this.stage.root,
+        sp: this.arena.shape,
+        grid: this.grid,
+        solids: this.solids,
+        blocks: this.blocks,
+        refreshNav: () => this.refreshGridBlocks(),
+        heroPos: () => this.hero.pos,
+        placeHeroSafe: (x, z) => {
+          this.hero.pos.set(x, 0, z);
+          this.hero.vel.set(0, 0, 0);
+          this.hero.y = 0; this.hero.vy = 0;
+          this.heroSafePos.set(x, 0, z);
+          this.hero.a.place(this.hero.pos, this.hero.a.yaw);
+        },
+        ensureFoesDry: () => {
+          const g = this.grid, sp = this.arena?.shape;
+          if (!g || !sp) return;
+          const L = flagshipLayout(sp.box);
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            if (isBoss(f) && (g.pitAt(f.pos.x, f.pos.z) || f.pos.x < L.eastX0 + 0.5)) {
+              // Zhou Mo withdraws across to the intact East Chained Warship for the Phase-2 two-ship showdown!
+              f.pos.set(L.eastCX, 0, L.sternZ0 + 3.2);
+              f.vel.set(0, 0, 0);
+              continue;
+            }
+            if (g.pitAt(f.pos.x, f.pos.z) || g.at(f.pos.x, f.pos.z) !== FLOOR) {
+              const anchors: Array<[number, number]> = [
+                [L.eastCX - 1.2, L.sternZ0 + 6.4],
+                [L.eastCX + 0.8, L.sternZ0 - 2.4],
+                [L.mainCX + 1.8, L.sternZ0 + 7.2],
+                [L.mainCX - 3.6, L.sternZ0 + 10.2],
+              ];
+              let best = anchors[0], bd = Infinity;
+              for (const a of anchors) {
+                const d = Math.hypot(a[0] - f.pos.x, a[1] - f.pos.z);
+                if (d < bd) { bd = d; best = a; }
+              }
+              f.pos.set(best[0], 0, best[1]);
+              f.vel.set(0, 0, 0);
+            }
+          }
+        },
+        bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
+        setHeroInv: s => { if (this.hero) this.hero.inv = s; },
+      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+    }
     this.cam.set(this.hero.pos.x, 0, this.hero.pos.z); shot('act', () => this.camPose(), { cut: true, speed: 8 });
     after(0.05, () => this.music());
     if (isYard) { yield* this.openYard(); return; }
@@ -7005,7 +7061,7 @@ export class ActShow {
     }
     // walk in from the front of the room, then the first wave (mint uses its 2.25s over-the-shoulder reveal before wave 1)
     const h = this.hero; this.introT = 0;
-    if (!this.mintSetpiece?.introActive && !this.templeSetpiece?.introActive && !this.baimenSetpiece?.introActive) {
+    if (!this.mintSetpiece?.introActive && !this.templeSetpiece?.introActive && !this.baimenSetpiece?.introActive && !this.flagshipSetpiece?.introActive) {
       after(1.1, () => {
         if (this.hero !== h || this.phase !== 'intro' || this.heardWalk) return;   // (12-05: the black walk is an 'intro' too — its ambushers are the first wave)
         this.phase = 'fight';
@@ -7823,7 +7879,10 @@ export class ActShow {
         sz = putNearBank ? heroZone : northZ;
       }
     }
-    const zb = sz >= 0 ? this.pieces?.zoneBox(sz) : null;
+    const shipP1Box = (this.flagshipSetpiece && !this.flagshipSetpiece.shifted && this.arena?.shape)
+      ? (() => { const L = flagshipLayout(this.arena!.shape!.box); return { x0: L.mainX0, x1: L.mainX1, z0: L.bowZ0, z1: L.sternZ1 }; })()
+      : null;
+    const zb = sz >= 0 ? this.pieces?.zoneBox(sz) : shipP1Box;
     const preferHigh = !!gd?.sp.platforms?.length && !bs && isRangedFoe({ kind: ko.kind, role: EDEFS[ko.kind].role }) && Math.random() < 0.78;
     let placedHigh = false;
     if (preferHigh && gd?.sp.platforms) {
@@ -8137,7 +8196,10 @@ export class ActShow {
     if (this.phase !== 'fight' || this.bossDefeated) return null;
     const hp = this.hero.pos, gd = this.grid;
     const sz = this.stageZ.length ? this.stageZ[this.stageOf[this.wave] ?? 0] : -1;
-    const zb = sz >= 0 ? (this.pieces?.zoneBox(sz) ?? null) : null;
+    const shipP1Box = (this.flagshipSetpiece && !this.flagshipSetpiece.shifted && this.arena?.shape)
+      ? (() => { const L = flagshipLayout(this.arena!.shape!.box); return { x0: L.mainX0, x1: L.mainX1, z0: L.bowZ0, z1: L.sternZ1 }; })()
+      : null;
+    const zb = sz >= 0 ? (this.pieces?.zoneBox(sz) ?? null) : shipP1Box;
     let p = V3();
     for (let t = 0; t < 24; t++) {
       p = zb ? V3(R(zb.x0 + 0.9, zb.x1 - 0.9), 0, R(zb.z0 + 0.9, zb.z1 - 0.9)) : V3(R(PLAY.x0 + 1.4, PLAY.x1 - 1.4), 0, R(PLAY.z0 + 1.4, PLAY.z1 - 2.2));
@@ -8595,6 +8657,7 @@ export class ActShow {
       if (f.kind === 'ly_boss' && this.mintSetpiece && !this.mintSetpiece.shifted) { clearShiftConflict(); this.mintSetpiece.startShift(); }
       if (f.kind === 'hj_boss' && this.templeSetpiece && !this.templeSetpiece.shifted) { clearShiftConflict(); this.templeSetpiece.startShift(); }
       if (f.kind === 'xp_boss' && this.baimenSetpiece && !this.baimenSetpiece.shifted) { clearShiftConflict(); this.baimenSetpiece.startShift(); }
+      if (f.kind === 'wl_boss' && this.flagshipSetpiece && !this.flagshipSetpiece.shifted) { clearShiftConflict(); this.flagshipSetpiece.startShift(); }
     },
     onThunder: (x, z) => { this.templeSetpiece?.pingBell(x, z); },
   };
@@ -14040,6 +14103,7 @@ export class ActShow {
     if (this.mintSetpiece?.active) return this.mintSetpiece.camPose(framed) ?? framed;
     if (this.templeSetpiece?.active) return this.templeSetpiece.camPose(framed) ?? framed;
     if (this.baimenSetpiece?.active) return this.baimenSetpiece.camPose(framed) ?? framed;
+    if (this.flagshipSetpiece?.active) return this.flagshipSetpiece.camPose(framed) ?? framed;
     return framed;
   }
   /** act-50 debug: fast-forward the story (FX.speed up, every line advanced at once, voices hushed) until play resumes */
@@ -14299,7 +14363,7 @@ export class ActShow {
     if (this.demo.on) {
       this.demo.update(rdt);
     }
-    const busy = uiLocked || this.cards.on || this.phase === 'pick' || this.phase === 'leaving' || (this.ultOn && !this.ultFree) || !!h.scriptPose || this.demo.on || this.duel.locks || !!this.giantHand?.locksInput || !!this.mintSetpiece?.locksInput || !!this.templeSetpiece?.locksInput || !!this.baimenSetpiece?.locksInput;   // (act-46: lying on the mat / getting up — no sliding off it) (11-18 QTE: held in a 拼刀 / a 连环) (act-165: uiLocked prevents same-frame close leak)
+    const busy = uiLocked || this.cards.on || this.phase === 'pick' || this.phase === 'leaving' || (this.ultOn && !this.ultFree) || !!h.scriptPose || this.demo.on || this.duel.locks || !!this.giantHand?.locksInput || !!this.mintSetpiece?.locksInput || !!this.templeSetpiece?.locksInput || !!this.baimenSetpiece?.locksInput || !!this.flagshipSetpiece?.locksInput;   // (act-46: lying on the mat / getting up — no sliding off it) (11-18 QTE: held in a 拼刀 / a 连环) (act-165: uiLocked prevents same-frame close leak)
     this.qteFrame(rdt); this.parryCd -= rdt;
     this.tut.frame(rdt, {
       phase: this.phase, prologue: this.prologue, hero: h, inp: this.inp, foes: this.foes,
@@ -14522,7 +14586,7 @@ export class ActShow {
         continue;
       }
       if (this.duel.holds(f)) this.duel.holdFoe(f, dt);   // 11-18 QTE: the duel moves the foe it has (held in the bind / its string's beats)
-      else if (!this.ultOn && !this.giantHand?.active && !this.mintSetpiece?.shiftActive && !this.templeSetpiece?.shiftActive && !this.baimenSetpiece?.shiftActive) {
+      else if (!this.ultOn && !this.giantHand?.active && !this.mintSetpiece?.shiftActive && !this.templeSetpiece?.shiftActive && !this.baimenSetpiece?.shiftActive && !this.flagshipSetpiece?.shiftActive) {
         // 11-18 留影 / act-138 守关劫民: foes redirected to afterimage decoy OR un-aggro'd raiders storming the village chokepoint!
         const rTgt = !this.decoyFor(f) ? this.generalEvent?.raiderTarget(f) : null;
         if (this.decoyFor(f)) {
@@ -14713,6 +14777,26 @@ export class ActShow {
         }
       }
       if (this.baimenSetpiece.shiftActive) {
+        this.hud.on = false;
+      } else if (wasShift) {
+        this.hud.on = true;
+      }
+    }
+    if (this.flagshipSetpiece) {
+      const wasIntro = this.flagshipSetpiece.introActive;
+      const wasShift = this.flagshipSetpiece.shiftActive;
+      const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      if (!bladeBusy() || this.flagshipSetpiece.shiftActive) this.flagshipSetpiece.update(rdt, skip);
+      if (this.flagshipSetpiece.introActive) {
+        this.hud.on = false;
+      } else if (wasIntro) {
+        this.hud.on = true;
+        if (this.phase === 'intro' && !this.heardWalk) {
+          this.phase = 'fight';
+          if (!this.tryGeneralEncounter()) this.spawnWave();
+        }
+      }
+      if (this.flagshipSetpiece.shiftActive) {
         this.hud.on = false;
       } else if (wasShift) {
         this.hud.on = true;
@@ -15739,7 +15823,7 @@ export class ActShow {
   }
   /** the world can stand still here: walking about or fighting (not the start screen, a cutscene, a conversation, the cards, a wipe) */
   canPause() {
-    return !this.adModal?.on && !this.pause.on && !this.labOn && !this.cards.on && !this.ultOn && !this.duel.locks && !this.dialogue.on && !this.timeline.on && !this.mintSetpiece?.active && !this.templeSetpiece?.active && !this.baimenSetpiece?.active && (['yard', 'intro', 'fight', 'doors'] as Phase[]).includes(this.phase);
+    return !this.adModal?.on && !this.pause.on && !this.labOn && !this.cards.on && !this.ultOn && !this.duel.locks && !this.dialogue.on && !this.timeline.on && !this.mintSetpiece?.active && !this.templeSetpiece?.active && !this.baimenSetpiece?.active && !this.flagshipSetpiece?.active && (['yard', 'intro', 'fight', 'doors'] as Phase[]).includes(this.phase);
   }
   pauseGame() {
     if (!this.canPause() || this.botOn) return;

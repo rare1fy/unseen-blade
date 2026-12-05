@@ -111,6 +111,11 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
         // Ensure solid foundation cells at y = -1 under south wall segments so coastal/flooded rooms never float
         for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, PAL.stoneD);
       }
+      if (sp.fixed?.id === 'wl_flagship') {
+        // Two-ship Lou-Chuan deck in open Yangtze river: never build walls out in the perimeter river water!
+        // Low crimson/tar gunwale rails are dressed directly onto the permanent deck rims in wl_tower.ts.
+        continue;
+      }
       if (sp.fixed?.id === 'fallen_hall' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
         const brokenEnd = Math.floor((s0 + s1) / 2);
         palaceWall(frame(c.w, 0, 0), s0, s1, b0, b1, 56,
@@ -155,6 +160,24 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   }
   // (the gates sit on the walls' line: a shaped room's walls stand right on the floor's edge, no gap)
   for (const q of plan.gates) {
+    if (sp.fixed?.id === 'wl_flagship') {
+      // Open low timber ship-gangway mooring bollards (max y = 11 => 0.77m, never blocks the burning Chibi fleet vista!)
+      const cA = M(q.along === 'x' ? q.x : q.z), half = Math.round(M(q.w) / 2);
+      const b0 = M(q.along === 'x' ? q.z : q.x) - T, b1 = b0 + T - 1;
+      for (const s of [-1, 1]) {
+        const ax = cA + s * (half + 2);
+        if (q.along === 'x') {
+          box(ax - 2, 0, b0 + 1, ax + 2, 9, b1 - 1, 0x222226);
+          box(ax - 2, 6, b0 + 1, ax + 2, 7, b1 - 1, 0x7e2820);
+          box(ax - 2, 10, b0 + 1, ax + 2, 11, b1 - 1, 0x6e7480);
+        } else {
+          box(b0 + 1, 0, ax - 2, b1 - 1, 9, ax + 2, 0x222226);
+          box(b0 + 1, 6, ax - 2, b1 - 1, 7, ax + 2, 0x7e2820);
+          box(b0 + 1, 10, ax - 2, b1 - 1, 11, ax + 2, 0x6e7480);
+        }
+      }
+      continue;
+    }
     if (sp.fixed?.id === 'baimen' && q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2) {
       // Open crenellated city-wall threshold + flanking frost-capped stone merlon piers for the baimen north exit!
       const cA = M(q.x), half = Math.round(M(q.w) / 2), b0 = M(q.z) - T, b1 = b0 + T - 1;
@@ -196,7 +219,10 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   const waterPits = sp.fixed?.id === 'baimen' ? sp.pits.filter(p => p.kind === 'water') : undefined;
   for (const p of sp.pits) {
     c.earthHole?.(p.x0, p.z0, p.x1, p.z1);
-    if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
+    if (sp.fixed?.id === 'wl_flagship' && p.kind === 'water') {
+      // Seamless deep Yangtze river at y = -2.2m is rendered by wl_flagship_vista.ts: only carve floor cells here!
+      box(M(p.x0), -1, M(p.z0), M(p.x1) - 1, -1, M(p.z1) - 1, null);
+    } else if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
     else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits);
   }
   for (const q of sp.bridges) {

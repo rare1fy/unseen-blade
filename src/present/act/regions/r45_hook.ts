@@ -140,7 +140,10 @@ export function installR45(show: unknown) {
     // the ring of fire round the deck's edge, one step further in each time (fire patches along the back and both sides)
     const inset = 0.8 + fireStep * 1.4, x0 = PLAY.x0 + inset, x1 = PLAY.x1 - inset, z0 = PLAY.z0 + inset, z1 = PLAY.z1 - inset - 2;
     if (x1 - x0 < 7 || z1 - z0 < 7) return;
-    const add = (x: number, z: number) => { const p = new FirePatch(V3(x, 0, z), 1.0, 9.5, Math.round(4 * TUNE.enemyDmg)); fires.push(p); S.arrows.push(p); };
+    const add = (x: number, z: number) => {
+      if (S.grid && S.grid.at(x, z) !== 1) return;
+      const p = new FirePatch(V3(x, 0, z), 1.0, 9.5, Math.round(4 * TUNE.enemyDmg)); fires.push(p); S.arrows.push(p);
+    };
     for (let x = x0; x <= x1; x += 1.8) add(x, z0);
     for (let z = z0 + 1.8; z <= z1; z += 1.8) { add(x0, z); add(x1, z); }
   }
