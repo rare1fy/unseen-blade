@@ -2534,9 +2534,9 @@ export class ActShow {
       this.worldPlates.setInteract('ho.active', { title: '试锋碑', sub: unl ? '约战五关首领 · 自由配招练剑' : (isPremiumEdition() ? '击败任意首领后开启试剑' : '典藏解锁 · 首领约战与自由配招'), action: unl ? '开启试剑' : '查看解锁', icon: 'boss', color: '#a8e8ff', accent: '#6cb8dc', x: p.x, y: p.y, minY, visible: p.z < 1 });
     } else if (near === 'duwu_memorial' && uiClear) {
       const p = worldToUi(V3(HIDEOUT.people.duwu.x, 2.05, HIDEOUT.people.duwu.z));
-      const mealSub = !prof.meal ? '可领干粮' : ensureAds(prof).mealUpgraded ? '行囊已备齐' : '已领干粮 · 可再沏热茶';
+      const mealSub = !prof.meal ? '可领干粮' : '行囊已备齐';
       this.worldPlates.setInteract('ho.active', {
-        title: '杜五的遗灶', sub: mealSub, action: !prof.meal ? '领干粮' : '查行囊',
+        title: '杜五的遗灶', sub: mealSub, action: !prof.meal ? '领干粮' : '交谈',
         icon: 'herb', color: '#ffbe78', accent: '#d4964c', x: p.x, y: p.y, minY, visible: p.z < 1,
       });
     } else if (near === 'north_gate_locked' && uiClear) {
@@ -2554,7 +2554,7 @@ export class ActShow {
       const ico: MiniIcon = nn.id === 'fengtiebi' ? 'forge' : nn.id === 'sunao' ? 'herb' : 'talk';
       this.worldPlates.setInteract('ho.active', {
         title: baseName, sub: role || undefined,
-        action: nn.id === 'fengtiebi' ? '名刀与锻造' : nn.id === 'sunao' ? '悟性牌阵' : nn.id === 'duwu' ? (!prof.meal ? '领取干粮' : '查行囊') : nn.id === 'luzhao' ? '听风阁' : nn.id === 'huanyue' ? '试锋约战' : '交谈',
+        action: nn.id === 'fengtiebi' ? '名刀与锻造' : nn.id === 'sunao' ? '悟性牌阵' : nn.id === 'duwu' ? (!prof.meal ? '领取干粮' : '交谈') : nn.id === 'luzhao' ? '听风阁' : nn.id === 'huanyue' ? '试锋约战' : '交谈',
         icon: ico, color: bc ? bc.col : '#ffe6b0', accent: bc ? bc.col : '#c89a4c', x: p.x, y: p.y, minY, visible: p.z < 1,
       });
     } else this.worldPlates.hide('ho.active');
@@ -3238,54 +3238,61 @@ export class ActShow {
     if (!p.seen['duwu_bond_4']) return (bestReg >= 2 || down >= 2 || p.runs >= 4) ? 3 : -1;
     return -1;
   }
+  private npcBusy = false;
   /** a word with someone at the hideout; 落成工碑 builds a new wing, 文家刀廊/冯铁臂 unified 3-tab forge, 信物匣 equips keepsakes, 复仇碑 views vengeance names, 竹溪药圃 plants/harvests */
   private async npcTalk(id: string) {
-    if (id.startsWith('zone_')) { await this.buildHideoutZone(id.slice(5) as HideoutZoneId); return; }
-    if (id.startsWith('garden_')) { await this.gardenInteract(Number(id.slice(7))); return; }
-    if (id === 'weaponRack') { await this.forgeHubMenu(0); return; }
-    if (id === 'keepsakeBox') { await this.keepsakeMenu(); return; }
-    if (id === 'lantern') { await this.lanternMenu(); return; }
-    if (id === 'trialStele') { await this.trialSandboxMenu(); return; }
-    if (id === 'north_gate_locked') {
-      await this.talk([
-        { who: 'jiangjin', text: '官军铁链封死了北道。先去南边讨债。' },
-      ]);
-      return;
-    }
-    if (id === 'duwu' || id === 'duwu_memorial') {
-      if (id === 'duwu' && !this.duwuBondedThisVisit) {
-        const p = profile();
-        const nextBond = this.nextEligibleDuwuBond(p);
-        if (nextBond >= 0 && DUWU_BONDS[nextBond]?.length) {
-          this.duwuBondedThisVisit = true;
-          seeOnce(`duwu_bond_${nextBond + 1}`);
-          p.bonds['duwu'] = (p.bonds['duwu'] ?? 0) + 1;
-          saveProfile();
-          await this.playDuwuBondInteractive(nextBond);
-        }
+    if (this.npcBusy || this.cards.on || this.dialogue.on || this.adModal?.on || this.pause.on) return;
+    this.npcBusy = true;
+    try {
+      if (id.startsWith('zone_')) { await this.buildHideoutZone(id.slice(5) as HideoutZoneId); return; }
+      if (id.startsWith('garden_')) { await this.gardenInteract(Number(id.slice(7))); return; }
+      if (id === 'weaponRack') { await this.forgeHubMenu(0); return; }
+      if (id === 'keepsakeBox') { await this.keepsakeMenu(); return; }
+      if (id === 'lantern') { await this.lanternMenu(); return; }
+      if (id === 'trialStele') { await this.trialSandboxMenu(); return; }
+      if (id === 'north_gate_locked') {
+        await this.talk([
+          { who: 'jiangjin', text: '官军铁链封死了北道。先去南边讨债。' },
+        ]);
+        return;
       }
-      await this.mealMenu();
-      this.grantKeepsake('duwu');
-      return;
-    }
-    if (id === 'luzhao') {
-      await this.greetNpcOnce('luzhao', pickNpcLine('luzhao', profile()));
-      await this.divineOrArchiveMenu('luzhao');
-      this.grantKeepsake('luzhao');
-      return;
-    }
-    if (id === 'huanyue') {
-      await this.greetNpcOnce('huanyue', pickNpcLine('huanyue', profile()));
-      await this.trialSandboxMenu();
-      return;
-    }
-    await this.greetNpcOnce(id);
-    if (id === 'fengtiebi') {
-      await this.forgeHubMenu(0);
-      this.grantKeepsake('fengtiebi');
-    } else if (id === 'sunao') {
-      await this.arcanaMenu();
-      this.grantKeepsake('sunao');
+      if (id === 'duwu' || id === 'duwu_memorial') {
+        if (id === 'duwu' && !this.duwuBondedThisVisit) {
+          const p = profile();
+          const nextBond = this.nextEligibleDuwuBond(p);
+          if (nextBond >= 0 && DUWU_BONDS[nextBond]?.length) {
+            this.duwuBondedThisVisit = true;
+            seeOnce(`duwu_bond_${nextBond + 1}`);
+            p.bonds['duwu'] = (p.bonds['duwu'] ?? 0) + 1;
+            saveProfile();
+            await this.playDuwuBondInteractive(nextBond);
+          }
+        }
+        await this.mealMenu();
+        this.grantKeepsake('duwu');
+        return;
+      }
+      if (id === 'luzhao') {
+        await this.greetNpcOnce('luzhao', pickNpcLine('luzhao', profile()));
+        await this.divineOrArchiveMenu('luzhao');
+        this.grantKeepsake('luzhao');
+        return;
+      }
+      if (id === 'huanyue') {
+        await this.greetNpcOnce('huanyue', pickNpcLine('huanyue', profile()));
+        await this.trialSandboxMenu();
+        return;
+      }
+      await this.greetNpcOnce(id);
+      if (id === 'fengtiebi') {
+        await this.forgeHubMenu(0);
+        this.grantKeepsake('fengtiebi');
+      } else if (id === 'sunao') {
+        await this.arcanaMenu();
+        this.grantKeepsake('sunao');
+      }
+    } finally {
+      this.npcBusy = false;
     }
   }
   /** act-182: 文家刀廊 delegates directly to 冯铁臂锻坊 Tab 0 (名刀佩换) so blade switching & tempering live cleanly in one 3-tab hub */
@@ -3882,160 +3889,57 @@ export class ActShow {
   private async weaponForgeMenu() {
     await this.forgeHubMenu(0);
   }
-  /** 杜五 (or 杜五的遗灶 after Xiapi) packs provisions + Steam 温一壶老酒 (herb cost or free at high bond) / F2P rewarded ad */
+  /** 杜五 (or 杜五的遗灶 after Xiapi) packs one free provision for the upcoming trip (strictly 1 pick per run, no multi-claim or modal stacking). */
   private async mealMenu() {
-    const p = profile(), dead = isDuwuDead(p), pick = (a: string[]) => a[Math.floor(Math.random() * a.length)], ads = ensureAds(p);
-    const premium = isPremiumEdition();
-    const wineCost = (p.bonds?.['duwu'] ?? 0) >= 3 || dead ? 0 : 6;
-    const canWine = !premium || p.herb >= wineCost;
+    const p = profile(), dead = isDuwuDead(p), pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
     if (p.meal) {
-      if (ads.mealUpgraded) {
-        await this.talk([dead ? { who: 'act', text: '（行囊里已备齐热茶与干粮，灶边余烬微红）' } : { who: 'duwu', text: pick(MEAL_TALK.packed) }]);
-        return;
-      }
-      const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
-      this.menuCamTarget = 'hearth';
-      let ch = -1;
-      try {
-        ch = await this.cards.open([
-          {
-            boon: {
-              id: 'meal_keep', school: 'md' as never,
-              name: '行囊已备妥',
-              desc: ['已领免费干粮，直接出征即可', '每局出征前限领一份'],
-              col: '#d8ccb4', glyph: MEAL_GLYPH[p.meal] ?? MEAL_GLYPH.feast, tag: '已备',
-            } as CardBoon,
-            tier: 0,
-          },
-          {
-            boon: {
-              id: 'meal_ad_wine', school: 'fg' as never,
-              name: '再沏一壶热茶',
-              desc: [
-                '额外携带 40 铜钱，并附姜枣热茶（攻速+8% 移速+6% 攒气+20%）',
-                premium
-                  ? (wineCost === 0 ? '情义相托 · 免费温茶加备' : msg`消耗 ${wineCost} 药引温茶加备`)
-                  : '每局出发前限一次 · 计入长明灯灯油',
-              ],
-              col: canWine ? '#ffe280' : '#7e7872', glyph: MEAL_GLYPH.wine,
-              tag: premium ? (wineCost === 0 ? '免费温茶' : msg`${wineCost}药引`) : '观影升级',
-              locked: !canWine,
-            } as CardBoon,
-            tier: canWine ? 2 : 0,
-          },
-        ], {
-          leave: true,
-          consoleTopBar: true,
-          wallet: { iron: p.iron, herb: p.herb, coins: this.coins },
-          header: dead
-            ? { title: '杜五的遗灶 · 火塘行囊', col: '#ffd27a' }
-            : { title: '杜五 · 火塘行囊', col: '#ffd27a' },
-        });
-      } finally {
-        this.menuCamTarget = 'none';
-        this.phase = was; this.hud.on = true;
-      }
-      if (ch === 1) {
-        if (premium) {
-          if (p.herb < wineCost) { cue('deny', 0.45); return; }
-          p.herb -= wineCost;
-          ads.mealUpgraded = true;
-          saveProfile();
-          cue('coin', 0.85);
-          this.banner.show('豪华行囊已备', '下局额外携带 40 铜钱 + 姜枣热茶增益', 2.0, '#ffe280');
-        } else {
-          const ok = await this.watchAd('meal_upgrade', '杜五 · 再沏一壶热茶', '下一局额外带 40 铜钱并享姜枣热茶增益');
-          if (ok) {
-            ads.mealUpgraded = true;
-            saveProfile();
-            cue('coin', 0.85);
-            this.banner.show('豪华行囊已备', '下局额外携带 40 铜钱 + 姜枣热茶增益', 2.0, '#ffe280');
-          }
-        }
-      }
+      await this.talk([dead ? { who: 'act', text: '（行囊里已备齐热茶与干粮，灶边余烬微红）' } : { who: 'duwu', text: pick(MEAL_TALK.packed) }]);
       return;
     }
-    if (!p.meal) {
-      const offerLine = pickMealOffer(p);
-      if (seeOnce('greet_duwu_meal')) {
-        saveProfile();
-        await this.talk([dead ? { who: 'act', text: '（东南遗灶旁温着胡饼、五铢钱与姜枣热茶，白灯在晚风里轻晃）' } : { who: 'duwu', text: offerLine }]);
-      } else {
-        const dw = this.npcs.find(n => n.id === 'duwu');
-        if (dw && !dead) (this.barks ??= new Barks(this.L)).say(() => dw.a.head(), offerLine);
-      }
-      const mealSubLine = (id: string) => id === 'feast'
-        ? '夯实气血根基 · 本趟全程生效'
-        : id === 'purse'
-          ? '可在行商购秘传与砥石升阶'
-          : '身轻手快出刀更疾 · 本趟全程生效';
-      const cards: BoonPick[] = MEALS.map(m => ({
-        boon: {
-          id: 'meal_' + m.id, school: 'md' as never, name: m.name,
-          desc: [m.desc, mealSubLine(m.id)],
-          col: '#ffd27a', glyph: MEAL_GLYPH[m.id], tag: '免费',
-        } as CardBoon,
-        tier: 0,
-      }));
-      const was = this.phase; this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
-      this.menuCamTarget = 'hearth';
-      let adInFlight = false;
-      let i = -1;
-      try {
-        i = await this.cards.open(cards, {
-          leave: true,
-          consoleTopBar: true,
-          wallet: { iron: p.iron, herb: p.herb, coins: this.coins },
-          header: dead
-            ? { title: '杜五的遗灶 · 火塘行囊', col: '#ffd27a' }
-            : { title: '杜五 · 火塘行囊', col: '#ffd27a' },
-          subBar: !ads.mealUpgraded ? {
-            label: PAD.device === 'touch' ? '再沏一壶热茶' : PAD.device === 'pad' ? `${padName(2)} · 再沏一壶热茶` : 'F · 再沏一壶热茶',
-            desc: premium
-              ? (wineCost === 0 ? '情义免费温茶：额外携 40 铜钱 + 姜枣热茶增益' : msg`消耗 ${wineCost} 药引升级行囊：额外携 40 铜钱 + 姜枣热茶增益`)
-              : '观影升级豪华行囊：额外携 40 铜钱 + 姜枣热茶增益',
-            onTrigger: () => {
-              if (adInFlight || ads.mealUpgraded) return;
-              if (premium) {
-                if (p.herb < wineCost) { cue('deny', 0.45); return; }
-                p.herb -= wineCost;
-                ads.mealUpgraded = true;
-                saveProfile();
-                cue('coin', 0.85);
-                this.cards.clearSubBar();
-                return;
-              }
-              adInFlight = true;
-              void (async () => {
-                try {
-                  const ok = await this.watchAd('meal_upgrade', '杜五 · 再沏一壶热茶', '下一局额外带 40 铜钱并享姜枣热茶增益');
-                  if (ok) {
-                    ads.mealUpgraded = true;
-                    saveProfile();
-                    cue('coin', 0.85);
-                    this.cards.clearSubBar();
-                  }
-                } finally {
-                  adInFlight = false;
-                }
-              })();
-            },
-          } : undefined,
-        });
-      } finally {
-        this.menuCamTarget = 'none';
-        this.phase = was; this.hud.on = true;
-      }
-      const m = MEALS[i]; if (!m) return;
-      p.meal = m.id; saveProfile(); cue('coin', 0.6);
-      this.banner.show(
-        msg`行囊已备 · ${m.name}`,
-        ads.mealUpgraded ? msg`${m.desc} · 另备热茶与铜钱` : m.desc,
-        1.6,
-        '#ffd27a',
-      );
-      return;
+    const offerLine = pickMealOffer(p);
+    if (seeOnce('greet_duwu_meal')) {
+      saveProfile();
+      await this.talk([dead ? { who: 'act', text: '（东南遗灶旁温着胡饼、五铢钱与姜枣热茶，白灯在晚风里轻晃）' } : { who: 'duwu', text: offerLine }]);
+    } else {
+      const dw = this.npcs.find(n => n.id === 'duwu');
+      if (dw && !dead) (this.barks ??= new Barks(this.L)).say(() => dw.a.head(), offerLine);
     }
+    const mealSubLine = (id: string) => id === 'feast'
+      ? '夯实气血根基 · 本趟全程生效'
+      : id === 'purse'
+        ? '可在行商购秘传与砥石升阶'
+        : '身轻手快出刀更疾 · 本趟全程生效';
+    const cards: BoonPick[] = MEALS.map(m => ({
+      boon: {
+        id: 'meal_' + m.id, school: 'md' as never, name: m.name,
+        desc: [m.desc, mealSubLine(m.id)],
+        col: '#ffd27a', glyph: MEAL_GLYPH[m.id], tag: '免费',
+      } as CardBoon,
+      tier: 0,
+    }));
+    const was: Phase = (this.phase === 'pick' || this.phase === 'talk') ? (this.room < 0 ? 'yard' : 'doors') : this.phase;
+    this.phase = 'pick'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels();
+    this.menuCamTarget = 'hearth';
+    let i = -1;
+    try {
+      i = await this.cards.open(cards, {
+        leave: true,
+        consoleTopBar: true,
+        wallet: { iron: p.iron, herb: p.herb, coins: this.coins },
+        header: dead
+          ? { title: '杜五的遗灶 · 火塘行囊', col: '#ffd27a' }
+          : { title: '杜五 · 火塘行囊', col: '#ffd27a' },
+      });
+    } finally {
+      this.menuCamTarget = 'none';
+      this.phase = was; this.hud.on = true;
+      this.inp.latch(true);
+    }
+    const m = MEALS[i]; if (!m) return;
+    p.meal = m.id;
+    ensureAds(p).mealUpgraded = false;
+    saveProfile(); cue('coin', 0.6);
+    this.banner.show(msg`行囊已备 · ${m.name}`, m.desc, 1.6, '#ffd27a');
   }
   /** Settings helper: cycle through unlocked outfits (new default + classic looks + any unlocked collector outfits) */
   private cycleUnlockedOutfit() {
@@ -4902,6 +4806,7 @@ export class ActShow {
         }
         if (e.button === 2) {
           this.unlockAudio();
+          if (this.adModal?.on) { e.preventDefault(); return; }
           if (this.pause.on) { if (this.pause.backFromMouse()) e.preventDefault(); return; }
           if (this.cards.on) { if (this.cards.leave()) { this.inp.latch(true); e.preventDefault(); } return; }
           if (this.phase === 'title') { if (titleBack()) e.preventDefault(); return; }
@@ -13774,6 +13679,12 @@ export class ActShow {
       (this.phase === 'yard' && !this.foes.some(f => f.kind !== 'dummy' && f.st !== 'dead')))) this.workAhead();
     if (this.proAhead) this.workPro();
     if (bladeBusy()) return;
+    // Self-healing soft-lock invariant: if phase was somehow left in 'pick' with every modal closed and no active NPC/shop flow, immediately restore control.
+    if (this.phase === 'pick' && !this.cards.on && !this.demo.on && !this.adModal?.on && !this.dialogue.on && !this.pause.on && !this.npcBusy && !this.shopOpening) {
+      this.phase = this.room < 0 ? 'yard' : 'doors';
+      this.menuCamTarget = 'none';
+      this.hud.on = true;
+    }
     this.seeThrough();
     this.storySkipFrame();
     // act-128: smoothly dim the 3D world behind all selection UIs (Cards3D) and PauseMenu while keeping the 3D UI layer full brightness
@@ -13975,7 +13886,7 @@ export class ActShow {
       }
     }
     // act-165: peaceful hideout NPC/facility interact intercept BEFORE h.update so pressing F/RB (or mobile Attack/Talk) opens cleanly without swinging, and is completely disabled while sparring live foes!
-    if (this.phase === 'yard' && !combatNow && !busy && !this.pause.on && !this.dialogue.on && !this.noTalk && interactPressed) {
+    if (this.phase === 'yard' && !combatNow && !busy && !this.npcBusy && !this.pause.on && !this.dialogue.on && !this.noTalk && interactPressed) {
       const near = this.findHideoutNear(h);
       if (near) {
         this.walkInteract = null;
@@ -13991,7 +13902,7 @@ export class ActShow {
       const wi = this.walkInteract;
       const userInput = Math.hypot(this.inp.move.x, this.inp.move.y) > 0.12
         || this.inp.b.attack.down || this.inp.b.dash.down || this.inp.b.jump.down || this.inp.b.special.down || this.inp.interact.down;
-      if (combatNow || busy || this.pause.on || this.dialogue.on || this.noTalk || this.shopOpening || userInput || (this.phase !== 'yard' && this.phase !== 'doors')) {
+      if (combatNow || busy || this.npcBusy || this.pause.on || this.dialogue.on || this.noTalk || this.shopOpening || userInput || (this.phase !== 'yard' && this.phase !== 'doors')) {
         this.walkInteract = null;
       } else {
         wi.t += dt;
@@ -14950,7 +14861,7 @@ export class ActShow {
 
   /** Hit-test visible overhead interaction bubbles first, then 3D NPC bodies projected to screen CSS space. */
   private hitWorldInteract(x: number, y: number, touch: boolean): { kind: 'hideout'; id: string } | { kind: 'station'; id: string } | { kind: 'merchant' } | { kind: 'roadDuwu' } | null {
-    if (this.inCombat() || this.noTalk || this.shopOpening || this.dialogue.on || this.cards.on || this.pause.on || this.timeline.on || this.donningHat || this.departAnim) return null;
+    if (this.inCombat() || this.noTalk || this.npcBusy || this.shopOpening || !!this.adModal?.on || this.dialogue.on || this.cards.on || this.pause.on || this.timeline.on || this.donningHat || this.departAnim) return null;
     const pad = touch ? 12 : 6;
     const h = this.hero;
     if (this.phase === 'yard') {
@@ -15036,7 +14947,7 @@ export class ActShow {
   }
 
   private executeWorldInteract(target: { kind: 'hideout'; id: string } | { kind: 'station'; id: string } | { kind: 'merchant' } | { kind: 'roadDuwu' }) {
-    if (this.inCombat() || this.noTalk || this.shopOpening || this.dialogue.on || this.cards.on || this.pause.on) return;
+    if (this.inCombat() || this.noTalk || this.npcBusy || this.shopOpening || !!this.adModal?.on || this.dialogue.on || this.cards.on || this.pause.on) return;
     this.inp.latch(true);
     if (target.kind === 'hideout') {
       if (this.phase !== 'yard') return;
@@ -15256,6 +15167,7 @@ export class ActShow {
   /** the pad on the cards, the conversations, the cutscenes, the opening; Start pauses (act-30 之后) */
   private padScreens(rdt: number) {
     const n = padNav.poll(rdt);
+    if (this.adModal?.on) return;
     if (this.phase === 'opening') { if (n.any) openingPadTap(); return; }
     if (this.phase === 'title') return;   // title.ts reads the pad itself
     // a cutscene: B held = the long press that skips (the ring at the bottom right fills)
