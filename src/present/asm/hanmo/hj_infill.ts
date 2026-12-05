@@ -13,7 +13,7 @@ import type { Locale, Place, Rect, SeasonId } from '../types';
 import { HV, jar, frame, roof, earth, zhiling, stain, smoke } from './hj_village_kit';
 import { banner } from './hj_village_props';
 import { HC, cropOf, wheatBed, frame as fframe, thatch } from './hj_field_kit';
-import { ridgeBeaconTower } from './hj_ridge_set';
+import { ridgeBeaconTower, ridgeNwCampInfill } from './hj_ridge_set';
 import { LANDMARKS as FIELD_LANDMARKS } from './hj_field_lm';
 import { HC as TC, hanRoof, column as tColumn, tileHeap, beamDown, banner as tBanner, fireBowl, stele as tStele, up as tUp } from './hj_temple_kit';
 
@@ -951,6 +951,11 @@ export function fieldInfill(c: Ctx, f: InfillArg) {
     // hj_ridge NE: 2B 夯土烽燧（造型放 hj_ridge_set.ts）
     if (shape.fixed.id === 'hj_ridge' && touchesN && touchesE && W >= 6) {
       ridgeBeaconTower(c, q, wc, dc, ex.s, () => clearShapeWalls(w, q, wc, dc, adj, ex));
+      return;
+    }
+    // hj_ridge NW: 2E 黄巾草棚营（第 0 行 0–5 列、第 1 行 0–4 列、第 2 行 0–1 列）
+    if (shape.fixed.id === 'hj_ridge' && touchesW && q.z0 < box.z0 + 5.5) {
+      ridgeNwCampInfill(c, q, box, wc, dc, () => clearShapeWalls(w, q, wc, dc, adj, ex));
       return;
     }
     // Keep narrow 1-cell walls on hj_ridge / hj_mill clean solid earthen walls instead of hollow double mud cages!

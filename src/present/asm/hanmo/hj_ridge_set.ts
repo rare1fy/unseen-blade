@@ -6,7 +6,7 @@ import { CELL } from '../../bestiary/kit';
 import { wallHOf, type ArenaPlan } from '../arena';
 import type { PlatformRect, RampRect, ShapePlan } from '../roomShape';
 import type { Rect } from '../types';
-import { HC, smoke } from './hj_field_kit';
+import { HC, smoke, thatch } from './hj_field_kit';
 import { banner } from './hj_village_props';
 import { PL } from './hj_infill';
 
@@ -219,6 +219,146 @@ export function ridgePostBuild(c: Ctx, box: BoxFn, sp: ShapePlan, plan: ArenaPla
   // 东西墙跨壕两处：立在墙体中心线（col 0 中心 XW+14、col 18 中心 XE-14），与南北两侧夯土墙严丝合缝对齐
   buildCrossTrenchPalisade(box, XW + 14, Z0, Z1, wallH);
   buildCrossTrenchPalisade(box, XE - 14, Z0, Z1, wallH);
+
+  // 2E：北半场中间火塘（第 3 行第 8–9 列一带，高不过 2 格、不带碰撞：石圈 + 灰 + 炭木 + 一点余烬）
+  ridgeNorthFirepit(c, box, sp);
+}
+
+/** 2E：北半场火塘（第 3 行第 8–9 列，高 ≤ 2 格、无碰撞） */
+function ridgeNorthFirepit(c: Ctx, box: BoxFn, sp: ShapePlan) {
+  const fx = sp.box.x0 + 8.85 * 1.96;
+  const fz = sp.box.z0 + 3.55 * 1.96;
+  const CX = M(fx), CZ = M(fz);
+  // 石圈（八角大块，高仅 1–2 格 y = 0..1）
+  box(CX - 9, 0, CZ - 6, CX + 9, 1, CZ + 6, PL.stoneD);
+  box(CX - 6, 0, CZ - 9, CX + 6, 1, CZ + 9, PL.stoneD);
+  box(CX - 8, 1, CZ - 5, CX + 8, 1, CZ + 5, PL.stone);
+  box(CX - 5, 1, CZ - 8, CX + 5, 1, CZ + 8, PL.stone);
+  // 内部掏空填灰（y = 0）+ 炭柴（y = 1）+ 几点余烬（glow = 1）
+  box(CX - 6, 0, CZ - 4, CX + 6, 1, CZ + 4, null);
+  box(CX - 4, 0, CZ - 6, CX + 4, 1, CZ + 6, null);
+  box(CX - 6, 0, CZ - 4, CX + 6, 0, CZ + 4, HC.ash);
+  box(CX - 4, 0, CZ - 6, CX + 4, 0, CZ + 6, HC.ash);
+  box(CX - 4, 0, CZ - 4, CX + 4, 0, CZ + 4, HC.char);
+  // 两截烧黑的柴（高 1 格 y = 1）
+  box(CX - 5, 1, CZ - 1, CX + 3, 1, CZ, HC.charL);
+  box(CX - 1, 1, CZ - 4, CX, 1, CZ + 4, HC.char);
+  // 中心余烬（高 1 格，微亮不刺眼）
+  box(CX - 2, 0, CZ - 2, CX + 2, 0, CZ + 2, 0xb84018, 1);
+  box(CX - 1, 1, CZ - 1, CX + 1, 1, CZ + 1, HC.ember, 1);
+  smoke(c, [fx, 0.35, fz], { rate: 1.0, col: 0x6e6862 });
+}
+
+/** 2E：西北角黄巾草棚营（贴北墙两间大小不同的茅草棚 + 棚前兵器架/粮袋/黄幡；贴西墙两格放柴垛草垛，绝不挡第 3 行西出口门框） */
+export function ridgeNwCampInfill(
+  c: Ctx,
+  q: Rect,
+  box: Rect,
+  wc: number,
+  dc: number,
+  clearWalls: () => void,
+) {
+  const rowApprox = Math.round((q.z0 - box.z0) / 1.96);
+  const X0 = M(q.x0), Z0 = M(q.z0);
+  const B: BoxFn = (x0, y0, z0, x1, y1, z1, col, glow) => {
+    c.w.box(X0 + Math.min(x0, x1), Math.min(y0, y1), Z0 + Math.min(z0, z1), X0 + Math.max(x0, x1), Math.max(y0, y1), Z0 + Math.max(z0, z1), col, glow);
+  };
+
+  // 第 1 行（cols 0..4）：已由第 0 行一并清墙建棚，此处跳过避免抹掉南半截草棚
+  if (rowApprox === 1) return;
+
+  // 第 2 行（cols 0..1，紧贴西出口北侧）：清掉石墙，摆草垛与柴垛，南沿给第 3 行西出口门框留足 12 格净空
+  if (rowApprox === 2) {
+    clearWalls();
+    const safeZ1 = dc - 12; // 离西出口门框留出 0.84 m 净空
+    B(0, -1, 0, wc - 1, -1, dc - 1, HC.earthD);
+    // 贴西墙一垛大麦草垛（三级退台）
+    B(2, 0, 2, 26, 10, safeZ1, HC.straw);
+    B(2, 5, 2, 26, 5, safeZ1, HC.rope);
+    B(5, 11, 5, 23, 16, safeZ1 - 3, HC.strawL);
+    B(9, 17, 7, 19, 20, safeZ1 - 5, HC.strawL);
+    // 旁边一垛码好的木柴垛
+    for (let r = 0; r < 3; r++) {
+      const ya = r * 3, yb = ya + 2;
+      const xa = 30 + r * 2, xb = Math.min(wc - 3, 52 - r * 2);
+      if (xb - xa < 6) break;
+      for (let x = xa; x + 2 <= xb; x += 4) {
+        B(x, ya, 3, x + 2, yb, safeZ1 - 1, ((x + r) & 1) === 0 ? HC.woodD : HC.wood);
+        B(x + 1, ya + 1, safeZ1 - 1, x + 1, ya + 1, safeZ1 - 1, HC.woodL);
+      }
+      B(xa, ya, 7, xb, yb, 8, HC.rope);
+    }
+    return;
+  }
+
+  // 第 0 行（cols 0..5）：一并清掉第 0、1 行的原围墙（56 格深 × 140 格宽，第 0 行还多出 col 5 共 168 格宽）
+  clearWalls();
+  c.w.box(X0, 0, Z0, X0 + 139, 74, Z0 + 55, null);
+  // 地面铺实黄土（两行深 + 向北延伸 28 格让草棚有真实进深）
+  B(-12, -1, -30, 167, -1, 27, HC.earthD);
+  B(-12, -1, 28, 139, -1, 55, HC.earthD);
+
+  // 辅助：建一间朝南敞口、内部暗、檐高 2.4–3.0 m（34–42 格）、门洞 ≥ 1.7 m（≥ 25 格）的黄巾茅草棚
+  const buildHut = (x0: number, x1: number, z0: number, z1: number, eaveH: number, roofTiers: Array<[number, number]>) => {
+    // 地面略压暗土
+    B(x0, -1, z0, x1, -1, z1, HC.soilD);
+    // 后墙（北）与东西侧墙（夯土带横缝）
+    B(x0, 0, z0, x1, eaveH, z0 + 3, HC.ram);
+    B(x0, 0, z0, x0 + 3, eaveH, z1, HC.ram);
+    B(x1 - 3, 0, z0, x1, eaveH, z1, HC.ram);
+    for (let y = 5; y < eaveH; y += 6) {
+      B(x0, y, z0, x1, y, z0 + 3, HC.ramD);
+      B(x0, y, z0, x0 + 3, y, z1, HC.ramD);
+      B(x1 - 3, y, z0, x1, y, z1, HC.ramD);
+    }
+    // 内部暗腔（朝南敞口一眼看进去是暗的，不显空心纸片）
+    B(x0 + 4, 0, z0 + 4, x1 - 4, eaveH - 2, z1 - 8, HC.dark);
+    B(x0 + 4, 0, z1 - 7, x1 - 4, 0, z1 - 1, HC.soilD);
+    // 朝南敞口立柱 + 顶梁（门洞净高 = eaveH - 4 ≥ 29 格 ≈ 2.03 m ≥ 1.7 m）
+    const posts = [x0 + 1, x1 - 2];
+    if (x1 - x0 > 58) posts.push(Math.round((x0 + x1) / 2));
+    for (const px of posts) {
+      B(px - 1, 0, z1 - 2, px + 1, 2, z1, PL.stoneD);
+      B(px, 3, z1 - 1, px + 1, eaveH, z1, HC.post);
+    }
+    B(x0, eaveH - 2, z1 - 2, x1, eaveH, z1, HC.woodD);
+    // 现成 thatch 茅草顶
+    thatch(B, x0 - 4, x1 + 3, z0 - 4, z1 + 4, eaveH + 1, roofTiers);
+  };
+
+  // 草棚一（西侧大营棚：宽 80 格 ≈ 5.6 m，檐高 38 格 = 2.66 m）
+  buildHut(2, 82, -26, 38, 38, [[0, 5], [5, 5], [5, 4]]);
+  // 草棚二（东侧小草棚：宽 48 格 ≈ 3.4 m，檐高 34 格 = 2.38 m，错落大小）
+  buildHut(88, 136, -20, 36, 34, [[0, 4], [5, 4], [4, 4]]);
+  // 第 0 行最东一格（col 5，x = 140..167）：矮夯土营墙 + 几袋粮 + 木箱收边
+  B(140, 0, 0, 165, 22, 6, HC.ram);
+  for (const y of [6, 12, 18]) B(140, y, 0, 165, y, 6, HC.ramD);
+  B(140, 23, 0, 165, 24, 6, HC.ramL);
+  B(143, 0, 10, 155, 8, 22, HC.wood);
+  B(143, 4, 10, 155, 4, 22, HC.woodD);
+  B(157, 0, 12, 165, 6, 22, HC.hemp);
+
+  // 棚前道具（严格落在第 1 行南沿 z = 41..54 内，绝不侵占第 2 行可走格）：
+  // 1) 兵器架（草棚一南前 x = 44..72）
+  B(46, 0, 44, 48, 22, 46, HC.post);
+  B(68, 0, 44, 70, 22, 46, HC.post);
+  B(45, 7, 45, 71, 8, 46, HC.woodD);
+  B(45, 17, 45, 71, 18, 46, HC.wood);
+  for (const sx of [51, 56, 61, 65]) {
+    B(sx, 1, 46, sx, 25, 46, HC.woodL);
+    B(sx, 26, 46, sx, 29, 46, HC.ironL); // 枪头/刀刃
+  }
+  // 2) 几袋粮（草棚二南前 x = 90..124）
+  B(91, 0, 43, 102, 7, 52, HC.hemp);
+  B(93, 8, 44, 100, 11, 50, HC.hempD);
+  B(95, 4, 43, 97, 4, 52, HC.rope);
+  B(105, 0, 44, 116, 6, 53, HC.hempD);
+  B(107, 7, 45, 115, 10, 51, HC.hemp);
+  B(118, 0, 43, 126, 5, 51, HC.hemp);
+  // 3) 一面黄幡（立在草棚二东南角 x = 132, z = 47）
+  B(130, 0, 45, 134, 3, 49, PL.stoneD);
+  B(131, 4, 46, 132, 48, 47, HC.post);
+  banner(B, 133, 47, 45, 8, 22);
 }
 
 /** 2B：东北角 5×5 实心块的夯土烽燧（台基 40 格 + 三级退台燧身至 150 格 ≈ 10.5 m + 女墙/积薪火/高杆兜零黄幡 + 朝西木梯与脚下积薪垛） */

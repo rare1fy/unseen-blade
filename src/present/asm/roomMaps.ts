@@ -228,7 +228,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // hj_ridge（麦坡断壕）| 19×21 | 1段 | 坑:ditch | +×5 /×2 :×2 r×1 -×9 a×3 m×3 | 出口:北/西/东
+    // hj_ridge（麦坡断壕）| 19×21 | 1段 | 坑:ditch | +×5 /×2 :×2 r×1 -×9 a×3 m×3 o×5 j×4 | 出口:北/西/东
     id: 'hj_ridge', name: '麦坡断壕', locale: 'hj_field', kind: 'fight', stages: 1, seed: 4483, time: 'dusk', weather: 'clear', pit: 'ditch',
     coverKinds: ['cart'],
     coverAt: (_c, r) => (r <= 9 ? 'berm' : 'cart'),
@@ -236,8 +236,8 @@ export const ROOM_MAPS: RoomMap[] = [
     encounter: { needRanged: { n: 2, kind: 'hj_archer' }, crossRow: 9, from: ['back', 'left', 'right'], rush: true, enemyBridge: true, reveal: [10, 8] },
     rows: [
       '######....E...#####',
-      '#####.........#####',
-      '##............#####',
+      '#####..j......#####',
+      '##j...........#####',
       'E.............#####',
       '#.............#####',
       '#.................E',
