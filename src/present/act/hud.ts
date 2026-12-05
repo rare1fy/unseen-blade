@@ -18,7 +18,7 @@ import { V3 } from '../engine/world';
 import { TUNE } from './tune';
 import { SKIN, PALETTE, SkinBtn, SkinStick, SkinHp, type SkinId } from './skin';
 import { IronBtn, IronStick, IronHp, QteRing , type HintKey, HP_LAG, HP_LAG_HOLD, closeLag } from './ironUi';
-import { textCells, pixTextW } from '../ui3d/pixfont';
+import { textCells, pixTextW, HUD_FONT } from '../ui3d/pixfont';
 import { PIX_H } from '../v2/pix';
 import { ACTION_WORD, BIND, PAD, actKey, glyphTex, glyphArt, GLYPH_H, keyCapTex, isTouchLayout } from './pad';
 import type { MarkTarget } from './skillInfo';
@@ -537,9 +537,9 @@ export class ActHud {
     // act-28 / device-adaptive HUD:
     //   Touch mode: clean action words under the thumb-arc shields + QTE-only ult pop-in + hold-stance cue
     //   Console/PC mode: 4-medallion forged-iron skill dock with crisp pixel keycaps (J/K/空格/L); 不见刀 pops above ONLY during QTE
-    const dpr = this.L.dpr || 1;
-    const pk = Math.max(1, Math.round(Math.max(wantTouch ? 15.5 : 14, (wantTouch ? 16.5 : 15) * this.k) * dpr / PIX_H));
-    const lh = (PIX_H + 2) * pk / dpr;
+    const dpr = this.L.dpr || 1, uni = HUD_FONT.unified;
+    const pkBase = Math.max(1, Math.round(Math.max(wantTouch ? 15.5 : 14, (wantTouch ? 16.5 : 15) * this.k) * dpr / PIX_H));
+    const lh = (PIX_H + (uni ? 4 : 2)) * pkBase / dpr;
     for (const n of Object.keys(this.btns) as BtnName[]) {
       const b = this.btns[n];
       const isTalk = n === 'attack' && b instanceof IronBtn && b.talk;
@@ -552,12 +552,16 @@ export class ActHud {
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
         continue;
       }
-      const lblCol = n === 'ult' ? '#ffe892' : isDbl ? '#c8f4ff' : '#f4ecd8';
+      // Keep English action labels cleanly within dock button spacing on narrow viewports (e.g. 932x430)
+      const maxLblW = wantTouch ? b.size * 1.15 : 88 * this.k;
+      const pk = (language === 'en' && pixTextW(word, pkBase, dpr) > maxLblW && pkBase > 1) ? Math.max(1, pkBase - 1) : pkBase;
+      const lblCol = n === 'ult' ? '#fff4b8' : isDbl ? '#d8f8ff' : '#faf2e0';
+      const lblBot = n === 'ult' ? '#e8b648' : isDbl ? '#7ad8f4' : '#d4c4a2';
       if (wantTouch) {
         // Mobile touch thumb-arc: single crisp verb neatly tucked beneath each shield with zero rim overlap or bottom clipping
         const y = Math.min(this.H - this.cinemaBarH - lh * 0.65 - 6, b.y + b.size * 0.5 + lh * 0.44 + 2 * this.k);
         this.hideBadge(n);
-        this.L.text.set('act.btn.' + n, { text: word, x: b.x, y, pix: pk, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
+        this.L.text.set('act.btn.' + n, { text: word, x: b.x, y, pix: pk, bold: uni, botCol: lblBot, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
       } else {
         const badgeH = n === 'ult' ? Math.max(20, 23 * this.k) : Math.max(17, 20 * this.k);
@@ -578,7 +582,7 @@ export class ActHud {
           ? b.y - b.size * 0.55 - lh * 0.55
           : (this.dockGeom.y - barLift) + this.dockGeom.h * 0.5 + lh * 0.55 + 6 * this.k;
         const ly = n === 'ult' ? rawLy : Math.min(this.H - this.cinemaBarH - lh * 0.55 - 4, rawLy);
-        this.L.text.set('act.btn.' + n, { text: word, x: b.x, y: ly, pix: pk, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
+        this.L.text.set('act.btn.' + n, { text: word, x: b.x, y: ly, pix: pk, bold: uni, botCol: lblBot, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
       }
     }
@@ -592,7 +596,7 @@ export class ActHud {
     this.flask.update(dt); this.sparks.update(dt);
     const st = this.flask.st, bar = this.flask.barAt();
     if (this.flask instanceof IronHp) this.L.text.hide('act.hp');   // act-34: the iron bar draws its own number, tilted with it
-    else this.L.text.set('act.hp', { text: `${Math.max(0, Math.round(st.hp))} / ${st.maxHp}`, x: bar.x, y: bar.y, cell: Math.max(1, Math.round(bar.h * 0.62 / 5)), color: '#fff0d2', outline: '#21100e', align: 'center', visible: this.on });   // act-20: pixel digits again (user: 「金币数、血量、伤害漂字这些还是想像素」)
+    else this.L.text.set('act.hp', { text: `${Math.max(0, Math.round(st.hp))} / ${st.maxHp}`, x: bar.x, y: bar.y, ...(uni ? { pix: Math.max(1, Math.round(bar.h * 0.82 * dpr / PIX_H)), bold: true, botCol: '#e6cea0' } : { cell: Math.max(1, Math.round(bar.h * 0.62 / 5)) }), color: '#fff4da', outline: '#21100e', align: 'center', visible: this.on });
     // the purse: the count runs up to the real one, the coin hops on each step (act-29). 11-18 (用户：「把游戏中的货币放在头像下面，同样的
     // 透视关系」): the iron skin hangs it under the portrait, part of that piece (ironUi.ts IronHp); the other two skins keep a coin and
     // a count under their bar's left end
@@ -612,18 +616,25 @@ export class ActHud {
       }
       const coinCell = Math.max(2, Math.round(4 * this.k)), b = this.flask.barAt(), cx = b.x - this.flask.W * this.k / 2 + 12 * this.k, cy = b.y + b.h / 2 + 22 * this.k;
       this.coinIcon.visible = this.on; this.L.at(cx, cy - hop * 4 * this.k, 2, this.coinIcon.position); this.coinIcon.scale.setScalar(this.L.px(18 * this.k) * (1 + 0.25 * hop)); this.coinIcon.rotation.y = hop * 0.8;
-      this.L.text.set('act.coins', { text: `${shown}  ${this.iron}  ${this.herb}`, x: cx + 16 * this.k, y: cy, cell: coinCell, color: this.coinHop > 0 ? '#fff0b0' : '#ffd27a', outline: '#21100e', align: 'left', visible: this.on });
+      this.L.text.set('act.coins', { text: `${shown}  ${this.iron}  ${this.herb}`, x: cx + 16 * this.k, y: cy, ...(uni ? { pix: Math.max(1, Math.round(16 * this.k * dpr / PIX_H)), bold: true, botCol: '#e0a848' } : { cell: coinCell }), color: this.coinHop > 0 ? '#fff6c8' : '#ffe494', outline: '#21100e', align: 'left', visible: this.on });
     }
     // act-118: live combo variety readout (right edge, shown only during active combos) & active synergy badges (under portrait)
     const safe = uiSafeInsets(this.L.w, this.L.h);
-    const dprH = this.L.dpr || 1, pkC = Math.max(1, Math.round(Math.max(18, 22 * this.k) * dprH / PIX_H));
+    const dprH = this.L.dpr || 1, pkC = this.L.h >= 540 ? Math.max(2, Math.round(Math.max(26, 30 * this.k) * dprH / PIX_H)) : Math.max(1, Math.round(Math.max(18, 22 * this.k) * dprH / PIX_H));
     const showCombo = this.on && this.combo.hits >= 2 && this.combo.frac > 0.01;
     if (showCombo) {
-      const col = this.combo.bonus >= 45 ? '#ffe066' : this.combo.bonus >= 30 ? '#ffab5a' : this.combo.bonus >= 15 ? '#7ef0c4' : '#f4ecd8';
+      const col = this.combo.bonus >= 45 ? '#fff29c' : this.combo.bonus >= 30 ? '#ffd08a' : this.combo.bonus >= 15 ? '#b4ffe2' : '#faf2e0';
+      const bot = this.combo.bonus >= 45 ? '#e8b638' : this.combo.bonus >= 30 ? '#e8823c' : this.combo.bonus >= 15 ? '#48c89c' : '#cfc09e';
       const rx = this.L.w - Math.max(24 * this.k, safe.right + 16), ry = Math.max(this.L.h * 0.30, safe.capsuleBottom + 18);
-      this.L.text.set('act.combo', { text: `${this.combo.hits} ${localize('连击')}`, x: rx, y: ry, pix: pkC, color: col, outline: '#140c0a', align: 'right', visible: true });
-      if (this.combo.bonus > 0) this.L.text.set('act.comboSub', { text: `${localize('变招')} +${this.combo.bonus}%`, x: rx, y: ry + 26 * this.k, pix: Math.max(1, Math.round(pkC * 0.72)), color: col, outline: '#140c0a', align: 'right', visible: true });
-      else this.L.text.hide('act.comboSub');
+      if (uni) {
+        this.L.text.set('act.combo', { text: `${this.combo.hits} ${localize('连击')}`, x: rx, y: ry, pix: pkC, bold: true, botCol: bot, slant: 0.14, color: col, outline: '#140c0a', align: 'right', visible: true });
+        if (this.combo.bonus > 0) this.L.text.set('act.comboSub', { text: `${localize('变招')} +${this.combo.bonus}%`, x: rx, y: ry + (pkC >= 2 ? 32 : 24) * this.k, pix: Math.max(1, Math.round(pkC * 0.56)), bold: true, botCol: bot, color: col, outline: '#140c0a', align: 'right', visible: true });
+        else this.L.text.hide('act.comboSub');
+      } else {
+        this.L.text.set('act.combo', { text: `${this.combo.hits} ${localize('连击')}`, x: rx, y: ry, bodyPx: Math.max(20, 24 * this.k), color: col, outline: '#140c0a', align: 'right', visible: true });
+        if (this.combo.bonus > 0) this.L.text.set('act.comboSub', { text: `${localize('变招')} +${this.combo.bonus}%`, x: rx, y: ry + 26 * this.k, bodyPx: Math.max(14, 17 * this.k), color: col, outline: '#140c0a', align: 'right', visible: true });
+        else this.L.text.hide('act.comboSub');
+      }
     } else {
       this.L.text.hide('act.combo'); this.L.text.hide('act.comboSub');
     }
@@ -676,7 +687,7 @@ export class ActHud {
       this.drawBar(b, p.x, p.y, bw, bh, f.st === 'dead' ? 0 : f.hp / f.maxHp, dt, poise);
       if (f.elite && vis && f.st !== 'dead') {
         liveElites.add(f.uid); this.eliteTags.add(f.uid);
-        this.L.text.set('act.el.' + f.uid, { text: localize('精英'), x: p.x, y: p.y - (bh / 2 + 12 * this.k), pix: elPk, color: '#ffe27a', outline: '#140c0a', align: 'center', visible: true });
+        this.L.text.set('act.el.' + f.uid, { text: localize('精英'), x: p.x, y: p.y - (bh / 2 + 12 * this.k), pix: elPk, bold: uni, botCol: '#d89c36', color: '#fff2b0', outline: '#140c0a', align: 'center', visible: true });
       }
     }
     for (const [uid, b] of this.bars) if (!live.has(uid)) { b.g.parent?.remove(b.g); this.bars.delete(uid); }
@@ -740,8 +751,14 @@ export class ActHud {
       const bLbl = chief.inv > 0 && typeof chief.mem?.barrierLabel === 'string' && chief.mem.barrierLabel
         ? `${localize(chief.d.name)} · ${localize(chief.mem.barrierLabel)}`
         : chief.d.name;
-      const bCol = chief.inv > 0 && chief.mem?.barrierLabel ? '#ffe066' : '#ffe6b0';
-      this.L.text.set('act.boss', { text: bLbl, x: bossCx, y: 18 * this.k + safe.top * 0.6, ...(language === 'en' ? { bodyPx: Math.max(14, 18 * this.k) } : { cell: Math.max(1, Math.round(2 * this.k)) }), color: bCol, align: 'center', visible: this.on });
+      const bCol = chief.inv > 0 && chief.mem?.barrierLabel ? '#fff2a0' : '#fff0c8';
+      const bBot = chief.inv > 0 && chief.mem?.barrierLabel ? '#e0a838' : '#d8b478';
+      const bossPk = Math.max(1, Math.round(Math.max(14, 17 * this.k) * dprH / PIX_H));
+      this.L.text.set('act.boss', {
+        text: bLbl, x: bossCx, y: 18 * this.k + safe.top * 0.6,
+        ...(uni ? { pix: bossPk, bold: true, botCol: bBot } : language === 'en' ? { bodyPx: Math.max(14, 18 * this.k) } : { cell: Math.max(1, Math.round(2 * this.k)) }),
+        color: bCol, outline: '#140c0a', align: 'center', visible: this.on,
+      });
     } else { if (this.boss) { this.boss.g.parent?.remove(this.boss.g); this.boss = null; } this.L.text.hide('act.boss'); }
   }
 }

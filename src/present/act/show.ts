@@ -23,6 +23,7 @@ import { popPix, setPopsVisible, PIX_H } from '../v2/pix';
 import { playDeath } from '../v2/death';
 import { prepareFight, prepareFightModels } from './fightWarm';
 import { UiLayer } from '../ui3d/layer';
+import { HUD_FONT } from '../ui3d/pixfont';
 import { Overlay } from '../v2/overlay';
 import { SkinBanner, SKIN, SKINS, SKIN_NAME, setSkin, type SkinId } from './skin';
 import { uiSafeInsets } from './uiScale';
@@ -5229,6 +5230,8 @@ export class ActShow {
       },
       lantern: (tab = 0) => { void this.lanternMenu(tab); return { tab }; },
       testDead: () => { this.usedRevive = false; this.dead(); return true; },
+      /** Toggle unified ChangBanDianSong-16 combat HUD typography (default true; pass false to compare legacy mixed HUD fonts). */
+      hudFont: (on?: boolean) => { if (typeof on === 'boolean') HUD_FONT.unified = on; return HUD_FONT.unified; },
       gameClub: () => getGameClubState(),
       allWeapons: (on = true) => { this.dbgAllWeapons = on; this.syncHideoutNpcs(); this.refreshHideoutProps(); return on; },
       /** act-253: inspect current music score & exit-door state for automated verification */

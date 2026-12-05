@@ -5,7 +5,10 @@ import { CAPS, OPT } from '../engine/perfOpts';
 import { TextBatch } from './textBatch';
 import { makeCanvas, recycleCanvas } from '../../platform/index';
 import { BODY_FONT, bodyText, bodyW } from './bodyFont';
-import { drawPix, pixW, PIX_H } from '../v2/pix';
+import { drawPix, drawPixBold, pixW, PIX_H } from '../v2/pix';
+
+/** Runtime toggle for unified ChangBanDianSong-16 combat HUD typography (default true; switchable via `__dh.hudFont(bool)`). */
+export const HUD_FONT = { unified: true };
 
 const F: Record<string, string[]> = {
   '0': ['.##.', '#..#', '#..#', '#..#', '.##.'], '1': ['.##.', '###.', '.##.', '.##.', '####'], '2': ['###.', '...#', '.##.', '#...', '####'],
@@ -19,7 +22,7 @@ export function textCells(t: string) { let w = 0; for (const ch of t) w += glyph
 
 /** pix: the game's 12 px pixel font (Chinese too), outlined one font pixel all round; the value is device px per font pixel (an
  *  integer, so the pixels stay square) — act-34 (用户：「下面的技能说明文字太小了，应该用像素带描边的文字」) */
-export interface TextSpec { text: string; x: number; y: number; cell?: number; bodyPx?: number; pix?: number; color?: string; outline?: string; align?: 'left' | 'center' | 'right'; alpha?: number; scale?: number; visible?: boolean }
+export interface TextSpec { text: string; x: number; y: number; cell?: number; bodyPx?: number; pix?: number; bold?: boolean; botCol?: string; slant?: number; color?: string; outline?: string; align?: 'left' | 'center' | 'right'; alpha?: number; scale?: number; visible?: boolean }
 
 class Label {
   mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; tex: THREE.CanvasTexture | null = null; key = ''; w = 1; h = 1;
@@ -28,14 +31,18 @@ class Label {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.mat); this.mesh.renderOrder = 50; scene.add(this.mesh);
   }
   set(s: TextSpec, dpr: number) {
-    const cell = s.cell ?? 3, col = s.color ?? '#fff6e2', ol = s.outline ?? '#140c10', key = `${s.text}|${cell}|${s.bodyPx}|${s.pix}|${BODY_FONT.version}|${col}|${ol}|${dpr}`;
+    const cell = s.cell ?? 3, col = s.color ?? '#fff6e2', ol = s.outline ?? '#140c10', key = `${s.text}|${cell}|${s.bodyPx}|${s.pix}|${s.bold ? 1 : 0}|${s.botCol ?? ''}|${s.slant ?? 0}|${BODY_FONT.version}|${col}|${ol}|${dpr}`;
     if (key !== this.key) {
-      this.key = key; const m = textCells(s.text), k = Math.max(1, Math.round(cell * dpr)), pk = Math.max(1, Math.round(s.pix ?? 1)), pad = s.pix ? pk : s.bodyPx ? Math.ceil(2 * dpr) : k;
-      const W = s.pix ? pixW(s.text) * pk + pad * 2 : s.bodyPx ? Math.ceil(bodyW(s.text, s.bodyPx * dpr)) + pad * 2 : m.w * k + pad * 2;
+      this.key = key; const m = textCells(s.text), k = Math.max(1, Math.round(cell * dpr)), pk = Math.max(1, Math.round(s.pix ?? 1));
+      const slantPad = s.pix && s.bold && s.slant ? Math.ceil(Math.abs(s.slant) * PIX_H * 0.55) * pk : 0;
+      const pad = s.pix ? (s.bold ? pk * 2 : pk) : s.bodyPx ? Math.ceil(2 * dpr) : k;
+      const W = s.pix ? pixW(s.text) * pk + pad * 2 + slantPad * 2 : s.bodyPx ? Math.ceil(bodyW(s.text, s.bodyPx * dpr)) + pad * 2 : m.w * k + pad * 2;
       const H = s.pix ? PIX_H * pk + pad * 2 : s.bodyPx ? Math.ceil(s.bodyPx * dpr * 1.35) + pad * 2 : m.h * k + pad * 2;
       const c = makeCanvas(Math.max(1, W), Math.max(1, H)), g = c.getContext('2d') as CanvasRenderingContext2D;
+      g.imageSmoothingEnabled = false;
       const draw = (fill: string, grow: number) => { g.fillStyle = fill; let cx = pad; for (const ch of s.text) { const gl = glyph(ch); gl.forEach((row, r) => [...row].forEach((b, i) => { if (b === '#') g.fillRect(cx + i * k - grow, pad + r * k - grow, k + grow * 2, k + grow * 2); })); cx += (gl[0].length + 1) * k; } };
-      if (s.pix) drawPix(g, s.text, pad, pad, { scale: pk, color: col, outline: ol, align: 'left' });
+      if (s.pix && s.bold) drawPixBold(g, s.text, W / 2, H / 2, pk, { topCol: col, botCol: s.botCol ?? col, outline: ol, shadowCol: '#090507', shadowDepth: 1, eightWay: false, slant: s.slant ?? 0 });
+      else if (s.pix) drawPix(g, s.text, pad, pad, { scale: pk, color: col, outline: ol, align: 'left' });
       else if (s.bodyPx) bodyText(g, s.text, pad, pad, s.bodyPx * dpr, col, 'left', ol);
       else { draw(ol, Math.max(1, Math.round(k * 0.5))); draw(col, 0); }
       g.fillStyle = 'rgba(0,0,0,0.22)'; // a 1-device-px lower shade on each cell gives the digits weight
@@ -57,6 +64,15 @@ export function digitsCanvas(text: string, k: number, col = '#fff6e2', ol = '#14
   const c = makeCanvas(Math.max(1, W), Math.max(1, H)), g = c.getContext('2d') as CanvasRenderingContext2D;
   const draw = (fill: string, grow: number) => { g.fillStyle = fill; let cx = pad; for (const ch of text) { const gl = glyph(ch); gl.forEach((row, r) => [...row].forEach((b, i) => { if (b === '#') g.fillRect(cx + i * k - grow, pad + r * k - grow, k + grow * 2, k + grow * 2); })); cx += (gl[0].length + 1) * k; } };
   draw(ol, Math.max(1, Math.round(k * 0.5))); draw(col, 0);
+  return { c, w: W, h: H };
+}
+/** ChangBanDianSong-16 pixel numerals/text on a canvas for 3D HUD bars (IronHp health & purse counters). */
+export function pixDigitsCanvas(text: string, scale: number, topCol = '#fff6e0', botCol = '#e6cea0', ol = '#1a0c0e') {
+  const s = Math.max(1, Math.round(scale)), pad = s * 2;
+  const W = pixW(text) * s + pad * 2, H = PIX_H * s + pad * 2;
+  const c = makeCanvas(Math.max(1, W), Math.max(1, H)), g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.imageSmoothingEnabled = false;
+  drawPixBold(g, text, W / 2, H / 2, s, { topCol, botCol, outline: ol, shadowCol: '#090406', shadowDepth: 1, eightWay: false });
   return { c, w: W, h: H };
 }
 /** pixel-font line width in CSS px at pk device px per font pixel */
