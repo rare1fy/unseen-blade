@@ -1,26 +1,25 @@
 # T9-2 首领场改造：崔府藏刀阁（`cx_hall` / `cx_vault` · 司空长史 崔玄）
 
-> 分支：`feat/art-boss-r4r5` · 目标：以「三面墙从地到梁二十六柄比人还长的巨刀（大 / 第一眼）+ 万刀震落插满一地成阵与北墙屋顶塌开（变）+ 缺口外雪夜许都重檐与冷暖对撞（远）」重构终局首领场，保持崔玄招式与数值零改动。
+> 分支：`feat/art-boss-r4r5` · 目标：以「完全封闭暖烛高阁 + 三面墙 26 柄 2.90m 竖列巨刀与 12 fps 烛光步进闪亮（大 / 第一眼）+ 万刀震落排成 4 道错开正交刀列与北墙屋顶塌开（变）+ 切回战斗镜头即见冷暖对半地板、直角积雪、断梁残骸与高台外退低雪夜许都重檐（远）」重构终局首领场，保持崔玄招式与数值零改动。
 
 ---
 
-## 一、改造成果
+## 一、返工精修成果（v2）
 
-### 1. 大 / 第一眼（封闭暖烛高阁 + 三面二十六柄文家巨刀墙 + 抬头亮相镜头）
-- **宏阔平地藏刀大殿**：[roomMaps.ts](../../src/present/asm/roomMaps.ts) 将 `cx_hall`（22×20）北端拓宽为 14 格（27.4 m）大跨度可塌北壁，保留全部平地与北/东两处出口；[cx_infill.ts](../../src/present/asm/cui/cx_infill.ts)（仅 `roomId === 'cx_hall'` 分支）将东西两侧内墙与西北/东北角墩拔高至 5.4 m 粗大朱柱木阁，留出整洁深红木壁面承托巨刀。
-- **二十六柄比人还长的体素环首大刀（仅 2 draw calls）**：[cxHallSetpiece.ts](../../src/present/act/cxHallSetpiece.ts) 以两张 `InstancedMesh`（刀身本体 + 亮钢刃缘与金环高光）合批全部 26 柄 2.28 m 巨型汉式环首刀——西壁 9 柄（3 间×3 层）、东壁 9 柄（3 间×3 层，洁净避开东出口）、北壁 8 柄（中龛两侧各 4 层），全部横挂、宽刀面朝向殿内，在暖黄烛火下逐格闪亮。
-- **低机位抬头亮相镜头**：进场播放约 2.40 s 推抬镜头（0.25 s 后按键可跳过），刘白全身稳落画面下三分之一，视角自南门口低处缓缓抬起、扫过三面横刀巨墙与头顶深木屋桁，最终停在阁深处背立的崔玄（`cxIntroCui`）身上，随后平滑升回 35° 战斗视角。
+### 1. 一阶段彻底封闭（零屋外穿帮）
+- **隐藏屋外雪景与冬夜天空**：[cxHallSetpiece.ts](../../src/present/act/cxHallSetpiece.ts) 进场即隐藏 `cxHallVistaStatic/Snow/Glow` 并经 [show.ts](../../src/present/act/show.ts) `setOutdoorSky(false)` 切换为暗红木封闭室内环境；北墙顶改暗木封顶（去白色雪顶），彻底消除一阶段战斗帧顶部米白/暗蓝穿帮。
+- **平棊天花与粗大横梁**：新增南半殿 `cxIntroSouthCeiling` 平棊天花与厚重朱木横梁，在低机位亮相镜头中与北半边屋顶无缝合拢（抬头只见粗梁天花、不见天与城垛）；一阶段切回 35° 俯视战斗镜头后自动隐藏头顶天花板，令北墙下层巨刀列与连枝铜灯完整显露，转场崩壁时北半屋顶显形并同步向外翻塌。
 
-### 2. 变（崔玄 2/3 血二阶段「万刀震落 · 崩壁露雪」）
-- **约 3.90 s 转场演出**：[r45_ai.ts](../../src/present/act/foes/r45_ai.ts) 仅在崔玄一转阶段（66% 血 Gate 1，序章跳过）加一行 `w.onBossPhase2?.(f)`（零招式/数值改动）：
-  1. `t = 0.22–2.10 s` 26 柄壁挂巨刀先在木架上共振震颤，随后分四波凌空脱离、在地板对应落点先亮细长红金预警条，旋落刺入暗红木地并迸出冷白火花与木屑；其中 14 柄在中庭排成留有 ≥ 3.8 m 宽敞过道的刀阵掩体（插地后露出 1.67 m，仅略齐人物头顶不遮挡战斗），12 柄斜插外廊与碎北口；
-  2. `t = 1.60–2.65 s` 6 段北墙木壁与 4 块重型北半边木桁黑瓦屋顶轰然向外崩塌翻坠，露出北缘碎木残桩与吹入殿内的雪堆，大雪（240 粒方块雪点）自缺口直灌阁内；
-  3. `t = 2.65–3.35 s` 停半拍定格全景后切回战斗：注册 14 枚中庭落刀掩体碰撞并即时刷新导航（`refreshNav()`），执行 `ensureHeroSafe()` 与 `ensureFoesSafe()` 确保绝不卡入刀体。
+### 2. 「满墙刀」重做（精确 26 柄 2.90m 竖列巨刀 + 黑漆底板 + 12 fps 步进烛光）
+- **竖列排布与高对比配色**：精确 26 柄 2.90m × 0.28m（4 场景体素宽）宽面汉式环首大刀——北墙 2 列×5 层（10 柄，夹峙崔玄中央神龛，下两层 0.68m / 1.74m 清晰落入战斗镜头上沿）、西墙 2 列×4 层（8 柄）、东墙 2 列×4 层（8 柄，避开东出口）。[cx_infill.ts](../../src/present/asm/cui/cx_infill.ts) 与北墙每列背后铺暗漆底板（`0x160f0d`）、两侧立粗大朱柱，[cx_vault.ts](../../src/present/asm/cui/cx_vault.ts) 于 6 列刀脚下各设一座发光连枝铜灯；刀身冷钢比墙面高两档、配鎏金环首与鲜红刀穗。
+- **12 fps 逐格步进高光**：新增第 3 张 `InstancedMesh`（`cxHall26BladesSparkle`），以 12 fps 离散步进在 26 柄刀刃上逐格跳动烛光高光点（非平滑扫光）。
+- **亮相镜头重构**：机位偏右 +2.9m，刘白全身稳落画面左下三分之一（不再挡住中线地毯与崔玄），镜头从南门口低处沿北墙两列刀自地一路抬至头顶粗梁，再落回定格；亮相期间自动隐藏「第七间 · 首领」横幅。
 
-### 3. 远（雪夜许都重檐远景 + 冷月/暖烛对撞）
-- **三层纯体素雪夜许都远景（3 draw calls）**：[cx_hall_vista.ts](../../src/present/asm/cui/cx_hall_vista.ts) 导出以 `sp.box` 为单一坐标源的 `cxHallLayout(box)`，在北墙之外砌出覆雪青石庭院、两株傲雪老红梅、近中远三层平直深出檐黑瓦雪顶许都重檐与点点暖黄木棂灯窗、外城垣望楼与雪山，360° 封死地平线。
-- **冷暖光色各半边**：[assemble.ts](../../src/present/asm/assemble.ts) 为 `cx_hall` 开启冬夜寒月天空（一阶段被完好北墙与深屋顶完全遮严）；二阶段崩壁瞬间，3 盏冷蓝月光点光源自北缺口渐亮漫过北半殿地板与雪堆，与南半殿 2 盏暖黄烛光点光源形成强烈冷暖对撞（总点光源仅 5 个）。
-- 注：序章巨手回归二阶段为任务书可选加分项（“排不进去就不做，别做一半”），本期未塞半成品，专注做实核心刀阵与崩阁雪夜演出。
+### 3. 二阶段战斗镜头「冷暖对半」与场外做低
+- **北三分之一冷蓝月光地板 + 大块直角积雪**：北墙 1.62s 震塌瞬间同步显现雪夜远景、冬夜满月天空与 `cxHallColdFloorAndSnow`——北半殿木地板与中毯大片正交分区换为冷蓝灰月光色，铺设连片 1 格厚直角阶梯积雪（零零散碎点），与南半殿暖烛红木地板形成锐利分界；配 3 盏冷蓝月光与 2 盏暖橙烛光（共 5 盏点光）。
+- **断梁残骸、断墙桩与斜落大雪**：北缘留参差直角断墙桩与 3 段覆雪断梁/黑瓦残骸（其中西北/东北两段注册为低矮掩体，不挡崔玄招式与机器人走位）；北半殿独有 320 粒大颗方块雪斜灌入内（南半殿无雪）。
+- **4 道前后错开的正交刀列**：14 柄中庭落刀改排为 4 道短正交刀列（西北横 4、东北横 4、西南纵 3、东南横 3，柄距 0.95m，列间通道 ≥ 8m，露地高 1.65m ≤ 1.7m），其余 12 柄插在外廊与碎北口，保留 `ensureHeroSafe` / `ensureFoesSafe`。
+- **场外做低（高台俯瞰雪夜许都）**：[cx_hall_vista.ts](../../src/present/asm/cui/cx_hall_vista.ts) 收缩北缘石台至 2.0m 窄檐并做深 10.5m 高台石壁，外侧许都重檐自近及远分层退低（近层屋顶与暖黄灯窗落于 `y = -3.8m .. -0.2m`），北半边战斗帧画面上沿 ≥ 20% 可越过断墙俯瞰覆雪屋顶与暖灯，低机位全景仍保重檐、暖窗与满月。
 
 ---
 
@@ -28,27 +27,23 @@
 
 | 文件 | 变更说明 |
 |---|---|
-| `src/present/asm/roomMaps.ts` | 仅改 `cx_hall`：拓宽北端 14 格可塌北壁，保持 22×20 纯平地与双出口 |
-| `src/present/asm/shapeBuild.ts` | `cx_hall` 北缘改低青石木门槛与矮门墩（加法） |
-| `src/present/asm/assemble.ts` | `cx_hall` 加入 `openNorthBoss`、跳过重复 `farHorizon`、开启雪夜寒月天空（加法） |
-| `src/present/asm/cui/cx_hall_vista.ts` | 新增：`cxHallLayout(sp.box)` + 阁外傲雪红梅、三层许都重檐暖窗、外城垣与雪山（3 draw calls） |
-| `src/present/asm/cui/cx_vault.ts` | 新增 `cx_hall` 分支：移除旧封闭北墙与暗室、置四角汉式连枝铜灯并接入 `buildCxHallVista` |
-| `src/present/asm/cui/cx_infill.ts` | 新增 `cx_hall` 分支：东西 5.4 m 粗柱高木壁与西北/东北角墩（专供 26 柄巨刀与崩壁框景） |
-| `src/present/act/cxHallSetpiece.ts` | 新增：26 柄 `InstancedMesh` 巨刀、可塌北墙与半边屋顶、吹雪粒子、冷暖动态光与亮相/转场演出 |
-| `src/present/act/foes/r45_ai.ts` | 崔玄 66% 血 Gate 1 加一行 `w.onBossPhase2?.(f)`（零数值/招式改动，序章不触发） |
-| `src/present/act/show.ts` | 接入 `CxHallSetpiece`、亮相背立崔玄 `cxIntroCui`、`ensureFoesSafe` 与 `__dh.cxHallState/cxHallShift` |
+| `src/present/asm/cui/cx_hall_vista.ts` | 藏刀阁高台外收缩窄台、场外分层退低、近层屋顶与暖黄灯窗落入 35° 俯视战斗镜头上沿（仍为 3 draw calls） |
+| `src/present/asm/cui/cx_infill.ts` | `cx_hall` 东西侧壁换深黑漆刀列底板与框柱、北角墩去顶雪防一阶段穿帮 |
+| `src/present/asm/cui/cx_vault.ts` | 6 列刀脚下各设发光汉式连枝铜灯 |
+| `src/present/act/cxHallSetpiece.ts` | 一阶段隐藏屋外远景与天空、平棊天花与粗梁、26 柄 2.90m 竖列巨刀与 12 fps 步进烛光、偏侧抬头亮相、二阶段冷蓝地板/直角积雪/覆雪断梁/断墙桩/4 道正交刀列与北半殿斜雪 |
+| `src/present/act/show.ts` | 传入 `setOutdoorSky` 控制一/二阶段天空切换，亮相期间隐藏房间标题横幅 |
 
 ---
 
 ## 三、性能对比（1280×720，`px=1`，实机真 GPU）
 
-| 指标 | 改造前基线 (`before`) | 改造后 · 一阶段 | 改造后 · 二阶段（26 刀落地 + 雪夜许都 + 落雪） | 相对基线变化 |
+| 指标 | 改造前基线 (`before`) | v2 · 一阶段 | v2 · 二阶段（26 刀阵 + 冷暖地板 + 落雪 + 雪夜许都） | 相对基线变化 |
 |---|---:|---:|---:|---:|
-| `__dh.stats()` Draw Calls | 63 | 63 | 65（稳态 perf）/ 118（含棋阵预警瞬态） | 稳态 **0% ~ +3.2%** |
-| `__dh.stats()` 三角面数 | 82,874 | 54,186 | 62,578 | **−24.5% ~ −34.6%** |
-| `__dh.perf(60)` 总 Draw Calls | 56 | 62 | 65 | **+10.7% ~ +16.1%**（远优于 +25% 预算） |
-| `__dh.perf(60)` 总三角面数 | 76,626 | 56,324 | 39,609 | **−26.5% ~ −48.3%** |
-| `__dh.perf(60)` 总 GPU 耗时 | 3.17 ms | 3.33 ms | 3.04 ms | 二阶段反快于基线 |
+| `__dh.stats()` Draw Calls | 63 | 57 | 118（含棋阵预警瞬态） | 一阶段 **−9.5%** |
+| `__dh.stats()` 三角面数 | 82,874 | 49,562 | 54,426 | **−34.3% ~ −40.2%** |
+| `__dh.perf(60)` 总 Draw Calls | 56 | 55 | 69 | **−1.8% ~ +23.2%**（守住 +25% 预算） |
+| `__dh.perf(60)` 总三角面数 | 76,626 | 45,934 | 43,281 | **−40.1% ~ −43.5%** |
+| `__dh.perf(60)` 总 GPU 耗时 | 3.17 ms | 0.80 ms | 0.73 ms | 显著优于基线 |
 | 场景点光源数（上限 12） | — | 2（暖烛） | 5（2 暖烛 + 3 冷月） | 远低于 12 上限 |
 
 ---
@@ -56,13 +51,13 @@
 ## 四、测试与实机验收结果
 
 - `npm run typecheck`：**PASS**（0 错误）。
-- `npx vitest run tests/roomMaps.test.ts tests/airwalls.test.ts tests/roomShape.test.ts`：**307 / 307 PASS**（含所有 boss 场平地校验与物理边界校验）。
-- `npx vitest run tests/act.test.ts`：**26 / 28 PASS**（仅 `hud.ts` 与 `post.ts` `vigStage` 两条 `feat/art-overhaul` 基线既有失败项，与本改造无关）。
-- `ASM_LOCALE=cx_vault npx vitest run tests/asm.test.ts`：**`藏刀阁: every layout builds clean` PASS**（24 组布局全部无错；`near-repeats` 为单地点单布局既有特性）。
-- 实机闭环检查（Chrome D3D11，1280×720）：
+- `npx vitest run tests/roomMaps.test.ts tests/airwalls.test.ts tests/roomShape.test.ts`：**307 / 307 PASS**。
+- `npx vitest run tests/act.test.ts`：**26 / 28 PASS**（仅 `hud.ts` 与 `post.ts` `vigStage` 两条主线既有红项）。
+- `ASM_LOCALE=cx_vault npx vitest run tests/asm.test.ts`：**`藏刀阁: every layout builds clean` PASS**。
+- 实机闭环检查（Chrome D3D11，1280×720，无调试按钮）：
   - 控制台 **0 error**；
-  - 进场抬头亮相（三面 26 刀 + 背立崔玄）-> 一阶段 -> 66% 血转阶段（26 刀震落插地成阵 + 北墙屋顶塌开露雪夜许都与落雪）-> 二阶段刀阵对决全流程顺畅；
-  - `__dh.bot(true)` 在 14 枚插地刀阵掩体间流畅绕行并于 **9.1 s** 内斩杀崔玄（`bossDead: true`），无卡死。
+  - 偏侧抬头亮相 -> 一阶段封闭刀阁 -> 66% 血转场（26 刀四波旋落排 4 道正交刀列 + 北墙屋顶同步外塌显雪夜许都）-> 二阶段冷暖对半决战；
+  - `__dh.bot(true)` 在 4 道刀列与 2 处断梁掩体间流畅绕行并于 **9.1 s** 内斩杀崔玄（`bossDead: true`），无卡死。
 
 ---
 
@@ -72,3 +67,5 @@
 - 12 格转场分解表（每格 640×360）：`%TEMP%\ub_art\boss\cx_hall\shift_sheet.jpg`
 - 转场完整录屏：`%TEMP%\ub_art\boss\cx_hall\shift.webm`
 - 320 px 可读性缩略图：`%TEMP%\ub_art\boss\cx_hall\p1_320.png`
+- 北半边一/二阶段左右对照：`%TEMP%\ub_art\boss\cx_hall\walls.png`
+- v1 / v2 上下对照表：`%TEMP%\ub_art\boss\cx_hall\V1_V2.jpg`（旧版已归档至 `v1\`）
