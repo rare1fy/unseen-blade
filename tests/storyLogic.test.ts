@@ -111,16 +111,16 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
     // 序章选了「喝了」：初阶杜五与孙媪都会记得喝汤这件事，但仍维持初识分寸
     const pDrink = fresh();
     pDrink.seen['choice_wake_drink'] = 1;
-    const duwuDrinkSet = new Set(Array.from({ length: 20 }, () => pickNpcLine('duwu', pDrink)));
+    const duwuDrinkSet = new Set(Array.from({ length: 120 }, () => pickNpcLine('duwu', pDrink)));
     expect([...duwuDrinkSet].some(s => s.includes('热汤还留着半锅'))).toBe(true);
     expect([...duwuDrinkSet].every(s => !s.includes('白哥'))).toBe(true);
-    const sunaoDrinkSet = new Set(Array.from({ length: 20 }, () => pickNpcLine('sunao', pDrink)));
+    const sunaoDrinkSet = new Set(Array.from({ length: 120 }, () => pickNpcLine('sunao', pDrink)));
     expect([...sunaoDrinkSet].some(s => s.includes('活人烟火气'))).toBe(true);
 
     // 经历羁绊①「补破袄改口」后，杜五升入 Lv1，此后才自然改口「白哥」
     p.seen['duwu_bond_1'] = 1;
     expect(npcBondTier('duwu', p)).toBe(1);
-    const offerLv1 = new Set(Array.from({ length: 20 }, () => pickMealOffer(p)));
+    const offerLv1 = new Set(Array.from({ length: 120 }, () => pickMealOffer(p)));
     expect([...offerLv1].some(s => s.includes('白哥'))).toBe(true);
 
     // 三大新人随出战与讨债进度逐阶升温到 Lv2；杜五必须经历羁绊②才会升入 Lv2（绝不单靠打 Boss 跳级）
