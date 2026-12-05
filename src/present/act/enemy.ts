@@ -33,6 +33,7 @@ import { fxSparks, fxSmoke, fxRing, fxGlow, fxEmbers, fxFlare, fxChips, trailSeg
 import { addBlock } from '../fx/blocks';
 import { fxBolt, fxShock } from '../fx/skillFx';
 import { ROLE_AI, type ThinkCtx } from './foes/roles';
+import { clampToPost, postHoldSteer, type PostTether } from './encounters';
 
 export type EKind = 'bandit' | 'dog' | 'archer' | 'chief' | 'dummy' | 'hj_blade' | 'hj_brute' | 'hj_taoist' | 'hj_mob' | 'hj_archer' | 'hj_hound' | 'hj_boss'
   // wp/regB (第四关 · 锁江 / 第五关 · 许都雪): their foes live in foes/r45_ai.ts and register themselves into EDEFS (role 'ext')
@@ -498,6 +499,14 @@ export function updateFoe(f: Foe, w: FoeWorld, dt: number) {
   if (free && ai) { activeWorld = w; try { ai.think(f, w, dt, dist, dir, yawTo); } finally { activeWorld = null; } }
   else if (free && rai) roleThink(rai, f, w, dt, dist, dir, yawTo, face);
   else if (free) think(f, w, dt, dist, dir, yawTo, face);
+  // 遭遇编排：守岗远程停在岗位 1.2m 内，照常瞄射不乱跑
+  if (f.st === 'move' && (f.mem.post as PostTether | undefined)?.hold) {
+    const st = postHoldSteer(f.pos.x, f.pos.z, f.mem.post as PostTether);
+    if (st.dx || st.dz) f.vel.set(st.dx * f.d.speed * 0.7, 0, st.dz * f.d.speed * 0.7);
+    else f.vel.multiplyScalar(Math.exp(-dt * 12));
+    face(yawTo, 8);
+    f.a.setRunning(f.vel.length() > 0.6, Math.hypot(f.vel.x, f.vel.z), yawTo, f.vel);
+  }
   // (11-19: a reeling / thrown foe reports the speed it really makes after the push-out — a knock-back into a crate stops it there,
   //  and the legs must not run on at the speed of the blow)
   else if (f.st !== 'windup' && f.st !== 'strike') f.a.setRunning(false, f.st === 'stagger' ? undefined : Math.hypot(f.vel.x, f.vel.z), yawTo, f.vel);
@@ -945,6 +954,10 @@ function integrate(f: Foe, w: FoeWorld, dt: number) {
   const bx = f.pos.x, bz = f.pos.z; if (w.clampFoe) w.clampFoe(f); else w.clamp(f.pos, f.d.r);
   if (f.pos.x !== bx || f.pos.z !== bz) { w.pushed?.(f, f.pos.x - bx, f.pos.z - bz); ROLE_AI[f.role]?.bumped?.(f, w, f.pos.x - bx, f.pos.z - bz); }
   // (walking only: an attack's lunge, a stagger or a throw keeps its own motion)
+  if (f.st === 'move' && (f.mem.post as PostTether | undefined)?.hold) {
+    const cl = clampToPost(f.pos.x, f.pos.z, f.mem.post as PostTether);
+    if (cl.clamped) { f.pos.x = cl.x; f.pos.z = cl.z; }
+  }
   if (f.st === 'move' && dt > 0) unstick(f, dt, asked, Math.hypot(f.pos.x - ax, f.pos.z - az) / dt, f.pos.x - bx, f.pos.z - bz);
   f.a.yaw = f.yaw;
 }

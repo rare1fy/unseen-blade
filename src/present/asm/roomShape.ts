@@ -58,6 +58,21 @@ export interface ShapePlan {
 /** what a drawn room's map puts where (m; rects on the floor grid). The live grid starts with `closed` shut (OUT) and the drop-bridges
  *  and flooded paths as pits; the walls are built as if all of it were open (the doors, the hollow walls and the barricades are moving
  *  pieces of their own — act/puzzles.ts) */
+/** Authored encounter choreography attached to a RoomMap (maps without it keep legacy wave spawning). */
+export interface EncounterDef {
+  /** Minimum ranged foes on Wave 1 posts; shortfalls swap the last non-elite melee to `kind`, keeping total count & >= 2 melee. */
+  needRanged?: { n: number; kind: string };
+  /** First time hero stands on ground at this map row or further north, immediately trigger the next wave (once). */
+  crossRow?: number;
+  /** Perimeter sides wave 2+ enters from (default legacy); `rush`: sprint in from exits/edges. */
+  from?: Array<'back' | 'left' | 'right'>;
+  rush?: boolean;
+  /** If a raised drawbridge exists and melee foes have no path to hero for > 2.5 s, they cut the rope and drop it. */
+  enemyBridge?: boolean;
+  /** During the intro walk, camera starts focused on this [col, row] cell and glides back onto hero. */
+  reveal?: [number, number];
+}
+
 export interface FixedPlan {
   id: string;
   /** shut at the start, open later: a zone door (D) / a puzzle's door (G) / a hollow wall (?) / a barricade (X) */
@@ -70,6 +85,10 @@ export interface FixedPlan {
   props: Array<{ kind: 'small' | 'pillar' | 'oil'; x: number; z: number }>;
   /** the puzzle pieces standing on the floor (bell, rope post, sluice wheel, plate, reward) */
   marks: Array<{ kind: 'bell' | 'rope' | 'wheel' | 'plate' | 'reward'; x: number; z: number }>;
+  /** authored encounter posts parsed from 'a' (ranged) and 'm' (melee) marks */
+  posts?: Array<{ kind: 'ranged' | 'melee'; x: number; z: number }>;
+  /** authored encounter plan in world coordinates (absent on legacy maps) */
+  encounter?: { def: EncounterDef; crossZ?: number; revealAt?: [number, number] };
   /** where the boss stands when it comes in */
   boss?: [number, number];
   stations?: [number, number];

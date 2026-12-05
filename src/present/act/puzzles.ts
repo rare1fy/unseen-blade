@@ -793,6 +793,19 @@ export class RoomPieces {
     d.t = 0; d.rope.visible = false; cue('ropeSnap', 1); fxChips(V3(d.post[0], d.postY + 1.5, d.post[1]), [COL.rope, COL.ropeD], 8, { speed: 3 });
     this.spawnTrail(d.post[0], d.post[1], (d.rect.x0 + d.rect.x1) / 2, (d.rect.z0 + d.rect.z1) / 2, CUE_COL);
   }
+  /** Raised drawbridges still hanging on their ropes (used by encounter enemyBridge & debug). */
+  raisedDrops(): Array<{ idx: number; post: [number, number]; rect: Rect }> {
+    const out: Array<{ idx: number; post: [number, number]; rect: Rect }> = [];
+    this.drops.forEach((d, idx) => { if (!d.down && d.t < 0) out.push({ idx, post: [d.post[0], d.post[1]], rect: d.rect }); });
+    return out;
+  }
+  /** Drop a raised drawbridge through the exact same rope-snap path as a hero dart or slash. */
+  releaseDrop(idx: number): boolean {
+    const d = this.drops[idx];
+    if (!d || d.down || d.t >= 0) return false;
+    this.cut(d);
+    return true;
+  }
   private ring(b: Bell) {
     b.swing = 1; cue('bell', 1, b.note); fxRing(V3(b.x, b.baseY + 0.06, b.z), GOOD, 2.6, { life: 0.9 });
     if (!this.seqDone || this.got >= this.order.length) return;

@@ -1,0 +1,255 @@
+import { describe, it, expect } from 'vitest';
+import {
+  createEncounterRuntime,
+  encounterPlanOf,
+  supplementWaveRanged,
+  assignWave0Posts,
+  shouldReleasePost,
+  postHoldSteer,
+  clampToPost,
+  checkCrossLine,
+  stepEnemyBridge,
+  pickBridgeCutter,
+  createRevealState,
+  stepRevealCam,
+  pickEncounterEntrySide,
+  RANGED_POST_MAX_DIST,
+  ENEMY_BRIDGE_DELAY,
+  type FoeClassifier,
+  type EncounterPlan,
+} from '../src/present/act/encounters';
+import { ROOM_MAPS, mapStage, mapShape } from '../src/present/asm/roomMaps';
+
+const mockClassify: FoeClassifier = (raw) => {
+  const elite = raw.endsWith('*');
+  const k = elite ? raw.slice(0, -1) : raw;
+  return {
+    ranged: k === 'hj_archer' || k === 'hj_taoist' || k === 'hj_jar',
+    elite,
+    boss: k === 'hj_boss',
+  };
+};
+
+describe('encounters pure logic', () => {
+  describe('supplementWaveRanged (needRanged)', () => {
+    it('replaces trailing non-elite melee when ranged count is below n, keeping total count', () => {
+      const wave = ['hj_blade', 'hj_archer', 'hj_sickle', 'hj_mob'];
+      const out = supplementWaveRanged(wave, { n: 2, kind: 'hj_archer' }, mockClassify);
+      expect(out).toEqual(['hj_blade', 'hj_archer', 'hj_sickle', 'hj_archer']);
+      expect(out.length).toBe(wave.length);
+    });
+
+    it('leaves wave untouched when ranged count already meets n', () => {
+      const wave = ['hj_blade', 'hj_archer', 'hj_taoist', 'hj_mob'];
+      const out = supplementWaveRanged(wave, { n: 2, kind: 'hj_archer' }, mockClassify);
+      expect(out).toEqual(wave);
+    });
+
+    it('never replaces elite melee foes', () => {
+      const wave = ['hj_blade*', 'hj_brute*', 'hj_archer', 'hj_mob'];
+      // 3 melee (2 elites + 1 non-elite) -> replaces hj_mob only, leaving both elites intact
+      const out = supplementWaveRanged(wave, { n: 3, kind: 'hj_archer' }, mockClassify);
+      expect(out).toEqual(['hj_blade*', 'hj_brute*', 'hj_archer', 'hj_archer']);
+
+      // All melee are elites -> cannot replace any
+      const allElites = ['hj_blade*', 'hj_brute*', 'hj_hound*', 'hj_archer'];
+      const out2 = supplementWaveRanged(allElites, { n: 2, kind: 'hj_archer' }, mockClassify);
+      expect(out2).toEqual(allElites);
+    });
+
+    it('never reduces melee count below 2', () => {
+      const wave = ['hj_blade', 'hj_sickle', 'hj_mob']; // 0 ranged, 3 melee
+      const out = supplementWaveRanged(wave, { n: 3, kind: 'hj_archer' }, mockClassify);
+      // Only 1 melee can be swapped so 2 melee remain
+      expect(out).toEqual(['hj_blade', 'hj_sickle', 'hj_archer']);
+      expect(out.filter(k => !mockClassify(k).ranged).length).toBe(2);
+    });
+
+    it('preserves total enemy count in all cases', () => {
+      for (const w of [
+        ['hj_blade', 'hj_mob'],
+        ['hj_blade', 'hj_sickle', 'hj_mob', 'hj_hound'],
+        ['hj_blade*', 'hj_archer', 'hj_sickle', 'hj_mob'],
+      ]) {
+        const out = supplementWaveRanged(w, { n: 2, kind: 'hj_archer' }, mockClassify);
+        expect(out.length).toBe(w.length);
+      }
+    });
+  });
+
+  describe('assignWave0Posts', () => {
+    it('fills ranged posts closest to crossRow first and gives melee posts varied facing angles', () => {
+      const plan: EncounterPlan = {
+        def: { needRanged: { n: 2, kind: 'hj_archer' }, crossRow: 9 },
+        crossZ: -2.0,
+        posts: [
+          { kind: 'ranged', x: -8, z: -6.0 }, // 4m from crossZ
+          { kind: 'ranged', x: 0, z: -2.5 },  // 0.5m from crossZ (closest!)
+          { kind: 'ranged', x: 8, z: -4.0 },  // 2m from crossZ (2nd closest!)
+          { kind: 'melee', x: -4, z: 6.0 },
+          { kind: 'melee', x: 2, z: 7.0 },
+          { kind: 'melee', x: 6, z: 8.0 },
+        ],
+      };
+      const res = assignWave0Posts(
+        ['hj_blade', 'hj_taoist', 'hj_sickle', 'hj_mob'],
+        plan,
+        [0, 14],
+        mockClassify,
+      );
+      expect(res.overflow).toEqual([]);
+      const rangedStaged = res.staged.filter(s => s.postKind === 'ranged');
+      const meleeStaged = res.staged.filter(s => s.postKind === 'melee');
+      expect(rangedStaged.length).toBe(2);
+      expect(meleeStaged.length).toBe(2);
+      // Closest to crossZ (-2.0) filled first: postIndex 1 (z=-2.5), then postIndex 2 (z=-4.0)
+      expect(rangedStaged.map(s => s.postIndex)).toEqual([1, 2]);
+      // Ranged posts face toward hero enterAt [0, 14] (positive z -> yaw near 0)
+      for (const rs of rangedStaged) {
+        expect(Math.cos(rs.yaw)).toBeGreaterThan(0.5);
+        expect(rs.tether).toEqual({ x: rs.x, z: rs.z, maxDist: RANGED_POST_MAX_DIST, hold: true });
+      }
+      // Melee posts do not all share the exact same yaw
+      expect(Math.abs(meleeStaged[0].yaw - meleeStaged[1].yaw)).toBeGreaterThan(0.2);
+    });
+
+    it('puts excess enemies beyond available posts into overflow without duplication', () => {
+      const plan: EncounterPlan = {
+        def: {},
+        crossZ: 0,
+        posts: [{ kind: 'ranged', x: 0, z: -3 }, { kind: 'melee', x: 0, z: 5 }],
+      };
+      const res = assignWave0Posts(['hj_blade', 'hj_archer', 'hj_mob', 'hj_taoist'], plan, [0, 12], mockClassify);
+      expect(res.staged.length).toBe(2);
+      expect(res.overflow.length).toBe(2);
+      const allIndices = [...res.staged.map(s => s.waveIndex), ...res.overflow.map(o => o.waveIndex)].sort((a, b) => a - b);
+      expect(allIndices).toEqual([0, 1, 2, 3]);
+    });
+  });
+
+  describe('ranged post holding & release', () => {
+    it('clamps walking ranged foe within 1.2 m of post and steers back when drifting', () => {
+      const tether = { x: 2, z: -4, maxDist: 1.2, hold: true };
+      const inside = clampToPost(2.5, -4.3, tether);
+      expect(inside.clamped).toBe(false);
+      const outside = clampToPost(5.0, -4.0, tether);
+      expect(outside.clamped).toBe(true);
+      expect(Math.hypot(outside.x - tether.x, outside.z - tether.z)).toBeCloseTo(1.2, 5);
+
+      const steerNear = postHoldSteer(2.1, -4.0, tether);
+      expect(steerNear.dx).toBe(0);
+      expect(steerNear.dz).toBe(0);
+      const steerFar = postHoldSteer(3.1, -4.0, tether);
+      expect(steerFar.dx).toBeLessThan(-0.9);
+    });
+
+    it('releases post only when hero is on connected ground within 6 m OR foe is hit by melee', () => {
+      const tether = { x: 0, z: -4, maxDist: 1.2, hold: true };
+      // Across trench (not connected), even within 6 m -> stays holding
+      expect(shouldReleasePost(tether, 0, -4, 0, 1, false, false)).toBe(false);
+      // Connected but > 6 m away -> stays holding
+      expect(shouldReleasePost(tether, 0, -4, 0, 3, true, false)).toBe(false);
+      // Connected and <= 6 m -> releases
+      expect(shouldReleasePost(tether, 0, -4, 0, 1.5, true, false)).toBe(true);
+      // Hit by melee regardless of distance/connectivity -> releases
+      expect(shouldReleasePost(tether, 0, -4, 0, 8, false, true)).toBe(true);
+    });
+  });
+
+  describe('crossRow wave trigger', () => {
+    it('triggers next wave exactly once when hero steps onto ground at or north of crossZ', () => {
+      const rt = createEncounterRuntime({
+        id: 'test', closed: [], sunk: [], exits: [], covers: [], props: [], marks: [], stages: 1,
+        encounter: { def: { crossRow: 9 }, crossZ: 0 },
+      })!;
+      // Still south of crossZ
+      expect(checkCrossLine(rt, 0, 2, 2.5, true, true).trigger).toBe(false);
+      // Airborne over crossZ -> does not trigger until standing on ground
+      expect(checkCrossLine(rt, 0, 2, -0.5, false, false).trigger).toBe(false);
+      // Lands on ground at/north of crossZ -> triggers wave 1!
+      const r1 = checkCrossLine(rt, 0, 2, -0.5, true, true);
+      expect(r1).toEqual({ trigger: true, nextWave: 1 });
+      // Second call never triggers again
+      expect(checkCrossLine(rt, 0, 2, -2.0, true, true).trigger).toBe(false);
+    });
+
+    it('does not double-trigger when wave 1 was already advanced by same-frame wave clear', () => {
+      const rt = createEncounterRuntime({
+        id: 'test', closed: [], sunk: [], exits: [], covers: [], props: [], marks: [], stages: 1,
+        encounter: { def: { crossRow: 9 }, crossZ: 0 },
+      })!;
+      rt.triggeredWaves.add(1);
+      expect(checkCrossLine(rt, 0, 2, -1.0, true, true).trigger).toBe(false);
+    });
+  });
+
+  describe('enemyBridge timer & cutter picker', () => {
+    it('triggers after 2.5 s of blocked melee foes and resets if path opens', () => {
+      const rt = createEncounterRuntime({
+        id: 'test', closed: [], sunk: [], exits: [], covers: [], props: [], marks: [], stages: 1,
+        encounter: { def: { enemyBridge: true } },
+      })!;
+      expect(stepEnemyBridge(rt, 1.5, true, true, true)).toBe(false);
+      expect(rt.noPathT).toBeCloseTo(1.5, 5);
+      // Path temporarily opens -> resets timer
+      expect(stepEnemyBridge(rt, 0.1, true, false, true)).toBe(false);
+      expect(rt.noPathT).toBe(0);
+      // Blocked again for 2.5s
+      expect(stepEnemyBridge(rt, 1.2, true, true, true)).toBe(false);
+      expect(stepEnemyBridge(rt, 0.4, true, true, false)).toBe(false); // hero mid-air pauses timer without reset
+      expect(stepEnemyBridge(rt, ENEMY_BRIDGE_DELAY - 1.2, true, true, true)).toBe(true);
+      // Only drops once
+      expect(stepEnemyBridge(rt, 3.0, true, true, true)).toBe(false);
+    });
+
+    it('picks closest melee foe to rope post and only swings if within 6 m', () => {
+      const near = pickBridgeCutter([{ id: 'a', x: 5, z: 0 }, { id: 'b', x: 12, z: 0 }], 0, 0);
+      expect(near?.foe.id).toBe('a');
+      expect(near?.shouldSwing).toBe(true);
+
+      const far = pickBridgeCutter([{ id: 'a', x: 8, z: 0 }], 0, 0);
+      expect(far?.foe.id).toBe('a');
+      expect(far?.shouldSwing).toBe(false);
+    });
+  });
+
+  describe('reveal camera easing & entry side', () => {
+    it('starts smoothly at reveal cell and settles onto hero target with zero jump', () => {
+      const rev = createRevealState(2, -8, 0.2, 1.0);
+      const p0 = stepRevealCam(rev, 0, 0, 10);
+      expect(p0).toEqual({ x: 2, z: -8, done: false });
+      const pHold = stepRevealCam(rev, 0.15, 0, 10);
+      expect(pHold).toEqual({ x: 2, z: -8, done: false });
+      const pMid = stepRevealCam(rev, 0.45, 0, 10); // t=0.6 -> u=0.5 -> e=0.5
+      expect(pMid.x).toBeCloseTo(1, 5);
+      expect(pMid.z).toBeCloseTo(1, 5);
+      expect(pMid.done).toBe(false);
+      const pEnd = stepRevealCam(rev, 0.5, 0, 10);
+      expect(pEnd).toEqual({ x: 0, z: 10, done: true });
+    });
+
+    it('cycles encounter entry sides deterministically', () => {
+      const from: Array<'back' | 'left' | 'right'> = ['back', 'left', 'right'];
+      expect(pickEncounterEntrySide(from, 0, 1)).toBe('left');
+      expect(pickEncounterEntrySide(from, 1, 1)).toBe('right');
+      expect(pickEncounterEntrySide(from, 2, 1)).toBe('back');
+      expect(pickEncounterEntrySide(undefined, 0, 1)).toBeNull();
+    });
+  });
+
+  describe('legacy non-encounter map invariance', () => {
+    it('all maps without `encounter` return null from encounter hooks without mutating behavior', () => {
+      const legacyMaps = ROOM_MAPS.filter(m => !m.encounter);
+      expect(legacyMaps.length).toBeGreaterThanOrEqual(67);
+      // Spot-check parsing via mapStage + mapShape on several legacy maps
+      for (const id of ['crossroads', 'courtyards', 'hj_mill', 'ly_bridge', 'cx_garden']) {
+        const m = ROOM_MAPS.find(x => x.id === id)!;
+        mapStage(m);
+        const sp = mapShape(m);
+        expect(encounterPlanOf(sp.fixed)).toBeNull();
+        expect(createEncounterRuntime(sp.fixed)).toBeNull();
+        expect(sp.fixed?.posts).toBeUndefined();
+      }
+    });
+  });
+});

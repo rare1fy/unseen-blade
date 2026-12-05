@@ -1,0 +1,363 @@
+// Pure encounter orchestration logic (no Three.js or DOM dependencies).
+// Maps without `encounter` return null from `createEncounterRuntime` so legacy spawning stays identical.
+import type { EncounterDef, FixedPlan } from '../asm/roomShape';
+
+export interface PostSpot {
+  kind: 'ranged' | 'melee';
+  x: number;
+  z: number;
+}
+
+export interface EncounterPlan {
+  def: EncounterDef;
+  posts: PostSpot[];
+  crossZ?: number;
+  revealAt?: [number, number];
+}
+
+export interface FoeClassInfo {
+  ranged: boolean;
+  elite: boolean;
+  boss: boolean;
+}
+
+export type FoeClassifier = (rawKind: string) => FoeClassInfo;
+
+export interface PostTether {
+  x: number;
+  z: number;
+  maxDist: number;
+  hold: boolean;
+}
+
+export interface StagedSpawn {
+  waveIndex: number;
+  rawKind: string;
+  postIndex: number;
+  postKind: 'ranged' | 'melee';
+  x: number;
+  z: number;
+  yaw: number;
+  tether?: PostTether;
+}
+
+export interface Wave0Assignment {
+  wave: string[];
+  staged: StagedSpawn[];
+  overflow: Array<{ waveIndex: number; rawKind: string }>;
+}
+
+export interface RevealState {
+  fromX: number;
+  fromZ: number;
+  t: number;
+  hold: number;
+  dur: number;
+  done: boolean;
+}
+
+export interface PostOccupant {
+  postIndex: number;
+  kind: 'ranged' | 'melee';
+  x: number;
+  z: number;
+  rawKind: string;
+  uid: number;
+}
+
+export interface EncounterRuntime {
+  plan: EncounterPlan;
+  stagedWave0: boolean;
+  wave0Woken: boolean;
+  crossTriggered: boolean;
+  triggeredWaves: Set<number>;
+  overflowWave0: Array<{ waveIndex: number; rawKind: string }>;
+  noPathT: number;
+  bridgeDroppedByFoe: boolean;
+  postOccupants: PostOccupant[];
+  reveal: RevealState | null;
+}
+
+export const RANGED_POST_MAX_DIST = 1.2;
+export const RANGED_RELEASE_DIST = 6.0;
+export const ENEMY_BRIDGE_DELAY = 2.5;
+export const ENEMY_BRIDGE_SWING_DIST = 6.0;
+
+/** Extract an EncounterPlan from a room's FixedPlan, or null for legacy rooms without `encounter`. */
+export function encounterPlanOf(fixed?: FixedPlan | null): EncounterPlan | null {
+  if (!fixed?.encounter) return null;
+  return {
+    def: fixed.encounter.def,
+    posts: (fixed.posts ?? []).map(p => ({ ...p })),
+    crossZ: fixed.encounter.crossZ,
+    revealAt: fixed.encounter.revealAt ? [fixed.encounter.revealAt[0], fixed.encounter.revealAt[1]] : undefined,
+  };
+}
+
+/** Create runtime state for an authored encounter, or null if the map has no `encounter` field. */
+export function createEncounterRuntime(fixed?: FixedPlan | null): EncounterRuntime | null {
+  const plan = encounterPlanOf(fixed);
+  if (!plan) return null;
+  return {
+    plan,
+    stagedWave0: false,
+    wave0Woken: false,
+    crossTriggered: false,
+    triggeredWaves: new Set<number>([0]),
+    overflowWave0: [],
+    noPathT: 0,
+    bridgeDroppedByFoe: false,
+    postOccupants: [],
+    reveal: null,
+  };
+}
+
+/** Ensure wave 1 has at least `need.n` ranged foes by replacing the trailing non-elite melee entries
+ *  with `need.kind`, preserving total count and always keeping at least 2 melee foes. */
+export function supplementWaveRanged(
+  wave: readonly string[],
+  need: EncounterDef['needRanged'] | undefined,
+  classify: FoeClassifier,
+): string[] {
+  const out = wave.slice();
+  if (!need || need.n <= 0 || !out.length) return out;
+
+  let rangedCount = 0;
+  let meleeCount = 0;
+  for (const k of out) {
+    const c = classify(k);
+    if (c.boss) continue;
+    if (c.ranged) rangedCount++;
+    else meleeCount++;
+  }
+
+  while (rangedCount < need.n && meleeCount > 2) {
+    let swapIdx = -1;
+    for (let i = out.length - 1; i >= 0; i--) {
+      const c = classify(out[i]);
+      if (!c.ranged && !c.elite && !c.boss) {
+        swapIdx = i;
+        break;
+      }
+    }
+    if (swapIdx < 0) break;
+    out[swapIdx] = need.kind;
+    rangedCount++;
+    meleeCount--;
+  }
+  return out;
+}
+
+const MELEE_YAW_OFFSETS = [-0.62, 0.78, -1.28, 1.32, 0.28, -0.25];
+
+/** Assign wave 0 entries to authored 'a' (ranged) and 'm' (melee) posts.
+ *  Ranged posts closest to `crossZ` fill first; melee posts get varied camp facing angles. */
+export function assignWave0Posts(
+  rawWave: readonly string[],
+  plan: EncounterPlan,
+  enterAt: readonly [number, number],
+  classify: FoeClassifier,
+): Wave0Assignment {
+  const wave = supplementWaveRanged(rawWave, plan.def.needRanged, classify);
+  const refZ = plan.crossZ ?? enterAt[1];
+
+  const indexedPosts = plan.posts.map((p, idx) => ({ ...p, postIndex: idx }));
+  const rangedPosts = indexedPosts
+    .filter(p => p.kind === 'ranged')
+    .sort((a, b) => Math.abs(a.z - refZ) - Math.abs(b.z - refZ) || Math.abs(a.x - enterAt[0]) - Math.abs(b.x - enterAt[0]));
+  const meleePosts = indexedPosts.filter(p => p.kind === 'melee');
+
+  const campCx = meleePosts.length ? meleePosts.reduce((s, p) => s + p.x, 0) / meleePosts.length : enterAt[0];
+  const campCz = meleePosts.length ? meleePosts.reduce((s, p) => s + p.z, 0) / meleePosts.length : enterAt[1] - 4;
+
+  let rCursor = 0;
+  let mCursor = 0;
+  const staged: StagedSpawn[] = [];
+  const overflow: Array<{ waveIndex: number; rawKind: string }> = [];
+
+  for (let i = 0; i < wave.length; i++) {
+    const rawKind = wave[i];
+    const c = classify(rawKind);
+    if (c.boss) {
+      overflow.push({ waveIndex: i, rawKind });
+      continue;
+    }
+    if (c.ranged && rCursor < rangedPosts.length) {
+      const p = rangedPosts[rCursor++];
+      const yaw = Math.atan2(enterAt[0] - p.x, enterAt[1] - p.z);
+      staged.push({
+        waveIndex: i,
+        rawKind,
+        postIndex: p.postIndex,
+        postKind: 'ranged',
+        x: p.x,
+        z: p.z,
+        yaw,
+        tether: { x: p.x, z: p.z, maxDist: RANGED_POST_MAX_DIST, hold: true },
+      });
+    } else if (!c.ranged && mCursor < meleePosts.length) {
+      const p = meleePosts[mCursor];
+      const baseYaw = Math.hypot(campCx - p.x, campCz - p.z) > 0.3
+        ? Math.atan2(campCx - p.x, campCz - p.z)
+        : Math.atan2(enterAt[0] - p.x, enterAt[1] - p.z);
+      const yaw = baseYaw + MELEE_YAW_OFFSETS[mCursor % MELEE_YAW_OFFSETS.length];
+      mCursor++;
+      staged.push({
+        waveIndex: i,
+        rawKind,
+        postIndex: p.postIndex,
+        postKind: 'melee',
+        x: p.x,
+        z: p.z,
+        yaw,
+      });
+    } else {
+      overflow.push({ waveIndex: i, rawKind });
+    }
+  }
+
+  return { wave, staged, overflow };
+}
+
+/** Whether a post-holding ranged foe should release its tether and resume free movement. */
+export function shouldReleasePost(
+  tether: PostTether,
+  foeX: number,
+  foeZ: number,
+  heroX: number,
+  heroZ: number,
+  connected: boolean,
+  meleeHit: boolean,
+): boolean {
+  if (!tether.hold) return true;
+  if (meleeHit) return true;
+  if (connected && Math.hypot(heroX - foeX, heroZ - foeZ) <= RANGED_RELEASE_DIST) return true;
+  return false;
+}
+
+/** Desired movement vector for a ranged foe currently holding its post (returns zero when settled on post). */
+export function postHoldSteer(x: number, z: number, tether: PostTether): { dx: number; dz: number; active: boolean } {
+  if (!tether.hold) return { dx: 0, dz: 0, active: false };
+  const rx = tether.x - x;
+  const rz = tether.z - z;
+  const dist = Math.hypot(rx, rz);
+  if (dist > tether.maxDist * 0.72) {
+    return { dx: rx / dist, dz: rz / dist, active: true };
+  }
+  return { dx: 0, dz: 0, active: true };
+}
+
+/** Clamp a walking post-holding ranged foe to stay within `tether.maxDist` of its assigned post. */
+export function clampToPost(x: number, z: number, tether: PostTether): { x: number; z: number; clamped: boolean } {
+  if (!tether.hold) return { x, z, clamped: false };
+  const dx = x - tether.x;
+  const dz = z - tether.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist <= tether.maxDist || dist < 1e-6) return { x, z, clamped: false };
+  const s = tether.maxDist / dist;
+  return { x: tether.x + dx * s, z: tether.z + dz * s, clamped: true };
+}
+
+/** Check whether hero has crossed `crossZ` for the first time and should immediately trigger the next wave. */
+export function checkCrossLine(
+  rt: EncounterRuntime,
+  currentWave: number,
+  totalWaves: number,
+  heroZ: number,
+  heroOnGround: boolean,
+  heroOnFloor: boolean,
+): { trigger: boolean; nextWave: number } {
+  if (rt.crossTriggered || rt.plan.crossZ == null || !heroOnGround || !heroOnFloor) {
+    return { trigger: false, nextWave: -1 };
+  }
+  if (heroZ > rt.plan.crossZ) return { trigger: false, nextWave: -1 };
+  rt.crossTriggered = true;
+  const nextWave = currentWave + 1;
+  if (nextWave < totalWaves && !rt.triggeredWaves.has(nextWave)) {
+    rt.triggeredWaves.add(nextWave);
+    return { trigger: true, nextWave };
+  }
+  return { trigger: false, nextWave: -1 };
+}
+
+/** Advance the enemy-bridge timer; returns true once blocked melee foes have had no path for >= 2.5 s. */
+export function stepEnemyBridge(
+  rt: EncounterRuntime,
+  dt: number,
+  hasRaisedDrop: boolean,
+  anyMeleeBlocked: boolean,
+  heroOnFloor: boolean,
+): boolean {
+  if (!rt.plan.def.enemyBridge || !hasRaisedDrop || rt.bridgeDroppedByFoe) {
+    rt.noPathT = 0;
+    return false;
+  }
+  if (!heroOnFloor) return false;
+  if (!anyMeleeBlocked) {
+    rt.noPathT = 0;
+    return false;
+  }
+  rt.noPathT += dt;
+  if (rt.noPathT >= ENEMY_BRIDGE_DELAY) {
+    rt.bridgeDroppedByFoe = true;
+    return true;
+  }
+  return false;
+}
+
+/** Pick the closest alive melee foe to a rope post to swing at it (only swings if within `maxSwingDist`). */
+export function pickBridgeCutter<T extends { x: number; z: number }>(
+  meleeFoes: readonly T[],
+  postX: number,
+  postZ: number,
+  maxSwingDist = ENEMY_BRIDGE_SWING_DIST,
+): { foe: T; dist: number; shouldSwing: boolean } | null {
+  let best: T | null = null;
+  let bd = Infinity;
+  for (const f of meleeFoes) {
+    const d = Math.hypot(f.x - postX, f.z - postZ);
+    if (d < bd) {
+      bd = d;
+      best = f;
+    }
+  }
+  if (!best) return null;
+  return { foe: best, dist: bd, shouldSwing: bd <= maxSwingDist };
+}
+
+/** Create opening reveal camera state (hold briefly on target cell, then smoothly ease back to hero). */
+export function createRevealState(fromX: number, fromZ: number, hold = 0.22, dur = 0.96): RevealState {
+  return { fromX, fromZ, t: 0, hold, dur, done: false };
+}
+
+/** Advance opening reveal camera; smoothly interpolates from reveal target to normal camera target with zero jump. */
+export function stepRevealCam(
+  reveal: RevealState,
+  dt: number,
+  targetX: number,
+  targetZ: number,
+): { x: number; z: number; done: boolean } {
+  reveal.t += Math.max(0, dt);
+  if (reveal.t <= reveal.hold) {
+    return { x: reveal.fromX, z: reveal.fromZ, done: false };
+  }
+  const span = Math.max(0.01, reveal.dur - reveal.hold);
+  const u = Math.min(1, (reveal.t - reveal.hold) / span);
+  const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+  if (u >= 1) reveal.done = true;
+  return {
+    x: reveal.fromX + (targetX - reveal.fromX) * e,
+    z: reveal.fromZ + (targetZ - reveal.fromZ) * e,
+    done: reveal.done,
+  };
+}
+
+/** Pick which perimeter side wave 2+ enters from when `encounter.from` is configured. */
+export function pickEncounterEntrySide(
+  from: EncounterDef['from'] | undefined,
+  idx: number,
+  wave: number,
+): 'back' | 'left' | 'right' | null {
+  if (!from || !from.length) return null;
+  return from[(idx + wave) % from.length];
+}

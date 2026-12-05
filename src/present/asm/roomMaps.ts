@@ -14,7 +14,7 @@
 //   `b` 铜铃  `r` 绳桩  `W` 闸轮  `P` 压板  `$` 奖励  `C` 小院摊位中心
 import { PLAY, GRID, setStage } from '../scenes/props';
 import type { Rect, TimeId, WeatherId } from './types';
-import { LOW_PLAT_H, PLAT_H, type FixedPlan, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
+import { LOW_PLAT_H, PLAT_H, type EncounterDef, type FixedPlan, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
 import type { CoverKind } from './arena';
 import type { RegionDef } from '../act/regionDef';
 
@@ -46,6 +46,10 @@ export interface RoomMap {
   brokenBridge?: boolean;
   /** Optional [col, row] cell on the south lip of the broken bridge where a restrained traversal hint can appear. */
   gapCell?: [number, number];
+  /** 这张图考什么（一句话，给做图的人看，玩家看不到） */
+  play?: string;
+  /** 这张图自己的一场仗。没有这个字段的图，刷怪和现在完全一样 */
+  encounter?: EncounterDef;
   /** the room's own decoration seed, time of day and weather */
   seed: number; time?: TimeId; weather?: WeatherId;
 }
@@ -1652,7 +1656,7 @@ export function mapStage(m: RoomMap): { x: number; z: number } {
 }
 
 // ---------------------------------------------------------------- map → plan
-const FLOORISH = '.^+/:SEBCo0jt!brWP$';
+const FLOORISH = '.^+/:SEBCo0jt!brWP$am';
 const LOW_FLOOR = '.SEBC=:-w';
 /** Merge adjacent side-by-side stair cells sharing the same climb direction & elevation span into broad grand staircases. */
 function mergeRamps(raw: RampRect[]): RampRect[] {
@@ -1795,8 +1799,17 @@ export function mapShape(m: RoomMap): ShapePlan {
       case 'W': fixed.marks.push({ kind: 'wheel', x, z }); break;
       case 'P': fixed.marks.push({ kind: 'plate', x, z }); break;
       case '$': fixed.marks.push({ kind: 'reward', x, z }); break;
+      case 'a': (fixed.posts ??= []).push({ kind: 'ranged', x, z }); break;
+      case 'm': (fixed.posts ??= []).push({ kind: 'melee', x, z }); break;
     }
   }));
+  if (m.encounter) {
+    fixed.encounter = {
+      def: m.encounter,
+      crossZ: m.encounter.crossRow != null ? Z0 + (m.encounter.crossRow + 1) * MAP_CELL : undefined,
+      revealAt: m.encounter.reveal ? at(m.encounter.reveal[0], m.encounter.reveal[1]) : undefined,
+    };
+  }
   const ramps = mergeRamps(rawRamps);
   // the pits under bridges, drop-bridges and stepping stones too; a flooded path's pit is its own kind
   const pits = [...R('~=-:').map(q => ({ ...q, kind: pitK })), ...R('w').map(q => ({ ...q, kind: 'flood' as const }))];

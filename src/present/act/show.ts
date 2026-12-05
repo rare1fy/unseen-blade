@@ -73,6 +73,11 @@ import { Barks } from './barks';
 import { resolveBossRoomWaves, ROUT_BARKS } from './bossPool';
 import { installR45 } from './regions/r45_hook';
 import { revealFoe } from './foes/r45_ai';
+import {
+  createEncounterRuntime, supplementWaveRanged, assignWave0Posts, shouldReleasePost,
+  checkCrossLine, stepEnemyBridge, pickBridgeCutter, createRevealState, stepRevealCam,
+  pickEncounterEntrySide, type EncounterRuntime, type PostTether,
+} from './encounters';
 import { measureFight, meterLabel, toggleMeter } from '../engine/frameMeter';
 import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
@@ -617,6 +622,8 @@ export class ActShow {
   private bossDefeated = false; private poolBossRoom = false; private usedPoolBosses = new Set<string>();
   /** act-146: exact pending staggered-spawn counter & generation token so fast kills can never prematurely advance waves or skip a boss */
   private wavePending = 0; private waveGen = 0; private bossIntroActive = false;
+  /** 遭遇编排运行时状态（无 encounter 字段的图恒为 null，走原有逻辑） */
+  private encState: EncounterRuntime | null = null;
   /** act-137: canonical story boss held kneeling on-field during first-kill slowmo & CH_AFTER confrontation until executed on cue */
   private kneelingBoss: { f: Foe; t: number; executed: boolean; region: number } | null = null;
   private fleeing: Array<{ a: BattleActor; pos: THREE.Vector3; dir: THREE.Vector3; t: number; dur: number }> = [];
@@ -5678,6 +5685,8 @@ export class ActShow {
       // 11-18 屋子形态 (captures / tests): a fight room of this place in this shape (the next rooms pick their own again); null = pick
       /** 11-18 定死的屋子: the room's puzzle pieces and their state; solve one */
       puzzle: () => this.pieces?.list() ?? [], solve: (i: number) => this.pieces?.solve(i),
+      /** 遭遇编排调试状态（岗位占领、越线、波次、吊桥） */
+      encounter: () => this.encounterDebug(),
       /** 11-18 小刀转场: play the loading blade over the current view while a pretend load takes ms (it is drawn every frame in the web build too) */
       bladeBusy: () => bladeBusy(),
       /** the last frame-split room build: busy ms in its steps, wall ms, frames it spanned, steps, the longest single step (ms) */
@@ -5846,7 +5855,7 @@ export class ActShow {
     // a room may be up (__dh.title from the yard): its actors go the way a room change sends them
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
-    this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false;
+    this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null;
     this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
@@ -6564,7 +6573,7 @@ export class ActShow {
     if (this.generalEvent) { this.generalEvent.dispose(); this.generalEvent = null; }
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
-    this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false;
+    this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null;
     this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
@@ -6857,6 +6866,8 @@ export class ActShow {
       this.log.push(`room ${this.room} event ${spec.locale}`);
       return;
     }
+    // 遭遇编排：挂上当前屋后按 needRanged 补齐第一波远程（放在 prepareFightModels 前，确保预加载新兵种模型）
+    this.prepareEncounterWave0(res);
     if (!P.fixtures || !OPT.slicedRoom) yield* prepareFightModels(this.plan?.waves ?? []);
     yield;
     yield* prepareFight();
@@ -6880,6 +6891,8 @@ export class ActShow {
       return;
     }
     // walk in from the front of the room, then the first wave
+    // 遭遇编排：揭开画面第一帧就把第一波站岗/营地敌人摆到位，并启动开场揭示镜头
+    this.stageEncounterWave0();
     const h = this.hero; this.introT = 0;
     after(1.1, () => {
       if (this.hero !== h || this.phase !== 'intro' || this.heardWalk) return;   // (12-05: the black walk is an 'intro' too — its ambushers are the first wave)
@@ -7729,7 +7742,10 @@ export class ActShow {
       } else if (gd && gd.at(p.x, p.z) !== FLOOR) { const q = gd.nearestFloor(p.x, p.z); p.set(q[0], 0, q[1]); }
     }
     if (gd) p.y = gd.groundAt(p.x, p.z);
-    const way = bs || ko.kind === 'xp_diver' ? null : this.entryFromGuaranteed(p, hp, i, zb ?? null, sz);
+    // 遭遇编排：第二波起按 from/rush 进场，或第一波溢出敌人限制在主角这一岸进场
+    const encWay = this.encState ? this.encounterEntry(p, hp, i) : null;
+    if (encWay?.landPos) p.copy(encWay.landPos);
+    const way = encWay ? encWay.way : (bs || ko.kind === 'xp_diver' ? null : this.entryFromGuaranteed(p, hp, i, zb ?? null, sz));
     const f = spawnFoe(ko.kind, way ? way.from : p, hp.clone(), ko.elite); this.foes.push(f);
     // Prologue Cui Xuan (prologue === 4): fair 1v1 beginner-tuned sparring stats (380 HP, 64 poise, no minion summons) instead of raw Region-5 1260 HP boss!
     if (this.prologue === 4 && ko.kind === 'cx_boss') {
@@ -7751,7 +7767,11 @@ export class ActShow {
       cue('whoosh', 0.85);
       return f;
     }
-    if (way) this.entering.push({ f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: 0, perched: false, landed: false, posePhase: null, poseU: 0 });
+    if (way) this.entering.push({
+      f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: 0,
+      perched: !!encWay?.rush, landed: !!encWay?.rush, posePhase: null, poseU: 0,
+      ...(encWay?.rush ? { rush: true, rushDur: encWay.rushDur } : {}),
+    });
     else if (!(bs && this.prologue === 4 && deferredBoss)) {
       fxSmoke(p.clone().add(V3(0, 0.3, 0)), 0x6a6a74, bs ? 14 : 8, { r: 0.7, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 });
       fxRing(p.clone().setY(0.05), bs && ko.kind === 'cx_boss' ? 0xe0e8f4 : 0xff7a4a, 1.2, { life: 0.4 } as never);
@@ -7879,16 +7899,246 @@ export class ActShow {
     for (const f of this.foes) if (f.st !== 'dead' && f.kind !== 'dummy') { liveCount++; liveWeight += this.foeWeight(f.kind, !!f.elite); }
     const ko = kindOr(next.k);
     const nextW = this.foeWeight(ko.kind, ko.elite);
-    if (this.benchmarking || liveCount <= 1 || liveWeight + nextW <= this.concCap()) {
+    const encRush = !!this.encState && this.wave >= 1 && !!this.encState.plan.def.rush;
+    if (this.benchmarking || encRush || liveCount <= 1 || liveWeight + nextW <= this.concCap()) {
       this.waveQueue.shift();
       this.wavePending = Math.max(0, this.wavePending - 1);
       this.spawnEntry(next.k, next.idx);
-      this.waveDrainT = this.benchmarking ? 0 : 0.36;
+      this.waveDrainT = this.benchmarking ? 0 : encRush ? 0.22 : 0.36;
     } else {
       this.waveDrainT = 0.22;
     }
   }
+  private classifyWaveKind = (rawKind: string) => {
+    const ko = kindOr(rawKind);
+    const d = EDEFS[ko.kind];
+    return { ranged: isRangedFoe({ kind: ko.kind, role: d.role }), elite: ko.elite, boss: !!d.boss };
+  };
+  /** 遭遇编排：挂上当前屋时初始化运行时状态，并按 needRanged 补齐第一波远程 */
+  private prepareEncounterWave0(res?: RunSave | null) {
+    if (this.prologue || this.viewSpec || this.skipRoomIntro || res?.cleared) { this.encState = null; return; }
+    const fx = this.arena?.shape?.fixed;
+    this.encState = createEncounterRuntime(fx);
+    if (!this.encState || !this.plan?.waves?.[0]) return;
+    const w0 = supplementWaveRanged(this.plan.waves[0], this.encState.plan.def.needRanged, this.classifyWaveKind);
+    const waves = this.plan.waves.map((w, idx) => idx === 0 ? w0 : w);
+    this.plan = { ...this.plan, waves };
+  }
+  /** 遭遇编排：在揭开画面第一帧把第一波远程/近战摆上岗位与营地，并初始化开场揭示镜头 */
+  private stageEncounterWave0() {
+    const enc = this.encState;
+    if (!enc || !this.plan?.waves?.[0] || !this.hero || !this.grid) return;
+    const hp = this.hero.pos;
+    const assign = assignWave0Posts(this.plan.waves[0], enc.plan, [hp.x, hp.z], this.classifyWaveKind);
+    enc.overflowWave0 = assign.overflow;
+    enc.postOccupants = [];
+    for (const s of assign.staged) {
+      const ko = kindOr(s.rawKind);
+      const y = this.grid.groundAt(s.x, s.z);
+      const at = V3(s.x, y, s.z);
+      const faceAt = V3(s.x + Math.sin(s.yaw) * 4, y, s.z + Math.cos(s.yaw) * 4);
+      const f = spawnFoe(ko.kind, at, faceAt, ko.elite);
+      f.st = 'move'; f.t = 0; f.dur = 0; f.inv = 1.5; f.cd = R(0.45, 1.0);
+      f.yaw = s.yaw; f.a.yaw = s.yaw; f.a.home.copy(f.pos); f.a.setRunning(false);
+      f.mem.staged = true;
+      if (s.tether) f.mem.post = { ...s.tether };
+      this.foes.push(f);
+      enc.postOccupants.push({ postIndex: s.postIndex, kind: s.postKind, x: s.x, z: s.z, rawKind: s.rawKind, uid: f.uid });
+    }
+    enc.stagedWave0 = true;
+    // 开场揭示镜头（序章 / 演出 / heardWalk 时不做）
+    if (enc.plan.revealAt && !this.prologue && !this.heardWalk && !this.timeline.on && !this.dialogue.on) {
+      const xc = (PLAY.x0 + PLAY.x1) / 2, xr = (PLAY.x1 - PLAY.x0) / 2 - 2.7;
+      const rx = Math.max(xc - xr, Math.min(xc + xr, enc.plan.revealAt[0]));
+      const rz = Math.max(PLAY.z0 + 2.0, Math.min(camSouthLimit(this.grid, PLAY.z1, hp.z), enc.plan.revealAt[1]));
+      enc.reveal = createRevealState(rx, rz);
+      this.cam.set(rx, 0, rz);
+      shot('act', () => this.camPose(), { cut: true, speed: 8 });
+    }
+  }
+  /** 遭遇编排：开打瞬间唤醒在场第一波，只为未分到岗位的溢出兵走老办法入场 */
+  private wakeEncounterWave0() {
+    const enc = this.encState;
+    if (!enc) return;
+    enc.wave0Woken = true;
+    const gen = ++this.waveGen;
+    this.waveQueue = [];
+    this.waveDrainT = 0;
+    this.wavePending = 0;
+    for (const f of this.foes) {
+      if (f.mem.staged) {
+        f.mem.staged = false;
+        f.st = 'move';
+        f.inv = 0;
+        f.cd = R(0.35, 0.9);
+      }
+    }
+    const total = this.plan?.waves?.[0]?.length ?? this.foes.length;
+    this.scheduleWaveBarks(total);
+    if (enc.overflowWave0.length) {
+      this.wavePending += enc.overflowWave0.length;
+      for (const ov of enc.overflowWave0) this.waveQueue.push({ k: ov.rawKind, idx: ov.waveIndex, gen });
+      this.drainWaveQueue(0);
+    }
+  }
+  /** 遭遇编排：为第二波起按 from/rush 选出口冲入，或将第一波溢出敌人限在主角所在一岸 */
+  private encounterEntry(p: THREE.Vector3, hp: THREE.Vector3, i: number): {
+    way: { from: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3; wall: number };
+    rush?: boolean; rushDur?: number; landPos?: THREE.Vector3;
+  } | null {
+    const enc = this.encState, g = this.grid, fx = this.arena?.shape?.fixed;
+    if (!enc || !g || !fx) return null;
+    if (this.wave === 0 && enc.plan.crossZ != null) {
+      // 第一波溢出兵只从主角所在岸进场
+      const heroSouth = hp.z > enc.plan.crossZ;
+      const bankBox = heroSouth
+        ? { x0: PLAY.x0, x1: PLAY.x1, z0: Math.min(PLAY.z1 - 4, enc.plan.crossZ + 2.0), z1: PLAY.z1 }
+        : { x0: PLAY.x0, x1: PLAY.x1, z0: PLAY.z0, z1: Math.max(PLAY.z0 + 4, enc.plan.crossZ - 0.5) };
+      const q = g.nearestFloor(Math.max(bankBox.x0 + 1.5, Math.min(bankBox.x1 - 1.5, p.x)), Math.max(bankBox.z0 + 1.2, Math.min(bankBox.z1 - 1.5, heroSouth ? Math.max(p.z, bankBox.z0 + 1.2) : Math.min(p.z, bankBox.z1 - 1.2))));
+      const lp = V3(q[0], g.groundAt(q[0], q[1]), q[1]);
+      return { way: this.entryFromGuaranteed(lp, hp, i, bankBox, -1), landPos: lp };
+    }
+    if (this.wave < 1) return null;
+    const side = pickEncounterEntrySide(enc.plan.def.from, i, this.wave);
+    if (!side && !enc.plan.def.rush) return null;
+    const ex = side ? fx.exits.find(e => e.side === side) : fx.exits[i % Math.max(1, fx.exits.length)];
+    if (ex && enc.plan.def.rush) {
+      const nx = ex.side === 'left' ? 1 : ex.side === 'right' ? -1 : 0;
+      const nz = ex.side === 'back' ? 1 : 0;
+      const sx = -nz, sz = nx;
+      const fan = ((i % 3) - 1) * 1.1;
+      const from = V3(ex.x - nx * 1.4, 0, ex.z - nz * 1.4);
+      let tx = ex.x + nx * (3.2 + (i % 3) * 0.65) + sx * fan;
+      let tz = ex.z + nz * (3.2 + (i % 3) * 0.65) + sz * fan;
+      if (g.at(tx, tz) !== FLOOR || !this.solids.free(tx, tz, 0.5, 0.3)) {
+        const nf = g.nearestFloor(ex.x + nx * 2.4, ex.z + nz * 2.4);
+        tx = nf[0]; tz = nf[1];
+      }
+      const to = V3(tx, g.groundAt(tx, tz), tz);
+      const dist = Math.max(1.4, from.distanceTo(to));
+      return {
+        way: { from, crest: from.clone(), land: to.clone(), to, wall: 0 },
+        rush: true,
+        rushDur: Math.max(0.65, Math.min(1.35, dist / 5.2)),
+        landPos: to,
+      };
+    }
+    if (side) {
+      const nx = side === 'left' ? 1 : side === 'right' ? -1 : 0;
+      const nz = side === 'back' ? 1 : 0;
+      const exX = side === 'left' ? PLAY.x0 : side === 'right' ? PLAY.x1 : p.x;
+      const exZ = side === 'back' ? PLAY.z0 : p.z;
+      const nf = g.nearestFloor(exX + nx * 2.4, exZ + nz * 2.4);
+      const to = V3(nf[0], g.groundAt(nf[0], nf[1]), nf[1]);
+      const crest = V3(exX, 0, exZ);
+      const from = V3(exX - nx * 0.9, 0, exZ - nz * 0.9);
+      return { way: { from, crest, land: to.clone(), to, wall: wallHOf(styleOf(this.locale)) + 0.18 }, landPos: to };
+    }
+    return null;
+  }
+  /** 遭遇编排：每帧检查远程脱岗、越线触发下一波、敌人断绳放桥 */
+  private encounterStep(dt: number) {
+    const enc = this.encState, h = this.hero, g = this.grid;
+    if (!enc || !h || !g || this.phase !== 'fight' || this.bossDefeated) return;
+    const heroOnFloor = !h.airborne && g.at(h.pos.x, h.pos.z) === FLOOR;
+    // 1. 远程守岗解除检查：主角站上连通地面且 <= 6m 时恢复自由走位
+    for (const f of this.foes) {
+      if (f.st === 'dead' || f.st === 'enter') continue;
+      const post = f.mem.post as PostTether | undefined;
+      if (post?.hold) {
+        const connected = heroOnFloor && g.steps(f.pos.x, f.pos.z, h.pos.x, h.pos.z) >= 0;
+        if (shouldReleasePost(post, f.pos.x, f.pos.z, h.pos.x, h.pos.z, connected, false)) post.hold = false;
+      }
+    }
+    // 2. 越线触发下一波（不等当前波清完，只触发一次，且与同帧清场互斥）
+    const totalWaves = this.plan?.waves.length ?? 0;
+    const cross = checkCrossLine(enc, this.wave, totalWaves, h.pos.z, !h.airborne, heroOnFloor);
+    if (cross.trigger) {
+      this.wave = cross.nextWave;
+      const kinds = this.plan?.waves[this.wave] ?? [];
+      if (kinds.length) {
+        this.banner.show(msg`第 ${this.wave + 1} 波`, '', 0.9);
+        this.scheduleWaveBarks(kinds.length);
+        const gen = this.waveGen;
+        this.wavePending += kinds.length;
+        kinds.forEach((k, idx) => this.waveQueue.push({ k, idx, gen }));
+        this.drainWaveQueue(0);
+      }
+    }
+    // 3. 敌人断绳放桥：有未放下的吊桥且活着的近战找不到路超过 2.5s
+    const raised = this.pieces?.raisedDrops() ?? [];
+    const hasRaised = raised.length > 0;
+    const blockedMelee: Array<{ f: Foe; x: number; z: number }> = [];
+    if (enc.plan.def.enemyBridge && hasRaised && !enc.bridgeDroppedByFoe) {
+      for (const f of this.foes) {
+        if (f.st === 'dead' || f.st === 'enter' || isBoss(f) || isRangedFoe(f)) continue;
+        if (g.steps(f.pos.x, f.pos.z, h.pos.x, h.pos.z) < 0) {
+          blockedMelee.push({ f, x: f.pos.x, z: f.pos.z });
+        }
+      }
+      // 在等待 2.5s 期间，让离绳桩最近的被困近战自然走向绳桩
+      if (blockedMelee.length > 0 && heroOnFloor) {
+        const drop = raised[0];
+        const near = pickBridgeCutter(blockedMelee, drop.post[0], drop.post[1]);
+        if (near && near.dist > 1.8 && near.foe.f.st === 'move') {
+          const bf = near.foe.f;
+          const wd = g.way(bf.pos.x, bf.pos.z, drop.post[0], drop.post[1], bf.d.r);
+          const dx = wd ? wd[0] : (drop.post[0] - bf.pos.x) / Math.max(0.01, near.dist);
+          const dz = wd ? wd[1] : (drop.post[1] - bf.pos.z) / Math.max(0.01, near.dist);
+          bf.vel.set(dx * bf.d.speed, 0, dz * bf.d.speed);
+          bf.yaw = Math.atan2(dx, dz);
+          bf.a.yaw = bf.yaw;
+          bf.a.setRunning(true, bf.d.speed, bf.yaw, bf.vel);
+        }
+      }
+    }
+    if (stepEnemyBridge(enc, dt, hasRaised, blockedMelee.length > 0, heroOnFloor) && raised.length && this.pieces) {
+      const drop = raised[0];
+      const cutter = pickBridgeCutter(blockedMelee, drop.post[0], drop.post[1]);
+      if (cutter?.shouldSwing) {
+        const cf = cutter.foe.f;
+        cf.yaw = Math.atan2(drop.post[0] - cf.pos.x, drop.post[1] - cf.pos.z);
+        cf.a.yaw = cf.yaw;
+        cf.a.attack();
+      }
+      this.pieces.releaseDrop(drop.idx);
+    }
+  }
+  /** 调试接口 __dh.encounter()：返回当前遭遇状态 */
+  private encounterDebug() {
+    const enc = this.encState;
+    const bridges = (this.pieces?.drops ?? []).map((d, idx) => ({
+      idx, down: d.down, dropping: !d.down && d.t >= 0, post: [Number(d.post[0].toFixed(2)), Number(d.post[1].toFixed(2))],
+    }));
+    if (!enc) return { active: false, wave: this.wave, bridges };
+    const posts = enc.plan.posts.map((p, idx) => {
+      const occ = enc.postOccupants.find(o => o.postIndex === idx);
+      const live = occ ? this.foes.find(f => f.uid === occ.uid && f.st !== 'dead') : undefined;
+      return {
+        idx, kind: p.kind, x: Number(p.x.toFixed(2)), z: Number(p.z.toFixed(2)),
+        occupant: live ? { uid: live.uid, kind: live.kind, elite: live.elite, hold: !!(live.mem.post as PostTether | undefined)?.hold, staged: !!live.mem.staged } : null,
+      };
+    });
+    return {
+      active: true,
+      wave: this.wave,
+      totalWaves: this.plan?.waves.length ?? 0,
+      crossTriggered: enc.crossTriggered,
+      crossZ: enc.plan.crossZ != null ? Number(enc.plan.crossZ.toFixed(2)) : null,
+      noPathT: Number(enc.noPathT.toFixed(2)),
+      bridgeDroppedByFoe: enc.bridgeDroppedByFoe,
+      revealDone: enc.reveal ? enc.reveal.done : true,
+      posts,
+      bridges,
+    };
+  }
   private spawnWave() {
+    // 遭遇编排：第一波已在进场第一帧站好，开打时直接唤醒而非重新翻墙刷出
+    if (this.wave === 0 && this.encState?.stagedWave0 && !this.encState.wave0Woken) {
+      this.wakeEncounterWave0();
+      return;
+    }
+    this.encState?.triggeredWaves.add(this.wave);
     const kinds = this.plan?.waves[this.wave] ?? [];
     const gen = ++this.waveGen;
     this.waveQueue = [];
@@ -8047,13 +8297,13 @@ export class ActShow {
         const dur = Math.max(0.05, e.rushDur ?? 1.2);
         const h = Math.min(1, e.t / dur);
         f.vel.set(0, 0, 0); f.yaw = Math.atan2(e.to.x - e.from.x, e.to.z - e.from.z); f.a.yaw = f.yaw;
-        f.pos.lerpVectors(e.from, e.to, h); f.pos.y = 0;
+        f.pos.lerpVectors(e.from, e.to, h); f.pos.y = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0;
         f.a.home.copy(f.pos);
         f.a.setRunning(true, 5.0);
         f.st = 'enter'; f.t = 0; f.dur = 0.25; f.cd = Math.max(f.cd, 0.35); f.inv = Math.max(f.inv, 0.12);
         if (Math.random() < dt * 7) fxSmoke(f.pos.clone().setY(0.1), 0x9c8c72, 2, { r: 0.35, spd: 0.7, up: 0.35, s: 0.3, life: 0.45 });
         if (e.t >= dur) {
-          f.pos.copy(e.to); f.pos.y = 0; f.a.home.copy(f.pos); f.st = 'move'; f.inv = 0;
+          f.pos.copy(e.to); f.pos.y = this.grid ? this.grid.groundAt(f.pos.x, f.pos.z) : 0; f.a.home.copy(f.pos); f.st = 'move'; f.inv = 0;
           this.entering.splice(n, 1);
         }
         continue;
@@ -9782,7 +10032,7 @@ export class ActShow {
     if (this.hero.hp > was) { this.healFeed(was); this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp }); fxSparks(this.hero.a.chest(), 0x8effa8, 8, 2.5); }
   }
   private hitFoe(f: Foe, dmg: number, from: THREE.Vector3, o: { knock: number; heavy: boolean; kind: string; stagger?: number; counter?: boolean; poiseMul?: number; silentPop?: boolean; popAdd?: number }): number {
-    if (f.st === 'dead') return 0;
+    if (f.st === 'dead' || f.mem.staged) return 0;
     // act-152 Hades-2 Impervious Boss Barrier: bounce blows cleanly with clang + voxel sparks + 「无敌」 pop (zero dmg/poise)
     if (f.inv > 0) {
       f.a.tint(0xfff6c8, 0.9);
@@ -9795,6 +10045,10 @@ export class ActShow {
       return 0;
     }
     const cut = bladeHit(o.kind);
+    // 遭遇编排：守岗远程被近身打中后解除守岗，恢复正常走位
+    if ((f.mem.post as PostTether | undefined)?.hold && (cut || o.kind === 'kick' || o.kind === 'stomp' || o.kind === 'launch' || o.kind === 'plunge')) {
+      (f.mem.post as PostTether).hold = false;
+    }
     const knock = o.knock, stagger = o.stagger ?? (o.heavy ? 0.42 : 0.15);
     const wasBroken = f.brokenT > 0;
     const isPinned = this.pinned.has(f.uid) || !!f.mem.acupoint;
@@ -11781,6 +12035,7 @@ export class ActShow {
         after(0.6, () => { if (this.phase !== 'fight' || !this.pieces) return; for (const q of this.pieces.pieces) if (q.kind === 'door' && q.sides.includes(from) && q.sides.includes(to)) this.pieces.openPiece(q); this.waitZone = to; });
       } else {
         this.wave++;
+        this.encState?.triggeredWaves.add(this.wave);
         const nextWave = this.plan?.waves[this.wave] ?? [];
         const isNextBoss = nextWave.some(k => !!EDEFS[kindOr(k).kind].boss);
         const gen = this.waveGen;
@@ -12443,7 +12698,7 @@ export class ActShow {
   }
   private openDoors(quiet = false) {
     // act-146 safety invariant: never leave stray living enemies/bosses standing in a cleared room once exit doors open
-    this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.clearBossDrops(); this.kneelingBoss = null;
+    this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.clearBossDrops(); this.kneelingBoss = null;
     for (let i = this.foes.length - 1; i >= 0; i--) {
       const f = this.foes[i];
       if (f.kind === 'dummy') continue;
@@ -14256,6 +14511,11 @@ export class ActShow {
       }
     }
     for (const f of this.foes) {
+      // 遭遇编排：开打前已站场的敌人保持姿态、不动手不挨打
+      if (f.mem.staged) {
+        f.inv = 0.2; f.vel.set(0, 0, 0); f.a.setRunning(false); f.a.yaw = f.yaw; f.a.home.copy(f.pos); f.a.update(dt);
+        continue;
+      }
       if (__DEBUG_UI__ && (f.mem.barrier ?? 0) > 0) { const b = this.fightLog.bosses.find(x => x.uid === f.uid); if (b) b.gate += dt; }
       const ent = !this.ultOn ? this.entering.find(e => e.f === f) : undefined;
       if (!this.ultOn && (ent || this.bossDrops.some(d => d.f === f))) {
@@ -14308,6 +14568,8 @@ export class ActShow {
       if (this.duelGen.t >= 22) void this.finishDuelGeneral();
     }
     if (this.generalEvent && this.phase === 'fight') this.generalEvent.update(dt);
+    // 遭遇编排：每帧检查越线、远程脱岗、敌人放桥
+    if (this.encState && this.phase === 'fight') this.encounterStep(dt);
     this.reelStep(dt); this.flatStep(dt); this.dropStep(dt);   // 11-18 牵红's cord, 踏顶's flattened, the dead coming down out of the air
     this.separate();   // act-37: bodies don't pass through each other
     this.pitFalls(dt);   // 11-18 打出界
@@ -14412,7 +14674,11 @@ export class ActShow {
       const calm = !this.foes.some(f => f.st !== 'dead' && f.kind !== 'dummy');
       const pillars = this.pieces.plates.length && this.props ? this.props.fallenPillars() : [];
       const frame = { foes: bodies, heroRadius: this.hero.r, heroHeight: this.hero.y, waitZone: this.waitZone, pillars };
-      for (const e of this.pieces.update(dt, this.hero.pos, calm, frame)) if (e.k === 'reward') void this.reward(e.tier);
+      for (const e of this.pieces.update(dt, this.hero.pos, calm, frame)) {
+        if (e.k === 'reward') void this.reward(e.tier);
+        // 吊桥放下后立刻清寻路缓存，让对岸敌人立即走桥过来
+        if (e.k === 'bridge') this.wayMemo = new WeakMap();
+      }
       // act-202: backup oil-jar respawn (3.5s) while any barricade X stays sealed so early detonation never soft-locks the puzzle
       if (this.props && this.pieces.pieces.some(p => p.kind === 'barricade' && !p.open && p.t < 0)) {
         const spots = this.pieces.sp.fixed?.props;
@@ -14891,7 +15157,19 @@ export class ActShow {
     const lookNorthStairs = yardOut && h.pos.x < -15.0 && h.pos.z < -6.0;
     const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
     want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(yardOut ? PLAY.z1 - 0.6 : this.room < 0 ? PLAY.z1 - 3.2 : camSouthLimit(this.grid, PLAY.z1, h.pos.z), want.z)); want.y = 0;
-    this.cam.lerp(want, 1 - Math.exp(-5 * rdt)); followShadow(this.cam.x, this.cam.z); this.camSprings(rdt);
+    // 遭遇编排：开场揭示镜头从 reveal 格平滑滑回她身上（不增加等待、无跳变）
+    if (this.encState?.reveal && !this.encState.reveal.done) {
+      if (this.phase === 'intro' && !this.heardWalk && !this.timeline.on && !this.dialogue.on) {
+        const rv = stepRevealCam(this.encState.reveal, rdt, want.x, want.z);
+        this.cam.set(rv.x, 0, rv.z);
+      } else {
+        this.encState.reveal.done = true;
+        this.cam.lerp(want, 1 - Math.exp(-5 * rdt));
+      }
+    } else {
+      this.cam.lerp(want, 1 - Math.exp(-5 * rdt));
+    }
+    followShadow(this.cam.x, this.cam.z); this.camSprings(rdt);
     // the charge: the gold ring round the feet fills, sparks off the blade's point (faster as it fills), a flash when full
     const ch = h.charge; this.ring.visible = ch > 0.01;
     if (this.ring.visible) {
