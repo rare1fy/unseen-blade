@@ -191,7 +191,7 @@ import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
 import { isBossRoom, afterBoss, nextAfterBoss, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { chapterState, currentTargetChapter, firstClearBonus, isGauntletUnlocked, markChapterCleared, type ChapterState, type RunMode } from './chapters';
-import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, buildTrailStateMesh, hideoutTrailLockSolids, type HideoutTrail } from './hideoutTrails';
+import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutTrailLockSolids, type HideoutTrail, type TrailWing } from './hideoutTrails';
 import { Stations, type Station, type ShopSpecial } from './stations';
 import { Coins } from './coins';
 import { runBoard } from './runBoard';
@@ -591,6 +591,7 @@ export class ActShow {
   private trailAtmo: HideoutTrailAtmosphere | null = null;
   private trailMeshes: THREE.Object3D[] = [];
   private trailGlows = new Map<string, { glow: GateGlow; state: ChapterState }>();
+  private trailMists = new Map<string, TrailMistVeil>();
   private trailUnlocked = new Set<string>();
   private trailGustT = 1.2;
   private firstChapterClearBonus: { iron: number; herb: number } | null = null;
@@ -2178,11 +2179,14 @@ export class ActShow {
       for (const ge of this.gardenExclaims) if (ge) ge.visible = false;
     }
 
-    // Seamless Hideout branching trails: 3-state physical roadblocks, milepost lanterns/banners & native GateGlow exits!
+    // Seamless Hideout branching trails: pixel mountain mist veils for locked roads + milepost lanterns/banners & native GateGlow exits for unlocked roads!
     for (const m of this.trailMeshes) m.parent?.remove(m);
     this.trailMeshes = [];
     for (const { glow } of this.trailGlows.values()) glow.dispose();
     this.trailGlows.clear();
+    for (const mist of this.trailMists.values()) mist.dispose();
+    this.trailMists.clear();
+    const mistFogHex = this.stage.def.mood.fog;
     for (const t of HIDEOUT_TRAILS) {
       const st: ChapterState = t.mode === 'gauntlet'
         ? (isGauntletUnlocked(p, t.route, this.dbgAllWeapons) ? 'active' : 'locked')
@@ -2190,9 +2194,11 @@ export class ActShow {
       const ov = buildTrailStateMesh(t, st);
       this.stage.root.add(ov);
       this.trailMeshes.push(ov);
-      if (st !== 'locked') {
+      if (st === 'locked') {
+        this.trailMists.set(t.id, new TrailMistVeil(this.stage.root, t, mistFogHex));
+      } else {
         const inward = t.dir === 'w' ? V3(1, 0, 0) : t.dir === 'e' ? V3(-1, 0, 0) : t.dir === 's' ? V3(0, 0, -1) : V3(0, 0, 1);
-        const overWater = t.id === 's2' || t.id === 's3';
+        const overWater = t.wing === 'east';
         const glow = new GateGlow(this.stage.root, V3(t.exitPos[0], 0, t.exitPos[1]), t.exitWidth, inward, {
           radius: overWater ? 2.05 : 4.2,
           spillLen: overWater ? 2.8 : 3.4,
@@ -2278,6 +2284,10 @@ export class ActShow {
     if (prog.northUnlocked && isDuwuMissing(prof)) {
       const ne = HIDEOUT.northExit;
       return { x: ne.x + 0.4, z: (ne.z0 + ne.z1) * 0.5, isExit: true };
+    }
+    const tgtSouth = currentTargetChapter(prof, 'south', this.dbgAllWeapons);
+    if (tgtSouth === 2 || tgtSouth === 3) {
+      return { x: 24.4, z: 0.4, isExit: true };
     }
     return { x: ex, z: ez, isExit: true };
   }
@@ -2565,7 +2575,7 @@ export class ActShow {
     if (this.phase === 'yard' && uiClear && h) {
       const obj = this.hideoutObjective();
       const dx = obj.x - h.pos.x, dz = obj.z - h.pos.z, dist = Math.hypot(dx, dz);
-      const inCourtyard = h.pos.z <= 11.4 && h.pos.x >= -14.8;
+      const inCourtyard = h.pos.z <= 11.4 && h.pos.x >= -14.8 && h.pos.x <= 23.4;
       if (inCourtyard && dist > 2.6 && this.leaves) {
         this.yardGustT -= dt;
         if (this.yardGustT <= 0) {
@@ -2574,7 +2584,7 @@ export class ActShow {
           cue('exitChime', 0.16);
         }
       }
-      // Natural south & west mountain pass labels (no sci-fi portal GateGlow curtains; road leads seamlessly to branching chapter trails!)
+      // Natural south, east waterway & west mountain pass labels (zero sci-fi portal frames!)
       this.exitGlow?.dispose(); this.exitGlow = null;
       this.northExitGlow?.dispose(); this.northExitGlow = null;
       const ex = (HIDEOUT.exit.x0 + HIDEOUT.exit.x1) / 2, ez = 11.4;
@@ -2583,6 +2593,16 @@ export class ActShow {
       pushTag('ho.exit', dExit, obj.isExit ? 2 : 1, (inCourtyard && gp.z < 1 && dExit >= 3.6 && (obj.isExit || dExit < 6.8))
         ? { text: '嵩南古道', icon: 'door', x: gp.x, y: gp.y, color: '#ffe898', accent: '#d8a64e', minY, visible: true }
         : null);
+      const eastWaterOpen = this.trailUnlocked.has('s2') || this.trailUnlocked.has('s3');
+      if (eastWaterOpen && inCourtyard) {
+        const dEast = Math.hypot(23.5 - h.pos.x, -0.4 - h.pos.z);
+        const ep = worldToUi(V3(23.5, 2.35, -0.4));
+        pushTag('ho.eastExit', dEast, 2, (ep.z < 1 && dEast < 9.5)
+          ? { text: '药田水路', icon: 'door', x: ep.x, y: ep.y, color: '#bde6f2', accent: '#6faec4', minY, visible: true }
+          : null);
+      } else {
+        pushTag('ho.eastExit', 99, 0, null);
+      }
       const nProg = hideoutProgress(prof, this.dbgAllWeapons);
       if (nProg.northUnlocked && inCourtyard) {
         const ne = HIDEOUT.northExit, nz = (ne.z0 + ne.z1) * 0.5;
@@ -2597,6 +2617,7 @@ export class ActShow {
       }
     } else {
       pushTag('ho.exit', 99, 0, null);
+      pushTag('ho.eastExit', 99, 0, null);
       pushTag('ho.northExit', 99, 0, null);
     }
 
@@ -5245,8 +5266,9 @@ export class ActShow {
       bossAfter: (ri = 0, executeNow = false) => { void this.debugBossAfter(Math.max(0, Math.min(3, ri)), executeNow); },
       /** act-114: preview hideout stele carving cutscene for name index n (0..4) */
       steleCut: (n = 0) => { void this.debugSteleCut(Math.max(0, Math.min(4, n))); },
-      newGame: () => this.startNewGame(), talkTest: (n = 0) => this.talk(n ? CHULEI_BEFORE : WAKE_DUWU), act: () => this, bot: (on = true) => { this.botOn = on; }, run: (ri = 0, route: RouteId = 'south', mode: RunMode = 'chapter') => this.startRun(true, route, ri, mode), yard: () => this.enterYard(), trails: (route: RouteId = 'south', clearedCount?: number) => {
+      newGame: () => this.startNewGame(), talkTest: (n = 0) => this.talk(n ? CHULEI_BEFORE : WAKE_DUWU), act: () => this, bot: (on = true) => { this.botOn = on; }, run: (ri = 0, route: RouteId = 'south', mode: RunMode = 'chapter') => this.startRun(true, route, ri, mode), yard: () => this.enterYard(), trails: (wing: TrailWing = 'south', clearedCount?: number) => {
         const p = profile();
+        const route: RouteId = wing === 'north' ? 'north' : 'south';
         if (typeof clearedCount === 'number') {
           const list = Array.from({ length: Math.max(0, Math.min(regionsFor(route).length, clearedCount)) }, (_, i) => i);
           if (route === 'north') { p.northCleared = list; p.seen['north_unlocked'] = 1; }
@@ -5259,8 +5281,12 @@ export class ActShow {
         const go = () => {
           this.refreshHideoutProps();
           if (this.hero) {
-            if (route === 'north') { this.hero.pos.set(-19.0, 0, -0.7); this.hero.a.yaw = -Math.PI * 0.5; this.cam.set(-19.0, 0, -0.7); }
-            else { this.hero.pos.set(0.4, 0, 18.2); this.hero.a.yaw = 0; this.cam.set(0.4, 0, 18.2); }
+            if (wing === 'north') { this.hero.pos.set(-19.0, 0, -0.7); this.hero.a.yaw = -Math.PI * 0.5; this.cam.set(-19.0, 0, -0.7); }
+            else if (wing === 'east') { this.hero.pos.set(25.2, 0, 0.2); this.hero.a.yaw = Math.PI * 0.5; this.cam.set(25.2, 0, 0.2); }
+            else {
+              const sz = clearedCount === 0 ? 12.6 : 16.4;
+              this.hero.pos.set(0.4, 0, sz); this.hero.a.yaw = 0; this.cam.set(0.4, 0, sz);
+            }
             this.hero.a.place(this.hero.pos, this.hero.a.yaw);
             this.trailAtmo?.update(this.hero.pos.x, this.hero.pos.z, 0.016, this.trailUnlocked, true);
           }
@@ -5961,11 +5987,13 @@ export class ActShow {
     this.trailMeshes = [];
     for (const { glow } of this.trailGlows.values()) glow.dispose();
     this.trailGlows.clear();
+    for (const mist of this.trailMists.values()) mist.dispose();
+    this.trailMists.clear();
     this.trailUnlocked.clear();
     this.worldPlates?.hidePrefix('ht.');
   }
-  /** Drive seamless Hideout branching mountain roads: real-time climate transition, native GateGlow exit ripples,
-   *  guiding wind down target road, roadside milepost plates, and walk-to-trailhead bamboo-hat departure. */
+  /** Drive seamless 3-wing Hideout branching roads: real-time climate transition, native GateGlow exit ripples,
+   *  4×4 Bayer pixel mountain mist veils, guiding wind, understated mist-edge whispers, and walk-to-trailhead departure. */
   private updateHideoutTrails(dt: number) {
     const h = this.hero;
     if (!h || this.phase !== 'yard') return;
@@ -5974,24 +6002,27 @@ export class ActShow {
     for (const { glow, state } of this.trailGlows.values()) {
       glow.update(dt, state === 'active' ? 1.0 : 0.72);
     }
+    for (const mist of this.trailMists.values()) mist.update(dt);
 
     const inSouthValley = h.pos.z > 10.6;
+    const inEastValley = h.pos.x > 22.8 && h.pos.z > -8.6 && h.pos.z < 8.6;
     const inNorthValley = h.pos.x < -14.4 && h.pos.z < 11.2;
     const uiClear = this.hud.on && !this.pause.on && !this.cards.on && !this.dialogue.on && !this.timeline.on && !this.donningHat && !this.noTalk;
     const minY = this.banner.bottomY > 0 ? this.banner.bottomY + 8 : 10;
 
-    if (!inSouthValley && !inNorthValley) {
+    if (!inSouthValley && !inEastValley && !inNorthValley) {
       this.worldPlates.hidePrefix('ht.');
       return;
     }
 
+    const activeWing: TrailWing = inNorthValley ? 'north' : inEastValley ? 'east' : 'south';
     const activeRoute: RouteId = inNorthValley ? 'north' : 'south';
-    const routeTrails = HIDEOUT_TRAILS.filter(t => t.route === activeRoute);
+    const wingTrails = HIDEOUT_TRAILS.filter(t => t.wing === activeWing);
 
-    // Subtle guiding wind blowing down the current main-quest unlocked trail when standing in the valley fork
+    // Subtle guiding wind blowing down the current main-quest unlocked trail when it belongs to this wing
     if (uiClear && this.leaves) {
       const targetReg = currentTargetChapter(prof, activeRoute, allOpen);
-      const tgt = routeTrails.find(t => t.mode === 'chapter' && t.region === targetReg) ?? routeTrails[0];
+      const tgt = wingTrails.find(t => t.mode === 'chapter' && t.region === targetReg);
       if (tgt) {
         const tx = (tgt.corridor.x0 + tgt.corridor.x1) * 0.5, tz = (tgt.corridor.z0 + tgt.corridor.z1) * 0.5;
         if (Math.hypot(tx - h.pos.x, tz - h.pos.z) > 3.2) {
@@ -6005,15 +6036,25 @@ export class ActShow {
       }
     }
 
-    // Find closest trail for roadside milepost plaque (only in active valley)
+    // Resolve trail states once & find closest trail (locked mist trails ONLY whisper when player walks right up < 3.4m!)
+    const stateOf = new Map<string, ChapterState>();
     let nearTrail: HideoutTrail | null = null;
     let nearDist = 5.4;
-    for (const t of routeTrails) {
-      const ds = Math.hypot(t.signPos[0] - h.pos.x, t.signPos[1] - h.pos.z);
-      const db = Math.hypot(t.blockPos[0] - h.pos.x, t.blockPos[1] - h.pos.z);
-      const inside = h.pos.x >= t.corridor.x0 - 0.5 && h.pos.x <= t.corridor.x1 + 0.5 && h.pos.z >= t.corridor.z0 - 0.5 && h.pos.z <= t.corridor.z1 + 0.5;
-      const d = inside ? Math.min(ds, db, 2.5) : Math.min(ds, db);
-      if (d < nearDist) { nearDist = d; nearTrail = t; }
+    for (const t of wingTrails) {
+      const st: ChapterState = t.mode === 'gauntlet'
+        ? (isGauntletUnlocked(prof, t.route, allOpen) ? 'active' : 'locked')
+        : chapterState(prof, t.route, t.region, allOpen);
+      stateOf.set(t.id, st);
+      if (st === 'locked') {
+        const db = Math.hypot(t.blockPos[0] - h.pos.x, t.blockPos[1] - h.pos.z);
+        if (db < 3.4 && db < nearDist) { nearDist = db; nearTrail = t; }
+      } else {
+        const ds = Math.hypot(t.signPos[0] - h.pos.x, t.signPos[1] - h.pos.z);
+        const de = Math.hypot(t.exitPos[0] - h.pos.x, t.exitPos[1] - h.pos.z);
+        const inside = h.pos.x >= t.corridor.x0 - 0.5 && h.pos.x <= t.corridor.x1 + 0.5 && h.pos.z >= t.corridor.z0 - 0.5 && h.pos.z <= t.corridor.z1 + 0.5;
+        const d = inside ? Math.min(ds, de, 2.5) : Math.min(ds, de);
+        if (d < nearDist) { nearDist = d; nearTrail = t; }
+      }
     }
 
     if (uiClear) {
@@ -6024,37 +6065,48 @@ export class ActShow {
         occupied.push({ x, y, hw, hh });
         return true;
       };
-      // Process closest trail first so active interact plate & closest road signs take priority over distant tags (zero overlap!)
       const ordered = [...HIDEOUT_TRAILS].sort((a, b) => {
         if (nearTrail?.id === a.id) return -1;
         if (nearTrail?.id === b.id) return 1;
         return Math.hypot(a.signPos[0] - h.pos.x, a.signPos[1] - h.pos.z) - Math.hypot(b.signPos[0] - h.pos.x, b.signPos[1] - h.pos.z);
       });
       for (const t of ordered) {
-        if (t.route !== activeRoute) { this.worldPlates.hide('ht.tag.' + t.id); continue; }
-        const st: ChapterState = t.mode === 'gauntlet'
-          ? (isGauntletUnlocked(prof, t.route, allOpen) ? 'active' : 'locked')
-          : chapterState(prof, t.route, t.region, allOpen);
-        const anchorPos = st === 'locked' ? t.blockPos : t.signPos;
-        const d = Math.hypot(anchorPos[0] - h.pos.x, anchorPos[1] - h.pos.z);
-        const p = worldToUi(V3(anchorPos[0], nearTrail?.id === t.id ? 2.55 : st === 'locked' ? 2.45 : 2.7, anchorPos[1]));
-        const ico: MiniIcon = st === 'locked' ? 'lock' : t.mode === 'gauntlet' ? 'blade' : st === 'cleared' ? 'star' : 'boss';
+        if (t.wing !== activeWing) { this.worldPlates.hide('ht.tag.' + t.id); continue; }
+        const st = stateOf.get(t.id) ?? 'locked';
+        // ZERO distant lock tags: locked trails stay peacefully shrouded in mist until player deliberately steps up to the mist edge (< 3.4m)!
+        if (st === 'locked') {
+          this.worldPlates.hide('ht.tag.' + t.id);
+          if (nearTrail?.id === t.id) {
+            const p = worldToUi(V3(t.blockPos[0], 2.25, t.blockPos[1]));
+            if (p.z < 1) {
+              claimRect(p.x, p.y, 120, 48);
+              this.worldPlates.setInteract('ht.active', {
+                title: '浓雾锁道', sub: t.lockHint, action: '雾深难行',
+                icon: 'lock', showKey: false, disabled: true,
+                color: '#cdd8de', accent: '#788e9a',
+                x: p.x, y: p.y, minY, visible: true,
+              });
+            }
+          }
+          continue;
+        }
+        const d = Math.hypot(t.signPos[0] - h.pos.x, t.signPos[1] - h.pos.z);
+        const p = worldToUi(V3(t.signPos[0], nearTrail?.id === t.id ? 2.55 : 2.7, t.signPos[1]));
+        const ico: MiniIcon = t.mode === 'gauntlet' ? 'blade' : st === 'cleared' ? 'star' : 'boss';
         if (nearTrail?.id === t.id && p.z < 1) {
           this.worldPlates.hide('ht.tag.' + t.id);
-          const sub = st === 'locked'
-            ? t.lockHint
-            : st === 'cleared'
-              ? msg`${t.boss} · 已伏诛`
-              : t.mode === 'gauntlet'
-                ? t.sub
-                : msg`${t.boss} · ${t.sub}`;
-          const action = st === 'locked' ? '前路受阻' : st === 'cleared' ? '顺路重温' : t.mode === 'gauntlet' ? '顺路连战' : '顺路出征';
+          const sub = st === 'cleared'
+            ? msg`${t.boss} · 已伏诛`
+            : t.mode === 'gauntlet'
+              ? t.sub
+              : msg`${t.boss} · ${t.sub}`;
+          const action = st === 'cleared' ? '顺路重温' : t.mode === 'gauntlet' ? '顺路连战' : '顺路出征';
           claimRect(p.x, p.y, 130, 52);
           this.worldPlates.setInteract('ht.active', {
-            title: st === 'locked' ? msg`${t.title} · 未开放` : t.title, sub, action,
-            icon: ico, showKey: false, disabled: st === 'locked',
-            color: st === 'locked' ? '#e4d2b8' : st === 'cleared' ? '#c6e2f2' : '#fff0c8',
-            accent: st === 'locked' ? '#c84438' : st === 'cleared' ? '#7aaec8' : t.accentHex,
+            title: t.title, sub, action,
+            icon: ico, showKey: false, disabled: false,
+            color: st === 'cleared' ? '#c6e2f2' : '#fff0c8',
+            accent: st === 'cleared' ? '#7aaec8' : t.accentHex,
             x: p.x, y: p.y, minY, visible: true,
           });
         } else {
@@ -6064,10 +6116,10 @@ export class ActShow {
           const inFrame = p.z < 1 && p.x > uiW * 0.05 && p.x < uiW * 0.95 && p.y > minY && p.y < uiH * 0.92 && !inHudCorner && !inBottomBar;
           if (d < maxTagDist && inFrame && claimRect(p.x, p.y, 108, 22)) {
             this.worldPlates.setTag('ht.tag.' + t.id, {
-              text: st === 'locked' ? msg`${t.title} · 未开放` : t.title,
+              text: t.title,
               icon: ico, x: p.x, y: p.y,
-              color: st === 'locked' ? '#e4d2b8' : st === 'cleared' ? '#b4d6e8' : '#ffeaa8',
-              accent: st === 'locked' ? '#c84438' : st === 'cleared' ? '#6a9ab4' : t.accentHex,
+              color: st === 'cleared' ? '#b4d6e8' : '#ffeaa8',
+              accent: st === 'cleared' ? '#6a9ab4' : t.accentHex,
               minY, visible: true,
             });
           } else {
@@ -6081,7 +6133,7 @@ export class ActShow {
     }
 
     // Seamless walk-to-trail-end departure (zero menus, zero portal doors!)
-    for (const t of routeTrails) {
+    for (const t of wingTrails) {
       if (!this.trailUnlocked.has(t.id)) continue;
       const tr = t.trigger;
       if (h.pos.x >= tr.x0 && h.pos.x <= tr.x1 && h.pos.z >= tr.z0 && h.pos.z <= tr.z1) {
@@ -14700,7 +14752,7 @@ export class ActShow {
     // enemies come from the back of the room: the view sits a little ahead of the hero
     // held inside the room: 2.7 m in from the side edges, 2 m from the back, 3.2 m from the front (on the 2x stage it roams much more)
     const nr = this.yard?.near ?? 0, xc = (PLAY.x0 + PLAY.x1) / 2;
-    const yardOut = (this.phase === 'yard' || (this.phase === 'leaving' && this.room === -1)) && (h.pos.z > 6.2 || h.pos.x < -13.5);
+    const yardOut = (this.phase === 'yard' || (this.phase === 'leaving' && this.room === -1)) && (h.pos.z > 6.2 || h.pos.x < -13.5 || h.pos.x > 20.5);
     const lookNorthStairs = yardOut && h.pos.x < -15.0 && h.pos.z < -6.0;
     const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
     want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(PLAY.z1 - (yardOut ? 0.6 : 3.2), want.z)); want.y = 0;
