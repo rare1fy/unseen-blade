@@ -12,7 +12,7 @@ import { FloorGrid, type ShapePlan } from './roomShape';
 import { buildShape } from './shapeBuild';
 
 export type WallStyle = 'earth' | 'wattle' | 'brick' | 'rail' | 'stockade' | 'plaster' | 'palace' | 'sandbag';
-export type CoverKind = 'well' | 'mill' | 'cart' | 'stones' | 'ding' | 'stele' | 'trough' | 'bollard' | 'chains' | 'barrels' | 'rockery' | 'screen' | 'basin' | 'vaultChest'
+export type CoverKind = 'well' | 'mill' | 'cart' | 'berm' | 'stones' | 'ding' | 'stele' | 'trough' | 'bollard' | 'chains' | 'barrels' | 'rockery' | 'screen' | 'basin' | 'vaultChest'
   // 11-18 第二关「洛阳」(palace) / 第三关「下邳」(sandbag): drawn by their own arena_*.ts ('mooring' = 下邳's mooring stone; 'bollard' is 乌林's iron post)
   | 'camel' | 'streetCamel' | 'bellrack' | 'charpile' | 'beast' | 'mintPress' | 'columnBase' | 'columnStub' | 'boat' | 'mooring' | 'bags' | 'raft';
 export type PropKind = 'pot' | 'crate' | 'hay' | 'oil' | 'pillar' | 'fence' | 'rack' | 'banner' | 'basket' | 'sack' | 'lamp'
@@ -60,7 +60,7 @@ export const wallHOf = (st: WallStyle) => STYLE_WALL_H[st] ?? WALL_TALL;
 export const styleOf = (locale: string): WallStyle => ARENA_LOOK[locale]?.style ?? LOCALE_STYLE[locale] ?? (locale === 'hj_field' ? 'wattle' : locale === 'hj_temple' ? 'brick' : 'earth');
 const COVERS: Partial<Record<WallStyle, CoverKind[]>> = { earth: ['well', 'mill', 'cart', 'stones'], wattle: ['cart', 'trough', 'mill', 'stones'], brick: ['ding', 'stele', 'stones', 'well'],
   rail: ['bollard', 'chains', 'barrels'], stockade: ['barrels', 'chains', 'cart', 'stones'], plaster: ['rockery', 'screen', 'basin'] };
-const COVER_SIZE: Partial<Record<CoverKind, [number, number]>> = { well: [0.75, 0.75], mill: [0.8, 0.8], cart: [1.15, 0.65], stones: [0.7, 0.6], ding: [0.6, 0.6], stele: [0.75, 0.4], trough: [1.0, 0.45],
+const COVER_SIZE: Partial<Record<CoverKind, [number, number]>> = { well: [0.75, 0.75], mill: [0.8, 0.8], cart: [1.15, 0.65], berm: [1.15, 0.45], stones: [0.7, 0.6], ding: [0.6, 0.6], stele: [0.75, 0.4], trough: [1.0, 0.45],
   bollard: [0.55, 0.55], chains: [0.9, 0.7], barrels: [0.85, 0.6], rockery: [0.9, 0.75], screen: [1.1, 0.3], basin: [0.7, 0.7], vaultChest: [0.95, 0.6] };
 /** wp/regB (第四关 · 锁江、第五关 · 许都雪): a place outside 地域一 registers the look of its battle floor here — the wall style, the
  *  cover, the small breakables and how many of the 黄巾 banners / lantern posts / oil jars / pillars it has (the banner is a yellow
@@ -253,7 +253,7 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
   const kinds = look?.covers ?? coversOf(style), big = kinds.slice().sort((a, b) => sizeOf(b)[0] * sizeOf(b)[1] - sizeOf(a)[0] * sizeOf(a)[1])[0];
   const covers: Cover[] = fx.covers.map((c, i) => {
     const k = c.kind ?? (c.big ? big : kinds[i % kinds.length]);
-    const rot = k === 'streetCamel' || k === 'mintPress' || r(i + 1) < 0.5 ? 0 : 1, [a, b] = sizeOf(k);
+    const rot = k === 'streetCamel' || k === 'mintPress' || k === 'berm' || r(i + 1) < 0.5 ? 0 : 1, [a, b] = sizeOf(k);
     return { kind: k, x: c.x, z: c.z, hx: rot ? b : a, hz: rot ? a : b, rot };
   });
   const props: ArenaPlan['props'] = [], R0 = PROP_R0;
@@ -676,6 +676,19 @@ function cover(box: B, cv: Cover, r: (k: number) => number) {
       bx(-11, 0, -9, 11, 5, 9, PAL.stone); bx(-9, 0, -11, 9, 5, 11, PAL.stone); bx(-9, 6, -9, 9, 6, 9, PAL.stoneL);
       bx(-7, 7, -4, 7, 14, 4, PAL.stoneD); bx(-6, 15, -3, 6, 15, 3, PAL.stoneL); bx(-7, 7, -4, -7, 14, 4, PAL.stone); bx(7, 7, -4, 7, 14, 4, PAL.stone);
       bx(-9, 10, -1, 9, 11, 1, PAL.woodD); bx(-1, 7, -1, 1, 24, 1, PAL.woodD); bx(-1, 24, -1, 9, 25, 1, PAL.wood);
+      break;
+    }
+    case 'berm': {   // 夯土矮垒（2D 麦坡断壕北岸）：2.2 m 宽、0.9 m 高夯土垒，朝壕（+z）一面插三根短木桩
+      const E = PAL.earth;
+      bx(-17, 0, -6, 17, 2, 6, E.foot);
+      bx(-16, 3, -5, 16, 11, 5, E.body);
+      for (const y of [5, 9]) bx(-16, y, -5, 16, y, 5, E.seam);
+      bx(-15, 12, -4, 15, 12, 4, E.top);
+      // 朝壕一面（+z）插三根短削尖木桩（2×2 粗 + 1×1 浅尖）
+      for (const sx of [-11, 0, 11]) {
+        bx(sx - 1, 0, 6, sx, 10, 7, PAL.woodD);
+        bx(sx - 1, 11, 6, sx - 1, 12, 6, PAL.woodL);
+      }
       break;
     }
     case 'cart': {   // 柴车: sturdy Han ox-cart with spoke-banded solid wheels, iron hubs, plank sideboards, bound golden straw bales & sack

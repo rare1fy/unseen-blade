@@ -39,6 +39,8 @@ export interface RoomMap {
   low?: Array<[number, number, number, number]>;
   /** Authored cover models in reading order; repeat the list for further marks. */
   coverKinds?: CoverKind[];
+  /** Optional per-position cover style selector by [col, row]; omitted maps keep legacy coverKinds cycling. */
+  coverAt?: (col: number, row: number) => CoverKind | undefined;
   bellTrees?: boolean;
   /** True when the map is reserved for scripted prologue rooms (excluded from regular regional pickMap rotation). */
   prologueOnly?: boolean;
@@ -228,7 +230,8 @@ export const ROOM_MAPS: RoomMap[] = [
   {
     // hj_ridge（麦坡断壕）| 19×21 | 1段 | 坑:ditch | +×5 /×2 :×2 r×1 -×9 a×3 m×3 | 出口:北/西/东
     id: 'hj_ridge', name: '麦坡断壕', locale: 'hj_field', kind: 'fight', stages: 1, seed: 4483, time: 'dusk', weather: 'clear', pit: 'ditch',
-    coverKinds: ['cart', 'mill'],
+    coverKinds: ['cart'],
+    coverAt: (_c, r) => (r <= 9 ? 'berm' : 'cart'),
     play: '冒着箭抢壕：对岸弓手在岗上，壕上没有现成的路——一镖断绳放桥、踩跳石跳过去，或者等他们放桥冲过来守桥头',
     encounter: { needRanged: { n: 2, kind: 'hj_archer' }, crossRow: 9, from: ['back', 'left', 'right'], rush: true, enemyBridge: true, reveal: [10, 8] },
     rows: [
@@ -1793,7 +1796,7 @@ export function mapShape(m: RoomMap): ShapePlan {
       }
       case 'B': fixed.boss = [x, z]; break;
       case 'C': fixed.stations = [x, z]; break;
-      case 'o': case '0': fixed.covers.push({ x, z, big: ch === '0', kind: m.coverKinds?.[fixed.covers.length % m.coverKinds.length] }); break;
+      case 'o': case '0': fixed.covers.push({ x, z, big: ch === '0', kind: m.coverAt?.(c, r) ?? m.coverKinds?.[fixed.covers.length % m.coverKinds.length] }); break;
       case 'j': fixed.props.push({ kind: 'small', x, z }); break;
       case 't': fixed.props.push({ kind: 'pillar', x, z }); break;
       case '!': fixed.props.push({ kind: 'oil', x, z }); break;
