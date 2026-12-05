@@ -258,7 +258,7 @@ export class LiquidCopper {
     for (const plan of tilePlans) {
       const { p, sx0, sz0, stepX, stepZ, nx, nz } = plan;
       const spanX = p.x1 - p.x0, spanZ = p.z1 - p.z0;
-      const narrowZ = spanZ < 2.6 && !inAnyPeer((p.x0 + p.x1) * 0.5, p.z0 - 0.25, p) && !inAnyPeer((p.x0 + p.x1) * 0.5, p.z1 + 0.25, p);
+      const narrowZ = spanZ < 2.6 && spanX > 4.0;
       for (let j = 0; j < nz; j++) {
         const z0 = sz0 + j * stepZ, z1 = z0 + stepZ, tz = (z0 + z1) * 0.5;
         for (let i = 0; i < nx; i++) {
@@ -296,18 +296,18 @@ export class LiquidCopper {
             } else if (c === 1) {
               kind = 1; // dark crust plate heated edge
             } else {
-              // Glowing fissure between floating crust plates!
+              // Glowing fissure between floating crust plates (crust occupies lz=1..4, so lz=0/5 is the horizontal channel!)
               const mz = Math.floor(gz / 6);
               const lz = ((gz % 6) + 6) % 6;
               const gxS = gx + ((mz & 1) ? 3 : 0);
               const lx = ((gxS % 7) + 7) % 7;
-              const inHorizCore = lz === 0;
+              const inHorizCore = lz === 0 || lz === 5;
               const inVertCore = lx === 0;
               if (inHorizCore && inVertCore) {
-                kind = 4; // rare glowing gold fissure junction (< 4% area!)
+                kind = 4; // rare glowing gold fissure junction (< 5% area!)
                 flowAxis = 0;
               } else if (inHorizCore || inVertCore) {
-                kind = 3; // crisp 1-tile bright orange orthogonal flow vein between plates
+                kind = 3; // crisp bright orange orthogonal flow vein between plates
                 flowAxis = inHorizCore ? 0 : 1;
               } else {
                 kind = 2; // wide dark red-orange molten copper bath framing the flow vein
