@@ -27,6 +27,9 @@ export interface CineLensParams {
   tierOverride: 'auto' | CineTier;
   // 1. Depth of Field & Polygonal Bokeh
   focusDist: number;
+  /** Near/far bounds of the 100% sharp in-focus range (metres). When focusFar > focusNear > 0, overrides focusDist/focusRange! */
+  focusNear: number;
+  focusFar: number;
   aperture: number;
   focusRange: number;
   maxBlur: number;
@@ -34,6 +37,8 @@ export interface CineLensParams {
   bokehRim: number;
   bokehHighlight: number;
   nearBoost: number;
+  /** Per-shot background blur multiplier (0 = background stays crisp like Hero Hold vista; 0.32 = light-medium; 1.0 = full). */
+  bgScale: number;
   // 2. Optical Halation
   halation: number;
   halationThreshold: number;
@@ -66,6 +71,8 @@ export const CINE_DEFAULTS: Readonly<CineLensParams> = Object.freeze({
   enabled: false,
   tierOverride: 'auto',
   focusDist: 45,
+  focusNear: 0,
+  focusFar: 0,
   aperture: 0,
   focusRange: 0.14,
   maxBlur: 14.0,
@@ -73,6 +80,7 @@ export const CINE_DEFAULTS: Readonly<CineLensParams> = Object.freeze({
   bokehRim: 0.55,
   bokehHighlight: 1.45,
   nearBoost: 1.35,
+  bgScale: 1.0,
   halation: 0,
   halationThreshold: 0.90,
   anamorphic: 0,
@@ -190,6 +198,20 @@ export class CineLensState {
 
 export const CINE_LENS = new CineLensState();
 
+/**
+ * Registry of luminous 3D meshes (e.g. lightning bolts, electric arcs, staff sparks) that must render
+ * AFTER Depth-of-Field (with hardware depthTest against scene geometry) when CineLens is active,
+ * so thin electric lines are never erased by DOF blur and receive full halation & anamorphic flare!
+ * Untouched when CINE_LENS is off (bit-identical zero-overhead bypass).
+ */
+export const POST_DOF_EMISSIVES = new Set<THREE.Object3D>();
+export function registerPostDofLayer(obj: THREE.Object3D) {
+  POST_DOF_EMISSIVES.add(obj);
+}
+export function unregisterPostDofLayer(obj: THREE.Object3D) {
+  POST_DOF_EMISSIVES.delete(obj);
+}
+
 // ------------------------------------------------------------------ Shared GLSL ES 1.00 helpers
 const FULL_VS = `
 varying vec2 vUv;
@@ -211,19 +233,20 @@ vec3 safeHdr3(vec3 v) {
     v.b >= 0.0 && v.b < 64.0 ? v.b : 0.0
   );
 }
-// Signed CoC in [-1, +1]: negative = near foreground (in front of focal plane), positive = far background.
-float computeCoC(float d, float focusDist, float aperture, float focusRange, float nearBoost, float farP) {
+// Signed CoC in [-1, +1]: negative = near foreground (in front of focusNear), 0 = crisp subject range [focusNear, focusFar], positive = far background.
+float computeCoC(float d, float focusNear, float focusFar, float aperture, float nearBoost, float bgScale, float farP) {
   if (aperture <= 0.002) return 0.0;
-  float raw = 0.0;
-  if (d < focusDist) {
-    float relNear = (focusDist - d) / max(focusDist * 0.62, 1.2);
-    raw = -smoothstep(focusRange * 0.72, 0.92, relNear) * nearBoost;
-  } else {
-    float relFar = (d - focusDist) / max(d, 1.0);
-    if (d >= farP * 0.88) relFar = max(relFar, 0.74);
-    raw = smoothstep(focusRange, 0.82, relFar);
+  if (d >= focusNear && d <= focusFar) return 0.0;
+  if (d < focusNear) {
+    float relNear = (focusNear - d) / max(focusNear * 0.58, 1.2);
+    float raw = -smoothstep(0.0, 0.85, relNear) * nearBoost;
+    return clamp(raw * aperture, -1.0, 0.0);
   }
-  return clamp(raw * aperture, -1.0, 1.0);
+  if (bgScale <= 0.002) return 0.0;
+  float relFar = (d - focusFar) / max(d, 1.0);
+  if (d >= farP * 0.88) relFar = max(relFar, 0.78);
+  float raw = smoothstep(0.0, 0.78, relFar) * bgScale;
+  return clamp(raw * aperture, 0.0, 1.0);
 }
 `;
 
@@ -233,7 +256,7 @@ precision highp float;
 uniform sampler2D tColor;
 uniform sampler2D tDepth;
 uniform vec2 uFullRes;
-uniform float uNear, uFar, uFocusDist, uAperture, uFocusRange, uNearBoost;
+uniform float uNear, uFar, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale;
 varying vec2 vUv;
 ${COC_HELPER_GLSL}
 
@@ -254,10 +277,10 @@ void main() {
   float d2 = linDepth(texture2D(tDepth, uv2).r, uNear, uFar);
   float d3 = linDepth(texture2D(tDepth, uv3).r, uNear, uFar);
 
-  float k0 = computeCoC(d0, uFocusDist, uAperture, uFocusRange, uNearBoost, uFar);
-  float k1 = computeCoC(d1, uFocusDist, uAperture, uFocusRange, uNearBoost, uFar);
-  float k2 = computeCoC(d2, uFocusDist, uAperture, uFocusRange, uNearBoost, uFar);
-  float k3 = computeCoC(d3, uFocusDist, uAperture, uFocusRange, uNearBoost, uFar);
+  float k0 = computeCoC(d0, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uFar);
+  float k1 = computeCoC(d1, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uFar);
+  float k2 = computeCoC(d2, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uFar);
+  float k3 = computeCoC(d3, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uFar);
 
   // Preserve nearest foreground CoC so thin foreground objects bleed cleanly without disappearing on downsample
   float minK = min(min(k0, k1), min(k2, k3));
@@ -321,7 +344,7 @@ uniform sampler2D tDepth;
 uniform sampler2D tHalf;
 uniform sampler2D tNear;
 uniform vec2 uRes;
-uniform float uNear, uFar, uFocusDist, uAperture, uFocusRange, uNearBoost;
+uniform float uNear, uFar, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale;
 uniform float uMaxBlur, uBokehShape, uBokehRim, uBokehHi;
 uniform float uHighTier;
 varying vec2 vUv;
@@ -344,7 +367,7 @@ void main() {
   vec4 rawC = texture2D(tColor, vUv);
   vec3 c0 = safeHdr3(rawC.rgb);
   float d0 = linDepth(texture2D(tDepth, vUv).r, uNear, uFar);
-  float cCoc = computeCoC(d0, uFocusDist, uAperture, uFocusRange, uNearBoost, uFar);
+  float cCoc = computeCoC(d0, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uFar);
   float nearDil = uHighTier > 0.5 ? texture2D(tNear, vUv).r : max(0.0, -cCoc);
 
   // IRON FOCUS SHARPNESS: pixels strictly inside focal plane with zero nearby foreground blur stay 100% untouched hard-edged voxels!
@@ -811,6 +834,16 @@ void main() {
 }
 `;
 
+// ------------------------------------------------------------------ Pass 3b: Straight Copy Blit (DOF -> srcRt, preserving srcRt's hardware depth buffer for Post-DOF Emissives!)
+const COPY_FS = `
+precision highp float;
+uniform sampler2D tSrc;
+varying vec2 vUv;
+void main() {
+  gl_FragColor = texture2D(tSrc, vUv);
+}
+`;
+
 export class CineLensPass {
   private quadGeo = new THREE.PlaneGeometry(2, 2);
   private orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -818,6 +851,7 @@ export class CineLensPass {
   private cocMat: THREE.ShaderMaterial;
   private nearMat: THREE.ShaderMaterial;
   private bokehMat: THREE.ShaderMaterial;
+  private copyMat: THREE.ShaderMaterial;
   private haloExMat: THREE.ShaderMaterial;
   private haloBlurMat: THREE.ShaderMaterial;
   private haloAddMat: THREE.ShaderMaterial;
@@ -826,6 +860,7 @@ export class CineLensPass {
   private cocScene = new THREE.Scene();
   private nearScene = new THREE.Scene();
   private bokehScene = new THREE.Scene();
+  private copyScene = new THREE.Scene();
   private haloExScene = new THREE.Scene();
   private haloBlurScene = new THREE.Scene();
   private haloAddScene = new THREE.Scene();
@@ -864,10 +899,11 @@ export class CineLensPass {
       uFullRes: { value: new THREE.Vector2(1280, 720) },
       uNear: { value: 0.1 },
       uFar: { value: 400 },
-      uFocusDist: { value: 45 },
+      uFocusNear: { value: 38 },
+      uFocusFar: { value: 52 },
       uAperture: { value: 0 },
-      uFocusRange: { value: 0.14 },
       uNearBoost: { value: 1.35 },
+      uBgScale: { value: 1.0 },
     });
     this.addQuad(this.cocScene, this.cocMat);
 
@@ -886,10 +922,11 @@ export class CineLensPass {
       uRes: { value: new THREE.Vector2(1280, 720) },
       uNear: { value: 0.1 },
       uFar: { value: 400 },
-      uFocusDist: { value: 45 },
+      uFocusNear: { value: 38 },
+      uFocusFar: { value: 52 },
       uAperture: { value: 0 },
-      uFocusRange: { value: 0.14 },
       uNearBoost: { value: 1.35 },
+      uBgScale: { value: 1.0 },
       uMaxBlur: { value: 14 },
       uBokehShape: { value: 0.85 },
       uBokehRim: { value: 0.55 },
@@ -897,6 +934,9 @@ export class CineLensPass {
       uHighTier: { value: 1 },
     });
     this.addQuad(this.bokehScene, this.bokehMat);
+
+    this.copyMat = mk(COPY_FS, { tSrc: { value: null } }, { blending: THREE.NoBlending });
+    this.addQuad(this.copyScene, this.copyMat);
 
     this.haloExMat = mk(HALO_EXTRACT_FS, {
       tHdr: { value: null },
@@ -1004,41 +1044,45 @@ export class CineLensPass {
     return Math.max(0.5, p.focusDist);
   }
 
+  /** Resolve live crisp focus range [focusNear, focusFar] (uses explicit focusNear/focusFar band when set, else symmetric focusRange around focusDist). */
+  resolveFocusBand(camera: THREE.PerspectiveCamera, p: CineLensParams): { focusNear: number; focusFar: number; focusDist: number } {
+    const manualSingle = CINE_LENS.manualOverride?.focusDist != null && CINE_LENS.manualOverride?.focusNear == null && CINE_LENS.manualOverride?.focusFar == null;
+    if (!manualSingle && p.focusNear > 0 && p.focusFar > p.focusNear) {
+      return { focusNear: p.focusNear, focusFar: p.focusFar, focusDist: 0.5 * (p.focusNear + p.focusFar) };
+    }
+    const d = this.resolveFocusDist(camera, p);
+    const half = Math.max(0.4, d * Math.max(0.02, p.focusRange));
+    return { focusNear: Math.max(0.4, d - half), focusFar: d + half, focusDist: d };
+  }
+
   /**
-   * HDR Pre-Pass: runs Depth of Field + Shaped Polygonal Bokeh + Optical Halation + Anamorphic Streak
-   * on the HDR world buffer BEFORE ACES tone-mapping.
-   * Returns the HDR texture to feed into Post's final tone-map pass (either dofRt.texture or original rt.texture on Low tier).
+   * Stage A (HDR DOF Pre-Pass): runs Depth of Field + Shaped Polygonal Bokeh on `srcRt`,
+   * then copies the DOF result back onto `srcRt` WITHOUT touching `srcRt`'s hardware depth buffer!
+   * That allows Post.render() to draw post-DOF emissives (lightning bolts, arcs, staff glows)
+   * onto `srcRt` with full hardware depth-testing before bloom & halation!
    */
-  runHdrPrePass(
+  runDofPass(
     renderer: THREE.WebGLRenderer,
     camera: THREE.PerspectiveCamera,
     srcRt: THREE.WebGLRenderTarget,
     hdr: boolean,
-  ): { colorTex: THREE.Texture; tier: CineTier; focusDist: number; params: CineLensParams } {
+  ): { tier: CineTier; focusNear: number; focusFar: number; focusDist: number; params: CineLensParams; dofRan: boolean } {
     const p = CINE_LENS.effective();
     const tier = CINE_LENS.effectiveTier(renderer);
-    const focusDist = this.resolveFocusDist(camera, p);
+    const { focusNear, focusFar, focusDist } = this.resolveFocusBand(camera, p);
     const w = srcRt.width;
     const h = srcRt.height;
     this.ensureTargets(w, h, hdr);
 
-    if (tier === 'low' || !srcRt.depthTexture) {
-      return { colorTex: srcRt.texture, tier: 'low', focusDist, params: p };
-    }
-
-    const needDof = p.aperture > 0.002;
-    const needHalo = p.halation > 0.002 || p.anamorphic > 0.002;
-    if (!needDof && !needHalo) {
-      return { colorTex: srcRt.texture, tier, focusDist, params: p };
+    if (tier === 'low' || !srcRt.depthTexture || p.aperture <= 0.002) {
+      return { tier: !srcRt.depthTexture ? 'low' : tier, focusNear, focusFar, focusDist, params: p, dofRan: false };
     }
 
     const prevAutoClear = renderer.autoClear;
     renderer.autoClear = false;
     const isHigh = tier === 'high';
-    let hdrSourceTex: THREE.Texture = srcRt.texture;
 
-    // ── 1. Depth of Field + Shaped Polygonal Bokeh + Foreground Bleed ──
-    if (needDof && this.halfRt && this.nearRtA && this.nearRtB && this.dofRt) {
+    if (this.halfRt && this.nearRtA && this.nearRtB && this.dofRt) {
       gpuMark('cine_dof');
       const cu = this.cocMat.uniforms;
       cu.tColor.value = srcRt.texture;
@@ -1046,14 +1090,14 @@ export class CineLensPass {
       (cu.uFullRes.value as THREE.Vector2).set(w, h);
       cu.uNear.value = camera.near;
       cu.uFar.value = camera.far;
-      cu.uFocusDist.value = focusDist;
+      cu.uFocusNear.value = focusNear;
+      cu.uFocusFar.value = focusFar;
       cu.uAperture.value = p.aperture;
-      cu.uFocusRange.value = p.focusRange;
       cu.uNearBoost.value = p.nearBoost;
+      cu.uBgScale.value = p.bgScale;
       renderer.setRenderTarget(this.halfRt);
       renderer.render(this.cocScene, this.orthoCam);
 
-      // Separable Near-Field CoC Dilation (High tier only -> enables true foreground blur bleeding over sharp background!)
       if (isHigh) {
         const scale = Math.max(h / 720, 0.5);
         const stepPx = (p.maxBlur * 1.18 * scale) / 4.0;
@@ -1079,10 +1123,11 @@ export class CineLensPass {
       (bu.uRes.value as THREE.Vector2).set(w, h);
       bu.uNear.value = camera.near;
       bu.uFar.value = camera.far;
-      bu.uFocusDist.value = focusDist;
+      bu.uFocusNear.value = focusNear;
+      bu.uFocusFar.value = focusFar;
       bu.uAperture.value = p.aperture;
-      bu.uFocusRange.value = p.focusRange;
       bu.uNearBoost.value = p.nearBoost;
+      bu.uBgScale.value = p.bgScale;
       bu.uMaxBlur.value = p.maxBlur;
       bu.uBokehShape.value = p.bokehShape;
       bu.uBokehRim.value = p.bokehRim;
@@ -1090,51 +1135,69 @@ export class CineLensPass {
       bu.uHighTier.value = isHigh ? 1 : 0;
       renderer.setRenderTarget(this.dofRt);
       renderer.render(this.bokehScene, this.orthoCam);
-      hdrSourceTex = this.dofRt.texture;
-    }
 
-    // ── 2. Dual-Tint Optical Halation + Anamorphic Horizontal Flare Streak ──
-    if (needHalo && this.haloRtA && this.haloRtB && this.dofRt) {
-      gpuMark('cine_halo');
-      // If DOF didn't run, write halation directly onto srcRt (or copy via dofRt if needed).
-      // Writing additively onto active HDR target preserves srcRt.a cleanly!
-      const targetHdr = needDof ? this.dofRt : srcRt;
-      const qw = this.haloRtA.width;
-      const qh = this.haloRtA.height;
-
-      const eu = this.haloExMat.uniforms;
-      eu.tHdr.value = hdrSourceTex;
-      eu.uThresh.value = p.halationThreshold;
-      eu.uHaloStr.value = p.halation;
-      eu.uAnaStr.value = p.anamorphic;
-      eu.uAnaY.value = p.anamorphicY;
-      renderer.setRenderTarget(this.haloRtA);
-      renderer.render(this.haloExScene, this.orthoCam);
-
-      const hu = this.haloBlurMat.uniforms;
-      hu.tSrc.value = this.haloRtA.texture;
-      (hu.uStep.value as THREE.Vector2).set(1 / Math.max(1, qw), 0);
-      hu.uDoAna.value = 1;
-      renderer.setRenderTarget(this.haloRtB);
-      renderer.render(this.haloBlurScene, this.orthoCam);
-
-      hu.tSrc.value = this.haloRtB.texture;
-      (hu.uStep.value as THREE.Vector2).set(0, 1 / Math.max(1, qh));
-      hu.uDoAna.value = 0;
-      renderer.setRenderTarget(this.haloRtA);
-      renderer.render(this.haloBlurScene, this.orthoCam);
-
-      const au = this.haloAddMat.uniforms;
-      au.tHalo.value = this.haloRtA.texture;
-      au.uHaloGain.value = 0.42;
-      au.uAnaGain.value = p.anamorphic > 0.002 ? 1.55 : 0.0;
-      renderer.setRenderTarget(targetHdr);
-      renderer.render(this.haloAddScene, this.orthoCam);
-      hdrSourceTex = targetHdr.texture;
+      // Copy DOF color back onto srcRt without touching srcRt's depth buffer!
+      this.copyMat.uniforms.tSrc.value = this.dofRt.texture;
+      renderer.setRenderTarget(srcRt);
+      renderer.render(this.copyScene, this.orthoCam);
     }
 
     renderer.autoClear = prevAutoClear;
-    return { colorTex: hdrSourceTex, tier, focusDist, params: p };
+    return { tier, focusNear, focusFar, focusDist, params: p, dofRan: true };
+  }
+
+  /**
+   * Stage B (HDR Halation + Anamorphic Streak): runs AFTER post-DOF lightning bolts have been composited
+   * onto `targetRt` so bolts, fire, embers & lamps all receive true dual-tint optical halation and anamorphic streak!
+   */
+  runHaloPass(
+    renderer: THREE.WebGLRenderer,
+    targetRt: THREE.WebGLRenderTarget,
+    hdr: boolean,
+    tier: CineTier,
+    p: CineLensParams,
+  ) {
+    if (tier === 'low') return;
+    if (p.halation <= 0.002 && p.anamorphic <= 0.002) return;
+    this.ensureTargets(targetRt.width, targetRt.height, hdr);
+    if (!this.haloRtA || !this.haloRtB) return;
+
+    const prevAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    gpuMark('cine_halo');
+    const qw = this.haloRtA.width;
+    const qh = this.haloRtA.height;
+
+    const eu = this.haloExMat.uniforms;
+    eu.tHdr.value = targetRt.texture;
+    eu.uThresh.value = p.halationThreshold;
+    eu.uHaloStr.value = p.halation;
+    eu.uAnaStr.value = p.anamorphic;
+    eu.uAnaY.value = p.anamorphicY;
+    renderer.setRenderTarget(this.haloRtA);
+    renderer.render(this.haloExScene, this.orthoCam);
+
+    const hu = this.haloBlurMat.uniforms;
+    hu.tSrc.value = this.haloRtA.texture;
+    (hu.uStep.value as THREE.Vector2).set(1 / Math.max(1, qw), 0);
+    hu.uDoAna.value = 1;
+    renderer.setRenderTarget(this.haloRtB);
+    renderer.render(this.haloBlurScene, this.orthoCam);
+
+    hu.tSrc.value = this.haloRtB.texture;
+    (hu.uStep.value as THREE.Vector2).set(0, 1 / Math.max(1, qh));
+    hu.uDoAna.value = 0;
+    renderer.setRenderTarget(this.haloRtA);
+    renderer.render(this.haloBlurScene, this.orthoCam);
+
+    const au = this.haloAddMat.uniforms;
+    au.tHalo.value = this.haloRtA.texture;
+    au.uHaloGain.value = 0.42;
+    au.uAnaGain.value = p.anamorphic > 0.002 ? 1.55 : 0.0;
+    renderer.setRenderTarget(targetRt);
+    renderer.render(this.haloAddScene, this.orthoCam);
+
+    renderer.autoClear = prevAutoClear;
   }
 
   /** Intermediate LDR target that Post's final pass writes to when CineLens Finish Pass is active. */
@@ -1189,6 +1252,7 @@ export class CineLensPass {
     this.cocMat.dispose();
     this.nearMat.dispose();
     this.bokehMat.dispose();
+    this.copyMat.dispose();
     this.haloExMat.dispose();
     this.haloBlurMat.dispose();
     this.haloAddMat.dispose();

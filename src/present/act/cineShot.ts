@@ -15,11 +15,23 @@ export interface CineShotPose {
 export type Vec3Spec = THREE.Vector3 | readonly [number, number, number] | 'normal' | 'start';
 export type FovSpec = number | 'normal' | 'start';
 
+export interface FocusBoxSpec {
+  min: readonly [number, number, number];
+  max: readonly [number, number, number];
+  /** Relative padding added before near and after far (default 0.10 = 10% margin on each side). */
+  margin?: number;
+}
+
 export interface CineLensKey {
-  /** Static focus distance (metres). Ignored when focusTarget returns a live world point. */
+  /** Static focus distance (metres). Ignored when focusBox or focusTarget is provided. */
   focusDist?: number;
   /** Optional dynamic world-space focus target (follows moving characters/props automatically!). */
   focusTarget?: () => THREE.Vector3 | null;
+  /** Explicit crisp focus band [focusNear, focusFar] in metres (zero blur on the entire subject span!). */
+  focusNear?: number;
+  focusFar?: number;
+  /** Dynamic world-space subject bounding box projected along camera view each frame -> automatic [focusNear, focusFar] with margin! */
+  focusBox?: () => FocusBoxSpec | null;
   aperture?: number;
   focusRange?: number;
   maxBlur?: number;
@@ -27,6 +39,8 @@ export interface CineLensKey {
   bokehRim?: number;
   bokehHighlight?: number;
   nearBoost?: number;
+  /** Per-shot background blur multiplier (0 = crisp vista, 0.3 = light-medium, 1 = full). */
+  bgScale?: number;
   halation?: number;
   halationThreshold?: number;
   anamorphic?: number;
@@ -203,8 +217,10 @@ export function sampleCineSpline(
   };
 }
 
-const NUMERIC_LENS_KEYS: ReadonlyArray<Exclude<keyof CineLensKey, 'focusTarget'>> = [
+const NUMERIC_LENS_KEYS: ReadonlyArray<Exclude<keyof CineLensKey, 'focusTarget' | 'focusBox'>> = [
   'focusDist',
+  'focusNear',
+  'focusFar',
   'aperture',
   'focusRange',
   'maxBlur',
@@ -212,6 +228,7 @@ const NUMERIC_LENS_KEYS: ReadonlyArray<Exclude<keyof CineLensKey, 'focusTarget'>
   'bokehRim',
   'bokehHighlight',
   'nearBoost',
+  'bgScale',
   'halation',
   'halationThreshold',
   'anamorphic',
@@ -239,6 +256,33 @@ function targetDistAlongView(target: THREE.Vector3, camPos: THREE.Vector3, camLo
   return Math.max(0.8, _to.dot(_fwd));
 }
 
+function boxRangeAlongView(box: FocusBoxSpec, camPos: THREE.Vector3, camLook: THREE.Vector3): { near: number; far: number } {
+  _fwd.subVectors(camLook, camPos);
+  const len = _fwd.length();
+  if (len < 1e-4) _fwd.set(0, 0, -1);
+  else _fwd.multiplyScalar(1 / len);
+  let dMin = Infinity;
+  let dMax = -Infinity;
+  const xs = [box.min[0], box.max[0]];
+  const ys = [box.min[1], box.max[1]];
+  const zs = [box.min[2], box.max[2]];
+  for (let ix = 0; ix < 2; ix++) {
+    for (let iy = 0; iy < 2; iy++) {
+      for (let iz = 0; iz < 2; iz++) {
+        const proj = (xs[ix] - camPos.x) * _fwd.x + (ys[iy] - camPos.y) * _fwd.y + (zs[iz] - camPos.z) * _fwd.z;
+        if (proj < dMin) dMin = proj;
+        if (proj > dMax) dMax = proj;
+      }
+    }
+  }
+  const span = Math.max(2.0, dMax - dMin);
+  const margin = box.margin ?? 0.10;
+  const pad = Math.max(1.2, span * margin);
+  const near = Math.max(0.8, dMin - pad);
+  const far = Math.max(near + 1.5, dMax + pad);
+  return { near, far };
+}
+
 /**
  * Evaluate CineLens parameters + impulses at timestamp `t` along the shot timeline.
  * Smoothly interpolates every lens channel across keyframes and composites deterministic impulses.
@@ -252,6 +296,8 @@ export function evalCineLensTimeline(
   const out: Partial<CineLensParams> = {
     enabled: true,
     focusDist: CINE_DEFAULTS.focusDist,
+    focusNear: CINE_DEFAULTS.focusNear,
+    focusFar: CINE_DEFAULTS.focusFar,
     aperture: 0,
     focusRange: CINE_DEFAULTS.focusRange,
     maxBlur: CINE_DEFAULTS.maxBlur,
@@ -259,6 +305,7 @@ export function evalCineLensTimeline(
     bokehRim: CINE_DEFAULTS.bokehRim,
     bokehHighlight: CINE_DEFAULTS.bokehHighlight,
     nearBoost: CINE_DEFAULTS.nearBoost,
+    bgScale: CINE_DEFAULTS.bgScale,
     halation: 0,
     halationThreshold: CINE_DEFAULTS.halationThreshold,
     anamorphic: 0,
@@ -291,7 +338,13 @@ export function evalCineLensTimeline(
       const lk = k.lens;
       if (!lk) continue;
       let val: number | undefined;
-      if (key === 'focusDist' && lk.focusTarget) {
+      if (key === 'focusNear' && lk.focusBox) {
+        const bx = lk.focusBox();
+        val = bx ? boxRangeAlongView(bx, cam.base, cam.look).near : lk.focusNear;
+      } else if (key === 'focusFar' && lk.focusBox) {
+        const bx = lk.focusBox();
+        val = bx ? boxRangeAlongView(bx, cam.base, cam.look).far : lk.focusFar;
+      } else if (key === 'focusDist' && lk.focusTarget) {
         const pt = lk.focusTarget();
         val = pt ? targetDistAlongView(pt, cam.base, cam.look) : lk.focusDist;
       } else {

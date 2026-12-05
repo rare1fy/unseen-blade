@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { scene as worldScene, camera as worldCamera, V3, onUpdate } from '../engine/world';
 import { GRADE } from '../look/post';
+import { registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { TUNE } from './tune';
@@ -604,6 +605,11 @@ export class LightningSystem {
       toneMapped: true,
     });
 
+    this.sheathBatch.mesh.userData.cineHdrBoost = [1.35, 1.22, 1.85];
+    this.coreBatch.mesh.userData.cineHdrBoost = [2.20, 2.15, 2.75];
+    registerPostDofLayer(this.sheathBatch.mesh);
+    registerPostDofLayer(this.coreBatch.mesh);
+
     this.group.add(this.sheathBatch.mesh, this.coreBatch.mesh, this.charBatch.mesh);
 
     if (opts.withLight !== false) {
@@ -1072,6 +1078,8 @@ export class LightningSystem {
 
   dispose() {
     this.clear();
+    unregisterPostDofLayer(this.sheathBatch.mesh);
+    unregisterPostDofLayer(this.coreBatch.mesh);
     this.sheathBatch.dispose();
     this.coreBatch.dispose();
     this.charBatch.dispose();

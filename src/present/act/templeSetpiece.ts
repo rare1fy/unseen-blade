@@ -2207,83 +2207,82 @@ export class TempleSetpiece {
     const kHoldLook = V3(36.0, -15.5, -8.0);
     const kHoldFov = 30.0;
 
-    const ridgePt = () => V3(0.0, 5.2, -14.2);
-    const bossPt = () => {
-      const bp = this.host.bossPos();
-      return bp ? V3(bp.x, 1.8, bp.z) : V3(2.2, 1.8, -5.2);
-    };
-    const heroPt = () => {
-      const hp = this.host.heroPos();
-      return V3(hp.x, 1.4, hp.z);
-    };
-    const cliffPt = () => V3(0.0, -6.5, 11.5);
-    const terracePt = () => V3(0.0, -1.5, 0.0);
-    const pillarTopPt = () => V3(0.0, -2.5, -1.0);
+    // Subject bounding boxes (100% razor-sharp in-focus range [focusNear, focusFar] + 10% front/back margin!)
+    // Omen / Cleave: entire ruined main hall + terrace actors (Hero & Shi Lei), leaving foreground crates/bell & far fire bokeh!
+    const hallSubjectBox = () => ({ min: [-14.5, -0.5, -16.5] as const, max: [14.5, 8.5, 1.2] as const, margin: 0.08 });
+    // Liftoff: entire stone terrace + emerging upper rock cliff wall!
+    const liftoffSubjectBox = () => ({ min: [-15.5, -24.0, -15.5] as const, max: [15.5, 4.5, 15.5] as const, margin: 0.10 });
+    // Acceleration / Cloud Punch: entire stone terrace + full exposed rock pillar!
+    const pillarSubjectBox = () => ({ min: [-16.0, -56.0, -16.0] as const, max: [16.0, 4.5, 16.0] as const, margin: 0.10 });
+    // Hero Hold: entire stone terrace + tall sculpted rock pillar down to cloud-sea collar!
+    const holdSubjectBox = () => ({ min: [-16.0, -62.0, -16.0] as const, max: [16.0, 6.0, 16.0] as const, margin: 0.10 });
 
-    // 7-segment camera + CineLens timeline aligned strictly with Section 2 of agy_art_13e_cine_lens.md
+    // 7-segment camera + CineLens timeline strictly aligned with agy_art_13e2_lens_tuning.md Section 1 & Section 2:
+    //   - Subject (hall/terrace/pillar/actors) is ALWAYS inside [focusNear, focusFar] -> 0 blur!
+    //   - Per-shot bgScale: Omen medium (0.68), Liftoff medium (0.56), Accel medium-light (0.32), Punch ~0 (0.06), Hold 0 (0.0)!
     const knots: CineShotKnot[] = [
-      // ── 1. 预兆 (0.00–1.60s): focus hall ridge -> rack to Shi Lei; medium aperture; grain/vignette/letterbox ease in; gentle near-fire heat haze
+      // ── 1. 预兆 (0.00–1.60s): subject = ruined hall & actors; foreground props blur strongly; background fire/sky medium bokeh; letterbox eases in cleanly!
       {
         t: 0.00, base: 'start', look: 'start', fov: 'start', hold: true,
-        lens: { focusTarget: ridgePt, aperture: 0.0, focusRange: 0.14, maxBlur: 13.0, bokehShape: 0.85, bokehRim: 0.58, bokehHighlight: 1.55, nearBoost: 1.4, halation: 0.0, halationThreshold: 0.88, exposure: 1.0, heatHaze: 0.0, speedBlur: 0.0, grain: 0.0, vignette: 0.0, chroma: 0.0, letterbox: 0.0 },
+        lens: { focusBox: hallSubjectBox, aperture: 0.0, bgScale: 0.68, maxBlur: 13.5, bokehShape: 0.85, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.60, halation: 0.0, halationThreshold: 1.35, exposure: 1.0, heatHaze: 0.0, speedBlur: 0.0, grain: 0.0, vignette: 0.0, chroma: 0.0, letterbox: 0.0 },
       },
       {
-        t: 0.55, base: [0.0, 9.2, 14.8], look: [0.0, 3.8, -16.0], fov: 52.0,
-        lens: { focusTarget: ridgePt, aperture: 0.44, focusRange: 0.14, maxBlur: 13.5, halation: 0.46, heatHaze: 0.36, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
+        t: 0.55, base: [0.0, 9.2, 14.8], look: [0.0, 2.7, -16.0], fov: 52.0,
+        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.68, maxBlur: 14.0, nearBoost: 1.65, halation: 0.44, heatHaze: 0.34, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
-        t: 1.45, base: [0.6, 9.9, 14.3], look: [0.0, 4.8, -15.0], fov: 54.5,
-        lens: { focusTarget: bossPt, aperture: 0.48, focusRange: 0.13, maxBlur: 14.0, halation: 0.52, heatHaze: 0.42, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
+        t: 1.45, base: [0.6, 9.9, 14.3], look: [0.0, 3.4, -15.0], fov: 54.5,
+        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.66, maxBlur: 14.0, nearBoost: 1.65, halation: 0.48, heatHaze: 0.38, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
-      // ── 2. 劈 (1.60–2.40s): focus Shi Lei / cleaved hall; impulses drive cleave shockwave, 1-2f anamorphic flare, halation surge, chroma & post-flash exposure dip!
+      // ── 2. 劈 (1.60–2.40s): subject = hall & Shi Lei; impulses drive cleave shockwave, 1-2f anamorphic flare, halation surge, chroma & post-flash exposure dip!
       {
-        t: 1.70, base: [0.8, 10.0, 14.2], look: [0.0, 5.0, -14.8], fov: 55.0,
-        lens: { focusTarget: bossPt, aperture: 0.50, focusRange: 0.13, maxBlur: 14.5, halation: 0.56, heatHaze: 0.48, grain: 0.24, vignette: 0.22, letterbox: 1.0 },
+        t: 1.70, base: [0.8, 10.0, 14.2], look: [0.0, 3.6, -14.8], fov: 55.0,
+        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.64, maxBlur: 14.5, nearBoost: 1.60, halation: 0.52, heatHaze: 0.42, grain: 0.22, vignette: 0.20, letterbox: 1.0 },
       },
       {
-        t: 2.38, base: [1.6, 9.4, 18.5], look: [0.0, 4.0, -12.0], fov: 51.5,
-        lens: { focusTarget: heroPt, aperture: 0.62, focusRange: 0.13, maxBlur: 15.0, halation: 0.54, heatHaze: 0.46, grain: 0.24, vignette: 0.22, letterbox: 1.0 },
+        t: 2.38, base: [1.6, 9.4, 18.5], look: [0.0, 3.2, -12.0], fov: 51.5,
+        lens: { focusBox: liftoffSubjectBox, aperture: 0.70, bgScale: 0.60, maxBlur: 15.0, nearBoost: 1.65, halation: 0.50, heatHaze: 0.40, grain: 0.22, vignette: 0.20, letterbox: 1.0 },
       },
-      // ── 3. 离地 (2.40–4.30s): rack focus Hero on terrace rim -> emerging rock cliff wall; wide aperture; foreground falling roof slabs blur large & bleed over sharp cliff!
+      // ── 3. 离地 (2.40–4.30s): subject = entire stone terrace & emerging cliff; near roof slabs blur large; background medium (0.56)!
       {
         t: 3.35, base: [3.8, 8.6, 38.0], look: [0.3, 1.6, -6.5], fov: 46.0,
-        lens: { focusTarget: heroPt, aperture: 0.74, focusRange: 0.12, maxBlur: 15.5, nearBoost: 1.55, halation: 0.58, heatHaze: 0.34, grain: 0.24, vignette: 0.24, letterbox: 1.0 },
+        lens: { focusBox: liftoffSubjectBox, aperture: 0.78, bgScale: 0.56, maxBlur: 15.5, nearBoost: 1.65, halation: 0.54, heatHaze: 0.30, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
       },
       {
         t: 4.30, base: [5.5, 8.2, 56.0], look: [0.5, -0.4, -4.0], fov: 42.0,
-        lens: { focusTarget: cliffPt, aperture: 0.78, focusRange: 0.12, maxBlur: 16.0, nearBoost: 1.55, halation: 0.62, heatHaze: 0.22, speedBlur: 0.0, grain: 0.24, vignette: 0.24, letterbox: 1.0 },
+        lens: { focusBox: liftoffSubjectBox, aperture: 0.78, bgScale: 0.54, maxBlur: 15.5, nearBoost: 1.65, halation: 0.56, heatHaze: 0.20, speedBlur: 0.0, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
       },
-      // ── 4. 加速 (4.30–6.90s): focus terrace; wide aperture turns distant fire sea into warm polygonal bokeh; fastest second (5.60-6.90s) engages edge-masked vertical speed blur!
+      // ── 4. 加速 (4.30–6.90s): subject = terrace + rock pillar; near debris/wisps blur large; fire sea below is MEDIUM-LIGHT (0.32 -> bokeh beads, parcels & river still readable!)
       {
         t: 5.60, base: [10.5, 17.5, 100.0], look: [6.5, -11.5, -5.0], fov: 37.5,
-        lens: { focusTarget: terracePt, aperture: 0.80, focusRange: 0.11, maxBlur: 16.0, nearBoost: 1.50, halation: 0.68, heatHaze: 0.08, speedBlur: 0.12, speedCenterX: 0.44, speedCenterY: 0.60, grain: 0.24, vignette: 0.24, letterbox: 1.0 },
+        lens: { focusBox: pillarSubjectBox, aperture: 0.80, bgScale: 0.34, maxBlur: 15.0, nearBoost: 1.65, halation: 0.60, heatHaze: 0.06, speedBlur: 0.12, speedCenterX: 0.44, speedCenterY: 0.60, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
       },
       {
         t: 6.90, base: [15.5, 25.0, 150.0], look: [13.5, -20.5, -6.0], fov: 34.0,
-        lens: { focusTarget: terracePt, aperture: 0.85, focusRange: 0.11, maxBlur: 16.5, nearBoost: 1.55, halation: 0.64, heatHaze: 0.0, speedBlur: 0.85, speedCenterX: 0.42, speedCenterY: 0.62, grain: 0.25, vignette: 0.24, letterbox: 1.0 },
+        lens: { focusBox: pillarSubjectBox, aperture: 0.82, bgScale: 0.30, maxBlur: 15.0, nearBoost: 1.65, halation: 0.58, heatHaze: 0.0, speedBlur: 0.78, speedCenterX: 0.42, speedCenterY: 0.62, grain: 0.23, vignette: 0.22, letterbox: 1.0 },
       },
-      // ── 5. 穿云 (6.90–8.30s): focus terrace silhouette; MAX aperture; exposure stays 1.0 (dark cloud interior, DO NOT darken further; flash dip & breakout overexposure via impulses!)
+      // ── 5. 穿云 (6.90–8.30s): subject = terrace & pillar silhouette; near wisps blur; cloud layers behind stay crisp (bgScale 0.06)!
       {
         t: 7.55, base: [20.0, 22.5, 182.0], look: [22.5, -18.0, -6.5], fov: 32.5,
-        lens: { focusTarget: terracePt, aperture: 0.96, focusRange: 0.10, maxBlur: 17.0, nearBoost: 1.60, halation: 0.56, exposure: 1.0, speedBlur: 0.52, speedCenterX: 0.40, speedCenterY: 0.60, grain: 0.28, vignette: 0.26, letterbox: 1.0 },
+        lens: { focusBox: pillarSubjectBox, aperture: 0.86, bgScale: 0.06, maxBlur: 16.0, nearBoost: 1.65, halation: 0.52, exposure: 1.0, speedBlur: 0.48, speedCenterX: 0.40, speedCenterY: 0.60, grain: 0.24, vignette: 0.24, letterbox: 1.0 },
       },
       {
         t: 8.30, base: [24.0, 19.0, 212.0], look: [31.5, -16.5, -7.5], fov: 30.8,
-        lens: { focusTarget: pillarTopPt, aperture: 0.86, focusRange: 0.11, maxBlur: 16.0, nearBoost: 1.55, halation: 0.66, exposure: 1.0, speedBlur: 0.0, grain: 0.24, vignette: 0.22, letterbox: 1.0 },
+        lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.02, maxBlur: 16.5, nearBoost: 1.68, halation: 0.60, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
-      // ── 6. 急停、定格 (8.30–9.70s): focus pillar top; wide aperture blurs foreground cloud wisps & softens crater fire sea into polygonal bokeh; staff bolt gets anamorphic flare!
+      // ── 6. 急停、定格 (8.30–9.70s): epic poster vista! Subject (pillar+terrace) 100% sharp; ONLY near foreground cloud wisps blur; cloud sea/towers/horizon/crater bgScale = 0.0!
       {
         t: 8.80, base: kHoldBase, look: kHoldLook, fov: kHoldFov, hold: true,
-        lens: { focusTarget: pillarTopPt, aperture: 0.84, focusRange: 0.11, maxBlur: 16.5, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.65, halation: 0.72, exposure: 1.0, speedBlur: 0.0, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
+        lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.0, maxBlur: 17.0, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.70, halation: 0.66, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 9.70, base: kHoldBase, look: kHoldLook, fov: kHoldFov, hold: true,
-        lens: { focusTarget: pillarTopPt, aperture: 0.84, focusRange: 0.11, maxBlur: 16.5, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.65, halation: 0.68, exposure: 1.0, speedBlur: 0.0, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
+        lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.0, maxBlur: 17.0, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.70, halation: 0.64, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       // ── 7. 回战斗镜头 (9.70–10.60s): smooth ease-in-out push back to battle camera; ALL CineLens parameters & letterbox return cleanly to 0!
       {
         t: 10.60, base: 'normal', look: 'normal', fov: 'normal', hold: true,
-        lens: { focusDist: 22, aperture: 0.0, halation: 0.0, anamorphic: 0.0, exposure: 1.0, heatHaze: 0.0, speedBlur: 0.0, grain: 0.0, vignette: 0.0, chroma: 0.0, letterbox: 0.0 },
+        lens: { focusDist: 22, focusNear: 0, focusFar: 0, aperture: 0.0, bgScale: 1.0, halation: 0.0, anamorphic: 0.0, exposure: 1.0, heatHaze: 0.0, speedBlur: 0.0, grain: 0.0, vignette: 0.0, chroma: 0.0, letterbox: 0.0 },
       },
     ];
 

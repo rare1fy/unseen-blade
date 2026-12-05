@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
-import { CINE_LENS, CINE_DEFAULTS } from '../src/present/look/cineLens';
+import { CINE_LENS, CINE_DEFAULTS, POST_DOF_EMISSIVES, registerPostDofLayer, unregisterPostDofLayer } from '../src/present/look/cineLens';
 import { CineShotPlayer, sampleCineSpline, evalCineLensTimeline, type CineShotKnot, type CineShotImpulse } from '../src/present/act/cineShot';
 
 describe('CineLens & CineShot', () => {
@@ -103,5 +103,30 @@ describe('CineLens & CineShot', () => {
     expect(player.active).toBe(false);
     expect(skippedFlag).toBe(true);
     expect(CINE_LENS.isActive()).toBe(false);
+  });
+
+  it('projects focusBox into a padded [focusNear, focusFar] sharp subject range and tracks bgScale + post-DOF layers', () => {
+    const cam = { base: new THREE.Vector3(0, 10, 60), look: new THREE.Vector3(0, 0, 0), fov: 42 };
+    const knots: CineShotKnot[] = [
+      {
+        t: 0, base: [0, 10, 60], look: [0, 0, 0], fov: 42, hold: true,
+        lens: {
+          focusBox: () => ({ min: [-15, -20, -15], max: [15, 4, 15], margin: 0.10 }),
+          aperture: 0.8,
+          bgScale: 0.0,
+        },
+      },
+    ];
+    const res = evalCineLensTimeline(knots, [], 0, cam);
+    expect(res.focusNear!).toBeGreaterThan(20);
+    expect(res.focusNear!).toBeLessThan(46);
+    expect(res.focusFar!).toBeGreaterThan(74);
+    expect(res.bgScale).toBeCloseTo(0);
+
+    const dummy = new THREE.Object3D();
+    registerPostDofLayer(dummy);
+    expect(POST_DOF_EMISSIVES.has(dummy)).toBe(true);
+    unregisterPostDofLayer(dummy);
+    expect(POST_DOF_EMISSIVES.has(dummy)).toBe(false);
   });
 });
