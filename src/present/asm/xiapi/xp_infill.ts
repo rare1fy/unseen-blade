@@ -212,8 +212,125 @@ export function xiapiInfill(kind: 'lane' | 'wall' | 'gate'): NonNullable<Locale[
 
     // 0) Camera-side south foreground blocks ALWAYS stay low (y <= 15) & face cleanly inward toward the battle arena!
     if (nearS) {
+      if (roomId === 'baimen') {
+        // Low crenellated wet-brick south rampart corner battlements (max y = 13 => 0.91m, zero camera occlusion!)
+        B(0, -1, 0, wc - 1, -1, dc - 1, XP.stoneDD);
+        B(0, 0, 0, wc - 1, 6, dc - 1, XP.stoneD);
+        B(0, 7, 0, wc - 1, 7, dc - 1, XP.brick);
+        for (let x = 2; x <= wc - 6; x += 14) {
+          B(x, 8, 0, Math.min(wc - 2, x + 8), 11, 5, XP.stone);
+          B(x, 12, 0, Math.min(wc - 2, x + 8), 12, 5, cap);
+        }
+        return;
+      }
       southWetQuay(B, wc, dc, cap, kind, !front ? 14 : 0);
       return;
+    }
+
+    // 0b) Baimen Boss City-Wall Architecture:
+    //     - NW Bastion (c0..4, r0..4): THE MONUMENTAL 3-STOREY WHITE GATE TOWER (白门楼: 白灰墙 + 黑瓦重檐 + 暖灯窗 + 缢绳)!
+    //     - NE Bastion (c18..20, r0..3): Stone Flood-Sluice Pier Base (flanking BaimenSetpiece's destructible Ice-Dam Gate)!
+    //     - East 1-cell border strip: Low crenellated city-wall battlements!
+    if (roomId === 'baimen') {
+      // Narrow East parapet wall strip (c20, r4..9 / r11..13)
+      if (W < 2.6 && touchesE) {
+        B(0, -1, 0, wc - 1, -1, dc - 1, XP.stoneDD);
+        B(0, 0, 0, wc - 1, 6, dc - 1, XP.stoneD);
+        B(0, 7, 0, wc - 1, 7, dc - 1, XP.brick);
+        for (let z = 2; z <= dc - 6; z += 14) {
+          B(wc - 6, 8, z, wc - 1, 11, Math.min(dc - 2, z + 8), XP.stone);
+          B(wc - 6, 12, z, wc - 1, 12, Math.min(dc - 2, z + 8), cap);
+        }
+        return;
+      }
+
+      // NW MONUMENTAL 3-STOREY WHITE GATE TOWER (白门楼!)
+      if (touchesN && touchesW && W >= 7.0) {
+        const x0 = -56, x1 = wc - 1, z0 = -48, z1 = dc - 1;
+        B(x0, -1, z0, x1, -1, z1, XP.stoneDD);
+        // Grounded lower masonry podium extending straight down the exterior city cliff!
+        B(x0, -12, z0, x1, 0, z1, XP.stoneDD);
+        // 1) Raised White Gate Tower Plinth (台基, y = 0..14) with dark wet brick courses & carved stone coping
+        B(x0, 0, z0, x1, 8, z1, XP.brickW);
+        for (let y = 3; y <= 8; y += 3) B(x0, y, z0, x1, y, z1, XP.brickD);
+        B(x0, 9, z0, x1, 13, z1, XP.stone);
+        B(x0, 14, z0, x1, 14, z1, XP.stoneL);
+        // Low crenellated stone apron around the tower plinth edge
+        for (let x = 2; x <= x1 - 6; x += 14) {
+          B(x, 15, z1 - 3, Math.min(x1 - 1, x + 7), 18, z1, XP.stone);
+          B(x, 19, z1 - 3, Math.min(x1 - 1, x + 7), 19, z1, cap);
+        }
+        // 2) First Storey: Grand Whitewashed Lime-Plaster Gate Hall (白灰墙, y = 15..50) facing the battle rampart!
+        const hx0 = x0 + 6, hx1 = x1 - 6, hz0 = z0 + 6, hz1 = z1 - 8;
+        plasterWall(B, hx0, hx1, hz0, hz1, 15, 50, { bay: 22 });
+        // Recessed dark timber ceremonial gate archway on the south-east rampart-facing wall (y = 15..40)
+        const gx = Math.floor((hx0 + hx1) * 0.62);
+        B(gx - 10, 15, hz1 - 2, gx + 10, 39, hz1, XP.dark);
+        B(gx - 12, 15, hz1 - 1, gx - 10, 41, hz1 + 1, XP.woodD);
+        B(gx + 10, 15, hz1 - 1, gx + 12, 41, hz1 + 1, XP.woodD);
+        B(gx - 13, 40, hz1 - 1, gx + 13, 42, hz1 + 2, XP.woodD);
+        // Warm glowing amber lattice windows on the whitewashed walls (east & south faces — visible in 35° battle camera!)
+        litLattice(B, Math.max(hx0 + 8, gx - 34), Math.max(hx0 + 20, gx - 20), hz1, 24, 36, lit, 0xe8aa48);
+        litLattice(B, Math.min(hx1 - 20, gx + 20), Math.min(hx1 - 8, gx + 32), hz1, 24, 36, lit, 0xe8aa48);
+        // East facade glowing window facing directly across the city wall top!
+        for (const wz of [Math.floor(dc * 0.25), Math.floor(dc * 0.62)]) {
+          B(hx1, 24, wz - 6, hx1, 36, wz + 6, XP.dark);
+          B(hx1, 25, wz - 5, hx1, 35, wz + 5, 0xe8aa48, 1);
+          for (let z = wz - 4; z <= wz + 4; z += 3) B(hx1, 25, z, hx1, 35, z, XP.woodD);
+          B(hx1, 30, wz - 5, hx1, 30, wz + 5, XP.woodD);
+        }
+        // First sweeping heavy black-tile eave (一重黑瓦大檐, y = 51..60) + hanging historical hemp nooses!
+        xuzhouRoof(B, hx0 - 6, hx1 + 6, hz0 - 6, hz1 + 8, 51, cap, 2, 4);
+        icicles(B, Math.max(0, hx0 - 4), hx1 + 4, hz1 + 8, 50, 3);
+        for (const nx of [gx - 18, gx + 16]) {
+          if (nx > 4 && nx < hx1) noose(B, nx, hz1 + 7, 50, 22);
+        }
+        // 3) Second Storey: Stepped-In Whitewashed Timber Pavilion (二层白灰重楼, y = 60..86)
+        const s2x0 = hx0 + 14, s2x1 = hx1 - 12, s2z0 = hz0 + 12, s2z1 = hz1 - 10;
+        plasterWall(B, s2x0, s2x1, s2z0, s2z1, 60, 86, { bay: 18 });
+        // Timber gallery balcony rail wrapping the 2nd storey
+        B(s2x0 - 3, 60, s2z1 + 1, s2x1 + 3, 61, s2z1 + 5, XP.woodD);
+        B(s2x0 - 3, 66, s2z1 + 4, s2x1 + 3, 66, s2z1 + 5, XP.woodL);
+        const s2mx = Math.floor((s2x0 + s2x1) * 0.54);
+        litLattice(B, s2mx - 8, s2mx + 8, s2z1, 67, 79, lit, 0xf0b450);
+        // Second heavy black-tile eave (二重黑瓦飞檐, y = 87..96)
+        xuzhouRoof(B, s2x0 - 7, s2x1 + 7, s2z0 - 7, s2z1 + 7, 87, cap, 2, 4);
+        // 4) Third Storey: Crowning Belvedere & Sweeping Triple-Tier Hip Roof (三层顶阁, y = 96..126 => 8.8m high!)
+        const s3x0 = s2x0 + 12, s3x1 = s2x1 - 12, s3z0 = s2z0 + 10, s3z1 = s2z1 - 10;
+        if (s3x1 - s3x0 >= 18 && s3z1 - s3z0 >= 14) {
+          plasterWall(B, s3x0, s3x1, s3z0, s3z1, 96, 112, { bay: 14 });
+          const s3mx = Math.floor((s3x0 + s3x1) * 0.5);
+          litLattice(B, s3mx - 6, s3mx + 6, s3z1, 100, 108, lit, 0xf0b450);
+          xuzhouRoof(B, s3x0 - 8, s3x1 + 8, s3z0 - 8, s3z1 + 8, 113, cap, 3, 4);
+        }
+        // Tattered crimson war banner pole & warm glowing brazier on the SE corner of the tower terrace
+        B(x1 - 5, 15, z1 - 6, x1 - 4, 68, z1 - 5, XP.woodD);
+        B(x1 - 15, 50, z1 - 5, x1 - 6, 66, z1 - 5, XP.redD);
+        B(x1 - 15, 64, z1 - 5, x1 - 6, 66, z1 - 5, XP.red);
+        const bf = brazier(up(B, 15), x1 - 14, z1 - 5, lit, 5);
+        if (lit) tryInfillLight(c, () => fireLight(c, p, [q.x0 + bf[0] * CELL, (15 + bf[1] + 3) * CELL, q.z0 + bf[2] * CELL], 1.1, 8.5));
+        return;
+      }
+
+      // NE Flood-Sluice Bastion Pier (c18..20, r0..3 — flanks the destructible Ice-Dam Sluice Gate!)
+      if (touchesN && touchesE) {
+        const x0 = 0, x1 = wc - 1 + 28, z0 = -24, z1 = dc - 1;
+        B(x0, -12, z0, x1, 0, z1, XP.stoneDD);
+        B(x0, 0, z0, x1, 14, z1, XP.stoneD);
+        B(x0, 15, z0, x1, 22, z1, XP.brick);
+        B(x0, 23, z0, x1, 23, z1, XP.stoneL);
+        // Heavy iron-bound stone sluice abutment wall facing west onto the rampart
+        B(0, 24, 0, 8, 34, dc - 6, XP.stoneD);
+        B(0, 35, 0, 8, 35, dc - 6, cap);
+        // Low battlements along the outer edge
+        for (let x = 10; x <= wc + 12; x += 14) {
+          B(x, 24, z1 - 4, x + 7, 29, z1, XP.stone);
+          B(x, 30, z1 - 4, x + 7, 30, z1, cap);
+        }
+        const bf = brazier(up(B, 24), 14, dc - 12, lit, 5);
+        if (lit) tryInfillLight(c, () => fireLight(c, p, [q.x0 + bf[0] * CELL, (24 + bf[1] + 3) * CELL, q.z0 + bf[2] * CELL], 0.9, 7.0));
+        return;
+      }
     }
 
     // 1) Narrow 1-cell partition strips: tall grounded wet brick rampart or canal wall (2.4m+, honest wall cap!)

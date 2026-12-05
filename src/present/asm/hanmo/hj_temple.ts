@@ -12,6 +12,8 @@ import type { Landmark, Layout, Locale, Place, Rect, SeasonId } from '../types';
 import { HC, frame, up, column, bracket, hanRoof, beamDown, columnDown, tileHeap, bixie, banner, bannerPole, fuRope, fireBowl, que, jiazi, ding, shell, smoke } from './hj_temple_kit';
 import { GROUPS, FILLER } from './hj_temple_props';
 import { templeInfill } from './hj_infill';
+import { buildTempleVista } from './temple_vista';
+import type { ArenaPlan } from '../arena';
 
 const lampLight = (c: Ctx, p: Place, at: [number, number, number], k = 1, d = 5) => { if (p.lamp > 0.3) c.light(at, 0xff9a48, 2.4 * p.lamp * k, d); };
 const wp = (p: Place, lx: number, y: number, lz: number) => locM(M(p.x), M(p.z), 0, lx, y, lz);
@@ -105,7 +107,37 @@ function floorBounds() {
     Z1: Math.max(M(AREA.z1 + 6), M(SZ(14))),
   };
 }
-function floor(c: Ctx, f: { layout: Layout; p: Place }) {
+function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
+  if (f.arena?.shape?.fixed?.id === 'hj_boss_temple') {
+    // Elevated temple courtyard terrace: stop cleanly at the north cliff lip (PLAY.z0 - 8 cells) so the 6.8m bluff opens onto the burning wheatfields!
+    // Calm weathered yellow-ochre Han stone slabs so white-gold thunder telegraphs, Shi Lei, and Liu Bai stay crystal clear even at 320px width.
+    const zMin = M(PLAY.z0) - 8;
+    const zMax = M(AREA.z1 + 5);
+    const xMin = M(AREA.x0 - 8), xMax = M(AREA.x1 + 8);
+    const sd = f.p.seed % 7;
+    const bossSlabs = [0x847a68, 0x7c7260, 0x8b816e];
+    const runnerSlabs = [0x918876, 0x89806e, 0x978e7c];
+    for (let X = xMin; X <= xMax; X++) for (let Z = zMin; Z <= zMax; Z++) {
+      const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
+      const inYard = x >= PLAY.x0 && x <= PLAY.x1 && z >= PLAY.z0 && z <= PLAY.z1;
+      let col: number;
+      if (!inYard) {
+        col = Z < M(PLAY.z0) ? 0x5c5448 : 0x675b48;
+      } else if (Math.abs(x) < 2.15) {
+        // Central weathered ceremonial stone runner leading straight to the Main Hall & north cliff
+        const r = Math.floor(Z / 12), lz = ((Z % 12) + 12) % 12, sx = X + (r & 1 ? 8 : 0), lx = ((sx % 16) + 16) % 16;
+        col = lz === 11 || lx === 15 ? 0x676054 : runnerSlabs[Math.floor(hash(Math.floor(sx / 16), r, 11 + sd) * 3)];
+      } else {
+        // Large calm 18×18 (1.26m) ochre-grey weathered Han courtyard flagstones
+        const gx = Math.floor(X / 18), gz = Math.floor(Z / 18), lx = ((X % 18) + 18) % 18, lz = ((Z % 18) + 18) % 18;
+        const edgeBand = Math.abs(x) > 11.4 || z < PLAY.z0 + 3.8;
+        if (lx === 17 || lz === 17) col = edgeBand ? 0x585146 : 0x635c50;
+        else col = edgeBand ? 0x706758 : bossSlabs[Math.floor(hash(gx, gz, 23 + sd) * 3)];
+      }
+      c.w.set(X, -1, Z, col);
+    }
+    return;
+  }
   const w = c.w, dry = DRY_BY[f.p.season], paths = f.layout.path, court = f.layout.court, sd = f.p.seed % 7;
   const near = (r: Rect, x: number, z: number, m: number) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
   // the paved court round the battle floor (act-19: through SX / SZ, so it grows with the 2x stage)
@@ -131,7 +163,11 @@ function floor(c: Ctx, f: { layout: Layout; p: Place }) {
   }
 }
 // ------------------------------------------------------------------ the far ring: the compound wall (breached), cypress/dead pines, distant ruins & moody dusk hills
-function far(c: Ctx, f: { layout: Layout; p: Place }) {
+function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
+  if (f.arena?.shape?.fixed?.id === 'hj_boss_temple') {
+    buildTempleVista(c, f.p.seed);
+    return;
+  }
   const w = c.w, r = f.p.rnd, se = f.p.season, B = frame(w, 0, 0, 0);
   const Z0 = M(SZ(-18.4)), Z1 = M(SZ(-17.8)), X0 = M(SX(-17)), X1 = M(SX(17)), gaps: Array<[number, number]> = [[M(SX(-6.2)), M(SX(-4.0))], [M(SX(4.6 + r(1) * 2)), M(SX(6.6 + r(1) * 2))]];
   for (let X = X0; X <= X1; X += 1) {
@@ -214,7 +250,8 @@ addCardKind('hjfu', { kind: 'decal', w: 32, h: 32 }, g => {
   r(17, 9, 11, 6, Y); r(17, 14, 11, 1, D); r(19, 11, 7, 2, I);
   r(9, 20, 6, 10, Y); r(9, 29, 6, 1, D); r(11, 22, 2, 6, I);
 });
-function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
+function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) {
+  const isBoss = f.arena?.shape?.fixed?.id === 'hj_boss_temple';
   const sd = f.p.seed, dry = DRY_BY[f.p.season], drySet = new Set<number>([...dry, HC.ground, HC.groundD]);
   const clear = (x: number, z: number) => f.clear.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
   const floorAt = (x: number, z: number) => c.w.get(M(x), -1, M(z))?.c;
@@ -222,7 +259,7 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   let n = 0, t = 0;
   while (n < 240 && t < 6000) {
     t++; const cx = AREA.x0 - 3 + hash(t, sd, 11) * (AREA.x1 - AREA.x0 + 6), cz = AREA.z0 - 4 + hash(t, sd, 12) * (AREA.z1 - AREA.z0 + 4);
-    if (inPlay(cx, cz) || clear(cx, cz) || !drySet.has(floorAt(cx, cz) ?? 0)) continue;
+    if ((isBoss && cz < PLAY.z0 + 0.5) || inPlay(cx, cz) || clear(cx, cz) || !drySet.has(floorAt(cx, cz) ?? 0)) continue;
     for (let k = 0; k < 5 && n < 240; k++) {
       const x = cx + (hash(t, k, sd + 3) - 0.5) * 1.1, z = cz + (hash(t, k, sd + 4) - 0.5) * 1.1, y = ground(c, x, z);
       if (y == null || y > 0.08 || inPlay(x, z) || clear(x, z)) continue;

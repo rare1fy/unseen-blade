@@ -8,6 +8,8 @@ import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
 import { XP, frame, up, faceOf, orient, wp, capCol, fireLight, floodedHouse, blackRoof, plasterWall, lattice, icicles, markWater, cityWall, crate, brazier, deadWillow, noose, stoneHeap } from './xp_kit';
 import { clipPoolsToShape, specSeedOf, xpFloor, carveMarks, slabs, deck, inR, commonGroups, commonFiller, xpDress, farHouse, farWall, XP_GATE_MOOD } from './xp_common';
 import { xiapiInfill, xiapiEdgeDress, xiapiDistantBackdrop } from './xp_infill';
+import { buildBaimenVista } from './baimen_vista';
+import type { ArenaPlan } from '../arena';
 
 // ------------------------------------------------------------------ the pools: a ring along the floor's sides (left / right, middle and front)
 /** 3–4 pools along the edges of the court (the 水鬼 come up from them), never on the way in, the boss's mark or the back strip */
@@ -153,8 +155,37 @@ const GROUPS: Group[] = [
 ];
 const FILLER: Group[] = commonFiller('xg');
 
-// ------------------------------------------------------------------ ground: the drowned square, the moat ring outside the walls, the stone ground beyond
+// ------------------------------------------------------------------ ground: elevated wet-brick city-wall top for baimen boss, drowned square for asm tests
 function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
+  if (f.arena?.shape?.fixed?.id === 'baimen') {
+    // Broad Xiapi city-wall rampart top (stops cleanly at PLAY.z0 - 8 so the 8.5m city-wall cliff drops into the flooded city below!)
+    // Cool wet slate-grey bricks ONE tone brighter than the dark blue-grey floodwater so poison green & frost cyan pop!
+    const zMin = M(PLAY.z0) - 8;
+    const zMax = M(AREA.z1 + 5);
+    const xMin = M(AREA.x0 - 8), xMax = M(AREA.x1 + 8);
+    const w = c.w;
+    const sc = 0.07;
+    for (let X = xMin; X <= xMax; X++) for (let Z = zMin; Z <= zMax; Z++) {
+      const x = (X + 0.5) * sc, z = (Z + 0.5) * sc;
+      const inWall = x >= PLAY.x0 && x <= PLAY.x1 && z >= PLAY.z0 && z <= PLAY.z1;
+      let col: number;
+      if (!inWall) {
+        col = Z < M(PLAY.z0) ? 0x454f57 : 0x4a545d;
+      } else {
+        // Central War-Drum Dais Island (c6..14, r7..11 -> x in [-8.82..+8.82], z in [-4.90..+4.90]) gets a crisp dressed-granite border!
+        const onDais = x >= -8.82 && x <= 8.82 && z >= -4.90 && z <= 4.90;
+        const daisRim = onDais && (Math.abs(Math.abs(x) - 8.82) < 0.35 || Math.abs(Math.abs(z) - 4.90) < 0.35);
+        // Ceremonial stone runner along central axis (|x| < 1.9)
+        const onAxis = Math.abs(x) < 1.95;
+        if (daisRim) col = 0x7b8994;
+        else if (onDais) col = slabs(X, Z, 22, 20, 0x677580, 0x4b5660);
+        else if (onAxis) col = slabs(X, Z, 18, 24, 0x6b7882, 0x4e5962);
+        else col = slabs(X, Z, 24, 20, 0x5c6872, 0x434d56);
+      }
+      w.set(X, -1, Z, col);
+    }
+    return;
+  }
   const ps = clipPoolsToShape(pools(specSeedOf(f.p)), f.arena?.shape), moat = 1.6, band = 0.75, dryX = AREA.x1 + 1.0;
   const MO = { x0: PLAY.x0 - band - moat, x1: PLAY.x1 + band + moat, z0: PLAY.z0 - band - moat, z1: PLAY.z1 + 2 };
   xpFloor(c, f, ps, (X, Z, x, z, zone, path) => {
@@ -177,8 +208,13 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   });
 }
 
-// ------------------------------------------------------------------ the far ring: the city wall either side of the gate, the drowned roofs beyond, willows
-function far(c: Ctx, f: { layout: Layout; p: Place }) {
+// ------------------------------------------------------------------ the far ring: 8.5m flooded city vista for baimen boss, classic city wall for asm tests
+function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
+  if (f.arena?.shape?.fixed?.id === 'baimen') {
+    carveMarks(c);
+    buildBaimenVista(c, f.p.seed);
+    return;
+  }
   carveMarks(c);
   const w = c.w, r = f.p.rnd, cap = capCol(f.p), wz = WALL_Z(), half = M(AREA.x1 + 7);
   const B = frame(w, 0, wz, 0);
@@ -194,7 +230,11 @@ function far(c: Ctx, f: { layout: Layout; p: Place }) {
   xiapiDistantBackdrop(c, f, 'gate');
 }
 
-function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
+function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) {
+  if (f.arena?.shape?.fixed?.id === 'baimen') {
+    c.ambient({ kind: 'snow', color: 0xdce8f0, rate: 0.7 });
+    return;
+  }
   xpDress(c, f, 1.3);
   xiapiEdgeDress(c, f);
 }

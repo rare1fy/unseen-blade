@@ -426,6 +426,7 @@ const fengzhen: RoleAI = {
         fxSmoke(p.clone().setY(0.3), 0x8a98a4, 8, { r: 0.6, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 });
       }
       cue('summon', 0.6);
+      w.onBossPhase2?.(f);
       return;
     }
     // Gate 2 at 32% HP: 6.0s Absolute Zero survival barrage!
