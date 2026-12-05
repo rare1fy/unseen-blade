@@ -437,56 +437,67 @@ vec2 sampleCloud(vec3 p) {
     return vec2(clamp(dens * 1.65, 0.0, 1.0), hNorm);
   }
 
-  // ------------------------------------------------------------------ MODE 1: Hero Hold (Undulating Cloud Sea + Lower-Right Fire Crater + Colossal Upper-Right Thunderheads!)
+  // ------------------------------------------------------------------ MODE 1: Hero Hold (Lowered Cloud Sea -> Long 35-40m Exposed Rock Pillar + Pushed-Up Collar Wave + Lower-Right Fire Crater + Colossal Thunderheads!)
   if (uMode > 0.5) {
-    float seaY = uCloudY; // ~ -32m
+    float seaY = uCloudY; // ~ -52m so ~36-40m of sculpted rock pillar rises dramatically out of the cloud sea!
     float dens = 0.0;
     float hOut = 0.5;
 
-    // A) Rich Undulating Stratus Cloud Sea (rolling billowing swells + valleys across the entire lower frame!)
-    if (p.y < seaY + 24.0 && p.y > seaY - 16.0) {
-      float wave = vnoise2(pd.xz * 0.017) * 12.0 + vnoise2(pd.xz * 0.048 + vec2(7.3, 11.1)) * 6.5;
-      float seaTop = seaY + 2.5 + wave;
+    // A) Rich Undulating Stratus Cloud Sea + Sculpted Pushed-Up Collar Wave Ring Hugging the Pillar Shaft!
+    if (p.y < seaY + 28.0 && p.y > seaY - 16.0) {
+      float wave = vnoise2(pd.xz * 0.017) * 9.5 + vnoise2(pd.xz * 0.048 + vec2(7.3, 11.1)) * 4.8;
+      // Gently lower foreground swell directly south of the pillar so the entire slender waist-pinched rock shaft reads clearly!
+      vec2 fgRel = (p.xz - vec2(8.0, 66.0)) / vec2(44.0, 56.0);
+      float fgDip = exp(-dot(fgRel, fgRel)) * 6.5;
+
+      // Pushed-up ring of billowing cloud waves hugging the rock pillar shaft ("云海贴着柱身的地方有一圈被顶起来的云浪")!
+      float pillarR = length(p.xz - uPillarXZ);
+      float collarRing = smoothstep(9.5, 16.0, pillarR) * (1.0 - smoothstep(18.0, 32.0, pillarR));
+      // Curl taller on the left/right/back flanks (+8..+12m) and gently tucked on the camera-facing south side (+3..+5m)
+      float collarFlank = 0.35 + 0.65 * smoothstep(16.0, -8.0, p.z - uPillarXZ.y);
+      float collarNoise = vnoise2(pd.xz * 0.095 + vec2(2.3, -4.1));
+      float collarWave = collarRing * (3.5 + 8.5 * collarFlank + 3.5 * collarNoise);
+
+      float seaTop = seaY + 1.5 + wave - fgDip + collarWave;
       float seaBot = seaY - 13.0;
       float hN = clamp((p.y - seaBot) / max(1.0, seaTop - seaBot), 0.0, 1.0);
       float vert = smoothstep(seaBot, seaBot + 3.5, p.y) * (1.0 - smoothstep(seaTop - 4.8, seaTop + 1.2, p.y));
 
-      // Tight collar around rock pillar so rock pillar punches cleanly out of billowing clouds
-      float pillarR = length(p.xz - uPillarXZ);
-      float pillarMask = smoothstep(14.5, 22.0, pillarR);
+      // Tight collar cutout around rock pillar core (radius ~10.5-15m at y=-40m waist/buttress) so the cloud wave hugs the shaft!
+      float pillarMask = smoothstep(10.0, 15.0, pillarR);
 
-      // Giant ragged lower-right cloud-sea crater showing the living fire sea far below!
+      // Giant ragged lower-right cloud-sea crater showing the living fire sea far below (aligned for lowered seaY = -52m)!
       float nWarp = billowFbm(pd * 0.028);
-      vec2 craterRel = (p.xz - vec2(62.0, -6.0)) / vec2(50.0, 56.0);
+      vec2 craterRel = (p.xz - vec2(74.0, 14.0)) / vec2(52.0, 58.0);
       float craterDist = length(craterRel) + (nWarp - 0.5) * 0.44;
       float craterMask = smoothstep(0.86, 1.16, craterDist);
       float rimBump = smoothstep(0.86, 1.06, craterDist) * (1.0 - smoothstep(1.06, 1.44, craterDist));
 
       float seaNoise = billowFbm(pd * vec3(0.032, 0.072, 0.032));
-      float dSea = vert * pillarMask * craterMask * smoothstep(0.34 - rimBump * 0.10, 0.62, seaNoise + rimBump * 0.16);
-      dens = max(dens, dSea * 1.45);
+      float dSea = vert * pillarMask * craterMask * smoothstep(0.32 - rimBump * 0.10 - collarRing * 0.08, 0.60, seaNoise + rimBump * 0.16 + collarRing * 0.18);
+      dens = max(dens, dSea * 1.48);
       hOut = hN;
     }
 
-    // B) Colossal Sculpted Cumulonimbus Thunderhead Mountains:
+    // B) Colossal Sculpted Cumulonimbus Thunderhead Mountains (summit heights preserved at y=+52m above lowered seaY = -52m!):
     //    - Right colossal main tower preserved intact!
     //    - Far back-left 2 smaller distant cloud peaks + far distant cloud ridge line for epic thunderstorm depth!
     if (p.y > seaY - 4.0 && p.y < 72.0) {
-      // Upper-right colossal cumulonimbus peak (UNCHANGED hero silhouette!)
-      float tMainR  = evalCumulonimbus(pd, vec2(126.0, -118.0), 56.0, seaY + 2.0, 82.0, 0.36);
-      float tFlankR = evalCumulonimbus(pd, vec2(194.0,  -88.0), 50.0, seaY + 2.0, 68.0, 0.28);
-      float tMidR   = evalCumulonimbus(pd, vec2( 78.0, -158.0), 42.0, seaY + 4.0, 46.0, 0.20);
+      // Upper-right colossal cumulonimbus peak (same heroic skyline height!)
+      float tMainR  = evalCumulonimbus(pd, vec2(126.0, -118.0), 56.0, seaY + 2.0, 102.0, 0.36);
+      float tFlankR = evalCumulonimbus(pd, vec2(194.0,  -88.0), 50.0, seaY + 2.0,  88.0, 0.28);
+      float tMidR   = evalCumulonimbus(pd, vec2( 78.0, -158.0), 42.0, seaY + 4.0,  66.0, 0.20);
       // Lower NW & far-W storm shoulder
-      float tLeft1  = evalCumulonimbus(pd, vec2(-156.0, -152.0), 44.0, seaY + 2.0, 40.0, 0.18);
-      float tFarW   = evalCumulonimbus(pd, vec2(-208.0, -114.0), 46.0, seaY + 2.0, 40.0, 0.18);
+      float tLeft1  = evalCumulonimbus(pd, vec2(-156.0, -152.0), 44.0, seaY + 2.0, 60.0, 0.18);
+      float tFarW   = evalCumulonimbus(pd, vec2(-208.0, -114.0), 46.0, seaY + 2.0, 60.0, 0.18);
       // Far back-left smaller distant thunderhead mountains (paler & cooler by distance -> huge sense of scale!)
-      float tFarL1  = evalCumulonimbus(pd, vec2(-96.0, -214.0), 34.0, seaY + 6.0, 60.0, 0.28);
-      float tFarL2  = evalCumulonimbus(pd, vec2( -8.0, -236.0), 30.0, seaY + 8.0, 50.0, 0.22);
+      float tFarL1  = evalCumulonimbus(pd, vec2(-96.0, -214.0), 34.0, seaY + 6.0, 80.0, 0.28);
+      float tFarL2  = evalCumulonimbus(pd, vec2( -8.0, -236.0), 30.0, seaY + 8.0, 70.0, 0.22);
       // Low distant horizon cloud line linking the gaps between cloud towers beneath the rose-gold sky strip!
       float farLine = 0.0;
-      if (pd.z < -185.0 && pd.z > -270.0 && p.y > seaY - 2.0 && p.y < seaY + 34.0) {
+      if (pd.z < -185.0 && pd.z > -270.0 && p.y > seaY - 2.0 && p.y < seaY + 54.0) {
         float flW = vnoise2(pd.xz * 0.025 + vec2(4.2, -1.7));
-        float flTop = seaY + 14.0 + flW * 16.0;
+        float flTop = seaY + 34.0 + flW * 16.0;
         farLine = smoothstep(-185.0, -210.0, pd.z) * (1.0 - smoothstep(-250.0, -270.0, pd.z))
           * smoothstep(seaY - 2.0, seaY + 4.0, p.y) * (1.0 - smoothstep(flTop - 5.0, flTop + 2.0, p.y)) * 0.72;
       }
@@ -503,7 +514,7 @@ vec2 sampleCloud(vec3 p) {
         float dPeak = carved * 1.48;
         if (dPeak > dens) {
           dens = dPeak;
-          hOut = clamp((p.y - (seaY + 2.0)) / 78.0, 0.0, 1.0);
+          hOut = clamp((p.y - (seaY + 2.0)) / 98.0, 0.0, 1.0);
         }
       }
     }
@@ -659,12 +670,12 @@ float sampleCloudFast(vec3 p) {
       d = smoothstep(seaY - 13.0, seaY - 9.0, p.y) * (1.0 - smoothstep(seaY + 4.0, seaY + 18.0, p.y)) * 0.62;
     }
     if (p.y > seaY - 4.0 && p.y < 72.0) {
-      float tMainR  = evalCumulonimbus(pd, vec2(126.0, -118.0), 56.0, seaY + 2.0, 82.0, 0.36);
-      float tFlankR = evalCumulonimbus(pd, vec2(194.0,  -88.0), 50.0, seaY + 2.0, 68.0, 0.28);
-      float tMidR   = evalCumulonimbus(pd, vec2( 78.0, -158.0), 42.0, seaY + 4.0, 46.0, 0.20);
-      float tLeft1  = evalCumulonimbus(pd, vec2(-156.0, -152.0), 44.0, seaY + 2.0, 40.0, 0.18);
-      float tFarL1  = evalCumulonimbus(pd, vec2(-96.0, -214.0), 34.0, seaY + 6.0, 60.0, 0.28);
-      float tFarL2  = evalCumulonimbus(pd, vec2( -8.0, -236.0), 30.0, seaY + 8.0, 50.0, 0.22);
+      float tMainR  = evalCumulonimbus(pd, vec2(126.0, -118.0), 56.0, seaY + 2.0, 102.0, 0.36);
+      float tFlankR = evalCumulonimbus(pd, vec2(194.0,  -88.0), 50.0, seaY + 2.0,  88.0, 0.28);
+      float tMidR   = evalCumulonimbus(pd, vec2( 78.0, -158.0), 42.0, seaY + 4.0,  66.0, 0.20);
+      float tLeft1  = evalCumulonimbus(pd, vec2(-156.0, -152.0), 44.0, seaY + 2.0, 60.0, 0.18);
+      float tFarL1  = evalCumulonimbus(pd, vec2(-96.0, -214.0), 34.0, seaY + 6.0,  80.0, 0.28);
+      float tFarL2  = evalCumulonimbus(pd, vec2( -8.0, -236.0), 30.0, seaY + 8.0,  70.0, 0.22);
       float tAnvilL = evalCumulonimbus(pd, vec2(-46.0, -68.0), 34.0, 32.0, 26.0, 0.38);
       float env = max(max(max(tMainR, tFlankR), max(tMidR, tAnvilL)), max(tLeft1, max(tFarL1, tFarL2)));
       if (env > 0.04) {
@@ -814,7 +825,7 @@ void main() {
         float yFall = exp(-distFireY * 0.015);
         float belly = 1.0 - smoothstep(0.04, 0.48, hN);
         float fireZone = uMode > 0.5 && uMode < 1.5
-          ? smoothstep(138.0, 26.0, length(p.xz - vec2(62.0, -6.0)))
+          ? smoothstep(140.0, 26.0, length(p.xz - vec2(74.0, 14.0)))
           : smoothstep(32.0, -45.0, p.z);
         warmSample = uFireGlow * uFirePulse * belly * yFall * (0.22 + 0.78 * fireZone);
       }
@@ -932,8 +943,8 @@ void main() {
 
   // Continuous thin 1-2 cloud-px amber dusk rim line strictly along sunlit crest contours (NO Bayer scatter dots, NO thick patches!)
   if (uDuskRim > 0.15 && uMode > 0.5 && uMode < 1.5 && farVal < 0.30) {
-    bool isSeaCrest = (firstSegY < uCloudY + 24.0) && (firstSegY > uCloudY + 6.5) && (segState == 2) && (firstSegAlpha > 0.26) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.80) && (firstSegBeer > 0.58);
-    bool isTowerTop = (firstSegY >= uCloudY + 24.0) && (firstSegAlpha > 0.26) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.78) && (firstSegBeer > 0.58);
+    bool isSeaCrest = (firstSegY < uCloudY + 26.0) && (firstSegY > uCloudY + 5.5) && (segState == 2) && (firstSegAlpha > 0.26) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.80) && (firstSegBeer > 0.58);
+    bool isTowerTop = (firstSegY >= uCloudY + 26.0) && (firstSegAlpha > 0.26) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.78) && (firstSegBeer > 0.58);
     if (isSeaCrest || isTowerTop) {
       vec3 duskLineCol = vec3(0.490, 0.190, 0.118); // crisp 1-2px amber-rose contour line (#d99a5b / #c98a6a post-ACES)
       col = mix(col, duskLineCol, uDuskRim * 0.88 * (1.0 - boltSoft * 0.65));

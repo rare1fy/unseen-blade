@@ -47,7 +47,7 @@ const BELL_START = new THREE.Vector3(-6.4, 0, -2.8);
 const BELL_END = new THREE.Vector3(-3.6, 0, 3.3);
 const RISE_TARGET = 225.0; // Total virtual altitude gained (metres) so perspective shrinks ground flames >12x into a wildfire map!
 const CLOUD_START_Y = 25.5; // Base altitude of flat black thundercloud underside in Phase 1 (clearly looming over the ruined temple!)
-const CLOUD_HOLD_Y = -32.0; // Cloud sea floor during Hero Hold so 30–32m of sculpted rock pillar punches up out of the cloud sea!
+const CLOUD_HOLD_Y = -52.0; // Lowered cloud sea floor during Hero Hold so ~36-40m of sculpted rock pillar punches up dramatically out of a billowing cloud-wave collar!
 const CLOUD_TOP_SETTLE_Y = -4.2; // Phase-2 combat billowing cloud sea tops right outside the broken wall stubs!
 
 const BELL_C = {
@@ -1807,9 +1807,9 @@ export class TempleSetpiece {
     this.cloudColdRim.name = 'templeCloudColdRim';
     const coldRimBatch = new VoxelBoxBatch(6, { name: 'templeCloudColdRimMesh', emissive: true, shade: false, toneMapped: true });
     // West upper stone lip & NW parapet corner facing the upper-left internal lightning at (-32, 14, -48)
-    coldRimBatch.pushBounds(PLAY.x0 - 0.82, -0.35, PLAY.z0 - 0.62, PLAY.x0 - 0.18, 0.32, PLAY.z1 + 0.92, 0xbec8ff, 0xdce4ff, 0x9aa8f4);
-    coldRimBatch.pushBounds(PLAY.x0 - 0.78, -0.18, PLAY.z1 + 0.32, PLAY.x0 + 8.5, 0.24, PLAY.z1 + 0.96, 0xb0bcff, 0xd2dcff, 0x8d9bf0);
-    coldRimBatch.pushBounds(PLAY.x0 - 0.95, -8.5, PLAY.z1 - 1.2, PLAY.x0 - 0.35, -0.35, PLAY.z1 + 0.85, 0x96a4f4, 0xb8c4ff, 0x7a88e0);
+    coldRimBatch.pushBounds(PLAY.x0 - 0.82, -0.35, PLAY.z0 - 0.62, PLAY.x0 - 0.18, 0.35, PLAY.z1 + 0.92, 0xc8d2ff, 0xe8eeff, 0xa2b0f8);
+    coldRimBatch.pushBounds(PLAY.x0 - 0.78, -0.18, PLAY.z1 + 0.32, PLAY.x0 + 13.5, 0.26, PLAY.z1 + 0.96, 0xb8c4ff, 0xdce4ff, 0x94a2f4);
+    coldRimBatch.pushBounds(PLAY.x0 - 0.95, -9.5, PLAY.z1 - 1.2, PLAY.x0 - 0.35, -0.35, PLAY.z1 + 0.85, 0xa0aef8, 0xc4ceff, 0x8290e4);
     coldRimBatch.commit();
     this.cloudColdRim.add(coldRimBatch.mesh);
     this.cloudColdRim.visible = false;
@@ -2793,8 +2793,8 @@ export class TempleSetpiece {
         if (!inPushBack) {
           cloudMode = 'hold';
           cloudY = CLOUD_HOLD_Y - this.brakeOvershootY * 0.55;
-          // Place wildfire map at y = -58m (26m below the -32m cloud crater rim) so 100% of the lower-right cloud crater glows with warm dark-umber + thin fire veins!
-          midYOverride = -58.0;
+          // Place wildfire map at y = -74m (22m below the -52m cloud crater rim) so 100% of the lower-right cloud crater glows with warm dark-umber + thin fire veins!
+          midYOverride = -74.0;
         } else {
           const pu = clamp01((t - 9.70) / (this.shiftDur - 9.70));
           // Keep 'hold' while camera is still far out, switch seamlessly to 'p2' once zoomed near terrace (pu > 0.58)
@@ -2802,7 +2802,7 @@ export class TempleSetpiece {
           cloudY = pu < 0.58
             ? CLOUD_HOLD_Y + (CLOUD_TOP_SETTLE_Y - CLOUD_HOLD_Y) * smooth(pu / 0.58) * 0.45
             : CLOUD_TOP_SETTLE_Y;
-          midYOverride = -58.0 + 14.0 * smooth(pu);
+          midYOverride = -74.0 + 30.0 * smooth(pu);
         }
         if (!this.qteFired[3] && t >= 8.40) { this.qteFired[3] = true; this.host.qteHooks?.onQteBrake?.(t); }
         if (!this.brakeThud && t >= 8.45) {
@@ -2822,8 +2822,8 @@ export class TempleSetpiece {
           this.volClouds.flashAt(-36.0, 36.0, -48.0, 2.5, 62.0, 0.36);
           this.volClouds.flashAt(124.0, 12.0, -114.0, 2.3, 72.0, 0.38);
           // Sympathetic lightning ignition inside the lower-right cloud crater so fire visibly surges below!
-          this.fireSea.igniteAt(66.0, -18.0, 14.0);
-          this.fireSea.igniteAt(94.0,  10.0, 13.0);
+          this.fireSea.igniteAt(66.0, -10.0, 15.0);
+          this.fireSea.igniteAt(86.0,  16.0, 15.0);
           this.lightning.strike({
             from: V3(bp.x - 18.0, 52.0, bp.z - 8.0),
             to: V3(bp.x, 2.35, bp.z),
