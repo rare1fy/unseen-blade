@@ -442,8 +442,9 @@ export function createMergedWaterMesh(
       const tz = j / sz, z = r.z0 + d * tz;
       for (let i = 0; i <= sx; i++) {
         const tx = i / sx, x = r.x0 + w * tx;
-        pos.push(x, y, z);
-        nrm.push(0, 1, 0);
+        // Build in local XY (x, -z, 0) with mesh.rotation.x = -PI/2 so attachWater's local-+Z wave displacement lifts world +Y!
+        pos.push(x, -z, 0);
+        nrm.push(0, 0, 1);
         uv.push(tx, 1 - tz);
       }
     }
@@ -476,6 +477,8 @@ export function createMergedWaterMesh(
     depthWrite: kind !== 'puddle',
   }), { ...opts, kind, width: Math.max(1, maxX - minX), depth: Math.max(1, maxZ - minZ) });
   const m = new THREE.Mesh(geo, mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = y;
   m.renderOrder = kind === 'river' ? 1 : 2;
   m.receiveShadow = true;
   m.userData.waterKind = kind;

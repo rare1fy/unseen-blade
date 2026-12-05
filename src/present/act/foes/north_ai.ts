@@ -532,6 +532,7 @@ FOE_AI.nr1_boss = {
       if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0) {
         shatterBossBarrier(f, w, 0xe85a32, '废物！还得老子亲手拿人！');
         f.phase = 2; f.poise = f.d.poise;
+        w.onBossPhase2?.(f);
       }
       return true;
     }
@@ -716,6 +717,7 @@ FOE_AI.nr2_boss = {
         if (liveBossAdds(f, w) === 0 || f.mem.barMaxT <= 0) {
           shatterBossBarrier(f, w, 0x4ef686, '毒炉竟毁？！看来得下死手了！');
           f.phase = 2; f.poise = f.d.poise;
+          w.onBossPhase2?.(f);
         }
       } else {
         f.mem.fleeT = Math.max(0, (f.mem.fleeT ?? 0) - dt);

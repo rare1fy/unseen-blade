@@ -19,6 +19,7 @@ import {
   buildBaipiRack, buildWarDrum,
   buildGoStonePillar,
 } from './north_kit';
+import { buildNr2KilnVista } from './nr2_kiln_vista';
 
 // ------------------------------------------------------------------ 定制像素地面贴花（横平竖直，零斜线）
 addCardKind('nr1dust', { kind: 'decal', w: 16, h: 16 }, g => {
@@ -247,6 +248,10 @@ export function nr1Far(boss: boolean) {
 // ================================================================== 2. 北二 · 毒雾药谷 / 百草丹炉台 远景
 export function nr2Far(boss: boolean) {
   return (c: Ctx, f: FarArg) => {
+    if (boss && f.arena?.shape?.fixed?.id === 'nr2_boss_kiln') {
+      buildNr2KilnVista(c);
+      return;
+    }
     const zBack = farWallZ(f);
     const B = makeFrame(c.w, 0, zBack);
     const x0 = M(PLAY.x0 - 12), x1 = M(PLAY.x1 + 12);

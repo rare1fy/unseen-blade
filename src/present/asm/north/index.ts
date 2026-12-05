@@ -84,7 +84,25 @@ function nr2Floor(c: Ctx, f: FloorArg) {
   });
 }
 
-// ------------------------------------------------------------------ 3. 北三 · 铁甲军寨 & 虎贲点将台
+// ------------------------------------------------------------------ 2b. 北二首领场 · 百草丹炉台（冷暗青石台面，绿只留给毒池、炉火与殷毒招式）
+function nr2KilnFloor(c: Ctx, f: FloorArg) {
+  const cxM = (PLAY.x0 + PLAY.x1) * 0.5;
+  const czM = (PLAY.z0 + PLAY.z1) * 0.5 - 2.2;
+  paintGround(c, (X, Z, x, z) => {
+    if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
+      return 0x202730;
+    }
+    // Cool dark bluestone terrace (暗青石): neutral-cold dark slate so emerald poison pool, bronze furnace, Yin Du, and hero read with crisp contrast!
+    const dx = Math.abs(x - cxM), dz = Math.abs(z - czM);
+    const ringDist = Math.max(dx, dz);
+    // Subtle dark-bronze inlaid alchemy border frame ringing the outer edge of the central basin (orthogonal!)
+    if (ringDist > 7.45 && ringDist < 7.75 && dx <= 7.85 && dz <= 7.85) return 0x4b5356;
+    if (onPath(f.layout, x, z)) {
+      return flagstone(X, Z, 28, 22, 0x414b57, 0x2d3540, 0x485360);
+    }
+    return flagstone(X, Z, 28, 24, 0x39434e, 0x283039, 0x3f4a56);
+  });
+}
 function nr3Floor(c: Ctx, f: FloorArg) {
   const cxM = (PLAY.x0 + PLAY.x1) * 0.5, ez = zonesOf(f);
   // T4（12-05）：玄铁校场石面提亮到中亮枪铁灰（原来 0x3d414c 只有两成半亮，重甲兵融在地里），墙外保持暗炭铁色衬出层次
@@ -285,16 +303,22 @@ export const nr2Kiln: Locale = {
   seasons: ['autumn'], times: ['night'], weathers: ['mist'],
   noSnow: true,
   mood: {
-    ...mN2, bg: 0x12201b, fog: 0x192e24, fogD: 0.015, mistA: 0.26, hemiSky: 0x8cc4a2, hemiGround: 0x46604e, hemiI: 2.3, moon: 0xbcecd4, moonI: 1.8, key: 0xd8f0dc, keyI: 3.0, exposure: 1.2,
-    skyTop: 0x07120e, skyMid: 0x122a20, skyHor: 0x24503c, skyDisc: [-0.30, 0.24, -1], skyDiscCol: [0.68, 0.94, 0.76],
+    // Phase 1 starts cloaked in dense poison valley mist (fogD 0.0175); Phase 2 blast clears it to crisp starry night (fogD 0.0046)!
+    // Crisp moonlight + warm-neutral key keeps hero, Yin Du, and the Bronze Furnace readable 1-2 stops above the cool dark bluestone floor.
+    ...mN2, bg: 0x0e1c18, fog: 0x162e26, fogD: 0.0175, mistA: 0.0,
+    hemiSky: 0x9ab8d4, hemiGround: 0x32424e, hemiI: 2.35,
+    moon: 0xd0e4fa, moonI: 2.35, key: 0xffe6c8, keyI: 3.35, exposure: 1.24,
+    skyTop: 0x060e1c, skyMid: 0x11243c, skyHor: 0x224654, skyDisc: [-0.28, 0.25, -1], skyDiscCol: [0.88, 0.98, 1.08],
     skyStyle: {
-      horGlow: 0x3c845c, groundCol: 0x162820,
-      cloudCol: 0x183428, cloudTop: 0x2a5240, cloudLit: 0x4c9c6c,
-      stars: 0.14, cloudCover: 0.78, discKind: 'haze', discSize: 0.038, glowAz: -0.25, glowFocus: 0.22, drift: 0.85,
+      horGlow: 0x2f6b5e, groundCol: 0x12222a,
+      cloudCol: 0x182f42, cloudTop: 0x2b4b64, cloudLit: 0x467e78,
+      stars: 0.65, cloudCover: 0.48, discKind: 'moon', discSize: 0.038, glowAz: -0.26, glowFocus: 0.24, drift: 0.85,
     },
   },
-  floor: noZones(nr2Floor), far: nr2Far(true), dress: nr2Dress, infill: northInfill('n2'),
+  floor: noZones(nr2KilnFloor), far: nr2Far(true), dress: nr2Dress, infill: northInfill('n2'),
 };
+
+// ------------------------------------------------------------------ 3. 北三 · 铁甲军寨 & 虎贲点将台
 
 export const nr3Camp: Locale = {
   id: 'nr3_camp', name: '铁甲军寨', theme: 'north',
