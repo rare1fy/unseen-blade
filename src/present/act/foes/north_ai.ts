@@ -734,10 +734,14 @@ FOE_AI.nr2_boss = {
       summonAdd(w, 'nr_potter', f.pos.clone().add(V3(0, 0, 3.2)), 0x2ec862);
       return true;
     }
+    if (f.st === 'dead' && x.darkOn) { x.darkOn = 0; w.dark?.(0); return false; }
+
     if (!f.mem.gate2 && f.hp <= f.maxHp * 0.30) {
       f.mem.gate2 = true; f.phase = 2; dropTeles(f); f.attacking = false; f.inv = 99;
       f.mem.barrier = 2; f.mem.fleeT = 5.5; f.mem.barPulseT = 0.55; f.mem.barrierLabel = '无敌 · 跳高台避漫谷毒潮';
-      setFoeState(f, 'roar', 99); f.a.roar(); cue('roar', 0.92); shake(0.38 * TUNE.shake);
+      setFoeState(f, 'roar', 99); f.a.roar();
+      w.dark?.(1); x.darkOn = 1;
+      cue('roar', 0.92); shake(0.38 * TUNE.shake);
       w.say?.(f, '翻倒丹炉！漫谷毒潮，看你往哪躲！');
       return true;
     }
