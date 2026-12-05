@@ -1469,8 +1469,8 @@ export class BuoyantSparks {
       s.y += s.vy * dt;
       s.z += (s.vz + this.windZ * (0.4 + u)) * dt;
 
-      // Cool from hot yellow-white -> vivid gold-orange -> hot ember orange -> dim cinder
-      const hex = u < 0.28 ? 0xfff4b0 : u < 0.58 ? 0xffa020 : u < 0.84 ? 0xe85a0c : 0x7a260a;
+      // Cool from warm amber-gold core (#ffd27a) -> amber flame (#f08a3c) -> glowing ember (#c2452e) -> dark cinder
+      const hex = u < 0.28 ? 0xffd27a : u < 0.58 ? 0xf08a3c : u < 0.84 ? 0xc2452e : 0x6c362a;
       const sz = s.size * (1 - u * 0.58);
       this.batch.push(s.x, s.y, s.z, sz, sz * 1.45, sz, hex);
     }
@@ -1577,26 +1577,26 @@ export class SmokePlumeField {
       const hy = Math.max(e.ceilingH * 0.055, e.baseW * 0.42 * hScale) * fadeEnd;
       const hz = e.baseW * 0.40 * (0.46 + u * 1.08) * fadeEnd;
 
-      // Cool blue-grey -> charcoal-black ash palette (NEVER brown!), with fiery orange glow ONLY on the lowest underside!
-      let sideCol = 0x262c38;
-      let topCol = 0x3a4354;
-      let botCol = 0x1a1e28;
-      if (u < 0.22) {
-        sideCol = 0x34343e;
-        topCol = 0x3b404e;
-        botCol = 0xd85814; // bright fire-lit orange bottom right over the flames!
-      } else if (u < 0.44) {
-        sideCol = 0x2b313e;
-        topCol = 0x3e4656;
-        botCol = 0x983810; // warm orange underglow fading upward
-      } else if (u < 0.76) {
-        sideCol = 0x222732;
-        topCol = 0x343c4c;
-        botCol = 0x1a1e28;
+      // Warm grey-violet smoke palette (#5d5568 -> #8a8091 post-ACES, never pale white blocks!), with fire-lit amber underside (#c77b4d)!
+      let sideCol = 0x4b425a;
+      let topCol = 0x625672;
+      let botCol = 0x3b3348;
+      if (u < 0.24) {
+        sideCol = 0x5c4a58;
+        topCol = 0x6c5a6c;
+        botCol = 0xb86e48; // fire-lit warm amber bottom right over the flames (#c77b4d post-ACES)
+      } else if (u < 0.48) {
+        sideCol = 0x544662;
+        topCol = 0x6a5c78;
+        botCol = 0x945848; // stepped amber-rose transition upward
+      } else if (u < 0.78) {
+        sideCol = 0x49405a;
+        topCol = 0x605472;
+        botCol = 0x3c344c;
       } else {
-        sideCol = 0x1a1e28;
-        topCol = 0x2a3140;
-        botCol = 0x141720;
+        sideCol = 0x564c6a; // higher & farther smoke catches cool indigo-violet sky light
+        topCol = 0x706484;
+        botCol = 0x453d58;
       }
 
       this.batch.push(px, py, pz, hx, hy, hz, sideCol, topCol, botCol);
