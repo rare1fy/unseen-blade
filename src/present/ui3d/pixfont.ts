@@ -8,7 +8,7 @@ import { BODY_FONT, bodyText, bodyW } from './bodyFont';
 import { drawPix, drawPixBold, pixW, PIX_H } from '../v2/pix';
 
 /** Runtime toggle for unified ChangBanDianSong-16 combat HUD typography (default true; switchable via `__dh.hudFont(bool)`). */
-export const HUD_FONT = { unified: true };
+export const HUD_FONT = { unified: false };
 
 const F: Record<string, string[]> = {
   '0': ['.##.', '#..#', '#..#', '#..#', '.##.'], '1': ['.##.', '###.', '.##.', '.##.', '####'], '2': ['###.', '...#', '.##.', '#...', '####'],
