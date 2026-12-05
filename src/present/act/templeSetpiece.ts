@@ -149,10 +149,12 @@ class ThundercloudCanopy {
   private coreBatch: VoxelBoxBatch;
   private p1Clusters: CloudCluster[] = [];
   private holdClusters: CloudCluster[] = [];
+  private p2Clusters: Array<CloudCluster & { layer: 0 | 1 | 2; speed: number; span: number }> = [];
   private riftGlows: Array<{ x: number; z: number; hw: number; hd: number }> = [];
   private t = 0;
   private stepAcc = 0;
   private litWaveIdx = 0;
+  private litPos: { x: number; z: number } | null = null;
   private litTimer = 1.1;
   private litAge = 99;
   private driftDist = 0;
@@ -243,21 +245,58 @@ class ThundercloudCanopy {
       this.holdClusters.push({ cx, cz, yOff, hw, hd, h, ring: 2, seed: rng() * 100 });
     }
 
-    // Vivid glowing fire-sea rifts peering up from far below in Phase 2 combat
+    // C) PHASE-2 RECEDING MULTI-LAYER CLOUD SEA (mounted at CLOUD_TOP_SETTLE_Y = -8.5m -> sits 6..19m BELOW the terrace floor!)
+    //    Three depth tiers streaming steadily EASTWARD (+X) at different speeds with open gaps revealing blazing 12fps fire-sea rifts!
+    const p2LayerSpecs: ReadonlyArray<readonly [number, number, number, number, number, number, 0 | 1 | 2]> = [
+      // Layer 0 (upper drifting cloud billows at world y = -6.5..-4.2m, fast east drift 2.6 m/s, spaced to leave clear sightlines into rifts!)
+      [-56, -24,  2.0, 11.0, 5.5, 2.6, 0],
+      [-26, -23,  2.2,  9.5, 5.2, 2.5, 0],
+      [ 16, -24,  2.0, 10.0, 5.4, 2.6, 0],
+      [ 48, -22,  2.2, 11.0, 5.6, 2.7, 0],
+      [-34, -36,  1.8, 13.0, 6.5, 3.0, 0],
+      [  2, -37,  2.0, 11.5, 6.2, 2.8, 0],
+      [ 38, -35,  1.8, 13.5, 6.5, 3.0, 0],
+      [-32,  -4,  1.6,  8.5, 8.0, 2.4, 0],
+      [ 32,  -4,  1.6,  8.5, 8.0, 2.4, 0],
+      // Layer 1 (mid receding cloud deck at world y = -12.5..-9.5m, medium east drift 1.4 m/s, frames the jagged fire holes!)
+      [-58, -31, -4.0, 16.0, 9.0, 3.8, 1],
+      [-22, -31, -4.2, 11.5, 7.5, 3.6, 1],
+      [ 16, -32, -4.0, 12.0, 7.5, 3.6, 1],
+      [ 54, -30, -4.2, 16.0, 9.0, 3.8, 1],
+      [-48, -50, -3.6, 20.0, 11.0, 4.4, 1],
+      [ -4, -52, -3.8, 18.0, 10.5, 4.2, 1],
+      [ 42, -50, -3.6, 20.0, 11.0, 4.4, 1],
+      [-36, -15, -4.2, 10.5, 9.5, 3.4, 1],
+      [ 36, -15, -4.2, 10.5, 9.5, 3.4, 1],
+      [-36,   8, -4.4, 12.0, 10.5, 3.4, 1],
+      [ 36,   8, -4.4, 12.0, 10.5, 3.4, 1],
+      // Layer 2 (deep bottom storm deck at world y = -18.5..-15.5m, slow drift 0.6 m/s, dark indigo backdrop framing fire holes!)
+      [-64, -42, -10.0, 28.0, 18.0, 3.6, 2],
+      [ 64, -42, -10.0, 28.0, 18.0, 3.6, 2],
+      [  0, -68, -10.0, 62.0, 18.0, 4.5, 2],
+      [-52,   0, -10.2, 22.0, 26.0, 3.5, 2],
+      [ 52,   0, -10.2, 22.0, 26.0, 3.5, 2],
+    ];
+    for (const [cx, cz, yOff, hw, hd, h, layer] of p2LayerSpecs) {
+      const speed = layer === 0 ? 2.6 : layer === 1 ? 1.35 : 0.55;
+      const span = layer === 0 ? 128 : layer === 1 ? 148 : 180;
+      this.p2Clusters.push({ cx, cz, yOff, hw, hd, h, ring: layer, layer, speed, span, seed: rng() * 100 });
+    }
+
+    // Vivid glowing orange-red fire-sea rifts sitting deep inside the Phase-2 cloud holes (directly inside the combat camera frustum!)
     this.riftGlows = [
-      { x: -12, z: -25, hw: 6.0, hd: 5.5 },
-      { x:   5, z: -26, hw: 7.0, hd: 5.8 },
-      { x:  21, z: -24, hw: 5.5, hd: 5.0 },
-      { x: -24, z: -12, hw: 5.2, hd: 6.5 },
-      { x:  24, z: -12, hw: 5.2, hd: 6.5 },
-      { x: -25, z: -42, hw: 11.5, hd: 9.0 },
-      { x:  14, z: -42, hw: 12.5, hd: 9.5 },
-      { x:  50, z: -66, hw: 17.0, hd: 11.5 },
-      { x: -54, z: -70, hw: 17.0, hd: 11.5 },
+      { x: -11, z: -26, hw: 6.2, hd: 5.5 },
+      { x:   4, z: -27, hw: 7.4, hd: 5.8 },
+      { x:  19, z: -26, hw: 6.0, hd: 5.2 },
+      { x: -23, z: -15, hw: 5.2, hd: 6.8 },
+      { x:  23, z: -15, hw: 5.2, hd: 6.8 },
+      { x: -24, z: -41, hw: 11.0, hd: 8.5 },
+      { x:  14, z: -41, hw: 12.0, hd: 8.8 },
+      { x:  -6, z: -55, hw: 16.0, hd: 9.5 },
     ];
 
-    const maxShell = Math.round(Math.max(this.p1Clusters.length, this.holdClusters.length, 38) * 6 * qRatio) + 48;
-    const maxCore = Math.round(Math.max(this.p1Clusters.length, this.holdClusters.length, 38) * 3 * qRatio) + 48;
+    const maxShell = Math.round(Math.max(this.p1Clusters.length, this.holdClusters.length, this.p2Clusters.length, 42) * 6 * qRatio) + 48;
+    const maxCore = Math.round(Math.max(this.p1Clusters.length, this.holdClusters.length, this.p2Clusters.length, 42) * 3 * qRatio) + 48;
 
     this.shellBatch = new VoxelBoxBatch(maxShell, {
       name: 'thundercloudShell',
@@ -289,8 +328,16 @@ class ThundercloudCanopy {
 
   /** Force an immediate internal sheet-lightning flash in a cloud cluster. */
   pulseInternal(clusterIdx?: number) {
-    const list = this.mode === 'hold' ? this.holdClusters : this.p1Clusters;
+    const list = this.mode === 'hold' ? this.holdClusters : this.mode === 'p2' ? this.p2Clusters : this.p1Clusters;
     this.litWaveIdx = clusterIdx != null ? (clusterIdx % list.length) : Math.floor(Math.random() * list.length);
+    this.litPos = null;
+    this.litAge = 0;
+    this.rebuild();
+  }
+
+  /** Illuminate the exact patch of cloud sea surrounding a world-space outer lightning impact (from inside!). */
+  pulseAt(worldX: number, worldZ: number) {
+    this.litPos = { x: worldX, z: worldZ };
     this.litAge = 0;
     this.rebuild();
   }
@@ -360,15 +407,73 @@ class ThundercloudCanopy {
       return;
     }
 
-    // 1. In Phase 2, paint vivid warm red-orange fire-sea rifts glowing up through deep cloud gaps!
+    // PHASE 2 COMBAT MODE: Multi-layer receding cloud sea far below the broken stub walls, flowing steadily EASTWARD (+X),
+    // with bright 12fps-pulsing orange-red fire-sea rifts peering up through deep holes & localized internal cloud lightning!
     if (this.mode === 'p2') {
-      const pulse = Math.sin(Math.floor(this.t * 12) * 0.7) * 0.5 + 0.5;
+      const step12 = Math.floor(this.t * 12);
+      // 1) Deep blazing orange-red fire-sea rifts peeking through the cloud holes (strict 12-fps stepped flicker!)
       for (let i = 0; i < this.riftGlows.length; i++) {
         const rf = this.riftGlows[i];
-        const rx = rf.x + dx * 0.35;
-        this.coreBatch.push(rx, -1.6, rf.z, rf.hw, 0.45, rf.hd, 0x9c2808, 0xc8420c);
-        this.coreBatch.push(rx + (i & 1 ? 0.9 : -0.9), -1.1, rf.z, rf.hw * 0.58, 0.38, rf.hd * 0.58, pulse > 0.45 ? 0xf27012 : 0xd44c0a, 0xffaa24);
+        const ph = Math.sin(step12 * 0.72 + i * 1.9);
+        const bright = ph > 0.15;
+        // Deep fiery crater floor (world y ≈ -19m -> -10.5 local)
+        this.coreBatch.push(rf.x, -10.6, rf.z, rf.hw * 1.15, 0.55, rf.hd * 1.15, 0x8a1e06, 0xb83408);
+        this.coreBatch.push(rf.x + (i & 1 ? 0.8 : -0.8), -9.9, rf.z, rf.hw * 0.74, 0.45, rf.hd * 0.74, bright ? 0xf26810 : 0xc8440a, bright ? 0xffa624 : 0xe46010);
+        if (bright) {
+          this.coreBatch.push(rf.x - (i & 1 ? 0.6 : -0.6), -9.3, rf.z + 0.5, rf.hw * 0.36, 0.35, rf.hd * 0.36, 0xffd458, 0xfff0a4);
+        }
       }
+
+      // 2) Three receding depth layers drifting smoothly EASTWARD (+X) with continuous wrap!
+      const litActive = this.litAge < 0.42;
+      for (let i = 0; i < this.p2Clusters.length; i++) {
+        const cl = this.p2Clusters[i];
+        // Continuous unidirectional eastward drift wrapping cleanly over [-span/2 .. +span/2]
+        const half = cl.span * 0.5;
+        let cx = cl.cx + this.t * cl.speed;
+        cx = ((((cx + half) % cl.span) + cl.span) % cl.span) - half;
+        // Never drift a cloud directly inside the rock pillar shaft footprint (|x| < 16, z in -17..+14)
+        if (Math.abs(cx) < 16.5 && cl.cz > -18.5 && cl.cz < 15.0) continue;
+
+        const cy = cl.yOff;
+        const cz = cl.cz;
+
+        let litK = 0;
+        if (litActive) {
+          if (this.litPos) {
+            const d = Math.hypot(cx - this.litPos.x, cz - this.litPos.z);
+            if (d < 16) litK = 1.0;
+            else if (d < 28) litK = 0.58;
+          } else {
+            const dIdx = Math.abs(i - (this.litWaveIdx % this.p2Clusters.length));
+            if (dIdx === 0) litK = 1.0;
+            else if (dIdx === 1) litK = 0.55;
+          }
+        }
+
+        // Distinct stepped atmospheric value per depth tier so receding height reads IMMEDIATELY in top-down combat!
+        const sideCol = cl.layer === 0 ? 0x33405c : cl.layer === 1 ? 0x222c44 : 0x151b2c;
+        const topCol  = cl.layer === 0 ? 0x4b5c80 : cl.layer === 1 ? 0x313e5e : 0x1d253b;
+        const botCol  = cl.layer === 0 ? 0x222a3e : 0x482216; // lower cloud undersides catch subtle warm glow from fire rifts!
+
+        this.shellBatch.pushBounds(cx - cl.hw, cy, cz - cl.hd, cx + cl.hw, cy + cl.h * 0.42, cz + cl.hd, sideCol, topCol, botCol);
+        const mw = cl.hw * 0.72, md = cl.hd * 0.72;
+        const y1 = cy + cl.h * 0.42, y2 = cy + cl.h;
+        if (litK > 0.25) {
+          // Outer lightning strikes the cloud sea -> illuminates THAT cloud patch brightly FROM INSIDE while outer silhouette rims stay dark!
+          const litHex = litK > 0.7 ? 0xaabaff : 0x7284dc;
+          const litTop = litK > 0.7 ? 0xe0e8ff : 0x9eaff8;
+          this.coreBatch.pushBounds(cx - mw * 0.84, y1 + 0.08, cz - md * 0.84, cx + mw * 0.84, y2 - 0.08, cz + md * 0.84, litHex, litTop, 0x8ea0f8);
+          this.shellBatch.pushBounds(cx - mw, y1, cz - md, cx - mw * 0.74, y2, cz + md, sideCol, topCol);
+          this.shellBatch.pushBounds(cx + mw * 0.74, y1, cz - md, cx + mw, y2, cz + md, sideCol, topCol);
+        } else {
+          this.shellBatch.pushBounds(cx - mw, y1, cz - md, cx + mw, y2, cz + md, sideCol, topCol, botCol);
+        }
+      }
+
+      this.shellBatch.commit();
+      this.coreBatch.commit();
+      return;
     }
 
     // 2. Render every stepped voxel thundercloud cluster: flat black bottom + dark outer silhouette + travelling internal lightning core!
@@ -1232,6 +1337,8 @@ export class TempleSetpiece {
   private rushAcc = 0;
   private rumbleAcc = 0;
   private p2BoltTimer = 2.8;
+  private p2FlashT = 0;
+  private p2BaseExp = 1.05;
   private bellShakeT = 0;
   private bellRingCd = 0;
   private bellRestingPos = BELL_START.clone();
@@ -1731,6 +1838,10 @@ export class TempleSetpiece {
     this.fractureRim.visible = false;
     this.fireLight.setBaseIntensity(4.4);
     this.setMoodState('base');
+    if (this.p2FlashT > 0) {
+      this.p2FlashT = 0;
+      GRADE.exposure = this.p2BaseExp;
+    }
     GRADE.flash = 0;
     GRADE.impact = 0;
   }
@@ -2282,32 +2393,40 @@ export class TempleSetpiece {
     }
 
     // ---------------------------------------------------------------- Phase-2 Ambient Cloud-Top Lightning (visual-only, zero damage!)
+    if (this.p2FlashT > 0) {
+      this.p2FlashT = Math.max(0, this.p2FlashT - dt);
+      if (this.p2FlashT <= 0) GRADE.exposure = this.p2BaseExp;
+    }
     if (this.elevated && !this.shiftActive && !this.descentActive) {
       this.p2BoltTimer -= dt;
       if (this.p2BoltTimer <= 0) {
-        this.p2BoltTimer = 2.6 + Math.random() * 1.6;
-        // Strike either the outer clouds or right on the broken terrace rim — pure atmosphere!
-        const angle = (Math.random() - 0.5) * Math.PI * 1.15;
-        const r = 17.5 + Math.random() * 18.0;
+        this.p2BoltTimer = 2.5 + Math.random() * 1.5;
+        // Strike directly into the receding cloud sea outside the north/west/east rim — pure atmosphere!
+        const angle = (Math.random() - 0.5) * Math.PI * 1.12;
+        const r = 19.0 + Math.random() * 18.0;
         const tx = Math.sin(angle) * r;
-        const tz = -Math.cos(angle) * r - 4.0;
-        const ty = r < 20 ? 0.3 : -2.5;
-        this.clouds.pulseInternal();
+        const tz = -Math.cos(angle) * r - 6.0;
+        const ty = r < 21 ? 0.3 : -9.5;
+        // Illuminate THAT exact patch of the cloud sea from inside!
+        this.clouds.pulseAt(tx, tz);
+        // Clean 1-frame terrace & actor illumination boost (ZERO translucent white veil!)
+        if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
+        GRADE.exposure = this.p2BaseExp * 1.48;
+        this.p2FlashT = 0.028;
         this.lightning.strike({
           from: V3(tx + (Math.random() - 0.5) * 4, 24.0, tz),
           to: V3(tx, ty, tz),
-          thickness: 0.22,
+          thickness: 0.24,
           branches: 2,
           restrikes: 2,
-          screenFlash: true,
-          flashStrength: 0.16, // subtle cool flash across the terrace without obscuring combat!
+          screenFlash: false, // NO white haze veil in Phase 2 combat!
           sound: true,
           shakeAmt: 0.14,
-          groundArcs: r < 20,
+          groundArcs: r < 21,
           groundArcCount: 2,
           groundArcReach: 3.0,
           conduct: false,
-          lightIntensity: 11.0,
+          lightIntensity: 20.0,
         });
       }
     }
@@ -2470,6 +2589,10 @@ export class TempleSetpiece {
   }
 
   dispose() {
+    if (this.p2FlashT > 0) {
+      this.p2FlashT = 0;
+      GRADE.exposure = this.p2BaseExp;
+    }
     setActiveLightning(null);
     this.host.setHeroScriptPose(null);
     this.clearWarns();
