@@ -1622,6 +1622,8 @@ export class TempleSetpiece {
   readonly volClouds: VolumetricCloudSystem;
   readonly skyCards: PixelSkyCardRing;
   private pillarSkirt: THREE.Group;
+  private pillarTintMat: THREE.MeshBasicMaterial | null = null;
+  private cloudColdRim: THREE.Group;
   private clingGroup = new THREE.Group();
   private clingSlabs: ClingSlab[] = [];
   private clingSpawned = false;
@@ -1748,12 +1750,12 @@ export class TempleSetpiece {
       };
       this.cloudInteriorMood = {
         ...m0,
-        bg: 0x181634, fog: 0x1e1a3e, fogD: 0.0014,
-        hemiSky: 0x4e4a88, hemiGround: 0x201c38, hemiI: m0.hemiI * 0.46,
-        key: 0xa4b0f8, keyI: m0.keyI * 0.62,
-        moon: 0xc8d2ff, moonI: Math.max(1.15, m0.moonI * 1.95),
-        skyTop: 0x161432, skyMid: 0x221e48, skyHor: 0x322c62,
-        skyStyle: { ...(m0.skyStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x423a74, groundCol: 0x1c183a, cloudCol: 0x282452, cloudTop: 0x423c74, cloudLit: 0x625a98, cloudCover: 0.78, voxClouds: 0 },
+        bg: 0x100f28, fog: 0x151332, fogD: 0.0014,
+        hemiSky: 0x383668, hemiGround: 0x16142a, hemiI: m0.hemiI * 0.24,
+        key: 0x8290e8, keyI: m0.keyI * 0.22,
+        moon: 0x9ca8f4, moonI: 0.35,
+        skyTop: 0x12102a, skyMid: 0x1c193e, skyHor: 0x2a2556,
+        skyStyle: { ...(m0.skyStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x383268, groundCol: 0x14122e, cloudCol: 0x221e46, cloudTop: 0x383366, cloudLit: 0x56508c, cloudCover: 0.78, voxClouds: 0 },
       };
       // Phase 2 atop the rock pillar: quiet deep indigo-violet night sky above the clouds + narrow dusk rose-gold strip (#c98a6a) + warm crater bounce on ground!
       this.phase2CoolMood = {
@@ -1795,6 +1797,22 @@ export class TempleSetpiece {
     this.clouds = new ThundercloudCanopy();
     this.clouds.group.visible = false;
     this.pillarSkirt = buildRockPillarSkirt();
+    this.pillarSkirt.traverse(o => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial) {
+        this.pillarTintMat = o.material;
+      }
+    });
+    // Crisp cold-violet lightning edge rim along the upper-left stone terrace lip (visible ONLY during the 7.46-7.58s cloud lightning flash!)
+    this.cloudColdRim = new THREE.Group();
+    this.cloudColdRim.name = 'templeCloudColdRim';
+    const coldRimBatch = new VoxelBoxBatch(6, { name: 'templeCloudColdRimMesh', emissive: true, shade: false, toneMapped: true });
+    // West upper stone lip & NW parapet corner facing the upper-left internal lightning at (-32, 14, -48)
+    coldRimBatch.pushBounds(PLAY.x0 - 0.82, -0.35, PLAY.z0 - 0.62, PLAY.x0 - 0.18, 0.32, PLAY.z1 + 0.92, 0xbec8ff, 0xdce4ff, 0x9aa8f4);
+    coldRimBatch.pushBounds(PLAY.x0 - 0.78, -0.18, PLAY.z1 + 0.32, PLAY.x0 + 8.5, 0.24, PLAY.z1 + 0.96, 0xb0bcff, 0xd2dcff, 0x8d9bf0);
+    coldRimBatch.pushBounds(PLAY.x0 - 0.95, -8.5, PLAY.z1 - 1.2, PLAY.x0 - 0.35, -0.35, PLAY.z1 + 0.85, 0x96a4f4, 0xb8c4ff, 0x7a88e0);
+    coldRimBatch.commit();
+    this.cloudColdRim.add(coldRimBatch.mesh);
+    this.cloudColdRim.visible = false;
     this.fractureRim = buildFractureSeamRing();
     this.p2WarmRim = buildPhase2WarmRim();
     // Subtle actor rim light (cool lavender-white during ascent so Liu Bai & Shi Lei always read cleanly) + warm amber Phase-2 north fire-hole bounce light!
@@ -1832,6 +1850,7 @@ export class TempleSetpiece {
       this.skyCards.group,
       this.clouds.group,
       this.pillarSkirt,
+      this.cloudColdRim,
       this.clingGroup,
       this.fractureRim,
       this.p2WarmRim,
@@ -2210,6 +2229,8 @@ export class TempleSetpiece {
     this.elevated = true;
     this.fractureRim.visible = false;
     this.p2WarmRim.visible = false;
+    this.cloudColdRim.visible = false;
+    this.pillarTintMat?.color.setHex(0xffffff);
     this.actorRimLight.intensity = 0;
     this.p2RimLightN.intensity = 3.2;
     this.fireLight.setBaseIntensity(0.4);
@@ -2273,6 +2294,8 @@ export class TempleSetpiece {
     this.volClouds.cfg.skyMood = 0;
     this.volClouds.cfg.stars = 0.25;
     this.pillarSkirt.visible = false;
+    this.cloudColdRim.visible = false;
+    this.pillarTintMat?.color.setHex(0xffffff);
     this.fractureRim.visible = false;
     this.p2WarmRim.visible = false;
     this.actorRimLight.intensity = 0;
@@ -2513,12 +2536,32 @@ export class TempleSetpiece {
       // Keep Liu Bai & Shi Lei crisply rim-lit; during dark Cloud Punch give the terrace a cold silhouette edge light!
       const hp = this.host.heroPos();
       if (t >= 6.90 && t < 8.15) {
-        this.actorRimLight.color.setHex(0xa8b4ff);
-        this.actorRimLight.position.set(-14.0, 7.0, -7.0);
-        const flashBoost = (t >= 7.46 && t < 7.62) ? 4.8 : 0.0;
-        this.actorRimLight.intensity = 2.4 + flashBoost;
+        this.actorRimLight.color.setHex(0xc4d0ff);
+        this.actorRimLight.distance = 36;
+        // Hug the upper-left stone parapet & cliff edge facing the upper-left cloud lightning -> crisp cold rim on dark silhouette!
+        this.actorRimLight.position.set(-16.2, 2.6, 2.5);
+        const flashK = (t >= 7.45 && t < 7.60)
+          ? (t < 7.52 ? 1.0 : Math.max(0, 1.0 - (t - 7.52) / 0.08))
+          : 0.0;
+        this.actorRimLight.intensity = 1.2 + flashK * 42.0;
+        // Darken the unlit rock pillar smoothly into a brooding deep-indigo silhouette inside the storm cloud (7.18..7.98s)!
+        const silAmt = t < 7.12 ? 0.0
+          : t < 7.30 ? smooth((t - 7.12) / 0.18)
+          : t < 7.82 ? 1.0
+          : 1.0 - smooth((t - 7.82) / 0.24);
+        if (this.pillarTintMat) {
+          this.pillarTintMat.color.setRGB(
+            1.0 - silAmt * 0.80,
+            1.0 - silAmt * 0.78,
+            1.0 - silAmt * 0.56,
+          );
+        }
+        this.cloudColdRim.visible = flashK > 0.20;
       } else {
+        this.pillarTintMat?.color.setHex(0xffffff);
+        this.cloudColdRim.visible = false;
         this.actorRimLight.color.setHex(0xd6d2ff);
+        this.actorRimLight.distance = 26;
         this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.2)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -5.0)) * 0.5 + 2.5);
         this.actorRimLight.intensity = t < 2.4 ? 1.8 : t < 6.9 ? 3.2 : 3.4;
       }
@@ -2678,24 +2721,28 @@ export class TempleSetpiece {
         cloudMode = emerged ? 'hold' : 'p1';
         if (!emerged) {
           const pu = clamp01((t - 6.90) / 1.12);
-          // 6.90s: press down overhead (cloudY=28.5, punchAmt=0) -> 7.10s: entering wisps (cloudY=21.5, 0.45) -> 7.30..7.70s: deepest dark storm (1.0) -> 7.90s: rose-gold breakout!
-          cloudY = 28.5 - pu * 46.0;
+          // 6.90s: bulbous cloud pouches press down overhead (cloudY=32.0, punchAmt=0 -> fire sea & terrace crystal clear!)
+          // -> 7.10s: terrace plunges into center hanging pouch (cloudY=16.0, punchAmt=0.36 -> gaps still reveal fire flanks!)
+          // -> 7.30..7.70s: dark interior with multi-depth rushing cloud tufts (1.0) -> 7.90s: thinning top + sky shafts + rose-gold dome rims!
+          cloudY = pu < 0.22
+            ? 32.0 - (pu / 0.22) * 18.0
+            : 14.0 - ((pu - 0.22) / 0.78) * 38.0;
           vc.punchAmt = pu < 0.36
-            ? smooth(pu / 0.36)                    // 6.90..7.30s: 0.0 -> 1.00
+            ? smooth(pu / 0.36)                         // 6.90..7.30s: 0.0 -> 1.00 (at 7.10s pu=0.18 -> punchAmt=0.50 -> pouches + gaps!)
             : pu < 0.72
-              ? 1.00                               // 7.30..7.71s: full dark storm interior
-              : 1.00 - 0.58 * smooth((pu - 0.72) / 0.28); // 7.71..8.02s: thinning at upper cloud top
-          vc.breakout = pu > 0.68 ? smooth((pu - 0.68) / 0.32) : 0.0; // 7.66..8.02s: rose-gold sky breaks through overhead!
-          vc.fireGlow = Math.max(0.08, 0.85 * (1 - smooth(pu / 0.38)));
+              ? 1.00                                    // 7.30..7.71s: full dark storm interior
+              : 1.00 - 0.32 * smooth((pu - 0.72) / 0.28); // 7.71..8.02s: thinning at upper cloud top
+          vc.breakout = pu > 0.68 ? smooth((pu - 0.68) / 0.30) : 0.0; // 7.66..7.99s: twilight rose-gold sky breaks through overhead!
+          vc.fireGlow = Math.max(0.06, 0.85 * (1 - smooth(pu / 0.36)));
           vc.duskRim = 0.0;
-          vc.skyMood = pu < 0.08 ? 0.0 : pu < 0.72 ? smooth((pu - 0.08) / 0.28) : (1.0 + smooth((pu - 0.72) / 0.28) * 0.85);
+          vc.skyMood = pu < 0.14 ? 0.0 : pu < 0.68 ? smooth((pu - 0.14) / 0.24) : (1.0 + smooth((pu - 0.68) / 0.30) * 0.92);
           vc.stars = 0.0;
-          this.setMoodState(pu < 0.14 ? 'omen' : 'cloud');
+          this.setMoodState(pu < 0.22 ? 'omen' : 'cloud');
         } else {
           const eu = clamp01((t - 8.02) / 0.28);
           cloudY = CLOUD_HOLD_Y + (1 - smooth(eu)) * 14.0;
-          vc.punchAmt = (1 - eu) * 0.20;
-          vc.breakout = (1 - eu) * 0.55;
+          vc.punchAmt = (1 - eu) * 0.18;
+          vc.breakout = (1 - eu) * 0.48;
           vc.fireGlow = 0.72 + 0.20 * eu;
           vc.duskRim = 0.75 + 0.21 * eu;
           vc.skyMood = 1.85 + 0.15 * eu;
@@ -2703,29 +2750,26 @@ export class TempleSetpiece {
           this.setMoodState('p2');
         }
         if (!this.qteFired[2] && t >= 7.05) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
-        // Directional 1-2 frame internal lightning flash tucked in the upper-left storm cloud at t=7.46s:
-        // Illuminates ONLY the upper-left cloud billows & terrace left edge while the right/bottom stays brooding dark indigo (NEVER full-screen white!)
+        // Directional 1-2 frame internal lightning flash tucked deep in the upper-left storm cloud BEHIND the terrace (t=7.46s):
+        // Blazes cold violet-white (#c9c4f0) at (-32, 14, -48), steps smoothly down to deep indigo on the right/bottom (>=40% darkest 2 bands),
+        // turning the stone terrace into a dark foreground silhouette with a crisp cold rim light along its left edge!
         if (!this.cloudStrobe1 && t >= 7.46) {
           this.cloudStrobe1 = true;
           this.clouds.pulseInternal(6);
-          this.volClouds.flashAt(-54.0, 26.0, 108.0, 2.20, 34.0, 0.18);
-          this.volClouds.flashAt(-28.0, 14.0,  22.0, 1.75, 28.0, 0.16);
-          if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
-          GRADE.exposure = this.p2BaseExp * 1.06;
-          this.p2FlashT = 0.05;
+          this.volClouds.flashAt(-32.0, 14.0, -48.0, 5.2, 46.0, 0.14);
           this.lightning.strike({
-            from: V3(-22.0, 40, -6.0), to: V3(-13.0, -3.0, -4.0),
-            seed: 7701, thickness: 0.68, branches: 4, restrikes: 1,
+            from: V3(-28.0, 38, -28.0), to: V3(-16.0, -2.0, -14.0),
+            seed: 7701, thickness: 0.65, branches: 4, restrikes: 1,
             screenFlash: false,
-            sound: true, soundDelay: 0.04, shakeAmt: 0.34,
-            groundArcs: true, groundArcCount: 3, groundArcReach: 4.0, conduct: true, lightIntensity: 28.0,
+            sound: true, soundDelay: 0.04, shakeAmt: 0.32,
+            groundArcs: false, conduct: true, lightIntensity: 18.0,
           });
         }
-        // Subtle second directional far-right internal pulse right as we burst out (t=8.06s, brief & localized)
+        // Subtle second directional far-right internal pulse right as we burst out (t=8.06s, cleanly pre-quantized!)
         if (!this.cloudStrobe2 && t >= 8.06) {
           this.cloudStrobe2 = true;
           this.clouds.pulseInternal(10);
-          this.volClouds.flashAt(110.0, 14.0, -96.0, 2.0, 66.0, 0.18);
+          this.volClouds.flashAt(118.0, 14.0, -108.0, 2.2, 62.0, 0.16);
         }
       } else if (t >= 8.30) {
         // 3d + 4. HARD BRAKE (8.30–8.80s) + 0.9s HERO HOLD (8.80–9.70s) + SMOOTH PUSH-IN TO COMBAT (9.70–10.60s)
@@ -2957,6 +3001,8 @@ export class TempleSetpiece {
         this.elevated = true;
         this.fractureRim.visible = false;
         this.p2WarmRim.visible = false;
+        this.cloudColdRim.visible = false;
+        this.pillarTintMat?.color.setHex(0xffffff);
         this.actorRimLight.intensity = 0.0;
         this.p2RimLightN.intensity = 3.2;
         this.shiftActive = false;

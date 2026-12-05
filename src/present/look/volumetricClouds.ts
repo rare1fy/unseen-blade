@@ -108,7 +108,7 @@ const SKY_FS = `
 precision highp float;
 uniform vec2 uRes;
 uniform vec3 uCamRight, uCamUp, uCamFwd;
-uniform float uTanHalfFov, uAspect, uShiftY, uSkyMood, uStars, uTime, uPxStep;
+uniform float uTanHalfFov, uAspect, uShiftY, uSkyMood, uStars, uTime, uPxStep, uBreakout;
 varying vec2 vUv;
 
 ${BAYER4_GLSL}
@@ -192,6 +192,18 @@ void main() {
         col = mix(col, sCol * pulse, uStars * altFade * 0.85);
       }
     }
+  }
+
+  // During cloud-top breakout (t ~= 7.8-8.05s), twilight indigo-to-rose-gold sky + crisp slanted light shafts shine through the parting cloud cracks!
+  if (uBreakout > 0.04) {
+    float upGrad = clamp((ndc.y + 0.10) / 1.10, 0.0, 1.0);
+    float bWave = sin((ndc.x * 3.0 - ndc.y * 1.10) * 5.2 + 0.35) * 0.5 + 0.5;
+    float shaft = pow(bWave, 2.4) * smoothstep(0.05, 0.85, upGrad);
+    vec3 skyBase = mix(vec3(0.082, 0.058, 0.178), vec3(0.380, 0.148, 0.142), smoothstep(0.08, 0.82, upGrad));
+    vec3 rayCol = vec3(0.760, 0.340, 0.175);
+    float qGlow = floor(clamp(upGrad * 0.45 + shaft * 0.72, 0.0, 1.0) * 6.0 + (b - 0.5) * 0.28) / 6.0;
+    vec3 breakSky = mix(skyBase, rayCol, clamp(qGlow * 0.92, 0.0, 0.96));
+    col = mix(col, breakSky, uBreakout * smoothstep(0.0, 0.52, upGrad) * 0.94);
   }
 
   gl_FragColor = vec4(col, 1.0);
@@ -318,6 +330,29 @@ float billowFbm(vec3 p) {
 float domeLobe(vec3 p, vec3 c, vec3 r) {
   vec3 q = (p - c) / r;
   return clamp(1.0 - dot(q, q), 0.0, 1.0);
+}
+
+// Fast 1-cell 3D cellular puffy cloud tuft generator (ZERO uniform fog, ZERO cell-edge clipping, organic cauliflower silhouette!)
+// Returns vec2(density 0..1, localTopHeight 0..1)
+vec2 evalPuffLayer(vec3 p, float cellSize, float fillChance, float puffR) {
+  vec3 sc = p / cellSize;
+  vec3 id = floor(sc);
+  float rKeep = hash31(id);
+  if (rKeep > fillChance) return vec2(0.0);
+  vec3 f = fract(sc) - 0.5;
+  vec3 off = (vec3(hash31(id + 17.3), hash31(id + 41.7), hash31(id + 83.1)) - 0.5) * 0.20;
+  vec3 q = f - off;
+  float sz = puffR * (0.82 + 0.30 * hash31(id + 59.1));
+  vec3 rad = vec3(sz * 1.24, sz * 0.86, sz * 1.20);
+  float dEll = length(q / rad);
+  if (dEll > 1.32) return vec2(0.0);
+  // 2-octave cauliflower bump breaks smooth egg shapes into fluffy painterly storm clouds!
+  float nA = vnoise3(p * (2.6 / cellSize));
+  float nB = vnoise3(p * (5.4 / cellSize) + vec3(11.3, 7.1, 19.7));
+  float bump = (nA * 0.68 + nB * 0.32 - 0.5) * 0.62;
+  float d = 1.0 - smoothstep(0.52, 1.05, dEll + bump);
+  float hLoc = clamp((q.y / max(0.05, rad.y)) * 0.50 + 0.50 + (nA - 0.5) * 0.35, 0.0, 1.0);
+  return vec2(d, hLoc);
 }
 
 // Multi-lobe cumulonimbus tower: flat cloud base + hanging mammatus + bulbous cauliflower turrets + broad anvil crown!
@@ -476,16 +511,34 @@ vec2 sampleCloud(vec3 p) {
     return vec2(clamp(dens, 0.0, 1.0), hOut);
   }
 
-  // ------------------------------------------------------------------ MODE 0: Phase 1 Looming Thundercloud Wall -> Accel Belly -> True Cloud Punch-Through!
+  // ------------------------------------------------------------------ MODE 0: Phase 1 Looming Thundercloud Wall -> Hanging Billowing Pouches -> Multi-Depth Cloud Punch -> Twilight Breakout!
   float h = p.y - uCloudY;
   float dens = 0.0;
   float hN = 0.35;
   float n3 = 0.5;
 
-  if (h >= -12.0 && h <= 76.0) {
-    // Flat sharp cloud base with hanging bulbous mammatus pouches underneath h = 0!
-    float mam = vnoise2(pd.xz * 0.052) * 7.8 + vnoise2(pd.xz * 0.115 + 5.1) * 2.6;
-    float botCut = smoothstep(-mam, 2.0, h);
+  vec3 camToP = p - uCamPos;
+  float tRay = length(camToP);
+  vec3 rayUnit = camToP / max(0.001, tRay);
+  float ndcYEst = dot(rayUnit, uCamUp) / max(0.05, uTanHalfFov) - uShiftY;
+  float viewUp = clamp((ndcYEst + 0.32) / 1.32, 0.0, 1.0);
+
+  // Fade out the Phase-1 overhanging cloud deck cleanly once deep inside Cloud Punch so it NEVER wraps around the camera lens!
+  float deckKeep = (1.0 - smoothstep(0.32, 0.85, uPunchAmt)) * (1.0 - uBreakout * smoothstep(0.15, 0.80, viewUp));
+  if (deckKeep > 0.01 && h >= -42.0 && h <= 76.0 && tRay > 42.0) {
+    // Bold sculpted hanging mammatus/cumulus pouches (22-36m vertical billows with REAL open gaps between them -> NEVER a flat curtain!)
+    float pouchMacro = billowFbm(vec3(pd.x * 0.015, 0.35, pd.z * 0.015));
+    float pouchMed = vnoise2(pd.xz * 0.038 + vec2(4.7, -2.9));
+    float approachK = smoothstep(38.0, 18.0, uCloudY);
+    // Dedicated hanging cloud pouch slightly left-center over the terrace so the terrace visibly plunges into ONE cloud lobe first!
+    vec2 tpRel = (p.xz - vec2(-6.0, 2.0)) / vec2(26.0, 24.0);
+    float centerPouch = exp(-dot(tpRel, tpRel)) * 28.0 * approachK;
+    // Flanking big pouches left & right with deep open valleys between them!
+    vec2 lpRel = (p.xz - vec2(-76.0, -8.0)) / vec2(32.0, 30.0);
+    vec2 rpRel = (p.xz - vec2( 80.0, -4.0)) / vec2(34.0, 30.0);
+    float flankPouches = (exp(-dot(lpRel, lpRel)) * 26.0 + exp(-dot(rpRel, rpRel)) * 28.0) * approachK;
+    float mam = 3.0 + pouchMacro * (8.0 + 18.0 * approachK) + pouchMed * (3.0 + 6.0 * approachK) + centerPouch + flankPouches;
+    float botCut = smoothstep(-mam, 3.5, h);
 
     // Monumental sculpted cumulonimbus wall directly behind the ruined temple (Omen & Liftoff framing!)
     float tW1 = evalCumulonimbus(pd, vec2(-98.0, -126.0), 46.0, uCloudY - 4.0, 56.0, 0.30);
@@ -496,68 +549,92 @@ vec2 sampleCloud(vec3 p) {
     float tNearR = evalCumulonimbus(pd, vec2( 72.0, -52.0), 36.0, uCloudY, 36.0, 0.24);
     float wallEnv = max(max(tW1, tW2), max(max(tW3, tW4), max(tNearL, tNearR)));
 
-    // Overhanging flat-bottomed storm ceiling (h = 0..22m) that presses down during Accel and surrounds camera during Cloud Punch!
-    float deckNoise = vnoise2(pd.xz * 0.022 + vec2(3.1, -2.4));
-    float deckThick = 12.0 + 16.0 * deckNoise;
-    float deckEnv = botCut * (1.0 - smoothstep(deckThick - 4.0, deckThick + 3.0, h)) * smoothstep(0.22, 0.58, deckNoise + 0.14);
+    // Sculpted overhanging storm lobes (keep camera foreground clear with smoothstep(42, 82, tRay)!)
+    float farFromCam = smoothstep(42.0, 82.0, tRay);
+    float deckLobe = smoothstep(0.32, 0.72, pouchMacro * 0.65 + pouchMed * 0.25 + (centerPouch + flankPouches) * 0.025);
+    float deckThick = 16.0 + 20.0 * pouchMacro;
+    float deckEnv = botCut * (1.0 - smoothstep(deckThick - 4.0, deckThick + 4.0, h)) * deckLobe * farFromCam;
 
-    float macroEnv = max(wallEnv, deckEnv * (0.76 + 0.24 * uPunchAmt));
+    float macroEnv = max(wallEnv * (1.0 - uPunchAmt * 0.88), deckEnv) * deckKeep;
     if (macroEnv > 0.04) {
-      n3 = billowFbm(pd * vec3(0.042, 0.052, 0.042));
-      dens = smoothstep(0.36, 0.66, macroEnv * 0.66 + n3 * 0.62) * botCut;
-      hN = clamp(h / max(16.0, wallEnv > deckEnv ? 56.0 : 24.0), 0.0, 1.0);
+      n3 = billowFbm(pd * vec3(0.038, 0.046, 0.038));
+      dens = smoothstep(0.36, 0.64, macroEnv * 0.68 + n3 * 0.58) * botCut;
+      hN = clamp((h + mam * 0.55) / max(18.0, wallEnv > deckEnv ? 58.0 : 32.0), 0.0, 1.0);
     }
   }
 
   // During Cloud Punch-Through (uPunchAmt > 0):
-  // Sculpted dark storm-cloud billows rushing past the camera — ZERO circular bubble, ZERO uniform fog wall!
-  // Uses a crisp billow threshold so distinct 3D cloud masses & wisps sweep around the terrace with irregular openings
-  // along the sightline (applied to BOTH deckEnv and punchDens!), while dense dark clouds behind the terrace swallow the background!
+  // THREE discrete, unmistakable cellular 3D puffy cloud layers rushing downward at 12 fps (ZERO uniform fog soup!):
+  //   1) Near-lens BIG & FAST discrete cloud tufts (t = 32..96m, 78 m/s rush — clear air between puffs, some graze across pillar/terrace!)
+  //   2) Midground medium-speed cloud puffs (t = 88..172m, 44 m/s rush — puffy clusters streaming around the dark silhouette!)
+  //   3) Deep storm backdrop BEHIND the terrace (sculpted billowing cauliflower cloud domes that upper-left lightning ignites from inside!)
   if (uPunchAmt > 0.01) {
-    vec3 pPunch = p + vec3(-uStepTime * uDriftSpeed * 0.85, uStepTime * 34.0, 0.0);
-    float wispN = billowFbm(pPunch * vec3(0.022, 0.024, 0.022));
-    float fineW = vnoise3(pPunch * vec3(0.054, 0.048, 0.054));
-    float rawBillow = wispN * 0.72 + fineW * 0.28;
-
-    // Vertical storm layer centered near the cloud deck (finite vertical slab + billowing tops/bottoms!)
-    float slabY = p.y - (uCloudY + 12.0);
-    float slabMask = smoothstep(-28.0, -4.0, slabY) * (1.0 - smoothstep(22.0, 48.0, slabY));
-
     vec3 targetPt = vec3(uPillarXZ.x, -4.0, uPillarXZ.y);
     vec3 toT = targetPt - uCamPos;
     float segLen = length(toT);
     vec3 segDir = toT / max(1.0, segLen);
-    float proj = dot(p - uCamPos, segDir);
-    float betweenCamAndTerrace = smoothstep(segLen + 6.0, segLen - 30.0, proj) * smoothstep(-4.0, 22.0, proj);
-    vec3 perpV = (p - uCamPos) - segDir * clamp(proj, 0.0, segLen);
+    float proj = dot(camToP, segDir);
+    vec3 perpV = camToP - segDir * clamp(proj, 0.0, segLen);
+    float perpR = length(vec2(perpV.x * 0.72, perpV.y * 0.90));
 
-    // Irregular asymmetric noise warp so clouds weave organically across the sightline (NEVER a round hole!)
-    float irrWarp = (wispN - 0.5) * 52.0 + (fineW - 0.5) * 26.0;
-    float anisoDist = length(vec2(perpV.x * 0.56, perpV.y * 1.15)) + irrWarp;
-    float sightClear = betweenCamAndTerrace * (1.0 - smoothstep(4.0, 68.0, anisoDist));
+    // Breakout opens ragged billowing cloud-dome gaps cleanly from the TOP of the frame downward!
+    float breakOpenTop = uBreakout * smoothstep(0.24, 0.88, viewUp);
 
-    // Apply irregular sightline thinning to base deck too so it never smothers the terrace in a solid blue sheet!
-    dens *= (1.0 - sightClear * uPunchAmt * 0.86);
+    // Layer 1: Near-camera BIG & FAST isolated puffy cloud tufts (t = 34..94m, rush speed 78 m/s)
+    // Pure cellular puffs -> 100% clear air between puffs, NEVER blocks background lightning or terrace silhouette!
+    float dNear = 0.0;
+    float hNear = 0.75;
+    if (tRay > 30.0 && tRay < 98.0) {
+      vec3 pNear = p + vec3(-uStepTime * 3.5, uStepTime * 78.0, 0.0);
+      float nearZone = smoothstep(30.0, 44.0, tRay) * (1.0 - smoothstep(74.0, 98.0, tRay));
+      // Keep ~46% fill on flanks and slightly sparser right on top of terrace so passing puffs graze across it without burying it!
+      float fillN = (perpR < 16.0 ? 0.24 : 0.48) * (1.0 - breakOpenTop * 0.65);
+      vec2 pfN = evalPuffLayer(pNear, 34.0, fillN, 0.30);
+      dNear = pfN.x * nearZone * smoothstep(0.18, 0.68, uPunchAmt);
+      hNear = clamp(0.48 + pfN.y * 0.52, 0.38, 1.0);
+    }
 
-    // Raise the billow threshold gently in front of the terrace so only torn wisps cross it, while outer billows stay thick!
-    float threshShift = sightClear * 0.28;
-    // Overhead clouds open first during rose-gold breakout (uBreakout -> 1)!
-    float breakLift = uBreakout * smoothstep(-8.0, 26.0, p.y - uCamPos.y + 8.0) * 0.36;
-    // Crisp sculpted cloud threshold (distinct billowing cloud masses, NOT uniform screen-wide fog!)
-    float loT = 0.45 + threshShift + breakLift - uPunchAmt * 0.13;
-    float hiT = loT + 0.20;
-    float medium = smoothstep(loT, hiT, rawBillow);
+    // Layer 2: Midground medium-scale, medium-speed rushing cloud tufts (t = 90..172m, rush speed 44 m/s)
+    float dMid = 0.0;
+    float hMid = 0.55;
+    if (tRay > 86.0 && tRay < 176.0) {
+      vec3 pMid = p + vec3(-uStepTime * 2.0, uStepTime * 44.0, 0.0);
+      float midZone = smoothstep(86.0, 108.0, tRay) * (1.0 - smoothstep(150.0, 176.0, tRay));
+      // Keep a cleaner window directly around terrace & upper-left lightning path while surrounding flanks teem with rushing puffs!
+      float fillM = (perpR < 24.0 ? 0.18 : 0.64) * (1.0 - breakOpenTop * 0.68);
+      vec2 pfM = evalPuffLayer(pMid, 42.0, fillM, 0.32);
+      dMid = pfM.x * midZone * smoothstep(0.16, 0.64, uPunchAmt);
+      hMid = clamp(0.28 + pfM.y * 0.62, 0.22, 0.90);
+    }
 
-    // Behind the terrace (proj > segLen): thick dark storm backdrop swallows the distant fire sea rapidly!
-    float behindWall = smoothstep(segLen - 14.0, segLen + 36.0, proj) * smoothstep(0.30, 0.56, rawBillow) * uPunchAmt * (1.0 - uBreakout * 0.78);
-    float nearLens = smoothstep(14.0, 34.0, length(p - uCamPos));
-    float punchDens = max(medium * slabMask * uPunchAmt * 1.15, behindWall) * nearLens;
+    // Layer 3: Deep sculpted storm backdrop BEHIND the terrace (proj > segLen + 4m, slow rush 16 m/s)
+    // Delayed until uPunchAmt > 0.54 so 7.1s Entering frame still reveals glowing fire-sea gaps between hanging pouches!
+    float dBack = 0.0;
+    float hBack = 0.18;
+    float backGate = smoothstep(0.52, 0.88, uPunchAmt);
+    if (backGate > 0.01 && proj > segLen + 2.0) {
+      vec3 pBack = p + vec3(-uStepTime * 1.0, uStepTime * 16.0, 0.0);
+      float backZone = smoothstep(segLen + 2.0, segLen + 20.0, proj);
+      // Giant overlapping storm domes in the deep cloud wall behind the terrace
+      float fillB = 0.88 * (1.0 - breakOpenTop * 0.82);
+      vec2 pfB1 = evalPuffLayer(pBack, 64.0, fillB, 0.34);
+      vec2 pfB2 = evalPuffLayer(pBack + vec3(32.0, 26.0, 28.0), 58.0, fillB * 0.92, 0.33);
+      float domeD = max(pfB1.x, pfB2.x);
+      float domeH = pfB1.x >= pfB2.x ? pfB1.y : pfB2.y;
+      // Continuous dark storm veil behind gaps during 7.3-7.7s (swallows distant fire-sea horizon cleanly);
+      // parts cleanly from the top during 7.9s breakout so REAL open sky cracks appear between sculpted puffy cloud domes!
+      float veilCut = uBreakout > 0.05 ? (1.0 - smoothstep(0.16, 0.56, viewUp + (vnoise2(pBack.xy * 0.018) - 0.5) * 0.35)) : 1.0;
+      float baseVeil = 0.42 * veilCut * (1.0 - uBreakout * 0.45);
+      dBack = backZone * max(domeD, baseVeil) * backGate;
+      hBack = domeD > 0.15 ? clamp(0.10 + domeH * 0.48, 0.05, 0.60) : 0.04;
+    }
 
-    if (punchDens > dens * (1.0 - uBreakout * 0.40)) {
+    float punchDens = max(max(dNear * 1.28, dMid * 1.18), dBack * 1.25);
+    float punchH = (dNear >= dMid && dNear >= dBack) ? hNear : (dMid >= dBack ? hMid : hBack);
+
+    if (punchDens > dens) {
       dens = punchDens;
-      hN = clamp((rawBillow - 0.30) * 1.40 + (p.y - uCloudY) * 0.012, 0.0, 1.0);
-    } else {
-      dens *= (1.0 - uBreakout * 0.40) * nearLens;
+      hN = punchH;
     }
   }
 
@@ -597,13 +674,18 @@ float sampleCloudFast(vec3 p) {
     }
     return d;
   }
+  if (uPunchAmt > 0.25) {
+    // Lightweight billowing shadow/absorption inside cloud punch so rushing tufts & internal lightning sculpt real 3D domes!
+    vec3 pFast = p + vec3(-uStepTime * 1.4, uStepTime * 28.0, 0.0);
+    return smoothstep(0.34, 0.72, vnoise3(pFast * vec3(0.024, 0.022, 0.024))) * uPunchAmt * 0.85;
+  }
   float h = p.y - uCloudY;
-  if (h < -10.0 || h > 74.0) return 0.0;
-  float botCut = smoothstep(-5.0, 2.0, h);
+  if (h < -28.0 || h > 74.0) return 0.0;
+  float botCut = smoothstep(-16.0, 3.0, h);
   float tW2 = evalCumulonimbus(pd, vec2(-18.0, -140.0), 54.0, uCloudY - 4.0, 66.0, 0.36);
   float tW3 = evalCumulonimbus(pd, vec2( 62.0, -132.0), 50.0, uCloudY - 4.0, 60.0, 0.32);
   float tW1 = evalCumulonimbus(pd, vec2(-98.0, -126.0), 46.0, uCloudY - 4.0, 56.0, 0.30);
-  float deck = botCut * (1.0 - smoothstep(14.0, 24.0, h)) * 0.58;
+  float deck = botCut * (1.0 - smoothstep(14.0, 26.0, h)) * 0.58;
   float env = max(max(tW1, max(tW2, tW3)), deck);
   if (env <= 0.04) return 0.0;
   float n = vnoise3(pd * vec3(0.048, 0.056, 0.048));
@@ -631,8 +713,8 @@ void main() {
   float sceneDist = (dMin >= uFar * 0.94 ? 650.0 : dMin) / viewCos;
 
   // Vertical slab AABB intersection to focus all march steps inside the active cloud altitude band!
-  float yMin0 = uPunchAmt > 0.01 ? min(uCloudY - 12.0, uCamPos.y - 54.0) : (uCloudY - 12.0);
-  float yMax0 = uPunchAmt > 0.01 ? max(uCloudY + 74.0, uCamPos.y + 46.0) : (uCloudY + 74.0);
+  float yMin0 = uPunchAmt > 0.01 ? min(uCloudY - 38.0, uCamPos.y - 122.0) : (uCloudY - 38.0);
+  float yMax0 = uPunchAmt > 0.01 ? max(uCloudY + 74.0, uCamPos.y + 62.0) : (uCloudY + 74.0);
   float yMin = uMode > 1.5 ? (uCloudY - 10.5) : (uMode > 0.5 ? (uCloudY - 16.0) : yMin0);
   float yMax = uMode > 1.5 ? (uCloudY + 6.0)  : (uMode > 0.5 ? 72.0 : yMax0);
 
@@ -701,17 +783,21 @@ void main() {
         : (0.14 + 0.86 * smoothstep(0.02, 0.92, hN));
       float litSample = clamp(heightLift * (uMode > 1.5 ? (0.10 + 1.02 * beer) : (0.16 + 0.84 * beer)), 0.0, 1.0);
 
-      // Inside thundercloud punch (uMode == 0 && uPunchAmt > 0): DARK indigo gloom with sculpted billowing wisp layers!
+      // Inside thundercloud punch (uMode == 0 && uPunchAmt > 0):
+      // Strictly DARK storm indigo (darkest 4 levels P0..P3), with CRISP 1-2 step brighter discrete rushing cloud tufts!
       float breakSample = 0.0;
       if (uMode < 0.5 && uPunchAmt > 0.01) {
-        float nearWisp = 1.0 - smoothstep(22.0, 118.0, t);
-        float distGloom = mix(1.0, exp(-max(0.0, t - 36.0) * 0.011), uPunchAmt * (1.0 - uBreakout * 0.55));
-        float wispRelief = clamp(0.06 + hN * 0.36 + beer * 0.34 + nearWisp * 0.24, 0.0, 0.78);
-        float inCloudLit = wispRelief * (0.58 + 0.34 * uBreakout) * distGloom;
-        litSample = mix(litSample, clamp(inCloudLit, 0.02, 0.62), uPunchAmt);
+        // Near & mid discrete puffs (t < 175m) read 1-2 steps brighter (P2..P3) while deep background storm domes stay P0..P1!
+        float nearBoost = 1.0 - smoothstep(42.0, 178.0, t);
+        float tuftLit = clamp(0.02 + hN * 0.34 + nearBoost * 0.24, 0.02, 0.54);
+        litSample = mix(litSample, tuftLit, smoothstep(0.30, 0.78, uPunchAmt));
+        // Subtle twilight glow & crisp slanted sky-light shafts streaming down through parting cloud cracks during breakout!
         if (uBreakout > 0.01) {
-          float upperRay = smoothstep(-0.01, 0.14, rayDir.y);
-          breakSample = uBreakout * upperRay * (0.58 + 0.42 * (1.0 - d * 0.65));
+          float upView = clamp((ndc.y + 0.28) / 1.28, 0.0, 1.0);
+          float bWave = sin((ndc.x * 3.0 - ndc.y * 1.10) * 5.2 + 0.35) * 0.5 + 0.5;
+          float shaft = pow(bWave, 2.5) * smoothstep(0.04, 0.85, upView);
+          float topGlow = smoothstep(0.24, 0.88, upView) * hN;
+          breakSample = uBreakout * clamp(topGlow * 0.52 + shaft * 0.64, 0.0, 0.88);
         }
       }
 
@@ -745,10 +831,14 @@ void main() {
           float d2 = dot(toL, toL);
           float maxD2 = lr * lr * 7.5;
           if (d2 < maxD2) {
-            float att = 1.0 / (1.0 + (d2 / (lr * lr)) * 2.25);
+            float attK = (uMode < 0.5 && uPunchAmt > 0.25) ? 2.85 : 2.25;
+            float att = 1.0 / (1.0 + (d2 / (lr * lr)) * attK);
             float mMid = sampleCloudFast(mix(p, lp, 0.45));
-            float inTrans = exp(-mMid * (uMode > 1.5 ? 1.25 : 1.85));
-            boltSample += bp * att * (0.28 + 0.72 * inTrans) * (uMode > 1.5 ? 1.85 : 1.95);
+            float inTrans = exp(-mMid * (uMode > 1.5 ? 1.25 : 2.15));
+            // Sculpted billow relief inside cloud punch so lightning illuminates cauliflower clouds instead of a smooth sphere!
+            float billowRelief = (uMode < 0.5 && uPunchAmt > 0.25) ? (0.48 + 0.52 * hN) : 1.0;
+            float pBoost = (uMode < 0.5 && uPunchAmt > 0.25) ? 4.40 : (uMode > 1.5 ? 1.85 : 1.95);
+            boltSample += bp * att * (0.22 + 0.78 * inTrans) * billowRelief * pBoost;
           }
         }
       }
@@ -832,51 +922,61 @@ void main() {
     col = mix(col, warmCol, qWarmMix * 0.92);
   }
 
-  // Rose-gold twilight breakout hue shift when emerging from the cloud top
+  // Rose-gold twilight breakout hue shift when emerging from the cloud top (subtle mauve -> rose-gold, never solid beige!)
   if (breakVal > 0.08) {
-    float brkRaw = smoothstep(0.08, 0.80, breakVal) * (1.0 - boltSoft * 0.60);
+    float brkRaw = smoothstep(0.08, 0.88, breakVal) * (1.0 - boltSoft * 0.60);
     float qBrkMix = quantStep(brkRaw, 4.0, b, 0.28) / 4.0;
-    vec3 brkCol = mix(vec3(0.165, 0.080, 0.138), vec3(0.520, 0.195, 0.135), clamp(vTotal * 1.15, 0.0, 1.0));
-    col = mix(col, brkCol, qBrkMix * 0.88);
+    vec3 brkCol = mix(vec3(0.115, 0.062, 0.135), vec3(0.460, 0.178, 0.132), clamp(vTotal * 1.10, 0.0, 1.0));
+    col = mix(col, brkCol, qBrkMix * 0.72);
   }
 
   // Continuous thin 1-2 cloud-px amber dusk rim line strictly along sunlit crest contours (NO Bayer scatter dots, NO thick patches!)
   if (uDuskRim > 0.15 && uMode > 0.5 && uMode < 1.5 && farVal < 0.30) {
-    bool isSeaCrest = (firstSegY < uCloudY + 24.0) && (firstSegY > uCloudY + 3.5) && (segState == 2) && (firstSegAlpha > 0.26) && (firstSegAlpha < 0.44) && (firstSegMaxH > 0.80) && (firstSegBeer > 0.56);
+    bool isSeaCrest = (firstSegY < uCloudY + 24.0) && (firstSegY > uCloudY + 6.5) && (segState == 2) && (firstSegAlpha > 0.26) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.80) && (firstSegBeer > 0.58);
     bool isTowerTop = (firstSegY >= uCloudY + 24.0) && (firstSegAlpha > 0.26) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.78) && (firstSegBeer > 0.58);
     if (isSeaCrest || isTowerTop) {
       vec3 duskLineCol = vec3(0.490, 0.190, 0.118); // crisp 1-2px amber-rose contour line (#d99a5b / #c98a6a post-ACES)
       col = mix(col, duskLineCol, uDuskRim * 0.88 * (1.0 - boltSoft * 0.65));
     }
   }
-
   gl_FragColor = vec4(col * outAlpha, outAlpha);
 }
 `;
 
 // Fullscreen nearest-neighbor composite of low-res cloudRt onto the HDR world buffer
-// Also draws a razor-clean 1-cloud-px continuous dusk-amber top contour strictly along sunlit sky-facing thunderhead crests!
+// Also draws a razor-clean 1-cloud-px continuous dusk-amber top contour strictly along sunlit sky-facing thunderhead crests & breakout cloud domes!
 const COMP_FS = `
 precision highp float;
 uniform sampler2D tClouds;
 uniform vec2 uCloudRes;
 uniform float uDuskRim;
 uniform float uMode;
+uniform float uBreakout;
 varying vec2 vUv;
 void main() {
   vec4 c = texture2D(tClouds, vUv);
   if (c.a <= 0.005) discard;
+  vec2 px = 1.0 / max(uCloudRes, vec2(1.0));
   if (uDuskRim > 0.20 && uMode > 0.5 && uMode < 1.5) {
-    vec2 px = 1.0 / max(uCloudRes, vec2(1.0));
     float aUp1 = texture2D(tClouds, clamp(vUv + vec2(0.0, px.y), vec2(0.0), vec2(1.0))).a;
     // Exact 1 cloud-px continuous TOP silhouette contour facing open twilight sky (only on sunlit crests, NEVER vertical shadow flanks!)
     if (aUp1 < 0.5 && vUv.y > 0.68) {
       float lum = dot(c.rgb, vec3(0.30, 0.35, 0.35));
-      // Only sunlit near/main thunderhead crests (skip pale cool far mountains & deep shadow bellies)
       if (lum > 0.048 && lum < 0.24 && c.b / max(0.001, c.r) < 3.4) {
         vec3 rimLine = vec3(0.490, 0.190, 0.118);
         c.rgb = mix(c.rgb, rimLine, uDuskRim * 0.84);
       }
+    }
+  } else if (uMode < 0.5 && uBreakout > 0.15 && vUv.y > 0.28) {
+    // Breakout parting cloud domes: crisp 1-2 cloud-px continuous bright twilight gold-rose rim along dome tops facing open sky!
+    float aUp1 = texture2D(tClouds, clamp(vUv + vec2(0.0, px.y), vec2(0.0), vec2(1.0))).a;
+    float aUp2 = texture2D(tClouds, clamp(vUv + vec2(0.0, px.y * 2.0), vec2(0.0), vec2(1.0))).a;
+    if (aUp1 < 0.5) {
+      vec3 rimLine = vec3(0.860, 0.420, 0.200);
+      c.rgb = mix(c.rgb, rimLine, uBreakout * 0.94);
+    } else if (aUp2 < 0.5) {
+      vec3 rimLine2 = vec3(0.480, 0.210, 0.145);
+      c.rgb = mix(c.rgb, rimLine2, uBreakout * 0.65);
     }
   }
   gl_FragColor = c;
@@ -951,6 +1051,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         uStars: { value: 0.2 },
         uTime: { value: 0 },
         uPxStep: { value: 2.0 },
+        uBreakout: { value: 0 },
       },
     });
     const skyMesh = new THREE.Mesh(this.quadGeo, this.skyMat);
@@ -1018,6 +1119,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         uCloudRes: { value: new THREE.Vector2(640, 360) },
         uDuskRim: { value: 0.25 },
         uMode: { value: 0 },
+        uBreakout: { value: 0 },
       },
     });
     const compMesh = new THREE.Mesh(this.quadGeo, this.compMat);
@@ -1117,6 +1219,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     su.uStars.value = this.cfg.stars;
     su.uTime.value = time;
     su.uPxStep.value = Math.max(2.0, Math.round((targetRt.height / 360) * (tier === 'mid' ? 2.0 : 1.0)));
+    su.uBreakout.value = this.cfg.breakout;
 
     renderer.setRenderTarget(targetRt);
     renderer.render(this.skyScene, this.orthoCam);
@@ -1146,7 +1249,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         const b = this.bolts[i];
         if (b && b.age < b.life) {
           const u = b.age / b.life;
-          const env = u < 0.22 ? 1.0 : u < 0.45 ? 0.56 : u < 0.65 ? 0.68 : Math.max(0, 1.0 - (u - 0.65) / 0.35) * 0.44;
+          // Crisp 1-2 frame peak -> rapid drop to crevice residual glow (frame 3) -> smooth fade back to brooding dark!
+          const env = u < 0.24 ? 1.0 : u < 0.54 ? 0.40 : Math.max(0, 1.0 - (u - 0.54) / 0.46) * 0.24;
           this.boltPosArr[i].set(b.x, b.y, b.z, b.radius);
           this.boltPowArr[i].set(b.power * env, 0, 0, 0);
         } else {
@@ -1190,6 +1294,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       (this.compMat.uniforms.uCloudRes.value as THREE.Vector2).set(cw, ch);
       this.compMat.uniforms.uDuskRim.value = this.cfg.duskRim;
       this.compMat.uniforms.uMode.value = this.cfg.mode;
+      this.compMat.uniforms.uBreakout.value = this.cfg.breakout;
       renderer.setRenderTarget(targetRt);
       renderer.render(this.compScene, this.orthoCam);
     }
