@@ -1,7 +1,8 @@
 // 第五关 · 许都雪 · 藏刀阁（cx_hall / cx_vault）北墙塌开后的雪夜许都远景（3 draw calls，纯体素大块面）：
-//   1. 阁外覆雪青石庭院与延绵至天边的雪夜许都重檐群（汉魏平直深出檐黑瓦顶 + 屋脊薄雪 + 零斜线阶梯、零逐格碎点）
-//   2. 暖黄木棂灯窗与宫灯自重檐深处透出，与冷月雪夜形成强烈冷暖层次
-//   3. 极远许都城垣、城门望楼与低矮覆雪冬山 360° 封死地平线（一阶段被完好北墙与屋顶严密遮蔽，二阶段北墙塌开后瞬间涌入视野！）
+//   1. 藏刀阁建于高台之上：北缺口外仅留窄石檐台与高台石壁，下方自近及远一层层退低铺开覆雪青石庭院与许都重檐群，
+//      确保 35° 战斗俯视角越过断墙即可俯瞰覆雪屋顶与暖黄灯窗（画面上沿 ≥ 15% 屋外雪顶灯火），低机位全景亦见巍峨雪夜帝都！
+//   2. 汉魏平直深出檐黑瓦顶 + 屋脊厚雪 + 暖黄木棂灯窗与红梅，零斜线阶梯、零逐格碎点。
+//   3. 极远许都城垣、城门望楼与低矮覆雪冬山 360° 封死地平线（一阶段由 CxHallSetpiece 隐藏，二阶段北墙塌开瞬间显现）。
 import * as THREE from 'three';
 import { PLAY, hash } from '../../scenes/props';
 import { MAP_CELL } from '../roomMaps';
@@ -44,7 +45,7 @@ interface BoxRec {
 }
 
 const tmpC = new THREE.Color();
-const tmpSkyNight = new THREE.Color(0x16223c);
+const tmpSkyNight = new THREE.Color(0x142038);
 
 function snowTone(hex: number, t: number): number {
   tmpC.setHex(hex).lerp(tmpSkyNight, Math.max(0, Math.min(0.72, t)));
@@ -82,7 +83,7 @@ function packBoxes(boxes: BoxRec[], shadeFaces: boolean): THREE.BufferGeometry {
   for (const b of boxes) {
     const { x0, y0, z0, x1, y1, z1 } = b;
     const topHex = b.topCol ?? b.col;
-    const mTop = shadeFaces ? 1.12 : 1.0;
+    const mTop = shadeFaces ? 1.14 : 1.0;
     const mS = shadeFaces ? 1.00 : 1.0;
     const mN = shadeFaces ? 0.72 : 1.0;
     const mE = shadeFaces ? 0.88 : 1.0;
@@ -103,7 +104,7 @@ function packBoxes(boxes: BoxRec[], shadeFaces: boolean): THREE.BufferGeometry {
   return geo;
 }
 
-/** Build the snowy midnight Xudu skyline & Cui Manor layered eaves outside cx_hall's north breach (3 draw calls!). */
+/** Build the stepped-down snowy midnight Xudu skyline & Cui Manor layered eaves outside cx_hall's high terrace (3 draw calls!). */
 export function buildCxHallVista(c: Ctx, seed: number, box?: Rect) {
   const L = cxHallLayout(box ?? PLAY);
   const nz = L.northWallZ;
@@ -122,27 +123,28 @@ export function buildCxHallVista(c: Ctx, seed: number, box?: Rect) {
     glowBoxes.push({ x0: Math.min(x0, x1), y0: Math.min(y0, y1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), y1: Math.max(y0, y1), z1: Math.max(z0, z1), col, topCol: col });
   };
 
-  // ================================================================== 0. Snowy Midnight Ground Terrace & Distant Xudu Snowfield
-  // Directly outside the north threshold: snow-covered Cui Manor granite terrace stepping down into the vast winter city!
-  addS(L.northOpenX0 - 4, -0.8, nz - 11.5, L.northOpenX1 + 4, -0.18, nz - 0.15, 0x424d62, 0x8ea4c4);
-  addSnow(L.northOpenX0 - 2, -0.18, nz - 10.5, L.northOpenX1 + 2, -0.10, nz - 0.5, 0xa8bed8);
-  // Wide snowy Xudu city plain stretching out to ±190m (360° horizon seal below y = -1.6m!)
-  addS(-190, -2.6, -190, 190, -1.6, nz - 9.5, 0x22304c, 0x3b4d6e);
-  addS(-190, -2.6, nz - 9.5, L.X0 - 4, -1.6, 80, 0x1a263e, 0x2c3b56);
-  addS(L.x1 + 4, -2.6, nz - 9.5, 190, -1.6, 80, 0x1a263e, 0x2c3b56);
+  // ================================================================== 0. High-Terrace Retaining Wall & Deep Lower Xudu Plain
+  // Narrow dark-granite terrace lip right outside the broken north wall (only 2.0m deep — NEVER a big flat white slab blocking the drop!)
+  addS(L.northOpenX0 - 4, -10.5, nz - 2.0, L.northOpenX1 + 4, -0.22, nz - 0.10, 0x2a3346, 0x4b5c78);
+  addSnow(L.northOpenX0 - 2.5, -0.22, nz - 1.9, L.northOpenX1 + 2.5, -0.12, nz - 0.5, 0xa8c2e0);
+  // Wide snowy Xudu valley floor far below the high terrace (y = -11.5m, sealing 360° horizon cleanly!)
+  addS(-200, -13.5, -200, 200, -11.5, nz - 1.5, 0x162238, 0x253552);
+  addS(-200, -13.5, nz - 1.5, L.X0 - 4, -11.5, 80, 0x141f34, 0x1f2e48);
+  addS(L.x1 + 4, -13.5, nz - 1.5, 200, -11.5, 80, 0x141f34, 0x1f2e48);
 
   // ================================================================== 1. Han-Wei Layered Eave Pavilion Helper (平直深出檐重檐阁)
+  // Designed so BOTH the broad snowy roof tops (seen from 35° top-down combat cam!) AND warm south-facing lattice windows read crisply!
   const addHanBuilding = (
     cx: number, cz: number, hw: number, hd: number, baseY: number, wallH: number, tiers: number,
-    opts: { haze: number; windows: boolean; lantern?: boolean; plum?: boolean; tallTower?: boolean; sIdx: number },
+    opts: { haze: number; windows: boolean; lantern?: boolean; tallTower?: boolean; sIdx: number; brightRoof?: boolean },
   ) => {
     const h = opts.haze;
-    const cPlinth = snowTone(0x4a5264, h);
-    const cWall = snowTone(0x8c96aa, h * 0.85);
-    const cWood = snowTone(0x2a2430, h);
-    const cRed = snowTone(0x6e2428, h * 0.9);
-    const cTile = snowTone(0x1f2638, h);
-    const cSnow = snowTone(0xb8cce4, h * 0.65);
+    const cPlinth = snowTone(0x3a4458, h);
+    const cWall = snowTone(0x6e7c94, h * 0.85);
+    const cWood = snowTone(0x22202c, h);
+    const cRed = snowTone(0x742428, h * 0.88);
+    const cTile = snowTone(0x1d263a, h);
+    const cSnow = snowTone(opts.brightRoof ? 0xcce0f6 : 0xb4cae4, h * 0.62);
 
     // Granite plinth
     addS(cx - hw - 0.4, baseY, cz - hd - 0.4, cx + hw + 0.4, baseY + 0.9, cz + hd + 0.4, cPlinth);
@@ -150,8 +152,7 @@ export function buildCxHallVista(c: Ctx, seed: number, box?: Rect) {
     let cw = hw, cd = hd;
 
     for (let t = 0; t < tiers; t++) {
-      const th = t === 0 ? wallH : wallH * 0.76;
-      // Wall body (whitewashed plaster + dark timber corner pilasters + crimson cornice)
+      const th = t === 0 ? wallH : wallH * 0.74;
       addS(cx - cw, y, cz - cd, cx + cw, y + th, cz + cd, cWall, cWood);
       addS(cx - cw - 0.15, y, cz + cd - 0.2, cx - cw + 0.5, y + th, cz + cd + 0.15, cRed);
       addS(cx + cw - 0.5, y, cz + cd - 0.2, cx + cw + 0.15, y + th, cz + cd + 0.15, cRed);
@@ -159,107 +160,122 @@ export function buildCxHallVista(c: Ctx, seed: number, box?: Rect) {
 
       // Warm glowing Han amber lattice windows on the south-facing facade (+z)
       if (opts.windows) {
-        const winN = Math.max(1, Math.min(5, Math.floor((cw * 2) / 3.8)));
+        const winN = Math.max(2, Math.min(5, Math.floor((cw * 2) / 3.4)));
         for (let i = 0; i < winN; i++) {
-          if (hash(seed, opts.sIdx * 31 + t * 11 + i, 7) < 0.24) continue;
-          const frac = winN === 1 ? 0 : (i / (winN - 1) - 0.5) * 1.45;
-          const wx = cx + frac * (cw - 1.2);
-          const wy0 = y + th * 0.28, wy1 = y + th * 0.72;
-          const ww = Math.min(1.15, cw * 0.26);
-          const wCol = hash(seed, opts.sIdx + i, 19) < 0.35 ? 0xf2b44c : 0xe09638;
-          addG(wx - ww, wy0, cz + cd + 0.02, wx + ww, wy1, cz + cd + 0.14, wCol);
+          if (hash(seed, opts.sIdx * 31 + t * 11 + i, 7) < 0.16) continue;
+          const frac = winN === 1 ? 0 : (i / (winN - 1) - 0.5) * 1.48;
+          const wx = cx + frac * (cw - 1.0);
+          const wy0 = y + th * 0.24, wy1 = y + th * 0.78;
+          const ww = Math.min(1.18, cw * 0.26);
+          const wCol = hash(seed, opts.sIdx + i, 19) < 0.4 ? 0xffbe52 : 0xf29f38;
+          addG(wx - ww, wy0, cz + cd + 0.02, wx + ww, wy1, cz + cd + 0.18, wCol);
         }
       }
 
       y += th;
-      // Heavy flat Han-Wei overhanging black-tile eave + luminous moonlit snow rim!
+      // Heavy flat Han-Wei overhanging dark-tile eave + broad luminous moonlit snow roof bands (clearly legible from 35° top-down!)
       const ov = 1.15;
-      addS(cx - cw - ov, y, cz - cd - ov, cx + cw + ov, y + 0.55, cz + cd + ov, cTile);
-      addSnow(cx - cw - ov + 0.1, y + 0.55, cz + cd + ov - 0.55, cx + cw + ov - 0.1, y + 0.85, cz + cd + ov + 0.02, cSnow);
+      addS(cx - cw - ov, y, cz - cd - ov, cx + cw + ov, y + 0.52, cz + cd + ov, cTile, snowTone(0x28354e, h));
+      // Broad bright snow strips along both south & north roof slopes so top-down combat cam unmistakably reads snow-laden Chinese roofs!
+      addSnow(cx - cw - ov + 0.12, y + 0.52, cz + cd - 0.35, cx + cw + ov - 0.12, y + 0.78, cz + cd + ov + 0.02, cSnow);
+      addSnow(cx - cw - ov + 0.12, y + 0.52, cz - cd - ov, cx + cw + ov - 0.12, y + 0.78, cz - cd + 0.25, snowTone(0x9ab4d4, h * 0.65));
       // Stepped upper roof tier
-      addS(cx - cw - ov * 0.5, y + 0.55, cz - cd - ov * 0.5, cx + cw + ov * 0.5, y + 1.25, cz + cd + ov * 0.5, cTile);
-      addSnow(cx - cw - ov * 0.45, y + 1.25, cz + cd + ov * 0.15, cx + cw + ov * 0.45, y + 1.52, cz + cd + ov * 0.52, cSnow);
+      addS(cx - cw - ov * 0.52, y + 0.52, cz - cd - ov * 0.52, cx + cw + ov * 0.52, y + 1.18, cz + cd + ov * 0.52, cTile, snowTone(0x324260, h));
+      addSnow(cx - cw - ov * 0.48, y + 1.18, cz + cd * 0.15, cx + cw + ov * 0.48, y + 1.44, cz + cd + ov * 0.52, cSnow);
 
-      // Hanging glowing silk lantern under lower eave
+      // Hanging glowing silk lanterns under lower eave
       if (opts.lantern && t === 0) {
-        for (const s of [-0.65, 0.65]) {
+        for (const s of [-0.62, 0.0, 0.62]) {
           const lx = cx + s * cw;
-          addG(lx - 0.26, y - 0.95, cz + cd + 0.55, lx + 0.26, y - 0.25, cz + cd + 1.05, 0xffbe54);
+          addG(lx - 0.28, y - 0.95, cz + cd + 0.48, lx + 0.28, y - 0.22, cz + cd + 1.02, 0xffc658);
         }
       }
 
-      y += 1.25;
-      cw *= 0.76;
-      cd *= 0.76;
+      y += 1.18;
+      cw *= 0.74;
+      cd *= 0.74;
     }
 
-    // Flat heavy Han roof ridge + snow cap
-    addS(cx - cw - 0.4, y, cz - 0.5, cx + cw + 0.4, y + 0.8, cz + 0.5, cTile);
-    addSnow(cx - cw - 0.2, y + 0.8, cz - 0.35, cx + cw + 0.2, y + 1.05, cz + 0.35, cSnow);
+    // Broad snow-capped Han roof ridge (clear crisp white ridge bar from above!)
+    addS(cx - cw - 0.4, y, cz - 0.65, cx + cw + 0.4, y + 0.72, cz + 0.65, cTile);
+    addSnow(cx - cw - 0.25, y + 0.72, cz - 0.48, cx + cw + 0.25, y + 1.02, cz + 0.48, cSnow);
     if (opts.tallTower) {
-      addS(cx - cw * 0.55, y + 0.8, cz - 0.55, cx + cw * 0.55, y + 1.5, cz + 0.55, cTile);
+      addS(cx - cw * 0.55, y + 0.72, cz - 0.55, cx + cw * 0.55, y + 1.5, cz + 0.55, cTile);
     }
   };
 
-  // ================================================================== 2. Near Courtyard Framing (z = nz - 10 .. nz - 22)
-  // Low snow-capped Cui Manor garden wall + flanking winter crimson plum trees right outside the broken north wall!
-  addS(L.cx - 30, -0.5, nz - 11.2, L.cx - 6.5, 1.35, nz - 10.2, 0x6a768e, 0x9ab0ce);
-  addS(L.cx + 6.5, -0.5, nz - 11.2, L.cx + 30, 1.35, nz - 10.2, 0x6a768e, 0x9ab0ce);
-  addSnow(L.cx - 30, 1.35, nz - 11.4, L.cx - 6.5, 1.62, nz - 10.0, 0xc2d6ec);
-  addSnow(L.cx + 6.5, 1.35, nz - 11.4, L.cx + 30, 1.62, nz - 10.0, 0xc2d6ec);
-  // Two sculptural gnarled snow-dusted crimson winter plum trees flanking the open vista (stepped voxel boughs, never flat slabs!)
-  for (const [px, pz, s] of [[L.cx - 10.5, nz - 7.4, 1], [L.cx + 11.2, nz - 8.2, -1]] as const) {
-    addS(px - 0.32, -0.2, pz - 0.32, px + 0.32, 1.8, pz + 0.32, CX.plumD);
-    addS(px - 0.25 + s * 0.45, 1.5, pz - 0.25, px + 0.25 + s * 0.45, 3.2, pz + 0.25, CX.plum);
-    addS(px - 1.8, 2.0, pz - 0.22, px + 1.8, 2.38, pz + 0.22, CX.plumD);
-    // Three stepped asymmetric crimson plum blossom clusters topped with moonlit snow!
+  // ================================================================== 2. TIER 1 — Directly Below High Terrace (z = nz - 5.5 .. nz - 14.5)
+  // Built at baseY = -7.6..-8.4m so their snowy roofs & glowing amber windows/eave lanterns sit at y = -3.8m .. -0.2m!
+  // -> In 35° top-down combat cam (top edge ray looks down at 11.3°), the player looks DIRECTLY OVER the broken north wall onto snowy roofs AND warm glowing windows/lanterns!
+  addHanBuilding(L.cx - 10.2, nz - 7.8,  5.6, 3.2, -7.6, 3.2, 2, { haze: 0.03, windows: true, lantern: true, sIdx: 101, brightRoof: true });
+  addHanBuilding(L.cx + 0.4,  nz - 8.8,  5.8, 3.3, -8.2, 3.1, 2, { haze: 0.04, windows: true, lantern: true, sIdx: 102, brightRoof: true });
+  addHanBuilding(L.cx + 11.0, nz - 7.6,  5.4, 3.1, -7.4, 3.2, 2, { haze: 0.03, windows: true, lantern: true, sIdx: 103, brightRoof: true });
+  // Glowing amber courtyard stone-lanterns & warm clerestory dormer lights tucked right under Tier-1 eaves so top-down combat cam ALWAYS sees warm golden lights among the snowy Xudu roofs!
+  for (const [gx, gy, gz, w, h] of [
+    [L.cx - 12.2, -3.2, nz - 4.2, 0.95, 0.95],
+    [L.cx - 8.2,  -3.2, nz - 4.2, 0.95, 0.95],
+    [L.cx - 2.2,  -3.6, nz - 5.0, 1.05, 0.95],
+    [L.cx + 2.6,  -3.6, nz - 5.0, 1.05, 0.95],
+    [L.cx + 8.8,  -3.1, nz - 4.1, 0.95, 0.95],
+    [L.cx + 12.6, -3.1, nz - 4.1, 0.95, 0.95],
+    // Mid-courtyard warm window/lantern bands visible in top-down northern view
+    [L.cx - 15.0, -4.4, nz - 16.5, 1.4, 1.1],
+    [L.cx - 4.8,  -4.8, nz - 18.0, 1.5, 1.1],
+    [L.cx + 5.6,  -4.6, nz - 17.0, 1.5, 1.1],
+    [L.cx + 14.8, -4.4, nz - 16.5, 1.4, 1.1],
+  ] as const) {
+    addG(gx - w * 0.5, gy, gz - 0.35, gx + w * 0.5, gy + h, gz + 0.35, 0xffbe4a);
+    addS(gx - w * 0.65, gy + h, gz - 0.45, gx + w * 0.65, gy + h + 0.25, gz + 0.45, 0x222c42, 0xc8ddf4);
+  }
+  // Lower snow-dusted crimson plum trees perched on the lower terrace courtyard flanking the near roofs!
+  for (const [px, pz, s] of [[L.cx - 17.5, nz - 7.0, 1], [L.cx + 18.0, nz - 7.2, -1]] as const) {
+    addS(px - 0.35, -6.5, pz - 0.35, px + 0.35, -2.2, pz + 0.35, CX.plumD);
+    addS(px - 1.8, -2.5, pz - 0.25, px + 1.8, -2.0, pz + 0.25, CX.plumD);
     for (const [bx, by, bz, rw, rh, rd] of [
-      [s * 0.4, 3.0, 0.0, 1.6, 0.85, 1.3],
-      [-s * 1.4, 2.3, 0.3, 1.35, 0.72, 1.1],
-      [s * 1.6, 2.5, -0.3, 1.25, 0.70, 1.05],
+      [s * 0.4, -1.8, 0.0, 1.9, 0.9, 1.5],
+      [-s * 1.4, -2.4, 0.3, 1.5, 0.75, 1.2],
     ] as const) {
-      addS(px + bx - rw, by, pz + bz - rd, px + bx + rw, by + rh, pz + bz + rd, 0x9c2438, 0xc8344c);
-      addSnow(px + bx - rw * 0.82, by + rh, pz + bz - rd * 0.82, px + bx + rw * 0.82, by + rh + 0.24, pz + bz + rd * 0.82, 0xd4e6f8);
+      addS(px + bx - rw, by, pz + bz - rd, px + bx + rw, by + rh, pz + bz + rd, 0xa8263c, 0xd43a54);
+      addSnow(px + bx - rw * 0.8, by + rh, pz + bz - rd * 0.8, px + bx + rw * 0.8, by + rh + 0.26, pz + bz + rd * 0.8, 0xd8eafc);
     }
   }
-  // Flanking near Cui Manor side pavilions framing the view outward
-  addHanBuilding(L.cx - 24.5, nz - 18.0, 8.0, 5.2, -1.6, 4.2, 2, { haze: 0.08, windows: true, lantern: true, sIdx: 1 });
-  addHanBuilding(L.cx + 25.5, nz - 17.0, 8.2, 5.2, -1.6, 4.4, 2, { haze: 0.08, windows: true, lantern: true, sIdx: 2 });
+  // Flanking near side wings framing both left & right edges of the breach
+  addHanBuilding(L.cx - 24.5, nz - 14.5, 7.6, 4.4, -7.2, 3.6, 2, { haze: 0.06, windows: true, lantern: true, sIdx: 1, brightRoof: true });
+  addHanBuilding(L.cx + 25.0, nz - 14.0, 7.6, 4.4, -7.2, 3.6, 2, { haze: 0.06, windows: true, lantern: true, sIdx: 2, brightRoof: true });
 
-  // ================================================================== 3. Mid-Distance Layered Xudu Eaves (重檐一层层退远!)
-  // Row A (z = nz - 28 .. -36): stately noble roofs stepping lower in center so deep vista flows cleanly
-  addHanBuilding(L.cx - 14.0, nz - 30.0, 8.5, 5.2, -1.6, 3.8, 2, { haze: 0.16, windows: true, lantern: true, sIdx: 3 });
-  addHanBuilding(L.cx + 1.5,  nz - 33.5, 9.2, 5.4, -1.6, 3.4, 2, { haze: 0.18, windows: true, lantern: true, sIdx: 4 });
-  addHanBuilding(L.cx + 17.0, nz - 29.0, 8.4, 5.0, -1.6, 3.9, 2, { haze: 0.16, windows: true, lantern: true, sIdx: 5 });
-  addHanBuilding(L.cx - 35.0, nz - 34.0, 9.5, 5.5, -1.6, 4.2, 2, { haze: 0.22, windows: true, sIdx: 6 });
-  addHanBuilding(L.cx + 36.0, nz - 35.0, 9.5, 5.5, -1.6, 4.2, 2, { haze: 0.22, windows: true, sIdx: 7 });
+  // ================================================================== 3. TIER 2 — Stepped-Down Mid Xudu Eaves (z = nz - 19 .. nz - 34)
+  // Stepped deeper down (-10.2..-11.2m base -> roofs at y = -4.5m .. +0.2m) so combat cam sees a second receding layer of snowy roofs & glowing windows!
+  addHanBuilding(L.cx - 15.5, nz - 21.5, 7.2, 4.2, -10.2, 3.6, 2, { haze: 0.12, windows: true, lantern: true, sIdx: 3, brightRoof: true });
+  addHanBuilding(L.cx - 3.0,  nz - 23.0, 7.0, 4.2, -10.8, 3.5, 2, { haze: 0.14, windows: true, lantern: true, sIdx: 4, brightRoof: true });
+  addHanBuilding(L.cx + 9.5,  nz - 21.8, 7.2, 4.2, -10.4, 3.6, 2, { haze: 0.12, windows: true, lantern: true, sIdx: 5, brightRoof: true });
+  addHanBuilding(L.cx + 22.0, nz - 24.0, 7.5, 4.4, -10.2, 3.8, 2, { haze: 0.15, windows: true, sIdx: 6 });
+  addHanBuilding(L.cx - 31.0, nz - 26.0, 8.2, 4.6, -10.0, 4.0, 2, { haze: 0.16, windows: true, sIdx: 7 });
 
-  // Row B (z = nz - 52 .. -64): soaring second tier of snow-rimmed Xudu palaces & bell towers!
-  addHanBuilding(L.cx - 26.0, nz - 54.0, 11.5, 6.2, -1.6, 4.8, 3, { haze: 0.30, windows: true, sIdx: 8 });
-  addHanBuilding(L.cx - 6.0,  nz - 58.0, 11.0, 6.2, -1.6, 4.6, 3, { haze: 0.32, windows: true, tallTower: true, sIdx: 9 });
-  addHanBuilding(L.cx + 15.0, nz - 55.0, 11.8, 6.4, -1.6, 5.0, 3, { haze: 0.30, windows: true, sIdx: 10 });
-  addHanBuilding(L.cx + 38.0, nz - 58.0, 12.0, 6.4, -1.6, 4.8, 2, { haze: 0.34, windows: true, sIdx: 11 });
-  addHanBuilding(L.cx - 48.0, nz - 58.0, 12.0, 6.4, -1.6, 4.8, 2, { haze: 0.34, windows: true, sIdx: 12 });
+  // Row B (z = nz - 38 .. nz - 56): stately multi-tiered Xudu palaces & towers rising for low-angle vista & shift panorama!
+  addHanBuilding(L.cx - 24.0, nz - 42.0, 10.5, 5.8, -11.5, 4.8, 3, { haze: 0.24, windows: true, sIdx: 8 });
+  addHanBuilding(L.cx - 5.0,  nz - 46.0, 10.8, 5.8, -11.5, 5.0, 3, { haze: 0.26, windows: true, tallTower: true, sIdx: 9 });
+  addHanBuilding(L.cx + 15.0, nz - 43.0, 10.8, 5.8, -11.5, 4.8, 3, { haze: 0.24, windows: true, sIdx: 10 });
+  addHanBuilding(L.cx + 36.0, nz - 46.0, 11.2, 6.0, -11.5, 4.6, 2, { haze: 0.28, windows: true, sIdx: 11 });
+  addHanBuilding(L.cx - 44.0, nz - 46.0, 11.2, 6.0, -11.5, 4.6, 2, { haze: 0.28, windows: true, sIdx: 12 });
 
-  // Row C (z = nz - 84 .. -98): distant snowy Xudu palace silhouette ridge
-  addHanBuilding(L.cx - 38.0, nz - 86.0, 16.0, 7.5, -1.6, 5.5, 3, { haze: 0.48, windows: true, sIdx: 13 });
-  addHanBuilding(L.cx - 10.0, nz - 92.0, 15.0, 7.5, -1.6, 6.2, 3, { haze: 0.50, windows: true, tallTower: true, sIdx: 14 });
-  addHanBuilding(L.cx + 22.0, nz - 88.0, 16.5, 7.5, -1.6, 5.8, 3, { haze: 0.48, windows: true, sIdx: 15 });
-  addHanBuilding(L.cx + 54.0, nz - 90.0, 15.5, 7.5, -1.6, 5.2, 2, { haze: 0.52, windows: false, sIdx: 16 });
+  // Row C (z = nz - 72 .. nz - 88): distant snowy Xudu palace silhouette ridge
+  addHanBuilding(L.cx - 36.0, nz - 74.0, 15.0, 7.0, -11.5, 5.8, 3, { haze: 0.42, windows: true, sIdx: 13 });
+  addHanBuilding(L.cx - 8.0,  nz - 80.0, 14.5, 7.0, -11.5, 6.5, 3, { haze: 0.44, windows: true, tallTower: true, sIdx: 14 });
+  addHanBuilding(L.cx + 22.0, nz - 76.0, 15.5, 7.0, -11.5, 6.0, 3, { haze: 0.42, windows: true, sIdx: 15 });
+  addHanBuilding(L.cx + 52.0, nz - 78.0, 14.5, 7.0, -11.5, 5.2, 2, { haze: 0.46, windows: false, sIdx: 16 });
 
   // ================================================================== 4. Far Xudu Outer City Wall & Low Snow-Dusted Winter Mountains
-  addS(-175, -2.0, nz - 124, 175, 5.5, nz - 118, snowTone(0x28344c, 0.58), snowTone(0x526482, 0.5));
+  addS(-180, -12.0, nz - 118, 180, 1.5, nz - 112, snowTone(0x28344c, 0.56), snowTone(0x526482, 0.48));
   for (const gx of [-62, -16, 28, 72]) {
-    addS(L.cx + gx - 6.5, 5.5, nz - 125, L.cx + gx + 6.5, 11.8, nz - 117, snowTone(0x222e46, 0.60));
-    addSnow(L.cx + gx - 7.5, 11.8, nz - 125.5, L.cx + gx + 7.5, 12.6, nz - 116.5, snowTone(0x7c96ba, 0.45));
+    addS(L.cx + gx - 6.5, 1.5, nz - 119, L.cx + gx + 6.5, 8.5, nz - 111, snowTone(0x222e46, 0.58));
+    addSnow(L.cx + gx - 7.5, 8.5, nz - 119.5, L.cx + gx + 7.5, 9.4, nz - 110.5, snowTone(0x7c96ba, 0.44));
   }
-  // Low stepped snowy winter ridge on the far northern horizon
   const ridgeSteps: ReadonlyArray<readonly [number, number, number]> = [
-    [-150, -85, 16], [-90, -35, 22], [-40, 20, 17], [15, 75, 24], [70, 150, 18],
+    [-160, -85, 12], [-90, -35, 18], [-40, 20, 13], [15, 75, 20], [70, 160, 14],
   ];
   for (const [rx0, rx1, rh] of ridgeSteps) {
-    addS(rx0, -2.0, nz - 165, rx1, rh, nz - 142, snowTone(0x1e2c48, 0.65), snowTone(0x546c92, 0.55));
-    addSnow(rx0 + 4, rh, nz - 158, rx1 - 4, rh + 1.4, nz - 146, snowTone(0x6e88ae, 0.52));
+    addS(rx0, -12.0, nz - 165, rx1, rh, nz - 140, snowTone(0x1e2c48, 0.64), snowTone(0x546c92, 0.54));
+    addSnow(rx0 + 4, rh, nz - 156, rx1 - 4, rh + 1.4, nz - 144, snowTone(0x6e88ae, 0.50));
   }
 
   // ================================================================== 5. Pack into ONLY 3 Draw Calls!

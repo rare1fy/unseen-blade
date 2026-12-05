@@ -107,14 +107,22 @@ function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
         const edge = x < L.mainX0 + 0.5 || x > L.mainX1 - 0.5 || z > L.sternZ1 - 0.5;
         const runner = mx >= 2.1 && mx <= 2.38 && z > L.sternZ0 && z < L.sternZ1 - 1.2;
         const rib = ((Z % 48) + 48) % 48 <= 1 && mx < 9.8 && z > L.sternZ0 + 0.2 && z < L.sternZ1 - 0.8;
-        const body = mx < 2.1 ? 0x5c5b62 : 0x4f525a;
-        w.set(X, -1, Z, edge ? WL.tar : runner ? WL.redD : rib ? 0x262930 : deckBoard(Z, X, 52, body, 0x2c3038));
+        // Orthogonal warm lantern light pools around deck braziers & main watchtower mast lantern!
+        const warmPool = (Math.abs(x - (L.mainX0 + 1.8)) < 2.2 && Math.abs(z - (L.sternZ1 - 1.8)) < 2.2)
+          || (Math.abs(x - (L.mainX1 - 1.8)) < 2.2 && Math.abs(z - (L.sternZ1 - 1.8)) < 2.2)
+          || (Math.abs(x - (L.mastX + 1.6)) < 2.6 && Math.abs(z - L.mastZ) < 2.6);
+        const body = warmPool ? 0x8e6b46 : (mx < 2.1 ? 0x765a44 : 0x664d3b);
+        const seam = warmPool ? 0x4c3724 : 0x32241b;
+        w.set(X, -1, Z, edge ? WL.tar : runner ? WL.red : rib ? 0x2a1f18 : deckBoard(Z, X, 52, body, seam));
       } else {
         const edge = x < L.eastX0 + 0.48 || (x > L.eastX1 - 0.48 && !(z >= L.exitEZ0 && z <= L.exitEZ1))
           || z > L.eastZ1 - 0.48 || (z < L.eastZ0 + 0.48 && !(x >= L.exitNX0 && x <= L.exitNX1));
         const rib = ((Z % 42) + 42) % 42 <= 1 && x > L.eastX0 + 0.7 && x < L.eastX1 - 0.7 && z > L.eastZ0 + 0.8 && z < L.eastZ1 - 0.8;
-        const body = 0x5b5046;
-        w.set(X, -1, Z, edge ? WL.tar : rib ? 0x2a2420 : deckBoard(Z, X, 44, body, 0x332b26));
+        const warmPool = (Math.abs(x - (L.eastX1 - 1.8)) < 2.2 && (Math.abs(z - (L.eastZ0 + 1.8)) < 2.2 || Math.abs(z - (L.eastZ1 - 1.8)) < 2.2))
+          || (Math.abs(x - L.eastMastX) < 2.6 && Math.abs(z - L.eastMastZ) < 2.6);
+        const body = warmPool ? 0x94734d : 0x725b46;
+        const seam = warmPool ? 0x4e3a26 : 0x362a20;
+        w.set(X, -1, Z, edge ? WL.tar : rib ? 0x2c221b : deckBoard(Z, X, 44, body, seam));
       }
     }
     return;
@@ -191,30 +199,30 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
       if (v.c !== WATER_MARK || voxY(k) !== -1) continue;
       w.set(voxX(k), -1, voxZ(k), null);
     }
-    // Build low ship gunwale rails (低舷栏, max y = 7 => 0.49m — never obstructs 35° combat view or fleet vista!)
+    // Build low ship gunwale rails (低舷栏, West rail kept extra low max y = 4 => 0.28m so combat cam looks straight onto dark river water!)
     const railX = (wx0: number, wx1: number, wz: number) => {
       const X0 = M(wx0), X1 = M(wx1), Z = M(wz);
-      w.box(X0, 0, Z - 1, X1, 3, Z + 1, WL.tar);
-      w.box(X0, 4, Z - 1, X1, 5, Z + 1, WL.red);
-      w.box(X0, 6, Z - 1, X1, 6, Z + 1, WL.woodL);
+      w.box(X0, 0, Z - 1, X1, 2, Z + 1, WL.tar);
+      w.box(X0, 3, Z - 1, X1, 4, Z + 1, WL.red);
+      w.box(X0, 5, Z - 1, X1, 5, Z + 1, WL.woodL);
       for (let x = X0 + 4; x <= X1 - 4; x += 24) {
-        w.box(x - 1, 0, Z - 1, x + 1, 8, Z + 1, WL.tar);
-        w.box(x - 1, 9, Z - 1, x + 1, 9, Z + 1, WL.ironL);
+        w.box(x - 1, 0, Z - 1, x + 1, 6, Z + 1, WL.tar);
+        w.box(x - 1, 7, Z - 1, x + 1, 7, Z + 1, WL.ironL);
       }
     };
-    const railZ = (wx: number, wz0: number, wz1: number) => {
+    const railZ = (wx: number, wz0: number, wz1: number, extraLow = false) => {
       const X = M(wx), Z0 = M(wz0), Z1 = M(wz1);
-      w.box(X - 1, 0, Z0, X + 1, 3, Z1, WL.tar);
-      w.box(X - 1, 4, Z0, X + 1, 5, Z1, WL.red);
-      w.box(X - 1, 6, Z0, X + 1, 6, Z1, WL.woodL);
+      w.box(X - 1, 0, Z0, X + 1, extraLow ? 1 : 2, Z1, WL.tar);
+      w.box(X - 1, extraLow ? 2 : 3, Z0, X + 1, extraLow ? 3 : 4, Z1, WL.red);
+      w.box(X - 1, extraLow ? 4 : 5, Z0, X + 1, extraLow ? 4 : 5, Z1, WL.woodL);
       for (let z = Z0 + 4; z <= Z1 - 4; z += 24) {
-        w.box(X - 1, 0, z - 1, X + 1, 8, z + 1, WL.tar);
-        w.box(X - 1, 9, z - 1, X + 1, 9, z + 1, WL.ironL);
+        w.box(X - 1, 0, z - 1, X + 1, extraLow ? 5 : 6, z + 1, WL.tar);
+        w.box(X - 1, extraLow ? 6 : 7, z - 1, X + 1, extraLow ? 6 : 7, z + 1, WL.ironL);
       }
     };
     const L = flagshipLayout(sh.box);
-    // Main Flagship permanent stern gunwales (West & South)
-    railZ(L.mainX0, L.sternZ0, L.sternZ1);
+    // Main Flagship permanent stern gunwales (extra-low West rail reveals the dark Yangtze water & port warships clearly!)
+    railZ(L.mainX0, L.sternZ0, L.sternZ1, true);
     railX(L.mainX0, L.mainX1, L.sternZ1);
     // East Chained Warship permanent gunwales (East with gap for row-10 exit, South, North prow flanking back exit, West north of stern)
     railZ(L.eastX1, L.eastZ0, L.exitEZ0 - 0.35);

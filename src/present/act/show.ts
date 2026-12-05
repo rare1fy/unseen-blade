@@ -6995,6 +6995,11 @@ export class ActShow {
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
+        setOutdoorSky: (on: boolean) => {
+          if (!this.stage) return;
+          const md = this.stage.def.mood;
+          applyMood(on ? md : { ...md, sky: false, bg: 0x1a120f, fog: 0x261a15, fogD: 0.009 });
+        },
       }, playCxIntro);
       if (playCxIntro) {
         const def = ROSTER.find(d => d.id === 'cx_boss');
@@ -14860,6 +14865,7 @@ export class ActShow {
       if (!bladeBusy() || this.flagshipSetpiece.shiftActive) this.flagshipSetpiece.update(rdt, skip);
       if (this.flagshipSetpiece.introActive) {
         this.hud.on = false;
+        this.banner.hide();
       } else if (wasIntro) {
         this.hud.on = true;
         if (this.phase === 'intro' && !this.heardWalk) {
@@ -14881,6 +14887,7 @@ export class ActShow {
       if (this.cxIntroCui) this.cxIntroCui.update(rdt);
       if (this.cxHallSetpiece.introActive) {
         this.hud.on = false;
+        this.banner.hide();
       } else if (wasIntro) {
         if (this.cxIntroCui) { this.cxIntroCui.dispose(); this.cxIntroCui = null; }
         this.hud.on = true;
