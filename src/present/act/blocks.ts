@@ -241,10 +241,10 @@ export class Blocks {
     if (o.tumble) {
       const sA = (p.id & 1) ? 1 : -1;
       const sB = (p.id & 2) ? 1 : -1;
-      p.tumble = [sA * (2.1 + (p.id % 3) * 0.65), sB * (1.8 + ((p.id >> 1) % 3) * 0.55)];
+      p.tumble = [sA * (2.6 + (p.id % 3) * 0.65), sB * (2.1 + ((p.id >> 1) % 3) * 0.55)];
     }
     p.then = () => {
-      p.state = 'going'; p.t = 0; p.vy = o.tumble ? 0.55 : 0;
+      p.state = 'going'; p.t = 0; p.vy = o.tumble ? 1.15 : 0;
       const grid = this.host.grid(); if (grid) { grid.setPit(r, p.pit); this.host.refreshNav(); }
       this.host.sunk(r);
       const c = V3((r.x0 + r.x1) / 2, p.g.position.y, (r.z0 + r.z1) / 2);
@@ -506,18 +506,18 @@ export class Blocks {
         if (p.tele) { const k = Math.min(1, p.t / p.warn); const g = p.tele.g; p.tele.set(g.position.x, g.position.z, g.rotation.y, k, p.quietWarn ? undefined : p.warn - p.t); p.tele.update(dt); }
         if (p.t >= p.warn) { const f = p.then; p.then = null; if (p.kind === 'floor') { if (p.quietWarn) { p.tele?.dispose(); p.tele = null; } else p.tele?.flash(); } f?.(); }
       } else if (p.state === 'going') {
-        // the thick slab tumbles / flips down into the molten pit, splashing orange voxel cubes on impact!
-        p.t += dt; p.vy -= 14.5 * dt; p.g.position.y += p.vy * dt;
+        // the thick slab kicks up slightly, tumbles/flips on edge into the molten pit, and splashes orange voxel cubes on impact!
+        p.t += dt; p.vy -= (p.tumble ? 12.8 : 16) * dt; p.g.position.y += p.vy * dt;
         if (p.tumble) {
           p.g.rotation.x += dt * p.tumble[0];
           p.g.rotation.z += dt * p.tumble[1];
         } else {
           p.g.rotation.z += dt * 0.5 * ((p.id & 1) ? 1 : -1);
         }
-        if (!p.splashed && p.splash && p.rect && p.g.position.y < -0.45) {
+        if (!p.splashed && p.splash && p.rect && p.g.position.y < -0.42) {
           p.splashed = true;
-          const c = V3((p.rect.x0 + p.rect.x1) * 0.5, -0.52, (p.rect.z0 + p.rect.z1) * 0.5);
-          this.debris.burst(c, p.splash, { n: 10, big: 4, speed: 3.4, up: 4.9, spread: Math.max(0.55, (p.rect.x1 - p.rect.x0) * 0.35), size: 0.11, floor: -0.68 });
+          const c = V3((p.rect.x0 + p.rect.x1) * 0.5, -0.50, (p.rect.z0 + p.rect.z1) * 0.5);
+          this.debris.burst(c, p.splash, { n: 12, big: 4, speed: 3.6, up: 5.4, spread: Math.max(0.55, (p.rect.x1 - p.rect.x0) * 0.36), size: 0.12, floor: -0.68 });
         }
         p.tele?.update(dt);
         if (p.g.position.y < -2.4) { p.state = 'gone'; p.g.parent?.remove(p.g); p.mesh.geometry.dispose(); p.tele?.dispose(); p.tele = null; }

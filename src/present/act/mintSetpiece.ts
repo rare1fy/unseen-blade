@@ -487,11 +487,11 @@ export class MintSetpiece {
   introT = 0;
   private readonly introDur = 2.25;
 
-  // Phase 2 shift state (~3.65s: chains snap + head rolls + thick slabs flip/splash N->S + molten climax flare & half-beat hold!)
+  // Phase 2 shift state (~3.85s: chains snap + head rolls + thick slabs flip/splash N->S + molten climax flare & crisp half-beat hold!)
   shiftActive = false;
   shifted = false;
   shiftT = 0;
-  private readonly shiftDur = 3.65;
+  private readonly shiftDur = 3.85;
   private chainsSnapped = false;
   private slabsStarted = false;
   private bouncesDone = 0;
@@ -656,17 +656,20 @@ export class MintSetpiece {
     cue('roar', 0.85);
     cue('wallSlam', 0.75);
     shake(0.38 * TUNE.shake);
-    // Sweeping curtain of bright orange & gold voxel embers + chunky rising heatwave blocks across the molten sea!
-    for (let x = -11; x <= 11; x += 3.6) {
+    // Sweeping curtain of bright orange & gold voxel embers + chunky rising heatwave blocks across all 3 molten basins!
+    for (let x = -12.5; x <= 12.5; x += 3.2) {
       for (const z of [-4.8, 0.0, 4.8]) {
         const pt = V3(x, -0.35, z);
-        fxEmbers(pt, 0xffa81c, 8, { r: 1.4, up: 4.8, life: 0.95 });
-        this.host.blocks.debris.burst(pt, [0xf6880a, 0xffc628, 0xffe468], {
-          n: 4, big: 2, speed: 1.4, up: 5.8, spread: 1.3, size: 0.10, floor: -0.68,
+        fxEmbers(pt, 0xff9a18, 10, { r: 1.5, up: 5.4, life: 1.05 });
+        this.host.blocks.debris.burst(pt, [0xd26808, 0xff9810, 0xffd236, 0xffe978], {
+          n: 5, big: 2, speed: 1.6, up: 6.4, spread: 1.4, size: 0.11, floor: -0.68,
         });
       }
     }
-    fxFlare(V3(0, 0.4, 0.0), 0xffaa20, 4.2, 0.48);
+    fxRing(V3(0, -0.35, 0.0), 0xffb424, 5.2, { life: 0.55, width: 0.32, fill: 0.08 });
+    fxRing(V3(-10.5, -0.35, 0.0), 0xffa018, 2.8, { life: 0.48, width: 0.24, fill: 0.06 });
+    fxRing(V3(10.5, -0.35, 0.0), 0xffa018, 2.8, { life: 0.48, width: 0.24, fill: 0.06 });
+    fxFlare(V3(0, 0.5, 0.0), 0xffa818, 4.6, 0.54);
   }
 
   /** Guarantee hero never finishes Phase-2 shift standing on a molten pit or inside the rolled head. */
@@ -757,8 +760,8 @@ export class MintSetpiece {
         }
       }
 
-      // Climax beat right as the final wave splashes into the copper (t = 2.58s): whole molten sea flares + rising ember curtain!
-      if (!this.climaxFired && this.shiftT >= 2.58) this.fireClimaxHeatwave();
+      // Climax beat right as the final wave splashes into the copper (t = 2.72s): whole molten sea flares + rising ember curtain!
+      if (!this.climaxFired && this.shiftT >= 2.72) this.fireClimaxHeatwave();
 
       if (this.shiftT >= this.shiftDur) {
         this.ensureHeroSafe();
@@ -818,23 +821,23 @@ export class MintSetpiece {
           fov: normal.fov + (wideFov - normal.fov) * p,
         };
       }
-      if (this.shiftT < 2.55) {
-        const k = smooth((this.shiftT - 0.48) / (2.55 - 0.48));
+      if (this.shiftT < 2.70) {
+        const k = smooth((this.shiftT - 0.48) / (2.70 - 0.48));
         return {
           base: wideBase.clone().lerp(holdBase, k),
           look: wideLook.clone().lerp(holdLook, k),
           fov: wideFov,
         };
       }
-      // Half-beat hold (2.55s -> 3.12s) right at the climax molten sea flare + rising heatwave embers!
-      if (this.shiftT < 3.12) {
+      // Half-beat hold (2.70s -> 3.30s) right at the climax molten sea flare + rising heatwave embers!
+      if (this.shiftT < 3.30) {
         return {
           base: holdBase.clone(),
           look: holdLook.clone(),
           fov: wideFov,
         };
       }
-      const p = smooth((this.shiftT - 3.12) / (this.shiftDur - 3.12));
+      const p = smooth((this.shiftT - 3.30) / (this.shiftDur - 3.30));
       return {
         base: holdBase.clone().lerp(normal.base, p),
         look: holdLook.clone().lerp(normal.look, p),
