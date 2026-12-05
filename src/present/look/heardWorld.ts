@@ -53,8 +53,24 @@ export const HEARD_GLSL_MAIN = `
         if (hp.y > 0.05 && hp.y < 2.7 && dot(hh, hh) < uHeardHero.z) hvis = 1.0;   // (she herself: always there, never lit as a block)
         else {
           // the course just laid is lit; the ring of the sound itself runs over the floor, heard or not
-          if (hvis > 0.5 && hc.g > 0.002 && hp.y > htop - uHeardBox.w - 0.02) hadd += vec3(0.26, 0.34, 0.50) * (hc.g * uHeardGlow);
-          if (hc.b > 0.002 && hp.y < 0.24) hadd += vec3(0.34, 0.43, 0.62) * hc.b;
+          if (hvis > 0.5 && hc.g > 0.002 && hp.y > htop - uHeardBox.w - 0.02) hadd += vec3(0.18, 0.24, 0.36) * (hc.g * uHeardGlow);
+          if (hc.b > 0.002 && hp.y < 0.24) {
+            // the ring: 240.. = the block the sound starts from, lit whole for its first beats; below that a thin line down the
+            // middle of the cell — type (runs along x / along z / one of four corners) × 40 + brightness
+            float lb = floor(hc.b * 255.0 + 0.5);
+            if (lb >= 240.0) hadd += vec3(0.20, 0.26, 0.38) * ((lb - 240.0) / 15.0);
+            else {
+              float ty = floor(lb / 40.0), lv = (lb - ty * 40.0) / 39.0, on = 0.0;
+              vec2 f = fract(huv * 160.0) - 0.5;
+              if (ty < 0.5) on = step(abs(f.y), 0.2);
+              else if (ty < 1.5) on = step(abs(f.x), 0.2);
+              else {
+                float sx = (ty < 2.5 || (ty > 3.5 && ty < 4.5)) ? 1.0 : -1.0, sz = ty < 3.5 ? 1.0 : -1.0;
+                on = max(step(abs(f.y), 0.2) * step(-0.2, f.x * sx), step(abs(f.x), 0.2) * step(-0.2, f.y * sz));
+              }
+              hadd += vec3(0.30, 0.38, 0.56) * (lv * on);
+            }
+          }
         }
       } else hvis = step(hp.y, uHeardFar);
     }
@@ -76,10 +92,11 @@ export const HEARD_GLSL_MAIN = `
   }
 `;
 
-interface Ping { x: number; z: number; r: number; max: number; speed: number; line: number; late: number; chunk: number; seed: number; mute: boolean; wx: number; nz: number }
+interface Ping { x: number; z: number; r: number; max: number; speed: number; line: number; late: number; chunk: number; seed: number; mute: boolean; wx: number; nz: number; bold: boolean }
 export interface PingOpts {
   /** how far the ring runs: half the side of the square (m) */ max: number; /** m/s */ speed?: number;
-  /** the ring's own line on the floor, 0..1 */ line?: number;
+  /** the ring's own line on the floor, 0..1: the block the sound starts from lit for its first beats, then a thin line that dims as it runs out */ line?: number;
+  /** the line stays a whole cell wide all the way (the one great ring) */ bold?: boolean;
   /** how unevenly the blocks follow it: each block up to this many beats late */ late?: number;
   /** start this far out */ from?: number;
   /** a block: this many cells a side (2 = 0.84 m, the usual; 4 = 1.68 m slabs for a sweep seen from far) */ chunk?: number;
@@ -124,7 +141,7 @@ export function heardBegin(cx: number, cz: number, whole = false) {
 /** a sound at (x, z): a square ring steps out to `max`, the blocks it reaches are heard */
 export function heardPing(x: number, z: number, o: PingOpts) {
   if (!S.on) return;
-  S.pings.push({ x, z, r: o.from ?? 0, max: o.max, speed: o.speed ?? 6.5, line: o.line ?? 0.8, late: Math.max(0, Math.round(o.late ?? 3)), chunk: Math.max(1, Math.round(o.chunk ?? 2)), seed: Math.random() * 100, mute: !!o.mute, wx: o.wx ?? 1e9, nz: o.nz ?? 1e9 });
+  S.pings.push({ x, z, r: o.from ?? 0, max: o.max, speed: o.speed ?? 6.5, line: o.line ?? 0.8, late: Math.max(0, Math.round(o.late ?? 3)), chunk: Math.max(1, Math.round(o.chunk ?? 2)), seed: Math.random() * 100, mute: !!o.mute, wx: o.wx ?? 1e9, nz: o.nz ?? 1e9, bold: !!o.bold });
 }
 /** the blocks within r of (x, z) (a square, like everything here) go dark again at once — a hand laid on the board, a lamp
  *  put out; a later ping hears them again (the sky and what lies past the texture follow uHeardSky / uHeardFar on their own) */
@@ -159,7 +176,8 @@ export function heardUpdate(dt: number) {
     const p = pings[k]; p.r = Math.min(p.max, p.r + p.speed * dt);
     // (the ring is where it last stepped to: whole blocks out from the block she stands on)
     const side = p.chunk * C, rs = Math.floor(p.r / side) * side + side * 0.5;
-    const u = p.r / p.max, a = Math.round(255 * p.line * (1 - u * u));
+    // (the line: the block it starts from is lit whole while the ring is still on it; from there out it is thin and dims)
+    const u = p.r / p.max, first = rs <= side * 0.5 + 1e-4, lv = Math.round(39 * Math.min(1, p.line) * (1 - u * u)), a = first ? (p.line > 0 ? 240 + Math.round(15 * Math.min(1, p.line)) : 0) : lv;
     const pcx = (Math.floor((p.x - x0) / side) + 0.5) * side + x0, pcz = (Math.floor((p.z - z0) / side) + 0.5) * side + z0;
     const ix0 = Math.max(0, Math.floor((pcx - rs - x0) / C) - 1), ix1 = Math.min(N - 1, Math.ceil((pcx + rs - x0) / C) + 1);
     const iz0 = Math.max(0, Math.floor((pcz - rs - z0) / C) - 1), iz1 = Math.min(N - 1, Math.ceil((pcz + rs - z0) / C) + 1);
@@ -176,7 +194,18 @@ export function heardUpdate(dt: number) {
           t0[i] = beat + Math.floor((h - Math.floor(h)) * (p.late + 1)) * B; g0[i] = beat;
         }
         // (the line: the outermost cells of the square the ring has reached)
-        if (a > line[i]) { const dx = Math.abs(x0 + (ix + 0.5) * C - pcx); if (dx < rs && dz < limc && (dx > rs - C || dz > limc - C)) line[i] = a; }
+        if (a > 0 || p.bold) {
+          const xx = x0 + (ix + 0.5) * C - pcx, dx = Math.abs(xx);
+          if (dx < rs && dz < limc) {
+            if (first) { if (a > line[i]) line[i] = a; }
+            else {
+              const ex = dx > rs - C, ez = dz > limc - C;
+              if (!(ex || ez)) continue;
+              if (p.bold) { const w = 240 + Math.round(15 * Math.min(1, p.line) * (1 - u * u)); if (w > line[i]) line[i] = w; }
+              else if (line[i] < 240 && a > line[i] % 40) line[i] = (ex && ez ? (zz < 0 ? (xx < 0 ? 2 : 3) : (xx < 0 ? 4 : 5)) : ex ? 1 : 0) * 40 + a;
+            }
+          }
+        }
       }
     }
     if (p.r >= p.max) pings.splice(k, 1);

@@ -400,8 +400,26 @@ const camKey = (k: { pos: V; look: V; fov: number }) => ({ ...k, pos: inYard(k.p
 /** act-37 (用户：「开场的战斗不是雪夜吗，光影上明明就是大白天」): the snowy night's warm points — iron braziers on three legs, a fire
  *  of glowing blocks that dances and a warm light that flickers with it; they are things in the yard (a solid round each) */
 const BRAZIERS = new Set<{ g: THREE.Group; light: THREE.PointLight; flames: THREE.Mesh[]; s: number }>();
-/** the fire of the brazier this light belongs to (12-05 the black walk: a brazier is out until it is heard) */
-export function brazierFlames(light: THREE.PointLight) { for (const b of BRAZIERS) if (b.light === light) return b.flames; return null; }
+/** the fire of the brazier (or the paper of the lantern) this light belongs to (12-05 the black walk: a lamp is out until the
+ *  last sweep lights it) */
+export function brazierFlames(light: THREE.PointLight) { for (const b of BRAZIERS) if (b.light === light) return b.flames; return LANTERNS.get(light) ?? null; }
+const LANTERNS = new WeakMap<THREE.PointLight, THREE.Mesh[]>();
+/** 12-05 (the black walk's last frame wanted lamps further off than the yard's four braziers): a hanging lantern of blocks —
+ *  dark caps, a paper body that glows, a red tassel — its body at (x, y, z); `arm` is the way to what holds it (a wall
+ *  bracket), and with `pole` (the ground's height there) a post stands at the arm's end */
+export function lantern(x: number, y: number, z: number, o: { arm: [number, number]; pole?: number }) {
+  const g = new THREE.Group(), wood = toon(0x2a221c);
+  const box = (w: number, h: number, d: number, m: THREE.Material, px: number, py: number, pz: number) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(px, py, pz); b.castShadow = true; g.add(b); return b; };
+  const body = box(0.28, 0.35, 0.28, glow(0xffb45a, 2.2), 0, y, 0); body.castShadow = false;
+  box(0.35, 0.07, 0.35, wood, 0, y + 0.21, 0); box(0.35, 0.07, 0.35, wood, 0, y - 0.21, 0);
+  box(0.07, 0.21, 0.07, wood, 0, y + 0.35, 0); box(0.07, 0.21, 0.07, toon(0xa8302a), 0, y - 0.35, 0);
+  const [ax, az] = o.arm, len = Math.hypot(ax, az) + 0.14;
+  box(Math.abs(ax) > Math.abs(az) ? len : 0.1, 0.1, Math.abs(ax) > Math.abs(az) ? 0.1 : len, wood, ax / 2, y + 0.49, az / 2);
+  if (o.pole != null) { const h = y + 0.56 - o.pole; box(0.14, h, 0.14, wood, ax, o.pole + h / 2, az); box(0.35, 0.14, 0.35, toon(0x4a4a50), ax, o.pole + 0.07, az); }
+  const light = new THREE.PointLight(0xffa24e, 5.2, 9, 1.6); light.position.set(-ax * 0.4, y, -az * 0.4); g.add(light);
+  g.position.set(x, 0, z); LANTERNS.set(light, [body]);
+  return { g, light };
+}
 let brazT = 0;
 onUpdate((dt) => {
   brazT += dt;
