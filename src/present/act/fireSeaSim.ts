@@ -120,6 +120,23 @@ float hash21(vec2 p) {
   return fract(p.x * p.y);
 }
 
+float bayer4(vec2 p) {
+  vec2 c = mod(floor(p), 4.0);
+  float x = c.x;
+  float y = c.y;
+  float v = 0.0;
+  if (y < 0.5) {
+    v = x < 0.5 ? 0.0 : x < 1.5 ? 8.0 : x < 2.5 ? 2.0 : 10.0;
+  } else if (y < 1.5) {
+    v = x < 0.5 ? 12.0 : x < 1.5 ? 4.0 : x < 2.5 ? 14.0 : 6.0;
+  } else if (y < 2.5) {
+    v = x < 0.5 ? 3.0 : x < 1.5 ? 11.0 : x < 2.5 ? 1.0 : 9.0;
+  } else {
+    v = x < 0.5 ? 15.0 : x < 1.5 ? 7.0 : x < 2.5 ? 13.0 : 5.0;
+  }
+  return (v + 0.5) / 16.0;
+}
+
 void main() {
   vec2 cellCoord = floor(vUv * uGridRes);
   vec2 snapUv = (cellCoord + 0.5) / uGridRes;
@@ -218,26 +235,53 @@ void main() {
     col += vec3(0.24, 0.085, 0.022) * (nbFire - 0.35);
   }
 
-  // ── 3. LIVE WILDFIRE FRONT & FLICKERING EMBER GLOW (12 fps stepped!) ──
-  // Thin razor-sharp luminous fire ribbons over large warm dark-umber scorched plains -> authentic night wildfire!
-  if (fire > 0.04) {
-    float flick = hash21(cellCoord + vec2(floor(uStepTime * 12.0) * 1.7, 3.1));
-    float fEff = clamp(fire + (flick - 0.5) * 0.12, 0.0, 1.0);
+  // ── 3. ORDERLY WILDFIRE FRONT: BRIGHT YELLOW-WHITE LINE -> ORANGE -> CRIMSON -> DARK RED -> SCORCHED UMBER + SPARSE PULSING EMBERS! ──
+  // Clean flat temperature bands with narrow 4x4 Bayer seams at band boundaries (ZERO random red noise dots!)
+  vec2 subFrac = fract(vUv * uGridRes);
+  float bDith = bayer4(subPx);
+  // Subtle spatial interpolation inside the cell only for smooth narrow Bayer seams between adjacent temperature bands
+  vec2 dUv = (subFrac - 0.5) * tx;
+  float fNx = texture2D(uFireTex, clamp(snapUv + vec2(sign(dUv.x) * tx.x, 0.0), vec2(0.0), vec2(1.0))).b;
+  float fNy = texture2D(uFireTex, clamp(snapUv + vec2(0.0, sign(dUv.y) * tx.y), vec2(0.0), vec2(1.0))).b;
+  float wX = smoothstep(0.28, 0.50, abs(subFrac.x - 0.5)) * 0.45;
+  float wY = smoothstep(0.28, 0.50, abs(subFrac.y - 0.5)) * 0.45;
+  float fGrad = mix(fire, 0.5 * (fNx + fNy), max(wX, wY));
 
-    vec3 cEmber = vec3(0.56, 0.095, 0.036); // #c2452e glowing crimson embers
-    vec3 cFlame = vec3(1.32, 0.380, 0.065); // #f08a3c vivid amber-orange flame wall
-    vec3 cCore  = vec3(1.98, 1.080, 0.220); // #ffd27a thin molten-gold leading core
+  if (fGrad > 0.14 || fire > 0.14) {
+    float stepFlick = sin(floor(uStepTime * 12.0) * 1.4 + hash21(cellCoord) * 6.2831) * 0.035;
+    float fVal = clamp(max(fire * 0.65 + fGrad * 0.35, fGrad) + stepFlick, 0.0, 1.0);
 
-    if (fEff > 0.82) {
-      col = mix(cFlame, cCore, step(0.32, grain + (fEff - 0.82) * 2.2));
-    } else if (fEff > 0.50) {
-      col = mix(cEmber, cFlame, smoothstep(0.50, 0.78, fEff));
+    vec3 cDarkRed = vec3(0.23, 0.042, 0.024); // smoldering dark ember red (#6b221a)
+    vec3 cCrimson = vec3(0.68, 0.112, 0.036); // deep crimson band (#c2452e)
+    vec3 cOrange  = vec3(1.42, 0.450, 0.068); // vivid amber-orange band (#f08a3c)
+    vec3 cHotLine = vec3(2.35, 1.720, 0.620); // razor-bright yellow-white leading fire line (#fff2b2 / #ffd27a)
+
+    // 4 clean flat bands with narrow Bayer transition ONLY at each band seam!
+    if (fVal >= 0.80) {
+      float seam = smoothstep(0.80, 0.86, fVal);
+      col = step(bDith, seam) > 0.5 ? cHotLine : cOrange;
+    } else if (fVal >= 0.56) {
+      float seam = smoothstep(0.56, 0.63, fVal);
+      col = step(bDith, seam) > 0.5 ? cOrange : cCrimson;
+    } else if (fVal >= 0.34) {
+      float seam = smoothstep(0.34, 0.41, fVal);
+      col = step(bDith, seam) > 0.5 ? cCrimson : cDarkRed;
     } else {
-      // Sparse glowing embers speckled over warm dark-umber scorched earth (large dark area, small glowing area!)
-      float emberDot = step(0.46 - fEff * 0.65, grain);
-      col = mix(col, cEmber * (0.72 + 0.50 * flick), emberDot * smoothstep(0.04, 0.34, fEff));
+      float seam = smoothstep(0.16, 0.24, fVal);
+      col = step(bDith, seam) > 0.5 ? cDarkRed : col;
     }
   } else {
+    // Sparse isolated embers calmly pulsing on & off in warm dark-umber scorched earth (NO noisy speckle!)
+    if (charAmt > 0.55) {
+      float cellRnd = hash21(cellCoord);
+      if (cellRnd > 0.89 && abs(subFrac.x - 0.5) < 0.28 && abs(subFrac.y - 0.5) < 0.28) {
+        float pulse = 0.5 + 0.5 * sin(floor(uStepTime * 8.0) * 0.42 + cellRnd * 45.0);
+        if (pulse > 0.42) {
+          vec3 emberPt = pulse > 0.78 ? vec3(1.35, 0.46, 0.09) : vec3(0.62, 0.12, 0.04);
+          col = emberPt;
+        }
+      }
+    }
     // Cool aerial perspective strictly on non-emissive ground
     col = mix(col, coolTint, farCool);
   }
@@ -289,8 +333,8 @@ export class LivingFireSea {
 
     this.generateLandscape(seed);
     this.seedInitialFires();
-    // Pre-warm ~28 cellular steps (~2.3s) so Frame 0 has crisp curved wildfire fronts with 70%+ golden wheat still ahead to burn over 60+ seconds!
-    for (let i = 0; i < 28; i++) this.stepSimulation();
+    // Pre-warm ~24 cellular steps (~2.0s) so Frame 0 already has 6 crisp advancing fire ribbons with ordered orange->red->char wakes!
+    for (let i = 0; i < 24; i++) this.stepSimulation();
 
     this.tex = new THREE.DataTexture(this.data, this.W, this.H, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.tex.minFilter = THREE.NearestFilter;
@@ -439,27 +483,95 @@ export class LivingFireSea {
     }
   }
 
-  private seedInitialFires() {
-    // Well-spaced organic ignition fronts leaving large golden wheatfields intact so fire visibly advances & wraps around canals for 60+ seconds!
-    const seeds: ReadonlyArray<readonly [number, number, number]> = [
-      // Near valley (visible straight out of ruined temple on ground level!)
-      [-52, -32, 6], [-10, -34, 6],
-      // Mid valley west & east of river (will visibly slam into canals & wrap around sluice gaps!)
-      [-98, -68, 7], [12, -74, 7], [96, -78, 7],
-      // Lower-right Hero Hold crater (x = +35..+115, z = -30..+30) — river cuts right through it!
-      [44, -22, 6], [96, 8, 6],
-      // Far northern plain (visible from 200m altitude!)
-      [-136, -134, 8], [-24, -142, 8], [108, -138, 8],
-      [-68, -206, 9], [64, -214, 9],
-    ];
-    for (const [wx, wz, rad] of seeds) {
-      this.igniteAt(wx, wz, rad);
+  /** Ignite an organic curved advancing fire front line with a pre-charred & ember wake on its upwind side! */
+  igniteArcLine(x0: number, z0: number, x1: number, z1: number, bend: number, wakeDirX: number, wakeDirZ: number) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const steps = Math.max(8, Math.round(len / 2.2));
+    const nx = -(z1 - z0) / Math.max(1, len);
+    const nz = (x1 - x0) / Math.max(1, len);
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      const arch = Math.sin(u * Math.PI) * bend + Math.sin(u * Math.PI * 3.0) * (bend * 0.22);
+      const wx = x0 + (x1 - x0) * u + nx * arch;
+      const wz = z0 + (z1 - z0) * u + nz * arch;
+
+      // Paint ordered spatial bands perpendicular to the line:
+      //   d = 0..1 cell: bright leading yellow-white fire line (fuel 225, fire 250)
+      //   d = -2..-4 cells (wake): orange -> crimson -> dark red ember trail
+      //   d = -5..-11 cells (deep wake): warm dark-umber scorched earth!
+      for (let w = -11; w <= 1; w++) {
+        const px = wx + wakeDirX * w * 2.1;
+        const pz = wz + wakeDirZ * w * 2.1;
+        const [gx, gy] = this.worldToGrid(px, pz);
+        for (let oy = -1; oy <= 1; oy++) {
+          const y = gy + oy;
+          if (y < 1 || y >= this.H - 1) continue;
+          for (let ox = -1; ox <= 1; ox++) {
+            const x = gx + ox;
+            if (x < 1 || x >= this.W - 1) continue;
+            const o = (y * this.W + x) * 4;
+            if (this.data[o] === TERRAIN_WATER) continue;
+            if (w >= 0) {
+              // Leading razor-sharp yellow-white fire front!
+              this.data[o + 1] = Math.max(this.data[o + 1], 215);
+              this.data[o + 2] = Math.max(this.data[o + 2], 246);
+              this.data[o + 3] = (this.data[o + 3] & 15) | (10 << 4);
+            } else if (w >= -2) {
+              // Vivid orange band right behind the line
+              if (this.data[o + 2] < 215) {
+                this.data[o + 1] = Math.min(this.data[o + 1], 148);
+                this.data[o + 2] = Math.max(this.data[o + 2], 184);
+                this.data[o + 3] = (this.data[o + 3] & 15) | (13 << 4);
+              }
+            } else if (w >= -4) {
+              // Crimson / dark-red ember band
+              if (this.data[o + 2] < 150) {
+                this.data[o + 1] = Math.min(this.data[o + 1], 62);
+                this.data[o + 2] = Math.max(this.data[o + 2], 116);
+                this.data[o + 3] = (this.data[o + 3] & 15) | (15 << 4);
+              }
+            } else {
+              // Broad dark-umber scorched wake behind the advancing front!
+              if (this.data[o + 2] < 80) {
+                this.data[o + 1] = 0;
+                this.data[o + 2] = Math.max(this.data[o + 2], w >= -6 ? 56 : 0);
+                this.data[o + 3] = (this.data[o + 3] & 15) | (15 << 4);
+              }
+            }
+          }
+        }
+      }
     }
+    if (this.tex) this.tex.needsUpdate = true;
+  }
+
+  private seedInitialFires() {
+    // Six long, sweeping wildfire front lines across the valley (golden wheat ahead, bright yellow-white line, ordered orange->red trail, dark-umber wake!)
+    this.igniteArcLine(-96,  -30,  -12,  -38,  8.0, -0.3, -0.95); // Line 1: Near-West (visible straight from temple & Liftoff!)
+    this.igniteArcLine( 16,  -32,   98,  -46, -9.0,  0.2, -0.98); // Line 2: Near-East riverside (vivid river reflections!)
+    this.igniteArcLine(-136, -68,  -28,  -62, 11.0, -0.4, -0.92); // Line 3: Mid-West hitting irrigation canal 1!
+    this.igniteArcLine(  8,  -76,  124,  -86, -10.0, 0.3, -0.95); // Line 4: Mid-East sweeping across golden wheat parcels!
+    this.igniteArcLine(-158, -124, -36, -112, 12.0, -0.3, -0.95); // Line 5: Far-West aerial vista line!
+    this.igniteArcLine( 26,  -132, 152, -118, -12.0, 0.25, -0.96); // Line 6: Far-East aerial vista line!
+    // Lower-right Hero Hold crater fire front sweeping right beside the winding river!
+    this.igniteArcLine( 34,  -24,  106,   10,  9.0, -0.7, -0.7);
+
     // Ignite burning cottages & pre-char collapsed cottages
     for (const v of TEMPLE_VILLAGE_SITES) {
-      if (v.state === 'burning') this.igniteAt(v.x, v.z, 3.8);
+      if (v.state === 'burning') this.igniteAt(v.x, v.z, 4.2);
       else if (v.state === 'collapsed') this.scorchCircle(v.x, v.z, 5.5);
     }
+  }
+
+  /** Called right when the stone platform starts rising: ensures 6 roaring active fire lines fill the valley below during Liftoff & Accel! */
+  escalateForRise() {
+    this.igniteArcLine(-92,  -34,  -14,  -44,  9.0, -0.3, -0.95);
+    this.igniteArcLine( 18,  -36,  102,  -52, -8.5,  0.2, -0.98);
+    this.igniteArcLine(-132, -74,  -22,  -66, 10.5, -0.35, -0.93);
+    this.igniteArcLine( 12,  -82,  128,  -92, -10.0, 0.25, -0.96);
+    this.igniteArcLine(-148, -130, -32, -118, 12.0, -0.3, -0.95);
+    this.igniteArcLine( 30,  -138, 154, -124, -11.0, 0.25, -0.96);
+    this.igniteArcLine( 38,  -20,  108,   14,  8.5, -0.7, -0.7);
   }
 
   private scorchCircle(wx: number, wz: number, radiusM: number) {
@@ -545,9 +657,9 @@ export class LivingFireSea {
       nbWind[k] = Math.max(0.28, 1.0 + dot * 1.15) * (k < 4 ? 1.0 : 0.68);
     }
 
-    // Carefully tuned fuel spread rates (~1.2 m/s downwind on wheat -> crisp advancing wildfire rings lasting 90+ seconds!)
+    // Carefully tuned fuel spread rates (~1.4 m/s downwind on wheat -> crisp advancing wildfire ribbons lasting 90+ seconds!)
     // Bunds & roads noticeably slow fronts; Water = 0 (impassable firebreak forcing fire around sluice gaps!)
-    const spreadMul = [0.0, 0.028, 0.017, 0.006, 0.003, 0.032];
+    const spreadMul = [0.0, 0.036, 0.022, 0.007, 0.003, 0.038];
 
     for (let gy = 1; gy < H - 1; gy++) {
       const row = gy * W;
@@ -598,24 +710,30 @@ export class LivingFireSea {
           }
         }
 
-        // Burnout lifecycle: thin crisp blazing gold-orange leading ribbon (~3.5s) -> glowing crimson ember wake (~6s) -> warm dark-umber scorched earth!
+        // Orderly monotonic burnout: 1-2 cell bright yellow-white leading line -> 2-3 cell vivid orange -> crimson -> dark red -> dark-umber scorched earth!
         if (fuel > 0) {
-          const drain = kind === TERRAIN_VILLAGE ? 2 : (kind === TERRAIN_WHEAT ? 3 : 3);
+          const drain = kind === TERRAIN_VILLAGE ? 2 : 2;
           const rem = Math.max(0, fuel - drain);
           nFuel[idx] = rem;
           nChar[idx] = Math.min(15, nChar[idx] + 1);
-          if (rem > 145) {
-            // Leading thin molten-gold front!
-            nFire[idx] = Math.min(255, Math.max(218, f + (rng() < 0.5 ? 10 : -6)));
-          } else if (rem > 65) {
-            // Orange active flame band behind the front
-            nFire[idx] = Math.max(142, Math.min(196, f - 4));
+          if (rem > 172) {
+            // Leading 1-2 cells: razor-bright yellow-white fire line!
+            nFire[idx] = 248;
+          } else if (rem > 112) {
+            // Vivid amber-orange flame band directly behind front
+            const u = (rem - 112) / 60;
+            nFire[idx] = Math.round(154 + u * 64);
+          } else if (rem > 48) {
+            // Crimson -> dark ember red band
+            const u = (rem - 48) / 64;
+            nFire[idx] = Math.round(92 + u * 60);
           } else {
-            // Dropping into crimson ember wake
-            nFire[idx] = Math.min(f, 125);
+            // Smoldering dark red trailing edge into scorched umber
+            const u = rem / 48;
+            nFire[idx] = Math.round(46 + u * 44);
           }
         } else {
-          const cool = f > 80 ? 3 : 1;
+          const cool = f > 60 ? 4 : 2;
           nFire[idx] = Math.max(0, f - cool);
           nChar[idx] = 15;
         }

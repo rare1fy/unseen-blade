@@ -2168,6 +2168,8 @@ export class TempleSetpiece {
     });
 
     this.setMoodState('omen');
+    // Ensure 6 roaring active fire lines are already sweeping across the valley when the platform begins rising!
+    this.fireSea.escalateForRise();
     cue('roar', 1.0);
     shake(0.28 * TUNE.shake);
   }
@@ -2193,11 +2195,11 @@ export class TempleSetpiece {
     if (!this.rubbleSettled) this.settlePhase2Rubble();
 
     this.applyRiseOffset(RISE_TARGET, 0, 'p2', CLOUD_TOP_SETTLE_Y, -44.0);
-    // Ignite vivid wildfire fronts at the exact ray projections beneath all 4 Phase-2 cloud-sea rifts!
-    this.fireSea.igniteAt(-29, -101, 18.0);
-    this.fireSea.igniteAt( 34, -104, 18.0);
-    this.fireSea.igniteAt(-66,  -47, 16.0);
-    this.fireSea.igniteAt( 66,  -48, 16.0);
+    // Ignite vivid wildfire lines directly beneath all Phase-2 cloud-sea rifts (both mid & steep projection bands!)
+    this.fireSea.igniteArcLine(-58, -46,  58, -50,  8.0, -0.2, -0.98);
+    this.fireSea.igniteArcLine(-62, -74,  62, -78, -9.0,  0.2, -0.98);
+    this.fireSea.igniteArcLine(-74, -18, -32, -38,  6.0, -0.8, -0.60);
+    this.fireSea.igniteArcLine( 32, -38,  74, -18, -6.0,  0.8, -0.60);
     this.volClouds.cfg.punchAmt = 0;
     this.volClouds.cfg.breakout = 0;
     this.volClouds.cfg.fireGlow = 0.96;
@@ -2524,14 +2526,14 @@ export class TempleSetpiece {
       this.p2RimLightN.intensity = t >= 8.30 ? 3.2 : 0.0;
 
       // ── PHASE 1: OMEN (0.0 – 1.6s) ──
-      // Three far-to-near lightning bolts hitting the wheatfield — each closer, sound arriving tighter!
+      // Three far-to-near lightning bolts hitting the wheatfield — each closer, sound arriving tighter, EACH igniting a fresh fire ring!
       if (!this.omenBoltFired[0] && t >= 0.18) {
         this.omenBoltFired[0] = true;
         this.clouds.pulseInternal(17);
-        this.volClouds.flashAt(-22, CLOUD_START_Y + 14, -74, 2.1, 52, 0.32);
-        this.fireSea.igniteAt(-22, -72, 12.0);
+        this.volClouds.flashAt(-42, CLOUD_START_Y + 14, -96, 2.1, 52, 0.32);
+        this.fireSea.igniteAt(-42, -96, 14.0);
         this.lightning.strike({
-          from: V3(-22, CLOUD_START_Y, -74), to: V3(-22, TEMPLE_VALLEY_Y + 0.5, -72),
+          from: V3(-42, CLOUD_START_Y, -98), to: V3(-42, TEMPLE_VALLEY_Y + 0.5, -96),
           seed: 3101, thickness: 0.34, branches: 3, restrikes: 2,
           screenFlash: false, sound: true, soundDelay: 0.72, shakeAmt: 0.22,
           groundArcs: false, conduct: false, lightIntensity: 0,
@@ -2540,10 +2542,10 @@ export class TempleSetpiece {
       if (!this.omenBoltFired[1] && t >= 0.66) {
         this.omenBoltFired[1] = true;
         this.clouds.pulseInternal(18);
-        this.volClouds.flashAt(16, CLOUD_START_Y + 12, -48, 2.2, 50, 0.32);
-        this.fireSea.igniteAt(16, -44, 11.0);
+        this.volClouds.flashAt(34, CLOUD_START_Y + 12, -58, 2.2, 50, 0.32);
+        this.fireSea.igniteAt(34, -58, 13.0);
         this.lightning.strike({
-          from: V3(16, CLOUD_START_Y, -46), to: V3(16, TEMPLE_VALLEY_Y + 0.5, -44),
+          from: V3(34, CLOUD_START_Y, -60), to: V3(34, TEMPLE_VALLEY_Y + 0.5, -58),
           seed: 3102, thickness: 0.32, branches: 3, restrikes: 2,
           screenFlash: true, flashStrength: 0.35, sound: true, soundDelay: 0.36, shakeAmt: 0.34,
           groundArcs: false, conduct: false, lightIntensity: 6.0,
@@ -2552,10 +2554,10 @@ export class TempleSetpiece {
       if (!this.omenBoltFired[2] && t >= 1.12) {
         this.omenBoltFired[2] = true;
         this.clouds.pulseInternal(2);
-        this.volClouds.flashAt(-8, CLOUD_START_Y + 10, -28, 2.3, 46, 0.30);
-        this.fireSea.igniteAt(-8, -28, 10.0);
+        this.volClouds.flashAt(-10, CLOUD_START_Y + 10, -30, 2.3, 46, 0.30);
+        this.fireSea.igniteAt(-10, -30, 12.0);
         this.lightning.strike({
-          from: V3(-8, CLOUD_START_Y, -24), to: V3(-8, TEMPLE_VALLEY_Y + 1.0, -24),
+          from: V3(-10, CLOUD_START_Y, -28), to: V3(-10, TEMPLE_VALLEY_Y + 1.0, -28),
           seed: 3103, thickness: 0.30, branches: 3, restrikes: 2,
           screenFlash: true, flashStrength: 0.55, sound: true, soundDelay: 0.14, shakeAmt: 0.44,
           groundArcs: true, groundArcCount: 3, groundArcReach: 4.0, conduct: false, lightIntensity: 10.0,
@@ -2685,7 +2687,7 @@ export class TempleSetpiece {
               : 1.00 - 0.58 * smooth((pu - 0.72) / 0.28); // 7.71..8.02s: thinning at upper cloud top
           vc.breakout = pu > 0.68 ? smooth((pu - 0.68) / 0.32) : 0.0; // 7.66..8.02s: rose-gold sky breaks through overhead!
           vc.fireGlow = Math.max(0.08, 0.85 * (1 - smooth(pu / 0.38)));
-          vc.duskRim = vc.breakout * 0.75;
+          vc.duskRim = 0.0;
           vc.skyMood = pu < 0.08 ? 0.0 : pu < 0.72 ? smooth((pu - 0.08) / 0.28) : (1.0 + smooth((pu - 0.72) / 0.28) * 0.85);
           vc.stars = 0.0;
           this.setMoodState(pu < 0.14 ? 'omen' : 'cloud');
@@ -2701,16 +2703,16 @@ export class TempleSetpiece {
           this.setMoodState('p2');
         }
         if (!this.qteFired[2] && t >= 7.05) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
-        // Directional 1-2 frame internal lightning flash from deep inside left-upper storm cloud at t=7.46s (peaks right at 7.50s, drops straight back to dark by 7.70s!)
+        // Directional 1-2 frame internal lightning flash tucked in the upper-left storm cloud at t=7.46s:
+        // Illuminates ONLY the upper-left cloud billows & terrace left edge while the right/bottom stays brooding dark indigo (NEVER full-screen white!)
         if (!this.cloudStrobe1 && t >= 7.46) {
           this.cloudStrobe1 = true;
           this.clouds.pulseInternal(6);
-          // Positioned deep inside the left-side cloud billows along the camera sightline (cam z~178 -> terrace z=0) so nearby wisps & terrace left edge blaze cold violet-white!
-          this.volClouds.flashAt(-30.0, 22.0, 102.0, 2.85, 68.0, 0.20);
-          this.volClouds.flashAt(-16.0,  8.0,  34.0, 2.35, 54.0, 0.18);
+          this.volClouds.flashAt(-54.0, 26.0, 108.0, 2.20, 34.0, 0.18);
+          this.volClouds.flashAt(-28.0, 14.0,  22.0, 1.75, 28.0, 0.16);
           if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
-          GRADE.exposure = this.p2BaseExp * 1.12;
-          this.p2FlashT = 0.06;
+          GRADE.exposure = this.p2BaseExp * 1.06;
+          this.p2FlashT = 0.05;
           this.lightning.strike({
             from: V3(-22.0, 40, -6.0), to: V3(-13.0, -3.0, -4.0),
             seed: 7701, thickness: 0.68, branches: 4, restrikes: 1,
@@ -2948,10 +2950,10 @@ export class TempleSetpiece {
         this.host.setHeroScriptPose(null);
         this.ensureHeroSafe();
         this.applyRiseOffset(RISE_TARGET, 0, 'p2', CLOUD_TOP_SETTLE_Y, -44.0);
-        this.fireSea.igniteAt(-29, -101, 18.0);
-        this.fireSea.igniteAt( 34, -104, 18.0);
-        this.fireSea.igniteAt(-66,  -47, 16.0);
-        this.fireSea.igniteAt( 66,  -48, 16.0);
+        this.fireSea.igniteArcLine(-58, -46,  58, -50,  8.0, -0.2, -0.98);
+        this.fireSea.igniteArcLine(-62, -74,  62, -78, -9.0,  0.2, -0.98);
+        this.fireSea.igniteArcLine(-74, -18, -32, -38,  6.0, -0.8, -0.60);
+        this.fireSea.igniteArcLine( 32, -38,  74, -18, -6.0,  0.8, -0.60);
         this.elevated = true;
         this.fractureRim.visible = false;
         this.p2WarmRim.visible = false;
