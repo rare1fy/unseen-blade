@@ -53,7 +53,9 @@ export const coreOf = (c: number, to = 0xe8dcc0, k = 0.62) => { const r = (c >> 
 interface Fall {
   mesh: THREE.Mesh; cells: VCell[]; s: number;
   /** its centre of mass (world), its turn, the same point in its own frame */ com: THREE.Vector3; q: THREE.Quaternion; comL: THREE.Vector3; min: THREE.Vector3; max: THREE.Vector3;
-  phase: 'wait' | 'slide' | 'drop' | 'tip' | 'lie'; delay: number; t: number;
+  phase: 'wait' | 'slide' | 'slip' | 'hang' | 'perch' | 'drop' | 'tip' | 'lie'; delay: number; t: number;
+  /** 一刀两断: it steps this far down the cut and stops (m), hangs there this long (s), then goes over this way */ slip?: number; hang?: number; fall?: THREE.Vector3;
+  /** how far its bits are thrown when it breaks (×) */ scatter?: number;
   sdir: THREE.Vector3; sv: number; slid: number; slideLen: number;
   vel: THREE.Vector3; axis: THREE.Vector3; w: number; pivot: THREE.Vector3; floor: number;
   fate: 'shatter' | 'rest'; light?: (c: number) => boolean; heavy: number; max0: number;
@@ -109,6 +111,8 @@ export class Blocks {
     cells: VCell[]; s?: number; pos: THREE.Vector3; yaw: number; n: THREE.Vector3; at: THREE.Vector3; slide?: THREE.Vector3;
     delay?: number; core?: (c: number) => number; fate?: 'shatter' | 'rest'; light?: (c: number) => boolean; heavy?: number; sfx?: Fall['sfx'];
     /** how far it slides before it lets go (m); default from its footprint */ slideLen?: number; maxBits?: number;
+    /** 一刀两断 (instead of sliding off): a short step down the cut (m), a still moment with the cut showing (s), then it goes over this way (level) */
+    slip?: number; hang?: number; fall?: THREE.Vector3; scatter?: number;
     onLand?: Fall['onLand'];
   }): { stump: THREE.Mesh | null; lo: CutSide | null; cutY: number } | null {
     const s = o.s ?? CELL, n = o.n.clone().normalize();
@@ -136,21 +140,23 @@ export class Blocks {
     if (!hi.edge.length) { e0.copy(hi.min); e1.copy(hi.max); e1.y = e0.y; }
     const capC = _a.copy(e0).add(e1).multiplyScalar(0.5).clone(); capC.y = (h - nl.x * capC.x - nl.z * capC.z) / Math.max(0.2, nl.y);
     const seamAt = capC.applyQuaternion(q0).add(o.pos);
-    // the white line of the cut: a hair along the blade's way (the level line of the plane), lying in the plane, as long as what it went through
-    const bd = V3(-n.z, 0, n.x); if (bd.lengthSq() < 1e-5) bd.set(sdir.z, 0, -sdir.x); bd.normalize();
-    const bl = _b.copy(bd).applyQuaternion(_q.copy(q0).invert()), seamLen = Math.abs(bl.x) * (e1.x - e0.x) + Math.abs(bl.z) * (e1.z - e0.z) + 0.3;
+    // the white line of the cut: a hair lying in the plane, as long as what it went through — along the plane's level line (the
+    // blade's way), or, for a cut that slants the way the blade went (一刀两断), down the slant: seen from the side, the slash itself
+    const bd = o.slip ? sdir.clone() : V3(-n.z, 0, n.x); if (bd.lengthSq() < 1e-5) bd.set(sdir.z, 0, -sdir.x); bd.normalize();
+    const bl = _b.copy(bd).applyQuaternion(_q.copy(q0).invert()), seamLen = Math.abs(bl.x) * (e1.x - e0.x) + Math.abs(bl.y) * (e1.y - e0.y) + Math.abs(bl.z) * (e1.z - e0.z) + 0.3;
     const sq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(bd, n, _b.crossVectors(bd, n).normalize().clone()));
     const tall = hi.max.y - hi.min.y;
     this.falls.push({ mesh, cells: hi.cells.concat(hi.edge), s, com, q: q0.clone(), comL: hi.com.clone(), min: hi.min, max: hi.max,
       phase: 'wait', delay: o.delay ?? 0, t: 0, sdir, sv: 0, slid: 0, slideLen: o.slideLen ?? Math.min(0.5, Math.max(0.16, foot * 0.62 + 0.04)),
       vel: V3(), axis, w: 0, pivot: V3(), floor: this.host.groundAt(o.pos.x, o.pos.z), fate: o.fate ?? 'shatter', light: o.light, heavy: o.heavy ?? Math.min(1, tall / 2.4),
-      max0: o.maxBits ?? 20, seam: { at: seamAt, q: sq, len: seamLen }, spin: (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.9) * (tall > 1.2 ? 1 : 1.6), onLand: o.onLand, sfx: o.sfx ?? 'wood' });
+      max0: o.maxBits ?? 20, seam: { at: seamAt, q: sq, len: seamLen }, spin: o.slip ? (Math.random() - 0.5) * 0.5 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.9) * (tall > 1.2 ? 1 : 1.6),
+      slip: o.slip, hang: o.hang ?? 0.2, fall: o.fall ? o.fall.clone().setY(0).normalize() : undefined, scatter: o.scatter, onLand: o.onLand, sfx: o.sfx ?? 'wood' });
     return { stump, lo, cutY: lo ? lo.max.y : 0 };
   }
 
   private seamFx(f: Fall) {
     const root = this.host.root(), sm = f.seam; if (!root || !sm) return;
-    const m = new THREE.Mesh(this.seamGeo, this.seamMat); m.position.copy(sm.at); m.quaternion.copy(sm.q); m.scale.set(sm.len, 0.02, 0.035); m.renderOrder = 6; m.userData.noBatch = true;
+    const m = new THREE.Mesh(this.seamGeo, this.seamMat); m.position.copy(sm.at); m.quaternion.copy(sm.q); m.scale.set(sm.len, 0.028, 0.05); m.renderOrder = 6; m.userData.noBatch = true;
     root.add(m); this.seams.push({ mesh: m, t: 0, len: sm.len });
     fxSparks(sm.at, 0xfff2d8, 3, 2.4, { life: 0.22, size: 0.05 });
     cue(f.sfx === 'stone' ? 'stoneCarve' : 'ropeSnap', f.sfx === 'stone' ? 0.6 : 0.4);
@@ -182,7 +188,7 @@ export class Blocks {
     }
     f.mesh.updateMatrixWorld(true);
     const ang = f.phase === 'tip' ? f.axis.clone().multiplyScalar(f.w) : undefined;
-    this.debris.shatter(f.cells, f.s, f.mesh.matrixWorld, { vel: f.vel, ang, pivot: f.pivot, kick: 0.9 + 1.1 * f.heavy, up: 1.1 + 1.2 * f.heavy, max: f.max0, floor: f.floor, light: f.light, dir });
+    this.debris.shatter(f.cells, f.s, f.mesh.matrixWorld, { vel: f.vel, ang, pivot: f.pivot, kick: (0.9 + 1.1 * f.heavy) * (f.scatter ?? 1), up: (1.1 + 1.2 * f.heavy) * (f.scatter ?? 1), max: f.max0, floor: f.floor, light: f.light, dir });
     f.mesh.parent?.remove(f.mesh); f.mesh.geometry.dispose(); this.falls.splice(i, 1);
   }
 
@@ -415,16 +421,33 @@ export class Blocks {
       const s = this.seams[i]; s.t += dt; const k = s.t / 0.12;
       if (k >= 1) { s.mesh.parent?.remove(s.mesh); this.seams.splice(i, 1); continue; }
       // full at once, then it draws out along the blade and thins away
-      s.mesh.scale.set(s.len * (1 + 0.5 * k), 0.02 * (1 - k * 0.7), 0.035 * (1 - k * 0.7));
+      s.mesh.scale.set(s.len * (1 + 0.5 * k), 0.028 * (1 - k * 0.7), 0.05 * (1 - k * 0.7));
     }
     for (let i = this.falls.length - 1; i >= 0; i--) {
       const f = this.falls[i];
       if (f.phase === 'wait') {
         f.delay -= dt; if (f.delay > 0) continue;
-        f.phase = 'slide'; f.t = 0; this.seamFx(f);
+        f.phase = f.slip ? 'slip' : 'slide'; f.t = 0; this.seamFx(f);
       }
       f.t += dt;
-      if (f.phase === 'slide') {
+      if (f.phase === 'slip') {
+        // 一刀两断: one quick step down the cut, and it stops dead — the slant of the cut and the pale core show
+        const k = Math.min(1, f.t / 0.07), d = f.slip! * (1 - (1 - k) * (1 - k)) - f.slid; f.com.addScaledVector(f.sdir, d); f.slid += d;
+        if (k >= 1) { f.phase = 'hang'; f.t = 0; }
+      } else if (f.phase === 'hang') {
+        if (f.t >= (f.hang ?? 0.2)) {
+          // then it goes over about its foot, the way the blade went
+          const d = f.fall ?? _a.set(f.sdir.x, 0, f.sdir.z).normalize();
+          f.phase = 'perch'; f.t = 0; f.w = 0.55; f.axis.set(d.z, 0, -d.x); f.sdir.set(d.x, 0, d.z); this.lowest(f, f.pivot);
+        }
+      } else if (f.phase === 'perch') {
+        const lean = Math.acos(Math.max(-1, Math.min(1, _a.copy(UP).applyQuaternion(f.q).y)));
+        f.w += 12 * Math.max(0.1, Math.sin(lean)) * dt;
+        const dq = _q.setFromAxisAngle(f.axis, f.w * dt); f.q.premultiply(dq); f.com.sub(f.pivot).applyQuaternion(dq).add(f.pivot);
+        // past a good lean its foot leaves the stump: it falls the rest of the way, still turning
+        if (lean >= 0.8) { f.phase = 'drop'; f.vel.copy(_a.copy(f.com).sub(f.pivot)).cross(f.axis).multiplyScalar(-f.w); f.pivot.set(0, 0, 0); }
+      }
+      else if (f.phase === 'slide') {
         // sticks for a breath, then lets go: slow, then fast (先慢后快)
         f.sv += (f.t < 0.07 ? 0.8 : 12) * dt; const d = f.sv * dt; f.com.addScaledVector(f.sdir, d); f.slid += d;
         if (f.spin && f.t > 0.07) f.q.multiply(_q.setFromAxisAngle(UP, f.spin * dt));

@@ -190,13 +190,13 @@ interface FireVis { id: number; x: number; z: number; y: number; r: number; t: n
 /** how a blade went through the props it felled in one call: its line on the floor (through (ox, oz) along (dx, dz)), its height there,
  *  the lean of its plane, which side of the line the plane falls to (± the line's left), and how fast the cut runs along it (0 = at once) */
 interface Blade { dx: number; dz: number; ox: number; oz: number; y: number; tilt: number; side: number; wave: number; /** the still moment before the first of them lets go (s) */ hold: number }
-type SliceDef = { sfx: 'wood' | 'stone' | 'bamboo' | 'cloth'; core: number; light?: number[]; /** falls the way it was hit and stays lying (the pillar) */ along?: boolean; /** cut this high whatever the blade's height */ low?: number };
+type SliceDef = { sfx: 'wood' | 'stone' | 'bamboo' | 'cloth'; core: number; light?: number[]; /** it lands in this many pieces at most (a few big ones) */ bits?: number; /** falls the way it was hit and stays lying (the pillar) */ along?: boolean; /** cut this high whatever the blade's height */ low?: number };
 /** what a blade cuts clean through, and the raw colour of the cut */
 const SLICE: Partial<Record<BKind, SliceDef>> = {
-  bamboo: { sfx: 'bamboo', core: 0xe6e2a6, light: [CUTC.leaf, CUTC.leafL, CUTC.leafD, CUTC.snow] },
-  plum: { sfx: 'wood', core: 0xd8b48c, light: [CUTC.bloom, CUTC.bloomL, CUTC.bloomD, CUTC.snow] },
-  stoneLamp: { sfx: 'stone', core: 0xc6c8cc }, snag: { sfx: 'wood', core: 0x7a6654 },
-  flag: { sfx: 'wood', core: 0xd8c098, light: [CUTC.flag, CUTC.flagD, CUTC.flagL] },
+  bamboo: { sfx: 'bamboo', core: 0xe6e2a6, light: [CUTC.leaf, CUTC.leafL, CUTC.leafD, CUTC.snow], bits: 9 },
+  plum: { sfx: 'wood', core: 0xd8b48c, light: [CUTC.bloom, CUTC.bloomL, CUTC.bloomD, CUTC.snow], bits: 10 },
+  stoneLamp: { sfx: 'stone', core: 0xc6c8cc, bits: 9 }, snag: { sfx: 'wood', core: 0x7a6654, bits: 7 },
+  flag: { sfx: 'wood', core: 0xd8c098, light: [CUTC.flag, CUTC.flagD, CUTC.flagL], bits: 9 },
   banner: { sfx: 'wood', core: 0xd8c098, light: [MORE.yellow, MORE.yellowD, MORE.red] }, lamp: { sfx: 'wood', core: 0xd8c098 },
   fence: { sfx: 'wood', core: 0xd8c098 }, rack: { sfx: 'wood', core: 0xd8c098 }, crate: { sfx: 'wood', core: 0xdcc8a0 },
   hay: { sfx: 'cloth', core: 0xf0e2a4 }, pillar: { sfx: 'wood', core: 0xd4b088, along: true, low: 0.56 },
@@ -319,7 +319,7 @@ export class Breakables {
     if (o.src === 'hero') this.onStrike?.({ k: 'seg', ax: a.x, az: a.z, bx: b.x, bz: b.z, r });
     const out = { events: [] as BEvent[], damage: [] as BDamage[] }, abx = b.x - a.x, abz = b.z - a.z, L2 = Math.max(1e-4, abx * abx + abz * abz), L = Math.sqrt(L2);
     // (12-05: one plane for the whole stroke — everything it fells is cut along it, one after the other along the blade's way)
-    const blade: Blade | null = o.src === 'hero' ? { dx: abx / L, dz: abz / L, ox: a.x, oz: a.z, y: 1.0, tilt: 0.45, side: 1, wave: 18, hold: 0.1 } : null;
+    const blade: Blade | null = o.src === 'hero' ? { dx: abx / L, dz: abz / L, ox: a.x, oz: a.z, y: 1.0, tilt: 0.6, side: 1, wave: 14, hold: 0.1 } : null;
     let left = 0, right = 0;
     for (const p of this.logic.props) {
       if (p.state !== 'idle') continue;
@@ -358,15 +358,21 @@ export class Breakables {
     const v = this.vis.get(p.id), S = SLICE[p.kind], blocks = this.blocks; if (!v || !S || !blocks || v.cut || v.cover) return false;
     const key = (v.model ?? p.kind) as keyof typeof BUILD; if (!(key in BUILD)) return false;
     const H = PROP_MAX_Y[p.kind as PropKind] ?? 1, yawIn = v.yawIn ?? 0;
-    // the plane: it holds the blade's line and leans to one side of it (a felled pillar: it leans the way the pillar goes)
-    const sx = S.along ? dir[0] : -b.dz * b.side, sz = S.along ? dir[1] : b.dx * b.side, ct = Math.cos(b.tilt), st = Math.sin(b.tilt);
+    // a stroke that runs along a line (一闪, 穿风斩): every prop it went through is cut on the same slant — the rising draw-cut, a
+    // plane that climbs the way the blade went — at the same height; they all step back down their cuts at the same moment, hang
+    // there with the cut showing, and then go over one after the other in the order she passed them: back along her wake and a
+    // little out from the row, all alike, so that they lie side by side, clear of the stumps and never on her
+    const run = b.wave > 0 && !S.along, lx = -b.dz * b.side, lz = b.dx * b.side;
+    // otherwise the plane holds the blade's line and leans to one side of it (a felled pillar: it leans the way the pillar goes)
+    const sx = S.along ? dir[0] : run ? -b.dx : lx, sz = S.along ? dir[1] : run ? -b.dz : lz, ct = Math.cos(b.tilt), st = Math.sin(b.tilt);
     const n = V3(sx * st, ct, sz * st);
     // how high the plane meets this prop: kept inside its middle, so there is something to slide off and something to stand
-    let cutH = b.y - (n.x * (p.x - b.ox) + n.z * (p.z - b.oz)) / n.y;
+    let cutH = run ? 1.1 : b.y - (n.x * (p.x - b.ox) + n.z * (p.z - b.oz)) / n.y;
     cutH = S.low ?? Math.max(Math.max(0.24, H * 0.3), Math.min(Math.min(H * 0.7, H - 0.22), cutH));
-    const delay = b.hold + (b.wave > 0 ? Math.min(0.5, Math.max(0, ((p.x - b.ox) * b.dx + (p.z - b.oz) * b.dz) / b.wave)) : 0);
+    const along = run ? Math.min(0.6, Math.max(0, ((p.x - b.ox) * b.dx + (p.z - b.oz) * b.dz) / b.wave)) : 0, delay = b.hold;
     const light = S.light ? new Set(S.light) : null;
     const res = blocks.sliceCells({ cells: cellsOf(key), pos: V3(p.x, v.baseY, p.z), yaw: v.g.rotation.y + yawIn, n, at: V3(p.x, v.baseY + cutH, p.z), slide: V3(sx * ct, -st, sz * ct), delay,
+      slip: run ? 0.24 : undefined, hang: 0.22 + along, fall: run ? V3(-b.dx * 0.87 + lx * 0.5, 0, -b.dz * 0.87 + lz * 0.5) : undefined, scatter: run ? 0.45 : undefined, maxBits: S.bits,
       core: c => coreOf(c, S.core, 0.72), fate: S.along ? 'rest' : 'shatter', light: light ? c => light.has(c) : undefined, sfx: S.sfx, heavy: S.along ? 1 : undefined });
     if (!res || !res.stump) return false;
     const holder = new THREE.Group(); holder.rotation.y = yawIn; holder.add(res.stump);
