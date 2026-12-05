@@ -21,6 +21,7 @@ import { batchStats } from './present/engine/rigidBatch';
 import { initQuality, setQuality, refreshQuality, QUALITY, type Choice } from './present/look/quality';
 import { PX, PXU, readPixelFlag, installPixelKeys, setPixel } from './present/look/pixel';
 import { CRAFT, PX_POLISH, DH_GRADE, initCraft, setCraft, setPxPolish, setDhGrade, readCraftFlag, type CraftMode } from './present/look/craft';
+import { CINE_LENS, type CineLensParams } from './present/look/cineLens';
 import { LOOK_SNAPSHOT, LOOK_TUNER, RIG_STATE } from './present/look/styleRig';
 import { ActShow } from './present/act/show';
 import './present/act/hideout';   // the hideout (据点): its scene, its five people, __dh.hideout()
@@ -76,6 +77,9 @@ dh.add({
   styleRigState: RIG_STATE,
   lookTuner: LOOK_TUNER,
   lookSnapshot: LOOK_SNAPSHOT,
+  /** Cinema Lens optical preset ("电影镜头档"): __dh.cine({...}) to tune, __dh.cine(null) to reset/off, __dh.cine(false) to force-off during cutscenes */
+  cine: (arg?: Partial<CineLensParams> | boolean | null) => CINE_LENS.debugSet(arg),
+  cineState: CINE_LENS,
   /** the first-load screen, brought back for a look */
   bootDemo,
   /** live tuning of the pixel look: __dh.pxLook.ink = 0.6 … (see look/pixel.ts PX) */

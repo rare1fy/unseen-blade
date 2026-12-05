@@ -19,6 +19,7 @@ import { styleRigBegin, styleRigEnd, activePostProfile, activeRigName, RIG_STATE
 import { syncWaterUniforms } from './water';
 import { HEARD, HEARDU, HEARD_GLSL_DECL, HEARD_GLSL_MAIN, heardCamera } from './heardWorld';
 import { VOLUMETRIC_SKY } from './volumetricClouds';
+import { CINE_LENS, CineLensPass } from './cineLens';
 
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const BLIT_VS = `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -26,7 +27,7 @@ const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
-uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB, uPauseFocus;
+uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB, uPauseFocus, uCineFocus;
 varying vec2 vUv;
 ${HEARD_GLSL_DECL}
 ${UI_SCENE_GLSL}
@@ -183,6 +184,15 @@ void main(){
   }
   float fogK = uFog.x > 0.0 ? 1.0 - exp(-uFog.x * uFog.x * dn * dn) : uFog.z > uFog.y ? smoothstep(uFog.y, uFog.z, dn) : 0.0;
   ink *= uInk * (1.0 - smoothstep(34.0, 64.0, dn)) * (1.0 - 0.85 * fogK);   // applied after the grade: a fixed near-black
+  // When CineLens DOF is active (uCineFocus.y > 0), fade ink outlines smoothly on out-of-focus regions while keeping in-focus voxels razor-sharp!
+  if (uCineFocus.y > 0.002 && ink > 0.001) {
+    float cDist = uCineFocus.x;
+    float cRaw = dn < cDist
+      ? smoothstep(uCineFocus.z * 0.72, 0.92, (cDist - dn) / max(cDist * 0.62, 1.2)) * uCineFocus.w
+      : smoothstep(uCineFocus.z, 0.82, (dn - cDist) / max(dn, 1.0));
+    float cBlur = clamp(cRaw * uCineFocus.y, 0.0, 1.0);
+    ink *= 1.0 - smoothstep(0.10, 0.42, cBlur);
+  }
 #else
   // ink outlines from linear depth discontinuities (relative, so far things get thin lines and near things bold ones)
   float edge = max(max(abs(dl - d0), abs(dr - d0)), max(abs(du - d0), abs(dd - d0))) / max(d0, 0.001);
@@ -499,7 +509,7 @@ const uniforms = () => ({
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
   uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uAoHigh: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 }, uDhContrast: { value: 1 }, uSmoothBloom: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() }, uAoCol: { value: new THREE.Color(0.12, 0.24, 0.34) }, uHazeCol: { value: new THREE.Color(0x162e3c) },
-  uDhFilterA: { value: new THREE.Vector4(0.46, 1.0, 0.0, 0.0) }, uDhFilterB: { value: new THREE.Vector4(0.48, 0.76, 1.0, 0.0) }, uPauseFocus: { value: new THREE.Vector4(0, 6.8, 0.66, 0.52) },
+  uDhFilterA: { value: new THREE.Vector4(0.46, 1.0, 0.0, 0.0) }, uDhFilterB: { value: new THREE.Vector4(0.48, 0.76, 1.0, 0.0) }, uPauseFocus: { value: new THREE.Vector4(0, 6.8, 0.66, 0.52) }, uCineFocus: { value: new THREE.Vector4(45, 0, 0.14, 1.35) },
 });
 
 /** the art rows at pixel size 1 on a high-density screen (2× ≈ 450 rows, 3× ≈ 300): a 1080p desktop window's look */
@@ -520,6 +530,8 @@ export class Post {
   private bloomSize = { w: 256, h: 256 };
   /** true when pixel mode renders 1:1 at exact screen dimensions (k === 1, Wa === W, Ha === H) so non-HD2D can skip the intermediate lo FBO + blit pass */
   private directPix = false;
+  /** Lazy-allocated Cinema Lens optical pipeline (never created or invoked while CINE_LENS is off). */
+  private cinePass: CineLensPass | null = null;
   private ensureBloom(): UnrealBloomPass {
     if (this.bloom) return this.bloom;
     const b = new UnrealBloomPass(new THREE.Vector2(this.bloomSize.w, this.bloomSize.h), GRADE.bloomStrength, GRADE.bloomRadius, GRADE.bloomThreshold);
@@ -678,8 +690,25 @@ export class Post {
     const lowCamK = Math.max(0, Math.min(1, (8.0 - camera.position.y) / 4.2));
     const cHaze = (useRig ? sp.hazeStr * LOOK_TUNER.hazeMul : 0) * (1 - lowCamK * 0.68);
     const cDhContrast = sp.dhContrast * LOOK_TUNER.contrastMul;
+    const cineOn = CINE_LENS.isActive();
+    let cineRes: ReturnType<CineLensPass['runHdrPrePass']> | null = null;
+    if (cineOn) {
+      if (!this.cinePass) this.cinePass = new CineLensPass();
+      cineRes = this.cinePass.runHdrPrePass(r, camera, this.rt, this.hdr);
+      u.tColor.value = cineRes.colorTex;
+      (u.uCineFocus.value as THREE.Vector4).set(
+        cineRes.focusDist,
+        cineRes.tier === 'low' ? 0 : cineRes.params.aperture,
+        cineRes.params.focusRange,
+        cineRes.params.nearBoost,
+      );
+    } else {
+      u.tColor.value = this.rt.texture;
+      (u.uCineFocus.value as THREE.Vector4).set(45, 0, 0.14, 1.35);
+    }
+    const cineExp = cineRes ? cineRes.params.exposure : 1.0;
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uInk.value = cInk; u.uInkT.value = cInkT; u.uInkStep.value = inkStep;
-    u.uExposure.value = GRADE.exposure * cExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
+    u.uExposure.value = GRADE.exposure * cExp * cineExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
     u.uDhContrast.value = cDhContrast;
     (u.uDhFilterA.value as THREE.Vector4).set(LOOK_TUNER.dhFilterMix, LOOK_TUNER.dhCyan, LOOK_TUNER.dhWarmth, LOOK_TUNER.dhShadowLift);
     (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint * (1 - lowCamK * 0.65), LOOK_TUNER.dhAccent, 0);
@@ -733,7 +762,20 @@ export class Post {
     }
     this.quad.material = m; gpuMark('final');
     const skipBlit = pix && this.directPix && !isHd2d && !smoothOverPix;
-    if (!pix || skipBlit) {
+    if (cineRes && this.cinePass) {
+      const screenW = Math.max(1, Math.round(this.size.w * this.size.dpr));
+      const screenH = Math.max(1, Math.round(this.size.h * this.size.dpr));
+      const cineLdr = this.cinePass.getLdrTarget(screenW, screenH, this.hdr);
+      if (!pix || skipBlit) {
+        r.setRenderTarget(cineLdr); r.render(this.qs, this.cam);
+      } else {
+        if (this.lo.width !== this.rt.width || this.lo.height !== this.rt.height) this.lo.setSize(this.rt.width, this.rt.height);
+        r.setRenderTarget(this.lo); r.render(this.qs, this.cam);
+        r.setRenderTarget(cineLdr); r.render(this.bs, this.cam);
+      }
+      this.cinePass.runFinishPass(r, cineLdr.texture, screenW, screenH, time, cineRes.tier, cineRes.params);
+      if (pix) drawOverlays(r, scene, camera);
+    } else if (!pix || skipBlit) {
       r.setRenderTarget(null); r.render(this.qs, this.cam);
       if (pix) drawOverlays(r, scene, camera);
     } else {
