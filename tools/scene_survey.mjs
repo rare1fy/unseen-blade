@@ -17,18 +17,28 @@ const ids = which === '@all' ? maps.filter(m => m.kind !== 'calm' && !m.id.start
 mkdirSync(outDir, { recursive: true });
 const seed = `(()=>{let s=20261205;Math.random=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296};return 1})()`;
 const info = `(()=>{const a=__dh.act(),h=a.hero,st=__dh.stats?__dh.stats():null;return {phase:a.phase,region:a.region,room:a.room,locale:a.locale,hero:h?[+h.pos.x.toFixed(2),+h.pos.z.toFixed(2)]:null,foes:a.foes?a.foes.length:0,stats:st}})()`;
+const WX = { crossroads: 'clear' };
 for (const id of ids) {
   if (!force && existsSync(`${outDir}/${id}_a.png`) && (!south || existsSync(`${outDir}/${id}_s.png`))) { console.log('skip', id); continue; }
   const acts = [{ waitFor: 'window.__dhready && window.__dh', ms: 120000 }, { wait: 400 }, { eval: seed }];
-  if (id === 'yard') {
-    acts.push({ eval: `(()=>{__dh.yard();return 1})()` }, { waitFor: `__dh.act().phase==='yard' && !!__dh.act().hero`, ms: 60000 }, { wait: 3500 }, { shot: `${id}_a` }, { json: info, file: `${id}.json` });
+  if (id === 'yard' || id === 'yardc') {
+    // yard = 醒来的草席旁（近景）；yardc = 把人放到院子正中再拍（看整片地面）
+    acts.push({ eval: `(()=>{__dh.yard();return 1})()` }, { waitFor: `__dh.act().phase==='yard' && !!__dh.act().hero`, ms: 60000 });
+    if (id === 'yardc') acts.push({ wait: 600 }, { eval: `(()=>{const a=__dh.act();a.hero.pos.set(0.4,0,3.6);return 1})()` });
+    acts.push({ wait: 3500 }, { shot: `${id}_a` }, { json: info, file: `${id}.json` });
     if (south) acts.push({ eval: `(()=>{__dh.stick(0,1,6);return 1})()` }, { wait: 1400 }, { shot: `${id}_s` });
   } else {
     acts.push({ eval: `(()=>{const a=__dh.act();a.god=true;return JSON.stringify(__dh.room('${id}'))})()` },
       { waitFor: `__dh.act().phase==='fight' && __dh.act().foes && __dh.act().foes.length>0`, ms: 90000 },
+      // 没写死天气的图（十字街）每次进去天气随时间戳变：钉成晴，改前改后才比得了
+      ...(WX[id] ? [{ wait: 600 }, { eval: `(()=>{__dh.weather('${WX[id]}');return 1})()` }, { wait: 2500 }, { waitFor: `__dh.act().phase==='fight' && __dh.act().foes && __dh.act().foes.length>0`, ms: 90000 }] : []),
       // (inv > 20: 剧情用的无敌，不闪烁——否则会拍到受击闪烁时她消失的那一帧；arrowRoomN: 这一间不再弹「听弦 · 断箭」，免得镜头被 QTE 接走)
       { eval: `(()=>{const a=__dh.act();a.hero.inv=9999;if(a.duel)a.duel.arrowRoomN=9;return 1})()` }, { wait: 4200 }, { shot: `${id}_a` }, { json: info, file: `${id}.json` });
-    if (south) acts.push({ eval: `(()=>{__dh.stick(0,1,9);return 1})()` }, { wait: 3600 }, { shot: `${id}_s` }, { json: info, file: `${id}_s.json` });
+    // _s：出生点再等 3.6 秒（出生点就在南门里 3 米——改前那批的 _s 也是这个位置）；
+    // _w0 / _w：真的走到南墙根，先按原来的镜头下限（离南墙 3.2 米）拍一张，再换成现在的下限拍一张（同一个位置、同一套光）
+    if (south) acts.push({ wait: 3600 }, { shot: `${id}_s` }, { json: info, file: `${id}_s.json` },
+      { eval: `(()=>{if(__dh.camSouth)__dh.camSouth(3.2);__dh.stick(0,1,2600);return 1})()` }, { wait: 3400 }, { shot: `${id}_w0` },
+      { eval: `(()=>{if(__dh.camSouth)__dh.camSouth(6.8);return 1})()` }, { wait: 1600 }, { shot: `${id}_w` }, { json: info, file: `${id}_w.json` });
   }
   const f = `${outDir}/_${id}.actions.json`; writeFileSync(f, JSON.stringify(acts));
   const r = spawnSync(process.execPath, ['tools/cap.mjs', base, `${outDir}/_log_${id}`, f, '1280x720', '1', ...(vt ? ['vt'] : [])], { encoding: 'utf8', env: { ...process.env } });

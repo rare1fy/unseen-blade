@@ -434,10 +434,24 @@ function ground(c: Ctx) {
     fill(snap(x - hw), snap(z - hd), snap(x + hw), snap(z + hd), r(500 + i) < 0.5 ? K.earthD : K.earthL);
   }
   // Grounded perimeter border
-  fill(-15.4, -13.2, 14.8, -11.8, K.earthD);
-  fill(-15.4, 9.9, 14.8, 10.9, K.earthD);
-  fill(-15.4, -13.2, -14.3, 10.9, K.earthD);
-  fill(13.9, -13.2, 14.8, 10.9, K.earthD);
+  // T4（12-05）：墙根不再是一圈等宽的深土边——贴墙一条夯实的深土，往里一带人踩不到的枯草，2.8 米一段、宽窄一段一变；
+  // 后面铺的练武坪、石板、土路照旧盖在它上面（门口、路口自然断开）
+  const VW = [0.7, 1.4, 1.05, 1.75, 1.05, 0.7];
+  const verge = (side: number, a0: number, a1: number, put: (a: number, b: number, d: number, col: number) => void) => {
+    for (let a = a0, i = 0; a < a1; a += 2.8, i++) {
+      const b = Math.min(a1, a + 2.8), wd = VW[Math.floor(hash(i, side, 83) * VW.length) % VW.length];
+      put(a, b, 0.35 + wd, hash(i, side, 89) < 0.5 ? K.grass[0] : K.grass[1]); put(a, b, 0.35, K.earthD);
+    }
+  };
+  verge(1, -15.4, 14.8, (a, b, d, col) => fill(a, -13.2, b, -13.2 + d, col));
+  verge(2, -15.4, 14.8, (a, b, d, col) => fill(a, 10.9 - d, b, 10.9, col));
+  verge(3, -13.2, 10.9, (a, b, d, col) => fill(-15.4, a, -15.4 + d, b, col));
+  verge(4, -13.2, 10.9, (a, b, d, col) => fill(14.8 - d, a, 14.8, b, col));
+  // 窑口：炉前一片被煤灰和铁屑染黑的地，越靠炉口越深
+  fill(-3.4, -11.9, 2.6, -9.9, 0x675b4b);
+  fill(-2.6, -11.9, 1.4, -10.7, 0x574d41);
+  // 井台四周常年泼水，土色深一圈
+  fill(-6.5, 7.1, -3.1, 9.9, K.earthD);
   // Warm trodden camp apron around Du Wu's southeast area + natural cobble hearth circle under cookfire
   fill(5.2, 3.8, 13.6, 9.5, K.earthL);
   flagstones(5.4, 4.4, 7.6, 6.4, 9, 9, 41);
@@ -503,6 +517,11 @@ function ground(c: Ctx) {
   fill(16.6, -7.4, 23.4, 5.3, K.earthL);
   flagstones(16.4, -1.5, 20.4, 0.6, 10, 10, 33);
   stepRunZ(20.1, -6.2, 4.4, 6, 11, 4, 37);
+
+  // T4（12-05）车辙：杜五的驴车从南门进来、拐到东南角的车位——两道 14 厘米宽的深辙，横平竖直拐一个弯（压在土路和营地的浅土上）
+  const rut = (x0: number, z0: number, x1: number, z1: number) => { for (let X = C(x0); X <= C(x1); X++) for (let Z = C(z0); Z <= C(z1); Z++) { const cur = w.get(X, -1, Z)?.c; if (cur === K.path || cur === K.earth || cur === K.earthL || cur === K.earthD) w.set(X, -1, Z, K.rut); } };
+  rut(-0.62, 7.4, -0.5, 10.9); rut(1.4, 6.5, 1.52, 10.9);
+  rut(-0.62, 7.4, 10.4, 7.52); rut(1.4, 6.5, 10.4, 6.62);
 
   // 西翼北出与南门嵩南五岔自然古道铺装（无缝拓宽自古窑外延，零传送门）
   flagstones(-15.1, -1.75, -14.1, 0.35, 10, 10, 67);

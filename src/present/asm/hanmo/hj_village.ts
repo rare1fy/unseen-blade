@@ -3,7 +3,9 @@
 // 地标三选一：村口大槐（寨墙、门楼、大槐树、石碑）/ 祠堂（台基、朱柱、三间、灰瓦，一头烧塌）/ 坞堡望楼（高夯土坞壁、烧掉顶层的望楼）。
 // 主色：黄土、夯土赭黄、灰褐茅草、灰瓦、焦黑木；黄巾黄只在旗和头巾上。写法照忍里：foot（米，未镜像），h、kinds、size；build 以 p.x / p.z 为锚点。
 import type { Ctx } from '../../scenes/stage';
-import { M, AREA, PLAY, hash, SX, SZ, STAGE_BIG } from '../../scenes/props';
+import { M, AREA, PLAY, hash, SX, SZ, STAGE_BIG, GRID } from '../../scenes/props';
+import { CELL } from '../../bestiary/kit';
+import { edgeZones } from '../groundZones';
 import { oak, deadTree, plot, tone } from '../../scenes/flora';
 import { ground } from '../../scenes/dress';
 import { LEAF_BY } from '../season';
@@ -277,6 +279,19 @@ function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   fill(PLAY.x1 - 0.35, PLAY.z0, PLAY.x1, PLAY.z1, HV.loessD);
   if (sp) {
     for (const rc of sp.solid) fill(rc.x0 - 0.35, rc.z0 - 0.35, rc.x1 + 0.35, rc.z1 + 0.35, HV.loessD);
+    // T4（12-05）墙根带：人踩不到的墙脚长一带枯草（半米到一米半，四米一段、宽窄一段一变），墙角积着落叶（冬天是残雪），
+    // 贴墙那一格的落叶堆高一格；门口、入场口不长，后面铺的土路、门槛石、打谷场照旧盖在它上面
+    const ez = edgeZones(sp, f.arena!.gates, sd), g = ez.grid;
+    const se = f.p.season, PILE = se === 'winter' ? [0xc4c8cc, 0xb2b7bd] : se === 'autumn' ? [0x9a6a34, 0x7e5a30] : [G3[2], G3[0]];
+    for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) {
+      const x = g.cx(i), z = g.cz(j), d = ez.wall(x, z); if (!d) continue;
+      const corner = ez.corner(x, z, 3), band = !corner && ez.band(x, z, 1, 3, 8);
+      if (!corner && !band) continue;
+      const x0 = g.x0 + i * GRID, z0 = g.z0 + j * GRID, x1 = x0 + GRID - CELL, z1 = z0 + GRID - CELL;
+      const col = corner ? PILE[(Math.floor(i / 3) + Math.floor(j / 3)) & 1] : d === 1 ? G3[1] : G3[0];
+      fill(x0, z0, x1, z1, col);
+      if (corner && d === 1 && !w.has(M(x), 0, M(z))) for (let X = M(x0); X <= M(x1); X++) for (let Z = M(z0); Z <= M(z1); Z++) w.set(X, 0, Z, PILE[0]);
+    }
   }
 
   // worn packed-earth main roads + sparse warm buff-sandstone cartwheel tracks (matching 02-environments.png & 04-combat-ui.png)

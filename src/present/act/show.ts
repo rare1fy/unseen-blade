@@ -133,6 +133,7 @@ import type { RouteOpt } from '../../core/v2/ronin/chapter';
 import { cue, type Cue } from '../../audio/cues';
 import { CAM } from '../engine/gfx';
 import { GRADE } from '../look/post';
+import { camSouthLimit, CAM_SOUTH } from './camBounds';
 import { setWaterWeather } from '../look/water';
 import { blood } from './blood';
 import { slashArc } from './slashArc';
@@ -5220,6 +5221,8 @@ export class ActShow {
       }, wear: (id: string) => { const d = HEROES.find(h => h.id === id); if (d) this.wear(d); },
       /** T4 场景观感: read / live-patch the shown place's mood (light colours & strengths, fog, exposure) without rebuilding — for tuning a
        *  region's look in one page session; the numbers then go back into the locale's mood */
+      /** T4：战斗镜头注视点离南墙至少几米（默认 6.8；3.2 = 原来的下限，拍对比用） */
+      camSouth: (m?: number) => { if (m != null) CAM_SOUTH.keep = m; return CAM_SOUTH.keep; },
       mood: (patch?: Partial<Mood>) => {
         const st = currentStage(); if (!st) return null;
         if (patch) { Object.assign(st.def.mood, patch); applyMood(st.def.mood); if (patch.exposure != null) GRADE.exposure = patch.exposure; if (patch.bloomT != null) GRADE.bloomThreshold = patch.bloomT; }
@@ -14096,7 +14099,7 @@ export class ActShow {
     const yardOut = (this.phase === 'yard' || (this.phase === 'leaving' && this.room === -1)) && (h.pos.z > 6.2 || h.pos.x < -13.5);
     const lookNorthStairs = yardOut && h.pos.x < -15.0 && h.pos.z < -6.0;
     const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
-    want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(PLAY.z1 - (yardOut ? 0.6 : 3.2), want.z)); want.y = 0;
+    want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(yardOut ? PLAY.z1 - 0.6 : this.room < 0 ? PLAY.z1 - 3.2 : camSouthLimit(this.grid, PLAY.z1, h.pos.z), want.z)); want.y = 0;
     this.cam.lerp(want, 1 - Math.exp(-5 * rdt)); followShadow(this.cam.x, this.cam.z); this.camSprings(rdt);
     // the charge: the gold ring round the feet fills, sparks off the blade's point (faster as it fills), a flash when full
     const ch = h.charge; this.ring.visible = ch > 0.01;

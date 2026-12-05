@@ -12,8 +12,8 @@ import { LY, frame, faceOf, orient, wp, fireLight, smoke, rubble, emberHeap, fir
 /** Scorched imperial dusk mood for 铜驼道 (ly_road): smoky ember horizon & ash-charcoal earth (zero summer green / sunny dawn). */
 export const LY_ROAD_MOOD: Mood = {
   sky: true, bg: 0x1b1618, fog: 0x2c2220, fogD: 0.014,
-  hemiSky: 0x9c8276, hemiGround: 0x2b2422, hemiI: 1.52,
-  moon: 0xe6aa80, moonI: 2.15, key: 0xdfb28e, keyI: 0.62,
+  hemiSky: 0x9c8276, hemiGround: 0x46342a, hemiI: 1.6,
+  moon: 0xe6aa80, moonI: 2.15, key: 0xffa868, keyI: 2.4,   // T4：满城的火从南面照过来——朝镜头的墙面和人物正面有了暖光
   earth: [0x36312d, 0x3b3530, 0x2c2825], mist: 0x6c584e, mistA: 0.06,
   skyTop: 0x16141a, skyMid: 0x342424, skyHor: 0x984a2c,
   skyDisc: [-0.45, 0.09, -1], skyDiscCol: [1.1, 0.56, 0.3], moonPos: [-10, 11, -8],
@@ -23,8 +23,8 @@ export const LY_ROAD_MOOD: Mood = {
 /** Deeper smoky ash-charcoal mood for 焦梁坊 (ly_ward): smouldering ruins under soot-stained sky & ash earth. */
 export const LY_WARD_MOOD: Mood = {
   sky: true, bg: 0x161214, fog: 0x261e1c, fogD: 0.015,
-  hemiSky: 0x8c7870, hemiGround: 0x26201e, hemiI: 1.48,
-  moon: 0xdca078, moonI: 2.0, key: 0xd4a684, keyI: 0.55,
+  hemiSky: 0x8c7870, hemiGround: 0x40302a, hemiI: 1.55,
+  moon: 0xdca078, moonI: 2.0, key: 0xff9c60, keyI: 2.2,
   earth: [0x332d28, 0x38312b, 0x292420], mist: 0x62524a, mistA: 0.065,
   skyTop: 0x121016, skyMid: 0x2b2020, skyHor: 0x864026,
   skyDisc: [0.42, 0.07, -1], skyDiscCol: [0.95, 0.48, 0.26], moonPos: [-8, 12, -9],
