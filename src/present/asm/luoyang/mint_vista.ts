@@ -110,7 +110,7 @@ class VoxelCityFire {
     geo.setAttribute('position', this.posAttr);
     geo.setAttribute('color', this.colAttr);
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: true }));
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true, fog: true }));
     this.mesh.name = 'mintCityFire';
     this.mesh.frustumCulled = false;
     this.write(0);
@@ -198,13 +198,14 @@ export function buildMintVista(c: Ctx, seed: number) {
   };
   const addFire = (x: number, y: number, z: number, scale: number, sIdx: number) => {
     const r0 = hash(seed, sIdx, 31), r1 = hash(seed, sIdx, 47);
-    const w = 0.9 * scale, h = 1.05 * scale;
-    // Stepped 3-block voxel flame + 1 rising voxel cinder
+    const w = 1.05 * scale, h = 1.1 * scale;
+    // Stepped 4-block voxel flame cluster tuned below ACES blowout so flames burn rich ember-orange & gold (zero pastel peach!)
     fireCubes.push(
-      { x, y, z, sx: w * 1.15, sy: h * 0.62, sz: w * 1.15, hopAmp: 0.25 * scale, speed: 2.2 + r0 * 1.1, phase: r1, c0: 0xb8240e, c1: 0xdc3c14, kind: 'base' },
-      { x: x + (r0 - 0.5) * 0.25 * scale, y: y + h * 0.45, z: z + (r1 - 0.5) * 0.25 * scale, sx: w * 0.78, sy: h * 0.85, sz: w * 0.78, hopAmp: 0.65 * scale, speed: 2.6 + r1 * 1.4, phase: r0 * 0.8, c0: 0xef5e16, c1: 0xff8a24, kind: 'core' },
-      { x: x - (r0 - 0.5) * 0.2 * scale, y: y + h * 1.15, z: z, sx: w * 0.48, sy: h * 0.65, sz: w * 0.48, hopAmp: 0.95 * scale, speed: 3.1 + r0 * 1.3, phase: (r0 + r1) * 0.6, c0: 0xff9828, c1: 0xffd258, kind: 'tip' },
-      { x: x + (r1 - 0.5) * 0.6 * scale, y: y + h * 1.65, z: z + (r0 - 0.5) * 0.5 * scale, sx: 0.26 * scale, sy: 0.26 * scale, sz: 0.26 * scale, hopAmp: 2.8 * scale, speed: 1.5 + r0 * 0.9, phase: r1 * 1.3, c0: 0xff8e26, c1: 0xffd462, kind: 'cinder' },
+      { x, y, z, sx: w * 1.25, sy: h * 0.58, sz: w * 1.25, hopAmp: 0.22 * scale, speed: 2.2 + r0 * 1.1, phase: r1, c0: 0x7c1c04, c1: 0x9c2806, kind: 'base' },
+      { x: x + (r0 - 0.5) * 0.38 * scale, y: y + h * 0.42, z: z + (r1 - 0.5) * 0.32 * scale, sx: w * 0.84, sy: h * 0.82, sz: w * 0.84, hopAmp: 0.65 * scale, speed: 2.6 + r1 * 1.4, phase: r0 * 0.8, c0: 0xb84208, c1: 0xd45c0c, kind: 'core' },
+      { x: x - (r0 - 0.5) * 0.52 * scale, y: y + h * 0.28, z: z + (0.5 - r1) * 0.36 * scale, sx: w * 0.68, sy: h * 0.68, sz: w * 0.68, hopAmp: 0.52 * scale, speed: 2.9 + r0 * 1.2, phase: r1 * 0.5 + 0.3, c0: 0xa63606, c1: 0xc8520a, kind: 'core' },
+      { x: x - (r0 - 0.5) * 0.22 * scale, y: y + h * 1.05, z: z, sx: w * 0.48, sy: h * 0.62, sz: w * 0.48, hopAmp: 0.92 * scale, speed: 3.2 + r0 * 1.3, phase: (r0 + r1) * 0.6, c0: 0xdc7812, c1: 0xe89e1e, kind: 'tip' },
+      { x: x + (r1 - 0.5) * 0.7 * scale, y: y + h * 1.55, z: z + (r0 - 0.5) * 0.55 * scale, sx: 0.28 * scale, sy: 0.28 * scale, sz: 0.28 * scale, hopAmp: 3.1 * scale, speed: 1.5 + r0 * 0.9, phase: r1 * 1.3, c0: 0xe08816, c1: 0xf0b82c, kind: 'cinder' },
     );
   };
 
@@ -243,35 +244,35 @@ export function buildMintVista(c: Ctx, seed: number) {
   }
 
   // ================================================================== 1. LAYER 1: NEAR BURNT PALACE RUINS (6–20m north, z = -23..-38)
-  // Collapsed Han palace walls, exposed charred roof trusses, snapped crimson columns & glowing ember courts
+  // Collapsed Han palace walls, exposed charred roof trusses, snapped crimson columns & glowing ember courts (clearly fire-lit!)
   const addRuinedHall = (cx: number, cz: number, hw: number, hd: number, h: number, sIdx: number, burning: boolean) => {
     const y0 = valleyY;
-    // Stone plinth
-    addS(cx - hw - 0.5, y0, cz - hd - 0.5, cx + hw + 0.5, y0 + 1.1, cz + hd + 0.5, 0x453e3a, 0x5a524c);
+    // Warm fire-lit stone plinth
+    addS(cx - hw - 0.5, y0, cz - hd - 0.5, cx + hw + 0.5, y0 + 1.1, cz + hd + 0.5, 0x5c4f46, 0x726458);
     const wy = y0 + 1.1;
-    // Peeling vermilion walls (lower red band + rammed earth + charred black upper rim)
-    addS(cx - hw, wy, cz - hd, cx + hw, wy + h * 0.52, cz - hd + 0.8, 0x6c261c, 0x4a1d16);
-    addS(cx - hw, wy + h * 0.52, cz - hd, cx + hw * 0.35, wy + h, cz - hd + 0.8, 0x5c4a3a, 0x26201e);
+    // Peeling vermilion palace walls + warm rammed earth + charred black upper rim (distinct from darker Layer 2!)
+    addS(cx - hw, wy, cz - hd, cx + hw, wy + h * 0.54, cz - hd + 0.8, 0x8c3422, 0x5c2218);
+    addS(cx - hw, wy + h * 0.54, cz - hd, cx + hw * 0.35, wy + h, cz - hd + 0.8, 0x7c624a, 0x362a24);
     // Side walls (stepped collapse!)
-    addS(cx - hw, wy, cz - hd, cx - hw + 0.8, wy + h * 0.82, cz + hd, 0x5e241b, 0x2c2420);
-    addS(cx + hw - 0.8, wy, cz - hd, cx + hw, wy + h * 0.45, cz + hd * 0.5, 0x564638, 0x2c2420);
+    addS(cx - hw, wy, cz - hd, cx - hw + 0.8, wy + h * 0.82, cz + hd, 0x7e2e1e, 0x3c302a);
+    addS(cx + hw - 0.8, wy, cz - hd, cx + hw, wy + h * 0.45, cz + hd * 0.5, 0x745c46, 0x3c302a);
     // Charred timber roof skeleton (posts + ridge beam + rafters on intact half)
     const rx1 = cx + hw * 0.22;
     for (let px = cx - hw + 0.6; px <= rx1; px += Math.max(2.4, hw * 0.45)) {
-      addS(px - 0.28, wy, cz + hd - 0.6, px + 0.28, wy + h * 0.92, cz + hd, 0x221c1a);
+      addS(px - 0.28, wy, cz + hd - 0.6, px + 0.28, wy + h * 0.92, cz + hd, 0x2c2320);
     }
     // Half-collapsed Han charcoal tile roof (stepped horizontal tiers)
-    addS(cx - hw - 0.6, wy + h, cz - hd - 0.6, rx1 + 0.6, wy + h + 0.85, cz + hd + 0.6, 0x2d2e34, 0x3d3e46);
-    addS(cx - hw + 0.5, wy + h + 0.85, cz - hd + 0.6, rx1 - 0.4, wy + h + 1.65, cz + hd - 0.6, 0x24252a, 0x35363e);
+    addS(cx - hw - 0.6, wy + h, cz - hd - 0.6, rx1 + 0.6, wy + h + 0.85, cz + hd + 0.6, 0x3a363c, 0x50494e);
+    addS(cx - hw + 0.5, wy + h + 0.85, cz - hd + 0.6, rx1 - 0.4, wy + h + 1.65, cz + hd - 0.6, 0x302d34, 0x464046);
     // Exposed charred ridge & rafter beams sticking out of the collapsed end
-    addS(rx1, wy + h + 0.3, cz - 0.35, cx + hw - 0.4, wy + h + 0.8, cz + 0.35, 0x221b18);
-    addS(rx1, wy + h - 0.2, cz - hd * 0.55, cx + hw * 0.72, wy + h + 0.25, cz - hd * 0.55 + 0.45, 0x261f1c);
-    addS(rx1, wy + h - 0.2, cz + hd * 0.45, cx + hw * 0.65, wy + h + 0.25, cz + hd * 0.45 + 0.45, 0x261f1c);
+    addS(rx1, wy + h + 0.3, cz - 0.35, cx + hw - 0.4, wy + h + 0.8, cz + 0.35, 0x2c221e);
+    addS(rx1, wy + h - 0.2, cz - hd * 0.55, cx + hw * 0.72, wy + h + 0.25, cz - hd * 0.55 + 0.45, 0x322822);
+    addS(rx1, wy + h - 0.2, cz + hd * 0.45, cx + hw * 0.65, wy + h + 0.25, cz + hd * 0.45 + 0.45, 0x322822);
     // Glowing gutted interior ember bed + voxel block fires
     if (burning) {
-      addG(cx - hw * 0.55, wy + 0.05, cz - hd * 0.45, cx + hw * 0.65, wy + 0.32, cz + hd * 0.45, 0x9e2810, 0xd84616);
-      addFire(cx + hw * 0.25, wy + 0.3, cz, 1.15, sIdx);
-      addFire(cx - hw * 0.3, wy + h + 1.4, cz - 0.2, 0.95, sIdx + 101);
+      addG(cx - hw * 0.55, wy + 0.05, cz - hd * 0.45, cx + hw * 0.65, wy + 0.32, cz + hd * 0.45, 0xa83208, 0xd85210);
+      addFire(cx + hw * 0.25, wy + 0.3, cz, 1.25, sIdx);
+      addFire(cx - hw * 0.3, wy + h + 1.4, cz - 0.2, 1.05, sIdx + 101);
     }
   };
 
@@ -289,20 +290,20 @@ export function buildMintVista(c: Ctx, seed: number) {
     [-25.5, -19.5, -23.8, 3.6],
     [20.0, 26.5, -24.0, 3.4],
   ] as const) {
-    addS(x0, valleyY, z - 0.5, x1, valleyY + h * 0.55, z + 0.5, 0x6a281d, 0x441c15);
-    addS(x0 + 0.8, valleyY + h * 0.55, z - 0.5, x1 - 1.2, valleyY + h, z + 0.5, 0x544537, 0x26201e);
+    addS(x0, valleyY, z - 0.5, x1, valleyY + h * 0.55, z + 0.5, 0x863220, 0x582016);
+    addS(x0 + 0.8, valleyY + h * 0.55, z - 0.5, x1 - 1.2, valleyY + h, z + 0.5, 0x745c46, 0x362c26);
   }
   // Scattered near voxel fires along the collapsed avenue
   for (const [fx, fz, sc, idx] of [
-    [-8.2, -26.5, 1.05, 12], [0.5, -26.8, 1.25, 13], [8.8, -26.2, 1.1, 14],
-    [-22.0, -25.5, 1.15, 15], [22.8, -26.0, 1.2, 16],
+    [-8.2, -26.5, 1.15, 12], [0.5, -26.8, 1.35, 13], [8.8, -26.2, 1.2, 14],
+    [-22.0, -25.5, 1.2, 15], [22.8, -26.0, 1.25, 16],
   ] as const) {
-    addG(fx - 1.5, valleyY + 0.04, fz - 1.2, fx + 1.5, valleyY + 0.22, fz + 1.2, 0x8e2410, 0xc83c14);
-    addFire(fx, valleyY + 0.22, fz, sc, idx);
+    addG(fx - 1.7, valleyY + 0.04, fz - 1.3, fx + 1.7, valleyY + 0.24, fz + 1.3, 0x9c2808, 0xd44a0e);
+    addFire(fx, valleyY + 0.24, fz, sc, idx);
   }
 
   // ================================================================== 2. LAYER 2: MID-GROUND BURNING LUOYANG WARDS (22–52m north, z = -39..-66)
-  // Dense grid of burnt Han city blocks engulfed in crisp hopping voxel fires!
+  // Dense grid of burnt Han city blocks engulfed in blazing patches of hopping orange-gold voxel fires!
   const wardY = valleyY - 0.4;
   let fSeq = 30;
   for (let row = 0; row < 4; row++) {
@@ -312,78 +313,74 @@ export function buildMintVista(c: Ctx, seed: number) {
       const cx = cols[ci] + (hash(seed, row * 17 + ci, 7) - 0.5) * 2.4;
       const hw = 3.6 + hash(seed, row * 19 + ci, 11) * 2.1;
       const hd = 2.4 + hash(seed, row * 23 + ci, 13) * 1.1;
-      const h = 3.6 + hash(seed, row * 29 + ci, 19) * 3.2 + (Math.abs(cx) < 18 ? 0.8 : 0);
+      const h = 3.4 + hash(seed, row * 29 + ci, 19) * 2.8 + (Math.abs(cx) < 18 ? 0.6 : 0);
       const isPalace = Math.abs(cx) < 22 && row >= 2;
-      const wallC = isPalace ? 0x481e18 : (ci % 2 === 0 ? 0x362a24 : 0x2e2420);
-      const roofC = 0x222024;
-      const roofTop = 0x322d30;
+      const wallC = isPalace ? 0x5c261c : (ci % 2 === 0 ? 0x46342a : 0x3a2c26);
+      const roofC = 0x2c2426;
+      const roofTop = 0x423330;
       // Blocky Han ward house / hall body
-      addS(cx - hw, wardY, cz - hd, cx + hw, wardY + h, cz + hd, wallC, 0x28201e);
+      addS(cx - hw, wardY, cz - hd, cx + hw, wardY + h, cz + hd, wallC, 0x362824);
       // Stepped double-tier hip roof
-      addS(cx - hw - 0.5, wardY + h, cz - hd - 0.5, cx + hw + 0.5, wardY + h + 0.95, cz + hd + 0.5, roofC, roofTop);
-      addS(cx - hw * 0.65, wardY + h + 0.95, cz - hd * 0.6, cx + hw * 0.65, wardY + h + 1.85, cz + hd * 0.6, roofC, 0x3b3334);
-      // Glowing fire-lit courtyard / burning roof blaze (~65% of mid wards are actively burning!)
+      addS(cx - hw - 0.5, wardY + h, cz - hd - 0.5, cx + hw + 0.5, wardY + h + 0.85, cz + hd + 0.5, roofC, roofTop);
+      addS(cx - hw * 0.65, wardY + h + 0.85, cz - hd * 0.6, cx + hw * 0.65, wardY + h + 1.65, cz + hd * 0.6, roofC, 0x4c3a34);
+      // Glowing fire-lit courtyard / burning roof blaze (~80% of mid wards are actively burning in patches!)
       const blaze = hash(seed, row * 31 + ci, 53);
-      if (blaze < 0.72) {
-        const sc = 1.15 + blaze * 1.1;
-        // Glowing ember patch on roof or street front
-        addG(cx - hw * 0.55, wardY + h + 0.9, cz - hd * 0.35, cx + hw * 0.55, wardY + h + 1.15, cz + hd * 0.45, 0xb83010, 0xe85a18);
-        addFire(cx + (blaze - 0.35) * hw * 0.8, wardY + h + 1.15, cz + 0.3, sc, fSeq++);
-        if (blaze < 0.34) {
-          // Second big ground/street fire in front of the burning compound
-          addG(cx - 1.8, wardY + 0.05, cz + hd + 0.3, cx + 1.8, wardY + 0.28, cz + hd + 2.4, 0x9a240e, 0xd84a16);
-          addFire(cx, wardY + 0.28, cz + hd + 1.2, sc * 1.15, fSeq++);
+      if (blaze < 0.82) {
+        const sc = 1.25 + blaze * 1.1;
+        addG(cx - hw * 0.65, wardY + h + 0.82, cz - hd * 0.4, cx + hw * 0.65, wardY + h + 1.1, cz + hd * 0.5, 0xb8360a, 0xe86210);
+        addFire(cx + (blaze - 0.4) * hw * 0.8, wardY + h + 1.1, cz + 0.3, sc, fSeq++);
+        if (blaze < 0.48) {
+          addG(cx - 2.2, wardY + 0.05, cz + hd + 0.2, cx + 2.2, wardY + 0.3, cz + hd + 2.6, 0xa82e08, 0xe05610);
+          addFire(cx - 0.8, wardY + 0.3, cz + hd + 1.2, sc * 1.2, fSeq++);
         }
       }
     }
   }
 
-  // ================================================================== 3. LAYER 3: FAR PALACE & GATE-TOWER SILHOUETTES (55–100m north, z = -72..-106)
-  // Dark charcoal-black silhouettes rising grandly against the narrow crimson sky horizon!
-  const farY = valleyY - 1.0;
-  const silMain = 0x161216, silTop = 0x221a1e, silRim = 0x341714;
-  const addSilhouetteTower = (cx: number, cz: number, hw: number, hd: number, tiers: Array<[number, number]>) => {
+  // ================================================================== 3. LAYER 3: FAR PALACE & GATE-TOWER SILHOUETTES (58–98m north, z = -74..-98)
+  // Crisp black Han imperial skyline silhouetted cleanly BELOW the top of the frame against the glowing dark-crimson sky!
+  const farY = valleyY - 1.2;
+  const silMain = 0x130e12, silTop = 0x1d161b, silRim = 0x3c1610;
+  const addSilhouetteTower = (cx: number, cz: number, hw: number, hd: number, baseH: number, tiers: Array<[number, number]>) => {
     let y = farY;
-    // Tall dark masonry bastion plinth
-    addS(cx - hw - 1.2, y, cz - hd - 1.2, cx + hw + 1.2, y + 6.5, cz + hd + 1.2, silMain, silRim);
-    y += 6.5;
+    // Wide dark masonry terrace plinth
+    addS(cx - hw - 1.5, y, cz - hd - 1.2, cx + hw + 1.5, y + baseH, cz + hd + 1.2, silMain, silRim);
+    y += baseH;
     let w = hw, d = hd;
     for (let i = 0; i < tiers.length; i++) {
       const [wallH, roofH] = tiers[i];
       addS(cx - w, y, cz - d, cx + w, y + wallH, cz + d, silMain, silTop);
-      // Faint warm fire reflection on lower front face only so silhouette still reads black & monumental
-      if (i === 0) addS(cx - w * 0.72, y + 0.4, cz + d, cx + w * 0.72, y + wallH * 0.45, cz + d + 0.25, silRim, silRim);
+      if (i === 0) addS(cx - w * 0.72, y + 0.3, cz + d, cx + w * 0.72, y + wallH * 0.4, cz + d + 0.25, silRim, silRim);
       y += wallH;
-      // Wide overhanging Han roof eave + stepped upper tier
-      addS(cx - w - 2.2, y, cz - d - 1.6, cx + w + 2.2, y + roofH * 0.55, cz + d + 1.6, silMain, silTop);
-      addS(cx - w - 0.8, y + roofH * 0.55, cz - d - 0.6, cx + w + 0.8, y + roofH, cz + d + 0.6, silMain, silTop);
+      // Wide graceful overhanging Han roof eave + slim stepped upper tier (reads as imperial palace, never chunky blocks!)
+      addS(cx - w - 2.8, y, cz - d - 1.8, cx + w + 2.8, y + roofH * 0.52, cz + d + 1.8, silMain, silTop);
+      addS(cx - w - 1.0, y + roofH * 0.52, cz - d - 0.7, cx + w + 1.0, y + roofH, cz + d + 0.7, silMain, silTop);
       y += roofH;
-      w = Math.max(2.6, w * 0.74);
-      d = Math.max(2.2, d * 0.76);
+      w = Math.max(2.6, w * 0.72);
+      d = Math.max(2.0, d * 0.75);
     }
-    // Roof ridge & chiwei end-finials (pure orthogonal blocks!)
-    addS(cx - w - 0.6, y, cz - 0.6, cx + w + 0.6, y + 0.9, cz + 0.6, silMain, silTop);
-    addS(cx - w - 0.6, y + 0.9, cz - 0.6, cx - w + 0.8, y + 2.1, cz + 0.6, silMain, silTop);
-    addS(cx + w - 0.8, y + 0.9, cz - 0.6, cx + w + 0.6, y + 2.1, cz + 0.6, silMain, silTop);
+    // Crisp roof ridge & Han chiwei horn finials (pure orthogonal blocks!)
+    addS(cx - w - 0.8, y, cz - 0.5, cx + w + 0.8, y + 0.7, cz + 0.5, silMain, silTop);
+    addS(cx - w - 0.8, y + 0.7, cz - 0.5, cx - w + 0.6, y + 1.7, cz + 0.5, silMain, silTop);
+    addS(cx + w - 0.6, y + 0.7, cz - 0.5, cx + w + 0.8, y + 1.7, cz + 0.5, silMain, silTop);
   };
 
-  // Grand central Imperial Palace Hall (南宫正殿) — massive 3-tier silhouette dead-center on the horizon
-  addSilhouetteTower(0, -82, 14.5, 6.2, [[5.4, 2.8], [4.4, 2.6], [3.6, 2.4]]);
-  // Twin Han Que Gate-Towers (双阙城门楼) flanking left & right
-  addSilhouetteTower(-31, -76, 8.2, 5.0, [[5.2, 2.6], [4.2, 2.4], [3.2, 2.2]]);
-  addSilhouetteTower(31, -76, 8.2, 5.0, [[5.2, 2.6], [4.2, 2.4], [3.2, 2.2]]);
-  // Outer city wall curtain & corner watchtowers spanning the whole horizon
-  addS(-92, farY, -88, 92, farY + 9.2, -84, silMain, silTop);
-  // Battlement merlons along the distant city wall (pure boxy teeth)
-  for (let mx = -84; mx <= 84; mx += 4.2) {
-    addS(mx - 1.1, farY + 9.2, -87.6, mx + 1.1, farY + 10.6, -84.4, silMain, silTop);
+  // Grand central Imperial Palace Hall (南宫正殿) — broad regal silhouette with full roof + chiwei visible against the red sky!
+  addSilhouetteTower(0, -84, 13.5, 5.2, 4.6, [[3.4, 1.9], [2.8, 1.8], [2.2, 1.6]]);
+  // Twin Han Que Gate-Towers (双阙城门楼) flanking cleanly on left & right with generous open crimson sky between them!
+  addSilhouetteTower(-33, -78, 6.8, 4.4, 4.2, [[3.4, 1.8], [2.6, 1.6]]);
+  addSilhouetteTower(33, -78, 6.8, 4.4, 4.2, [[3.4, 1.8], [2.6, 1.6]]);
+  // Long crenellated imperial outer city wall curtain & distant outer watchtowers
+  addS(-95, farY, -90, 95, farY + 6.4, -86, silMain, silTop);
+  for (let mx = -88; mx <= 88; mx += 3.8) {
+    addS(mx - 0.9, farY + 6.4, -89.6, mx + 0.9, farY + 7.6, -86.4, silMain, silTop);
   }
-  addSilhouetteTower(-58, -83, 7.6, 4.8, [[5.0, 2.5], [3.8, 2.2]]);
-  addSilhouetteTower(58, -83, 7.6, 4.8, [[5.0, 2.5], [3.8, 2.2]]);
+  addSilhouetteTower(-58, -84, 6.2, 4.2, 4.0, [[3.2, 1.7], [2.4, 1.5]]);
+  addSilhouetteTower(58, -84, 6.2, 4.2, 4.0, [[3.2, 1.7], [2.4, 1.5]]);
 
-  // Distant fiery horizon glow strip just behind the mid wards (gives the silhouettes razor-sharp backlighting!)
-  addG(-88, farY + 0.2, -73.5, 88, farY + 4.4, -71.5, 0x7c2010, 0x9c2e14);
-  addG(-68, farY + 0.2, -72.0, 68, farY + 2.2, -70.8, 0xb83814, 0xd84e18);
+  // Distant fiery horizon glow strip behind the mid wards (sharp crimson-amber rim backlighting the black city silhouettes!)
+  addG(-92, farY + 0.2, -74.5, 92, farY + 3.8, -72.5, 0x8a2408, 0xb8380c);
+  addG(-74, farY + 0.2, -72.8, 74, farY + 2.0, -71.4, 0xc8460e, 0xe86414);
 
   // ================================================================== Build & Attach (ONLY 3 lightweight meshes: static city, static glow, animated voxel fire)
   const staticGeo = packBoxes(staticBoxes, true);
@@ -395,7 +392,7 @@ export function buildMintVista(c: Ctx, seed: number) {
   c.add(staticMesh);
 
   const glowGeo = packBoxes(glowBoxes, false);
-  const glowMesh = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: true }));
+  const glowMesh = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true, fog: true }));
   glowMesh.name = 'mintVistaGlow';
   glowMesh.frustumCulled = false;
   c.add(glowMesh);

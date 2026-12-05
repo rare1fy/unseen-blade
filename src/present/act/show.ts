@@ -6782,7 +6782,7 @@ export class ActShow {
           this.hero.a.place(this.hero.pos, this.hero.a.yaw);
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
-        setHeroInv: s => { if (this.hero) this.hero.inv = Math.max(this.hero.inv, s); },
+        setHeroInv: s => { if (this.hero) this.hero.inv = s; },
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
     }
     this.cam.set(this.hero.pos.x, 0, this.hero.pos.z); shot('act', () => this.camPose(), { cut: true, speed: 8 });
@@ -14261,8 +14261,9 @@ export class ActShow {
     if (this.mintSetpiece) {
       const wasIntro = this.mintSetpiece.introActive;
       const wasShift = this.mintSetpiece.shiftActive;
-      const skip = this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed;
-      this.mintSetpiece.update(rdt, skip);
+      const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      // Do not consume intro reveal time behind the loading blade / bamboo curtain transition!
+      if (!bladeBusy() || this.mintSetpiece.shiftActive) this.mintSetpiece.update(rdt, skip);
       if (this.mintSetpiece.introActive) {
         this.hud.on = false;
       } else if (wasIntro) {
@@ -15296,7 +15297,7 @@ export class ActShow {
   }
   /** the world can stand still here: walking about or fighting (not the start screen, a cutscene, a conversation, the cards, a wipe) */
   canPause() {
-    return !this.adModal?.on && !this.pause.on && !this.labOn && !this.cards.on && !this.ultOn && !this.duel.locks && !this.dialogue.on && !this.timeline.on && (['yard', 'intro', 'fight', 'doors'] as Phase[]).includes(this.phase);
+    return !this.adModal?.on && !this.pause.on && !this.labOn && !this.cards.on && !this.ultOn && !this.duel.locks && !this.dialogue.on && !this.timeline.on && !this.mintSetpiece?.active && (['yard', 'intro', 'fight', 'doors'] as Phase[]).includes(this.phase);
   }
   pauseGame() {
     if (!this.canPause() || this.botOn) return;
@@ -15401,14 +15402,15 @@ export class ActShow {
         I.move.x = want.x; I.move.y = -want.z; set('attack', false); if (h.dashCd <= 0 && l < 2.6) set('dash', true); return;
       }
     }
-    // darts while closing in on someone a few metres off
-    set('special', l > 3.2 && l < 8.5);
+    const nearInPit = !!(this.grid && this.grid.pitAt(near.pos.x, near.pos.z));
+    // darts while closing in on someone a few metres off (or while boss is wading through molten copper)
+    set('special', (l > 3.2 && l < 8.5) || (nearInPit && l < 11));
     // (11-18 屋子形态: the way round a wall / a pit to the nearest foe; across a 1–2 cell island gap, jump + air-dash!)
     const wd = this.grid && l > 1.6 ? this.grid.way(h.pos.x, h.pos.z, near.pos.x, near.pos.z, h.r) : null;
     if (wd) { I.move.x = wd[0]; I.move.y = -wd[1]; set('attack', false); }
     else if (l > 1.6) {
       I.move.x = d.x / l; I.move.y = -d.z / l; set('attack', false);
-      if (this.grid && this.grid.pitAt(h.pos.x + (d.x / l) * 1.15, h.pos.z + (d.z / l) * 1.15)) {
+      if (!nearInPit && this.grid && this.grid.pitAt(h.pos.x + (d.x / l) * 1.15, h.pos.z + (d.z / l) * 1.15)) {
         set('jump', true);
       }
     }

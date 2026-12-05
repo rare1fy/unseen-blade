@@ -18,10 +18,10 @@ import { buildMintVista } from './mint_vista';
  *  a deep charcoal night zenith dropping into a glowing crimson-ember horizon, crisp low fog so the 3-layer city vista reads clearly,
  *  and warm directional bounce so Yan Hu, Liu Bai, and telegraphs stay sharp against the furnace & molten copper. */
 const MINT_MOOD: Mood = {
-  sky: true, bg: 0x160f10, fog: 0x261816, fogD: 0.0082, hemiSky: 0x8e7c74, hemiGround: 0x463026, hemiI: 1.55, moon: 0xe8b28c, moonI: 1.85, key: 0xffa05a, keyI: 2.15,
+  sky: true, bg: 0x160d0e, fog: 0x261514, fogD: 0.0076, hemiSky: 0x907c74, hemiGround: 0x483024, hemiI: 1.58, moon: 0xebb68e, moonI: 1.9, key: 0xffa45c, keyI: 2.2,
   earth: [0x34302c, 0x36322e, 0x322e2a], mist: 0x5a3a30, mistA: 0.0,
-  skyTop: 0x0c090c, skyMid: 0x281616, skyHor: 0xa03218, skyDisc: [0.18, 0.05, -1], skyDiscCol: [0.95, 0.36, 0.16], moonPos: [8, 14, -10],
-  exposure: 1.38, bloomT: 1.08, glowK: 1.65,
+  skyTop: 0x0b080a, skyMid: 0x3a1410, skyHor: 0xb43814, skyDisc: [0.18, 0.05, -1], skyDiscCol: [0, 0, 0], moonPos: [8, 14, -10],
+  exposure: 1.38, bloomT: 1.12, glowK: 1.6,
 };
 
 /** the furnace and what goes with it: its lights (the mouth, the throat, the channel) and smoke */

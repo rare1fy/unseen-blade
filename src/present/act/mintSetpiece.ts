@@ -86,19 +86,19 @@ function buildTorsoAndHand(): THREE.Group {
   bx(-8, 1, -9, -5, 16, 9, LY.copperD);
   bx(-7, 15, -3, -6, 17, 3, LY.copperL);
 
-  // 2) Sawn-open half-melted west waist (x = -26..-18): dark crimson -> bright molten orange cut face + dripping copper streams!
+  // 2) Sawn-open half-melted west waist (x = -26..-18): dark crimson -> bright molten orange cut face + vertical dripping copper cascades!
   bx(-24, 0, -7, -18, 10, 7, LY.copperD);
-  bx(-25, 0, -6, -19, 7, 6, 0x7c2010);
-  bx(-25, 1, -5, -20, 8, 5, 0xd84c14, 1);
-  bx(-24, 2, -3, -21, 6, 3, LY.molten, 1);
-  bx(-23, 3, -2, -22, 5, 2, LY.moltenL, 1);
-  // Melted molten copper run-off tongue pouring southward off the torso toward the molten canal!
-  bx(-22, 0, 6, -14, 2, 10, 0x8a2410, 1);
-  bx(-20, 1, 7, -15, 3, 10, LY.molten, 1);
-  bx(-19, -5, 9, -16, 2, 10, LY.molten, 1);
-  bx(-18, -5, 9, -17, 1, 10, LY.moltenL, 1);
-  bx(-10, 0, 8, -6, 2, 10, 0xb83812, 1);
-  bx(-9, -5, 9, -7, 1, 10, LY.molten, 1);
+  bx(-25, 0, -6, -19, 7, 6, 0x8a2408);
+  bx(-25, 1, -5, -20, 8, 5, 0xe85a0c, 1);
+  bx(-24, 2, -3, -21, 6, 3, 0xff8c18, 1);
+  bx(-23, 3, -2, -22, 5, 2, 0xffbe38, 1);
+  // Chunky molten copper cascades pouring straight down the torso's south flank into the molten edge (zero floating sticks when r6 collapses!)
+  bx(-21, 0, 6, -15, 3, 9, 0xa83208, 1);
+  bx(-20, 1, 7, -16, 4, 9, 0xf07210, 1);
+  bx(-19, -5, 9, -16, 2, 10, 0xf88214, 1);
+  bx(-18, -5, 9, -17, 1, 10, 0xffbc34, 1);
+  bx(-10, 0, 7, -6, 2, 9, 0xc4420a, 1);
+  bx(-9, -5, 9, -7, 1, 10, 0xf47a12, 1);
 
   // 3) Outstretched Giant Bronze Hand lying flat on the west flagstones (local x = -52..-25 => world x = -8.3..-4.5, y = 0..8 => 0.7..1.12m)
   // Armored forearm & wrist cuff connecting west of melted waist
@@ -158,11 +158,11 @@ function buildColossusHead(): THREE.Group {
   // Broad flat rectangular Han terracotta-warrior head block (y = 6..18, facing +Z!)
   bx(-8, Y + 6, -7, 8, Y + 18, 7, LY.bronze);
   bx(-7, Y + 18, -6, 7, Y + 19, 6, LY.bronzeL); // crown of skull
-  // Flat front face plane (+Z = 8): authentic flat Han figurine face!
-  bx(-6, Y + 6, 7, 6, Y + 17, 8, LY.bronzeL);
-  // Deeply recessed stern horizontal mouth slit
-  bx(-3, Y + 7, 8, 3, Y + 8, 8, LY.bronzeD);
-  bx(-4, Y + 6, 8, 4, Y + 6, 8, LY.bronze);
+  // Flat front face plane (+Z = 8): authentic stoic flat Han terracotta/bronze warrior figurine face!
+  bx(-6, Y + 5, 7, 6, Y + 17, 8, LY.bronzeL);
+  // Stern thin horizontal mouth crease + subtle chin ridge (dignified Qin/Han colossus, never goofy open box!)
+  bx(-3, Y + 7, 8, 3, Y + 7, 8, LY.bronzeD);
+  bx(-2, Y + 6, 8, 2, Y + 6, 8, LY.bronze);
   // Straight blocky Han nose bridge
   bx(-1, Y + 9, 8, 1, Y + 14, 9, LY.bronzeL);
   bx(-1, Y + 9, 9, 1, Y + 10, 9, LY.bronzeD);
@@ -171,18 +171,19 @@ function buildColossusHead(): THREE.Group {
   bx(-6, Y + 16, 8, 6, Y + 16, 9, LY.bronzeL);
   bx(-5, Y + 13, 8, -2, Y + 14, 8, 0x1e2a24); // left shadow eye
   bx(2, Y + 13, 8, 5, Y + 14, 8, 0x1e2a24);   // right shadow eye
-  // Freshly hacked bright copper battle-gouge across right cheek & brow
-  bx(2, Y + 10, 8, 6, Y + 11, 8, LY.copperL);
-  bx(4, Y + 11, 8, 6, Y + 12, 8, LY.copper);
+  // Freshly hacked bright copper battle-gouge across right cheek
+  bx(3, Y + 10, 8, 6, Y + 10, 8, LY.copperL);
+  bx(4, Y + 11, 8, 6, Y + 11, 8, LY.copper);
   // Square Han ears on west/east flanks
   bx(-9, Y + 9, -2, -8, Y + 15, 2, LY.bronzeD);
   bx(8, Y + 9, -2, 9, Y + 15, 2, LY.bronzeD);
 
   // Monumental Han imperial topknot & warrior crown (束发冠, y = 19..24 => total height 24 * 0.14 = 3.36m!)
-  bx(-7, Y + 18, -6, 7, Y + 19, 7, LY.copper); // copper headband
+  bx(-7, Y + 18, -6, 7, Y + 19, 7, LY.bronzeD); // dark oxidized bronze crown base
+  bx(-7, Y + 18, 7, 7, Y + 18, 7, LY.copper);    // subtle copper brow band
   bx(-4, Y + 20, -4, 4, Y + 23, 4, LY.bronzeD);
   bx(-3, Y + 24, -3, 3, Y + 24, 3, LY.bronzeL);
-  bx(-5, Y + 21, -1, 5, Y + 22, 1, LY.copperL); // horizontal bronze hairpin bar
+  bx(-5, Y + 21, -1, 5, Y + 22, 1, LY.copperL);  // horizontal bronze hairpin bar
 
   const inner = finishVox(w, 1.4);
   const pivot = new THREE.Group();
@@ -196,17 +197,17 @@ function buildColossusHead(): THREE.Group {
 /** Build chunky orthogonal voxel iron chains between pairs of world points (1 single draw call). */
 function buildChainsMesh(chords: Array<[THREE.Vector3, THREE.Vector3, number]>): THREE.Mesh {
   const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
-  const cA = new THREE.Color(LY.iron), cB = new THREE.Color(LY.ironL);
+  const cA = new THREE.Color(0x5c5b66), cB = new THREE.Color(0x8a8996);
   const addBox = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, bright: boolean) => {
     const c = bright ? cB : cA;
     const x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
     const faces: Array<[[number, number, number][], [number, number, number], number]> = [
-      [[[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1.15],
+      [[[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1.2],
       [[[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], 0.65],
-      [[[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1.0],
-      [[[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 0.8],
-      [[[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 0.9],
-      [[[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 0.85],
+      [[[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1.05],
+      [[[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 0.85],
+      [[[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 0.95],
+      [[[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 0.9],
     ];
     for (const [pts, n, mul] of faces) {
       const base = pos.length / 3;
@@ -219,15 +220,15 @@ function buildChainsMesh(chords: Array<[THREE.Vector3, THREE.Vector3, number]>):
     }
   };
   for (const [a, b, sag] of chords) {
-    const dist = a.distanceTo(b), steps = Math.max(8, Math.round(dist / 0.32));
+    const dist = a.distanceTo(b), steps = Math.max(8, Math.round(dist / 0.34));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const x = a.x + (b.x - a.x) * t;
       const z = a.z + (b.z - a.z) * t;
       const y = a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * sag;
-      // Alternating bulky horizontal / vertical orthogonal chain links
+      // Chunky alternating horizontal / vertical forged iron chain links
       const horiz = (i & 1) === 0;
-      addBox(x, y, z, horiz ? 0.16 : 0.10, horiz ? 0.10 : 0.16, horiz ? 0.16 : 0.11, i % 3 === 0);
+      addBox(x, y, z, horiz ? 0.22 : 0.13, horiz ? 0.13 : 0.22, horiz ? 0.22 : 0.14, (i & 1) === 0);
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -246,7 +247,7 @@ function buildChainsMesh(chords: Array<[THREE.Vector3, THREE.Vector3, number]>):
 function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   if (!rects.length) return null;
   const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
-  const cTop = new THREE.Color(0x5b5148), cJoint = new THREE.Color(0x463d36), cCrack = new THREE.Color(0x2f2520), cSide = new THREE.Color(0x3f3732);
+  const cTop = new THREE.Color(0x64584e), cJoint = new THREE.Color(0x584d44), cCrack = new THREE.Color(0x3a2f2a), cSide = new THREE.Color(0x453b35);
   const pushQuad = (
     p0: [number, number, number], p1: [number, number, number], p2: [number, number, number], p3: [number, number, number],
     n: [number, number, number], c: THREE.Color,
@@ -393,7 +394,7 @@ export class MintSetpiece {
     this.slabsStarted = false;
     this.bouncesDone = 0;
     this.headSettled = false;
-    this.host.setHeroInv(4.2);
+    this.host.setHeroInv(25);
     cue('roar', 1.0);
     shake(0.35 * TUNE.shake);
   }
@@ -419,7 +420,7 @@ export class MintSetpiece {
     this.ensureHeroSafe();
     this.shiftActive = false;
     this.shifted = true;
-    this.host.setHeroInv(1.1);
+    this.host.setHeroInv(0.75);
   }
 
   private doSnapChains() {
@@ -520,7 +521,7 @@ export class MintSetpiece {
     // 2) Phase-2 collapse setpiece (~3.25s, skippable after 0.45s)
     if (this.shiftActive) {
       this.shiftT += dt;
-      this.host.setHeroInv(1.2);
+      this.host.setHeroInv(25);
       if (skipPressed && this.shiftT > 0.45) {
         this.skipShift();
         return;
@@ -569,7 +570,7 @@ export class MintSetpiece {
         this.ensureHeroSafe();
         this.shiftActive = false;
         this.shifted = true;
-        this.host.setHeroInv(1.1);
+        this.host.setHeroInv(0.75);
       }
     }
   }
