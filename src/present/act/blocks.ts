@@ -72,7 +72,7 @@ export interface Piece {
   state: 'idle' | 'warn' | 'going' | 'gone'; core?: (c: number) => number; sfx: Fall['sfx'];
   /** local bounds (m) */ min: THREE.Vector3; max: THREE.Vector3;
   /** timers of what it is doing */ t: number; warn: number; tele: Tele | null; then: (() => void) | null; vy: number; jx: number;
-  /** optional sink polish: dramatic slab tumble & molten splash blocks */ tumble?: [number, number]; splash?: number[]; quietWarn?: boolean; splashed?: boolean;
+  /** optional sink polish: dramatic slab tumble, splash blocks & custom warning tint */ tumble?: [number, number]; splash?: number[]; quietWarn?: boolean; warnCol?: number; splashed?: boolean;
 }
 
 // ------------------------------------------------------------------ scars: raised floor tiles where a heavy blow landed
@@ -231,11 +231,12 @@ export class Blocks {
     return p;
   }
   /** 地面陷下去: the slab shivers under a warning for `warn` seconds, then drops into its pit (who stands on it falls in) */
-  sink(p: Piece, o: { warn?: number; delay?: number; tumble?: boolean; splash?: number[]; quietWarn?: boolean } = {}) {
+  sink(p: Piece, o: { warn?: number; delay?: number; tumble?: boolean; splash?: number[]; quietWarn?: boolean; warnCol?: number } = {}) {
     if (p.state !== 'idle' || p.kind !== 'floor' || !p.rect) return;
     const r = p.rect, warn = o.warn ?? 0.9;
     p.state = 'warn'; p.t = -(o.delay ?? 0); p.warn = warn;
     p.quietWarn = !!o.quietWarn;
+    p.warnCol = o.warnCol;
     p.splash = o.splash;
     p.splashed = false;
     if (o.tumble) {
@@ -499,7 +500,7 @@ export class Blocks {
       if (p.state === 'warn') {
         p.t += dt; if (p.t < 0) continue;
         if (p.kind === 'floor' && p.rect) {
-          if (!p.tele) { const r = p.rect; p.tele = new Tele({ k: 'rect', len: r.z1 - r.z0, w: r.x1 - r.x0 }, { quiet: p.quietWarn }); p.tele.g.position.y = p.g.position.y + 0.03; p.tele.set((r.x0 + r.x1) / 2, r.z0, 0, 0.01, p.warn); cue('crateBreak', 0.28); }
+          if (!p.tele) { const r = p.rect; p.tele = new Tele({ k: 'rect', len: r.z1 - r.z0, w: r.x1 - r.x0 }, { quiet: p.quietWarn, col: p.warnCol }); p.tele.g.position.y = p.g.position.y + 0.03; p.tele.set((r.x0 + r.x1) / 2, r.z0, 0, 0.01, p.warn); cue('crateBreak', 0.28); }
           // shivers on the grid: a cell's worth of jolt, a few times a second, harder toward the end
           const k = p.t / p.warn, step = Math.floor(p.t * (10 + 14 * k)); p.mesh.position.set((step % 2 ? 1 : -1) * 0.012 * (0.4 + k), -((step % 3) === 0 ? 0.016 : 0) * k, 0);
         }
