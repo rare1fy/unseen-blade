@@ -48,7 +48,7 @@ const BELL_END = new THREE.Vector3(-3.6, 0, 3.3);
 const RISE_TARGET = 225.0; // Total virtual altitude gained (metres) so perspective shrinks ground flames >12x into a wildfire map!
 const CLOUD_START_Y = 25.5; // Base altitude of flat black thundercloud underside in Phase 1 (clearly looming over the ruined temple!)
 const CLOUD_HOLD_Y = -32.0; // Cloud sea floor during Hero Hold so 30–32m of sculpted rock pillar punches up out of the cloud sea!
-const CLOUD_TOP_SETTLE_Y = -8.5; // Phase-2 combat multi-layer receding cloud sea base elevation below the broken stub walls!
+const CLOUD_TOP_SETTLE_Y = -4.2; // Phase-2 combat billowing cloud sea tops right outside the broken wall stubs!
 
 const BELL_C = {
   deep:   0x1b221c,
@@ -2192,16 +2192,22 @@ export class TempleSetpiece {
     if (!this.bellSettled) this.settleBell();
     if (!this.rubbleSettled) this.settlePhase2Rubble();
 
-    this.applyRiseOffset(RISE_TARGET, 0, 'p2', CLOUD_TOP_SETTLE_Y);
+    this.applyRiseOffset(RISE_TARGET, 0, 'p2', CLOUD_TOP_SETTLE_Y, -44.0);
+    // Ignite vivid wildfire fronts at the exact ray projections beneath all 4 Phase-2 cloud-sea rifts!
+    this.fireSea.igniteAt(-29, -101, 18.0);
+    this.fireSea.igniteAt( 34, -104, 18.0);
+    this.fireSea.igniteAt(-66,  -47, 16.0);
+    this.fireSea.igniteAt( 66,  -48, 16.0);
     this.volClouds.cfg.punchAmt = 0;
     this.volClouds.cfg.breakout = 0;
+    this.volClouds.cfg.fireGlow = 0.96;
     this.volClouds.cfg.duskRim = 0.55;
     this.volClouds.cfg.skyMood = 2;
     this.volClouds.cfg.stars = 0.65;
     this.volClouds.cfg.opacity = 1.0;
     this.elevated = true;
     this.fractureRim.visible = false;
-    this.p2WarmRim.visible = true;
+    this.p2WarmRim.visible = false;
     this.actorRimLight.intensity = 0;
     this.p2RimLightN.intensity = 3.2;
     this.fireLight.setBaseIntensity(0.4);
@@ -2514,7 +2520,7 @@ export class TempleSetpiece {
         this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.2)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -5.0)) * 0.5 + 2.5);
         this.actorRimLight.intensity = t < 2.4 ? 1.8 : t < 6.9 ? 3.2 : 3.4;
       }
-      this.p2WarmRim.visible = t >= 8.30;
+      this.p2WarmRim.visible = false;
       this.p2RimLightN.intensity = t >= 8.30 ? 3.2 : 0.0;
 
       // ── PHASE 1: OMEN (0.0 – 1.6s) ──
@@ -2750,7 +2756,7 @@ export class TempleSetpiece {
           cloudY = pu < 0.58
             ? CLOUD_HOLD_Y + (CLOUD_TOP_SETTLE_Y - CLOUD_HOLD_Y) * smooth(pu / 0.58) * 0.45
             : CLOUD_TOP_SETTLE_Y;
-          midYOverride = -58.0 - 122.0 * smooth(pu);
+          midYOverride = -58.0 + 14.0 * smooth(pu);
         }
         if (!this.qteFired[3] && t >= 8.40) { this.qteFired[3] = true; this.host.qteHooks?.onQteBrake?.(t); }
         if (!this.brakeThud && t >= 8.45) {
@@ -2941,10 +2947,14 @@ export class TempleSetpiece {
         this.rushFx.clear();
         this.host.setHeroScriptPose(null);
         this.ensureHeroSafe();
-        this.applyRiseOffset(RISE_TARGET, 0, 'p2', CLOUD_TOP_SETTLE_Y);
+        this.applyRiseOffset(RISE_TARGET, 0, 'p2', CLOUD_TOP_SETTLE_Y, -44.0);
+        this.fireSea.igniteAt(-29, -101, 18.0);
+        this.fireSea.igniteAt( 34, -104, 18.0);
+        this.fireSea.igniteAt(-66,  -47, 16.0);
+        this.fireSea.igniteAt( 66,  -48, 16.0);
         this.elevated = true;
         this.fractureRim.visible = false;
-        this.p2WarmRim.visible = true;
+        this.p2WarmRim.visible = false;
         this.actorRimLight.intensity = 0.0;
         this.p2RimLightN.intensity = 3.2;
         this.shiftActive = false;
@@ -2963,35 +2973,12 @@ export class TempleSetpiece {
       this.p2BoltTimer -= dt;
       if (this.p2BoltTimer <= 0) {
         this.p2BoltTimer = 2.5 + Math.random() * 1.5;
-        // Strike directly into the receding cloud sea outside the north/west/east rim — pure atmosphere!
-        const angle = (Math.random() - 0.5) * Math.PI * 1.12;
-        const r = 19.0 + Math.random() * 18.0;
+        // Strike directly into the visible billowing cloud sea outside the north/west/east rim — pure atmosphere!
+        const angle = (Math.random() - 0.5) * Math.PI * 1.15;
+        const r = 18.0 + Math.random() * 10.0;
         const tx = Math.sin(angle) * r;
-        const tz = -Math.cos(angle) * r - 6.0;
-        const ty = r < 21 ? 0.3 : -9.5;
-        // Illuminate THAT exact patch of the cloud sea from inside + ignite a fresh wildfire ring on the map below!
-        this.clouds.pulseAt(tx, tz);
-        this.volClouds.flashAt(tx, CLOUD_TOP_SETTLE_Y + 0.5, tz, 2.3, 24.0, 0.34);
-        this.fireSea.igniteAt(tx * 2.2, tz * 2.2, 12.0);
-        // Clean 1-frame terrace & actor illumination boost (ZERO translucent white veil!)
-        if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
-        GRADE.exposure = this.p2BaseExp * 1.48;
-        this.p2FlashT = 0.028;
-        this.lightning.strike({
-          from: V3(tx + (Math.random() - 0.5) * 4, 24.0, tz),
-          to: V3(tx, ty, tz),
-          thickness: 0.24,
-          branches: 2,
-          restrikes: 2,
-          screenFlash: false, // NO white haze veil in Phase 2 combat!
-          sound: true,
-          shakeAmt: 0.14,
-          groundArcs: r < 21,
-          groundArcCount: 2,
-          groundArcReach: 3.0,
-          conduct: false,
-          lightIntensity: 20.0,
-        });
+        const tz = -Math.cos(angle) * r - 4.0;
+        this.triggerP2CloudBolt(tx, tz);
       }
     }
 
@@ -3128,6 +3115,30 @@ export class TempleSetpiece {
     this.skyCards.group.visible = !this.descended;
     this.skyCards.setLowFallback(!useVol, this.volClouds.cfg.mode > 0.5);
     return this.volClouds.effectiveTier();
+  }
+
+  /** Trigger an outer cloud-sea lightning strike in Phase 2 that illuminates that patch of billowing clouds from INSIDE! */
+  triggerP2CloudBolt(tx = -10.5, tz = -22.0) {
+    const ty = CLOUD_TOP_SETTLE_Y - 1.2;
+    this.clouds.pulseAt(tx, tz);
+    this.volClouds.flashAt(tx, CLOUD_TOP_SETTLE_Y + 0.6, tz, 4.2, 22.0, 0.34);
+    this.fireSea.igniteAt(tx * 2.8, tz * 4.2, 16.0);
+    if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
+    GRADE.exposure = this.p2BaseExp * 1.18;
+    this.p2FlashT = 0.04;
+    this.lightning.strike({
+      from: V3(tx + (Math.random() - 0.5) * 3.5, 22.0, tz),
+      to: V3(tx, ty, tz),
+      thickness: 0.26,
+      branches: 2,
+      restrikes: 2,
+      screenFlash: false,
+      sound: true,
+      shakeAmt: 0.14,
+      groundArcs: false,
+      conduct: false,
+      lightIntensity: 18.0,
+    });
   }
 
   /** QA helper: trigger a deterministic internal cloud flash at world (x, y, z) for cloud_flash capture. */

@@ -318,39 +318,61 @@ float evalCumulonimbus(vec3 p, vec2 center, float baseR, float baseY, float heig
   return env * botCut * topCut;
 }
 
+// Shared Phase-2 billowing cloud-sea dome heightfield & ragged fire-rift distance (used in BOTH sampleCloud & sampleCloudFast for crisp 3D dome lighting!)
+float p2SeaCrest(vec2 xz) {
+  vec2 pf = xz + vec2(-uStepTime * 1.9, 0.0);
+  float b0 = 1.0 - abs(vnoise2(pf * 0.088) * 2.0 - 1.0);
+  float b1 = 1.0 - abs(vnoise2(pf * 0.175 + vec2(9.2, 4.7)) * 2.0 - 1.0);
+  float b2 = vnoise2(pf * 0.044 + vec2(-3.1, 7.4));
+  float dome = b0 * 0.54 + b1 * 0.28 + b2 * 0.18;
+  return uCloudY - 2.6 + dome * 6.4;
+}
+
+float p2MinRift(vec3 p) {
+  // Shear hole axis gently along the top-down combat viewing angle so the 45-deg sightline looks cleanly through to the live fire sea below!
+  vec2 xz = p.xz + vec2(0.0, (p.y - uCloudY) * 0.95);
+  vec2 pf = xz + vec2(-uStepTime * 0.45, 0.0);
+  float w = (vnoise2(pf * 0.16) - 0.5) * 0.36;
+  // 3-4 ragged fire-sea rifts positioned right inside the Phase-2 top-down combat sightline (N-W, N-E, West & East flanks!)
+  float r1 = length((xz - vec2(-9.2, -22.0)) / vec2(5.2, 4.4)) + w;
+  float r2 = length((xz - vec2(10.6, -22.5)) / vec2(5.6, 4.6)) + w;
+  float r3 = length((xz - vec2(-21.2, -4.5)) / vec2(4.4, 5.4)) + w;
+  float r4 = length((xz - vec2( 21.5, -5.0)) / vec2(4.4, 5.4)) + w;
+  return min(min(r1, r2), min(r3, r4));
+}
+
 // Returns vec2(density, normalizedHeight 0..1)
 vec2 sampleCloud(vec3 p) {
   vec3 pd = p + vec3(-uStepTime * uDriftSpeed, 0.0, 0.0);
 
-  // ------------------------------------------------------------------ MODE 2: Phase 2 Combat Receding Flowing Cloud Sea
+  // ------------------------------------------------------------------ MODE 2: Phase 2 Combat Flowing Cloud Sea Tops + Ragged Fire Rifts!
   if (uMode > 1.5) {
-    float seaTop = uCloudY + 4.8;
-    float seaBot = uCloudY - 12.5;
-    if (p.y > seaTop + 3.0 || p.y < seaBot - 2.0) return vec2(0.0);
+    float seaTop = uCloudY + 4.4;
+    float seaBot = uCloudY - 6.2;
+    if (p.y > seaTop + 1.5 || p.y < seaBot - 1.5) return vec2(0.0);
 
     vec2 relP = p.xz - uPillarXZ;
-    float terraceClear = smoothstep(16.0, 21.5, max(abs(relP.x), abs(relP.y + 0.5)));
+    // Hug right up beneath the sheared stone cliff rim (zero flat empty blue moat!)
+    float terraceClear = smoothstep(14.3, 16.5, max(abs(relP.x), abs(relP.y + 0.5)));
     if (terraceClear <= 0.01) return vec2(0.0);
 
-    float hNorm = clamp((p.y - seaBot) / (seaTop - seaBot), 0.0, 1.0);
-    vec3 pFlow = p + vec3(-uStepTime * (1.2 + 2.2 * hNorm), 0.0, 0.0);
-    float n = billowFbm(pFlow * vec3(0.046, 0.11, 0.046));
+    float minRift = p2MinRift(p);
+    float holeMask = smoothstep(0.84, 1.12, minRift);
+    if (holeMask <= 0.01) return vec2(0.0);
 
-    float crest = seaBot + 7.2 + 9.2 * n;
-    float vert = smoothstep(seaBot, seaBot + 2.8, p.y) * (1.0 - smoothstep(crest - 3.2, crest + 1.0, p.y));
+    float crest = p2SeaCrest(p.xz);
+    // Subtle raised billow lip right around each fire-hole rim
+    float rimLip = smoothstep(0.84, 1.12, minRift) * (1.0 - smoothstep(1.12, 1.55, minRift)) * 1.1;
+    crest += rimLip;
 
-    // 5 organic ragged fire-sea rifts visible right along the Phase-2 top-down combat sightline (including z = -22..-34!)
-    float warp = (n - 0.5) * 8.5;
-    float r1 = length((p.xz - vec2(-12.0, -25.0)) / vec2(7.5, 5.2)) + warp * 0.045;
-    float r2 = length((p.xz - vec2( 11.0, -26.0)) / vec2(8.0, 5.5)) + warp * 0.045;
-    float r3 = length((p.xz - vec2( -2.0, -37.0)) / vec2(9.5, 6.8)) + warp * 0.045;
-    float r4 = length((p.xz - vec2(-24.0, -14.0)) / vec2(6.5, 7.5)) + warp * 0.045;
-    float r5 = length((p.xz - vec2( 24.0, -14.0)) / vec2(6.5, 7.5)) + warp * 0.045;
-    float minRift = min(min(r1, r2), min(r3, min(r4, r5)));
-    float holeMask = smoothstep(0.84, 1.18, minRift);
+    float hNorm = clamp((p.y - seaBot) / max(1.0, crest - seaBot), 0.0, 1.0);
+    float vert = smoothstep(seaBot, seaBot + 2.2, p.y) * (1.0 - smoothstep(crest - 1.5, crest + 0.45, p.y));
+    if (vert <= 0.01) return vec2(0.0);
 
-    float dens = vert * terraceClear * holeMask * smoothstep(0.36, 0.64, n);
-    return vec2(clamp(dens * 1.45, 0.0, 1.0), hNorm);
+    vec3 pFlow = p + vec3(-uStepTime * (1.5 + 1.2 * hNorm), 0.0, 0.0);
+    float n = billowFbm(pFlow * vec3(0.075, 0.14, 0.075));
+    float dens = vert * terraceClear * holeMask * smoothstep(0.22, 0.54, n + 0.16);
+    return vec2(clamp(dens * 1.65, 0.0, 1.0), hNorm);
   }
 
   // ------------------------------------------------------------------ MODE 1: Hero Hold (Undulating Cloud Sea + Lower-Right Fire Crater + Colossal Upper-Right Thunderheads!)
@@ -384,19 +406,32 @@ vec2 sampleCloud(vec3 p) {
       hOut = hN;
     }
 
-    // B) Colossal Sculpted Cumulonimbus Thunderhead Mountains (upper-right giant + upper-left lightning anvil + lower NW range!)
+    // B) Colossal Sculpted Cumulonimbus Thunderhead Mountains:
+    //    - Right colossal main tower preserved intact!
+    //    - Far back-left 2 smaller distant cloud peaks + far distant cloud ridge line for epic thunderstorm depth!
     if (p.y > seaY - 4.0 && p.y < 72.0) {
-      // Upper-right colossal cumulonimbus peak (tallest silhouette in frame, multi-turret cauliflower crown + flat anvil!)
+      // Upper-right colossal cumulonimbus peak (UNCHANGED hero silhouette!)
       float tMainR  = evalCumulonimbus(pd, vec2(126.0, -118.0), 56.0, seaY + 2.0, 82.0, 0.36);
       float tFlankR = evalCumulonimbus(pd, vec2(194.0,  -88.0), 50.0, seaY + 2.0, 68.0, 0.28);
       float tMidR   = evalCumulonimbus(pd, vec2( 78.0, -158.0), 42.0, seaY + 4.0, 46.0, 0.20);
-      // Lower NW & far-North storm ridges (kept cleanly below horizon so narrow rose-gold + deep indigo night sky breathe above terrace!)
-      float tLeft1  = evalCumulonimbus(pd, vec2(-136.0, -148.0), 48.0, seaY + 2.0, 42.0, 0.20);
-      float tFarW   = evalCumulonimbus(pd, vec2(-198.0, -108.0), 48.0, seaY + 2.0, 42.0, 0.18);
+      // Lower NW & far-W storm shoulder
+      float tLeft1  = evalCumulonimbus(pd, vec2(-156.0, -152.0), 44.0, seaY + 2.0, 40.0, 0.18);
+      float tFarW   = evalCumulonimbus(pd, vec2(-208.0, -114.0), 46.0, seaY + 2.0, 40.0, 0.18);
+      // Far back-left smaller distant thunderhead mountains (paler & cooler by distance -> huge sense of scale!)
+      float tFarL1  = evalCumulonimbus(pd, vec2(-96.0, -214.0), 34.0, seaY + 6.0, 60.0, 0.28);
+      float tFarL2  = evalCumulonimbus(pd, vec2( -8.0, -236.0), 30.0, seaY + 8.0, 50.0, 0.22);
+      // Low distant horizon cloud line linking the gaps between cloud towers beneath the rose-gold sky strip!
+      float farLine = 0.0;
+      if (pd.z < -185.0 && pd.z > -270.0 && p.y > seaY - 2.0 && p.y < seaY + 34.0) {
+        float flW = vnoise2(pd.xz * 0.025 + vec2(4.2, -1.7));
+        float flTop = seaY + 14.0 + flW * 16.0;
+        farLine = smoothstep(-185.0, -210.0, pd.z) * (1.0 - smoothstep(-250.0, -270.0, pd.z))
+          * smoothstep(seaY - 2.0, seaY + 4.0, p.y) * (1.0 - smoothstep(flTop - 5.0, flTop + 2.0, p.y)) * 0.72;
+      }
       // Upper-left high thunder anvil lip from which Hero Hold lightning strikes Shi Lei's staff!
       float tAnvilL = evalCumulonimbus(pd, vec2(-46.0, -68.0), 34.0, 32.0, 26.0, 0.38);
 
-      float env = max(max(tMainR, tFlankR), max(max(tMidR, tLeft1), max(tFarW, tAnvilL)));
+      float env = max(max(max(tMainR, tFlankR), max(tMidR, tAnvilL)), max(max(tLeft1, tFarW), max(max(tFarL1, tFarL2), farLine)));
       if (env > 0.04) {
         // High-relief 3D cauliflower bump carving + deep vertical shadow clefts!
         float detail = billowFbm(pd * vec3(0.046, 0.054, 0.046));
@@ -506,10 +541,12 @@ vec2 sampleCloud(vec3 p) {
 float sampleCloudFast(vec3 p) {
   vec3 pd = p + vec3(-uStepTime * uDriftSpeed, 0.0, 0.0);
   if (uMode > 1.5) {
-    float seaTop = uCloudY + 4.8;
-    float seaBot = uCloudY - 12.5;
-    if (p.y > seaTop + 2.0 || p.y < seaBot - 1.0) return 0.0;
-    return smoothstep(seaBot, seaBot + 3.0, p.y) * (1.0 - smoothstep(seaTop - 3.0, seaTop + 1.0, p.y)) * 0.65;
+    float seaTop = uCloudY + 4.4;
+    float seaBot = uCloudY - 6.2;
+    if (p.y > seaTop + 1.2 || p.y < seaBot - 1.0) return 0.0;
+    float crest = p2SeaCrest(p.xz);
+    float holeMask = smoothstep(0.84, 1.12, p2MinRift(p));
+    return smoothstep(seaBot, seaBot + 2.0, p.y) * (1.0 - smoothstep(crest - 1.4, crest + 0.4, p.y)) * holeMask * 0.92;
   }
   if (uMode > 0.5) {
     float seaY = uCloudY;
@@ -521,9 +558,11 @@ float sampleCloudFast(vec3 p) {
       float tMainR  = evalCumulonimbus(pd, vec2(126.0, -118.0), 56.0, seaY + 2.0, 82.0, 0.36);
       float tFlankR = evalCumulonimbus(pd, vec2(194.0,  -88.0), 50.0, seaY + 2.0, 68.0, 0.28);
       float tMidR   = evalCumulonimbus(pd, vec2( 78.0, -158.0), 42.0, seaY + 4.0, 46.0, 0.20);
-      float tLeft1  = evalCumulonimbus(pd, vec2(-136.0, -148.0), 48.0, seaY + 2.0, 42.0, 0.20);
+      float tLeft1  = evalCumulonimbus(pd, vec2(-156.0, -152.0), 44.0, seaY + 2.0, 40.0, 0.18);
+      float tFarL1  = evalCumulonimbus(pd, vec2(-96.0, -214.0), 34.0, seaY + 6.0, 60.0, 0.28);
+      float tFarL2  = evalCumulonimbus(pd, vec2( -8.0, -236.0), 30.0, seaY + 8.0, 50.0, 0.22);
       float tAnvilL = evalCumulonimbus(pd, vec2(-46.0, -68.0), 34.0, 32.0, 26.0, 0.38);
-      float env = max(max(tMainR, tFlankR), max(max(tMidR, tLeft1), tAnvilL));
+      float env = max(max(max(tMainR, tFlankR), max(tMidR, tAnvilL)), max(tLeft1, max(tFarL1, tFarL2)));
       if (env > 0.04) {
         float n = vnoise3(pd * vec3(0.052, 0.060, 0.052));
         d = max(d, smoothstep(0.32, 0.68, env * 0.70 + n * 0.52));
@@ -567,11 +606,11 @@ void main() {
   // Vertical slab AABB intersection to focus all march steps inside the active cloud altitude band!
   float yMin0 = uPunchAmt > 0.01 ? min(uCloudY - 12.0, uCamPos.y - 54.0) : (uCloudY - 12.0);
   float yMax0 = uPunchAmt > 0.01 ? max(uCloudY + 74.0, uCamPos.y + 46.0) : (uCloudY + 74.0);
-  float yMin = uMode > 1.5 ? (uCloudY - 14.0) : (uMode > 0.5 ? (uCloudY - 16.0) : yMin0);
-  float yMax = uMode > 1.5 ? (uCloudY + 8.0)  : (uMode > 0.5 ? 72.0 : yMax0);
+  float yMin = uMode > 1.5 ? (uCloudY - 10.5) : (uMode > 0.5 ? (uCloudY - 16.0) : yMin0);
+  float yMax = uMode > 1.5 ? (uCloudY + 6.0)  : (uMode > 0.5 ? 72.0 : yMax0);
 
   float tStart = 4.0;
-  float tEnd = min(sceneDist, uMode > 1.5 ? 120.0 : 480.0);
+  float tEnd = min(sceneDist, uMode > 1.5 ? 110.0 : 540.0);
 
   if (abs(rayDir.y) > 0.0005) {
     float ty0 = (yMin - uCamPos.y) / rayDir.y;
@@ -600,6 +639,7 @@ void main() {
   float accRim = 0.0;
   float accBolt = 0.0;
   float accBreak = 0.0;
+  float accFar = 0.0;
   float accWeight = 0.0;
 
   // Upper-left-front dusk key direction (+Z so camera-facing cauliflower domes sculpt crisply in 3D against deep indigo clefts!)
@@ -615,15 +655,17 @@ void main() {
     if (d > 0.03) {
       // Multi-distance directional shadow march using lightweight macro density (crisp cauliflower contrast + fast FXC compile!)
       float shAcc = 0.0;
-      float shBase = uMode > 1.5 ? 3.2 : 8.5;
+      float shBase = uMode > 1.5 ? 2.4 : 8.5;
       shAcc += sampleCloudFast(p + lightDir * shBase) * 1.25;
       if (uLightSteps >= 2) {
         shAcc += sampleCloudFast(p + lightDir * (shBase * 2.45)) * 1.05;
       }
-      // Beer-Lambert optical shadow with lush cauliflower contrast (self-shadowed bellies -> P0/P1, upper-left domes -> P3/P5!)
-      float beer = exp(-shAcc * (uMode > 1.5 ? 1.45 : 1.70));
-      float heightLift = 0.14 + 0.86 * smoothstep(0.02, 0.92, hN);
-      float litSample = clamp(heightLift * (0.18 + 0.82 * beer), 0.0, 1.0);
+      // Beer-Lambert optical shadow with lush cauliflower contrast (self-shadowed bellies -> P0/P1, upper-left domes -> P4/P5!)
+      float beer = exp(-shAcc * (uMode > 1.5 ? 2.15 : 1.70));
+      float heightLift = uMode > 1.5
+        ? (0.04 + 0.96 * smoothstep(0.24, 0.92, hN))
+        : (0.14 + 0.86 * smoothstep(0.02, 0.92, hN));
+      float litSample = clamp(heightLift * (uMode > 1.5 ? (0.08 + 1.05 * beer) : (0.18 + 0.82 * beer)), 0.0, 1.0);
 
       // Inside thundercloud punch (uMode == 0 && uPunchAmt > 0): DARK indigo gloom with sculpted billowing wisp layers!
       float breakSample = 0.0;
@@ -646,9 +688,16 @@ void main() {
 
       // Warm amber-rose fire-sea underlight on cloud bellies & fire-crater rims (12 fps stepped!)
       float warmSample = 0.0;
-      if (uFireGlow > 0.01 && hN < 0.48) {
+      if (uMode > 1.5) {
+        // Phase 2 top-down combat: vivid amber-rose glow hugging the ragged edges of every fire-sea rift!
+        if (uFireGlow > 0.01) {
+          float mr = p2MinRift(p);
+          float rimRing = smoothstep(0.82, 1.05, mr) * (1.0 - smoothstep(1.05, 1.52, mr));
+          warmSample = uFireGlow * uFirePulse * rimRing * (0.78 + 0.22 * (1.0 - hN));
+        }
+      } else if (uFireGlow > 0.01 && hN < 0.48) {
         float distFireY = max(0.0, p.y - uFireSeaY);
-        float yFall = exp(-distFireY * (uMode > 1.5 ? 0.024 : 0.015));
+        float yFall = exp(-distFireY * 0.015);
         float belly = 1.0 - smoothstep(0.02, 0.45, hN);
         float fireZone = uMode > 0.5 && uMode < 1.5
           ? smoothstep(138.0, 28.0, length(p.xz - vec2(62.0, -6.0)))
@@ -671,18 +720,19 @@ void main() {
           if (d2 < maxD2) {
             float att = 1.0 / (1.0 + (d2 / (lr * lr)) * 2.1);
             float mMid = sampleCloudFast(mix(p, lp, 0.44));
-            float inTrans = exp(-mMid * 2.15);
+            float inTrans = exp(-mMid * (uMode > 1.5 ? 1.35 : 2.15));
             // Multi-scatter relief: ridges & crevices facing the bolt core blaze brightly while thick bumps preserve silhouette contrast!
             float ridgeGlow = 0.38 + 0.62 * (1.0 - smoothstep(0.35, 1.0, d));
-            boltSample += bp * att * (0.18 + 0.82 * inTrans) * ridgeGlow * 1.60;
+            boltSample += bp * att * (0.22 + 0.78 * inTrans) * ridgeGlow * (uMode > 1.5 ? 2.10 : 1.65);
           }
         }
       }
 
-      // Subtle cool aerial perspective on farthest peaks
-      float farLift = smoothstep(160.0, 420.0, t) * 0.08;
+      // Cool aerial perspective strictly on far-rear Hero Hold cloud mountains (t > 385m -> paler & cooler while keeping right main tower deep!)
+      float farDepth = (uMode > 0.5 && uMode < 1.5) ? smoothstep(388.0, 488.0, t) : 0.0;
+      float farLift = farDepth * 0.24 + smoothstep(160.0, 420.0, t) * 0.05;
 
-      float sigma = d * (uMode > 1.5 ? 0.18 : (0.052 + 0.028 * uPunchAmt));
+      float sigma = d * (uMode > 1.5 ? 0.24 : (0.052 + 0.028 * uPunchAmt));
       float stepAlpha = 1.0 - exp(-sigma * stepLen);
       float w = trans * stepAlpha;
 
@@ -691,6 +741,7 @@ void main() {
       accRim    += w * rimSample;
       accBolt   += w * boltSample;
       accBreak  += w * breakSample;
+      accFar    += w * farDepth;
       accWeight += w;
       trans     *= (1.0 - stepAlpha);
     }
@@ -710,6 +761,7 @@ void main() {
   float rimVal   = clamp(accRim   * invW, 0.0, 1.0);
   float boltVal  = clamp(accBolt  * invW, 0.0, 2.8);
   float breakVal = clamp(accBreak * invW, 0.0, 1.0);
+  float farVal   = clamp(accFar   * invW, 0.0, 1.0);
 
   // ── 6-STEP INDIGO-VIOLET PIXEL-ART CLOUD PALETTE (calibrated for ACES + Dunhuang!) ──
   // Clean flat color cores with narrow 2-3px Bayer seams; P5 stays cool lavender-slate (#7a7ea3), NEVER cream-white!
@@ -726,6 +778,13 @@ void main() {
     : qLit < 2.5 ? P2
     : qLit < 3.5 ? P3
     : qLit < 4.5 ? P4 : P5;
+
+  // Cooler & paler atmospheric depth shift on the far-left distant storm mountains (t > 388m -> vast sense of scale!)
+  if (farVal > 0.05) {
+    float qFar = step(b, smoothstep(0.18, 0.65, farVal));
+    vec3 farCoolCol = mix(col, vec3(0.052, 0.064, 0.168), 0.48);
+    col = mix(col, farCoolCol, qFar);
+  }
 
   // 4-step Bayer-quantized warm amber-rose fire underlight (clean flat bands, narrow 2px seams!)
   if (warmVal > 0.08) {
@@ -758,18 +817,18 @@ void main() {
     col = mix(col, duskCol, qRim * 0.84);
   }
 
-  // 4-step Bayer-quantized internal lightning illumination (clean flat bands with narrow 2px seams, pure electric violet-white #c9c4f0!)
+  // 4-step Bayer-quantized internal lightning illumination (clean flat bands with narrow 2px seams, luminous electric violet-white #c9c4f0!)
   if (boltVal > 0.06) {
-    float boltSoft = 1.0 - exp(-boltVal * 1.30);
+    float boltSoft = 1.0 - exp(-boltVal * 1.32);
     float qBolt = quantBayer(clamp(boltSoft, 0.0, 1.0), 4.0, b);
-    vec3 B1 = vec3(0.064, 0.060, 0.195); // deep electric indigo outer scatter
-    vec3 B2 = vec3(0.135, 0.128, 0.370); // rich violet-lavender mid scatter
-    vec3 B3 = vec3(0.255, 0.245, 0.660); // luminous #c9c4f0 internal glow!
-    vec3 B4 = vec3(0.420, 0.410, 1.080); // intense cold electric violet-white bolt-heart (never warm beige!)
-    if (qBolt >= 3.5) col = mix(col, B4, 0.94);
-    else if (qBolt >= 2.5) col = mix(col, B3, 0.90);
-    else if (qBolt >= 1.5) col = mix(col, B2, 0.84);
-    else if (qBolt >= 0.5) col = mix(col, B1, 0.74);
+    vec3 B1 = vec3(0.075, 0.070, 0.225); // deep electric indigo outer scatter
+    vec3 B2 = vec3(0.175, 0.165, 0.460); // rich violet-lavender mid scatter
+    vec3 B3 = vec3(0.365, 0.345, 0.850); // luminous #c9c4f0 internal glow!
+    vec3 B4 = vec3(0.640, 0.615, 1.360); // intense cold electric violet-white bolt-heart!
+    if (qBolt >= 3.5) col = mix(col, B4, 0.95);
+    else if (qBolt >= 2.5) col = mix(col, B3, 0.91);
+    else if (qBolt >= 1.5) col = mix(col, B2, 0.85);
+    else if (qBolt >= 0.5) col = mix(col, B1, 0.76);
   }
 
   // Crisp pixel-art cloud silhouette (solid opaque interior, tight 2px Bayer feather strictly along outer rim!)

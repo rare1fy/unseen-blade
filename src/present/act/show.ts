@@ -5612,6 +5612,7 @@ export class ActShow {
       templeDescent: () => { this.templeSetpiece?.startDescent(); return this.templeSetpiece?.state() ?? null; },
       templeCloudTier: (t: 'auto' | 'high' | 'mid' | 'low' | 'off') => this.templeSetpiece?.setCloudTier(t) ?? null,
       templeCloudFlash: (x: number, y: number, z: number, pow = 2.4, rad = 64, life = 0.24) => { this.templeSetpiece?.triggerCloudFlash(x, y, z, pow, rad, life); },
+      templeP2Bolt: (x = -10.5, z = -22.0) => { this.templeSetpiece?.triggerP2CloudBolt(x, z); },
       templeFreeze: (t: number | null) => { this.templeSetpiece?.freezeShiftAt(t); return this.templeSetpiece?.state() ?? null; },
       templeFireStep: (sec = 6) => { this.templeSetpiece?.fireSea.advanceSeconds(sec); },
       templeFireIgnite: (x: number, z: number, r = 12) => { this.templeSetpiece?.fireSea.igniteAt(x, z, r); },
