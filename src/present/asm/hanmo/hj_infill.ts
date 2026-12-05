@@ -13,6 +13,7 @@ import type { Locale, Place, Rect, SeasonId } from '../types';
 import { HV, jar, frame, roof, earth, zhiling, stain, smoke } from './hj_village_kit';
 import { banner } from './hj_village_props';
 import { HC, cropOf, wheatBed, frame as fframe, thatch } from './hj_field_kit';
+import { ridgeBeaconTower } from './hj_ridge_set';
 import { LANDMARKS as FIELD_LANDMARKS } from './hj_field_lm';
 import { HC as TC, hanRoof, column as tColumn, tileHeap, beamDown, banner as tBanner, fireBowl, stele as tStele, up as tUp } from './hj_temple_kit';
 
@@ -947,25 +948,9 @@ export function fieldInfill(c: Ctx, f: InfillArg) {
       hallTileRoof(B, x0 - 3, x1 + (adj.e || ex.e ? 0 : 3), z0 - 3, z1 + (adj.s || ex.s ? 0 : 3), H + 1, 3, 5);
       return;
     }
-    // hj_ridge NE: 3-storey Yellow Turban Beacon Watchtower on the NE 5x5 solid block (kept clear of East-Exit E below!)
+    // hj_ridge NE: 2B 夯土烽燧（造型放 hj_ridge_set.ts）
     if (shape.fixed.id === 'hj_ridge' && touchesN && touchesE && W >= 6) {
-      clearShapeWalls(w, q, wc, dc, adj, ex);
-      const B = frame(w, q.x0, q.z0);
-      const x0 = 2, x1 = wc + 36, z0 = -36, z1 = dc - (ex.s ? 14 : 10);
-      B(x0, -1, z0, x1, -1, z1, HC.earthD);
-      B(x0, 0, z0, x1, 6, z1, PL.stone);
-      earth(B, x0, 7, z0, x1, 40, z1);
-      B(x0, 39, z0, x1, 41, z1, HV.woodD);
-      const tx = Math.max(24, Math.min(wc - 18, Math.floor(wc * 0.48)));
-      const tz = Math.max(12, Math.min(z1 - 22, Math.floor(dc * 0.42)));
-      for (const a of [-14, 12]) for (const b of [-14, 12]) B(tx + a, 40, tz + b, tx + a + 2, 74, tz + b + 2, HV.post);
-      B(tx - 16, 42, tz - 16, tx + 16, 44, tz + 16, HC.plank);
-      for (const s of [-16, 16]) { B(tx - 16, 45, tz + s, tx + 16, 50, tz + s, HV.wood); B(tx + s, 45, tz - 16, tx + s, 50, tz + 16, HV.wood); }
-      // blazing bronze signal fire brazier on the watchtower deck!
-      B(tx - 5, 45, tz - 5, tx + 5, 50, tz + 5, PL.tileD);
-      B(tx - 3, 51, tz - 3, tx + 3, 57, tz + 3, 0xff983a, 1);
-      thatch(B, tx - 21, tx + 21, tz - 21, tz + 21, 75, [[0, 5], [5, 5]]);
-      banner(B, tx - 14, tz + 15, 78, 10, 22);
+      ridgeBeaconTower(c, q, wc, dc, ex.s, () => clearShapeWalls(w, q, wc, dc, adj, ex));
       return;
     }
     // Keep narrow 1-cell walls on hj_ridge / hj_mill clean solid earthen walls instead of hollow double mud cages!

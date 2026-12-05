@@ -6,7 +6,9 @@ import { CELL } from '../../bestiary/kit';
 import { wallHOf, type ArenaPlan } from '../arena';
 import type { PlatformRect, RampRect, ShapePlan } from '../roomShape';
 import type { Rect } from '../types';
-import { HC } from './hj_field_kit';
+import { HC, smoke } from './hj_field_kit';
+import { banner } from './hj_village_props';
+import { PL } from './hj_infill';
 
 export type BoxFn = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number | null, glow?: number) => void;
 
@@ -217,6 +219,150 @@ export function ridgePostBuild(c: Ctx, box: BoxFn, sp: ShapePlan, plan: ArenaPla
   // 东西墙跨壕两处：立在墙体中心线（col 0 中心 XW+14、col 18 中心 XE-14），与南北两侧夯土墙严丝合缝对齐
   buildCrossTrenchPalisade(box, XW + 14, Z0, Z1, wallH);
   buildCrossTrenchPalisade(box, XE - 14, Z0, Z1, wallH);
+}
+
+/** 2B：东北角 5×5 实心块的夯土烽燧（台基 40 格 + 三级退台燧身至 150 格 ≈ 10.5 m + 女墙/积薪火/高杆兜零黄幡 + 朝西木梯与脚下积薪垛） */
+export function ridgeBeaconTower(
+  c: Ctx,
+  q: Rect,
+  wc: number,
+  dc: number,
+  exS: boolean,
+  clearWalls: () => void,
+) {
+  clearWalls();
+  const X0 = M(q.x0), Z0 = M(q.z0);
+  const B: BoxFn = (x0, y0, z0, x1, y1, z1, col, glow) => {
+    c.w.box(X0 + Math.min(x0, x1), Math.min(y0, y1), Z0 + Math.min(z0, z1), X0 + Math.max(x0, x1), Math.max(y0, y1), Z0 + Math.max(z0, z1), col, glow);
+  };
+  const ring = (x0: number, z0: number, x1: number, z1: number, y: number, col: number) => {
+    B(x0, y, z0, x1, y, z0, col); B(x0, y, z1, x1, y, z1, col);
+    B(x0, y, z0, x0, y, z1, col); B(x1, y, z0, x1, y, z1, col);
+  };
+  const rammedTier = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+    B(x0, y0, z0, x1, y1, z1, HC.ram);
+    for (let y = y0 + 5; y < y1; y += 6) ring(x0, z0, x1, z1, y, HC.ramD);
+    // 顶部收边土面（亮一档夯土，绝不用深色木板）
+    B(x0, y1, z0, x1, y1, z1, HC.earthL);
+    ring(x0, z0, x1, z1, y1, HC.ramL);
+  };
+  const firewoodStack = (x0: number, y0: number, z0: number, x1: number, z1: number, rows: number) => {
+    for (let r = 0; r < rows; r++) {
+      const ya = y0 + r * 3, yb = ya + 2;
+      const za = z0 + r * 2, zb = z1 - r * 2;
+      if (zb - za < 4) break;
+      for (let z = za; z + 2 <= zb; z += 4) {
+        const col = ((z + r) & 1) === 0 ? HC.woodD : HC.wood;
+        B(x0, ya, z, x1, yb, z + 2, col);
+        // 朝西切面露浅色木芯
+        B(x0, ya + 1, z + 1, x0, ya + 1, z + 1, HC.woodL);
+      }
+      // 捆柴绳
+      B(x0 + 2, ya, za, x0 + 3, yb, zb, HC.rope);
+      if (x1 - x0 >= 6) B(x1 - 3, ya, za, x1 - 2, yb, zb, HC.rope);
+    }
+  };
+  const westLadder = (wallX: number, y0: number, y1: number, zc: number) => {
+    // 贴在朝西壁面外 2 格：两根立木 + 每 4 格一道横档
+    B(wallX - 2, y0, zc - 5, wallX - 1, y1, zc - 4, HC.woodD);
+    B(wallX - 2, y0, zc + 4, wallX - 1, y1, zc + 5, HC.woodD);
+    for (let y = y0 + 3; y <= y1 - 2; y += 4) {
+      B(wallX - 2, y, zc - 4, wallX - 1, y, zc + 4, HC.woodL);
+    }
+  };
+
+  // 1) 夯土台基（占满 5×5，南沿给东出口门框让开 14 格；西沿留 10 格在 # 内摆梯脚栏和两垛积薪，不侵占第 13 列可走格）
+  const px0 = 11, px1 = wc + 24, pz0 = -24, pz1 = dc - (exS ? 14 : 10);
+  B(0, -1, pz0, px1, -1, dc - 1, HC.earthD);
+  // 石基脚 + 夯土台基至 y = 39（40 格高，与墙齐）
+  B(px0, 0, pz0, px1, 3, pz1, PL.stoneD);
+  B(px0, 3, pz0, px1, 3, pz1, PL.stone);
+  rammedTier(px0, 4, pz0, px1, 39, pz1);
+
+  // 2) 燧身：三级退台夯土墩（下 84×84、中 68×68、上 52×52，总高 150 格 ≈ 10.5 m，全图最高）
+  const cx = Math.min(wc - 14, Math.max(px0 + 46, Math.floor((px0 + wc) * 0.56)));
+  const cz = Math.min(pz1 - 46, Math.max(26, Math.floor(pz1 * 0.50)));
+  rammedTier(cx - 42, 40, cz - 42, cx + 41, 81, cz + 41);   // 下层 84×84，高 42 格 (y=40..81)
+  rammedTier(cx - 34, 82, cz - 34, cx + 33, 117, cz + 33);  // 中层 68×68，高 36 格 (y=82..117)
+  rammedTier(cx - 26, 118, cz - 26, cx + 25, 149, cz + 25); // 上层 52×52，高 32 格 (y=118..149)
+
+  // 3) 燧顶：一圈矮女墙（每面两个宽垛口，大块体）
+  const t0x = cx - 26, t1x = cx + 25, t0z = cz - 26, t1z = cz + 25;
+  // 女墙基段 y = 150..153（厚 3 格）
+  B(t0x, 150, t0z, t1x, 153, t0z + 2, HC.ram);
+  B(t0x, 150, t1z - 2, t1x, 153, t1z, HC.ram);
+  B(t0x, 150, t0z, t0x + 2, 153, t1z, HC.ram);
+  B(t1x - 2, 150, t0z, t1x, 153, t1z, HC.ram);
+  // 每面三座宽垛（中间留 2 个 8 格宽垛口），高 y = 154..158
+  const merlonsX: Array<[number, number]> = [[t0x, t0x + 11], [cx - 6, cx + 5], [t1x - 11, t1x]];
+  const merlonsZ: Array<[number, number]> = [[t0z, t0z + 11], [cz - 6, cz + 5], [t1z - 11, t1z]];
+  for (const [a, b] of merlonsX) {
+    B(a, 154, t0z, b, 158, t0z + 2, HC.ram); B(a, 158, t0z, b, 158, t0z + 2, HC.ramL);
+    B(a, 154, t1z - 2, b, 158, t1z, HC.ram); B(a, 158, t1z - 2, b, 158, t1z, HC.ramL);
+  }
+  for (const [a, b] of merlonsZ) {
+    B(t0x, 154, a, t0x + 2, 158, b, HC.ram); B(t0x, 158, a, t0x + 2, 158, b, HC.ramL);
+    B(t1x - 2, 154, a, t1x, 158, b, HC.ram); B(t1x - 2, 158, a, t1x, 158, b, HC.ramL);
+  }
+
+  // 4) 顶心烧着的积薪：炭灰灶台 + 交叉薪柴 + 三层由深到浅发光火体素（高出女墙，一眼望见烽火）+ c.flame + 1 盏 c.light + smoke
+  const fx = cx + 2, fz = cz + 2;
+  B(fx - 9, 150, fz - 9, fx + 9, 151, fz + 9, HC.char);
+  B(fx - 7, 151, fz - 7, fx + 7, 151, fz + 7, HC.ash);
+  B(fx - 8, 152, fz - 6, fx + 8, 155, fz + 6, HC.woodD);
+  B(fx - 6, 155, fz - 8, fx + 6, 158, fz + 8, HC.charL);
+  // 三层由深到浅的发光体素火焰（高出女墙顶 y=158，清晰耀眼）
+  B(fx - 6, 159, fz - 6, fx + 6, 162, fz + 6, 0xd84c1a, 1);
+  B(fx - 4, 163, fz - 4, fx + 4, 167, fz + 4, HC.ember, 1);
+  B(fx - 2, 168, fz - 2, fx + 2, 173, fz + 2, HC.emberL, 1);
+  const wfx = (X0 + fx + 0.5) * CELL;
+  const wfy = 170 * CELL;
+  const wfz = (Z0 + fz + 0.5) * CELL;
+  c.flame([wfx, wfy + 0.15, wfz], 0xff8a38, 0.42);
+  c.light([wfx, wfy + 1.1, wfz], 0xff9a48, 2.2, 11);
+  smoke(c, [wfx, wfy + 1.2, wfz], { rate: 3.0, col: 0x5c544c });
+
+  // 5) 燧顶高杆 + 杆头兜零（方筐）+ 现成黄幡（立在西北角，不遮挡中央积薪火堆）
+  const poleX = t0x + 7, poleZ = t0z + 8;
+  B(poleX - 2, 150, poleZ - 2, poleX + 2, 153, poleZ + 2, PL.stoneD);
+  B(poleX - 1, 154, poleZ - 1, poleX, 202, poleZ, HC.post);
+  // 横挑杆向西挑出吊兜零方筐
+  B(poleX - 15, 198, poleZ - 1, poleX + 2, 199, poleZ, HC.woodD);
+  B(poleX - 13, 189, poleZ - 1, poleX - 12, 197, poleZ - 1, HC.rope);
+  // 兜零方筐（7×7 空心木筐 + 炭火芯）
+  B(poleX - 16, 181, poleZ - 4, poleX - 10, 182, poleZ + 2, HC.woodD);
+  B(poleX - 16, 187, poleZ - 4, poleX - 10, 188, poleZ + 2, HC.wood);
+  for (const dx of [-16, -10]) for (const dz of [-4, 2]) B(poleX + dx, 183, poleZ + dz, poleX + dx, 186, poleZ + dz, HC.woodD);
+  B(poleX - 14, 183, poleZ - 2, poleX - 12, 186, poleZ, 0xd84c1a, 1);
+  // 现成黄幡挂在杆上
+  banner(B, poleX + 2, poleZ, 196, 10, 26);
+
+  // 6) 朝西木梯（燧身三级各贴一架木梯，台基朝西靠一架短梯到地面；梯脚被矮木栏和一小垛积薪挡住，绝不显得能爬）
+  westLadder(cx - 42, 40, 81, cz);
+  westLadder(cx - 34, 82, 117, cz);
+  westLadder(cx - 26, 118, 150, cz);
+  const lowLadZ = cz + 12;
+  westLadder(px0, 0, 40, lowLadZ);
+  // 挡住短梯脚的矮木栏（留在 # 西缘 1..9 内，不侵占第 13 列）
+  B(2, 0, lowLadZ - 9, 3, 11, lowLadZ - 8, HC.post);
+  B(2, 0, lowLadZ + 8, 3, 11, lowLadZ + 9, HC.post);
+  B(2, 4, lowLadZ - 8, 3, 5, lowLadZ + 8, HC.wood);
+  B(2, 9, lowLadZ - 8, 3, 10, lowLadZ + 8, HC.woodL);
+  // 梯脚内侧一小垛积薪
+  firewoodStack(4, 0, lowLadZ - 6, 8, lowLadZ + 6, 3);
+
+  // 7) 台基脚下（西沿 # 内紧贴第 13 列）：南北两垛码好的积薪
+  firewoodStack(1, 0, 14, 9, 36, 4);
+  firewoodStack(1, 0, pz1 - 24, 9, pz1 - 4, 4);
+}
+
+/** 2B：计算麦坡断壕烽燧顶世界坐标（供第二波点烽火星特效使用） */
+export function ridgeBeaconTopPos(sp: ShapePlan): [number, number, number] {
+  // NE 5×5 实心块：第 14–18 列、第 0–4 行（一格 1.96 m）
+  const bx = sp.box.x0 + 16.7 * 1.96;
+  const bz = sp.box.z0 + 2.1 * 1.96;
+  const by = 164 * CELL;
+  return [bx, by, bz];
 }
 
 // 预留 2C 导出（在 2C 正式实现，此处占位暂未挂接）

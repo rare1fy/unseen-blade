@@ -90,6 +90,7 @@ export interface EncounterRuntime {
   overflowWave0: Array<{ waveIndex: number; rawKind: string }>;
   noPathT: number;
   bridgeDroppedByFoe: boolean;
+  beaconFlared?: boolean;
   bridgeCut: BridgeCutState;
   postOccupants: PostOccupant[];
   reveal: RevealState | null;

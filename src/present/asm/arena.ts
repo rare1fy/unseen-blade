@@ -284,8 +284,9 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
   for (const p of fx.props) if (p.kind !== 'small') put(p.kind, p.x, p.z, undefined, true);
   if (fx.id === 'fallen_hall') for (const p of props) if (p.kind === 'pillar') p.model = 'palaceColumn';
   for (const p of fx.props) if (p.kind === 'small') {
-    const k = smalls[Math.floor(r(salt++) * smalls.length)]; put(k, p.x, p.z, undefined, true);
-    for (let i = 0, t = 0; i < 2 && t < 10; t++) { const a = r(salt++) * Math.PI * 2, d = 0.58 + r(salt++) * 0.45; if (put(smalls[Math.floor(r(salt++) * smalls.length)], p.x + Math.cos(a) * d, p.z + Math.sin(a) * d)) i++; }
+    const ridgeKindling = fx.id === 'hj_ridge' && p.z < -6 && p.x > 4;
+    const k: PropKind = ridgeKindling ? 'hay' : smalls[Math.floor(r(salt++) * smalls.length)]; put(k, p.x, p.z, undefined, true);
+    for (let i = 0, t = 0; i < 2 && t < 10; t++) { const a = r(salt++) * Math.PI * 2, d = 0.58 + r(salt++) * 0.45; if (put(ridgeKindling ? (i === 0 ? 'hay' : 'crate') : smalls[Math.floor(r(salt++) * smalls.length)], p.x + Math.cos(a) * d, p.z + Math.sin(a) * d)) i++; }
   }
   // 2) ordered wall-snapped dressing along wide courtyard walls (never blocking lanes, doors, or puzzles)
   const anchors = wallAnchors(grid, shape.box).map(a => ({ a, o: r(salt++) })).sort((p, q) => p.o - q.o).map(q => q.a);

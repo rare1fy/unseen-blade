@@ -80,6 +80,7 @@ import {
   wakeEncounterWave0 as hostWakeEnc0, encounterEntry as hostEncEntry,
   encounterStep as hostEncStep, encounterDebug as hostEncDebug, type EncounterHost,
 } from './encounterHost';
+import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
 import { measureFight, meterLabel, toggleMeter } from '../engine/frameMeter';
 import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
@@ -8309,7 +8310,20 @@ export class ActShow {
       showWaveBanner: (w) => this.banner.show(msg`第 ${w + 1} 波`, '', 0.9),
       snapRevealCam: () => shot('act', () => this.camPose(), { cut: true, speed: 8 }),
       barkFoe: (f) => { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined); },
+      onWave2Beacon: () => this.flareRidgeBeacon(),
     };
+  }
+  /** 2B 麦坡断壕：第二波到来瞬间在烽燧顶蹿起一次现成火星 + 火声（仅触发一次） */
+  private flareRidgeBeacon() {
+    const sh = this.arena?.shape;
+    if (sh?.fixed?.id !== 'hj_ridge' || !this.encState || this.encState.beaconFlared) return;
+    this.encState.beaconFlared = true;
+    const [bx, by, bz] = ridgeBeaconTopPos(sh);
+    const p = V3(bx, by, bz);
+    fxEmbers(p, 0xff9a38, 36, { r: 1.4, up: 5.5, life: 1.5 });
+    fxSparks(p, 0xffe078, 28, 7.5);
+    fxFlare(p, 0xff8a30, 3.8, 0.85);
+    cue('fire', 0.85);
   }
   /** 遭遇编排：初始化运行时并补齐第一波远程 */
   private prepareEncounterWave0(res?: RunSave | null) { hostPrepareEnc0(this.encHost(), !!res?.cleared); }
@@ -8330,6 +8344,7 @@ export class ActShow {
       return;
     }
     this.encState?.triggeredWaves.add(this.wave);
+    if (this.wave === 1) this.flareRidgeBeacon();
     const kinds = this.plan?.waves[this.wave] ?? [];
     const gen = ++this.waveGen;
     this.waveQueue = [];
@@ -12253,6 +12268,7 @@ export class ActShow {
       } else {
         this.wave++;
         this.encState?.triggeredWaves.add(this.wave);
+    if (this.wave === 1) this.flareRidgeBeacon();
         const nextWave = this.plan?.waves[this.wave] ?? [];
         const isNextBoss = nextWave.some(k => !!EDEFS[kindOr(k).kind].boss);
         const gen = this.waveGen;
