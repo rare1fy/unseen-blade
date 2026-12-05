@@ -34,7 +34,13 @@
 2. **正式发售**：把 `steam/main.cjs` 顶部的 `PRODUCTION_APP_ID = 0` 改为你的正式 AppID（启用 `restartAppIfNecessary`）。
 3. **Steamworks 后台配对 3 项**：
    - **Steam Cloud**：开启总开关即可（代码直接走 SDK `cloud.writeFile` 读写 `profile.json` 与 `run_save.json`，建议配额 `10 MB` / `100` 文件）。
-   - **成就 API 名称（共 10 项）**：`ACH_BOSS_SHILEI`、`ACH_BOSS_YANHU`、`ACH_BOSS_FENGHAN`、`ACH_BOSS_ZHOUMO`、`ACH_CLEAR_SOUTH`、`ACH_CLEAR_NORTH`、`ACH_FIVE_FOES`、`ACH_SOLO_BLADE`、`ACH_ALL_WEAPONS`、`ACH_FULL_GARDEN`。
+   - **成就 API 名称（共 40 项）**：
+     - **主线与首领（11）**：`ACH_BOSS_SHILEI`、`ACH_BOSS_YANHU`、`ACH_BOSS_FENGHAN`、`ACH_BOSS_ZHOUMO`、`ACH_CLEAR_SOUTH`、`ACH_CLEAR_NORTH`、`ACH_FIVE_FOES`、`ACH_BOSS_LIFENG`、`ACH_BOSS_YINDU`、`ACH_BOSS_TIEZHEN`、`ACH_TRUE_ENDING`
+     - **名刀与淬炼（6）**：`ACH_ALL_WEAPONS`、`ACH_WIN_HANSHAN`、`ACH_WIN_THUNDER`、`ACH_WIN_FROST`、`ACH_WIN_BLUNT`、`ACH_WEAPON_MAX`
+     - **流派极势（4）**：`ACH_SYN_BLOOD`、`ACH_SYN_POISE`、`ACH_SYN_SHADOW`、`ACH_SYN_GALE`
+     - **首领无伤（9）**：`ACH_NOHIT_SHILEI`、`ACH_NOHIT_YANHU`、`ACH_NOHIT_FENGHAN`、`ACH_NOHIT_ZHOUMO`、`ACH_NOHIT_CUIXUAN`、`ACH_NOHIT_LIFENG`、`ACH_NOHIT_YINDU`、`ACH_NOHIT_TIEZHEN`、`ACH_NOHIT_XIEYUAN`
+     - **连战、孤刃与药圃（4）**：`ACH_SOLO_BLADE`、`ACH_FULL_GARDEN`、`ACH_GAUNTLET_SOUTH`、`ACH_GAUNTLET_NORTH`
+     - **死法与冷门操作（6）**：`ACH_DEATH_FIRST`、`ACH_DEATH_TEN`、`ACH_DEATH_ROOM1`、`ACH_DEATH_HAZARD`、`ACH_PARRY_ARROW`、`ACH_CLASH_WIN_STREAK`
    - **Rich Presence 本地化**：在 Steamworks 后台「社区 → 丰富状态」上传 `steam/rich_presence_loc.vdf`。
 4. 确保已安装 `steamworks.js`（已在 `optionalDependencies` 中声明；未安装或未开 Steam 客户端时会自动降级为本地磁盘云存模拟器，不影响正常游玩）。
 5. 打包 Windows / macOS / Linux 可执行目录供 SteamPipe 上传：
@@ -49,4 +55,6 @@
 - **Steam Overlay 与失焦自动暂停**：在 `app.whenReady()` 之前注册 Overlay GPU 开关，且窗口失焦（`Alt+Tab`）或触发覆盖层时自动暂停战斗。
 - **自动跟随 Steam 客户端语言**：首次启动按 `currentGameLanguage()` 自动切换简体中文 / 英文（玩家在设置里手动切换后以玩家选择为准）。
 - **安全退出与断点存档**：标题页 / 暂停菜单「退出到桌面」或点击窗口关闭按钮时，自动落盘当前房间断点与局外档案。
-- **Steam Cloud & 成就**：局外档案（`profile.json`）与局内断点（`run_save.json`）均自动双向同步，推进主线/击败首领/收集名刀/扩建药圃自动触发成就同步。
+- **音频分路与舒适度设置**：总音量 / 音乐 / 音效 / 语音四路独立混音（与压低/淡入淡出乘法叠加）、震屏强度 0%–100%、闪白开关，全平台经 `platform.storage` 持久化。
+- **本地崩溃与报错日志**：捕获渲染进程未处理错误与 Promise 拒绝、主进程未捕获异常、`render-process-gone` 与窗口无响应，本地轮转写入 `<userData>/logs/unseen-blade.log`（零外发），设置页提供「打开日志文件夹」入口。
+- **Steam Cloud & 成就**：局外档案（`profile.json`）与局内断点（`run_save.json`）均自动双向同步，40 项成就持久化于 `profile.ach` 并单调同步至 Steamworks。

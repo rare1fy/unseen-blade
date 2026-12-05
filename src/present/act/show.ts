@@ -99,8 +99,10 @@ import { showRewardedAd, setAdSimHost, type AdPlacement } from '../../platform/a
 import { isPremiumEdition, isSteamEdition, adsEnabled, realTimeGardenEnabled, PC_VIDEO, cycleFpsCap } from '../../platform/edition';
 import {
   isSteamDesktop, steamCycleDisplayMode, steamInitDisplayMode, steamOnOverlay,
-  steamOnBeforeQuit, steamQuitApp, steamSetRichPresence,
+  steamOnBeforeQuit, steamQuitApp, steamSetRichPresence, steamOpenLogDir,
+  recordAchievement, SOUTH_NOHIT_ACH, NORTH_NOHIT_ACH, WEAPON_WIN_ACH, SCHOOL_SYN_ACH,
 } from '../../platform/steam';
+import { initUserPrefs, USER_PREFS, stepPercentPref, toggleFlashPref } from '../../platform/userPrefs';
 import { flushCloudSave } from '../../platform/cloudSave';
 import { AdSimModal } from './adModal';
 import {
@@ -1249,7 +1251,7 @@ export class ActShow {
         // Smooth flash decay so zero white veil ever lingers into combat
         if (flashT > 0) {
           flashT = Math.max(0, flashT - dt);
-          GRADE.flash = (flashT / 0.14) * 0.15;
+          GRADE.flash = FX.flashOn ? (flashT / 0.14) * 0.15 : 0;
         }
 
         // Phase 1: Explosive draw-lunge toward the front enemy
@@ -1302,9 +1304,11 @@ export class ActShow {
               v: V3(Math.cos(a) * 4.2, 1.5 + (k % 3) * 1.0, Math.sin(a) * 4.2),
             });
           }
-          GRADE.flashCol.setRGB(1.0, 0.95, 0.82);
-          GRADE.flash = 0.15;
-          flashT = 0.14;
+          if (FX.flashOn) {
+            GRADE.flashCol.setRGB(1.0, 0.95, 0.82);
+            GRADE.flash = 0.15;
+            flashT = 0.14;
+          }
         }
 
         // Phase 3: Enemy cross-parry pose & snow-skid knockback (strictly zero HP damage!)
@@ -1749,6 +1753,13 @@ export class ActShow {
     const isFinalChapter = this.region >= list.length - 1;
     const finalWin = won && (this.runMode === 'gauntlet' || isFinalChapter);
     if (finalWin && !this.usedRevive) { p.soloWins = (p.soloWins ?? 0) + 1; }
+    if (won && !this.prologue) {
+      const wid = this.currentWeaponId(p);
+      recordAchievement(p, WEAPON_WIN_ACH[wid]);
+      if (this.runMode === 'gauntlet' && isFinalChapter) {
+        recordAchievement(p, this.route === 'north' ? 'ACH_GAUNTLET_NORTH' : 'ACH_GAUNTLET_SOUTH');
+      }
+    }
     if (!won && p.godMode) { p.godModeDeaths = (p.godModeDeaths ?? 0) + 1; }
     // feat/chapter-crossroads: single-chapter roomsWorth counts only this chapter's cleared rooms with escalating chapter multipliers
     const rooms = roomsWorth(this.region, this.room, won, this.route, this.runMode) + Math.max(0, this.bosses - 1) * 2;
@@ -4761,8 +4772,13 @@ export class ActShow {
   private propContacts?: ContactBatch;
   private foeContacts?: ContactBatch;
   private ring!: THREE.Mesh; private ringK = -1; private sparkT = 0; private shadows: THREE.Mesh[] = []; private exitSign: THREE.Group | null = null; private blob: THREE.Mesh;
+  /** D4: boss no-hit tracker & environmental-death attribution */
+  private bossHitTaken = false;
+  private lastHurtHazard = false;
   constructor(private platform: Platform, deferStart = false) {
-    SELF = this; this.dialogue = new Dialogue(this.L, this.ov); this.timeline = new Timeline(this.L);
+    SELF = this;
+    initUserPrefs(platform);
+    this.dialogue = new Dialogue(this.L, this.ov); this.timeline = new Timeline(this.L);
     HP_FACE.id = this.wearing.id;   // the HP medallion shows the look she wears
     this.hud = new ActHud(this.L); this.cards = new CardPick(this.L); this.worldPlates = new UiPlatePool(this.L); this.banner = new SkinBanner(this.L, SKIN.id, () => this.hud.bossOn);
     if (adsEnabled()) {
@@ -4848,7 +4864,49 @@ export class ActShow {
     // the player's settings: the tuning panel shows the long labels, the pause menu's 设置 page the short ones (act-30 之后)
     // (11-18 用户：「调试只在我们本地打的桌面包里面存在就行了，比如换角色、换开场场景啥的」: dbg = a test switch — the WeChat and
     //  CrazyGames packages leave it out of 设置; they keep 震动, 试一下震动, 画质 and 语言)
-    const SET: Array<{ label: () => string; short: () => string; run: () => void; dbg?: true; show?: () => boolean; inLookTab?: true }> = [
+    const SET: Array<{ id?: string; label: () => string; short: () => string; run: () => void; step?: (dir: -1 | 1) => void; dbg?: true; show?: () => boolean; inLookTab?: true }> = [
+      // D1: Audio mix & visual comfort settings (available on all platforms, persisted via platform.storage)
+      {
+        id: 'volMaster',
+        label: () => msg`总音量：${USER_PREFS.masterVol}%`,
+        short: () => msg`总音量：${USER_PREFS.masterVol}%`,
+        run: () => { stepPercentPref('masterVol', 1, true); },
+        step: dir => { stepPercentPref('masterVol', dir, false); },
+      },
+      {
+        id: 'volMusic',
+        label: () => msg`音乐音量：${USER_PREFS.musicVol}%`,
+        short: () => msg`音乐：${USER_PREFS.musicVol}%`,
+        run: () => { stepPercentPref('musicVol', 1, true); },
+        step: dir => { stepPercentPref('musicVol', dir, false); },
+      },
+      {
+        id: 'volSfx',
+        label: () => msg`音效音量：${USER_PREFS.sfxVol}%`,
+        short: () => msg`音效：${USER_PREFS.sfxVol}%`,
+        run: () => { stepPercentPref('sfxVol', 1, true); },
+        step: dir => { stepPercentPref('sfxVol', dir, false); },
+      },
+      {
+        id: 'volVoice',
+        label: () => msg`语音音量：${USER_PREFS.voiceVol}%`,
+        short: () => msg`语音：${USER_PREFS.voiceVol}%`,
+        run: () => { stepPercentPref('voiceVol', 1, true); },
+        step: dir => { stepPercentPref('voiceVol', dir, false); },
+      },
+      {
+        id: 'shakePct',
+        label: () => msg`震屏强度：${USER_PREFS.shakePct}%`,
+        short: () => msg`震屏强度：${USER_PREFS.shakePct}%`,
+        run: () => { stepPercentPref('shakePct', 1, true); },
+        step: dir => { stepPercentPref('shakePct', dir, false); },
+      },
+      {
+        id: 'flashOn',
+        label: () => msg`闪白效果：${USER_PREFS.flashOn ? '开' : '关'}`,
+        short: () => msg`闪白效果：${USER_PREFS.flashOn ? '开' : '关'}`,
+        run: () => { toggleFlashPref(); if (!FX.flashOn) { this.flashK = 0; GRADE.flash = 0; } },
+      },
       { label: () => msg`行头：${this.currentOutfitLabel()}`, short: () => msg`行头：${this.currentOutfitLabel()}`, run: () => this.cycleUnlockedOutfit() },
       { label: () => `界面风格：${SKIN_NAME[SKIN.id]}（点这里换）`, short: () => msg`界面：${SKIN_NAME[SKIN.id]}`, run: () => this.cycleUnlockedSkin(), show: () => { const p = profile(); return isCollectorUnlocked(p, 'skin_lacquer', this.dbgAllWeapons) || isCollectorUnlocked(p, 'skin_bamboo', this.dbgAllWeapons); } },
       { label: () => msg`水墨滤镜：${profile().inkFilter && isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) ? '开' : isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) ? '关' : '长明灯解锁'}`, short: () => msg`水墨滤镜：${profile().inkFilter && isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) ? '开' : '关'}`, run: () => this.toggleInkFilterSetting(), show: () => isCollectorUnlocked(profile(), 'filter_ink', this.dbgAllWeapons) },
@@ -4893,8 +4951,17 @@ export class ActShow {
       { label: () => qualityLabel(), short: () => qualityLabel(), run: () => cycleQuality() },
       // 11-21: experimental visual style presets stay in desktop/dev builds only; classic 2x pixel craft is the unified main look
       { inLookTab: true, label: () => craftLabel(), short: () => craftLabel(), run: () => cycleCraft() },
+      // D2: Steam desktop local crash/error log folder shortcut
+      {
+        id: 'openLogs',
+        show: () => isSteamDesktop(),
+        label: () => '打开日志文件夹',
+        short: () => '打开日志文件夹',
+        run: () => { void steamOpenLogDir(); },
+      },
       // Steam desktop quit button (saves in-progress run checkpoint cleanly before exit)
       {
+        id: 'quitDesktop',
         show: () => isSteamDesktop(),
         label: () => '退出到桌面',
         short: () => '退出到桌面',
@@ -4948,7 +5015,7 @@ export class ActShow {
         onChange: cb => { this.storyNavSync = cb; },
       });
     // the pause menu (act-30 之后, user: 「帮我把手柄的按键映射和手柄支持做了吧」): Start / Esc, a pad pulled out, the page hidden
-    this.pause = new PauseMenu({ L: this.L, settings: [...SET.filter(x => __DEBUG_UI__ || !x.dbg).map(x => ({ label: x.short, run: x.run, show: x.show })), { id: 'language', label: () => language === 'en' ? 'Language: English' : '语言：简体中文', run: () => setLanguage(language === 'en' ? 'zh' : 'en') }], canGiveUp: () => this.canGiveUp(), giveUp: () => this.giveUp(), closed: () => this.unpaused(), toTitle: () => this.backToTitle(), onRun: () => this.canGiveUp(),
+    this.pause = new PauseMenu({ L: this.L, settings: [...SET.filter(x => __DEBUG_UI__ || !x.dbg).map(x => ({ id: x.id, label: x.short, run: x.run, step: x.step, show: x.show })), { id: 'language', label: () => language === 'en' ? 'Language: English' : '语言：简体中文', run: () => setLanguage(language === 'en' ? 'zh' : 'en') }], canGiveUp: () => this.canGiveUp(), giveUp: () => this.giveUp(), closed: () => this.unpaused(), toTitle: () => this.backToTitle(), onRun: () => this.canGiveUp(),
       runLabel: () => {
         if (this.room < 0 || this.phase === 'yard') {
           const dom = this.trailAtmo?.dominantTrail();
@@ -6296,7 +6363,7 @@ export class ActShow {
     if (this.generalEvent) { this.generalEvent.dispose(); this.generalEvent = null; }
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
-    this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false;
+    this.duel?.newRoom(); this.bossHitTaken = false; this.lastHurtHazard = false; for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false;
     this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
@@ -9383,8 +9450,9 @@ export class ActShow {
     for (const d of r.damage) {
       const from = V3(d.fromX, 0.5, d.fromZ);
       if (d.target.hero) {
-        if (d.cause === 'fire') { if (this.hero.iframe || !this.hero.alive) continue; this.hero.hp = Math.max(this.phase === 'yard' ? 1 : 0, this.hero.hp - d.dmg); this.hud.flask.hit(d.dmg, { hp: this.hero.hp, maxHp: this.hero.maxHp }); this.hero.a.tint(0xff7a2a, 0.5); if (this.hero.hp <= 0) this.hurtHero(1, from); }
-        else this.hurtHero(d.cause === 'boom' ? Math.max(1, Math.round(d.dmg * 0.5)) : d.dmg, from);
+        this.lastHurtHazard = true;
+        if (d.cause === 'fire') { if (this.hero.iframe || !this.hero.alive) continue; this.hero.hp = Math.max(this.phase === 'yard' ? 1 : 0, this.hero.hp - d.dmg); this.hud.flask.hit(d.dmg, { hp: this.hero.hp, maxHp: this.hero.maxHp }); this.hero.a.tint(0xff7a2a, 0.5); if (this.hero.hp <= 0) this.hurtHero(1, from, undefined, true); }
+        else this.hurtHero(d.cause === 'boom' ? Math.max(1, Math.round(d.dmg * 0.5)) : d.dmg, from, undefined, true);
       } else {
         const f = d.target.id as Foe; if (f.st === 'dead') continue;
         const foeBoomMul = d.cause === 'boom' ? 2.2 : 1;
@@ -9661,6 +9729,11 @@ export class ActShow {
     this.generalEvent?.onFoeHit(f, o.counter ? 'counter' : o.kind);
     if (o.kind === 'clash') {
       this.generalEvent?.onHeroClashWin();
+      if (!this.prologue && this.phase === 'fight') {
+        const p = profile();
+        p.clashWins = (p.clashWins ?? 0) + 1;
+        if (p.clashWins >= 5) recordAchievement(p, 'ACH_CLASH_WIN_STREAK');
+      }
       if (this.prologue === 4 && !this.proUltDone && !this.proFalling) {
         this.addIntent(3, true);
         after(0.28, () => { if (this.prologue === 4 && !this.proUltDone && !this.proFalling && !this.ultOn) this.startQte(); }, { real: true });
@@ -10123,11 +10196,12 @@ export class ActShow {
   /** 11-18: a full-screen flash (the grade's flash, fading over ~0.2 s) and the stance's dimming (vignette + a little desaturation);
    *  act-109: restrained pixel-snapped radial chromatic split (GRADE.split) on highlight impacts, decaying briskly */
   private flashK = 0; private splitK = 0; private impactK = 0; private vigBase = -1; private dimK = 0; private tutCam = 0;
-  private flashScreen(k: number, col: number) { this.flashK = Math.max(this.flashK, k); GRADE.flashCol.setHex(col); }
+  private flashScreen(k: number, col: number) { if (!FX.flashOn) return; this.flashK = Math.max(this.flashK, k); GRADE.flashCol.setHex(col); }
   private splitScreen(k: number) { this.splitK = Math.max(this.splitK, Math.min(1, k)); }
   private impactScreen(k: number) { this.impactK = Math.max(this.impactK, Math.min(1, k)); GRADE.impact = this.impactK; }
   private flashStep(rdt: number) {
-    if (this.flashK > 0) { this.flashK = Math.max(0, this.flashK - rdt * 4.8); GRADE.flash = this.flashK * 0.62; }
+    if (!FX.flashOn) { this.flashK = 0; GRADE.flash = 0; }
+    else if (this.flashK > 0) { this.flashK = Math.max(0, this.flashK - rdt * 4.8); GRADE.flash = this.flashK * 0.62; }
     else if (!this.timeline.on && !this.dialogue.on && GRADE.flash > 0) { GRADE.flash = Math.max(0, GRADE.flash - rdt * 2.8); }
     if (this.splitK > 0) { this.splitK = Math.max(0, this.splitK - rdt * 6.5); GRADE.split = this.splitK * 0.9; }
     if (this.impactK > 0) { this.impactK = Math.max(0, this.impactK - rdt * 22); GRADE.impact = this.impactK; }
@@ -10892,6 +10966,9 @@ export class ActShow {
     const from = a.p.clone().addScaledVector(a.v.clone().normalize(), -1);
     const boosted = a.dmg >= 99;
     this.hitFoe(f, Math.round(TUNE.deflectDmg * (boosted ? 2.2 : 1)), from, { knock: boosted ? 1.8 : 1.2, heavy: true, kind: 'arrow', poiseMul: boosted ? 2.2 : 1 });
+    if (!this.prologue && this.phase === 'fight' && f.kind !== 'dummy') {
+      recordAchievement(profile(), 'ACH_PARRY_ARROW');
+    }
     fxSparks(a.p.clone(), 0xffe4a0, boosted ? 18 : 12, 5.5); this.feel('arrow', true, 1, a.v.clone(), a.p);
   }
   /** the plunge lands: everything round the hero is hit and thrown outward; highDrop (天降劈山 from elevated terrace/double-jump) unleashes wider shock & 2× poise shatter! */
@@ -11145,7 +11222,7 @@ export class ActShow {
       }
     }
   }
-  private hurtHero(dmg: number, from: THREE.Vector3, attacker?: Foe) { // wp/boons: melee source is explicit
+  private hurtHero(dmg: number, from: THREE.Vector3, attacker?: Foe, fromHazard = false) { // wp/boons: melee source is explicit
     // 11-18 QTE: held in a 拼刀 / a 连环 beat, nothing else reaches her (the duel lands its own blows on her through here once it lets go)
     if (this.duel.shields) return;
     // 11-18 拼刀: an elite's / a boss's heavy blow falling on her 破势 window — blades lock instead of the parry
@@ -11237,6 +11314,10 @@ export class ActShow {
       return;
     }
     if (!this.hero.hurt(dmg, from)) return;
+    if (dmg > 0 && this.phase === 'fight') {
+      this.lastHurtHazard = fromHazard;
+      if (this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route)) this.bossHitTaken = true;
+    }
     // Hades-2 Short-Window Burst Protection: if cumulative HP lost within 0.6s reaches max(25% maxHp, 15), grant 1.2s i-frames to prevent same-frame melt!
     if (dmg > 0 && this.hero.alive && this.phase !== 'yard') {
       if (clock.rtime - this.burstLastAt > 0.6) this.burstDmg = 0;
@@ -11350,6 +11431,10 @@ export class ActShow {
         const p = profile();
         if (markChapterCleared(p, this.route, this.region)) {
           this.firstChapterClearBonus = firstClearBonus(this.route, this.region);
+        }
+        if (!this.bossHitTaken && !this.prologue) {
+          const noHitId = this.route === 'north' ? NORTH_NOHIT_ACH[this.region] : SOUTH_NOHIT_ACH[this.region];
+          if (noHitId) recordAchievement(p, noHitId);
         }
         saveProfile();
       }
@@ -11688,6 +11773,9 @@ export class ActShow {
       if ((n === 2 || n === 3) && before[a] < n) {
         this.banner.show(msg`流派成势 · ${ai.name}`, n === 2 ? ai.b2 : ai.b3, 2.2, ai.col, 'toast', n >= 3 ? '叁' : '贰');
         cue('relic', 0.9);
+        if (n >= 3 && !this.prologue) {
+          recordAchievement(profile(), SCHOOL_SYN_ACH[a]);
+        }
       }
     }
     active.sort((a, b) => b.count - a.count);
@@ -11804,6 +11892,11 @@ export class ActShow {
     const seq = ++this.deadSeq;
     this.cancelQte(); GRADE.bloodVig = 0;
     this.phase = 'dead'; audio.stopMusic(1.4); cue('stingLose', 1); slowmo(1.2, 0.3); this.banner.show('败北', '', 1.6, '#ff6a5a');
+    if (!this.prologue && !this.botOn) {
+      const pDead = profile();
+      if (this.room === 0) recordAchievement(pDead, 'ACH_DEATH_ROOM1');
+      if (this.lastHurtHazard) recordAchievement(pDead, 'ACH_DEATH_HAZARD');
+    }
     // (act-50: the user's lose sound opens on a second of near silence and lands its heavy blow at 2–3 s — the card waits for it)
     after(2.8, async () => {
       if (this.phase !== 'dead' || this.deadSeq !== seq) return;

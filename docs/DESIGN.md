@@ -3068,3 +3068,30 @@
   2. **杜五诀别高潮（`DUWU_DIE_NORTH`）**：删除 4 条干瘪旁白，改为 **`扑雪扶住他`（`↓`）** 实时跪雪扶起（悲凉琵琶起）→ **1.75s 无 UI 静默实景胡饼滚雪特写**（乐声骤断唯余雪风）→ 殷毒冷嘲 → **`起身按刀`（`↑`）** 实时缓缓起身按柄触发刀鸣与复仇头目乐。
   3. **南门/北道全部首领战前与战后处决**：`CH_BEFORE` 去除全部旁白并将按柄/朱漆匣/取刀演出直接绑到对应人声台词拍点；`stageBossAfterScene(ai, { route })` 统一接管南北 8 场首领跪地对峙与 **`按灰抹喉` / `横刃断颈` / `一刀断喉` / `挥刀了结` / `斩栅入谷` / `断喉夺令` / `拔刃斩甲` / `一刀落定`** 互动处决（北四谢渊补足漫天卷宗火烬漫舞）。
   4. **三结局、北道结局、真结局与沿途线索**：去除全部舞台说明旁白（保留终幕诗意落字），实装 **`归鞘放刀` / `解开蒙眼布` / `捧起热汤` / `摘下蒙眼布` / `接过胡饼` / `服散攥袖`** 交互节点，以及北道赵云碎瓦罐/华佗破棉袖/杜五遗灶开场实景运镜。
+
+
+---
+
+## 12-05 上 Steam 前优化 D 组（`feat/steam-must-haves`）：Steam 硬项与工程稳定
+
+### D1. 音量四分路、震屏强度与闪白开关
+- **音频图乘法叠加（`src/audio/audio.ts`）**：在既有混音链路中串入四个独立用户音量增益节点：`volMaster`（位于 `master` 之后、压缩器/输出之前）、`volMusic`（承载 `music -> [lp] -> musicHush` 与 `sting` 进入 `duck` 之前）、`volSfx`（承载 `sfx -> hush`、`hero`、雨声与房间混响 `wet` 进入 `duck` 之前）、`volVoice`（位于 `voice` 与 `master` 之间）。所有既有的前后台静音恢复（`master`）、语音压低（`duck`）、刀击压低（`hush`/`musicHush`）、曲目淡入淡出（source `_g` / `music`）均不动这四个用户节点，天然严格乘法叠加、永不被覆盖；小游戏首刀音效 `loadingSound` 同步乘以 `master * sfx`。
+- **震屏与闪白（`src/present/engine/clock.ts` / `show.ts` / `dialogue.ts`）**：震屏强度（0%–100%，步进 10%，默认 100%）直接驱动既有 `FX.shakeScale`，与调试参数 `TUNE.shake` 解耦；闪白开关（开/关，默认开）通过 `FX.flashOn` 在 `show.ts`（`flashScreen` / `flashStep` / 拼刀闪光）与 `dialogue.ts`（重音闪屏）层拦截并清零 `GRADE.flash`，不修改 `src/present/look/**`。
+- **存储与双向步进 UI（`src/platform/userPrefs.ts` / `pauseMenu.ts` / `show.ts`）**：所有设置项均经 `platform.storage`（键 `ub.userPrefs`）读写，不直接触碰 `localStorage`，全平台开放；`pauseMenu.ts` 扩展 `step(dir: -1 | 1)` 与左右箭头 `◀`/`▶` 点击热区，键鼠/手柄/触屏均可直观增减。
+
+### D2. 本地崩溃与未捕获报错日志
+- **零外部上报**：纯本地写入 Electron `app.getPath('userData')/logs/unseen-blade.log`（超过 512 KB 自动轮转至 `unseen-blade.prev.log`），每条包含 ISO 时间、应用版本、来源与堆栈。
+- **全链路捕获**：渲染进程（`src/platform/crashLog.ts`，用 `HAS_DOM` 守卫）捕获 `window` `error` 与 `unhandledrejection`，维护 30 条本地环形缓存与 2 秒同错去重后经 `steam/preload.cjs` 上报主进程；主进程（`steam/main.cjs`）同步记录启动环境、主进程未捕获异常、`render-process-gone`、`unresponsive`/`responsive`、`did-fail-load` 与渲染器错误控制台输出。
+- **玩家入口**：Steam 桌面版设置页新增「打开日志文件夹」（调用 `shell.openPath(logDir)`），方便玩家反馈排障。
+
+### D3. 既有红测逐条溯源与修绿
+- `manuals.test.ts` / `skills.test.ts`（`th_kick` 24 字）、`meta.test.ts`（`UP_COPY` 最长 19 字）、`boons.test.ts` / `skills.test.ts`（`behead` 21 字、`sunder` 改为 `削架势 +40%`、`dart` 22 字）：均源于 `87c2af1` 白话化文案重写，按现行可读文案更新长度上限与期望词，不削弱字库与零按键耦合校验。
+- `act.test.ts`（`act-218` 查 `post.ts` 的 `vigStage`）：`a9f268a`（`act-256`）将开场回忆滤镜边缘暗角重构为水墨淡边 `softDream`，改查 `softDream`。
+- `foe_motion.test.ts` 三处：`wl_oil_e` 投掷点因 `e266c85` 全员对齐刘白体素骨骼规格产生 ~2.2cm 手部基准位移；长袍步行摆幅因 `e266c85` 刻意收束侧摆以去扭捏感（`0.145 → 0.058`，实测 ~0.089）；刘白四向受击位移因 `d10d675`（`act-158`）主动收紧幅度（`0.25 → 0.09`，实测 ~0.104）。均在保留动作方向/非 NaN/明显摆动核心断言的前提下更新至现行定稿阈值。
+
+### D4. Steam 成就体系扩充（10 → 40 项）
+- 保留既有 10 项 API 名，扩充至 40 项：全 9 位首领击杀（南 5 + 北 4）与全 9 位首领无伤、4 柄名刀单刀通关与三阶满淬、4 流派极势（3 张同流派）、南北千里独行连战、4 种战败经历（首死/十死/第一间暴毙/环境杀）与 2 项冷门高光操作（弹箭反击命中、累计赢下 5 次拼刀）。全部写入 `Profile.ach` 持久化，由 `syncSteamAchievements()` 单调同步，并完整列入 `steam/README.md`。
+
+### D5 & D6. Steam 发版文档
+- `docs/steam/AI_DISCLOSURE.md`：按实盘点全部预先生成资产（323 条配音、47 张立绘、10 首配乐、169 条音效、4733 条英文译文、图标/封面），明确声明运行时零生成。
+- `docs/steam/RELEASE_CHECKLIST.md`：列出 `PRODUCTION_APP_ID = 0`、Steam Deck/macOS/Linux 实机空缺、手柄全流程核对结果、`en.json` 100 句抽检与不通译文标注、`__DEBUG_UI__` 全量清单及商店页两周公示期要求。

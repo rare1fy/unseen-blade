@@ -12,7 +12,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 describe('hideout upgrades', () => {
   it('lists the forge and medic upgrades in order with short descriptions', () => {
     expect(META.map(x => x.id)).toEqual(['blade', 'haste', 'charge', 'darts', 'manual', 'vigor', 'ear', 'intent', 'leech', 'breath']);
-    expect(META.every(x => x.desc.every(line => [...line].length <= 14))).toBe(true);
+    // 87c2af1 plain-copy rewrite: explicit stat lines (e.g. darts = 19 chars) up to 20 chars
+    expect(META.every(x => x.desc.every(line => [...line].length <= 20))).toBe(true);
   });
 
   it('deducts the matching currency and increases each purchased level', () => {
