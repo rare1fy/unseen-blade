@@ -1254,7 +1254,7 @@ export class ActShow {
         // one heartbeat, one man — left, right, ahead: red in the dark, where no wall has been heard yet
         { dur: 2.75, ease: 'inOut', from: back(D), to: back(D - 0.4), tick: hark },
         // the great ring from her feet; the camera lifts from behind her to where the whole village can be seen going up
-        { dur: 2.35, ease: 'inOut', from: back(D - 0.4), to: estab(0), at: [[0, () => { ho.complete(h.pos.x, h.pos.z); cue('snowWind', 0.6); }]], tick: hark },
+        { dur: 2.85, ease: 'inOut', from: back(D - 0.4), to: estab(0), at: [[0, () => { ho.complete(h.pos.x, h.pos.z); cue('snowWind', 0.6); }]], tick: hark },
         // …and it stands there: the lamps lit, the moon on the snow
         { dur: 0.8, ease: 'out', from: estab(0), to: estab(0.1), at: [[0, () => ho.finish()]], tick: hark },
         // over the walls, where the red figures were — seen from the same place, closing in a little
