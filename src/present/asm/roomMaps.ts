@@ -233,7 +233,7 @@ export const ROOM_MAPS: RoomMap[] = [
     coverKinds: ['cart'],
     coverAt: (_c, r) => (r <= 9 ? 'berm' : 'cart'),
     play: '冒着箭抢壕：对岸弓手在岗上，壕上没有现成的路——一镖断绳放桥、踩跳石跳过去，或者等他们放桥冲过来守桥头',
-    encounter: { needRanged: { n: 2, kind: 'hj_archer' }, crossRow: 9, from: ['back', 'left', 'right'], rush: true, enemyBridge: true, reveal: [10, 8] },
+    encounter: { needRanged: { n: 2, kind: 'hj_archer' }, crossRow: 9, from: ['back', 'left', 'right'], rush: true, enemyBridge: true, reveal: [9, 7] },
     rows: [
       '######....E...#####',
       '#####..j......#####',
