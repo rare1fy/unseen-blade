@@ -86,7 +86,7 @@ export const CAST: Record<string, Speaker> = {
   /** 北出官道（第二入口）四位原创首领 */
   lifeng: { name: '厉锋', side: 'R' }, yindu: { name: '殷毒', side: 'R' }, tiezhen: { name: '铁镇', side: 'R' }, xieyuan: { name: '谢渊', side: 'R' },
   /** 三国名将（南门奇遇 + 北道主线） */
-  zhaoyun: { name: '赵云', side: 'R' }, lubu: { name: '吕布', side: 'R' }, xiahoudun: { name: '夏侯惇', side: 'R' }, luxun: { name: '陆逊', side: 'R' },
+  xuhuang: { name: '徐晃', side: 'R' }, zhaoyun: { name: '赵云', side: 'R' }, lubu: { name: '吕布', side: 'R' }, xiahoudun: { name: '夏侯惇', side: 'R' }, luxun: { name: '陆逊', side: 'R' },
   huatuo: { name: '华佗', side: 'R' }, zhangliao: { name: '张辽', side: 'R' },
   /** 11-19 / act-127: the snowy village's two sentries (sly skinny sentry + burly scowling sentry2) */
   sentry: { name: '黄巾哨兵', side: 'R' },
@@ -102,6 +102,7 @@ for (const [p, url] of Object.entries(files)) PORTRAIT[p.split('/').pop()!.repla
 export function resolvePortrait(who: string, text: string, mood?: string, heroHat = true): string {
   const baseWho = who;
   let want = baseWho;
+  if (baseWho === 'xuhuang') return PORTRAIT['xuhuang'] ? 'xuhuang' : 'zhangliao';
   if (baseWho === 'lifeng' || baseWho === 'yindu' || baseWho === 'tiezhen' || baseWho === 'xieyuan') {
     if (mood === 'defeat' || mood === 'bitter' || /呃啊|咳……|药坞就在|太尉|崔玄不过|熄么/.test(text)) want = baseWho + '_defeat';
     else want = baseWho;

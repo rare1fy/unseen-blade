@@ -8,7 +8,10 @@ import {
   NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4,
   DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B,
   CH_BEFORE, CH_AFTER, NORTH_BEFORE, NORTH_AFTER,
-  ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, NORTH_ENDING, TRUE_ENDING,
+  ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, NORTH_ENDING, NORTH_ENDING_CLEARED, TRUE_ENDING,
+  DEATH_SUNAO_AFTER_DUWU, DEATH_SUNAO_WALL_LINES, DUWU_TALLY_LINES, duwuDeathTallyLine,
+  DEATH_BIG_CHAR, DEATH_SUBTITLES_ALIVE, DEATH_SUBTITLE_NO_DUWU_WALL, pickDeathSubtitle,
+  availableEndings, hasDeepWarmth,
   GEN_BEFORE, GEN_AFTER,
   ARRIVAL_FENG, ARRIVAL_HUANYUE, ARRIVAL_LUZHAO, ARRIVAL_BY_ZONE,
   ARRIVAL_FENG_FIELD, ARRIVAL_HUANYUE_FIELD, ARRIVAL_LUZHAO_FIELD, ARRIVAL_FIELD_BY_NPC,
@@ -204,6 +207,9 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
       ...Object.entries(NPC_TIER_LINES).flatMap(([who, tiers]) =>
         tiers.flat().map(text => ({ who, text })),
       ),
+      ...DUWU_TALLY_LINES.map(text => ({ who: 'duwu', text })),
+      ...DEATH_SUNAO_WALL_LINES.map(text => ({ who: 'sunao', text })),
+      ...collectSpokenLines(NORTH_ENDING_CLEARED),
     ];
 
     const missingVoice = mustBeVoiced
@@ -279,5 +285,88 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
       }
     }
     expect(missingStoryVoice, '全流程去旁白化剧情所有台词必须保持 100% 配音覆盖').toEqual([]);
+  });
+
+  it('C1/C2/C3/C4/C6/C7/C8.1: 北线解耦、双顺序兼容、去标语、杜五日常与记账、早期选择挂钩结局', () => {
+    // C1: 北线彻底解耦文家三十刀与「崔玄是刀笔吏」矛盾
+    const northAll = [
+      ...NORTH_BEFORE.flat(), ...NORTH_AFTER.flat(),
+      ...NORTH_GEN_3, ...NORTH_GEN_4,
+    ].map(l => l.text).join('\n');
+    expect(northAll).not.toContain('刀笔吏');
+    expect(northAll).not.toContain('私吞百辟刀');
+    expect(northAll).not.toContain('寒山坞的百辟刀');
+    expect(northAll).not.toContain('从南门杀到');
+
+    // C2: 北道单线结局含双顺序变体
+    expect(NORTH_ENDING.some(l => l.text.includes('司空府'))).toBe(true);
+    expect(NORTH_ENDING_CLEARED.some(l => l.text.includes('司空府'))).toBe(false);
+    expect(NORTH_ENDING_CLEARED.some(l => l.text.includes('炉子还烧着'))).toBe(true);
+
+    // C3: 清除宣言与标语落款
+    const endingSlogans = [...NORTH_ENDING, ...TRUE_ENDING].map(l => `${l.text}|${l.action?.echo ?? ''}`).join('\n');
+    expect(endingSlogans).not.toContain('孤刃照雪');
+    expect(endingSlogans).not.toContain('长夜有火');
+    expect(endingSlogans).not.toContain('乱世未歇');
+    expect(endingSlogans).not.toContain('刀还会出鞘');
+    expect(TRUE_ENDING.some(l => l.who === 'jiangjin' && l.text === '火还没灭。')).toBe(true);
+
+    // C4: 杜五羁绊③不播北道情报、羁绊④无死亡旗帜；北道传闻已移至孙婆婆/卢昭
+    const b3Text = DUWU_BONDS[2].map(l => l.text).join('\n');
+    const b4Text = DUWU_BONDS[3].map(l => l.text).join('\n');
+    expect(b3Text).not.toContain('药坞');
+    expect(b3Text).not.toContain('官军');
+    expect(b4Text).not.toContain('赶黑前准回来');
+    expect(b4Text).not.toContain('锅里给你温着汤');
+    expect(NPC_TIER_LINES.sunao[1].some(s => s.includes('药坞'))).toBe(true);
+    expect(NPC_TIER_LINES.luzhao[1].some(s => s.includes('药坞'))).toBe(true);
+    // 杜五日常三阶词池大幅扩充且 Lv0 绝不喊「白哥」
+    expect(NPC_TIER_LINES.duwu.flat().length).toBeGreaterThanOrEqual(20);
+    expect(NPC_TIER_LINES.duwu[0].every(s => !s.includes('白哥'))).toBe(true);
+
+    // C6: 早期态度选择真正决定结局 C 是否解锁
+    const pCold = fresh();
+    pCold.seen['choice_wake_refuse'] = 1;
+    expect(availableEndings(pCold)).toEqual(['a', 'b']);
+    expect(hasDeepWarmth(pCold)).toBe(false);
+
+    const pWarmLate = fresh();
+    pWarmLate.seen['choice_wake_refuse'] = 1;
+    pWarmLate.seen['choice_bond1_warm'] = 1;
+    expect(availableEndings(pWarmLate)).toEqual(['a', 'b', 'c']);
+    expect(hasDeepWarmth(pWarmLate)).toBe(false);
+
+    const pWarmDeep = fresh();
+    pWarmDeep.seen['choice_wake_drink'] = 1;
+    pWarmDeep.seen['duwu_road_2'] = 1;
+    expect(availableEndings(pWarmDeep)).toEqual(['a', 'b', 'c']);
+    expect(hasDeepWarmth(pWarmDeep)).toBe(true);
+
+    // C7: 五人三阶闲话全面扩充
+    for (const who of ['duwu', 'sunao', 'fengtiebi', 'luzhao', 'huanyue'] as const) {
+      expect(NPC_TIER_LINES[who][0].length).toBeGreaterThanOrEqual(4);
+      expect(NPC_TIER_LINES[who][1].length).toBeGreaterThanOrEqual(3);
+      expect(NPC_TIER_LINES[who][2].length).toBeGreaterThanOrEqual(3);
+    }
+
+    // C8.1: 杜五记账 12 句按死亡次数轮换 + 杜五死后孙婆婆窑墙台词
+    expect(DUWU_TALLY_LINES.length).toBe(12);
+    expect(duwuDeathTallyLine(1)[0].text).toBe(DUWU_TALLY_LINES[0]);
+    expect(duwuDeathTallyLine(12)[0].text).toBe(DUWU_TALLY_LINES[11]);
+    expect(duwuDeathTallyLine(13)[0].text).toBe(DUWU_TALLY_LINES[0]);
+    expect(DEATH_SUNAO_WALL_LINES.length).toBe(2);
+    expect(DEATH_SUNAO_AFTER_DUWU.length).toBeGreaterThanOrEqual(4);
+
+    // C5: 北道名将时间线校准（北一赵云换徐晃，四人去「帮挡外援」工具人台词，各自带清晰动机与实战作用）
+    expect(NORTH_CLUE_1.some(l => l.who === 'xuhuang')).toBe(true);
+    expect(NORTH_CLUE_1.some(l => l.who === 'zhaoyun')).toBe(false);
+    expect(NORTH_GEN_3.map(l => l.text).join('\n')).not.toContain('外营巡骑由我引开');
+    expect(NORTH_GEN_4.map(l => l.text).join('\n')).not.toContain('外关援军老子替你挡住');
+
+    // C8.2: 死亡画面大字「卒」+ 8 句小字随机轮换（含杜五死后炭印停更变体）
+    expect(DEATH_BIG_CHAR).toBe('卒');
+    expect(DEATH_SUBTITLES_ALIVE.length).toBe(8);
+    expect(pickDeathSubtitle(false, () => 2 / 8)).toBe('窑墙上，又多一道炭印。');
+    expect(pickDeathSubtitle(true, () => 2 / 8)).toBe(DEATH_SUBTITLE_NO_DUWU_WALL);
   });
 });

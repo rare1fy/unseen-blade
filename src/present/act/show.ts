@@ -64,7 +64,7 @@ import { clampWithDoors } from './doorClamp';
 import { Timeline, type V } from './timeline';
 import { resetWalk } from './heroWalk';
 import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, fengFieldIntroShots, fengFieldExitShots, huanyueFieldIntroShots, huanyueFieldExitShots, luzhaoFieldIntroShots, luzhaoFieldExitShots, hideoutApproachShots, duwuMissingOpenShots, duwuMissingGateApproachShots, duwuMemorialOpenShots, type CineHost, type FieldNpcActor } from './cutscenes';
-import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
+import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, ENDING_DESC_WARM_C, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, NORTH_ENDING_CLEARED, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, DEATH_SUNAO_WALL_LINES, duwuDeathTallyLine, availableEndings, hasDeepWarmth, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
 import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
 import { coldOpenShots, coldCardShots, compoundColdOpenShots, compoundColdOpenModelDefs, BlindPOV } from './coldopen';
@@ -519,25 +519,25 @@ const STORY_TIMELINE: TuneStoryNode[] = [
   { id: 'duwu_missing', act: '第二幕 · 事变与第二入口解封', label: '灶冷空车(斩链)', title: '中盘事变 · 灰驴独拉空车归窑、车帮炭号与刘白斩链解封北道', accent: 'gold' },
   { id: 'gate_unlocked', act: '第二幕 · 事变与第二入口解封', label: '西门·北道已开', title: '解封后状态 · 断链引路灯与金色光幕，往西走直接进北一', accent: 'gold' },
   // 第三幕 · 北道寻踪与三国名将
-  { id: 'clue_1', act: '第三幕 · 北道寻踪与三国名将', label: '北1名将·赵云寻踪', title: '北一荒驿歇脚 · 常山赵云救下发烧娃并道出杜五舍身拦兵去向', accent: 'gold' },
+  { id: 'clue_1', act: '第三幕 · 北道寻踪与三国名将', label: '北1名将·徐晃寻踪', title: '北一荒驿歇脚 · 河东徐晃劈缰救下发烧娃，赠皮护腕破厉锋锁链', accent: 'gold' },
   { id: 'n1_before', act: '第三幕 · 北道寻踪与三国名将', label: '北1战前·厉锋', title: '北一捉夫囚营首领战前 · 原创首领镇驿百夫长厉锋' },
   { id: 'n1_after', act: '第三幕 · 北道寻踪与三国名将', label: '北1战后·指药坞', title: '北一首领战后 · 厉锋供出北谷毒雾药坞' },
-  { id: 'clue_2', act: '第三幕 · 北道寻踪与三国名将', label: '北2名将·华佗辟毒', title: '北二毒雾界碑 · 神医华佗查验沾毒新棉袄袖口并赠青囊辟毒散', accent: 'gold' },
+  { id: 'clue_2', act: '第三幕 · 北道寻踪与三国名将', label: '北2名将·华佗辟毒', title: '北二毒雾界碑 · 神医华佗追查寒毒，赠青囊辟毒散减毒蚀', accent: 'gold' },
   // 第四幕 · 毒雾药坞高潮与遗灶
   { id: 'duwu_die_north', act: '第四幕 · 毒雾药坞高潮与遗灶', label: '北2诀别高潮·殷毒', title: '杜五真正高潮 · 碧绿毒雾丹炉台 + 原创首领殷毒 + 三段动态声景', accent: 'crimson' },
   { id: 'n2_after', act: '第四幕 · 毒雾药坞高潮与遗灶', label: '北2战后·指谢渊', title: '北二首领战后 · 殷毒临死供出铁甲军寨与监军太尉谢渊' },
   { id: 'memorial', act: '第四幕 · 毒雾药坞高潮与遗灶', label: '归窑·遗灶移交', title: '杜五死后首次归窑 · 孙婆婆挖出灶底老酒与白纸灯' },
   // 第五幕 · 军寨、函谷玄台与多结局
-  { id: 'north_gen_3', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3名将·张辽破营', title: '北三铁甲军寨歇脚 · 雁门张辽识破百辟刀黑幕并引开外营巡骑', accent: 'gold' },
+  { id: 'north_gen_3', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3名将·张辽破甲', title: '北三铁甲军寨歇脚 · 雁门张辽暗查军纪，指点诱撞墙破虎盾要诀', accent: 'gold' },
   { id: 'n3_before', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3战前·铁镇', title: '北三虎贲点将台首领战前 · 原创首领虎贲校尉铁镇' },
-  { id: 'n3_after', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3战后·揭黑幕', title: '北三首领战后 · 崔玄只是刀笔吏，幕后执棋者为谢渊' },
-  { id: 'north_gen_4', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4名将·夏侯守关', title: '北四函谷雪关歇脚 · 独眼夏侯惇守关断后助刘白孤身登玄台', accent: 'gold' },
+  { id: 'n3_after', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3战后·指玄台', title: '北三首领战后 · 铁镇供出画押批条的函谷玄台太尉谢渊' },
+  { id: 'north_gen_4', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4名将·夏侯借刀', title: '北四函谷雪关歇脚 · 独眼夏侯惇借盲刀清障、残目相照留烈酒', accent: 'gold' },
   { id: 'n4_before', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4战前·谢渊', title: '北四函谷玄台大棋盘首领战前 · 原创终局首领太尉谢渊' },
   { id: 'n4_after', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4战后·谁在哭', title: '北四首领战后 · 熄不熄我看不见，但我听得见谁在哭' },
-  { id: 'north_ending', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北道结局·孤刃明', title: '单通北道结局 · 乱世未歇，孤刃已明' },
+  { id: 'north_ending', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北道结局·归窑', title: '单通北道结局 · 归窑温酒，余账待清' },
   { id: 'ending_a', act: '第五幕 · 军寨、函谷玄台与多结局', label: '南门结局A·孤雪', title: '南门孤雪结局（杜五已死变奏）' },
   { id: 'ending_c', act: '第五幕 · 军寨、函谷玄台与多结局', label: '南门结局C·温汤', title: '南门归窑结局（杜五已死变奏）' },
-  { id: 'true_ending', act: '第五幕 · 军寨、函谷玄台与多结局', label: '真结局·孤刃照雪', title: '双线俱破真结局 · 摘布共饮热汤（长夜有火）', accent: 'gold' },
+  { id: 'true_ending', act: '第五幕 · 军寨、函谷玄台与多结局', label: '真结局·汤尚微温', title: '双线俱破真结局 · 摘布共饮热汤（火还没灭）', accent: 'gold' },
 ];
 
 /** the camera springs' stiffness (rad/s): a push settles in ≈ 0.2 s */
@@ -1987,6 +1987,9 @@ export class ActShow {
   private gardenRefreshT = 0;
   private generalEvent: GeneralEventRunner | null = null;
   private genBlessings = new Set<GeneralBlessingId>();
+  /** C5 北道四位名将本关专属机制增益（徐晃破链护腕 / 华佗青囊辟毒 / 张辽雁门破甲 / 夏侯残目相照） */
+  private northBuffs = new Set<'xuhuang' | 'huatuo' | 'zhangliao' | 'xiahoudun'>();
+  private huatuoPoisonSave = false;
   private dbgAllWeapons = false;
   private ksShield = 0;
   private ksRevenge = false;
@@ -6311,7 +6314,7 @@ export class ActShow {
     // act-20 / act-118: the hideout's upgrades & 碑铭潜能 (meta.ts) for this run
     this.fightLog = { t0: clock.time, dmg: {}, bosses: [], rooms: [], curRoom: null, taken: { n: 0, sum: 0, byBoss: 0 }, healed: 0 };
     this.mods = runMods(profile()); this.defy = this.mods.deathDefy; this.usedRevive = false; this.eliteKills = 0; this.bossKilled = false; this.usedPoolBosses.clear();
-    this.genBlessings.clear(); this.ksShield = 0; this.ksRevenge = false; this.intentBonusAcc = 0;
+    this.genBlessings.clear(); this.northBuffs.clear(); this.huatuoPoisonSave = false; this.ksShield = 0; this.ksRevenge = false; this.intentBonusAcc = 0;
     this.fragileShield = 0; this.wardShield = 0; this.wardCd = 0; this.swiftStacks = 0; this.swiftT = 0; this.counterEdgeReady = false; this.burstDmg = 0; this.burstLastAt = -9; this.lastHitstopAt = -9; this.poisePopAt = -9;
     this.rewardBag = freshRewardBag(mode); this.waveQueue = []; this.waveDrainT = 0;
     this.resetCombo(); this.hud.synergies = [];
@@ -7032,7 +7035,7 @@ export class ActShow {
       void audio.playMusic(this.musicName(), 1.6);
     }
   }
-  /** North Route Acts 1–4 mandatory Three Kingdoms General main-story rest scenes (赵云 / 华佗 / 张辽 / 夏侯惇) */
+  /** North Route Acts 1–4 mandatory Three Kingdoms General main-story rest scenes (C5: 徐晃 / 华佗 / 张辽 / 夏侯惇 — timeline-aligned with real stage buffs) */
   private mountNorthTrailClue(ri: 0 | 1 | 2 | 3) {
     if (!this.stage) return;
     const c = this.arena?.shape?.fixed?.stations ?? [0, 0];
@@ -7040,10 +7043,11 @@ export class ActShow {
     const cp = V3(c[0] - 2.2, 0, c[1] + 2.4);
     this.clamp(cp, 0.7);
     const meta = [
-      { key: 'north_clue_1', lines: NORTH_CLUE_1, model: 'gen_zhaoyun',  prop: 'jar'    as const, bgm: 'bgm_fall',  title: '常山赵云 · 荒驿寻踪', sub: '赵云救下发烧孩童 · 杜五被押往毒雾药坞', col: '#ffd27a', heal: false, intent: 0 },
-      { key: 'north_clue_2', lines: NORTH_CLUE_2, model: 'gen_huatuo',   prop: 'sleeve' as const, bgm: 'bgm_fall',  title: '神医华佗 · 青囊辟毒', sub: '气血回满 · 杀气 +1 · 丹炉高台就在前方', col: '#7ef2a6', heal: true,  intent: 1 },
-      { key: 'north_gen_3',  lines: NORTH_GEN_3,  model: 'gen_zhangliao', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '雁门张辽 · 引开外营', sub: '杀气 +1 · 虎贲点将台门户已开',         col: '#ffd27a', heal: false, intent: 1 },
-      { key: 'north_gen_4',  lines: NORTH_GEN_4,  model: 'gen_xiahoudun', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '独眼夏侯 · 守关断后', sub: '气血回满 · 杀气 +1 · 孤身登函谷玄台',   col: '#ff9c78', heal: true,  intent: 1 },
+      // Note: xuhuang reuses armored northern general model 'gen_zhangliao' until art branch adds dedicated axe model 'gen_xuhuang'
+      { key: 'north_clue_1', buff: 'xuhuang' as const, lines: NORTH_CLUE_1, model: 'gen_zhangliao', prop: 'jar'    as const, bgm: 'bgm_fall',  title: '河东徐晃 · 破链护腕', sub: '受击减伤 20% · 反制拼刀 +30% · 杜五被押往毒雾药坞', col: '#ffd27a', heal: false, intent: 0 },
+      { key: 'north_clue_2', buff: 'huatuo'  as const, lines: NORTH_CLUE_2, model: 'gen_huatuo',    prop: 'sleeve' as const, bgm: 'bgm_fall',  title: '神医华佗 · 青囊辟毒', sub: '气血回满 · 毒伤减免 60% 与护心辟毒 · 丹炉高台就在前方', col: '#7ef2a6', heal: true,  intent: 1 },
+      { key: 'north_gen_3',  buff: 'zhangliao' as const, lines: NORTH_GEN_3, model: 'gen_zhangliao', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '雁门张辽 · 破甲要诀', sub: '破势效率 +35% · 破甲增伤 +25% · 诱铁镇撞墙破盾',     col: '#ffd27a', heal: false, intent: 1 },
+      { key: 'north_gen_4',  buff: 'xiahoudun' as const, lines: NORTH_GEN_4, model: 'gen_xiahoudun', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '独眼夏侯 · 残目相照', sub: '气血回满 · 见切增伤 +25% · 孤身登函谷玄台',           col: '#ff9c78', heal: true,  intent: 1 },
     ][ri];
     // Mount 3D trail prop beside the general for Acts 1 & 2 (broken 600-coin clay jar / torn toxic cotton sleeve)
     let propPos: THREE.Vector3 | null = null;
@@ -7144,6 +7148,9 @@ export class ActShow {
           }
           void audio.playMusic(this.musicName(), 1.5);
           seeOnce(meta.key); saveProfile();
+          this.northBuffs.add(meta.buff);
+          if (meta.buff === 'huatuo') this.huatuoPoisonSave = true;
+          if (meta.buff === 'xiahoudun') this.hero.parryWinBoostT = Math.max(this.hero.parryWinBoostT, 600);
           if (meta.heal) {
             const was = this.hero.hp;
             this.hero.hp = this.hero.maxHp;
@@ -7498,19 +7505,35 @@ export class ActShow {
       this.pendingDeathTalk = false;
       const prog = hideoutProgress(prof, this.dbgAllWeapons);
       if (isDuwuDead(prof)) {
-        const speakers = prog.forgeBuilt ? (['sunao', 'fengtiebi'] as const) : (['sunao'] as const);
-        const who = speakers[Math.floor(Math.random() * speakers.length)];
+        // C8.1: After Du Wu dies, the kiln wall never gets another charcoal mark — Sun Ao speaks to that wall first!
+        const wallSeen = prof.seen['death_wall_seen'] ?? 0;
         if (this.phase === 'yard') {
-          if (who === 'sunao' && DEATH_SUNAO_AFTER_DUWU.length && Math.random() < 0.65) {
-            await this.talk([{ who: 'sunao', text: DEATH_SUNAO_AFTER_DUWU[Math.floor(Math.random() * DEATH_SUNAO_AFTER_DUWU.length)] }]);
+          if (wallSeen < DEATH_SUNAO_WALL_LINES.length) {
+            prof.seen['death_wall_seen'] = wallSeen + 1;
+            saveProfile();
+            await this.talk([{ who: 'sunao', text: DEATH_SUNAO_WALL_LINES[wallSeen] }]);
           } else {
-            await this.talk(deathLine(who));
+            const speakers = prog.forgeBuilt ? (['sunao', 'fengtiebi'] as const) : (['sunao'] as const);
+            const who = speakers[Math.floor(Math.random() * speakers.length)];
+            if (who === 'sunao' && DEATH_SUNAO_AFTER_DUWU.length && Math.random() < 0.75) {
+              await this.talk([{ who: 'sunao', text: DEATH_SUNAO_AFTER_DUWU[Math.floor(Math.random() * DEATH_SUNAO_AFTER_DUWU.length)] }]);
+            } else {
+              await this.talk(deathLine(who));
+            }
           }
         }
       } else {
-        const speakers = prog.forgeBuilt ? (['duwu', 'sunao', 'fengtiebi'] as const) : (['duwu', 'sunao'] as const);
-        const who = speakers[Math.floor(Math.random() * speakers.length)];
-        if (this.phase === 'yard') await this.talk(deathLine(who));
+        // C8.1: Du Wu scores a charcoal tally on the kiln wall by profile.deaths (guaranteed first 3 deaths, then 70% weight)
+        const useTally = (prof.deaths ?? 0) <= 3 || Math.random() < 0.7;
+        if (this.phase === 'yard') {
+          if (useTally) {
+            await this.talk(duwuDeathTallyLine(Math.max(1, prof.deaths ?? 1)));
+          } else {
+            const speakers = prog.forgeBuilt ? (['sunao', 'fengtiebi'] as const) : (['sunao'] as const);
+            const who = speakers[Math.floor(Math.random() * speakers.length)];
+            await this.talk(deathLine(who));
+          }
+        }
       }
     }
   }
@@ -9783,6 +9806,10 @@ export class ActShow {
     if ((o.kind === 'parry' || o.counter) && this.mods.counterBonus > 0) addPct += this.mods.counterBonus;
     if ((o.kind === 'parry' || o.kind === 'arrow' || o.counter) && kid === 'xiahoudun' && KEEPSAKES.xiahoudun) addPct += KEEPSAKES.xiahoudun.vals[kStar - 1] / 100;
     if ((o.kind === 'parry' || o.kind === 'arrow') && this.genBlessings.has('xiahoudun')) addPct += 0.45;
+    // C5 北道四将专属实战增益：徐晃反制拼刀 +30% / 张辽破甲增伤 +25% / 夏侯残目见切破势 +25%
+    if (this.northBuffs.has('xuhuang') && (o.kind === 'parry' || o.kind === 'clash' || o.counter)) addPct += 0.30;
+    if (this.northBuffs.has('zhangliao') && (f.brokenT > 0 || f.poise > 0)) addPct += 0.25;
+    if (this.northBuffs.has('xiahoudun') && (o.kind === 'parry' || o.kind === 'arrow' || f.brokenT > 0)) addPct += 0.25;
     let mul = isFixedBurst
       ? (1 + (this.mods.dmgMul - 1) * 0.5)
       : this.dmgMul(o.kind) * (1 + addPct) * rollVar;
@@ -9854,7 +9881,7 @@ export class ActShow {
     const sunderMul = hasBoon(this.perks, 'sunder') ? (1 + v(this.perks, 'sunder') / 100) : 1;
     const firstCrackPoise = isFirstCrack ? (1 + v(this.perks, 'firstCrack') / 100) : 1;
     const shadowBreakPoise = isPinned && hasBoon(this.perks, 'shadowBreak') ? (1 + v(this.perks, 'shadowBreak') / 100) : 1;
-    const poiseDmg = armored ? 0 : Math.round(basePoise * (o.poiseMul ?? 1) * (dartPop ? 1.55 : 1) * this.mods.poiseDmgMul * sunderMul * firstCrackPoise * shadowBreakPoise * (archTier(this.perks, 'poise') >= 2 ? 1.35 : 1) * (this.genBlessings.has('lubu') ? 1.30 : 1));
+    const poiseDmg = armored ? 0 : Math.round(basePoise * (o.poiseMul ?? 1) * (dartPop ? 1.55 : 1) * this.mods.poiseDmgMul * sunderMul * firstCrackPoise * shadowBreakPoise * (archTier(this.perks, 'poise') >= 2 ? 1.35 : 1) * (this.genBlessings.has('lubu') ? 1.30 : 1) * (this.northBuffs.has('zhangliao') ? 1.35 : 1));
     if (dartPop) {
       if (stuckDart) stuckDart.stop(false); else f.dartMarkT = 0;
       if (this.hero) {
@@ -11570,6 +11597,22 @@ export class ActShow {
     // a blow that lands in the dash's invulnerable moment: a perfect dodge
     if (this.hero.parrying) { this.iaiParry(from); return; }
     if (this.hero.dodging) { this.perfectDodge(from); return; }
+    // C5 北道名将护持：徐晃河东皮护腕受击 -20%；华佗青囊辟毒散对毒雾/环境毒伤 -60% 并提供 1 次毒伤护心免死
+    if (dmg > 0 && this.northBuffs.has('xuhuang')) dmg = Math.max(1, Math.round(dmg * 0.8));
+    const isPoisonHit = !attacker || attacker.kind === 'nr2_boss' || attacker.kind === 'nr_potter' || attacker.kind === 'nr_blowdart';
+    if (dmg > 0 && this.northBuffs.has('huatuo') && isPoisonHit) {
+      dmg = Math.max(1, Math.round(dmg * 0.4));
+      if (this.huatuoPoisonSave && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0 && this.hero.hp - dmg <= 0) {
+        this.huatuoPoisonSave = false;
+        this.hero.hp = Math.max(15, Math.round(this.hero.maxHp * 0.18));
+        this.hero.inv = Math.max(this.hero.inv, 1.2);
+        this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+        fxRing(this.hero.pos.clone().setY(0.1), 0x7ef2a6, 2.8, { life: 0.55 } as never);
+        popPix('青囊护心', this.hero.a.head().add(V3(0, 0.52, 0)), { tier: 'highlight', color: '#c4ffd8', accent: '#48d684', h: 0.88, life: 1.0 });
+        cue('heal', 0.85);
+        return;
+      }
+    }
     if (this.ksShield > 0 && dmg > 0 && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0) {
       // act-125 杜五信物「瓦壶老酒」护酒免伤：震退周围近敌，二三星附带回血
       const p = profile(), st = keepsakeStar(p, 'duwu');
@@ -12810,16 +12853,25 @@ export class ActShow {
   /** 11-19 / act-114 剧情改版 (用户：「结局让玩家选」): 刀锋抵喉抉择 + A/B/C 三大实景 3D 结局演出 */
   private async ending(forced?: 'a' | 'b' | 'c') {
     this.hud.on = false; const was = this.phase; this.phase = 'pick';
-    const glyph = BOONS.find(b => b.id === 'behead')!.glyph, ids = ['a', 'b', 'c'] as const, col = ['#d8dde8', '#c8b890', '#ffb070'];
+    const p = profile();
+    const glyph = BOONS.find(b => b.id === 'behead')!.glyph;
+    const allIds = ['a', 'b', 'c'] as const, allCol = ['#d8dde8', '#c8b890', '#ffb070'];
+    // C6: Early warmth choices decide whether Ending C (「抱刀归窑」) is unlocked at Cui Xuan's throat
+    const ids = availableEndings(p);
+    const warmC = hasDeepWarmth(p);
     let id: 'a' | 'b' | 'c';
     if (forced) {
       id = forced;
     } else {
-      const i = await this.cards.open(ids.map((k, idx) => ({
-        boon: { id: `ending_${k}`, school: 'sr', name: ENDING_PICK[idx] ?? k, desc: [ENDING_DESC[idx] ?? '', ''], col: col[idx], glyph, tag: '' } as unknown as Boon,
-        tier: idx === 2 ? 2 : 0,
-      })));
-      id = ids[Math.max(0, Math.min(2, i))];
+      const i = await this.cards.open(ids.map((k) => {
+        const idx = allIds.indexOf(k);
+        const desc0 = k === 'c' && warmC ? ENDING_DESC_WARM_C : (ENDING_DESC[idx] ?? '');
+        return {
+          boon: { id: `ending_${k}`, school: 'sr', name: ENDING_PICK[idx] ?? k, desc: [desc0, ''], col: allCol[idx], glyph, tag: '' } as unknown as Boon,
+          tier: k === 'c' ? 2 : 0,
+        };
+      }));
+      id = ids[Math.max(0, Math.min(ids.length - 1, i))];
     }
     seeOnce(`ending_${id}`);
     if (id !== 'b') { seeOnce('cuixuan_dead'); seeOnce('strike_5'); }
@@ -13318,9 +13370,10 @@ export class ActShow {
   /** act-255: De-narrated North Route Ending & Dual-Route True Ending (「孤刃照雪」 — silent dusk hearth push-in + interactive 「摘下蒙眼布」 swipe!) */
   private async playNorthEnding(mode: 'auto' | 'north' | 'true' = 'auto') {
     const p = profile();
-    const isTrue = mode === 'true' ? true : mode === 'north' ? false : (!!p.seen['cuixuan_dead'] || p.wins > 0);
+    const southCleared = !!(p.seen['cuixuan_dead'] || p.seen['ending_a'] || p.seen['ending_b'] || p.seen['ending_c'] || p.wins > 0);
+    const isTrue = mode === 'true' ? true : mode === 'north' ? false : southCleared;
     const toLines = (arr: Line[]) => arr.map(l => (l.who === 'caption' ? { ...l, who: 'act' } : l));
-    const lines = toLines(isTrue ? TRUE_ENDING : NORTH_ENDING);
+    const lines = toLines(isTrue ? TRUE_ENDING : (southCleared ? NORTH_ENDING_CLEARED : NORTH_ENDING));
     this.hud.on = false;
     this.musicHold = 'bgm_afterkill';
     void audio.playMusic('bgm_afterkill', 1.2);
