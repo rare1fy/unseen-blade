@@ -10,6 +10,7 @@ import {
   CH_BEFORE, CH_AFTER, NORTH_BEFORE, NORTH_AFTER,
   ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, NORTH_ENDING, NORTH_ENDING_CLEARED, TRUE_ENDING,
   DEATH_SUNAO_AFTER_DUWU, DEATH_SUNAO_WALL_LINES, DUWU_TALLY_LINES, duwuDeathTallyLine,
+  DEATH_BIG_CHAR, DEATH_SUBTITLES_ALIVE, DEATH_SUBTITLE_NO_DUWU_WALL, pickDeathSubtitle,
   availableEndings, hasDeepWarmth,
   GEN_BEFORE, GEN_AFTER,
   ARRIVAL_FENG, ARRIVAL_HUANYUE, ARRIVAL_LUZHAO, ARRIVAL_BY_ZONE,
@@ -355,5 +356,17 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
     expect(duwuDeathTallyLine(13)[0].text).toBe(DUWU_TALLY_LINES[0]);
     expect(DEATH_SUNAO_WALL_LINES.length).toBe(2);
     expect(DEATH_SUNAO_AFTER_DUWU.length).toBeGreaterThanOrEqual(4);
+
+    // C5: 北道名将时间线校准（北一赵云换徐晃，四人去「帮挡外援」工具人台词，各自带清晰动机与实战作用）
+    expect(NORTH_CLUE_1.some(l => l.who === 'xuhuang')).toBe(true);
+    expect(NORTH_CLUE_1.some(l => l.who === 'zhaoyun')).toBe(false);
+    expect(NORTH_GEN_3.map(l => l.text).join('\n')).not.toContain('外营巡骑由我引开');
+    expect(NORTH_GEN_4.map(l => l.text).join('\n')).not.toContain('外关援军老子替你挡住');
+
+    // C8.2: 死亡画面大字「卒」+ 8 句小字随机轮换（含杜五死后炭印停更变体）
+    expect(DEATH_BIG_CHAR).toBe('卒');
+    expect(DEATH_SUBTITLES_ALIVE.length).toBe(8);
+    expect(pickDeathSubtitle(false, () => 2 / 8)).toBe('窑墙上，又多一道炭印。');
+    expect(pickDeathSubtitle(true, () => 2 / 8)).toBe(DEATH_SUBTITLE_NO_DUWU_WALL);
   });
 });

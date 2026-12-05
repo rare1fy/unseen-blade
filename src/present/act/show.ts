@@ -514,19 +514,19 @@ const STORY_TIMELINE: TuneStoryNode[] = [
   { id: 'duwu_missing', act: '第二幕 · 事变与第二入口解封', label: '灶冷空车(斩链)', title: '中盘事变 · 灰驴独拉空车归窑、车帮炭号与刘白斩链解封北道', accent: 'gold' },
   { id: 'gate_unlocked', act: '第二幕 · 事变与第二入口解封', label: '西门·北道已开', title: '解封后状态 · 断链引路灯与金色光幕，往西走直接进北一', accent: 'gold' },
   // 第三幕 · 北道寻踪与三国名将
-  { id: 'clue_1', act: '第三幕 · 北道寻踪与三国名将', label: '北1名将·赵云寻踪', title: '北一荒驿歇脚 · 常山赵云救下发烧娃并道出杜五舍身拦兵去向', accent: 'gold' },
+  { id: 'clue_1', act: '第三幕 · 北道寻踪与三国名将', label: '北1名将·徐晃寻踪', title: '北一荒驿歇脚 · 河东徐晃劈缰救下发烧娃，赠皮护腕破厉锋锁链', accent: 'gold' },
   { id: 'n1_before', act: '第三幕 · 北道寻踪与三国名将', label: '北1战前·厉锋', title: '北一捉夫囚营首领战前 · 原创首领镇驿百夫长厉锋' },
   { id: 'n1_after', act: '第三幕 · 北道寻踪与三国名将', label: '北1战后·指药坞', title: '北一首领战后 · 厉锋供出北谷毒雾药坞' },
-  { id: 'clue_2', act: '第三幕 · 北道寻踪与三国名将', label: '北2名将·华佗辟毒', title: '北二毒雾界碑 · 神医华佗查验沾毒新棉袄袖口并赠青囊辟毒散', accent: 'gold' },
+  { id: 'clue_2', act: '第三幕 · 北道寻踪与三国名将', label: '北2名将·华佗辟毒', title: '北二毒雾界碑 · 神医华佗追查寒毒，赠青囊辟毒散减毒蚀', accent: 'gold' },
   // 第四幕 · 毒雾药坞高潮与遗灶
   { id: 'duwu_die_north', act: '第四幕 · 毒雾药坞高潮与遗灶', label: '北2诀别高潮·殷毒', title: '杜五真正高潮 · 碧绿毒雾丹炉台 + 原创首领殷毒 + 三段动态声景', accent: 'crimson' },
   { id: 'n2_after', act: '第四幕 · 毒雾药坞高潮与遗灶', label: '北2战后·指谢渊', title: '北二首领战后 · 殷毒临死供出铁甲军寨与监军太尉谢渊' },
   { id: 'memorial', act: '第四幕 · 毒雾药坞高潮与遗灶', label: '归窑·遗灶移交', title: '杜五死后首次归窑 · 孙婆婆挖出灶底老酒与白纸灯' },
   // 第五幕 · 军寨、函谷玄台与多结局
-  { id: 'north_gen_3', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3名将·张辽破营', title: '北三铁甲军寨歇脚 · 雁门张辽识破百辟刀黑幕并引开外营巡骑', accent: 'gold' },
+  { id: 'north_gen_3', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3名将·张辽破甲', title: '北三铁甲军寨歇脚 · 雁门张辽暗查军纪，指点诱撞墙破虎盾要诀', accent: 'gold' },
   { id: 'n3_before', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3战前·铁镇', title: '北三虎贲点将台首领战前 · 原创首领虎贲校尉铁镇' },
-  { id: 'n3_after', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3战后·揭黑幕', title: '北三首领战后 · 崔玄只是刀笔吏，幕后执棋者为谢渊' },
-  { id: 'north_gen_4', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4名将·夏侯守关', title: '北四函谷雪关歇脚 · 独眼夏侯惇守关断后助刘白孤身登玄台', accent: 'gold' },
+  { id: 'n3_after', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北3战后·指玄台', title: '北三首领战后 · 铁镇供出画押批条的函谷玄台太尉谢渊' },
+  { id: 'north_gen_4', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4名将·夏侯借刀', title: '北四函谷雪关歇脚 · 独眼夏侯惇借盲刀清障、残目相照留烈酒', accent: 'gold' },
   { id: 'n4_before', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4战前·谢渊', title: '北四函谷玄台大棋盘首领战前 · 原创终局首领太尉谢渊' },
   { id: 'n4_after', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北4战后·谁在哭', title: '北四首领战后 · 熄不熄我看不见，但我听得见谁在哭' },
   { id: 'north_ending', act: '第五幕 · 军寨、函谷玄台与多结局', label: '北道结局·归窑', title: '单通北道结局 · 归窑温酒，余账待清' },
@@ -1922,6 +1922,9 @@ export class ActShow {
   private gardenRefreshT = 0;
   private generalEvent: GeneralEventRunner | null = null;
   private genBlessings = new Set<GeneralBlessingId>();
+  /** C5 北道四位名将本关专属机制增益（徐晃破链护腕 / 华佗青囊辟毒 / 张辽雁门破甲 / 夏侯残目相照） */
+  private northBuffs = new Set<'xuhuang' | 'huatuo' | 'zhangliao' | 'xiahoudun'>();
+  private huatuoPoisonSave = false;
   private dbgAllWeapons = false;
   private ksShield = 0;
   private ksRevenge = false;
@@ -6159,7 +6162,7 @@ export class ActShow {
     // act-20 / act-118: the hideout's upgrades & 碑铭潜能 (meta.ts) for this run
     this.fightLog = { t0: clock.time, dmg: {}, bosses: [], taken: { n: 0, sum: 0, byBoss: 0 }, healed: 0 };
     this.mods = runMods(profile()); this.defy = this.mods.deathDefy; this.usedRevive = false; this.eliteKills = 0; this.bossKilled = false; this.usedPoolBosses.clear();
-    this.genBlessings.clear(); this.ksShield = 0; this.ksRevenge = false; this.intentBonusAcc = 0;
+    this.genBlessings.clear(); this.northBuffs.clear(); this.huatuoPoisonSave = false; this.ksShield = 0; this.ksRevenge = false; this.intentBonusAcc = 0;
     this.fragileShield = 0; this.wardShield = 0; this.wardCd = 0; this.swiftStacks = 0; this.swiftT = 0; this.counterEdgeReady = false; this.burstDmg = 0; this.burstLastAt = -9; this.lastHitstopAt = -9; this.poisePopAt = -9;
     this.rewardBag = freshRewardBag(mode); this.waveQueue = []; this.waveDrainT = 0;
     this.resetCombo(); this.hud.synergies = [];
@@ -6879,7 +6882,7 @@ export class ActShow {
       void audio.playMusic(this.musicName(), 1.6);
     }
   }
-  /** North Route Acts 1–4 mandatory Three Kingdoms General main-story rest scenes (赵云 / 华佗 / 张辽 / 夏侯惇) */
+  /** North Route Acts 1–4 mandatory Three Kingdoms General main-story rest scenes (C5: 徐晃 / 华佗 / 张辽 / 夏侯惇 — timeline-aligned with real stage buffs) */
   private mountNorthTrailClue(ri: 0 | 1 | 2 | 3) {
     if (!this.stage) return;
     const c = this.arena?.shape?.fixed?.stations ?? [0, 0];
@@ -6887,10 +6890,11 @@ export class ActShow {
     const cp = V3(c[0] - 2.2, 0, c[1] + 2.4);
     this.clamp(cp, 0.7);
     const meta = [
-      { key: 'north_clue_1', lines: NORTH_CLUE_1, model: 'gen_zhaoyun',  prop: 'jar'    as const, bgm: 'bgm_fall',  title: '常山赵云 · 荒驿寻踪', sub: '赵云救下发烧孩童 · 杜五被押往毒雾药坞', col: '#ffd27a', heal: false, intent: 0 },
-      { key: 'north_clue_2', lines: NORTH_CLUE_2, model: 'gen_huatuo',   prop: 'sleeve' as const, bgm: 'bgm_fall',  title: '神医华佗 · 青囊辟毒', sub: '气血回满 · 杀气 +1 · 丹炉高台就在前方', col: '#7ef2a6', heal: true,  intent: 1 },
-      { key: 'north_gen_3',  lines: NORTH_GEN_3,  model: 'gen_zhangliao', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '雁门张辽 · 引开外营', sub: '杀气 +1 · 虎贲点将台门户已开',         col: '#ffd27a', heal: false, intent: 1 },
-      { key: 'north_gen_4',  lines: NORTH_GEN_4,  model: 'gen_xiahoudun', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '独眼夏侯 · 守关断后', sub: '气血回满 · 杀气 +1 · 孤身登函谷玄台',   col: '#ff9c78', heal: true,  intent: 1 },
+      // Note: xuhuang reuses armored northern general model 'gen_zhangliao' until art branch adds dedicated axe model 'gen_xuhuang'
+      { key: 'north_clue_1', buff: 'xuhuang' as const, lines: NORTH_CLUE_1, model: 'gen_zhangliao', prop: 'jar'    as const, bgm: 'bgm_fall',  title: '河东徐晃 · 破链护腕', sub: '受击减伤 20% · 反制拼刀 +30% · 杜五被押往毒雾药坞', col: '#ffd27a', heal: false, intent: 0 },
+      { key: 'north_clue_2', buff: 'huatuo'  as const, lines: NORTH_CLUE_2, model: 'gen_huatuo',    prop: 'sleeve' as const, bgm: 'bgm_fall',  title: '神医华佗 · 青囊辟毒', sub: '气血回满 · 毒伤减免 60% 与护心辟毒 · 丹炉高台就在前方', col: '#7ef2a6', heal: true,  intent: 1 },
+      { key: 'north_gen_3',  buff: 'zhangliao' as const, lines: NORTH_GEN_3, model: 'gen_zhangliao', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '雁门张辽 · 破甲要诀', sub: '破势效率 +35% · 破甲增伤 +25% · 诱铁镇撞墙破盾',     col: '#ffd27a', heal: false, intent: 1 },
+      { key: 'north_gen_4',  buff: 'xiahoudun' as const, lines: NORTH_GEN_4, model: 'gen_xiahoudun', prop: 'none'  as const, bgm: 'bgm_coldopen', title: '独眼夏侯 · 残目相照', sub: '气血回满 · 见切增伤 +25% · 孤身登函谷玄台',           col: '#ff9c78', heal: true,  intent: 1 },
     ][ri];
     // Mount 3D trail prop beside the general for Acts 1 & 2 (broken 600-coin clay jar / torn toxic cotton sleeve)
     let propPos: THREE.Vector3 | null = null;
@@ -6991,6 +6995,9 @@ export class ActShow {
           }
           void audio.playMusic(this.musicName(), 1.5);
           seeOnce(meta.key); saveProfile();
+          this.northBuffs.add(meta.buff);
+          if (meta.buff === 'huatuo') this.huatuoPoisonSave = true;
+          if (meta.buff === 'xiahoudun') this.hero.parryWinBoostT = Math.max(this.hero.parryWinBoostT, 600);
           if (meta.heal) {
             const was = this.hero.hp;
             this.hero.hp = this.hero.maxHp;
@@ -9577,6 +9584,10 @@ export class ActShow {
     if ((o.kind === 'parry' || o.counter) && this.mods.counterBonus > 0) addPct += this.mods.counterBonus;
     if ((o.kind === 'parry' || o.kind === 'arrow' || o.counter) && kid === 'xiahoudun' && KEEPSAKES.xiahoudun) addPct += KEEPSAKES.xiahoudun.vals[kStar - 1] / 100;
     if ((o.kind === 'parry' || o.kind === 'arrow') && this.genBlessings.has('xiahoudun')) addPct += 0.45;
+    // C5 北道四将专属实战增益：徐晃反制拼刀 +30% / 张辽破甲增伤 +25% / 夏侯残目见切破势 +25%
+    if (this.northBuffs.has('xuhuang') && (o.kind === 'parry' || o.kind === 'clash' || o.counter)) addPct += 0.30;
+    if (this.northBuffs.has('zhangliao') && (f.brokenT > 0 || f.poise > 0)) addPct += 0.25;
+    if (this.northBuffs.has('xiahoudun') && (o.kind === 'parry' || o.kind === 'arrow' || f.brokenT > 0)) addPct += 0.25;
     let mul = isFixedBurst
       ? (1 + (this.mods.dmgMul - 1) * 0.5)
       : this.dmgMul(o.kind) * (1 + addPct) * rollVar;
@@ -9639,7 +9650,7 @@ export class ActShow {
       : o.heavy ? 15 : 8;
     const armored = f.kind === 'ly_boss' && f.phase === 1 && f.st !== 'stagger' && f.brokenT <= 0 && !o.heavy && o.kind !== 'parry' && o.kind !== 'clash';
     const sunderMul = hasBoon(this.perks, 'sunder') ? (1 + v(this.perks, 'sunder') / 100) : 1;
-    const poiseDmg = armored ? 0 : Math.round(basePoise * (o.poiseMul ?? 1) * (dartPop ? 1.55 : 1) * this.mods.poiseDmgMul * sunderMul * (archTier(this.perks, 'poise') >= 2 ? 1.35 : 1) * (this.genBlessings.has('lubu') ? 1.30 : 1));
+    const poiseDmg = armored ? 0 : Math.round(basePoise * (o.poiseMul ?? 1) * (dartPop ? 1.55 : 1) * this.mods.poiseDmgMul * sunderMul * (archTier(this.perks, 'poise') >= 2 ? 1.35 : 1) * (this.genBlessings.has('lubu') ? 1.30 : 1) * (this.northBuffs.has('zhangliao') ? 1.35 : 1));
     if (dartPop) {
       if (stuckDart) stuckDart.stop(false); else f.dartMarkT = 0;
       if (this.hero) {
@@ -11101,6 +11112,22 @@ export class ActShow {
     // a blow that lands in the dash's invulnerable moment: a perfect dodge
     if (this.hero.parrying) { this.iaiParry(from); return; }
     if (this.hero.dodging) { this.perfectDodge(from); return; }
+    // C5 北道名将护持：徐晃河东皮护腕受击 -20%；华佗青囊辟毒散对毒雾/环境毒伤 -60% 并提供 1 次毒伤护心免死
+    if (dmg > 0 && this.northBuffs.has('xuhuang')) dmg = Math.max(1, Math.round(dmg * 0.8));
+    const isPoisonHit = !attacker || attacker.kind === 'nr2_boss' || attacker.kind === 'nr_potter' || attacker.kind === 'nr_blowdart';
+    if (dmg > 0 && this.northBuffs.has('huatuo') && isPoisonHit) {
+      dmg = Math.max(1, Math.round(dmg * 0.4));
+      if (this.huatuoPoisonSave && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0 && this.hero.hp - dmg <= 0) {
+        this.huatuoPoisonSave = false;
+        this.hero.hp = Math.max(15, Math.round(this.hero.maxHp * 0.18));
+        this.hero.inv = Math.max(this.hero.inv, 1.2);
+        this.hud.flask.heal({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+        fxRing(this.hero.pos.clone().setY(0.1), 0x7ef2a6, 2.8, { life: 0.55 } as never);
+        popPix('青囊护心', this.hero.a.head().add(V3(0, 0.52, 0)), { tier: 'highlight', color: '#c4ffd8', accent: '#48d684', h: 0.88, life: 1.0 });
+        cue('heal', 0.85);
+        return;
+      }
+    }
     if (this.ksShield > 0 && dmg > 0 && this.phase !== 'yard' && this.hero.alive && !this.hero.iframe && this.hero.inv <= 0) {
       // act-125 杜五信物「瓦壶老酒」护酒免伤：震退周围近敌，二三星附带回血
       const p = profile(), st = keepsakeStar(p, 'duwu');

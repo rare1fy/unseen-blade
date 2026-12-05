@@ -215,6 +215,25 @@ export function duwuDeathTallyLine(deaths: number): Line[] {
   const idx = Math.max(0, (Math.max(1, Math.floor(deaths)) - 1) % DUWU_TALLY_LINES.length);
   return [L('duwu', DUWU_TALLY_LINES[idx])];
 }
+/** C8.2（12-05 用户拍板：大字「卒」+ 8 句小字随机轮换，画面由美术分支接入渲染） */
+export const DEATH_BIG_CHAR = '卒';
+export const DEATH_SUBTITLE_NO_DUWU_WALL = '窑墙上，再没人划炭印了。';
+export const DEATH_SUBTITLES_ALIVE: string[] = [
+  '灰驴已在沟口候着。',
+  '刀没松手，人先躺了。',
+  '窑墙上，又多一道炭印。',
+  '再偏半寸，孙婆婆就真拿草席卷了。',
+  '过河卒子，这回没迈过去。',
+  '阎王爷嫌你话太少，退货了。',
+  '这趟亏了半锅热汤。',
+  '天冷，先回窑烤烤火。',
+];
+export function pickDeathSubtitle(duwuDead: boolean, rnd = Math.random): string {
+  const list = duwuDead
+    ? DEATH_SUBTITLES_ALIVE.map(s => (s === '窑墙上，又多一道炭印。' ? DEATH_SUBTITLE_NO_DUWU_WALL : s))
+    : DEATH_SUBTITLES_ALIVE;
+  return list[Math.floor(rnd() * list.length) % list.length];
+}
 export const ENDING_PICK: string[] = pool('ending_pick', ['挥刀封喉，独入风雪', '留刀阁内，抽身而去', '斩断恩仇，抱刀归窑']);
 export const ENDING_DESC: string[] = ['一刀封喉，孤身没入风雪', '留他性命，只带阿爹旧刀', '斩尽血仇，抱三十刀归窑'];
 export const ENDING_DESC_WARM_C = '记下那碗汤，斩尽血仇抱刀归窑';
