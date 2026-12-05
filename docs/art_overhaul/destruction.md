@@ -1,58 +1,99 @@
 # T3 破坏系统（`feat/art-destruction`）
 
-分支 `feat/art-destruction`，基于 `origin/feat/art-overhaul`。图都在 `%TEMP%\ub_art\destruction\`。
+分支 `feat/art-destruction`，基于 `origin/feat/art-overhaul`。图都在 `%TEMP%\ub_art\destruction\`（逐帧图每 0.05 秒一帧，在各目录的 `*_f\` 里）。
 
-## 进度
+## 进度（12-05）
 
 | 项 | 状态 | 关键图 |
 |---|---|---|
-| 一闪切景（沿刀势斜面切开、上半截滑落、桩子留下、一排依次倒） | 做了，黄巾 / 崔府 / 洛阳三处拍过 | `cut_hj\cut_hj.webm`、`cut_hj\crop_c.jpg`；`cut_cx\`、`cut_ly\` |
-| 碎块池（一个合并网格、主次分块、落地弹、平躺、缩掉） | 做了 | 同上 |
-| 积木件接口 + `__dh.blocksDemo()` | 接口和演示入口写了，逐帧图待补 | — |
-| 撞穿（被打飞的敌人撞穿矮木件） | 逻辑接了，逐帧图待补 | — |
-| 重招留痕（矮块、取地面色、每间上限） | 逻辑接了，逐帧图待补 | — |
+| 一闪切景（一刀两断） | 做了，三处都拍过 | `cutz_hj\一闪切竹_8帧.jpg`、`cutz_hj\一闪切竹_黄巾_定镜.gif`、`cut_hj\一闪切竹_黄巾.gif`（游戏镜头）；`cut_cx\一闪切雪竹_崔府.gif`、`cut_cx\crop_d.jpg`；`cut_ly\一闪切旗杆_洛阳.gif`、`cut_ly\crop_d.jpg` |
+| 碎块池 | 做了 | 上面几张的落地帧；`demo_mass\collapse.jpg` |
+| 积木件接口 + `__dh.blocksDemo()` | 做了，地面陷落和墙塌各有逐帧图 | `demo_floor\sheet.jpg`、`demo_mass\collapse.jpg`、`demo_mass\sheet.jpg`（切石碑 + 墙塌 + 望杆倒下砸人） |
+| 撞穿 | 做了 | `smash\sheet8.jpg` |
+| 重招留痕 | 做了 | `scar\重招留痕_8帧.jpg`、`scar\floors.jpg`、`scar\floors2.jpg`（洛阳 / 崔府地面） |
+| 总览 | — | `总拼图.jpg` |
 
 ## 哪些是「物件」、哪些是烘死的地形
 
 - 场地里能打的东西（陶罐、木箱、草垛、火油坛、立柱、木栅、兵器架、旗、灯柱、掩体）**都是运行时物件**：`asm/arena.ts` 的 `arenaPlan` / `drawnPlan` 按房间种子算出一张确定的摆放表，`act/breakables.ts` 照表建模型。它们不在预烘的静态地形里。
 - 预烘包（微信 `scenery*`）只存静态地形的网格；摆放表每次进房间现算。所以**新加的可切物件不用改预烘数据**，网页和微信走同一条路。
-- 烘死的地形（墙、远景竹林、屋子）切不了，也不该切。要让「刀路上的竹子 / 灯柱 / 旗杆」能切，做法是在摆放表里**加可切的物件**：`arena.ts` 的 `CUT_SETS`（按地点前缀）+ `cutRows()`，在两种摆放（方院 `arenaPlan`、画好的图 `drawnPlan`）的最后追加，前面已有物件的随机序列不变。
+- 烘死的地形（墙、远景竹林、屋子）切不了。要让「刀路上的竹子 / 灯柱 / 旗杆」能切，做法是在摆放表里**加可切的物件**：`arena.ts` 的 `CUT_SETS`（按地点前缀）+ `cutRows()`，在两种摆放的最后追加（前面已有物件的随机序列不变）。
   - 黄巾 `hj_*`：竹丛 4 连 ×2 排 + 2 连 ×1。
   - 洛阳 `ly_*`：西凉军旗杆 3 连 + 焦木 2 连 ×2 + 单旗杆；原有的灯柱、旗、兵器架、木栅也能切。
   - 崔府 `cx_court` / `cx_gallery`：雪竹 4 连 + 石灯 2 连 ×2 + 红梅 ×2；`cx_vault` 石灯一对。
   - 北道 `nr2_*` 竹，`nr1_*`、`xp_*` 焦木。
-  - 一排优先靠东西向的墙（横在画面里），离镜头近的南缘 5.2 米内不放；歇脚 / 行商间不放；头目场只放一排。
+  - 一排优先靠东西向的墙（横在画面里；靠侧墙会前后叠成一根），南缘 5.2 米内不放；歇脚 / 行商间不放；头目场只放一排。墙位不够时先让间距、不让这一排（个别图会只放下 3 连或 2 连）。
 
-## 一闪切景怎么走
+## 一闪切景怎么走（一刀两断）
 
-1. `show.sweep({ kind: 'rel' })`（屏息那一拍结束之后才调）→ `props.hitSeg(..., { cleave: true })`。
-2. `hitSeg` 给这一刀定**一个平面**（`Blade`）：含刀路这条线、绕它倾 0.45 弧度；刀路一侧的东西，上半截朝刀路这边滑（两侧都有就朝镜头）。
-3. 被这一刀打断的每个物件 → `Breakables.sliceProp` → `Blocks.sliceCells`：按格子真切（`voxCut.cutCells`，跨平面的格子逐面裁、补切面，切面用芯色）。下半截留在原地当桩子（`stub`，再挨一下才清掉，不掉东西）；上半截是一块刚体。
-4. 上半截：先定住（`hold` 0.1 秒 + 沿刀路每米 1/18 秒，一个接一个）→ 白线一闪（`seamFx`，沿刀路的一根细线）→ 贴着斜面滑（先慢后快，带一点自转）→ 离开桩子后下坠 → 脚着地后倒 → 砸地（尘、轻震、声音）→ 碎成块进碎块池。
-5. 第五刀重斩、穿风斩：`heavy` 时细的东西（`THIN`）也是一刀切；立柱一闪时齐根切、顺着刀势倒下留在地上。
+1. `show.sweep({ kind: 'rel' })`（有屏息那一拍时在它结束之后才调）→ `props.hitSeg(..., { cleave: true })`，这一刀是一个 `Blade`。
+2. 每个被切断的物件 → `Breakables.sliceProp` → `Blocks.sliceCells`：按格子真切（`voxCut.cutCells`：跨平面的格子逐面裁、补切面，切面用芯色——竹子浅黄、木头浅色、石头浅灰）。下半截留在原地当桩子（`stub`，再挨一下才清掉，不掉东西）；上半截是一块刚体。
+3. 沿一条线走的刀（一闪、穿风斩，`Blade.wave > 0`）：一排东西**同一个斜度、同一个高度**（1.1 米，斜 0.6 弧度，顺着刀走的方向往上——拔刀上撩那一下的斜面）。时间：
+   - 定住 `hold` 0.1 秒（她刚停下）→ 所有断口**同时**亮一道白色斜线（`seamFx`）→ 上半截同时沿斜面**退一小步**（0.24 米，0.07 秒）停住——看得见斜的断口和浅色的芯；
+   - 停 0.22 秒 + 沿刀路每米 1/14 秒 → 按她经过的先后**依次倒**：都朝同一个方向（她身后那一侧、略往外），所以倒下去是并排的，不压桩子、不压到她；
+   - 落地：尘、轻震、声音，碎成几截大的（竹 / 旗杆最多 9 块，其中竹段约 6 截、叶片 3 片），散得很近。
+4. 平砍的重斩（`hitArc`，第五刀）：细的东西（`THIN`）也是一刀切，斜面绕刀路这条线倾、上半截朝外滑下去再倒（老的滑落走法）。立柱：一闪时齐根切（0.56 米）、顺刀势倒下留在地上。
 
-调：`breakables.ts` 的 `SLICE`（哪些能切、芯色、落地声）、`hitSeg` 里的 `tilt / wave / hold`；`blocks.ts` `update()` 里滑落 / 下坠 / 倒的几个数。
+调的地方：`breakables.ts` 的 `SLICE`（哪些能切、芯色、落地声、最多几块）、`hitSeg` 里 `Blade` 的 `tilt / wave / hold`、`sliceProp` 里的 `slip / hang / fall`；`blocks.ts` `update()` 里 `slip / hang / perch / drop / tip` 几段。
 
-## 积木件接口（`act/blocks.ts`，`show.blocks`，调试 `__dh.blocks()`）
+**拍图说明**：`cutz_*` 是定住的镜头（`__dh.cam`，和游戏镜头同一个俯角、近一些），`cut_*` 是游戏里跟着她走的镜头。游戏里镜头会跟人、还有一闪的推镜，这个没改（`camPose` 不归这个任务）。
+
+## 碎块池（`act/debris.ts`）
+
+- 一个合并网格 `debrisPool`，CPU 每帧写顶点（不用实例化，WebGL1 / 微信开发者工具都能画），一次绘制；材质和场景物件同一份 `voxToon`。
+- 上限 260 块，按画质档 `effectLimit` 自动减；中 / 低档不投影。满了不再加。
+- `shatter(cells, …)`：按「一根一根的杆件」分组，每根按长短不一的节拍断成几截（`[5,3,7,4,9,3,6]` 格，块数超了就整体放大节拍）；叶 / 花 / 布是薄片，慢慢飘下来。落地弹一两下、躺平（长的一定躺下，不会立着）、几秒后缩掉。
+
+## 积木件接口（`act/blocks.ts`，游戏里是 `show.blocks`，调试 `__dh.blocks()`）
 
 ```ts
-blocks.sliceCells({ cells, pos, yaw, n, at, slide?, delay?, core?, fate?: 'shatter' | 'rest', light?, heavy?, sfx?, slideLen?, maxBits?, onLand? })
-blocks.addMass({ build | cells, x, z, y?, yaw?, solid?: { hx, hz, maxY? } | null, core?, sfx? }) → Piece   // 一段墙、一个台子、一尊像
+blocks.sliceCells({ cells, pos, yaw, n, at, slide?, delay?, core?, fate?: 'shatter' | 'rest', light?, heavy?, sfx?, slideLen?, maxBits?,
+                    slip?, hang?, fall?, scatter?, onLand? })     // 一堆格子按平面切开：下半截的网格还给你，上半截自己滑 / 倒 / 碎
+blocks.addMass({ build | cells, x, z, y?, yaw?, solid?: { hx, hz, maxY? } | null, core?, sfx? }) → Piece   // 一段墙、一个台子、一尊像（带碰撞）
 blocks.addFloor({ rect, pit?, thick?, top?, side?, y? }) → Piece                                        // 盖在坑上的一块地（格子记成能走）
-blocks.sink(piece, { warn?, delay? })            // 地面一格陷下去：预警 → 抖 → 掉下去碎；格子改回坑、敌人寻路重算、站在上面的掉下去
-blocks.collapse(piece, { dir?, chunks? })        // 一段墙 / 台子塌掉：横着分几段，依次往一边倒、碎
-blocks.topple(piece, { dir, warn?, dmgFoe?, dmgHero?, then?: 'shatter' | 'rest', w? })   // 整件倒下砸人（地上先亮长条预警）
-blocks.slice(piece, { n, at, slide?, fate?, delay? })                                    // 按任意平面切成两个刚体
+blocks.sink(piece, { warn?, delay? })            // 地面一格陷下去：预警（红 → 白闪）→ 掉下去、溅起、碎
+blocks.collapse(piece, { dir?, chunks? })        // 一段墙 / 台子塌掉：横着分几段，依次往一边倒、碎，碰撞同时撤掉
+blocks.topple(piece, { dir, warn?, dmgFoe?, dmgHero?, then?: 'shatter' | 'rest', w? })   // 整件倒下砸人（地上先亮长条预警，砸到的吃伤害）
+blocks.slice(piece, { n, at, slide?, fate?, delay? })                                    // 按任意平面切成两个刚体，下半截还是这件
 blocks.scar(x, z, 'slam' | 'line', { r?, dir?, len? })                                   // 重招留痕
 blocks.removePiece(piece); blocks.reset(); blocks.stats()
 ```
 
-- 宿主（`BlocksHost`，`show.ts` 里一处）：`root / groundAt / grid / solids / refreshNav / hurt / sunk`。
-- 地面陷落：`addFloor` 要盖在**地图里画好的坑**上（`~` 水 / 沟 / 熔池 / 毒沼）；完好时 `FloorGrid` 记成 `FLOOR`，陷下去时 `FloorGrid.setPit()` 改回坑并 `refreshNav()`。
-- 上限：碎块池 260 块（按画质档 `effectLimit` 自动减）、留痕 44 处（满了去最早的）、换房间 `reset()` 全清。
-- 演示：`__dh.blocksDemo('row' | 'slice' | 'collapse' | 'topple' | 'floor' | 'scar' | 'all')`。
+- 宿主 `BlocksHost`（`show.ts` 里一处）：`root / groundAt / grid / solids / refreshNav / hurt / sunk`。
+- **地面陷落**：`addFloor` 要盖在**地图里画好的坑**上（`~` 水 / 沟 / 熔池 / 毒沼），大小按 0.49 米的地面格对齐（演示用 0.98 米一块）。完好时 `FloorGrid` 是 `FLOOR`（人和敌人都能走）；陷下去那一刻 `FloorGrid.setPit()` 改回坑、`refreshNav()` 重算敌人寻路，站在上面的她按掉坑的老规矩处理（扣 8 血、放回岸上；实测 100 → 92）。敌人掉坑走原来的出界规则。
+- 上限：碎块池 260、留痕 44 处（满了最早的缩回地里）、换房间 `reset()` 全清。一件「积木件」塌 / 倒时最多出二十几块碎块。
+- 演示：`__dh.blocksDemo('row' | 'slice' | 'collapse' | 'topple' | 'floor' | 'scar' | 'all')`，在任意战斗屋里放在她身边；`floor` 要附近 18 米内有坑。
 
-## 还差
+## 撞穿
 
-- 积木件演示、撞穿、留痕的逐帧图和自查。
-- 性能前后对比的正式数字、竹子切断的专用声音（现在借用 `ropeSnap` / `crateBreak`）。
+- `show.pushed()`：被打得踉跄 / 打飞的敌人撞上**矮木件**（`breakables.SOFT`：木栅、兵器架、旗、灯柱、竹、旗杆、焦木、梅、草垛、木箱、筐、粮袋、陶罐；掩体里只有屏风）→ `props.smashThrough()`：那件东西当场按自己的格子碎开，碎块顺着飞的方向甩出去；敌人不被弹回，带着九成速度（至少 9 米/秒）穿过去；高过 0.9 米的东西照样算一次撞墙（8 伤害 + 眩晕）。
+- 撞墙、撞石头掩体、撞立柱照旧。冲锋敌人撞碎小物件的老逻辑没动。
+
+## 重招留痕
+
+- 劈山落地：一圈断开的矮块；第五刀重斩、惊雷裂阵：一道沟两侧的矮块。`blocks.scar()`。
+- 矮块一两格高、横平竖直，颜色取那一处地面顶面的颜色（连阴影里的明暗一起取），脚下一圈半格宽的暗缝（不然同色的地上看不出来）。没有碰撞、不挡路、不影响寻路；坑里和墙里不放。每间屋 44 处封顶，满了最早的缩回地里；换房间清掉。
+
+## 数字
+
+- 测试：`npm run typecheck` 过；`roomMaps` 288、`airwalls` 7、`roomShape` 12、`breakLogic` 11、`solids` 14、`voxCut` 3（新）= 335 全过；`act.test.ts` 39 过 1 红（主线上本来就红的那条，比对 `post.ts` 文字的），`mobilePerf` 过。没跑整局机器人和全量 `asm`。
+- 性能（1280×720，战斗屋刚进门，同一间屋、同一个机位）：
+
+| 屋 | 改前 绘制 / 三角面 | 改后 绘制 / 三角面 | `__dh.perf(90)` 世界 GPU |
+|---|---|---|---|
+| 黄巾 `hj_ridge` | 92 / 127,604 | 91 / 136,106 | 1.17 ms |
+| 洛阳 `ly_altar` | 104 / 107,540 | 78 / 100,520（敌人站位不同） | 0.68 ms |
+| 崔府 `cx_pavilion` | 91 / 86,584 | 91 / 95,802 | 0.94 ms |
+
+  没切的时候新物件进了原来的物件合批，绘制不涨，三角面多 7～10%（竹子的小枝）。切的时候：每个桩子一次绘制、每个正在倒的上半截一次、碎块池一次、留痕一次——一刀切四丛竹，倒的过程中 +9，落地后剩 +5（桩子），桩子被砍掉就没了。
+
+## 没到位的
+
+- 竹子切断没有专用的声音，白线亮起时借用 `ropeSnap`、落地借用 `crateBreak`。没去生成新素材。
+- 上半截和碎块互相之间、和桩子之间没有碰撞，倒的时候会有一点互相穿过去（朝同一个方向倒，看着是并排的）。
+- 一排东西靠墙时，倒的方向固定朝开阔一侧；如果那一侧很窄（夹道），会倒到对面墙上。
+- 游戏镜头下她停的位置紧挨最后一丛时，最后一截落地会挡到她一下（会出遮挡描边）。
+- 桩子和切下来的东西不进物件合批，一间屋切得多时绘制会多十来次。
+- 留痕在崔府只看了回廊雪园的地面，没逐间看；地面有台阶的地方矮块按那一格的地面高度放，跨台阶的没处理。
+- 积木件里「地面陷落」只在水渠上演示过，熔池 / 毒沼没拍；`topple` 砸人的伤害判定只在演示里看了预警和倒下，没拿真敌人量伤害数字。
+- 微信开发者工具替身页没跑（这一轮没出微信包）。新代码没用 `dFdx`、没用实例化，材质是现成的 `voxToon`。
