@@ -157,6 +157,7 @@ import { fillVals } from './cards';
 import { Hero, QI_LINK, type HeroWorld } from './hero';
 import { Tutorial, type LessonId } from './tutorial';
 import { HeardOpening, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening, HEARD_WALK_SPEED, HEARD_WALK_DIST, type Lure } from './heardOpening';
+import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './giantHand';
 import { RewardFeed } from './rewardFeed';
 import { Duel, type DuelHost } from './qte';
 /** 11-17: the 刀谱 links the first few openings of which are slowed down to teach them (二段跳 is no link; 穿风斩 / 劈山 / 回锋斩 are known from the start) */
@@ -644,6 +645,9 @@ export class ActShow {
   private proFork1Arch: Archetype = 'blood'; private proFork2Idx = 0; private proUltDone = false; private proSecondWind = false;
   /** 11-19 剧情改版: the snowy village and the spot she stood ringed in — dawn is there (the ditch outside 崔府's back gate) */
   private proSpec0: Spec | null = null; private proAt0: { x: number; z: number } | null = null;
+  private giantHand: GiantHandSequence | null = null;
+  private giantHandModel: GiantHandRig | null = null;
+  private giantHandCam: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
   private proAhead: ProJob | null = null;
   private dropPro() {
     const j = this.proAhead; this.proAhead = null;
@@ -1564,6 +1568,34 @@ export class ActShow {
     this.clamp(heroPos, 0.65);
     this.clamp(bossPos, 0.75);
   }
+  /** 12-05 T6: Cui Xuan's Giant Hand dropping Go stones into her Heard World before prologueFall's kneel & dialogue */
+  private playGiantHand(boss: Foe | null): Promise<void> {
+    if (!this.stage?.root || !this.hero) return Promise.resolve();
+    this.banner.hide();
+    this.giantHand?.dispose();
+    this.giantHand = null;
+    this.giantHandCam = null;
+    return new Promise<void>(resolve => {
+      const h = this.hero!;
+      const gh = this.giantHand = new GiantHandSequence({
+        root: this.stage!.root,
+        lights: scene,
+        blocks: this.blocks,
+        heroPos: () => h.pos,
+        heroDodge: () => h.dodgeWin || h.inv > 0,
+        hurtHeroNonLethal: (dmg, from) => {
+          const cap = Math.max(0, Math.min(dmg, h.hp - 1));
+          if (cap > 0) this.hurtHero(cap, from);
+          else { shake(0.2); cue('hitHeavy', 0.6); }
+        },
+        clamp: (p, r) => this.clamp(p, r),
+        setBossVisible: (vis) => { if (boss) boss.a.root.visible = vis; },
+      }, () => {
+        if (this.giantHand === gh) { this.giantHand = null; this.giantHandCam = null; }
+        resolve();
+      });
+    });
+  }
   /** the fight she cannot win: the blow, his word, the snow; dawn and the man with the donkey; the kiln */
   private async prologueFall() {
     if (this.proFalling || this.prologue !== 4) return; this.proFalling = true;
@@ -1572,10 +1604,14 @@ export class ActShow {
     this.foeWorld.dark?.(0);
     this.musicHold = 'bgm_fall'; void audio.playMusic('bgm_fall', 0.8);   // (act-37: struck down → the camera rises → the dawn)
     const boss = this.foes.find(f => isBoss(f) && f.st !== 'dead') ?? null;
-    this.hero.inv = 99;
     this.hero.a.root.visible = true; this.hero.a.body.visible = true;
     for (const f of this.foes) { dropTeles(f); f.attacking = false; f.lunge = null; }   // nothing left half-swung on the snow
     for (const a of this.arrows) a.kill(); this.arrows.length = 0; this.hitArcs.clear();
+    if (giantHandOn()) {
+      this.hero.inv = 0;
+      await this.playGiantHand(boss);
+    }
+    this.hero.inv = 99;
     if (boss) {
       // act-169: Re-stage hero & Cui Xuan onto clear interior courtyard floor (>= 3.0m from walls) so disarm, sword stab & prone collapse never clip walls!
       const hSafe = this.hero.pos.clone().setY(0), bSafe = boss.pos.clone().setY(0);
@@ -5547,6 +5583,60 @@ export class ActShow {
       untaught: () => { try { localStorage.removeItem('ub.taught'); } catch { /* */ } this.taught = null; },
       // 12-05 A1: the opening's switch — true = the black walk (default), false = the old walk-in cutscene; kept on this device
       heardOpening: (on?: boolean) => { if (on != null) setHeardOpening(on); return heardOpeningOn(); },
+      // 12-05 T6: Giant Hand switch (default true) & direct preview in Cui Manor snowy courtyard
+      giantHandOn: (on?: boolean) => { if (on != null) setGiantHand(on); return giantHandOn(); },
+      giantHandState: () => this.giantHand ? { active: this.giantHand.active, t: +this.giantHand.t.toFixed(2), dropIdx: this.giantHand.dropIdx, blackedOut: this.giantHand.blackedOut, locksInput: this.giantHand.locksInput, phase: this.phase, hp: this.hero?.hp ?? 0 } : { active: false, phase: this.phase, hp: this.hero?.hp ?? 0 },
+      giantHand: (arg?: boolean | 'model' | 'only') => {
+        if (typeof arg === 'boolean') { setGiantHand(arg); return giantHandOn(); }
+        const startInCourt = async () => {
+          if (this.phase === 'title') { stopTitle(); }
+          this.banner.hide();
+          this.phase = 'fight';
+          this.room = 3;
+          this.prologue = 4; this.proFalling = false; this.proFightT = 0; this.tut.stop();
+          this.forceMap = null; this.forceShape = null;
+          this.plan = { ...PRO_BOSS, waves: [] }; this.locale = arg === 'model' ? 'hj_village' : PRO_BOSS.locale;
+          this.forceSpec = arg === 'model' ? { layout: 'axis', mirror: false, landmark: null, season: 'autumn', weather: 'clear', time: 'day', seed: 12 } : { ...PRO_BOSS_SPEC };
+          const loading = this.buildRoom(true); if (loading) await loading;
+          this.banner.hide();
+          this.phase = 'fight';
+          const cx = (PLAY.x0 + PLAY.x1) * 0.5, cz = (PLAY.z0 + PLAY.z1) * 0.5;
+          if (this.hero) {
+            this.hero.pos.set(cx, 0, cz + 2.6);
+            this.hero.vel.set(0, 0, 0);
+            this.hero.a.place(this.hero.pos, Math.PI);
+          }
+          if (arg === 'model') {
+            this.hud.on = false;
+            this.banner.hide();
+            this.giantHandModel?.dispose();
+            const rig = this.giantHandModel = new GiantHandRig(false);
+            rig.root.position.set(cx, 0.25, cz - 1.2);
+            this.stage!.root.add(rig.root);
+            // Clean front-side fill light to reveal knuckles, nails, palm hollow & gold-trimmed dark indigo sleeve clearly
+            const fL = new THREE.DirectionalLight(0xdce8fc, 0.85); fL.position.set(-8, 10, 16);
+            rig.root.add(fL);
+            if (this.hero) {
+              this.hero.pos.set(cx - 3.6, 0, cz + 1.8);
+              this.hero.a.place(this.hero.pos, 0.55);
+            }
+            this.camOverride = { base: V3(cx - 4.4, 5.2, cz + 17.8), look: V3(cx + 0.1, 5.6, cz - 1.2), fov: 45 };
+            return;
+          }
+          if (arg === 'only') {
+            await this.playGiantHand(null);
+            return;
+          }
+          // Spawn Cui Xuan & trigger full prologueFall (Giant Hand -> pitch black -> kneel & dialogue)
+          const boss = spawnFoe('cx_boss', V3(cx, 0, cz - 3.2), V3(cx, 0, cz + 2.6));
+          boss.mem.noHide = true; boss.mem.prologueBoss = true;
+          this.foes.push(boss);
+          setGiantHand(true);
+          void this.prologueFall();
+        };
+        void startInCourt();
+        return true;
+      },
       prologue: (n = 1) => { this.startPrologue(); if (n >= 2) { after(0.3, () => { this.prologue = 2; this.proFightT = 0; this.plan = { ...PRO_BOSS }; this.locale = PRO_BOSS.locale; this.room = 1; this.buildRoom(false); }); } },
       sfx: () => ({ ready: audio.ready, all: audio.buf.size, loaded: [...audio.buf.keys()].filter(k => /^ub_(hit|vo|sw)_/.test(k)), muted: audio.muted, ctx: audio.ctx ? audio.ctx.state : 'none', recent: audio.recent.slice() }), unlockAudio: () => audio.unlock().then(() => audio.loading).then(() => audio.ready),
       cam: (b: number[] | null, l?: number[], fov = 30) => { this.camOverride = b ? { base: V3(b[0], b[1], b[2]), look: V3(l![0], l![1], l![2]), fov } : null; },
@@ -6467,6 +6557,8 @@ export class ActShow {
     this.splitK = 0; this.impactK = 0; GRADE.split = 0; GRADE.impact = 0; GRADE.bloodVig = 0;
     this.cuiInspect.stop(); this.talkTick = null;
     this.heard?.dispose(); this.heard = null; this.heardWalk = false; this.heardArrive = null;
+    this.giantHand?.dispose(); this.giantHand = null; this.giantHandCam = null;
+    this.giantHandModel?.dispose(); this.giantHandModel = null;
     if (this.allyGen) { this.allyGen.dispose(); this.allyGen = null; }
     if (this.generalEvent) { this.generalEvent.dispose(); this.generalEvent = null; }
     this.duelGen = null;
@@ -13444,6 +13536,7 @@ export class ActShow {
   private camPose() {
     if (this.camOverride) return { base: this.camOverride.base.clone(), look: this.camOverride.look.clone(), fov: this.camOverride.fov };
     if (this.heardWalk && this.heard) return this.heardPose();   // (12-05 the black walk: low behind her)
+    if (this.giantHand?.active && this.giantHandCam) return { base: this.giantHandCam.base.clone(), look: this.giantHandCam.look.clone(), fov: this.giantHandCam.fov };
     // the yard's costume rack: the camera leans in (half the distance) so the models can be looked at
     // (11-18: a later region's boss coming in — the camera draws back a while so he and the back of his room are in the frame together)
     // (act-174 / act-177: smooth in-place glide & pitch-down to low 3/4 portrait while Liu Bai puts on her conical hat — NO hard cut, full visibility of hands & face!)
@@ -13769,7 +13862,7 @@ export class ActShow {
     if (this.demo.on) {
       this.demo.update(rdt);
     }
-    const busy = uiLocked || this.cards.on || this.phase === 'pick' || this.phase === 'leaving' || (this.ultOn && !this.ultFree) || !!h.scriptPose || this.demo.on || this.duel.locks;   // (act-46: lying on the mat / getting up — no sliding off it) (11-18 QTE: held in a 拼刀 / a 连环) (act-165: uiLocked prevents same-frame close leak)
+    const busy = uiLocked || this.cards.on || this.phase === 'pick' || this.phase === 'leaving' || (this.ultOn && !this.ultFree) || !!h.scriptPose || this.demo.on || this.duel.locks || !!this.giantHand?.locksInput;   // (act-46: lying on the mat / getting up — no sliding off it) (11-18 QTE: held in a 拼刀 / a 连环) (act-165: uiLocked prevents same-frame close leak)
     this.qteFrame(rdt); this.parryCd -= rdt;
     this.tut.frame(rdt, {
       phase: this.phase, prologue: this.prologue, hero: h, inp: this.inp, foes: this.foes,
@@ -13992,7 +14085,7 @@ export class ActShow {
         continue;
       }
       if (this.duel.holds(f)) this.duel.holdFoe(f, dt);   // 11-18 QTE: the duel moves the foe it has (held in the bind / its string's beats)
-      else if (!this.ultOn) {
+      else if (!this.ultOn && !this.giantHand?.active) {
         // 11-18 留影 / act-138 守关劫民: foes redirected to afterimage decoy OR un-aggro'd raiders storming the village chokepoint!
         const rTgt = !this.decoyFor(f) ? this.generalEvent?.raiderTarget(f) : null;
         if (this.decoyFor(f)) {
@@ -14118,6 +14211,15 @@ export class ActShow {
     (this.barks ??= new Barks(this.L)).update(rdt, (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on, this.banner.bottomY);
     if (this.props && this.phase !== 'pick') this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
     this.blocks.update(dt);
+    if (this.giantHand?.active) {
+      this.giantHand.update(dt);
+      if (this.giantHand?.active && this.hero) {
+        this.giantHandCam = this.giantHand.camPose(this.hero.pos, rdt);
+        // Clean reveal shot (t < 2.85) & pitch-black ending without HUD clutter; HUD returns during playable Drops 2-4!
+        this.hud.on = !this.giantHand.blackedOut && this.giantHand.t >= 2.85;
+        this.banner.hide();
+      }
+    }
     this.gates?.update(dt);
     if (this.pieces && this.hero) {
       const bodies = this.pieces.plates.length ? this.foes.filter(f => f.st !== 'dead').map(f => ({ pos: f.pos, r: f.d.r })) : [];
