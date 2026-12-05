@@ -237,20 +237,23 @@ float quantStep(float v, float maxIdx, float b, float w) {
   return clamp(floor(x + 0.5), 0.0, maxIdx);
 }
 
-// Unified 11-level cool storm-indigo -> grey-lavender -> cold electric violet-white palette (calibrated for ACES + Dunhuang!).
-// Normal storm clouds occupy P0..P7 (8 closely-spaced levels, zero harsh jumps); lightning adds light BEFORE quantization to push smoothly into P7..P10!
+// Unified 13-level cool storm-indigo -> slate-blue -> muted grey-lavender -> cold electric violet-white palette (calibrated for ACES + Dunhuang!).
+// Normal storm clouds occupy P0..P9 (10 closely-spaced levels, consecutive ratio <= 1.22x -> ZERO coarse dithering or bright-cream cliff jumps!).
+// Lightning adds light BEFORE quantization to push smoothly into P10..P12 (cold electric violet-white #c9c4f0, NEVER blowing out to white!).
 vec3 sampleCoolPalette(float idx) {
-  if (idx < 0.5) return vec3(0.011, 0.010, 0.038); // P0: deep storm indigo (#2a2f52)
-  if (idx < 1.5) return vec3(0.017, 0.016, 0.056); // P1: dark indigo shadow
-  if (idx < 2.5) return vec3(0.026, 0.024, 0.078); // P2: brooding indigo-slate
-  if (idx < 3.5) return vec3(0.038, 0.036, 0.110); // P3: shadow slate-violet
-  if (idx < 4.5) return vec3(0.056, 0.053, 0.154); // P4: mid slate-violet (#474c78)
-  if (idx < 5.5) return vec3(0.078, 0.076, 0.212); // P5: soft lavender-slate
-  if (idx < 6.5) return vec3(0.106, 0.104, 0.278); // P6: lit grey-violet slate-blue billow
-  if (idx < 7.5) return vec3(0.142, 0.138, 0.362); // P7: bright grey-lavender crest (#7a7ea3)
-  if (idx < 8.5) return vec3(0.105, 0.068, 1.150); // P8: outer cold indigo-violet lightning scatter
-  if (idx < 9.5) return vec3(0.245, 0.162, 2.650); // P9: mid cold electric violet-lavender
-  return                vec3(0.580, 0.395, 5.400); // P10: luminous cold violet-white lightning core (#c9c4f0 post-ACES/Dunhuang!)
+  if (idx < 0.5)  return vec3(0.011, 0.010, 0.038); // P0: deep storm indigo (#2a2f52)
+  if (idx < 1.5)  return vec3(0.015, 0.014, 0.050); // P1: dark indigo shadow
+  if (idx < 2.5)  return vec3(0.021, 0.020, 0.066); // P2: brooding indigo-slate
+  if (idx < 3.5)  return vec3(0.028, 0.027, 0.086); // P3: shadow slate-violet
+  if (idx < 4.5)  return vec3(0.038, 0.036, 0.112); // P4: mid-low slate-violet
+  if (idx < 5.5)  return vec3(0.050, 0.048, 0.142); // P5: mid slate-violet (#474c78)
+  if (idx < 6.5)  return vec3(0.065, 0.062, 0.176); // P6: lifted slate-blue billow
+  if (idx < 7.5)  return vec3(0.082, 0.079, 0.214); // P7: soft lavender-slate bridge
+  if (idx < 8.5)  return vec3(0.100, 0.097, 0.256); // P8: lit grey-lavender ridge
+  if (idx < 9.5)  return vec3(0.120, 0.116, 0.300); // P9: bright grey-lavender crest (#7a7ea3, safely below Dunhuang cream jump!)
+  if (idx < 10.5) return vec3(0.170, 0.152, 0.560); // P10: outer cold indigo-violet lightning scatter
+  if (idx < 11.5) return vec3(0.295, 0.262, 1.040); // P11: mid cold electric violet-lavender
+  return                 vec3(0.540, 0.485, 1.850); // P12: luminous cold violet-white lightning core (#c9c4f0 post-ACES, zero whiteout!)
 }
 
 // Matching warm fire-underlight palette (plum shadow -> dusty rose -> amber-rose #b9714e -> fire-lit amber #d99a5b)
@@ -446,21 +449,21 @@ vec2 sampleCloud(vec3 p) {
     // A) Rich Undulating Stratus Cloud Sea + Sculpted Pushed-Up Collar Wave Ring + Deep Funnel Cloud Crater Wall!
     if (p.y < seaY + 28.0 && p.y > seaY - 27.0) {
       float wave = vnoise2(pd.xz * 0.018) * 11.5 + vnoise2(pd.xz * 0.048 + vec2(7.3, 11.1)) * 5.8;
-      // Gently lower foreground swell directly south of the pillar so the entire slender waist-pinched rock shaft reads clearly!
-      vec2 fgRel = (p.xz - vec2(8.0, 66.0)) / vec2(44.0, 56.0);
-      float fgDip = exp(-dot(fgRel, fgRel)) * 6.5;
+      // Gently lower foreground swell well south of the pillar without exposing the pillar foot!
+      vec2 fgRel = (p.xz - vec2(8.0, 84.0)) / vec2(44.0, 52.0);
+      float fgDip = exp(-dot(fgRel, fgRel)) * 3.2;
 
-      // Pushed-up ring of billowing cloud waves hugging the rock pillar shaft ("云海贴着柱身的地方有一圈被顶起来的云浪")!
+      // Pushed-up ring of billowing cloud waves hugging & burying the rock pillar foot ALL around (ZERO gap, ZERO floating tip!)
       float pillarR = length(p.xz - uPillarXZ);
-      float collarRing = smoothstep(9.5, 16.0, pillarR) * (1.0 - smoothstep(18.0, 32.0, pillarR));
-      // Curl taller on the left/right/back flanks (+8..+12m) and gently tucked on the camera-facing south side (+3..+5m)
-      float collarFlank = 0.35 + 0.65 * smoothstep(16.0, -8.0, p.z - uPillarXZ.y);
+      float collarRing = smoothstep(5.5, 11.2, pillarR) * (1.0 - smoothstep(16.0, 32.0, pillarR));
+      // Tall curling cloud waves on flanks (+10..+14m) AND substantial front-wrapping collar (+6..+9m) burying the pillar shaft cleanly!
+      float collarFlank = 0.58 + 0.42 * smoothstep(18.0, -8.0, p.z - uPillarXZ.y);
       float collarNoise = vnoise2(pd.xz * 0.095 + vec2(2.3, -4.1));
-      float collarWave = collarRing * (3.5 + 8.5 * collarFlank + 3.5 * collarNoise);
+      float collarWave = collarRing * (5.5 + 8.5 * collarFlank + 4.0 * collarNoise);
 
       // Giant ragged lower-right cloud-sea crater with THICK terraced 3D inner cloud wall & WIDE open fire-sea pit!
       float nWarp = billowFbm(pd * 0.028);
-      float baseSeaTop = seaY + 2.0 + wave - fgDip + collarWave;
+      float baseSeaTop = seaY + 3.0 + wave - fgDip + collarWave;
       float craterDepthT = clamp((baseSeaTop - p.y) / 20.0, 0.0, 1.0);
       // Positioned cleanly in the lower-right third (z = -6) with gentle funnel taper (1.12 -> 0.88) & floor strictly above fire sea (-74m)!
       vec2 craterCenter = vec2(74.0, -6.0 + craterDepthT * 6.0);
@@ -473,16 +476,16 @@ vec2 sampleCloud(vec3 p) {
       float wallZone = smoothstep(0.80, 1.04, craterDist) * (1.0 - smoothstep(1.22, 1.72, craterDist));
 
       float seaTop = baseSeaTop + rimBump * 4.5;
-      float seaBot = seaY - 12.0 - wallZone * 8.0;
+      float seaBot = seaY - 14.0 - wallZone * 6.0;
       float hN = clamp((p.y - seaBot) / max(1.0, seaTop - seaBot), 0.0, 1.0);
       float vert = smoothstep(seaBot, seaBot + 3.5, p.y) * (1.0 - smoothstep(seaTop - 4.4, seaTop + 1.2, p.y));
 
-      // Tight collar cutout around rock pillar core (radius ~10.5-15m at y=-40m waist/buttress) so the cloud wave hugs the shaft!
-      float pillarMask = smoothstep(10.0, 15.0, pillarR);
+      // Tight collar cutout matching the actual buried rock shaft (~8m radius) so the cloud wave presses directly against the stone!
+      float pillarMask = smoothstep(5.5, 9.2, pillarR);
 
       float seaNoise = billowFbm(pd * vec3(0.032, 0.072, 0.032));
-      float dSea = vert * pillarMask * craterMask * smoothstep(0.30 - rimBump * 0.12 - wallZone * 0.10 - collarRing * 0.08, 0.58, seaNoise + rimBump * 0.18 + wallZone * 0.16 + collarRing * 0.18);
-      dens = max(dens, dSea * 1.52);
+      float dSea = vert * pillarMask * craterMask * smoothstep(0.28 - rimBump * 0.12 - wallZone * 0.10 - collarRing * 0.14, 0.56, seaNoise + rimBump * 0.18 + wallZone * 0.16 + collarRing * 0.24);
+      dens = max(dens, dSea * 1.56);
       hOut = hN;
     }
 
@@ -804,10 +807,10 @@ void main() {
         : (uMode > 0.5
           ? (0.18 + 0.82 * smoothstep(0.08, 0.84, hN))
           : (0.14 + 0.86 * smoothstep(0.02, 0.92, hN)));
-      // Mode 1 (Hero Hold) cloud sea sky-facing tops get lifted 1-2 palette levels (cool grey-violet slate-blue) so the scene isn't murky!
+      // Mode 1 (Hero Hold) cloud sea sky-facing tops get a gentle 1-level slate-lavender lift while preserving rich dark valleys!
       float isHoldSea = (uMode > 0.5 && uMode < 1.5 && p.y < uCloudY + 26.0) ? 1.0 : 0.0;
-      float seaTopLift = isHoldSea * smoothstep(0.42, 0.90, hN) * (0.20 + 0.24 * beer);
-      float litSample = clamp(heightLift * (uMode > 1.5 ? (0.10 + 1.02 * beer) : (0.18 + 0.84 * beer)) + seaTopLift, 0.0, 1.0);
+      float seaTopLift = isHoldSea * smoothstep(0.50, 0.94, hN) * (0.10 + 0.16 * beer);
+      float litSample = clamp(heightLift * (uMode > 1.5 ? (0.10 + 1.02 * beer) : (0.18 + 0.80 * beer)) + seaTopLift, 0.0, 1.0);
 
       // Inside thundercloud punch (uMode == 0 && uPunchAmt > 0):
       // Strictly DARK storm indigo (darkest 4 levels P0..P3), with CRISP 1-2 step brighter discrete rushing cloud tufts!
@@ -862,8 +865,8 @@ void main() {
         warmSample = uFireGlow * uFirePulse * bellyY * pouchFace * yFall * (0.50 + 0.50 * fireZone) * 1.28;
       }
 
-      // Internal lightning point lights: smooth 3D volume scatter + mid-path cloud absorption (NO skin-density jitter!)
-      // Added to continuous brightness BEFORE quantization so lit billows keep full 3D layered depth!
+      // Localized internal lightning point lights: crisp compact violet-white core stepping smoothly down to normal dark clouds!
+      // Hard outer smoothstep cutoff prevents a single bolt from ever washing out distant cloud sea or cloud towers!
       float boltSample = 0.0;
       for (int li = 0; li < 4; li++) {
         float bp = uBoltPow[li].x;
@@ -872,15 +875,16 @@ void main() {
           float lr = max(8.0, uBoltPos[li].w);
           vec3 toL = lp - p;
           float d2 = dot(toL, toL);
-          float maxD2 = lr * lr * 7.5;
-          if (d2 < maxD2) {
-            float attK = (uMode < 0.5 && uPunchAmt > 0.25) ? 2.85 : 2.25;
-            float att = 1.0 / (1.0 + (d2 / (lr * lr)) * attK);
+          float maxR = lr * 2.15;
+          if (d2 < maxR * maxR) {
+            float dNorm = sqrt(d2) / maxR;
+            float cutoff = 1.0 - smoothstep(0.32, 1.0, dNorm);
+            float attK = (uMode < 0.5 && uPunchAmt > 0.25) ? 3.20 : 2.85;
+            float att = (1.0 / (1.0 + (d2 / (lr * lr)) * attK)) * cutoff;
             float mMid = sampleCloudFast(mix(p, lp, 0.45));
-            float inTrans = exp(-mMid * (uMode > 1.5 ? 1.25 : 2.15));
-            // Sculpted billow relief inside cloud punch so lightning illuminates cauliflower clouds instead of a smooth sphere!
+            float inTrans = exp(-mMid * (uMode > 1.5 ? 1.25 : 2.25));
             float billowRelief = (uMode < 0.5 && uPunchAmt > 0.25) ? (0.48 + 0.52 * hN) : 1.0;
-            float pBoost = (uMode < 0.5 && uPunchAmt > 0.25) ? 4.40 : (uMode > 1.5 ? 1.85 : 1.95);
+            float pBoost = (uMode < 0.5 && uPunchAmt > 0.25) ? 4.20 : (uMode > 1.5 ? 1.65 : 1.55);
             boltSample += bp * att * (0.22 + 0.78 * inTrans) * billowRelief * pBoost;
           }
         }
@@ -941,14 +945,14 @@ void main() {
   float farVal   = clamp(accFar   * invW, 0.0, 1.0);
 
   // ── ALL LIGHTS ADDED BEFORE QUANTIZATION! ──
-  // Normal storm clouds use levels 0..7 (8 closely-spaced indigo-lavender tones);
-  // Lightning pushes brightness smoothly upward through levels 7..10 (cold electric violet-white #c9c4f0) while preserving every 3D billow layer!
+  // Normal storm clouds occupy levels P0..P9 (0.0..0.75 of the 0..12 ramp -> 10 closely spaced tones, zero coarse dithering!);
+  // Localized lightning pushes brightness smoothly upward through P10..P12 (cold electric violet-white #c9c4f0) while distant clouds stay dark indigo-slate!
   float boltSoft = 1.0 - exp(-boltVal * 1.15);
-  float vBase = litVal * 0.70;
-  float vTotal = clamp(vBase + boltSoft * 0.76 + warmVal * 0.18 + breakVal * 0.28, 0.0, 1.0);
+  float vBase = litVal * 0.72;
+  float vTotal = clamp(vBase + boltSoft * 0.44 + warmVal * 0.14 + breakVal * 0.22, 0.0, 1.0);
 
-  // Narrow-seam 4x4 Bayer quantization: w = 0.30 (~2-3 cloud px transition between adjacent close tones, clean flat band cores!)
-  float qIdx = quantStep(vTotal, 10.0, b, 0.30);
+  // Ultra-clean narrow-seam 4x4 Bayer quantization: w = 0.24 (~76% flat clean color blocks, 2px smooth seam between close tones!)
+  float qIdx = quantStep(vTotal, 12.0, b, 0.24);
   vec3 col = sampleCoolPalette(qIdx);
 
   // Far back-left cloud mountains: paler & cooler blue-lavender (smooth, ZERO Bayer checkerboard!)
@@ -974,12 +978,12 @@ void main() {
     col = mix(col, brkCol, qBrkMix * 0.72);
   }
 
-  // Continuous thin 1-2 cloud-px amber dusk rim lines strictly along sunlit cloud sea ridge crests & thunderhead tops (clean lines, ZERO dashed patches!)
+  // Continuous thin 1-2 cloud-px amber dusk rim lines strictly from continuous raymarch grazing profiles (ZERO Bayer dots!)
   if (uDuskRim > 0.15 && uMode > 0.5 && uMode < 1.5 && farVal < 0.35) {
-    bool isSeaCrest = (firstSegY < uCloudY + 26.0) && (firstSegY > uCloudY + 3.5) && (segState == 2) && (firstSegAlpha > 0.24) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.74) && (firstSegBeer > 0.50);
+    bool isSeaCrest = (firstSegY < uCloudY + 26.0) && (firstSegY > uCloudY + 3.0) && (segState == 2) && (firstSegAlpha > 0.22) && (firstSegAlpha < 0.46) && (firstSegMaxH > 0.72) && (firstSegBeer > 0.48);
     bool isTowerTop = (firstSegY >= uCloudY + 26.0) && (firstSegAlpha > 0.24) && (firstSegAlpha < 0.44) && (firstSegMaxH > 0.74) && (firstSegBeer > 0.50);
     if (isSeaCrest || isTowerTop) {
-      vec3 duskLineCol = vec3(0.560, 0.225, 0.115); // crisp 1-2px amber-rose contour line (#d99a5b / #c98a6a post-ACES)
+      vec3 duskLineCol = vec3(0.560, 0.225, 0.115); // crisp 1-2px continuous amber-rose contour line (#d99a5b / #c98a6a post-ACES)
       col = mix(col, duskLineCol, uDuskRim * 0.90 * (1.0 - boltSoft * 0.65));
     }
   }
@@ -1004,19 +1008,11 @@ void main() {
   if (uDuskRim > 0.20 && uMode > 0.5 && uMode < 1.5) {
     vec4 cUp1 = texture2D(tClouds, clamp(vUv + vec2(0.0, px.y), vec2(0.0), vec2(1.0)));
     float lum = dot(c.rgb, vec3(0.30, 0.35, 0.35));
-    float lumUp1 = dot(cUp1.rgb, vec3(0.30, 0.35, 0.35));
     bool notLightning = c.b / max(0.001, c.r) < 3.4;
-    // 1) Continuous 1 cloud-px TOP silhouette contour facing open twilight sky
-    if (cUp1.a < 0.5 && vUv.y > 0.42 && lum > 0.044 && lum < 0.28 && notLightning) {
+    // Continuous 1 cloud-px TOP silhouette contour strictly along true cloud-to-sky alpha edges (ZERO Bayer-boundary stipple dots!)
+    if (cUp1.a < 0.5 && vUv.y > 0.42 && lum > 0.040 && lum < 0.26 && notLightning) {
       vec3 rimLine = vec3(0.580, 0.235, 0.118);
       c.rgb = mix(c.rgb, rimLine, uDuskRim * 0.88);
-    } else if (vUv.y < 0.56 && cUp1.a > 0.5 && notLightning) {
-      // 2) Clean 1 cloud-px amber ridge contour ONLY at sharp sunlit cloud-swell drop-offs (large brightness jump -> crisp continuous lines, zero band stipple!)
-      float ridgeDrop = lum - lumUp1;
-      if (lum > 0.092 && ridgeDrop > 0.036 && c.r <= c.b * 0.85) {
-        vec3 ridgeCol = vec3(0.560, 0.228, 0.115);
-        c.rgb = mix(c.rgb, ridgeCol, uDuskRim * 0.88);
-      }
     }
   } else if (uMode < 0.5 && uBreakout > 0.15 && vUv.y > 0.28) {
     // Breakout parting cloud domes: crisp 1-2 cloud-px continuous bright twilight gold-rose rim along dome tops facing open sky!
@@ -1227,10 +1223,10 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         this.flashAt(fx, this.cfg.cloudY + 1.0, fz, 1.45, 22.0, 0.26);
       } else if (this.cfg.mode > 0.5) {
         const rightPeak = Math.random() < 0.72;
-        const fx = rightPeak ? 122 + (Math.random() - 0.5) * 44 : -118 + (Math.random() - 0.5) * 48;
-        const fy = this.cfg.cloudY + 26 + Math.random() * 32;
-        const fz = rightPeak ? -115 + (Math.random() - 0.5) * 28 : -134 + (Math.random() - 0.5) * 24;
-        this.flashAt(fx, fy, fz, 2.0, 56.0, 0.30);
+        const fx = rightPeak ? 122 + (Math.random() - 0.5) * 34 : -118 + (Math.random() - 0.5) * 38;
+        const fy = this.cfg.cloudY + 34 + Math.random() * 28;
+        const fz = rightPeak ? -115 + (Math.random() - 0.5) * 22 : -134 + (Math.random() - 0.5) * 20;
+        this.flashAt(fx, fy, fz, 1.55, 28.0, 0.26);
       } else {
         const fx = (Math.random() - 0.5) * 180;
         const fy = this.cfg.cloudY + 14 + Math.random() * 26;

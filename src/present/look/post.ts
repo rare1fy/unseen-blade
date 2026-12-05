@@ -656,28 +656,36 @@ export class Post {
       if (!this.cinePass) this.cinePass = new CineLensPass();
       cineRes = this.cinePass.runDofPass(r, camera, this.rt, this.hdr);
       if (usePostDof && postDofObjs.length > 0) {
-        // Draw lightning bolts & electric arcs AFTER DOF onto this.rt using hardware depthTest against intact scene depth!
-        const savedMats: Array<{ mat: THREE.MeshBasicMaterial; dw: boolean; r: number; g: number; b: number }> = [];
-        for (const o of postDofObjs) {
-          const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-          if (m && m.color) {
-            savedMats.push({ mat: m, dw: m.depthWrite, r: m.color.r, g: m.color.g, b: m.color.b });
-            m.depthWrite = false;
-            const boost = o.userData.cineHdrBoost as [number, number, number] | undefined;
-            if (boost) m.color.setRGB(boost[0], boost[1], boost[2]);
+        const anyVis = postDofObjs.some(o => o.visible);
+        if (anyVis) {
+          // Draw lightning bolts & electric arcs AFTER DOF onto this.rt using hardware depthTest against intact scene depth!
+          // CRITICAL: temporarily null scene.background because Three.js WebGLBackground sets forceClear=true for Color backgrounds even when autoClear=false!
+          const savedMats: Array<{ mat: THREE.MeshBasicMaterial; dw: boolean; r: number; g: number; b: number }> = [];
+          for (const o of postDofObjs) {
+            if (!o.visible) continue;
+            const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+            if (m && m.color) {
+              savedMats.push({ mat: m, dw: m.depthWrite, r: m.color.r, g: m.color.g, b: m.color.b });
+              m.depthWrite = false;
+              const boost = o.userData.cineHdrBoost as [number, number, number] | undefined;
+              if (boost) m.color.setRGB(boost[0], boost[1], boost[2]);
+            }
           }
-        }
-        const prevAuto = r.autoClear;
-        const prevMask = camera.layers.mask;
-        r.autoClear = false;
-        camera.layers.set(2);
-        r.setRenderTarget(this.rt);
-        r.render(scene, camera);
-        camera.layers.mask = prevMask;
-        r.autoClear = prevAuto;
-        for (const s of savedMats) {
-          s.mat.depthWrite = s.dw;
-          s.mat.color.setRGB(s.r, s.g, s.b);
+          const prevAuto = r.autoClear;
+          const prevMask = camera.layers.mask;
+          const prevBg = scene.background;
+          r.autoClear = false;
+          scene.background = null;
+          camera.layers.set(2);
+          r.setRenderTarget(this.rt);
+          r.render(scene, camera);
+          scene.background = prevBg;
+          camera.layers.mask = prevMask;
+          r.autoClear = prevAuto;
+          for (const s of savedMats) {
+            s.mat.depthWrite = s.dw;
+            s.mat.color.setRGB(s.r, s.g, s.b);
+          }
         }
         for (const o of postDofObjs) o.layers.set(0);
       }

@@ -260,7 +260,7 @@ export function buildTempleVista(c: Ctx, seed: number) {
   addSmallCottage(addNS, addNG, -28.0, valleyY + 0.15, -24.5, 3.2, 2.0, 2.2, 'burning', 0);
   addSmallCottage(addNS, addNG,  29.0, valleyY + 0.15, -25.2, 3.4, 2.1, 2.3, 'collapsed', 0);
   addSmallCottage(addNS, addNG, -36.5, valleyY + 0.15, -27.5, 2.4, 1.7, 1.8, 'lit', 0.04);
-  // Crisp pinpoint lantern dots along the rear temple bluff & valley edge (distinct single-point HDR highlights for octagonal bokeh!)
+  // Crisp pinpoint lantern & floating ember dots behind the hall & along the valley edge (distinct single-point HDR highlights for octagonal bokeh!)
   const bluffLanterns: ReadonlyArray<readonly [number, number, number]> = [
     [-16.5, valleyY + 2.6, -24.0],
     [ -9.2, valleyY + 3.4, -29.5],
@@ -272,9 +272,18 @@ export function buildTempleVista(c: Ctx, seed: number) {
     [  0.8, valleyY + 1.8, -42.5],
     [ 10.5, valleyY + 2.2, -45.0],
     [-13.0, valleyY + 2.0, -48.0],
+    // Elevated distant watchtower / lantern & ember spark pinpoints visible through the hall doorway & eaves for crisp octagonal bokeh orbs!
+    [ -4.5,  1.2, -34.0],
+    [ -1.2,  2.1, -38.5],
+    [  2.4,  1.4, -36.0],
+    [  6.2,  2.6, -42.0],
+    [  9.8,  1.8, -35.0],
+    [ -8.2,  2.4, -44.0],
+    [ 14.5,  3.1, -46.0],
+    [  0.4,  3.6, -52.0],
   ];
   for (const [lx, ly, lz] of bluffLanterns) {
-    addNG(lx - 0.24, ly - 0.24, lz - 0.24, lx + 0.24, ly + 0.24, lz + 0.24, 0xffc850, 0xfff0a0);
+    addNG(lx - 0.20, ly - 0.20, lz - 0.20, lx + 0.20, ly + 0.20, lz + 0.20, 0xffd058, 0xfff4a8);
   }
 
   // ================================================================== LAYER 2: MID SCALE LANDMARKS (Living Fire Sea terrain lives in LivingFireSea DataTexture shader!)

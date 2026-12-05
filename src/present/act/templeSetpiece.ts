@@ -647,10 +647,10 @@ function buildRockPillarSkirt(): THREE.Group {
     { yTop: -19.20, yBot: -24.8, wSW: 0.64, wSE: 0.68, wNW: 0.66, wNE: 0.62, dS: 0.68, dN: 0.64, si: 1 }, // Tight sculpted waist (收腰)!
     { yTop: -24.80, yBot: -31.5, wSW: 0.78, wSE: 0.64, wNW: 0.72, wNE: 0.74, dS: 0.76, dN: 0.68, si: 0 }, // Mid overhanging rock shelf on SW!
     { yTop: -31.50, yBot: -40.0, wSW: 0.66, wSE: 0.74, wNW: 0.64, wNE: 0.68, dS: 0.70, dN: 0.62, si: 2 }, // Asymmetric SE buttress!
-    { yTop: -40.00, yBot: -52.0, wSW: 0.58, wSE: 0.62, wNW: 0.56, wNE: 0.58, dS: 0.60, dN: 0.54, si: 3 },
-    { yTop: -52.00, yBot: -68.0, wSW: 0.54, wSE: 0.52, wNW: 0.50, wNE: 0.52, dS: 0.54, dN: 0.48, si: 1 },
-    { yTop: -68.00, yBot: -92.0, wSW: 0.48, wSE: 0.46, wNW: 0.44, wNE: 0.46, dS: 0.48, dN: 0.44, si: 2 },
-    { yTop: -92.00, yBot: -135., wSW: 0.44, wSE: 0.42, wNW: 0.40, wNE: 0.42, dS: 0.44, dN: 0.40, si: 3 },
+    { yTop: -40.00, yBot: -54.0, wSW: 0.66, wSE: 0.68, wNW: 0.64, wNE: 0.66, dS: 0.66, dN: 0.60, si: 3 },
+    { yTop: -54.00, yBot: -72.0, wSW: 0.68, wSE: 0.66, wNW: 0.64, wNE: 0.66, dS: 0.66, dN: 0.60, si: 1 },
+    { yTop: -72.00, yBot: -98.0, wSW: 0.68, wSE: 0.66, wNW: 0.64, wNE: 0.66, dS: 0.66, dN: 0.60, si: 2 },
+    { yTop: -98.00, yBot: -145., wSW: 0.68, wSE: 0.66, wNW: 0.64, wNE: 0.66, dS: 0.66, dN: 0.60, si: 3 },
   ];
 
   // Fault-offset vertical shifts per quadrant so horizontal rock strata NEVER line up like uniform stacked planks!
@@ -1651,6 +1651,7 @@ export class TempleSetpiece {
   private holdBolt2Fired = false;
   private holdBolt3Fired = false;
   private holdBolt4Fired = false;
+  private liftoffBoltFired = false;
   private qteFired = [false, false, false, false];
   private activeMoodKey: 'base' | 'omen' | 'cloud' | 'p2' = 'base';
   private activeCamShot = -1;
@@ -1801,13 +1802,13 @@ export class TempleSetpiece {
     this.holdFgClouds.visible = false;
     {
       const fgBatch = new VoxelBoxBatch(18, { name: 'holdFgCloudBatch', emissive: false, shade: true, toneMapped: true });
-      // Wisp 1: Lower-left corner cloud bank grazing near lens (well below & left of rock pillar!)
-      fgBatch.pushBounds(-17.0, -11.5, 152.0,   7.5,  -4.2, 161.0, 0x352e60, 0x4b4280, 0x262048);
-      fgBatch.pushBounds(-14.0,  -4.5, 153.5,   2.0,  -1.2, 159.5, 0x423a72, 0x5c5292, 0x2d2754);
-      fgBatch.pushBounds( -9.0, -10.0, 155.0,  11.5,  -5.6, 162.5, 0x302958, 0x453d76, 0x241e44);
+      // Wisp 1: Lower-left corner cloud bank grazing near lens (frames extreme lower-left edge as soft blurred foreground cloud shadow, clear of pillar!)
+      fgBatch.pushBounds(-15.0, -10.5, 152.0,   9.0,  -3.2, 161.0, 0x352e60, 0x4b4280, 0x262048);
+      fgBatch.pushBounds(-12.0,  -3.5, 153.5,   3.5,  -0.2, 159.5, 0x423a72, 0x5c5292, 0x2d2754);
+      fgBatch.pushBounds( -7.0,  -9.5, 155.0,  12.5,  -4.8, 162.5, 0x302958, 0x453d76, 0x241e44);
       // Wisp 2: Extreme upper-left cloud tassel framing top-left corner (above & left of terrace!)
-      fgBatch.pushBounds(-22.0,  14.2, 150.0,  -2.5,  21.5, 158.0, 0x393266, 0x514886, 0x29234e);
-      fgBatch.pushBounds(-17.5,  11.8, 152.0,  -6.5,  15.5, 157.0, 0x312b5a, 0x473f78, 0x251f46);
+      fgBatch.pushBounds(-19.5,  13.2, 150.0,   0.0,  20.5, 158.0, 0x393266, 0x514886, 0x29234e);
+      fgBatch.pushBounds(-15.0,  10.8, 152.0,  -4.0,  14.5, 157.0, 0x312b5a, 0x473f78, 0x251f46);
       // Wisp 3: Far lower-right subtle corner cloud edge (tucked below right border, clear of crater!)
       fgBatch.pushBounds( 52.0, -12.5, 156.0,  72.0,  -6.2, 164.0, 0x362f62, 0x4c4380, 0x28224a);
       fgBatch.commit();
@@ -2119,6 +2120,7 @@ export class TempleSetpiece {
     this.holdBolt2Fired = false;
     this.holdBolt3Fired = false;
     this.holdBolt4Fired = false;
+    this.liftoffBoltFired = false;
     this.qteFired = [false, false, false, false];
     this.activeCamShot = 0;
     this.pendingCameraCut = false;
@@ -2227,17 +2229,17 @@ export class TempleSetpiece {
         lens: { focusBox: hallSubjectBox, aperture: 0.0, bgScale: 0.68, maxBlur: 13.5, bokehShape: 0.85, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.60, halation: 0.0, halationThreshold: 1.35, exposure: 1.0, heatHaze: 0.0, speedBlur: 0.0, grain: 0.0, vignette: 0.0, chroma: 0.0, letterbox: 0.0 },
       },
       {
-        t: 0.55, base: [0.0, 9.2, 14.8], look: [0.0, 2.7, -16.0], fov: 52.0,
-        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.68, maxBlur: 14.0, nearBoost: 1.65, halation: 0.44, heatHaze: 0.34, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        t: 0.55, base: [0.0, 9.2, 14.8], look: [0.0, 1.5, -16.0], fov: 52.0,
+        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.68, maxBlur: 14.0, nearBoost: 1.65, halation: 0.50, heatHaze: 0.34, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
-        t: 1.45, base: [0.6, 9.9, 14.3], look: [0.0, 3.4, -15.0], fov: 54.5,
-        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.66, maxBlur: 14.0, nearBoost: 1.65, halation: 0.48, heatHaze: 0.38, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        t: 1.45, base: [0.6, 9.9, 14.3], look: [0.0, 2.0, -15.0], fov: 54.5,
+        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.66, maxBlur: 14.0, nearBoost: 1.65, halation: 0.54, heatHaze: 0.38, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       // ── 2. 劈 (1.60–2.40s): subject = hall & Shi Lei; impulses drive cleave shockwave, 1-2f anamorphic flare, halation surge, chroma & post-flash exposure dip!
       {
-        t: 1.70, base: [0.8, 10.0, 14.2], look: [0.0, 3.6, -14.8], fov: 55.0,
-        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.64, maxBlur: 14.5, nearBoost: 1.60, halation: 0.52, heatHaze: 0.42, grain: 0.22, vignette: 0.20, letterbox: 1.0 },
+        t: 1.70, base: [0.8, 10.0, 14.2], look: [0.0, 2.3, -14.8], fov: 55.0,
+        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.64, maxBlur: 14.5, nearBoost: 1.60, halation: 0.56, heatHaze: 0.42, grain: 0.22, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 2.38, base: [1.6, 9.4, 18.5], look: [0.0, 3.2, -12.0], fov: 51.5,
@@ -2306,9 +2308,9 @@ export class TempleSetpiece {
       // Hard-brake shockwave expanding from terrace rim (t = 8.45s)!
       { kind: 'shockwave', at: 8.45, dur: 0.38, x: 0.35, y: 0.60, r0: 0.05, r1: 0.92, width: 0.075, amp: 0.022 },
 
-      // Hero Hold staff-tip lightning bolts (t = 8.70s & 9.06s): razor-thin horizontal anamorphic streak (1-2f) + cool halation surge + subtle chroma!
-      { kind: 'flare', at: 8.70, dur: 0.11, anamorphic: 1.95, anamorphicY: 0.64, halationBoost: 1.25, chroma: 0.42 },
-      { kind: 'flare', at: 9.06, dur: 0.10, anamorphic: 1.65, anamorphicY: 0.64, halationBoost: 0.95, chroma: 0.32 },
+      // Hero Hold staff-tip lightning bolts (t = 8.70s & 9.06s): razor-thin horizontal anamorphic streak (1-2f) + cool halation surge (clean poster edges!)
+      { kind: 'flare', at: 8.70, dur: 0.11, anamorphic: 1.85, anamorphicY: 0.64, halationBoost: 1.20, chroma: 0.16 },
+      { kind: 'flare', at: 9.06, dur: 0.10, anamorphic: 1.55, anamorphicY: 0.64, halationBoost: 0.95, chroma: 0.0 },
     ];
 
     this.cineShot.start(knots, { impulses, driveLens: true, skipAfter: 0.45 });
@@ -2737,6 +2739,7 @@ export class TempleSetpiece {
       // NO hard cuts during normal playback! Only skipShift() triggers a camera cut.
       this.activeCamShot = t < 2.40 ? 0 : t < 4.30 ? 1 : t < 6.90 ? 2 : t < 8.30 ? 3 : 4;
 
+      if (t >= 6.85 && this.clingSlabs.length) this.clearClingingDebris();
       if (t < 2.40) {
         cloudY = 22.0;
         vc.punchAmt = 0;
@@ -2763,6 +2766,26 @@ export class TempleSetpiece {
           this.rumbleAcc = 0;
           cue('pillarFall', 0.65);
           shake(0.24 * TUNE.shake);
+        }
+        if (!this.liftoffBoltFired && t >= 3.85) {
+          this.liftoffBoltFired = true;
+          this.volClouds.flashAt(14.0, cloudY + 12.0, -42.0, 1.85, 30.0, 0.28);
+          this.fireSea.igniteAt(14.0, -42.0, 11.0);
+          this.lightning.strike({
+            from: V3(12.0, cloudY + 14.0, -34.0),
+            to: V3(10.0, -14.0, -32.0),
+            seed: 4205,
+            thickness: 0.42,
+            branches: 3,
+            restrikes: 2,
+            screenFlash: false,
+            sound: true,
+            soundDelay: 0.18,
+            shakeAmt: 0.24,
+            groundArcs: false,
+            conduct: false,
+            lightIntensity: 10.0,
+          });
         }
         if (!this.qteFired[0] && t >= 2.75) { this.qteFired[0] = true; this.host.qteHooks?.onQteLiftoff?.(t); }
       } else if (t >= 4.30 && t < 6.90) {
@@ -2907,8 +2930,9 @@ export class TempleSetpiece {
         if (!this.holdBoltFired && t >= 8.70) {
           this.holdBoltFired = true;
           this.clouds.pulseInternal(9);
-          this.volClouds.flashAt(-36.0, 36.0, -48.0, 2.5, 62.0, 0.36);
-          this.volClouds.flashAt(124.0, 12.0, -114.0, 2.3, 72.0, 0.38);
+          // Localized cold violet-white cloud flash strictly around the upper-left bolt exit & deep inside right peak (NEVER washes out the cloud sea!)
+          this.volClouds.flashAt(-22.0, 38.0, -28.0, 2.0, 26.0, 0.28);
+          this.volClouds.flashAt(126.0, 20.0, -118.0, 1.35, 24.0, 0.26);
           // Sympathetic lightning ignition inside the lower-right cloud crater so fire visibly surges below!
           this.fireSea.stokeCraterFire();
           this.fireSea.igniteAt(66.0, -10.0, 16.0);
@@ -2934,8 +2958,7 @@ export class TempleSetpiece {
         if (!this.holdBolt2Fired && t >= 9.06) {
           this.holdBolt2Fired = true;
           this.clouds.pulseInternal(10);
-          this.volClouds.flashAt(-36.0, 36.0, -48.0, 2.4, 58.0, 0.34);
-          this.volClouds.flashAt(134.0, 20.0, -118.0, 2.2, 70.0, 0.36);
+          this.volClouds.flashAt(-20.0, 38.0, -26.0, 1.9, 25.0, 0.26);
           this.lightning.strike({
             from: V3(bp.x - 16.0, 52.0, bp.z - 6.0),
             to: V3(bp.x, 2.35, bp.z),
@@ -2955,8 +2978,7 @@ export class TempleSetpiece {
         if (!this.holdBolt3Fired && t >= 9.38) {
           this.holdBolt3Fired = true;
           this.clouds.pulseInternal(11);
-          this.volClouds.flashAt(-36.0, 36.0, -48.0, 2.2, 56.0, 0.32);
-          this.volClouds.flashAt(118.0, 10.0, -120.0, 2.0, 68.0, 0.34);
+          this.volClouds.flashAt(-21.0, 38.0, -27.0, 1.75, 24.0, 0.24);
           this.lightning.strike({
             from: V3(bp.x - 17.0, 52.0, bp.z - 7.0),
             to: V3(bp.x, 2.35, bp.z),
@@ -3256,6 +3278,7 @@ export class TempleSetpiece {
 
   /** QA helper: pause/hold shift timeline at a specific timestamp (or resume with null) for clean multi-tier comparison. */
   freezeShiftAt(t: number | null) {
+    const prevT = this.shiftT;
     this.frozenShiftT = t;
     if (t != null) {
       if (!this.shiftActive) {
@@ -3264,6 +3287,7 @@ export class TempleSetpiece {
         this.elevated = false;
         this.startShift();
       }
+      if (Math.abs(t - prevT) > 0.20) this.pendingCameraCut = true;
       this.shiftT = t;
       this.update(0.001, false);
     }

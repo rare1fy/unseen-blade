@@ -378,7 +378,7 @@ void main() {
 
   // IRON FOCUS SHARPNESS: pixels strictly inside [focusNear, focusFar] with zero nearby foreground blur stay 100% untouched hard-edged voxels!
   if (abs(cCoc) < 0.015 && nearDil < 0.015) {
-    gl_FragColor = vec4(c0, rawC.a);
+    gl_FragColor = vec4(c0, 0.0);
     return;
   }
 
@@ -499,7 +499,7 @@ void main() {
     }
   }
 
-  gl_FragColor = vec4(finalCol, rawC.a);
+  gl_FragColor = vec4(finalCol, clamp(max(abs(cCoc), nearDil), 0.0, 1.0));
 }
 `;
 
@@ -551,20 +551,22 @@ void main() {
   }
 
   float energyBase = max(max(0.0, peak - 1.05), isFireChroma * max(0.0, c.r - 0.85) + isCloudCore * max(0.0, c.b - 0.72));
-  float e = (energyBase / (1.0 + energyBase * 0.42)) * srcGate;
+  // Give lightning bolts a slightly richer cold-violet optical aura so bolts visibly glow in bolts.jpg & Hero Hold!
+  float boltAuraBoost = 1.0 + isBoltCore * 0.55;
+  float e = (energyBase / (1.0 + energyBase * 0.40)) * srcGate * boltAuraBoost;
 
   // Dual film halation tint: fire -> warm orange-red, lightning -> cold electric violet-white!
   float warmK = warmSrc / max(0.001, warmSrc + coolSrc);
   vec3 warmTint = vec3(1.18, 0.38, 0.10);
-  vec3 coolTint = vec3(0.68, 0.62, 1.28);
+  vec3 coolTint = vec3(0.72, 0.66, 1.38);
   vec3 haloRgb = mix(coolTint, warmTint, warmK) * e * uHaloStr;
 
   // Alpha channel carries ultra-bright lightning bolt core ONLY (rejects lit clouds & warm fire!) for razor-thin anamorphic streak!
   float anaMask = 0.0;
   if (uAnaStr > 0.002) {
-    float yGate = uAnaY < 0.0 ? 1.0 : exp(-pow((vUv.y - uAnaY) / 0.085, 2.0));
+    float yGate = uAnaY < 0.0 ? 1.0 : exp(-pow((vUv.y - uAnaY) / 0.11, 2.0));
     float coolBolt = smoothstep(0.18, -0.02, (c.r - c.b) / max(peak, 0.001));
-    float boltCore = smoothstep(1.15, 1.75, minCh) * smoothstep(1.55, 2.25, peak);
+    float boltCore = smoothstep(0.85, 1.45, minCh) * smoothstep(1.25, 1.95, peak);
     anaMask = boltCore * coolBolt * yGate * uAnaStr;
   }
   gl_FragColor = vec4(haloRgb, clamp(anaMask, 0.0, 3.0));
@@ -673,8 +675,8 @@ float hash12(vec2 p) {
 }
 
 void main() {
-  // 9. Eased Cinema Letterbox Bars (pure black crisp framing, 8.2% screen height <= 9% so hero & subject stay cleanly inside frame!)
-  float barH = uLetterbox * 0.082;
+  // 9. Eased Cinema Letterbox Bars (pure black crisp framing, 7.5% screen height <= 9% so hero & subject sit cleanly inside frame!)
+  float barH = uLetterbox * 0.075;
   if (barH > 0.0005 && (vUv.y < barH || vUv.y > 1.0 - barH)) {
     gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
     return;
@@ -804,44 +806,38 @@ void main() {
 }
 `;
 
-// ------------------------------------------------------------------ Pass 3b: Out-of-Focus-Only 3x3 Tent Micro-Smooth + Copy Blit (DOF -> srcRt, preserving srcRt's depth!)
-// Strictly ZERO filtering on in-focus subject pixels [focusNear, focusFar]; gently settles IGN micro-grain in bokeh zones into silky optics!
+// ------------------------------------------------------------------ Pass 3b: Out-of-Focus-Only 3x3 Tent Micro-Smooth + Copy Blit (DOF -> srcRt, ZERO feedback loop!)
+// Reads blurAmt from dofRt.a (written by DOF_BOKEH_FS) — NEVER binds srcRt.depthTexture while writing to srcRt!
+// Strictly ZERO filtering on in-focus subject pixels (blurAmt < 0.05); neighbor-gated tent settles IGN grain in bokeh zones cleanly!
 const COPY_FS = `
 precision highp float;
 uniform sampler2D tSrc;
-uniform sampler2D tDepth;
-uniform sampler2D tNear;
 uniform vec2 uRes;
-uniform float uNear, uFar, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uHighTier;
+uniform float uHighTier;
 varying vec2 vUv;
-${COC_HELPER_GLSL}
 
 void main() {
   vec4 c = texture2D(tSrc, vUv);
-  if (uHighTier < 0.5) {
-    gl_FragColor = c;
-    return;
-  }
-  float d0 = linDepth(texture2D(tDepth, vUv).r, uNear, uFar);
-  float cCoc = computeCoC(d0, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uFar);
-  float nearDil = texture2D(tNear, vUv).r;
-  float blurAmt = max(abs(cCoc), nearDil);
-  if (blurAmt < 0.05) {
-    gl_FragColor = c;
+  if (uHighTier < 0.5 || c.a < 0.05) {
+    gl_FragColor = vec4(c.rgb, 1.0);
     return;
   }
   vec2 px = 1.0 / max(uRes, vec2(1.0));
   vec3 acc = c.rgb * 0.36;
-  acc += texture2D(tSrc, clamp(vUv + vec2( px.x,  0.0), vec2(0.0), vec2(1.0))).rgb * 0.10;
-  acc += texture2D(tSrc, clamp(vUv + vec2(-px.x,  0.0), vec2(0.0), vec2(1.0))).rgb * 0.10;
-  acc += texture2D(tSrc, clamp(vUv + vec2( 0.0,  px.y), vec2(0.0), vec2(1.0))).rgb * 0.10;
-  acc += texture2D(tSrc, clamp(vUv + vec2( 0.0, -px.y), vec2(0.0), vec2(1.0))).rgb * 0.10;
-  acc += texture2D(tSrc, clamp(vUv + vec2( px.x,  px.y), vec2(0.0), vec2(1.0))).rgb * 0.06;
-  acc += texture2D(tSrc, clamp(vUv + vec2(-px.x,  px.y), vec2(0.0), vec2(1.0))).rgb * 0.06;
-  acc += texture2D(tSrc, clamp(vUv + vec2( px.x, -px.y), vec2(0.0), vec2(1.0))).rgb * 0.06;
-  acc += texture2D(tSrc, clamp(vUv + vec2(-px.x, -px.y), vec2(0.0), vec2(1.0))).rgb * 0.06;
-  float k = smoothstep(0.06, 0.24, blurAmt) * 0.85;
-  gl_FragColor = vec4(mix(c.rgb, acc, k), c.a);
+  float wSum = 0.36;
+
+  vec4 s0 = texture2D(tSrc, clamp(vUv + vec2( px.x,  0.0), vec2(0.0), vec2(1.0))); float w0 = 0.10 * smoothstep(0.02, 0.14, s0.a); acc += s0.rgb * w0; wSum += w0;
+  vec4 s1 = texture2D(tSrc, clamp(vUv + vec2(-px.x,  0.0), vec2(0.0), vec2(1.0))); float w1 = 0.10 * smoothstep(0.02, 0.14, s1.a); acc += s1.rgb * w1; wSum += w1;
+  vec4 s2 = texture2D(tSrc, clamp(vUv + vec2( 0.0,  px.y), vec2(0.0), vec2(1.0))); float w2 = 0.10 * smoothstep(0.02, 0.14, s2.a); acc += s2.rgb * w2; wSum += w2;
+  vec4 s3 = texture2D(tSrc, clamp(vUv + vec2( 0.0, -px.y), vec2(0.0), vec2(1.0))); float w3 = 0.10 * smoothstep(0.02, 0.14, s3.a); acc += s3.rgb * w3; wSum += w3;
+  vec4 s4 = texture2D(tSrc, clamp(vUv + vec2( px.x,  px.y), vec2(0.0), vec2(1.0))); float w4 = 0.06 * smoothstep(0.02, 0.14, s4.a); acc += s4.rgb * w4; wSum += w4;
+  vec4 s5 = texture2D(tSrc, clamp(vUv + vec2(-px.x,  px.y), vec2(0.0), vec2(1.0))); float w5 = 0.06 * smoothstep(0.02, 0.14, s5.a); acc += s5.rgb * w5; wSum += w5;
+  vec4 s6 = texture2D(tSrc, clamp(vUv + vec2( px.x, -px.y), vec2(0.0), vec2(1.0))); float w6 = 0.06 * smoothstep(0.02, 0.14, s6.a); acc += s6.rgb * w6; wSum += w6;
+  vec4 s7 = texture2D(tSrc, clamp(vUv + vec2(-px.x, -px.y), vec2(0.0), vec2(1.0))); float w7 = 0.06 * smoothstep(0.02, 0.14, s7.a); acc += s7.rgb * w7; wSum += w7;
+
+  vec3 smoothCol = acc / max(wSum, 0.001);
+  float k = smoothstep(0.06, 0.24, c.a) * 0.88;
+  gl_FragColor = vec4(mix(c.rgb, smoothCol, k), 1.0);
 }
 `;
 
@@ -938,16 +934,7 @@ export class CineLensPass {
 
     this.copyMat = mk(COPY_FS, {
       tSrc: { value: null },
-      tDepth: { value: null },
-      tNear: { value: null },
       uRes: { value: new THREE.Vector2(1280, 720) },
-      uNear: { value: 0.1 },
-      uFar: { value: 400 },
-      uFocusNear: { value: 38 },
-      uFocusFar: { value: 52 },
-      uAperture: { value: 0 },
-      uNearBoost: { value: 1.35 },
-      uBgScale: { value: 1.0 },
       uHighTier: { value: 1 },
     }, { blending: THREE.NoBlending });
     this.addQuad(this.copyScene, this.copyMat);
@@ -1150,19 +1137,10 @@ export class CineLensPass {
       renderer.setRenderTarget(this.dofRt);
       renderer.render(this.bokehScene, this.orthoCam);
 
-      // Copy DOF color back onto srcRt (with out-of-focus-only micro-smooth on High tier) without touching srcRt's depth buffer!
+      // Copy DOF color back onto srcRt (with out-of-focus-only micro-smooth on High tier, ZERO depth feedback loop!)
       const cpyU = this.copyMat.uniforms;
       cpyU.tSrc.value = this.dofRt.texture;
-      cpyU.tDepth.value = srcRt.depthTexture;
-      cpyU.tNear.value = this.nearRtB.texture;
       (cpyU.uRes.value as THREE.Vector2).set(w, h);
-      cpyU.uNear.value = camera.near;
-      cpyU.uFar.value = camera.far;
-      cpyU.uFocusNear.value = focusNear;
-      cpyU.uFocusFar.value = focusFar;
-      cpyU.uAperture.value = p.aperture;
-      cpyU.uNearBoost.value = p.nearBoost;
-      cpyU.uBgScale.value = p.bgScale;
       cpyU.uHighTier.value = isHigh ? 1 : 0;
       renderer.setRenderTarget(srcRt);
       renderer.render(this.copyScene, this.orthoCam);
