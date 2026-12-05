@@ -149,6 +149,11 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
     mood.mistA = 0;
     mood.fogD = 0.0064;
   }
+  if (roomId === 'baimen') {
+    // Crisp winter twilight visibility over the 8.5m city-wall drop onto the flooded Xiapi city!
+    mood.mistA = 0;
+    mood.fogD = 0.0068;
+  }
   const def: SceneDef = {
     id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: '户外', blurb: '', mood,
     // act-128: attach weather ambient particles in decorate() so baked WeChat packs ALSO get randomized weather particles!
@@ -157,7 +162,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       if (def.mood.sky) {
         for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx|nr\d|hs)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
         const theme = themeForLocale(spec.locale, { season: spec.season, weather: spec.weather, time: spec.time });
-        if (theme) {
+        if (theme && roomId !== 'baimen') {
           const hOpts = roomId === 'hj_boss_temple'
             ? { theme, mood: def.mood, seed: spec.seed, inner: { x0: -65, x1: 65, z0: -92, z1: 28 }, radiusScale: 1.25 }
             : { theme, mood: def.mood, seed: spec.seed };
@@ -190,8 +195,8 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
         return true;
       };
       // 1) the landmark (its own checks are warnings: a landmark that breaks the rules is a locale bug, still shown so QA sees it)
-      // (mint & hj_boss_temple boss rooms open north onto elevated cliff vistas instead of static north landmarks)
-      const openNorthBoss = roomId === 'mint' || roomId === 'hj_boss_temple';
+      // (mint, hj_boss_temple & baimen boss rooms open north onto elevated cliff vistas instead of static north landmarks)
+      const openNorthBoss = roomId === 'mint' || roomId === 'hj_boss_temple' || roomId === 'baimen';
       if (layout.landmark && loc.landmarks.length && !openNorthBoss) {
         const lm = loc.landmarks.find(l => l.id === spec.landmark) ?? loc.landmarks[Math.floor(r(1) * loc.landmarks.length)];
         tryPlace(lm, layout.landmark.x, layout.landmark.z, 0, 2, 'landmark', { strict: false });
