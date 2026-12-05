@@ -12,6 +12,7 @@
 // show.ts owns the flow (startPrologue); this file is the walk's own state.
 import * as THREE from 'three';
 import { HEARD, HEARDU, HEARD_BEAT, heardBegin, heardPing, heardUpdate, heardAll, heardAt, heardEnd } from '../look/heardWorld';
+import { LOOK_TUNER } from '../look/styleRig';
 import { onUpdate } from '../engine/world';
 import { audio } from '../../audio/audio';
 import { cue } from '../../audio/cues';
@@ -33,15 +34,25 @@ const RING_SPEED = 0.84 / (2 * HEARD_BEAT), RISE = 1 / (2 * HEARD_BEAT), AMBIENT
 /** the last sweep (m/s); a heartbeat (s); how much larger than life the heard figures are drawn */
 const CLOSE_SPEED = 20, PULSE = 0.8, FIG_SCALE = 1.3;
 /** how far up the lane a step is heard (m): short of where the ambushers wait */
-export const HEARD_AHEAD = 9.8; const AHEAD = HEARD_AHEAD;
+export const HEARD_AHEAD = 8.8; const AHEAD = HEARD_AHEAD;
+/** the props' arrangement for this way in (the room's prop seed): chosen for things standing either side of the lane early */
+export const HEARD_PROPS = 352;
 /** the last sweep's lamps: when the first comes on; how wide a lamp's pool flares as it lights, and what it settles to for the establishing frame (× its own reach) */
-const LAMPS_AT = 1.45, FLARE = 2.3, WIDE = 1.6;
+const LAMPS_AT = 1.18, FLARE = 2.3, WIDE = 1.6;
+/** what the sky's own light is held at for the establishing frame (kept restrained so the snow and warm pools stay rich); it eases to 1 after */
+const HOLD = 1.08;
+/** fog density & post haze scale during the establishing reveal so the outer village roofs stay crisp while distant slabs dissolve into night */
+const HOLD_FOG = 0.56, HOLD_HAZE = 0.40;
 interface Lamp { l: THREE.PointLight; d: number; at: THREE.Vector3; fire: THREE.Mesh[]; on: boolean; due: number; lit: number }
+interface ExtraGlow { meshes: THREE.Mesh[]; at: THREE.Vector3; on: boolean; due: number }
 
 export interface Lure { x: number; z: number; /** how much it builds round itself: half the side of the square (m) */ r: number; /** seconds between sounds */ every: number; /** till the next */ t: number; sound: 'fire' | 'knock' }
 export interface HeardOpts {
   /** where things made for the walk hang (the stage's root) */ root: THREE.Object3D;
   /** where the lights are (the scene): the moon is put out, the lamps wait to be heard */ lights: THREE.Object3D;
+  /** world Z north of which the north gate & outer roofs catch a crisp cold moonlight edge once the moon arrives */ moonRimZ?: number;
+  /** extra emissive-only voxel lanterns / windows (0 PointLights) lit in near-to-far order alongside the lamps */
+  extraGlows?: Array<{ meshes: THREE.Mesh[]; at: THREE.Vector3 }>;
   /** her feet */ pos: () => THREE.Vector3;
   /** the middle of the room (the mask is laid round it) */ cx: number; cz: number;
   lures: Lure[];
@@ -99,11 +110,17 @@ export class HeardOpening {
   /** the moon (and what else casts shadows) as it was; the lamps: as they were, and whether each is lit yet */
   private keys: Array<{ l: THREE.DirectionalLight; i: number }> = [];
   private skies: Array<{ l: THREE.Light; i: number }> = [];
-  private lamps: Lamp[] = []; private after = -1;
+  private lamps: Lamp[] = []; private extras: ExtraGlow[] = []; private after = -1;
+  private fog: THREE.FogExp2 | null = null; private fog0 = 0; private haze0 = 1;
   constructor(private o: HeardOpts) {
     const p = o.pos(); this.last.copy(p); this.follow.copy(p);
     heardBegin(o.cx, o.cz); HEARD.rise = RISE;
     HEARDU.uHeardHero.value.set(p.x, p.z, 1.0);
+    if (o.moonRimZ != null) HEARDU.uMoonRimZ.value = o.moonRimZ;
+    HEARDU.uMoonRim.value = 0;
+    const sc = o.lights as THREE.Scene;
+    if (sc.fog && (sc.fog as THREE.FogExp2).isFogExp2) { this.fog = sc.fog as THREE.FogExp2; this.fog0 = this.fog.density; }
+    this.haze0 = LOOK_TUNER.hazeMul;
     // the block she stands on, and the ones touching it
     heardPing(p.x, p.z, { max: 1.0, speed: RING_SPEED * 2, line: 0, late: 1 });
     // the world she hears has no moon: no key light (so no cast shadows), and no lamp until its own block is heard
@@ -112,16 +129,25 @@ export class HeardOpening {
       const dl = c as THREE.DirectionalLight, pl = c as THREE.PointLight;
       if (dl.isDirectionalLight && dl.castShadow) { this.keys.push({ l: dl, i: dl.intensity }); dl.intensity = 0; }
       else if (dl.isDirectionalLight || (c as THREE.HemisphereLight).isHemisphereLight) { this.skies.push({ l: dl, i: dl.intensity }); dl.intensity *= AMBIENT; }   // (so what she hears can be read without it)
-      else if (pl.isPointLight && !pl.userData.pad && pl.distance > 0.05) {
+      else if (pl.isPointLight && !pl.userData.pad && pl.distance > 0.05 && pl.intensity > 0.01) {
         // (their intensity flickers every frame, so a lamp is put out by its reach; a brazier's fire goes with its light)
         const k: Lamp = { l: pl, d: pl.distance, at: pl.getWorldPosition(new THREE.Vector3()), fire: brazierFlames(pl) ?? [], on: false, due: -1, lit: -1 };
         this.lamps.push(k); pl.distance = 0.01; for (const f of k.fire) f.visible = false;
       }
     });
+    for (const eg of o.extraGlows ?? []) {
+      for (const m of eg.meshes) m.visible = false;
+      this.extras.push({ meshes: eg.meshes, at: eg.at.clone(), on: false, due: -1 });
+    }
     this.off = onUpdate(dt => this.update(dt));
   }
   /** a lamp comes on (in the last sweep: with a flare — its pool of light starts wide and settles) */
   private light(k: Lamp, flare = false) { if (k.on) return; k.on = true; k.lit = flare ? 0 : -1; k.l.distance = k.d * (flare ? FLARE : 1); for (const f of k.fire) f.visible = true; }
+  private lightExtra(e: ExtraGlow) { if (e.on) return; e.on = true; for (const m of e.meshes) m.visible = true; }
+  private clarity(k: number) {
+    if (this.fog) this.fog.density = this.fog0 * (1 + (HOLD_FOG - 1) * k);
+    LOOK_TUNER.hazeMul = this.haze0 * (1 + (HOLD_HAZE - 1) * k);
+  }
   /** the flares settle (0.5 s to the wide pool the establishing frame keeps), and after the sweep ease back to what the lamps really are */
   private glow(dt: number) {
     if (this.after >= 0) this.after += dt;
@@ -132,9 +158,17 @@ export class HeardOpening {
       k.l.distance = k.d * (1 + (FLARE - 1 + (WIDE - FLARE) * s) * (1 - back));
       if (back >= 1) k.lit = -1;
     }
+    if (this.after >= 0) {
+      this.moon(1, HOLD + (1 - HOLD) * back, 1 - back);
+      this.clarity(1 - back);
+    }
     if (back >= 1) this.after = -1;
   }
-  private moon(k: number) { for (const m of this.keys) m.l.intensity = m.i * k; for (const s of this.skies) s.l.intensity = s.i * (AMBIENT + (1 - AMBIENT) * k); }
+  private moon(k: number, hold = HOLD, rim = k) {
+    for (const m of this.keys) m.l.intensity = m.i * k;
+    for (const s of this.skies) s.l.intensity = s.i * (AMBIENT + (hold - AMBIENT) * k);
+    if (this.o.moonRimZ != null) HEARDU.uMoonRim.value = rim;
+  }
   private update(dt: number) {
     if (this.dead) return;
     this.glow(dt);
@@ -143,8 +177,6 @@ export class HeardOpening {
     this.follow.lerp(p, Math.min(1, dt * 5)); this.wide += (Math.min(1, this.walked / 6.5) - this.wide) * Math.min(1, dt * 1.6);
     HEARDU.uHeardHero.value.set(p.x, p.z, 1.0);
     if (this.walking) this.walk(dt, p);
-    // (a fire she is drawn to is alight as soon as it is heard; the yard's own braziers are cold until the last sweep lights them)
-    if (this.closeT < 0) for (const k of this.lamps) if (!k.on && !k.fire.length && heardAt(k.at.x, k.at.z)) this.light(k);
     if (this.figT >= 0) this.beat(dt);
     if (this.closeT >= 0 && this.closing(dt)) return;
     heardUpdate(dt);
@@ -159,7 +191,7 @@ export class HeardOpening {
       //  ahead: what is up the lane stays dark, and only the road itself runs on a little toward the gate)
       // (the walls come in at about the third step, the houses behind them at the fifth)
       const m = Math.min(15.5, 5.8 + 1.9 * this.steps), n = Math.min(AHEAD, 3.6 + 1.3 * this.steps);
-      heardPing(p.x, p.z, { max: m, nz: n, speed: RING_SPEED, line: 0.5, late: 4 });
+      heardPing(p.x, p.z, { max: m, nz: n, speed: RING_SPEED, line: 0.55, late: 4 });
       heardPing(p.x, p.z, { max: n + 3.0, speed: RING_SPEED * 1.5, line: 0, late: 1, wx: 1.3 });   // (the road first)
       audio.any('ub_land2_', { gain: 0.15, rate: 1.12, jitter: 0.1, bus: 'hero' });
       for (let i = 0; i < 2; i++) audio.any('ui_tap', { gain: 0.045, rate: 0.72 + 0.1 * i, jitter: 0.06, delay: 0.2 + 0.13 * i });   // (blocks locking in)
@@ -209,13 +241,25 @@ export class HeardOpening {
     if (this.closeT >= 0 || !HEARD.on) return;
     this.walking = false; this.closeT = 0; this.closeAt.set(x, 0, z);
     HEARD.rise = 16; HEARDU.uHeardGlow.value = 0.5;
-    heardPing(x, z, { max: 80, speed: CLOSE_SPEED, line: 1, late: 1, chunk: 4 });
+    heardPing(x, z, { max: 80, speed: CLOSE_SPEED, line: 0.85, bold: true, late: 1, chunk: 4 });
     for (const f of this.figs) f.wallAt = Math.max(Math.abs(f.x - x), Math.abs(f.z - z)) / CLOSE_SPEED + 0.3;
-    // the lamps not yet alight come on one at a time once the ring has gone through: the yard's braziers from the near end
-    // up to the gate (left, right, left, right), then the ones beyond the walls
+    // the lamps and emissive lanterns come on one at a time, strictly near to far:
+    // near braziers (SW, SE) → far braziers (NW, NE) → north gate lanterns (left, right) → outer house lanterns → distant embers
+    const gateZ = (this.o.moonRimZ ?? -11.5) - 1.7;
+    const tierOf = (at: THREE.Vector3, fireN: number) =>
+      fireN === 0 ? 400
+      : fireN >= 2 ? (at.z > 0 ? 0 : 100)
+      : at.z > gateZ ? 200 : 300;
+    type Item = { kind: 'lamp'; k: Lamp; score: number } | { kind: 'extra'; e: ExtraGlow; score: number };
+    const items: Item[] = [
+      ...this.lamps.filter(k => !k.on).map(k => ({ kind: 'lamp' as const, k, score: tierOf(k.at, k.fire.length) - k.at.z * 0.5 + (k.at.x > x ? 0.5 : 0) })),
+      ...this.extras.filter(e => !e.on).map(e => ({ kind: 'extra' as const, e, score: tierOf(e.at, 1) - e.at.z * 0.5 + (e.at.x > x ? 0.5 : 0) })),
+    ].sort((a, b) => a.score - b.score);
     let n = 0;
-    const rank = (k: Lamp) => (k.fire.length ? 0 : 100) - k.at.z + (k.at.x > x ? 0.5 : 0);
-    for (const k of this.lamps.filter(k => !k.on).sort((a, b) => rank(a) - rank(b))) k.due = LAMPS_AT + 0.15 * n++;
+    for (const it of items) {
+      const due = LAMPS_AT + 0.105 * n++;
+      if (it.kind === 'lamp') it.k.due = due; else it.e.due = due;
+    }
     // a low swell under it, and the blocks landing: a run of taps climbing in pitch
     audio.tone(58, 1.6, { to: 30, gain: 0.5 });
     for (let i = 0; i < 18; i++) audio.any('ui_tap', { gain: 0.07 + 0.004 * i, rate: 0.6 + 0.045 * i, delay: 0.1 + 0.1 * i });
@@ -234,10 +278,13 @@ export class HeardOpening {
       if (s >= 3) { f.gone = true; f.m.visible = false; } else if (s >= 0) f.m.geometry.setDrawRange(COVER[s + 1] * 72, Infinity);
     }
     for (const k of this.lamps) if (!k.on && k.due >= 0 && t >= k.due) { this.light(k, true); audio.any('ub_fire_', { gain: 0.2, jitter: 0.08 }); }
+    for (const e of this.extras) if (!e.on && e.due >= 0 && t >= e.due) { this.lightExtra(e); audio.any('ub_fire_', { gain: 0.14, jitter: 0.08 }); }
     if (t > LAMPS_AT) HEARD.bloom = true;
-    // the moon comes up in four steps while they light
-    this.moon(Math.floor(Math.max(0, Math.min(1, (t - 1.4) / 0.8)) * 4) / 4);
-    if (t > 1.9) heardAll(2);
+    // the moon (and its cold roof rim) comes up in four steps while the lamps light; fog clears so outer roofs stay crisp
+    const mk = Math.floor(Math.max(0, Math.min(1, (t - 1.35) / 0.78)) * 4) / 4;
+    this.moon(mk);
+    this.clarity(mk);
+    if (t > 1.85) heardAll(2);
     if ((HEARD.pending === 0 && t > 2.3) || t > 2.9) { this.finish(); return true; }
     return false;
   }
@@ -246,13 +293,21 @@ export class HeardOpening {
     this.walking = false; this.figT = -1; this.closeT = -1;
     for (const f of this.figs) { f.m.removeFromParent(); f.m.geometry.dispose(); (f.m.material as THREE.Material).dispose(); }
     this.figs.length = 0;
-    this.moon(1); for (const k of this.lamps) this.light(k);
+    // (cut short before the sweep: everything as it really is, at once; after the sweep: the frame it ended on, easing back)
+    const swept = this.lamps.some(k => k.lit >= 0);
+    this.moon(1, swept ? HOLD : 1, swept ? 1 : 0);
+    this.clarity(swept ? 1 : 0);
+    for (const k of this.lamps) this.light(k);
+    for (const e of this.extras) this.lightExtra(e);
     if (HEARD.on) heardEnd();
-    if (this.after < 0 && this.lamps.some(k => k.lit >= 0)) this.after = 0;
+    if (this.after < 0 && swept) this.after = 0;
   }
   dispose() {
     if (this.dead) return;
     this.finish(); this.dead = true; this.off();
     for (const k of this.lamps) { k.l.distance = k.d; for (const f of k.fire) f.visible = true; }
+    for (const e of this.extras) for (const m of e.meshes) m.visible = true;
+    this.moon(1, 1, 0); this.clarity(0);
+    HEARDU.uMoonRim.value = 0;
   }
 }

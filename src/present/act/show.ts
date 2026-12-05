@@ -66,7 +66,7 @@ import { Timeline, type V, type CineShot, type CamKey } from './timeline';
 import { resetWalk } from './heroWalk';
 import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, fengFieldIntroShots, fengFieldExitShots, huanyueFieldIntroShots, huanyueFieldExitShots, luzhaoFieldIntroShots, luzhaoFieldExitShots, hideoutApproachShots, duwuMissingOpenShots, duwuMissingGateApproachShots, duwuMemorialOpenShots, type CineHost, type FieldNpcActor } from './cutscenes';
 import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
-import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
+import { fallShots, snowShots, dawnShots, snapDawn, loadShots, brazier, lantern, getUpPose, drapeOver, GETUP_STEP, Kneel, KNEEL_ARMS, CuiInspect, cuiKneelDefeatPose, bossKneelDefeatPose, bossDefiantPose, poseWallVault, heroHoldThroatPose, heroSitFirePose, heroHandOnHiltPose, heroPutHatPose, heroKneelBesidePose, duwuRecoilPose, poseFoeBladeBlock, npcWarmPose, duwuPoisonPose, duwuDieShots, endingWalkShots, type PrologueHost, type VaultPhase } from './prologue';
 import { AllyGeneral, GENERAL_REGIONS, type AllyHost } from './foes/generals_ai';
 import { coldOpenShots, coldCardShots, compoundColdOpenShots, compoundColdOpenModelDefs, BlindPOV } from './coldopen';
 import { Barks } from './barks';
@@ -155,7 +155,7 @@ import { MANUALS } from './manuals';
 import { fillVals } from './cards';
 import { Hero, QI_LINK, type HeroWorld } from './hero';
 import { Tutorial, type LessonId } from './tutorial';
-import { HeardOpening, heardOpeningOn, HEARD_AHEAD, setHeardOpening, HEARD_WALK_SPEED, HEARD_WALK_DIST, type Lure } from './heardOpening';
+import { HeardOpening, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening, HEARD_WALK_SPEED, HEARD_WALK_DIST, type Lure } from './heardOpening';
 import { RewardFeed } from './rewardFeed';
 import { Duel, type DuelHost } from './qte';
 /** 11-17: the 刀谱 links the first few openings of which are slowed down to teach them (二段跳 is no link; 穿风斩 / 劈山 / 回锋斩 are known from the start) */
@@ -624,7 +624,7 @@ export class ActShow {
   /** act-34: a room built ahead of time (prepRoom), waiting to be put up; buildRoom uses it when it is the room asked for */
   private ahead: AheadRoom[] = [];
   private aheadTurn = 0;
-  private pre: (Room & { locale: string }) | null = null;
+  private pre: (Room & { locale: string; seed?: number | null }) | null = null;
   /** Steam PC title-screen async pre-warm of `compound-snow` Opening CG stage + actor templates so title-slash splits instantly */
   private preCompound: PreparedStage | null = null;
   private preCompoundJob: Promise<PreparedStage | null> | null = null;
@@ -813,7 +813,9 @@ export class ActShow {
   }
   /** the prologue's first room as buildRoom will ask for it (so the title can build it ahead) */
   private prologueRoomIn(): RoomIn {
-    return { ...PRO_ROOM_IN, forceSpec: { ...PRO_ROOM.spec } };
+    // (12-05 the black walk: its props are one chosen arrangement — things standing either side of the lane from the second
+    //  step on; the old way in keeps a fresh arrangement every time)
+    return { ...PRO_ROOM_IN, forceSpec: { ...PRO_ROOM.spec }, seed: heardOpeningOn() ? this.forceSeed ?? HEARD_PROPS : this.forceSeed };
   }
   /** the prologue's first room: the snowy village at night, a few sentries; then the temple (leave() moves prologue to 2) */
   async startPrologue(pov?: BlindPOV | null, onReady?: () => void) {
@@ -827,7 +829,12 @@ export class ActShow {
     this.baseFoe.aggression = TUNE.aggression;
     this.plan = { type: 'fight', locale: PRO_ROOM.locale, reward: null, waves: PRO_ROOM.waves };
     this.locale = PRO_ROOM.locale; this.forceSpec = { ...PRO_ROOM.spec };
+    // (the room the title built ahead was laid out for the opening that was chosen then)
+    const seed0 = this.forceSeed, heardSeed = heardOpeningOn() ? seed0 ?? HEARD_PROPS : seed0;
+    if (this.pre && this.pre.seed !== heardSeed) { this.pre.prep.drop(); this.pre = null; }
+    this.forceSeed = heardSeed;
     const loading = this.buildRoom(true); if (loading) await loading;
+    this.forceSeed = seed0;
     const fromMem = !!pov;
     if (fromMem) {
       GRADE.memory = 1;
@@ -1183,7 +1190,37 @@ export class ActShow {
     const ng = this.arena?.gates.find(g => g.along === 'x' && g.out[1] < 0);
     if (ng) lures.push({ x: ng.x, z: ng.z + 0.4, r: 3.0, every: 4.2, t: 1.4, sound: 'knock' });
     const rcx = (PLAY.x0 + PLAY.x1) / 2, rcz = (PLAY.z0 + PLAY.z1) / 2;
-    const ho = this.heard = new HeardOpening({ root: this.stage!.root, lights: scene, pos: () => h.pos, cx: rcx, cz: rcz, lures });
+    // lamps for the last frame, so the eye travels near to far (4 yard braziers + only 2 added PointLights = 6 total active
+    // warm lights, staying inside the mobile-high 6-light cap):
+    // - 2 voxel hanging lanterns flanking the north gate sharing 1 warm PointLight at the gate archway;
+    // - 3 voxel hanging lanterns with timber eaves-caps beyond the north wall sharing 1 warm PointLight washing the outer eaves.
+    const extraGlows: Array<{ meshes: THREE.Mesh[]; at: THREE.Vector3 }> = [];
+    if (ng) {
+      const root = this.stage!.root, gx = ng.w / 2 + 0.82;
+      const gL = lantern(ng.x - gx, 2.55, ng.z + 0.78, { arm: [0, -0.5], lightOff: [gx, 0.35, 0.55], lightI: 6.5, lightD: 12.5, lightDecay: 1.45 });
+      const gR = lantern(ng.x + gx, 2.55, ng.z + 0.78, { arm: [0, -0.5], noLight: true });
+      root.add(gL.g, gR.g);
+      extraGlows.push({ meshes: [gR.body], at: V3(ng.x + gx, 2.55, ng.z + 0.78) });
+      try {
+        const ray = new THREE.Raycaster(), down = V3(0, -1, 0); ray.far = 60;
+        const topAt = (x: number, z: number) => { ray.set(V3(x, 40, z), down); const hit = ray.intersectObject(root, true)[0]; return hit ? hit.point.y : 0; };
+        const outerSpots: Array<[number, number, number, boolean]> = [
+          [-5.6, 2.1, 4.45, false],   // left outer eave lantern (owns the 1 shared outer warm PointLight)
+          [ 5.3, 2.9, 4.85, true],    // right outer eave lantern (staggered higher & deeper)
+          [-9.2, 6.0, 5.35, true],    // far-left upper roofline lantern (emissive only, 4th depth layer)
+        ];
+        for (const [ox, d, ly, noL] of outerSpots) {
+          const x = ng.x + ox, z = ng.z - d, y0 = topAt(x, z);
+          const poleY = y0 > ly - 0.6 ? Math.max(0, ly - 1.4) : Math.min(y0, 0.6);
+          const lan = lantern(x, ly, z + 0.55, noL
+            ? { arm: [0, -0.55], pole: poleY, roof: true, scale: 1.2, noLight: true }
+            : { arm: [0, -0.55], pole: poleY, roof: true, scale: 1.25, lightOff: [-ox, 0.7, -1.0], lightI: 10.5, lightD: 24, lightDecay: 1.2 });
+          root.add(lan.g);
+          if (noL) extraGlows.push({ meshes: [lan.body], at: V3(x, ly, z + 0.55) });
+        }
+      } catch (e) { console.warn('[heard] no lanterns beyond the wall', e); }
+    }
+    const ho = this.heard = new HeardOpening({ root: this.stage!.root, lights: scene, pos: () => h.pos, cx: rcx, cz: rcz, lures, moonRimZ: ng ? ng.z + 1.1 : -11.5, extraGlows });
     this.heardWalk = true; this.heardGoalZ = stopZ;
     shot('act', () => this.camPose(), { cut: true, speed: 8 });
     this.timeline.card({ text: '七年后 · 许都冬', at: 0.6, hold: 2.4 });   // (bottom right: she is in the lower middle of this frame)
@@ -1204,9 +1241,9 @@ export class ActShow {
         const c = back(d); probe.position.set(c.pos[0], c.pos[1], c.pos[2]); probe.lookAt(c.look[0], c.look[1], c.look[2]); probe.updateMatrixWorld(true);
         if (jumpers.every(j => [0, 2.4].every(y => { const q = V3(j.from.x, y, j.from.z).project(probe); return Math.abs(q.x) < 0.8 && Math.abs(q.y) < 0.68; }))) { D = d; break; }
       }
-      // the whole village, for when it stands there: the same line up the lane, from above and beyond its south end — the yard
-      // with a fire in each corner, the walls, the houses behind them, her small in the middle of it; then in a little as they come
-      const estab = (k: number): CamKey => ({ pos: [rcx, 9.6 - 1.3 * k, PLAY.z1 + 13 - 4.5 * k] as V, look: [rcx, 0.6 + 0.5 * k, rcz + 0.5 - 2.5 * k] as V, fov: 46 });
+      // the whole village, for when it stands there: lower & slightly closer so the north gatehouse and layered village roofs beyond
+      // rise clearly into the upper half while all four yard braziers and Liu Bai frame cleanly below; then closes in as they vault
+      const estab = (k: number): CamKey => ({ pos: [rcx, 6.35 - 0.65 * k, PLAY.z1 + 11.9 - 4.2 * k] as V, look: [rcx, 1.72 - 0.15 * k, rcz - 8.0] as V, fov: 47 });
       // she stands, comes round to face up the lane, and her head turns to each of them as he is heard
       let headYaw = 0;
       const hark = (_t: number, dt: number) => {
@@ -5780,7 +5817,7 @@ export class ActShow {
     try {
       // act-37: a new game opened on 寒山坞 (the cold open); act-40: with the cold open as black cards, the snowy village of 「七年后」 is
       // the first place again — built now, exactly as startPrologue will ask for it
-      if (COLD_AS_CARDS) { const r = prepRoom(this.prologueRoomIn()); this.pre = { ...r, locale: PRO_ROOM.locale }; warm(r.prep.root); }
+      if (COLD_AS_CARDS) { const pin = this.prologueRoomIn(), r = prepRoom(pin); this.pre = { ...r, locale: PRO_ROOM.locale, seed: pin.seed ?? null }; warm(r.prep.root); }
       else { const r = prepRoom(COLD_ROOM); this.pre = { ...r, locale: 'hs_forge' }; warm(r.prep.root); }
     } catch (e) { console.warn('[act] prefetch failed', e); }
     setStage(keep.big, keep.k);
