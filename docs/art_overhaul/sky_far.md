@@ -99,3 +99,29 @@
 - `npm run typecheck`：通过（0 error）
 - `npx vitest run tests/roomMaps.test.ts tests/airwalls.test.ts tests/roomShape.test.ts`：307 / 307 通过
 - 全部交付截图捕获过程控制台 0 报错（`errs=0`）
+
+---
+
+## 六、天空弧形色带与云带小修（Task 12 · `feat/art-sky2`）
+
+### 问题根因
+低机位抬头镜头（Boss 亮相、转场、雨夜/雪夜仰视、大招收招）下，原 `skyDome.ts` 存在两处弧形失真：
+1. **天空色带与 2D 像素云带**：着色器按每像素 3D 视线的球面仰角 `el = asin(d.y)` 分层；恒定非零仰角在透视像平面上为圆锥曲线，大仰角/广角下呈现一圈圈同心弧，像扣在头顶的穹顶天花板，且云带竖向缝隙向天顶倾斜。
+2. **3D 体素云环（`voxelClouds`）**：原 26 朵体素云按同心圆排布（`yaw = a` 切向旋转并绕 Y 轴公转），仰视时左右云块斜倾成绕头顶的圆环。
+
+### 改动说明（仅改 `src/present/look/skyDome.ts`）
+- **屏幕水平色带（`SKY_VS` / `SKY_FS` + `dome.onBeforeRender`）**：
+  - 渲染前通过 `dome.onBeforeRender` 从当前渲染相机的 `matrixWorld` 与 `projectionMatrix` 读取镜头中轴俯仰 `camPitch`、方位 `camYaw` 及投影缩放/偏移（`uSkyCam`、`uSkyCamX`，兼容 `CAM.shift` 与任意高宽比/FOV）。
+  - 片段着色器以 `elFlat = camPitch + atan(yView)`、`azFlat = camYaw + atan(xView)` 替代球面 `(el, az)` 计算 6 阶色带与 2D 像素云带：在 `elFlat = 0` 处与真实 3D 地平线（`d.y = 0`）全宽重合，上方所有色带与阶梯云保持横平竖直；抬头时地平线色带随俯仰下移、高天色露出，左右转向时色带不晃动。
+  - 日 / 月像素圆盘与星点仍使用真实 3D 世界方向 `vDir` / `uMoonDir`，保持世界空间固定位置不变。
+  - 纯 WebGL1 / GLSL ES 1.00 语法，无 `dFdx` / `dFdy`，不增加任何 Draw Call。
+- **3D 体素云列（`buildVoxelCloudMesh` + `CLOUD_VS`）**：
+  - 将原双同心圆云环改为严格世界轴对齐（`yaw = 0` / `π/2`）的远处前后错开水平云列（北向 3 排 11 朵 + 东西两翼各 2 排 4 朵，共 19 朵、456 三角面，单 Draw Call，比原版减少 168 面）；`CLOUD_VS` 改用基于云中心属性 `aDriftMeta` 的刚体平行漂移与无缝环绕，消除倾斜圆环感。
+  - 俯视战斗机位（`camera.position.y >= 10.5`）继续隐藏 `voxelClouds`，零开销、画面不变。
+
+### 验收结果
+- 验收对照图（`%TEMP%\ub_art\sky2\`）：
+  - `ARC.jpg`（2828×824，每格 704×396）：白门楼、据点雨天、北道雪夜、黄巾黄昏四关仰角 +10° 改前 / 改后上下对照，色带与云列全部横平竖直、零同心弧。
+  - `TOPDOWN.jpg`（2828×824）：四关俯视战斗帧改前 / 改后对照，画面无变化、Draw Call 不增加。
+- 着色器与质量检查：`__dh.gfx().renderer.info.programs` 在高/低画质下均 `0` 编译失败，控制台 `0` 报错。
+- 自动化校验：`npm run typecheck` 通过，`tests/roomMaps.test.ts`、`tests/airwalls.test.ts`、`tests/roomShape.test.ts` 全部通过。
