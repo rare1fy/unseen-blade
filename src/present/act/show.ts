@@ -10795,9 +10795,13 @@ export class ActShow {
     budgetOf: (f: Foe, mul?: number) => number,
   ): Promise<boolean> {
     const live = this.foes.filter(f => f.st !== 'dead' && f.pos.distanceTo(h.pos) < 13.5);
+    // A19: the leap carries her to open ground on the lens's side of them — the blade comes down THERE, the fissure runs from her
+    // through them, and when she turns her back on it they are behind her in the closing shot
+    const T_REL = 0.5, T_OFF = -0.3;
+    const p0 = h.pos.clone(), land = this.ultSpot(h, live.slice().sort((a, b) => a.pos.distanceTo(h.pos) - b.pos.distanceTo(h.pos)).slice(0, 5), T_REL, T_OFF) ?? h.pos.clone();
     if (live.length) {
-      live.sort((a, b) => a.pos.distanceTo(h.pos) - b.pos.distanceTo(h.pos));
-      const d = live[0].pos.clone().sub(h.pos).setY(0);
+      live.sort((a, b) => Math.hypot(a.pos.x - land.x, a.pos.z - land.z) - Math.hypot(b.pos.x - land.x, b.pos.z - land.z));
+      const d = live[0].pos.clone().sub(land).setY(0);
       if (d.lengthSq() > 1e-4) h.a.yaw = Math.atan2(d.x, d.z);
     }
     const dir = V3(Math.sin(h.a.yaw), 0, Math.cos(h.a.yaw));
@@ -10820,8 +10824,10 @@ export class ActShow {
         : k < 0.76 ? 1.92 - ((k - 0.46) / 0.30) * 0.10
         : 1.82 * (1 - ((k - 0.76) / 0.24) ** 2);
       h.y = Math.max(0, hY);
-      h.a.root.position.y = h.pos.y + h.y;
-    }, () => { h.y = 0; h.a.root.position.y = h.pos.y; }, { real: true });
+      const m = Math.min(1, k / 0.8), e = m * m * (3 - 2 * m);
+      h.pos.set(p0.x + (land.x - p0.x) * e, h.pos.y, p0.z + (land.z - p0.z) * e);
+      h.a.root.position.set(h.pos.x, h.pos.y + h.y, h.pos.z);
+    }, () => { h.y = 0; h.pos.set(land.x, h.pos.y, land.z); h.a.root.position.copy(h.pos); }, { real: true });
     for (let i = 0; i < 10; i++) {
       addBlock(h.pos.clone().setY(0.6 + i * 0.22), {
         size: 0.18, v: V3((Math.random() - 0.5) * 2.4, 2.6, (Math.random() - 0.5) * 2.4),
@@ -10871,18 +10877,37 @@ export class ActShow {
       this.hitFoe(f, dmg0, origin.clone(), { knock: 0.6, heavy: true, kind: 'ultTick', poiseMul: 3.2, stagger: isBoss(f) ? 0.5 : 1.4 });
     }
 
-    // Phase 3: 3 rhythmic escalating stair-stepped voxel lightning strikes (0.10s -> 0.14s -> 0.24s dramatic climax!)
+    // A19 收招 (the closing clock starts with the blade in the ground): she leans back against it — it tears out with the first
+    // bolt — is dragged low round her as she turns her back on the fissure, the second bolt — and comes down across both her
+    // shoulders as the last and greatest falls behind her: the knees take it. Then she straightens and turns an ear to them
+    const E = ULT_END.thunder, cl = this.ultClosing(h, 'thunder', 0.06);
+    const struck = [...budgets.keys()];
+    const aim = struck.filter(f => f.st !== 'dead').map(f => f.pos);
+    const yaw0 = h.a.yaw, yawEnd = this.ultFrame(h, { foes: aim.length ? aim : [origin.clone().addScaledVector(dir, 4.5)], rel: T_REL, off: T_OFF, lookY: 1.08 });
+    let dYaw = Math.atan2(Math.sin(yawEnd - yaw0), Math.cos(yawEnd - yaw0)); if (dYaw < 0 && dYaw > -2.6) dYaw += 0;   // (the short way round)
+    const turn = anim(99999, () => {
+      if (aborted() || cl.act !== h.a.act) { turn.dead = true; return; }
+      const k = Math.max(0, Math.min(1, (cl.t - E.tear) / (E.heave - E.tear))), e = k * k * (3 - 2 * k);
+      h.a.yaw = yaw0 + dYaw * e; h.a.root.rotation.y = h.a.yaw;
+      if (cl.t >= E.heave) turn.dead = true;
+    }, undefined, { real: true });
+    after(0.12, () => { if (!aborted()) this.ultShotIn(0.6); }, { real: true });
+    // 3 rhythmic escalating stair-stepped voxel lightning strikes: on the tear, on the drag, and the last with the blade on her shoulders
     const boltDists = [2.6, 5.6, 8.8];
-    const boltWaits = [0.10, 0.14, 0.24];
+    const boltAt = [E.tear, E.drag, E.click];
     for (let bi = 0; bi < boltDists.length; bi++) {
-      await waitReal(boltWaits[bi]);
+      await cl.until(boltAt[bi]);
       if (aborted()) { restoreGrade(); return false; }
       const isLast = bi === boltDists.length - 1;
       const bp = origin.clone().addScaledVector(dir, boltDists[bi]).addScaledVector(side, bi === 1 ? -0.35 : 0.3);
       voxLightningBolt(bp, { height: isLast ? 10.6 : 9.0, coreCol: 0xfff4c0, rimCol: isLast ? 0xebaa32 : 0xd8a03c, life: isLast ? 0.68 : 0.54, radius: isLast ? 2.9 : 2.1 });
       if (isLast) voxShockDustRing(bp, 1.4, 3.8, 3);
       cue('thunder', isLast ? 1.25 : 1.05); cue('boom', isLast ? 0.9 : 0.7);
-      this.flashScreen(isLast ? 0.16 : 0.10, 0xfff2cc); this.camPunch(isLast ? 0.10 : 0.06); shake((isLast ? 0.72 : 0.52) * TUNE.shake);
+      this.flashScreen(isLast ? 0.12 : 0.08, 0xfff2cc); this.camPunch(isLast ? 0.06 : 0.04); shake((isLast ? 0.6 : 0.45) * TUNE.shake);
+      if (bi === 0) {   // the blade leaves the ground: stone and dust come up with it
+        voxDustPlume(origin.clone().addScaledVector(dir, 0.5), 7, { r: 0.5, spd: 2.4, up: 1.6, size: 0.14, life: 0.4, dir: dir.clone().negate() });
+        cue('wallBreak', 0.5, 1.3);
+      }
       for (const f of this.foes.slice()) {
         if (f.st === 'dead') continue;
         if (Math.hypot(f.pos.x - bp.x, f.pos.z - bp.z) <= 3.3 + f.d.r) {
@@ -10890,26 +10915,26 @@ export class ActShow {
           const dmg = Math.max(1, Math.round(tot * (isLast ? 0.44 : 0.33)));
           this.hitFoe(f, dmg, bp.clone(), { knock: 2.2, heavy: true, kind: isLast ? 'ult' : 'rel', poiseMul: 3.6 });
           if ((f.st as string) !== 'dead' && !isBoss(f)) f.airV = Math.max(f.airV ?? 0, 5.2);
+          if (!struck.includes(f)) struck.push(f);
         }
       }
     }
-    hitstop(0.16); this.splitScreen(0.75); this.platform.vibrate('heavy');
-
-    // Phase 4: Stylish Ending — heave the massive Mo-Dao onto the right shoulder with residual sparks dying out!
-    h.a.play(new Action('ultEnd_thunder', 0.86, 0.46));
-    anim(0.24, k => { this.ultCamK = 0.42 + 0.30 * k; }, undefined, { real: true });
-    await waitReal(0.36);
-    if (aborted()) { restoreGrade(); return false; }
-    cue('bladeRing', 0.65, 0.82);
-    for (let k = 0; k < 5; k++) {
-      addBlock(h.pos.clone().setY(1.6 + k * 0.12).addScaledVector(side, 0.25), {
-        size: 0.09, v: V3((Math.random() - 0.5) * 1.4, 0.8 + Math.random() * 1.0, (Math.random() - 0.5) * 1.4),
-        col: k % 2 ? 0xffe488 : 0xc090ee, glow: true, bright: 1.32, life: 0.36, shrink: 0.22, grav: 3,
-      });
+    turn.dead = true; h.a.yaw = yaw0 + dYaw; h.a.root.rotation.y = h.a.yaw;
+    // the blade is on her shoulders: the weight of it, a last crawl of sparks along the steel
+    hitstop(ULT_END.stop); slowmo(ULT_END.stop + ULT_END.hold - 0.2, 0.3); this.splitScreen(0.5); this.platform.vibrate('heavy');
+    cue('bladeRing', 0.7, 0.82); cue('land', 0.8, 0.8);
+    this.ultLanded(h, 0xe4ad3e, 0xfff0c0, 0.55);
+    {
+      const sh = h.pos.clone().setY(h.pos.y + 1.42), lf = V3(Math.cos(h.a.yaw), 0, -Math.sin(h.a.yaw));   // (her left: the blade lies along it)
+      for (let k = 0; k < 6; k++) {
+        addBlock(sh.clone().addScaledVector(lf, -0.3 + k * 0.26), {
+          size: 0.07, v: V3((Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.9, (Math.random() - 0.5) * 0.8),
+          col: k % 2 ? 0xffe488 : 0xc090ee, glow: true, bright: 1.32, life: 0.3, shrink: 0.2, grav: 3,
+        });
+      }
     }
-    await waitReal(0.34);
-    anim(0.55, k => { storm(1 - k); this.ultCamK = 0.72 * (1 - k); }, restoreGrade, { real: true });
-    return true;
+    anim(0.32, k => storm(1 - 0.55 * k), undefined, { real: true });
+    return this.ultHold(h, cl, 'thunder', k => storm(0.45 * k), restoreGrade, aborted, struck);
   }
 
   /** 霜鳞短刃专属大招「千霜影杀」: 急旋钉针→寒丝拉满屏息→三段提速残影穿梭→旋指拭霜触发全屏实心冰块齐爆 */
