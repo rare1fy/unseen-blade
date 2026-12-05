@@ -11459,13 +11459,33 @@ export class ActShow {
       }
     }
     // (the screen-wide flash and split kept small: the frame is hers. The ink lifts with the cut — the colour comes back on her)
-    hitstop(ULT_END.stop); slowmo(ULT_END.stop + ULT_END.hold - 0.2, 0.28); shake(0.5 * TUNE.shake); this.flashScreen(0.10, 0xfff4dc); this.splitScreen(0.5);
+    hitstop(ULT_END.stop); slowmo(ULT_END.stop + ultEndHold('hanshan') - 0.2, 0.28); shake(0.5 * TUNE.shake); this.flashScreen(0.10, 0xfff4dc); this.splitScreen(0.5);
     cue('ultSlash', 1.2); cue('hitIai', 1, 1); cue('boom', 0.6); this.platform.vibrate('heavy');
     this.ultLanded(h, 0xf2e2b8, 0xfffaf0);
     anim(0.32, k => ink(1 - 0.6 * k), undefined, { real: true });
+    // (as the blade drops to hang by its own weight, its tip lightly grazes the dirt behind her right heel — tiny scuff & pale dust)
+    const holdMarks: Array<[number, () => void]> = [[E.click + E.graze, () => {
+      h.a.root.updateMatrixWorld(true);
+      const tip = h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, 1.19)) : h.pos.clone().addScaledVector(right, 0.9).addScaledVector(fwd, -0.8);
+      const gy = h.pos.y + 0.025;
+      const gDir = right.clone().multiplyScalar(0.55).addScaledVector(fwd, -0.83).normalize();
+      for (let i = 0; i < 3; i++) {
+        addBlock(V3(tip.x - gDir.x * (0.045 * i), gy, tip.z - gDir.z * (0.045 * i)), {
+          size: 0.036, v: V3(0, 0, 0), col: i === 1 ? 0x6c5a44 : 0x826d52, bright: 0.92, life: 1.5, shrink: 0.08, drag: 8, grav: 0, floor: gy,
+        });
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.4;
+        addBlock(V3(tip.x + Math.cos(a) * 0.03, gy + 0.02, tip.z + Math.sin(a) * 0.03), {
+          size: 0.030 + (i % 2) * 0.012,
+          v: V3(gDir.x * (0.35 + i * 0.06) + Math.cos(a) * 0.25, 0.36 + (i % 3) * 0.14, gDir.z * (0.35 + i * 0.06) + Math.sin(a) * 0.25),
+          col: i % 2 ? 0xe4d7ba : 0xcfbe9c, bright: 1.05, life: 0.72 + (i % 3) * 0.12, shrink: 0.25, drag: 3.2, grav: 2.6, floor: gy,
+        });
+      }
+    }]];
     // (the blade at the hip, last: only now the light sound of it going home)
-    const marks: Array<[number, () => void]> = [[E.click + ULT_END.hold + E.tuck - 0.03, () => cue('sheathe', 0.55, 1.1)]];
-    return this.ultHold(h, cl, 'hanshan', k => ink(0.4 * k), restoreGrade, aborted, targets, marks);
+    const marks: Array<[number, () => void]> = [[E.click + ultEndHold('hanshan') + E.tuck - 0.03, () => cue('sheathe', 0.55, 1.1)]];
+    return this.ultHold(h, cl, 'hanshan', k => ink(0.4 * k), restoreGrade, aborted, targets, marks, holdMarks);
   }
 
   /** Pure 3D axis-aligned voxel square shockwave ring (calibrated to normal-attack luminosity baseline). */
