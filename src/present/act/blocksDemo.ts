@@ -40,20 +40,25 @@ export function blocksDemo(blocks: Blocks, props: Breakables | null, at: THREE.V
     if (s) { const p = blocks.addMass({ build: pole, x: s[0], z: s[1], solid: { hx: 0.25, hz: 0.25 } }); if (p) { after(0.4, () => blocks.topple(p, { dir: [1, 0.25], then: 'shatter' })); done.push('topple: a watch-pole'); } }
   }
   if (want('floor')) {
-    // slabs over the nearest pit, then they give way one after the other
-    let best: [number, number] | null = null, bd = 16;
-    if (grid) for (let j = 0; j < grid.nz; j++) for (let i = 0; i < grid.nx; i++) if (grid.kind(i, j) === PIT) { const x = grid.cx(i), z = grid.cz(j), d = Math.hypot(x - at.x, z - at.z); if (d < bd && d > 1.2) { bd = d; best = [x, z]; } }
+    // slabs over the widest stretch of pit near her, then they give way one after the other
+    let best: [number, number] | null = null, bs = 0;
+    if (grid) for (let j = 0; j < grid.nz; j++) for (let i = 0; i < grid.nx; i++) if (grid.kind(i, j) === PIT) {
+      const x = grid.cx(i), z = grid.cz(j), d = Math.hypot(x - at.x, z - at.z); if (d > 18 || d < 1.2) continue;
+      let n = 0; for (let v = -2; v <= 1; v++) for (let u = -3; u <= 2; u++) if (grid.kind(i + u, j + v) === PIT) n++;
+      const sc = n - d * 0.05; if (sc > bs) { bs = sc; best = [x, z]; }
+    }
     if (grid && best) {
-      const T = 0.98, bx = Math.round(best[0] / T) * T, bz = Math.round(best[1] / T) * T, kindPit = grid.pitAt(best[0], best[1]) ?? 'ditch'; let n = 0;
-      for (let i = -1; i <= 1; i++) for (let k = -1; k <= 0; k++) {
-        const r = { x0: bx + i * T - T / 2, x1: bx + i * T + T / 2, z0: bz + k * T - T / 2, z1: bz + k * T + T / 2 };
+      // (a slab is two grid cells a side, laid on the grid's own lines so that it covers whole cells)
+      const G = grid.cx(1) - grid.cx(0), T = G * 2, bx = best[0] + G / 2, bz = best[1] + G / 2, kindPit = grid.pitAt(best[0], best[1]) ?? 'ditch'; let n = 0, first: [number, number] | null = null;
+      for (let i = -2; i <= 1; i++) for (let k = -1; k <= 0; k++) {
+        const r = { x0: bx + i * T, x1: bx + i * T + T, z0: bz + k * T, z1: bz + k * T + T };
         let over = true; for (const [u, v] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) if (grid.at(r.x0 + u * T, r.z0 + v * T) !== PIT) over = false;
         if (!over) continue;
         const p = blocks.addFloor({ rect: r, pit: kindPit, top: (ix, iz) => ((Math.floor(ix / 7) + Math.floor(iz / 7)) & 1 ? 0x8a8478 : 0x7c766c) });
-        if (p) { blocks.sink(p, { delay: 1.2 + n * 0.45, warn: 0.9 }); n++; }
+        if (p) { blocks.sink(p, { delay: 1.2 + n * 0.45, warn: 0.9 }); n++; first ??= [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]; }
       }
-      done.push(`floor: ${n} slabs over the ${kindPit} at ${best[0].toFixed(1)}, ${best[1].toFixed(1)}`);
-    } else done.push('floor: no pit within 16 m (a floor slab needs a baked pit under it)');
+      done.push(`floor: ${n} slabs over the ${kindPit} at ${(first ?? best)[0].toFixed(2)}, ${(first ?? best)[1].toFixed(2)}`);
+    } else done.push('floor: no pit within 18 m (a floor slab needs a baked pit under it)');
   }
   if (want('scar')) {
     const s = spot(0, 2.2); if (s) { blocks.scar(s[0], s[1], 'slam', { r: 1.3 }); blocks.scar(s[0] + 2.4, s[1], 'line', { dir: [0.2, 1], len: 2.4 }); done.push('scar: a slam ring and a cleave line'); }

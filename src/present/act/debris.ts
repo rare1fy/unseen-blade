@@ -172,10 +172,12 @@ export class DebrisPool {
             b.y = b.floor + lowest; b.bounces++;
             const sp = Math.hypot(b.vx, b.vz);
             if (b.light || (b.vy > -2.6 && sp < 1.6) || b.bounces >= 3) {
-              // comes to rest lying flat: the most upright of its axes turns to straight up
+              // comes to rest lying flat: the most upright of its axes turns to straight up — a short axis far sooner than a long
+              // one (a length of cane lies down, it does not stand on its end)
               b.rest = true; b.vx = b.vy = b.vz = 0; b.wx = b.wy = b.wz = 0;
-              _m.makeRotationFromQuaternion(b.q); const e = _m.elements, ys = [e[1], e[5], e[9]];
-              let k = 0; if (Math.abs(ys[1]) > Math.abs(ys[k])) k = 1; if (Math.abs(ys[2]) > Math.abs(ys[k])) k = 2;
+              _m.makeRotationFromQuaternion(b.q); const e = _m.elements, hs = [b.hx, b.hy, b.hz], hm = Math.max(b.hx, b.hy, b.hz);
+              const ys = [e[1], e[5], e[9]].map((v, i) => Math.abs(v) + 1.4 * (1 - hs[i] / hm));
+              let k = 0; if (ys[1] > ys[k]) k = 1; if (ys[2] > ys[k]) k = 2;
               _ax.set(e[k * 4], e[k * 4 + 1], e[k * 4 + 2]); if (_ax.y < 0) _ax.negate();
               b.tq = new THREE.Quaternion().setFromUnitVectors(_ax, _up).multiply(b.q);
               const hh = k === 0 ? b.hx : k === 1 ? b.hy : b.hz; b.y = b.floor + hh;
