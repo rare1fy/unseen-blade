@@ -10354,7 +10354,7 @@ export class ActShow {
       }
     } finally {
       this.ultOn = false; this.ultFree = false; this.ultHudBack(); h.a.body.visible = true; h.a.root.visible = true; h.y = 0; h.vy = 0;
-      if (!finishedOk) { h.inv = 0.3; restoreGrade(); FX.slowmo = 0; FX.hitstop = 0; this.ultCloseStop(); this.ultShotK = 0; this.ultShotPush = 0; this.ultShot = null; }
+      if (!finishedOk) { h.inv = 0.3; restoreGrade(); FX.slowmo = 0; FX.hitstop = 0; this.ultCloseStop(); if (this.ultShotAnim) { this.ultShotAnim.dead = true; this.ultShotAnim = null; } this.ultShotK = 0; this.ultShotPush = 0; this.ultShot = null; }
     }
   }
 
