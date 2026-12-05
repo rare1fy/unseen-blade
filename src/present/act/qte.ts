@@ -80,11 +80,11 @@ export interface DuelHost {
 // ---------------------------------------------------------------- which blows & rhythm patterns
 const CLASH_ATK = new Set(['cut', 'slam', 'sweep', 'lunge', 'thrust', 'sweepH', 'bash', 'cutS', 'chop', 'stab', 'whirl', 'slamC', 'snip', 'reap']);
 type Move = [name: string, at: number, data?: Record<string, unknown>];
+// B6: 三类 QTE 按场景分流 —— 连环接刀专留给快刀/终局首领（封寒 / 崔玄 / 谢渊）二阶段招牌杀招，普/精英近战主拼刀，箭阵主听弦断箭
 const CHAIN_BOSS: Record<string, { atk: string; p2?: boolean; combo?: number; moves: Move[] }> = {
-  hj_boss: { atk: 'sweep', p2: true, moves: [['hjSweep', 0.56], ['hjThrust', 0.5], ['hjSweep', 0.56]] },
-  ly_boss: { atk: 'sweep', p2: true, moves: [['axeSweep', 0.62, { dist: 0.4 }], ['axeSweep', 0.62, { dist: 0.4 }], ['axeChop', 0.55]] },
   xp_boss: { atk: 'snip', p2: true, moves: [['snip', 0.6], ['snip', 0.6], ['snip', 0.6]] },
   cx_boss: { atk: 'cut', combo: 2, moves: [['attack', 0.5, { atk: 'cut', dist: 0.4 }], ['attack', 0.5, { atk: 'cut', dist: 0.4 }], ['attack', 0.5, { atk: 'cut', dist: 0.4 }]] },
+  nr4_boss: { atk: 'cut', p2: true, moves: [['attack', 0.52, { atk: 'cut', dist: 0.4 }], ['attack', 0.48, { atk: 'cut', dist: 0.4 }], ['attack', 0.56, { atk: 'cut', dist: 0.4 }]] },
 };
 const RANGED_ATK = /^(shoot|lob|pull|burst|cast|fan|sow|blow|thunder|axeThrow|iron|ride|ram)$/;
 const NOT_MELEE = /^(cast|lob|hjLob|aimXbow|paw|charge|blow|sow|needleFan|hjThunder|appear|drink|rip|kick|axeThrow|ram|ramRun)$/;
@@ -939,7 +939,6 @@ export class Duel {
       const B = CHAIN_BOSS[f.kind];
       let go = false;
       if (isBoss(f) && B) { if (f.atk === B.atk && (!B.p2 || f.phase > 1) && (B.combo == null || f.combo >= B.combo)) go = (f.mem.qChain ?? 0) === 0 || Math.random() < 0.75; }
-      else if (!isBoss(f) && f.combo > 0 && CLASH_ATK.has(f.atk)) go = Math.random() < 0.75;
       if (go) { this.pend = { f, kind: 'chain', force: false }; return; }
     }
   }

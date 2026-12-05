@@ -4858,5 +4858,9 @@
   "飞镖打断敌人蓄力，点穴原地定身": "Darts interrupt enemy windups and pin them in place.",
   "飞镖自动装填更快，命中多攒杀意": "Darts reload faster and build extra Intent on hit.",
   "首刀削架势 +{v} · 增伤 +{v2}": "First-hit poise +{v} | Dmg +{v2}",
-  "首领伏诛 · 前路抉择": "Boss Slain - Choose Path"
+  "首领伏诛 · 前路抉择": "Boss Slain - Choose Path",
+  "飞镖轻斩挂影引，重击引爆全场": "Darts & light cuts plant shadow fuse; heavy detonates all",
+  "引爆全场带印目标造成 {v} 刀伤": "Detonate every marked foe across the arena for {v} dmg",
+  "绕至敌后出刀必暴并挂暗影引线": "Backstabs always crit & plant shadow fuse",
+  "背击增伤 +{v} · 引爆增伤 +{v2}%": "Backstab +{v} dmg · Detonation +{v2}%"
 }

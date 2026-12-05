@@ -8210,7 +8210,8 @@ export class ActShow {
     },
     guard: o => this.guard(o), incoming: r => this.incoming(r), iaiCatch: win => this.iaiCatch(win),
     iaiGo: o => this.iaiGo(o), iaiCut: o => this.iaiCut(o), iaiBusy: () => this.iaiHeld,
-    spentQi: bars => { if ((this.phase === 'fight' || this.phase === 'yard') && !this.ultOn && bars > 0) this.addIntent(0.35 * bars, true); },
+    // B6 双资源区分：刀息(Qi)只靠主动进攻攒、精准见切成功全额返还；杀意(煞印)不再靠消耗刀息暗涨，专由见切/破势/完美闪避/斩箭/拼刀/斩精英等高光博弈点亮
+    spentQi: () => {},
   };
   /** 11-18 QTE（用户：「QTE我还希望再多几种情况，打起来刺激一下肾上腺素」）: 拼刀 and 连环破势, act/qte.ts — what it reaches here */
   duel!: Duel;
@@ -9826,7 +9827,7 @@ export class ActShow {
       this.splitScreen(0.55); this.impactScreen(0.75); this.camPunch(0.055); this.platform.vibrate('heavy');
       this.hero?.gainQi(0.55 * style.qiMul + (hasBoon(this.perks, 'focusQi') ? 0.55 * v(this.perks, 'focusQi') / 100 : 0));
       if (this.mods.poiseHeal > 0 && clock.time - this.poiseHealAt >= 6.0) { this.poiseHealAt = clock.time; this.healHero(this.mods.poiseHeal); }
-      const intentAdd = 0.50 + (hasBoon(this.perks, 'focusQi') ? 0.35 * v2(this.perks, 'focusQi') / 100 : 0);
+      const intentAdd = 0.60 + (hasBoon(this.perks, 'focusQi') ? 0.35 * v2(this.perks, 'focusQi') / 100 : 0);
       if ((this.phase === 'fight' || this.phase === 'yard') && !this.duel.on) { if (this.intent >= 3) this.startQte(); else this.addIntent(intentAdd); }
       this.generalEvent?.onFoePoiseBreak(f);
       // 裂盾 (guardCrack): 破甲立得护盾并延长破甲时间
@@ -9924,35 +9925,52 @@ export class ActShow {
         }
       }
     }
-    // 影印 (shadowMark) + 袭背额外叠印 + 碎印震魂 (thunderMark): 满 4 层或破甲立引影爆；影脉 3 件追斩大影刃
+    // B6 重做「影印」告别流血换皮：飞镖/轻斩/背击挂 1 层暗影引线，下一次重击/藏锋/穿风斩/劈山或破甲引爆全场所有带印敌人！
     if (!died && f.inv <= 0 && f.kind !== 'dummy' && o.kind !== 'school' && o.kind !== 'echo') {
-      if (isBackStab) f.mem.smark = (f.mem.smark ?? 0) + (v2(this.perks, 'backStab') || 1);
-      if (hasBoon(this.perks, 'shadowMark')) f.mem.smark = (f.mem.smark ?? 0) + (o.kind === 'dart' ? 2 : 1);
+      const isTriggerBlow = !!(o.heavy || o.kind === 'rel' || o.kind === 'rel2' || o.kind === 'dcut' || o.kind === 'plunge' || o.kind === 'k5' || o.kind === 'parry');
       const forceBreakDetonate = justBroke && hasBoon(this.perks, 'thunderMark') && (f.mem.smark ?? 0) > 0;
-      if ((f.mem.smark ?? 0) >= 4 || forceBreakDetonate) {
-        f.mem.smark = 0;
-        const smPct = v(this.perks, 'shadowMark') || 115;
-        const duoShadMul = 1 + (hasBoon(this.perks, 'crimsonShade') ? v(this.perks, 'crimsonShade') / 100 : 0) + (forceBreakDetonate ? v2(this.perks, 'thunderMark') / 100 : 0);
-        let smDmg = Math.max(6, Math.round(TUNE.atkDmg * (smPct / 100) * duoShadMul * (archTier(this.perks, 'shadow') >= 2 ? 1.25 : 1) * guardK));
-        if (this.prologue === 4 && isBoss(f)) smDmg = Math.min(smDmg, Math.max(0, f.hp - Math.ceil(f.maxHp * 0.2)));
-        if (this.duelGen && this.duelGen.f === f) smDmg = Math.min(smDmg, Math.max(0, f.hp - Math.ceil(f.maxHp * 0.72)));
-        if (smDmg > 0) {
-          const smPoise = armored ? 0 : 12 + (hasBoon(this.perks, 'thunderMark') ? v(this.perks, 'thunderMark') : 0);
-          died = damageFoe(f, smDmg, from, { knock: 0.4, stagger: 0.35, poiseDmg: smPoise });
-          if (__DEBUG_UI__) this.tally('shadowBurst', smDmg, f);
-          fxRing(f.pos.clone().setY(0.12), 0xa494ff, 1.85, { life: 0.36, width: 0.12 } as never);
-          fxSparks(p, 0xc8beff, 16, 5.2);
-          popPix('影爆', f.a.head().add(V3(0, 0.62, 0)), { tier: 'highlight', slash: 'gold', color: '#e6e0ff', accent: '#9484ff', life: 0.98 });
-          popPix(String(smDmg), f.a.head().add(V3(-0.32, 0.36, 0)), { tier: 'crit', dirX: -dir.x });
-          cue('bladeRing', 0.72, 1.25);
-          // 血影交锋 (crimsonShade): 影爆亦叠 2 层流血
-          if (!died && hasBoon(this.perks, 'crimsonShade')) { f.bleed = Math.min(bleedCap, f.bleed + 2); f.bleedT = Math.min(f.bleedT, bleedHoldReset); }
-          // 暗绊 (darkSnare): 影爆令敌迟缓
-          if (!died && hasBoon(this.perks, 'darkSnare')) {
-            f.mem.slowT = Math.max(f.mem.slowT ?? 0, v2(this.perks, 'darkSnare'));
-            f.mem.slowPct = v(this.perks, 'darkSnare') / 100;
+      const canPlant = hasBoon(this.perks, 'shadowMark') || (isBackStab && hasBoon(this.perks, 'backStab'));
+      if (canPlant && (!isTriggerBlow || o.kind === 'dart')) {
+        if ((f.mem.smark ?? 0) < 1) {
+          f.mem.smark = 1;
+          fxRing(f.pos.clone().setY(0.12), 0x8f7df8, 0.95, { life: 0.28, width: 0.07 } as never);
+        }
+      }
+      const detonateAll = (isTriggerBlow && (hasBoon(this.perks, 'shadowMark') || hasBoon(this.perks, 'backStab'))) || forceBreakDetonate;
+      if (detonateAll) {
+        const targets = forceBreakDetonate && !isTriggerBlow
+          ? [f]
+          : this.foes.filter(t => t.st !== 'dead' && t.kind !== 'dummy' && (t.mem.smark ?? 0) > 0);
+        if (targets.length > 0) {
+          const smPct = v(this.perks, 'shadowMark') || 115;
+          const backBoost = hasBoon(this.perks, 'backStab') ? v2(this.perks, 'backStab') / 100 : 0;
+          const duoShadMul = 1 + backBoost + (hasBoon(this.perks, 'crimsonShade') ? v(this.perks, 'crimsonShade') / 100 : 0) + (forceBreakDetonate ? v2(this.perks, 'thunderMark') / 100 : 0);
+          for (const tf of targets) {
+            tf.mem.smark = 0;
+            const tfArmored = tf.kind === 'ly_boss' && tf.phase === 1 && tf.st !== 'stagger' && tf.brokenT <= 0;
+            const tfGuardK = tfArmored ? 0.5 : 1;
+            let smDmg = Math.max(6, Math.round(TUNE.atkDmg * (smPct / 100) * duoShadMul * (archTier(this.perks, 'shadow') >= 2 ? 1.25 : 1) * tfGuardK));
+            if (this.prologue === 4 && isBoss(tf)) smDmg = Math.min(smDmg, Math.max(0, tf.hp - Math.ceil(tf.maxHp * 0.2)));
+            if (this.duelGen && this.duelGen.f === tf) smDmg = Math.min(smDmg, Math.max(0, tf.hp - Math.ceil(tf.maxHp * 0.72)));
+            if (smDmg > 0) {
+              const smPoise = tfArmored ? 0 : 12 + (hasBoon(this.perks, 'thunderMark') ? v(this.perks, 'thunderMark') : 0);
+              const tDied = damageFoe(tf, smDmg, from, { knock: 0.4, stagger: 0.35, poiseDmg: smPoise });
+              if (tf === f && tDied) died = true;
+              if (__DEBUG_UI__) this.tally('shadowBurst', smDmg, tf);
+              fxRing(tf.pos.clone().setY(0.12), 0xa494ff, 1.85, { life: 0.36, width: 0.12 } as never);
+              fxSparks(tf.a.chest(), 0xc8beff, 14, 5.0);
+              popPix('影爆', tf.a.head().add(V3(0, 0.62, 0)), { tier: 'highlight', slash: 'gold', color: '#e6e0ff', accent: '#9484ff', life: 0.98 });
+              popPix(String(smDmg), tf.a.head().add(V3(-0.32, 0.36, 0)), { tier: 'crit', dirX: -dir.x });
+              if (tf !== f && tDied) this.killFoe(tf, from);
+              if (!tDied && hasBoon(this.perks, 'crimsonShade')) { tf.bleed = Math.min(bleedCap, tf.bleed + 2); tf.bleedT = Math.min(tf.bleedT, bleedHoldReset); }
+              if (!tDied && hasBoon(this.perks, 'darkSnare')) {
+                tf.mem.slowT = Math.max(tf.mem.slowT ?? 0, v2(this.perks, 'darkSnare'));
+                tf.mem.slowPct = v(this.perks, 'darkSnare') / 100;
+              }
+              if (!tDied && archTier(this.perks, 'shadow') >= 3) this.triggerShadow3Slash(tf);
+            }
           }
-          if (!died && archTier(this.perks, 'shadow') >= 3) this.triggerShadow3Slash(f);
+          cue('bladeRing', 0.72, 1.25);
         }
       }
     }
@@ -10246,8 +10264,8 @@ export class ActShow {
       a.deflect(dir);
     }
     hitstop(TUNE.deflectStop); slowmo(TUNE.deflectSlow, 0.3); shake(0.22 * TUNE.shake); this.splitScreen(0.42);
-    cue('swishHeavy', 0.7); cue('exitChime', 0.35); this.platform.vibrate('medium'); this.addIntent(0.25);
-    this.hero.gainQi(Math.min(0.5, 0.25 * cut.length));   // (11-17 气: a batted arrow is a quarter of a bar)
+    cue('swishHeavy', 0.7); cue('exitChime', 0.35); this.platform.vibrate('medium'); this.addIntent(0.50);
+    // B6 双资源区分：斩箭属高光博弈，专涨杀意煞印（不混涨进攻刀息）
   }
   /** the blade's guard window: arrows in the front half-circle within reach are batted away */
   private guard(o: { from: THREE.Vector3; yaw: number; range: number }) {
@@ -10362,7 +10380,7 @@ export class ActShow {
       }
     }
     this.generalEvent?.onHeroPerfectDodge();
-    if (this.intent >= 3) this.startQte(); else this.addIntent(0.30);
+    if (this.intent >= 3) this.startQte(); else this.addIntent(0.50);
   }
   /** the attacks that will land on the hero within `win` seconds: foes winding up with the hero inside their warning (a little slack),
    *  dogs already flying at the hero, arrows that will arrive in time */
@@ -10457,6 +10475,8 @@ export class ActShow {
     for (const a of this.arrows) if (!a.dead && !a.friendly && a.p.distanceTo(h.pos.clone().setY(1.25)) < 1.8) a.deflect(a.v.clone().multiplyScalar(-1));
     this.generalEvent?.deflectBolts(h.pos, h.a.yaw, 2.8, true);
     this.generalEvent?.onHeroParry(atk);
+    // B6 双资源区分：精准见切成功立即返还 1 格刀息（空挥/瞎蹲照旧亏息防无脑）并直接点亮 1 整枚杀意煞印！
+    h.gainQi(1.0);
     if (h.weaponId === 'hanshan' && h.weaponLv >= 2) h.gainQi(0.5);
     if (h.weaponId === 'blunt') {
       h.freeFlash = true;
@@ -10492,7 +10512,7 @@ export class ActShow {
       this.addIntent(3, true);
       after(0.28, () => { if (this.prologue === 4 && !this.proUltDone && !this.proFalling && !this.ultOn) this.startQte(); }, { real: true });
     } else if (this.intent >= 3) this.startQte();
-    else this.addIntent(0.60);
+    else this.addIntent(1.0, true);
   }
   /** 11-17 (用户选「新学的刀谱派生，前三次能接招时慢放」): the first three times (on this device) each 刀谱 link opens in a fight, time
    *  runs at half speed for a moment while the button turns over to it — so the player sees 「now this can follow」. Not in the yard */
@@ -11240,7 +11260,11 @@ export class ActShow {
     const boss = isBoss(f), elite = !!f.elite;
     const bossClear = boss && this.phase === 'fight' && !this.prologue && !this.foes.some(x => x !== f && x.st !== 'dead' && isBoss(x));
     const holdKneel = bossClear && !fell && this.isFirstStoryBossKill();
-    if (f.elite) this.eliteKills++; if (boss) this.bossKilled = true;
+    if (f.elite) {
+      this.eliteKills++;
+      if ((this.phase === 'fight' || this.phase === 'yard') && !this.ultOn) this.addIntent(0.60);
+    }
+    if (boss) this.bossKilled = true;
     if (__DEBUG_UI__ && boss) { const b = this.fightLog.bosses.find(x => x.uid === f.uid); if (b && !b.t1) b.t1 = clock.time; }
     // 11-18: the kill holds the blow a little longer (feel()); the cry and the gush now, the body on the ground a moment later
     if (!fell) { this.killBeat = true; this.bigKill = this.bigKill || boss || elite; after(0.32, () => cue('bodyFall', holdKneel ? 0.65 : 0.7)); }
