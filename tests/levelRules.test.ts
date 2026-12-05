@@ -11,7 +11,6 @@ const LEGACY_R5 = new Set<string>([
   'hj_alley',
   'hj_granary',
   'hj_market',
-  'hj_ridge',
   'pro_bridge',
   'hj_broken_bridge',
   'palace_road',

@@ -24,6 +24,50 @@ import { slashArc } from './slashArc';
 /** 11-18 秘传 撒星 / 回身镖: n darts fanned out evenly, `step` rad apart */
 const fanOf = (n: number, step: number) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * step);
 
+/** ±12° direct-facing / aimed rope-post target check: returns the nearest uncut rope post within cone and range
+ *  only when no live foe lies closer along that line. Pure helper for unit testing. */
+export const ROPE_DART_CONE_RAD = (12 * Math.PI) / 180;
+export function pickRopePostTarget(
+  hx: number, hz: number, wx: number, wz: number, maxRange: number,
+  posts: ReadonlyArray<readonly [number, number, number]>,
+  foes: ReadonlyArray<{ x: number; z: number; r: number }>,
+): readonly [number, number, number] | null {
+  if (!posts.length) return null;
+  const wl = Math.hypot(wx, wz);
+  if (wl < 1e-4) return null;
+  const ux = wx / wl, uz = wz / wl;
+  const cosMax = Math.cos(ROPE_DART_CONE_RAD);
+  let best: readonly [number, number, number] | null = null;
+  let bestDist = Infinity;
+  for (const p of posts) {
+    const dx = p[0] - hx, dz = p[2] - hz;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.3 || dist > maxRange) continue;
+    const dot = (dx * ux + dz * uz) / dist;
+    if (dot < cosMax) continue;
+    // Lower priority than any live foe on this line closer than the rope post
+    const rx = dx / dist, rz = dz / dist;
+    let blockedByFoe = false;
+    for (const f of foes) {
+      const fx = f.x - hx, fz = f.z - hz;
+      const fd = Math.hypot(fx, fz);
+      if (fd < 1e-3 || fd >= dist) continue;
+      const fDotWant = (fx * ux + fz * uz) / fd;
+      const proj = fx * rx + fz * rz;
+      const perp = Math.abs(fx * rz - fz * rx);
+      if (fDotWant >= cosMax || (proj > 0 && proj < dist && perp <= f.r + 0.4)) {
+        blockedByFoe = true;
+        break;
+      }
+    }
+    if (!blockedByFoe && dist < bestDist) {
+      bestDist = dist;
+      best = p;
+    }
+  }
+  return best;
+}
+
 export type HSt = 'squat' | 'free' | 'k1' | 'k2' | 'k3' | 'k4' | 'k5' | 'charge' | 'rel' | 'dash' | 'dcut' | 'noto' | 'hurt' | 'dead' | 'air' | 'plunge' | 'plungeL' | 'launch' | 'kick'
   // 11-18 四本新刀谱 (用户：「我打了半天了还没个新招，一直在给我加数值」): 断云 the flurry in the air and its drive down, 掠地 the dive,
   // 牵红 the reel, 踏顶 the stomp on a head
@@ -112,6 +156,8 @@ export interface HeroWorld {
   chase(o: { from: THREE.Vector3; to: THREE.Vector3; foe: Foe }): void;
   /** a dart leaves the left hand, flying along dir (show.ts flies it and lands its hits) */
   dart(o: { from: THREE.Vector3; dir: THREE.Vector3; /** 11-17: a link volley (迎面镖 / 回身镖) — its first strike fills 气 */ link?: number; dmgMul?: number; target?: Foe | null }): void;
+  /** Uncut drawbridge rope posts [x, y, z] for ±12° direct-facing dart targeting when no closer foe blocks the line. */
+  ropePosts?(): Array<[number, number, number]>;
   /** the blade is up: arrows inside this arc are batted away (called every frame of a cut's guard window) */
   guard(o: { from: THREE.Vector3; yaw: number; range: number }): void;
   /** the direction to the nearest arrow flying at the hero within reach (cuts turn to meet it), or null */
@@ -981,6 +1027,15 @@ export class Hero {
   private dartPick(w: HeroWorld, from: THREE.Vector3, aim: THREE.Vector3 | null = null): { dir: THREE.Vector3; target: Foe | null } {
     const s = w.stickWorld(), stickPush = s.lengthSq() > 0.09;
     const want = aim ? aim.clone().setY(0).normalize() : stickPush ? s.clone().normalize() : this.a.fwd().setY(0).normalize();
+    // 遭遇断绳规则：面朝（或瞄准线对着）未断绳桩 ±12° 以内、且该线上没有更近的活敌时，允许飞镖直接命中绳桩
+    const ropePost = pickRopePostTarget(
+      this.pos.x, this.pos.z, want.x, want.z, TUNE.dartRange,
+      w.ropePosts?.() ?? [],
+      w.foes.filter(f => f.st !== 'dead' && f.st !== 'enter').map(f => ({ x: f.pos.x, z: f.pos.z, r: f.d.r })),
+    );
+    if (ropePost) {
+      return { dir: V3(ropePost[0] - from.x, ropePost[1] - from.y, ropePost[2] - from.z).normalize(), target: null };
+    }
     let hasMidFar = false;
     for (const f of w.foes) {
       if (f.st === 'dead' || f.st === 'enter') continue;

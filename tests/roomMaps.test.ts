@@ -122,7 +122,7 @@ describe('drawn rooms', () => {
     it(`${m.name} (${m.id}): the map is sound`, () => {
       const W = m.rows[0].length;
       for (const r of m.rows) expect(r.length).toBe(W);
-      for (const r of m.rows) for (const ch of r) expect('#.~=-wDG?XSEBCo0jt!brWP$^/+:').toContain(ch);
+      for (const r of m.rows) for (const ch of r) expect('#.~=-wDG?XSEBCo0jt!brWP$^/+:am').toContain(ch);
       expect(m.rows.join('').split('S').length - 1).toBe(1);
       mapStage(m);
       expect(PLAY.x1 - PLAY.x0).toBeCloseTo(W * MAP_CELL, 2); expect(PLAY.z1 - PLAY.z0).toBeCloseTo(m.rows.length * MAP_CELL, 2);

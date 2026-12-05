@@ -19,6 +19,7 @@ import {
   type EncounterPlan,
 } from '../src/present/act/encounters';
 import { ROOM_MAPS, mapStage, mapShape } from '../src/present/asm/roomMaps';
+import { pickRopePostTarget } from '../src/present/act/hero';
 
 const mockClassify: FoeClassifier = (raw) => {
   const elite = raw.endsWith('*');
@@ -250,6 +251,33 @@ describe('encounters pure logic', () => {
         expect(createEncounterRuntime(sp.fixed)).toBeNull();
         expect(sp.fixed?.posts).toBeUndefined();
       }
+    });
+  });
+
+  describe('pickRopePostTarget (±12° combat dart-rope rule)', () => {
+    it('targets an uncut rope post within ±12° and range when foes are off the line', () => {
+      const post: [number, number, number] = [0, 1.35, -8];
+      const offLineFoes = [{ x: 4.5, z: -2, r: 0.45 }, { x: -5, z: -8, r: 0.45 }];
+      expect(pickRopePostTarget(0, 0, 0, -1, 10, [post], offLineFoes)).toEqual(post);
+      // 10° off center -> still inside ±12°
+      const a10 = (10 * Math.PI) / 180;
+      expect(pickRopePostTarget(0, 0, Math.sin(a10), -Math.cos(a10), 10, [post], offLineFoes)).toEqual(post);
+      // 15° off center -> outside ±12°, falls back to normal foe auto-aim
+      const a15 = (15 * Math.PI) / 180;
+      expect(pickRopePostTarget(0, 0, Math.sin(a15), -Math.cos(a15), 10, [post], offLineFoes)).toBeNull();
+    });
+
+    it('yields to a closer foe standing on the same line', () => {
+      const post: [number, number, number] = [0, 1.35, -8];
+      // Foe directly between hero and rope post (dist 4 < 8)
+      expect(pickRopePostTarget(0, 0, 0, -1, 10, [post], [{ x: 0.2, z: -4, r: 0.45 }])).toBeNull();
+      // Foe further behind the rope post (dist 9.5 > 8) does NOT block targeting the rope
+      expect(pickRopePostTarget(0, 0, 0, -1, 10, [post], [{ x: 0, z: -9.5, r: 0.45 }])).toEqual(post);
+    });
+
+    it('ignores posts beyond dart range', () => {
+      const farPost: [number, number, number] = [0, 1.35, -11.5];
+      expect(pickRopePostTarget(0, 0, 0, -1, 10, [farPost], [])).toBeNull();
     });
   });
 });

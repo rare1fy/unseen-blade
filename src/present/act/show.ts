@@ -8627,6 +8627,8 @@ export class ActShow {
     swoop: o => this.swoopCut(o), reelTarget: (p, min) => this.reelTarget(p, min), reel: o => this.reelIn(o),
     stompable: (p, y) => this.stompable(p, y), stomp: o => this.stompOn(o),
     dart: o => { this.dartsThrown++; const dmg = Math.max(1, Math.round(TUNE.dartDmg * (o.dmgMul ?? 1))); const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), dmg, TUNE.dartRange); d.link = o.link ?? 0; d.back = this.hero?.moves.fr_return ? 1.5 : 0; d.aimTarget = o.target ?? null; this.darts.push(d); },
+    // 遭遇断绳：把未断的吊桥绳桩坐标提供给 hero.dartPick（仅在面朝 ±12° 且无更近敌兵挡线时生效）
+    ropePosts: () => this.pieces?.drops.filter(d => !d.down && d.t < 0).map(d => [d.post[0], d.postY + 1.35, d.post[1]] as [number, number, number]) ?? [],
     chaseTarget: () => this.chaseTarget(), chase: o => this.chaseFx(o),
     stickWorld: () => V3(this.inp.move.x, 0, -this.inp.move.y),
     // act-27: the dart's aim — the finger dragged off the dart button, else the stick (keys / pad)
@@ -15157,11 +15159,15 @@ export class ActShow {
     const lookNorthStairs = yardOut && h.pos.x < -15.0 && h.pos.z < -6.0;
     const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
     want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(yardOut ? PLAY.z1 - 0.6 : this.room < 0 ? PLAY.z1 - 3.2 : camSouthLimit(this.grid, PLAY.z1, h.pos.z), want.z)); want.y = 0;
-    // 遭遇编排：开场揭示镜头从 reveal 格平滑滑回她身上（不增加等待、无跳变）
+    // 遭遇编排：开场揭示镜头从 reveal 格平滑滑回她身上（转场帘幕未开时不消耗时长、不增加等待、无跳变）
     if (this.encState?.reveal && !this.encState.reveal.done) {
       if (this.phase === 'intro' && !this.heardWalk && !this.timeline.on && !this.dialogue.on) {
-        const rv = stepRevealCam(this.encState.reveal, rdt, want.x, want.z);
-        this.cam.set(rv.x, 0, rv.z);
+        if (bladeBusy()) {
+          this.cam.set(this.encState.reveal.fromX, 0, this.encState.reveal.fromZ);
+        } else {
+          const rv = stepRevealCam(this.encState.reveal, rdt, want.x, want.z);
+          this.cam.set(rv.x, 0, rv.z);
+        }
       } else {
         this.encState.reveal.done = true;
         this.cam.lerp(want, 1 - Math.exp(-5 * rdt));
