@@ -102,7 +102,7 @@ const FACES: Array<{ v: Array<[number, number, number]>; shade: number }> = [
   { v: [[-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5], [-0.5, 0.5, -0.5]], shade: 0.89 }, // -X
 ];
 
-const MAX_CUBES = 320;
+const MAX_CUBES = 480;
 const GRID = 0.09; // ~9cm chunky voxel light grid (~3x3 art px at gameplay camera so voxel cubes read unmistakably)
 const _col = new THREE.Color();
 const _a = new THREE.Vector3();
@@ -745,6 +745,160 @@ class SlashSystem {
       );
     }
     this.activeUntil = Math.max(this.activeUntil, this.now + life + 0.05);
+    this.dirty = true;
+    if (this.mesh) this.mesh.visible = true;
+  }
+
+  /**
+   * Scaled-up world-axis-aligned 3D voxel beam for distant cinematic / setpiece QTE actions
+   * (uses the exact same 1-draw-call voxel cube ring buffer as normal slashes, NEVER smooth planes).
+   */
+  scaledLine(o: {
+    a: THREE.Vector3;
+    b: THREE.Vector3;
+    cubeSize?: number;
+    palette?: keyof typeof PAL;
+    life?: number;
+    hdrMul?: number;
+    steps?: number;
+    spread?: number;
+  }) {
+    const dx = o.b.x - o.a.x, dy = o.b.y - o.a.y, dz = o.b.z - o.a.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.05) return;
+    const pal = PAL[o.palette ?? 'iai'] ?? PAL.iai;
+    const hdr = (pal.hdr ?? 1.26) * (o.hdrMul ?? 1.35);
+    const szBase = o.cubeSize ?? 0.28;
+    const life = Math.max(0.18, o.life ?? 0.55);
+    const steps = Math.max(10, Math.min(72, o.steps ?? Math.ceil(len / Math.max(0.18, szBase * 0.9))));
+    const fx = dx / len, fy = dy / len, fz = dz / len;
+    const hLen = Math.hypot(fx, fz) || 1;
+    const sx = -fz / hLen, sz = fx / hLen;
+    const spread = o.spread ?? szBase * 1.15;
+
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const env = Math.sin(u * Math.PI);
+      const px = o.a.x + dx * u;
+      const py = o.a.y + dy * u;
+      const pz = o.a.z + dz * u;
+      // Bright razor core of world-axis-aligned 3D voxel cubes
+      const coreSz = szBase * (0.55 + 0.65 * env);
+      this.emitCube(px, py, pz, coreSz, pal.edge, hdr, 0.95, life * (0.78 + 0.22 * env), 0, 0, 0, 0, 0, false);
+      // Flanking colored voxel wake cubes above/below & sideways
+      if (i % 2 === 0 && env > 0.12) {
+        const s = (i % 4 === 0) ? 1 : -1;
+        this.emitCube(
+          px + sx * s * spread * 0.65, py + s * spread * 0.60, pz + sz * s * spread * 0.65,
+          coreSz * 0.86, pal.body, hdr * 0.78, 0.62, life * 0.84, 1,
+          sx * s * 0.4, s * 0.3, sz * s * 0.4, spread * 0.7, false,
+        );
+      }
+      if (i % 4 === 0 && env > 0.18) {
+        const s = (i % 8 === 0) ? -1 : 1;
+        this.emitCube(
+          px + sx * s * spread * 1.1, py + s * spread * 1.05, pz + sz * s * spread * 1.1,
+          coreSz * 0.62, pal.tail, 1.0, 0.42, life * 0.72, 2,
+          sx * s * 0.6, s * 0.5, sz * s * 0.6, spread * 1.1, false,
+        );
+      }
+      if (i > 1 && i < steps - 1 && i % 5 === 0) {
+        const s = (i % 10 === 0) ? 1 : -1;
+        this.emitCube(
+          px, py + s * spread * 0.4, pz,
+          szBase * 0.48, pal.edge, hdr * 1.05, 0.90, life * 1.05, 3,
+          fx * 0.4 + sx * s * 0.7, fy * 0.3 + s * 0.65, fz * 0.4 + sz * s * 0.7, spread * 1.8, false,
+        );
+      }
+    }
+    this.activeUntil = Math.max(this.activeUntil, this.now + life + 0.08);
+    this.dirty = true;
+    if (this.mesh) this.mesh.visible = true;
+  }
+
+  /**
+   * Scaled-up world-axis-aligned 3D voxel crescent slash arc for telephoto setpiece highlights
+   * (Beat 3 upward thunder cleave & Beat 4 climax sweep — strictly 3D voxel cubes, zero smooth strips).
+   */
+  scaledArc(o: {
+    center: THREE.Vector3;
+    yaw: number;
+    radius: number;
+    cubeSize?: number;
+    arcKind?: 'up' | 'horiz' | 'diag';
+    palette?: keyof typeof PAL;
+    life?: number;
+    hdrMul?: number;
+    steps?: number;
+  }) {
+    const pal = PAL[o.palette ?? 'heavy'] ?? PAL.heavy;
+    const hdr = (pal.hdr ?? 1.26) * (o.hdrMul ?? 1.38);
+    const szBase = o.cubeSize ?? 0.42;
+    const life = Math.max(0.22, o.life ?? 0.56);
+    const steps = Math.max(16, Math.min(48, o.steps ?? 28));
+    const kind = o.arcKind ?? 'up';
+    const fx = Math.sin(o.yaw), fz = Math.cos(o.yaw);
+    const sx = fz, sz = -fx;
+
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const taper = Math.sin(u * Math.PI);
+      if (taper < 0.08) continue;
+      let px = o.center.x, py = o.center.y, pz = o.center.z;
+      let nx = fx, ny = 0, nz = fz;
+      if (kind === 'up') {
+        // Wide vertical-front crescent slicing upward into the sky (facing the south telephoto camera!)
+        const ang = -0.35 + u * 2.55;
+        const sideSpan = Math.cos(ang) * o.radius;
+        const lift = Math.sin(ang) * o.radius * 1.15;
+        px += sx * sideSpan + fx * (0.25 * o.radius);
+        py += lift;
+        pz += sz * sideSpan + fz * (0.25 * o.radius);
+        nx = sx * Math.cos(ang);
+        ny = Math.sin(ang);
+        nz = sz * Math.cos(ang);
+      } else if (kind === 'diag') {
+        const ang = -1.15 + u * 2.30;
+        const cf = Math.cos(ang), sf = Math.sin(ang);
+        px += (sx * sf + fx * cf * 0.45) * o.radius;
+        py += (u - 0.35) * o.radius * 0.95;
+        pz += (sz * sf + fz * cf * 0.45) * o.radius;
+        nx = sx * sf;
+        ny = 0.42;
+        nz = sz * sf;
+      } else {
+        const ang = -1.25 + u * 2.50;
+        const cf = Math.cos(ang), sf = Math.sin(ang);
+        px += (fx * cf + sx * sf) * o.radius;
+        py += (0.5 - u) * o.radius * 0.25;
+        pz += (fz * cf + sz * sf) * o.radius;
+        nx = fx * cf + sx * sf;
+        ny = 0.08;
+        nz = fz * cf + sz * sf;
+      }
+      const edgeSz = szBase * (0.55 + 0.65 * taper);
+      this.emitCube(px, py, pz, edgeSz, pal.edge, hdr, 0.96, life * (0.76 + 0.24 * u), 0, 0, 0, 0, 0, false);
+      this.emitCube(
+        px - nx * szBase * 1.15, py - ny * szBase * 1.15, pz - nz * szBase * 1.15,
+        edgeSz * 0.90, pal.body, hdr * 0.80, 0.66 * taper, life * 0.86, 1,
+        0, 0, 0, 0, false,
+      );
+      if (i % 2 === 0) {
+        this.emitCube(
+          px - nx * szBase * 2.2, py - ny * szBase * 2.2, pz - nz * szBase * 2.2,
+          edgeSz * 0.74, pal.tail, 1.0, 0.42 * taper, life * 0.72, 2,
+          0, 0, 0, 0, false,
+        );
+      }
+      if (i > 2 && i < steps - 2 && i % 4 === 0) {
+        this.emitCube(
+          px + nx * szBase * 0.5, py + ny * szBase * 0.5, pz + nz * szBase * 0.5,
+          szBase * 0.46, pal.edge, hdr * 1.05, 0.90, life * 1.05, 3,
+          nx * 0.9, ny * 0.8 + 0.35, nz * 0.9, szBase * 2.4, false,
+        );
+      }
+    }
+    this.activeUntil = Math.max(this.activeUntil, this.now + life + 0.08);
     this.dirty = true;
     if (this.mesh) this.mesh.visible = true;
   }

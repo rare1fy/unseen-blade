@@ -18,6 +18,7 @@ import { V3 } from '../engine/world';
 import { TUNE } from './tune';
 import { SKIN, PALETTE, SkinBtn, SkinStick, SkinHp, type SkinId } from './skin';
 import { IronBtn, IronStick, IronHp, QteRing , type HintKey, HP_LAG, HP_LAG_HOLD, closeLag } from './ironUi';
+import type { SetpieceQteHudState } from './setpieceQte';
 import { textCells, pixTextW, HUD_FONT } from '../ui3d/pixfont';
 import { PIX_H } from '../v2/pix';
 import { ACTION_WORD, BIND, PAD, actKey, glyphTex, glyphArt, GLYPH_H, keyCapTex, isTouchLayout } from './pad';
@@ -162,6 +163,51 @@ export class ActHud {
   private actionPrompt: { active: boolean; hold: boolean; frac: number; holding: boolean } | null = null;
   setActionPrompt(st: { active: boolean; hold: boolean; frac: number; holding: boolean } | null) {
     this.actionPrompt = st?.active ? st : null;
+  }
+  /** Setpiece high-speed QTE chain spotlight state (shows the 4 real buttons over CineLens letterbox, enlarges/colors target button, shrinks others to make way). */
+  private setpieceQte: SetpieceQteHudState | null = null;
+  private sqteK = 0;
+  private sqteLastWrong = 0;
+  private sqteLastHit = 0;
+  get setpieceQteActive(): boolean { return !!this.setpieceQte?.active; }
+  setSetpieceQte(st: SetpieceQteHudState | null) {
+    if (!st || !st.active) {
+      if (this.setpieceQte) {
+        for (const b of Object.values(this.btns)) {
+          if (b instanceof IronBtn) {
+            b.qteAccent = null;
+            b.qteKeepIcon = false;
+            b.now = false;
+            b.charge = 0;
+            b.hot = false;
+            b.down = false;
+          }
+        }
+      }
+      this.setpieceQte = null;
+      this.sqteLastWrong = 0;
+      this.sqteLastHit = 0;
+      return;
+    }
+    if (st.wrongPulse !== this.sqteLastWrong) {
+      this.sqteLastWrong = st.wrongPulse;
+      if (st.targetBtn) (this.btns[st.targetBtn] as { deny?: () => void }).deny?.();
+    }
+    if (st.hitPulse !== this.sqteLastHit) {
+      this.sqteLastHit = st.hitPulse;
+      if (st.targetBtn) this.btnKick(st.targetBtn, 1.25, st.accentColor);
+    }
+    this.setpieceQte = st;
+  }
+  btnAnchors(): Record<BtnName, { x: number; y: number; size: number }> {
+    const b = this.btns;
+    return {
+      attack: { x: b.attack.x, y: b.attack.y, size: b.attack.size },
+      dash: { x: b.dash.x, y: b.dash.y, size: b.dash.size },
+      special: { x: b.special.x, y: b.special.y, size: b.special.size },
+      jump: { x: b.jump.x, y: b.jump.y, size: b.jump.size },
+      ult: { x: b.ult.x, y: b.ult.y, size: b.ult.size },
+    };
   }
   attackAnchor(): { x: number; y: number; size: number } {
     const b = this.btns.attack;
@@ -333,15 +379,18 @@ export class ActHud {
   }
   /** touch / mouse: the portrait, the buttons, else (on touch) the bottom-left area is the stick. Returns true if used */
   pointer(type: string, id: number, x: number, y: number, inp: Input, touch = true): boolean {
-    if (!this.on) return false;
+    const sqteOnly = !this.on && !!this.setpieceQte?.active;
+    if (!this.on && !sqteOnly) return false;
     // the portrait (or console pause pill): pressed, it sinks; let go over it, the menu opens (a slip off it cancels)
-    if (type === 'down' && this.pausePid === null && this.hitBadge(x, y)) { this.setBadgeDown(true); this.pausePid = id; return true; }
-    if (this.pausePid === id && (type === 'up' || type === 'cancel')) { const fire = type === 'up' && this.hitBadge(x, y); this.setBadgeDown(false); this.pausePid = null; if (fire) this.onPause?.(); return true; }
-    if (this.pausePid === id && type === 'move') { this.setBadgeDown(this.hitBadge(x, y)); return true; }
-    // act-146: clicking/tapping the top-left learned-moves build strip opens the full 3D 已得 skill sheet directly
-    if (type === 'down' && this.buildPid === null && this.onOpenOwned && this.hitBuildStrip(x, y)) { this.buildPid = id; return true; }
-    if (this.buildPid === id && (type === 'up' || type === 'cancel')) { const fire = type === 'up' && this.hitBuildStrip(x, y); this.buildPid = null; if (fire) this.onOpenOwned?.(); return true; }
-    if (this.buildPid === id && type === 'move') return true;
+    if (!sqteOnly) {
+      if (type === 'down' && this.pausePid === null && this.hitBadge(x, y)) { this.setBadgeDown(true); this.pausePid = id; return true; }
+      if (this.pausePid === id && (type === 'up' || type === 'cancel')) { const fire = type === 'up' && this.hitBadge(x, y); this.setBadgeDown(false); this.pausePid = null; if (fire) this.onPause?.(); return true; }
+      if (this.pausePid === id && type === 'move') { this.setBadgeDown(this.hitBadge(x, y)); return true; }
+      // act-146: clicking/tapping the top-left learned-moves build strip opens the full 3D 已得 skill sheet directly
+      if (type === 'down' && this.buildPid === null && this.onOpenOwned && this.hitBuildStrip(x, y)) { this.buildPid = id; return true; }
+      if (this.buildPid === id && (type === 'up' || type === 'cancel')) { const fire = type === 'up' && this.hitBuildStrip(x, y); this.buildPid = null; if (fire) this.onOpenOwned?.(); return true; }
+      if (this.buildPid === id && type === 'move') return true;
+    }
     if (type === 'down') {
       // act-188: pick the closest matching button (with generous touch hitboxes) so thumbs never fall into dead gaps or hit a neighbor
       let best: AnyBtn | null = null, bestD = 1e9;
@@ -398,13 +447,50 @@ export class ActHud {
   private home: Partial<Record<BtnName, { x: number; y: number; size: number }>> = {}; private wayK = 0;
   private makeWay(dt: number) {
     const to = this.ultUp ? 1 : 0; this.wayK += (to - this.wayK) * Math.min(1, dt * 16); if (Math.abs(to - this.wayK) < 1e-3) this.wayK = to;
-    const e = this.wayK * this.wayK * (3 - 2 * this.wayK), W = this.W, H = this.H;
+    const sqte = !this.on && this.setpieceQte?.active ? this.setpieceQte : null;
+    const sqTarget = sqte?.targetBtn ?? null;
+    const toSqte = sqTarget ? 1 : 0;
+    this.sqteK += (toSqte - this.sqteK) * Math.min(1, dt * 18);
+    if (Math.abs(toSqte - this.sqteK) < 1e-3) this.sqteK = toSqte;
+    const e = this.wayK * this.wayK * (3 - 2 * this.wayK);
+    const se = this.sqteK * this.sqteK * (3 - 2 * this.sqteK);
+    const W = this.W, H = this.H;
     for (const n of Object.keys(this.btns) as BtnName[]) {
       const h = this.home[n], b = this.btns[n]; if (!h) continue;
       if (n === 'ult') {
         b.x = h.x;
         b.y = h.y + (this.layoutTouch ? 18 : 20) * this.k * (1 - e);
         b.size = h.size * (0.65 + 0.35 * e);
+        continue;
+      }
+      if (sqte && se > 0.001) {
+        const isTarget = n === sqTarget;
+        if (this.layoutTouch) {
+          if (isTarget) {
+            const grow = 1 + 0.20 * se;
+            b.size = h.size * grow;
+            // Nudge enlarged touch button slightly away from extreme screen border so its gold countdown border never clips
+            const pad = b.size * 0.72 + 8;
+            b.x = Math.min(W - pad, h.x - 10 * this.k * se);
+            b.y = Math.min(H - pad, h.y - 8 * this.k * se);
+          } else {
+            // Shrink & yield down-right exactly like 不见刀 makeWay!
+            const g = 1 - 0.16 * se;
+            b.x = W + (h.x - W) * g;
+            b.y = H + (h.y - H) * g;
+            b.size = h.size * (1 - 0.22 * se);
+          }
+        } else {
+          if (isTarget) {
+            b.x = h.x;
+            b.y = h.y - 10 * this.k * se;
+            b.size = h.size * (1 + 0.22 * se);
+          } else {
+            b.x = h.x;
+            b.y = h.y + 6 * this.k * se;
+            b.size = h.size * (1 - 0.18 * se);
+          }
+        }
         continue;
       }
       if (this.layoutTouch) {
@@ -496,8 +582,10 @@ export class ActHud {
   update(dt: number, inp: Input, foes: Foe[]) {
     const dev = inp.lastDevice, wantTouch = isTouchLayout(dev);
     if (wantTouch !== this.layoutTouch) this.layout(this.W, this.H);
-    this.stick.root.visible = this.on && wantTouch;
-    this.dockRail.visible = this.on && !wantTouch;
+    const sqte = !this.on && this.setpieceQte?.active ? this.setpieceQte : null;
+    const sqteShowBtns = !!sqte;
+    this.stick.root.visible = (this.on && wantTouch) || (sqteShowBtns && wantTouch && inp.stick.id !== null);
+    this.dockRail.visible = (this.on || sqteShowBtns) && !wantTouch;
     if (this.dockRail.visible) {
       const dg = this.dockGeom, u = this.L.px(1, -12), barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
       this.L.at(dg.x, dg.y - barLift, -12, this.dockRail.position);
@@ -510,12 +598,31 @@ export class ActHud {
       ultBtn.hot = this.ultUp;
       ultBtn.qteOn = this.ultUp;
     }
-    const actOnly = !this.on && !!this.actionPrompt?.active;
-    for (const b of Object.values(this.btns)) {
+    const actOnly = !this.on && !sqteShowBtns && !!this.actionPrompt?.active;
+    for (const n of Object.keys(this.btns) as BtnName[]) {
+      const b = this.btns[n];
       const isActBtn = actOnly && b === this.btns.attack;
-      const on = isActBtn || (this.on && (b !== this.btns.ult || this.ultUp));
+      const isSqteBtn = sqteShowBtns && n !== 'ult';
+      const on = isActBtn || isSqteBtn || (this.on && (b !== this.btns.ult || this.ultUp));
       b.root.visible = on;
-      if (b instanceof IronBtn) b.iconG.visible = on;
+      if (b instanceof IronBtn) {
+        b.iconG.visible = on;
+        if (isSqteBtn && sqte) {
+          const isTgt = sqte.targetBtn === n;
+          b.cd = 0;
+          b.talk = false;
+          b.hint = null;
+          b.qteKeepIcon = true;
+          b.qteAccent = isTgt ? sqte.accentColor : null;
+          b.hot = isTgt;
+          b.now = isTgt && sqte.flashWhite;
+          b.charge = isTgt && sqte.holdMode ? sqte.charge : 0;
+          b.down = isTgt && sqte.holdMode && sqte.charge > 0.05 && !sqte.flashWhite;
+        } else if (!actOnly) {
+          b.qteAccent = null;
+          b.qteKeepIcon = false;
+        }
+      }
     }
     if (actOnly && this.actionPrompt) {
       const ab = this.btns.attack;
@@ -525,11 +632,12 @@ export class ActHud {
       ab.charge = this.actionPrompt.hold ? this.actionPrompt.frac : 0;
       (ab as { now?: boolean }).now = !this.actionPrompt.hold || this.actionPrompt.frac >= 0.85;
     }
-    this.flask.root.visible = this.on;
+    const showHpBrief = !!sqte && sqte.hpFlashT > 0;
+    this.flask.root.visible = this.on || showHpBrief;
     this.makeWay(dt);
-    if (this.on) {
-      if (wantTouch) this.stick.update(inp.stick, this.stickHome, this.stickSize);
-      for (const b of Object.values(this.btns)) if (b !== this.btns.ult || this.ultUp) b.update(dt);
+    if (this.on || sqteShowBtns) {
+      if (wantTouch && this.stick.root.visible) this.stick.update(inp.stick, this.stickHome, this.stickSize);
+      for (const b of Object.values(this.btns)) if (b !== this.btns.ult || (this.on && this.ultUp)) b.update(dt);
     } else if (actOnly) {
       this.btns.attack.update(dt);
     }
@@ -546,7 +654,8 @@ export class ActHud {
       const isDbl = n === 'jump' && b instanceof IronBtn && b.hint === 'dbl';
       const word = isTalk ? '交谈' : isDbl ? '二段跳' : n === 'ult' ? this.ultLabel : ACTION_WORD[n];
       const isActBtn = actOnly && n === 'attack';
-      if ((!this.on && !isActBtn) || (n === 'ult' && !this.ultUp)) {
+      const isSqteBtn = sqteShowBtns && n !== 'ult';
+      if ((!this.on && !isActBtn && !isSqteBtn) || (n === 'ult' && (!this.on || !this.ultUp))) {
         this.hideBadge(n);
         this.L.text.hide('act.btn.' + n);
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
@@ -558,31 +667,41 @@ export class ActHud {
       const lblCol = n === 'ult' ? '#fff4b8' : isDbl ? '#d8f8ff' : '#faf2e0';
       const lblBot = n === 'ult' ? '#e8b648' : isDbl ? '#7ad8f4' : '#d4c4a2';
       if (wantTouch) {
-        // Mobile touch thumb-arc: single crisp verb neatly tucked beneath each shield with zero rim overlap or bottom clipping
-        const y = Math.min(this.H - this.cinemaBarH - lh * 0.65 - 6, b.y + b.size * 0.5 + lh * 0.44 + 2 * this.k);
+        // Mobile touch thumb-arc: ZERO keycaps ever; during Setpiece QTE show ZERO text under buttons!
         this.hideBadge(n);
-        this.L.text.set('act.btn.' + n, { text: word, x: b.x, y, pix: pk, bold: uni, botCol: lblBot, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
+        if (isSqteBtn) {
+          this.L.text.hide('act.btn.' + n);
+        } else {
+          const y = Math.min(this.H - this.cinemaBarH - lh * 0.65 - 6, b.y + b.size * 0.5 + lh * 0.44 + 2 * this.k);
+          this.L.text.set('act.btn.' + n, { text: word, x: b.x, y, pix: pk, bold: uni, botCol: lblBot, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
+        }
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
       } else {
-        const badgeH = n === 'ult' ? Math.max(20, 23 * this.k) : Math.max(17, 20 * this.k);
+        const isSqteTgt = isSqteBtn && sqte?.targetBtn === n;
+        const badgeH = (n === 'ult' || isSqteTgt) ? Math.max(20, 23 * this.k) : Math.max(17, 20 * this.k);
         const by = b.y + b.size * 0.34;
         if (dev === 'pad') {
           const gi = BIND.pad[n][0], a = glyphArt(gi);
           this.showTexBadge(n, glyphTex(gi), a.w, GLYPH_H, b.x + b.size * 0.38, by, badgeH);
         } else {
-          const kc = keyCapTex(actKey(n), n === 'ult');
+          const kc = keyCapTex(actKey(n), n === 'ult' || isSqteTgt);
           if (kc) {
             // wider keycaps (e.g. 空格) anchor slightly right so the center skill emblem stays unobscured
             const extraX = kc.w > kc.h ? Math.min(10 * this.k, ((kc.w - kc.h) / kc.h) * badgeH * 0.32) : 0;
             this.showTexBadge(n, kc.tex, kc.w, kc.h, b.x + b.size * 0.38 + extraX, by, badgeH);
           } else this.hideBadge(n);
         }
-        const barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
-        const rawLy = n === 'ult'
-          ? b.y - b.size * 0.55 - lh * 0.55
-          : (this.dockGeom.y - barLift) + this.dockGeom.h * 0.5 + lh * 0.55 + 6 * this.k;
-        const ly = n === 'ult' ? rawLy : Math.min(this.H - this.cinemaBarH - lh * 0.55 - 4, rawLy);
-        this.L.text.set('act.btn.' + n, { text: word, x: b.x, y: ly, pix: pk, bold: uni, botCol: lblBot, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
+        if (isSqteBtn) {
+          // Setpiece QTE: keep only the native keycap / gamepad glyph, ZERO extra text!
+          this.L.text.hide('act.btn.' + n);
+        } else {
+          const barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
+          const rawLy = n === 'ult'
+            ? b.y - b.size * 0.55 - lh * 0.55
+            : (this.dockGeom.y - barLift) + this.dockGeom.h * 0.5 + lh * 0.55 + 6 * this.k;
+          const ly = n === 'ult' ? rawLy : Math.min(this.H - this.cinemaBarH - lh * 0.55 - 4, rawLy);
+          this.L.text.set('act.btn.' + n, { text: word, x: b.x, y: ly, pix: pk, bold: uni, botCol: lblBot, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
+        }
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
       }
     }

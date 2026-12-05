@@ -214,7 +214,12 @@ export class IronBtn {
   talk = false;
   /** act-35 (用户：「按钮的切换直接替换按钮里面的，不要在外面额外闪个图标出来」): the picture inside the button swaps — to the speech
    *  bubble at the hideout, to the open link's move in a fight — and swaps back; one model per key, made once */
-  qteOn = false; private alts = new Map<FaceKey, Model3D>(); private altKey: FaceKey | null = null; private altK = 0;
+  qteOn = false;
+  /** Setpiece QTE chain spotlight: optional beat accent color (hex) and keep native icon without flipping to an alt face. */
+  qteAccent: number | null = null;
+  qteKeepIcon = false;
+  private qteAccentCol = new THREE.Color();
+  private alts = new Map<FaceKey, Model3D>(); private altKey: FaceKey | null = null; private altK = 0;
   kick(k: number, col = 0xfff2d0) { this.scV += 1.6 * k; this.kickT = 0.18 + 0.1 * k; this.kickCol.setHex(col); }
   private col = new THREE.Color(); private ember = new THREE.Color(EMBER); private dark = new THREE.Color(0x24262c); private base = new THREE.Color(IRON);
   constructor(private L: UiLayer, public name: BtnKey, private sparks: UiSparks, skin: SkinId = 'iron') {
@@ -336,9 +341,11 @@ export class IronBtn {
     this.wasFull = full;
     if (ready && !this.wasReady) { this.flashT = 0.3; this.popT = 0; this.sweepT = 0; this.scV += 0.6; }   // no 'ready' tick (buttons are silent)
     this.wasReady = ready; this.flashT = Math.max(0, this.flashT - dt); this.popT = Math.min(1, this.popT + dt / 0.5);
-    const altKey: FaceKey | null = this.talk ? 'talk' : this.qteOn ? 'ult' : this.now ? 'parry' : ch > 0 ? 'stance' : this.hint;
+    const altKey: FaceKey | null = this.qteKeepIcon ? null : this.talk ? 'talk' : this.qteOn ? 'ult' : this.now ? 'parry' : ch > 0 ? 'stance' : this.hint;
     const link = altKey != null && altKey !== 'talk' && isLinkIcon(altKey);
     const dblGlow = altKey === 'dbl';
+    const hasQteAccent = this.qteAccent != null;
+    if (hasQteAccent) this.qteAccentCol.setHex(this.qteAccent!);
     const hc = altKey && (!link || dblGlow) && !this.now ? FACE_COLS[altKey] : null;
     const pulse = 0.5 + 0.5 * Math.sin(this.tt * 12), geo = this.ring.plates.geometry;
     for (let i = 0; i < 8; i++) {
@@ -346,8 +353,19 @@ export class IronBtn {
       const prog = 1 - frac;
       const lit = ready || i / 8 < prog;
       const fromBottom = (4 - Math.abs(i - 4)) / 4, heat = ch > 0 ? Math.max(0, Math.min(1, (ch - (1 - fromBottom) * 0.85) * 3)) : 0;
-      const glow = this.now ? 0.9 : hc ? (altKey === 'talk' ? 0.42 : dblGlow ? 0.44 : altKey === 'stance' ? heat : 1.12) : this.flashT > 0 ? Math.min(0.5, this.flashT * 1.6) : (this.hot && !link) || full ? 0.45 + 0.4 * pulse : heat;
-      this.col.copy(lit ? this.base : this.dark).lerp(this.now ? WHITE : hc ?? this.ember, lit ? glow * 0.8 : 0);
+      if (hasQteAccent && !this.now) {
+        if (ch > 0) {
+          // Hold-charge (Beat 4 藏锋): plates fill bottom-to-top with molten gold over a warm tinted base
+          this.col.copy(this.base).lerp(this.qteAccentCol, 0.28 + 0.12 * pulse);
+          if (heat > 0) this.col.lerp(RELOAD_GOLD, heat * 0.88);
+        } else {
+          // Tap prompt: switch plates brightly to this beat's accent color
+          this.col.copy(this.base).lerp(this.qteAccentCol, 0.72 + 0.22 * pulse);
+        }
+      } else {
+        const glow = this.now ? 0.95 : hc ? (altKey === 'talk' ? 0.42 : dblGlow ? 0.44 : altKey === 'stance' ? heat : 1.12) : this.flashT > 0 ? Math.min(0.5, this.flashT * 1.6) : (this.hot && !link) || full ? 0.45 + 0.4 * pulse : heat;
+        this.col.copy(lit ? this.base : this.dark).lerp(this.now ? WHITE : hc ?? this.ember, lit ? glow * 0.8 : 0);
+      }
       // act-214: crisp silver-gold clockwise reload sweep on the Dart button (and clear leading ember edge on dash)
       if (!ready && this.name === 'special') {
         const leading = !lit && i / 8 < prog + 1 / 8;
@@ -385,11 +403,11 @@ export class IronBtn {
     const lk = (this.linkT / LINK_GLOW_S) ** 2, e = this.altK * this.altK * (3 - 2 * this.altK);
 
     // the floating picture: lift by state, bob, a hop-and-turn when it comes ready, pressed back onto the plate
-    const k = Math.min(1, dt * 10), hotK = (this.hot && !link) || full || this.now;
+    const k = Math.min(1, dt * 10), hotK = (this.hot && !link) || full || this.now || hasQteAccent;
     const liftT = this.down ? 1 : !ready ? 2 : hotK ? 15 + 3 * Math.sin(this.tt * 6) : 7;
     this.lift += (liftT - this.lift) * k;
     const pop = this.popT < 1 ? Math.sin(this.popT * Math.PI) * 12 : 0, bob = Math.sin(this.tt * 2.6 + this.x * 0.01) * 1.6;
-    const timingCue = altKey === 'parry' || altKey === 'ult';
+    const timingCue = altKey === 'parry' || altKey === 'ult' || (this.qteKeepIcon && this.now);
     // The larger icon needs room as it turns edge-on. Keep the plates and socket still underneath it.
     const liftPx = link || wasLink ? this.size * 0.11 * Math.sin(e * Math.PI) : timingCue ? 6 : 0;
     if (timingCue) L.at(this.x + deny * 5, this.y, this.root.position.z + L.px(6), this.root.position);

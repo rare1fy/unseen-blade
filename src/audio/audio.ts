@@ -591,10 +591,24 @@ class AudioEngine {
   }
   /** 0 = open, 1 = muffled (low HP) */
   muffle(k: number) { if (!this.ctx || !this.lp) return; this.lp.frequency.setTargetAtTime(18000 * Math.pow(1 - k * 0.92, 2) + 600 * k, this.now(), 0.4); }
-  /** 11-19 the tutorial's slow motion / freeze: 0 = the full band, 1 = only the mids (≈ 350 Hz – 2.4 kHz); eased */
+  /** 11-19 the tutorial's slow motion / freeze: 0 = the full band, 1 = only the mids (≈ 350 Hz – 2.4 kHz); eased.
+   *  On filter-less hosts (WeChat mini-game), gracefully lowers world/music bus volume instead. */
   slowBand(k: number) {
-    if (!this.ctx || !this.bandHi || !this.bandLo) return; k = Math.max(0, Math.min(1, k)); if (Math.abs(k - this.bandK) < 0.02) return; this.bandK = k;
-    const t = this.now(); this.bandHi.frequency.setTargetAtTime(10 * Math.pow(35, k), t, 0.12); this.bandLo.frequency.setTargetAtTime(20000 * Math.pow(2400 / 20000, k), t, 0.12);
+    if (!this.ctx) return;
+    k = Math.max(0, Math.min(1, k));
+    if (Math.abs(k - this.bandK) < 0.02) return;
+    this.bandK = k;
+    const t = this.now();
+    if (this.bandHi && this.bandLo) {
+      this.bandHi.frequency.setTargetAtTime(10 * Math.pow(35, k), t, 0.12);
+      this.bandLo.frequency.setTargetAtTime(20000 * Math.pow(2400 / 20000, k), t, 0.12);
+    } else if (this.hush && this.musicHush) {
+      const gain = 1 - 0.58 * k;
+      try {
+        this.hush.gain.setTargetAtTime(gain, t, 0.10);
+        this.musicHush.gain.setTargetAtTime(gain, t, 0.10);
+      } catch { /* mini-game param guard */ }
+    }
   }
   /** act-152: continuous pure-PCM rain / storm ambient bed (zero BiquadFilterNode, 100% WeChat / Android safe) */
   private weatherWant: 'none' | 'rain' | 'storm' = 'none';
