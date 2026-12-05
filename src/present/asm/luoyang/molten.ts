@@ -119,60 +119,56 @@ export function castPit(c: Ctx, p: Rect, room: Rect, allPits?: Rect[]) {
     }
   }
 
-  // Crisp molten-orange bounce on island kerb rims & lower facing walls (keeps cool stone interiors clean!)
+  // Crisp dark stone coping kerb framing every island lip (no muddy khaki floor staining in Phase 1!)
   const warm = (x: number, y: number, z: number, strength: number) => {
     const cell = c.w.get(x, y, z);
     if (!cell || cell.g) return;
     const col = cell.c;
-    const red = Math.min(255, (col >>> 16) + Math.round(54 * strength));
-    const green = Math.min(255, ((col >>> 8) & 255) + Math.round(28 * strength));
-    cell.c = (red << 16) | (green << 8) | Math.round((col & 255) * (1 - 0.32 * strength));
+    const red = Math.min(255, (col >>> 16) + Math.round(52 * strength));
+    const green = Math.min(255, ((col >>> 8) & 255) + Math.round(24 * strength));
+    cell.c = (red << 16) | (green << 8) | Math.round((col & 255) * (1 - 0.36 * strength));
   };
-  for (let x = M(p.x0 - 0.9); x < M(p.x1 + 0.9); x++) for (let z = M(p.z0 - 0.9); z < M(p.z1 + 0.9); z++) {
+  for (let x = M(p.x0 - 0.35); x < M(p.x1 + 0.35); x++) for (let z = M(p.z0 - 0.35); z < M(p.z1 + 0.35); z++) {
     const px = (x + 0.5) * CELL, pz = (z + 0.5) * CELL;
     const distance = Math.max(p.x0 - px, px - p.x1, p.z0 - pz, pz - p.z1);
-    if (distance > 0 && distance < 0.72) {
-      // Crisp dark stone rim outline right at the island lip + warm orange fire bounce just inside it
-      if (distance < 0.22) {
-        const cell = c.w.get(x, -1, z);
-        if (cell && !cell.g) cell.c = 0x262a30;
-      } else {
-        warm(x, -1, z, distance < 0.48 ? 0.68 : 0.28);
-      }
+    if (distance > 0 && distance < 0.24) {
+      // Dark stone kerb outline right at every island lip so island boundaries & jump gaps read razor-sharp in Phase 2
+      const cell = c.w.get(x, -1, z);
+      if (cell && !cell.g) cell.c = 0x22272f;
     }
   }
   for (const x of [M(room.x0) - 1, M(room.x1)]) {
     for (let z = M(p.z0); z < M(p.z1); z++) for (let y = 0; y < 16; y++)
-      warm(x, y, z, y < 7 ? 0.72 : 0.35);
+      warm(x, y, z, y < 7 ? 0.68 : 0.32);
   }
 
-  // Strictly bounded molten pit point lights (<= 3 per room, rich molten orange rim lighting on islands & fighters!)
+  // Strictly bounded molten pit point lights (<= 3 per room, rich molten orange rim lighting on islands, colossus & fighters!)
   const dx = p.x1 - p.x0, dz = p.z1 - p.z0;
   const used = PIT_LIGHTS.get(c.w) ?? 0;
   if (dx >= 9 && dz >= 5) {
     if (used < MAX_PIT_LIGHTS) {
-      c.light([p.x0 + dx * 0.24, 0.58, p.z1 - 0.5], 0xff8218, 6.8, 13);
+      c.light([p.x0 + dx * 0.24, 0.72, p.z1 - 0.5], 0xff7c14, 7.6, 14.5);
       PIT_LIGHTS.set(c.w, used + 1);
     }
     if (used + 1 < MAX_PIT_LIGHTS) {
-      c.light([p.x0 + dx * 0.76, 0.58, p.z0 + 0.5], 0xff9022, 6.8, 13);
+      c.light([p.x0 + dx * 0.76, 0.72, p.z0 + 0.5], 0xff8a1c, 7.6, 14.5);
       PIT_LIGHTS.set(c.w, used + 2);
     }
   } else if (used < MAX_PIT_LIGHTS) {
-    c.light([(p.x0 + p.x1) * 0.5, 0.56, (p.z0 + p.z1) * 0.5], 0xff8418, 5.6, 12);
+    c.light([(p.x0 + p.x1) * 0.5, 0.72, (p.z0 + p.z1) * 0.5], 0xff7e14, 6.8, 14);
     PIT_LIGHTS.set(c.w, used + 1);
   }
   c.ambient({ kind: 'embers', area: p, y: [COPPER_Y + 0.1, -0.15], rate: dx * dz > 40 ? 4 : 2.2, color: 0xffa824 });
 }
 
-// 3-tier molten copper + dark floating slag crust palette (calibrated through ACES + Dunhuang grade to hit H = 20°–44° orange-gold, zero pink!)
+// 3-tier molten copper + dark floating slag crust palette (calibrated post-ACES+grade: base H ~21°, flow H ~31°, core H ~44°, zero red/pink!)
 const COPPER_PAL = {
-  crustDark: new THREE.Color(0x20120e),  // near-black dark crimson slag plate interior
-  crustEdge: new THREE.Color(0x3a1c10),  // heated dark-red slag plate bevel
-  base:      new THREE.Color(0xd86206),  // Tier 1: deep dark red-orange molten bath (post H ~20°–24°)
-  flow:      new THREE.Color(0xf6880a),  // Tier 2: vivid bright orange orthogonal flow band (post H ~30°–36°)
-  core:      new THREE.Color(0xffc628),  // Tier 3: small incandescent molten-gold core (post H ~44°–48°)
-  flareCore: new THREE.Color(0xffe878),  // Climax flare peak golden-white highlight
+  crustDark: new THREE.Color(0x1a110d),  // near-black dark-umber floating slag plate interior
+  crustEdge: new THREE.Color(0x4a220a),  // heated burnt-orange slag plate bevel rim
+  base:      new THREE.Color(0xd26808),  // Tier 1: wide deep dark burnt-orange molten bath (post H ~20°–23°)
+  flow:      new THREE.Color(0xff9810),  // Tier 2: vivid bright molten orange orthogonal flow band (post H ~30°–35°)
+  core:      new THREE.Color(0xffd236),  // Tier 3: small incandescent molten-gold core (< 10% area, post H ~42°–47°)
+  flareCore: new THREE.Color(0xffe978),  // Climax flare peak golden-white highlight
 };
 
 /** Orthogonal floating dark slag crust plates over 3-band stepped-voxel molten copper with grid-beat flowing fissures & flare trigger. */
@@ -234,7 +230,7 @@ export class LiquidCopper {
     const inAnyPeer = (x: number, z: number, self: Rect) =>
       allPeers.some(o => o !== self && x > o.x0 - 0.08 && x < o.x1 + 0.08 && z > o.z0 - 0.08 && z < o.z1 + 0.08);
 
-    // Deterministic macro-grid tectonic slag plates (blocky 3x3..5x3 dark crust plates separated by 2-tile glowing orthogonal fissures)
+    // Deterministic macro-grid tectonic slag plates (chunky 4x3..5x4 dark crimson-black crust plates separated by glowing 2-tile fissures)
     const crustAt = (gx: number, gz: number): number => {
       // Macro cell: 7 tiles wide × 6 tiles deep, brick-staggered every other macro row
       const mz = Math.floor(gz / 6);
@@ -245,10 +241,10 @@ export class LiquidCopper {
       const lz = ((gz % 6) + 6) % 6;
       const h0 = hash(mx * 17 + seed, mz * 29 + 3, 41);
       const h1 = hash(mx * 23 + seed, mz * 13 + 7, 73);
-      // Plate footprint inside the 7×6 macro cell: always leaves >= 2-tile wide orthogonal molten channels around every plate!
-      const pw = h0 < 0.45 ? 4 : 5;
-      const pd = h1 < 0.5 ? 3 : 4;
-      const ox = h0 < 0.35 ? 1 : 2;
+      // Plate footprint inside the 7×6 macro cell: big square-ish dark plates with crisp glowing fissures between them
+      const pw = h0 < 0.4 ? 4 : 5;
+      const pd = h1 < 0.45 ? 3 : 4;
+      const ox = h0 < 0.5 ? 1 : 2;
       const oz = 1;
       const inX = lx >= ox && lx < ox + pw;
       const inZ = lz >= oz && lz < oz + pd;
@@ -282,15 +278,15 @@ export class LiquidCopper {
           let kind = 2; // molten base (dark red-orange)
           let flowAxis = 0; // along X
           if (narrowZ) {
-            // Crisp 1-cell Phase-1 trough: clean glowing horizontal flow channel with occasional cooled shore blocks
+            // Crisp Phase-1 molten trough: cooled dark red-orange banks, continuous bright orange flow band down center, subtle shore crust!
             const isEdgeRow = j === 0 || j === nz - 1;
-            const shoreCrust = isEdgeRow && (((gx + 1000) % 5) < 2);
+            const shoreCrust = isEdgeRow && ((((gx + 1000) % 7) < 2));
             if (shoreCrust) kind = 1;
-            else if (!isEdgeRow) kind = 3; // bright orange flow right down the middle of the canal
+            else if (!isEdgeRow) kind = 3; // continuous bright orange flow band down the center
             else kind = 2;
             flowAxis = 0;
-          } else if (edgeD < 0.34) {
-            // Immediate shore edge: cooled dark red-orange rim framing island edges cleanly
+          } else if (edgeD < 0.36) {
+            // Immediate shore edge: deep dark red-orange molten margin framing every island cleanly
             kind = 2;
             flowAxis = (Math.min(dN, dS) < Math.min(dW, dE)) ? 0 : 1;
           } else {
@@ -305,16 +301,16 @@ export class LiquidCopper {
               const lz = ((gz % 6) + 6) % 6;
               const gxS = gx + ((mz & 1) ? 3 : 0);
               const lx = ((gxS % 7) + 7) % 7;
-              const inHorizBand = lz === 0 || lz === 5;
-              const inVertBand = lx === 0 || lx === 6;
-              if (inHorizBand && inVertBand) {
-                kind = 4; // rare glowing gold fissure junction (< 8% area!)
+              const inHorizCore = lz === 0;
+              const inVertCore = lx === 0;
+              if (inHorizCore && inVertCore) {
+                kind = 4; // rare glowing gold fissure junction (< 4% area!)
                 flowAxis = 0;
-              } else if (inHorizBand || inVertBand) {
-                kind = 3; // bright orange orthogonal flow band between plates
-                flowAxis = inHorizBand ? 0 : 1;
+              } else if (inHorizCore || inVertCore) {
+                kind = 3; // crisp 1-tile bright orange orthogonal flow vein between plates
+                flowAxis = inHorizCore ? 0 : 1;
               } else {
-                kind = 2; // dark red-orange molten copper margin beside plates
+                kind = 2; // wide dark red-orange molten copper bath framing the flow vein
                 flowAxis = spanX >= spanZ ? 0 : 1;
               }
             }
@@ -364,39 +360,39 @@ export class LiquidCopper {
       const axis = this.tileFlowAxis[i];
       // Quantized tile-by-tile drift along orthogonal fissures (stepped beat, zero smooth sine smear!)
       const coord = axis === 0 ? gx : gz;
-      const drift = (((coord - beat) % 6) + 6) % 6;
+      const drift = (((coord - beat) % 8) + 8) % 8;
 
       let c: THREE.Color;
       let boost = 1.0;
       if (kind === 0) {
         c = COPPER_PAL.crustDark;
-        boost = 1.0 + f * 0.25;
+        boost = 1.0 + f * 0.22;
       } else if (kind === 1) {
         c = f > 0.45 ? COPPER_PAL.base : COPPER_PAL.crustEdge;
-        boost = 1.0 + f * 0.3;
+        boost = 1.0 + f * 0.28;
       } else if (kind === 2) {
-        // Wide dark red-orange base; flares to bright orange at climax
+        // Wide deep dark red-orange molten bath; surges bright orange at Phase-2 climax!
         c = f > 0.35 ? COPPER_PAL.flow : COPPER_PAL.base;
-        boost = 1.0 + f * 0.18;
+        boost = 1.0 + f * 0.22;
       } else if (kind === 3) {
-        // Orthogonal glowing fissure: bright orange bands stepping 1 cell per beat, with rare golden crest (1 of every 6 cells!)
+        // Orthogonal glowing flow vein: mostly vivid orange, sparse 1-of-8 golden core pulse stepping 1 grid cell per beat!
         if (f > 0.3) {
-          c = drift < 3 ? COPPER_PAL.core : COPPER_PAL.flow;
-          boost = 1.06 + f * 0.16;
+          c = drift < 4 ? COPPER_PAL.core : COPPER_PAL.flow;
+          boost = 1.08 + f * 0.18;
         } else if (drift === 0) {
           c = COPPER_PAL.core;
           boost = 1.04;
-        } else if (drift <= 3) {
+        } else if (drift <= 4) {
           c = COPPER_PAL.flow;
           boost = 1.0;
         } else {
           c = COPPER_PAL.base;
-          boost = 1.04;
+          boost = 1.06;
         }
       } else {
-        // Fissure junction core: golden-to-near-white incandescent spark (< 8% area)
+        // Fissure junction hotspot: incandescent gold core (strictly tiny total area!)
         c = f > 0.25 ? COPPER_PAL.flareCore : (drift < 3 ? COPPER_PAL.core : COPPER_PAL.flow);
-        boost = f > 0.25 ? 1.18 : 1.08;
+        boost = f > 0.25 ? 1.22 : 1.06;
       }
 
       const r = c.r * boost;

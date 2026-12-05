@@ -18,7 +18,7 @@ import { buildMintVista } from './mint_vista';
  *  a deep charcoal night zenith dropping into a glowing crimson-ember horizon, crisp low fog so the 3-layer city vista reads clearly,
  *  and warm directional bounce so Yan Hu, Liu Bai, and telegraphs stay sharp against the furnace & molten copper. */
 const MINT_MOOD: Mood = {
-  sky: true, bg: 0x100d12, fog: 0x1e1518, fogD: 0.0072, hemiSky: 0x70849c, hemiGround: 0x7c380c, hemiI: 1.48, moon: 0xb2c8e2, moonI: 1.82, key: 0xe0ceb8, keyI: 2.1,
+  sky: true, bg: 0x100d12, fog: 0x1e1518, fogD: 0.0072, hemiSky: 0x7288a2, hemiGround: 0x98420a, hemiI: 1.52, moon: 0xb6cce6, moonI: 1.88, key: 0xe4d2bc, keyI: 2.15,
   earth: [0x262a30, 0x2a2e35, 0x23272d], mist: 0x3a2a24, mistA: 0.0,
   skyTop: 0x0a080d, skyMid: 0x381510, skyHor: 0xac3a10, skyDisc: [0.18, 0.05, -1], skyDiscCol: [0, 0, 0], moonPos: [8, 14, -10],
   exposure: 1.32, bloomT: 1.18, glowK: 1.5,

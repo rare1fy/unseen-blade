@@ -146,13 +146,13 @@ class VoxelCityFire {
       const q = this.cubes[i];
       let xOff = 0, yOff = 0, hMul = 1, wMul = 1, bright = 0;
       if (q.kind === 'smoke') {
-        // Chunky dark-gray voxel smoke blocks stepping upward and drifting diagonally with the wind
-        const u = ((time * q.speed * 0.24 + q.phase) % 1 + 1) % 1;
-        const stepU = Math.floor(u * 8) / 8;
+        // Cohesive slanting dark-gray voxel smoke column: stepped blocks rising smoothly without detaching into huge floating blobs!
+        const u = ((time * q.speed * 0.22 + q.phase) % 1 + 1) % 1;
+        const stepU = Math.floor(u * 6) / 6;
         yOff = stepU * q.riseH;
-        xOff = Math.floor(stepU * 6) * (q.driftX / 6);
-        wMul = 0.85 + stepU * 0.45;
-        hMul = 0.90 + stepU * 0.25;
+        xOff = Math.floor(stepU * 4) * (q.driftX / 4);
+        wMul = 0.92 + stepU * 0.22;
+        hMul = 0.95 + stepU * 0.14;
         bright = stepU > 0.5 ? 1 : 0;
       } else if (q.kind === 'cinder') {
         // Small bright golden ember cubes hopping upward sparsely above the flames
@@ -164,27 +164,27 @@ class VoxelCityFire {
         hMul = wMul;
         bright = stepU < 0.55 ? 1 : 0;
       } else {
-        // Quantized upward voxel flame blocks (4 discrete vertical steps per cycle)
+        // Quantized upward voxel flame blocks (4 discrete vertical steps per cycle, getting smaller & sparser at the top!)
         const u = ((time * q.speed * 0.55 + q.phase) % 1 + 1) % 1;
         const stepU = Math.floor(u * 4) / 4;
         if (q.kind === 'base') {
           yOff = 0;
-          hMul = 0.85 + 0.30 * (stepU < 0.5 ? stepU * 2 : (1 - stepU) * 2);
+          hMul = 0.88 + 0.26 * (stepU < 0.5 ? stepU * 2 : (1 - stepU) * 2);
           wMul = 1.0;
           bright = stepU < 0.5 ? 1 : 0;
         } else if (q.kind === 'mid') {
           yOff = stepU * q.riseH;
-          xOff = Math.floor(stepU * 2) * (q.driftX * 0.25);
-          hMul = 0.95 - stepU * 0.22;
-          wMul = 0.96 - stepU * 0.25;
+          xOff = Math.floor(stepU * 2) * (q.driftX * 0.28);
+          hMul = 0.96 - stepU * 0.26;
+          wMul = 0.94 - stepU * 0.28;
           bright = stepU > 0.25 ? 1 : 0;
         } else {
-          // Top golden tips: visibly smaller & hopping higher on each beat!
+          // Top golden tips: visibly smaller & sparser as they hop higher on each beat!
           yOff = stepU * q.riseH;
-          xOff = Math.floor(stepU * 3) * (q.driftX * 0.35);
-          hMul = 0.92 - stepU * 0.35;
-          wMul = 0.88 - stepU * 0.35;
-          bright = stepU < 0.75 ? 1 : 0;
+          xOff = Math.floor(stepU * 3) * (q.driftX * 0.42);
+          hMul = 0.90 - stepU * 0.42;
+          wMul = 0.86 - stepU * 0.42;
+          bright = stepU < 0.72 ? 1 : 0;
         }
       }
       const hx = q.sx * 0.5 * wMul, hz = q.sz * 0.5 * wMul;
@@ -222,60 +222,65 @@ export function buildMintVista(c: Ctx, seed: number) {
     glowBoxes.push({ x0: Math.min(x0, x1), y0: Math.min(y0, y1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), y1: Math.max(y0, y1), z1: Math.max(z0, z1), col, topCol, emissive: true });
   };
 
-  /** Add ONE focused, layered voxel fire cluster:
-   *  - dark red-orange base blocks (0xc84e06 / 0xdc5c08)
-   *  - mid bright orange hopping blocks (0xf07c08 / 0xff900c)
-   *  - smaller sparse golden top blocks & rising cinders (0xffbc20 / 0xffda44)
-   *  - slanting dark-gray voxel smoke column rising eastward above the blaze! */
-  const addBlazeCluster = (cx: number, cy: number, cz: number, scale: number, sIdx: number, subFlames = 3) => {
-    // Glowing ember foundation right under the blaze
-    addG(cx - 2.4 * scale, cy - 0.05, cz - 1.8 * scale, cx + 2.4 * scale, cy + 0.25, cz + 1.8 * scale, 0xc84c06, 0xee7808);
+  /** Add ONE focused, towering layered voxel fire cluster:
+   *  - dark red-orange base blocks (0xb43404 / 0xd24a06)
+   *  - mid vivid orange hopping blocks (0xee7406 / 0xff8c0c)
+   *  - smaller sparse golden top blocks & rising cinders (0xffb818 / 0xffda44)
+   *  - cohesive slanting dark-gray voxel smoke column rising diagonally above the blaze! */
+  const addBlazeCluster = (cx: number, cy: number, cz: number, scale: number, sIdx: number, subFlames = 4) => {
+    // Glowing coal foundation strictly inside the burning roof hollow
+    addG(cx - 2.6 * scale, cy - 0.1, cz - 1.9 * scale, cx + 2.6 * scale, cy + 0.32, cz + 1.9 * scale, 0xcc5c06, 0xf2840c);
     for (let k = 0; k < subFlames; k++) {
       const r0 = hash(seed, sIdx * 17 + k, 31);
       const r1 = hash(seed, sIdx * 23 + k, 47);
-      const ox = k === 0 ? 0 : (k === 1 ? -1.45 : 1.45) * scale + (r0 - 0.5) * 0.5 * scale;
-      const oz = k === 0 ? 0 : (r1 - 0.5) * 1.3 * scale;
-      const sc = k === 0 ? scale : scale * (0.76 + r0 * 0.14);
+      const ox = k === 0 ? 0 : (k === 1 ? -1.55 : k === 2 ? 1.55 : (r0 - 0.5) * 2.2) * scale;
+      const oz = k === 0 ? 0 : (k === 3 ? -0.95 : (r1 - 0.5) * 1.1) * scale;
+      const sc = k === 0 ? scale * 1.12 : scale * (0.78 + r0 * 0.16);
       const fx = cx + ox, fz = cz + oz;
-      const u = 0.72 * sc; // crisp block size (much smaller & crisper than bloated v1 cubes!)
-      // 1) Base tier: wide dark red-orange cubes
+      const u = 0.76 * sc; // crisp block size: layered base -> mid -> smaller tip!
+      // 1) Base tier: wide deep burnt-orange fire base cubes (post-grade H ~20°–24°, zero crimson-pink!)
       fireCubes.push(
-        { x: fx, y: cy, z: fz, sx: u * 1.65, sy: u * 0.95, sz: u * 1.55, riseH: 0, driftX: 0, speed: 1.4 + r0 * 0.6, phase: r1, c0: 0xc24a06, c1: 0xd85c08, kind: 'base' },
-        { x: fx + u * 0.65, y: cy, z: fz + u * 0.35, sx: u * 1.15, sy: u * 0.80, sz: u * 1.15, riseH: 0, driftX: 0, speed: 1.5 + r1 * 0.5, phase: r0 + 0.3, c0: 0xb64206, c1: 0xd25608, kind: 'base' },
+        { x: fx, y: cy, z: fz, sx: u * 1.75, sy: u * 1.15, sz: u * 1.65, riseH: 0, driftX: 0, speed: 1.4 + r0 * 0.6, phase: r1, c0: 0xc85806, c1: 0xe06c08, kind: 'base' },
+        { x: fx + u * 0.55, y: cy + u * 0.25, z: fz + u * 0.3, sx: u * 1.25, sy: u * 0.95, sz: u * 1.20, riseH: 0, driftX: 0, speed: 1.5 + r1 * 0.5, phase: r0 + 0.3, c0: 0xbc4c06, c1: 0xd86208, kind: 'base' },
       );
-      // 2) Mid tier: medium bright fiery orange cubes stepping upward
+      // 2) Mid tier: medium vivid fiery orange cubes stepping upward
       fireCubes.push(
-        { x: fx - u * 0.25, y: cy + u * 0.75, z: fz, sx: u * 1.05, sy: u * 1.05, sz: u * 1.05, riseH: u * 1.35, driftX: u * 0.5, speed: 1.6 + r0 * 0.5, phase: r0, c0: 0xec7808, c1: 0xff8c0c, kind: 'mid' },
-        { x: fx + u * 0.42, y: cy + u * 0.62, z: fz - u * 0.22, sx: u * 0.86, sy: u * 0.92, sz: u * 0.86, riseH: u * 1.45, driftX: u * 0.6, speed: 1.8 + r1 * 0.5, phase: r1 + 0.45, c0: 0xe67008, c1: 0xf8880a, kind: 'mid' },
+        { x: fx - u * 0.22, y: cy + u * 0.95, z: fz, sx: u * 1.15, sy: u * 1.20, sz: u * 1.10, riseH: u * 1.55, driftX: u * 0.55, speed: 1.6 + r0 * 0.5, phase: r0, c0: 0xf4880c, c1: 0xff9e14, kind: 'mid' },
+        { x: fx + u * 0.38, y: cy + u * 0.85, z: fz - u * 0.22, sx: u * 0.92, sy: u * 1.05, sz: u * 0.92, riseH: u * 1.70, driftX: u * 0.65, speed: 1.8 + r1 * 0.5, phase: r1 + 0.45, c0: 0xee7e0a, c1: 0xff9612, kind: 'mid' },
       );
-      // 3) Top tier: smaller, sparser bright golden-yellow hopping tongues
+      // 3) Top tier: visibly smaller, sparser bright golden-yellow hopping tongues
       fireCubes.push(
-        { x: fx + u * 0.10, y: cy + u * 1.75, z: fz, sx: u * 0.64, sy: u * 0.74, sz: u * 0.64, riseH: u * 1.65, driftX: u * 0.8, speed: 1.9 + r0 * 0.5, phase: r0 * 0.7 + 0.2, c0: 0xffb218, c1: 0xffd038, kind: 'tip' },
-        { x: fx - u * 0.32, y: cy + u * 1.55, z: fz + u * 0.2, sx: u * 0.48, sy: u * 0.56, sz: u * 0.48, riseH: u * 1.9, driftX: u * 0.9, speed: 2.1 + r1 * 0.4, phase: r1 * 0.9 + 0.6, c0: 0xffbc20, c1: 0xffdc48, kind: 'tip' },
+        { x: fx + u * 0.12, y: cy + u * 2.15, z: fz, sx: u * 0.66, sy: u * 0.78, sz: u * 0.66, riseH: u * 1.95, driftX: u * 0.95, speed: 1.9 + r0 * 0.5, phase: r0 * 0.7 + 0.2, c0: 0xffbc1c, c1: 0xffd842, kind: 'tip' },
+        { x: fx - u * 0.30, y: cy + u * 1.95, z: fz + u * 0.2, sx: u * 0.48, sy: u * 0.58, sz: u * 0.48, riseH: u * 2.20, driftX: u * 1.05, speed: 2.1 + r1 * 0.4, phase: r1 * 0.9 + 0.6, c0: 0xffc624, c1: 0xffe254, kind: 'tip' },
       );
       // 4) Sparse rising golden sparks above the tip
       fireCubes.push(
-        { x: fx + u * 0.25, y: cy + u * 2.5, z: fz, sx: u * 0.34, sy: u * 0.34, sz: u * 0.34, riseH: u * 3.4, driftX: u * 1.6, speed: 1.25 + r0 * 0.4, phase: r1 + k * 0.33, c0: 0xffbe22, c1: 0xffe25a, kind: 'cinder' },
+        { x: fx + u * 0.25, y: cy + u * 3.0, z: fz, sx: u * 0.34, sy: u * 0.34, sz: u * 0.34, riseH: u * 3.8, driftX: u * 1.8, speed: 1.25 + r0 * 0.4, phase: r1 + k * 0.33, c0: 0xffc428, c1: 0xffe664, kind: 'cinder' },
       );
     }
-    // 5) Slanted dark-gray voxel smoke column rising diagonally above each blaze (5 staggered chunky blocks!)
-    const smokeBaseY = cy + 2.4 * scale;
-    const smokeSteps = 5;
-    for (let s = 0; s < smokeSteps; s++) {
-      const frac = s / smokeSteps;
-      const sx = 1.15 * scale * (0.95 + frac * 0.45);
-      const sy = 1.05 * scale * (0.95 + frac * 0.30);
+    // 5) Billowing slanting dark-gray voxel smoke plume (chunky horizontal-vertical cloud tiers — NOT a rigid 45° staircase!)
+    const smokeBaseY = cy + 3.0 * scale;
+    const smokeTiers: ReadonlyArray<readonly [number, number, number, number]> = [
+      [0.4,  0.0, 1.55, 0.95],
+      [1.1,  1.2, 1.85, 1.05],
+      [2.1,  2.5, 2.25, 1.10],
+      [3.3,  3.9, 2.45, 1.15],
+      [4.7,  5.5, 2.75, 1.05],
+      [6.3,  7.2, 2.30, 0.90],
+    ];
+    for (let s = 0; s < smokeTiers.length; s++) {
+      const [ox, oy, sw, sh] = smokeTiers[s];
       fireCubes.push({
-        x: cx + (0.6 + frac * 3.6) * scale,
-        y: smokeBaseY + frac * 5.8 * scale,
-        z: cz - frac * 0.6 * scale,
-        sx, sy, sz: sx * 0.92,
-        riseH: 2.6 * scale,
-        driftX: 1.45 * scale,
-        speed: 0.95 + (s % 2) * 0.15,
-        phase: frac + hash(seed, sIdx, 91 + s) * 0.18,
-        c0: s < 2 ? 0x202228 : 0x2a2d34,
-        c1: s < 2 ? 0x282b32 : 0x353942,
+        x: cx + ox * scale,
+        y: smokeBaseY + oy * scale,
+        z: cz - s * 0.14 * scale,
+        sx: sw * scale, sy: sh * scale, sz: sw * 0.72 * scale,
+        riseH: 0.95 * scale,
+        driftX: 0.65 * scale,
+        speed: 0.80 + (s % 2) * 0.14,
+        phase: (s / smokeTiers.length) + hash(seed, sIdx, 91 + s) * 0.12,
+        c0: s < 2 ? 0x1e2026 : 0x282b34,
+        c1: s < 2 ? 0x262932 : 0x323640,
         kind: 'smoke',
       });
     }
@@ -303,31 +308,31 @@ export function buildMintVista(c: Ctx, seed: number) {
 
   // Four major focused conflagration centers (fewer, bigger, grouped — NOT evenly peppered everywhere!)
   const BLAZES: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-16.8, valleyY + 3.8, -31.5, 1.25, 1],  // Cluster 1: Near-west collapsed palace hall blaze
-    [-4.8,  valleyY + 4.4, -47.5, 1.65, 2],  // Cluster 2: Central-west roaring ward firestorm
-    [14.2,  valleyY + 4.6, -40.5, 1.55, 3],  // Cluster 3: East official quarter conflagration
-    [28.5,  valleyY + 4.2, -55.0, 1.45, 4],  // Cluster 4: Far-east outer ward blaze
+    [-18.5, valleyY + 4.4, -33.0, 1.38, 1],  // Cluster 1: Near-west collapsed palace hall blaze
+    [-5.8,  valleyY + 5.2, -45.5, 1.72, 2],  // Cluster 2: Central-west roaring ward firestorm
+    [12.8,  valleyY + 5.0, -37.5, 1.62, 3],  // Cluster 3: East official quarter conflagration (visible in p1_fight + vista!)
+    [26.5,  valleyY + 5.2, -52.5, 1.55, 4],  // Cluster 4: Far-east outer ward blaze
   ];
 
-  // Helper: does a building at (cx, cz) catch strong orange firelight from any of the 4 main blazes?
+  // Helper: does a building at (cx, cz) catch warm orange firelight from any of the 4 main blazes?
   const blazeLight = (cx: number, cz: number): { hit: boolean; dx: number; dz: number; k: number } => {
     let bestD = 999, bdx = 0, bdz = 0;
     for (const [bx, , bz, sc] of BLAZES) {
       const d = Math.hypot(cx - bx, cz - bz) / sc;
       if (d < bestD) { bestD = d; bdx = bx - cx; bdz = bz - cz; }
     }
-    return { hit: bestD < 13.5, dx: bdx, dz: bdz, k: Math.max(0, 1 - bestD / 13.5) };
+    return { hit: bestD < 8.8, dx: bdx, dz: bdz, k: Math.max(0, 1 - bestD / 8.8) };
   };
 
   // ================================================================== 1. LAYER 1: NEAR BURNT PALACE RUINS (6–20m north, z = -23..-38)
   const addRuinedHall = (cx: number, cz: number, hw: number, hd: number, h: number) => {
     const y0 = valleyY;
     const fl = blazeLight(cx, cz);
-    // Cool charcoal stone plinth & darkened burnt walls (fire-facing roofs get crisp orange rim lighting!)
+    // Cool charcoal stone plinth & darkened burnt walls (fire-facing roofs get natural lit orange rim on staticMesh — ZERO neon Tron bars!)
     addS(cx - hw - 0.5, y0, cz - hd - 0.5, cx + hw + 0.5, y0 + 1.1, cz + hd + 0.5, 0x30343c, 0x424750);
     const wy = y0 + 1.1;
-    const wallLow = fl.hit ? 0x5c2e20 : 0x3c2c2a;
-    const wallHi  = fl.hit ? 0x4c3a32 : 0x2c2e34;
+    const wallLow = fl.hit ? 0x5c2e20 : 0x382a2a;
+    const wallHi  = fl.hit ? 0x4c342a : 0x2c2e34;
     addS(cx - hw, wy, cz - hd, cx + hw, wy + h * 0.54, cz - hd + 0.8, wallLow, 0x262428);
     addS(cx - hw, wy + h * 0.54, cz - hd, cx + hw * 0.35, wy + h, cz - hd + 0.8, wallHi, 0x24262c);
     addS(cx - hw, wy, cz - hd, cx - hw + 0.8, wy + h * 0.82, cz + hd, wallLow, 0x24262c);
@@ -339,12 +344,12 @@ export function buildMintVista(c: Ctx, seed: number) {
     // Stepped charcoal Han roof tiles
     addS(cx - hw - 0.6, wy + h, cz - hd - 0.6, rx1 + 0.6, wy + h + 0.85, cz + hd + 0.6, 0x252830, 0x343942);
     addS(cx - hw + 0.5, wy + h + 0.85, cz - hd + 0.6, rx1 - 0.4, wy + h + 1.65, cz + hd - 0.6, 0x1e2128, 0x2c303a);
-    // Firelight orange rim on roof edges facing a nearby blaze!
+    // Natural firelight-tinted roof eaves ONLY on the side facing a blaze (shaded Lambert, never neon flat bars!)
     if (fl.hit) {
-      const rimC = fl.k > 0.45 ? 0xdc6812 : 0x9c4210;
-      addG(cx - hw - 0.65, wy + h + 0.62, cz + hd + 0.25, rx1 + 0.65, wy + h + 0.90, cz + hd + 0.68, rimC, rimC);
-      if (fl.dx > 0) addG(rx1 + 0.25, wy + h + 0.1, cz - hd - 0.55, rx1 + 0.68, wy + h + 0.92, cz + hd + 0.62, rimC, rimC);
-      else addG(cx - hw - 0.68, wy + h + 0.1, cz - hd - 0.55, cx - hw - 0.25, wy + h + 0.92, cz + hd + 0.62, rimC, rimC);
+      const rimCol = fl.k > 0.5 ? 0xa84b14 : 0x6e3112;
+      if (fl.dx > 0) addS(rx1 + 0.15, wy + h + 0.05, cz - hd - 0.5, rx1 + 0.68, wy + h + 0.90, cz + hd + 0.55, rimCol, rimCol);
+      else addS(cx - hw - 0.68, wy + h + 0.05, cz - hd - 0.5, cx - hw - 0.15, wy + h + 0.90, cz + hd + 0.55, rimCol, rimCol);
+      if (fl.k > 0.45) addS(cx - hw - 0.5, wy + h + 0.65, cz + hd + 0.2, rx1 + 0.5, wy + h + 0.90, cz + hd + 0.62, rimCol, rimCol);
     }
     // Exposed charred ridge & rafter beams
     addS(rx1, wy + h + 0.3, cz - 0.35, cx + hw - 0.4, wy + h + 0.8, cz + 0.35, 0x1e1e22);
@@ -370,7 +375,7 @@ export function buildMintVista(c: Ctx, seed: number) {
   }
 
   // ================================================================== 2. LAYER 2: MID-GROUND BURNING LUOYANG WARDS (22–52m north, z = -39..-66)
-  // Dark slate-charcoal Han city roofs; ONLY roofs adjacent to the 4 major blazes catch crisp fiery-orange roof rims!
+  // Dark slate-charcoal Han city roofs; ONLY roofs immediately adjacent to the 4 major blazes catch shaded burnt-orange firelight!
   const wardY = valleyY - 0.4;
   for (let row = 0; row < 4; row++) {
     const cz = -41.5 - row * 6.8;
@@ -381,35 +386,34 @@ export function buildMintVista(c: Ctx, seed: number) {
       const hd = 2.4 + hash(seed, row * 23 + ci, 13) * 1.1;
       const h = 3.4 + hash(seed, row * 29 + ci, 19) * 2.6 + (Math.abs(cx) < 18 ? 0.5 : 0);
       const fl = blazeLight(cx, cz);
-      const wallC = fl.hit ? 0x3c2620 : (ci % 2 === 0 ? 0x262830 : 0x20222a);
-      const roofC = 0x1b1e25;
-      const roofTop = fl.hit ? 0x322a28 : 0x262a32;
+      const wallC = fl.hit ? 0x4c2818 : (ci % 2 === 0 ? 0x242730 : 0x1e2128);
+      const roofC = 0x1a1d24;
+      const roofTop = fl.hit ? (fl.k > 0.5 ? 0x5c2e16 : 0x3c261c) : 0x252932;
       addS(cx - hw, wardY, cz - hd, cx + hw, wardY + h, cz + hd, wallC, 0x1e2026);
       addS(cx - hw - 0.5, wardY + h, cz - hd - 0.5, cx + hw + 0.5, wardY + h + 0.85, cz + hd + 0.5, roofC, roofTop);
-      addS(cx - hw * 0.65, wardY + h + 0.85, cz - hd * 0.6, cx + hw * 0.65, wardY + h + 1.65, cz + hd * 0.6, roofC, fl.hit ? 0x3c2e28 : 0x2c3038);
-      // Orange firelight catching roof eaves & ridges around the 4 major blazes!
-      if (fl.hit) {
-        const rimCol = fl.k > 0.5 ? 0xe67210 : 0xa8460c;
-        // Front (+Z) eave & top ridge catch orange glow
-        addG(cx - hw - 0.55, wardY + h + 0.64, cz + hd + 0.12, cx + hw + 0.55, wardY + h + 0.90, cz + hd + 0.55, rimCol, rimCol);
-        addG(cx - hw * 0.66, wardY + h + 1.50, cz + hd * 0.35, cx + hw * 0.66, wardY + h + 1.72, cz + hd * 0.64, rimCol, rimCol);
-        // Side eave facing the nearest fire
-        if (fl.dx > 0.5) {
-          addG(cx + hw + 0.12, wardY + h + 0.55, cz - hd - 0.5, cx + hw + 0.55, wardY + h + 0.90, cz + hd + 0.55, rimCol, rimCol);
-        } else if (fl.dx < -0.5) {
-          addG(cx - hw - 0.55, wardY + h + 0.55, cz - hd - 0.5, cx - hw - 0.12, wardY + h + 0.90, cz + hd + 0.55, rimCol, rimCol);
+      addS(cx - hw * 0.65, wardY + h + 0.85, cz - hd * 0.6, cx + hw * 0.65, wardY + h + 1.65, cz + hd * 0.6, roofC, fl.hit ? 0x482818 : 0x2b2f38);
+      // Shaded warm-orange roof eave edge strictly facing the nearest blaze (no glowing Tron stripes!)
+      if (fl.hit && fl.k > 0.25) {
+        const rimCol = fl.k > 0.55 ? 0xc45814 : 0x863a10;
+        if (fl.dx > 0.4) {
+          addS(cx + hw + 0.05, wardY + h + 0.1, cz - hd - 0.45, cx + hw + 0.56, wardY + h + 0.88, cz + hd + 0.52, rimCol, rimCol);
+        } else if (fl.dx < -0.4) {
+          addS(cx - hw - 0.56, wardY + h + 0.1, cz - hd - 0.45, cx - hw - 0.05, wardY + h + 0.88, cz + hd + 0.52, rimCol, rimCol);
+        }
+        if (fl.dz > -1.0 && fl.k > 0.48) {
+          addS(cx - hw - 0.45, wardY + h + 0.52, cz + hd + 0.15, cx + hw + 0.45, wardY + h + 0.88, cz + hd + 0.54, rimCol, rimCol);
         }
       }
     }
   }
 
-  // Spawn the 4 focused, dramatic conflagration clusters + slanting dark-gray voxel smoke columns!
+  // Spawn the 4 focused, dramatic conflagration clusters + cohesive slanting dark-gray voxel smoke columns!
   for (const [bx, by, bz, sc, idx] of BLAZES) {
-    addBlazeCluster(bx, by, bz, sc, idx, 3);
+    addBlazeCluster(bx, by, bz, sc, idx, 4);
   }
   // Subtle fiery amber street-glow pools strictly under the 4 blazes (grounds the fires into the city!)
   for (const [bx, , bz, sc] of BLAZES) {
-    addG(bx - 5.2 * sc, valleyY + 0.04, bz - 3.6 * sc, bx + 5.2 * sc, valleyY + 0.18, bz + 3.6 * sc, 0x8a3208, 0xb8480a);
+    addG(bx - 4.6 * sc, valleyY + 0.04, bz - 3.2 * sc, bx + 4.6 * sc, valleyY + 0.18, bz + 3.2 * sc, 0x822c06, 0xb04208);
   }
 
   // ================================================================== 3. LAYER 3: FAR PALACE & GATE-TOWER SILHOUETTES (58–98m north, z = -74..-98)
