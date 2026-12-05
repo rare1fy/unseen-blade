@@ -365,6 +365,58 @@ export function ridgeBeaconTopPos(sp: ShapePlan): [number, number, number] {
   return [bx, by, bz];
 }
 
-// 预留 2C 导出（在 2C 正式实现，此处占位暂未挂接）
-export function ridgePlatformPlaceholder(_box: BoxFn, _q: PlatformRect, _sp: ShapePlan) { void PLAY; }
-export function ridgeRampPlaceholder(_box: BoxFn, _q: RampRect) {}
+/** 2C：麦坡断壕箭台——夯土台身（带夯层横缝）、纯土顶面、四周 2 格略深台沿，零木板面、零角柱、零挡箭物 */
+export function ridgePlatform(box: BoxFn, q: PlatformRect, _sp: ShapePlan) {
+  const X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0), Z1 = M(q.z1) - 1;
+  const HP = M(q.h ?? 0.56) - 1; // 7（0.56 m 低台）
+  // 夯土台身（y = -1..HP-1）+ 夯层横缝
+  box(X0, -1, Z0, X1, HP - 1, Z1, HC.ram);
+  box(X0, 0, Z0, X1, 0, Z1, HC.earthD);
+  for (const y of [2, 5]) if (y < HP) box(X0, y, Z0, X1, y, Z1, HC.ramD);
+  // 顶面：四周 2 格宽略深土边让人一眼看清台沿，中间是压实黄土面
+  box(X0, HP, Z0, X1, HP, Z1, HC.ramD);
+  box(X0 + 2, HP, Z0 + 2, X1 - 2, HP, Z1 - 2, HC.ramL);
+  void PLAY;
+}
+
+/** 2C：原木挡土的土阶——每级立面是一根深色原木，踏面是压实土 */
+export function ridgeRamp(box: BoxFn, q: RampRect) {
+  const X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0), Z1 = M(q.z1) - 1;
+  const h0 = q.h0 ?? 0, h1 = q.h1 ?? 0.56;
+  const Y0 = M(h0), Y1 = M(h1) - 1;
+  const rise = Math.max(4, Y1 - Y0 + 1);
+  const steps = rise <= 9 ? 2 : 4;
+  box(X0, -1, Z0, X1, Math.max(-1, Y0 - 1), Z1, HC.earthD);
+  const alongZ = q.dir === 'n' || q.dir === 's';
+  const span = alongZ ? (Z1 - Z0 + 1) : (X1 - X0 + 1);
+  for (let s = 0; s < steps; s++) {
+    const topY = Y0 + Math.round(((s + 1) / steps) * rise) - 1;
+    const u0 = Math.floor((s / steps) * span), u1 = Math.floor(((s + 1) / steps) * span) - 1;
+    if (alongZ) {
+      const a0 = q.dir === 's' ? Z0 + u0 : Z1 - u1;
+      const a1 = q.dir === 's' ? Z0 + u1 : Z1 - u0;
+      const logA = q.dir === 's' ? a0 : Math.max(a0, a1 - 1);
+      const logB = q.dir === 's' ? Math.min(a1, a0 + 1) : a1;
+      // 夯土阶体 + 黄土踏面
+      box(X0, 0, a0, X1, Math.max(0, topY - 1), a1, HC.ram);
+      box(X0, topY, a0, X1, topY, a1, HC.ramL);
+      // 每级前沿立面：一整根深色圆木挡土（2 格厚，顶缘略亮显出圆木感）
+      box(X0, 0, logA, X1, topY, logB, HC.post);
+      box(X0, topY, logA, X1, topY, logB, HC.woodD);
+      // 两侧端头各打一根齐平木桩固定挡土原木
+      box(X0, 0, logA, X0 + 1, topY, logB, HC.wood);
+      box(X1 - 1, 0, logA, X1, topY, logB, HC.wood);
+    } else {
+      const a0 = q.dir === 'e' ? X0 + u0 : X1 - u1;
+      const a1 = q.dir === 'e' ? X0 + u1 : X1 - u0;
+      const logA = q.dir === 'e' ? a0 : Math.max(a0, a1 - 1);
+      const logB = q.dir === 'e' ? Math.min(a1, a0 + 1) : a1;
+      box(a0, 0, Z0, a1, Math.max(0, topY - 1), Z1, HC.ram);
+      box(a0, topY, Z0, a1, topY, Z1, HC.ramL);
+      box(logA, 0, Z0, logB, topY, Z1, HC.post);
+      box(logA, topY, Z0, logB, topY, Z1, HC.woodD);
+      box(logA, 0, Z0, logB, topY, Z0 + 1, HC.wood);
+      box(logA, 0, Z1 - 1, logB, topY, Z1, HC.wood);
+    }
+  }
+}

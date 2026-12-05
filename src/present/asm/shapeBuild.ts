@@ -11,7 +11,7 @@ import { wallPiece, gateFrame, southGateFrame, WALL, SOUTH_WALL_H, wallHOf, type
 import { castPit } from './luoyang/molten';
 import { LY, palaceWall, frame } from './luoyang/ly_kit';
 import { createWaterMesh, createMergedWaterMesh } from '../look/water';
-import { ridgeTrench, ridgeEarthPier, ridgePostBuild } from './hanmo/hj_ridge_set';
+import { ridgeTrench, ridgeEarthPier, ridgePostBuild, ridgePlatform, ridgeRamp } from './hanmo/hj_ridge_set';
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -334,8 +334,14 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   }
   // Build high platforms before low platforms so lower decks cleanly abut higher masonry, then broad stairs last
   const plats = (sp.platforms ?? []).slice().sort((a, b) => (b.h ?? PLAT_H) - (a.h ?? PLAT_H));
-  for (const q of plats) platform(box, q, sp, plan.style, g);
-  for (const q of sp.ramps ?? []) ramp(box, q, plan.style);
+  for (const q of plats) {
+    if (sp.fixed?.id === 'hj_ridge') { ridgePlatform(box, q, sp); continue; }
+    platform(box, q, sp, plan.style, g);
+  }
+  for (const q of sp.ramps ?? []) {
+    if (sp.fixed?.id === 'hj_ridge') { ridgeRamp(box, q); continue; }
+    ramp(box, q, plan.style);
+  }
   if (sp.fixed?.id === 'hj_ridge') ridgePostBuild(c, box, sp, plan);
 }
 
