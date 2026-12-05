@@ -400,6 +400,8 @@ const camKey = (k: { pos: V; look: V; fov: number }) => ({ ...k, pos: inYard(k.p
 /** act-37 (用户：「开场的战斗不是雪夜吗，光影上明明就是大白天」): the snowy night's warm points — iron braziers on three legs, a fire
  *  of glowing blocks that dances and a warm light that flickers with it; they are things in the yard (a solid round each) */
 const BRAZIERS = new Set<{ g: THREE.Group; light: THREE.PointLight; flames: THREE.Mesh[]; s: number }>();
+/** the fire of the brazier this light belongs to (12-05 the black walk: a brazier is out until it is heard) */
+export function brazierFlames(light: THREE.PointLight) { for (const b of BRAZIERS) if (b.light === light) return b.flames; return null; }
 let brazT = 0;
 onUpdate((dt) => {
   brazT += dt;

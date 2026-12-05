@@ -704,7 +704,7 @@ export class Post {
     if (isHd2d || smoothOverPix) {
       updateUiSceneUniforms(bu, !!UI3D.layer?.on);
       bu.tBloom.value = u.tBloom.value;
-      bu.uBloomCap.value = skipBloom || HEARD.on ? 0 : cBloomCap;   // (the heard world: no glow off what isn't there yet)
+      bu.uBloomCap.value = skipBloom || (HEARD.on && !HEARD.bloom) ? 0 : cBloomCap;   // (the heard world: no glow off what isn't there yet)
       bu.uDofFast.value = QUALITY.tier === 'mid' ? 1 : 0;
       bu.uVig.value = GRADE.vig * cVig;
       bu.uBloodVig.value = GRADE.bloodVig;

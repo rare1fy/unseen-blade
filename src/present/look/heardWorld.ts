@@ -66,7 +66,7 @@ export const HEARD_GLSL_MAIN = `
           float lv = float(k);
           vec2 q = (uHeardCam.xz + hr.xz * ((-lv * uHeardBox.w - uHeardCam.y) / hr.y) - uHeardBox.xy) * uHeardBox.z;
           if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 && abs(texture2D(tHeard, q).a - (1.0 - lv * 0.25)) < 0.06) {
-            hadd = k == 1 ? vec3(0.075, 0.10, 0.15) : vec3(0.035, 0.05, 0.08); break;
+            hadd = k == 1 ? vec3(0.15, 0.20, 0.30) : vec3(0.07, 0.095, 0.145); break;
           }
         }
       }
@@ -76,7 +76,7 @@ export const HEARD_GLSL_MAIN = `
   }
 `;
 
-interface Ping { x: number; z: number; r: number; max: number; speed: number; line: number; late: number; chunk: number; seed: number; mute: boolean }
+interface Ping { x: number; z: number; r: number; max: number; speed: number; line: number; late: number; chunk: number; seed: number; mute: boolean; wx: number; nz: number }
 export interface PingOpts {
   /** how far the ring runs: half the side of the square (m) */ max: number; /** m/s */ speed?: number;
   /** the ring's own line on the floor, 0..1 */ line?: number;
@@ -84,16 +84,20 @@ export interface PingOpts {
   /** start this far out */ from?: number;
   /** a block: this many cells a side (2 = 0.84 m, the usual; 4 = 1.68 m slabs for a sweep seen from far) */ chunk?: number;
   /** only the ring's line: nothing is heard by it (a sound whose place stays dark) */ mute?: boolean;
+  /** only a strip this far either side of the sound in x (a road running ahead of the square) */ wx?: number;
+  /** no further than this to the north (−z): the square becomes a rectangle whose north side stops there */ nz?: number;
 }
 
 const S = {
-  on: false, now: 0, x0: 0, z0: 0, pending: N * N,
+  on: false, now: 0, x0: 0, z0: 0, pending: N * N, bloom: false,
   /** courses a second */ rise: 7,
-  t0: null as Float32Array | null, line: null as Uint8Array | null, data: null as Uint8Array | null, tex: null as THREE.DataTexture | null,
+  t0: null as Float32Array | null, /** when the ring reached each block: what stands on it climbs from then (level along the ring, whatever the block's own lateness) */ g0: null as Float32Array | null, line: null as Uint8Array | null, data: null as Uint8Array | null, tex: null as THREE.DataTexture | null,
   pings: [] as Ping[],
 };
 export const HEARD = {
   get on() { return S.on; },
+  /** let the frame's glow back in before the mask is off (the last sweep's lamps); off again at heardBegin */
+  get bloom() { return S.bloom; }, set bloom(v: boolean) { S.bloom = v; },
   /** how fast what stands on a block climbs (courses a second) */
   get rise() { return S.rise; }, set rise(v: number) { S.rise = v; },
   /** blocks not yet whole (0 = the world is all there) */
@@ -103,8 +107,8 @@ export const HEARD = {
 /** the mask on; the texture (67 m square) centred on (cx, cz) and snapped to the block grid. Everything unheard — or, with
  *  `whole`, everything there (a set piece that starts from the plain frame and puts parts of it out: heardSnuff) */
 export function heardBegin(cx: number, cz: number, whole = false) {
-  if (!S.t0) { S.t0 = new Float32Array(N * N); S.line = new Uint8Array(N * N); S.data = new Uint8Array(N * N * 4); }
-  S.t0.fill(whole ? -1e6 : UNHEARD); S.line!.fill(0); S.data!.fill(0);
+  if (!S.t0) { S.t0 = new Float32Array(N * N); S.g0 = new Float32Array(N * N); S.line = new Uint8Array(N * N); S.data = new Uint8Array(N * N * 4); }
+  S.t0.fill(whole ? -1e6 : UNHEARD); S.g0!.fill(-1e6); S.bloom = false; S.line!.fill(0); S.data!.fill(0);
   if (!S.tex) {
     const t = new THREE.DataTexture(S.data!, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -120,7 +124,7 @@ export function heardBegin(cx: number, cz: number, whole = false) {
 /** a sound at (x, z): a square ring steps out to `max`, the blocks it reaches are heard */
 export function heardPing(x: number, z: number, o: PingOpts) {
   if (!S.on) return;
-  S.pings.push({ x, z, r: o.from ?? 0, max: o.max, speed: o.speed ?? 6.5, line: o.line ?? 0.8, late: Math.max(0, Math.round(o.late ?? 3)), chunk: Math.max(1, Math.round(o.chunk ?? 2)), seed: Math.random() * 100, mute: !!o.mute });
+  S.pings.push({ x, z, r: o.from ?? 0, max: o.max, speed: o.speed ?? 6.5, line: o.line ?? 0.8, late: Math.max(0, Math.round(o.late ?? 3)), chunk: Math.max(1, Math.round(o.chunk ?? 2)), seed: Math.random() * 100, mute: !!o.mute, wx: o.wx ?? 1e9, nz: o.nz ?? 1e9 });
 }
 /** the blocks within r of (x, z) (a square, like everything here) go dark again at once — a hand laid on the board, a lamp
  *  put out; a later ping hears them again (the sky and what lies past the texture follow uHeardSky / uHeardFar on their own) */
@@ -141,14 +145,14 @@ export function heardAt(x: number, z: number) {
 /** whatever is still unheard comes in now, over `beats` beats (the last sweep's safety net) */
 export function heardAll(beats = 3) {
   if (!S.on || !S.t0) return;
-  const t0 = S.t0, base = Math.ceil(S.now / HEARD_BEAT) * HEARD_BEAT;
-  for (let i = 0; i < t0.length; i++) if (t0[i] >= UNHEARD) t0[i] = base + Math.floor(Math.random() * (beats + 1)) * HEARD_BEAT;
+  const t0 = S.t0, g0 = S.g0!, base = Math.ceil(S.now / HEARD_BEAT) * HEARD_BEAT;
+  for (let i = 0; i < t0.length; i++) if (t0[i] >= UNHEARD) { t0[i] = base + Math.floor(Math.random() * (beats + 1)) * HEARD_BEAT; g0[i] = base; }
 }
 /** game seconds: the rings step out, the blocks come up and climb, the texture goes up */
 export function heardUpdate(dt: number) {
-  if (!S.on || !S.t0 || !S.line || !S.data || !S.tex) return;
+  if (!S.on || !S.t0 || !S.g0 || !S.line || !S.data || !S.tex) return;
   S.now += dt;
-  const { t0, line, data, pings, x0, z0, now } = S, C = HEARD_CELL, B = HEARD_BEAT;
+  const { t0, g0, line, data, pings, x0, z0, now } = S, C = HEARD_CELL, B = HEARD_BEAT;
   const beat = Math.ceil(now / B) * B;
   line.fill(0);
   for (let k = pings.length - 1; k >= 0; k--) {
@@ -159,17 +163,20 @@ export function heardUpdate(dt: number) {
     const pcx = (Math.floor((p.x - x0) / side) + 0.5) * side + x0, pcz = (Math.floor((p.z - z0) / side) + 0.5) * side + z0;
     const ix0 = Math.max(0, Math.floor((pcx - rs - x0) / C) - 1), ix1 = Math.min(N - 1, Math.ceil((pcx + rs - x0) / C) + 1);
     const iz0 = Math.max(0, Math.floor((pcz - rs - z0) / C) - 1), iz1 = Math.min(N - 1, Math.ceil((pcz + rs - z0) / C) + 1);
+    const rn = Math.min(rs, Math.floor(p.nz / side) * side + side * 0.5);
     for (let iz = iz0; iz <= iz1; iz++) {
-      const kz = Math.floor(iz / p.chunk), dzc = Math.abs((kz + 0.5) * side + z0 - pcz), dz = Math.abs(z0 + (iz + 0.5) * C - pcz);
+      const kz = Math.floor(iz / p.chunk), zc = (kz + 0.5) * side + z0 - pcz, zz = z0 + (iz + 0.5) * C - pcz;
+      const dzc = Math.abs(zc), lim = zc < 0 ? rn : rs, dz = Math.abs(zz), limc = zz < 0 ? rn : rs;
       for (let ix = ix0; ix <= ix1; ix++) {
-        const kx = Math.floor(ix / p.chunk), i = iz * N + ix;
+        const kx = Math.floor(ix / p.chunk), i = iz * N + ix, dxc = Math.abs((kx + 0.5) * side + x0 - pcx);
+        if (dxc > p.wx) continue;
         // (its block's centre against the ring: a block is heard whole)
-        if (!p.mute && Math.max(Math.abs((kx + 0.5) * side + x0 - pcx), dzc) < rs && t0[i] >= UNHEARD) {
+        if (!p.mute && dxc < rs && dzc < lim && t0[i] >= UNHEARD) {
           const h = Math.sin(kx * 12.9898 + kz * 78.233 + p.seed) * 43758.5453;
-          t0[i] = beat + Math.floor((h - Math.floor(h)) * (p.late + 1)) * B;
+          t0[i] = beat + Math.floor((h - Math.floor(h)) * (p.late + 1)) * B; g0[i] = beat;
         }
         // (the line: the outermost cells of the square the ring has reached)
-        if (a > line[i]) { const d = Math.max(Math.abs(x0 + (ix + 0.5) * C - pcx), dz); if (d < rs && d > rs - C) line[i] = a; }
+        if (a > line[i]) { const dx = Math.abs(x0 + (ix + 0.5) * C - pcx); if (dx < rs && dz < limc && (dx > rs - C || dz > limc - C)) line[i] = a; }
       }
     }
     if (p.r >= p.max) pings.splice(k, 1);
@@ -184,7 +191,7 @@ export function heardUpdate(dt: number) {
       if (e < 0) pending++;
       else if (e < B) { A = 128; pending++; }          // two courses down
       else if (e < 2 * B) { A = 191; pending++; }      // one down
-      else { const c = 1 + Math.floor((e - 2 * B) * rise); if (c >= COURSES) R = 255; else { R = c * 12; G = 255; pending++; } }
+      else { const c = 1 + Math.max(0, Math.floor((now - g0[i] - 2 * B) * rise)); if (c >= COURSES) R = 255; else { R = c * 12; G = 255; pending++; } }
     }
     data[j] = R; data[j + 1] = G; data[j + 2] = line[i]; data[j + 3] = A;
   }
