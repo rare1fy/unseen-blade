@@ -1,0 +1,1799 @@
+// 共用元素特效件（第二版首领高光桥段 · 九间共用，WebGL1 / ES2015 兼容）：
+//   一、雷（LightningSystem）：
+//     - 瞬时整道出现（1-2 帧完整显形，非从上往下生长）
+//     - 汉代雷纹/回纹正交折线（横平竖直、零斜线零曲线、白芯+紫白外层、2-3 档粗细、2-3 支细枝、随机种子）
+//     - 原地余像逐帧变暗变细并断开成短段 + 同通道 0.1-0.3s 内回击 2-3 次（一次比一次弱）
+//     - 全场反应：主闪帧白屏 → 下一帧黑白剪影（复用 post.ts GRADE.flash / GRADE.impact，零新后处理）
+//     - 雷声按落点到镜头距离延迟到达，震屏随雷声而非闪光
+//     - 落点：沿砖缝一格格正交窜出 3-5m 的停顿电弧、木头炭化迸火星起火、铜铁兵器间正交跳传
+//   二、火（AdvancingFireFront / BuoyantSparks / SmokePlumeField / BurningWoodSystem / SteppedFireLight）：
+//     - 保留现成像素火 Blaze 做火舌，补齐火的行为：
+//     - 沿可燃物按正交折线推进（顺风快逆风慢）：亮黄白前沿 → 橙 → 暗红 → 焦黑+明暗余烬
+//     - 木头烧塌：先炭化变黑 → 下垂 → 断开成发光余烬块拖着火星落下
+//     - 火星有浮力：加速上飘、左右摆动、飘高变暗熄灭
+//     - 烟柱：下窄上宽往一侧飘、底部火光映橙红、顶上被高空风削平摊开
+//     - 照亮：12 帧步进闪烁的暖火点光（严守点光上限）
+import * as THREE from 'three';
+import { scene as worldScene, camera as worldCamera, V3, onUpdate } from '../engine/world';
+import { GRADE } from '../look/post';
+import { shake } from '../engine/clock';
+import { cue } from '../../audio/cues';
+import { TUNE } from './tune';
+import { effectLimit } from '../look/quality';
+import { Blaze } from './title';
+
+// ------------------------------------------------------------------ Deterministic PRNG
+function makeRng(seed: number): () => number {
+  let s = (seed * 2654435761) >>> 0;
+  if (s === 0) s = 0x9e3779b9;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+const tmpCol = new THREE.Color();
+const tmpVecA = new THREE.Vector3();
+const tmpVecB = new THREE.Vector3();
+
+// ------------------------------------------------------------------ Pure-WebGL1 Single-Draw-Call Dynamic Voxel Box Batch
+/**
+ * Dynamic axis-aligned voxel box batch (1 draw call, pure WebGL1 BufferGeometry, zero per-frame allocations).
+ * Supports arbitrary per-box RGB colors, optional directional face shading, and per-frame drawRange updates.
+ */
+export class VoxelBoxBatch {
+  readonly mesh: THREE.Mesh;
+  private geo: THREE.BufferGeometry;
+  private pos: Float32Array;
+  private col: Float32Array;
+  private posAttr: THREE.BufferAttribute;
+  private colAttr: THREE.BufferAttribute;
+  private count = 0;
+  private readonly shade: boolean;
+
+  constructor(
+    readonly maxBoxes: number,
+    opts: {
+      name?: string;
+      emissive?: boolean;
+      transparent?: boolean;
+      opacity?: number;
+      depthWrite?: boolean;
+      renderOrder?: number;
+      shade?: boolean;
+      fog?: boolean;
+      toneMapped?: boolean;
+    } = {},
+  ) {
+    this.shade = opts.shade ?? false;
+    const vCount = maxBoxes * 24;
+    const iCount = maxBoxes * 36;
+    this.pos = new Float32Array(vCount * 3);
+    this.col = new Float32Array(vCount * 3);
+    const idx = vCount > 65535 ? new Uint32Array(iCount) : new Uint16Array(iCount);
+    for (let b = 0; b < maxBoxes; b++) {
+      for (let f = 0; f < 6; f++) {
+        const vb = b * 24 + f * 4;
+        const ib = b * 36 + f * 6;
+        idx[ib] = vb;
+        idx[ib + 1] = vb + 1;
+        idx[ib + 2] = vb + 2;
+        idx[ib + 3] = vb;
+        idx[ib + 4] = vb + 2;
+        idx[ib + 5] = vb + 3;
+      }
+    }
+    this.geo = new THREE.BufferGeometry();
+    this.posAttr = new THREE.BufferAttribute(this.pos, 3);
+    this.posAttr.setUsage(THREE.DynamicDrawUsage);
+    this.colAttr = new THREE.BufferAttribute(this.col, 3);
+    this.colAttr.setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('position', this.posAttr);
+    this.geo.setAttribute('color', this.colAttr);
+    this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    this.geo.setDrawRange(0, 0);
+
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      fog: opts.fog ?? false,
+      toneMapped: opts.toneMapped ?? !(opts.emissive ?? false),
+      transparent: opts.transparent ?? false,
+      opacity: opts.opacity ?? 1,
+      depthWrite: opts.depthWrite ?? !(opts.transparent ?? false),
+    });
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.name = opts.name ?? 'voxelBoxBatch';
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
+    this.mesh.userData.noBatch = true;
+    if (opts.renderOrder != null) this.mesh.renderOrder = opts.renderOrder;
+  }
+
+  reset() {
+    this.count = 0;
+  }
+
+  /** Push one axis-aligned voxel box [cx-hx..cx+hx, cy-hy..cy+hy, cz-hz..cz+hz]. */
+  push(
+    cx: number, cy: number, cz: number,
+    hx: number, hy: number, hz: number,
+    hex: number,
+    topHex?: number,
+    botHex?: number,
+  ) {
+    if (this.count >= this.maxBoxes || hx <= 0 || hy <= 0 || hz <= 0) return;
+    const b = this.count++;
+    const x0 = cx - hx, x1 = cx + hx;
+    const y0 = cy - hy, y1 = cy + hy;
+    const z0 = cz - hz, z1 = cz + hz;
+
+    const p = this.pos;
+    const c = this.col;
+    let vo = b * 24 * 3;
+
+    const writeFace = (
+      ax: number, ay: number, az: number,
+      bx: number, by: number, bz: number,
+      dx: number, dy: number, dz: number,
+      ex: number, ey: number, ez: number,
+      fHex: number, mul: number,
+    ) => {
+      tmpCol.setHex(fHex);
+      const r = Math.min(1, tmpCol.r * mul);
+      const g = Math.min(1, tmpCol.g * mul);
+      const bl = Math.min(1, tmpCol.b * mul);
+      p[vo] = ax; p[vo + 1] = ay; p[vo + 2] = az; c[vo] = r; c[vo + 1] = g; c[vo + 2] = bl; vo += 3;
+      p[vo] = bx; p[vo + 1] = by; p[vo + 2] = bz; c[vo] = r; c[vo + 1] = g; c[vo + 2] = bl; vo += 3;
+      p[vo] = dx; p[vo + 1] = dy; p[vo + 2] = dz; c[vo] = r; c[vo + 1] = g; c[vo + 2] = bl; vo += 3;
+      p[vo] = ex; p[vo + 1] = ey; p[vo + 2] = ez; c[vo] = r; c[vo + 1] = g; c[vo + 2] = bl; vo += 3;
+    };
+
+    const s = this.shade;
+    // +Y top
+    writeFace(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, topHex ?? hex, s ? 1.12 : 1.0);
+    // -Y bottom (important for smoke underside fire-lit glow & overhead lightning!)
+    writeFace(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, botHex ?? hex, s ? 0.62 : 1.0);
+    // +Z south (facing camera)
+    writeFace(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, hex, s ? 0.96 : 1.0);
+    // -Z north
+    writeFace(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, hex, s ? 0.72 : 1.0);
+    // +X east
+    writeFace(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, hex, s ? 0.86 : 1.0);
+    // -X west
+    writeFace(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, hex, s ? 0.78 : 1.0);
+  }
+
+  /** Push a box spanning [x0..x1, y0..y1, z0..z1]. */
+  pushBounds(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number, topHex?: number, botHex?: number) {
+    const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+    this.push(cx, cy, cz, Math.abs(x1 - x0) * 0.5, Math.abs(y1 - y0) * 0.5, Math.abs(z1 - z0) * 0.5, hex, topHex, botHex);
+  }
+
+  /** Push a strictly axis-aligned segment between two orthogonal endpoints (x, y, or z axis). */
+  pushOrthoSeg(ax: number, ay: number, az: number, bx: number, by: number, bz: number, halfThick: number, hex: number) {
+    const cx = (ax + bx) * 0.5, cy = (ay + by) * 0.5, cz = (az + bz) * 0.5;
+    const hx = Math.abs(bx - ax) * 0.5 + halfThick;
+    const hy = Math.abs(by - ay) * 0.5 + halfThick;
+    const hz = Math.abs(bz - az) * 0.5 + halfThick;
+    this.push(cx, cy, cz, hx, hy, hz, hex);
+  }
+
+  commit() {
+    this.geo.setDrawRange(0, this.count * 36);
+    if (this.count > 0) {
+      this.posAttr.needsUpdate = true;
+      this.colAttr.needsUpdate = true;
+    }
+    this.mesh.visible = this.count > 0;
+  }
+
+  get activeCount(): number { return this.count; }
+
+  dispose() {
+    this.mesh.parent?.remove(this.mesh);
+    this.geo.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}
+
+// ================================================================== PART I: LIGHTNING SYSTEM (雷)
+
+export interface Conductor {
+  id: string;
+  pos: () => THREE.Vector3 | null;
+  radius?: number;
+  onConduct?: () => void;
+}
+
+export interface LightningStrikeOpts {
+  /** Strike top point (cloud origin). */
+  from: THREE.Vector3;
+  /** Strike ground / impact point. */
+  to: THREE.Vector3;
+  /** Random seed for unique Han-fretwork orthogonal bolt pattern. */
+  seed?: number;
+  /** Trunk core half-width in metres (default 0.16; boss setpiece bolts ~0.24-0.36). */
+  thickness?: number;
+  /** Number of orthogonal side branches (default 3). */
+  branches?: number;
+  /** Number of restrikes on the exact same channel (default 2, i.e. 3 total flashes). */
+  restrikes?: number;
+  /** Full-screen flash-white frame 0 -> B&W silhouette frame 1 -> recover (default true). */
+  screenFlash?: boolean;
+  /** Scale of screen flash & silhouette intensity (default 1.0; use 0.25 for rapid combat spells). */
+  flashStrength?: number;
+  /** Play distance-delayed thunder sound & shake (default true). */
+  sound?: boolean;
+  /** Override sound delay in seconds (otherwise computed from camera distance). */
+  soundDelay?: number;
+  /** Shake multiplier when thunder arrives (default 0.45). */
+  shakeAmt?: number;
+  /** Spawn orthogonal creeping brick-joint ground arcs at `to` (default true). */
+  groundArcs?: boolean;
+  /** Number of ground arc paths (default 4). */
+  groundArcCount?: number;
+  /** Target reach of ground arcs in metres (default 4.2, within 3-5m). */
+  groundArcReach?: number;
+  /** Allow jumping onto nearby registered metallic conductors (default true). */
+  conduct?: boolean;
+  /** Char wood & burst sparks/ignition at strike point (default false). */
+  charWood?: boolean;
+  /** Optional ignition callback when charWood is true. */
+  onIgnite?: (at: THREE.Vector3) => void;
+  /** Optional point-light flash intensity (default 12; set 0 for far background bolts). */
+  lightIntensity?: number;
+  /** Optional hold duration in seconds for the B&W silhouette frame (default 0.018s; use ~0.11s for cloud-punch strobe beats). */
+  silhouetteHold?: number;
+}
+
+interface OrthoSeg {
+  ax: number; ay: number; az: number;
+  bx: number; by: number; bz: number;
+  /** 0 = upper trunk (thickest), 1 = mid trunk, 2 = lower trunk (finest), 3 = primary branch, 4 = secondary sub-twig */
+  tier: 0 | 1 | 2 | 3 | 4;
+  /** Deterministic dropout order for broken afterimage segments (0..1) */
+  keep: number;
+}
+
+interface BoltElbow {
+  x: number; y: number; z: number;
+  tier: 0 | 1 | 2 | 3 | 4;
+  keep: number;
+}
+
+interface ActiveBolt {
+  segs: OrthoSeg[];
+  elbows: BoltElbow[];
+  age: number;
+  maxAge: number;
+  thick: number;
+  /** Pulse timestamps & strengths: [time, intensity] */
+  pulses: Array<{ t: number; power: number; fired: boolean }>;
+  screenFlash: boolean;
+  flashStrength: number;
+  to: THREE.Vector3;
+  lightIntensity: number;
+}
+
+interface GroundArcStep {
+  ax: number; az: number;
+  bx: number; bz: number;
+  y: number;
+  bornAt: number;
+  dieAt: number;
+}
+
+interface ActiveGroundArc {
+  steps: GroundArcStep[];
+  age: number;
+  maxAge: number;
+  thick: number;
+}
+
+interface DelayedThunder {
+  remain: number;
+  vol: number;
+  shakeAmt: number;
+  heavy: boolean;
+}
+
+interface CharSpot {
+  x: number; y: number; z: number;
+  age: number;
+  maxAge: number;
+  seed: number;
+}
+
+interface BoltSpark {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  age: number; life: number;
+  size: number;
+  col: number;
+}
+
+/**
+ * Generate a strictly orthogonal Han-dynasty cloud-thunder fretwork (汉代雷纹/回纹) bolt from `from` to `to`:
+ *   - 3-tier main trunk taper (thickest exiting clouds -> medium mid -> finest near impact)
+ *   - Irregular variable step lengths, fracturing tighter & sharper near the strike point (never pipe-like!)
+ *   - Finer primary branches forking 1-2 short secondary sub-twigs
+ *   - Bright 1-cell elbow highlights at every 90° corner
+ *   - ZERO diagonals, ZERO curves!
+ */
+function buildOrthoBolt(
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  seed: number,
+  branchCount: number,
+): { segs: OrthoSeg[]; elbows: BoltElbow[] } {
+  const rng = makeRng(seed);
+  const segs: OrthoSeg[] = [];
+  const elbows: BoltElbow[] = [];
+
+  const totalH = Math.max(1.8, from.y - to.y);
+  let cx = from.x;
+  let cy = from.y;
+  let cz = from.z;
+
+  // Variable vertical break points: bold upper drops -> mixed mid -> tighter fractured lower kinks near impact!
+  const yBreaks: number[] = [];
+  let prog = 0;
+  while (prog < 0.94) {
+    const stepFrac = prog < 0.34
+      ? (0.14 + rng() * 0.14)      // upper cloud exit: bold longer drops
+      : prog < 0.68
+        ? (0.075 + rng() * 0.105)  // mid trunk: irregular mix of short & medium drops
+        : (0.042 + rng() * 0.058); // lower third: tight rapid jagged fractures near impact!
+    prog = Math.min(1.0, prog + stepFrac);
+    if (prog > 0.95) prog = 1.0;
+    yBreaks.push(prog);
+  }
+  if (yBreaks[yBreaks.length - 1] < 1.0) yBreaks.push(1.0);
+
+  const branchAnchors: Array<{ x: number; y: number; z: number; frac: number }> = [];
+  let lastDirX = rng() < 0.5 ? -1 : 1;
+
+  for (let i = 0; i < yBreaks.length; i++) {
+    const frac = yBreaks[i];
+    const targetY = i === yBreaks.length - 1 ? to.y : from.y - totalH * frac;
+    const tier: 0 | 1 | 2 = frac < 0.36 ? 0 : frac < 0.70 ? 1 : 2;
+
+    // 1. Vertical drop (strictly along Y)
+    const segKeep = rng();
+    segs.push({ ax: cx, ay: cy, az: cz, bx: cx, by: targetY, bz: cz, tier, keep: segKeep });
+    cy = targetY;
+
+    if (i < yBreaks.length - 1) {
+      elbows.push({ x: cx, y: cy, z: cz, tier, keep: segKeep });
+
+      // 2. Irregular right-angle horizontal jog (alternates direction mostly, with occasional double-step fretwork!)
+      const env = Math.sin(frac * Math.PI);
+      const wantX = from.x + (to.x - from.x) * frac;
+      const wantZ = from.z + (to.z - from.z) * frac;
+      const baseJog = frac < 0.36
+        ? Math.min(2.6, Math.max(0.85, totalH * 0.115))
+        : frac < 0.70
+          ? Math.min(2.0, Math.max(0.55, totalH * 0.082))
+          : Math.min(1.2, Math.max(0.32, totalH * 0.048));
+
+      // Mostly alternate ±X for sharp lightning zig-zag, with irregular lengths (short vs long)
+      if (rng() < 0.76) lastDirX = -lastDirX;
+      const lenK = rng() < 0.35 ? (0.38 + rng() * 0.32) : (0.75 + rng() * 0.75);
+      const nx = wantX + lastDirX * baseJog * lenK * (0.45 + 0.55 * env);
+      const snappedX = Math.round(nx / 0.22) * 0.22;
+      if (Math.abs(snappedX - cx) > 0.16) {
+        const hk = rng();
+        segs.push({ ax: cx, ay: cy, az: cz, bx: snappedX, by: cy, bz: cz, tier, keep: hk });
+        cx = snappedX;
+        elbows.push({ x: cx, y: cy, z: cz, tier, keep: hk });
+      }
+
+      // Occasional orthogonal Z depth jog (3D Han fretwork return!)
+      if (rng() < 0.38 && i > 0 && i < yBreaks.length - 2) {
+        const nz = wantZ + (rng() < 0.5 ? -1 : 1) * baseJog * (0.35 + rng() * 0.45);
+        const snappedZ = Math.round(nz / 0.22) * 0.22;
+        if (Math.abs(snappedZ - cz) > 0.16) {
+          const zk = rng();
+          segs.push({ ax: cx, ay: cy, az: cz, bx: cx, by: cy, bz: snappedZ, tier, keep: zk });
+          cz = snappedZ;
+          elbows.push({ x: cx, y: cy, z: cz, tier, keep: zk });
+        }
+      }
+      branchAnchors.push({ x: cx, y: cy, z: cz, frac });
+    } else {
+      // Final crisp right-angle snap onto exact impact (to.x, to.y, to.z)
+      if (Math.abs(to.x - cx) > 0.06) {
+        elbows.push({ x: cx, y: cy, z: cz, tier: 2, keep: rng() });
+        segs.push({ ax: cx, ay: cy, az: cz, bx: to.x, by: cy, bz: cz, tier: 2, keep: rng() });
+        cx = to.x;
+      }
+      if (Math.abs(to.z - cz) > 0.06) {
+        elbows.push({ x: cx, y: cy, z: cz, tier: 2, keep: rng() });
+        segs.push({ ax: cx, ay: cy, az: cz, bx: cx, by: cy, bz: to.z, tier: 2, keep: rng() });
+        cz = to.z;
+      }
+    }
+  }
+
+  // 3. Finer primary orthogonal branches (tier 3) + 1–2 short secondary sub-twigs forked off each branch (tier 4)!
+  const picked = new Set<number>();
+  const bCount = Math.min(branchCount, branchAnchors.length);
+  for (let bi = 0; bi < bCount; bi++) {
+    // Prefer upper & mid elbows so branches cascade naturally downward
+    let idx = Math.floor(rng() * Math.max(1, Math.floor(branchAnchors.length * 0.78)));
+    for (let tries = 0; tries < 8 && picked.has(idx); tries++) idx = (idx + 1) % branchAnchors.length;
+    picked.add(idx);
+    const eb = branchAnchors[idx];
+    let bx = eb.x, by = eb.y, bz = eb.z;
+    const dirX = (bi % 2 === 0 ? 1 : -1) * (rng() < 0.2 ? -1 : 1);
+    const bScale = Math.min(2.1, Math.max(0.65, totalH * 0.088));
+    const bSteps = 2 + (rng() < 0.6 ? 1 : 0);
+
+    for (let s = 0; s < bSteps; s++) {
+      // Horizontal step out
+      const dx = dirX * (0.45 + rng() * 0.85) * bScale * (1 - s * 0.22);
+      const nx = bx + Math.round(dx / 0.22) * 0.22;
+      const k1 = rng() * 0.72;
+      segs.push({ ax: bx, ay: by, az: bz, bx: nx, by, bz, tier: 3, keep: k1 });
+      bx = nx;
+      elbows.push({ x: bx, y: by, z: bz, tier: 3, keep: k1 });
+
+      // Vertical step down
+      const dy = -(0.55 + rng() * 0.90) * bScale * (1 - s * 0.20);
+      const ny = Math.max(to.y + 0.45, by + dy);
+      const k2 = rng() * 0.65;
+      segs.push({ ax: bx, ay: by, az: bz, bx, by: ny, bz, tier: 3, keep: k2 });
+      by = ny;
+
+      // Fork 1–2 razor-thin secondary sub-twigs (tier 4) off the branch elbows!
+      if (s < 2 && rng() < 0.78) {
+        const subDir = rng() < 0.5 ? dirX : -dirX;
+        const sx1 = bx + Math.round((subDir * (0.35 + rng() * 0.55) * bScale * 0.65) / 0.20) * 0.20;
+        const sy1 = Math.max(to.y + 0.3, by - (0.40 + rng() * 0.55) * bScale * 0.6);
+        const tk = rng() * 0.55;
+        segs.push({ ax: bx, ay: by, az: bz, bx: sx1, by, bz, tier: 4, keep: tk });
+        elbows.push({ x: sx1, y: by, z: bz, tier: 4, keep: tk });
+        segs.push({ ax: sx1, ay: by, az: bz, bx: sx1, by: sy1, bz, tier: 4, keep: tk * 0.85 });
+      }
+
+      if (s === 0 && rng() < 0.45) {
+        const dz = (rng() < 0.5 ? -1 : 1) * (0.38 + rng() * 0.45) * bScale * 0.5;
+        const nz = bz + Math.round(dz / 0.22) * 0.22;
+        segs.push({ ax: bx, ay: by, az: bz, bx, by, bz: nz, tier: 3, keep: rng() * 0.55 });
+        bz = nz;
+      }
+    }
+  }
+
+  return { segs, elbows };
+}
+
+/** Build a short orthogonal conductor-to-conductor jump arc between two 3D points. */
+function buildConductorArc(a: THREE.Vector3, b: THREE.Vector3, seed: number): OrthoSeg[] {
+  const rng = makeRng(seed);
+  const segs: OrthoSeg[] = [];
+  const midX = a.x + (b.x - a.x) * (0.35 + rng() * 0.3);
+  const peakY = Math.max(a.y, b.y) + 0.45 + rng() * 0.75;
+  const midZ = a.z + (b.z - a.z) * (0.35 + rng() * 0.3);
+
+  const pts: Array<[number, number, number]> = [
+    [a.x, a.y, a.z],
+    [a.x, peakY, a.z],
+    [midX, peakY, a.z],
+    [midX, peakY, midZ],
+    [b.x, peakY, midZ],
+    [b.x, peakY, b.z],
+    [b.x, b.y, b.z],
+  ];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i], p1 = pts[i + 1];
+    if (Math.abs(p1[0] - p0[0]) + Math.abs(p1[1] - p0[1]) + Math.abs(p1[2] - p0[2]) < 0.05) continue;
+    segs.push({ ax: p0[0], ay: p0[1], az: p0[2], bx: p1[0], by: p1[1], bz: p1[2], tier: 2, keep: rng() });
+  }
+  return segs;
+}
+
+/**
+ * Build stepped orthogonal brick-joint ground arcs radiating 3–5m from impact point.
+ * Each arc jumps 1–2 grid cells, pauses briefly, then jumps again along ±X / ±Z brick joints.
+ */
+function buildGroundCreepArcs(
+  at: THREE.Vector3,
+  seed: number,
+  count: number,
+  reach: number,
+): ActiveGroundArc[] {
+  const rng = makeRng(seed ^ 0x51a3c7);
+  const arcs: ActiveGroundArc[] = [];
+  const dirs: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const cell = 0.63; // ~9 voxels = half a Han courtyard flagstone
+
+  for (let i = 0; i < count; i++) {
+    let dirIdx = (i + Math.floor(rng() * 4)) % 4;
+    let cx = Math.round(at.x / cell) * cell;
+    let cz = Math.round(at.z / cell) * cell;
+    const y = at.y + 0.06;
+    const steps: GroundArcStep[] = [];
+    let t = 0.014 + i * 0.008;
+    let dist = 0;
+    let guard = 0;
+
+    while (dist < reach && guard < 12) {
+      guard++;
+      const [dx, dz] = dirs[dirIdx];
+      const cells = rng() < 0.45 ? 2 : 1;
+      const nx = cx + dx * cells * cell;
+      const nz = cz + dz * cells * cell;
+      const stepLife = 0.085 + rng() * 0.055;
+      steps.push({ ax: cx, az: cz, bx: nx, bz: nz, y, bornAt: t, dieAt: t + stepLife });
+      cx = nx;
+      cz = nz;
+      dist += cells * cell;
+      // Pause briefly (22-44ms) before jumping the next orthogonal cell along brick joints!
+      t += 0.022 + rng() * 0.022;
+      // Turn 90° along brick seam ~60% of the time (never reverse straight back)
+      if (rng() < 0.62) {
+        dirIdx = (dirIdx + (rng() < 0.5 ? 1 : 3)) % 4;
+      }
+    }
+    const maxAge = steps.length ? steps[steps.length - 1].dieAt + 0.04 : 0.25;
+    arcs.push({ steps, age: 0, maxAge, thick: 0.095 });
+  }
+  return arcs;
+}
+
+/**
+ * Unified pure-voxel LightningSystem (only 3 draw calls total: sheath + core + sparks/chars!).
+ * Designed to be mounted once per arena/setpiece and reused by both setpieces and combat spells.
+ */
+export class LightningSystem {
+  readonly group = new THREE.Group();
+  private sheathBatch: VoxelBoxBatch;
+  private coreBatch: VoxelBoxBatch;
+  private charBatch: VoxelBoxBatch;
+  private flashLight: THREE.PointLight | null = null;
+
+  private bolts: ActiveBolt[] = [];
+  private groundArcs: ActiveGroundArc[] = [];
+  private thunders: DelayedThunder[] = [];
+  private chars: CharSpot[] = [];
+  private sparks: BoltSpark[] = [];
+  private conductors: Conductor[] = [];
+
+  private flashState: { phase: 'none' | 'white' | 'sil' | 'recover'; t: number; strength: number; silHold: number; fresh: boolean } = {
+    phase: 'none', t: 0, strength: 0, silHold: 0.018, fresh: false,
+  };
+  private ownsGrade = false;
+  get owningGrade(): boolean { return this.ownsGrade; }
+  private seedCounter = 1337;
+  private lightDecay = 0;
+  private restrikeExpT = 0;
+  private restrikeBaseExp = 1.05;
+
+  constructor(opts: { parent?: THREE.Object3D; withLight?: boolean; maxBoxes?: number } = {}) {
+    this.group.name = 'elementFxLightning';
+    const qRatio = Math.max(0.55, Math.min(1.0, effectLimit(100) / 100));
+    const cap = Math.round((opts.maxBoxes ?? 720) * qRatio);
+
+    // Outer purple-white electric sheath (hard-edged crisp voxel casing, rendered before core)
+    this.sheathBatch = new VoxelBoxBatch(cap, {
+      name: 'lightningSheath',
+      emissive: true,
+      transparent: true,
+      opacity: 0.80,
+      depthWrite: false,
+      renderOrder: 14,
+      toneMapped: false,
+    });
+    // Pure blinding white inner core (opaque, crisp voxel spine punching dead-center through the sheath!)
+    this.coreBatch = new VoxelBoxBatch(cap, {
+      name: 'lightningCore',
+      emissive: true,
+      transparent: false,
+      depthWrite: true,
+      renderOrder: 15,
+      toneMapped: false,
+    });
+    // Charred wood scars + flying electric/fire sparks
+    this.charBatch = new VoxelBoxBatch(Math.round(280 * qRatio), {
+      name: 'lightningCharSparks',
+      emissive: false,
+      shade: true,
+      renderOrder: 12,
+      toneMapped: true,
+    });
+
+    this.group.add(this.sheathBatch.mesh, this.coreBatch.mesh, this.charBatch.mesh);
+
+    if (opts.withLight !== false) {
+      this.flashLight = new THREE.PointLight(0xdce4ff, 0, 48, 1.05);
+      this.flashLight.position.set(0, 8, -4);
+      this.group.add(this.flashLight);
+    }
+
+    (opts.parent ?? worldScene).add(this.group);
+  }
+
+  registerConductor(c: Conductor) {
+    this.conductors = this.conductors.filter(x => x.id !== c.id);
+    this.conductors.push(c);
+  }
+
+  clearConductors() {
+    this.conductors.length = 0;
+  }
+
+  /** Trigger a full Han-fretwork orthogonal lightning strike! */
+  strike(o: LightningStrikeOpts) {
+    const seed = o.seed ?? (++this.seedCounter * 7919);
+    const thick = o.thickness ?? 0.16;
+    const branches = o.branches ?? 3;
+    const restrikes = o.restrikes ?? 2;
+    const { segs, elbows } = buildOrthoBolt(o.from, o.to, seed, branches);
+
+    // Build exact restrike pulse schedule:
+    // Main flash at t=0 (power 1.0), Restrike 1 at ~0.095s (power 0.74), Restrike 2 at ~0.145s (power 0.48), optional Restrike 3 at ~0.22s (power 0.32)
+    const rng = makeRng(seed ^ 0x2b91);
+    const pulses: Array<{ t: number; power: number; fired: boolean }> = [
+      { t: 0, power: 1.0, fired: true },
+    ];
+    const rTimes = [0.094 + rng() * 0.008, 0.146 + rng() * 0.010, 0.215 + rng() * 0.025];
+    const rPowers = [0.74, 0.48, 0.32];
+    for (let i = 0; i < Math.min(3, restrikes); i++) {
+      pulses.push({ t: rTimes[i], power: rPowers[i], fired: false });
+    }
+    const lastPulseT = pulses[pulses.length - 1].t;
+    const maxAge = lastPulseT + 0.11;
+
+    this.bolts.push({
+      segs,
+      elbows,
+      age: 0,
+      maxAge,
+      thick,
+      pulses,
+      screenFlash: o.screenFlash ?? true,
+      flashStrength: o.flashStrength ?? 1.0,
+      to: o.to.clone(),
+      lightIntensity: o.lightIntensity ?? 12.0,
+    });
+
+    // Immediate frame-0 flash-white -> frame-1 B&W silhouette reaction!
+    if ((o.screenFlash ?? true) && (o.flashStrength ?? 1.0) > 0.05) {
+      this.triggerScreenReaction(o.flashStrength ?? 1.0, o.silhouetteHold ?? 0.018);
+    }
+
+    // Immediate impact point light flash
+    if (this.flashLight && (o.lightIntensity ?? 12.0) > 0) {
+      this.flashLight.position.set(o.to.x, Math.min(12, o.to.y + 4.8), o.to.z);
+      this.flashLight.intensity = o.lightIntensity ?? 12.0;
+      this.lightDecay = 1.0;
+    }
+
+    // Impact sparks burst (crisp electric white + violet + warm impact sparks)
+    this.burstSparks(o.to, o.charWood ? 22 : 14, o.charWood ? 0xff9828 : 0xd4c8ff, o.charWood ?? false);
+
+    // Ground creeping orthogonal brick-joint arcs (3-5m reach)
+    if (o.groundArcs !== false) {
+      const arcCount = Math.max(2, Math.round((o.groundArcCount ?? 4) * Math.max(0.5, effectLimit(100) / 100)));
+      const reach = o.groundArcReach ?? 4.2;
+      const arcs = buildGroundCreepArcs(o.to, seed, arcCount, reach);
+      for (const a of arcs) this.groundArcs.push(a);
+    }
+
+    // Conductor-to-conductor orthogonal jump arcs (bell, braziers, weapons!)
+    if (o.conduct !== false && this.conductors.length > 0) {
+      this.tryConductFrom(o.to, seed + 41);
+    }
+
+    // Wood charring & ignition
+    if (o.charWood) {
+      this.chars.push({ x: o.to.x, y: o.to.y, z: o.to.z, age: 0, maxAge: 9.0, seed });
+      o.onIgnite?.(o.to.clone());
+    }
+
+    // Distance-delayed thunder sound & shake (shake follows SOUND, NOT flash!)
+    if (o.sound !== false) {
+      let delay = o.soundDelay;
+      if (delay == null) {
+        const dist = worldCamera ? worldCamera.position.distanceTo(o.to) : 18;
+        // Close strikes (~12-18m) nearly immediate (0.04-0.12s); far strikes (60-95m) arrive 1.0-1.45s later!
+        delay = Math.max(0.03, Math.min(1.45, (dist - 12) / 52));
+      }
+      const vol = Math.max(0.28, Math.min(1.0, 1.05 - delay * 0.45));
+      this.thunders.push({
+        remain: delay,
+        vol,
+        shakeAmt: o.shakeAmt ?? (thick >= 0.24 ? 0.56 : 0.28),
+        heavy: thick >= 0.24,
+      });
+    }
+  }
+
+  /** Spawn a short orthogonal jump arc directly between two 3D points (e.g. metal conduction or boss staff charge). */
+  arcBetween(a: THREE.Vector3, b: THREE.Vector3, opts: { seed?: number; thick?: number; life?: number } = {}) {
+    const seed = opts.seed ?? (++this.seedCounter * 3571);
+    const segs = buildConductorArc(a, b, seed);
+    const life = opts.life ?? 0.16;
+    this.bolts.push({
+      segs,
+      elbows: [],
+      age: 0,
+      maxAge: life,
+      thick: opts.thick ?? 0.085,
+      pulses: [
+        { t: 0, power: 0.95, fired: true },
+        { t: life * 0.48, power: 0.62, fired: false },
+      ],
+      screenFlash: false,
+      flashStrength: 0,
+      to: b.clone(),
+      lightIntensity: 0,
+    });
+    this.burstSparks(b, 8, 0xd8d0ff, false);
+  }
+
+  /**
+   * Spawn a creeping orthogonal electric arc tracing a closed/open list of perimeter waypoints
+   * (used during Phase 2 Omen to outline the courtyard stone terrace that is about to tear free!).
+   */
+  spawnPerimeterTrace(waypoints: Array<[number, number]>, opts: { y?: number; stepMs?: number; holdS?: number; thick?: number } = {}) {
+    const y = opts.y ?? 0.08;
+    const stepS = (opts.stepMs ?? 28) / 1000;
+    const holdS = opts.holdS ?? 0.85;
+    const steps: GroundArcStep[] = [];
+    let t = 0;
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const [x0, z0] = waypoints[i];
+      const [x1, z1] = waypoints[i + 1];
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const n = Math.max(1, Math.round(len / 1.4));
+      for (let k = 0; k < n; k++) {
+        const u0 = k / n, u1 = (k + 1) / n;
+        const ax = x0 + (x1 - x0) * u0, az = z0 + (z1 - z0) * u0;
+        const bx = x0 + (x1 - x0) * u1, bz = z0 + (z1 - z0) * u1;
+        steps.push({ ax, az, bx, bz, y, bornAt: t, dieAt: t + holdS });
+        t += stepS;
+      }
+    }
+    const maxAge = t + holdS + 0.05;
+    this.groundArcs.push({ steps, age: 0, maxAge, thick: opts.thick ?? 0.11 });
+  }
+
+  private tryConductFrom(origin: THREE.Vector3, seed: number) {
+    const hitIds = new Set<string>();
+    let cur = origin;
+    for (let hop = 0; hop < 2; hop++) {
+      let best: { c: Conductor; p: THREE.Vector3; d: number } | null = null;
+      for (const c of this.conductors) {
+        if (hitIds.has(c.id)) continue;
+        const p = c.pos();
+        if (!p) continue;
+        const d = Math.hypot(p.x - cur.x, p.z - cur.z);
+        const maxR = (c.radius ?? 1.0) + (hop === 0 ? 5.2 : 7.5);
+        if (d > 0.45 && d <= maxR && (!best || d < best.d)) {
+          best = { c, p, d };
+        }
+      }
+      if (!best) break;
+      hitIds.add(best.c.id);
+      const fromPt = cur.clone();
+      fromPt.y = Math.max(0.65, fromPt.y);
+      const toPt = best.p.clone();
+      toPt.y = Math.max(0.85, toPt.y);
+      this.arcBetween(fromPt, toPt, { seed: seed + hop * 97, thick: 0.095 - hop * 0.02, life: 0.19 });
+      best.c.onConduct?.();
+      cur = toPt;
+    }
+  }
+
+  private burstSparks(at: THREE.Vector3, n: number, col: number, hotFire: boolean) {
+    const count = Math.max(4, Math.round(n * Math.max(0.5, effectLimit(100) / 100)));
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 2.4 + Math.random() * 5.8;
+      this.sparks.push({
+        x: at.x + (Math.random() - 0.5) * 0.4,
+        y: at.y + 0.15 + Math.random() * 0.45,
+        z: at.z + (Math.random() - 0.5) * 0.4,
+        vx: Math.cos(a) * spd,
+        vy: 3.2 + Math.random() * 5.5,
+        vz: Math.sin(a) * spd,
+        age: 0,
+        life: 0.25 + Math.random() * 0.35,
+        size: 0.06 + Math.random() * 0.06,
+        col: hotFire ? (i % 2 === 0 ? 0xffc840 : 0xff6e18) : (i % 3 === 0 ? 0xffffff : col),
+      });
+    }
+  }
+
+  private triggerScreenReaction(strength: number, silHold = 0.018) {
+    this.flashState = { phase: 'white', t: 0, strength, silHold, fresh: true };
+    this.ownsGrade = true;
+    // Frame 0: crisp full-screen electric white flash!
+    GRADE.flashCol.setHex(0xffffff);
+    GRADE.flash = Math.min(0.92, 0.88 * strength);
+    GRADE.impact = 0;
+  }
+
+  /** Step all active bolts, afterimages, restrikes, ground arcs, delayed thunder sounds, and screen reaction! */
+  update(dt: number) {
+    const safeDt = Math.min(0.05, Math.max(0, dt));
+
+    // 1. Frame-exact full-screen flash -> B&W silhouette -> recover state machine
+    if (this.flashState.phase !== 'none') {
+      const st = this.flashState;
+      if (st.fresh) {
+        // Hold Frame 0 strictly as the full-screen white flash on the frame strike() fired!
+        st.fresh = false;
+        GRADE.flashCol.setHex(0xf2f6ff);
+        GRADE.flash = Math.min(0.88, 0.82 * st.strength);
+        GRADE.impact = 0;
+      } else {
+        st.t += safeDt;
+        if (st.phase === 'white') {
+          // Frame 1: snap to stark B&W silhouette (dark figures/buildings, bright white sky)!
+          st.phase = 'sil';
+          st.t = 0;
+          GRADE.flash = 0;
+          // post.ts: uImpact * 0.76 -> 1.32 drives pure ink-black figures & crisp white sky!
+          GRADE.impact = Math.min(1.34, 1.32 * st.strength);
+        } else if (st.phase === 'sil') {
+          if (st.t >= st.silHold) {
+            st.phase = 'recover';
+            st.t = 0;
+            GRADE.impact = 0;
+            GRADE.flash = 0;
+            this.ownsGrade = false;
+            st.phase = 'none';
+          } else {
+            GRADE.flash = 0;
+            GRADE.impact = Math.min(1.34, 1.32 * st.strength);
+          }
+        } else {
+          st.phase = 'none';
+          GRADE.impact = 0;
+          GRADE.flash = 0;
+          this.ownsGrade = false;
+        }
+      }
+    }
+
+    // 2. Distance-delayed thunder sound + shake (shake ALWAYS fires with thunder sound!)
+    for (let i = this.thunders.length - 1; i >= 0; i--) {
+      const th = this.thunders[i];
+      th.remain -= safeDt;
+      if (th.remain <= 0) {
+        cue('thunder', th.vol);
+        if (th.heavy) cue('boom', th.vol * 0.72);
+        shake(th.shakeAmt * TUNE.shake);
+        this.thunders.splice(i, 1);
+      }
+    }
+
+    // 3. Decay point light & crisp non-veil restrike illumination boost (ZERO gray-white haze on restrikes!)
+    if (this.flashLight && this.lightDecay > 0) {
+      this.lightDecay = Math.max(0, this.lightDecay - safeDt * 7.5);
+      this.flashLight.intensity *= this.lightDecay;
+      if (this.lightDecay <= 0.01) this.flashLight.intensity = 0;
+    }
+    if (this.restrikeExpT > 0) {
+      this.restrikeExpT = Math.max(0, this.restrikeExpT - safeDt);
+      if (this.restrikeExpT <= 0) GRADE.exposure = this.restrikeBaseExp;
+    }
+
+    // 4. Rebuild dynamic voxel batches (core + sheath + char/sparks)
+    this.sheathBatch.reset();
+    this.coreBatch.reset();
+    this.charBatch.reset();
+
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      b.age += safeDt;
+      if (b.age >= b.maxAge) {
+        this.bolts.splice(i, 1);
+        continue;
+      }
+
+      // Check restrike triggers & compute current channel envelope from most recent pulse
+      let lastPulse = b.pulses[0];
+      for (const p of b.pulses) {
+        if (b.age >= p.t) {
+          lastPulse = p;
+          if (!p.fired) {
+            p.fired = true;
+            // Restrike illumination pulse: NEVER apply semi-transparent GRADE.flash veil!
+            // Instead brightly illuminate the lit scene & objects directly for 1-2 frames via strong point light + exposure lift!
+            if (this.flashLight && b.lightIntensity > 0) {
+              this.flashLight.position.set(b.to.x, Math.min(14, b.to.y + 5.5), b.to.z);
+              this.flashLight.intensity = Math.max(18.0, b.lightIntensity * 1.45) * p.power;
+              this.lightDecay = 1.0;
+            }
+            if (b.screenFlash && this.flashState.phase === 'none') {
+              if (this.restrikeExpT <= 0) this.restrikeBaseExp = GRADE.exposure;
+              GRADE.exposure = this.restrikeBaseExp * (1 + 0.44 * p.power * Math.min(1, b.flashStrength));
+              this.restrikeExpT = 0.032; // crisp 2-frame object illumination boost, zero white fog!
+            }
+          }
+        }
+      }
+
+      const since = b.age - lastPulse.t;
+      const isMain = lastPulse.t === 0;
+      // 4-step frame-by-frame afterimage decay:
+      // Main pulse holds peak across Frame 0 (white flash) & Frame 1 (B&W silhouette), then thins & breaks cleanly across Frames 2-4!
+      // Restrikes peak for 1 crisp frame, then thin/break over 2 frames!
+      const peakEnd = isMain ? 0.036 : 0.016;
+      const step1End = isMain ? 0.054 : 0.032;
+      const step2End = isMain ? 0.072 : 0.046;
+      const step3End = isMain ? 0.088 : 0.056;
+      let env = 0;
+      let keepCut = 0;
+      let coreHex = 0xffffff;
+      let sheathHex = 0xa488ff;
+      if (since < peakEnd) {
+        env = 1.0;
+        keepCut = 0.0;
+        coreHex = 0xffffff;
+        sheathHex = 0xb498ff;
+      } else if (since < step1End) {
+        env = 0.72;
+        keepCut = 0.12;
+        coreHex = 0xeee8ff;
+        sheathHex = 0x9474ff;
+      } else if (since < step2End) {
+        env = 0.48;
+        keepCut = 0.36;
+        coreHex = 0xc8b8ff;
+        sheathHex = 0x7256e8;
+      } else if (since < step3End) {
+        env = 0.30;
+        keepCut = 0.62;
+        coreHex = 0x9484f0;
+        sheathHex = 0x4e3cb8;
+      } else {
+        continue; // brief dark pause before restrike!
+      }
+
+      const strength = env * lastPulse.power;
+      const tierWidth = (tier: number) =>
+        tier === 0 ? 1.32 : tier === 1 ? 0.84 : tier === 2 ? 0.50 : tier === 3 ? 0.36 : 0.22;
+
+      for (const s of b.segs) {
+        // Branches & sub-twigs drop slightly earlier than main trunk during afterimage decay
+        const branchBias = s.tier === 4 ? 0.28 : s.tier === 3 ? 0.16 : 0;
+        if (s.keep < keepCut + branchBias) continue;
+        const coreHalf = Math.max(0.032, b.thick * tierWidth(s.tier) * strength);
+        const sheathHalf = coreHalf * (since < peakEnd ? 2.25 : 1.85);
+
+        // If decaying (keepCut >= 0.44), shorten segment slightly from ends so it clearly breaks into disconnected bars!
+        let ax = s.ax, ay = s.ay, az = s.az, bx = s.bx, by = s.by, bz = s.bz;
+        if (keepCut >= 0.44) {
+          const trim = 0.22;
+          ax = s.ax + (s.bx - s.ax) * trim;
+          ay = s.ay + (s.by - s.ay) * trim;
+          az = s.az + (s.bz - s.az) * trim;
+          bx = s.bx - (s.bx - s.ax) * trim;
+          by = s.by - (s.by - s.ay) * trim;
+          bz = s.bz - (s.bz - s.az) * trim;
+        }
+        this.coreBatch.pushOrthoSeg(ax, ay, az, bx, by, bz, coreHalf, coreHex);
+        this.sheathBatch.pushOrthoSeg(ax, ay, az, bx, by, bz, sheathHalf, sheathHex);
+      }
+
+      // Bright 1-cell charged highlight node at every crisp 90° right-angle elbow!
+      if (keepCut < 0.40) {
+        for (const eb of b.elbows) {
+          const bBias = eb.tier >= 3 ? 0.16 : 0;
+          if (eb.keep < keepCut + bBias) continue;
+          const eh = Math.max(0.055, b.thick * tierWidth(eb.tier) * strength * 1.48);
+          this.coreBatch.push(eb.x, eb.y, eb.z, eh, eh, eh, 0xffffff);
+        }
+      }
+    }
+
+    // 5. Render creeping orthogonal ground brick-joint arcs
+    for (let i = this.groundArcs.length - 1; i >= 0; i--) {
+      const a = this.groundArcs[i];
+      a.age += safeDt;
+      if (a.age >= a.maxAge) {
+        this.groundArcs.splice(i, 1);
+        continue;
+      }
+      for (const st of a.steps) {
+        if (a.age < st.bornAt || a.age > st.dieAt) continue;
+        const u = (a.age - st.bornAt) / Math.max(0.01, st.dieAt - st.bornAt);
+        const w = a.thick * (1 - u * 0.62);
+        const coreHex = u < 0.35 ? 0xffffff : u < 0.72 ? 0xd8d0ff : 0x8e86f0;
+        const sheathHex = u < 0.45 ? 0xc2b2ff : 0x6c64d8;
+        this.coreBatch.pushOrthoSeg(st.ax, st.y, st.az, st.bx, st.y, st.bz, w * 0.65, coreHex);
+        this.sheathBatch.pushOrthoSeg(st.ax, st.y, st.az, st.bx, st.y, st.bz, w * 1.45, sheathHex);
+      }
+    }
+
+    // 6. Render wood char scars & impact sparks
+    for (let i = this.chars.length - 1; i >= 0; i--) {
+      const ch = this.chars[i];
+      ch.age += safeDt;
+      if (ch.age >= ch.maxAge) {
+        this.chars.splice(i, 1);
+        continue;
+      }
+      const pulse = Math.sin(Math.floor(ch.age * 10) + ch.seed) > 0.1;
+      // Blackened charred voxel footprint + glowing ember crack in center
+      this.charBatch.push(ch.x, ch.y + 0.05, ch.z, 0.56, 0.05, 0.56, 0x1a1412, 0x201816);
+      this.charBatch.push(ch.x + 0.14, ch.y + 0.11, ch.z - 0.10, 0.24, 0.04, 0.24, pulse ? 0xe8580a : 0x7c2008);
+    }
+
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const sp = this.sparks[i];
+      sp.age += safeDt;
+      if (sp.age >= sp.life) {
+        this.sparks.splice(i, 1);
+        continue;
+      }
+      sp.vy -= 12.5 * safeDt;
+      sp.x += sp.vx * safeDt;
+      sp.y += sp.vy * safeDt;
+      sp.z += sp.vz * safeDt;
+      if (sp.y < 0.04) { sp.y = 0.04; sp.vy *= -0.35; sp.vx *= 0.6; sp.vz *= 0.6; }
+      const s = sp.size * (1 - sp.age / sp.life * 0.55);
+      this.coreBatch.push(sp.x, sp.y, sp.z, s, s, s, sp.col);
+    }
+
+    this.sheathBatch.commit();
+    this.coreBatch.commit();
+    this.charBatch.commit();
+  }
+
+  /** Clear all live bolts & restore any GRADE overrides cleanly. */
+  clear() {
+    this.bolts.length = 0;
+    this.groundArcs.length = 0;
+    this.thunders.length = 0;
+    this.sparks.length = 0;
+    this.chars.length = 0;
+    if (this.ownsGrade) {
+      GRADE.flash = 0;
+      GRADE.impact = 0;
+      this.ownsGrade = false;
+    }
+    if (this.restrikeExpT > 0) {
+      this.restrikeExpT = 0;
+      GRADE.exposure = this.restrikeBaseExp;
+    }
+    this.flashState.phase = 'none';
+    if (this.flashLight) this.flashLight.intensity = 0;
+    this.sheathBatch.reset(); this.sheathBatch.commit();
+    this.coreBatch.reset(); this.coreBatch.commit();
+    this.charBatch.reset(); this.charBatch.commit();
+  }
+
+  dispose() {
+    this.clear();
+    this.sheathBatch.dispose();
+    this.coreBatch.dispose();
+    this.charBatch.dispose();
+    this.group.parent?.remove(this.group);
+  }
+}
+
+// Global bridge so Shi Lei's combat spells (`enemy.ts` Thunder) automatically use the crisp orthogonal LightningSystem!
+let _activeLightning: LightningSystem | null = null;
+let _fallbackLightning: LightningSystem | null = null;
+let _fallbackHooked = false;
+
+export function setActiveLightning(sys: LightningSystem | null) {
+  _activeLightning = sys;
+}
+
+export function isLightningOwningGrade(): boolean {
+  return !!(_activeLightning?.owningGrade || _fallbackLightning?.owningGrade);
+}
+
+export function getActiveLightning(): LightningSystem | null {
+  if (_activeLightning) return _activeLightning;
+  if (!_fallbackLightning) {
+    _fallbackLightning = new LightningSystem({ withLight: true, maxBoxes: 420 });
+    if (!_fallbackHooked) {
+      _fallbackHooked = true;
+      onUpdate(dt => {
+        if (!_activeLightning && _fallbackLightning) _fallbackLightning.update(dt);
+      });
+    }
+  }
+  return _fallbackLightning;
+}
+
+// ================================================================== PART II: FIRE BEHAVIORS (火)
+
+export interface FireFrontSpec {
+  /** World X bounds of the combustible patch */
+  xMin: number;
+  xMax: number;
+  /** Starting Z of the fire front */
+  zStart: number;
+  /** Direction of advance along Z (+1 = toward south/+Z, -1 = toward north/-Z) */
+  advanceDir: 1 | -1;
+  /** Maximum advance distance in metres */
+  maxTravel: number;
+  /** Base Y elevation of the fuel surface */
+  y: number;
+  /** Cell size in metres (orthogonal stepped grid!) */
+  cellSize: number;
+  /** Base advance speed (m/s); modulated by wind (downwind faster, upwind slower) */
+  speed: number;
+  /** Initial advance offset in metres (so vista fires can start mid-burn!) */
+  initialProgress?: number;
+  /** Optional Blaze flame tongue height along the advancing front */
+  flameHeight?: number;
+  seed?: number;
+}
+
+/**
+ * Advancing orthogonal fire front (沿可燃物按正交折线推进的火线):
+ *   - Unburned golden wheat/wood fuel ahead of the front
+ *   - Bright yellow-white leading front (亮黄白前沿) stepping cell-by-cell
+ *   - Orange zone -> Dark red zone -> Charred black with pulsing embers behind!
+ *   - Downwind faster, upwind slower
+ *   - Renders in only 2 draw calls (terrain/fuel band batch + emissive front/ember batch) + optional Blaze flame tongues!
+ */
+export class AdvancingFireFront {
+  readonly group = new THREE.Group();
+  private fuelBatch: VoxelBoxBatch;
+  private glowBatch: VoxelBoxBatch;
+  private blaze: Blaze | null = null;
+  private blazePosAttr: THREE.InstancedBufferAttribute | null = null;
+  private blazeColCount = 0;
+
+  private cols: number;
+  private rows: number;
+  private colSpeed: Float32Array;
+  private colFront: Float32Array;
+  private colSeed: Float32Array;
+  private windX: number;
+  private windZ: number;
+  private t = 0;
+  private stepAcc = 0;
+
+  constructor(
+    readonly spec: FireFrontSpec,
+    opts: {
+      wind?: [number, number];
+      withBlaze?: boolean;
+      blazeDensity?: number;
+      showUnburned?: boolean;
+      maxTrailRows?: number;
+    } = {},
+  ) {
+    this.group.name = 'advancingFireFront';
+    this.windX = opts.wind?.[0] ?? 0.65;
+    this.windZ = opts.wind?.[1] ?? 0.35;
+    const cs = spec.cellSize;
+    this.cols = Math.max(4, Math.round((spec.xMax - spec.xMin) / cs));
+    this.rows = Math.max(4, Math.min(opts.maxTrailRows ?? 18, Math.round(spec.maxTravel / cs) + 4));
+
+    const rng = makeRng(spec.seed ?? 9101);
+    this.colSpeed = new Float32Array(this.cols);
+    this.colFront = new Float32Array(this.cols);
+    this.colSeed = new Float32Array(this.cols);
+
+    // Downwind accelerates the front; upwind slows it down!
+    const windAlign = this.windZ * spec.advanceDir; // positive = tailwind
+    const windMul = Math.max(0.55, Math.min(1.65, 1.0 + windAlign * 0.65));
+
+    for (let i = 0; i < this.cols; i++) {
+      const u = i / Math.max(1, this.cols - 1);
+      // Coherent wave + cross-wind bias so the orthogonal front forms natural jutting tongues (not a ruler-straight line!)
+      const wave = Math.sin(u * Math.PI * 3.1 + (spec.seed ?? 0) * 0.13) * 0.32
+        + Math.cos(u * Math.PI * 6.4 + 1.1) * 0.18
+        + (u - 0.5) * this.windX * 0.35;
+      this.colSpeed[i] = spec.speed * windMul * (0.78 + 0.44 * rng() + wave * 0.35);
+      this.colFront[i] = (spec.initialProgress ?? 0) + (wave + (rng() - 0.5) * 0.5) * cs * 1.4;
+      this.colSeed[i] = rng() * 100;
+    }
+
+    const totalCells = this.cols * this.rows;
+    this.fuelBatch = new VoxelBoxBatch(totalCells + 16, {
+      name: 'fireFrontFuel',
+      emissive: false,
+      shade: true,
+      toneMapped: true,
+    });
+    this.glowBatch = new VoxelBoxBatch(this.cols * 5 + 32, {
+      name: 'fireFrontGlow',
+      emissive: true,
+      shade: false,
+      toneMapped: true, // keep post-ACES rich gold-orange, never neon pink!
+    });
+    this.group.add(this.fuelBatch.mesh, this.glowBatch.mesh);
+
+    if (opts.withBlaze !== false) {
+      const step = Math.max(1, Math.round(1 / (opts.blazeDensity ?? 0.5)));
+      const vents: Array<{ x: number; y: number; z: number; w: number; d: number; h: number; n: number }> = [];
+      const fh = spec.flameHeight ?? Math.max(1.4, cs * 2.2);
+      for (let i = 0; i < this.cols; i += step) {
+        const wx = spec.xMin + (i + 0.5) * cs;
+        const wz = spec.zStart + this.colFront[i] * spec.advanceDir;
+        vents.push({ x: wx, y: spec.y + 0.18, z: wz, w: cs * step * 1.05, d: cs * 0.9, h: fh * (0.82 + 0.35 * rng()), n: 10 });
+      }
+      this.blazeColCount = step;
+      this.blaze = new Blaze(
+        vents,
+        this.windX,
+        [], // smoke handled by dedicated SmokePlumeField (narrow-base, flat-topped!)
+        [spec.xMin, spec.xMax, Math.min(spec.zStart, spec.zStart + spec.maxTravel * spec.advanceDir), Math.max(spec.zStart, spec.zStart + spec.maxTravel * spec.advanceDir)],
+        0, // sparks handled by dedicated BuoyantSparks!
+      );
+      // Grab the Blaze instanced aBase attribute so we can march the flame tongues right along the advancing front!
+      const bodyMesh = this.blaze.g.children[0] as THREE.Mesh | undefined;
+      if (bodyMesh?.geometry) {
+        this.blazePosAttr = bodyMesh.geometry.getAttribute('aBase') as THREE.InstancedBufferAttribute | null;
+      }
+      this.group.add(this.blaze.g);
+    }
+
+    this.rebuildGrid(opts.showUnburned ?? true);
+  }
+
+  /** Return world positions along the current active bright leading edge (for spawning buoyant sparks / smoke). */
+  sampleFrontPoint(rngVal: number): THREE.Vector3 {
+    const i = Math.min(this.cols - 1, Math.max(0, Math.floor(rngVal * this.cols)));
+    const cs = this.spec.cellSize;
+    const wx = this.spec.xMin + (i + 0.5) * cs;
+    const snapped = Math.floor(this.colFront[i] / cs) * cs;
+    const wz = this.spec.zStart + snapped * this.spec.advanceDir;
+    return V3(wx, this.spec.y + 0.35, wz);
+  }
+
+  private rebuildGrid(showUnburned: boolean) {
+    this.fuelBatch.reset();
+    this.glowBatch.reset();
+    const cs = this.spec.cellSize;
+    const dir = this.spec.advanceDir;
+    const y0 = this.spec.y;
+    const tick8 = Math.floor(this.t * 8);
+
+    const wheatCols = [0xdba530, 0xcf9828, 0xe4b23c, 0xc48e22];
+    const wheatSides = [0x8e6218, 0x805614, 0x986b1c, 0x764e12];
+
+    for (let c = 0; c < this.cols; c++) {
+      const wx = this.spec.xMin + (c + 0.5) * cs;
+      // Orthogonal cell-by-cell front index!
+      const frontRow = Math.floor(this.colFront[c] / cs);
+
+      for (let r = 0; r < this.rows; r++) {
+        const wz = this.spec.zStart + (r + 0.5) * cs * dir;
+        const behind = frontRow - r; // <0 unburned, 0 leading front, 1-2 orange, 3-4 dark red, >=5 charred black
+        const hSeed = Math.sin(c * 17.3 + r * 31.7 + this.colSeed[c]) * 0.5 + 0.5;
+
+        if (behind < 0) {
+          if (!showUnburned) continue;
+          // Unburned continuous golden wheat ridges (flush along X so it reads as sweeping wheat rows with crisp dark furrows along Z, NOT a waffle grid!)
+          const wave = Math.sin(c * 0.45 + r * 0.7) * 0.14;
+          const cropH = 0.68 + wave + ((r % 3 === 1) ? 0.14 : 0) + (hSeed > 0.7 ? 0.16 : 0);
+          const ci = (Math.floor(c / 3) + r) & 3;
+          this.fuelBatch.pushBounds(
+            wx - cs * 0.505, y0, wz - cs * 0.38,
+            wx + cs * 0.505, y0 + cropH, wz + cs * 0.38,
+            wheatSides[ci], wheatCols[ci],
+          );
+        } else if (behind === 0) {
+          // 1) BRIGHT YELLOW-WHITE LEADING FRONT (亮黄白前沿)
+          const fH = 0.36 + (tick8 & 1 ? 0.10 : 0) + hSeed * 0.16;
+          this.glowBatch.pushBounds(
+            wx - cs * 0.505, y0, wz - cs * 0.48,
+            wx + cs * 0.505, y0 + fH, wz + cs * 0.48,
+            0xffe468, 0xfff8c8,
+          );
+        } else if (behind <= 2) {
+          // 2) VIVID ORANGE ZONE (橙)
+          const oH = 0.24 + hSeed * 0.12;
+          const col = behind === 1 ? 0xf88c18 : 0xe46210;
+          const top = behind === 1 ? 0xffb42c : 0xf27c14;
+          this.glowBatch.pushBounds(
+            wx - cs * 0.505, y0, wz - cs * 0.48,
+            wx + cs * 0.505, y0 + oH, wz + cs * 0.48,
+            col, top,
+          );
+        } else if (behind <= 4) {
+          // 3) DARK RED COAL ZONE (暗红)
+          const rH = 0.16 + hSeed * 0.08;
+          this.fuelBatch.pushBounds(
+            wx - cs * 0.505, y0, wz - cs * 0.48,
+            wx + cs * 0.505, y0 + rH, wz + cs * 0.48,
+            0x6a1c08, 0x982a0a,
+          );
+          if (hSeed > 0.48) {
+            this.glowBatch.pushBounds(
+              wx - cs * 0.30, y0 + rH - 0.02, wz - cs * 0.24,
+              wx + cs * 0.30, y0 + rH + 0.08, wz + cs * 0.24,
+              0xb83608, 0xe45c10,
+            );
+          }
+        } else {
+          // 4) CHARRED BLACK ZONE + SPARSE PULSING EMBERS (焦黑 + 一明一暗余烬)
+          const bH = 0.10 + hSeed * 0.06;
+          this.fuelBatch.pushBounds(
+            wx - cs * 0.505, y0, wz - cs * 0.48,
+            wx + cs * 0.505, y0 + bH, wz + cs * 0.48,
+            0x181311, 0x221b18,
+          );
+          if (hSeed > 0.72) {
+            const pulse = Math.sin(tick8 * 0.7 + c * 2.1 + r * 3.7);
+            if (pulse > -0.15) {
+              const hot = pulse > 0.45;
+              this.glowBatch.pushBounds(
+                wx - cs * 0.22, y0 + bH, wz - cs * 0.22,
+                wx + cs * 0.22, y0 + bH + 0.07, wz + cs * 0.22,
+                hot ? 0xd84c08 : 0x7a2006,
+                hot ? 0xff8c18 : 0xb0340a,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    this.fuelBatch.commit();
+    this.glowBatch.commit();
+
+    // March Blaze flame tongues forward along the jagged orthogonal front!
+    if (this.blazePosAttr) {
+      const arr = this.blazePosAttr.array as Float32Array;
+      const nInst = this.blazePosAttr.count;
+      const step = Math.max(1, this.blazeColCount);
+      const ventsCount = Math.ceil(this.cols / step);
+      const perVent = Math.max(1, Math.floor(nInst / Math.max(1, ventsCount)));
+      for (let i = 0; i < nInst; i++) {
+        const vi = Math.min(ventsCount - 1, Math.floor(i / perVent));
+        const colIdx = Math.min(this.cols - 1, vi * step);
+        const frontRow = Math.floor(this.colFront[colIdx] / cs);
+        const clampedRow = Math.max(0, Math.min(this.rows - 1, frontRow));
+        const targetZ = this.spec.zStart + (clampedRow + 0.5) * cs * dir;
+        arr[i * 3 + 2] = targetZ;
+      }
+      this.blazePosAttr.needsUpdate = true;
+    }
+  }
+
+  update(dt: number, showUnburned = true) {
+    this.t += dt;
+    const maxP = this.spec.maxTravel;
+    for (let i = 0; i < this.cols; i++) {
+      this.colFront[i] += this.colSpeed[i] * dt;
+      // Loop smoothly if used in infinite vista mode? Clamp at maxTravel so fire_sheet shows clean progress!
+      if (this.colFront[i] > maxP) this.colFront[i] = maxP;
+    }
+    this.blaze?.update(dt, this.t);
+    this.stepAcc += dt;
+    // 12 Hz discrete voxel fire update (zero smooth smear, low CPU!)
+    if (this.stepAcc >= 1 / 12) {
+      this.stepAcc = 0;
+      this.rebuildGrid(showUnburned);
+    }
+  }
+
+  dispose() {
+    this.fuelBatch.dispose();
+    this.glowBatch.dispose();
+    this.blaze?.dispose();
+    this.group.parent?.remove(this.group);
+  }
+}
+
+// ------------------------------------------------------------------ Buoyant Sparks (有浮力的火星)
+
+interface BuoyantSparkRec {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  age: number; life: number;
+  size: number;
+  swayFreq: number;
+  swayAmp: number;
+  phase: number;
+}
+
+/**
+ * Crisp voxel sparks with real upward buoyancy (accelerates upward, sways side-to-side, cools & dims high up).
+ * Single draw call via VoxelBoxBatch!
+ */
+export class BuoyantSparks {
+  readonly mesh: THREE.Mesh;
+  private batch: VoxelBoxBatch;
+  private pool: BuoyantSparkRec[] = [];
+  private windX: number;
+  private windZ: number;
+  private buoyancy: number;
+
+  constructor(
+    maxSparks: number,
+    opts: { wind?: [number, number]; buoyancy?: number; name?: string } = {},
+  ) {
+    const cap = Math.max(24, Math.round(maxSparks * Math.max(0.5, effectLimit(100) / 100)));
+    this.batch = new VoxelBoxBatch(cap, {
+      name: opts.name ?? 'buoyantSparks',
+      emissive: true,
+      shade: false,
+      renderOrder: 11,
+      toneMapped: true,
+    });
+    this.mesh = this.batch.mesh;
+    this.windX = opts.wind?.[0] ?? 1.8;
+    this.windZ = opts.wind?.[1] ?? 0.4;
+    this.buoyancy = opts.buoyancy ?? 3.6;
+  }
+
+  emit(at: THREE.Vector3, opts: { count?: number; spread?: number; size?: number; life?: number; vy0?: number } = {}) {
+    const n = opts.count ?? 1;
+    const sp = opts.spread ?? 0.8;
+    for (let i = 0; i < n; i++) {
+      if (this.pool.length >= this.batch.maxBoxes) break;
+      this.pool.push({
+        x: at.x + (Math.random() - 0.5) * sp,
+        y: at.y + Math.random() * 0.4,
+        z: at.z + (Math.random() - 0.5) * sp,
+        vx: (Math.random() - 0.5) * 0.9,
+        vy: (opts.vy0 ?? 1.1) + Math.random() * 1.4,
+        vz: (Math.random() - 0.5) * 0.9,
+        age: 0,
+        life: (opts.life ?? 2.0) * (0.75 + Math.random() * 0.55),
+        size: (opts.size ?? 0.11) * (0.75 + Math.random() * 0.55),
+        swayFreq: 3.5 + Math.random() * 4.5,
+        swayAmp: 0.9 + Math.random() * 1.6,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  /** Shift all live sparks vertically (for camera/world ascent parallax!). */
+  offsetY(dy: number) {
+    for (const s of this.pool) s.y += dy;
+  }
+
+  update(dt: number) {
+    this.batch.reset();
+    for (let i = this.pool.length - 1; i >= 0; i--) {
+      const s = this.pool[i];
+      s.age += dt;
+      if (s.age >= s.life) {
+        this.pool.splice(i, 1);
+        continue;
+      }
+      const u = s.age / s.life;
+      // Buoyancy: accelerates upward as it rises, swaying side-to-side!
+      s.vy += this.buoyancy * dt;
+      const sway = Math.sin(s.age * s.swayFreq + s.phase) * s.swayAmp;
+      s.x += (s.vx + this.windX * (0.4 + u * 1.4) + sway) * dt;
+      s.y += s.vy * dt;
+      s.z += (s.vz + this.windZ * (0.4 + u)) * dt;
+
+      // Cool from warm amber-gold core (#ffd27a) -> amber flame (#f08a3c) -> glowing ember (#c2452e) -> dark cinder
+      const hex = u < 0.28 ? 0xffd27a : u < 0.58 ? 0xf08a3c : u < 0.84 ? 0xc2452e : 0x6c362a;
+      const sz = s.size * (1 - u * 0.58);
+      this.batch.push(s.x, s.y, s.z, sz, sz * 1.45, sz, hex);
+    }
+    this.batch.commit();
+  }
+
+  dispose() {
+    this.batch.dispose();
+    this.pool.length = 0;
+  }
+}
+
+// ------------------------------------------------------------------ Wind-Sheared Voxel Smoke Plumes (下窄上宽、底部火映橙红、顶上削平)
+
+export interface SmokeEmitterSpec {
+  x: number;
+  y: number;
+  z: number;
+  /** Base width of column (narrow!) */
+  baseW: number;
+  /** High-altitude wind ceiling height above emitter where the plume flattens out! */
+  ceilingH: number;
+  /** Horizontal wind drift velocity at mid-height */
+  windX: number;
+  windZ?: number;
+  /** Number of voxel puffs in this plume */
+  puffs: number;
+}
+
+interface SmokePuff {
+  ei: number;
+  age: number;
+  life: number;
+  seed: number;
+  offX: number;
+  offZ: number;
+}
+
+/**
+ * Pure orthogonal voxel smoke plumes (1 draw call!):
+ *   - Narrow at base over the fire, widening as it climbs
+ *   - Bottom third lit warm orange-red by the fire below
+ *   - Drifts sideways with wind and FLATTENS OUT horizontally at high-altitude wind ceiling (顶上摊平)!
+ */
+export class SmokePlumeField {
+  readonly mesh: THREE.Mesh;
+  private batch: VoxelBoxBatch;
+  private emitters: SmokeEmitterSpec[];
+  private puffs: SmokePuff[] = [];
+  private stepAcc = 0;
+
+  constructor(emitters: SmokeEmitterSpec[], opts: { name?: string } = {}) {
+    this.emitters = emitters;
+    const qRatio = Math.max(0.52, Math.min(1.0, effectLimit(100) / 100));
+    let total = 0;
+    for (let ei = 0; ei < emitters.length; ei++) {
+      const n = Math.max(4, Math.round(emitters[ei].puffs * qRatio));
+      total += n;
+      const rng = makeRng(ei * 977 + 31);
+      for (let k = 0; k < n; k++) {
+        const life = 7.2 + rng() * 3.8;
+        this.puffs.push({
+          ei,
+          age: (k / n) * life,
+          life,
+          seed: rng() * 100,
+          offX: (rng() - 0.5) * emitters[ei].baseW * 0.5,
+          offZ: (rng() - 0.5) * emitters[ei].baseW * 0.5,
+        });
+      }
+    }
+    this.batch = new VoxelBoxBatch(total * 2 + 32, {
+      name: opts.name ?? 'voxelSmokePlumes',
+      emissive: false,
+      shade: true,
+      toneMapped: true,
+    });
+    this.mesh = this.batch.mesh;
+    this.rebuild();
+  }
+
+  private rebuild() {
+    this.batch.reset();
+    for (const p of this.puffs) {
+      const e = this.emitters[p.ei];
+      const u = Math.max(0, Math.min(1, p.age / p.life));
+
+      // Continuous narrow-at-base -> wide-staggered-billowing-column -> wind-sheared ash cap (ZERO floating flat brown planks!)
+      const riseFrac = u < 0.74 ? (u / 0.74) * (1.22 - 0.22 * (u / 0.74)) : 1.0 + (u - 0.74) * 0.08;
+      const py = e.y + riseFrac * e.ceilingH;
+
+      // Wind drift: tight vertical stem over the fire, bending steadily downwind and fanning out at ceiling!
+      const driftMul = u < 0.72 ? u * u * 1.15 : 0.60 + (u - 0.72) * 2.4;
+      const sway = Math.sin(p.seed + u * 6.5) * (0.28 + u * 0.75);
+      const px = e.x + p.offX * (0.45 + u * 0.85) + e.windX * driftMul * 2.1 + sway;
+      const pz = e.z + p.offZ * (0.45 + u * 0.85) + (e.windZ ?? -0.25) * driftMul * 1.4;
+
+      // Chunky stepped voxel cloud proportions (tall enough to overlap seamlessly into a true smoke column — NEVER thin flat boards!)
+      const wScale = 0.42 + u * 1.28 + (u > 0.72 ? (u - 0.72) * 1.65 : 0);
+      const hScale = u < 0.72 ? (0.78 + u * 0.72) : Math.max(0.56, 1.25 - (u - 0.72) * 1.6);
+      const fadeEnd = u > 0.88 ? Math.max(0.28, (1 - u) / 0.12) : 1.0;
+
+      const hx = e.baseW * 0.44 * wScale * fadeEnd;
+      const hy = Math.max(e.ceilingH * 0.055, e.baseW * 0.42 * hScale) * fadeEnd;
+      const hz = e.baseW * 0.40 * (0.46 + u * 1.08) * fadeEnd;
+
+      // Warm grey-violet smoke palette (#5d5568 -> #8a8091 post-ACES, never pale white blocks!), with fire-lit amber underside (#c77b4d)!
+      let sideCol = 0x4b425a;
+      let topCol = 0x625672;
+      let botCol = 0x3b3348;
+      if (u < 0.24) {
+        sideCol = 0x5c4a58;
+        topCol = 0x6c5a6c;
+        botCol = 0xb86e48; // fire-lit warm amber bottom right over the flames (#c77b4d post-ACES)
+      } else if (u < 0.48) {
+        sideCol = 0x544662;
+        topCol = 0x6a5c78;
+        botCol = 0x945848; // stepped amber-rose transition upward
+      } else if (u < 0.78) {
+        sideCol = 0x49405a;
+        topCol = 0x605472;
+        botCol = 0x3c344c;
+      } else {
+        sideCol = 0x564c6a; // higher & farther smoke catches cool indigo-violet sky light
+        topCol = 0x706484;
+        botCol = 0x453d58;
+      }
+
+      this.batch.push(px, py, pz, hx, hy, hz, sideCol, topCol, botCol);
+      // Offset companion voxel billow on mid/upper column so silhouette reads as layered staggered clouds instead of single blocks!
+      if (u > 0.24 && u < 0.90) {
+        const sgn = ((Math.floor(p.seed) & 1) ? 1 : -1);
+        this.batch.push(
+          px + sgn * hx * 0.52,
+          py + hy * 0.32,
+          pz - sgn * hz * 0.30,
+          hx * 0.68,
+          hy * 0.72,
+          hz * 0.68,
+          sideCol,
+          topCol,
+          botCol,
+        );
+      }
+    }
+    this.batch.commit();
+  }
+
+  update(dt: number) {
+    for (const p of this.puffs) {
+      p.age += dt;
+      if (p.age >= p.life) p.age -= p.life;
+    }
+    this.stepAcc += dt;
+    if (this.stepAcc >= 1 / 12) {
+      this.stepAcc = 0;
+      this.rebuild();
+    }
+  }
+
+  dispose() {
+    this.batch.dispose();
+    this.puffs.length = 0;
+  }
+}
+
+// ------------------------------------------------------------------ Burning Wood Collapse (木头烧塌：变黑→下垂→断开成发光余烬块)
+
+interface BurningBeamRec {
+  x: number; y: number; z: number;
+  hx: number; hy: number; hz: number;
+  age: number;
+  charDur: number;
+  sagDur: number;
+  snapped: boolean;
+  /** Left & right halves once snapped */
+  halves: Array<{
+    x: number; y: number; z: number;
+    vx: number; vy: number; vz: number;
+    hx: number; hy: number; hz: number;
+    done: boolean;
+  }>;
+  floorY: number;
+}
+
+/**
+ * Wood burning collapse behavior: chars black -> sags/droops -> snaps into glowing ember chunks falling with spark trails!
+ */
+export class BurningWoodSystem {
+  readonly mesh: THREE.Mesh;
+  private batch: VoxelBoxBatch;
+  private beams: BurningBeamRec[] = [];
+  private sparks: BuoyantSparks;
+
+  constructor(sparks: BuoyantSparks, maxBoxes = 96) {
+    this.sparks = sparks;
+    this.batch = new VoxelBoxBatch(maxBoxes, {
+      name: 'burningWoodCollapse',
+      emissive: false,
+      shade: true,
+      toneMapped: true,
+    });
+    this.mesh = this.batch.mesh;
+  }
+
+  /** Trigger a burning timber beam collapse at (x, y, z) with half-extents (hx, hy, hz). */
+  spawnBeam(x: number, y: number, z: number, hx: number, hy: number, hz: number, floorY = 0) {
+    this.beams.push({
+      x, y, z, hx, hy, hz,
+      age: 0,
+      charDur: 0.30,
+      sagDur: 0.35,
+      snapped: false,
+      halves: [],
+      floorY,
+    });
+  }
+
+  update(dt: number) {
+    this.batch.reset();
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      const b = this.beams[i];
+      b.age += dt;
+      if (!b.snapped) {
+        const charK = Math.min(1, b.age / b.charDur);
+        const sagK = Math.max(0, Math.min(1, (b.age - b.charDur) / b.sagDur));
+        // Transition brown timber -> charred black with glowing fracture seam in center!
+        const col = charK < 0.5 ? 0x3c281c : 0x1a1412;
+        const drop = sagK * 0.42;
+        // Two sagging segments dipping at center seam
+        const hHalf = b.hx * 0.48;
+        this.batch.push(b.x - hHalf, b.y - drop * 0.5, b.z, hHalf, b.hy, b.hz, col, 0x221a16);
+        this.batch.push(b.x + hHalf, b.y - drop * 0.5, b.z, hHalf, b.hy, b.hz, col, 0x221a16);
+        if (sagK > 0.1) {
+          this.batch.push(b.x, b.y - drop, b.z, 0.18, b.hy * 0.85, b.hz * 0.9, 0xe8580c, 0xff9820);
+          if (Math.random() < dt * 16) {
+            this.sparks.emit(V3(b.x, b.y - drop, b.z), { count: 2, spread: 0.35, size: 0.09, life: 1.1 });
+          }
+        }
+        if (sagK >= 1) {
+          b.snapped = true;
+          // Snap into 4 glowing ember chunks tumbling down with sparks!
+          for (let k = 0; k < 4; k++) {
+            const ox = (k - 1.5) * b.hx * 0.52;
+            b.halves.push({
+              x: b.x + ox,
+              y: b.y - 0.35,
+              z: b.z + (Math.random() - 0.5) * 0.25,
+              vx: ox * 1.1 + (Math.random() - 0.5) * 1.4,
+              vy: 0.6 + Math.random() * 1.2,
+              vz: (Math.random() - 0.5) * 1.4,
+              hx: b.hx * 0.26,
+              hy: b.hy * 0.9,
+              hz: b.hz * 0.9,
+              done: false,
+            });
+          }
+          this.sparks.emit(V3(b.x, b.y - 0.3, b.z), { count: 14, spread: 0.9, size: 0.12, life: 1.5 });
+        }
+      } else {
+        let allDone = true;
+        for (const h of b.halves) {
+          if (!h.done) {
+            h.vy -= 14.5 * dt;
+            h.x += h.vx * dt;
+            h.y += h.vy * dt;
+            h.z += h.vz * dt;
+            if (Math.random() < dt * 18) {
+              this.sparks.emit(V3(h.x, h.y, h.z), { count: 1, spread: 0.2, size: 0.08, life: 0.9 });
+            }
+            if (h.y <= b.floorY + h.hy) {
+              h.y = b.floorY + h.hy;
+              h.done = true;
+              this.sparks.emit(V3(h.x, h.y, h.z), { count: 8, spread: 0.6, size: 0.10, life: 1.1 });
+            }
+          }
+          if (!h.done || b.age < 5.5) {
+            allDone = false;
+            // Charred black chunk + glowing ember face
+            this.batch.push(h.x, h.y, h.z, h.hx, h.hy, h.hz, 0x1a1412, 0x261a14, 0xd84c08);
+            this.batch.push(h.x, h.y + h.hy * 0.4, h.z, h.hx * 0.55, h.hy * 0.45, h.hz * 0.55, 0xe85a0c, 0xff9420);
+          }
+        }
+        if (allDone) this.beams.splice(i, 1);
+      }
+    }
+    this.batch.commit();
+  }
+
+  dispose() {
+    this.batch.dispose();
+    this.beams.length = 0;
+  }
+}
+
+// ------------------------------------------------------------------ 12-fps Stepped Warm Firelight
+
+export class SteppedFireLight {
+  readonly light: THREE.PointLight;
+  private t = 0;
+
+  constructor(
+    pos: THREE.Vector3,
+    private baseIntensity: number,
+    distance = 22,
+    decay = 1.35,
+  ) {
+    this.light = new THREE.PointLight(0xff781c, baseIntensity, distance, decay);
+    this.light.position.copy(pos);
+  }
+
+  setBaseIntensity(i: number) {
+    this.baseIntensity = i;
+  }
+
+  update(dt: number) {
+    this.t += dt;
+    // Strict 12-fps stepped flicker (12 帧步进地闪)
+    const step = Math.floor(this.t * 12);
+    const wave = Math.sin(step * 1.37) * 0.55 + Math.cos(step * 2.91) * 0.45;
+    this.light.intensity = Math.max(0, this.baseIntensity * (0.86 + 0.18 * wave));
+    // Subtle warm hue shift between deep flame orange and golden flame
+    tmpCol.setHex(wave > 0.25 ? 0xff8c24 : 0xf26814);
+    this.light.color.copy(tmpCol);
+  }
+}

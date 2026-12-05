@@ -4,6 +4,7 @@
 import type { Ctx } from '../../scenes/stage';
 import { M, AREA, PLAY, field, hash, inPlay, SX, SZ } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
+import { voxX, voxZ } from '../../look/worldGrid';
 import { pine, deadTree, plot, tone } from '../../scenes/flora';
 import { addCardKind } from '../../scenes/cards';
 import { ground } from '../../scenes/dress';
@@ -109,11 +110,12 @@ function floorBounds() {
 }
 function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   if (f.arena?.shape?.fixed?.id === 'hj_boss_temple') {
-    // Elevated temple courtyard terrace: stop cleanly at the north cliff lip (PLAY.z0 - 8 cells) so the 6.8m bluff opens onto the burning wheatfields!
-    // Calm weathered yellow-ochre Han stone slabs so white-gold thunder telegraphs, Shi Lei, and Liu Bai stay crystal clear even at 320px width.
+    // Elevated temple courtyard terrace slab: clipped cleanly to the terrace perimeter so when it tears free
+    // and rises atop its rock pillar in Phase 2, all four edges drop off sheer into the thunderclouds!
+    // (The outer surrounding earth apron lives in temple_vista.ts nearLayer so it stays grounded in Phase 1 & descends cleanly!)
     const zMin = M(PLAY.z0) - 8;
-    const zMax = M(AREA.z1 + 5);
-    const xMin = M(AREA.x0 - 8), xMax = M(AREA.x1 + 8);
+    const zMax = M(PLAY.z1) + 12;
+    const xMin = M(PLAY.x0) - 10, xMax = M(PLAY.x1) + 10;
     const sd = f.p.seed % 7;
     const bossSlabs = [0x847a68, 0x7c7260, 0x8b816e];
     const runnerSlabs = [0x918876, 0x89806e, 0x978e7c];
@@ -165,6 +167,12 @@ function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
 // ------------------------------------------------------------------ the far ring: the compound wall (breached), cypress/dead pines, distant ruins & moody dusk hills
 function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   if (f.arena?.shape?.fixed?.id === 'hj_boss_temple') {
+    // Strip any slot-placed trees/flora outside the rising terrace footprint BEFORE buildFlora() runs so nothing floats in mid-air during ascent!
+    const X0 = M(PLAY.x0) - 10, X1 = M(PLAY.x1) + 10;
+    const Z0 = M(PLAY.z0) - 8, Z1 = M(PLAY.z1) + 12;
+    const pl = plot(c.w);
+    pl.masses = pl.masses.filter(m => m.x1 >= X0 && m.x0 <= X1 && m.z1 >= Z0 && m.z0 <= Z1);
+    pl.hangs = pl.hangs.filter(h => M(h.x) >= X0 && M(h.x) <= X1 && M(h.z) >= Z0 && M(h.z) <= Z1);
     buildTempleVista(c, f.p.seed);
     return;
   }
@@ -289,6 +297,17 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: Are
   }
   if (f.p.time === 'dusk' || f.p.time === 'night') c.ambient({ kind: 'embers', color: 0xff8a3a, rate: 1.0, area: { x0: SX(-8), z0: SZ(-13), x1: SX(8), z1: SZ(-8) } });
   c.ambient({ kind: 'dust', color: 0xb8b0a4, rate: 1.0 });
+  if (isBoss) {
+    // Trim any wing/filler props placed outside the rising stone terrace footprint so nothing floats in mid-air during the ascent!
+    const X0 = M(PLAY.x0) - 10, X1 = M(PLAY.x1) + 10;
+    const Z0 = M(PLAY.z0) - 8, Z1 = M(PLAY.z1) + 12;
+    const drop: number[] = [];
+    for (const k of c.w.cells.keys()) {
+      const cx = voxX(k), cz = voxZ(k);
+      if (cx < X0 || cx > X1 || cz < Z0 || cz > Z1) drop.push(k);
+    }
+    for (const k of drop) c.w.cells.delete(k);
+  }
 }
 export const hj_temple: Locale = {
   id: 'hj_temple', name: '破庙', theme: 'hanmo',

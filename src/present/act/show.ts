@@ -161,6 +161,7 @@ import { HeardOpening, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening
 import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './giantHand';
 import { MintSetpiece } from './mintSetpiece';
 import { TempleSetpiece } from './templeSetpiece';
+import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';
 import { BaimenSetpiece } from './baimenSetpiece';
 import { FlagshipSetpiece } from './flagshipSetpiece';
 import { flagshipLayout } from '../asm/wulin/wl_flagship_vista';
@@ -661,6 +662,7 @@ export class ActShow {
   private giantHandCam: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
   private mintSetpiece: MintSetpiece | null = null;
   private templeSetpiece: TempleSetpiece | null = null;
+  private demoFireRig: { front: AdvancingFireFront; sparks: BuoyantSparks; smoke: SmokePlumeField; acc: number } | null = null;
   private baimenSetpiece: BaimenSetpiece | null = null;
   private flagshipSetpiece: FlagshipSetpiece | null = null;
   private cxHallSetpiece: CxHallSetpiece | null = null;
@@ -5613,6 +5615,53 @@ export class ActShow {
       mintShift: () => { this.mintSetpiece?.startShift(); return this.mintSetpiece?.state() ?? null; },
       templeState: () => this.templeSetpiece?.state() ?? null,
       templeShift: () => { this.templeSetpiece?.startShift(); return this.templeSetpiece?.state() ?? null; },
+      templeDescent: () => { this.templeSetpiece?.startDescent(); return this.templeSetpiece?.state() ?? null; },
+      demoBolt: (x = 0.0, z = -4.0, seed = 2026) => {
+        const lx = getActiveLightning();
+        if (!lx) return false;
+        lx.strike({
+          from: V3(x, 22.0, z - 1.5),
+          to: V3(x, 0.05, z),
+          seed,
+          thickness: 0.24,
+          branches: 3,
+          restrikes: 2,
+          screenFlash: true,
+          flashStrength: 1.0,
+          sound: true,
+          soundDelay: 0.08,
+          shakeAmt: 0.45,
+          groundArcs: true,
+          groundArcCount: 5,
+          groundArcReach: 4.5,
+          conduct: true,
+          charWood: true,
+          lightIntensity: 14.0,
+        });
+        return true;
+      },
+      demoFire: (action: 'start' | 'stop' = 'start') => {
+        if (this.demoFireRig) {
+          this.demoFireRig.front.dispose();
+          this.demoFireRig.sparks.dispose();
+          this.demoFireRig.smoke.dispose();
+          this.demoFireRig = null;
+        }
+        if (action === 'stop' || !this.stage) return false;
+        const front = new AdvancingFireFront(
+          { xMin: -8.5, xMax: 8.5, zStart: -9.5, advanceDir: 1, maxTravel: 13.0, y: 0.02, cellSize: 0.72, speed: 1.45, initialProgress: 1.4, flameHeight: 2.3, seed: 404 },
+          { wind: [0.85, 0.55], withBlaze: true, blazeDensity: 0.55, showUnburned: true, maxTrailRows: 20 },
+        );
+        const sparks = new BuoyantSparks(220, { wind: [2.2, 0.7], buoyancy: 4.2 });
+        const smoke = new SmokePlumeField([
+          { x: -4.4, y: 1.0, z: -6.8, baseW: 0.92, ceilingH: 7.2, windX: 2.3, windZ: 0.3, puffs: 24 },
+          { x:  0.8, y: 1.0, z: -7.6, baseW: 1.05, ceilingH: 8.2, windX: 2.5, windZ: 0.25, puffs: 26 },
+          { x:  5.4, y: 1.0, z: -6.2, baseW: 0.88, ceilingH: 6.8, windX: 2.2, windZ: 0.3, puffs: 22 },
+        ]);
+        this.stage.root.add(front.group, sparks.mesh, smoke.mesh);
+        this.demoFireRig = { front, sparks, smoke, acc: 0 };
+        return true;
+      },
       baimenState: () => this.baimenSetpiece?.state() ?? null,
       baimenShift: () => { this.baimenSetpiece?.startShift(); return this.baimenSetpiece?.state() ?? null; },
       flagshipState: () => this.flagshipSetpiece?.state() ?? null,
@@ -6598,6 +6647,7 @@ export class ActShow {
     this.giantHandModel?.dispose(); this.giantHandModel = null;
     this.mintSetpiece?.dispose(); this.mintSetpiece = null; setTeleHighContrast(false);
     this.templeSetpiece?.dispose(); this.templeSetpiece = null;
+    if (this.demoFireRig) { this.demoFireRig.front.dispose(); this.demoFireRig.sparks.dispose(); this.demoFireRig.smoke.dispose(); this.demoFireRig = null; }
     this.baimenSetpiece?.dispose(); this.baimenSetpiece = null;
     this.flagshipSetpiece?.dispose(); this.flagshipSetpiece = null;
     this.cxHallSetpiece?.dispose(); this.cxHallSetpiece = null;
@@ -6838,6 +6888,8 @@ export class ActShow {
         blocks: this.blocks,
         refreshNav: () => this.refreshGridBlocks(),
         heroPos: () => this.hero.pos,
+        heroActor: () => this.hero?.a ?? null,
+        setHeroScriptPose: fn => { if (this.hero) this.hero.scriptPose = fn; },
         placeHeroSafe: (x, z) => {
           this.hero.pos.set(x, 0, z);
           this.hero.vel.set(0, 0, 0);
@@ -6846,7 +6898,9 @@ export class ActShow {
           this.hero.a.place(this.hero.pos, this.hero.a.yaw);
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
+        bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
+        stageMood: () => this.stage?.def.mood ?? null,
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
     }
     // 下邳白门楼首领场（高城墙外淹城远景 + 西北三层白门楼 + 进场亮相镜头 + 二阶段破闸涨水与一次性浮冰块）
@@ -10816,6 +10870,7 @@ export class ActShow {
   private splitScreen(k: number) { this.splitK = Math.max(this.splitK, Math.min(1, k)); }
   private impactScreen(k: number) { this.impactK = Math.max(this.impactK, Math.min(1, k)); GRADE.impact = this.impactK; }
   private flashStep(rdt: number) {
+    if (isLightningOwningGrade()) return;
     if (this.flashK > 0) { this.flashK = Math.max(0, this.flashK - rdt * 4.8); GRADE.flash = this.flashK * 0.62; }
     else if (!this.timeline.on && !this.dialogue.on && GRADE.flash > 0) { GRADE.flash = Math.max(0, GRADE.flash - rdt * 2.8); }
     if (this.splitK > 0) { this.splitK = Math.max(0, this.splitK - rdt * 6.5); GRADE.split = this.splitK * 0.9; }
@@ -12156,6 +12211,7 @@ export class ActShow {
       this.wavePending = 0;
       this.waveGen++;
       this.routMinions(f.pos);
+      if (f.kind === 'hj_boss' && this.templeSetpiece) this.templeSetpiece.startDescent();
     }
     const left = this.foes.filter(x => x.st !== 'dead').length;
     if (this.generalEvent) { this.generalEvent.onFoeKilled(f); return; }
@@ -12475,6 +12531,7 @@ export class ActShow {
         if (afterBoss(this.region, this.route, this.runMode) === 'won') { this.end(true); return; }
       } else {
         // (11-19 / act-114 / act-131 / act-137 / act-255: canonical first-kill story boss kneels on-field with blade at throat until player executes via Detroit swipe!)
+        if (this.region === 0 && this.templeSetpiece) this.templeSetpiece.snapToGround();
         const ai = this.region, last = ai === BOSS_AFTER.length - 1;
         if (!this.poolBossRoom && CH_AFTER[ai]?.length && (last || seeOnce(BOSS_AFTER[ai]))) {
           this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 1.0);
@@ -14940,11 +14997,24 @@ export class ActShow {
         this.hud.on = true;
       }
     }
+    if (this.demoFireRig) {
+      this.demoFireRig.front.update(rdt, true);
+      this.demoFireRig.acc += rdt;
+      if (this.demoFireRig.acc >= 0.035) {
+        this.demoFireRig.acc = 0;
+        for (let k = 0; k < 3; k++) {
+          this.demoFireRig.sparks.emit(this.demoFireRig.front.sampleFrontPoint(Math.random()), { count: 2, spread: 0.9, size: 0.10, life: 1.9 });
+        }
+      }
+      this.demoFireRig.sparks.update(rdt);
+      this.demoFireRig.smoke.update(rdt);
+    }
     if (this.templeSetpiece) {
       const wasIntro = this.templeSetpiece.introActive;
       const wasShift = this.templeSetpiece.shiftActive;
       const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
       if (!bladeBusy() || this.templeSetpiece.shiftActive) this.templeSetpiece.update(rdt, skip);
+      if (this.templeSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: 8 });
       if (this.templeSetpiece.introActive) {
         this.hud.on = false;
       } else if (wasIntro) {
