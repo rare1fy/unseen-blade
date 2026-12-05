@@ -14,6 +14,7 @@ import { HC, GRASS, STUBBLE, TUFT, ELM, WATER_MARK, cropOf, wheatBed, smoke, typ
 import { LANDMARKS } from './hj_field_lm';
 import { GROUPS, FILLER } from './hj_field_props';
 import { fieldInfill } from './hj_infill';
+import { ridgeTrenchRects } from './hj_ridge_set';
 
 // ------------------------------------------------------------------ the plots (田): a grid of ridges, each plot in one state
 type PlotKind = 'field' | 'wheat' | 'stubble' | 'soil';
@@ -156,8 +157,9 @@ function carveWater(c: Ctx) {
 }
 
 const T = 6;   // a wheat row tile (cells): 5 cells of wheat, 1 cell of furrow
-function wheatFill(c: Ctx, f: { layout: Layout; p: Place }, ps: Plot[], water: Set<number>) {
+function wheatFill(c: Ctx, f: { layout: Layout; p: Place; arena?: Parameters<Locale['floor']>[1]['arena'] }, ps: Plot[], water: Set<number>) {
   const w = c.w, yard = yardOf(f.layout), walk = [...f.layout.path, ...(f.layout.court ? [f.layout.court] : [])];
+  const ridgeSkip = f.arena?.shape?.fixed?.id === 'hj_ridge' ? ridgeTrenchRects(f.arena.shape) : [];
   // tiles taken: anything standing (cells at y ≥ 0, flora masses above ground near the floor, the ditches), grown by 3 cells
   const taken = new Set<number>(), tk = (a: number, b: number) => (a + 2048) * 4096 + (b + 2048);
   const mark = (X: number, Z: number, g = 3) => { for (let a = Math.floor((X - g) / T); a <= Math.floor((X + g) / T); a++) for (let b = Math.floor((Z - g) / T); b <= Math.floor((Z + g) / T); b++) taken.add(tk(a, b)); };
@@ -172,6 +174,7 @@ function wheatFill(c: Ctx, f: { layout: Layout; p: Place }, ps: Plot[], water: S
       const x0 = a * T * CELL, x1 = (a + 1) * T * CELL, z0 = b * T * CELL, z1 = (b + 1) * T * CELL, r: Rect = { x0, x1, z0, z1 };
       const hit = (q: Rect, m: number) => r.x0 < q.x1 + m && r.x1 > q.x0 - m && r.z0 < q.z1 + m && r.z1 > q.z0 - m;
       if (hit(PLAY, 0.9) || walk.some(q => hit(q, 0.45)) || (yard && hit(yard, 0.1)) || z1 > SZ(5.8)) return false;
+      if (ridgeSkip.length && ridgeSkip.some(q => hit(q, 0.25))) return false;
       if (pl.far && hit(villageRect(), 0.3)) return false;
       return true;
     };
@@ -214,7 +217,7 @@ function farHouse(c: Ctx, x: number, z: number, hw: number, hd: number, H: numbe
   }
 }
 const lit = (p: Place) => p.lamp > 0.3;
-function far(c: Ctx, f: { layout: Layout; p: Place }) {
+function far(c: Ctx, f: Parameters<NonNullable<Locale['far']>>[1]) {
   const p = f.p, se = p.season, ps = plotsOf(p.seed, se), r = (k: number) => hash(p.seed, k, 613);
   const water = carveWater(c);
   // the village: a rammed-earth enclosure wall, house roofs over it (one or two burning), a watchtower (望楼) and the gate tower

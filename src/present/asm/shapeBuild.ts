@@ -11,6 +11,7 @@ import { wallPiece, gateFrame, southGateFrame, WALL, SOUTH_WALL_H, wallHOf, type
 import { castPit } from './luoyang/molten';
 import { LY, palaceWall, frame } from './luoyang/ly_kit';
 import { createWaterMesh, createMergedWaterMesh } from '../look/water';
+import { ridgeTrench, ridgeEarthPier, ridgePostBuild } from './hanmo/hj_ridge_set';
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -312,6 +313,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
       // Seamless deep Yangtze river at y = -2.2m is rendered by wl_flagship_vista.ts: only carve floor cells here!
       box(M(p.x0), -1, M(p.z0), M(p.x1) - 1, -1, M(p.z1) - 1, null);
     } else if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
+    else if (sp.fixed?.id === 'hj_ridge' && p.kind === 'ditch') ridgeTrench(c, box, p, sp);
     else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits, poisonPits, poisonSurfRects);
   }
   if (poisonSurfRects.length) {
@@ -326,6 +328,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
     bridge(box, q, k === 'molten' || k === 'ditch' || k === 'poison' ? k : 'water', plan.style, g);
   }
   for (const q of sp.stones ?? []) {
+    if (sp.fixed?.id === 'hj_ridge') { ridgeEarthPier(box, q); continue; }
     const k = sp.pits.find(p => p.x0 < q.x1 && p.x1 > q.x0 && p.z0 < q.z1 && p.z1 > q.z0)?.kind;
     steppingStone(box, q, k === 'molten' || k === 'ditch' || k === 'poison' ? k : 'water', plan.style);
   }
@@ -333,6 +336,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   const plats = (sp.platforms ?? []).slice().sort((a, b) => (b.h ?? PLAT_H) - (a.h ?? PLAT_H));
   for (const q of plats) platform(box, q, sp, plan.style, g);
   for (const q of sp.ramps ?? []) ramp(box, q, plan.style);
+  if (sp.fixed?.id === 'hj_ridge') ridgePostBuild(c, box, sp, plan);
 }
 
 function collapsedFloor(c: Ctx, box: B, p: Rect, channel?: Rect) {
