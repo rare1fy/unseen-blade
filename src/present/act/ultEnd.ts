@@ -310,7 +310,7 @@ const TH_YOKE: Key = {
 const TH_EASY: Key = {
   ...TH_YOKE,
   drop: 0.10, tL: -0.58, kL: 0.28, tR: 0.46, kR: 0.16, pL: 0.28, pR: -0.26, heelR: 0.18, outL: 0.38, outR: 0.46, fwd: 0.08,
-  hy: 0.26, hz: -0.08, sy: 0.25, sx: -0.06, sz: 0.06, cx: -0.05, nx: -0.08, ny: -0.20,
+  hy: 0.26, hz: -0.08, sy: 0.25, sx: -0.06, sz: 0.06, cx: -0.05, nx: 0.04, ny: -0.20,
   rg: [-0.35, 0.21, -0.25], eR: 0.24, yR: -4.52, rR: -0.30,
   lg: [0.04, 0.02, 0.74], lf: 3, lp: [0.95, -0.58, 0.48], lhx: -0.42, lift: 0.55, flut: 0.45,
 };
@@ -347,7 +347,7 @@ function thunder(I: Pose, t: number, X: UltX, L: LegLen): Pose {
     P.kR += (knee(L, TH_YOKE.drop + sink, P.tR, P.pR, TH_YOKE.heelR ?? 0).k - knee(L, TH_YOKE.drop, P.tR, P.pR, TH_YOKE.heelR ?? 0).k) * w;
     P.sx += 0.75 * sink * w;
   }
-  listen(X, P, u, { dip: 0.10, turn: -0.38, cant: 0.18, lift: 0.06, from: ULT_END.up0 + ULT_END.rise - 0.20, ramp: 0.30, ease: ULT_END.hold - 0.05 });
+  listen(X, P, u, { dip: 0.10, turn: -0.38, cant: 0.14, lift: 0.0, from: ULT_END.up0 + ULT_END.rise - 0.20, ramp: 0.30, ease: ULT_END.hold - 0.05 });
   breathe(P, u, 1.3); letGo(P, u, ULT_END.hold - 0.1);
   return fadeOut(I, P, X, t, TH.click);
 }
@@ -448,25 +448,26 @@ const BL_THRU: Key = {
 const BL_STILL: Key = { ...BL_THRU, drop: 0.315, sx: 0.27, rg: [-0.26, 0.905, -0.63], lift: 0.38, flut: 0.32 };
 // (back foot begins drawing in; right hand draws the blunt slab straight forward along the exact horizontal cut line)
 const BL_GATHER: Key = {
-  drop: 0.16, tR: -0.66, kR: 0.36, tL: 0.42, kL: 0.24, pR: -0.06, pL: 0.08, heelL: 0.20, outL: 0.20, outR: 0.08, fwd: 0.12,
-  hy: -0.02, sy: -0.02, sx: 0.12, sz: 0.0, nx: 0.04, ny: 0.02,
-  rg: [-0.24, 0.91, 0.04], rf: 0, rp: [-0.85, -0.35, -0.25], eR: -0.08, yR: Math.PI - 0.14, rR: Math.PI - 0.30,
-  lg: [0.28, 0.08, 0.08], lf: 1, lp: [0.80, -0.25, -0.35], lift: 0.35, flut: 0.30,
+  drop: 0.17, tR: -0.72, kR: 0.36, tL: 0.34, kL: 0.36, pR: -0.06, pL: 0.08, heelL: 0.12, outL: 0.26, outR: 0.06, fwd: 0.08,
+  hy: -0.10, hz: 0.0, sy: -0.04, sx: 0.19, sz: 0.0, cx: 0.02, nx: -0.12, ny: 0.02, hdx: 0.01, hdy: 0.0, hdz: 0.0,
+  rg: [-0.22, 0.90, 0.08], rf: 0, rp: [-0.85, -0.35, -0.25], eR: -0.12, yR: Math.PI - 0.18, rR: Math.PI - 0.35,
+  lg: [0.30, 0.04, -0.06], lf: 1, lp: [0.80, -0.25, -0.45], lift: 0.35, flut: 0.30,
 };
-// (poster: calm narrow side-profile 藏锋 stance — back foot drawn in, blade tucked at left hip poking cleanly behind her,
-//  crisp side profile facing right with head slightly bowed, exhaling a soft pale breath)
+// (poster: grounded back-weighted side-profile 藏锋 stance — wide front-back split with hips settled squarely over the bent back leg
+//  and front leg extended long ahead, torso subtly contained forward, blade drawn home to left hip with BOTH right hilt-hand in front
+//  and left blade-steadying hand behind hip clearly visible, head turns ~25° around Y only toward behind her, brim level <= 10°)
 const BL_POSTER: Key = {
-  drop: 0.065, tR: -0.28, kR: 0.24, tL: 0.24, kL: 0.20, pR: -0.06, pL: 0.08, heelL: 0.06, outL: 0.22, outR: 0.08, fwd: 0.08,
-  hy: 0.04, hz: 0.0, sy: 0.08, sx: 0.05, sz: 0.0, cx: 0.02, nx: 0.14, ny: -0.02, hdx: 0.06, hdy: 0.0, hdz: 0.0,
-  rg: [0.20, 0, 0], rf: 4, rp: [-0.90, -0.15, 0.30], eR: -0.38, yR: 2.86, rR: 2.35,
-  lg: HS_MOUTH, lf: 1, lp: [0.70, 0.20, -0.90], lift: 0.32, flut: 0.28,
+  drop: 0.125, tR: -0.72, kR: 0.18, tL: -0.42, kL: 1.24, pR: -0.06, pL: 0.10, heelL: 0.0, heelR: 0.0, outL: 0.42, outR: 0.06, fwd: -0.08,
+  hy: -0.16, hz: 0.0, sy: 0.02, sx: 0.19, sz: 0.0, cx: 0.03, nx: -0.14, ny: -0.10, hdx: 0.04, hdy: 0.0, hdz: 0.0,
+  rg: [0.14, 0.12, 0.28], rf: 1, rp: [-0.95, -0.35, -0.15], eR: -0.26, yR: 2.74, rR: 2.35,
+  lg: [0.04, -0.04, 0.54], lf: 3, lp: [0.65, 0.25, -0.95], lift: 0.32, flut: 0.28,
 };
 const BL_BEATS: Beat[] = [
   { t: 0, key: BL_THRU, ease: 'hold' },
   { t: 0.14, key: BL_STILL, ease: 'out' },
   { t: BL.click + 0.18, key: BL_STILL, ease: 'hold' },
   { t: BL.click + BL.gather, key: BL_GATHER, ease: 'io', arc: [-0.04, 0.0, 0.04] },
-  { t: BL.click + BL.poster, key: BL_POSTER, ease: 'io', arc: [0.06, -0.02, 0.12] },
+  { t: BL.click + BL.poster, key: BL_POSTER, ease: 'io', arc: [0.04, -0.02, 0.12] },
   { t: BL.click + BL.hold + ULT_END.linger, key: BL_POSTER, ease: 'hold' },
 ];
 function blunt(I: Pose, t: number, X: UltX, L: LegLen): Pose {
@@ -477,12 +478,19 @@ function blunt(I: Pose, t: number, X: UltX, L: LegLen): Pose {
     const s = 0.020 * Math.exp(-u * 10) * Math.cos(u * 14);
     P.kR += 0.45 * s; P.kL += 0.45 * s;
   }
-  // Never looks back, never looks up at the sky: keeps crisp side profile, head bows a hair more on the exhale
+  // Listening without ever tilting the head back or sideways: pure vertical-axis yaw (~25° toward behind her) + tiny chin tuck
+  if (u > BL.gather + 0.08) {
+    const yawOn = sm(BL.gather + 0.08, BL.poster + 0.06, u) * (1 - 0.65 * sm(BL.hold - 0.05, BL.hold + 0.45, u));
+    X.hdy += -0.34 * yawOn;
+  }
   if (u > BL.poster - 0.16) {
     const ex = sm(BL.poster - 0.16, BL.poster + 0.24, u) * (1 - 0.5 * sm(BL.hold - 0.1, BL.hold + 0.35, u));
-    X.hdx += 0.04 * ex;
+    X.hdx += 0.02 * ex;
   }
-  breathe(P, u, 1.15); letGo(P, u, BL.hold - 0.1);
+  breathe(P, u, 0.85);
+  // gentle shoulder release without pushing total head pitch past 10°
+  const lg = sm(BL.hold - 0.1, BL.hold + 0.25, u);
+  P.sx += 0.025 * lg; P.cx += 0.02 * lg; P.nx -= 0.03 * lg;
   return fadeOut(I, P, X, t, BL.click, BL.hold);
 }
 
