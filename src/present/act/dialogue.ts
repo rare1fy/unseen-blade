@@ -377,6 +377,11 @@ export class Dialogue {
   }
   /** play lines; resolves when the last is dismissed (or skipped by long press) */
   play(lines: Line[], onLine?: (i: number, line: Line) => void, onChoice?: (opt: ChoiceOption, idx: number) => void, hooks?: TalkHooks): Promise<void> {
+    if (this.done) {
+      const prev = this.done;
+      this.done = null;
+      prev();
+    }
     this.onLine = onLine ?? null;
     this.onChoice = onChoice ?? null;
     this.onActionProgress = hooks?.onActionProgress ?? null;
