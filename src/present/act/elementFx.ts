@@ -250,14 +250,21 @@ export interface LightningStrikeOpts {
 interface OrthoSeg {
   ax: number; ay: number; az: number;
   bx: number; by: number; bz: number;
-  /** 0 = upper main trunk, 1 = lower trunk, 2 = side branch */
-  tier: 0 | 1 | 2;
+  /** 0 = upper trunk (thickest), 1 = mid trunk, 2 = lower trunk (finest), 3 = primary branch, 4 = secondary sub-twig */
+  tier: 0 | 1 | 2 | 3 | 4;
   /** Deterministic dropout order for broken afterimage segments (0..1) */
+  keep: number;
+}
+
+interface BoltElbow {
+  x: number; y: number; z: number;
+  tier: 0 | 1 | 2 | 3 | 4;
   keep: number;
 }
 
 interface ActiveBolt {
   segs: OrthoSeg[];
+  elbows: BoltElbow[];
   age: number;
   maxAge: number;
   thick: number;
@@ -307,107 +314,159 @@ interface BoltSpark {
 }
 
 /**
- * Generate a strictly orthogonal Han-dynasty cloud-thunder fretwork (汉代雷纹/回纹) bolt from `from` to `to`.
- * Every single segment is strictly parallel to X, Y, or Z — ZERO diagonals, ZERO curves!
+ * Generate a strictly orthogonal Han-dynasty cloud-thunder fretwork (汉代雷纹/回纹) bolt from `from` to `to`:
+ *   - 3-tier main trunk taper (thickest exiting clouds -> medium mid -> finest near impact)
+ *   - Irregular variable step lengths, fracturing tighter & sharper near the strike point (never pipe-like!)
+ *   - Finer primary branches forking 1-2 short secondary sub-twigs
+ *   - Bright 1-cell elbow highlights at every 90° corner
+ *   - ZERO diagonals, ZERO curves!
  */
 function buildOrthoBolt(
   from: THREE.Vector3,
   to: THREE.Vector3,
   seed: number,
   branchCount: number,
-): OrthoSeg[] {
+): { segs: OrthoSeg[]; elbows: BoltElbow[] } {
   const rng = makeRng(seed);
   const segs: OrthoSeg[] = [];
+  const elbows: BoltElbow[] = [];
 
-  const totalH = Math.max(1.5, from.y - to.y);
-  const steps = Math.max(5, Math.min(11, Math.round(totalH / 2.2)));
+  const totalH = Math.max(1.8, from.y - to.y);
   let cx = from.x;
   let cy = from.y;
   let cz = from.z;
 
-  const elbows: Array<{ x: number; y: number; z: number; frac: number }> = [];
+  // Variable vertical break points: bold upper drops -> mixed mid -> tighter fractured lower kinks near impact!
+  const yBreaks: number[] = [];
+  let prog = 0;
+  while (prog < 0.94) {
+    const stepFrac = prog < 0.34
+      ? (0.14 + rng() * 0.14)      // upper cloud exit: bold longer drops
+      : prog < 0.68
+        ? (0.075 + rng() * 0.105)  // mid trunk: irregular mix of short & medium drops
+        : (0.042 + rng() * 0.058); // lower third: tight rapid jagged fractures near impact!
+    prog = Math.min(1.0, prog + stepFrac);
+    if (prog > 0.95) prog = 1.0;
+    yBreaks.push(prog);
+  }
+  if (yBreaks[yBreaks.length - 1] < 1.0) yBreaks.push(1.0);
 
-  for (let i = 0; i < steps; i++) {
-    const frac = (i + 1) / steps;
-    const targetY = i === steps - 1 ? to.y : from.y - totalH * (frac + (rng() - 0.5) * 0.04);
-    const tier: 0 | 1 = frac < 0.52 ? 0 : 1;
+  const branchAnchors: Array<{ x: number; y: number; z: number; frac: number }> = [];
+  let lastDirX = rng() < 0.5 ? -1 : 1;
+
+  for (let i = 0; i < yBreaks.length; i++) {
+    const frac = yBreaks[i];
+    const targetY = i === yBreaks.length - 1 ? to.y : from.y - totalH * frac;
+    const tier: 0 | 1 | 2 = frac < 0.36 ? 0 : frac < 0.70 ? 1 : 2;
 
     // 1. Vertical drop (strictly along Y)
-    segs.push({ ax: cx, ay: cy, az: cz, bx: cx, by: targetY, bz: cz, tier, keep: rng() });
+    const segKeep = rng();
+    segs.push({ ax: cx, ay: cy, az: cz, bx: cx, by: targetY, bz: cz, tier, keep: segKeep });
     cy = targetY;
 
-    if (i < steps - 1) {
-      // 2. Crisp horizontal jog (Han thunder-fretwork right-angle step!)
+    if (i < yBreaks.length - 1) {
+      elbows.push({ x: cx, y: cy, z: cz, tier, keep: segKeep });
+
+      // 2. Irregular right-angle horizontal jog (alternates direction mostly, with occasional double-step fretwork!)
       const env = Math.sin(frac * Math.PI);
-      const scale = Math.min(2.6, Math.max(0.75, totalH * 0.11));
       const wantX = from.x + (to.x - from.x) * frac;
       const wantZ = from.z + (to.z - from.z) * frac;
+      const baseJog = frac < 0.36
+        ? Math.min(2.6, Math.max(0.85, totalH * 0.115))
+        : frac < 0.70
+          ? Math.min(2.0, Math.max(0.55, totalH * 0.082))
+          : Math.min(1.2, Math.max(0.32, totalH * 0.048));
 
-      // Alternate strong X jog with occasional Z depth jog so silhouette reads unmistakably from 35° camera!
-      const nx = wantX + (rng() < 0.5 ? -1 : 1) * (0.55 + rng() * 0.95) * scale * (0.45 + 0.55 * env);
-      const snappedX = Math.round(nx / 0.28) * 0.28;
-      if (Math.abs(snappedX - cx) > 0.18) {
-        segs.push({ ax: cx, ay: cy, az: cz, bx: snappedX, by: cy, bz: cz, tier, keep: rng() });
+      // Mostly alternate ±X for sharp lightning zig-zag, with irregular lengths (short vs long)
+      if (rng() < 0.76) lastDirX = -lastDirX;
+      const lenK = rng() < 0.35 ? (0.38 + rng() * 0.32) : (0.75 + rng() * 0.75);
+      const nx = wantX + lastDirX * baseJog * lenK * (0.45 + 0.55 * env);
+      const snappedX = Math.round(nx / 0.22) * 0.22;
+      if (Math.abs(snappedX - cx) > 0.16) {
+        const hk = rng();
+        segs.push({ ax: cx, ay: cy, az: cz, bx: snappedX, by: cy, bz: cz, tier, keep: hk });
         cx = snappedX;
+        elbows.push({ x: cx, y: cy, z: cz, tier, keep: hk });
       }
 
-      // Occasional 2-step 回纹 return hook on upper/mid elbows!
-      if (rng() < 0.42 && i > 0 && i < steps - 2) {
-        const nz = wantZ + (rng() < 0.5 ? -1 : 1) * (0.35 + rng() * 0.65) * scale * 0.65;
-        const snappedZ = Math.round(nz / 0.28) * 0.28;
-        if (Math.abs(snappedZ - cz) > 0.18) {
-          segs.push({ ax: cx, ay: cy, az: cz, bx: cx, by: cy, bz: snappedZ, tier, keep: rng() });
+      // Occasional orthogonal Z depth jog (3D Han fretwork return!)
+      if (rng() < 0.38 && i > 0 && i < yBreaks.length - 2) {
+        const nz = wantZ + (rng() < 0.5 ? -1 : 1) * baseJog * (0.35 + rng() * 0.45);
+        const snappedZ = Math.round(nz / 0.22) * 0.22;
+        if (Math.abs(snappedZ - cz) > 0.16) {
+          const zk = rng();
+          segs.push({ ax: cx, ay: cy, az: cz, bx: cx, by: cy, bz: snappedZ, tier, keep: zk });
           cz = snappedZ;
+          elbows.push({ x: cx, y: cy, z: cz, tier, keep: zk });
         }
       }
-      elbows.push({ x: cx, y: cy, z: cz, frac });
+      branchAnchors.push({ x: cx, y: cy, z: cz, frac });
     } else {
-      // Final horizontal snap right onto exact impact (to.x, to.y, to.z)
-      if (Math.abs(to.x - cx) > 0.08) {
-        segs.push({ ax: cx, ay: cy, az: cz, bx: to.x, by: cy, bz: cz, tier: 1, keep: rng() });
+      // Final crisp right-angle snap onto exact impact (to.x, to.y, to.z)
+      if (Math.abs(to.x - cx) > 0.06) {
+        elbows.push({ x: cx, y: cy, z: cz, tier: 2, keep: rng() });
+        segs.push({ ax: cx, ay: cy, az: cz, bx: to.x, by: cy, bz: cz, tier: 2, keep: rng() });
         cx = to.x;
       }
-      if (Math.abs(to.z - cz) > 0.08) {
-        segs.push({ ax: cx, ay: cy, az: cz, bx: cx, by: cy, bz: to.z, tier: 1, keep: rng() });
+      if (Math.abs(to.z - cz) > 0.06) {
+        elbows.push({ x: cx, y: cy, z: cz, tier: 2, keep: rng() });
+        segs.push({ ax: cx, ay: cy, az: cz, bx: cx, by: cy, bz: to.z, tier: 2, keep: rng() });
         cz = to.z;
       }
     }
   }
 
-  // 3. 2-3 thinner, shorter orthogonal branches splitting off main elbows (汉代雷纹分枝)
+  // 3. Finer primary orthogonal branches (tier 3) + 1–2 short secondary sub-twigs forked off each branch (tier 4)!
   const picked = new Set<number>();
-  const bCount = Math.min(branchCount, elbows.length);
+  const bCount = Math.min(branchCount, branchAnchors.length);
   for (let bi = 0; bi < bCount; bi++) {
-    let idx = Math.floor(rng() * elbows.length);
-    for (let tries = 0; tries < 6 && picked.has(idx); tries++) idx = (idx + 1) % elbows.length;
+    // Prefer upper & mid elbows so branches cascade naturally downward
+    let idx = Math.floor(rng() * Math.max(1, Math.floor(branchAnchors.length * 0.78)));
+    for (let tries = 0; tries < 8 && picked.has(idx); tries++) idx = (idx + 1) % branchAnchors.length;
     picked.add(idx);
-    const eb = elbows[idx];
+    const eb = branchAnchors[idx];
     let bx = eb.x, by = eb.y, bz = eb.z;
-    const dirX = (bi % 2 === 0 ? 1 : -1) * (rng() < 0.25 ? -1 : 1);
-    const bScale = Math.min(2.2, Math.max(0.7, totalH * 0.095));
-    const bSteps = 2 + (rng() < 0.55 ? 1 : 0);
+    const dirX = (bi % 2 === 0 ? 1 : -1) * (rng() < 0.2 ? -1 : 1);
+    const bScale = Math.min(2.1, Math.max(0.65, totalH * 0.088));
+    const bSteps = 2 + (rng() < 0.6 ? 1 : 0);
+
     for (let s = 0; s < bSteps; s++) {
       // Horizontal step out
-      const dx = dirX * (0.55 + rng() * 0.85) * bScale * (1 - s * 0.18);
-      const nx = bx + Math.round(dx / 0.28) * 0.28;
-      segs.push({ ax: bx, ay: by, az: bz, bx: nx, by, bz, tier: 2, keep: rng() * 0.72 });
+      const dx = dirX * (0.45 + rng() * 0.85) * bScale * (1 - s * 0.22);
+      const nx = bx + Math.round(dx / 0.22) * 0.22;
+      const k1 = rng() * 0.72;
+      segs.push({ ax: bx, ay: by, az: bz, bx: nx, by, bz, tier: 3, keep: k1 });
       bx = nx;
+      elbows.push({ x: bx, y: by, z: bz, tier: 3, keep: k1 });
+
       // Vertical step down
-      const dy = -(0.65 + rng() * 0.95) * bScale * (1 - s * 0.15);
-      const ny = Math.max(to.y + 0.5, by + dy);
-      segs.push({ ax: bx, ay: by, az: bz, bx, by: ny, bz, tier: 2, keep: rng() * 0.65 });
+      const dy = -(0.55 + rng() * 0.90) * bScale * (1 - s * 0.20);
+      const ny = Math.max(to.y + 0.45, by + dy);
+      const k2 = rng() * 0.65;
+      segs.push({ ax: bx, ay: by, az: bz, bx, by: ny, bz, tier: 3, keep: k2 });
       by = ny;
-      // Optional tiny orthogonal Z hook on first branch bend
-      if (s === 0 && rng() < 0.5) {
-        const dz = (rng() < 0.5 ? -1 : 1) * (0.45 + rng() * 0.5) * bScale * 0.55;
-        const nz = bz + Math.round(dz / 0.28) * 0.28;
-        segs.push({ ax: bx, ay: by, az: bz, bx, by, bz: nz, tier: 2, keep: rng() * 0.55 });
+
+      // Fork 1–2 razor-thin secondary sub-twigs (tier 4) off the branch elbows!
+      if (s < 2 && rng() < 0.78) {
+        const subDir = rng() < 0.5 ? dirX : -dirX;
+        const sx1 = bx + Math.round((subDir * (0.35 + rng() * 0.55) * bScale * 0.65) / 0.20) * 0.20;
+        const sy1 = Math.max(to.y + 0.3, by - (0.40 + rng() * 0.55) * bScale * 0.6);
+        const tk = rng() * 0.55;
+        segs.push({ ax: bx, ay: by, az: bz, bx: sx1, by, bz, tier: 4, keep: tk });
+        elbows.push({ x: sx1, y: by, z: bz, tier: 4, keep: tk });
+        segs.push({ ax: sx1, ay: by, az: bz, bx: sx1, by: sy1, bz, tier: 4, keep: tk * 0.85 });
+      }
+
+      if (s === 0 && rng() < 0.45) {
+        const dz = (rng() < 0.5 ? -1 : 1) * (0.38 + rng() * 0.45) * bScale * 0.5;
+        const nz = bz + Math.round(dz / 0.22) * 0.22;
+        segs.push({ ax: bx, ay: by, az: bz, bx, by, bz: nz, tier: 3, keep: rng() * 0.55 });
         bz = nz;
       }
     }
   }
 
-  return segs;
+  return { segs, elbows };
 }
 
 /** Build a short orthogonal conductor-to-conductor jump arc between two 3D points. */
@@ -509,6 +568,8 @@ export class LightningSystem {
   get owningGrade(): boolean { return this.ownsGrade; }
   private seedCounter = 1337;
   private lightDecay = 0;
+  private restrikeExpT = 0;
+  private restrikeBaseExp = 1.05;
 
   constructor(opts: { parent?: THREE.Object3D; withLight?: boolean; maxBoxes?: number } = {}) {
     this.group.name = 'elementFxLightning';
@@ -546,7 +607,7 @@ export class LightningSystem {
     this.group.add(this.sheathBatch.mesh, this.coreBatch.mesh, this.charBatch.mesh);
 
     if (opts.withLight !== false) {
-      this.flashLight = new THREE.PointLight(0xdce4ff, 0, 34, 1.15);
+      this.flashLight = new THREE.PointLight(0xdce4ff, 0, 48, 1.05);
       this.flashLight.position.set(0, 8, -4);
       this.group.add(this.flashLight);
     }
@@ -569,7 +630,7 @@ export class LightningSystem {
     const thick = o.thickness ?? 0.16;
     const branches = o.branches ?? 3;
     const restrikes = o.restrikes ?? 2;
-    const segs = buildOrthoBolt(o.from, o.to, seed, branches);
+    const { segs, elbows } = buildOrthoBolt(o.from, o.to, seed, branches);
 
     // Build exact restrike pulse schedule:
     // Main flash at t=0 (power 1.0), Restrike 1 at ~0.095s (power 0.74), Restrike 2 at ~0.145s (power 0.48), optional Restrike 3 at ~0.22s (power 0.32)
@@ -587,6 +648,7 @@ export class LightningSystem {
 
     this.bolts.push({
       segs,
+      elbows,
       age: 0,
       maxAge,
       thick,
@@ -656,6 +718,7 @@ export class LightningSystem {
     const life = opts.life ?? 0.16;
     this.bolts.push({
       segs,
+      elbows: [],
       age: 0,
       maxAge: life,
       thick: opts.thick ?? 0.085,
@@ -809,11 +872,15 @@ export class LightningSystem {
       }
     }
 
-    // 3. Decay point light
+    // 3. Decay point light & crisp non-veil restrike illumination boost (ZERO gray-white haze on restrikes!)
     if (this.flashLight && this.lightDecay > 0) {
       this.lightDecay = Math.max(0, this.lightDecay - safeDt * 7.5);
       this.flashLight.intensity *= this.lightDecay;
       if (this.lightDecay <= 0.01) this.flashLight.intensity = 0;
+    }
+    if (this.restrikeExpT > 0) {
+      this.restrikeExpT = Math.max(0, this.restrikeExpT - safeDt);
+      if (this.restrikeExpT <= 0) GRADE.exposure = this.restrikeBaseExp;
     }
 
     // 4. Rebuild dynamic voxel batches (core + sheath + char/sparks)
@@ -836,15 +903,17 @@ export class LightningSystem {
           lastPulse = p;
           if (!p.fired) {
             p.fired = true;
-            // Restrike flash pulse (weaker than main flash!)
+            // Restrike illumination pulse: NEVER apply semi-transparent GRADE.flash veil!
+            // Instead brightly illuminate the lit scene & objects directly for 1-2 frames via strong point light + exposure lift!
             if (this.flashLight && b.lightIntensity > 0) {
-              this.flashLight.position.set(b.to.x, Math.min(12, b.to.y + 4.8), b.to.z);
-              this.flashLight.intensity = b.lightIntensity * p.power * 0.72;
+              this.flashLight.position.set(b.to.x, Math.min(14, b.to.y + 5.5), b.to.z);
+              this.flashLight.intensity = Math.max(18.0, b.lightIntensity * 1.45) * p.power;
               this.lightDecay = 1.0;
             }
-            if (b.screenFlash && b.flashStrength >= 0.75 && p.power >= 0.72 && this.flashState.phase === 'none') {
-              GRADE.flashCol.setHex(0xe8ecff);
-              GRADE.flash = 0.24 * b.flashStrength;
+            if (b.screenFlash && this.flashState.phase === 'none') {
+              if (this.restrikeExpT <= 0) this.restrikeBaseExp = GRADE.exposure;
+              GRADE.exposure = this.restrikeBaseExp * (1 + 0.44 * p.power * Math.min(1, b.flashStrength));
+              this.restrikeExpT = 0.032; // crisp 2-frame object illumination boost, zero white fog!
             }
           }
         }
@@ -888,13 +957,15 @@ export class LightningSystem {
       }
 
       const strength = env * lastPulse.power;
+      const tierWidth = (tier: number) =>
+        tier === 0 ? 1.32 : tier === 1 ? 0.84 : tier === 2 ? 0.50 : tier === 3 ? 0.36 : 0.22;
+
       for (const s of b.segs) {
-        // Branches drop slightly earlier than main trunk during afterimage decay
-        const branchBias = s.tier === 2 ? 0.16 : 0;
+        // Branches & sub-twigs drop slightly earlier than main trunk during afterimage decay
+        const branchBias = s.tier === 4 ? 0.28 : s.tier === 3 ? 0.16 : 0;
         if (s.keep < keepCut + branchBias) continue;
-        const tierMul = s.tier === 0 ? 1.0 : s.tier === 1 ? 0.74 : 0.46;
-        const coreHalf = Math.max(0.042, b.thick * tierMul * strength);
-        const sheathHalf = coreHalf * (since < peakEnd ? 2.35 : 1.95);
+        const coreHalf = Math.max(0.032, b.thick * tierWidth(s.tier) * strength);
+        const sheathHalf = coreHalf * (since < peakEnd ? 2.25 : 1.85);
 
         // If decaying (keepCut >= 0.44), shorten segment slightly from ends so it clearly breaks into disconnected bars!
         let ax = s.ax, ay = s.ay, az = s.az, bx = s.bx, by = s.by, bz = s.bz;
@@ -909,6 +980,16 @@ export class LightningSystem {
         }
         this.coreBatch.pushOrthoSeg(ax, ay, az, bx, by, bz, coreHalf, coreHex);
         this.sheathBatch.pushOrthoSeg(ax, ay, az, bx, by, bz, sheathHalf, sheathHex);
+      }
+
+      // Bright 1-cell charged highlight node at every crisp 90° right-angle elbow!
+      if (keepCut < 0.40) {
+        for (const eb of b.elbows) {
+          const bBias = eb.tier >= 3 ? 0.16 : 0;
+          if (eb.keep < keepCut + bBias) continue;
+          const eh = Math.max(0.055, b.thick * tierWidth(eb.tier) * strength * 1.48);
+          this.coreBatch.push(eb.x, eb.y, eb.z, eh, eh, eh, 0xffffff);
+        }
       }
     }
 
@@ -977,6 +1058,10 @@ export class LightningSystem {
       GRADE.flash = 0;
       GRADE.impact = 0;
       this.ownsGrade = false;
+    }
+    if (this.restrikeExpT > 0) {
+      this.restrikeExpT = 0;
+      GRADE.exposure = this.restrikeBaseExp;
     }
     this.flashState.phase = 'none';
     if (this.flashLight) this.flashLight.intensity = 0;
@@ -1457,7 +1542,7 @@ export class SmokePlumeField {
         });
       }
     }
-    this.batch = new VoxelBoxBatch(total + 16, {
+    this.batch = new VoxelBoxBatch(total * 2 + 32, {
       name: opts.name ?? 'voxelSmokePlumes',
       emissive: false,
       shade: true,
@@ -1473,43 +1558,63 @@ export class SmokePlumeField {
       const e = this.emitters[p.ei];
       const u = Math.max(0, Math.min(1, p.age / p.life));
 
-      // Rise curve: climbs steadily until u ≈ 0.65, then FLATTENS against the high-altitude wind shear ceiling!
-      const riseFrac = u < 0.68 ? (u / 0.68) * (1.28 - 0.28 * (u / 0.68)) : 1.0 + (u - 0.68) * 0.08;
+      // Continuous narrow-at-base -> wide-staggered-billowing-column -> wind-sheared ash cap (ZERO floating flat brown planks!)
+      const riseFrac = u < 0.74 ? (u / 0.74) * (1.22 - 0.22 * (u / 0.74)) : 1.0 + (u - 0.74) * 0.08;
       const py = e.y + riseFrac * e.ceilingH;
 
-      // Wind drift: gentle near base, accelerates strongly once sheared flat at the top!
-      const driftMul = u < 0.68 ? u * u * 1.4 : 0.65 + (u - 0.68) * 3.8;
-      const px = e.x + p.offX + e.windX * driftMul * 2.6 + Math.sin(p.seed + u * 5.0) * (0.35 + u * 0.9);
-      const pz = e.z + p.offZ + (e.windZ ?? -0.25) * driftMul * 1.8;
+      // Wind drift: tight vertical stem over the fire, bending steadily downwind and fanning out at ceiling!
+      const driftMul = u < 0.72 ? u * u * 1.15 : 0.60 + (u - 0.72) * 2.4;
+      const sway = Math.sin(p.seed + u * 6.5) * (0.28 + u * 0.75);
+      const px = e.x + p.offX * (0.45 + u * 0.85) + e.windX * driftMul * 2.1 + sway;
+      const pz = e.z + p.offZ * (0.45 + u * 0.85) + (e.windZ ?? -0.25) * driftMul * 1.4;
 
-      // Shape: NARROW at base (0.48×), WIDENS steadily as it rises, and SHEARS FLAT horizontally (wide X, thin Y anvil!) at ceiling!
-      const wScale = 0.48 + u * 1.85 + (u > 0.65 ? (u - 0.65) * 3.4 : 0);
-      const hScale = u < 0.65 ? (0.62 + u * 0.55) : Math.max(0.32, 0.98 - (u - 0.65) * 2.0);
-      const fadeEnd = u > 0.86 ? Math.max(0.18, (1 - u) / 0.14) : 1.0;
+      // Chunky stepped voxel cloud proportions (tall enough to overlap seamlessly into a true smoke column — NEVER thin flat boards!)
+      const wScale = 0.42 + u * 1.28 + (u > 0.72 ? (u - 0.72) * 1.65 : 0);
+      const hScale = u < 0.72 ? (0.78 + u * 0.72) : Math.max(0.56, 1.25 - (u - 0.72) * 1.6);
+      const fadeEnd = u > 0.88 ? Math.max(0.28, (1 - u) / 0.12) : 1.0;
 
-      const hx = e.baseW * 0.5 * wScale * fadeEnd;
-      const hy = e.baseW * 0.36 * hScale * fadeEnd;
-      const hz = e.baseW * 0.42 * (0.52 + u * 1.35) * fadeEnd;
+      const hx = e.baseW * 0.44 * wScale * fadeEnd;
+      const hy = Math.max(e.ceilingH * 0.055, e.baseW * 0.42 * hScale) * fadeEnd;
+      const hz = e.baseW * 0.40 * (0.46 + u * 1.08) * fadeEnd;
 
-      // Color: underside & lower third lit warm orange-red by fire below, upper plume dark charcoal-ash!
-      let sideCol = 0x2a2422;
-      let topCol = 0x383230;
-      let botCol = 0x1e1918;
-      if (u < 0.24) {
-        sideCol = 0x522a1a;
-        topCol = 0x3c2620;
-        botCol = 0xc85414; // bright fire-lit underside!
-      } else if (u < 0.46) {
-        sideCol = 0x3a2620;
-        topCol = 0x362e2c;
-        botCol = 0x863616;
+      // Cool blue-grey -> charcoal-black ash palette (NEVER brown!), with fiery orange glow ONLY on the lowest underside!
+      let sideCol = 0x262c38;
+      let topCol = 0x3a4354;
+      let botCol = 0x1a1e28;
+      if (u < 0.22) {
+        sideCol = 0x34343e;
+        topCol = 0x3b404e;
+        botCol = 0xd85814; // bright fire-lit orange bottom right over the flames!
+      } else if (u < 0.44) {
+        sideCol = 0x2b313e;
+        topCol = 0x3e4656;
+        botCol = 0x983810; // warm orange underglow fading upward
+      } else if (u < 0.76) {
+        sideCol = 0x222732;
+        topCol = 0x343c4c;
+        botCol = 0x1a1e28;
       } else {
-        sideCol = 0x262122;
-        topCol = 0x383234;
-        botCol = 0x46261a; // faint warm glow from inferno far below
+        sideCol = 0x1a1e28;
+        topCol = 0x2a3140;
+        botCol = 0x141720;
       }
 
       this.batch.push(px, py, pz, hx, hy, hz, sideCol, topCol, botCol);
+      // Offset companion voxel billow on mid/upper column so silhouette reads as layered staggered clouds instead of single blocks!
+      if (u > 0.24 && u < 0.90) {
+        const sgn = ((Math.floor(p.seed) & 1) ? 1 : -1);
+        this.batch.push(
+          px + sgn * hx * 0.52,
+          py + hy * 0.32,
+          pz - sgn * hz * 0.30,
+          hx * 0.68,
+          hy * 0.72,
+          hz * 0.68,
+          sideCol,
+          topCol,
+          botCol,
+        );
+      }
     }
     this.batch.commit();
   }
