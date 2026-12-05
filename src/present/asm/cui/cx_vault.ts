@@ -115,14 +115,21 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
           B(ex0 + 1, 35, wz + 1, ex1 - 1, 37, wz + 27, CX.tileD);
         }
       }
-      // Standing Han multi-branch bronze candelabra lamps inside the four hall corners casting warm amber firelight across the 26 steel blades!
+      // Standing Han multi-branch bronze candelabra lamps (连枝铜灯) placed right at the foot of all 6 giant vertical blade columns!
+      // (Emissive flame voxels — zero extra point lights, visible in BOTH top-down combat cam & low intro cam!)
+      const northColOff = (L.northOpenX1 - L.northOpenX0) / 6 * 1.5;
       for (const [lx, lz] of [
-        [L.westWallX + 1.1, L.northWallZ + 4.4],
-        [L.eastWallX - 1.1, L.northWallZ + 4.4],
-        [L.westWallX + 1.1, L.southZ - 3.2],
-        [L.eastWallX - 1.1, L.southZ - 3.2],
+        // 2 North Wall blade column lamps (aligned dead center under bays 1 & 4!)
+        [L.cx - northColOff, L.northWallZ + 1.10],
+        [L.cx + northColOff, L.northWallZ + 1.10],
+        // 2 West Wall blade column lamps
+        [L.westWallX + 0.95, L.Z0 + 6.4 * L.C],
+        [L.westWallX + 0.95, L.Z0 + 12.2 * L.C],
+        // 2 East Wall blade column lamps (cleanly straddling the row-9 East exit)
+        [L.eastWallX - 0.95, L.Z0 + 6.2 * L.C],
+        [L.eastWallX - 0.95, L.Z0 + 12.6 * L.C],
       ] as const) {
-        bronzeLamp(frame(c.w, lx, lz), 0, 0, 0, 26, true);
+        bronzeLamp(frame(c.w, lx, lz), 0, 0, 0, 24, true);
       }
       // Snowy midnight Xudu layered eaves skyline ready directly behind the collapsible north wall (3 draw calls)!
       buildCxHallVista(c, f.p.seed, sh.box);

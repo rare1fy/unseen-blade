@@ -55,28 +55,28 @@ export function flagshipLayout(box: Rect) {
   };
 }
 
-/** World-space fire vents on burning exterior vista ships (fed into Blaze in FlagshipSetpiece for crisp pixel flames!). */
+/** World-space fire vents seated DIRECTLY on burning charred warship hulls (y = wy + 1.65 = -0.55m — ZERO fires floating over empty water!). */
 export const FLAGSHIP_VISTA_FIRES: ReadonlyArray<{ x: number; y: number; z: number; w: number; d: number; h: number; n: number }> = [
-  // Port-side burning fire-ship (left flank, visible in combat & intro!)
-  { x: -27.5, y: 0.45, z: -8.5, w: 2.6, d: 3.4, h: 3.6, n: 18 },
+  // Port-side burning fire-ship hull (seated directly on the -26.8 port burning hull!)
+  { x: -26.8, y: -0.45, z: -8.5, w: 2.6, d: 3.4, h: 3.6, n: 18 },
   // North-West chained warship blazing right off the flagship prow!
-  { x: -16.5, y: 0.65, z: -29.0, w: 3.6, d: 2.6, h: 4.4, n: 22 },
+  { x: -16.5, y: -0.45, z: -29.0, w: 3.6, d: 2.6, h: 4.4, n: 22 },
   // North-Center burning vanguard warship straight ahead of the prow!
-  { x:  1.5,  y: 0.55, z: -36.5, w: 4.0, d: 2.8, h: 4.8, n: 24 },
+  { x:  1.5,  y: -0.45, z: -36.5, w: 4.0, d: 2.8, h: 4.8, n: 24 },
   // North-East burning fire-ship beyond the escort warship!
-  { x:  24.5, y: 0.55, z: -28.0, w: 3.2, d: 2.6, h: 4.0, n: 18 },
+  { x:  24.5, y: -0.45, z: -28.0, w: 3.2, d: 2.6, h: 4.0, n: 18 },
   // Mid-distance blazing hulks further north along the Chibi fleet!
-  { x: -34.0, y: 0.85, z: -48.0, w: 4.4, d: 3.0, h: 5.2, n: 18 },
-  { x:  16.0, y: 0.85, z: -55.0, w: 4.6, d: 3.2, h: 5.4, n: 18 },
+  { x: -34.0, y: -0.35, z: -48.0, w: 4.4, d: 3.0, h: 5.2, n: 18 },
+  { x:  16.0, y: -0.35, z: -55.0, w: 4.6, d: 3.2, h: 5.4, n: 18 },
 ];
 
 export const FLAGSHIP_VISTA_SMOKES: ReadonlyArray<[number, number, number]> = [
-  [-27.5, 3.6, -8.5],
-  [-16.5, 4.4, -29.0],
-  [  1.5, 4.8, -36.5],
-  [ 24.5, 4.0, -28.0],
-  [-34.0, 5.2, -48.0],
-  [ 16.0, 5.4, -55.0],
+  [-26.8, 3.0, -8.5],
+  [-16.5, 3.8, -29.0],
+  [  1.5, 4.2, -36.5],
+  [ 24.5, 3.4, -28.0],
+  [-34.0, 4.6, -48.0],
+  [ 16.0, 4.8, -55.0],
 ];
 
 interface BoxRec {
@@ -172,12 +172,11 @@ export function buildFlagshipVista(c: Ctx, seed: number, box?: Rect) {
     reflBoxes.push({ x0: Math.min(x0, x1), y0: Math.min(y0, y1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), y1: Math.max(y0, y1), z1: Math.max(z0, z1), col, topCol: col });
   };
 
-  // ================================================================== 0. Continuous Dark Blue-Black Yangtze River (360° sealed to ±220m)
-  // Deep cold indigo-black water so fire reflections and moonlit hulls pop cleanly!
-  addW(-220, wy - 0.6, -220, 220, wy, 220, 0x071322, 0x09182b);
-  // Subtle wide river current tonal bands (flush, zero sharp steps)
-  addW(-120, wy, -52, 120, wy + 0.015, 32, 0x0b1c30, 0x0c1e34);
-  addW(-150, wy, -110, 150, wy + 0.012, -58, 0x091728, 0x0a192c);
+  // ================================================================== 0. Continuous Deep Black-Blue Yangtze River (360° sealed to ±220m)
+  // Noticeably darker black-blue than the wet-brown ship decks so water, decks, neighbor ships & mast separate cleanly into 4 value tiers!
+  addW(-220, wy - 0.6, -220, 220, wy, 220, 0x030914, 0x040c1a);
+  addW(-120, wy, -52, 120, wy + 0.015, 32, 0x050e1e, 0x061224);
+  addW(-150, wy, -110, 150, wy + 0.012, -58, 0x040b18, 0x050f20);
 
   // ================================================================== 1. Towering Hull Sides for OUR Two Playable Ships!
   // Flush inner channel faces (x = +2.94 & x = +4.90) keep the ENTIRE 1.96m dark-blue river channel gleaming wide open between the two hulls!
@@ -215,25 +214,35 @@ export function buildFlagshipVista(c: Ctx, seed: number, box?: Rect) {
   // East Chained Warship full permanent hull (exact sp.box alignment!)
   addShipHullWalls(L.eastX0, L.eastX1, L.eastZ0, L.eastZ1, { flushWest: true });
 
-  // East Chained Warship permanent stern mast & furled sail folded right into static vista (0 extra draw calls!)
+  // East Chained Warship permanent stern mast & bright furled light-beige sail folded right into static vista (0 extra draw calls!)
   {
     const mx = L.eastMastX, mz = L.eastMastZ;
     addS(mx - 0.65, 0, mz - 0.65, mx + 0.65, 0.55, mz + 0.65, WL.tar, WL.iron);
-    addS(mx - 0.24, 0.55, mz - 0.24, mx + 0.24, 7.4, mz + 0.24, WL.woodD, WL.wood);
-    addS(mx - 2.0, 6.1, mz + 0.1, mx + 2.0, 6.35, mz + 0.35, WL.woodD);
-    addS(mx - 1.8, 5.2, mz + 0.2, mx + 1.8, 6.05, mz + 0.50, WL.canvas, WL.canvasL);
-    addS(mx + 0.25, 6.6, mz - 0.05, mx + 1.85, 7.25, mz + 0.08, WL.red, WL.redL);
-    addG(mx - 0.45, 2.0, mz + 0.25, mx + 0.05, 2.55, mz + 0.65, WL.lamp, WL.lamp);
+    addS(mx - 0.24, 0.55, mz - 0.24, mx + 0.24, 7.4, mz + 0.24, 0x9e7a52, 0xb68e60);
+    addS(mx - 2.2, 6.0, mz + 0.1, mx + 2.2, 6.35, mz + 0.38, 0x7c5c3c);
+    addS(mx - 2.0, 5.1, mz + 0.2, mx + 2.0, 6.05, mz + 0.62, 0xe0d5be, 0xeee5d2);
+    addS(mx + 0.25, 6.6, mz - 0.05, mx + 1.95, 7.25, mz + 0.08, 0xd42c22, 0xeb3c2e);
+    addG(mx - 0.45, 2.0, mz + 0.25, mx + 0.05, 2.55, mz + 0.65, 0xffc44c, 0xffd260);
   }
-  // Shimmering fire-light reflections inside the col-12 river channel & beneath the sunken flagship bow!
-  for (let i = 0; i < 7; i++) {
-    const rz = L.bowZ0 + 2.0 + i * 4.6;
-    addR(L.chanCX - 0.55, wy + 0.04, rz - 0.35, L.chanCX + 0.55, wy + 0.08, rz + 0.35, rz < L.sternZ0 ? 0xc86418 : 0x8a4414);
+  // Vivid broken-block orange fire reflections & warm lantern dots inside the col-12 river channel, WEST river gap, & beneath the sunken bow!
+  for (let i = 0; i < 12; i++) {
+    const rz = L.bowZ0 + 1.0 + i * 2.85;
+    const wBar = 0.48 + (i % 3) * 0.18;
+    const ox = ((i % 2 === 0) ? -0.18 : 0.18);
+    addR(L.chanCX + ox - wBar, wy + 0.05, rz - 0.26, L.chanCX + ox + wBar, wy + 0.10, rz + 0.26, (i % 3 === 0) ? 0xffa430 : (rz < L.sternZ0 ? 0xe06e18 : 0xb85216));
   }
-  for (const [dx, dz, rw] of [[-6.4, -7.2, 2.2], [-1.0, -9.8, 2.8], [3.4, -5.2, 2.4], [-3.8, -2.6, 3.0], [5.2, -1.8, 2.2]] as const) {
+  // West gunwale open-water fire & lantern reflections (immediately reads as dark Yangtze river water in top-down combat cam!)
+  for (let i = 0; i < 12; i++) {
+    const rz = L.bowZ0 + 0.5 + i * 2.9;
+    const rx = L.mainX0 - 2.6 - (i % 3) * 1.1;
+    const rw = 0.8 + (i % 3) * 0.45;
+    addR(rx - rw, wy + 0.05, rz - 0.26, rx + rw, wy + 0.10, rz + 0.26, (i % 3 === 0) ? 0xffaa36 : 0xdc6a18);
+    if (i % 2 === 0) addR(rx - rw * 0.5, wy + 0.05, rz + 0.6, rx + rw * 0.5, wy + 0.10, rz + 0.95, 0x9c4214);
+  }
+  for (const [dx, dz, rw] of [[-6.4, -7.2, 2.6], [-1.0, -9.8, 3.0], [3.4, -5.2, 2.6], [-3.8, -2.6, 3.2], [5.2, -1.8, 2.4]] as const) {
     const rx = L.mainCX + dx, rz = L.sternZ0 + dz;
-    addR(rx - rw * 0.5, wy + 0.04, rz - 0.32, rx + rw * 0.5, wy + 0.08, rz + 0.32, 0xd8701c);
-    addR(rx - rw * 0.35, wy + 0.04, rz + 0.65, rx + rw * 0.35, wy + 0.08, rz + 1.15, 0x9c4414);
+    addR(rx - rw * 0.5, wy + 0.05, rz - 0.34, rx + rw * 0.5, wy + 0.10, rz + 0.34, 0xf08020);
+    addR(rx - rw * 0.35, wy + 0.05, rz + 0.65, rx + rw * 0.35, wy + 0.10, rz + 1.15, 0xb84c14);
   }
 
   // ================================================================== 2. Chunky Stepped Voxel Fire-Reflection Helper (碎方块倒影)
@@ -260,14 +269,14 @@ export function buildFlagshipVista(c: Ctx, seed: number, box?: Rect) {
     const h = opts.haze ?? 0;
     const burn = !!opts.burning;
     const warm = burn ? 0.35 : 0;
-    const cHull = riverTone(burn ? 0x201818 : 0x262832, h, warm);
-    const cStrake = riverTone(burn ? 0x5c2218 : 0x7e2820, h, warm);
-    const cDeck = riverTone(burn ? 0x2c221e : 0x444042, h, warm);
-    const cWood = riverTone(burn ? 0x2a201c : 0x524238, h, warm);
+    const cHull = riverTone(burn ? 0x1e1717 : 0x262832, h, warm);
+    const cStrake = riverTone(burn ? 0x642418 : 0x8a2c22, h, warm);
+    const cDeck = riverTone(burn ? 0x2c221e : 0x5c4a3c, h, warm);
+    const cWood = riverTone(burn ? 0x2a201c : 0x6e5642, h, warm);
     const cRoof = riverTone(0x282d38, h, warm * 0.5);
     const cRoofL = riverTone(0x3b4250, h, warm * 0.5);
-    const cSail = riverTone(burn ? 0x3a2a24 : 0x9e9888, h, warm * 0.5);
-    const cSailB = riverTone(0x3a2e26, h);
+    const cSail = riverTone(burn ? 0x3a2a24 : 0xd8ccb4, h * 0.65, warm * 0.3);
+    const cSailB = riverTone(0x523e2e, h);
 
     // Local-to-world axis mapping (alongZ => length along Z, width along X)
     const box = (a0: number, y0: number, b0: number, a1: number, y1: number, b1: number, col: number, topCol?: number) => {
@@ -279,73 +288,84 @@ export function buildFlagshipVista(c: Ctx, seed: number, box?: Rect) {
       else addG(cx + a0, wy + y0, cz + b0, cx + a1, wy + y1, cz + b1, col, col);
     };
 
-    // Tiered tarred hull stepping outward from waterline (y = 0..1.7m above river)
-    box(-halfL * 0.88, -0.2, -halfW * 0.85, halfL * 0.88, 0.7, halfW * 0.85, cHull);
-    box(-halfL, 0.7, -halfW, halfL, 1.45, halfW, cHull);
-    box(-halfL, 1.45, -halfW, halfL, 1.85, halfW, cStrake, cDeck);
+    // Tiered tarred hull stepping outward from waterline (deck at wy + 1.55 = -0.65m, half a level LOWER than our y = 0 flagship!)
+    box(-halfL * 0.88, -0.2, -halfW * 0.85, halfL * 0.88, 0.65, halfW * 0.85, cHull);
+    box(-halfL, 0.65, -halfW, halfL, 1.25, halfW, cHull);
+    box(-halfL, 1.25, -halfW, halfL, 1.55, halfW, cStrake, cDeck);
     // Raised prow & stern castles
-    box(-halfL, 1.85, -halfW * 0.92, -halfL * 0.72, 2.55, halfW * 0.92, cHull, cDeck);
-    box( halfL * 0.72, 1.85, -halfW * 0.92, halfL, 2.55, halfW * 0.92, cHull, cDeck);
-    // Low timber breastworks along gunwales
-    box(-halfL * 0.72, 1.85, -halfW, halfL * 0.72, 2.35, -halfW + 0.35, cWood);
-    box(-halfL * 0.72, 1.85,  halfW - 0.35, halfL * 0.72, 2.35, halfW, cWood);
+    box(-halfL, 1.55, -halfW * 0.92, -halfL * 0.72, 2.20, halfW * 0.92, cHull, cDeck);
+    box( halfL * 0.72, 1.55, -halfW * 0.92, halfL, 2.20, halfW * 0.92, cHull, cDeck);
+    // Low timber breastworks + row of glowing warm gunwale lanterns!
+    box(-halfL * 0.72, 1.55, -halfW, halfL * 0.72, 2.05, -halfW + 0.35, cWood);
+    box(-halfL * 0.72, 1.55,  halfW - 0.35, halfL * 0.72, 2.05, halfW, cWood);
+    if (!burn && h < 0.25) {
+      for (const lf of [-0.55, 0.0, 0.55]) {
+        const la = lf * halfL;
+        gbox(la - 0.24, 2.15, halfW - 0.35, la + 0.24, 2.68, halfW + 0.15, 0xffbe48);
+        gbox(la - 0.24, 2.15, -halfW - 0.15, la + 0.24, 2.68, -halfW + 0.35, 0xffbe48);
+      }
+    }
 
     // Amidships deckhouse / multi-storey tower cabin
     const dhL = halfL * 0.44, dhW = halfW * 0.72;
-    const dhH = opts.tower ? 3.2 : 1.9;
+    const dhH = opts.tower ? 3.0 : 1.8;
     if (!burn) {
-      box(-dhL, 1.85, -dhW, dhL, 1.85 + dhH, dhW, cWood);
+      box(-dhL, 1.55, -dhW, dhL, 1.55 + dhH, dhW, cWood);
       // Warm amber glowing cabin windows!
       for (const f of [-0.48, 0.0, 0.48]) {
         const wx = f * dhL;
-        gbox(wx - 0.38, 2.45, dhW - 0.05, wx + 0.38, 3.25, dhW + 0.08, 0xe09634);
-        gbox(wx - 0.38, 2.45, -dhW - 0.08, wx + 0.38, 3.25, -dhW + 0.05, 0xe09634);
+        gbox(wx - 0.38, 2.15, dhW - 0.05, wx + 0.38, 2.95, dhW + 0.08, 0xf2a438);
+        gbox(wx - 0.38, 2.15, -dhW - 0.08, wx + 0.38, 2.95, -dhW + 0.05, 0xf2a438);
       }
       // Stepped charcoal Han pagoda roof
-      box(-dhL - 0.55, 1.85 + dhH, -dhW - 0.55, dhL + 0.55, 2.35 + dhH, dhW + 0.55, cRoof, cRoofL);
-      box(-dhL - 0.15, 2.35 + dhH, -dhW * 0.6, dhL + 0.15, 2.80 + dhH, dhW * 0.6, cRoofL, cRoof);
+      box(-dhL - 0.55, 1.55 + dhH, -dhW - 0.55, dhL + 0.55, 2.05 + dhH, dhW + 0.55, cRoof, cRoofL);
+      box(-dhL - 0.15, 2.05 + dhH, -dhW * 0.6, dhL + 0.15, 2.50 + dhH, dhW * 0.6, cRoofL, cRoof);
       if (opts.tower) {
-        // Second storey tower pavilion
-        const tL = dhL * 0.62, tW = dhW * 0.65, ty = 2.80 + dhH;
-        box(-tL, ty, -tW, tL, ty + 1.9, tW, cWood);
-        gbox(-tL * 0.4, ty + 0.45, tW - 0.04, tL * 0.4, ty + 1.25, tW + 0.08, 0xeba43e);
-        box(-tL - 0.5, ty + 1.9, -tW - 0.5, tL + 0.5, ty + 2.45, tW + 0.5, cRoof, cRoofL);
+        const tL = dhL * 0.62, tW = dhW * 0.65, ty = 2.50 + dhH;
+        box(-tL, ty, -tW, tL, ty + 1.8, tW, cWood);
+        gbox(-tL * 0.4, ty + 0.40, tW - 0.04, tL * 0.4, ty + 1.20, tW + 0.08, 0xffb844);
+        box(-tL - 0.5, ty + 1.8, -tW - 0.5, tL + 0.5, ty + 2.35, tW + 0.5, cRoof, cRoofL);
       }
       // Bow lantern pole + warm water reflection
-      gbox(-halfL * 0.82 - 0.22, 2.9, -0.22, -halfL * 0.82 + 0.22, 3.5, 0.22, 0xeba438);
-      if (cz > -65) addWaterReflection(cx, cz + (alongZ ? halfL * 0.3 : halfW), 1.4, 5.5, false, opts.seedIdx);
+      gbox(-halfL * 0.82 - 0.24, 2.6, -0.24, -halfL * 0.82 + 0.24, 3.25, 0.24, 0xffbe46);
+      if (cz > -65) addWaterReflection(cx, cz + (alongZ ? halfL * 0.3 : halfW), 1.6, 5.5, false, opts.seedIdx);
     } else {
-      // Burning warship: charred breached deckhouse shell + recessed dark-ember bed (real pixel flames rendered by Blaze!)
-      box(-dhL, 1.85, -dhW, -dhL * 0.25, 1.85 + dhH * 0.85, dhW, 0x1e1818);
-      box( dhL * 0.35, 1.85, -dhW, dhL, 1.85 + dhH * 0.55, dhW, 0x1e1818);
-      gbox(-dhL * 0.18, 1.88, -dhW * 0.45, dhL * 0.24, 2.08, dhW * 0.45, 0xb84812);
+      // Burning warship: unmistakable charred wooden wreck ribs, broken prow/stern bulwarks & glowing ember hull bed directly under Blaze!
+      box(-dhL, 1.55, -dhW, -dhL * 0.18, 1.55 + dhH * 0.95, dhW, 0x1b1514);
+      box( dhL * 0.28, 1.55, -dhW, dhL, 1.55 + dhH * 0.70, dhW, 0x1b1514);
+      // Protruding charred hull ribs rising up through the flames so NO fire ever appears to float on empty water!
+      for (const rf of [-0.62, -0.22, 0.22, 0.62]) {
+        const ra = rf * halfL;
+        box(ra - 0.32, 1.55, -halfW - 0.12, ra + 0.32, 3.35, -halfW + 0.38, 0x1e1614);
+        box(ra - 0.32, 1.55,  halfW - 0.38, ra + 0.32, 3.15,  halfW + 0.12, 0x1e1614);
+      }
+      gbox(-dhL * 0.48, 1.58, -dhW * 0.65, dhL * 0.48, 1.92, dhW * 0.65, 0xd45614);
       // Vivid broken-block orange fire reflections shimmering across the dark river!
-      addWaterReflection(cx, cz + (alongZ ? halfL * 0.25 : halfW), 3.6, 11.5, true, opts.seedIdx);
+      addWaterReflection(cx, cz + (alongZ ? halfL * 0.25 : halfW), 3.8, 11.5, true, opts.seedIdx);
     }
 
-    // Tall mast & ribbed bamboo-batten sail (硬帆) + Cao Wei red battle pennant
+    // Tall mast & bright furled light-beige sail (收着的浅色帆!) + Cao Wei red battle pennant
     if (opts.mast !== false) {
       const mPos = -halfL * 0.18;
-      const mH = burn ? 6.4 : (opts.tower ? 11.2 : 9.2);
-      box(mPos - 0.28, 1.85, -0.28, mPos + 0.28, 1.85 + mH, 0.28, burn ? 0x221b18 : cWood);
+      const mH = burn ? 6.6 : (opts.tower ? 9.8 : 7.8);
+      box(mPos - 0.28, 1.55, -0.28, mPos + 0.28, 1.55 + mH, 0.28, burn ? 0x221b18 : 0x8a6a48);
       if (!burn) {
         const sW = halfW * 1.15;
-        const sy0 = 4.6, sy1 = mH - 0.9;
-        // Yardarms
-        box(mPos - 0.24, 1.85 + sy1, -sW, mPos + 0.24, 2.15 + sy1, sW, cSailB);
-        box(mPos - 0.24, 1.85 + sy0, -sW * 0.92, mPos + 0.24, 2.05 + sy0, sW * 0.92, cSailB);
-        // Stepped sail sheet with crisp horizontal bamboo battens & crimson Wei war stripe
-        box(mPos + 0.14, 1.85 + sy0 + 0.2, -sW * 0.9, mPos + 0.34, 1.85 + sy1, sW * 0.9, cSail);
-        for (let by = sy0 + 0.9; by < sy1 - 0.3; by += 1.1) {
-          box(mPos + 0.10, 1.85 + by, -sW * 0.92, mPos + 0.40, 1.85 + by + 0.16, sW * 0.92, cSailB);
+        const yYard = 1.55 + mH - 1.3;
+        // Cross-yard & bulky BRIGHT LIGHT-BEIGE FURLED SAIL rolled along the yardarm (immediately readable from 35° combat cam!)
+        box(mPos - 0.26, yYard, -sW, mPos + 0.26, yYard + 0.32, sW, cSailB);
+        box(mPos - 0.48, yYard - 0.85, -sW * 0.92, mPos + 0.56, yYard + 0.05, sW * 0.92, cSail, 0xe8dec8);
+        for (let bz = -sW * 0.72; bz <= sW * 0.72; bz += sW * 0.48) {
+          box(mPos - 0.52, yYard - 0.88, bz - 0.12, mPos + 0.60, yYard + 0.10, bz + 0.12, cSailB);
         }
-        const midY = (sy0 + sy1) * 0.5;
-        box(mPos + 0.16, 1.85 + midY - 0.4, -sW * 0.85, mPos + 0.38, 1.85 + midY + 0.4, sW * 0.85, cStrake);
+        // Lower folded sail drop + crimson stripe
+        box(mPos + 0.14, yYard - 2.35, -sW * 0.78, mPos + 0.42, yYard - 0.85, sW * 0.78, cSail);
+        box(mPos + 0.16, yYard - 1.75, -sW * 0.76, mPos + 0.44, yYard - 1.35, sW * 0.76, cStrake);
         // Masthead crimson pennant
-        box(mPos + 0.2, 1.85 + mH - 0.9, -0.1, mPos + 2.4, 1.85 + mH - 0.2, 0.1, cStrake);
+        box(mPos + 0.2, 1.55 + mH - 0.8, -0.1, mPos + 2.4, 1.55 + mH - 0.15, 0.1, cStrake);
       } else {
-        // Charred broken cross-yard arm
-        box(mPos - 0.2, 1.85 + mH - 1.4, -halfW * 0.7, mPos + 0.2, 1.85 + mH - 1.1, halfW * 0.55, 0x221b18);
+        // Charred broken cross-yard arm & jagged mast stub rising through the fire
+        box(mPos - 0.24, 1.55 + mH - 1.6, -halfW * 0.85, mPos + 0.24, 1.55 + mH - 1.2, halfW * 0.65, 0x221b18);
       }
     }
   };
@@ -363,29 +383,30 @@ export function buildFlagshipVista(c: Ctx, seed: number, box?: Rect) {
   };
 
   // --- NEAR LAYER: Left (Port) & Right (Starboard) Chained Warships right alongside our battle decks! ---
-  // Left flank (Port, x ≈ -27.5 & -36.5) — immediately visible over the port gunwale in combat & intro!
-  addWarship(-27.5, -8.5, 7.6, 3.0, true,  { burning: true,  haze: 0.04, seedIdx: 1 });
-  addWarship(-27.2,  8.8, 7.2, 2.9, true,  { burning: false, haze: 0.05, tower: true, seedIdx: 2 });
-  addWarship(-37.5, -1.5, 8.0, 3.1, true,  { burning: false, haze: 0.12, seedIdx: 3 });
-  addWarship(-38.0, 15.5, 7.4, 2.9, true,  { burning: false, haze: 0.14, seedIdx: 4 });
-  // Iron chains mooring our Main Flagship to Port warships!
-  addChainLinkLine(-18.6, -6.5, -24.5, -6.5, -0.6);
-  addChainLinkLine(-18.6,  5.5, -24.3,  5.5, -0.6);
-  addChainLinkLine(-18.6, 12.0, -24.3, 12.0, -0.6);
+  // Left flank (Port, x ≈ -26.8 leaves ~5.5m of open dark-blue river outside our West gunwale while showing the lower neighbor ship's deck, bright furled beige sail & lantern row right in the left side of combat cam!)
+  addWarship(-26.8, -8.5, 7.6, 3.0, true,  { burning: true,  haze: 0.03, seedIdx: 1 });
+  addWarship(-26.6,  8.5, 7.2, 2.9, true,  { burning: false, haze: 0.03, tower: true, seedIdx: 2 });
+  addWarship(-37.8, -1.5, 8.0, 3.1, true,  { burning: false, haze: 0.12, seedIdx: 3 });
+  addWarship(-38.2, 15.5, 7.4, 2.9, true,  { burning: false, haze: 0.14, seedIdx: 4 });
+  // Iron chains mooring our Main Flagship to Port warships across the dark water strip!
+  addChainLinkLine(-18.6, -6.5, -23.8, -6.5, -0.7);
+  addChainLinkLine(-18.6,  5.5, -23.6,  5.5, -0.7);
+  addChainLinkLine(-18.6, 12.0, -23.6, 12.0, -0.7);
 
-  // Right flank (Starboard beyond East Chained Warship, x ≈ +27.8 & +37.8, clear of row 10 east exit!)
-  addWarship(27.8, -11.5, 7.4, 2.9, true, { burning: false, haze: 0.05, tower: true, seedIdx: 5 });
-  addWarship(28.0,  11.8, 7.0, 2.8, true, { burning: false, haze: 0.06, seedIdx: 6 });
+  // Right flank (Starboard beyond East Chained Warship, x ≈ +27.4 & +37.8, clear of row 10 east exit!)
+  addWarship(27.4, -11.5, 7.4, 2.9, true, { burning: false, haze: 0.04, tower: true, seedIdx: 5 });
+  addWarship(27.6,  11.8, 7.0, 2.8, true, { burning: false, haze: 0.05, seedIdx: 6 });
   addWarship(38.5,  -1.0, 8.0, 3.1, true, { burning: false, haze: 0.12, seedIdx: 7 });
-  addChainLinkLine(18.6, -9.0, 24.9, -9.0, -0.6);
-  addChainLinkLine(18.6, 10.5, 25.2, 10.5, -0.6);
+  addChainLinkLine(18.6, -9.0, 24.5, -9.0, -0.6);
+  addChainLinkLine(18.6, 10.5, 24.8, 10.5, -0.6);
 
-  // --- NORTH LAYER 1 (z = -28 .. -39): First Vanguard Row of Chained Warships right ahead of the Flagship Prow! ---
-  addWarship(-32.0, -29.5, 8.2, 3.1, false, { burning: false, haze: 0.10, tower: true, seedIdx: 8 });
-  addWarship(-16.5, -29.0, 8.0, 3.0, false, { burning: true,  haze: 0.08, seedIdx: 9 });
-  addWarship(  1.5, -36.5, 8.8, 3.2, false, { burning: true,  haze: 0.12, seedIdx: 10 });
-  addWarship( 24.5, -28.0, 7.8, 3.0, false, { burning: true,  haze: 0.10, seedIdx: 11 });
-  addWarship( 42.0, -31.5, 8.0, 3.0, false, { burning: false, haze: 0.16, tower: true, seedIdx: 12 });
+  // --- NORTH LAYER 1 (z = -24 .. -36): First Vanguard Row of Chained Warships right ahead of the Flagship Prow (visible at top edge of combat cam!) ---
+  addWarship(-31.5, -27.5, 8.2, 3.1, false, { burning: false, haze: 0.08, tower: true, seedIdx: 8 });
+  addWarship(-16.5, -28.0, 8.0, 3.0, false, { burning: true,  haze: 0.07, seedIdx: 9 });
+  addWarship( -3.5, -24.8, 7.4, 2.8, false, { burning: false, haze: 0.05, tower: false, seedIdx: 99 }); // bright beige furled sail & lantern row peeking right above prow!
+  addWarship(  1.5, -36.5, 8.8, 3.2, false, { burning: true,  haze: 0.11, seedIdx: 10 });
+  addWarship( 24.5, -28.0, 7.8, 3.0, false, { burning: true,  haze: 0.09, seedIdx: 11 });
+  addWarship( 42.0, -31.5, 8.0, 3.0, false, { burning: false, haze: 0.15, tower: true, seedIdx: 12 });
   // Chained mooring lines connecting the vanguard warships into an unmistakable Chibi 连环船 barrier!
   addChainLinkLine(-23.8, -29.2, -24.5, -29.2, -0.6);
   addChainLinkLine(-8.4, -30.2, -7.2, -35.2, -0.6);
