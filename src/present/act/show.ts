@@ -9747,7 +9747,7 @@ export class ActShow {
         tier: popTier,
         color: popCol,
         dirX: dir.x,
-        h: isBig ? 1.42 : undefined,
+        h: isBig ? (this.ultShotK > 0.3 ? 0.66 : 1.42) : undefined,   // (the closing shot is three times nearer: the big number would fill the sky)
       });
     }
     if (crit && f.kind !== 'dummy') cue('crit', 0.55);
@@ -10402,6 +10402,9 @@ export class ActShow {
         const az = Math.max(-SOUTH, Math.min(SOUTH, ideal + d));
         if (!cand.some(c => Math.abs(c[0] - az) < 0.08)) cand.push([az, Math.abs(az - ideal) * 0.9]);
       }
+      // last before giving up: side-on, along the wall she has her back to (hard against the south wall every bearing from the
+      // south looks at her through it; the last two stand a step north of her row — the lens still looks along the wall, never north)
+      for (const az of [1.5, -1.5, 1.65, -1.65, 1.8, -1.8]) cand.push([az, Math.abs(az - ideal) * 0.9 + 0.5]);
     }
     const occ = this.stage?.occHeight;
     /** what stands between a point on the ground (tx, tz) and a camera at (bx, by, bz): 0 clear, ~2 the feet hidden, 6 to the
@@ -10415,9 +10418,16 @@ export class ActShow {
         return top > yH + (by - yH) * k - 0.05 ? 100 : top > yW + (by - yW) * k - 0.1 ? 6 : top > yF + (by - yF) * k - 0.12 * k ? 2.4 : 0;
       };
       let cost = 0;
+      // (the height field is coarse: a wall's height bleeds a cell or two into the room. Where the floor plan says the whole
+      //  line runs over open floor, what it reads beside a wall is that bleed, not something in the way)
+      const g = this.grid, openFloor = !!g && g.at(bx, bz) !== OUT && g.sightOpen(tx, tz, bx, bz);
+      const bleed = (x: number, z: number) => openFloor && (g!.at(x + 1.7, z) === OUT || g!.at(x - 1.7, z) === OUT || g!.at(x, z + 1.7) === OUT || g!.at(x, z - 1.7) === OUT);
       if (occ) {
-        if (occ(bx, bz) > by - 0.25) return 100;
-        for (let s = 0.55; s < L - 0.15; s += 0.35) { const c = test(s, occ(tx + ux * s, tz + uz * s)); if (c >= 100) return 100; cost = Math.max(cost, c); }
+        if (occ(bx, bz) > by - 0.25 && !bleed(bx, bz)) return 100;
+        for (let s = 0.55; s < L - 0.15; s += 0.35) {
+          const x = tx + ux * s, z = tz + uz * s; if (bleed(x, z)) continue;
+          const c = test(s, occ(x, z)); if (c >= 100) return 100; cost = Math.max(cost, c);
+        }
       }
       for (const sd of this.solids.list) {
         if (!sd.on) continue;
@@ -10464,10 +10474,9 @@ export class ActShow {
       if (c < 100 && (!best || c < best.cost)) best = { az, y: cy, d, cost: c, low: cy < 2.5 };
     }
     const sg = o.rel >= 0 ? 1 : -1;
-    if (!best) {   // nothing clear: the old high push-in from the south, a little to the pose's side
-      const az = 0.22 * sg;
-      this.ultShot = { base: V3(p.x + Math.sin(az) * 6.4, y0 + 4.6, p.z + Math.cos(az) * 6.4), look: V3(p.x, y0 + 0.95, p.z - 0.25), fov: 36, low: false };
-      return o.yawLock ?? wrap(az - o.rel);
+    if (!best) {   // nothing clear: no shot of its own — the fight camera stays, with the ult's own push-in (and its outline through walls)
+      this.ultShot = null;
+      return o.yawLock ?? wrap(0.22 * sg - o.rel);
     }
     const az = best.az, rx = Math.cos(az), rz = -Math.sin(az);   // (rx, rz): the frame's right
     // she stands a little off the middle, the room in the frame given to where the enemies are
@@ -10482,6 +10491,7 @@ export class ActShow {
   private ultCloseStop() { const c = this.ultClose; this.ultClose = null; c?.stop(); }
   /** ease the camera into the closing shot */
   private ultShotIn(dur = 0.42) {
+    if (!this.ultShot) return;
     if (this.ultShotAnim) this.ultShotAnim.dead = true;
     const k0 = this.ultShotK; this.ultShotPush = 0;
     this.ultShotAnim = anim(dur, k => { this.ultShotK = k0 + (1 - k0) * k; }, undefined, { real: true });
@@ -10490,17 +10500,22 @@ export class ActShow {
    *  spreading from her feet, a second inside it a beat later, a little dust */
   private ultLanded(h: Hero, col: number, colAlt: number, r = 0.5) {
     const feet = V3(h.pos.x, h.pos.y, h.pos.z), y = h.pos.y + 0.10;
-    this.voxSquareRing(feet, r, col, colAlt, 0.60, y, 0.11, 3.0, 1.30);
-    after(0.07, () => this.voxSquareRing(feet, r * 0.66, colAlt, col, 0.48, y, 0.08, 2.2, 1.26), { real: true });
-    voxDustPlume(feet, 6, { r: 0.4, spd: 1.6, up: 0.5, size: 0.14, life: 0.42 });
+    this.voxSquareRing(feet, r, col, colAlt, 0.60, y, 0.085, 3.0, 1.30);
+    after(0.07, () => this.voxSquareRing(feet, r * 0.66, colAlt, col, 0.48, y, 0.06, 2.2, 1.26), { real: true });
+    voxDustPlume(feet, 4, { r: 0.45, spd: 1.5, up: 0.4, size: 0.09, life: 0.36 });
     this.camPunch(0.035);
   }
   /** after the pay-off. The shot holds on her; nothing is read for ULT_END.lock; from then on anything pressed ends the pose at
    *  once (never sticky). Left alone, after ULT_END.hold the camera goes home and she eases out by herself (ultTail).
    *  gradeOut(k): the ult's own grade at k (1 → 0). Resolves true when the control is handed back; false = the ult was aborted */
-  private async ultHold(h: Hero, cl: ReturnType<ActShow['ultClosing']>, blade: UltBlade, gradeOut: (k: number) => void, restoreGrade: () => void, aborted: () => boolean): Promise<boolean> {
+  private async ultHold(h: Hero, cl: ReturnType<ActShow['ultClosing']>, blade: UltBlade, gradeOut: (k: number) => void, restoreGrade: () => void, aborted: () => boolean, struck: Array<{ st: string; a: unknown }> = []): Promise<boolean> {
     const c = ULT_END[blade].click;
-    const creep = anim(ULT_END.stop + ULT_END.hold + 0.3, k => { this.ultShotPush = k; }, undefined, { real: true });
+    const creepA = anim(ULT_END.stop + ULT_END.hold + 0.3, k => { this.ultShotPush = k; }, undefined, { real: true });
+    // while the shot holds, the ones she cut stay pale behind her — paper figures; she is the only colour in the frame
+    const pale = anim(99999, () => {
+      for (const f of struck) if (f.st !== 'dead') { const fa = f.a as { flash: number; flashCol: THREE.Color }; if (fa.flash < 0.6) { fa.flash = 0.6; fa.flashCol.setRGB(1, 0.96, 0.88); } }
+    }, undefined, { real: true });
+    const creep = { set dead(v: boolean) { creepA.dead = v; pale.dead = v; } };
     await cl.until(c + ULT_END.lock);
     if (aborted()) { creep.dead = true; return false; }
     this.inp.latch(false); this.ultFree = true;   // (a key still held from the ult has to be let go first; the stick is read as it is)
@@ -10641,7 +10656,7 @@ export class ActShow {
     cue('ultSlash', 1.2); cue('hitIai', 1, 1); cue('boom', 0.6); this.platform.vibrate('heavy');
     this.ultLanded(h, 0xf2e2b8, 0xfffaf0);
     anim(0.32, k => ink(1 - 0.6 * k), undefined, { real: true });
-    return this.ultHold(h, cl, 'hanshan', k => ink(0.4 * k), restoreGrade, aborted);
+    return this.ultHold(h, cl, 'hanshan', k => ink(0.4 * k), restoreGrade, aborted, targets);
   }
 
   /** Pure 3D axis-aligned voxel square shockwave ring (calibrated to normal-attack luminosity baseline). */
