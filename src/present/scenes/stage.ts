@@ -119,6 +119,8 @@ export interface Stage {
   lights: THREE.Light[]; dim: number;
   /** Fast 64×64 static-occluder heightmap query: true when a wall/tree/pillar stands between (x,y,z) and camera. */
   isOccluded?(x: number, y: number, z: number, camX: number, camY: number, camZ: number): boolean;
+  /** Fast 64×64 static-occluder height query (metres): returns tallest static terrain/flora voxel at (wx, wz) for cutscene camera clarity. */
+  occHeightAt?(wx: number, wz: number): number;
 }
 
 const OCC_N = 64;
@@ -169,7 +171,7 @@ export function bakeOccGridData(meshes: THREE.Mesh[]): BakedOccGrid | null {
   }
   return { n: OCC_N, x0, z0, invX, invZ, grid };
 }
-function makeOccChecker(data: BakedOccGrid) {
+function makeOccQuery(data: BakedOccGrid) {
   const { n, x0, z0, invX, invZ, grid } = data;
   const sampleMax = (wx: number, wz: number) => {
     const gx = Math.round((wx - x0) * invX), gz = Math.round((wz - z0) * invZ);
@@ -181,7 +183,7 @@ function makeOccChecker(data: BakedOccGrid) {
     if (gz + 1 < n) best = Math.max(best, grid[(gz + 1) * n + gx]);
     return best * 0.05;
   };
-  return (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
+  const isOccluded = (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
     const dx = camX - x, dy = camY - (y + 1.05), dz = camZ - z;
     // Sample 9 points from ~0.5m to ~11m toward the camera (covers walls, pillars, trees, and south eaves)
     for (let s = 1; s <= 9; s++) {
@@ -191,10 +193,11 @@ function makeOccChecker(data: BakedOccGrid) {
     }
     return false;
   };
+  return { isOccluded, heightAt: sampleMax };
 }
-function buildOccGrid(meshes: THREE.Mesh[]) {
+function buildOccQuery(meshes: THREE.Mesh[]) {
   const data = bakeOccGridData(meshes);
-  return data ? makeOccChecker(data) : null;
+  return data ? makeOccQuery(data) : null;
 }
 /** scene transitions (scenes/transition.ts): hold = keep the shown stage alive when the next one is built (the transition disposes
  *  it when it is done with it); built = called with every new stage right after it is built, before its first frame */
@@ -391,10 +394,18 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   const floraMeshes = root.children.filter(o => o.userData.stageFlora || o.name === 'flora') as THREE.Mesh[];
   bindStageWaterShoreMaps(root, surfaces);
   const lighting = stageLighting(surfaces, earth, field ?? (OPT.slicedRoom ? yield* bakeTerrainLightSteps(surfaces, md.moonPos) : bakeTerrainLight(surfaces, md.moonPos)), floraMeshes);
-  let occCheck: ReturnType<typeof buildOccGrid> | undefined = bakedOcc ? makeOccChecker(bakedOcc) : undefined;
+  let occQuery: ReturnType<typeof buildOccQuery> | undefined = bakedOcc ? makeOccQuery(bakedOcc) : undefined;
+  const ensureOcc = () => {
+    if (occQuery === undefined) occQuery = buildOccQuery([...surfaces, ...floraMeshes]);
+    return occQuery;
+  };
   const isOccluded = (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
-    if (occCheck === undefined) occCheck = buildOccGrid([...surfaces, ...floraMeshes]);
-    return occCheck ? occCheck(x, y, z, camX, camY, camZ) : false;
+    const q = ensureOcc();
+    return q ? q.isOccluded(x, y, z, camX, camY, camZ) : false;
+  };
+  const occHeightAt = (wx: number, wz: number) => {
+    const q = ensureOcc();
+    return q ? q.heightAt(wx, wz) : 0;
   };
   lighting.sync(); syncStatic();
   let used = false;
@@ -431,6 +442,7 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
       const st: Stage = {
         def, root, lights, dim: 1,
         isOccluded,
+        occHeightAt,
         phase2(k: number) {
           (g.skyMat.uniforms.uTint.value as THREE.Color).setRGB(1 - 0.25 * k, 1 + 0.15 * k, 1 - 0.2 * k);
           const f = scene.fog as THREE.FogExp2; f.density = md.fogD * (1 + 0.4 * k); f.color.set(md.fog).lerp(new THREE.Color(0x1a3a2c), 0.5 * k);

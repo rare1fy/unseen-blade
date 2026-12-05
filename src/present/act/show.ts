@@ -27,7 +27,7 @@ import { UiLayer } from '../ui3d/layer';
 import { Overlay } from '../v2/overlay';
 import { SkinBanner, SKIN, SKINS, SKIN_NAME, setSkin, type SkinId } from './skin';
 import { uiSafeInsets } from './uiScale';
-import { showStage, prepareStageSteps, currentStage, followShadow, flashSky, tickSkyFlash, type Stage, type PreparedStage } from '../scenes/stage';
+import { showStage, prepareStageSteps, currentStage, followShadow, flashSky, tickSkyFlash, CUT, type Stage, type PreparedStage } from '../scenes/stage';
 import { COPPER_Y } from '../asm/luoyang/molten';
 import { PLAY, SZ, setStage, STAGE_BIG, stageNow } from '../scenes/props';
 import { addLocales, REGISTRY, LOCALES } from '../asm/registry';
@@ -61,7 +61,8 @@ import { evictStagePack, readStagePack } from '../scenes/packedStage';
 import { CODE_BUILD } from '../bestiary/voxEdit';
 import { rackBlades, hideoutScene, hideoutSolids, buildDuwuMemorial, buildExtraBowl, buildFlatbreadProp, buildHeldBowl, buildLacquerBox, buildLaidBlades, buildNorthGateMesh, buildBrokenJarProp, buildTornSleeveProp, buildCartClueProp, buildChainShardMesh, buildRuinAnvilProp, buildPrisonCartProp, HIDEOUT, HIDEOUT_PEOPLE, type HideoutTime, type HideoutWeather } from './hideout';
 import { clampWithDoors } from './doorClamp';
-import { Timeline, type V } from './timeline';
+import { Timeline, type V, type CamKey, type CineShot } from './timeline';
+import { flatFloorV3, isFlatClear, segmentWalkable, findOpenSpot, findFieldEncounterStage, resolveClearCutCam, type OccBox } from './cutsceneStage';
 import { resetWalk } from './heroWalk';
 import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, fengFieldIntroShots, fengFieldExitShots, huanyueFieldIntroShots, huanyueFieldExitShots, luzhaoFieldIntroShots, luzhaoFieldExitShots, hideoutApproachShots, duwuMissingOpenShots, duwuMissingGateApproachShots, duwuMemorialOpenShots, type CineHost, type FieldNpcActor } from './cutscenes';
 import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, ENDING_DESC_WARM_C, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, NORTH_ENDING_CLEARED, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, DEATH_SUNAO_WALL_LINES, duwuDeathTallyLine, availableEndings, hasDeepWarmth, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
@@ -758,11 +759,156 @@ export class ActShow {
     if (this.hero === h0 && this.phase === 'talk') { this.phase = was; this.hud.on = true; }
     this.inp.latch(false);
   }
+  private cineClearDepth = 0;
+  private cineSavedCut: 'auto' | 'show' | 'hide' | null = null;
+  private cineHiddenSigns: THREE.Object3D[] = [];
+  private cutCamClearActive = false;
+  /** Temporarily hide giant wooden station/exit signposts and cutaway eaves while any room/hideout cutscene camera is active. */
+  private beginCutsceneClarity() {
+    this.cineClearDepth++;
+    if (this.cineClearDepth > 1) return;
+    if (this.stage?.def.pack !== 'compound-snow') {
+      this.cineSavedCut = CUT.mode;
+      CUT.mode = 'hide';
+    }
+    this.cineHiddenSigns.length = 0;
+    if (this.stations) {
+      for (const s of this.stations.list) {
+        if (s.sign && s.sign.visible) {
+          s.sign.visible = false;
+          this.cineHiddenSigns.push(s.sign);
+        }
+      }
+    }
+    for (const d of this.doors) {
+      if (d.g && d.g.visible) {
+        d.g.visible = false;
+        this.cineHiddenSigns.push(d.g);
+      }
+    }
+  }
+  private endCutsceneClarity() {
+    if (this.cineClearDepth <= 0) return;
+    this.cineClearDepth--;
+    if (this.cineClearDepth > 0) return;
+    if (this.cineSavedCut !== null) {
+      CUT.mode = this.cineSavedCut;
+      this.cineSavedCut = null;
+    }
+    for (const o of this.cineHiddenSigns) {
+      if (o.parent) o.visible = true;
+    }
+    this.cineHiddenSigns.length = 0;
+    this.props?.restoreCutsceneClear();
+  }
+  private cutsceneExtraBoxes(): OccBox[] {
+    const out: OccBox[] = [];
+    if (this.stations && this.stations.root.visible) {
+      for (const s of this.stations.list) {
+        if (s.sign && s.sign.visible) {
+          out.push({ x: s.sign.position.x, z: s.sign.position.z, hx: 0.96, hz: 0.42, maxY: 2.35 });
+        }
+      }
+    }
+    for (const d of this.doors) {
+      if (d.g && d.g.visible) {
+        out.push({ x: d.g.position.x, z: d.g.position.z, hx: 0.95, hz: 0.45, maxY: 2.55 });
+      }
+    }
+    return out;
+  }
+  /** Resolve a single cutscene camera key against static architecture, walls, solids & signposts, and clear foreground breakables. */
+  private resolveCineKey(
+    pos: V,
+    look: V,
+    fov: number,
+    opts?: { raw?: boolean; subjects?: THREE.Vector3[]; allowNorthSide?: boolean; noResolve?: boolean },
+  ): CamKey {
+    const isYard = this.room < 0 || this.phase === 'yard' || !!opts?.raw;
+    const base = isYard ? { pos, look, fov } : safeCam(pos, look, fov);
+    const subjects: THREE.Vector3[] = [V3(...base.look)];
+    if (opts?.subjects) {
+      for (const s of opts.subjects) subjects.push(s);
+    } else if (this.hero) {
+      subjects.push(this.hero.pos);
+    }
+    if (opts?.noResolve || !this.stage || this.stage.def.pack === 'compound-snow' || base.pos[1] >= 7.5) {
+      if (!opts?.noResolve) this.props?.setCutsceneClear(V3(...base.pos), subjects);
+      return base;
+    }
+    const resolved = resolveClearCutCam(V3(...base.pos), V3(...base.look), {
+      grid: isYard ? null : this.grid,
+      solids: this.solids,
+      occHeightAt: this.stage.occHeightAt ?? null,
+      extraBoxes: this.cutsceneExtraBoxes(),
+      subjects,
+      bounds: isYard ? HIDEOUT.floor : PLAY,
+      southExtra: isYard ? 6.0 : 9.5,
+      minY: isYard ? 1.35 : 1.72,
+      preferSouth: !(opts?.allowNorthSide),
+    });
+    this.props?.setCutsceneClear(resolved, subjects);
+    return { pos: [resolved.x, resolved.y, resolved.z], look: base.look, fov: base.fov };
+  }
   /** a timeline cutscene; the HUD hides, gameplay waits (phase 'cine'); optional onEnd guarantees skip-safe end state */
-  async cine(shots: Parameters<Timeline['play']>[0], onEnd?: (skipped: boolean) => void) {
+  async cine(
+    shots: Parameters<Timeline['play']>[0],
+    onEnd?: (skipped: boolean) => void,
+    opts?: { noResolve?: boolean; subjects?: THREE.Vector3[]; raw?: boolean },
+  ) {
     if (this.hero) { this.hero.a.root.visible = true; this.hero.a.body.visible = true; }
     const was = this.phase; this.phase = 'cine'; this.hud.on = false; this.banner.hide(); this.hideHideoutLabels(); this.hideWorldPlates();
-    const skipped = await this.timeline.play(shots, onEnd);
+    const guard = !opts?.noResolve && this.stage?.def.pack !== 'compound-snow' && was !== 'title';
+    let playShots = shots;
+    if (guard) {
+      this.beginCutsceneClarity();
+      playShots = shots.map((s): CineShot => {
+        const evalKey = (c: CamKey | (() => CamKey)) => (typeof c === 'function' ? c() : c);
+        let dynDelta: THREE.Vector3 | null = null;
+        let cleared = false;
+        const wrapKey = (rawSpec: CamKey | (() => CamKey), isFrom: boolean): CamKey | (() => CamKey) => {
+          if (typeof rawSpec !== 'function') {
+            const k = rawSpec;
+            const res = this.resolveCineKey(k.pos, k.look, k.fov, { raw: opts?.raw, subjects: opts?.subjects });
+            if (isFrom) dynDelta = V3(res.pos[0] - k.pos[0], res.pos[1] - k.pos[1], res.pos[2] - k.pos[2]);
+            return res;
+          }
+          return () => {
+            const k = evalKey(rawSpec);
+            if (!dynDelta) {
+              const res = this.resolveCineKey(k.pos, k.look, k.fov, { raw: opts?.raw, subjects: opts?.subjects });
+              dynDelta = V3(res.pos[0] - k.pos[0], res.pos[1] - k.pos[1], res.pos[2] - k.pos[2]);
+              cleared = true;
+              return res;
+            }
+            const p = V3(k.pos[0] + dynDelta.x, k.pos[1] + dynDelta.y, k.pos[2] + dynDelta.z);
+            if (!cleared) {
+              cleared = true;
+              const subjs = [V3(...k.look), ...(opts?.subjects ?? (this.hero ? [this.hero.pos] : []))];
+              this.props?.setCutsceneClear(p, subjs);
+            }
+            return { pos: [p.x, p.y, p.z], look: k.look, fov: k.fov };
+          };
+        };
+        const fromWrapped = wrapKey(s.from, true);
+        const toWrapped = s.to ? wrapKey(s.to, false) : undefined;
+        const atWrapped: Array<[number, () => void]> = [
+          [0, () => {
+            const kf = evalKey(fromWrapped);
+            const subjs = [V3(...kf.look), ...(opts?.subjects ?? (this.hero ? [this.hero.pos] : []))];
+            this.props?.setCutsceneClear(V3(...kf.pos), subjs);
+          }],
+          ...(s.at ?? []),
+        ];
+        return { ...s, from: fromWrapped, to: toWrapped, at: atWrapped };
+      });
+    }
+    let skipped = false;
+    try {
+      skipped = await this.timeline.play(playShots, onEnd);
+    } finally {
+      if (guard) this.endCutsceneClarity();
+    }
     this.cineHost.clearPuppets(); this.inp.latch(false);   // (a long press skipped it — the same held button)
     shot('act', () => this.camPose(), { cut: true, speed: 8 });
     this.phase = was; this.hud.on = true; return skipped;
@@ -833,7 +979,7 @@ export class ActShow {
     co.prepare();
     let skipped = false;
     try {
-      const cineDone = this.cine(co.shots);
+      const cineDone = this.cine(co.shots, undefined, { noResolve: true });
       onReady?.();
       // Silently build Prologue Room 1 (`pro-village`) in background while the 14.8s Opening CG plays!
       if (isSteamEdition()) this.queuePro('village');
@@ -2691,6 +2837,7 @@ export class ActShow {
     }
 
     const midX = (heroSpot.x + npcPos.x) * 0.5, midZ = (heroSpot.z + npcPos.z) * 0.5;
+    const arrSubjects = [heroSpot, npcPos];
     const cutArrCam = (shotMode: 'two' | 'hero' | 'npc') => {
       const dx = npcPos.x - heroSpot.x, dz = npcPos.z - heroSpot.z;
       const l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
@@ -2700,21 +2847,21 @@ export class ActShow {
           [heroSpot.x + fx * 3.1 + nx * 3.3, 2.55, heroSpot.z + fz * 3.1 + nz * 3.3],
           [heroSpot.x * 0.68 + midX * 0.32, 0.98, heroSpot.z * 0.68 + midZ * 0.32],
           37,
-          { drift: [-nx * 0.16, -0.02, -nz * 0.16], fovDrift: -0.9 },
+          { raw: true, subjects: arrSubjects, drift: [-nx * 0.16, -0.02, -nz * 0.16], fovDrift: -0.9 },
         );
       } else if (shotMode === 'npc') {
         this.cutCam(
           [npcPos.x - fx * 3.2 + nx * 3.3, 2.62, npcPos.z - fz * 3.2 + nz * 3.3],
           [npcPos.x * 0.68 + midX * 0.32, 1.02, npcPos.z * 0.68 + midZ * 0.32],
           37,
-          { drift: [nx * 0.16, -0.02, nz * 0.16], fovDrift: -0.9 },
+          { raw: true, subjects: arrSubjects, drift: [nx * 0.16, -0.02, nz * 0.16], fovDrift: -0.9 },
         );
       } else {
         this.cutCam(
           [midX + nx * 5.2, 3.15, midZ + nz * 5.2 + 0.9],
           [midX, 0.95, midZ],
           38,
-          { drift: [-nx * 0.22, -0.04, -nz * 0.22], fovDrift: -0.9 },
+          { raw: true, subjects: arrSubjects, drift: [-nx * 0.22, -0.04, -nz * 0.22], fovDrift: -0.9 },
         );
       }
     };
@@ -2732,11 +2879,12 @@ export class ActShow {
       if (arriving && arrivingActor) {
         arrivingActor.field = true;
         arrivingActor.walkW = 0;
+        // act-264: Guaranteed clear dry approach corridors (forge forecourt clear of kiln/forge solid, garden dry path west of bamboo stream, rack from stone steps)
         const approachFrom = zone === 'forge'
-          ? V3(sp.x - 2.6, 0, sp.z - 0.6)
+          ? V3(sp.x - 2.35, 0, sp.z + 1.35)
           : zone === 'rack'
-            ? V3(sp.x - 2.6, 0, sp.z - 1.5)
-            : V3(sp.x + 1.8, 0, sp.z - 2.4);
+            ? V3(sp.x - 1.65, 0, sp.z - 0.85)
+            : V3(sp.x - 0.45, 0, sp.z + 2.75);
         const snapArriving = () => {
           arrivingActor.vault = undefined;
           arrivingActor.walkPh = undefined;
@@ -2752,6 +2900,7 @@ export class ActShow {
         await this.cine(
           hideoutApproachShots(this.cineHost, arrivingActor, approachFrom, npcPos, npcYaw, zone === 'rack'),
           snapArriving,
+          { raw: true, subjects: [heroSpot, npcPos, approachFrom] },
         );
         snapArriving();
       }
@@ -2946,37 +3095,27 @@ export class ActShow {
     this.hideWorldPlates();
     this.banner.hide();
     const h = this.hero;
-    const safeSpot = (x: number, z: number, r = 0.72) => {
-      const cx = Math.max(PLAY.x0 + 2.4, Math.min(PLAY.x1 - 2.4, x));
-      const cz = Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.2, z));
-      const v = this.grid ? V3(...this.grid.nearestFloor(cx, cz)) : V3(cx, 0, cz);
-      this.clamp(v, r);
-      return v;
-    };
-
-    // Place Liu Bai in an open unobstructed courtyard/street spot; for Han Yue's temple wall-vault, anchor in the upper-middle
-    // courtyard (~7.2m south of north wall) so Han Yue strolls a natural ~2.8m after landing instead of sprinting 8m across the yard!
-    const heroSpot = which === 'huanyue'
-      ? safeSpot(
-        Math.max(PLAY.x0 + 3.6, Math.min(PLAY.x1 - 3.6, h.pos.x)),
-        Math.max(PLAY.z0 + 6.8, Math.min(PLAY.z0 + 7.6, h.pos.z)),
-        0.65,
-      )
-      : safeSpot(
-        Math.max(PLAY.x0 + 3.6, Math.min(PLAY.x1 - 3.6, h.pos.x)),
-        Math.max(PLAY.z0 + 4.2, Math.min(PLAY.z1 - 2.4, Math.max(h.pos.z, 0.8))),
-        0.65,
-      );
+    // act-264: Use strict flat-floor (y = 0, elev === 0) + walkable-corridor stage solver (fixes catastrophic
+    // V3(...nearestFloor) tuple-spread rooftop bug & wall/house/well clipping across all Region 1/2 maps!)
+    const staged = findFieldEncounterStage({
+      grid: this.grid,
+      solids: this.solids,
+      box: PLAY,
+      heroHint: h.pos,
+      which,
+      northGates: this.arena?.gates,
+      wallGap: this.arena?.wall.gap,
+      wallY: wallHOf(this.arena?.style ?? styleOf(this.locale)) + 0.21,
+      occHeightAt: this.stage.occHeightAt ?? null,
+    });
+    const { heroSpot, stopPos, exitPos } = staged;
+    heroSpot.y = 0;
+    stopPos.y = 0;
+    exitPos.y = 0;
     h.pos.copy(heroSpot);
     h.vel.set(0, 0, 0);
     h.a.place(heroSpot, h.a.yaw);
 
-    // Stage newcomer & prop on the more open horizontal side of the arena
-    const side = heroSpot.x <= 0 ? 1 : -1;
-    const stopPos = safeSpot(heroSpot.x + side * 2.55, heroSpot.z - 1.55, 0.65);
-    if (Math.hypot(stopPos.x - heroSpot.x, stopPos.z - heroSpot.z) < 2.2) {
-      stopPos.copy(safeSpot(heroSpot.x + side * 3.1, heroSpot.z - 0.8, 0.65));
-    }
     const faceHeroYaw = Math.atan2(heroSpot.x - stopPos.x, heroSpot.z - stopPos.z);
 
     const actor = new BattleActor(HIDEOUT_PEOPLE[which]) as FieldNpcActor;
@@ -2994,23 +3133,11 @@ export class ActShow {
     let prop: THREE.Group | null = null;
     let anvilPos: THREE.Vector3 | null = null;
     let cartPos: THREE.Vector3 | null = null;
-    let exitPos = safeSpot(stopPos.x + side * 5.2, stopPos.z - 2.4, 0.65);
 
     let introShots;
     if (which === 'fengtiebi') {
-      anvilPos = safeSpot(stopPos.x + side * 1.45, stopPos.z - 1.55, 0.85);
-      const startPos = safeSpot(anvilPos.x + side * 0.45, anvilPos.z - 0.85, 0.65);
-      // Pick an unobstructed village exit spot ~3.2-3.5m away (unhurried dignified stride, clear of wells & carts)
-      const fengExitTries: Array<[number, number]> = [
-        [stopPos.x + side * 3.0, stopPos.z - 1.5],
-        [stopPos.x + side * 3.3, stopPos.z + 0.4],
-        [stopPos.x + side * 3.0, stopPos.z + 1.8],
-      ];
-      exitPos = safeSpot(fengExitTries[0][0], fengExitTries[0][1], 0.85);
-      for (const [tx, tz] of fengExitTries) {
-        const cand = safeSpot(tx, tz, 0.85);
-        if (this.solids.free(cand.x, cand.z, 1.05, 0.3)) { exitPos = cand; break; }
-      }
+      anvilPos = staged.propPos!.clone().setY(0);
+      const startPos = staged.startPos.clone().setY(0);
       prop = buildRuinAnvilProp();
       prop.position.copy(anvilPos);
       prop.rotation.y = Math.atan2(heroSpot.x - anvilPos.x, heroSpot.z - anvilPos.z) + 0.35;
@@ -3018,62 +3145,20 @@ export class ActShow {
       sh.position.set(startPos.x, 0.025, startPos.z);
       introShots = fengFieldIntroShots(this.cineHost, actor, anvilPos, startPos, stopPos);
     } else if (which === 'huanyue') {
-      // act-253: Perch squarely atop the real solid NORTH brick wall coping (3.71m), strictly clear of any north gate doorway!
-      const northGates = (this.arena?.gates ?? []).filter(g => g.along === 'x' && Math.abs(g.z - PLAY.z0) < 1.0);
-      const clearOfNorthGate = (x: number) => !northGates.some(g => Math.abs(x - g.x) < g.w * 0.5 + 1.85);
-      let wallX = Math.max(PLAY.x0 + 3.4, Math.min(PLAY.x1 - 3.4, stopPos.x + side * 0.5));
-      if (!clearOfNorthGate(wallX)) {
-        const cands = [stopPos.x + side * 3.6, stopPos.x - side * 3.6, PLAY.x0 + 4.4, PLAY.x1 - 4.4]
-          .map(x => Math.max(PLAY.x0 + 3.2, Math.min(PLAY.x1 - 3.2, x)));
-        const ok = cands.find(clearOfNorthGate);
-        if (ok != null) wallX = ok;
-      }
-      const wallGap = this.arena?.wall.gap ?? 0.1;
-      let wallZ = PLAY.z0 - wallGap - 0.24;
-      if (this.grid) {
-        // On fixed shaped temple map (hj_boss_temple), trace north from open courtyard floor to exact solid brick wall crest
-        let zProbe = Math.max(PLAY.z0 + 4.5, stopPos.z - 1.0);
-        while (zProbe > PLAY.z0 - 0.4 && this.grid.at(wallX, zProbe) !== OUT) zProbe -= 0.25;
-        wallZ = zProbe - 0.24;
-      }
-      const wallY = wallHOf(this.arena?.style ?? styleOf(this.locale)) + 0.21;
-      const wallPos = V3(wallX, wallY, wallZ);
-      // Choose an unobstructed courtyard landing zone ~2.6-3.1m north of stopPos clear of oil jars / pots
-      const landTries: Array<[number, number]> = [
-        [wallX - side * 0.25, wallZ + 3.6],
-        [wallX - side * 1.05, wallZ + 3.8],
-        [wallX + side * 0.75, wallZ + 3.9],
-        [wallX - side * 0.25, wallZ + 4.4],
-      ];
-      let landPos = safeSpot(landTries[0][0], landTries[0][1], 0.75);
-      for (const [lx, lz] of landTries) {
-        const cand = safeSpot(lx, lz, 0.75);
-        if (this.solids.free(cand.x, cand.z, 1.35, 0.3)) { landPos = cand; break; }
-      }
-      exitPos = safeSpot(stopPos.x + side * 3.0, stopPos.z + 1.6, 0.72);
+      const wallPos = staged.wallPos!;
+      const landPos = staged.landPos!.clone().setY(0);
       introShots = huanyueFieldIntroShots(this.cineHost, actor, wallPos, landPos, stopPos);
     } else {
-      // Pick an unobstructed Luoyang street spot clear of lantern posts & crates for the burning overturned prison cart
-      const cartTries: Array<[number, number]> = [
-        [stopPos.x + side * 1.95, stopPos.z - 2.05],
-        [stopPos.x + side * 2.35, stopPos.z - 1.25],
-        [stopPos.x + side * 1.45, stopPos.z - 2.65],
-      ];
-      cartPos = safeSpot(cartTries[0][0], cartTries[0][1], 1.15);
-      for (const [tx, tz] of cartTries) {
-        const cand = safeSpot(tx, tz, 1.15);
-        if (this.solids.free(cand.x, cand.z, 1.35, 0.3)) { cartPos = cand; break; }
-      }
-      exitPos = safeSpot(stopPos.x + side * 3.0, stopPos.z + 1.6, 0.72);
+      cartPos = staged.propPos!.clone().setY(0);
+      const emergeStart = staged.startPos.clone().setY(0);
       const toHero = V3(stopPos.x - cartPos.x, 0, stopPos.z - cartPos.z);
-      if (toHero.lengthSq() < 0.01) toHero.set(-side, 0, 1);
+      if (toHero.lengthSq() < 0.01) toHero.set(-staged.side, 0, 1);
       toHero.normalize();
       prop = buildPrisonCartProp();
       prop.position.copy(cartPos);
       // Orient busted-open front iron gate (+z local) directly toward Liu Bai so Lu Zhao visibly steps straight out!
       prop.rotation.y = Math.atan2(toHero.x, toHero.z);
       this.stage.root.add(prop);
-      const emergeStart = safeSpot(cartPos.x + toHero.x * 1.05, cartPos.z + toHero.z * 1.05, 0.6);
       sh.position.set(emergeStart.x, 0.025, emergeStart.z);
       introShots = luzhaoFieldIntroShots(this.cineHost, actor, cartPos, emergeStart, stopPos);
     }
@@ -3085,18 +3170,20 @@ export class ActShow {
       actor.tap = undefined;
       actor.field = true;
       actor.stand = true;
-      actor.home.copy(stopPos);
+      actor.home.set(stopPos.x, 0, stopPos.z);
       actor.off.set(0, 0, 0);
-      actor.root.position.copy(stopPos);
+      actor.root.position.set(stopPos.x, 0, stopPos.z);
       actor.yaw = faceHeroYaw;
       actor.root.rotation.y = faceHeroYaw;
       sh.visible = true;
       sh.position.set(stopPos.x, 0.025, stopPos.z);
-      h.pos.copy(heroSpot);
+      h.pos.set(heroSpot.x, 0, heroSpot.z);
       h.a.place(heroSpot, Math.atan2(stopPos.x - heroSpot.x, stopPos.z - heroSpot.z));
     };
 
     const midX = (heroSpot.x + stopPos.x) * 0.5, midZ = (heroSpot.z + stopPos.z) * 0.5;
+    const fieldSubjects = [heroSpot, stopPos];
+    const introSubjects = [heroSpot, stopPos, ...(anvilPos ? [anvilPos] : []), ...(cartPos ? [cartPos] : [])];
     const cutFieldCam = (shotMode: 'two' | 'hero' | 'npc') => {
       const dx = stopPos.x - heroSpot.x, dz = stopPos.z - heroSpot.z;
       const l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
@@ -3106,28 +3193,28 @@ export class ActShow {
           [heroSpot.x + fx * 3.1 + nx * 3.4, 2.55, heroSpot.z + fz * 3.1 + nz * 3.4],
           [heroSpot.x * 0.68 + midX * 0.32, 1.02, heroSpot.z * 0.68 + midZ * 0.32],
           37,
-          { drift: [-nx * 0.16, -0.02, -nz * 0.16], fovDrift: -0.9 },
+          { subjects: fieldSubjects, drift: [-nx * 0.16, -0.02, -nz * 0.16], fovDrift: -0.9 },
         );
       } else if (shotMode === 'npc') {
         this.cutCam(
           [stopPos.x - fx * 3.1 + nx * 3.4, 2.60, stopPos.z - fz * 3.1 + nz * 3.4],
           [stopPos.x * 0.68 + midX * 0.32, 1.05, stopPos.z * 0.68 + midZ * 0.32],
           37,
-          { drift: [nx * 0.16, -0.02, nz * 0.16], fovDrift: -0.9 },
+          { subjects: fieldSubjects, drift: [nx * 0.16, -0.02, nz * 0.16], fovDrift: -0.9 },
         );
       } else {
         this.cutCam(
           [midX + nx * 5.2, 3.05, midZ + nz * 5.2 + 1.0],
           [midX, 1.02, midZ],
           38,
-          { drift: [-nx * 0.20, -0.04, -nz * 0.20], fovDrift: -0.9 },
+          { subjects: fieldSubjects, drift: [-nx * 0.20, -0.04, -nz * 0.20], fovDrift: -0.9 },
         );
       }
     };
 
     try {
       // Phase 1: Full multi-shot cinematic field entrance
-      await this.cine(introShots, snapStand);
+      await this.cine(introShots, snapStand, { subjects: introSubjects });
       snapStand();
 
       // Phase 2: Interactive 2-choice confrontation dialogue with restrained calm 3D acting & prop atmosphere
@@ -3198,7 +3285,7 @@ export class ActShow {
           : which === 'huanyue'
             ? huanyueFieldExitShots(this.cineHost, actor, exitPos)
             : luzhaoFieldExitShots(this.cineHost, actor, exitPos, cartPos ?? stopPos);
-        await this.cine(exitShots);
+        await this.cine(exitShots, undefined, { subjects: [heroSpot, stopPos, exitPos] });
       }
 
       seeOnce('met_' + which);
@@ -6920,10 +7007,14 @@ export class ActShow {
   private mountDuwuRoad(ri: 0 | 1) {
     if (!this.stage) return;
     const c = this.arena?.shape?.fixed?.stations ?? [0, 0];
-    // Stand clearly to the left of the campfire & clear of 裹伤调息's mat and wooden sign
-    const dp = V3(c[0] - 2.95, 0, c[1] - 3.05);
-    const ap = V3(c[0] - 4.15, 0, c[1] - 3.25);
-    this.clamp(dp, 0.55); this.clamp(ap, 0.65);
+    // act-264: Stage Du Wu & his grey donkey in the wide open foreground courtyard SOUTH of the 3 rest-station signposts
+    // (never behind the giant 2.17m 「裹伤调息」 wooden sign or jammed into yard_1 wells / yard_2 west walls!)
+    const dp = findOpenSpot(this.grid, this.solids, PLAY, c[0] - 2.15, c[1] + 2.35, 0.62, 1.35);
+    let ap = findOpenSpot(this.grid, this.solids, PLAY, dp.x - 1.55, dp.z - 0.55, 0.65, 1.15);
+    if (Math.hypot(ap.x - dp.x, ap.z - dp.z) < 1.20) {
+      ap = findOpenSpot(this.grid, this.solids, PLAY, dp.x - 1.75, dp.z + 0.55, 0.65, 1.05);
+    }
+    dp.y = 0; ap.y = 0;
     const dwYaw = Math.atan2(c[0] - dp.x, c[1] - dp.z);
     const dw = new BattleActor(HIDEOUT_PEOPLE.duwu);
     dw.place(dp, dwYaw); dw.yaw = dwYaw; trimShadows(dw.root, 4);
@@ -6972,18 +7063,23 @@ export class ActShow {
     if (!rd || !h || rd.talked || rd.talking) return;
     if (this.phase !== 'doors' || this.isUiModalOpen() || this.inCombat() || bladeBusy()) return;
     rd.talking = true;
+    if (rd.exclaim) rd.exclaim.visible = false;
     this.musicHold = 'bgm_kiln';
     void audio.playMusic('bgm_kiln', 1.1);
     try {
       const lines = rd.ri === 0 ? DUWU_ROAD_1 : DUWU_ROAD_2;
       const dp = rd.pos;
-      const hp = V3(dp.x + 1.85, 0, dp.z + 0.65);
-      this.clamp(hp, 0.55);
+      let hp = findOpenSpot(this.grid, this.solids, PLAY, dp.x + 1.85, dp.z + 0.45, 0.58, 1.15);
+      if (Math.hypot(hp.x - dp.x, hp.z - dp.z) < 1.35) {
+        hp = findOpenSpot(this.grid, this.solids, PLAY, dp.x + 2.05, dp.z - 0.35, 0.58, 1.05);
+      }
+      hp.y = 0;
       h.pos.copy(hp);
       h.a.place(hp, Math.atan2(dp.x - hp.x, dp.z - hp.z));
       rd.actor.yaw = Math.atan2(hp.x - dp.x, hp.z - dp.z);
       const mx = (dp.x + hp.x) * 0.5, mz = (dp.z + hp.z) * 0.5;
-      this.cutCam([mx + 0.55, 2.28, mz + 3.95], [mx - 0.1, 0.96, mz], 35, { drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
+      const roadSubj = [dp, hp];
+      this.cutCam([mx + 0.65, 2.38, mz + 4.35], [mx - 0.1, 0.98, mz], 36, { subjects: roadSubj, drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
       let rt = 0;
       this.talkTick = (dt: number) => {
         rt += dt;
@@ -6992,11 +7088,11 @@ export class ActShow {
       };
       await this.talk(lines, (_idx, l) => {
         if (l.action) {
-          this.cutCam([mx + 0.25, 1.98, mz + 2.85], [mx, 0.92, mz], 32, { drift: [-0.10, -0.02, -0.14], fovDrift: -1.1 });
+          this.cutCam([mx + 0.35, 2.15, mz + 3.45], [mx, 0.95, mz], 34, { subjects: roadSubj, drift: [-0.10, -0.02, -0.14], fovDrift: -1.1 });
         } else if (l.who === 'jiangjin') {
-          this.cutCam([hp.x - 1.25, 2.10, hp.z + 2.95], [hp.x - 0.1, 1.05, hp.z], 34, { drift: [0.10, -0.02, -0.14], fovDrift: -0.9 });
+          this.cutCam([hp.x - 1.45, 2.25, hp.z + 3.45], [hp.x - 0.1, 1.05, hp.z], 35, { subjects: roadSubj, drift: [0.10, -0.02, -0.14], fovDrift: -0.9 });
         } else {
-          this.cutCam([dp.x + 1.45, 2.12, dp.z + 3.05], [dp.x, 1.02, dp.z], 34, { drift: [-0.12, -0.02, -0.15], fovDrift: -0.9 });
+          this.cutCam([dp.x + 1.65, 2.28, dp.z + 3.65], [dp.x, 1.04, dp.z], 35, { subjects: roadSubj, drift: [-0.12, -0.02, -0.15], fovDrift: -0.9 });
         }
       }, undefined, {
         onActionDone: () => {
@@ -7099,6 +7195,7 @@ export class ActShow {
               genActor.place(cp.clone(), yawG);
             }
             const mx = (cp.x + hp.x) * 0.5, mz = (cp.z + hp.z) * 0.5;
+            const clueSubj = [cp, hp, ...(propPos ? [propPos] : [])];
             // act-255: De-narrated 3D opening establish shot (pans from broken clay jar / torn sleeve up to the Three Kingdoms general!)
             await this.cine([{
               dur: 1.45, ease: 'out',
@@ -7108,21 +7205,21 @@ export class ActShow {
               to: safeCam([mx + 0.65, 2.35, mz + 4.35], [mx - 0.15, 1.05, mz], 35),
               at: [[0, () => { cue('snowWind', 0.45); }]],
               tick: (_t, dt) => { h.a.update(dt); genActor?.update(dt); },
-            }]);
+            }], undefined, { subjects: clueSubj });
             let ct = 0, grip = 0;
             this.talkTick = (dt: number) => {
               ct += dt;
               genActor?.update(dt);
               if (grip > 0.01) heroHandOnHiltPose(h.a, ct, grip);
             };
-            this.cutCam([mx + 0.65, 2.35, mz + 4.35], [mx - 0.15, 1.05, mz], 35, { drift: [-0.14, -0.03, -0.18], fovDrift: -1.0 });
+            this.cutCam([mx + 0.65, 2.35, mz + 4.35], [mx - 0.15, 1.05, mz], 35, { subjects: clueSubj, drift: [-0.14, -0.03, -0.18], fovDrift: -1.0 });
             await this.talk(meta.lines, (_idx, l) => {
               if (l.action) {
-                this.cutCam([hp.x - 1.05, 2.02, hp.z + 2.75], [hp.x - 0.1, 1.04, hp.z], 32, { drift: [0.10, -0.02, -0.14], fovDrift: -1.1 });
+                this.cutCam([hp.x - 1.05, 2.02, hp.z + 2.75], [hp.x - 0.1, 1.04, hp.z], 32, { subjects: clueSubj, drift: [0.10, -0.02, -0.14], fovDrift: -1.1 });
               } else if (l.who === 'jiangjin') {
-                this.cutCam([hp.x - 1.35, 2.15, hp.z + 3.15], [hp.x - 0.15, 1.08, hp.z], 34, { drift: [0.12, -0.02, -0.15], fovDrift: -0.9 });
+                this.cutCam([hp.x - 1.35, 2.15, hp.z + 3.15], [hp.x - 0.15, 1.08, hp.z], 34, { subjects: clueSubj, drift: [0.12, -0.02, -0.15], fovDrift: -0.9 });
               } else {
-                this.cutCam([cp.x + 1.55, 2.18, cp.z + 3.25], [cp.x, 1.12, cp.z], 34, { drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
+                this.cutCam([cp.x + 1.55, 2.18, cp.z + 3.25], [cp.x, 1.12, cp.z], 34, { subjects: clueSubj, drift: [-0.14, -0.02, -0.16], fovDrift: -0.9 });
               }
             }, undefined, {
               onActionProgress: (frac) => {
@@ -8531,12 +8628,16 @@ export class ActShow {
           this.musicHold = null;
           audio.stopMusic(0.55);
           cue('snowWind', 0.85);
+          // act-264: Strict flat-ground (y = 0) staging for Du Wu & donkey (fixes V3(...nearestFloor) tuple-spread elevation bug!)
           const rx = Math.max(PLAY.x0 + 2.4, Math.min(PLAY.x1 - 2.4, -3.2));
           const rz = Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.8, 0.8));
-          const dPos = this.grid ? V3(...this.grid.nearestFloor(rx, rz)) : V3(rx, 0, rz);
-          this.clamp(dPos, 0.7);
-          const aPos = V3(dPos.x - 1.55, 0, dPos.z - 0.95);
-          this.clamp(aPos, 0.6);
+          const dPos = findOpenSpot(this.grid, this.solids, PLAY, rx, rz, 0.72, 1.45);
+          dPos.y = 0;
+          let aPos = findOpenSpot(this.grid, this.solids, PLAY, dPos.x - 1.55, dPos.z - 0.95, 0.62, 1.05);
+          if (Math.hypot(aPos.x - dPos.x, aPos.z - dPos.z) < 1.20) {
+            aPos = findOpenSpot(this.grid, this.solids, PLAY, dPos.x - 1.65, dPos.z + 0.75, 0.62, 1.0);
+          }
+          aPos.y = 0;
 
           const duwu = new BattleActor(HIDEOUT_PEOPLE.duwu);
           duwu.place(dPos, 0.4); duwu.yaw = 0.4; trimShadows(duwu.root, 4);
@@ -8564,12 +8665,13 @@ export class ActShow {
           this.roadExtras.push(dregs);
 
           warmLines(DUWU_DIE_NORTH, 5);
-          await this.cine(duwuDieShots(this.cineHost, duwu, donkey, f, dPos));
+          const dieSubj = [dPos, this.hero.pos, f.pos];
+          await this.cine(duwuDieShots(this.cineHost, duwu, donkey, f, dPos), undefined, { subjects: dieSubj });
           let dieT = 0, deadPose = false, kneelWant = 0, kneelBlend = 0, hiltReady = false, hiltCoil = 0;
           let bread: THREE.Group | null = null, breadT = 0;
           const breadStart = V3(dPos.x + 0.16, 0.26, dPos.z + 0.18);
           const breadEnd = V3(dPos.x + 0.36, 0.02, dPos.z + 0.62);
-          this.cutCam([f.pos.x + 2.8, 2.55, f.pos.z + 3.8], [f.pos.x, 1.12, f.pos.z], 34, { drift: [-0.20, -0.04, -0.24], fovDrift: -1.2 });
+          this.cutCam([f.pos.x + 2.8, 2.55, f.pos.z + 3.8], [f.pos.x, 1.12, f.pos.z], 34, { subjects: [f.pos], drift: [-0.20, -0.04, -0.24], fovDrift: -1.2 });
           this.hero.scriptPose = () => {
             if (hiltReady || hiltCoil > 0.01) heroHandOnHiltPose(this.hero.a, dieT, hiltReady ? 1 : hiltCoil);
             else if (kneelBlend > 0.01) heroKneelBesidePose(this.hero.a, dieT, kneelBlend);
@@ -8726,7 +8828,7 @@ export class ActShow {
     f.a.yaw = Math.atan2(-dx, -dz);
     if (i === 4 && f.a.bones.blade) f.a.bones.blade.visible = false;
     const setCam = (pos: V, look: V, fov: number) => {
-      this.cutCam(pos, look, fov, { drift: [-nx * 0.24, -0.04, -nz * 0.24], fovDrift: -1.2 });
+      this.cutCam(pos, look, fov, { subjects: [hp, bp], drift: [-nx * 0.24, -0.04, -nz * 0.24], fovDrift: -1.2 });
     };
     setCam([mx + nx * 5.2, 2.7, mz + nz * 5.2 + 1.0], [mx, 1.15, mz], 37);
     let bt = 0, hiltOn = false;
@@ -11963,13 +12065,16 @@ export class ActShow {
       else await this.boonPick([0.08, 0.54, 0.38]);
       this.openDoors(); return;
     }
-    // act-252: South route field newcomer encounters at their fitting stages (Act 1 Room 2 -> Feng Tiebi; Act 2 Room 3 -> Lu Zhao)
+    // act-252 / act-264: South route field newcomer encounters at their fitting stages (Act 1 Room 2 -> Feng Tiebi; Act 2 Room 3 -> Lu Zhao)
+    // Add a calm 0.62s post-clear breath so combat kill-sparks settle before the newcomer sound cue begins!
     if (!this.prologue && this.route === 'south') {
       const pNow = profile();
       const progNow = hideoutProgress(pNow, this.dbgAllWeapons);
       if (this.region === 0 && this.room === 1 && !pNow.seen['met_fengtiebi'] && !progNow.forgeBuilt) {
+        await new Promise(r => after(0.62, () => r(null)));
         await this.playFieldNewcomerEncounter('fengtiebi');
       } else if (this.region === 1 && this.room === 2 && !pNow.seen['met_luzhao'] && !progNow.gardenBuilt) {
+        await new Promise(r => after(0.62, () => r(null)));
         await this.playFieldNewcomerEncounter('luzhao');
       }
     }
@@ -12635,7 +12740,7 @@ export class ActShow {
     };
 
     const setAfterCam = (pos: V, look: V, fov: number) => {
-      this.cutCam(pos, look, fov, { drift: [-0.22, -0.04, -0.22], fovDrift: -1.2 });
+      this.cutCam(pos, look, fov, { subjects: [heroPos, bossPos], drift: [-0.22, -0.04, -0.22], fovDrift: -1.2 });
     };
     setAfterCam([bossPos.x + 4.4, 2.38, bossPos.z + gap * 1.12], [bossPos.x, throatY, bossPos.z + gap * 0.48], 36);
 
@@ -13229,13 +13334,16 @@ export class ActShow {
     this.noTalk = true;
     this.musicHold = 'bgm_kiln';
     void audio.playMusic('bgm_kiln', 1.1);
+    const bondSubj = [this.hero.pos, V3(dwP.x, 0, dwP.z)];
+    const bmx = (this.hero.pos.x + dwP.x) * 0.5, bmz = (this.hero.pos.z + dwP.z) * 0.5;
+    // act-264: Stay inside the open SE courtyard (z <= 11.0, clear of south fence/trees) at a crisp side-3/4 front angle so Liu Bai (left) & Du Wu (right) stand side-by-side!
     const cutHearth = (mode: 'two' | 'hero' | 'duwu') => {
       if (mode === 'hero') {
-        this.cutCam([dwP.x - 4.1, 2.75, dwP.z + 3.35], [this.hero.pos.x * 0.65 + dwP.x * 0.35, 0.96, this.hero.pos.z * 0.65 + dwP.z * 0.35], 37, { drift: [0.14, -0.02, -0.14], fovDrift: -0.8 });
+        this.cutCam([bmx + 1.05, 2.28, bmz + 2.85], [this.hero.pos.x * 0.68 + dwP.x * 0.32, 1.02, this.hero.pos.z * 0.68 + dwP.z * 0.32], 37, { raw: true, subjects: bondSubj, drift: [-0.12, -0.02, -0.10], fovDrift: -0.8 });
       } else if (mode === 'duwu') {
-        this.cutCam([dwP.x - 3.9, 2.82, dwP.z + 3.55], [dwP.x * 0.7 + this.hero.pos.x * 0.3, 0.98, dwP.z * 0.7 + this.hero.pos.z * 0.3], 37, { drift: [0.14, -0.02, -0.15], fovDrift: -0.8 });
+        this.cutCam([bmx + 0.15, 2.28, bmz + 2.95], [dwP.x * 0.72 + this.hero.pos.x * 0.28, 1.02, dwP.z * 0.72 + this.hero.pos.z * 0.28], 37, { raw: true, subjects: bondSubj, drift: [0.10, -0.02, -0.10], fovDrift: -0.8 });
       } else {
-        this.cutCam([dwP.x - 4.45, 3.05, dwP.z + 3.85], [dwP.x - 0.65, 0.92, dwP.z + 0.15], 38, { drift: [0.16, -0.03, -0.18], fovDrift: -0.8 });
+        this.cutCam([bmx + 0.65, 2.42, bmz + 3.25], [bmx, 0.98, bmz], 38, { raw: true, subjects: bondSubj, drift: [-0.10, -0.02, -0.10], fovDrift: -0.8 });
       }
     };
     try {
@@ -13295,8 +13403,8 @@ export class ActShow {
     this.phase = 'doors';
     this.waveGen++;
     if (this.hero) {
-      const sp = this.grid ? V3(...this.grid.nearestFloor(-1.2, 1.4)) : V3(-1.2, 0, 1.4);
-      this.clamp(sp, 0.65);
+      const sp = findOpenSpot(this.grid, this.solids, PLAY, -1.2, 1.4, 0.65, 1.5);
+      sp.y = 0;
       this.hero.pos.copy(sp);
       this.hero.a.place(sp, 0.4);
     }
@@ -13474,16 +13582,29 @@ export class ActShow {
     });
   }
   // ------------------------------------------------------------ frame
-  /** act-165: Crisp 0-frame cinema hard-cut with subtle live camera breathing/push (never sluggish cross-room glides or frozen stop-motion) */
+  /** act-165 / act-264: Crisp 0-frame cinema hard-cut with subtle live camera breathing/push,
+   *  automatic 3D architecture/solid/signpost occlusion avoidance, and foreground breakable clearing. */
   private cutCam(
     pos: V,
     look: V,
     fov: number,
-    opts?: { drift?: V; lookDrift?: V; fovDrift?: number; raw?: boolean },
+    opts?: { drift?: V; lookDrift?: V; fovDrift?: number; raw?: boolean; subjects?: THREE.Vector3[]; allowNorthSide?: boolean; noResolve?: boolean },
   ) {
-    const c = opts?.raw ? { pos, look, fov } : safeCam(pos, look, fov);
+    if (!this.cutCamClearActive && !opts?.noResolve) {
+      this.cutCamClearActive = true;
+      this.beginCutsceneClarity();
+    }
+    const c = this.resolveCineKey(pos, look, fov, opts);
     const base0 = V3(...c.pos), look0 = V3(...c.look);
     const dPos = opts?.drift ? V3(...opts.drift) : V3(0, 0, 0);
+    // Keep camera drift from sliding into a wall/pillar if the resolved camera moved near an occluder
+    if (dPos.lengthSq() > 1e-4 && this.stage && !opts?.noResolve) {
+      const endPos = base0.clone().add(dPos);
+      const isYard = this.room < 0 || this.phase === 'yard' || !!opts?.raw;
+      const hEnd = this.stage.occHeightAt ? this.stage.occHeightAt(endPos.x, endPos.z) : 0;
+      const inOut = !isYard && this.grid && endPos.z <= PLAY.z1 - 0.3 && this.grid.at(endPos.x, endPos.z) === OUT && endPos.y < 3.5;
+      if (hEnd > endPos.y - 0.25 || inOut) dPos.set(0, 0, 0);
+    }
     const dLook = opts?.lookDrift ? V3(...opts.lookDrift) : V3(0, 0, 0);
     const dFov = opts?.fovDrift ?? 0;
     this.camOverride = { base: base0.clone(), look: look0.clone(), fov: c.fov };
@@ -13498,6 +13619,10 @@ export class ActShow {
   }
   private releaseCutCam(cut = false, speed = 8) {
     this.camOverride = null;
+    if (this.cutCamClearActive) {
+      this.cutCamClearActive = false;
+      this.endCutsceneClarity();
+    }
     shot('act', () => this.camPose(), { cut, speed });
   }
   private duwuBondedThisVisit = false;

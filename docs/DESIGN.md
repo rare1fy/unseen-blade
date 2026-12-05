@@ -3250,3 +3250,31 @@
    - `roomMaps.ts` 补实 `ly_gatehouse`、`xp_zigzag`、`wl_fireship`、`cx_alley` 门框墙柱 `#` 彻底清零对角针孔，并封实 `xp_barbican` 与 `wl_jetty` 段门隔墙杜绝跳闪跨水绕门；
    - 据点未开放通道栅栏与北门铁链门统一升级 `maxY: 99`（北门加厚至 `hx: 0.65`），未解北道前西篱同步满高不可翻越；
    - 新增 `tests/doorBypass.test.ts` 全库自动化回归锁死所有闭锁门/机关门/据点锁障防穿门不变式。
+
+
+---
+
+## act-264（12-06）：全剧情通用防遮挡守卫 + 铁匠踩房顶/穿墙/突兀登场根治 + 微信小游戏 BGM 切歌断层修复
+
+### 一、定位到的四大根因
+1. **`V3(...this.grid.nearestFloor(cx, cz))` 致命二元组错位解包（3 处）**：
+   - `FloorGrid.nearestFloor()` 返回 `[floorX, floorZ]` 二元组，展开传给 `V3()` 会构造 `Vector3(floorX, floorZ, 0)`，将 `z` 错设为高度 `y`（导致冯铁臂、废砧直接站上 `2~5m` 高房顶或沉入地下）、并把 `z` 强行归零挤进中庭墙体/民房；同时命中 `playFieldNewcomerEncounter`、`DUWU_DIE_NORTH` 与 `previewFieldNewcomer`。
+2. **野外同伴站位与走道缺乏全图地形校验，且铁匠登场 0ms 硬切过突兀**：
+   - 此前未校验 `elev === 0` 纯平地与直线走道是否穿过民房/古井/高台，清场最后一刀落地 `0ms` 即瞬切废砧敲铁。
+3. **歇脚杜五紧贴巨型木牌背后 + 全剧情缺乏通用 3D 防遮挡机制**：
+   - `mountDuwuRoad()` 将杜五摆在 `裹伤调息 · 回血`（高 `2.17m × 宽 1.85m`）木牌正北侧，且 `cutCam()` / `cine()` 不检测静态建筑体素高度、室内 `OUT` 墙、高大可破坏物件及木牌，低机位（`y < 3.5m`）还会触发 `CUT.mode === 'auto'` 显出南侧屋檐遮挡镜头。
+4. **微信小游戏 BGM 切歌硬掐 + 长静音断层**：
+   - `act-203` 压内存时在 `playMusic()` 中对小游戏端未缓存曲目**先 `0ms` 硬停旧曲**再去下载分包与解码，且关闭了小游戏音频分包预载，导致每次切歌先瞬间硬断、接着静音 2~5 秒才慢爬渐入。
+
+### 二、根治方案与验证
+1. **平地与走道求解器 + 全剧情通用防遮挡（`cutsceneStage.ts` / `stage.ts` / `breakables.ts` / `show.ts`）**：
+   - 新增 `flatFloorV3` / `isFlatClear` / `segmentWalkable` / `findOpenSpot` / `findFieldEncounterStage` / `resolveClearCutCam`，根除全部 3 处 `V3(...nearestFloor)`；
+   - `Stage` 复用 `BakedOccGrid` 开放 `occHeightAt(wx, wz)`；`Breakables` 新增 `setCutsceneClear` / `restoreCutsceneClear` 临时隐去镜头-角色前景锥内的旗杆/灯柱/立柱；
+   - `cutCam()` 与 `cine()` 统一接入 `beginCutsceneClarity` / `endCutsceneClarity`（自动隐藏歇脚木牌与路口高札、`CUT.mode = 'hide'` 防屋檐切出）与 `resolveCineKey` 射线避障；
+   - 重排 `mountDuwuRoad` 至木牌南侧开阔空地并在开聊瞬间隐去头顶感叹号，重排 `playDuwuBondInteractive` 至东南空院侧前双人并排构图，修复据点老档入驻 `approachFrom` 穿窑/跨溪。
+2. **自然登场节奏（`cutscenes.ts` / `show.ts`）**：
+   - 第 1 关第 2 间与第 2 关第 3 间清场后留 `0.62s` 平静呼吸；`fengFieldIntroShots` 与 `luzhaoFieldIntroShots` 新增首镜（刘白闻画外「三轻」叩铁或囚车铁栅崩裂声纹 → 旋身按柄 → 再切出冯铁臂平地废砧「两重」重锤与卢昭步出囚车）。
+3. **微信小游戏 BGM 丝滑交叉淡化（`audio.ts`）**：
+   - 新增 `prefetchMusicSubpacks()` 仅后台下载 2~3 个 BGM 音频分包至本地磁盘（0 PCM 内存、不动语音包）；
+   - 切歌时保持旧曲继续播放直至新曲解码完成，再采用等响度双段曲线重叠交叉淡化（微信端 `≤ 1.15s` + 强制超时回收旧 `AudioBuffer`）；仅在 OS 真正回调 `onMemoryWarning` 后降级为先预读字节再 `0.28s` 柔和淡出衔接。
+4. **验收**：`tests/cutsceneStaging.test.ts` 锁定 0 处 `V3(...nearestFloor)`、全第 1/2 关普通图/破庙图/歇脚房平地走道、`resolveClearCutCam` 避障及微信切歌不变式；`tsc --noEmit` 0 错，8 套件 359 项单测全绿，1280×720 无头 Chrome 26 帧实机核验全部清零遮挡与穿模。

@@ -158,6 +158,8 @@ export class Breakables {
   private aimChevs: THREE.Mesh[] = [];
   private aimRing: THREE.Mesh | null = null;
   private aimT = 0;
+  /** IDs of foreground props temporarily hidden during a close cutscene camera shot so banners/lamps/pillars never photobomb dialogue. */
+  private cineHidden = new Set<number>();
   /** Active bomb currently showing an aim preview (and whether it is magnetically locked onto a sealed barricade). */
   aimedBomb: { prop: BProp; lockedBarricade: boolean; dir: [number, number] } | null = null;
   constructor(parent: THREE.Object3D, private solids: Solids) { parent.add(this.root); }
@@ -198,6 +200,49 @@ export class Breakables {
     // Note: oil jars may slide dynamically when kicked, so keep oil jar matrices dynamic while batching static breakables
     this.root.userData.propBatch = true;
     if (!detached) batchActor(this.root);
+  }
+  /** Temporarily hide tall foreground breakable props (war banners, lanterns, pillars, tall covers) crossing the camera-to-subject cone during cutscenes. */
+  setCutsceneClear(camPos: THREE.Vector3, subjects: THREE.Vector3[]) {
+    this.restoreCutsceneClear();
+    if (!subjects.length) return;
+    for (const [id, v] of this.vis) {
+      if (v.p.state !== 'idle' || !v.g.parent || !v.g.visible) continue;
+      const maxY = (v.solid.maxY ?? 1.0) + v.baseY;
+      if (maxY < 0.78) continue;
+      const px = v.g.position.x, pz = v.g.position.z;
+      const pr = Math.max(v.solid.r || 0, v.solid.hx || 0, v.solid.hz || 0, 0.35);
+      let blocks = false;
+      for (const tgt of subjects) {
+        const abx = tgt.x - camPos.x, abz = tgt.z - camPos.z;
+        const len2 = abx * abx + abz * abz;
+        if (len2 < 0.25) continue;
+        const u = ((px - camPos.x) * abx + (pz - camPos.z) * abz) / len2;
+        if (u < -0.08 || u > 0.92) continue;
+        const uc = Math.max(0, Math.min(1, u));
+        const qx = camPos.x + abx * uc, qz = camPos.z + abz * uc;
+        const lat = Math.hypot(px - qx, pz - qz);
+        const rayY = camPos.y + ((tgt.y || 1.05) - camPos.y) * uc;
+        // Near-lens foreground gets wider clearance because objects right in front of the camera fill the entire viewport!
+        const conePad = pr + (uc < 0.45 ? 1.15 : 0.72);
+        if (lat < conePad && maxY >= Math.min(rayY, 1.05) - 0.18) {
+          blocks = true;
+          break;
+        }
+      }
+      if (blocks) {
+        v.g.visible = false;
+        this.cineHidden.add(id);
+      }
+    }
+  }
+  /** Restore any foreground breakables hidden by setCutsceneClear(). */
+  restoreCutsceneClear() {
+    if (!this.cineHidden.size) return;
+    for (const id of this.cineHidden) {
+      const v = this.vis.get(id);
+      if (v && v.p.state === 'idle' && v.g.parent) v.g.visible = true;
+    }
+    this.cineHidden.clear();
   }
   contacts(batch: ContactBatch) {
     for (const v of this.vis.values()) {
@@ -374,6 +419,7 @@ export class Breakables {
     return snap ?? dir;
   }
   clear() {
+    this.cineHidden.clear();
     this.clearBombAim();
     for (const v of this.vis.values()) { this.clearFuseVis(v); this.root.remove(v.g); if (v.stump) { this.root.remove(v.stump); v.stump = undefined; } } this.vis.clear();
     for (const f of this.fires) { this.root.remove(f.disc); (f.disc.material as THREE.Material).dispose(); } this.fires = [];

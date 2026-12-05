@@ -675,9 +675,10 @@ function tickHeroAlert(h: CineHost, t: number, dt: number, yaw: number, coil: nu
 }
 
 /**
- * act-252 / act-253 冯铁臂 · 第一章黄巾残村「叩砧暗号」登场过场（5.5s）：
- *   Shot 1 (3.15s): 残村废砧旁，独臂老匠有分量地敲出寒山「三轻两重」旧炉号（慢蓄重落+阻尼余震，绝无鬼畜快抖）；刘白闻声旋身按柄戒备；
- *   Shot 2 (2.35s): 铁锤自然垂落身侧，稳健大步走出烟尘、平滑收步与刘白正面对峙，字幕「寒山旧匠 · 冯铁臂」。
+ * act-252 / act-253 / act-264 冯铁臂 · 第一章黄巾残村「闻声叩砧」三镜登场过场（5.6s）：
+ *   Shot 0 (1.05s): 战后余烟稍定，先切向孤立院中的刘白；画外残村传来寒山旧炉号「三轻」叩铁（铛、铛、铛），刘白微偏下颌辨声旋身、缓按刀柄（彻底消除「凭空刷出突兀感」）；
+ *   Shot 1 (2.20s): 循声切至平地废砧，独臂老匠正有分量地补完「两重」重锤（慢蓄重落+火花+阻尼余震，绝无鬼畜快抖），锤柄自然垂落；
+ *   Shot 2 (2.35s): 稳健大步沿无遮挡通路走出烟尘、平滑收步与刘白正面对峙，字幕「寒山旧匠 · 冯铁臂」。
  */
 export function fengFieldIntroShots(
   h: CineHost,
@@ -691,94 +692,114 @@ export function fengFieldIntroShots(
   const faceAnvilYaw = Math.atan2(anvilPos.x - startPos.x, anvilPos.z - startPos.z);
   const strideYaw = Math.atan2(stopPos.x - startPos.x, stopPos.z - startPos.z);
   const faceHeroYaw = Math.atan2(hp.x - stopPos.x, hp.z - stopPos.z);
-  const heroInitYaw = Math.atan2(hp.x - anvilPos.x, hp.z - anvilPos.z) + 0.55;
+  const heroInitYaw = Math.atan2(hp.x - anvilPos.x, hp.z - anvilPos.z) + 0.65;
   const heroAlertYaw = Math.atan2(anvilPos.x - hp.x, anvilPos.z - hp.z);
   const heroFaceStopYaw = Math.atan2(stopPos.x - hp.x, stopPos.z - hp.z);
-  // Measured weighty Hanshan 3-light-2-heavy blacksmith strikes (real hoist -> taut beat -> weighted strike -> damped recoil)
-  const taps = [
-    { start: 0.06, hit: 0.36, end: 0.56, heavy: false },
-    { start: 0.50, hit: 0.78, end: 0.98, heavy: false },
-    { start: 0.92, hit: 1.20, end: 1.42, heavy: false },
-    { start: 1.44, hit: 1.92, end: 2.24, heavy: true },
-    { start: 2.14, hit: 2.64, end: 3.00, heavy: true },
+
+  const SHOT0_DUR = 1.05;
+  const SHOT1_DUR = 2.20;
+  // Two weighty heavy strikes on camera in Shot 1 (following the 3 light Hanshan iron taps heard off-screen in Shot 0)
+  const heavyTaps = [
+    { start: 0.04, hit: 0.44, end: 0.78, heavy: true },
+    { start: 0.78, hit: 1.24, end: 1.66, heavy: true },
   ];
   let emberAcc = 0;
+  const tickAnvilEmbers = (dt: number) => {
+    emberAcc += dt;
+    if (emberAcc >= 0.14) {
+      emberAcc = 0;
+      fxEmbers(anvilPos.clone().add(V3(0.25, 0.35, 0)), 0xff8a30, 2, { r: 0.45, up: 1.8, life: 0.95 });
+    }
+  };
   const sparkAnvil = (heavy: boolean) => {
     const p = anvilPos.clone().add(V3(0, 0.78, 0));
     fxSparks(p, heavy ? 0xffc864 : 0xff9a44, heavy ? 16 : 8, heavy ? 4.2 : 2.6, { life: 0.48, size: 0.06, grav: 9 });
-    fxRing(anvilPos.clone().setY(0.08), heavy ? 0xffb450 : 0xff8a38, heavy ? 2.4 : 1.3, { life: 0.70, width: heavy ? 0.11 : 0.07, bright: 1.45 } as never);
+    fxRing(anvilPos.clone().setY(0.08), heavy ? 0xffb450 : 0xff8a38, heavy ? 2.4 : 1.45, { life: 0.72, width: heavy ? 0.11 : 0.07, bright: 1.45 } as never);
     if (heavy) {
       cue('parry', 0.88);
       cue('bladeRing', 0.68);
       shake(0.11);
       introBlocks(p, 0xffa840, 0xff5a1e, 10, 2.8, 2.2);
     } else {
-      cue('armor', 0.60);
-      cue('clack', 0.52);
+      cue('armor', 0.62);
+      cue('clack', 0.54);
     }
   };
 
-  const SHOT1_DUR = 3.15;
-  const fmx = startPos.x * 0.58 + anvilPos.x * 0.42, fmz = startPos.z * 0.58 + anvilPos.z * 0.42;
-  const shot1: CineShot = {
-    dur: SHOT1_DUR, ease: 'out',
-    from: safeCam([fmx + nx * 4.2 + (hp.x - fmx) * 0.22, 2.55, fmz + nz * 4.2 + 1.8], [fmx, 1.15, fmz], 38),
-    to: safeCam([fmx + nx * 4.0 + (hp.x - fmx) * 0.30, 2.40, fmz + nz * 4.0 + 1.6], [fmx * 0.80 + hp.x * 0.20, 1.12, fmz * 0.80 + hp.z * 0.20], 36),
+  // Shot 0: Calm hero establishing beat — hears the 3 light Hanshan iron knocks off-screen, turns and grips hilt
+  const toAnvDx = anvilPos.x - hp.x, toAnvDz = anvilPos.z - hp.z;
+  const toAnvL = Math.hypot(toAnvDx, toAnvDz) || 1;
+  const ax = toAnvDx / toAnvL, az = toAnvDz / toAnvL;
+  const shot0: CineShot = {
+    dur: SHOT0_DUR, ease: 'out',
+    from: safeCam([hp.x + nx * 3.1 + ax * 1.45, 2.28, hp.z + nz * 3.1 + az * 1.45 + 0.8], [hp.x, 1.08, hp.z], 36),
+    to: safeCam([hp.x + nx * 2.8 + ax * 1.65, 2.20, hp.z + nz * 2.8 + az * 1.65 + 0.65], [hp.x + ax * 0.35, 1.08, hp.z + az * 0.35], 34),
     at: [
       [0, () => {
         motionOf(h.hero.a).run = 0;
         h.hero.a.yaw = heroInitYaw;
         actor.field = true;
-        actor.home.copy(startPos);
+        actor.home.set(startPos.x, 0, startPos.z);
         actor.off.set(0, 0, 0);
-        actor.root.position.copy(startPos);
+        actor.root.position.set(startPos.x, 0, startPos.z);
         actor.yaw = faceAnvilYaw;
         actor.stand = true;
         actor.walkPh = undefined;
         actor.walkW = 0;
         actor.tap = { w: 1, lift: 0, hit: 0, reb: 0 };
       }],
-      ...taps.map(tp => [tp.hit, () => sparkAnvil(tp.heavy)] as [number, () => void]),
-      [1.26, () => {
-        cue('draw', 0.72);
-        fxRing(hp.clone().setY(0.06), 0xdceeff, 1.7, { life: 0.78, width: 0.08, bright: 1.25 } as never);
+      [0.14, () => { sparkAnvil(false); }],
+      [0.44, () => { sparkAnvil(false); }],
+      [0.74, () => {
+        sparkAnvil(false);
+        cue('draw', 0.64);
+        fxRing(hp.clone().setY(0.06), 0xdceeff, 1.75, { life: 0.78, width: 0.08, bright: 1.25 } as never);
       }],
     ],
     tick: (t, dt) => {
-      // Weighted blacksmith hoist -> rapid strike -> damped metallic recoil (no robotic twitching!)
+      tickAnvilEmbers(dt);
+      let hYaw = heroInitYaw, coil = 0;
+      if (t >= 0.38) {
+        const u = Math.min(1, (t - 0.38) / 0.52);
+        const e = u * u * (3 - 2 * u);
+        hYaw = heroInitYaw + angDiff(heroInitYaw, heroAlertYaw) * e;
+        coil = 0.42 * e;
+      }
+      tickHeroAlert(h, t, dt, hYaw, coil);
+      actor.update(dt);
+    },
+  };
+
+  // Shot 1: Reveal Feng Tiebi at the flat-ground ruined anvil finishing the 2 weighty heavy strikes
+  const fmx = startPos.x * 0.58 + anvilPos.x * 0.42, fmz = startPos.z * 0.58 + anvilPos.z * 0.42;
+  const shot1: CineShot = {
+    dur: SHOT1_DUR, ease: 'out',
+    from: safeCam([fmx + nx * 4.2 + (hp.x - fmx) * 0.22, 2.55, fmz + nz * 4.2 + 1.8], [fmx, 1.12, fmz], 38),
+    to: safeCam([fmx + nx * 3.9 + (hp.x - fmx) * 0.28, 2.40, fmz + nz * 3.9 + 1.55], [fmx * 0.80 + hp.x * 0.20, 1.12, fmz * 0.80 + hp.z * 0.20], 36),
+    at: [
+      ...heavyTaps.map(tp => [tp.hit, () => sparkAnvil(true)] as [number, () => void]),
+    ],
+    tick: (t, dt) => {
       let lift = 0, hit = 0, reb = 0;
-      for (const tp of taps) {
+      for (const tp of heavyTaps) {
         if (t < tp.start || t > tp.end) continue;
-        const amp = tp.heavy ? 1.0 : 0.46;
         if (t < tp.hit) {
           const u = (t - tp.start) / (tp.hit - tp.start);
           const hoist = u < 0.74 ? (u / 0.74) * (u / 0.74) * (3 - 2 * (u / 0.74)) : 1 - Math.pow((u - 0.74) / 0.26, 2.2);
-          lift = Math.max(lift, amp * hoist);
+          lift = Math.max(lift, hoist);
         } else {
           const post = t - tp.hit;
           const dur = tp.end - tp.hit;
           const u = post / dur;
-          hit = Math.max(hit, amp * Math.exp(-u * 3.8));
-          reb += amp * Math.sin(post * 58) * Math.exp(-post * 22) * 0.08;
+          hit = Math.max(hit, Math.exp(-u * 3.8));
+          reb += Math.sin(post * 58) * Math.exp(-post * 22) * 0.08;
         }
       }
-      // Smoothly lower hammer arm out of tapping stance in the final 0.35s so Shot 2 enters seamlessly
-      const tapW = t > SHOT1_DUR - 0.35 ? Math.max(0, (SHOT1_DUR - t) / 0.35) : 1;
+      // Smoothly lower hammer arm out of tapping stance in the final 0.42s so Shot 2 enters seamlessly
+      const tapW = t > SHOT1_DUR - 0.42 ? Math.max(0, (SHOT1_DUR - t) / 0.42) : 1;
       actor.tap = { w: tapW, lift, hit, reb };
-      // Liu Bai hears the 3 light taps at 1.22s, smoothly pivots and coils hand onto hilt!
-      let hYaw = heroInitYaw, coil = 0;
-      if (t >= 1.22) {
-        const u = Math.min(1, (t - 1.22) / 0.42);
-        const e = u * u * (3 - 2 * u);
-        hYaw = heroInitYaw + angDiff(heroInitYaw, heroAlertYaw) * e;
-        coil = 0.46 * e;
-      }
-      emberAcc += dt;
-      if (emberAcc >= 0.14) {
-        emberAcc = 0;
-        fxEmbers(anvilPos.clone().add(V3(0.25, 0.35, 0)), 0xff8a30, 2, { r: 0.45, up: 1.8, life: 0.95 });
-      }
-      tickHeroAlert(h, t, dt, hYaw, coil);
+      tickAnvilEmbers(dt);
+      tickHeroAlert(h, SHOT0_DUR + t, dt, heroAlertYaw, 0.46);
       actor.update(dt);
     },
   };
@@ -802,7 +823,6 @@ export function fengFieldIntroShots(
     tick: (t, dt) => {
       if (t < WALK_DUR) {
         const u = t / WALK_DUR;
-        // Turn smoothly onto stride line during first 0.25s, then pivot cleanly onto Liu Bai while decelerating
         if (u < 0.18) {
           const e0 = u / 0.18;
           actor.yaw = faceAnvilYaw + angDiff(faceAnvilYaw, strideYaw) * (e0 * e0 * (3 - 2 * e0));
@@ -815,15 +835,16 @@ export function fengFieldIntroShots(
         actor.walkW = 0;
         actor.walkPh = undefined;
         actor.stand = true;
-        actor.home.copy(stopPos);
-        actor.root.position.copy(stopPos);
+        actor.home.set(stopPos.x, 0, stopPos.z);
+        actor.root.position.set(stopPos.x, 0, stopPos.z);
         actor.yaw = faceHeroYaw;
       }
-      tickHeroAlert(h, SHOT1_DUR + t, dt, heroFaceStopYaw, 0.46);
+      tickAnvilEmbers(dt);
+      tickHeroAlert(h, SHOT0_DUR + SHOT1_DUR + t, dt, heroFaceStopYaw, 0.46);
       actor.update(dt);
     },
   };
-  return [shot1, shot2];
+  return [shot0, shot1, shot2];
 }
 
 export function fengFieldExitShots(h: CineHost, actor: FieldNpcActor, exitPos: THREE.Vector3): CineShot[] {
@@ -1065,7 +1086,44 @@ export function luzhaoFieldIntroShots(
     }
   };
 
+  const SHOT0_DUR = 0.82;
   const SHOT1_DUR = 2.45;
+  const heroInitYaw = Math.atan2(hp.x - cartPos.x, hp.z - cartPos.z) + 0.55;
+  const cDx = cartPos.x - hp.x, cDz = cartPos.z - hp.z, cL = Math.hypot(cDx, cDz) || 1;
+  const cx = cDx / cL, cz = cDz / cL;
+  const shot0: CineShot = {
+    dur: SHOT0_DUR, ease: 'out',
+    from: safeCam([hp.x + nx * 3.0 + cx * 1.4, 2.28, hp.z + nz * 3.0 + cz * 1.4 + 0.8], [hp.x, 1.08, hp.z], 36),
+    to: safeCam([hp.x + nx * 2.75 + cx * 1.6, 2.20, hp.z + nz * 2.75 + cz * 1.6 + 0.65], [hp.x + cx * 0.35, 1.08, hp.z + cz * 0.35], 34),
+    at: [
+      [0, () => {
+        cue('fire', 0.66);
+        motionOf(h.hero.a).run = 0;
+        h.hero.a.yaw = heroInitYaw;
+        actor.field = true;
+        actor.home.set(emergeStart.x, 0, emergeStart.z);
+        actor.off.set(0, 0, 0);
+        actor.root.position.set(emergeStart.x, 0, emergeStart.z);
+        actor.yaw = walkYaw;
+        actor.stand = true;
+        actor.walkPh = 0;
+        actor.walkW = 0;
+      }],
+      [0.20, () => {
+        cue('guardBreak', 0.62);
+        fxRing(hp.clone().setY(0.06), 0xffb868, 1.55, { life: 0.72, width: 0.07, bright: 1.2 } as never);
+      }],
+    ],
+    tick: (t, dt) => {
+      tickCartFire(dt);
+      const u = Math.min(1, Math.max(0, (t - 0.18) / 0.52));
+      const e = u * u * (3 - 2 * u);
+      const hYaw = heroInitYaw + angDiff(heroInitYaw, heroFaceCartYaw) * e;
+      tickHeroAlert(h, t, dt, hYaw, 0.18 * e);
+      actor.update(dt);
+    },
+  };
+
   const shot1: CineShot = {
     dur: SHOT1_DUR, ease: 'out',
     from: safeCam([cartPos.x + nx * 4.8 + (hp.x - cartPos.x) * 0.22, 2.70, cartPos.z + nz * 4.8 + 2.1], [cartPos.x, 1.05, cartPos.z], 38),
@@ -1076,9 +1134,9 @@ export function luzhaoFieldIntroShots(
         motionOf(h.hero.a).run = 0;
         h.hero.a.yaw = heroFaceCartYaw;
         actor.field = true;
-        actor.home.copy(emergeStart);
+        actor.home.set(emergeStart.x, 0, emergeStart.z);
         actor.off.set(0, 0, 0);
-        actor.root.position.copy(emergeStart);
+        actor.root.position.set(emergeStart.x, 0, emergeStart.z);
         actor.yaw = walkYaw;
         actor.stand = true;
         actor.walkPh = 0;
@@ -1099,7 +1157,7 @@ export function luzhaoFieldIntroShots(
         stepFieldNpc(actor, emergeStart, midPos, (t - 0.55) / (SHOT1_DUR - 0.55), 1.22, 0.28, 0, dt);
       }
       const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
-      tickHeroAlert(h, t, dt, hYaw, 0.15 * Math.min(1, Math.max(0, (t - 0.55) / 1.2)));
+      tickHeroAlert(h, SHOT0_DUR + t, dt, hYaw, 0.18 + 0.08 * Math.min(1, Math.max(0, (t - 0.55) / 1.2)));
       actor.update(dt);
     },
   };
@@ -1131,17 +1189,17 @@ export function luzhaoFieldIntroShots(
         actor.walkW = 0;
         actor.walkPh = undefined;
         actor.stand = true;
-        actor.home.copy(stopPos);
-        actor.root.position.copy(stopPos);
+        actor.home.set(stopPos.x, 0, stopPos.z);
+        actor.root.position.set(stopPos.x, 0, stopPos.z);
         actor.yaw = faceHeroYaw;
       }
       const hYaw = Math.atan2(actor.home.x - hp.x, actor.home.z - hp.z);
-      const coil = 0.15 + 0.42 * Math.min(1, Math.max(0, (t - 0.18) / 0.32));
-      tickHeroAlert(h, SHOT1_DUR + t, dt, hYaw, coil);
+      const coil = 0.22 + 0.36 * Math.min(1, Math.max(0, (t - 0.18) / 0.32));
+      tickHeroAlert(h, SHOT0_DUR + SHOT1_DUR + t, dt, hYaw, coil);
       actor.update(dt);
     },
   };
-  return [shot1, shot2];
+  return [shot0, shot1, shot2];
 }
 
 export function luzhaoFieldExitShots(h: CineHost, actor: FieldNpcActor, exitPos: THREE.Vector3, cartPos: THREE.Vector3): CineShot[] {
