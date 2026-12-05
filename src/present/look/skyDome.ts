@@ -140,14 +140,21 @@ const DISC_KIND_NUM: Record<Required<SkyStyle>['discKind'], number> = {
 
 const SKY_VS = `
 varying vec3 vDir;
+varying vec3 vClip;
 void main() {
   vDir = normalize(position);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vClip = vec3(clip.x, clip.y, clip.w);
+  gl_Position = clip;
 }
 `;
 
 // Pure WebGL1 (GLSL ES 1.00) crisp pixel-art banded sky dome shader.
 // Zero smooth gradients across sky bands; crisp 1-pixel Bayer dither seams only.
+// Sky bands and 2D pixel cloud layers are evaluated on flat screen-horizontal elevation
+// (camera pitch + screen vertical ray angle) so every horizon band stays razor-straight
+// horizontally at any camera pitch/FOV without concentric dome-ceiling arcs, while the
+// Sun/Moon and stars remain anchored to true 3D world directions.
 // Note: opening.ts / title.ts multiply uTop/uMid/uHor/uMoonCol by 1/K and set uTint=K to suppress stars;
 // we also apply uTint uniformly at the end and scale stars inversely when uTint.r < 0.1 so both mechanisms work cleanly.
 const SKY_FS = `
@@ -156,7 +163,10 @@ uniform float uTime;
 uniform vec3 uTop, uMid, uHor, uHorGlow, uGroundCol, uCloudCol, uCloudLit, uMoonDir, uMoonCol, uTint;
 uniform vec4 uSkyCfg;   // x: stars, y: cloudCover, z: discSize, w: discKind (0=moon,1=sun,2=haze,3=none)
 uniform vec4 uSkyExtra; // x: smokeCanopy, y: glowAz, z: glowFocus, w: drift
+uniform vec4 uSkyCam;   // x: camPitch (rad), y: camYaw (rad), z: projScaleY, w: projOffY
+uniform vec2 uSkyCamX;  // x: projScaleX, y: projOffX
 varying vec3 vDir;
+varying vec3 vClip;
 
 float h1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -201,15 +211,24 @@ vec3 cloudDeck(float az, float y, float yBase, float maxH, float freq, float dri
 
 void main() {
   vec3 d = normalize(vDir);
-  float az = atan(d.x, -d.z); // 0 = North, +PI/2 = East, -PI/2 = West
-  float el = asin(clamp(d.y, -1.0, 1.0));
+  float azWorld = atan(d.x, -d.z); // 0 = North, +PI/2 = East, -PI/2 = West
+  float elWorld = asin(clamp(d.y, -1.0, 1.0));
+
+  // Flat screen-horizontal elevation & screen-vertical azimuth anchored to camera pitch/yaw:
+  // At elFlat = 0 this matches the true 3D horizon (d.y = 0) across the entire screen width,
+  // while every elevated color band and stepped cloud bar stays strictly horizontal & vertical!
+  vec2 ndc = vClip.xy / max(vClip.z, 1e-5);
+  float yView = (ndc.y + uSkyCam.w) / max(uSkyCam.z, 0.05);
+  float xView = (ndc.x + uSkyCamX.y) / max(uSkyCamX.x, 0.05);
+  float elFlat = clamp(uSkyCam.x + atan(yView), -1.5707963, 1.5707963);
+  float azFlat = uSkyCam.y + atan(xView);
 
   // Crisp fine pixel-art angular grid (280 rows horizon->zenith, 1024 cols around 360 deg)
   // Matches the game's 2x pixel-voxel density cleanly with zero giant chunky blocks
   const float GY = 280.0;
   const float GX = 1024.0;
-  float qy = floor(el / 1.5707963 * GY);
-  float qx = floor((az / 6.2831853 + 0.5) * GX);
+  float qy = floor(elFlat / 1.5707963 * GY);
+  float qx = floor((azFlat / 6.2831853 + 0.5) * GX);
   float y = (qy + 0.5) / GY;
   float qAz = ((qx + 0.5) / GX - 0.5) * 6.2831853;
   float checker = mod(qx + qy, 2.0);
@@ -242,14 +261,16 @@ void main() {
     else col = b5;
   }
 
-  // 3. Sparse crisp pixel stars (night skies only, calm breathing, never noisy twinkle)
+  // 3. Sparse crisp pixel stars (world-anchored night stars, calm breathing, never noisy twinkle)
   float starMask = 0.0;
   float starCfg = uSkyCfg.x;
   if (starCfg > 0.01 && y > 0.115 && uTint.r > 0.1) {
-    float cellX = mod(qx, 4.0);
-    float cellY = mod(qy, 4.0);
+    float sqx = floor((azWorld / 6.2831853 + 0.5) * GX);
+    float sqy = floor(elWorld / 1.5707963 * GY);
+    float cellX = mod(sqx, 4.0);
+    float cellY = mod(sqy, 4.0);
     if (cellX < 1.0 && cellY < 1.0) {
-      vec2 sc = floor(vec2(qx * 0.25, qy * 0.25));
+      vec2 sc = floor(vec2(sqx * 0.25, sqy * 0.25));
       float s = h2(sc);
       float cut = 1.0 - 0.014 * starCfg;
       if (s > cut) {
@@ -350,16 +371,29 @@ void main() {
 }
 `;
 
-// ------------------------------------------------------------------ 3D Voxel Cloud Ring (single merged draw call)
+// ------------------------------------------------------------------ 3D Voxel Cloud Rows (single merged draw call)
+// Staggered distant axis-aligned horizontal rows (no circular ring overhead!) that drift rigidly along their row axis.
 const CLOUD_VS = `
-attribute float aKind;  // 0 = top, 1 = side, 2 = bottom-lit
-attribute float aLayer; // 0 = near ring, 1 = far ring
+attribute float aKind;      // 0 = top, 1 = side, 2 = bottom-lit
+attribute float aLayer;     // 0 = front row, 0.5 = mid row, 1 = far row
+attribute vec2 aDriftMeta;  // x = cloud center along drift axis, y = +halfSpan (drift X) or -halfSpan (drift Z)
+uniform float uDrift;
 varying float vKind;
 varying float vLayer;
 void main() {
   vKind = aKind;
   vLayer = aLayer;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 p = position;
+  float span = abs(aDriftMeta.y);
+  if (span > 1.0) {
+    float spd = 1.0 - 0.30 * aLayer;
+    float rawC = aDriftMeta.x + uDrift * spd;
+    float wrappedC = mod(rawC + span, span * 2.0) - span;
+    float delta = wrappedC - aDriftMeta.x;
+    if (aDriftMeta.y > 0.0) p.x += delta;
+    else p.z += delta;
+  }
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
 `;
 
@@ -370,8 +404,8 @@ varying float vKind;
 varying float vLayer;
 void main() {
   vec3 c = vKind < 0.5 ? uCloudTop : (vKind < 1.5 ? uCloudSide : uCloudBot);
-  // Far ring blends slightly darker/cooler toward side tone for clean depth layering
-  c = mix(c, uCloudSide, vLayer * 0.22);
+  // Far rows blend slightly darker/cooler toward side tone for clean depth layering
+  c = mix(c, uCloudSide, vLayer * 0.24);
   gl_FragColor = vec4(c * uTint, 1.0);
 }
 `;
@@ -380,6 +414,7 @@ function buildVoxelCloudMesh(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } 
   const pos: number[] = [];
   const kind: number[] = [];
   const layer: number[] = [];
+  const driftMeta: number[] = [];
   const idx: number[] = [];
 
   const pushQuad = (
@@ -389,38 +424,44 @@ function buildVoxelCloudMesh(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } 
     p3: [number, number, number],
     k: number,
     ly: number,
+    dmX: number,
+    dmY: number,
   ) => {
     const b = pos.length / 3;
     pos.push(...p0, ...p1, ...p2, ...p3);
     kind.push(k, k, k, k);
     layer.push(ly, ly, ly, ly);
+    driftMeta.push(dmX, dmY, dmX, dmY, dmX, dmY, dmX, dmY);
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
 
-  // Axis-aligned slab rotated around Y by yaw so every cloud aligns tangentially along the sky ring
-  // while keeping strictly horizontal roofs/bottoms and crisp vertical sides!
-  const addSlab = (
+  // Strictly world-axis-aligned slab (yaw = 0 for E-W rows, yaw = PI/2 for N-S rows):
+  // Guarantees razor-horizontal cloud rows with zero circular ring arc or diagonal tilt!
+  const addBox = (
     cx: number, cy: number, cz: number,
-    hw: number, hh: number, hd: number,
-    yaw: number,
+    hx: number, hy: number, hz: number,
     ly: number,
+    dmX: number,
+    dmY: number,
   ) => {
-    const cs = Math.cos(yaw), sn = Math.sin(yaw);
-    const pt = (lx: number, y: number, lz: number): [number, number, number] => [
-      cx + lx * cs - lz * sn,
-      cy + y,
-      cz + lx * sn + lz * cs,
-    ];
-    const y0 = -hh, y1 = hh;
-    const a = pt(-hw, y0, -hd), b = pt(hw, y0, -hd), c = pt(hw, y0, hd), d = pt(-hw, y0, hd);
-    const e = pt(-hw, y1, -hd), f = pt(hw, y1, -hd), g = pt(hw, y1, hd), h = pt(-hw, y1, hd);
+    const x0 = cx - hx, x1 = cx + hx;
+    const y0 = cy - hy, y1 = cy + hy;
+    const z0 = cz - hz, z1 = cz + hz;
+    const a: [number, number, number] = [x0, y0, z0];
+    const b: [number, number, number] = [x1, y0, z0];
+    const c: [number, number, number] = [x1, y0, z1];
+    const d: [number, number, number] = [x0, y0, z1];
+    const e: [number, number, number] = [x0, y1, z0];
+    const f: [number, number, number] = [x1, y1, z0];
+    const g: [number, number, number] = [x1, y1, z1];
+    const h: [number, number, number] = [x0, y1, z1];
     // Top (k=0), Bottom-lit (k=2), 4 Vertical sides (k=1)
-    pushQuad(e, h, g, f, 0, ly);
-    pushQuad(a, b, c, d, 2, ly);
-    pushQuad(d, c, g, h, 1, ly);
-    pushQuad(b, a, e, f, 1, ly);
-    pushQuad(a, d, h, e, 1, ly);
-    pushQuad(c, b, f, g, 1, ly);
+    pushQuad(e, h, g, f, 0, ly, dmX, dmY);
+    pushQuad(a, b, c, d, 2, ly, dmX, dmY);
+    pushQuad(d, c, g, h, 1, ly, dmX, dmY);
+    pushQuad(b, a, e, f, 1, ly, dmX, dmY);
+    pushQuad(a, d, h, e, 1, ly, dmX, dmY);
+    pushQuad(c, b, f, g, 1, ly, dmX, dmY);
   };
 
   // Deterministic pseudo-random helper
@@ -429,32 +470,57 @@ function buildVoxelCloudMesh(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } 
     return x - Math.floor(x);
   };
 
-  // Two concentric rings of sleek stepped 3D voxel clouds (26 clouds total, ~624 triangles, 1 draw call)
-  const rings: Array<{ count: number; rMin: number; rMax: number; yMin: number; yMax: number; ly: number }> = [
-    { count: 14, rMin: 112, rMax: 132, yMin: 33, yMax: 46, ly: 0 },
-    { count: 12, rMin: 148, rMax: 172, yMin: 42, yMax: 58, ly: 1 },
+  // 1) Three staggered distant East-West horizontal rows across the northern sky (primary vista).
+  // Every cloud in a row shares a fixed Z depth & yaw = 0, so in perspective they project strictly horizontally!
+  const northRows: Array<{ z: number; count: number; xSpan: number; yMin: number; yMax: number; ly: number; phase: number }> = [
+    { z: -140, count: 4, xSpan: 165, yMin: 28, yMax: 35, ly: 0.0, phase: 0.22 },
+    { z: -176, count: 4, xSpan: 195, yMin: 44, yMax: 53, ly: 0.5, phase: 0.68 },
+    { z: -210, count: 3, xSpan: 205, yMin: 66, yMax: 78, ly: 1.0, phase: 0.42 },
   ];
 
-  for (const rg of rings) {
-    for (let i = 0; i < rg.count; i++) {
-      const a = ((i + 0.15 + rng(i, rg.ly * 11 + 1) * 0.65) / rg.count) * Math.PI * 2;
-      const r = rg.rMin + rng(i, rg.ly * 11 + 2) * (rg.rMax - rg.rMin);
-      const y = rg.yMin + rng(i, rg.ly * 11 + 3) * (rg.yMax - rg.yMin);
-      const cx = Math.sin(a) * r;
-      const cz = -Math.cos(a) * r;
-      // Tangent orientation (facing origin cleanly)
-      const yaw = a;
-      const wBase = 13 + rng(i, rg.ly * 11 + 4) * 14;
-      const dBase = 3.6 + rng(i, rg.ly * 11 + 5) * 2.8;
-      const h1 = 0.85 + rng(i, rg.ly * 11 + 6) * 0.55;
-      // Flat bottom main slab
-      addSlab(cx, y, cz, wBase, h1, dBase, yaw, rg.ly);
-      // Stepped upper crown slab (offset horizontally for asymmetric hand-built voxel feel)
-      const off = (rng(i, rg.ly * 11 + 7) - 0.5) * wBase * 0.55;
-      const cs = Math.cos(yaw), sn = Math.sin(yaw);
-      const w2 = wBase * (0.46 + rng(i, rg.ly * 11 + 8) * 0.22);
-      const h2 = 0.70 + rng(i, rg.ly * 11 + 9) * 0.45;
-      addSlab(cx + off * cs, y + h1 + h2, cz + off * sn, w2, h2, dBase * 0.70, yaw, rg.ly);
+  for (let ri = 0; ri < northRows.length; ri++) {
+    const row = northRows[ri];
+    const stepX = (row.xSpan * 2) / row.count;
+    for (let i = 0; i < row.count; i++) {
+      const salt = ri * 29 + 3;
+      const cx = -row.xSpan + (i + row.phase + (rng(i, salt + 1) - 0.5) * 0.34) * stepX;
+      const y = row.yMin + rng(i, salt + 2) * (row.yMax - row.yMin);
+      const cz = row.z + (rng(i, salt + 3) - 0.5) * 6.0;
+      const hw = 14 + rng(i, salt + 4) * 14;
+      const hd = 2.4 + rng(i, salt + 5) * 1.4;
+      const h1 = 0.85 + rng(i, salt + 6) * 0.50;
+      addBox(cx, y, cz, hw, h1, hd, row.ly, cx, row.xSpan);
+      const off = (rng(i, salt + 7) - 0.5) * hw * 0.52;
+      const w2 = hw * (0.45 + rng(i, salt + 8) * 0.24);
+      const h2 = 0.70 + rng(i, salt + 9) * 0.42;
+      addBox(cx + off, y + h1 + h2, cz, w2, h2, hd * 0.72, row.ly, cx, row.xSpan);
+    }
+  }
+
+  // 2) Staggered distant North-South rows on East & West flanks (visible when panning E/W, kept clear of NE/NW corners).
+  const sideBanks: Array<{ x: number; count: number; zSpan: number; yMin: number; yMax: number; ly: number; phase: number; saltBase: number }> = [
+    { x: 168, count: 2, zSpan: 85, yMin: 32, yMax: 42, ly: 0.25, phase: 0.30, saltBase: 110 },
+    { x: 202, count: 2, zSpan: 92, yMin: 50, yMax: 62, ly: 0.85, phase: 0.72, saltBase: 140 },
+    { x: -168, count: 2, zSpan: 85, yMin: 32, yMax: 42, ly: 0.25, phase: 0.55, saltBase: 170 },
+    { x: -202, count: 2, zSpan: 92, yMin: 50, yMax: 62, ly: 0.85, phase: 0.20, saltBase: 200 },
+  ];
+
+  for (const bk of sideBanks) {
+    const stepZ = (bk.zSpan * 2) / bk.count;
+    for (let i = 0; i < bk.count; i++) {
+      const salt = bk.saltBase + i * 7;
+      const cz = -bk.zSpan + (i + bk.phase + (rng(i, salt + 1) - 0.5) * 0.32) * stepZ;
+      const y = bk.yMin + rng(i, salt + 2) * (bk.yMax - bk.yMin);
+      const cx = bk.x + (rng(i, salt + 3) - 0.5) * 5.0;
+      const hw = 13 + rng(i, salt + 4) * 12;
+      const hd = 2.4 + rng(i, salt + 5) * 1.4;
+      const h1 = 0.85 + rng(i, salt + 6) * 0.48;
+      // Negative halfSpan in aDriftMeta.y signals drift along Z axis
+      addBox(cx, y, cz, hd, h1, hw, bk.ly, cz, -bk.zSpan);
+      const off = (rng(i, salt + 7) - 0.5) * hw * 0.52;
+      const w2 = hw * (0.45 + rng(i, salt + 8) * 0.24);
+      const h2 = 0.70 + rng(i, salt + 9) * 0.42;
+      addBox(cx, y + h1 + h2, cz + off, hd * 0.72, h2, w2, bk.ly, cz, -bk.zSpan);
     }
   }
 
@@ -462,6 +528,7 @@ function buildVoxelCloudMesh(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } 
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
   geo.setAttribute('aLayer', new THREE.Float32BufferAttribute(layer, 1));
+  geo.setAttribute('aDriftMeta', new THREE.Float32BufferAttribute(driftMeta, 2));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
 
@@ -472,6 +539,7 @@ function buildVoxelCloudMesh(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } 
     depthWrite: true,
     toneMapped: false,
     uniforms: {
+      uDrift: { value: 0 },
       uCloudTop: { value: new THREE.Color(0x8894aa) },
       uCloudSide: { value: new THREE.Color(0x525c72) },
       uCloudBot: { value: new THREE.Color(0xc88462) },
@@ -511,6 +579,8 @@ export function buildPixelSkyRig(): SkyRig {
       uTint: { value: new THREE.Color(1, 1, 1) },
       uSkyCfg: { value: new THREE.Vector4(0.75, 0.42, 0.046, 0) },
       uSkyExtra: { value: new THREE.Vector4(0, 0, 0.15, 1) },
+      uSkyCam: { value: new THREE.Vector4(0, 0, 1.8, 0) },
+      uSkyCamX: { value: new THREE.Vector2(1.0, 0) },
     },
     vertexShader: SKY_VS,
     fragmentShader: SKY_FS,
@@ -520,6 +590,24 @@ export function buildPixelSkyRig(): SkyRig {
   dome.name = 'pixelSkyDome';
   dome.renderOrder = -10;
   dome.frustumCulled = false;
+
+  // Sync camera pitch, yaw & projection scale immediately before drawing the sky dome
+  // so flat horizontal bands stay locked to the exact final camera (cutscenes, __dh.cam, shake, CAM.shift).
+  const camFwd = new THREE.Vector3();
+  let lastCamYaw = 0;
+  dome.onBeforeRender = (_renderer, _scene, cam) => {
+    const te = cam.matrixWorld.elements;
+    camFwd.set(-te[8], -te[9], -te[10]).normalize();
+    const pitch = Math.asin(Math.max(-1, Math.min(1, camFwd.y)));
+    if (Math.hypot(camFwd.x, camFwd.z) > 1e-4) {
+      lastCamYaw = Math.atan2(camFwd.x, -camFwd.z);
+    }
+    const pe = cam.projectionMatrix.elements;
+    const projScaleX = Math.max(0.05, Math.abs(pe[0]));
+    const projScaleY = Math.max(0.05, Math.abs(pe[5]));
+    (domeMat.uniforms.uSkyCam.value as THREE.Vector4).set(pitch, lastCamYaw, projScaleY, pe[9]);
+    (domeMat.uniforms.uSkyCamX.value as THREE.Vector2).set(projScaleX, pe[8]);
+  };
   scene.add(dome);
 
   const { mesh: clouds, mat: cloudMat } = buildVoxelCloudMesh();
@@ -528,11 +616,11 @@ export function buildPixelSkyRig(): SkyRig {
   let driftRate = 1;
   onUpdate((_dt, rdt) => {
     domeMat.uniforms.uTime.value += rdt;
-    // Keep dome & cloud ring centered on camera XZ so horizon height never shifts when walking large maps (e.g. hideout)
+    // Keep dome & cloud rows centered on camera XZ so horizon height never shifts when walking large maps (e.g. hideout)
     dome.position.set(camera.position.x, 0, camera.position.z);
     clouds.position.set(camera.position.x, 0, camera.position.z);
-    clouds.rotation.y += rdt * 0.0024 * driftRate;
-    // Skip drawing overhead 3D cloud ring during high top-down battle camera (zero topdown draw-call cost!)
+    cloudMat.uniforms.uDrift.value += rdt * 0.42 * driftRate;
+    // Skip drawing overhead 3D cloud rows during high top-down battle camera (zero topdown draw-call cost!)
     clouds.visible = dome.visible && clouds.userData.wantVisible !== false && camera.position.y < 10.5;
     // Mirror dome tint (for phase2 / lightning / rain star-suppress compatibility)
     (cloudMat.uniforms.uTint.value as THREE.Color).copy(domeMat.uniforms.uTint.value as THREE.Color);
