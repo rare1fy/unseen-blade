@@ -7,6 +7,9 @@ import { addCardKind } from '../../scenes/cards';
 import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Layout, Locale, Place, Rect } from '../types';
+import type { ArenaPlan } from '../arena';
+import { edgeZones, spillLight } from '../groundZones';
+import { CELL } from '../../bestiary/kit';
 import { CX, frame, up, plum, bamboo, bladeRack, lowBladeStand, bronzeLamp, column, wp } from './cx_kit';
 
 addCardKind('cxpetal', { kind: 'decal', w: 16, h: 16 }, g => {
@@ -170,11 +173,12 @@ function manorWindowZ(B: Bx, xf: number, outDir: 1 | -1, y0: number, y1: number,
   B(Math.min(xf, xf + outDir), y1 + 1, wz - 7, Math.max(xf, xf + outDir), y1 + 1, wz + 7, CX.woodD);
 }
 
-/** Hanging glowing red palace silk lantern under eaves */
+/** Hanging glowing warm-amber & vermilion palace silk lantern under eaves (3 clean boxes for greedy-mesh efficiency) */
 export function eaveLantern(B: Bx, x: number, y: number, z: number) {
-  B(x, y + 5, z, x, y + 8, z, CX.ink);
+  B(x, y + 5, z, x, y + 8, z, CX.redD);
   B(x - 2, y, z - 2, x + 2, y + 4, z + 2, CX.red);
-  B(x - 1, y + 1, z - 2, x + 1, y + 3, z + 2, 0xf2b868, 1);
+  B(x - 1, y + 1, z - 2, x + 1, y + 3, z + 2, 0xffcc5e, 1);
+  B(x - 2, y + 1, z - 1, x + 2, y + 3, z + 1, 0xffcc5e, 1);
 }
 
 /** Substantial Han-Wei two-tier dressed granite plinth (厚重汉魏青石须弥台基) */
@@ -311,31 +315,42 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
         if (!nearS && (kind === 'gallery' || roomId === 'cx_study') && wc >= 38) {
           hanPlinth(B, 0, 0, wc - 1, dc - 1, 4);
           B(0, 5, 1, wc - 1, H, 5, CX.plaster);
-          for (let x = 2; x <= wc - 4; x += 24) B(x, 5, dc - 4, x + 2, H, dc - 2, CX.red);
-          B(0, H - 2, dc - 4, wc - 1, H, dc - 2, CX.woodD);
+          // 朱漆廊柱 + 朱漆美人靠护栏 + 朱漆檐枋 + 檐下成排暖黄灯笼
+          B(0, 5, dc - 4, wc - 1, 10, dc - 2, CX.redD);
+          B(0, 11, dc - 4, wc - 1, 12, dc - 2, CX.red);
+          for (let x = 2; x <= wc - 4; x += 20) B(x, 5, dc - 4, x + 2, H, dc - 2, CX.red);
+          B(0, H - 3, dc - 4, wc - 1, H, dc - 2, CX.red);
           manorRoof(B, -1, wc, -1, dc, H + 1, 2, 4);
-          eaveLantern(B, Math.floor(wc * 0.5), H - 8, dc - 2);
+          for (let lx = 12; lx <= wc - 12; lx += 26) eaveLantern(B, lx, H - 9, dc - 1);
         } else {
           const z0 = Math.max(2, Math.floor(dc / 2) - 4), z1 = Math.min(dc - 3, z0 + 8);
           B(0, 0, z0 - 1, wc - 1, 3, z1 + 1, CX.brickD);
           B(0, 4, z0, wc - 1, H, z1, CX.plaster);
-          for (let x = 4; x <= wc - 5; x += 22) B(x, 4, z0 - 1, x + 2, H, z1 + 1, CX.red);
+          B(0, 5, z0 - 1, wc - 1, 8, z1 + 1, CX.red);
+          for (let x = 4; x <= wc - 5; x += 20) B(x, 4, z0 - 1, x + 2, H, z1 + 1, CX.red);
+          if (!nearS) {
+            B(0, H - 2, z0 - 1, wc - 1, H, z1 + 1, CX.red);
+            for (let lx = 12; lx <= wc - 12; lx += 26) eaveLantern(B, lx, H - 9, z1 + 2);
+          }
           B(-1, H + 1, z0 - 2, wc, H + 3, z1 + 2, CX.tile);
           B(0, H + 4, z0 - 1, wc - 1, H + 4, z1 + 1, CX.snow);
         }
       } else {
-        // Vertical N-S courtyard wall strip: add crimson pilasters & decorative Han lattice openings facing inward!
+        // Vertical N-S courtyard wall strip: vermilion pilasters, balustrade & dense glowing eave lanterns facing inward!
         const x0 = Math.max(2, Math.floor(wc / 2) - 4), x1 = Math.min(wc - 3, x0 + 8);
         B(x0 - 1, 0, 0, x1 + 1, 3, dc - 1, CX.brickD);
         B(x0, 4, 0, x1, H, dc - 1, CX.plaster);
-        for (let z = 4; z <= dc - 5; z += 22) B(x0 - 1, 4, z, x1 + 1, H, z + 2, CX.red);
+        B(x0 - 1, 5, 0, x1 + 1, 8, dc - 1, CX.red);
+        for (let z = 4; z <= dc - 5; z += 18) B(x0 - 1, 4, z, x1 + 1, H, z + 2, CX.red);
         if (!nearS) {
+          B(x0 - 1, H - 2, 0, x1 + 1, H, dc - 1, CX.red);
           const outDir: 1 | -1 = touchesW ? 1 : -1;
           const xf = outDir > 0 ? x1 : x0;
           for (let z = 14; z <= dc - 14; z += 26) {
-            B(xf, 16, z - 4, xf, 26, z + 4, 0xe2b068, 1);
-            for (let u = z - 3; u <= z + 3; u += 3) B(xf + outDir, 16, u, xf + outDir, 26, u, CX.woodD);
+            B(xf, 16, z - 4, xf, 26, z + 4, 0xf2bc66, 1);
+            for (let u = z - 3; u <= z + 3; u += 3) B(xf + outDir, 16, u, xf + outDir, 26, u, CX.redD);
           }
+          for (let lz = 12; lz <= dc - 12; lz += 26) eaveLantern(B, xf + outDir * 2, H - 9, lz);
         }
         B(x0 - 2, H + 1, 0, x1 + 2, H + 3, dc - 1, CX.tile);
         B(x0 - 1, H + 4, 0, x1 + 1, H + 4, dc - 1, CX.snow);
@@ -354,9 +369,10 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
     if (nearS) {
       B(x0, 0, z0, x1, 3, z1, CX.brickD);
       B(x0, 4, z0, x1, 4, z1, CX.stone);
-      // low whitewashed courtyard garden wall with crimson pilasters & flat snow-capped charcoal coping (top y = 14 = 0.98m!)
+      // low whitewashed courtyard wall with vivid vermilion balustrade & snow-capped coping (top y = 14 = 0.98m!)
       B(x0, 5, z0, x1, 10, z1, CX.plaster);
-      for (let x = Math.max(2, x0); x <= Math.min(wc - 4, x1); x += 22) B(x, 5, z0, x + 2, 11, z0 + 2, CX.red);
+      B(x0, 8, z0, x1, 10, z0 + 2, CX.red);
+      for (let x = Math.max(2, x0); x <= Math.min(wc - 4, x1); x += 14) B(x, 5, z0, x + 2, 11, z0 + 2, CX.red);
       B(x0 - 1, 11, z0 - 1, x1 + 1, 12, z1 + 1, CX.tile);
       B(x0, 13, z0, x1, 13, z1, CX.snow);
       if (wc >= 28) stoneLantern(c, q, B, touchesW ? wc - 8 : 8, 5, 8, false, true);
@@ -430,33 +446,37 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
     B(x0, 7, z0, x1, 9, z1, CX.plasterD);
 
     // South face (+z, facing arena when front is open)
-    for (let x = x0; x <= x1; x += 26) {
+    B(x0, 7, z1 - 1, x1, 11, z1, CX.redD);
+    B(x0, 11, z1 - 1, x1, 12, z1, CX.red);
+    for (let x = x0; x <= x1; x += 22) {
       const px = Math.min(x, x1 - 2);
       B(px, 7, z1 - 2, px + 2, H1, z1, CX.red);
       B(px, 7, z0, px + 2, H1, z0 + 2, CX.redD);
     }
-    B(x0, H1 - 2, z1 - 2, x1, H1, z1, CX.woodD);
+    B(x0, H1 - 2, z1 - 2, x1, H1, z1, CX.red);
     B(x0, H1 - 3, z1, x1, H1 - 3, z1, CX.redD);
 
     const winXs = [Math.round(wc * 0.24), Math.round(wc * 0.50), Math.round(wc * 0.76)].filter(v => v > 12 && v < wc - 12);
     for (const wx of winXs.slice(0, 3)) manorWindow(B, wx, 15, 27, z1);
-    for (const lx of [12, wc - 14].filter(v => v > 6 && v < wc - 6)) eaveLantern(B, lx, H1 - 8, z1 + 2);
+    for (let lx = 12; lx <= wc - 12; lx += 26) eaveLantern(B, lx, H1 - 9, z1 + 2);
 
-    // East & West courtyard-facing facades (rotate/articulate inward toward combat floor — ZERO 23m blank plaster walls!)
+    // East & West courtyard-facing facades (rotate/articulate inward toward combat floor — vivid vermilion colonnade + dense warm lantern row!)
     let sideLightAt: [number, number, number] | null = null;
     const decorateSideFace = (xf: number, outDir: 1 | -1) => {
       const xIn = outDir > 0 ? xf - 2 : xf, xOut = outDir > 0 ? xf : xf + 2;
-      for (let z = Math.max(z0, 4); z <= dc - 6; z += 24) {
+      B(xf, 7, z0, xf, 11, z1, CX.redD);
+      B(xf, 11, z0, xf, 12, z1, CX.red);
+      for (let z = Math.max(z0, 4); z <= dc - 6; z += 20) {
         B(xIn, 7, z, xOut, H1, z + 2, CX.red);
       }
-      B(xIn, H1 - 2, z0, xOut, H1, z1, CX.woodD);
+      B(xIn, H1 - 2, z0, xOut, H1, z1, CX.red);
       B(xf, H1 - 3, z0, xf, H1 - 3, z1, CX.redD);
       for (let wz = 14; wz <= dc - 14; wz += 28) {
         manorWindowZ(B, xf, outDir, 15, 27, wz);
         if (!sideLightAt) sideLightAt = [xf + outDir * 5, 22, wz];
       }
-      for (let lz = 18; lz <= dc - 16; lz += 42) {
-        eaveLantern(B, xf + outDir * 2, H1 - 8, lz);
+      for (let lz = 12; lz <= dc - 12; lz += 26) {
+        eaveLantern(B, xf + outDir * 2, H1 - 9, lz);
       }
     };
     if (!touchesE) decorateSideFace(wc - 1, 1);
@@ -593,8 +613,47 @@ export function cuiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }) {
 }
 
 /** Snowy outdoor courtyard micro-detail for cx_court & cx_gallery: fallen crimson plum petals, snow drifts & wall-root stones */
-export function cuiEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
+export function cuiEdgeDress(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const w = c.w, sd = f.p.seed;
+  const ez = f.arena?.shape ? edgeZones(f.arena.shape, f.arena.gates, sd) : null;
+  // T4 返工：战斗屋院角栽傲雪红梅（多段屋每进庭院的院角都栽，紧贴内墙角 1 格处，完全避开门道与过道；枝冠高出头顶不挡走位，一眼「红梅映白雪」）
+  if (ez && f.arena?.shape?.fixed?.id !== 'cx_hall') {
+    const g = ez.grid;
+    const plumPts: Array<[number, number]> = [];
+    // 先扫紧贴两面墙的内角（南段主战院优先），控在 4 株内守住三角面预算
+    for (let j = g.nz - 2; j >= 1 && plumPts.length < 4; j--) for (let i = 1; i < g.nx - 1 && plumPts.length < 4; i++) {
+      const x = g.cx(i), z = g.cz(j);
+      if (ez.wall(x, z) !== 1 || !ez.corner(x, z, 2) || ez.doorway(x, z)) continue;
+      if (z > PLAY.z1 - 2.4) continue; // 不挡南侧镜头前景
+      if (plumPts.some(([px, pz]) => Math.hypot(px - x, pz - z) < 4.8)) continue;
+      const X = M(x), Z = M(z);
+      if (w.has(X, 4, Z) || w.has(X, 14, Z) || !w.has(X, -1, Z)) continue;
+      const wallN = ez.wall(x, z - 0.55) === 0, wallW = ez.wall(x - 0.55, z) === 0, wallE = ez.wall(x + 0.55, z) === 0;
+      if (!wallN && !wallW && !wallE) continue;
+      const dx = wallW ? 1 : wallE ? -1 : 0;
+      const dz = wallN ? 1 : -1;
+      const B = frame(w, x, z);
+      // 石台树池紧贴墙角 + 虬曲墨枝 + 丰满覆雪红梅冠（高出人物头顶、院角一眼红白相映）
+      B(-3, 0, -3, 3, 2, 3, CX.stoneD); B(-2, 2, -2, 2, 2, 2, CX.snow);
+      B(-1, 3, -1, 1, 24, 1, CX.plum);
+      B(Math.min(0, dx * 7), 19, Math.min(0, dz * 7), Math.max(0, dx * 7), 22, Math.max(0, dz * 7), CX.plum);
+      B(Math.min(dx * 2, dx * 11), 22, Math.min(dz * 2, dz * 5), Math.max(dx * 2, dx * 11), 25, Math.max(dz * 2, dz * 5), CX.plumD);
+      const cx1 = dx * 5, cz1 = dz * 5, cx2 = dx * 10, cz2 = dz * 2;
+      B(cx1 - 6, 24, cz1 - 5, cx1 + 6, 29, cz1 + 5, CX.blossom);
+      B(cx1 - 5, 30, cz1 - 4, cx1 + 5, 31, cz1 + 4, CX.blossomL);
+      B(cx1 - 3, 32, cz1 - 2, cx1 + 3, 32, cz1 + 2, CX.snow);
+      B(cx2 - 5, 21, cz2 - 4, cx2 + 5, 25, cz2 + 4, CX.blossom);
+      B(cx2 - 4, 26, cz2 - 3, cx2 + 4, 27, cz2 + 3, CX.blossomL);
+      B(cx2 - 2, 28, cz2 - 2, cx2 + 2, 28, cz2 + 2, CX.snow);
+      // 树根积雪上散落几簇鲜红梅瓣
+      B(dx * 3, 0, dz * 2, dx * 4, 0, dz * 3, CX.blossom);
+      plumPts.push([x, z]);
+    }
+  }
+  // T4 返工：檐下成排暖黄灯笼与亮窗把近墙白雪带染成一片片暖金黄光池（全画质档生效，单次 spillLight 守住面数）
+  if (ez) {
+    spillLight(w, ez, CELL, { yBand: [10, 38], k: [0.72, 0.42], depth: [3, 5], tint: 0xffc060 });
+  }
   const nearWall = (x: number, z: number) => {
     const X = M(x), Z = M(z);
     if (w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;

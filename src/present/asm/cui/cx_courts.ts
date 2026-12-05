@@ -4,7 +4,9 @@ import type { Ctx } from '../../scenes/stage';
 import { M, PLAY, SX, SZ } from '../../scenes/props';
 import type { ArenaPlan } from '../arena';
 import type { Group, Landmark, Layout, Locale, Place } from '../types';
-import { CX, bamboo, column, faceOf, frame, gardenWall, orient, paintFloor, roofK, up, wp } from './cx_kit';
+import { CX, CX_NIGHT, bamboo, column, faceOf, frame, gardenWall, orient, paintFloor, roofK, up, wp } from './cx_kit';
+import { moodFor } from '../sky';
+import { edgeZones } from '../groundZones';
 import { cuiInfill, cuiEdgeDress, cuiDistantBackdrop, manorRoof, lushPlumTree, taihuRock, manorWindow, eaveLantern } from './cx_infill';
 
 const lit = (p: Place) => p.lamp > 0.3;
@@ -144,17 +146,41 @@ const FILLER: Group[] = [
   } },
 ];
 
-function courtFloor(c: Ctx, f: { layout: Layout }) {
+// T4 场景观感（12-05）：前庭的地。原来整块石坪一个蓝灰色，和下邳的湿石板一个样。现在是「扫过雪的石庭」：
+// 中间是扫净的暖灰石板（大块错缝），雪被扫到墙根堆成一条宽窄不一的雪带（墙角堆得宽），墙根最里一圈高出一格；
+// 门口和进场口是走出来的净地。雪带全按 0.49 米的地面格走，横平竖直。
+const FLAG = 0x979a9c, FLAG_E = 0x898c8f, FLAG_J = 0x72757a, SNOW_T = 0xb4bdc8;
+function courtFloor(c: Ctx, f: { layout: Layout; p?: Place; arena?: ArenaPlan }) {
   const h0 = M(PLAY.x0 + 1.65), h1 = M(PLAY.x1 - 1.65);
+  const sp = f.arena?.shape, ez = sp ? edgeZones(sp, f.arena?.gates ?? [], f.p?.seed ?? 5) : null;
   paintFloor(c, (X, Z, x, z) => {
     const path = f.layout.path.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
-    const swept = X >= h0 && X <= h1 && z >= PLAY.z0 && z <= PLAY.z1 + 1.4;
-    const border = X < h0 + 10 || X > h1 - 10;
     const row = Math.floor(Z / 18), sx = X + (row & 1) * 15;
     const joint = Z % 18 === 0 || sx % 30 === 0;
-    return path || swept ? joint ? 0x737986 : border ? 0x88919e : 0x939aa4
+    if (ez) {
+      const d = ez.wall(x, z);
+      if (!d) return x > PLAY.x0 && x < PLAY.x1 && z > PLAY.z0 && z < PLAY.z1 + 1.4 ? (joint ? FLAG_J : FLAG) : CX.snow;
+      if (path && ez.doorway(x, z)) return joint ? FLAG_J : FLAG;
+      // 墙根雪带：1～2 格宽，墙角 3 格；雪带外沿再一格是踩薄了的雪（比石板亮、比雪暗）
+      if (ez.band(x, z, 1, 2, 7) || ez.corner(x, z, 3)) return CX.snow;
+      if (ez.band(x, z, 2, 3, 7, 3)) return joint ? FLAG_E : SNOW_T;
+      return joint ? FLAG_J : FLAG;
+    }
+    const swept = X >= h0 && X <= h1 && z >= PLAY.z0 && z <= PLAY.z1 + 1.4;
+    const border = X < h0 + 10 || X > h1 - 10;
+    return path || swept ? joint ? FLAG_J : border ? FLAG_E : FLAG
       : x > PLAY.x0 && x < PLAY.x1 ? 0xb3becc : CX.snow;
   });
+  // 墙根最里一圈的雪高出一格（7 厘米）：给雪带一条受光的边，不挡路（没有碰撞）
+  if (ez) {
+    const w = c.w, b = sp!.box;
+    for (let X = M(b.x0); X <= M(b.x1); X++) for (let Z = M(b.z0); Z <= M(b.z1); Z++) {
+      const x = (X + 0.5) * 0.07, z = (Z + 0.5) * 0.07;
+      if (ez.wall(x, z) !== 1 || ez.doorway(x, z) || w.has(X, 0, Z) || !w.has(X, -1, Z)) continue;
+      // 只铺这一格（0.49 米）里靠墙的那一半：看四个方向哪边 0.28 米内是墙
+      if (!ez.wall(x - 0.28, z) || !ez.wall(x + 0.28, z) || !ez.wall(x, z - 0.28) || !ez.wall(x, z + 0.28)) w.set(X, 0, Z, CX.snow);
+    }
+  }
 }
 
 function courtFar(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
@@ -330,5 +356,6 @@ export const cxCourt: Locale = {
   id: 'cx_court', name: '覆雪前庭', theme: 'cui',
   layouts: ['axis', 'pair', 'garden'], landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
   seasons: ['winter'], times: ['night'], weathers: ['snow', 'clear'], noSnow: true,
+  mood: { ...moodFor('night', 'winter', 'snow'), ...CX_NIGHT },
   floor: courtFloor, far: courtFar, dress: (c, f) => cuiEdgeDress(c, f), infill: cuiInfill('court'),
 };

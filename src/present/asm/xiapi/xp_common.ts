@@ -12,13 +12,16 @@ import { voxX, voxZ } from '../../look/worldGrid';
 import { plot, tone } from '../../scenes/flora';
 import { FloorGrid, FLOOR, type ShapePlan } from '../roomShape';
 import type { Group, Layout, Place, Rect } from '../types';
+import type { Gate } from '../arena';
+import { edgeZones } from '../groundZones';
 import { XP, XP_MARK, frame, orient, faceOf, wp, capCol, fireLight, brazier, sackRow, crate, bollard, sunkBoat, markWater } from './xp_kit';
 
 /** Moody winter river-fortress atmosphere for 浮栈巷 (xp_lane): crisp cold slate dusk, dialed-back fog (fogD <= 0.015, mistA <= 0.08). */
 export const XP_LANE_MOOD: Mood = {
   sky: true, bg: 0x202c38, fog: 0x30404e, fogD: 0.012,
-  hemiSky: 0x829ab2, hemiGround: 0x222c34, hemiI: 1.4,
-  moon: 0xc2d8ee, moonI: 2.15, key: 0xb2c6d8, keyI: 0.44,
+  // (T4: 正面补一层冷白的天光（key 0.44 → 3.2）：朝镜头的墙面和人物正面不再是死黑；色相仍是青灰)
+  hemiSky: 0x829ab2, hemiGround: 0x3c4852, hemiI: 1.6,
+  moon: 0xc2d8ee, moonI: 2.15, key: 0xe4ecf4, keyI: 3.2,
   earth: [0x1c2830, 0x1f2c34, 0x18232b], mist: 0x6e8294, mistA: 0.06,
   skyTop: 0x141e2c, skyMid: 0x2a3a4a, skyHor: 0x5c7082,
   skyDisc: [-0.32, 0.28, -1], skyDiscCol: [0.85, 0.92, 1.05], moonPos: [-8, 14, -9],
@@ -28,8 +31,8 @@ export const XP_LANE_MOOD: Mood = {
 /** Brooding winter overcast steel-grey rampart mood for 湿马道 (xp_wall): crisp cold depth (fogD <= 0.015, mistA <= 0.08). */
 export const XP_WALL_MOOD: Mood = {
   sky: true, bg: 0x242e38, fog: 0x364450, fogD: 0.013,
-  hemiSky: 0x889cb0, hemiGround: 0x242c34, hemiI: 1.44,
-  moon: 0xc6d8ea, moonI: 2.05, key: 0xb4c4d4, keyI: 0.42,
+  hemiSky: 0x889cb0, hemiGround: 0x3c4852, hemiI: 1.6,
+  moon: 0xc6d8ea, moonI: 2.05, key: 0xe4ecf4, keyI: 3.2,
   earth: [0x1c262e, 0x202a32, 0x18222a], mist: 0x768896, mistA: 0.065,
   skyTop: 0x182230, skyMid: 0x303e4c, skyHor: 0x647686,
   skyDisc: [0.22, 0.34, -1], skyDiscCol: [0.75, 0.82, 0.92], moonPos: [6, 15, -8],
@@ -39,8 +42,8 @@ export const XP_WALL_MOOD: Mood = {
 /** Frozen twilight mood for 白门楼 (xp_gate boss): deep indigo-slate sky with strong moonlight & glowing lanterns (fogD <= 0.015, mistA <= 0.08). */
 export const XP_GATE_MOOD: Mood = {
   sky: true, bg: 0x182230, fog: 0x283646, fogD: 0.014,
-  hemiSky: 0x7892ae, hemiGround: 0x1e2832, hemiI: 1.38,
-  moon: 0xc8dcf4, moonI: 2.35, key: 0xb6c8dc, keyI: 0.48,
+  hemiSky: 0x7892ae, hemiGround: 0x36424e, hemiI: 1.55,
+  moon: 0xc8dcf4, moonI: 2.35, key: 0xe0eaf4, keyI: 3.0,
   earth: [0x18242c, 0x1c2830, 0x141f28], mist: 0x607488, mistA: 0.07,
   skyTop: 0x101828, skyMid: 0x243448, skyHor: 0x52667a,
   skyDisc: [-0.28, 0.36, -1], skyDiscCol: [0.95, 1.0, 1.15], moonPos: [-9, 14, -10],
@@ -160,7 +163,7 @@ export const floorBox = () => ({ X0: M(AREA.x0 - 6), X1: M(AREA.x1 + 6), Z0: M(A
  * a cell the pave leaves null is water. Then the water: a dark bed plane under the whole stage and the semi-transparent surface on it
  * (both under the floor's top, so the paving hides them and only the open cells show water).
  */
-export function xpFloor(c: Ctx, f: { layout: Layout; p: Place; arena?: { shape?: ShapePlan } }, pools: Rect[], pave: Pave, o: { keep?: (x: number, z: number) => boolean } = {}) {
+export function xpFloor(c: Ctx, f: { layout: Layout; p: Place; arena?: { shape?: ShapePlan; gates?: Gate[] } }, pools: Rect[], pave: Pave, o: { keep?: (x: number, z: number) => boolean } = {}) {
   const safePools = clipPoolsToShape(pools, f.arena?.shape);
   const w = c.w, { X0, X1, Z0, Z1 } = floorBox(), band = 0.75, rim = CELL * 2.01;
   const PB = { x0: PLAY.x0 - band, x1: PLAY.x1 + band, z0: PLAY.z0 - band, z1: PLAY.z1 + 2 };
@@ -173,6 +176,19 @@ export function xpFloor(c: Ctx, f: { layout: Layout; p: Place; arena?: { shape?:
     if (!o.keep?.(x, z) && safePools.some(q => inR(q, x, z, rim))) { w.set(X, -1, Z, safePools.some(q => inR(q, x, z, CELL * 1.01)) ? XP.slabW : XP.kerb); continue; }
     const col = pave(X, Z, x, z, inP ? 'play' : path ? 'path' : 'rest', path);
     if (col != null) w.set(X, -1, Z, col);
+  }
+  // T4 场景观感（12-05）：墙根一条霜带（1～2 格宽、墙角 3 格，按 0.49 米地面格走），水边一格是结了薄冰的浅色石沿。
+  // 原来地面、墙、水是同一个青灰同一档明度；霜和冰沿给地面的边界一条亮线，墙和水才从地面上分出来。
+  const sp = f.arena?.shape;
+  if (sp) {
+    const ez = edgeZones(sp, f.arena?.gates ?? [], f.p.seed);
+    const mixTo = (a: number, b: number, k: number) => { const g = (sh: number) => Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k); return (g(16) << 16) | (g(8) << 8) | g(0); };
+    for (let X = M(sp.box.x0); X <= M(sp.box.x1); X++) for (let Z = M(sp.box.z0); Z <= M(sp.box.z1); Z++) {
+      const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL, v = w.get(X, -1, Z); if (!v) continue;
+      if (safePools.some(q => inR(q, x, z, rim))) continue;
+      if (ez.band(x, z, 1, 2, 8) || ez.corner(x, z, 3)) w.set(X, -1, Z, mixTo(v.c, XP.frost, 0.62));
+      else if (ez.pit(x, z) === 1) w.set(X, -1, Z, mixTo(v.c, XP.ice, 0.4));
+    }
   }
   // Grounded stone embankment / boardwalk pilings at every paved shoreline facing open flood water (y = -11..-2)
   for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) {

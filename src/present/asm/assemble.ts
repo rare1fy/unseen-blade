@@ -233,7 +233,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       yield;
       buildFlora(c);
       yield;
-      loc.dress?.(c, { layout, p: place(0, 0, 0, 4), clear: [...walk, ...arenaClear] });
+      loc.dress?.(c, { layout, p: place(0, 0, 0, 4), clear: [...walk, ...arenaClear], arena: spec.arena });
       report.lights = live.lights;
       if (live.lights >= MAX_LIGHTS) report.warnings.push(`light budget reached (${MAX_LIGHTS})`);
       // glow cap (11-15 mixed sheet: some lantern / sign faces bloomed into white glare at dusk): every glowing cell keeps its hue

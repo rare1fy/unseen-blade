@@ -10,6 +10,7 @@ import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Ctx } from '../../scenes/stage';
 import type { ArenaPlan } from '../arena';
+import { edgeZones, spillLight } from '../groundZones';
 import type { Layout, Place, Rect } from '../types';
 import {
   NR, makeFrame, up, safeLight, safeAmbient, tieredRoof,
@@ -236,15 +237,15 @@ export function nr1Far(boss: boolean) {
     // 6) 塞北黄土远山、边城箭楼与大漠烽烟天际线（零空洞地平线！）
     const farZ = zBack - 12;
     const spanL = PLAY.x0 - 68, spanR = PLAY.x1 + 68;
-    // 远景黄土山脊与边塞长城剪影
-    addMass(c.w, M(spanL), -2, M(farZ - 26), M(PLAY.x0 + 4), 118, M(farZ - 12), 0x5c4632, 0x866848, 0x3b2c20);
-    addMass(c.w, M(PLAY.x1 - 4), -2, M(farZ - 28), M(spanR), 132, M(farZ - 14), 0x56412e, 0x7e6244, 0x382a1e);
-    addMass(c.w, M(spanL + 14), -2, M(farZ - 48), M(spanR - 14), 196, M(farZ - 28), 0x453426, 0x6c523a, 0x2c2018);
+    // 远景灰白风沙山脊与边塞长城剪影
+    addMass(c.w, M(spanL), -2, M(farZ - 26), M(PLAY.x0 + 4), 118, M(farZ - 12), 0x686b6e, 0x8e908e, 0x484b4e);
+    addMass(c.w, M(PLAY.x1 - 4), -2, M(farZ - 28), M(spanR), 132, M(farZ - 14), 0x62666a, 0x888a88, 0x44484c);
+    addMass(c.w, M(spanL + 14), -2, M(farZ - 48), M(spanR - 14), 196, M(farZ - 28), 0x545960, 0x7a7e80, 0x3a3e44);
     // 远方两座边关烽火台剪影
     for (const bxM of [PLAY.x0 - 16, PLAY.x1 + 16]) {
       const bx = M(bxM), bz = M(farZ - 10);
-      addMass(c.w, bx - 22, -2, bz - 16, bx + 22, 62, bz + 16, 0x6a523c, 0x8a6d4e, 0x443426);
-      addMass(c.w, bx - 16, 63, bz - 12, bx + 16, 86, bz + 12, 0x584230, 0x7c6044, 0x3a2c20);
+      addMass(c.w, bx - 22, -2, bz - 16, bx + 22, 62, bz + 16, 0x706e68, 0x929088, 0x4c4a46);
+      addMass(c.w, bx - 16, 63, bz - 12, bx + 16, 86, bz + 12, 0x62605a, 0x84827a, 0x42403c);
     }
   };
 }
@@ -564,15 +565,15 @@ function scatterNorthCards(
 export function nr1Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   scatterNorthCards(c, f, {
     outerKinds: [
-      { kind: 'weeds', tint: 0xb69c70, sMin: 0.42, sMax: 0.68 },
-      { kind: 'grass', tint: 0x9b8258, sMin: 0.34, sMax: 0.56 },
+      { kind: 'weeds', tint: 0xa4a090, sMin: 0.42, sMax: 0.68 },
+      { kind: 'grass', tint: 0x8a8778, sMin: 0.34, sMax: 0.56 },
     ],
     outerCount: 80,
     innerDecal: 'nr1dust',
     innerCount: 0,
   });
   safeAmbient(c, {
-    kind: 'dust', color: 0xd4b27c, rate: 1.6,
+    kind: 'dust', color: 0xcac6bc, rate: 2.0,
     area: { x0: PLAY.x0 - 4, x1: PLAY.x1 + 4, z0: PLAY.z0 - 4, z1: PLAY.z1 + 2 },
     y: [0.2, 2.6],
   });
@@ -596,7 +597,9 @@ export function nr2Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] })
   });
 }
 
-export function nr3Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
+export function nr3Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) {
+  // T4：军寨炉火、火盆与灯笼在玄铁校场上投出暖橙光区（画在地面色里，全画质生效）
+  if (f.arena?.shape) spillLight(c.w, edgeZones(f.arena.shape, f.arena.gates, f.p.seed), CELL, { yBand: [4, 28], k: [0.56, 0.28], depth: [3, 5], tint: 0xff9a44 });
   scatterNorthCards(c, f, {
     outerKinds: [
       { kind: 'weeds', tint: 0x685a48, sMin: 0.34, sMax: 0.54 },
@@ -613,7 +616,8 @@ export function nr3Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] })
 }
 
 export function nr4Dress(isBoard: boolean) {
-  return (c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) => {
+  return (c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) => {
+    if (!isBoard && f.arena?.shape) spillLight(c.w, edgeZones(f.arena.shape, f.arena.gates, f.p.seed), CELL, { yBand: [6, 30], k: [0.46, 0.24], depth: [2, 4], tint: 0xffc67e });
     scatterNorthCards(c, f, {
       outerKinds: [
         { kind: 'weeds', tint: 0x9aa8b8, sMin: 0.34, sMax: 0.52 },

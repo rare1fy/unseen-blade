@@ -8,6 +8,7 @@ import { CELL } from '../../bestiary/kit';
 import { voxX, voxY, voxZ } from '../../look/worldGrid';
 import { ground } from '../../scenes/dress';
 import type { ArenaPlan } from '../arena';
+import { edgeZones } from '../groundZones';
 import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
 import { WL, WL_MOOD, river, WATER_MARK, frame, up, faceOf, orient, deck, deckBoard, pile, flagpole, tent, fireBasket, lantern, chainCoil, chainRun, hull, smoke, wp } from './wl_kit';
 import { wulinInfill, wulinEdgeDress, wulinDistantBackdrop } from './wl_infill';
@@ -162,6 +163,7 @@ function deckRects(f: { layout: Layout; arena?: ArenaPlan }): Rect[] {
 }
 function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const w = c.w, rects = deckRects(f), main = rects[0], sh = f.arena?.shape;
+  const ez = sh ? edgeZones(sh, f.arena?.gates ?? [], f.p.seed) : null;
   const inR = (r: Rect, x: number, z: number) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
   // On shaped rooms, don't overhang deck planks outward beyond perimeter `~` water pits so canals flow seamlessly into the Yangtze!
   const pitMargin = (x: number, z: number) => {
@@ -173,11 +175,11 @@ function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
     const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
     const r = !pitMargin(x, z) ? rects.find(q => inR(q, x, z)) : undefined;
     if (!r) { w.set(X, -1, Z, WATER_MARK); continue; }
-    // 11-18 (用户：「不许逐格随机碎点」): 进出浮栈的坡道磨白，靠水的两肩泡深，板缝只交代木板拼法。
-    const apron = z < main.z0 + 3.1;
-    const wet = x < main.x0 + 2.8 || x > main.x1 - 2.8;
-    const body = apron ? WL.oldL : wet ? WL.oldD : WL.old;
-    const col = deckBoard(X, Z, 44, body, wet ? 0x49433e : 0x57514a);
+    // 11-18 / T4：进出浮栈与中央栈道磨浅，靠水/舷墙边缘泡深成带，板缝只交代木板拼法。
+    const apron = z < main.z0 + 3.1 || (ez ? ez.doorway(x, z) : false);
+    const wet = (ez && (ez.pit(x, z) === 1 || ez.band(x, z, 1, 1, 8) || ez.corner(x, z, 3))) || x < main.x0 + 2.4 || x > main.x1 - 2.4;
+    const body = wet ? WL.oldD : apron ? WL.oldL : WL.old;
+    const col = deckBoard(X, Z, 44, body, wet ? WL.oldJ : 0x38404c);
     const edge = !rects.some(q => inR(q, x + CELL, z) && inR(q, x - CELL, z) && inR(q, x, z + CELL) && inR(q, x, z - CELL));
     w.set(X, -1, Z, edge ? WL.tar : col);
   }
@@ -257,7 +259,7 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   wulinDistantBackdrop(c, f, 'dock');
 }
 // ------------------------------------------------------------------ dressing: reeds at the water's edge on the far banks, embers and smoke
-function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
+function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) {
   const sd = f.p.seed;
   // reed beds emerging from the -0.575m water at the far edge (never on the deck)
   let n = 0, t = 0;

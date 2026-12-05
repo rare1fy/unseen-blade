@@ -83,7 +83,7 @@ const LANDMARKS: Landmark[] = [
 ];
 
 // ------------------------------------------------------------------ ground: burnt square brick, the 御道's long slabs, ash beyond
-function floor(c: Ctx, f: { layout: Layout }) {
+function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   lyFloor(c, f, {
     court: { n: 26, m: 16, joint: 0x4d4846, body: 0x57524e },
     path: { n: 30, m: 17, joint: 0x65625d, body: 0x77736d },
@@ -91,7 +91,7 @@ function floor(c: Ctx, f: { layout: Layout }) {
       { rect: { x0: SX(-6.9), x1: SX(-2.9), z0: SZ(-7.3), z1: SZ(-2.1) }, surface: 0x4c4744 },
       { rect: { x0: SX(3.6), x1: SX(7.1), z0: SZ(1.7), z1: SZ(5.2) }, surface: 0x4c4744 },
     ],
-    outer: [0x4e4a46, 0x5a5550, 0x3c3835],
+    outer: [0x4e4a46, 0x5a5550, 0x3c3835], zones: true,
   });
 }
 // ------------------------------------------------------------------ the far ring: the outer palace wall, burnt halls behind it, dead trees, smoke
@@ -129,5 +129,5 @@ export const lyRoad: Locale = {
   layouts: ['axis', 'pair', 'offset'],
   seasons: ['autumn'], times: ['sunset', 'dusk', 'night', 'overcast'], weathers: ['embers', 'mist', 'rain', 'storm', 'clear'], noLeaves: true, mood: LY_ROAD_MOOD,
   landmarks: LANDMARKS, groups: [...ROAD_GROUPS, ...commonGroups('ly_r')], filler: commonFiller('ly_r'),
-  floor, far, dress: (c, f) => lyDress(c, f, { embers: 1.6 }),
+  floor, far, dress: (c, f) => lyDress(c, f, { embers: 1.6, zones: true }),
 };

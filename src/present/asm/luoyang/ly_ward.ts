@@ -66,14 +66,14 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   if (hall?.fixed?.id === 'fallen_hall') {
     const slabs = { n: 32, m: 24, joint: 0x6a6359, body: 0x7e776c };
     lyFloor(c, f, { court: slabs, path: slabs, kerb: 0x5c554c,
-      patches: [{ rect: hall.box, surface: slabs }], outer: [LY.ashD, LY.earthD, LY.charL] });
+      patches: [{ rect: hall.box, surface: slabs }], outer: [LY.ashD, LY.earthD, LY.charL], zones: true });
     return;
   }
   // 坊街中央是踩实的土。残砖留在房基旁和坊巷里，焦痕从两翼倒梁下接进路边。
   const brick = { n: 18, m: 8, joint: 0x49413a, body: 0x60554b };
   lyFloor(c, f, {
     court: 0x66594b, path: brick,
-    outer: [0x4a4440, 0x5a5048, 0x38332f], kerb: LY.earthD,
+    outer: [0x4a4440, 0x5a5048, 0x38332f], kerb: LY.earthD, zones: true,
     patches: [
       { rect: { x0: SX(-7.2), x1: SX(-2.5), z0: SZ(-6.6), z1: SZ(-3.1) }, surface: 0x4d443d },
       { rect: { x0: SX(2.9), x1: SX(7.2), z0: SZ(0.9), z1: SZ(4.3) }, surface: 0x554a40 },
@@ -110,5 +110,5 @@ export const lyWard: Locale = {
   layouts: ['axis', 'offset', 'garden', 'pair'],
   seasons: ['autumn'], times: ['sunset', 'night', 'dusk', 'overcast'], weathers: ['embers', 'mist', 'rain', 'storm', 'clear'], noLeaves: true, mood: LY_WARD_MOOD,
   landmarks: LANDMARKS, groups: [...WARD_GROUPS, ...commonGroups('ly_w')], filler: commonFiller('ly_w'),
-  floor, far, dress: (c, f) => lyDress(c, f, { embers: 2.2 }),
+  floor, far, dress: (c, f) => lyDress(c, f, { embers: 2.2, zones: true }),
 };

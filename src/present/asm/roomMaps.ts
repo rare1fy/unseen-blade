@@ -57,7 +57,7 @@ export const ROOM_MAPS: RoomMap[] = [
     // 十字街（第一关 · W码横向长卷 21×14 · 建筑一体夯土低晒台）：
     // 阔气村口十字大道；东北靠院墙整段筑起 0.56m 夯土低晒台 `+` 配双格糙石阶 `//`；
     // 西北粮仓暗墙 `?` 听风破壁；西南晒谷场长巷将火油坛 `!` 西向一脚滑踢轰开木栅 `X`；东南浅渠跳石 `:`。
-    id: 'crossroads', name: '十字街', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4101, time: 'dusk', pit: 'ditch',
+    id: 'crossroads', name: '十字街', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4101, time: 'dusk', weather: 'clear', pit: 'ditch',
     coverKinds: ['well', 'cart'],
     rows: [
       '########..E..########',

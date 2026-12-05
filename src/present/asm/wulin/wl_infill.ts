@@ -11,6 +11,9 @@ import { addCardKind } from '../../scenes/cards';
 import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Layout, Locale, Place, Rect } from '../types';
+import type { ArenaPlan } from '../arena';
+import { edgeZones, firePools } from '../groundZones';
+import { CELL } from '../../bestiary/kit';
 import { WL, frame, up, deck, tent, flagpole, fireBasket, lantern, chainCoil, hull, smoke, wp } from './wl_kit';
 
 addCardKind('wlrope', { kind: 'decal', w: 16, h: 16 }, g => {
@@ -598,8 +601,9 @@ export function wulinDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }, ki
 }
 
 /** Deck-edge & dock micro-detail for all Wulin rooms: coiled ropes, scorched splinters & 3D iron-banded mooring bollards/shields! */
-export function wulinEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
+export function wulinEdgeDress(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const w = c.w, sd = f.p.seed;
+  const ez = f.arena?.shape ? edgeZones(f.arena.shape, f.arena.gates, sd) : null;
   const nearEdge = (x: number, z: number) => {
     const X = M(x), Z = M(z);
     if (w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;
@@ -608,13 +612,49 @@ export function wulinEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
       || !w.has(X + 12, -1, Z) || !w.has(X - 12, -1, Z) || !w.has(X, -1, Z + 12) || !w.has(X, -1, Z - 12);
   };
   const hitsPath = (x: number, z: number) => (f.layout.path ?? []).some(q => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5);
-  // Removed oversized flat 'wlrope'/'wlscorch' cardboard strips — keep real 3D mooring bollards & shields below!
+  // Removed oversized flat 'wlrope'/'wlscorch' cardboard strips — keep real 3D mooring bollards, deck braziers & shields below!
   const pts: Array<[number, number]> = [];
-  for (let i = 0; i < 240 && pts.length < 14; i++) {
+  const brazierPts: Array<[number, number]> = [];
+  const isBoss = f.arena?.shape?.fixed?.id === 'wl_flagship';
+  // T4 返工：先沿安全靠水 / 靠墙边缘确定性布放 4–5 座铁架火盆（南北半场兼顾、镜头视野内清晰可见、绝不堵门与桥），
+  // 让冷月湿木甲板上处处有一圈圈分明的暖橙火光池（「冷的夜里有火」，和洛阳整城火海拉开）
+  if (ez && !isBoss) {
+    const g = ez.grid, midZ = (PLAY.z0 + PLAY.z1) * 0.5;
+    const cands: Array<{ x: number; z: number; pri: number }> = [];
+    for (let j = 1; j < g.nz - 1; j++) for (let i = 1; i < g.nx - 1; i++) {
+      const x = g.cx(i), z = g.cz(j);
+      if (z < PLAY.z0 + 1.0 || z > PLAY.z1 - 1.4 || x < PLAY.x0 + 0.9 || x > PLAY.x1 - 0.9) continue;
+      if (ez.doorway(x, z) || hitsPath(x, z)) continue;
+      const dPit = ez.pit(x, z), dWall = ez.wall(x, z);
+      if (dPit !== 1 && dWall !== 1) continue;
+      const X = M(x), Z = M(z);
+      if (w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) continue;
+      // 四周留足半米空地，绝不紧贴桥口或掩体
+      if (!w.has(X + 3, -1, Z) || !w.has(X - 3, -1, Z) || !w.has(X, -1, Z + 3) || !w.has(X, -1, Z - 3)) continue;
+      if (w.has(X + 5, 3, Z) || w.has(X - 5, 3, Z) || w.has(X, 3, Z + 5) || w.has(X, 3, Z - 5)) continue;
+      // 优先让主视野（|x| <= 7.5m）内南北两段甲板都分到火盆
+      const pri = (Math.abs(x) <= 7.2 ? 0 : 10) + (dPit === 1 ? 0 : 2) + hash(i, j, sd + 19);
+      cands.push({ x, z, pri });
+    }
+    cands.sort((a, b) => a.pri - b.pri);
+    let nS = 0, nN = 0;
+    for (const cd of cands) {
+      if (brazierPts.length >= 4) break;
+      const inS = cd.z >= midZ;
+      if (inS ? nS >= 2 : nN >= 2) continue;
+      if (brazierPts.some(([bx, bz]) => Math.hypot(bx - cd.x, bz - cd.z) < 5.2)) continue;
+      fireBasket(frame(w, cd.x, cd.z), 0, 0, 9, true);
+      brazierPts.push([cd.x, cd.z]);
+      pts.push([cd.x, cd.z]);
+      if (inS) nS++; else nN++;
+    }
+  }
+  for (let i = 0; i < 240 && pts.length < 16; i++) {
     const x = PLAY.x0 + 0.7 + hash(i, sd, 53) * (PLAY.x1 - PLAY.x0 - 1.4);
     const z = PLAY.z0 + 0.7 + hash(i, sd, 59) * (PLAY.z1 - PLAY.z0 - 1.4);
     const X = M(x), Z = M(z);
     if (w.has(X, 1, Z) || !w.has(X, -1, Z) || hitsPath(x, z)) continue;
+    if (ez && ez.doorway(x, z)) continue;
     if (!w.has(X + 5, -1, Z) || !w.has(X - 5, -1, Z) || !w.has(X, -1, Z + 5) || !w.has(X, -1, Z - 5)) continue;
     if (pts.some(([px, pz]) => Math.hypot(px - x, pz - z) < 2.6)) continue;
     const edgeWater = !w.has(X + 10, -1, Z) || !w.has(X - 10, -1, Z) || !w.has(X, -1, Z + 10) || !w.has(X, -1, Z - 10);
@@ -631,4 +671,16 @@ export function wulinEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
     }
     pts.push([x, z]);
   }
+  // T4 返工：火盆、灯笼与起火船骸各自在周围冷湿木甲板上投出一圈圈暖橙光池（两档清晰光圈，守住三角面预算）
+  if (ez) {
+    firePools(w, ez, CELL, {
+      yBand: [4, 32],
+      tint: 0xff9a34,
+      seamTint: 0x9e5018,
+      k: [0.78, 0.38, 0.38],
+      r: [2, 4, 4],
+      margin: 5,
+    });
+  }
+  void nearEdge;
 }
