@@ -9427,8 +9427,11 @@ export class ActShow {
       const sp = Math.hypot(f.vel.x, f.vel.z), d: [number, number] = sp > 1e-3 ? [f.vel.x / sp, f.vel.z / sp] : [-lp.nx, -lp.nz];
       const r = this.props.smashThrough(lp.s.x, lp.s.z, 0.08, d, sp, this.targets());
       if (r.broke) {
-        this.applyProps(r); f.vel.multiplyScalar(0.62); shake(0.12 * TUNE.shake);
+        const keep = Math.max(sp * 0.9, 9), vx = d[0] * keep, vz = d[1] * keep;
+        this.applyProps(r); shake(0.12 * TUNE.shake);
         if (r.hard) this.hitFoe(f, SLAM.dmg, f.pos.clone().addScaledVector(V3(d[0], 0, d[1]), f.d.r), { knock: 0, heavy: true, kind: 'school', stagger: isBoss(f) ? 0 : SLAM.stun });
+        // (the knock of it does not stop the body: it goes on through what gave way, with enough left to come out the far side)
+        if (f.hp > 0) { f.vel.x = vx; f.vel.z = vz; }
         return;
       }
     }

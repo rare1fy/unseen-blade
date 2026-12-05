@@ -332,7 +332,8 @@ export class Blocks {
         let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
         for (let k = 0; k < 4; k++) { const px = P[(v + k) * 3], pz = P[(v + k) * 3 + 2]; if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz; }
         if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-        let r = 0, gg = 0, b = 0; for (let k = 0; k < 4; k++) { r = Math.max(r, C[(v + k) * 3]); gg = Math.max(gg, C[(v + k) * 3 + 1]); b = Math.max(b, C[(v + k) * 3 + 2]); }
+        // (the mean of its corners: what the floor looks like there, shade and all)
+        let r = 0, gg = 0, b = 0; for (let k = 0; k < 4; k++) { r += C[(v + k) * 3] / 4; gg += C[(v + k) * 3 + 1] / 4; b += C[(v + k) * 3 + 2] / 4; }
         best = hex(r, gg, b); by = y;
       }
     }
@@ -383,7 +384,7 @@ export class Blocks {
     this.scarDirty = false;
     const root = this.host.root(); if (!root) return;
     if (!this.scarMesh) {
-      const g = new THREE.BufferGeometry(), N = (SCAR_MAX + 12) * 20;   // 5 faces a slab (never its underside)
+      const g = new THREE.BufferGeometry(), N = (SCAR_MAX + 12) * 24;   // 5 faces a slab (never its underside) + the dark gap round its foot
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
       g.setAttribute('aVox', new THREE.BufferAttribute(new Float32Array(N * 2), 2)); g.setAttribute('aOpen', new THREE.BufferAttribute(new Float32Array(N * 4).fill(1), 4)); g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(N * 2), 2));
       const I = new Uint16Array(N / 4 * 6); for (let q = 0; q < N / 4; q++) I.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
@@ -402,11 +403,15 @@ export class Blocks {
       // pops up a touch too high and settles; shrinks back into the floor when it is retired
       const k = Math.min(1, s.age / SCAR_POP), pop = s.out >= 0 ? Math.max(0, 1 - s.out / 0.4) : k < 1 ? k * 1.25 : 1 + 0.25 * Math.max(0, 1 - (s.age - SCAR_POP) / 0.1);
       const h = s.h * pop, x0 = s.x - s.hx, x1 = s.x + s.hx, z0 = s.z - s.hz, z1 = s.z + s.hz, y0 = s.y, y1 = s.y + h, cu = s.hx * 2 / CELL, cv = s.hz * 2 / CELL, ch = Math.max(0.2, h / CELL);
+      // the gap it was heaved out of: a dark square edge round its foot, half a cell wide (what makes it read on a floor of its own colour)
+      const e = CELL / 2 * Math.min(1, pop), yg = s.y + 0.006, dr = s.r * 0.36, dg = s.g * 0.36, db = s.b * 0.38;
+      face([[x0 - e, yg, z0 - e], [x0 - e, yg, z1 + e], [x1 + e, yg, z1 + e], [x1 + e, yg, z0 - e]], [0, 1, 0], cv + 1, cu + 1, dr, dg, db);
+      const sr = s.r * 0.74, sg = s.g * 0.74, sb = s.b * 0.76;
       face([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]], [0, 1, 0], cv, cu, s.r, s.g, s.b);
-      face([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [1, 0, 0], ch, cv, s.r, s.g, s.b);
-      face([[x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0]], [-1, 0, 0], ch, cv, s.r, s.g, s.b);
-      face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], cu, ch, s.r, s.g, s.b);
-      face([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], cu, ch, s.r, s.g, s.b);
+      face([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [1, 0, 0], ch, cv, sr, sg, sb);
+      face([[x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0]], [-1, 0, 0], ch, cv, sr, sg, sb);
+      face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], cu, ch, sr, sg, sb);
+      face([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], cu, ch, sr, sg, sb);
     }
     g.setDrawRange(0, v / 4 * 6); this.scarMesh.visible = v > 0;
     for (const name of ['position', 'normal', 'color', 'aVox', 'aSize']) { const a = g.attributes[name] as THREE.BufferAttribute; dirtyRange(a, 0, v * a.itemSize); }
