@@ -154,6 +154,8 @@ export class RoomPieces {
   plates: Plate[] = []; wheels: Wheel[] = [];
   private plateGates: Piece[] = [];
   private copper: LiquidCopper[] = [];
+  /** Surge all molten copper basins bright orange-gold (used at the Phase-2 arena collapse climax). */
+  flareCopper(strength = 1.0) { for (const c of this.copper) c.triggerFlare(strength); }
   /** the floor's zones with everything shut, as at the start (a door's cells are −1) */
   readonly zone0: Int16Array;
   private order: number[] = []; private got = 0; private seqT = -1; private seqDone = false; private bellsCalm = 0; private replayT = 0;
@@ -225,11 +227,27 @@ export class RoomPieces {
   }
   *buildSteps(style: WallStyle, seed: number) {
     const { sp, grid } = this;
-    for (const p of sp.pits) if (p.kind === 'molten') {
+    const moltenPits = sp.pits.filter(p => p.kind === 'molten');
+    if (moltenPits.length) {
       yield;
-      const liquid = new LiquidCopper(p, sp.bridges, seed);
-      this.root.add(liquid.mesh);
-      this.copper.push(liquid);
+      const primary = new LiquidCopper(moltenPits[0], sp.bridges, seed, {
+        allPits: moltenPits,
+        name: 'moltenSurface',
+        canBubble: (x, z) => grid.pitAt(x, z) === 'molten',
+      });
+      this.root.add(primary.mesh);
+      this.copper.push(primary);
+      if (moltenPits.length > 1) {
+        yield;
+        const sub = new LiquidCopper(moltenPits[1], sp.bridges, seed + 19, {
+          extraPits: moltenPits.slice(2),
+          allPits: moltenPits,
+          name: 'moltenSubSurface',
+          canBubble: (x, z) => grid.pitAt(x, z) === 'molten',
+        });
+        this.root.add(sub.mesh);
+        this.copper.push(sub);
+      }
     }
     const fx = sp.fixed!;
     const zoneAt = (x: number, z: number) => { const i = grid.ix(x), j = grid.iz(z); return i < 0 || j < 0 || i >= grid.nx || j >= grid.nz ? -1 : this.zone0[j * grid.nx + i]; };

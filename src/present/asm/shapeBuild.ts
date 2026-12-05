@@ -115,6 +115,19 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
         const brokenEnd = Math.floor((s0 + s1) / 2);
         palaceWall(frame(c.w, 0, 0), s0, s1, b0, b1, 56,
           { drops: [[s0, brokenEnd, 42]], seed, plaster: 0.95 });
+      } else if (sp.fixed?.id === 'mint' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
+        // Elevated mint dais north rim: cool dark-slate low stone balustrade + forged iron rail (unobstructed vista of burning Luoyang!)
+        for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x262b32);
+        box(s0, 0, b0, s1, 4, b1, 0x2a3038);
+        box(s0, 5, b0, s1, 6, b1, 0x38404a);
+        box(s0, 7, b0 + 1, s1, 7, b1 - 1, 0x4a5360);
+        // Spaced low stone bollards + forged iron tie bar (max y = 10 => 0.70m, never blocks combat or vista)
+        for (let x = s0 + 2; x <= s1 - 2; x += 24) {
+          box(x - 2, 0, b0, x + 2, 9, b1, 0x363e48);
+          box(x - 2, 10, b0, x + 2, 10, b1, 0x525c6a);
+          box(x - 1, 11, b0 + 1, x + 1, 11, b1 - 1, LY.iron);
+        }
+        box(s0, 9, b0 + 2, s1, 9, b1 - 2, LY.iron);
       } else wallPiece(box, plan.style, run.along, s0, s1, b0, b1, h, r, salt++);
     }
     if (southGateX != null) {
@@ -122,12 +135,27 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
     }
   }
   // (the gates sit on the walls' line: a shaped room's walls stand right on the floor's edge, no gap)
-  for (const q of plan.gates) gateFrame(box, plan.style, q, T, 0, plan.banners !== false);
+  for (const q of plan.gates) {
+    if (sp.fixed?.id === 'mint' && q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2) {
+      // Open low stone threshold + paired flanking short stone bollards for the mint north cliff exit (never blocks the burning city!)
+      const cA = M(q.x), half = Math.round(M(q.w) / 2), b0 = M(q.z) - T, b1 = b0 + T - 1;
+      box(cA - half - 2, -1, b0 - 1, cA + half + 2, -1, b1 + 1, 0x48505a);
+      for (const s of [-1, 1]) {
+        const ax = cA + s * (half + 2);
+        box(ax - 2, 0, b0, ax + 2, 11, b1, 0x363e48);
+        box(ax - 2, 12, b0, ax + 2, 12, b1, 0x525c6a);
+        box(ax - 1, 13, b0 + 1, ax + 1, 14, b1 - 1, LY.iron);
+      }
+      continue;
+    }
+    gateFrame(box, plan.style, q, T, 0, plan.banners !== false);
+  }
   const flood = sp.fixed?.id === 'fallen_hall' ? sp.pits.find(p => p.kind === 'flood') : undefined;
+  const moltenPits = sp.pits.filter(p => p.kind === 'molten');
   for (const p of sp.pits) {
     c.earthHole?.(p.x0, p.z0, p.x1, p.z1);
     if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
-    else pit(c, box, p, p.kind, sp.box);
+    else pit(c, box, p, p.kind, sp.box, moltenPits);
   }
   for (const q of sp.bridges) {
     const k = sp.pits.find(p => p.x0 < q.x1 && p.x1 > q.x0 && p.z0 < q.z1 && p.z1 > q.z0)?.kind;
@@ -182,7 +210,7 @@ function collapsedFloor(c: Ctx, box: B, p: Rect, channel?: Rect) {
 
 /** a pit: the ground cells taken out, a bed below; water: a stone kerb round the edge going down to a dark plane 0.2 m below the floor;
  *  a gully (深沟): two earth ledges stepping in and down, black at the bottom 0.8 m down */
-function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect) {
+function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Rect[]) {
   const X0 = M(p.x0), X1 = M(p.x1) - 1, Z0 = M(p.z0), Z1 = M(p.z1) - 1;
   const rim = (y0: number, y1: number, k: number, col: number) => { for (const [a0, b0, a1, b1] of [[X0 + k, Z0 + k, X1 - k, Z0 + k], [X0 + k, Z1 - k, X1 - k, Z1 - k], [X0 + k, Z0 + k, X0 + k, Z1 - k], [X1 - k, Z0 + k, X1 - k, Z1 - k]]) box(a0, y0, b0, a1, y1, b1, col); };
   box(X0, -1, Z0, X1, -1, Z1, null);
@@ -191,7 +219,7 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect) {
     box(X0, -9, Z0, X1, -9, Z1, PAL.stoneD);
     rim(-8, -2, 0, PAL.stoneW);
   } else if (kind === 'molten') {
-    castPit(c, p, room);
+    castPit(c, p, room, moltenPits);
   } else if (kind === 'poison') {
     // Toxic emerald-jade bubbling swamp mire (北二 · 毒雾药坞 exclusive terrain pit!)
     box(X0, -13, Z0, X1, -13, Z1, 0x0b1c12);
@@ -250,22 +278,22 @@ function bridge(box: B, q: Rect, kind: 'water' | 'ditch' | 'molten' | 'poison', 
       for (const x of [Math.round(X0 + (X1 - X0) / 3), Math.round(X0 + (X1 - X0) * 2 / 3)]) for (const z of [Z0 + 1, Z1 - 1]) box(x, -13, z, x, -3, z, 0x242c1e);
     }
   } else if (kind === 'molten') {
-    // Heavy firebrick/stone foundry bridge with piers grounded into the molten pit bed (y = -11)
-    box(X0, -11, Z0, X1, -3, Z1, 0x7a3c24);
-    box(X0, -2, Z0, X1, 0, Z1, LY.stoneDD);
+    // Heavy cool-slate foundry bridge with dark stone kerbs & piers grounded into the molten pit bed (y = -11)
+    box(X0, -11, Z0, X1, -3, Z1, 0x6e3618);
+    box(X0, -2, Z0, X1, 0, Z1, 0x2a2f36);
     if (alongZ) {
-      for (let z = Z0; z <= Z1; z += 30) box(X0 + 2, 0, z, X1 - 2, 0, Math.min(z + 28, Z1), LY.stone);
+      for (let z = Z0; z <= Z1; z += 30) box(X0 + 2, 0, z, X1 - 2, 0, Math.min(z + 28, Z1), 0x4b535e);
       for (const x of [X0, X1 - 1]) {
-        box(x, 1, Z0, x + 1, 3, Z1, LY.slag);
+        box(x, 1, Z0, x + 1, 3, Z1, 0x262b32);
         for (let z = Z0 + 5; z < Z1 - 2; z += 44) {
           box(x, 4, z, x + 1, 8, z + 2, LY.iron);
           box(x, 9, z, x + 1, 9, z + 2, LY.copper);
         }
       }
     } else {
-      for (let x = X0; x <= X1; x += 30) box(x, 0, Z0 + 2, Math.min(x + 28, X1), 0, Z1 - 2, LY.stone);
+      for (let x = X0; x <= X1; x += 30) box(x, 0, Z0 + 2, Math.min(x + 28, X1), 0, Z1 - 2, 0x4b535e);
       for (const z of [Z0, Z1 - 1]) {
-        box(X0, 1, z, X1, 3, z + 1, LY.slag);
+        box(X0, 1, z, X1, 3, z + 1, 0x262b32);
         for (let x = X0 + 5; x < X1 - 2; x += 44) {
           box(x, 4, z, x + 2, 8, z + 1, LY.iron);
           box(x, 9, z, x + 2, 9, z + 1, LY.copper);

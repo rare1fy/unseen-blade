@@ -1,0 +1,161 @@
+# T7 首领场样板：洛阳铸钱场（`mint` / `ly_mint` · 飞熊校尉 阎虎）
+
+> 分支：`feat/art-boss-mint` · 目标：以「远 / 大 / 变」三字把洛阳铸钱场打造成《无锋》第一座可供后续三座首领场复用的标杆首领战舞台。
+
+---
+
+## 一、三字改造成果
+
+### 1. 远（高台敞口 + 三层纯体素燃烧洛阳 + 进场亮相镜头）
+- **北侧敞口高台**：[roomMaps.ts](../../src/present/asm/roomMaps.ts) 将 `mint`（22×19）北侧高炉/厚墙彻底敞开为 14 格宽（27.4 m）视野缺口，仅在西北角保留熔炼高炉基座（`c0..3 r0..5`）、东北角改建风箱绞盘残楼（`c18..21 r0..5`）。
+- **低石栏与落差**：[shapeBuild.ts](../../src/present/asm/shapeBuild.ts) 为 `mint` 北边生成 8–11 体素（0.56–0.77 m）低石栏与矮铁栏杆，北门 `E` 改为无檐石阙短柱，彻底消除对远景天际线的遮挡；[ly_mint.ts](../../src/present/asm/luoyang/ly_mint.ts) 在 `PLAY.z0` 处精准切出 9.6 m 垂直台崖。
+- **三层纯体素火城**：[mint_vista.ts](../../src/present/asm/luoyang/mint_vista.ts) 构建 9.6 m 夯土砌石悬崖、两条跌落崖底的熔铜飞瀑与三层纯体素远景——近景焦毁宫檐与断椽、中景成片燃烧坊市与量化跳格体素火团（`VoxelCityFire`，0 透明渐变雾与平滑火舌）、远景汉代南宫大殿与双阙城垣剪影映于绯红夜空（整套远景合并为 `mintVistaCity` / `mintVistaGlow` / `mintCityFire` 3 个 Mesh）。
+- **进场亮相镜头**：[mintSetpiece.ts](../../src/present/act/mintSetpiece.ts) 在进场后（加载帘幕完全退去时）播放约 2.25 s 过肩低机位镜头，自刘白身后俯瞰铜人、高炉与三层火城再平滑升回战斗视角，0.25 s 后任意动作键可跳过，且不触发误暂停。
+
+### 2. 大（十几米半熔汉代十二金人 + 铁链 + 真实掩体/可跳上巨掌）
+- **十二金人雕塑**：[mintSetpiece.ts](../../src/present/act/mintSetpiece.ts) 采用 `COL_VOX = 0.14 m` 块状体素塑造场中偏北横卧的半熔铜人（东西跨度约 13 m）：
+  - **铠甲躯干**：汉代札甲横纹与铜质束带，西侧腰口锯开并泛暗红熔橙、沿南侧坡面垂直滴落熔铜流柱，避免二阶段塌陷后悬空。
+  - **可跳上巨掌**：西延摊平的青铜手掌（高约 0.68 m）注册为真实 `cover` 碰撞体，刘白可直接跳上站立或绕掌闪避。
+  - **可滚落巨首**：3.36 m 高平脸方耳束发冠汉代武士俑巨首，一阶段被两条粗锻铁链锚定于东侧，与躯干共同构成开场掩体。
+
+### 3. 变（阎虎 60% 血二阶段塌陷转场 + 四岛两梁 + 高对比预警）
+- **可塌地面标记 `,`**：[roomShape.ts](../../src/present/asm/roomShape.ts) 与 [roomMaps.ts](../../src/present/asm/roomMaps.ts) 新增 `,` 字符（一阶段为可通行石板、二阶段塌陷为 `molten` 熔铜池），保留 `sp.pits[0]` 为原敞口熔铜槽以兼容全部既有地图测试。
+- **单 DrawCall 熔铜合批与无缝接缝**：[molten.ts](../../src/present/asm/luoyang/molten.ts) 与 [puzzles.ts](../../src/present/act/puzzles.ts) 将多块次级塌陷熔铜池合批至单个 `LiquidCopper`（`moltenSubSurface`），并在相邻熔铜矩形的公共内边省略石埂与焦壳，塌陷后形成一整片连贯熔铜湖。
+- **约 3.25 s 崩坏演出**：[enemy.ts](../../src/present/act/enemy.ts) / [ly_ai.ts](../../src/present/act/foes/ly_ai.ts) 在阎虎进入二阶段（60% 血）时触发 `onBossPhase2` → `mintSetpiece.startShift()`：
+  1. 镜头拉高拉远俯瞰全场，演出期间主角无敌（不闪烁）且可随时按键跳过；
+  2. 0.55 s 锚定巨首的铁链崩断并飞溅铁屑火花；
+  3. 0.58–1.85 s 巨首沿东侧石梁弹跳滚落至南岛新掩体位 `(3.05, 0, 8.65)` 并更新碰撞与寻路；
+  4. 0.95 s 起移除静态石板（`mintFloorStatic`），通过既有 `blocks.addFloor` + `blocks.sink` 由北向南分 5 波先亮先抖后逐排坠入熔铜，留下北/南/西/东四座岛与 `c7`/`c14` 两道窄石梁；
+  5. 演出结束 `ensureHeroSafe()` 保证刘白必落安全岛（绝不陷在熔铜或滚落巨首内）。
+- **二阶段战斗适配**：[show.ts](../../src/present/act/show.ts) 允许二阶段阎虎踩熔铜直行并扬起火星；[tele.ts](../../src/present/act/tele.ts) 在 `mint` 启用 `setTeleHighContrast(true)`（冷白高对比边线 + 深暗底衬），在亮橙熔铜面上清晰可读；落入熔铜维持非致命 −8 HP 并闪回岸边。
+
+---
+
+## 二、修改文件一览
+
+| 文件 | 变更说明 |
+|---|---|
+| `src/present/asm/roomShape.ts` | `FixedPlan` 新增 `collapsible` 字段，`FloorGrid` 初始将其视为平地 |
+| `src/present/asm/roomMaps.ts` | 新增 `,` 字符；重排 `mint` 22×19 布局（敞口北崖、西北高炉、东北绞盘楼、四岛两梁与可塌熔铜区） |
+| `src/present/asm/shapeBuild.ts` | `mint` 北沿改低石栏 + 矮铁栏、北出口改矮石阙短柱 |
+| `src/present/asm/assemble.ts` | `mint` 跳过北侧默认地标/后排槽位与填边 |
+| `src/present/asm/luoyang/molten.ts` | `castPit` 支持跳过共享熔铜内边石埂；`LiquidCopper` 支持多矩形合批 |
+| `src/present/asm/luoyang/mint_vista.ts` | 新增：9.6 m 台崖、双熔铜瀑布、三层纯体素燃烧洛阳与 `VoxelCityFire` |
+| `src/present/asm/luoyang/ly_mint.ts` | 更新 `MINT_MOOD`（绯红夜空、去月盘、通透雾距），接入 `buildMintVista`（保留非 `mint` 组装测试回退） |
+| `src/present/asm/luoyang/ly_infill.ts` | `mintHall` 西北角砌完整高炉、东北角砌风箱绞盘残楼 |
+| `src/present/act/puzzles.ts` | 合并次级熔铜池至单实例 `moltenSubSurface` |
+| `src/present/act/mintSetpiece.ts` | 新增：十二金人躯干/手掌/巨首、铁链、静态/波浪塌陷石板、进场与二阶段演出 |
+| `src/present/act/tele.ts` | 新增 `setTeleHighContrast`（熔铜背景冷白高对比预警边线） |
+| `src/present/act/enemy.ts`、`src/present/act/foes/ly_ai.ts` | 接入 `onBossPhase2` 回调（仅在阎虎切二阶段触发，不改动其招式与数值） |
+| `src/present/act/show.ts` | 集成 `MintSetpiece` 生命周期、防误暂停、阎虎二阶段涉熔铜、`__dh.mintState/mintShift`、bot 涉熔铜避坑逻辑 |
+| `tests/roomMaps.test.ts` | 允许字符集补充 `,` |
+
+> **预烘焙提示**：`mint` 场景布局、北崖敞口与远景已重构，**主干合入前需重新烘焙 `mint` 的预烘焙场景包（scenery pack）**；本分支未触碰离线烘焙产物。
+
+---
+
+## 三、性能对比（1280×720，`px=1`，实机真 GPU）
+
+| 指标 | 改造前基线 (`before`) | 改造后 · 一阶段 | 改造后 · 二阶段（四岛+熔铜海） | 相对基线变化 |
+|---|---:|---:|---:|---:|
+| `__dh.stats()` Draw Calls | 72 | 60–63 | 62 | **−14% ~ −12.5%** |
+| `__dh.stats()` 三角面数 | 87,506 | 63,230–69,904 | 57,344 | **−34.5% ~ −20.1%** |
+| `__dh.perf(60)` 总 Draw Calls | 66 | 62 | 68 | **−6.1% ~ +3.0%** |
+| `__dh.perf(60)` 总三角面数 | 78,851 | 66,567 | 65,427 | **−17.0% ~ −15.6%** |
+| `__dh.perf(60)` `world` GPU | 0.71 ms | 0.45 ms | 0.53 ms | **−36.6% ~ −25.4%** |
+| `__dh.perf(60)` 总 GPU 耗时 | 1.50 ms | 0.93 ms | 0.86 ms | **−42.7% ~ −38.0%** |
+| 场景点光源数（上限 12） | — | 8 | 8 | 符合上限 |
+
+所有指标均显著优于「≤ 基线 +25%」红线，实测总三角面与 GPU 耗时均低于改造前基线。
+
+---
+
+## 四、测试与实机验收结果
+
+- `npm run typecheck`：**通过（0 错误）**
+- `npx vitest run tests/roomMaps.test.ts tests/airwalls.test.ts tests/roomShape.test.ts`：**307 / 307 通过**
+- `ASM_LOCALE=ly_mint npx vitest run tests/asm.test.ts`：**3 / 3 通过**（24 组布局，`slots empty >50%: none`）
+- `npx vitest run tests/act.test.ts`：**27 / 28 通过**（唯一失败为 `main` 已有 `vigStage` 断言，与本次改动无关）
+- 实机 `__dh.boss(1)` 全流程：
+  - 进场亮相镜头完整无黑屏、可跳过；
+  - 一阶段战斗与二阶段 60% 血崩坏演出（断链 → 巨首滚落南岛 → 北向南塌陷成四岛两梁）触发与落地安全正常；
+  - 故意跳入熔铜池实测：`hpBefore=80 → hpAfter=72`（精准 −8 非致命扣血 + 闪回安全南岛岸边 `[0, 12.2]`）；
+  - 二阶段开启 `__dh.bot(true)` 成功在四岛与两石梁间周旋并击杀阎虎（`bossDead: true`），不卡死；
+  - 全程控制台 **0 error**。
+
+---
+
+## 五、已知不足与后续可精修项
+
+1. **熔铜材质在 ACES 下的暖粉色偏**：`LiquidCopper` 复用既有 `toneMapped: false` 橙红底色（与 `before.png` 一致），在大面积展开的二阶段熔铜海中偏洋红/暖粉，后续若全洛阳统一调色可把 `molten.ts` 中主色往深熔金橙微调。
+2. **中景火团密度**：`VoxelCityFire` 当前共 15 处体素火团、偏克制以保 0.9 ms GPU 预算，若后续高画质档希望火势更烈，可按档位增配 6–8 处远端火星柱。
+3. **预烘焙包**：如上所述，`mint` 离线预烘焙场景包需在合并前重新跑一次烘焙工具。
+
+---
+
+## 六、验收素材路径
+
+所有截图与录像均位于 `%TEMP%\ub_art\mint\`（`C:\Users\liufengyun\AppData\Local\Temp\ub_art\mint\`）：
+- `intro.webm` 与 `intro_sheet.jpg`（进场亮相镜头 6 格预览）
+- `p1_fight.png`（一阶段实机战斗，1280×720）
+- `shift.webm` 与 `shift_sheet.jpg`（二阶段崩坏演出 12 格预览）
+- `p2_fight.png`（二阶段四岛熔铜实机战斗，1280×720）
+- `before_after.jpg`（同角度改前 vs 改后拼接对照）
+- `vista.png`（高台北栏俯瞰三层燃烧洛阳）
+
+---
+
+## 七、返工二版（V2）美术全面精修记录（2026-12-05）
+
+针对一版「结构过关、美术未到位」的验收意见，按五项顺序逐一返工并实机逐图核验：
+
+### 1. 铜水与远景火的颜色、质感与光照（根治偏粉/果冻块）
+- **根因修复（[post.ts](../../src/present/look/post.ts)）**：定位到一版铜水与火在色调映射后偏洋红/生肉粉的真正根因——`post.ts` 中先做 `uSat > 1` 饱和度拉升再进 `aces(col)`，高饱和橙色的蓝通道被拉为负值，而未钳制的 `aces(x)` 二次项把负蓝值翻转为正蓝（最高 +0.49），直接把纯橙扭成洋红粉。在 `aces(x)` 入口加入 `vec3 p = max(x, vec3(0.0))` 后彻底根治。
+- **三色阶熔铜 + 浮壳板 + 按格流动（[molten.ts](../../src/present/asm/luoyang/molten.ts)）**：
+  - 实测截屏取色（见 `copper_swatch.png`）：浮壳暗板 `#2A262F`（V=18%），**一阶暗红橙底 `#D77746`（H=20.3°）**、**二阶亮橙流带 `#E7B151`（H=38.4°）**、**三阶金黄芯 `#EAD657`（H=51.8°，仅占约 11% 面积）**，主色严格落在 20°～40° 橙金区、零白色碎斑与噪点；
+  - 表面改为大块暗红近黑结壳板（4×3～5×4 格）浮在发亮正交熔铜缝上，缝内亮带与一阶段中槽均按 3.8 Hz 节拍逐格移位；
+  - 去掉一阶段隐含塌陷坑周边在地面染出的土黄边带，改由 3 盏橙色熔铜点光（`0xff7c14`，上限 3 盏）+ `hemiGround: 0x98420a` 为岛沿、铜人下沿、阎虎与刘白下半身打出真实橙色边光。
+- **三层火城去霓虹条 + 聚焦四处大火与体素烟柱（[mint_vista.ts](../../src/present/asm/luoyang/mint_vista.ts)）**：
+  - 撤掉所有挂在 `glowMesh` 上像电子霓虹线的屋檐亮条，改在 `staticMesh` 上仅对紧邻大火的屋顶侧檐做受光暖橙着色；
+  - 远景火收敛为 4 处成片大火，由暗红橙底块 → 亮橙中段 → 更小更稀的金黄顶端方块组成，按 6 Hz（10 帧/拍）逐格上跳，每处大火上方升起成团错落的深灰体素烟柱（无 45° 斜线阶梯）。
+
+### 2. 冷灰石板台面与战斗可读性（[ly_mint.ts](../../src/present/asm/luoyang/ly_mint.ts)、[shapeBuild.ts](../../src/present/asm/shapeBuild.ts)、[mintSetpiece.ts](../../src/present/act/mintSetpiece.ts)、[tele.ts](../../src/present/act/tele.ts)）
+- 铸钱高台全部石板、北栏杆、石桥及一阶段静态塌陷盖板统一改为冷调深灰石板（`0x434a54` / `0x3e454e`，极淡石缝 `0x323842`），暖色完全让给熔铜、炉火与铜人断口；二阶段每座岛边缘压出一圈 3 体素宽深色石沿（`0x22272f`），岛间跳跃间隙一目了然。
+- 一阶段熔铜仅保留单格横槽（`roomMaps.ts` 调整为单行 `~` 槽），画面下方不再被大面积熔铜占据；`p1_fight.png` 缩至 320px 宽时，铜人、橙色铜水、阎虎、刘白与冷白描边预警依然一眼辨识。
+
+### 3. 汉代十二金人雕塑重做并北移（[mintSetpiece.ts](../../src/present/act/mintSetpiece.ts)）
+- 整体移至北侧三分之一（`z = -16.6..-10.8`），南侧三分之二完全敞开供阎虎冲锋；锚定铁链改为沿 X/Z 正交布置，彻底消除一版的斜线阶梯感。
+- 彻底去掉浅卡其绿条纹与平顶方盒盖：改为暗青铜本色（`0x413a2d`）+ 暖铜受光面（`0x6e5c3e`）+ 凹处铜绿氧化（`0x225448`）+ 烤火橙边（`0x823b14`/`0xb65616`）。
+- 雕塑出清晰躺卧人形：**后仰微歪的汉代束发梁冠巨首**（额、眉弓、两道闭合横眼缝、鼻梁、颧骨、长耳、收颌，二阶段滚落南岛后同样后仰朝镜头可读）→ **双宽肩 + 交领右衽胸甲** → **大块两色阶札甲躯干 + 铸铜腰带** → **朝向熔铜沟发光流铜的锯断腰口** → **伸出的铠甲巨臂与掌心朝上、五指分段分开的巨掌**（刘白可直接跳站掌心）。
+
+### 4. 二阶段崩坏转场强化（[blocks.ts](../../src/present/act/blocks.ts)、[mintSetpiece.ts](../../src/present/act/mintSetpiece.ts)、[puzzles.ts](../../src/present/act/puzzles.ts)）
+- 塌陷预警改用 `quietWarn`（清晰冷白细边 + 极淡暖橙底，不再整排发白盖画面）；
+- `blocks.sink` 新增 `tumble` + `splash`：每块 6 体素（0.42 m）厚的深灰石板先微翘再翻滚沉入熔铜，入池瞬间炸起橙金体素水花方块；
+- 第 6 波全部沉没的瞬间（`t = 2.72 s`）触发 `flareCopper(1.0)` + 全池升腾余烬热浪方块，镜头定格停半拍（`2.70–3.30 s`），形成整段最具冲击力的一帧。
+
+---
+
+## 八、V2 性能实测、测试与验收素材
+
+### 性能对比（1280×720，`px=1`，实机真 GPU）
+
+| 指标 | 改造前基线 (`before`) | V2 · 一阶段 | V2 · 二阶段（四岛+熔铜海） | 相对基线变化 |
+|---|---:|---:|---:|---:|
+| `__dh.perf(60)` 总 Draw Calls | 66 | 52（清怪后稳态） | 72 | **−21.2% ~ +9.1%** |
+| `__dh.perf(60)` 总三角面数 | 78,851 | 51,193–69,745 | 60,811 | **−35.1% ~ −11.5%** |
+| `__dh.perf(60)` `world` GPU | 0.71 ms | 0.74 ms | 0.65 ms | **−8.5% ~ +4.2%** |
+| `__dh.perf(60)` 总 GPU 耗时 | 1.50 ms | 1.37 ms | 1.15 ms | **−23.3% ~ −8.7%** |
+| 场景点光源数（上限 12） | — | 8 | 8 | 符合上限 |
+
+### V2 测试与实机验收
+- `npm run typecheck`：**通过（0 错误）**
+- `npx vitest run tests/roomMaps.test.ts tests/airwalls.test.ts tests/roomShape.test.ts`：**307 / 307 全部通过**
+- `ASM_LOCALE=ly_mint npx vitest run tests/asm.test.ts`：**3 / 3 通过**
+- `npx vitest run tests/act.test.ts`：**27 / 28 通过**（唯一红为 `main` 既有 `vigStage` 断言）
+- 实机 `__dh.boss(1)` 全流程：进场亮相、一阶段战斗、二阶段翻沉转场与定格、落铜扣血（`80 → 72`，安全回南岛 `[0, 12.2]`）、二阶段 `__dh.bot(true)` 独立击杀阎虎（`bossAlive: false`），全程控制台 **0 error**。
+
+### V2 验收图清单（`%TEMP%\ub_art\mint\`，旧版已归档至 `v1\`）
+- `p1_fight.png`、`p2_fight.png`、`vista.png`、`colossus.png`
+- `intro.webm`、`intro_sheet.jpg`（6 帧）、`shift.webm`、`shift_sheet.jpg`
+- `copper_swatch.png`（熔铜与体素火 2× 局部放大 + 三色阶实测 HEX/RGB/HSV 色值）
+- `V1_V2.jpg`（V1 与 V2 的 `p1_fight` / `p2_fight` 并排对照）

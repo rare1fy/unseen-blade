@@ -158,6 +158,7 @@ import { Hero, QI_LINK, type HeroWorld } from './hero';
 import { Tutorial, type LessonId } from './tutorial';
 import { HeardOpening, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening, HEARD_WALK_SPEED, HEARD_WALK_DIST, type Lure } from './heardOpening';
 import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './giantHand';
+import { MintSetpiece } from './mintSetpiece';
 import { RewardFeed } from './rewardFeed';
 import { Duel, type DuelHost } from './qte';
 /** 11-17: the 刀谱 links the first few openings of which are slowed down to teach them (二段跳 is no link; 穿风斩 / 劈山 / 回锋斩 are known from the start) */
@@ -175,7 +176,7 @@ import './foes/xp_ai';
 { const STAND: Record<string, string> = { ly_halberd: 'hj_blade', ly_rider: 'hj_brute', ly_shield: 'hj_brute', ly_xbow: 'hj_archer', ly_torch: 'hj_taoist', ly_looter: 'hj_mob', ly_boss: 'hj_boss',
     xp_assassin: 'hj_blade', xp_needle: 'hj_archer', xp_frost: 'hj_taoist', xp_diver: 'hj_mob', xp_chain: 'hj_brute', xp_conscript: 'hj_mob', xp_boss: 'hj_taoist' };
   for (const d of Object.values(EDEFS)) for (const m of [d.model, d.elite, ...(d.alt ?? [])]) if (m && !ROSTER.some(x => x.id === m)) { const base = ROSTER.find(x => x.id === (STAND[m.replace(/_(e|b)$/, '')] ?? 'hj_blade')); if (base) ROSTER.push({ ...base, id: m }); } }
-import { inside } from './tele';
+import { inside, setTeleHighContrast } from './tele';
 import { spawnFoe, updateFoe, damageFoe, type Foe, type FoeWorld, type EKind, Arrow } from './enemy';
 import { EDEFS, isBoss, isRangedFoe, lowAttack, trimShadows, dropTeles, UNSTICK } from './enemy';   // wp/foes: the boss bar / banner / death and the bot's jump read these
 import { BOONS, ARCH_INFO, archCounts, archTier, applyBoon, drawBoons, upgradeBoon, boonCount, upgradableBoons, freshBoons, BOON_CAP, returnCard, TIER_NAMES, newPerks, tierOf, hasBoon, v, v2, isBladeHit, type Archetype, type Perks, type Boon, type BoonPick } from './boons';
@@ -649,6 +650,7 @@ export class ActShow {
   private giantHand: GiantHandSequence | null = null;
   private giantHandModel: GiantHandRig | null = null;
   private giantHandCam: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
+  private mintSetpiece: MintSetpiece | null = null;
   private proAhead: ProJob | null = null;
   private dropPro() {
     const j = this.proAhead; this.proAhead = null;
@@ -5587,6 +5589,8 @@ export class ActShow {
       // 12-05 T6: Giant Hand switch (default true) & direct preview in Cui Manor snowy courtyard
       giantHandOn: (on?: boolean) => { if (on != null) setGiantHand(on); return giantHandOn(); },
       giantHandState: () => this.giantHand ? { active: this.giantHand.active, t: +this.giantHand.t.toFixed(2), dropIdx: this.giantHand.dropIdx, blackedOut: this.giantHand.blackedOut, locksInput: this.giantHand.locksInput, phase: this.phase, hp: this.hero?.hp ?? 0 } : { active: false, phase: this.phase, hp: this.hero?.hp ?? 0 },
+      mintState: () => this.mintSetpiece?.state() ?? null,
+      mintShift: () => { this.mintSetpiece?.startShift(); return this.mintSetpiece?.state() ?? null; },
       giantHand: (arg?: boolean | 'model' | 'only') => {
         if (typeof arg === 'boolean') { setGiantHand(arg); return giantHandOn(); }
         const startInCourt = async () => {
@@ -6560,6 +6564,7 @@ export class ActShow {
     this.heard?.dispose(); this.heard = null; this.heardWalk = false; this.heardArrive = null;
     this.giantHand?.dispose(); this.giantHand = null; this.giantHandCam = null;
     this.giantHandModel?.dispose(); this.giantHandModel = null;
+    this.mintSetpiece?.dispose(); this.mintSetpiece = null; setTeleHighContrast(false);
     if (this.allyGen) { this.allyGen.dispose(); this.allyGen = null; }
     if (this.generalEvent) { this.generalEvent.dispose(); this.generalEvent = null; }
     this.duelGen = null;
@@ -6759,6 +6764,29 @@ export class ActShow {
       }
     }
     this.hud.flask.set({ hp: this.hero.hp, maxHp });
+    // 12-05 首领场样板：洛阳铸钱场（高台远景 + 半熔铜人 + 进场亮相镜头 + 二阶段崩坏转场）
+    if (this.arena?.shape?.fixed?.id === 'mint' && this.stage && this.grid) {
+      setTeleHighContrast(true);
+      this.mintSetpiece = new MintSetpiece({
+        root: this.stage.root,
+        sp: this.arena.shape,
+        grid: this.grid,
+        solids: this.solids,
+        blocks: this.blocks,
+        refreshNav: () => this.refreshGridBlocks(),
+        heroPos: () => this.hero.pos,
+        placeHeroSafe: (x, z) => {
+          this.hero.pos.set(x, 0, z);
+          this.hero.vel.set(0, 0, 0);
+          this.hero.y = 0; this.hero.vy = 0;
+          this.heroSafePos.set(x, 0, z);
+          this.hero.a.place(this.hero.pos, this.hero.a.yaw);
+        },
+        bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
+        setHeroInv: s => { if (this.hero) this.hero.inv = s; },
+        flareCopper: s => this.pieces?.flareCopper(s),
+      }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+    }
     this.cam.set(this.hero.pos.x, 0, this.hero.pos.z); shot('act', () => this.camPose(), { cut: true, speed: 8 });
     after(0.05, () => this.music());
     if (isYard) { yield* this.openYard(); return; }
@@ -6879,13 +6907,15 @@ export class ActShow {
       this.log.push(`room ${this.room} ${spec.locale} pro_bridge`);
       return;
     }
-    // walk in from the front of the room, then the first wave
+    // walk in from the front of the room, then the first wave (mint uses its 2.25s over-the-shoulder reveal before wave 1)
     const h = this.hero; this.introT = 0;
-    after(1.1, () => {
-      if (this.hero !== h || this.phase !== 'intro' || this.heardWalk) return;   // (12-05: the black walk is an 'intro' too — its ambushers are the first wave)
-      this.phase = 'fight';
-      if (!this.tryGeneralEncounter()) this.spawnWave();
-    });
+    if (!this.mintSetpiece?.introActive) {
+      after(1.1, () => {
+        if (this.hero !== h || this.phase !== 'intro' || this.heardWalk) return;   // (12-05: the black walk is an 'intro' too — its ambushers are the first wave)
+        this.phase = 'fight';
+        if (!this.tryGeneralEncounter()) this.spawnWave();
+      });
+    }
     this.log.push(`room ${this.room} ${spec.locale} ${spec.layout} ${spec.time} ${this.arena?.shape?.id ?? 'square'}`);
   }
   private eventChaseBackup: boolean | null = null;
@@ -8255,13 +8285,17 @@ export class ActShow {
       if (smashed.events.length || smashed.damage.length) this.applyProps(smashed);
     }
     const g = this.grid, sp = Math.hypot(f.vel.x, f.vel.z), can = !!g && !isBoss(f) && f.kind !== 'dummy';
-    const loose = can && ((f.st === 'stagger' && sp > PIT_SPEED) || (f.airV != null && f.pos.y > (g ? g.groundAt(f.pos.x, f.pos.z) : 0) + 0.08) || !!g!.pitAt(f.pos.x, f.pos.z));
+    const bossMolten = !!g && f.kind === 'ly_boss' && f.phase >= 2;
+    const loose = bossMolten || (can && ((f.st === 'stagger' && sp > PIT_SPEED) || (f.airV != null && f.pos.y > (g ? g.groundAt(f.pos.x, f.pos.z) : 0) + 0.08) || !!g!.pitAt(f.pos.x, f.pos.z)));
     const wasY = f.pos.y;
     this.overPit = loose;
     this.clampFootY = wasY;
     this.clampFromY = wasY;
     this.clampHoldHigh = !!g && isRangedFoe(f) && f.st !== 'stagger' && f.airV == null && wasY >= PLAT_H - 0.15;
     try { this.clamp(f.pos, f.d.r); } finally { this.overPit = false; this.clampFootY = 0; this.clampFromY = 0; this.clampHoldHigh = false; }
+    if (bossMolten && g.pitAt(f.pos.x, f.pos.z) === 'molten' && Math.random() < 0.25) {
+      fxEmbers(f.pos.clone().setY(0.12), 0xff8a2a, 1, { r: 0.35, up: 1.4, life: 0.45 });
+    }
     // Heavy chargers (warhorse / Yan Hu / Chu Lei) colliding into a standing wooden pillar crack or topple it on impact!
     if (f.st === 'strike' && f.lunge && f.d.mass >= 2.0 && this.lastPush?.s.kind === 'prop' && this.props) {
       const tag = this.lastPush.s.tag as { kind?: string; state?: string } | undefined;
@@ -8341,6 +8375,7 @@ export class ActShow {
   private wayMemo = new WeakMap<Foe, { t: number; d: THREE.Vector3 | null }>();
   private foeWay = (f: Foe): THREE.Vector3 | null => {
     const g = this.grid, h = this.hero; if (!g || !h) return null;
+    if (f.kind === 'ly_boss' && f.phase >= 2) return null;   // Yan Hu strides straight across molten copper in Phase 2!
     const m = this.wayMemo.get(f); if (m && clock.time - m.t < 0.15) return m.d;
     const w = g.way(f.pos.x, f.pos.z, h.pos.x, h.pos.z, f.d.r);
     // (11-19 用户：「敌人经常会被卡在场景可破坏建筑里原地跑」: with no way to her at all — she is past a shut door, a barricade or a
@@ -8357,7 +8392,8 @@ export class ActShow {
     const heroDeckY = g ? g.groundAt(h.pos.x, h.pos.z) : 0;
     if (Math.abs(f.pos.y - heroDeckY) > 0.45) return false;
     const laneR = Math.min(0.42, f.d.r * 0.65);
-    if (g && !g.chargeOpen(f.pos.x, f.pos.z, h.pos.x, h.pos.z, laneR)) return false;
+    if (g && !(f.kind === 'ly_boss' && f.phase >= 2) && !g.chargeOpen(f.pos.x, f.pos.z, h.pos.x, h.pos.z, laneR)) return false;
+    if (g && f.kind === 'ly_boss' && f.phase >= 2 && !g.sightOpen(f.pos.x, f.pos.z, h.pos.x, h.pos.z)) return false;
     const hit = this.solids.sweep(
       f.pos.x, f.pos.z, h.pos.x, h.pos.z, Math.min(0.4, f.d.r * 0.6), f.pos.y,
       s => !(s.kind === 'prop' && !!s.tag && (s.tag as { kind?: string }).kind !== 'pillar'),
@@ -8455,6 +8491,7 @@ export class ActShow {
     freeze: t => { this.frozenT = Math.max(this.frozenT, t); this.hero?.vel.set(0, 0, 0); cue('parry', 0.5); },
     wet: (x, z) => this.pools.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1),
     spawnReinforce: (kind, idx) => this.spawnReinforce(kind, idx),
+    onBossPhase2: f => { if (f.kind === 'ly_boss' && this.mintSetpiece && !this.mintSetpiece.shifted) this.mintSetpiece.startShift(); },
   };
   /** act-23: did the swing being felt cut flesh (not only the wooden dummies)? picks the hit sound's flesh layers */
   private fleshHit = false;
@@ -13795,7 +13832,9 @@ export class ActShow {
       fov += (mFov - fov) * e;
     }
     // 11-18 QTE (用户：「QTE的时候要带镜头表现噢」): the duel's own framing blended over this one while it runs
-    return this.duel.cam({ base, look, fov });
+    const framed = this.duel.cam({ base, look, fov });
+    if (this.mintSetpiece?.active) return this.mintSetpiece.camPose(framed) ?? framed;
+    return framed;
   }
   /** act-50 debug: fast-forward the story (FX.speed up, every line advanced at once, voices hushed) until play resumes */
   private storySkip = false; private storyIdle = 0; private storyWas = 1; private storyT = 0;
@@ -14048,7 +14087,7 @@ export class ActShow {
     if (this.demo.on) {
       this.demo.update(rdt);
     }
-    const busy = uiLocked || this.cards.on || this.phase === 'pick' || this.phase === 'leaving' || (this.ultOn && !this.ultFree) || !!h.scriptPose || this.demo.on || this.duel.locks || !!this.giantHand?.locksInput;   // (act-46: lying on the mat / getting up — no sliding off it) (11-18 QTE: held in a 拼刀 / a 连环) (act-165: uiLocked prevents same-frame close leak)
+    const busy = uiLocked || this.cards.on || this.phase === 'pick' || this.phase === 'leaving' || (this.ultOn && !this.ultFree) || !!h.scriptPose || this.demo.on || this.duel.locks || !!this.giantHand?.locksInput || !!this.mintSetpiece?.locksInput;   // (act-46: lying on the mat / getting up — no sliding off it) (11-18 QTE: held in a 拼刀 / a 连环) (act-165: uiLocked prevents same-frame close leak)
     this.qteFrame(rdt); this.parryCd -= rdt;
     this.tut.frame(rdt, {
       phase: this.phase, prologue: this.prologue, hero: h, inp: this.inp, foes: this.foes,
@@ -14271,7 +14310,7 @@ export class ActShow {
         continue;
       }
       if (this.duel.holds(f)) this.duel.holdFoe(f, dt);   // 11-18 QTE: the duel moves the foe it has (held in the bind / its string's beats)
-      else if (!this.ultOn && !this.giantHand?.active) {
+      else if (!this.ultOn && !this.giantHand?.active && !this.mintSetpiece?.shiftActive) {
         // 11-18 留影 / act-138 守关劫民: foes redirected to afterimage decoy OR un-aggro'd raiders storming the village chokepoint!
         const rTgt = !this.decoyFor(f) ? this.generalEvent?.raiderTarget(f) : null;
         if (this.decoyFor(f)) {
@@ -14404,6 +14443,27 @@ export class ActShow {
         // Clean reveal shot (t < 2.85) & pitch-black ending without HUD clutter; HUD returns during playable Drops 2-4!
         this.hud.on = !this.giantHand.blackedOut && this.giantHand.t >= 2.85;
         this.banner.hide();
+      }
+    }
+    if (this.mintSetpiece) {
+      const wasIntro = this.mintSetpiece.introActive;
+      const wasShift = this.mintSetpiece.shiftActive;
+      const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      // Do not consume intro reveal time behind the loading blade / bamboo curtain transition!
+      if (!bladeBusy() || this.mintSetpiece.shiftActive) this.mintSetpiece.update(rdt, skip);
+      if (this.mintSetpiece.introActive) {
+        this.hud.on = false;
+      } else if (wasIntro) {
+        this.hud.on = true;
+        if (this.phase === 'intro' && !this.heardWalk) {
+          this.phase = 'fight';
+          if (!this.tryGeneralEncounter()) this.spawnWave();
+        }
+      }
+      if (this.mintSetpiece.shiftActive) {
+        this.hud.on = false;
+      } else if (wasShift) {
+        this.hud.on = true;
       }
     }
     this.gates?.update(dt);
@@ -15424,7 +15484,7 @@ export class ActShow {
   }
   /** the world can stand still here: walking about or fighting (not the start screen, a cutscene, a conversation, the cards, a wipe) */
   canPause() {
-    return !this.adModal?.on && !this.pause.on && !this.labOn && !this.cards.on && !this.ultOn && !this.duel.locks && !this.dialogue.on && !this.timeline.on && (['yard', 'intro', 'fight', 'doors'] as Phase[]).includes(this.phase);
+    return !this.adModal?.on && !this.pause.on && !this.labOn && !this.cards.on && !this.ultOn && !this.duel.locks && !this.dialogue.on && !this.timeline.on && !this.mintSetpiece?.active && (['yard', 'intro', 'fight', 'doors'] as Phase[]).includes(this.phase);
   }
   pauseGame() {
     if (!this.canPause() || this.botOn) return;
@@ -15529,12 +15589,18 @@ export class ActShow {
         I.move.x = want.x; I.move.y = -want.z; set('attack', false); if (h.dashCd <= 0 && l < 2.6) set('dash', true); return;
       }
     }
-    // darts while closing in on someone a few metres off
-    set('special', l > 3.2 && l < 8.5);
-    // (11-18 屋子形态: the way round a wall / a pit to the nearest foe)
+    const nearInPit = !!(this.grid && this.grid.pitAt(near.pos.x, near.pos.z));
+    // darts while closing in on someone a few metres off (or while boss is wading through molten copper)
+    set('special', (l > 3.2 && l < 8.5) || (nearInPit && l < 11));
+    // (11-18 屋子形态: the way round a wall / a pit to the nearest foe; across a 1–2 cell island gap, jump + air-dash!)
     const wd = this.grid && l > 1.6 ? this.grid.way(h.pos.x, h.pos.z, near.pos.x, near.pos.z, h.r) : null;
     if (wd) { I.move.x = wd[0]; I.move.y = -wd[1]; set('attack', false); }
-    else if (l > 1.6) { I.move.x = d.x / l; I.move.y = -d.z / l; set('attack', false); }
+    else if (l > 1.6) {
+      I.move.x = d.x / l; I.move.y = -d.z / l; set('attack', false);
+      if (!nearInPit && this.grid && this.grid.pitAt(h.pos.x + (d.x / l) * 1.15, h.pos.z + (d.z / l) * 1.15)) {
+        set('jump', true);
+      }
+    }
     else { I.move.x = d.x / l * 0.2; I.move.y = -d.z / l * 0.2; this.botT += clock.rdt; set('attack', this.botT % 0.3 < 0.12); }
     void FX;
   }
