@@ -4731,5 +4731,19 @@
   "合框即斩": "Wait",
   "斩! {0}": "SLASH! {0}",
   "立即斩!": "SLASH!",
-  "稍等合框": "Wait!"
+  "稍等合框": "Wait!",
+  "首次绝杀 · 点「不见刀」释放": "First Finisher · Tap Unseen Blade",
+  "首次绝杀 · 按 {0} 释放": "First Finisher · Press {0}",
+  "首次拼刀 · 连续快点 {0}": "First Clash · Mash {0}",
+  "首次拼刀 · 连续快点攻击": "First Clash · Mash Attack",
+  "首次拼刀 · 快连点 {0}!": "First Clash · Mash {0}!",
+  "首次拼刀 · 疯狂连点!": "First Clash · Mash Fast!",
+  "首次连斩 · 撞心瞬间按 {0}": "First Flurry · Press {0} on Clash",
+  "首次连斩 · 撞心瞬间点按": "First Flurry · Tap on Clash",
+  "此时按 {0} 格挡!": "Press {0} Now!",
+  "此时点按格挡!": "Tap Now!",
+  "首次断箭 · 合框瞬间按 {0}": "First Arrow · Press {0} on Lock",
+  "首次断箭 · 合框瞬间点按": "First Arrow · Tap on Lock",
+  "合框! 按 {0} 斩": "LOCK! Press {0}",
+  "合框! 立即斩": "LOCK! SLASH!"
 }

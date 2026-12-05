@@ -7,6 +7,7 @@ import { finishBuild, loadInFrames, BUILD_STATS } from '../engine/buildSteps';
 import { TILE_STATS } from '../engine/shadowTiles';
 import { bladeWorking, bladeBusy, bladeTimes, runRoomBuild, withLoadingBlade } from '../scenes/loadingBlade';
 import { format, language, msg, setLanguage, t as localize } from './i18n';
+import { profileStorage } from '../../platform/crazygames';
 // 动作原型（docs: CLAUDE.md「动作原型」、docs/act/DESIGN.md）：哈迪斯式的一间间屋子。每间屋 = 一张拼装的日本场景（asm），战斗区就是屋子；
 // 敌人分两波从边上出来；清场 → 三选一秘传 → 屋子边上的路口立起高札（写着下一间的地名和清完给什么）→ 自己走进路口 → 一丛竹子
 // （或一根木柱）从镜头前扫过，换到下一间。三间屋，第三间是山贼头目。
@@ -8145,7 +8146,8 @@ export class ActShow {
       a.v.multiplyScalar(1.32);
     },
     // act-218: enable Clash / Dual-Blade Collide QTE starting in Prologue Room 2 (Elite) & Room 3 (Cui Xuan)!
-    canRun: forced => (this.phase === 'fight' || this.phase === 'yard') && (this.prologue !== 1 || !!forced) && !this.proFalling && this.qteT < 0 && !this.ultOn && !this.cards.on && !this.demo.on && !this.dialogue.on && !this.timeline.on && !PAUSE.on,
+    tutEnabled: () => this.tut.enabled,
+    canRun: forced => (this.phase === 'fight' || this.phase === 'yard') && (this.prologue !== 1 || !!forced) && (!!forced || (!this.tut.cur && this.tut.k <= 0.05 && !this.tut.awaitingParry)) && !this.proFalling && this.qteT < 0 && !this.ultOn && !this.cards.on && !this.demo.on && !this.dialogue.on && !this.timeline.on && !PAUSE.on,
     clamp: (p, r) => this.clamp(p, r), solids: () => this.solids.list, bannerY: () => this.banner.bottomY, log: s => this.log.push(s),
     hitFoe: (f, dmg, from, o) => this.hitFoe(f, dmg, from, o),
     feel: dir => this.feel('rel', true, 1, dir),
@@ -10135,26 +10137,72 @@ export class ActShow {
     if (this.dimK > 0.003) { if (this.vigBase < 0) this.vigBase = GRADE.vig; GRADE.vig = this.vigBase + 0.5 * this.dimK; GRADE.desat = 0.22 * this.dimK; }
     else if (this.vigBase >= 0) { GRADE.vig = this.vigBase; GRADE.desat = 0; this.vigBase = -1; this.dimK = 0; }
   }
+  /** true when a dart flying at chest height from `from` to `to` has a clear path free of walls, props, or blocking non-winding mobs */
+  private hasClearDartShot(from: THREE.Vector3, to: THREE.Vector3, target: Foe): boolean {
+    const dx = to.x - from.x, dz = to.z - from.z, len2 = dx * dx + dz * dz;
+    if (len2 < 1e-4) return false;
+    const len = Math.sqrt(len2), invLen2 = 1 / len2;
+    const dartY = from.y + 1.25;
+    for (const s of this.solids.list) {
+      if (!s.on) continue;
+      if ((s.baseY ?? 0) + (s.maxY ?? 99) < dartY - 0.1) continue;
+      const t = ((s.x - from.x) * dx + (s.z - from.z) * dz) * invLen2;
+      if (t <= 0.04 || t >= 0.96) continue;
+      const px = from.x + dx * t - s.x, pz = from.z + dz * t - s.z;
+      const pad = 0.28;
+      if (s.shape === 'circle') { if (px * px + pz * pz <= (s.r + pad) ** 2) return false; }
+      else if (Math.abs(px) <= s.hx + pad && Math.abs(pz) <= s.hz + pad) return false;
+    }
+    if (this.props) {
+      const steps = Math.max(4, Math.ceil(len / 0.55));
+      for (let i = 1; i < steps; i++) {
+        const u = i / steps, qx = from.x + dx * u, qz = from.z + dz * u;
+        const hit = this.props.logic.near(qx, qz, 0.24).find(pp => pp.state === 'idle' || (pp.kind === 'pillar' && pp.state !== 'fallen'));
+        if (hit) return false;
+      }
+    }
+    for (const o of this.foes) {
+      if (o === target || o.st === 'dead' || o.st === 'enter' || o.st === 'windup') continue;
+      const t = ((o.pos.x - from.x) * dx + (o.pos.z - from.z) * dz) * invLen2;
+      if (t <= 0.05 || t >= 0.92) continue;
+      const qx = from.x + dx * t, qz = from.z + dz * t;
+      if (Math.hypot(o.pos.x - qx, o.pos.z - qz) < o.d.r + 0.26) return false;
+    }
+    return true;
+  }
+  private tutParryTarget: Foe | null = null;
   /** the draw from the stance meets an attack about to land: 见切 now — the attack broken off, the attacker thrown, arrows sent back */
   private iaiCatch(win: number) {
+    const tutTgt = this.tutParryTarget ?? this.tut.consumePendingParryTarget(this.hero);
+    this.tutParryTarget = null;
+    if (tutTgt && tutTgt.st !== 'dead' && this.foes.includes(tutTgt)) {
+      const tAll = this.threats(win);
+      for (const f of tAll.foes) interruptFoe(f, 1.0);
+      interruptFoe(tutTgt, 1.15);
+      this.iaiParry(tutTgt.pos.clone(), tutTgt);
+      return tutTgt.pos.clone();
+    }
     const t = this.threats(win); if (!t.foes.length && !t.arrows.length) return null;
     const near = t.foes.sort((a, b) => a.pos.distanceTo(this.hero.pos) - b.pos.distanceTo(this.hero.pos))[0];
     // 11-18 拼刀: the draw met an elite's / a boss's heavy blow as it comes down — blades lock (act/qte.ts) instead of the parry
     if (near && this.duel.offerClash(near)) { for (const f of t.foes) if (f !== near) interruptFoe(f); return near.pos.clone(); }
     for (const f of t.foes) interruptFoe(f);
     const from = near ? near.pos.clone() : t.arrows[0].p.clone();
-    this.iaiParry(from);
+    this.iaiParry(from, near ?? null);
     return near ? near.pos.clone() : null;
   }
   /** 居合 · 见切: a blow landed just after the draw from the stance — super armour (no damage, no knock), the attacker thrown off
    *  and hurt, arrows sent back the way they came, the draw cuts for double, a freeze and a white-gold flash; 杀意 +1 (or the QTE) */
   private parryCd = 0;
-  private iaiParry(from: THREE.Vector3) {
+  private iaiParry(from: THREE.Vector3, forcedTarget: Foe | null = null) {
     if (this.parryCd > 0 || !this.hero.alive) return;
     this.parryCd = 0.3;
     const h = this.hero; h.iaiBonus = true; h.inv = Math.max(h.inv, 0.35);
-    let atk: Foe | null = null, bd = 2.8;
-    for (const f of this.foes) { if (f.st === 'dead' || f.kind === 'dummy') continue; const d = f.pos.distanceTo(from); if (d < bd) { bd = d; atk = f; } }
+    let atk: Foe | null = forcedTarget && forcedTarget.st !== 'dead' && forcedTarget.kind !== 'dummy' ? forcedTarget : null;
+    if (!atk) {
+      let bd = 2.8;
+      for (const f of this.foes) { if (f.st === 'dead' || f.kind === 'dummy') continue; const d = f.pos.distanceTo(from); if (d < bd) { bd = d; atk = f; } }
+    }
     if (atk) {
       trailSeg(h.a.chest(), atk.a.chest(), 0xfff2c8, 0.2, { life: 0.25, bright: 3, spark: 0.6 });
       this.hitFoe(atk, TUNE.iaiReflect, h.pos.clone(), { knock: 2.0, heavy: true, kind: 'parry' });
@@ -10250,23 +10298,34 @@ export class ActShow {
     }
   }
   /** 绝 · 一刀 QTE (original QTE form, deadlock-proofed): pops out during slowmo QTE when 3 bars are full and player lands dodge/parry/poise-break/clash */
-  private qteT = -1; private ultOn = false; private qteW!: THREE.Mesh; private qteWin = false;
+  private qteT = -1; private qteFirst = false; private ultOn = false; private qteW!: THREE.Mesh; private qteWin = false;
+  private isFirstUltQte(): boolean {
+    if (!this.tut.enabled || this.botOn || this.labOn) return false;
+    try { const o = JSON.parse(profileStorage.getItem('ub.qte') || '{}') ?? {}; return (o.ult ?? 0) < 1; } catch { return false; }
+  }
+  private markUltQteSeen() {
+    try { const o = JSON.parse(profileStorage.getItem('ub.qte') || '{}') ?? {}; o.ult = (o.ult ?? 0) + 1; profileStorage.setItem('ub.qte', JSON.stringify(o)); } catch { /* private mode */ }
+  }
   private cancelQte() {
     if (this.qteT >= 0 && FX.slowmo > 0 && FX.slowmoScale <= 0.1) FX.slowmo = 0;
-    this.qteT = -1; this.qteWin = false;
+    if (this.qteFirst) audio.slowBand(0);
+    this.qteT = -1; this.qteFirst = false; this.qteWin = false;
     this.hud?.qte(null);
+    this.L.text.hide('act.qte.first');
     if (this.qteW) this.qteW.visible = false;
   }
   private startQte() {
     if (this.qteT >= 0 || this.ultOn || this.proFalling || this.duel.on || this.cards.on || this.dialogue.on || this.timeline.on) return;
     if (this.phase !== 'fight' && this.phase !== 'yard') return;
     if (!this.hero?.alive) return;
-    this.qteT = 0; this.qteWin = true; slowmo(TUNE.qteTime * 1.3 + 0.25, 0.05); cue('timeSlow', 1);
+    this.qteFirst = this.isFirstUltQte();
+    if (this.qteFirst) { this.markUltQteSeen(); audio.slowBand(0.55); }
+    this.qteT = 0; this.qteWin = true; slowmo(TUNE.qteTime * (this.qteFirst ? 3.2 : 1.3) + 0.25, this.qteFirst ? 0.035 : 0.05); cue('timeSlow', 1);
     cue('bladeRing', 0.85); this.platform.vibrate('light');
   }
   private qteFrame(rdt: number) {
     if (this.qteT < 0) {
-      this.hud.qte(null); this.qteW.visible = false;
+      this.hud.qte(null); this.qteW.visible = false; this.L.text.hide('act.qte.first');
       this.inp.b.ult.pressed = false;
       return;
     }
@@ -10274,16 +10333,27 @@ export class ActShow {
       this.cancelQte();
       return;
     }
-    this.qteT += rdt;
+    // First-time 不见刀 QTE teaching slow-motion: stretch convergence to ~2.4x so new players clearly read the golden ring & button!
+    const qteRate = this.qteFirst ? 0.42 : 1;
+    this.qteT += rdt * qteRate;
+    if (this.qteFirst) slowmo(0.22, 0.035);
     const h = this.hero, k = this.qteT / TUNE.qteTime, urgent = k >= 0.72;
     this.qteWin = k <= 1.25;
-    this.hud.qteDt = rdt; this.hud.qte(Math.min(1, k), urgent);
+    this.hud.qteDt = rdt * qteRate; this.hud.qte(Math.min(1, k), urgent);
     this.qteW.visible = true; this.qteW.position.set(h.pos.x, 0.07, h.pos.z); this.qteW.scale.setScalar((0.9 + 2.6 * Math.max(0, 1 - k)) * (urgent ? 1.06 : 1));
     (this.qteW.material as THREE.MeshBasicMaterial).color.setHex(urgent ? 0xfff8dc : 0xffdc78);
+    if (this.qteFirst) {
+      const dev = this.inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
+      const tip = touch ? localize('首次绝杀 · 点「不见刀」释放') : dev === 'pad' ? msg`首次绝杀 · 按 ${actPad('ult')} 释放` : msg`首次绝杀 · 按 ${localize(actKey('ult'))} 释放`;
+      const pk = Math.max(1, Math.round(2 * this.hud.k * this.L.dpr));
+      this.L.text.set('act.qte.first', { text: tip, x: this.L.w * 0.5, y: Math.max(this.banner.bottomY + 38, this.L.h * 0.24), pix: pk, color: '#fff6d6', outline: '#140c0a', align: 'center' });
+    } else {
+      this.L.text.hide('act.qte.first');
+    }
     // Pressing 不见刀 at any time during the QTE ring triggers 不见刀 cleanly
     const pressed = this.inp.b.ult.pressed;
     if (pressed) this.inp.b.ult.pressed = false;
-    if (pressed && this.qteWin) { this.qteT = -1; this.hud.qte(null); this.qteW.visible = false; void this.ult(); }
+    if (pressed && this.qteWin) { if (this.qteFirst) audio.slowBand(0); this.qteT = -1; this.qteFirst = false; this.hud.qte(null); this.L.text.hide('act.qte.first'); this.qteW.visible = false; void this.ult(); }
     else if (k > 1.25) { this.cancelQte(); cue('click', 0.5); }
   }
   /** act-214: 4-blade signature Ultimates — each Wen-family blade unleashes its own distinct cinematography, VFX, and combat identity */
@@ -13266,6 +13336,8 @@ export class ActShow {
     this.tut.frame(rdt, {
       phase: this.phase, prologue: this.prologue, hero: h, inp: this.inp, foes: this.foes,
       threats: w => { const t = this.threats(w); return t.foes.length + t.arrows.length; },
+      hasClearShot: (from, to, target) => this.hasClearDartShot(from, to, target),
+      inThreat: (f, slack = 0.45) => f.st === 'windup' && !!f.shape && inside(f.shape, f.telePos.x, f.telePos.z, f.teleYaw, h.pos.x, h.pos.z, h.r + slack),
       onGuarantee: (id, target) => {
         if (id === 'attack' && target) {
           const to = target.pos.clone().sub(h.pos).setY(0), d = to.length();
@@ -13273,10 +13345,15 @@ export class ActShow {
         } else if (id === 'dash') {
           const from = target?.pos.clone() ?? h.pos.clone();
           after(0.03, () => { if (this.hero?.alive && this.dodgeCd <= 0) this.perfectDodge(from); }, { real: true });
-        } else if (id === 'parry') {
-          const from = target?.pos.clone() ?? h.pos.clone();
+        } else if (id === 'dart' && target && target.st !== 'dead') {
+          h.tutLockDart(target);
+          // Keep the interruptible target cleanly in windup until the locked dart physically lands!
+          const flightT = target.pos.distanceTo(h.pos) / Math.max(10, TUNE.dartSpeed) + 0.24;
+          target.dur = Math.max(target.dur, target.t + flightT + 0.16);
+          target.vel.set(0, 0, 0);
+        } else if (id === 'parry' && target && target.st !== 'dead') {
+          this.tutParryTarget = target;
           h.inv = Math.max(h.inv, 0.55);
-          after(0.02, () => { if (this.hero?.alive && this.parryCd <= 0) this.iaiParry(from); }, { real: true });
         }
       },
     }, busy || this.duel.locks || this.qteT >= 0 || this.botOn);
@@ -13563,8 +13640,8 @@ export class ActShow {
       if (this.generalEvent && !d.returning && this.generalEvent.hitByDart(d.p.x, d.p.z)) { if (d.back > 0) d.turnBack(); else d.stop(); continue; }
       for (const f of this.foes) {
         if (f.st === 'dead' || d.p.y > f.pos.y + 2.4 || d.p.y < f.pos.y - 0.2 || d.passed.has(f.uid)) continue;
-        // act-219: when locked onto a distant winding-up or backline ranged target, let the dart pass cleanly past a non-winding front-row grunt standing right in hero's face (< 2.5m)!
-        if (!d.returning && d.aimTarget && d.aimTarget !== f && d.aimTarget.st !== 'dead' && d.dist < 2.5 && f.st !== 'windup') continue;
+        // act-219: when locked onto a winding-up interrupt target (or distant backline target), let the dart pass cleanly past non-winding bystanders!
+        if (!d.returning && d.aimTarget && d.aimTarget !== f && d.aimTarget.st !== 'dead' && f.st !== 'windup' && (d.aimTarget.st === 'windup' || d.dist < 2.5)) continue;
         const ab = d.p.clone().sub(p0).setY(0), L2 = Math.max(1e-6, ab.lengthSq()), t = Math.max(0, Math.min(1, f.pos.clone().sub(p0).setY(0).dot(ab) / L2)), q = p0.clone().addScaledVector(ab, t);
         if (Math.hypot(f.pos.x - q.x, f.pos.z - q.z) < f.d.r + 0.2) {
           const wasWindup = f.st === 'windup';

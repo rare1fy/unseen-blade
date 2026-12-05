@@ -329,10 +329,17 @@ export class Hero {
   }
   /** 0..1 while holding a charge (the HUD and the ring under the hero show it), else 0 */
   get charge() { return this.st === 'charge' ? this.chargeK : 0; }
-  /** act-125 tutorial helpers: prevent running out of breath, ensure full charge on parry tutorial, clear dash cd */
+  /** act-125 tutorial helpers: prevent running out of breath, ensure full charge on parry tutorial, clear dash cd, lock dart target */
+  private tutDartTarget: Foe | null = null;
   tutHoldBreath() { this.heldFull = 0; }
   tutFullCharge() { this.heldFull = 0; if (this.st === 'charge') this.chargeK = 1; }
   tutReadyDash() { this.dashCd = 0; }
+  tutLockDart(target: Foe) {
+    this.tutDartTarget = target;
+    this.dartCd = 0;
+    if (this.dartAmmo < 1) this.dartAmmo = 1;
+    if (/^k[1-5]$/.test(this.st)) { this.next = null; this.pendT = 0; this.set('free', 0); }
+  }
   get airborne() { return this.y > 0.01; }
   get iframe() { return this.inv > 0 || (this.st === 'dash' && this.t < TUNE.dashIframe) || (this.st === 'rel' && this.t < this.dur * 0.55) || (this.st === 'dcut' && this.t < DCUT_MOVE)
     // 11-18: 掠地's dive and 牵红 pulling her to a big one pass through blows like a dash (no blinking inv for them)
@@ -501,10 +508,14 @@ export class Hero {
     // goes on release. Free on the ground or in the air, it never stops the hero. (Holding no longer rapid-fires.)
     const SP = B.special, dartOk = (this.st === 'free' || this.st === 'air') && this.dartAmmo > 0;
     if (SP.pressed) { this.spUsed = false; this.aimDir.copy(this.a.fwd().setY(0).normalize()); }
+    // Tutorial dart guarantee: fire immediately on press locked onto the verified interruptible target (never misread as manual-aim hold!)
+    if (this.tutDartTarget && SP.pressed && dartOk && !this.spUsed && this.dartCd <= 0) {
+      this.spUsed = true; this.buf.sp = 0; this.startDart(w, null);
+    }
     // 牵红 (刀谱): a dart already in someone a way off + the dart button = the red cord yanks him in (a heavy one: she goes to him);
     // this press throws nothing
-    if (SP.pressed && this.reelTgt) { this.spUsed = true; this.buf.sp = 0; this.startReel(this.reelTgt, w); }
-    else if (SP.pressed && this.dartAmmo <= 0 && this.dartDenyCd <= 0 && this.st !== 'hurt') {
+    if (!this.spUsed && SP.pressed && this.reelTgt) { this.spUsed = true; this.buf.sp = 0; this.startReel(this.reelTgt, w); }
+    else if (!this.spUsed && SP.pressed && this.dartAmmo <= 0 && this.dartDenyCd <= 0 && this.st !== 'hurt') {
       this.dartDenied = true; this.dartDenyCd = 0.65;
     }
     this.aiming = dartOk && SP.down && SP.held >= AIM_T && !this.spUsed;
@@ -978,6 +989,10 @@ export class Hero {
    *    T1: 中远距离(>2.6m)的远程/施法兵种，或近身蓄力敌兵
    *    T2: 普通近战杂兵(若场上有中远距目标且未刻意朝贴脸杂兵推摇杆，给贴脸杂兵加惩罚，避免飞镖总砸在眼前杂兵身上) */
   private dartPick(w: HeroWorld, from: THREE.Vector3, aim: THREE.Vector3 | null = null): { dir: THREE.Vector3; target: Foe | null } {
+    if (!aim && this.tutDartTarget && this.tutDartTarget.st !== 'dead') {
+      const t = this.tutDartTarget;
+      return { dir: t.a.chest().sub(from).normalize(), target: t };
+    }
     const s = w.stickWorld(), stickPush = s.lengthSq() > 0.09;
     const want = aim ? aim.clone().setY(0).normalize() : stickPush ? s.clone().normalize() : this.a.fwd().setY(0).normalize();
     let hasMidFar = false;
@@ -1027,6 +1042,7 @@ export class Hero {
     // standing still, the hero turns to the throw; running or in the air it keeps its way
     const from = this.pos.clone().add(V3(0, 1.3 + this.y, 0));
     const picked = this.dartPick(w, from, aim);
+    this.tutDartTarget = null;
     this.dartDir.copy(picked.dir);
     this.dartTarget = picked.target;
     if (Math.hypot(this.vel.x, this.vel.z) < 1 && !this.airborne) this.a.yaw = Math.atan2(this.dartDir.x, this.dartDir.z);
