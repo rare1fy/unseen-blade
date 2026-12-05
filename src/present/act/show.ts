@@ -846,7 +846,9 @@ export class ActShow {
     while (WALK > 3 && !(this.solids.free(p0.x, p0.z - WALK, 1.0, 0.3) && (!this.grid || this.grid.clear(p0.x, p0.z - WALK, 1.0)))) WALK -= 0.25;
     let stopZ = p0.z - WALK;   // (the black walk: where she actually stops, set when she gets there)
     this.proSpec0 = this.spec ?? null; this.proAt0 = { x: p0.x, z: stopZ };
-    const ring = (this.plan?.waves[0] ?? []).map((k, i, all) => ({ k, a: Math.PI * 0.15 + (i / all.length) * Math.PI * 2 + 0.35, d: 3.4 + (i % 2) * 0.7 }));
+    // (the black walk: they come from the left, the right and ahead — in that order, where the camera behind her can see them)
+    const FRONT = [Math.PI + 0.82, Math.PI - 0.82, Math.PI - 0.12, Math.PI + 0.42, Math.PI - 0.45];
+    const ring = (this.plan?.waves[0] ?? []).map((k, i, all) => ({ k, a: heardMode ? FRONT[i % FRONT.length] : Math.PI * 0.15 + (i / all.length) * Math.PI * 2 + 0.35, d: 3.4 + (i % 2) * 0.7 }));
     const jumpers: Array<{ f: Foe; from: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3; wall: number; t0: number; perched: boolean; landed: boolean }> = [];
     const snowRing = (x: number, z: number, r = 1.4) => fxRing(V3(x, 0.05, z), 0xdfe8ff, r, { life: 0.9 } as never);
     const stand = () => { h.pos.z = stopZ; motionOf(h.a).run = 0; };
@@ -1157,59 +1159,67 @@ export class ActShow {
       this.inp.latch(false);
     };
     if (!heardMode) { void this.cine([...walkIn, ...ambush], landed).then(afterIntro); onReady?.(); return; }
-    // ---- 12-05 A1 开场「黑屏走路搭世界」: no scene yet — black, her and the patch she stands on; the player walks her up the lane
-    //  and each step builds a little more of the village; where she used to stop and listen, the ambushers are heard through
-    //  walls not yet there (red figures, a pulse), come over them, and one great ring fills the world in (heardOpening.ts)
+    // ---- 12-05 A1 开场「黑屏走路搭世界」 (heardOpening.ts): no scene yet — black, her on one block of ground, the camera low
+    //  behind her; the player walks her up the lane and each step builds more of the village against the dark. Where she used
+    //  to stop and listen: a beat of nothing, then a heartbeat a man — red figures hanging in the dark, left, right, ahead —
+    //  then one great ring from her feet builds the whole village, the lamps come on, the moon arrives; then they come over
     this.hud.on = false; this.banner.hide(); GRADE.memory = 0;
     h.a.yaw = Math.PI; resetWalk(h.a); motionOf(h.a).run = 0;
+    // what has a voice of its own: the braziers; the shut gate at the head of the lane, knocking in the wind (what she walks toward)
     const lures: Lure[] = [];
-    for (const l of this.stage?.lights ?? []) { const pl = l as THREE.PointLight; if (pl.isPointLight) lures.push({ x: pl.position.x, z: pl.position.z, r: 3.4, every: 5.8, t: 2.8 + 1.4 * lures.length, sound: 'fire' }); }
-    // a wind chime under the lintel of the shut gate at the head of the lane: its voice is what she walks toward
-    let chime: THREE.Vector3 | undefined;
+    for (const l of this.stage?.lights ?? []) { const pl = l as THREE.PointLight; if (pl.isPointLight) lures.push({ x: pl.position.x, z: pl.position.z, r: 2.6, every: 5.8, t: 2.8 + 1.4 * lures.length, sound: 'fire' }); }
     const ng = this.arena?.gates.find(g => g.along === 'x' && g.out[1] < 0);
-    if (ng) { chime = V3(ng.x, wallHOf(styleOf(this.locale)) + 0.35, ng.z + 0.14); lures.push({ x: ng.x, z: ng.z + 0.7, r: 3.7, every: 4.4, t: 1.6, sound: 'chime' }); }
-    const ho = this.heard = new HeardOpening({ root: this.stage!.root, pos: () => h.pos, cx: (PLAY.x0 + PLAY.x1) / 2, cz: (PLAY.z0 + PLAY.z1) / 2, lures, chime });
+    if (ng) lures.push({ x: ng.x, z: ng.z + 0.4, r: 3.0, every: 4.2, t: 1.4, sound: 'knock' });
+    const rcx = (PLAY.x0 + PLAY.x1) / 2, rcz = (PLAY.z0 + PLAY.z1) / 2;
+    const ho = this.heard = new HeardOpening({ root: this.stage!.root, lights: scene, pos: () => h.pos, cx: rcx, cz: rcz, lures });
     this.heardWalk = true; this.heardGoalZ = stopZ;
-    this.timeline.card({ text: '七年后 · 许都冬', bottom: true, at: 0.6, hold: 2.4 });
+    shot('act', () => this.camPose(), { cut: true, speed: 8 });
+    this.timeline.card({ text: '七年后 · 许都冬', at: 0.6, hold: 2.4 });   // (bottom right: she is in the lower middle of this frame)
     this.heardArrive = () => {
       this.heardWalk = false; this.heardArrive = null; dropPov(); GRADE.memory = 0;
-      // (the ring of ambushers and the shots are laid out round where she actually stopped)
+      // (the ambushers and the shots are laid out round where she actually stopped)
+      const w0 = this.heardPose(), from: CamKey = { pos: w0.base.toArray() as V, look: w0.look.toArray() as V, fov: w0.fov };
       p0.x = h.pos.x; stopZ = h.pos.z; this.proAt0 = { x: p0.x, z: stopZ };
       h.vel.set(0, 0, 0); this.inp.move.x = this.inp.move.y = 0; motionOf(h.a).run = 0;
       spawnAmbushers(true);
-      ho.listen(jumpers.map(j => ({ x: j.from.x, z: j.from.z, yaw: Math.atan2(h.pos.x - j.from.x, h.pos.z - j.from.z) })), 0.5);
-      const g0 = this.camPose(), from: CamKey = { pos: g0.base.toArray() as V, look: g0.look.toArray() as V, fov: g0.fov };
-      // (the camera for it: from above and behind, just far enough that she and every one of them are inside the letterbox)
-      const pts = [h.pos, ...jumpers.map(j => j.from)], mid = new THREE.Box3().setFromPoints(pts).getCenter(V3());
+      // 0.9 s of nothing, then a heartbeat a man (the ring's order: left, right, ahead)
+      ho.listen(jumpers.map(j => ({ x: j.from.x, z: j.from.z, yaw: Math.atan2(h.pos.x - j.from.x, h.pos.z - j.from.z) })), 0.9);
+      // the listening frame: still low behind her, back just far enough that every one of them is inside the letterbox
+      const back = (D: number): CamKey => ({ pos: [p0.x, 4.9 + 0.16 * (D - 8.4), stopZ + D] as V, look: [p0.x, 1.45 + 0.03 * (D - 8.4), stopZ - 2.6 - 0.45 * (D - 8.4)] as V, fov: 42 });
       const probe = camera.clone() as THREE.PerspectiveCamera; probe.fov = 42; probe.updateProjectionMatrix();
-      let far = 60;
-      for (let d = 18; d <= 60; d += 2) {
-        probe.position.set(mid.x, d * 0.74, mid.z + d * 0.68); probe.lookAt(mid.x, 0, mid.z); probe.updateMatrixWorld(true);
-        if (pts.every(q => [0, 2.3].every(y => { const s = V3(q.x, y, q.z).project(probe); return Math.abs(s.x) < 0.86 && s.y < 0.6 && s.y > -0.6; }))) { far = d; break; }
+      let D = 20;
+      for (let d = 9.5; d <= 20; d += 0.5) {
+        const c = back(d); probe.position.set(c.pos[0], c.pos[1], c.pos[2]); probe.lookAt(c.look[0], c.look[1], c.look[2]); probe.updateMatrixWorld(true);
+        if (jumpers.every(j => [0, 2.4].every(y => { const q = V3(j.from.x, y, j.from.z).project(probe); return Math.abs(q.x) < 0.9 && Math.abs(q.y) < 0.7; }))) { D = d; break; }
       }
-      const wide = (k: number) => (): CamKey => ({ pos: [mid.x, far * k * 0.74, mid.z + far * k * 0.68] as V, look: [mid.x, 0, mid.z] as V, fov: 42 });
-      // she stands and turns her head to it (her body comes round to face up the lane, as the shots that follow were framed)
-      const hark = (t: number, dt: number) => {
+      // the whole village, for when it stands there: from beyond its south end, over the walls to the houses behind
+      const estab = (k: number): CamKey => ({ pos: [rcx + 3.2 * k, 10.5 * k, PLAY.z1 + 6 - (1 - k) * 12] as V, look: [rcx, 1.0, rcz - 3] as V, fov: 46 });
+      // she stands, comes round to face up the lane, and her head turns to each of them as he is heard
+      let headYaw = 0;
+      const hark = (_t: number, dt: number) => {
         stand(); let dy = Math.PI - h.a.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
         h.a.yaw += dy * Math.min(1, dt * 5); h.a.update(dt);
-        const hd = h.a.bones.head; if (hd) hd.rotation.y += 0.35 * Math.sin(Math.min(1, t / 1.2) * Math.PI);
+        const fi = ho.heardFig; headYaw += ((fi === 0 ? 0.55 : fi === 1 ? -0.55 : 0) - headYaw) * Math.min(1, dt * 6);
+        const hd = h.a.bones.head; if (hd) hd.rotation.y += headYaw;
       };
       void this.cine([
-        // the camera lifts off her to where all of them can be seen at once; they beat there in the dark
-        { dur: 0.6, ease: 'out', from, to: wide(1), tick: hark },
-        { dur: 1.75, ease: 'inOut', from: wide(1), to: wide(0.95), at: [[0.55, () => cue('foeSwing', 0.25)]], tick: hark },
-        // the great ring from her feet, watched from up here as the camera comes down: the whole village goes up at once,
-        // course on course, the red figures still there behind their walls
-        { dur: 2.0, ease: 'inOut', from: wide(0.95), to: (): CamKey => ({ pos: [mid.x + far * 0.1, far * 0.44, mid.z + far * 0.6] as V, look: [mid.x, 1.2, mid.z - 2.5] as V, fov: 42 }),
-          at: [[0, () => { ho.complete(h.pos.x, h.pos.z); cue('snowWind', 0.6); }]], tick: hark },
-        // over the walls (each red figure goes as the man himself starts over)
-        { ...ambush[0], at: [[0, () => ambushSound()]],
-          tick: (t, dt) => { ambush[0].tick!(t, dt); for (const [i, j] of jumpers.entries()) if (t >= j.t0) ho.dropFigure(i); } },
-        { ...ambush[1], at: [[0, () => { ho.finish(); ambush[1].at![0][1](); }]] },
+        // she stops; the camera eases back a little; nothing sounds
+        { dur: 0.8, ease: 'out', from, to: back(D), tick: hark },
+        // one heartbeat, one man — left, right, ahead: red in the dark, where no wall has been heard yet
+        { dur: 2.75, ease: 'inOut', from: back(D), to: back(D - 0.4), tick: hark },
+        // the great ring from her feet; the camera lifts from behind her to where the whole village can be seen going up
+        { dur: 2.35, ease: 'inOut', from: back(D - 0.4), to: estab(1), at: [[0, () => { ho.complete(h.pos.x, h.pos.z); cue('snowWind', 0.6); }]], tick: hark },
+        // …and it stands there: the lamps lit, the moon on the snow
+        { dur: 0.8, ease: 'out', from: estab(1), to: estab(0.985), at: [[0, () => ho.finish()]], tick: hark },
+        // over the walls
+        { ...ambush[0], at: [[0, () => ambushSound()]] },
+        ambush[1],
       ], () => { ho.finish(); landed(); }).then(afterIntro);
     };
     onReady?.();
   }
+  /** 12-05 the black walk's camera: low behind her (about 19° down, her whole back in the lower third), black ahead */
+  private heardPose() { const f = this.heard!.follow; return { base: V3(f.x, 4.9, f.z + 8.4), look: V3(f.x, 1.45, f.z - 2.6), fov: 40 }; }
   /** 12-05 the black walk, each frame: the player walks her (no faster than a walk; the bot and the debug story-skip walk her up
    *  the lane themselves); at the listening spot the ambush begins */
   private heardWalkFrame(dt: number) {
@@ -13020,11 +13030,12 @@ export class ActShow {
   private wasHidingFieldActors = false;
   private camPose() {
     if (this.camOverride) return { base: this.camOverride.base.clone(), look: this.camOverride.look.clone(), fov: this.camOverride.fov };
+    if (this.heardWalk && this.heard) return this.heardPose();   // (12-05 the black walk: low behind her)
     // the yard's costume rack: the camera leans in (half the distance) so the models can be looked at
     // (11-18: a later region's boss coming in — the camera draws back a while so he and the back of his room are in the frame together)
     // (act-174 / act-177: smooth in-place glide & pitch-down to low 3/4 portrait while Liu Bai puts on her conical hat — NO hard cut, full visibility of hands & face!)
     const dz = this.departZoom;
-    const n = this.yard?.near ?? 0, k = (1 - 0.55 * n) * (1 + 0.08 * this.crowd) * (1 + 0.32 * this.bossLook) * (1 - 0.38 * this.tutCam) * (1 - 0.24 * (this.heard?.camK ?? 0));
+    const n = this.yard?.near ?? 0, k = (1 - 0.55 * n) * (1 + 0.08 * this.crowd) * (1 + 0.32 * this.bossLook) * (1 - 0.38 * this.tutCam);
     const base = this.cam.clone().add(V3(0, TUNE.camH * k, TUNE.camD * k)), look = this.cam.clone().add(V3(0, 0.6 + 0.5 * n, 0));
     let fov = TUNE.camFov;
     if (dz > 0.001 && this.hero) {

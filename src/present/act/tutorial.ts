@@ -236,7 +236,7 @@ export class Tutorial {
     if (this.cur || !this.enabled || a <= 0.02) return;
     this.paint(id);
     const L = this.L, kHud = uiScale(L.w, L.h, 0.65, 2.8), u = L.px(1);
-    L.at(Math.round(L.w * 0.5), Math.round(Math.min(L.h - 96 * kHud, L.h * 0.8)), 4, this.plate.position);
+    L.at(Math.round(L.w * 0.5), Math.round(L.h - 44 * kHud), 4, this.plate.position);   // (under her feet: she stands in the lower third)
     this.plate.scale.set(this.pw * u, this.ph * u, Math.max(4, this.ph * 0.12) * u);
     this.face.opacity = a; this.sides.opacity = a; this.plate.visible = true;
   }

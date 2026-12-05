@@ -2,16 +2,20 @@
 // A mask in the final pass (look/post.ts), not in the scene's materials: each pixel's world position comes back from the depth
 // buffer, and a small texture laid over the room's floor says how far up the world has been built at that spot. So one mask covers
 // the terrain, the flora, the props, the water, the falling snow and the sky alike — baked stage packs and live-assembled rooms,
-// WebGL1 included. Sounds are rings ("pings") that run out over the floor; the blocks they reach come in a moment later, each a
-// little late or early, and what stands on them climbs a course at a time with its top course lit.
+// WebGL1 included.
+// Sounds are square rings ("pings": 横平竖直, they step out a block at a time) that run over the floor. The blocks a ring reaches
+// come up from below in two steps and lock in with a flash, each block a beat or two apart from its neighbours; what stands on a
+// block then climbs a course at a time with its top course lit. Everything moves on one beat (BEAT) — nothing fades.
 // Off (HEARD.on false) the final pass skips one uniform branch and nothing here runs.
 import * as THREE from 'three';
 
 const N = 160;
-/** one block of the heard world: 6 scene voxels a side (0.42 m) — the floor comes in squares, what stands on it in courses as tall */
+/** one cell of the heard world: 6 scene voxels a side (0.42 m); a course of what stands on it is as tall */
 export const HEARD_CELL = 0.42;
 /** courses before a column counts as whole (8.4 m: the gate posts, the trees) */
 const COURSES = 20;
+/** the beat everything lands on (s): a ring's step, a block's two steps up, the stagger between blocks */
+export const HEARD_BEAT = 0.07;
 const SIZE = N * HEARD_CELL;
 const UNHEARD = 1e9;
 
@@ -19,15 +23,19 @@ export const HEARDU = {
   uHeard: { value: 0 }, tHeard: { value: null as THREE.Texture | null },
   /** x0, z0 of the texture's corner; 1 / its side; a course's height */
   uHeardBox: { value: new THREE.Vector4(0, 0, 1 / SIZE, HEARD_CELL) },
-  uHeardInvVP: { value: new THREE.Matrix4() },
+  uHeardInvVP: { value: new THREE.Matrix4() }, uHeardCam: { value: new THREE.Vector3() },
   /** she herself is never hidden: x, z, radius² */
   uHeardHero: { value: new THREE.Vector3(0, 0, 0) },
-  /** the sky and whatever lies past the texture: 0 dark .. 1 there */
+  /** the sky: 0 dark .. 1 there */
   uHeardSky: { value: 0 },
+  /** what lies past the texture (the far houses, the hills) is built up to this height (m); below 0 = none of it */
+  uHeardFar: { value: -1 },
+  /** how bright the course just laid is (1 near, less for a sweep seen from far) */
+  uHeardGlow: { value: 1 },
   /** the people heard through the walls (pure red, drawn over everything): their brightness; 0 = none on screen */
   uHeardFig: { value: 0 },
 };
-export const HEARD_GLSL_DECL = `uniform float uHeard, uHeardSky, uHeardFig; uniform sampler2D tHeard; uniform vec4 uHeardBox; uniform mat4 uHeardInvVP; uniform vec3 uHeardHero;`;
+export const HEARD_GLSL_DECL = `uniform float uHeard, uHeardSky, uHeardFar, uHeardGlow, uHeardFig; uniform sampler2D tHeard; uniform vec4 uHeardBox; uniform mat4 uHeardInvVP; uniform vec3 uHeardHero, uHeardCam;`;
 /** in the final pass, on the graded linear colour (before the flash and sRGB). Reads c0 (the raw sample), col, vUv, tDepth */
 export const HEARD_GLSL_MAIN = `
   if (uHeard > 0.5) {
@@ -36,25 +44,47 @@ export const HEARD_GLSL_MAIN = `
     vec3 hp = hw.xyz / hw.w;
     vec2 huv = (hp.xz - uHeardBox.xy) * uHeardBox.z;
     float hvis = uHeardSky; vec3 hadd = vec3(0.0);
-    if (hz < 0.999995 && huv.x > 0.0 && huv.x < 1.0 && huv.y > 0.0 && huv.y < 1.0) {
-      vec4 hc = texture2D(tHeard, huv);
-      float htop = hc.r > 0.97 ? 1.0e4 : floor(hc.r * 21.25 + 0.5) * uHeardBox.w;   // (a course = 12 / 255)
-      float seen = (hc.r > 0.002 && hp.y <= htop + 0.02) ? 1.0 : 0.0;
-      // the course just laid is lit; the ring of the sound itself runs over the floor, heard or not
-      if (seen > 0.5 && hc.g > 0.002 && hp.y > htop - uHeardBox.w - 0.02) hadd += vec3(0.26, 0.34, 0.50) * hc.g;
-      if (hc.b > 0.002 && hp.y < 0.24) hadd += vec3(0.34, 0.43, 0.62) * hc.b;
-      hvis = seen;
-      vec2 hh = hp.xz - uHeardHero.xy;
-      if (hp.y > 0.05 && hp.y < 2.7 && dot(hh, hh) < uHeardHero.z) hvis = 1.0;
+    if (hz < 0.999995) {
+      if (huv.x > 0.0 && huv.x < 1.0 && huv.y > 0.0 && huv.y < 1.0) {
+        vec4 hc = texture2D(tHeard, huv);
+        float htop = hc.r > 0.97 ? 1.0e4 : floor(hc.r * 21.25 + 0.5) * uHeardBox.w;   // (a course = 12 / 255)
+        hvis = (hc.r > 0.002 && hp.y <= htop + 0.02) ? 1.0 : 0.0;
+        vec2 hh = hp.xz - uHeardHero.xy;
+        if (hp.y > 0.05 && hp.y < 2.7 && dot(hh, hh) < uHeardHero.z) hvis = 1.0;   // (she herself: always there, never lit as a block)
+        else {
+          // the course just laid is lit; the ring of the sound itself runs over the floor, heard or not
+          if (hvis > 0.5 && hc.g > 0.002 && hp.y > htop - uHeardBox.w - 0.02) hadd += vec3(0.26, 0.34, 0.50) * (hc.g * uHeardGlow);
+          if (hc.b > 0.002 && hp.y < 0.24) hadd += vec3(0.34, 0.43, 0.62) * hc.b;
+        }
+      } else hvis = step(hp.y, uHeardFar);
+    }
+    // nothing here yet: a block on its way up may show in the gap — a dark slab one or two courses below its place
+    if (hvis < 0.5) {
+      vec3 hr = hp - uHeardCam;
+      if (hr.y < -0.0005) {
+        for (int k = 1; k <= 2; k++) {
+          float lv = float(k);
+          vec2 q = (uHeardCam.xz + hr.xz * ((-lv * uHeardBox.w - uHeardCam.y) / hr.y) - uHeardBox.xy) * uHeardBox.z;
+          if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 && abs(texture2D(tHeard, q).a - (1.0 - lv * 0.25)) < 0.06) {
+            hadd = k == 1 ? vec3(0.075, 0.10, 0.15) : vec3(0.035, 0.05, 0.08); break;
+          }
+        }
+      }
     }
     col = col * hvis + hadd;
     if (uHeardFig > 0.001 && c0.r > 0.8 && max(c0.g, c0.b) < c0.r * 0.16) col = vec3(1.0, 0.105, 0.075) * (c0.r * c0.r * uHeardFig);
   }
 `;
 
-interface Ping { x: number; z: number; r: number; max: number; speed: number; line: number; jitter: number; chunk: number; seed: number }
-export interface PingOpts { /** how far the ring runs (m) */ max: number; /** m/s */ speed?: number; /** the ring's own line on the floor, 0..1 */ line?: number; /** how unevenly the blocks follow it (s) */ jitter?: number; /** start this far out */ from?: number;
-  /** blocks that arrive together: squares of this many cells a side (1 = each 0.42 m block on its own; 4 = 1.68 m slabs, for a sweep seen from far) */ chunk?: number }
+interface Ping { x: number; z: number; r: number; max: number; speed: number; line: number; late: number; chunk: number; seed: number; mute: boolean }
+export interface PingOpts {
+  /** how far the ring runs: half the side of the square (m) */ max: number; /** m/s */ speed?: number;
+  /** the ring's own line on the floor, 0..1 */ line?: number;
+  /** how unevenly the blocks follow it: each block up to this many beats late */ late?: number;
+  /** start this far out */ from?: number;
+  /** a block: this many cells a side (2 = 0.84 m, the usual; 4 = 1.68 m slabs for a sweep seen from far) */ chunk?: number;
+  /** only the ring's line: nothing is heard by it (a sound whose place stays dark) */ mute?: boolean;
+}
 
 const S = {
   on: false, now: 0, x0: 0, z0: 0, pending: N * N,
@@ -81,55 +111,65 @@ export function heardBegin(cx: number, cz: number, whole = false) {
     S.tex = t;
   }
   S.tex.needsUpdate = true;
-  S.x0 = Math.round((cx - SIZE / 2) / HEARD_CELL) * HEARD_CELL; S.z0 = Math.round((cz - SIZE / 2) / HEARD_CELL) * HEARD_CELL;
+  // (snapped to 4 cells, so 2- and 4-cell blocks both sit on the same lines)
+  S.x0 = Math.round((cx - SIZE / 2) / (HEARD_CELL * 4)) * HEARD_CELL * 4; S.z0 = Math.round((cz - SIZE / 2) / (HEARD_CELL * 4)) * HEARD_CELL * 4;
   S.now = 0; S.rise = 7; S.pings.length = 0; S.pending = whole ? 0 : N * N; S.on = true;
   HEARDU.tHeard.value = S.tex; HEARDU.uHeardBox.value.set(S.x0, S.z0, 1 / SIZE, HEARD_CELL);
-  HEARDU.uHeardSky.value = whole ? 1 : 0; HEARDU.uHeardFig.value = 0; HEARDU.uHeard.value = 1;
+  HEARDU.uHeardSky.value = whole ? 1 : 0; HEARDU.uHeardFar.value = whole ? 1e4 : -1; HEARDU.uHeardGlow.value = 1; HEARDU.uHeardFig.value = 0; HEARDU.uHeard.value = 1;
 }
-/** a sound at (x, z): a ring runs out to `max`, the blocks it reaches are heard */
+/** a sound at (x, z): a square ring steps out to `max`, the blocks it reaches are heard */
 export function heardPing(x: number, z: number, o: PingOpts) {
   if (!S.on) return;
-  S.pings.push({ x, z, r: o.from ?? 0, max: o.max, speed: o.speed ?? 6.5, line: o.line ?? 0.8, jitter: o.jitter ?? 0.22, chunk: Math.max(1, Math.round(o.chunk ?? 1)), seed: Math.random() * 100 });
+  S.pings.push({ x, z, r: o.from ?? 0, max: o.max, speed: o.speed ?? 6.5, line: o.line ?? 0.8, late: Math.max(0, Math.round(o.late ?? 3)), chunk: Math.max(1, Math.round(o.chunk ?? 2)), seed: Math.random() * 100, mute: !!o.mute });
 }
-/** the blocks within r of (x, z) go dark again at once (a hand laid on the board, a lamp put out); a later ping hears them
- *  again (the sky and what lies past the texture follow HEARDU.uHeardSky on their own) */
+/** the blocks within r of (x, z) (a square, like everything here) go dark again at once — a hand laid on the board, a lamp
+ *  put out; a later ping hears them again (the sky and what lies past the texture follow uHeardSky / uHeardFar on their own) */
 export function heardSnuff(x: number, z: number, r: number) {
   if (!S.on || !S.t0) return;
   const C = HEARD_CELL, t0 = S.t0;
-  const ix0 = Math.max(0, Math.floor((x - r - S.x0) / C)), ix1 = Math.min(N - 1, Math.ceil((x + r - S.x0) / C));
-  const iz0 = Math.max(0, Math.floor((z - r - S.z0) / C)), iz1 = Math.min(N - 1, Math.ceil((z + r - S.z0) / C));
-  for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
-    const dx = S.x0 + (ix + 0.5) * C - x, dz = S.z0 + (iz + 0.5) * C - z;
-    if (dx * dx + dz * dz <= r * r) t0[iz * N + ix] = UNHEARD;
-  }
+  const ix0 = Math.max(0, Math.round((x - r - S.x0) / C)), ix1 = Math.min(N - 1, Math.round((x + r - S.x0) / C) - 1);
+  const iz0 = Math.max(0, Math.round((z - r - S.z0) / C)), iz1 = Math.min(N - 1, Math.round((z + r - S.z0) / C) - 1);
+  for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) t0[iz * N + ix] = UNHEARD;
 }
-/** whatever is still unheard comes in now (the last sweep's safety net) */
-export function heardAll(within = 0.3) {
+/** is the block at (x, z) in place (heard and locked in)? */
+export function heardAt(x: number, z: number) {
+  if (!S.on || !S.t0) return true;
+  const ix = Math.floor((x - S.x0) / HEARD_CELL), iz = Math.floor((z - S.z0) / HEARD_CELL);
+  if (ix < 0 || iz < 0 || ix >= N || iz >= N) return HEARDU.uHeardFar.value >= 0;
+  return S.now - S.t0[iz * N + ix] >= 2 * HEARD_BEAT;
+}
+/** whatever is still unheard comes in now, over `beats` beats (the last sweep's safety net) */
+export function heardAll(beats = 3) {
   if (!S.on || !S.t0) return;
-  const t0 = S.t0;
-  for (let i = 0; i < t0.length; i++) if (t0[i] >= UNHEARD) t0[i] = S.now + Math.random() * within;
+  const t0 = S.t0, base = Math.ceil(S.now / HEARD_BEAT) * HEARD_BEAT;
+  for (let i = 0; i < t0.length; i++) if (t0[i] >= UNHEARD) t0[i] = base + Math.floor(Math.random() * (beats + 1)) * HEARD_BEAT;
 }
-/** real seconds: the rings run, the blocks climb, the texture goes up */
+/** game seconds: the rings step out, the blocks come up and climb, the texture goes up */
 export function heardUpdate(dt: number) {
   if (!S.on || !S.t0 || !S.line || !S.data || !S.tex) return;
   S.now += dt;
-  const { t0, line, data, pings, x0, z0, now } = S, C = HEARD_CELL;
+  const { t0, line, data, pings, x0, z0, now } = S, C = HEARD_CELL, B = HEARD_BEAT;
+  const beat = Math.ceil(now / B) * B;
   line.fill(0);
   for (let k = pings.length - 1; k >= 0; k--) {
     const p = pings[k]; p.r = Math.min(p.max, p.r + p.speed * dt);
-    const u = p.r / p.max, a = Math.round(255 * p.line * (1 - u * u)), band = C * 0.52;
-    const ix0 = Math.max(0, Math.floor((p.x - p.r - C - x0) / C)), ix1 = Math.min(N - 1, Math.ceil((p.x + p.r + C - x0) / C));
-    const iz0 = Math.max(0, Math.floor((p.z - p.r - C - z0) / C)), iz1 = Math.min(N - 1, Math.ceil((p.z + p.r + C - z0) / C));
+    // (the ring is where it last stepped to: whole blocks out from the block she stands on)
+    const side = p.chunk * C, rs = Math.floor(p.r / side) * side + side * 0.5;
+    const u = p.r / p.max, a = Math.round(255 * p.line * (1 - u * u));
+    const pcx = (Math.floor((p.x - x0) / side) + 0.5) * side + x0, pcz = (Math.floor((p.z - z0) / side) + 0.5) * side + z0;
+    const ix0 = Math.max(0, Math.floor((pcx - rs - x0) / C) - 1), ix1 = Math.min(N - 1, Math.ceil((pcx + rs - x0) / C) + 1);
+    const iz0 = Math.max(0, Math.floor((pcz - rs - z0) / C) - 1), iz1 = Math.min(N - 1, Math.ceil((pcz + rs - z0) / C) + 1);
     for (let iz = iz0; iz <= iz1; iz++) {
-      const dz = z0 + (iz + 0.5) * C - p.z;
+      const kz = Math.floor(iz / p.chunk), dzc = Math.abs((kz + 0.5) * side + z0 - pcz), dz = Math.abs(z0 + (iz + 0.5) * C - pcz);
       for (let ix = ix0; ix <= ix1; ix++) {
-        const dx = x0 + (ix + 0.5) * C - p.x, d = Math.sqrt(dx * dx + dz * dz), i = iz * N + ix;
-        if (d <= p.r && t0[i] >= UNHEARD) {
-          // (how late: one draw per chunk, so a chunk's blocks land as one slab)
-          const h = Math.sin(Math.floor(ix / p.chunk) * 12.9898 + Math.floor(iz / p.chunk) * 78.233 + p.seed) * 43758.5453;
-          t0[i] = now + (h - Math.floor(h)) * p.jitter;
+        const kx = Math.floor(ix / p.chunk), i = iz * N + ix;
+        // (its block's centre against the ring: a block is heard whole)
+        if (!p.mute && Math.max(Math.abs((kx + 0.5) * side + x0 - pcx), dzc) < rs && t0[i] >= UNHEARD) {
+          const h = Math.sin(kx * 12.9898 + kz * 78.233 + p.seed) * 43758.5453;
+          t0[i] = beat + Math.floor((h - Math.floor(h)) * (p.late + 1)) * B;
         }
-        if (a > 0 && Math.abs(d - p.r) < band && a > line[i]) line[i] = a;
+        // (the line: the outermost cells of the square the ring has reached)
+        if (a > line[i]) { const d = Math.max(Math.abs(x0 + (ix + 0.5) * C - pcx), dz); if (d < rs && d > rs - C) line[i] = a; }
       }
     }
     if (p.r >= p.max) pings.splice(k, 1);
@@ -137,20 +177,23 @@ export function heardUpdate(dt: number) {
   let pending = 0;
   const rise = S.rise;
   for (let i = 0, j = 0; i < N * N; i++, j += 4) {
-    const t = t0[i]; let R = 0, G = 0;
+    const t = t0[i]; let R = 0, G = 0, A = 255;
     if (t >= UNHEARD) pending++;
     else {
       const e = now - t;
       if (e < 0) pending++;
-      else { const c = 1 + Math.floor(e * rise); if (c >= COURSES) R = 255; else { R = c * 12; G = 255; pending++; } }
+      else if (e < B) { A = 128; pending++; }          // two courses down
+      else if (e < 2 * B) { A = 191; pending++; }      // one down
+      else { const c = 1 + Math.floor((e - 2 * B) * rise); if (c >= COURSES) R = 255; else { R = c * 12; G = 255; pending++; } }
     }
-    data[j] = R; data[j + 1] = G; data[j + 2] = line[i]; data[j + 3] = 255;
+    data[j] = R; data[j + 1] = G; data[j + 2] = line[i]; data[j + 3] = A;
   }
   S.pending = pending; S.tex.needsUpdate = true;
 }
 /** called by the final pass once the scene has been drawn: this frame's camera, to get each pixel's place in the world back */
 export function heardCamera(camera: THREE.Camera) {
   HEARDU.uHeardInvVP.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+  HEARDU.uHeardCam.value.setFromMatrixPosition(camera.matrixWorld);
 }
 /** the mask off: the frame is the plain frame again (the arrays stay for the next time; the texture goes) */
 export function heardEnd() {
