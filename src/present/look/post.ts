@@ -17,6 +17,7 @@ import { CRAFT, CRAFTU, DH_GRADE, PX_POLISH, syncCraftUniforms } from './craft';
 import { syncActorCelLight } from './actorFace';
 import { styleRigBegin, styleRigEnd, activePostProfile, activeRigName, RIG_STATE, LOOK_TUNER, LOOK_SNAPSHOT } from './styleRig';
 import { syncWaterUniforms } from './water';
+import { HEARD, HEARDU, HEARD_GLSL_DECL, HEARD_GLSL_MAIN, heardCamera } from './heardWorld';
 
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const BLIT_VS = `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -26,6 +27,7 @@ ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
 uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB;
 varying vec2 vUv;
+${HEARD_GLSL_DECL}
 ${UI_SCENE_GLSL}
 float lin(float d){ float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
 vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
@@ -363,6 +365,8 @@ void main(){
       col += vec3(0.26, 0.008, 0.006) * clamp(rim * 0.65, 0.0, 0.44);
     }
   }
+  // 12-05 「听出来的世界」: only what she has heard is there (look/heardWorld.ts; one uniform branch when off)
+${HEARD_GLSL_MAIN}
   // flash
   col = mix(col, uFlashCol, uFlash);
   col = toSRGB(clamp(col, 0.0, 1.0));
@@ -478,6 +482,7 @@ export const GRADE = {
 
 const uniforms = () => ({
   ...uiSceneUniforms(),
+  ...HEARDU,
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
   uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uAoHigh: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 }, uDhContrast: { value: 1 }, uSmoothBloom: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() }, uAoCol: { value: new THREE.Color(0.12, 0.24, 0.34) }, uHazeCol: { value: new THREE.Color(0x162e3c) },
@@ -601,6 +606,7 @@ export class Post {
     syncActorCelLight(scene);
     syncWaterUniforms(RIG_STATE.fogColor, RIG_STATE.dayFactor, mobileTargets());
     r.render(scene, camera);
+    if (HEARD.on) heardCamera(camera);
     const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null;   // x: exp2 density, y/z: linear near / far (captured while styleRig fog is active)
     (u.uFog.value as THREE.Vector3).set(fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0, fog && (fog as THREE.Fog).isFog ? fog.near : 0, fog && (fog as THREE.Fog).isFog ? fog.far : 0);
     if (useRig) styleRigEnd();
@@ -698,7 +704,7 @@ export class Post {
     if (isHd2d || smoothOverPix) {
       updateUiSceneUniforms(bu, !!UI3D.layer?.on);
       bu.tBloom.value = u.tBloom.value;
-      bu.uBloomCap.value = skipBloom ? 0 : cBloomCap;
+      bu.uBloomCap.value = skipBloom || (HEARD.on && !HEARD.bloom) ? 0 : cBloomCap;   // (the heard world: no glow off what isn't there yet)
       bu.uDofFast.value = QUALITY.tier === 'mid' ? 1 : 0;
       bu.uVig.value = GRADE.vig * cVig;
       bu.uBloodVig.value = GRADE.bloodVig;

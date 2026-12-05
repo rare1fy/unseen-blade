@@ -62,7 +62,7 @@ import { evictStagePack, readStagePack } from '../scenes/packedStage';
 import { CODE_BUILD } from '../bestiary/voxEdit';
 import { rackBlades, hideoutScene, hideoutSolids, buildDuwuMemorial, buildExtraBowl, buildFlatbreadProp, buildHeldBowl, buildLacquerBox, buildLaidBlades, buildNorthGateMesh, buildBrokenJarProp, buildTornSleeveProp, buildCartClueProp, buildChainShardMesh, buildRuinAnvilProp, buildPrisonCartProp, HIDEOUT, HIDEOUT_PEOPLE, type HideoutTime, type HideoutWeather } from './hideout';
 import { clampWithDoors } from './doorClamp';
-import { Timeline, type V } from './timeline';
+import { Timeline, type V, type CineShot, type CamKey } from './timeline';
 import { resetWalk } from './heroWalk';
 import { openingShots, bossIntroShots, generalIntroShots, steleStrikeShots, safeCam, fengFieldIntroShots, fengFieldExitShots, huanyueFieldIntroShots, huanyueFieldExitShots, luzhaoFieldIntroShots, luzhaoFieldExitShots, hideoutApproachShots, duwuMissingOpenShots, duwuMissingGateApproachShots, duwuMemorialOpenShots, type CineHost, type FieldNpcActor } from './cutscenes';
 import { NPC_TALK, STELE_TALK, MEAL_TALK, UP_TALK, POOR_TALK, WAKE_DUWU, WAKE_SUNAO, CHULEI_BEFORE, CH_BEFORE, CH_AFTER, BOSS_AFTER, STRIKE_FLAG, bossesDown, struckOnStele, ENDING, ENDING_A_NO_DUWU, ENDING_C_NO_DUWU, ENDING_PICK, ENDING_DESC, DUWU_ROAD_1, DUWU_ROAD_2, DUWU_BONDS, DUWU_MISSING, DUWU_MISSING_CART, DUWU_MISSING_GATE_CUT, DUWU_MISSING_GATE_VOW, NORTH_CLUE_1, NORTH_CLUE_2, NORTH_GEN_3, NORTH_GEN_4, DUWU_DIE_NORTH, DUWU_DIE_NORTH_A, DUWU_DIE_NORTH_B, DUWU_DIE, NORTH_BEFORE, NORTH_AFTER, NORTH_ENDING, TRUE_ENDING, DUWU_MEMORIAL_INTRO, DEATH_SUNAO_AFTER_DUWU, GEN_BEFORE, GEN_AFTER, deathLine, PRO_CUIXUAN, PRO_FALL, PRO_DAWN, PRO_WAKE, PRO_CAPTIONS, PRO_AMBUSH, ARRIVAL_BY_ZONE, ARRIVAL_FIELD_BY_NPC, pickNpcLine, pickMealOffer } from './scripts';
@@ -155,6 +155,7 @@ import { MANUALS } from './manuals';
 import { fillVals } from './cards';
 import { Hero, QI_LINK, type HeroWorld } from './hero';
 import { Tutorial, type LessonId } from './tutorial';
+import { HeardOpening, heardOpeningOn, HEARD_AHEAD, setHeardOpening, HEARD_WALK_SPEED, HEARD_WALK_DIST, type Lure } from './heardOpening';
 import { RewardFeed } from './rewardFeed';
 import { Duel, type DuelHost } from './qte';
 /** 11-17: the 刀谱 links the first few openings of which are slowed down to teach them (二段跳 is no link; 穿风斩 / 劈山 / 回锋斩 are known from the start) */
@@ -841,16 +842,22 @@ export class ActShow {
     //  wave's sentries jump out from behind the houses and the walls on every side and close round her; the words; she sets her hand
     //  on the hilt — and the fight is on, the sentries already where they stood
     // (where she stops: 6.5 m up the lane, or short of it if a pot / crate / post stands there — her hands and the sabre clear of it)
-    const h = this.hero, p0 = h.pos.clone(); let WALK = 6.5;
+    // (12-05 A1: with the black walk — heardOpening.ts, the default — the walk is the player's own and a little longer)
+    const heardMode = heardOpeningOn();
+    const h = this.hero, p0 = h.pos.clone(); let WALK = heardMode ? HEARD_WALK_DIST : 6.5;
     while (WALK > 3 && !(this.solids.free(p0.x, p0.z - WALK, 1.0, 0.3) && (!this.grid || this.grid.clear(p0.x, p0.z - WALK, 1.0)))) WALK -= 0.25;
-    const stopZ = p0.z - WALK;
+    let stopZ = p0.z - WALK;   // (the black walk: where she actually stops, set when she gets there)
     this.proSpec0 = this.spec ?? null; this.proAt0 = { x: p0.x, z: stopZ };
-    const ring = (this.plan?.waves[0] ?? []).map((k, i, all) => ({ k, a: Math.PI * 0.15 + (i / all.length) * Math.PI * 2 + 0.35, d: 3.4 + (i % 2) * 0.7 }));
+    // (the black walk: they come from the left, the right and ahead — in that order, where the camera behind her can see them,
+    //  and far enough up the yard that the walls they stand behind have not been heard yet; the one ahead beside the gate, not in it)
+    const FRONT = [Math.PI + 0.70, Math.PI - 0.70, Math.PI + 0.33, Math.PI + 0.42, Math.PI - 0.45];
+    const ring = (this.plan?.waves[0] ?? []).map((k, i, all) => ({ k, a: heardMode ? FRONT[i % FRONT.length] : Math.PI * 0.15 + (i / all.length) * Math.PI * 2 + 0.35, d: 3.4 + (i % 2) * 0.7 }));
     const jumpers: Array<{ f: Foe; from: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3; wall: number; t0: number; perched: boolean; landed: boolean }> = [];
     const snowRing = (x: number, z: number, r = 1.4) => fxRing(V3(x, 0.05, z), 0xdfe8ff, r, { life: 0.9 } as never);
     const stand = () => { h.pos.z = stopZ; motionOf(h.a).run = 0; };
-    const cam = (dx: number, y: number, dz: number, lz: number, fov: number): { pos: V; look: V; fov: number } => ({ pos: [p0.x + dx, y, stopZ + dz] as V, look: [p0.x, 0.9, stopZ + lz] as V, fov });
-    const spawnAmbushers = () => {
+    const cam = (dx: number, y: number, dz: number, lz: number, fov: number) => (): CamKey => ({ pos: [p0.x + dx, y, stopZ + dz] as V, look: [p0.x, 0.9, stopZ + lz] as V, fov });
+    const ambushSound = () => { cue('roar', 0.35); this.musicHold = null; void audio.playMusic(this.musicName(), 2.5); };
+    const spawnAmbushers = (quiet = false) => {
       if (jumpers.length) return;
       const b = this.grid ? this.grid.sp.box : { x0: PLAY.x0, x1: PLAY.x1, z0: PLAY.z0, z1: PLAY.z1 };
       for (const [i, r] of ring.entries()) {
@@ -862,13 +869,20 @@ export class ActShow {
         const ko = kindOr(r.k), to = V3(p0.x + Math.sin(a) * dd, 0, stopZ + Math.cos(a) * dd);
         // act-135 / act-137: opening ambushers start just behind the village perimeter wall, vault cleanly onto a realistic landing spot
         // 1.8–2.4m inside the wall, absorb the landing in a crouch, then sprint across the snow into encirclement around Liu Bai!
-        const dx = Math.sin(a), dz = Math.cos(a);
+        let dx = Math.sin(a), dz = Math.cos(a);
         let sEdge = 1e9, hitFront = false;
         if (dx > 1e-4) { const s = (b.x1 - to.x) / dx; if (s > 0 && s < sEdge) { sEdge = s; hitFront = false; } }
         else if (dx < -1e-4) { const s = (b.x0 - to.x) / dx; if (s > 0 && s < sEdge) { sEdge = s; hitFront = false; } }
         if (dz > 1e-4) { const s = (b.z1 - to.z) / dz; if (s > 0 && s < sEdge) { sEdge = s; hitFront = true; } }
         else if (dz < -1e-4) { const s = (b.z0 - to.z) / dz; if (s > 0 && s < sEdge) { sEdge = s; hitFront = false; } }
-        const edgeDist = Math.min(12, Math.max(2.2, sEdge));
+        // (the black walk: where each comes over is set, not found — the west wall, the east wall, the north wall beside the gate,
+        //  all further up the yard than she has heard: HEARD_AHEAD)
+        if (heardMode) {
+          const sz = Math.max(b.z0 + 1.4, stopZ - HEARD_AHEAD - 2.6);
+          const c = i === 0 ? V3(b.x0, 0, sz) : i === 1 ? V3(b.x1, 0, sz) : V3(Math.max(b.x0 + 2, Math.min(b.x1 - 2, p0.x + (i % 2 ? 4.6 : -4.6))), 0, b.z0);
+          sEdge = Math.hypot(c.x - to.x, c.z - to.z); dx = (c.x - to.x) / sEdge; dz = (c.z - to.z) / sEdge; hitFront = false;
+        }
+        const edgeDist = Math.min(heardMode ? 16 : 12, Math.max(2.2, sEdge));
         const crest = V3(to.x + dx * edgeDist, 0, to.z + dz * edgeDist);
         const from = V3(crest.x + dx * 0.9, 0, crest.z + dz * 0.9);
         const leapSpan = Math.min(2.2, edgeDist);
@@ -880,21 +894,24 @@ export class ActShow {
         this.foes.push(f);
         jumpers.push({ f, from, crest, land, to, wall, t0: 0.08 + i * 0.28, perched: false, landed: false });
       }
-      cue('roar', 0.35); this.musicHold = null; void audio.playMusic(this.musicName(), 2.5);
+      if (!quiet) ambushSound();
     };
     // Start slightly further back on the newly opened south snowy village road (no closed south wall behind her!)
     // so from frame 0 of 「七年后 · 许都冬」 she is ALREADY walking slowly, heavily forward into the silent village.
     const startZ = p0.z + 1.15;
     const totalWalk = startZ - stopZ;
-    h.pos.set(p0.x, 0, startZ);
-    h.a.home.copy(h.pos);
-    h.a.root.position.copy(h.pos);
-    h.a.yaw = Math.PI;
-    resetWalk(h.a);
-    motionOf(h.a).run = 0.16;
-    motionOf(h.a).phase = Math.PI * 0.5;
+    if (!heardMode) {
+      h.pos.set(p0.x, 0, startZ);
+      h.a.home.copy(h.pos);
+      h.a.root.position.copy(h.pos);
+      h.a.yaw = Math.PI;
+      resetWalk(h.a);
+      motionOf(h.a).run = 0.16;
+      motionOf(h.a).phase = Math.PI * 0.5;
+    }
     const walkDur = 6.2;   // unhurried, weighty solitary walk (~1.1 m/s) matching the calm somber opening music
-    void this.cine([
+    // the old way in (heardMode off): her back, the unhurried walk up the lane, the listening beat
+    const walkIn: CineShot[] = [
       // Shot 1 (6.2s): Unbroken rear-3/4 medium-wide tracking shot following her full solitary silhouette & slow deliberate footsteps
       // forward along the open snow lane as GRADE.memory dissolves smoothly 1.0 → 0.0 (ZERO statue freeze, ZERO front-facing cut!)
       { dur: walkDur, ease: 'inOut', caption: { text: '七年后 · 许都冬', bottom: true, at: 0.45, hold: 2.8 },
@@ -925,9 +942,12 @@ export class ActShow {
       { dur: 2.1, ease: 'out', from: cam(2.8, 3.25, 5.45, -2.2, 36), to: cam(2.6, 2.95, 4.95, -1.8, 35),
         at: [[0, () => { GRADE.memory = 0; dropPov(); }], [0.22, () => snowRing(p0.x - 3.2, stopZ - 1.8)], [0.65, () => snowRing(p0.x + 3.6, stopZ + 0.6)], [1.08, () => snowRing(p0.x - 1.0, stopZ - 3.8)], [1.5, () => snowRing(p0.x + 1.8, stopZ + 3.2)], [0.85, () => cue('foeSwing', 0.25)]],
         tick: (t, dt) => { stand(); h.a.update(dt); const hd = h.a.bones.head; if (hd) hd.rotation.y += 0.35 * Math.sin(Math.min(1, t / 1.35) * Math.PI); } },
+    ];
+    // the ambush (both ways in): over the walls, then the ring closed round her
+    const ambush: CineShot[] = [
       // Shot 4A (2.35s): High-wide ambush cut as sentries vault cleanly over the snowy village walls
       { dur: 2.35, ease: 'out', from: cam(0.6, 7.2, 8.6, -0.8, 40), to: cam(0.4, 6.4, 7.6, -0.6, 40),
-        at: [[0, spawnAmbushers]],
+        at: [[0, () => spawnAmbushers()]],
         tick: (t, dt) => {
           stand(); h.a.update(dt);
           for (const j of jumpers) {
@@ -1007,7 +1027,8 @@ export class ActShow {
           }
         }]],
         tick: (_t, dt) => { stand(); h.a.update(dt); for (const j of jumpers) j.f.a.update(dt); } },
-    ], () => {
+    ];
+    const landed = () => {
       GRADE.memory = 0; dropPov();
       // act-114 skip-safety: even if player skipped shot 0/1/2, hero is at stopZ and wave-0 ambushers are landed & music is live
       h.pos.set(p0.x, 0, stopZ); h.a.home.copy(h.pos); h.a.root.position.copy(h.pos); h.a.yaw = Math.PI; motionOf(h.a).run = 0;
@@ -1017,7 +1038,8 @@ export class ActShow {
         j.f.yaw = Math.atan2(h.pos.x - j.f.pos.x, h.pos.z - j.f.pos.z); j.f.a.yaw = j.f.yaw; j.f.a.update(0.016);
       }
       if (this.musicHold) { this.musicHold = null; void audio.playMusic(this.musicName(), 2.0); }
-    }).then(async () => {
+    };
+    const afterIntro = async () => {
       if (this.phase !== 'intro' || this.hero !== h) return;
       for (const j of jumpers) { j.f.a.root.visible = true; j.f.pos.copy(j.to); j.f.a.home.copy(j.to); j.f.a.off.y = 0; j.f.a.body.rotation.set(0, 0, 0); j.f.a.setRunning(false); }
       const clashFoe = jumpers.find(j => j.f.kind === 'hj_blade')?.f ?? jumpers[1]?.f ?? jumpers[0]?.f ?? null;
@@ -1145,8 +1167,82 @@ export class ActShow {
       // (the ambushers ARE the first wave: the fight starts with them on the floor; cutting them down brings the second as usual)
       this.phase = 'fight'; this.wave = 0; this.hud.on = true;
       this.inp.latch(false);
-    });
+    };
+    if (!heardMode) { void this.cine([...walkIn, ...ambush], landed).then(afterIntro); onReady?.(); return; }
+    // ---- 12-05 A1 开场「黑屏走路搭世界」 (heardOpening.ts): no scene yet — black, her on one block of ground, the camera low
+    //  behind her; the player walks her up the lane and each step builds more of the village against the dark. Where she used
+    //  to stop and listen: a beat of nothing, then a heartbeat a man — red figures hanging in the dark, left, right, ahead —
+    //  then one great ring from her feet builds the whole village, the lamps come on, the moon arrives; then they come over
+    this.hud.on = false; this.banner.hide(); GRADE.memory = 0;
+    h.a.yaw = Math.PI; resetWalk(h.a); motionOf(h.a).run = 0;
+    // what has a voice of its own: the shut gate at the head of the lane, knocking in the wind — what she walks toward (the
+    // fires beyond the walls used to be heard too: scraps of ground far off to one side that read as a fault, not as a place)
+    const lures: Lure[] = [];
+    const ng = this.arena?.gates.find(g => g.along === 'x' && g.out[1] < 0);
+    if (ng) lures.push({ x: ng.x, z: ng.z + 0.4, r: 3.0, every: 4.2, t: 1.4, sound: 'knock' });
+    const rcx = (PLAY.x0 + PLAY.x1) / 2, rcz = (PLAY.z0 + PLAY.z1) / 2;
+    const ho = this.heard = new HeardOpening({ root: this.stage!.root, lights: scene, pos: () => h.pos, cx: rcx, cz: rcz, lures });
+    this.heardWalk = true; this.heardGoalZ = stopZ;
+    shot('act', () => this.camPose(), { cut: true, speed: 8 });
+    this.timeline.card({ text: '七年后 · 许都冬', at: 0.6, hold: 2.4 });   // (bottom right: she is in the lower middle of this frame)
+    this.heardArrive = () => {
+      this.heardWalk = false; this.heardArrive = null; dropPov(); GRADE.memory = 0;
+      // (the ambushers and the shots are laid out round where she actually stopped)
+      const w0 = this.heardPose(), from: CamKey = { pos: w0.base.toArray() as V, look: w0.look.toArray() as V, fov: w0.fov };
+      p0.x = h.pos.x; stopZ = h.pos.z; this.proAt0 = { x: p0.x, z: stopZ };
+      h.vel.set(0, 0, 0); this.inp.move.x = this.inp.move.y = 0; motionOf(h.a).run = 0;
+      spawnAmbushers(true);
+      // 0.9 s of nothing, then a heartbeat a man (the ring's order: left, right, ahead)
+      ho.listen(jumpers.map(j => ({ x: j.from.x, z: j.from.z, yaw: Math.atan2(h.pos.x - j.from.x, h.pos.z - j.from.z) })), 0.9);
+      // the listening frame: still low behind her, back just far enough that every one of them is inside the letterbox
+      const back = (D: number): CamKey => ({ pos: [p0.x, 5.6 + 0.16 * (D - 10.4), stopZ + D] as V, look: [p0.x, 1.6 + 0.03 * (D - 10.4), stopZ - 6 - 0.45 * (D - 10.4)] as V, fov: 54 });
+      const probe = camera.clone() as THREE.PerspectiveCamera; probe.fov = 54; probe.updateProjectionMatrix();
+      let D = 20;
+      for (let d = 10.4; d <= 20; d += 0.5) {
+        const c = back(d); probe.position.set(c.pos[0], c.pos[1], c.pos[2]); probe.lookAt(c.look[0], c.look[1], c.look[2]); probe.updateMatrixWorld(true);
+        if (jumpers.every(j => [0, 2.4].every(y => { const q = V3(j.from.x, y, j.from.z).project(probe); return Math.abs(q.x) < 0.8 && Math.abs(q.y) < 0.68; }))) { D = d; break; }
+      }
+      // the whole village, for when it stands there: the same line up the lane, from above and beyond its south end — the yard
+      // with a fire in each corner, the walls, the houses behind them, her small in the middle of it; then in a little as they come
+      const estab = (k: number): CamKey => ({ pos: [rcx, 9.6 - 1.3 * k, PLAY.z1 + 13 - 4.5 * k] as V, look: [rcx, 0.6 + 0.5 * k, rcz + 0.5 - 2.5 * k] as V, fov: 46 });
+      // she stands, comes round to face up the lane, and her head turns to each of them as he is heard
+      let headYaw = 0;
+      const hark = (_t: number, dt: number) => {
+        stand(); let dy = Math.PI - h.a.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+        h.a.yaw += dy * Math.min(1, dt * 5); h.a.update(dt);
+        const fi = ho.heardFig; headYaw += ((fi === 0 ? 0.55 : fi === 1 ? -0.55 : 0) - headYaw) * Math.min(1, dt * 6);
+        const hd = h.a.bones.head; if (hd) hd.rotation.y += headYaw;
+      };
+      void this.cine([
+        // she stops; the camera eases back a little; nothing sounds
+        { dur: 0.8, ease: 'out', from, to: back(D), tick: hark },
+        // one heartbeat, one man — left, right, ahead: red in the dark, where no wall has been heard yet
+        { dur: 2.75, ease: 'inOut', from: back(D), to: back(D - 0.4), tick: hark },
+        // the great ring from her feet; the camera lifts from behind her to where the whole village can be seen going up
+        { dur: 2.35, ease: 'inOut', from: back(D - 0.4), to: estab(0), at: [[0, () => { ho.complete(h.pos.x, h.pos.z); cue('snowWind', 0.6); }]], tick: hark },
+        // …and it stands there: the lamps lit, the moon on the snow
+        { dur: 0.8, ease: 'out', from: estab(0), to: estab(0.1), at: [[0, () => ho.finish()]], tick: hark },
+        // over the walls, where the red figures were — seen from the same place, closing in a little
+        { ...ambush[0], from: estab(0.1), to: estab(1), at: [[0, () => ambushSound()]] },
+        ambush[1],
+      ], () => { ho.finish(); landed(); }).then(afterIntro);
+    };
     onReady?.();
+  }
+  /** 12-05 the black walk's camera: low behind her (18° down, her whole back in the lower part of the frame), black ahead; it
+   *  eases back, levels a little (to 14°) and widens as the heard world grows, until the walls either side are well inside the
+   *  frame and stand up against the black */
+  private heardPose() { const ho = this.heard!, f = ho.follow, k = ho.wide; return { base: V3(f.x, 4.5 + 1.1 * k, f.z + 7.0 + 3.4 * k), look: V3(f.x, 1.4 + 0.2 * k, f.z - 2.6 - 3.4 * k), fov: 42 + 12 * k }; }
+  /** 12-05 the black walk, each frame: the player walks her (no faster than a walk; the bot and the debug story-skip walk her up
+   *  the lane themselves); at the listening spot the ambush begins */
+  private heardWalkFrame(dt: number) {
+    const h = this.hero, ho = this.heard, m = this.inp.move;
+    if (!h || !ho) { this.heardWalk = false; return; }
+    void dt;
+    if (this.botOn || this.storySkip) { m.x = 0; m.y = 1; }
+    const len = Math.hypot(m.x, m.y), cap = HEARD_WALK_SPEED / TUNE.heroSpeed;
+    if (len > cap) { m.x *= cap / len; m.y *= cap / len; }
+    if (h.pos.z <= this.heardGoalZ + 0.05 || ho.walked > 24) this.heardArrive?.();
   }
   /** Pick the candidate camera position with the fewest tall solids (lantern posts, wells, pillars) crossing its sightlines to targets. */
   private pickClearCam(candidates: V[], targets: THREE.Vector3[]): V {
@@ -4767,7 +4863,7 @@ export class ActShow {
   private skipRoomIntro = false;
   private spec: Spec | null = null; private layout: Layout | null = null; private doors: Array<{ ex: ExitInfo; g: THREE.Group; lift: number; scrollUp?: boolean }> = []; private locale = 'ninja_wilds';
   private cam = V3(0, 0, 0); private recent: Spec[] = [];
-  private botWp = 0; private botTalkT = 0; botOn = false; kills = 0; log: string[] = []; private introT = 0; private audioOn = false; private hinted = false; tut!: Tutorial; feed!: RewardFeed;
+  private botWp = 0; private botTalkT = 0; botOn = false; kills = 0; log: string[] = []; private introT = 0; /** 12-05 A1 开场「黑屏走路搭世界」 (heardOpening.ts): the walk's state; true while she walks in the dark (only movement is open); what happens when she reaches the listening spot */ heard: HeardOpening | null = null; private heardWalk = false; private heardArrive: (() => void) | null = null; private heardGoalZ = 0; private audioOn = false; private hinted = false; tut!: Tutorial; feed!: RewardFeed;
   /** the training yard (room −1) and the costume on the hero */
   yard: Yard | null = null; wearing: ModelDef = savedHero(); private lineupActors: BattleActor[] = [];
   private aimLine!: THREE.Mesh;
@@ -5389,6 +5485,8 @@ export class ActShow {
       ...(__DEBUG_UI__ ? { tutorial: (id?: LessonId | 'off' | 'on') => { if (id === 'off' || id === 'on') this.tut.setEnabled(id === 'on'); else if (id) this.tut.force(id); return { cur: this.tut.cur, k: this.tut.k, on: this.tut.enabled }; } } : {}),
       qi: (n?: number) => { if (n != null) this.hero.qi = Math.max(0, Math.min(Hero.QI_MAX, n)); return this.hero.qi; },
       untaught: () => { try { localStorage.removeItem('ub.taught'); } catch { /* */ } this.taught = null; },
+      // 12-05 A1: the opening's switch — true = the black walk (default), false = the old walk-in cutscene; kept on this device
+      heardOpening: (on?: boolean) => { if (on != null) setHeardOpening(on); return heardOpeningOn(); },
       prologue: (n = 1) => { this.startPrologue(); if (n >= 2) { after(0.3, () => { this.prologue = 2; this.proFightT = 0; this.plan = { ...PRO_BOSS }; this.locale = PRO_BOSS.locale; this.room = 1; this.buildRoom(false); }); } },
       sfx: () => ({ ready: audio.ready, all: audio.buf.size, loaded: [...audio.buf.keys()].filter(k => /^ub_(hit|vo|sw)_/.test(k)), muted: audio.muted, ctx: audio.ctx ? audio.ctx.state : 'none', recent: audio.recent.slice() }), unlockAudio: () => audio.unlock().then(() => audio.loading).then(() => audio.ready),
       cam: (b: number[] | null, l?: number[], fov = 30) => { this.camOverride = b ? { base: V3(b[0], b[1], b[2]), look: V3(l![0], l![1], l![2]), fov } : null; },
@@ -6308,6 +6406,7 @@ export class ActShow {
     this.cancelQte();
     this.splitK = 0; this.impactK = 0; GRADE.split = 0; GRADE.impact = 0; GRADE.bloodVig = 0;
     this.cuiInspect.stop(); this.talkTick = null;
+    this.heard?.dispose(); this.heard = null; this.heardWalk = false; this.heardArrive = null;
     if (this.allyGen) { this.allyGen.dispose(); this.allyGen = null; }
     if (this.generalEvent) { this.generalEvent.dispose(); this.generalEvent = null; }
     this.duelGen = null;
@@ -6630,7 +6729,7 @@ export class ActShow {
     // walk in from the front of the room, then the first wave
     const h = this.hero; this.introT = 0;
     after(1.1, () => {
-      if (this.hero !== h || this.phase !== 'intro') return;
+      if (this.hero !== h || this.phase !== 'intro' || this.heardWalk) return;   // (12-05: the black walk is an 'intro' too — its ambushers are the first wave)
       this.phase = 'fight';
       if (!this.tryGeneralEncounter()) this.spawnWave();
     });
@@ -12977,6 +13076,7 @@ export class ActShow {
   private wasHidingFieldActors = false;
   private camPose() {
     if (this.camOverride) return { base: this.camOverride.base.clone(), look: this.camOverride.look.clone(), fov: this.camOverride.fov };
+    if (this.heardWalk && this.heard) return this.heardPose();   // (12-05 the black walk: low behind her)
     // the yard's costume rack: the camera leans in (half the distance) so the models can be looked at
     // (11-18: a later region's boss coming in — the camera draws back a while so he and the back of his room are in the frame together)
     // (act-174 / act-177: smooth in-place glide & pitch-down to low 3/4 portrait while Liu Bai puts on her conical hat — NO hard cut, full visibility of hands & face!)
@@ -13052,7 +13152,7 @@ export class ActShow {
     if (!this.storySkip) return;
     const now = performance.now(), real = Math.min(0.1, (now - this.storyT) / 1000); this.storyT = now;
     if (this.dialogue.on) { this.dialogue.skipAll(); audio.stopVoice(); }
-    const busy = this.phase === 'cine' || this.phase === 'talk' || this.phase === 'opening' || this.timeline.on || this.dialogue.on || !!this.hero?.scriptPose || this.noTalk;
+    const busy = this.phase === 'cine' || this.phase === 'talk' || this.phase === 'opening' || this.timeline.on || this.dialogue.on || !!this.hero?.scriptPose || this.noTalk || this.heardWalk;
     this.storyIdle = busy ? 0 : this.storyIdle + real;
     const waitNeed = this.pendingStoryJump ? 0.14 : 0.5;
     if (this.storyIdle > waitNeed) {
@@ -13318,7 +13418,11 @@ export class ActShow {
     this.duel.frame(rdt);   // 11-18 拼刀 / 连环破势: reads the attack button before it is cleared below
     this.hud.duelTapActive = this.duel.locks;
     if (busy) { for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; } this.inp.move.x = this.inp.move.y = 0; }
-    if (this.phase === 'intro') { this.introT += dt; this.inp.move.x = 0; this.inp.move.y = this.introT < 0.5 ? 0.7 : 0; for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; } }
+    if (this.phase === 'intro') {
+      if (this.heardWalk) this.heardWalkFrame(dt);   // 12-05: the black walk — she moves (at a walk), nothing else
+      else { this.introT += dt; this.inp.move.x = 0; this.inp.move.y = this.introT < 0.5 ? 0.7 : 0; }
+      for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; }
+    }
     this.statusStep(dt, h);
     // (11-18: her blade's aim and the auto-aimed darts don't find a foe out of sight — a 死士 in the shadow, a 水鬼 under the water)
     // (11-19 / act-125: foes climbing in or bosses mid-sky-drop are untargetable until landing)
@@ -14153,6 +14257,8 @@ export class ActShow {
     // the counter is waiting: gold sparks off the point, the cut button's rim lit
     this.dodgeCd -= rdt; this.hud.btns.attack.hot = h.counterT > 0;
     this.tut.post(h, this.hud.btns as never, n => this.hud.btnKick(n, 0.6));
+    // 12-05 the black walk: if she has stood a while and hardly walked, the quiet prompt plate (WASD / 拖动摇杆 + 移动)
+    if (this.heardWalk && this.heard && !this.botOn) { const ho = this.heard, a = ho.walked < 1.2 ? Math.min(1, (ho.t - 4.6) / 0.5) : Math.max(0, Math.min(1, (ho.still - 3.5) / 0.5)); this.tut.hint('move', a); }   // (the place card has gone by 4.6 s)
     if (h.counterT > 0) { this.sparkT -= rdt; if (this.sparkT <= 0) { this.sparkT = 0.06; fxSparks(h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, (h.def.tip ?? 13) * CELL)) : h.a.chest(), 0xffd060, 3, 2.5, { life: 0.3 }); } }
     // the landing spot under a jump (follows deck elevation on platforms & ramps!)
     const hGroundY = this.grid ? this.grid.groundAt(h.pos.x, h.pos.z) : 0;
@@ -14479,6 +14585,13 @@ export class ActShow {
     if (this.cards.on) { lift(); if (touch && type === 'down') PAD.device = 'touch'; this.cards.pointer(type, x, y); return; }
     // the demonstration: a tap anywhere skips it
     if (this.demo.on) { lift(); return; }   // (11-19: the demonstration plays to the end — no skipping)
+    // 12-05 the black walk on a phone: the HUD is off, so a finger anywhere is the stick
+    if (this.heardWalk && touch) {
+      if (type === 'down') { PAD.device = 'touch'; if (this.inp.stick.id === null) { this.inp.stick.r = 56; this.inp.stickDown(id, x, y, true); } }
+      else if (type === 'move') this.inp.stickMove(id, x, y);
+      else lift();
+      return;
+    }
     if (!this.hud.on) { lift(); return; }
     // Direct tap/click on an NPC body or overhead interaction bubble (yields cleanly to HUD buttons & joystick drags!)
     if (type === 'down' && !this.worldTap && !this.hud.hitsControl(x, y)) {
