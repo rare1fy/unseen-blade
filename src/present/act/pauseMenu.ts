@@ -355,6 +355,15 @@ function settingHelpOf(rawTitle: string): { title: string; lines: string[] } {
       ],
     };
   }
+  if (/拼刀按住|Clash Hold/i.test(rawTitle)) {
+    return {
+      title: '拼刀按住代替连点',
+      lines: [
+        '开启后，拼刀角力 QTE 只需按住攻击键或跳跃键即可稳定发力推条，无需高频连点。',
+        '保留连点操作兼容，随时可在设置中自由切换。',
+      ],
+    };
+  }
   if (/护心模式|God Mode/i.test(rawTitle)) {
     return {
       title: '护心模式',

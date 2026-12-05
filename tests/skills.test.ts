@@ -22,7 +22,7 @@ describe('技能说明数据', () => {
     }
   });
   it('每张秘传：效果一句不超过 20 字，数值填得进三档，且零按键耦合', () => {
-    expect(BOONS).toHaveLength(16);
+    expect(BOONS).toHaveLength(44);
     for (const b of BOONS) {
       const e = b.eff; expect([...e].length, `${b.id}: ${e}`).toBeLessThanOrEqual(22); expect(missing(e), b.id).toEqual([]);
       for (const t of [0, 1, 2]) { const n = fillVals(b.note, b, t); expect(n, b.id).not.toMatch(/\{v/); expect(missing(n), b.id).toEqual([]); }
@@ -43,11 +43,11 @@ describe('技能说明数据', () => {
     }
     for (const w of Object.values(UI_WORDS)) expect(missing(w)).toEqual([]);
   });
-  it('全部基础招式、16 本刀谱与 16 张秘传均有立体体素模型', () => {
+  it('全部基础招式、16 本刀谱与 44 张秘传均有立体体素模型', () => {
     const baseModels = BASE_SKILLS.map(s => skillIcon3D(s.icon));
     const manModels = MANUALS.map(m => skillIcon3D(MANUAL_HINT[m.id]));
     const boonModels = BOONS.map(b => skillIcon3D(b.id));
-    expect(new Set(boonModels.map(m => m.kind)).size).toBe(16);
+    expect(new Set(boonModels.map(m => m.kind)).size).toBe(44);
     for (const model of [...baseModels, ...manModels, ...boonModels]) {
       expect(model.size[2], model.kind).toBeGreaterThan(0);
       model.dispose();

@@ -23,8 +23,18 @@ export interface RunSave {
   at: number;
   /** Dual-route id ('south' 讨债旧道 / 'north' 北出官道); defaults to 'south' for legacy saves */
   route?: RouteId;
-  /** Run mode ('chapter' single-chapter expedition | 'gauntlet' full-route continuous marathon) */
+  /** Run mode ('chapter' single-chapter expedition | 'gauntlet' pursuit / full-route continuous marathon) */
   mode?: RunMode;
+  /** B1: starting chapter index for this expedition (defaults to `region` on legacy saves) */
+  startRegion?: number;
+  /** B1: number of chapters pressed on past `startRegion` (each +1 raises boon cap by +2 and streak bonus by +25%) */
+  chaseDepth?: number;
+  /** B1: guaranteed base haul locked from already-cleared chapters in this run (protected at 75% on death) */
+  clearedFloorIron?: number;
+  clearedFloorHerb?: number;
+  /** B1: first-clear chapter bonuses already earned during this run (100% protected on death) */
+  clearedFirstIron?: number;
+  clearedFirstHerb?: number;
   region: number;
   room: number;
   locale: string;
@@ -98,6 +108,12 @@ export function loadRunSave(): RunSave | null {
       at: typeof d.at === 'number' ? d.at : Date.now(),
       route,
       mode: d.mode === 'gauntlet' ? 'gauntlet' : 'chapter',
+      startRegion: typeof d.startRegion === 'number' && Number.isFinite(d.startRegion) ? Math.max(0, Math.min(Math.floor(d.region), Math.floor(d.startRegion))) : Math.floor(d.region),
+      chaseDepth: typeof d.chaseDepth === 'number' && Number.isFinite(d.chaseDepth) ? Math.max(0, Math.floor(d.chaseDepth)) : 0,
+      clearedFloorIron: typeof d.clearedFloorIron === 'number' && Number.isFinite(d.clearedFloorIron) ? Math.max(0, Math.round(d.clearedFloorIron)) : 0,
+      clearedFloorHerb: typeof d.clearedFloorHerb === 'number' && Number.isFinite(d.clearedFloorHerb) ? Math.max(0, Math.round(d.clearedFloorHerb)) : 0,
+      clearedFirstIron: typeof d.clearedFirstIron === 'number' && Number.isFinite(d.clearedFirstIron) ? Math.max(0, Math.round(d.clearedFirstIron)) : 0,
+      clearedFirstHerb: typeof d.clearedFirstHerb === 'number' && Number.isFinite(d.clearedFirstHerb) ? Math.max(0, Math.round(d.clearedFirstHerb)) : 0,
       region: Math.floor(d.region),
       room: Math.floor(d.room),
       locale: typeof d.locale === 'string' && d.locale ? d.locale : d.plan.locale,

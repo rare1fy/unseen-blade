@@ -27,7 +27,7 @@ const values: Array<[string, 'blood' | 'poise' | 'shadow' | 'gale', number[], nu
   ['sunder', 'poise', [25, 40, 60], [18, 28, 40]],
   ['exploit', 'poise', [28, 44, 62]],
   ['focusQi', 'poise', [35, 55, 80], [25, 40, 60]],
-  ['heavyEdge', 'poise', [4, 6, 8]],
+  ['heavyEdge', 'poise', [5, 7, 9], [3, 3, 3]],
   ['pin', 'shadow', [2.2, 3.0, 3.8]],
   ['shadowMark', 'shadow', [115, 165, 220]],
   ['shadowEcho', 'shadow', [45, 70, 95]],
@@ -39,18 +39,20 @@ const values: Array<[string, 'blood' | 'poise' | 'shadow' | 'gale', number[], nu
 ];
 
 describe('秘传：零操作耦合纯构筑词条（四流派 × 四张）', () => {
-  it('十六张全部 slot=null 且全武器通用（包括无锋断刃也能 100% 凑满任意三件套）', () => {
-    expect(BOONS.map(b => b.id)).toEqual(values.map(x => x[0]));
-    expect(new Set(BOONS.map(b => b.id)).size).toBe(16);
-    const byArch: Record<string, number> = {};
-    for (const [id, arch] of values) {
-      const b = BOONS.find(x => x.id === id)!;
-      expect(b.slot, id).toBeNull();
-      expect(b.arch, id).toBe(arch);
-      byArch[arch] = (byArch[arch] ?? 0) + 1;
-      for (const wid of WEAPON_ORDER) expect(boonFits(b.id, wid), `${id}/${wid}`).toBe(true);
+  it('44 张全部 slot=null 且全武器通用（四流派各 9 张 + 8 张跨流派合璧，全武器均能凑满三件套）', () => {
+    expect(BOONS.length).toBeGreaterThanOrEqual(40);
+    expect(BOONS.length).toBe(44);
+    expect(new Set(BOONS.map(b => b.id)).size).toBe(44);
+    const pureByArch: Record<string, number> = {};
+    let duoCount = 0;
+    for (const b of BOONS) {
+      expect(b.slot, b.id).toBeNull();
+      if (b.arch2) duoCount++;
+      else pureByArch[b.arch] = (pureByArch[b.arch] ?? 0) + 1;
+      for (const wid of WEAPON_ORDER) expect(boonFits(b.id, wid), `${b.id}/${wid}`).toBe(true);
     }
-    expect(byArch).toEqual({ blood: 4, poise: 4, shadow: 4, gale: 4 });
+    expect(pureByArch).toEqual({ blood: 9, poise: 9, shadow: 9, gale: 9 });
+    expect(duoCount).toBe(8);
     expect(ARCH_INFO.shadow.name).toBe('影脉');
     expect(ARCH_INFO.gale.name).toBe('化劲');
   });
@@ -91,9 +93,9 @@ describe('秘传：零操作耦合纯构筑词条（四流派 × 四张）', () 
     });
   });
 
-  it('抽卡不重复，全武器同享完整 16 张秘传池，满 7 张后仅抽已持升阶', () => {
+  it('抽卡不重复，全武器同享完整 44 张秘传池，满 7 张后仅抽已持升阶', () => {
     const p = newPerks(); BOONS.slice(0, 6).forEach(b => applyBoon(p, b.id));
-    const picks = drawBoons('any', 30, () => 0, p);
+    const picks = drawBoons('any', 60, () => 0, p);
     expect(picks).toHaveLength(BOONS.length);
     expect(new Set(picks.map(x => x.boon.id)).size).toBe(picks.length);
     for (const x of picks) {
@@ -106,10 +108,10 @@ describe('秘传：零操作耦合纯构筑词条（四流派 × 四张）', () 
     expect(fullUp.every(x => hasBoon(p, x.boon.id) && x.fromTier === 0 && x.tier === 1)).toBe(true);
     for (let i = 0; i < 7; i++) applyBoon(p, BOONS[i].id, 2);
     expect(drawBoons('any', 3, () => 0, p)).toEqual([]);
-    // All 4 weapons (including blunt & thunder) can draw all 16 boons!
+    // All 4 weapons (including blunt & thunder) can draw all 44 boons!
     for (const wid of WEAPON_ORDER) {
-      const drawn = drawBoons('any', 30, () => 0, newPerks(), undefined, null, null, wid).map(x => x.boon.id);
-      expect(drawn, wid).toHaveLength(16);
+      const drawn = drawBoons('any', 60, () => 0, newPerks(), undefined, null, null, wid).map(x => x.boon.id);
+      expect(drawn, wid).toHaveLength(BOONS.length);
     }
     for (const [roll, tier] of [[0.69, 0], [0.7, 1], [0.949, 1], [0.95, 2], [0.999, 2]]) expect(drawBoons('any', 1, () => roll, newPerks())[0].tier).toBe(tier);
     expect(drawBoons('any', 2, () => 0.5, newPerks(), [0, 0, 1]).every(x => x.tier === 2)).toBe(true);
@@ -163,7 +165,7 @@ describe('秘传：零操作耦合纯构筑词条（四流派 × 四张）', () 
     for (const arch of ['blood', 'poise', 'shadow', 'gale'] as const) {
       const picks = drawBoons('any', 3, () => 0.3, newPerks(), [0.7, 0.25, 0.05], null, arch);
       expect(picks).toHaveLength(3);
-      expect(picks.every(p => p.boon.arch === arch), arch).toBe(true);
+      expect(picks.every(p => p.boon.arch === arch || p.boon.arch2 === arch), arch).toBe(true);
     }
   });
 
