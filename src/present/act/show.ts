@@ -6866,11 +6866,16 @@ export class ActShow {
           if (!g) return;
           for (const f of this.foes) {
             if (f.st === 'dead') continue;
-            if (g.pitAt(f.pos.x, f.pos.z) || this.baimenSetpiece?.onIceFloe(f.pos.x, f.pos.z)) {
-              // Relocate any foe/cauldron stranded in newly flooded channels cleanly onto the Central Drum Dais or nearest dry bank
-              const anchors: Array<[number, number]> = [[3.2, 2.2], [-2.2, 2.2], [3.2, -2.2], [0.0, 11.4], [0.0, -13.0]];
+            if (g.pitAt(f.pos.x, f.pos.z) || g.at(f.pos.x, f.pos.z) !== FLOOR || this.baimenSetpiece?.onIceFloe(f.pos.x, f.pos.z)) {
+              // Relocate any foe/cauldron stranded in newly flooded channels cleanly onto nearest permanent dry stone terrace
+              const anchors: Array<[number, number]> = [
+                [-2.0, 2.0], [1.0, 2.0], [-2.0, 5.0],
+                [-2.0, -9.8], [2.0, -9.8], [-7.0, -9.8],
+                [12.0, 2.0], [-17.5, 2.0], [0.0, 12.2],
+              ];
               let best = anchors[0], bd = Infinity;
               for (const a of anchors) {
+                if (g.pitAt(a[0], a[1]) || g.at(a[0], a[1]) !== FLOOR) continue;
                 const d = Math.hypot(a[0] - f.pos.x, a[1] - f.pos.z);
                 if (d < bd) { bd = d; best = a; }
               }

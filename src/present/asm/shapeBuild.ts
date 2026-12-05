@@ -116,14 +116,14 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
         palaceWall(frame(c.w, 0, 0), s0, s1, b0, b1, 56,
           { drops: [[s0, brokenEnd, 42]], seed, plaster: 0.95 });
       } else if (sp.fixed?.id === 'baimen' && ((run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) || run.front)) {
-        // Xiapi White Gate city-wall battlements: low cool wet-brick merlons along north & south rampart edges (max y = 10 => 0.70m, never blocks combat or flooded city vista!)
-        for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x454d54);
-        box(s0, 0, b0, s1, 4, b1, 0x525b63);
-        box(s0, 5, b0, s1, 5, b1, 0x67727c);
+        // Xiapi White Gate city-wall battlements: brighter cool-grey wet-brick merlons along north & south rampart edges (max y = 10 => 0.70m, never blocks vista!)
+        for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x626e78);
+        box(s0, 0, b0, s1, 4, b1, 0x707e8a);
+        box(s0, 5, b0, s1, 5, b1, 0x8696a2);
         for (let x = s0 + 2; x <= s1 - 6; x += 14) {
           const xEnd = Math.min(s1 - 1, x + 8);
-          box(x, 6, b0, xEnd, 9, b1, 0x5c6670);
-          box(x, 10, b0, xEnd, 10, b1, 0x92a6aa);
+          box(x, 6, b0, xEnd, 9, b1, 0x7a8996);
+          box(x, 10, b0, xEnd, 10, b1, 0xc2d2de);
         }
       } else if (sp.fixed?.id === 'hj_boss_temple' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
         // Broken temple terrace north cliff rim: low weathered Han stone dais curb (max y = 8 => 0.56m, leaves Phase-2 burning wheatfields wide open!)
@@ -282,12 +282,13 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Re
       const touchS = waterPits.some(o => o !== p && Math.abs(o.z0 - p.z1) < eps && o.x0 < p.x1 - eps && o.x1 > p.x0 + eps);
       const touchW = waterPits.some(o => o !== p && Math.abs(o.x1 - p.x0) < eps && o.z0 < p.z1 - eps && o.z1 > p.z0 + eps);
       const touchE = waterPits.some(o => o !== p && Math.abs(o.x0 - p.x1) < eps && o.z0 < p.z1 - eps && o.z1 > p.z0 + eps);
-      if (!touchN) { box(X0, -12, Z0, X1, -2, Z0 + 1, 0x34424c); box(X0, -1, Z0, X1, -1, Z0 + 1, 0x768894); box(X0, -7, Z0 + 2, X1, -7, Z0 + 2, 0x628292); }
-      if (!touchS) { box(X0, -12, Z1 - 1, X1, -2, Z1, 0x34424c); box(X0, -1, Z1 - 1, X1, -1, Z1, 0x768894); }
-      if (!touchW) { box(X0, -12, Z0, X0 + 1, -2, Z1, 0x34424c); box(X0, -1, Z0, X0 + 1, -1, Z1, 0x768894); }
-      if (!touchE) { box(X1 - 1, -12, Z0, X1, -2, Z1, 0x34424c); box(X1 - 1, -1, Z0, X1, -1, Z1, 0x768894); }
-      const wm = createWaterMesh(p.x1 - p.x0, p.z1 - p.z0, 0x1a3140, { kind: 'water', emissive: 0x061018, opacity: 0.94 });
-      wm.position.set((p.x0 + p.x1) / 2, -0.48, (p.z0 + p.z1) / 2); c.add(wm);
+      if (!touchN) { box(X0, -12, Z0, X1, -2, Z0 + 1, 0x263848); box(X0, -1, Z0, X1, -1, Z0 + 1, 0x96a6b2); box(X0, -7, Z0 + 2, X1, -7, Z0 + 2, 0x3b6884); }
+      if (!touchS) { box(X0, -12, Z1 - 1, X1, -2, Z1, 0x263848); box(X0, -1, Z1 - 1, X1, -1, Z1, 0x96a6b2); }
+      if (!touchW) { box(X0, -12, Z0, X0 + 1, -2, Z1, 0x263848); box(X0, -1, Z0, X0 + 1, -1, Z1, 0x96a6b2); }
+      if (!touchE) { box(X1 - 1, -12, Z0, X1, -2, Z1, 0x263848); box(X1 - 1, -1, Z0, X1, -1, Z1, 0x96a6b2); }
+      // Deep ink-blue winter floodwater with horizontal winter-flood ripple highlights (clearly darker than cool-grey wall bricks!)
+      const wm = createWaterMesh(p.x1 - p.x0, p.z1 - p.z0, 0x051220, { kind: 'flood', emissive: 0x01060e, opacity: 0.98 });
+      wm.position.set((p.x0 + p.x1) / 2, -0.46, (p.z0 + p.z1) / 2); c.add(wm);
     } else {
       rim(-12, -2, 0, PAL.stoneW); rim(-12, -2, 1, PAL.stoneW);
       rim(-1, -1, 0, PAL.stoneL); rim(-1, -1, 1, PAL.stone);

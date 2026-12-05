@@ -1,9 +1,9 @@
-// 下邳白门楼（baimen / xp_gate）高城墙外景与淹城洪水远景：
-//   纯体素大块面（零光滑雾面片、零斜线阶梯、零平行条纹百叶窗），仅 3 个网格（3 draw calls，WebGL1 兼容）：
-//   1. 近层（墙外 0～20 m）：8.5 m 高冷灰湿砖城墙外壁、石墩马面与暗黑水线
-//   2. 中层（16～82 m）：平阔深沉的寒冬淹城洪水（二阶段演出自 -6.2 m 逐浪涨至 -0.45 m 齐平北垛口！）、
-//      露出水面的白灰山墙与阶梯黑瓦屋顶（点缀孤灯暖窗）、漂浮湿木与青白浮冰块（4 Hz 轻浮）
-//   3. 远层（82～215 m）：下邳外城墙与三座城楼剪影、极远低矮雪顶寒山，把上半天际彻底让给清冷冬暮天空
+// 下邳白门楼（baimen / xp_gate）高城墙外景与深墨蓝淹城洪水远景（V2 返工精修）：
+//   纯体素大块面，四档明暗彻底拉开（仅 3 个网格 / 3 draw calls，WebGL1 兼容）：
+//   1. 近层（墙外 0～20 m）：8.5 m 高中等冷灰湿砖城墙外壁、石墩马面与暗水线
+//   2. 中层（16～82 m）：明显更暗的深墨蓝冬洪水面 + 错落横向亮纹（二阶段三级抬升自 -6.2 m 漫过北垛口，逐级吞没墙外高低错落的白墙黑瓦屋顶与暖窗！）
+//      + 漂浮湿木与高亮青白浮冰块（4 Hz 轻浮）
+//   3. 远层（82～215 m）：下邳外城墙、三座城楼剪影与远山，压低仰角下让城楼与淹城占满上半画面
 import * as THREE from 'three';
 import { onUpdate } from '../../engine/world';
 import { PLAY, hash } from '../../scenes/props';
@@ -18,10 +18,10 @@ interface BoxRec {
 }
 
 const tmpC = new THREE.Color();
-const tmpFog = new THREE.Color(0x4b6274); // crisp cold winter twilight horizon tone
+const tmpFog = new THREE.Color(0x4b6274);
 
 function coldTone(hex: number, t: number): number {
-  tmpC.setHex(hex).lerp(tmpFog, Math.max(0, Math.min(0.68, t)));
+  tmpC.setHex(hex).lerp(tmpFog, Math.max(0, Math.min(0.62, t)));
   return tmpC.getHex();
 }
 
@@ -77,11 +77,11 @@ function packBoxes(boxes: BoxRec[], shadeFaces: boolean): THREE.BufferGeometry {
   return geo;
 }
 
-/** Build the 8.5m Xiapi city-wall exterior drop and vast 360°-sealed flooded city panorama (3 draw calls total). */
+/** Build the 8.5m Xiapi city-wall exterior drop and deep ink-blue flooded city panorama (3 draw calls total). */
 export function buildBaimenVista(c: Ctx, seed: number) {
   const zEdge = PLAY.z0 - 0.55; // north city-wall cliff lip (~ -19.17m)
   const bedY = -8.6;            // submerged city street bed
-  const p1WaterY = -6.2;        // Phase-1 floodwater surface (half-submerging the city below the wall!)
+  const p1WaterY = -6.2;        // Phase-1 floodwater surface (half-submerging the city below!)
 
   c.earthHole?.(-115, -135, 115, zEdge);
 
@@ -99,170 +99,174 @@ export function buildBaimenVista(c: Ctx, seed: number) {
     floatBoxes.push({ x0: Math.min(x0, x1), y0: Math.min(y0, y1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), y1: Math.max(y0, y1), z1: Math.max(z0, z1), col, topCol });
   };
 
-  // ================================================================== 0. Massive Wet-Brick City Wall Face (y = -8.6 .. -0.14)
-  addS(-64, bedY, zEdge - 1.6, 64, -0.14, zEdge + 0.45, 0x4b545c, 0x5c6670);
-  addS(-64, bedY, zEdge - 2.6, 64, -4.6, zEdge - 1.6, 0x343d44, 0x454e56);
-  addS(-64, -6.4, zEdge - 2.75, 64, -5.8, zEdge - 2.55, 0x20282e, 0x20282e);
+  // ================================================================== 0. Massive Cool-Grey Wet-Brick City Wall Face (y = -8.6 .. -0.14)
+  addS(-64, bedY, zEdge - 1.6, 64, -0.14, zEdge + 0.45, 0x626f7a, 0x768490);
+  addS(-64, bedY, zEdge - 2.6, 64, -4.6, zEdge - 1.6, 0x3b4752, 0x4e5c68);
+  addS(-64, -6.4, zEdge - 2.75, 64, -5.8, zEdge - 2.55, 0x16222c, 0x16222c);
   for (let bx = -49; bx <= 49; bx += 7.0) {
-    addS(bx - 1.0, bedY, zEdge - 3.0, bx + 1.0, -0.35, zEdge - 1.5, 0x535c64, 0x68727c);
-    addS(bx - 1.3, bedY, zEdge - 3.6, bx + 1.3, -4.8, zEdge - 2.9, 0x3b444c, 0x4d5760);
+    addS(bx - 1.0, bedY, zEdge - 3.0, bx + 1.0, -0.35, zEdge - 1.5, 0x6a7884, 0x808f9c);
+    addS(bx - 1.3, bedY, zEdge - 3.6, bx + 1.3, -4.8, zEdge - 2.9, 0x44515c, 0x586672);
   }
   // West & East continuation wings of the Xiapi city wall extending off-frame with merlons
   for (const side of [-1, 1] as const) {
     const x0 = side < 0 ? -92 : PLAY.x1 + 0.5;
     const x1 = side < 0 ? PLAY.x0 - 0.5 : 92;
-    addS(x0, bedY, zEdge - 1.4, x1, 0.2, zEdge + 5.0, 0x4b545c, 0x626c76);
+    addS(x0, bedY, zEdge - 1.4, x1, 0.2, zEdge + 5.0, 0x606e7a, 0x7a8a96);
     for (let mx = x0 + 1; mx <= x1 - 2; mx += 2.6) {
-      addS(mx, 0.2, zEdge - 1.4, mx + 1.4, 0.95, zEdge - 0.6, 0x5d6770, XP.frost);
+      addS(mx, 0.2, zEdge - 1.4, mx + 1.4, 0.95, zEdge - 0.6, 0x768692, 0xc2d2de);
     }
   }
-  // Outer horizon dark winter sea collar sealing E/W/S edges out to ±215m (zero world edge from any camera bearing!)
-  const collarC = coldTone(0x1b303e, 0.40);
+  // Outer horizon deep ink-blue sea collar sealing E/W/S edges out to ±215m
+  const collarC = 0x0b1d2e;
   addS(-215, -3.2, zEdge + 0.4, -58, -2.6, 165, collarC, collarC);
   addS(  58, -3.2, zEdge + 0.4, 215, -2.6, 165, collarC, collarC);
   addS(-215, -3.2, 58, 215, -2.6, 215, collarC, collarC);
 
   // ================================================================== 1. Half-Submerged Xiapi City Roofs (z = -25..-76)
-  // Authentic Xuzhou white-plaster gables + stepped pitched charcoal-tile roofs + warm amber attic lanterns!
-  // Positioned so in Phase 1 (y=-6.2) the full flooded houses show, AND in Phase 2 (y=-0.45) dramatic pitched roofs & warm windows still poke above the swollen sea!
+  // Staggered eave heights (-4.6m to -1.2m) so EACH of the 3 discrete flood-rise steps (-6.2 -> -4.2 -> -2.1 -> +0.25m) visibly swallows more roofs & warm windows!
   const addDrownedHouse = (cx: number, cz: number, hw: number, hd: number, eaveY: number, haze: number, tall = false) => {
-    const wCol = coldTone(XP.plaster, haze);
-    const wDark = coldTone(XP.plasterD, haze);
-    const dampCol = coldTone(XP.dampD, haze);
-    const roofC = coldTone(0x28323c, haze);
-    const roofD = coldTone(0x1b232b, haze);
-    const capC = coldTone(0x9ab0be, haze * 0.72);
-    // Submerged lower wall & whitewashed upper storey wall
-    addS(cx - hw, bedY, cz - hd, cx + hw, eaveY - 2.0, cz + hd, dampCol, dampCol);
-    addS(cx - hw, eaveY - 2.0, cz - hd, cx + hw, eaveY, cz + hd, wDark, wCol);
-    // Stepped whitewashed gable ends (山墙) rising under the pitched roof
+    const wCol = coldTone(0xd4dee6, haze);
+    const wDark = coldTone(0xb6c4ce, haze);
+    const dampCol = coldTone(0x4a5864, haze);
+    const roofC = coldTone(0x1f2a34, haze);
+    const roofD = coldTone(0x141c24, haze);
+    const capC = coldTone(0xa8becd, haze * 0.65);
+
+    addS(cx - hw, bedY, cz - hd, cx + hw, eaveY - 2.2, cz + hd, dampCol, dampCol);
+    addS(cx - hw, eaveY - 2.2, cz - hd, cx + hw, eaveY, cz + hd, wDark, wCol);
+    // Stepped whitewashed gable ends (山墙)
     addS(cx - hw, eaveY, cz - hd * 0.68, cx - hw + 0.45, eaveY + 1.45, cz + hd * 0.68, wCol, wCol);
     addS(cx + hw - 0.45, eaveY, cz - hd * 0.68, cx + hw, eaveY + 1.45, cz + hd * 0.68, wCol, wCol);
-    // 3-step pitched black-tile Xuzhou gable roof (unmistakably a traditional roof, never a flat square box!)
+    // 3-step pitched charcoal-black tile roof + ridge finials
     addS(cx - hw - 0.7, eaveY, cz - hd - 0.7, cx + hw + 0.7, eaveY + 0.75, cz + hd + 0.7, roofD, roofC);
     addS(cx - hw - 0.3, eaveY + 0.75, cz - hd * 0.68, cx + hw + 0.3, eaveY + 1.50, cz + hd * 0.68, roofC, roofD);
     addS(cx - hw - 0.1, eaveY + 1.50, cz - hd * 0.34, cx + hw + 0.1, eaveY + 2.15, cz + hd * 0.34, roofD, capC);
-    // Crisp overhanging roof ridge beam + upturned ridge-end finials (正脊 + 翘角)
     addS(cx - hw - 0.35, eaveY + 2.15, cz - 0.32, cx + hw + 0.35, eaveY + 2.65, cz + 0.32, roofD, capC);
     addS(cx - hw - 0.55, eaveY + 2.55, cz - 0.35, cx - hw + 0.15, eaveY + 3.05, cz + 0.35, roofD, capC);
     addS(cx + hw - 0.15, eaveY + 2.55, cz - 0.35, cx + hw + 0.55, eaveY + 3.05, cz + 0.35, roofD, capC);
 
     if (tall) {
-      // Second-storey watch pavilion / attic dormer rising high above even the Phase-2 flood with framed warm lantern windows!
       const tw = hw * 0.54, td = hd * 0.56, ty = eaveY + 1.5;
       addS(cx - tw, ty, cz - td, cx + tw, ty + 2.35, cz + td, wCol, wCol);
-      // Dark timber window frame + warm amber lantern panes split by a crisp vertical timber mullion (reads as real Han lattice window!)
       const wy0 = ty + 0.65, wy1 = ty + 1.55, wh = tw * 0.36;
       addS(cx - wh - 0.14, wy0 - 0.12, cz + td - 0.04, cx + wh + 0.14, wy1 + 0.12, cz + td + 0.12, roofD, roofD);
-      addS(cx - wh, wy0, cz + td + 0.06, cx - 0.10, wy1, cz + td + 0.16, 0xdfa244, 0xf0be62);
-      addS(cx + 0.10, wy0, cz + td + 0.06, cx + wh, wy1, cz + td + 0.16, 0xdfa244, 0xf0be62);
-      // Steep upper black-tile pavilion roof + ridge
+      addS(cx - wh, wy0, cz + td + 0.06, cx - 0.10, wy1, cz + td + 0.16, 0xeba844, 0xffca62);
+      addS(cx + 0.10, wy0, cz + td + 0.06, cx + wh, wy1, cz + td + 0.16, 0xeba844, 0xffca62);
       addS(cx - tw - 0.85, ty + 2.35, cz - td - 0.85, cx + tw + 0.85, ty + 3.05, cz + td + 0.85, roofD, roofC);
       addS(cx - tw - 0.35, ty + 3.05, cz - td * 0.55, cx + tw + 0.35, ty + 3.70, cz + td * 0.55, roofC, capC);
       addS(cx - tw - 0.45, ty + 3.70, cz - 0.30, cx + tw + 0.45, ty + 4.15, cz + 0.30, roofD, capC);
-    } else if (Math.abs(cx) < 30 && cz > -50) {
-      // Subtle framed dim lantern window under the eaves of select foreground houses
-      addS(cx - 0.72, eaveY - 1.30, cz + hd - 0.04, cx + 0.72, eaveY - 0.40, cz + hd + 0.10, roofD, roofD);
-      addS(cx - 0.58, eaveY - 1.20, cz + hd + 0.04, cx - 0.08, eaveY - 0.50, cz + hd + 0.14, 0xc88c38, 0xc88c38);
-      addS(cx + 0.08, eaveY - 1.20, cz + hd + 0.04, cx + 0.58, eaveY - 0.50, cz + hd + 0.14, 0xc88c38, 0xc88c38);
+    } else if (Math.abs(cx) < 34 && cz > -54) {
+      addS(cx - 0.78, eaveY - 1.35, cz + hd - 0.04, cx + 0.78, eaveY - 0.42, cz + hd + 0.10, roofD, roofD);
+      addS(cx - 0.62, eaveY - 1.24, cz + hd + 0.04, cx - 0.08, eaveY - 0.52, cz + hd + 0.14, 0xdc9838, 0xf2b850);
+      addS(cx + 0.08, eaveY - 1.24, cz + hd + 0.04, cx + 0.62, eaveY - 0.52, cz + hd + 0.14, 0xdc9838, 0xf2b850);
     }
   };
 
-  // Near flooded quarter (z = -27..-46): pitched roofs rising cleanly above both Phase-1 (-6.2) and Phase-2 (-0.45) water!
+  // Near flooded quarter (z = -26..-48): deliberately staggered eave heights (-4.5m -> -1.5m) so Level 1 (-4.2), Level 2 (-2.1), and Level 3 (+0.25) each swallow visible roofs!
   const nearHouses: ReadonlyArray<readonly [number, number, number, number, number, boolean]> = [
-    [-35, -31, 4.8, 3.0, -1.8, false],
-    [-19, -29, 4.4, 2.8, -2.3, false],
-    [ -6, -34, 5.2, 3.2, -1.5, true ],
-    [ 10, -30, 4.6, 2.9, -2.2, false],
-    [ 24, -33, 5.0, 3.0, -1.7, true ],
-    [ 39, -30, 4.5, 2.8, -2.0, false],
-    [-44, -44, 5.4, 3.2, -1.3, false],
-    [-25, -45, 5.0, 3.0, -1.6, true ],
-    [-10, -47, 4.6, 2.8, -2.1, false],
-    [  5, -44, 5.6, 3.3, -1.5, false],
-    [ 20, -47, 4.8, 2.9, -2.0, false],
-    [ 36, -45, 5.4, 3.1, -1.4, true ],
+    [-35, -30, 4.8, 3.0, -3.2, false],
+    [-19, -28, 4.4, 2.8, -4.1, false], // swallowed on Level 1 & 2!
+    [ -6, -34, 5.2, 3.2, -1.6, true ], // tall attic stays above Level 3!
+    [  9, -28, 4.6, 2.9, -4.3, false], // swallowed on Level 1 & 2!
+    [ 22, -32, 5.0, 3.0, -2.5, true ], // lower roof swallowed on Level 2/3, attic survives!
+    [ 38, -29, 4.5, 2.8, -3.6, false],
+    [-44, -44, 5.4, 3.2, -2.2, false],
+    [-25, -45, 5.0, 3.0, -1.8, true ],
+    [-10, -46, 4.6, 2.8, -3.8, false],
+    [  6, -43, 5.6, 3.3, -2.8, false],
+    [ 20, -47, 4.8, 2.9, -3.9, false],
+    [ 36, -44, 5.4, 3.1, -1.6, true ],
   ];
   for (const [cx, cz, hw, hd, eaveY, tall] of nearHouses) {
-    addDrownedHouse(cx, cz, hw, hd, eaveY, 0.10, tall);
+    addDrownedHouse(cx, cz, hw, hd, eaveY, 0.08, tall);
   }
 
   // Mid flooded city district (z = -56..-76)
   const midHouses: ReadonlyArray<readonly [number, number, number, number, number, boolean]> = [
-    [-52, -60, 5.8, 3.2, -1.1, false],
-    [-32, -62, 6.2, 3.4, -0.9, true ],
-    [-14, -59, 5.4, 3.0, -1.6, false],
-    [  3, -63, 6.4, 3.4, -1.0, true ],
-    [ 21, -60, 5.6, 3.0, -1.5, false],
-    [ 39, -62, 6.0, 3.2, -1.1, false],
-    [ 56, -59, 5.4, 3.0, -1.4, false],
-    [-23, -74, 6.0, 3.2, -1.2, false],
-    [ 14, -75, 6.2, 3.2, -1.0, false],
+    [-52, -60, 5.8, 3.2, -1.5, false],
+    [-32, -62, 6.2, 3.4, -1.1, true ],
+    [-14, -59, 5.4, 3.0, -2.6, false],
+    [  3, -63, 6.4, 3.4, -1.2, true ],
+    [ 21, -60, 5.6, 3.0, -2.4, false],
+    [ 39, -62, 6.0, 3.2, -1.6, false],
+    [ 56, -59, 5.4, 3.0, -2.2, false],
+    [-23, -74, 6.0, 3.2, -1.4, false],
+    [ 14, -75, 6.2, 3.2, -1.2, false],
   ];
   for (const [cx, cz, hw, hd, eaveY, tall] of midHouses) {
-    addDrownedHouse(cx, cz, hw, hd, eaveY, 0.24, tall);
+    addDrownedHouse(cx, cz, hw, hd, eaveY, 0.20, tall);
   }
 
   // ================================================================== 2. Distant Outer Xiapi City Wall & 3 Gate-Tower Silhouettes (z = -90..-96)
-  const wallSil = coldTone(0x26323e, 0.36);
-  const wallTop = coldTone(0x3a4958, 0.36);
-  const wallCap = coldTone(0x8298a8, 0.36);
-  // Continuous distant crenellated outer city wall running across the flooded horizon!
-  addS(-135, bedY, -95.0, 135, 2.2, -90.5, wallSil, wallTop);
+  const wallSil = coldTone(0x22303c, 0.34);
+  const wallTop = coldTone(0x364756, 0.34);
+  const wallCap = coldTone(0x88a0b0, 0.34);
+  addS(-135, bedY, -95.0, 135, 3.2, -90.5, wallSil, wallTop);
   for (let mx = -126; mx <= 126; mx += 4.5) {
-    addS(mx, 2.2, -94.8, mx + 2.3, 3.4, -90.7, wallSil, wallCap);
+    addS(mx, 3.2, -94.8, mx + 2.3, 4.4, -90.7, wallSil, wallCap);
   }
-  // Three refined, proportional distant outer watchtowers (keeping upper sky wide open!)
   const addFarTower = (cx: number, cz: number, hw: number, hd: number, h: number) => {
-    addS(cx - hw, 2.2, cz - hd, cx + hw, 2.2 + h, cz + hd, wallSil, wallTop);
-    addS(cx - hw - 1.6, 2.2 + h, cz - hd - 1.2, cx + hw + 1.6, 2.2 + h + 1.2, cz + hd + 1.2, wallSil, wallCap);
-    addS(cx - hw * 0.62, 2.2 + h + 1.2, cz - hd * 0.62, cx + hw * 0.62, 2.2 + h + 3.0, cz + hd * 0.62, wallSil, wallTop);
-    addS(cx - hw * 0.85, 2.2 + h + 3.0, cz - hd * 0.85, cx + hw * 0.85, 2.2 + h + 4.1, cz + hd * 0.85, wallSil, wallCap);
+    addS(cx - hw, 3.2, cz - hd, cx + hw, 3.2 + h, cz + hd, wallSil, wallTop);
+    addS(cx - hw - 1.6, 3.2 + h, cz - hd - 1.2, cx + hw + 1.6, 3.2 + h + 1.2, cz + hd + 1.2, wallSil, wallCap);
+    addS(cx - hw * 0.62, 3.2 + h + 1.2, cz - hd * 0.62, cx + hw * 0.62, 3.2 + h + 3.0, cz + hd * 0.62, wallSil, wallTop);
+    addS(cx - hw * 0.85, 3.2 + h + 3.0, cz - hd * 0.85, cx + hw * 0.85, 3.2 + h + 4.1, cz + hd * 0.85, wallSil, wallCap);
   };
-  addFarTower(-52, -93, 5.8, 3.4, 3.8);
-  addFarTower(  6, -93, 7.2, 3.8, 4.6);
-  addFarTower( 58, -93, 5.6, 3.4, 3.6);
+  addFarTower(-52, -93, 5.8, 3.4, 4.0);
+  addFarTower(  8, -93, 7.2, 3.8, 4.8);
+  addFarTower( 58, -93, 5.6, 3.4, 3.8);
 
-  // ================================================================== 3. Far Low Snow-Dusted Winter Hills (z = -152..-180, leaves upper 60% sky OPEN!)
-  const hillC = coldTone(0x2d3c4a, 0.56);
-  const hillCap = coldTone(0x96aebc, 0.52);
+  // ================================================================== 3. Far Snow-Dusted Winter Hills (z = -152..-180)
+  const hillC = coldTone(0x283848, 0.50);
+  const hillCap = coldTone(0x9ab2c2, 0.46);
   const hills: ReadonlyArray<readonly [number, number, number, number]> = [
-    [-110, -162, 34, 11.5],
-    [ -58, -168, 28,  8.5],
-    [   8, -172, 26,  7.2], // low valley pass in the center so the pale winter sky glows behind the outer tower!
-    [  66, -166, 30,  9.8],
-    [ 118, -160, 34, 12.2],
+    [-110, -162, 36, 15.0],
+    [ -58, -168, 30, 12.0],
+    [   6, -172, 28, 10.5],
+    [  66, -166, 32, 13.5],
+    [ 118, -160, 36, 15.5],
   ];
   for (const [hx, hz, hw, hh] of hills) {
     addS(hx - hw, bedY, hz - 12, hx + hw, hh * 0.58, hz + 12, hillC, hillC);
     addS(hx - hw * 0.62, hh * 0.58, hz - 9, hx + hw * 0.62, hh, hz + 9, hillC, hillCap);
-    addS(hx - hw * 0.64, hh, hz - 9.2, hx + hw * 0.64, hh + 0.75, hz + 9.2, hillCap, hillCap);
+    addS(hx - hw * 0.64, hh, hz - 9.2, hx + hw * 0.64, hh + 0.85, hz + 9.2, hillCap, hillCap);
   }
 
-  // ================================================================== 4. Calm Rising Floodwater Sea + Drifting Timber & Ice Floes!
-  // Built in local Y = 0 so BaimenSetpiece elevates the ENTIRE flood sea + drifting logs/ice seamlessly during Phase 2!
-  // Clean unified dark blue-grey winter floodwater sheet (ZERO corrugated horizontal stripes!) extending to the horizon!
-  addW(-215, -0.5, -215, 215, 0.0, zEdge + 0.5, 0x162936, 0x1a303f);
-  // Just 4 subtle wide calm-water tonal basins (flush at y=0.01, zero vertical ledges) for quiet depth variation
-  addW(-90, 0.0, -48, 90, 0.01, -24, 0x1b3343, 0x1d3647);
-  addW(-120, 0.0, -90, 120, 0.01, -54, 0x182d3b, 0x19303f);
+  // ================================================================== 4. Deep Ink-Blue Rising Floodwater Sea + Horizontal Winter-Flood Sheen Lines + Drifting Ice!
+  // Built in local Y = 0 so BaimenSetpiece raises the ENTIRE ink-blue sea + sheen lines + ice floes together in 3 stepped surges!
+  // Noticeably darker deep ink-blue (0x0a1c2e / 0x0d2236) -> stark tonal contrast against medium cool-grey wall bricks & bright cyan-white ice!
+  addW(-215, -0.5, -215, 215, 0.0, zEdge + 0.5, 0x081726, 0x0b1e30);
+  addW(-100, 0.0, -52, 100, 0.008, -22, 0x0c2135, 0x0e253b);
+  addW(-130, 0.0, -90, 130, 0.008, -54, 0x091b2c, 0x0b1f32);
 
-  // Chunky drifting pale cyan-white winter ice floes (浮冰) & floating timber beams (漂木) resting on the flood surface!
-  for (let i = 0; i < 46; i++) {
+  // Staggered horizontal bright winter-flood water glints (横向的亮纹, classic winter-flood look — crisp staggered horizontal dashes so the rising waterline reads unmistakably!)
+  for (let i = 0; i < 84; i++) {
+    const r0 = hash(seed, i * 23 + 7, 101);
+    const r1 = hash(seed, i * 31 + 13, 137);
+    const r2 = hash(seed, i * 43 + 19, 173);
+    const wx = -66 + r0 * 132;
+    const wz = -19.8 - r1 * 68;
+    const wLen = 3.5 + r2 * 7.5;
+    const wDep = 0.24 + (i % 3) * 0.10;
+    const col = (i % 3 === 0) ? 0x68b4d0 : (i % 3 === 1) ? 0x4284a4 : 0x2a5a78;
+    addW(wx - wLen * 0.5, 0.015, wz - wDep * 0.5, wx + wLen * 0.5, 0.032, wz + wDep * 0.5, col, col);
+  }
+  // Crisp pale-cyan surge foam edge kissing the outer face of the city wall so the 3-step rising water level reads vividly!
+  addW(-64, 0.02, zEdge - 2.3, 64, 0.08, zEdge - 1.5, 0x86cce4, 0xc8eefc);
+
+  // Chunky drifting bright cyan-white winter ice floes (浮冰) & floating timber beams (漂木)
+  for (let i = 0; i < 48; i++) {
     const r0 = hash(seed, i * 19 + 5, 41);
     const r1 = hash(seed, i * 29 + 11, 67);
     const r2 = hash(seed, i * 37 + 17, 83);
     const fx = -56 + r0 * 112;
     const fz = -21.8 - r1 * 58;
     if (i % 3 === 0) {
-      // Drifting dark wet timber log / broken beam
       const len = 1.9 + r2 * 2.5;
       addF(fx - len * 0.5, 0.0, fz - 0.32, fx + len * 0.5, 0.30, fz + 0.32, XP.woodD, XP.plank);
     } else {
-      // Pale cyan-white drifting winter ice floe block (crisp contrast against dark blue-grey floodwater!)
       const sx = 1.5 + r2 * 2.2;
       const sz = 1.2 + (1 - r2) * 1.6;
-      addF(fx - sx * 0.5, 0.0, fz - sz * 0.5, fx + sx * 0.5, 0.28, fz + sz * 0.5, 0x7cb0c4, 0xd4eff8);
+      addF(fx - sx * 0.5, 0.0, fz - sz * 0.5, fx + sx * 0.5, 0.28, fz + sz * 0.5, 0x86c0d6, 0xe4f8ff);
     }
   }
 
@@ -275,7 +279,6 @@ export function buildBaimenVista(c: Ctx, seed: number) {
   staticMesh.frustumCulled = false;
   c.add(staticMesh);
 
-  // Rising floodwater group (contains water plane + floating logs/ice so BOTH rise seamlessly together in Phase 2!)
   const floodGroup = new THREE.Group();
   floodGroup.name = 'baimenExteriorFlood';
   floodGroup.position.y = p1WaterY;
@@ -296,7 +299,6 @@ export function buildBaimenVista(c: Ctx, seed: number) {
 
   c.add(floodGroup);
 
-  // Subtle 4 Hz stepped voxel drift & bobbing on floating ice floes & logs (zero GPU shader overhead!)
   let acc = 0;
   let step = 0;
   onUpdate(dt => {

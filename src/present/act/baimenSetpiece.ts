@@ -1,14 +1,12 @@
-// 下邳白门楼 · 封寒（baimen / xp_gate）首领场动态演出与破冰涨水系统：
-//   1. 一阶段（城头干爽宽道 + 城外半淹下邳）：
-//      西北立三层白灰黑瓦白门楼（挂绞绳、暖黄灯窗、战旗），东北立封冻水闸冰坝，中央鼓台立汉代战鼓；
-//      北城垛外八米之下是半淹在水里的下邳城屋顶、漂木浮冰与远处外城墙剪影；城头四圈水渠初时铺满冷灰湿砖，可供大开大合周旋。
-//   2. 进场亮相镜头（约 2.25 秒，可跳过）：
-//      过肩低机位掠过城头战鼓望向西北高耸的白门楼与北垛外茫茫洪水淹城，随后升回 35° 战斗视角。
-//   3. 二阶段「破闸涨水」（约 3.75 秒，可跳过、主角无敌、结束保安全站位）：
-//      封寒 65% 血转阶段时镜头拉高 → 东北封冻水闸冰坝轰然炸碎 → 城外洪水连涨三浪涌到北城垛齐平，
-//      白青浪花方块翻过女墙涌入城头 → 环绕鼓台的冷灰湿砖自东北向西南逐波掀翻沉入冰冷深水（blocks.sink）→
-//      四块青白浮冰自东西南北四道水渠浮出成为跨渠落脚点（踩上去 2 秒颤动碎沉、4.5 秒后重新浮起）→
-//      定格半拍再切回战斗视角。
+// 下邳白门楼 · 封寒（baimen / xp_gate）首领场动态演出与三级涨水系统（V2 返工精修）：
+//   1. 四档明暗拉开：墙顶中等冷灰湿砖、深墨蓝冬洪水（带横向亮纹）、亮青白浮冰、北正中真正白灰墙黑瓦重檐白门楼（暖窗 + 檐下灯，战斗镜头看清台基与一层）。
+//   2. 进场亮相镜头（约 2.25 秒，可跳过）：压低仰角（微俯），白门楼与淹城占满上半画面、天空只露窄条（自然避开阴天弧云），主角全身落于下三分之一。
+//   3. 二阶段「破闸三级涨水」（约 4.20 秒，可跳过、主角无敌、结束保安全站位）：
+//      - 镜头压低朝北，同时框住白门楼、北面垛口与墙外半淹民居；
+//      - 东北冰闸炸碎 → 墙外洪水三级顿升（-6.2 → -4.2 → -2.1 → +0.30 m，每级停顿，墙外屋顶一截截被吞掉）；
+//      - 第三级漫过北面垛口：一整排纯体素水帘翻越垛口泻进墙顶；
+//      - 一排亮青白沫方块组成的水头顺着墙顶从北往南平推，冰蓝预警框紧贴水头前方亮起，水头推到哪里哪里的砖板才被顶起翻滚漂走；
+//      - 回到战斗镜头定格半拍：深墨蓝洪水灌满约四成低洼区、五块青白浮冰浮起连接形状各异的干地高台、白门楼窗灯与檐下灯温暖点亮！
 import * as THREE from 'three';
 import { V3 } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
@@ -23,12 +21,25 @@ import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { TUNE } from './tune';
 
-const FLOOD_SPLASH = [0x1c3848, 0x4b7c92, 0xc8e8f6];
-const ICE_CHIPS = [0x6ca4ba, 0xa8d8ea, 0xe4f8ff, 0x3b4852];
+const FLOOD_SPLASH = [0x0f2d42, 0x4ca0c2, 0xe4faff];
+const ICE_CHIPS = [0x74b2cc, 0xb6e4f4, 0xecfaff, 0x455662];
+const ICE_WARN_COL = 0x62dcff;
+
 const EXTERIOR_P1_Y = -6.2;
-const EXTERIOR_P2_Y = -0.45;
-const DRUM_POS = new THREE.Vector3(-5.4, 0, -2.5);
-const DAM_POS = new THREE.Vector3(14.3, 0, -12.6);
+const EXTERIOR_L1_Y = -4.2;
+const EXTERIOR_L2_Y = -2.1;
+const EXTERIOR_CREST_Y = 0.30;
+const EXTERIOR_P2_Y = -0.35;
+
+// Drum sits on the NW corner of the Central Drum Dais (c5..11, r8..12 => x in [-10.78..+2.94], z in [-2.94..+6.86])
+const DRUM_POS = new THREE.Vector3(-7.8, 0, 0.2);
+// Destructible Frozen Sluice Ice-Dam guards the NE spillway mouth (c17..18, r0..1)
+const DAM_POS = new THREE.Vector3(14.5, 0, -16.4);
+
+const WAVE_Z_START = -17.4;
+const WAVE_Z_END   =  10.8;
+const WAVE_T_START = 1.78;
+const WAVE_T_DUR   = 1.12;
 
 export interface BaimenHost {
   root: THREE.Object3D;
@@ -82,40 +93,33 @@ function finishVox(w: VoxWorld, glowStrength = 1.25, castShadow = true): THREE.G
   return g;
 }
 
-/** Build the Han War-Drum Stand perched on the NW corner of the Central Drum Dais (real tactical cover!). */
+/** Build the Han War-Drum Stand on the Central Drum Dais (real tactical cover!). */
 function buildWarDrum(): THREE.Group {
   const w = new VoxWorld(0.09, true);
   const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) => {
     w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col);
   };
-  // Stepped wet-stone plinth (1.62m × 1.62m)
-  bx(-9, 0, -9, 9, 1, 9, XP.stoneD);
-  bx(-8, 2, -8, 8, 2, 8, XP.stone);
-  // Heavy dark timber H-frame cradle posts
+  bx(-9, 0, -9, 9, 1, 9, 0x5c6874);
+  bx(-8, 2, -8, 8, 2, 8, 0x8696a2);
   bx(-8, 3, -2, -6, 15, 2, XP.woodD);
   bx( 6, 3, -2,  8, 15, 2, XP.woodD);
   bx(-7, 3, -6, -6, 6, 6, XP.wood);
   bx( 6, 3, -6,  7, 6, 6, XP.wood);
   bx(-6, 4, -1,  6, 6, 1, XP.woodD);
-  // Crimson-lacquered Han war drum barrel (horizontal cylinder approximation via crisp orthogonal steps)
-  bx(-5, 7, -6, 5, 16, 6, 0x6f1e1e);
-  bx(-6, 8, -5, 6, 15, 5, 0x822424);
-  bx(-5, 16, -5, 5, 17, 5, 0x5c1717);
-  // Subtle frost dusting on the drum's upper rim
-  bx(-4, 17, -4, 4, 17, 4, XP.frost);
-  // Taut oxhide drumheads facing south (+Z) & north (-Z) with crimson emblem ring & iron studs
+  bx(-5, 7, -6, 5, 16, 6, 0x762020);
+  bx(-6, 8, -5, 6, 15, 5, 0x8a2828);
+  bx(-5, 16, -5, 5, 17, 5, 0x5e1818);
+  bx(-4, 17, -4, 4, 17, 4, 0xd4e6f0);
   for (const sz of [-7, 7]) {
-    bx(-4, 8, sz, 4, 15, sz, 0xb8a686);
-    bx(-3, 9, sz, 3, 14, sz, 0xcab998);
-    bx(-2, 10, sz, 2, 13, sz, 0x8a2824);
-    bx(-1, 11, sz, 1, 12, sz, 0xcab998);
+    bx(-4, 8, sz, 4, 15, sz, 0xc2b090);
+    bx(-3, 9, sz, 3, 14, sz, 0xd4c3a2);
+    bx(-2, 10, sz, 2, 13, sz, 0x902a24);
+    bx(-1, 11, sz, 1, 12, sz, 0xd4c3a2);
   }
-  // Forged iron hoop bands & brass-iron rim nails
   for (const rz of [-6, 6]) {
     bx(-5, 7, rz, 5, 7, rz, 0x262c32);
     bx(-5, 16, rz, 5, 16, rz, 0x262c32);
   }
-  // Wooden drumstick resting atop the cradle beam
   bx(-9, 15, 3, -2, 16, 4, XP.plank);
   bx(-10, 15, 3, -9, 16, 4, 0xc8b288);
 
@@ -131,39 +135,90 @@ function buildFrozenIceDam(): THREE.Group {
   const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
     w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
   };
-  // Heavy dark timber sluice gate frame & iron portcullis grating
   bx(-14, 0, -5, -11, 26, 5, XP.woodD);
   bx( 11, 0, -5,  14, 26, 5, XP.woodD);
   bx(-15, 24, -6, 15, 28, 6, XP.wood);
-  bx(-15, 28, -6, 15, 29, 6, XP.frost);
-  for (let gx = -9; gx <= 9; gx += 4) {
-    bx(gx, 0, -1, gx + 1, 24, 1, 0x2a343d);
-  }
-  for (const gy of [7, 15, 21]) {
-    bx(-11, gy, -2, 11, gy + 1, 2, 0x35424c);
-  }
-  // Massive jammed glacial ice-dam blocks wedged into the sluice gate (pale cyan-white + glowing frost fissure!)
-  bx(-11, 0, -4, 11, 18, 4, 0x5d90a4);
-  bx(-10, 2, -5, 10, 15, 5, 0x7cb4c8);
-  bx(-8, 15, -4, 9, 21, 4, 0x9cd0e2);
-  bx(-7, 21, -3, 6, 23, 3, 0xd4eef8);
-  // Glowing cyan fault-line fracture running vertically through the ice-dam (signals it is ready to burst!)
-  bx(-2, 3, 5, 2, 17, 5, 0x96e4ff, 1);
-  bx(-1, 6, 5, 1, 14, 5, 0xdcf8ff, 1);
-  // Chunks of jammed ice & frozen flood timber pressed against the base
-  bx(-13, 0, 5, -5, 6, 8, 0x86bacd);
-  bx( 4, 0, 5, 12, 8, 9, 0x76a8bc);
+  bx(-15, 28, -6, 15, 29, 6, 0xd4eaf6);
+  for (let gx = -9; gx <= 9; gx += 4) bx(gx, 0, -1, gx + 1, 24, 1, 0x2a343d);
+  for (const gy of [7, 15, 21]) bx(-11, gy, -2, 11, gy + 1, 2, 0x35424c);
+  bx(-11, 0, -4, 11, 18, 4, 0x629bb2);
+  bx(-10, 2, -5, 10, 15, 5, 0x86c4da);
+  bx(-8, 15, -4, 9, 21, 4, 0xaadcf0);
+  bx(-7, 21, -3, 6, 23, 3, 0xe0f6ff);
+  bx(-2, 3, 5, 2, 17, 5, 0x9ce8ff, 1);
+  bx(-1, 6, 5, 1, 14, 5, 0xe4faff, 1);
+  bx(-13, 0, 5, -5, 6, 8, 0x8ec4d8);
+  bx( 4, 0, 5, 12, 8, 9, 0x7eb4ca);
   bx(-6, 1, 5, 6, 3, 7, XP.woodD);
 
   const g = finishVox(w, 1.35, true);
   g.position.copy(DAM_POS);
-  g.rotation.y = -0.35; // angled slightly toward center arena so it reads clearly from combat & wide shift camera!
+  g.rotation.y = -0.25;
   g.name = 'baimenIceDam';
   return g;
 }
 
-/** Build ONE chunky natural stepped floating drift-ice crossing (two wedged glacial ice chunks spanning the 3.92m channel!). */
-function buildIceFloeMesh(idx: number, alongZ: boolean): THREE.Group {
+/** Build the pure-voxel North Battlement Overtopping Waterfall Curtain (一整排水从北垛口泻进墙顶, 1 draw call!). */
+function buildOvertopWaterfall(): THREE.Group {
+  const w = new VoxWorld(0.18, true);
+  const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
+  };
+  const cx = (m: number) => Math.round(m / 0.18);
+  // Span BOTH open north battlement spillways: NE spillway (+5.2..+18.4) and NW spillway (-19.8..-9.2)!
+  const spans: ReadonlyArray<readonly [number, number]> = [[-19.8, -9.2], [5.2, 18.4]];
+  for (const [mx0, mx1] of spans) {
+    const x0 = cx(mx0), x1 = cx(mx1);
+    // Swollen dark ink-blue water wall lip cresting HIGH over the merlons (y = 0..7 => 0..1.26m)
+    bx(x0, 0, -6, x1, 5, 2, 0x10344c);
+    bx(x0, 5, -5, x1, 6, 3, 0x3486ac);
+    // Frothy bright white-cyan cascading water tongues pouring over every embrasure onto the city wall top!
+    for (let x = x0; x <= x1 - 3; x += 5) {
+      const tall = ((x / 5) & 1) ? 8 : 7;
+      bx(x, 4, -2, x + 3, tall, 5, 0x8ad8f2);
+      bx(x, tall, -1, x + 3, tall + 1, 5, 0xf2fdff, 1);
+      // Bold downward waterfall sheet plunging onto the city-wall floor (z = +3..+11)
+      bx(x, 0, 3, x + 3, 5, 7, 0x4298be);
+      bx(x, 0, 7, x + 3, 3, 11, 0xc2f2ff);
+      bx(x + 1, 0, 10, x + 2, 3, 13, 0xf4feff, 1);
+    }
+  }
+  const g = finishVox(w, 1.15, false);
+  g.position.set(0, 0.0, -18.2);
+  g.visible = false;
+  g.name = 'baimenOvertopWaterfall';
+  return g;
+}
+
+/** Build the Advancing North-to-South White-Foam Wave Front (一排亮的白沫方块水头, 1 draw call!). */
+function buildAdvancingWaveFront(): THREE.Group {
+  const w = new VoxWorld(0.18, true);
+  const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
+  };
+  const x0 = Math.round(-15.0 / 0.18);
+  const x1 = Math.round( 18.6 / 0.18);
+  // Deep ink-blue surging wave body trailing behind the foam line
+  bx(x0, 0, -6, x1, 3, 0, 0x10324a);
+  bx(x0, 2, -4, x1, 4, 2, 0x2c789a);
+  // Bold row of stepped frothy white-cyan foam blocks surging forward along the wave crest!
+  for (let x = x0; x <= x1 - 4; x += 6) {
+    const idx = Math.abs(Math.floor(x / 6));
+    const h = 4 + (idx % 3);
+    const zLead = 2 + (idx % 2) * 2;
+    bx(x, 1, -1, x + 4, h, zLead, 0x8cd8f0);
+    bx(x, h, 0, x + 4, h + 1, zLead + 1, 0xe8fbff, 1);
+    bx(x + 1, 0, zLead, x + 3, 2, zLead + 3, 0xd4f4ff, 1);
+  }
+  const g = finishVox(w, 1.2, false);
+  g.position.set(0, 0.0, WAVE_Z_START);
+  g.visible = false;
+  g.name = 'baimenWaveFront';
+  return g;
+}
+
+/** Build ONE bright cyan-white floating drift-ice crossing (supports 2-tile 3.92m or 1-tile 1.96m water spans!). */
+function buildIceFloeMesh(idx: number, alongZ: boolean, singleTile = false): THREE.Group {
   const w = new VoxWorld(0.12, true);
   const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number) => {
     const a0 = Math.min(x0, x1), a1 = Math.max(x0, x1);
@@ -172,38 +227,42 @@ function buildIceFloeMesh(idx: number, alongZ: boolean): THREE.Group {
     else w.box(b0, Math.min(y0, y1), a0, b1, Math.max(y0, y1), a1, col);
   };
   const flip = (idx & 1) ? 1 : -1;
-  // Two chunky slightly-offset drift-ice slabs wedged together across the channel (z = -15..+15 => 3.72m long × 2.16m wide!)
-  // Chunk A (north/west half: z = -15..-1, shifted slightly by flip)
-  bx(-8 + flip, -5, -14, 7 + flip, -3, -1, 0x224e60);
-  bx(-9 + flip, -2, -15, 8 + flip, -1, 0, 0x5c94ac);
-  bx(-8 + flip, 0, -15, 7 + flip, 0, 0, 0xa8d4e6);
-  bx(-7 + flip, 0, -14, 6 + flip, 0, -1, 0xc8e8f4);
-  bx(-5 + flip, 0, -12, 4 + flip, 0, -3, 0xdcf4fc);
-  // Chunk B (south/east half: z = +1..+15, shifted slightly opposite by -flip)
-  bx(-7 - flip, -5, 1, 8 - flip, -3, 14, 0x224e60);
-  bx(-8 - flip, -2, 0, 9 - flip, -1, 15, 0x5c94ac);
-  bx(-7 - flip, 0, 0, 8 - flip, 0, 15, 0xa8d4e6);
-  bx(-6 - flip, 0, 1, 7 - flip, 0, 14, 0xc8e8f4);
-  bx(-4 - flip, 0, 3, 5 - flip, 0, 12, 0xdcf4fc);
-  // Subtle icy seam between the two wedged floe chunks + crisp frosted ice-ridge accents
-  bx(-6, 0, 0, 6, 0, 0, 0x6ea8be);
-  bx(flip * 4, 1, -11, flip * 6, 1, -8, 0xe4f7ff);
-  bx(-flip * 5, 1, 8, -flip * 3, 1, 11, 0xe4f7ff);
-
+  if (singleTile) {
+    bx(-8, -5, -7, 8, -3, 7, 0x265c72);
+    bx(-9, -2, -8, 9, -1, 8, 0x6cb0c8);
+    bx(-8, 0, -8, 8, 0, 8, 0xbce8f6);
+    bx(-7, 0, -7, 7, 0, 7, 0xdcf6ff);
+    bx(-5, 0, -5, 5, 0, 5, 0xf0fcff);
+    bx(flip * 3, 1, -4, flip * 5, 1, -2, 0xf2fcff);
+  } else {
+    bx(-8 + flip, -5, -14, 7 + flip, -3, -1, 0x265c72);
+    bx(-9 + flip, -2, -15, 8 + flip, -1, 0, 0x6cb0c8);
+    bx(-8 + flip, 0, -15, 7 + flip, 0, 0, 0xb8e4f4);
+    bx(-7 + flip, 0, -14, 6 + flip, 0, -1, 0xd8f4fc);
+    bx(-5 + flip, 0, -12, 4 + flip, 0, -3, 0xecfbff);
+    bx(-7 - flip, -5, 1, 8 - flip, -3, 14, 0x265c72);
+    bx(-8 - flip, -2, 0, 9 - flip, -1, 15, 0x6cb0c8);
+    bx(-7 - flip, 0, 0, 8 - flip, 0, 15, 0xb8e4f4);
+    bx(-6 - flip, 0, 1, 7 - flip, 0, 14, 0xd8f4fc);
+    bx(-4 - flip, 0, 3, 5 - flip, 0, 12, 0xecfbff);
+    bx(-6, 0, 0, 6, 0, 0, 0x7ab8ce);
+    bx(flip * 4, 1, -11, flip * 6, 1, -8, 0xf2fcff);
+    bx(-flip * 5, 1, 8, -flip * 3, 1, 11, 0xf2fcff);
+  }
   const g = finishVox(w, 1.0, false);
   g.name = `baimenIceFloe_${idx}`;
   return g;
 }
 
-/** Build ONE merged cool wet-brick cover mesh for all Phase-1 collapsible `,` channels (only +1 draw call in Phase 1!). */
+/** Build ONE merged medium cool-grey wet-brick cover mesh for all Phase-1 collapsible `,` flood zones (1 draw call!). */
 function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   if (!rects.length) return null;
   const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
-  // Wet winter city-wall grey bricks matching xp_gate.ts baimen deck cleanly, with subtle damp drainage seams
-  const cTop = new THREE.Color(0x5a6670);
-  const cAlt = new THREE.Color(0x535f69);
-  const cSeam = new THREE.Color(0x3b454f);
-  const cSide = new THREE.Color(0x323b44);
+  // Slightly cooler/subtly darker wet stone matching xp_gate.ts brighter cool-grey deck cleanly
+  const cTop = new THREE.Color(0x748390);
+  const cAlt = new THREE.Color(0x6b7a87);
+  const cSeam = new THREE.Color(0x52606c);
+  const cSide = new THREE.Color(0x424f5a);
   const pushQuad = (
     p0: [number, number, number], p1: [number, number, number], p2: [number, number, number], p3: [number, number, number],
     n: [number, number, number], c: THREE.Color,
@@ -242,9 +301,9 @@ function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   return mesh;
 }
 
-/** Partition collapsible flood-channel rects into chunky 2×1 cell wet-brick slabs ordered from North-East sluice -> South-West! */
-function sliceIntoWaveSlabs(rects: Rect[]): Array<{ rect: Rect; wave: number }> {
-  const out: Array<{ rect: Rect; wave: number }> = [];
+/** Partition collapsible `,` rects into chunky 2×1 cell slabs synchronized strictly North -> South with the advancing white-foam wave front! */
+function sliceNorthToSouthSlabs(rects: Rect[]): Array<{ rect: Rect; delay: number; zMid: number }> {
+  const out: Array<{ rect: Rect; delay: number; zMid: number }> = [];
   for (const r of rects) {
     const nz = Math.max(1, Math.round((r.z1 - r.z0) / MAP_CELL));
     const dz = (r.z1 - r.z0) / nz;
@@ -253,13 +312,12 @@ function sliceIntoWaveSlabs(rects: Rect[]): Array<{ rect: Rect; wave: number }> 
     for (let j = 0; j < nz; j++) {
       const z0 = r.z0 + j * dz, z1 = z0 + dz;
       const zMid = (z0 + z1) * 0.5;
+      // Time when advancing wave front reaches zMid, minus 0.18s ice-blue warning beat right ahead of the foam!
+      const frac = Math.max(0, Math.min(1, (zMid - WAVE_Z_START) / (WAVE_Z_END - WAVE_Z_START)));
+      const delay = Math.max(0, frac * WAVE_T_DUR - 0.16);
       for (let i = 0; i < nx; i++) {
         const x0 = r.x0 + i * dx, x1 = x0 + dx;
-        const xMid = (x0 + x1) * 0.5;
-        // Distance from NE sluice dam (14.3, -12.6) drives a crisp flood-wave sweep finishing cleanly before the payoff hold!
-        const dist = Math.hypot(xMid - DAM_POS.x, zMid - DAM_POS.z);
-        const wave = Math.max(0, Math.min(4, Math.floor((dist - 4.0) / 5.8)));
-        out.push({ rect: { x0, x1, z0, z1 }, wave });
+        out.push({ rect: { x0, x1, z0, z1 }, delay, zMid });
       }
     }
   }
@@ -270,59 +328,66 @@ export class BaimenSetpiece {
   private group = new THREE.Group();
   private drumGroup: THREE.Group;
   private iceDamGroup: THREE.Group;
+  private overtopWall: THREE.Group;
+  private waveFront: THREE.Group;
   private towerGlowLight: THREE.PointLight;
   private staticSlabs: THREE.Mesh | null = null;
   private drumSolid: Solid;
   private damSolid: Solid;
-  private waveSlabs: Array<{ piece: Piece | null; rect: Rect; wave: number; sunk: boolean }> = [];
+  private waveSlabs: Array<{ piece: Piece | null; rect: Rect; sunk: boolean }> = [];
   private floes: IceFloe[] = [];
   private floeBobT = 0;
 
-  // Intro camera state (~2.25s over-the-shoulder reveal showing full 3-storey White Gate Tower + flooded Xiapi)
+  // Intro camera state (~2.25s lowered-pitch reveal: White Gate Tower + Flooded City fill upper half, sky only a thin strip!)
   introActive = false;
   introT = 0;
   private readonly introDur = 2.25;
 
-  // Phase 2 rising-flood shift state (~3.75s)
+  // Phase 2 three-step rising-flood shift state (~4.20s)
   shiftActive = false;
   shifted = false;
   shiftT = 0;
-  private readonly shiftDur = 3.75;
+  private readonly shiftDur = 4.20;
   private damShattered = false;
   private slabsStarted = false;
-  private waveBeat = 0;
+  private stepCue = 0;
+  private overtopShown = false;
   private floesSpawned = false;
   private surgeSprayT = 0;
+  private waveSprayT = 0;
 
   constructor(private host: BaimenHost, playIntro: boolean) {
     this.group.name = 'baimenSetpiece';
 
     this.drumGroup = buildWarDrum();
     this.iceDamGroup = buildFrozenIceDam();
-    // Single restrained warm amber lantern glow bathing the White Gate Tower SE facade against the cold winter dusk
-    this.towerGlowLight = new THREE.PointLight(0xffb44c, 3.2, 13, 1.5);
-    this.towerGlowLight.position.set(-10.8, 3.8, -9.2);
+    this.overtopWall = buildOvertopWaterfall();
+    this.waveFront = buildAdvancingWaveFront();
+    // Warm golden glow illuminating the bright white-lime White Gate Tower 1st floor & hanging eaves lanterns!
+    this.towerGlowLight = new THREE.PointLight(0xffb848, 3.8, 16, 1.4);
+    this.towerGlowLight.position.set(-2.0, 3.6, -11.4);
 
-    this.group.add(this.drumGroup, this.iceDamGroup, this.towerGlowLight);
+    this.group.add(this.drumGroup, this.iceDamGroup, this.overtopWall, this.waveFront, this.towerGlowLight);
 
-    // Phase-1 static wet-brick cover slabs over all `,` collapsible flood channels (1 draw call!)
+    // Phase-1 static cool wet-brick cover slabs over all `,` floodable areas (1 draw call!)
     const coll = host.sp.fixed?.collapsible ?? [];
     this.staticSlabs = buildStaticSlabsMesh(coll);
     if (this.staticSlabs) this.group.add(this.staticSlabs);
 
-    // Prepare the 4 cardinal floating drift-ice crossings (hidden until Phase 2 flood fills the channels!)
-    // Each spans the full 3.92m channel width so players & AI can sprint/dash across cleanly, then cracks & sinks after 2.0s!
-    const floeSpecs: ReadonlyArray<readonly [number, number, number, number, boolean]> = [
-      // [floeX, floeZ, safeDryBankX, safeDryBankZ, alongZ]
-      [   0.0,  -6.86,    0.0,  -3.6, true  ], // North channel -> Drum Dais north bank
-      [   0.0,   6.86,    0.0,  10.4, true  ], // South channel -> South Apron
-      [-10.78,   0.0,   -14.4,   0.0, false ], // West channel  -> West Rampart
-      [ 10.78,   0.0,    14.4,   0.0, false ], // East channel  -> East Rampart
+    // Prepare 5 bright cyan-white floating drift-ice crossings connecting EVERY distinct dry stone island cleanly!
+    const floeSpecs: ReadonlyArray<readonly [number, number, number, number, boolean, boolean]> = [
+      // [floeX, floeZ, safeDryBankX, safeDryBankZ, alongZ, singleTile]
+      [ -3.92,  -4.90,  -3.92,  -1.4, true,  false ], // 0: North Flood Sea -> Drum Dais <-> Tower Podium (r6..7, c8)
+      [-12.74,   1.96, -16.80,   1.96, false, false ], // 1: West Channel -> West Rampart <-> Drum Dais (c3..4, r10)
+      [  4.90,   1.96,  10.80,   1.96, false, false ], // 2: East Channel -> Drum Dais <-> East Rampart (c12..13, r10)
+      [ -1.96,   7.84,  -1.96,  11.60, true,  true  ], // 3: South 1-tile Channel -> Drum Dais <-> South Apron (r13, c9)
+      [-12.74,  -9.80,  -7.80,  -9.80, false, false ], // 4: NW Podium Channel -> West Rampart <-> Tower Podium (c3..4, r4)
     ];
-    this.floes = floeSpecs.map(([fx, fz, bx, bz, alongZ], idx) => {
-      const hx = alongZ ? 1.22 : MAP_CELL;
-      const hz = alongZ ? MAP_CELL : 1.22;
-      const mesh = buildIceFloeMesh(idx, alongZ);
+    this.floes = floeSpecs.map(([fx, fz, bx, bz, alongZ, singleTile], idx) => {
+      const halfSpan = singleTile ? MAP_CELL * 0.5 : MAP_CELL;
+      const hx = alongZ ? 1.24 : halfSpan;
+      const hz = alongZ ? halfSpan : 1.24;
+      const mesh = buildIceFloeMesh(idx, alongZ, singleTile);
       mesh.position.set(fx, -1.1, fz);
       mesh.visible = false;
       this.group.add(mesh);
@@ -336,13 +401,12 @@ export class BaimenSetpiece {
         mesh,
         state: 'hidden',
         t: 0,
-        phase: idx * 1.4,
+        phase: idx * 1.35,
       };
     });
 
     host.root.add(this.group);
 
-    // Real gameplay solids for the Central War Drum (permanent cover) & NE Frozen Ice-Dam (shatters in Phase 2)
     this.drumSolid = host.solids.add({
       kind: 'cover', shape: 'box',
       x: DRUM_POS.x, z: DRUM_POS.z, hx: 0.92, hz: 0.92, maxY: 1.55, baseY: 0, slam: true,
@@ -362,7 +426,6 @@ export class BaimenSetpiece {
   get active(): boolean { return this.introActive || this.shiftActive; }
   get locksInput(): boolean { return this.shiftActive; }
 
-  /** True when (x, z) is standing atop any of the 4 temporary floating ice floes (keeps heroSafePos on permanent stone!). */
   onIceFloe(x: number, z: number): boolean {
     if (!this.shifted) return false;
     for (const fl of this.floes) {
@@ -378,7 +441,6 @@ export class BaimenSetpiece {
     this.introActive = false;
   }
 
-  /** Trigger Feng Han's Phase-2 ice-dam shatter & rising flood setpiece! */
   startShift() {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
@@ -386,19 +448,22 @@ export class BaimenSetpiece {
     this.shiftT = 0;
     this.damShattered = false;
     this.slabsStarted = false;
-    this.waveBeat = 0;
+    this.stepCue = 0;
+    this.overtopShown = false;
     this.floesSpawned = false;
     this.surgeSprayT = 0;
+    this.waveSprayT = 0;
     this.host.setHeroInv(25);
     cue('snowWind', 0.95);
     cue('roar', 0.85);
     shake(0.30 * TUNE.shake);
   }
 
-  /** Skip the Phase-2 cutscene cleanly: immediately finalize ice-dam break, exterior flood rise, channel flood, 4 floes, and hero safety! */
   skipShift() {
     if (!this.shiftActive) return;
     if (!this.damShattered) this.doShatterDam();
+    this.overtopWall.visible = false;
+    this.waveFront.visible = false;
     this.setExteriorFloodY(EXTERIOR_P2_Y);
     if (this.staticSlabs) {
       this.staticSlabs.parent?.remove(this.staticSlabs);
@@ -432,7 +497,7 @@ export class BaimenSetpiece {
     this.host.refreshNav();
     cue('iceShatter', 1.0);
     cue('boom', 0.95);
-    shake(0.50 * TUNE.shake);
+    shake(0.48 * TUNE.shake);
     for (const dx of [-1.2, 0.0, 1.2]) {
       const pt = V3(DAM_POS.x + dx, 1.4, DAM_POS.z);
       this.host.blocks.debris.burst(pt, ICE_CHIPS, {
@@ -445,7 +510,8 @@ export class BaimenSetpiece {
     fxSmoke(V3(DAM_POS.x, 0.9, DAM_POS.z), 0x8fb4c4, 10, { r: 1.4, spd: 2.6, up: 1.4, s: 0.65, life: 0.9 });
   }
 
-  private beginSlabCollapse() {
+  /** Replace static cover mesh with thick wet-brick slabs synchronized North -> South with the advancing white-foam wave front! */
+  private beginWaveSlabHeave() {
     this.slabsStarted = true;
     if (this.staticSlabs) {
       this.staticSlabs.parent?.remove(this.staticSlabs);
@@ -453,35 +519,45 @@ export class BaimenSetpiece {
       this.staticSlabs = null;
     }
     const coll = this.host.sp.fixed?.collapsible ?? [];
-    const chunks = sliceIntoWaveSlabs(coll);
-    this.waveSlabs = chunks.map(({ rect, wave }) => {
-      // Thick 6-voxel (0.42m) wet grey city-wall brick slabs heaving & washing into dark winter floodwater!
+    const chunks = sliceNorthToSouthSlabs(coll);
+    this.waveSlabs = chunks.map(({ rect, delay }) => {
       const p = this.host.blocks.addFloor({
         rect, pit: 'water', thick: 6,
-        top: (ix, iz) => (ix % 28 === 0 || iz % 24 === 0) ? 0x3b454f : (((Math.floor(ix / 28) + Math.floor(iz / 24)) & 1) ? 0x5a6670 : 0x525e68),
-        side: 0x343e48,
+        top: (ix, iz) => (ix % 28 === 0 || iz % 24 === 0) ? 0x52606c : (((Math.floor(ix / 28) + Math.floor(iz / 24)) & 1) ? 0x748390 : 0x6b7a87),
+        side: 0x424f5a,
       });
       if (p) {
         this.host.blocks.sink(p, {
-          warn: 0.22,
-          delay: wave * 0.14,
+          warn: 0.18,
+          delay,
           tumble: true,
           quietWarn: true,
+          warnCol: ICE_WARN_COL,
           splash: FLOOD_SPLASH,
         });
       }
-      return { piece: p, rect, wave, sunk: false };
+      return { piece: p, rect, sunk: false };
     });
   }
 
   private emitOvertopSplash(strength: number) {
-    // Chunky pale cyan-white voxel waterfall splashes surging right over the north city-wall battlements!
-    for (let x = -8.5; x <= 13.5; x += 3.6) {
-      const pt = V3(x + (Math.random() - 0.5) * 1.1, 0.28, -18.2);
+    // Chunky pale cyan-white voxel waterfall splashes pouring right over BOTH open north battlement spillways!
+    for (const x of [-18.0, -14.2, -10.8, 6.8, 10.6, 14.4, 17.6]) {
+      const pt = V3(x + (Math.random() - 0.5) * 0.9, 0.42, -17.6);
       this.host.blocks.debris.burst(pt, FLOOD_SPLASH, {
-        n: Math.round(5 * strength), big: 2, speed: 2.8, up: 3.4 * strength, spread: 1.0, size: 0.12, floor: -0.5,
+        n: Math.round(5 * strength), big: 2, speed: 2.8, up: 3.4 * strength, spread: 1.1, size: 0.13, floor: -0.5,
       });
-      fxSparks(pt, 0xcceeff, 8, 4.2, { life: 0.48 });
+      fxSparks(pt, 0xe0f8ff, 8, 4.4, { life: 0.48 });
+    }
+  }
+
+  private emitWaveFrontSpray(zPos: number) {
+    for (let x = -13.5; x <= 17.5; x += 5.2) {
+      const pt = V3(x + (Math.random() - 0.5) * 1.4, 0.35, zPos + 0.4);
+      this.host.blocks.debris.burst(pt, FLOOD_SPLASH, {
+        n: 4, big: 2, speed: 2.6, up: 3.2, spread: 0.9, size: 0.12, floor: -0.5,
+      });
+      fxSparks(pt, 0xecfbff, 6, 3.6, { life: 0.38 });
     }
   }
 
@@ -495,8 +571,8 @@ export class BaimenSetpiece {
       fl.mesh.position.set(fl.x, instant ? 0.02 : -0.95, fl.z);
       this.host.grid.set(fl.rect, FLOOR);
       if (!instant) {
-        fxRing(V3(fl.x, -0.42, fl.z), 0xbceeff, 1.35, { life: 0.52, width: 0.24, fill: 0.08 });
-        this.host.blocks.debris.burst(V3(fl.x, -0.25, fl.z), ICE_CHIPS, {
+        fxRing(V3(fl.x, -0.42, fl.z), 0xc4f2ff, 1.45, { life: 0.52, width: 0.24, fill: 0.08 });
+        this.host.blocks.debris.burst(V3(fl.x, -0.22, fl.z), ICE_CHIPS, {
           n: 7, big: 2, speed: 2.2, up: 2.8, spread: 0.7, size: 0.10, floor: -0.55,
         });
       }
@@ -509,7 +585,6 @@ export class BaimenSetpiece {
     }
   }
 
-  /** Guarantee hero never finishes Phase-2 shift inside a flooded channel or the War Drum. */
   private ensureHeroSafe() {
     const hp = this.host.heroPos();
     const g = this.host.grid;
@@ -517,28 +592,27 @@ export class BaimenSetpiece {
     const inDrum = Math.abs(hp.x - DRUM_POS.x) < 1.35 && Math.abs(hp.z - DRUM_POS.z) < 1.35;
     if (!inPit && !inDrum) return;
     const anchors: Array<[number, number]> = [
-      [  0.0,  11.8 ], // South Apron center
-      [  0.0,   1.2 ], // Central War-Drum Dais center (open!)
-      [  3.6,  -1.8 ], // Central War-Drum Dais east
-      [  0.0, -13.2 ], // North Battlement rampart
-      [-15.6,   0.0 ], // West Rampart
-      [ 15.6,   0.0 ], // East Rampart
+      [-2.0,  2.0], // Central Drum Dais center
+      [ 1.0,  2.0], // Central Drum Dais east
+      [ 0.0, 12.2], // South Apron
+      [-2.0, -9.8], // White Gate Tower Podium
+      [12.0,  2.0], // East Rampart
+      [-17.5, 2.0], // West Rampart
     ];
     let best = anchors[0], bd = Infinity;
     for (const a of anchors) {
+      if (g.pitAt(a[0], a[1]) || g.at(a[0], a[1]) !== FLOOR) continue;
       const d = Math.hypot(a[0] - hp.x, a[1] - hp.z);
       if (d < bd) { bd = d; best = a; }
     }
     this.host.placeHeroSafe(best[0], best[1]);
-    fxRing(V3(best[0], 0.06, best[1]), 0xdcf4ff, 1.25, { life: 0.45 } as never);
+    fxRing(V3(best[0], 0.06, best[1]), 0xdcf6ff, 1.25, { life: 0.45 } as never);
   }
 
-  /** Update the 4 interactive one-shot floating ice floes in Phase 2 (stand -> 2.0s crack -> sink -> 4.5s respawn!). */
   private updateFloes(dt: number) {
     this.floeBobT += dt;
     const hp = this.host.heroPos();
     const hy = this.host.heroY();
-    // Quantize gentle floating buoyancy to 4 Hz voxel beats (matches baimen_vista.ts!)
     const bobStep = Math.floor(this.floeBobT * 4) * 0.25;
 
     for (const fl of this.floes) {
@@ -548,10 +622,7 @@ export class BaimenSetpiece {
         const p = smooth(fl.t / 0.45);
         fl.mesh.position.set(fl.x, -0.95 + 0.97 * p, fl.z);
         fl.mesh.rotation.set(0, 0, 0);
-        if (fl.t >= 0.45) {
-          fl.state = 'ready';
-          fl.t = 0;
-        }
+        if (fl.t >= 0.45) { fl.state = 'ready'; fl.t = 0; }
         continue;
       }
 
@@ -574,7 +645,6 @@ export class BaimenSetpiece {
         const prevT = fl.t;
         fl.t += dt;
         const u = Math.min(1, fl.t / 2.0);
-        // Increasingly urgent stepped shiver + sinking dip so player clearly feels the 2.0s crack window!
         const jitter = (0.025 + u * 0.065) * (Math.floor(fl.t * 18) % 2 === 0 ? 1 : -1);
         fl.mesh.position.set(fl.x + jitter, 0.02 - u * 0.14, fl.z - jitter * 0.6);
         fl.mesh.rotation.set(Math.sin(fl.t * 24) * 0.045 * u, 0, Math.cos(fl.t * 20) * 0.045 * u);
@@ -594,10 +664,7 @@ export class BaimenSetpiece {
           this.host.blocks.debris.burst(V3(fl.x, -0.15, fl.z), ICE_CHIPS, {
             n: 10, big: 3, speed: 2.6, up: 3.2, spread: 0.85, size: 0.11, floor: -0.55,
           });
-          // If Liu Bai is STILL standing on the floe when it plunges, splash & blink her cleanly to the dry stone bank (-8 HP non-lethal)!
-          if (heroOn) {
-            this.host.splashHeroToBank(fl.bankX, fl.bankZ);
-          }
+          if (heroOn) this.host.splashHeroToBank(fl.bankX, fl.bankZ);
         }
       } else if (fl.state === 'sunk') {
         fl.t += dt;
@@ -605,7 +672,6 @@ export class BaimenSetpiece {
         fl.mesh.position.set(fl.x, -0.12 - 0.98 * sinkP, fl.z);
         fl.mesh.visible = fl.t < 0.38;
         if (fl.t >= 4.5) {
-          // Respawn floating ice floe cleanly out of the floodwater!
           fl.mesh.visible = true;
           fl.state = 'rising';
           fl.t = 0;
@@ -618,8 +684,23 @@ export class BaimenSetpiece {
     }
   }
 
+  /** Compute discrete 3-step exterior floodwater elevation (三级，每级一顿) so roofs visibly sink tier by tier! */
+  private evalExteriorFloodY(t: number): number {
+    if (t < 0.46) return EXTERIOR_P1_Y;
+    // Step 1: 0.46..0.72 rise, 0.72..0.88 PAUSE
+    if (t < 0.72) return EXTERIOR_P1_Y + (EXTERIOR_L1_Y - EXTERIOR_P1_Y) * smooth((t - 0.46) / 0.26);
+    if (t < 0.88) return EXTERIOR_L1_Y;
+    // Step 2: 0.88..1.16 rise, 1.16..1.32 PAUSE
+    if (t < 1.16) return EXTERIOR_L1_Y + (EXTERIOR_L2_Y - EXTERIOR_L1_Y) * smooth((t - 0.88) / 0.28);
+    if (t < 1.32) return EXTERIOR_L2_Y;
+    // Step 3: 1.32..1.62 rise to crest OVER north battlements, hold until 2.55, then settle to -0.35m!
+    if (t < 1.62) return EXTERIOR_L2_Y + (EXTERIOR_CREST_Y - EXTERIOR_L2_Y) * smooth((t - 1.32) / 0.30);
+    if (t < 2.55) return EXTERIOR_CREST_Y;
+    if (t < 2.95) return EXTERIOR_CREST_Y + (EXTERIOR_P2_Y - EXTERIOR_CREST_Y) * smooth((t - 2.55) / 0.40);
+    return EXTERIOR_P2_Y;
+  }
+
   update(dt: number, skipPressed: boolean) {
-    // 1) Entry intro camera reveal (~2.25s, skippable after 0.25s)
     if (this.introActive) {
       this.introT += dt;
       if ((skipPressed && this.introT > 0.25) || this.introT >= this.introDur) {
@@ -627,7 +708,6 @@ export class BaimenSetpiece {
       }
     }
 
-    // 2) Phase-2 ice-dam shatter & rising flood setpiece (~3.75s, skippable after 0.45s)
     if (this.shiftActive) {
       this.shiftT += dt;
       this.host.setHeroInv(25);
@@ -636,58 +716,82 @@ export class BaimenSetpiece {
         return;
       }
 
-      if (!this.damShattered && this.shiftT >= 0.48) this.doShatterDam();
+      if (!this.damShattered && this.shiftT >= 0.40) this.doShatterDam();
 
-      // Three dramatic stepped exterior flood surges raising the entire drowned-city water level (-6.2m -> -0.45m)!
-      if (this.shiftT >= 0.62 && this.shiftT <= 2.42) {
-        const u = Math.max(0, Math.min(1, (this.shiftT - 0.62) / 1.76));
-        // Combine smooth surge with 3 distinct stepped wave lifts so the rise reads vividly in motion & screenshots!
-        const stage = u * 3;
-        const idx = Math.min(2, Math.floor(stage));
-        const frac = smooth(stage - idx);
-        const steppedU = (idx + frac) / 3;
-        const y = EXTERIOR_P1_Y + (EXTERIOR_P2_Y - EXTERIOR_P1_Y) * steppedU;
-        this.setExteriorFloodY(y);
+      // 1) Three discrete stepped exterior flood surges with crisp pauses (swallowing exterior roofs step by step!)
+      const extY = this.evalExteriorFloodY(this.shiftT);
+      this.setExteriorFloodY(extY);
 
-        if (idx + 1 > this.waveBeat) {
-          this.waveBeat = idx + 1;
-          cue('splash', 0.8 + idx * 0.1);
-          shake((0.22 + idx * 0.08) * TUNE.shake);
-          if (idx === 2) {
-            cue('boom', 0.72);
-            this.emitOvertopSplash(1.25);
-          }
-        }
-        // Continuous crest splashes once the flood rises near the battlements
-        if (u > 0.68) {
-          this.surgeSprayT -= dt;
-          if (this.surgeSprayT <= 0) {
-            this.surgeSprayT = 0.22;
-            this.emitOvertopSplash(0.8);
-          }
-        }
-      } else if (this.shiftT > 2.42) {
-        this.setExteriorFloodY(EXTERIOR_P2_Y);
+      if (this.stepCue < 1 && this.shiftT >= 0.48) {
+        this.stepCue = 1;
+        cue('splash', 0.85);
+        shake(0.24 * TUNE.shake);
+      } else if (this.stepCue < 2 && this.shiftT >= 0.90) {
+        this.stepCue = 2;
+        cue('splash', 0.95);
+        shake(0.30 * TUNE.shake);
+      } else if (this.stepCue < 3 && this.shiftT >= 1.34) {
+        this.stepCue = 3;
+        cue('boom', 0.82);
+        cue('splash', 1.0);
+        shake(0.42 * TUNE.shake);
       }
 
-      // Begin cascading wet-brick slab collapses from NE sluice -> SW across all 4 flood channels!
-      if (!this.slabsStarted && this.shiftT >= 0.68) this.beginSlabCollapse();
+      // 2) Step 3 overtops North Battlements: whole row of voxel waterfall pours over the merlons onto the city wall!
+      if (this.shiftT >= 1.48 && this.shiftT <= 2.92) {
+        if (!this.overtopShown) {
+          this.overtopShown = true;
+          this.overtopWall.visible = true;
+          this.emitOvertopSplash(1.45);
+        }
+        const inK = Math.min(1, (this.shiftT - 1.48) / 0.14);
+        const outK = Math.min(1, (2.92 - this.shiftT) / 0.26);
+        const stepPulse = 0.94 + 0.12 * (Math.floor(this.shiftT * 10) % 2);
+        this.overtopWall.scale.set(1, Math.max(0.05, Math.min(inK, outK) * stepPulse), 1);
+        this.surgeSprayT -= dt;
+        if (this.surgeSprayT <= 0) {
+          this.surgeSprayT = 0.18;
+          this.emitOvertopSplash(0.95);
+        }
+      } else if (this.overtopWall.visible) {
+        this.overtopWall.visible = false;
+      }
 
-      // Emit crisp pale-cyan water rings & frost spray as each slab plunges into the flood!
+      // 3) Bright white-foam wave front surges North -> South across the city wall top, lifting & tumbling bricks right as it hits!
+      if (!this.slabsStarted && this.shiftT >= WAVE_T_START - 0.14) this.beginWaveSlabHeave();
+      if (this.shiftT >= WAVE_T_START && this.shiftT <= WAVE_T_START + WAVE_T_DUR + 0.12) {
+        const wu = Math.max(0, Math.min(1, (this.shiftT - WAVE_T_START) / WAVE_T_DUR));
+        const zWave = WAVE_Z_START + (WAVE_Z_END - WAVE_Z_START) * wu;
+        this.waveFront.visible = true;
+        const bob = (Math.floor(this.shiftT * 12) % 2) * 0.10;
+        const fadeOut = wu > 0.88 ? Math.max(0.1, (1 - wu) / 0.12) : 1.0;
+        this.waveFront.position.set(0, bob, zWave);
+        this.waveFront.scale.set(1, fadeOut, 1);
+        this.waveSprayT -= dt;
+        if (this.waveSprayT <= 0 && wu < 0.92) {
+          this.waveSprayT = 0.14;
+          this.emitWaveFrontSpray(zWave);
+        }
+      } else if (this.waveFront.visible) {
+        this.waveFront.visible = false;
+      }
+
+      // Emit crisp cyan-white splashes as each brick slab is heaved up & washed away!
       for (const ws of this.waveSlabs) {
         if (!ws.sunk && ws.piece && ws.piece.state === 'going') {
           ws.sunk = true;
           const cx = (ws.rect.x0 + ws.rect.x1) * 0.5, cz = (ws.rect.z0 + ws.rect.z1) * 0.5;
-          fxRing(V3(cx, -0.44, cz), 0xb6e6ff, 1.05, { life: 0.42, width: 0.22, fill: 0.08 });
-          fxSparks(V3(cx, -0.15, cz), 0xd8f4ff, 7, 3.8, { life: 0.42 });
+          fxRing(V3(cx, -0.44, cz), 0xbceeff, 1.10, { life: 0.42, width: 0.22, fill: 0.08 });
+          fxSparks(V3(cx, -0.10, cz), 0xe4f8ff, 8, 4.0, { life: 0.42 });
         }
       }
 
-      // Surface the 4 cardinal floating ice floes right as the final slabs plunge so the 2.55s..3.25s hold shows ALL 4 floes cleanly!
-      if (!this.floesSpawned && this.shiftT >= 2.28) this.spawnFloatingFloes(false);
+      // 4) Surface all 5 bright cyan-white floating ice floes as the wave completes so the combat-camera payoff hold shows EVERYTHING!
+      if (!this.floesSpawned && this.shiftT >= 2.86) this.spawnFloatingFloes(false);
 
       if (this.shiftT >= this.shiftDur) {
-        // Ensure every collapsible cell is guaranteed 'water' except our 4 surfaced ice floes
+        this.overtopWall.visible = false;
+        this.waveFront.visible = false;
         const coll = this.host.sp.fixed?.collapsible ?? [];
         for (const r of coll) this.host.grid.setPit(r, 'water');
         for (const fl of this.floes) {
@@ -702,39 +806,44 @@ export class BaimenSetpiece {
       }
     }
 
-    // 3) Update floating ice floes once spawned
     if (this.floesSpawned) this.updateFloes(dt);
   }
 
-  /** Compute blended camera framing during intro reveal or Phase-2 rising flood; returns null during normal combat. */
+  /**
+   * Camera choreography:
+   * - Intro: lowered pitch (slight downward angle!) so White Gate Tower & flooded city fill upper half & only a thin strip of sky shows (no dome cloud rings!), hero full-body in lower third.
+   * - Shift: LOW camera looking NORTH over battlements & exterior city for 3-step flood rise + overtop waterfall -> tracks North-to-South white-foam wave front -> returns to NORMAL combat cam and pauses half a beat on the flooded arena + gleaming ice floes + glowing White Gate Tower!
+   */
   camPose(normal: BaimenCam): BaimenCam | null {
     if (this.introActive) {
       const hp = this.host.heroPos();
-      // Low over-the-shoulder slightly right-rear of Liu Bai looking NNW -> frames FULL 3-storey 白门楼 on left + flooded Xiapi city on right!
-      const shotBase = V3(hp.x + 2.8, 2.55, hp.z + 4.35);
-      const shotLook = V3(-4.6, 3.35, -14.2);
-      const shotFov = 56;
-      const midBase = V3(hp.x + 1.4, 5.8, hp.z + 8.4);
-      const midLook = V3(-2.4, 1.3, -12.5);
-      const midFov = 51;
+      // Downward-pitched over-the-shoulder reveal (-12° pitch!): hero full-body in lower third, bright white 3-storey White Gate Tower + flooded city fill upper half, sky ONLY a thin strip (hides overcast arc clouds cleanly!)
+      const shotBase0 = V3(hp.x + 1.8, 4.65, hp.z + 7.8);
+      const shotBase1 = V3(hp.x + 1.1, 5.05, hp.z + 8.1);
+      const shotLook0 = V3(-1.8, -1.65, -13.5);
+      const shotLook1 = V3(-1.5, -1.85, -14.2);
+      const shotFov = 46;
+      const midBase = V3(hp.x + 0.6, 8.2, hp.z + 9.8);
+      const midLook = V3(-1.2, -0.4, -10.5);
+      const midFov = 46;
 
-      if (this.introT < 1.08) {
-        const p = smooth(this.introT / 1.08);
+      if (this.introT < 1.10) {
+        const p = smooth(this.introT / 1.10);
         return {
-          base: shotBase.clone().lerp(V3(hp.x + 2.1, 2.95, hp.z + 4.85), p),
-          look: shotLook.clone().lerp(V3(-3.6, 2.75, -15.5), p),
-          fov: shotFov - 1.5 * p,
+          base: shotBase0.clone().lerp(shotBase1, p),
+          look: shotLook0.clone().lerp(shotLook1, p),
+          fov: shotFov - 0.8 * p,
         };
       }
-      if (this.introT < 1.58) {
-        const p = smooth((this.introT - 1.08) / 0.50);
+      if (this.introT < 1.60) {
+        const p = smooth((this.introT - 1.10) / 0.50);
         return {
-          base: V3(hp.x + 2.1, 2.95, hp.z + 4.85).lerp(midBase, p),
-          look: V3(-3.6, 2.75, -15.5).lerp(midLook, p),
-          fov: (shotFov - 1.5) + (midFov - (shotFov - 1.5)) * p,
+          base: shotBase1.clone().lerp(midBase, p),
+          look: shotLook1.clone().lerp(midLook, p),
+          fov: (shotFov - 0.8) + (midFov - (shotFov - 0.8)) * p,
         };
       }
-      const p = smooth((this.introT - 1.58) / (this.introDur - 1.58));
+      const p = smooth((this.introT - 1.60) / (this.introDur - 1.60));
       return {
         base: midBase.clone().lerp(normal.base, p),
         look: midLook.clone().lerp(normal.look, p),
@@ -743,42 +852,52 @@ export class BaimenSetpiece {
     }
 
     if (this.shiftActive) {
-      // Wide elevated tactical view framing NW 白门楼, NE Ice-Dam, North Battlements + exterior flooded city, AND all 4 moat channels!
-      const wideBase = V3(1.6, 18.8, 22.8);
-      const wideLook = V3(-0.6, 0.2, -5.8);
-      const wideFov = 52;
-      const holdBase = V3(0.4, 17.6, 24.0);
-      const holdLook = V3(-0.8, 0.0, -2.4);
+      // Phase A (0.42..1.80s): LOW north-looking camera placed cleanly south/above hero's combat zone so hero NEVER clips the lens, framing White Gate Tower + NE Ice-Dam + North Battlements + Exterior Flooded City rising in 3 steps + Overtopping Waterfall!
+      const lowBase = V3(3.8, 6.2, 16.4);
+      const lowLook = V3(1.2, -1.8, -32.0);
+      const lowFov = 52;
+      // Phase B (1.80..2.90s): Rising sweep tracking the bright white-foam wave front surging North -> South and heaving bricks!
+      const sweepBase = V3(1.4, 12.6, 17.8);
+      const sweepLook = V3(-1.0, -0.8, -4.5);
+      const sweepFov = 52;
 
-      if (this.shiftT < 0.46) {
-        const p = smooth(this.shiftT / 0.46);
+      if (this.shiftT < 0.42) {
+        const p = smooth(this.shiftT / 0.42);
         return {
-          base: normal.base.clone().lerp(wideBase, p),
-          look: normal.look.clone().lerp(wideLook, p),
-          fov: normal.fov + (wideFov - normal.fov) * p,
+          base: normal.base.clone().lerp(lowBase, p),
+          look: normal.look.clone().lerp(lowLook, p),
+          fov: normal.fov + (lowFov - normal.fov) * p,
         };
       }
-      if (this.shiftT < 2.45) {
-        const k = smooth((this.shiftT - 0.46) / (2.45 - 0.46));
+      if (this.shiftT < 1.80) {
+        const k = smooth((this.shiftT - 0.42) / (1.80 - 0.42));
         return {
-          base: wideBase.clone().lerp(holdBase, k),
-          look: wideLook.clone().lerp(holdLook, k),
-          fov: wideFov,
+          base: lowBase.clone().lerp(V3(3.0, 6.8, 16.8), k),
+          look: lowLook.clone().lerp(V3(0.8, -1.4, -26.0), k),
+          fov: lowFov,
         };
       }
-      // Crisp half-beat payoff hold (2.45s -> 3.20s): swollen exterior sea + flooded channels + 4 gleaming floating ice floes + 白门楼!
-      if (this.shiftT < 3.20) {
+      if (this.shiftT < 2.86) {
+        const k = smooth((this.shiftT - 1.80) / (2.86 - 1.80));
         return {
-          base: holdBase.clone(),
-          look: holdLook.clone(),
-          fov: wideFov,
+          base: V3(3.0, 6.8, 16.8).lerp(sweepBase, k),
+          look: V3(0.8, -1.4, -26.0).lerp(sweepLook, k),
+          fov: lowFov + (sweepFov - lowFov) * k,
         };
       }
-      const p = smooth((this.shiftT - 3.20) / (this.shiftDur - 3.20));
+      if (this.shiftT < 3.45) {
+        const p = smooth((this.shiftT - 2.86) / (3.45 - 2.86));
+        return {
+          base: sweepBase.clone().lerp(normal.base, p),
+          look: sweepLook.clone().lerp(normal.look, p),
+          fov: sweepFov + (normal.fov - sweepFov) * p,
+        };
+      }
+      // Crisp half-beat payoff hold (3.45s -> 4.20s) right on the combat camera: flooded wall + 5 gleaming ice floes + glowing White Gate Tower!
       return {
-        base: holdBase.clone().lerp(normal.base, p),
-        look: holdLook.clone().lerp(normal.look, p),
-        fov: wideFov + (normal.fov - wideFov) * p,
+        base: normal.base.clone(),
+        look: normal.look.clone(),
+        fov: normal.fov,
       };
     }
 
@@ -801,6 +920,10 @@ export class BaimenSetpiece {
   dispose() {
     this.drumSolid.on = false;
     this.damSolid.on = false;
+    for (const ws of this.waveSlabs) {
+      if (ws.piece && ws.piece.state !== 'gone') this.host.blocks.removePiece(ws.piece);
+    }
+    this.waveSlabs = [];
     this.group.traverse(o => {
       if (o instanceof THREE.Mesh) {
         o.geometry?.dispose();
@@ -810,6 +933,5 @@ export class BaimenSetpiece {
       }
     });
     this.group.parent?.remove(this.group);
-    this.staticSlabs = null;
   }
 }

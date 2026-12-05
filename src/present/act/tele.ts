@@ -93,18 +93,25 @@ export class Tele {
   private bars: THREE.Mesh | null = null;
   private readonly hiContrast: boolean;
   private readonly quiet: boolean;
-  constructor(public s: TeleShape, o: { low?: boolean; quiet?: boolean } = {}) {
+  private readonly edgeCol: THREE.Color;
+  constructor(public s: TeleShape, o: { low?: boolean; quiet?: boolean; col?: number } = {}) {
     const hi = this.hiContrast = TELE_HIGH_CONTRAST;
     this.quiet = !!o.quiet;
+    const customCol = o.col;
+    const shadeCol = customCol != null ? new THREE.Color(customCol).multiplyScalar(0.22).getHex() : (hi ? 0x160910 : 0x3a0a06);
+    const areaCol = customCol != null ? customCol : (this.quiet ? 0xf27818 : hi ? 0xd83248 : COL);
+    const edgeHex = customCol != null ? new THREE.Color(customCol).lerp(WHITE, 0.55).getHex() : (hi || this.quiet ? 0xf2f8ff : EDGE);
+    this.edgeCol = new THREE.Color(edgeHex);
     // a dark under-layer first (contrast on pale loess OR blazing molten copper), then the tint, the sound-wave fill and a solid rim
-    this.shade = new THREE.Mesh(geo(s), mat(this.quiet ? 0.16 : hi ? 0.44 : (s.k === 'line' ? 0.3 : 0.28), hi ? 0x160910 : 0x3a0a06));
-    this.area = new THREE.Mesh(geo(s), mat(this.quiet ? 0.08 : (s.k === 'line' ? 0.22 : 0.09), this.quiet ? 0xf27818 : hi ? 0xd83248 : COL));
+    this.shade = new THREE.Mesh(geo(s), mat(this.quiet ? 0.16 : hi ? 0.44 : (s.k === 'line' ? 0.3 : 0.28), shadeCol));
+    this.area = new THREE.Mesh(geo(s), mat(this.quiet ? 0.08 : (s.k === 'line' ? 0.22 : 0.09), areaCol));
     const rMat = rippleMat(s);
-    if (this.quiet) (rMat.uniforms.uCol.value as THREE.Color).setHex(0xea7814);
+    if (customCol != null) (rMat.uniforms.uCol.value as THREE.Color).setHex(customCol);
+    else if (this.quiet) (rMat.uniforms.uCol.value as THREE.Color).setHex(0xea7814);
     else if (hi) (rMat.uniforms.uCol.value as THREE.Color).setHex(0xe0324c);
     this.fill = new THREE.Mesh(geo(s), rMat);
-    if (this.quiet) this.fill.visible = false; // crisp white perimeter + subtle orange heat tint, never whitewashes whole rows!
-    this.edge = new THREE.Mesh(edgeGeo(s), new THREE.MeshBasicMaterial({ color: hi || this.quiet ? 0xf2f8ff : EDGE, transparent: true, opacity: this.quiet ? 0.85 : hi ? 0.75 : 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+    if (this.quiet) this.fill.visible = false; // crisp perimeter + subtle tint, never whitewashes whole rows!
+    this.edge = new THREE.Mesh(edgeGeo(s), new THREE.MeshBasicMaterial({ color: edgeHex, transparent: true, opacity: this.quiet ? 0.85 : hi ? 0.75 : 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
     for (const o2 of [this.shade, this.area, this.fill, this.edge]) { o2.renderOrder = 3; this.g.add(o2); }
     // a jumpable attack: pale bars across it, drifting along it (read as "over this")
     if (o.low && typeof document !== 'undefined') {
@@ -126,13 +133,13 @@ export class Tele {
     const em = this.edge.material as THREE.MeshBasicMaterial;
     if (this.quiet) {
       em.opacity = Math.min(1, 0.55 + 0.45 * k);
-      em.color.copy(WHITE);
-      (this.area.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.18 * k;
+      em.color.copy(this.edgeCol).lerp(WHITE, 0.35 * k);
+      (this.area.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.20 * k;
       this.g.scale.set(1, 1, 1);
       return;
     }
     em.opacity = this.hiContrast ? Math.min(1, 0.72 + 0.28 * k + 0.15 * hot) : (0.4 + 0.4 * k + 0.2 * hot);
-    em.color.copy(this.hiContrast ? HI_EDGE_C : EDGE_C).lerp(WHITE, hot);
+    em.color.copy(this.edgeCol).lerp(WHITE, hot);
     // a small swell on the last beat (the shape breathes in)
     const sw = 1 + 0.045 * hot; this.g.scale.set(sw, 1, sw);
   }
