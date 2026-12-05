@@ -135,6 +135,7 @@ export class TempleQteChoreo {
   private furrowPlumes: CloudFurrowPlume[] = [];
   private roofTele: Tele | null = null;
   private beamTele: Tele | null = null;
+  private fadingTeles: Tele[] = [];
 
   // Beat states
   private beat1State: 'idle' | 'approach' | 'shattered' = 'idle';
@@ -252,6 +253,14 @@ export class TempleQteChoreo {
   private clearTeles() {
     if (this.roofTele) { this.roofTele.dispose(); this.roofTele = null; }
     if (this.beamTele) { this.beamTele.dispose(); this.beamTele = null; }
+    for (const t of this.fadingTeles) t.dispose();
+    this.fadingTeles = [];
+  }
+
+  private flashAndRetireTele(t: Tele | null) {
+    if (!t) return;
+    t.flash();
+    this.fadingTeles.push(t);
   }
 
   // ------------------------------------------------------------------ Beat 1 (2.75s): Sliding Roof Slab -> Dash
@@ -323,7 +332,8 @@ export class TempleQteChoreo {
   private shatterRoofAt(at: THREE.Vector3) {
     this.beat1State = 'shattered';
     this.roofSlab.visible = false;
-    if (this.roofTele) { this.roofTele.flash(); this.roofTele = null; }
+    this.flashAndRetireTele(this.roofTele);
+    this.roofTele = null;
     cue('wallSlam', 1.0);
     shake(0.38 * TUNE.shake);
     fxRing(at.clone().setY(0.16), 0xf0a058, 4.4, { life: 0.52, width: 0.34, fill: 0.08 } as never);
@@ -363,21 +373,24 @@ export class TempleQteChoreo {
   onBeat2Hit() {
     const base = this.getHeroPos().clone();
     this.beat2State = 'passed';
-    if (this.beamTele) { this.beamTele.flash(); this.beamTele = null; }
-    // High dramatic somersault vault (6.2m peak height, 0.84s hang time -> unmistakably visible at 96m distance!)
-    this.heroAction = { kind: 'jump', age: 0, dur: 0.84, base: base.clone(), peakH: 6.2, landed: false, nextGhostT: 0 };
-    this.spawnGhost(base.x, 0.2, base.z, Math.PI, -0.35, 0x96ffd4, 0xffffff, 0.68, 1.15);
-    // Upward luminous wind-jade voxel launch trail
-    slashArc.scaledLine({
-      a: V3(base.x, 0.2, base.z),
-      b: V3(base.x, 6.2, base.z),
+    this.flashAndRetireTele(this.beamTele);
+    this.beamTele = null;
+    // High dramatic somersault vault (6.4m peak height, 0.84s hang time -> unmistakably visible at 96m distance!)
+    this.heroAction = { kind: 'jump', age: 0, dur: 0.84, base: base.clone(), peakH: 6.4, landed: false, nextGhostT: 0 };
+    this.spawnGhost(base.x, 0.2, base.z, Math.PI, -0.35, 0x96ffd4, 0xffffff, 0.68, 1.25);
+    // Tall luminous wind-jade voxel vault arc readable from 96m!
+    slashArc.scaledArc({
+      center: V3(base.x, 1.4, base.z),
+      yaw: Math.PI,
+      radius: 5.8,
       cubeSize: 0.44,
+      arcKind: 'up',
       palette: 'swoop',
-      life: 0.78,
-      hdrMul: 1.65,
+      life: 0.82,
+      hdrMul: 1.68,
       steps: 24,
     });
-    fxRing(base.clone().setY(0.16), 0x9cf8d2, 4.6, { life: 0.52, width: 0.36, fill: 0.10 } as never);
+    fxRing(base.clone().setY(0.16), 0x9cf8d2, 5.4, { life: 0.56, width: 0.42, fill: 0.10 } as never);
     cue('jump', 1.0);
     cue('swingSpin', 0.85);
   }
@@ -385,7 +398,8 @@ export class TempleQteChoreo {
   onBeat2Miss() {
     const at = this.getHeroPos().clone();
     this.beat2State = 'passed';
-    if (this.beamTele) { this.beamTele.flash(); this.beamTele = null; }
+    this.flashAndRetireTele(this.beamTele);
+    this.beamTele = null;
     this.triggerHurtRecoil(at, V3(3.0, 0, 0.5));
   }
 
@@ -547,39 +561,39 @@ export class TempleQteChoreo {
     this.heroAction = { kind: 'iai', age: 0, dur: 1.15, from: at.clone(), to };
 
     // 1. COLOSSAL SCREEN-SPANNING VOXEL 一闪 (horizontal-diagonal across the ENTIRE 230m telephoto frame!)
-    //    Strictly world-axis-aligned 3D voxel cubes via slashArc.scaledLine — ZERO smooth planes!
+    //    Strictly world-axis-aligned 3D voxel cubes via slashArc.scaledLine (post-DOF layer, zero smooth planes!)
     const pLeft  = V3(-96.0,  -4.0, -2.0);
     const pRight = V3(156.0,  26.0, -10.0);
     slashArc.scaledLine({
       a: pLeft,
       b: pRight,
-      cubeSize: 1.35,
+      cubeSize: 1.85,
       palette: 'iai',
-      life: 1.05,
-      hdrMul: 2.10,
+      life: 1.15,
+      hdrMul: 2.25,
       steps: 72,
-      spread: 1.65,
+      spread: 2.25,
     });
     slashArc.scaledLine({
-      a: V3(-86.0, -1.5, -1.5),
-      b: V3(146.0, 24.0, -9.5),
-      cubeSize: 0.82,
+      a: V3(-88.0, -1.5, -1.5),
+      b: V3(148.0, 24.5, -9.5),
+      cubeSize: 1.08,
       palette: 'counter',
-      life: 0.82,
-      hdrMul: 2.35,
-      steps: 56,
-      spread: 0.95,
+      life: 0.92,
+      hdrMul: 2.45,
+      steps: 58,
+      spread: 1.25,
     });
     // Wide blazing voxel shock crescent right where the colossal lightning bolt is severed in half!
     slashArc.scaledArc({
       center: V3(at.x, 10.5, at.z),
       yaw: Math.PI,
-      radius: 20.0,
-      cubeSize: 0.92,
+      radius: 24.0,
+      cubeSize: 1.15,
       arcKind: 'horiz',
       palette: 'iai',
-      life: 0.85,
-      hdrMul: 2.05,
+      life: 0.92,
+      hdrMul: 2.15,
       steps: 36,
     });
 
@@ -670,29 +684,30 @@ export class TempleQteChoreo {
 
   private spawnCloudSeaFurrow() {
     this.furrowPlumes = [];
-    // Plough a dramatic 185m horizontal blade-wind furrow across the cloud sea (y ~ -45m),
-    // throwing parted bright white-gold & lavender-indigo voxel cloud walls outward on both sides!
-    for (let i = 0; i < 42; i++) {
-      const u = i / 41;
-      const x = -54 + u * 190;
-      const zCenter = -14 + Math.sin(u * 4.2) * 3.0;
-      const y = -45.5 + u * 4.5;
+    // Plough a dramatic stepped blade-wind furrow across the cloud sea (y ~ -48m),
+    // throwing parted slate-indigo & lavender-lit voxel cloud waves outward on both sides of a dark carved cleft!
+    for (let i = 0; i < 44; i++) {
+      const u = i / 43;
+      const x = -48 + u * 186;
+      const zCenter = -16 + Math.sin(u * 3.8) * 4.0;
+      const y = -48.0 + u * 3.8;
       const side = (i % 2 === 0) ? 1 : -1;
-      // Glowing blade-wind seam crest
+      // Stepped cloud-wave crest (indigo-violet base + lavender-silver crest catching golden blade glint — blends with the volumetric clouds!)
+      const isLitRim = i % 3 === 0;
       this.furrowPlumes.push({
         x,
-        y: y + 1.4,
-        z: zCenter + side * 3.2,
-        vx: (u - 0.3) * 14.0,
-        vy: 5.5 + (i % 4) * 2.2,
-        vz: side * (16.0 + (i % 3) * 5.0),
-        hx: 3.4 + (i % 3) * 1.1,
-        hy: 1.6 + (i % 2) * 0.8,
-        hz: 2.2 + (i % 3) * 0.8,
+        y: y + (isLitRim ? 2.2 : 0.8),
+        z: zCenter + side * (5.5 + (i % 3) * 2.2),
+        vx: (u - 0.25) * 10.0,
+        vy: 3.8 + (i % 4) * 1.8,
+        vz: side * (18.0 + (i % 3) * 6.0),
+        hx: 2.8 + (i % 4) * 1.1,
+        hy: 1.4 + (i % 3) * 0.7,
+        hz: 2.0 + (i % 3) * 0.9,
         age: 0,
-        life: 1.18,
-        col: i % 3 === 0 ? 0xffe494 : 0xc6bef4,
-        topCol: i % 3 === 0 ? 0xfff8d8 : 0xeae6ff,
+        life: 1.25,
+        col: isLitRim ? 0x847ec0 : 0x4b4880,
+        topCol: isLitRim ? 0xffe8a8 : 0x9a94d4,
       });
     }
   }
@@ -718,6 +733,12 @@ export class TempleQteChoreo {
   // ------------------------------------------------------------------ Per-Frame Update (runs on the shared slowed/resumed clock!)
   update(simDt: number, shiftT: number) {
     if (this.bossStaggered) this.bossStaggerT += simDt;
+    // Always advance & auto-dispose fading ground telegraphs so no white ground band ever lingers!
+    for (let i = this.fadingTeles.length - 1; i >= 0; i--) {
+      const ft = this.fadingTeles[i];
+      ft.update(simDt);
+      if (ft.done) this.fadingTeles.splice(i, 1);
+    }
 
     // ── Beat 1 Hazard Telegraph & Approach (t = 2.05..2.75s -> stays poised in slowmo until hit/miss!)
     if (this.beat1State === 'idle' && shiftT >= 2.05 && shiftT < 2.95) {
@@ -739,7 +760,8 @@ export class TempleQteChoreo {
       this.roofSlab.rotation.set(0.38 + 0.14 * easeU, 0.36, -0.24 - 0.10 * easeU);
       if (this.roofTele) {
         const yaw = Math.atan2(tgt.x - sx, tgt.z - sz);
-        this.roofTele.set(tgt.x - Math.sin(yaw) * 4.8, tgt.z - Math.cos(yaw) * 4.8, yaw, Math.max(0.15, u), (1 - u) * 0.55);
+        // Keep left >= 0.35 so ground warning stays rich amber-red instead of blinding flat white!
+        this.roofTele.set(tgt.x - Math.sin(yaw) * 4.8, tgt.z - Math.cos(yaw) * 4.8, yaw, Math.min(0.84, Math.max(0.18, u * 0.84)), 0.42);
         this.roofTele.update(simDt);
       }
       // Precursor falling roof tiles ahead of the giant slab ("屋面滑下来之前先有瓦片掉")!
@@ -784,7 +806,8 @@ export class TempleQteChoreo {
       this.sweepBeam.position.set(this.beat2BeamX, 1.05, this.beat2BeamZ);
       this.sweepBeam.rotation.set(0, 0, Math.sin(shiftT * 22) * 0.05);
       if (this.beamTele) {
-        this.beamTele.set(-14.0, this.beat2BeamZ, Math.PI * 0.5, Math.max(0.22, u), (1 - u) * 0.55);
+        // Keep uHot = 0 (left = 0.42) so the white horizontal jump-bars contrast crisply against dark-crimson ground band!
+        this.beamTele.set(-14.0, this.beat2BeamZ, Math.PI * 0.5, Math.min(0.84, Math.max(0.24, u * 0.84)), 0.42);
         this.beamTele.update(simDt);
       }
     } else if (this.beat2State === 'passed') {
@@ -1027,12 +1050,12 @@ export class TempleQteChoreo {
     if (this.beat3State === 'tele' || this.beat3State === 'hold_bolt') {
       const at = this.beat3Target;
       const u = this.beat3State === 'hold_bolt' ? 1.0 : clamp01((shiftT - 6.50) / 0.55);
-      const tipY = this.beat3State === 'hold_bolt' ? 7.5 : (44.0 - 34.0 * u);
-      const th = this.beat3State === 'hold_bolt' ? 0.85 : 0.42 + 0.35 * u;
+      const tipY = this.beat3State === 'hold_bolt' ? 7.2 : (44.0 - 34.0 * u);
+      const th = this.beat3State === 'hold_bolt' ? 0.82 : 0.42 + 0.35 * u;
       this.pushOrthBolt(at.x, 54.0, at.z - 2.0, at.x, tipY, at.z, th, 31 + (flick % 3), 6, 0x9b8ef8, 0xffffff);
-      // Bright downward tip corona right above hero's raised blade
-      const cr = th * 2.1;
-      this.boltBatch.push(at.x, tipY, at.z, cr, cr, cr, 0xd8d0ff, 0xffffff);
+      // Sharp tapered downward spear tip + two small crackle forks (no giant blocky square!)
+      this.pushOrthBolt(at.x, tipY + 12.0, at.z, at.x - 10.0, tipY + 2.0, at.z - 3.0, th * 0.42, 34, 3, 0x8e82ec, 0xf2eeff);
+      this.pushOrthBolt(at.x, tipY + 10.0, at.z, at.x + 9.0, tipY + 1.0, at.z - 2.0, th * 0.42, 35, 3, 0x8e82ec, 0xf2eeff);
     }
 
     // Beat 3 HIT: Keep the iconic glowing 「人」 split burning crisp for 0.55s so it reads cleanly in every frame & screenshot!
@@ -1054,14 +1077,13 @@ export class TempleQteChoreo {
       const at = this.beat4Target;
       const isHold = this.beat4State === 'hold_bolt';
       const u = isHold ? 1.0 : clamp01((shiftT - 8.00) / 0.40);
-      const tipY = isHold ? 10.5 : (58.0 - 44.0 * u);
-      const th = isHold ? 1.48 : 0.65 + 0.72 * u;
+      const tipY = isHold ? 9.5 : (58.0 - 44.0 * u);
+      const th = isHold ? 1.38 : 0.62 + 0.68 * u;
       this.pushOrthBolt(-26.0, 66.0, -12.0, at.x, tipY, at.z, th, 84 + (flick % 3), 7, 0xb09eff, 0xffffff);
-      // Forking side crackles off the colossal bolt
+      // Forking side crackles off the colossal bolt (tapered Han-fretwork branches, zero square blob!)
       this.pushOrthBolt(-14.0, 42.0, -9.0, -34.0, 22.0, -14.0, th * 0.46, 87, 3, 0x9b8ef8, 0xf2eeff);
       this.pushOrthBolt(-8.0, 32.0, -7.0, 18.0, 18.0, -10.0, th * 0.46, 89, 3, 0x9b8ef8, 0xf2eeff);
-      const cr = th * 2.2;
-      this.boltBatch.push(at.x, tipY, at.z, cr, cr, cr, 0xe8e0ff, 0xffffff);
+      this.pushOrthBolt(at.x - 2.0, tipY + 14.0, at.z, at.x - 14.0, tipY + 2.0, at.z - 4.0, th * 0.38, 91, 3, 0x9b8ef8, 0xffffff);
     }
 
     this.boltBatch.commit();

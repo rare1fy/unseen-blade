@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { scene, onUpdate, onRealUpdate, V3 } from '../engine/world';
 import { PAUSE } from '../engine/clock';
+import { registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 
 const VOX_VS = `
 attribute vec3 aOffset;
@@ -133,6 +134,8 @@ class SlashSystem {
   private dirty = false;
   private now = 0;
   private activeUntil = 0;
+  private postDofUntil = 0;
+  private postDofOn = false;
 
   // Per-grid-cell dedup timestamp so translucent cubes never stack on the exact same 7cm voxel cell
   private cellStamp = new Map<number, number>();
@@ -812,8 +815,15 @@ class SlashSystem {
       }
     }
     this.activeUntil = Math.max(this.activeUntil, this.now + life + 0.08);
+    this.postDofUntil = Math.max(this.postDofUntil, this.now + life + 0.08);
     this.dirty = true;
-    if (this.mesh) this.mesh.visible = true;
+    if (this.mesh) {
+      this.mesh.visible = true;
+      if (!this.postDofOn) {
+        registerPostDofLayer(this.mesh);
+        this.postDofOn = true;
+      }
+    }
   }
 
   /**
@@ -899,8 +909,15 @@ class SlashSystem {
       }
     }
     this.activeUntil = Math.max(this.activeUntil, this.now + life + 0.08);
+    this.postDofUntil = Math.max(this.postDofUntil, this.now + life + 0.08);
     this.dirty = true;
-    if (this.mesh) this.mesh.visible = true;
+    if (this.mesh) {
+      this.mesh.visible = true;
+      if (!this.postDofOn) {
+        registerPostDofLayer(this.mesh);
+        this.postDofOn = true;
+      }
+    }
   }
 
   /** Clear all active voxel slash cubes on room change / reset. */
@@ -908,6 +925,11 @@ class SlashSystem {
     this.used = 0;
     this.cursor = 0;
     this.activeUntil = 0;
+    this.postDofUntil = 0;
+    if (this.postDofOn && this.mesh) {
+      unregisterPostDofLayer(this.mesh);
+      this.postDofOn = false;
+    }
     this.cellStamp.clear();
     if (this.geo) this.geo.setDrawRange(0, 0);
     if (this.mesh) this.mesh.visible = false;
@@ -927,6 +949,10 @@ class SlashSystem {
     if (dt <= 0) return;
     this.now += dt;
     if (this.mat) this.mat.uniforms.uNow.value = this.now;
+    if (this.postDofOn && this.mesh && this.now > this.postDofUntil) {
+      unregisterPostDofLayer(this.mesh);
+      this.postDofOn = false;
+    }
     if (this.mesh && this.mesh.visible && this.now > this.activeUntil) {
       this.mesh.visible = false;
     }

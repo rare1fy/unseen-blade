@@ -222,6 +222,7 @@ export class ActHud {
     let m = key === 'pause' ? this.pauseBadge : this.glyphs[key];
     if (!m) {
       m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+      m.renderOrder = 66;
       this.L.text.scene.add(m);
       if (key === 'pause') this.pauseBadge = m; else this.glyphs[key] = m;
     }
