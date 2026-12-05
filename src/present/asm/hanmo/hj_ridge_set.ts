@@ -1,12 +1,14 @@
 // 麦坡断壕（hj_ridge）专属布景模块（2A–2F）
 // 铁律：纯体素大块、横平竖直、只用黄巾现成色板（HC / HV / PL / PAL），不改碰撞和可走格，不动其它任何图。
 import type { Ctx } from '../../scenes/stage';
-import { M, PLAY } from '../../scenes/props';
+import { M, AREA, PLAY, SX, SZ } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
+import { voxX, voxY, voxZ } from '../../look/worldGrid';
+import { plot, tone, type Mass } from '../../scenes/flora';
 import { wallHOf, type ArenaPlan } from '../arena';
 import type { PlatformRect, RampRect, ShapePlan } from '../roomShape';
-import type { Rect } from '../types';
-import { HC, smoke, thatch } from './hj_field_kit';
+import type { Locale, Rect, SeasonId } from '../types';
+import { HC, GRASS, STUBBLE, cropOf, wheatBed, smoke, thatch } from './hj_field_kit';
 import { banner } from './hj_village_props';
 import { PL } from './hj_infill';
 
@@ -519,7 +521,239 @@ export function ridgePlatform(box: BoxFn, q: PlatformRect, _sp: ShapePlan) {
   void PLAY;
 }
 
-/** 2C：原木挡土的土阶——每级立面是一根深色原木，踏面是压实土 */
+/** 2F：麦坡断壕墙外梯田（按东西等高带往北逐级抬升 0 → 8 → 16 → 24 → 32 格，南向土坎 + 田埂 + 成行交替深浅麦垄 + 茬地 + 上坡小路） */
+export function ridgeFarTerraces(c: Ctx, f: Parameters<NonNullable<Locale['far']>>[1]) {
+  const sp = f.arena?.shape;
+  if (!sp) return;
+  const w = c.w;
+  const se = f.p.season as SeasonId;
+  const G = GRASS[se], S = STUBBLE[se];
+  const palA = cropOf(se, 0), palB = cropOf(se, 1);
+  const ditch = sp.pits.find(p => p.kind === 'ditch');
+  const ditchZ0 = ditch ? ditch.z0 : -2.45;
+  const ditchZ1 = ditch ? ditch.z1 : 3.43;
+
+  // 场内保护区：仅含场地本体与围墙、东北烽燧外延、西北草棚外延（2A 墙外断壕体素全在 y ≤ -1，无需保护 y ≥ 0 或 flora mass，确保彻底清掉旧树/大草垛）
+  const bx0 = sp.box.x0, bx1 = sp.box.x1, bz0 = sp.box.z0, bz1 = sp.box.z1;
+  const inArenaOrInfill = (x: number, z: number) => {
+    // 场地本体 + 围墙带（含跨壕原木栅）
+    if (x >= bx0 - 0.6 && x <= bx1 + 0.6 && z >= bz0 - 0.6 && z <= bz1 + 0.6) return true;
+    // 东北烽燧台基向东/向北延展区
+    if (x >= bx1 - 10.2 && x <= bx1 + 2.4 && z >= bz0 - 2.4 && z <= bz0 + 10.2) return true;
+    // 西北草棚向北延展区
+    if (x >= bx0 - 1.4 && x <= bx0 + 12.2 && z >= bz0 - 2.6 && z <= bz0 + 4.4) return true;
+    return false;
+  };
+
+  // 1) 清理落在墙外（含东西穿墙断壕上方及壕南麦田）的旧建筑组/树/大草垛/平顶麦块，绝不悬空、半埋或压壕（南墙外前景 z > bz1 + 0.6 保留不动）
+  const shouldClearOuter = (x: number, z: number) => {
+    if (inArenaOrInfill(x, z)) return false;
+    if (z > bz1 + 0.6) return false; // 保留南缘前景
+    return true;
+  };
+  for (const k of [...w.cells.keys()]) {
+    const y = voxY(k);
+    if (y < 0) continue;
+    const x = (voxX(k) + 0.5) * CELL, z = (voxZ(k) + 0.5) * CELL;
+    if (shouldClearOuter(x, z)) w.cells.delete(k);
+  }
+  const fp = plot(w);
+  for (let i = fp.masses.length - 1; i >= 0; i--) {
+    const m = fp.masses[i];
+    const cx = ((m.x0 + m.x1) * 0.5) * CELL, cz = ((m.z0 + m.z1) * 0.5) * CELL;
+    if (shouldClearOuter(cx, cz)) fp.masses.splice(i, 1);
+  }
+
+  // 辅助：添加低开销 bevelled 块体（合批进 flora 单网格，零额外 draw call）
+  const addMass = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, side: number, o: Partial<Mass> = {}) => {
+    const a0 = Math.min(x0, x1), a1 = Math.max(x0, x1);
+    const b0 = Math.min(y0, y1), b1 = Math.max(y0, y1);
+    const c0 = Math.min(z0, z1), c1 = Math.max(z0, z1);
+    if (a1 < a0 || b1 < b0 || c1 < c0) return;
+    fp.masses.push({ x0: a0, x1: a1, y0: b0, y1: b1, z0: c0, z1: c1, cx: 0, cz: 0, top: tone(side, 1.1), side, low: tone(side, 0.76), band: 0, ...o });
+  };
+
+  // 辅助：在一条东西向梯田带子上建土体 + 朝南深土色土坎（带夯层横缝）+ 坎顶 3 格宽 2 格高田埂 + 成行平行麦垄 / 茬地 / 上坡小路
+  interface TerracePatch {
+    x0: number; // 米
+    x1: number; // 米
+    kind: 'wheat' | 'stubble' | 'path';
+    wheatH?: number;
+  }
+  const buildBand = (
+    z0m: number,
+    z1m: number,
+    yTop: number, // 0, 8, 16, 24, 32
+    ySouthBase: number,
+    patches: TerracePatch[],
+    drawSouthFace = true,
+  ) => {
+    const Z0 = M(z0m), Z1 = M(z1m) - 1;
+    if (Z1 <= Z0 + 6) return;
+    for (const pt of patches) {
+      const X0 = M(pt.x0), X1 = M(pt.x1) - 1;
+      if (X1 <= X0 + 6) continue;
+      const topCol = pt.kind === 'path' ? HC.track : pt.kind === 'stubble' ? S[0] : HC.soilD;
+      // 梯田主体土方（抬升带才建高台；yTop === 0 已有底层地面）
+      if (yTop > 0) {
+        addMass(X0, -1, Z0, X1, yTop - 1, Z1, HC.earthD, { top: topCol, low: HC.soilD, band: 2 });
+        if (drawSouthFace && yTop > ySouthBase) {
+          // 朝南深土色土坎立面 + 1–2 道夯层横缝
+          const f0 = Math.max(0, ySouthBase);
+          addMass(X0, f0, Z1 - 1, X1, yTop - 1, Z1, HC.potD, { top: HC.earthD, low: HC.soilD, band: 2 });
+          const seam1 = Math.floor((f0 + yTop - 1) * 0.5);
+          if (seam1 > f0 && seam1 < yTop - 1) {
+            addMass(X0, seam1, Z1, X1, seam1, Z1, HC.soilD, { top: HC.soilD, low: HC.soilD });
+          }
+          if (yTop - f0 >= 10) {
+            const seam2 = f0 + 3;
+            addMass(X0, seam2, Z1, X1, seam2, Z1, HC.soilD, { top: HC.soilD, low: HC.soilD });
+          }
+          // 坎顶 3 格宽、2 格高田埂（小路穿过处留缺口、改成踏步土阶）
+          if (pt.kind !== 'path') {
+            addMass(X0, yTop, Z1 - 2, X1, yTop + 1, Z1, G[0], { top: G[2], low: HC.earthD, band: 1 });
+          } else {
+            // 上坡小路在土坎处的宽土阶（两级，贴着土坎南面顺着上来）
+            const midY = Math.floor((f0 + yTop) * 0.5);
+            addMass(X0 + 2, f0, Z1 + 1, X1 - 2, midY, Z1 + 7, HC.ram, { top: HC.track, low: HC.earthD });
+            addMass(X0 + 2, midY, Z1 - 1, X1 - 2, yTop - 1, Z1 + 3, HC.ram, { top: HC.track, low: HC.earthD });
+          }
+        }
+      }
+
+      // 带面内容
+      const zPadS = drawSouthFace && yTop > 0 && pt.kind !== 'path' ? 5 : 2;
+      const zStart = Z0 + 3, zEnd = Z1 - zPadS;
+      if (pt.kind === 'wheat') {
+        // 成行平行东西向麦垄：每行 5 格宽、间隔 2 格深土垄沟，两种深浅麦色交替（俯视一眼看出一行行垄，绝非纯色平顶板）
+        const H = pt.wheatH ?? 10;
+        let rowIdx = 0;
+        for (let z = zStart; z + 4 <= zEnd; z += 7, rowIdx++) {
+          const pal = (rowIdx & 1) === 0 ? palA : palB;
+          const h = H + (rowIdx % 2 === 0 ? 1 : 0);
+          wheatBed(c, X0 + 2, z, X1 - 2, z + 4, h, pal, ['+z'], yTop);
+        }
+      } else if (pt.kind === 'stubble') {
+        // 收割过的麦茬地：整片暖麦茬底土 + 柔和东西向矮茬垄（自然麦茬层次，不做黑白斑马条）
+        addMass(X0 + 1, yTop, zStart, X1 - 1, yTop, zEnd, HC.earthL, { top: S[0], low: HC.earthD });
+        for (let z = zStart + 1; z + 2 <= zEnd; z += 6) {
+          addMass(X0 + 2, yTop + 1, z, X1 - 2, yTop + 1, z + 2, S[1], { top: S[1], low: S[0] });
+        }
+      } else {
+        // 上坡土路：两条浅车辙/压实路心
+        addMass(X0, yTop, Z0, X1, yTop, Z1, HC.track, { top: HC.track, low: HC.trackD });
+        addMass(X0 + 5, yTop, Z0, X0 + 7, yTop, Z1, HC.trackD, { top: HC.trackD, low: HC.trackD });
+        addMass(X1 - 7, yTop, Z0, X1 - 5, yTop, Z1, HC.trackD, { top: HC.trackD, low: HC.trackD });
+      }
+    }
+  };
+
+  // 辅助：在抬高的梯田带面上立几棵实心接地的乡野榆树（全用 mass 棱柱，脚底直接坐在 yTop 上，零悬空零半埋）
+  const terraceTree = (xm: number, zm: number, yTop: number, trunkH: number) => {
+    const CX = M(xm), CZ = M(zm);
+    addMass(CX - 3, yTop, CZ - 3, CX + 3, yTop + 3, CZ + 3, HC.post, { top: HC.woodD, low: HC.post });
+    addMass(CX - 2, yTop + 4, CZ - 2, CX + 2, yTop + trunkH, CZ + 2, HC.woodD, { top: HC.wood, low: HC.post });
+    const cy = yTop + trunkH;
+    const leafA = se === 'autumn' ? 0x9a8a2a : HC.leaf;
+    const leafB = se === 'autumn' ? 0xc8b040 : HC.leafL;
+    addMass(CX - 14, cy, CZ - 12, CX + 14, cy + 12, CZ + 12, leafA, { top: leafB, low: HC.leafD, band: 2, cx: 3, cz: 3 });
+    addMass(CX - 10, cy + 13, CZ - 9, CX + 10, cy + 20, CZ + 9, leafB, { top: tone(leafB, 1.12), low: leafA, band: 1, cx: 2, cz: 2 });
+  };
+  // 梯田上的麦垛（坐在 yTop 上，实心接地）
+  const terraceStack = (xm: number, zm: number, yTop: number) => {
+    const CX = M(xm), CZ = M(zm);
+    addMass(CX - 10, yTop, CZ - 8, CX + 10, yTop + 8, CZ + 8, HC.straw, { top: HC.strawL, low: HC.strawD, band: 2 });
+    addMass(CX - 7, yTop + 9, CZ - 6, CX + 7, yTop + 14, CZ + 6, HC.strawL, { top: tone(HC.strawL, 1.06), low: HC.straw, band: 1 });
+  };
+
+  // 东西外展范围（紧贴东西墙外沿衔接，避开断壕东西尽头北拐段）
+  const farW = bx0 - RIDGE_TRENCH_EXT_M - 3.5; // ≈ -43.6 m
+  const innerW = bx0 - 0.5;                    // 紧贴西墙外
+  const innerE = bx1 + 0.5;                    // 紧贴东墙外
+  const farE = bx1 + RIDGE_TRENCH_EXT_M + 3.5; // ≈ +44.6 m
+  const bendClearW = bx0 - RIDGE_TRENCH_EXT_M + 3.8; // 西端北拐壕东沿
+  const bendClearE = bx1 + RIDGE_TRENCH_EXT_M - 3.8; // 东端北拐壕西沿
+
+  const row5Z = bz0 + 5 * 1.96; // 第 5 行北沿 ≈ -12.25 m
+  const band3Z0 = bz0 - 6.2;    // 北墙外第一带北沿 ≈ -28.25 m
+  const band4Z0 = bz0 - 12.6;   // 北墙外第二带北沿 ≈ -34.65 m
+
+  // --- 带 0：壕以南（第 13–20 行墙外，y = 0，保持平，纯黄平顶麦田全改成有垄麦行 + 一块茬地） ---
+  buildBand(ditchZ1 + 0.3, bz1 - 0.5, 0, 0, [
+    { x0: farW + 2, x1: innerW - 0.2, kind: 'wheat', wheatH: 10 },
+    { x0: innerE + 0.2, x1: innerE + 9.0, kind: 'stubble' },
+    { x0: innerE + 9.4, x1: farE - 2, kind: 'wheat', wheatH: 10 },
+  ], false);
+
+  // --- 带 1：壕以北到第 5 行（抬 8 格 = 0.56 m；正切在东西墙外断壕北侧，北坎高于南岸，「断壕」一目了然！） ---
+  buildBand(row5Z, ditchZ0 - 0.15, 8, 0, [
+    { x0: bendClearW, x1: innerW - 0.15, kind: 'wheat', wheatH: 10 },
+    // 东侧紧挨东墙外留一条上坡小路，再往东是麦垄与一小块茬地
+    { x0: innerE + 0.2, x1: innerE + 3.4, kind: 'path' },
+    { x0: innerE + 3.8, x1: innerE + 13.4, kind: 'wheat', wheatH: 10 },
+    { x0: innerE + 13.8, x1: bendClearE, kind: 'stubble' },
+  ], true);
+
+  // --- 带 2：第 4 行到北墙（抬 16 格 = 1.12 m；避开东北烽燧台基外延与西北草棚北延） ---
+  buildBand(bz0 + 0.2, row5Z - 0.1, 16, 8, [
+    { x0: farW + 2, x1: innerW - 0.15, kind: 'wheat', wheatH: 10 },
+    { x0: innerE + 2.0, x1: innerE + 4.8, kind: 'path' },
+    { x0: innerE + 5.2, x1: farE - 2, kind: 'wheat', wheatH: 10 },
+  ], true);
+
+  // --- 带 3：北墙外第一带（约 6 m 深，抬 24 格 = 1.68 m，贯通全宽；小路从北出口北侧斜接上坡） ---
+  const pathX0 = bx0 + 9.4 * 1.96; // 正对北出口第 10 列一带 ≈ +0.3 m
+  const pathX1 = pathX0 + 3.2;
+  buildBand(band3Z0, bz0 - 2.2, 24, 16, [
+    { x0: farW + 2, x1: bx0 - 2.0, kind: 'stubble' },
+    { x0: bx0 - 1.6, x1: pathX0 - 0.4, kind: 'wheat', wheatH: 10 },
+    { x0: pathX0, x1: pathX1, kind: 'path' },
+    { x0: pathX1 + 0.4, x1: farE - 2, kind: 'wheat', wheatH: 10 },
+  ], true);
+
+  // --- 带 4：北墙外第二带（约 6.4 m 深，抬 32 格 = 2.24 m，贯通全宽，再往北接远景不动） ---
+  buildBand(band4Z0, band3Z0 - 0.1, 32, 24, [
+    { x0: farW + 2, x1: pathX0 - 4.0, kind: 'wheat', wheatH: 10 },
+    { x0: pathX0 - 3.6, x1: pathX0 - 0.4, kind: 'stubble' },
+    { x0: pathX0, x1: pathX1, kind: 'path' },
+    { x0: pathX1 + 0.4, x1: bx1 + 2.0, kind: 'wheat', wheatH: 10 },
+    { x0: bx1 + 2.4, x1: farE - 2, kind: 'stubble' },
+  ], true);
+
+  // 梯田带面上点缀几棵实心接地的榆树和麦垛（严格坐在所在带子的 yTop 上，零悬空零半埋）
+  terraceTree(innerW - 7.5, row5Z + 4.5, 8, 22);
+  terraceStack(innerE + 15.5, row5Z + 4.2, 8);
+  terraceTree(innerE + 11.0, bz0 + 4.5, 16, 24);
+  terraceTree(bx0 - 6.0, band3Z0 + 3.0, 24, 24);
+  terraceStack(bx0 - 9.5, band3Z0 + 3.2, 24);
+  terraceTree(bx1 + 6.5, band4Z0 + 3.0, 32, 24);
+  terraceTree(bx0 + 3.5, band4Z0 + 3.0, 32, 24);
+
+  // 外围底托地面（衔接 Band 4 以北和东西极远侧，绝不露虚空，也铺出远坡田垄过渡，避免纯色大平板）
+  const X0 = Math.min(M(AREA.x0 - 12), M(SX(-24)));
+  const X1 = Math.max(M(AREA.x1 + 12), M(SX(24)));
+  const Z0 = Math.min(M(AREA.z0 - 13), M(SZ(-26)));
+  const Z1 = Math.max(M(AREA.z1 + 4), M(SZ(14.5)));
+  const FX0 = M(SX(-72)), FX1 = M(SX(72)), FZ0 = M(SZ(-64)), FZ1 = Math.max(Z1 + 36, M(SZ(18)));
+  // 带 4 以北的缓坡台托（高 32 格无缝延续至远景边缘 + 几条远坡田埂/麦色带破开纯色）
+  addMass(FX0, -2, FZ0, FX1, 31, M(band4Z0) - 1, HC.earthD, { top: S[0], low: HC.soilD });
+  for (let i = 0; i < 6; i++) {
+    const rz1 = M(band4Z0) - 4 - i * 26;
+    const rz0 = rz1 - 18;
+    if (rz0 < FZ0) break;
+    const col = (i & 1) === 0 ? palA.body : palB.body;
+    const top = (i & 1) === 0 ? palA.ear : palB.ear;
+    addMass(FX0, 32, rz0, FX1, 35, rz1, col, { top, low: HC.soilD });
+    addMass(FX0, 32, rz1 + 1, FX1, 33, rz1 + 3, G[0], { top: G[1], low: HC.earthD });
+  }
+  // 东西远侧外延地裙
+  addMass(FX0, -2, M(band4Z0), M(farW) + 1, 15, M(ditchZ0) - 1, HC.earthD, { top: G[1], low: HC.soilD });
+  addMass(M(farE) - 1, -2, M(band4Z0), FX1, 15, M(ditchZ0) - 1, HC.earthD, { top: G[1], low: HC.soilD });
+  addMass(FX0, -2, M(ditchZ0), X0 - 1, -2, FZ1, G[1], { top: G[1], low: tone(G[1], 0.78) });
+  addMass(X1 + 1, -2, M(ditchZ0), FX1, -2, FZ1, G[1], { top: G[1], low: tone(G[1], 0.78) });
+  addMass(X0, -2, Z1 + 1, X1, -2, FZ1, G[1], { top: G[1], low: tone(G[1], 0.78) });
+  void Z0;
+}
 export function ridgeRamp(box: BoxFn, q: RampRect) {
   const X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0), Z1 = M(q.z1) - 1;
   const h0 = q.h0 ?? 0, h1 = q.h1 ?? 0.56;

@@ -14,7 +14,7 @@ import { HC, GRASS, STUBBLE, TUFT, ELM, WATER_MARK, cropOf, wheatBed, smoke, typ
 import { LANDMARKS } from './hj_field_lm';
 import { GROUPS, FILLER } from './hj_field_props';
 import { fieldInfill } from './hj_infill';
-import { ridgeTrenchRects } from './hj_ridge_set';
+import { ridgeTrenchRects, ridgeFarTerraces } from './hj_ridge_set';
 
 // ------------------------------------------------------------------ the plots (田): a grid of ridges, each plot in one state
 type PlotKind = 'field' | 'wheat' | 'stubble' | 'soil';
@@ -218,6 +218,10 @@ function farHouse(c: Ctx, x: number, z: number, hw: number, hd: number, H: numbe
 }
 const lit = (p: Place) => p.lamp > 0.3;
 function far(c: Ctx, f: Parameters<NonNullable<Locale['far']>>[1]) {
+  if (f.arena?.shape?.fixed?.id === 'hj_ridge') {
+    ridgeFarTerraces(c, f);
+    return;
+  }
   const p = f.p, se = p.season, ps = plotsOf(p.seed, se), r = (k: number) => hash(p.seed, k, 613);
   const water = carveWater(c);
   // the village: a rammed-earth enclosure wall, house roofs over it (one or two burning), a watchtower (望楼) and the gate tower
@@ -282,9 +286,14 @@ function far(c: Ctx, f: Parameters<NonNullable<Locale['far']>>[1]) {
 }
 
 // ------------------------------------------------------------------ dressing
-function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
+function dress(c: Ctx, f: Parameters<NonNullable<Locale['dress']>>[1]) {
   const se = f.p.season, sd = f.p.seed, ps = plotsOf(sd, se), G = GRASS[se];
-  const clear = (x: number, z: number) => f.clear.some(r => inR(r, x, z, 0.2));
+  const isRidge = f.arena?.shape?.fixed?.id === 'hj_ridge';
+  const ridgeSkip = isRidge && f.arena?.shape ? ridgeTrenchRects(f.arena.shape) : [];
+  const ridgeDitchZ0 = isRidge ? (f.arena?.shape?.pits.find(q => q.kind === 'ditch')?.z0 ?? -2.45) : -1e9;
+  const clear = (x: number, z: number) =>
+    f.clear.some(r => inR(r, x, z, 0.2))
+    || (isRidge && !inR(PLAY, x, z, 0.2) && (z < ridgeDitchZ0 + 0.4 || ridgeSkip.some(r => inR(r, x, z, 0.3))));
   const inPlayG = (x: number, z: number) => inR(PLAY, x, z, 0.5);
   const floorAt = (x: number, z: number) => c.w.get(M(x), -1, M(z))?.c;
   const grassy = new Set([G[0], G[1], G[2]]);
