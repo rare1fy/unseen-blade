@@ -1115,25 +1115,25 @@ class AscentRushFX {
 
 // ------------------------------------------------------------------ 5. 16 Wind-Sheared Fire-Tracking Smoke Plumes
 function buildWheatfieldSmokePlumes(): { field: SmokePlumeField; specs: SmokeEmitterSpec[] } {
-  // 16 staggered tall smoke columns rising 26..42m across the burning wheatfield plain;
+  // 16 wind-sheared low-to-mid smoke plumes drifting diagonally off the burning wheatfield plain;
   // LivingFireSea dynamically migrates specs[i].x/z and windX/windZ to track the fiercest live fire fronts!
   const specs: SmokeEmitterSpec[] = [
-    { x: -42, y: TEMPLE_VALLEY_Y + 1.4, z: -34, baseW: 2.2, ceilingH: 26.0, windX: 2.2, windZ: -0.3, puffs: 16 },
-    { x: -16, y: TEMPLE_VALLEY_Y + 1.5, z: -32, baseW: 2.4, ceilingH: 28.0, windX: 2.4, windZ: -0.2, puffs: 17 },
-    { x:  14, y: TEMPLE_VALLEY_Y + 1.4, z: -35, baseW: 2.2, ceilingH: 27.0, windX: 2.1, windZ: -0.3, puffs: 16 },
-    { x: -28, y: TEMPLE_VALLEY_Y + 1.5, z: -48, baseW: 2.6, ceilingH: 31.0, windX: 2.5, windZ: -0.3, puffs: 17 },
-    { x:   6, y: TEMPLE_VALLEY_Y + 1.5, z: -46, baseW: 2.8, ceilingH: 33.0, windX: 2.7, windZ: -0.2, puffs: 18 },
-    { x:  40, y: TEMPLE_VALLEY_Y + 1.6, z: -50, baseW: 2.6, ceilingH: 30.0, windX: 2.6, windZ: -0.3, puffs: 16 },
-    { x:  74, y: TEMPLE_VALLEY_Y + 1.4, z: -46, baseW: 2.4, ceilingH: 28.0, windX: 2.3, windZ: -0.4, puffs: 14 },
-    { x: -72, y: TEMPLE_VALLEY_Y + 1.6, z: -66, baseW: 3.0, ceilingH: 34.0, windX: 2.8, windZ: -0.3, puffs: 15 },
-    { x: -34, y: TEMPLE_VALLEY_Y + 1.6, z: -65, baseW: 3.2, ceilingH: 36.0, windX: 3.0, windZ: -0.2, puffs: 16 },
-    { x:  -4, y: TEMPLE_VALLEY_Y + 1.5, z: -68, baseW: 2.9, ceilingH: 35.0, windX: 2.7, windZ: -0.3, puffs: 15 },
-    { x:  30, y: TEMPLE_VALLEY_Y + 1.6, z: -64, baseW: 2.8, ceilingH: 33.0, windX: 2.6, windZ: -0.3, puffs: 15 },
-    { x: -52, y: TEMPLE_VALLEY_Y + 1.6, z: -88, baseW: 3.5, ceilingH: 38.0, windX: 3.2, windZ: -0.3, puffs: 14 },
-    { x:  18, y: TEMPLE_VALLEY_Y + 1.6, z: -86, baseW: 3.6, ceilingH: 39.0, windX: 3.1, windZ: -0.3, puffs: 15 },
-    { x:  78, y: TEMPLE_VALLEY_Y + 1.6, z: -90, baseW: 3.4, ceilingH: 37.0, windX: 3.0, windZ: -0.3, puffs: 14 },
-    { x: -16, y: TEMPLE_VALLEY_Y + 1.6, z: -116, baseW: 4.0, ceilingH: 41.0, windX: 3.5, windZ: -0.4, puffs: 14 },
-    { x:  52, y: TEMPLE_VALLEY_Y + 1.6, z: -142, baseW: 4.4, ceilingH: 42.0, windX: 3.6, windZ: -0.4, puffs: 13 },
+    { x: -42, y: TEMPLE_VALLEY_Y + 1.0, z: -34, baseW: 0.90, ceilingH: 11.0, windX: 4.2, windZ: -0.6, puffs: 11 },
+    { x: -16, y: TEMPLE_VALLEY_Y + 1.1, z: -32, baseW: 0.95, ceilingH: 12.0, windX: 4.5, windZ: -0.5, puffs: 11 },
+    { x:  14, y: TEMPLE_VALLEY_Y + 1.0, z: -35, baseW: 0.90, ceilingH: 11.5, windX: 4.1, windZ: -0.6, puffs: 11 },
+    { x: -28, y: TEMPLE_VALLEY_Y + 1.1, z: -48, baseW: 1.05, ceilingH: 13.5, windX: 4.8, windZ: -0.6, puffs: 12 },
+    { x:   6, y: TEMPLE_VALLEY_Y + 1.1, z: -46, baseW: 1.10, ceilingH: 14.0, windX: 5.0, windZ: -0.5, puffs: 12 },
+    { x:  40, y: TEMPLE_VALLEY_Y + 1.2, z: -50, baseW: 1.05, ceilingH: 13.0, windX: 4.9, windZ: -0.6, puffs: 11 },
+    { x:  74, y: TEMPLE_VALLEY_Y + 1.0, z: -46, baseW: 1.00, ceilingH: 12.5, windX: 4.4, windZ: -0.7, puffs: 10 },
+    { x: -72, y: TEMPLE_VALLEY_Y + 1.2, z: -66, baseW: 1.20, ceilingH: 15.0, windX: 5.2, windZ: -0.6, puffs: 11 },
+    { x: -34, y: TEMPLE_VALLEY_Y + 1.2, z: -65, baseW: 1.25, ceilingH: 15.5, windX: 5.5, windZ: -0.5, puffs: 11 },
+    { x:  -4, y: TEMPLE_VALLEY_Y + 1.1, z: -68, baseW: 1.15, ceilingH: 15.0, windX: 5.1, windZ: -0.6, puffs: 11 },
+    { x:  30, y: TEMPLE_VALLEY_Y + 1.2, z: -64, baseW: 1.15, ceilingH: 14.5, windX: 4.9, windZ: -0.6, puffs: 11 },
+    { x: -52, y: TEMPLE_VALLEY_Y + 1.2, z: -88, baseW: 1.35, ceilingH: 17.0, windX: 5.8, windZ: -0.6, puffs: 10 },
+    { x:  18, y: TEMPLE_VALLEY_Y + 1.2, z: -86, baseW: 1.40, ceilingH: 17.5, windX: 5.7, windZ: -0.6, puffs: 10 },
+    { x:  78, y: TEMPLE_VALLEY_Y + 1.2, z: -90, baseW: 1.35, ceilingH: 16.5, windX: 5.5, windZ: -0.6, puffs: 10 },
+    { x: -16, y: TEMPLE_VALLEY_Y + 1.2, z: -116, baseW: 1.55, ceilingH: 19.0, windX: 6.2, windZ: -0.7, puffs: 10 },
+    { x:  52, y: TEMPLE_VALLEY_Y + 1.2, z: -142, baseW: 1.65, ceilingH: 20.0, windX: 6.4, windZ: -0.7, puffs: 10 },
   ];
   return { field: new SmokePlumeField(specs, { name: 'templeWheatSmokePlumes' }), specs };
 }
@@ -1690,7 +1690,11 @@ export class TempleSetpiece {
     // Capture base mood & build storm / cloud / cool-Phase-2 lighting moods
     const m0 = host.stageMood();
     if (m0) {
-      this.baseMood = { ...m0, skyStyle: m0.skyStyle ? { ...m0.skyStyle } : undefined };
+      this.baseMood = {
+        ...m0,
+        skyStyle: m0.skyStyle ? { ...m0.skyStyle, voxClouds: 0 } : { voxClouds: 0 },
+      };
+      applyMood(this.baseMood);
       this.stormDarkMood = {
         ...m0,
         bg: 0x312a5c, fog: 0x383068, fogD: 0.0012,
@@ -1959,7 +1963,7 @@ export class TempleSetpiece {
     const useVol = this.volClouds.isVolumetricActive();
     this.clouds.group.visible = false;
     this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
-    this.skyCards.setLowFallback(!useVol && !this.cloudsForcedOff);
+    this.skyCards.setLowFallback(!useVol && !this.cloudsForcedOff, mode !== 'p1');
 
     let effCloudY: number;
     if (cloudYOverride != null) {
@@ -2382,9 +2386,9 @@ export class TempleSetpiece {
     const useVolNow = this.volClouds.isVolumetricActive();
     this.clouds.group.visible = false;
     this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
-    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff);
+    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff, this.volClouds.cfg.mode > 0.5);
     // Horizon card ring moves gently with far parallax (sits cleanly behind volumetric clouds during Hero Hold & ground views!)
-    const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -18.0 : -this.riseDist * 0.22);
+    const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -8.0 : -this.riseDist * 0.22);
     this.skyCards.update(dt, cardBaseY, this.volClouds.cfg.punchAmt, worldCamera.position);
     this.lightning.update(dt);
     this.fireLight.update(dt);
@@ -3044,7 +3048,7 @@ export class TempleSetpiece {
     const useVol = this.volClouds.isVolumetricActive();
     this.clouds.group.visible = false;
     this.skyCards.group.visible = !this.descended;
-    this.skyCards.setLowFallback(!useVol);
+    this.skyCards.setLowFallback(!useVol, this.volClouds.cfg.mode > 0.5);
     return this.volClouds.effectiveTier();
   }
 
@@ -3057,7 +3061,12 @@ export class TempleSetpiece {
   freezeShiftAt(t: number | null) {
     this.frozenShiftT = t;
     if (t != null) {
-      if (!this.shiftActive) this.startShift();
+      if (!this.shiftActive) {
+        this.shifted = false;
+        this.descended = false;
+        this.elevated = false;
+        this.startShift();
+      }
       this.shiftT = t;
       this.update(0.001, false);
     }

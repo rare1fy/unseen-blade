@@ -51,9 +51,9 @@ const CLOUD_PAL: ReadonlyArray<readonly [number, number, number]> = [
   [168, 160, 218],// 4: bright anvil crest
 ];
 const WARM_PAL: ReadonlyArray<readonly [number, number, number]> = [
-  [124, 78, 110], // dusty rose-plum bounce
-  [188, 112, 82], // amber-rose (#b9714e)
-  [224, 152, 96], // warm fire-lit bottom rim (#d99a5b)
+  [92, 62, 100],  // cool plum transition
+  [132, 78, 78],  // muted rose-ember
+  [168, 102, 74], // restrained fire-lit underside (#b9714e post-ACES)
 ];
 const RIM_COL: readonly [number, number, number] = [212, 146, 122]; // dusk rose-gold top rim
 const BOLT_PAL: ReadonlyArray<readonly [number, number, number]> = [
@@ -156,9 +156,10 @@ function paintCloudAndCore(
       const q = Math.min(4, Math.max(0, quantBayer(shade[idx], 4, px, py)));
       let [r, g, b] = CLOUD_PAL[q];
 
-      // 2-step Bayer-dithered warm amber-rose fire bounce along the flat underside
-      if (withWarmBottom && botDist <= 14) {
-        const wK = Math.max(0, 1 - botDist / 14);
+      // Subtle Bayer-dithered warm plum-amber fire bounce along the flat underside (never a harsh yellow bar!)
+      if (withWarmBottom && botDist <= 10) {
+        const ripple = 0.72 + 0.28 * Math.sin(px * 0.085 + 0.6);
+        const wK = Math.max(0, (1 - botDist / 10) * ripple);
         const qw = quantBayer(wK, 3, px, py);
         if (qw >= 1) {
           const wp = WARM_PAL[Math.min(2, qw - 1)];
@@ -314,7 +315,7 @@ export function buildPixelSkyAtlas(): PixelSkyAtlas {
     { cx: 146, cy: 28, r: 22, depth: 0.95 }, { cx: 78, cy: 36, r: 20, depth: 0.75 },
     { cx: 178, cy: 38, r: 20, depth: 0.70 },
   ];
-  paintCloudAndCore(buf, 0, 0, 256, 144, 144, lobesA, 134, true, true);
+  paintCloudAndCore(buf, 0, 0, 256, 144, 144, lobesA, 134, false, true);
 
   // 2) Wide Twin-Peak Cumulonimbus Mountain B (256..511, 0..143) + Core (256..511, 144..287)
   const lobesB: PuffLobe[] = [
@@ -329,7 +330,7 @@ export function buildPixelSkyAtlas(): PixelSkyAtlas {
     { cx: 164, cy: 50, r: 28, depth: 1.0 }, { cx: 140, cy: 40, r: 22, depth: 0.9 },
     { cx: 186, cy: 44, r: 24, depth: 0.95 }, { cx: 162, cy: 28, r: 20, depth: 1.0 },
   ];
-  paintCloudAndCore(buf, 256, 0, 256, 144, 144, lobesB, 134, true, true);
+  paintCloudAndCore(buf, 256, 0, 256, 144, 144, lobesB, 134, false, true);
 
   // 3) Low Stratus Horizon Cloud Shelf (0..255, 288..383)
   const lobesShelf: PuffLobe[] = [
@@ -529,73 +530,76 @@ export class PixelSkyCardRing {
 
     // Layer 1 (z = -258..-274): Far distant cumulonimbus cloud mountain cards (lighter & cooler, slow drift 0.6 m/s, internal flash!)
     for (const [cx, cy, cz, cw, ch, useB] of [
-      [-230, 52, -264, 155, 86, false],
-      [ -82, 58, -272, 168, 92, true],
-      [  88, 62, -270, 172, 95, false],
-      [ 242, 54, -262, 158, 88, true],
+      [-228, 44, -264, 165, 92, false],
+      [ -76, 48, -272, 178, 98, true],
+      [  86, 52, -270, 182, 102, false],
+      [ 238, 45, -262, 166, 92, true],
     ] as const) {
       addCard(useB ? 256 : 0, 0, useB ? 512 : 256, 144, cx, cy, cz, cw, ch, {
-        drift: 0.55, spanX: 640, layer: 1, tint: 0xd8daf6, withCore: true, renderOrder: -4,
+        drift: 0.55, spanX: 640, layer: 1, tint: 0xd0d2f0, withCore: true, renderOrder: -4,
       });
     }
 
     // Mist ribbons softly separating Layer 1 & Layer 2 cloud mountains!
     for (const [mx, my, mz, mw, mh] of [
-      [-170, 24, -242, 150, 44],
-      [   8, 22, -248, 165, 46],
-      [ 185, 25, -242, 150, 44],
+      [-170, 18, -242, 160, 48],
+      [   8, 16, -248, 175, 50],
+      [ 185, 19, -242, 160, 48],
     ] as const) {
       addCard(384, 288, 512, 384, mx, my, mz, mw, mh, {
-        drift: 0.85, spanX: 600, layer: 1, transparent: true, alphaTest: 0.01, opacity: 0.52, renderOrder: -3,
+        drift: 0.85, spanX: 600, layer: 1, transparent: true, alphaTest: 0.01, opacity: 0.58, renderOrder: -3,
       });
     }
 
     // Layer 2 (z = -222..-238): Mid-far darker storm cloud mountains + hanging slanted pixel rain curtains!
     for (const [cx, cy, cz, cw, ch, useB] of [
-      [-180, 46, -228, 142, 80, true],
-      [ -18, 48, -234, 148, 84, false],
-      [ 152, 52, -226, 154, 88, true],
+      [-176, 36, -228, 146, 82, true],
+      [ -16, 38, -234, 152, 86, false],
+      [ 148, 40, -226, 156, 88, true],
     ] as const) {
       addCard(useB ? 256 : 0, 0, useB ? 512 : 256, 144, cx, cy, cz, cw, ch, {
-        drift: 1.15, spanX: 560, layer: 2, tint: 0xb2b4de, withCore: true, renderOrder: -3,
+        drift: 1.15, spanX: 560, layer: 2, tint: 0xaaacd8, withCore: true, renderOrder: -3,
       });
       // Hanging slanted pixel rain curtain directly beneath each mid-far storm cloud base!
-      addCard(0, 384, 256, 512, cx, cy - ch * 0.62, cz + 3, cw * 0.82, 54, {
-        drift: 1.15, spanX: 560, layer: 2, transparent: true, alphaTest: 0.01, opacity: 0.62, renderOrder: -2,
+      addCard(0, 384, 256, 512, cx, cy - ch * 0.56, cz + 3, cw * 0.86, 58, {
+        drift: 1.15, spanX: 560, layer: 2, transparent: true, alphaTest: 0.01, opacity: 0.72, renderOrder: -2,
       });
     }
 
-    // Layer 3 (z = -188..-204): Lower horizon cloud shelves catching warm fire-sea bounce + distant rain!
+    // Layer 3 (z = -188..-204): Lower horizon cloud shelves catching subtle warm fire-sea bounce + distant rain!
     for (const [cx, cy, cz, cw, ch] of [
-      [-132, 26, -196, 128, 48],
-      [  36, 25, -202, 136, 50],
-      [ 192, 27, -194, 124, 46],
+      [-132, 18, -196, 134, 46],
+      [  36, 17, -202, 142, 48],
+      [ 192, 19, -194, 130, 46],
     ] as const) {
       addCard(0, 288, 256, 384, cx, cy, cz, cw, ch, {
-        drift: 1.75, spanX: 520, layer: 3, tint: 0xa2a0ce, renderOrder: -2,
+        drift: 1.75, spanX: 520, layer: 3, tint: 0x9896c6, renderOrder: -2,
       });
-      addCard(0, 384, 256, 512, cx, cy - 26, cz + 2, cw * 0.72, 42, {
-        drift: 1.75, spanX: 520, layer: 3, transparent: true, alphaTest: 0.01, opacity: 0.48, renderOrder: -1,
+      addCard(0, 384, 256, 512, cx, cy - 22, cz + 2, cw * 0.76, 44, {
+        drift: 1.75, spanX: 520, layer: 3, transparent: true, alphaTest: 0.01, opacity: 0.54, renderOrder: -1,
       });
     }
 
     // ── LOW-TIER FALLBACK PIXEL CLOUD DECK (replaces volumetric clouds & old blocky boxes on Low tier!) ──
+    // All cards placed comfortably within camera.far=400 from Hero Hold cam (26, 17, 230)!
     const lowHoldCards: ReadonlyArray<readonly [number, number, number, number, number, boolean, boolean]> = [
-      // Colossal upper-right Hero Hold thunderhead peak (stacked 2 cards: back lighter, front deeper + lightning core!)
-      [136, 18, -124, 165, 96, false, true],
-      [198, 12,  -92, 148, 86, true,  true],
-      [ 82,  8, -148, 134, 76, true,  false],
+      // Colossal upper-right Hero Hold thunderhead peak (layered cumulonimbus mountains + internal lightning core!)
+      [126, 18, -112, 168, 98, false, true],
+      [182, 10,  -82, 152, 88, true,  true],
+      [ 72,  8, -124, 136, 78, true,  false],
       // Supporting NW/N storm peaks
-      [-118,  2, -138, 138, 76, true,  true],
-      [-190,  0, -104, 132, 74, false, false],
+      [ -96,  4, -120, 146, 80, true,  true],
+      [-168,  2,  -92, 138, 76, false, false],
       // Upper-left lightning anvil lip
-      [ -42, 42,  -62,  92, 48, false, true],
-      // Cloud-sea shelf cards framing left/foreground & lower-right fire crater rim!
-      [ -78, -22,  32, 135, 52, false, false],
-      [ -18, -24,  62, 125, 48, true,  false],
-      [-122, -20, -28, 132, 50, true,  false],
-      [ 148, -20,  26, 128, 50, false, false],
-      [  86, -24,  88, 134, 48, true,  false],
+      [ -28, 44,  -54,  98, 48, false, true],
+      // Layered pixel cloud-sea shelves framing the rock pillar & carving a ragged lower-right fire crater!
+      [ -82, -24,  28, 148, 56, false, false],
+      [ -20, -26,  62, 140, 52, true,  false],
+      [-126, -20, -26, 144, 54, true,  false],
+      [  22, -22, -48, 128, 48, false, false],
+      [ 152, -24,  24, 136, 54, false, false],
+      [ 112, -30,  92, 142, 50, true,  false],
+      [ -52, -34, 108, 138, 50, false, false],
     ];
     for (let i = 0; i < lowHoldCards.length; i++) {
       const [x, y, z, w, h, useB, hasCore] = lowHoldCards[i];
@@ -619,13 +623,17 @@ export class PixelSkyCardRing {
     }
   }
 
+  private lowDeckElevated = false;
+
   /** Enable/disable the Low-tier pixel cloud card deck (true = Low tier, false = High/Mid volumetric tier). */
-  setLowFallback(on: boolean) {
-    if (this.lowFallback === on) return;
+  setLowFallback(on: boolean, elevatedDeck = false) {
+    if (this.lowFallback === on && this.lowDeckElevated === elevatedDeck) return;
     this.lowFallback = on;
+    this.lowDeckElevated = elevatedDeck;
+    const showLowHold = on && elevatedDeck;
     for (const c of this.lowCards) {
-      c.mesh.visible = on;
-      if (c.coreMesh) c.coreMesh.visible = on;
+      c.mesh.visible = showLowHold;
+      if (c.coreMesh) c.coreMesh.visible = showLowHold;
     }
     if (!on) {
       for (const p of this.punchCards) p.mesh.visible = false;

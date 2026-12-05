@@ -463,6 +463,48 @@ vec2 sampleCloud(vec3 p) {
   return vec2(clamp(dens * 1.42, 0.0, 1.0), hN);
 }
 
+// Ultra-lightweight density tap for directional shadow & internal-lightning absorption (keeps FXC HLSL compile < 3s!)
+float sampleCloudFast(vec3 p) {
+  vec3 pd = p + vec3(-uStepTime * uDriftSpeed, 0.0, 0.0);
+  if (uMode > 1.5) {
+    float seaTop = uCloudY + 4.8;
+    float seaBot = uCloudY - 12.5;
+    if (p.y > seaTop + 2.0 || p.y < seaBot - 1.0) return 0.0;
+    return smoothstep(seaBot, seaBot + 3.0, p.y) * (1.0 - smoothstep(seaTop - 3.0, seaTop + 1.0, p.y)) * 0.65;
+  }
+  if (uMode > 0.5) {
+    float seaY = uCloudY;
+    float d = 0.0;
+    if (p.y < seaY + 20.0 && p.y > seaY - 14.0) {
+      d = smoothstep(seaY - 13.0, seaY - 9.0, p.y) * (1.0 - smoothstep(seaY + 4.0, seaY + 18.0, p.y)) * 0.62;
+    }
+    if (p.y > seaY - 4.0 && p.y < 72.0) {
+      float tMainR  = evalCumulonimbus(pd, vec2(126.0, -118.0), 56.0, seaY + 2.0, 82.0, 0.36);
+      float tFlankR = evalCumulonimbus(pd, vec2(194.0,  -88.0), 50.0, seaY + 2.0, 68.0, 0.28);
+      float tMidR   = evalCumulonimbus(pd, vec2( 78.0, -158.0), 42.0, seaY + 4.0, 46.0, 0.20);
+      float tLeft1  = evalCumulonimbus(pd, vec2(-136.0, -148.0), 48.0, seaY + 2.0, 42.0, 0.20);
+      float tAnvilL = evalCumulonimbus(pd, vec2(-46.0, -68.0), 34.0, 32.0, 26.0, 0.38);
+      float env = max(max(tMainR, tFlankR), max(max(tMidR, tLeft1), tAnvilL));
+      if (env > 0.04) {
+        float n = vnoise3(pd * vec3(0.052, 0.060, 0.052));
+        d = max(d, smoothstep(0.32, 0.68, env * 0.70 + n * 0.52));
+      }
+    }
+    return d;
+  }
+  float h = p.y - uCloudY;
+  if (h < -10.0 || h > 74.0) return 0.0;
+  float botCut = smoothstep(-5.0, 2.0, h);
+  float tW2 = evalCumulonimbus(pd, vec2(-18.0, -140.0), 54.0, uCloudY - 4.0, 66.0, 0.36);
+  float tW3 = evalCumulonimbus(pd, vec2( 62.0, -132.0), 50.0, uCloudY - 4.0, 60.0, 0.32);
+  float tW1 = evalCumulonimbus(pd, vec2(-98.0, -126.0), 46.0, uCloudY - 4.0, 56.0, 0.30);
+  float deck = botCut * (1.0 - smoothstep(14.0, 24.0, h)) * 0.58;
+  float env = max(max(tW1, max(tW2, tW3)), deck);
+  if (env <= 0.04) return 0.0;
+  float n = vnoise3(pd * vec3(0.048, 0.056, 0.048));
+  return smoothstep(0.32, 0.68, env * 0.68 + n * 0.52) * botCut;
+}
+
 void main() {
   if (uOpacity <= 0.01) {
     gl_FragColor = vec4(0.0);
@@ -521,7 +563,7 @@ void main() {
   // Upper-left-front dusk key direction (+Z so camera-facing cauliflower domes sculpt crisply in 3D against deep indigo clefts!)
   vec3 lightDir = normalize(vec3(-0.46, 0.74, 0.38));
 
-  for (int i = 0; i < 64; i++) {
+  for (int i = 0; i < 48; i++) {
     if (i >= uSteps || t >= tEnd || trans < 0.04) break;
     vec3 p = uCamPos + rayDir * t;
     vec2 sc = sampleCloud(p);
@@ -529,16 +571,15 @@ void main() {
     float hN = sc.y;
 
     if (d > 0.03) {
-      // Multi-distance directional shadow march -> deep dramatic dark crevices & bright sculpted cauliflower domes!
+      // Multi-distance directional shadow march using lightweight macro density (crisp cauliflower contrast + fast FXC compile!)
       float shAcc = 0.0;
-      float shBase = uMode > 1.5 ? 2.6 : 7.5;
-      for (int s = 1; s <= 3; s++) {
-        if (s > uLightSteps) break;
-        float distS = shBase * float(s * s) * 0.55;
-        shAcc += sampleCloud(p + lightDir * distS).x * (s == 1 ? 1.15 : 0.90);
+      float shBase = uMode > 1.5 ? 3.2 : 8.5;
+      shAcc += sampleCloudFast(p + lightDir * shBase) * 1.25;
+      if (uLightSteps >= 2) {
+        shAcc += sampleCloudFast(p + lightDir * (shBase * 2.45)) * 1.05;
       }
       // Beer-Lambert optical shadow with lush cauliflower contrast (self-shadowed bellies -> P0/P1, upper-left domes -> P3/P4!)
-      float beer = exp(-shAcc * (uMode > 1.5 ? 1.35 : 1.55));
+      float beer = exp(-shAcc * (uMode > 1.5 ? 1.45 : 1.70));
       float heightLift = 0.14 + 0.86 * smoothstep(0.02, 0.92, hN);
       float litSample = clamp(heightLift * (0.18 + 0.82 * beer), 0.0, 1.0);
 
@@ -554,13 +595,12 @@ void main() {
         float fireZone = uMode > 0.5 && uMode < 1.5
           ? smoothstep(138.0, 28.0, length(p.xz - vec2(62.0, -6.0)))
           : smoothstep(32.0, -45.0, p.z);
-        float belowD = sampleCloud(p - vec3(0.0, uMode > 1.5 ? 3.2 : 7.5, 0.0)).x;
-        float belowOpen = exp(-belowD * 2.4);
+        float belowOpen = 0.35 + 0.65 * (1.0 - smoothstep(0.0, 0.35, hN)) * (1.0 - d * 0.45);
         warmSample = uFireGlow * uFirePulse * belly * yFall * (0.28 + 0.72 * fireZone) * belowOpen;
       }
 
       // Internal lightning point lights: illuminates cloud towers FROM THE INSIDE!
-      // Balanced 2-tap absorption lets violet-white light burst through 3D cauliflower folds while thick foreground lobes silhouette dramatically!
+      // Lightweight mid-path absorption preserves 3D cauliflower fold contrast while keeping HLSL compile super fast!
       float boltSample = 0.0;
       for (int li = 0; li < 4; li++) {
         float bp = uBoltPow[li].x;
@@ -572,12 +612,11 @@ void main() {
           float maxD2 = lr * lr * 6.5;
           if (d2 < maxD2) {
             float att = 1.0 / (1.0 + (d2 / (lr * lr)) * 2.1);
-            float m1 = sampleCloud(mix(p, lp, 0.30)).x;
-            float m2 = sampleCloud(mix(p, lp, 0.65)).x;
-            float inTrans = exp(-(m1 * 0.95 + m2 * 1.15));
+            float mMid = sampleCloudFast(mix(p, lp, 0.44));
+            float inTrans = exp(-mMid * 2.15);
             // Multi-scatter relief: ridges & crevices facing the bolt core blaze brightly while thick bumps preserve silhouette contrast!
             float ridgeGlow = 0.38 + 0.62 * (1.0 - smoothstep(0.35, 1.0, d));
-            boltSample += bp * att * (0.18 + 0.82 * inTrans) * ridgeGlow * 1.55;
+            boltSample += bp * att * (0.18 + 0.82 * inTrans) * ridgeGlow * 1.60;
           }
         }
       }
