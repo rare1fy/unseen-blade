@@ -5,20 +5,23 @@
 // 头目阎虎在场地后部正中（z ≈ −9.2）出场，正好站在高炉炉口前；高炉从镜头里看是全场最高最亮的东西。
 import { burntInfill } from './ly_infill';
 import type { Ctx, Mood } from '../../scenes/stage';
-import { M, AREA, SX, SZ } from '../../scenes/props';
+import { M, AREA, PLAY, SX, SZ } from '../../scenes/props';
+import { CELL } from '../../bestiary/kit';
 import type { Landmark, Layout, Locale, Place } from '../types';
+import type { ArenaPlan } from '../arena';
 import { LY, frame, up, wp, fireLight, smoke, blastFurnace, copperMan, qianfan, coinHeap, ingots, camel, camelDown, heap, palaceWall, charPost, rubble, charTree, cashStrings, fireBasin } from './ly_kit';
 import { commonGroups, commonFiller, lyFloor, lyDress, lyFlankRuins } from './ly_common';
 import { MINT_GROUPS } from './ly_mint_props';
+import { buildMintVista } from './mint_vista';
 
-/** the boss room's own light (a burning city at night, so the moonlit blue of the generic night is wrong here): a smoke-brown sky
- *  with the city's fire low on the horizon, a dim warm fill, the "moon" a weak ember-orange key from the furnace side; the furnace,
- *  the channel and the basins are the brightest things in the frame. Same shape as 寒山坞's HS_MOOD. */
+/** the boss room's own light (a burning city at night, overlooking blazing Luoyang from a 9m elevated casting dais):
+ *  a deep charcoal night zenith dropping into a glowing crimson-ember horizon, crisp low fog so the 3-layer city vista reads clearly,
+ *  and warm directional bounce so Yan Hu, Liu Bai, and telegraphs stay sharp against the furnace & molten copper. */
 const MINT_MOOD: Mood = {
-  sky: true, bg: 0x141110, fog: 0x241e1c, fogD: 0.02, hemiSky: 0x7a7672, hemiGround: 0x3a2c26, hemiI: 1.45, moon: 0xd8b49a, moonI: 1.5, key: 0xff9858, keyI: 1.9,
-  earth: [0x34302c, 0x36322e, 0x322e2a], mist: 0x5a5250, mistA: 0.07,
-  skyTop: 0x0c0a0a, skyMid: 0x221a18, skyHor: 0x7a3a22, skyDisc: [0.2, 0.04, -1], skyDiscCol: [0.8, 0.4, 0.22], moonPos: [6, 13, -10],
-  exposure: 1.35, bloomT: 1.05, glowK: 1.7,
+  sky: true, bg: 0x160f10, fog: 0x261816, fogD: 0.0082, hemiSky: 0x8e7c74, hemiGround: 0x463026, hemiI: 1.55, moon: 0xe8b28c, moonI: 1.85, key: 0xffa05a, keyI: 2.15,
+  earth: [0x34302c, 0x36322e, 0x322e2a], mist: 0x5a3a30, mistA: 0.0,
+  skyTop: 0x0c090c, skyMid: 0x281616, skyHor: 0xa03218, skyDisc: [0.18, 0.05, -1], skyDiscCol: [0.95, 0.36, 0.16], moonPos: [8, 14, -10],
+  exposure: 1.38, bloomT: 1.08, glowK: 1.65,
 };
 
 /** the furnace and what goes with it: its lights (the mouth, the throat, the channel) and smoke */
@@ -82,8 +85,28 @@ const LANDMARKS: Landmark[] = [
   } },
 ];
 
-// ------------------------------------------------------------------ ground: the square's big flagstones, blackened; slag and coal-ash beyond
-function floor(c: Ctx, f: { layout: Layout }) {
+// ------------------------------------------------------------------ ground: the square's big flagstones, blackened; on the boss dais, stops cleanly at the north cliff lip!
+function floor(c: Ctx, f: { layout: Layout; arena?: ArenaPlan }) {
+  if (f.arena?.shape?.fixed?.id === 'mint') {
+    const zMin = M(PLAY.z0) - 8; // stops cleanly at the north stone balustrade lip so the 9m cliff drop opens out below!
+    const zMax = M(AREA.z1 + 4);
+    const xMin = M(AREA.x0 - 8), xMax = M(AREA.x1 + 8);
+    const pave = (X: number, Z: number, n: number, m: number, joint: number, body: number) => {
+      const sx = X + (Math.floor(Z / m) & 1) * Math.floor(n / 2);
+      return Z % m === 0 || sx % n === 0 ? joint : body;
+    };
+    for (let X = xMin; X <= xMax; X++) for (let Z = zMin; Z <= zMax; Z++) {
+      const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
+      const inPlay = x >= PLAY.x0 && x <= PLAY.x1 && z >= PLAY.z0 && z <= PLAY.z1;
+      let col: number;
+      if (!inPlay) col = Z < M(PLAY.z0) ? LY.stoneDD : 0x3a3430;
+      else if (Math.abs(x) < 1.9 && z < -6.5) col = pave(X, Z, 26, 16, 0x564c44, 0x685e55);
+      else if ((x < -9.5 && z < -6.5) || (x > 9.5 && z < -6.5)) col = pave(X, Z, 28, 20, 0x443b35, 0x524840);
+      else col = pave(X, Z, 28, 20, 0x4b423b, 0x5d534a);
+      c.w.set(X, -1, Z, col);
+    }
+    return;
+  }
   // 炉火近处留下连续的灰渣地，炉前的条石在同一排炉口下发暗。
   lyFloor(c, f, {
     court: { n: 28, m: 20, joint: 0x4a413b, body: 0x5b5148 },
@@ -96,8 +119,16 @@ function floor(c: Ctx, f: { layout: Layout }) {
     outer: [0x3c3634, 0x463e3a, 0x2e2a28], kerb: LY.stoneDD,
   });
 }
-// ------------------------------------------------------------------ the far ring: the palace's outer wall, its gate tower gutted, dead trees, smoke
-function far(c: Ctx, f: { layout: Layout; p: Place }) {
+// ------------------------------------------------------------------ the far ring: elevated burning Luoyang vista for the boss mint, classic palace wall for asm tests
+function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
+  if (f.arena?.shape?.fixed?.id === 'mint') {
+    buildMintVista(c, f.p.seed);
+    // Warm rising smoke columns on the distant flanks & furnace side
+    smoke(c, [PLAY.x0 + 3.2, 8.2, PLAY.z0 + 4.8], { rate: 2.6, col: 0x3e3836 });
+    smoke(c, [-16, -2.5, PLAY.z0 - 11], { rate: 1.5, col: 0x4a423e });
+    smoke(c, [17, -2.2, PLAY.z0 - 12], { rate: 1.5, col: 0x4a423e });
+    return;
+  }
   const w = c.w, r = f.p.rnd, B = frame(w, 0, 0, 0);
   const Z0 = M(SZ(-19.2)), X0 = Math.min(M(SX(-17)), M(AREA.x0 - 8)), X1 = Math.max(M(SX(17)), M(AREA.x1 + 8));
   const dropL0 = M(SX(-12)), dropL1 = M(SX(-10));

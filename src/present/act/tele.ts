@@ -12,6 +12,10 @@ export type TeleShape = { k: 'cone'; r: number; half: number } | { k: 'rect'; le
   // 11-18 (第三关 链锤狱卒 / 封鸩 寒毒爆): a ring round the attacker — r0..r1, the hole inside is safe; it fills from the inner edge outward
   | { k: 'ring'; r0: number; r1: number };
 const COL = 0xff4a26, EDGE = 0xff9a60, EDGE_C = new THREE.Color(EDGE), WHITE = new THREE.Color(0xffffff);
+const HI_EDGE_C = new THREE.Color(0xe8f6ff);
+/** High-contrast white-rimmed telegraph mode for bright molten arenas (e.g., ly_mint) so warnings pop cleanly over orange copper. */
+export let TELE_HIGH_CONTRAST = false;
+export function setTeleHighContrast(on: boolean) { TELE_HIGH_CONTRAST = on; }
 /** the last beat before the blow, seconds — aligned with 见切 (0.25s) & 冲刺无敌 (0.24s) for consistent muscle memory */
 export const HOT = 0.26;
 const mat = (o: number, c = COL) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
@@ -87,12 +91,16 @@ function stripeTex(rep: number) {
 export class Tele {
   g = new THREE.Group(); private area: THREE.Mesh; private fill: THREE.Mesh; private edge: THREE.Mesh; private shade: THREE.Mesh; private flashT = -1; private dead = false;
   private bars: THREE.Mesh | null = null;
+  private readonly hiContrast: boolean;
   constructor(public s: TeleShape, o: { low?: boolean } = {}) {
-    // a dark red under-layer first (contrast on the pale loess floors), then the tint, the sound-wave fill and a solid rim
-    // (act-23: the tint under the fill much fainter, so the part not reached yet reads dark)
-    this.shade = new THREE.Mesh(geo(s), mat(s.k === 'line' ? 0.3 : 0.28, 0x3a0a06));
-    this.area = new THREE.Mesh(geo(s), mat(s.k === 'line' ? 0.22 : 0.07)); this.fill = new THREE.Mesh(geo(s), rippleMat(s));
-    this.edge = new THREE.Mesh(edgeGeo(s), new THREE.MeshBasicMaterial({ color: EDGE, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+    const hi = this.hiContrast = TELE_HIGH_CONTRAST;
+    // a dark under-layer first (contrast on pale loess OR blazing molten copper), then the tint, the sound-wave fill and a solid rim
+    this.shade = new THREE.Mesh(geo(s), mat(hi ? 0.44 : (s.k === 'line' ? 0.3 : 0.28), hi ? 0x160910 : 0x3a0a06));
+    this.area = new THREE.Mesh(geo(s), mat(s.k === 'line' ? 0.22 : 0.09, hi ? 0xd83248 : COL));
+    const rMat = rippleMat(s);
+    if (hi) (rMat.uniforms.uCol.value as THREE.Color).setHex(0xe0324c);
+    this.fill = new THREE.Mesh(geo(s), rMat);
+    this.edge = new THREE.Mesh(edgeGeo(s), new THREE.MeshBasicMaterial({ color: hi ? 0xe8f6ff : EDGE, transparent: true, opacity: hi ? 0.75 : 0.4, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
     for (const o2 of [this.shade, this.area, this.fill, this.edge]) { o2.renderOrder = 3; this.g.add(o2); }
     // a jumpable attack: pale bars across it, drifting along it (read as "over this")
     if (o.low && typeof document !== 'undefined') {
@@ -112,7 +120,8 @@ export class Tele {
     this.hot = hot;
     const u = (this.fill.material as THREE.ShaderMaterial).uniforms; u.uP.value = k; u.uHot.value = hot;
     const em = this.edge.material as THREE.MeshBasicMaterial;
-    em.opacity = 0.4 + 0.4 * k + 0.2 * hot; em.color.copy(EDGE_C).lerp(WHITE, hot);
+    em.opacity = this.hiContrast ? Math.min(1, 0.72 + 0.28 * k + 0.15 * hot) : (0.4 + 0.4 * k + 0.2 * hot);
+    em.color.copy(this.hiContrast ? HI_EDGE_C : EDGE_C).lerp(WHITE, hot);
     // a small swell on the last beat (the shape breathes in)
     const sw = 1 + 0.045 * hot; this.g.scale.set(sw, 1, sw);
   }

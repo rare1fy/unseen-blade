@@ -58,21 +58,40 @@ function rafts(p: Rect): Rect[] {
   return out;
 }
 
-/** Furnace refractory, cooled slag shelf and irregular stepped dark-slag plates all share the static room batch. */
-export function castPit(c: Ctx, p: Rect, room: Rect) {
+/** Furnace refractory, cooled slag shelf and irregular stepped dark-slag plates all share the static room batch.
+ *  When `allPits` contains touching molten pits (e.g., collapsible slabs next to an open canal), shared internal seams omit kerbs. */
+export function castPit(c: Ctx, p: Rect, room: Rect, allPits?: Rect[]) {
   const crust = crustOf(p), wallW = wallWOf(p);
+  const peers = (allPits ?? []).filter(o => o !== p);
+  const eps = 0.08;
+  // Check whether a point just outside an edge of `p` lies inside another molten pit rect
+  const hasPit = (x: number, z: number) => peers.some(o => x > o.x0 - eps && x < o.x1 + eps && z > o.z0 - eps && z < o.z1 + eps);
   const layer = (x0: number, z0: number, x1: number, z1: number, bottom: number, top: number, color: number) => {
     const ix0 = M(x0), iz0 = M(z0), ix1 = M(x1) - 1, iz1 = M(z1) - 1;
     if (ix1 < ix0 || iz1 < iz0) return;
     c.w.box(ix0, bottom, iz0, ix1, top, iz1, color);
   };
+  const segSpan = (a0: number, a1: number, fixed: number, alongX: boolean, outDir: number, fn: (s0: number, s1: number) => void) => {
+    if (!peers.length) { fn(a0, a1); return; }
+    const step = 0.49;
+    let runStart: number | null = null;
+    for (let a = a0; a < a1 - 1e-4; a += step) {
+      const mid = Math.min(a1, a + step * 0.5);
+      const sx = alongX ? mid : fixed + outDir * 0.25;
+      const sz = alongX ? fixed + outDir * 0.25 : mid;
+      const open = !hasPit(sx, sz);
+      if (open && runStart === null) runStart = a;
+      if (!open && runStart !== null) { fn(runStart, a); runStart = null; }
+    }
+    if (runStart !== null) fn(runStart, a1);
+  };
   const band = (inset: number, width: number, bottom: number, top: number, color: number) => {
     const x0 = p.x0 + inset, z0 = p.z0 + inset, x1 = p.x1 - inset, z1 = p.z1 - inset;
     if (x1 <= x0 || z1 <= z0) return;
-    layer(x0, z0, x1, Math.min(z1, z0 + width), bottom, top, color);
-    layer(x0, Math.max(z0, z1 - width), x1, z1, bottom, top, color);
-    layer(x0, z0 + width, Math.min(x1, x0 + width), z1 - width, bottom, top, color);
-    layer(Math.max(x0, x1 - width), z0 + width, x1, z1 - width, bottom, top, color);
+    segSpan(x0, x1, p.z0, true, -1, (s0, s1) => layer(s0, z0, s1, Math.min(z1, z0 + width), bottom, top, color));
+    segSpan(x0, x1, p.z1, true, 1, (s0, s1) => layer(s0, Math.max(z0, z1 - width), s1, z1, bottom, top, color));
+    segSpan(z0 + width, z1 - width, p.x0, false, -1, (s0, s1) => layer(x0, s0, Math.min(x1, x0 + width), s1, bottom, top, color));
+    segSpan(z0 + width, z1 - width, p.x1, false, 1, (s0, s1) => layer(Math.max(x0, x1 - width), s0, x1, s1, bottom, top, color));
   };
   // Deep ember crucible bed + cooled dark-crimson slag rim + heated firebrick pit wall + stone coping lip
   layer(p.x0, p.z0, p.x1, p.z1, -11, -11, 0x8c2414);
@@ -160,20 +179,37 @@ export class LiquidCopper {
   private readonly blocked: Rect[];
   private bubbleIn = 1.4;
   private sequence = 0;
+  private readonly pits: Rect[];
+  private readonly canBubble?: (x: number, z: number) => boolean;
 
-  constructor(private pit: Rect, bridges: Rect[], private seed: number) {
-    const p = pit, plates = rafts(p);
+  constructor(
+    private pit: Rect,
+    bridges: Rect[],
+    private seed: number,
+    opts: { extraPits?: Rect[]; allPits?: Rect[]; name?: string; canBubble?: (x: number, z: number) => boolean } = {},
+  ) {
+    this.pits = opts.extraPits ? [pit, ...opts.extraPits] : [pit];
+    this.canBubble = opts.canBubble;
+    const allPeers = opts.allPits ?? this.pits;
+    const plates = this.pits.flatMap(q => rafts(q));
     this.blocked = [...plates, ...bridges];
-    const crust = crustOf(p), wallW = wallWOf(p);
-    const sx0 = p.x0 + wallW * 0.5, sx1 = p.x1 - wallW * 0.5;
-    const sz0 = p.z0 + wallW * 0.5, sz1 = p.z1 - wallW * 0.5;
-    const sw = Math.max(0.4, sx1 - sx0), sd = Math.max(0.4, sz1 - sz0);
 
-    // Axis-aligned stepped-voxel tile grid (~0.49m = 7 voxels per tile, crisp & lightweight on WebGL1)
-    const nx = Math.max(3, Math.min(48, Math.round(sw / 0.49)));
-    const nz = Math.max(3, Math.min(32, Math.round(sd / 0.49)));
-    const stepX = sw / nx, stepZ = sd / nz;
-    const total = nx * nz;
+    const tilePlans: Array<{ p: Rect; sx0: number; sz0: number; stepX: number; stepZ: number; nx: number; nz: number; crust: number; wallW: number }> = [];
+    let total = 0;
+    for (const q of this.pits) {
+      const crust = crustOf(q), wallW = wallWOf(q);
+      const sx0 = q.x0 + (allPeers.length > 1 ? 0.02 : wallW * 0.5);
+      const sx1 = q.x1 - (allPeers.length > 1 ? 0.02 : wallW * 0.5);
+      const sz0 = q.z0 + (allPeers.length > 1 ? 0.02 : wallW * 0.5);
+      const sz1 = q.z1 - (allPeers.length > 1 ? 0.02 : wallW * 0.5);
+      const sw = Math.max(0.4, sx1 - sx0), sd = Math.max(0.4, sz1 - sz0);
+      // Axis-aligned stepped-voxel tile grid (~0.49m = 7 voxels per tile, crisp & lightweight on WebGL1)
+      const nx = Math.max(2, Math.min(48, Math.round(sw / 0.49)));
+      const nz = Math.max(2, Math.min(32, Math.round(sd / 0.49)));
+      tilePlans.push({ p: q, sx0, sz0, stepX: sw / nx, stepZ: sd / nz, nx, nz, crust, wallW });
+      total += nx * nz;
+    }
+
     this.tileCount = total;
     this.baseR = new Float32Array(total);
     this.baseG = new Float32Array(total);
@@ -186,69 +222,78 @@ export class LiquidCopper {
     const indices = total * 4 > 65535 ? new Uint32Array(total * 6) : new Uint16Array(total * 6);
     const tmpCol = new THREE.Color();
     const sOffA = (seed % 97) * 0.17, sOffB = ((seed * 7) % 89) * 0.21;
+    const inAnyPeer = (x: number, z: number, self: Rect) =>
+      allPeers.some(o => o !== self && x > o.x0 - 0.08 && x < o.x1 + 0.08 && z > o.z0 - 0.08 && z < o.z1 + 0.08);
 
     let ti = 0;
-    for (let j = 0; j < nz; j++) {
-      const z0 = sz0 + j * stepZ, z1 = z0 + stepZ, tz = (z0 + z1) * 0.5;
-      for (let i = 0; i < nx; i++) {
-        const x0 = sx0 + i * stepX, x1 = x0 + stepX, tx = (x0 + x1) * 0.5;
+    for (const plan of tilePlans) {
+      const { p, sx0, sz0, stepX, stepZ, nx, nz, crust, wallW } = plan;
+      for (let j = 0; j < nz; j++) {
+        const z0 = sz0 + j * stepZ, z1 = z0 + stepZ, tz = (z0 + z1) * 0.5;
+        for (let i = 0; i < nx; i++) {
+          const x0 = sx0 + i * stepX, x1 = x0 + stepX, tx = (x0 + x1) * 0.5;
 
-        // Distance to pit rim -> cools down organically into deep ember crimson crust edge
-        const edgeD = Math.min(tx - p.x0, p.x1 - tx, tz - p.z0, p.z1 - tz);
-        const coolSpan = Math.max(0.42, crust * 1.15);
-        const edgeFactor = Math.max(0, Math.min(1, (edgeD - wallW * 0.6) / coolSpan));
+          // Distance to outer pit rim (ignore edges that adjoin another molten pit so expanded Phase-2 basin flows seamlessly)
+          const dW = inAnyPeer(p.x0 - 0.25, tz, p) ? 9 : tx - p.x0;
+          const dE = inAnyPeer(p.x1 + 0.25, tz, p) ? 9 : p.x1 - tx;
+          const dN = inAnyPeer(tx, p.z0 - 0.25, p) ? 9 : tz - p.z0;
+          const dS = inAnyPeer(tx, p.z1 + 0.25, p) ? 9 : p.z1 - tz;
+          const edgeD = Math.min(dW, dE, dN, dS);
+          const coolSpan = Math.max(0.42, crust * 1.15);
+          const edgeFactor = Math.max(0, Math.min(1, (edgeD - wallW * 0.6) / coolSpan));
 
-        // Distance to nearest floating slag plate -> hot molten fissure upwelling around dark plates
-        let minRaftD = 99;
-        for (let r = 0; r < plates.length; r++) {
-          const q = plates[r];
-          const dxr = Math.max(q.x0 - tx, 0, tx - q.x1);
-          const dzr = Math.max(q.z0 - tz, 0, tz - q.z1);
-          const dr = Math.hypot(dxr, dzr);
-          if (dr < minRaftD) minRaftD = dr;
-        }
-        const raftGlow = minRaftD > 0.02 && minRaftD < 0.72 ? (1 - minRaftD / 0.72) * 0.34 : 0;
-
-        // Smooth domain-warped meandering magma rivers & hot convection pools (strictly quantized to stepped grid, zero speckle!)
-        const wu = tx * 0.46 + Math.sin(tz * 0.44 + sOffA) * 1.25;
-        const wv = tz * 0.50 + Math.cos(tx * 0.40 + sOffB) * 1.25;
-        const riverA = Math.pow(Math.max(0, 1 - Math.abs(Math.sin(wu * 0.85 + wv * 0.52))), 2.4);
-        const riverB = Math.pow(Math.max(0, 1 - Math.abs(Math.sin(wu * 0.48 - wv * 0.92 + 1.2))), 2.6);
-        const pool = 0.5 + 0.5 * Math.sin(wu * 0.38 - wv * 0.56 + sOffA);
-        const rawHeat = edgeFactor * (0.28 + 0.30 * pool + 0.42 * Math.max(riverA, riverB * 0.85)) + raftGlow * Math.max(0.35, edgeFactor);
-        const heat = Math.max(0, Math.min(1, rawHeat));
-
-        let bandHex = MAGMA_BANDS[0][0], bandAmp = MAGMA_BANDS[0][1];
-        for (let b = 0; b < MAGMA_BANDS.length; b++) {
-          if (heat < MAGMA_BANDS[b][2]) {
-            bandHex = MAGMA_BANDS[b][0];
-            bandAmp = MAGMA_BANDS[b][1];
-            break;
+          // Distance to nearest floating slag plate -> hot molten fissure upwelling around dark plates
+          let minRaftD = 99;
+          for (let r = 0; r < plates.length; r++) {
+            const q = plates[r];
+            const dxr = Math.max(q.x0 - tx, 0, tx - q.x1);
+            const dzr = Math.max(q.z0 - tz, 0, tz - q.z1);
+            const dr = Math.hypot(dxr, dzr);
+            if (dr < minRaftD) minRaftD = dr;
           }
-        }
-        tmpCol.setHex(bandHex);
-        this.baseR[ti] = tmpCol.r;
-        this.baseG[ti] = tmpCol.g;
-        this.baseB[ti] = tmpCol.b;
-        this.amp[ti] = bandAmp;
-        // Out-of-phase convection wave across the bath
-        this.phase[ti] = tx * 0.58 + tz * 0.46 + Math.sin(tx * 0.28 - tz * 0.32 + sOffB) * 1.35;
+          const raftGlow = minRaftD > 0.02 && minRaftD < 0.72 ? (1 - minRaftD / 0.72) * 0.34 : 0;
 
-        const vBase = ti * 4;
-        const pOff = vBase * 3;
-        xyz[pOff] = x0; xyz[pOff + 1] = COPPER_Y; xyz[pOff + 2] = z0;
-        xyz[pOff + 3] = x0; xyz[pOff + 4] = COPPER_Y; xyz[pOff + 5] = z1;
-        xyz[pOff + 6] = x1; xyz[pOff + 7] = COPPER_Y; xyz[pOff + 8] = z1;
-        xyz[pOff + 9] = x1; xyz[pOff + 10] = COPPER_Y; xyz[pOff + 11] = z0;
+          // Smooth domain-warped meandering magma rivers & hot convection pools (strictly quantized to stepped grid, zero speckle!)
+          const wu = tx * 0.46 + Math.sin(tz * 0.44 + sOffA) * 1.25;
+          const wv = tz * 0.50 + Math.cos(tx * 0.40 + sOffB) * 1.25;
+          const riverA = Math.pow(Math.max(0, 1 - Math.abs(Math.sin(wu * 0.85 + wv * 0.52))), 2.4);
+          const riverB = Math.pow(Math.max(0, 1 - Math.abs(Math.sin(wu * 0.48 - wv * 0.92 + 1.2))), 2.6);
+          const pool = 0.5 + 0.5 * Math.sin(wu * 0.38 - wv * 0.56 + sOffA);
+          const rawHeat = edgeFactor * (0.28 + 0.30 * pool + 0.42 * Math.max(riverA, riverB * 0.85)) + raftGlow * Math.max(0.35, edgeFactor);
+          const heat = Math.max(0, Math.min(1, rawHeat));
 
-        for (let k = 0; k < 4; k++) {
-          const cOff = (vBase + k) * 3;
-          rgb[cOff] = tmpCol.r; rgb[cOff + 1] = tmpCol.g; rgb[cOff + 2] = tmpCol.b;
+          let bandHex = MAGMA_BANDS[0][0], bandAmp = MAGMA_BANDS[0][1];
+          for (let b = 0; b < MAGMA_BANDS.length; b++) {
+            if (heat < MAGMA_BANDS[b][2]) {
+              bandHex = MAGMA_BANDS[b][0];
+              bandAmp = MAGMA_BANDS[b][1];
+              break;
+            }
+          }
+          tmpCol.setHex(bandHex);
+          this.baseR[ti] = tmpCol.r;
+          this.baseG[ti] = tmpCol.g;
+          this.baseB[ti] = tmpCol.b;
+          this.amp[ti] = bandAmp;
+          // Out-of-phase convection wave across the bath
+          this.phase[ti] = tx * 0.58 + tz * 0.46 + Math.sin(tx * 0.28 - tz * 0.32 + sOffB) * 1.35;
+
+          const vBase = ti * 4;
+          const pOff = vBase * 3;
+          xyz[pOff] = x0; xyz[pOff + 1] = COPPER_Y; xyz[pOff + 2] = z0;
+          xyz[pOff + 3] = x0; xyz[pOff + 4] = COPPER_Y; xyz[pOff + 5] = z1;
+          xyz[pOff + 6] = x1; xyz[pOff + 7] = COPPER_Y; xyz[pOff + 8] = z1;
+          xyz[pOff + 9] = x1; xyz[pOff + 10] = COPPER_Y; xyz[pOff + 11] = z0;
+
+          for (let k = 0; k < 4; k++) {
+            const cOff = (vBase + k) * 3;
+            rgb[cOff] = tmpCol.r; rgb[cOff + 1] = tmpCol.g; rgb[cOff + 2] = tmpCol.b;
+          }
+          const iOff = ti * 6;
+          indices[iOff] = vBase; indices[iOff + 1] = vBase + 1; indices[iOff + 2] = vBase + 2;
+          indices[iOff + 3] = vBase; indices[iOff + 4] = vBase + 2; indices[iOff + 5] = vBase + 3;
+          ti++;
         }
-        const iOff = ti * 6;
-        indices[iOff] = vBase; indices[iOff + 1] = vBase + 1; indices[iOff + 2] = vBase + 2;
-        indices[iOff + 3] = vBase; indices[iOff + 4] = vBase + 2; indices[iOff + 5] = vBase + 3;
-        ti++;
       }
     }
 
@@ -258,7 +303,7 @@ export class LiquidCopper {
     geo.setAttribute('color', this.colors);
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
     this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
-    this.mesh.name = 'moltenSurface';
+    this.mesh.name = opts.name ?? 'moltenSurface';
   }
 
   update(time: number, dt: number) {
@@ -283,7 +328,7 @@ export class LiquidCopper {
     if (this.bubbleIn > 0) return;
     const rnd = () => hash(this.seed, ++this.sequence, 61);
     this.bubbleIn = 1 + rnd();
-    const p = this.pit, w = p.x1 - p.x0, d = p.z1 - p.z0;
+    const p = this.pits[Math.floor(rnd() * this.pits.length) % this.pits.length], w = p.x1 - p.x0, d = p.z1 - p.z0;
     const crust = crustOf(p);
     const margin = Math.min(crust + 0.45, Math.max(0.22, Math.min(w, d) * 0.36));
     const spanX = Math.max(0.05, w - 2 * margin), spanZ = Math.max(0.05, d - 2 * margin);
@@ -291,6 +336,7 @@ export class LiquidCopper {
     for (let i = 0; i < 32; i++) {
       const x = p.x0 + margin + rnd() * spanX;
       const z = p.z0 + margin + rnd() * spanZ;
+      if (this.canBubble && !this.canBubble(x, z)) continue;
       if (this.blocked.some(q => x > q.x0 - clearPad && x < q.x1 + clearPad && z > q.z0 - clearPad && z < q.z1 + clearPad)) continue;
       const at = new THREE.Vector3(x, COPPER_Y + 0.05, z);
       fxRing(at, 0xffac42, 0.38, { life: 0.36, width: 0.2, fill: 0.05 });
