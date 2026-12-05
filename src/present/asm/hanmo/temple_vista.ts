@@ -181,13 +181,26 @@ export function buildTempleVista(c: Ctx, seed: number) {
   addNS(px0 - 1.8, -4.5, zEdge - 0.4, px0, 0.14, pz1 + 1.8, 0x3b3328, 0x4e4436);
   addNS(px1, -4.5, zEdge - 0.4, px1 + 1.8, 0.14, pz1 + 1.8, 0x3b3328, 0x4e4436);
   addNS(px0, -4.5, pz1, px1, 0.14, pz1 + 1.8, 0x3b3328, 0x4e4436);
-  // Sheared outer temple courtyard precinct walls & broken gate stubs sitting on nearLayer outside the stone socket!
-  // (Visible from the SE exterior camera as the rock pillar rips straight up out of the temple precinct!)
+  // Sheared outer temple courtyard precinct walls & South Mountain Gate (山门) sitting on nearLayer outside the stone socket!
+  // Kept below y=2.9m at z=pz1+2.2 so Phase-1 battle cam looks cleanly over them, while Liftoff (z=44) shows the south wall & gate torn away below the rising rock cliff!
   addNS(px1 + 1.4, -0.08, -14.0, px1 + 3.0, 2.35, -3.5, 0x625a4e, 0x7a7164);
-  addNS(px1 + 1.2, 2.35, -14.2, px1 + 3.2, 2.75, -3.3, 0x3b3a3e, 0x4e4d52);
+  addNS(px1 + 1.2, 2.35, -14.2, px1 + 3.2, 2.75, -3.3, 0x4a5568, 0x64728a);
   addNS(px1 + 1.4, -0.08, 2.5, px1 + 3.0, 1.85, 12.2, 0x5c5346, 0x72695b);
-  addNS(-14.5, -0.08, pz1 + 1.4, -4.5, 1.95, pz1 + 2.8, 0x625a4e, 0x7a7164);
-  addNS(4.5, -0.08, pz1 + 1.4, 14.5, 1.75, pz1 + 2.8, 0x5c5346, 0x72695b);
+  addNS(px0 - 3.0, -0.08, -12.0, px0 - 1.4, 2.25, 11.5, 0x5e5548, 0x766c5e);
+  addNS(px0 - 3.2, 2.25, -12.2, px0 - 1.2, 2.65, 11.7, 0x4a5568, 0x64728a);
+  // Sheared South Precinct Wall (west & east wings) + tile coping
+  addNS(-15.5, -0.08, pz1 + 1.3, -4.6, 2.10, pz1 + 2.7, 0x8f826f, 0xa89b86);
+  addNS(-15.7,  2.10, pz1 + 1.1, -4.4, 2.52, pz1 + 2.9, 0x4a5568, 0x64728a);
+  addNS(  4.6, -0.08, pz1 + 1.3, 15.5, 1.95, pz1 + 2.7, 0x8a7d6a, 0xa29580);
+  addNS(  4.4,  1.95, pz1 + 1.1, 15.7, 2.38, pz1 + 2.9, 0x4a5568, 0x64728a);
+  // Sheared South Mountain Gate (山门) flanking twin Han gate piers & broken eave caps
+  for (const gx of [-4.2, 4.2]) {
+    addNS(gx - 1.25, -0.08, pz1 + 0.9, gx + 1.25, 2.65, pz1 + 3.2, 0x9c8e78, 0xb5a78f);
+    addNS(gx - 1.45,  2.65, pz1 + 0.7, gx + 1.45, 3.05, pz1 + 3.4, 0x6b4a35, 0x855d42);
+    addNS(gx - 1.65,  3.05, pz1 + 0.5, gx + 1.65, 3.48, pz1 + 3.6, 0x4a5568, 0x68758c);
+  }
+  // Broken timber lintel beam sheared across the west gate pier
+  addNS(-4.8, 2.45, pz1 + 1.5, -0.8, 2.85, pz1 + 2.5, 0x6b4a35, 0x855d42);
   // Glowing cracked fissure glow right inside the torn socket lip
   addNG(px0 - 0.8, -0.12, zEdge - 0.2, px0 + 0.2, 0.16, pz1 + 0.8, 0xd86018, 0xffaa38);
   addNG(px1 - 0.2, -0.12, zEdge - 0.2, px1 + 0.8, 0.16, pz1 + 0.8, 0xd86018, 0xffaa38);
