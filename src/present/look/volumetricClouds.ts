@@ -241,28 +241,28 @@ float quantStep(float v, float maxIdx, float b, float w) {
 // Normal storm clouds occupy P0..P7 (8 closely-spaced levels, zero harsh jumps); lightning adds light BEFORE quantization to push smoothly into P7..P10!
 vec3 sampleCoolPalette(float idx) {
   if (idx < 0.5) return vec3(0.011, 0.010, 0.038); // P0: deep storm indigo (#2a2f52)
-  if (idx < 1.5) return vec3(0.016, 0.015, 0.052); // P1: dark indigo shadow
-  if (idx < 2.5) return vec3(0.023, 0.021, 0.070); // P2: brooding indigo-slate
-  if (idx < 3.5) return vec3(0.032, 0.030, 0.093); // P3: shadow slate-violet
-  if (idx < 4.5) return vec3(0.044, 0.041, 0.122); // P4: mid slate-violet (#474c78)
-  if (idx < 5.5) return vec3(0.060, 0.056, 0.158); // P5: soft lavender-slate
-  if (idx < 6.5) return vec3(0.080, 0.076, 0.200); // P6: lit lavender billow
-  if (idx < 7.5) return vec3(0.106, 0.100, 0.252); // P7: bright grey-lavender crest (#7a7ea3)
-  if (idx < 8.5) return vec3(0.170, 0.160, 0.405); // P8: outer cold lightning scatter
-  if (idx < 9.5) return vec3(0.290, 0.272, 0.680); // P9: mid electric violet-lavender
-  return                vec3(0.495, 0.465, 1.140); // P10: luminous cold violet-white lightning core (#c9c4f0!)
+  if (idx < 1.5) return vec3(0.017, 0.016, 0.056); // P1: dark indigo shadow
+  if (idx < 2.5) return vec3(0.026, 0.024, 0.078); // P2: brooding indigo-slate
+  if (idx < 3.5) return vec3(0.038, 0.036, 0.110); // P3: shadow slate-violet
+  if (idx < 4.5) return vec3(0.056, 0.053, 0.154); // P4: mid slate-violet (#474c78)
+  if (idx < 5.5) return vec3(0.078, 0.076, 0.212); // P5: soft lavender-slate
+  if (idx < 6.5) return vec3(0.106, 0.104, 0.278); // P6: lit grey-violet slate-blue billow
+  if (idx < 7.5) return vec3(0.142, 0.138, 0.362); // P7: bright grey-lavender crest (#7a7ea3)
+  if (idx < 8.5) return vec3(0.105, 0.068, 1.150); // P8: outer cold indigo-violet lightning scatter
+  if (idx < 9.5) return vec3(0.245, 0.162, 2.650); // P9: mid cold electric violet-lavender
+  return                vec3(0.580, 0.395, 5.400); // P10: luminous cold violet-white lightning core (#c9c4f0 post-ACES/Dunhuang!)
 }
 
 // Matching warm fire-underlight palette (plum shadow -> dusty rose -> amber-rose #b9714e -> fire-lit amber #d99a5b)
 vec3 sampleWarmPalette(float idx) {
-  if (idx < 0.5) return vec3(0.032, 0.018, 0.046);
-  if (idx < 1.5) return vec3(0.055, 0.028, 0.056);
-  if (idx < 2.5) return vec3(0.095, 0.040, 0.060);
-  if (idx < 3.5) return vec3(0.155, 0.058, 0.062);
-  if (idx < 4.5) return vec3(0.235, 0.086, 0.064);
-  if (idx < 5.5) return vec3(0.335, 0.122, 0.068); // amber-rose (#b9714e)
-  if (idx < 6.5) return vec3(0.445, 0.168, 0.074);
-  return                vec3(0.560, 0.220, 0.082); // fire-lit amber (#d99a5b)
+  if (idx < 0.5) return vec3(0.034, 0.018, 0.050);
+  if (idx < 1.5) return vec3(0.068, 0.030, 0.058);
+  if (idx < 2.5) return vec3(0.125, 0.048, 0.060);
+  if (idx < 3.5) return vec3(0.205, 0.074, 0.062);
+  if (idx < 4.5) return vec3(0.310, 0.110, 0.064); // dusty rose-amber
+  if (idx < 5.5) return vec3(0.435, 0.158, 0.068); // amber-rose (#b9714e)
+  if (idx < 6.5) return vec3(0.575, 0.218, 0.075);
+  return                vec3(0.740, 0.295, 0.088); // fire-lit amber (#d99a5b)
 }
 
 float linDepth(float d) {
@@ -443,9 +443,9 @@ vec2 sampleCloud(vec3 p) {
     float dens = 0.0;
     float hOut = 0.5;
 
-    // A) Rich Undulating Stratus Cloud Sea + Sculpted Pushed-Up Collar Wave Ring Hugging the Pillar Shaft!
-    if (p.y < seaY + 28.0 && p.y > seaY - 16.0) {
-      float wave = vnoise2(pd.xz * 0.017) * 9.5 + vnoise2(pd.xz * 0.048 + vec2(7.3, 11.1)) * 4.8;
+    // A) Rich Undulating Stratus Cloud Sea + Sculpted Pushed-Up Collar Wave Ring + Deep Funnel Cloud Crater Wall!
+    if (p.y < seaY + 28.0 && p.y > seaY - 27.0) {
+      float wave = vnoise2(pd.xz * 0.018) * 11.5 + vnoise2(pd.xz * 0.048 + vec2(7.3, 11.1)) * 5.8;
       // Gently lower foreground swell directly south of the pillar so the entire slender waist-pinched rock shaft reads clearly!
       vec2 fgRel = (p.xz - vec2(8.0, 66.0)) / vec2(44.0, 56.0);
       float fgDip = exp(-dot(fgRel, fgRel)) * 6.5;
@@ -458,24 +458,31 @@ vec2 sampleCloud(vec3 p) {
       float collarNoise = vnoise2(pd.xz * 0.095 + vec2(2.3, -4.1));
       float collarWave = collarRing * (3.5 + 8.5 * collarFlank + 3.5 * collarNoise);
 
-      float seaTop = seaY + 1.5 + wave - fgDip + collarWave;
-      float seaBot = seaY - 13.0;
+      // Giant ragged lower-right cloud-sea crater with THICK terraced 3D inner cloud wall & WIDE open fire-sea pit!
+      float nWarp = billowFbm(pd * 0.028);
+      float baseSeaTop = seaY + 2.0 + wave - fgDip + collarWave;
+      float craterDepthT = clamp((baseSeaTop - p.y) / 20.0, 0.0, 1.0);
+      // Positioned cleanly in the lower-right third (z = -6) with gentle funnel taper (1.12 -> 0.88) & floor strictly above fire sea (-74m)!
+      vec2 craterCenter = vec2(74.0, -6.0 + craterDepthT * 6.0);
+      float taper = 1.12 - 0.22 * craterDepthT;
+      vec2 craterRel = (p.xz - craterCenter) / (vec2(62.0, 56.0) * taper);
+      float craterDist = length(craterRel) + (nWarp - 0.5) * 0.36;
+      float craterMask = smoothstep(0.84, 1.08, craterDist);
+      // Raised rim lip around crater mouth + thick terraced cloud wall down to seaY - 20m (-72m, strictly above -74m fire sea!)
+      float rimBump = smoothstep(0.84, 1.08, craterDist) * (1.0 - smoothstep(1.08, 1.52, craterDist));
+      float wallZone = smoothstep(0.80, 1.04, craterDist) * (1.0 - smoothstep(1.22, 1.72, craterDist));
+
+      float seaTop = baseSeaTop + rimBump * 4.5;
+      float seaBot = seaY - 12.0 - wallZone * 8.0;
       float hN = clamp((p.y - seaBot) / max(1.0, seaTop - seaBot), 0.0, 1.0);
-      float vert = smoothstep(seaBot, seaBot + 3.5, p.y) * (1.0 - smoothstep(seaTop - 4.8, seaTop + 1.2, p.y));
+      float vert = smoothstep(seaBot, seaBot + 3.5, p.y) * (1.0 - smoothstep(seaTop - 4.4, seaTop + 1.2, p.y));
 
       // Tight collar cutout around rock pillar core (radius ~10.5-15m at y=-40m waist/buttress) so the cloud wave hugs the shaft!
       float pillarMask = smoothstep(10.0, 15.0, pillarR);
 
-      // Giant ragged lower-right cloud-sea crater showing the living fire sea far below (aligned for lowered seaY = -52m)!
-      float nWarp = billowFbm(pd * 0.028);
-      vec2 craterRel = (p.xz - vec2(74.0, 14.0)) / vec2(52.0, 58.0);
-      float craterDist = length(craterRel) + (nWarp - 0.5) * 0.44;
-      float craterMask = smoothstep(0.86, 1.16, craterDist);
-      float rimBump = smoothstep(0.86, 1.06, craterDist) * (1.0 - smoothstep(1.06, 1.44, craterDist));
-
       float seaNoise = billowFbm(pd * vec3(0.032, 0.072, 0.032));
-      float dSea = vert * pillarMask * craterMask * smoothstep(0.32 - rimBump * 0.10 - collarRing * 0.08, 0.60, seaNoise + rimBump * 0.16 + collarRing * 0.18);
-      dens = max(dens, dSea * 1.48);
+      float dSea = vert * pillarMask * craterMask * smoothstep(0.30 - rimBump * 0.12 - wallZone * 0.10 - collarRing * 0.08, 0.58, seaNoise + rimBump * 0.18 + wallZone * 0.16 + collarRing * 0.18);
+      dens = max(dens, dSea * 1.52);
       hOut = hN;
     }
 
@@ -535,21 +542,23 @@ vec2 sampleCloud(vec3 p) {
   float viewUp = clamp((ndcYEst + 0.32) / 1.32, 0.0, 1.0);
 
   // Fade out the Phase-1 overhanging cloud deck cleanly once deep inside Cloud Punch so it NEVER wraps around the camera lens!
-  float deckKeep = (1.0 - smoothstep(0.32, 0.85, uPunchAmt)) * (1.0 - uBreakout * smoothstep(0.15, 0.80, viewUp));
-  if (deckKeep > 0.01 && h >= -42.0 && h <= 76.0 && tRay > 42.0) {
-    // Bold sculpted hanging mammatus/cumulus pouches (22-36m vertical billows with REAL open gaps between them -> NEVER a flat curtain!)
-    float pouchMacro = billowFbm(vec3(pd.x * 0.015, 0.35, pd.z * 0.015));
-    float pouchMed = vnoise2(pd.xz * 0.038 + vec2(4.7, -2.9));
-    float approachK = smoothstep(38.0, 18.0, uCloudY);
-    // Dedicated hanging cloud pouch slightly left-center over the terrace so the terrace visibly plunges into ONE cloud lobe first!
-    vec2 tpRel = (p.xz - vec2(-6.0, 2.0)) / vec2(26.0, 24.0);
-    float centerPouch = exp(-dot(tpRel, tpRel)) * 28.0 * approachK;
-    // Flanking big pouches left & right with deep open valleys between them!
-    vec2 lpRel = (p.xz - vec2(-76.0, -8.0)) / vec2(32.0, 30.0);
-    vec2 rpRel = (p.xz - vec2( 80.0, -4.0)) / vec2(34.0, 30.0);
-    float flankPouches = (exp(-dot(lpRel, lpRel)) * 26.0 + exp(-dot(rpRel, rpRel)) * 28.0) * approachK;
-    float mam = 3.0 + pouchMacro * (8.0 + 18.0 * approachK) + pouchMed * (3.0 + 6.0 * approachK) + centerPouch + flankPouches;
-    float botCut = smoothstep(-mam, 3.5, h);
+  float deckKeep = (1.0 - smoothstep(0.42, 0.90, uPunchAmt)) * (1.0 - uBreakout * smoothstep(0.15, 0.80, viewUp));
+  if (deckKeep > 0.01 && h >= -42.0 && h <= 76.0 && tRay > 36.0) {
+    // Bold sculpted hanging mammatus/cumulus pouches (distinct rounded lobes with dark crevices between them -> clear fire-lit ceiling canopy!)
+    float pouchMacro = billowFbm(vec3(pd.x * 0.017, 0.35, pd.z * 0.017));
+    float pouchMed = vnoise2(pd.xz * 0.044 + vec2(4.7, -2.9));
+    float pouchLobes = 1.0 - abs(vnoise2(pd.xz * 0.030 + vec2(-2.1, 6.4)) * 2.0 - 1.0);
+    float approachK = smoothstep(38.0, 14.0, uCloudY);
+    // Dedicated hanging cloud pouch slightly left-center over the terrace + sculpted flanking lobes so the terrace visibly plunges into a fire-lit billowing canopy!
+    vec2 tpRel = (p.xz - vec2(-4.0, 2.0)) / vec2(25.0, 22.0);
+    float centerPouch = exp(-dot(tpRel, tpRel)) * 24.0 * approachK;
+    vec2 lpRel = (p.xz - vec2(-58.0, -4.0)) / vec2(28.0, 26.0);
+    vec2 rpRel = (p.xz - vec2( 58.0, -2.0)) / vec2(30.0, 26.0);
+    vec2 farLRel = (p.xz - vec2(-108.0, -14.0)) / vec2(32.0, 28.0);
+    vec2 farRRel = (p.xz - vec2( 108.0, -10.0)) / vec2(32.0, 28.0);
+    float flankPouches = (exp(-dot(lpRel, lpRel)) * 24.0 + exp(-dot(rpRel, rpRel)) * 26.0 + exp(-dot(farLRel, farLRel)) * 22.0 + exp(-dot(farRRel, farRRel)) * 22.0) * approachK;
+    float mam = 4.0 + pouchLobes * (10.0 + 18.0 * approachK) + pouchMacro * (7.0 + 14.0 * approachK) + pouchMed * (3.0 + 5.0 * approachK) + centerPouch + flankPouches;
+    float botCut = smoothstep(-mam, 3.0, h);
 
     // Monumental sculpted cumulonimbus wall directly behind the ruined temple (Omen & Liftoff framing!)
     float tW1 = evalCumulonimbus(pd, vec2(-98.0, -126.0), 46.0, uCloudY - 4.0, 56.0, 0.30);
@@ -560,17 +569,18 @@ vec2 sampleCloud(vec3 p) {
     float tNearR = evalCumulonimbus(pd, vec2( 72.0, -52.0), 36.0, uCloudY, 36.0, 0.24);
     float wallEnv = max(max(tW1, tW2), max(max(tW3, tW4), max(tNearL, tNearR)));
 
-    // Sculpted overhanging storm lobes (keep camera foreground clear with smoothstep(42, 82, tRay)!)
-    float farFromCam = smoothstep(42.0, 82.0, tRay);
-    float deckLobe = smoothstep(0.32, 0.72, pouchMacro * 0.65 + pouchMed * 0.25 + (centerPouch + flankPouches) * 0.025);
-    float deckThick = 16.0 + 20.0 * pouchMacro;
+    // Sculpted overhanging storm canopy (keep foreground clear of the camera during entry so we clearly see the terrace poking into the fire-lit cloud ceiling!)
+    float nearClearMin = mix(96.0, 36.0, smoothstep(0.20, 0.55, uPunchAmt));
+    float farFromCam = smoothstep(nearClearMin, nearClearMin + 34.0, tRay);
+    float deckLobe = smoothstep(0.24, 0.66, pouchLobes * 0.45 + pouchMacro * 0.42 + pouchMed * 0.20 + (centerPouch + flankPouches) * 0.025);
+    float deckThick = 18.0 + 22.0 * pouchMacro;
     float deckEnv = botCut * (1.0 - smoothstep(deckThick - 4.0, deckThick + 4.0, h)) * deckLobe * farFromCam;
 
     float macroEnv = max(wallEnv * (1.0 - uPunchAmt * 0.88), deckEnv) * deckKeep;
     if (macroEnv > 0.04) {
       n3 = billowFbm(pd * vec3(0.038, 0.046, 0.038));
-      dens = smoothstep(0.36, 0.64, macroEnv * 0.68 + n3 * 0.58) * botCut;
-      hN = clamp((h + mam * 0.55) / max(18.0, wallEnv > deckEnv ? 58.0 : 32.0), 0.0, 1.0);
+      dens = smoothstep(0.34, 0.62, macroEnv * 0.68 + n3 * 0.58) * botCut;
+      hN = clamp((h + mam * 0.85) / max(18.0, wallEnv > deckEnv ? 58.0 : 34.0), 0.0, 1.0);
     }
   }
 
@@ -724,9 +734,9 @@ void main() {
   float sceneDist = (dMin >= uFar * 0.94 ? 650.0 : dMin) / viewCos;
 
   // Vertical slab AABB intersection to focus all march steps inside the active cloud altitude band!
-  float yMin0 = uPunchAmt > 0.01 ? min(uCloudY - 38.0, uCamPos.y - 122.0) : (uCloudY - 38.0);
+  float yMin0 = uPunchAmt > 0.01 ? min(uCloudY - 42.0, uCamPos.y - 122.0) : (uCloudY - 42.0);
   float yMax0 = uPunchAmt > 0.01 ? max(uCloudY + 74.0, uCamPos.y + 62.0) : (uCloudY + 74.0);
-  float yMin = uMode > 1.5 ? (uCloudY - 10.5) : (uMode > 0.5 ? (uCloudY - 16.0) : yMin0);
+  float yMin = uMode > 1.5 ? (uCloudY - 10.5) : (uMode > 0.5 ? (uCloudY - 28.0) : yMin0);
   float yMax = uMode > 1.5 ? (uCloudY + 6.0)  : (uMode > 0.5 ? 72.0 : yMax0);
 
   float tStart = 4.0;
@@ -788,11 +798,16 @@ void main() {
         shAcc += sampleCloudFast(p + lightDir * (shBase * 2.45)) * 1.05;
       }
       // Beer-Lambert optical shadow with lush 3D cauliflower contrast across 8 smooth storm levels (P0..P7)!
-      float beer = exp(-shAcc * (uMode > 1.5 ? 2.15 : 1.65));
+      float beer = exp(-shAcc * (uMode > 1.5 ? 2.15 : (uMode > 0.5 ? 1.42 : 1.65)));
       float heightLift = uMode > 1.5
         ? (0.06 + 0.94 * smoothstep(0.22, 0.92, hN))
-        : (0.14 + 0.86 * smoothstep(0.02, 0.92, hN));
-      float litSample = clamp(heightLift * (uMode > 1.5 ? (0.10 + 1.02 * beer) : (0.16 + 0.84 * beer)), 0.0, 1.0);
+        : (uMode > 0.5
+          ? (0.18 + 0.82 * smoothstep(0.08, 0.84, hN))
+          : (0.14 + 0.86 * smoothstep(0.02, 0.92, hN)));
+      // Mode 1 (Hero Hold) cloud sea sky-facing tops get lifted 1-2 palette levels (cool grey-violet slate-blue) so the scene isn't murky!
+      float isHoldSea = (uMode > 0.5 && uMode < 1.5 && p.y < uCloudY + 26.0) ? 1.0 : 0.0;
+      float seaTopLift = isHoldSea * smoothstep(0.42, 0.90, hN) * (0.20 + 0.24 * beer);
+      float litSample = clamp(heightLift * (uMode > 1.5 ? (0.10 + 1.02 * beer) : (0.18 + 0.84 * beer)) + seaTopLift, 0.0, 1.0);
 
       // Inside thundercloud punch (uMode == 0 && uPunchAmt > 0):
       // Strictly DARK storm indigo (darkest 4 levels P0..P3), with CRISP 1-2 step brighter discrete rushing cloud tufts!
@@ -801,7 +816,7 @@ void main() {
         // Near & mid discrete puffs (t < 175m) read 1-2 steps brighter (P2..P3) while deep background storm domes stay P0..P1!
         float nearBoost = 1.0 - smoothstep(42.0, 178.0, t);
         float tuftLit = clamp(0.02 + hN * 0.34 + nearBoost * 0.24, 0.02, 0.54);
-        litSample = mix(litSample, tuftLit, smoothstep(0.30, 0.78, uPunchAmt));
+        litSample = mix(litSample, tuftLit, smoothstep(0.36, 0.82, uPunchAmt));
         // Subtle twilight glow & crisp slanted sky-light shafts streaming down through parting cloud cracks during breakout!
         if (uBreakout > 0.01) {
           float upView = clamp((ndc.y + 0.28) / 1.28, 0.0, 1.0);
@@ -812,7 +827,7 @@ void main() {
         }
       }
 
-      // Warm amber-rose fire-sea underlight on cloud bellies & fire-crater rims (12 fps stepped, added BEFORE quantization!)
+      // Warm amber-rose fire-sea underlight on cloud bellies & deep crater inner walls (12 fps stepped, added BEFORE quantization!)
       float warmSample = 0.0;
       if (uMode > 1.5) {
         if (uFireGlow > 0.01) {
@@ -820,14 +835,31 @@ void main() {
           float rimRing = smoothstep(0.82, 1.05, mr) * (1.0 - smoothstep(1.05, 1.52, mr));
           warmSample = uFireGlow * uFirePulse * rimRing * (0.78 + 0.22 * (1.0 - hN));
         }
-      } else if (uFireGlow > 0.01 && hN < 0.50) {
+      } else if (uMode > 0.5 && uFireGlow > 0.01) {
+        // Mode 1 (Hero Hold): thick crater inner cloud wall glows warm amber on its LOWER fire-facing side while the UPPER lip stays dark!
+        float cDepth = clamp((uCloudY + 4.0 - p.y) / 20.0, 0.0, 1.0);
+        vec2 cCtr = vec2(74.0, -6.0 + cDepth * 6.0);
+        float cTap = 1.12 - 0.22 * cDepth;
+        float cDist = length((p.xz - cCtr) / (vec2(62.0, 56.0) * cTap));
+        float innerWall = smoothstep(1.52, 0.88, cDist);
+        // Upper lip (hN > 0.68) stays dark indigo overhang; lower inner wall (hN < 0.68) catches blazing fire light from the pit!
+        float lowerFace = 1.0 - smoothstep(0.14, 0.70, hN);
+        float deepGlow = smoothstep(0.10, 0.72, cDepth);
+        warmSample = uFireGlow * uFirePulse * innerWall * clamp(lowerFace * 0.78 + deepGlow * 0.78, 0.0, 1.0);
+      } else if (uFireGlow > 0.01) {
+        // Mode 0 (Approach & Cloud Entry): downward-facing mammatus pouch bottoms glow amber-rose while crevices between lobes stay dark!
+        // Pure cheap ALU modulation (ZERO extra sampleCloudFast -> fast <4s FXC compile!)
+        vec3 pdW = p + vec3(-uStepTime * uDriftSpeed, 0.0, 0.0);
+        float bulge = 1.0 - abs(vnoise2(pdW.xz * 0.030 + vec2(-2.1, 6.4)) * 2.0 - 1.0);
+        float subBulge = 1.0 - abs(vnoise2(pdW.xz * 0.062 + vec2(5.3, -3.7)) * 2.0 - 1.0);
+        // Bulge undersides = bright warm amber-rose; seams between bulges = crisp dark cool indigo!
+        float pouchFace = smoothstep(0.38, 0.78, bulge * 0.68 + subBulge * 0.32);
+        // Height relative to the cloud ceiling base: underside & lower flanks catch warm fire light while upper canopy stays cool storm indigo!
+        float bellyY = 1.0 - smoothstep(-8.0, 19.0, p.y - uCloudY);
         float distFireY = max(0.0, p.y - uFireSeaY);
-        float yFall = exp(-distFireY * 0.015);
-        float belly = 1.0 - smoothstep(0.04, 0.48, hN);
-        float fireZone = uMode > 0.5 && uMode < 1.5
-          ? smoothstep(140.0, 26.0, length(p.xz - vec2(74.0, 14.0)))
-          : smoothstep(32.0, -45.0, p.z);
-        warmSample = uFireGlow * uFirePulse * belly * yFall * (0.22 + 0.78 * fireZone);
+        float yFall = max(0.58, exp(-distFireY * 0.0035));
+        float fireZone = smoothstep(150.0, 15.0, p.z);
+        warmSample = uFireGlow * uFirePulse * bellyY * pouchFace * yFall * (0.50 + 0.50 * fireZone) * 1.28;
       }
 
       // Internal lightning point lights: smooth 3D volume scatter + mid-path cloud absorption (NO skin-density jitter!)
@@ -925,12 +957,13 @@ void main() {
     col = mix(col, coolFar, farVal * 0.62);
   }
 
-  // Warm fire-sea underlight hue shift (quantized cleanly into 4 close warm-tint steps with narrow seam, attenuated when lightning dominates!)
-  if (warmVal > 0.06) {
-    float warmRaw = smoothstep(0.06, 0.78, warmVal) * (1.0 - boltSoft * 0.72);
+  // Warm fire-sea underlight hue shift (indexed by warmVal itself so exposed cloud bellies & crater inner walls hit true amber-rose #b9714e -> #d99a5b!)
+  if (warmVal > 0.05) {
+    float warmRaw = smoothstep(0.05, 0.82, warmVal) * (1.0 - boltSoft * 0.78);
     float qWarmMix = quantStep(warmRaw, 4.0, b, 0.28) / 4.0;
-    vec3 warmCol = sampleWarmPalette(min(qIdx, 7.0));
-    col = mix(col, warmCol, qWarmMix * 0.92);
+    float warmIdx = quantStep(clamp(warmVal * 1.12, 0.0, 1.0), 7.0, b, 0.28);
+    vec3 warmCol = sampleWarmPalette(warmIdx);
+    col = mix(col, warmCol, qWarmMix * 0.94);
   }
 
   // Rose-gold twilight breakout hue shift when emerging from the cloud top (subtle mauve -> rose-gold, never solid beige!)
@@ -941,13 +974,13 @@ void main() {
     col = mix(col, brkCol, qBrkMix * 0.72);
   }
 
-  // Continuous thin 1-2 cloud-px amber dusk rim line strictly along sunlit crest contours (NO Bayer scatter dots, NO thick patches!)
-  if (uDuskRim > 0.15 && uMode > 0.5 && uMode < 1.5 && farVal < 0.30) {
-    bool isSeaCrest = (firstSegY < uCloudY + 26.0) && (firstSegY > uCloudY + 5.5) && (segState == 2) && (firstSegAlpha > 0.26) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.80) && (firstSegBeer > 0.58);
-    bool isTowerTop = (firstSegY >= uCloudY + 26.0) && (firstSegAlpha > 0.26) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.78) && (firstSegBeer > 0.58);
+  // Continuous thin 1-2 cloud-px amber dusk rim lines strictly along sunlit cloud sea ridge crests & thunderhead tops (clean lines, ZERO dashed patches!)
+  if (uDuskRim > 0.15 && uMode > 0.5 && uMode < 1.5 && farVal < 0.35) {
+    bool isSeaCrest = (firstSegY < uCloudY + 26.0) && (firstSegY > uCloudY + 3.5) && (segState == 2) && (firstSegAlpha > 0.24) && (firstSegAlpha < 0.42) && (firstSegMaxH > 0.74) && (firstSegBeer > 0.50);
+    bool isTowerTop = (firstSegY >= uCloudY + 26.0) && (firstSegAlpha > 0.24) && (firstSegAlpha < 0.44) && (firstSegMaxH > 0.74) && (firstSegBeer > 0.50);
     if (isSeaCrest || isTowerTop) {
-      vec3 duskLineCol = vec3(0.490, 0.190, 0.118); // crisp 1-2px amber-rose contour line (#d99a5b / #c98a6a post-ACES)
-      col = mix(col, duskLineCol, uDuskRim * 0.88 * (1.0 - boltSoft * 0.65));
+      vec3 duskLineCol = vec3(0.560, 0.225, 0.115); // crisp 1-2px amber-rose contour line (#d99a5b / #c98a6a post-ACES)
+      col = mix(col, duskLineCol, uDuskRim * 0.90 * (1.0 - boltSoft * 0.65));
     }
   }
   gl_FragColor = vec4(col * outAlpha, outAlpha);
@@ -969,13 +1002,20 @@ void main() {
   if (c.a <= 0.005) discard;
   vec2 px = 1.0 / max(uCloudRes, vec2(1.0));
   if (uDuskRim > 0.20 && uMode > 0.5 && uMode < 1.5) {
-    float aUp1 = texture2D(tClouds, clamp(vUv + vec2(0.0, px.y), vec2(0.0), vec2(1.0))).a;
-    // Exact 1 cloud-px continuous TOP silhouette contour facing open twilight sky (only on sunlit crests, NEVER vertical shadow flanks!)
-    if (aUp1 < 0.5 && vUv.y > 0.68) {
-      float lum = dot(c.rgb, vec3(0.30, 0.35, 0.35));
-      if (lum > 0.048 && lum < 0.24 && c.b / max(0.001, c.r) < 3.4) {
-        vec3 rimLine = vec3(0.490, 0.190, 0.118);
-        c.rgb = mix(c.rgb, rimLine, uDuskRim * 0.84);
+    vec4 cUp1 = texture2D(tClouds, clamp(vUv + vec2(0.0, px.y), vec2(0.0), vec2(1.0)));
+    float lum = dot(c.rgb, vec3(0.30, 0.35, 0.35));
+    float lumUp1 = dot(cUp1.rgb, vec3(0.30, 0.35, 0.35));
+    bool notLightning = c.b / max(0.001, c.r) < 3.4;
+    // 1) Continuous 1 cloud-px TOP silhouette contour facing open twilight sky
+    if (cUp1.a < 0.5 && vUv.y > 0.42 && lum > 0.044 && lum < 0.28 && notLightning) {
+      vec3 rimLine = vec3(0.580, 0.235, 0.118);
+      c.rgb = mix(c.rgb, rimLine, uDuskRim * 0.88);
+    } else if (vUv.y < 0.56 && cUp1.a > 0.5 && notLightning) {
+      // 2) Clean 1 cloud-px amber ridge contour ONLY at sharp sunlit cloud-swell drop-offs (large brightness jump -> crisp continuous lines, zero band stipple!)
+      float ridgeDrop = lum - lumUp1;
+      if (lum > 0.092 && ridgeDrop > 0.036 && c.r <= c.b * 0.85) {
+        vec3 ridgeCol = vec3(0.560, 0.228, 0.115);
+        c.rgb = mix(c.rgb, ridgeCol, uDuskRim * 0.88);
       }
     }
   } else if (uMode < 0.5 && uBreakout > 0.15 && vUv.y > 0.28) {

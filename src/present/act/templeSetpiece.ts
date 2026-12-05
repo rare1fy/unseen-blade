@@ -1715,6 +1715,7 @@ export class TempleSetpiece {
   private cloudStrobe1 = false;
   private cloudStrobe2 = false;
   private cloudStrobe3 = false;
+  private craterStoked = false;
   private brakeThud = false;
   private holdBoltFired = false;
   private holdBolt2Fired = false;
@@ -2161,6 +2162,7 @@ export class TempleSetpiece {
     this.cloudStrobe1 = false;
     this.cloudStrobe2 = false;
     this.cloudStrobe3 = false;
+    this.craterStoked = false;
     this.brakeThud = false;
     this.holdBoltFired = false;
     this.holdBolt2Fired = false;
@@ -2724,20 +2726,23 @@ export class TempleSetpiece {
           // 6.90s: bulbous cloud pouches press down overhead (cloudY=32.0, punchAmt=0 -> fire sea & terrace crystal clear!)
           // -> 7.10s: terrace plunges into center hanging pouch (cloudY=16.0, punchAmt=0.36 -> gaps still reveal fire flanks!)
           // -> 7.30..7.70s: dark interior with multi-depth rushing cloud tufts (1.0) -> 7.90s: thinning top + sky shafts + rose-gold dome rims!
+          // 6.90s: bulbous cloud pouches press down overhead -> 7.10s: terrace visibly pokes into the fire-lit bulging cloud ceiling (cloudY=19.5, punchAmt=0.14, fireGlow=1.0!)
           cloudY = pu < 0.22
-            ? 32.0 - (pu / 0.22) * 18.0
-            : 14.0 - ((pu - 0.22) / 0.78) * 38.0;
-          vc.punchAmt = pu < 0.36
-            ? smooth(pu / 0.36)                         // 6.90..7.30s: 0.0 -> 1.00 (at 7.10s pu=0.18 -> punchAmt=0.50 -> pouches + gaps!)
-            : pu < 0.72
-              ? 1.00                                    // 7.30..7.71s: full dark storm interior
-              : 1.00 - 0.32 * smooth((pu - 0.72) / 0.28); // 7.71..8.02s: thinning at upper cloud top
+            ? 32.0 - (pu / 0.22) * 14.5
+            : 17.5 - ((pu - 0.22) / 0.78) * 41.5;
+          vc.punchAmt = pu < 0.18
+            ? smooth(pu / 0.18) * 0.14
+            : pu < 0.42
+              ? 0.14 + smooth((pu - 0.18) / 0.24) * 0.86 // 7.10..7.37s: plunge deep into dark storm interior
+              : pu < 0.72
+                ? 1.00                                    // 7.37..7.71s: full dark storm interior
+                : 1.00 - 0.32 * smooth((pu - 0.72) / 0.28); // 7.71..8.02s: thinning at upper cloud top
           vc.breakout = pu > 0.68 ? smooth((pu - 0.68) / 0.30) : 0.0; // 7.66..7.99s: twilight rose-gold sky breaks through overhead!
-          vc.fireGlow = Math.max(0.06, 0.85 * (1 - smooth(pu / 0.36)));
+          vc.fireGlow = pu < 0.24 ? 1.0 : Math.max(0.06, 1.0 - smooth((pu - 0.24) / 0.24));
           vc.duskRim = 0.0;
-          vc.skyMood = pu < 0.14 ? 0.0 : pu < 0.68 ? smooth((pu - 0.14) / 0.24) : (1.0 + smooth((pu - 0.68) / 0.30) * 0.92);
+          vc.skyMood = pu < 0.22 ? 0.0 : pu < 0.68 ? smooth((pu - 0.22) / 0.22) : (1.0 + smooth((pu - 0.68) / 0.30) * 0.92);
           vc.stars = 0.0;
-          this.setMoodState(pu < 0.22 ? 'omen' : 'cloud');
+          this.setMoodState(pu < 0.24 ? 'omen' : 'cloud');
         } else {
           const eu = clamp01((t - 8.02) / 0.28);
           cloudY = CLOUD_HOLD_Y + (1 - smooth(eu)) * 14.0;
@@ -2748,6 +2753,10 @@ export class TempleSetpiece {
           vc.skyMood = 1.85 + 0.15 * eu;
           vc.stars = 0.35 + 0.37 * eu;
           this.setMoodState('p2');
+          if (!this.craterStoked && t >= 8.10) {
+            this.craterStoked = true;
+            this.fireSea.stokeCraterFire();
+          }
         }
         if (!this.qteFired[2] && t >= 7.05) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
         // Directional 1-2 frame internal lightning flash tucked deep in the upper-left storm cloud BEHIND the terrace (t=7.46s):
@@ -2822,8 +2831,9 @@ export class TempleSetpiece {
           this.volClouds.flashAt(-36.0, 36.0, -48.0, 2.5, 62.0, 0.36);
           this.volClouds.flashAt(124.0, 12.0, -114.0, 2.3, 72.0, 0.38);
           // Sympathetic lightning ignition inside the lower-right cloud crater so fire visibly surges below!
-          this.fireSea.igniteAt(66.0, -10.0, 15.0);
-          this.fireSea.igniteAt(86.0,  16.0, 15.0);
+          this.fireSea.stokeCraterFire();
+          this.fireSea.igniteAt(66.0, -10.0, 16.0);
+          this.fireSea.igniteAt(86.0,  16.0, 16.0);
           this.lightning.strike({
             from: V3(bp.x - 18.0, 52.0, bp.z - 8.0),
             to: V3(bp.x, 2.35, bp.z),

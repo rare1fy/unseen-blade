@@ -251,23 +251,23 @@ void main() {
     float stepFlick = sin(floor(uStepTime * 12.0) * 1.4 + hash21(cellCoord) * 6.2831) * 0.035;
     float fVal = clamp(max(fire * 0.65 + fGrad * 0.35, fGrad) + stepFlick, 0.0, 1.0);
 
-    vec3 cDarkRed = vec3(0.23, 0.042, 0.024); // smoldering dark ember red (#6b221a)
-    vec3 cCrimson = vec3(0.68, 0.112, 0.036); // deep crimson band (#c2452e)
-    vec3 cOrange  = vec3(1.42, 0.450, 0.068); // vivid amber-orange band (#f08a3c)
-    vec3 cHotLine = vec3(2.35, 1.720, 0.620); // razor-bright yellow-white leading fire line (#fff2b2 / #ffd27a)
+    vec3 cDarkRed = vec3(0.30, 0.056, 0.026); // smoldering dark ember red (#6b221a)
+    vec3 cCrimson = vec3(0.95, 0.175, 0.044); // deep crimson band (#c2452e)
+    vec3 cOrange  = vec3(2.05, 0.680, 0.105); // vivid amber-orange band (#f08a3c)
+    vec3 cHotLine = vec3(3.45, 2.380, 0.780); // razor-bright yellow-white leading fire line (vivid HDR for bokeh & halation!)
 
     // 4 clean flat bands with narrow Bayer transition ONLY at each band seam!
-    if (fVal >= 0.80) {
-      float seam = smoothstep(0.80, 0.86, fVal);
+    if (fVal >= 0.72) {
+      float seam = smoothstep(0.72, 0.80, fVal);
       col = step(bDith, seam) > 0.5 ? cHotLine : cOrange;
-    } else if (fVal >= 0.56) {
-      float seam = smoothstep(0.56, 0.63, fVal);
+    } else if (fVal >= 0.48) {
+      float seam = smoothstep(0.48, 0.56, fVal);
       col = step(bDith, seam) > 0.5 ? cOrange : cCrimson;
-    } else if (fVal >= 0.34) {
-      float seam = smoothstep(0.34, 0.41, fVal);
+    } else if (fVal >= 0.30) {
+      float seam = smoothstep(0.30, 0.38, fVal);
       col = step(bDith, seam) > 0.5 ? cCrimson : cDarkRed;
     } else {
-      float seam = smoothstep(0.16, 0.24, fVal);
+      float seam = smoothstep(0.14, 0.22, fVal);
       col = step(bDith, seam) > 0.5 ? cDarkRed : col;
     }
   } else {
@@ -553,8 +553,9 @@ export class LivingFireSea {
     this.igniteArcLine(  8,  -76,  124,  -86, -10.0, 0.3, -0.95); // Line 4: Mid-East sweeping across golden wheat parcels!
     this.igniteArcLine(-158, -124, -36, -112, 12.0, -0.3, -0.95); // Line 5: Far-West aerial vista line!
     this.igniteArcLine( 26,  -132, 152, -118, -12.0, 0.25, -0.96); // Line 6: Far-East aerial vista line!
-    // Lower-right Hero Hold crater fire front sweeping right beside the winding river!
-    this.igniteArcLine( 34,  -24,  106,   10,  9.0, -0.7, -0.7);
+    // Lower-right Hero Hold crater fire fronts sweeping right beside the winding river (vivid warm focal pit!)
+    this.igniteArcLine( 34,  -22,  106,   10,  9.0, -0.7, -0.7);
+    this.igniteArcLine( 48,   28,  112,  -14, -8.0,  0.5, -0.86);
 
     // Ignite burning cottages & pre-char collapsed cottages
     for (const v of TEMPLE_VILLAGE_SITES) {
@@ -572,6 +573,15 @@ export class LivingFireSea {
     this.igniteArcLine(-148, -130, -32, -118, 12.0, -0.3, -0.95);
     this.igniteArcLine( 30,  -138, 154, -124, -11.0, 0.25, -0.96);
     this.igniteArcLine( 38,  -20,  108,   14,  8.5, -0.7, -0.7);
+    this.igniteArcLine( 50,   32,  114,  -12, -8.0,  0.5, -0.86);
+  }
+
+  /** Re-stoke vivid blazing wildfire ribbons directly inside the lower-right Hero Hold cloud crater floor (projected through crater at (74,-52,-6) onto fireSea at y=-74m -> x=50..145, z=-135..-30)! */
+  stokeCraterFire() {
+    this.igniteArcLine( 48, -118,  140,  -62,  11.0, -0.55, -0.83);
+    this.igniteArcLine( 56,  -46,  144, -104,  -9.5,  0.48, -0.88);
+    this.igniteArcLine( 42,  -78,  132,  -28,   9.0, -0.35, -0.94);
+    this.igniteArcLine( 62,  -96,  138,  -36,  -8.0,  0.40, -0.92);
   }
 
   private scorchCircle(wx: number, wz: number, radiusM: number) {
