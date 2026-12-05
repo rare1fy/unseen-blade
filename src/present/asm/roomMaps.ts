@@ -54,9 +54,7 @@ export interface RoomMap {
 export const ROOM_MAPS: RoomMap[] = [
   // ================================================================ Region 1 · 黄巾残村 (hj_village / hj_field)
   {
-    // 十字街（第一关 · W码横向长卷 21×14 · 建筑一体夯土低晒台）：
-    // 阔气村口十字大道；东北靠院墙整段筑起 0.56m 夯土低晒台 `+` 配双格糙石阶 `//`；
-    // 西北粮仓暗墙 `?` 听风破壁；西南晒谷场长巷将火油坛 `!` 西向一脚滑踢轰开木栅 `X`；东南浅渠跳石 `:`。
+    // crossroads（十字街）| 21×14 | 1段 | 坑:ditch | :×2 ?×1 X×1 !×1 $×2 | 出口:北/西/东
     id: 'crossroads', name: '十字街', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4101, time: 'dusk', weather: 'clear', pit: 'ditch',
     coverKinds: ['well', 'cart'],
     rows: [
@@ -77,8 +75,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 三进院（第一关 · L码纵深大宅 17×23 · 建筑一体宗祠高堂台）：
-    // 一进前院与二进正院彻底撤掉碍事碎台、拉宽净深打爽快院战；三进宗祠北端筑整排高堂台 `^` + 居中 3 格宽阶 `///` 与三音铜铃开宗祠秘库 `G`。
+    // courtyards（三进院）| 17×23 | 3段 | 坑:无 | b×3 $×1 D×6 G×1 | 出口:北×2
     id: 'courtyards', name: '三进院', locale: 'hj_village', kind: 'fight', stages: 3, seed: 4207, time: 'night', weather: 'clear',
     rows: [
       '###.E.#####.E.###',
@@ -107,8 +104,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 打谷场（第一关 · XL码开阔麦场 21×18 · 纯平地广场无高台）：
-    // 撤掉原版硬塞场心的方盒子，还给玩家一座大开大合的麦田晒谷广场；三枚古树铜铃分悬北坡、东场与西渠对岸，听音叩铃开东侧谷仓 `G`。
+    // threshing（打谷场）| 21×18 | 1段 | 坑:ditch | b×3 $×1 G×3 | 出口:北/东
     id: 'threshing', name: '打谷场', locale: 'hj_field', kind: 'fight', stages: 1, seed: 4401, time: 'day', weather: 'clear', pit: 'ditch',
     coverKinds: ['mill', 'cart'], bellTrees: true,
     rows: [
@@ -133,8 +129,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 曲巷伏道（第一关 · L码纵深双段巷 16×21 · 纯平地折巷无高台）：
-    // 净深大幅拓宽至每段 9 格，告别狭巷硬塞台子的拥挤感；南巷长直道将火油坛 `!` 远距滑踢轰开木栅 `X`，北巷宽阔转折迎战伏兵。
+    // hj_alley（曲巷伏道）| 16×21 | 2段 | 坑:无 | X×1 !×1 $×1 D×3 | 出口:北/西
     id: 'hj_alley', name: '曲巷伏道', locale: 'hj_village', kind: 'fight', stages: 2, seed: 4421, time: 'dusk', weather: 'clear',
     coverKinds: ['cart', 'well'],
     rows: [
@@ -162,9 +157,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 水车麦渠（第一关 · W码横向水网 22×15 · 建筑一体西岸低水车台）：
-    // 大横幅麦田水渠；西岸筑整段 0.56m 夯土水车低台 `+` + 宽阶 `//` 俯瞰主渠，转动水闸 `W` 排干 `www` 登北孤岛；
-    // 主路单桥连通东岸出口，东南孤岛绳桩 `r` 置于对岸需隔水飞镖断绳落桥 `--`（无冗余旁路）。
+    // hj_mill（水车麦渠）| 22×15 | 1段 | 坑:water | :×1 W×1 r×1 $×2 -×4 w×3 | 出口:北/西/东
     id: 'hj_mill', name: '水车麦渠', locale: 'hj_field', kind: 'fight', stages: 1, seed: 4437, time: 'day', weather: 'clear', pit: 'water',
     coverKinds: ['mill', 'cart'],
     rows: [
@@ -186,8 +179,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 回字粮仓（第一关 · S码紧凑环院 15×14 · 纯平地快战无高台）：
-    // 精悍紧凑的回字义仓，撤掉挤占东廊的孤立小高台；西壁盲女听风暗墙 `?` 藏一宝，东翼铁门 `G` 靠砍倒立柱 `t` 镇住南板 `P` + 疾步踩北板 `P` 开库！
+    // hj_granary（回字粮仓）| 15×14 | 1段 | 坑:无 | ?×1 P×2 $×2 G×1 | 出口:北/西/东
     id: 'hj_granary', name: '回字粮仓', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4453, time: 'night', weather: 'clear',
     coverKinds: ['well', 'cart'],
     rows: [
@@ -208,8 +200,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 残集墟市（第一关 · W码长卷古集 22×14 · 多阶立体双层大戏台）：
-    // 北沿正中筑起气派的二级古集戏台——前檐 0.56m 低台 `+` 配居中 3 格宽阶 `///`，后台升至 1.12m 高戏台 `^` 悬铜铃，与东西市集双铃听音开东库 `G`！
+    // hj_market（残集墟市）| 22×14 | 1段 | 坑:无 | +×7 /×2 b×3 $×1 G×4 | 出口:北/西/东
     id: 'hj_market', name: '残集墟市', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4469, time: 'day', weather: 'clear',
     coverKinds: ['cart', 'well'],
     low: [[8,1,11,2]],
@@ -231,9 +222,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 麦坡断壕（第一关 · L码纵深坡地攻防 17×21 · 多阶立体特色）：
-    // 南低北高立体麦坡！南坡宽阔平地起手 → 越深壕（中桥 + 西跳石 `:`）→ 北坡东翼顺势逐级抬升（`+` 低坡 → `^` 烽火高台 + 宽阶），
-    // 西侧战壕将火油坛 `!` 东置远距滑踢轰开木栅 `X`，东北暗墙 `?` 听风破壁。
+    // hj_ridge（麦坡断壕）| 17×21 | 2段 | 坑:ditch | ^×4 /×1 :×1 ?×1 X×1 !×1 $×2 D×3 | 出口:北/西/东
     id: 'hj_ridge', name: '麦坡断壕', locale: 'hj_field', kind: 'fight', stages: 2, seed: 4483, time: 'dusk', weather: 'clear', pit: 'ditch',
     coverKinds: ['cart', 'mill'],
     rows: [
@@ -261,9 +250,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 荒村断桥哨卡（序章第2间专属 · 17×18 · 雪夜断桥 + 重压镇石机关门）：
-    // 南岸起手直面两格宽冰渠断桥（必须「跳 + 闪身」空中冲刺飞跃）→ 北岸迎战哨卡精锐与弓手（可飞镖断招/引爆火油坛/拼刀）→
-    // 清场后北门 `G` 闭锁，门前重压镇石 `P` 必须「跳 + 斩（劈山）」砸沉震开大门，走出两道假选路门牌！
+    // pro_bridge（荒村断桥）| 17×18 | 1段 | 坑:water | !×1 P×1 G×3 | 出口:北×2
     id: 'pro_bridge', name: '荒村断桥', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4199, time: 'night', weather: 'snow', pit: 'water',
     prologueOnly: true, brokenBridge: true, gapCell: [8, 13],
     coverKinds: ['cart', 'well'],
@@ -289,8 +276,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 残村断桥（第一关正式池 · 17×18 · 断桥飞跃 + 镇石秘库）：
-    // 主路正中横跨两格断桥（跳+闪身飞跃过渠），北岸东侧重压镇石 `P` 需「跳 + 斩（劈山）」砸开东库 `G` 夺宝！
+    // hj_broken_bridge（残村断桥）| 17×18 | 1段 | 坑:water | !×1 P×1 $×1 G×2 | 出口:北×2
     id: 'hj_broken_bridge', name: '残村断桥', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4491, time: 'dusk', weather: 'clear', pit: 'water',
     brokenBridge: true, gapCell: [8, 13],
     coverKinds: ['well', 'cart'],
@@ -341,6 +327,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
+    // yard_1（农家小院）| 11×9 | 1段 | 坑:无 | 无记号 | 出口:北/东
     id: 'yard_1', name: '农家小院', locale: 'hj_village', kind: 'calm', stages: 1, seed: 4501, time: 'dawn', weather: 'clear',
     coverKinds: ['well'],
     rows: [
@@ -358,9 +345,7 @@ export const ROOM_MAPS: RoomMap[] = [
 
   // ================================================================ Region 2 · 洛阳焦土 (ly_ward / ly_road / ly_mint)
   {
-    // 宫道长廊（第二关 · L码纵深皇道 17×23 · 建筑一体丹墀高廊）：
-    // 宽敞舒展的两段皇城御道；南段净深 10 格开阔夹道无碎台；北段西侧沿宫墙筑起整段须弥丹墀高廊 `^` + 宽阶 `//` 托高处压板 `P`，
-    // 东侧平地砍倒宫柱 `t` 镇住低压板 `P` 联动开启东偏殿 `G`！
+    // palace_road（宫道长廊）| 17×23 | 2段 | 坑:无 | ^×3 /×1 P×2 $×1 D×3 G×3 | 出口:北/西
     id: 'palace_road', name: '宫道长廊', locale: 'ly_ward', kind: 'fight', stages: 2, seed: 5203, time: 'dusk', weather: 'clear',
     coverKinds: ['beast'],
     high: [[2,4,3,5]],
@@ -391,9 +376,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 塌殿（第二关 · W码宏大横殿 23×15 · 多阶立体皇殿须弥丹墀）：
-    // 北半殿筑起宽阔二级皇殿丹墀——前排 0.56m 须弥月台 `+` 配 3 格宽御路大阶 `///` → 后排 1.12m 大殿高台 `^` 直抵空心暗殿 `???`；
-    // 东翼横贯塌陷深渊与西岸闸轮 `W` 排干暗渠 `wwww` + 跳石 `:`。
+    // fallen_hall（塌殿）| 23×15 | 1段 | 坑:ditch | +×6 /×2 :×1 ?×3 W×1 $×1 w×4 | 出口:北/东
     id: 'fallen_hall', name: '塌殿', locale: 'ly_ward', kind: 'fight', stages: 1, seed: 5302, time: 'dawn', weather: 'rain', pit: 'ditch',
     coverKinds: ['columnBase', 'columnStub'],
     rows: [
@@ -415,8 +398,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 铜驼大街（第二关 · L码宽阔御街 18×22 · 纯平地大道无高台）：
-    // 撤掉原版挤在东边的小台子，让巨型铜驼 `0` 四周通透宽阔；东街口火油坛 `!` 隔御道 >6m 西向一脚滑踢直轰西侧秘库木栅 `X`！
+    // bronze_street（铜驼大街）| 18×22 | 1段 | 坑:无 | X×5 !×1 $×1 | 出口:北/东
     id: 'bronze_street', name: '铜驼大街', locale: 'ly_road', kind: 'fight', stages: 1, seed: 5400, time: 'dusk', weather: 'clear',
     coverKinds: ['streetCamel'],
     rows: [
@@ -445,8 +427,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 御沟断桥（第二关 · W码横贯熔池 22×15 · 建筑一体中心须弥低台）：
-    // 中心熔池孤岛改为整块舒展的 0.56m 须弥石台 `+` 与南北石桥自然衔接；南熔沟设石墩跳石 `:`；东南熔铜孤岛绳桩 `r` 需隔熔沟投镖断绳落桥 `--`！
+    // ly_bridge（御沟断桥）| 22×15 | 1段 | 坑:molten | :×1 r×1 $×1 -×4 | 出口:北/西/东
     id: 'ly_bridge', name: '御沟断桥', locale: 'ly_ward', kind: 'fight', stages: 1, seed: 5411, time: 'dusk', weather: 'clear', pit: 'molten',
     coverKinds: ['beast'],
     rows: [
@@ -468,8 +449,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 熔廊回巷（第二关 · M码标准回廊 19×16 · 纯平地环廊无高台）：
-    // 撤掉原版挤占 9% 空间的南北方块台，中央熔铜长池四周畅快周旋；西长廊火油坛 `!` 北向远距滑踢轰开木栅 `X`，东壁保留听风暗墙 `?`！
+    // ly_kiln（熔廊回巷）| 19×16 | 1段 | 坑:molten | ?×1 X×1 !×1 $×2 | 出口:北/西/东
     id: 'ly_kiln', name: '熔廊回巷', locale: 'ly_road', kind: 'fight', stages: 1, seed: 5429, time: 'night', weather: 'clear', pit: 'molten',
     coverKinds: ['beast'],
     rows: [
@@ -492,8 +472,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 残阙钟台（第二关 · XL码宏大两段祭坛 20×20 · 多阶立体双层祭天台）：
-    // 彻底扩阔！南段净深 8 格（平地+西侧低坛 `+`）；北段净深 10 格，正北筑宏伟二级须弥祭天台（`+` 低月台 + `///` 广阶 → `^` 祭天高台）悬编钟，三音定序开东库 `G`！
+    // ly_altar（残阙钟台）| 20×20 | 2段 | 坑:无 | b×3 $×1 D×3 G×2 | 出口:北/西
     id: 'ly_altar', name: '残阙钟台', locale: 'ly_ward', kind: 'fight', stages: 2, seed: 5443, time: 'dawn', weather: 'clear',
     coverKinds: ['beast'],
     rows: [
@@ -520,8 +499,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 焦阙瓮城（第二关 · S码紧凑单段瓮城 15×13 · 纯平地快战无高台）：
-    // 拆散雷同 2 段模板，改为短小精悍的单段焦阙瓮城伏击战！砍倒残柱 `t` 镇住南压板 `P`，再疾步踩北压板 `P` 联动开启西军需库 `G`！
+    // ly_gatehouse（焦阙瓮城）| 15×13 | 1段 | 坑:无 | P×2 $×1 G×1 | 出口:北/西/东
     id: 'ly_gatehouse', name: '焦阙瓮城', locale: 'ly_road', kind: 'fight', stages: 1, seed: 5459, time: 'dusk', weather: 'clear',
     coverKinds: ['beast'],
     rows: [
@@ -541,8 +519,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 宫渠残坊（第二关 · M码临渠高榭 19×16 · 建筑一体须弥水榭高台）：
-    // 西岸临渠筑整座须弥高榭 `^` + 双格广阶 `//`，闸轮 `W` 立于水榭上排干北渠 `wwww` 入东北秘阁；东岸留宽阔平坊不再塞碎台，南渠跳石 `:` 飞跃突袭。
+    // ly_canal（宫渠残坊）| 19×16 | 1段 | 坑:water | :×1 W×1 $×1 w×4 | 出口:北/西/东
     id: 'ly_canal', name: '宫渠残坊', locale: 'ly_ward', kind: 'fight', stages: 1, seed: 5477, time: 'night', weather: 'mist', pit: 'water',
     coverKinds: ['beast'],
     rows: [
@@ -593,6 +570,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
+    // yard_2（焦砖小院）| 13×9 | 1段 | 坑:无 | 无记号 | 出口:北/东
     id: 'yard_2', name: '焦砖小院', locale: 'ly_road', kind: 'calm', stages: 1, seed: 5603, time: 'dusk', weather: 'mist',
     rows: [
       '####..E..####',
@@ -609,8 +587,7 @@ export const ROOM_MAPS: RoomMap[] = [
 
   // ================================================================ Region 3 · 下邳寒沼 (xp_lane / xp_wall / xp_gate)
   {
-    // 湿马道（第三关 · L码纵深双段城道 17×22 · 建筑一体青砖高马面）：
-    // 扩阔为纵深两段下邳城垣！南段净深 9 格宽阔城下马道无碎台；北段西沿靠外城墙筑整段青砖箭楼高马面 `^` + 宽阶 `//`，登马面转闸 `W` 排干东侧冰沟 `wwww`。
+    // xp_rampart（湿马道）| 17×22 | 2段 | 坑:water | ^×3 /×2 W×1 $×1 w×4 D×3 | 出口:北/西
     id: 'xp_rampart', name: '湿马道', locale: 'xp_wall', kind: 'fight', stages: 2, seed: 6103, time: 'dusk', weather: 'mist', pit: 'water',
     high: [[2,4,3,5]],
     rows: [
@@ -639,8 +616,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 水巷岛链（第三关 · XL码阔大水网 21×18 · 纯水网跳石岛链无高台）：
-    // 撤掉西北挤在岛上的小高台并全面扩阔五座水岛！木桥 + 跳石 `:` 穿梭自如；东南孤岛绳桩 `r` 置于对岸需隔水投镖斩绳落桥 `--`！
+    // islands（水巷岛链）| 21×18 | 1段 | 坑:water | :×3 r×1 $×1 -×4 | 出口:北×2
     id: 'islands', name: '水巷岛链', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 4313, pit: 'water',
     rows: [
       '#####..E...~~~~..E###',
@@ -664,8 +640,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 冰河渡口（第三关 · W码大横幅古渡 23×14 · 建筑一体西岸石埠低台）：
-    // 45m 宽的冰封渡口！西岸筑 5 格长青砖渡口低埠 `+` + 双格宽阶 `//` 俯控双桥与河心跳石 `:`；西北货栈设盲女听风暗墙 `?`。
+    // xp_ferry（冰河渡口）| 23×14 | 1段 | 坑:water | :×2 ?×1 $×1 | 出口:北/西/东
     id: 'xp_ferry', name: '冰河渡口', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6207, time: 'day', weather: 'snow', pit: 'water',
     rows: [
       '#######...E...~~~~~~~~~',
@@ -685,8 +660,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 双闸分水口（第三关 · M码闸楼水网 19×16 · 建筑一体西北高闸楼）：
-    // 西北临水筑青砖高闸楼 `^` + 宽阶 `//` 控闸 `W` 排干北渠 `wwww` 登东北宝岛；东岸与南岸撤掉多余碎台恢复开阔冰岸，南河设跳石 `:`。
+    // xp_sluice（双闸分水口）| 19×16 | 1段 | 坑:water | :×1 W×1 $×1 w×4 | 出口:北/西/东
     id: 'xp_sluice', name: '双闸分水口', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6221, time: 'day', weather: 'snow', pit: 'water',
     rows: [
       '#####...E..~~~~####',
@@ -694,7 +668,7 @@ export const ROOM_MAPS: RoomMap[] = [
       '####..o....wwww..$#',
       'E..........~~~~...#',
       '##.W....j..~~~~~~~~',
-      '###..................'.slice(0, 19),
+      '###................',
       '~~~~~~~===~~~~~~~~~',
       '~~~~~~~===~~~~~~~~~',
       '###........~~.....E',
@@ -708,9 +682,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 冰城瓮道（第三关 · L码纵深瓮城 18×21 · 多阶立体双层冰城台）：
-    // 拆散雷同模板并大幅拓宽！南段护城河宽桥 + 两侧冰墩跳石 `:` 抢滩；北段内瓮城西侧筑二级青砖城台（`+` 前台 → `^` 冰垣高台）置高板 `P`，
-    // 配合东侧砍倒冰柱 `t` 镇住门前压板 `P` 开启东军需库 `G`！
+    // xp_barbican（冰城瓮道）| 18×21 | 2段 | 坑:water | :×2 P×2 $×1 D×3 G×1 | 出口:北/西/东
     id: 'xp_barbican', name: '冰城瓮道', locale: 'xp_wall', kind: 'fight', stages: 2, seed: 6239, time: 'night', weather: 'snow', pit: 'water',
     rows: [
       '#####...E....#####',
@@ -737,8 +709,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 浮桥暗巷（第三关 · S码紧凑水街 15×14 · 纯平地水巷无高台）：
-    // 精悍紧凑的 Z 字寒沼水街！西岸听风暗墙 `?`，东岸长堤远距滑踢火油坛 `!` → `X`，河湾跳石 `:` 飞跃，中岛开阔不挤。
+    // xp_zigzag（浮桥暗巷）| 15×14 | 1段 | 坑:water | :×2 ?×1 X×1 !×1 $×2 | 出口:北/西/东
     id: 'xp_zigzag', name: '浮桥暗巷', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6257, time: 'dusk', weather: 'mist', pit: 'water',
     rows: [
       '###..E..~~~####',
@@ -758,9 +729,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 寒江船栅（第三关 · M码冻港船坞 19×17 · 建筑一体北岸青石码口低台）：
-    // 告别原版左右对称小方块！北岸筑整排 7 格宽临港青石低码口 `+` + 宽阶 `///` 俯瞰江心孤屿，
-    // 从北码口或东西开阔平岸投掷柳叶镖斩断孤屿绳桩 `r` 放下吊桥 `--` 登屿夺宝！
+    // xp_dockyard（寒江船栅）| 19×17 | 1段 | 坑:water | r×1 $×1 -×4 | 出口:北/西/东
     id: 'xp_dockyard', name: '寒江船栅', locale: 'xp_lane', kind: 'fight', stages: 1, seed: 6271, time: 'night', weather: 'snow', pit: 'water',
     rows: [
       '######...E...######',
@@ -783,9 +752,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 雪夜烽台（第三关 · W码横阔城墙长廊 22×15 · 多阶立体双烽台悬钟）：
-    // 彻底拆散雷同 2 段模板！改做单段大横幅雪夜城垣——北壁西、东两翼分筑低烽台 `+` 与高烽台 `^` 悬置铜铃，
-    // 配合中庭铜铃听音登台或飞镖定音解锁西北箭楼 `G`！
+    // xp_bellwall（雪夜烽台）| 22×15 | 1段 | 坑:water | +×5 /×2 b×3 $×1 G×1 | 出口:北/西/东
     id: 'xp_bellwall', name: '雪夜烽台', locale: 'xp_wall', kind: 'fight', stages: 1, seed: 6287, time: 'night', weather: 'clear', pit: 'water',
     low: [[15,2,17,3]],
     rows: [
@@ -835,6 +802,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
+    // yard_3（寒潭小院）| 12×10 | 1段 | 坑:water | 无记号 | 出口:北/东
     id: 'yard_3', name: '寒潭小院', locale: 'xp_lane', kind: 'calm', stages: 1, seed: 6405, time: 'dawn', weather: 'snow', pit: 'water',
     rows: [
       '####.E...~~~',
@@ -852,9 +820,7 @@ export const ROOM_MAPS: RoomMap[] = [
 
   // ================================================================ Region 4 · 锁江 · 乌林 (wl_dock / wl_camp / wl_tower)
   {
-    // 连环战船（第四关 · W码三舰横列 23×14 · 建筑一体架空原木艉楼高甲板）：
-    // 大横幅三舰连环！西舰北端筑架空原木高艉楼 `^` + 宽木舷梯 `//`（透空排桩一眼辨识乌林船楼！），
-    // 江面设浮木跳墩 `:` 跨舰飞跃；东南宝船绳桩 `r` 设于对舷需隔江投镖断绳落跳板 `--`！
+    // wl_chains（连环战船）| 23×14 | 1段 | 坑:water | ^×6 /×2 :×2 r×1 $×1 -×4 | 出口:北/西/东
     id: 'wl_chains', name: '连环战船', locale: 'wl_dock', kind: 'fight', stages: 1, seed: 7109, time: 'night', weather: 'clear', pit: 'water',
     rows: [
       '#######...E..~~~..#####',
@@ -874,9 +840,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 水寨栈桥（第四关 · L码纵深水寨 17×21 · 建筑一体北端架空低栈台）：
-    // 两段净深大幅拉宽！南段净深 10 格（西南木栅 `X` 需将栈桥中段火油坛 `!` 西向滑踢轰开）；
-    // 北段北沿筑整排架空原木低哨栈 `+` + 宽木阶 `///`，告别杂乱双小块。
+    // wl_jetty（水寨栈桥）| 17×21 | 2段 | 坑:water | X×1 !×1 $×1 D×3 | 出口:北/西/东
     id: 'wl_jetty', name: '水寨栈桥', locale: 'wl_dock', kind: 'fight', stages: 2, seed: 7211, time: 'night', weather: 'mist', pit: 'water',
     rows: [
       '######..E...#####',
@@ -903,9 +867,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 乌林大营（第四关 · XL码宏大营盘 21×18 · 建筑一体中军架空点将台）：
-    // 舒展大气的曹军水陆大营！正北筑 6 格宽架空木构「中军点将高台」`^` + 居中 3 格宽木阶 `///`，
-    // 中军校场宽敞开阔；东侧护营水渠设浮木跳墩 `:`，西北帅帐保留盲女听风暗壁 `?`。
+    // wl_barracks（乌林大营）| 21×18 | 1段 | 坑:water | :×1 ?×1 !×1 $×1 | 出口:北/西/东
     id: 'wl_barracks', name: '乌林大营', locale: 'wl_camp', kind: 'fight', stages: 1, seed: 7303, time: 'night', weather: 'clear', pit: 'water',
     rows: [
       '########..E...#######',
@@ -929,9 +891,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 环舰水寨（第四关 · M码环水战船 19×16 · 纯平地甲板无高台）：
-    // 撤掉原版占 10% 空间的南北方块台，让环绕江心残舰的四面甲板畅通无阻；
-    // 江心残舰绳桩 `r` 位于对舷，立于外圈甲板隔江飞镖斩断 `r` 放下跳板 `--` 登舰夺宝！
+    // wl_ring（环舰水寨）| 19×16 | 1段 | 坑:water | r×1 $×1 -×4 | 出口:北/西/东
     id: 'wl_ring', name: '环舰水寨', locale: 'wl_dock', kind: 'fight', stages: 1, seed: 7321, time: 'night', weather: 'clear', pit: 'water',
     rows: [
       '######...E...######',
@@ -953,8 +913,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 火船断链（第四关 · S码紧凑双火船 15×14 · 纯平地跳帮快战无高台）：
-    // 紧张刺激的双列火船跳帮战！西船听风暗舱 `?`，东船长甲板将火油坛 `!` 南踢直撞木栅 `X` 引爆军火舱，江缝设浮木墩 `:` 飞跃！
+    // wl_fireship（火船断链）| 15×14 | 1段 | 坑:water | :×2 ?×1 X×1 !×1 $×2 | 出口:北/西/东
     id: 'wl_fireship', name: '火船断链', locale: 'wl_dock', kind: 'fight', stages: 1, seed: 7339, time: 'night', weather: 'mist', pit: 'water',
     rows: [
       '####..E..~~####',
@@ -974,9 +933,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 江岸屯兵坞（第四关 · M码阔口单段船坞 19×16 · 建筑一体西侧架空低船台）：
-    // 拆散雷同 2 段模板！改为宽阔单段江岸船坞——西侧筑架空低船台 `+` + 宽木梯 `//` 置压板 `P`，
-    // 与东侧船桅立柱 `t` + 平地压板 `P` 联动开启东北军械库 `G`！
+    // wl_drydock（江岸屯兵坞）| 19×16 | 1段 | 坑:water | P×2 $×1 G×1 | 出口:北/西/东
     id: 'wl_drydock', name: '江岸屯兵坞', locale: 'wl_camp', kind: 'fight', stages: 1, seed: 7357, time: 'night', weather: 'clear', pit: 'water',
     rows: [
       '#####....E....#####',
@@ -998,8 +955,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 锁江水门（第四关 · W码横江大水门 22×15 · 多阶立体东岸高闸楼）：
-    // 东岸筑起二级架空木构水门高闸楼（`+` 前木栈 → `^` 高闸楼控闸 `W` 排干西北浸水栈道 `www` 登藏宝楼船），南港宽阔水面设浮木跳墩 `:`！
+    // wl_sluice（锁江水门）| 22×15 | 1段 | 坑:water | :×2 W×1 $×1 w×3 | 出口:北/西/东
     id: 'wl_sluice', name: '锁江水门', locale: 'wl_dock', kind: 'fight', stages: 1, seed: 7373, time: 'night', weather: 'clear', pit: 'water',
     rows: [
       '######~~~....E...#####',
@@ -1020,8 +976,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 赤壁鼓台（第四关 · L码纵深双段鼓营 18×21 · 多阶立体双层战鼓台）：
-    // 大幅拓宽两段战鼓营！南段净深 9 格宽阔校场无挡路方块；北段正北筑起二级架空木构战鼓台（`+` 前鼓台 + `///` 广木阶 → `^` 主帅高鼓台），三音战钟开西帅帐 `G`！
+    // wl_drumcamp（赤壁鼓台）| 18×21 | 2段 | 坑:无(声明water) | b×3 $×1 D×3 G×1 | 出口:北/东
     id: 'wl_drumcamp', name: '赤壁鼓台', locale: 'wl_camp', kind: 'fight', stages: 2, seed: 7391, time: 'night', weather: 'mist', pit: 'water',
     rows: [
       '######...E...#####',
@@ -1078,6 +1033,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
+    // yard_4（泊船小栈）| 12×10 | 1段 | 坑:water | 无记号 | 出口:北/东
     id: 'yard_4', name: '泊船小栈', locale: 'wl_dock', kind: 'calm', stages: 1, seed: 7507, time: 'night', weather: 'clear', pit: 'water',
     rows: [
       '####.E...~~~',
@@ -1095,8 +1051,7 @@ export const ROOM_MAPS: RoomMap[] = [
 
   // ================================================================ Region 5 · 许都雪 · 崔府 (cx_court / cx_gallery / cx_vault)
   {
-    // 三进书院（第五关 · L码纵深雪院 17×22 · 建筑一体白玉讲堂高台）：
-    // 南段净深 9 格清雅平雪庭（无碎台）；北段净深 11 格，北侧整排覆雪白玉讲堂高台 `^` + 居中 3 格宽阶 `///`，三音编钟疏朗分置，听音开东藏书阁 `G`！
+    // cx_study（三进书院）| 17×22 | 2段 | 坑:无 | b×3 $×1 D×3 G×2 | 出口:北/西
     id: 'cx_study', name: '三进书院', locale: 'cx_court', kind: 'fight', stages: 2, seed: 8101, time: 'night', weather: 'snow',
     rows: [
       '#####..E..#######',
@@ -1124,8 +1079,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 回廊雪园（第五关 · W码大横幅园林 23×15 · 建筑一体北岸覆雪白玉低榭）：
-    // 45m 宽雅致雪园！北岸临池筑 7 格宽覆雪白玉低榭 `+` + 宽阶 `///`，南岸回归舒展平廊；西岸水闸 `W` 排干 `ww` 登池心雪亭，东池太湖跳石 `:`！
+    // cx_garden（回廊雪园）| 23×15 | 1段 | 坑:water | :×2 W×1 $×1 w×2 | 出口:北/西/东
     id: 'cx_garden', name: '回廊雪园', locale: 'cx_gallery', kind: 'fight', stages: 1, seed: 8209, time: 'night', weather: 'snow', pit: 'water',
     rows: [
       '########...E.....######',
@@ -1146,8 +1100,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 深宅夹道（第五关 · S码紧凑雪巷 15×14 · 纯平地暗战无高台）：
-    // 清冷利落的崔府深宅夹道！西北粉墙听风暗壁 `?`，东南内库 `G` 用庭柱 `t` 倒压南板 `P` + 疾步踩北板 `P` 解锁，小巧无冗余台子！
+    // cx_alley（深宅夹道）| 15×14 | 1段 | 坑:无 | ?×1 P×2 $×2 G×3 | 出口:北/西/东
     id: 'cx_alley', name: '深宅夹道', locale: 'cx_gallery', kind: 'fight', stages: 1, seed: 8307, time: 'night', weather: 'mist',
     rows: [
       '#####..E...####',
@@ -1167,8 +1120,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 竹林曲径（第五关 · L码纵深雪竹园 17×21 · 纯平地双段竹园无高台）：
-    // 疏朗通透的两段雪竹曲径！南园净深 9 格（东壁听风暗粉墙 `?`），北园净深 10 格（东口远距滑踢火油坛 `!` 顺雪径西轰木栅 `X`）。
+    // cx_bamboo（竹林曲径）| 17×21 | 2段 | 坑:无 | ?×1 X×1 !×1 $×2 D×3 | 出口:北/西
     id: 'cx_bamboo', name: '竹林曲径', locale: 'cx_gallery', kind: 'fight', stages: 2, seed: 8321, time: 'night', weather: 'snow',
     rows: [
       '###..E......#####',
@@ -1195,8 +1147,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 九曲冰池（第五关 · XL码阔大雪园 21×18 · 多阶立体西岸观池双层水阁）：
-    // 彻底解决原版 13% 高台拥堵！环池雪廊四面扩宽至 4 格，仅在西岸建一座雅致二级观池水阁（`+` 白玉前廊 → `^` 闸阁控 `W` 退水露 `ww` 暗阶登池心亭），东池太湖跳石 `:`！
+    // cx_lotus（九曲冰池）| 21×18 | 1段 | 坑:water | +×3 /×2 :×1 W×1 $×1 w×6 | 出口:北/西/东
     id: 'cx_lotus', name: '九曲冰池', locale: 'cx_gallery', kind: 'fight', stages: 1, seed: 8339, time: 'night', weather: 'snow', pit: 'water',
     low: [[2,6,3,7]],
     rows: [
@@ -1221,9 +1172,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 闻声藏经院（第五关 · M码雅致单段雪庭 19×16 · 建筑一体北壁白玉藏经台）：
-    // 拆散雷同 2 段模板！改做单段开阔雪庭藏经院——北壁筑整排覆雪白玉藏经高台 `^` + 宽阶 `//` 悬钟，
-    // 西侧寒渠对岸悬一钟（跃渠或飞镖鸣响），配合庭心铜铃三音开东藏经阁 `G`！
+    // cx_archive（闻声藏经院）| 19×16 | 1段 | 坑:water | b×3 $×1 G×2 | 出口:北/西
     id: 'cx_archive', name: '闻声藏经院', locale: 'cx_court', kind: 'fight', stages: 1, seed: 8357, time: 'night', weather: 'clear', pit: 'water',
     rows: [
       '#####...E.....#####',
@@ -1245,8 +1194,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 雪榭断桥（第五关 · M码观雪水庭 19×17 · 建筑一体西岸观雪白玉低榭）：
-    // 西岸筑 5 格宽白玉观雪低榭 `+` + 宽阶 `//` 隔塘对望东北雪榭孤岛，投掷柳叶镖斩断绳桩 `r` 放吊桥 `--`，南塘太湖跳石 `:` 轻功渡水。
+    // cx_pavilion（雪榭断桥）| 19×17 | 1段 | 坑:water | :×1 r×1 $×1 -×4 | 出口:北/西/东
     id: 'cx_pavilion', name: '雪榭断桥', locale: 'cx_gallery', kind: 'fight', stages: 1, seed: 8371, time: 'night', weather: 'mist', pit: 'water',
     rows: [
       '######...E...~~####',
@@ -1269,9 +1217,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 外府刀库（第五关 · W码宏阔横庭 22×15 · 多阶立体西翼双层白玉月台）：
-    // 告别原版 11% 高台拥挤！大横幅展开放大庭院；东翼盲女听风暗粉墙 `?`；
-    // 西翼武库 `G` 外设二级白玉月台（`+` 低月台 → `^` 高月台置高板 `P`），与中庭立柱 `t` + 低板 `P` 联动开库！
+    // cx_vault_wing（外府刀库）| 22×15 | 1段 | 坑:无 | ?×1 P×2 $×2 G×1 | 出口:北/西/东
     id: 'cx_vault_wing', name: '外府刀库', locale: 'cx_court', kind: 'fight', stages: 1, seed: 8389, time: 'night', weather: 'snow',
     rows: [
       '######....E.....######',
@@ -1320,6 +1266,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
+    // yard_5（梅雪偏院）| 12×10 | 1段 | 坑:无 | 无记号 | 出口:北/东
     id: 'yard_5', name: '梅雪偏院', locale: 'cx_court', kind: 'calm', stages: 1, seed: 8501, time: 'night', weather: 'snow',
     rows: [
       '#####.E..###',
@@ -1337,7 +1284,7 @@ export const ROOM_MAPS: RoomMap[] = [
 
   // ================================================================ 北一 · 荒驿官道 (nr1_post / nr1_yard)
   {
-    // 荒驿官道（19×15 · 塞北官道驿站 + 跨沟跳石 + 火油炸捉夫木栅密室）
+    // nr1_post_road（荒驿官道）| 19×15 | 1段 | 坑:ditch | :×2 X×1 !×1 $×1 | 出口:北/西/东
     id: 'nr1_post_road', name: '荒驿官道', locale: 'nr1_post', kind: 'fight', stages: 1, seed: 9101, time: 'dusk', weather: 'mist', pit: 'ditch',
     rows: [
       '######...E...######',
@@ -1358,7 +1305,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 捉夫木栅营（17×16 · 两段推进 + 西北空心墙密藏 + 宽阔前后双演武院）
+    // nr1_stockade（捉夫木栅营）| 17×16 | 2段 | 坑:无(声明ditch) | ?×1 $×1 D×3 | 出口:北/东
     id: 'nr1_stockade', name: '捉夫木栅营', locale: 'nr1_post', kind: 'fight', stages: 2, seed: 9117, time: 'dusk', weather: 'mist', pit: 'ditch',
     rows: [
       '#####...E...#####',
@@ -1401,7 +1348,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 北一歇脚寻踪院 · 荒驿残火（15×12 · 赵云主线登场）
+    // nr1_calm（荒驿残火院）| 15×12 | 1段 | 坑:无 | 无记号 | 出口:北/东
     id: 'nr1_calm', name: '荒驿残火院', locale: 'nr1_post', kind: 'calm', stages: 1, seed: 9199, time: 'dusk', weather: 'mist',
     rows: [
       '#####..E..#####',
@@ -1421,7 +1368,7 @@ export const ROOM_MAPS: RoomMap[] = [
 
   // ================================================================ 北二 · 毒雾药坞 (nr2_mire / nr2_kiln)
   {
-    // 毒沼浮栈（19×15 · 碧绿毒沼 pit: 'poison' + 跳石捷径 + 对岸飞镖斩绳落吊桥取秘藏）
+    // nr2_poison_mire（毒沼浮栈）| 19×15 | 1段 | 坑:poison | :×3 r×1 $×1 -×2 | 出口:北×2
     id: 'nr2_poison_mire', name: '毒沼浮栈', locale: 'nr2_mire', kind: 'fight', stages: 1, seed: 9203, time: 'night', weather: 'mist', pit: 'poison',
     rows: [
       '####..E...~~~~..E##',
@@ -1442,7 +1389,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 丹炉高台（19×15 · 西北炼丹低台 + 开闸排毒沼 W+www 封死秘宝岛）
+    // nr2_alchemy_terrace（丹炉高台）| 19×15 | 1段 | 坑:poison | +×4 /×1 W×1 $×1 w×4 | 出口:北×2
     id: 'nr2_alchemy_terrace', name: '丹炉高台', locale: 'nr2_mire', kind: 'fight', stages: 1, seed: 9221, time: 'night', weather: 'mist', pit: 'poison',
     rows: [
       '#####..E....E..####',
@@ -1484,7 +1431,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 北二歇脚寻踪院 · 毒谷药碑（15×12 · 华佗主线登场）
+    // nr2_calm（毒谷药碑院）| 15×12 | 1段 | 坑:poison | 无记号 | 出口:北/东
     id: 'nr2_calm', name: '毒谷药碑院', locale: 'nr2_mire', kind: 'calm', stages: 1, seed: 9299, time: 'night', weather: 'mist', pit: 'poison',
     rows: [
       '#####..E...~~~~',
@@ -1504,7 +1451,7 @@ export const ROOM_MAPS: RoomMap[] = [
 
   // ================================================================ 北三 · 铁甲军寨 (nr3_camp / nr3_forge)
   {
-    // 铁甲连营（17×16 · 两段式虎贲辕门 + 压板偏库 P+G + 宽敞双院）
+    // nr3_iron_gate（铁甲连营）| 17×16 | 2段 | 坑:无(声明molten) | P×1 $×1 D×3 G×1 | 出口:北/西
     id: 'nr3_iron_gate', name: '铁甲连营', locale: 'nr3_camp', kind: 'fight', stages: 2, seed: 9307, time: 'night', weather: 'clear', pit: 'molten',
     rows: [
       '#####...E...#####',
@@ -1526,7 +1473,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 百辟刀库（19×15 · 熔兵炭坑跳石 + 三铜铃 b 开藏兵库 G，彻底消除孤立死格）
+    // nr3_arsenal（百辟刀库）| 19×15 | 1段 | 坑:molten | :×2 b×3 $×1 G×1 | 出口:北/东
     id: 'nr3_arsenal', name: '百辟刀库', locale: 'nr3_camp', kind: 'fight', stages: 1, seed: 9331, time: 'night', weather: 'clear', pit: 'molten',
     rows: [
       '#####...E...#######',
@@ -1568,7 +1515,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 北三歇脚院 · 辕门演武坪（15×12 · 张辽主线登场）
+    // nr3_calm（辕门演武坪）| 15×12 | 1段 | 坑:无 | 无记号 | 出口:北/东
     id: 'nr3_calm', name: '辕门演武坪', locale: 'nr3_camp', kind: 'calm', stages: 1, seed: 9399, time: 'night', weather: 'clear',
     rows: [
       '#####..E..#####',
@@ -1588,7 +1535,7 @@ export const ROOM_MAPS: RoomMap[] = [
 
   // ================================================================ 北四 · 函谷雪关 (nr4_pass / nr4_board)
   {
-    // 函谷绝壁道（19×15 · 雪沟绝壁 + 断索吊桥 r/-- + 雄关高台）
+    // nr4_hangu_wall（函谷绝壁道）| 19×15 | 1段 | 坑:ditch | ^×4 /×1 r×1 $×1 -×4 | 出口:北×2
     id: 'nr4_hangu_wall', name: '函谷绝壁道', locale: 'nr4_pass', kind: 'fight', stages: 1, seed: 9409, time: 'night', weather: 'snow', pit: 'ditch',
     rows: [
       '~~~~..E....E..~~~~~',
@@ -1609,7 +1556,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 玄台棋阵（19×15 · 黑白雄关阔庭 + 暗室空心墙 ?）
+    // nr4_chess_court（玄台棋阵）| 19×15 | 1段 | 坑:无(声明ditch) | ?×1 $×1 | 出口:北/东
     id: 'nr4_chess_court', name: '玄台棋阵', locale: 'nr4_pass', kind: 'fight', stages: 1, seed: 9437, time: 'night', weather: 'snow', pit: 'ditch',
     rows: [
       '######...E...######',
@@ -1651,7 +1598,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // 北四歇脚院 · 函谷雪亭（15×12 · 夏侯惇主线登场）
+    // nr4_calm（函谷雪亭）| 15×12 | 1段 | 坑:无 | 无记号 | 出口:北/东
     id: 'nr4_calm', name: '函谷雪亭', locale: 'nr4_pass', kind: 'calm', stages: 1, seed: 9499, time: 'night', weather: 'snow',
     rows: [
       '#####..E..#####',
