@@ -38,8 +38,9 @@ export const ULT_END = {
   /** still = the long quiet in the lunge; mouth = the blade upright over the left hand; click */
   blunt: { still: 0.64, gather: 1.02, mouth: 1.30, click: 1.60 },
   /** after the click: the shot stays on her (`hold`; nothing is read for `lock`), then the camera goes home while she eases
-   *  (`rise`), stays as she is a little (`linger`) and goes back to the idle (`back`). From `lock` on anything pressed ends it. */
-  hold: 0.70, lock: 0.45, rise: 0.45, linger: 0.75, back: 0.40,
+   *  (`rise`), stays as she is a little (`linger`) and goes back to the idle (`back`). From `lock` on anything pressed ends it.
+   *  (On the closing clock, which the click's own hit-stop — `stop` real seconds — holds still: about 0.7 s and 0.45 s of real time.) */
+  stop: 0.15, hold: 0.55, lock: 0.30, rise: 0.45, linger: 0.75, back: 0.40,
 };
 export const ultEndLen = (w: UltBlade) => ULT_END[w].click + ULT_END.hold + ULT_END.rise + ULT_END.linger + ULT_END.back;
 
@@ -118,6 +119,18 @@ function knee(L: LegLen, drop: number, th: number, splay: number, heel: number) 
   return { k: Math.max(0.03, Math.acos(clamp(1 - d / L.S, -1, 1)) - th), lift };
 }
 
+/** the fine heroine's thigh / shin (m) — for laying out the keys' stances (the knees are solved again on the real model) */
+const T0 = 0.35, S0 = 0.28;
+/** the leading leg's thigh for hips `drop` lower with the shin `shin` off upright (the foot planted ahead, the knee over it) */
+const lead = (drop: number, shin = 0.08) => -Math.acos(clamp(1 - (drop - S0 * (1 - Math.cos(shin))) / T0, -1, 1));
+/** the trailing leg's thigh for hips `drop` lower with the knee kept `bend` (a long back leg); heel = its heel lift */
+function trail(drop: number, bend = 0.2, heel = 0) {
+  const need = drop + (heel > 0 ? ANKLE_H * (Math.cos(heel) - 1) + TOE_R * Math.sin(heel) : 0);
+  let lo = 0, hi = 1.5;
+  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (T0 * (1 - Math.cos(m)) + S0 * (1 - Math.cos(m + bend)) < need) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+
 const _keyOut = { drop: 0, tL: 0, tR: 0, pL: 0, pR: 0, heelL: 0, heelR: 0, outL: 0, outR: 0 };
 const num = (v: number | undefined, d = 0) => v ?? d;
 /** the key poses blended into a Pose + X. The body runs as a wave: the legs and hips a little ahead of the clock, the chest on
@@ -155,11 +168,11 @@ const ZERO3: V3T = [0, 0, 0];
 /** the beat only she has. u = seconds since the click. The brim dips with the click; a moment later the head comes up a little
  *  and cants — one ear turned to what is behind her — and stays; once the last of them is down (≈ `ease` s) it lets go.
  *  turn: + = toward her left shoulder; cant: + = toward her right */
-function listen(X: UltX, P: Pose, u: number, o: { dip: number; turn: number; cant: number; lift?: number; from?: number; ease?: number }) {
+function listen(X: UltX, P: Pose, u: number, o: { dip: number; turn: number; cant: number; lift?: number; from?: number; ramp?: number; ease?: number }) {
   if (u <= 0) return;
-  const from = o.from ?? 0.16, ease = o.ease ?? ULT_END.hold + 0.25;
+  const from = o.from ?? 0.03, ease = o.ease ?? ULT_END.hold + 0.25;
   const dip = Math.exp(-u * 5.5) * Math.sin(Math.min(1, u / 0.07) * Math.PI / 2);
-  const on = sm(from, from + 0.26, u) * (1 - 0.75 * sm(ease, ease + 0.5, u));
+  const on = sm(from, from + (o.ramp ?? 0.22), u) * (1 - 0.75 * sm(ease, ease + 0.5, u));
   P.nx += o.dip * dip;
   X.hdx += -(o.lift ?? 0.06) * on; X.hdy += o.turn * on; X.hdz += o.cant * on;
 }
@@ -185,26 +198,26 @@ function fadeOut(I: Pose, P: Pose, X: UltX, t: number, click: number): Pose {
 // ------------------------------------------------------------------------------------------------------------ 寒山旧刀
 // (the blade's line when it lies at the left hip: back, a little out and down — outside the hip and the thigh; user 11-17:
 // 「右手持刀把刀刃别在左腿胯部外侧……左手手掌轻轻扶刃」)
-const HS_E = -0.20, HS_Y = 2.50, HS_R = -0.85;
-const HS_MOUTH: V3T = [0.325, 0.075, 0.015];   // the left hand's place at the hip (hips frame): the scabbard's mouth
+const HS_E = 0.30, HS_Y = 2.42, HS_R = -0.85;
+const HS_MOUTH: V3T = [0.335, 0.105, -0.005];   // the left hand's place at the hip (hips frame): the scabbard's mouth
 const HS_COIL: Key = {
-  drop: 0.06, tL: 0.30, tR: -0.42, outL: 0.35, hy: 0.30, sy: 0.50, sx: 0.04, nx: -0.06, ny: -0.55,
+  drop: 0.07, tR: lead(0.07), tL: trail(0.07), outL: 0.35, hy: 0.30, sy: 0.50, sx: 0.04, nx: -0.06, ny: -0.55,
   rg: [0.16, 0.44, 0.16], rf: 2, rp: [-0.7, -0.5, 0.4], eR: 1.0, yR: 2.5, rR: -0.2,
   lg: [0.30, 0.10, 0.0], lf: 1, lp: [0.9, -0.1, -0.5], lift: 0.9, flut: 0.8,
 };
 const HS_FLICK: Key = {
-  drop: 0.15, tL: 0.48, tR: -0.82, heelL: 0.32, outL: 0.25, hy: -0.34, sy: -0.40, sx: 0.24, sz: -0.05, nx: 0.08, ny: 0.62,
-  rg: [-0.60, 0.66, 0.26], rf: 0, rp: [-0.6, 0.5, -0.7], eR: -0.60, yR: -0.98, rR: -0.5,
+  drop: 0.18, tR: lead(0.18), tL: trail(0.18, 0.16, 0.32), heelL: 0.32, outL: 0.25, hy: -0.34, sy: -0.40, sx: 0.26, sz: 0.05, nx: 0.08, ny: 0.62,
+  rg: [-0.60, 0.62, 0.30], rf: 0, rp: [-0.6, 0.5, -0.7], eR: -0.60, yR: -0.98, rR: -0.5,
   lg: [0.30, 0.09, -0.02], lf: 1, lp: [0.9, 0.1, -0.5], lift: 1.35, flut: 1.1,
 };
-const HS_REST: Key = { ...HS_FLICK, drop: 0.14, tR: -0.78, sx: 0.21, rg: [-0.57, 0.68, 0.25], eR: -0.56, yR: -0.94, lift: 0.7, flut: 0.6 };
+const HS_REST: Key = { ...HS_FLICK, drop: 0.165, tR: lead(0.165), tL: trail(0.165, 0.16, 0.32), sx: 0.23, rg: [-0.57, 0.64, 0.29], eR: -0.56, yR: -0.94, lift: 0.7, flut: 0.6 };
 const HS_SEAT: Key = {
-  drop: 0.09, tL: 0.36, tR: -0.58, outL: 0.55, hy: 0.12, sy: 0.46, sx: 0.17, nx: 0.10, ny: -0.20,
-  rg: [0.70, 0, 0], rf: 4, rp: [-0.9, -0.2, 0.1], eR: HS_E, yR: HS_Y, rR: HS_R,
-  lg: HS_MOUTH, lf: 1, lp: [0.8, 0.0, -0.7], lift: 0.6, flut: 0.5,
+  drop: 0.13, tR: lead(0.13), tL: trail(0.13), outL: 0.6, hy: 0.10, sy: 0.20, sx: 0.16, sz: -0.04, nx: -0.06, ny: -0.06,
+  rg: [0.70, 0, 0], rf: 4, rp: [-0.9, -0.1, 0.3], eR: HS_E, yR: HS_Y, rR: HS_R,
+  lg: HS_MOUTH, lf: 1, lp: [0.7, 0.2, -0.9], lift: 0.6, flut: 0.5,
 };
-const HS_HOME: Key = { ...HS_SEAT, drop: 0.11, hy: 0.15, sy: 0.54, sx: 0.19, nx: 0.16, ny: -0.24, rg: [0.19, 0, 0], rp: [-0.9, -0.3, -0.1], lift: 0.5, flut: 0.45 };
-const HS_UP: Key = { ...HS_HOME, drop: 0.045, tL: 0.24, tR: -0.40, hy: 0.10, sy: 0.38, sx: 0.07, nx: 0.04, ny: -0.14, lift: 0.4, flut: 0.35 };
+const HS_HOME: Key = { ...HS_SEAT, drop: 0.17, tR: lead(0.17), tL: trail(0.17), hy: 0.12, sy: 0.22, sx: 0.15, cx: -0.04, sz: -0.06, nx: 0.12, ny: -0.08, rg: [0.19, 0, 0], rp: [-0.9, 0.1, 0.2], lift: 0.5, flut: 0.45 };
+const HS_UP: Key = { ...HS_HOME, drop: 0.06, tR: lead(0.06), tL: trail(0.06), hy: 0.08, sy: 0.16, sx: 0.07, sz: -0.02, nx: -0.02, ny: -0.04, lift: 0.4, flut: 0.35 };
 const HS = ULT_END.hanshan;
 const HS_BEATS: Beat[] = [
   { t: 0, key: HS_COIL, ease: 'hold' },
@@ -222,12 +235,12 @@ function hanshan(I: Pose, t: number, X: UltX, L: LegLen): Pose {
   const P = play(HS_BEATS, t, I, X, L);
   if (u > 0) {
     // 「咔」: the hips drop a hand's breadth and ride back; the hat's brim comes down with it
-    const sink = 0.05 * Math.exp(-u * 6.5) * Math.cos(u * 13);
-    const d = knee(L, 0.11 + sink, P.tL, P.pL, 0).k - knee(L, 0.11, P.tL, P.pL, 0).k, e = knee(L, 0.11 + sink, P.tR, P.pR, 0).k - knee(L, 0.11, P.tR, P.pR, 0).k;
+    const sink = 0.05 * Math.exp(-u * 6.5) * Math.cos(u * 13), D = HS_HOME.drop;
+    const d = knee(L, D + sink, P.tL, P.pL, 0).k - knee(L, D, P.tL, P.pL, 0).k, e = knee(L, D + sink, P.tR, P.pR, 0).k - knee(L, D, P.tR, P.pR, 0).k;
     const w = 1 - sm(ULT_END.hold, ULT_END.hold + 0.2, u);
     P.kL += d * w; P.kR += e * w;
   }
-  listen(X, P, u, { dip: 0.20, turn: 0.42, cant: -0.20 });
+  listen(X, P, u, { dip: 0.07, turn: 0.40, cant: -0.14, lift: 0.24 });
   breathe(P, u); letGo(P, u, ULT_END.hold - 0.1);
   return fadeOut(I, P, X, t, HS.click);
 }
