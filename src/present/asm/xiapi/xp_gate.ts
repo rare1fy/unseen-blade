@@ -159,7 +159,7 @@ const FILLER: Group[] = commonFiller('xg');
 function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   if (f.arena?.shape?.fixed?.id === 'baimen') {
     // Broad Xiapi city-wall rampart top (stops cleanly at PLAY.z0 - 8 so the 8.5m city-wall cliff drops into the flooded city below!)
-    // Cool wet slate-grey bricks ONE tone brighter than the dark blue-grey floodwater so poison green & frost cyan pop!
+    // Medium-bright cool limestone-grey wall bricks (+1 stop brighter than v1, cleanly separated from deep ink-blue floodwater AND bright white White Gate Tower!)
     const zMin = M(PLAY.z0) - 8;
     const zMax = M(AREA.z1 + 5);
     const xMin = M(AREA.x0 - 8), xMax = M(AREA.x1 + 8);
@@ -170,17 +170,20 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
       const inWall = x >= PLAY.x0 && x <= PLAY.x1 && z >= PLAY.z0 && z <= PLAY.z1;
       let col: number;
       if (!inWall) {
-        col = Z < M(PLAY.z0) ? 0x454f57 : 0x4a545d;
+        col = Z < M(PLAY.z0) ? 0x5c6874 : 0x626f7b;
       } else {
-        // Central War-Drum Dais Island (c6..14, r7..11 -> x in [-8.82..+8.82], z in [-4.90..+4.90]) gets a crisp dressed-granite border!
-        const onDais = x >= -8.82 && x <= 8.82 && z >= -4.90 && z <= 4.90;
-        const daisRim = onDais && (Math.abs(Math.abs(x) - 8.82) < 0.35 || Math.abs(Math.abs(z) - 4.90) < 0.35);
-        // Ceremonial stone runner along central axis (|x| < 1.9)
-        const onAxis = Math.abs(x) < 1.95;
-        if (daisRim) col = 0x7b8994;
-        else if (onDais) col = slabs(X, Z, 22, 20, 0x677580, 0x4b5660);
-        else if (onAxis) col = slabs(X, Z, 18, 24, 0x6b7882, 0x4e5962);
-        else col = slabs(X, Z, 24, 20, 0x5c6872, 0x434d56);
+        // Raised dry masonry zones: Tower Podium (c5..12, r3..5), Central Drum Dais (c5..11, r8..12), East Rampart (c14..19, r8..12)
+        const onPodium = x >= -10.78 && x <= 4.90 && z >= -12.74 && z <= -6.86;
+        const onDrumDais = x >= -10.78 && x <= 2.94 && z >= -2.94 && z <= 6.86;
+        const onEastRampart = x >= 6.86 && x <= 18.62 && z >= -2.94 && z <= 6.86;
+        const podiumRim = onPodium && (Math.abs(x + 10.78) < 0.30 || Math.abs(x - 4.90) < 0.30 || Math.abs(z + 6.86) < 0.30);
+        const daisRim = onDrumDais && (Math.abs(x + 10.78) < 0.30 || Math.abs(x - 2.94) < 0.30 || Math.abs(z + 2.94) < 0.30 || Math.abs(z - 6.86) < 0.30);
+        const eastRim = onEastRampart && (Math.abs(x - 6.86) < 0.30 || Math.abs(z + 2.94) < 0.30 || Math.abs(z - 6.86) < 0.30);
+        if (podiumRim || daisRim || eastRim) col = 0xa2b2be;
+        else if (onPodium) col = slabs(X, Z, 20, 20, 0x8e9da8, 0x6a7884);
+        else if (onDrumDais) col = slabs(X, Z, 22, 20, 0x8897a3, 0x667480);
+        else if (onEastRampart) col = slabs(X, Z, 24, 20, 0x82919d, 0x616f7b);
+        else col = slabs(X, Z, 24, 20, 0x7c8b97, 0x5d6b77);
       }
       w.set(X, -1, Z, col);
     }
