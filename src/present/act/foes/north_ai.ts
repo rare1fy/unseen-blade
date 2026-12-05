@@ -230,6 +230,12 @@ class GoPieceBolt extends Arrow {
 }
 
 // ------------------------------------------------------------------ 5. 通用辅助
+function endStrike(f: Foe, dur = 0.18) {
+  f.tele?.flash();
+  for (const e of f.extra) e.t.flash();
+  setFoeState(f, 'strike', dur);
+}
+
 function approach(f: Foe, w: FoeWorld, dt: number, dist: number, dir: THREE.Vector3, yawTo: number, wantMin: number, wantMax: number, spdMul = 1) {
   if (dist > wantMax) steerFoe(f, dir.clone(), f.d.speed * spdMul, dt, yawTo);
   else if (dist < wantMin) steerFoe(f, dir.clone().multiplyScalar(-1), f.d.speed * 0.55, dt, yawTo, true);
@@ -384,6 +390,7 @@ FOE_AI.nr_blowdart = {
     }
     fxSparks(f.pos.clone().setY(1.2), 0x52f082, 6, 3.0);
     cue('dartThrow', 0.65);
+    endStrike(f);
     return true;
   },
   recover: () => 1.05,
@@ -600,11 +607,13 @@ FOE_AI.nr1_boss = {
         w.hurtHero(dmgOf(11), f.pos.clone(), f);
         cue('wallSlam', 0.7);
       }
+      endStrike(f);
       return true;
     }
     if (f.atk === 'fireOrder') {
       lifengFireLane(f, w, f.phase > 1);
       cue('warHorn', 0.7);
+      endStrike(f);
       return true;
     }
     if (f.atk === 'lowWhirl') {
@@ -791,6 +800,7 @@ FOE_AI.nr2_boss = {
         w.arrows.push(new VenomOrb(f.pos.clone().setY(1.15), f.yaw + sp, dmgOf(14), 12));
       }
       fxSparks(f.pos.clone().setY(1.2), 0x52f88c, 12, 4.0); cue('magic', 0.78);
+      endStrike(f);
       return true;
     }
     if (f.atk === 'needleFan') {
@@ -800,6 +810,7 @@ FOE_AI.nr2_boss = {
         w.arrows.push(new Arrow(f.pos.clone().setY(1.15), f.yaw + sp, dmgOf(10), 12.2));
       }
       fxSparks(f.pos.clone().setY(1.2), 0x52f282, 10, 4.2); cue('needleZing', 0.8);
+      endStrike(f);
       return true;
     }
     if (f.atk === 'venomBurst') {
@@ -1126,6 +1137,7 @@ FOE_AI.nr4_boss = {
       xieGridCut(f, w, vertical);
       if (f.phase >= 3) xieGridCut(f, w, !vertical);
       cue('bladeChorus', 0.72);
+      endStrike(f);
       return true;
     }
     if (f.atk === 'fanShove') {
@@ -1146,6 +1158,7 @@ FOE_AI.nr4_boss = {
     if (f.atk === 'dualStones') {
       xieDualStones(f, w, f.phase >= 2 ? 4 : 3);
       cue('bladeRing', 0.8);
+      endStrike(f);
       return true;
     }
     if (f.atk === 'gridSlash') {

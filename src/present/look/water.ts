@@ -419,6 +419,69 @@ export function createWaterMesh(
   return m;
 }
 
+/** Build ONE merged water mesh covering multiple horizontal rectangles (cuts 9-12 separate poison/water draw calls down to 1). */
+export function createMergedWaterMesh(
+  rects: ReadonlyArray<{ x0: number; z0: number; x1: number; z1: number }>,
+  y: number,
+  color: THREE.ColorRepresentation,
+  opts: WaterOpts & { emissive?: THREE.ColorRepresentation; opacity?: number } = {},
+): THREE.Mesh | null {
+  if (!rects.length) return null;
+  const kind: WaterKind = opts.kind ?? 'water';
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const pos: number[] = [], nrm: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (const r of rects) {
+    const w = r.x1 - r.x0, d = r.z1 - r.z0;
+    if (w <= 0.02 || d <= 0.02) continue;
+    minX = Math.min(minX, r.x0); maxX = Math.max(maxX, r.x1);
+    minZ = Math.min(minZ, r.z0); maxZ = Math.max(maxZ, r.z1);
+    const sx = kind === 'puddle' ? 1 : Math.max(1, Math.min(14, Math.round(w / 1.8)));
+    const sz = kind === 'puddle' ? 1 : Math.max(1, Math.min(14, Math.round(d / 1.8)));
+    const base = pos.length / 3;
+    for (let j = 0; j <= sz; j++) {
+      const tz = j / sz, z = r.z0 + d * tz;
+      for (let i = 0; i <= sx; i++) {
+        const tx = i / sx, x = r.x0 + w * tx;
+        pos.push(x, y, z);
+        nrm.push(0, 1, 0);
+        uv.push(tx, 1 - tz);
+      }
+    }
+    const row = sx + 1;
+    for (let j = 0; j < sz; j++) {
+      for (let i = 0; i < sx; i++) {
+        const a = base + j * row + i;
+        const b = a + 1;
+        const c = a + row;
+        const e = c + 1;
+        idx.push(a, c, b, b, c, e);
+      }
+    }
+  }
+  if (!idx.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  const col = new THREE.Color(color);
+  const emissive = opts.emissive !== undefined ? new THREE.Color(opts.emissive) : col.clone().multiplyScalar(kind === 'poison' ? 0.45 : 0.18);
+  const mat = attachWater(new THREE.MeshStandardMaterial({
+    color: col,
+    emissive,
+    roughness: kind === 'puddle' ? 0.12 : 0.18,
+    metalness: kind === 'puddle' ? 0.25 : 0.12,
+    transparent: true,
+    opacity: opts.opacity ?? (kind === 'puddle' ? 0.42 : kind === 'poison' ? 0.94 : 0.88),
+    depthWrite: kind !== 'puddle',
+  }), { ...opts, kind, width: Math.max(1, maxX - minX), depth: Math.max(1, maxZ - minZ) });
+  const m = new THREE.Mesh(geo, mat);
+  m.renderOrder = kind === 'river' ? 1 : 2;
+  m.receiveShadow = true;
+  m.userData.waterKind = kind;
+  return m;
+}
+
 /**
  * Generate a lightweight 128x128 shoreline signed-distance DataTexture from the stage's solid terrain meshes
  * (anything rising above waterY - 0.08m: stone canal walls, bridge pilings, stepping stones, dock piers, ship hulls).

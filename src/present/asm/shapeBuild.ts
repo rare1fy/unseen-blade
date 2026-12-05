@@ -10,7 +10,7 @@ import { FloorGrid, FLOOR, OUT, PIT, LOW_PLAT_H, PLAT_H, type PitKind, type Plat
 import { wallPiece, gateFrame, southGateFrame, WALL, SOUTH_WALL_H, wallHOf, type ArenaPlan, type WallStyle } from './arena';
 import { castPit } from './luoyang/molten';
 import { LY, palaceWall, frame } from './luoyang/ly_kit';
-import { createWaterMesh } from '../look/water';
+import { createWaterMesh, createMergedWaterMesh } from '../look/water';
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -233,14 +233,23 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   }
   const flood = sp.fixed?.id === 'fallen_hall' ? sp.pits.find(p => p.kind === 'flood') : undefined;
   const moltenPits = sp.pits.filter(p => p.kind === 'molten');
+  const poisonPits = sp.pits.filter(p => p.kind === 'poison');
   const waterPits = sp.fixed?.id === 'baimen' ? sp.pits.filter(p => p.kind === 'water') : undefined;
+  const poisonSurfRects: Rect[] = [];
   for (const p of sp.pits) {
     c.earthHole?.(p.x0, p.z0, p.x1, p.z1);
     if (sp.fixed?.id === 'wl_flagship' && p.kind === 'water') {
       // Seamless deep Yangtze river at y = -2.2m is rendered by wl_flagship_vista.ts: only carve floor cells here!
       box(M(p.x0), -1, M(p.z0), M(p.x1) - 1, -1, M(p.z1) - 1, null);
     } else if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
-    else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits);
+    else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits, poisonPits, poisonSurfRects);
+  }
+  if (poisonSurfRects.length) {
+    const pm = createMergedWaterMesh(poisonSurfRects, -0.46, 0x24b454, { kind: 'poison', emissive: 0x12662e });
+    if (pm) { pm.name = 'poisonMireSurface'; c.add(pm); }
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const r of poisonSurfRects) { x0 = Math.min(x0, r.x0); x1 = Math.max(x1, r.x1); z0 = Math.min(z0, r.z0); z1 = Math.max(z1, r.z1); }
+    c.ambient({ kind: 'dust', color: 0x52e878, rate: Math.min(5.0, 1.4 + poisonSurfRects.length * 0.45), area: { x0, x1, z0, z1 }, y: [-0.35, 0.9] });
   }
   for (const q of sp.bridges) {
     const k = sp.pits.find(p => p.x0 < q.x1 && p.x1 > q.x0 && p.z0 < q.z1 && p.z1 > q.z0)?.kind;
@@ -295,7 +304,7 @@ function collapsedFloor(c: Ctx, box: B, p: Rect, channel?: Rect) {
 
 /** a pit: the ground cells taken out, a bed below; water: a stone kerb round the edge going down to a dark plane 0.2 m below the floor;
  *  a gully (深沟): two earth ledges stepping in and down, black at the bottom 0.8 m down */
-function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Rect[], waterPits?: Rect[]) {
+function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Rect[], waterPits?: Rect[], poisonPits?: Rect[], poisonSurfRects?: Rect[]) {
   const X0 = M(p.x0), X1 = M(p.x1) - 1, Z0 = M(p.z0), Z1 = M(p.z1) - 1;
   const rim = (y0: number, y1: number, k: number, col: number) => { for (const [a0, b0, a1, b1] of [[X0 + k, Z0 + k, X1 - k, Z0 + k], [X0 + k, Z1 - k, X1 - k, Z1 - k], [X0 + k, Z0 + k, X0 + k, Z1 - k], [X1 - k, Z0 + k, X1 - k, Z1 - k]]) box(a0, y0, b0, a1, y1, b1, col); };
   box(X0, -1, Z0, X1, -1, Z1, null);
@@ -306,14 +315,26 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Re
   } else if (kind === 'molten') {
     castPit(c, p, room, moltenPits);
   } else if (kind === 'poison') {
-    // Toxic emerald-jade bubbling swamp mire (北二 · 毒雾药坞 exclusive terrain pit!)
+    // Toxic emerald-jade bubbling swamp mire (北二 · 毒雾药坞 exclusive terrain pit — omit shared interior kerbs & merge into 1 water mesh!)
     box(X0, -13, Z0, X1, -13, Z1, 0x0b1c12);
-    rim(-12, -2, 0, 0x22362a); rim(-12, -2, 1, 0x1b2c22);
-    rim(-1, -1, 0, 0x425648); rim(-1, -1, 1, 0x2e4236);
-    const m = createWaterMesh(p.x1 - p.x0 - 2 * CELL, p.z1 - p.z0 - 2 * CELL, 0x28984c, { kind: 'poison', emissive: 0x165a2a });
-    m.position.set((p.x0 + p.x1) / 2, -0.46, (p.z0 + p.z1) / 2); c.add(m);
-    box(X0 + 2, -7, Z0 + 2, X1 - 2, -7, Z0 + 2, 0x62dc78);
-    c.ambient({ kind: 'dust', color: 0x64e27a, rate: 2.2, area: p, y: [-0.35, 0.9] });
+    const eps = 0.08;
+    const touchN = !!poisonPits && poisonPits.some(o => o !== p && Math.abs(o.z1 - p.z0) < eps && o.x0 < p.x1 - eps && o.x1 > p.x0 + eps);
+    const touchS = !!poisonPits && poisonPits.some(o => o !== p && Math.abs(o.z0 - p.z1) < eps && o.x0 < p.x1 - eps && o.x1 > p.x0 + eps);
+    const touchW = !!poisonPits && poisonPits.some(o => o !== p && Math.abs(o.x1 - p.x0) < eps && o.z0 < p.z1 - eps && o.z1 > p.z0 + eps);
+    const touchE = !!poisonPits && poisonPits.some(o => o !== p && Math.abs(o.x0 - p.x1) < eps && o.z0 < p.z1 - eps && o.z1 > p.z0 + eps);
+    if (!touchN) { box(X0, -12, Z0, X1, -2, Z0 + 1, 0x1f3328); box(X0, -1, Z0, X1, -1, Z0 + 1, 0x425648); box(X0 + (touchW ? 0 : 2), -7, Z0 + 2, X1 - (touchE ? 0 : 2), -7, Z0 + 2, 0x4ee67c); }
+    if (!touchS) { box(X0, -12, Z1 - 1, X1, -2, Z1, 0x1f3328); box(X0, -1, Z1 - 1, X1, -1, Z1, 0x425648); }
+    if (!touchW) { box(X0, -12, Z0, X0 + 1, -2, Z1, 0x1f3328); box(X0, -1, Z0, X0 + 1, -1, Z1, 0x425648); }
+    if (!touchE) { box(X1 - 1, -12, Z0, X1, -2, Z1, 0x1f3328); box(X1 - 1, -1, Z0, X1, -1, Z1, 0x425648); }
+    const padN = touchN ? 0 : CELL, padS = touchS ? 0 : CELL, padW = touchW ? 0 : CELL, padE = touchE ? 0 : CELL;
+    const sr: Rect = { x0: p.x0 + padW, x1: p.x1 - padE, z0: p.z0 + padN, z1: p.z1 - padS };
+    if (poisonSurfRects) {
+      poisonSurfRects.push(sr);
+    } else {
+      const m = createWaterMesh(sr.x1 - sr.x0, sr.z1 - sr.z0, 0x24b454, { kind: 'poison', emissive: 0x12662e });
+      m.position.set((sr.x0 + sr.x1) / 2, -0.46, (sr.z0 + sr.z1) / 2); c.add(m);
+      c.ambient({ kind: 'dust', color: 0x52e878, rate: 2.2, area: p, y: [-0.35, 0.9] });
+    }
   } else if (kind === 'water') {
     // a dressed-stone kerb two cells wide at floor level (light outer course, a darker inner one), the stone wall going down inside it to
     // the water 0.56 m below the floor (the camera sees the far side's wall above the water: the drop), a near-black bed under the water
