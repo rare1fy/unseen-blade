@@ -10,11 +10,11 @@
 //   3. 二阶段云顶岩柱战斗：高墙已被剪断只剩参差矮墙根（膝到腰高真体素、碰撞不变），台外是缓缓流动的云面与云隙火光，每隔数秒台外落雷闪亮冷调台面；
 //   4. 收场沉回地面：石雷血归零慢放期间，雷云散开、石台沉回原处（闪白落定），地面状态恢复废墟残局，后续处决/对话/韩越翻墙登场全在地面上演零穿帮。
 import * as THREE from 'three';
-import { V3 } from '../engine/world';
+import { V3, camera as worldCamera } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
-import { TEMPLE_FIRE_LINES, TEMPLE_VALLEY_Y, fireLineZ } from '../asm/hanmo/temple_vista';
-import { Blaze } from './title';
+import { TEMPLE_VALLEY_Y } from '../asm/hanmo/temple_vista';
+import { LivingFireSea } from './fireSeaSim';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { PLAY } from '../scenes/props';
 import { applyMood, type Mood } from '../scenes/stage';
@@ -1018,16 +1018,16 @@ class AscentRushFX {
     if (this.items.length >= this.batch.maxBoxes - 4) return;
     const seed = Math.random() * 100;
     if (kind === 'puff') {
-      // Volumetric multi-lobe cloud tuft (chunky stepped lavender-indigo puff cluster, larger when near lens, smaller far!)
-      const w = (1.6 + Math.random() * 2.2) * sizeMul;
-      const h = (0.75 + Math.random() * 0.95) * sizeMul;
-      const d = (1.1 + Math.random() * 1.4) * sizeMul;
+      // Compact volumetric cloud tuft (kept small & soft so volumetric clouds own the sky volume!)
+      const w = (1.1 + Math.random() * 1.4) * sizeMul;
+      const h = (0.45 + Math.random() * 0.55) * sizeMul;
+      const d = (0.8 + Math.random() * 1.0) * sizeMul;
       const col = Math.random() < 0.5 ? 0x5c548c : 0x6c649e;
       this.items.push({
         x: at.x, y: at.y, z: at.z,
         vx: (Math.random() - 0.5) * 3.0, vy, vz: 0,
         hx: w, hy: h, hz: d,
-        age: 0, life: 0.72, kind, col, topCol: 0x9088c2, botCol: 0x3c3668, seed,
+        age: 0, life: 0.65, kind, col, topCol: 0x9088c2, botCol: 0x3c3668, seed,
       });
     } else if (kind === 'dust') {
       // Pale ochre flat horizontal dust puff (#cdbb99) puffing out from fracture seam & pillar wall, shrinking & dissipating!
@@ -1112,52 +1112,10 @@ class AscentRushFX {
   }
 }
 
-// ------------------------------------------------------------------ 5. Wheatfield Blaze + 15 Wind-Sheared Smoke Plumes
-function buildWheatfieldBlaze(): Blaze {
-  const qRatio = Math.max(0.55, Math.min(1.0, effectLimit(100) / 100));
-  const vents: Array<{ x: number; y: number; z: number; w: number; d: number; h: number; n: number }> = [];
-
-  for (let li = 0; li < TEMPLE_FIRE_LINES.length; li++) {
-    const line = TEMPLE_FIRE_LINES[li];
-    const effStep = line.step / qRatio;
-    let k = 0;
-    for (let x = line.xMin + effStep * 0.35; x <= line.xMax - effStep * 0.35; x += effStep, k++) {
-      // Natural wind-driven gaps & bursts along each fire front (never a uniform picket fence!)
-      const gust = Math.sin(x * 0.11 + li * 2.3) + Math.cos(x * 0.23 - li * 1.4) * 0.6;
-      if (gust < -0.78) continue;
-      const fz = fireLineZ(line, x) + ((k % 3) - 1) * 0.65;
-      const wave = 0.5 + 0.5 * Math.sin(x * 0.19 + li * 1.9 + (k & 1) * 0.8);
-      const h = (line.hMin + (line.hMax - line.hMin) * wave) * (0.58 + 0.26 * Math.max(0, gust));
-      vents.push({
-        x, y: line.y, z: fz,
-        w: line.w * (0.72 + 0.26 * wave), d: line.d * 0.95, h,
-        n: Math.max(6, Math.round(line.n * (0.62 + 0.26 * wave))),
-      });
-    }
-  }
-  // Near bluff-slope flames tucked behind the ruined hall breaches
-  for (const [bx, by, bz, bh, bw] of [
-    [-7.6, -2.2, -21.5, 2.8, 3.0],
-    [-4.2, -2.0, -22.0, 3.2, 3.2],
-    [-1.2, -1.9, -22.2, 3.5, 3.4],
-    [ 1.8, -2.0, -22.0, 3.2, 3.2],
-    [ 5.0, -2.2, -21.5, 2.8, 3.0],
-    [ 8.2, -2.3, -21.2, 2.6, 2.8],
-  ] as const) {
-    vents.push({ x: bx, y: by, z: bz, w: bw, d: 1.1, h: bh, n: 10 });
-  }
-
-  // Pass empty smoke & sparks: we use SmokePlumeField (15 flat-topped wind-sheared plumes!) & BuoyantSparks!
-  const blaze = new Blaze(vents, 0.72, [], [-95, 95, -110, -24], 0);
-  blaze.g.name = 'templeWheatBlaze';
-  blaze.g.traverse(o => { o.userData.noBatch = true; });
-  blaze.update(0.016, 0);
-  return blaze;
-}
-
-function buildWheatfieldSmokePlumes(): SmokePlumeField {
-  // 16 staggered tall smoke columns rising 26..42m across the burning wheatfield plain so during Shot 2 (Acceleration)
-  // we literally climb UP PAST their flat wind-sheared tops and watch them shrink into tiny smoke mushrooms on the wildfire map below!
+// ------------------------------------------------------------------ 5. 16 Wind-Sheared Fire-Tracking Smoke Plumes
+function buildWheatfieldSmokePlumes(): { field: SmokePlumeField; specs: SmokeEmitterSpec[] } {
+  // 16 staggered tall smoke columns rising 26..42m across the burning wheatfield plain;
+  // LivingFireSea dynamically migrates specs[i].x/z and windX/windZ to track the fiercest live fire fronts!
   const specs: SmokeEmitterSpec[] = [
     { x: -42, y: TEMPLE_VALLEY_Y + 1.4, z: -34, baseW: 2.2, ceilingH: 26.0, windX: 2.2, windZ: -0.3, puffs: 16 },
     { x: -16, y: TEMPLE_VALLEY_Y + 1.5, z: -32, baseW: 2.4, ceilingH: 28.0, windX: 2.4, windZ: -0.2, puffs: 17 },
@@ -1176,7 +1134,7 @@ function buildWheatfieldSmokePlumes(): SmokePlumeField {
     { x: -16, y: TEMPLE_VALLEY_Y + 1.6, z: -116, baseW: 4.0, ceilingH: 41.0, windX: 3.5, windZ: -0.4, puffs: 14 },
     { x:  52, y: TEMPLE_VALLEY_Y + 1.6, z: -142, baseW: 4.4, ceilingH: 42.0, windX: 3.6, windZ: -0.4, puffs: 13 },
   ];
-  return new SmokePlumeField(specs, { name: 'templeWheatSmokePlumes' });
+  return { field: new SmokePlumeField(specs, { name: 'templeWheatSmokePlumes' }), specs };
 }
 
 // ------------------------------------------------------------------ 6. Architectural Voxel Builders (Main Hall, Cloisters, Bronze Bell, Phase 2 Rubble)
@@ -1628,8 +1586,9 @@ export class TempleSetpiece {
   private p2RimLightN: THREE.PointLight;
   private rushFx: AscentRushFX;
 
-  private fieldBlaze: Blaze;
+  readonly fireSea: LivingFireSea;
   private fieldSmoke: SmokePlumeField;
+  private smokeSpecs: SmokeEmitterSpec[];
   private fieldSparks: BuoyantSparks;
   private burnWood: BurningWoodSystem;
   private fireLight: SteppedFireLight;
@@ -1764,6 +1723,7 @@ export class TempleSetpiece {
     this.vistaFar  = host.root.getObjectByName('templeVistaFar') ?? null;
     host.root.traverse(o => {
       if (o.name && (o.name.startsWith('farHorizon') || o.name === 'farVoxelSmoke')) {
+        o.visible = false;
         this.farHorizonObjs.push(o);
       }
     });
@@ -1789,12 +1749,14 @@ export class TempleSetpiece {
     this.p2RimLightN.position.set(0.0, 2.2, PLAY.z0 - 2.2);
     this.rushFx = new AscentRushFX();
 
-    // Sweeping wheatfield fire sea (Blaze flame tongues + 15 flat-topped smoke plumes + buoyant sparks!) -> lives in midDynamicGroup (0.72× parallax!)
-    this.fieldBlaze = buildWheatfieldBlaze();
-    this.fieldSmoke = buildWheatfieldSmokePlumes();
+    // Living cellular wildfire map (DataTexture + river reflections + near Blaze + fire-tracking smoke plumes + buoyant sparks!) -> midDynamicGroup
+    this.fireSea = new LivingFireSea(202607);
+    const smk = buildWheatfieldSmokePlumes();
+    this.fieldSmoke = smk.field;
+    this.smokeSpecs = smk.specs;
     this.fieldSparks = new BuoyantSparks(200, { wind: [2.6, 0.3], buoyancy: 4.0, name: 'templeWheatSparks' });
     this.burnWood = new BurningWoodSystem(this.fieldSparks, 88);
-    this.midDynamicGroup.add(this.fieldBlaze.g, this.fieldSmoke.mesh, this.fieldSparks.mesh);
+    this.midDynamicGroup.add(this.fireSea.group, this.fieldSmoke.mesh, this.fieldSparks.mesh);
 
     // Phase-1 ruined hall & cloisters -> live in nearDynamicGroup (1.0× parallax, stay behind on ground & shear away downward!)
     this.hallBase = buildPermanentHallBase();
@@ -1979,16 +1941,15 @@ export class TempleSetpiece {
         }
       });
     }
-    const hideFarH = this.shiftActive || this.elevated || dist > 0.2;
+    // Always hide generic farHorizon_hj in hj_boss_temple — LivingFireSea + templeVistaMid/Far own the entire 560m valley!
     for (const fh of this.farHorizonObjs) {
-      fh.visible = !hideFarH;
-      fh.position.y = yFar;
+      fh.visible = false;
     }
 
     const mode: CloudMode = cloudModeOverride ?? (dist > 195 && cloudLiftExtra < 10 ? 'p2' : 'p1');
     this.clouds.setMode(mode);
     const useVol = this.volClouds.isVolumetricActive();
-    this.clouds.group.visible = !useVol && !this.descended;
+    this.clouds.group.visible = !this.cloudsForcedOff && !useVol && !this.descended;
 
     let effCloudY: number;
     if (cloudYOverride != null) {
@@ -2092,6 +2053,8 @@ export class TempleSetpiece {
   }
 
   pingBell(x: number, z: number) {
+    // Cause-and-effect: whenever Shi Lei calls down lightning on the terrace, ignite a distant patch on the wildfire map below!
+    this.fireSea.igniteAt(x * 3.8 + (Math.random() - 0.5) * 40, -45 - Math.random() * 85, 9.0);
     if (this.bellRingCd > 0) return;
     const d = Math.hypot(x - this.bellRestingPos.x, z - this.bellRestingPos.z);
     if (d > 3.2) return;
@@ -2401,25 +2364,24 @@ export class TempleSetpiece {
 
   update(dt: number, skipPressed: boolean) {
     this.blazeT += dt;
-    this.fieldBlaze.update(dt, this.blazeT);
+    this.fireSea.update(dt, worldCamera.position, this.smokeSpecs);
     this.fieldSmoke.update(dt);
     this.burnWood.update(dt);
     this.volClouds.update(dt);
     const useVolNow = this.volClouds.isVolumetricActive();
-    this.clouds.group.visible = !useVolNow && !this.descended;
-    if (!useVolNow) this.clouds.update(dt);
+    this.clouds.group.visible = !this.cloudsForcedOff && !useVolNow && !this.descended;
+    if (!useVolNow && !this.cloudsForcedOff) this.clouds.update(dt);
     this.lightning.update(dt);
     this.fireLight.update(dt);
 
-    // Emit buoyant rising sparks along the sweeping wheatfield fire lines
+    // Emit buoyant rising sparks from live burning cells on the wildfire map!
     this.sparkAcc += dt;
     if (this.sparkAcc >= 0.08) {
       this.sparkAcc = 0;
-      const li = Math.floor(Math.random() * TEMPLE_FIRE_LINES.length);
-      const line = TEMPLE_FIRE_LINES[li];
-      const rx = line.xMin + Math.random() * (line.xMax - line.xMin);
-      const rz = fireLineZ(line, rx);
-      this.fieldSparks.emit(V3(rx, line.y + 0.8, rz), { count: 2, spread: 2.8, size: 0.22, life: 2.8, vy0: 2.2 });
+      const pt = this.fireSea.sampleBurningPoint();
+      if (pt) {
+        this.fieldSparks.emit(V3(pt[0], TEMPLE_VALLEY_Y + 0.9, pt[1]), { count: 2, spread: 2.8, size: 0.22, life: 2.8, vy0: 2.2 });
+      }
     }
     this.fieldSparks.update(dt);
 
@@ -2488,6 +2450,7 @@ export class TempleSetpiece {
         this.omenBoltFired[0] = true;
         this.clouds.pulseInternal(17);
         this.volClouds.flashAt(-22, CLOUD_START_Y + 14, -74, 2.1, 52, 0.32);
+        this.fireSea.igniteAt(-22, -72, 12.0);
         this.lightning.strike({
           from: V3(-22, CLOUD_START_Y, -74), to: V3(-22, TEMPLE_VALLEY_Y + 0.5, -72),
           seed: 3101, thickness: 0.34, branches: 3, restrikes: 2,
@@ -2499,6 +2462,7 @@ export class TempleSetpiece {
         this.omenBoltFired[1] = true;
         this.clouds.pulseInternal(18);
         this.volClouds.flashAt(16, CLOUD_START_Y + 12, -48, 2.2, 50, 0.32);
+        this.fireSea.igniteAt(16, -44, 11.0);
         this.lightning.strike({
           from: V3(16, CLOUD_START_Y, -46), to: V3(16, TEMPLE_VALLEY_Y + 0.5, -44),
           seed: 3102, thickness: 0.32, branches: 3, restrikes: 2,
@@ -2510,6 +2474,7 @@ export class TempleSetpiece {
         this.omenBoltFired[2] = true;
         this.clouds.pulseInternal(2);
         this.volClouds.flashAt(-8, CLOUD_START_Y + 10, -28, 2.3, 46, 0.30);
+        this.fireSea.igniteAt(-8, -28, 10.0);
         this.lightning.strike({
           from: V3(-8, CLOUD_START_Y, -24), to: V3(-8, TEMPLE_VALLEY_Y + 1.0, -24),
           seed: 3103, thickness: 0.30, branches: 3, restrikes: 2,
@@ -2715,6 +2680,9 @@ export class TempleSetpiece {
           this.clouds.pulseInternal(9);
           this.volClouds.flashAt(-36.0, 36.0, -48.0, 2.5, 62.0, 0.36);
           this.volClouds.flashAt(124.0, 12.0, -114.0, 2.3, 72.0, 0.38);
+          // Sympathetic lightning ignition inside the lower-right cloud crater so fire visibly surges below!
+          this.fireSea.igniteAt(66.0, -18.0, 14.0);
+          this.fireSea.igniteAt(94.0,  10.0, 13.0);
           this.lightning.strike({
             from: V3(bp.x - 18.0, 52.0, bp.z - 8.0),
             to: V3(bp.x, 2.35, bp.z),
@@ -2904,9 +2872,10 @@ export class TempleSetpiece {
         const tx = Math.sin(angle) * r;
         const tz = -Math.cos(angle) * r - 6.0;
         const ty = r < 21 ? 0.3 : -9.5;
-        // Illuminate THAT exact patch of the cloud sea from inside!
+        // Illuminate THAT exact patch of the cloud sea from inside + ignite a fresh wildfire ring on the map below!
         this.clouds.pulseAt(tx, tz);
         this.volClouds.flashAt(tx, CLOUD_TOP_SETTLE_Y + 0.5, tz, 2.3, 24.0, 0.34);
+        this.fireSea.igniteAt(tx * 2.2, tz * 2.2, 12.0);
         // Clean 1-frame terrace & actor illumination boost (ZERO translucent white veil!)
         if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
         GRADE.exposure = this.p2BaseExp * 1.48;
@@ -3042,8 +3011,19 @@ export class TempleSetpiece {
     return null;
   }
 
-  /** QA helper: force volumetric cloud tier ('auto' | 'high' | 'mid' | 'low') for tier comparison captures. */
-  setCloudTier(tier: 'auto' | 'high' | 'mid' | 'low') {
+  private cloudsForcedOff = false;
+
+  /** QA helper: force volumetric cloud tier ('auto' | 'high' | 'mid' | 'low' | 'off') for tier/aerial captures. */
+  setCloudTier(tier: 'auto' | 'high' | 'mid' | 'low' | 'off') {
+    if (tier === 'off') {
+      this.cloudsForcedOff = true;
+      this.volClouds.cfg.tierOverride = 'low';
+      this.volClouds.cfg.opacity = 0;
+      this.clouds.group.visible = false;
+      return 'off';
+    }
+    this.cloudsForcedOff = false;
+    this.volClouds.cfg.opacity = this.descended ? 0 : 1;
     this.volClouds.cfg.tierOverride = tier;
     const useVol = this.volClouds.isVolumetricActive();
     this.clouds.group.visible = !useVol && !this.descended;
@@ -3099,7 +3079,7 @@ export class TempleSetpiece {
     this.volClouds.dispose();
     this.clouds.dispose();
     this.rushFx.dispose();
-    this.fieldBlaze.dispose();
+    this.fireSea.dispose();
     this.fieldSmoke.dispose();
     this.fieldSparks.dispose();
     this.burnWood.dispose();
