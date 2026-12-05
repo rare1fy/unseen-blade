@@ -383,7 +383,7 @@ export class RoomPieces {
       const cx = (q.rect.x0 + q.rect.x1) / 2, cz = (q.rect.z0 + q.rect.z1) / 2;
       const near = oils.slice().sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz))[0];
       const dist = Math.hypot(near.x - cx, near.z - cz);
-      if (dist > 0.3 && dist <= 9.2) {
+      if (dist > 0.3 && dist <= 12.0) {
         const steps = Math.max(2, Math.floor(dist / 0.62));
         for (let i = 1; i < steps; i++) {
           const u = i / steps;
@@ -1102,6 +1102,7 @@ export class RoomPieces {
           if (was < at && this.seqT >= at) {
             const bi = this.order[i], b = this.bells[bi];
             b.swing = 1; cue('bell', 0.9, b.note); fxRing(V3(b.x, b.baseY + 0.06, b.z), GOOD, 3.0, { life: 1.2 });
+            if (Math.hypot(b.x - hero.x, b.z - hero.z) > 4.5) this.spawnTrail(b.x, b.z, hero.x, hero.z, GOOD);
             this.seqShowIdx = bi; this.seqShowNum = i + 1; this.seqShowT = 0.9;
           }
         }
