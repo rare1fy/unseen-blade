@@ -5609,6 +5609,7 @@ export class ActShow {
       mintShift: () => { this.mintSetpiece?.startShift(); return this.mintSetpiece?.state() ?? null; },
       templeState: () => this.templeSetpiece?.state() ?? null,
       templeShift: () => { this.templeSetpiece?.startShift(); return this.templeSetpiece?.state() ?? null; },
+      templeDescent: () => { this.templeSetpiece?.startDescent(); return this.templeSetpiece?.state() ?? null; },
       demoBolt: (x = 0.0, z = -4.0, seed = 2026) => {
         const lx = getActiveLightning();
         if (!lx) return false;
@@ -6873,6 +6874,8 @@ export class ActShow {
         blocks: this.blocks,
         refreshNav: () => this.refreshGridBlocks(),
         heroPos: () => this.hero.pos,
+        heroActor: () => this.hero?.a ?? null,
+        setHeroScriptPose: fn => { if (this.hero) this.hero.scriptPose = fn; },
         placeHeroSafe: (x, z) => {
           this.hero.pos.set(x, 0, z);
           this.hero.vel.set(0, 0, 0);
@@ -6881,7 +6884,9 @@ export class ActShow {
           this.hero.a.place(this.hero.pos, this.hero.a.yaw);
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
+        bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
+        stageMood: () => this.stage?.def.mood ?? null,
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
     }
     // 下邳白门楼首领场（高城墙外淹城远景 + 西北三层白门楼 + 进场亮相镜头 + 二阶段破闸涨水与一次性浮冰块）
@@ -12086,6 +12091,7 @@ export class ActShow {
       this.wavePending = 0;
       this.waveGen++;
       this.routMinions(f.pos);
+      if (f.kind === 'hj_boss' && this.templeSetpiece) this.templeSetpiece.startDescent();
     }
     const left = this.foes.filter(x => x.st !== 'dead').length;
     if (this.generalEvent) { this.generalEvent.onFoeKilled(f); return; }
@@ -12405,6 +12411,7 @@ export class ActShow {
         if (afterBoss(this.region, this.route, this.runMode) === 'won') { this.end(true); return; }
       } else {
         // (11-19 / act-114 / act-131 / act-137 / act-255: canonical first-kill story boss kneels on-field with blade at throat until player executes via Detroit swipe!)
+        if (this.region === 0 && this.templeSetpiece) this.templeSetpiece.snapToGround();
         const ai = this.region, last = ai === BOSS_AFTER.length - 1;
         if (!this.poolBossRoom && CH_AFTER[ai]?.length && (last || seeOnce(BOSS_AFTER[ai]))) {
           this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 1.0);

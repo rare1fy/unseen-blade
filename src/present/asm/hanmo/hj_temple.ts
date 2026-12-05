@@ -109,11 +109,12 @@ function floorBounds() {
 }
 function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   if (f.arena?.shape?.fixed?.id === 'hj_boss_temple') {
-    // Elevated temple courtyard terrace: stop cleanly at the north cliff lip (PLAY.z0 - 8 cells) so the 6.8m bluff opens onto the burning wheatfields!
-    // Calm weathered yellow-ochre Han stone slabs so white-gold thunder telegraphs, Shi Lei, and Liu Bai stay crystal clear even at 320px width.
+    // Elevated temple courtyard terrace slab: clipped cleanly to the terrace perimeter so when it tears free
+    // and rises atop its rock pillar in Phase 2, all four edges drop off sheer into the thunderclouds!
+    // (The outer surrounding earth apron lives in temple_vista.ts nearLayer so it stays grounded in Phase 1 & descends cleanly!)
     const zMin = M(PLAY.z0) - 8;
-    const zMax = M(AREA.z1 + 5);
-    const xMin = M(AREA.x0 - 8), xMax = M(AREA.x1 + 8);
+    const zMax = M(PLAY.z1) + 12;
+    const xMin = M(PLAY.x0) - 10, xMax = M(PLAY.x1) + 10;
     const sd = f.p.seed % 7;
     const bossSlabs = [0x847a68, 0x7c7260, 0x8b816e];
     const runnerSlabs = [0x918876, 0x89806e, 0x978e7c];
