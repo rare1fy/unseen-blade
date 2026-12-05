@@ -643,69 +643,228 @@ class ThundercloudCanopy {
   }
 }
 
-// ------------------------------------------------------------------ 2. Monumental Horizontally-Stratified Rock Pillar beneath the Stone Terrace
+// ------------------------------------------------------------------ 2. Sculpted Asymmetric Geological Rock Pillar (Foundations + Faulted Ochre Strata + Vertical Clefts + Roots + Half-Walls!)
 function buildRockPillarSkirt(): THREE.Group {
   const g = new THREE.Group();
   g.name = 'templeRockPillar';
-  const batch = new VoxelBoxBatch(220, {
+  const qRatio = Math.max(0.55, Math.min(1.0, effectLimit(100) / 100));
+  const maxBoxes = Math.round(720 * qRatio);
+  const batch = new VoxelBoxBatch(maxBoxes, {
     name: 'templeRockPillarMesh',
     emissive: false,
     shade: true,
     toneMapped: true,
   });
 
-  const x0 = PLAY.x0 - 0.65, x1 = PLAY.x1 + 0.65;
-  const z0 = PLAY.z0 - 0.55, z1 = PLAY.z1 + 0.85;
+  const x0 = PLAY.x0 - 0.68, x1 = PLAY.x1 + 0.68;
+  const z0 = PLAY.z0 - 0.56, z1 = PLAY.z1 + 0.88;
   const cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
   const hw = (x1 - x0) * 0.5, hd = (z1 - z0) * 0.5;
 
-  // Monumental 135m HORIZONTALLY-STRATIFIED geological rock pillar (ZERO vertical stripes!):
-  //   - Upper 28m: alternating dark basalt / weathered slate / earthy rock strata with stepped horizontal overhangs!
-  //   - Lower 28..135m: slender tapering rocky column punching cleanly up out of the Hero Hold cloud crater!
-  const tiers: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [  -0.08,   -1.6, 1.00, 0x5c554a, 0x726a5d], // dressed Han stone terrace collar
-    [  -1.60,   -3.8, 0.94, 0x3b3530, 0x4c443e], // sheared soil & broken masonry lip
-    [  -3.80,   -6.4, 0.97, 0x52483d, 0x665a4c], // protruding dark sandstone stratum
-    [  -6.40,   -9.2, 0.86, 0x2e2d33, 0x3d3b42], // recessed dark basalt band
-    [  -9.20,  -12.6, 0.91, 0x4b433b, 0x5e544a], // jutting grey-ochre limestone stratum
-    [ -12.60,  -16.4, 0.80, 0x29282f, 0x383640], // deep shale recess
-    [ -16.40,  -20.8, 0.84, 0x453e38, 0x584f48], // weathered granite shelf
-    [ -20.80,  -26.5, 0.72, 0x282830, 0x363640], // dark bedrock transition
-    [ -26.50,  -35.0, 0.65, 0x3e3936, 0x504a46], // stepped mid shaft
-    [ -35.00,  -48.0, 0.56, 0x272834, 0x353746], // slender cloud-piercing shaft
-    [ -48.00,  -66.0, 0.52, 0x36343c, 0x46434e], // horizontal ledge step
-    [ -66.00,  -92.0, 0.45, 0x232532, 0x303344],
-    [ -92.00, -135.0, 0.40, 0x1c1e2a, 0x262938],
+  // Color helpers: lit West/SW flank (+16% catching lightning & fire) vs shadowed East/SE flank (-18% cool umber-indigo) for strong 3D chiaroscuro volume!
+  const cTmp = new THREE.Color();
+  const tintFace = (hex: number, litSide: boolean, depthFade = 0): number => {
+    cTmp.setHex(hex);
+    if (litSide) {
+      cTmp.r = Math.min(1, cTmp.r * 1.15 + 0.02);
+      cTmp.g = Math.min(1, cTmp.g * 1.12 + 0.015);
+      cTmp.b = Math.min(1, cTmp.b * 1.08 + 0.01);
+    } else {
+      cTmp.r *= 0.78;
+      cTmp.g *= 0.78;
+      cTmp.b = Math.min(1, cTmp.b * 0.88 + 0.018);
+    }
+    if (depthFade > 0) {
+      // Lower buried column gently cools toward deep indigo-umber so it seats naturally into the cloud sea
+      cTmp.lerp(new THREE.Color(0x3b3556), Math.min(0.45, depthFade));
+    }
+    return cTmp.getHex();
+  };
+
+  // ── A) TOP TEMPLE FOUNDATION (y = -0.06..-3.8m): Dressed Han ashlar stone courses (条石) + compacted rammed-earth plinth (夯土)!
+  // Calibrated for ACES so limestone courses read warm sandstone-grey and rammed earth reads muted ochre-clay, distinct from bedrock below!
+  batch.pushBounds(x0, -1.55, z0, x1, -0.06, z1, 0x7a6f60, 0x908474, 0x5c5348);
+  // Ashlar stone course joints & protruding corner quoins along S, E, W faces
+  for (let kx = -3; kx <= 3; kx++) {
+    const bx = cx + kx * (hw * 0.28);
+    const lit = bx < cx + 1.0;
+    const bw = hw * 0.13;
+    const jut = (Math.abs(kx) === 3) ? 0.55 : ((kx & 1) ? 0.28 : 0.14);
+    batch.pushBounds(bx - bw, -1.52, z1 - 0.2, bx + bw, -0.10, z1 + jut, tintFace(0x887c6c, lit), tintFace(0x9c907e, lit), 0x62584c);
+  }
+  // Thin mortar course seam at y = -1.6m
+  batch.pushBounds(x0 + 0.15, -1.78, z0 + 0.15, x1 - 0.15, -1.52, z1 - 0.15, 0x5a4f44, 0x6c6054, 0x4b423a);
+  // Rammed-earth temple plinth (夯土 y = -1.78..-3.75m, warm ochre-clay with subtle horizontal compaction band)
+  batch.pushBounds(cx - hw * 0.96, -3.75, cz - hd * 0.96, cx + hw * 0.96, -1.78, cz + hd * 0.96, 0x745f49, 0x8a7258, 0x584738);
+  batch.pushBounds(cx - hw * 0.97, -2.85, cz - hd * 0.97, cx + hw * 0.97, -2.58, cz + hd * 0.97, 0x8c765d, 0xa0896e, 0x6b5845);
+
+  // ── B) ASYMMETRIC SCULPTED BEDROCK COLUMN (y = -3.75..-135m):
+  // 4 independent overlapping geological fault blocks (SW, SE, NW, NE) with DIFFERENT waist pinches, rock eaves, and staggered strata!
+  // Calibrated post-ACES to hit rich ochre-brown strata (#8e7a62 / #7d6650 / #5e4d40) + thin pale mineral seam!
+  const strataPalette = [0x74604c, 0x64503e, 0x554437, 0x4a3b32];
+  const strataTop     = [0x8a745c, 0x78624d, 0x685444, 0x5c4a3e];
+  const seamColor = 0x9c8a70;
+
+  // Vertical slices with organic geological silhouette: wide foundation -> overhanging rock eave (-7..-11m) -> dramatic waist pinch (-16..-28m) -> asymmetric lower buttress flare (-30..-48m) -> deep root shaft!
+  interface SliceSpec { yTop: number; yBot: number; wSW: number; wSE: number; wNW: number; wNE: number; dS: number; dN: number; si: number }
+  const slices: ReadonlyArray<SliceSpec> = [
+    { yTop:  -3.75, yBot:  -6.8, wSW: 0.98, wSE: 0.91, wNW: 0.93, wNE: 0.96, dS: 0.96, dN: 0.92, si: 0 },
+    { yTop:  -6.80, yBot: -10.4, wSW: 1.05, wSE: 0.86, wNW: 0.88, wNE: 0.92, dS: 1.02, dN: 0.86, si: 1 }, // SW dramatic overhanging rock eave!
+    { yTop: -10.40, yBot: -14.6, wSW: 0.84, wSE: 0.96, wNW: 0.82, wNE: 0.86, dS: 0.88, dN: 0.82, si: 2 }, // SE jutting rock ledge!
+    { yTop: -14.60, yBot: -19.2, wSW: 0.72, wSE: 0.76, wNW: 0.75, wNE: 0.70, dS: 0.76, dN: 0.72, si: 3 }, // Waist pinch begins!
+    { yTop: -19.20, yBot: -24.8, wSW: 0.64, wSE: 0.68, wNW: 0.66, wNE: 0.62, dS: 0.68, dN: 0.64, si: 1 }, // Tight sculpted waist (收腰)!
+    { yTop: -24.80, yBot: -31.5, wSW: 0.78, wSE: 0.64, wNW: 0.72, wNE: 0.74, dS: 0.76, dN: 0.68, si: 0 }, // Mid overhanging rock shelf on SW!
+    { yTop: -31.50, yBot: -40.0, wSW: 0.66, wSE: 0.74, wNW: 0.64, wNE: 0.68, dS: 0.70, dN: 0.62, si: 2 }, // Asymmetric SE buttress!
+    { yTop: -40.00, yBot: -52.0, wSW: 0.58, wSE: 0.62, wNW: 0.56, wNE: 0.58, dS: 0.60, dN: 0.54, si: 3 },
+    { yTop: -52.00, yBot: -68.0, wSW: 0.54, wSE: 0.52, wNW: 0.50, wNE: 0.52, dS: 0.54, dN: 0.48, si: 1 },
+    { yTop: -68.00, yBot: -92.0, wSW: 0.48, wSE: 0.46, wNW: 0.44, wNE: 0.46, dS: 0.48, dN: 0.44, si: 2 },
+    { yTop: -92.00, yBot: -135., wSW: 0.44, wSE: 0.42, wNW: 0.40, wNE: 0.42, dS: 0.44, dN: 0.40, si: 3 },
   ];
-  for (const [yTop, yBot, sc, sideC, topC] of tiers) {
-    batch.pushBounds(cx - hw * sc, yBot, cz - hd * sc, cx + hw * sc, yTop, cz + hd * sc, sideC, topC);
+
+  // Fault-offset vertical shifts per quadrant so horizontal rock strata NEVER line up like uniform stacked planks!
+  const faultOff = { sw: 0.0, se: -1.45, nw: 0.95, ne: -0.75 };
+  for (let idx = 0; idx < slices.length; idx++) {
+    const sl = slices[idx];
+    const df = Math.max(0, (-sl.yTop - 22) / 95);
+    const baseS = strataPalette[sl.si];
+    const baseT = strataTop[sl.si];
+    const altS  = strataPalette[(sl.si + 1) % strataPalette.length];
+    const altT  = strataTop[(sl.si + 1) % strataTop.length];
+
+    // Inner solid core prevents any see-through cracks between quadrants
+    const coreW = Math.min(sl.wSW, sl.wSE, sl.wNW, sl.wNE) * 0.78;
+    const coreD = Math.min(sl.dS, sl.dN) * 0.78;
+    batch.pushBounds(cx - hw * coreW, sl.yBot, cz - hd * coreD, cx + hw * coreW, sl.yTop, cz + hd * coreD, tintFace(0x52453c, false, df), tintFace(0x66564a, false, df));
+
+    // 4 fault-shifted overlapping rock quadrants with distinct lit (West) vs shadow (East) sides!
+    const pushQuad = (qx0: number, qx1: number, qz0: number, qz1: number, yShift: number, litSide: boolean, useAlt: boolean) => {
+      const yt = Math.min(-3.65, sl.yTop + yShift);
+      const yb = sl.yBot + yShift * 0.85;
+      if (yt - yb < 0.5) return;
+      const sc = tintFace(useAlt ? altS : baseS, litSide, df);
+      const tc = tintFace(useAlt ? altT : baseT, litSide, df);
+      const bc = tintFace(0x4b3e36, false, df);
+      batch.pushBounds(qx0, yb, qz0, qx1, yt, qz1, sc, tc, bc);
+      // Thin crisp pale mineral seam line between strata layers (only in upper 48m where readable!)
+      if (idx > 0 && idx < 8) {
+        const seamC = tintFace(seamColor, litSide, df * 0.6);
+        batch.pushBounds(qx0 - 0.12, yt - 0.36, qz0 - 0.12, qx1 + 0.12, yt + 0.04, qz1 + 0.12, seamC, seamC, sc);
+      }
+    };
+
+    // SW block (lit side facing camera-left — receives lightning & fire glow!)
+    pushQuad(cx - hw * sl.wSW, cx + hw * 0.04, cz - hd * 0.08, cz + hd * sl.dS, faultOff.sw, true, false);
+    // SE block (shadowed side facing camera-right — fault-dropped by 1.45m!)
+    pushQuad(cx - hw * 0.02, cx + hw * sl.wSE, cz - hd * 0.08, cz + hd * sl.dS * 0.94, faultOff.se, false, true);
+    // NW block (lit far-left shoulder)
+    pushQuad(cx - hw * sl.wNW, cx + hw * 0.06, cz - hd * sl.dN, cz + hd * 0.08, faultOff.nw, true, true);
+    // NE block (shadowed far-right shoulder)
+    pushQuad(cx - hw * 0.04, cx + hw * sl.wNE, cz - hd * sl.dN, cz + hd * 0.08, faultOff.ne, false, false);
   }
 
-  // Asymmetric HORIZONTAL jagged rock strata outcrops & fractured ledges on all 4 faces (short vertically 1.2..2.8m, wide horizontally 4..10m!)
-  const rng = makeRng(7123);
-  const shelfYs = [-2.6, -5.2, -7.8, -10.8, -14.2, -18.2, -23.0, -30.5, -42.0, -56.0, -76.0];
-  for (let si = 0; si < shelfYs.length; si++) {
-    const sy = shelfYs[si];
-    const sc = sy > -14 ? 0.93 : sy > -24 ? 0.82 : sy > -40 ? 0.66 : 0.52;
-    const h = 1.4 + rng() * 1.6;
-    const colS = (si & 1) ? 0x4c443c : 0x323036;
-    const colT = (si & 1) ? 0x62584e : 0x44424a;
-    // East & West jagged horizontal strata outcrops (2 staggered chunks per band)
-    for (let k = 0; k < 2; k++) {
-      const zc = cz + (k === 0 ? -0.42 : 0.36) * hd * sc + (rng() - 0.5) * 3.0;
-      const len = 3.2 + rng() * 4.5;
-      const jut = 0.8 + rng() * 1.3;
-      batch.pushBounds(cx + hw * sc - 0.4, sy - h, zc - len, cx + hw * sc + jut, sy, zc + len, colS, colT);
-      batch.pushBounds(cx - hw * sc - jut, sy - h, zc - len, cx - hw * sc + 0.4, sy, zc + len, colS, colT);
+  // ── C) SCULPTED CRAGGY BUTTRESS RIBS & DEEP VERTICAL FRACTURE CLEFTS (竖裂) breaking horizontal monotony!
+  const rng = makeRng(9413);
+  if (qRatio > 0.6) {
+    // 5 tall vertical fractured rock ribs + dark vertical cleft seams running down the South face (facing our camera!)
+    const southCrags: ReadonlyArray<readonly [number, number, number, number, boolean]> = [
+      // [xFrac, yTop, yBot, jut, litSide]
+      [-0.72,  -4.0, -36.0, 2.2, true],
+      [-0.26,  -5.5, -42.0, 1.8, true],
+      [ 0.14,  -4.2, -32.0, 1.6, false],
+      [ 0.56,  -6.0, -44.0, 2.4, false],
+      [-0.50, -18.0, -56.0, 1.9, true],
+    ];
+    for (let ci = 0; ci < southCrags.length; ci++) {
+      const [xf, yT, yB, jut, lit] = southCrags[ci];
+      const steps = 6;
+      const sh = (yT - yB) / steps;
+      let curX = cx + xf * hw * 0.85;
+      for (let k = 0; k < steps; k++) {
+        const yt = yT - k * sh;
+        const yb = yt - sh * 1.05;
+        const sc = yt > -14 ? 0.92 : yt > -25 ? 0.72 : yt > -36 ? 0.74 : 0.60;
+        const zFace = cz + hd * sc;
+        const rw = 1.6 + rng() * 1.6;
+        const rJut = jut * (0.65 + 0.45 * rng());
+        const sHex = tintFace(strataPalette[(ci + k) % 4], lit, Math.max(0, (-yt - 22) / 90));
+        const tHex = tintFace(strataTop[(ci + k) % 4], lit, Math.max(0, (-yt - 22) / 90));
+        batch.pushBounds(curX - rw, yb, zFace - 0.8, curX + rw, yt, zFace + rJut, sHex, tHex, 0x443832);
+        // Dark recessed vertical fissure cleft hugging the right side of each crag rib!
+        batch.pushBounds(curX + rw - 0.15, yb + 0.2, zFace + rJut * 0.45, curX + rw + 0.72, yt - 0.1, zFace + rJut + 0.18, 0x382e30, 0x45393c, 0x2f272a);
+        curX += (rng() - 0.5) * 1.4;
+      }
     }
-    // South & North jagged horizontal strata outcrops
-    for (let k = 0; k < 2; k++) {
-      const xc = cx + (k === 0 ? -0.38 : 0.40) * hw * sc + (rng() - 0.5) * 3.0;
-      const len = 3.2 + rng() * 4.8;
-      const jut = 0.8 + rng() * 1.3;
-      batch.pushBounds(xc - len, sy - h, cz + hd * sc - 0.4, xc + len, sy, cz + hd * sc + jut, colS, colT);
-      batch.pushBounds(xc - len, sy - h, cz - hd * sc - jut, xc + len, sy, cz - hd * sc + 0.4, colS, colT);
+    // East & West flank vertical crag buttresses so silhouette edges look authentically jagged & rocky!
+    for (const side of [-1, 1] as const) {
+      const lit = side < 0;
+      for (let k = 0; k < 7; k++) {
+        const yt = -4.5 - k * 6.8 - rng() * 2.0;
+        const yb = yt - (4.8 + rng() * 3.8);
+        const sc = yt > -14 ? 0.94 : yt > -26 ? 0.72 : 0.66;
+        const xFace = cx + side * hw * sc;
+        const zc = cz + (rng() - 0.5) * hd * sc * 1.25;
+        const zd = 2.4 + rng() * 3.2;
+        const jut = 1.2 + rng() * 1.8;
+        const sHex = tintFace(strataPalette[(k + (side > 0 ? 2 : 0)) % 4], lit, Math.max(0, (-yt - 22) / 90));
+        const tHex = tintFace(strataTop[(k + (side > 0 ? 2 : 0)) % 4], lit, Math.max(0, (-yt - 22) / 90));
+        if (side < 0) {
+          batch.pushBounds(xFace - jut, yb, zc - zd, xFace + 0.6, yt, zc + zd, sHex, tHex, 0x443832);
+        } else {
+          batch.pushBounds(xFace - 0.6, yb, zc - zd, xFace + jut, yt, zc + zd, sHex, tHex, 0x443832);
+        }
+      }
     }
+  }
+
+  // ── D) CLINGING NATURAL & ARCHITECTURAL DETAILS ON THE UPPER ROCK WALLS (土块、树根、半截墙)!
+  // 1) Hanging clumps of torn earth/turf right beneath the foundation lip
+  const turfClumps: ReadonlyArray<readonly [number, number, number, number, number]> = [
+    [-11.5, -1.2, z1 + 0.4, 2.4, 2.2],
+    [ -2.2, -1.6, z1 + 0.5, 3.0, 2.6],
+    [  8.8, -1.4, z1 + 0.4, 2.6, 2.4],
+    [ x1 + 0.4, -1.5, 4.5, 2.0, 2.5],
+    [ x0 - 0.4, -1.5, -2.0, 2.0, 2.4],
+  ];
+  for (const [tx, ty, tz, tw, th] of turfClumps) {
+    batch.pushBounds(tx - tw, ty - th, tz - 0.7, tx + tw, ty, tz + 0.7, 0x6b563f, 0x7e684e, 0x4e3e30);
+    batch.pushBounds(tx - tw * 0.65, ty - th - 1.4, tz - 0.45, tx + tw * 0.45, ty - th, tz + 0.45, 0x5c4936, 0x6e5942, 0x46382c);
+  }
+
+  // 2) Dangling gnarled orthogonal voxel tree roots (树根) hanging 4–9m down the South & East rock walls!
+  const rootSpecs: ReadonlyArray<readonly [number, number, number, number]> = [
+    [-9.2, -2.0, z1 + 0.75, 7.5],
+    [-4.6, -2.4, z1 + 0.85, 9.2],
+    [ 3.8, -2.1, z1 + 0.70, 6.8],
+    [11.2, -2.6, z1 + 0.65, 8.0],
+    [-12.8, -3.0, z1 + 0.55, 6.2],
+  ];
+  for (let ri = 0; ri < rootSpecs.length; ri++) {
+    const [rx0, ry0, rz0, len] = rootSpecs[ri];
+    let rx = rx0, ry = ry0;
+    const segs = 4;
+    const stepY = len / segs;
+    for (let s = 0; s < segs; s++) {
+      const thick = Math.max(0.18, 0.42 - s * 0.07);
+      const col = s < 2 ? 0x6b4a35 : 0x563c2c;
+      const topC = s < 2 ? 0x825b42 : 0x6b4b36;
+      batch.pushBounds(rx - thick, ry - stepY, rz0 - thick, rx + thick, ry, rz0 + thick, col, topC);
+      const jog = ((ri + s) & 1 ? 1 : -1) * (0.55 + (s % 2) * 0.45);
+      batch.pushBounds(Math.min(rx, rx + jog), ry - stepY - thick, rz0 - thick, Math.max(rx, rx + jog), ry - stepY + thick, rz0 + thick, col, topC);
+      rx += jog;
+      ry -= stepY;
+    }
+  }
+
+    // 3) Half-sheared sandstone & grey-tile temple wall remnants (半截墙) still embedded in the upper South & East cliffs!
+  const halfWalls: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+    // [x0, y0, z0, x1, y1, z1]
+    [-13.2, -6.2, z1 + 0.1,  -7.8, -1.6, z1 + 1.15],
+    [  5.4, -5.8, z1 + 0.1,  11.6, -1.8, z1 + 1.10],
+    [ x1 + 0.1, -6.4, -7.0, x1 + 1.15, -1.8, -1.2],
+  ];
+  for (const [wx0, wy0, wz0, wx1, wy1, wz1] of halfWalls) {
+    batch.pushBounds(wx0, wy0, wz0, wx1, wy1 - 0.55, wz1, 0x8c7f6c, 0xa29580, 0x665c4e);
+    batch.pushBounds(wx0 - 0.15, wy1 - 0.55, wz0 - 0.15, wx1 + 0.15, wy1, wz1 + 0.15, 0x424d60, 0x5d6b82, 0x323b4a);
   }
 
   batch.commit();
@@ -714,7 +873,7 @@ function buildRockPillarSkirt(): THREE.Group {
   return g;
 }
 
-// ------------------------------------------------------------------ 2b. Clinging Roof/Beam/Wall Debris Sliding off the Rising Pillar Walls!
+// ------------------------------------------------------------------ 2b. Recognizable Architectural & Earth Debris (瓦 / 梁 / 墙皮石块 / 赭褐土石 — NEVER black blocks!)
 interface ClingSlab {
   mesh: THREE.Group;
   releaseT: number;
@@ -722,35 +881,55 @@ interface ClingSlab {
   vel: THREE.Vector3;
   rotVel: THREE.Vector3;
   outDir: THREE.Vector3;
+  /** Foreground sweeper passes rapidly near the moving camera lens for cinematic depth! */
+  foreground?: boolean;
+  fgOffset?: THREE.Vector3;
 }
 
-function buildClingSlab(kind: 'roof' | 'beam' | 'wall' | 'eave', seed: number): THREE.Group {
-  const w = new VoxWorld(0.18, true);
+function buildClingSlab(kind: 'roof' | 'beam' | 'wall' | 'eave' | 'rock', seed: number, scale = 1.0): THREE.Group {
+  const w = new VoxWorld(0.18 * scale, true);
   if (kind === 'roof') {
-    // Chunky Han grey-tile roof section with timber rafters underneath!
-    w.box(-6, 0, -4, 6, 1, 4, HC.woodD);
-    w.box(-7, 2, -5, 7, 3, 5, HC.tile);
-    for (let x = -6; x <= 6; x += 3) w.box(x, 3, -5, x, 3, 5, HC.tileL);
-    w.box(-5, 4, -3, 5, 5, 3, HC.tileD);
+    // Recognizable Han slate blue-grey roof tile section (#4a5568 + lit ridges #6b7992 + fire-lit amber edge #e08444!)
+    w.box(-6, 0, -4, 6, 1, 4, 0x6b4a35);        // warm timber rafters underneath
+    w.box(-7, 2, -5, 7, 3, 5, 0x4a5568);        // slate blue-grey roof tiles
+    for (let x = -6; x <= 6; x += 3) w.box(x, 3, -5, x, 3, 5, 0x6c7a92); // bright tile ridges
+    w.box(-5, 4, -3, 5, 5, 3, 0x3b4456);        // upper shadow tile course
+    w.box(6, 2, -5, 7, 3, 5, 0xe08444, 1);      // warm fire-lit glowing edge!
+    w.box(5, 4, -3, 5, 5, 3, 0xc2452e, 1);
   } else if (kind === 'beam') {
-    // Snapped vermilion pillar & charred timber tie-beam!
-    w.box(-8, -1, -2, 8, 1, 2, HC.red);
-    w.box(-8, -1, -2, -5, 1, 2, HC.char);
-    w.box(3, 2, -2, 6, 3, 2, HC.woodD);
+    // Recognizable timber tie-beam (#6b4a35 / #875f44) with ONE burning charred ember end (#c2452e / #f08a3c)!
+    w.box(-9, -1, -2, 9, 1, 2, 0x6b4a35);       // rich timber body
+    w.box(-9,  1, -2, 6, 1, 2, 0x8a6347);       // lit top grain face
+    w.box(-9, -1, -2, 9, -1, 2, 0x4f3526);      // shadowed underside
+    w.box( 4, -1, -2, 6, 1, 2, 0x3d2a24);       // charred transition collar
+    w.box( 6, -1, -2, 8, 1, 2, 0xc2452e, 1);    // glowing ember tip
+    w.box( 8, -1, -1, 9, 1, 1, 0xf08a3c, 1);    // bright burning core edge!
+    w.box(-4,  2, -2, -1, 3, 2, 0x876045);      // mortise bracket tenon
   } else if (kind === 'eave') {
-    // Broken cloister eave & bracket corner!
-    w.box(-5, 0, -5, 5, 1, 5, HC.wood);
-    w.box(-6, 2, -6, 6, 3, 6, HC.tileD);
-    w.box(-4, 4, -4, 4, 4, 4, HC.tileL);
+    // Recognizable upturned cloister eave corner: timber brackets + slate blue-grey tiles + fire-lit amber rim!
+    w.box(-5, 0, -5, 5, 1, 5, 0x76523b);
+    w.box(-6, 2, -6, 6, 3, 6, 0x4a5568);
+    w.box(-6, 3, -6, 6, 3, -5, 0x6c7a92);
+    w.box(-6, 2,  5, 6, 3,  6, 0xdc7e40, 1);    // fire-lit eave edge
+    w.box(-4, 4, -4, 4, 4, 4, 0x606e84);
+  } else if (kind === 'rock') {
+    // Ochre-brown rock & earth chunk from the rising pillar (#8e7a62 / #7d6650 / #5e4d40 + pale seam!)
+    w.box(-5, -3, -4, 5, 2, 4, 0x7d6650);
+    w.box(-4,  2, -3, 5, 3, 3, 0x948066);       // lit upper sandstone face
+    w.box(-5, -3, -4, 5, -2, 4, 0x5e4d40);      // shadowed bottom face
+    w.box(-5,  0, -4, 5,  0, 4, 0xb8a68a);      // thin pale mineral seam!
   } else {
-    // Sheared rammed-earth & grey-brick precinct wall chunk!
-    w.box(-5, -4, -2, 5, 3, 2, HC.earth);
-    w.box(-5, -1, 2, 5, -1, 2, HC.earthD);
-    w.box(-6, 4, -3, 6, 5, 3, HC.tileD);
+    // Recognizable sandstone plaster wall & dressed stone block (#b5a78f + bright bevel #cfc2ab + slate cap #4a5568)!
+    w.box(-6, -4, -2, 6, 3, 2, 0xb5a78f);       // warm sandstone plaster
+    w.box(-6,  2, -2, 6, 3, 2, 0xcfc2ab);       // bright top lit course
+    w.box(-6, -4, -2, 6, -3, 2, 0x8c7e6a);      // shadow base course
+    w.box(-6, -1,  2, 6, -1, 2, 0x857764);      // recessed mortar joint
+    w.box(-6,  4, -3, 6, 5, 3, 0x4a5568);       // slate tile coping
+    w.box(-6,  5, -3, 6, 5, -2, 0x6c7a92);      // lit coping rim
   }
-  const g = finishVox(w, 1.0);
+  const g = finishVox(w, 1.15);
   g.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
-  g.rotation.set((seed % 3 - 1) * 0.14, ((seed * 7) % 5 - 2) * 0.18, ((seed * 13) % 3 - 1) * 0.16);
+  g.rotation.set((seed % 3 - 1) * 0.16, ((seed * 7) % 5 - 2) * 0.22, ((seed * 13) % 3 - 1) * 0.14);
   return g;
 }
 
@@ -804,13 +983,15 @@ function buildPhase2WarmRim(): THREE.Group {
   return g;
 }
 
-// ------------------------------------------------------------------ 4. High-Speed Downward Rush Streaks (Vertical voxel speed lines, cloud chunks, embers, falling stones!)
+// ------------------------------------------------------------------ 4. Pale Ochre Dust Puffs, Lavender Cloud Wisps & World-Vertical Falling Speed Cues (ZERO oblique lasers, ZERO dark boxes!)
 interface RushItem {
   x: number; y: number; z: number;
-  vy: number;
+  vx: number; vy: number; vz: number;
   hx: number; hy: number; hz: number;
-  kind: 'ember' | 'smoke' | 'cloud' | 'rock' | 'streak';
+  age: number; life: number;
+  kind: 'ember' | 'dust' | 'wispH' | 'wispV' | 'rock' | 'rain';
   col: number;
+  topCol: number;
 }
 
 class AscentRushFX {
@@ -819,40 +1000,62 @@ class AscentRushFX {
   private items: RushItem[] = [];
 
   constructor() {
-    const cap = Math.max(80, Math.round(180 * Math.max(0.55, effectLimit(100) / 100)));
+    const cap = Math.max(96, Math.round(240 * Math.max(0.55, effectLimit(100) / 100)));
     this.batch = new VoxelBoxBatch(cap, {
       name: 'ascentRushFX',
-      emissive: true,
-      shade: false,
+      emissive: false,
+      shade: true,
       toneMapped: true,
       renderOrder: 13,
     });
     this.mesh = this.batch.mesh;
   }
 
-  spawn(kind: RushItem['kind'], at: THREE.Vector3, vy: number, lenMul = 1.0) {
+  spawn(kind: RushItem['kind'], at: THREE.Vector3, vy: number, lenMul = 1.0, outDir?: THREE.Vector3) {
     if (this.items.length >= this.batch.maxBoxes) return;
-    if (kind === 'cloud') {
-      const w = 1.8 + Math.random() * 3.8;
-      const h = 1.4 + Math.random() * 2.6;
-      this.items.push({ x: at.x, y: at.y, z: at.z, vy, hx: w, hy: h, hz: w * 0.75, kind, col: Math.random() < 0.5 ? 0x1c2438 : 0x2a344c });
+    if (kind === 'wispH') {
+      // Soft mid-tone lavender-indigo slender horizontal cloud wisp (shorter life 0.68s so Hero Hold is 100% clear!)
+      const w = (3.0 + Math.random() * 5.2) * lenMul;
+      const h = 0.14 + Math.random() * 0.22;
+      const col = Math.random() < 0.5 ? 0x5d568e : 0x6e66a0;
+      this.items.push({ x: at.x, y: at.y, z: at.z, vx: (Math.random() - 0.5) * 2.8, vy, vz: 0, hx: w, hy: h, hz: 0.6, age: 0, life: 0.68, kind, col, topCol: 0x827ab4 });
+    } else if (kind === 'wispV') {
+      // Delicate slender lavender-grey vertical cloud wisp (NEVER thick chalk-white planks!)
+      const w = 0.055 + Math.random() * 0.065;
+      const h = (1.8 + Math.random() * 2.6) * lenMul;
+      const col = Math.random() < 0.5 ? 0x6c659c : 0x7e78b0;
+      this.items.push({ x: at.x, y: at.y, z: at.z, vx: 0, vy, vz: 0, hx: w, hy: h, hz: w, age: 0, life: 0.85, kind, col, topCol: 0x908ac0 });
+    } else if (kind === 'dust') {
+      // Pale ochre flat horizontal dust puff (#cdbb99) puffing out from fracture seam & pillar wall, shrinking & dissipating!
+      const w = 1.0 + Math.random() * 1.45;
+      const h = 0.22 + Math.random() * 0.20;
+      const col = Math.random() < 0.5 ? 0xb4a080 : 0xa69272;
+      const vx = (outDir?.x ?? (Math.random() - 0.5) * 2) * (1.8 + Math.random() * 2.2);
+      const vz = (outDir?.z ?? (Math.random() - 0.5) * 2) * (1.8 + Math.random() * 2.2);
+      this.items.push({ x: at.x, y: at.y, z: at.z, vx, vy, vz, hx: w, hy: h, hz: w * 0.85, age: 0, life: 1.25 + Math.random() * 0.45, kind, col, topCol: 0xcab898 });
     } else if (kind === 'rock') {
-      const s = 0.24 + Math.random() * 0.44;
-      this.items.push({ x: at.x, y: at.y, z: at.z, vy, hx: s, hy: s * 0.9, hz: s, kind, col: Math.random() < 0.5 ? 0x746858 : 0x564e44 });
-    } else if (kind === 'smoke') {
-      const s = 0.35 + Math.random() * 0.55;
-      this.items.push({ x: at.x, y: at.y, z: at.z, vy, hx: s, hy: s * 2.8 * lenMul, hz: s, kind, col: 0x363d4c });
-    } else if (kind === 'streak') {
-      // Sleek razor-thin vertical voxel speed line (cool storm cloud wisps & ember streaks framing the left/right edges!)
-      const w = 0.024 + Math.random() * 0.026;
-      const h = (1.8 + Math.random() * 2.8) * lenMul;
-      const r = Math.random();
-      const col = r < 0.62 ? 0xa4bce4 : r < 0.85 ? 0xffbc38 : 0xff7018;
-      this.items.push({ x: at.x, y: at.y, z: at.z, vy, hx: w, hy: h, hz: w, kind, col });
+      // Ochre-brown rock / sandstone chip (two distinct tones: lit top, ochre body — NEVER black!)
+      const s = 0.26 + Math.random() * 0.38;
+      const isStone = Math.random() < 0.45;
+      const col = isStone ? 0x8c7e6a : 0x6e5846;
+      const topCol = isStone ? 0xa69882 : 0x866e58;
+      this.items.push({ x: at.x, y: at.y, z: at.z, vx: (Math.random() - 0.5) * 1.8, vy, vz: (Math.random() - 0.5) * 1.8, hx: s, hy: s * 0.82, hz: s, age: 0, life: 2.0, kind, col, topCol });
+    } else if (kind === 'rain') {
+      // Subtle short vertical rain/wind wisp (muted lavender-indigo, world-vertical, NEVER radiating neon laser!)
+      const w = 0.04 + Math.random() * 0.035;
+      const h = (1.1 + Math.random() * 1.5) * lenMul;
+      this.items.push({ x: at.x, y: at.y, z: at.z, vx: 0, vy, vz: 0, hx: w, hy: h, hz: w, age: 0, life: 0.78, kind, col: 0x7670a6, topCol: 0x8c86bc });
     } else {
-      const s = 0.07 + Math.random() * 0.07;
-      this.items.push({ x: at.x, y: at.y, z: at.z, vy, hx: s, hy: s * 4.5 * lenMul, hz: s, kind, col: Math.random() < 0.5 ? 0xffc838 : 0xff6e14 });
+      // Warm amber ember streak (#f08a3c / #ffd27a)
+      const s = 0.09 + Math.random() * 0.08;
+      const col = Math.random() < 0.45 ? 0xf2be64 : 0xe07c36;
+      this.items.push({ x: at.x, y: at.y, z: at.z, vx: (Math.random() - 0.5) * 0.8, vy, vz: 0, hx: s, hy: s * 3.0 * lenMul, hz: s, age: 0, life: 1.1, kind, col, topCol: 0xffd27a });
     }
+  }
+
+  /** Clear ONLY lingering horizontal cloud wisps when exiting cloud punch into the clean Hero Hold frame. */
+  clearWisps() {
+    this.items = this.items.filter(it => it.kind !== 'wispH' && it.kind !== 'wispV');
   }
 
   clear() {
@@ -865,13 +1068,26 @@ class AscentRushFX {
     this.batch.reset();
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
+      it.age += dt;
+      it.x += it.vx * dt;
       it.y += it.vy * dt;
+      it.z += it.vz * dt;
       if (it.kind === 'rock') it.vy -= 22 * dt;
-      if (it.y < -52) {
+      if (it.kind === 'dust') {
+        it.vx *= Math.max(0, 1 - dt * 1.8);
+        it.vz *= Math.max(0, 1 - dt * 1.8);
+      }
+      if (it.age >= it.life || it.y < -85) {
         this.items.splice(i, 1);
         continue;
       }
-      this.batch.push(it.x, it.y, it.z, it.hx, it.hy, it.hz, it.col);
+      let scale = 1.0;
+      if (it.kind === 'dust') {
+        const u = it.age / it.life;
+        // Puff outward briefly (0..0.22), then shrink cleanly & dissipate!
+        scale = u < 0.22 ? (0.55 + (u / 0.22) * 0.55) : Math.max(0.08, 1.10 * (1 - (u - 0.22) / 0.78));
+      }
+      this.batch.push(it.x, it.y, it.z, it.hx * scale, it.hy * scale, it.hz * scale, it.col, it.topCol);
     }
     this.batch.commit();
   }
@@ -1642,46 +1858,70 @@ export class TempleSetpiece {
     return true;
   }
 
-  /** Spawn large chunks of sheared roof eaves, beams & courtyard walls clinging to the rock pillar walls, lifting up then sliding/tumbling down! */
+  /** Spawn layered recognizable architectural & earth debris: midground roof/beam/wall/rock slabs sliding off the South/E/W rock walls + 3 big fast foreground sweepers passing the lens! */
   private spawnClingingDebris() {
     if (this.clingSpawned) return;
     this.clingSpawned = true;
     const x0 = PLAY.x0 - 0.6, x1 = PLAY.x1 + 0.6;
     const z0 = PLAY.z0 - 0.5, z1 = PLAY.z1 + 0.8;
-    // Place 16 large architectural debris slabs along East, South, North & West pillar walls (richest on E & S facing the SE Liftoff cam!)
-    const specs: ReadonlyArray<readonly ['roof' | 'beam' | 'wall' | 'eave', number, number, number, number, number, number]> = [
-      // East sidewall (directly facing SE exterior cam!)
-      ['roof', x1 + 0.9,  -0.8, -11.0,  1,  0, 2.70],
-      ['eave', x1 + 1.1,  -1.6,  -5.5,  1,  0, 2.95],
-      ['wall', x1 + 0.8,  -2.4,   0.5,  1,  0, 3.18],
-      ['roof', x1 + 1.0,  -1.2,   6.0,  1,  0, 3.42],
-      ['beam', x1 + 0.7,  -3.5,  -8.0,  1,  0, 3.60],
-      ['wall', x1 + 0.9,  -4.6,   3.5,  1,  0, 3.82],
-      // South sidewall (directly facing SE exterior cam!)
-      ['wall',  9.2,  -1.0, z1 + 0.9,  0,  1, 2.78],
-      ['eave',  3.5,  -1.8, z1 + 1.0,  0,  1, 3.06],
-      ['beam', -3.0,  -1.4, z1 + 0.8,  0,  1, 3.32],
-      ['wall', -9.4,  -2.2, z1 + 0.9,  0,  1, 3.55],
-      ['roof',  6.5,  -4.2, z1 + 1.1,  0,  1, 3.76],
-      // North & West sidewalls (visible as silhouette cascading off the far corners & in early Shot 2!)
-      ['roof', -6.0,  -1.0, z0 - 1.1,  0, -1, 2.85],
-      ['roof',  6.2,  -1.2, z0 - 1.1,  0, -1, 3.15],
-      ['beam',  0.0,  -2.0, z0 - 1.0,  0, -1, 3.48],
-      ['eave', x0 - 0.9, -1.4, -4.0, -1,  0, 3.00],
-      ['wall', x0 - 0.9, -2.5,  5.0, -1,  0, 3.40],
+    // A) Midground slabs sliding off the South wall (facing camera!) & East/West flanks — few, large, 100% recognizable!
+    const specs: ReadonlyArray<readonly ['roof' | 'beam' | 'wall' | 'eave' | 'rock', number, number, number, number, number, number]> = [
+      // South face (directly facing the south pull-back camera — sheared south gate eaves, burning beams, sandstone walls & rock chunks!)
+      ['roof', -10.5, -1.4, z1 + 1.4, -0.2, 1.0, 2.75],
+      ['beam',  -4.2, -1.8, z1 + 1.5, -0.1, 1.0, 3.15],
+      ['wall',   2.4, -1.6, z1 + 1.4,  0.1, 1.0, 3.55],
+      ['eave',   8.8, -1.6, z1 + 1.5,  0.2, 1.0, 3.85],
+      ['roof',  -6.8, -3.2, z1 + 1.8, -0.2, 1.0, 4.02], // Caught mid-slide right in the 4.30s Liftoff End frame!
+      ['beam',   4.6, -2.8, z1 + 1.9,  0.2, 1.0, 4.10], // Burning beam sliding cleanly down South wall at 4.30s!
+      ['wall',  -1.4, -4.4, z1 + 1.8,  0.0, 1.0, 4.35],
+      ['rock',  -9.6, -5.2, z1 + 1.6, -0.2, 1.0, 4.65],
+      ['roof',   7.2, -6.0, z1 + 1.8,  0.2, 1.0, 5.10],
+      ['beam',  -4.8, -7.2, z1 + 1.8, -0.1, 1.0, 5.55],
+      // East sidewall (visible in slight 3/4 view!)
+      ['roof', x1 + 1.3, -1.2,  5.5,  1.0, 0.2, 2.95],
+      ['beam', x1 + 1.2, -2.6, -2.5,  1.0, 0.0, 3.65],
+      ['wall', x1 + 1.3, -3.8,  1.8,  1.0, 0.1, 4.25],
+      ['rock', x1 + 1.4, -5.5, -6.0,  1.0, 0.0, 4.90],
+      // West sidewall silhouette
+      ['eave', x0 - 1.3, -1.4,  4.2, -1.0, 0.2, 3.25],
+      ['rock', x0 - 1.3, -3.6, -3.5, -1.0, 0.0, 4.45],
     ];
     for (let i = 0; i < specs.length; i++) {
       const [kind, sx, sy, sz, ox, oz, relT] = specs[i];
-      const mesh = buildClingSlab(kind, i + 11);
+      const mesh = buildClingSlab(kind, i + 11, 1.15);
       mesh.position.set(sx, sy, sz);
       this.clingGroup.add(mesh);
       this.clingSlabs.push({
         mesh,
         releaseT: relT,
         released: false,
-        vel: V3(ox * (2.6 + (i % 3) * 0.9), -1.5, oz * (2.6 + (i % 3) * 0.9)),
-        rotVel: V3((oz !== 0 ? oz : 0.4) * 1.4, (i & 1 ? 1 : -1) * 0.9, (ox !== 0 ? -ox : 0.4) * 1.5),
+        vel: V3(ox * (2.2 + (i % 3) * 0.6), -1.6, oz * (2.2 + (i % 3) * 0.6)),
+        rotVel: V3((oz !== 0 ? oz : 0.4) * 1.0, (i & 1 ? 1 : -1) * 0.65, (ox !== 0 ? -ox : 0.4) * 1.1),
         outDir: V3(ox, 0, oz),
+      });
+    }
+
+    // B) Foreground passing debris: 3 BIG crisp recognizable pieces sweeping rapidly past the left/right edges of the moving lens (3.95s, 5.20s, 6.20s)!
+    const fgSpecs: ReadonlyArray<readonly ['roof' | 'beam' | 'wall', number, number, number, number]> = [
+      // [kind, releaseT, xSide, yStart, zNearCam]
+      ['roof', 3.92, -11.5, 11.5, 32.0], // Slate blue-grey roof tile slab with fire-lit amber edge sweeping left-foreground near 4.3s!
+      ['beam', 5.18,  20.0, 22.0, 64.0], // Burning timber beam with glowing ember tip sweeping right-foreground near 5.6s!
+      ['wall', 6.32, -26.0, 29.0, 104.0], // Sandstone plaster wall block with tile cap sweeping left-foreground near 6.8s!
+    ];
+    for (let i = 0; i < fgSpecs.length; i++) {
+      const [kind, relT, fx, fy, fz] = fgSpecs[i];
+      const mesh = buildClingSlab(kind, i + 51, 1.48);
+      mesh.position.set(fx, fy, fz);
+      mesh.visible = false;
+      this.clingGroup.add(mesh);
+      this.clingSlabs.push({
+        mesh,
+        releaseT: relT,
+        released: false,
+        vel: V3((fx < 0 ? -1.8 : 1.8), -18.0 - i * 5.0, 2.2),
+        rotVel: V3(1.2, (i & 1 ? 1.0 : -1.0), 0.7),
+        outDir: V3(fx < 0 ? -1 : 1, 0, 1),
+        foreground: true,
       });
     }
   }
@@ -2293,7 +2533,7 @@ export class TempleSetpiece {
         if (!this.qteFired[0] && t >= 2.75) { this.qteFired[0] = true; this.host.qteHooks?.onQteLiftoff?.(t); }
       } else if (t >= 4.30 && t < 6.90) {
         // 3b. ACCELERATION (4.30 – 6.90s): rocketing +184m skyward! Wildfire map expands cleanly below & around the pillar!
-        if (t >= 5.20 && this.clingSlabs.length) this.clearClingingDebris();
+        if (t >= 6.85 && this.clingSlabs.length) this.clearClingingDebris();
         const u = (t - 4.30) / 2.60;
         dist = 26.0 + 184.0 * (0.24 * u + 0.76 * Math.pow(u, 1.95));
         // Keep wildfire map descending dramatically (-20m -> -108m) so blazing fire lines & smoke columns fill BOTH flanks of the rock pillar at 6.9s!
@@ -2318,27 +2558,33 @@ export class TempleSetpiece {
         cloudY = u < 0.72 ? (12.0 - (u / 0.72) * 32.0) : (CLOUD_HOLD_Y + (1 - (u - 0.72) / 0.28) * 14.0);
         this.setMoodState('cloud');
         if (!this.qteFired[2] && t >= 7.05) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
-        // Two crisp silhouette rim-lighting flashes inside the cloud deck!
+        // Two crisp silhouette rim-lighting flashes inside the mid-tone indigo cloud deck (NO noisy white B&W threshold speckles!)
         if (!this.cloudStrobe1 && t >= 7.22) {
           this.cloudStrobe1 = true;
           this.clouds.pulseInternal(6);
+          if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
+          GRADE.exposure = this.p2BaseExp * 1.38;
+          this.p2FlashT = 0.08;
           this.lightning.strike({
-            from: V3(-14.0, 28, -8.0), to: V3(-10.5, -2.0, -5.0),
-            seed: 7701, thickness: 0.42, branches: 3, restrikes: 1,
-            screenFlash: true, flashStrength: 0.72, silhouetteHold: 0.10,
-            sound: true, soundDelay: 0.04, shakeAmt: 0.42,
-            groundArcs: true, groundArcCount: 3, groundArcReach: 3.8, conduct: true, lightIntensity: 18.0,
+            from: V3(-18.0, 38, -8.0), to: V3(-12.5, -4.0, -4.0),
+            seed: 7701, thickness: 0.62, branches: 4, restrikes: 2,
+            screenFlash: false,
+            sound: true, soundDelay: 0.04, shakeAmt: 0.36,
+            groundArcs: true, groundArcCount: 3, groundArcReach: 4.0, conduct: true, lightIntensity: 24.0,
           });
         }
         if (!this.cloudStrobe2 && t >= 7.78) {
           this.cloudStrobe2 = true;
           this.clouds.pulseInternal(10);
+          if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
+          GRADE.exposure = this.p2BaseExp * 1.42;
+          this.p2FlashT = 0.09;
           this.lightning.strike({
-            from: V3(12.0, 28, -9.0), to: V3(9.0, -2.0, -6.0),
-            seed: 7702, thickness: 0.44, branches: 3, restrikes: 1,
-            screenFlash: true, flashStrength: 0.78, silhouetteHold: 0.11,
-            sound: true, soundDelay: 0.04, shakeAmt: 0.45,
-            groundArcs: true, groundArcCount: 3, groundArcReach: 3.8, conduct: true, lightIntensity: 18.0,
+            from: V3(16.0, 38, -9.0), to: V3(11.0, -4.0, -5.0),
+            seed: 7702, thickness: 0.66, branches: 4, restrikes: 2,
+            screenFlash: false,
+            sound: true, soundDelay: 0.04, shakeAmt: 0.40,
+            groundArcs: true, groundArcCount: 3, groundArcReach: 4.0, conduct: true, lightIntensity: 26.0,
           });
         }
       } else if (t >= 8.30) {
@@ -2352,6 +2598,7 @@ export class TempleSetpiece {
           dist = RISE_TARGET;
         }
         this.setMoodState('p2');
+        if (t >= 8.45) this.rushFx.clearWisps(); // Guarantee Hero Hold frame is 100% clear of leftover Cloud-Punch strips!
         this.fireLight.setBaseIntensity(0.4);
         if (!inPushBack) {
           cloudMode = 'hold';
@@ -2440,69 +2687,93 @@ export class TempleSetpiece {
         }
       }
 
-      // Step clinging roof/beam/wall debris sliding & tumbling off the rising rock pillar walls!
+      // Step clinging midground slabs & fast foreground sweepers + emit pale ochre dust puffs (#cdbb99) when slabs shear loose!
       if (this.clingSlabs.length > 0) {
         for (const s of this.clingSlabs) {
           if (!s.released) {
             if (t >= s.releaseT) {
               s.released = true;
-              const wp = s.mesh.position.clone();
-              fxSmoke(wp, 0x6c6458, 4, { r: 1.4, spd: 2.0, up: 0.8, s: 0.65, life: 0.85 });
-            } else {
-              // Subtle violent shudder while clinging to the rising rock pillar before shearing loose!
-              s.mesh.position.x += Math.sin(t * 58 + s.releaseT * 10) * 0.03;
+              s.mesh.visible = true;
+              if (!s.foreground) {
+                const wp = s.mesh.position.clone();
+                this.rushFx.spawn('dust', wp, -2.2, 1.2, s.outDir);
+                this.rushFx.spawn('dust', wp.clone().add(V3((Math.random() - 0.5) * 1.4, -0.4, 0.4)), -1.8, 1.0, s.outDir);
+              }
+            } else if (!s.foreground) {
+              s.mesh.position.x += Math.sin(t * 58 + s.releaseT * 10) * 0.025;
             }
           } else {
-            s.vel.y -= 24.0 * dt;
+            s.vel.y -= (s.foreground ? 18.0 : 24.0) * dt;
             s.mesh.position.addScaledVector(s.vel, dt);
             s.mesh.rotation.x += s.rotVel.x * dt;
             s.mesh.rotation.y += s.rotVel.y * dt;
             s.mesh.rotation.z += s.rotVel.z * dt;
+            if (s.mesh.position.y < -70) s.mesh.visible = false;
           }
         }
       }
 
       this.applyRiseOffset(dist, 0, cloudMode, cloudY, midYOverride);
 
-      // Spawn high-speed downward-streaking visual motion cues during Ascent (vertical speed lines, falling earth/rocks, cloud blocks!)
+      // Spawn layered pale ochre dust puffs (#cdbb99), world-vertical falling wisps/sparks/rain & mid-tone lavender cloud strips!
+      // Positioned cleanly in flanking depth lanes (NEVER vertical antennas sticking out of the terrace, NEVER oblique lasers!)
       this.rushAcc += dt;
-      if (t >= 2.40 && t < 9.15 && this.rushAcc >= 0.032) {
+      if (t >= 2.40 && t < 9.05 && this.rushAcc >= 0.045) {
         this.rushAcc = 0;
-        if (t < 4.20) {
-          // Continuous falling soil & rock fragments sliding down the layered rock pillar sidewalls!
-          for (let k = 0; k < 3; k++) {
-            const onEast = Math.random() < 0.55;
-            const rx = onEast ? PLAY.x1 + 0.8 + Math.random() * 1.4 : (Math.random() - 0.5) * 28;
-            const rz = onEast ? (Math.random() - 0.5) * 26 : PLAY.z1 + 0.9 + Math.random() * 1.4;
-            this.rushFx.spawn('rock', V3(rx, -Math.random() * 10, rz), -6.5 - Math.random() * 7.5);
+        if (t < 4.30) {
+          // Pale ochre dust clouds puffing out along the torn South/E/W fracture seam & rock pillar wall!
+          const onSouth = Math.random() < 0.72;
+          const dx = onSouth ? (Math.random() - 0.5) * 30 : (Math.random() < 0.5 ? PLAY.x0 - 1.0 : PLAY.x1 + 1.0);
+          const dz = onSouth ? PLAY.z1 + 1.2 + Math.random() * 1.2 : (Math.random() - 0.5) * 26;
+          const dy = -0.5 - Math.random() * Math.min(18, dist * 0.85);
+          this.rushFx.spawn('dust', V3(dx, dy, dz), -2.4 - Math.random() * 2.5, 1.1, V3(onSouth ? 0 : Math.sign(dx), 0, onSouth ? 1 : 0));
+          // Occasional ochre rock chip sliding off the pillar wall (sparse, readable!)
+          if (Math.random() < 0.55) {
+            this.rushFx.spawn('rock', V3(dx, dy, dz + 0.4), -6.5 - Math.random() * 6.0);
           }
-        } else if (t < 6.80) {
-          // High-speed VERTICAL VOXEL SPEED LINES (cloud wisps, embers, falling stones) whipping top-to-bottom right past the camera!
-          const u = (t - 4.20) / 2.60;
-          const density = 3 + Math.floor(u * 5); // gets denser as velocity ramps up!
-          const speedY = -(48 + u * 65);
-          const lenMul = 0.85 + u * 1.35;
-          for (let k = 0; k < density; k++) {
-            // Place sleek vertical speed lines strictly along the left & right framing bands so center fire-map reads crystal clear!
-            const side = (Math.random() < 0.5 ? -1 : 1) * (5.2 + Math.random() * 12.5);
-            this.rushFx.spawn('streak', V3(side, 14 + Math.random() * 14, -15 - Math.random() * 18), speedY, lenMul);
+        } else if (t < 6.90) {
+          // Acceleration: depth-layered world-vertical falling elements (near camera = longer & faster, far = shorter & slower!)
+          const u = (t - 4.30) / 2.60;
+          const camZ = 56 + u * 94;
+          const camY = 8.2 + u * 16.8;
+          // Near-lens vertical lavender cloud wisps & rain/wind streaks along left & right flanks (25–42m ahead of camera)
+          for (let k = 0; k < 2; k++) {
+            const side = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 18);
+            const wz = camZ - 26 - Math.random() * 18;
+            this.rushFx.spawn(Math.random() < 0.55 ? 'wispV' : 'rain', V3(side + 6, camY + 12 + Math.random() * 10, wz), -(38 + u * 44), 0.9 + u * 0.9);
           }
-          // Crumbling edge rocks peeling off the north stone lip right in foreground!
-          this.rushFx.spawn('rock', V3((Math.random() - 0.5) * 24, 0.2, PLAY.z0 - 0.7), -(14 + u * 24));
+          // Mid-depth warm amber embers & ochre pebbles flanking the rock pillar (NEVER above the terrace!)
           if (Math.random() < 0.65) {
-            this.rushFx.spawn('ember', V3((Math.random() - 0.5) * 24, 15 + Math.random() * 8, -16 - Math.random() * 18), speedY * 0.85, lenMul);
+            const side = (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 22);
+            this.rushFx.spawn('ember', V3(side, 6 + Math.random() * 16, 4 + Math.random() * 24), -(26 + u * 34), 0.75 + u * 0.5);
           }
-        } else if (t < 8.40) {
-          // Thick dark voxel cloud blocks brushing directly past the camera top-to-bottom!
-          for (let k = 0; k < 5; k++) {
-            const sideX = (Math.random() < 0.5 ? -1 : 1) * (4.2 + Math.random() * 16);
-            this.rushFx.spawn('cloud', V3(sideX, 16 + Math.random() * 10, -14 + Math.random() * 22), -36 - Math.random() * 16);
+          if (Math.random() < 0.50) {
+            const rx = (Math.random() - 0.5) * 26;
+            this.rushFx.spawn('dust', V3(rx, -4 - Math.random() * 24, PLAY.z1 + 1.5), -8 - u * 12, 1.0, V3(0, 0, 1));
           }
-          this.rushFx.spawn('cloud', V3((Math.random() - 0.5) * 10, 18, -22), -38);
-        } else if (t < 9.10) {
-          // Post-brake loose gravel & dust raining off the pillar rim down into the cloud crater!
-          const side = Math.random() < 0.5 ? -1 : 1;
-          this.rushFx.spawn('rock', V3((Math.random() - 0.5) * 26, -0.2, side * 14.5), -10 - Math.random() * 8);
+        } else if (t < 8.12) {
+          // Cloud Punch-Through: layered mid-tone lavender-indigo horizontal & vertical cloud wisps rushing down across the frame!
+          // Stops at 8.12s (life 0.68s) + cleared at 8.45s so Hero Hold emerges completely clean!
+          const u = (t - 6.90) / 1.22;
+          const camZ = 150 + u * 54;
+          const camY = 25 - u * 5;
+          for (let k = 0; k < 3; k++) {
+            const bandX = (Math.random() - 0.5) * 86 + 14;
+            const wz = camZ - 36 - Math.random() * 72;
+            this.rushFx.spawn('wispH', V3(bandX, camY + 14 + Math.random() * 14, wz), -(34 + Math.random() * 18), 0.95 + Math.random() * 0.6);
+          }
+          for (let k = 0; k < 2; k++) {
+            const side = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 26) + 12;
+            const wz = camZ - 32 - Math.random() * 38;
+            this.rushFx.spawn('wispV', V3(side, camY + 14 + Math.random() * 12, wz), -(42 + Math.random() * 18), 1.0);
+          }
+        } else if (t >= 8.35 && t < 9.05) {
+          // Post-brake pale ochre dust puffs & sparse loose rocks drifting off the pillar lip into the cloud sea
+          const rx = (Math.random() - 0.5) * 26;
+          this.rushFx.spawn('dust', V3(rx, -0.6, PLAY.z1 + 1.1), -5.0 - Math.random() * 4.0, 0.9, V3(0, 0, 1));
+          if (Math.random() < 0.45) {
+            this.rushFx.spawn('rock', V3(rx, -0.4, PLAY.z1 + 1.2), -9.0 - Math.random() * 6.0);
+          }
         }
       }
       this.rushFx.update(dt);
