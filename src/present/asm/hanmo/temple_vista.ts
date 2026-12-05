@@ -489,19 +489,6 @@ export function buildTempleVista(c: Ctx, seed: number) {
   // Thin far horizon burning veins (restrained amber-ember, NOT thick neon red stripes!)
   addFG(-220, valleyY + 0.25, -185.0, 220, valleyY + 1.15, -183.4, 0xb8462c, 0xe07c38);
   addFG(-225, valleyY + 0.35, -203.0, 225, valleyY + 1.25, -201.4, 0xa83c28, 0xc86434);
-  // Multi-tier fire-lit low cloud shelves suspended between the smoke plumes (2-step muted amber-rose #b9714e -> #d99a5b underneath slate-violet body!)
-  const lowClouds: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-115, 11.5, -155, 34, 2.8],
-    [ -24, 13.0, -172, 38, 3.0],
-    [  68, 12.2, -162, 36, 2.8],
-    [ 152, 11.8, -178, 34, 2.6],
-  ];
-  for (const [cx, cy, cz, hw, hh] of lowClouds) {
-    addFS(cx - hw, cy + 0.4, cz - 6, cx + hw, cy + hh * 0.65, cz + 6, 0x524880, 0x7268a4);
-    addFS(cx - hw * 0.72, cy + hh * 0.65, cz - 4.5, cx + hw * 0.72, cy + hh * 1.15, cz + 4.5, 0x645a96, 0x867cb8);
-    addFG(cx - hw * 0.92, cy - 0.10, cz - 5.2, cx + hw * 0.92, cy + 0.45, cz + 5.2, 0x865062, 0xb26a56);
-    addFG(cx - hw * 0.68, cy - 0.45, cz - 3.8, cx + hw * 0.68, cy - 0.05, cz + 3.8, 0xb66d50, 0xd4925c);
-  }
 
   // ================================================================== Attach 3 Parallax Groups (ONLY 6 draw calls total!)
   c.add(buildLayerGroup('templeVistaNear', nearS, nearG));
