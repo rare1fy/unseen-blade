@@ -10,10 +10,20 @@ import { PAD, padName, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, 
 import { language, t as localize } from './i18n';
 import { uiScale, uiFitScale, uiTextScale, uiTexDpr, uiSafeInsets, freeCanvasTex } from './uiScale';
 import { SKIN } from './skin';
-import { glossaryOf, termIdForWord, type TermId } from './glossary';
+import { glossaryOf, pickChipTerms, termIdForWord, type TermId } from './glossary';
 
 export interface TermHit { termId: TermId; x: number; y: number; w: number; h: number }
-export interface RichLineOpts { hits?: TermHit[]; showChips?: boolean; activeTermId?: TermId | null }
+export interface RichLineOpts {
+  hits?: TermHit[];
+  showChips?: boolean;
+  activeTermId?: TermId | null;
+  /** Optional pre-selected set of TermIds allowed to render as lacquer chip boxes across a wrapped sentence. */
+  chipAllow?: ReadonlySet<TermId>;
+  /** Tracks TermIds already boxed in the current sentence so no TermId is boxed twice (only mutated during draw). */
+  chipped?: Set<TermId>;
+  /** Max lacquer chips per sentence when chipAllow is omitted (default 2). */
+  maxChips?: number;
+}
 
 function hexRgba(hex: string, a: number): string {
   const h = hex.replace('#', '');
@@ -307,7 +317,7 @@ const KEYS: Array<[string, string | null, string]> = ([
 const EN_KEYS: Array<[string, string | null, string]> = ([
   ['Coins', 'coin', '#ffe074'], ['Iron', 'iron', '#c4d2e8'], ['Herbs', 'herb', '#7cf0a8'], ['Herb', 'herb', '#7cf0a8'], ['Grasp', 'grasp', '#8ef8c0'],
   ['Blood Burst', null, '#ff6e64'], ['Bleed', null, '#ff6e64'], ['Execute', null, '#ff6e64'], ['Blood', null, '#ff6e64'],
-  ['Poise', null, '#ffd268'], ['Armor Break', null, '#ffd268'], ['Parry', null, '#ffd268'], ['Guard Break', null, '#ffd268'],
+  ['Poise', null, '#ffd268'], ['Armor Break', null, '#ffd268'], ['Parries', null, '#ffd268'], ['Parry', null, '#ffd268'], ['Guard Break', null, '#ffd268'],
   ['Shadow-Pulse', null, '#a4b4ff'], ['Shadow Mark', null, '#a4b4ff'], ['Acupoint', null, '#a4b4ff'], ['Willow Dart', null, '#a4b4ff'], ['Dart', null, '#a4b4ff'], ['Shadow', null, '#a4b4ff'],
   ['Fluidity', null, '#76e8c4'], ['Perfect Dodge', null, '#76e8c4'], ['Qi Shield', null, '#76e8c4'], ['Shield', null, '#8ec4ff'], ['Hyper-Armor', null, '#8ec4ff'],
   ['Max HP', null, '#ff848c'], ['HP', null, '#ff848c'], ['Heal', null, '#7ee89c'], ['Kill Intent', null, '#ffb858'], ['Qi', null, '#8cf2e6'],
@@ -420,13 +430,18 @@ export function richLine(
 ): number {
   line = localize(line);
   if (g && align !== 'left') {
-    const w = richLine(null, line, 0, 0, px, base, numCol, keys, showIcons, 'left', opts ? { showChips: opts.showChips } : undefined);
+    const measOpts: RichLineOpts | undefined = opts
+      ? { showChips: opts.showChips, chipAllow: opts.chipAllow, chipped: opts.chipped ? new Set(opts.chipped) : undefined, maxChips: opts.maxChips }
+      : undefined;
+    const w = richLine(null, line, 0, 0, px, base, numCol, keys, showIcons, 'left', measOpts);
     const ox = align === 'center' ? x - w / 2 : x - w;
     return richLine(g, line, ox, y, px, base, numCol, keys, showIcons, 'left', opts);
   }
   const isEn = language === 'en';
   const showChips = opts?.showChips !== false;
   const activeTermId = opts?.activeTermId ?? null;
+  const chipAllow = showChips ? (opts?.chipAllow ?? pickChipTerms([line], isEn, opts?.maxChips ?? 2)) : null;
+  const usedChips = g ? (opts?.chipped ?? new Set<TermId>()) : new Set<TermId>(opts?.chipped);
   const wordBoundary = (s: string, idx: number, len: number) => {
     const prev = idx > 0 ? s[idx - 1] : '';
     const next = idx + len < s.length ? s[idx + len] : '';
@@ -446,9 +461,11 @@ export function richLine(
       : KEYS.find(([w]) => rest.startsWith(w));
     if (k) {
       flush();
-      const tid = showChips ? termIdForWord(k[0], isEn) : null;
+      const rawTid = showChips ? termIdForWord(k[0], isEn) : null;
+      const tid = rawTid && chipAllow?.has(rawTid) && !usedChips.has(rawTid) ? rawTid : null;
       const wordW = bodyW(k[0], px);
       if (tid) {
+        usedChips.add(tid);
         // Classy carved dark-lacquer inlay chip + micro top-right antique diamond pip (zero cheap web underline!)
         const padX = Math.max(2, Math.round(px * 0.18));
         const gapX = Math.max(2, Math.round(px * 0.10));

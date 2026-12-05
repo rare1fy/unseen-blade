@@ -21,6 +21,8 @@ import { voxDustPlume, voxSnappedArrow } from './pixGroundFx';
 import { actKey, actPad, isTouchLayout } from './pad';
 import { msg, t as localize } from './i18n';
 import { worldToUi, type UiLayer } from '../ui3d/layer';
+import { uiSafeInsets } from './uiScale';
+import { southFloorEdge } from './camBounds';
 import { PLAY } from '../scenes/props';
 import { OUT, type FloorGrid } from '../asm/roomShape';
 import { isBoss, dropTeles, setFoeState, markCalm, hiddenFoe, Arrow, Talisman, type Foe } from './enemy';
@@ -317,6 +319,12 @@ class DuelUi {
   }
 
   /** Subtle cinema letterbox bars framing active QTE moments (smoothly slides in/out). */
+  targetBarH() { return Math.max(12, Math.round(this.L.h * 0.042)); }
+  cinemaBarH() {
+    if (this.barK <= 0.005) return 0;
+    const e = this.barK * this.barK * (3 - 2 * this.barK);
+    return Math.max(12, Math.round(this.L.h * 0.042 * e));
+  }
   setCinemaBars(on: boolean, dt: number) {
     this.barK = Math.max(0, Math.min(1, this.barK + (on ? 1 : -1) * dt * 4.8));
     if (this.barK <= 0.005) {
@@ -332,8 +340,7 @@ class DuelUi {
       this.barBot.renderOrder = 50;
       this.L.text.scene.add(this.barTop, this.barBot);
     }
-    const e = this.barK * this.barK * (3 - 2 * this.barK);
-    const bh = Math.max(14, Math.round(this.L.h * 0.048 * e));
+    const bh = this.cinemaBarH();
     const cx = this.L.w * 0.5;
     this.barTop.scale.set(this.L.w + 4, bh, 1);
     this.barTop.position.set(cx, -bh * 0.5, 0);
@@ -350,31 +357,33 @@ class DuelUi {
     this.t += dt;
     this.paintT += dt;
     this.setCinemaBars(true, dt);
-    const W = 312, H = 86;
+    const W = 376, H = 86;
     const p = this.teleP = this.ensurePlane(this.teleP, W, H);
     if (this.paintT >= 0.025 || !p.mesh.visible) {
       this.paintT = 0;
       const g = p.ctx;
       g.clearRect(0, 0, W, H);
       const enter = Math.min(1, k * 3.0);
-      const slide = Math.round((1 - enter) * 20);
-      const x0 = Math.round(14 + (1 - enter) * 44);
-      const x1 = Math.round(W - 14 - (1 - enter) * 44);
+      const slide = Math.round((1 - enter) * 18);
+      const x0 = Math.round(12 + (1 - enter) * 36);
+      const x1 = Math.round(W - 12 - (1 - enter) * 36);
       // Ragged diagonal dry-brush black ink slash across frame
-      drawInkBrushSlash(g, x0, x1, 42, 26, -0.036, 11);
+      drawInkBrushSlash(g, x0, x1, 42, 26, -0.028, 11);
       // Razor accent ink-edge gleam cleanly ABOVE title & glowing progress bar BELOW sub
-      const progW = Math.round((x1 - x0 - 52) * Math.min(1, k));
+      const progW = Math.round((x1 - x0 - 48) * Math.min(1, k));
       g.fillStyle = accent;
-      g.fillRect(x0 + 26, 15, Math.max(0, x1 - x0 - 52), 1);
+      g.fillRect(x0 + 24, 15, Math.max(0, x1 - x0 - 48), 1);
       g.fillStyle = '#fff4c8';
-      g.fillRect(x0 + 26, 65, Math.max(0, progW), 2);
-      // Carved vermilion seal stamp on the left flank
+      g.fillRect(x0 + 24, 65, Math.max(0, progW), 2);
+      // Carved vermilion seal stamp on the left flank, well clear of the centered title/sub
+      const sealCx = x0 + 26;
       if (enter > 0.35) {
-        drawSquareSeal(g, x0 + 30, 42, 13, sealCh, k > 0.78, true);
+        drawSquareSeal(g, sealCx, 42, 13, sealCh, k > 0.78, true);
       }
-      drawPixBold(g, title, W / 2 + 14 - slide, 38, 1, { topCol: '#fffaf0', botCol: accent, outline: '#12080a', shadowCol: '#080406', shadowDepth: 2, eightWay: true, slant: 0.22 });
+      const textCx = Math.round(((sealCx + 20) + (x1 - 14)) * 0.5);
+      drawPixBold(g, title, textCx - slide, 38, 1, { topCol: '#fffaf0', botCol: accent, outline: '#12080a', shadowCol: '#080406', shadowDepth: 2, eightWay: true, slant: 0.22 });
       if (sub) {
-        drawPixBold(g, sub, W / 2 + 14, 57, 1, { topCol: '#efe5ce', botCol: '#bfb096', outline: '#0e080c', shadowDepth: 1 });
+        drawPixBold(g, sub, textCx, 57, 1, { topCol: '#efe5ce', botCol: '#bfb096', outline: '#0e080c', shadowDepth: 1 });
       }
       p.tex.needsUpdate = true;
     }
@@ -507,7 +516,11 @@ class DuelUi {
         tp.tex.needsUpdate = true;
       }
       const trSz = Math.round(54 * scale);
-      this.placePlane(tp, Math.min(this.L.w - 64 * scale, this.L.w * 0.85), Math.max(84 * scale, this.L.h * 0.34), trSz, trSz);
+      const safe = uiSafeInsets(this.L.w, this.L.h);
+      const barH = this.targetBarH();
+      const tx = Math.min(this.L.w - safe.right - trSz * 0.65 - 8, this.L.w * 0.85);
+      const ty = Math.max(barH + safe.top + trSz * 0.65 + 8, Math.min(this.L.h - barH - safe.bottom - trSz * 0.65 - 8, this.L.h * 0.36));
+      this.placePlane(tp, tx, ty, trSz, trSz);
     } else if (this.tapP) {
       this.tapP.mesh.visible = false;
     }
@@ -617,7 +630,11 @@ class DuelUi {
         tp.tex.needsUpdate = true;
       }
       const trSz = Math.round(52 * scale);
-      this.placePlane(tp, Math.min(this.L.w - 64 * scale, this.L.w * 0.85), Math.max(84 * scale, this.L.h * 0.34), trSz, trSz);
+      const safe = uiSafeInsets(this.L.w, this.L.h);
+      const barH = this.targetBarH();
+      const tx = Math.min(this.L.w - safe.right - trSz * 0.65 - 8, this.L.w * 0.85);
+      const ty = Math.max(barH + safe.top + trSz * 0.65 + 8, Math.min(this.L.h - barH - safe.bottom - trSz * 0.65 - 8, this.L.h * 0.36));
+      this.placePlane(tp, tx, ty, trSz, trSz);
     } else if (this.tapP) {
       this.tapP.mesh.visible = false;
     }
@@ -761,8 +778,15 @@ class DuelUi {
     }
     const cssW = Math.round(RW * scale), cssH = Math.round(RH * scale);
     const offsetY = (RH * 0.5 - 54) * scale;
-    const clampedX = Math.max(92 * scale, Math.min(this.L.w - 92 * scale, arrowScreenX));
-    const clampedY = Math.max(84 * scale, Math.min(this.L.h - 120 * scale, arrowScreenY));
+    const safe = uiSafeInsets(this.L.w, this.L.h);
+    const barH = this.targetBarH();
+    const dockClear = showTouchRipple ? 16 * scale : Math.round(112 * Math.min(1.15, this.L.h / 720));
+    const minX = safe.left + Math.round(RW * 0.5 * scale) + 8;
+    const maxX = this.L.w - safe.right - Math.round(RW * 0.5 * scale) - 8;
+    const minY = Math.max(topCy + 24 * scale, barH + safe.top + 58 * scale);
+    const maxY = this.L.h - barH - safe.bottom - dockClear - 96 * scale;
+    const clampedX = Math.max(minX, Math.min(maxX, arrowScreenX));
+    const clampedY = Math.max(minY, Math.min(Math.max(minY, maxY), arrowScreenY));
     this.placePlane(rp, clampedX, clampedY + offsetY, cssW, cssH);
 
     if (!previewOnly && showTouchRipple && hot) {
@@ -775,7 +799,9 @@ class DuelUi {
         tp.tex.needsUpdate = true;
       }
       const trSz = Math.round(52 * scale);
-      this.placePlane(tp, Math.min(this.L.w - 64 * scale, this.L.w * 0.85), Math.max(84 * scale, this.L.h * 0.34), trSz, trSz);
+      const tx = Math.min(this.L.w - safe.right - trSz * 0.65 - 8, this.L.w * 0.85);
+      const ty = Math.max(barH + safe.top + trSz * 0.65 + 8, Math.min(this.L.h - barH - safe.bottom - trSz * 0.65 - 8, this.L.h * 0.36));
+      this.placePlane(tp, tx, ty, trSz, trSz);
     } else if (this.tapP) {
       this.tapP.mesh.visible = false;
     }
@@ -844,6 +870,17 @@ export class Duel {
   constructor(private host: DuelHost) { this.ui = new DuelUi(host.L); }
 
   get on() { return this.mode != null || this.pend != null; }
+  /** Current cinema letterbox height (CSS px) so the HUD keeps key labels cleanly inside the bars. */
+  get barH() { return this.ui.cinemaBarH(); }
+  private qteScale() {
+    const L = this.host.L;
+    return Math.max(0.70, Math.min(1.16, Math.min(L.h / 600, L.w / 980) * 1.04));
+  }
+  private topHudY(halfH: number, scale: number) {
+    const L = this.host.L, safe = uiSafeInsets(L.w, L.h);
+    const topFloor = Math.max(this.ui.targetBarH() + safe.top + 8, this.host.bannerY() + 8);
+    return Math.max(topFloor + halfH * scale, L.h * 0.145);
+  }
   /** she is the duel's: her buttons do nothing else, she does not walk */
   get locks() { return this.pend != null || (this.mode != null && (this.stage === 'telegraph' || this.stage === 'run' || this.stage === 'win')); }
   /** nothing else hurts her while she is held (a stray bolt, a second foe) */
@@ -1078,10 +1115,10 @@ export class Duel {
       h.vel.set(0, 0, 0); h.a.yaw = Math.atan2(this.u.x, this.u.z); f.yaw = Math.atan2(-this.u.x, -this.u.z); f.a.yaw = f.yaw;
       if (h.a.act?.name === 'rel') h.a.act.t = HOLD_K;
       this.contactAt(h);
-      const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
-      const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
+      const L = this.host.L, dev = inp.lastDevice;
+      const scale = this.qteScale();
       const sub = dev === 'pad' ? msg`准备连点 ${actPad('attack')}` : dev === 'key' ? msg`准备连点 ${localize(actKey('attack'))}` : '准备连点角力';
-      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.22), scale, this.t / this.teleDur, '拼刀将至', sub, '#f0bc4e', '拼', rdt);
+      this.ui.showTelegraph(L.w * 0.5, this.topHudY(43, scale), scale, this.t / this.teleDur, '拼刀将至', sub, '#f0bc4e', '拼', rdt);
       if (this.t >= this.teleDur) this.startClashLive(h, f);
       return;
     }
@@ -1152,11 +1189,12 @@ export class Duel {
     shake(0.045 * TUNE.shake); this.host.vibrate('light'); void f;
   }
   private drawClashUi(h: Hero, f: Foe, rdt: number, k: number, surging: boolean) {
-    const L = this.host.L, hud = this.host.hud(), dev = this.host.inp.lastDevice;
+    const L = this.host.L, dev = this.host.inp.lastDevice;
     const touch = isTouchLayout() || dev === 'touch';
-    const scale = Math.max(0.95, Math.min(1.45, (touch ? L.w / 720 : L.h / 560) * 1.05));
+    const scale = this.qteScale();
     const cx = L.w * 0.5;
-    const cy = touch ? Math.min(L.h - 54 * scale, L.h * 0.84) : Math.min(L.h - 150 * hud.k, L.h * 0.75);
+    // Upper safe band: strictly inside the top letterbox bar and clear of both full-body medium-shot combatants and bottom dock
+    const cy = this.topHudY(48, scale);
     const herLeft = worldToUi(h.pos).x <= worldToUi(f.pos).x;
     const title = surging
       ? '敌方发力 · 速连点!'
@@ -1269,10 +1307,10 @@ export class Duel {
       const ent = Math.min(1, this.t / 0.22);
       h.pos.lerp(this.hero0, ent); h.vel.set(0, 0, 0); h.a.yaw = Math.atan2(f.pos.x - h.pos.x, f.pos.z - h.pos.z);
       f.pos.copy(this.foe0); f.yaw = Math.atan2(h.pos.x - f.pos.x, h.pos.z - f.pos.z); f.a.yaw = f.yaw;
-      const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
-      const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
+      const L = this.host.L;
+      const scale = this.qteScale();
       const sub = msg`${this.beats.length} 连变速斩 · 撞心即按`;
-      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.21), scale, this.t / this.teleDur, '连斩来袭', sub, '#e85840', '接', rdt);
+      this.ui.showTelegraph(L.w * 0.5, this.topHudY(43, scale), scale, this.t / this.teleDur, '连斩来袭', sub, '#e85840', '接', rdt);
       if (this.t >= this.teleDur) {
         this.stage = 'run'; this.t = 0; this.ct = 0;
         this.lastDown = A.down || J.down;
@@ -1333,9 +1371,9 @@ export class Duel {
 
         const L = this.host.L, dev = inp.lastDevice;
         const touch = isTouchLayout() || dev === 'touch';
-        const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
+        const scale = this.qteScale();
         const cx = L.w * 0.5;
-        const cy = Math.max(this.host.bannerY() + 52 * scale, L.h * 0.21);
+        const cy = this.topHudY(56, scale);
         const keyHint = dev === 'pad' ? msg`按 ${actPad('attack')}` : dev === 'key' ? msg`按 ${localize(actKey('attack'))}` : '';
         this.ui.showChain(cx, cy, scale, easedProg, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, holdCue, keyHint, rdt, touch);
 
@@ -1466,7 +1504,7 @@ export class Duel {
   private arrowFrame(rdt: number, h: Hero) {
     const inp = this.host.inp, A = inp.b.attack, J = inp.b.jump;
     const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
-    const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
+    const scale = this.qteScale();
     const keyName = dev === 'pad' ? actPad('attack') : dev === 'key' ? localize(actKey('attack')) : '';
     const arrowWin = Math.max(this.win, ARROW_WIN_MIN);
 
@@ -1475,12 +1513,12 @@ export class Duel {
       GRADE.cinemaInk = Math.max(this.savedInk, 0.42 * Math.min(1, this.t / 0.24));
       h.pos.copy(this.hero0); h.vel.set(0, 0, 0); h.a.yaw = Math.atan2(this.u.x, this.u.z);
       const sub = keyName ? msg`白框缩进红框时 按 ${keyName} 斩箭` : '白框缩进红框时 点按斩箭';
-      this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.18), scale, this.t / this.teleDur, '听弦 · 断箭', sub, '#9ad8f4', '箭', rdt);
+      this.ui.showTelegraph(L.w * 0.5, this.topHudY(43, scale), scale, this.t / this.teleDur, '听弦 · 断箭', sub, '#9ad8f4', '箭', rdt);
       // Pre-lock the dual-frame reticle ON the arrow + drift silver trajectory particles during telegraph so the player's eyes lock onto the arrow BEFORE it moves!
       const a0 = this.beats[0]?.arrow;
       if (a0 && !a0.dead) {
         const sp0 = worldToUi(a0.p);
-        this.ui.showArrowWorld(sp0.x, sp0.y, L.w * 0.5, Math.max(this.host.bannerY() + 28 * scale, L.h * 0.11), scale, 0, false, this.beats.length, this.beats.map(x => x.res), 0, false, '', '', rdt, false, true);
+        this.ui.showArrowWorld(sp0.x, sp0.y, L.w * 0.5, this.topHudY(14, scale), scale, 0, false, this.beats.length, this.beats.map(x => x.res), 0, false, '', '', rdt, false, true);
         this.arrowTrailT -= rdt;
         if (this.arrowTrailT <= 0) {
           this.arrowTrailT = 0.08;
@@ -1553,7 +1591,7 @@ export class Duel {
       const waitLabel = keyName ? msg`合框按 ${keyName}` : '合框即斩';
       const slashLabel = keyName ? msg`斩! ${keyName}` : '立即斩!';
       const sp = worldToUi(a.p);
-      this.ui.showArrowWorld(sp.x, sp.y, L.w * 0.5, Math.max(this.host.bannerY() + 26 * scale, L.h * 0.11), scale, prog, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, waitLabel, slashLabel, rdt, touch, false);
+      this.ui.showArrowWorld(sp.x, sp.y, L.w * 0.5, this.topHudY(14, scale), scale, prog, hot, this.beats.length, this.beats.map(x => x.res), this.bi, this.earlyWarnT > 0, waitLabel, slashLabel, rdt, touch, false);
 
       if (b.pressed && b.ok && this.ct >= Math.max(b.T - 0.04, b.pressAt)) this.catchArrow(h, b);
       else if (!b.pressed && this.ct > b.T + arrowWin) this.missArrow(h, b);
@@ -1676,9 +1714,14 @@ export class Duel {
     if (c.z < 0.35) { const sx = c.x < 0 ? -1 : 1; c.set(sx * Math.sqrt(1 - 0.35 * 0.35), 0, 0.35); }
     return c;
   }
+  private southWallZ() {
+    const g = this.host.grid();
+    return g ? Math.min(PLAY.z1, southFloorEdge(g)) : PLAY.z1;
+  }
   private floorOk(p: THREE.Vector3) {
-    if (p.x < PLAY.x0 + 0.6 || p.x > PLAY.x1 - 0.6 || p.z < PLAY.z0 + 0.6 || p.z > PLAY.z1 + 14) return false;
-    const g = this.host.grid(); if (g && p.z < PLAY.z1 - 0.5 && g.at(p.x, p.z) === OUT) return false;
+    const sz = this.southWallZ();
+    if (p.x < PLAY.x0 + 0.6 || p.x > PLAY.x1 - 0.6 || p.z < PLAY.z0 + 0.6 || p.z > sz - 0.5) return false;
+    const g = this.host.grid(); if (g && g.at(p.x, p.z) === OUT) return false;
     return true;
   }
   private camStep(rdt: number) {
@@ -1687,30 +1730,60 @@ export class Duel {
     else this.camK = Math.max(0, Math.min(1, this.camOut) * (1 - this.camT / 0.24));
     const h = this.host.hero(), f = this.f; if (!this.mode || !h) return;
     if (this.mode === 'arrow') {
-      // act-250: Dramatic over-the-shoulder 3/4 framing facing STRAIGHT INTO the incoming arrow corridor (+this.u)!
-      // Heroine stands poised in lower foreground while slow-motion arrows rush head-on downrange toward her blade!
-      const shSide = V3(this.u.z, 0, -this.u.x);
-      const tryBase = (s: number) => h.pos.clone().addScaledVector(this.u, -3.15).addScaledVector(shSide, s * 1.42).setY(1.92);
-      const bRight = tryBase(1), bLeft = tryBase(-1);
-      this.cBase.copy(this.floorOk(bRight) ? bRight : this.floorOk(bLeft) ? bLeft : h.pos.clone().addScaledVector(this.u, -2.2).addScaledVector(shSide, 1.3).setY(2.35));
-      this.cLook.copy(h.pos).addScaledVector(this.u, 4.2).setY(1.24);
+      // Full-body medium 3/4 side shot (~43-47% screen height) from south half:
+      // heroine stands head-to-toe on one side while incoming arrows streak cleanly across open mid-air toward her blade.
+      const mid = h.pos.clone().addScaledVector(this.u, 1.65);
+      const D = 8.45;
+      const dA = this.lookDir(this.side, 0.28);
+      const bA = mid.clone().addScaledVector(dA, D).setY(2.65 + this.lift);
+      if (this.floorOk(bA)) {
+        this.cBase.copy(bA);
+      } else {
+        const dB = this.lookDir(this.side.clone().multiplyScalar(-1), 0.28);
+        const bB = mid.clone().addScaledVector(dB, D).setY(2.65 + this.lift);
+        this.cBase.copy(this.floorOk(bB) ? bB : bA);
+      }
+      this.cLook.copy(mid).setY(1.06);
       this.cFov = 34;
     } else if (f) {
       const mid = h.pos.clone().add(f.pos).multiplyScalar(0.5), k = this.tension();
       if (this.mode === 'clash') {
-        const D = TUNE.qteCamD * (1 - 0.18 * k), ride = this.stage === 'win' ? Math.min(1, Math.max(0, this.t - (this.endT - 0.4)) / 0.4) * 0.65 : 0;
-        this.cBase.copy(mid).addScaledVector(this.lookDir(this.side, 0.22), D).addScaledVector(this.u, ride).setY(TUNE.qteCamH + this.lift);
-        this.cLook.copy(mid).addScaledVector(this.u, this.m * 0.32 + ride).setY(1.05); this.cFov = 33;
+        const D = Math.max(8.45, TUNE.qteCamD * 1.15) * (1 - 0.05 * k);
+        const ride = this.stage === 'win' ? Math.min(1, Math.max(0, this.t - (this.endT - 0.4)) / 0.4) * 0.50 : 0;
+        this.cBase.copy(mid).addScaledVector(this.lookDir(this.side, 0.16), D).addScaledVector(this.u, ride).setY(Math.max(2.85, TUNE.qteCamH + 0.55) + this.lift);
+        this.cLook.copy(mid).addScaledVector(this.u, this.m * 0.22 + ride).setY(1.04); this.cFov = 34;
       } else {
-        const D = TUNE.qteCamD * 1.12 * (1 - 0.05 * this.bi) * (this.stage === 'win' ? 0.84 : 1);
-        this.cBase.copy(mid).addScaledVector(this.lookDir(this.side, 0.72), D).setY(TUNE.qteCamH + 0.95 + this.lift);
-        this.cLook.copy(h.pos).lerp(f.pos, 0.6).setY(1.05); this.cFov = 35;
+        const D = Math.max(8.65, TUNE.qteCamD * 1.18) * (1 - 0.03 * this.bi) * (this.stage === 'win' ? 0.90 : 1);
+        this.cBase.copy(mid).addScaledVector(this.lookDir(this.side, 0.22), D).setY(Math.max(2.95, TUNE.qteCamH + 0.65) + this.lift);
+        this.cLook.copy(mid).setY(1.04); this.cFov = 34;
       }
     }
     this.cBase.x = Math.max(PLAY.x0 + 0.8, Math.min(PLAY.x1 - 0.8, this.cBase.x));
     this.cBase.z = Math.max(PLAY.z0 + 0.8, Math.min(PLAY.z1 + 12, this.cBase.z));
-    this.cBase.y = Math.max(this.mode === 'arrow' ? 1.65 : 2.1, this.cBase.y);
-    if (!this.floorOk(this.cBase)) this.cBase.y += 2.0;
+    this.cBase.y = Math.max(2.25, this.cBase.y);
+    const sz = this.southWallZ();
+    if (this.cBase.z > sz - 0.9) {
+      // Swing camera sideways INSIDE the south wall so the 2.38m wall never blocks the combatants
+      const dx = this.cBase.x - this.cLook.x, dz = this.cBase.z - this.cLook.z;
+      const dist = Math.max(5.5, Math.hypot(dx, dz));
+      const maxZ = sz - 0.95;
+      const roomDz = Math.max(0.25, maxZ - this.cLook.z);
+      const needDx = Math.sqrt(Math.max(1, dist * dist - roomDz * roomDz));
+      const sx = dx < 0 ? -1 : 1;
+      const tryA = this.cLook.x + sx * needDx, tryB = this.cLook.x - sx * needDx;
+      const clampedA = Math.max(PLAY.x0 + 0.9, Math.min(PLAY.x1 - 0.9, tryA));
+      const clampedB = Math.max(PLAY.x0 + 0.9, Math.min(PLAY.x1 - 0.9, tryB));
+      const pickX = Math.abs(clampedA - this.cLook.x) >= Math.abs(clampedB - this.cLook.x) ? clampedA : clampedB;
+      if (Math.hypot(pickX - this.cLook.x, roomDz) >= 5.2) {
+        this.cBase.x = pickX;
+        this.cBase.z = this.cLook.z + roomDz;
+      } else {
+        const over = this.cBase.z - (sz - 0.9);
+        this.cBase.y = Math.max(this.cBase.y, 3.8 + over * 0.45);
+      }
+    } else if (!this.floorOk(this.cBase)) {
+      this.cBase.y += 1.8;
+    }
   }
   cam(p: { base: THREE.Vector3; look: THREE.Vector3; fov: number }) {
     if (this.camK <= 0.001) return p;

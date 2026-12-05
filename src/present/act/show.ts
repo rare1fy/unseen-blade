@@ -23,6 +23,7 @@ import { popPix, setPopsVisible, PIX_H } from '../v2/pix';
 import { playDeath } from '../v2/death';
 import { prepareFight, prepareFightModels } from './fightWarm';
 import { UiLayer } from '../ui3d/layer';
+import { HUD_FONT } from '../ui3d/pixfont';
 import { Overlay } from '../v2/overlay';
 import { SkinBanner, SKIN, SKINS, SKIN_NAME, setSkin, type SkinId } from './skin';
 import { uiSafeInsets } from './uiScale';
@@ -135,7 +136,7 @@ import type { RouteOpt } from '../../core/v2/ronin/chapter';
 import { cue, type Cue } from '../../audio/cues';
 import { CAM } from '../engine/gfx';
 import { GRADE } from '../look/post';
-import { camSouthLimit, CAM_SOUTH } from './camBounds';
+import { camSouthLimit, southFloorEdge, CAM_SOUTH } from './camBounds';
 import { setWaterWeather } from '../look/water';
 import { blood } from './blood';
 import { slashArc } from './slashArc';
@@ -5231,6 +5232,8 @@ export class ActShow {
       },
       lantern: (tab = 0) => { void this.lanternMenu(tab); return { tab }; },
       testDead: () => { this.usedRevive = false; this.dead(); return true; },
+      /** Toggle unified ChangBanDianSong-16 combat HUD typography (default true; pass false to compare legacy mixed HUD fonts). */
+      hudFont: (on?: boolean) => { if (typeof on === 'boolean') HUD_FONT.unified = on; return HUD_FONT.unified; },
       gameClub: () => getGameClubState(),
       allWeapons: (on = true) => { this.dbgAllWeapons = on; this.syncHideoutNpcs(); this.refreshHideoutProps(); return on; },
       /** act-253: inspect current music score & exit-door state for automated verification */
@@ -13755,7 +13758,106 @@ export class ActShow {
   private ultShotK = 0; private ultShotPush = 0; private ultFree = false;
   private ultClose: { stop: () => void } | null = null;
   private pauseSavedYaw: number | null = null;
+  private pauseShot: { base: THREE.Vector3; look: THREE.Vector3; fov: number; depth: number; targetYaw: number } | null = null;
   private wasHidingFieldActors = false;
+  /** Compute a stable full-body right-third medium shot for the frameless pause freeze-frame:
+   *  never behind the south wall, never blocked by props, never close-up, and picks a 3/4 yaw so her sword/arm never obscures her face or torso. */
+  private pickPauseHeroShot(h: Hero) {
+    const hp = h.pos, hy = h.y || 0;
+    const D = 6.75, shiftRight = 1.24, fov = 34;
+    const camY0 = hy + (hy > 0.35 ? 1.85 : 2.02);
+    const lookY = hy + 0.98;
+    const g = this.grid;
+    const southZ = g ? Math.min(PLAY.z1, southFloorEdge(g)) : PLAY.z1;
+    const occ = this.stage?.occHeight;
+    const cands = [0, -0.28, 0.28, -0.58, 0.58, -0.92, 0.92, -1.24, 1.24, -1.52, 1.52];
+    let best = { cost: 1e9, az: 0, base: V3(), look: V3() };
+    for (const az of cands) {
+      const dx = Math.sin(az), dz = Math.cos(az);
+      const rx = Math.cos(az), rz = -Math.sin(az);
+      const bx = hp.x + dx * D - rx * shiftRight;
+      const bz = hp.z + dz * D - rz * shiftRight;
+      const lx = hp.x - rx * shiftRight;
+      const lz = hp.z - rz * shiftRight;
+      let cost = Math.abs(az) * 1.4;
+      if (bx < PLAY.x0 + 0.6 || bx > PLAY.x1 - 0.6 || bz < PLAY.z0 + 0.6) cost += 120;
+      if (bz > southZ - 0.72) cost += 160;
+      if (g && g.at(bx, bz) === OUT) cost += 90;
+      const openFloor = !!g && g.at(bx, bz) !== OUT && g.sightOpen(hp.x, hp.z, bx, bz);
+      const bleed = (x: number, z: number) => openFloor && (g!.at(x + 1.7, z) === OUT || g!.at(x - 1.7, z) === OUT || g!.at(x, z + 1.7) === OUT || g!.at(x, z - 1.7) === OUT);
+      const rayL = Math.max(0.5, Math.hypot(bx - hp.x, bz - hp.z));
+      const ux = (bx - hp.x) / rayL, uz = (bz - hp.z) / rayL;
+      const yF = hy + 0.08, yW = hy + 1.0, yH = hy + 1.82;
+      const blockCost = (s: number, top: number) => {
+        const k = Math.max(0, Math.min(1, s / rayL));
+        return top > yH + (camY0 - yH) * k - 0.08 ? 100 : top > yW + (camY0 - yW) * k - 0.10 ? 24 : top > yF + (camY0 - yF) * k - 0.12 * k ? 8 : 0;
+      };
+      if (occ) {
+        if (occ(bx, bz) > camY0 - 0.25 && !bleed(bx, bz)) cost += 100;
+        for (let s = 0.55; s < rayL - 0.15; s += 0.4) {
+          const sx = hp.x + ux * s, sz = hp.z + uz * s;
+          if (bleed(sx, sz)) continue;
+          cost += blockCost(s, occ(sx, sz));
+          if (cost >= best.cost) break;
+        }
+      }
+      if (cost < best.cost) {
+        for (const sd of this.solids.list) {
+          if (!sd.on) continue;
+          const proj = (sd.x - hp.x) * ux + (sd.z - hp.z) * uz;
+          if (proj < 0.3 || proj > rayL + 0.3) continue;
+          const perp = Math.hypot(sd.x - (hp.x + ux * proj), sd.z - (hp.z + uz * proj));
+          if (perp > Math.max(sd.r || 0, sd.hx || 0, sd.hz || 0) + 0.35 + 0.7 * Math.max(0, proj / rayL - 0.5)) continue;
+          cost += blockCost(Math.min(proj, rayL), (sd.baseY ?? 0) + Math.min(sd.maxY ?? 2.6, 4));
+          if (cost >= best.cost) break;
+        }
+      }
+      if (cost < best.cost) {
+        best = { cost, az, base: V3(bx, camY0, bz), look: V3(lx, lookY, lz) };
+      }
+    }
+    if (best.cost >= 90) {
+      // Corner fallback: elevate gently over the 2.38m perimeter wall while keeping full-body medium framing
+      best.base.y = Math.max(best.base.y, hy + 3.45);
+    }
+    // Choose a heroic 3/4 yaw facing the left menu that keeps the sword/right arm cleanly to the side instead of across her face or poking into the lens
+    const savedYaw = h.a.root.rotation.y;
+    const camDir = V3(best.base.x - hp.x, 0, best.base.z - hp.z).normalize();
+    const headP = V3(), bladeP = V3(), handP = V3();
+    const yawCands = [best.az - 0.44, best.az + 0.46, best.az - 0.86, best.az + 0.86];
+    let bestYaw = best.az - 0.44, bestYawScore = 1e9;
+    const bladeBone = h.a.bones.blade ?? h.a.bones.weapon;
+    const handBone = h.a.bones.foreR ?? h.a.bones.armR;
+    for (let ci = 0; ci < yawCands.length; ci++) {
+      const cy = yawCands[ci];
+      h.a.root.rotation.y = cy;
+      h.a.root.updateMatrixWorld(true);
+      headP.copy(h.a.head());
+      let sc = ci * 0.15; // slight preference for facing left toward the menu
+      const checkPt = (bone: THREE.Object3D | undefined, weight: number, tipOff = 0) => {
+        if (!bone) return;
+        bone.getWorldPosition(bladeP);
+        if (tipOff > 0) {
+          // Sample along the blade length (+Y in blade local space) to catch extended slashes pointing at the lens
+          handP.set(0, tipOff, 0).applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()));
+          bladeP.add(handP);
+        }
+        const toCam = (bladeP.x - hp.x) * camDir.x + (bladeP.z - hp.z) * camDir.z;
+        const lateral = Math.abs((bladeP.x - hp.x) * (-camDir.z) + (bladeP.z - hp.z) * camDir.x);
+        // Penalize blade/arm jutting straight toward the camera or crossing in front of the head/chest centerline
+        if (toCam > 0.25) sc += (toCam - 0.25) * 2.2 * weight;
+        if (toCam > 0.05 && lateral < 0.32 && bladeP.y > hy + 0.85) sc += (0.32 - lateral) * 4.0 * weight;
+      };
+      checkPt(bladeBone, 1.0, 0);
+      checkPt(bladeBone, 1.2, 0.85);
+      checkPt(handBone, 0.8, 0);
+      if (sc < bestYawScore) { bestYawScore = sc; bestYaw = cy; }
+    }
+    h.a.root.rotation.y = savedYaw;
+    h.a.root.updateMatrixWorld(true);
+    const depth = best.base.distanceTo(V3(hp.x, hy + 1.0, hp.z));
+    return { base: best.base, look: best.look, fov, depth, targetYaw: bestYaw };
+  }
   private camPose() {
     if (this.camOverride) return { base: this.camOverride.base.clone(), look: this.camOverride.look.clone(), fov: this.camOverride.fov };
     if (this.heardWalk && this.heard) return this.heardPose();   // (12-05 the black walk: low behind her)
@@ -13802,10 +13904,10 @@ export class ActShow {
       let mLook: THREE.Vector3;
       let mFov = 37;
       if (this.menuCamKind === 'pauseHero' && this.hero) {
-        const hp = this.hero.pos, hy = this.hero.y || 0;
-        mBase = V3(hp.x - 1.38, hy + 1.44, hp.z + 3.95);
-        mLook = V3(hp.x - 0.76, hy + 1.12, hp.z - 0.65);
-        mFov = 32;
+        const ps = this.pauseShot ?? (this.pauseShot = this.pickPauseHeroShot(this.hero));
+        mBase = ps.base.clone();
+        mLook = ps.look.clone();
+        mFov = ps.fov;
       } else if (this.menuCamKind === 'forge') {
         mBase = V3(-0.65, 2.08, -5.45);
         mLook = V3(-1.55, 1.32, -11.80);
@@ -13969,9 +14071,13 @@ export class ActShow {
       const uiDt = PAUSE.on ? PAUSE.rdt : rdt;
       const isFramelessPause = this.pause.on && !this.pause.fromTitle && !this.cards.on && !this.adModal?.on
         && (this.pause.page === 'main' || this.pause.page === 'ask' || this.pause.page === 'askTitle');
-      const wantDim = isFramelessPause ? 0.16 : (this.cards.on || this.pause.on || this.adModal?.on) ? 1 : 0;
+      const wantDim = isFramelessPause ? 0 : (this.cards.on || this.pause.on || this.adModal?.on) ? 1 : 0;
       UI_LOOK.modalDim += (wantDim - UI_LOOK.modalDim) * Math.min(1, uiDt * 12);
       if (Math.abs(wantDim - UI_LOOK.modalDim) < 0.004) UI_LOOK.modalDim = wantDim;
+
+      const wantPauseDim = isFramelessPause ? 1 : 0;
+      GRADE.pauseDim += (wantPauseDim - GRADE.pauseDim) * Math.min(1, uiDt * 10);
+      if (Math.abs(wantPauseDim - GRADE.pauseDim) < 0.004) GRADE.pauseDim = wantPauseDim;
 
       let wantCamKind: 'none' | 'forge' | 'altar' | 'hearth' | 'horizon' | 'pauseHero' = 'none';
       if (!this.ultOn && !this.previewOn && !this.demo.on && this.phase !== 'title' && this.phase !== 'opening') {
@@ -13983,15 +14089,17 @@ export class ActShow {
       }
       if (wantCamKind === 'pauseHero' && this.hero) {
         if (this.pauseSavedYaw == null) this.pauseSavedYaw = this.hero.a.root.rotation.y;
-        // Ensure Liu Bai faces a heroic 3/4 front-left angle toward the camera rather than turning her back
-        if (Math.cos(this.pauseSavedYaw) < 0.60) {
-          const targetYaw = -0.45;
-          let diff = ((targetYaw - this.hero.a.root.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          this.hero.a.root.rotation.y += diff * Math.min(1, uiDt * 10);
+        if (!this.pauseShot) this.pauseShot = this.pickPauseHeroShot(this.hero);
+        GRADE.pauseDepth = this.pauseShot.depth;
+        const targetYaw = this.pauseShot.targetYaw;
+        const diff = ((targetYaw - this.hero.a.root.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        this.hero.a.root.rotation.y += diff * Math.min(1, uiDt * 12);
+      } else if (!this.pause.on) {
+        this.pauseShot = null;
+        if (this.pauseSavedYaw != null) {
+          if (this.hero) this.hero.a.root.rotation.y = this.pauseSavedYaw;
+          this.pauseSavedYaw = null;
         }
-      } else if (this.pauseSavedYaw != null && !this.pause.on) {
-        if (this.hero) this.hero.a.root.rotation.y = this.pauseSavedYaw;
-        this.pauseSavedYaw = null;
       }
       if (wantCamKind !== 'none') this.menuCamKind = wantCamKind;
       const wantCamK = wantCamKind !== 'none' ? 1 : 0;
@@ -14433,7 +14541,7 @@ export class ActShow {
     }
     this.darts = this.darts.filter(d => !d.dead);
     this.hitArcs.update(rdt, h.pos);
-    (this.barks ??= new Barks(this.L)).update(rdt, (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on, this.banner.bottomY);
+    (this.barks ??= new Barks(this.L)).update(rdt, (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on || this.qteT >= 0, this.banner.bottomY);
     if (this.props && this.phase !== 'pick') this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
     this.blocks.update(dt);
     if (this.giantHand?.active) {
@@ -15068,6 +15176,9 @@ export class ActShow {
     // (11-18: a foe out of sight — a 死士 in the shadow, a 水鬼 under the water — shows no bar over its head)
     const wasHudOn = this.hud.on;
     if (this.cards.on && this.phase !== 'pick') this.hud.on = false;
+    this.hud.cinemaBarH = this.duel.barH;
+    this.hud.inDuel = this.duel.on;
+    if (this.duel.on) this.banner.hide();
     this.hud.update(rdt, this.inp, this.foes.some(f => f.mem.hidden && !isBoss(f)) ? this.foes.filter(f => !f.mem.hidden || isBoss(f)) : this.foes); this.cards.update(rdt); this.banner.update(rdt); this.feed.update(rdt, this.hud.feedAt, this.hud.k, this.hud.on && !this.cards.on);
     if (this.cards.on && this.phase !== 'pick' && !this.hud.on) this.hud.on = wasHudOn;
     this.L.on = true;
@@ -15504,6 +15615,8 @@ export class ActShow {
   private unpaused() {
     this.cards.setHidden(false);
     setPopsVisible(true);
+    this.pauseShot = null;
+    GRADE.pauseDim = 0;
     if (this.pauseSavedYaw != null && this.hero) {
       this.hero.a.root.rotation.y = this.pauseSavedYaw;
       this.pauseSavedYaw = null;
@@ -15516,7 +15629,7 @@ export class ActShow {
   private giveUp() { if (!this.hero.alive) return; this.hero.giveUp(); this.dead(); }
   /** 存盘回主画面 from the pause menu — mid-run saves the room checkpoint so 继续游戏 resumes seamlessly; hideout returns straight to title */
   private backToTitle() {
-    this.cancelQte(); GRADE.bloodVig = 0;
+    this.cancelQte(); GRADE.bloodVig = 0; GRADE.pauseDim = 0; this.pauseShot = null;
     if (this.canGiveUp() && this.hero?.alive) this.flushRunSave();
     audio.stopMusic(0.8); this.hud.on = false;
     void wipeTransit(() => { this.title(1); });

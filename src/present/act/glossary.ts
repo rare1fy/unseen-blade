@@ -153,7 +153,7 @@ const KEY_HINTS: Record<TermId, { zh: string[]; en: string[] }> = {
   bleed: { zh: ['血爆', '流血', '淌血', '失血', '嗜血'], en: ['Blood Burst', 'Bleed'] },
   execute: { zh: ['斩杀'], en: ['Execute'] },
   poise: { zh: ['重削架势', '削架势', '重破架势', '专破架势', '巨额破势', '重破势', '破甲', '破盾', '架势', '碎甲', '断骨'], en: ['Armor Break', 'Guard Break', 'Poise'] },
-  parry: { zh: ['破势', '弹反', '破招', '崩劲'], en: ['Parry'] },
+  parry: { zh: ['破势', '弹反', '破招', '崩劲'], en: ['Parries', 'Parry'] },
   internal: { zh: ['内伤'], en: ['Internal'] },
   acupoint: { zh: ['点穴定身', '点穴', '截脉'], en: ['Acupoint'] },
   shadowMark: { zh: ['暗影印', '影印', '影爆', '大影刃', '影刃'], en: ['Shadow Mark'] },
@@ -180,6 +180,40 @@ for (const term of GLOSSARY_TERMS) {
 }
 
 export const glossaryOf = (id: TermId): GlossaryTerm | undefined => BY_ID.get(id);
+
+export const TERM_PRIORITY: Record<TermId, number> = {
+  acupoint: 100,
+  shadowMark: 98,
+  needle: 96,
+  bleed: 94,
+  internal: 92,
+  poise: 90,
+  flash: 88,
+  qiShield: 86,
+  hyperArmor: 84,
+  airborne: 82,
+  perfDodge: 80,
+  parry: 78,
+  stance: 76,
+  execute: 74,
+  interrupt: 72,
+  intent: 30,
+  qi: 25,
+};
+
+export const termPriority = (id: TermId): number => TERM_PRIORITY[id] ?? 50;
+
+/** Select at most `maxChips` (1-2) highest-priority glossary TermIds worth boxing with lacquer chips in one sentence;
+ *  all other keywords remain color-highlighted without cluttering the sentence with redundant boxes. */
+export function pickChipTerms(lines: Array<string | undefined | null>, isEn = false, maxChips = 2): Set<TermId> {
+  const found = extractGlossaryTerms(lines, isEn);
+  if (!found.length || maxChips <= 0) return new Set();
+  const high = found.filter(id => termPriority(id) >= 50);
+  const pool = high.length > 0 ? high : found;
+  const limit = high.length > 0 ? maxChips : Math.min(1, maxChips);
+  const ranked = [...pool].sort((a, b) => termPriority(b) - termPriority(a));
+  return new Set(ranked.slice(0, limit));
+}
 export const termIdForWord = (word: string, isEn = false): TermId | null =>
   (isEn ? EN_WORD_TO_TERM.get(word) : ZH_WORD_TO_TERM.get(word)) ?? null;
 
