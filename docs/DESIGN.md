@@ -3221,3 +3221,32 @@
    - `snapPillarDir()` 在砍倒石柱时对邻近未压石印 `P` 提供 `±42°` 倾倒磁吸；
    - 铜铃音序示范时向主角发射金色声纹脉冲，`show.ts` 对屏外响铃将 `①/②/③` 贴边投影并附方向箭头（`←/→/↑/↓`）；
    - `tests/roomMaps.test.ts` 与 `tests/breakLogic.test.ts` 补入全图真实物理模拟炸木栅、吊桥双岸可达性、绞盘同屏距、双压板跨度及磁吸/索敌回归测试。
+
+---
+
+## fix/door-dash-bypass（12-05）：根治闪避/位移穿闭锁门、门角针孔穿墙与跳闪绕门严重 Bug
+
+### 一、全库仿真审计定位到的四类真因
+用户反馈：「有的关卡的门居然可以闪避过去，你检查一下，严重bug」
+
+对全部 54 间 `ROOM_MAPS` 与古窑据点执行自动化穿门/绕门/针孔仿真审计，共定位 4 类严重缺陷：
+1. **高移速位移与突进技无连续碰撞扫掠（影响全库全部 54 扇闭锁门/机关门/木栅/暗墙）**：
+   - `hero.ts` 中 `rel`（藏锋拔刀 `3.8–4.37m`）、`startDraw2`（追步 `6.5m`）、`startSwoop`（跳+闪避掠地 `5.6m`）、`startChase`、`startReel` 仅将目标终点单点传给 `w.clamp()`，跨越 `1.96m` 门厚直接落进门后空地，`FloorGrid.clamp()` 见终点为 `FLOOR` 便直接放行，导致直接瞬移穿门；
+   - `hero.move()` 单帧直接 `pos += vel * dt` 无子步进，闪避（`18 m/s`）在 `dt = 0.033–0.05s` 时单帧步长 `0.60–0.90m`，会直接隧穿门角对角针孔及薄阻挡（如据点北门 `hx = 0.45m`、赵云木栅 `hz = 0.52m`）；
+   - `FloorGrid.clamp()` 误入 `OUT` 格时无脑调用 `nearestOpen()`，一旦越过门中线就会把人推出到门的另一侧。
+2. **`puzzles.ts` `closedSides` 朝向错判 + 4 间地图对角针孔漏洞**：
+   - `ly_gatehouse`（焦阙瓮城机关门 `G`）、`xp_zigzag`（浮桥暗巷暗墙 `?`）、`wl_fireship`（火船断链暗墙 `?`）门体上下均为同区地板，`closedSides` 仅判 `zA >= 0 && zB >= 0` 即定 `run = 'z'`，把本应封东西向秘库的门**横转 90°** 并遗留上下两处 0 宽对角针孔（`cx_alley` 暗墙亦有一处），30fps 对角闪避门角即可直穿进秘库。
+3. **2 间多段房可「跳 + 闪避」直接跨水绕过未开段门 `DDD`**：
+   - `xp_barbican`（冰城瓮道 `row 9: ~~~~:~##DDD#~:~~~~`）两侧紧邻跳石 `:`、`wl_jetty`（水寨栈桥 `row 8: ~~~~###DDD###~~~~`）两侧仅 2 格水，第一波未清门未开即可 `跳+闪避` 绕过段门进入第二段。
+4. **据点未解锁通道栅栏与北道铁链门可翻越/穿墙**：
+   - `hideoutTrails.ts` 全 11 道封关木栅与 `show.ts` 北门铁链栅 `maxY` 均为 `1.8m`（二段跳/跳闪轻松越过），且西篱 `maxY = 0.92m`、北门 `hx = 0.45m` 低帧闪避可直穿。
+
+### 二、根治方案
+1. **引擎级连续子步进扫掠与防针孔回滚（`hero.ts` / `roomShape.ts` / `doorClamp.ts` / `show.ts`）**：
+   - `FloorGrid.clamp()` 新增 `prevX/prevZ` 参数：若起止格跨越 0 宽对角针孔（两正交邻格皆封）直接拦停；若从合法开格撞入封格则沿原路径回滚至同侧边缘（绝不让 `nearestOpen` 把人推向门后另一侧）；
+   - `hero.ts` 新增 `clampStepPath()`（步长上限 `0.22m < 0.65 * r`），统一接管 `move()`（闪避/穿风斩/连斩前冲保留顺滑贴墙滑行且绝不隧穿）及 `rel` / `startDraw2` / `startSwoop` / `startChase` / `startReel`（遇闭锁门/墙立即在门前止步）。
+2. **修 `closedSides` 朝向判别 + 封实 6 间漏洞地图 + 据点锁障全高（`puzzles.ts` / `roomMaps.ts` / `hideoutTrails.ts` / `show.ts`）**：
+   - `puzzles.ts` `closedSides` 优先选择「两侧区域编号不同（`a !== b`）」的轴向；
+   - `roomMaps.ts` 补实 `ly_gatehouse`、`xp_zigzag`、`wl_fireship`、`cx_alley` 门框墙柱 `#` 彻底清零对角针孔，并封实 `xp_barbican` 与 `wl_jetty` 段门隔墙杜绝跳闪跨水绕门；
+   - 据点未开放通道栅栏与北门铁链门统一升级 `maxY: 99`（北门加厚至 `hx: 0.65`），未解北道前西篱同步满高不可翻越；
+   - 新增 `tests/doorBypass.test.ts` 全库自动化回归锁死所有闭锁门/机关门/据点锁障防穿门不变式。

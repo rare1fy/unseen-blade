@@ -891,7 +891,7 @@ export function hideoutTrailLockSolids(lockedIds: ReadonlySet<string>): HideoutS
       z: t.blockPos[1],
       hx: t.blockHalf[0],
       hz: t.blockHalf[1],
-      maxY: 1.8,
+      maxY: 99,
     });
   }
   return out;
