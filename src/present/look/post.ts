@@ -656,13 +656,16 @@ export class Post {
     const cVig = pix || useRig ? sp.vig : 1;
     const cCur = (pix || useRig ? sp.curve : 0) * LOOK_TUNER.contrastMul;
     const cAo = useRig ? sp.aoStr * LOOK_TUNER.aoMul : 0;
-    const cHaze = useRig ? sp.hazeStr * LOOK_TUNER.hazeMul : 0;
+    // Task 6 (low-camera depth clarity): top-down battle camera (y ~ 16m) stays 100% unchanged;
+    // low cameras (y < 8m) ease screen-space haze & lapis sky-tint so near hero stays crisp and 3-layer stepped horizon reads cleanly
+    const lowCamK = Math.max(0, Math.min(1, (8.0 - camera.position.y) / 4.2));
+    const cHaze = (useRig ? sp.hazeStr * LOOK_TUNER.hazeMul : 0) * (1 - lowCamK * 0.68);
     const cDhContrast = sp.dhContrast * LOOK_TUNER.contrastMul;
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uInk.value = cInk; u.uInkT.value = cInkT; u.uInkStep.value = inkStep;
     u.uExposure.value = GRADE.exposure * cExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
     u.uDhContrast.value = cDhContrast;
     (u.uDhFilterA.value as THREE.Vector4).set(LOOK_TUNER.dhFilterMix, LOOK_TUNER.dhCyan, LOOK_TUNER.dhWarmth, LOOK_TUNER.dhShadowLift);
-    (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint, LOOK_TUNER.dhAccent, 0);
+    (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint * (1 - lowCamK * 0.65), LOOK_TUNER.dhAccent, 0);
     u.uSmoothBloom.value = smoothOverPix ? 1 : 0;
     u.uAoStr.value = cAo; u.uAoHigh.value = QUALITY.tier === 'ultra' ? 1 : 0; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);
     u.uHazeStr.value = cHaze; (u.uHazeCol.value as THREE.Color).copy(RIG_STATE.fogColor);

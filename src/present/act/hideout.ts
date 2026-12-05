@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { VoxWorld } from '../look/voxkit';
 import { scene, V3, onUpdate } from '../engine/world';
 import { showStage, currentStage, followShadow, type Ctx, type SceneDef, type Stage } from '../scenes/stage';
+import { attachFarHorizon } from '../scenes/farHorizon';
 import { M, PLAY, hash, mix as mixC } from '../scenes/props';
 import { CELL } from '../bestiary/kit';
 import { moodFor, lampFor, weatherAmbient } from '../asm/sky';
@@ -750,7 +751,15 @@ export function hideoutScene(o: { time: HideoutTime; weather: HideoutWeather }):
     earth: o.weather === 'snow' ? [0xb8c4d4, 0xa8b4c4, 0xc8d4e2] as [number, number, number] : [K.grass[0], K.grass[1], K.grass[2]] as [number, number, number],
   };
   return { id: `hideout_${o.time}_${o.weather}`, name: '断碑古窑', group: '节点', kind: '户外', blurb: '嵩山南麓 · 断碑古窑', mood, pack: o.time === 'dusk' && o.weather === 'clear' ? 'yard' : undefined,
-    build: c => finishBuild(build(c, o)), buildSteps: c => build(c, o), decorate: addDonkey };
+    build: c => finishBuild(build(c, o)), buildSteps: c => build(c, o),
+    decorate(c) {
+      addDonkey(c);
+      attachFarHorizon(c, {
+        theme: 'hideout', mood, seed: 77, winter: o.weather === 'snow',
+        center: [-6, 4], radiusScale: 1.18,
+        inner: { x0: -40, x1: 28, z0: -22, z1: 38 },
+      });
+    } };
 }
 
 /** Du Wu's hearthside memorial (杜五的遗灶, pure 3D voxel grounded at y = 0, zero extra airwalls):

@@ -17,7 +17,13 @@ export const WL_MOOD: Mood = {
   // (T4 场景观感返工 12-05: 乌林回归「江夜冷底 · 局域火光池」，与洛阳整城火海彻底分开：
   //  冷月光 + 适度冷色正面补光把深色湿木甲板托到可读明度，黑蓝江水沉底，暖橙只留在火盆 / 船火周围一圈圈光池里。)
   sky: true, bg: 0x080d18, fog: 0x121b2c, fogD: 0.02, hemiSky: 0x647eae, hemiGround: 0x243046, hemiI: 1.65, moon: 0xa2c0f2, moonI: 2.35, key: 0x88a4d0, keyI: 1.45,
-  earth: [0x091320, 0x0b1624, 0x08111c], mist: 0x2c3c56, mistA: 0.07, skyTop: 0x050812, skyMid: 0x10182a, skyHor: 0x50281e, skyDisc: [0.2, 0.08, -1], skyDiscCol: [0.85, 0.40, 0.22],
+  earth: [0x091320, 0x0b1624, 0x08111c], mist: 0x2c3c56, mistA: 0.07, skyTop: 0x050918, skyMid: 0x0f1b34, skyHor: 0x24304a, skyDisc: [-0.30, 0.20, -1], skyDiscCol: [1.02, 1.06, 1.16],
+  skyStyle: {
+    horGlow: 0x783422, groundCol: 0x0a1728,
+    cloudCol: 0x15223a, cloudTop: 0x283a5c, cloudLit: 0x523438,
+    stars: 0.80, cloudCover: 0.34, discKind: 'moon', discSize: 0.034,
+    glowAz: 0.12, glowFocus: 0.56, drift: 0.9,
+  },
   exposure: 1.48, bloomT: 1.05, glowK: 1.85, moonPos: [-7, 14, -8],
 };
 
@@ -26,8 +32,9 @@ export function wulinMood(weather: WeatherId = 'clear', kind: 'dock' | 'camp' | 
   const m: Mood = {
     ...WL_MOOD,
     earth: kind === 'camp' ? [0x1c2224, 0x202628, 0x181e20] : [...WL_MOOD.earth],
-    skyDisc: [...(WL_MOOD.skyDisc ?? [0.2, 0.08, -1])] as [number, number, number],
-    skyDiscCol: [...(WL_MOOD.skyDiscCol ?? [0.85, 0.40, 0.22])] as [number, number, number],
+    skyDisc: [...(WL_MOOD.skyDisc ?? [-0.34, 0.24, -1])] as [number, number, number],
+    skyDiscCol: [...(WL_MOOD.skyDiscCol ?? [1.04, 1.08, 1.18])] as [number, number, number],
+    skyStyle: WL_MOOD.skyStyle ? { ...WL_MOOD.skyStyle } : undefined,
     moonPos: [...(WL_MOOD.moonPos ?? [-7, 14, -8])] as [number, number, number],
   };
   if (kind === 'tower') {

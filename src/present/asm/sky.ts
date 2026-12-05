@@ -6,17 +6,23 @@ import type { SeasonId, TimeId, WeatherId } from './types';
 
 const BASE: Record<TimeId, Mood> = {
   dawn: { sky: true, bg: 0x7a8494, fog: 0x8c96a2, fogD: 0.019, hemiSky: 0xaab8c8, hemiGround: 0x3a3d38, hemiI: 1.35, moon: 0xffeed6, moonI: 1.95, key: 0xffe4c6, keyI: 0.56,
-    earth: [0x3a4632, 0x3c4834, 0x384430], mist: 0xc0c8d0, mistA: 0.09, skyTop: 0x7a8ca8, skyMid: 0xa8b4c4, skyHor: 0xe0d8cc, skyDisc: [0.6, 0.18, -1], skyDiscCol: [1.1, 1.0, 0.85], moonPos: [9, 13, -8] },
+    earth: [0x3a4632, 0x3c4834, 0x384430], mist: 0xc0c8d0, mistA: 0.09, skyTop: 0x4c6896, skyMid: 0x8ea4c4, skyHor: 0xe6c8a8, skyDisc: [0.42, 0.20, -1], skyDiscCol: [1.12, 0.96, 0.74], moonPos: [9, 13, -8],
+    skyStyle: { horGlow: 0xf6d8a6, cloudCol: 0x7e8ea8, cloudTop: 0xbac6d8, cloudLit: 0xf4c892, stars: 0, cloudCover: 0.52, discKind: 'sun', discSize: 0.050, glowAz: 0.38, glowFocus: 0.35 } },
   day: { sky: true, bg: 0x6a8cb4, fog: 0x8aa4c0, fogD: 0.011, hemiSky: 0xbcd2ea, hemiGround: 0x464236, hemiI: 1.38, moon: 0xfff0d8, moonI: 2.45, key: 0xffecd2, keyI: 0.48,
-    earth: [0x48583a, 0x4a5a3c, 0x465638], mist: 0xd0dce8, mistA: 0.04, skyTop: 0x3a68a8, skyMid: 0x7aa0cc, skyHor: 0xd8e4ec, skyDisc: [0.45, 0.6, -1], skyDiscCol: [1.4, 1.35, 1.2], moonPos: [8, 16, -6] },
+    earth: [0x48583a, 0x4a5a3c, 0x465638], mist: 0xd0dce8, mistA: 0.04, skyTop: 0x2c5c9c, skyMid: 0x6494c8, skyHor: 0xc8dcf0, skyDisc: [0.36, 0.28, -1], skyDiscCol: [1.18, 1.12, 0.96], moonPos: [8, 16, -6],
+    skyStyle: { horGlow: 0xeaf2f6, cloudCol: 0x8ea8c4, cloudTop: 0xe4eef6, cloudLit: 0xf2f0e4, stars: 0, cloudCover: 0.44, discKind: 'sun', discSize: 0.048, glowAz: 0.34, glowFocus: 0.20 } },
   overcast: { sky: true, bg: 0x46505e, fog: 0x566270, fogD: 0.018, hemiSky: 0x90a0b0, hemiGround: 0x323638, hemiI: 1.65, moon: 0xc8d4e0, moonI: 1.9, key: 0xd6dce4, keyI: 0.45,
-    earth: [0x323d30, 0x343f32, 0x303b2e], mist: 0x8a96a4, mistA: 0.10, skyTop: 0x343d4c, skyMid: 0x546070, skyHor: 0x8c96a0, skyDisc: [0.2, 0.5, -1], skyDiscCol: [0.55, 0.58, 0.62], moonPos: [4, 15, -7] },
+    earth: [0x323d30, 0x343f32, 0x303b2e], mist: 0x8a96a4, mistA: 0.10, skyTop: 0x2c3644, skyMid: 0x4c5868, skyHor: 0x86929e, skyDisc: [0.22, 0.24, -1], skyDiscCol: [0.72, 0.74, 0.78], moonPos: [4, 15, -7],
+    skyStyle: { horGlow: 0xaab4be, cloudCol: 0x465260, cloudTop: 0x6c7886, cloudLit: 0x9ca6b0, stars: 0, cloudCover: 0.84, discKind: 'haze', discSize: 0.038, glowFocus: 0.1 } },
   sunset: { sky: true, bg: 0x341c2c, fog: 0x562c34, fogD: 0.016, hemiSky: 0xd88868, hemiGround: 0x342024, hemiI: 1.65, moon: 0xffb470, moonI: 2.8, key: 0xffc682, keyI: 0.9,
-    earth: [0x3e2d24, 0x402f26, 0x3a2a22], mist: 0xc07258, mistA: 0.08, skyTop: 0x1c1434, skyMid: 0x6c2c44, skyHor: 0xe86c3a, skyDisc: [-0.55, 0.08, -1], skyDiscCol: [1.45, 0.68, 0.34], moonPos: [-12, 9, -8] },
+    earth: [0x3e2d24, 0x402f26, 0x3a2a22], mist: 0xc07258, mistA: 0.08, skyTop: 0x1a2648, skyMid: 0x683c54, skyHor: 0xe67638, skyDisc: [-0.42, 0.17, -1], skyDiscCol: [1.22, 0.82, 0.42], moonPos: [-12, 9, -8],
+    skyStyle: { horGlow: 0xf8a446, cloudCol: 0x523e54, cloudTop: 0x8e6058, cloudLit: 0xf6a24a, stars: 0, cloudCover: 0.50, discKind: 'sun', discSize: 0.054, glowAz: -0.40, glowFocus: 0.48 } },
   dusk: { sky: true, bg: 0x1a1c30, fog: 0x2a3044, fogD: 0.017, hemiSky: 0x8ca0b0, hemiGround: 0x2c2c24, hemiI: 1.75, moon: 0xbcd6ee, moonI: 2.5, key: 0xffe2b4, keyI: 0.8,
-    earth: [0x2c3826, 0x2d3927, 0x2b3725], mist: 0x8a909c, mistA: 0.07, skyTop: 0x141a3e, skyMid: 0x3e3468, skyHor: 0xc8704e, skyDisc: [0.5, 0.05, -1], skyDiscCol: [0.85, 0.48, 0.3], moonPos: [-8, 15, -9] },
+    earth: [0x2c3826, 0x2d3927, 0x2b3725], mist: 0x8a909c, mistA: 0.07, skyTop: 0x142444, skyMid: 0x36486e, skyHor: 0xd87a40, skyDisc: [-0.38, 0.17, -1], skyDiscCol: [1.14, 0.80, 0.44], moonPos: [-8, 15, -9],
+    skyStyle: { horGlow: 0xf4a044, cloudCol: 0x424a62, cloudTop: 0x7a6864, cloudLit: 0xf09c46, stars: 0.16, cloudCover: 0.46, discKind: 'sun', discSize: 0.036, glowAz: -0.36, glowFocus: 0.46 } },
   night: { sky: true, bg: 0x0a0c1a, fog: 0x161c30, fogD: 0.02, hemiSky: 0x5c6c98, hemiGround: 0x1a1a20, hemiI: 1.75, moon: 0xa8bcff, moonI: 2.9, key: 0xc8c8e8, keyI: 0.55,
-    earth: [0x1e2a1e, 0x202c20, 0x1c281c], mist: 0x5a648c, mistA: 0.09, skyTop: 0x060818, skyMid: 0x1a1e40, skyHor: 0x3a3c66, skyDisc: [-0.3, 0.45, -1], skyDiscCol: [1.2, 1.18, 1.3], moonPos: [-6, 14, -10] },
+    earth: [0x1e2a1e, 0x202c20, 0x1c281c], mist: 0x5a648c, mistA: 0.09, skyTop: 0x060918, skyMid: 0x141d3c, skyHor: 0x303e66, skyDisc: [-0.28, 0.21, -1], skyDiscCol: [1.04, 1.06, 1.16], moonPos: [-6, 14, -10],
+    skyStyle: { horGlow: 0x485c8a, cloudCol: 0x1c2644, cloudTop: 0x344468, cloudLit: 0x4e648c, stars: 0.80, cloudCover: 0.36, discKind: 'moon', discSize: 0.034, glowAz: -0.26, glowFocus: 0.25 } },
 };
 const mix = (a: number, b: number, k: number) => {
   const f = (s: number) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k);
@@ -26,6 +32,7 @@ export function moodFor(t: TimeId, s: SeasonId, w: WeatherId): Mood {
   const m: Mood = {
     ...BASE[t],
     earth: [...BASE[t].earth],
+    skyStyle: BASE[t].skyStyle ? { ...BASE[t].skyStyle } : undefined,
     exposure: ({ dawn: 1.12, day: 1.06, overcast: 1.24, sunset: 1.42, dusk: 1.52, night: 1.6 } as const)[t],
     bloomT: ({ dawn: 1.35, day: 1.6, overcast: 1.35, sunset: 1.15, dusk: 1.05, night: 1.05 } as const)[t],
     glowK: ({ dawn: 1.3, day: 1.1, overcast: 1.35, sunset: 1.55, dusk: 1.6, night: 1.8 } as const)[t],
@@ -33,7 +40,14 @@ export function moodFor(t: TimeId, s: SeasonId, w: WeatherId): Mood {
   // seasons: spring a little pink in the horizon, summer greener ground and a warmer key, autumn amber, winter pale and blue
   if (s === 'spring') { m.skyHor = mix(m.skyHor!, 0xe8a0b0, 0.25); m.hemiSky = mix(m.hemiSky, 0xe0c0d0, 0.12); }
   if (s === 'summer') { m.earth = m.earth.map(e => mix(e, 0x3e5a2e, 0.4)); m.key = mix(m.key, 0xffe0a0, 0.3); }
-  if (s === 'autumn') { m.skyHor = mix(m.skyHor!, 0xd08040, 0.25); m.earth = m.earth.map(e => mix(e, 0x4a3a28, 0.35)); }
+  if (s === 'autumn') {
+    m.skyHor = mix(m.skyHor!, 0xe48838, t === 'dusk' || t === 'sunset' ? 0.45 : 0.25);
+    m.earth = m.earth.map(e => mix(e, 0x4a3a28, 0.35));
+    if (m.skyStyle && (t === 'dusk' || t === 'sunset')) {
+      m.skyStyle.horGlow = 0xf8a642;
+      m.skyStyle.cloudLit = 0xf4a246;
+    }
+  }
   if (s === 'winter') {
     const bright = t === 'day' || t === 'dawn';
     m.exposure = m.exposure! * (t === 'day' ? 0.72 : t === 'dawn' ? 0.72 : t === 'overcast' ? 0.78 : 0.90);
@@ -47,18 +61,34 @@ export function moodFor(t: TimeId, s: SeasonId, w: WeatherId): Mood {
     m.fog = mix(m.fog, bright ? 0x8694aa : 0x9aa4b8, 0.32);
   }
   // weather: rain darkens and fogs, storm broods deeply, snow brightens bounce, mist thickens haze, embers cast smoky warmth
-  if (w === 'rain') { m.fogD *= 1.5; m.fog = mix(m.fog, 0x3a404c, 0.4); m.moonI *= 0.75; m.mistA = (m.mistA ?? 0.08) + 0.04; m.skyTop = mix(m.skyTop!, 0x2a2e38, 0.6); m.skyMid = mix(m.skyMid!, 0x3a3e48, 0.6); m.skyHor = mix(m.skyHor!, 0x50525a, 0.6); m.skyDiscCol = [0.4, 0.4, 0.42]; }
-  if (w === 'storm') { m.fogD *= 1.85; m.fog = mix(m.fog, 0x222a38, 0.62); m.moonI *= 0.6; m.hemiI *= 0.86; m.mistA = (m.mistA ?? 0.08) + 0.07; m.skyTop = mix(m.skyTop!, 0x161c28, 0.78); m.skyMid = mix(m.skyMid!, 0x262e3e, 0.75); m.skyHor = mix(m.skyHor!, 0x3c4454, 0.7); m.skyDiscCol = [0.24, 0.28, 0.34]; }
-  if (w === 'snow') { m.fogD *= 1.3; m.fog = mix(m.fog, 0xa0a8b8, 0.4); m.hemiGround = mix(m.hemiGround, 0xa0a8b8, 0.5); m.skyDiscCol = [0.7, 0.72, 0.78]; }
-  if (w === 'mist') { m.fogD *= 1.75; m.mistA = (m.mistA ?? 0.08) + 0.09; m.skyHor = mix(m.skyHor!, 0xc8d0d8, 0.35); }
-  if (w === 'embers') { m.fogD *= 1.25; m.fog = mix(m.fog, 0x3a241c, 0.42); m.mist = mix(m.mist ?? 0x806050, 0x7e4830, 0.6); m.mistA = (m.mistA ?? 0.07) + 0.045; m.skyHor = mix(m.skyHor!, 0xc4542a, 0.35); }
-  // act-36 (用户：「开场的战斗不是雪夜吗，光影上明明就是大白天」): a snowy night is a night — the title's 雪夜 · 破庙 light (the user's
-  // favourite) taken down for the top-down camera: deep indigo sky and fog, a low cold fill, a cold moon from the side for the
-  // shadows, the snow lit only where the moon reaches; lanterns and torches are the warm brightest things in the frame
+  if (w === 'rain') {
+    m.fogD *= 1.5; m.fog = mix(m.fog, 0x3a404c, 0.4); m.moonI *= 0.75; m.mistA = (m.mistA ?? 0.08) + 0.04;
+    m.skyTop = mix(m.skyTop!, 0x1e2430, 0.65); m.skyMid = mix(m.skyMid!, 0x323a48, 0.65); m.skyHor = mix(m.skyHor!, 0x545e6c, 0.6); m.skyDiscCol = [0.4, 0.42, 0.46];
+    m.skyStyle = { ...m.skyStyle, horGlow: mix(m.skyHor!, 0x7c8696, 0.45), cloudCol: 0x2c3442, cloudTop: 0x485262, cloudLit: 0x626c7c, stars: 0, cloudCover: 0.86, discKind: 'none', drift: 1.5 };
+  }
+  if (w === 'storm') {
+    m.fogD *= 1.85; m.fog = mix(m.fog, 0x222a38, 0.62); m.moonI *= 0.6; m.hemiI *= 0.86; m.mistA = (m.mistA ?? 0.08) + 0.07;
+    m.skyTop = mix(m.skyTop!, 0x121826, 0.78); m.skyMid = mix(m.skyMid!, 0x222c3e, 0.75); m.skyHor = mix(m.skyHor!, 0x3e485a, 0.7); m.skyDiscCol = [0.24, 0.28, 0.34];
+    m.skyStyle = { ...m.skyStyle, horGlow: 0x566276, cloudCol: 0x1c2432, cloudTop: 0x323c4e, cloudLit: 0x4c586c, stars: 0, cloudCover: 0.92, discKind: 'none', drift: 2.0 };
+  }
+  if (w === 'snow') {
+    m.fogD *= 1.3; m.fog = mix(m.fog, 0xa0a8b8, 0.4); m.hemiGround = mix(m.hemiGround, 0xa0a8b8, 0.5); m.skyDiscCol = [0.82, 0.86, 0.96];
+    if (m.skyStyle) { m.skyStyle.cloudCover = Math.max(m.skyStyle.cloudCover ?? 0.5, 0.66); m.skyStyle.stars = t === 'night' ? 0.52 : 0; }
+  }
+  if (w === 'mist') {
+    m.fogD *= 1.75; m.mistA = (m.mistA ?? 0.08) + 0.09; m.skyHor = mix(m.skyHor!, 0xc8d0d8, 0.35);
+    if (m.skyStyle) { m.skyStyle.cloudCover = Math.max(m.skyStyle.cloudCover ?? 0.5, 0.74); m.skyStyle.horGlow = mix(m.skyHor!, 0xdce4ea, 0.4); }
+  }
+  if (w === 'embers') {
+    m.fogD *= 1.25; m.fog = mix(m.fog, 0x3a241c, 0.42); m.mist = mix(m.mist ?? 0x806050, 0x7e4830, 0.6); m.mistA = (m.mistA ?? 0.07) + 0.045; m.skyHor = mix(m.skyHor!, 0xc4542a, 0.35);
+    if (m.skyStyle) { m.skyStyle.horGlow = mix(m.skyHor!, 0xf06828, 0.5); m.skyStyle.cloudLit = 0xe86c2c; }
+  }
+  // act-36 (用户：「开场的战斗不是雪夜吗，光影上明明就是大白天」): a snowy night is a night — deep indigo sky, cold moon & low snow clouds
   if (t === 'night' && w === 'snow') Object.assign(m, {
-    bg: 0x0e1322, fog: 0x1a2234, fogD: 0.026, skyTop: 0x070a16, skyMid: 0x141a2c, skyHor: 0x2e3850, skyDisc: [0.34, 0.07, -1], skyDiscCol: [0.3, 0.32, 0.38],
+    bg: 0x0e1322, fog: 0x1a2234, fogD: 0.026, skyTop: 0x070b1a, skyMid: 0x141e3a, skyHor: 0x2c3c60, skyDisc: [-0.28, 0.21, -1], skyDiscCol: [1.0, 1.06, 1.16],
     hemiSky: 0x56648a, hemiGround: 0x22283a, hemiI: 1.0, moon: 0x9cb0dc, moonI: 1.5, key: 0x7080a8, keyI: 0.22, mist: 0x46507a, mistA: 0.07, moonPos: [-8, 14, -6],
     earth: [0x5a6276, 0x5c6478, 0x586074], exposure: 1.1, bloomT: 1.0,
+    skyStyle: { horGlow: 0x445880, groundCol: 0x3e485c, cloudCol: 0x1a2540, cloudTop: 0x344668, cloudLit: 0x4a6084, stars: 0.56, cloudCover: 0.62, discKind: 'moon', discSize: 0.034, glowAz: -0.26, glowFocus: 0.26 },
   } as Partial<Mood>);
   return m;
 }

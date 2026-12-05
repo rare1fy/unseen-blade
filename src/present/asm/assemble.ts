@@ -11,6 +11,7 @@ import type { Ctx, SceneDef } from '../scenes/stage';
 import type { Cards } from '../scenes/cards';
 import { checkCells, commit, newOcc, floatingCells, type Occ } from './check';
 import { moodFor, lampFor, weatherAmbient } from './sky';
+import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { snowPass } from './season';
 import { withExits } from './exits';
 import { buildArena } from './arena';
@@ -126,6 +127,18 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
   const name = `${loc.name}${lmName ? ' · ' + lmName : ''} · ${SEASON_CN[spec.season]}${TIME_CN[spec.time]}${spec.weather !== 'clear' ? '·' + WEATHER_CN[spec.weather] : ''}`;
   const report: Report = { spec, name, placed: [], rejected: [], empty: [], warnings: [], lights: 0 };
   const mood = loc.mood ? { ...loc.mood } : moodFor(spec.time, spec.season, spec.weather);
+  // Shared Luoyang burning-night skyStyle (so ly_mint inherits it automatically without touching ly_mint.ts)
+  if (spec.locale.startsWith('ly_') && !mood.skyStyle) {
+    mood.skyTop = 0x120d14;
+    mood.skyMid = 0x361d22;
+    mood.skyHor = 0xb83c20;
+    mood.skyStyle = {
+      horGlow: 0xf26422, groundCol: 0x281e1c,
+      cloudCol: 0x20181c, cloudTop: 0x342628, cloudLit: 0xe86426,
+      stars: 0, cloudCover: 0.66, discKind: 'none', smokeCanopy: 0.86,
+      glowAz: 0.05, glowFocus: 0.45, drift: 1.25,
+    };
+  }
   const roomId = spec.arena?.shape?.fixed?.id;
   if (roomId === 'fallen_hall' || roomId === 'palace_road') {
     mood.mistA = 0;
@@ -134,8 +147,13 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
   const def: SceneDef = {
     id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: '户外', blurb: '', mood,
     // act-128: attach weather ambient particles in decorate() so baked WeChat packs ALSO get randomized weather particles!
+    // Task 6: also attach 3-layer far horizon panorama ring in decorate() (works for both live build & pre-baked packs, zero collision/VoxWorld bloat!)
     decorate(c) {
-      if (def.mood.sky) for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx|nr\d|hs)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
+      if (def.mood.sky) {
+        for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx|nr\d|hs)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
+        const theme = themeForLocale(spec.locale, { season: spec.season, weather: spec.weather, time: spec.time });
+        if (theme) attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed });
+      }
     },
     build(c) { finishBuild(def.buildSteps!(c)); },
     *buildSteps(c) {

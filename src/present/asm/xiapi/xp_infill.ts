@@ -445,14 +445,7 @@ export function xiapiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }, ki
       if (isRoof) { hw = Math.max(12, Math.round(hw * 0.78)); hd = Math.max(10, Math.round(hd * 0.78)); }
     }
   }
-  // 2) Receding snow-dusted Xuzhou winter mountain ridges (grounded to y = -12!)
-  for (const [x0, x1, dz0, dz1, h, col] of [
-    [-95, -24, -30, -19, 132, 0x4a5764],
-    [ 22,  95, -32, -20, 148, 0x465360],
-    [-70,  70, -48, -28, 225, 0x3b4855],
-  ] as const) {
-    addMass(M(x0), -12, M(farZ + dz0), M(x1), h, M(farZ + dz1), col, 0x8a9aa8, tone(col, 0.76));
-  }
+  // 2) (Receding winter mountain ridges & cold floodwater horizon line now built in 3-layer farHorizon.ts!)
 
   // 3) On drawn fixed rooms, populate flanking East & West outer flooded canal houses (farHouse-grade detail, grounded to y = -12!)
   const drawn = f.layout.drawn;

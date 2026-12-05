@@ -234,14 +234,8 @@ export function nr1Far(boss: boolean) {
       }
     }
 
-    // 6) 塞北黄土远山、边城箭楼与大漠烽烟天际线（零空洞地平线！）
+    // 6) 远方两座近中景边关烽火台（更远三层黄土塬与烽燧由 farHorizon.ts 承担，避免扁平雾墙挡天空）
     const farZ = zBack - 12;
-    const spanL = PLAY.x0 - 68, spanR = PLAY.x1 + 68;
-    // 远景灰白风沙山脊与边塞长城剪影
-    addMass(c.w, M(spanL), -2, M(farZ - 26), M(PLAY.x0 + 4), 118, M(farZ - 12), 0x686b6e, 0x8e908e, 0x484b4e);
-    addMass(c.w, M(PLAY.x1 - 4), -2, M(farZ - 28), M(spanR), 132, M(farZ - 14), 0x62666a, 0x888a88, 0x44484c);
-    addMass(c.w, M(spanL + 14), -2, M(farZ - 48), M(spanR - 14), 196, M(farZ - 28), 0x545960, 0x7a7e80, 0x3a3e44);
-    // 远方两座边关烽火台剪影
     for (const bxM of [PLAY.x0 - 16, PLAY.x1 + 16]) {
       const bx = M(bxM), bz = M(farZ - 10);
       addMass(c.w, bx - 22, -2, bz - 16, bx + 22, 62, bz + 16, 0x706e68, 0x929088, 0x4c4a46);
@@ -321,13 +315,8 @@ export function nr2Far(boss: boolean) {
       }
     }
 
-    // 4) 幽绿毒雾药谷远景绝壁峰峦与悬崖丹阁剪影
+    // 4) 近中景采药丹楼剪影（更远三层峡谷崖壁与炼丹烟柱由 farHorizon.ts 承担）
     const farZ = zBack - 12;
-    const spanL = PLAY.x0 - 68, spanR = PLAY.x1 + 68;
-    addMass(c.w, M(spanL), -2, M(farZ - 26), M(PLAY.x0 + 2), 148, M(farZ - 10), 0x20322a, 0x3b5848, 0x121d18);
-    addMass(c.w, M(PLAY.x1 - 2), -2, M(farZ - 28), M(spanR), 156, M(farZ - 12), 0x1e3028, 0x385446, 0x101c16);
-    addMass(c.w, M(spanL + 12), -2, M(farZ - 48), M(spanR - 12), 224, M(farZ - 28), 0x162620, 0x2c4438, 0x0c1612);
-    // 远崖采药丹楼剪影
     for (const pxM of [PLAY.x0 - 14, PLAY.x1 + 14]) {
       const px = M(pxM), pz = M(farZ - 12);
       addMass(c.w, px - 22, -2, pz - 14, px + 22, 46, pz + 14, 0x263830, 0x3a5244, 0x16221c);
@@ -420,13 +409,8 @@ export function nr3Far(boss: boolean) {
       }
     }
 
-    // 4) 铁甲军寨远景玄石峻岭与连营望楼剪影
+    // 4) 近中景军寨重甲箭楼剪影（更远三层连营帐顶、望楼与炉火由 farHorizon.ts 承担）
     const farZ = zBack - 12;
-    const spanL = PLAY.x0 - 68, spanR = PLAY.x1 + 68;
-    addMass(c.w, M(spanL), -2, M(farZ - 28), M(PLAY.x0 + 4), 140, M(farZ - 12), 0x262834, 0x3c4052, 0x161820);
-    addMass(c.w, M(PLAY.x1 - 4), -2, M(farZ - 30), M(spanR), 152, M(farZ - 14), 0x242632, 0x383c4e, 0x15171e);
-    addMass(c.w, M(spanL + 10), -2, M(farZ - 50), M(spanR - 10), 218, M(farZ - 28), 0x1c1e28, 0x2e3240, 0x101218);
-    // 远景军寨重甲箭楼剪影
     for (const txM of [PLAY.x0 - 16, 0, PLAY.x1 + 16]) {
       const tx = M(txM), tz = M(farZ - 14);
       addMass(c.w, tx - 20, -2, tz - 14, tx + 20, 56, tz + 14, 0x2d303c, 0x454a5c, 0x1a1c24);
@@ -509,15 +493,8 @@ export function nr4Far(boss: boolean) {
       pLights++;
     }
 
-    // 4) 函谷雪关深谷峻峰与雄关群楼月夜剪影（零空洞地平线！）
+    // 4) 近中景雄关雪顶敌楼剪影（更远三层沿山脊城墙、雪山台阶轮廓与火把长龙由 farHorizon.ts 承担）
     const farZ = zBack - 14;
-    const spanL = PLAY.x0 - 70, spanR = PLAY.x1 + 70;
-    // 左右夹峙函谷绝壁雪峰（正中留出一线苍穹峡口！）
-    addMass(c.w, M(spanL), -2, M(farZ - 26), M(PLAY.x0 + 6), 178, M(farZ - 10), 0x222938, 0xa8bcd4, 0x131722);
-    addMass(c.w, M(PLAY.x1 - 6), -2, M(farZ - 28), M(spanR), 186, M(farZ - 12), 0x202736, 0xa4b8d0, 0x121620);
-    // 远景绵延雪脊
-    addMass(c.w, M(spanL + 10), -2, M(farZ - 52), M(spanR - 10), 248, M(farZ - 32), 0x181f2c, 0x7e92ac, 0x0e121a);
-    // 远方雄关雪顶敌楼剪影
     for (const kxM of [PLAY.x0 - 18, PLAY.x1 + 18]) {
       const kx = M(kxM), kz = M(farZ - 12);
       addMass(c.w, kx - 22, -2, kz - 14, kx + 22, 62, kz + 14, 0x252a38, 0x3b4254, 0x161822);

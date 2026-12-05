@@ -20,6 +20,14 @@ export const CX_NIGHT: Partial<Mood> = {
   hemiSky: 0x8696c0, hemiGround: 0x988874, hemiI: 1.55,
   moon: 0xb6ccf8, moonI: 2.05, key: 0xffb874, keyI: 2.35,
   mist: 0x4a4c66, mistA: 0.045, exposure: 1.24, bloomT: 1.05,
+  skyTop: 0x060a18, skyMid: 0x121b34, skyHor: 0x283656,
+  skyDisc: [0.28, 0.21, -1], skyDiscCol: [1.0, 1.06, 1.16],
+  skyStyle: {
+    horGlow: 0x405274, groundCol: 0x3e485c,
+    cloudCol: 0x1c2640, cloudTop: 0x344464, cloudLit: 0x4c6082,
+    stars: 0.68, cloudCover: 0.52, discKind: 'moon', discSize: 0.034,
+    glowAz: 0.26, glowFocus: 0.25, drift: 0.9,
+  },
 };
 export const frame = (w: W, x: number, z: number, r = 0) => loc(w, M(x), M(z), r);
 /** lift a local box writer vertically by `dy` cells so columns, bamboo & furniture stand cleanly on terraces */

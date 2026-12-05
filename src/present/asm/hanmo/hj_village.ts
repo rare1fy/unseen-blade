@@ -589,17 +589,8 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
     wy += hh + 5;
   }
   smoke(c, [PLAY.x0 - 8, 4.5, farZ - 4], { rate: 1.8, col: 0x6a645d });
-  // Three receding atmospheric tiers of Mount Song loess hills & distant mountain ridges spanning the full horizon
-  for (const [x0, x1, dz0, dz1, h, side, topC] of [
-    [-82, -26, -16, -8,  72, 0xa88f64, hillTop],
-    [ 20,  82, -16, -7,  84, 0xa48c62, hillTop],
-    [-46,  42, -22, -13, 62, 0x9c865e, hillTop],
-    [-92, -18, -32, -20, 138, 0x8d7f66, 0x9c8e74],
-    [ 10,  94, -34, -21, 154, 0x867a64, 0x968a72],
-    [-60,  58, -46, -30, 210, 0x747068, 0x848078],
-  ] as const) {
-    addMass(M(x0), -1, M(farZ + dz0), M(x1), h, M(farZ + dz1), side, topC, tone(side, 0.78));
-  }
+  // (Far horizon loess terraces & ridges now rendered by 3-layer farHorizon.ts without fogged flat wall slabs!)
+  void hillTop;
 }
 // ------------------------------------------------------------------ dressing: dry grass on the grass, weeds by the walls, straw, dust and ash
 function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {

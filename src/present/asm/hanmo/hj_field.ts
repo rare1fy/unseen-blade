@@ -246,10 +246,7 @@ function far(c: Ctx, f: { layout: Layout; p: Place }) {
     if (Math.abs(hx * 1 - gx * CELL) < 3.4 || Math.abs(hx - tx * CELL) < 2.6) continue;
     farHouse(c, hx, hz, 30 + Math.floor(r(30 + i) * 10), 20, 36 + Math.floor(r(40 + i) * 8), i === burn || (i === (burn + 2) % 4 && r(50) < 0.5), p);
   }
-  // loess terraces (黄土塬) far behind: three wide steps, tan faces, crop or dry grass on the tops
-  const topC = se === 'autumn' ? 0x9a8a50 : 0x7a8a46;
-  for (const [x0, x1, z0, z1, h] of [[-70, 70, -62, -46, 150], [-70, -24, -48, -40, 90], [22, 70, -48, -39, 110], [-44, -14, -42, -36, 50], [12, 46, -42, -36, 64]] as const)
-    mass(c, M(SX(x0)), -1, M(SZ(z0)), M(SX(x1)), h, M(SZ(z1)), 0xb09468, { top: topC, low: 0x8a7050, band: 6 });
+  // (Far loess plateau bluffs now rendered by 3-layer farHorizon.ts without fogged flat wall slabs!)
   // elms and poplars on the far ridges (a little gap where they would stand in front of the gate)
   const lf = ELM[se];
   const trees: Array<[number, number, number]> = [[-17.6, -18.5, 7.5], [16.8, -19.5, 8.5], [-22, -6, 7], [22.5, -9, 8], [-7.5, -23.6, 6.5], [6.8, -23.2, 7], [-21.5, 6, 6.5], [23, 3, 7.5]];

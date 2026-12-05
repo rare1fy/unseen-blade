@@ -23,8 +23,13 @@ export const XP_LANE_MOOD: Mood = {
   hemiSky: 0x829ab2, hemiGround: 0x3c4852, hemiI: 1.6,
   moon: 0xc2d8ee, moonI: 2.15, key: 0xe4ecf4, keyI: 3.2,
   earth: [0x1c2830, 0x1f2c34, 0x18232b], mist: 0x6e8294, mistA: 0.06,
-  skyTop: 0x141e2c, skyMid: 0x2a3a4a, skyHor: 0x5c7082,
-  skyDisc: [-0.32, 0.28, -1], skyDiscCol: [0.85, 0.92, 1.05], moonPos: [-8, 14, -9],
+  skyTop: 0x202a36, skyMid: 0x3d4c5b, skyHor: 0x6f8190,
+  skyDisc: [-0.28, 0.23, -1], skyDiscCol: [0.80, 0.88, 0.96], moonPos: [-8, 14, -9],
+  skyStyle: {
+    horGlow: 0xa2b6c4, groundCol: 0x1c2c38,
+    cloudCol: 0x465564, cloudTop: 0x6d7e8d, cloudLit: 0x9cb0be,
+    stars: 0, cloudCover: 0.86, discKind: 'haze', discSize: 0.036, glowFocus: 0.14, drift: 1.1,
+  },
   exposure: 1.28, bloomT: 1.3, glowK: 1.5,
 };
 
@@ -34,8 +39,13 @@ export const XP_WALL_MOOD: Mood = {
   hemiSky: 0x889cb0, hemiGround: 0x3c4852, hemiI: 1.6,
   moon: 0xc6d8ea, moonI: 2.05, key: 0xe4ecf4, keyI: 3.2,
   earth: [0x1c262e, 0x202a32, 0x18222a], mist: 0x768896, mistA: 0.065,
-  skyTop: 0x182230, skyMid: 0x303e4c, skyHor: 0x647686,
-  skyDisc: [0.22, 0.34, -1], skyDiscCol: [0.75, 0.82, 0.92], moonPos: [6, 15, -8],
+  skyTop: 0x222c38, skyMid: 0x42505e, skyHor: 0x748694,
+  skyDisc: [0.24, 0.24, -1], skyDiscCol: [0.76, 0.84, 0.92], moonPos: [6, 15, -8],
+  skyStyle: {
+    horGlow: 0xa6bac8, groundCol: 0x1c2a34,
+    cloudCol: 0x4a5866, cloudTop: 0x70808e, cloudLit: 0xa0b4c2,
+    stars: 0, cloudCover: 0.88, discKind: 'haze', discSize: 0.034, glowFocus: 0.12, drift: 1.15,
+  },
   exposure: 1.28, bloomT: 1.35, glowK: 1.48,
 };
 
@@ -45,8 +55,13 @@ export const XP_GATE_MOOD: Mood = {
   hemiSky: 0x7892ae, hemiGround: 0x36424e, hemiI: 1.55,
   moon: 0xc8dcf4, moonI: 2.35, key: 0xe0eaf4, keyI: 3.0,
   earth: [0x18242c, 0x1c2830, 0x141f28], mist: 0x607488, mistA: 0.07,
-  skyTop: 0x101828, skyMid: 0x243448, skyHor: 0x52667a,
-  skyDisc: [-0.28, 0.36, -1], skyDiscCol: [0.95, 1.0, 1.15], moonPos: [-9, 14, -10],
+  skyTop: 0x182230, skyMid: 0x324254, skyHor: 0x627688,
+  skyDisc: [-0.26, 0.24, -1], skyDiscCol: [0.88, 0.94, 1.04], moonPos: [-9, 14, -10],
+  skyStyle: {
+    horGlow: 0x94aaba, groundCol: 0x182632,
+    cloudCol: 0x3c4c5c, cloudTop: 0x607282, cloudLit: 0x8ea4b4,
+    stars: 0, cloudCover: 0.82, discKind: 'haze', discSize: 0.038, glowFocus: 0.15, drift: 1.1,
+  },
   exposure: 1.3, bloomT: 1.25, glowK: 1.6,
 };
 

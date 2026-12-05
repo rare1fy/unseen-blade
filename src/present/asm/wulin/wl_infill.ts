@@ -559,13 +559,7 @@ export function wulinDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }, ki
     if (burning) smoke(c, [cxM, 6.5, farZ + dzM], { rate: 2.0, col: 0x3a3230 });
   }
 
-  for (const [x0, x1, dz0, dz1, h, col] of [
-    [-98, -28, -32, -20, 148, 0x32262c],
-    [ 22,  98, -34, -22, 162, 0x30242a],
-    [-72,  72, -50, -30, 240, 0x251d24],
-  ] as const) {
-    addMass(M(x0), -10, M(farZ + dz0), M(x1), h, M(farZ + dz1), col, tone(col, 1.15), tone(col, 0.72));
-  }
+  // (Distant Red Cliff mountain silhouette & wide chained fleet armada now rendered by 3-layer farHorizon.ts!)
 
   const drawn = f.layout.drawn;
   if (!drawn || kind === 'tower') return;

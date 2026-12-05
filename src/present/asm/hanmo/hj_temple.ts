@@ -204,22 +204,7 @@ function far(c: Ctx, f: { layout: Layout; p: Place }) {
     [SX(9), -14, 66, false], [SX(28), -13, 60, true], [SX(35), -11, 72, false],
   ] as const) pineSilhouette(wx, farZ + dz, h, dead);
 
-  // Moody twilight/dusk receding mountain ridges (layered slate-earth & twilight plum-grey)
-  const moody = f.p.time === 'dusk' || f.p.time === 'night';
-  const r1 = se === 'winter' ? 0x5c6068 : moody ? 0x5c5048 : 0x7a6c5a;
-  const r2 = se === 'winter' ? 0x4c525c : moody ? 0x484248 : 0x625a54;
-  const r3 = se === 'winter' ? 0x3c434e : moody ? 0x36343e : 0x4c4a52;
-  const t1 = se === 'winter' ? 0x868c96 : moody ? 0x6a5c50 : dry[1];
-  for (const [x0, x1, dz0, dz1, h, side, topC] of [
-    [-90, -24, -22, -11,  86, r1, t1],
-    [ 22,  90, -23, -11,  94, r1, t1],
-    [-44,  44, -28, -16,  68, r1, tone(r1, 1.08)],
-    [-96, -14, -38, -24, 152, r2, se === 'winter' ? 0x767d88 : tone(r2, 1.1)],
-    [ 12,  96, -40, -25, 168, r2, se === 'winter' ? 0x727984 : tone(r2, 1.1)],
-    [-66,  66, -54, -36, 224, r3, se === 'winter' ? 0x68707c : tone(r3, 1.12)],
-  ] as const) {
-    addMass(M(x0), -1, M(farZ + dz0), M(x1), h, M(farZ + dz1), side, topC, tone(side, 0.74), 6);
-  }
+  // (Receding horizon mountain ridges now rendered by 3-layer farHorizon.ts without fogged flat wall slabs!)
 }
 // ------------------------------------------------------------------ dressing: dry grass, cracked slabs, dropped talismans
 addCardKind('hjfu', { kind: 'decal', w: 32, h: 32 }, g => {

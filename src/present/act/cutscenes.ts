@@ -12,6 +12,7 @@ import { addBlock } from '../fx/blocks';
 import { shake, slowmo, hitstop } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { flashSky } from '../scenes/stage';
+import { scenicBearingOf } from '../scenes/farHorizon';
 import { PLAY } from '../scenes/props';
 import { WALL_TALL } from '../asm/arena';
 import { playDeath } from '../v2/death';
@@ -383,11 +384,16 @@ export function bossIntroShots(h: CineHost, boss: Foe, name: string, o: { prolog
   };
   let stepT = 0.25;
 
-  // Dynamic side-on framing of both hero and boss
+  // Dynamic side-on framing of both hero and boss (gentle scenic bias toward the region's signature far horizon)
+  const scenicLoc = boss.kind === 'ly_boss' ? 'ly_road' : boss.kind === 'wl_boss' ? 'wl_dock' : boss.kind === 'xp_boss' ? 'xp_gate' : boss.kind === 'cx_boss' ? 'cx_court' : boss.kind === 'hj_boss' ? 'hj_temple' : null;
+  const scPref = scenicBearingOf(scenicLoc);
+  const scX = Math.sin(scPref.camAz), scZ = Math.cos(scPref.camAz);
+  const sideFlip = (nx * scX + nz * scZ) < -0.15 ? -1 : 1;
   const sideShot = (sideDist: number, y: number, fov: number) => {
     const q = h.hero.pos;
     const mx = q.x * 0.35 + b.x * 0.65, mz = q.z * 0.35 + b.z * 0.65;
-    return safeCam([mx + nx * sideDist, y, mz + nz * sideDist + 2.2], [mx, 1.15, mz], fov);
+    const sd = sideDist * sideFlip;
+    return safeCam([mx + nx * sd, y, mz + nz * sd + 2.2], [mx, 1.15, mz], fov);
   };
 
   // ---- Shot 1: Hero steps forward into the confrontation (with subtle snow/rain sound rings)
