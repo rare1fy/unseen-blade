@@ -7,6 +7,8 @@ import { addCardKind } from '../../scenes/cards';
 import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Group, Layout, Place, Rect } from '../types';
+import type { ArenaPlan } from '../arena';
+import { edgeZones, spillLight } from '../groundZones';
 import { LY, frame, faceOf, orient, wp, fireLight, smoke, rubble, emberHeap, fireBasin, charPost, palaceWall, hanRoof, earthWall, charTree, up, heap } from './ly_kit';
 
 /** Scorched imperial dusk mood for 铜驼道 (ly_road): smoky ember horizon & ash-charcoal earth (zero summer green / sunny dawn). */
@@ -101,11 +103,13 @@ const paveAt = (X: number, Z: number, surface: Surface) => {
   return Z % m === 0 || sx % n === 0 ? joint : body;
 };
 
-export function lyFloor(c: Ctx, f: { layout: Layout }, o: {
+export function lyFloor(c: Ctx, f: { layout: Layout; p?: Place; arena?: ArenaPlan }, o: {
   court: Surface; path: Paving; outer: [number, number, number]; kerb?: number;
-  patches?: Array<{ rect: Rect; surface: Surface }>;
+  patches?: Array<{ rect: Rect; surface: Surface }>; zones?: boolean;
 }) {
   const { path, court } = f.layout, kerbC = o.kerb ?? LY.stoneD;
+  const sp = o.zones ? f.arena?.shape : undefined;
+  const ez = sp ? edgeZones(sp, f.arena?.gates ?? [], f.p?.seed ?? 7) : null;
   const near = (r: Rect, x: number, z: number, pad = 0) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
   const apron = { x0: SX(-7.0), x1: SX(7.2), z0: SZ(-9.4), z1: SZ(7.0) };
   // Extended cleanly under far halls, far ward houses, outer palace wall & flank charTrees on W/XL maps
@@ -116,18 +120,32 @@ export function lyFloor(c: Ctx, f: { layout: Layout }, o: {
     let col: number;
     if (path.some(r => near(r, x, z))) col = paveAt(X, Z, o.path);
     else if (path.some(r => near(r, x, z, 0.14)) || (!inCourt && near(apron, x, z, 0.21))) col = kerbC;
+    else if (ez && ez.corner(x, z, 3)) col = 0x3b342f;
+    else if (ez && ez.pit(x, z) === 1) col = 0x42362f;
+    else if (ez && ez.band(x, z, 1, 2, 7)) col = ez.wall(x, z) === 1 ? 0x453d37 : 0x514740;
     else if (patch) col = paveAt(X, Z, patch.surface);
     else if (inCourt) col = paveAt(X, Z, o.court);
     else col = z < apron.z0 ? o.outer[2] : x < apron.x0 - 2.1 || x > apron.x1 + 2.1 ? o.outer[1] : o.outer[0];
     c.w.set(X, -1, Z, col);
   }
+  // T4：墙角贴墙一格高焦灰残砖（不挡路，给焦墙根一条收边；首领场 zones=false 不加）
+  if (ez && sp) {
+    const w = c.w, b = sp.box;
+    for (let X = M(b.x0); X <= M(b.x1); X++) for (let Z = M(b.z0); Z <= M(b.z1); Z++) {
+      const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
+      if (ez.wall(x, z) !== 1 || !ez.corner(x, z, 3) || w.has(X, 0, Z) || !w.has(X, -1, Z)) continue;
+      if (!ez.wall(x - 0.28, z) || !ez.wall(x + 0.28, z) || !ez.wall(x, z - 0.28) || !ez.wall(x, z + 0.28)) w.set(X, 0, Z, 0x3b342f);
+    }
+  }
 }
 
 /** 后排余火上方保留火星和灰尘，并在墙根/宫道沿边铺碎汉瓦、焦炭碎石与低矮残砖，严格避开 clear（通道/坑/桥/掩体）。 */
-export function lyDress(c: Ctx, f: { layout?: Layout; p: Place; clear?: Rect[] }, o: { embers?: number; ashCol?: number; emberArea?: Rect } = {}) {
+export function lyDress(c: Ctx, f: { layout?: Layout; p: Place; clear?: Rect[]; arena?: ArenaPlan }, o: { embers?: number; ashCol?: number; emberArea?: Rect; zones?: boolean } = {}) {
   const night = f.p.time === 'dusk' || f.p.time === 'night';
   const ea = o.emberArea ?? { x0: AREA.x0, z0: AREA.z0 - 6, x1: AREA.x1, z1: AREA.z0 + 6 };
   const w = c.w, sd = f.p.seed;
+  // T4：余火、火盆在焦砖和夯土街面上投出暖橙火光区（画在地面色里，全画质生效；首领场不加）
+  if (o.zones && f.arena?.shape) spillLight(w, edgeZones(f.arena.shape, f.arena.gates, sd), CELL, { yBand: [4, 30], k: [0.54, 0.26], depth: [3, 5], tint: 0xff9a48 });
   const clearList = [...(f.layout?.path ?? []), ...(f.clear ?? [])];
   const hitsClear = (x: number, z: number, pad = 0.15) =>
     clearList.some(q => x > q.x0 - pad && x < q.x1 + pad && z > q.z0 - pad && z < q.z1 + pad);

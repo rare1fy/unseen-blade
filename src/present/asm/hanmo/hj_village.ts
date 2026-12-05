@@ -299,24 +299,30 @@ function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
     const fx = sp.fixed, cx = (PLAY.x0 + PLAY.x1) / 2;
     const exN = fx.exits.find(e => e.side === 'back');
     const axisX = exN ? (exN.x + sp.enter[0]) / 2 : sp.enter[0];
-    // main N-S village cart road: packed warm dirt + two sparse worn warm-sandstone wheel tracks
+    // main N-S village cart road: packed warm dirt + worn stone strips + real 14cm axis-aligned wheel ruts
     fill(axisX - 2.6, PLAY.z0 - 5, axisX + 2.6, PLAY.z1 + 3, HV.track);
+    fill(axisX - 1.52, PLAY.z0 + 0.4, axisX - 1.38, PLAY.z1 + 1.2, HV.loessD);
+    fill(axisX + 1.38, PLAY.z0 + 0.4, axisX + 1.52, PLAY.z1 + 1.2, HV.loessD);
     slabStripZ(axisX - 1.5, PLAY.z0 + 0.6, PLAY.z1 + 1.2, 4, 18, 7, 7);
     slabStripZ(axisX + 1.5, PLAY.z0 + 0.6, PLAY.z1 + 1.2, 4, 18, 7, 13);
-    // E-W lane if side exits exist (kept warm packed earth with one calm single track line so it doesn't turn into a busy grid)
+    // E-W lane if side exits exist (packed earth + double cartwheel ruts + stone strip)
     const sideEs = fx.exits.filter(e => e.side === 'left' || e.side === 'right');
     if (sideEs.length) {
       const axisZ = sideEs.reduce((s, e) => s + e.z, 0) / sideEs.length;
       fill(PLAY.x0 - 5, axisZ - 1.8, PLAY.x1 + 5, axisZ + 1.8, HV.track);
+      fill(PLAY.x0 + 0.4, axisZ - 1.02, PLAY.x1 - 0.4, axisZ - 0.88, HV.loessD);
+      fill(PLAY.x0 + 0.4, axisZ + 0.88, PLAY.x1 - 0.4, axisZ + 1.02, HV.loessD);
       slabStripX(axisZ, PLAY.x0 - 3, PLAY.x1 + 3, 4, 18, 8, 17);
     } else if (fx.id === 'courtyards') {
       slabStripZ(cx, PLAY.z0 + 0.6, PLAY.z1 + 1.0, 5, 16, 6, 29);
     } else if (fx.stations) {
       stonePad(fx.stations[0] - 3.4, fx.stations[1] - 2.2, fx.stations[0] + 3.4, fx.stations[1] + 0.6, 14, 12);
     }
-    // crossroads functional zone ground storytelling: sunny threshing floor in SW, ash & soot scars in SE burned ruin!
+    // crossroads functional zone ground storytelling: sunny threshing floor in SW, ash & soot scars in SE burned ruin, damp drainage basin near NW yard!
     if (fx.id === 'crossroads') {
       fill(PLAY.x0 + 0.35, PLAY.z1 - 5.6, PLAY.x0 + 7.4, PLAY.z1 - 0.2, HV.track);
+      fill(PLAY.x0 + 2.4, PLAY.z0 + 2.4, PLAY.x0 + 6.4, PLAY.z0 + 5.8, HV.loessL);
+      fill(PLAY.x0 + 3.2, PLAY.z0 + 3.2, PLAY.x0 + 5.2, PLAY.z0 + 4.8, HV.loessD);
       fill(PLAY.x1 - 8.4, PLAY.z1 - 7.8, PLAY.x1 - 0.35, PLAY.z1 - 2.2, HV.loessD);
       fill(PLAY.x1 - 6.8, PLAY.z1 - 6.6, PLAY.x1 - 1.6, PLAY.z1 - 3.6, HV.ash);
       fill(PLAY.x1 - 9.2, PLAY.z1 - 6.2, PLAY.x1 - 7.0, PLAY.z1 - 4.4, HV.ash);

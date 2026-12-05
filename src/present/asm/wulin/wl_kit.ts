@@ -41,22 +41,22 @@ export function wulinMood(weather: WeatherId = 'clear', kind: 'dock' | 'camp' | 
     m.skyMid = 0x222836; m.skyHor = 0x5a4c50; m.skyDiscCol = [0.65, 0.48, 0.42];
   } else if (weather === 'rain') {
     m.bg = 0x0a0d16; m.fog = 0x181e2a; m.fogD = 0.026;
-    m.hemiSky = 0x4a5878; m.hemiGround = 0x2c2420; m.hemiI = 1.5;
-    m.moon = 0x8094bc; m.moonI = 1.65; m.key = 0xff9654; m.keyI = 0.46;
+    m.hemiSky = 0x4a5878; m.hemiGround = 0x3e3028; m.hemiI = 1.5;
+    m.moon = 0x8094bc; m.moonI = 1.55; m.key = 0xff9654; m.keyI = 2.6;
     m.mist = 0x3e485a; m.mistA = 0.11;
     m.skyTop = 0x05070e; m.skyMid = 0x141826; m.skyHor = 0x462a28; m.skyDiscCol = [0.46, 0.3, 0.24];
     m.exposure = 1.55;
   } else if (weather === 'storm') {
     m.bg = 0x070a12; m.fog = 0x121824; m.fogD = 0.032;
-    m.hemiSky = 0x3e4c6c; m.hemiGround = 0x241e1c; m.hemiI = 1.42;
-    m.moon = 0x7488b4; m.moonI = 1.35; m.key = 0xff8c48; m.keyI = 0.52;
+    m.hemiSky = 0x3e4c6c; m.hemiGround = 0x362a24; m.hemiI = 1.45;
+    m.moon = 0x7488b4; m.moonI = 1.35; m.key = 0xff8c48; m.keyI = 2.4;
     m.mist = 0x303a4e; m.mistA = 0.14;
     m.skyTop = 0x04060c; m.skyMid = 0x101422; m.skyHor = 0x3c2224; m.skyDiscCol = [0.34, 0.24, 0.22];
     m.exposure = 1.52;
   } else if (weather === 'embers') {
     m.bg = 0x120c10; m.fog = 0x281a18; m.fogD = 0.024;
-    m.hemiSky = 0x6a5872; m.hemiGround = 0x4c2e1e; m.hemiI = 1.7;
-    m.moon = 0xb49ea8; m.moonI = 2.05; m.key = 0xff9244; m.keyI = 0.72;
+    m.hemiSky = 0x6a5872; m.hemiGround = 0x5c3622; m.hemiI = 1.7;
+    m.moon = 0xb49ea8; m.moonI = 1.65; m.key = 0xff9244; m.keyI = 4.2;
     m.mist = 0x783e26; m.mistA = 0.12;
     m.skyTop = 0x0a070d; m.skyMid = 0x2c181c; m.skyHor = 0x983a1e; m.skyDiscCol = [1.15, 0.54, 0.24];
     m.exposure = 1.62;
@@ -69,16 +69,16 @@ export const WATER_MARK = 0x0a1a2a;
 export const WL = {
   water: 0x162836, waterL: 0x344a5a, bed: 0x101418,
   deck: 0x5a4432, deckD: 0x46342a, deckL: 0x6e5440, deckJ: 0x2e221a, plank: 0x624a36,
-  /** the floating stage's old planks: weathered grey-brown, silvered by the river (the dock reads grey, the camp brown, the tower honey) */
-  old: 0x6a6258, oldD: 0x544e46, oldL: 0x7c7468, oldJ: 0x34302c,
+  /** T4（12-05）：火光映照的风化暖褐战船甲板（提亮一档半，灰度下暗甲敌人与甲板至少差两档，江水仍黑） */
+  old: 0x88755f, oldD: 0x6f5f4d, oldL: 0x9b876e, oldJ: 0x4e4237,
   /** the tower ship's top deck: new planks, oiled honey-red */
   oil: 0x8a5a36, oilD: 0x74482a, oilL: 0x9c6a40, oilJ: 0x3e2618,
   tar: 0x2a2220, tarL: 0x3e322a, wood: 0x6e5238, woodD: 0x4a3622, woodL: 0x8e6e4c,
   red: 0x8a2a22, redD: 0x621c18, redL: 0xa83a2c, black: 0x221e20,
   canvas: 0xb4ae9c, canvasD: 0x948e7e, canvasL: 0xc8c2b0, rope: 0x9a8058, ropeD: 0x7a6440,
   iron: 0x4a4f5a, ironD: 0x30343c, ironL: 0x6e7480,
-  // (T4: 大营的地原来是亮黄土，和黄巾关一个色；改成江滩的湿泥——更暗、偏灰)
-  earth: 0x74695a, earthD: 0x625848, earthL: 0x857a68, mud: 0x54483a, reed: 0x8a8a5a, reedD: 0x6a6a44,
+  // (T4: 大营江滩湿泥——比黄巾黄土偏灰偏暗，但灰度上能把深色敌人和预警衬出来)
+  earth: 0x82735f, earthD: 0x6b5e4d, earthL: 0x94846d, mud: 0x564a3c, reed: 0x8a8a5a, reedD: 0x6a6a44,
   fire: 0xff8a30, fireL: 0xffc060, ember: 0xd85a20, char: 0x2a2220, charL: 0x3e3430, ash: 0x5a524a,
   lamp: 0xffb050, paper: 0xe8dcc0, white: 0xe8e0d0,
 };

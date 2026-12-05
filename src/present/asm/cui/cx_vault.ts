@@ -240,7 +240,7 @@ export const cxVault: Locale = {
   layouts: ['axis', 'garden'], landmarks: [], groups: [],
   seasons: ['winter'], times: ['night'], weathers: ['clear'], noSnow: true,
   mood: { ...night, sky: false, bg: 0x1e1614, fog: 0x2a1d18, fogD: 0.015, earth: [0x2a2220, 0x2c2422, 0x261f1d],
-    mistA: 0, hemiSky: 0xa9907c, hemiGround: 0x624a42, hemiI: 1.18,
-    moon: 0xebc8a4, moonI: 0.72, key: 0xffba8b, keyI: 0.45, exposure: 1.26, bloomT: 1.18 },
+    mistA: 0, hemiSky: 0xb69c84, hemiGround: 0x74584c, hemiI: 1.55,
+    moon: 0xf2d0aa, moonI: 1.25, key: 0xffb878, keyI: 2.6, exposure: 1.28, bloomT: 1.15 },
   floor, far, dress: (c, f) => vaultDress(c, f), infill: cuiInfill('vault'),
 };

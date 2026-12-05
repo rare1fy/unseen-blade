@@ -9,6 +9,7 @@ import { voxX, voxY, voxZ } from '../../look/worldGrid';
 import { plot, oak, tone, type Mass } from '../../scenes/flora';
 import { ground } from '../../scenes/dress';
 import type { Layout, Locale, Place, Rect, SeasonId } from '../types';
+import { edgeZones } from '../groundZones';
 import { HC, GRASS, STUBBLE, TUFT, ELM, WATER_MARK, cropOf, wheatBed, smoke, type CropPal } from './hj_field_kit';
 import { LANDMARKS } from './hj_field_lm';
 import { GROUPS, FILLER } from './hj_field_props';
@@ -66,6 +67,7 @@ function floorBounds() {
 function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   const w = c.w, se = f.p.season, sd = f.p.seed % 97, paths = f.layout.path, court = f.layout.court, ps = plotsOf(f.p.seed, se), yard = yardOf(f.layout);
   const isThreshing = f.arena?.shape?.fixed?.id === 'threshing';
+  const ez = f.arena?.shape ? edgeZones(f.arena.shape, f.arena.gates, f.p.seed) : null;
   const G = GRASS[se], S = STUBBLE[se], q = (v: number, s: number) => Math.round(v / s) * s;
   const XS = xsOf(), ZS_SIDE = zsSideOf(), ZS_MID = zsMidOf();
   // O(1) plot lookup table indexed by (xi, zi) to keep extended floor fast
@@ -91,7 +93,9 @@ function floor(c: Ctx, f: Parameters<Locale['floor']>[1]) {
   for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) {
     const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL; let col: number;
     const r = paths.find(p => inR(p, x, z));
-    if (isThreshing && x > PLAY.x0 + 0.4 && x < PLAY.x1 - 0.4 && z > PLAY.z0 + 0.4 && z < PLAY.z1 - 0.4) {
+    if (ez && !r && ez.corner(x, z, 3)) col = S[1];
+    else if (ez && !r && ez.band(x, z, 1, 2, 7)) col = ez.wall(x, z) === 1 ? G[1] : G[0];
+    else if (isThreshing && x > PLAY.x0 + 0.4 && x < PLAY.x1 - 0.4 && z > PLAY.z0 + 0.4 && z < PLAY.z1 - 0.4) {
       // Beaten-earth threshing plaza: central rolled chaff circle + surrounding golden stubble band + cart track leading N/S
       const rad = Math.hypot(x + 1.0, z - 0.6);
       if (rad < 5.6) col = rad > 5.0 ? HC.earthD : (rad < 1.8 ? HC.yard : HC.yardL);

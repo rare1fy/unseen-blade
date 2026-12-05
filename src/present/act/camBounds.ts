@@ -7,8 +7,8 @@
 import { FLOOR, type FloorGrid } from '../asm/roomShape';
 import { GRID } from '../scenes/props';
 
-/** keep：注视点离南墙至少几米（调试 `__dh.camSouth(3.2)` 可以回到原来的下限对比） */
-export const CAM_SOUTH = { keep: 6.8, hero: 4.4 };
+/** keep：注视点离南墙至少几米（调试 `__dh.camSouth(3.2)` 可以回到原来的下限对比）；hero：贴南墙时注视点至少留在人北面几米，防止南墙压进画面下三分之一 */
+export const CAM_SOUTH = { keep: 7.0, hero: 6.4 };
 
 const edge = new WeakMap<FloorGrid, number>();
 /** 门洞最宽两格图（3.92 米 = 8 小格）；一排里地面少于这么多就当它是门洞，不是屋子的南沿 */

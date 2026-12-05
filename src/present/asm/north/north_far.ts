@@ -10,6 +10,7 @@ import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Ctx } from '../../scenes/stage';
 import type { ArenaPlan } from '../arena';
+import { edgeZones, spillLight } from '../groundZones';
 import type { Layout, Place, Rect } from '../types';
 import {
   NR, makeFrame, up, safeLight, safeAmbient, tieredRoof,
@@ -596,7 +597,9 @@ export function nr2Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] })
   });
 }
 
-export function nr3Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
+export function nr3Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) {
+  // T4：军寨炉火、火盆与灯笼在玄铁校场上投出暖橙光区（画在地面色里，全画质生效）
+  if (f.arena?.shape) spillLight(c.w, edgeZones(f.arena.shape, f.arena.gates, f.p.seed), CELL, { yBand: [4, 28], k: [0.56, 0.28], depth: [3, 5], tint: 0xff9a44 });
   scatterNorthCards(c, f, {
     outerKinds: [
       { kind: 'weeds', tint: 0x685a48, sMin: 0.34, sMax: 0.54 },
@@ -613,7 +616,8 @@ export function nr3Dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] })
 }
 
 export function nr4Dress(isBoard: boolean) {
-  return (c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) => {
+  return (c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) => {
+    if (!isBoard && f.arena?.shape) spillLight(c.w, edgeZones(f.arena.shape, f.arena.gates, f.p.seed), CELL, { yBand: [6, 30], k: [0.46, 0.24], depth: [2, 4], tint: 0xffc67e });
     scatterNorthCards(c, f, {
       outerKinds: [
         { kind: 'weeds', tint: 0x9aa8b8, sMin: 0.34, sMax: 0.52 },

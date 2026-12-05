@@ -17,7 +17,7 @@ const ids = which === '@all' ? maps.filter(m => m.kind !== 'calm' && !m.id.start
 mkdirSync(outDir, { recursive: true });
 const seed = `(()=>{let s=20261205;Math.random=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296};return 1})()`;
 const info = `(()=>{const a=__dh.act(),h=a.hero,st=__dh.stats?__dh.stats():null;return {phase:a.phase,region:a.region,room:a.room,locale:a.locale,hero:h?[+h.pos.x.toFixed(2),+h.pos.z.toFixed(2)]:null,foes:a.foes?a.foes.length:0,stats:st}})()`;
-const WX = { crossroads: 'clear' };
+const WX = {};
 for (const id of ids) {
   if (!force && existsSync(`${outDir}/${id}_a.png`) && (!south || existsSync(`${outDir}/${id}_s.png`))) { console.log('skip', id); continue; }
   const acts = [{ waitFor: 'window.__dhready && window.__dh', ms: 120000 }, { wait: 400 }, { eval: seed }];
@@ -37,13 +37,13 @@ for (const id of ids) {
     // _s：出生点再等 3.6 秒（出生点就在南门里 3 米——改前那批的 _s 也是这个位置）；
     // _w0 / _w：真的走到南墙根，先按原来的镜头下限（离南墙 3.2 米）拍一张，再换成现在的下限拍一张（同一个位置、同一套光）
     if (south) acts.push({ wait: 3600 }, { shot: `${id}_s` }, { json: info, file: `${id}_s.json` },
-      { eval: `(()=>{if(__dh.camSouth)__dh.camSouth(3.2);__dh.stick(0,1,2600);return 1})()` }, { wait: 3400 }, { shot: `${id}_w0` },
-      { eval: `(()=>{if(__dh.camSouth)__dh.camSouth(6.8);return 1})()` }, { wait: 1600 }, { shot: `${id}_w` }, { json: info, file: `${id}_w.json` });
+      { eval: `(()=>{if(__dh.camSouth)__dh.camSouth(3.2);__dh.stick(0,-1,2600);return 1})()` }, { wait: 3400 }, { shot: `${id}_w0` },
+      { eval: `(()=>{if(__dh.camSouth)__dh.camSouth(7.0);return 1})()` }, { wait: 1600 }, { shot: `${id}_w` }, { json: info, file: `${id}_w.json` });
   }
   const f = `${outDir}/_${id}.actions.json`; writeFileSync(f, JSON.stringify(acts));
   const r = spawnSync(process.execPath, ['tools/cap.mjs', base, `${outDir}/_log_${id}`, f, '1280x720', '1', ...(vt ? ['vt'] : [])], { encoding: 'utf8', env: { ...process.env } });
   // cap.mjs writes shots into its own out dir; move them up
-  for (const suf of ['_a.png', '_s.png', '.json', '_s.json']) { const p = `${outDir}/_log_${id}/${id}${suf}`; if (existsSync(p)) writeFileSync(`${outDir}/${id}${suf}`, readFileSync(p)); }
+  for (const suf of ['_a.png', '_s.png', '_w0.png', '_w.png', '.json', '_s.json', '_w.json']) { const p = `${outDir}/_log_${id}/${id}${suf}`; if (existsSync(p)) writeFileSync(`${outDir}/${id}${suf}`, readFileSync(p)); }
   const log = (r.stdout || '').split('\n').filter(l => /EXCEPTION|console\.error|HARNESS|EVAL ERROR|waitFor/.test(l)).map(l => l.slice(0, 220)).join('\n  ');
   console.log(id, existsSync(`${outDir}/${id}_a.png`) ? 'ok' : 'FAILED', '\n  ' + log);
 }

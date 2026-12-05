@@ -6,6 +6,7 @@ import { M, AREA, PLAY, hash, SX, SZ } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
 import { ground } from '../../scenes/dress';
 import type { ArenaPlan } from '../arena';
+import { edgeZones } from '../groundZones';
 import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
 import { WL, WL_MOOD, frame, up, faceOf, orient, deck, flagpole, tent, fireBasket, lantern, smoke, wp } from './wl_kit';
 import { wulinInfill, wulinEdgeDress, wulinDistantBackdrop } from './wl_infill';
@@ -168,8 +169,10 @@ function campPatches(seed: number) {
   for (let i = 0; i < 2; i++) { const cx = P.x0 + W * (0.25 + 0.5 * r(60 + i)), cz = P.z0 + D * (0.55 + 0.25 * r(70 + i)); out.push({ r: { x0: cx - 1.0, x1: cx + 1.0, z0: cz - 1.0, z1: cz + 1.0 }, col: WL.ash }, { r: { x0: cx - 0.6, x1: cx + 0.6, z0: cz - 0.6, z1: cz + 0.6 }, col: WL.char }); }
   return out;
 }
-function floor(c: Ctx, f: { layout: Layout; p: Place }) {
+function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const w = c.w, paths = f.layout.path, patches = campPatches(f.p.seed);
+  const ez = f.arena?.shape ? edgeZones(f.arena.shape, f.arena.gates, f.p.seed) : null;
+  const cxM = (PLAY.x0 + PLAY.x1) * 0.5;
   const near = (r: Rect, x: number, z: number, m: number) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
   for (let X = M(AREA.x0 - 6); X <= M(AREA.x1 + 6); X++) for (let Z = M(AREA.z0 - 8); Z <= M(AREA.z1 + 4); Z++) {
     const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL; let col: number;
@@ -178,10 +181,16 @@ function floor(c: Ctx, f: { layout: Layout; p: Place }) {
       const ax = path.z1 - path.z0 > path.x1 - path.x0, k = ax ? Z : X, edge = ax ? (x < path.x0 + 0.2 || x > path.x1 - 0.2) : (z < path.z0 + 0.2 || z > path.z1 - 0.2);
       col = edge ? WL.deckD : ((k % 5) + 5) % 5 === 4 ? WL.deckJ : WL.plank;
     } else if (near(PLAY, x, z, 1.2)) {
-      const p = patches.find(q => near(q.r, x, z, 0));
-      if (p) col = p.seam != null && !near(p.r, x, z, -0.12) ? p.seam : p.col;
-      else if (!near(PLAY, x, z, 0.4)) col = WL.earthD;
-      else col = WL.earth;
+      if (ez && ez.corner(x, z, 3)) col = WL.mud;
+      else if (ez && ez.band(x, z, 1, 2, 7)) col = ez.wall(x, z) === 1 ? WL.reedD : WL.earthD;
+      else if (ez && ez.pit(x, z) === 1) col = WL.mud;
+      else if (ez && Math.abs(Math.abs(x - cxM) - 3.6) <= 0.08 && z >= PLAY.z0 + 1.2 && z <= PLAY.z1 - 1.2) col = WL.earthD;
+      else {
+        const p = patches.find(q => near(q.r, x, z, 0));
+        if (p) col = p.seam != null && !near(p.r, x, z, -0.12) ? p.seam : p.col;
+        else if (!near(PLAY, x, z, 0.4)) col = WL.earthD;
+        else col = WL.earth;
+      }
     } else col = 0x4e4a3e;
     w.set(X, -1, Z, col);
   }
@@ -223,7 +232,7 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   smoke(c, [SX(-6 + r(1) * 12), 2.4, wallZ - 4.5], { rate: 1.4, col: 0x4e4a46 });
   wulinDistantBackdrop(c, f, 'camp');
 }
-function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
+function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) {
   const sd = f.p.seed, clear = (x: number, z: number) => f.clear.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
   let n = 0, t = 0;
   while (n < 140 && t < 4000) {

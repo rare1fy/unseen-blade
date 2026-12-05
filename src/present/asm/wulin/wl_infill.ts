@@ -11,6 +11,9 @@ import { addCardKind } from '../../scenes/cards';
 import { ground } from '../../scenes/dress';
 import { plot, tone } from '../../scenes/flora';
 import type { Layout, Locale, Place, Rect } from '../types';
+import type { ArenaPlan } from '../arena';
+import { edgeZones, spillLight } from '../groundZones';
+import { CELL } from '../../bestiary/kit';
 import { WL, frame, up, deck, tent, flagpole, fireBasket, lantern, chainCoil, hull, smoke, wp } from './wl_kit';
 
 addCardKind('wlrope', { kind: 'decal', w: 16, h: 16 }, g => {
@@ -598,8 +601,10 @@ export function wulinDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }, ki
 }
 
 /** Deck-edge & dock micro-detail for all Wulin rooms: coiled ropes, scorched splinters & 3D iron-banded mooring bollards/shields! */
-export function wulinEdgeDress(c: Ctx, f: { layout: Layout; p: Place }) {
+export function wulinEdgeDress(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const w = c.w, sd = f.p.seed;
+  // T4：乌林灯笼、火盆与起火战船在甲板和营地泥地上投出暖橙火光（画在地面色里，所有画质档可见）
+  if (f.arena?.shape) spillLight(w, edgeZones(f.arena.shape, f.arena.gates, sd), CELL, { yBand: [4, 30], k: [0.56, 0.28], depth: [3, 5], tint: 0xff9e48 });
   const nearEdge = (x: number, z: number) => {
     const X = M(x), Z = M(z);
     if (w.has(X, 1, Z) || w.has(X, 6, Z) || !w.has(X, -1, Z)) return false;

@@ -450,8 +450,14 @@ function ground(c: Ctx) {
   // 窑口：炉前一片被煤灰和铁屑染黑的地，越靠炉口越深
   fill(-3.4, -11.9, 2.6, -9.9, 0x675b4b);
   fill(-2.6, -11.9, 1.4, -10.7, 0x574d41);
-  // 井台四周常年泼水，土色深一圈
+  // 井台四周常年泼水，土色深一圈，东侧积了一方浅水洼；中庭十字路口周边踩出宽一圈的浅土
   fill(-6.5, 7.1, -3.1, 9.9, K.earthD);
+  fill(-3.4, 7.8, -1.8, 9.2, 0x5c5b54);
+  fill(-2.8, -2.4, 3.4, 2.0, K.earthL);
+  // 院角积着一格高的落叶堆（贴墙角，完全避开过道）
+  for (const [lx0, lz0, lx1, lz1] of [[-14.6, 8.8, -12.6, 10.2], [12.4, -12.4, 14.0, -10.8]] as const) {
+    for (let X = C(lx0); X <= C(lx1); X++) for (let Z = C(lz0); Z <= C(lz1); Z++) if (!w.has(X, 0, Z)) w.set(X, 0, Z, (Math.floor(X / 6) + Math.floor(Z / 6)) & 1 ? 0x8d6336 : 0x77532c);
+  }
   // Warm trodden camp apron around Du Wu's southeast area + natural cobble hearth circle under cookfire
   fill(5.2, 3.8, 13.6, 9.5, K.earthL);
   flagstones(5.4, 4.4, 7.6, 6.4, 9, 9, 41);
