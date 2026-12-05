@@ -3243,3 +3243,5 @@
 - 「视听」包括声音：雷声的远近延迟、地鸣、风、上升的呼啸、急停的闷响要成套编排（我听不到，声音部分要用户自己听了定）。
 
 声音（12-06，用户）：「如果有音效的需求和配音的需求，本机有stable aduio和breeze tts可供调用，补就是了，不要客气」。→ 高光桥段缺的音效用本机 Stable Audio 生成（脚本和清单的老位置 `GameProtos\sfx\`），缺的配音用本机 Breeze TTS（`GameProtos\voice\`，沿用各角色定稿的音色），不用再问。我和 agy 都听不到：每批出一张试听页放桌面，汇报里写明哪些是没人听过的。
+
+发布（12-06，用户）：「声音你先根据你们能做到的分析搞最匹配的进去，我试玩听到不对会说的。你们做了的东西，就把分支打包上传github page，我好随时随地可以验证」。→ ① 声音不等试听，按分析挑最匹配的直接放进去。② 美术线每次验收合并后，把 `feat/art-overhaul` 的构建发到 GitHub Pages 的**子目录**：`node tools/publish-pages-sub.mjs dist/index.html art "<标签>"` → https://rare1fy.github.io/unseen-blade/art/ 。根目录那一页是发版会话的正式开发版，不动；主干发版会把子目录清掉，下次合并时我再发一次。
