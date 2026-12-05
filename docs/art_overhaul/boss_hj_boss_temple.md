@@ -265,6 +265,29 @@
 6. **高光火海与有序火线（`fireSeaSim.ts` + `templeSetpiece.ts`）**：新增曲面推进火线 `igniteArcLine` 与起升加固 `escalateForRise()`，起升瞬间已有 6 道长火线在金黄麦田与焦褐余烬间推进，预兆三道远→近落雷各点新火；地表着色器改用 4 级有序温度带（亮黄白 1–2 格火线 → 橙 → 猩红 → 暗红，窄 Bayer 交界）+ 焦褐地稀疏明暗余烬点，保留河面碎段火影与村舍灯光。
 7. **实测性能与验收（1280×720 高档，实机真 GPU）**：`clouds` 耗时 **Hero Hold `0.70 ms` / 二阶段 `0.58 ms`**，整帧 GPU 总计 **2.75 ms / 2.33 ms**；121 个 WebGLProgram **0 编译失败**，控制台 **0 error**；`punch.jpg` 8 格零整屏发白、二阶段 `p2_combat.jpg` 无 HUD 可一眼辨认云海之上；高/中/低三档均完好。交付图位于 `%TEMP%\ub_art\v2\temple\sky\`（旧图已归档至 `sky\v1\`）：`punch.jpg`、`cloud_key.jpg`、`cloud_flash.jpg`、`p2_combat.jpg`、`fire_rise.jpg`、`fire_map.jpg`、`cloud_tiers.jpg`、`sky.webm`。
 
+---
+
+## 十二、第五轮高光桥段高速提示链（按 `agy_art_13f_temple_qte_chain.md`）
+
+> 本轮严守边界：首领招式数值与 AI 阶段逻辑、场内格子与碰撞、镜头与 `CineLens` 关键帧均**零改动**；全部视觉沿用体素立方体/像素线框与真 `IronBtn` 按钮，零新增面向玩家的中文或英文文案。共用模块接入指南另见 [setpiece_qte.md](./setpiece_qte.md)。
+
+### 1. 不认识破庙的共用小件（`src/present/act/setpieceQte.ts`）
+- **同一根慢放时钟**：桥段所有视觉与 `CineShotPlayer` / `CineLens` 共用 `SetpieceQteChain` 输出的 `simDt`；进窗口平滑降速至 `0.15×`（实秒上限 `1.1 s`，单存档首次遭遇经 `preferences` 放宽至 `1.6 s`），按中瞬间回 `1×` 叠加 `0.06 s` 顿帧、浅白闪与手柄轻震；声音联动 `audio.slowBand(k)`（并在 `src/audio/audio.ts` 为无滤波器环境补充增益压低退路）。
+- **只亮真实操作钮**：通过 `hud.setSetpieceQte()` 与 `IronBtn`（`qteAccent` / `qteKeepIcon`）放大对应真按钮 ~20% 并换拍色，其余三钮轻缩让位；围绕按钮外沿绘制固定半径八角金边倒计时与顶部居中四颗像素菱形（画在 `UiLayer.text`，稳居 `CineLens` 电影黑边之上），零缩圈、零新造图标、零大字提示；键鼠/手柄保留原生键帽（`renderOrder = 66` 压在金边上方不裁切），触屏零键帽零文字。
+- **宽容与跳过语义**：窗内按对必成；按错仅轻晃亮钮（`0.14 s` 防抖）不判漏；第 4 拍支持 `8.00 s` 提前按住蓄金（须先松开第 3 拍按住）及窗内补按，`8.40 s` 闪白松手破势；漏拍仅扣 `6` 血（保底留 `1` 血绝不致死）、闪出一下主角血条再收回、演完继续不重来；触屏空白/键盘 `Esc`/手柄 `Start/Select` 长按 `0.85 s` 直接跳到二阶段结果（不掉血、无奖励）。
+
+### 2. 破庙四拍演出与结算（`src/present/act/templeQteChoreo.ts` + `templeSetpiece.ts` + `slashArc.ts` + `show.ts`）
+- **第一拍（`2.75 s` 离地 · 闪避）**：先掉预告瓦片再滑落整片庙宇屋面与暖红地标，按闪避高速掠向安全侧（尊重不往屋面撞的方向输入），身后拖出青白体素残影带与翻飞碎瓦。
+- **第二拍（`5.35 s` 加速 · 跳跃）**：贴地横扫断梁配镀金铜钟轭与白横条可跳预警带，按跳翻出两倍高空滞空跟斗，断梁从脚底掠过飞出。
+- **第三拍（`7.05 s` 穿云 · 攻击）**：云顶先亮起直落雷柱，按攻挥出拉远机位清晰可读的大号体素上挑刀光（`slashArc.scaledArc` 在有效期内挂载 `POST_DOF_EMISSIVES`，穿云与景深后保持真深度锐利渲染），把雷劈成巨大「人」字分岔射入左右云壁并从内部照亮云体。
+- **第四拍（`8.00 s` 蓄力 → `8.40 s` 松手 · 藏锋破势）**：石雷引最粗主雷，按住蓄金、到点闪白松手挥出贯屏斜向体素一闪（`slashArc.scaledLine` + `scaledArc`），把粗雷一刀两断、云海被刀风犁出阶梯体素长沟，石雷后仰踉跄。
+- **结果奖励与调试**：四拍全中 → 二阶段开场石雷立即进入既有 **破防（`POISE_BREAK_DUR`，自动延后至战吼/护盾重塑后防覆盖）** + 主角 **杀意 `+1`**；中 2–3 拍 → 内息 `+1`；中 0–1 拍 → 无奖励。调试口：`__dh.templeQte('auto' | 'miss' | null)`，`__dh.templeShift()` 直接带提示链。
+
+### 3. 实机验收与交付物（`%TEMP%\ub_art\v2\temple\qte\`）
+- **键鼠实机（1280×720）**：四拍全中 `hits = 4/4`、`intent = 1`、`bossBrokenT = 1.82 s`、`bossPoise = 0`、`bossSt = stagger`、结束后走位挥刀 `postCtrlOk = true`，控制台 **0 error**；全漏扣 `24` 血至 `76/100`、`intent = 0`、`bossBrokenT = 0`，控制台 **0 error**。
+- **触屏实机（932×430）**：真指点四钮全中 `touchHitOk = true`（`intent = 1`、`bossBrokenT = 1.82 s`），按钮让位不挡主角与石柱、零键帽零文字；长按空白跳过 `skipOk = true`（`hp = 100/100`、`intent = 0`、`bossBrokenT = 0`、`hudOn = true`），控制台 **0 error**。
+- **交付路径**：`beats.jpg`（1948×1570，4×3 格各 640 px 宽）、`beats_touch.jpg`（1886×930，2×2 格 932×430 触屏四拍）、`miss.jpg`（1948×790，四拍漏掉 + 结尾血量）、`reward.jpg`（1280×720，二阶段开场石雷破防 + 杀意 +1）、`qte_hit.webm`（12.35 s，2.47 MB）、`qte_miss.webm`（16.20 s，3.24 MB）。
+
 
 
 

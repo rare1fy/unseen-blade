@@ -178,7 +178,7 @@ void main() {
     fNear = max(fNear, texture2D(uFireTex, snapUv + vec2( tx.x * 9.0, -tx.y * 7.0)).b * 0.85);
     fNear = max(fNear, texture2D(uFireTex, snapUv + vec2(-tx.x * 9.0, -tx.y * 7.0)).b * 0.85);
 
-    // Broken horizontal pixel shimmer reflections (碎的像素倒影!)
+    // Broken horizontal pixel shimmer reflections
     if (fNear > 0.10) {
       float streak = hash21(vec2(floor(subPx.x * 0.32), subPx.y + floor(uStepTime * 12.0) * 1.3));
       float refMask = step(1.0 - min(0.92, fNear * 1.15), streak);

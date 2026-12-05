@@ -1,0 +1,106 @@
+# 高光桥段高速提示链（`SetpieceQteChain`）接入指南
+
+> 模块位置：`src/present/act/setpieceQte.ts`（不依赖任何首领、房间或地图；黄巾破庙为首个样板，其余八间首领场可直接复用）。
+> 视觉与交互铁律：**只亮原本那颗真操作钮**（不另造按钮、不另造图标、不放大字、不做对时机缩圈）、窗口内按到即 100% 成功、错键只抖钮不判负（0.14s 防抖）、漏按仅扣非致死小血且桥段继续、长按跳过直达结果且不扣血不给奖、所有元素画在 `CineLens` 电影黑边**之上**。
+
+---
+
+## 一、核心职责与共用单一时钟
+
+`SetpieceQteChain` 接管整段高光桥段的**单一时钟缩放**：
+
+1. **到点放慢**：当共享时间轴 `timelineT >= beat.at` 时，返回 `simDt = realDt * 0.15`（默认 `0.15×`），同步拉低音频（桌面走 `audio.slowBand` 窄带滤波，微信无滤波器环境自动降音量）。最长停留 **1.1 秒**真实时间；同一存档首次遇到该桥段（按 `seenKey` 记在 `preferences`）自动放宽到 **1.6 秒**。
+2. **与镜头轨迹 / `CineLens` 绝对同步**：调用方把 `simDt` 同时喂给 `shiftT += simDt`、`cineShot.setTime(shiftT)`、云、火、雷、掉落物与人物动作，杜绝镜头/曝光/提示脱节。
+3. **命中反馈**：立刻恢复 `1.0×` 速度，附带 **0.06 秒**顿帧（`simDt = 0` + `hitstop(0.06)`）、轻闪白（`GRADE.flash`）与手柄震动（`onVibrate`），主角大动作自当帧起播。
+4. **两种拍型**：
+   - `'tap'`（点按）：窗口内按下 `beat.btn` 立即生效；按别的动作键仅触发亮钮抖动（0.14 s 防抖）。
+   - `'hold_release'`（按住藏锋 → 闪白松手破势）：自 `prepAt` 起即可提前按住蓄力（若上一拍同键仍按着未松，要求先松开再按），按钮由下往上灌金；到 `beat.at` 放慢并整颗闪白，松手立刻触发破势；若提前松手，窗口内重按再松同样算成。
+5. **漏按与跳过**：
+   - 窗口走完未按：触发 `onMissDamage(6)`（宿主页扣除最多 6 点血且至少留 1 血，绝不致死）并短暂亮出主角血条 1.55 秒后收回，桥段照常推进。
+   - 长按跳过（桌面 `Esc` / 手柄 `Start` 或 `Select` / 触屏长按空白处约 0.72 秒）：右上亮起像素方环，满环直达结果（`skipped: true`，不扣血、不给奖励）。
+
+---
+
+## 二、怎么给别的首领场接一条提示链（最小示例）
+
+### 1. 在首领 Setpiece 类中创建并启动 `SetpieceQteChain`
+
+```ts
+import { SetpieceQteChain, type SetpieceQteInputSnap, type SetpieceQteMode } from './setpieceQte';
+
+export class OtherBossSetpiece {
+  readonly qte: SetpieceQteChain;
+  shiftActive = false;
+  shiftT = 0;
+
+  constructor(private host: BossHost) {
+    this.qte = new SetpieceQteChain(host.uiLayer);
+  }
+
+  startShift() {
+    this.shiftActive = true;
+    this.shiftT = 0;
+    this.qte.start(
+      [
+        {
+          id: 'beat_1_dash',
+          at: 2.50,
+          btn: 'dash',
+          kind: 'tap',
+          color: 0x74d8ff,
+          onEnter: () => { /* 危险停在「马上到」的位置 */ },
+          onHit: move => { /* 朝安全方向大位移 + 残影 + 放大版 slashArc.scaledLine */ },
+          onMiss: () => { /* 踉跄受击动作 */ },
+        },
+        {
+          id: 'beat_2_iai',
+          prepAt: 6.60,
+          at: 7.00,
+          btn: 'attack',
+          kind: 'hold_release',
+          color: 0xffe070,
+          onPrep: () => { /* 藏锋收刀起势 */ },
+          onHoldProgress: (charge, ready) => { /* 蓄力光环与姿态 */ },
+          onEnter: () => { /* 大招压顶停帧 */ },
+          onHit: () => { /* 横贯画面的一闪（slashArc.scaledLine）+ 首领踉跄 */ },
+          onMiss: () => { /* 被震退 */ },
+        },
+      ],
+      {
+        seenKey: 'baimen_flood', // 每个首领场用独立 key 记录「首次放宽 1.6s」
+        onVibrate: this.host.onVibrate,
+        onMissDamage: this.host.onQteMissDamage,
+        onComplete: this.host.onQteComplete,
+      },
+    );
+  }
+
+  update(realDt: number, qteInput?: SetpieceQteInputSnap) {
+    let simDt = realDt;
+    if (this.shiftActive && this.qte.active && qteInput) {
+      const step = this.qte.step(realDt, this.shiftT, qteInput);
+      if (step.skipped) { this.skipShift(); return; }
+      simDt = step.simDt;
+    }
+    this.shiftT += simDt;
+    // 用同一个 simDt 推进 cineShot.setTime(this.shiftT)、环境特效、危险物件与人物表演！
+  }
+}
+```
+
+### 2. 在 `show.ts` 中接通输入快照、HUD 聚光与后置叠层
+
+1. **在 `if (busy)` 清空 `this.inp` 之前**，拍一份 `SetpieceQteInputSnap`（含 `attack/dash/jump/special/ult` 状态、`move` 方向、以及长按跳过标志 `skipHeld`），保证玩家按键**绝不漏成真实出招**，且自动跟随暂歇菜单「键位」里的改键。
+2. **驱动真按钮与让路**：`this.hud.setSetpieceQte(setpiece.qteHudState())`。
+   - 桌面 / 手柄：底部铁栏保持显示，目标钮放大约两成并换拍色、其余三钮缩小下沉让开；仅留原生键帽 / 手柄图徽，**不显示多余文字**。
+   - 触屏：右下圆钮保持显示，目标钮放大约两成、其余三钮向右下缩小让开；**不显示任何键盘 / 手柄键名与文字**。
+   - 漏按时 `hpFlashT > 0`，`ActHud` 自动短暂亮出主角血条再收回。
+3. **在 `this.hud.update(...)` 之后**调用 `setpiece.renderQteOverlay(this.hud.btnAnchors())`：在 `UiLayer.text` 层画出正中上方一排像素菱（沿用 `qte.ts` 连环接刀样式：白金当前 / 金色命中 / 暗铁漏按）与紧贴目标钮外缘的**定半径八角金线倒计时框**（仅标剩余时间，绝不缩圈），并天然叠在 `CineLens` 电影黑边之上。
+4. **结束解锁与奖励**：桥段结束时调 `this.hud.setSetpieceQte(null)` 与 `this.inp.latch(false)` 防止按键粘连；若全中授予破防状态，挂标志等首领转阶段 `roar` / 屏障结束后立即施加 `POISE_BREAK_DUR` 破防，不被重整架势覆盖。
+
+---
+
+## 三、放大版体素刀光与调试接口
+
+- **远景放大刀光**：请调用 `slashArc.scaledLine(...)` / `slashArc.scaledArc(...)`（`src/present/act/slashArc.ts`），复用同一套世界轴对齐 3D 体素立方体缓冲（严禁平滑面片），拉远镜头下依然清晰锐利。
+- **调试开关**：`qte.setDebugMode('auto' | 'miss' | null)`（破庙已接 `__dh.templeQte('auto' | 'miss' | null)`），供自动化录屏与验收对比。

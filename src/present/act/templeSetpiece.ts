@@ -32,6 +32,16 @@ import { CINE_LENS } from '../look/cineLens';
 import { VolumetricCloudSystem, setVolumetricSky } from '../look/volumetricClouds';
 import { PixelSkyCardRing } from '../look/pixelSkyCards';
 import { CineShotPlayer, type CineShotKnot, type CineShotImpulse, type CineShotPose } from './cineShot';
+import type { UiLayer } from '../ui3d/layer';
+import type { BtnName } from './input';
+import {
+  SetpieceQteChain,
+  type SetpieceQteHudState,
+  type SetpieceQteInputSnap,
+  type SetpieceQteMode,
+  type SetpieceQteResult,
+} from './setpieceQte';
+import { TempleQteChoreo } from './templeQteChoreo';
 import {
   LightningSystem,
   setActiveLightning,
@@ -92,6 +102,10 @@ export interface TempleHost {
   setHeroInv: (s: number) => void;
   stageMood: () => Mood | null;
   qteHooks?: TempleQteHooks;
+  uiLayer?: UiLayer;
+  onVibrate?: (level: 'light' | 'medium' | 'heavy') => void;
+  onQteMissDamage?: (dmg: number) => void;
+  onQteComplete?: (res: SetpieceQteResult) => void;
 }
 
 export type TempleCam = CineShotPose;
@@ -1658,6 +1672,10 @@ export class TempleSetpiece {
   private pendingCameraCut = false;
   private brakeOvershootY = 0;
   private cineShot = new CineShotPlayer();
+  /** Reusable high-speed QTE prompt chain & temple-specific 4-beat hazard/action choreography. */
+  readonly qte: SetpieceQteChain | null = null;
+  private qteChoreo: TempleQteChoreo;
+  private qteMode: SetpieceQteMode = null;
   /** Foreground depth-writing stepped cloud wisps framed near the camera during Hero Hold (blurred into soft foreground shadows by CineLens DOF!). */
   private holdFgClouds = new THREE.Group();
 
@@ -1721,6 +1739,17 @@ export class TempleSetpiece {
     // Pixel-quantized volumetric thunderclouds + crisp banded dusk sky (High & Mid tiers; Low falls back to PixelSkyCardRing!)
     this.volClouds = new VolumetricCloudSystem();
     setVolumetricSky(this.volClouds);
+
+    if (host.uiLayer) {
+      this.qte = new SetpieceQteChain(host.uiLayer);
+    }
+    this.qteChoreo = new TempleQteChoreo(
+      this.lightning,
+      this.volClouds,
+      () => this.host.heroPos(),
+      (x, z) => this.host.placeHeroSafe(x, z),
+      () => this.host.bossPos(),
+    );
 
     // Procedural pixel-art horizon cards (cloud mountains + internal lightning cores + slanted rain + mist + far mountains)
     // Always active on the far horizon across ALL tiers, and expands into full fallback deck on Low tier!
@@ -1795,6 +1824,7 @@ export class TempleSetpiece {
       this.rubbleGroup,
       this.fireLight.light,
       this.holdFgClouds,
+      this.qteChoreo.group,
     );
     // Hero Hold foreground cloud wisps (depth-writing sculpted indigo cloud tufts at d ~ 72m in front of camera;
     // hidden except during Hero Hold so CineLens DOF blurs them into dreamy soft foreground cloud shadows!)
@@ -2126,8 +2156,71 @@ export class TempleSetpiece {
     this.pendingCameraCut = false;
     this.brakeOvershootY = 0;
     this.clearClingingDebris();
+    this.qteChoreo.reset();
     this.holdFgClouds.visible = false;
     this.startShiftCineShot();
+    if (this.qte) {
+      this.qte.setDebugMode(this.qteMode);
+      this.qte.start(
+        [
+          {
+            id: 'liftoff_roof',
+            at: 2.75,
+            btn: 'dash',
+            kind: 'tap',
+            color: 0x74d8ff,
+            onEnter: () => this.qteChoreo.onBeat1Enter(),
+            onHit: mv => this.qteChoreo.onBeat1Hit(mv),
+            onMiss: () => this.qteChoreo.onBeat1Miss(),
+          },
+          {
+            id: 'accel_beam',
+            at: 5.35,
+            btn: 'jump',
+            kind: 'tap',
+            color: 0x8cf4c8,
+            onEnter: () => this.qteChoreo.onBeat2Enter(),
+            onHit: () => this.qteChoreo.onBeat2Hit(),
+            onMiss: () => this.qteChoreo.onBeat2Miss(),
+          },
+          {
+            id: 'cloud_bolt',
+            at: 7.05,
+            btn: 'attack',
+            kind: 'tap',
+            color: 0xffb848,
+            onEnter: () => this.qteChoreo.onBeat3Enter(),
+            onHit: () => this.qteChoreo.onBeat3Hit(),
+            onMiss: () => this.qteChoreo.onBeat3Miss(),
+          },
+          {
+            id: 'brake_iai',
+            prepAt: 8.00,
+            at: 8.40,
+            btn: 'attack',
+            kind: 'hold_release',
+            color: 0xffe070,
+            onPrep: () => this.qteChoreo.onBeat4Prep(),
+            onHoldProgress: (c, r) => this.qteChoreo.onBeat4HoldProgress(c, r),
+            onEnter: () => this.qteChoreo.onBeat4Enter(),
+            onHit: () => this.qteChoreo.onBeat4Hit(),
+            onMiss: () => this.qteChoreo.onBeat4Miss(),
+          },
+        ],
+        {
+          seenKey: 'temple_ascent',
+          slowScale: 0.15,
+          hitstopDur: 0.06,
+          defaultWindow: 1.1,
+          firstWindow: 1.6,
+          missDamage: 6,
+          skipAfter: 0.45,
+          onVibrate: this.host.onVibrate,
+          onMissDamage: this.host.onQteMissDamage,
+          onComplete: this.host.onQteComplete,
+        },
+      );
+    }
 
     this.host.setHeroInv(30);
     // Position Hero cleanly on the left-third line in open courtyard (clear of south parapet, stele, and rolling bronze bell at -3.6, 3.3)!
@@ -2139,7 +2232,9 @@ export class TempleSetpiece {
     }
     this.host.setHeroScriptPose(() => {
       const ha = this.host.heroActor();
-      if (ha) applyHeroAscentPose(ha, this.shiftT);
+      if (ha && !this.qteChoreo.applyHeroPose(ha, this.shiftT)) {
+        applyHeroAscentPose(ha, this.shiftT);
+      }
     });
 
     this.setMoodState('omen');
@@ -2152,6 +2247,8 @@ export class TempleSetpiece {
   /** Skip straight to the finished post-brake Phase-2 cloud-top rock pillar state! */
   skipShift() {
     if (!this.shiftActive) return;
+    if (this.qte?.active) this.qte.finish(true);
+    this.qteChoreo.reset();
     this.clearWarns();
     this.rushFx.clear();
     this.lightning.clear();
@@ -2343,6 +2440,8 @@ export class TempleSetpiece {
     this.shiftActive = false;
     this.shifted = true;
     this.holdFgClouds.visible = false;
+    this.qte?.stop();
+    this.qteChoreo.reset();
     this.cineShot.stop();
     CINE_LENS.reset();
     this.host.setHeroScriptPose(null);
@@ -2529,7 +2628,31 @@ export class TempleSetpiece {
     this.host.placeHeroSafe(best[0], best[1]);
   }
 
-  update(dt: number, skipPressed: boolean) {
+  setQteMode(mode: SetpieceQteMode) {
+    this.qteMode = mode;
+    this.qte?.setDebugMode(mode);
+  }
+
+  qteHudState(): SetpieceQteHudState | null {
+    return this.shiftActive && this.qte?.active ? this.qte.hudState() : null;
+  }
+
+  renderQteOverlay(btnAnchors: Record<BtnName, { x: number; y: number; size: number }>) {
+    this.qte?.renderOverlay(btnAnchors);
+  }
+
+  update(realDt: number, skipPressed: boolean, qteInput?: SetpieceQteInputSnap) {
+    // Shared single clock: when QTE chain is active during the ascent, EVERYTHING (camera spline, CineLens,
+    // clouds, wildfire sea, smoke, sparks, lightning, debris & hero actions) slows to 0.15x / freezes 0.06s in unison!
+    let dt = realDt;
+    if (this.shiftActive && this.frozenShiftT == null && this.qte?.active && qteInput) {
+      const step = this.qte.step(realDt, this.shiftT, qteInput);
+      if (step.skipped) {
+        this.skipShift();
+        return;
+      }
+      dt = step.simDt;
+    }
     this.blazeT += dt;
     this.fireSea.update(dt, worldCamera.position, this.smokeSpecs);
     this.fieldSmoke.update(dt);
@@ -2599,13 +2722,15 @@ export class TempleSetpiece {
       if (this.frozenShiftT != null) this.shiftT = this.frozenShiftT;
       else this.shiftT += dt;
       this.host.setHeroInv(30);
-      if (skipPressed && this.shiftT > 0.45) {
+      // When QTE chain is active, single taps are QTE inputs (only long-press skip via qte.step skips!).
+      if (!this.qte?.active && skipPressed && this.shiftT > 0.45) {
         this.skipShift();
         return;
       }
 
       const t = this.shiftT;
       this.cineShot.setTime(t);
+      this.qteChoreo.update(dt, t);
       // Show foreground cloud wisps strictly during Hero Hold when depth-DOF is active (High/Mid),
       // so CineLens blurs them into dreamy soft foreground cloud shadows without leaving boxy near blocks on Low/Off!
       const fgDofOk = CINE_LENS.isActive() && CINE_LENS.effectiveTier() !== 'low';
@@ -2613,9 +2738,9 @@ export class TempleSetpiece {
       if (this.holdFgClouds.visible) {
         this.holdFgClouds.position.x = (t - 8.8) * 1.4;
       }
-      // Keep Shi Lei actively channeling throughout the entire ascent!
+      // Keep Shi Lei actively channeling throughout the ascent (or staggering after Beat 4 一闪!)
       const ba = this.host.bossActor();
-      if (ba) applyBossChannelPose(ba, t);
+      if (ba && !this.qteChoreo.applyBossStaggerPose(ba)) applyBossChannelPose(ba, t);
       // Keep Liu Bai & Shi Lei crisply rim-lit; during dark Cloud Punch give the terrace a cold silhouette edge light!
       const hp = this.host.heroPos();
       if (t >= 6.90 && t < 8.15) {
@@ -2926,6 +3051,7 @@ export class TempleSetpiece {
           }
         }
         // Brightest stroke in the Hero Hold: bold crisp Han-fretwork lightning descending from upper-left cloud top onto Shi Lei's staff!
+        // (When Beat 4 一闪 severed the super-bolt and staggered Shi Lei, flash the sky clouds without contradicting his staggered pose!)
         const bp = this.host.bossPos() ?? V3(2.2, 0, -5.2);
         if (!this.holdBoltFired && t >= 8.70) {
           this.holdBoltFired = true;
@@ -2937,63 +3063,69 @@ export class TempleSetpiece {
           this.fireSea.stokeCraterFire();
           this.fireSea.igniteAt(66.0, -10.0, 16.0);
           this.fireSea.igniteAt(86.0,  16.0, 16.0);
-          this.lightning.strike({
-            from: V3(bp.x - 18.0, 52.0, bp.z - 8.0),
-            to: V3(bp.x, 2.35, bp.z),
-            seed: 9999,
-            thickness: 0.78,
-            branches: 4,
-            restrikes: 3,
-            screenFlash: false,
-            sound: true,
-            soundDelay: 0.05,
-            shakeAmt: 0.24,
-            groundArcs: true,
-            groundArcCount: 4,
-            groundArcReach: 4.8,
-            conduct: true,
-            lightIntensity: 18.0,
-          });
+          if (!this.qteChoreo.bossStaggered) {
+            this.lightning.strike({
+              from: V3(bp.x - 18.0, 52.0, bp.z - 8.0),
+              to: V3(bp.x, 2.35, bp.z),
+              seed: 9999,
+              thickness: 0.78,
+              branches: 4,
+              restrikes: 3,
+              screenFlash: false,
+              sound: true,
+              soundDelay: 0.05,
+              shakeAmt: 0.24,
+              groundArcs: true,
+              groundArcCount: 4,
+              groundArcReach: 4.8,
+              conduct: true,
+              lightIntensity: 18.0,
+            });
+          }
         }
         if (!this.holdBolt2Fired && t >= 9.06) {
           this.holdBolt2Fired = true;
           this.clouds.pulseInternal(10);
           this.volClouds.flashAt(-20.0, 38.0, -26.0, 1.9, 25.0, 0.26);
-          this.lightning.strike({
-            from: V3(bp.x - 16.0, 52.0, bp.z - 6.0),
-            to: V3(bp.x, 2.35, bp.z),
-            seed: 9991,
-            thickness: 0.78,
-            branches: 4,
-            restrikes: 3,
-            screenFlash: false,
-            sound: false,
-            groundArcs: true,
-            groundArcCount: 3,
-            groundArcReach: 4.2,
-            conduct: true,
-            lightIntensity: 18.0,
-          });
+          if (!this.qteChoreo.bossStaggered) {
+            this.lightning.strike({
+              from: V3(bp.x - 16.0, 52.0, bp.z - 6.0),
+              to: V3(bp.x, 2.35, bp.z),
+              seed: 9991,
+              thickness: 0.78,
+              branches: 4,
+              restrikes: 3,
+              screenFlash: false,
+              sound: false,
+              groundArcs: true,
+              groundArcCount: 3,
+              groundArcReach: 4.2,
+              conduct: true,
+              lightIntensity: 18.0,
+            });
+          }
         }
         if (!this.holdBolt3Fired && t >= 9.38) {
           this.holdBolt3Fired = true;
           this.clouds.pulseInternal(11);
           this.volClouds.flashAt(-21.0, 38.0, -27.0, 1.75, 24.0, 0.24);
-          this.lightning.strike({
-            from: V3(bp.x - 17.0, 52.0, bp.z - 7.0),
-            to: V3(bp.x, 2.35, bp.z),
-            seed: 9987,
-            thickness: 0.74,
-            branches: 3,
-            restrikes: 2,
-            screenFlash: false,
-            sound: false,
-            groundArcs: true,
-            groundArcCount: 3,
-            groundArcReach: 3.8,
-            conduct: true,
-            lightIntensity: 16.0,
-          });
+          if (!this.qteChoreo.bossStaggered) {
+            this.lightning.strike({
+              from: V3(bp.x - 17.0, 52.0, bp.z - 7.0),
+              to: V3(bp.x, 2.35, bp.z),
+              seed: 9987,
+              thickness: 0.74,
+              branches: 3,
+              restrikes: 2,
+              screenFlash: false,
+              sound: false,
+              groundArcs: true,
+              groundArcCount: 3,
+              groundArcReach: 3.8,
+              conduct: true,
+              lightIntensity: 16.0,
+            });
+          }
         }
       }
 
@@ -3100,6 +3232,8 @@ export class TempleSetpiece {
 
       // Finish the 10.6s setpiece cleanly -> enter Phase-2 Cloud-Top Pillar Combat!
       if (this.shiftT >= this.shiftDur) {
+        if (this.qte?.active) this.qte.finish(false);
+        this.qteChoreo.reset();
         this.cleanupFallenDynamics();
         this.rushFx.clear();
         this.host.setHeroScriptPose(null);
@@ -3307,6 +3441,12 @@ export class TempleSetpiece {
       descentActive: this.descentActive,
       descended: this.descended,
       cloudTier: this.volClouds.effectiveTier(),
+      qteMode: this.qteMode,
+      qte: this.qte ? {
+        active: this.qte.active,
+        ...this.qte.getResult(),
+        hud: this.qte.hudState(),
+      } : null,
       bellPos: [
         +this.bellGroup.position.x.toFixed(2),
         +this.bellGroup.position.y.toFixed(2),
@@ -3317,6 +3457,8 @@ export class TempleSetpiece {
 
   dispose() {
     this.cineShot.stop();
+    this.qte?.dispose();
+    this.qteChoreo.dispose();
     CINE_LENS.reset();
     if (this.p2FlashT > 0) {
       this.p2FlashT = 0;
