@@ -2,7 +2,7 @@
 // 地面是田埂分开的一块块田：中间那块（战斗区）割完了只剩麦茬，大车道从中间穿过；两翼和远处的田要么麦子还站着（far() 用麦垄块填满
 // 道具组之间剩下的空地），要么割完了是麦茬，要么已经翻耕。后方远处是村子的夯土墙、望楼、冒烟的屋顶和黄土塬。
 // 地标三选一：粮仓（仓 + 两座囷）/ 水碓（渠上的水轮 + 碓房）/ 社树（社坛上的老槐）。道具组在 hj_field_props.ts，地标在 hj_field_lm.ts。
-import type { Ctx } from '../../scenes/stage';
+import type { Ctx, Mood } from '../../scenes/stage';
 import { M, AREA, PLAY, hash, field, SX, SZ, STAGE_BIG } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
 import { voxX, voxY, voxZ } from '../../look/worldGrid';
@@ -351,12 +351,24 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   void tone;
 }
 
+/** Warm sunlit late-autumn golden harvest mood for 麦田 (hj_field): crisp ochre sunlight without midday glare. */
+const HJ_FIELD_MOOD: Mood = {
+  sky: true, bg: 0x58728c, fog: 0x8a9488, fogD: 0.010,
+  hemiSky: 0xa8bcc4, hemiGround: 0x58462a, hemiI: 1.18,
+  moon: 0xffdca0, moonI: 2.02, key: 0xffcc7e, keyI: 0.48,
+  earth: [0x665634, 0x6e5c38, 0x5e4e2e], mist: 0xc8c0a6, mistA: 0.04,
+  skyTop: 0x345c88, skyMid: 0x6e90aa, skyHor: 0xdccaa2,
+  skyDisc: [0.42, 0.48, -1], skyDiscCol: [1.20, 1.08, 0.84], moonPos: [8, 16, -6],
+  exposure: 0.96, bloomT: 1.55, glowK: 1.15,
+};
+
 export const hjField: Locale = {
   id: 'hj_field', name: '麦田', theme: 'hanmo',
   layouts: ['axis', 'offset', 'garden', 'pair', 'ridge'],
   landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
   seasons: ['summer', 'autumn'],
   weathers: ['clear', 'rain', 'storm', 'mist', 'snow'],
+  mood: HJ_FIELD_MOOD,
   floor, far, dress,
   // 11-18 屋子形态: a corner of standing wheat (曲尺), a field to fight round (回廊), a path through the wheat (窄巷), an irrigation
   // channel or a dry gully with a bridge (过桥), a gully cut into the field (临水)

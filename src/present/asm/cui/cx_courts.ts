@@ -1,6 +1,6 @@
 // 第五关 · 许都雪 · 覆雪前庭（cx_court）：前庭走中轴，石坪两边留雪，汉魏平直深出檐规制。
 // 配齐正堂与红梅书阁地标、厢房/雪亭/太湖石红梅/照壁/雪竹/低石灯/青石莲缸组，彻底移除挡镜头南门楼，照壁避让所有北出口与 # 建筑。
-import type { Ctx } from '../../scenes/stage';
+import type { Ctx, Mood } from '../../scenes/stage';
 import { M, PLAY, SX, SZ } from '../../scenes/props';
 import type { ArenaPlan } from '../arena';
 import type { Group, Landmark, Layout, Locale, Place } from '../types';
@@ -326,9 +326,21 @@ function courtFar(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   cuiDistantBackdrop(c, f);
 }
 
+const CX_COURT_MOOD: Mood = {
+  sky: true, bg: 0x13162a, fog: 0x242a48, fogD: 0.013,
+  // Cool violet-indigo winter night (keeps wood & stone noble cool slate while snow & red plums glow cleanly)
+  hemiSky: 0x5c6eb2, hemiGround: 0x323854, hemiI: 1.44,
+  moon: 0xbcd4ff, moonI: 2.18, key: 0x8ca4ea, keyI: 0.48,
+  earth: [0x58607a, 0x5e6680, 0x505872], mist: 0x5c6490, mistA: 0.055,
+  skyTop: 0x0c0e22, skyMid: 0x1e2444, skyHor: 0x4c5480,
+  skyDisc: [0.30, 0.20, -1], skyDiscCol: [0.92, 0.94, 1.08], moonPos: [-8, 16, -7],
+  exposure: 1.24, bloomT: 1.36, glowK: 1.48,
+};
+
 export const cxCourt: Locale = {
   id: 'cx_court', name: '覆雪前庭', theme: 'cui',
   layouts: ['axis', 'pair', 'garden'], landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
   seasons: ['winter'], times: ['night'], weathers: ['snow', 'clear'], noSnow: true,
+  mood: CX_COURT_MOOD,
   floor: courtFloor, far: courtFar, dress: (c, f) => cuiEdgeDress(c, f), infill: cuiInfill('court'),
 };

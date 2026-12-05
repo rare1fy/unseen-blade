@@ -168,7 +168,7 @@ export const nr1Post: Locale = {
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N1_LANDMARKS, groups: N1_GROUPS, filler: N1_FILLER,
   seasons: ['autumn'], times: ['dusk'], weathers: ['mist'],
-  mood: { ...mN1, bg: 0x3b2d22, fog: 0x523f2e, fogD: 0.013, hemiSky: 0xdcb486, hemiGround: 0x6a4e36, key: 0xffb874, keyI: 1.05, exposure: 1.15 },
+  mood: { ...mN1, bg: 0x443022, fog: 0x644832, fogD: 0.012, hemiSky: 0xc4986c, hemiGround: 0x543c28, hemiI: 1.38, moon: 0xffc680, moonI: 1.98, key: 0xff9a52, keyI: 0.74, exposure: 0.98 },
   floor: nr1Floor, far: nr1Far(false), dress: nr1Dress, infill: northInfill('n1'),
 };
 
@@ -177,7 +177,7 @@ export const nr1Yard: Locale = {
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N1_LANDMARKS, groups: N1_GROUPS, filler: N1_FILLER,
   seasons: ['autumn'], times: ['dusk'], weathers: ['mist'],
-  mood: { ...mN1, bg: 0x32241c, fog: 0x483428, fogD: 0.014, hemiSky: 0xd4a474, hemiGround: 0x5c402c, key: 0xffa860, keyI: 1.0, exposure: 1.14 },
+  mood: { ...mN1, bg: 0x3c291e, fog: 0x5a3e2c, fogD: 0.013, hemiSky: 0xbc9066, hemiGround: 0x4c3624, hemiI: 1.36, moon: 0xffbc76, moonI: 1.92, key: 0xff904a, keyI: 0.72, exposure: 0.98 },
   floor: nr1Floor, far: nr1Far(true), dress: nr1Dress, infill: northInfill('n1'),
 };
 
@@ -187,7 +187,7 @@ export const nr2Mire: Locale = {
   landmarks: N2_LANDMARKS, groups: N2_GROUPS, filler: N2_FILLER,
   seasons: ['autumn'], times: ['night'], weathers: ['mist'],
   noSnow: true,
-  mood: { ...mN2, bg: 0x13221b, fog: 0x1b3326, fogD: 0.018, mistA: 0.34, hemiSky: 0x76b492, hemiGround: 0x2a4236, moon: 0x90e0b0, moonI: 0.9, key: 0x7ce6a0, keyI: 0.55, exposure: 1.18 },
+  mood: { ...mN2, bg: 0x162d20, fog: 0x224a32, fogD: 0.015, mist: 0x44885c, mistA: 0.22, hemiSky: 0x76d694, hemiGround: 0x3a6446, hemiI: 1.72, moon: 0x98f4b2, moonI: 2.05, key: 0xb6ff96, keyI: 0.82, exposure: 1.50, bloomT: 1.24 },
   floor: nr2Floor, far: nr2Far(false), dress: nr2Dress, infill: northInfill('n2'),
 };
 
@@ -197,7 +197,7 @@ export const nr2Kiln: Locale = {
   landmarks: N2_LANDMARKS, groups: N2_GROUPS, filler: N2_FILLER,
   seasons: ['autumn'], times: ['night'], weathers: ['mist'],
   noSnow: true,
-  mood: { ...mN2, bg: 0x12201b, fog: 0x192e24, fogD: 0.016, mistA: 0.28, hemiSky: 0x7cb89a, hemiGround: 0x2c4238, moon: 0xa6e4c4, moonI: 0.95, key: 0x80e8a8, keyI: 0.6, exposure: 1.2 },
+  mood: { ...mN2, bg: 0x152b1f, fog: 0x204630, fogD: 0.014, mist: 0x488c60, mistA: 0.20, hemiSky: 0x7eda9a, hemiGround: 0x3e684a, hemiI: 1.74, moon: 0xa4f6bc, moonI: 2.10, key: 0xbcffa0, keyI: 0.85, exposure: 1.52, bloomT: 1.24 },
   floor: nr2Floor, far: nr2Far(true), dress: nr2Dress, infill: northInfill('n2'),
 };
 
@@ -206,7 +206,7 @@ export const nr3Camp: Locale = {
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N3_LANDMARKS, groups: N3_GROUPS, filler: N3_FILLER,
   seasons: ['autumn'], times: ['night'], weathers: ['clear'],
-  mood: { ...mN3, bg: 0x181924, fog: 0x242230, fogD: 0.014, hemiSky: 0x8c96b4, hemiGround: 0x483834, moon: 0xc2d0ee, moonI: 0.85, key: 0xffa652, keyI: 0.85, exposure: 1.18 },
+  mood: { ...mN3, bg: 0x261c20, fog: 0x422c26, fogD: 0.012, hemiSky: 0xa2887e, hemiGround: 0x76482c, hemiI: 1.84, moon: 0xffc688, moonI: 2.35, key: 0xff8c38, keyI: 1.30, exposure: 1.72, bloomT: 1.26 },
   floor: nr3Floor, far: nr3Far(false), dress: nr3Dress, infill: northInfill('n3'),
 };
 
@@ -215,7 +215,7 @@ export const nr3Forge: Locale = {
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N3_LANDMARKS, groups: N3_GROUPS, filler: N3_FILLER,
   seasons: ['autumn'], times: ['night'], weathers: ['clear'],
-  mood: { ...mN3, bg: 0x1a1620, fog: 0x2a1f28, fogD: 0.014, hemiSky: 0x9896b2, hemiGround: 0x56382e, moon: 0xcad4ee, moonI: 0.8, key: 0xff9840, keyI: 0.95, exposure: 1.2 },
+  mood: { ...mN3, bg: 0x2a1c1e, fog: 0x482a24, fogD: 0.012, hemiSky: 0xaa8a7e, hemiGround: 0x804c2c, hemiI: 1.86, moon: 0xffbe7e, moonI: 2.30, key: 0xff8632, keyI: 1.36, exposure: 1.74, bloomT: 1.24 },
   floor: nr3Floor, far: nr3Far(true), dress: nr3Dress, infill: northInfill('n3'),
 };
 
@@ -224,7 +224,7 @@ export const nr4Pass: Locale = {
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N4_LANDMARKS, groups: N4_GROUPS, filler: N4_FILLER,
   seasons: ['winter'], times: ['night'], weathers: ['snow'],
-  mood: { ...mN4, bg: 0x141a28, fog: 0x1e2638, fogD: 0.013, hemiSky: 0x9ab4dc, hemiGround: 0x4a5264, moon: 0xd8e8ff, moonI: 1.15, key: 0xbcd4ff, keyI: 0.72, exposure: 1.2 },
+  mood: { ...mN4, bg: 0x1d2336, fog: 0x303a54, fogD: 0.011, hemiSky: 0xbcccef, hemiGround: 0x606a86, hemiI: 1.76, moon: 0xf0f6ff, moonI: 2.45, key: 0xd0e2ff, keyI: 0.90, exposure: 1.54, bloomT: 1.34 },
   floor: nr4Floor(false), far: nr4Far(false), dress: nr4Dress(false), infill: northInfill('n4'),
 };
 
@@ -234,7 +234,7 @@ export const nr4Board: Locale = {
   landmarks: N4_LANDMARKS, groups: N4_GROUPS, filler: N4_FILLER,
   seasons: ['winter'], times: ['night'], weathers: ['snow'],
   noSnow: true,
-  mood: { ...mN4, bg: 0x111522, fog: 0x1b2134, fogD: 0.012, hemiSky: 0xa4bce2, hemiGround: 0x464e62, moon: 0xe6f0ff, moonI: 1.2, key: 0xffd292, keyI: 0.78, exposure: 1.22 },
+  mood: { ...mN4, bg: 0x1c2034, fog: 0x2e3652, fogD: 0.011, hemiSky: 0xc2d0f2, hemiGround: 0x646884, hemiI: 1.80, moon: 0xf4f6ff, moonI: 2.45, key: 0xffd896, keyI: 1.02, exposure: 1.58, bloomT: 1.32 },
   floor: nr4Floor(true), far: nr4Far(true), dress: nr4Dress(true), infill: northInfill('n4'),
 };
 

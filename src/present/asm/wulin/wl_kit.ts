@@ -14,9 +14,9 @@ export { smoke };
  *  and a weak moon for the shadows; the warm light comes from the fires on the water and the lanterns (point lights), and a red-brown
  *  glow along the horizon where the fleet burns. (Wulin locales set seasons: ['winter'], noSnow: true, noLeaves: true.) */
 export const WL_MOOD: Mood = {
-  sky: true, bg: 0x0c0e16, fog: 0x1c1a20, fogD: 0.02, hemiSky: 0x5a6488, hemiGround: 0x3a2a20, hemiI: 1.65, moon: 0x9aa8d0, moonI: 2.3, key: 0xffa060, keyI: 0.5,
-  earth: [0x0e161e, 0x101822, 0x0c141c], mist: 0x5a3a30, mistA: 0.07, skyTop: 0x06080e, skyMid: 0x1a1420, skyHor: 0x6a2e1e, skyDisc: [0.2, 0.08, -1], skyDiscCol: [0.9, 0.42, 0.22],
-  exposure: 1.6, bloomT: 1.05, glowK: 1.8, moonPos: [-7, 14, -8],
+  sky: true, bg: 0x10121c, fog: 0x221c26, fogD: 0.017, hemiSky: 0x566896, hemiGround: 0x523424, hemiI: 1.62, moon: 0x9ab4e2, moonI: 2.15, key: 0xff8a3c, keyI: 0.78,
+  earth: [0x101822, 0x121c28, 0x0e151e], mist: 0x6e4232, mistA: 0.07, skyTop: 0x080b16, skyMid: 0x221824, skyHor: 0x943c1e, skyDisc: [0.2, 0.08, -1], skyDiscCol: [1.0, 0.48, 0.24],
+  exposure: 1.42, bloomT: 1.18, glowK: 1.72, moonPos: [-7, 15, -8],
 };
 
 /** Weather-responsive Wulin night mood: preserves the Chibi burning-fleet night identity while giving mist / rain / storm / embers distinct atmosphere */
@@ -32,32 +32,32 @@ export function wulinMood(weather: WeatherId = 'clear', kind: 'dock' | 'camp' | 
     m.skyHor = 0x7e3420; m.skyDiscCol = [1.0, 0.48, 0.24]; m.mist = 0x6a3c2c;
   }
   if (weather === 'mist') {
-    m.bg = 0x121822; m.fog = 0x283240; m.fogD = 0.028;
-    m.hemiSky = 0x6a7896; m.hemiGround = 0x34302c; m.hemiI = 1.55;
-    m.moon = 0x9eb2d4; m.moonI = 1.85; m.keyI = 0.42;
-    m.mist = 0x5c687c; m.mistA = 0.14;
-    m.skyMid = 0x222836; m.skyHor = 0x5a4c50; m.skyDiscCol = [0.65, 0.48, 0.42];
+    m.bg = 0x1a202c; m.fog = 0x363e4e; m.fogD = 0.022;
+    m.hemiSky = 0x8694b4; m.hemiGround = 0x564234; m.hemiI = 1.72;
+    m.moon = 0xb4c6e4; m.moonI = 2.05; m.key = 0xff9a52; m.keyI = 0.92;
+    m.mist = 0x707a8e; m.mistA = 0.12;
+    m.skyMid = 0x2c3040; m.skyHor = 0x7a5c54; m.skyDiscCol = [0.78, 0.54, 0.44];
   } else if (weather === 'rain') {
-    m.bg = 0x0a0d16; m.fog = 0x181e2a; m.fogD = 0.026;
-    m.hemiSky = 0x4a5878; m.hemiGround = 0x2c2420; m.hemiI = 1.5;
-    m.moon = 0x8094bc; m.moonI = 1.65; m.key = 0xff9654; m.keyI = 0.46;
-    m.mist = 0x3e485a; m.mistA = 0.11;
-    m.skyTop = 0x05070e; m.skyMid = 0x141826; m.skyHor = 0x462a28; m.skyDiscCol = [0.46, 0.3, 0.24];
-    m.exposure = 1.55;
+    m.bg = 0x121622; m.fog = 0x262c3c; m.fogD = 0.020;
+    m.hemiSky = 0x7080a4; m.hemiGround = 0x523828; m.hemiI = 1.68;
+    m.moon = 0x9cb0d8; m.moonI = 1.95; m.key = 0xff944c; m.keyI = 1.02;
+    m.mist = 0x545e72; m.mistA = 0.10;
+    m.skyTop = 0x0a0d18; m.skyMid = 0x1e2234; m.skyHor = 0x6a3a2e; m.skyDiscCol = [0.60, 0.36, 0.26];
+    m.exposure = 1.66;
   } else if (weather === 'storm') {
-    m.bg = 0x070a12; m.fog = 0x121824; m.fogD = 0.032;
-    m.hemiSky = 0x3e4c6c; m.hemiGround = 0x241e1c; m.hemiI = 1.42;
-    m.moon = 0x7488b4; m.moonI = 1.35; m.key = 0xff8c48; m.keyI = 0.52;
-    m.mist = 0x303a4e; m.mistA = 0.14;
-    m.skyTop = 0x04060c; m.skyMid = 0x101422; m.skyHor = 0x3c2224; m.skyDiscCol = [0.34, 0.24, 0.22];
-    m.exposure = 1.52;
+    m.bg = 0x0e121c; m.fog = 0x1e2636; m.fogD = 0.024;
+    m.hemiSky = 0x627298; m.hemiGround = 0x483226; m.hemiI = 1.62;
+    m.moon = 0x8ea4d0; m.moonI = 1.75; m.key = 0xff8c44; m.keyI = 1.08;
+    m.mist = 0x445066; m.mistA = 0.12;
+    m.skyTop = 0x080b14; m.skyMid = 0x181c2e; m.skyHor = 0x5c302a; m.skyDiscCol = [0.46, 0.30, 0.24];
+    m.exposure = 1.64;
   } else if (weather === 'embers') {
-    m.bg = 0x120c10; m.fog = 0x281a18; m.fogD = 0.024;
-    m.hemiSky = 0x6a5872; m.hemiGround = 0x4c2e1e; m.hemiI = 1.7;
-    m.moon = 0xb49ea8; m.moonI = 2.05; m.key = 0xff9244; m.keyI = 0.72;
-    m.mist = 0x783e26; m.mistA = 0.12;
-    m.skyTop = 0x0a070d; m.skyMid = 0x2c181c; m.skyHor = 0x983a1e; m.skyDiscCol = [1.15, 0.54, 0.24];
-    m.exposure = 1.62;
+    m.bg = 0x1c1216; m.fog = 0x3c221e; m.fogD = 0.018;
+    m.hemiSky = 0x8a748e; m.hemiGround = 0x764428; m.hemiI = 1.82;
+    m.moon = 0xc8b2bc; m.moonI = 2.25; m.key = 0xff8e3c; m.keyI = 1.32;
+    m.mist = 0x924c2e; m.mistA = 0.10;
+    m.skyTop = 0x100b14; m.skyMid = 0x3c2022; m.skyHor = 0xb84620; m.skyDiscCol = [1.20, 0.56, 0.24];
+    m.exposure = 1.72;
   }
   return m;
 }

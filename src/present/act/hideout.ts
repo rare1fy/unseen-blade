@@ -719,9 +719,14 @@ const LINEUP = { x0: C(-3.5) * CELL, gap: 1.75, z: 0 };
 
 export function hideoutScene(o: { time: HideoutTime; weather: HideoutWeather }): SceneDef {
   const baseMood = moodFor(o.time, o.weather === 'snow' ? 'winter' : 'autumn', o.weather);
+  // Warm kiln-hearth autumn dusk tuning (rich golden-ochre sanctuary feel without overexposure)
+  const duskWarm = o.time === 'dusk' && o.weather !== 'snow'
+    ? { hemiSky: 0xb6a488, hemiGround: 0x4e3c2c, hemiI: 1.72, moon: 0xffd8a4, moonI: 2.35, key: 0xffc684, keyI: 0.84, fog: 0x3a322c, exposure: 1.50 }
+    : {};
   // Match outer 140x140m earth ground plane to Mount Song grass so NO horizon drop-off or dark blue void ever appears!
   const mood = {
     ...baseMood,
+    ...duskWarm,
     earth: o.weather === 'snow' ? [0xb8c4d4, 0xa8b4c4, 0xc8d4e2] as [number, number, number] : [K.grass[0], K.grass[1], K.grass[2]] as [number, number, number],
   };
   return { id: `hideout_${o.time}_${o.weather}`, name: '断碑古窑', group: '节点', kind: '户外', blurb: '嵩山南麓 · 断碑古窑', mood, pack: o.time === 'dusk' && o.weather === 'clear' ? 'yard' : undefined,

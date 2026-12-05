@@ -312,7 +312,7 @@ export const cxGallery: Locale = {
   id: 'cx_gallery', name: '穿堂曲廊', theme: 'cui',
   layouts: ['axis', 'garden'], landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
   seasons: ['winter'], times: ['night'], weathers: ['snow', 'mist'], noSnow: true,
-  mood: { ...night, moon: 0xabd8ec, hemiSky: 0x7296a7, moonI: 1.87, hemiI: 1.18, fog: 0x233644 },
+  mood: { ...night, bg: 0x13162a, fog: 0x242a48, fogD: 0.013, moon: 0xbcd4ff, hemiSky: 0x5a6cb0, hemiGround: 0x303652, moonI: 2.15, hemiI: 1.42, key: 0x8aa2e8, keyI: 0.46, exposure: 1.24, bloomT: 1.34 },
   floor, far, dress: (c, f) => cuiEdgeDress(c, f), shapes: ['cloister'],
   infill: cuiInfill('gallery', poolCourt),
 };

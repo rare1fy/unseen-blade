@@ -9,26 +9,26 @@ import { plot, tone } from '../../scenes/flora';
 import type { Group, Layout, Place, Rect } from '../types';
 import { LY, frame, faceOf, orient, wp, fireLight, smoke, rubble, emberHeap, fireBasin, charPost, palaceWall, hanRoof, earthWall, charTree, up, heap } from './ly_kit';
 
-/** Scorched imperial dusk mood for 铜驼道 (ly_road): smoky ember horizon & ash-charcoal earth (zero summer green / sunny dawn). */
+/** Scorched imperial dusk mood for 铜驼道 (ly_road): blazing vermilion-amber sunset haze & readable ash-charcoal battlefield. */
 export const LY_ROAD_MOOD: Mood = {
-  sky: true, bg: 0x1b1618, fog: 0x2c2220, fogD: 0.014,
-  hemiSky: 0x9c8276, hemiGround: 0x2b2422, hemiI: 1.52,
-  moon: 0xe6aa80, moonI: 2.15, key: 0xdfb28e, keyI: 0.62,
-  earth: [0x36312d, 0x3b3530, 0x2c2825], mist: 0x6c584e, mistA: 0.06,
-  skyTop: 0x16141a, skyMid: 0x342424, skyHor: 0x984a2c,
-  skyDisc: [-0.45, 0.09, -1], skyDiscCol: [1.1, 0.56, 0.3], moonPos: [-10, 11, -8],
-  exposure: 1.38, bloomT: 1.15, glowK: 1.55,
+  sky: true, bg: 0x261818, fog: 0x48261e, fogD: 0.013,
+  hemiSky: 0xc88a6e, hemiGround: 0x523428, hemiI: 1.66,
+  moon: 0xffb884, moonI: 2.50, key: 0xff9458, keyI: 0.90,
+  earth: [0x3c332d, 0x423832, 0x322b26], mist: 0x865442, mistA: 0.065,
+  skyTop: 0x1e141a, skyMid: 0x4c2824, skyHor: 0xc4582e,
+  skyDisc: [-0.45, 0.09, -1], skyDiscCol: [1.15, 0.58, 0.30], moonPos: [-10, 12, -8],
+  exposure: 1.54, bloomT: 1.22, glowK: 1.55,
 };
 
-/** Deeper smoky ash-charcoal mood for 焦梁坊 (ly_ward): smouldering ruins under soot-stained sky & ash earth. */
+/** Deeper smoky crimson-ember mood for 焦梁坊 (ly_ward): smouldering ruins under glowing amber-soot sky (high combat legibility). */
 export const LY_WARD_MOOD: Mood = {
-  sky: true, bg: 0x161214, fog: 0x261e1c, fogD: 0.015,
-  hemiSky: 0x8c7870, hemiGround: 0x26201e, hemiI: 1.48,
-  moon: 0xdca078, moonI: 2.0, key: 0xd4a684, keyI: 0.55,
-  earth: [0x332d28, 0x38312b, 0x292420], mist: 0x62524a, mistA: 0.065,
-  skyTop: 0x121016, skyMid: 0x2b2020, skyHor: 0x864026,
-  skyDisc: [0.42, 0.07, -1], skyDiscCol: [0.95, 0.48, 0.26], moonPos: [-8, 12, -9],
-  exposure: 1.38, bloomT: 1.12, glowK: 1.6,
+  sky: true, bg: 0x221516, fog: 0x40231c, fogD: 0.014,
+  hemiSky: 0xba8068, hemiGround: 0x4a2e24, hemiI: 1.62,
+  moon: 0xf4ae7c, moonI: 2.38, key: 0xf88c52, keyI: 0.84,
+  earth: [0x38302a, 0x3e352e, 0x2e2722], mist: 0x7c4c3c, mistA: 0.07,
+  skyTop: 0x1a1218, skyMid: 0x422420, skyHor: 0xb44c28,
+  skyDisc: [0.42, 0.07, -1], skyDiscCol: [1.0, 0.50, 0.26], moonPos: [-8, 13, -9],
+  exposure: 1.52, bloomT: 1.20, glowK: 1.58,
 };
 
 // Luoyang street-edge micro-cards (broken Han roof tiles & ash-charred stone chips, 16×16 crisp pixel canvases)

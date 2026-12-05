@@ -15,10 +15,10 @@ import { MINT_GROUPS } from './ly_mint_props';
  *  with the city's fire low on the horizon, a dim warm fill, the "moon" a weak ember-orange key from the furnace side; the furnace,
  *  the channel and the basins are the brightest things in the frame. Same shape as 寒山坞's HS_MOOD. */
 const MINT_MOOD: Mood = {
-  sky: true, bg: 0x141110, fog: 0x241e1c, fogD: 0.02, hemiSky: 0x7a7672, hemiGround: 0x262220, hemiI: 1.4, moon: 0xd8b49a, moonI: 1.5, key: 0xb0a090, keyI: 0.35,
-  earth: [0x34302c, 0x36322e, 0x322e2a], mist: 0x5a5250, mistA: 0.07,
-  skyTop: 0x0c0a0a, skyMid: 0x221a18, skyHor: 0x7a3a22, skyDisc: [0.2, 0.04, -1], skyDiscCol: [0.8, 0.4, 0.22], moonPos: [6, 13, -10],
-  exposure: 1.35, bloomT: 1.05, glowK: 1.7,
+  sky: true, bg: 0x221614, fog: 0x3e221a, fogD: 0.016, hemiSky: 0xaa7c68, hemiGround: 0x543022, hemiI: 1.65, moon: 0xffbc86, moonI: 2.20, key: 0xff9a58, keyI: 0.85,
+  earth: [0x38312c, 0x3c3530, 0x342d28], mist: 0x7a4e3e, mistA: 0.07,
+  skyTop: 0x160e0e, skyMid: 0x38201c, skyHor: 0xa84624, skyDisc: [0.2, 0.04, -1], skyDiscCol: [0.95, 0.46, 0.24], moonPos: [6, 13, -10],
+  exposure: 1.52, bloomT: 1.18, glowK: 1.65,
 };
 
 /** the furnace and what goes with it: its lights (the mouth, the throat, the channel) and smoke */

@@ -1,7 +1,7 @@
 // 黄巾残村 · 破庙（temple 代理）：一座汉代祠庙，被太平道占作法坛；也是本地域头目「黄巾渠帅」的战场。
 // 中庭是方石板铺的庭院（战斗区，碎了几块露出夯土），甬道直通后方。地标三选一：双阙、残殿（半边瓦顶塌了，殿里设坛）、大鼎祭坛。
 // 主色：风化灰石、暗朱漆、焦木、夯土黄褐、汉瓦灰；黄巾黄是唯一的强调色。写法照 ninja/temple.ts 与 village.ts。
-import type { Ctx } from '../../scenes/stage';
+import type { Ctx, Mood } from '../../scenes/stage';
 import { M, AREA, PLAY, field, hash, inPlay, SX, SZ } from '../../scenes/props';
 import { CELL } from '../../bestiary/kit';
 import { pine, deadTree, plot, tone } from '../../scenes/flora';
@@ -268,10 +268,22 @@ function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
   if (f.p.time === 'dusk' || f.p.time === 'night') c.ambient({ kind: 'embers', color: 0xff8a3a, rate: 1.0, area: { x0: SX(-8), z0: SZ(-13), x1: SX(8), z1: SZ(-8) } });
   c.ambient({ kind: 'dust', color: 0xb8b0a4, rate: 1.0 });
 }
+/** Brooding pre-thunderstorm twilight mood for 太平道破庙 (hj_temple boss): dramatic slate-indigo storm clouds & warm brazier glow so Boss Shi Lei's golden lightning pops crisply without flat washed-out stone. */
+const HJ_TEMPLE_MOOD: Mood = {
+  sky: true, bg: 0x162030, fog: 0x28364a, fogD: 0.015,
+  hemiSky: 0x6c88b4, hemiGround: 0x3a3028, hemiI: 1.22,
+  moon: 0xb2ccf2, moonI: 1.75, key: 0xffb868, keyI: 0.68,
+  earth: [0x30332e, 0x343732, 0x2a2d28], mist: 0x5c6e86, mistA: 0.07,
+  skyTop: 0x10182a, skyMid: 0x22324c, skyHor: 0x7a5c4c,
+  skyDisc: [0.46, 0.09, -1], skyDiscCol: [0.80, 0.52, 0.34], moonPos: [-8, 15, -9],
+  exposure: 1.02, bloomT: 1.22, glowK: 1.55,
+};
+
 export const hj_temple: Locale = {
   id: 'hj_temple', name: '破庙', theme: 'hanmo',
   layouts: ['axis', 'offset', 'pair', 'garden'],
   landmarks: LANDMARKS, groups: GROUPS, filler: FILLER,
+  mood: HJ_TEMPLE_MOOD,
   floor, far, dress,
   infill: templeInfill,
 };

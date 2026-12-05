@@ -315,23 +315,27 @@ void main(){
     vec3 sumi = mix(inkDeep, inkMid, smoothstep(0.02, 0.38, inkL));
     sumi = mix(sumi, inkMist, smoothstep(0.36, 0.70, inkL));
     sumi = mix(sumi, inkSnow, smoothstep(0.68, 0.96, inkL));
-    // Strict selective color isolation: ONLY true crimson red & raw HDR emissive flames/sparks survive!
-    // 1. True crimson red (blood pools, red ribbon, red lacquer): R strongly dominates BOTH G & B (> 2.0x), rejecting tan clothes/skin/wood/lit-snow!
-    float maxGB = max(col.g, col.b);
-    float redRatio = col.r / max(maxGB, 0.004);
-    float bloodMask = smoothstep(1.90, 2.75, redRatio) * smoothstep(0.032, 0.13, col.r - maxGB) * smoothstep(0.038, 0.11, col.r);
-    // 2. True emissive fire/flames/embers/sparks (gated on raw pre-tonemap HDR c0 so non-emissive tan/firelit snow stays 100% B&W!)
+    // Strict selective color isolation on raw linear HDR c0 (BEFORE Dunhuang warm-accent boost):
+    // Rejects ALL walls, red-lacquer pillars, clay bricks & firelit masonry so ONLY snow blood, red silk & real emissive fire draw the eye!
+    // 1. Pure ruby-crimson focal red (ONLY snow blood pools & child's red hair ribbon):
+    // Blood (0x761012/0x921618) & ribbon (0xb4161e) have raw linear R/max(G,B) > 14x with B >= G,
+    // whereas red-lacquer Han pillars (0x8e3b2c), clay bricks & firelit masonry stay lower with warm G > B!
+    float rawMaxGB = max(c0.g, c0.b);
+    float rawRedRatio = c0.r / max(rawMaxGB, 0.002);
+    float pureCrimsonHue = 1.0 - smoothstep(0.98, 1.24, c0.g / max(c0.b, 0.002));
+    float bloodMask = smoothstep(9.5, 14.5, rawRedRatio) * smoothstep(0.022, 0.075, c0.r - rawMaxGB) * pureCrimsonHue;
+    // 2. Strictly real HDR emissive flames, embers & sparks (never non-emissive firelit walls or bricks!)
     float hdrMax = max(c0.r, max(c0.g, c0.b));
     float hdrWarm = c0.r / max(c0.b, 0.02);
-    float fireEmissive = smoothstep(0.86, 1.32, hdrMax) * smoothstep(1.38, 2.25, hdrWarm) * smoothstep(0.62, 1.05, c0.r);
-    // Also catch outer red-orange flame tongues whose emissive HDR stays slightly below 1.0 but with intense R/B chroma
-    float fireEdge = smoothstep(0.45, 0.85, c0.r) * smoothstep(3.2, 5.5, hdrWarm) * smoothstep(0.18, 0.45, c0.r - c0.g * 0.72);
-    float fireMask = clamp(max(fireEmissive, fireEdge), 0.0, 1.0);
-    float keepColor = clamp(max(bloodMask * 1.15, fireMask * 1.15), 0.0, 1.0);
+    float fireEmissive = smoothstep(0.92, 1.38, hdrMax) * smoothstep(1.50, 2.35, hdrWarm) * smoothstep(0.72, 1.12, c0.r);
+    // Catch thin outer scarlet-orange flame tips (still emissive > 0.68, high R/B > 4.2, clean bright yellow-orange tongue)
+    float fireTip = smoothstep(0.68, 1.02, c0.r) * smoothstep(4.2, 6.8, hdrWarm) * smoothstep(0.24, 0.52, c0.r - c0.g * 0.65);
+    float fireMask = clamp(max(fireEmissive, fireTip), 0.0, 1.0);
+    float keepColor = clamp(max(bloodMask * 1.18, fireMask * 1.15), 0.0, 1.0);
     // Vivid cinnabar-crimson blood & luminous vermilion-gold fire against pure B&W ink snow
     vec3 flameTone = col * vec3(1.18, 0.88, 0.52);
-    vec3 bloodTone = col * vec3(1.28, 0.34, 0.32);
-    vec3 vividAccent = mix(flameTone, bloodTone, bloodMask * (1.0 - fireMask * 0.78));
+    vec3 bloodTone = col * vec3(1.32, 0.28, 0.28);
+    vec3 vividAccent = mix(flameTone, bloodTone, bloodMask * (1.0 - fireMask * 0.82));
     vec3 stylized = mix(sumi, vividAccent, keepColor);
     // Crisp, delicate Sumi-ink brush contours (guarded strictly off flames & far snow mist)
     float noFireEdge = 1.0 - max(smoothstep(0.82, 1.32, hdrMax), fireMask) * 0.96;

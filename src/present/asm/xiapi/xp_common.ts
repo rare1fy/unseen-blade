@@ -14,37 +14,37 @@ import { FloorGrid, FLOOR, type ShapePlan } from '../roomShape';
 import type { Group, Layout, Place, Rect } from '../types';
 import { XP, XP_MARK, frame, orient, faceOf, wp, capCol, fireLight, brazier, sackRow, crate, bollard, sunkBoat, markWater } from './xp_kit';
 
-/** Moody winter river-fortress atmosphere for 浮栈巷 (xp_lane): crisp cold slate dusk, dialed-back fog (fogD <= 0.015, mistA <= 0.08). */
+/** Crisp icy winter river-fortress atmosphere for 浮栈巷 (xp_lane): luminous frost-jade daylight haze & clear cold canals. */
 export const XP_LANE_MOOD: Mood = {
-  sky: true, bg: 0x202c38, fog: 0x30404e, fogD: 0.012,
-  hemiSky: 0x829ab2, hemiGround: 0x222c34, hemiI: 1.4,
-  moon: 0xc2d8ee, moonI: 2.15, key: 0xb2c6d8, keyI: 0.44,
-  earth: [0x1c2830, 0x1f2c34, 0x18232b], mist: 0x6e8294, mistA: 0.06,
-  skyTop: 0x141e2c, skyMid: 0x2a3a4a, skyHor: 0x5c7082,
-  skyDisc: [-0.32, 0.28, -1], skyDiscCol: [0.85, 0.92, 1.05], moonPos: [-8, 14, -9],
-  exposure: 1.28, bloomT: 1.3, glowK: 1.5,
+  sky: true, bg: 0x2c4052, fog: 0x46647a, fogD: 0.011,
+  hemiSky: 0xa6cee8, hemiGround: 0x425668, hemiI: 1.66,
+  moon: 0xdcf0ff, moonI: 2.55, key: 0x9ecae8, keyI: 0.72,
+  earth: [0x22323d, 0x263742, 0x1d2b35], mist: 0x84a8c0, mistA: 0.055,
+  skyTop: 0x1b2e42, skyMid: 0x3a5870, skyHor: 0x7ea2b8,
+  skyDisc: [-0.32, 0.28, -1], skyDiscCol: [0.92, 0.98, 1.12], moonPos: [-8, 15, -9],
+  exposure: 1.48, bloomT: 1.38, glowK: 1.45,
 };
 
-/** Brooding winter overcast steel-grey rampart mood for 湿马道 (xp_wall): crisp cold depth (fogD <= 0.015, mistA <= 0.08). */
+/** Luminous frost-steel rampart mood for 湿马道 (xp_wall): crisp icy winter sky & readable wet stone ramparts. */
 export const XP_WALL_MOOD: Mood = {
-  sky: true, bg: 0x242e38, fog: 0x364450, fogD: 0.013,
-  hemiSky: 0x889cb0, hemiGround: 0x242c34, hemiI: 1.44,
-  moon: 0xc6d8ea, moonI: 2.05, key: 0xb4c4d4, keyI: 0.42,
-  earth: [0x1c262e, 0x202a32, 0x18222a], mist: 0x768896, mistA: 0.065,
-  skyTop: 0x182230, skyMid: 0x303e4c, skyHor: 0x647686,
-  skyDisc: [0.22, 0.34, -1], skyDiscCol: [0.75, 0.82, 0.92], moonPos: [6, 15, -8],
-  exposure: 1.28, bloomT: 1.35, glowK: 1.48,
+  sky: true, bg: 0x304252, fog: 0x4a667c, fogD: 0.012,
+  hemiSky: 0xaccfe6, hemiGround: 0x44586a, hemiI: 1.68,
+  moon: 0xe0f2ff, moonI: 2.48, key: 0xa4cce6, keyI: 0.70,
+  earth: [0x22303c, 0x263642, 0x1d2a34], mist: 0x88aac0, mistA: 0.06,
+  skyTop: 0x1e3044, skyMid: 0x3e5a72, skyHor: 0x84a6bc,
+  skyDisc: [0.22, 0.34, -1], skyDiscCol: [0.85, 0.92, 1.04], moonPos: [6, 15, -8],
+  exposure: 1.48, bloomT: 1.40, glowK: 1.44,
 };
 
-/** Frozen twilight mood for 白门楼 (xp_gate boss): deep indigo-slate sky with strong moonlight & glowing lanterns (fogD <= 0.015, mistA <= 0.08). */
+/** Frozen twilight mood for 白门楼 (xp_gate boss): crisp crystalline frost-blue twilight with balanced boss-arena contrast. */
 export const XP_GATE_MOOD: Mood = {
-  sky: true, bg: 0x182230, fog: 0x283646, fogD: 0.014,
-  hemiSky: 0x7892ae, hemiGround: 0x1e2832, hemiI: 1.38,
-  moon: 0xc8dcf4, moonI: 2.35, key: 0xb6c8dc, keyI: 0.48,
-  earth: [0x18242c, 0x1c2830, 0x141f28], mist: 0x607488, mistA: 0.07,
-  skyTop: 0x101828, skyMid: 0x243448, skyHor: 0x52667a,
-  skyDisc: [-0.28, 0.36, -1], skyDiscCol: [0.95, 1.0, 1.15], moonPos: [-9, 14, -10],
-  exposure: 1.3, bloomT: 1.25, glowK: 1.6,
+  sky: true, bg: 0x1c2c3e, fog: 0x324a60, fogD: 0.013,
+  hemiSky: 0x84b0d4, hemiGround: 0x324254, hemiI: 1.38,
+  moon: 0xd6ecff, moonI: 2.25, key: 0x90bce0, keyI: 0.56,
+  earth: [0x1c2a36, 0x20303c, 0x182530], mist: 0x688aa4, mistA: 0.065,
+  skyTop: 0x122034, skyMid: 0x2a425c, skyHor: 0x60829c,
+  skyDisc: [-0.28, 0.36, -1], skyDiscCol: [0.95, 1.02, 1.15], moonPos: [-9, 15, -10],
+  exposure: 1.26, bloomT: 1.32, glowK: 1.52,
 };
 
 /** Clip/filter shallow puddles strictly to flat FLOOR cells (elevAt === 0, clear of pits/bridges/stones/solid/platforms/ramps). */
