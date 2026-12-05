@@ -1186,25 +1186,37 @@ export class ActShow {
     const ng = this.arena?.gates.find(g => g.along === 'x' && g.out[1] < 0);
     if (ng) lures.push({ x: ng.x, z: ng.z + 0.4, r: 3.0, every: 4.2, t: 1.4, sound: 'knock' });
     const rcx = (PLAY.x0 + PLAY.x1) / 2, rcz = (PLAY.z0 + PLAY.z1) / 2;
-    // lamps for the last frame, so it has somewhere to look beyond the yard's four braziers: a lantern either side of the gate,
-    // two on tall posts just beyond the north wall (where the ground there is clear — the lanterns stand above the wall), and a
-    // cold light high behind the gate that comes up with the moon (an edge on the gate roof and the roofs beyond)
-    let kicker: { l: THREE.PointLight; i: number } | undefined;
+    // lamps for the last frame, so the eye travels near to far (4 yard braziers + only 2 added PointLights = 6 total active
+    // warm lights, staying inside the mobile-high 6-light cap):
+    // - 2 voxel hanging lanterns flanking the north gate sharing 1 warm PointLight at the gate archway;
+    // - 3 voxel hanging lanterns with timber eaves-caps beyond the north wall sharing 1 warm PointLight washing the outer eaves.
+    const extraGlows: Array<{ meshes: THREE.Mesh[]; at: THREE.Vector3 }> = [];
     if (ng) {
-      const root = this.stage!.root;
-      for (const s of [-1, 1]) root.add(lantern(ng.x + s * (ng.w / 2 + 0.8), 2.5, ng.z + 0.78, { arm: [0, -0.5] }).g);
+      const root = this.stage!.root, gx = ng.w / 2 + 0.82;
+      const gL = lantern(ng.x - gx, 2.55, ng.z + 0.78, { arm: [0, -0.5], lightOff: [gx, 0.35, 0.55], lightI: 6.5, lightD: 12.5, lightDecay: 1.45 });
+      const gR = lantern(ng.x + gx, 2.55, ng.z + 0.78, { arm: [0, -0.5], noLight: true });
+      root.add(gL.g, gR.g);
+      extraGlows.push({ meshes: [gR.body], at: V3(ng.x + gx, 2.55, ng.z + 0.78) });
       try {
         const ray = new THREE.Raycaster(), down = V3(0, -1, 0); ray.far = 60;
         const topAt = (x: number, z: number) => { ray.set(V3(x, 40, z), down); const hit = ray.intersectObject(root, true)[0]; return hit ? hit.point.y : 0; };
-        for (const s of [-1, 1]) for (let d = 1.15; d <= 4.3; d += 0.35) {
-          const x = ng.x + s * 6.3, z = ng.z - d, y0 = topAt(x, z);
-          if (y0 > 1.4 || topAt(x, z + 0.3) > 1.4 || topAt(x + 0.3, z) > 1.4 || topAt(x - 0.3, z) > 1.4) continue;
-          root.add(lantern(x, 4.4, z + 0.55, { arm: [0, -0.55], pole: y0 }).g); break;
+        const outerSpots: Array<[number, number, number, boolean]> = [
+          [-5.6, 2.1, 4.45, false],   // left outer eave lantern (owns the 1 shared outer warm PointLight)
+          [ 5.3, 2.9, 4.85, true],    // right outer eave lantern (staggered higher & deeper)
+          [-9.2, 6.0, 5.35, true],    // far-left upper roofline lantern (emissive only, 4th depth layer)
+        ];
+        for (const [ox, d, ly, noL] of outerSpots) {
+          const x = ng.x + ox, z = ng.z - d, y0 = topAt(x, z);
+          const poleY = y0 > ly - 0.6 ? Math.max(0, ly - 1.4) : Math.min(y0, 0.6);
+          const lan = lantern(x, ly, z + 0.55, noL
+            ? { arm: [0, -0.55], pole: poleY, roof: true, scale: 1.2, noLight: true }
+            : { arm: [0, -0.55], pole: poleY, roof: true, scale: 1.25, lightOff: [-ox, 0.7, -1.0], lightI: 10.5, lightD: 24, lightDecay: 1.2 });
+          root.add(lan.g);
+          if (noL) extraGlows.push({ meshes: [lan.body], at: V3(x, ly, z + 0.55) });
         }
       } catch (e) { console.warn('[heard] no lanterns beyond the wall', e); }
-      const kl = new THREE.PointLight(0x9fc0ff, 0, 30, 1.1); kl.position.set(ng.x, 10.5, ng.z - 6); root.add(kl); kicker = { l: kl, i: 9 };
     }
-    const ho = this.heard = new HeardOpening({ root: this.stage!.root, lights: scene, pos: () => h.pos, cx: rcx, cz: rcz, lures, kicker });
+    const ho = this.heard = new HeardOpening({ root: this.stage!.root, lights: scene, pos: () => h.pos, cx: rcx, cz: rcz, lures, moonRimZ: ng ? ng.z + 1.1 : -11.5, extraGlows });
     this.heardWalk = true; this.heardGoalZ = stopZ;
     shot('act', () => this.camPose(), { cut: true, speed: 8 });
     this.timeline.card({ text: '七年后 · 许都冬', at: 0.6, hold: 2.4 });   // (bottom right: she is in the lower middle of this frame)
@@ -1225,9 +1237,9 @@ export class ActShow {
         const c = back(d); probe.position.set(c.pos[0], c.pos[1], c.pos[2]); probe.lookAt(c.look[0], c.look[1], c.look[2]); probe.updateMatrixWorld(true);
         if (jumpers.every(j => [0, 2.4].every(y => { const q = V3(j.from.x, y, j.from.z).project(probe); return Math.abs(q.x) < 0.8 && Math.abs(q.y) < 0.68; }))) { D = d; break; }
       }
-      // the whole village, for when it stands there: the same line up the lane, from above and beyond its south end — the yard
-      // with a fire in each corner, the walls, the houses behind them, her small in the middle of it; then in a little as they come
-      const estab = (k: number): CamKey => ({ pos: [rcx, 7.6 - 0.9 * k, PLAY.z1 + 13.5 - 5 * k] as V, look: [rcx, 1.6, rcz - 6] as V, fov: 46 });
+      // the whole village, for when it stands there: lower & slightly closer so the north gatehouse and layered village roofs beyond
+      // rise clearly into the upper half while all four yard braziers and Liu Bai frame cleanly below; then closes in as they vault
+      const estab = (k: number): CamKey => ({ pos: [rcx, 6.35 - 0.65 * k, PLAY.z1 + 11.9 - 4.2 * k] as V, look: [rcx, 1.72 - 0.15 * k, rcz - 8.0] as V, fov: 47 });
       // she stands, comes round to face up the lane, and her head turns to each of them as he is heard
       let headYaw = 0;
       const hark = (_t: number, dt: number) => {

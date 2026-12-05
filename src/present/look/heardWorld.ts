@@ -34,10 +34,15 @@ export const HEARDU = {
   uHeardGlow: { value: 1 },
   /** the people heard through the walls (pure red, drawn over everything): their brightness; 0 = none on screen */
   uHeardFig: { value: 0 },
+  /** crisp 1-art-pixel cold moonlight silhouette rim on the north gate & outer roofs (0 = off, 1 = full moon arrived) */
+  uMoonRim: { value: 0 },
+  /** world Z threshold north of which high roofs/walls catch the moonlight rim */
+  uMoonRimZ: { value: -11.5 },
 };
-export const HEARD_GLSL_DECL = `uniform float uHeard, uHeardSky, uHeardFar, uHeardGlow, uHeardFig; uniform sampler2D tHeard; uniform vec4 uHeardBox; uniform mat4 uHeardInvVP; uniform vec3 uHeardHero, uHeardCam;`;
+export const HEARD_GLSL_DECL = `uniform float uHeard, uHeardSky, uHeardFar, uHeardGlow, uHeardFig, uMoonRim, uMoonRimZ; uniform sampler2D tHeard; uniform vec4 uHeardBox; uniform mat4 uHeardInvVP; uniform vec3 uHeardHero, uHeardCam;`;
 /** in the final pass, on the graded linear colour (before the flash and sRGB). Reads c0 (the raw sample), col, vUv, tDepth */
 export const HEARD_GLSL_MAIN = `
+  float mhvis = 1.0;
   if (uHeard > 0.5) {
     float hz = texture2D(tDepth, vUv).x;
     vec4 hw = uHeardInvVP * vec4(vUv * 2.0 - 1.0, hz * 2.0 - 1.0, 1.0);
@@ -52,28 +57,29 @@ export const HEARD_GLSL_MAIN = `
         vec2 hh = hp.xz - uHeardHero.xy;
         if (hp.y > 0.05 && hp.y < 2.7 && dot(hh, hh) < uHeardHero.z) hvis = 1.0;   // (she herself: always there, never lit as a block)
         else {
-          // the course just laid is lit; the ring of the sound itself runs over the floor, heard or not
-          if (hvis > 0.5 && hc.g > 0.002 && hp.y > htop - uHeardBox.w - 0.02) hadd += vec3(0.18, 0.24, 0.36) * (hc.g * uHeardGlow);
+          // the course just laid is subtly lit (kept dimmer than the hero); the ring starts bright on beat 1 then immediately thins and dims
+          if (hvis > 0.5 && hc.g > 0.002 && hp.y > htop - uHeardBox.w - 0.02) hadd += vec3(0.095, 0.135, 0.215) * (hc.g * uHeardGlow);
           if (hc.b > 0.002 && hp.y < 0.24) {
-            // the ring: 240.. = the block the sound starts from, lit whole for its first beats; below that a thin line down the
+            // the ring: 240.. = the first beat (or the one great sweep), lit clearly; below that a thin dim echo line down the
             // middle of the cell — type (runs along x / along z / one of four corners) × 40 + brightness
             float lb = floor(hc.b * 255.0 + 0.5);
-            if (lb >= 240.0) hadd += vec3(0.20, 0.26, 0.38) * ((lb - 240.0) / 15.0);
+            if (lb >= 240.0) hadd += vec3(0.24, 0.32, 0.48) * ((lb - 240.0) / 15.0);
             else {
               float ty = floor(lb / 40.0), lv = (lb - ty * 40.0) / 39.0, on = 0.0;
               vec2 f = fract(huv * 160.0) - 0.5;
-              if (ty < 0.5) on = step(abs(f.y), 0.2);
-              else if (ty < 1.5) on = step(abs(f.x), 0.2);
+              if (ty < 0.5) on = step(abs(f.y), 0.095);
+              else if (ty < 1.5) on = step(abs(f.x), 0.095);
               else {
                 float sx = (ty < 2.5 || (ty > 3.5 && ty < 4.5)) ? 1.0 : -1.0, sz = ty < 3.5 ? 1.0 : -1.0;
-                on = max(step(abs(f.y), 0.2) * step(-0.2, f.x * sx), step(abs(f.x), 0.2) * step(-0.2, f.y * sz));
+                on = max(step(abs(f.y), 0.095) * step(-0.095, f.x * sx), step(abs(f.x), 0.095) * step(-0.095, f.y * sz));
               }
-              hadd += vec3(0.30, 0.38, 0.56) * (lv * on);
+              hadd += vec3(0.11, 0.15, 0.24) * (lv * on);
             }
           }
         }
       } else hvis = step(hp.y, uHeardFar);
     }
+    mhvis = hvis;
     // nothing here yet: a block on its way up may show in the gap — a dark slab one or two courses below its place
     if (hvis < 0.5) {
       vec3 hr = hp - uHeardCam;
@@ -82,13 +88,28 @@ export const HEARD_GLSL_MAIN = `
           float lv = float(k);
           vec2 q = (uHeardCam.xz + hr.xz * ((-lv * uHeardBox.w - uHeardCam.y) / hr.y) - uHeardBox.xy) * uHeardBox.z;
           if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 && abs(texture2D(tHeard, q).a - (1.0 - lv * 0.25)) < 0.06) {
-            hadd = k == 1 ? vec3(0.15, 0.20, 0.30) : vec3(0.07, 0.095, 0.145); break;
+            hadd = k == 1 ? vec3(0.095, 0.13, 0.20) : vec3(0.045, 0.065, 0.105); break;
           }
         }
       }
     }
     col = col * hvis + hadd;
     if (uHeardFig > 0.001 && c0.r > 0.8 && max(c0.g, c0.b) < c0.r * 0.16) col = vec3(1.0, 0.105, 0.075) * (c0.r * c0.r * uHeardFig);
+  }
+  if (uMoonRim > 0.001) {
+    float mhz = texture2D(tDepth, vUv).x;
+    if (mhz < 0.999995) {
+      vec4 mhw = uHeardInvVP * vec4(vUv * 2.0 - 1.0, mhz * 2.0 - 1.0, 1.0);
+      vec3 mhp = mhw.xyz / mhw.w;
+      if (mhp.z < uMoonRimZ && mhp.z > uMoonRimZ - 21.0 && mhp.y > 2.65 && mhp.y < 8.8) {
+        float mTop1 = step(0.08, (du - d0) / max(d0, 0.001));
+        float mdu2 = lin(texture2D(tDepth, vUv + vec2(0.0, 2.0 * st.y)).r);
+        float mTop2 = step(0.11, (mdu2 - d0) / max(d0, 0.001)) * 0.45;
+        float mRim = clamp(max(mTop1, mTop2), 0.0, 1.0);
+        float mDist = smoothstep(56.0, 34.0, d0);
+        col += vec3(0.27, 0.44, 0.78) * (mRim * mDist * mhvis * uMoonRim);
+      }
+    }
   }
 `;
 
@@ -176,8 +197,9 @@ export function heardUpdate(dt: number) {
     const p = pings[k]; p.r = Math.min(p.max, p.r + p.speed * dt);
     // (the ring is where it last stepped to: whole blocks out from the block she stands on)
     const side = p.chunk * C, rs = Math.floor(p.r / side) * side + side * 0.5;
-    // (the line: the block it starts from is lit whole while the ring is still on it; from there out it is thin and dims)
-    const u = p.r / p.max, first = rs <= side * 0.5 + 1e-4, lv = Math.round(39 * Math.min(1, p.line) * (1 - u * u)), a = first ? (p.line > 0 ? 240 + Math.round(15 * Math.min(1, p.line)) : 0) : lv;
+    // (the line: the block it starts from is bright on the first beat; from the second beat out it immediately thins and dims)
+    const u = p.r / p.max, first = rs <= side * 0.5 + 1e-4, fade = Math.pow(Math.max(0, 1 - u), 1.85);
+    const lv = Math.round(39 * Math.min(1, p.line) * fade), a = first ? (p.line > 0 ? 240 + Math.round(15 * Math.min(1, p.line)) : 0) : lv;
     const pcx = (Math.floor((p.x - x0) / side) + 0.5) * side + x0, pcz = (Math.floor((p.z - z0) / side) + 0.5) * side + z0;
     const ix0 = Math.max(0, Math.floor((pcx - rs - x0) / C) - 1), ix1 = Math.min(N - 1, Math.ceil((pcx + rs - x0) / C) + 1);
     const iz0 = Math.max(0, Math.floor((pcz - rs - z0) / C) - 1), iz1 = Math.min(N - 1, Math.ceil((pcz + rs - z0) / C) + 1);
