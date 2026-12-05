@@ -1,0 +1,37 @@
+[
+ {
+  "waitFor": "window.__dhready && window.__dh && window.__dh.act",
+  "ms": 180000
+ },
+ {
+  "wait": 4000
+ },
+ {
+  "eval": "(__dh.quality(\"mid\"), 1)"
+ },
+ {
+  "eval": "(() => { const L = window.__lf = { long: [], samples: [], last: performance.now() }; const tick = () => { const now = performance.now(), d = now - L.last; L.last = now; if (d > 50) { const a = __dh.act(); L.long.push([Math.round(now), Math.round(d), a.phase, a.region, a.room, __dh.gfx().renderer.info.programs.length]); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); setInterval(() => { const a = __dh.act(), s = __dh.stats(), r = __dh.gfx().renderer; L.samples.push([Math.round(performance.now()), a.phase, a.region, a.room, s.ms, s.logic, s.render, s.calls, Math.round(performance.memory.usedJSHeapSize / 1048576), r.info.memory.geometries, r.info.memory.textures, r.info.programs.length, __dh.quality().tier]); }, 2000); return 1; })()"
+ },
+ {
+  "cpu": 4
+ },
+ {
+  "wait": 3000
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; const r = __dh.region(0, 1, \"fight\"); __dh.bot(true); return JSON.stringify(r).slice(0,80); })()"
+ },
+ {
+  "wait": 150000
+ },
+ {
+  "cpu": 1
+ },
+ {
+  "json": "({ long: __lf.long, samples: __lf.samples, kills: __dh.act().kills, errs: (window.__simErrors||[]).slice(0,5) })",
+  "file": "hitch.json"
+ },
+ {
+  "shot": "end"
+ }
+]

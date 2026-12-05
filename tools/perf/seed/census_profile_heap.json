@@ -1,0 +1,114 @@
+[
+ {
+  "waitFor": "window.__dhready && window.__dh && window.__dh.act",
+  "ms": 120000
+ },
+ {
+  "json": "({ readyAt: Math.round(performance.now()), heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), q: __dh.quality(), dpr: __dh.gfx().renderer.getPixelRatio(), rt: [__dh.gfx().post.rt.width, __dh.gfx().post.rt.height] })",
+  "file": "boot.json"
+ },
+ {
+  "eval": "(window.__hs = [], setInterval(() => __hs.push([Math.round(performance.now()), performance.memory.usedJSHeapSize]), 200), 1)"
+ },
+ {
+  "wait": 7000
+ },
+ {
+  "json": "(() => { const s = __dh.worldScene(); const by = {}; let n = 0, vis = 0, meshes = 0; s.traverse(o => { n++; }); s.traverseVisible(o => { vis++; if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { meshes++; const k = (o.name || \"\") + \"|\" + ((o.parent && o.parent.name) || \"\") + \"|\" + (o.geometry && o.geometry.type) + \"|\" + (o.material && (o.material.name || o.material.type)); by[k] = (by[k] || 0) + 1; } }); const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 16); const r = __dh.gfx().renderer; return { t: Math.round(performance.now()), n, vis, meshes, top, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, stats: __dh.stats(), heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), q: __dh.quality().tier, phase: __dh.act().phase }; })()",
+  "file": "yard_census.json"
+ },
+ {
+  "shot": "yard"
+ },
+ {
+  "profStart": 250
+ },
+ {
+  "wait": 6000
+ },
+ {
+  "profStop": "yard.cpuprofile"
+ },
+ {
+  "json": "(async () => { const p = await __dh.perf(180); return { perf: p, stats: __dh.stats() }; })()",
+  "file": "yard_perf.json"
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; const r = __dh.region(0, 1, \"fight\"); __dh.bot(true); return JSON.stringify(r); })()"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"fight\"",
+  "ms": 60000
+ },
+ {
+  "wait": 5000
+ },
+ {
+  "json": "(() => { const s = __dh.worldScene(); const by = {}; let n = 0, vis = 0, meshes = 0; s.traverse(o => { n++; }); s.traverseVisible(o => { vis++; if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { meshes++; const k = (o.name || \"\") + \"|\" + ((o.parent && o.parent.name) || \"\") + \"|\" + (o.geometry && o.geometry.type) + \"|\" + (o.material && (o.material.name || o.material.type)); by[k] = (by[k] || 0) + 1; } }); const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 16); const r = __dh.gfx().renderer; return { t: Math.round(performance.now()), n, vis, meshes, top, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, stats: __dh.stats(), heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), q: __dh.quality().tier, phase: __dh.act().phase }; })()",
+  "file": "r1_census.json"
+ },
+ {
+  "shot": "r1"
+ },
+ {
+  "profStart": 250
+ },
+ {
+  "wait": 8000
+ },
+ {
+  "profStop": "r1.cpuprofile"
+ },
+ {
+  "json": "(async () => { const p = await __dh.perf(180); return { perf: p, stats: __dh.stats() }; })()",
+  "file": "r1_perf.json"
+ },
+ {
+  "eval": "(() => { const a = __dh.act(); a.god = true; __dh.bot(false); const r = a.jumpRegion(1, 2, \"fight\", \"north\"); return JSON.stringify(r); })()"
+ },
+ {
+  "waitFor": "__dh.act().phase === \"fight\"",
+  "ms": 60000
+ },
+ {
+  "wait": 3000
+ },
+ {
+  "json": "(() => { const s = __dh.worldScene(); const by = {}; let n = 0, vis = 0, meshes = 0; s.traverse(o => { n++; }); s.traverseVisible(o => { vis++; if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { meshes++; const k = (o.name || \"\") + \"|\" + ((o.parent && o.parent.name) || \"\") + \"|\" + (o.geometry && o.geometry.type) + \"|\" + (o.material && (o.material.name || o.material.type)); by[k] = (by[k] || 0) + 1; } }); const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 16); const r = __dh.gfx().renderer; return { t: Math.round(performance.now()), n, vis, meshes, top, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, stats: __dh.stats(), heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), q: __dh.quality().tier, phase: __dh.act().phase }; })()",
+  "file": "n2_t03.json"
+ },
+ {
+  "wait": 7000
+ },
+ {
+  "json": "(() => { const s = __dh.worldScene(); const by = {}; let n = 0, vis = 0, meshes = 0; s.traverse(o => { n++; }); s.traverseVisible(o => { vis++; if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { meshes++; const k = (o.name || \"\") + \"|\" + ((o.parent && o.parent.name) || \"\") + \"|\" + (o.geometry && o.geometry.type) + \"|\" + (o.material && (o.material.name || o.material.type)); by[k] = (by[k] || 0) + 1; } }); const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 16); const r = __dh.gfx().renderer; return { t: Math.round(performance.now()), n, vis, meshes, top, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, stats: __dh.stats(), heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), q: __dh.quality().tier, phase: __dh.act().phase }; })()",
+  "file": "n2_t10.json"
+ },
+ {
+  "wait": 10000
+ },
+ {
+  "json": "(() => { const s = __dh.worldScene(); const by = {}; let n = 0, vis = 0, meshes = 0; s.traverse(o => { n++; }); s.traverseVisible(o => { vis++; if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { meshes++; const k = (o.name || \"\") + \"|\" + ((o.parent && o.parent.name) || \"\") + \"|\" + (o.geometry && o.geometry.type) + \"|\" + (o.material && (o.material.name || o.material.type)); by[k] = (by[k] || 0) + 1; } }); const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 16); const r = __dh.gfx().renderer; return { t: Math.round(performance.now()), n, vis, meshes, top, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, stats: __dh.stats(), heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), q: __dh.quality().tier, phase: __dh.act().phase }; })()",
+  "file": "n2_t20.json"
+ },
+ {
+  "shot": "n2_t20"
+ },
+ {
+  "profStart": 250
+ },
+ {
+  "wait": 5000
+ },
+ {
+  "profStop": "n2.cpuprofile"
+ },
+ {
+  "json": "(() => { const s = __dh.worldScene(); const by = {}; let n = 0, vis = 0, meshes = 0; s.traverse(o => { n++; }); s.traverseVisible(o => { vis++; if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { meshes++; const k = (o.name || \"\") + \"|\" + ((o.parent && o.parent.name) || \"\") + \"|\" + (o.geometry && o.geometry.type) + \"|\" + (o.material && (o.material.name || o.material.type)); by[k] = (by[k] || 0) + 1; } }); const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 16); const r = __dh.gfx().renderer; return { t: Math.round(performance.now()), n, vis, meshes, top, mem: Object.assign({}, r.info.memory), programs: r.info.programs.length, stats: __dh.stats(), heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), q: __dh.quality().tier, phase: __dh.act().phase }; })()",
+  "file": "n2_t26.json"
+ },
+ {
+  "json": "__hs",
+  "file": "heap.json"
+ }
+]
