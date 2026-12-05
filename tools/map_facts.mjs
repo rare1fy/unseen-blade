@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { checkLevelRules } from '../src/present/asm/levelRules.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -112,6 +113,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       process.exit(1);
     }
     console.log(formatMapFacts(m));
+    const rep = checkLevelRules(m);
+    const fmt = (ok, detail) => (ok ? 'PASS' : `FAIL(${detail})`);
+    console.log(
+      `rules: R5=${fmt(rep.r5.pass, `${rep.r5.violations.length}处`)} ` +
+      `R6=${fmt(rep.r6.pass, `${rep.r6.violations.length}片`)} ` +
+      `R7=${fmt(rep.r7.pass, `${rep.r7.mirrored}/${rep.r7.total}=${Math.round(rep.r7.ratio * 100)}%`)}`
+    );
   } else {
     const maps = loadMaps();
     for (const m of maps) console.log(formatMapFacts(m));
