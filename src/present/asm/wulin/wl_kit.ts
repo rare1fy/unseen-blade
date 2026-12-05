@@ -14,52 +14,52 @@ export { smoke };
  *  and a weak moon for the shadows; the warm light comes from the fires on the water and the lanterns (point lights), and a red-brown
  *  glow along the horizon where the fleet burns. (Wulin locales set seasons: ['winter'], noSnow: true, noLeaves: true.) */
 export const WL_MOOD: Mood = {
-  // (T4 场景观感 12-05: 原来月光 2.3、火光补光只有 0.5，甲板被冷光照成青灰，和下邳的湿石板分不开。乌林的主光应该是江上烧着的船：
-  //  火光（key，暖橙、从镜头一侧来、不投影）提到 3.8，月亮压到 1.4 只管冷色的影子；甲板读成火光下的暖褐木色，水仍是黑的。)
-  sky: true, bg: 0x0c0e16, fog: 0x1c1a20, fogD: 0.02, hemiSky: 0x56608a, hemiGround: 0x5a3a26, hemiI: 1.5, moon: 0x8a9cc8, moonI: 1.4, key: 0xff8c40, keyI: 3.8,
-  earth: [0x0e161e, 0x101822, 0x0c141c], mist: 0x5a3a30, mistA: 0.07, skyTop: 0x06080e, skyMid: 0x1a1420, skyHor: 0x6a2e1e, skyDisc: [0.2, 0.08, -1], skyDiscCol: [0.9, 0.42, 0.22],
-  exposure: 1.5, bloomT: 1.05, glowK: 1.8, moonPos: [-7, 14, -8],
+  // (T4 场景观感返工 12-05: 乌林回归「江夜冷底 · 局域火光池」，与洛阳整城火海彻底分开：
+  //  冷月光 + 适度冷色正面补光把深色湿木甲板托到可读明度，黑蓝江水沉底，暖橙只留在火盆 / 船火周围一圈圈光池里。)
+  sky: true, bg: 0x080d18, fog: 0x121b2c, fogD: 0.02, hemiSky: 0x647eae, hemiGround: 0x243046, hemiI: 1.65, moon: 0xa2c0f2, moonI: 2.35, key: 0x88a4d0, keyI: 1.45,
+  earth: [0x091320, 0x0b1624, 0x08111c], mist: 0x2c3c56, mistA: 0.07, skyTop: 0x050812, skyMid: 0x10182a, skyHor: 0x50281e, skyDisc: [0.2, 0.08, -1], skyDiscCol: [0.85, 0.40, 0.22],
+  exposure: 1.48, bloomT: 1.05, glowK: 1.85, moonPos: [-7, 14, -8],
 };
 
 /** Weather-responsive Wulin night mood: preserves the Chibi burning-fleet night identity while giving mist / rain / storm / embers distinct atmosphere */
 export function wulinMood(weather: WeatherId = 'clear', kind: 'dock' | 'camp' | 'tower' = 'dock'): Mood {
   const m: Mood = {
     ...WL_MOOD,
-    earth: kind === 'camp' ? [0x24201a, 0x28241e, 0x201c17] : [...WL_MOOD.earth],
+    earth: kind === 'camp' ? [0x1c2224, 0x202628, 0x181e20] : [...WL_MOOD.earth],
     skyDisc: [...(WL_MOOD.skyDisc ?? [0.2, 0.08, -1])] as [number, number, number],
-    skyDiscCol: [...(WL_MOOD.skyDiscCol ?? [0.9, 0.42, 0.22])] as [number, number, number],
+    skyDiscCol: [...(WL_MOOD.skyDiscCol ?? [0.85, 0.40, 0.22])] as [number, number, number],
     moonPos: [...(WL_MOOD.moonPos ?? [-7, 14, -8])] as [number, number, number],
   };
   if (kind === 'tower') {
-    m.skyHor = 0x7e3420; m.skyDiscCol = [1.0, 0.48, 0.24]; m.mist = 0x6a3c2c;
+    m.skyHor = 0x6a2e1e; m.skyDiscCol = [0.95, 0.44, 0.22]; m.mist = 0x483840;
   }
   if (weather === 'mist') {
-    m.bg = 0x121822; m.fog = 0x283240; m.fogD = 0.028;
-    m.hemiSky = 0x6a7896; m.hemiGround = 0x4c3a2c; m.hemiI = 1.55;
-    m.moon = 0x9eb2d4; m.moonI = 1.5; m.keyI = 2.9;
-    m.mist = 0x5c687c; m.mistA = 0.14;
-    m.skyMid = 0x222836; m.skyHor = 0x5a4c50; m.skyDiscCol = [0.65, 0.48, 0.42];
+    m.bg = 0x0c1420; m.fog = 0x1e2c3e; m.fogD = 0.026;
+    m.hemiSky = 0x6e84a8; m.hemiGround = 0x2a3648; m.hemiI = 1.6;
+    m.moon = 0xa2bce0; m.moonI = 2.0; m.key = 0x8ca6cc; m.keyI = 1.4;
+    m.mist = 0x485c74; m.mistA = 0.14;
+    m.skyMid = 0x182234; m.skyHor = 0x44404a; m.skyDiscCol = [0.55, 0.44, 0.42];
   } else if (weather === 'rain') {
-    m.bg = 0x0a0d16; m.fog = 0x181e2a; m.fogD = 0.026;
-    m.hemiSky = 0x4a5878; m.hemiGround = 0x3e3028; m.hemiI = 1.5;
-    m.moon = 0x8094bc; m.moonI = 1.55; m.key = 0xff9654; m.keyI = 2.6;
-    m.mist = 0x3e485a; m.mistA = 0.11;
-    m.skyTop = 0x05070e; m.skyMid = 0x141826; m.skyHor = 0x462a28; m.skyDiscCol = [0.46, 0.3, 0.24];
-    m.exposure = 1.55;
-  } else if (weather === 'storm') {
-    m.bg = 0x070a12; m.fog = 0x121824; m.fogD = 0.032;
-    m.hemiSky = 0x3e4c6c; m.hemiGround = 0x362a24; m.hemiI = 1.45;
-    m.moon = 0x7488b4; m.moonI = 1.35; m.key = 0xff8c48; m.keyI = 2.4;
-    m.mist = 0x303a4e; m.mistA = 0.14;
-    m.skyTop = 0x04060c; m.skyMid = 0x101422; m.skyHor = 0x3c2224; m.skyDiscCol = [0.34, 0.24, 0.22];
+    m.bg = 0x070c16; m.fog = 0x141d2c; m.fogD = 0.024;
+    m.hemiSky = 0x526890; m.hemiGround = 0x222c3c; m.hemiI = 1.55;
+    m.moon = 0x8aa4d0; m.moonI = 2.1; m.key = 0x7e98c0; m.keyI = 1.45;
+    m.mist = 0x324258; m.mistA = 0.11;
+    m.skyTop = 0x040710; m.skyMid = 0x101828; m.skyHor = 0x362a30; m.skyDiscCol = [0.42, 0.30, 0.28];
     m.exposure = 1.52;
+  } else if (weather === 'storm') {
+    m.bg = 0x050912; m.fog = 0x0f1726; m.fogD = 0.030;
+    m.hemiSky = 0x465c84; m.hemiGround = 0x1e2636; m.hemiI = 1.5;
+    m.moon = 0x7c96c8; m.moonI = 1.9; m.key = 0x7690b8; m.keyI = 1.4;
+    m.mist = 0x28364e; m.mistA = 0.14;
+    m.skyTop = 0x03060e; m.skyMid = 0x0d1424; m.skyHor = 0x30242c; m.skyDiscCol = [0.32, 0.24, 0.24];
+    m.exposure = 1.5;
   } else if (weather === 'embers') {
-    m.bg = 0x120c10; m.fog = 0x281a18; m.fogD = 0.024;
-    m.hemiSky = 0x6a5872; m.hemiGround = 0x5c3622; m.hemiI = 1.7;
-    m.moon = 0xb49ea8; m.moonI = 1.65; m.key = 0xff9244; m.keyI = 4.2;
-    m.mist = 0x783e26; m.mistA = 0.12;
-    m.skyTop = 0x0a070d; m.skyMid = 0x2c181c; m.skyHor = 0x983a1e; m.skyDiscCol = [1.15, 0.54, 0.24];
-    m.exposure = 1.62;
+    m.bg = 0x0c0e18; m.fog = 0x1c1c28; m.fogD = 0.022;
+    m.hemiSky = 0x6c7298; m.hemiGround = 0x34323c; m.hemiI = 1.7;
+    m.moon = 0xa8b4d8; m.moonI = 2.15; m.key = 0xa4a6bc; m.keyI = 1.55;
+    m.mist = 0x583c36; m.mistA = 0.11;
+    m.skyTop = 0x070812; m.skyMid = 0x1e1828; m.skyHor = 0x863620; m.skyDiscCol = [1.05, 0.48, 0.22];
+    m.exposure = 1.54;
   }
   return m;
 }
@@ -67,20 +67,20 @@ export function wulinMood(weather: WeatherId = 'clear', kind: 'dock' | 'camp' | 
 /** the water mark: floor cells painted this colour at y = −1 are carved into a water channel by carveWater (as 麦田's ditches) */
 export const WATER_MARK = 0x0a1a2a;
 export const WL = {
-  water: 0x162836, waterL: 0x344a5a, bed: 0x101418,
-  deck: 0x5a4432, deckD: 0x46342a, deckL: 0x6e5440, deckJ: 0x2e221a, plank: 0x624a36,
-  /** T4（12-05）：火光映照的风化暖褐战船甲板（提亮一档半，灰度下暗甲敌人与甲板至少差两档，江水仍黑） */
-  old: 0x88755f, oldD: 0x6f5f4d, oldL: 0x9b876e, oldJ: 0x4e4237,
-  /** the tower ship's top deck: new planks, oiled honey-red */
-  oil: 0x8a5a36, oilD: 0x74482a, oilL: 0x9c6a40, oilJ: 0x3e2618,
-  tar: 0x2a2220, tarL: 0x3e322a, wood: 0x6e5238, woodD: 0x4a3622, woodL: 0x8e6e4c,
-  red: 0x8a2a22, redD: 0x621c18, redL: 0xa83a2c, black: 0x221e20,
+  water: 0x0d1e32, waterL: 0x26405c, bed: 0x080f18,
+  deck: 0x4c5460, deckD: 0x3a414c, deckL: 0x5e6774, deckJ: 0x262c34, plank: 0x545d6a,
+  /** T4（12-05 返工）：江夜月光下的深色湿木战船甲板（冷月映暗湿木纹，不偏青不偏橙，由火盆/船火局域光池染暖） */
+  old: 0x5f5a57, oldD: 0x4a4645, oldL: 0x6f6965, oldJ: 0x2c292b,
+  /** the tower ship's top deck: damp oiled planks (dark warm walnut under cold moon so fire braziers pop) */
+  oil: 0x62544a, oilD: 0x4e423a, oilL: 0x746558, oilJ: 0x2c2420,
+  tar: 0x222226, tarL: 0x36363c, wood: 0x5c4a3c, woodD: 0x3e3228, woodL: 0x78624e,
+  red: 0x8a2a22, redD: 0x621c18, redL: 0xa83a2c, black: 0x201e22,
   canvas: 0xb4ae9c, canvasD: 0x948e7e, canvasL: 0xc8c2b0, rope: 0x9a8058, ropeD: 0x7a6440,
   iron: 0x4a4f5a, ironD: 0x30343c, ironL: 0x6e7480,
-  // (T4: 大营江滩湿泥——比黄巾黄土偏灰偏暗，但灰度上能把深色敌人和预警衬出来)
-  earth: 0x82735f, earthD: 0x6b5e4d, earthL: 0x94846d, mud: 0x564a3c, reed: 0x8a8a5a, reedD: 0x6a6a44,
-  fire: 0xff8a30, fireL: 0xffc060, ember: 0xd85a20, char: 0x2a2220, charL: 0x3e3430, ash: 0x5a524a,
-  lamp: 0xffb050, paper: 0xe8dcc0, white: 0xe8e0d0,
+  // (T4 返工: 大营江滩湿泥——冷夜湿泥底色，暗甲敌人清晰分离，火盆周围投出暖橙光池)
+  earth: 0x606664, earthD: 0x4b5150, earthL: 0x707774, mud: 0x3c4344, reed: 0x687258, reedD: 0x4e5842,
+  fire: 0xff8a30, fireL: 0xffc45c, ember: 0xe05a1e, char: 0x242020, charL: 0x383230, ash: 0x54504c,
+  lamp: 0xffb852, paper: 0xe8dcc0, white: 0xe8e0d0,
 };
 export const frame = (w: W, x: number, z: number, r = 0) => loc(w, M(x), M(z), r);
 /** lift a local box writer vertically by `dy` cells so deck/platform structures stand cleanly on top */

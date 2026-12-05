@@ -6,22 +6,20 @@ import { AREA, M, type W } from '../../scenes/props';
 import { loc, locM, type Bx, type P3 } from '../../scenes/k_village';
 
 export const CX = {
-  brickD: 0x4c4e54, plaster: 0xdcd8cc, plasterD: 0xbcb8ac, ink: 0x1c1a20, inkL: 0x2c2a30,
-  tile: 0x34363c, tileD: 0x26282c, tileL: 0x4a4c54,
-  red: 0x7a2420, redD: 0x581a18, wood: 0x4a3626, woodD: 0x34261c,
-  stone: 0x8a8a8e, stoneD: 0x6c6c72, stoneL: 0xa4a4a8, bronze: 0x7a6a3a, bronzeD: 0x5a4c28, bronzeL: 0xa48c4e,
-  plum: 0x3a2a26, plumD: 0x261c18, blossom: 0xd84a5a, blossomL: 0xf08090, bamboo: 0x4a6a4a, bambooD: 0x34503a, bambooL: 0x6a8a5a,
-  snow: 0xc8d0dc, steel: 0xd8dee8, steelD: 0x8a92a0, jade: 0x7a9a88, gold: 0xc89e48,
+  brickD: 0x4c4e54, plaster: 0xe6e0d4, plasterD: 0xc6bfb2, ink: 0x1c1a20, inkL: 0x2c2a30,
+  tile: 0x30333a, tileD: 0x22252b, tileL: 0x484b54,
+  red: 0xc23026, redD: 0x8e1e18, wood: 0x4a3626, woodD: 0x34261c,
+  stone: 0x8c8f96, stoneD: 0x6c7078, stoneL: 0xa8acb2, bronze: 0x8a763e, bronzeD: 0x62522a, bronzeL: 0xb89a50,
+  plum: 0x362420, plumD: 0x221614, blossom: 0xe4364a, blossomL: 0xfc6c7c, bamboo: 0x4a6a4a, bambooD: 0x34503a, bambooL: 0x6a8a5a,
+  snow: 0xe0e7f0, steel: 0xd8dee8, steelD: 0x8a92a0, jade: 0x7a9a88, gold: 0xd6a844,
 };
-/** T4 场景观感（12-05）：崔府的光。原来用通用的「雪夜」，全场只有一层冷蓝的月光，白粉墙、朱柱、石坪、屋瓦全压成一片蓝灰，
- *  和下邳分不开。改成「深宅雪夜 · 灯火为主」：檐下一排排灯笼和亮着的窗是主光（暖、从镜头这一侧照进来，不投影——mood.key），
- *  月亮只管冷色的影子和雪的反光；地上的雪把暖光弹回墙面（hemiGround）。夜还是夜：天、雾、远处照旧是深靛色。
- *  手机中 / 低画质只有一两盏点光，所以这层暖光必须由方向光给，不能指望点光。 */
+/** T4 场景观感（12-05 返工）：崔府「深宅、暖灯、红白」高对比雪夜：
+ *  明净冷月衬出白雪与白粉墙，暖黄灯火正面补光让朱漆柱门栏与檐下暖灯笼鲜明跳出，与下邳青灰寒水彻底分开。 */
 export const CX_NIGHT: Partial<Mood> = {
-  bg: 0x10121c, fog: 0x1e2230, fogD: 0.021,
-  hemiSky: 0x8090b8, hemiGround: 0x8c8478, hemiI: 1.55,
-  moon: 0xaec4f2, moonI: 2.0, key: 0xffb070, keyI: 2.4,
-  mist: 0x4a4c66, mistA: 0.05, exposure: 1.22, bloomT: 1.05,
+  bg: 0x0e111e, fog: 0x1c2030, fogD: 0.020,
+  hemiSky: 0x8696c0, hemiGround: 0x988874, hemiI: 1.55,
+  moon: 0xb6ccf8, moonI: 2.05, key: 0xffb874, keyI: 2.35,
+  mist: 0x4a4c66, mistA: 0.045, exposure: 1.24, bloomT: 1.05,
 };
 export const frame = (w: W, x: number, z: number, r = 0) => loc(w, M(x), M(z), r);
 /** lift a local box writer vertically by `dy` cells so columns, bamboo & furniture stand cleanly on terraces */

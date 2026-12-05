@@ -179,7 +179,7 @@ function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
     const apron = z < main.z0 + 3.1 || (ez ? ez.doorway(x, z) : false);
     const wet = (ez && (ez.pit(x, z) === 1 || ez.band(x, z, 1, 1, 8) || ez.corner(x, z, 3))) || x < main.x0 + 2.4 || x > main.x1 - 2.4;
     const body = wet ? WL.oldD : apron ? WL.oldL : WL.old;
-    const col = deckBoard(X, Z, 44, body, wet ? 0x524538 : 0x625444);
+    const col = deckBoard(X, Z, 44, body, wet ? WL.oldJ : 0x38404c);
     const edge = !rects.some(q => inR(q, x + CELL, z) && inR(q, x - CELL, z) && inR(q, x, z + CELL) && inR(q, x, z - CELL));
     w.set(X, -1, Z, edge ? WL.tar : col);
   }

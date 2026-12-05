@@ -503,13 +503,29 @@ export function wallPiece(box: B, st: WallStyle, along: 'x' | 'z', a0: number, a
       for (const y of [5, h - 4]) bx(p0, y, b0, p1, y, b1, P.rope);
     }
   } else {
-    // wp/regB 崔府: a whitewashed garden wall on a dark brick footing, a black tiled coping in two tiers (a stepped eave both sides)
-    const P = PAL.plaster;
+    // wp/regB + T4 返工 崔府: 白粉高墙 + 朱漆廊柱与朱栏腰带 + 黑瓦覆雪压顶（一眼「深宅红白」）
+    const P = PAL.plaster, RED = 0xc23026, REDD = 0x8e1e18, SNOW = 0xe0e7f0;
     for (const [p0, p1, h] of segs) {
       bx(p0, 0, b0, p1, 3, b1, P.foot); for (let a = p0 + 3; a <= p1; a += 6) bx(a, 1, b0, a, 2, b1, P.footD);
       bx(p0, 4, b0, p1, h, b1, P.body); bx(p0, 4, b0, p1, 4, b1, P.bodyD);
-      if (h === H) { bx(p0, h + 1, b0 - 2, p1, h + 1, b1 + 2, P.capD); bx(p0, h + 2, b0 - 1, p1, h + 3, b1 + 1, P.cap); bx(p0, h + 4, b0 + 1, p1, h + 4, b1 - 1, P.capL); for (let a = p0 + 1; a <= p1; a += 3) bx(a, h + 1, b0 - 2, a, h + 1, b0 - 2, P.capL); }
-      else bx(p0, h, b0, p1, h, b1, P.bodyD);
+      // 朱漆腰栏与檐枋（内外立面均可见，战斗屋一眼红白）
+      bx(p0, 5, b0, p1, 6, b1, REDD);
+      bx(p0, 7, b0, p1, 8, b1, RED);
+      if (h >= 24) {
+        bx(p0, h - 2, b0, p1, h, b1, RED);
+        bx(p0, h - 3, b0, p1, h - 3, b1, REDD);
+      }
+      // 韵律朱漆立柱（每隔 22 格一根 3 格宽朱柱）
+      for (let a = p0 + 4; a <= p1 - 4; a += 22) {
+        const a1 = Math.min(p1, a + 2);
+        bx(a, 4, b0, a1, h, b1, RED);
+      }
+      if (h === H) {
+        bx(p0, h + 1, b0 - 2, p1, h + 1, b1 + 2, P.capD);
+        bx(p0, h + 2, b0 - 1, p1, h + 3, b1 + 1, P.cap);
+        bx(p0, h + 4, b0 + 1, p1, h + 4, b1 - 1, SNOW);
+        for (let a = p0 + 1; a <= p1; a += 3) bx(a, h + 1, b0 - 2, a, h + 1, b0 - 2, P.capL);
+      } else bx(p0, h, b0, p1, h, b1, SNOW);
     }
   }
 }
@@ -520,7 +536,7 @@ export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number,
   // across the wall: the wall's own band
   const b0 = along === 'x' ? M(PLAY.z0) - Gp - T : (g.out[0] < 0 ? M(PLAY.x0) - Gp - T : M(PLAY.x1) + Gp), b1 = b0 + T - 1;
   const bx = (p0: number, y0: number, q0: number, p1: number, y1: number, q1: number, col: number) => along === 'x' ? box(p0, y0, q0, p1, y1, q1, col) : box(q0, y0, p0, q1, y1, p1, col);
-  const ext = ARENA_STYLES[st]?.post, post = ext?.[0] ?? (st === 'brick' ? PAL.red : st === 'plaster' ? 0x2a2a30 : PAL.wood), postD = ext?.[1] ?? (st === 'brick' ? PAL.redD : st === 'plaster' ? 0x1a1a20 : PAL.woodD), postL = ext?.[2] ?? (st === 'brick' ? PAL.redL : st === 'plaster' ? 0x3e3e46 : PAL.woodL);
+  const ext = ARENA_STYLES[st]?.post, post = ext?.[0] ?? (st === 'brick' ? PAL.red : st === 'plaster' ? 0xc23026 : PAL.wood), postD = ext?.[1] ?? (st === 'brick' ? PAL.redD : st === 'plaster' ? 0x8e1e18 : PAL.woodD), postL = ext?.[2] ?? (st === 'brick' ? PAL.redL : st === 'plaster' ? 0xdc4436 : PAL.woodL);
   const PH = Math.max(35, M(wallHOverride ?? wallHOf(st)) + 7), m0 = Math.floor((b0 + b1) / 2) - 2, m1 = m0 + 4;   // thick Han timber gatehouse
   const warmGate = st === 'earth' || st === 'wattle';
   const stC = warmGate ? PAL.earth.base : PAL.stone, stD = warmGate ? PAL.earth.baseD : PAL.stoneD, stL = warmGate ? PAL.earth.baseL : PAL.stoneL;
@@ -574,13 +590,14 @@ export function gateFrame(box: B, st: WallStyle, g: Gate, T: number, Gp: number,
     bx(cA + 2, PH - 13, qf, cA + 4, PH - 12, qf, 0xa4821e);
     bx(cA, PH - 10, qf, cA, PH - 5, qf, 0xa4821e);
   }
-  if (!g.open) {   // heavy double plank doors with iron cross-straps and bronze knockers
+  if (!g.open) {   // heavy double plank doors with iron cross-straps and bronze knockers (plaster = 崔府朱漆铜钉大门)
     const d0 = cA - half, d1 = cA + half;
-    bx(d0, 0, m0 + 1, d1, PH - 3, m1 - 1, PAL.woodD);
-    for (let a = d0 + 2; a < d1; a += 4) bx(a, 1, m0 + 1, a + 2, PH - 4, m1 - 1, PAL.wood);
-    for (const y of [7, 17, 26]) bx(d0, y, m0, d1, y + 1, m1, PAL.ironD);
-    bx(cA, 1, m0, cA, PH - 4, m1, PAL.woodD);
-    for (const s of [-1, 1]) bx(cA + s * 4, 13, m1, cA + s * 4 + s, 15, m1, PAL.bronzeL);
+    const isCui = st === 'plaster';
+    bx(d0, 0, m0 + 1, d1, PH - 3, m1 - 1, isCui ? 0x8e1e18 : PAL.woodD);
+    for (let a = d0 + 2; a < d1; a += 4) bx(a, 1, m0 + 1, a + 2, PH - 4, m1 - 1, isCui ? 0xc23026 : PAL.wood);
+    for (const y of [7, 17, 26]) bx(d0, y, m0, d1, y + 1, m1, isCui ? 0x8e1e18 : PAL.ironD);
+    bx(cA, 1, m0, cA, PH - 4, m1, isCui ? 0x6e1410 : PAL.woodD);
+    for (const s of [-1, 1]) bx(cA + s * 4, 13, m1, cA + s * 4 + s, 15, m1, isCui ? 0xe0b24a : PAL.bronzeL);
   }
 }
 

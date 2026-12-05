@@ -435,11 +435,15 @@ export class RoomPieces {
     p.g.position.set((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2); p.g.rotation.y = p.run === 'z' ? 0 : Math.PI / 2;
     const edge = (big ? 1 : -1) * (d / 2 - WALL.thick / 2);   // the local z of the bigger side's wall line (local +z = sides[1]'s side)
     if (p.kind === 'door' || p.kind === 'gate') {
-      // two posts on stone plinths, a lintel and a little tiled eave; two plank leaves (a puzzle's gate: red lacquer, a bronze lock)
-      const red = p.kind === 'gate', post = red ? COL.red : COL.woodD, leaf = red ? COL.red : COL.wood, leafD = red ? COL.redD : COL.woodD;
+      // two posts on stone plinths, a lintel and a little tiled eave; two plank leaves (a puzzle's gate or 崔府朱门: vivid red lacquer + bronze knockers)
+      const isCui = style === 'plaster';
+      const red = p.kind === 'gate' || isCui;
+      const post = isCui ? 0xc23026 : red ? COL.red : COL.woodD;
+      const leaf = isCui ? 0xb82c22 : red ? COL.red : COL.wood;
+      const leafD = isCui ? 0x861c16 : red ? COL.redD : COL.woodD;
       const fr = new VoxWorld(CELL), PH = Math.max(38, M(wallHOf(style)) - 1);
       for (const s of [-1, 1]) { const a = s * (half + 1); fr.box(a - 2, 0, -3, a + 1, 3, 2, COL.stoneD); fr.box(a - 1, 4, -2, a, PH, 1, post); }
-      fr.box(-half - 5, PH + 1, -2, half + 4, PH + 3, 1, COL.woodD); fr.box(-half - 7, PH + 4, -5, half + 6, PH + 5, 4, COL.tileD); fr.box(-half - 5, PH + 6, -3, half + 4, PH + 7, 2, COL.tile);
+      fr.box(-half - 5, PH + 1, -2, half + 4, PH + 3, 1, isCui ? 0x9e221c : COL.woodD); fr.box(-half - 7, PH + 4, -5, half + 6, PH + 5, 4, COL.tileD); fr.box(-half - 5, PH + 6, -3, half + 4, PH + 7, 2, isCui ? 0xe0e7f0 : COL.tile);
       p.g.add(mesh(fr));
       p.leaves = [-1, 1].map(s => {
         const lv = new VoxWorld(CELL), n = half - 1;
@@ -449,7 +453,7 @@ export class RoomPieces {
         for (const y of [8, 22, PH - 10]) lv.box(lo, y, -2, hi, y + 1, -2, leafD);
         if (red) {
           const latch = -s * (n - 3);
-          lv.box(latch - 1, 16, -3, latch + 1, 21, 1, COL.bronze);
+          lv.box(latch - 1, 16, -3, latch + 1, 21, 1, isCui ? COL.gold : COL.bronze);
         }
         const piv = new THREE.Group(); piv.position.set(s * (half - 0.5) * CELL, 0, 0); piv.add(mesh(lv)); p.g.add(piv); return piv;
       });

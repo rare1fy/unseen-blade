@@ -32,29 +32,29 @@ const onPath = (layout: Layout, x: number, z: number) =>
 function nr1Floor(c: Ctx, f: FloorArg) {
   const cxM = (PLAY.x0 + PLAY.x1) * 0.5, ez = zonesOf(f);
   paintGround(c, (X, Z, x, z) => {
-    // T4（12-05）：边塞秋暮红土驿道——和黄巾的亮黄土彻底拉开（深红褐赭土 + 风化灰褐官道条石 + 车辙 + 枯橄榄荒草墙根带）
-    if (ez && ez.corner(x, z, 3)) return 0xa97654;
-    if (ez && ez.band(x, z, 1, 2, 7)) return 0x6e5f3c;
+    // T4（12-05 返工）：风沙天灰白黄土驿道——偏骨白/浅驼、低饱和，阴灰冷天长影，深褐木构驿站与拒马在浅地上极清楚（一眼北边、干、冷、荒）
+    if (ez && ez.corner(x, z, 3)) return 0xd4cec2;
+    if (ez && ez.band(x, z, 1, 2, 7)) return 0x8e8c78;
     const onPost = onPath(f.layout, x, z) || (Math.abs(x - cxM) <= 3.0 && z >= PLAY.z0 - 1 && z <= PLAY.z1 + 1);
     if (onPost) {
       // 官道双道车辙（14 厘米宽、横平竖直，首领场不加）
-      if (ez && Math.abs(Math.abs(x - cxM) - 1.45) <= 0.08 && z >= PLAY.z0 + 0.5 && z <= PLAY.z1 - 0.5) return 0x6b5645;
-      return flagstone(X, Z, 28, 22, 0x9e8874, 0x836f5d, 0x957f6c);
+      if (ez && Math.abs(Math.abs(x - cxM) - 1.45) <= 0.08 && z >= PLAY.z0 + 0.5 && z <= PLAY.z1 - 0.5) return 0x827c70;
+      return flagstone(X, Z, 28, 22, 0xc5beb1, 0xa7a093, 0xbdb6a9);
     }
     if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
-      return 0x694532;
+      return 0x948e81;
     }
-    // Matte compacted frontier terracotta earth (broad subtle zones, zero busy speckle)
+    // Windblown pale bone-camel frontier loess (very low saturation, broad calm patches)
     const px = Math.floor(X / 36), pz = Math.floor(Z / 36);
-    return (((px * 73 + pz * 37) & 3) === 0) ? 0x895d43 : 0x8e6146;
+    return (((px * 73 + pz * 37) & 3) === 0) ? 0xb0a798 : 0xb9b0a1;
   });
-  // 墙角最里一格风积沙堆高一格（仅非首领战斗屋，不挡路）
+  // 墙角最里一格风积灰白沙堆高一格（仅非首领战斗屋，不挡路）
   if (ez && f.arena?.shape) {
     const w = c.w, b = f.arena.shape.box;
     for (let X = M(b.x0); X <= M(b.x1); X++) for (let Z = M(b.z0); Z <= M(b.z1); Z++) {
       const x = (X + 0.5) * 0.07, z = (Z + 0.5) * 0.07;
       if (ez.wall(x, z) !== 1 || !ez.corner(x, z, 3) || w.has(X, 0, Z) || !w.has(X, -1, Z)) continue;
-      if (!ez.wall(x - 0.28, z) || !ez.wall(x + 0.28, z) || !ez.wall(x, z - 0.28) || !ez.wall(x, z + 0.28)) w.set(X, 0, Z, 0xa97654);
+      if (!ez.wall(x - 0.28, z) || !ez.wall(x + 0.28, z) || !ez.wall(x, z - 0.28) || !ez.wall(x, z + 0.28)) w.set(X, 0, Z, 0xd4cec2);
     }
   }
 }
@@ -211,7 +211,7 @@ ARENA_LOOK.nr3_forge = { style: 'stockade', banners: 0, covers: ['barrels', 'cha
 ARENA_LOOK.nr4_pass  = { style: 'brick',    banners: 0, covers: ['stele', 'stones', 'basin'],  smalls: ['pot', 'crate'],                lamps: 2, oil: 1, pillars: 0, fences: 0, racks: 0 };
 ARENA_LOOK.nr4_board = { style: 'brick',    banners: 0, covers: ['stele', 'stones', 'basin'],  smalls: ['pot', 'crate'],                lamps: 2, oil: 0, pillars: 0, fences: 0, racks: 0 };
 
-const mN1 = moodFor('dusk', 'autumn', 'mist');
+const mN1 = moodFor('overcast', 'autumn', 'mist');
 const mN2 = moodFor('night', 'autumn', 'mist');
 const mN3 = moodFor('night', 'autumn', 'clear');
 const mN4 = moodFor('night', 'winter', 'snow');
@@ -220,8 +220,16 @@ export const nr1Post: Locale = {
   id: 'nr1_post', name: '荒驿官道', theme: 'north',
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N1_LANDMARKS, groups: N1_GROUPS, filler: N1_FILLER,
-  seasons: ['autumn'], times: ['dusk'], weathers: ['mist'],
-  mood: { ...mN1, bg: 0x362224, fog: 0x4e3230, fogD: 0.013, hemiSky: 0xc89ea6, hemiGround: 0x6e4432, hemiI: 1.75, moon: 0xffba82, moonI: 2.35, key: 0xffa878, keyI: 2.2, exposure: 1.18 },
+  seasons: ['autumn'], times: ['overcast'], weathers: ['mist'],
+  mood: {
+    ...mN1,
+    bg: 0x5c646e, fog: 0x848b92, fogD: 0.015,
+    skyTop: 0x4c5662, skyMid: 0x76808a, skyHor: 0xb0b4b6, skyDisc: [-0.72, 0.16, -1], skyDiscCol: [0.62, 0.64, 0.64],
+    earth: [0x8b867b, 0x837e73, 0x7a756a], mist: 0x9aa0a6, mistA: 0.11,
+    hemiSky: 0xa6b2be, hemiGround: 0x7a766c, hemiI: 1.55,
+    moon: 0xd8dce2, moonI: 2.35, key: 0xbec6ce, keyI: 0.95,
+    moonPos: [-22, 7.0, -9], exposure: 1.12,
+  },
   floor: nr1Floor, far: nr1Far(false), dress: nr1Dress, infill: northInfill('n1'),
 };
 
@@ -229,8 +237,16 @@ export const nr1Yard: Locale = {
   id: 'nr1_yard', name: '捉夫囚营', theme: 'north',
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N1_LANDMARKS, groups: N1_GROUPS, filler: N1_FILLER,
-  seasons: ['autumn'], times: ['dusk'], weathers: ['mist'],
-  mood: { ...mN1, bg: 0x301e20, fog: 0x462c2a, fogD: 0.014, hemiSky: 0xc0949c, hemiGround: 0x643c2c, hemiI: 1.72, moon: 0xffb278, moonI: 2.3, key: 0xff9e6e, keyI: 2.1, exposure: 1.17 },
+  seasons: ['autumn'], times: ['overcast'], weathers: ['mist'],
+  mood: {
+    ...mN1,
+    bg: 0x565e68, fog: 0x7d848c, fogD: 0.016,
+    skyTop: 0x46505c, skyMid: 0x707a84, skyHor: 0xa8acad, skyDisc: [-0.72, 0.16, -1], skyDiscCol: [0.60, 0.62, 0.62],
+    earth: [0x847f74, 0x7c776c, 0x746f64], mist: 0x92989e, mistA: 0.12,
+    hemiSky: 0xa0acb8, hemiGround: 0x747066, hemiI: 1.52,
+    moon: 0xd4d8de, moonI: 2.3, key: 0xb8c0c8, keyI: 0.92,
+    moonPos: [-22, 7.0, -9], exposure: 1.12,
+  },
   floor: noZones(nr1Floor), far: nr1Far(true), dress: nr1Dress, infill: northInfill('n1'),
 };
 

@@ -16,7 +16,7 @@ const ids = which === '@all' ? maps.filter(m => m.kind !== 'calm' && !m.id.start
   : which === '@pick' ? PICK : which.split(',');
 mkdirSync(outDir, { recursive: true });
 const seed = `(()=>{let s=20261205;Math.random=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296};return 1})()`;
-const info = `(()=>{const a=__dh.act(),h=a.hero,st=__dh.stats?__dh.stats():null;return {phase:a.phase,region:a.region,room:a.room,locale:a.locale,hero:h?[+h.pos.x.toFixed(2),+h.pos.z.toFixed(2)]:null,foes:a.foes?a.foes.length:0,stats:st}})()`;
+const info = `(()=>{const a=__dh.act(),h=a.hero,st=__dh.stats?__dh.stats():null;return {phase:a.phase,region:a.region,room:a.room,locale:a.locale,time:a.spec?.time,weather:a.spec?.weather,hero:h?[+h.pos.x.toFixed(2),+h.pos.z.toFixed(2)]:null,foes:a.foes?a.foes.length:0,stats:st}})()`;
 const WX = {};
 for (const id of ids) {
   if (!force && existsSync(`${outDir}/${id}_a.png`) && (!south || existsSync(`${outDir}/${id}_s.png`))) { console.log('skip', id); continue; }

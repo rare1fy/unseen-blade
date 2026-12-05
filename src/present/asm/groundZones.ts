@@ -117,4 +117,62 @@ export function spillLight(w: CellsLike, ez: EdgeZones, cell: number, o: { tint?
   }
   return lit.length ? cells : 0;
 }
+
+/** 「冷夜里的暖光池」：扫描战斗区内外指定高度的所有暖色发光体素（火盆、灯笼、起火船骸），在每个火源周围的地面上
+ *  画出一圈圈横平竖直的同心矩形暖光池（按 0.49 米地面格分三档，保留木板缝 / 砖缝的明暗层次）。
+ *  画在地面的颜色里，全画质档可见，不耗额外点光预算。 */
+export function firePools(
+  w: CellsLike, ez: EdgeZones, cell: number,
+  o: { tint?: number; seamTint?: number; k?: [number, number, number]; r?: [number, number, number]; yBand?: [number, number]; margin?: number } = {},
+) {
+  const tint = o.tint ?? 0xff9c3e, seamTint = o.seamTint ?? 0xb86222;
+  const [k1, k2, k3] = o.k ?? [0.68, 0.42, 0.20];
+  const [r1, r2, r3] = o.r ?? [2, 4, 5];
+  const [y0, y1] = o.yBand ?? [3, 34];
+  const pad = o.margin ?? 5;
+  const g = ez.grid, G = GRID, n = Math.round(G / cell);
+  const warm = (v: { c: number; g: number } | undefined) =>
+    !!v && v.g > 0 && ((v.c >> 16) & 255) > (v.c & 255) * 1.28;
+  // 按 0.49m 格收集所有含暖色光源的格子坐标（支持场内火盆、船舷火盆、临水起火船骸）
+  const srcs: Array<[number, number]> = [];
+  for (let j = -pad; j < g.nz + pad; j++) for (let i = -pad; i < g.nx + pad; i++) {
+    const X0 = Math.round((g.x0 + i * G) / cell), Z0 = Math.round((g.z0 + j * G) / cell);
+    let hit = false;
+    for (let dx = 1; dx < n && !hit; dx += 2) for (let dz = 1; dz < n && !hit; dz += 2) {
+      for (let y = y0; y <= y1 && !hit; y += 2) hit = warm(w.get(X0 + dx, y, Z0 + dz));
+    }
+    if (hit) srcs.push([i, j]);
+  }
+  if (!srcs.length) return 0;
+  const k = new Float32Array(g.nx * g.nz);
+  for (const [si, sj] of srcs) {
+    const i0 = Math.max(0, si - r3), i1 = Math.min(g.nx - 1, si + r3);
+    const j0 = Math.max(0, sj - r3), j1 = Math.min(g.nz - 1, sj + r3);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (g.kind(i, j) !== FLOOR) continue;
+      const ai = Math.abs(i - si), aj = Math.abs(j - sj), cheb = Math.max(ai, aj), man = ai + aj;
+      // 削掉最外圈四角使大块轮廓成规整八角像素池（每级都是完整 0.49m 大块，绝无单格斜梯）
+      if (cheb === r3 && man >= r3 * 2 - 1) continue;
+      let v = 0;
+      if (cheb <= r1 && man <= r1 * 2 - 1) v = k1;
+      else if (cheb <= r2 && man <= r2 * 2 - 1) v = k2;
+      else v = k3;
+      const q = j * g.nx + i;
+      if (v > k[q]) k[q] = v;
+    }
+  }
+  let cells = 0;
+  for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) {
+    const v = k[j * g.nx + i]; if (!v) continue;
+    const X0 = Math.round((g.x0 + i * G) / cell), Z0 = Math.round((g.z0 + j * G) / cell);
+    for (let X = X0; X < X0 + n; X++) for (let Z = Z0; Z < Z0 + n; Z++) {
+      const c0 = w.get(X, -1, Z); if (!c0 || c0.g > 0) continue;
+      const lum = (((c0.c >> 16) & 255) * 3 + ((c0.c >> 8) & 255) * 6 + (c0.c & 255)) / 10;
+      const isSeam = lum < 68;
+      w.set(X, -1, Z, mixHex(c0.c, isSeam ? seamTint : tint, isSeam ? v * 0.72 : v), 0);
+      cells++;
+    }
+  }
+  return cells;
+}
 export { GRID as ZONE_GRID };
