@@ -302,6 +302,7 @@ export const HIDEOUT_ATMOS: ReadonlyArray<{ time: HideoutTime; weather: HideoutW
   { time: 'dawn', weather: 'clear' },
 ];
 /** a room's place, built (off the live scene) and ready to put up */
+type UltFrameOpts = { foes: THREE.Vector3[]; rel: number; off?: number; dist?: number; lookY?: number; lead?: number; yawLock?: number; rels?: number[] };
 interface Fixtures { props: Breakables; solids: Solids; gates: Gates; grid: FloorGrid | null; pieces: RoomPieces | null }
 interface Room { fixtures?: Fixtures; spec: Spec; big: boolean; layout: Layout; arena: ArenaPlan | null; report: Report | null; prep: PreparedStage; k: { x: number; z: number } }
 /** the prologue's first room (act-29) and its one way on */
@@ -9743,7 +9744,13 @@ export class ActShow {
       const isDot = o.kind === 'ultTick' || o.kind === 'dart' || o.kind === 'echo';
       const popTier = (isBig || crit || wasBroken) ? 'crit' : o.heavy ? 'heavy' : isDot ? 'dot' : 'normal';
       const popCol = popTier === 'dot' ? (o.kind === 'ultTick' ? '#9cf0ff' : '#e8d8c4') : '#ffffff';
-      popPix(String(d), f.a.head().add(V3(0, 0.36, 0)), {
+      const popAt = f.a.head().add(V3(0, 0.36, 0));
+      if (this.ultShotK > 0.3 && this.ultShot) {   // (closing shot: the numbers keep out of her column)
+        const hp = this.hero.pos, b = this.ultShot.base, vx = hp.x - b.x, vz = hp.z - b.z, vl = Math.hypot(vx, vz) || 1, rx = -vz / vl, rz = vx / vl;
+        const lat = (popAt.x - hp.x) * rx + (popAt.z - hp.z) * rz, need = 1.5;
+        if (Math.abs(lat) < need) { const sft = (lat >= 0 ? 1 : -1) * (need - Math.abs(lat)); popAt.x += rx * sft; popAt.z += rz * sft; }
+      }
+      popPix(String(d), popAt, {
         tier: popTier,
         color: popCol,
         dirX: dir.x,
@@ -10304,7 +10311,7 @@ export class ActShow {
   private async ult() {
     if (this.ultOn || this.proFalling || !this.hero?.alive) { FX.slowmo = 0; return; }
     const h = this.hero; this.ultOn = true; this.intent = 0; this.intentVal = 0; this.hud.intent = 0; FX.slowmo = 0; FX.hitstop = 0; FX.hold = 1;
-    this.ultCloseStop(); this.ultFree = false;   // (A19: a closing pose still easing out from the one before)
+    this.ultCloseStop(); this.ultFree = false; this.ultHudBack();   // (A19: a closing pose still easing out from the one before)
     const G0 = { vig: GRADE.vig, desat: GRADE.desat, exp: GRADE.exposure, cinemaInk: GRADE.cinemaInk, gain: GRADE.gain.clone() };
     const restoreGrade = () => {
       GRADE.vig = G0.vig; GRADE.desat = G0.desat; GRADE.exposure = G0.exp;
@@ -10344,7 +10351,7 @@ export class ActShow {
         }
       }
     } finally {
-      this.ultOn = false; this.ultFree = false; h.a.body.visible = true; h.a.root.visible = true; h.y = 0; h.vy = 0;
+      this.ultOn = false; this.ultFree = false; this.ultHudBack(); h.a.body.visible = true; h.a.root.visible = true; h.y = 0; h.vy = 0;
       if (!finishedOk) { h.inv = 0.3; restoreGrade(); FX.slowmo = 0; FX.hitstop = 0; this.ultCloseStop(); this.ultShotK = 0; this.ultShotPush = 0; this.ultShot = null; }
     }
   }
@@ -10385,8 +10392,12 @@ export class ActShow {
    *  south is not built); a wall, a pillar, a house in the way → the next bearing, then a higher camera; nothing clear → the old
    *  high push-in. rel = where the camera stands off her facing (rad, + = to her left: the side the pose is made for). She is turned
    *  to suit the camera (the returned yaw) unless yawLock holds her facing — then the camera takes the first clear `rels` bearing */
-  private ultFrame(h: Hero, o: { foes: THREE.Vector3[]; rel: number; dist?: number; lookY?: number; lead?: number; yawLock?: number; rels?: number[] }): number {
-    const p = h.pos, y0 = p.y, wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  private ultFrame(h: Hero, o: UltFrameOpts): number {
+    const r = this.ultFramePick(h.pos, h.a.yaw, o); this.ultShot = r.shot; return r.yaw;
+  }
+  /** (the choosing itself, for a place p — also asked by ultSpot for places she is not standing on yet. cost: lower = better) */
+  private ultFramePick(p: THREE.Vector3, yaw0: number, o: UltFrameOpts): { shot: { base: THREE.Vector3; look: THREE.Vector3; fov: number; low: boolean } | null; yaw: number; cost: number } {
+    const y0 = p.y, wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     const dist = o.dist ?? 6.4, lookY = o.lookY ?? 1.0, SOUTH = 1.2;
     let cx = 0, cz = 0; for (const f of o.foes) { cx += f.x; cz += f.z; }
     const hasFoes = o.foes.length > 0 && Math.hypot(cx / o.foes.length - p.x, cz / o.foes.length - p.z) > 0.5;
@@ -10397,14 +10408,19 @@ export class ActShow {
     if (o.yawLock != null) {
       (o.rels ?? [o.rel, -o.rel]).forEach((r, i) => { const az = wrap(o.yawLock! + r); if (Math.abs(az) <= SOUTH + 0.12) cand.push([az, 0.45 * i]); });
     } else {
-      const ideal = Math.max(-SOUTH, Math.min(SOUTH, wrap(hasFoes ? azE + Math.PI + o.rel : h.a.yaw + o.rel)));
+      // (rel: where the lens stands from her own front; off: where it stands from the line straight away from the enemies —
+      //  smaller than rel = they are behind her in DEPTH, not beside her, and her back is still broadly to them)
+      const away = azE + Math.PI, off = o.off ?? o.rel;
+      const ideal = Math.max(-SOUTH, Math.min(SOUTH, wrap(hasFoes ? away + off : yaw0 + o.rel)));
+      // her back stays to them whichever bearing wins: her front (bearing − rel) no more than a radian off the line away from them
+      const backOk = (az: number) => !hasFoes || Math.abs(wrap(az - o.rel - away)) <= 1.0;
       for (const d of [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.3, -1.3, 1.7, -1.7]) {
         const az = Math.max(-SOUTH, Math.min(SOUTH, ideal + d));
-        if (!cand.some(c => Math.abs(c[0] - az) < 0.08)) cand.push([az, Math.abs(az - ideal) * 0.9]);
+        if (backOk(az) && !cand.some(c => Math.abs(c[0] - az) < 0.08)) cand.push([az, Math.abs(az - ideal) * 0.9]);
       }
       // last before giving up: side-on, along the wall she has her back to (hard against the south wall every bearing from the
       // south looks at her through it; the last two stand a step north of her row — the lens still looks along the wall, never north)
-      for (const az of [1.5, -1.5, 1.65, -1.65, 1.8, -1.8]) cand.push([az, Math.abs(az - ideal) * 0.9 + 0.5]);
+      for (const az of [1.5, -1.5, 1.65, -1.65, 1.8, -1.8]) if (backOk(az)) cand.push([az, Math.abs(az - ideal) * 0.9 + (Math.abs(az) > 1.55 ? 1.4 : 0.5)]);
     }
     const occ = this.stage?.occHeight;
     /** what stands between a point on the ground (tx, tz) and a camera at (bx, by, bz): 0 clear, ~2 the feet hidden, 6 to the
@@ -10415,7 +10431,7 @@ export class ActShow {
       const test = (s: number, top: number) => {
         const k = Math.max(0, Math.min(1, s / L));
         // (near the lens a thing is big in the frame: knee-high there already sits on her legs)
-        return top > yH + (by - yH) * k - 0.05 ? 100 : top > yW + (by - yW) * k - 0.1 ? 6 : top > yF + (by - yF) * k - 0.12 * k ? 2.4 : 0;
+        return top > yH + (by - yH) * k - 0.05 ? 100 : top > yW + (by - yW) * k - 0.1 ? 8 : top > yF + (by - yF) * k - 0.12 * k ? 4 : 0;
       };
       let cost = 0;
       // (the height field is coarse: a wall's height bleeds a cell or two into the room. Where the floor plan says the whole
@@ -10447,6 +10463,13 @@ export class ActShow {
         const t = (f.x - p.x) * ux + (f.z - p.z) * uz, lat = Math.abs((f.x - p.x) * uz - (f.z - p.z) * ux);
         if (t < -0.3 && t > -6 && lat < 1.15) cost += 2.2 * (1 - lat / 1.15);
         else if (t >= -0.3 && t < L && lat < 0.8) cost += 3;
+        if (t > -1.3 && lat < 4.5) cost += Math.min(2.2, (t + 1.3) * 1.1);   // (beside her or nearer than her he is as big as she is: they belong behind)
+      }
+      // nor a big dark thing (a cart, a stack) in the middle of the frame right behind her
+      for (const sd of this.solids.list) {
+        if (!sd.on || (sd.maxY ?? 2.6) < 0.8) continue;
+        const sz = Math.max(sd.r || 0, sd.hx || 0, sd.hz || 0), t = (sd.x - p.x) * ux + (sd.z - p.z) * uz, lat = Math.abs((sd.x - p.x) * uz - (sd.z - p.z) * ux);
+        if (t < 0.4 && t > -7.5 && lat < 1.3 + sz) cost += 3.2 * (1 - lat / (1.3 + sz)) * Math.min(1.6, 0.5 + sz) * (t < -5 ? (7.5 + t) / 2.5 : 1);
       }
       // and the enemies themselves have to be in sight: they are what bursts behind her
       if (hasFoes) { const e = sightTo(bx, by, bz, cx, cz); cost += e >= 100 ? 3.5 : e >= 6 ? 2.2 : e > 0 ? 0.7 : 0; }
@@ -10475,23 +10498,84 @@ export class ActShow {
     }
     const sg = o.rel >= 0 ? 1 : -1;
     if (!best) {   // nothing clear: no shot of its own — the fight camera stays, with the ult's own push-in (and its outline through walls)
-      this.ultShot = null;
-      return o.yawLock ?? wrap(0.22 * sg - o.rel);
+      return { shot: null, yaw: o.yawLock ?? (hasFoes ? wrap(azE + Math.PI + (o.off ?? o.rel) - o.rel) : yaw0), cost: 100 };
     }
     const az = best.az, rx = Math.cos(az), rz = -Math.sin(az);   // (rx, rz): the frame's right
     // she stands a little off the middle, the room in the frame given to where the enemies are
     const side = hasFoes ? (Math.sign((cx - p.x) * rx + (cz - p.z) * rz) || sg) : sg, lead = (o.lead ?? 0.7) * side;
-    this.ultShot = {
-      base: V3(p.x + Math.sin(az) * best.d + rx * lead * 0.6, y0 + best.y, p.z + Math.cos(az) * best.d + rz * lead * 0.6),
-      look: V3(p.x + rx * lead, y0 + lookY + (best.y - 1.12) * 0.08, p.z + rz * lead), fov: 38, low: best.low,
+    return {
+      shot: {
+        base: V3(p.x + Math.sin(az) * best.d + rx * lead * 0.6, y0 + best.y, p.z + Math.cos(az) * best.d + rz * lead * 0.6),
+        look: V3(p.x + rx * lead, y0 + lookY + (best.y - 1.12) * 0.08, p.z + rz * lead), fov: 38, low: best.low,
+      },
+      yaw: o.yawLock ?? wrap(az - o.rel), cost: best.cost,
     };
-    return o.yawLock ?? wrap(az - o.rel);
   }
+  private ultHud = false;
   private ultShotAnim: { dead: boolean } | null = null;
   private ultCloseStop() { const c = this.ultClose; this.ultClose = null; c?.stop(); }
+  /** the HUD the closing shot put away comes back (unless a dialogue / a cutscene has taken the screen meanwhile: theirs to restore) */
+  private ultHudBack() {
+    if (!this.ultHud) return; this.ultHud = false;
+    if (this.phase === 'fight' || this.phase === 'yard' || this.phase === 'doors') this.hud.on = true;
+  }
+  /** where she comes out of the smoke: open ground on the camera's side (south) of the ones she cut — 2.4–3 m from the nearest,
+   *  her back to them, on floor she can stand on (not a pit's edge, not in a prop, the same level), within `reach` of where she
+   *  stood. null = no better place than here */
+  private ultSpot(h: Hero, foes: Foe[], rel: number, off: number, reach = 3.5): THREE.Vector3 | null {
+    const live = foes.filter(f => f.st !== 'dead'); if (!live.length) return null;
+    const p0 = h.pos, g = this.grid, q = V3();
+    const others = this.foes.filter(f => f.st !== 'dead' && !live.includes(f));
+    const open = (x: number, z: number) => {
+      if (g) {
+        if (!g.lineOpen(p0.x, p0.z, x, z, 0.3)) return false;   // (ground she could have walked to: never over water onto an island, never through a shut gate)
+        for (const [ox, oz] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) if (g.at(x + ox, z + oz) !== FLOOR) return false;
+        if (Math.abs(g.groundAt(x, z) - p0.y) > 0.12) return false;
+      }
+      q.set(x, p0.y, z); this.clamp(q, h.r); if (Math.hypot(q.x - x, q.z - z) > 0.06) return false;
+      for (const sd of this.solids.list) if (sd.on && Math.hypot(sd.x - x, sd.z - z) < Math.max(sd.r || 0, sd.hx || 0, sd.hz || 0) + 0.8) return false;
+      for (const f of others) if (Math.hypot(f.pos.x - x, f.pos.z - z) < 1.8) return false;
+      return true;
+    };
+    let cx = 0, cz = 0; for (const f of live) { cx += f.pos.x; cz += f.pos.z; } cx /= live.length; cz /= live.length;
+    const cost = (x: number, z: number) => {
+      // (u: from the middle of them out to her; the lens stands `off` round from that line — best where that is due south. From
+      //  the lens every one of them has to be a good way BEHIND her (a flank man level with her is as big in the frame as she
+      //  is), the nearest 2.4–3 m off, and nothing big standing by her or right behind her in the frame)
+      const ux = x - cx, uz = z - cz, lb = Math.atan2(ux, uz) + off, lens = Math.atan2(Math.sin(lb), Math.cos(lb)), lx = Math.sin(lb), lz = Math.cos(lb);
+      let near = Infinity, c = 0;
+      for (const f of live) { const dx = x - f.pos.x, dz = z - f.pos.z; near = Math.min(near, Math.hypot(dx, dz)); const dep = dx * lx + dz * lz; if (dep < 1.8) c += (1.8 - dep) * 2; }
+      c += near < 2.4 ? 6 + (2.4 - near) * 4 : near > 3.0 ? (near - 3.0) * 1.6 : 0;
+      c += Math.abs(lens) > 1.2 ? 4 + Math.abs(lens) : Math.abs(lens) * 1.0;
+      for (const sd of this.solids.list) {
+        if (!sd.on || (sd.maxY ?? 2.6) < 0.8) continue;
+        const sz = Math.max(sd.r || 0, sd.hx || 0, sd.hz || 0); if (sz < 0.5) continue;
+        const ex = sd.x - x, ez = sd.z - z, d = Math.hypot(ex, ez) - sz; if (d < 2.6) c += (2.6 - d) * 0.8;
+        const dep = -(ex * lx + ez * lz), lat = Math.abs(ex * lz - ez * lx);
+        if (dep > -0.5 && dep < 7.5 && lat < 1.5 + sz) c += 3.0 * (1 - lat / (1.5 + sz)) * (dep > 5 ? (7.5 - dep) / 2.5 : 1);
+      }
+      return c;
+    };
+    // the best few places by themselves, then each with the shot it would get (a place whose lens would stand in a wall is no place)
+    const fo = { foes: live.map(f => f.pos), rel, off };
+    const shotCost = (x: number, z: number) => { const r = this.ultFramePick(V3(x, p0.y, z), h.a.yaw, fo); return r.shot ? Math.min(8, r.cost) : 9; };
+    const here = cost(p0.x, p0.z) + shotCost(p0.x, p0.z);
+    if (here < 1.2) return null;   // (she already stands well)
+    const cands: Array<[number, number, number]> = [];
+    for (let dz = -reach; dz <= reach + 0.01; dz += 0.5) for (let dx = -reach; dx <= reach + 0.01; dx += 0.5) {
+      const d = Math.hypot(dx, dz); if (d > reach || d < 0.4) continue;
+      const x = p0.x + dx, z = p0.z + dz, c = cost(x, z) + d * 0.2;
+      if (c < here && open(x, z)) cands.push([c, x, z]);
+    }
+    cands.sort((a, b) => a[0] - b[0]);
+    let best: THREE.Vector3 | null = null, bc = here - 0.4;
+    for (const [c, x, z] of cands.slice(0, 14)) { const t = c + shotCost(x, z); if (t < bc) { bc = t; best = V3(x, p0.y, z); } }
+    return best;
+  }
   /** ease the camera into the closing shot */
   private ultShotIn(dur = 0.42) {
     if (!this.ultShot) return;
+    this.ultHud = true; this.hud.on = false;   // (like a dialogue: the bars, the buttons, the combo count and the enemies' bars leave the frame)
     if (this.ultShotAnim) this.ultShotAnim.dead = true;
     const k0 = this.ultShotK; this.ultShotPush = 0;
     this.ultShotAnim = anim(dur, k => { this.ultShotK = k0 + (1 - k0) * k; }, undefined, { real: true });
@@ -10500,9 +10584,10 @@ export class ActShow {
    *  spreading from her feet, a second inside it a beat later, a little dust */
   private ultLanded(h: Hero, col: number, colAlt: number, r = 0.5) {
     const feet = V3(h.pos.x, h.pos.y, h.pos.z), y = h.pos.y + 0.10;
-    this.voxSquareRing(feet, r, col, colAlt, 0.60, y, 0.085, 3.0, 1.30);
-    after(0.07, () => this.voxSquareRing(feet, r * 0.66, colAlt, col, 0.48, y, 0.06, 2.2, 1.26), { real: true });
-    voxDustPlume(feet, 4, { r: 0.45, spd: 1.5, up: 0.4, size: 0.09, life: 0.36 });
+    // (lives are in game time and the pay-off runs in slow motion: kept short, so the ground is clean again by the time she stands)
+    this.voxSquareRing(feet, r, col, colAlt, 0.26, y, 0.085, 4.2, 1.30);
+    after(0.07, () => this.voxSquareRing(feet, r * 0.66, colAlt, col, 0.2, y, 0.06, 3.2, 1.26), { real: true });
+    voxDustPlume(feet, 4, { r: 0.45, spd: 1.5, up: 0.4, size: 0.08, life: 0.2 });
     this.camPunch(0.035);
   }
   /** after the pay-off. The shot holds on her; nothing is read for ULT_END.lock; from then on anything pressed ends the pose at
@@ -10533,6 +10618,7 @@ export class ActShow {
     creep.dead = true;
     if (broke == null) return false;
     if (broke) { FX.slowmo = 0; cl.stop(); }
+    this.ultHudBack();
     if (this.ultShotAnim) this.ultShotAnim.dead = true;
     const k0 = this.ultShotK, c0 = this.ultCamK;
     this.ultShotAnim = anim(broke ? 0.26 : 0.55, k => { const e = 1 - k * k * (3 - 2 * k); this.ultShotK = k0 * e; this.ultCamK = c0 * e; gradeOut(1 - k); },
@@ -10590,11 +10676,15 @@ export class ActShow {
       }, { real: true });
     });
     await waitReal(0.06 * passes.length + 0.48);
-    smokeBurst(feet, 0.4, 6, { size: 0.22, life: 0.35, yaw: h.a.yaw }); h.a.body.visible = true; cue('whoosh', 0.4);
     if (aborted()) { restoreGrade(); return false; }
+    // she comes out of the smoke on the open ground this side of them: her in front, the row of them held behind her
+    const spot = this.ultSpot(h, targets, -1.05, -0.45);
+    if (spot) { h.pos.copy(spot); h.a.root.position.copy(h.pos); }
+    smokeBurst(h.pos.clone().setY(0), 0.4, 6, { size: 0.22, life: 0.35, yaw: h.a.yaw }); h.a.body.visible = true; cue('whoosh', 0.4);
     // A19 收招: 血振甩出一条大斜线 → 刀背搭上左胯、缓缓送入（八刀在送的路上一刀紧似一刀）→ 「咔」的那一下十字大斩才炸开 → 手不离柄，侧头听
     const E = ULT_END.hanshan;
-    h.a.yaw = this.ultFrame(h, { foes: targets.filter(f => f.st !== 'dead').map(f => f.pos), rel: 0.85 });
+    // (「不见刀」: the shot stands at her right front — the blade lies at her far hip, behind her)
+    h.a.yaw = this.ultFrame(h, { foes: targets.filter(f => f.st !== 'dead').map(f => f.pos), rel: -1.05, off: -0.45 });
     h.a.root.rotation.y = h.a.yaw;
     const cl = this.ultClosing(h, 'hanshan', 0.001);
     this.ultShotIn(0.42);
@@ -10602,8 +10692,8 @@ export class ActShow {
     await cl.until(E.flick - 0.03);
     if (aborted()) { restoreGrade(); return false; }
     {
-      // the blood leaves the blade along the flick: out to her right and ahead, low
-      const dir = right.clone().multiplyScalar(0.85).addScaledVector(fwd, 0.5).normalize();
+      // the blood leaves the blade along the flick: out to her right and a little back, low
+      const dir = right.clone().multiplyScalar(0.9).addScaledVector(fwd, -0.35).normalize();
       blood.spray(h.pos.clone().addScaledVector(dir, 1.25).setY(h.pos.y + 0.32), dir, 12, 1.2);
       cue('swish', 0.6, 1.25);
     }
@@ -10638,7 +10728,7 @@ export class ActShow {
     for (const f of alive) C.add(f.pos);
     if (alive.length) C.multiplyScalar(1 / alive.length); else C.copy(h.pos).addScaledVector(fwd, -3.2);
     // (the cross is cut short of her: its arms end a step away instead of running through her in the closing shot)
-    const R = Math.min(Math.max(1.5, ...alive.map(f => f.pos.distanceTo(C))) + 1.6, Math.max(1.7, Math.hypot(C.x - h.pos.x, C.z - h.pos.z) - 1.1));
+    const R = Math.min(Math.max(1.5, ...alive.map(f => f.pos.distanceTo(C))) + 1.6, Math.max(1.2, Math.hypot(C.x - h.pos.x, C.z - h.pos.z) - 1.8));
     const d1 = V3(1, 0, 0.55).normalize(), d2 = V3(-1, 0, 0.55).normalize();
     for (const d of [d1, d2]) {
       slashArc.line({ a: C.clone().addScaledVector(d, -R), b: C.clone().addScaledVector(d, R), width: 0.88, y: 1.0, palette: 'iai', sweep: 0.016, fade: 0.62 });
@@ -10652,7 +10742,7 @@ export class ActShow {
       this.hitFoe(f, fin, C.clone(), { knock: 1.8, heavy: true, kind: 'ult' });
     }
     // (the screen-wide flash and split kept small: the frame is hers. The ink lifts with the cut — the colour comes back on her)
-    hitstop(ULT_END.stop); slowmo(ULT_END.stop + 0.62, 0.28); shake(0.5 * TUNE.shake); this.flashScreen(0.10, 0xfff4dc); this.splitScreen(0.5);
+    hitstop(ULT_END.stop); slowmo(ULT_END.stop + ULT_END.hold - 0.2, 0.28); shake(0.5 * TUNE.shake); this.flashScreen(0.10, 0xfff4dc); this.splitScreen(0.5);
     cue('ultSlash', 1.2); cue('hitIai', 1, 1); cue('boom', 0.6); this.platform.vibrate('heavy');
     this.ultLanded(h, 0xf2e2b8, 0xfffaf0);
     anim(0.32, k => ink(1 - 0.6 * k), undefined, { real: true });
@@ -14709,6 +14799,7 @@ export class ActShow {
         return;
       }
     }
+    if (type === 'down' && this.ultHud && this.ultFree) this.ultHudBack();   // (A19: the closing shot hides the HUD; this touch gets its button)
     const used = this.hud.pointer(type, id, x, y, this.inp, touch);
     // Desktop mouse playfield click -> LMB (`mouse0`) drives attack / hold-charge 藏锋 seamlessly!
     if (!used && !touch && !isTouchLayout()) {
