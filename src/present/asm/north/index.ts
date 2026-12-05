@@ -224,7 +224,12 @@ export const nr1Post: Locale = {
   mood: {
     ...mN1,
     bg: 0x5c646e, fog: 0x848b92, fogD: 0.015,
-    skyTop: 0x4c5662, skyMid: 0x76808a, skyHor: 0xb0b4b6, skyDisc: [-0.72, 0.16, -1], skyDiscCol: [0.62, 0.64, 0.64],
+    skyTop: 0x565a5c, skyMid: 0x848278, skyHor: 0xb8ac94, skyDisc: [-0.38, 0.19, -1], skyDiscCol: [0.92, 0.84, 0.66],
+    skyStyle: {
+      horGlow: 0xd6c8a8, groundCol: 0x8e8676,
+      cloudCol: 0x888276, cloudTop: 0xa69e90, cloudLit: 0xcabca0,
+      stars: 0, cloudCover: 0.80, discKind: 'haze', discSize: 0.034, glowAz: -0.36, glowFocus: 0.24, drift: 1.4,
+    },
     earth: [0x8b867b, 0x837e73, 0x7a756a], mist: 0x9aa0a6, mistA: 0.11,
     hemiSky: 0xa6b2be, hemiGround: 0x7a766c, hemiI: 1.55,
     moon: 0xd8dce2, moonI: 2.35, key: 0xbec6ce, keyI: 0.95,
@@ -241,7 +246,12 @@ export const nr1Yard: Locale = {
   mood: {
     ...mN1,
     bg: 0x565e68, fog: 0x7d848c, fogD: 0.016,
-    skyTop: 0x46505c, skyMid: 0x707a84, skyHor: 0xa8acad, skyDisc: [-0.72, 0.16, -1], skyDiscCol: [0.60, 0.62, 0.62],
+    skyTop: 0x505456, skyMid: 0x7c7a70, skyHor: 0xb0a48c, skyDisc: [-0.42, 0.21, -1], skyDiscCol: [0.90, 0.82, 0.64],
+    skyStyle: {
+      horGlow: 0xcec0a0, groundCol: 0x867e6e,
+      cloudCol: 0x807a6e, cloudTop: 0x9e9688, cloudLit: 0xc2b498,
+      stars: 0, cloudCover: 0.82, discKind: 'haze', discSize: 0.044, glowAz: -0.40, glowFocus: 0.24, drift: 1.45,
+    },
     earth: [0x847f74, 0x7c776c, 0x746f64], mist: 0x92989e, mistA: 0.12,
     hemiSky: 0xa0acb8, hemiGround: 0x747066, hemiI: 1.52,
     moon: 0xd4d8de, moonI: 2.3, key: 0xb8c0c8, keyI: 0.92,
@@ -256,7 +266,15 @@ export const nr2Mire: Locale = {
   landmarks: N2_LANDMARKS, groups: N2_GROUPS, filler: N2_FILLER,
   seasons: ['autumn'], times: ['night'], weathers: ['mist'],
   noSnow: true,
-  mood: { ...mN2, bg: 0x13221b, fog: 0x1b3326, fogD: 0.016, mistA: 0.3, hemiSky: 0x8cc4a2, hemiGround: 0x46604e, hemiI: 2.3, moon: 0xb8ecd0, moonI: 1.8, key: 0xd4f0da, keyI: 3.0, exposure: 1.2 },
+  mood: {
+    ...mN2, bg: 0x13221b, fog: 0x1b3326, fogD: 0.016, mistA: 0.3, hemiSky: 0x8cc4a2, hemiGround: 0x46604e, hemiI: 2.3, moon: 0xb8ecd0, moonI: 1.8, key: 0xd4f0da, keyI: 3.0, exposure: 1.2,
+    skyTop: 0x081410, skyMid: 0x142e23, skyHor: 0x265440, skyDisc: [-0.28, 0.20, -1], skyDiscCol: [0.68, 0.92, 0.76],
+    skyStyle: {
+      horGlow: 0x3e8860, groundCol: 0x182b22,
+      cloudCol: 0x1a382c, cloudTop: 0x2c5644, cloudLit: 0x4ea070,
+      stars: 0.14, cloudCover: 0.78, discKind: 'haze', discSize: 0.032, glowAz: -0.25, glowFocus: 0.22, drift: 0.85,
+    },
+  },
   floor: nr2Floor, far: nr2Far(false), dress: nr2Dress, infill: northInfill('n2'),
 };
 
@@ -266,7 +284,15 @@ export const nr2Kiln: Locale = {
   landmarks: N2_LANDMARKS, groups: N2_GROUPS, filler: N2_FILLER,
   seasons: ['autumn'], times: ['night'], weathers: ['mist'],
   noSnow: true,
-  mood: { ...mN2, bg: 0x12201b, fog: 0x192e24, fogD: 0.015, mistA: 0.26, hemiSky: 0x8cc4a2, hemiGround: 0x46604e, hemiI: 2.3, moon: 0xbcecd4, moonI: 1.8, key: 0xd8f0dc, keyI: 3.0, exposure: 1.2 },
+  mood: {
+    ...mN2, bg: 0x12201b, fog: 0x192e24, fogD: 0.015, mistA: 0.26, hemiSky: 0x8cc4a2, hemiGround: 0x46604e, hemiI: 2.3, moon: 0xbcecd4, moonI: 1.8, key: 0xd8f0dc, keyI: 3.0, exposure: 1.2,
+    skyTop: 0x07120e, skyMid: 0x122a20, skyHor: 0x24503c, skyDisc: [-0.30, 0.24, -1], skyDiscCol: [0.68, 0.94, 0.76],
+    skyStyle: {
+      horGlow: 0x3c845c, groundCol: 0x162820,
+      cloudCol: 0x183428, cloudTop: 0x2a5240, cloudLit: 0x4c9c6c,
+      stars: 0.14, cloudCover: 0.78, discKind: 'haze', discSize: 0.038, glowAz: -0.25, glowFocus: 0.22, drift: 0.85,
+    },
+  },
   floor: noZones(nr2Floor), far: nr2Far(true), dress: nr2Dress, infill: northInfill('n2'),
 };
 
@@ -277,7 +303,15 @@ export const nr3Camp: Locale = {
   seasons: ['autumn'], times: ['night'], weathers: ['clear'],
   // (T4 场景观感 12-05: 原来整屏藏青，深色铠甲的敌人融在地面里。军寨的主光是炉火和火把：暖的正面光（key）提到 4.4，
   //  天光换成中性的铁灰，地面读成玄铁色而不是蓝，人物有暖色的受光面)
-  mood: { ...mN3, bg: 0x1a1616, fog: 0x2a2424, fogD: 0.014, hemiSky: 0xa8a4a8, hemiGround: 0x7a5038, hemiI: 2.1, moon: 0xd0d4e4, moonI: 1.5, key: 0xffa050, keyI: 4.4, exposure: 1.25 },
+  mood: {
+    ...mN3, bg: 0x1a1616, fog: 0x2a2424, fogD: 0.014, hemiSky: 0xa8a4a8, hemiGround: 0x7a5038, hemiI: 2.1, moon: 0xd0d4e4, moonI: 1.5, key: 0xffa050, keyI: 4.4, exposure: 1.25,
+    skyTop: 0x090b12, skyMid: 0x1b1e2a, skyHor: 0x4e2c24, skyDisc: [0.34, 0.21, -1], skyDiscCol: [0.88, 0.90, 0.98],
+    skyStyle: {
+      horGlow: 0xce5024, groundCol: 0x242226,
+      cloudCol: 0x222632, cloudTop: 0x363a4a, cloudLit: 0xc25228,
+      stars: 0.45, cloudCover: 0.70, discKind: 'moon', discSize: 0.032, glowAz: -0.15, glowFocus: 0.42, drift: 1.1,
+    },
+  },
   floor: nr3Floor, far: nr3Far(false), dress: nr3Dress, infill: northInfill('n3'),
 };
 
@@ -286,7 +320,15 @@ export const nr3Forge: Locale = {
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N3_LANDMARKS, groups: N3_GROUPS, filler: N3_FILLER,
   seasons: ['autumn'], times: ['night'], weathers: ['clear'],
-  mood: { ...mN3, bg: 0x1c1514, fog: 0x2e2220, fogD: 0.014, hemiSky: 0xa8a0a2, hemiGround: 0x84502e, hemiI: 2.1, moon: 0xd0d4e4, moonI: 1.4, key: 0xff9440, keyI: 4.8, exposure: 1.25 },
+  mood: {
+    ...mN3, bg: 0x1c1514, fog: 0x2e2220, fogD: 0.014, hemiSky: 0xa8a0a2, hemiGround: 0x84502e, hemiI: 2.1, moon: 0xd0d4e4, moonI: 1.4, key: 0xff9440, keyI: 4.8, exposure: 1.25,
+    skyTop: 0x0a0b12, skyMid: 0x1e1d28, skyHor: 0x562c22, skyDisc: [0.38, 0.26, -1], skyDiscCol: [0.90, 0.92, 1.0],
+    skyStyle: {
+      horGlow: 0xd85424, groundCol: 0x262224,
+      cloudCol: 0x242632, cloudTop: 0x383a48, cloudLit: 0xe06228,
+      stars: 0.42, cloudCover: 0.74, discKind: 'moon', discSize: 0.042, glowAz: -0.15, glowFocus: 0.44, drift: 1.15,
+    },
+  },
   floor: noZones(nr3Floor), far: nr3Far(true), dress: nr3Dress, infill: northInfill('n3'),
 };
 
@@ -295,7 +337,15 @@ export const nr4Pass: Locale = {
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N4_LANDMARKS, groups: N4_GROUPS, filler: N4_FILLER,
   seasons: ['winter'], times: ['night'], weathers: ['snow'],
-  mood: { ...mN4, bg: 0x0d1226, fog: 0x17203c, fogD: 0.014, hemiSky: 0x5c72c0, hemiGround: 0x262e54, hemiI: 1.35, moon: 0xa4beff, moonI: 1.55, key: 0x90a8f0, keyI: 2.05, exposure: 1.12 },
+  mood: {
+    ...mN4, bg: 0x0d1226, fog: 0x17203c, fogD: 0.014, hemiSky: 0x5c72c0, hemiGround: 0x262e54, hemiI: 1.35, moon: 0xa4beff, moonI: 1.55, key: 0x90a8f0, keyI: 2.05, exposure: 1.12,
+    skyTop: 0x0d1e42, skyMid: 0x224074, skyHor: 0x5e82b4, skyDisc: [-0.28, 0.20, -1], skyDiscCol: [0.98, 1.06, 1.16],
+    skyStyle: {
+      horGlow: 0xb6d0ee, groundCol: 0x465874,
+      cloudCol: 0x3c5884, cloudTop: 0x7a9cc8, cloudLit: 0x9cbbe0,
+      stars: 0.42, cloudCover: 0.44, discKind: 'moon', discSize: 0.034, glowAz: -0.22, glowFocus: 0.25, drift: 0.95,
+    },
+  },
   floor: nr4Floor(false), far: nr4Far(false), dress: nr4Dress(false), infill: northInfill('n4'),
 };
 
@@ -305,7 +355,15 @@ export const nr4Board: Locale = {
   landmarks: N4_LANDMARKS, groups: N4_GROUPS, filler: N4_FILLER,
   seasons: ['winter'], times: ['night'], weathers: ['snow'],
   noSnow: true,
-  mood: { ...mN4, bg: 0x0b1022, fog: 0x141c36, fogD: 0.013, hemiSky: 0x6278c4, hemiGround: 0x283056, hemiI: 1.4, moon: 0xb0c8ff, moonI: 1.65, key: 0xffd292, keyI: 2.15, exposure: 1.14 },
+  mood: {
+    ...mN4, bg: 0x0b1022, fog: 0x141c36, fogD: 0.013, hemiSky: 0x6278c4, hemiGround: 0x283056, hemiI: 1.4, moon: 0xb0c8ff, moonI: 1.65, key: 0xffd292, keyI: 2.15, exposure: 1.14,
+    skyTop: 0x0b1c3e, skyMid: 0x1e3c70, skyHor: 0x587cb0, skyDisc: [-0.32, 0.24, -1], skyDiscCol: [1.02, 1.10, 1.20],
+    skyStyle: {
+      horGlow: 0xb2ccec, groundCol: 0x425470,
+      cloudCol: 0x385480, cloudTop: 0x7496c2, cloudLit: 0xacc6e6,
+      stars: 0.45, cloudCover: 0.46, discKind: 'moon', discSize: 0.048, glowAz: -0.22, glowFocus: 0.25, drift: 0.95,
+    },
+  },
   floor: nr4Floor(true), far: nr4Far(true), dress: nr4Dress(true), infill: northInfill('n4'),
 };
 

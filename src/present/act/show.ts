@@ -184,6 +184,7 @@ import { installActTune, type TuneStoryNode } from './tunePanel';
 import { BODY_FONT, BODY_FONT_NAME, setBodyFont, type BodyFont } from '../ui3d/bodyFont';
 import { HEROES, RACK, motionOf, ULT_DEBUG } from './ninjaAct';
 import { ULT_END, ultEndHold, ultEndLen, type UltBlade } from './ultEnd';
+import { scenicBearingOf } from '../scenes/farHorizon';
 import { Yard, makeSign, SPAWN_AT } from './yard';
 import type { ModelDef } from '../bestiary/models';
 import { dustBlocks, spawnClone, smokeBurst, cut as cloneCut } from '../kyoto/ninja_fx';
@@ -10760,9 +10761,12 @@ export class ActShow {
       return cost + Math.min(7, 1.3 * clutter);
     };
     const TIERS: Array<[number, number, number]> = [[1.12, 1, 0], [2.05, 1, 1.1], [3.1, 1.04, 2.4]];   // camera height, distance ×, how much worse
+    // Task 6: gentle scenic-direction preference (breaks ties toward burning city / chained ships / snow peaks without overriding occlusion!)
+    const scenic = scenicBearingOf(this.locale);
     let best: { az: number; y: number; d: number; cost: number; low: boolean } | null = null;
     for (const [az, c0] of cand) for (const [cy, dm, ct] of TIERS) {
-      const d = dist * dm, c = c0 + ct + sight(p.x + Math.sin(az) * d, y0 + cy, p.z + Math.cos(az) * d);
+      const scenicBias = scenic.weight * Math.abs(wrap(az - scenic.camAz)) * 0.42;
+      const d = dist * dm, c = c0 + ct + scenicBias + sight(p.x + Math.sin(az) * d, y0 + cy, p.z + Math.cos(az) * d);
       if (c < 100 && (!best || c < best.cost)) best = { az, y: cy, d, cost: c, low: cy < 2.5 };
     }
     const sg = o.rel >= 0 ? 1 : -1;

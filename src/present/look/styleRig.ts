@@ -422,10 +422,11 @@ export function styleRigBegin(scene: THREE.Scene) {
         const tint = mat.uniforms.uTint?.value as THREE.Color | undefined;
         const invT = tint && tint.r > 1e-4 && tint.r < 0.99 ? 1 / tint.r : 1;
         sSky = { top, hor, tr: top.r, tg: top.g, tb: top.b, hr: hor.r, hg: hor.g, hb: hor.b };
+        // Keep per-region authored pixel-sky band hues faithful while preserving subtle mineral harmony
         _tmpCol.copy(rig.skyTopCol).multiplyScalar(invT);
-        top.lerp(_tmpCol, rig.skyTopMix * (1 - 0.35 * dayK));
+        top.lerp(_tmpCol, rig.skyTopMix * 0.28 * (1 - 0.35 * dayK));
         _tmpCol.copy(rig.skyHorCol).multiplyScalar(invT);
-        hor.lerp(_tmpCol, rig.skyHorMix);
+        hor.lerp(_tmpCol, rig.skyHorMix * 0.25);
       } else if (mesh.renderOrder === 3 && mat && mat.isMeshBasicMaterial && mat.transparent && mat.alphaMap) {
         sMists.push({ mat, opacity: mat.opacity, r: mat.color.r, g: mat.color.g, b: mat.color.b });
         _tmpCol.copy(rig.fogNightCol).lerp(rig.fogDayCol, dayK);

@@ -17,8 +17,14 @@ export const LY_ROAD_MOOD: Mood = {
   hemiSky: 0x9c8276, hemiGround: 0x46342a, hemiI: 1.6,
   moon: 0xe6aa80, moonI: 2.15, key: 0xffa868, keyI: 2.4,   // T4：满城的火从南面照过来——朝镜头的墙面和人物正面有了暖光
   earth: [0x36312d, 0x3b3530, 0x2c2825], mist: 0x6c584e, mistA: 0.06,
-  skyTop: 0x16141a, skyMid: 0x342424, skyHor: 0x984a2c,
-  skyDisc: [-0.45, 0.09, -1], skyDiscCol: [1.1, 0.56, 0.3], moonPos: [-10, 11, -8],
+  skyTop: 0x120d14, skyMid: 0x361d22, skyHor: 0xb83c20,
+  skyDisc: [-0.45, 0.16, -1], skyDiscCol: [1.05, 0.50, 0.24], moonPos: [-10, 11, -8],
+  skyStyle: {
+    horGlow: 0xf46422, groundCol: 0x281e1c,
+    cloudCol: 0x22181c, cloudTop: 0x342428, cloudLit: 0xe86426,
+    stars: 0, cloudCover: 0.66, discKind: 'none', smokeCanopy: 0.88,
+    glowAz: 0.04, glowFocus: 0.48, drift: 1.25,
+  },
   exposure: 1.38, bloomT: 1.15, glowK: 1.55,
 };
 
@@ -28,8 +34,14 @@ export const LY_WARD_MOOD: Mood = {
   hemiSky: 0x8c7870, hemiGround: 0x40302a, hemiI: 1.55,
   moon: 0xdca078, moonI: 2.0, key: 0xff9c60, keyI: 2.2,
   earth: [0x332d28, 0x38312b, 0x292420], mist: 0x62524a, mistA: 0.065,
-  skyTop: 0x121016, skyMid: 0x2b2020, skyHor: 0x864026,
-  skyDisc: [0.42, 0.07, -1], skyDiscCol: [0.95, 0.48, 0.26], moonPos: [-8, 12, -9],
+  skyTop: 0x100b12, skyMid: 0x301a1e, skyHor: 0xaa361c,
+  skyDisc: [0.42, 0.15, -1], skyDiscCol: [0.95, 0.44, 0.22], moonPos: [-8, 12, -9],
+  skyStyle: {
+    horGlow: 0xec5a20, groundCol: 0x261c1a,
+    cloudCol: 0x1e161a, cloudTop: 0x302226, cloudLit: 0xe05c24,
+    stars: 0, cloudCover: 0.70, discKind: 'none', smokeCanopy: 0.90,
+    glowAz: -0.05, glowFocus: 0.50, drift: 1.3,
+  },
   exposure: 1.38, bloomT: 1.12, glowK: 1.6,
 };
 
@@ -222,14 +234,7 @@ export function lyFlankRuins(c: Ctx, f: { layout: Layout; p: Place }, style: 'wa
       if (isRoof) { hw = Math.max(12, Math.round(hw * 0.78)); hd = Math.max(10, Math.round(hd * 0.78)); }
     }
   }
-  // Distant Mangshan Mountain Ridge silhouette (邙山暗影远山) wrapping the smoky horizon
-  for (const [x0, x1, dz0, dz1, h, col] of [
-    [-95, -24, -30, -19, 130, 0x3b3536],
-    [ 22,  95, -32, -20, 148, 0x373234],
-    [-68,  68, -46, -28, 225, 0x2d292c],
-  ] as const) {
-    addMass(M(x0), -1, M(farZ + dz0), M(x1), h, M(farZ + dz1), col, tone(col, 1.1), tone(col, 0.72));
-  }
+  // (Distant Mangshan ridge & burning skyline now rendered by 3-layer farHorizon.ts without fogged flat wall slabs!)
   smoke(c, [-26, 7.5, farZ - 8], { rate: 1.5, col: 0x4c4644 });
   smoke(c, [ 28, 7.2, farZ - 9], { rate: 1.4, col: 0x524b47 });
 

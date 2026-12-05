@@ -567,14 +567,7 @@ export function cuiDistantBackdrop(c: Ctx, f: { layout: Layout; p: Place }) {
     }
   }
 
-  // 2) Receding Moonlit Snow-Capped Xudu Mountain Ridges (许都雪夜远山层峦)
-  for (const [x0, x1, dz0, dz1, h, col] of [
-    [-98, -24, -32, -20, 140, 0x2e3c4c],
-    [ 20,  98, -34, -22, 156, 0x2a3848],
-    [-72,  72, -50, -30, 235, 0x222e3d],
-  ] as const) {
-    addMass(M(x0), -1, M(farZ + dz0), M(x1), h, M(farZ + dz1), col, 0x7e92a6, tone(col, 0.72));
-  }
+  // 2) (Receding snow-capped Xudu mountain ridges & multi-courtyard roof skyline now built by 3-layer farHorizon.ts!)
 
   // 3) Flanking East & West snowy noble manor roofs & un-entombed crimson plum groves on drawn rooms
   const drawn = f.layout.drawn;
