@@ -29,8 +29,8 @@ function quantBayer(val: number, steps: number, x: number, y: number): number {
   const s = Math.max(0, Math.min(steps - 0.0001, val * steps));
   const idx = Math.floor(s);
   const f = s - idx;
-  // Solid pixel-art color cores, crisp Bayer transition strictly along narrow seam [0.28..0.72]
-  const t = Math.max(0, Math.min(1, (f - 0.28) / 0.44));
+  // Solid pixel-art color cores, crisp Bayer transition strictly along narrow seam [0.40..0.60]
+  const t = Math.max(0, Math.min(1, (f - 0.40) / 0.20));
   const seam = t * t * (3 - 2 * t);
   return idx + (bayerAt(x, y) < seam ? 1 : 0);
 }

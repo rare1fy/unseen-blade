@@ -995,15 +995,21 @@ interface RushItem {
   col: number;
   topCol: number;
   botCol?: number;
+  /** True for the rare larger near-lens cinders rendered with bright core + shaded dark ember shell */
+  nearCinder?: boolean;
+  /** 0 = low bright molten gold/orange, 1 = high dim burnt orange/crimson */
+  altDim?: number;
   seed: number;
 }
 
 class AscentRushFX {
-  readonly mesh: THREE.Mesh;
+  readonly mesh = new THREE.Group();
   private batch: VoxelBoxBatch;
+  private emberBatch: VoxelBoxBatch;
   private items: RushItem[] = [];
 
   constructor() {
+    this.mesh.name = 'ascentRushFXGroup';
     const cap = Math.max(120, Math.round(320 * Math.max(0.55, effectLimit(100) / 100)));
     this.batch = new VoxelBoxBatch(cap, {
       name: 'ascentRushFX',
@@ -1012,14 +1018,23 @@ class AscentRushFX {
       toneMapped: true,
       renderOrder: 13,
     });
-    this.mesh = this.batch.mesh;
+    const emberCap = Math.max(140, Math.round(380 * Math.max(0.55, effectLimit(100) / 100)));
+    this.emberBatch = new VoxelBoxBatch(emberCap, {
+      name: 'ascentEmberFX',
+      emissive: true,
+      shade: true,
+      toneMapped: false,
+      renderOrder: 14,
+    });
+    // Push emissive ember cores into HDR (>1.0) so bloom makes them genuinely glow while dark undersides stay shaded!
+    (this.emberBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.85, 1.38, 0.88);
+    this.mesh.add(this.batch.mesh, this.emberBatch.mesh);
   }
 
-  spawn(kind: RushItem['kind'], at: THREE.Vector3, vy: number, sizeMul = 1.0, outDir?: THREE.Vector3) {
-    if (this.items.length >= this.batch.maxBoxes - 4) return;
+  spawn(kind: RushItem['kind'], at: THREE.Vector3, vy: number, sizeMul = 1.0, outDir?: THREE.Vector3, altDim = 0.0) {
+    if (this.items.length >= this.batch.maxBoxes + this.emberBatch.maxBoxes - 10) return;
     const seed = Math.random() * 100;
     if (kind === 'puff') {
-      // Compact volumetric cloud tuft (kept small & soft so volumetric clouds own the sky volume!)
       const w = (1.1 + Math.random() * 1.4) * sizeMul;
       const h = (0.45 + Math.random() * 0.55) * sizeMul;
       const d = (0.8 + Math.random() * 1.0) * sizeMul;
@@ -1031,7 +1046,6 @@ class AscentRushFX {
         age: 0, life: 0.65, kind, col, topCol: 0x9088c2, botCol: 0x3c3668, seed,
       });
     } else if (kind === 'dust') {
-      // Pale ochre flat horizontal dust puff (#cdbb99) puffing out from fracture seam & pillar wall, shrinking & dissipating!
       const w = 1.0 + Math.random() * 1.45;
       const h = 0.22 + Math.random() * 0.20;
       const col = Math.random() < 0.5 ? 0xb4a080 : 0xa69272;
@@ -1039,38 +1053,51 @@ class AscentRushFX {
       const vz = (outDir?.z ?? (Math.random() - 0.5) * 2) * (1.8 + Math.random() * 2.2);
       this.items.push({ x: at.x, y: at.y, z: at.z, vx, vy, vz, hx: w, hy: h, hz: w * 0.85, age: 0, life: 1.25 + Math.random() * 0.45, kind, col, topCol: 0xcab898, seed });
     } else if (kind === 'rock') {
-      // Ochre-brown rock / sandstone chip (two distinct tones: lit top, ochre body — NEVER black!)
       const s = 0.26 + Math.random() * 0.38;
       const isStone = Math.random() < 0.45;
       const col = isStone ? 0x8c7e6a : 0x6e5846;
       const topCol = isStone ? 0xa69882 : 0x866e58;
       this.items.push({ x: at.x, y: at.y, z: at.z, vx: (Math.random() - 0.5) * 1.8, vy, vz: (Math.random() - 0.5) * 1.8, hx: s, hy: s * 0.82, hz: s, age: 0, life: 2.0, kind, col, topCol, seed });
     } else {
-      // Discrete glowing ember grain (pixel cube, sized cleanly by depth — NEVER a long vertical needle!)
-      const s = (0.14 + Math.random() * 0.16) * sizeMul;
-      const col = Math.random() < 0.45 ? 0xf6c464 : 0xe88238;
+      // Glowing small embers: orange -> gold, dimmer & deeper crimson higher up (ZERO flat yellow boxes!)
+      const nearCinder = sizeMul > 1.15;
+      const s = nearCinder
+        ? (0.085 + Math.random() * 0.055)
+        : (0.036 + Math.random() * 0.048) * Math.min(1.15, sizeMul);
+      const d = clamp01(altDim);
+      // Higher altitude = dimmer burnt orange/crimson; lower = hot molten orange-gold
+      const col = d > 0.65
+        ? (Math.random() < 0.5 ? 0x8c2e14 : 0x6e2010)
+        : d > 0.32
+          ? (Math.random() < 0.5 ? 0xc84e18 : 0x9e3214)
+          : (Math.random() < 0.45 ? 0xf28c28 : 0xd85a1c);
+      const topCol = d > 0.65 ? 0xc25222 : d > 0.32 ? 0xf2a43c : 0xffdf78;
+      const botCol = d > 0.50 ? 0x42120a : 0x6c1e10;
       this.items.push({
         x: at.x, y: at.y, z: at.z,
-        vx: (Math.random() - 0.5) * 2.4, vy, vz: (Math.random() - 0.5) * 1.2,
-        hx: s, hy: s * 1.15, hz: s,
-        age: 0, life: 1.05, kind, col, topCol: 0xffdf88, botCol: 0xc4482c, seed,
+        vx: (Math.random() - 0.5) * 4.5, vy, vz: (Math.random() - 0.5) * 2.0,
+        hx: s, hy: s * (nearCinder ? 1.1 : 1.35), hz: s,
+        age: 0, life: 0.72 + Math.random() * 0.45, kind, col, topCol, botCol, nearCinder, altDim: d, seed,
       });
     }
   }
 
   /** Clear lingering cloud tufts when exiting cloud punch into the clean Hero Hold frame. */
   clearWisps() {
-    this.items = this.items.filter(it => it.kind !== 'puff');
+    this.items = this.items.filter(it => it.kind !== 'puff' && !(it.kind === 'ember' && it.nearCinder));
   }
 
   clear() {
     this.items.length = 0;
     this.batch.reset();
     this.batch.commit();
+    this.emberBatch.reset();
+    this.emberBatch.commit();
   }
 
   update(dt: number) {
     this.batch.reset();
+    this.emberBatch.reset();
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       it.age += dt;
@@ -1082,6 +1109,9 @@ class AscentRushFX {
         it.vx *= Math.max(0, 1 - dt * 1.8);
         it.vz *= Math.max(0, 1 - dt * 1.8);
       }
+      if (it.kind === 'ember') {
+        it.x += Math.sin(it.age * 11.0 + it.seed) * 1.8 * dt;
+      }
       if (it.age >= it.life || it.y < -85) {
         this.items.splice(i, 1);
         continue;
@@ -1092,23 +1122,36 @@ class AscentRushFX {
         scale = u < 0.22 ? (0.55 + (u / 0.22) * 0.55) : Math.max(0.08, 1.10 * (1 - (u - 0.22) / 0.78));
       } else if (it.kind === 'puff') {
         scale = u < 0.18 ? (0.55 + (u / 0.18) * 0.45) : Math.max(0.15, 1.0 - (u - 0.18) * 0.75);
+      } else if (it.kind === 'ember') {
+        const flick = 0.78 + 0.22 * Math.sin(Math.floor(it.age * 12) * 2.1 + it.seed);
+        scale = (1.0 - u * 0.55) * flick;
       }
       if (it.kind === 'puff') {
-        // 3-box sculpted cloud tuft cluster (broad flat belly + offset domed crest + side shoulder)
         const sx = it.hx * scale, sy = it.hy * scale, sz = it.hz * scale;
         const ox = Math.sin(it.seed) * sx * 0.42;
         this.batch.push(it.x, it.y, it.z, sx, sy * 0.65, sz, it.col, it.topCol, it.botCol);
         this.batch.push(it.x + ox, it.y + sy * 0.68, it.z, sx * 0.62, sy * 0.55, sz * 0.72, it.topCol, 0xa8a0d4, it.col);
         this.batch.push(it.x - ox * 0.9, it.y + sy * 0.25, it.z + sz * 0.2, sx * 0.55, sy * 0.48, sz * 0.68, it.col, it.topCol, it.botCol);
+      } else if (it.kind === 'ember') {
+        const sx = it.hx * scale, sy = it.hy * scale, sz = it.hz * scale;
+        if (it.nearCinder) {
+          // Near-lens glowing cinder: darker charred-crimson outer crust + bright hot molten-gold inner core!
+          this.emberBatch.push(it.x, it.y, it.z, sx, sy * 0.85, sz, 0x822410, 0xd85e1e, 0x3a0e08);
+          this.emberBatch.push(it.x - sx * 0.25, it.y + sy * 0.22, it.z + sz * 0.42, sx * 0.52, sy * 0.52, sz * 0.52, it.topCol, 0xfff0a8, it.col);
+        } else {
+          this.emberBatch.push(it.x, it.y, it.z, sx, sy, sz, it.col, it.topCol, it.botCol);
+        }
       } else {
         this.batch.push(it.x, it.y, it.z, it.hx * scale, it.hy * scale, it.hz * scale, it.col, it.topCol, it.botCol);
       }
     }
     this.batch.commit();
+    this.emberBatch.commit();
   }
 
   dispose() {
     this.batch.dispose();
+    this.emberBatch.dispose();
     this.items.length = 0;
   }
 }
@@ -1705,11 +1748,12 @@ export class TempleSetpiece {
       };
       this.cloudInteriorMood = {
         ...m0,
-        bg: 0x4c4480, fog: 0x564e8c, fogD: 0.0022,
-        hemiSky: 0x968cd0, hemiGround: 0x584e84, hemiI: m0.hemiI * 0.94,
-        key: 0xc8c0f6, keyI: m0.keyI * 0.84,
-        skyTop: 0x38306a, skyMid: 0x504684, skyHor: 0x6a609e,
-        skyStyle: { ...(m0.skyStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x8278b4, groundCol: 0x48407a, cloudCol: 0x544a88, cloudTop: 0x766cb0, cloudLit: 0x968cc8, cloudCover: 0.72, voxClouds: 0 },
+        bg: 0x181634, fog: 0x1e1a3e, fogD: 0.0014,
+        hemiSky: 0x4e4a88, hemiGround: 0x201c38, hemiI: m0.hemiI * 0.46,
+        key: 0xa4b0f8, keyI: m0.keyI * 0.62,
+        moon: 0xc8d2ff, moonI: Math.max(1.15, m0.moonI * 1.95),
+        skyTop: 0x161432, skyMid: 0x221e48, skyHor: 0x322c62,
+        skyStyle: { ...(m0.skyStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x423a74, groundCol: 0x1c183a, cloudCol: 0x282452, cloudTop: 0x423c74, cloudLit: 0x625a98, cloudCover: 0.78, voxClouds: 0 },
       };
       // Phase 2 atop the rock pillar: quiet deep indigo-violet night sky above the clouds + narrow dusk rose-gold strip (#c98a6a) + warm crater bounce on ground!
       this.phase2CoolMood = {
@@ -2150,6 +2194,7 @@ export class TempleSetpiece {
 
     this.applyRiseOffset(RISE_TARGET, 0, 'p2', CLOUD_TOP_SETTLE_Y);
     this.volClouds.cfg.punchAmt = 0;
+    this.volClouds.cfg.breakout = 0;
     this.volClouds.cfg.duskRim = 0.55;
     this.volClouds.cfg.skyMood = 2;
     this.volClouds.cfg.stars = 0.65;
@@ -2216,6 +2261,7 @@ export class TempleSetpiece {
     this.skyCards.group.visible = false;
     this.volClouds.cfg.opacity = 0;
     this.volClouds.cfg.punchAmt = 0;
+    this.volClouds.cfg.breakout = 0;
     this.volClouds.cfg.skyMood = 0;
     this.volClouds.cfg.stars = 0.25;
     this.pillarSkirt.visible = false;
@@ -2399,7 +2445,7 @@ export class TempleSetpiece {
       this.sparkAcc = 0;
       const pt = this.fireSea.sampleBurningPoint();
       if (pt) {
-        this.fieldSparks.emit(V3(pt[0], TEMPLE_VALLEY_Y + 0.9, pt[1]), { count: 2, spread: 2.8, size: 0.22, life: 2.8, vy0: 2.2 });
+        this.fieldSparks.emit(V3(pt[0], TEMPLE_VALLEY_Y + 0.9, pt[1]), { count: 2, spread: 2.8, size: 0.11, life: 2.6, vy0: 2.2 });
       }
     }
     this.fieldSparks.update(dt);
@@ -2456,10 +2502,18 @@ export class TempleSetpiece {
       // Keep Shi Lei actively channeling throughout the entire ascent!
       const ba = this.host.bossActor();
       if (ba) applyBossChannelPose(ba, t);
-      // Keep Liu Bai & Shi Lei crisply rim-lit throughout the entire pull-back ascent (brighter by a step than backdrop!)
+      // Keep Liu Bai & Shi Lei crisply rim-lit; during dark Cloud Punch give the terrace a cold silhouette edge light!
       const hp = this.host.heroPos();
-      this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.2)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -5.0)) * 0.5 + 2.5);
-      this.actorRimLight.intensity = t < 2.4 ? 1.8 : t < 6.9 ? 3.2 : t < 8.3 ? 4.4 : 3.4;
+      if (t >= 6.90 && t < 8.15) {
+        this.actorRimLight.color.setHex(0xa8b4ff);
+        this.actorRimLight.position.set(-14.0, 7.0, -7.0);
+        const flashBoost = (t >= 7.46 && t < 7.62) ? 4.8 : 0.0;
+        this.actorRimLight.intensity = 2.4 + flashBoost;
+      } else {
+        this.actorRimLight.color.setHex(0xd6d2ff);
+        this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.2)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -5.0)) * 0.5 + 2.5);
+        this.actorRimLight.intensity = t < 2.4 ? 1.8 : t < 6.9 ? 3.2 : 3.4;
+      }
       this.p2WarmRim.visible = t >= 8.30;
       this.p2RimLightN.intensity = t >= 8.30 ? 3.2 : 0.0;
 
@@ -2554,6 +2608,7 @@ export class TempleSetpiece {
       if (t < 2.40) {
         cloudY = 22.0;
         vc.punchAmt = 0;
+        vc.breakout = 0;
         vc.fireGlow = 0.90;
         vc.duskRim = 0.25;
         vc.skyMood = 0;
@@ -2566,6 +2621,7 @@ export class TempleSetpiece {
         cloudMode = 'p1';
         cloudY = 22.0 - u * 4.0;
         vc.punchAmt = 0;
+        vc.breakout = 0;
         vc.fireGlow = 0.88;
         vc.duskRim = 0.25;
         vc.skyMood = 0;
@@ -2585,12 +2641,13 @@ export class TempleSetpiece {
         // Keep wildfire map descending dramatically (-20m -> -108m) so blazing fire lines & smoke columns fill BOTH flanks of the rock pillar at 6.9s!
         midYOverride = -(20.0 + 88.0 * (0.26 * u + 0.74 * Math.pow(u, 1.75)));
         cloudMode = 'p1';
-        // Flat storm cloud belly with hanging mammatus bulges lowers smoothly into the upper third RIGHT ABOVE the stone terrace!
-        cloudY = u < 0.65 ? (23.0 - (u / 0.65) * 2.5) : (20.5 - ((u - 0.65) / 0.35) * 2.2);
-        vc.punchAmt = u > 0.92 ? ((u - 0.92) / 0.08) * 0.12 : 0;
+        // Flat storm cloud belly with hanging mammatus bulges stays ABOVE camPos.y (25m) until 6.9s, looming across the top third of the frame!
+        cloudY = u < 0.70 ? (38.0 - (u / 0.70) * 4.5) : (33.5 - ((u - 0.70) / 0.30) * 5.0);
+        vc.punchAmt = 0;
+        vc.breakout = 0;
         vc.fireGlow = 0.95;
         vc.duskRim = 0.28;
-        vc.skyMood = u > 0.90 ? ((u - 0.90) / 0.10) * 0.30 : 0;
+        vc.skyMood = 0;
         vc.stars = 0.10;
         this.rumbleAcc += dt;
         if (this.rumbleAcc >= 0.32) {
@@ -2604,51 +2661,63 @@ export class TempleSetpiece {
         }
         if (!this.qteFired[1] && t >= 5.35) { this.qteFired[1] = true; this.host.qteHooks?.onQteAccel?.(t); }
       } else if (t >= 6.90 && t < 8.30) {
-        // 3c. CLOUD PUNCH-THROUGH (6.90 – 8.30s): TRUE fly-through inside volumetric thundercloud density field!
+        // 3c. CLOUD PUNCH-THROUGH (6.90 – 8.30s):
+        //     6.9s 压顶 -> 7.1s 云絮变密 -> 7.3s 最暗(深靛紫) -> 7.5s 云内定向闪电(1-2帧) -> 7.7s 暗回 -> 7.9s 头顶透玫瑰金天光 -> 8.1s 冲出 -> 8.3s 云海铺开!
         const u = (t - 6.90) / 1.40;
         dist = 210.0 + 15.0 * u;
-        midYOverride = -108.0 + 34.0 * smooth(u);
-        cloudMode = u < 0.74 ? 'p1' : 'hold';
-        cloudY = u < 0.74 ? (9.5 - (u / 0.74) * 38.0) : (CLOUD_HOLD_Y + (1 - (u - 0.74) / 0.26) * 10.0);
-        vc.punchAmt = u < 0.74 ? Math.sin((u / 0.74) * Math.PI * 0.88 + 0.18) : (1 - (u - 0.74) / 0.26) * 0.40;
-        vc.fireGlow = u < 0.74 ? 0.55 : 0.85;
-        vc.duskRim = u < 0.74 ? 0.18 : 0.90;
-        vc.skyMood = u < 0.74 ? 1.0 : 1.0 + ((u - 0.74) / 0.26);
-        vc.stars = u < 0.74 ? 0.0 : ((u - 0.74) / 0.26) * 0.65;
-        this.setMoodState('cloud');
+        midYOverride = -108.0 + 50.0 * smooth(u);
+        const emerged = t >= 8.02;
+        cloudMode = emerged ? 'hold' : 'p1';
+        if (!emerged) {
+          const pu = clamp01((t - 6.90) / 1.12);
+          // 6.90s: press down overhead (cloudY=28.5, punchAmt=0) -> 7.10s: entering wisps (cloudY=21.5, 0.45) -> 7.30..7.70s: deepest dark storm (1.0) -> 7.90s: rose-gold breakout!
+          cloudY = 28.5 - pu * 46.0;
+          vc.punchAmt = pu < 0.36
+            ? smooth(pu / 0.36)                    // 6.90..7.30s: 0.0 -> 1.00
+            : pu < 0.72
+              ? 1.00                               // 7.30..7.71s: full dark storm interior
+              : 1.00 - 0.58 * smooth((pu - 0.72) / 0.28); // 7.71..8.02s: thinning at upper cloud top
+          vc.breakout = pu > 0.68 ? smooth((pu - 0.68) / 0.32) : 0.0; // 7.66..8.02s: rose-gold sky breaks through overhead!
+          vc.fireGlow = Math.max(0.08, 0.85 * (1 - smooth(pu / 0.38)));
+          vc.duskRim = vc.breakout * 0.75;
+          vc.skyMood = pu < 0.08 ? 0.0 : pu < 0.72 ? smooth((pu - 0.08) / 0.28) : (1.0 + smooth((pu - 0.72) / 0.28) * 0.85);
+          vc.stars = 0.0;
+          this.setMoodState(pu < 0.14 ? 'omen' : 'cloud');
+        } else {
+          const eu = clamp01((t - 8.02) / 0.28);
+          cloudY = CLOUD_HOLD_Y + (1 - smooth(eu)) * 14.0;
+          vc.punchAmt = (1 - eu) * 0.20;
+          vc.breakout = (1 - eu) * 0.55;
+          vc.fireGlow = 0.72 + 0.20 * eu;
+          vc.duskRim = 0.75 + 0.21 * eu;
+          vc.skyMood = 1.85 + 0.15 * eu;
+          vc.stars = 0.35 + 0.37 * eu;
+          this.setMoodState('p2');
+        }
         if (!this.qteFired[2] && t >= 7.05) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
-        // Two dramatic internal cloud-lightning flashes illuminating the surrounding volumetric clouds from INSIDE!
-        if (!this.cloudStrobe1 && t >= 7.22) {
+        // Directional 1-2 frame internal lightning flash from deep inside left-upper storm cloud at t=7.46s (peaks right at 7.50s, drops straight back to dark by 7.70s!)
+        if (!this.cloudStrobe1 && t >= 7.46) {
           this.cloudStrobe1 = true;
           this.clouds.pulseInternal(6);
-          this.volClouds.flashAt(-26.0, 10.0, 26.0, 2.5, 76.0, 0.36);
-          this.volClouds.flashAt(18.0, 14.0, -32.0, 2.0, 68.0, 0.32);
+          // Positioned deep inside the left-side cloud billows along the camera sightline (cam z~178 -> terrace z=0) so nearby wisps & terrace left edge blaze cold violet-white!
+          this.volClouds.flashAt(-30.0, 22.0, 102.0, 2.85, 68.0, 0.20);
+          this.volClouds.flashAt(-16.0,  8.0,  34.0, 2.35, 54.0, 0.18);
           if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
-          GRADE.exposure = this.p2BaseExp * 1.38;
-          this.p2FlashT = 0.08;
+          GRADE.exposure = this.p2BaseExp * 1.12;
+          this.p2FlashT = 0.06;
           this.lightning.strike({
-            from: V3(-18.0, 38, -8.0), to: V3(-12.5, -4.0, -4.0),
-            seed: 7701, thickness: 0.62, branches: 4, restrikes: 2,
+            from: V3(-22.0, 40, -6.0), to: V3(-13.0, -3.0, -4.0),
+            seed: 7701, thickness: 0.68, branches: 4, restrikes: 1,
             screenFlash: false,
-            sound: true, soundDelay: 0.04, shakeAmt: 0.36,
-            groundArcs: true, groundArcCount: 3, groundArcReach: 4.0, conduct: true, lightIntensity: 24.0,
+            sound: true, soundDelay: 0.04, shakeAmt: 0.34,
+            groundArcs: true, groundArcCount: 3, groundArcReach: 4.0, conduct: true, lightIntensity: 28.0,
           });
         }
-        if (!this.cloudStrobe2 && t >= 7.78) {
+        // Subtle second directional far-right internal pulse right as we burst out (t=8.06s, brief & localized)
+        if (!this.cloudStrobe2 && t >= 8.06) {
           this.cloudStrobe2 = true;
           this.clouds.pulseInternal(10);
-          this.volClouds.flashAt(28.0, 8.0, 24.0, 2.6, 80.0, 0.38);
-          this.volClouds.flashAt(-22.0, 12.0, -28.0, 2.2, 70.0, 0.34);
-          if (this.p2FlashT <= 0) this.p2BaseExp = GRADE.exposure;
-          GRADE.exposure = this.p2BaseExp * 1.42;
-          this.p2FlashT = 0.09;
-          this.lightning.strike({
-            from: V3(16.0, 38, -9.0), to: V3(11.0, -4.0, -5.0),
-            seed: 7702, thickness: 0.66, branches: 4, restrikes: 2,
-            screenFlash: false,
-            sound: true, soundDelay: 0.04, shakeAmt: 0.40,
-            groundArcs: true, groundArcCount: 3, groundArcReach: 4.0, conduct: true, lightIntensity: 26.0,
-          });
+          this.volClouds.flashAt(110.0, 14.0, -96.0, 2.0, 66.0, 0.18);
         }
       } else if (t >= 8.30) {
         // 3d + 4. HARD BRAKE (8.30–8.80s) + 0.9s HERO HOLD (8.80–9.70s) + SMOOTH PUSH-IN TO COMBAT (9.70–10.60s)
@@ -2664,6 +2733,7 @@ export class TempleSetpiece {
         if (t >= 8.45) this.rushFx.clearWisps(); // Guarantee Hero Hold frame is 100% clear of leftover Cloud-Punch tufts!
         this.fireLight.setBaseIntensity(0.4);
         vc.punchAmt = 0;
+        vc.breakout = 0;
         vc.fireGlow = 0.92;
         vc.duskRim = 0.96;
         vc.skyMood = 2.0;
@@ -2809,42 +2879,50 @@ export class TempleSetpiece {
             this.rushFx.spawn('rock', V3(dx, dy, dz + 0.4), -6.5 - Math.random() * 6.0);
           }
         } else if (t < 6.90) {
-          // Acceleration: volumetric depth-layered falling cloud tufts & discrete ember grains (bigger near lens, smaller far — ZERO poles!)
+          // Acceleration: many small glowing orange-to-gold embers (higher = dimmer) + rare shaded near cinders!
           const u = (t - 4.30) / 2.60;
           const camZ = 56 + u * 94;
           const camY = 8.2 + u * 16.8;
-          // Near-lens volumetric cloud puffs drifting down along outer left & right flanks (as we climb toward the storm belly)
-          if (u > 0.35 && Math.random() < 0.75) {
+          const volActive = this.volClouds.isVolumetricActive();
+          if (!volActive && u > 0.35 && Math.random() < 0.75) {
             const side = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 20);
             const depthNear = Math.random() < 0.5;
             const wz = camZ - (depthNear ? 28 + Math.random() * 16 : 58 + Math.random() * 30);
             this.rushFx.spawn('puff', V3(side + 6, camY + 14 + Math.random() * 8, wz), -(34 + u * 36), depthNear ? 1.15 : 0.65);
           }
-          // Discrete glowing cubic ember grains at near & mid distances (sized cleanly by distance!)
-          for (let k = 0; k < 2; k++) {
-            const near = k === 0;
-            const side = (Math.random() < 0.5 ? -1 : 1) * (near ? 10 + Math.random() * 16 : 20 + Math.random() * 28);
-            const wz = near ? (camZ - 26 - Math.random() * 20) : (4 + Math.random() * 34);
-            this.rushFx.spawn('ember', V3(side + 5, camY + 8 + Math.random() * 14, wz), -(28 + u * 36), near ? 1.35 : 0.72);
+          // Swarm of tiny glowing embers rising/whipping past (brighter lower, dimmer higher!)
+          for (let k = 0; k < 5; k++) {
+            const near = k === 0 && Math.random() < 0.25;
+            const side = (Math.random() - 0.5) * (near ? 36 : 86);
+            const wz = near ? (camZ - 32 - Math.random() * 22) : (camZ - 55 - Math.random() * 90);
+            const ey = camY - 12 + Math.random() * 28;
+            const altDim = clamp01(u * 0.55 + Math.max(0, (ey - camY + 6) / 30) * 0.45);
+            this.rushFx.spawn('ember', V3(side + 5, ey, wz), -(24 + u * 32), near ? 1.25 : 0.85, undefined, altDim);
           }
           if (Math.random() < 0.50) {
             const rx = (Math.random() - 0.5) * 26;
             this.rushFx.spawn('dust', V3(rx, -4 - Math.random() * 24, PLAY.z1 + 1.5), -8 - u * 12, 1.0, V3(0, 0, 1));
           }
-        } else if (t < 8.12) {
-          // Cloud Punch-Through: chunky volumetric cloud tufts rushing down around the lens + scattered embers (stopped at 8.12s -> clean Hero Hold!)
-          const u = (t - 6.90) / 1.22;
+        } else if (t < 8.05) {
+          // Cloud Punch-Through: fine dim high-altitude embers (volumetric clouds own the volume on High/Mid!)
+          const u = (t - 6.90) / 1.15;
           const camZ = 150 + u * 54;
           const camY = 25 - u * 5;
-          for (let k = 0; k < 2; k++) {
-            const near = k === 0;
-            const side = (Math.random() < 0.5 ? -1 : 1) * (near ? 12 + Math.random() * 22 : 26 + Math.random() * 34) + 14;
-            const wz = camZ - (near ? 28 + Math.random() * 24 : 62 + Math.random() * 44);
-            this.rushFx.spawn('puff', V3(side, camY + 14 + Math.random() * 12, wz), -(36 + Math.random() * 18), near ? 1.45 : 0.85);
+          if (!this.volClouds.isVolumetricActive()) {
+            for (let k = 0; k < 2; k++) {
+              const near = k === 0;
+              const side = (Math.random() < 0.5 ? -1 : 1) * (near ? 12 + Math.random() * 22 : 26 + Math.random() * 34) + 14;
+              const wz = camZ - (near ? 28 + Math.random() * 24 : 62 + Math.random() * 44);
+              this.rushFx.spawn('puff', V3(side, camY + 14 + Math.random() * 12, wz), -(36 + Math.random() * 18), near ? 1.45 : 0.85);
+            }
           }
-          if (Math.random() < 0.6) {
-            const side = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 22) + 14;
-            this.rushFx.spawn('ember', V3(side, camY + 12 + Math.random() * 10, camZ - 34 - Math.random() * 28), -38, 1.15);
+          for (let k = 0; k < 3; k++) {
+            const near = k === 0 && Math.random() < 0.20;
+            const side = (Math.random() - 0.5) * (near ? 42 : 95) + 14;
+            const wz = near ? (camZ - 36 - Math.random() * 26) : (camZ - 64 - Math.random() * 90);
+            const ey = camY - 10 + Math.random() * 26;
+            const altDim = clamp01(0.45 + u * 0.45 + Math.max(0, (ey - camY) / 28) * 0.25);
+            this.rushFx.spawn('ember', V3(side, ey, wz), -(30 + Math.random() * 16), near ? 1.25 : 0.78, undefined, altDim);
           }
         } else if (t >= 8.35 && t < 9.05) {
           // Post-brake pale ochre dust puffs & sparse loose rocks drifting off the pillar lip into the cloud sea
