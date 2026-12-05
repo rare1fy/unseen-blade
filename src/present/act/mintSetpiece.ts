@@ -395,8 +395,8 @@ function buildChainsMesh(chords: Array<[THREE.Vector3, THREE.Vector3, number]>):
 function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   if (!rects.length) return null;
   const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
-  // Cool dark slate-gray flagstones matching ly_mint floor with very subtle seam contrast
-  const cTop = new THREE.Color(0x424952), cAlt = new THREE.Color(0x3c424b), cCrack = new THREE.Color(0x282d34), cSide = new THREE.Color(0x2d333b);
+  // Cool dark slate-gray flagstones matching ly_mint floor with very subtle seam contrast (no distracting grid noise)
+  const cTop = new THREE.Color(0x434a54), cAlt = new THREE.Color(0x3e454e), cCrack = new THREE.Color(0x30363f), cSide = new THREE.Color(0x282d35);
   const pushQuad = (
     p0: [number, number, number], p1: [number, number, number], p2: [number, number, number], p3: [number, number, number],
     n: [number, number, number], c: THREE.Color,
@@ -412,7 +412,7 @@ function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
     const dx = (r.x1 - r.x0) / nx, dz = (r.z1 - r.z0) / nz;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const x0 = r.x0 + i * dx, x1 = x0 + dx, z0 = r.z0 + j * dz, z1 = z0 + dz;
-      const rim = 0.06;
+      const rim = 0.045;
       pushQuad([x0, yTop - 0.002, z1], [x1, yTop - 0.002, z1], [x1, yTop - 0.002, z0], [x0, yTop - 0.002, z0], [0, 1, 0], cCrack);
       const tileC = ((i + j) & 1) ? cTop : cAlt;
       pushQuad([x0 + rim, yTop, z1 - rim], [x1 - rim, yTop, z1 - rim], [x1 - rim, yTop, z0 + rim], [x0 + rim, yTop, z0 + rim], [0, 1, 0], tileC);
@@ -601,10 +601,10 @@ export class MintSetpiece {
     const coll = this.host.sp.fixed?.collapsible ?? [];
     const chunks = sliceIntoWaveSlabs(coll);
     this.waveSlabs = chunks.map(({ rect, wave }) => {
-      // Thick 6-voxel (0.42m) dark-slate stone slabs that tumble/flip into the molten copper & splash bright orange blocks!
+      // Thick 6-voxel (0.42m) dark-slate stone slabs matching the cool dais flagstones cleanly (no noisy mini-checkerboard!)
       const p = this.host.blocks.addFloor({
         rect, pit: 'molten', thick: 6,
-        top: (ix, iz) => ((Math.floor(ix / 14) + Math.floor(iz / 14)) & 1) ? 0x424952 : 0x383e47,
+        top: (ix, iz) => (ix % 28 === 0 || iz % 24 === 0) ? 0x323842 : (((Math.floor(ix / 28) + Math.floor(iz / 24)) & 1) ? 0x434a54 : 0x3e454e),
         side: 0x262b32,
       });
       if (p) {

@@ -101,9 +101,9 @@ function floor(c: Ctx, f: { layout: Layout; arena?: ArenaPlan }) {
       const inPlay = x >= PLAY.x0 && x <= PLAY.x1 && z >= PLAY.z0 && z <= PLAY.z1;
       let col: number;
       if (!inPlay) col = Z < M(PLAY.z0) ? 0x262b32 : 0x252a30;
-      else if (Math.abs(x) < 2.2 && z < -6.5) col = pave(X, Z, 32, 22, 0x3e454e, 0x48505a);
-      else if ((x < -10.5 && z < -6.5) || (x > 10.5 && z < -6.5)) col = pave(X, Z, 32, 22, 0x323840, 0x3b424b);
-      else col = pave(X, Z, 32, 24, 0x383e47, 0x424952);
+      else if (Math.abs(x) < 2.2 && z < -6.5) col = pave(X, Z, 32, 24, 0x3c434d, 0x474f5a);
+      else if ((x < -10.5 && z < -6.5) || (x > 10.5 && z < -6.5)) col = pave(X, Z, 32, 24, 0x343a43, 0x3e454e);
+      else col = pave(X, Z, 32, 24, 0x394049, 0x434a54);
       c.w.set(X, -1, Z, col);
     }
     return;
