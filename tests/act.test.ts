@@ -321,14 +321,13 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     expect(archTier(p, 'blood')).toBe(3);
   });
 
-  it('onboarding & QTE readability invariants (act-125 / act-246): balanced QTE windows with real clash pressure', () => {
-    expect(TUNE.qteTime).toBeGreaterThanOrEqual(1.4);
+  it('onboarding & QTE readability invariants (act-125 / act-265): atmosphere-first forgiving QTE windows & accessible clash balance', () => {
+    expect(TUNE.qteTime).toBeGreaterThanOrEqual(1.8);
     expect(TUNE.clashTime).toBeGreaterThanOrEqual(1.6);
     expect(TUNE.clashTime).toBeLessThanOrEqual(2.5);
-    expect(TUNE.chainWin).toBeGreaterThanOrEqual(0.18);
-    expect(TUNE.clashPush).toBeGreaterThanOrEqual(0.095);
-    expect(TUNE.clashPush).toBeLessThanOrEqual(0.13);
-    expect(TUNE.clashBoss).toBeGreaterThanOrEqual(0.65);
+    expect(TUNE.chainWin).toBeGreaterThanOrEqual(0.30);
+    expect(TUNE.clashPush).toBeGreaterThanOrEqual(0.14);
+    expect(TUNE.clashBoss).toBeLessThanOrEqual(0.45);
   });
 
   it('console polish invariants (act-126): conical hat default with full under-hat hair crown, shader bloodVig, and zombie-voice audio recovery', () => {
@@ -1192,6 +1191,31 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
       expect(duel.state.teachSlow).toBe(0);
       duel.frame(0.45); // already past 0.42s -> immediately live in 'run'!
       expect(duel.state.stage).toBe('run');
+
+      // Atmosphere-first QTE forgiveness: pressing slightly early during the approach buffers cleanly (no early-press lockout!)
+      for (let i = 0; i < 40; i++) {
+        duel.frame(0.03);
+        const toB = duel.state.toBeat;
+        if (toB != null && toB < 0.36 && toB > 0.20) {
+          inp.b.attack.down = true;
+          duel.frame(0.03);
+          inp.b.attack.down = false;
+          break;
+        }
+      }
+      for (let i = 0; i < 20 && duel.state.beat === 0 && duel.state.stage === 'run'; i++) duel.frame(0.03);
+      expect(duel.state.stats.chain.caught).toBeGreaterThanOrEqual(1);
+      duel.abort();
+
+      // Atmosphere-first Clash forgiveness: simply holding attack (even with clashHold off) comfortably wins a clash!
+      expect(duel.force('clash')).toBe(true);
+      duel.frame(0.016);
+      duel.frame(1.10); // past first-time telegraph into 'run'
+      expect(duel.state.stage).toBe('run');
+      inp.b.attack.down = true;
+      for (let i = 0; i < 120 && duel.state.stage === 'run'; i++) duel.frame(0.03);
+      inp.b.attack.down = false;
+      expect(duel.state.stats.clash.win).toBe(1);
       duel.abort();
     } finally {
       profileStorage.removeItem('ub.qte');
