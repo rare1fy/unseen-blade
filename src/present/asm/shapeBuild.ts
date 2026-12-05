@@ -139,6 +139,12 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
           box(x - 2, 0, b0, x + 2, 8, b1, 0x746d62);
           box(x - 2, 9, b0, x + 2, 9, b1, 0x948d80);
         }
+      } else if (sp.fixed?.id === 'cx_hall' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
+        // Cui Vault north breach threshold: low dark granite & timber sill (max y = 6 => 0.42m);
+        // the towering Phase-1 North Blade Wall & half-roof are built dynamically in CxHallSetpiece so they shatter cleanly in Phase 2!
+        for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x363a44);
+        box(s0, 0, b0, s1, 4, b1, 0x3c414d);
+        box(s0, 5, b0, s1, 6, b1, 0x545a68);
       } else if (sp.fixed?.id === 'mint' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
         // Elevated mint dais north rim: cool dark-slate low stone balustrade + forged iron rail (unobstructed vista of burning Luoyang!)
         for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x262b32);
@@ -197,6 +203,17 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
         const ax = cA + s * (half + 2);
         box(ax - 2, 0, b0, ax + 2, 9, b1, 0x6e675d);
         box(ax - 2, 10, b0, ax + 2, 10, b1, 0x948d80);
+      }
+      continue;
+    }
+    if (sp.fixed?.id === 'cx_hall' && q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2) {
+      // Open low granite threshold & short flanking timber pier stubs for cx_hall north breach exit!
+      const cA = M(q.x), half = Math.round(M(q.w) / 2), b0 = M(q.z) - T, b1 = b0 + T - 1;
+      box(cA - half - 2, -1, b0 - 1, cA + half + 2, -1, b1 + 1, 0x4e5462);
+      for (const s of [-1, 1]) {
+        const ax = cA + s * (half + 2);
+        box(ax - 2, 0, b0, ax + 2, 8, b1, 0x3e2a20);
+        box(ax - 2, 9, b0, ax + 2, 9, b1, 0x8e1e18);
       }
       continue;
     }

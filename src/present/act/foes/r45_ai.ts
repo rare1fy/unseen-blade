@@ -676,6 +676,7 @@ FOE_AI.cx_boss = {
       f.mem.barrier = 1; f.mem.fleeT = 6.0; f.mem.barPulseT = 0.5; f.mem.barStep = 0; f.mem.barrierLabel = '无敌 · 走气眼躲棋阵';
       setFoeState(f, 'roar', 99); f.a.play(new Action('cast', 1.2, 0.6)); cue('snowWind', 0.9); shake(0.4 * TUNE.shake);
       w.say?.(f, '天元死局！连环三手，看你往哪逃！');
+      w.onBossPhase2?.(f);
       return true;
     }
     if (f.phase === 2 && f.hp <= f.maxHp / 3 && !f.mem.noHide) {

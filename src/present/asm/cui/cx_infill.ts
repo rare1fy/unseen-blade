@@ -243,6 +243,23 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
         const S = frame(w, isW ? q.x1 - 0.07 : q.x0, (q.z0 + q.z1) * 0.5, isW ? 1 : 3);
         const halfL = Math.floor(dc * 0.5) - 2;
         const dep = wc - 1;
+        if (roomId === 'cx_hall') {
+          // Towering 5.4m cathedral-height mahogany blade-vault side walls with bold crimson pillars & thick overhead tie-beams
+          // (keeps wall bays crisp & uncluttered so the 18 gigantic wall-mounted horizontal Wen Clan blades shine from floor to rafter!)
+          const H = 76;
+          S(-halfL, 0, -dep, halfL, 4, 0, DARK);
+          S(-halfL, 4, -dep, halfL, 4, 0, CX.redD);
+          S(-halfL, 5, -dep, halfL, H, -Math.min(dep, 8), TIMBER);
+          S(-halfL + 2, 6, -Math.min(dep, 7), halfL - 2, H - 6, -Math.min(dep, 6), PANEL);
+          // Heavy horizontal timber beam cornices dividing the 3 blade tiers cleanly
+          S(-halfL, 28, -Math.min(dep, 6), halfL, 30, -2, DARK);
+          S(-halfL, 50, -Math.min(dep, 6), halfL, 52, -2, DARK);
+          S(-halfL, H - 5, -dep, halfL, H, 1, DARK);
+          S(-halfL, H - 4, -1, halfL, H - 2, 1, CX.redD);
+          const SU = up(S, 5);
+          for (let lx = -halfL + 3; lx <= halfL - 3; lx += 32) column(SU, lx, -2, H - 7);
+          return;
+        }
         // raised dark timber plinth + recessed mahogany backing wall inside the alcove
         S(-halfL, 0, -dep, halfL, 4, 0, DARK);
         S(-halfL, 4, -dep, halfL, 4, 0, CX.redD);
@@ -274,6 +291,25 @@ export function cuiInfill(kind: 'court' | 'gallery' | 'vault', innerPool?: (c: C
       }
 
       // 3) North indoor grand 2-storey lacquered Blade-Gallery Balcony (室内二层朱漆藏刀回廊!)
+      if (roomId === 'cx_hall') {
+        // Towering 5.6m NW & NE corner structural piers flanking the 27.4m collapsible north blade wall (stays standing in Phase 2 to frame the snowy breach!)
+        const H = 78;
+        B(0, 0, 0, wc - 1, 4, dc - 1, DARK);
+        B(0, 4, 0, wc - 1, 4, dc - 1, CX.redD);
+        B(0, 5, 0, wc - 1, H, dc - 6, TIMBER);
+        B(4, 6, dc - 5, wc - 5, H - 6, dc - 4, PANEL);
+        const BU = up(B, 5);
+        for (const px of [5, wc - 6]) column(BU, px, dc - 3, H - 7);
+        // Heavy dark-timber top cornice & Cui Clan crimson vertical banner on the inner pier face
+        B(0, H - 5, 0, wc - 1, H, dc - 1, DARK);
+        B(0, H - 4, dc - 2, wc - 1, H - 2, dc - 1, CX.redD);
+        B(Math.floor(wc * 0.5) - 4, 24, dc - 3, Math.floor(wc * 0.5) + 4, 48, dc - 2, CX.red);
+        B(Math.floor(wc * 0.5) - 2, 31, dc - 2, Math.floor(wc * 0.5) + 2, 39, dc - 1, CX.gold);
+        // Snow dusting on the very top exterior roof cap of the corner piers
+        B(0, H + 1, 0, wc - 1, H + 3, dc - 2, CX.tile);
+        B(0, H + 4, 0, wc - 1, H + 4, dc - 4, CX.snow);
+        return;
+      }
       B(0, 0, 0, wc - 1, 4, dc - 1, DARK);
       B(0, 4, 0, wc - 1, 4, dc - 1, CX.redD);
       B(0, 5, 0, wc - 1, 38, 8, TIMBER);
