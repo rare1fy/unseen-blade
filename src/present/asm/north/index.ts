@@ -59,6 +59,24 @@ function nr1Floor(c: Ctx, f: FloorArg) {
   }
 }
 
+// ------------------------------------------------------------------ 1b. 北一首领场 · 捉夫囚营（压暗偏冷偏灰的土黄与灰褐大块，绝不与黄巾同色；暖橙只留黄昏天际与火墙）
+function nr1YardFloor(c: Ctx, f: FloorArg) {
+  const cxM = (PLAY.x0 + PLAY.x1) * 0.5;
+  paintGround(c, (X, Z, x, z) => {
+    if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
+      return 0x383632;
+    }
+    // Broad darkened cool ash-ochre & grey-brown slabs (cool/desaturated vs warm Yellow Turban!) so raw timber watchtower, logs, hero, Li Feng, and orange fire pop!
+    const px = Math.floor(X / 44), pz = Math.floor(Z / 44);
+    const broad = ((px * 53 + pz * 29) & 3);
+    if (onPath(f.layout, x, z) || Math.abs(x - cxM) <= 2.6) {
+      return flagstone(X, Z, 32, 26, 0x4f4d47, 0x3b3a35, 0x56544e);
+    }
+    if (broad === 0) return flagstone(X, Z, 36, 30, 0x43423d, 0x33322e, 0x4a4843);
+    return flagstone(X, Z, 36, 30, 0x4a4842, 0x383733, 0x514f49);
+  });
+}
+
 // ------------------------------------------------------------------ 2. 北二 · 毒雾药谷 & 百草丹炉台
 function nr2Floor(c: Ctx, f: FloorArg) {
   const cxM = (PLAY.x0 + PLAY.x1) * 0.5;
@@ -84,7 +102,25 @@ function nr2Floor(c: Ctx, f: FloorArg) {
   });
 }
 
-// ------------------------------------------------------------------ 3. 北三 · 铁甲军寨 & 虎贲点将台
+// ------------------------------------------------------------------ 2b. 北二首领场 · 百草丹炉台（冷暗青石台面，绿只留给毒池、炉火与殷毒招式）
+function nr2KilnFloor(c: Ctx, f: FloorArg) {
+  const cxM = (PLAY.x0 + PLAY.x1) * 0.5;
+  const czM = (PLAY.z0 + PLAY.z1) * 0.5 - 2.2;
+  paintGround(c, (X, Z, x, z) => {
+    if (x < PLAY.x0 - 0.8 || x > PLAY.x1 + 0.8 || z < PLAY.z0 - 0.8 || z > PLAY.z1 + 1.0) {
+      return 0x202730;
+    }
+    // Cool dark bluestone terrace (暗青石): neutral-cold dark slate so emerald poison pool, bronze furnace, Yin Du, and hero read with crisp contrast!
+    const dx = Math.abs(x - cxM), dz = Math.abs(z - czM);
+    const ringDist = Math.max(dx, dz);
+    // Subtle dark-bronze inlaid alchemy border frame ringing the outer edge of the central basin (orthogonal!)
+    if (ringDist > 7.45 && ringDist < 7.75 && dx <= 7.85 && dz <= 7.85) return 0x4b5356;
+    if (onPath(f.layout, x, z)) {
+      return flagstone(X, Z, 28, 22, 0x414b57, 0x2d3540, 0x485360);
+    }
+    return flagstone(X, Z, 28, 24, 0x39434e, 0x283039, 0x3f4a56);
+  });
+}
 function nr3Floor(c: Ctx, f: FloorArg) {
   const cxM = (PLAY.x0 + PLAY.x1) * 0.5, ez = zonesOf(f);
   // T4（12-05）：玄铁校场石面提亮到中亮枪铁灰（原来 0x3d414c 只有两成半亮，重甲兵融在地里），墙外保持暗炭铁色衬出层次
@@ -242,22 +278,24 @@ export const nr1Yard: Locale = {
   id: 'nr1_yard', name: '捉夫囚营', theme: 'north',
   layouts: ['axis', 'offset', 'garden'],
   landmarks: N1_LANDMARKS, groups: N1_GROUPS, filler: N1_FILLER,
-  seasons: ['autumn'], times: ['overcast'], weathers: ['mist'],
+  seasons: ['autumn'], times: ['dusk'], weathers: ['mist'],
   mood: {
-    ...mN1,
-    bg: 0x565e68, fog: 0x7d848c, fogD: 0.016,
-    skyTop: 0x505456, skyMid: 0x7c7a70, skyHor: 0xb0a48c, skyDisc: [-0.42, 0.21, -1], skyDiscCol: [0.90, 0.82, 0.64],
+    // Dusk golden-orange ONLY in sky & distant Loess Plateau vista; cool twilight fill + crisp directional key makes raw timber, hero, and Li Feng pop over darkened ash-ochre floor!
+    ...moodFor('dusk', 'autumn', 'mist'),
+    bg: 0x4c403c, fog: 0x6a554a, fogD: 0.0088, mistA: 0.0,
+    skyTop: 0x262a3c, skyMid: 0x624d50, skyHor: 0xd98a4a,
+    skyDisc: [0.06, 0.14, -1], skyDiscCol: [1.05, 0.72, 0.36],
     skyStyle: {
-      horGlow: 0xcec0a0, groundCol: 0x867e6e,
-      cloudCol: 0x807a6e, cloudTop: 0x9e9688, cloudLit: 0xc2b498,
-      stars: 0, cloudCover: 0.82, discKind: 'haze', discSize: 0.044, glowAz: -0.40, glowFocus: 0.24, drift: 1.45,
+      horGlow: 0xee9a4e, groundCol: 0x52453b,
+      cloudCol: 0x5e4a4a, cloudTop: 0x8e6754, cloudLit: 0xe69c58,
+      stars: 0.08, cloudCover: 0.56, discKind: 'haze', discSize: 0.052, glowAz: 0.06, glowFocus: 0.34, drift: 1.2,
     },
-    earth: [0x847f74, 0x7c776c, 0x746f64], mist: 0x92989e, mistA: 0.12,
-    hemiSky: 0xa0acb8, hemiGround: 0x747066, hemiI: 1.52,
-    moon: 0xd4d8de, moonI: 2.3, key: 0xb8c0c8, keyI: 0.92,
-    moonPos: [-22, 7.0, -9], exposure: 1.12,
+    earth: [0x44423d, 0x3c3a35, 0x35332f],
+    hemiSky: 0x94a8c2, hemiGround: 0x3f3e3a, hemiI: 1.90,
+    moon: 0xe6c8a8, moonI: 1.95, key: 0xf4dec4, keyI: 2.95,
+    moonPos: [-18, 8.5, -14], exposure: 1.15,
   },
-  floor: noZones(nr1Floor), far: nr1Far(true), dress: nr1Dress, infill: northInfill('n1'),
+  floor: noZones(nr1YardFloor), far: nr1Far(true), dress: nr1Dress, infill: northInfill('n1'),
 };
 
 export const nr2Mire: Locale = {
@@ -285,16 +323,22 @@ export const nr2Kiln: Locale = {
   seasons: ['autumn'], times: ['night'], weathers: ['mist'],
   noSnow: true,
   mood: {
-    ...mN2, bg: 0x12201b, fog: 0x192e24, fogD: 0.015, mistA: 0.26, hemiSky: 0x8cc4a2, hemiGround: 0x46604e, hemiI: 2.3, moon: 0xbcecd4, moonI: 1.8, key: 0xd8f0dc, keyI: 3.0, exposure: 1.2,
-    skyTop: 0x07120e, skyMid: 0x122a20, skyHor: 0x24503c, skyDisc: [-0.30, 0.24, -1], skyDiscCol: [0.68, 0.94, 0.76],
+    // Phase 1 starts cloaked in dense poison valley mist (fogD 0.0175); Phase 2 blast clears it to crisp starry night (fogD 0.0046)!
+    // Crisp moonlight + warm-neutral key keeps hero, Yin Du, and the Bronze Furnace readable 1-2 stops above the cool dark bluestone floor.
+    ...mN2, bg: 0x0e1c18, fog: 0x162e26, fogD: 0.0175, mistA: 0.0,
+    hemiSky: 0x9ab8d4, hemiGround: 0x32424e, hemiI: 2.35,
+    moon: 0xd0e4fa, moonI: 2.35, key: 0xffe6c8, keyI: 3.35, exposure: 1.24,
+    skyTop: 0x060e1c, skyMid: 0x11243c, skyHor: 0x224654, skyDisc: [-0.28, 0.25, -1], skyDiscCol: [0.88, 0.98, 1.08],
     skyStyle: {
-      horGlow: 0x3c845c, groundCol: 0x162820,
-      cloudCol: 0x183428, cloudTop: 0x2a5240, cloudLit: 0x4c9c6c,
-      stars: 0.14, cloudCover: 0.78, discKind: 'haze', discSize: 0.038, glowAz: -0.25, glowFocus: 0.22, drift: 0.85,
+      horGlow: 0x2f6b5e, groundCol: 0x12222a,
+      cloudCol: 0x182f42, cloudTop: 0x2b4b64, cloudLit: 0x467e78,
+      stars: 0.65, cloudCover: 0.48, discKind: 'moon', discSize: 0.038, glowAz: -0.26, glowFocus: 0.24, drift: 0.85,
     },
   },
-  floor: noZones(nr2Floor), far: nr2Far(true), dress: nr2Dress, infill: northInfill('n2'),
+  floor: noZones(nr2KilnFloor), far: nr2Far(true), dress: nr2Dress, infill: northInfill('n2'),
 };
+
+// ------------------------------------------------------------------ 3. 北三 · 铁甲军寨 & 虎贲点将台
 
 export const nr3Camp: Locale = {
   id: 'nr3_camp', name: '铁甲军寨', theme: 'north',
