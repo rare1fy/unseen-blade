@@ -181,8 +181,10 @@ class ThundercloudCanopy {
       [ 32, -48, 22, 16, 9.0],
       [ 72, -38, 23, 18, 9.4],
       [-76, -36, 23, 18, 9.4],
-      // Overhead flat black ceiling directly above the terrace for dramatic Cloud Punch impact!
-      [  0,  -4, 24, 20, 9.5],
+      // Flanking overhead storm ceiling banks (leaves a clean center sightline corridor during Cloud Punch so Hero & Shi Lei are NEVER occluded by a cloud slab!)
+      [-28,  -6, 18, 20, 9.5],
+      [ 28,  -6, 18, 20, 9.5],
+      [  0, -34, 28, 14, 10.5],
       [-38,  18, 24, 18, 8.0],
       [ 38,  18, 24, 18, 8.0],
     ];
@@ -208,91 +210,91 @@ class ThundercloudCanopy {
 
     // B) HERO-HOLD COLOSSAL THUNDERCLOUD MOUNTAINS + GIANT JAGGED CLOUD-SEA CRATER HOLE AROUND THE PILLAR!
     //    Mounted at y = CLOUD_HOLD_Y (-22m):
-    //    - Inner ring leaves a MASSIVE ~82m-wide open hole centered around (0, -8) so the Far Wide cam looks straight down onto the glowing wildfire map!
-    //    - Outer thunderhead mountain peaks tower from y = -22m all the way up to y = +65..+92m (30-50× bigger than the tiny 30m terrace!)
+    //    - Inner ring leaves a MASSIVE ~88m-wide jagged open hole around the slender rock pillar so the Far Wide cam looks straight down onto the glowing wildfire map!
+    //    - Outer thunderhead mountain ranges tower from y = -22m up to y = +75..+115m (40× bigger than the tiny 30m terrace!)
     const holdRingSea: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
-      // Cloud-sea shelf slabs ringing the giant pillar hole (cx, cz, yOff, hw, hd, h)
-      [-74,  12,  0.0, 34, 28, 11.0],
-      [ 78,  10,  0.5, 34, 28, 11.5],
-      [-68, -42,  1.0, 30, 24, 14.0],
-      [ 72, -40,  1.0, 32, 24, 14.5],
-      [-46,  48, -1.0, 32, 20,  9.0],
-      [ 52,  46, -1.0, 32, 20,  9.0],
-      [-114, -22, 2.0, 38, 36, 18.0],
-      [ 118, -20, 2.0, 38, 36, 18.0],
-      [ -18, -76, 3.0, 34, 22, 16.0],
-      [  34, -74, 3.0, 34, 22, 16.0],
+      // Cloud-sea shelf slabs ringing the giant pillar crater (cx, cz, yOff, hw, hd, h)
+      [-86,  14,  0.0, 40, 32, 13.0],
+      [ 88,  12,  0.5, 40, 32, 13.5],
+      [-76, -48,  1.0, 36, 28, 16.0],
+      [ 78, -46,  1.0, 38, 28, 16.5],
+      [-56,  60, -1.0, 38, 22, 10.0],
+      [ 64,  58, -1.0, 38, 22, 10.0],
+      [-136, -20, 2.0, 48, 44, 22.0],
+      [ 140, -18, 2.0, 48, 44, 22.0],
+      [ -28, -86, 3.0, 42, 26, 20.0],
+      [  42, -84, 3.0, 42, 26, 20.0],
     ];
     for (const [cx, cz, yOff, hw, hd, h] of holdRingSea) {
       this.holdClusters.push({ cx, cz, yOff, hw, hd, h, ring: 0, seed: rng() * 100 });
     }
     const holdMountains: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
       // Colossal stepped thunderhead mountains dwarfing the pillar on W, NW, N, NE, E!
-      [-165, -75,  6.0, 58, 44, 68.0],
-      [-108, -118, 8.0, 56, 44, 82.0],
-      [ -38, -138, 10.0, 62, 46, 94.0],
-      [  42, -134, 10.0, 60, 46, 88.0],
-      [ 116, -112, 8.0, 56, 44, 80.0],
-      [ 172, -68,  6.0, 56, 44, 66.0],
-      // Farther colossal anvil wall behind the main thunderheads (fills upper backdrop completely!)
-      [-145, -185, 16.0, 76, 44, 102.0],
-      [ -12, -196, 18.0, 88, 46, 114.0],
-      [ 132, -182, 16.0, 78, 44, 104.0],
+      [-195, -75,  6.0, 68, 48, 86.0],
+      [-126, -126, 8.0, 68, 50, 102.0],
+      [ -44, -152, 10.0, 72, 52, 118.0],
+      [  48, -148, 10.0, 70, 52, 112.0],
+      [ 132, -122, 8.0, 68, 50, 98.0],
+      [ 202, -68,  6.0, 68, 48, 84.0],
+      // Farther colossal anvil wall behind the main thunderheads (fills upper storm sky with massive sculpted cloud silhouettes!)
+      [-168, -205, 16.0, 88, 48, 126.0],
+      [ -12, -218, 18.0, 98, 50, 138.0],
+      [ 154, -202, 16.0, 88, 48, 128.0],
       // High brooding storm anvil overhead from which Shi Lei's Hold lightning strikes!
-      [   0, -34, 82.0, 52, 34, 26.0],
+      [   0, -32, 92.0, 62, 38, 28.0],
     ];
     for (const [cx, cz, yOff, hw, hd, h] of holdMountains) {
       this.holdClusters.push({ cx, cz, yOff, hw, hd, h, ring: 2, seed: rng() * 100 });
     }
 
-    // C) PHASE-2 RECEDING MULTI-LAYER CLOUD SEA (mounted at CLOUD_TOP_SETTLE_Y = -8.5m -> sits 6..19m BELOW the terrace floor!)
-    //    Three depth tiers streaming steadily EASTWARD (+X) at different speeds with open gaps revealing blazing 12fps fire-sea rifts!
+    // C) PHASE-2 RECEDING MULTI-LAYER CLOUD SEA (mounted at CLOUD_TOP_SETTLE_Y = -8.5m -> sits 3.5..13.5m BELOW the terrace floor!)
+    //    Three depth tiers streaming steadily EASTWARD (+X) with crisp jagged holes directly along the combat camera's upper/side sightline (slope 0.44..0.58)!
     const p2LayerSpecs: ReadonlyArray<readonly [number, number, number, number, number, number, 0 | 1 | 2]> = [
-      // Layer 0 (upper drifting cloud billows at world y = -6.5..-4.2m, fast east drift 2.6 m/s, spaced to leave clear sightlines into rifts!)
-      [-56, -24,  2.0, 11.0, 5.5, 2.6, 0],
-      [-26, -23,  2.2,  9.5, 5.2, 2.5, 0],
-      [ 16, -24,  2.0, 10.0, 5.4, 2.6, 0],
-      [ 48, -22,  2.2, 11.0, 5.6, 2.7, 0],
-      [-34, -36,  1.8, 13.0, 6.5, 3.0, 0],
-      [  2, -37,  2.0, 11.5, 6.2, 2.8, 0],
-      [ 38, -35,  1.8, 13.5, 6.5, 3.0, 0],
-      [-32,  -4,  1.6,  8.5, 8.0, 2.4, 0],
-      [ 32,  -4,  1.6,  8.5, 8.0, 2.4, 0],
-      // Layer 1 (mid receding cloud deck at world y = -12.5..-9.5m, medium east drift 1.4 m/s, frames the jagged fire holes!)
-      [-58, -31, -4.0, 16.0, 9.0, 3.8, 1],
-      [-22, -31, -4.2, 11.5, 7.5, 3.6, 1],
-      [ 16, -32, -4.0, 12.0, 7.5, 3.6, 1],
-      [ 54, -30, -4.2, 16.0, 9.0, 3.8, 1],
-      [-48, -50, -3.6, 20.0, 11.0, 4.4, 1],
-      [ -4, -52, -3.8, 18.0, 10.5, 4.2, 1],
-      [ 42, -50, -3.6, 20.0, 11.0, 4.4, 1],
-      [-36, -15, -4.2, 10.5, 9.5, 3.4, 1],
-      [ 36, -15, -4.2, 10.5, 9.5, 3.4, 1],
-      [-36,   8, -4.4, 12.0, 10.5, 3.4, 1],
-      [ 36,   8, -4.4, 12.0, 10.5, 3.4, 1],
-      // Layer 2 (deep bottom storm deck at world y = -18.5..-15.5m, slow drift 0.6 m/s, dark indigo backdrop framing fire holes!)
-      [-64, -42, -10.0, 28.0, 18.0, 3.6, 2],
-      [ 64, -42, -10.0, 28.0, 18.0, 3.6, 2],
-      [  0, -68, -10.0, 62.0, 18.0, 4.5, 2],
-      [-52,   0, -10.2, 22.0, 26.0, 3.5, 2],
-      [ 52,   0, -10.2, 22.0, 26.0, 3.5, 2],
+      // Layer 0 (upper drifting cloud billows at world y = -4.8..-2.6m, fast east drift 2.6 m/s, bright silver-slate crests!)
+      [-52, -23,  3.6,  9.5, 4.2, 2.2, 0],
+      [-23, -24,  3.7,  6.0, 3.6, 2.0, 0],
+      [ 11, -24,  3.6,  6.2, 3.8, 2.1, 0],
+      [ 44, -23,  3.7,  9.5, 4.2, 2.2, 0],
+      [-46, -46,  3.4, 14.0, 6.0, 2.6, 0],
+      [ -4, -48,  3.5, 11.5, 5.8, 2.5, 0],
+      [ 42, -46,  3.4, 14.5, 6.0, 2.6, 0],
+      [-32,  -2,  3.4,  6.5, 6.5, 2.2, 0],
+      [ 32,  -2,  3.4,  6.5, 6.5, 2.2, 0],
+      // Layer 1 (mid receding cloud deck at world y = -7.8..-5.4m, medium east drift 1.4 m/s, frames the jagged fire holes!)
+      [-58, -33,  0.6, 13.0, 6.5, 2.4, 1],
+      [-28, -34,  0.5,  6.8, 5.2, 2.2, 1],
+      [ -5, -34,  0.6,  5.5, 4.8, 2.2, 1],
+      [ 27, -33,  0.5,  7.5, 5.4, 2.2, 1],
+      [ 56, -33,  0.6, 13.5, 6.5, 2.4, 1],
+      [-42, -52,  0.4, 20.0, 9.5, 3.0, 1],
+      [  2, -54,  0.5, 18.0, 9.0, 3.0, 1],
+      [ 44, -52,  0.4, 20.0, 9.5, 3.0, 1],
+      [-34, -14,  0.5,  7.5, 6.5, 2.2, 1],
+      [ 34, -14,  0.5,  7.5, 6.5, 2.2, 1],
+      [-34,   8,  0.4,  9.5, 8.5, 2.2, 1],
+      [ 34,   8,  0.4,  9.5, 8.5, 2.2, 1],
+      // Layer 2 (deep bottom storm deck at world y = -12.5..-9.8m, slow drift 0.6 m/s, dark indigo abyss framing fire holes!)
+      [-64, -38, -4.0, 24.0, 16.0, 2.8, 2],
+      [ 64, -38, -4.0, 24.0, 16.0, 2.8, 2],
+      [  0, -64, -4.0, 62.0, 16.0, 3.5, 2],
+      [-50,   0, -4.2, 20.0, 24.0, 2.8, 2],
+      [ 50,   0, -4.2, 20.0, 24.0, 2.8, 2],
     ];
     for (const [cx, cz, yOff, hw, hd, h, layer] of p2LayerSpecs) {
       const speed = layer === 0 ? 2.6 : layer === 1 ? 1.35 : 0.55;
-      const span = layer === 0 ? 128 : layer === 1 ? 148 : 180;
+      const span = layer === 0 ? 118 : layer === 1 ? 140 : 172;
       this.p2Clusters.push({ cx, cz, yOff, hw, hd, h, ring: layer, layer, speed, span, seed: rng() * 100 });
     }
 
-    // Vivid glowing orange-red fire-sea rifts sitting deep inside the Phase-2 cloud holes (directly inside the combat camera frustum!)
+    // Vivid glowing orange-red fire-sea rifts positioned squarely at z = -34..-42 (slope 0.48..0.56 -> dead-center in top-down p2_fight.png!)
     this.riftGlows = [
-      { x: -11, z: -26, hw: 6.2, hd: 5.5 },
-      { x:   4, z: -27, hw: 7.4, hd: 5.8 },
-      { x:  19, z: -26, hw: 6.0, hd: 5.2 },
-      { x: -23, z: -15, hw: 5.2, hd: 6.8 },
-      { x:  23, z: -15, hw: 5.2, hd: 6.8 },
-      { x: -24, z: -41, hw: 11.0, hd: 8.5 },
-      { x:  14, z: -41, hw: 12.0, hd: 8.8 },
-      { x:  -6, z: -55, hw: 16.0, hd: 9.5 },
+      { x: -16, z: -36, hw: 6.8, hd: 5.5 },
+      { x:   3, z: -38, hw: 7.8, hd: 6.0 },
+      { x:  20, z: -35, hw: 6.5, hd: 5.2 },
+      { x: -24, z: -18, hw: 4.5, hd: 6.5 },
+      { x:  24, z: -18, hw: 4.5, hd: 6.5 },
+      { x: -28, z: -46, hw: 9.0, hd: 6.5 },
+      { x:  16, z: -48, hw: 9.5, hd: 6.5 },
     ];
 
     const maxShell = Math.round(Math.max(this.p1Clusters.length, this.holdClusters.length, this.p2Clusters.length, 42) * 6 * qRatio) + 48;
@@ -348,25 +350,11 @@ class ThundercloudCanopy {
     const dx = Math.sin(this.driftDist * 0.25) * 4.2;
 
     if (this.mode === 'hold') {
-      // HERO HOLD MODE: Giant jagged cloud-sea crater rimmed with warm orange-red underside glow from the wildfire map below,
-      // plus colossal stepped thunderhead mountains illuminated internally in 4 separate spots!
-      const pulse = Math.sin(Math.floor(this.t * 12) * 0.65) * 0.5 + 0.5;
-      // Glowing warm firelight hugging the inner broken rims of the giant cloud crater so your eye sees the fire abyss below!
-      const holeRims: ReadonlyArray<readonly [number, number, number, number]> = [
-        [-42,  10, 6.0, 22.0],
-        [ 44,   8, 6.0, 22.0],
-        [-38, -36, 16.0, 7.0],
-        [ 40, -34, 16.0, 7.0],
-        [  0, -54, 34.0, 6.5],
-      ];
-      for (const [rx, rz, hw, hd] of holeRims) {
-        this.coreBatch.push(rx, -0.6, rz, hw, 1.4, hd, pulse > 0.45 ? 0xd85212 : 0xb03c0a, 0xff8420, 0xffa838);
-      }
-
+      // HERO HOLD MODE: Giant jagged cloud-sea crater opening cleanly onto the blazing wildfire map far below,
+      // surrounded by colossal stepped thunderhead mountains illuminated internally with deep violet-blue sheet lightning!
       const litIndices = new Set<number>([
         (this.litWaveIdx) % this.holdClusters.length,
-        (this.litWaveIdx + 4) % this.holdClusters.length,
-        11, 13, 15, // multiple towering thunderheads lit internally across the horizon!
+        11, 13, 15, // multiple towering thunderhead mountains glowing internally from distant lightning!
       ]);
       for (let i = 0; i < this.holdClusters.length; i++) {
         const cl = this.holdClusters[i];
@@ -375,31 +363,37 @@ class ThundercloudCanopy {
         const cz = cl.cz;
         const lit = litIndices.has(i) && (cl.ring === 2 || this.litAge < 0.65);
 
-        // Flat dark storm base (undersides facing the fire hole pick up warm reflected umber!)
-        const baseSide = cl.ring === 0 ? 0x1e2538 : 0x181f32;
-        const baseTop  = cl.ring === 0 ? 0x303b58 : 0x263048;
-        const baseBot  = cl.ring === 0 ? 0x5c2c1c : 0x101420;
+        // Flat dark storm base (undersides around the crater pick up subtle warm fire reflection!)
+        const baseSide = cl.ring === 0 ? 0x1e263a : 0x161d30;
+        const baseTop  = cl.ring === 0 ? 0x324060 : 0x24304c;
+        const baseBot  = cl.ring === 0 ? 0x5c2c18 : 0x101420;
         this.shellBatch.pushBounds(cx - cl.hw, cy, cz - cl.hd, cx + cl.hw, cy + cl.h * 0.28, cz + cl.hd, baseSide, baseTop, baseBot);
 
-        // Stepped mid thunderhead tier (interior glows bright electric indigo-white when lit while outer rims stay dark!)
+        // Stepped mid thunderhead tier (interior glows deep organic stepped electric indigo FROM INSIDE — NEVER a rectangular billboard!)
         const mw = cl.hw * 0.78, md = cl.hd * 0.78;
         const y1 = cy + cl.h * 0.28, y2 = cy + cl.h * 0.66;
         if (lit) {
-          const coreC = (i & 1) ? 0x9aaeff : 0x7a90f0;
-          const coreT = (i & 1) ? 0xdce4ff : 0xb6c4ff;
-          this.coreBatch.pushBounds(cx - mw * 0.84, y1 + 0.3, cz - md * 0.84, cx + mw * 0.84, y2 - 0.3, cz + md * 0.84, coreC, coreT, 0x8ea0f8);
-          this.shellBatch.pushBounds(cx - mw, y1, cz - md, cx - mw * 0.74, y2, cz + md, 0x1a2134, 0x2a3450);
-          this.shellBatch.pushBounds(cx + mw * 0.74, y1, cz - md, cx + mw, y2, cz + md, 0x1a2134, 0x2a3450);
+          const midY = (y1 + y2) * 0.5;
+          const spanH = y2 - y1;
+          const offX = (i & 1 ? 1 : -1) * mw * 0.14;
+          // Deep recessed indigo-violet internal cloud glow stepped into two staggered natural cloud pockets
+          this.coreBatch.pushBounds(cx + offX - mw * 0.42, midY - spanH * 0.24, cz - md * 0.68, cx + offX + mw * 0.34, midY + spanH * 0.14, cz + md * 0.68, 0x384a96, 0x5064bc, 0x2c3b7c);
+          this.coreBatch.pushBounds(cx - offX * 0.6 - mw * 0.22, midY - spanH * 0.10, cz - md * 0.74, cx - offX * 0.6 + mw * 0.24, midY + spanH * 0.22, cz + md * 0.74, 0x5268c8, 0x7288e6, 0x4256ad);
+          // Stepped dark storm-cloud shell framing left, right, top brow & lower overhang around the glowing pocket!
+          this.shellBatch.pushBounds(cx - mw, y1, cz - md, cx + offX - mw * 0.38, y2, cz + md, 0x182034, 0x283452);
+          this.shellBatch.pushBounds(cx + offX + mw * 0.30, y1, cz - md, cx + mw, y2, cz + md, 0x182034, 0x283452);
+          this.shellBatch.pushBounds(cx - mw * 0.85, midY + spanH * 0.18, cz - md, cx + mw * 0.85, y2, cz + md, 0x1d2740, 0x303f64);
+          this.shellBatch.pushBounds(cx - mw * 0.85, y1, cz - md, cx + mw * 0.85, midY - spanH * 0.20, cz + md, 0x161d30, 0x24304c);
         } else {
-          this.shellBatch.pushBounds(cx - mw, y1, cz - md, cx + mw, y2, cz + md, 0x242e46, 0x384668, 0x161c2c);
+          this.shellBatch.pushBounds(cx - mw, y1, cz - md, cx + mw, y2, cz + md, 0x222c46, 0x36466a, 0x151b2c);
         }
 
         // Massive upper stepped thunderhead crown (dramatic anvil silhouette!)
-        const cw = cl.hw * 0.52, cd = cl.hd * 0.52;
-        this.shellBatch.pushBounds(cx - cw, y2, cz - cd, cx + cw, cy + cl.h * 0.88, cz + cd, 0x2c3856, 0x46567e, 0x1e263a);
+        const cw = cl.hw * 0.54, cd = cl.hd * 0.54;
+        this.shellBatch.pushBounds(cx - cw, y2, cz - cd, cx + cw, cy + cl.h * 0.88, cz + cd, 0x283454, 0x42547c, 0x1c243a);
         if (cl.ring === 2) {
-          const aw = cl.hw * 0.66, ad = cl.hd * 0.44;
-          this.shellBatch.pushBounds(cx - aw, cy + cl.h * 0.88, cz - ad, cx + aw, cy + cl.h, cz + ad, 0x324062, 0x526492, 0x222c44);
+          const aw = cl.hw * 0.68, ad = cl.hd * 0.44;
+          this.shellBatch.pushBounds(cx - aw, cy + cl.h * 0.88, cz - ad, cx + aw, cy + cl.h, cz + ad, 0x303e62, 0x4e6290, 0x202a44);
         }
       }
       this.shellBatch.commit();
@@ -411,16 +405,16 @@ class ThundercloudCanopy {
     // with bright 12fps-pulsing orange-red fire-sea rifts peering up through deep holes & localized internal cloud lightning!
     if (this.mode === 'p2') {
       const step12 = Math.floor(this.t * 12);
-      // 1) Deep blazing orange-red fire-sea rifts peeking through the cloud holes (strict 12-fps stepped flicker!)
+      // 1) Deep blazing orange-red fire-sea rifts peeking straight up through the open cloud holes (strict 12-fps stepped flicker!)
       for (let i = 0; i < this.riftGlows.length; i++) {
         const rf = this.riftGlows[i];
         const ph = Math.sin(step12 * 0.72 + i * 1.9);
-        const bright = ph > 0.15;
-        // Deep fiery crater floor (world y ≈ -19m -> -10.5 local)
-        this.coreBatch.push(rf.x, -10.6, rf.z, rf.hw * 1.15, 0.55, rf.hd * 1.15, 0x8a1e06, 0xb83408);
-        this.coreBatch.push(rf.x + (i & 1 ? 0.8 : -0.8), -9.9, rf.z, rf.hw * 0.74, 0.45, rf.hd * 0.74, bright ? 0xf26810 : 0xc8440a, bright ? 0xffa624 : 0xe46010);
+        const bright = ph > 0.05;
+        // Sit at world y ≈ -8.8m (-0.3 local) right inside the open cloud windows along z = -34..-46 (slope 0.48..0.56 -> 100% visible in p2_fight.png!)
+        this.coreBatch.push(rf.x, -0.7, rf.z, rf.hw * 1.15, 0.48, rf.hd * 1.15, 0x982406, 0xc83a08);
+        this.coreBatch.push(rf.x + (i & 1 ? 0.8 : -0.8), -0.1, rf.z, rf.hw * 0.76, 0.42, rf.hd * 0.76, bright ? 0xf26810 : 0xd0480a, bright ? 0xffac26 : 0xe86410);
         if (bright) {
-          this.coreBatch.push(rf.x - (i & 1 ? 0.6 : -0.6), -9.3, rf.z + 0.5, rf.hw * 0.36, 0.35, rf.hd * 0.36, 0xffd458, 0xfff0a4);
+          this.coreBatch.push(rf.x - (i & 1 ? 0.6 : -0.6), 0.4, rf.z + 0.4, rf.hw * 0.40, 0.32, rf.hd * 0.40, 0xffd858, 0xfff2a8);
         }
       }
 
@@ -428,12 +422,12 @@ class ThundercloudCanopy {
       const litActive = this.litAge < 0.42;
       for (let i = 0; i < this.p2Clusters.length; i++) {
         const cl = this.p2Clusters[i];
-        // Continuous unidirectional eastward drift wrapping cleanly over [-span/2 .. +span/2]
         const half = cl.span * 0.5;
         let cx = cl.cx + this.t * cl.speed;
         cx = ((((cx + half) % cl.span) + cl.span) % cl.span) - half;
-        // Never drift a cloud directly inside the rock pillar shaft footprint (|x| < 16, z in -17..+14)
+        // Keep the pillar shaft footprint clear AND keep crisp open viewing holes right over the glowing orange fire rifts!
         if (Math.abs(cx) < 16.5 && cl.cz > -18.5 && cl.cz < 15.0) continue;
+        if (cl.layer <= 1 && cl.cz > -44 && cl.cz < -28 && ((cx > -21 && cx < -10) || (cx > -4 && cx < 10) || (cx > 14 && cx < 25))) continue;
 
         const cy = cl.yOff;
         const cz = cl.cz;
@@ -452,20 +446,19 @@ class ThundercloudCanopy {
         }
 
         // Distinct stepped atmospheric value per depth tier so receding height reads IMMEDIATELY in top-down combat!
-        const sideCol = cl.layer === 0 ? 0x33405c : cl.layer === 1 ? 0x222c44 : 0x151b2c;
-        const topCol  = cl.layer === 0 ? 0x4b5c80 : cl.layer === 1 ? 0x313e5e : 0x1d253b;
-        const botCol  = cl.layer === 0 ? 0x222a3e : 0x482216; // lower cloud undersides catch subtle warm glow from fire rifts!
+        const sideCol = cl.layer === 0 ? 0x3b4b6e : cl.layer === 1 ? 0x24304c : 0x151c2e;
+        const topCol  = cl.layer === 0 ? 0x586d98 : cl.layer === 1 ? 0x36466b : 0x1e2842;
+        const botCol  = cl.layer === 0 ? 0x263048 : 0x582818;
 
         this.shellBatch.pushBounds(cx - cl.hw, cy, cz - cl.hd, cx + cl.hw, cy + cl.h * 0.42, cz + cl.hd, sideCol, topCol, botCol);
         const mw = cl.hw * 0.72, md = cl.hd * 0.72;
         const y1 = cy + cl.h * 0.42, y2 = cy + cl.h;
         if (litK > 0.25) {
-          // Outer lightning strikes the cloud sea -> illuminates THAT cloud patch brightly FROM INSIDE while outer silhouette rims stay dark!
-          const litHex = litK > 0.7 ? 0xaabaff : 0x7284dc;
-          const litTop = litK > 0.7 ? 0xe0e8ff : 0x9eaff8;
-          this.coreBatch.pushBounds(cx - mw * 0.84, y1 + 0.08, cz - md * 0.84, cx + mw * 0.84, y2 - 0.08, cz + md * 0.84, litHex, litTop, 0x8ea0f8);
-          this.shellBatch.pushBounds(cx - mw, y1, cz - md, cx - mw * 0.74, y2, cz + md, sideCol, topCol);
-          this.shellBatch.pushBounds(cx + mw * 0.74, y1, cz - md, cx + mw, y2, cz + md, sideCol, topCol);
+          const litHex = litK > 0.7 ? 0x9aaeff : 0x6c80dc;
+          const litTop = litK > 0.7 ? 0xd4dfff : 0x98aaf8;
+          this.coreBatch.pushBounds(cx - mw * 0.80, y1 + 0.08, cz - md * 0.80, cx + mw * 0.80, y2 - 0.08, cz + md * 0.80, litHex, litTop, 0x8ea0f8);
+          this.shellBatch.pushBounds(cx - mw, y1, cz - md, cx - mw * 0.72, y2, cz + md, sideCol, topCol);
+          this.shellBatch.pushBounds(cx + mw * 0.72, y1, cz - md, cx + mw, y2, cz + md, sideCol, topCol);
         } else {
           this.shellBatch.pushBounds(cx - mw, y1, cz - md, cx + mw, y2, cz + md, sideCol, topCol, botCol);
         }
@@ -560,7 +553,7 @@ class ThundercloudCanopy {
   }
 }
 
-// ------------------------------------------------------------------ 2. Monumental Stepped Layered Rock Pillar beneath the Stone Terrace
+// ------------------------------------------------------------------ 2. Monumental Horizontally-Stratified Rock Pillar beneath the Stone Terrace
 function buildRockPillarSkirt(): THREE.Group {
   const g = new THREE.Group();
   g.name = 'templeRockPillar';
@@ -576,62 +569,53 @@ function buildRockPillarSkirt(): THREE.Group {
   const cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
   const hw = (x1 - x0) * 0.5, hd = (z1 - z0) * 0.5;
 
-  // Monumental 135m stepped geological rock strata column:
-  //   - Upper 28m: rich alternating weathered stone / ochre sandstone / dark slate strata visible in the SE Liftoff shot!
-  //   - Lower 28..135m: slender tapering bedrock shaft punching up through the giant cloud crater in the Far Wide Hero Hold shot!
+  // Monumental 135m HORIZONTALLY-STRATIFIED geological rock pillar (ZERO vertical stripes!):
+  //   - Upper 28m: alternating dark basalt / weathered slate / earthy rock strata with stepped horizontal overhangs!
+  //   - Lower 28..135m: slender tapering rocky column punching cleanly up out of the Hero Hold cloud crater!
   const tiers: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [  -0.08,   -1.8, 1.00, 0x766c5c, 0x8e8472], // dressed Han courtyard foundation slab lip
-    [  -1.80,   -4.0, 0.94, 0x5c5246, 0x726758], // dark weathered masonry collar
-    [  -4.00,   -6.6, 0.90, 0x7c6a54, 0x948066], // warm sandstone stratum
-    [  -6.60,   -9.6, 0.84, 0x4a4542, 0x5c5652], // dark shale stratum
-    [  -9.60,  -13.2, 0.80, 0x6c5e4e, 0x847460], // ochre limestone stratum
-    [ -13.20,  -17.4, 0.74, 0x3e3b3e, 0x504c50], // basalt band
-    [ -17.40,  -22.4, 0.70, 0x62564a, 0x786a5c], // warm weathered rock stratum
-    [ -22.40,  -29.0, 0.64, 0x423f44, 0x545058], // slate bedrock
-    [ -29.00,  -39.0, 0.58, 0x564e48, 0x686058], // stepped mid shaft
-    [ -39.00,  -54.0, 0.53, 0x3c3b44, 0x4c4a56], // slender cloud-piercing shaft
-    [ -54.00,  -74.0, 0.49, 0x4a4548, 0x5c565a],
-    [ -74.00, -100.0, 0.45, 0x363642, 0x464654],
-    [-100.00, -135.0, 0.42, 0x2c2c38, 0x3a3a48],
+    [  -0.08,   -1.6, 1.00, 0x5c554a, 0x726a5d], // dressed Han stone terrace collar
+    [  -1.60,   -3.8, 0.94, 0x3b3530, 0x4c443e], // sheared soil & broken masonry lip
+    [  -3.80,   -6.4, 0.97, 0x52483d, 0x665a4c], // protruding dark sandstone stratum
+    [  -6.40,   -9.2, 0.86, 0x2e2d33, 0x3d3b42], // recessed dark basalt band
+    [  -9.20,  -12.6, 0.91, 0x4b433b, 0x5e544a], // jutting grey-ochre limestone stratum
+    [ -12.60,  -16.4, 0.80, 0x29282f, 0x383640], // deep shale recess
+    [ -16.40,  -20.8, 0.84, 0x453e38, 0x584f48], // weathered granite shelf
+    [ -20.80,  -26.5, 0.72, 0x282830, 0x363640], // dark bedrock transition
+    [ -26.50,  -35.0, 0.65, 0x3e3936, 0x504a46], // stepped mid shaft
+    [ -35.00,  -48.0, 0.56, 0x272834, 0x353746], // slender cloud-piercing shaft
+    [ -48.00,  -66.0, 0.52, 0x36343c, 0x46434e], // horizontal ledge step
+    [ -66.00,  -92.0, 0.45, 0x232532, 0x303344],
+    [ -92.00, -135.0, 0.40, 0x1c1e2a, 0x262938],
   ];
   for (const [yTop, yBot, sc, sideC, topC] of tiers) {
     batch.pushBounds(cx - hw * sc, yBot, cz - hd * sc, cx + hw * sc, yTop, cz + hd * sc, sideC, topC);
   }
 
-  // Prominent vertical stepped rock ribs & strata shelves on ALL FOUR faces (N, S, E, W — super crisp in SE Liftoff & Far Wide Hold!)
+  // Asymmetric HORIZONTAL jagged rock strata outcrops & fractured ledges on all 4 faces (short vertically 1.2..2.8m, wide horizontally 4..10m!)
   const rng = makeRng(7123);
-  for (let i = 0; i < 12; i++) {
-    const u = (i / 11) * 2 - 1;
-    const rx = cx + u * hw * 0.84;
-    const rh = 10 + rng() * 24;
-    const rw = 1.2 + rng() * 1.5;
-    const colS = (i & 1) ? 0x685c4c : 0x4e4844;
-    const colT = (i & 1) ? 0x827462 : 0x645d56;
-    // North face ribs
-    batch.pushBounds(rx - rw, -0.5 - rh, z0 - 1.1, rx + rw, -0.5, z0 + 0.4, colS, colT);
-    // South face ribs (prominently lit in SE Liftoff & Far Wide Hero Hold!)
-    const rhS = 12 + rng() * 30;
-    batch.pushBounds(rx - rw, -0.5 - rhS, z1 - 0.4, rx + rw, -0.5, z1 + 1.2, colS, colT);
-  }
-  for (let i = 0; i < 12; i++) {
-    const u = (i / 11) * 2 - 1;
-    const rz = cz + u * hd * 0.82;
-    const rh = 11 + rng() * 28;
-    const rw = 1.3 + rng() * 1.4;
-    const colS = (i & 1) ? 0x6d604f : 0x4b4540;
-    const colT = (i & 1) ? 0x867864 : 0x625a52;
-    // West face ribs
-    batch.pushBounds(x0 - 1.1, -0.5 - rh, rz - rw, x0 + 0.4, -0.5, rz + rw, colS, colT);
-    // East face ribs (directly facing SE Liftoff & Far Wide Hold cameras!)
-    const rhE = 12 + rng() * 32;
-    batch.pushBounds(x1 - 0.4, -0.5 - rhE, rz - rw, x1 + 1.3, -0.5, rz + rw, colS, colT);
-  }
-
-  // Stepped protruding geological ledges along East & South pillar walls (breaks up silhouettes into dramatic strata!)
-  for (const ly of [-4.2, -9.8, -16.5, -24.5, -36.0]) {
-    const sc = ly > -12 ? 0.92 : ly > -22 ? 0.78 : 0.62;
-    batch.pushBounds(cx + hw * sc - 0.6, ly - 1.4, cz - hd * sc * 0.72, cx + hw * sc + 1.5, ly, cz + hd * sc * 0.72, 0x746654, 0x8e806c);
-    batch.pushBounds(cx - hw * sc * 0.72, ly - 1.4, cz + hd * sc - 0.6, cx + hw * sc * 0.72, ly, cz + hd * sc + 1.5, 0x685c4c, 0x847662);
+  const shelfYs = [-2.6, -5.2, -7.8, -10.8, -14.2, -18.2, -23.0, -30.5, -42.0, -56.0, -76.0];
+  for (let si = 0; si < shelfYs.length; si++) {
+    const sy = shelfYs[si];
+    const sc = sy > -14 ? 0.93 : sy > -24 ? 0.82 : sy > -40 ? 0.66 : 0.52;
+    const h = 1.4 + rng() * 1.6;
+    const colS = (si & 1) ? 0x4c443c : 0x323036;
+    const colT = (si & 1) ? 0x62584e : 0x44424a;
+    // East & West jagged horizontal strata outcrops (2 staggered chunks per band)
+    for (let k = 0; k < 2; k++) {
+      const zc = cz + (k === 0 ? -0.42 : 0.36) * hd * sc + (rng() - 0.5) * 3.0;
+      const len = 3.2 + rng() * 4.5;
+      const jut = 0.8 + rng() * 1.3;
+      batch.pushBounds(cx + hw * sc - 0.4, sy - h, zc - len, cx + hw * sc + jut, sy, zc + len, colS, colT);
+      batch.pushBounds(cx - hw * sc - jut, sy - h, zc - len, cx - hw * sc + 0.4, sy, zc + len, colS, colT);
+    }
+    // South & North jagged horizontal strata outcrops
+    for (let k = 0; k < 2; k++) {
+      const xc = cx + (k === 0 ? -0.38 : 0.40) * hw * sc + (rng() - 0.5) * 3.0;
+      const len = 3.2 + rng() * 4.8;
+      const jut = 0.8 + rng() * 1.3;
+      batch.pushBounds(xc - len, sy - h, cz + hd * sc - 0.4, xc + len, sy, cz + hd * sc + jut, colS, colT);
+      batch.pushBounds(xc - len, sy - h, cz - hd * sc - jut, xc + len, sy, cz - hd * sc + 0.4, colS, colT);
+    }
   }
 
   batch.commit();
@@ -746,11 +730,11 @@ class AscentRushFX {
       const s = 0.35 + Math.random() * 0.55;
       this.items.push({ x: at.x, y: at.y, z: at.z, vy, hx: s, hy: s * 2.8 * lenMul, hz: s, kind, col: 0x363d4c });
     } else if (kind === 'streak') {
-      // Crisp thin vertical voxel speed line (cloud wisp / wind streak / ember streak whipping top-to-bottom past the camera!)
-      const w = 0.045 + Math.random() * 0.055;
-      const h = (1.6 + Math.random() * 2.6) * lenMul;
+      // Sleek razor-thin vertical voxel speed line (cool storm cloud wisps & ember streaks framing the left/right edges!)
+      const w = 0.024 + Math.random() * 0.026;
+      const h = (1.8 + Math.random() * 2.8) * lenMul;
       const r = Math.random();
-      const col = r < 0.48 ? 0x9ab0d8 : r < 0.78 ? 0xffbc38 : 0xff6e18;
+      const col = r < 0.62 ? 0xa4bce4 : r < 0.85 ? 0xffbc38 : 0xff7018;
       this.items.push({ x: at.x, y: at.y, z: at.z, vy, hx: w, hy: h, hz: w, kind, col });
     } else {
       const s = 0.07 + Math.random() * 0.07;
@@ -1377,10 +1361,12 @@ export class TempleSetpiece {
   private rubbleSettled = false;
   private cloudStrobe1 = false;
   private cloudStrobe2 = false;
+  private cloudStrobe3 = false;
   private brakeThud = false;
   private holdBoltFired = false;
   private holdBolt2Fired = false;
   private holdBolt3Fired = false;
+  private holdBolt4Fired = false;
   private qteFired = [false, false, false, false];
   private activeMoodKey: 'base' | 'omen' | 'cloud' | 'p2' = 'base';
   private activeCamShot = -1;
@@ -1424,14 +1410,15 @@ export class TempleSetpiece {
       };
     }
 
-    // Grab external parallax vista groups built by temple_vista.ts & farHorizon.ts
+    // Grab external parallax vista groups built by temple_vista.ts & farHorizon.ts (actual names: farHorizon_hj, farHorizonGlow_hj, farVoxelSmoke!)
     this.vistaNear = host.root.getObjectByName('templeVistaNear') ?? null;
     this.vistaMid  = host.root.getObjectByName('templeVistaMid') ?? null;
     this.vistaFar  = host.root.getObjectByName('templeVistaFar') ?? null;
-    for (const nm of ['farHorizonOpaque', 'farHorizonEmissive', 'farHorizonSmoke']) {
-      const o = host.root.getObjectByName(nm);
-      if (o) this.farHorizonObjs.push(o);
-    }
+    host.root.traverse(o => {
+      if (o.name && (o.name.startsWith('farHorizon') || o.name === 'farVoxelSmoke')) {
+        this.farHorizonObjs.push(o);
+      }
+    });
 
     // Shared ElementFx LightningSystem (mounted in setpiece & set active so Shi Lei's spells use it too!)
     this.lightning = new LightningSystem({ parent: this.group, withLight: true, maxBoxes: 820 });
@@ -1599,6 +1586,13 @@ export class TempleSetpiece {
     if (this.vistaMid) this.vistaMid.position.y = yMid;
 
     if (this.vistaFar) this.vistaFar.position.y = yFar;
+    if (this.farHorizonObjs.length === 0) {
+      this.host.root.traverse(o => {
+        if (o.name && (o.name.startsWith('farHorizon') || o.name === 'farVoxelSmoke')) {
+          this.farHorizonObjs.push(o);
+        }
+      });
+    }
     const hideFarH = this.shiftActive || this.elevated || dist > 0.2;
     for (const fh of this.farHorizonObjs) {
       fh.visible = !hideFarH;
@@ -1729,10 +1723,12 @@ export class TempleSetpiece {
     this.rubbleSettled = false;
     this.cloudStrobe1 = false;
     this.cloudStrobe2 = false;
+    this.cloudStrobe3 = false;
     this.brakeThud = false;
     this.holdBoltFired = false;
     this.holdBolt2Fired = false;
     this.holdBolt3Fired = false;
+    this.holdBolt4Fired = false;
     this.qteFired = [false, false, false, false];
     this.activeCamShot = 0;
     this.pendingCameraCut = false;
@@ -1870,14 +1866,12 @@ export class TempleSetpiece {
       groundArcCount: 5,
       groundArcReach: 4.8,
       conduct: true,
-      charWood: true,
+      charWood: false, // roof collapses 0.26s later so don't leave a static char pad floating in mid-air at y=4.4!
       lightIntensity: 16.0,
-      onIgnite: () => {
-        // Trigger wood burning collapse on the split hall rafters (char -> sag -> snap glowing ember chunks!)
-        this.burnWood.spawnBeam(-2.4, 5.2, -13.6, 2.2, 0.24, 0.28, 0.4);
-        this.burnWood.spawnBeam( 2.4, 5.2, -13.6, 2.2, 0.24, 0.28, 0.4);
-      },
     });
+    // Trigger wood burning collapse on the split hall rafters (char -> sag -> snap glowing ember chunks!)
+    this.burnWood.spawnBeam(-2.4, 5.2, -13.6, 2.2, 0.24, 0.28, 0.4);
+    this.burnWood.spawnBeam( 2.4, 5.2, -13.6, 2.2, 0.24, 0.28, 0.4);
     cue('wallBreak', 0.92);
     const burstN = Math.max(8, Math.round(effectLimit(18)));
     this.host.blocks.debris.burst(V3(0, 6.2, -14.2), [HC.tile, HC.tileD, HC.char, HC.wood, 0xffa828], {
@@ -2188,23 +2182,33 @@ export class TempleSetpiece {
         cloudY = 12.0 - u * 26.0; // plunges from +12m straight through y=0 to -14m!
         this.setMoodState('cloud');
         if (!this.qteFired[2] && t >= 7.00) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
-        // Guaranteed silhouette strobes timed directly onto 0.35s sample ticks (7.60s & 7.95s) AND 2+ frames of 20fps video!
-        if (!this.cloudStrobe1 && t >= 7.52) {
+        // Guaranteed silhouette strobes timed across Cloud Punch (3 crisp B&W beats held 0.14s so video + 0.35s sheet + key frame ALWAYS catch them!)
+        if (!this.cloudStrobe1 && t >= 7.12) {
           this.cloudStrobe1 = true;
           this.lightning.strike({
-            from: V3(-9.5, 22, -7.5), to: V3(-8.5, -2.0, -7.0),
+            from: V3(-8.5, 22, -7.5), to: V3(-7.5, -1.0, -7.0),
             seed: 7701, thickness: 0.34, branches: 3, restrikes: 1,
-            screenFlash: true, flashStrength: 1.0, silhouetteHold: 0.13,
+            screenFlash: true, flashStrength: 1.0, silhouetteHold: 0.14,
             sound: true, soundDelay: 0.04, shakeAmt: 0.55,
             groundArcs: true, groundArcCount: 3, groundArcReach: 3.5, conduct: true, lightIntensity: 16.0,
           });
         }
-        if (!this.cloudStrobe2 && t >= 7.88) {
+        if (!this.cloudStrobe2 && t >= 7.52) {
           this.cloudStrobe2 = true;
           this.lightning.strike({
-            from: V3(10.5, 22, -6.5), to: V3(9.5, -2.0, -6.0),
+            from: V3(9.5, 22, -6.5), to: V3(8.5, -1.0, -6.0),
             seed: 7702, thickness: 0.36, branches: 3, restrikes: 1,
-            screenFlash: true, flashStrength: 1.0, silhouetteHold: 0.13,
+            screenFlash: true, flashStrength: 1.0, silhouetteHold: 0.14,
+            sound: true, soundDelay: 0.04, shakeAmt: 0.58,
+            groundArcs: true, groundArcCount: 3, groundArcReach: 3.5, conduct: true, lightIntensity: 16.0,
+          });
+        }
+        if (!this.cloudStrobe3 && t >= 7.92) {
+          this.cloudStrobe3 = true;
+          this.lightning.strike({
+            from: V3(-5.0, 22, -9.5), to: V3(-4.5, -1.0, -9.0),
+            seed: 7703, thickness: 0.36, branches: 3, restrikes: 1,
+            screenFlash: true, flashStrength: 1.0, silhouetteHold: 0.14,
             sound: true, soundDelay: 0.04, shakeAmt: 0.58,
             groundArcs: true, groundArcCount: 3, groundArcReach: 3.5, conduct: true, lightIntensity: 16.0,
           });
@@ -2247,16 +2251,16 @@ export class TempleSetpiece {
             this.rushFx.spawn('rock', V3(PLAY.x0 - 0.7, 0.2, ez), -4.0 - Math.random() * 4.5);
           }
         }
-        // Monumental sky-to-staff Han-fretwork lightning bolts during the Hero Hold (clearly legible from 88m wide shot!)
+        // Monumental sky-to-staff Han-fretwork lightning bolts crackling throughout the entire Hero Hold (boldly legible from 130m wide shot!)
         const bp = this.host.bossPos() ?? V3(-0.2, 0, -6.2);
-        if (!this.holdBoltFired && t >= 8.92) {
+        if (!this.holdBoltFired && t >= 8.78) {
           this.holdBoltFired = true;
           this.clouds.pulseInternal(12);
           this.lightning.strike({
-            from: V3(bp.x - 4.0, 68.0, bp.z - 6.0),
+            from: V3(bp.x - 5.0, 82.0, bp.z - 6.0),
             to: V3(bp.x, 2.35, bp.z),
             seed: 9999,
-            thickness: 0.56,
+            thickness: 0.72,
             branches: 4,
             restrikes: 3,
             screenFlash: false,
@@ -2270,14 +2274,14 @@ export class TempleSetpiece {
             lightIntensity: 18.0,
           });
         }
-        if (!this.holdBolt2Fired && t >= 9.32) {
+        if (!this.holdBolt2Fired && t >= 9.05) {
           this.holdBolt2Fired = true;
           this.clouds.pulseInternal(14);
           this.lightning.strike({
-            from: V3(bp.x + 3.6, 68.0, bp.z - 5.0),
+            from: V3(bp.x + 4.2, 82.0, bp.z - 5.0),
             to: V3(bp.x, 2.35, bp.z),
             seed: 9991,
-            thickness: 0.52,
+            thickness: 0.68,
             branches: 4,
             restrikes: 3,
             screenFlash: false,
@@ -2289,16 +2293,35 @@ export class TempleSetpiece {
             lightIntensity: 16.0,
           });
         }
-        if (!this.holdBolt3Fired && t >= 9.66) {
+        if (!this.holdBolt3Fired && t >= 9.32) {
           this.holdBolt3Fired = true;
           this.clouds.pulseInternal(11);
           this.lightning.strike({
-            from: V3(bp.x - 2.2, 68.0, bp.z - 4.5),
+            from: V3(bp.x - 3.2, 82.0, bp.z - 4.5),
             to: V3(bp.x, 2.35, bp.z),
             seed: 9987,
-            thickness: 0.48,
+            thickness: 0.68,
+            branches: 4,
+            restrikes: 3,
+            screenFlash: false,
+            sound: false,
+            groundArcs: true,
+            groundArcCount: 3,
+            groundArcReach: 3.8,
+            conduct: true,
+            lightIntensity: 14.0,
+          });
+        }
+        if (!this.holdBolt4Fired && t >= 9.60) {
+          this.holdBolt4Fired = true;
+          this.clouds.pulseInternal(13);
+          this.lightning.strike({
+            from: V3(bp.x + 2.8, 82.0, bp.z - 4.0),
+            to: V3(bp.x, 2.35, bp.z),
+            seed: 9973,
+            thickness: 0.64,
             branches: 3,
-            restrikes: 2,
+            restrikes: 3,
             screenFlash: false,
             sound: false,
             groundArcs: true,
@@ -2353,9 +2376,9 @@ export class TempleSetpiece {
           const speedY = -(48 + u * 65);
           const lenMul = 0.85 + u * 1.35;
           for (let k = 0; k < density; k++) {
-            // Place streaks around the camera frustum (x = ±14, z = -15..-32) leaving a clean center reading channel!
-            const side = (Math.random() < 0.5 ? -1 : 1) * (2.6 + Math.random() * 12.5);
-            this.rushFx.spawn('streak', V3(side, 14 + Math.random() * 14, -14 - Math.random() * 18), speedY, lenMul);
+            // Place sleek vertical speed lines strictly along the left & right framing bands so center fire-map reads crystal clear!
+            const side = (Math.random() < 0.5 ? -1 : 1) * (5.2 + Math.random() * 12.5);
+            this.rushFx.spawn('streak', V3(side, 14 + Math.random() * 14, -15 - Math.random() * 18), speedY, lenMul);
           }
           // Crumbling edge rocks peeling off the north stone lip right in foreground!
           this.rushFx.spawn('rock', V3((Math.random() - 0.5) * 24, 0.2, PLAY.z0 - 0.7), -(14 + u * 24));
@@ -2502,65 +2525,65 @@ export class TempleSetpiece {
       if (t < 2.40) return kCleave;
 
       // 1) EXTERIOR SE TELEPHOTO LIFTOFF (2.40 – 4.20s):
-      //    Camera stays anchored at ground level (+6.0m above near ground -> y = 6.0 - dist) SE of the temple,
-      //    slowly pitching UP to track the rising 24m stepped rock pillar & courtyard top!
-      //    Near temple & shattered ruins drop fastest, fire sea & horizon drop slower -> true multi-layer parallax!
+      //    Camera stays anchored near ground SE of the temple, pitching smoothly UP to track the rising 24m horizontally-stratified
+      //    rock pillar so you ALWAYS see the stone courtyard top (with tiny Hero & Shi Lei), the layered rock column tearing out of
+      //    the shattered temple, clinging roof/wall debris tumbling off its sides, and the fire sea stretching horizontally behind!
       if (t < 4.20) {
         const d = this.riseDist;
         const vib = Math.sin(t * 42) * 0.08;
         return {
-          base: V3(48.0, 6.0 - d + vib, 40.0),
-          look: V3(-2.0, 1.5 - d * 0.42, -4.0),
+          base: V3(62.0, 16.5 - d * 0.72 + vib, 52.0),
+          look: V3(-2.0, 1.5 - d * 0.36, -4.0),
           fov: 44,
         };
       }
 
       // 2) ON-TERRACE ACCELERATION (4.20 – 6.80s):
-      //    Hard cut to north terrace edge looking level-to-slightly-downward (ZERO roll/tilt!).
+      //    Hard cut to north terrace edge looking level-to-downward (ZERO roll/tilt!).
       //    Simultaneously shows 3 layers: crumbling north curb (near), ruins/villages/smoke plumes passing beneath us (mid),
-      //    expanding wildfire map & sinking mountains (far). FOV widens strongly with velocity (46° -> 78°)!
+      //    and by u=0.84 the FULL 190m-below wildfire map filling 70% of the frame (flames <1/12th initial size!) + sinking mountains (far)!
       if (t < 6.80) {
         const u = (t - 4.20) / 2.60;
-        const vibAmp = 0.06 + u * 0.16;
+        const vibAmp = 0.06 + u * 0.14;
         const vx = Math.sin(t * 48) * vibAmp;
         const vy = Math.cos(t * 53) * vibAmp;
-        if (u < 0.82) {
-          // Climb from level-slightly-down -> wide aerial view of the full wildfire map (flames <1/12th initial size!)
-          const k = smooth(u / 0.82);
+        if (u < 0.85) {
+          const k = smooth(u / 0.85);
           return {
-            base: V3(vx, 3.0 + 1.4 * k + vy, -11.0 - 1.8 * k),
-            look: V3(0.0, -4.0 - 28.0 * k, -52.0 - 26.0 * k),
+            base: V3(vx, 3.2 + 2.4 * k + vy, -13.2 - 2.2 * k),
+            look: V3(0.0, -4.5 - 66.0 * k, -54.0 - 16.0 * k),
             fov: 46 + 32 * k,
           };
         }
-        // Final 0.46s: snap pitch up from the fire map toward the looming flat-black cloud ceiling rushing down!
-        const kUp = smooth((u - 0.82) / 0.18);
+        // Final 0.39s: snap pitch up from the fire map toward the looming flat-black cloud ceiling rushing down!
+        const kUp = smooth((u - 0.85) / 0.15);
         return {
-          base: V3(vx, 4.4 - 1.2 * kUp + vy, -12.8 + 1.8 * kUp),
-          look: V3(0.0, -32.0 + 44.0 * kUp, -78.0 + 36.0 * kUp),
+          base: V3(vx, 5.6 - 2.4 * kUp + vy, -15.4 + 3.4 * kUp),
+          look: V3(0.0, -70.5 + 82.0 * kUp, -70.0 + 30.0 * kUp),
           fov: 78 - 14 * kUp,
         };
       }
 
       // 3) UPWARD CLOUD PUNCH-THROUGH (6.80 – 8.40s):
-      //    Low dramatic upward angle behind Liu Bai as the black cloud floor slams over us + double B&W silhouette strobes!
+      //    Starts looking UP as the flat-black cloud ceiling slams down, then holds tight low angle behind Liu Bai & Shi Lei
+      //    so BOTH heroes & the jagged terrace edge fill the center-lower half during the triple B&W strobe silhouettes!
       if (t < 8.40) {
         const u = (t - 6.80) / 1.60;
-        const kLookUp = { base: V3(4.2, 1.8, 9.2), look: V3(0.0, 17.5, -18.0), fov: 62 };
-        const kCloud  = { base: V3(4.6, 2.2, 9.6), look: V3(0.0,  2.6,  -8.5), fov: 58 };
-        const cam = lerpCam(kLookUp, kCloud, smooth(u / 0.55));
-        cam.base.x += Math.sin(t * 34) * 0.16;
-        cam.base.y += Math.cos(t * 39) * 0.14;
+        const kLookUp = { base: V3(3.8, 1.8, 9.4), look: V3(0.0, 12.5, -18.0), fov: 60 };
+        const kCloud  = { base: V3(3.8, 2.0, 9.6), look: V3(0.0,  1.8,  -6.5), fov: 56 };
+        const cam = lerpCam(kLookUp, kCloud, smooth(u / 0.28));
+        cam.base.x += Math.sin(t * 34) * 0.15;
+        cam.base.y += Math.cos(t * 39) * 0.13;
         return cam;
       }
 
       // 4) FAR EXTERIOR WIDE · HARD BRAKE (8.40–8.90s) + HERO HOLD (8.90–9.95s) + BLEND TO COMBAT (9.95–10.60s):
-      //    Monumental wide shot: slender layered rock pillar poking up out of giant cloud-sea hole revealing the orange-red
-      //    wildfire map far below, dwarfed by colossal thundercloud mountains, lightning striking Shi Lei's staff!
+      //    Monumental wide shot (~134m out): stone terrace is tiny (~12% width!) atop a slender stratified rock pillar poking out
+      //    of a giant jagged cloud-sea crater showing the glowing orange-red wildfire map far below, dwarfed by colossal thunderclouds!
       const kHold: TempleCam = {
-        base: V3(26.0, 40.0 - this.brakeOvershootY * 0.7, 74.0),
-        look: V3( 0.0, -8.5 - this.brakeOvershootY * 0.35, -10.0),
-        fov: 58 + Math.max(0, this.brakeOvershootY) * 1.4,
+        base: V3(50.0, 48.0 - this.brakeOvershootY * 0.7, 114.0),
+        look: V3( 0.0, -4.0 - this.brakeOvershootY * 0.35, -14.0),
+        fov: 60 + Math.max(0, this.brakeOvershootY) * 1.4,
       };
       if (t < 9.95) return kHold;
       return lerpCam(kHold, normal, smooth((t - 9.95) / (this.shiftDur - 9.95)));
