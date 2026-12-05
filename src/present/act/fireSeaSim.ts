@@ -271,13 +271,18 @@ void main() {
       col = step(bDith, seam) > 0.5 ? cDarkRed : col;
     }
   } else {
-    // Sparse isolated embers calmly pulsing on & off in warm dark-umber scorched earth (NO noisy speckle!)
-    if (charAmt > 0.55) {
+    // Sparse pinpoint bright embers & village lamps (crisp small HDR light points -> polygonal bokeh beads when out of focus!)
+    if (kind > 4.5 && charAmt < 0.35) {
+      float vRnd = hash21(cellCoord + vec2(3.7, 9.1));
+      if (vRnd > 0.72 && abs(subFrac.x - 0.5) < 0.22 && abs(subFrac.y - 0.5) < 0.22) {
+        col = vec3(3.20, 2.05, 0.55);
+      }
+    } else if (charAmt > 0.50) {
       float cellRnd = hash21(cellCoord);
-      if (cellRnd > 0.89 && abs(subFrac.x - 0.5) < 0.28 && abs(subFrac.y - 0.5) < 0.28) {
+      if (cellRnd > 0.87 && abs(subFrac.x - 0.5) < 0.22 && abs(subFrac.y - 0.5) < 0.22) {
         float pulse = 0.5 + 0.5 * sin(floor(uStepTime * 8.0) * 0.42 + cellRnd * 45.0);
-        if (pulse > 0.42) {
-          vec3 emberPt = pulse > 0.78 ? vec3(1.35, 0.46, 0.09) : vec3(0.62, 0.12, 0.04);
+        if (pulse > 0.38) {
+          vec3 emberPt = pulse > 0.74 ? vec3(3.05, 1.25, 0.22) : vec3(1.15, 0.24, 0.05);
           col = emberPt;
         }
       }

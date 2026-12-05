@@ -82,7 +82,7 @@ export const CINE_DEFAULTS: Readonly<CineLensParams> = Object.freeze({
   nearBoost: 1.35,
   bgScale: 1.0,
   halation: 0,
-  halationThreshold: 0.90,
+  halationThreshold: 1.35,
   anamorphic: 0,
   anamorphicY: -1,
   exposure: 1.0,
@@ -333,10 +333,11 @@ void main() {
 }
 `;
 
-// ------------------------------------------------------------------ Pass 3: Filled 3-Ring Shaped Polygonal Bokeh Gather + Foreground Bleed (Full Art Res!)
-// High tier: 3-ring filled octagonal/rounded-square aperture disc (6 + 12 + 18 = 36 ring taps + center = 37 taps)
-//   with subtly brighter outer rim (uBokehRim) -> zero ring-ghosting, silky smooth optical bokeh, crisp polygonal highlight discs!
-// Mid tier:  2-ring 16-tap disc (5 + 10 + center), no foreground near-bleed dilation.
+// ------------------------------------------------------------------ Pass 3: IGN-Rotated Vogel Polygonal Bokeh Gather + Foreground Bleed (Full Art Res!)
+// High tier: 40-tap golden-angle Vogel disk mapped onto screen-aligned octagon / rounded-square aperture
+//   with per-pixel Interleaved Gradient Noise (IGN) phase rotation -> ZERO horizontal striping, ZERO ring ghosting,
+//   crisp bright-rimmed octagonal bokeh discs on true pinpoint highlights!
+// Mid tier:  18-tap IGN-rotated polygonal disk, no foreground near-bleed dilation.
 const DOF_BOKEH_FS = `
 precision highp float;
 uniform sampler2D tColor;
@@ -350,7 +351,12 @@ uniform float uHighTier;
 varying vec2 vUv;
 ${COC_HELPER_GLSL}
 
-// Polygonal aperture radial shaping: morphs cleanly between rounded square (0.0) and octagon (1.0)!
+// Interleaved Gradient Noise (blue-noise-like per-pixel phase break — completely eliminates horizontal stripes & rings!)
+float ignNoise(vec2 xy) {
+  return fract(52.9829189 * fract(dot(xy, vec2(0.06711056, 0.00583715))));
+}
+
+// Screen-aligned polygonal aperture boundary: for ANY angle, (cos(a), sin(a)) * r * rPol(a) lies inside the exact same screen-aligned octagon/rounded-square!
 vec2 shapeOffset(float angle, float ringR) {
   float ca = cos(angle);
   float sa = sin(angle);
@@ -370,7 +376,7 @@ void main() {
   float cCoc = computeCoC(d0, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uFar);
   float nearDil = uHighTier > 0.5 ? texture2D(tNear, vUv).r : max(0.0, -cCoc);
 
-  // IRON FOCUS SHARPNESS: pixels strictly inside focal plane with zero nearby foreground blur stay 100% untouched hard-edged voxels!
+  // IRON FOCUS SHARPNESS: pixels strictly inside [focusNear, focusFar] with zero nearby foreground blur stay 100% untouched hard-edged voxels!
   if (abs(cCoc) < 0.015 && nearDil < 0.015) {
     gl_FragColor = vec4(c0, rawC.a);
     return;
@@ -381,86 +387,51 @@ void main() {
   float maxR = uMaxBlur * scale;
   float bgR = max(0.0, cCoc) * maxR;
   float fgR = max(nearDil, max(0.0, -cCoc)) * maxR * 1.15;
+  float rot = ignNoise(gl_FragCoord.xy) * 6.2831853;
 
   // 1) Background / In-Focus layer
   vec3 bgCol = c0;
   if (bgR > 0.35) {
     vec3 bgAcc = vec3(0.0);
     float bgW = 0.0;
-    float cWt = max(0.32, 0.92 - uBokehRim * 0.45);
+    float cWt = max(0.32, 0.90 - uBokehRim * 0.42);
     bgAcc += c0 * cWt;
     bgW += cWt;
 
     if (uHighTier > 0.5) {
-      // High tier: 3 concentric polygonal rings (18 outer + 12 mid + 6 inner = 36 taps) -> ZERO striping/ghosting!
-      float wOut = 1.0 + uBokehRim * 0.56;
-      float wMid = 0.88 - uBokehRim * 0.14;
-      float wIn  = 0.76 - uBokehRim * 0.22;
-
-      for (int i = 0; i < 18; i++) {
-        float ang = float(i) * 0.34906585 + 0.17453293;
-        vec2 off = shapeOffset(ang, 1.00) * bgR * px;
+      // High tier: 40-tap IGN-rotated Vogel spiral inside fixed screen-aligned octagonal/rounded-square aperture!
+      for (int i = 0; i < 40; i++) {
+        float fi = float(i);
+        float r = sqrt((fi + 0.5) / 40.0);
+        float ang = fi * 2.39996323 + rot;
+        vec2 off = shapeOffset(ang, r) * bgR * px;
         vec4 s = texture2D(tHalf, clamp(vUv + off, vec2(0.0), vec2(1.0)));
         vec3 sc = safeHdr3(s.rgb);
         float sCoc = s.a * 2.0 - 1.0;
         float valid = smoothstep(0.01, 0.12, sCoc) * smoothstep(cCoc - 0.42, cCoc - 0.04, sCoc);
+        float wRim = mix(0.84 - uBokehRim * 0.22, 1.0 + uBokehRim * 0.72, smoothstep(0.66, 0.96, r));
         float hi = max(sc.r, max(sc.g, sc.b));
-        float hiW = 1.0 + smoothstep(0.68, 2.25, hi) * uBokehHi * 2.6;
-        float w = valid * wOut * hiW;
-        bgAcc += sc * w;
-        bgW += w;
-      }
-      for (int i = 0; i < 12; i++) {
-        float ang = float(i) * 0.52359878 + 0.26179939;
-        vec2 off = shapeOffset(ang, 0.66) * bgR * px;
-        vec4 s = texture2D(tHalf, clamp(vUv + off, vec2(0.0), vec2(1.0)));
-        vec3 sc = safeHdr3(s.rgb);
-        float sCoc = s.a * 2.0 - 1.0;
-        float valid = smoothstep(0.01, 0.12, sCoc) * smoothstep(cCoc - 0.42, cCoc - 0.04, sCoc);
-        float hi = max(sc.r, max(sc.g, sc.b));
-        float hiW = 1.0 + smoothstep(0.68, 2.25, hi) * uBokehHi * 1.45;
-        float w = valid * wMid * hiW;
-        bgAcc += sc * w;
-        bgW += w;
-      }
-      for (int i = 0; i < 6; i++) {
-        float ang = float(i) * 1.04719755;
-        vec2 off = shapeOffset(ang, 0.34) * bgR * px;
-        vec4 s = texture2D(tHalf, clamp(vUv + off, vec2(0.0), vec2(1.0)));
-        vec3 sc = safeHdr3(s.rgb);
-        float sCoc = s.a * 2.0 - 1.0;
-        float valid = smoothstep(0.01, 0.12, sCoc) * smoothstep(cCoc - 0.42, cCoc - 0.04, sCoc);
-        float hi = max(sc.r, max(sc.g, sc.b));
-        float hiW = 1.0 + smoothstep(0.68, 2.25, hi) * uBokehHi * 1.15;
-        float w = valid * wIn * hiW;
+        // Only true bright emitters (>1.08 HDR: village lamps, embers, fire peaks, cloud lightning) gain bokeh highlight punch!
+        float hiBoost = smoothstep(1.08, 2.55, hi) * uBokehHi * mix(1.4, 3.4, smoothstep(0.65, 0.98, r));
+        float w = valid * wRim * (1.0 + hiBoost);
         bgAcc += sc * w;
         bgW += w;
       }
     } else {
-      // Mid tier: half sample count (10 outer + 5 inner = 15 taps)
-      float wOut = 1.0 + uBokehRim * 0.45;
-      float wIn  = 0.85 - uBokehRim * 0.18;
-      for (int i = 0; i < 10; i++) {
-        float ang = float(i) * 0.62831853 + 0.31415926;
-        vec2 off = shapeOffset(ang, 1.00) * bgR * px;
+      // Mid tier: 18-tap IGN-rotated Vogel disk
+      for (int i = 0; i < 18; i++) {
+        float fi = float(i);
+        float r = sqrt((fi + 0.5) / 18.0);
+        float ang = fi * 2.39996323 + rot;
+        vec2 off = shapeOffset(ang, r) * bgR * px;
         vec4 s = texture2D(tHalf, clamp(vUv + off, vec2(0.0), vec2(1.0)));
         vec3 sc = safeHdr3(s.rgb);
         float sCoc = s.a * 2.0 - 1.0;
         float valid = smoothstep(0.01, 0.14, sCoc) * smoothstep(cCoc - 0.42, cCoc - 0.05, sCoc);
+        float wRim = mix(0.86 - uBokehRim * 0.18, 1.0 + uBokehRim * 0.52, smoothstep(0.66, 0.96, r));
         float hi = max(sc.r, max(sc.g, sc.b));
-        float hiW = 1.0 + smoothstep(0.68, 2.25, hi) * uBokehHi * 2.0;
-        float w = valid * wOut * hiW;
-        bgAcc += sc * w;
-        bgW += w;
-      }
-      for (int i = 0; i < 5; i++) {
-        float ang = float(i) * 1.25663706;
-        vec2 off = shapeOffset(ang, 0.50) * bgR * px;
-        vec4 s = texture2D(tHalf, clamp(vUv + off, vec2(0.0), vec2(1.0)));
-        vec3 sc = safeHdr3(s.rgb);
-        float sCoc = s.a * 2.0 - 1.0;
-        float valid = smoothstep(0.01, 0.14, sCoc) * smoothstep(cCoc - 0.42, cCoc - 0.05, sCoc);
-        float w = valid * wIn;
+        float hiBoost = smoothstep(1.08, 2.55, hi) * uBokehHi * 2.2;
+        float w = valid * wRim * (1.0 + hiBoost);
         bgAcc += sc * w;
         bgW += w;
       }
@@ -469,7 +440,7 @@ void main() {
     bgCol = mix(c0, gathered, smoothstep(0.02, 0.16, cCoc));
   }
 
-  // 2) Foreground Bleed Layer (High tier: 3-ring smooth foreground bokeh bleeding OVER crisp focused background!)
+  // 2) Foreground Bleed Layer (High tier: 32-tap IGN-rotated Vogel disk bleeding cleanly OVER crisp focused subject!)
   vec3 finalCol = bgCol;
   if (fgR > 0.35 && (uHighTier > 0.5 || cCoc < -0.02)) {
     vec3 fgAcc = vec3(0.0);
@@ -484,49 +455,30 @@ void main() {
     }
 
     if (uHighTier > 0.5) {
-      for (int i = 0; i < 16; i++) {
-        float ang = float(i) * 0.39269908 + 0.19634954;
-        vec2 off = shapeOffset(ang, 0.96) * fgR * px;
+      for (int i = 0; i < 32; i++) {
+        float fi = float(i);
+        float r = sqrt((fi + 0.5) / 32.0);
+        float ang = fi * 2.39996323 + rot + 1.1;
+        vec2 off = shapeOffset(ang, r) * fgR * px;
         vec4 s = texture2D(tHalf, clamp(vUv + off, vec2(0.0), vec2(1.0)));
         vec3 sc = safeHdr3(s.rgb);
         float sCoc = s.a * 2.0 - 1.0;
         float isFg = smoothstep(-0.02, -0.18, sCoc);
         float hi = max(sc.r, max(sc.g, sc.b));
-        float hiW = 1.0 + smoothstep(0.75, 2.2, hi) * uBokehHi * 1.4;
-        fgAcc += sc * isFg * hiW;
-        fgW += isFg * hiW;
-        fgCov += isFg;
-        maxCov += 1.0;
-      }
-      for (int i = 0; i < 10; i++) {
-        float ang = float(i) * 0.62831853 + 0.31415926;
-        vec2 off = shapeOffset(ang, 0.62) * fgR * px;
-        vec4 s = texture2D(tHalf, clamp(vUv + off, vec2(0.0), vec2(1.0)));
-        vec3 sc = safeHdr3(s.rgb);
-        float sCoc = s.a * 2.0 - 1.0;
-        float isFg = smoothstep(-0.02, -0.18, sCoc);
-        fgAcc += sc * isFg * 1.08;
-        fgW += isFg * 1.08;
-        fgCov += isFg * 1.08;
-        maxCov += 1.08;
-      }
-      for (int i = 0; i < 6; i++) {
-        float ang = float(i) * 1.04719755;
-        vec2 off = shapeOffset(ang, 0.30) * fgR * px;
-        vec4 s = texture2D(tHalf, clamp(vUv + off, vec2(0.0), vec2(1.0)));
-        vec3 sc = safeHdr3(s.rgb);
-        float sCoc = s.a * 2.0 - 1.0;
-        float isFg = smoothstep(-0.02, -0.18, sCoc);
-        fgAcc += sc * isFg * 1.15;
-        fgW += isFg * 1.15;
-        fgCov += isFg * 1.15;
-        maxCov += 1.15;
+        float hiW = 1.0 + smoothstep(1.10, 2.50, hi) * uBokehHi * 1.6;
+        float rW = mix(1.12, 0.92, r);
+        fgAcc += sc * isFg * hiW * rW;
+        fgW += isFg * hiW * rW;
+        fgCov += isFg * rW;
+        maxCov += rW;
       }
     } else {
       // Mid tier: blur foreground pixels themselves only (zero bleed over background)
-      for (int i = 0; i < 10; i++) {
-        float ang = float(i) * 0.62831853 + 0.31415926;
-        vec2 off = shapeOffset(ang, 0.82) * fgR * px;
+      for (int i = 0; i < 12; i++) {
+        float fi = float(i);
+        float r = sqrt((fi + 0.5) / 12.0);
+        float ang = fi * 2.39996323 + rot + 1.1;
+        vec2 off = shapeOffset(ang, r) * fgR * px;
         vec4 s = texture2D(tHalf, clamp(vUv + off, vec2(0.0), vec2(1.0)));
         vec3 sc = safeHdr3(s.rgb);
         float sCoc = s.a * 2.0 - 1.0;
@@ -551,7 +503,9 @@ void main() {
 }
 `;
 
-// ------------------------------------------------------------------ Pass 4a: Dual-Tint Halation + Anamorphic Bright Extract (1/4 res)
+// ------------------------------------------------------------------ Pass 4a: True-Emitter Dual-Tint Halation + Anamorphic Bright Extract (1/4 res)
+// STRICTLY selects real light sources ONLY (fire, embers, lamps, lightning bolts, lightning-lit cloud cores).
+// Lit diffuse surfaces (sandstone, beige roof planks, rock pillar, sunlit cloud crests) produce ZERO halation!
 const HALO_EXTRACT_FS = `
 precision highp float;
 uniform sampler2D tHdr;
@@ -572,29 +526,45 @@ vec3 safeHdr3(vec3 v) {
 void main() {
   vec3 c = safeHdr3(texture2D(tHdr, vUv).rgb);
   float peak = max(c.r, max(c.g, c.b));
-  float excess = max(0.0, peak - uThresh);
-  if (excess <= 0.001) {
+  float minCh = min(c.r, min(c.g, c.b));
+
+  // 1) True warm light sources (fire fronts, flames, embers, village lanterns):
+  //    Either vivid HDR warm peak (> uThresh) OR saturated fire-spectrum emitter (R >> B and R > G * 1.38).
+  //    Lit beige roofs / lit stone have R ~ 0.8..1.25 and R/B ~ 1.4..2.0 -> strictly rejected!
+  float warmRatio = c.r / max(c.b, 0.02);
+  float rgRatio = c.r / max(c.g, 0.02);
+  float isFireHigh = smoothstep(max(1.36, uThresh), max(1.90, uThresh + 0.55), c.r) * smoothstep(1.65, 2.80, warmRatio);
+  float isFireChroma = smoothstep(1.12, 1.58, c.r) * smoothstep(4.2, 7.8, warmRatio) * smoothstep(1.38, 2.05, rgRatio);
+  float warmSrc = max(isFireHigh, isFireChroma);
+
+  // 2) True cold light sources (lightning bolts, ground arcs, staff tip, lightning-lit cloud cores):
+  //    Either high HDR neutral/cool lightning core (peak > 1.48, B >= 0.92 * R) OR electric violet cloud core (B > 0.95, B > 2.0 * R).
+  float coolRatio = c.b / max(c.r, 0.02);
+  float isBoltCore = smoothstep(1.42, 1.95, peak) * smoothstep(0.90, 1.10, coolRatio);
+  float isCloudCore = smoothstep(0.95, 1.75, c.b) * smoothstep(2.0, 3.6, coolRatio);
+  float coolSrc = max(isBoltCore, isCloudCore);
+
+  float srcGate = clamp(max(warmSrc, coolSrc), 0.0, 1.0);
+  if (srcGate <= 0.002) {
     gl_FragColor = vec4(0.0);
     return;
   }
-  // Soft knee energy extraction so halation stays lush & restrained (never blown white wash!)
-  float e = excess / (1.0 + excess * 0.45);
-  // Classify highlight color: warm fire (orange-red) vs cold lightning (electric violet-white)!
-  float warmK = smoothstep(0.06, 0.42, (c.r - c.b) / max(peak, 0.001));
-  vec3 warmTint = vec3(1.18, 0.40, 0.12); // warm orange-red film halation
-  vec3 coolTint = vec3(0.68, 0.62, 1.24); // cold violet-white lightning halation
-  vec3 tinted = mix(coolTint, warmTint, warmK);
-  vec3 haloRgb = tinted * e * uHaloStr;
 
-  // Alpha channel carries ultra-bright lightning core mask for razor-thin continuous horizontal anamorphic streak!
+  float energyBase = max(max(0.0, peak - 1.05), isFireChroma * max(0.0, c.r - 0.85) + isCloudCore * max(0.0, c.b - 0.72));
+  float e = (energyBase / (1.0 + energyBase * 0.42)) * srcGate;
+
+  // Dual film halation tint: fire -> warm orange-red, lightning -> cold electric violet-white!
+  float warmK = warmSrc / max(0.001, warmSrc + coolSrc);
+  vec3 warmTint = vec3(1.18, 0.38, 0.10);
+  vec3 coolTint = vec3(0.68, 0.62, 1.28);
+  vec3 haloRgb = mix(coolTint, warmTint, warmK) * e * uHaloStr;
+
+  // Alpha channel carries ultra-bright lightning bolt core ONLY (rejects lit clouds & warm fire!) for razor-thin anamorphic streak!
   float anaMask = 0.0;
   if (uAnaStr > 0.002) {
     float yGate = uAnaY < 0.0 ? 1.0 : exp(-pow((vUv.y - uAnaY) / 0.085, 2.0));
-    // Strictly select neutral-white/cold-violet lightning core (rejects orange fire & broad dim clouds)
-    float coolBolt = smoothstep(0.24, 0.02, (c.r - c.b) / max(peak, 0.001));
-    float minCh = min(c.r, min(c.g, c.b));
-    // Lightning bolt core has high R, G, and B (near white-violet), whereas lit blue storm clouds have low R/G!
-    float boltCore = smoothstep(0.48, 0.92, minCh) * smoothstep(0.82, 1.18, peak);
+    float coolBolt = smoothstep(0.18, -0.02, (c.r - c.b) / max(peak, 0.001));
+    float boltCore = smoothstep(1.15, 1.75, minCh) * smoothstep(1.55, 2.25, peak);
     anaMask = boltCore * coolBolt * yGate * uAnaStr;
   }
   gl_FragColor = vec4(haloRgb, clamp(anaMask, 0.0, 3.0));
@@ -703,8 +673,8 @@ float hash12(vec2 p) {
 }
 
 void main() {
-  // 9. Eased Cinema Letterbox Bars (pure black crisp framing, ~10.5% screen height at uLetterbox = 1.0)
-  float barH = uLetterbox * 0.105;
+  // 9. Eased Cinema Letterbox Bars (pure black crisp framing, 8.2% screen height <= 9% so hero & subject stay cleanly inside frame!)
+  float barH = uLetterbox * 0.082;
   if (barH > 0.0005 && (vUv.y < barH || vUv.y > 1.0 - barH)) {
     gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
     return;
@@ -834,13 +804,44 @@ void main() {
 }
 `;
 
-// ------------------------------------------------------------------ Pass 3b: Straight Copy Blit (DOF -> srcRt, preserving srcRt's hardware depth buffer for Post-DOF Emissives!)
+// ------------------------------------------------------------------ Pass 3b: Out-of-Focus-Only 3x3 Tent Micro-Smooth + Copy Blit (DOF -> srcRt, preserving srcRt's depth!)
+// Strictly ZERO filtering on in-focus subject pixels [focusNear, focusFar]; gently settles IGN micro-grain in bokeh zones into silky optics!
 const COPY_FS = `
 precision highp float;
 uniform sampler2D tSrc;
+uniform sampler2D tDepth;
+uniform sampler2D tNear;
+uniform vec2 uRes;
+uniform float uNear, uFar, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uHighTier;
 varying vec2 vUv;
+${COC_HELPER_GLSL}
+
 void main() {
-  gl_FragColor = texture2D(tSrc, vUv);
+  vec4 c = texture2D(tSrc, vUv);
+  if (uHighTier < 0.5) {
+    gl_FragColor = c;
+    return;
+  }
+  float d0 = linDepth(texture2D(tDepth, vUv).r, uNear, uFar);
+  float cCoc = computeCoC(d0, uFocusNear, uFocusFar, uAperture, uNearBoost, uBgScale, uFar);
+  float nearDil = texture2D(tNear, vUv).r;
+  float blurAmt = max(abs(cCoc), nearDil);
+  if (blurAmt < 0.05) {
+    gl_FragColor = c;
+    return;
+  }
+  vec2 px = 1.0 / max(uRes, vec2(1.0));
+  vec3 acc = c.rgb * 0.36;
+  acc += texture2D(tSrc, clamp(vUv + vec2( px.x,  0.0), vec2(0.0), vec2(1.0))).rgb * 0.10;
+  acc += texture2D(tSrc, clamp(vUv + vec2(-px.x,  0.0), vec2(0.0), vec2(1.0))).rgb * 0.10;
+  acc += texture2D(tSrc, clamp(vUv + vec2( 0.0,  px.y), vec2(0.0), vec2(1.0))).rgb * 0.10;
+  acc += texture2D(tSrc, clamp(vUv + vec2( 0.0, -px.y), vec2(0.0), vec2(1.0))).rgb * 0.10;
+  acc += texture2D(tSrc, clamp(vUv + vec2( px.x,  px.y), vec2(0.0), vec2(1.0))).rgb * 0.06;
+  acc += texture2D(tSrc, clamp(vUv + vec2(-px.x,  px.y), vec2(0.0), vec2(1.0))).rgb * 0.06;
+  acc += texture2D(tSrc, clamp(vUv + vec2( px.x, -px.y), vec2(0.0), vec2(1.0))).rgb * 0.06;
+  acc += texture2D(tSrc, clamp(vUv + vec2(-px.x, -px.y), vec2(0.0), vec2(1.0))).rgb * 0.06;
+  float k = smoothstep(0.06, 0.24, blurAmt) * 0.85;
+  gl_FragColor = vec4(mix(c.rgb, acc, k), c.a);
 }
 `;
 
@@ -935,7 +936,20 @@ export class CineLensPass {
     });
     this.addQuad(this.bokehScene, this.bokehMat);
 
-    this.copyMat = mk(COPY_FS, { tSrc: { value: null } }, { blending: THREE.NoBlending });
+    this.copyMat = mk(COPY_FS, {
+      tSrc: { value: null },
+      tDepth: { value: null },
+      tNear: { value: null },
+      uRes: { value: new THREE.Vector2(1280, 720) },
+      uNear: { value: 0.1 },
+      uFar: { value: 400 },
+      uFocusNear: { value: 38 },
+      uFocusFar: { value: 52 },
+      uAperture: { value: 0 },
+      uNearBoost: { value: 1.35 },
+      uBgScale: { value: 1.0 },
+      uHighTier: { value: 1 },
+    }, { blending: THREE.NoBlending });
     this.addQuad(this.copyScene, this.copyMat);
 
     this.haloExMat = mk(HALO_EXTRACT_FS, {
@@ -1136,8 +1150,20 @@ export class CineLensPass {
       renderer.setRenderTarget(this.dofRt);
       renderer.render(this.bokehScene, this.orthoCam);
 
-      // Copy DOF color back onto srcRt without touching srcRt's depth buffer!
-      this.copyMat.uniforms.tSrc.value = this.dofRt.texture;
+      // Copy DOF color back onto srcRt (with out-of-focus-only micro-smooth on High tier) without touching srcRt's depth buffer!
+      const cpyU = this.copyMat.uniforms;
+      cpyU.tSrc.value = this.dofRt.texture;
+      cpyU.tDepth.value = srcRt.depthTexture;
+      cpyU.tNear.value = this.nearRtB.texture;
+      (cpyU.uRes.value as THREE.Vector2).set(w, h);
+      cpyU.uNear.value = camera.near;
+      cpyU.uFar.value = camera.far;
+      cpyU.uFocusNear.value = focusNear;
+      cpyU.uFocusFar.value = focusFar;
+      cpyU.uAperture.value = p.aperture;
+      cpyU.uNearBoost.value = p.nearBoost;
+      cpyU.uBgScale.value = p.bgScale;
+      cpyU.uHighTier.value = isHigh ? 1 : 0;
       renderer.setRenderTarget(srcRt);
       renderer.render(this.copyScene, this.orthoCam);
     }

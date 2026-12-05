@@ -956,8 +956,8 @@ class AscentRushFX {
       toneMapped: false,
       renderOrder: 14,
     });
-    // Push emissive ember cores into HDR (>1.0) so bloom makes them genuinely glow while dark undersides stay shaded!
-    (this.emberBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.85, 1.38, 0.88);
+    // Push emissive ember cores cleanly into HDR (>2.2) so out-of-focus flying sparks bloom into crisp polygonal bokeh gems!
+    (this.emberBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(2.45, 1.72, 0.92);
     this.mesh.add(this.batch.mesh, this.emberBatch.mesh);
   }
 

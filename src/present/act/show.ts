@@ -1,5 +1,6 @@
 import { SEE_HOLES } from '../look/voxkit';
 import { setActorOcc, setPropOcc } from '../look/occlude';
+import { CINE_LENS } from '../look/cineLens';
 import { batchActor } from '../engine/rigidBatch';
 import { OPT } from '../engine/perfOpts';
 import { ContactBatch } from '../engine/contactBatch';
@@ -8149,13 +8150,25 @@ export class ActShow {
       }
     }
   }
+  private setpieceUiHidden = false;
+  /** True while any dramatic boss setpiece (intro reveal or phase-2 shift) is playing — hides combat HUD, barks, HP bars, damage numbers & occluded outlines! */
+  private isSetpieceActive(): boolean {
+    return !!(
+      this.templeSetpiece?.active ||
+      this.mintSetpiece?.active ||
+      this.baimenSetpiece?.active ||
+      this.flagshipSetpiece?.active ||
+      this.cxHallSetpiece?.active ||
+      this.giantHand?.active
+    );
+  }
   private scheduleWaveBarks(count: number) {
     after(count * 0.28 + 0.45, () => {
-      if (this.phase !== 'fight') return;
+      if (this.phase !== 'fight' || this.isSetpieceActive()) return;
       const can = this.foes.filter(f => f.st !== 'dead' && !isBoss(f) && f.kind !== 'dummy' && f.role !== 'totem' && !String(f.kind).includes('hound') && (!!f.d.barks || !/^(ly|xp|wl|cx)_/.test(String(f.kind))));
       for (let n = Math.min(can.length, Math.random() < 0.5 ? 1 : 2), k = 0; k < n; k++) {
         const f = can.splice(Math.floor(Math.random() * can.length), 1)[0];
-        after(k * 0.7, () => { if (f.st !== 'dead' && this.phase === 'fight') { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined); } });
+        after(k * 0.7, () => { if (f.st !== 'dead' && this.phase === 'fight' && !this.isSetpieceActive()) { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined); } });
       }
     });
   }
@@ -8779,7 +8792,7 @@ export class ActShow {
     arrowHit: (f, a) => this.arrowHit(f, a),
     dodged: from => this.perfectDodge(from),
     // 11-18 (一局五关): the later regions' foes reach into the world through these
-    say: (f, line) => { if (this.phase === 'fight' || this.phase === 'intro') this.barks?.say(() => f.a.head(), line); },
+    say: (f, line) => { if ((this.phase === 'fight' || this.phase === 'intro') && !this.isSetpieceActive()) this.barks?.say(() => f.a.head(), line); },
     ignite: (x, z, r, t) => { this.props?.ignite(x, z, r, t); },
     chill: (t, k) => { this.chillK = this.chillT > 0 ? Math.min(this.chillK, k) : k; this.chillT = Math.max(this.chillT, t); },
     freeze: t => { this.frozenT = Math.max(this.frozenT, t); this.hero?.vel.set(0, 0, 0); cue('parry', 0.5); },
@@ -14285,7 +14298,7 @@ export class ActShow {
   private seeThrough() {
     const H = SEE_HOLES.value, h = this.hero;
     for (const v of H) v.w = 0;
-    const on = this.phase !== 'opening' && this.phase !== 'title';
+    const on = this.phase !== 'opening' && this.phase !== 'title' && !this.isSetpieceActive() && !CINE_LENS.isActive();
     const checkPos = (p: THREE.Vector3) => on && this.mayBeOccluded(p.x, p.y, p.z);
     if (h) setActorOcc(h.a.root, (h.alive || this.proFalling) && checkPos(h.pos) ? 1 : 0);
     for (const f of this.foes) setActorOcc(f.a.root, f.st !== 'dead' && !f.mem.hidden && checkPos(f.pos) ? 2 : 0);
@@ -14850,7 +14863,18 @@ export class ActShow {
     }
     this.darts = this.darts.filter(d => !d.dead);
     this.hitArcs.update(rdt, h.pos);
-    (this.barks ??= new Barks(this.L)).update(rdt, (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on || this.qteT >= 0, this.banner.bottomY);
+    const setpieceNow = this.isSetpieceActive();
+    if (setpieceNow && !this.setpieceUiHidden) {
+      this.setpieceUiHidden = true;
+      this.barks?.clear();
+      this.banner.hide();
+      this.hideWorldPlates();
+      setPopsVisible(false);
+    } else if (!setpieceNow && this.setpieceUiHidden) {
+      this.setpieceUiHidden = false;
+      if (!this.pause.on) setPopsVisible(true);
+    }
+    (this.barks ??= new Barks(this.L)).update(rdt, setpieceNow || (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on || this.qteT >= 0, this.banner.bottomY);
     if (this.props && this.phase !== 'pick') this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
     this.blocks.update(dt);
     if (this.giantHand?.active) {
@@ -15585,7 +15609,9 @@ export class ActShow {
     this.hud.cinemaBarH = this.duel.barH;
     this.hud.inDuel = this.duel.on;
     if (this.duel.on) this.banner.hide();
-    this.hud.update(rdt, this.inp, this.foes.some(f => f.mem.hidden && !isBoss(f)) ? this.foes.filter(f => !f.mem.hidden || isBoss(f)) : this.foes); this.cards.update(rdt); this.banner.update(rdt); this.feed.update(rdt, this.hud.feedAt, this.hud.k, this.hud.on && !this.cards.on);
+    const hideFoeBars = this.isSetpieceActive();
+    const visibleFoes = hideFoeBars ? [] : (this.foes.some(f => f.mem.hidden && !isBoss(f)) ? this.foes.filter(f => !f.mem.hidden || isBoss(f)) : this.foes);
+    this.hud.update(rdt, this.inp, visibleFoes); this.cards.update(rdt); this.banner.update(rdt); this.feed.update(rdt, this.hud.feedAt, this.hud.k, this.hud.on && !this.cards.on && !hideFoeBars);
     if (this.cards.on && this.phase !== 'pick' && !this.hud.on) this.hud.on = wasHudOn;
     this.L.on = true;
   }
