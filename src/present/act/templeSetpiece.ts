@@ -2290,26 +2290,26 @@ export class TempleSetpiece {
     // Deterministic optical impulses synchronized on the exact same clock!
     const impulses: CineShotImpulse[] = [
       // Cleave lightning strike (t = 1.62s):
-      //   - 1-2 frame anamorphic horizontal flare + halation surge + 1-frame edge chromatic aberration
-      { kind: 'flare', at: 1.64, dur: 0.14, anamorphic: 1.85, anamorphicY: 0.56, halationBoost: 1.55, chroma: 0.92 },
+      //   - 1-2 frame anamorphic horizontal flare + halation surge + 1-frame edge chromatic aberration (peaks right as silhouette snaps back to color!)
+      { kind: 'flare', at: 1.655, dur: 0.11, anamorphic: 2.15, anamorphicY: 0.56, halationBoost: 1.65, chroma: 0.95 },
       //   - Expanding refractive shockwave ring from the cleaved hall ridge!
-      { kind: 'shockwave', at: 1.65, dur: 0.34, x: 0.50, y: 0.55, r0: 0.04, r1: 0.95, width: 0.075, amp: 0.022 },
-      //   - Post-flash iris/eye exposure adaptation dip (drops to 0.54 right after flash/silhouette, climbs back to 1.0!)
-      { kind: 'exposure', at: 1.67, dur: 0.38, target: 0.54, attack: 0.14 },
+      { kind: 'shockwave', at: 1.65, dur: 0.34, x: 0.50, y: 0.54, r0: 0.05, r1: 0.98, width: 0.072, amp: 0.028 },
+      //   - Post-flash iris/eye exposure adaptation dip (drops to 0.50 right after flash/silhouette, climbs back to 1.0!)
+      { kind: 'exposure', at: 1.67, dur: 0.40, target: 0.50, attack: 0.14 },
 
       // Cloud-interior directional lightning flash (t = 7.46s): halation + 1-frame edge chroma + brief exposure dip!
-      { kind: 'flare', at: 7.46, dur: 0.16, anamorphic: 0.0, halationBoost: 1.35, chroma: 0.78 },
+      { kind: 'flare', at: 7.46, dur: 0.15, anamorphic: 0.0, halationBoost: 1.35, chroma: 0.78 },
       { kind: 'exposure', at: 7.50, dur: 0.32, target: 0.68, attack: 0.15 },
 
       // Cloud-top breakout overexposure bloom (t = 8.00–8.52s): half-beat overexposure settling smoothly back to 1.0!
       { kind: 'exposure', at: 8.02, dur: 0.52, target: 1.36, attack: 0.24 },
 
       // Hard-brake shockwave expanding from terrace rim (t = 8.45s)!
-      { kind: 'shockwave', at: 8.45, dur: 0.38, x: 0.35, y: 0.60, r0: 0.05, r1: 0.92, width: 0.08, amp: 0.018 },
+      { kind: 'shockwave', at: 8.45, dur: 0.38, x: 0.35, y: 0.60, r0: 0.05, r1: 0.92, width: 0.075, amp: 0.022 },
 
       // Hero Hold staff-tip lightning bolts (t = 8.70s & 9.06s): razor-thin horizontal anamorphic streak (1-2f) + cool halation surge + subtle chroma!
-      { kind: 'flare', at: 8.70, dur: 0.12, anamorphic: 1.65, anamorphicY: 0.64, halationBoost: 1.15, chroma: 0.45 },
-      { kind: 'flare', at: 9.06, dur: 0.11, anamorphic: 1.35, anamorphicY: 0.64, halationBoost: 0.90, chroma: 0.35 },
+      { kind: 'flare', at: 8.70, dur: 0.11, anamorphic: 1.95, anamorphicY: 0.64, halationBoost: 1.25, chroma: 0.42 },
+      { kind: 'flare', at: 9.06, dur: 0.10, anamorphic: 1.65, anamorphicY: 0.64, halationBoost: 0.95, chroma: 0.32 },
     ];
 
     this.cineShot.start(knots, { impulses, driveLens: true, skipAfter: 0.45 });
@@ -2605,8 +2605,10 @@ export class TempleSetpiece {
 
       const t = this.shiftT;
       this.cineShot.setTime(t);
-      // Show foreground cloud wisps strictly during Hero Hold (blurred into soft foreground shadows by CineLens!)
-      this.holdFgClouds.visible = t >= 8.22 && t < 9.75;
+      // Show foreground cloud wisps strictly during Hero Hold when depth-DOF is active (High/Mid),
+      // so CineLens blurs them into dreamy soft foreground cloud shadows without leaving boxy near blocks on Low/Off!
+      const fgDofOk = CINE_LENS.isActive() && CINE_LENS.effectiveTier() !== 'low';
+      this.holdFgClouds.visible = fgDofOk && t >= 8.22 && t < 9.75;
       if (this.holdFgClouds.visible) {
         this.holdFgClouds.position.x = (t - 8.8) * 1.4;
       }
@@ -3005,7 +3007,7 @@ export class TempleSetpiece {
       // Spawn layered pale ochre dust puffs (#cdbb99), world-vertical falling wisps/sparks/rain & mid-tone lavender cloud strips!
       // Positioned cleanly in flanking depth lanes (NEVER vertical antennas sticking out of the terrace, NEVER oblique lasers!)
       this.rushAcc += dt;
-      if (t >= 2.40 && t < 9.05 && this.rushAcc >= 0.045) {
+      if (this.frozenShiftT == null && t >= 2.40 && t < 9.05 && this.rushAcc >= 0.045) {
         this.rushAcc = 0;
         if (t < 4.30) {
           // Pale ochre dust clouds puffing out along the torn South/E/W fracture seam & rock pillar wall!

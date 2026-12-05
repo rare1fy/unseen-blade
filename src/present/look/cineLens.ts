@@ -563,14 +563,18 @@ void main() {
   vec3 tinted = mix(coolTint, warmTint, warmK);
   vec3 haloRgb = tinted * e * uHaloStr;
 
-  // Alpha channel carries ultra-bright lightning/highlight mask for thin horizontal anamorphic streak!
+  // Alpha channel carries ultra-bright lightning core mask for razor-thin continuous horizontal anamorphic streak!
   float anaMask = 0.0;
   if (uAnaStr > 0.002) {
-    float yGate = uAnaY < 0.0 ? 1.0 : exp(-pow((vUv.y - uAnaY) / 0.22, 2.0));
-    float coolBolt = 1.0 - warmK * 0.65;
-    anaMask = smoothstep(uThresh + 0.18, uThresh + 1.35, peak) * coolBolt * yGate * uAnaStr;
+    float yGate = uAnaY < 0.0 ? 1.0 : exp(-pow((vUv.y - uAnaY) / 0.085, 2.0));
+    // Strictly select neutral-white/cold-violet lightning core (rejects orange fire & broad dim clouds)
+    float coolBolt = smoothstep(0.24, 0.02, (c.r - c.b) / max(peak, 0.001));
+    float minCh = min(c.r, min(c.g, c.b));
+    // Lightning bolt core has high R, G, and B (near white-violet), whereas lit blue storm clouds have low R/G!
+    float boltCore = smoothstep(0.48, 0.92, minCh) * smoothstep(0.82, 1.18, peak);
+    anaMask = boltCore * coolBolt * yGate * uAnaStr;
   }
-  gl_FragColor = vec4(haloRgb, clamp(anaMask, 0.0, 4.0));
+  gl_FragColor = vec4(haloRgb, clamp(anaMask, 0.0, 3.0));
 }
 `;
 
@@ -597,29 +601,30 @@ void main() {
 
   float ana = 0.0;
   if (uDoAna > 0.5) {
-    // Razor-thin long horizontal anamorphic streak spanning ~46% screen width!
+    // Stage-1 tight continuous horizontal pre-stretch (step 2.0 quarter-px = 100% overlap, ZERO dotted copies!)
     float aAcc = 0.0;
+    float aW = 0.0;
     for (int i = -8; i <= 8; i++) {
       float fi = float(i);
-      float dist = abs(fi) / 8.0;
-      float w = exp(-dist * 2.65);
-      vec2 uv = clamp(vUv + vec2(uStep.x * fi * 9.5, 0.0), vec2(0.0), vec2(1.0));
+      float w = exp(-abs(fi) * 0.24);
+      vec2 uv = clamp(vUv + vec2(uStep.x * fi * 2.0, 0.0), vec2(0.0), vec2(1.0));
       aAcc += texture2D(tSrc, uv).a * w;
+      aW += w;
     }
-    ana = aAcc * 0.28;
+    ana = aAcc / max(aW, 0.001);
   } else {
-    // Vertical pass keeps anamorphic streak razor-thin vertically (only 3 tight vertical taps!)
+    // Vertical pass keeps anamorphic streak razor-thin vertically (3 tight vertical taps!)
     float a0 = texture2D(tSrc, vUv).a;
-    float aU = texture2D(tSrc, clamp(vUv + vec2(0.0, uStep.y * 0.85), vec2(0.0), vec2(1.0))).a;
-    float aD = texture2D(tSrc, clamp(vUv - vec2(0.0, uStep.y * 0.85), vec2(0.0), vec2(1.0))).a;
-    ana = a0 * 0.62 + (aU + aD) * 0.19;
+    float aU = texture2D(tSrc, clamp(vUv + vec2(0.0, uStep.y * 0.55), vec2(0.0), vec2(1.0))).a;
+    float aD = texture2D(tSrc, clamp(vUv - vec2(0.0, uStep.y * 0.55), vec2(0.0), vec2(1.0))).a;
+    ana = a0 * 0.72 + (aU + aD) * 0.14;
   }
 
   gl_FragColor = vec4(halo, ana);
 }
 `;
 
-// ------------------------------------------------------------------ Pass 4c: Additive Halation + Anamorphic Composite onto HDR buffer
+// ------------------------------------------------------------------ Pass 4c: Additive Halation + Stage-2 Continuous Anamorphic Horizontal Streak Composite onto HDR buffer
 const HALO_ADD_FS = `
 precision highp float;
 uniform sampler2D tHalo;
@@ -629,7 +634,18 @@ varying vec2 vUv;
 
 void main() {
   vec4 h = texture2D(tHalo, vUv);
-  vec3 anaCol = vec3(0.76, 0.72, 1.32) * h.a * uAnaGain;
+  // Stage-2 cascaded horizontal stretch across +/-28% screen width -> 100% smooth continuous razor-thin anamorphic flare (zero dotted gaps!)
+  float anaStreak = 0.0;
+  if (uAnaGain > 0.002) {
+    float aSum = 0.0;
+    for (int i = -6; i <= 6; i++) {
+      float fi = float(i);
+      float w = exp(-abs(fi) * 0.34);
+      aSum += texture2D(tHalo, clamp(vUv + vec2(fi * 0.044, 0.0), vec2(0.0), vec2(1.0))).a * w;
+    }
+    anaStreak = aSum * 0.36;
+  }
+  vec3 anaCol = vec3(0.76, 0.72, 1.38) * anaStreak * uAnaGain;
   vec3 outCol = h.rgb * uHaloGain + anaCol;
   gl_FragColor = vec4(outCol, 0.0);
 }
@@ -1111,7 +1127,7 @@ export class CineLensPass {
       const au = this.haloAddMat.uniforms;
       au.tHalo.value = this.haloRtA.texture;
       au.uHaloGain.value = 0.42;
-      au.uAnaGain.value = 0.95;
+      au.uAnaGain.value = p.anamorphic > 0.002 ? 1.55 : 0.0;
       renderer.setRenderTarget(targetHdr);
       renderer.render(this.haloAddScene, this.orthoCam);
       hdrSourceTex = targetHdr.texture;
