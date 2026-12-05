@@ -14394,7 +14394,7 @@ export class ActShow {
     }
     this.darts = this.darts.filter(d => !d.dead);
     this.hitArcs.update(rdt, h.pos);
-    (this.barks ??= new Barks(this.L)).update(rdt, (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on, this.banner.bottomY);
+    (this.barks ??= new Barks(this.L)).update(rdt, (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on || this.qteT >= 0, this.banner.bottomY);
     if (this.props && this.phase !== 'pick') this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
     this.blocks.update(dt);
     if (this.giantHand?.active) {
@@ -15008,6 +15008,9 @@ export class ActShow {
     // (11-18: a foe out of sight — a 死士 in the shadow, a 水鬼 under the water — shows no bar over its head)
     const wasHudOn = this.hud.on;
     if (this.cards.on && this.phase !== 'pick') this.hud.on = false;
+    this.hud.cinemaBarH = this.duel.barH;
+    this.hud.inDuel = this.duel.on;
+    if (this.duel.on) this.banner.hide();
     this.hud.update(rdt, this.inp, this.foes.some(f => f.mem.hidden && !isBoss(f)) ? this.foes.filter(f => !f.mem.hidden || isBoss(f)) : this.foes); this.cards.update(rdt); this.banner.update(rdt); this.feed.update(rdt, this.hud.feedAt, this.hud.k, this.hud.on && !this.cards.on);
     if (this.cards.on && this.phase !== 'pick' && !this.hud.on) this.hud.on = wasHudOn;
     this.L.on = true;

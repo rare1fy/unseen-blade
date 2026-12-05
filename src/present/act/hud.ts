@@ -294,6 +294,10 @@ export class ActHud {
   private pausePid: number | null = null;
   /** act-217: when a clash / chain QTE owns input, tapping anywhere on the right half (or mouse click) acts as an attack tap */
   duelTapActive = false;
+  /** Current QTE cinema letterbox height (CSS px) so bottom skill dock and key labels stay strictly inside the bars */
+  cinemaBarH = 0;
+  /** True while a duel QTE (clash/chain/arrow) is active: hides overhead enemy HP bars & off-screen arrows so they never clash with QTE prompts */
+  inDuel = false;
   /** the portrait was let go over (show.ts opens the menu) */
   onPause: (() => void) | null = null;
   /** 11-18 (用户：「暂停按钮不要了，点头像暂停。」): the portrait medallion (and the purse hung under it) is the pause button now */
@@ -404,9 +408,10 @@ export class ActHud {
         continue;
       }
       if (this.layoutTouch) {
-        const g = 1 - 0.10 * e; b.x = W + (h.x - W) * g; b.y = H + (h.y - H) * g; b.size = h.size * (1 - 0.10 * e);
+        const g = 1 - 0.10 * e; b.x = W + (h.x - W) * g; b.y = H + (h.y - H) * g - this.cinemaBarH * 0.65; b.size = h.size * (1 - 0.10 * e);
       } else {
-        b.x = h.x; b.y = h.y + 4 * this.k * e; b.size = h.size * (1 - 0.06 * e);
+        const barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
+        b.x = h.x; b.y = h.y + 4 * this.k * e - barLift; b.size = h.size * (1 - 0.06 * e);
       }
     }
   }
@@ -494,8 +499,8 @@ export class ActHud {
     this.stick.root.visible = this.on && wantTouch;
     this.dockRail.visible = this.on && !wantTouch;
     if (this.dockRail.visible) {
-      const dg = this.dockGeom, u = this.L.px(1, -12);
-      this.L.at(dg.x, dg.y, -12, this.dockRail.position);
+      const dg = this.dockGeom, u = this.L.px(1, -12), barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
+      this.L.at(dg.x, dg.y - barLift, -12, this.dockRail.position);
       this.dockRail.scale.set(dg.w * u, dg.h * u, dg.h * u);
     }
     // 不见刀 button is strictly QTE-only (appears ONLY while the QTE ring is active, never permanently parked on HUD)
@@ -550,7 +555,7 @@ export class ActHud {
       const lblCol = n === 'ult' ? '#ffe892' : isDbl ? '#c8f4ff' : '#f4ecd8';
       if (wantTouch) {
         // Mobile touch thumb-arc: single crisp verb neatly tucked beneath each shield with zero rim overlap or bottom clipping
-        const y = Math.min(this.H - lh * 0.65 - 6, b.y + b.size * 0.5 + lh * 0.44 + 2 * this.k);
+        const y = Math.min(this.H - this.cinemaBarH - lh * 0.65 - 6, b.y + b.size * 0.5 + lh * 0.44 + 2 * this.k);
         this.hideBadge(n);
         this.L.text.set('act.btn.' + n, { text: word, x: b.x, y, pix: pk, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
@@ -568,9 +573,11 @@ export class ActHud {
             this.showTexBadge(n, kc.tex, kc.w, kc.h, b.x + b.size * 0.38 + extraX, by, badgeH);
           } else this.hideBadge(n);
         }
-        const ly = n === 'ult'
+        const barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
+        const rawLy = n === 'ult'
           ? b.y - b.size * 0.55 - lh * 0.55
-          : this.dockGeom.y + this.dockGeom.h * 0.5 + lh * 0.55 + 6 * this.k;
+          : (this.dockGeom.y - barLift) + this.dockGeom.h * 0.5 + lh * 0.55 + 6 * this.k;
+        const ly = n === 'ult' ? rawLy : Math.min(this.H - this.cinemaBarH - lh * 0.55 - 4, rawLy);
         this.L.text.set('act.btn.' + n, { text: word, x: b.x, y: ly, pix: pk, color: lblCol, outline: '#140c0a', align: 'center', visible: true });
         if (n === 'attack') this.L.text.hide('act.btn.attackSub');
       }
@@ -662,7 +669,7 @@ export class ActHud {
       else if (!b) { b = this.newBar(!!f.elite); this.bars.set(f.uid, b); }
       live.add(f.uid);
       const p = worldToUi(f.a.head().add(V3(0, f.elite ? 0.55 : 0.45, 0)));
-      const vis = this.on && p.z < 1 && f.a.root.visible;
+      const vis = this.on && !this.inDuel && p.z < 1 && f.a.root.visible;
       b.g.visible = vis;
       const bw = (f.elite ? 92 : 58) * this.k, bh = (f.elite ? 12 : 8) * this.k;
       const poise = f.st !== 'dead' && f.d.poise > 0 ? { frac: f.brokenT > 0 ? f.brokenT / POISE_BREAK_DUR : f.poise / Math.max(1, poiseCap(f)), broken: f.brokenT > 0, h: Math.max(3, (f.elite ? 4.5 : 3.5) * this.k) } : null;
@@ -717,7 +724,7 @@ export class ActHud {
       // Three.js UI +Y is up while screen +y is down: inward vector (inX, -inY) -> atan2(-inY, inX) = atan2(dy, -dx)
       m.rotation.z = Math.atan2(dy, -dx);
       mat.opacity = danger ? (0.82 + 0.18 * Math.sin(nowMs / (imminent ? 38 : 65))) : (0.68 + 0.30 * near);
-      m.visible = this.on; nm++;
+      m.visible = this.on && !this.inDuel; nm++;
     }
     this.offDanger = hotNow;
     for (let i = nm; i < this.marks.length; i++) this.marks[i].visible = false;
