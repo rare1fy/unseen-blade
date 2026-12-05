@@ -26,13 +26,15 @@ export interface TempleFireLineSpec {
 
 export const TEMPLE_VALLEY_Y = -6.8;
 
-/** Five staggered multi-zone fire fronts across the vast wheatfield sea (different locations & widths so aerial view reads as a living fire map!). */
+/** Seven staggered multi-zone fire fronts across the vast wheatfield sea (different locations, widths & curved angles so 190m aerial view reads as a living wildfire map!). */
 export const TEMPLE_FIRE_LINES: ReadonlyArray<TempleFireLineSpec> = [
-  { z: -31.5, y: TEMPLE_VALLEY_Y + 0.34, xMin: -54, xMax:  24, step: 4.2, hMin: 2.8, hMax: 4.2, w: 3.8, d: 1.3, n: 12, wavePhase: 0.4, advanceDir: 1 },
-  { z: -44.5, y: TEMPLE_VALLEY_Y + 0.24, xMin: -28, xMax:  66, step: 4.6, hMin: 3.2, hMax: 4.8, w: 4.4, d: 1.4, n: 12, wavePhase: 2.1, advanceDir: -1 },
-  { z: -60.0, y: TEMPLE_VALLEY_Y + 0.14, xMin: -82, xMax:  42, step: 5.4, hMin: 3.8, hMax: 5.6, w: 5.0, d: 1.6, n: 10, wavePhase: 3.7, advanceDir: 1 },
-  { z: -78.0, y: TEMPLE_VALLEY_Y + 0.06, xMin: -46, xMax:  96, step: 6.2, hMin: 4.4, hMax: 6.2, w: 5.6, d: 1.8, n: 10, wavePhase: 5.1, advanceDir: -1 },
-  { z: -98.0, y: TEMPLE_VALLEY_Y + 0.00, xMin: -108, xMax: 108, step: 7.4, hMin: 4.8, hMax: 6.8, w: 6.4, d: 2.0, n: 9, wavePhase: 1.4, advanceDir: 1 },
+  { z: -31.5, y: TEMPLE_VALLEY_Y + 0.34, xMin: -72, xMax:  38, step: 4.4, hMin: 2.8, hMax: 4.2, w: 3.8, d: 1.3, n: 11, wavePhase: 0.4, advanceDir: 1 },
+  { z: -46.0, y: TEMPLE_VALLEY_Y + 0.24, xMin: -44, xMax:  92, step: 5.0, hMin: 3.2, hMax: 4.8, w: 4.4, d: 1.4, n: 10, wavePhase: 2.1, advanceDir: -1 },
+  { z: -64.0, y: TEMPLE_VALLEY_Y + 0.14, xMin: -124, xMax:  54, step: 6.0, hMin: 3.8, hMax: 5.6, w: 5.2, d: 1.6, n: 9, wavePhase: 3.7, advanceDir: 1 },
+  { z: -84.0, y: TEMPLE_VALLEY_Y + 0.06, xMin: -68, xMax: 144, step: 7.2, hMin: 4.4, hMax: 6.2, w: 5.8, d: 1.8, n: 9, wavePhase: 5.1, advanceDir: -1 },
+  { z: -108.0, y: TEMPLE_VALLEY_Y + 0.00, xMin: -162, xMax: 148, step: 8.6, hMin: 4.8, hMax: 6.8, w: 6.6, d: 2.0, n: 8, wavePhase: 1.4, advanceDir: 1 },
+  { z: -138.0, y: TEMPLE_VALLEY_Y - 0.06, xMin: -186, xMax: 186, step: 10.5, hMin: 5.2, hMax: 7.2, w: 7.4, d: 2.2, n: 7, wavePhase: 4.2, advanceDir: -1 },
+  { z: -172.0, y: TEMPLE_VALLEY_Y - 0.12, xMin: -204, xMax: 204, step: 12.5, hMin: 5.4, hMax: 7.5, w: 8.0, d: 2.4, n: 7, wavePhase: 2.6, advanceDir: 1 },
 ];
 
 export function fireLineZ(line: TempleFireLineSpec, x: number): number {
@@ -150,7 +152,7 @@ export function buildTempleVista(c: Ctx, seed: number) {
   const valleyY = TEMPLE_VALLEY_Y;
 
   // Cut out the engine's default ground plane across the entire outer valley so nothing clips through!
-  c.earthHole?.(-140, -165, 140, PLAY.z1 + 26);
+  c.earthHole?.(-240, -260, 240, PLAY.z1 + 88);
 
   const nearS: BoxRec[] = [], nearG: BoxRec[] = [];
   const midS: BoxRec[] = [], midG: BoxRec[] = [];
@@ -171,14 +173,25 @@ export function buildTempleVista(c: Ctx, seed: number) {
   // 1a. Outer earth apron surrounding W, E, S sides of the stone terrace (clean rectangular socket for the rising pillar!)
   const px0 = PLAY.x0 - 0.72, px1 = PLAY.x1 + 0.72;
   const pz1 = PLAY.z1 + 0.86;
-  // West, East, and South hill aprons around the temple terrace
-  addNS(-92, valleyY, zEdge - 0.2, px0, -0.08, 42, 0x524838, 0x675b48);
-  addNS(px1, valleyY, zEdge - 0.2,  92, -0.08, 42, 0x524838, 0x675b48);
-  addNS(px0, valleyY, pz1,         px1, -0.08, 42, 0x524838, 0x675b48);
+  // West, East, and South hill aprons around the temple terrace (low flat ground around SE so exterior liftoff cam has a clean sightline!)
+  addNS(-138, valleyY, zEdge - 0.2, px0, -0.08, 72, 0x524838, 0x675b48);
+  addNS(px1, valleyY, zEdge - 0.2, 138, -0.08, 72, 0x524838, 0x675b48);
+  addNS(px0, valleyY, pz1,         px1, -0.08, 72, 0x524838, 0x675b48);
   // Broken cliff socket collar right around the stone terrace perimeter (visible sheared earth crater as terrace rises!)
-  addNS(px0 - 1.2, -2.4, zEdge - 0.4, px0, 0.02, pz1 + 1.2, 0x3b3328, 0x4e4436);
-  addNS(px1, -2.4, zEdge - 0.4, px1 + 1.2, 0.02, pz1 + 1.2, 0x3b3328, 0x4e4436);
-  addNS(px0, -2.4, pz1, px1, 0.02, pz1 + 1.2, 0x3b3328, 0x4e4436);
+  addNS(px0 - 1.8, -4.5, zEdge - 0.4, px0, 0.14, pz1 + 1.8, 0x3b3328, 0x4e4436);
+  addNS(px1, -4.5, zEdge - 0.4, px1 + 1.8, 0.14, pz1 + 1.8, 0x3b3328, 0x4e4436);
+  addNS(px0, -4.5, pz1, px1, 0.14, pz1 + 1.8, 0x3b3328, 0x4e4436);
+  // Sheared outer temple courtyard precinct walls & broken gate stubs sitting on nearLayer outside the stone socket!
+  // (Visible from the SE exterior camera as the rock pillar rips straight up out of the temple precinct!)
+  addNS(px1 + 1.4, -0.08, -14.0, px1 + 3.0, 2.35, -3.5, 0x625a4e, 0x7a7164);
+  addNS(px1 + 1.2, 2.35, -14.2, px1 + 3.2, 2.75, -3.3, 0x3b3a3e, 0x4e4d52);
+  addNS(px1 + 1.4, -0.08, 2.5, px1 + 3.0, 1.85, 12.2, 0x5c5346, 0x72695b);
+  addNS(-14.5, -0.08, pz1 + 1.4, -4.5, 1.95, pz1 + 2.8, 0x625a4e, 0x7a7164);
+  addNS(4.5, -0.08, pz1 + 1.4, 14.5, 1.75, pz1 + 2.8, 0x5c5346, 0x72695b);
+  // Glowing cracked fissure glow right inside the torn socket lip
+  addNG(px0 - 0.8, -0.12, zEdge - 0.2, px0 + 0.2, 0.16, pz1 + 0.8, 0xd86018, 0xffaa38);
+  addNG(px1 - 0.2, -0.12, zEdge - 0.2, px1 + 0.8, 0.16, pz1 + 0.8, 0xd86018, 0xffaa38);
+  addNG(px0 - 0.2, -0.12, pz1 - 0.2, px1 + 0.2, 0.16, pz1 + 0.8, 0xd86018, 0xffaa38);
 
   // 1b. Heavy weathered Han stone & rammed-earth bluff cliff wall dropping 6.8m down to the wheatfield valley!
   addNS(-62, valleyY, zEdge - 1.6, 62, -0.10, zEdge + 0.35, 0x5c5346, 0x766c5c);
@@ -231,9 +244,9 @@ export function buildTempleVista(c: Ctx, seed: number) {
   addSmallCottage(addNS, addNG,  29.0, valleyY + 0.15, -25.2, 3.4, 2.1, 2.3, 'collapsed', 0);
   addSmallCottage(addNS, addNG, -36.5, valleyY + 0.15, -27.5, 2.4, 1.7, 1.8, 'intact', 0.04);
 
-  // ================================================================== LAYER 2: MID WHEATFIELD SEA & SCALE LANDMARKS (0.72× speed!)
-  // Sweeping valley floor base reaching all the way to the distant mountain foothills (x = ±148, z = -150..+15)
-  addMS(-152, valleyY - 1.8, -155, 152, valleyY, 18, 0x1e1611, 0x261c14);
+  // ================================================================== LAYER 2: MID WHEATFIELD SEA & SCALE LANDMARKS (0.90× speed -> drops 190m+!)
+  // Vast valley floor base reaching all the way to the distant mountain foothills (x = ±245, z = -238..+82 -> zero cutoff at 190m altitude!)
+  addMS(-245, valleyY - 2.2, -238, 245, valleyY, 82, 0x1e1611, 0x261c14);
 
   const wheatTops = [0xdba530, 0xcd9626, 0xe4b23c, 0xc08a22, 0xd49c2a];
   const wheatSides = [0x926518, 0x845a14, 0x9c6e1c, 0x7a5212];
@@ -249,24 +262,30 @@ export function buildTempleVista(c: Ctx, seed: number) {
     ridgeW: number;
   }
 
-  // Alternating vast swaths of golden autumn wheat & scorched black fire-scars (split unevenly E/W so aerial view looks organic, NOT uniform stripes!)
+  // Alternating vast swaths of golden autumn wheat & scorched black fire-scars (split unevenly E/W so 190m aerial view looks like an authentic wildfire map!)
   const swaths: ReadonlyArray<SwathSpec> = [
     // Band 0 (-22..-31): golden wheat below the bluff
-    { zSouth: -22.5, zNorth: -30.5, burnt: false, xMin: -78, xMax:  78, haze: 0.00, ridgePitch: 2.1, ridgeW: 1.4 },
-    // Band 1 (-31..-44): west half burnt behind Fire Line 0, east half still golden ahead of Fire Line 1!
-    { zSouth: -31.8, zNorth: -43.5, burnt: true,  xMin: -82, xMax:  18, haze: 0.05, ridgePitch: 2.3, ridgeW: 1.3 },
-    { zSouth: -31.8, zNorth: -43.5, burnt: false, xMin:  20, xMax:  86, haze: 0.05, ridgePitch: 2.2, ridgeW: 1.45 },
-    // Band 2 (-44..-59): west half golden ahead of Fire Line 2, east half huge scorched black burn behind Fire Line 1!
-    { zSouth: -45.0, zNorth: -58.8, burnt: false, xMin: -96, xMax: -16, haze: 0.11, ridgePitch: 2.5, ridgeW: 1.6 },
-    { zSouth: -45.0, zNorth: -58.8, burnt: true,  xMin: -14, xMax:  98, haze: 0.11, ridgePitch: 2.5, ridgeW: 1.45 },
-    // Band 3 (-60..-77): west-center massive scorched scar behind Fire Line 2, east golden sea ahead of Fire Line 3!
-    { zSouth: -60.5, zNorth: -76.8, burnt: true,  xMin: -108, xMax:  34, haze: 0.18, ridgePitch: 2.8, ridgeW: 1.65 },
-    { zSouth: -60.5, zNorth: -76.8, burnt: false, xMin:  36, xMax: 112, haze: 0.18, ridgePitch: 2.8, ridgeW: 1.8 },
-    // Band 4 (-78..-97): west golden expanse, east scorched plain
-    { zSouth: -78.5, zNorth: -96.5, burnt: false, xMin: -118, xMax: -22, haze: 0.25, ridgePitch: 3.3, ridgeW: 2.1 },
-    { zSouth: -78.5, zNorth: -96.5, burnt: true,  xMin: -20, xMax: 122, haze: 0.25, ridgePitch: 3.3, ridgeW: 1.9 },
-    // Band 5 (-98..-122): far vast scorched & smoldering plain leading into mid-ground hills!
-    { zSouth: -98.5, zNorth: -120.0, burnt: true, xMin: -132, xMax: 132, haze: 0.34, ridgePitch: 4.2, ridgeW: 2.5 },
+    { zSouth: -22.5, zNorth: -30.5, burnt: false, xMin: -120, xMax: 120, haze: 0.00, ridgePitch: 2.4, ridgeW: 1.5 },
+    // Band 1 (-31..-45): west half burnt behind Fire Line 0, east half still golden ahead of Fire Line 1!
+    { zSouth: -31.8, zNorth: -44.8, burnt: true,  xMin: -135, xMax:  24, haze: 0.04, ridgePitch: 2.8, ridgeW: 1.6 },
+    { zSouth: -31.8, zNorth: -44.8, burnt: false, xMin:  26, xMax: 145, haze: 0.04, ridgePitch: 2.8, ridgeW: 1.7 },
+    // Band 2 (-45..-63): west half golden ahead of Fire Line 2, east half huge scorched black burn behind Fire Line 1!
+    { zSouth: -46.0, zNorth: -62.5, burnt: false, xMin: -155, xMax: -22, haze: 0.08, ridgePitch: 3.2, ridgeW: 1.9 },
+    { zSouth: -46.0, zNorth: -62.5, burnt: true,  xMin: -20, xMax: 160, haze: 0.08, ridgePitch: 3.2, ridgeW: 1.8 },
+    // Band 3 (-64..-83): west-center massive scorched scar behind Fire Line 2, east golden sea ahead of Fire Line 3!
+    { zSouth: -64.0, zNorth: -82.5, burnt: true,  xMin: -175, xMax:  44, haze: 0.12, ridgePitch: 3.8, ridgeW: 2.2 },
+    { zSouth: -64.0, zNorth: -82.5, burnt: false, xMin:  46, xMax: 180, haze: 0.12, ridgePitch: 3.8, ridgeW: 2.3 },
+    // Band 4 (-84..-107): west golden expanse, east scorched plain
+    { zSouth: -84.0, zNorth: -106.5, burnt: false, xMin: -195, xMax: -32, haze: 0.16, ridgePitch: 4.6, ridgeW: 2.8 },
+    { zSouth: -84.0, zNorth: -106.5, burnt: true,  xMin: -30, xMax: 198, haze: 0.16, ridgePitch: 4.6, ridgeW: 2.6 },
+    // Band 5 (-108..-137): west scorched sea, east bright golden wheat sea!
+    { zSouth: -108.0, zNorth: -136.5, burnt: true,  xMin: -215, xMax:  28, haze: 0.21, ridgePitch: 5.8, ridgeW: 3.4 },
+    { zSouth: -108.0, zNorth: -136.5, burnt: false, xMin:  30, xMax: 215, haze: 0.21, ridgePitch: 5.8, ridgeW: 3.6 },
+    // Band 6 (-138..-172): vast distant wheat & burn patchwork reaching the foothills!
+    { zSouth: -138.0, zNorth: -171.0, burnt: false, xMin: -225, xMax: -12, haze: 0.26, ridgePitch: 7.2, ridgeW: 4.4 },
+    { zSouth: -138.0, zNorth: -171.0, burnt: true,  xMin: -10, xMax: 225, haze: 0.26, ridgePitch: 7.2, ridgeW: 4.2 },
+    // Band 7 (-172..-206): far smoldering plain before mountain ridges
+    { zSouth: -172.0, zNorth: -206.0, burnt: true,  xMin: -232, xMax: 232, haze: 0.30, ridgePitch: 9.0, ridgeW: 5.2 },
   ];
 
   for (let si = 0; si < swaths.length; si++) {
@@ -317,21 +336,35 @@ export function buildTempleVista(c: Ctx, seed: number) {
     }
   }
 
-  // Glowing 3-band ember trenches under all 5 advancing fire fronts (bright yellow-white front + vivid orange + dark red!)
+  // Glowing 3-band ember trenches under all 7 advancing fire fronts (bright yellow-white front + vivid orange + dark red -> reads as glowing wildfire ribbons on the 190m map!)
   for (let li = 0; li < TEMPLE_FIRE_LINES.length; li++) {
     const line = TEMPLE_FIRE_LINES[li];
-    const segW = 7.5;
+    const segW = li >= 4 ? 12.0 : 8.0;
     const d = line.advanceDir;
+    const wMul = li >= 4 ? 1.55 : 1.15;
     for (let x = line.xMin; x < line.xMax; x += segW) {
       const xm = x + segW * 0.5;
       const zc = fireLineZ(line, xm);
       const y0 = line.y - 0.14 + swellY(xm, zc) * 0.4;
       // Dark red trailing band
-      addMG(x, y0, zc - d * 2.4, x + segW + 0.15, y0 + 0.24, zc - d * 0.9, 0x8e2206, 0xb83408);
+      addMG(x, y0, zc - d * 3.2 * wMul, x + segW + 0.15, y0 + 0.28, zc - d * 1.1 * wMul, 0x982406, 0xc83a08);
       // Vivid orange core band
-      addMG(x, y0 + 0.05, zc - d * 1.1, x + segW + 0.15, y0 + 0.36, zc + d * 0.3, 0xe8680e, 0xff981c);
+      addMG(x, y0 + 0.06, zc - d * 1.3 * wMul, x + segW + 0.15, y0 + 0.44, zc + d * 0.4 * wMul, 0xf07010, 0xffa420);
       // Bright yellow-white advancing leading front!
-      addMG(x + 0.4, y0 + 0.12, zc + d * 0.1, x + segW - 0.4, y0 + 0.46, zc + d * 0.85, 0xffe468, 0xfff8c8);
+      addMG(x + 0.4, y0 + 0.14, zc + d * 0.2 * wMul, x + segW - 0.4, y0 + 0.58, zc + d * 1.25 * wMul, 0xffe870, 0xfff8cc);
+    }
+  }
+  // Additional glowing wildfire ribbons wrapping directly under & flanking the temple bluff (so looking straight down through the Hero Hold cloud hole reveals a blazing fire-sea map!)
+  for (const [fx0, fx1, fz, fd] of [
+    [-110, 110, -18, 1],
+    [-125, -24,  10, -1],
+    [  24, 125,  14, 1],
+    [-115, 115,  38, -1],
+  ] as const) {
+    for (let x = fx0; x < fx1; x += 12) {
+      const zc = fz + Math.sin(x * 0.06) * 4.5;
+      addMG(x, valleyY + 0.05, zc - fd * 2.2, x + 12.2, valleyY + 0.42, zc + fd * 1.2, 0xe8620c, 0xff981c);
+      addMG(x + 0.8, valleyY + 0.18, zc + fd * 0.2, x + 11.2, valleyY + 0.56, zc + fd * 1.4, 0xffe468, 0xfff6c0);
     }
   }
 
@@ -387,41 +420,41 @@ export function buildTempleVista(c: Ctx, seed: number) {
   addWindmill(-34, -64, true,  0.19);
   addWindmill(  6, -86, false, 0.27);
 
-  // 4) Mid-ground stepped loess hills & dark cypress/pine forest belts (z = -114 .. -142m, crisp tonal separation!)
+  // 4) Mid-ground stepped loess hills & dark cypress/pine forest belts (z = -195 .. -225m, crisp tonal separation!)
   const hillSide = gradeTier(0x3a2c24, 0.36);
   const hillTop  = gradeTier(0x4c3a2e, 0.36);
   const treeC    = gradeTier(0x202622, 0.38);
   const hills: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-118, -124, 34, 14, 11.5],
-    [ -64, -128, 30, 14, 13.5],
-    [ -12, -132, 28, 13, 10.0],
-    [  44, -128, 34, 15, 14.5],
-    [ 104, -122, 36, 15, 12.5],
+    [-195, -205, 48, 16, 15.0],
+    [-112, -212, 46, 16, 17.5],
+    [ -28, -216, 44, 15, 13.5],
+    [  58, -212, 48, 16, 18.5],
+    [ 148, -206, 50, 16, 16.0],
   ];
   for (const [hx, hz, hw, hd, hh] of hills) {
     addMS(hx - hw, valleyY, hz - hd, hx + hw, valleyY + hh * 0.55, hz + hd, hillSide, hillTop);
     addMS(hx - hw * 0.68, valleyY + hh * 0.55, hz - hd * 0.72, hx + hw * 0.68, valleyY + hh, hz + hd * 0.72, hillSide, hillTop);
     // Dark forest belt along the foothill ridge
-    for (let tx = hx - hw + 6; tx <= hx + hw - 6; tx += 8.5) {
-      const th = 3.2 + hash(Math.round(tx), Math.round(hz), seed) * 2.8;
-      addMS(tx - 2.2, valleyY + hh * 0.52, hz + hd - 4.0, tx + 2.2, valleyY + hh * 0.52 + th, hz + hd + 1.0, treeC, treeC);
+    for (let tx = hx - hw + 8; tx <= hx + hw - 8; tx += 12.0) {
+      const th = 4.2 + hash(Math.round(tx), Math.round(hz), seed) * 3.2;
+      addMS(tx - 2.8, valleyY + hh * 0.52, hz + hd - 4.5, tx + 2.8, valleyY + hh * 0.52 + th, hz + hd + 1.5, treeC, treeC);
     }
   }
 
-  // ================================================================== LAYER 3: FAR HORIZON MOUNTAINS & FIRE-LIT LOW CLOUDS (0.36× speed!)
-  const farBaseY = valleyY - 2.0;
-  const mtnSide = gradeTier(0x282028, 0.60, true);
-  const mtnTop  = gradeTier(0x382c36, 0.60, true);
+  // ================================================================== LAYER 3: FAR HORIZON MOUNTAINS & FIRE-LIT LOW CLOUDS (0.52× speed!)
+  const farBaseY = valleyY - 2.5;
+  const mtnSide = gradeTier(0x282028, 0.58, true);
+  const mtnTop  = gradeTier(0x3a2e38, 0.58, true);
   // Wide stepped distant mountain silhouettes wrapping NW -> N -> NE (wide flat mesas & tall peaks, zero diagonal stairs!)
   const peaks: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-160, -158, 44, 16, 28],
-    [-108, -166, 40, 16, 36],
-    [ -52, -172, 36, 16, 26],
-    [   8, -175, 42, 16, 38],
-    [  72, -168, 38, 16, 32],
-    [ 132, -160, 44, 16, 30],
-    [-156,  -88, 20, 46, 24],
-    [ 156,  -88, 20, 46, 24],
+    [-230, -225, 58, 18, 36],
+    [-145, -238, 56, 18, 48],
+    [ -60, -244, 52, 18, 34],
+    [  24, -246, 58, 18, 52],
+    [ 114, -238, 54, 18, 42],
+    [ 204, -225, 58, 18, 38],
+    [-232, -110, 24, 72, 30],
+    [ 232, -110, 24, 72, 30],
   ];
   for (const [px, pz, hw, hd, ph] of peaks) {
     addFS(px - hw, farBaseY, pz - hd, px + hw, farBaseY + ph * 0.5, pz + hd, mtnSide, mtnTop);
@@ -430,14 +463,14 @@ export function buildTempleVista(c: Ctx, seed: number) {
   }
 
   // Far horizon burning ribbons & fire-lit low storm cloud bands hovering over the inferno plain!
-  addFG(-135, valleyY + 0.15, -106.0, 135, valleyY + 1.25, -104.2, 0xc44808, 0xee7812);
-  addFG(-145, valleyY + 0.30, -118.0, 145, valleyY + 1.55, -116.0, 0xb43a08, 0xdc6210);
+  addFG(-220, valleyY + 0.25, -186.0, 220, valleyY + 1.85, -182.5, 0xc44808, 0xee7812);
+  addFG(-225, valleyY + 0.35, -204.0, 225, valleyY + 2.15, -200.5, 0xb43a08, 0xdc6210);
   // Fire-lit low cloud shelves suspended between the smoke plumes (undersides glowing amber-red!)
   const lowClouds: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-72,  6.5, -92, 24, 2.2],
-    [-18,  8.0, -104, 28, 2.4],
-    [ 46,  7.2, -96, 26, 2.2],
-    [ 98,  6.8, -112, 24, 2.0],
+    [-115, 11.5, -155, 34, 2.8],
+    [ -24, 13.0, -172, 38, 3.0],
+    [  68, 12.2, -162, 36, 2.8],
+    [ 152, 11.8, -178, 34, 2.6],
   ];
   for (const [cx, cy, cz, hw, hh] of lowClouds) {
     addFS(cx - hw, cy, cz - 6, cx + hw, cy + hh, cz + 6, 0x2c2024, 0x382a30);

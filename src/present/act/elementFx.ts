@@ -243,6 +243,8 @@ export interface LightningStrikeOpts {
   onIgnite?: (at: THREE.Vector3) => void;
   /** Optional point-light flash intensity (default 12; set 0 for far background bolts). */
   lightIntensity?: number;
+  /** Optional hold duration in seconds for the B&W silhouette frame (default 0.018s; use ~0.11s for cloud-punch strobe beats). */
+  silhouetteHold?: number;
 }
 
 interface OrthoSeg {
@@ -500,8 +502,8 @@ export class LightningSystem {
   private sparks: BoltSpark[] = [];
   private conductors: Conductor[] = [];
 
-  private flashState: { phase: 'none' | 'white' | 'sil' | 'recover'; t: number; strength: number; fresh: boolean } = {
-    phase: 'none', t: 0, strength: 0, fresh: false,
+  private flashState: { phase: 'none' | 'white' | 'sil' | 'recover'; t: number; strength: number; silHold: number; fresh: boolean } = {
+    phase: 'none', t: 0, strength: 0, silHold: 0.018, fresh: false,
   };
   private ownsGrade = false;
   get owningGrade(): boolean { return this.ownsGrade; }
@@ -597,7 +599,7 @@ export class LightningSystem {
 
     // Immediate frame-0 flash-white -> frame-1 B&W silhouette reaction!
     if ((o.screenFlash ?? true) && (o.flashStrength ?? 1.0) > 0.05) {
-      this.triggerScreenReaction(o.flashStrength ?? 1.0);
+      this.triggerScreenReaction(o.flashStrength ?? 1.0, o.silhouetteHold ?? 0.018);
     }
 
     // Immediate impact point light flash
@@ -743,12 +745,12 @@ export class LightningSystem {
     }
   }
 
-  private triggerScreenReaction(strength: number) {
-    this.flashState = { phase: 'white', t: 0, strength, fresh: true };
+  private triggerScreenReaction(strength: number, silHold = 0.018) {
+    this.flashState = { phase: 'white', t: 0, strength, silHold, fresh: true };
     this.ownsGrade = true;
     // Frame 0: crisp full-screen electric white flash!
-    GRADE.flashCol.setHex(0xf2f6ff);
-    GRADE.flash = Math.min(0.88, 0.82 * strength);
+    GRADE.flashCol.setHex(0xffffff);
+    GRADE.flash = Math.min(0.92, 0.88 * strength);
     GRADE.impact = 0;
   }
 
@@ -775,7 +777,7 @@ export class LightningSystem {
           // post.ts: uImpact * 0.76 -> 1.32 drives pure ink-black figures & crisp white sky!
           GRADE.impact = Math.min(1.34, 1.32 * st.strength);
         } else if (st.phase === 'sil') {
-          if (st.t >= 0.014) {
+          if (st.t >= st.silHold) {
             st.phase = 'recover';
             st.t = 0;
             GRADE.impact = 0;
