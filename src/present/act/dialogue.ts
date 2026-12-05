@@ -16,7 +16,7 @@ import { sayLine, warmLines } from '../../audio/voice';
 import { audio } from '../../audio/audio';
 import { GL } from '../engine/world';
 import { GRADE } from '../look/post';
-import { shake } from '../engine/clock';
+import { shake, FX } from '../engine/clock';
 import { loadImage, makeCanvas, markPersistentCanvas } from '../../platform/index';
 import { paintPixelSkipRing } from './timeline';
 import { PAD, isTouchLayout, padRumble, paintGlyph, glyphArt, GLYPH_H, paintKeyCap, keyCapWidth, KEYCAP_H } from './pad';
@@ -86,7 +86,7 @@ export const CAST: Record<string, Speaker> = {
   /** 北出官道（第二入口）四位原创首领 */
   lifeng: { name: '厉锋', side: 'R' }, yindu: { name: '殷毒', side: 'R' }, tiezhen: { name: '铁镇', side: 'R' }, xieyuan: { name: '谢渊', side: 'R' },
   /** 三国名将（南门奇遇 + 北道主线） */
-  zhaoyun: { name: '赵云', side: 'R' }, lubu: { name: '吕布', side: 'R' }, xiahoudun: { name: '夏侯惇', side: 'R' }, luxun: { name: '陆逊', side: 'R' },
+  xuhuang: { name: '徐晃', side: 'R' }, zhaoyun: { name: '赵云', side: 'R' }, lubu: { name: '吕布', side: 'R' }, xiahoudun: { name: '夏侯惇', side: 'R' }, luxun: { name: '陆逊', side: 'R' },
   huatuo: { name: '华佗', side: 'R' }, zhangliao: { name: '张辽', side: 'R' },
   /** 11-19 / act-127: the snowy village's two sentries (sly skinny sentry + burly scowling sentry2) */
   sentry: { name: '黄巾哨兵', side: 'R' },
@@ -102,6 +102,7 @@ for (const [p, url] of Object.entries(files)) PORTRAIT[p.split('/').pop()!.repla
 export function resolvePortrait(who: string, text: string, mood?: string, heroHat = true): string {
   const baseWho = who;
   let want = baseWho;
+  if (baseWho === 'xuhuang') return PORTRAIT['xuhuang'] ? 'xuhuang' : 'zhangliao';
   if (baseWho === 'lifeng' || baseWho === 'yindu' || baseWho === 'tiezhen' || baseWho === 'xieyuan') {
     if (mood === 'defeat' || mood === 'bitter' || /呃啊|咳……|药坞就在|太尉|崔玄不过|熄么/.test(text)) want = baseWho + '_defeat';
     else want = baseWho;
@@ -654,9 +655,11 @@ export class Dialogue {
       cue('land', 0.55);
       shake(0.18);
       padRumble('heavy');
-      GRADE.flashCol.setRGB(0.88, 0.94, 1);
-      this.flashLeft = Math.max(this.flashLeft, 0.16);
-      GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+      if (FX.flashOn) {
+        GRADE.flashCol.setRGB(0.88, 0.94, 1);
+        this.flashLeft = Math.max(this.flashLeft, 0.16);
+        GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+      }
     } else if (line.action.sfx === 'rise') {
       cue('whoosh', 0.55);
       cue('land', 0.38);
@@ -666,9 +669,11 @@ export class Dialogue {
     } else {
       cue(line.action.hold ? 'draw' : 'parry', 0.72);
       shake(0.14);
-      GRADE.flashCol.setRGB(1, 1, 1);
-      this.flashLeft = Math.max(this.flashLeft, 0.22);
-      GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+      if (FX.flashOn) {
+        GRADE.flashCol.setRGB(1, 1, 1);
+        this.flashLeft = Math.max(this.flashLeft, 0.22);
+        GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+      }
     }
     if (line.action.echo) {
       this.showEcho(line.action.echoSeal ?? '成', line.action.echo, line.action.echoTone ?? 'blade');
@@ -837,7 +842,14 @@ export class Dialogue {
     if (this.i + 1 < this.lines.length) warmLines(this.lines.slice(this.i + 1, this.i + 3), 2);
     // act-114: subtle emotional micro-effects on key beats
     if (!l.action && EMPHASIS_SHAKE.test(l.text)) this.shakeT = 0.24;
-    if (l.who === 'act' && !l.action && EMPHASIS_FLASH.test(l.text)) { GRADE.flashCol.setRGB(1, 1, 1); this.flashLeft = Math.max(this.flashLeft, 0.28); GRADE.flash = Math.max(GRADE.flash, this.flashLeft); shake(0.14); }
+    if (l.who === 'act' && !l.action && EMPHASIS_FLASH.test(l.text)) {
+      if (FX.flashOn) {
+        GRADE.flashCol.setRGB(1, 1, 1);
+        this.flashLeft = Math.max(this.flashLeft, 0.28);
+        GRADE.flash = Math.max(GRADE.flash, this.flashLeft);
+      }
+      shake(0.14);
+    }
     this.onLine?.(this.i, l);
   }
   private close() {
@@ -1008,7 +1020,10 @@ export class Dialogue {
   }
   update(dt: number) {
     // Always decay any flash triggered by dialogue action/emphasis even after dialogue closes (prevents 0.22 white veil lingering into combat!)
-    if (this.flashLeft > 0) {
+    if (!FX.flashOn) {
+      this.flashLeft = 0;
+      GRADE.flash = 0;
+    } else if (this.flashLeft > 0) {
       const prev = this.flashLeft;
       this.flashLeft = Math.max(0, this.flashLeft - dt * 1.8);
       if (GRADE.flash <= prev + 0.02) GRADE.flash = this.flashLeft;

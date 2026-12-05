@@ -3,6 +3,7 @@ import { bootShow, bootDone, bootDemo } from './present/scenes/bootScreen';
 import { frames as waitFrames, precompile as precompileAll } from './present/engine/world';
 // 不见刀 boot: platform → renderer + post (the 3D-pixel look) → the action game (present/act/show.ts).
 import { initPlatform, G } from './platform/index';
+import { installCrashLog, recordCrashError, getRecentErrors } from './platform/crashLog';
 import { CRAZYGAMES, initCrazyGames, finishLoading, reportGameplay } from './platform/crazygames';
 import { initCloudSave, setCloudHydrateHook, getCloudSaveStatus, flushCloudSave } from './platform/cloudSave';
 import { isSteamEdition } from './platform/edition';
@@ -32,6 +33,7 @@ import { installVoxEdits } from './present/bestiary/voxEdit';
 const VOX_EDITED = installVoxEdits();
 dh.add({ voxEdited: () => VOX_EDITED });
 
+installCrashLog();
 const TEST: { fixedTime?: number; preserve?: boolean } = G.__PXUI_TEST || {};
 // the haptics switch in the tuning panel is remembered on the device
 try { if (localStorage.getItem('ub.vibe') === '0') VIBE.on = false; } catch { /* private mode */ }
@@ -84,6 +86,7 @@ dh.add({
   speed: (s: number) => { FX.speed = s; },
   cloudSave: () => getCloudSaveStatus(),
   flushCloudSave: () => flushCloudSave(),
+  recentErrors: () => getRecentErrors(),
 });
 dh.install();
 let activeShow: ActShow | null = null;
@@ -129,5 +132,10 @@ Promise.all([
     try { await start(); if (!__WX__) { precompileAll(); await waitFrames(6); } } finally { bootDone(); }
     void withLoadingBlade;
     dh.ready();
-  } catch (e) { const err = e as Error | null; console.error('[act]', err && err.stack ? String(err) + '\n' + err.stack : err); dh.fail(e); }
+  } catch (e) {
+    const err = e as Error | null;
+    recordCrashError({ kind: 'boot', message: err?.message ?? String(e), stack: err?.stack });
+    console.error('[act]', err && err.stack ? String(err) + '\n' + err.stack : err);
+    dh.fail(e);
+  }
 });

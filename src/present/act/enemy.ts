@@ -49,38 +49,42 @@ export interface EDef { model: string; hp: number; r: number; speed: number; mas
   /** 11-18: counts as this many attackers toward TUNE.maxAttackers (the crowds: 0.5) */ weight?: number;
   /** 11-18: a line it says over its head when it comes in (a boss), and its own bark lines (barks.ts) */ intro?: string; barks?: string[] }
 /** act-114 第四关曹军水寨 / 第五关崔府门客战斗喊话（暗袭系水鬼与死士保持静默） */
-const BARK_WL = ['护住主舰，别让瞎子过桥！', '火船靠过来了，快砍铁索！', '强弩压住甲板！', '放箭，把那白发贼射下江！', '曹军水师，结盾迎敌！', '哪来的盲眼刺客，拦下她！', '甩钩索，扯进江里！', '泼火油，烧死这疯子！'];
-const BARK_CX = ['何人夜闯司空府！', '拿下这蒙眼刺客，重重有赏！', '文家刀？！快报长史大人！', '结剑阵，莫让她近阁门！', '瞎子也敢擅闯崔府？找死！', '百辟刀卫，封死长廊！', '击筑起音，乱她耳力！', '雪夜行刺，留她不得！'];
+const BARK_WL = ['护住主舰，别让瞎子过桥！', '火船靠过来了，快砍铁索！', '强弩压住甲板！', '放箭，把那白发贼射下江！', '曹军水师，结盾迎敌！', '哪来的盲眼刺客，拦下她！', '甩钩索，扯进江里！', '泼火油，烧死这疯子！',
+  '船晃得我都吐了，还怎么瞄啊！', '谁把铁索锁死了，退路都没了！', '别泼火油，顺风全吹咱脸上了！', '我不会泅水，让我守后舱行不？', '周少监不是说机关万无一失吗？！',
+  '那是瞎子？她比咱水师踩板还稳！', '快拉绳——哎呀扯着自己人腿了！', '江风这么大，听不见喊撤退咋办？', '弩弦湿了，大哥你先顶两刀！', '咱这船看着要沉，先跑不算逃兵吧？'];
+const BARK_CX = ['何人夜闯司空府！', '拿下这蒙眼刺客，重重有赏！', '文家刀？！快报长史大人！', '结剑阵，莫让她近阁门！', '瞎子也敢擅闯崔府？找死！', '百辟刀卫，封死长廊！', '击筑起音，乱她耳力！', '雪夜行刺，留她不得！',
+  '长史给的那点月钱，不包挡疯子吧？', '击筑的别乱弹了，把我也震迷糊了！', '阁里三十把名刀，咱拿根木杖顶啥用？！', '雪地太滑，刚才不算，重来！', '怎么她一进院子，灯全灭了似的！',
+  '哥几个先上，我去后院叫救兵！', '这真是瞎子？眼睛睁着也没她快！', '她都不带喘气的，咱换班打成不？', '别往藏刀阁退，长史拿咱垫背呢！', '早知道去守厨房了，起码暖和！'];
 export const EDEFS: Record<EKind, EDef> = {
   bandit: { model: 'jp_bandit', hp: 40, r: 0.42, speed: 2.7, mass: 1, poise: 0, gold: 2, name: '山贼', role: 'blade' },
   dog: { model: 'jp_dog', hp: 24, r: 0.45, speed: 4.2, mass: 0.7, poise: 0, gold: 1, name: '山犬', role: 'hound' },
   archer: { model: 'jp_archer', hp: 28, r: 0.42, speed: 2.6, mass: 0.9, poise: 0, gold: 2, name: '弓手', role: 'archer' },
   chief: { model: 'jp_bandit_chief', hp: 260, r: 0.8, speed: 1.9, mass: 3.2, poise: 46, gold: 15, name: '山贼头目', role: 'chief', boss: true, tag: '架势被打空才会晕' },
   dummy: { model: 'act_dummy', hp: 999, r: 0.45, speed: 0, mass: 99, poise: 0, gold: 0, name: '木人桩', role: 'dummy' },
-  hj_blade: { model: 'hj_blade', hp: 48, r: 0.44, speed: 2.8, mass: 1, poise: 0, gold: 2, name: '黄巾刀手', role: 'blade', elite: 'hj_blade_e' },
-  hj_brute: { model: 'hj_brute', hp: 115, r: 0.7, speed: 2.0, mass: 2.6, poise: 34, gold: 5, name: '黄巾力士', role: 'brute', elite: 'hj_brute_e' },
-  hj_taoist: { model: 'hj_taoist', hp: 34, r: 0.42, speed: 2.5, mass: 0.9, poise: 0, gold: 3, name: '符水道士', role: 'taoist', elite: 'hj_taoist_e' },
-  hj_mob: { model: 'hj_mob', hp: 18, r: 0.36, speed: 3.7, mass: 0.6, poise: 0, gold: 1, name: '流民', role: 'mob', alt: ['hj_mob_b'] },
-  hj_archer: { model: 'hj_archer', hp: 32, r: 0.44, speed: 2.6, mass: 0.9, poise: 0, gold: 2, name: '黄巾弓手', role: 'archer', elite: 'hj_archer_e' },
-  hj_hound: { model: 'hj_hound', hp: 28, r: 0.45, speed: 4.3, mass: 0.7, poise: 0, gold: 1, name: '猎犬', role: 'hound', elite: 'hj_hound_e' },
-  hj_boss: { model: 'hj_boss', hp: 470, r: 0.85, speed: 2.0, mass: 3.6, poise: 110, gold: 30, name: '黄巾渠帅 · 石雷', role: 'boss', boss: true, tag: '苍天已死 · 黄天当立' },
-  totem_flag: { model: 'totem_flag', hp: 70, r: 0.45, speed: 0, mass: 99, poise: 0, gold: 0, name: '黄巾雷旗', role: 'totem' },
-  totem_cauldron: { model: 'totem_cauldron', hp: 58, r: 0.48, speed: 0, mass: 99, poise: 0, gold: 0, name: '寒毒药鼎', role: 'totem' },
+  hj_blade: { model: 'hj_blade', hp: 30, r: 0.44, speed: 2.8, mass: 1, poise: 0, gold: 2, name: '黄巾刀手', role: 'blade', elite: 'hj_blade_e' },
+  hj_brute: { model: 'hj_brute', hp: 72, r: 0.7, speed: 2.0, mass: 2.6, poise: 34, gold: 5, name: '黄巾力士', role: 'brute', elite: 'hj_brute_e' },
+  hj_taoist: { model: 'hj_taoist', hp: 26, r: 0.42, speed: 2.5, mass: 0.9, poise: 0, gold: 3, name: '符水道士', role: 'taoist', elite: 'hj_taoist_e' },
+  hj_mob: { model: 'hj_mob', hp: 16, r: 0.36, speed: 3.7, mass: 0.6, poise: 0, gold: 1, name: '流民', role: 'mob', alt: ['hj_mob_b'] },
+  hj_archer: { model: 'hj_archer', hp: 24, r: 0.44, speed: 2.6, mass: 0.9, poise: 0, gold: 2, name: '黄巾弓手', role: 'archer', elite: 'hj_archer_e' },
+  hj_hound: { model: 'hj_hound', hp: 22, r: 0.45, speed: 4.3, mass: 0.7, poise: 0, gold: 1, name: '猎犬', role: 'hound', elite: 'hj_hound_e' },
+  hj_boss: { model: 'hj_boss', hp: 560, r: 0.85, speed: 2.0, mass: 3.6, poise: 110, gold: 30, name: '黄巾渠帅 · 石雷', role: 'boss', boss: true, tag: '苍天已死 · 黄天当立' },
+  totem_flag: { model: 'totem_flag', hp: 56, r: 0.45, speed: 0, mass: 99, poise: 0, gold: 0, name: '黄巾雷旗', role: 'totem' },
+  totem_cauldron: { model: 'totem_cauldron', hp: 48, r: 0.48, speed: 0, mass: 99, poise: 0, gold: 0, name: '寒毒药鼎', role: 'totem' },
   // wp/regB — 第四关 · 锁江（乌林曹军水寨）: names by agy; the AI is foes/r45_ai.ts (FOE_AI), the models foes/r45_models.ts
-  wl_spear: { model: 'wl_spear', hp: 22, r: 0.4, speed: 3.4, mass: 0.8, poise: 0, gold: 1, name: '执矛水卒', role: 'ext', half: true, alt: ['wl_spear_b'], barks: BARK_WL },
-  wl_chain: { model: 'wl_chain', hp: 58, r: 0.48, speed: 2.6, mass: 1.3, poise: 0, gold: 3, name: '拽索手', role: 'ext', elite: 'wl_chain_e', barks: BARK_WL },
-  wl_oil: { model: 'wl_oil', hp: 34, r: 0.44, speed: 2.7, mass: 0.9, poise: 0, gold: 2, name: '掷火卒', role: 'ext', elite: 'wl_oil_e', barks: BARK_WL },
-  wl_xbow: { model: 'wl_xbow', hp: 36, r: 0.44, speed: 2.4, mass: 0.9, poise: 0, gold: 2, name: '楼船弩士', role: 'ext', elite: 'wl_xbow_e', barks: BARK_WL },
-  wl_diver: { model: 'wl_diver', hp: 40, r: 0.44, speed: 3.6, mass: 0.9, poise: 0, gold: 3, name: '没水鬼', role: 'ext', elite: 'wl_diver_e' },
-  wl_shield: { model: 'wl_shield', hp: 90, r: 0.58, speed: 2.2, mass: 2.0, poise: 0, gold: 4, name: '执楯刀士', role: 'ext', elite: 'wl_shield_e', barks: BARK_WL },
-  wl_boss: { model: 'wl_boss', hp: 700, r: 0.6, speed: 2.4, mass: 3.0, poise: 100, gold: 35, name: '督造少监 · 周默', role: 'ext', boss: true, tag: '机关算尽，只求活' },
+  wl_spear: { model: 'wl_spear', hp: 18, r: 0.4, speed: 3.4, mass: 0.8, poise: 0, gold: 1, name: '执矛水卒', role: 'ext', half: true, alt: ['wl_spear_b'], barks: BARK_WL },
+  wl_chain: { model: 'wl_chain', hp: 38, r: 0.48, speed: 2.6, mass: 1.3, poise: 0, gold: 3, name: '拽索手', role: 'ext', elite: 'wl_chain_e', barks: BARK_WL },
+  wl_oil: { model: 'wl_oil', hp: 26, r: 0.44, speed: 2.7, mass: 0.9, poise: 0, gold: 2, name: '掷火卒', role: 'ext', elite: 'wl_oil_e', barks: BARK_WL },
+  wl_xbow: { model: 'wl_xbow', hp: 28, r: 0.44, speed: 2.4, mass: 0.9, poise: 0, gold: 2, name: '楼船弩士', role: 'ext', elite: 'wl_xbow_e', barks: BARK_WL },
+  wl_diver: { model: 'wl_diver', hp: 30, r: 0.44, speed: 3.6, mass: 0.9, poise: 0, gold: 3, name: '没水鬼', role: 'ext', elite: 'wl_diver_e' },
+  wl_shield: { model: 'wl_shield', hp: 62, r: 0.58, speed: 2.2, mass: 2.0, poise: 0, gold: 4, name: '执楯刀士', role: 'ext', elite: 'wl_shield_e', barks: BARK_WL },
+  wl_boss: { model: 'wl_boss', hp: 860, r: 0.6, speed: 2.4, mass: 3.0, poise: 100, gold: 35, name: '督造少监 · 周默', role: 'ext', boss: true, tag: '机关算尽，只求活' },
   // wp/regB — 第五关 · 许都雪（崔府深宅）
-  cx_club: { model: 'cx_club', hp: 26, r: 0.4, speed: 3.5, mass: 0.8, poise: 0, gold: 1, name: '持杖僮奴', role: 'ext', half: true, alt: ['cx_club_b'], barks: BARK_CX },
-  cx_sword: { model: 'cx_sword', hp: 64, r: 0.44, speed: 3.0, mass: 1.1, poise: 0, gold: 4, name: '门下剑客', role: 'ext', elite: 'cx_sword_e', barks: BARK_CX },
-  cx_shade: { model: 'cx_shade', hp: 38, r: 0.42, speed: 4.2, mass: 0.9, poise: 0, gold: 4, name: '匿影死士', role: 'ext', elite: 'cx_shade_e' },
-  cx_guard: { model: 'cx_guard', hp: 96, r: 0.5, speed: 2.6, mass: 1.6, poise: 48, gold: 5, name: '百辟刀卫', role: 'ext', elite: 'cx_guard_e', barks: BARK_CX },
-  cx_zhu: { model: 'cx_zhu', hp: 30, r: 0.42, speed: 2.6, mass: 0.9, poise: 0, gold: 3, name: '击筑客', role: 'ext', elite: 'cx_zhu_e', barks: BARK_CX },
-  cx_boss: { model: 'cx_boss', hp: 1050, r: 0.6, speed: 2.6, mass: 3.0, poise: 160, gold: 40, name: '司空长史 · 崔玄', role: 'ext', boss: true, tag: '弹指落子，定生死' },
+  cx_club: { model: 'cx_club', hp: 20, r: 0.4, speed: 3.5, mass: 0.8, poise: 0, gold: 1, name: '持杖僮奴', role: 'ext', half: true, alt: ['cx_club_b'], barks: BARK_CX },
+  cx_sword: { model: 'cx_sword', hp: 40, r: 0.44, speed: 3.0, mass: 1.1, poise: 0, gold: 4, name: '门下剑客', role: 'ext', elite: 'cx_sword_e', barks: BARK_CX },
+  cx_shade: { model: 'cx_shade', hp: 28, r: 0.42, speed: 4.2, mass: 0.9, poise: 0, gold: 4, name: '匿影死士', role: 'ext', elite: 'cx_shade_e' },
+  cx_guard: { model: 'cx_guard', hp: 64, r: 0.5, speed: 2.6, mass: 1.6, poise: 48, gold: 5, name: '百辟刀卫', role: 'ext', elite: 'cx_guard_e', barks: BARK_CX },
+  cx_zhu: { model: 'cx_zhu', hp: 24, r: 0.42, speed: 2.6, mass: 0.9, poise: 0, gold: 3, name: '击筑客', role: 'ext', elite: 'cx_zhu_e', barks: BARK_CX },
+  cx_boss: { model: 'cx_boss', hp: 1280, r: 0.6, speed: 2.6, mass: 3.0, poise: 160, gold: 40, name: '司空长史 · 崔玄', role: 'ext', boss: true, tag: '弹指落子，定生死' },
 };
 /** wp/regB: the behaviour of a role-'ext' foe (regions four and five). Filled by foes/r45_ai.ts when it is imported (the region files
  *  import it); enemy.ts only calls in. Every hook is optional; what a hook does not take over runs the usual way (the wind-up's
@@ -326,6 +330,13 @@ function attackPoint(f: Foe) {
 
 export function updateFoe(f: Foe, w: FoeWorld, dt: number) {
   if (f.st === 'dead') return;
+  // B5 暗绊 (darkSnare): slowed foes advance movement/AI/windup slower while tinted violet
+  if ((f.mem?.slowT ?? 0) > 0) {
+    f.mem.slowT = Math.max(0, f.mem.slowT - dt);
+    const slowK = Math.max(0.45, 1 - Math.min(0.55, f.mem.slowPct ?? 0.3));
+    dt *= slowK;
+    if (f.st !== 'stagger') f.a.tint(0x8c7cf8, 0.24);
+  }
   f.sunderT = Math.max(0, f.sunderT - dt);
   if ((f.dartMarkT ?? 0) > 0) f.dartMarkT = Math.max(0, (f.dartMarkT ?? 0) - dt);
   if ((f.exposeT ?? 0) > 0) f.exposeT = Math.max(0, (f.exposeT ?? 0) - dt);

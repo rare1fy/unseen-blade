@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('__ubSteam', {
   cloudDelete: (file) => ipcRenderer.invoke('ub:steam:cloudDelete', file),
   getDisplayMode: () => ipcRenderer.invoke('ub:window:getDisplayMode'),
   setDisplayMode: (mode) => ipcRenderer.invoke('ub:window:setDisplayMode', mode),
+  reportError: (payload) => ipcRenderer.send('ub:log:error', payload),
+  openLogDir: () => ipcRenderer.invoke('ub:log:openDir'),
   quit: () => ipcRenderer.send('ub:app:quit'),
   onOverlay: (cb) => {
     const handler = (_event, active) => { try { cb(!!active); } catch { /* isolate */ } };

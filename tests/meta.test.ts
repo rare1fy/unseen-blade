@@ -12,7 +12,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 describe('hideout upgrades', () => {
   it('lists the forge and medic upgrades in order with short descriptions', () => {
     expect(META.map(x => x.id)).toEqual(['blade', 'haste', 'charge', 'darts', 'manual', 'vigor', 'ear', 'intent', 'leech', 'breath']);
-    expect(META.every(x => x.desc.every(line => [...line].length <= 14))).toBe(true);
+    // 87c2af1 plain-copy rewrite: explicit stat lines (e.g. darts = 19 chars) up to 20 chars
+    expect(META.every(x => x.desc.every(line => [...line].length <= 20))).toBe(true);
   });
 
   it('deducts the matching currency and increases each purchased level', () => {
@@ -131,21 +132,30 @@ describe('hideout upgrades', () => {
 });
 
 describe('run rewards', () => {
-  it('calculates death and win rewards so mid-Act 2 death affords ~1–2 upgrades instead of flooding the whole tree', () => {
+  it('calculates fair early-death payout, pursuit streak bonus, and 75% death floor protection (B1 + B3)', () => {
     const p = fresh(); p.iron = 0; p.herb = 0;
-    const midAct2 = { rooms: 12.8, elites: 5, boss: true, won: false, kills: 100 };
-    const rMid = runReward(midAct2);
-    expect(rMid.iron).toBe(28);
-    expect(rMid.herb).toBe(35);
+    // B3: Dying in Act 1 Room 3 (~3.3 weighted rooms, 18 kills) yields meaningful progress (~14–18 iron/herb)
+    const act1Death = runReward({ rooms: 3.3, elites: 0, boss: false, won: false, kills: 18 });
+    expect(act1Death.iron).toBeGreaterThanOrEqual(14);
+    expect(act1Death.herb).toBeGreaterThanOrEqual(16);
 
     const death = { rooms: 4, elites: 2, boss: false, won: false, kills: 19 };
     const win = { rooms: 6, elites: 1, boss: true, won: true, kills: 20 };
-    expect(runReward(death)).toEqual({ iron: 9, herb: 8 });
-    expect(bank(p, death)).toEqual({ iron: 9, herb: 8 });
-    expect(p).toMatchObject({ iron: 9, herb: 8, runs: 1, wins: 0, deaths: 1 });
-    expect(runReward(win)).toEqual({ iron: 26, herb: 24 });
-    expect(bank(p, win)).toEqual({ iron: 26, herb: 24 });
-    expect(p).toMatchObject({ iron: 35, herb: 32, runs: 2, wins: 1, deaths: 1 });
+    const dR = runReward(death);
+    const wR = runReward(win);
+    expect(dR).toEqual({ iron: 21, herb: 19 });
+    expect(bank(p, death)).toEqual(dR);
+    expect(p).toMatchObject({ iron: dR.iron, herb: dR.herb, runs: 1, wins: 0, deaths: 1 });
+    expect(wR).toEqual({ iron: 42, herb: 39 });
+    expect(bank(p, win)).toEqual(wR);
+    expect(p).toMatchObject({ iron: dR.iron + wR.iron, herb: dR.herb + wR.herb, runs: 2, wins: 1, deaths: 1 });
+
+    // B1: Pursuit streak (+25%/chapter on safe settle) vs death floor (>=75% of cleared chapters preserved)
+    const chaseWin = runReward({ ...win, chaseDepth: 2 });
+    expect(chaseWin.iron).toBe(Math.round(wR.iron * 1.5));
+    const chaseDeath = runReward({ rooms: 1, elites: 0, boss: false, won: false, kills: 5, chaseDepth: 2, floorIron: 60, floorHerb: 60 });
+    expect(chaseDeath.iron).toBeGreaterThanOrEqual(45);
+    expect(chaseDeath.herb).toBeGreaterThanOrEqual(45);
   });
 });
 

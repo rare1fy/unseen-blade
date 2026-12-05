@@ -9,9 +9,11 @@ import { language, t as localize, wrapWords } from './i18n';
 import { makeCanvas } from '../../platform/index';
 import { uiScale, freeCanvasTex } from './uiScale';
 
-/** the Yellow Turbans' shouts (short, rough, in their own voice) */
+/** the Yellow Turbans' shouts (short, rough, in their own voice; C8.3 adds cowardly banter & mutual undermining) */
 export const BARK_LINES = ['苍天已死，黄天当立！', '瞎子？送死来了！', '围上去，砍了他！', '白毛的，留下刀！', '天公将军护着咱！', '一个瞎子，怕什么！',
-  '别让他跑了！', '宰了他，刀归我！', '杀——！', '哪来的疯子？！', '兄弟们，上！', '黄天在上，砍！'];
+  '别让他跑了！', '宰了他，刀归我！', '杀——！', '哪来的疯子？！', '兄弟们，上！', '黄天在上，砍！',
+  '你先上，我给你压阵！', '不是说瞎子好欺负吗？！', '谁领的饷，谁往前顶！', '渠帅没说这瞎子会跳啊！', '别推我！后头挡着道呢！',
+  '喂，你符水贴歪了！', '咱领两升糙米，犯得着拼命吗？', '她刚是不是把箭劈开了？！', '慢着，我鞋带松了！', '打完这趟我就回老家种地！'];
 
 function wrapBark(msg: string, maxW: number, fpx: number): string[] {
   const tr = localize(msg);

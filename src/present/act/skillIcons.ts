@@ -316,6 +316,30 @@ function galeSeal(set: Set3) {
   }
 }
 
+/** 合璧 · 双色阴阳鎏金印 (`dualSeal`, 50×50 fine cells — split-mineral bezel uniting two archetypes) */
+function dualSeal(set: Set3, colL: number, colR: number) {
+  for (let y = -23; y <= 23; y++) {
+    const ay = Math.abs(y);
+    const hw = ay <= 11 ? 23 : Math.max(9, 23 - (ay - 11));
+    box(set, -hw, y, -5, 0, y, -3, darken(colL, 0.45));
+    box(set, 1, y, -5, hw, y, -3, darken(colR, 0.45));
+    if (ay <= 20 && hw >= 4) {
+      box(set, -hw + 3, y, -3, hw - 3, y, -2, 0x100c14);
+    }
+    if (ay >= 21) {
+      box(set, -hw, y, -2, 0, y, 0, colL);
+      box(set, 1, y, -2, hw, y, 0, colR);
+    } else {
+      box(set, -hw, y, -2, -hw + 2, y, 0, colL);
+      box(set, hw - 2, y, -2, hw, y, 0, colR);
+    }
+  }
+  ringZ(set, 0, 0, -2, -1, 18.5, 18.5, 17.2, 17.2, C.gold);
+  for (const [sx, sy] of [[0, 22], [0, -22], [-22, 0], [22, 0]]) {
+    discZ(set, sx, sy, 0, 1, 2.0, 2.0, C.amberL, 0.6);
+  }
+}
+
 /** Fine-voxel 3D burnished-gold upward chevron crown (`▲`升阶金冠) at top-right of Boon Upgrade seals. */
 function upgradeCrest(set: Set3) {
   const ox = 19, oy = 18;
@@ -693,6 +717,211 @@ const BOON_ART: Record<BoonId, Art> = {
     boot(at(set, -2, 1, 4));
     // Sweeping downward emerald-silver sabre slash curving down the right side (`x = 7..18`)!
     slashArcBand(set, 2, -1, 5, 15, 16, 3, -1.05, 0.95, C.jadeL, C.edge, 0.85);
+  },
+
+  // —— B5 扩容：血刃新增 5 印 ——
+  bloodMist: set => {
+    bloodSeal(set);
+    for (const [cx, cy, r] of [[0, 1, 8.5], [-10, 7, 5.5], [10, 6, 5.5], [-9, -8, 5], [9, -9, 5.5]] as const) {
+      ellipsoid(set, cx, cy, 1, r, r * 0.85, 3, cx === 0 ? C.crimson : C.blood, cx === 0 ? 0.45 : 0.2);
+    }
+    ringZ(set, 0, 1, 4, 5, 14, 14, 11.5, 11.5, C.crimsonL, 0.8);
+    discZ(set, 0, 1, 5, 6, 3.8, 3.8, C.hotW, 0.85);
+  },
+  scarVow: set => {
+    bloodSeal(set);
+    fineSabre(at(set, 0, -5, 4), 0, 0, 22, { tint: 'crimson', tassel: true });
+    for (const [sy, w] of [[-12, 13], [-4, 10], [5, 14], [12, 9]] as const) {
+      box(set, -w, sy, 2, w, sy + 1, 3, C.crimsonL, 0.72);
+    }
+  },
+  clotBurst: set => {
+    bloodSeal(set);
+    discZ(set, 0, 0, 1, 4, 7.5, 7.5, C.blood, 0.35);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const px = Math.round(Math.cos(a) * 13), py = Math.round(Math.sin(a) * 13);
+      discZ(set, px, py, 3, 5, 2.8, 2.8, i % 2 ? C.crimsonL : C.crimson, 0.75);
+    }
+    ringZ(set, 0, 0, 4, 5, 10.5, 10.5, 8.2, 8.2, C.amberL, 0.75);
+  },
+  crimsonStep: set => {
+    bloodSeal(set);
+    boot(at(set, -5, -10, 3));
+    slashArcBand(set, 1, 2, 4, 16, 13, 3, -0.6, 2.2, C.crimsonL, C.crimson, 0.85);
+    for (const [dx, dy] of [[8, -11], [12, -5], [14, 3]] as const) {
+      discZ(set, dx, dy, 3, 5, 2.2, 2.2, C.crimsonL, 0.7);
+    }
+  },
+  arteryCut: set => {
+    bloodSeal(set);
+    fineSabre(at(set, -7, -6, 4), 0, 0, 21, { tint: 'steel' });
+    fineSabre(at(set, 7, -4, 3), 0, 0, 20, { tint: 'crimson' });
+    box(set, -15, -1, 5, 15, 2, 6, C.crimsonL, 0.9);
+  },
+
+  // —— B5 扩容：破势新增 5 印 ——
+  quakeBreak: set => {
+    poiseSeal(set);
+    box(set, -16, -15, 0, -3, -5, 4, C.slate);
+    box(set, 3, -15, 0, 16, -5, 4, C.slateL);
+    ringZ(set, 0, -2, 3, 5, 16, 6.5, 12.5, 4, C.amberL, 0.88);
+    fineSabre(at(set, 0, 8, 5, 2), 0, 0, 20, { tint: 'gold' });
+  },
+  ironStance: set => {
+    poiseSeal(set);
+    fineScabbard(at(set, -4, 0, 2), -2, 6);
+    for (let y = -12; y <= 10; y += 5) {
+      box(set, 4, y, 2, 16, y + 3, 4, y % 2 === 0 ? C.ironL : C.gold);
+    }
+    ringZ(set, 0, -10, 3, 4, 15, 4, 11, 2, C.amberL, 0.7);
+  },
+  guardCrack: set => {
+    poiseSeal(set);
+    box(set, -13, -12, 1, -2, 12, 4, C.iron);
+    box(set, 2, -12, 1, 13, 12, 4, C.ironL);
+    ringZ(set, 0, 0, 4, 6, 12.5, 12.5, 9.5, 9.5, C.jadeL, 0.85);
+    box(set, -1, -14, 5, 1, 14, 6, C.amberL, 0.9);
+  },
+  counterBell: set => {
+    poiseSeal(set);
+    for (let y = -12; y <= 10; y++) {
+      const u = (y + 12) / 22;
+      const r = Math.round(12 - u * 5.5);
+      discY(set, 0, y, 2, r, r * 0.75, y % 4 === 0 ? C.goldL : C.gold);
+    }
+    box(set, -3, 10, 1, 3, 15, 3, C.goldL);
+    ringZ(set, 0, -12, 4, 5, 16, 5, 13, 3, C.amberL, 0.9);
+  },
+  firstCrack: set => {
+    poiseSeal(set);
+    fineSabre(at(set, -4, -3, 4, 1), 0, 0, 22, { tint: 'gold' });
+    discZ(set, 11, 2, 4, 6, 5.5, 5.5, C.hotW, 0.95);
+    box(set, 4, 1, 5, 18, 3, 6, C.amberL, 0.9);
+    box(set, 10, -6, 5, 12, 10, 6, C.amberL, 0.9);
+  },
+
+  // —— B5 扩容：影脉新增 5 印 ——
+  dartChain: set => {
+    shadowSeal(set);
+    fineDart(at(set, -10, 8, 4, 1), 0, 0, 13, true);
+    fineDart(at(set, 2, -2, 4, 1), 0, 0, 13);
+    fineDart(at(set, 9, -11, 4, 3), 0, 0, 13, true);
+    box(set, -9, 6, 3, 4, 0, 4, C.cyanL, 0.8);
+    box(set, 1, -2, 3, 10, -10, 4, C.violetL, 0.8);
+  },
+  needlePop: set => {
+    shadowSeal(set);
+    fineDart(at(set, 0, 7, 5, 2), 0, 0, 17, true);
+    ringZ(set, 0, -6, 3, 5, 15, 8, 11, 5, C.violetL, 0.88);
+    for (const [px, py] of [[-11, -3], [11, -3], [-8, -13], [8, -13]] as const) {
+      discZ(set, px, py, 4, 6, 2.2, 2.2, C.cyanL, 0.85);
+    }
+  },
+  darkSnare: set => {
+    shadowSeal(set);
+    ringZ(set, 0, 0, 2, 4, 16, 16, 12.5, 12.5, C.violet, 0.65);
+    ringZ(set, 0, 0, 4, 5, 9.5, 9.5, 6.5, 6.5, C.cyanL, 0.85);
+    for (const [sx, sy] of [[-12, 12], [12, 12], [-12, -12], [12, -12]] as const) {
+      box(set, sx - 2, sy - 2, 3, sx + 2, sy + 2, 5, C.ironL);
+    }
+  },
+  phantomStep: set => {
+    shadowSeal(set);
+    // Twin ghosted silhouettes flanking a crescent violet blade
+    ellipsoid(set, -7, 8, 2, 4.5, 4.5, 3, C.ghostL, 0.55);
+    box(set, -11, -9, 1, -3, 4, 3, C.ghost, 0.35);
+    ellipsoid(set, 6, 8, 4, 4.5, 4.5, 3, C.violetL, 0.75);
+    box(set, 2, -9, 3, 10, 4, 5, C.violet, 0.5);
+    slashArcBand(set, 0, 0, 5, 16, 13, 2, -0.5, 1.9, C.cyanL, C.violetL, 0.88);
+  },
+  backStab: set => {
+    shadowSeal(set);
+    fineSabre(at(set, -5, -7, 4), 0, 0, 21, { tint: 'steel' });
+    slashArcBand(set, 3, 1, 5, 14, 14, 3, -1.4, 1.2, C.violetL, C.cyan, 0.88);
+    discZ(set, 8, 7, 5, 6, 3.0, 3.0, C.hotW, 0.9);
+  },
+
+  // —— B5 扩容：化劲新增 5 印 ——
+  windShield: set => {
+    galeSeal(set);
+    ringZ(set, 0, 0, 3, 5, 15, 15, 11, 11, C.jadeL, 0.85);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      box(set, Math.round(Math.cos(a) * 9) - 2, Math.round(Math.sin(a) * 9) - 2, 4, Math.round(Math.cos(a) * 14) + 2, Math.round(Math.sin(a) * 14) + 2, 5, C.cyanL, 0.8);
+    }
+  },
+  galeStep: set => {
+    galeSeal(set);
+    boot(at(set, -6, -9, 2));
+    slashArcBand(set, 2, 3, 4, 16, 10, 3, -0.5, 2.2, C.jadeL, C.cyan, 0.88);
+    fineSabre(at(set, -2, -2, 5, 1), 0, 0, 18, { tint: 'steel' });
+  },
+  tempestCombo: set => {
+    galeSeal(set);
+    slashArcBand(set, 0, 0, 3, 17, 17, 3, 0.1, 2.7, C.jadeL, C.jade, 0.88);
+    slashArcBand(set, 0, 0, 3, 17, 17, 3, 3.2, 5.8, C.cyanL, C.jade, 0.85);
+    ringZ(set, 0, 0, 5, 6, 8, 8, 5, 5, C.hotW, 0.85);
+  },
+  cloudRecover: set => {
+    galeSeal(set);
+    for (const [cx, cy, r] of [[-7, -7, 6], [0, -5, 7], [8, -7, 6]] as const) {
+      ellipsoid(set, cx, cy, 2, r, r * 0.65, 3, C.ghostL, 0.5);
+    }
+    fineDart(at(set, 0, 2, 4), 0, 0, 15, true);
+  },
+  qiOverflow: set => {
+    galeSeal(set);
+    fineSabre(at(set, -8, -5, 3), 0, 0, 21, { tint: 'steel' });
+    slashArcBand(set, 3, 1, 5, 15, 16, 4, -1.1, 1.1, C.hotW, C.jadeL, 0.92);
+  },
+
+  // —— B5 扩容：8 枚跨流派合璧印 ——
+  crimsonShade: set => {
+    dualSeal(set, C.crimsonL, C.violetL);
+    fineSabre(at(set, -5, -5, 4), 0, 0, 20, { tint: 'crimson' });
+    fineDart(at(set, 8, 2, 5, 1), 0, 0, 14, true);
+    ringZ(set, 0, 0, 3, 4, 13, 13, 10.5, 10.5, C.violetL, 0.8);
+  },
+  shatterBleed: set => {
+    dualSeal(set, C.amberL, C.crimsonL);
+    box(set, -12, -10, 1, -2, 10, 4, C.gold);
+    box(set, 2, -10, 1, 12, 10, 4, C.goldD);
+    slashArcBand(set, 0, 0, 5, 15, 15, 3, -0.9, 1.5, C.crimsonL, C.amberL, 0.9);
+  },
+  galeBleed: set => {
+    dualSeal(set, C.jadeL, C.crimsonL);
+    slashArcBand(set, 0, 0, 4, 16, 13, 3, 0.2, 2.9, C.jadeL, C.jade, 0.85);
+    slashArcBand(set, 0, 0, 4, 16, 13, 3, 3.3, 6.0, C.crimsonL, C.crimson, 0.85);
+    discZ(set, 0, 0, 5, 6, 4, 4, C.hotW, 0.85);
+  },
+  shadowBreak: set => {
+    dualSeal(set, C.violetL, C.amberL);
+    fineDart(at(set, 0, 8, 5, 2), 0, 0, 18, true);
+    ringZ(set, 0, -7, 3, 5, 14, 5.5, 10.5, 3, C.amberL, 0.9);
+  },
+  steelWind: set => {
+    dualSeal(set, C.jadeL, C.amberL);
+    boot(at(set, -6, -9, 3));
+    fineSabre(at(set, 2, -2, 5, 1), 0, 0, 19, { tint: 'gold' });
+    slashArcBand(set, 1, 2, 4, 16, 13, 3, -0.7, 1.8, C.jadeL, C.amberL, 0.85);
+  },
+  mistDart: set => {
+    dualSeal(set, C.jadeL, C.cyanL);
+    fineDart(at(set, -4, 7, 4, 1), 0, 0, 14, true);
+    fineDart(at(set, 2, -5, 4, 1), 0, 0, 14);
+    slashArcBand(set, -2, 0, 3, 16, 11, 3, 2.2, 5.2, C.jadeL, C.cyan, 0.82);
+  },
+  bloodWard: set => {
+    dualSeal(set, C.crimsonL, C.jadeL);
+    ringZ(set, 0, 0, 3, 5, 14.5, 14.5, 11, 11, C.jadeL, 0.85);
+    discZ(set, 0, 0, 4, 6, 6.5, 6.5, C.crimsonL, 0.8);
+  },
+  thunderMark: set => {
+    dualSeal(set, C.amberL, C.violetL);
+    ringZ(set, 0, 0, 3, 5, 14, 14, 10.5, 10.5, C.violetL, 0.85);
+    box(set, -12, -2, 5, 12, 2, 6, C.amberL, 0.9);
+    box(set, -2, -12, 5, 2, 12, 6, C.amberL, 0.9);
   },
 };
 

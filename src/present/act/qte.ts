@@ -34,6 +34,20 @@ import type { Input, Btn } from './input';
 import type { ActHud } from './hud';
 
 export type QteKind = 'clash' | 'chain' | 'arrow';
+const CLASH_HOLD_KEY = 'ub.clashHold';
+let clashHoldCached: boolean | null = null;
+/** B6 无障碍选项：开启后拼刀 QTE 按住攻击/跳键即可按稳定角力节奏推条，免连点伤手 */
+export function getClashHold(): boolean {
+  if (clashHoldCached === null) {
+    try { clashHoldCached = profileStorage.getItem(CLASH_HOLD_KEY) === '1'; } catch { clashHoldCached = false; }
+  }
+  return clashHoldCached;
+}
+export function setClashHold(on: boolean): boolean {
+  clashHoldCached = !!on;
+  try { profileStorage.setItem(CLASH_HOLD_KEY, clashHoldCached ? '1' : '0'); } catch { /* private mode */ }
+  return clashHoldCached;
+}
 /** what the duel needs from the show (show.ts builds it; its fields are private, the closures reach them) */
 export interface DuelHost {
   L: UiLayer; hud: () => ActHud; inp: Input;
@@ -68,11 +82,11 @@ export interface DuelHost {
 // ---------------------------------------------------------------- which blows & rhythm patterns
 const CLASH_ATK = new Set(['cut', 'slam', 'sweep', 'lunge', 'thrust', 'sweepH', 'bash', 'cutS', 'chop', 'stab', 'whirl', 'slamC', 'snip', 'reap']);
 type Move = [name: string, at: number, data?: Record<string, unknown>];
+// B6: 三类 QTE 按场景分流 —— 连环接刀专留给快刀/终局首领（封寒 / 崔玄 / 谢渊）二阶段招牌杀招，普/精英近战主拼刀，箭阵主听弦断箭
 const CHAIN_BOSS: Record<string, { atk: string; p2?: boolean; combo?: number; moves: Move[] }> = {
-  hj_boss: { atk: 'sweep', p2: true, moves: [['hjSweep', 0.56], ['hjThrust', 0.5], ['hjSweep', 0.56]] },
-  ly_boss: { atk: 'sweep', p2: true, moves: [['axeSweep', 0.62, { dist: 0.4 }], ['axeSweep', 0.62, { dist: 0.4 }], ['axeChop', 0.55]] },
   xp_boss: { atk: 'snip', p2: true, moves: [['snip', 0.6], ['snip', 0.6], ['snip', 0.6]] },
   cx_boss: { atk: 'cut', combo: 2, moves: [['attack', 0.5, { atk: 'cut', dist: 0.4 }], ['attack', 0.5, { atk: 'cut', dist: 0.4 }], ['attack', 0.5, { atk: 'cut', dist: 0.4 }]] },
+  nr4_boss: { atk: 'cut', p2: true, moves: [['attack', 0.52, { atk: 'cut', dist: 0.4 }], ['attack', 0.48, { atk: 'cut', dist: 0.4 }], ['attack', 0.56, { atk: 'cut', dist: 0.4 }]] },
 };
 const RANGED_ATK = /^(shoot|lob|pull|burst|cast|fan|sow|blow|thunder|axeThrow|iron|ride|ram)$/;
 const NOT_MELEE = /^(cast|lob|hjLob|aimXbow|paw|charge|blow|sow|needleFan|hjThunder|appear|drink|rip|kick|axeThrow|ram|ramRun)$/;
@@ -830,6 +844,7 @@ export class Duel {
   private ui: DuelUi; private cool = 0; private arrowCool = 0; private arrowRoomN = 0;
   // the clash
   private m = 0; private presses = 0; private dur = 2.35; private first = false; private firstSlow = false; private teachSlowK = 0; private pushKick = 0;
+  private holdAcc = 0;
   private surgeIdx = 0;
   private hero0 = V3(); private foe0 = V3(); private u = V3(0, 0, 1); private contact = V3(); private sparkT = 0; private dustT = 0; private downT = 0;
   // the chain / arrow beats
@@ -928,7 +943,6 @@ export class Duel {
       const B = CHAIN_BOSS[f.kind];
       let go = false;
       if (isBoss(f) && B) { if (f.atk === B.atk && (!B.p2 || f.phase > 1) && (B.combo == null || f.combo >= B.combo)) go = (f.mem.qChain ?? 0) === 0 || Math.random() < 0.75; }
-      else if (!isBoss(f) && f.combo > 0 && CLASH_ATK.has(f.atk)) go = Math.random() < 0.75;
       if (go) { this.pend = { f, kind: 'chain', force: false }; return; }
     }
   }
@@ -1044,7 +1058,7 @@ export class Duel {
 
   // ---------------------------------------------------------------- 拼刀（高张力角力 + 预兆 + 敌方发力波 + 金线门槛）
   private prepClash(h: Hero, f: Foe) {
-    this.m = 0; this.presses = 0; this.pushKick = 0; this.surgeIdx = 0; this.stats.clash.n++;
+    this.m = 0; this.presses = 0; this.pushKick = 0; this.holdAcc = 0; this.surgeIdx = 0; this.stats.clash.n++;
     this.dur = TUNE.clashTime * (this.first ? 1.35 : 1);
     const D = h.r + f.d.r + 0.78;
     this.foe0.copy(f.pos); this.hero0.copy(f.pos).addScaledVector(this.u, -D); this.host.clamp(this.hero0, h.r);
@@ -1101,16 +1115,30 @@ export class Duel {
       this.contactAt(h);
       const L = this.host.L, dev = inp.lastDevice, touch = isTouchLayout() || dev === 'touch';
       const scale = Math.max(0.95, Math.min(1.42, (touch ? L.w / 720 : L.h / 560) * 1.05));
-      const sub = this.first
-        ? (dev === 'pad' ? msg`首次拼刀 · 连续快点 ${actPad('attack')}` : dev === 'key' ? msg`首次拼刀 · 连续快点 ${localize(actKey('attack'))}` : '首次拼刀 · 连续快点攻击')
-        : (dev === 'pad' ? msg`准备连点 ${actPad('attack')}` : dev === 'key' ? msg`准备连点 ${localize(actKey('attack'))}` : '准备连点角力');
+      const holdMode = getClashHold();
+      const sub = holdMode
+        ? (dev === 'pad' ? msg`准备按住 ${actPad('attack')}` : dev === 'key' ? msg`准备按住 ${localize(actKey('attack'))}` : '准备按住角力')
+        : this.first
+          ? (dev === 'pad' ? msg`首次拼刀 · 连续快点 ${actPad('attack')}` : dev === 'key' ? msg`首次拼刀 · 连续快点 ${localize(actKey('attack'))}` : '首次拼刀 · 连续快点攻击')
+          : (dev === 'pad' ? msg`准备连点 ${actPad('attack')}` : dev === 'key' ? msg`准备连点 ${localize(actKey('attack'))}` : '准备连点角力');
       this.ui.showTelegraph(L.w * 0.5, Math.max(this.host.bannerY() + 48 * scale, L.h * 0.22), scale, this.t / this.teleDur, '拼刀将至', sub, '#f0bc4e', '拼', rdt);
       if (this.t >= this.teleDur) this.startClashLive(h, f);
       return;
     }
     if (this.stage === 'run') {
       slowmo(0.05, 0.1);
-      if (this.edge(A, J)) this.onPress(f);
+      if (this.edge(A, J)) {
+        this.onPress(f);
+        this.holdAcc = 0;
+      } else if (getClashHold() && (A.down || J.down)) {
+        this.holdAcc += rdt;
+        while (this.holdAcc >= 0.115) {
+          this.holdAcc -= 0.115;
+          this.onPress(f);
+        }
+      } else {
+        this.holdAcc = 0;
+      }
       this.pushKick = Math.max(0, this.pushKick - rdt * 6.5);
       // First-time clash teaching crawl: hold pushback gentle until the player starts tapping (never bulldoze a confused first-timer!)
       const teachCrawl = this.first && this.presses < 2 && this.t < 1.35;
@@ -1186,15 +1214,18 @@ export class Duel {
     const cx = L.w * 0.5;
     const cy = touch ? Math.min(L.h - 54 * scale, L.h * 0.84) : Math.min(L.h - 150 * hud.k, L.h * 0.75);
     const herLeft = worldToUi(h.pos).x <= worldToUi(f.pos).x;
+    const holdMode = getClashHold();
     const title = surging
-      ? '敌方发力 · 速连点!'
-      : this.first && this.presses < 3
-        ? (dev === 'pad' ? msg`首次拼刀 · 快连点 ${actPad('attack')}!` : dev === 'key' ? msg`首次拼刀 · 快连点 ${localize(actKey('attack'))}!` : '首次拼刀 · 疯狂连点!')
-        : dev === 'pad'
-          ? msg`拼刀 · 连点 ${actPad('attack')}`
-          : dev === 'key'
-            ? msg`拼刀 · 连点 ${localize(actKey('attack'))}`
-            : '拼刀 连点';
+      ? (holdMode ? '敌方发力 · 按住不放!' : '敌方发力 · 速连点!')
+      : holdMode
+        ? (dev === 'pad' ? msg`拼刀 · 按住 ${actPad('attack')}` : dev === 'key' ? msg`拼刀 · 按住 ${localize(actKey('attack'))}` : '拼刀 按住')
+        : this.first && this.presses < 3
+          ? (dev === 'pad' ? msg`首次拼刀 · 快连点 ${actPad('attack')}!` : dev === 'key' ? msg`首次拼刀 · 快连点 ${localize(actKey('attack'))}!` : '首次拼刀 · 疯狂连点!')
+          : (dev === 'pad'
+            ? msg`拼刀 · 连点 ${actPad('attack')}`
+            : dev === 'key'
+              ? msg`拼刀 · 连点 ${localize(actKey('attack'))}`
+              : '拼刀 连点');
     this.ui.showClash(cx, cy, scale, this.m, herLeft, k, surging, rdt, title, touch);
   }
   private pulseVictoryInk() {

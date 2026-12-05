@@ -73,6 +73,9 @@ export interface Profile {
   garden?: GardenState;
   /** act-127 prologue checkpoint so quitting mid-prologue resumes at the right beat instead of restarting from the village */
   proStage?: 'village' | 'boss' | 'wake' | 'done';
+  /** D4: monotonically persisted Steam achievement unlock flags & clash mastery counter */
+  ach?: Record<string, number>;
+  clashWins?: number;
   /** last saved (ms since epoch) */ at: number;
 }
 const KEY = 'ub.profile';
