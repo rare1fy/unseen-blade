@@ -40,7 +40,7 @@ const EXTRA_VOICES: Array<[string, string, string]> = [
   ['cuixuan', 'pro_cx_blood_r', '口气不小。让我见识见识你的刀。'],
   ['jiangjin', 'pro_wake_drink', '……这碗汤，连同救命的账，我一并记着。'],
   ['duwu', 'pro_wake_refuse_name', '刘兄弟……这是城外破瓦窑，俺不图害你，你先将就养着。'],
-  ['duwu', 'pro_wake_drink_ask', '兄弟肯喝就行！那个……不知恩公怎么称呼？'],
+  ['duwu', 'pro_wake_drink_ask', '肯喝就行！哎，小兄弟怎么称呼？'],
   ['duwu', 'pro_wake_drink_name', '刘兄弟，外头风雪大，这是城外破瓦窑，你先将就养着。'],
   ['sunao', 'pro_wake_who_sunao', '城外破庙那个黄巾渠帅石雷，腰里别着把跟你一样的缺环亮钢刀，逢人便炫耀。'],
   // Slow-burn hideout tiers & Du Wu bond choices (act-246)

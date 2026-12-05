@@ -80,6 +80,7 @@ describe('act-246: 剧情逻辑、选项反应与 NPC 慢热三阶关系', () =>
     expect(combined).not.toContain('桓越');
     expect(combined).not.toContain('断发之仇');
     expect(combined).not.toContain('呛嗓子');
+    expect(combined).not.toContain('恩公');
     expect(JSON.stringify(HIDEOUT_ZONES)).not.toContain('桓越');
     expect(JSON.stringify(NPC_TIER_LINES)).not.toContain('桓越');
     expect(JSON.stringify(NPC_TIER_LINES)).not.toContain('断发之仇');

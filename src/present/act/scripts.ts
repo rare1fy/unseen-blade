@@ -370,7 +370,7 @@ export const PRO_WAKE: Line[] = [
         reply: [
           { who: 'jiangjin', text: '……这碗汤，连同救命的账，我一并记着。', mood: 'calm' },
           { who: 'sunao', text: '红炭烫烂的眼，熬成雪的头发……好重的仇。', mood: 'soft' },
-          { who: 'duwu', text: '兄弟肯喝就行！那个……不知恩公怎么称呼？', mood: 'grin' },
+          { who: 'duwu', text: '肯喝就行！哎，小兄弟怎么称呼？', mood: 'grin' },
           { who: 'jiangjin', text: '……刘白。', mood: 'calm' },
           { who: 'duwu', text: '刘兄弟，外头风雪大，这是城外破瓦窑，你先将就养着。', mood: 'calm' },
         ],
