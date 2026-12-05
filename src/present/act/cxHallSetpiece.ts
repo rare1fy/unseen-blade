@@ -386,7 +386,8 @@ function buildPhase2ColdSplitAndRuins(L: Layout): {
     [L.northOpenX1 - 0.8,  nz + 1.8, L.eastWallX - 0.2,   nz + 6.6],
   ];
   for (const [sx0, sz0, sx1, sz1] of snowPatches) {
-    frostBoxes.push({ x0: sx0, y0: 0.022, z0: sz0, x1: sx1, y1: 0.095, z1: sz1, col: 0xaec8e6, topCol: 0xc8dff6 });
+    // 雪面压到月光下的冷蓝白，比崔玄的白衣暗一档：他走上雪地时仍是画面里最亮的人（原来 0xc8dff6 出图近乎纯白，白衣压在上面不显）
+    frostBoxes.push({ x0: sx0, y0: 0.022, z0: sz0, x1: sx1, y1: 0.095, z1: sz1, col: 0x86a2c4, topCol: 0xa2bcd9 });
   }
 
   // Use BasicMaterial (fog: false, slightly cool tone) for the flat snow & moonlit floor overlays so tone mapping NEVER muddies them back to warm brown!
