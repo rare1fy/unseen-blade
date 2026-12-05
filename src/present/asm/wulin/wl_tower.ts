@@ -10,6 +10,7 @@ import type { ShapePlan } from '../roomShape';
 import type { Group, Landmark, Layout, Locale, Place, Rect } from '../types';
 import { WL, WL_MOOD, river, WATER_MARK, frame, up, deckBoard, faceOf, flagpole, fireBasket, lantern, chainCoil, chainRun, hull, smoke, wp } from './wl_kit';
 import { wulinInfill, wulinEdgeDress, wulinDistantBackdrop } from './wl_infill';
+import { buildFlagshipVista, flagshipLayout } from './wl_flagship_vista';
 
 const lit = (p: Place) => p.lamp > 0.3;
 const lampLight = (c: Ctx, p: Place, at: [number, number, number], k = 1, d = 5) => { if (lit(p)) c.light(at, 0xffa050, 2.2 * p.lamp * k, d); };
@@ -88,6 +89,36 @@ function deckRect(shape?: ShapePlan): Rect {
 }
 function floor(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const w = c.w, sh = f.arena?.shape, d = deckRect(sh);
+  if (sh?.fixed?.id === 'wl_flagship') {
+    const L = flagshipLayout(sh.box);
+    // Two distinct chained ship decks derived strictly from sh.box (0.00m seam alignment!):
+    //  - Main Flagship permanent stern (rows 9..17): cold moonlit wet oiled-wood planks with crimson center runner
+    //  - East Chained Warship (rows 1..17 + exit aprons): warmer weathered timber planks so the second ship reads unmistakably!
+    //  - Collapsible bow (rows 1..8) stays open river underneath; FlagshipSetpiece covers it in Phase 1 & sinks it in Phase 2!
+    for (let X = M(sh.box.x0); X < M(sh.box.x1); X++) for (let Z = M(sh.box.z0); Z < M(sh.box.z1); Z++) {
+      const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
+      const onMain = x >= L.mainX0 && x <= L.mainX1 && z >= L.sternZ0 && z <= L.sternZ1;
+      const onEast = (x >= L.eastX0 && x <= L.eastX1 && z >= L.eastZ0 && z <= L.eastZ1)
+        || (x >= L.exitNX0 && x <= L.exitNX1 && z >= L.exitNZ0 && z < L.exitNZ1)
+        || (x > L.eastX1 && x <= L.exitEX1 && z >= L.exitEZ0 && z <= L.exitEZ1);
+      if (!onMain && !onEast) { w.set(X, -1, Z, WATER_MARK); continue; }
+      if (onMain) {
+        const mx = Math.abs(x - L.mainCX);
+        const edge = x < L.mainX0 + 0.5 || x > L.mainX1 - 0.5 || z > L.sternZ1 - 0.5;
+        const runner = mx >= 2.1 && mx <= 2.38 && z > L.sternZ0 && z < L.sternZ1 - 1.2;
+        const rib = ((Z % 48) + 48) % 48 <= 1 && mx < 9.8 && z > L.sternZ0 + 0.2 && z < L.sternZ1 - 0.8;
+        const body = mx < 2.1 ? 0x5c5b62 : 0x4f525a;
+        w.set(X, -1, Z, edge ? WL.tar : runner ? WL.redD : rib ? 0x262930 : deckBoard(Z, X, 52, body, 0x2c3038));
+      } else {
+        const edge = x < L.eastX0 + 0.48 || (x > L.eastX1 - 0.48 && !(z >= L.exitEZ0 && z <= L.exitEZ1))
+          || z > L.eastZ1 - 0.48 || (z < L.eastZ0 + 0.48 && !(x >= L.exitNX0 && x <= L.exitNX1));
+        const rib = ((Z % 42) + 42) % 42 <= 1 && x > L.eastX0 + 0.7 && x < L.eastX1 - 0.7 && z > L.eastZ0 + 0.8 && z < L.eastZ1 - 0.8;
+        const body = 0x5b5046;
+        w.set(X, -1, Z, edge ? WL.tar : rib ? 0x2a2420 : deckBoard(Z, X, 44, body, 0x332b26));
+      }
+    }
+    return;
+  }
   for (let X = M(AREA.x0 - 6); X <= M(AREA.x1 + 6); X++) for (let Z = M(AREA.z0 - 8); Z <= M(AREA.z1 + 4); Z++) {
     const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
     if (x < d.x0 || x > d.x1 || z < d.z0 || z > d.z1) { w.set(X, -1, Z, WATER_MARK); continue; }
@@ -153,6 +184,51 @@ function flagshipSternMast(c: Ctx, x: number, z: number, side: -1 | 1, on: boole
 
 function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   const r = f.p.rnd, w = c.w, sh = f.arena?.shape;
+  // Bespoke 360° Yangtze Chibi Chained-Fleet Vista + Low Crimson/Tar Gunwale Rails for wl_flagship Boss Arena!
+  if (sh?.fixed?.id === 'wl_flagship') {
+    // Carve WATER_MARK cells cleanly (no stone bed; deep Yangtze river sits at y = -2.2m in buildFlagshipVista!)
+    for (const [k, v] of w.cells) {
+      if (v.c !== WATER_MARK || voxY(k) !== -1) continue;
+      w.set(voxX(k), -1, voxZ(k), null);
+    }
+    // Build low ship gunwale rails (低舷栏, max y = 7 => 0.49m — never obstructs 35° combat view or fleet vista!)
+    const railX = (wx0: number, wx1: number, wz: number) => {
+      const X0 = M(wx0), X1 = M(wx1), Z = M(wz);
+      w.box(X0, 0, Z - 1, X1, 3, Z + 1, WL.tar);
+      w.box(X0, 4, Z - 1, X1, 5, Z + 1, WL.red);
+      w.box(X0, 6, Z - 1, X1, 6, Z + 1, WL.woodL);
+      for (let x = X0 + 4; x <= X1 - 4; x += 24) {
+        w.box(x - 1, 0, Z - 1, x + 1, 8, Z + 1, WL.tar);
+        w.box(x - 1, 9, Z - 1, x + 1, 9, Z + 1, WL.ironL);
+      }
+    };
+    const railZ = (wx: number, wz0: number, wz1: number) => {
+      const X = M(wx), Z0 = M(wz0), Z1 = M(wz1);
+      w.box(X - 1, 0, Z0, X + 1, 3, Z1, WL.tar);
+      w.box(X - 1, 4, Z0, X + 1, 5, Z1, WL.red);
+      w.box(X - 1, 6, Z0, X + 1, 6, Z1, WL.woodL);
+      for (let z = Z0 + 4; z <= Z1 - 4; z += 24) {
+        w.box(X - 1, 0, z - 1, X + 1, 8, z + 1, WL.tar);
+        w.box(X - 1, 9, z - 1, X + 1, 9, z + 1, WL.ironL);
+      }
+    };
+    const L = flagshipLayout(sh.box);
+    // Main Flagship permanent stern gunwales (West & South)
+    railZ(L.mainX0, L.sternZ0, L.sternZ1);
+    railX(L.mainX0, L.mainX1, L.sternZ1);
+    // East Chained Warship permanent gunwales (East with gap for row-10 exit, South, North prow flanking back exit, West north of stern)
+    railZ(L.eastX1, L.eastZ0, L.exitEZ0 - 0.35);
+    railZ(L.eastX1, L.exitEZ1 + 0.35, L.eastZ1);
+    railX(L.eastX0, L.eastX1, L.eastZ1);
+    railX(L.exitNX1 + 0.1, L.eastX1, L.eastZ0);
+    railZ(L.eastX0, L.eastZ0, L.sternZ0 - 0.25);
+    // Corner iron deck braziers on the permanent decks
+    for (const [bx, bz] of [[L.mainX0 + 1.8, L.sternZ1 - 1.8], [L.mainX1 - 1.8, L.sternZ1 - 1.8], [L.eastX1 - 1.8, L.eastZ0 + 1.8], [L.eastX1 - 1.8, L.eastZ1 - 1.8]] as const) {
+      fireBasket(frame(w, bx, bz), 0, 0, 9, true);
+    }
+    buildFlagshipVista(c, f.p.seed, sh.box);
+    return;
+  }
   // 1) Completely remove the -0.14m earth plane so the Yangtze river is never covered!
   c.earthHole?.(-70, -70, 70, 70);
   // carve all WATER_MARK cells to -14 riverbed
@@ -272,8 +348,8 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   }
   wulinDistantBackdrop(c, f, 'tower');
 }
-function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[] }) {
-  wulinEdgeDress(c, f);
+function dress(c: Ctx, f: { layout: Layout; p: Place; clear: Rect[]; arena?: ArenaPlan }) {
+  if (f.arena?.shape?.fixed?.id !== 'wl_flagship') wulinEdgeDress(c, f);
   const emberRate = f.p.weather === 'embers' ? 4.2 : f.p.weather === 'storm' || f.p.weather === 'rain' ? 1.2 : 2.4;
   c.ambient({ kind: 'embers', color: 0xff8a3a, rate: emberRate, area: { x0: -18, z0: -22, x1: 18, z1: 8 } });
   c.ambient({ kind: 'dust', color: 0x6a5e56, rate: 0.8 });
