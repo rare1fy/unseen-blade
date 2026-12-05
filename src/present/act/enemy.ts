@@ -503,6 +503,20 @@ export function updateFoe(f: Foe, w: FoeWorld, dt: number) {
   if (free && ai) { activeWorld = w; try { ai.think(f, w, dt, dist, dir, yawTo); } finally { activeWorld = null; } }
   else if (free && rai) roleThink(rai, f, w, dt, dist, dir, yawTo, face);
   else if (free) think(f, w, dt, dist, dir, yawTo, face);
+  // 遭遇编排：被派去砍绳或站到壕沿喊话的敌人，接管移动与朝向
+  const encSteer = f.mem.encSteer as { vx: number; vz: number; yaw: number; stop: boolean } | undefined;
+  if (f.st === 'move' && encSteer) {
+    if (encSteer.stop) {
+      f.vel.multiplyScalar(Math.exp(-dt * 14));
+      face(encSteer.yaw, 14);
+      f.a.setRunning(false);
+    } else {
+      f.vel.set(encSteer.vx, 0, encSteer.vz);
+      face(encSteer.yaw, 10);
+      f.a.setRunning(true, Math.hypot(encSteer.vx, encSteer.vz), f.yaw, f.vel);
+    }
+    f.cd = Math.max(f.cd, 0.25);
+  }
   // 遭遇编排：守岗远程停在岗位 1.2m 内，照常瞄射不乱跑
   if (f.st === 'move' && (f.mem.post as PostTether | undefined)?.hold) {
     const st = postHoldSteer(f.pos.x, f.pos.z, f.mem.post as PostTether);

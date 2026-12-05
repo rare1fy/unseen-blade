@@ -6,14 +6,17 @@ import { styleOf, wallHOf, type ArenaPlan } from '../asm/arena';
 import { FloorGrid, FLOOR } from '../asm/roomShape';
 import { Solids } from './solids';
 import { RoomPieces } from './puzzles';
+import { Gates } from './gates';
 import { camSouthLimit } from './camBounds';
 import { Hero } from './hero';
 import { spawnFoe, EDEFS, isBoss, isRangedFoe, type Foe } from './enemy';
 import { kindOr, type RoomPlan } from './run';
+import { seeOnce, save as saveProfile } from './profile';
 import {
   createEncounterRuntime, supplementWaveRanged, assignWave0Posts, shouldReleasePost,
-  checkCrossLine, stepEnemyBridge, pickBridgeCutter, createRevealState,
-  pickEncounterEntrySide, type EncounterRuntime, type PostTether,
+  checkCrossLine, pickPostBankCutter, createRevealState, pickEncounterEntrySide,
+  ENEMY_BRIDGE_DELAY, ENEMY_BRIDGE_CUT_DIST, ENEMY_BRIDGE_CUT_TIMEOUT, ENEMY_BRIDGE_SWING_IMPACT,
+  type EncounterRuntime, type PostTether,
 } from './encounters';
 
 export interface EncounterEntryWay {
@@ -28,6 +31,7 @@ export interface EncounterEntryResult {
   way: EncounterEntryWay;
   rush?: boolean;
   rushDur?: number;
+  rushGateId?: string;
   landPos?: THREE.Vector3;
 }
 
@@ -53,6 +57,7 @@ export interface EncounterHost {
   readonly grid: FloorGrid | null;
   readonly solids: Solids;
   readonly pieces: RoomPieces | null;
+  readonly gates: Gates | null;
   readonly arena: ArenaPlan | null;
   readonly cam: THREE.Vector3;
   entryFromGuaranteed: (
@@ -66,6 +71,8 @@ export interface EncounterHost {
   drainWaveQueue: (dt: number) => void;
   showWaveBanner: (waveIndex: number) => void;
   snapRevealCam: () => void;
+  barkFoe: (f: Foe) => void;
+  onWave2Beacon?: () => void;
 }
 
 export function classifyWaveKind(rawKind: string) {
@@ -138,6 +145,11 @@ export function wakeEncounterWave0(host: EncounterHost) {
       f.cd = R(0.35, 0.9);
     }
   }
+  // 首次进麦坡断壕时，镜头滑回她身上这一刻走一次从绳桩到吊桥头的因果光脉（本机记一次，无新增文字）
+  if (host.arena?.shape?.fixed?.id === 'hj_ridge' && host.pieces?.raisedDrops().length && seeOnce('hj_ridge_rope_pulse')) {
+    host.pieces.pulseDropHint(0);
+    saveProfile();
+  }
   const total = host.plan?.waves?.[0]?.length ?? host.foes.length;
   host.scheduleWaveBarks(total);
   if (enc.overflowWave0.length) {
@@ -147,7 +159,7 @@ export function wakeEncounterWave0(host: EncounterHost) {
   }
 }
 
-/** 遭遇编排：为第二波起按 from/rush 选出口冲入，或将第一波溢出敌人限在主角所在一岸 */
+/** 遭遇编排：为第二波起按 from/rush 选出口冲入（有木栅的出口冲入撞倒木栅；关着的门洞不穿门、翻旁边墙），或将第一波溢出敌人限在主角所在一岸 */
 export function encounterEntry(
   host: EncounterHost,
   p: THREE.Vector3,
@@ -173,7 +185,8 @@ export function encounterEntry(
   const side = pickEncounterEntrySide(enc.plan.def.from, i, host.wave);
   if (!side && !enc.plan.def.rush) return null;
   const ex = side ? fx.exits.find(e => e.side === side) : fx.exits[i % Math.max(1, fx.exits.length)];
-  if (ex && enc.plan.def.rush) {
+  const openGate = ex ? host.arena?.gates.find(gt => gt.open && gt.id === ex.side) : undefined;
+  if (ex && enc.plan.def.rush && openGate) {
     const nx = ex.side === 'left' ? 1 : ex.side === 'right' ? -1 : 0;
     const nz = ex.side === 'back' ? 1 : 0;
     const sx = -nz, sz = nx;
@@ -191,15 +204,29 @@ export function encounterEntry(
       way: { from, crest: from.clone(), land: to.clone(), to, wall: 0 },
       rush: true,
       rushDur: Math.max(0.65, Math.min(1.35, dist / 5.2)),
+      rushGateId: openGate.id,
       landPos: to,
     };
   }
   if (side) {
+    // 关着的门洞不穿门：改在门洞旁边的实墙段翻墙进场
     const nx = side === 'left' ? 1 : side === 'right' ? -1 : 0;
     const nz = side === 'back' ? 1 : 0;
-    const exX = side === 'left' ? PLAY.x0 : side === 'right' ? PLAY.x1 : p.x;
-    const exZ = side === 'back' ? PLAY.z0 : p.z;
-    const nf = g.nearestFloor(exX + nx * 2.4, exZ + nz * 2.4);
+    const baseWallX = side === 'left' ? PLAY.x0 : side === 'right' ? PLAY.x1 : (ex?.x ?? p.x);
+    const baseWallZ = side === 'back' ? PLAY.z0 : (ex?.z ?? p.z);
+    let exX = baseWallX, exZ = baseWallZ;
+    if (ex) {
+      const sign = i % 2 === 0 ? -1 : 1;
+      const offs = [sign * 3.1, -sign * 3.1, sign * 4.4, -sign * 4.4, sign * 2.4, -sign * 2.4];
+      for (const off of offs) {
+        const cx = side === 'back' ? ex.x + off : baseWallX;
+        const cz = side === 'back' ? baseWallZ : ex.z + off;
+        if (g.at(cx + nx * 1.6, cz + nz * 1.6) === FLOOR) {
+          exX = cx; exZ = cz; break;
+        }
+      }
+    }
+    const nf = g.nearestFloor(exX + nx * 2.6, exZ + nz * 2.6);
     const to = V3(nf[0], g.groundAt(nf[0], nf[1]), nf[1]);
     const crest = V3(exX, 0, exZ);
     const from = V3(exX - nx * 0.9, 0, exZ - nz * 0.9);
@@ -208,7 +235,16 @@ export function encounterEntry(
   return null;
 }
 
-/** 遭遇编排：每帧检查远程脱岗、越线触发下一波、敌人断绳放桥 */
+function restoreSavedPost(f: Foe | undefined) {
+  if (!f) return;
+  if (f.mem.savedPostHold) {
+    const post = f.mem.post as PostTether | undefined;
+    if (post) post.hold = true;
+    f.mem.savedPostHold = false;
+  }
+}
+
+/** 遭遇编排：每帧检查远程脱岗、越线触发下一波、敌人可见砍绳放桥 */
 export function encounterStep(host: EncounterHost, dt: number) {
   const enc = host.encState, h = host.hero, g = host.grid;
   if (!enc || !h || !g || host.phase !== 'fight' || host.bossDefeated) return;
@@ -230,6 +266,7 @@ export function encounterStep(host: EncounterHost, dt: number) {
     const kinds = host.plan?.waves[host.wave] ?? [];
     if (kinds.length) {
       host.showWaveBanner(host.wave);
+      host.onWave2Beacon?.();
       host.scheduleWaveBarks(kinds.length);
       const gen = host.waveGen;
       host.wavePending += kinds.length;
@@ -237,43 +274,140 @@ export function encounterStep(host: EncounterHost, dt: number) {
       host.drainWaveQueue(0);
     }
   }
-  // 3. 敌人断绳放桥：有未放下的吊桥且活着的近战找不到路超过 2.5s
+  // 3. 敌人断绳放桥：绳必须看得见是同岸敌人走到 1.6m 内挥刀砍断的；同岸没人则不放桥、被困者到壕沿喊话
+  for (const f of host.foes) {
+    if (f.mem.encSteer) f.mem.encSteer = undefined;
+  }
   const raised = host.pieces?.raisedDrops() ?? [];
   const hasRaised = raised.length > 0;
-  const blockedMelee: Array<{ f: Foe; x: number; z: number }> = [];
-  if (enc.plan.def.enemyBridge && hasRaised && !enc.bridgeDroppedByFoe) {
-    for (const f of host.foes) {
-      if (f.st === 'dead' || f.st === 'enter' || isBoss(f) || isRangedFoe(f)) continue;
-      if (g.steps(f.pos.x, f.pos.z, h.pos.x, h.pos.z) < 0) {
-        blockedMelee.push({ f, x: f.pos.x, z: f.pos.z });
-      }
+  const bc = enc.bridgeCut;
+  if (!enc.plan.def.enemyBridge || !hasRaised || enc.bridgeDroppedByFoe) {
+    enc.noPathT = 0;
+    if (bc.cutterUid != null) {
+      restoreSavedPost(host.foes.find(f => f.uid === bc.cutterUid));
+      bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
     }
-    // 在等待 2.5s 期间，让离绳桩最近的被困近战自然走向绳桩
-    if (blockedMelee.length > 0 && heroOnFloor) {
-      const drop = raised[0];
-      const near = pickBridgeCutter(blockedMelee, drop.post[0], drop.post[1]);
-      if (near && near.dist > 1.8 && near.foe.f.st === 'move') {
-        const bf = near.foe.f;
-        const wd = g.way(bf.pos.x, bf.pos.z, drop.post[0], drop.post[1], bf.d.r);
-        const dx = wd ? wd[0] : (drop.post[0] - bf.pos.x) / Math.max(0.01, near.dist);
-        const dz = wd ? wd[1] : (drop.post[1] - bf.pos.z) / Math.max(0.01, near.dist);
-        bf.vel.set(dx * bf.d.speed, 0, dz * bf.d.speed);
-        bf.yaw = Math.atan2(dx, dz);
-        bf.a.yaw = bf.yaw;
-        bf.a.setRunning(true, bf.d.speed, bf.yaw, bf.vel);
+    return;
+  }
+  if (!heroOnFloor) return;
+  const blockedMelee: Foe[] = [];
+  for (const f of host.foes) {
+    if (f.st === 'dead' || f.st === 'enter' || isBoss(f) || isRangedFoe(f)) continue;
+    if (g.steps(f.pos.x, f.pos.z, h.pos.x, h.pos.z) < 0) blockedMelee.push(f);
+  }
+  if (blockedMelee.length === 0) {
+    enc.noPathT = 0;
+    if (bc.cutterUid != null) {
+      restoreSavedPost(host.foes.find(f => f.uid === bc.cutterUid));
+      bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
+    }
+    return;
+  }
+  enc.noPathT += dt;
+  if (enc.noPathT < ENEMY_BRIDGE_DELAY) return;
+
+  const drop = raised[0];
+  const postFloor = g.nearestFloor(drop.post[0], drop.post[1]);
+  const candidates = host.foes
+    .filter(f => f.st !== 'dead' && f.st !== 'enter' && !isBoss(f))
+    .map(f => ({
+      f,
+      uid: f.uid,
+      x: f.pos.x,
+      z: f.pos.z,
+      ranged: isRangedFoe(f),
+      onPostBank: g.steps(f.pos.x, f.pos.z, postFloor[0], postFloor[1]) >= 0,
+    }));
+
+  // Validate active cutter (must still be alive, non-entering, on post bank)
+  let active = bc.cutterUid != null ? candidates.find(c => c.uid === bc.cutterUid && c.onPostBank) ?? null : null;
+  if (!active && bc.cutterUid != null) {
+    restoreSavedPost(host.foes.find(f => f.uid === bc.cutterUid));
+    bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
+  }
+  if (!active) {
+    let excl = new Set(bc.excludeUids);
+    active = pickPostBankCutter(candidates, drop.post[0], drop.post[1], excl);
+    if (!active && excl.size > 0) {
+      bc.excludeUids = [];
+      active = pickPostBankCutter(candidates, drop.post[0], drop.post[1]);
+    }
+    if (active) {
+      bc.cutterUid = active.uid;
+      bc.waitT = 0;
+      bc.swingT = -1;
+      const post = active.f.mem.post as PostTether | undefined;
+      if (post?.hold) {
+        post.hold = false;
+        active.f.mem.savedPostHold = true;
       }
     }
   }
-  if (stepEnemyBridge(enc, dt, hasRaised, blockedMelee.length > 0, heroOnFloor) && raised.length && host.pieces) {
-    const drop = raised[0];
-    const cutter = pickBridgeCutter(blockedMelee, drop.post[0], drop.post[1]);
-    if (cutter?.shouldSwing) {
-      const cf = cutter.foe.f;
-      cf.yaw = Math.atan2(drop.post[0] - cf.pos.x, drop.post[1] - cf.pos.z);
-      cf.a.yaw = cf.yaw;
+
+  if (active) {
+    const cf = active.f;
+    const dist = Math.hypot(cf.pos.x - drop.post[0], cf.pos.z - drop.post[1]);
+    const yawToPost = Math.atan2(drop.post[0] - cf.pos.x, drop.post[1] - cf.pos.z);
+    if (bc.swingT >= 0) {
+      bc.swingT += dt;
+      cf.mem.encSteer = { vx: 0, vz: 0, yaw: yawToPost, stop: true };
+      if (bc.swingT >= ENEMY_BRIDGE_SWING_IMPACT) {
+        enc.bridgeDroppedByFoe = true;
+        bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
+        cf.mem.encSteer = undefined;
+        restoreSavedPost(cf);
+        host.pieces?.releaseDrop(drop.idx);
+      }
+    } else if (dist <= ENEMY_BRIDGE_CUT_DIST && cf.st === 'move') {
+      cf.yaw = yawToPost;
+      cf.a.yaw = yawToPost;
+      cf.vel.set(0, 0, 0);
+      cf.mem.encSteer = { vx: 0, vz: 0, yaw: yawToPost, stop: true };
       cf.a.attack();
+      bc.swingT = 0;
+    } else {
+      bc.waitT += dt;
+      if (bc.waitT >= ENEMY_BRIDGE_CUT_TIMEOUT) {
+        bc.excludeUids.push(cf.uid);
+        restoreSavedPost(cf);
+        bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
+      } else if (cf.st === 'move') {
+        const wd = g.way(cf.pos.x, cf.pos.z, postFloor[0], postFloor[1], cf.d.r);
+        const dx = wd ? wd[0] : (drop.post[0] - cf.pos.x) / Math.max(0.01, dist);
+        const dz = wd ? wd[1] : (drop.post[1] - cf.pos.z) / Math.max(0.01, dist);
+        const spd = cf.d.speed * 1.05;
+        cf.mem.encSteer = { vx: dx * spd, vz: dz * spd, yaw: Math.atan2(dx, dz), stop: false };
+      }
     }
-    host.pieces.releaseDrop(drop.idx);
+    return;
+  }
+
+  // 绳桩这一岸一个活着的敌人都没有：不放桥；被困近战走到桥头这一侧壕沿站住、朝她喊话
+  const bx = (drop.rect.x0 + drop.rect.x1) * 0.5;
+  const midZ = (drop.rect.z0 + drop.rect.z1) * 0.5;
+  const nearLip: Foe[] = [];
+  blockedMelee.forEach((bf, idx) => {
+    const foeSouth = bf.pos.z > midZ;
+    const spread = ((idx % 3) - 1) * 1.0;
+    const tx = bx + spread;
+    const tz = foeSouth ? drop.rect.z1 + 0.95 : drop.rect.z0 - 0.95;
+    const lf = g.nearestFloor(tx, tz);
+    const d = Math.hypot(bf.pos.x - lf[0], bf.pos.z - lf[1]);
+    const yawToHero = Math.atan2(h.pos.x - bf.pos.x, h.pos.z - bf.pos.z);
+    if (d <= 1.25) {
+      bf.mem.encSteer = { vx: 0, vz: 0, yaw: yawToHero, stop: true };
+      nearLip.push(bf);
+    } else if (bf.st === 'move') {
+      const wd = g.way(bf.pos.x, bf.pos.z, lf[0], lf[1], bf.d.r);
+      const dx = wd ? wd[0] : (lf[0] - bf.pos.x) / Math.max(0.01, d);
+      const dz = wd ? wd[1] : (lf[1] - bf.pos.z) / Math.max(0.01, d);
+      bf.mem.encSteer = { vx: dx * bf.d.speed, vz: dz * bf.d.speed, yaw: Math.atan2(dx, dz), stop: false };
+    }
+  });
+  bc.tauntCd -= dt;
+  if (bc.tauntCd <= 0 && nearLip.length > 0) {
+    host.barkFoe(nearLip[Math.floor(Math.random() * nearLip.length)]);
+    bc.tauntCd = 4.2;
   }
 }
 
@@ -300,6 +434,8 @@ export function encounterDebug(host: EncounterHost) {
     crossZ: enc.plan.crossZ != null ? Number(enc.plan.crossZ.toFixed(2)) : null,
     noPathT: Number(enc.noPathT.toFixed(2)),
     bridgeDroppedByFoe: enc.bridgeDroppedByFoe,
+    bridgeCutterUid: enc.bridgeCut.cutterUid,
+    bridgeSwingT: Number(enc.bridgeCut.swingT.toFixed(2)),
     revealDone: enc.reveal ? enc.reveal.done : true,
     posts,
     bridges,

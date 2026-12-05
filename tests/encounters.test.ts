@@ -10,6 +10,7 @@ import {
   checkCrossLine,
   stepEnemyBridge,
   pickBridgeCutter,
+  pickPostBankCutter,
   createRevealState,
   stepRevealCam,
   pickEncounterEntrySide,
@@ -211,6 +212,36 @@ describe('encounters pure logic', () => {
       const far = pickBridgeCutter([{ id: 'a', x: 8, z: 0 }], 0, 0);
       expect(far?.foe.id).toBe('a');
       expect(far?.shouldSwing).toBe(false);
+    });
+
+    it('pickPostBankCutter: prefers closest alive melee on the post bank, ignoring opposite-bank foes', () => {
+      const cands = [
+        { uid: 1, x: 0.5, z: 4, ranged: false, onPostBank: false }, // opposite bank, closer in raw Euclidean dist — must NOT be chosen
+        { uid: 2, x: 2.0, z: -2, ranged: true, onPostBank: true },  // same bank archer, closer
+        { uid: 3, x: 6.0, z: -2, ranged: false, onPostBank: true }, // same bank melee — preferred over archer
+        { uid: 4, x: 11.0, z: -2, ranged: false, onPostBank: true }, // same bank melee, farther
+      ];
+      expect(pickPostBankCutter(cands, 0, -2)?.uid).toBe(3);
+      // Excluding timed-out uid 3 falls back to next closest same-bank melee (uid 4)
+      expect(pickPostBankCutter(cands, 0, -2, new Set([3]))?.uid).toBe(4);
+    });
+
+    it('pickPostBankCutter: falls back to closest same-bank archer when no melee is on the post bank', () => {
+      const cands = [
+        { uid: 1, x: 0, z: 5, ranged: false, onPostBank: false }, // opposite bank melee — excluded
+        { uid: 2, x: 8, z: -2, ranged: true, onPostBank: true },  // same bank archer farther
+        { uid: 3, x: 3, z: -2, ranged: true, onPostBank: true },  // same bank archer closer
+      ];
+      expect(pickPostBankCutter(cands, 0, -2)?.uid).toBe(3);
+    });
+
+    it('pickPostBankCutter: returns null when nobody is alive on the post bank', () => {
+      const cands = [
+        { uid: 1, x: 0, z: 4, ranged: false, onPostBank: false },
+        { uid: 2, x: 2, z: 5, ranged: true, onPostBank: false },
+      ];
+      expect(pickPostBankCutter(cands, 0, -2)).toBeNull();
+      expect(pickPostBankCutter([], 0, -2)).toBeNull();
     });
   });
 

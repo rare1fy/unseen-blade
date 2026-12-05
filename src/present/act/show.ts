@@ -8148,7 +8148,7 @@ export class ActShow {
     if (way) this.entering.push({
       f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: 0,
       perched: !!encWay?.rush, landed: !!encWay?.rush, posePhase: null, poseU: 0,
-      ...(encWay?.rush ? { rush: true, rushDur: encWay.rushDur } : {}),
+      ...(encWay?.rush ? { rush: true, rushDur: encWay.rushDur, rushGateId: encWay.rushGateId } : {}),
     });
     else if (!(bs && this.prologue === 4 && deferredBoss)) {
       fxSmoke(p.clone().add(V3(0, 0.3, 0)), 0x6a6a74, bs ? 14 : 8, { r: 0.7, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 });
@@ -8302,12 +8302,13 @@ export class ActShow {
       heardWalk: !!this.heardWalk, timelineOn: this.timeline.on, dialogueOn: this.dialogue.on,
       phase: this.phase, bossDefeated: this.bossDefeated, locale: this.locale,
       hero: this.hero, foes: this.foes, grid: this.grid, solids: this.solids,
-      pieces: this.pieces, arena: this.arena, cam: this.cam,
+      pieces: this.pieces, gates: this.gates, arena: this.arena, cam: this.cam,
       entryFromGuaranteed: (p, hp, i, b, az) => this.entryFromGuaranteed(p, hp, i, b, az),
       scheduleWaveBarks: (n) => this.scheduleWaveBarks(n),
       drainWaveQueue: (dt) => this.drainWaveQueue(dt),
       showWaveBanner: (w) => this.banner.show(msg`第 ${w + 1} 波`, '', 0.9),
       snapRevealCam: () => shot('act', () => this.camPose(), { cut: true, speed: 8 }),
+      barkFoe: (f) => { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined); },
     };
   }
   /** 遭遇编排：初始化运行时并补齐第一波远程 */
@@ -8384,7 +8385,7 @@ export class ActShow {
   private entering: Array<{
     f: Foe; from: THREE.Vector3; crest: THREE.Vector3; land: THREE.Vector3; to: THREE.Vector3;
     wall: number; t: number; perched: boolean; landed: boolean; posePhase: VaultPhase | null; poseU: number;
-    rush?: boolean; rushDur?: number;
+    rush?: boolean; rushDur?: number; rushGateId?: string; knocked?: boolean;
   }> = [];
   /** where a foe comes in from: the room's edge level with its spot p (the back and the two sides first, the side away from her
    *  first; the camera's side last), vaulting over the wall onto a realistic landing spot 1.6–2.4 m inside the edge, then sprinting
@@ -8486,6 +8487,7 @@ export class ActShow {
       }
       if (e.rush) {
         // act-138: ground sprint-in from distant off-stage approach roads (kicks up dust, never pops out of thin air!)
+        if (e.rushGateId && !e.knocked && e.t >= 0) { e.knocked = true; this.gates?.knockIn(e.rushGateId); }
         f.a.root.visible = true;
         const dur = Math.max(0.05, e.rushDur ?? 1.2);
         const h = Math.min(1, e.t / dur);

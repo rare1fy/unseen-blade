@@ -65,6 +65,22 @@ export interface PostOccupant {
   uid: number;
 }
 
+export interface BridgeCutCandidate {
+  uid: number;
+  x: number;
+  z: number;
+  ranged: boolean;
+  onPostBank: boolean;
+}
+
+export interface BridgeCutState {
+  cutterUid: number | null;
+  waitT: number;
+  swingT: number;
+  excludeUids: number[];
+  tauntCd: number;
+}
+
 export interface EncounterRuntime {
   plan: EncounterPlan;
   stagedWave0: boolean;
@@ -74,6 +90,7 @@ export interface EncounterRuntime {
   overflowWave0: Array<{ waveIndex: number; rawKind: string }>;
   noPathT: number;
   bridgeDroppedByFoe: boolean;
+  bridgeCut: BridgeCutState;
   postOccupants: PostOccupant[];
   reveal: RevealState | null;
 }
@@ -82,6 +99,9 @@ export const RANGED_POST_MAX_DIST = 1.2;
 export const RANGED_RELEASE_DIST = 6.0;
 export const ENEMY_BRIDGE_DELAY = 2.5;
 export const ENEMY_BRIDGE_SWING_DIST = 6.0;
+export const ENEMY_BRIDGE_CUT_DIST = 1.6;
+export const ENEMY_BRIDGE_CUT_TIMEOUT = 6.0;
+export const ENEMY_BRIDGE_SWING_IMPACT = 0.26;
 
 /** Extract an EncounterPlan from a room's FixedPlan, or null for legacy rooms without `encounter`. */
 export function encounterPlanOf(fixed?: FixedPlan | null): EncounterPlan | null {
@@ -107,6 +127,7 @@ export function createEncounterRuntime(fixed?: FixedPlan | null): EncounterRunti
     overflowWave0: [],
     noPathT: 0,
     bridgeDroppedByFoe: false,
+    bridgeCut: { cutterUid: null, waitT: 0, swingT: -1, excludeUids: [], tauntCd: 0.6 },
     postOccupants: [],
     reveal: null,
   };
@@ -303,6 +324,31 @@ export function stepEnemyBridge(
     return true;
   }
   return false;
+}
+
+/** Pick the closest alive foe standing on the rope post's own bank to walk over and cut the rope.
+ *  Prefers melee foes on that bank; falls back to ranged foes on that bank if no melee is there;
+ *  returns null when no alive foe is on the post's bank (trapped foes on the opposite bank NEVER count). */
+export function pickPostBankCutter<T extends BridgeCutCandidate>(
+  candidates: readonly T[],
+  postX: number,
+  postZ: number,
+  excludeUids?: ReadonlySet<number>,
+): T | null {
+  let bestMelee: T | null = null;
+  let bestMeleeD = Infinity;
+  let bestRanged: T | null = null;
+  let bestRangedD = Infinity;
+  for (const c of candidates) {
+    if (!c.onPostBank || excludeUids?.has(c.uid)) continue;
+    const d = Math.hypot(c.x - postX, c.z - postZ);
+    if (!c.ranged) {
+      if (d < bestMeleeD) { bestMeleeD = d; bestMelee = c; }
+    } else if (d < bestRangedD) {
+      bestRangedD = d; bestRanged = c;
+    }
+  }
+  return bestMelee ?? bestRanged;
 }
 
 /** Pick the closest alive melee foe to a rope post to swing at it (only swings if within `maxSwingDist`). */

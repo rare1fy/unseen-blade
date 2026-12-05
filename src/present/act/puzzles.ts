@@ -419,7 +419,7 @@ export class RoomPieces {
       const cx = (q.rect.x0 + q.rect.x1) / 2, cz = (q.rect.z0 + q.rect.z1) / 2, hx = (q.rect.x1 - q.rect.x0) / 2 + 0.15, hz = (q.rect.z1 - q.rect.z0) / 2 + 0.15;
       this.addCue(cx, cz, hx, hz, 2.4, () => !q.open && q.t < 0, BOMB_COL);
     }
-    for (const d of this.drops) this.addCue(d.post[0], d.post[1], 0.48, 0.48, 1.4, () => !d.down && d.t < 0, CUE_COL);
+    for (const d of this.drops) this.addCue(d.post[0], d.post[1], 0.48, 0.48, 10, () => !d.down && d.t < 0, CUE_COL);
     for (const b of this.bells) this.addCue(b.x, b.z, 0.52, 0.52, 1.5, () => this.got < this.order.length, GOOD);
     for (const pl of this.plates) this.addCue(pl.x, pl.z, 0.78, 0.78, 0.05, () => !pl.gate.latched && !pl.down && pl.grace <= 0, PLATE_COL);
     for (const w of this.wheels) this.addCue(w.x, w.z, 0.58, 0.58, 1.5, () => w.drain < 0, CUE_COL);
@@ -531,14 +531,23 @@ export class RoomPieces {
     pv.box(-1, 24, -1, 0, 25, 0, COL.bronzeL);
     const postY = this.grid.groundAt(post[0], post[1]);
     const pm = mesh(pv); pm.position.set(post[0], postY, post[1]); this.root.add(pm);
-    const rope = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 1), new THREE.MeshLambertMaterial({ color: 0xb89c6a })); this.root.add(rope);
+    const rope = new THREE.Mesh(new THREE.BoxGeometry(CELL * 2, CELL * 2, 1), new THREE.MeshLambertMaterial({ color: 0xe6d4a0, emissive: 0x261e10 })); this.root.add(rope);
     const d: Drop = { rect: s, post, postY, pivot, rope, axis, sign, t: -1, down: false, hintT: 2 };
     this.ropeTo(d); return d;
   }
-  /** the rope from the post's top to the raised deck's far end */
+  /** the rope from the post's top to the raised deck's near-side far corner (taut, unobstructed) */
   private ropeTo(d: Drop) {
     d.pivot.updateMatrixWorld(true);
-    const n = Math.round((d.axis === 'z' ? d.rect.z1 - d.rect.z0 : d.rect.x1 - d.rect.x0) / CELL), tip = V3(0, 0.1, -n * CELL).applyMatrix4(d.pivot.matrixWorld), top = V3(d.post[0], d.postY + 1.66, d.post[1]);
+    const alongZ = d.axis === 'z';
+    const L = alongZ ? d.rect.z1 - d.rect.z0 : d.rect.x1 - d.rect.x0;
+    const Wd = alongZ ? d.rect.x1 - d.rect.x0 : d.rect.z1 - d.rect.z0;
+    const n = Math.round(L / CELL), hw = Math.round(Wd / CELL / 2);
+    const localXWorld = V3(1, 0, 0).applyQuaternion(d.pivot.quaternion);
+    const toPostX = d.post[0] - d.pivot.position.x, toPostZ = d.post[1] - d.pivot.position.z;
+    const side = (localXWorld.x * toPostX + localXWorld.z * toPostZ) >= 0 ? 1 : -1;
+    const lx = side * Math.max(0, hw - 1) * CELL;
+    const tip = V3(lx, 0.14, -n * CELL).applyMatrix4(d.pivot.matrixWorld);
+    const top = V3(d.post[0], d.postY + 1.66, d.post[1]);
     d.rope.position.copy(tip).add(top).multiplyScalar(0.5); d.rope.scale.set(1, 1, tip.distanceTo(top)); d.rope.lookAt(top);
   }
   private bell(x: number, z: number, note: number): Bell {
@@ -823,6 +832,12 @@ export class RoomPieces {
     if (!d || d.down || d.t >= 0) return false;
     this.cut(d);
     return true;
+  }
+  /** Pulse a causal light trail from the rope post to the raised bridge (first-time readability cue). */
+  pulseDropHint(idx = 0) {
+    const d = this.drops[idx];
+    if (!d || d.down || d.t >= 0) return;
+    this.spawnTrail(d.post[0], d.post[1], (d.rect.x0 + d.rect.x1) / 2, (d.rect.z0 + d.rect.z1) / 2, CUE_COL);
   }
   private ring(b: Bell) {
     b.swing = 1; cue('bell', 1, b.note); fxRing(V3(b.x, b.baseY + 0.06, b.z), GOOD, 2.6, { life: 0.9 });

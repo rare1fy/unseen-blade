@@ -84,7 +84,7 @@ export class GateGlow {
   }
 }
 
-interface Item { g: Gate; pivot: THREE.Group; fallT: number; curtain: THREE.Mesh; ripple: THREE.Mesh; spill: THREE.Mesh; inward: THREE.Vector3; centre: THREE.Vector3 }
+interface Item { g: Gate; pivot: THREE.Group; fallT: number; fallDir?: number; curtain: THREE.Mesh; ripple: THREE.Mesh; spill: THREE.Mesh; inward: THREE.Vector3; centre: THREE.Vector3 }
 export class Gates {
   root = new THREE.Group(); items: Item[] = []; private t = 0; private opened = false; private openT = 0;
   constructor(parent: THREE.Object3D, plan?: ArenaPlan) {
@@ -120,10 +120,18 @@ export class Gates {
       this.items.push({ g, pivot, fallT: -1, curtain, ripple, spill, inward, centre });
     }
   }
-  /** the room is clear: the barricades fall outward, the light and the ripples come up */
+  /** the room is clear: standing barricades fall outward, the light and the ripples come up (skip barricades already knocked inward) */
   open() {
     if (this.opened) return; this.opened = true; this.openT = 0;
-    this.items.forEach((it, i) => { it.fallT = -0.12 * i; });
+    this.items.forEach((it, i) => { if (it.fallT < 0) it.fallT = -0.12 * i; });
+  }
+  /** First rushing enemy knocks a standing exit barricade inward into the room (dust + softer wood thud); open() skips it later. */
+  knockIn(id: string) {
+    const it = this.items.find(q => q.g.id === id);
+    if (!it || it.fallT > -1) return;
+    it.fallDir = -1;
+    it.fallT = 0;
+    cue('impact', 0.32);
   }
   update(dt: number) {
     this.t += dt; if (this.opened) this.openT += dt;
@@ -132,12 +140,14 @@ export class Gates {
         if (it.fallT < 0 && this.opened) { it.fallT += dt; if (it.fallT >= 0) cue('impact', 0.5); }
         else if (it.fallT >= 0 && it.fallT < 1) {
           const p = it.fallT; it.fallT += dt;
-          const k = Math.min(1, it.fallT / 0.5), ang = (Math.PI / 2) * k * k - (k >= 1 ? Math.sin(Math.min(1, (it.fallT - 0.5) / 0.18) * Math.PI) * 0.05 : 0);
-          // fall away from the room: about the gate's own span axis
-          const lo = it.g.along === 'x' ? it.g.out[1] : it.g.out[0]; it.pivot.rotation.x = lo * ang;
-          if (p < 0.5 && it.fallT >= 0.5) {
-            const out = V3(it.g.out[0], 0, it.g.out[1]); for (let s = -1; s <= 1; s++) fxSmoke(it.centre.clone().addScaledVector(out, 0.8).add(V3(it.g.along === 'x' ? s * it.g.w * 0.35 : 0, 0.2, it.g.along === 'z' ? s * it.g.w * 0.35 : 0)), 0x9a8a72, 3, { r: 0.4, spd: 1.4, up: 0.4, s: 0.4, life: 0.7 });
-            shake(0.08); cue('impact', 0.7);
+          const dir = it.fallDir ?? 1;
+          const dur = dir < 0 ? 0.34 : 0.5;
+          const k = Math.min(1, it.fallT / dur), ang = (Math.PI / 2) * k * k - (k >= 1 ? Math.sin(Math.min(1, (it.fallT - dur) / 0.18) * Math.PI) * 0.05 : 0);
+          // fall away from (dir=1) or into (dir=-1) the room about the gate's own span axis
+          const lo = it.g.along === 'x' ? it.g.out[1] : it.g.out[0]; it.pivot.rotation.x = lo * dir * ang;
+          if (p < dur && it.fallT >= dur) {
+            const out = V3(it.g.out[0] * dir, 0, it.g.out[1] * dir); for (let s = -1; s <= 1; s++) fxSmoke(it.centre.clone().addScaledVector(out, 0.8).add(V3(it.g.along === 'x' ? s * it.g.w * 0.35 : 0, 0.2, it.g.along === 'z' ? s * it.g.w * 0.35 : 0)), 0x9a8a72, 3, { r: 0.4, spd: 1.4, up: 0.4, s: 0.4, life: 0.7 });
+            shake(dir < 0 ? 0.04 : 0.08); cue('impact', dir < 0 ? 0.45 : 0.7);
           }
         }
       }
