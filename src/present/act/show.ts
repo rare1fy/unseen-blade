@@ -1980,7 +1980,7 @@ export class ActShow {
   }
   private syncHideoutSolids(prog = hideoutProgress(profile(), this.dbgAllWeapons)) {
     this.solids.clear();
-    for (const so of hideoutSolids({ rackBuilt: prog.rackBuilt, forgeBuilt: prog.forgeBuilt, gardenBuilt: prog.gardenBuilt })) {
+    for (const so of hideoutSolids({ rackBuilt: prog.rackBuilt, forgeBuilt: prog.forgeBuilt, gardenBuilt: prog.gardenBuilt, northUnlocked: prog.northUnlocked })) {
       this.solids.add({ kind: 'prop', ...so });
     }
     const p = profile(), allOpen = this.dbgAllWeapons;
@@ -1999,7 +1999,7 @@ export class ActShow {
     // Physical chain barrier sealing the West Fence pass into North Valley until Du Wu's arc unlocks North Route
     if (!prog.northUnlocked) {
       const ne = HIDEOUT.northExit;
-      this.solids.add({ kind: 'prop', shape: 'box', x: ne.x - 0.25, z: (ne.z0 + ne.z1) * 0.5, hx: 0.45, hz: (ne.z1 - ne.z0) * 0.5 + 0.1, maxY: 1.8 });
+      this.solids.add({ kind: 'prop', shape: 'box', x: ne.x - 0.25, z: (ne.z0 + ne.z1) * 0.5, hx: 0.65, hz: (ne.z1 - ne.z0) * 0.5 + 0.15, maxY: 99 });
     }
   }
   private refreshHideoutProps(force = false) {
@@ -7946,7 +7946,7 @@ export class ActShow {
     const top = this.solids.topAt(x, z, 0.16, refY + 0.38);
     return top != null && top > base ? top : base;
   };
-  private clamp = (p: THREE.Vector3, r: number, o?: { overPit?: boolean; footY?: number; fromY?: number; stepUp?: number }) => {
+  private clamp = (p: THREE.Vector3, r: number, o?: { overPit?: boolean; footY?: number; fromY?: number; stepUp?: number; prevX?: number; prevZ?: number }) => {
     const yard = this.phase === 'yard' || (this.phase === 'leaving' && this.room < 0);
     const activeDoors = (this.phase === 'doors' || this.phase === 'leaving' || this.phase === 'yard')
       ? this.doors.map(d => d.ex)
@@ -7964,6 +7964,8 @@ export class ActShow {
       fromY,
       holdHigh: this.clampHoldHigh,
       stepUp,
+      prevX: o?.prevX,
+      prevZ: o?.prevZ,
       solids: this.solids,
       wallSolid: WALL_SOLID,
     });

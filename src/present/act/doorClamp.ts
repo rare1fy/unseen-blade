@@ -22,6 +22,9 @@ export interface ClampOpts {
   holdHigh?: boolean;
   /** Allow stepping directly up onto low steppable surfaces (<= stepUp m above footY). */
   stepUp?: number;
+  /** Optional previous valid position to block diagonal pinhole squeezing & far-side door teleports. */
+  prevX?: number;
+  prevZ?: number;
   solids: Solids;
   wallSolid: Solid;
 }
@@ -170,7 +173,7 @@ export function clampWithDoors(p: { x: number; z: number }, r: number, opts: Cla
   const ox = p.x;
   const oz = p.z;
   if (grid) {
-    const gp = grid.clamp(p, r, overPit, { worldY: footY, fromY: opts.fromY ?? footY, holdHigh: opts.holdHigh });
+    const gp = grid.clamp(p, r, overPit, { worldY: footY, fromY: opts.fromY ?? footY, holdHigh: opts.holdHigh, prevX: opts.prevX, prevZ: opts.prevZ });
     const sp = solids.pushOut(p, r, footY, stepUp);
     return sp ?? (gp && !gp.pit ? { s: wallSolid, nx: gp.nx, nz: gp.nz, depth: gp.depth } : null);
   }

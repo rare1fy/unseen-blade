@@ -168,7 +168,7 @@ export function pickShape(list: ShapeId[] | undefined, kind: 'fight' | 'boss' | 
 // ================================================================== the floor grid
 export const OUT = 0, FLOOR = 1, PIT = 2;
 export interface GridPush { nx: number; nz: number; depth: number; pit: boolean; ledge?: boolean }
-export interface GridClampOpts { worldY?: number; fromY?: number; holdHigh?: boolean }
+export interface GridClampOpts { worldY?: number; fromY?: number; holdHigh?: boolean; prevX?: number; prevZ?: number }
 /** the floor as 0.49 m cells: OUT (walls, the walled-off parts, beyond the box), FLOOR (ground, bridges, stones, platforms), PIT (water, gullies) */
 export class FloorGrid {
   readonly x0: number; readonly z0: number; readonly nx: number; readonly nz: number;
@@ -320,16 +320,44 @@ export class FloorGrid {
       return false;
     };
     let best: GridPush | null = null;
+    const hasPrev = opts.prevX != null && opts.prevZ != null;
+    const pi = hasPrev ? this.ix(opts.prevX!) : -1;
+    const pj = hasPrev ? this.iz(opts.prevZ!) : -1;
+    const prevOpen = hasPrev && !cellShut(pi, pj);
     // (far outside the floor — a summons placed off the stage, a blink — first into the box, so the nearest open cell is in reach)
     const b = this.sp.box; if (p.x < b.x0 || p.x > b.x1 || p.z < b.z0 || p.z > b.z1) { p.x = clampN(p.x, b.x0 + r, b.x1 - r); p.z = clampN(p.z, b.z0 + r, b.z1 - r); }
-    // the centre itself inside a shut cell (a blink, a spawn, a push from a crowd): onto the nearest open cell
+    // Prevent diagonal corner-pinhole squeezing across two diagonally touching shut cells!
+    if (prevOpen) {
+      const ni = this.ix(p.x), nj = this.iz(p.z);
+      if (ni !== pi && nj !== pj && Math.abs(ni - pi) <= 1 && Math.abs(nj - pj) <= 1 && cellShut(ni, pj) && cellShut(pi, nj)) {
+        const dx = opts.prevX! - p.x, dz = opts.prevZ! - p.z, d = Math.hypot(dx, dz) || 1e-6;
+        p.x = opts.prevX!; p.z = opts.prevZ!;
+        best = { nx: dx / d, nz: dz / d, depth: d, pit: false, ledge: false };
+      }
+    }
+    // the centre itself inside a shut cell (a blink, a spawn, a push from a crowd):
+    // if coming from a known valid prev point, roll back onto the prev side instead of letting nearestOpen teleport out the far side of a closed door!
     const i = this.ix(p.x), j = this.iz(p.z), k0 = this.kind(i, j);
     if (cellShut(i, j)) {
-      const n = this.nearestOpen(i, j, overPit, 40, cellShut);
-      if (n) {
-        const bx0 = this.x0 + n[0] * G, bz0 = this.z0 + n[1] * G, m = Math.min(r, G / 2 - 0.01);
-        const qx = clampN(p.x, bx0 + m, bx0 + G - m), qz = clampN(p.z, bz0 + m, bz0 + G - m), dx = qx - p.x, dz = qz - p.z, d = Math.hypot(dx, dz) || 1e-6;
-        p.x = qx; p.z = qz; best = { nx: dx / d, nz: dz / d, depth: d, pit: k0 === PIT, ledge: k0 === FLOOR };
+      if (prevOpen) {
+        let lo = 0, hi = 1;
+        const px0 = opts.prevX!, pz0 = opts.prevZ!, dx0 = p.x - px0, dz0 = p.z - pz0;
+        for (let step = 0; step < 8; step++) {
+          const mid = (lo + hi) * 0.5;
+          const mx = px0 + dx0 * mid, mz = pz0 + dz0 * mid;
+          if (!cellShut(this.ix(mx), this.iz(mz))) lo = mid; else hi = mid;
+        }
+        const qx = px0 + dx0 * lo, qz = pz0 + dz0 * lo;
+        const rx = qx - p.x, rz = qz - p.z, d = Math.hypot(rx, rz) || 1e-6;
+        p.x = qx; p.z = qz;
+        best = { nx: rx / d, nz: rz / d, depth: d, pit: k0 === PIT, ledge: k0 === FLOOR };
+      } else {
+        const n = this.nearestOpen(i, j, overPit, 40, cellShut);
+        if (n) {
+          const bx0 = this.x0 + n[0] * G, bz0 = this.z0 + n[1] * G, m = Math.min(r, G / 2 - 0.01);
+          const qx = clampN(p.x, bx0 + m, bx0 + G - m), qz = clampN(p.z, bz0 + m, bz0 + G - m), dx = qx - p.x, dz = qz - p.z, d = Math.hypot(dx, dz) || 1e-6;
+          p.x = qx; p.z = qz; best = { nx: dx / d, nz: dz / d, depth: d, pit: k0 === PIT, ledge: k0 === FLOOR };
+        }
       }
     }
     for (let pass = 0; pass < 3; pass++) {
@@ -345,6 +373,12 @@ export class FloorGrid {
         if (!best || push > best.depth) best = { nx: dx / d, nz: dz / d, depth: push, pit: k === PIT, ledge: k === FLOOR };
       }
       if (!moved) break;
+    }
+    if (prevOpen) {
+      const fi = this.ix(p.x), fj = this.iz(p.z);
+      if (cellShut(fi, fj) || (fi !== pi && fj !== pj && Math.abs(fi - pi) <= 1 && Math.abs(fj - pj) <= 1 && cellShut(fi, pj) && cellShut(pi, fj))) {
+        p.x = opts.prevX!; p.z = opts.prevZ!;
+      }
     }
     return best;
   }

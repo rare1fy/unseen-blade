@@ -237,7 +237,9 @@ export class RoomPieces {
     const closedSides = (q: Rect): { run: 'x' | 'z'; sides: [number, number] } => {
       const cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2;
       const zA = zoneAt(cx, q.z0 - 0.25), zB = zoneAt(cx, q.z1 + 0.25), xA = zoneAt(q.x0 - 0.25, cz), xB = zoneAt(q.x1 + 0.25, cz);
-      const run: 'x' | 'z' = zA >= 0 && zB >= 0 ? 'z' : 'x';
+      const zSplit = zA >= 0 && zB >= 0 && zA !== zB;
+      const xSplit = xA >= 0 && xB >= 0 && xA !== xB;
+      const run: 'x' | 'z' = zSplit && !xSplit ? 'z' : xSplit && !zSplit ? 'x' : (zA >= 0 && zB >= 0 ? 'z' : 'x');
       return { run, sides: run === 'z' ? [zA, zB] : [xA, xB] };
     };
     const sunkZones = (s: Rect): number[] => {

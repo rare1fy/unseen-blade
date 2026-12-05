@@ -160,6 +160,7 @@ export interface HideoutSolidOpts {
   rackBuilt?: boolean;
   forgeBuilt?: boolean;
   gardenBuilt?: boolean;
+  northUnlocked?: boolean;
 }
 
 /** Build the hideout collision list matching only currently visible/constructed structures (zero unbuilt or phantom airwalls). */
@@ -167,6 +168,7 @@ export function hideoutSolids(opts: HideoutSolidOpts = {}): HideoutSolid[] {
   const rackBuilt = opts.rackBuilt ?? true;
   const forgeBuilt = opts.forgeBuilt ?? true;
   const gardenBuilt = opts.gardenBuilt ?? true;
+  const northUnlocked = opts.northUnlocked ?? true;
   const K0 = KILN, out: HideoutSolid[] = [];
   // Kiln vault, bay walls, forge, anvil, racks, trough, coal, logs
   out.push(cbox(K0.X - 54, K0.X + 53, K0.Z - 50, K0.Z));
@@ -195,7 +197,7 @@ export function hideoutSolids(opts: HideoutSolidOpts = {}): HideoutSolid[] {
   for (const p of bellPosts()) out.push(circ(p.x, p.z, 0.18));
   out.push(cbox(PRACTICE.X, PRACTICE.X + 2, PRACTICE.Z, PRACTICE.Z + 21, 1.28));
   for (const [x, z] of LOCKS) out.push(cbox(x - 2, x + 1, z - 1, z + 1, 0.48, true));
-  for (const [a, b] of FENCE.runs) out.push(cbox(FENCE.X - 1, FENCE.X + 1, a, b, 0.92));
+  for (const [a, b] of FENCE.runs) out.push(cbox(FENCE.X - 1, FENCE.X + 1, a, b, northUnlocked ? 0.92 : 99));
   // 西北石阶 & 北侧台地前沿（西起 x=-15.2，保留北坡函谷雪阶通道畅通）
   out.push(cbox(STEP.X - STEP.hw - 3, STEP.X + STEP.hw + 2, STEP.Z - 3 * STEP.run + 1, STEP.Z, 0.98, true));
   out.push(cbox(C(-15.2), K0.X - 55, T1.z - 2, T1.z));
