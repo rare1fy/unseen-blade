@@ -115,6 +115,25 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
         const brokenEnd = Math.floor((s0 + s1) / 2);
         palaceWall(frame(c.w, 0, 0), s0, s1, b0, b1, 56,
           { drops: [[s0, brokenEnd, 42]], seed, plaster: 0.95 });
+      } else if (sp.fixed?.id === 'baimen' && ((run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) || run.front)) {
+        // Xiapi White Gate city-wall battlements: low cool wet-brick merlons along north & south rampart edges (max y = 10 => 0.70m, never blocks combat or flooded city vista!)
+        for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x454d54);
+        box(s0, 0, b0, s1, 4, b1, 0x525b63);
+        box(s0, 5, b0, s1, 5, b1, 0x67727c);
+        for (let x = s0 + 2; x <= s1 - 6; x += 14) {
+          const xEnd = Math.min(s1 - 1, x + 8);
+          box(x, 6, b0, xEnd, 9, b1, 0x5c6670);
+          box(x, 10, b0, xEnd, 10, b1, 0x92a6aa);
+        }
+      } else if (sp.fixed?.id === 'hj_boss_temple' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
+        // Broken temple terrace north cliff rim: low weathered Han stone dais curb (max y = 8 => 0.56m, leaves Phase-2 burning wheatfields wide open!)
+        for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x625a4e);
+        box(s0, 0, b0, s1, 4, b1, 0x6a645a);
+        box(s0, 5, b0, s1, 6, b1, 0x827b70);
+        for (let x = s0 + 4; x <= s1 - 4; x += 28) {
+          box(x - 2, 0, b0, x + 2, 8, b1, 0x746d62);
+          box(x - 2, 9, b0, x + 2, 9, b1, 0x948d80);
+        }
       } else if (sp.fixed?.id === 'mint' && run.along === 'x' && run.out < 0 && Math.abs(L - M(sp.box.z0)) <= 1) {
         // Elevated mint dais north rim: cool dark-slate low stone balustrade + forged iron rail (unobstructed vista of burning Luoyang!)
         for (let X = s0; X <= s1; X++) for (let Z = b0; Z <= b1; Z++) if (!c.w.has(X, -1, Z)) c.w.set(X, -1, Z, 0x262b32);
@@ -136,6 +155,28 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   }
   // (the gates sit on the walls' line: a shaped room's walls stand right on the floor's edge, no gap)
   for (const q of plan.gates) {
+    if (sp.fixed?.id === 'baimen' && q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2) {
+      // Open crenellated city-wall threshold + flanking frost-capped stone merlon piers for the baimen north exit!
+      const cA = M(q.x), half = Math.round(M(q.w) / 2), b0 = M(q.z) - T, b1 = b0 + T - 1;
+      box(cA - half - 2, -1, b0 - 1, cA + half + 2, -1, b1 + 1, 0x626e78);
+      for (const s of [-1, 1]) {
+        const ax = cA + s * (half + 2);
+        box(ax - 2, 0, b0, ax + 2, 10, b1, 0x535c64);
+        box(ax - 2, 11, b0, ax + 2, 11, b1, 0x92a6aa);
+      }
+      continue;
+    }
+    if (sp.fixed?.id === 'hj_boss_temple' && q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2) {
+      // Open low weathered stone temple threshold + short broken stone plinth stubs (unobstructed north exit once hall collapses!)
+      const cA = M(q.x), half = Math.round(M(q.w) / 2), b0 = M(q.z) - T, b1 = b0 + T - 1;
+      box(cA - half - 2, -1, b0 - 1, cA + half + 2, -1, b1 + 1, 0x827b70);
+      for (const s of [-1, 1]) {
+        const ax = cA + s * (half + 2);
+        box(ax - 2, 0, b0, ax + 2, 9, b1, 0x6e675d);
+        box(ax - 2, 10, b0, ax + 2, 10, b1, 0x948d80);
+      }
+      continue;
+    }
     if (sp.fixed?.id === 'mint' && q.along === 'x' && Math.abs(M(q.z) - M(sp.box.z0)) <= 2) {
       // Open low stone threshold + paired flanking short stone bollards for the mint north cliff exit (never blocks the burning city!)
       const cA = M(q.x), half = Math.round(M(q.w) / 2), b0 = M(q.z) - T, b1 = b0 + T - 1;
@@ -152,10 +193,11 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   }
   const flood = sp.fixed?.id === 'fallen_hall' ? sp.pits.find(p => p.kind === 'flood') : undefined;
   const moltenPits = sp.pits.filter(p => p.kind === 'molten');
+  const waterPits = sp.fixed?.id === 'baimen' ? sp.pits.filter(p => p.kind === 'water') : undefined;
   for (const p of sp.pits) {
     c.earthHole?.(p.x0, p.z0, p.x1, p.z1);
     if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
-    else pit(c, box, p, p.kind, sp.box, moltenPits);
+    else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits);
   }
   for (const q of sp.bridges) {
     const k = sp.pits.find(p => p.x0 < q.x1 && p.x1 > q.x0 && p.z0 < q.z1 && p.z1 > q.z0)?.kind;
@@ -210,7 +252,7 @@ function collapsedFloor(c: Ctx, box: B, p: Rect, channel?: Rect) {
 
 /** a pit: the ground cells taken out, a bed below; water: a stone kerb round the edge going down to a dark plane 0.2 m below the floor;
  *  a gully (深沟): two earth ledges stepping in and down, black at the bottom 0.8 m down */
-function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Rect[]) {
+function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Rect[], waterPits?: Rect[]) {
   const X0 = M(p.x0), X1 = M(p.x1) - 1, Z0 = M(p.z0), Z1 = M(p.z1) - 1;
   const rim = (y0: number, y1: number, k: number, col: number) => { for (const [a0, b0, a1, b1] of [[X0 + k, Z0 + k, X1 - k, Z0 + k], [X0 + k, Z1 - k, X1 - k, Z1 - k], [X0 + k, Z0 + k, X0 + k, Z1 - k], [X1 - k, Z0 + k, X1 - k, Z1 - k]]) box(a0, y0, b0, a1, y1, b1, col); };
   box(X0, -1, Z0, X1, -1, Z1, null);
@@ -233,14 +275,29 @@ function pit(c: Ctx, box: B, p: Rect, kind: PitKind, room: Rect, moltenPits?: Re
     // a dressed-stone kerb two cells wide at floor level (light outer course, a darker inner one), the stone wall going down inside it to
     // the water 0.56 m below the floor (the camera sees the far side's wall above the water: the drop), a near-black bed under the water
     box(X0, -13, Z0, X1, -13, Z1, PAL.bed);
-    rim(-12, -2, 0, PAL.stoneW); rim(-12, -2, 1, PAL.stoneW);
-    rim(-1, -1, 0, PAL.stoneL); rim(-1, -1, 1, PAL.stone);
-    for (let y = -4; y >= -7; y -= 3) rim(y, y, 0, PAL.stoneD);   // the courses of the wall
-    // Steam-grade stylized animated water with shoreline foam, underwater caustics, bridge shadow & Fresnel reflections
-    const m = createWaterMesh(p.x1 - p.x0 - 2 * CELL, p.z1 - p.z0 - 2 * CELL, PAL.water, { kind: 'water', emissive: PAL.waterE, opacity: 0.90 });
-    m.position.set((p.x0 + p.x1) / 2, -0.56, (p.z0 + p.z1) / 2); c.add(m);
-    // a pale line where the water meets the far wall (it catches the sky), the cells just at the surface
-    box(X0 + 2, -8, Z0 + 2, X1 - 2, -8, Z0 + 2, PAL.waterL);
+    if (waterPits && waterPits.length > 1) {
+      // Seamless connected flood moat for baimen: omit inner stone walls where two collapsible flood basins touch!
+      const eps = 0.08;
+      const touchN = waterPits.some(o => o !== p && Math.abs(o.z1 - p.z0) < eps && o.x0 < p.x1 - eps && o.x1 > p.x0 + eps);
+      const touchS = waterPits.some(o => o !== p && Math.abs(o.z0 - p.z1) < eps && o.x0 < p.x1 - eps && o.x1 > p.x0 + eps);
+      const touchW = waterPits.some(o => o !== p && Math.abs(o.x1 - p.x0) < eps && o.z0 < p.z1 - eps && o.z1 > p.z0 + eps);
+      const touchE = waterPits.some(o => o !== p && Math.abs(o.x0 - p.x1) < eps && o.z0 < p.z1 - eps && o.z1 > p.z0 + eps);
+      if (!touchN) { box(X0, -12, Z0, X1, -2, Z0 + 1, 0x34424c); box(X0, -1, Z0, X1, -1, Z0 + 1, 0x768894); box(X0, -7, Z0 + 2, X1, -7, Z0 + 2, 0x628292); }
+      if (!touchS) { box(X0, -12, Z1 - 1, X1, -2, Z1, 0x34424c); box(X0, -1, Z1 - 1, X1, -1, Z1, 0x768894); }
+      if (!touchW) { box(X0, -12, Z0, X0 + 1, -2, Z1, 0x34424c); box(X0, -1, Z0, X0 + 1, -1, Z1, 0x768894); }
+      if (!touchE) { box(X1 - 1, -12, Z0, X1, -2, Z1, 0x34424c); box(X1 - 1, -1, Z0, X1, -1, Z1, 0x768894); }
+      const wm = createWaterMesh(p.x1 - p.x0, p.z1 - p.z0, 0x1a3140, { kind: 'water', emissive: 0x061018, opacity: 0.94 });
+      wm.position.set((p.x0 + p.x1) / 2, -0.48, (p.z0 + p.z1) / 2); c.add(wm);
+    } else {
+      rim(-12, -2, 0, PAL.stoneW); rim(-12, -2, 1, PAL.stoneW);
+      rim(-1, -1, 0, PAL.stoneL); rim(-1, -1, 1, PAL.stone);
+      for (let y = -4; y >= -7; y -= 3) rim(y, y, 0, PAL.stoneD);   // the courses of the wall
+      // Steam-grade stylized animated water with shoreline foam, underwater caustics, bridge shadow & Fresnel reflections
+      const m = createWaterMesh(p.x1 - p.x0 - 2 * CELL, p.z1 - p.z0 - 2 * CELL, PAL.water, { kind: 'water', emissive: PAL.waterE, opacity: 0.90 });
+      m.position.set((p.x0 + p.x1) / 2, -0.56, (p.z0 + p.z1) / 2); c.add(m);
+      // a pale line where the water meets the far wall (it catches the sky), the cells just at the surface
+      box(X0 + 2, -8, Z0 + 2, X1 - 2, -8, Z0 + 2, PAL.waterL);
+    }
   } else {
     // 深沟 (1.4 m down): the lip, a first ledge four cells wide 0.2 m down, a second four more in 0.6 m down, a black floor; every ring
     // goes down to the floor of the gully, so no gap opens under a ledge. Dark earth that goes near-black going down (the far wall,

@@ -1049,6 +1049,45 @@ export function templeInfill(c: Ctx, f: InfillArg) {
   clearShapeWalls(w, q, wc, dc, adj, ex);
   B(0, -1, 0, wc - 1, -1, dc - 1, TC.groundD);
 
+  // 0) Boss temple (`hj_boss_temple`): open-north elevated terrace flanks!
+  //    Keep NW/NE corners & side cloister foundations low-to-medium (never blocking the burning wheatfield horizon!)
+  //    so TempleSetpiece's dynamic collapsible main hall & flanking cloister columns sit flush and reveal the inferno cleanly on collapse.
+  if (shape.fixed?.id === 'hj_boss_temple' && !isSouth) {
+    const extW = touchesW && !adj.w && !ex.w ? 24 : 0;
+    const extE = touchesE && !adj.e && !ex.e ? 24 : 0;
+    const x0 = -extW, x1 = wc - 1 + extE;
+    B(x0, -1, 0, x1, -1, dc - 1, TC.groundD);
+    B(x0, 0, 0, x1, 2, dc - 1, TC.stoneD);
+    B(x0, 3, 0, x1, 3, dc - 1, TC.stone);
+    if (touchesW) B(wc - 3, 3, 0, wc - 1, 3, dc - 1, TC.stoneL);
+    else if (touchesE) B(0, 3, 0, 2, 3, dc - 1, TC.stoneL);
+
+    // Outer backing weathered temple courtyard wall (steps down gently toward the south and north cliff lip)
+    const wallX0 = touchesW ? x0 : Math.max(8, wc - 11);
+    const wallX1 = touchesW ? Math.min(wc - 9, 10) : x1;
+    for (let z = 0; z < dc; z++) {
+      const worldZ = q.z0 + z * CELL;
+      const nearNorth = worldZ < box.z0 + 3.2;
+      const nearSouth = worldZ > box.z1 - 10.5;
+      const h = nearNorth ? 16 : nearSouth ? 20 : 28;
+      templeBrickWall(B, wallX0, 4, z, wallX1, h, z);
+    }
+    // Corner charred terrace piers & burning iron braziers at NW/NE shoulders (flanking the open vista without obstructing it!)
+    if (touchesN) {
+      const bx = touchesW ? Math.max(12, wc - 14) : Math.min(wc - 13, 13);
+      B(bx - 6, 4, 4, bx + 6, 12, 16, TC.stoneD);
+      B(bx - 5, 13, 5, bx + 5, 13, 15, TC.stoneL);
+      const f = fireBowl(tUp(B, 14), bx, 10, lit, 4);
+      if (lit) c.light([q.x0 + f[0] * CELL, (f[1] + 18) * CELL, q.z0 + f[2] * CELL], 0xff8a30, 1.9 * p.lamp, 8);
+      if (dc > 34) tileHeap(U, bx, Math.min(dc - 10, 32), 8, 6, 2);
+    } else if (dc >= 40) {
+      // Low fallen tile rubble & broken stone stele along the cloister foundation back wall
+      const rx = touchesW ? Math.max(12, Math.floor(wc * 0.45)) : Math.min(wc - 13, Math.floor(wc * 0.55));
+      tileHeap(U, rx, Math.floor(dc * 0.5), 8, 7, 2);
+    }
+    return;
+  }
+
   // 1) Camera-safe South-edge temple ruins (strictly y <= 15 = 1.05 m!)
   if (isSouth) {
     const extW = touchesW && !adj.w && !ex.w ? 24 : 0;

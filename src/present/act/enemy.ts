@@ -161,6 +161,8 @@ export interface FoeWorld {
   clampAir?(p: THREE.Vector3, r: number): void;
   /** 12-05 首领场转阶段回调（如铸钱场阎虎半血触发断链滚首与地面陷落） */
   onBossPhase2?(f: Foe): void;
+  /** Optional hook when a Thunder bolt strikes (x, z) — used by hj_boss_temple's great bronze bell. */
+  onThunder?(x: number, z: number): void;
   /** a foe's own clamp: knocked back hard or thrown, it can go over a pit's edge (and falls); walking, the edge holds it (absent = clamp) */
   clampFoe?(f: Foe): void;
   /** the way round to the hero over the floor grid: a unit direction to walk, or null = straight at her (absent = always straight) */
@@ -828,6 +830,7 @@ function bossTick(f: Foe, w: FoeWorld, dt: number) {
       spawnThunderFlags(f, w);
       spawnBossSquad(f, w, [{ kind: 'hj_blade' }, { kind: 'hj_mob' }, { kind: 'hj_mob' }]);
       f.summonT = 10; f.thunderCd = Math.min(f.thunderCd, 1.8);
+      w.onBossPhase2?.(f);
     } else {
       f.inv = 0.85; setSt(f, 'roar', 0.95);
     }
@@ -1155,6 +1158,7 @@ export class Thunder extends Arrow {
     fxBolt(top, g, 0xfff2a0, { jag: 0.5, seg: 10, width: 0.12, life: 0.28, bright: 0.5 }); fxBolt(top.clone().add(V3(R(-0.4, 0.4), 0, R(-0.4, 0.4))), g, 0xc8e0ff, { width: 0.06, life: 0.2, branch: false, bright: 0.45 });
     fxShock(g, 0xfff0a0, this.r + 0.3, { life: 0.4 }); fxSparks(g.clone().setY(0.3), 0xfff4c0, 18, 6); fxGlow(g.clone().setY(0.5), 0xfff2b0, 0.9, 0.2, 1.4);
     cue('boom', 0.4); shake(0.22 * TUNE.shake);
+    w.onThunder?.(g.x, g.z);
     const d = Math.hypot(g.x - w.heroPos.x, g.z - w.heroPos.z);
     if (w.heroAlive && d <= this.r + w.heroR) { if (w.heroDodge) w.dodged(g); else w.hurtHero(this.dmg, g); }
     else if (w.heroAlive && w.heroDodge && d <= this.r + w.heroR + 0.6) w.dodged(g);
