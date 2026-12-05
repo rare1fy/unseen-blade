@@ -28,8 +28,10 @@ import { cue } from '../../audio/cues';
 import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
 import { GRADE } from '../look/post';
+import { CINE_LENS } from '../look/cineLens';
 import { VolumetricCloudSystem, setVolumetricSky } from '../look/volumetricClouds';
 import { PixelSkyCardRing } from '../look/pixelSkyCards';
+import { CineShotPlayer, type CineShotKnot, type CineShotImpulse, type CineShotPose } from './cineShot';
 import {
   LightningSystem,
   setActiveLightning,
@@ -92,85 +94,13 @@ export interface TempleHost {
   qteHooks?: TempleQteHooks;
 }
 
-export interface TempleCam {
-  base: THREE.Vector3;
-  look: THREE.Vector3;
-  fov: number;
-}
+export type TempleCam = CineShotPose;
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (t: number) => {
   const c = clamp01(t);
   return c * c * (3 - 2 * c);
 };
-
-interface CamKnot {
-  t: number;
-  base: THREE.Vector3;
-  look: THREE.Vector3;
-  fov: number;
-  /** Zero tangent on arrival/departure (used at Hero Hold boundaries and endpoints). */
-  hold?: boolean;
-}
-
-/**
- * C1-continuous time-parameterized Catmull-Rom / cubic Hermite spline across uneven keyframes.
- * Guarantees smooth position, look-target, and FOV velocity with zero hard cuts and zero overshoot at holds.
- */
-function sampleCamSpline(knots: CamKnot[], t: number): TempleCam {
-  const n = knots.length;
-  if (t <= knots[0].t) return { base: knots[0].base.clone(), look: knots[0].look.clone(), fov: knots[0].fov };
-  if (t >= knots[n - 1].t) return { base: knots[n - 1].base.clone(), look: knots[n - 1].look.clone(), fov: knots[n - 1].fov };
-
-  let i = 0;
-  while (i < n - 2 && t > knots[i + 1].t) i++;
-  const k0 = knots[i];
-  const k1 = knots[i + 1];
-  const dt = Math.max(1e-5, k1.t - k0.t);
-  const u = clamp01((t - k0.t) / dt);
-
-  const slope1 = (idx: number, get: (k: CamKnot) => number): number => {
-    if (idx <= 0 || idx >= n - 1 || knots[idx].hold) return 0;
-    const prev = knots[idx - 1];
-    const curr = knots[idx];
-    const next = knots[idx + 1];
-    const sL = (get(curr) - get(prev)) / Math.max(1e-5, curr.t - prev.t);
-    const sR = (get(next) - get(curr)) / Math.max(1e-5, next.t - curr.t);
-    // Monotone-safe Catmull-Rom tangent (zero wobble at reversals, C1 smooth across monotonic runs)
-    if (sL * sR <= 0) return 0;
-    const dtSum = Math.max(1e-5, next.t - prev.t);
-    return (get(next) - get(prev)) / dtSum;
-  };
-
-  const u2 = u * u;
-  const u3 = u2 * u;
-  const h00 = 2 * u3 - 3 * u2 + 1;
-  const h10 = u3 - 2 * u2 + u;
-  const h01 = -2 * u3 + 3 * u2;
-  const h11 = u3 - u2;
-
-  const evalScalar = (get: (k: CamKnot) => number) => {
-    const p0 = get(k0);
-    const p1 = get(k1);
-    const m0 = slope1(i, get);
-    const m1 = slope1(i + 1, get);
-    return h00 * p0 + h10 * m0 * dt + h01 * p1 + h11 * m1 * dt;
-  };
-
-  return {
-    base: new THREE.Vector3(
-      evalScalar(k => k.base.x),
-      evalScalar(k => k.base.y),
-      evalScalar(k => k.base.z),
-    ),
-    look: new THREE.Vector3(
-      evalScalar(k => k.look.x),
-      evalScalar(k => k.look.y),
-      evalScalar(k => k.look.z),
-    ),
-    fov: evalScalar(k => k.fov),
-  };
-}
 
 function finishVox(w: VoxWorld, glowStrength = 1.25): THREE.Group {
   const g = new THREE.Group();
@@ -717,10 +647,10 @@ function buildRockPillarSkirt(): THREE.Group {
     { yTop: -19.20, yBot: -24.8, wSW: 0.64, wSE: 0.68, wNW: 0.66, wNE: 0.62, dS: 0.68, dN: 0.64, si: 1 }, // Tight sculpted waist (收腰)!
     { yTop: -24.80, yBot: -31.5, wSW: 0.78, wSE: 0.64, wNW: 0.72, wNE: 0.74, dS: 0.76, dN: 0.68, si: 0 }, // Mid overhanging rock shelf on SW!
     { yTop: -31.50, yBot: -40.0, wSW: 0.66, wSE: 0.74, wNW: 0.64, wNE: 0.68, dS: 0.70, dN: 0.62, si: 2 }, // Asymmetric SE buttress!
-    { yTop: -40.00, yBot: -52.0, wSW: 0.58, wSE: 0.62, wNW: 0.56, wNE: 0.58, dS: 0.60, dN: 0.54, si: 3 },
-    { yTop: -52.00, yBot: -68.0, wSW: 0.54, wSE: 0.52, wNW: 0.50, wNE: 0.52, dS: 0.54, dN: 0.48, si: 1 },
-    { yTop: -68.00, yBot: -92.0, wSW: 0.48, wSE: 0.46, wNW: 0.44, wNE: 0.46, dS: 0.48, dN: 0.44, si: 2 },
-    { yTop: -92.00, yBot: -135., wSW: 0.44, wSE: 0.42, wNW: 0.40, wNE: 0.42, dS: 0.44, dN: 0.40, si: 3 },
+    { yTop: -40.00, yBot: -54.0, wSW: 0.66, wSE: 0.68, wNW: 0.64, wNE: 0.66, dS: 0.66, dN: 0.60, si: 3 },
+    { yTop: -54.00, yBot: -72.0, wSW: 0.68, wSE: 0.66, wNW: 0.64, wNE: 0.66, dS: 0.66, dN: 0.60, si: 1 },
+    { yTop: -72.00, yBot: -98.0, wSW: 0.68, wSE: 0.66, wNW: 0.64, wNE: 0.66, dS: 0.66, dN: 0.60, si: 2 },
+    { yTop: -98.00, yBot: -145., wSW: 0.68, wSE: 0.66, wNW: 0.64, wNE: 0.66, dS: 0.66, dN: 0.60, si: 3 },
   ];
 
   // Fault-offset vertical shifts per quadrant so horizontal rock strata NEVER line up like uniform stacked planks!
@@ -1026,8 +956,8 @@ class AscentRushFX {
       toneMapped: false,
       renderOrder: 14,
     });
-    // Push emissive ember cores into HDR (>1.0) so bloom makes them genuinely glow while dark undersides stay shaded!
-    (this.emberBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.85, 1.38, 0.88);
+    // Push emissive ember cores cleanly into HDR (>2.2) so out-of-focus flying sparks bloom into crisp polygonal bokeh gems!
+    (this.emberBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(2.45, 1.72, 0.92);
     this.mesh.add(this.batch.mesh, this.emberBatch.mesh);
   }
 
@@ -1715,17 +1645,21 @@ export class TempleSetpiece {
   private cloudStrobe1 = false;
   private cloudStrobe2 = false;
   private cloudStrobe3 = false;
+  private craterStoked = false;
   private brakeThud = false;
   private holdBoltFired = false;
   private holdBolt2Fired = false;
   private holdBolt3Fired = false;
   private holdBolt4Fired = false;
+  private liftoffBoltFired = false;
   private qteFired = [false, false, false, false];
   private activeMoodKey: 'base' | 'omen' | 'cloud' | 'p2' = 'base';
   private activeCamShot = -1;
   private pendingCameraCut = false;
   private brakeOvershootY = 0;
-  private shiftStartCam: TempleCam | null = null;
+  private cineShot = new CineShotPlayer();
+  /** Foreground depth-writing stepped cloud wisps framed near the camera during Hero Hold (blurred into soft foreground shadows by CineLens DOF!). */
+  private holdFgClouds = new THREE.Group();
 
   constructor(private host: TempleHost, playIntro: boolean) {
     this.group.name = 'templeSetpiece';
@@ -1860,7 +1794,26 @@ export class TempleSetpiece {
       this.bellGroup,
       this.rubbleGroup,
       this.fireLight.light,
+      this.holdFgClouds,
     );
+    // Hero Hold foreground cloud wisps (depth-writing sculpted indigo cloud tufts at d ~ 72m in front of camera;
+    // hidden except during Hero Hold so CineLens DOF blurs them into dreamy soft foreground cloud shadows!)
+    this.holdFgClouds.name = 'holdFgClouds';
+    this.holdFgClouds.visible = false;
+    {
+      const fgBatch = new VoxelBoxBatch(18, { name: 'holdFgCloudBatch', emissive: false, shade: true, toneMapped: true });
+      // Wisp 1: Lower-left corner cloud bank grazing near lens (frames extreme lower-left edge as soft blurred foreground cloud shadow, clear of pillar!)
+      fgBatch.pushBounds(-15.0, -10.5, 152.0,   9.0,  -3.2, 161.0, 0x352e60, 0x4b4280, 0x262048);
+      fgBatch.pushBounds(-12.0,  -3.5, 153.5,   3.5,  -0.2, 159.5, 0x423a72, 0x5c5292, 0x2d2754);
+      fgBatch.pushBounds( -7.0,  -9.5, 155.0,  12.5,  -4.8, 162.5, 0x302958, 0x453d76, 0x241e44);
+      // Wisp 2: Extreme upper-left cloud tassel framing top-left corner (above & left of terrace!)
+      fgBatch.pushBounds(-19.5,  13.2, 150.0,   0.0,  20.5, 158.0, 0x393266, 0x514886, 0x29234e);
+      fgBatch.pushBounds(-15.0,  10.8, 152.0,  -4.0,  14.5, 157.0, 0x312b5a, 0x473f78, 0x251f46);
+      // Wisp 3: Far lower-right subtle corner cloud edge (tucked below right border, clear of crater!)
+      fgBatch.pushBounds( 52.0, -12.5, 156.0,  72.0,  -6.2, 164.0, 0x362f62, 0x4c4380, 0x28224a);
+      fgBatch.commit();
+      this.holdFgClouds.add(fgBatch.mesh);
+    }
     host.root.add(this.group);
 
     // Register metallic conductors so nearby lightning bolts jump crisply onto the bronze bell, hero blade, and Shi Lei's staff!
@@ -2161,17 +2114,20 @@ export class TempleSetpiece {
     this.cloudStrobe1 = false;
     this.cloudStrobe2 = false;
     this.cloudStrobe3 = false;
+    this.craterStoked = false;
     this.brakeThud = false;
     this.holdBoltFired = false;
     this.holdBolt2Fired = false;
     this.holdBolt3Fired = false;
     this.holdBolt4Fired = false;
+    this.liftoffBoltFired = false;
     this.qteFired = [false, false, false, false];
     this.activeCamShot = 0;
     this.pendingCameraCut = false;
     this.brakeOvershootY = 0;
-    this.shiftStartCam = null;
     this.clearClingingDebris();
+    this.holdFgClouds.visible = false;
+    this.startShiftCineShot();
 
     this.host.setHeroInv(30);
     // Position Hero cleanly on the left-third line in open courtyard (clear of south parapet, stele, and rolling bronze bell at -3.6, 3.3)!
@@ -2241,7 +2197,123 @@ export class TempleSetpiece {
     this.shifted = true;
     this.activeCamShot = -1;
     this.pendingCameraCut = true;
+    this.holdFgClouds.visible = false;
+    this.cineShot.stop();
+    CINE_LENS.reset();
     this.host.setHeroInv(0.75);
+  }
+
+  /** Build & start the synchronized one-take CineShot trajectory + 7-segment CineLens optical timeline. */
+  private startShiftCineShot() {
+    const kHoldBase = V3(26.0, 17.0, 230.0);
+    const kHoldLook = V3(36.0, -15.5, -8.0);
+    const kHoldFov = 30.0;
+
+    // Subject bounding boxes (100% razor-sharp in-focus range [focusNear, focusFar] + 10% front/back margin!)
+    // Omen / Cleave: entire ruined main hall + terrace actors (Hero & Shi Lei), leaving foreground crates/bell & far fire bokeh!
+    const hallSubjectBox = () => ({ min: [-14.5, -0.5, -16.5] as const, max: [14.5, 8.5, 1.2] as const, margin: 0.08 });
+    // Liftoff: entire stone terrace + emerging upper rock cliff wall!
+    const liftoffSubjectBox = () => ({ min: [-15.5, -24.0, -15.5] as const, max: [15.5, 4.5, 15.5] as const, margin: 0.10 });
+    // Acceleration / Cloud Punch: entire stone terrace + full exposed rock pillar!
+    const pillarSubjectBox = () => ({ min: [-16.0, -56.0, -16.0] as const, max: [16.0, 4.5, 16.0] as const, margin: 0.10 });
+    // Hero Hold: entire stone terrace + tall sculpted rock pillar down to cloud-sea collar!
+    const holdSubjectBox = () => ({ min: [-16.0, -62.0, -16.0] as const, max: [16.0, 6.0, 16.0] as const, margin: 0.10 });
+
+    // 7-segment camera + CineLens timeline strictly aligned with agy_art_13e2_lens_tuning.md Section 1 & Section 2:
+    //   - Subject (hall/terrace/pillar/actors) is ALWAYS inside [focusNear, focusFar] -> 0 blur!
+    //   - Per-shot bgScale: Omen medium (0.68), Liftoff medium (0.56), Accel medium-light (0.32), Punch ~0 (0.06), Hold 0 (0.0)!
+    const knots: CineShotKnot[] = [
+      // ── 1. 预兆 (0.00–1.60s): subject = ruined hall & actors; foreground props blur strongly; background fire/sky medium bokeh; letterbox eases in cleanly!
+      {
+        t: 0.00, base: 'start', look: 'start', fov: 'start', hold: true,
+        lens: { focusBox: hallSubjectBox, aperture: 0.0, bgScale: 0.68, maxBlur: 13.5, bokehShape: 0.85, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.60, halation: 0.0, halationThreshold: 1.35, exposure: 1.0, heatHaze: 0.0, speedBlur: 0.0, grain: 0.0, vignette: 0.0, chroma: 0.0, letterbox: 0.0 },
+      },
+      {
+        t: 0.55, base: [0.0, 9.2, 14.8], look: [0.0, 1.5, -16.0], fov: 52.0,
+        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.68, maxBlur: 14.0, nearBoost: 1.65, halation: 0.50, heatHaze: 0.34, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+      },
+      {
+        t: 1.45, base: [0.6, 9.9, 14.3], look: [0.0, 2.0, -15.0], fov: 54.5,
+        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.66, maxBlur: 14.0, nearBoost: 1.65, halation: 0.54, heatHaze: 0.38, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+      },
+      // ── 2. 劈 (1.60–2.40s): subject = hall & Shi Lei; impulses drive cleave shockwave, 1-2f anamorphic flare, halation surge, chroma & post-flash exposure dip!
+      {
+        t: 1.70, base: [0.8, 10.0, 14.2], look: [0.0, 2.3, -14.8], fov: 55.0,
+        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.64, maxBlur: 14.5, nearBoost: 1.60, halation: 0.56, heatHaze: 0.42, grain: 0.22, vignette: 0.20, letterbox: 1.0 },
+      },
+      {
+        t: 2.38, base: [1.6, 9.4, 18.5], look: [0.0, 3.2, -12.0], fov: 51.5,
+        lens: { focusBox: liftoffSubjectBox, aperture: 0.70, bgScale: 0.60, maxBlur: 15.0, nearBoost: 1.65, halation: 0.50, heatHaze: 0.40, grain: 0.22, vignette: 0.20, letterbox: 1.0 },
+      },
+      // ── 3. 离地 (2.40–4.30s): subject = entire stone terrace & emerging cliff; near roof slabs blur large; background medium (0.56)!
+      {
+        t: 3.35, base: [3.8, 8.6, 38.0], look: [0.3, 1.6, -6.5], fov: 46.0,
+        lens: { focusBox: liftoffSubjectBox, aperture: 0.78, bgScale: 0.56, maxBlur: 15.5, nearBoost: 1.65, halation: 0.54, heatHaze: 0.30, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
+      },
+      {
+        t: 4.30, base: [5.5, 8.2, 56.0], look: [0.5, -0.4, -4.0], fov: 42.0,
+        lens: { focusBox: liftoffSubjectBox, aperture: 0.78, bgScale: 0.54, maxBlur: 15.5, nearBoost: 1.65, halation: 0.56, heatHaze: 0.20, speedBlur: 0.0, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
+      },
+      // ── 4. 加速 (4.30–6.90s): subject = terrace + rock pillar; near debris/wisps blur large; fire sea below is MEDIUM-LIGHT (0.32 -> bokeh beads, parcels & river still readable!)
+      {
+        t: 5.60, base: [10.5, 17.5, 100.0], look: [6.5, -11.5, -5.0], fov: 37.5,
+        lens: { focusBox: pillarSubjectBox, aperture: 0.80, bgScale: 0.34, maxBlur: 15.0, nearBoost: 1.65, halation: 0.60, heatHaze: 0.06, speedBlur: 0.12, speedCenterX: 0.44, speedCenterY: 0.60, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
+      },
+      {
+        t: 6.90, base: [15.5, 25.0, 150.0], look: [13.5, -20.5, -6.0], fov: 34.0,
+        lens: { focusBox: pillarSubjectBox, aperture: 0.82, bgScale: 0.30, maxBlur: 15.0, nearBoost: 1.65, halation: 0.58, heatHaze: 0.0, speedBlur: 0.78, speedCenterX: 0.42, speedCenterY: 0.62, grain: 0.23, vignette: 0.22, letterbox: 1.0 },
+      },
+      // ── 5. 穿云 (6.90–8.30s): subject = terrace & pillar silhouette; near wisps blur; cloud layers behind stay crisp (bgScale 0.06)!
+      {
+        t: 7.55, base: [20.0, 22.5, 182.0], look: [22.5, -18.0, -6.5], fov: 32.5,
+        lens: { focusBox: pillarSubjectBox, aperture: 0.86, bgScale: 0.06, maxBlur: 16.0, nearBoost: 1.65, halation: 0.52, exposure: 1.0, speedBlur: 0.48, speedCenterX: 0.40, speedCenterY: 0.60, grain: 0.24, vignette: 0.24, letterbox: 1.0 },
+      },
+      {
+        t: 8.30, base: [24.0, 19.0, 212.0], look: [31.5, -16.5, -7.5], fov: 30.8,
+        lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.02, maxBlur: 16.5, nearBoost: 1.68, halation: 0.60, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+      },
+      // ── 6. 急停、定格 (8.30–9.70s): epic poster vista! Subject (pillar+terrace) 100% sharp; ONLY near foreground cloud wisps blur; cloud sea/towers/horizon/crater bgScale = 0.0!
+      {
+        t: 8.80, base: kHoldBase, look: kHoldLook, fov: kHoldFov, hold: true,
+        lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.0, maxBlur: 17.0, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.70, halation: 0.66, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+      },
+      {
+        t: 9.70, base: kHoldBase, look: kHoldLook, fov: kHoldFov, hold: true,
+        lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.0, maxBlur: 17.0, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.70, halation: 0.64, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+      },
+      // ── 7. 回战斗镜头 (9.70–10.60s): smooth ease-in-out push back to battle camera; ALL CineLens parameters & letterbox return cleanly to 0!
+      {
+        t: 10.60, base: 'normal', look: 'normal', fov: 'normal', hold: true,
+        lens: { focusDist: 22, focusNear: 0, focusFar: 0, aperture: 0.0, bgScale: 1.0, halation: 0.0, anamorphic: 0.0, exposure: 1.0, heatHaze: 0.0, speedBlur: 0.0, grain: 0.0, vignette: 0.0, chroma: 0.0, letterbox: 0.0 },
+      },
+    ];
+
+    // Deterministic optical impulses synchronized on the exact same clock!
+    const impulses: CineShotImpulse[] = [
+      // Cleave lightning strike (t = 1.62s):
+      //   - 1-2 frame anamorphic horizontal flare + halation surge + 1-frame edge chromatic aberration (peaks right as silhouette snaps back to color!)
+      { kind: 'flare', at: 1.655, dur: 0.11, anamorphic: 2.15, anamorphicY: 0.56, halationBoost: 1.65, chroma: 0.95 },
+      //   - Expanding refractive shockwave ring from the cleaved hall ridge!
+      { kind: 'shockwave', at: 1.65, dur: 0.34, x: 0.50, y: 0.54, r0: 0.05, r1: 0.98, width: 0.072, amp: 0.028 },
+      //   - Post-flash iris/eye exposure adaptation dip (drops to 0.50 right after flash/silhouette, climbs back to 1.0!)
+      { kind: 'exposure', at: 1.67, dur: 0.40, target: 0.50, attack: 0.14 },
+
+      // Cloud-interior directional lightning flash (t = 7.46s): halation + 1-frame edge chroma + brief exposure dip!
+      { kind: 'flare', at: 7.46, dur: 0.15, anamorphic: 0.0, halationBoost: 1.35, chroma: 0.78 },
+      { kind: 'exposure', at: 7.50, dur: 0.32, target: 0.68, attack: 0.15 },
+
+      // Cloud-top breakout overexposure bloom (t = 8.00–8.52s): half-beat overexposure settling smoothly back to 1.0!
+      { kind: 'exposure', at: 8.02, dur: 0.52, target: 1.36, attack: 0.24 },
+
+      // Hard-brake shockwave expanding from terrace rim (t = 8.45s)!
+      { kind: 'shockwave', at: 8.45, dur: 0.38, x: 0.35, y: 0.60, r0: 0.05, r1: 0.92, width: 0.075, amp: 0.022 },
+
+      // Hero Hold staff-tip lightning bolts (t = 8.70s & 9.06s): razor-thin horizontal anamorphic streak (1-2f) + cool halation surge (clean poster edges!)
+      { kind: 'flare', at: 8.70, dur: 0.11, anamorphic: 1.85, anamorphicY: 0.64, halationBoost: 1.20, chroma: 0.16 },
+      { kind: 'flare', at: 9.06, dur: 0.10, anamorphic: 1.55, anamorphicY: 0.64, halationBoost: 0.95, chroma: 0.0 },
+    ];
+
+    this.cineShot.start(knots, { impulses, driveLens: true, skipAfter: 0.45 });
   }
 
   /**
@@ -2270,6 +2342,9 @@ export class TempleSetpiece {
     this.elevated = false;
     this.shiftActive = false;
     this.shifted = true;
+    this.holdFgClouds.visible = false;
+    this.cineShot.stop();
+    CINE_LENS.reset();
     this.host.setHeroScriptPose(null);
     this.rushFx.clear();
     this.lightning.clear();
@@ -2530,6 +2605,14 @@ export class TempleSetpiece {
       }
 
       const t = this.shiftT;
+      this.cineShot.setTime(t);
+      // Show foreground cloud wisps strictly during Hero Hold when depth-DOF is active (High/Mid),
+      // so CineLens blurs them into dreamy soft foreground cloud shadows without leaving boxy near blocks on Low/Off!
+      const fgDofOk = CINE_LENS.isActive() && CINE_LENS.effectiveTier() !== 'low';
+      this.holdFgClouds.visible = fgDofOk && t >= 8.22 && t < 9.75;
+      if (this.holdFgClouds.visible) {
+        this.holdFgClouds.position.x = (t - 8.8) * 1.4;
+      }
       // Keep Shi Lei actively channeling throughout the entire ascent!
       const ba = this.host.bossActor();
       if (ba) applyBossChannelPose(ba, t);
@@ -2656,6 +2739,7 @@ export class TempleSetpiece {
       // NO hard cuts during normal playback! Only skipShift() triggers a camera cut.
       this.activeCamShot = t < 2.40 ? 0 : t < 4.30 ? 1 : t < 6.90 ? 2 : t < 8.30 ? 3 : 4;
 
+      if (t >= 6.85 && this.clingSlabs.length) this.clearClingingDebris();
       if (t < 2.40) {
         cloudY = 22.0;
         vc.punchAmt = 0;
@@ -2682,6 +2766,26 @@ export class TempleSetpiece {
           this.rumbleAcc = 0;
           cue('pillarFall', 0.65);
           shake(0.24 * TUNE.shake);
+        }
+        if (!this.liftoffBoltFired && t >= 3.85) {
+          this.liftoffBoltFired = true;
+          this.volClouds.flashAt(14.0, cloudY + 12.0, -42.0, 1.85, 30.0, 0.28);
+          this.fireSea.igniteAt(14.0, -42.0, 11.0);
+          this.lightning.strike({
+            from: V3(12.0, cloudY + 14.0, -34.0),
+            to: V3(10.0, -14.0, -32.0),
+            seed: 4205,
+            thickness: 0.42,
+            branches: 3,
+            restrikes: 2,
+            screenFlash: false,
+            sound: true,
+            soundDelay: 0.18,
+            shakeAmt: 0.24,
+            groundArcs: false,
+            conduct: false,
+            lightIntensity: 10.0,
+          });
         }
         if (!this.qteFired[0] && t >= 2.75) { this.qteFired[0] = true; this.host.qteHooks?.onQteLiftoff?.(t); }
       } else if (t >= 4.30 && t < 6.90) {
@@ -2724,20 +2828,23 @@ export class TempleSetpiece {
           // 6.90s: bulbous cloud pouches press down overhead (cloudY=32.0, punchAmt=0 -> fire sea & terrace crystal clear!)
           // -> 7.10s: terrace plunges into center hanging pouch (cloudY=16.0, punchAmt=0.36 -> gaps still reveal fire flanks!)
           // -> 7.30..7.70s: dark interior with multi-depth rushing cloud tufts (1.0) -> 7.90s: thinning top + sky shafts + rose-gold dome rims!
+          // 6.90s: bulbous cloud pouches press down overhead -> 7.10s: terrace visibly pokes into the fire-lit bulging cloud ceiling (cloudY=19.5, punchAmt=0.14, fireGlow=1.0!)
           cloudY = pu < 0.22
-            ? 32.0 - (pu / 0.22) * 18.0
-            : 14.0 - ((pu - 0.22) / 0.78) * 38.0;
-          vc.punchAmt = pu < 0.36
-            ? smooth(pu / 0.36)                         // 6.90..7.30s: 0.0 -> 1.00 (at 7.10s pu=0.18 -> punchAmt=0.50 -> pouches + gaps!)
-            : pu < 0.72
-              ? 1.00                                    // 7.30..7.71s: full dark storm interior
-              : 1.00 - 0.32 * smooth((pu - 0.72) / 0.28); // 7.71..8.02s: thinning at upper cloud top
+            ? 32.0 - (pu / 0.22) * 14.5
+            : 17.5 - ((pu - 0.22) / 0.78) * 41.5;
+          vc.punchAmt = pu < 0.18
+            ? smooth(pu / 0.18) * 0.14
+            : pu < 0.42
+              ? 0.14 + smooth((pu - 0.18) / 0.24) * 0.86 // 7.10..7.37s: plunge deep into dark storm interior
+              : pu < 0.72
+                ? 1.00                                    // 7.37..7.71s: full dark storm interior
+                : 1.00 - 0.32 * smooth((pu - 0.72) / 0.28); // 7.71..8.02s: thinning at upper cloud top
           vc.breakout = pu > 0.68 ? smooth((pu - 0.68) / 0.30) : 0.0; // 7.66..7.99s: twilight rose-gold sky breaks through overhead!
-          vc.fireGlow = Math.max(0.06, 0.85 * (1 - smooth(pu / 0.36)));
+          vc.fireGlow = pu < 0.24 ? 1.0 : Math.max(0.06, 1.0 - smooth((pu - 0.24) / 0.24));
           vc.duskRim = 0.0;
-          vc.skyMood = pu < 0.14 ? 0.0 : pu < 0.68 ? smooth((pu - 0.14) / 0.24) : (1.0 + smooth((pu - 0.68) / 0.30) * 0.92);
+          vc.skyMood = pu < 0.22 ? 0.0 : pu < 0.68 ? smooth((pu - 0.22) / 0.22) : (1.0 + smooth((pu - 0.68) / 0.30) * 0.92);
           vc.stars = 0.0;
-          this.setMoodState(pu < 0.22 ? 'omen' : 'cloud');
+          this.setMoodState(pu < 0.24 ? 'omen' : 'cloud');
         } else {
           const eu = clamp01((t - 8.02) / 0.28);
           cloudY = CLOUD_HOLD_Y + (1 - smooth(eu)) * 14.0;
@@ -2748,6 +2855,10 @@ export class TempleSetpiece {
           vc.skyMood = 1.85 + 0.15 * eu;
           vc.stars = 0.35 + 0.37 * eu;
           this.setMoodState('p2');
+          if (!this.craterStoked && t >= 8.10) {
+            this.craterStoked = true;
+            this.fireSea.stokeCraterFire();
+          }
         }
         if (!this.qteFired[2] && t >= 7.05) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
         // Directional 1-2 frame internal lightning flash tucked deep in the upper-left storm cloud BEHIND the terrace (t=7.46s):
@@ -2819,11 +2930,13 @@ export class TempleSetpiece {
         if (!this.holdBoltFired && t >= 8.70) {
           this.holdBoltFired = true;
           this.clouds.pulseInternal(9);
-          this.volClouds.flashAt(-36.0, 36.0, -48.0, 2.5, 62.0, 0.36);
-          this.volClouds.flashAt(124.0, 12.0, -114.0, 2.3, 72.0, 0.38);
+          // Localized cold violet-white cloud flash strictly around the upper-left bolt exit & deep inside right peak (NEVER washes out the cloud sea!)
+          this.volClouds.flashAt(-22.0, 38.0, -28.0, 2.0, 26.0, 0.28);
+          this.volClouds.flashAt(126.0, 20.0, -118.0, 1.35, 24.0, 0.26);
           // Sympathetic lightning ignition inside the lower-right cloud crater so fire visibly surges below!
-          this.fireSea.igniteAt(66.0, -10.0, 15.0);
-          this.fireSea.igniteAt(86.0,  16.0, 15.0);
+          this.fireSea.stokeCraterFire();
+          this.fireSea.igniteAt(66.0, -10.0, 16.0);
+          this.fireSea.igniteAt(86.0,  16.0, 16.0);
           this.lightning.strike({
             from: V3(bp.x - 18.0, 52.0, bp.z - 8.0),
             to: V3(bp.x, 2.35, bp.z),
@@ -2845,8 +2958,7 @@ export class TempleSetpiece {
         if (!this.holdBolt2Fired && t >= 9.06) {
           this.holdBolt2Fired = true;
           this.clouds.pulseInternal(10);
-          this.volClouds.flashAt(-36.0, 36.0, -48.0, 2.4, 58.0, 0.34);
-          this.volClouds.flashAt(134.0, 20.0, -118.0, 2.2, 70.0, 0.36);
+          this.volClouds.flashAt(-20.0, 38.0, -26.0, 1.9, 25.0, 0.26);
           this.lightning.strike({
             from: V3(bp.x - 16.0, 52.0, bp.z - 6.0),
             to: V3(bp.x, 2.35, bp.z),
@@ -2866,8 +2978,7 @@ export class TempleSetpiece {
         if (!this.holdBolt3Fired && t >= 9.38) {
           this.holdBolt3Fired = true;
           this.clouds.pulseInternal(11);
-          this.volClouds.flashAt(-36.0, 36.0, -48.0, 2.2, 56.0, 0.32);
-          this.volClouds.flashAt(118.0, 10.0, -120.0, 2.0, 68.0, 0.34);
+          this.volClouds.flashAt(-21.0, 38.0, -27.0, 1.75, 24.0, 0.24);
           this.lightning.strike({
             from: V3(bp.x - 17.0, 52.0, bp.z - 7.0),
             to: V3(bp.x, 2.35, bp.z),
@@ -2917,7 +3028,7 @@ export class TempleSetpiece {
       // Spawn layered pale ochre dust puffs (#cdbb99), world-vertical falling wisps/sparks/rain & mid-tone lavender cloud strips!
       // Positioned cleanly in flanking depth lanes (NEVER vertical antennas sticking out of the terrace, NEVER oblique lasers!)
       this.rushAcc += dt;
-      if (t >= 2.40 && t < 9.05 && this.rushAcc >= 0.045) {
+      if (this.frozenShiftT == null && t >= 2.40 && t < 9.05 && this.rushAcc >= 0.045) {
         this.rushAcc = 0;
         if (t < 4.30) {
           // Pale ochre dust clouds puffing out along the torn South/E/W fracture seam & rock pillar wall!
@@ -3008,6 +3119,9 @@ export class TempleSetpiece {
         this.shiftActive = false;
         this.shifted = true;
         this.activeCamShot = -1;
+        this.holdFgClouds.visible = false;
+        this.cineShot.stop();
+        CINE_LENS.reset();
         this.host.setHeroInv(0.75);
       }
     }
@@ -3088,56 +3202,24 @@ export class TempleSetpiece {
 
     if (this.shiftActive) {
       const t = this.shiftT;
-      if (!this.shiftStartCam) {
-        this.shiftStartCam = { base: normal.base.clone(), look: normal.look.clone(), fov: normal.fov };
-      }
-
-      // Single continuous one-take Catmull-Rom pull-back trajectory (ZERO hard cuts, ZERO roll, always south looking north!)
-      const startCam = this.shiftStartCam;
-      const kHoldBase = V3(26.0, 17.0, 230.0);
-      const kHoldLook = V3(36.0, -15.5, -8.0);
-      const kHoldFov = 30.0;
-
-      const knots: CamKnot[] = [
-        // 0.00–2.40s: Omen & Cleave (glides smoothly from combat camera into wide ruined-hall silhouette before thunderclouds)
-        { t: 0.00, base: startCam.base,          look: startCam.look,          fov: startCam.fov, hold: true },
-        { t: 0.70, base: V3( 0.0,  9.2,  14.8),  look: V3( 0.0,  3.8, -16.0),  fov: 52.0 },
-        { t: 1.70, base: V3( 0.8, 10.0,  14.2),  look: V3( 0.0,  5.0, -14.8),  fov: 55.0 },
-        { t: 2.38, base: V3( 1.6,  9.4,  18.5),  look: V3( 0.0,  4.0, -12.0),  fov: 51.5 },
-        // 2.40–4.30s: Liftoff — pulls backward south of the south gate & drops nearly level with the terrace (horizon at upper-third!)
-        { t: 3.35, base: V3( 3.8,  8.6,  38.0),  look: V3( 0.3,  1.6,  -6.5),  fov: 46.0 },
-        { t: 4.30, base: V3( 5.5,  8.2,  56.0),  look: V3( 0.5, -0.4,  -4.0),  fov: 42.0 },
-        // 4.30–6.90s: Acceleration — continues pulling back/up, terrace ~1/4 width at upper-third left, rock pillar = vertical axis!
-        { t: 5.60, base: V3(10.5, 17.5, 100.0),  look: V3( 6.5, -11.5, -5.0),  fov: 37.5 },
-        { t: 6.90, base: V3(15.5, 25.0, 150.0),  look: V3(13.5, -20.5, -6.0),  fov: 34.0 },
-        // 6.90–8.30s: Cloud Punch-Through — gentle continued pull-back & slight look lift as cloud wisps rush downward
-        { t: 7.60, base: V3(20.0, 22.5, 182.0),  look: V3(22.5, -18.0, -6.5),  fov: 32.5 },
-        { t: 8.30, base: V3(24.0, 19.0, 212.0),  look: V3(31.5, -16.5, -7.5),  fov: 30.8 },
-        // 8.30–9.70s: Hard Brake -> 0.9s Hero Hold (8.80–9.70s), terrace at upper-left third, crater lower-right, giant cloud peak upper-right!
-        { t: 8.80, base: kHoldBase,              look: kHoldLook,              fov: kHoldFov, hold: true },
-        { t: 9.70, base: kHoldBase,              look: kHoldLook,              fov: kHoldFov, hold: true },
-        // 9.70–10.60s: Single smooth ease-in-out push back into Phase-2 combat camera (ZERO cut!)
-        { t: 10.60, base: normal.base,           look: normal.look,            fov: normal.fov, hold: true },
-      ];
-
-      const cam = sampleCamSpline(knots, t);
-
-      // Subtle high-frequency micro-vibration scaled strictly by ascent speed (never shakes during Hero Hold or push-back!)
-      const speedVib = t < 2.40 ? 0.0
-        : t < 4.30 ? 0.09 * smooth((t - 2.40) / 0.4)
-        : t < 6.90 ? 0.11 + 0.08 * ((t - 4.30) / 2.60)
-        : t < 8.30 ? 0.16 * (1 - 0.35 * ((t - 6.90) / 1.40))
-        : 0.0;
-      if (speedVib > 0.001) {
-        cam.base.x += Math.sin(t * 54.0) * speedVib;
-        cam.base.y += Math.cos(t * 61.0) * speedVib * 0.85;
-      }
-      // Gentle vertical settle on Hard Brake (8.30–8.80s)
-      if (Math.abs(this.brakeOvershootY) > 0.01) {
-        cam.base.y -= this.brakeOvershootY * 0.42;
-        cam.look.y -= this.brakeOvershootY * 0.22;
-      }
-      return cam;
+      this.cineShot.setTime(t);
+      return this.cineShot.camPose(normal, (cam, ct) => {
+        // Subtle high-frequency micro-vibration scaled strictly by ascent speed (never shakes during Hero Hold or push-back!)
+        const speedVib = ct < 2.40 ? 0.0
+          : ct < 4.30 ? 0.09 * smooth((ct - 2.40) / 0.4)
+          : ct < 6.90 ? 0.11 + 0.08 * ((ct - 4.30) / 2.60)
+          : ct < 8.30 ? 0.16 * (1 - 0.35 * ((ct - 6.90) / 1.40))
+          : 0.0;
+        if (speedVib > 0.001) {
+          cam.base.x += Math.sin(ct * 54.0) * speedVib;
+          cam.base.y += Math.cos(ct * 61.0) * speedVib * 0.85;
+        }
+        // Gentle vertical settle on Hard Brake (8.30–8.80s)
+        if (Math.abs(this.brakeOvershootY) > 0.01) {
+          cam.base.y -= this.brakeOvershootY * 0.42;
+          cam.look.y -= this.brakeOvershootY * 0.22;
+        }
+      });
     }
 
     return null;
@@ -3196,6 +3278,7 @@ export class TempleSetpiece {
 
   /** QA helper: pause/hold shift timeline at a specific timestamp (or resume with null) for clean multi-tier comparison. */
   freezeShiftAt(t: number | null) {
+    const prevT = this.shiftT;
     this.frozenShiftT = t;
     if (t != null) {
       if (!this.shiftActive) {
@@ -3204,6 +3287,7 @@ export class TempleSetpiece {
         this.elevated = false;
         this.startShift();
       }
+      if (Math.abs(t - prevT) > 0.20) this.pendingCameraCut = true;
       this.shiftT = t;
       this.update(0.001, false);
     }
@@ -3232,6 +3316,8 @@ export class TempleSetpiece {
   }
 
   dispose() {
+    this.cineShot.stop();
+    CINE_LENS.reset();
     if (this.p2FlashT > 0) {
       this.p2FlashT = 0;
       GRADE.exposure = this.p2BaseExp;

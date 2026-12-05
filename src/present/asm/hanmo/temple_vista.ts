@@ -130,9 +130,12 @@ function buildLayerGroup(name: string, staticBoxes: BoxRec[], glowBoxes: BoxRec[
     g.add(m);
   }
   if (glowBoxes.length) {
+    const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false });
+    // True HDR pinpoint brightness (>2.0 linear) so village windows, watchtower lanterns & bridge lamps render crisp bokeh discs & warm halation!
+    glowMat.color.setRGB(2.85, 2.05, 1.05);
     const m = new THREE.Mesh(
       packBoxes(glowBoxes, false),
-      new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true, fog: false }),
+      glowMat,
     );
     m.name = `${name}_glow`;
     m.castShadow = false;
@@ -257,6 +260,31 @@ export function buildTempleVista(c: Ctx, seed: number) {
   addSmallCottage(addNS, addNG, -28.0, valleyY + 0.15, -24.5, 3.2, 2.0, 2.2, 'burning', 0);
   addSmallCottage(addNS, addNG,  29.0, valleyY + 0.15, -25.2, 3.4, 2.1, 2.3, 'collapsed', 0);
   addSmallCottage(addNS, addNG, -36.5, valleyY + 0.15, -27.5, 2.4, 1.7, 1.8, 'lit', 0.04);
+  // Crisp pinpoint lantern & floating ember dots behind the hall & along the valley edge (distinct single-point HDR highlights for octagonal bokeh!)
+  const bluffLanterns: ReadonlyArray<readonly [number, number, number]> = [
+    [-16.5, valleyY + 2.6, -24.0],
+    [ -9.2, valleyY + 3.4, -29.5],
+    [ -2.4, valleyY + 2.2, -33.0],
+    [  5.8, valleyY + 3.0, -28.5],
+    [ 13.4, valleyY + 2.4, -32.0],
+    [ 20.5, valleyY + 2.8, -26.5],
+    [-21.0, valleyY + 2.2, -36.0],
+    [  0.8, valleyY + 1.8, -42.5],
+    [ 10.5, valleyY + 2.2, -45.0],
+    [-13.0, valleyY + 2.0, -48.0],
+    // Elevated distant watchtower / lantern & ember spark pinpoints visible through the hall doorway & eaves for crisp octagonal bokeh orbs!
+    [ -4.5,  1.2, -34.0],
+    [ -1.2,  2.1, -38.5],
+    [  2.4,  1.4, -36.0],
+    [  6.2,  2.6, -42.0],
+    [  9.8,  1.8, -35.0],
+    [ -8.2,  2.4, -44.0],
+    [ 14.5,  3.1, -46.0],
+    [  0.4,  3.6, -52.0],
+  ];
+  for (const [lx, ly, lz] of bluffLanterns) {
+    addNG(lx - 0.20, ly - 0.20, lz - 0.20, lx + 0.20, ly + 0.20, lz + 0.20, 0xffd058, 0xfff4a8);
+  }
 
   // ================================================================== LAYER 2: MID SCALE LANDMARKS (Living Fire Sea terrain lives in LivingFireSea DataTexture shader!)
   // Subtle recessed dark-umber safety bed far below the LivingFireSea plane (zero z-fighting, zero floorboard strips!)
