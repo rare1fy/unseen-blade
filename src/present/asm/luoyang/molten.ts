@@ -93,20 +93,20 @@ export function castPit(c: Ctx, p: Rect, room: Rect, allPits?: Rect[]) {
     segSpan(z0 + width, z1 - width, p.x0, false, -1, (s0, s1) => layer(x0, s0, Math.min(x1, x0 + width), s1, bottom, top, color));
     segSpan(z0 + width, z1 - width, p.x1, false, 1, (s0, s1) => layer(Math.max(x0, x1 - width), s0, x1, s1, bottom, top, color));
   };
-  // Deep ember crucible bed + cooled dark-crimson slag rim + heated firebrick pit wall + stone coping lip
-  layer(p.x0, p.z0, p.x1, p.z1, -11, -11, 0x8c2414);
-  band(0, crust, -10, -9, 0x34211d);
-  band(Math.max(0, crust - 0.14), 0.14, -10, -10, 0x6e2414);
-  band(0, wallW, -9, -2, 0x9a4224);
-  band(0, wallW, -2, -1, LY.stoneD);
+  // Deep ember crucible bed + cooled dark-charcoal slag rim + heated firebrick pit wall + crisp dark stone coping lip
+  layer(p.x0, p.z0, p.x1, p.z1, -11, -11, 0x7c2a08);
+  band(0, crust, -10, -9, 0x261510);
+  band(Math.max(0, crust - 0.14), 0.14, -10, -10, 0x5c220a);
+  band(0, wallW, -9, -2, 0x8a3e14);
+  band(0, wallW, -2, -1, 0x2a2f36);
 
   // Irregular stepped dark-slag plates (strictly inside pit crust, axis-aligned notched silhouettes)
   for (const [i, q] of rafts(p).entries()) {
     const rw = q.x1 - q.x0, rd = q.z1 - q.z0;
-    const baseC = i % 2 ? 0x482a1e : 0x34221e;
-    const capC = i % 2 ? 0x3b2620 : 0x503022;
+    const baseC = i % 2 ? 0x2c1914 : 0x221410;
+    const capC = i % 2 ? 0x261612 : 0x361e16;
     // Lower ember-rimmed submerged foot + main stepped plate body
-    layer(q.x0, q.z0, q.x1, q.z1, -10, -10, 0x722414);
+    layer(q.x0, q.z0, q.x1, q.z1, -10, -10, 0x6c280a);
     layer(q.x0 + 0.07, q.z0 + 0.07, q.x1 - 0.07, q.z1 - 0.07, -9, -8, baseC);
     // Asymmetric stepped second crust ridge (irregular natural slag plate without diagonals)
     const ox0 = q.x0 + (i % 2 ? 0.14 : 0.28), ox1 = q.x1 - (i % 2 ? 0.28 : 0.14);
@@ -115,72 +115,84 @@ export function castPit(c: Ctx, p: Rect, room: Rect, allPits?: Rect[]) {
       layer(ox0, oz0, ox1, oz1, -7, -7, capC);
     }
     if (rw >= 1.8 && rd >= 1.5) {
-      layer(q.x0 + rw * 0.25, q.z0 + rd * 0.25, q.x1 - rw * 0.35, q.z1 - rd * 0.3, -6, -6, 0x2c1e1b);
+      layer(q.x0 + rw * 0.25, q.z0 + rd * 0.25, q.x1 - rw * 0.35, q.z1 - rd * 0.3, -6, -6, 0x1c1210);
     }
   }
 
-  // Fire-coloured bounce on adjacent flagstones & facing walls (whole-band distance tint, zero per-cell speckle)
+  // Crisp molten-orange bounce on island kerb rims & lower facing walls (keeps cool stone interiors clean!)
   const warm = (x: number, y: number, z: number, strength: number) => {
     const cell = c.w.get(x, y, z);
     if (!cell || cell.g) return;
     const col = cell.c;
-    const red = Math.min(255, (col >>> 16) + Math.round(52 * strength));
-    const green = Math.min(255, ((col >>> 8) & 255) + Math.round(12 * strength));
-    cell.c = (red << 16) | (green << 8) | Math.round((col & 255) * (1 - 0.22 * strength));
+    const red = Math.min(255, (col >>> 16) + Math.round(54 * strength));
+    const green = Math.min(255, ((col >>> 8) & 255) + Math.round(28 * strength));
+    cell.c = (red << 16) | (green << 8) | Math.round((col & 255) * (1 - 0.32 * strength));
   };
-  for (let x = M(p.x0 - 2); x < M(p.x1 + 2); x++) for (let z = M(p.z0 - 2); z < M(p.z1 + 2); z++) {
+  for (let x = M(p.x0 - 0.9); x < M(p.x1 + 0.9); x++) for (let z = M(p.z0 - 0.9); z < M(p.z1 + 0.9); z++) {
     const px = (x + 0.5) * CELL, pz = (z + 0.5) * CELL;
     const distance = Math.max(p.x0 - px, px - p.x1, p.z0 - pz, pz - p.z1);
-    if (distance > 0) warm(x, -1, z, distance < 0.8 ? 0.9 : 0.4);
+    if (distance > 0 && distance < 0.72) {
+      // Crisp dark stone rim outline right at the island lip + warm orange fire bounce just inside it
+      if (distance < 0.22) {
+        const cell = c.w.get(x, -1, z);
+        if (cell && !cell.g) cell.c = 0x262a30;
+      } else {
+        warm(x, -1, z, distance < 0.48 ? 0.68 : 0.28);
+      }
+    }
   }
   for (const x of [M(room.x0) - 1, M(room.x1)]) {
     for (let z = M(p.z0); z < M(p.z1); z++) for (let y = 0; y < 16; y++)
-      warm(x, y, z, y < 7 ? 0.7 : 0.35);
+      warm(x, y, z, y < 7 ? 0.72 : 0.35);
   }
 
-  // Strictly bounded molten pit point lights (<= 3 per room even when a map has multiple lava canals)
+  // Strictly bounded molten pit point lights (<= 3 per room, rich molten orange rim lighting on islands & fighters!)
   const dx = p.x1 - p.x0, dz = p.z1 - p.z0;
   const used = PIT_LIGHTS.get(c.w) ?? 0;
   if (dx >= 9 && dz >= 5) {
     if (used < MAX_PIT_LIGHTS) {
-      c.light([p.x0 + dx * 0.24, 0.48, p.z1 - 0.5], 0xff7426, 6.2, 11);
+      c.light([p.x0 + dx * 0.24, 0.58, p.z1 - 0.5], 0xff8218, 6.8, 13);
       PIT_LIGHTS.set(c.w, used + 1);
     }
     if (used + 1 < MAX_PIT_LIGHTS) {
-      c.light([p.x0 + dx * 0.76, 0.48, p.z0 + 0.5], 0xff8632, 6.2, 11);
+      c.light([p.x0 + dx * 0.76, 0.58, p.z0 + 0.5], 0xff9022, 6.8, 13);
       PIT_LIGHTS.set(c.w, used + 2);
     }
   } else if (used < MAX_PIT_LIGHTS) {
-    c.light([(p.x0 + p.x1) * 0.5, 0.46, (p.z0 + p.z1) * 0.5], 0xff7828, 4.8, 9);
+    c.light([(p.x0 + p.x1) * 0.5, 0.56, (p.z0 + p.z1) * 0.5], 0xff8418, 5.6, 12);
     PIT_LIGHTS.set(c.w, used + 1);
   }
-  c.ambient({ kind: 'embers', area: p, y: [COPPER_Y + 0.1, -0.15], rate: dx * dz > 40 ? 4 : 2.2, color: 0xffa33a });
+  c.ambient({ kind: 'embers', area: p, y: [COPPER_Y + 0.1, -0.15], rate: dx * dz > 40 ? 4 : 2.2, color: 0xffa824 });
 }
 
-// Cohesive stepped-voxel multi-band magma palette: deep ember crimson edge -> ember flow -> molten orange -> hot golden core
-const MAGMA_BANDS: ReadonlyArray<readonly [number, number, number]> = [
-  [0x5e1b11, 0.06, 0.24], // cooled crimson slag crust edge
-  [0xa42c15, 0.11, 0.48], // deep ember crimson bath
-  [0xdf581c, 0.16, 0.72], // rich molten copper-orange flow
-  [0xf6982e, 0.22, 0.88], // bright molten amber veins
-  [0xffbe4a, 0.24, 1.01], // pulsing incandescent golden core
-];
+// 3-tier molten copper + dark floating slag crust palette (calibrated through ACES + Dunhuang grade to hit H = 20°–44° orange-gold, zero pink!)
+const COPPER_PAL = {
+  crustDark: new THREE.Color(0x20120e),  // near-black dark crimson slag plate interior
+  crustEdge: new THREE.Color(0x3a1c10),  // heated dark-red slag plate bevel
+  base:      new THREE.Color(0xd86206),  // Tier 1: deep dark red-orange molten bath (post H ~20°–24°)
+  flow:      new THREE.Color(0xf6880a),  // Tier 2: vivid bright orange orthogonal flow band (post H ~30°–36°)
+  core:      new THREE.Color(0xffc628),  // Tier 3: small incandescent molten-gold core (post H ~44°–48°)
+  flareCore: new THREE.Color(0xffe878),  // Climax flare peak golden-white highlight
+};
 
-/** Organic stepped-voxel multi-band molten copper surface with out-of-phase convection glow & bubbling bursts. */
+/** Orthogonal floating dark slag crust plates over 3-band stepped-voxel molten copper with grid-beat flowing fissures & flare trigger. */
 export class LiquidCopper {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly colors: THREE.Float32BufferAttribute;
   private readonly tileCount: number;
-  private readonly baseR: Float32Array;
-  private readonly baseG: Float32Array;
-  private readonly baseB: Float32Array;
-  private readonly amp: Float32Array;
-  private readonly phase: Float32Array;
+  // Tile kind: 0 = crust dark, 1 = crust edge, 2 = molten base, 3 = molten fissure flow, 4 = hot fissure core
+  private readonly tileKind: Uint8Array;
+  private readonly tileGX: Int16Array;
+  private readonly tileGZ: Int16Array;
+  private readonly tileFlowAxis: Uint8Array; // 0 = along X, 1 = along Z
   private readonly blocked: Rect[];
   private bubbleIn = 1.4;
   private sequence = 0;
   private readonly pits: Rect[];
   private readonly canBubble?: (x: number, z: number) => boolean;
+  private lastBeat = -1;
+  private flare = 0;
+  private lastFlareStep = -1;
 
   constructor(
     private pit: Rect,
@@ -194,89 +206,122 @@ export class LiquidCopper {
     const plates = this.pits.flatMap(q => rafts(q));
     this.blocked = [...plates, ...bridges];
 
-    const tilePlans: Array<{ p: Rect; sx0: number; sz0: number; stepX: number; stepZ: number; nx: number; nz: number; crust: number; wallW: number }> = [];
+    const tilePlans: Array<{ p: Rect; sx0: number; sz0: number; stepX: number; stepZ: number; nx: number; nz: number; wallW: number }> = [];
     let total = 0;
     for (const q of this.pits) {
-      const crust = crustOf(q), wallW = wallWOf(q);
+      const wallW = wallWOf(q);
       const sx0 = q.x0 + (allPeers.length > 1 ? 0.02 : wallW * 0.5);
       const sx1 = q.x1 - (allPeers.length > 1 ? 0.02 : wallW * 0.5);
       const sz0 = q.z0 + (allPeers.length > 1 ? 0.02 : wallW * 0.5);
       const sz1 = q.z1 - (allPeers.length > 1 ? 0.02 : wallW * 0.5);
       const sw = Math.max(0.4, sx1 - sx0), sd = Math.max(0.4, sz1 - sz0);
-      // Axis-aligned stepped-voxel tile grid (~0.49m = 7 voxels per tile, crisp & lightweight on WebGL1)
+      // Crisp 0.49m (= 7 voxels) orthogonal voxel tiles
       const nx = Math.max(2, Math.min(48, Math.round(sw / 0.49)));
       const nz = Math.max(2, Math.min(32, Math.round(sd / 0.49)));
-      tilePlans.push({ p: q, sx0, sz0, stepX: sw / nx, stepZ: sd / nz, nx, nz, crust, wallW });
+      tilePlans.push({ p: q, sx0, sz0, stepX: sw / nx, stepZ: sd / nz, nx, nz, wallW });
       total += nx * nz;
     }
 
     this.tileCount = total;
-    this.baseR = new Float32Array(total);
-    this.baseG = new Float32Array(total);
-    this.baseB = new Float32Array(total);
-    this.amp = new Float32Array(total);
-    this.phase = new Float32Array(total);
+    this.tileKind = new Uint8Array(total);
+    this.tileGX = new Int16Array(total);
+    this.tileGZ = new Int16Array(total);
+    this.tileFlowAxis = new Uint8Array(total);
 
     const xyz = new Float32Array(total * 4 * 3);
     const rgb = new Float32Array(total * 4 * 3);
     const indices = total * 4 > 65535 ? new Uint32Array(total * 6) : new Uint16Array(total * 6);
-    const tmpCol = new THREE.Color();
-    const sOffA = (seed % 97) * 0.17, sOffB = ((seed * 7) % 89) * 0.21;
     const inAnyPeer = (x: number, z: number, self: Rect) =>
       allPeers.some(o => o !== self && x > o.x0 - 0.08 && x < o.x1 + 0.08 && z > o.z0 - 0.08 && z < o.z1 + 0.08);
 
+    // Deterministic macro-grid tectonic slag plates (blocky 3x3..5x3 dark crust plates separated by 2-tile glowing orthogonal fissures)
+    const crustAt = (gx: number, gz: number): number => {
+      // Macro cell: 7 tiles wide × 6 tiles deep, brick-staggered every other macro row
+      const mz = Math.floor(gz / 6);
+      const xShift = (mz & 1) ? 3 : 0;
+      const gxS = gx + xShift;
+      const mx = Math.floor(gxS / 7);
+      const lx = ((gxS % 7) + 7) % 7;
+      const lz = ((gz % 6) + 6) % 6;
+      const h0 = hash(mx * 17 + seed, mz * 29 + 3, 41);
+      const h1 = hash(mx * 23 + seed, mz * 13 + 7, 73);
+      // Plate footprint inside the 7×6 macro cell: always leaves >= 2-tile wide orthogonal molten channels around every plate!
+      const pw = h0 < 0.45 ? 4 : 5;
+      const pd = h1 < 0.5 ? 3 : 4;
+      const ox = h0 < 0.35 ? 1 : 2;
+      const oz = 1;
+      const inX = lx >= ox && lx < ox + pw;
+      const inZ = lz >= oz && lz < oz + pd;
+      if (!inX || !inZ) return 0; // open glowing fissure!
+      // Interior vs 1-tile heated bevel rim of the floating dark crust plate
+      const inner = lx > ox && lx < ox + pw - 1 && lz > oz && lz < oz + pd - 1;
+      return inner ? 2 : 1;
+    };
+
     let ti = 0;
     for (const plan of tilePlans) {
-      const { p, sx0, sz0, stepX, stepZ, nx, nz, crust, wallW } = plan;
+      const { p, sx0, sz0, stepX, stepZ, nx, nz } = plan;
+      const spanX = p.x1 - p.x0, spanZ = p.z1 - p.z0;
+      const narrowZ = spanZ < 2.6 && !inAnyPeer((p.x0 + p.x1) * 0.5, p.z0 - 0.25, p) && !inAnyPeer((p.x0 + p.x1) * 0.5, p.z1 + 0.25, p);
       for (let j = 0; j < nz; j++) {
         const z0 = sz0 + j * stepZ, z1 = z0 + stepZ, tz = (z0 + z1) * 0.5;
         for (let i = 0; i < nx; i++) {
           const x0 = sx0 + i * stepX, x1 = x0 + stepX, tx = (x0 + x1) * 0.5;
+          const gx = Math.round(tx / 0.49);
+          const gz = Math.round(tz / 0.49);
+          this.tileGX[ti] = gx;
+          this.tileGZ[ti] = gz;
 
-          // Distance to outer pit rim (ignore edges that adjoin another molten pit so expanded Phase-2 basin flows seamlessly)
+          // Distance to outer solid shore (ignoring internal edges adjoining other molten pits)
           const dW = inAnyPeer(p.x0 - 0.25, tz, p) ? 9 : tx - p.x0;
           const dE = inAnyPeer(p.x1 + 0.25, tz, p) ? 9 : p.x1 - tx;
           const dN = inAnyPeer(tx, p.z0 - 0.25, p) ? 9 : tz - p.z0;
           const dS = inAnyPeer(tx, p.z1 + 0.25, p) ? 9 : p.z1 - tz;
           const edgeD = Math.min(dW, dE, dN, dS);
-          const coolSpan = Math.max(0.42, crust * 1.15);
-          const edgeFactor = Math.max(0, Math.min(1, (edgeD - wallW * 0.6) / coolSpan));
 
-          // Distance to nearest floating slag plate -> hot molten fissure upwelling around dark plates
-          let minRaftD = 99;
-          for (let r = 0; r < plates.length; r++) {
-            const q = plates[r];
-            const dxr = Math.max(q.x0 - tx, 0, tx - q.x1);
-            const dzr = Math.max(q.z0 - tz, 0, tz - q.z1);
-            const dr = Math.hypot(dxr, dzr);
-            if (dr < minRaftD) minRaftD = dr;
-          }
-          const raftGlow = minRaftD > 0.02 && minRaftD < 0.72 ? (1 - minRaftD / 0.72) * 0.34 : 0;
-
-          // Smooth domain-warped meandering magma rivers & hot convection pools (strictly quantized to stepped grid, zero speckle!)
-          const wu = tx * 0.46 + Math.sin(tz * 0.44 + sOffA) * 1.25;
-          const wv = tz * 0.50 + Math.cos(tx * 0.40 + sOffB) * 1.25;
-          const riverA = Math.pow(Math.max(0, 1 - Math.abs(Math.sin(wu * 0.85 + wv * 0.52))), 2.4);
-          const riverB = Math.pow(Math.max(0, 1 - Math.abs(Math.sin(wu * 0.48 - wv * 0.92 + 1.2))), 2.6);
-          const pool = 0.5 + 0.5 * Math.sin(wu * 0.38 - wv * 0.56 + sOffA);
-          const rawHeat = edgeFactor * (0.28 + 0.30 * pool + 0.42 * Math.max(riverA, riverB * 0.85)) + raftGlow * Math.max(0.35, edgeFactor);
-          const heat = Math.max(0, Math.min(1, rawHeat));
-
-          let bandHex = MAGMA_BANDS[0][0], bandAmp = MAGMA_BANDS[0][1];
-          for (let b = 0; b < MAGMA_BANDS.length; b++) {
-            if (heat < MAGMA_BANDS[b][2]) {
-              bandHex = MAGMA_BANDS[b][0];
-              bandAmp = MAGMA_BANDS[b][1];
-              break;
+          let kind = 2; // molten base (dark red-orange)
+          let flowAxis = 0; // along X
+          if (narrowZ) {
+            // Crisp 1-cell Phase-1 trough: clean glowing horizontal flow channel with occasional cooled shore blocks
+            const isEdgeRow = j === 0 || j === nz - 1;
+            const shoreCrust = isEdgeRow && (((gx + 1000) % 5) < 2);
+            if (shoreCrust) kind = 1;
+            else if (!isEdgeRow) kind = 3; // bright orange flow right down the middle of the canal
+            else kind = 2;
+            flowAxis = 0;
+          } else if (edgeD < 0.34) {
+            // Immediate shore edge: cooled dark red-orange rim framing island edges cleanly
+            kind = 2;
+            flowAxis = (Math.min(dN, dS) < Math.min(dW, dE)) ? 0 : 1;
+          } else {
+            const c = crustAt(gx, gz);
+            if (c === 2) {
+              kind = 0; // dark crust plate interior
+            } else if (c === 1) {
+              kind = 1; // dark crust plate heated edge
+            } else {
+              // Glowing fissure between floating crust plates!
+              const mz = Math.floor(gz / 6);
+              const lz = ((gz % 6) + 6) % 6;
+              const gxS = gx + ((mz & 1) ? 3 : 0);
+              const lx = ((gxS % 7) + 7) % 7;
+              const inHorizBand = lz === 0 || lz === 5;
+              const inVertBand = lx === 0 || lx === 6;
+              if (inHorizBand && inVertBand) {
+                kind = 4; // rare glowing gold fissure junction (< 8% area!)
+                flowAxis = 0;
+              } else if (inHorizBand || inVertBand) {
+                kind = 3; // bright orange orthogonal flow band between plates
+                flowAxis = inHorizBand ? 0 : 1;
+              } else {
+                kind = 2; // dark red-orange molten copper margin beside plates
+                flowAxis = spanX >= spanZ ? 0 : 1;
+              }
             }
           }
-          tmpCol.setHex(bandHex);
-          this.baseR[ti] = tmpCol.r;
-          this.baseG[ti] = tmpCol.g;
-          this.baseB[ti] = tmpCol.b;
-          this.amp[ti] = bandAmp;
-          // Out-of-phase convection wave across the bath
-          this.phase[ti] = tx * 0.58 + tz * 0.46 + Math.sin(tx * 0.28 - tz * 0.32 + sOffB) * 1.35;
+
+          this.tileKind[ti] = kind;
+          this.tileFlowAxis[ti] = flowAxis;
 
           const vBase = ti * 4;
           const pOff = vBase * 3;
@@ -285,10 +330,6 @@ export class LiquidCopper {
           xyz[pOff + 6] = x1; xyz[pOff + 7] = COPPER_Y; xyz[pOff + 8] = z1;
           xyz[pOff + 9] = x1; xyz[pOff + 10] = COPPER_Y; xyz[pOff + 11] = z0;
 
-          for (let k = 0; k < 4; k++) {
-            const cOff = (vBase + k) * 3;
-            rgb[cOff] = tmpCol.r; rgb[cOff + 1] = tmpCol.g; rgb[cOff + 2] = tmpCol.b;
-          }
           const iOff = ti * 6;
           indices[iOff] = vBase; indices[iOff + 1] = vBase + 1; indices[iOff + 2] = vBase + 2;
           indices[iOff + 3] = vBase; indices[iOff + 4] = vBase + 2; indices[iOff + 5] = vBase + 3;
@@ -304,18 +345,63 @@ export class LiquidCopper {
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
     this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
     this.mesh.name = opts.name ?? 'moltenSurface';
+    this.paint(0, 0);
   }
 
-  update(time: number, dt: number) {
-    const omega = time * 2 * Math.PI / 2.5;
+  /** Surge the whole molten sea bright orange-gold once (used at the climax of Phase-2 arena collapse!). */
+  triggerFlare(strength = 1.0) {
+    this.flare = Math.max(this.flare, strength);
+    this.lastBeat = -1;
+  }
+
+  private paint(beat: number, flare: number) {
     const arr = this.colors.array as Float32Array;
+    const f = Math.max(0, Math.min(1, flare));
     for (let i = 0; i < this.tileCount; i++) {
-      const wave = Math.sin(omega + this.phase[i]);
-      const k = 0.88 + this.amp[i] * wave;
-      // Slight hot golden shift at peak pulse so veins visibly breathe from deep orange to incandescent gold
-      const r = Math.min(1, this.baseR[i] * k);
-      const g = Math.min(1, this.baseG[i] * (k + Math.max(0, wave) * this.amp[i] * 0.35));
-      const b = Math.min(1, this.baseB[i] * k);
+      const kind = this.tileKind[i];
+      const gx = this.tileGX[i];
+      const gz = this.tileGZ[i];
+      const axis = this.tileFlowAxis[i];
+      // Quantized tile-by-tile drift along orthogonal fissures (stepped beat, zero smooth sine smear!)
+      const coord = axis === 0 ? gx : gz;
+      const drift = (((coord - beat) % 6) + 6) % 6;
+
+      let c: THREE.Color;
+      let boost = 1.0;
+      if (kind === 0) {
+        c = COPPER_PAL.crustDark;
+        boost = 1.0 + f * 0.25;
+      } else if (kind === 1) {
+        c = f > 0.45 ? COPPER_PAL.base : COPPER_PAL.crustEdge;
+        boost = 1.0 + f * 0.3;
+      } else if (kind === 2) {
+        // Wide dark red-orange base; flares to bright orange at climax
+        c = f > 0.35 ? COPPER_PAL.flow : COPPER_PAL.base;
+        boost = 1.0 + f * 0.18;
+      } else if (kind === 3) {
+        // Orthogonal glowing fissure: bright orange bands stepping 1 cell per beat, with rare golden crest (1 of every 6 cells!)
+        if (f > 0.3) {
+          c = drift < 3 ? COPPER_PAL.core : COPPER_PAL.flow;
+          boost = 1.06 + f * 0.16;
+        } else if (drift === 0) {
+          c = COPPER_PAL.core;
+          boost = 1.04;
+        } else if (drift <= 3) {
+          c = COPPER_PAL.flow;
+          boost = 1.0;
+        } else {
+          c = COPPER_PAL.base;
+          boost = 1.04;
+        }
+      } else {
+        // Fissure junction core: golden-to-near-white incandescent spark (< 8% area)
+        c = f > 0.25 ? COPPER_PAL.flareCore : (drift < 3 ? COPPER_PAL.core : COPPER_PAL.flow);
+        boost = f > 0.25 ? 1.18 : 1.08;
+      }
+
+      const r = c.r * boost;
+      const g = c.g * boost;
+      const b = c.b * boost;
       const base = i * 12;
       arr[base] = r; arr[base + 1] = g; arr[base + 2] = b;
       arr[base + 3] = r; arr[base + 4] = g; arr[base + 5] = b;
@@ -323,14 +409,26 @@ export class LiquidCopper {
       arr[base + 9] = r; arr[base + 10] = g; arr[base + 11] = b;
     }
     this.colors.needsUpdate = true;
+  }
+
+  update(time: number, dt: number) {
+    if (this.flare > 0) this.flare = Math.max(0, this.flare - dt * 0.92);
+    // Crisp stepped pixel-beat flow: shifts 1 grid cell every ~0.26s (~3.8 fps)
+    const beat = Math.floor(time * 3.8);
+    const flareStep = Math.round(this.flare * 10);
+    if (beat !== this.lastBeat || flareStep !== this.lastFlareStep) {
+      this.lastBeat = beat;
+      this.lastFlareStep = flareStep;
+      this.paint(beat, this.flare);
+    }
 
     this.bubbleIn -= dt;
     if (this.bubbleIn > 0) return;
     const rnd = () => hash(this.seed, ++this.sequence, 61);
-    this.bubbleIn = 1 + rnd();
+    this.bubbleIn = 1.1 + rnd() * 0.9;
     const p = this.pits[Math.floor(rnd() * this.pits.length) % this.pits.length], w = p.x1 - p.x0, d = p.z1 - p.z0;
     const crust = crustOf(p);
-    const margin = Math.min(crust + 0.45, Math.max(0.22, Math.min(w, d) * 0.36));
+    const margin = Math.min(crust + 0.35, Math.max(0.22, Math.min(w, d) * 0.34));
     const spanX = Math.max(0.05, w - 2 * margin), spanZ = Math.max(0.05, d - 2 * margin);
     const clearPad = Math.min(0.4, Math.min(w, d) * 0.14);
     for (let i = 0; i < 32; i++) {
@@ -339,8 +437,8 @@ export class LiquidCopper {
       if (this.canBubble && !this.canBubble(x, z)) continue;
       if (this.blocked.some(q => x > q.x0 - clearPad && x < q.x1 + clearPad && z > q.z0 - clearPad && z < q.z1 + clearPad)) continue;
       const at = new THREE.Vector3(x, COPPER_Y + 0.05, z);
-      fxRing(at, 0xffac42, 0.38, { life: 0.36, width: 0.2, fill: 0.05 });
-      fxEmbers(at, 0xffbd50, 5, { r: 0.12, up: 1.6, life: 0.55 });
+      fxRing(at, 0xff9a18, 0.38, { life: 0.36, width: 0.2, fill: 0.05 });
+      fxEmbers(at, 0xffb824, 5, { r: 0.12, up: 1.6, life: 0.55 });
       break;
     }
   }

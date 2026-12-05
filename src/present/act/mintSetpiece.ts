@@ -1,11 +1,10 @@
 // 12-05 首领场样板（洛阳铸钱场 · 阎虎）：
-//   1. 大：场中偏北十几米半熔铜人（十二金人：汉代俑平脸巨首 + 锯开暗红流铜的铠甲躯干 + 摊地巨掌，带碰撞与可跳上站立的手掌）+ 铁链
-//   2. 进场亮相镜头：约 2.2 秒低机位过肩俯瞰高台、铜人、高炉与台外三层火城，按任意键可跳过，不黏手
-//   3. 变：阎虎 60% 血转二阶段时约 3.2 秒转场演出——镜头拉高 → 砸断铁链、巨首滚落新掩体位 → 地面 `,` 块由北向南先亮先抖再逐排陷落成四座岛与两道窄石梁，演出期间主角无敌、可跳过、结束必落安全岛
+//   1. 大：场地北边三分之一（北栏杆前）横卧十五米半熔汉代十二金人——歪斜的平顶冠雕塑巨首 + 宽肩交领札甲躯干 + 锯开流铜的暗红发光腰口 + 伸出的铠甲巨臂与五指分开的朝上巨掌（主角可跳站掌心）+ 正交锚定铁链
+//   2. 进场亮相镜头：约 2.25 秒低机位过肩俯瞰高台、铜人、高炉与台外三层火城，按任意键可跳过，不黏手
+//   3. 变：阎虎 60% 血转二阶段时约 3.65 秒转场演出——镜头拉高 → 砸断铁链、巨首滚落南岛新掩体位 → 地面 `,` 块由北向南先亮白边轻抖、再化为有厚度的深灰石板翻滚沉入熔铜并溅起橙色方块 → 全部塌完时铜水整片亮起一次、热浪把余烬方块往上吹、镜头停半拍再回战斗视角
 import * as THREE from 'three';
 import { V3 } from '../engine/world';
-import { VoxWorld, voxToon } from '../look/voxkit';
-import { CELL } from '../bestiary/kit';
+import { VoxWorld } from '../look/voxkit';
 import { MAP_CELL } from '../asm/roomMaps';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { LY } from '../asm/luoyang/ly_kit';
@@ -17,9 +16,29 @@ import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { TUNE } from './tune';
 
-const COL_VOX = 0.14; // 2x stage voxel (14cm) — monumental Han bronze sculpture, crisp bevels, low tri count
-const HEAD_START = new THREE.Vector3(3.55, 0, -8.35);
-const HEAD_END = new THREE.Vector3(3.05, 0, 8.65);
+const COL_VOX = 0.12; // 12cm monumental Han bronze sculpture voxel: crisp facial steps, lamellar armor, and 5 articulated fingers
+const BODY_POS = new THREE.Vector3(-0.8, 0, -14.8);
+const HEAD_START = new THREE.Vector3(4.85, 0, -14.75);
+const HEAD_END = new THREE.Vector3(3.45, 0, 10.2);
+
+// Dark antique bronze palette (deep brown-green body, one lit bronze top step, verdigris/near-black crevices, fire-baked orange side — zero khaki stripes!)
+const BZ = {
+  deep:    0x161e1a, // near-black deep shadows, closed eye slits, armor undercuts
+  patina:  0x244238, // verdigris bronze oxidation in recessed grooves & back faces
+  dark:    0x29342c, // shaded dark antique bronze
+  body:    0x39463b, // primary dark antique bronze (deep brown-green)
+  lit:     0x646b50, // upward-facing lit bronze step
+  bright:  0x7c7d5a, // burnished bronze top bevel / ridge / knuckle highlight
+  trim:    0x8a7044, // cast bronze belt buckle / crown hairpin / fillet
+  baked:   0x6d3c1c, // fire-baked bronze flank facing the molten trench
+  bakedL:  0x9a541e, // hot orange-lit bronze edge facing molten copper
+  cut0:    0x56220c, // charred bronze rim at the sawn waist
+  cut1:    0xd86008, // glowing dark red-orange molten cut
+  cut2:    0xf6880a, // bright molten orange flow
+  cut3:    0xffc82a, // incandescent golden molten core
+};
+
+const SLAB_SPLASH = [0xd86008, 0xf6880a, 0xffc628];
 
 export interface MintHost {
   root: THREE.Object3D;
@@ -32,6 +51,7 @@ export interface MintHost {
   placeHeroSafe: (x: number, z: number) => void;
   bossPos: () => THREE.Vector3 | null;
   setHeroInv: (s: number) => void;
+  flareCopper?: (strength?: number) => void;
 }
 
 export interface MintCam {
@@ -42,8 +62,8 @@ export interface MintCam {
 
 const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
 
-/** Build a merged VoxWorld into a single Group (typically 1 solid mesh + 1 optional glow mesh). */
-function finishVox(w: VoxWorld, glowStrength = 1.55): THREE.Group {
+/** Build a merged VoxWorld into a single Group (1 solid mesh + 1 optional glow mesh). */
+function finishVox(w: VoxWorld, glowStrength = 1.45): THREE.Group {
   const g = new THREE.Group();
   for (const m of w.build({ glow: glowStrength })) {
     m.castShadow = true;
@@ -55,149 +75,274 @@ function finishVox(w: VoxWorld, glowStrength = 1.55): THREE.Group {
   return g;
 }
 
-/** Build the fallen half-melted bronze colossus torso + outstretched jumpable hand + furnace anchor chain. */
+/** Build the monumental reclining Han bronze colossus:
+ *  broad shoulders -> cross-collar robe -> two-tone lamellar armor torso -> glowing sawn melted waist ->
+ *  outstretched armored arm + giant upward-facing open palm with 5 separated segmented fingers! */
 function buildTorsoAndHand(): THREE.Group {
   const w = new VoxWorld(COL_VOX, true);
   const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
     w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
   };
-  // Local origin sits at world (-1.0, 0, -8.2); 1 unit = 0.14m
-  // 1) Armored Han bronze chest & torso lying on its back (x = -20..+18 => 5.3m, z = -9..+9 => 2.5m, y = 0..16 => 2.24m)
-  bx(-18, 0, -8, 16, 12, 8, LY.bronze);
-  bx(-16, 13, -7, 15, 15, 7, LY.bronzeL);
-  bx(-18, 0, -8, 16, 2, 8, LY.bronzeD);
-  // Crisp horizontal Han lamellar armor plate bands (横平竖直铠甲纹)
-  for (let x = -12; x <= 12; x += 4) {
-    bx(x, 1, -9, x + 2, 13, -8, LY.bronzeD);
-    bx(x, 1, 8, x + 2, 13, 9, LY.bronzeD);
-    bx(x, 15, -7, x + 1, 16, 7, LY.bronzeD);
+
+  // ================================================================ 1. Severed Neck Collar & Broad Stepped Han Shoulders (x = +14..+38)
+  // Neck stump connecting visually toward the giant tilted head at east (+X)
+  bx(31, 2, -6, 37, 13, 6, BZ.dark);
+  bx(32, 14, -5, 36, 14, 5, BZ.lit);
+  bx(31, 0, -6, 37, 2, 6, BZ.deep);
+  // Fresh glowing saw-cut lip on the severed neck collar facing the head
+  bx(38, 3, -5, 38, 12, 5, BZ.cut0);
+  bx(38, 4, -4, 38, 11, 4, BZ.cut1, 1);
+  bx(38, 6, -2, 38, 9, 2, BZ.cut2, 1);
+
+  // Broad stepped shoulder mass (宽肩, z = -15..+15 => 3.6m shoulder breadth!)
+  bx(14, 0, -14, 32, 14, 14, BZ.body);
+  bx(14, 0, -14, 32, 2, 14, BZ.deep);
+  bx(15, 15, -13, 31, 16, 13, BZ.lit);
+  // Layered north (-Z) and south (+Z) bronze shoulder pauldrons (披膊)
+  bx(16, 2, -17, 30, 12, -14, BZ.dark);
+  bx(17, 13, -16, 29, 14, -14, BZ.lit);
+  bx(18, 4, -18, 28, 10, -17, BZ.patina);
+  // South shoulder (warm fire-baked edge facing the molten canal, leads directly into the outstretched arm!)
+  bx(16, 2, 14, 30, 13, 17, BZ.body);
+  bx(16, 2, 16, 30, 6, 17, BZ.baked);
+  bx(17, 14, 14, 29, 15, 16, BZ.lit);
+
+  // ================================================================ 2. Cross-Collar Han Lapel (交领右衽) on Upper Chest (x = +12..+32)
+  // Recessed dark inner robe triangle + stepped orthogonal left-over-right bronze lapel bands
+  bx(24, 16, -5, 31, 17, 5, BZ.patina);
+  // North lapel folding toward south-west (pure orthogonal stepped bands!)
+  bx(26, 17, -11, 31, 18, -4, BZ.dark);
+  bx(22, 17, -9, 27, 18, -1, BZ.dark);
+  bx(17, 17, -6, 23, 18, 2, BZ.dark);
+  bx(26, 18, -11, 31, 18, -9, BZ.bright); // bright collar trim
+  bx(22, 18, -9, 27, 18, -7, BZ.bright);
+  bx(17, 18, -6, 23, 18, -4, BZ.bright);
+  // South lapel crossing underneath cleanly
+  bx(26, 17, 4, 31, 18, 11, BZ.body);
+  bx(22, 17, 1, 27, 18, 9, BZ.body);
+  bx(26, 18, 9, 31, 18, 11, BZ.bright);
+  bx(22, 18, 7, 27, 18, 9, BZ.bright);
+  // Chest breastplate bosses
+  bx(16, 16, -11, 21, 17, -7, BZ.lit);
+  bx(16, 16, 7, 21, 17, 11, BZ.lit);
+
+  // ================================================================ 3. Han Lamellar Armor Torso (札甲: two-tone stepped horizontal-vertical plates!)
+  // Main torso core (x = -17..+15, z = -11..+11, y = 0..16)
+  bx(-17, 0, -11, 15, 14, 11, BZ.dark);
+  bx(-17, 0, -11, 15, 2, 11, BZ.deep);
+  bx(-16, 14, -10, 14, 15, 10, BZ.body);
+  // Five distinct rows of chunky rectangular lamellar armor plates (每片有上亮下暗两个色阶, zero khaki stripes!)
+  const plateCols = [10, 4, -2, -8, -14];
+  for (const px of plateCols) {
+    // Top face lamellar plates (5 plates side-by-side across z = -10..+10)
+    for (let pz = -10; pz <= 6; pz += 4) {
+      bx(px, 16, pz, px + 3, 16, pz + 3, BZ.body);     // plate body
+      bx(px + 2, 17, pz, px + 3, 17, pz + 3, BZ.lit);  // upper lit bevel of each plate
+      bx(px, 15, pz, px, 16, pz + 3, BZ.patina);       // shadowed recessed overlap seam
+    }
+    // South flank lamellar plates (facing camera & catching orange molten bounce!)
+    bx(px, 4, 11, px + 3, 13, 12, BZ.body);
+    bx(px + 2, 5, 12, px + 3, 13, 12, BZ.lit);
+    bx(px, 3, 11, px + 3, 5, 12, BZ.baked);            // fire-baked lower flank
+    bx(px, 4, 11, px, 13, 12, BZ.deep);
+    // North flank lamellar plates (deep verdigris patina shadow)
+    bx(px, 4, -12, px + 3, 13, -11, BZ.dark);
+    bx(px, 4, -12, px, 13, -11, BZ.patina);
   }
-  // Broad imperial bronze shoulder pauldrons & neck collar (east end x = +12..+19)
-  bx(8, 2, -11, 17, 14, -8, LY.bronze);
-  bx(9, 15, -10, 16, 15, -8, LY.bronzeL);
-  bx(8, 2, 8, 17, 14, 11, LY.bronze);
-  bx(9, 15, 8, 16, 15, 10, LY.bronzeL);
-  bx(16, 3, -5, 19, 12, 5, LY.bronzeD);
-  // Bright newly hacked copper cut surface on the severed neck collar
-  bx(19, 4, -4, 19, 11, 4, LY.copperL);
-  bx(19, 5, -3, 19, 10, 3, LY.ember, 1);
+  // Heavy imperial waist belt & square cast-bronze buckle (x = -11..-7)
+  bx(-11, 2, -12, -8, 17, 12, BZ.dark);
+  bx(-10, 17, -11, -9, 18, 11, BZ.trim);
+  bx(-11, 17, -3, -8, 19, 3, BZ.trim);
+  bx(-10, 19, -2, -9, 19, 2, BZ.bright);
 
-  // Heavy bronze waist belt & rectangular buckle
-  bx(-8, 1, -9, -5, 16, 9, LY.copperD);
-  bx(-7, 15, -3, -6, 17, 3, LY.copperL);
+  // ================================================================ 4. Sawn-Off Half-Melted West Waist & Dripping Copper Runoff (x = -27..-17)
+  // Stepped jagged cut cross-section glowing dark red-orange -> bright orange -> molten gold!
+  bx(-22, 0, -10, -17, 12, 10, BZ.cut0);
+  bx(-25, 0, -9, -21, 9, 9, BZ.baked);
+  bx(-26, 0, -8, -22, 7, 8, BZ.cut1, 1);
+  bx(-27, 1, -6, -23, 6, 6, BZ.cut2, 1);
+  bx(-26, 2, -3, -24, 5, 3, BZ.cut3, 1);
+  // Slagged molten copper spilling from the cut onto the stone deck toward the molten trench (+Z)
+  bx(-25, 0, 8, -18, 4, 13, BZ.cut1, 1);
+  bx(-24, 1, 9, -19, 3, 14, BZ.cut2, 1);
+  bx(-23, 0, 13, -20, 1, 18, BZ.cut2, 1);
+  bx(-22, 1, 11, -21, 2, 15, BZ.cut3, 1);
+  // Secondary molten copper stream trickling off the melted waist edge
+  bx(-16, 0, 11, -13, 2, 15, BZ.cut1, 1);
+  bx(-15, 0, 12, -14, 1, 17, BZ.cut2, 1);
 
-  // 2) Sawn-open half-melted west waist (x = -26..-18): dark crimson -> bright molten orange cut face + vertical dripping copper cascades!
-  bx(-24, 0, -7, -18, 10, 7, LY.copperD);
-  bx(-25, 0, -6, -19, 7, 6, 0x8a2408);
-  bx(-25, 1, -5, -20, 8, 5, 0xe85a0c, 1);
-  bx(-24, 2, -3, -21, 6, 3, 0xff8c18, 1);
-  bx(-23, 3, -2, -22, 5, 2, 0xffbe38, 1);
-  // Chunky molten copper cascades pouring straight down the torso's south flank into the molten edge (zero floating sticks when r6 collapses!)
-  bx(-21, 0, 6, -15, 3, 9, 0xa83208, 1);
-  bx(-20, 1, 7, -16, 4, 9, 0xf07210, 1);
-  bx(-19, -5, 9, -16, 2, 10, 0xf88214, 1);
-  bx(-18, -5, 9, -17, 1, 10, 0xffbc34, 1);
-  bx(-10, 0, 7, -6, 2, 9, 0xc4420a, 1);
-  bx(-9, -5, 9, -7, 1, 10, 0xf47a12, 1);
+  // ================================================================ 5. Outstretched Armored Arm + Giant Upward-Facing Open 5-Fingered Hand!
+  // Extends continuously from the south shoulder (x = +18, z = +15) out west-southwest to the giant open palm (x = -46..-28, z = +15..+28)!
+  // Upper arm (armored sleeve descending from south shoulder)
+  bx(2, 0, 14, 21, 10, 21, BZ.body);
+  bx(2, 0, 14, 21, 2, 21, BZ.deep);
+  bx(4, 11, 15, 20, 12, 20, BZ.lit);
+  bx(3, 2, 20, 20, 5, 21, BZ.baked); // warm fire-lit outer arm edge
+  // Stepped lamellar arm cuff bands
+  for (const ax of [16, 10, 4]) {
+    bx(ax, 3, 14, ax + 1, 12, 21, BZ.patina);
+  }
+  // Elbow joint turning smoothly into the outstretched forearm
+  bx(-4, 0, 15, 4, 9, 23, BZ.dark);
+  bx(-3, 10, 16, 3, 10, 22, BZ.lit);
+  // Forearm & wide flared wrist bracer cuff (x = -29..-4, z = +16..+25)
+  bx(-26, 0, 16, -4, 7, 24, BZ.body);
+  bx(-26, 0, 16, -4, 1, 24, BZ.deep);
+  bx(-25, 8, 17, -5, 9, 23, BZ.lit);
+  bx(-25, 2, 23, -5, 4, 24, BZ.baked);
+  // Heavy flared bronze wrist bracer
+  bx(-30, 0, 15, -26, 8, 25, BZ.dark);
+  bx(-29, 9, 16, -27, 9, 24, BZ.trim);
+  bx(-29, 2, 24, -27, 5, 25, BZ.bakedL);
 
-  // 3) Outstretched Giant Bronze Hand lying flat on the west flagstones (local x = -52..-25 => world x = -8.3..-4.5, y = 0..8 => 0.7..1.12m)
-  // Armored forearm & wrist cuff connecting west of melted waist
-  bx(-31, 0, -5, -24, 7, 5, LY.bronze);
-  bx(-31, 8, -4, -24, 8, 4, LY.bronzeL);
-  bx(-32, 0, -6, -30, 8, 6, LY.copperD); // wrist bracer cuff
-  // Broad flat bronze palm (y = 0..4 => 0.70m — Liu Bai can jump straight onto the giant palm!)
-  bx(-43, 0, -6, -32, 4, 6, LY.bronze);
-  bx(-42, 4, -5, -33, 4, 5, LY.bronzeL);
-  bx(-42, 0, -6, -32, 1, 6, LY.bronzeD);
-  // Five chunky articulated rectangular bronze fingers & splayed thumb (pure orthogonal blocks!)
-  // Thumb reaching south-west
-  bx(-42, 0, 6, -36, 4, 10, LY.bronze);
-  bx(-46, 0, 8, -41, 5, 11, LY.bronzeL);
-  bx(-47, 1, 9, -46, 4, 11, LY.copper);
-  // Four splayed fingers reaching west, gently cupped upward at fingertips
-  const fingers: Array<[number, number, number]> = [
-    [-51, -6, 6], // index
-    [-53, -2, 7], // middle
-    [-52, 2, 6],  // ring
-    [-49, 5, 5],  // pinky
+  // Giant Upward-Facing Open Palm (掌心朝上摊着, x = -47..-30, z = +14..+28, y = 0..5 => 2.16m × 1.80m flat palm at y = 0.60m!)
+  bx(-47, 0, 14, -30, 4, 28, BZ.body);
+  bx(-47, 0, 14, -30, 1, 28, BZ.deep);
+  // Raised heel-of-hand & thumb mound framing a slightly recessed dark palm center (reads unmistakably as an open upward palm!)
+  bx(-35, 5, 15, -30, 5, 27, BZ.lit);     // heel of palm
+  bx(-43, 5, 23, -33, 5, 28, BZ.lit);     // thenar thumb pad
+  bx(-47, 5, 14, -44, 5, 27, BZ.lit);     // knuckle ridge across base of 4 fingers
+  bx(-43, 4, 16, -36, 4, 23, BZ.dark);    // recessed palm hollow
+  bx(-42, 4, 19, -37, 4, 20, BZ.patina);  // palm crease shadow
+  bx(-47, 1, 27, -30, 3, 28, BZ.bakedL);  // fire-lit south edge of palm
+
+  // Five Distinct Separated Segmented Fingers (五根分开的手指，指节分段，掌心朝上微微勾起！)
+  // Thumb extending south-southeast (+Z) with 2 distinct phalanges + upward curved tip
+  bx(-37, 0, 29, -31, 4, 34, BZ.body);
+  bx(-36, 5, 29, -32, 5, 33, BZ.lit);
+  bx(-37, 3, 34, -31, 4, 34, BZ.deep);    // thumb knuckle crease
+  bx(-38, 1, 35, -32, 5, 39, BZ.body);
+  bx(-37, 6, 36, -33, 6, 39, BZ.bright);  // cupped thumb tip catching light
+  bx(-38, 1, 38, -32, 4, 39, BZ.bakedL);
+
+  // Four separated splayed fingers extending west (-X), 2-voxel open gap between every finger!
+  // Each finger: proximal phalanx -> knuckle groove -> middle phalanx -> knuckle groove -> upturned distal fingertip!
+  const fingers: ReadonlyArray<readonly [number, number, number]> = [
+    [25, 16, 6], // Index  (z = 25..27, length 16)
+    [20, 19, 7], // Middle (z = 20..22, length 19 — longest!)
+    [15, 17, 6], // Ring   (z = 15..17, length 17)
+    [10, 13, 5], // Pinky  (z = 10..12, length 13)
   ];
-  for (const [fx0, fz, tipH] of fingers) {
-    bx(fx0 + 3, 0, fz, -43, 4, fz + 2, LY.bronze);
-    bx(fx0 + 3, 4, fz, -43, 4, fz + 2, LY.bronzeL);
-    bx(fx0, 1, fz, fx0 + 3, tipH, fz + 2, LY.bronze);
-    bx(fx0, tipH, fz, fx0 + 2, tipH, fz + 2, LY.copperL); // bright copper knuckle/nail catch
+  for (const [fz, len, tipTop] of fingers) {
+    const p1 = -48 - Math.round(len * 0.38);
+    const p2 = -48 - Math.round(len * 0.72);
+    const p3 = -48 - len;
+    // Proximal phalanx
+    bx(p1, 0, fz, -48, 4, fz + 2, BZ.body);
+    bx(p1 + 1, 4, fz, -48, 4, fz + 2, BZ.lit);
+    bx(p1, 3, fz, p1, 4, fz + 2, BZ.deep); // 1st knuckle groove
+    // Middle phalanx (slightly cupped up)
+    bx(p2, 1, fz, p1 - 1, 5, fz + 2, BZ.body);
+    bx(p2 + 1, 5, fz, p1 - 1, 5, fz + 2, BZ.lit);
+    bx(p2, 4, fz, p2, 5, fz + 2, BZ.deep); // 2nd knuckle groove
+    // Distal phalanx + upturned fingertip catching highlight
+    bx(p3, 2, fz, p2 - 1, tipTop, fz + 2, BZ.body);
+    bx(p3, tipTop, fz, p2 - 1, tipTop, fz + 2, BZ.bright);
+    if (fz >= 24) bx(p3, 2, fz + 2, -48, 3, fz + 2, BZ.baked); // warm fire catch on southmost index finger
   }
 
-  // 4) Heavy stone plinth chocks wedged under the fallen torso so it reads solidly grounded
-  bx(-15, 0, -10, -8, 3, -8, LY.stoneD);
-  bx(4, 0, 8, 12, 3, 10, LY.stoneD);
+  // Heavy dark-slate stone chock blocks wedged cleanly under the fallen shoulders so the colossus sits grounded
+  bx(14, 0, -17, 22, 3, -14, 0x2a3038);
+  bx(-8, 0, -14, 2, 3, -11, 0x2a3038);
 
-  const g = finishVox(w, 1.55);
-  g.position.set(-1.0, 0, -8.2);
+  const g = finishVox(w, 1.45);
+  g.position.copy(BODY_POS);
   g.name = 'mintColossusBody';
   return g;
 }
 
-/** Build the movable 3.36m-tall flat-faced Han Bronze Warrior Head (centered on its rolling pivot at y = 1.45m). */
+/** Build the movable 3.36m-tall sculpted Han Bronze Warrior Head:
+ *  flat-top imperial crown (平顶冠), stepped forehead, overhanging brow ridge (眉弓), closed eye slits (闭着的横缝),
+ *  stepped cheekbones (颧骨), proud nose bridge (鼻梁), recessed tapered jaw/chin (下巴收进去), and long flat Han ears! */
 function buildColossusHead(): THREE.Group {
   const w = new VoxWorld(COL_VOX, true);
   const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
     w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
   };
-  // Local coords shifted by yOff = -10 so pivot (0,0,0) sits near the head's center of mass (~1.40m above ground)!
-  const Y = -10;
-  // Severed neck collar & glowing freshly-cut molten copper underside (y = 0..3)
-  bx(-6, Y + 0, -5, 6, Y + 2, 5, LY.copperD);
-  bx(-5, Y + 0, -4, 5, Y + 1, 4, 0xb83812, 1);
-  bx(-3, Y + 0, -2, 3, Y + 0, 2, LY.molten, 1);
+  const Y = -12; // center of mass near y = 1.44m
 
-  // Heavy square Han jaw & chin (y = 3..6)
-  bx(-7, Y + 3, -6, 7, Y + 6, 7, LY.bronze);
-  bx(-7, Y + 3, -6, 7, Y + 4, 7, LY.bronzeD);
+  // 1) Severed neck base & glowing molten underside (y = 0..3)
+  bx(-6, Y + 0, -5, 6, Y + 2, 5, BZ.cut0);
+  bx(-5, Y + 0, -4, 5, Y + 1, 4, BZ.cut1, 1);
+  bx(-3, Y + 0, -2, 3, Y + 0, 2, BZ.cut2, 1);
 
-  // Broad flat rectangular Han terracotta-warrior head block (y = 6..18, facing +Z!)
-  bx(-8, Y + 6, -7, 8, Y + 18, 7, LY.bronze);
-  bx(-7, Y + 18, -6, 7, Y + 19, 6, LY.bronzeL); // crown of skull
-  // Flat front face plane (+Z = 8): authentic stoic flat Han terracotta/bronze warrior figurine face!
-  bx(-6, Y + 5, 7, 6, Y + 17, 8, LY.bronzeL);
-  // Stern thin horizontal mouth crease + subtle chin ridge (dignified Qin/Han colossus, never goofy open box!)
-  bx(-3, Y + 7, 8, 3, Y + 7, 8, LY.bronzeD);
-  bx(-2, Y + 6, 8, 2, Y + 6, 8, LY.bronze);
-  // Straight blocky Han nose bridge
-  bx(-1, Y + 9, 8, 1, Y + 14, 9, LY.bronzeL);
-  bx(-1, Y + 9, 9, 1, Y + 10, 9, LY.bronzeD);
-  // Stern overhanging rectangular brow ridge & deeply shadowed eye sockets
-  bx(-6, Y + 15, 8, 6, Y + 16, 9, LY.bronze);
-  bx(-6, Y + 16, 8, 6, Y + 16, 9, LY.bronzeL);
-  bx(-5, Y + 13, 8, -2, Y + 14, 8, 0x1e2a24); // left shadow eye
-  bx(2, Y + 13, 8, 5, Y + 14, 8, 0x1e2a24);   // right shadow eye
-  // Freshly hacked bright copper battle-gouge across right cheek
-  bx(3, Y + 10, 8, 6, Y + 10, 8, LY.copperL);
-  bx(4, Y + 11, 8, 6, Y + 11, 8, LY.copper);
-  // Square Han ears on west/east flanks
-  bx(-9, Y + 9, -2, -8, Y + 15, 2, LY.bronzeD);
-  bx(8, Y + 9, -2, 9, Y + 15, 2, LY.bronzeD);
+  // 2) Tapered recessed chin & jaw (下巴收进去, y = 3..8)
+  bx(-5, Y + 3, -5, 5, Y + 5, 5, BZ.dark);       // recessed lower chin block
+  bx(-4, Y + 3, 5, 4, Y + 4, 6, BZ.deep);        // shadow tucked under chin
+  bx(-6, Y + 5, -6, 6, Y + 7, 6, BZ.body);       // lower jaw stepping out
+  bx(-3, Y + 5, 6, 3, Y + 7, 7, BZ.lit);         // sculpted chin prominence
+  bx(-7, Y + 7, -6, 7, Y + 9, 6, BZ.body);       // mid jaw
 
-  // Monumental Han imperial topknot & warrior crown (束发冠, y = 19..24 => total height 24 * 0.14 = 3.36m!)
-  bx(-7, Y + 18, -6, 7, Y + 19, 7, LY.bronzeD); // dark oxidized bronze crown base
-  bx(-7, Y + 18, 7, 7, Y + 18, 7, LY.copper);    // subtle copper brow band
-  bx(-4, Y + 20, -4, 4, Y + 23, 4, LY.bronzeD);
-  bx(-3, Y + 24, -3, 3, Y + 24, 3, LY.bronzeL);
-  bx(-5, Y + 21, -1, 5, Y + 22, 1, LY.copperL);  // horizontal bronze hairpin bar
+  // 3) Main sculpted cranium mass (y = 9..20)
+  bx(-8, Y + 9, -8, 8, Y + 20, 6, BZ.body);
+  bx(-8, Y + 9, -8, 8, Y + 20, -6, BZ.dark);     // shaded back of skull
+  bx(-7, Y + 20, -7, 7, Y + 21, 6, BZ.lit);      // upper skull crown
+  // Warm fire-baked bronze on south-west lower cheek catching the molten copper
+  bx(-8, Y + 7, 2, -7, Y + 13, 6, BZ.baked);
 
-  const inner = finishVox(w, 1.4);
+  // 4) Multi-tiered Han facial planes (facing +Z, y = 8..20)
+  // Recessed cheek base plane
+  bx(-6, Y + 8, 6, 6, Y + 19, 7, BZ.body);
+  // Somber closed mouth crease + sculpted upper/lower lips
+  bx(-3, Y + 9, 7, 3, Y + 9, 7, BZ.deep);        // mouth slit
+  bx(-2, Y + 8, 7, 2, Y + 8, 8, BZ.dark);        // lower lip shadow
+  bx(-3, Y + 10, 7, 3, Y + 10, 8, BZ.lit);       // upper lip / philtrum plane
+  // Sculpted projecting cheekbones (颧骨) — stepped out to z = 8 with lit top bevel & shaded lower hollow!
+  bx(-7, Y + 11, 7, -3, Y + 13, 8, BZ.lit);
+  bx(3, Y + 11, 7, 7, Y + 13, 8, BZ.lit);
+  bx(-7, Y + 10, 7, -4, Y + 10, 7, BZ.patina);   // hollow under left cheekbone
+  bx(4, Y + 10, 7, 7, Y + 10, 7, BZ.patina);     // hollow under right cheekbone
+  // Proud stepped Han nose bridge (鼻梁) projecting 2 full voxel steps out (z = 8..9)!
+  bx(-2, Y + 11, 8, 2, Y + 12, 8, BZ.body);      // nostrils / alae
+  bx(-1, Y + 11, 8, 1, Y + 16, 9, BZ.lit);       // nose bridge body
+  bx(-1, Y + 12, 9, 1, Y + 16, 9, BZ.bright);    // crisp nose ridge highlight
+  bx(-1, Y + 11, 9, 1, Y + 11, 9, BZ.deep);      // shadow under nose tip
+  // Deeply recessed eye sockets + TWO CLOSED HORIZONTAL EYE SLITS (闭着的横缝) + sculpted upper eyelids!
+  bx(-6, Y + 14, 7, -2, Y + 15, 7, BZ.dark);     // left eye socket recess
+  bx(2, Y + 14, 7, 6, Y + 15, 7, BZ.dark);       // right eye socket recess
+  bx(-6, Y + 14, 7, -2, Y + 14, 7, BZ.deep);     // left closed horizontal eye slit
+  bx(2, Y + 14, 7, 6, Y + 14, 7, BZ.deep);       // right closed horizontal eye slit
+  bx(-6, Y + 15, 8, -2, Y + 15, 8, BZ.lit);      // left closed upper eyelid step
+  bx(2, Y + 15, 8, 6, Y + 15, 8, BZ.lit);        // right closed upper eyelid step
+  // Strong overhanging stepped brow ridge (眉弓) casting shadow over the closed eyes!
+  bx(-7, Y + 16, 7, 7, Y + 17, 9, BZ.body);
+  bx(-7, Y + 17, 8, 7, Y + 17, 9, BZ.bright);    // bright top bevel of brow ridge
+  bx(-7, Y + 16, 9, 7, Y + 16, 9, BZ.dark);      // underside overhang
+  // Broad stepped forehead (额) receding cleanly above the brow ridge
+  bx(-7, Y + 18, 7, 7, Y + 20, 8, BZ.lit);
+  bx(-6, Y + 20, 7, 6, Y + 20, 8, BZ.bright);
+  // Long rectangular Han ears attached symmetrically to both sides (贴在两侧的长块耳朵)
+  bx(-10, Y + 10, -2, -9, Y + 17, 2, BZ.dark);
+  bx(-10, Y + 11, -1, -10, Y + 16, 1, BZ.patina);
+  bx(-9, Y + 17, -2, -9, Y + 17, 2, BZ.lit);
+  bx(9, Y + 10, -2, 10, Y + 17, 2, BZ.dark);
+  bx(10, Y + 11, -1, 10, Y + 16, 1, BZ.patina);
+  bx(9, Y + 17, -2, 9, Y + 17, 2, BZ.lit);
+
+  // 5) Han Imperial Flat-Top Crown & Topknot (平顶冠 / 束发冠, y = 21..27 => total height 28 * 0.12 = 3.36m!)
+  bx(-8, Y + 21, -7, 8, Y + 22, 7, BZ.dark);     // dark hairband crown base
+  bx(-8, Y + 21, 7, 8, Y + 21, 7, BZ.trim);      // cast-bronze brow fillet band
+  bx(-5, Y + 23, -5, 5, Y + 25, 5, BZ.dark);     // topknot core
+  bx(-5, Y + 23, -5, 5, Y + 24, -5, BZ.patina);
+  // Flat-top Han ceremonial mortarboard cap (平顶冠) + horizontal bronze hairpin (笄)
+  bx(-6, Y + 26, -6, 6, Y + 27, 6, BZ.body);
+  bx(-6, Y + 27, -6, 6, Y + 27, 6, BZ.bright);
+  bx(-7, Y + 24, -1, 7, Y + 24, 1, BZ.trim);     // protruding hairpin bar
+
+  const inner = finishVox(w, 1.35);
   const pivot = new THREE.Group();
   pivot.name = 'mintColossusHead';
   pivot.add(inner);
-  pivot.position.set(HEAD_START.x, 1.40, HEAD_START.z);
-  pivot.rotation.set(0.08, -0.34, 0.05);
+  pivot.position.set(HEAD_START.x, 1.44, HEAD_START.z);
+  // Tilted to one side (头朝一侧歪着) so the sculpted face reads dramatically from the 35° battle camera!
+  pivot.rotation.set(0.14, -0.36, 0.24);
   return pivot;
 }
 
-/** Build chunky orthogonal voxel iron chains between pairs of world points (1 single draw call). */
+/** Build chunky axis-aligned forged iron chains (zero diagonal staircase jaggies!) in 1 draw call. */
 function buildChainsMesh(chords: Array<[THREE.Vector3, THREE.Vector3, number]>): THREE.Mesh {
   const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
-  const cA = new THREE.Color(0x5c5b66), cB = new THREE.Color(0x8a8996);
+  const cA = new THREE.Color(0x3a3e48), cB = new THREE.Color(0x5d6472);
   const addBox = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, bright: boolean) => {
     const c = bright ? cB : cA;
     const x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
@@ -220,15 +365,18 @@ function buildChainsMesh(chords: Array<[THREE.Vector3, THREE.Vector3, number]>):
     }
   };
   for (const [a, b, sag] of chords) {
-    const dist = a.distanceTo(b), steps = Math.max(8, Math.round(dist / 0.34));
+    const dist = a.distanceTo(b), steps = Math.max(6, Math.round(dist / 0.32));
+    const alongX = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const x = a.x + (b.x - a.x) * t;
       const z = a.z + (b.z - a.z) * t;
       const y = a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * sag;
-      // Chunky alternating horizontal / vertical forged iron chain links
       const horiz = (i & 1) === 0;
-      addBox(x, y, z, horiz ? 0.22 : 0.13, horiz ? 0.13 : 0.22, horiz ? 0.22 : 0.14, (i & 1) === 0);
+      const lx = alongX ? 0.20 : (horiz ? 0.16 : 0.10);
+      const lz = alongX ? (horiz ? 0.16 : 0.10) : 0.20;
+      const ly = horiz ? 0.10 : 0.18;
+      addBox(x, y, z, lx, ly, lz, horiz);
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -243,11 +391,12 @@ function buildChainsMesh(chords: Array<[THREE.Vector3, THREE.Vector3, number]>):
   return mesh;
 }
 
-/** Build ONE merged flagstone cover mesh for all Phase-1 collapsible `,` cells (only +1 draw call in Phase 1!). */
+/** Build ONE merged cool dark-slate flagstone cover mesh for all Phase-1 collapsible `,` cells (only +1 draw call in Phase 1!). */
 function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   if (!rects.length) return null;
   const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [];
-  const cTop = new THREE.Color(0x64584e), cJoint = new THREE.Color(0x584d44), cCrack = new THREE.Color(0x3a2f2a), cSide = new THREE.Color(0x453b35);
+  // Cool dark slate-gray flagstones matching ly_mint floor with very subtle seam contrast
+  const cTop = new THREE.Color(0x424952), cAlt = new THREE.Color(0x3c424b), cCrack = new THREE.Color(0x282d34), cSide = new THREE.Color(0x2d333b);
   const pushQuad = (
     p0: [number, number, number], p1: [number, number, number], p2: [number, number, number], p3: [number, number, number],
     n: [number, number, number], c: THREE.Color,
@@ -256,21 +405,18 @@ function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
     for (const p of [p0, p1, p2, p3]) { pos.push(p[0], p[1], p[2]); nrm.push(n[0], n[1], n[2]); col.push(c.r, c.g, c.b); }
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
-  const yTop = 0.004, yBot = -0.32;
+  const yTop = 0.004, yBot = -0.36;
   for (const r of rects) {
-    // Subdivide along map-cell grid (1.96m) so flagstones match the surrounding courtyard paving + show subtle crack seams
     const nx = Math.max(1, Math.round((r.x1 - r.x0) / MAP_CELL));
     const nz = Math.max(1, Math.round((r.z1 - r.z0) / MAP_CELL));
     const dx = (r.x1 - r.x0) / nx, dz = (r.z1 - r.z0) / nz;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const x0 = r.x0 + i * dx, x1 = x0 + dx, z0 = r.z0 + j * dz, z1 = z0 + dz;
-      const rim = 0.09;
-      // Outer hairline crack seam + main stone slab top
+      const rim = 0.06;
       pushQuad([x0, yTop - 0.002, z1], [x1, yTop - 0.002, z1], [x1, yTop - 0.002, z0], [x0, yTop - 0.002, z0], [0, 1, 0], cCrack);
-      const tileC = ((i + j) & 1) ? cTop : cJoint;
+      const tileC = ((i + j) & 1) ? cTop : cAlt;
       pushQuad([x0 + rim, yTop, z1 - rim], [x1 - rim, yTop, z1 - rim], [x1 - rim, yTop, z0 + rim], [x0 + rim, yTop, z0 + rim], [0, 1, 0], tileC);
     }
-    // Slab skirt sides
     pushQuad([r.x0, yBot, r.z1], [r.x1, yBot, r.z1], [r.x1, yTop, r.z1], [r.x0, yTop, r.z1], [0, 0, 1], cSide);
     pushQuad([r.x1, yBot, r.z0], [r.x0, yBot, r.z0], [r.x0, yTop, r.z0], [r.x1, yTop, r.z0], [0, 0, -1], cSide);
     pushQuad([r.x1, yBot, r.z1], [r.x1, yBot, r.z0], [r.x1, yTop, r.z0], [r.x1, yTop, r.z1], [1, 0, 0], cSide);
@@ -288,7 +434,7 @@ function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   return mesh;
 }
 
-/** Partition collapsible rects into clean row-banded North->South wave slabs (~16 chunks max) for `blocks.addFloor` + `blocks.sink`. */
+/** Partition collapsible rects into chunky 2×1 cell thick tumbling masonry slabs ordered strictly North -> South! */
 function sliceIntoWaveSlabs(rects: Rect[]): Array<{ rect: Rect; wave: number }> {
   const out: Array<{ rect: Rect; wave: number }> = [];
   for (const r of rects) {
@@ -297,14 +443,14 @@ function sliceIntoWaveSlabs(rects: Rect[]): Array<{ rect: Rect; wave: number }> 
     for (let j = 0; j < nz; j++) {
       const z0 = r.z0 + j * dz, z1 = z0 + dz;
       const zMid = (z0 + z1) * 0.5;
-      // Split very wide horizontal bands (> 4 cells) into 2 chunks so they drop like massive masonry plates
-      const w = r.x1 - r.x0;
-      const sub: Rect[] = w > MAP_CELL * 4.5
-        ? [{ x0: r.x0, x1: (r.x0 + r.x1) * 0.5, z0, z1 }, { x0: (r.x0 + r.x1) * 0.5, x1: r.x1, z0, z1 }]
-        : [{ x0: r.x0, x1: r.x1, z0, z1 }];
-      // Wave index strictly North -> South (-6.9m .. +8.8m => wave 0..4)
-      const wave = zMid < -5.2 ? 0 : zMid < -3.0 ? 1 : zMid < 2.8 ? 2 : zMid < 5.2 ? 3 : 4;
-      for (const q of sub) out.push({ rect: q, wave });
+      // Split into chunky 2-to-3 cell wide slabs so individual thick stone blocks visibly flip & splash into the copper!
+      const nx = Math.max(1, Math.round((r.x1 - r.x0) / (MAP_CELL * 2.1)));
+      const dx = (r.x1 - r.x0) / nx;
+      // Strictly North -> South waves: r6 (-5.88), r7 (-3.92), r8 (-1.96), r10 (+1.96), r11 (+3.92), r12-13 (+5.88..+7.84)
+      const wave = zMid < -4.9 ? 0 : zMid < -2.9 ? 1 : zMid < 0.0 ? 2 : zMid < 2.9 ? 3 : zMid < 4.9 ? 4 : 5;
+      for (let i = 0; i < nx; i++) {
+        out.push({ rect: { x0: r.x0 + i * dx, x1: r.x0 + (i + 1) * dx, z0, z1 }, wave });
+      }
     }
   }
   return out;
@@ -316,6 +462,7 @@ export class MintSetpiece {
   private headGroup: THREE.Group;
   private headChains: THREE.Mesh;
   private torsoChain: THREE.Mesh;
+  private cutLight: THREE.PointLight;
   private staticSlabs: THREE.Mesh | null = null;
   private headSolid: Solid;
   private extraSolids: Solid[] = [];
@@ -327,44 +474,52 @@ export class MintSetpiece {
   introT = 0;
   private readonly introDur = 2.25;
 
-  // Phase 2 shift state (~3.25s chains snap + head rolls + floor collapses N->S)
+  // Phase 2 shift state (~3.65s: chains snap + head rolls + thick slabs flip/splash N->S + molten climax flare & half-beat hold!)
   shiftActive = false;
   shifted = false;
   shiftT = 0;
-  private readonly shiftDur = 3.25;
+  private readonly shiftDur = 3.65;
   private chainsSnapped = false;
   private slabsStarted = false;
   private bouncesDone = 0;
   private headSettled = false;
+  private climaxFired = false;
 
   constructor(private host: MintHost, playIntro: boolean) {
     this.group.name = 'mintSetpiece';
     this.torsoGroup = buildTorsoAndHand();
     this.headGroup = buildColossusHead();
 
-    // Taut iron chains anchoring the giant head (snap in Phase 2!) and shoulder (stays)
+    // Orthogonal axis-aligned forged iron mooring chains (running straight along Z to north parapet & straight along X to east pier — zero staircase diagonals!)
     this.headChains = buildChainsMesh([
-      [V3(14.0, 4.1, -12.6), V3(4.2, 2.55, -8.7), 0.45],
-      [V3(6.4, 0.72, -17.8), V3(3.9, 1.85, -9.1), 0.35],
+      [V3(4.55, 0.85, -18.25), V3(4.55, 1.95, -15.45), 0.22],
+      [V3(5.65, 0.85, -18.25), V3(5.65, 1.65, -15.35), 0.20],
+      [V3(12.80, 2.25, -14.75), V3(5.95, 1.80, -14.75), 0.36],
     ]);
     this.torsoChain = buildChainsMesh([
-      [V3(-13.8, 3.6, -12.6), V3(-2.6, 2.05, -9.1), 0.5],
+      [V3(-0.6, 0.85, -18.25), V3(-0.6, 1.65, -16.15), 0.16],
+      [V3(-12.6, 2.60, -14.80), V3(-3.8, 1.25, -14.80), 0.42],
     ]);
 
-    this.group.add(this.torsoGroup, this.headGroup, this.headChains, this.torsoChain);
+    // Dedicated warm molten-orange point light at the sawn melted waist (illuminates bronze flank, palm & surrounding stone!)
+    this.cutLight = new THREE.PointLight(0xff8014, 4.4, 11, 1.5);
+    this.cutLight.position.set(-3.7, 0.95, -13.6);
 
-    // Phase-1 static stone cover slabs over all `,` collapsible pits (1 draw call!)
+    this.group.add(this.torsoGroup, this.headGroup, this.headChains, this.torsoChain, this.cutLight);
+
+    // Phase-1 static cool-slate cover slabs over all `,` collapsible pits (1 draw call!)
     const coll = host.sp.fixed?.collapsible ?? [];
     this.staticSlabs = buildStaticSlabsMesh(coll);
     if (this.staticSlabs) this.group.add(this.staticSlabs);
 
     host.root.add(this.group);
 
-    // Register real gameplay cover solids for torso, outstretched hand (jumpable palm!), and movable head
-    const sTorso = host.solids.add({ kind: 'cover', shape: 'box', x: -1.0, z: -8.15, hx: 2.55, hz: 1.15, maxY: 2.25, baseY: 0, slam: true });
-    const sWrist = host.solids.add({ kind: 'cover', shape: 'box', x: -4.7, z: -8.15, hx: 0.85, hz: 0.85, maxY: 1.05, baseY: 0, slam: true });
-    const sPalm = host.solids.add({ kind: 'cover', shape: 'box', x: -6.65, z: -8.0, hx: 1.45, hz: 1.12, maxY: 0.68, baseY: 0, slam: true });
-    this.extraSolids.push(sTorso, sWrist, sPalm);
+    // Register real gameplay cover solids for torso, outstretched arm, jumpable giant open palm, and movable head!
+    // All positioned in the north third (z = -16.6 .. -10.8) so south two-thirds stays wide open for Yan Hu's charges!
+    const sTorso = host.solids.add({ kind: 'cover', shape: 'box', x: -0.4, z: -14.8, hx: 3.6, hz: 1.55, maxY: 2.15, baseY: 0, slam: true });
+    const sArm   = host.solids.add({ kind: 'cover', shape: 'box', x: -1.6, z: -12.4, hx: 2.3, hz: 0.65, maxY: 1.05, baseY: 0, slam: true });
+    const sPalm  = host.solids.add({ kind: 'cover', shape: 'box', x: -6.1, z: -12.2, hx: 1.85, hz: 1.15, maxY: 0.60, baseY: 0, slam: true });
+    this.extraSolids.push(sTorso, sArm, sPalm);
     this.headSolid = host.solids.add({ kind: 'cover', shape: 'box', x: HEAD_START.x, z: HEAD_START.z, hx: 1.15, hz: 1.15, maxY: 3.1, baseY: 0, slam: true });
     host.refreshNav();
 
@@ -374,9 +529,7 @@ export class MintSetpiece {
     }
   }
 
-  /** True when either intro reveal or Phase-2 collapse sequence is actively driving the camera. */
   get active(): boolean { return this.introActive || this.shiftActive; }
-  /** Lock combat input during the Phase-2 spectacle (intro already runs in phase='intro', both are skippable!). */
   get locksInput(): boolean { return this.shiftActive; }
 
   skipIntro() {
@@ -394,6 +547,7 @@ export class MintSetpiece {
     this.slabsStarted = false;
     this.bouncesDone = 0;
     this.headSettled = false;
+    this.climaxFired = false;
     this.host.setHeroInv(25);
     cue('roar', 1.0);
     shake(0.35 * TUNE.shake);
@@ -404,7 +558,6 @@ export class MintSetpiece {
     if (!this.shiftActive) return;
     if (!this.chainsSnapped) this.doSnapChains();
     if (!this.headSettled) this.settleHead();
-    // Finalize all collapsible slabs straight into molten pit
     if (this.staticSlabs) {
       this.staticSlabs.parent?.remove(this.staticSlabs);
       this.staticSlabs.geometry.dispose();
@@ -429,13 +582,11 @@ export class MintSetpiece {
     cue('ropeSnap', 1.0);
     cue('wallSlam', 0.85);
     shake(0.42 * TUNE.shake);
-    // Burst flying iron chain links & hot sparks from both anchor breaks
-    for (const pt of [V3(4.2, 2.5, -8.7), V3(9.0, 3.1, -10.5), V3(5.0, 1.3, -13.0)]) {
-      this.host.blocks.debris.burst(pt, [LY.iron, LY.ironL, 0xffaa44], { n: 10, big: 3, speed: 4.5, up: 3.4, spread: 0.6, size: 0.09, floor: 0 });
-      fxSparks(pt, 0xffc864, 18, 6.5, { life: 0.45 });
+    for (const pt of [V3(4.6, 1.9, -15.4), V3(8.4, 2.0, -14.75), V3(5.6, 1.5, -16.8)]) {
+      this.host.blocks.debris.burst(pt, [LY.iron, LY.ironL, 0xffa824], { n: 10, big: 3, speed: 4.6, up: 3.5, spread: 0.6, size: 0.09, floor: 0 });
+      fxSparks(pt, 0xffc438, 18, 6.5, { life: 0.45 });
     }
-    fxFlare(V3(4.2, 2.3, -8.6), 0xffb848, 2.2, 0.3);
-    // Detach Phase-1 head solid while it rolls
+    fxFlare(V3(5.1, 1.9, -15.0), 0xffaa28, 2.2, 0.3);
     this.headSolid.on = false;
     this.host.refreshNav();
   }
@@ -450,30 +601,58 @@ export class MintSetpiece {
     const coll = this.host.sp.fixed?.collapsible ?? [];
     const chunks = sliceIntoWaveSlabs(coll);
     this.waveSlabs = chunks.map(({ rect, wave }) => {
+      // Thick 6-voxel (0.42m) dark-slate stone slabs that tumble/flip into the molten copper & splash bright orange blocks!
       const p = this.host.blocks.addFloor({
-        rect, pit: 'molten', thick: 4,
-        top: (ix, iz) => ((Math.floor(ix / 14) + Math.floor(iz / 14)) & 1) ? 0x5c5249 : 0x4b423b,
-        side: 0x3b332e,
+        rect, pit: 'molten', thick: 6,
+        top: (ix, iz) => ((Math.floor(ix / 14) + Math.floor(iz / 14)) & 1) ? 0x424952 : 0x383e47,
+        side: 0x262b32,
       });
-      if (p) this.host.blocks.sink(p, { warn: 0.56, delay: wave * 0.28 });
+      if (p) {
+        this.host.blocks.sink(p, {
+          warn: 0.44,
+          delay: wave * 0.21,
+          tumble: true,
+          quietWarn: true,
+          splash: SLAB_SPLASH,
+        });
+      }
       return { piece: p, rect, wave, sunk: false };
     });
   }
 
   private settleHead() {
     this.headSettled = true;
-    this.headGroup.position.set(HEAD_END.x, 1.40, HEAD_END.z);
-    this.headGroup.rotation.set(0.10, -0.52, 0.12);
-    // Register Phase-2 head cover solid at its new resting place on the South Island!
+    this.headGroup.position.set(HEAD_END.x, 1.44, HEAD_END.z);
+    this.headGroup.rotation.set(0.14, -0.54, 0.16);
     this.headSolid.x = HEAD_END.x;
     this.headSolid.z = HEAD_END.z;
     this.headSolid.on = true;
     this.host.refreshNav();
     this.host.blocks.scar(HEAD_END.x, HEAD_END.z, 'slam', { r: 2.1 });
-    fxSmoke(V3(HEAD_END.x, 0.35, HEAD_END.z), 0x8a7868, 12, { r: 1.4, spd: 2.2, up: 0.9, s: 0.55, life: 0.85 });
-    fxSparks(V3(HEAD_END.x, 0.5, HEAD_END.z), 0xffb858, 16, 5.5);
+    fxSmoke(V3(HEAD_END.x, 0.35, HEAD_END.z), 0x6a6e76, 12, { r: 1.4, spd: 2.2, up: 0.9, s: 0.55, life: 0.85 });
+    fxSparks(V3(HEAD_END.x, 0.5, HEAD_END.z), 0xffb838, 16, 5.5);
     cue('wallSlam', 1.0);
     shake(0.45 * TUNE.shake);
+  }
+
+  /** Climax beat: once all floor slabs plunge, the entire molten sea flares bright orange-gold & heatwave blows voxel embers skyward! */
+  private fireClimaxHeatwave() {
+    this.climaxFired = true;
+    this.host.flareCopper?.(1.0);
+    cue('roar', 0.85);
+    cue('wallSlam', 0.75);
+    shake(0.38 * TUNE.shake);
+    // Sweeping curtain of bright orange & gold voxel embers + chunky rising heatwave blocks across the molten sea!
+    for (let x = -11; x <= 11; x += 3.6) {
+      for (const z of [-4.8, 0.0, 4.8]) {
+        const pt = V3(x, -0.35, z);
+        fxEmbers(pt, 0xffa81c, 8, { r: 1.4, up: 4.8, life: 0.95 });
+        this.host.blocks.debris.burst(pt, [0xf6880a, 0xffc628, 0xffe468], {
+          n: 4, big: 2, speed: 1.4, up: 5.8, spread: 1.3, size: 0.10, floor: -0.68,
+        });
+      }
+    }
+    fxFlare(V3(0, 0.4, 0.0), 0xffaa20, 4.2, 0.48);
   }
 
   /** Guarantee hero never finishes Phase-2 shift standing on a molten pit or inside the rolled head. */
@@ -481,14 +660,13 @@ export class MintSetpiece {
     const hp = this.host.heroPos();
     const g = this.host.grid;
     const inPit = !!g.pitAt(hp.x, hp.z) || g.at(hp.x, hp.z) !== FLOOR;
-    const inHead = Math.abs(hp.x - HEAD_END.x) < 1.75 && Math.abs(hp.z - HEAD_END.z) < 1.75;
+    const inHead = Math.abs(hp.x - HEAD_END.x) < 1.8 && Math.abs(hp.z - HEAD_END.z) < 1.8;
     if (!inPit && !inHead) return;
-    // Pick nearest safe interior point on one of the 4 Phase-2 islands (away from pit lips & head)
     const anchors: Array<[number, number]> = [
-      [0.0, 12.2],     // South Island center
+      [-0.6, 12.2],    // South Island center
       [-4.2, 12.6],    // South Island west
-      [-1.0, -13.0],   // North Island center
-      [7.8, -12.5],    // North Island east
+      [-0.8, -9.2],    // North Island center (clear of colossus!)
+      [8.2, -9.6],     // North Island east
       [-16.8, 0.0],    // West Island
       [16.8, 0.0],     // East Island
     ];
@@ -502,12 +680,12 @@ export class MintSetpiece {
   }
 
   update(dt: number, skipPressed: boolean) {
-    // Ambient molten copper dripping from the colossus's sawn waist into the canal below!
+    // Ambient molten copper sparks rising from the colossus's glowing sawn waist!
     this.dripT -= dt;
     if (this.dripT <= 0) {
-      this.dripT = 0.22;
-      fxEmbers(V3(-3.45 + Math.random() * 0.7, 0.15, -6.75), 0xff8c28, 2, { r: 0.18, up: 0.6, life: 0.55 });
-      if (Math.random() < 0.45) fxEmbers(V3(-2.15, 0.1, -6.75), 0xffaa38, 1, { r: 0.12, up: 0.5, life: 0.5 });
+      this.dripT = 0.24;
+      fxEmbers(V3(-3.6 + Math.random() * 0.7, 0.22, -13.0), 0xff9218, 2, { r: 0.22, up: 0.85, life: 0.55 });
+      if (Math.random() < 0.45) fxEmbers(V3(-2.6, 0.16, -12.9), 0xffbc28, 1, { r: 0.14, up: 0.65, life: 0.5 });
     }
 
     // 1) Entry intro camera reveal (~2.25s, skippable after 0.25s)
@@ -518,7 +696,7 @@ export class MintSetpiece {
       }
     }
 
-    // 2) Phase-2 collapse setpiece (~3.25s, skippable after 0.45s)
+    // 2) Phase-2 collapse setpiece (~3.65s, skippable after 0.45s)
     if (this.shiftActive) {
       this.shiftT += dt;
       this.host.setHeroInv(25);
@@ -526,45 +704,47 @@ export class MintSetpiece {
         this.skipShift();
         return;
       }
-      if (!this.chainsSnapped && this.shiftT >= 0.55) this.doSnapChains();
+      if (!this.chainsSnapped && this.shiftT >= 0.50) this.doSnapChains();
 
-      // Animate rolling 3.36m bronze head (0.58s -> 1.85s) across the East causeway to the South Island!
+      // Animate rolling 3.36m sculpted bronze head (0.54s -> 1.82s) down the east causeway to South Island!
       if (this.chainsSnapped && !this.headSettled) {
-        const u = Math.max(0, Math.min(1, (this.shiftT - 0.58) / 1.27));
-        const e = u < 0.85 ? u / 0.85 : 1;
-        // Slight arc along East causeway (x = +3.55 -> +6.6 -> +3.05) so it visually thunder-rolls down the stone bridge!
-        const arcX = Math.sin(e * Math.PI) * 3.1;
+        const u = Math.max(0, Math.min(1, (this.shiftT - 0.54) / 1.28));
+        const e = u < 0.88 ? u / 0.88 : 1;
+        // Arc onto the east stone bridge (x ≈ +6.86) as it thunders southward
+        const arcX = Math.sin(e * Math.PI) * 2.75;
         const hx = HEAD_START.x + (HEAD_END.x - HEAD_START.x) * e + arcX;
         const hz = HEAD_START.z + (HEAD_END.z - HEAD_START.z) * e;
-        // Three weighty bounces as the bronze head tumbles southward
-        const bounce = Math.abs(Math.sin(e * Math.PI * 3)) * (1 - e * 0.65) * 0.72;
-        this.headGroup.position.set(hx, 1.40 + bounce, hz);
-        this.headGroup.rotation.set(0.08 + e * Math.PI * 2.0, -0.34 - 0.18 * e, 0.05 + 0.07 * e + Math.sin(e * Math.PI * 3) * 0.14);
+        const bounce = Math.abs(Math.sin(e * Math.PI * 3)) * (1 - e * 0.62) * 0.78;
+        this.headGroup.position.set(hx, 1.44 + bounce, hz);
+        this.headGroup.rotation.set(0.14 + e * Math.PI * 2.0, -0.36 - 0.18 * e, 0.24 - 0.08 * e + Math.sin(e * Math.PI * 3) * 0.16);
 
         const bounceIdx = Math.floor(e * 3);
         if (bounceIdx > this.bouncesDone && bounceIdx < 3) {
           this.bouncesDone = bounceIdx;
           shake(0.28 * TUNE.shake);
           cue('wallSlam', 0.72);
-          fxSmoke(V3(hx, 0.2, hz), 0x827264, 7, { r: 0.9, spd: 1.8, up: 0.7, s: 0.45, life: 0.7 });
-          fxSparks(V3(hx, 0.35, hz), 0xffaa44, 10, 4.5);
+          fxSmoke(V3(hx, 0.2, hz), 0x6a6e76, 7, { r: 0.9, spd: 1.8, up: 0.7, s: 0.45, life: 0.7 });
+          fxSparks(V3(hx, 0.35, hz), 0xffb028, 10, 4.5);
           this.host.blocks.scar(hx, hz, 'slam', { r: 1.4 });
         }
         if (u >= 1) this.settleHead();
       }
 
-      // Start the North->South floor collapse waves at t = 0.95s
-      if (!this.slabsStarted && this.shiftT >= 0.95) this.beginSlabCollapse();
+      // Start the North -> South tumbling thick-slab collapse waves at t = 0.85s
+      if (!this.slabsStarted && this.shiftT >= 0.85) this.beginSlabCollapse();
 
-      // Emit molten upwelling ember bursts as each wave sinks into the liquid copper!
+      // Emit fiery orange voxel rings & ember splashes as each slab plunges!
       for (const ws of this.waveSlabs) {
         if (!ws.sunk && ws.piece && ws.piece.state === 'going') {
           ws.sunk = true;
           const cx = (ws.rect.x0 + ws.rect.x1) * 0.5, cz = (ws.rect.z0 + ws.rect.z1) * 0.5;
-          fxEmbers(V3(cx, -0.25, cz), 0xff8a24, 10, { r: 1.2, up: 2.6, life: 0.75 });
-          fxFlare(V3(cx, -0.1, cz), 0xff9a34, 1.8, 0.3);
+          fxEmbers(V3(cx, -0.22, cz), 0xff9414, 9, { r: 1.1, up: 3.1, life: 0.78 });
+          fxRing(V3(cx, -0.45, cz), 0xffa820, 0.95, { life: 0.38, width: 0.22, fill: 0.08 });
         }
       }
+
+      // Climax beat right as the final wave splashes into the copper (t = 2.58s): whole molten sea flares + rising ember curtain!
+      if (!this.climaxFired && this.shiftT >= 2.58) this.fireClimaxHeatwave();
 
       if (this.shiftT >= this.shiftDur) {
         this.ensureHeroSafe();
@@ -579,28 +759,26 @@ export class MintSetpiece {
   camPose(normal: MintCam): MintCam | null {
     if (this.introActive) {
       const hp = this.host.heroPos();
-      // Phase A (0..1.05s): Dramatic low over-the-shoulder vista from behind Liu Bai looking over the dais, colossus, furnace & burning Luoyang!
-      const shotBase = V3(hp.x - 1.35, 2.45, hp.z + 3.85);
+      const shotBase = V3(hp.x - 1.35, 2.55, hp.z + 3.85);
       const shotLook = V3(-0.35, 0.45, -18.5);
       const shotFov = 54;
-      // Phase B (1.05..1.55s): Slight crane lift showing the colossus + molten canal + burning capital
-      const midBase = V3(hp.x * 0.5, 5.6, hp.z + 8.6);
-      const midLook = V3(0.0, -0.2, -13.0);
+      const midBase = V3(hp.x * 0.5, 5.8, hp.z + 8.6);
+      const midLook = V3(0.0, -0.1, -13.5);
       const midFov = 50;
 
       if (this.introT < 1.05) {
         const p = smooth(this.introT / 1.05);
         return {
-          base: shotBase.clone().lerp(V3(hp.x - 0.9, 2.75, hp.z + 4.35), p),
-          look: shotLook.clone().lerp(V3(0.0, 0.25, -17.0), p),
+          base: shotBase.clone().lerp(V3(hp.x - 0.9, 2.85, hp.z + 4.35), p),
+          look: shotLook.clone().lerp(V3(0.0, 0.3, -17.0), p),
           fov: shotFov - 1.5 * p,
         };
       }
       if (this.introT < 1.55) {
         const p = smooth((this.introT - 1.05) / 0.50);
         return {
-          base: V3(hp.x - 0.9, 2.75, hp.z + 4.35).lerp(midBase, p),
-          look: V3(0.0, 0.25, -17.0).lerp(midLook, p),
+          base: V3(hp.x - 0.9, 2.85, hp.z + 4.35).lerp(midBase, p),
+          look: V3(0.0, 0.3, -17.0).lerp(midLook, p),
           fov: (shotFov - 1.5) + (midFov - (shotFov - 1.5)) * p,
         };
       }
@@ -613,31 +791,39 @@ export class MintSetpiece {
     }
 
     if (this.shiftActive) {
-      // Wide elevated tactical spectacle framing showing the entire arena, colossus, rolling head, and all 4 collapsing islands!
-      const wideBase = V3(0.0, 18.6, 22.8);
-      const wideLook = V3(0.0, -0.6, -2.8);
+      const wideBase = V3(0.0, 18.8, 23.0);
+      const wideLook = V3(0.0, -0.6, -3.5);
       const wideFov = 50;
-      if (this.shiftT < 0.50) {
-        const p = smooth(this.shiftT / 0.50);
+      const holdBase = V3(0.0, 17.8, 24.4);
+      const holdLook = V3(0.0, -0.4, -0.6);
+      if (this.shiftT < 0.48) {
+        const p = smooth(this.shiftT / 0.48);
         return {
           base: normal.base.clone().lerp(wideBase, p),
           look: normal.look.clone().lerp(wideLook, p),
           fov: normal.fov + (wideFov - normal.fov) * p,
         };
       }
-      if (this.shiftT < this.shiftDur - 0.55) {
-        // Gentle slow follow southward as the head rolls & collapse waves advance
-        const k = smooth((this.shiftT - 0.50) / (this.shiftDur - 1.05));
+      if (this.shiftT < 2.55) {
+        const k = smooth((this.shiftT - 0.48) / (2.55 - 0.48));
         return {
-          base: V3(0.0, 18.6 - 0.8 * k, 22.8 + 1.8 * k),
-          look: V3(0.0, -0.6, -4.2 + 3.8 * k),
+          base: wideBase.clone().lerp(holdBase, k),
+          look: wideLook.clone().lerp(holdLook, k),
           fov: wideFov,
         };
       }
-      const p = smooth((this.shiftT - (this.shiftDur - 0.55)) / 0.55);
+      // Half-beat hold (2.55s -> 3.12s) right at the climax molten sea flare + rising heatwave embers!
+      if (this.shiftT < 3.12) {
+        return {
+          base: holdBase.clone(),
+          look: holdLook.clone(),
+          fov: wideFov,
+        };
+      }
+      const p = smooth((this.shiftT - 3.12) / (this.shiftDur - 3.12));
       return {
-        base: V3(0.0, 17.8, 24.6).lerp(normal.base, p),
-        look: V3(0.0, -0.6, -0.4).lerp(normal.look, p),
+        base: holdBase.clone().lerp(normal.base, p),
+        look: holdLook.clone().lerp(normal.look, p),
         fov: wideFov + (normal.fov - wideFov) * p,
       };
     }
@@ -676,5 +862,3 @@ export class MintSetpiece {
     this.staticSlabs = null;
   }
 }
-
-void voxToon; void CELL;

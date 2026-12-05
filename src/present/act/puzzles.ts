@@ -154,6 +154,8 @@ export class RoomPieces {
   plates: Plate[] = []; wheels: Wheel[] = [];
   private plateGates: Piece[] = [];
   private copper: LiquidCopper[] = [];
+  /** Surge all molten copper basins bright orange-gold (used at the Phase-2 arena collapse climax). */
+  flareCopper(strength = 1.0) { for (const c of this.copper) c.triggerFlare(strength); }
   /** the floor's zones with everything shut, as at the start (a door's cells are −1) */
   readonly zone0: Int16Array;
   private order: number[] = []; private got = 0; private seqT = -1; private seqDone = false; private bellsCalm = 0; private replayT = 0;

@@ -6783,6 +6783,7 @@ export class ActShow {
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
+        flareCopper: s => this.pieces?.flareCopper(s),
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
     }
     this.cam.set(this.hero.pos.x, 0, this.hero.pos.z); shot('act', () => this.camPose(), { cut: true, speed: 8 });

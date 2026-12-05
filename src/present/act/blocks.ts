@@ -72,6 +72,7 @@ export interface Piece {
   state: 'idle' | 'warn' | 'going' | 'gone'; core?: (c: number) => number; sfx: Fall['sfx'];
   /** local bounds (m) */ min: THREE.Vector3; max: THREE.Vector3;
   /** timers of what it is doing */ t: number; warn: number; tele: Tele | null; then: (() => void) | null; vy: number; jx: number;
+  /** optional sink polish: dramatic slab tumble & molten splash blocks */ tumble?: [number, number]; splash?: number[]; quietWarn?: boolean; splashed?: boolean;
 }
 
 // ------------------------------------------------------------------ scars: raised floor tiles where a heavy blow landed
@@ -230,17 +231,25 @@ export class Blocks {
     return p;
   }
   /** 地面陷下去: the slab shivers under a warning for `warn` seconds, then drops into its pit (who stands on it falls in) */
-  sink(p: Piece, o: { warn?: number; delay?: number } = {}) {
+  sink(p: Piece, o: { warn?: number; delay?: number; tumble?: boolean; splash?: number[]; quietWarn?: boolean } = {}) {
     if (p.state !== 'idle' || p.kind !== 'floor' || !p.rect) return;
     const r = p.rect, warn = o.warn ?? 0.9;
     p.state = 'warn'; p.t = -(o.delay ?? 0); p.warn = warn;
+    p.quietWarn = !!o.quietWarn;
+    p.splash = o.splash;
+    p.splashed = false;
+    if (o.tumble) {
+      const sA = (p.id & 1) ? 1 : -1;
+      const sB = (p.id & 2) ? 1 : -1;
+      p.tumble = [sA * (2.1 + (p.id % 3) * 0.65), sB * (1.8 + ((p.id >> 1) % 3) * 0.55)];
+    }
     p.then = () => {
-      p.state = 'going'; p.t = 0; p.vy = 0;
+      p.state = 'going'; p.t = 0; p.vy = o.tumble ? 0.55 : 0;
       const grid = this.host.grid(); if (grid) { grid.setPit(r, p.pit); this.host.refreshNav(); }
       this.host.sunk(r);
       const c = V3((r.x0 + r.x1) / 2, p.g.position.y, (r.z0 + r.z1) / 2);
-      this.debris.burst(c.clone().setY(c.y + 0.05), [this.topCol(p), shadeHex(this.topCol(p), 0.75)], { n: 6, big: 2, speed: 1.6, up: 2.4, spread: Math.min(r.x1 - r.x0, r.z1 - r.z0) * 0.4, size: 0.06, floor: -0.7 });
-      fxSmoke(c.setY(c.y + 0.1), 0x8a7a66, 4, { r: 0.5, spd: 1.2, up: 0.5, s: 0.3, life: 0.5, alpha: 0.35 }); cue('wallSlam', 0.5); shake(0.1);
+      this.debris.burst(c.clone().setY(c.y + 0.05), [this.topCol(p), shadeHex(this.topCol(p), 0.75)], { n: 6, big: 2, speed: 1.8, up: 2.6, spread: Math.min(r.x1 - r.x0, r.z1 - r.z0) * 0.4, size: 0.07, floor: -0.7 });
+      fxSmoke(c.setY(c.y + 0.1), 0x6a6e76, 3, { r: 0.45, spd: 1.2, up: 0.5, s: 0.28, life: 0.45, alpha: 0.32 }); cue('wallSlam', 0.45); shake(0.08);
     };
   }
   private topCol(p: Piece) { let c = 0x8a7c68, y = -Infinity; for (const k of p.cells) if (k.y > y) { y = k.y; c = k.c; } return c; }
@@ -490,16 +499,28 @@ export class Blocks {
       if (p.state === 'warn') {
         p.t += dt; if (p.t < 0) continue;
         if (p.kind === 'floor' && p.rect) {
-          if (!p.tele) { const r = p.rect; p.tele = new Tele({ k: 'rect', len: r.z1 - r.z0, w: r.x1 - r.x0 }); p.tele.g.position.y = p.g.position.y + 0.03; p.tele.set((r.x0 + r.x1) / 2, r.z0, 0, 0.01, p.warn); cue('crateBreak', 0.3); }
+          if (!p.tele) { const r = p.rect; p.tele = new Tele({ k: 'rect', len: r.z1 - r.z0, w: r.x1 - r.x0 }, { quiet: p.quietWarn }); p.tele.g.position.y = p.g.position.y + 0.03; p.tele.set((r.x0 + r.x1) / 2, r.z0, 0, 0.01, p.warn); cue('crateBreak', 0.28); }
           // shivers on the grid: a cell's worth of jolt, a few times a second, harder toward the end
-          const k = p.t / p.warn, step = Math.floor(p.t * (10 + 14 * k)); p.mesh.position.set((step % 2 ? 1 : -1) * 0.006 * (0.4 + k), -((step % 3) === 0 ? 0.008 : 0) * k, 0);
+          const k = p.t / p.warn, step = Math.floor(p.t * (10 + 14 * k)); p.mesh.position.set((step % 2 ? 1 : -1) * 0.012 * (0.4 + k), -((step % 3) === 0 ? 0.016 : 0) * k, 0);
         }
-        if (p.tele) { const k = Math.min(1, p.t / p.warn); const g = p.tele.g; p.tele.set(g.position.x, g.position.z, g.rotation.y, k, p.warn - p.t); p.tele.update(dt); }
-        if (p.t >= p.warn) { const f = p.then; p.then = null; if (p.kind === 'floor') { p.tele?.flash(); } f?.(); }
+        if (p.tele) { const k = Math.min(1, p.t / p.warn); const g = p.tele.g; p.tele.set(g.position.x, g.position.z, g.rotation.y, k, p.quietWarn ? undefined : p.warn - p.t); p.tele.update(dt); }
+        if (p.t >= p.warn) { const f = p.then; p.then = null; if (p.kind === 'floor') { if (p.quietWarn) { p.tele?.dispose(); p.tele = null; } else p.tele?.flash(); } f?.(); }
       } else if (p.state === 'going') {
-        // the slab drops, tipping a little, and is gone below
-        p.t += dt; p.vy -= 16 * dt; p.g.position.y += p.vy * dt; p.g.rotation.z += dt * 0.5 * ((p.id & 1) ? 1 : -1); p.tele?.update(dt);
-        if (p.g.position.y < -2.2) { p.state = 'gone'; p.g.parent?.remove(p.g); p.mesh.geometry.dispose(); p.tele?.dispose(); p.tele = null; }
+        // the thick slab tumbles / flips down into the molten pit, splashing orange voxel cubes on impact!
+        p.t += dt; p.vy -= 14.5 * dt; p.g.position.y += p.vy * dt;
+        if (p.tumble) {
+          p.g.rotation.x += dt * p.tumble[0];
+          p.g.rotation.z += dt * p.tumble[1];
+        } else {
+          p.g.rotation.z += dt * 0.5 * ((p.id & 1) ? 1 : -1);
+        }
+        if (!p.splashed && p.splash && p.rect && p.g.position.y < -0.45) {
+          p.splashed = true;
+          const c = V3((p.rect.x0 + p.rect.x1) * 0.5, -0.52, (p.rect.z0 + p.rect.z1) * 0.5);
+          this.debris.burst(c, p.splash, { n: 10, big: 4, speed: 3.4, up: 4.9, spread: Math.max(0.55, (p.rect.x1 - p.rect.x0) * 0.35), size: 0.11, floor: -0.68 });
+        }
+        p.tele?.update(dt);
+        if (p.g.position.y < -2.4) { p.state = 'gone'; p.g.parent?.remove(p.g); p.mesh.geometry.dispose(); p.tele?.dispose(); p.tele = null; }
       } else if (p.tele) { p.tele.update(dt); if (p.tele.done) p.tele = null; }
     }
     if (this.pieces.length > 24) this.pieces = this.pieces.filter(p => p.state !== 'gone' || p.tele);

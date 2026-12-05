@@ -30,7 +30,7 @@ varying vec2 vUv;
 ${HEARD_GLSL_DECL}
 ${UI_SCENE_GLSL}
 float lin(float d){ float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
-vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
+vec3 aces(vec3 x){ vec3 p = max(x, vec3(0.0)); const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((p*(a*p+b))/(p*(c*p+d)+e),0.0,1.0); }
 vec3 toSRGB(vec3 c){ vec3 s = max(c, vec3(0.0)); return mix(s * 12.92, 1.055 * pow(max(s, vec3(1e-5)), vec3(1.0/2.4)) - 0.055, step(0.0031308, s)); }
 vec3 safeHdr(vec3 v){ return vec3(v.r >= 0.0 && v.r < 64.0 ? v.r : 0.0, v.g >= 0.0 && v.g < 64.0 ? v.g : 0.0, v.b >= 0.0 && v.b < 64.0 ? v.b : 0.0); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }

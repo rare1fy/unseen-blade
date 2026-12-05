@@ -18,10 +18,10 @@ import { buildMintVista } from './mint_vista';
  *  a deep charcoal night zenith dropping into a glowing crimson-ember horizon, crisp low fog so the 3-layer city vista reads clearly,
  *  and warm directional bounce so Yan Hu, Liu Bai, and telegraphs stay sharp against the furnace & molten copper. */
 const MINT_MOOD: Mood = {
-  sky: true, bg: 0x160d0e, fog: 0x261514, fogD: 0.0076, hemiSky: 0x907c74, hemiGround: 0x483024, hemiI: 1.58, moon: 0xebb68e, moonI: 1.9, key: 0xffa45c, keyI: 2.2,
-  earth: [0x34302c, 0x36322e, 0x322e2a], mist: 0x5a3a30, mistA: 0.0,
-  skyTop: 0x0b080a, skyMid: 0x3a1410, skyHor: 0xb43814, skyDisc: [0.18, 0.05, -1], skyDiscCol: [0, 0, 0], moonPos: [8, 14, -10],
-  exposure: 1.38, bloomT: 1.12, glowK: 1.6,
+  sky: true, bg: 0x100d12, fog: 0x1e1518, fogD: 0.0072, hemiSky: 0x70849c, hemiGround: 0x7c380c, hemiI: 1.48, moon: 0xb2c8e2, moonI: 1.82, key: 0xe0ceb8, keyI: 2.1,
+  earth: [0x262a30, 0x2a2e35, 0x23272d], mist: 0x3a2a24, mistA: 0.0,
+  skyTop: 0x0a080d, skyMid: 0x381510, skyHor: 0xac3a10, skyDisc: [0.18, 0.05, -1], skyDiscCol: [0, 0, 0], moonPos: [8, 14, -10],
+  exposure: 1.32, bloomT: 1.18, glowK: 1.5,
 };
 
 /** the furnace and what goes with it: its lights (the mouth, the throat, the channel) and smoke */
@@ -91,6 +91,7 @@ function floor(c: Ctx, f: { layout: Layout; arena?: ArenaPlan }) {
     const zMin = M(PLAY.z0) - 8; // stops cleanly at the north stone balustrade lip so the 9m cliff drop opens out below!
     const zMax = M(AREA.z1 + 4);
     const xMin = M(AREA.x0 - 8), xMax = M(AREA.x1 + 8);
+    // Large cool dark slate-gray flagstones with very subtle seams so warm hues belong exclusively to copper, fire & melted cut!
     const pave = (X: number, Z: number, n: number, m: number, joint: number, body: number) => {
       const sx = X + (Math.floor(Z / m) & 1) * Math.floor(n / 2);
       return Z % m === 0 || sx % n === 0 ? joint : body;
@@ -99,10 +100,10 @@ function floor(c: Ctx, f: { layout: Layout; arena?: ArenaPlan }) {
       const x = (X + 0.5) * CELL, z = (Z + 0.5) * CELL;
       const inPlay = x >= PLAY.x0 && x <= PLAY.x1 && z >= PLAY.z0 && z <= PLAY.z1;
       let col: number;
-      if (!inPlay) col = Z < M(PLAY.z0) ? LY.stoneDD : 0x3a3430;
-      else if (Math.abs(x) < 1.9 && z < -6.5) col = pave(X, Z, 26, 16, 0x564c44, 0x685e55);
-      else if ((x < -9.5 && z < -6.5) || (x > 9.5 && z < -6.5)) col = pave(X, Z, 28, 20, 0x443b35, 0x524840);
-      else col = pave(X, Z, 28, 20, 0x4b423b, 0x5d534a);
+      if (!inPlay) col = Z < M(PLAY.z0) ? 0x262b32 : 0x252a30;
+      else if (Math.abs(x) < 2.2 && z < -6.5) col = pave(X, Z, 32, 22, 0x3e454e, 0x48505a);
+      else if ((x < -10.5 && z < -6.5) || (x > 10.5 && z < -6.5)) col = pave(X, Z, 32, 22, 0x323840, 0x3b424b);
+      else col = pave(X, Z, 32, 24, 0x383e47, 0x424952);
       c.w.set(X, -1, Z, col);
     }
     return;
