@@ -21,24 +21,24 @@ const BODY_POS = new THREE.Vector3(-0.8, 0, -14.8);
 const HEAD_START = new THREE.Vector3(4.85, 0, -14.75);
 const HEAD_END = new THREE.Vector3(3.45, 0, 10.2);
 
-// Dark antique bronze palette (deep brown-green body, one lit bronze top step, verdigris/near-black crevices, fire-baked orange side — zero khaki stripes!)
+// Authentic ancient Han bronze palette (dark brown-green antique bronze, warm burnished bronze lit step, turquoise verdigris patina in crevices, fire-baked orange side — ZERO khaki stripes!)
 const BZ = {
-  deep:    0x161e1a, // near-black deep shadows, closed eye slits, armor undercuts
-  patina:  0x244238, // verdigris bronze oxidation in recessed grooves & back faces
-  dark:    0x29342c, // shaded dark antique bronze
-  body:    0x39463b, // primary dark antique bronze (deep brown-green)
-  lit:     0x646b50, // upward-facing lit bronze step
-  bright:  0x7c7d5a, // burnished bronze top bevel / ridge / knuckle highlight
-  trim:    0x8a7044, // cast bronze belt buckle / crown hairpin / fillet
-  baked:   0x6d3c1c, // fire-baked bronze flank facing the molten trench
-  bakedL:  0x9a541e, // hot orange-lit bronze edge facing molten copper
-  cut0:    0x56220c, // charred bronze rim at the sawn waist
-  cut1:    0xd86008, // glowing dark red-orange molten cut
-  cut2:    0xf6880a, // bright molten orange flow
-  cut3:    0xffc82a, // incandescent golden molten core
+  deep:    0x151817, // near-black deep shadows, closed eye slits, mouth & armor undercuts
+  patina:  0x225448, // oxidized copper verdigris patina in recessed grooves & back faces
+  dark:    0x2b2d26, // shaded dark antique bronze
+  body:    0x413a2d, // primary dark antique bronze (deep warm brown-bronze with subtle green)
+  lit:     0x6e5c3e, // upward-facing burnished bronze step (authentic bronze, never khaki green)
+  bright:  0x8e744e, // crisp sculpted bronze highlight ONLY on nose/brow/collar/knuckle ridges
+  trim:    0xa68246, // cast imperial bronze belt buckle / crown fillet / hairpin
+  baked:   0x823b14, // fire-baked bronze flank facing the molten trench
+  bakedL:  0xb65616, // hot orange-lit bronze edge facing molten copper
+  cut0:    0x56220a, // charred bronze rim at the sawn waist
+  cut1:    0xd26808, // glowing dark burnt-orange molten cut (calibrated post-grade H ~22°)
+  cut2:    0xff9810, // bright molten orange flow (calibrated post-grade H ~32°)
+  cut3:    0xffd236, // incandescent golden molten core (calibrated post-grade H ~44°)
 };
 
-const SLAB_SPLASH = [0xd86008, 0xf6880a, 0xffc628];
+const SLAB_SPLASH = [0xd26808, 0xff9810, 0xffd236];
 
 export interface MintHost {
   root: THREE.Object3D;
@@ -84,92 +84,102 @@ function buildTorsoAndHand(): THREE.Group {
     w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
   };
 
-  // ================================================================ 1. Severed Neck Collar & Broad Stepped Han Shoulders (x = +14..+38)
+  // ================================================================ 1. Severed Neck Collar & Broad Two-Shoulder Han Bust (x = +12..+38)
   // Neck stump connecting visually toward the giant tilted head at east (+X)
   bx(31, 2, -6, 37, 13, 6, BZ.dark);
-  bx(32, 14, -5, 36, 14, 5, BZ.lit);
+  bx(32, 14, -5, 36, 14, 5, BZ.body);
   bx(31, 0, -6, 37, 2, 6, BZ.deep);
   // Fresh glowing saw-cut lip on the severed neck collar facing the head
   bx(38, 3, -5, 38, 12, 5, BZ.cut0);
   bx(38, 4, -4, 38, 11, 4, BZ.cut1, 1);
   bx(38, 6, -2, 38, 9, 2, BZ.cut2, 1);
 
-  // Broad stepped shoulder mass (宽肩, z = -15..+15 => 3.6m shoulder breadth!)
+  // Broad stepped imperial shoulders (宽肩, z = -15..+15 => 3.6m shoulder breadth!)
   bx(14, 0, -14, 32, 14, 14, BZ.body);
   bx(14, 0, -14, 32, 2, 14, BZ.deep);
-  bx(15, 15, -13, 31, 16, 13, BZ.lit);
-  // Layered north (-Z) and south (+Z) bronze shoulder pauldrons (披膊)
-  bx(16, 2, -17, 30, 12, -14, BZ.dark);
-  bx(17, 13, -16, 29, 14, -14, BZ.lit);
-  bx(18, 4, -18, 28, 10, -17, BZ.patina);
-  // South shoulder (warm fire-baked edge facing the molten canal, leads directly into the outstretched arm!)
+  bx(15, 15, -13, 31, 16, 13, BZ.body);
+  bx(16, 16, -12, 30, 16, 12, BZ.lit);
+  // North (left) bronze shoulder pauldron + resting broken upper arm stub (completes unambiguous two-shoulder humanoid silhouette!)
+  bx(16, 2, -18, 30, 13, -14, BZ.dark);
+  bx(17, 14, -17, 29, 15, -14, BZ.lit);
+  bx(18, 4, -19, 28, 11, -18, BZ.patina);
+  // Broken left upper arm resting along the north flank (x = +2..+18, z = -20..-14)
+  bx(2, 0, -20, 18, 9, -14, BZ.dark);
+  bx(4, 10, -19, 17, 10, -15, BZ.body);
+  bx(10, 3, -20, 11, 10, -14, BZ.patina);
+  bx(2, 1, -19, 2, 7, -15, BZ.cut0);
+  bx(1, 2, -18, 1, 6, -16, BZ.cut1, 1);
+  // South (right) shoulder pauldron (warm fire-baked edge facing molten trench, leads directly into the outstretched arm!)
   bx(16, 2, 14, 30, 13, 17, BZ.body);
   bx(16, 2, 16, 30, 6, 17, BZ.baked);
   bx(17, 14, 14, 29, 15, 16, BZ.lit);
 
   // ================================================================ 2. Cross-Collar Han Lapel (交领右衽) on Upper Chest (x = +12..+32)
-  // Recessed dark inner robe triangle + stepped orthogonal left-over-right bronze lapel bands
-  bx(24, 16, -5, 31, 17, 5, BZ.patina);
-  // North lapel folding toward south-west (pure orthogonal stepped bands!)
-  bx(26, 17, -11, 31, 18, -4, BZ.dark);
-  bx(22, 17, -9, 27, 18, -1, BZ.dark);
-  bx(17, 17, -6, 23, 18, 2, BZ.dark);
-  bx(26, 18, -11, 31, 18, -9, BZ.bright); // bright collar trim
-  bx(22, 18, -9, 27, 18, -7, BZ.bright);
-  bx(17, 18, -6, 23, 18, -4, BZ.bright);
+  // Recessed verdigris inner robe V-neck + bold stepped orthogonal left-over-right bronze lapel bands
+  bx(23, 16, -5, 31, 17, 5, BZ.patina);
+  bx(25, 17, -4, 31, 17, 4, BZ.deep);
+  // North lapel folding cleanly over right chest (pure orthogonal stepped bands!)
+  bx(26, 17, -12, 31, 18, -4, BZ.dark);
+  bx(21, 17, -9, 27, 18, -1, BZ.dark);
+  bx(16, 17, -6, 22, 18, 3, BZ.dark);
+  bx(26, 18, -12, 31, 19, -10, BZ.bright); // crisp burnished bronze collar border
+  bx(21, 18, -9, 27, 19, -7, BZ.bright);
+  bx(16, 18, -6, 22, 19, -4, BZ.bright);
   // South lapel crossing underneath cleanly
-  bx(26, 17, 4, 31, 18, 11, BZ.body);
-  bx(22, 17, 1, 27, 18, 9, BZ.body);
-  bx(26, 18, 9, 31, 18, 11, BZ.bright);
-  bx(22, 18, 7, 27, 18, 9, BZ.bright);
-  // Chest breastplate bosses
-  bx(16, 16, -11, 21, 17, -7, BZ.lit);
-  bx(16, 16, 7, 21, 17, 11, BZ.lit);
+  bx(26, 17, 4, 31, 18, 12, BZ.body);
+  bx(21, 17, 1, 27, 18, 9, BZ.body);
+  bx(26, 18, 10, 31, 19, 12, BZ.bright);
+  bx(21, 18, 7, 27, 19, 9, BZ.bright);
+  // Sculpted pectoral chest plates flanking the cross-collar
+  bx(15, 16, -12, 21, 17, -7, BZ.lit);
+  bx(15, 16, 7, 21, 17, 12, BZ.lit);
 
-  // ================================================================ 3. Han Lamellar Armor Torso (札甲: two-tone stepped horizontal-vertical plates!)
-  // Main torso core (x = -17..+15, z = -11..+11, y = 0..16)
+  // ================================================================ 3. Han Lamellar Armor Torso (札甲: broad overlapping two-tone plates, ZERO zebra stripes!)
+  // Main torso core (x = -17..+15, z = -11..+11, y = 0..15)
   bx(-17, 0, -11, 15, 14, 11, BZ.dark);
   bx(-17, 0, -11, 15, 2, 11, BZ.deep);
   bx(-16, 14, -10, 14, 15, 10, BZ.body);
-  // Five distinct rows of chunky rectangular lamellar armor plates (每片有上亮下暗两个色阶, zero khaki stripes!)
-  const plateCols = [10, 4, -2, -8, -14];
+  // Four broad overlapping rows of chunky rectangular bronze lamellar plates (each plate: solid bronze face + thin top lit bevel + recessed verdigris seam!)
+  const plateCols = [9, 3, -3, -9];
   for (const px of plateCols) {
-    // Top face lamellar plates (5 plates side-by-side across z = -10..+10)
-    for (let pz = -10; pz <= 6; pz += 4) {
-      bx(px, 16, pz, px + 3, 16, pz + 3, BZ.body);     // plate body
-      bx(px + 2, 17, pz, px + 3, 17, pz + 3, BZ.lit);  // upper lit bevel of each plate
-      bx(px, 15, pz, px, 16, pz + 3, BZ.patina);       // shadowed recessed overlap seam
+    // Broad overlapping lamellar armor tiles across top of torso (z = -10..+10)
+    for (let pz = -10; pz <= 6; pz += 5) {
+      bx(px, 16, pz, px + 4, 16, pz + 4, BZ.body);     // broad bronze plate surface
+      bx(px + 3, 17, pz, px + 4, 17, pz + 4, BZ.lit);  // crisp 1-step upper lit bevel
+      bx(px, 16, pz, px, 16, pz + 4, BZ.patina);       // oxidized verdigris overlap crease
+      bx(px, 16, pz, px + 4, 16, pz, BZ.dark);         // subtle horizontal tile seam
     }
-    // South flank lamellar plates (facing camera & catching orange molten bounce!)
-    bx(px, 4, 11, px + 3, 13, 12, BZ.body);
-    bx(px + 2, 5, 12, px + 3, 13, 12, BZ.lit);
-    bx(px, 3, 11, px + 3, 5, 12, BZ.baked);            // fire-baked lower flank
-    bx(px, 4, 11, px, 13, 12, BZ.deep);
+    // South flank lamellar plates (facing camera & catching rich orange molten bounce!)
+    bx(px, 4, 11, px + 4, 14, 12, BZ.body);
+    bx(px + 3, 6, 12, px + 4, 14, 12, BZ.lit);
+    bx(px, 3, 11, px + 4, 5, 12, BZ.baked);            // fire-baked lower flank
+    bx(px, 4, 11, px, 14, 12, BZ.deep);
     // North flank lamellar plates (deep verdigris patina shadow)
-    bx(px, 4, -12, px + 3, 13, -11, BZ.dark);
-    bx(px, 4, -12, px, 13, -11, BZ.patina);
+    bx(px, 4, -12, px + 4, 14, -11, BZ.dark);
+    bx(px, 4, -12, px, 14, -11, BZ.patina);
   }
-  // Heavy imperial waist belt & square cast-bronze buckle (x = -11..-7)
-  bx(-11, 2, -12, -8, 17, 12, BZ.dark);
-  bx(-10, 17, -11, -9, 18, 11, BZ.trim);
-  bx(-11, 17, -3, -8, 19, 3, BZ.trim);
-  bx(-10, 19, -2, -9, 19, 2, BZ.bright);
+  // Heavy imperial cast-bronze waist belt & bold square buckle (x = -15..-11)
+  bx(-15, 2, -12, -12, 17, 12, BZ.dark);
+  bx(-14, 17, -11, -13, 18, 11, BZ.trim);
+  bx(-15, 17, -3, -12, 19, 3, BZ.trim);
+  bx(-14, 19, -2, -13, 19, 2, BZ.bright);
 
-  // ================================================================ 4. Sawn-Off Half-Melted West Waist & Dripping Copper Runoff (x = -27..-17)
-  // Stepped jagged cut cross-section glowing dark red-orange -> bright orange -> molten gold!
-  bx(-22, 0, -10, -17, 12, 10, BZ.cut0);
-  bx(-25, 0, -9, -21, 9, 9, BZ.baked);
-  bx(-26, 0, -8, -22, 7, 8, BZ.cut1, 1);
-  bx(-27, 1, -6, -23, 6, 6, BZ.cut2, 1);
-  bx(-26, 2, -3, -24, 5, 3, BZ.cut3, 1);
-  // Slagged molten copper spilling from the cut onto the stone deck toward the molten trench (+Z)
-  bx(-25, 0, 8, -18, 4, 13, BZ.cut1, 1);
-  bx(-24, 1, 9, -19, 3, 14, BZ.cut2, 1);
-  bx(-23, 0, 13, -20, 1, 18, BZ.cut2, 1);
-  bx(-22, 1, 11, -21, 2, 15, BZ.cut3, 1);
-  // Secondary molten copper stream trickling off the melted waist edge
-  bx(-16, 0, 11, -13, 2, 15, BZ.cut1, 1);
-  bx(-15, 0, 12, -14, 1, 17, BZ.cut2, 1);
+  // ================================================================ 4. Sawn-Off Half-Melted West Waist & Dripping Copper Runoff (断口朝熔铜沟发光流铜!)
+  // Stepped angled melted cross-section visible directly from the south battle camera!
+  bx(-22, 0, -10, -16, 14, 10, BZ.cut0);
+  bx(-25, 0, -9, -18, 11, 11, BZ.baked);
+  bx(-27, 0, -8, -19, 9, 12, BZ.cut1, 1);
+  bx(-28, 1, -6, -20, 7, 11, BZ.cut2, 1);
+  bx(-27, 2, -2, -21, 6, 9, BZ.cut3, 1);
+  // Glowing molten copper pool & streams pouring out of the sawn waist toward the forearm & molten trench (+Z / -X)!
+  bx(-29, 0, 4, -20, 3, 14, BZ.cut1, 1);
+  bx(-28, 1, 6, -21, 3, 15, BZ.cut2, 1);
+  bx(-26, 2, 8, -22, 3, 13, BZ.cut3, 1);
+  bx(-25, 0, 12, -19, 1, 18, BZ.cut2, 1);
+  // Secondary molten copper rivulet dripping off the lower waist edge
+  bx(-18, 0, 11, -13, 2, 16, BZ.cut1, 1);
+  bx(-17, 0, 12, -14, 1, 18, BZ.cut2, 1);
+  bx(-16, 1, 13, -15, 1, 16, BZ.cut3, 1);
 
   // ================================================================ 5. Outstretched Armored Arm + Giant Upward-Facing Open 5-Fingered Hand!
   // Extends continuously from the south shoulder (x = +18, z = +15) out west-southwest to the giant open palm (x = -46..-28, z = +15..+28)!
@@ -319,23 +329,26 @@ function buildColossusHead(): THREE.Group {
   bx(10, Y + 11, -1, 10, Y + 16, 1, BZ.patina);
   bx(9, Y + 17, -2, 9, Y + 17, 2, BZ.lit);
 
-  // 5) Han Imperial Flat-Top Crown & Topknot (平顶冠 / 束发冠, y = 21..27 => total height 28 * 0.12 = 3.36m!)
-  bx(-8, Y + 21, -7, 8, Y + 22, 7, BZ.dark);     // dark hairband crown base
-  bx(-8, Y + 21, 7, 8, Y + 21, 7, BZ.trim);      // cast-bronze brow fillet band
-  bx(-5, Y + 23, -5, 5, Y + 25, 5, BZ.dark);     // topknot core
-  bx(-5, Y + 23, -5, 5, Y + 24, -5, BZ.patina);
-  // Flat-top Han ceremonial mortarboard cap (平顶冠) + horizontal bronze hairpin (笄)
-  bx(-6, Y + 26, -6, 6, Y + 27, 6, BZ.body);
-  bx(-6, Y + 27, -6, 6, Y + 27, 6, BZ.bright);
-  bx(-7, Y + 24, -1, 7, Y + 24, 1, BZ.trim);     // protruding hairpin bar
+  // 5) Sculpted Han Topknot & Tiered Ceremonial Coronet (束发冠 / 梁冠, y = 21..27 => 3.36m tall — dark antique bronze with verdigris grooves, ZERO giant pale beige lid!)
+  bx(-8, Y + 21, -7, 8, Y + 22, 7, BZ.dark);     // dark bronze sculpted hair crown
+  bx(-8, Y + 21, 7, 8, Y + 21, 7, BZ.trim);      // narrow cast-bronze brow fillet
+  bx(-7, Y + 22, -6, 7, Y + 22, 6, BZ.patina);   // oxidized patina hair recess
+  bx(-5, Y + 23, -5, 5, Y + 25, 5, BZ.dark);     // sculpted imperial topknot bun
+  bx(-4, Y + 25, -4, 4, Y + 25, 4, BZ.body);
+  // Refined stepped Han coronet ridges (dark bronze body + thin burnished front & center ridge — never a boxy beige pillow!)
+  bx(-5, Y + 26, -5, 5, Y + 26, 5, BZ.dark);
+  bx(-4, Y + 27, -4, 4, Y + 27, 4, BZ.body);
+  bx(-1, Y + 26, -5, 1, Y + 27, 5, BZ.lit);      // central imperial coronet ridge
+  bx(-5, Y + 26, 5, 5, Y + 26, 5, BZ.trim);      // front coronet trim edge
+  bx(-8, Y + 24, -1, 8, Y + 24, 1, BZ.trim);     // protruding bronze hairpin (笄)
 
   const inner = finishVox(w, 1.35);
   const pivot = new THREE.Group();
   pivot.name = 'mintColossusHead';
   pivot.add(inner);
   pivot.position.set(HEAD_START.x, 1.44, HEAD_START.z);
-  // Tilted to one side (头朝一侧歪着) so the sculpted face reads dramatically from the 35° battle camera!
-  pivot.rotation.set(0.14, -0.36, 0.24);
+  // Tilted back & sideways (头朝一侧歪着) so the sculpted Han face catches overhead light & reads unmistakably from the 35° battle camera!
+  pivot.rotation.set(-0.44, -0.28, 0.22);
   return pivot;
 }
 
@@ -622,8 +635,9 @@ export class MintSetpiece {
 
   private settleHead() {
     this.headSettled = true;
-    this.headGroup.position.set(HEAD_END.x, 1.44, HEAD_END.z);
-    this.headGroup.rotation.set(0.14, -0.54, 0.16);
+    this.headGroup.position.set(HEAD_END.x, 1.36, HEAD_END.z);
+    // Reclined slightly backward on South Island so the sculpted bronze face reads clearly to the 35° camera!
+    this.headGroup.rotation.set(-0.46, -0.48, 0.16);
     this.headSolid.x = HEAD_END.x;
     this.headSolid.z = HEAD_END.z;
     this.headSolid.on = true;
@@ -715,8 +729,8 @@ export class MintSetpiece {
         const hx = HEAD_START.x + (HEAD_END.x - HEAD_START.x) * e + arcX;
         const hz = HEAD_START.z + (HEAD_END.z - HEAD_START.z) * e;
         const bounce = Math.abs(Math.sin(e * Math.PI * 3)) * (1 - e * 0.62) * 0.78;
-        this.headGroup.position.set(hx, 1.44 + bounce, hz);
-        this.headGroup.rotation.set(0.14 + e * Math.PI * 2.0, -0.36 - 0.18 * e, 0.24 - 0.08 * e + Math.sin(e * Math.PI * 3) * 0.16);
+        this.headGroup.position.set(hx, 1.38 + bounce, hz);
+        this.headGroup.rotation.set(-0.44 + e * Math.PI * 2.0, -0.28 - 0.20 * e, 0.22 - 0.06 * e + Math.sin(e * Math.PI * 3) * 0.16);
 
         const bounceIdx = Math.floor(e * 3);
         if (bounceIdx > this.bouncesDone && bounceIdx < 3) {
