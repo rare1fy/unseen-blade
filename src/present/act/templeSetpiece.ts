@@ -1559,7 +1559,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number) {
   }
 }
 
-function applyBossChannelPose(a: BattleActor, shiftT: number) {
+function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0) {
   const b = a.bones;
   for (const k of Object.keys(b)) b[k].rotation.set(0, 0, 0);
   a.body.position.set(0, 0, 0);
@@ -1569,20 +1569,101 @@ function applyBossChannelPose(a: BattleActor, shiftT: number) {
     const bn = b[name];
     if (bn) bn.rotation.set(rx, ry, rz);
   };
-  if (shiftT < 1.2) {
-    // Slamming staff into the temple stone!
-    const u = clamp01(shiftT / 0.55);
-    setR('spine', 0.22 * u); setR('chest', 0.12 * u, 0.15);
-    setR('armR', -1.8 + 1.45 * u, 0, -0.25); setR('foreR', -0.45);
-    setR('armL', -0.5, 0, 0.35); setR('foreL', -0.75);
+  const capeWave = Math.sin(shiftT * 20.0) * 0.16;
+
+  // Shocked recoil when Liu Bai cleaves his Beat 3 cloud lightning into 「人」!
+  if (beat3ShockAge > 0 && beat3ShockAge < 0.72) {
+    const u = clamp01(beat3ShockAge / 0.14);
+    const fade = beat3ShockAge > 0.42 ? 1.0 - smooth((beat3ShockAge - 0.42) / 0.30) : 1.0;
+    const k = u * fade;
+    const jolt = Math.sin(beat3ShockAge * 26.0) * 0.08 * k;
+    a.body.position.y = -0.16 * k;
+    a.body.position.z = -0.45 * k;
+    setR('spine', -0.34 * k + jolt, -0.22 * k);
+    setR('chest', -0.20 * k, -0.34 * k);
+    setR('head', -0.42 * k, 0.24 * k);
+    setR('jaw', 0.26 * k);
+    // Left arm flies up to shield eyes from the blinding split lightning; staff arm dips off-guard!
+    setR('armL', -1.85 * k - 0.4, 0.38 * k, -0.45 * k); setR('foreL', -1.55 * k);
+    setR('armR', -1.25 + 0.55 * k, -0.18, -0.58 * k); setR('foreR', -0.42);
+    setR('legL', -0.38 * k, 0, 0.18); setR('shinL', 0.62 * k);
+    setR('legR', 0.30 * k, 0, -0.18); setR('shinR', 0.46 * k);
+    if (b.cape) setR('cape', 0.38 + Math.abs(capeWave), 0, capeWave);
+    return;
+  }
+
+  if (shiftT < 1.25) {
+    // 0.00–1.25s (Omen · Shout「苍天已死」): thrusts thunder staff skyward, head thrown back shouting, left hand invoking storm!
+    const raise = smooth(shiftT / 0.38);
+    const shout = (shiftT > 0.08 && shiftT < 1.18) ? (0.14 + 0.14 * Math.abs(Math.sin(shiftT * 14.0))) : 0;
+    const tremor = Math.sin(shiftT * 12.0) * 0.06;
+    setR('spine', -0.16 * raise); setR('chest', -0.12 * raise, -0.16 * raise);
+    setR('head', -0.30 * raise); setR('jaw', shout);
+    setR('armR', -0.60 - 2.15 * raise + tremor, 0.12, -0.28 * raise); setR('foreR', -0.18);
+    setR('armL', -1.55 * raise - tremor, -0.24, 0.52 * raise); setR('foreL', -0.52);
+    setR('legL', -0.22, 0, 0.16); setR('shinL', 0.32);
+    setR('legR', 0.20, 0, -0.16); setR('shinR', 0.24);
+    if (b.cape) setR('cape', 0.28 + Math.abs(capeWave) * 0.6, 0, capeWave * 0.6);
+  } else if (shiftT < 1.72) {
+    // 1.25–1.72s (Staff Slam on Cleave 1.62s): coils then slams staff down onto the flagstones to call the cleave bolt!
+    const u = clamp01((shiftT - 1.25) / 0.37);
+    const slam = smooth(u);
+    a.body.position.y = -0.18 * slam;
+    setR('spine', -0.16 + 0.48 * slam); setR('chest', -0.10 + 0.32 * slam, 0.24 * slam);
+    setR('head', -0.24 + 0.32 * slam);
+    setR('armR', -2.75 + 2.35 * slam, 0.08, -0.28 + 0.12 * slam); setR('foreR', -0.20 - 0.35 * slam);
+    setR('armL', -1.55 + 0.95 * slam, -0.15, 0.48); setR('foreL', -0.68);
+    setR('legL', -0.45 * slam - 0.15, 0, 0.18); setR('shinL', 0.72 * slam + 0.20);
+    setR('legR', 0.36 * slam + 0.12, 0, -0.18); setR('shinR', 0.48 * slam + 0.18);
+    if (b.cape) setR('cape', 0.42, 0, capeWave);
+  } else if (shiftT < 5.20) {
+    // 1.72–5.20s (Liftoff & Rim-Glance Ascent): hauls staff high channeling the rising terrace; left hand forms Taoist thunder seal!
+    const up = smooth(clamp01((shiftT - 1.72) / 0.45));
+    const pulse = Math.sin(shiftT * 10.5) * 0.09;
+    a.body.position.y = shiftT > 2.4 ? 0.10 + Math.sin(shiftT * 6.0) * 0.04 : 0;
+    setR('spine', -0.14 * up); setR('chest', -0.10 * up, -0.14 + Math.sin(shiftT * 3.5) * 0.08);
+    setR('head', -0.26 * up);
+    setR('armR', -0.40 - 2.30 * up + pulse, 0.10, -0.30 * up); setR('foreR', -0.20);
+    setR('armL', -1.25 * up - pulse, 0.32, 0.38 * up); setR('foreL', -1.05 * up);
+    setR('legL', -0.24, 0, 0.18); setR('shinL', 0.36);
+    setR('legR', 0.22, 0, -0.18); setR('shinR', 0.30);
+    if (b.cape) setR('cape', 0.22 + Math.abs(capeWave), 0, capeWave * 1.2);
+  } else if (shiftT < 6.55) {
+    // 5.20–6.55s (Beat 2 · Sweep Beam Gesture): violent lateral staff & arm sweep hurling the broken beam across the terrace!
+    const su = clamp01((shiftT - 5.20) / 0.55);
+    const sw = -0.65 + 1.30 * smooth(su);
+    setR('spine', 0.12, sw * 0.45); setR('chest', 0.08, sw * 0.72);
+    setR('head', -0.12, -sw * 0.25);
+    setR('armR', -1.85 + Math.sin(su * Math.PI) * 0.45, sw * 0.55, -0.48); setR('foreR', -0.35);
+    setR('armL', -1.45, -0.45 + 1.10 * smooth(su), 0.62); setR('foreL', -0.42);
+    setR('legL', -0.34, 0, 0.20); setR('shinL', 0.52);
+    setR('legR', 0.30, 0, -0.20); setR('shinR', 0.44);
+    if (b.cape) setR('cape', 0.26 + Math.abs(capeWave), 0, capeWave * 1.3);
+  } else if (shiftT < 7.75) {
+    // 6.55–7.75s (Beat 3 · Summon Cloud Bolt): thrusts staff & pointing hand down toward Liu Bai to drop the vertical bolt!
+    const cu = smooth(clamp01((shiftT - 6.65) / 0.40));
+    const vib = Math.sin(shiftT * 18.0) * 0.06;
+    setR('spine', 0.22 * cu); setR('chest', 0.14 * cu, -0.18);
+    setR('head', -0.10 + 0.16 * cu);
+    setR('armR', -2.40 + 1.15 * cu + vib, 0.18, -0.22); setR('foreR', -0.24);
+    setR('armL', -1.65 + 0.55 * cu, 0.15, 0.35); setR('foreL', -0.28);
+    setR('legL', -0.36, 0, 0.20); setR('shinL', 0.56);
+    setR('legR', 0.32, 0, -0.20); setR('shinR', 0.48);
+    if (b.cape) setR('cape', 0.28 + Math.abs(capeWave), 0, capeWave * 1.4);
   } else {
-    // Raising thunder staff skyward, channeling the ascent & calling sky lightning onto staff tip!
-    const pulse = Math.sin(shiftT * 10.0) * 0.08;
-    a.body.position.y = shiftT > 2.4 && shiftT < 8.8 ? 0.18 + Math.sin(shiftT * 5) * 0.06 : 0;
-    setR('spine', -0.14); setR('chest', -0.10, -0.12); setR('head', -0.28);
-    setR('armR', -2.65 + pulse, 0.1, -0.32); setR('foreR', -0.22);
-    setR('armL', -1.95 - pulse, -0.15, 0.42); setR('foreL', -0.42);
-    setR('legL', -0.16, 0, 0.14); setR('legR', 0.16, 0, -0.14);
+    // 7.75–10.60s (Beat 4 Standoff · Shout「黄天当立」& Two-Handed Super-Bolt Channel):
+    // Both arms thrust thunder staff high overhead trembling with storm power, jaw roaring wide!
+    const roar = shiftT < 8.60 ? (0.18 + 0.16 * Math.abs(Math.sin(shiftT * 15.0))) : 0;
+    const pulse = Math.sin(shiftT * 14.0) * 0.08;
+    const settle = shiftT > 9.85 ? smooth((shiftT - 9.85) / 0.70) : 0;
+    a.body.position.y = (0.14 + Math.sin(shiftT * 7.0) * 0.05) * (1 - settle);
+    setR('spine', -0.18 * (1 - settle)); setR('chest', -0.14 * (1 - settle), -0.12);
+    setR('head', -0.34 * (1 - settle)); setR('jaw', roar);
+    setR('armR', (-2.82 + pulse) * (1 - settle * 0.65), 0.12, -0.26 * (1 - settle)); setR('foreR', -0.18);
+    setR('armL', (-2.42 - pulse) * (1 - settle * 0.72), -0.15, 0.42 * (1 - settle)); setR('foreL', -0.34);
+    setR('legL', -0.24, 0, 0.18); setR('shinL', 0.38);
+    setR('legR', 0.22, 0, -0.18); setR('shinR', 0.32);
+    if (b.cape) setR('cape', 0.24 + Math.abs(capeWave), 0, capeWave);
   }
 }
 
@@ -3324,9 +3405,11 @@ export class TempleSetpiece {
       }
       // Hide old 230m-camera foreground wisps (near-rim Hero Hold uses live volumetric cloud collar + rim debris!)
       this.hideHoldFgClouds();
-      // Keep Shi Lei actively channeling throughout the ascent (or staggering after Beat 4 一闪!)
+      // Keep Shi Lei actively performing throughout the ascent (raising staff, slamming, sweeping, shocked by Beat 3 split, staggering after Beat 4!)
       const ba = this.host.bossActor();
-      if (ba && !this.qteChoreo.applyBossStaggerPose(ba)) applyBossChannelPose(ba, t);
+      if (ba && !this.qteChoreo.applyBossStaggerPose(ba, t)) {
+        applyBossChannelPose(ba, t, this.qteChoreo.isBeat3Shocking() ? this.qteChoreo.beat3ShockAge() : 0);
+      }
       // Animate every on-terrace humanoid minion stumbling, crouching & gripping the stone slabs,
       // and visually tuck any minion sitting directly between the near camera and Hero out of the sightline cone!
       const mins = this.host.minions?.();
