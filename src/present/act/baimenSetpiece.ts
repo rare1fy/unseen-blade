@@ -29,18 +29,17 @@ import {
   OvertopWaterCurtain,
   WaterSplashSystem,
   IceCrackAndShardSystem,
+  DriftingBrickBatch,
   VoxelBoxBatch,
   type FloodWaveObstacle,
 } from './elementFx';
 import { BaimenQteChoreo } from './baimenQteChoreo';
-import { fxChips, fxFlare, fxRing, fxSmoke, fxSparks } from '../fx/fx';
+import { fxChips, fxFlare, fxRing, fxSparks } from '../fx/fx';
 import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { TUNE } from './tune';
 
-const FLOOD_SPLASH = [0x0f2d42, 0x4ca0c2, 0xe4faff];
 const ICE_CHIPS = [0x74b2cc, 0xb6e4f4, 0xecfaff, 0x455662];
-const ICE_WARN_COL = 0x62dcff;
 
 const EXTERIOR_P1_Y = -6.2;
 const EXTERIOR_L1_Y = -4.2;
@@ -55,7 +54,7 @@ const DAM_POS = new THREE.Vector3(14.5, 0, -16.4);
 
 const SHIFT_DUR = 12.0;
 const WAVE_T_START = 1.65;
-const WAVE_T_END = 10.35;
+const WAVE_T_END = 10.60;
 
 export interface BaimenHost {
   root: THREE.Object3D;
@@ -112,6 +111,10 @@ interface FloatingBrick {
   hz: number;
   radius: number;
   phase: number;
+  yaw: number;
+  yawRate: number;
+  age: number;
+  life: number;
   isIce: boolean;
   active: boolean;
 }
@@ -387,21 +390,21 @@ function evalBossRoute(t: number): RouteSample {
   if (t < 7.05) {
     return { x: -4.4, y: 0, z: -8.8, yaw: 0.42 };
   }
-  // 7.05..8.80: Rides the massive wave crest from off-screen East (+7.6) thrusting blade-first toward Central Drum Dais!
+  // 7.05..8.80: Rides HIGH atop the stepped wave crest from off-screen East (+7.6) thrusting blade-first toward Central Drum Dais!
   if (t < 8.80) {
     const u = smooth((t - 7.05) / 1.75);
-    const x = lerp(7.6, 2.15, u);
-    const z = lerp(-1.0, 0.85, u);
-    const y = Math.sin(u * Math.PI) * 0.90 + (1 - u) * 0.42;
+    const x = lerp(7.6, 2.25, u);
+    const z = lerp(0.2, 0.95, u);
+    const y = Math.sin(u * Math.PI) * 0.95 + (1 - u) * 0.85;
     return { x, y, z, yaw: -Math.PI * 0.5 + 0.22 };
   }
-  // 8.80..9.55: Repelled by wave-splitting slash -> steps half a pace back onto dry East Central Drum Dais (+2.45, 0.75)
+  // 8.80..9.55: Repelled by wave-splitting slash -> steps half a pace back onto dry East Central Drum Dais (+2.45, 0.85)
   if (t < 9.55) {
     const u = smooth((t - 8.80) / 0.45);
-    return { x: lerp(2.15, 2.45, u), y: 0, z: lerp(0.85, 0.75, u), yaw: -Math.PI * 0.5 + 0.22 };
+    return { x: lerp(2.25, 2.45, u), y: 0, z: lerp(0.95, 0.85, u), yaw: -Math.PI * 0.5 + 0.22 };
   }
   // 9.55..12.00: Standoff on dry Central Drum Dais facing Liu Bai (~4.6m apart, both 100% dry!)
-  return { x: 2.45, y: 0, z: 0.75, yaw: -Math.PI * 0.5 + 0.22 };
+  return { x: 2.45, y: 0, z: 0.85, yaw: -Math.PI * 0.5 + 0.22 };
 }
 
 export class BaimenSetpiece {
@@ -413,7 +416,7 @@ export class BaimenSetpiece {
   private waterSplash: WaterSplashSystem;
   private iceFx: IceCrackAndShardSystem;
   private choreo: BaimenQteChoreo;
-  private flotsamBatch: VoxelBoxBatch;
+  private flotsamBatch: DriftingBrickBatch;
   private towerDarkMask: VoxelBoxBatch;
   private flotsam: FloatingBrick[] = [];
   private heroWaveObs: FloodWaveObstacle = { x: 12.4, z: 1.55, rx: 0.75, rz: 0.75 };
@@ -496,15 +499,8 @@ export class BaimenSetpiece {
       seed: 7319,
     });
 
-    // Buoyant drifting broken bricks & ice flotsam riding the floodwater (1 single draw call!)
-    this.flotsamBatch = new VoxelBoxBatch(28, {
-      name: 'baimenDriftingBricks',
-      emissive: false,
-      shade: true,
-      transparent: false,
-      depthWrite: true,
-      renderOrder: 5,
-    });
+    // Buoyant low-floating wet bricks (lifted <= 0.28m, tilted slightly, drifting West, colliding & slowly sinking — 1 draw call!)
+    this.flotsamBatch = new DriftingBrickBatch(36, 'baimenDriftingBricks');
     this.flotsamBatch.mesh.visible = false;
     this.initFlotsam();
 
@@ -1037,26 +1033,65 @@ export class BaimenSetpiece {
 
   private initFlotsam() {
     this.flotsam = [];
-    // 16 buoyant broken bricks & ice floes riding the East -> West floodwater (bobbing, drifting, colliding!)
-    const specs: ReadonlyArray<readonly [number, number, boolean]> = [
-      [14.2, -5.4, true],  [12.8,  4.2, false], [11.2, -1.6, false], [ 9.5,  5.6, true],
-      [ 8.2, -6.2, false], [ 6.4,  3.8, true],  [ 5.2, -2.8, false], [ 3.8,  5.2, false],
-      [ 2.5, -6.6, true],  [ 1.2,  4.8, false], [-0.8, -5.8, true],  [-2.4,  5.4, false],
-      [-4.2, -4.6, false], [-6.0,  4.4, true],  [-8.2, -5.2, false], [-10.5, 3.6, true],
+    // Seed 14 low-floating wet stone bricks along the wall-top channels (lifted <= 0.28m by the wave, tilted slightly, drifting West, colliding, slowly sinking!)
+    const specs: ReadonlyArray<readonly [number, number]> = [
+      [14.2, -5.4], [12.8,  2.8], [11.2, -1.6], [ 9.5,  3.4],
+      [ 8.2, -6.2], [ 6.4,  2.4], [ 5.2, -2.8], [ 3.8,  3.2],
+      [ 2.5, -6.6], [ 1.2,  2.8], [-0.8, -5.8], [-2.4,  3.4],
+      [-4.2, -4.6], [-6.0,  2.6],
     ];
     for (let i = 0; i < specs.length; i++) {
-      const [x, z, isIce] = specs[i];
-      const hx = isIce ? 0.44 + (i % 3) * 0.12 : 0.36 + (i % 2) * 0.14;
-      const hy = isIce ? 0.14 : 0.12;
-      const hz = isIce ? 0.38 + (i % 2) * 0.14 : 0.32 + (i % 3) * 0.10;
+      const [x, z] = specs[i];
+      const hx = 0.28 + (i % 2) * 0.08;
+      const hy = 0.065;
+      const hz = 0.24 + (i % 3) * 0.06;
       this.flotsam.push({
-        x, y: 0.08, z,
-        vx: -1.8 - (i % 3) * 0.55,
-        vz: ((i % 2) ? 0.25 : -0.25),
+        x, y: 0.02, z,
+        vx: -2.0 - (i % 3) * 0.45,
+        vz: ((i % 2) ? 0.18 : -0.18),
         hx, hy, hz,
-        radius: Math.max(hx, hz) * 1.15,
+        radius: Math.max(hx, hz) * 1.2,
         phase: i * 1.37,
-        isIce,
+        yaw: ((i % 5) - 2) * 0.14,
+        yawRate: ((i & 1) ? 0.35 : -0.35),
+        age: 0,
+        life: 2.6 + (i % 3) * 0.55,
+        isIce: false,
+        active: false,
+      });
+    }
+  }
+
+  private spawnDriftingSlabBricks(rect: Rect) {
+    const cx = (rect.x0 + rect.x1) * 0.5;
+    const cz = (rect.z0 + rect.z1) * 0.5;
+    if (cz > 3.9) return; // Stay clear of camera track
+    for (let k = 0; k < 2; k++) {
+      if (this.flotsam.length >= 34) {
+        const oldest = this.flotsam.findIndex(b => b.age > b.life);
+        if (oldest >= 0) this.flotsam.splice(oldest, 1);
+        else break;
+      }
+      const ox = (k === 0 ? -0.45 : 0.45);
+      const oz = (k === 0 ? -0.32 : 0.32);
+      const hx = 0.30 + (k % 2) * 0.07;
+      const hz = 0.26 + ((k + 1) % 2) * 0.06;
+      this.flotsam.push({
+        x: cx + ox,
+        y: 0.02,
+        z: Math.min(3.9, cz + oz),
+        vx: -2.1 - k * 0.45,
+        vz: (k === 0 ? -0.22 : 0.22),
+        hx,
+        hy: 0.065,
+        hz,
+        radius: Math.max(hx, hz) * 1.25,
+        phase: (cx + cz + k) * 1.13,
+        yaw: (k === 0 ? 0.16 : -0.18),
+        yawRate: (k === 0 ? 0.42 : -0.38),
+        age: 0,
+        life: 2.4 + k * 0.45,
+        isIce: false,
         active: true,
       });
     }
@@ -1070,31 +1105,34 @@ export class BaimenSetpiece {
     this.flotsamBatch.mesh.visible = true;
     this.flotsamTime += dt;
 
-    // Buoyant drift, vertical bobbing, and gentle mutual collision separation
+    // Activate seeded bricks once the wave front reaches them; drift West, collide, and slowly sink!
     for (let i = 0; i < this.flotsam.length; i++) {
       const b = this.flotsam[i];
-      // Only float once flood front has reached/passed this brick's longitude!
-      if (b.x < frontX - 0.5) continue;
+      if (!b.active) {
+        if (b.x >= frontX - 0.3) b.active = true;
+        else continue;
+      }
+      b.age += dt;
+      if (b.age > b.life + 0.8) continue;
       b.x += b.vx * dt;
-      b.z += (b.vz + Math.sin(this.flotsamTime * 1.9 + b.phase) * 0.35) * dt;
-      if (b.x < -16.5) b.x = Math.min(18.0, frontX + 9.5 + (i % 4) * 1.4);
+      b.z += (b.vz + Math.sin(this.flotsamTime * 1.8 + b.phase) * 0.24) * dt;
+      b.yaw += b.yawRate * dt;
       if (b.z < -14.5) { b.z = -14.5; b.vz = Math.abs(b.vz); }
-      if (b.z > 4.2) { b.z = 4.2; b.vz = -Math.abs(b.vz); }
-      // Push flotsam outward from Beat 4 parted blade corridor (clamped clear of camera track z <= 4.2!)
+      if (b.z > 3.9) { b.z = 3.9; b.vz = -Math.abs(b.vz); }
       if (splitOpen > 0.15) {
         const dz = b.z - splitZ;
-        if (Math.abs(dz) < 2.6 * splitOpen) {
-          b.z = Math.min(4.2, b.z + (dz >= 0 ? 1 : -1) * 4.5 * dt * splitOpen);
+        if (Math.abs(dz) < 1.8 * splitOpen) {
+          b.z = Math.min(3.9, b.z + (dz >= 0 ? 1 : -1) * 3.2 * dt * splitOpen);
         }
       }
     }
-    // Gentle mutual collision separation between floating pieces
+    // Gentle mutual collision separation between floating bricks ("互相碰")
     for (let i = 0; i < this.flotsam.length; i++) {
       const a = this.flotsam[i];
-      if (a.x < frontX - 0.5) continue;
+      if (!a.active || a.age > a.life + 0.8) continue;
       for (let j = i + 1; j < this.flotsam.length; j++) {
         const b = this.flotsam[j];
-        if (b.x < frontX - 0.5) continue;
+        if (!b.active || b.age > b.life + 0.8) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const minD = a.radius + b.radius;
@@ -1105,6 +1143,9 @@ export class BaimenSetpiece {
           const nx = dx / d, nz = dz / d;
           a.x -= nx * push; a.z -= nz * push;
           b.x += nx * push; b.z += nz * push;
+          // Gentle glancing yaw nudge on bump
+          a.yawRate = -a.yawRate * 0.85;
+          b.yawRate = -b.yawRate * 0.85;
         }
       }
     }
@@ -1113,19 +1154,18 @@ export class BaimenSetpiece {
     const camP = worldCamera ? worldCamera.position : null;
     for (let i = 0; i < this.flotsam.length; i++) {
       const b = this.flotsam[i];
-      if (b.x < frontX - 0.4) continue;
-      const distBehind = b.x - frontX;
-      const crestLift = Math.exp(-Math.pow((distBehind - 1.0) / 1.8, 2)) * 0.22;
-      const bob = Math.sin(this.flotsamTime * 4.4 + b.phase) * 0.05;
-      const wy = Math.min(0.28, 0.08 + crestLift + bob);
-      // Never allow any floating brick/ice within 1.35m of camera lens
-      if (camP && Math.hypot(b.x - camP.x, wy - camP.y, b.z - camP.z) < 1.35) continue;
-      // Rotate/tilt feel via slight rhythmic aspect shift (pure axis-aligned voxel boxes, 1 draw call!)
-      const sway = 0.88 + 0.18 * Math.sin(this.flotsamTime * 3.1 + b.phase);
-      const col = b.isIce ? 0xb8ecfc : 0x5c6a76;
-      const top = b.isIce ? 0xf2fdff : 0x748492;
-      const bot = b.isIce ? 0x3b86a6 : 0x36424c;
-      this.flotsamBatch.push(b.x, wy, b.z, b.hx * sway, b.hy, b.hz / sway, col, top, bot);
+      if (!b.active || b.age > b.life + 0.6) continue;
+      // Strict <= 0.28m lift on arrival, then slowly sinks down into floodwater (慢慢沉下去)!
+      const liftPhase = b.age < 0.45 ? smooth(b.age / 0.45) : 1.0;
+      const sinkPhase = b.age > b.life * 0.52 ? smooth((b.age - b.life * 0.52) / (b.life * 0.62)) : 0;
+      const bob = Math.sin(this.flotsamTime * 4.2 + b.phase) * 0.035;
+      const wy = Math.min(0.26, 0.04 + 0.20 * liftPhase + bob) - sinkPhase * 0.58;
+      if (wy < -0.46) continue;
+      // Strict >= 1.45m camera clearance
+      if (camP && Math.hypot(b.x - camP.x, wy - camP.y, b.z - camP.z) < 1.45) continue;
+      const rollZ = Math.sin(this.flotsamTime * 2.8 + b.phase) * 0.13 + sinkPhase * 0.18;
+      const pitchX = Math.cos(this.flotsamTime * 2.4 + b.phase) * 0.09;
+      this.flotsamBatch.pushTilted(b.x, wy, b.z, b.hx, b.hy, b.hz, b.yaw, rollZ, pitchX, 0x52606c, 0x6c7c8a, 0x2e3a44);
     }
     this.flotsamBatch.commit();
   }
@@ -1139,20 +1179,19 @@ export class BaimenSetpiece {
     cue('iceShatter', 1.0);
     cue('boom', 0.95);
     shake(0.48 * TUNE.shake);
-    for (const dx of [-1.2, 0.0, 1.2]) {
-      const pt = V3(DAM_POS.x + dx, 1.4, DAM_POS.z);
+    // Half the shard count (24 total), every piece <= 0.44m (< 0.5m!), clean parabolic arcs landing in water with ripples!
+    for (const dx of [-1.1, 0.0, 1.1]) {
+      const pt = V3(DAM_POS.x + dx, 1.25, DAM_POS.z);
       this.iceFx.burstShards(pt, {
-        count: 18, speed: 4.8, up: 4.6, spread: 1.1, size: 0.10, floorY: -0.45,
-        dir: V3(-2.4, 0.7, 1.8),
+        count: 8, speed: 3.4, up: 3.2, spread: 0.9, size: 0.11, floorY: 0.02,
+        dir: V3(-1.8, 0.35, 1.4),
       });
       this.waterSplash.emitSplash(pt, {
-        count: 10, speed: 3.6, up: 4.8, spread: 1.2, waterY: 0.02, dirX: -2.0, dirZ: 2.2,
+        count: 5, speed: 2.6, up: 2.8, spread: 0.8, waterY: 0.02, dirX: -1.6, dirZ: 1.4,
       });
-      fxChips(pt, ICE_CHIPS, 8);
     }
-    fxRing(V3(DAM_POS.x, 0.18, DAM_POS.z), 0xa8ecff, 3.8, { life: 0.55, width: 0.30, fill: 0.10 });
-    fxFlare(V3(DAM_POS.x, 1.5, DAM_POS.z), 0xc8f4ff, 3.4, 0.42);
-    fxSmoke(V3(DAM_POS.x, 0.9, DAM_POS.z), 0x8fb4c4, 8, { r: 1.4, spd: 2.6, up: 1.4, s: 0.65, life: 0.9 });
+    fxRing(V3(DAM_POS.x, 0.18, DAM_POS.z), 0xa8ecff, 3.4, { life: 0.50, width: 0.26, fill: 0.08 });
+    fxFlare(V3(DAM_POS.x, 1.4, DAM_POS.z), 0xc8f4ff, 2.8, 0.36);
   }
 
   private beginWaveSlabHeave() {
@@ -1164,24 +1203,13 @@ export class BaimenSetpiece {
     }
     const coll = this.host.sp.fixed?.collapsible ?? [];
     const chunks = sliceEastToWestSlabs(coll);
+    // Manage slabs cleanly inside BaimenSetpiece (NO blocks.sink tumble/debris bursts jumping into the sky!)
     this.waveSlabs = chunks.map(({ rect, delay }) => {
       const p = this.host.blocks.addFloor({
         rect, pit: 'water', thick: 6,
         top: (ix, iz) => (ix % 28 === 0 || iz % 24 === 0) ? 0x52606c : (((Math.floor(ix / 28) + Math.floor(iz / 24)) & 1) ? 0x748390 : 0x6b7a87),
         side: 0x424f5a,
       });
-      if (p) {
-        const zMid = (rect.z0 + rect.z1) * 0.5;
-        this.host.blocks.sink(p, {
-          warn: 0.16,
-          delay,
-          // Keep southern slabs near the camera track (z > 4.2) sinking cleanly without tumbling upward across the camera lens!
-          tumble: zMid <= 4.2,
-          quietWarn: true,
-          warnCol: ICE_WARN_COL,
-          splash: FLOOD_SPLASH,
-        });
-      }
       return { piece: p, rect, delay, sunk: false };
     });
   }
@@ -1246,10 +1274,8 @@ export class BaimenSetpiece {
         fl.t = 0;
         fl.dipY = 0;
         fl.mesh.position.set(fl.x, -0.95, fl.z);
+        // Floes strictly rise smoothly from underwater with a surface water ring (NO airborne debris cubes!)
         fxRing(V3(fl.x, -0.42, fl.z), 0xc4f2ff, 1.45, { life: 0.52, width: 0.24, fill: 0.08 });
-        this.host.blocks.debris.burst(V3(fl.x, -0.22, fl.z), ICE_CHIPS, {
-          n: 7, big: 2, speed: 2.2, up: 2.8, spread: 0.7, size: 0.10, floor: -0.55,
-        });
       }
       this.host.grid.set(fl.rect, FLOOR);
     }
@@ -1389,10 +1415,10 @@ export class BaimenSetpiece {
     return EXTERIOR_P2_Y;
   }
 
-  /** Compute the East -> West chasing flood front X, crest height, Beat-4 split openness, and opacity at time t. */
+  /** Compute the East -> West chasing flood front X, crest height, Beat-4 split openness + far-to-near close sweep, and opacity at time t. */
   private evalFloodWaveParams(t: number, heroX: number) {
     if (t < WAVE_T_START || t > WAVE_T_END + 0.25) {
-      return { frontX: 19.5, crestH: 0.6, tailH: 0.2, splitOpen: 0, opacity: 0 };
+      return { frontX: 19.5, crestH: 0.6, tailH: 0.2, splitOpen: 0, splitCloseU: 0, opacity: 0 };
     }
     // Smoothly chase right behind Liu Bai's heels East -> West (2.0..2.8m behind her), then tower onto Drum Dais for Beat 4!
     let frontX: number;
@@ -1401,40 +1427,45 @@ export class BaimenSetpiece {
     if (t < 2.60) {
       const u = smooth((t - WAVE_T_START) / (2.60 - WAVE_T_START));
       frontX = lerp(17.8, heroX + 2.35, u);
-      crestH = lerp(0.75, 1.32, u);
-      tailH = lerp(0.22, 0.34, u);
+      crestH = lerp(0.70, 1.26, u);
+      tailH = lerp(0.21, 0.35, u);
     } else if (t < 6.60) {
       // Relentless chasing crest staying visibly 2.1..2.6m behind Liu Bai across East Rampart -> Floe #2 -> Drum Dais!
       const u = (t - 2.60) / 4.00;
       frontX = heroX + lerp(2.35, 2.15, u);
-      crestH = lerp(1.32, 1.62, u);
-      tailH = lerp(0.34, 0.40, u);
+      crestH = lerp(1.26, 1.54, u);
+      tailH = lerp(0.35, 0.42, u);
     } else if (t < 8.80) {
-      // Surging wave wall closing in from the right behind Feng Han for Beat 4 climax on Central Drum Dais!
+      // Surging stepped wave wall closing in from the right behind Feng Han for Beat 4 climax on Central Drum Dais!
       const u = smooth((t - 6.60) / 2.20);
-      frontX = lerp(heroX + 2.35, 0.45, u);
-      crestH = lerp(1.45, 2.05, u);
-      tailH = lerp(0.36, 0.44, u);
+      frontX = lerp(heroX + 2.35, 0.25, u);
+      crestH = lerp(1.40, 1.89, u);
+      tailH = lerp(0.35, 0.42, u);
     } else {
-      // Beat 4 split & drain off into lower P2 water channels
+      // Beat 4 split hold -> ~1.5s far-to-near closing -> drain into lower P2 water channels
       const u = smooth((t - 8.80) / (WAVE_T_END - 8.80));
-      frontX = lerp(0.45, -2.4, u);
-      crestH = lerp(2.05, 0.65, u);
-      tailH = lerp(0.44, 0.16, u);
+      frontX = lerp(0.25, -1.6, u);
+      crestH = lerp(1.89, 0.63, u);
+      tailH = lerp(0.42, 0.14, u);
     }
 
-    // Beat 4 blade-line parting: full dramatic wave split on Hit (or preview), partial splash on Miss!
+    // Beat 4 blade-line parting: opens sharply 8.80..9.06, then closes sequentially from far East -> near West over ~1.5s (9.06..10.52)!
     let splitOpen = 0;
-    const splitScale = this.choreo.outcomes.beat4Hit === false ? 0.28 : 1.0;
-    if (t >= 8.80 && t <= 10.15) {
-      if (t < 9.08) splitOpen = smooth((t - 8.80) / 0.28) * splitScale;
-      else if (t < 9.62) splitOpen = splitScale;
-      else splitOpen = (1.0 - smooth((t - 9.62) / 0.53)) * splitScale;
+    let splitCloseU = 0;
+    const splitScale = this.choreo.outcomes.beat4Hit === false ? 0.35 : 1.0;
+    if (t >= 8.80 && t <= 10.55) {
+      if (t < 9.06) {
+        splitOpen = smooth((t - 8.80) / 0.26) * splitScale;
+        splitCloseU = 0;
+      } else {
+        splitOpen = splitScale;
+        splitCloseU = smooth((t - 9.06) / 1.46);
+      }
     }
 
     const fadeIn = smooth((t - WAVE_T_START) / 0.25);
-    const fadeOut = t > 9.65 ? 1.0 - smooth((t - 9.65) / 0.68) : 1.0;
-    return { frontX, crestH, tailH, splitOpen, opacity: Math.min(fadeIn, fadeOut) * 0.94 };
+    const fadeOut = t > 9.95 ? 1.0 - smooth((t - 9.95) / 0.65) : 1.0;
+    return { frontX, crestH, tailH, splitOpen, splitCloseU, opacity: Math.min(fadeIn, fadeOut) * 0.94 };
   }
 
   private updateShiftVisuals(t: number, dt: number) {
@@ -1526,7 +1557,7 @@ export class BaimenSetpiece {
       this.overtopCurtain.update(0, 25.0, 0);
     }
 
-    // 4) Continuous East -> West chasing flood wave sheet + slab heave + buoyant drifting bricks!
+    // 4) Stepped heightfield East -> West chasing flood wave + gentle slab removal + low-drifting wet bricks!
     if (!this.slabsStarted && t >= 1.75) this.beginWaveSlabHeave();
     const wp = this.evalFloodWaveParams(t, hr.x);
     this.floodWave.update(Math.max(dt, 0.016), {
@@ -1534,40 +1565,44 @@ export class BaimenSetpiece {
       eastX: 19.6,
       crestH: wp.crestH,
       tailH: wp.tailH,
-      splitZ: 1.55,
-      splitX: -2.25,
+      splitZ: 1.35,
+      splitX: -2.05,
       splitOpen: wp.splitOpen,
-      splitHalfW: 2.05,
+      splitCloseU: wp.splitCloseU,
+      splitHalfW: 0.72,
       opacity: wp.opacity,
     });
-    this.updateFlotsam(Math.max(dt, 0.016), wp.frontX, wp.opacity, wp.splitOpen, 1.55);
+    this.updateFlotsam(Math.max(dt, 0.016), wp.frontX, wp.opacity, wp.splitOpen, 1.35);
 
     if (wp.opacity > 0.15) {
       this.waveSprayT -= dt;
       if (this.waveSprayT <= 0) {
-        this.waveSprayT = 0.18;
+        this.waveSprayT = 0.24;
         this.emitWaveFrontSpray(wp.frontX, wp.crestH);
       }
     }
 
-    // Beat 4 wave-split twin-wing spray eruption (south wing stays well north of camera track!)
+    // Beat 4 wave-split twin-wing spray eruption (restrained, south wing stays well clear of camera track!)
     if (t >= 8.82 && !this.beat4SplitBurstFired) {
       this.beat4SplitBurstFired = true;
       for (const side of [-1, 1] as const) {
-        for (const wx of [-1.2, 0.8, 2.8]) {
-          this.waterSplash.emitSplash(V3(wx, 0.72, 1.55 + side * (side < 0 ? 2.0 : 1.35)), {
-            count: side < 0 ? 6 : 3, speed: 2.8, up: side < 0 ? 4.0 : 2.2, spread: 0.55, waterY: 0.04, dirZ: side * (side < 0 ? 3.2 : 1.2),
+        for (const wx of [-1.0, 0.8, 2.6]) {
+          this.waterSplash.emitSplash(V3(wx, 0.60, 1.45 + side * (side < 0 ? 1.5 : 1.15)), {
+            count: side < 0 ? 4 : 2, speed: 2.2, up: side < 0 ? 2.8 : 1.8, spread: 0.45, waterY: 0.04, dirZ: side * (side < 0 ? 2.4 : 0.9),
           });
         }
       }
     }
 
+    // Wash collapsible slabs cleanly into water channels as the wave front passes — zero jumping blocks!
     for (const ws of this.waveSlabs) {
-      if (!ws.sunk && ws.piece && ws.piece.state === 'going') {
+      if (!ws.sunk && ws.piece && t >= 1.75 + ws.delay) {
         ws.sunk = true;
+        this.host.grid.setPit(ws.rect, 'water');
+        this.host.blocks.removePiece(ws.piece);
+        this.spawnDriftingSlabBricks(ws.rect);
         const cx = (ws.rect.x0 + ws.rect.x1) * 0.5, cz = (ws.rect.z0 + ws.rect.z1) * 0.5;
-        this.waterSplash.emitSplash(V3(cx, 0.05, cz), { count: 6, speed: 2.8, up: 3.6, spread: 0.9, waterY: -0.38 });
-        fxRing(V3(cx, -0.44, cz), 0xbceeff, 1.10, { life: 0.42, width: 0.22, fill: 0.08 });
+        fxRing(V3(cx, -0.44, cz), 0xbceeff, 1.05, { life: 0.40, width: 0.20, fill: 0.07 });
       }
     }
 
@@ -1586,9 +1621,12 @@ export class BaimenSetpiece {
     // 6) Surface all 5 floating ice floes as the flood settles before Freeze Frame (t = 9.45s)
     if (!this.floesSpawned && t >= 9.45) this.spawnFloatingFloes(false);
 
-    // 7) Advance water splashes, ripples, and translucent ice shards
+    // 7) Advance water splashes, ripples, and parabolic translucent ice shards (splashing on water entry!)
     this.waterSplash.update(Math.max(dt, 0.016));
-    this.iceFx.update(Math.max(dt, 0.016));
+    this.iceFx.update(Math.max(dt, 0.016), (sx, sy, sz) => {
+      this.waterSplash.spawnRipple(sx, sy + 0.02, sz, 0.52);
+      this.waterSplash.emitSplash(V3(sx, sy + 0.04, sz), { count: 2, speed: 1.2, up: 1.6, spread: 0.18, waterY: sy });
+    });
 
     // 8) Keep White Gate Tower cold & unlit during chase, then SNAP warm golden windows & eaves lanterns ON at Freeze Frame (t >= 9.82s) as the sole warm light!
     if (t < 9.82) {

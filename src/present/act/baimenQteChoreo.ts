@@ -734,9 +734,8 @@ export class BaimenQteChoreo {
     if (beatIdx === 0) {
       this.outcomes.beat1Hit = hit;
       if (hit) {
-        if (hero) fxAfterimage(heroPos.clone().add(V3(0.85, 0, 0)), 1.65, 0x74d8ff, { life: 0.24, w: 0.36 });
-        dustBlocks(heroPos.clone().setY(0.05), 8);
-        this.waterSplash.emitSplash(heroPos.clone().setY(0.08), { count: 10, speed: 3.6, up: 3.4, dirX: 2.2, waterY: 0.02 });
+        dustBlocks(heroPos.clone().setY(0.05), 6);
+        this.waterSplash.emitSplash(heroPos.clone().setY(0.08), { count: 8, speed: 3.2, up: 2.6, dirX: 2.2, waterY: 0.02 });
         cue('dash', 0.95);
       } else {
         this.triggerMissHurt(heroPos);
@@ -780,10 +779,10 @@ export class BaimenQteChoreo {
     this.beat3Shattered = true;
     const hitPt = V3(heroPos.x - 0.55, 1.18, heroPos.z - 0.55);
     this.iceFx.burstShards(hitPt, {
-      count: 26, speed: 5.8, up: 3.6, spread: 0.9, size: 0.095, floorY: 0.04,
-      dir: V3(-2.4, 0.8, -2.0),
+      count: 14, speed: 4.0, up: 2.2, spread: 0.65, size: 0.075, floorY: 0.04,
+      dir: V3(-2.0, 0.4, -1.6),
     });
-    fxChips(hitPt, ICE_SHARD_COLS, 12);
+    fxChips(hitPt, ICE_SHARD_COLS, 6);
     fxFlare(hitPt, 0xc8f6ff, 2.2, 0.24);
     fxRing(hitPt, 0x9ceeff, 1.8, { life: 0.34, width: 0.20, fill: 0.08 });
     if (hero) {
@@ -894,12 +893,14 @@ export class BaimenQteChoreo {
       this.fireBeat4WaveSplitSlash(hero, heroWorldPos);
     }
 
-    // Beat 1 dash afterimages (trailing behind her East flank so her dashing silhouette stays 100% crisp!)
+    // Beat 1 low wet-brick sprint spray wake (clean silhouette, no stacked spheres!)
     if (t >= 2.62 && t <= 3.28 && this.outcomes.beat1Hit !== false) {
       this.beat1AfterimageT -= dt;
       if (this.beat1AfterimageT <= 0 && hero) {
-        this.beat1AfterimageT = 0.14;
-        fxAfterimage(heroWorldPos.clone().add(V3(0.82, 0, 0)), 1.60, 0x74d8ff, { life: 0.22, w: 0.34 });
+        this.beat1AfterimageT = 0.16;
+        this.waterSplash.emitSplash(heroWorldPos.clone().add(V3(0.45, 0.08, 0)), {
+          count: 4, speed: 2.2, up: 2.0, spread: 0.25, waterY: 0.02, dirX: 1.8,
+        });
       }
     }
 
