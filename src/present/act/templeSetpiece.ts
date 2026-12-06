@@ -46,6 +46,14 @@ import {
 } from './setpieceQte';
 import { TempleQteChoreo } from './templeQteChoreo';
 import {
+  applyBreathOverlay,
+  createZeroPose,
+  resolvePoseInput,
+  sampleCineTrack,
+  type CineActorController,
+  type CineTrack,
+} from './cineActing';
+import {
   LightningSystem,
   LightningRibbonBatch,
   setActiveLightning,
@@ -1522,237 +1530,1052 @@ function buildPhase1StaticHall(): THREE.Group {
 }
 
 // ------------------------------------------------------------------ 7. Hero & Boss Cutscene Acting Poses during the 11s Ascent
-function applyHeroAscentPose(a: BattleActor, shiftT: number) {
-  const b = a.bones;
-  for (const k of Object.keys(b)) b[k].rotation.set(0, 0, 0);
-  a.body.position.set(0, 0, 0);
-  a.body.rotation.set(0, 0, 0);
-  a.yaw = Math.PI; // face North toward Shi Lei & the burning vista!
+const _heroAscentWork = createZeroPose();
+const _bossChannelWork = createZeroPose();
 
-  const setR = (name: string, rx: number, ry = 0, rz = 0) => {
-    const bn = b[name];
-    if (bn) bn.rotation.set(rx, ry, rz);
-  };
+/** Shot 4 (4.20..5.15s) terrace vertical lurch reaction: knees absorb dip -> real half-step back-left -> arms flare for balance -> solid boot plant. */
+const HERO_LURCH_TRACK: CineTrack = {
+  stagger: {
+    root: 0,
+    legs: 0,
+    torso: 0.036,
+    head: -0.020,
+    armL: 0.055,
+    armR: 0.055,
+    foreL: 0.080,
+    foreR: 0.085,
+  },
+  keys: [
+    {
+      t: 0.00,
+      tension: 0.35,
+      pose: {
+        yaw: Math.PI * 0.88,
+        ground: { hipDrop: 0.20, hipZ: 0.0, footLZ: 0.22, footRZ: -0.20, splayL: 0.14, splayR: -0.14 },
+        rot: {
+          hips: [0, -0.14, 0],
+          spine: [0.24, -0.10, 0],
+          chest: [0.08, -0.10, 0],
+          neck: [-0.10, 0.08, 0],
+          head: [-0.12, 0.10, 0],
+          armL: [-0.42, -0.16, 0.24],
+          foreL: [-0.82, 0, 0],
+          armR: [0.30, 0.16, -0.32],
+          foreR: [-0.52, 0, 0],
+        },
+        bladeAim: [-0.50, -0.58, 0],
+      },
+    },
+    {
+      t: 0.24,
+      tension: 0.25,
+      pose: {
+        yaw: Math.PI * 0.80,
+        bodyPos: [-0.16, 0, 0.14],
+        bodyRot: [0.06, 0, -0.11],
+        ground: { hipDrop: 0.34, hipZ: -0.06, footLZ: 0.18, footRZ: -0.32, liftR: 0.09, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0, -0.24, -0.06],
+          spine: [0.42, -0.22, 0.08],
+          chest: [0.16, -0.24, 0],
+          neck: [-0.16, 0.20, 0],
+          head: [-0.16, 0.24, 0.06],
+          armL: [-0.58, -0.24, 0.74],
+          foreL: [-0.52, 0, 0],
+          armR: [0.44, 0.16, -0.56],
+          foreR: [-0.44, 0, 0],
+        },
+        bladeAim: [-0.40, -1.25, 0.04],
+      },
+    },
+    {
+      t: 0.56,
+      tension: 0.30,
+      pose: {
+        yaw: Math.PI * 0.86,
+        bodyPos: [-0.08, 0, 0.06],
+        bodyRot: [0.03, 0, -0.04],
+        ground: { hipDrop: 0.26, hipZ: 0.02, footLZ: 0.28, footRZ: -0.26, splayL: 0.16, splayR: -0.16 },
+        rot: {
+          hips: [0, -0.16, 0],
+          spine: [0.30, -0.12, 0.02],
+          chest: [0.10, -0.14, 0],
+          neck: [-0.12, 0.12, 0],
+          head: [-0.14, 0.14, 0],
+          armL: [-0.52, -0.20, 0.42],
+          foreL: [-0.76, 0, 0],
+          armR: [0.36, 0.14, -0.40],
+          foreR: [-0.48, 0, 0],
+        },
+        bladeAim: [-0.48, -0.92, 0],
+      },
+    },
+    {
+      t: 1.00,
+      tension: 0.40,
+      pose: {
+        yaw: Math.PI * 0.90,
+        bodyPos: [0, 0, 0],
+        ground: { hipDrop: 0.18, hipZ: 0.0, footLZ: 0.22, footRZ: -0.20, splayL: 0.14, splayR: -0.14 },
+        rot: {
+          hips: [0, -0.14, 0],
+          spine: [0.22, -0.08, 0],
+          chest: [0.08, -0.10, 0],
+          neck: [-0.10, 0.08, 0],
+          head: [-0.12, 0.10, 0],
+          armL: [-0.48, -0.18, 0.26],
+          foreL: [-0.88, 0, 0],
+          armR: [0.34, 0.14, -0.34],
+          foreR: [-0.46, 0, 0],
+        },
+        bladeAim: [-0.52, -0.72, 0],
+      },
+    },
+  ],
+};
+
+function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorController) {
+  const exitWeight = shiftT > 10.46 ? 1 - smooth((shiftT - 10.46) / 0.14) : 1;
 
   if (shiftT < 2.45) {
-    // Omen & Cleave: poised low combat guard facing Shi Lei, right hand on hilt, left palm guarding chest
-    a.body.position.y = -0.06;
-    setR('spine', 0.14); setR('chest', 0.08, -0.18);
-    setR('legL', -0.26, 0, 0.08); setR('shinL', 0.44);
-    setR('legR', 0.22, 0, -0.08); setR('shinR', 0.30);
-    setR('armR', -0.55, 0.2, 0.15); setR('foreR', -0.75);
-    setR('armL', -0.45, -0.25, -0.18); setR('foreL', -0.95);
-    const wind = Math.sin(shiftT * 10.0) * 0.16;
-    for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 0.24 + wind, 0, 0.10);
-    for (const rn of ['bfA2', 'bfB2', 'hrA2']) setR(rn, 0.18 - wind, 0, 0.08);
-    if (b.clA1) setR('clA1', 0.18 + wind * 0.5);
-  } else if (shiftT < 4.20) {
-    // Beat 1 & Liftoff: front-3/4 braced crouch sensing the sliding roof behind her; ribbons & cloak pressed downward by rushing air!
-    const vib = Math.sin(shiftT * 36) * 0.03;
-    a.yaw = shiftT < 3.15 ? 0.36 : Math.PI * 0.86;
-    a.body.position.y = -0.22 + vib;
-    setR('spine', 0.32); setR('chest', 0.14, shiftT < 3.15 ? -0.32 : -0.12);
-    setR('head', -0.14, shiftT < 3.15 ? 0.52 : 0.10);
-    setR('legL', -0.64, 0, 0.18); setR('shinL', 1.08);
-    setR('legR', 0.40, 0, -0.18); setR('shinR', 0.68);
-    // Left arm steady near hat brim / guard, right hand gripping hilt ready to burst out!
-    setR('armL', -1.85, -0.22, -0.28); setR('foreL', -1.05, 0, 0.25);
-    setR('armR', 0.28, 0.18, 0.34); setR('foreR', -0.62);
-    const gust = Math.sin(shiftT * 24) * 0.24;
-    const gust2 = Math.cos(shiftT * 29) * 0.20;
-    for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 0.26 + Math.abs(gust) * 0.28, 0, gust);
-    for (const rn of ['bfA2', 'bfB2', 'hrA2']) setR(rn, 0.14 + Math.abs(gust2) * 0.22, 0, -gust2);
-    if (b.clA1) setR('clA1', 0.22 + Math.abs(gust) * 0.18, 0, gust * 0.45);
-    if (b.cape) setR('cape', 0.28 + Math.abs(gust) * 0.22, 0, gust * 0.45);
-  } else if (shiftT < 5.15) {
-    // Shot 4 Rise (4.20..5.15s): stone terrace lurches down then surges up -> she staggers half a step back-left, catches balance, then plants her boots firmly!
-    const lurchU = clamp01((shiftT - 4.20) / 0.44);
-    const stag = Math.sin(lurchU * Math.PI);
-    const flutter = Math.sin(shiftT * 32) * 0.28;
-    const flutter2 = Math.cos(shiftT * 38) * 0.24;
-    a.yaw = Math.PI * 0.92 - 0.16 * stag;
-    a.body.position.set(-0.24 * stag, -0.20 - 0.10 * stag + Math.sin(shiftT * 42) * 0.02, 0.22 * stag);
-    a.body.rotation.z = -0.14 * stag;
-    setR('spine', 0.30 + 0.16 * stag); setR('chest', 0.12, -0.18 - 0.24 * stag); setR('head', -0.16, 0.22 * stag);
-    setR('legL', -0.58 - 0.22 * stag, 0, 0.22); setR('shinL', 0.96 + 0.32 * stag);
-    setR('legR', 0.40 + 0.18 * stag, 0, -0.22); setR('shinR', 0.62 + 0.20 * stag);
-    setR('armL', -1.25 + 0.45 * stag, -0.22, -0.35 - 0.55 * stag); setR('foreL', -0.85 + 0.35 * stag);
-    setR('armR', 0.38, 0.18, 0.42 + 0.25 * stag); setR('foreR', -0.48);
-    setR('bfA1', 0.22 + Math.abs(flutter) * 0.26, 0, flutter); setR('bfA2', 0.14, 0, -flutter2); setR('bfA3', 0.08, 0, flutter);
-    setR('bfB1', 0.22 + Math.abs(flutter2) * 0.26, 0, -flutter); setR('bfB2', 0.14, 0, flutter2);
-    setR('hrA1', 0.20 + Math.abs(flutter) * 0.20, 0, flutter * 0.7); setR('hrA2', 0.10, 0, -flutter2 * 0.6); setR('hrA3', 0.06, 0, flutter * 0.5);
-    if (b.clA1) setR('clA1', 0.20 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
-    if (b.cape) setR('cape', 0.24 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
-    if (b.sashT) setR('sashT', -0.18 + flutter2 * 0.14);
-  } else if (shiftT < 6.55) {
-    // Shot 5 Beat 2 approach (5.20..6.55s): faces EAST-SOUTH-EAST (+X, directly toward oncoming beam & front-3/4 to camera!) in athletic coiled crouch; ribbons/hair/hem pressed downward!
-    const flutter = Math.sin(shiftT * 36) * 0.24;
-    const flutter2 = Math.cos(shiftT * 42) * 0.20;
-    a.yaw = Math.PI * 0.44;
-    a.body.position.y = -0.14 + Math.sin(shiftT * 42) * 0.018;
-    setR('spine', 0.26); setR('chest', 0.08, -0.14); setR('head', -0.12, 0.10);
-    setR('legL', -0.52, 0, 0.18); setR('shinL', 0.88);
-    setR('legR', 0.38, 0, -0.18); setR('shinR', 0.62);
-    setR('armL', -0.95, -0.22, -0.24); setR('foreL', -0.92);
-    setR('armR', 0.42, 0.14, 0.36); setR('foreR', -0.45);
-    // Fierce top-to-bottom updraft wind pins ribbons, hair & hem downward!
-    setR('bfA1', -0.18, 0, flutter); setR('bfA2', -0.10, 0, -flutter2); setR('bfA3', -0.06, 0, flutter);
-    setR('bfB1', -0.18, 0, -flutter); setR('bfB2', -0.10, 0, flutter2);
-    setR('hrA1', -0.16, 0, flutter * 0.7); setR('hrA2', -0.08, 0, -flutter2 * 0.6); setR('hrA3', -0.04, 0, flutter * 0.5);
-    if (b.clA1) setR('clA1', -0.16, 0, flutter * 0.35);
-    if (b.cape) setR('cape', -0.14, 0, flutter * 0.35);
-    if (b.sashT) setR('sashT', -0.22 + flutter2 * 0.14);
-  } else if (shiftT < 7.75) {
-    // Shot 6 Beat 3 Cloud Punch: upright poised stance facing storm, head tilted upward LISTENING to overhead thunder, right hand firmly gripping sword hilt, ribbons/hair pressed downward!
-    const fl = Math.sin(shiftT * 38) * 0.26;
-    const fl2 = Math.cos(shiftT * 44) * 0.20;
-    a.yaw = Math.PI;
-    a.body.position.y = -0.08 + Math.sin(shiftT * 44) * 0.015;
-    setR('spine', 0.14); setR('chest', 0.04, -0.20); setR('head', -0.34, 0.12, 0.08);
-    setR('legL', -0.34, 0, 0.18); setR('shinL', 0.56);
-    setR('legR', 0.28, 0, -0.18); setR('shinR', 0.44);
-    // Left hand steady on scabbard at left hip, right hand gripping hilt ready to draw & cleave skyward!
-    setR('armL', -0.58, 0.32, -0.20); setR('foreL', -1.08);
-    setR('armR', -0.34, 0.52, 0.24); setR('foreR', -1.24);
-    setR('bfA1', -0.16, 0, fl); setR('bfA2', -0.10, 0, -fl2);
-    setR('bfB1', -0.16, 0, -fl); setR('bfB2', -0.10, 0, fl2);
-    setR('hrA1', -0.14, 0, fl * 0.7); setR('hrA2', -0.08, 0, -fl2 * 0.5);
-    if (b.clA1) setR('clA1', -0.14, 0, fl * 0.35);
-    if (b.cape) setR('cape', -0.12, 0, fl * 0.35);
-  } else if (shiftT < 8.85) {
-    // Beat 4 Standoff & Brake: low coiled 藏锋 readiness facing Shi Lei, ribbons settling downward
-    const u = clamp01((shiftT - 8.40) / 0.45);
-    const fl = Math.sin(shiftT * 24) * 0.20 * (1 - u * 0.6);
-    a.body.position.y = -0.24 * (1 - u * 0.6);
-    setR('spine', 0.36 * (1 - u * 0.5) + 0.10); setR('chest', 0.14 * (1 - u * 0.5), -0.20);
-    setR('legL', -0.68 * (1 - u * 0.5) - 0.16, 0, 0.16); setR('shinL', 1.05 * (1 - u * 0.5) + 0.28);
-    setR('legR', 0.42 * (1 - u * 0.5) + 0.14, 0, -0.16); setR('shinR', 0.68 * (1 - u * 0.5) + 0.22);
-    setR('armL', -0.82 * (1 - u * 0.4) - 0.25, 0.25, -0.18); setR('foreL', -0.95);
-    setR('armR', -0.25 + 0.45 * u, 0.35, 0.28); setR('foreR', -0.95 + 0.45 * u);
-    for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 0.18 + Math.abs(fl) * 0.2, 0, fl);
-    if (b.clA1) setR('clA1', 0.16, 0, fl * 0.3);
-  } else {
-    // Hero Hold (8.85-10.6s): calm lethal stance facing Shi Lei atop the cloud-rimmed terrace!
-    const br = Math.sin(shiftT * 3.0) * 0.03;
-    a.body.position.y = -0.04;
-    setR('spine', 0.10 + br); setR('chest', 0.04, -0.24); setR('head', -0.06, 0.18);
-    setR('legL', -0.22, 0, 0.10); setR('shinL', 0.34);
-    setR('legR', 0.18, 0, -0.10); setR('shinR', 0.24);
-    setR('armL', -0.32, -0.2, -0.18); setR('foreL', -0.88);
-    setR('armR', 0.26, 0.18, 0.34); setR('foreR', -0.35);
-    const drift = Math.sin(shiftT * 7.5) * 0.16;
-    setR('bfA1', 0.26 + Math.abs(drift) * 0.2, 0, drift); setR('bfB1', 0.24 + Math.abs(drift) * 0.2, 0, -drift);
-    setR('hrA1', 0.20 + Math.abs(drift) * 0.15, 0, drift * 0.7);
-    if (b.clA1) setR('clA1', 0.14, 0, drift * 0.25);
+    // Omen & Cleave (0.00..2.45s): grounded combat guard listening to Shi Lei's shout then overhead roof crack!
+    const quake = shiftT > 1.60 ? clamp01((shiftT - 1.60) / 0.55) : 0;
+    const listenRoar = (shiftT > 0.10 && shiftT < 1.35) ? Math.sin(clamp01((shiftT - 0.10) / 1.25) * Math.PI) : 0;
+    const listenRoof = shiftT > 1.55 ? smooth(clamp01((shiftT - 1.55) / 0.50)) : 0;
+    const pose = resolvePoseInput(a, {
+      yaw: Math.PI,
+      ground: { hipDrop: 0.12 + 0.06 * quake, hipZ: 0, footLZ: 0.20, footRZ: -0.18, splayL: 0.12, splayR: -0.12 },
+      rot: {
+        hips: [0, -0.14, 0],
+        spine: [0.14 + 0.06 * quake, -0.08, 0],
+        chest: [0.06, -0.14, 0],
+        neck: [-0.06, 0.10, 0],
+        head: [-0.08, 0.12, 0],
+        // Left hand poised naturally near waist/scabbard; right hand resting firmly on sword hilt (ZERO hat touching!)
+        armL: [-0.36, -0.16, 0.20],
+        foreL: [-0.86, 0, 0],
+        armR: [-0.32, 0.28, -0.20],
+        foreR: [-0.94, 0, 0],
+      },
+      bladeAim: [-0.52, -0.28, 0],
+    }, _heroAscentWork);
+    applyBreathOverlay(pose, shiftT, {
+      period: 2.7,
+      amp: 1.0,
+      sway: 0.48,
+      deckShake: 0.008 + 0.020 * quake,
+      listenHead: [-0.14 * listenRoof - 0.06 * listenRoar, -0.12 * listenRoar + 0.24 * listenRoof, 0.04 * listenRoof],
+    });
+    ctrl.apply(a, 'idle_omen', pose, shiftT, {
+      blendDur: 0.09,
+      clothEnv: { wind: V3(-1.4, 0, 0.8), updraft: 0.6 * quake, gustAmp: 0.30 },
+    });
+    return;
   }
+
+  if (shiftT < 4.20) {
+    // Liftoff (2.45..4.20s): braced stance absorbing platform tear-off & listening to NW sliding roof (NO hat-holding!)
+    const preRoof = shiftT < 3.15;
+    const pose = resolvePoseInput(a, {
+      yaw: preRoof ? 0.36 : Math.PI * 0.86,
+      ground: { hipDrop: 0.22, hipZ: 0.02, footLZ: 0.24, footRZ: -0.22, splayL: 0.15, splayR: -0.15 },
+      rot: {
+        hips: [0, preRoof ? -0.22 : -0.14, 0],
+        spine: [0.28, preRoof ? -0.16 : -0.08, 0],
+        chest: [0.12, preRoof ? -0.22 : -0.12, 0],
+        neck: [-0.10, preRoof ? 0.22 : 0.08, 0],
+        head: [-0.14, preRoof ? 0.34 : 0.12, preRoof ? -0.05 : 0],
+        // Left arm braced low-out for balance on shaking terrace; right hand on hilt ready to burst out!
+        armL: [-0.46, -0.22, 0.36],
+        foreL: [-0.82, 0, 0],
+        armR: [0.26, 0.18, -0.32],
+        foreR: [-0.58, 0, 0],
+      },
+      bladeAim: [-0.48, -0.78, 0],
+    }, _heroAscentWork);
+    applyBreathOverlay(pose, shiftT, {
+      period: 2.4,
+      amp: 0.95,
+      sway: 0.52,
+      deckShake: 0.028,
+      listenHead: [Math.sin(shiftT * 1.4) * 0.05, Math.sin(shiftT * 1.1) * 0.10, 0],
+    });
+    ctrl.apply(a, preRoof ? 'idle_liftoff_a' : 'idle_liftoff_b', pose, shiftT, {
+      blendDur: 0.09,
+      clothEnv: { wind: V3(-2.0, 0, 1.4), updraft: 2.2, gustAmp: 0.34 },
+    });
+    return;
+  }
+
+  if (shiftT < 5.15) {
+    // Shot 4 Terrace Lurch (4.20..5.15s): multi-key lurch-step balance catch
+    const u = clamp01((shiftT - 4.20) / 0.95);
+    const pose = sampleCineTrack(a, HERO_LURCH_TRACK, u, _heroAscentWork);
+    applyBreathOverlay(pose, shiftT, { period: 2.3, amp: 0.9, sway: 0.35, deckShake: 0.026 });
+    ctrl.apply(a, 'idle_lurch', pose, shiftT, {
+      blendDur: 0.08,
+      clothEnv: { wind: V3(-2.2, 0, 1.5), updraft: 3.0, gustAmp: 0.34 },
+    });
+    return;
+  }
+
+  if (shiftT < 6.55) {
+    // Shot 5 Beat 2 Approach & Post-Jump Ascent (5.15..6.55s): faces East-South-East (+X) listening to oncoming beam!
+    const listenBeam = shiftT < 5.55 ? smooth(clamp01((shiftT - 5.15) / 0.22)) : Math.max(0, 1 - (shiftT - 5.90) / 0.50);
+    const pose = resolvePoseInput(a, {
+      yaw: Math.PI * 0.44,
+      ground: { hipDrop: 0.18, hipZ: 0.0, footLZ: 0.22, footRZ: -0.20, splayL: 0.14, splayR: -0.14 },
+      rot: {
+        hips: [0, -0.16, 0],
+        spine: [0.22, -0.08, 0],
+        chest: [0.08, -0.10, 0],
+        neck: [-0.08, 0.08, 0],
+        head: [-0.10, 0.12, 0],
+        armL: [-0.56, -0.18, 0.28],
+        foreL: [-0.84, 0, 0],
+        armR: [0.36, 0.14, -0.34],
+        foreR: [-0.46, 0, 0],
+      },
+      bladeAim: [-0.50, -0.88, 0],
+    }, _heroAscentWork);
+    applyBreathOverlay(pose, shiftT, {
+      period: 2.3,
+      amp: 1.0,
+      sway: 0.50,
+      deckShake: 0.024,
+      listenHead: [-0.06 * listenBeam, 0.18 * listenBeam, -0.04 * listenBeam],
+    });
+    ctrl.apply(a, 'idle_beat2', pose, shiftT, {
+      blendDur: 0.09,
+      clothEnv: { wind: V3(-2.6, 0, 0.6), updraft: 3.4, gustAmp: 0.32 },
+    });
+    return;
+  }
+
+  if (shiftT < 7.75) {
+    // Shot 6 Cloud Punch (6.55..7.75s): upright poised storm stance, head tilted UP listening to overhead thunder!
+    const scan = Math.sin((shiftT - 6.55) * 2.2) * 0.14;
+    const pose = resolvePoseInput(a, {
+      yaw: Math.PI,
+      ground: { hipDrop: 0.14, hipZ: 0, footLZ: 0.20, footRZ: -0.18, splayL: 0.14, splayR: -0.14 },
+      rot: {
+        hips: [0, -0.14, 0],
+        spine: [0.14, -0.08, 0],
+        chest: [0.04, -0.16, 0],
+        neck: [-0.14, 0.08, 0],
+        head: [-0.26, 0.12, 0.06],
+        armL: [-0.50, 0.28, 0.18],
+        foreL: [-1.06, 0, 0],
+        armR: [-0.30, 0.48, -0.22],
+        foreR: [-1.18, 0, 0],
+      },
+      bladeAim: [-0.36, 0.72, -0.06],
+    }, _heroAscentWork);
+    applyBreathOverlay(pose, shiftT, {
+      period: 2.5,
+      amp: 0.95,
+      sway: 0.45,
+      deckShake: 0.022,
+      listenHead: [-0.08, scan, 0.04],
+    });
+    ctrl.apply(a, 'idle_cloud', pose, shiftT, {
+      blendDur: 0.09,
+      clothEnv: { wind: V3(-2.4, 0, 1.4), updraft: 3.6, gustAmp: 0.34 },
+    });
+    return;
+  }
+
+  if (shiftT < 8.85) {
+    // Beat 4 Standoff & Brake (7.75..8.85s): low coiled stance listening to Shi Lei's roar!
+    const settle = smooth(clamp01((shiftT - 8.40) / 0.45));
+    const pose = resolvePoseInput(a, {
+      yaw: Math.PI,
+      ground: { hipDrop: 0.24 - 0.10 * settle, hipZ: 0.03 * (1 - settle), footLZ: 0.24 - 0.04 * settle, footRZ: -0.22 + 0.04 * settle, splayL: 0.15, splayR: -0.15 },
+      rot: {
+        hips: [0, -0.20 + 0.06 * settle, 0],
+        spine: [0.32 - 0.18 * settle, -0.14 + 0.08 * settle, 0],
+        chest: [0.12 - 0.08 * settle, -0.20 + 0.04 * settle, 0],
+        neck: [-0.12 + 0.06 * settle, 0.12, 0],
+        head: [-0.14 + 0.08 * settle, 0.16, 0],
+        armL: [-0.52 + 0.34 * settle, 0.22 - 0.34 * settle, 0.20],
+        foreL: [-1.02 + 0.42 * settle, 0, 0],
+        armR: [-0.22 + 0.42 * settle, 0.36 - 0.22 * settle, -0.24],
+        foreR: [-0.94 + 0.62 * settle, 0, 0],
+      },
+      bladeAim: [-0.42 - 0.20 * settle, 0.45 - 0.77 * settle, 0],
+    }, _heroAscentWork);
+    applyBreathOverlay(pose, shiftT, {
+      period: 2.8,
+      amp: 0.9,
+      sway: 0.38,
+      deckShake: 0.018 * (1 - settle),
+    });
+    ctrl.apply(a, 'idle_standoff', pose, shiftT, {
+      blendDur: 0.09,
+      clothEnv: { wind: V3(-2.4, 0.1, 1.5), updraft: 1.8 * (1 - settle), gustAmp: 0.34 },
+    });
+    return;
+  }
+
+  // Hero Hold (8.85..10.60s — 定格那一镜):
+  // Calm lethal stance (NO hat touching!), clear breathing in chest/shoulders, fading blade-tip micro-tremor -> stillness,
+  // wind-driven ribbons & ponytail, and seamless exit blend into normal combat idle over 10.46..10.60s!
+  const holdAge = Math.max(0, shiftT - 8.85);
+  const bladeTrem = holdAge < 0.75 ? 0.022 * Math.exp(-holdAge * 3.0) : 0;
+  const pose = resolvePoseInput(a, {
+    yaw: Math.PI,
+    ground: { hipDrop: 0.11, hipZ: 0, footLZ: 0.18, footRZ: -0.18, splayL: 0.11, splayR: -0.11 },
+    rot: {
+      hips: [0, -0.14, 0],
+      spine: [0.09, -0.04, 0],
+      chest: [0.03, -0.16, 0],
+      neck: [-0.04, 0.10, 0],
+      head: [-0.05, 0.14, -0.02],
+      // Natural relaxed swordsman arms (NEVER touching hat brim!)
+      armL: [-0.10, -0.10, 0.16],
+      foreL: [-0.46, 0, 0],
+      armR: [0.18, 0.12, -0.22],
+      foreR: [-0.24, 0, 0],
+    },
+    bladeAim: [-0.62, -0.30, 0],
+  }, _heroAscentWork);
+  applyBreathOverlay(pose, shiftT, {
+    period: 2.6,
+    amp: 1.35,
+    sway: 0.34,
+    bladeTremor: bladeTrem,
+  });
+  ctrl.apply(a, 'idle_hold', pose, shiftT, {
+    blendDur: 0.10,
+    exitWeight,
+    clothEnv: { wind: V3(-2.6, 0.15, 1.2), updraft: 0.35, gustAmp: 0.38 },
+  });
 }
 
-function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0) {
-  const b = a.bones;
-  for (const k of Object.keys(b)) b[k].rotation.set(0, 0, 0);
-  a.body.position.set(0, 0, 0);
-  a.body.rotation.set(0, 0, 0);
-  a.yaw = 0; // face South toward Liu Bai & camera!
-  const setR = (name: string, rx: number, ry = 0, rz = 0) => {
-    const bn = b[name];
-    if (bn) bn.rotation.set(rx, ry, rz);
-  };
-  const capeWave = Math.sin(shiftT * 20.0) * 0.16;
+// ── Shi Lei (石雷) Multi-Stage Acting Tracks ──
+
+/** Roar 1 (0.00..1.25s 「苍天已死」): inhale back-arch anticipation -> forward roar thrust, wide jaw & heaving shoulders -> weight settle. */
+const BOSS_ROAR1_TRACK: CineTrack = {
+  stagger: { root: 0, legs: 0, torso: 0.032, head: 0.048, armL: 0.052, armR: 0.058, foreL: 0.078, foreR: 0.092 },
+  keys: [
+    {
+      t: 0.00,
+      tension: 0.35,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.14, hipZ: -0.04, footLZ: 0.18, footRZ: -0.18, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0, -0.10, 0],
+          spine: [-0.14, -0.12, 0],
+          chest: [-0.10, -0.14, 0],
+          neck: [-0.08, 0.08, 0],
+          head: [-0.16, 0.10, 0],
+          jaw: [0.02, 0, 0],
+          armL: [-0.72, 0.18, 0.34],
+          foreL: [-0.88, 0, 0],
+          armR: [-0.85, 0.12, -0.26],
+          foreR: [-0.52, 0, 0],
+          weapon: [-0.12, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.22,
+      tension: 0.30,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.22, hipZ: -0.10, footLZ: 0.18, footRZ: -0.24, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          // Deep inhale back-arch anticipation!
+          hips: [0, -0.18, 0],
+          spine: [-0.28, -0.16, 0],
+          chest: [-0.22, -0.18, 0],
+          neck: [-0.18, 0.06, 0],
+          head: [-0.34, 0.08, 0],
+          jaw: [0.04, 0, 0],
+          shL: [0, 0, 0.08],
+          shR: [0, 0, -0.08],
+          armL: [-1.12, 0.22, 0.42],
+          foreL: [-1.05, 0, 0],
+          armR: [-1.75, 0.14, -0.34],
+          foreR: [-0.46, 0, 0],
+          weapon: [-0.28, 0, 0.10],
+        },
+      },
+    },
+    {
+      t: 0.44,
+      tension: 0.25,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.12, hipZ: 0.10, footLZ: 0.28, footRZ: -0.22, toeR: 0.14, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          // Forward roar thrust! Jaw snaps wide open, halberd punches skyward, shoulders surge!
+          hips: [0, 0.08, 0],
+          spine: [0.22, 0.10, 0],
+          chest: [0.16, 0.14, 0],
+          neck: [-0.14, -0.04, 0],
+          head: [-0.24, -0.06, 0],
+          jaw: [0.44, 0, 0],
+          shL: [-0.08, 0, 0.14],
+          shR: [-0.08, 0, -0.14],
+          armL: [-1.58, -0.26, 0.64],
+          foreL: [-0.46, 0, 0],
+          armR: [-2.74, 0.10, -0.30],
+          foreR: [-0.18, 0, 0],
+          weapon: [0.16, 0, -0.08],
+        },
+      },
+    },
+    {
+      t: 0.86,
+      tension: 0.35,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.16, hipZ: 0.06, footLZ: 0.26, footRZ: -0.22, splayL: 0.21, splayR: -0.21 },
+        rot: {
+          hips: [0, 0.04, 0],
+          spine: [0.16, 0.06, 0],
+          chest: [0.10, 0.08, 0],
+          neck: [-0.14, -0.02, 0],
+          head: [-0.22, -0.04, 0],
+          jaw: [0.34, 0, 0],
+          shL: [-0.04, 0, 0.08],
+          shR: [-0.04, 0, -0.08],
+          armL: [-1.46, -0.20, 0.56],
+          foreL: [-0.52, 0, 0],
+          armR: [-2.64, 0.12, -0.28],
+          foreR: [-0.22, 0, 0],
+          weapon: [0.08, 0, -0.04],
+        },
+      },
+    },
+    {
+      t: 1.25,
+      tension: 0.40,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.14, hipZ: 0.0, footLZ: 0.22, footRZ: -0.20, splayL: 0.19, splayR: -0.19 },
+        rot: {
+          hips: [0, -0.08, 0],
+          spine: [-0.08, -0.10, 0],
+          chest: [-0.06, -0.12, 0],
+          neck: [-0.10, 0.06, 0],
+          head: [-0.16, 0.08, 0],
+          jaw: [0.06, 0, 0],
+          armL: [-1.36, -0.14, 0.48],
+          foreL: [-0.62, 0, 0],
+          armR: [-2.58, 0.12, -0.28],
+          foreR: [-0.24, 0, 0],
+          weapon: [0.0, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+/** Halberd Slam (1.25..1.72s): overhead wind-up twist -> heavy hip-led slam at 1.62s -> impact compression & rebound. */
+const BOSS_SLAM_TRACK: CineTrack = {
+  stagger: { root: 0, legs: 0, torso: 0.025, head: 0.032, armL: 0.042, armR: 0.040, foreL: 0.062, foreR: 0.072 },
+  keys: [
+    {
+      t: 0.00,
+      tension: 0.30,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.12, hipZ: -0.08, footLZ: 0.20, footRZ: -0.22, splayL: 0.19, splayR: -0.19 },
+        rot: {
+          hips: [0, -0.24, 0],
+          spine: [-0.24, -0.20, 0],
+          chest: [-0.16, -0.20, 0],
+          neck: [-0.12, 0.14, 0],
+          head: [-0.20, 0.16, 0],
+          jaw: [0.10, 0, 0],
+          armL: [-1.52, -0.18, 0.48],
+          foreL: [-0.66, 0, 0],
+          armR: [-2.88, 0.18, -0.32],
+          foreR: [-0.22, 0, 0],
+          weapon: [-0.24, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.32,
+      tension: 0.25,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.30, hipZ: 0.10, footLZ: 0.30, footRZ: -0.24, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          // Slam impact right at shiftT ~= 1.62s!
+          hips: [0, 0.20, 0],
+          spine: [0.36, 0.22, 0],
+          chest: [0.24, 0.26, 0],
+          neck: [0.06, -0.14, 0],
+          head: [0.12, -0.14, 0],
+          jaw: [0.24, 0, 0],
+          armL: [-0.62, -0.12, 0.56],
+          foreL: [-0.74, 0, 0],
+          armR: [-0.36, 0.06, -0.16],
+          foreR: [-0.58, 0, 0],
+          weapon: [0.34, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.47,
+      tension: 0.35,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.20, hipZ: 0.04, footLZ: 0.24, footRZ: -0.20, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, 0.08, 0],
+          spine: [0.16, 0.08, 0],
+          chest: [0.10, 0.10, 0],
+          neck: [-0.04, -0.06, 0],
+          head: [-0.06, -0.06, 0],
+          jaw: [0.08, 0, 0],
+          armL: [-0.76, 0.04, 0.44],
+          foreL: [-0.82, 0, 0],
+          armR: [-0.72, 0.08, -0.22],
+          foreR: [-0.46, 0, 0],
+          weapon: [0.14, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+/** Beat 2 Lateral Beam Sweep (5.20..6.55s): coil far right -> hip-led explosive sweep left -> overshoot -> grounded settle. */
+const BOSS_SWEEP_TRACK: CineTrack = {
+  stagger: { root: 0, legs: 0, torso: 0.036, head: -0.020, armL: 0.054, armR: 0.058, foreL: 0.082, foreR: 0.098 },
+  keys: [
+    {
+      t: 0.00,
+      tension: 0.30,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.22, hipZ: -0.06, footLZ: 0.22, footRZ: -0.24, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, -0.48, 0],
+          spine: [0.14, -0.38, 0],
+          chest: [0.10, -0.44, 0],
+          neck: [-0.06, 0.28, 0],
+          head: [-0.10, 0.32, 0],
+          armL: [-1.22, -0.52, 0.56],
+          foreL: [-0.52, 0, 0],
+          armR: [-1.72, -0.64, -0.68],
+          foreR: [-0.38, 0, 0],
+          weapon: [-0.28, 0, -0.26],
+        },
+      },
+    },
+    {
+      t: 0.28,
+      tension: 0.25,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.16, hipZ: 0.10, footLZ: 0.30, footRZ: -0.22, toeR: 0.18, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          hips: [0, 0.38, 0],
+          spine: [0.18, 0.42, 0.04],
+          chest: [0.12, 0.56, 0],
+          neck: [-0.08, -0.24, 0],
+          head: [-0.12, -0.28, 0],
+          jaw: [0.22, 0, 0],
+          armL: [-1.42, 0.68, 0.66],
+          foreL: [-0.34, 0, 0],
+          armR: [-1.54, 0.58, -0.38],
+          foreR: [-0.26, 0, 0],
+          weapon: [0.32, 0, 0.24],
+        },
+      },
+    },
+    {
+      t: 0.56,
+      tension: 0.35,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.22, hipZ: 0.06, footLZ: 0.26, footRZ: -0.22, splayL: 0.21, splayR: -0.21 },
+        rot: {
+          hips: [0, 0.44, 0],
+          spine: [0.16, 0.48, 0.02],
+          chest: [0.10, 0.62, 0],
+          neck: [-0.08, -0.26, 0],
+          head: [-0.12, -0.30, 0],
+          jaw: [0.12, 0, 0],
+          armL: [-1.36, 0.72, 0.62],
+          foreL: [-0.38, 0, 0],
+          armR: [-1.62, 0.66, -0.34],
+          foreR: [-0.30, 0, 0],
+          weapon: [0.36, 0, 0.20],
+        },
+      },
+    },
+    {
+      t: 1.35,
+      tension: 0.40,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.16, hipZ: 0.0, footLZ: 0.22, footRZ: -0.20, splayL: 0.19, splayR: -0.19 },
+        rot: {
+          hips: [0, 0.10, 0],
+          spine: [0.08, 0.10, 0],
+          chest: [0.04, 0.12, 0],
+          neck: [-0.06, -0.06, 0],
+          head: [-0.10, -0.08, 0],
+          jaw: [0.04, 0, 0],
+          armL: [-1.18, 0.16, 0.44],
+          foreL: [-0.62, 0, 0],
+          armR: [-2.05, 0.16, -0.32],
+          foreR: [-0.32, 0, 0],
+          weapon: [0.06, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+/** Beat 3 Raise Halberd & Summon Lightning (6.55..7.75s):
+ *  pull body back & trace small summoning arc with halberd tip -> lock poised -> surge whole body forward releasing bolt -> settle. */
+const BOSS_SUMMON_TRACK: CineTrack = {
+  stagger: { root: 0, legs: 0, torso: 0.030, head: -0.015, armL: 0.048, armR: 0.052, foreL: 0.075, foreR: 0.095 },
+  keys: [
+    {
+      t: 0.00,
+      tension: 0.35,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.16, hipZ: -0.06, footLZ: 0.20, footRZ: -0.22, splayL: 0.19, splayR: -0.19 },
+        rot: {
+          hips: [0, -0.20, 0],
+          spine: [-0.16, -0.18, 0],
+          chest: [-0.12, -0.20, 0],
+          neck: [-0.12, 0.10, 0],
+          head: [-0.22, 0.12, 0],
+          armL: [-1.42, 0.24, 0.42],
+          foreL: [-0.74, 0, 0],
+          armR: [-2.35, 0.38, -0.48],
+          foreR: [-0.36, 0, 0],
+          weapon: [-0.32, 0, -0.28],
+        },
+      },
+    },
+    {
+      t: 0.22,
+      tension: 0.30,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.22, hipZ: -0.12, footLZ: 0.18, footRZ: -0.26, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          // Body drawn back while halberd tip sweeps overhead in a crisp summoning arc!
+          hips: [0, -0.26, 0],
+          spine: [-0.26, -0.22, -0.04],
+          chest: [-0.18, -0.24, 0],
+          neck: [-0.16, 0.12, 0],
+          head: [-0.28, 0.14, 0],
+          armL: [-1.72, 0.16, 0.34],
+          foreL: [-0.62, 0, 0],
+          armR: [-2.82, -0.18, -0.26],
+          foreR: [-0.22, 0, 0],
+          weapon: [-0.18, 0, 0.26],
+        },
+      },
+    },
+    {
+      t: 0.44,
+      tension: 0.40,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.20, hipZ: -0.10, footLZ: 0.20, footRZ: -0.26, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          // Poised lock right before release!
+          hips: [0, -0.22, 0],
+          spine: [-0.22, -0.18, 0],
+          chest: [-0.16, -0.18, 0],
+          neck: [-0.14, 0.10, 0],
+          head: [-0.22, 0.10, 0],
+          armL: [-1.68, 0.18, 0.36],
+          foreL: [-0.52, 0, 0],
+          armR: [-2.74, 0.12, -0.22],
+          foreR: [-0.20, 0, 0],
+          weapon: [0.04, 0, 0.04],
+        },
+      },
+    },
+    {
+      t: 0.72,
+      tension: 0.25,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.24, hipZ: 0.16, footLZ: 0.34, footRZ: -0.22, toeR: 0.24, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          // Whole body surges forward driving lightning down onto Liu Bai!
+          hips: [0, 0.16, 0],
+          spine: [0.28, 0.16, 0],
+          chest: [0.18, 0.20, 0],
+          neck: [-0.04, -0.10, 0],
+          head: [0.06, -0.10, 0],
+          jaw: [0.24, 0, 0],
+          armL: [-1.12, 0.14, 0.36],
+          foreL: [-0.24, 0, 0],
+          armR: [-1.22, 0.18, -0.22],
+          foreR: [-0.26, 0, 0],
+          weapon: [0.34, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.20,
+      tension: 0.40,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.18, hipZ: 0.06, footLZ: 0.26, footRZ: -0.20, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, 0.06, 0],
+          spine: [0.16, 0.06, 0],
+          chest: [0.10, 0.08, 0],
+          neck: [-0.06, -0.04, 0],
+          head: [-0.06, -0.04, 0],
+          jaw: [0.08, 0, 0],
+          armL: [-1.24, 0.14, 0.38],
+          foreL: [-0.36, 0, 0],
+          armR: [-1.52, 0.16, -0.24],
+          foreR: [-0.28, 0, 0],
+          weapon: [0.18, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+/** Beat 3 Split-Bolt Shock Recoil (beat3ShockAge 0..0.72s): chest jolts back FIRST -> head & shielding left arm fly up late -> back-step catch -> recover. */
+const BOSS_SHOCK_TRACK: CineTrack = {
+  stagger: { torso: 0, root: 0.024, legs: 0.036, head: 0.052, armL: 0.056, armR: 0.072, foreL: 0.078, foreR: 0.100 },
+  keys: [
+    {
+      t: 0.00,
+      tension: 0.25,
+      pose: {
+        yaw: 0,
+        bodyPos: [0, 0, 0],
+        ground: { hipDrop: 0.16, hipZ: 0, footLZ: 0.22, footRZ: -0.20, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, -0.14, 0],
+          spine: [-0.26, -0.22, 0],
+          chest: [-0.22, -0.30, 0],
+          neck: [-0.14, 0.14, 0],
+          head: [-0.26, 0.18, 0],
+          jaw: [0.22, 0, 0],
+          armL: [-1.25, 0.22, 0.38],
+          foreL: [-0.92, 0, 0],
+          armR: [-1.42, -0.12, -0.34],
+          foreR: [-0.36, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.18,
+      tension: 0.25,
+      pose: {
+        yaw: 0,
+        bodyPos: [0, 0, -0.48],
+        bodyRot: [-0.06, 0, 0.04],
+        ground: { hipDrop: 0.26, hipZ: -0.08, footLZ: 0.24, footRZ: -0.34, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          hips: [0, -0.22, 0],
+          spine: [-0.38, -0.26, 0.06],
+          chest: [-0.24, -0.36, 0],
+          neck: [-0.20, 0.18, 0],
+          head: [-0.42, 0.26, 0.06],
+          jaw: [0.34, 0, 0],
+          // Left arm flies up to shield eyes from blinding split lightning; halberd dips off-guard!
+          armL: [-2.18, 0.44, 0.28],
+          foreL: [-1.62, 0, 0],
+          armR: [-0.72, -0.24, -0.68],
+          foreR: [-0.46, 0, 0],
+          weapon: [0.34, 0, -0.22],
+        },
+      },
+    },
+    {
+      t: 0.46,
+      tension: 0.35,
+      pose: {
+        yaw: 0,
+        bodyPos: [0, 0, -0.36],
+        ground: { hipDrop: 0.20, hipZ: -0.04, footLZ: 0.22, footRZ: -0.28, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, -0.12, 0],
+          spine: [-0.18, -0.14, 0.02],
+          chest: [-0.10, -0.18, 0],
+          neck: [-0.12, 0.10, 0],
+          head: [-0.22, 0.14, 0],
+          jaw: [0.16, 0, 0],
+          armL: [-1.72, 0.32, 0.34],
+          foreL: [-1.18, 0, 0],
+          armR: [-1.18, -0.08, -0.44],
+          foreR: [-0.38, 0, 0],
+          weapon: [0.16, 0, -0.08],
+        },
+      },
+    },
+    {
+      t: 0.72,
+      tension: 0.40,
+      pose: {
+        yaw: 0,
+        bodyPos: [0, 0, 0],
+        ground: { hipDrop: 0.16, hipZ: 0, footLZ: 0.20, footRZ: -0.20, splayL: 0.19, splayR: -0.19 },
+        rot: {
+          hips: [0, -0.08, 0],
+          spine: [-0.08, -0.08, 0],
+          chest: [-0.04, -0.08, 0],
+          neck: [-0.08, 0.04, 0],
+          head: [-0.14, 0.06, 0],
+          jaw: [0.04, 0, 0],
+          armL: [-1.32, 0.10, 0.38],
+          foreL: [-0.62, 0, 0],
+          armR: [-1.85, 0.08, -0.30],
+          foreR: [-0.30, 0, 0],
+          weapon: [0, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+/** Beat 4 Standoff & Roar 2 (7.75..10.60s 「黄天当立」 when not staggered):
+ *  inhale back-arch -> forward-thrusting two-handed roar -> super-bolt release lunge -> heavy panting -> stand into P2 combat. */
+const BOSS_ROAR2_TRACK: CineTrack = {
+  stagger: { root: 0, legs: 0, torso: 0.032, head: 0.046, armL: 0.052, armR: 0.058, foreL: 0.080, foreR: 0.095 },
+  keys: [
+    {
+      t: 0.00,
+      tension: 0.30,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.22, hipZ: -0.10, footLZ: 0.18, footRZ: -0.26, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          // Deep inhale back-arch anticipation
+          hips: [0, -0.14, 0],
+          spine: [-0.28, -0.14, 0],
+          chest: [-0.20, -0.16, 0],
+          neck: [-0.18, 0.06, 0],
+          head: [-0.36, 0.08, 0],
+          jaw: [0.06, 0, 0],
+          shL: [0, 0, 0.10],
+          shR: [0, 0, -0.10],
+          armL: [-1.92, -0.12, 0.44],
+          foreL: [-0.52, 0, 0],
+          armR: [-2.42, 0.24, -0.38],
+          foreR: [-0.28, 0, 0],
+          weapon: [-0.26, 0, 0.16],
+        },
+      },
+    },
+    {
+      t: 0.36,
+      tension: 0.25,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.14, hipZ: 0.10, footLZ: 0.28, footRZ: -0.22, toeR: 0.16, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          // Forward roar thrust「黄天当立」! Both arms heave halberd skyward, jaw wide open!
+          hips: [0, 0.08, 0],
+          spine: [0.22, 0.08, 0],
+          chest: [0.16, 0.12, 0],
+          neck: [-0.14, -0.04, 0],
+          head: [-0.26, -0.04, 0],
+          jaw: [0.46, 0, 0],
+          shL: [-0.08, 0, 0.16],
+          shR: [-0.08, 0, -0.16],
+          armL: [-2.52, -0.18, 0.50],
+          foreL: [-0.28, 0, 0],
+          armR: [-2.86, 0.10, -0.28],
+          foreR: [-0.16, 0, 0],
+          weapon: [0.14, 0, -0.06],
+        },
+      },
+    },
+    {
+      t: 0.85,
+      tension: 0.30,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.24, hipZ: 0.16, footLZ: 0.32, footRZ: -0.22, toeR: 0.22, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          // Super-bolt release surge forward!
+          hips: [0, 0.14, 0],
+          spine: [0.30, 0.12, 0],
+          chest: [0.20, 0.14, 0],
+          neck: [-0.06, -0.06, 0],
+          head: [0.04, -0.06, 0],
+          jaw: [0.26, 0, 0],
+          armL: [-1.82, -0.12, 0.44],
+          foreL: [-0.36, 0, 0],
+          armR: [-1.68, 0.14, -0.24],
+          foreR: [-0.26, 0, 0],
+          weapon: [0.30, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.90,
+      tension: 0.40,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.18, hipZ: 0.04, footLZ: 0.24, footRZ: -0.20, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, 0.04, 0],
+          spine: [0.14, 0.04, 0],
+          chest: [0.08, 0.04, 0],
+          neck: [-0.06, 0, 0],
+          head: [-0.10, 0, 0],
+          jaw: [0.08, 0, 0],
+          armL: [-0.95, 0.04, 0.34],
+          foreL: [-0.52, 0, 0],
+          armR: [-1.25, 0.10, -0.26],
+          foreR: [-0.34, 0, 0],
+          weapon: [0.10, 0, 0],
+        },
+      },
+    },
+    {
+      t: 2.85,
+      tension: 0.40,
+      pose: {
+        yaw: 0,
+        ground: { hipDrop: 0.08, hipZ: 0, footLZ: 0.16, footRZ: -0.16, splayL: 0.16, splayR: -0.16 },
+        rot: {
+          hips: [0, 0, 0],
+          spine: [0.06, 0, 0],
+          chest: [0.04, 0, 0],
+          neck: [-0.04, 0, 0],
+          head: [-0.04, 0, 0],
+          jaw: [0, 0, 0],
+          armL: [-0.22, 0, 0.22],
+          foreL: [-0.36, 0, 0],
+          armR: [-0.48, 0.08, -0.22],
+          foreR: [-0.42, 0, 0],
+          weapon: [0, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0, ctrl?: CineActorController) {
+  if (!ctrl) return;
+  const exitWeight = shiftT > 10.46 ? 1 - smooth((shiftT - 10.46) / 0.14) : 1;
 
   // Shocked recoil when Liu Bai cleaves his Beat 3 cloud lightning into 「人」!
   if (beat3ShockAge > 0 && beat3ShockAge < 0.72) {
-    const u = clamp01(beat3ShockAge / 0.14);
-    const fade = beat3ShockAge > 0.42 ? 1.0 - smooth((beat3ShockAge - 0.42) / 0.30) : 1.0;
-    const k = u * fade;
-    const jolt = Math.sin(beat3ShockAge * 26.0) * 0.08 * k;
-    a.body.position.y = -0.16 * k;
-    a.body.position.z = -0.45 * k;
-    setR('spine', -0.34 * k + jolt, -0.22 * k);
-    setR('chest', -0.20 * k, -0.34 * k);
-    setR('head', -0.42 * k, 0.24 * k);
-    setR('jaw', 0.26 * k);
-    // Left arm flies up to shield eyes from the blinding split lightning; staff arm dips off-guard!
-    setR('armL', -1.85 * k - 0.4, 0.38 * k, -0.45 * k); setR('foreL', -1.55 * k);
-    setR('armR', -1.25 + 0.55 * k, -0.18, -0.58 * k); setR('foreR', -0.42);
-    setR('legL', -0.38 * k, 0, 0.18); setR('shinL', 0.62 * k);
-    setR('legR', 0.30 * k, 0, -0.18); setR('shinR', 0.46 * k);
-    if (b.cape) setR('cape', 0.38 + Math.abs(capeWave), 0, capeWave);
+    const pose = sampleCineTrack(a, BOSS_SHOCK_TRACK, beat3ShockAge, _bossChannelWork);
+    applyBreathOverlay(pose, shiftT, { period: 1.3, amp: 1.2 });
+    ctrl.apply(a, 'boss_shock', pose, shiftT, {
+      blendDur: 0.05,
+      clothEnv: { wind: V3(-2.4, 0.2, 2.0), updraft: 2.4, gustAmp: 0.36 },
+    });
     return;
   }
 
   if (shiftT < 1.25) {
-    // 0.00–1.25s (Omen · Shout「苍天已死」): thrusts thunder staff skyward, head thrown back shouting, left hand invoking storm!
-    const raise = smooth(shiftT / 0.38);
-    const shout = (shiftT > 0.08 && shiftT < 1.18) ? (0.14 + 0.14 * Math.abs(Math.sin(shiftT * 14.0))) : 0;
-    const tremor = Math.sin(shiftT * 12.0) * 0.06;
-    setR('spine', -0.16 * raise); setR('chest', -0.12 * raise, -0.16 * raise);
-    setR('head', -0.30 * raise); setR('jaw', shout);
-    setR('armR', -0.60 - 2.15 * raise + tremor, 0.12, -0.28 * raise); setR('foreR', -0.18);
-    setR('armL', -1.55 * raise - tremor, -0.24, 0.52 * raise); setR('foreL', -0.52);
-    setR('legL', -0.22, 0, 0.16); setR('shinL', 0.32);
-    setR('legR', 0.20, 0, -0.16); setR('shinR', 0.24);
-    if (b.cape) setR('cape', 0.28 + Math.abs(capeWave) * 0.6, 0, capeWave * 0.6);
-  } else if (shiftT < 1.72) {
-    // 1.25–1.72s (Staff Slam on Cleave 1.62s): coils then slams staff down onto the flagstones to call the cleave bolt!
-    const u = clamp01((shiftT - 1.25) / 0.37);
-    const slam = smooth(u);
-    a.body.position.y = -0.18 * slam;
-    setR('spine', -0.16 + 0.48 * slam); setR('chest', -0.10 + 0.32 * slam, 0.24 * slam);
-    setR('head', -0.24 + 0.32 * slam);
-    setR('armR', -2.75 + 2.35 * slam, 0.08, -0.28 + 0.12 * slam); setR('foreR', -0.20 - 0.35 * slam);
-    setR('armL', -1.55 + 0.95 * slam, -0.15, 0.48); setR('foreL', -0.68);
-    setR('legL', -0.45 * slam - 0.15, 0, 0.18); setR('shinL', 0.72 * slam + 0.20);
-    setR('legR', 0.36 * slam + 0.12, 0, -0.18); setR('shinR', 0.48 * slam + 0.18);
-    if (b.cape) setR('cape', 0.42, 0, capeWave);
-  } else if (shiftT < 5.20) {
-    // 1.72–5.20s (Liftoff & Rim-Glance Ascent): hauls staff high channeling the rising terrace; left hand forms Taoist thunder seal!
-    const up = smooth(clamp01((shiftT - 1.72) / 0.45));
-    const pulse = Math.sin(shiftT * 10.5) * 0.09;
-    a.body.position.y = shiftT > 2.4 ? 0.10 + Math.sin(shiftT * 6.0) * 0.04 : 0;
-    setR('spine', -0.14 * up); setR('chest', -0.10 * up, -0.14 + Math.sin(shiftT * 3.5) * 0.08);
-    setR('head', -0.26 * up);
-    setR('armR', -0.40 - 2.30 * up + pulse, 0.10, -0.30 * up); setR('foreR', -0.20);
-    setR('armL', -1.25 * up - pulse, 0.32, 0.38 * up); setR('foreL', -1.05 * up);
-    setR('legL', -0.24, 0, 0.18); setR('shinL', 0.36);
-    setR('legR', 0.22, 0, -0.18); setR('shinR', 0.30);
-    if (b.cape) setR('cape', 0.22 + Math.abs(capeWave), 0, capeWave * 1.2);
-  } else if (shiftT < 6.55) {
-    // 5.20–6.55s (Beat 2 · Sweep Beam Gesture): violent lateral staff & arm sweep hurling the broken beam across the terrace!
-    const su = clamp01((shiftT - 5.20) / 0.55);
-    const sw = -0.65 + 1.30 * smooth(su);
-    setR('spine', 0.12, sw * 0.45); setR('chest', 0.08, sw * 0.72);
-    setR('head', -0.12, -sw * 0.25);
-    setR('armR', -1.85 + Math.sin(su * Math.PI) * 0.45, sw * 0.55, -0.48); setR('foreR', -0.35);
-    setR('armL', -1.45, -0.45 + 1.10 * smooth(su), 0.62); setR('foreL', -0.42);
-    setR('legL', -0.34, 0, 0.20); setR('shinL', 0.52);
-    setR('legR', 0.30, 0, -0.20); setR('shinR', 0.44);
-    if (b.cape) setR('cape', 0.26 + Math.abs(capeWave), 0, capeWave * 1.3);
-  } else if (shiftT < 7.75) {
-    // 6.55–7.75s (Beat 3 · Summon Cloud Bolt): thrusts staff & pointing hand down toward Liu Bai to drop the vertical bolt!
-    const cu = smooth(clamp01((shiftT - 6.65) / 0.40));
-    const vib = Math.sin(shiftT * 18.0) * 0.06;
-    setR('spine', 0.22 * cu); setR('chest', 0.14 * cu, -0.18);
-    setR('head', -0.10 + 0.16 * cu);
-    setR('armR', -2.40 + 1.15 * cu + vib, 0.18, -0.22); setR('foreR', -0.24);
-    setR('armL', -1.65 + 0.55 * cu, 0.15, 0.35); setR('foreL', -0.28);
-    setR('legL', -0.36, 0, 0.20); setR('shinL', 0.56);
-    setR('legR', 0.32, 0, -0.20); setR('shinR', 0.48);
-    if (b.cape) setR('cape', 0.28 + Math.abs(capeWave), 0, capeWave * 1.4);
-  } else {
-    // 7.75–10.60s (Beat 4 Standoff · Shout「黄天当立」& Two-Handed Super-Bolt Channel):
-    // Both arms thrust thunder staff high overhead trembling with storm power, jaw roaring wide!
-    const roar = shiftT < 8.60 ? (0.18 + 0.16 * Math.abs(Math.sin(shiftT * 15.0))) : 0;
-    const pulse = Math.sin(shiftT * 14.0) * 0.08;
-    const settle = shiftT > 9.85 ? smooth((shiftT - 9.85) / 0.70) : 0;
-    a.body.position.y = (0.14 + Math.sin(shiftT * 7.0) * 0.05) * (1 - settle);
-    setR('spine', -0.18 * (1 - settle)); setR('chest', -0.14 * (1 - settle), -0.12);
-    setR('head', -0.34 * (1 - settle)); setR('jaw', roar);
-    setR('armR', (-2.82 + pulse) * (1 - settle * 0.65), 0.12, -0.26 * (1 - settle)); setR('foreR', -0.18);
-    setR('armL', (-2.42 - pulse) * (1 - settle * 0.72), -0.15, 0.42 * (1 - settle)); setR('foreL', -0.34);
-    setR('legL', -0.24, 0, 0.18); setR('shinL', 0.38);
-    setR('legR', 0.22, 0, -0.18); setR('shinR', 0.32);
-    if (b.cape) setR('cape', 0.24 + Math.abs(capeWave), 0, capeWave);
+    const pose = sampleCineTrack(a, BOSS_ROAR1_TRACK, shiftT, _bossChannelWork);
+    // Vocal effort shoulder heave during peak shout (0.34..1.05s) — low-frequency muscular pulse, not sine jitter!
+    const roarEnv = (shiftT > 0.34 && shiftT < 1.08) ? Math.sin(clamp01((shiftT - 0.34) / 0.74) * Math.PI) : 0;
+    if (roarEnv > 0.01) {
+      const heave = Math.sin(shiftT * 11.0) * 0.045 * roarEnv;
+      pose.rot.shL[0] += heave;
+      pose.rot.shR[0] += heave;
+      pose.rot.jaw[0] += Math.sin(shiftT * 13.0) * 0.07 * roarEnv;
+    }
+    applyBreathOverlay(pose, shiftT, { period: 1.6, amp: 1.3 });
+    ctrl.apply(a, 'boss_roar1', pose, shiftT, {
+      blendDur: 0.08,
+      clothEnv: { wind: V3(-1.4, 0, 1.0), updraft: 0.4, gustAmp: 0.30 },
+    });
+    return;
   }
+
+  if (shiftT < 1.72) {
+    const pose = sampleCineTrack(a, BOSS_SLAM_TRACK, shiftT - 1.25, _bossChannelWork);
+    applyBreathOverlay(pose, shiftT, { period: 1.8, amp: 0.8 });
+    ctrl.apply(a, 'boss_slam', pose, shiftT, {
+      blendDur: 0.06,
+      clothEnv: { wind: V3(-1.6, 0, 1.2), updraft: 0.8, gustAmp: 0.32 },
+    });
+    return;
+  }
+
+  if (shiftT < 5.20) {
+    // Active channeling while hauling the terrace skyward: halberd traces a slow summoning figure-8 overhead + grounded weight shift!
+    const chT = shiftT - 1.72;
+    const up = smooth(clamp01(chT / 0.48));
+    const arcX = Math.sin(chT * 1.9) * 0.14 * up;
+    const arcZ = Math.cos(chT * 1.9) * 0.12 * up;
+    const pose = resolvePoseInput(a, {
+      yaw: 0,
+      ground: { hipDrop: 0.15, hipZ: 0.02 * Math.sin(chT * 1.4), footLZ: 0.22, footRZ: -0.20, splayL: 0.19, splayR: -0.19 },
+      rot: {
+        hips: [0, -0.10 + 0.08 * Math.sin(chT * 1.2), 0],
+        spine: [-0.14 * up, -0.10 + 0.08 * Math.sin(chT * 1.2 - 0.3), 0],
+        chest: [-0.10 * up, -0.12 + 0.10 * Math.sin(chT * 1.2 - 0.5), 0],
+        neck: [-0.10 * up, 0.06, 0],
+        head: [-0.22 * up, 0.08 * Math.cos(chT * 1.1), 0],
+        // Halberd held aloft tracing a living summoning arc instead of a frozen stick!
+        armR: [-0.72 - 1.96 * up + arcX, 0.12 + arcZ * 1.2, -0.28 * up + arcZ * 0.6],
+        foreR: [-0.24 + arcX * 0.4, 0, 0],
+        weapon: [-arcX * 0.9, 0, -arcZ * 1.1],
+        // Left hand forming Taoist thunder seal
+        armL: [-1.24 * up - arcX * 0.5, 0.30, 0.38 * up],
+        foreL: [-1.02 * up, 0, 0],
+      },
+    }, _bossChannelWork);
+    applyBreathOverlay(pose, shiftT, { period: 2.1, amp: 1.25, sway: 0.52, deckShake: 0.020 });
+    ctrl.apply(a, 'boss_channel', pose, shiftT, {
+      blendDur: 0.10,
+      clothEnv: { wind: V3(-2.0, 0, 1.4), updraft: shiftT > 2.4 ? 2.8 : 1.0, gustAmp: 0.36 },
+    });
+    return;
+  }
+
+  if (shiftT < 6.55) {
+    const pose = sampleCineTrack(a, BOSS_SWEEP_TRACK, shiftT - 5.20, _bossChannelWork);
+    applyBreathOverlay(pose, shiftT, { period: 1.8, amp: 1.1, deckShake: 0.018 });
+    ctrl.apply(a, 'boss_sweep', pose, shiftT, {
+      blendDur: 0.07,
+      clothEnv: { wind: V3(-2.6, 0, 1.2), updraft: 3.0, gustAmp: 0.34 },
+    });
+    return;
+  }
+
+  if (shiftT < 7.75) {
+    const pose = sampleCineTrack(a, BOSS_SUMMON_TRACK, shiftT - 6.55, _bossChannelWork);
+    applyBreathOverlay(pose, shiftT, { period: 1.9, amp: 1.1, deckShake: 0.018 });
+    ctrl.apply(a, 'boss_summon', pose, shiftT, {
+      blendDur: 0.08,
+      clothEnv: { wind: V3(-2.4, 0, 1.5), updraft: 3.2, gustAmp: 0.34 },
+    });
+    return;
+  }
+
+  // 7.75..10.60s: Beat 4 Standoff · Shout「黄天当立」& Super-Bolt Release & Panting Recovery
+  const r2T = shiftT - 7.75;
+  const pose = sampleCineTrack(a, BOSS_ROAR2_TRACK, r2T, _bossChannelWork);
+  const roar2Env = (r2T > 0.25 && r2T < 0.90) ? Math.sin(clamp01((r2T - 0.25) / 0.65) * Math.PI) : 0;
+  if (roar2Env > 0.01) {
+    const heave = Math.sin(shiftT * 12.0) * 0.05 * roar2Env;
+    pose.rot.shL[0] += heave;
+    pose.rot.shR[0] += heave;
+    pose.rot.jaw[0] += Math.sin(shiftT * 14.0) * 0.08 * roar2Env;
+  }
+  const pantK = r2T > 1.0 ? smooth(clamp01((r2T - 1.0) / 0.35)) * (1 - clamp01((r2T - 2.2) / 0.65)) : 0;
+  applyBreathOverlay(pose, shiftT, { period: pantK > 0.3 ? 1.05 : 1.9, amp: 1.1 + 1.4 * pantK });
+  ctrl.apply(a, 'boss_roar2', pose, shiftT, {
+    blendDur: 0.08,
+    exitWeight,
+    clothEnv: { wind: V3(-2.4, 0.1, 1.4), updraft: 1.4 * Math.max(0, 1 - r2T / 1.2), gustAmp: 0.34 },
+  });
 }
 
 /**
@@ -2990,7 +3813,7 @@ export class TempleSetpiece {
     this.host.setHeroScriptPose(() => {
       const ha = this.host.heroActor();
       if (ha && !this.qteChoreo.applyHeroPose(ha, this.shiftT)) {
-        applyHeroAscentPose(ha, this.shiftT);
+        applyHeroAscentPose(ha, this.shiftT, this.qteChoreo.heroCtrl);
       }
     });
 
@@ -3779,7 +4602,7 @@ export class TempleSetpiece {
       // Keep Shi Lei actively performing throughout the ascent (raising staff, slamming, sweeping, shocked by Beat 3 split, staggering after Beat 4!)
       const ba = this.host.bossActor();
       if (ba && !this.qteChoreo.applyBossStaggerPose(ba, t)) {
-        applyBossChannelPose(ba, t, this.qteChoreo.isBeat3Shocking() ? this.qteChoreo.beat3ShockAge() : 0);
+        applyBossChannelPose(ba, t, this.qteChoreo.isBeat3Shocking() ? this.qteChoreo.beat3ShockAge() : 0, this.qteChoreo.bossCtrl);
       }
       // Animate every on-terrace humanoid minion stumbling, crouching & gripping the stone slabs,
       // and visually tuck any minion sitting directly between the near camera and Hero out of the sightline cone!
