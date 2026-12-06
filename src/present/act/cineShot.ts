@@ -5,6 +5,7 @@
 // with CineLens optics, skippable, easing cleanly back into the live battle camera with all lens params zeroed.
 import * as THREE from 'three';
 import { CINE_LENS, CINE_DEFAULTS, type CineLensParams } from '../look/cineLens';
+import { holdCineUi } from './cineUiHold';
 
 export interface CineShotPose {
   base: THREE.Vector3;
@@ -119,6 +120,8 @@ export interface CineShotOptions {
   driveLens?: boolean;
   /** Callback fired once when the shot finishes naturally or is skipped. */
   onFinish?: (skipped: boolean) => void;
+  /** Hide combat overlays (barks, enemy HP bars, damage numbers, occlusion outlines, skill bar) while the shot plays (default true). */
+  holdUi?: boolean;
 }
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -497,6 +500,7 @@ export class CineShotPlayer {
   private driveLens = false;
   private onFinish: ((skipped: boolean) => void) | null = null;
   private lastSegStart = -1;
+  private releaseUi: (() => void) | null = null;
 
   start(knots: CineShotKnot[], opts: CineShotOptions = {}) {
     this.knots = knots;
@@ -509,6 +513,8 @@ export class CineShotPlayer {
     this.lastSegStart = -1;
     this.t = 0;
     this.active = this.duration > 0;
+    this.releaseUi?.();
+    this.releaseUi = this.active && (opts.holdUi ?? true) ? holdCineUi() : null;
     if (!this.active && this.driveLens) CINE_LENS.reset();
   }
 
@@ -561,11 +567,13 @@ export class CineShotPlayer {
   stop() {
     this.active = false;
     this.onFinish = null;
+    this.releaseUi?.(); this.releaseUi = null;
     if (this.driveLens) CINE_LENS.reset();
   }
 
   private finish(skipped: boolean) {
     this.active = false;
+    this.releaseUi?.(); this.releaseUi = null;
     if (this.driveLens) CINE_LENS.reset();
     const cb = this.onFinish;
     this.onFinish = null;
