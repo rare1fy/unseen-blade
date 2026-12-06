@@ -83,6 +83,7 @@ import {
   encounterStep as hostEncStep, encounterDebug as hostEncDebug, type EncounterHost,
 } from './encounterHost';
 import { EstablishShotController } from './establishShot';
+import { bootBusy } from '../scenes/bootScreen';
 import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
 import { createMillVisualRig } from '../asm/hanmo/hj_mill_rig';
 import { isCarriedByFlood } from './floodCanal';
@@ -16027,10 +16028,10 @@ export class ActShow {
     const lookNorthStairs = yardOut && h.pos.x < -15.0 && h.pos.z < -6.0;
     const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
     want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(yardOut ? PLAY.z1 - 0.6 : this.room < 0 ? PLAY.z1 - 3.2 : camSouthLimit(this.grid, PLAY.z1, h.pos.z), want.z)); want.y = 0;
-    // 标杆图首次进场定场镜头（与开场滑镜互斥；转场帘幕未开时不消耗时长）
+    // 标杆图首次进场定场镜头（与开场滑镜互斥；转场帘幕或启动黑幕未开时不消耗时长）
     if (this.establishShot.active) {
       this.hud.on = false;
-      this.establishShot.update(rdt, bladeBusy());
+      this.establishShot.update(rdt, bladeBusy() || bootBusy());
     }
     // 遭遇编排：开场揭示镜头从 reveal 格平滑滑回她身上（转场帘幕未开时不消耗时长、不增加等待、无跳变）
     if (this.encState?.reveal && !this.encState.reveal.done) {
