@@ -225,6 +225,8 @@ uniform int uLightSteps;
 uniform float uFirePulse;
 uniform vec4 uBoltPos[4]; // xyz = world pos, w = radius
 uniform vec4 uBoltPow[4]; // x = power (0..3)
+uniform vec4 uSlashAB;    // xy = cloud-sea slash start XZ, zw = end XZ
+uniform vec4 uSlashParam; // x = halfWidth, y = sweepProgress (0..1.2), z = openAmt (0..1), w = rimStrength (0..1)
 
 varying vec2 vUv;
 
@@ -406,24 +408,67 @@ float p2MinRift(vec3 p) {
   return min(min(r1, r2), min(r3, r4));
 }
 
-// Returns vec2(density, normalizedHeight 0..1)
-vec2 sampleCloud(vec3 p) {
+// Lightweight Hero-Hold cloud-sea blade trench evaluator (pure ALU, zero extra 2D/3D noise -> <3s FXC compile!).
+// Returns vec4(cutAmt 0..1, ridgeLift 0..1, litEdge 0..1, alongT 0..1) along segment uSlashAB (A -> B).
+vec4 evalCloudSlash(vec2 xz) {
+  if (uSlashParam.z <= 0.005 || uSlashParam.x <= 0.1) return vec4(0.0);
+  vec2 a = uSlashAB.xy;
+  vec2 b = uSlashAB.zw;
+  vec2 ab = b - a;
+  float len2 = max(1.0, dot(ab, ab));
+  float lenAB = sqrt(len2);
+  vec2 ap = xz - a;
+  float rawT = dot(ap, ab) / len2;
+  if (rawT < -0.05 || rawT > 1.05) return vec4(0.0);
+  float alongT = clamp(rawT, 0.0, 1.0);
+  vec2 dir = ab / lenAB;
+  // Normal pointing toward the north/far-left sunlit wall (facing upper-left dusk key & camera!)
+  vec2 nrm = vec2(dir.y, -dir.x);
+  vec2 closest = a + ab * alongT;
+  vec2 diff = xz - closest;
+  // Organic wavy cloud-edge wobble using cheap harmonics (no 3D/2D noise duplication -> fast compile!)
+  float wobble = sin(alongT * 19.0 + 0.7) * 1.6 + sin(alongT * 41.0 - 1.2) * 0.75;
+  float signedD = dot(diff, nrm) + wobble;
+  float perpD = abs(signedD);
+
+  // Rip open progressively from near A -> far B following the blade sweep!
+  float front = smoothstep(alongT - 0.08, alongT + 0.03, uSlashParam.y);
+  // Natural tapered ends at both tips of the cloud trench
+  float endTaper = smoothstep(-0.02, 0.10, rawT) * (1.0 - smoothstep(0.90, 1.02, rawT));
+  float localOpen = uSlashParam.z * front * endTaper;
+  if (localOpen <= 0.005) return vec4(0.0);
+
+  float hw = uSlashParam.x * (0.45 + 0.55 * localOpen) * (0.58 + 0.42 * sin(alongT * 3.14159));
+  // Smooth continuous carved trench floor (clean lower surface, zero raymarch slicing bands!)
+  float cutAmt = (1.0 - smoothstep(hw * 0.48, hw * 1.08, perpD)) * localOpen;
+  // Continuous undulating ploughed cloud ridges on BOTH flanks of the trench (never isolated domes!)
+  float ridgeWave = 0.80 + 0.20 * sin(alongT * 27.0 + signedD * 0.12);
+  float ridgePeak = smoothstep(hw * 0.78, hw * 1.25, perpD) * (1.0 - smoothstep(hw * 1.38, hw * 2.50, perpD));
+  float ridgeLift = ridgePeak * ridgeWave * localOpen;
+  // Narrow crisp sunlit edge strictly on the far/light-facing crest lip (signedD > 0)
+  float litWall = smoothstep(hw * 0.55, hw * 1.05, signedD) * (1.0 - smoothstep(hw * 1.18, hw * 1.62, signedD));
+  float litEdge = litWall * localOpen * uSlashParam.w;
+  return vec4(cutAmt, ridgeLift, litEdge, alongT);
+}
+
+// Returns vec4(density, normalizedHeight 0..1, slashDeep 0..1, slashRim 0..1)
+vec4 sampleCloud(vec3 p) {
   vec3 pd = p + vec3(-uStepTime * uDriftSpeed, 0.0, 0.0);
 
   // ------------------------------------------------------------------ MODE 2: Phase 2 Combat Flowing Cloud Sea Tops + Ragged Fire Rifts!
   if (uMode > 1.5) {
     float seaTop = uCloudY + 4.4;
     float seaBot = uCloudY - 6.2;
-    if (p.y > seaTop + 1.5 || p.y < seaBot - 1.5) return vec2(0.0);
+    if (p.y > seaTop + 1.5 || p.y < seaBot - 1.5) return vec4(0.0);
 
     vec2 relP = p.xz - uPillarXZ;
     // Hug right up beneath the sheared stone cliff rim (zero flat empty blue moat!)
     float terraceClear = smoothstep(14.3, 16.5, max(abs(relP.x), abs(relP.y + 0.5)));
-    if (terraceClear <= 0.01) return vec2(0.0);
+    if (terraceClear <= 0.01) return vec4(0.0);
 
     float minRift = p2MinRift(p);
     float holeMask = smoothstep(0.84, 1.12, minRift);
-    if (holeMask <= 0.01) return vec2(0.0);
+    if (holeMask <= 0.01) return vec4(0.0);
 
     float crest = p2SeaCrest(p.xz);
     // Subtle raised billow lip right around each fire-hole rim
@@ -432,12 +477,12 @@ vec2 sampleCloud(vec3 p) {
 
     float hNorm = clamp((p.y - seaBot) / max(1.0, crest - seaBot), 0.0, 1.0);
     float vert = smoothstep(seaBot, seaBot + 2.2, p.y) * (1.0 - smoothstep(crest - 1.5, crest + 0.45, p.y));
-    if (vert <= 0.01) return vec2(0.0);
+    if (vert <= 0.01) return vec4(0.0);
 
     vec3 pFlow = p + vec3(-uStepTime * (1.5 + 1.2 * hNorm), 0.0, 0.0);
     float n = billowFbm(pFlow * vec3(0.075, 0.14, 0.075));
     float dens = vert * terraceClear * holeMask * smoothstep(0.22, 0.54, n + 0.16);
-    return vec2(clamp(dens * 1.65, 0.0, 1.0), hNorm);
+    return vec4(clamp(dens * 1.65, 0.0, 1.0), hNorm, 0.0, 0.0);
   }
 
   // ------------------------------------------------------------------ MODE 1: Hero Hold (Lowered Cloud Sea -> Long 35-40m Exposed Rock Pillar + Pushed-Up Collar Wave + Lower-Right Fire Crater + Colossal Thunderheads!)
@@ -445,6 +490,8 @@ vec2 sampleCloud(vec3 p) {
     float seaY = uCloudY; // ~ -52m so ~36-40m of sculpted rock pillar rises dramatically out of the cloud sea!
     float dens = 0.0;
     float hOut = 0.5;
+    float sDeepOut = 0.0;
+    float sRimOut = 0.0;
 
     // A) Rich Undulating Stratus Cloud Sea + Sculpted Pushed-Up Collar Wave Ring + Deep Funnel Cloud Crater Wall!
     if (p.y < seaY + 28.0 && p.y > seaY - 27.0) {
@@ -463,7 +510,9 @@ vec2 sampleCloud(vec3 p) {
 
       // Giant ragged lower-right cloud-sea crater with THICK terraced 3D inner cloud wall & WIDE open fire-sea pit!
       float nWarp = billowFbm(pd * 0.028);
-      float baseSeaTop = seaY + 3.0 + wave - fgDip + collarWave;
+      vec4 sl = evalCloudSlash(p.xz);
+      // Carve a smooth, continuous lower surface for the trench (lowering seaTop by 11.5m -> ZERO slicing bands!) and raise continuous flanking wave ridges (+6.8m)
+      float baseSeaTop = seaY + 3.0 + wave - fgDip + collarWave + sl.y * 6.8 - sl.x * 11.5;
       float craterDepthT = clamp((baseSeaTop - p.y) / 20.0, 0.0, 1.0);
       // Positioned cleanly in the lower-right third (z = -6) with gentle funnel taper (1.12 -> 0.88) & floor strictly above fire sea (-74m)!
       vec2 craterCenter = vec2(74.0, -6.0 + craterDepthT * 6.0);
@@ -476,17 +525,20 @@ vec2 sampleCloud(vec3 p) {
       float wallZone = smoothstep(0.80, 1.04, craterDist) * (1.0 - smoothstep(1.22, 1.72, craterDist));
 
       float seaTop = baseSeaTop + rimBump * 4.5;
-      float seaBot = seaY - 14.0 - wallZone * 6.0;
+      float seaBot = seaY - 14.0 - wallZone * 6.0 - sl.x * 3.0;
       float hN = clamp((p.y - seaBot) / max(1.0, seaTop - seaBot), 0.0, 1.0);
-      float vert = smoothstep(seaBot, seaBot + 3.5, p.y) * (1.0 - smoothstep(seaTop - 4.4, seaTop + 1.2, p.y));
+      float vert = smoothstep(seaBot, seaBot + 3.5, p.y) * (1.0 - smoothstep(seaTop - 3.6, seaTop + 1.0, p.y));
 
       // Tight collar cutout matching the actual buried rock shaft (~8m radius) so the cloud wave presses directly against the stone!
       float pillarMask = smoothstep(5.5, 9.2, pillarR);
 
       float seaNoise = billowFbm(pd * vec3(0.032, 0.072, 0.032));
-      float dSea = vert * pillarMask * craterMask * smoothstep(0.28 - rimBump * 0.12 - wallZone * 0.10 - collarRing * 0.14, 0.56, seaNoise + rimBump * 0.18 + wallZone * 0.16 + collarRing * 0.24);
+      float dSea = vert * pillarMask * craterMask * smoothstep(0.28 - rimBump * 0.12 - wallZone * 0.10 - collarRing * 0.14 - sl.y * 0.16 - sl.x * 0.18, 0.56, seaNoise + rimBump * 0.18 + wallZone * 0.16 + collarRing * 0.24 + sl.y * 0.22 + sl.x * 0.26);
       dens = max(dens, dSea * 1.56);
-      hOut = hN;
+      hOut = mix(hN, hN * 0.25, sl.x * 0.85);
+      sDeepOut = sl.x;
+      // Thin crisp edge strictly at the very top of the sunlit ploughed cloud crest!
+      sRimOut = sl.z * smoothstep(0.72, 0.96, hN);
     }
 
     // B) Colossal Sculpted Cumulonimbus Thunderhead Mountains (summit heights preserved at y=+52m above lowered seaY = -52m!):
@@ -525,11 +577,13 @@ vec2 sampleCloud(vec3 p) {
         if (dPeak > dens) {
           dens = dPeak;
           hOut = clamp((p.y - (seaY + 2.0)) / 98.0, 0.0, 1.0);
+          sDeepOut = 0.0;
+          sRimOut = 0.0;
         }
       }
     }
 
-    return vec2(clamp(dens, 0.0, 1.0), hOut);
+    return vec4(clamp(dens, 0.0, 1.0), hOut, sDeepOut, sRimOut);
   }
 
   // ------------------------------------------------------------------ MODE 0: Phase 1 Looming Thundercloud Wall -> Hanging Billowing Pouches -> Multi-Depth Cloud Punch -> Twilight Breakout!
@@ -662,7 +716,7 @@ vec2 sampleCloud(vec3 p) {
     }
   }
 
-  return vec2(clamp(dens * 1.42, 0.0, 1.0), hN);
+  return vec4(clamp(dens * 1.42, 0.0, 1.0), hN, 0.0, 0.0);
 }
 
 // Ultra-lightweight density tap for directional shadow & internal-lightning absorption (keeps FXC HLSL compile < 3s!)
@@ -772,6 +826,8 @@ void main() {
   float accBolt = 0.0;
   float accBreak = 0.0;
   float accFar = 0.0;
+  float accSlashRim = 0.0;
+  float accSlashDeep = 0.0;
   float accWeight = 0.0;
 
   // Grazing top-crest silhouette detector for continuous 1-2 cloud-px amber dusk rim line (ZERO scattered dots!)
@@ -788,9 +844,11 @@ void main() {
   for (int i = 0; i < 48; i++) {
     if (i >= uSteps || t >= tEnd || trans < 0.03) break;
     vec3 p = uCamPos + rayDir * t;
-    vec2 sc = sampleCloud(p);
+    vec4 sc = sampleCloud(p);
     float d = sc.x;
     float hN = sc.y;
+    float slashDeepSample = sc.z;
+    float slashRimSample = sc.w;
 
     if (d > 0.03) {
       // Multi-distance directional shadow march using lightweight macro density (crisp cauliflower contrast + fast FXC compile!)
@@ -890,6 +948,14 @@ void main() {
         }
       }
 
+      // Hero Hold blade-wind trench shading (reuses sampleCloud outputs — zero duplicate evaluation!)
+      if (slashDeepSample > 0.01) {
+        litSample *= (1.0 - slashDeepSample * 0.80);
+      }
+      if (slashRimSample > 0.01) {
+        slashRimSample *= (0.45 + 0.55 * beer);
+      }
+
       // Cool aerial perspective strictly on far-rear Hero Hold cloud mountains (p.z < -172m -> paler & cooler, clean edges!)
       float farDepth = (uMode > 0.5 && uMode < 1.5) ? smoothstep(-172.0, -212.0, p.z) : 0.0;
       float litAdj = mix(litSample, max(litSample, 0.36) + 0.16, farDepth * 0.85);
@@ -910,13 +976,15 @@ void main() {
         firstSegFar = max(firstSegFar, farDepth);
       }
 
-      accLit    += w * clamp(litAdj, 0.0, 1.0);
-      accWarm   += w * warmSample;
-      accBolt   += w * boltSample;
-      accBreak  += w * breakSample;
-      accFar    += w * farDepth;
-      accWeight += w;
-      trans     *= (1.0 - stepAlpha);
+      accLit       += w * clamp(litAdj, 0.0, 1.0);
+      accWarm      += w * warmSample;
+      accBolt      += w * boltSample;
+      accBreak     += w * breakSample;
+      accFar       += w * farDepth;
+      accSlashRim  += w * slashRimSample;
+      accSlashDeep += w * slashDeepSample;
+      accWeight    += w;
+      trans        *= (1.0 - stepAlpha);
     } else if (segState == 1) {
       segState = 2;
     }
@@ -938,22 +1006,36 @@ void main() {
   }
 
   float invW = 1.0 / max(accWeight, 0.0001);
-  float litVal   = clamp(accLit   * invW, 0.0, 1.0);
-  float warmVal  = clamp(accWarm  * invW, 0.0, 1.0);
-  float boltVal  = clamp(accBolt  * invW, 0.0, 3.2);
-  float breakVal = clamp(accBreak * invW, 0.0, 1.0);
-  float farVal   = clamp(accFar   * invW, 0.0, 1.0);
+  float litVal       = clamp(accLit       * invW, 0.0, 1.0);
+  float warmVal      = clamp(accWarm      * invW, 0.0, 1.0);
+  float boltVal      = clamp(accBolt      * invW, 0.0, 3.2);
+  float breakVal     = clamp(accBreak     * invW, 0.0, 1.0);
+  float farVal       = clamp(accFar       * invW, 0.0, 1.0);
+  float slashRimVal  = clamp(accSlashRim  * invW, 0.0, 1.0);
+  float slashDeepVal = clamp(accSlashDeep * invW, 0.0, 1.0);
 
   // ── ALL LIGHTS ADDED BEFORE QUANTIZATION! ──
   // Normal storm clouds occupy levels P0..P9 (0.0..0.75 of the 0..12 ramp -> 10 closely spaced tones, zero coarse dithering!);
   // Localized lightning pushes brightness smoothly upward through P10..P12 (cold electric violet-white #c9c4f0) while distant clouds stay dark indigo-slate!
   float boltSoft = 1.0 - exp(-boltVal * 1.15);
-  float vBase = litVal * 0.72;
-  float vTotal = clamp(vBase + boltSoft * 0.44 + warmVal * 0.14 + breakVal * 0.22, 0.0, 1.0);
+  float vBase = litVal * 0.72 * (1.0 - slashDeepVal * 0.65);
+  float vTotal = clamp(vBase + boltSoft * 0.44 + warmVal * 0.14 + breakVal * 0.22 + slashRimVal * 0.22, 0.0, 1.0);
 
   // Ultra-clean narrow-seam 4x4 Bayer quantization: w = 0.24 (~76% flat clean color blocks, 2px smooth seam between close tones!)
   float qIdx = quantStep(vTotal, 12.0, b, 0.24);
   vec3 col = sampleCoolPalette(qIdx);
+
+  // Deepen the blade-carved cloud trench floor to a clean dark abyssal indigo (deeper layer visible inside the cleft!)
+  if (slashDeepVal > 0.12) {
+    float qDeep = quantStep(smoothstep(0.12, 0.72, slashDeepVal), 2.0, b, 0.20) / 2.0;
+    col = mix(col, vec3(0.006, 0.006, 0.022), qDeep * 0.86);
+  }
+  // Thin crisp sunlit rim contour strictly along the top lip of the far ploughed cloud ridge (harmonized warm-gold / lavender-silver!)
+  if (slashRimVal > 0.18) {
+    float qRim = quantStep(smoothstep(0.18, 0.66, slashRimVal), 2.0, b, 0.16) / 2.0;
+    vec3 slashLineCol = mix(vec3(0.220, 0.210, 0.420), vec3(0.560, 0.340, 0.220), step(0.60, qRim));
+    col = mix(col, slashLineCol, qRim * 0.90);
+  }
 
   // Far back-left cloud mountains: paler & cooler blue-lavender (smooth, ZERO Bayer checkerboard!)
   if (farVal > 0.02) {
@@ -1065,6 +1147,16 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
   private camFwd = new THREE.Vector3();
   private boltPosArr = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()];
   private boltPowArr = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()];
+  private slashAB = new THREE.Vector4(0, 0, 0, 0);
+  private slashParam = new THREE.Vector4(0, 0, 0, 0);
+  private slashState: {
+    active: boolean;
+    age: number;
+    halfWidth: number;
+    sweepDur: number;
+    holdDur: number;
+    closeDur: number;
+  } = { active: false, age: 0, halfWidth: 11.5, sweepDur: 0.36, holdDur: 1.35, closeDur: 2.4 };
   private lastW = 0;
   private lastH = 0;
   private lastScale = 0;
@@ -1140,6 +1232,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         uFirePulse: { value: 1.0 },
         uBoltPos: { value: this.boltPosArr },
         uBoltPow: { value: this.boltPowArr },
+        uSlashAB: { value: this.slashAB },
+        uSlashParam: { value: this.slashParam },
       },
     });
     const cloudMesh = new THREE.Mesh(this.quadGeo, this.cloudMat);
@@ -1210,9 +1304,55 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     slot.life = Math.max(0.08, life);
   }
 
+  /** Carve a progressive shader-driven blade trench across the Hero-Hold cloud sea (rips A->B, holds, then closes smoothly). */
+  triggerCloudSlash(
+    ax: number, az: number,
+    bx: number, bz: number,
+    halfWidth = 11.5,
+    sweepDur = 0.36,
+    holdDur = 1.4,
+    closeDur = 2.4,
+  ) {
+    this.slashAB.set(ax, az, bx, bz);
+    this.slashState = {
+      active: true,
+      age: 0,
+      halfWidth,
+      sweepDur: Math.max(0.08, sweepDur),
+      holdDur: Math.max(0.1, holdDur),
+      closeDur: Math.max(0.2, closeDur),
+    };
+    this.slashParam.set(halfWidth, 0.14, 1.0, 1.0);
+  }
+
+  clearCloudSlash() {
+    this.slashState.active = false;
+    this.slashState.age = 0;
+    this.slashParam.set(0, 0, 0, 0);
+  }
+
   update(dt: number) {
     for (const b of this.bolts) {
       if (b.age < b.life) b.age += dt;
+    }
+    if (this.slashState.active) {
+      const s = this.slashState;
+      s.age += dt;
+      const total = s.sweepDur + s.holdDur + s.closeDur;
+      if (s.age >= total) {
+        this.clearCloudSlash();
+      } else {
+        const sweepU = Math.min(1.22, 0.14 + (s.age / s.sweepDur) * 1.08);
+        let openAmt = 1.0;
+        let rimAmt = 1.0;
+        if (s.age > s.sweepDur + s.holdDur) {
+          const cu = Math.min(1, (s.age - s.sweepDur - s.holdDur) / s.closeDur);
+          const smoothC = cu * cu * (3 - 2 * cu);
+          openAmt = 1.0 - smoothC;
+          rimAmt = Math.max(0, 1.0 - cu * 1.25);
+        }
+        this.slashParam.set(s.halfWidth, sweepU, openAmt, rimAmt);
+      }
     }
     this.autoFlashTimer -= dt;
     if (this.autoFlashTimer <= 0 && this.cfg.opacity > 0.15) {

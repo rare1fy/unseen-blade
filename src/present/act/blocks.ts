@@ -61,7 +61,7 @@ interface Fall {
   fate: 'shatter' | 'rest'; light?: (c: number) => boolean; heavy: number; max0: number;
   seam?: { at: THREE.Vector3; q: THREE.Quaternion; len: number };
   /** its turn about its own height as it comes away (rad/s) */ spin?: number;
-  onLand?: (at: THREE.Vector3, dir: THREE.Vector3, len: number) => void; sfx: 'wood' | 'stone' | 'bamboo' | 'cloth';
+  onLand?: (at: THREE.Vector3, dir: THREE.Vector3, len: number) => void; sfx: 'wood' | 'stone' | 'bamboo' | 'cloth' | 'none';
 }
 interface Seam { mesh: THREE.Mesh; t: number; len: number }
 
@@ -160,7 +160,7 @@ export class Blocks {
     const m = new THREE.Mesh(this.seamGeo, this.seamMat); m.position.copy(sm.at); m.quaternion.copy(sm.q); m.scale.set(sm.len, 0.028, 0.05); m.renderOrder = 6; m.userData.noBatch = true;
     root.add(m); this.seams.push({ mesh: m, t: 0, len: sm.len });
     fxSparks(sm.at, 0xfff2d8, 3, 2.4, { life: 0.22, size: 0.05 });
-    cue(f.sfx === 'stone' ? 'stoneCarve' : 'ropeSnap', f.sfx === 'stone' ? 0.6 : 0.4);
+    if (f.sfx !== 'none') cue(f.sfx === 'stone' ? 'stoneCarve' : 'ropeSnap', f.sfx === 'stone' ? 0.6 : 0.4);
   }
 
   /** where the block's box is lowest now (world), and that height */
@@ -179,8 +179,10 @@ export class Blocks {
     const n = Math.max(1, Math.round(len / 0.6));
     for (let k = 0; k < n; k++) { const p = f.pivot.lengthSq() ? f.pivot.clone().addScaledVector(dir, (k + 0.5) / n * len * Math.sin(lean)) : at.clone(); p.y = f.floor + 0.15; fxSmoke(p, f.sfx === 'stone' ? 0x9a968e : 0x8a7a66, 2, { r: 0.25, spd: 1.2, up: 0.4, s: 0.28, life: 0.5, alpha: 0.4 }); }
     shake(0.05 + 0.16 * f.heavy);
-    cue(f.sfx === 'stone' ? 'wallSlam' : f.sfx === 'bamboo' ? 'crateBreak' : f.sfx === 'cloth' ? 'hayBurst' : 'crateBreak', 0.35 + 0.45 * f.heavy);
-    if (f.heavy > 0.55) cue('land', 0.5);
+    if (f.sfx !== 'none') {
+      cue(f.sfx === 'stone' ? 'wallSlam' : f.sfx === 'bamboo' ? 'crateBreak' : f.sfx === 'cloth' ? 'hayBurst' : 'crateBreak', 0.35 + 0.45 * f.heavy);
+      if (f.heavy > 0.55) cue('land', 0.5);
+    }
     f.onLand?.(at, dir, len);
     if (f.fate === 'rest') {
       // stays where it fell, lying flat (a felled pillar's drum)
@@ -250,7 +252,7 @@ export class Blocks {
       this.host.sunk(r);
       const c = V3((r.x0 + r.x1) / 2, p.g.position.y, (r.z0 + r.z1) / 2);
       this.debris.burst(c.clone().setY(c.y + 0.05), [this.topCol(p), shadeHex(this.topCol(p), 0.75)], { n: 6, big: 2, speed: 1.8, up: 2.6, spread: Math.min(r.x1 - r.x0, r.z1 - r.z0) * 0.4, size: 0.07, floor: -0.7 });
-      fxSmoke(c.setY(c.y + 0.1), 0x6a6e76, 3, { r: 0.45, spd: 1.2, up: 0.5, s: 0.28, life: 0.45, alpha: 0.32 }); cue('wallSlam', 0.45); shake(0.08);
+      fxSmoke(c.setY(c.y + 0.1), 0x6a6e76, 3, { r: 0.45, spd: 1.2, up: 0.5, s: 0.28, life: 0.45, alpha: 0.32 }); if (p.sfx !== 'none') cue('wallSlam', 0.45); shake(0.08);
     };
   }
   private topCol(p: Piece) { let c = 0x8a7c68, y = -Infinity; for (const k of p.cells) if (k.y > y) { y = k.y; c = k.c; } return c; }
@@ -289,7 +291,7 @@ export class Blocks {
     }
     const at = pos.clone(); at.y += sy * 0.4;
     fxSmoke(at, p.sfx === 'stone' ? 0x9a968e : 0x8a7a66, 9, { r: Math.max(sx, sz) * 0.5, spd: 1.8, up: 0.9, s: 0.5, life: 0.9, alpha: 0.45 });
-    shake(0.3); cue('pillarFall', 0.7); cue('wallSlam', 0.9);
+    shake(0.3); if (p.sfx !== 'none') { cue('pillarFall', 0.7); cue('wallSlam', 0.9); }
     p.g.parent?.remove(p.g); p.mesh.geometry.dispose();
   }
   /** 大件倒下砸人: a warning strip on the ground for `warn` seconds, then it goes over about its foot along dir and comes down on it */
@@ -312,7 +314,7 @@ export class Blocks {
       this.falls.push({ mesh, cells: p.cells, s: p.s, com: cl.clone().applyQuaternion(q0).add(pos), q: q0.clone(), comL: cl, min: p.min, max: p.max, phase: 'tip', delay: 0, t: 0,
         sdir: d.clone(), sv: 0, slid: 0, slideLen: 0, vel: V3(), axis: V3(d.z, 0, -d.x), w: 0.35, pivot, floor: pos.y, fate: then, heavy: 1, max0: 26, sfx: p.sfx,
         onLand: () => { this.host.hurt({ x: pos.x, z: pos.z, yaw, len, w: wid, dmgFoe: o.dmgFoe ?? 40, dmgHero: o.dmgHero ?? 12, down: 1.0 }); this.scar(pos.x + d.x * len * 0.55, pos.z + d.z * len * 0.55, 'line', { dir: [d.x, d.z], len: len * 0.9 }); shake(0.35); } });
-      cue('pillarFall', 1);
+      if (p.sfx !== 'none') cue('pillarFall', 1);
     };
   }
   /** 把一个大件沿平面切成两块: the lower part stays as the piece, the upper slides off (see sliceCells) */

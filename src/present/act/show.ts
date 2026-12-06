@@ -134,7 +134,7 @@ import { RoomPieces, WHEEL_HITS } from './puzzles';
 import type { Layout, Spec, Report } from '../asm/types';
 import { wipeTransit, WIPE } from '../scenes/transWipe';
 import type { RouteOpt } from '../../core/v2/ronin/chapter';
-import { cue, type Cue } from '../../audio/cues';
+import { cue, cueLog, setpieceAudioLog, type Cue } from '../../audio/cues';
 import { CAM } from '../engine/gfx';
 import { GRADE } from '../look/post';
 import { camSouthLimit, southFloorEdge, CAM_SOUTH } from './camBounds';
@@ -5638,6 +5638,11 @@ export class ActShow {
       templeFireIgnite: (x: number, z: number, r = 12) => { this.templeSetpiece?.fireSea.igniteAt(x, z, r); },
       templeCardAtlas: () => this.templeSetpiece?.skyCards.exportAtlas2xDataUrl() ?? null,
       templeCardFlash: (idx?: number) => { this.templeSetpiece?.skyCards.flashCard(idx); },
+      templeAudioLog: () => ({
+        events: setpieceAudioLog.slice(),
+        cueLog: cueLog.slice(),
+        stats: audio.setpieceStats(),
+      }),
       demoBolt: (x = 0.0, z = -4.0, seed = 2026) => {
         const lx = getActiveLightning();
         if (!lx) return false;
@@ -6950,6 +6955,13 @@ export class ActShow {
             cue('exitChime', 0.55);
           }
         },
+        onBossShout: (which, dur) => {
+          // Reuse existing boss banner motto ("苍天已死 · 黄天当立") — zero new player-facing strings!
+          const parts = (EDEFS.hj_boss.tag ?? '').split(' · ');
+          const line = which === 'cangtian' ? (parts[0] ?? EDEFS.hj_boss.tag ?? '') : (parts[1] ?? EDEFS.hj_boss.tag ?? '');
+          if (line) this.banner.show(line, EDEFS.hj_boss.name, dur, '#ffe078');
+        },
+        hideBossBanner: () => this.banner.hide(),
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
       this.templeSetpiece.setQteMode(this.templeQteMode);
     }
