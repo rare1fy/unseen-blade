@@ -1188,24 +1188,24 @@ export class TrailMistVeil {
       : [0, -1];
     const isWater = trail.wing === 'east';
     const isStairs = trail.id === 'n3' || trail.id === 'n_gauntlet';
-    // Exact landmark-matched heights: cover each trail's tallest hidden landmark by ~0.5m, with 1.0m soft vertical fade
+    // Exact landmark-matched heights: dense mist covers each trail's tallest landmark + 0.5m, with 0.72m soft top fade above
     // (s1 brick arch 2.87m, s2 waterwheel mill 2.87m, s3 boat mast 3.22m, s4 pavilion 2.52m, s_gauntlet stele 2.10m,
     //  n1 furnace 1.19m, n2 brazier 1.58m, n3/n_gauntlet stairs -> 5.81m pass arch at summit)
     const yBase = isWater ? -0.45 : -0.25;
-    const height = trail.id === 's3' ? 4.25
-      : trail.id === 's2' ? 3.90
-      : trail.id === 's1' ? 3.75
-      : trail.id === 's4' ? 3.35
-      : trail.id === 's_gauntlet' ? 2.95
-      : trail.id === 'n2' ? 2.75
-      : trail.id === 'n1' ? 2.45
-      : isStairs ? 2.45
-      : 2.35;
-    const slopeHeight = isStairs ? 4.20 : 0;
-    // Strict outer feather <= 1.48m beyond mistBounds; tighter around central shrine (s4/s_gauntlet) & walkable hubs
-    const edgeWidth = (trail.id === 's4' || trail.id === 's_gauntlet' || trail.id === 'n2' || trail.id === 'n3') ? 1.12
-      : isWater ? 1.24
-      : 1.32;
+    const height = trail.id === 's3' ? 4.65
+      : trail.id === 's2' ? 4.35
+      : trail.id === 's1' ? 4.50
+      : trail.id === 's4' ? 4.00
+      : trail.id === 's_gauntlet' ? 3.45
+      : trail.id === 'n2' ? 2.85
+      : trail.id === 'n1' ? 2.55
+      : isStairs ? 2.55
+      : 2.40;
+    const slopeHeight = isStairs ? 4.45 : 0;
+    // Strict outer feather <= 1.46m beyond mistBounds; tighter around central shrine (s4/s_gauntlet) & walkable hubs
+    const edgeWidth = (trail.id === 's4' || trail.id === 's_gauntlet' || trail.id === 'n2' || trail.id === 'n3') ? 1.00
+      : isWater ? 1.04
+      : 1.18;
     const seed = trail.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 0.37, 0);
 
     this.handle = GROUND_FOG.addVolume({
@@ -1216,7 +1216,7 @@ export class TrailMistVeil {
       yBase,
       height,
       slopeHeight,
-      density: trail.id === 's3' ? 2.95 : 2.75,
+      density: trail.id === 's3' ? 3.95 : 3.85,
       edgeWidth,
       tint: isWater ? 0x8ea2a6 : 0x989896,
       tintMix: isWater ? 0.04 : 0.0,

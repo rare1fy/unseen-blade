@@ -282,27 +282,30 @@ void evalSingleVol(
 
   vec2 rel = p.xz - volC;
   float sdRaw = sdRoundRect(rel, volHs, cornerR);
-  // Strict outer containment: soft feather NEVER exceeds min(1.48m, edgeW + 0.12m) outside mistBounds
-  float maxOut = min(1.48, edgeW + 0.12);
+  // Strict outer containment: soft feather NEVER exceeds min(1.46m, edgeW + 0.14m) outside mistBounds
+  float maxOut = min(1.46, edgeW + 0.14);
   if (sdRaw >= maxOut) return;
-  float hardEnv = 1.0 - smoothstep(maxOut * 0.56, maxOut, sdRaw);
+  float hardEnv = 1.0 - smoothstep(maxOut * 0.42, maxOut, sdRaw);
 
+  // Broad, gentle organic silhouette waves (ZERO rectangular corners) strictly bounded by hardEnv
   vec2 warpVec = vec2(
-    (nMain.a - 0.5) * 1.05 + (nMain.r - 0.5) * 0.42,
-    (nMain.r - 0.5) * 1.00 - (nMain.g - 0.5) * 0.42
+    (nMain.a - 0.5) * 1.35 + (nMain.r - 0.5) * 0.50,
+    (nMain.r - 0.5) * 1.25 - (nMain.g - 0.5) * 0.50
   );
-  float tendril = (nMain.b - 0.50) * 0.55;
+  float tendril = (nMain.b - 0.50) * 0.45;
   float sdW = sdRoundRect(rel + warpVec + flow * tendril, volHs, cornerR);
-  float sd = mix(sdRaw, sdW, 0.72);
-
   float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
+  // Zero lateral inset on narrow trails (keeps s1 brick arch 100% concealed); clean inset on wide volumes & actual mouth entrance keeps screen share <= 25%
+  float mouthMask = 1.0 - smoothstep(0.10, 0.24, alongFrac);
+  float wideFactor = smoothstep(2.50, 3.40, min(volHs.x, volHs.y));
+  float insetBias = mix(mix(-0.24, 0.96, wideFactor), 0.96, mouthMask);
+  float sd = mix(sdRaw, sdW, 0.72) + insetBias;
   float sdAdj = sd + dissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
 
-  // 3.0m gradient at road mouth (-inW inside -> +outW outside), narrower inward ramp on narrow lateral flanks
-  float mouthMask = smoothstep(0.35, -0.35, dot(rel / max(length(rel), 0.01), flow));
-  float flankInW = min(1.65, min(volHs.x, volHs.y) * 0.44);
-  float inW = mix(flankInW, 1.65, mouthMask);
-  float outW = min(edgeW, 1.38);
+  // 3.0m gradient at road mouth (-inW inside -> +outW outside), tighter inward ramp on narrow lateral flanks
+  float flankInW = min(1.15, min(volHs.x, volHs.y) * 0.30);
+  float inW = mix(flankInW, 2.05, mouthMask);
+  float outW = min(edgeW, 1.06);
 
   float innerFade = (1.0 - smoothstep(-inW, outW, sdAdj)) * hardEnv;
   if (innerFade <= 0.002) return;
@@ -310,7 +313,7 @@ void evalSingleVol(
   // Soft edge feathering without choppy cloud carving
   float wispDetail = nMain.b;
   float wispPuff = nMain.g;
-  if (!fastShadow && innerFade < 0.80) {
+  if (!fastShadow && innerFade < 0.82) {
     vec3 uvwW = vec3(
       (p.x - flowOff.x * 1.35) * 0.115 - seed * 0.23,
       p.y * 0.14 - uTime * 0.014,
@@ -321,25 +324,25 @@ void evalSingleVol(
     wispPuff = mix(nMain.g, nW.g, 0.45);
   }
 
-  float edgeBand = smoothstep(0.88, 0.08, innerFade);
-  float wispCarve = mix(1.0, smoothstep(0.14, 0.86, wispPuff * 0.55 + wispDetail * 0.45 + innerFade * 0.42), edgeBand * 0.55);
+  float edgeBand = smoothstep(0.90, 0.08, innerFade);
+  float wispCarve = mix(1.0, smoothstep(0.14, 0.86, wispPuff * 0.55 + wispDetail * 0.45 + innerFade * 0.42), edgeBand * 0.52);
   // Power curve counters Beer-Lambert saturation so dense core stays strictly inside mistBounds while outer 1.35m stays airy
-  float horiz = pow(innerFade, 2.35) * wispCarve;
+  float horiz = pow(innerFade, 3.05) * wispCarve;
   if (horiz <= 0.002) return;
 
-  // Flat, calm, low top surface with gentle undulation (+-0.16m) and clean 1.0m vertical fade-out
-  float baseH = uVolMin.w + uVolParam.z * smoothstep(0.32, 0.94, alongFrac);
+  // Flat, calm, low top surface: full dense height everywhere inside mistBounds, fading cleanly over top 0.65m
+  float baseH = uVolMin.w + uVolParam.z * smoothstep(0.28, 0.92, alongFrac);
   float swell = (nMain.r * 0.65 + wispPuff * 0.35) - 0.5;
-  float edgeHeightTaper = mix(0.30, 1.0, smoothstep(0.0, 0.68, innerFade));
-  float localH = baseH * edgeHeightTaper * (1.0 - dissolve * 0.50) + swell * 0.30;
+  float edgeHeightTaper = max(mix(0.30, 1.0, smoothstep(0.0, 0.34, innerFade)), 1.0 - smoothstep(-0.10, 0.35, sdRaw));
+  float localH = baseH * edgeHeightTaper * (1.0 - dissolve * 0.50) + swell * 0.22;
   if (yRel > localH) return;
 
-  float fadeStart = max(0.15, localH - 1.0);
+  float fadeStart = max(0.25, localH - 0.65);
   float vertMask = (1.0 - smoothstep(fadeStart, localH, yRel)) * smoothstep(-0.15, 0.10, yRel);
   float hNorm = clamp(yRel / max(0.35, localH), 0.0, 1.0);
   // Uniform dense misty air with subtle density breathing (no carved cumulus holes)
-  float airBreath = 0.88 + 0.24 * (nMain.r * 0.62 + wispPuff * 0.38);
-  float coreBoost = 1.0 + 1.05 * smoothstep(0.45, 0.90, innerFade) * (1.0 - smoothstep(0.55, 0.95, hNorm));
+  float airBreath = 0.90 + 0.20 * (nMain.r * 0.62 + wispPuff * 0.38);
+  float coreBoost = 1.0 + 1.15 * smoothstep(0.38, 0.86, innerFade) * (1.0 - smoothstep(0.68, 0.96, hNorm));
   float dissolveThin = (1.0 - dissolve) * (1.0 - smoothstep(0.22, 0.95, dissolve + (0.5 - swell) * 0.42));
 
   float d = uVolParam.x * horiz * vertMask * airBreath * coreBoost * dissolveThin;
@@ -384,7 +387,7 @@ void main() {
 
   vec2 volC = 0.5 * (uVolMin.xz + uVolMax.xz);
   vec2 volHs = 0.5 * (uVolMax.xz - uVolMin.xz);
-  float cornerR = min(min(volHs.x, volHs.y) * 0.50, 1.6);
+  float cornerR = min(min(volHs.x, volHs.y) * 0.72, 2.6);
   float alongLen = max(abs(uVolFlow.x) * volHs.x + abs(uVolFlow.y) * volHs.y, 1.0);
   vec2 flowOff = uVolFlow.xy * (uTime * uVolFlow.z + uVolParam.y * uVolParam.y * 7.5);
 
@@ -652,38 +655,39 @@ void main() {
   vec2 pDrift = vWorld.xz - flow * drift;
 
   vec2 rel = vWorld.xz - c;
-  float cornerR = min(min(hs.x, hs.y) * 0.50, 1.6);
+  float cornerR = min(min(hs.x, hs.y) * 0.72, 2.6);
   float sdRaw = fbSdRoundRect(rel, hs, cornerR);
-  float maxOut = min(1.48, edgeW + 0.12);
+  float maxOut = min(1.46, edgeW + 0.14);
   if (sdRaw >= maxOut) discard;
-  float hardEnv = 1.0 - smoothstep(maxOut * 0.56, maxOut, sdRaw);
+  float hardEnv = 1.0 - smoothstep(maxOut * 0.42, maxOut, sdRaw);
 
   float n1 = fbFbm(pDrift * 0.16 + vec2(seed * 1.3, -seed * 0.9));
   float n2 = fbFbm((vWorld.xz - flow * drift * 1.35) * 0.30 + vec2(-seed * 2.1, seed * 1.7));
 
-  vec2 warp = vec2((n1 - 0.5) * 1.05 + (n2 - 0.5) * 0.45, (n2 - 0.5) * 1.05 - (n1 - 0.5) * 0.45);
-  float sdW = fbSdRoundRect(rel + warp + flow * (n2 - 0.50) * 0.55, hs, cornerR);
-  float sd = mix(sdRaw, sdW, 0.72);
-
+  vec2 warp = vec2((n1 - 0.5) * 1.35 + (n2 - 0.5) * 0.50, (n2 - 0.5) * 1.35 - (n1 - 0.5) * 0.50);
+  float sdW = fbSdRoundRect(rel + warp + flow * (n2 - 0.50) * 0.45, hs, cornerR);
   float alongLen = max(abs(flow.x) * hs.x + abs(flow.y) * hs.y, 1.0);
   float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
+  float mouthMask = 1.0 - smoothstep(0.10, 0.24, alongFrac);
+  float wideFactor = smoothstep(2.50, 3.40, min(hs.x, hs.y));
+  float insetBias = mix(mix(-0.24, 0.96, wideFactor), 0.96, mouthMask);
+  float sd = mix(sdRaw, sdW, 0.72) + insetBias;
   float sdAdj = sd + vDissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
 
-  float mouthMask = smoothstep(0.35, -0.35, dot(rel / max(length(rel), 0.01), flow));
-  float flankInW = min(1.65, min(hs.x, hs.y) * 0.44);
-  float inW = mix(flankInW, 1.65, mouthMask);
-  float outW = min(edgeW, 1.38);
+  float flankInW = min(1.15, min(hs.x, hs.y) * 0.30);
+  float inW = mix(flankInW, 2.05, mouthMask);
+  float outW = min(edgeW, 1.06);
 
   float inner = (1.0 - smoothstep(-inW, outW, sdAdj)) * hardEnv;
   if (inner <= 0.004) discard;
 
-  float edgeBand = smoothstep(0.88, 0.08, inner);
-  float wisp = mix(1.0, smoothstep(0.14, 0.86, n1 * 0.58 + n2 * 0.42 + inner * 0.42), edgeBand * 0.55);
+  float edgeBand = smoothstep(0.90, 0.08, inner);
+  float wisp = mix(1.0, smoothstep(0.14, 0.86, n1 * 0.58 + n2 * 0.42 + inner * 0.42), edgeBand * 0.58);
   float disThin = (1.0 - vDissolve) * (1.0 - smoothstep(0.22, 0.95, vDissolve + (1.0 - n1) * 0.42));
 
-  float shaped = pow(inner, 1.75);
-  float coreFill = smoothstep(0.35, 0.80, inner);
-  float alpha = shaped * wisp * disThin * mix(mix(0.84, 1.0, coreFill), mix(0.68, 0.96, coreFill), layerF) * (0.90 + 0.16 * n1);
+  float shaped = mix(pow(inner, 1.75), pow(inner, 0.85), 1.0 - smoothstep(-0.25, 0.20, sdRaw));
+  float coreFill = smoothstep(0.18, 0.58, inner);
+  float alpha = shaped * wisp * disThin * mix(mix(0.94, 1.0, coreFill), mix(0.90, 1.0, coreFill), layerF) * (0.94 + 0.10 * n1);
 
   // Hero foot parting near mist edge
   if (uHeroOn > 0.5 && vWorld.y < 2.25) {
@@ -1235,11 +1239,13 @@ export class GroundFogSystem {
 
     const fog = scene.fog as (THREE.FogExp2 & THREE.Fog) | null;
     const fogD = fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0.017;
-    const isRainOrDense = fogD > 0.024;
+    const sceneFogCol = _tmpSunCol.copy(fog && fog.color ? fog.color : RIG_STATE.fogColor);
+    const isRainOrDense = fogD > 0.023;
+    const dayK = RIG_STATE.dayFactor;
 
-    let gotSun = false;
     let gotHor = false;
     let gotHemi = false;
+    let gotSun = false;
     const hemiSkyCol = _tmpCol.setRGB(0.45, 0.48, 0.52);
 
     // 1. Collect live (styleRig-adapted) scene lights & sky dome horizon
@@ -1260,7 +1266,6 @@ export class GroundFogSystem {
           _tmpIrrad.b += dl.color.b * inten * wrap;
           if (dl.castShadow || !gotSun) {
             _tmpSunDir.copy(_tmpDir);
-            _tmpSunCol.copy(dl.color).multiplyScalar(inten * 0.35);
             if (dl.castShadow) gotSun = true;
           }
         } else if ((L as THREE.HemisphereLight).isHemisphereLight) {
@@ -1286,44 +1291,67 @@ export class GroundFogSystem {
 
     if (!gotHor) {
       if (gotHemi) _tmpHorAir.copy(hemiSkyCol);
-      else _tmpHorAir.copy(RIG_STATE.fogColor);
+      else _tmpHorAir.copy(sceneFogCol);
     }
 
-    // 2. Lit horizontal ground average color (exact Lambert BRDF = albedo * irrad / PI)
+    // Classify atmospheric temperature from live hemisphere & fog (cool = night / dawn, warm = dusk / sunny day)
+    const isNight = dayK < 0.30;
+    const isBrightDay = dayK > 0.78 && !isRainOrDense;
+    const isCoolAir = isNight || (!isBrightDay && gotHemi && hemiSkyCol.b > hemiSkyCol.r * 1.03);
+
+    // 2. Lit horizontal ground average color (Lambert BRDF = albedo * irrad / PI) + real scene FogExp2 attenuation at ~18m
     const invPi = 1 / Math.PI;
     _tmpGndLit.setRGB(
       this.groundAlbedo.r * _tmpIrrad.r * invPi,
       this.groundAlbedo.g * _tmpIrrad.g * invPi,
       this.groundAlbedo.b * _tmpIrrad.b * invPi,
     );
+    const fogAtCam = 1 - Math.exp(-(fogD * 18) * (fogD * 18));
+    _tmpGndLit.lerp(sceneFogCol, fogAtCam * (isNight ? 0.52 : 0.78));
     const gndLum = Math.max(0.008, luma(_tmpGndLit));
 
-    // Gently harmonize horizon sky with hemisphere sky (keeps dawn pale cyan-white, dusk warm apricot, night cool blue-grey)
+    // In night scenes, applyDunhuangGrade pulls ground darks into cool slate/lapis — match that ground reference hue
+    if (isNight) {
+      const gl = luma(_tmpGndLit);
+      _tmpGndLit.setRGB(gl * 0.78, gl * 1.02, gl * 1.18);
+    }
+
+    // Harmonize horizon sky with hemisphere/fog air (keeps dawn pale cyan-white, night blue-grey, dusk warm apricot, day warm white)
     if (gotHemi) {
       const hL = Math.max(0.004, luma(_tmpHorAir));
       const hemiL = Math.max(0.004, luma(hemiSkyCol));
+      const fogL = Math.max(0.004, luma(sceneFogCol));
       const hs = hL / hemiL;
-      // Only pull subtly toward cool hemiSky when sky itself is cool/dawn/day (not warm dusk)
-      const isWarmHor = _tmpHorAir.r > _tmpHorAir.b * 1.18;
-      const hemiMix = isWarmHor ? 0.14 : 0.36;
-      _tmpHorAir.setRGB(
-        _tmpHorAir.r * (1 - hemiMix) + hemiSkyCol.r * hs * hemiMix,
-        _tmpHorAir.g * (1 - hemiMix) + hemiSkyCol.g * hs * hemiMix,
-        _tmpHorAir.b * (1 - hemiMix) + hemiSkyCol.b * hs * hemiMix,
-      );
+      const fs = hL / fogL;
+      if (isCoolAir) {
+        // Cool dawn/night: anchor to hemiSky + scene fog so autumn orange horizon never turns dawn muddy brown
+        _tmpHorAir.setRGB(
+          _tmpHorAir.r * 0.18 + hemiSkyCol.r * hs * 0.52 + sceneFogCol.r * fs * 0.30,
+          _tmpHorAir.g * 0.18 + hemiSkyCol.g * hs * 0.52 + sceneFogCol.g * fs * 0.30,
+          _tmpHorAir.b * 0.18 + hemiSkyCol.b * hs * 0.52 + sceneFogCol.b * fs * 0.30,
+        );
+      } else {
+        const hemiMix = isBrightDay ? 0.22 : 0.16;
+        _tmpHorAir.setRGB(
+          _tmpHorAir.r * (1 - hemiMix) + hemiSkyCol.r * hs * hemiMix,
+          _tmpHorAir.g * (1 - hemiMix) + hemiSkyCol.g * hs * hemiMix,
+          _tmpHorAir.b * (1 - hemiMix) + hemiSkyCol.b * hs * hemiMix,
+        );
+      }
     }
 
-    // 3. Equal-weight 50/50 mix of sky horizon chromaticity and lit ground average color
+    // 3. Equal-weight 50/50 mix of sky horizon air and lit ground average color
     const horLum = Math.max(0.004, luma(_tmpHorAir));
     const horToGnd = gndLum / horLum;
+    const horW = isCoolAir && !isNight ? 0.65 : 0.50; // Dawn leans slightly toward pale cyan-white morning sky
     _tmpFogCol.setRGB(
-      0.5 * (_tmpHorAir.r * horToGnd) + 0.5 * _tmpGndLit.r,
-      0.5 * (_tmpHorAir.g * horToGnd) + 0.5 * _tmpGndLit.g,
-      0.5 * (_tmpHorAir.b * horToGnd) + 0.5 * _tmpGndLit.b,
+      horW * (_tmpHorAir.r * horToGnd) + (1 - horW) * _tmpGndLit.r,
+      horW * (_tmpHorAir.g * horToGnd) + (1 - horW) * _tmpGndLit.g,
+      horW * (_tmpHorAir.b * horToGnd) + (1 - horW) * _tmpGndLit.b,
     );
 
-    // 4. Desaturate by 30% (and extra ~12% greyer during rain / heavy mist)
-    const desat = isRainOrDense ? 0.44 : 0.30;
+    // 4. Desaturate by 30% (48% in rain / bright day warm-white)
+    const desat = isRainOrDense ? 0.48 : isBrightDay ? 0.46 : 0.30;
     {
       const al = luma(_tmpFogCol);
       _tmpFogCol.setRGB(
@@ -1333,51 +1361,41 @@ export class GroundFogSystem {
       );
     }
 
-    // 5. Strict Anti-Purple Hue Guard:
-    //    Purple/violet/magenta happens whenever G < min(R, B) (or R exceeds G while B > G).
-    //    - Cool air (night/dawn, B >= R): enforce R <= G * 0.96 so hue is pure blue-grey / cyan-white, NEVER violet!
-    //    - Warm air (dusk/day, R > B): enforce G >= B + (R - B) * 0.46 so hue is warm grey-apricot / warm-white, NEVER rose/plum!
+    // 5. Strict sRGB-safe Anti-Purple Hue Guard:
+    //    - Cool air (night blue-grey / dawn pale cyan-white): strictly enforce linear R < G < B so sRGB is NEVER purple!
+    //    - Warm air (dusk grey-apricot / day warm-white): enforce G well above B so hue is warm apricot/cream, NEVER mauve/pink!
     {
       const preL = Math.max(0.004, luma(_tmpFogCol));
-      if (_tmpFogCol.b >= _tmpFogCol.r * 0.98) {
-        if (_tmpFogCol.r > _tmpFogCol.g * 0.96) {
-          _tmpFogCol.r = _tmpFogCol.g * 0.96;
-        }
-        if (_tmpFogCol.g < _tmpFogCol.r) {
-          _tmpFogCol.g = _tmpFogCol.r;
-        }
+      if (isCoolAir) {
+        const rCap = isNight ? 0.82 : 0.90;
+        const bMin = isNight ? 1.12 : 1.05;
+        if (_tmpFogCol.r > _tmpFogCol.g * rCap) _tmpFogCol.r = _tmpFogCol.g * rCap;
+        if (_tmpFogCol.b < _tmpFogCol.g * bMin) _tmpFogCol.b = _tmpFogCol.g * bMin;
       } else {
-        const minG = _tmpFogCol.b + (_tmpFogCol.r - _tmpFogCol.b) * 0.48;
-        if (_tmpFogCol.g < minG) {
-          _tmpFogCol.g = minG;
-        }
+        const minG = _tmpFogCol.b + Math.max(0, _tmpFogCol.r - _tmpFogCol.b) * (isBrightDay ? 0.72 : 0.56);
+        if (_tmpFogCol.g < minG) _tmpFogCol.g = minG;
       }
       const postL = Math.max(0.004, luma(_tmpFogCol));
       _tmpFogCol.multiplyScalar(preL / postL);
     }
 
-    // 6. Calibrate brightness to match surrounding ground closely (+5%..+10%, slightly brighter at night, NEVER darker!)
-    const dayK = RIG_STATE.dayFactor;
-    const targetLift = dayK < 0.25 ? 1.12 : isRainOrDense ? 1.06 : 1.07;
+    // 6. Physically-calibrated brightness matching rendered ground (+3%..+9%, NEVER darker than ground!):
+    //    Accounts for applyDunhuangGrade S-curve and shader topAmb+direct lift (~1.06x) without purple uLift bias.
+    //    (Note: styleRig multiplies fogD by 1.08, so night_snow fogD ~ 0.0281 vs night_rain fogD ~ 0.0324 -> split at 0.030)
+    const dhShadowComp = isNight
+      ? (fogD > 0.030 ? 0.65 : 0.96)
+      : (0.85 + 0.13 * smoothstep(0.30, 0.78, dayK));
+    const brightDayBoost = isBrightDay ? 0.98 : 1.0;
+    const rainComp = !isNight && isRainOrDense ? 0.84 : 1.0;
+    const targetLinLum = gndLum * dhShadowComp * brightDayBoost * rainComp;
     const curL = Math.max(0.004, luma(_tmpFogCol));
-    _tmpFogCol.multiplyScalar((gndLum * targetLift) / curL);
+    _tmpFogCol.multiplyScalar(targetLinLum / curL);
 
     // Subtle vertical tonal breath (<= 7% darker at base, <= 6% lighter at top, SAME hue — zero dark grooves!)
     _tmpDeepCol.copy(_tmpFogCol).multiplyScalar(0.93);
     _tmpSkyCol.copy(_tmpFogCol).multiplyScalar(1.06);
-
-    // Soft forward sun scatter capped cleanly so it never creates bright cloud crests or shifts hue purple
-    {
-      const sl = Math.max(0.004, luma(_tmpSunCol));
-      const cap = gndLum * 0.28;
-      if (sl > cap) _tmpSunCol.multiplyScalar(cap / sl);
-      const sl2 = luma(_tmpSunCol);
-      _tmpSunCol.setRGB(
-        _tmpSunCol.r * 0.60 + sl2 * 0.40,
-        _tmpSunCol.g * 0.60 + sl2 * 0.40,
-        _tmpSunCol.b * 0.60 + sl2 * 0.40,
-      );
-    }
+    // Keep soft directional scatter strictly within the air's hue family (NEVER re-introduces red/purple at night/dawn!)
+    _tmpSunCol.copy(_tmpFogCol).multiplyScalar(0.22);
 
     // 7. Gather nearby roadside warm lanterns strictly within ~2.3m of fog edge (excluding lamps buried inside locked fog)
     let lightCount = 0;
@@ -1512,8 +1530,8 @@ export class GroundFogSystem {
     const active = this.volumes.filter(v => v.enabled && !v.disposed).slice(0, MAX_GROUND_FOG_VOLUMES);
     this.fbVolIds = active.map(v => v.id);
 
-    // 1. Build merged ground-hugging soft blankets (high enough to conceal tall brick arches, pavilions, mills & sails!)
-    const layers = tierTag === 'low' ? [0.42, 0.88] : [0.28, 0.62, 0.92];
+    // 1. Build merged ground-hugging soft blankets (dense ceiling covers every landmark roof cleanly on Mid/Low!)
+    const layers = tierTag === 'low' ? [0.46, 0.90] : [0.32, 0.66, 0.92];
     const segs = 2;
     const bPos: number[] = [];
     const bBox: number[] = [];
