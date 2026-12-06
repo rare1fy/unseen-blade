@@ -657,10 +657,11 @@ function stepFieldNpc(
   const { pos: pK, w } = trapWalk(uRaw, rampIn, rampOut);
   const prevX = actor.home.x, prevZ = actor.home.z;
   const x = from.x + (to.x - from.x) * pK;
+  const y = from.y + (to.y - from.y) * pK;
   const z = from.z + (to.z - from.z) * pK;
-  actor.home.set(x, 0, z);
+  actor.home.set(x, y, z);
   actor.off.set(0, 0, 0);
-  actor.root.position.set(x, 0, z);
+  actor.root.position.set(x, y, z);
   actor.walkW = w;
   const moved = Math.hypot(x - prevX, z - prevZ);
   if (moved > 1e-4) {

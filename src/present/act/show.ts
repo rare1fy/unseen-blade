@@ -3101,9 +3101,27 @@ export class ActShow {
     const safeSpot = (x: number, z: number, r = 0.72) => {
       const cx = Math.max(PLAY.x0 + 2.4, Math.min(PLAY.x1 - 2.4, x));
       const cz = Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.2, z));
-      const v = this.grid ? V3(...this.grid.nearestFloor(cx, cz)) : V3(cx, 0, cz);
+      const v = this.grid
+        ? (() => { const [fx, fz] = this.grid!.nearestFloor(cx, cz); return V3(fx, this.grid!.groundAt(fx, fz), fz); })()
+        : V3(cx, 0, cz);
       this.clamp(v, r);
+      if (this.grid) v.y = this.grid.groundAt(v.x, v.z);
       return v;
+    };
+    const spotClear = (p: THREE.Vector3, r = 0.35) =>
+      (!this.grid || (!this.grid.pitAt(p.x, p.z) && this.grid.at(p.x, p.z) === FLOOR))
+      && this.solids.free(p.x, p.z, r, 0.3);
+    const segmentClear = (a: THREE.Vector3, b: THREE.Vector3, r = 0.35) => {
+      const dist = Math.hypot(b.x - a.x, b.z - a.z);
+      const steps = Math.max(4, Math.ceil(dist / 0.35));
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const px = a.x + (b.x - a.x) * u;
+        const pz = a.z + (b.z - a.z) * u;
+        if (this.grid && (this.grid.pitAt(px, pz) || this.grid.at(px, pz) !== FLOOR)) return false;
+        if (!this.solids.free(px, pz, r, 0.3)) return false;
+      }
+      return true;
     };
 
     // Place Liu Bai in an open unobstructed courtyard/street spot; for Han Yue's temple wall-vault, anchor in the upper-middle
@@ -3123,12 +3141,59 @@ export class ActShow {
     h.vel.set(0, 0, 0);
     h.a.place(heroSpot, h.a.yaw);
 
-    // Stage newcomer & prop on the more open horizontal side of the arena
-    const side = heroSpot.x <= 0 ? 1 : -1;
-    const stopPos = safeSpot(heroSpot.x + side * 2.55, heroSpot.z - 1.55, 0.65);
-    if (Math.hypot(stopPos.x - heroSpot.x, stopPos.z - heroSpot.z) < 2.2) {
-      stopPos.copy(safeSpot(heroSpot.x + side * 3.1, heroSpot.z - 0.8, 0.65));
-    }
+    // Stage newcomer & prop on the more open horizontal side of the arena;
+    // B6: if the straight approach or departure path crosses a pit or solid, flip to her other side.
+    const defaultSide = heroSpot.x <= 0 ? 1 : -1;
+    const planStopForSide = (s: number) => {
+      const sp = safeSpot(heroSpot.x + s * 2.55, heroSpot.z - 1.55, 0.65);
+      if (Math.hypot(sp.x - heroSpot.x, sp.z - heroSpot.z) < 2.2) {
+        sp.copy(safeSpot(heroSpot.x + s * 3.1, heroSpot.z - 0.8, 0.65));
+      }
+      return sp;
+    };
+    const isSideClear = (s: number): boolean => {
+      const sp = planStopForSide(s);
+      if (!spotClear(sp, 0.35)) return false;
+      if (which === 'fengtiebi') {
+        const ap = safeSpot(sp.x + s * 1.45, sp.z - 1.55, 0.85);
+        const st = safeSpot(ap.x + s * 0.45, ap.z - 0.85, 0.65);
+        const tries: Array<[number, number]> = [
+          [sp.x + s * 3.0, sp.z - 1.5],
+          [sp.x + s * 3.3, sp.z + 0.4],
+          [sp.x + s * 3.0, sp.z + 1.8],
+        ];
+        let ex = safeSpot(tries[0][0], tries[0][1], 0.85);
+        for (const [tx, tz] of tries) {
+          const cand = safeSpot(tx, tz, 0.85);
+          if (this.solids.free(cand.x, cand.z, 1.05, 0.3)) { ex = cand; break; }
+        }
+        return spotClear(ap, 0.45) && spotClear(st, 0.35) && spotClear(ex, 0.35)
+          && segmentClear(st, sp) && segmentClear(sp, ex);
+      }
+      if (which === 'luzhao') {
+        const cartTries: Array<[number, number]> = [
+          [sp.x + s * 1.95, sp.z - 2.05],
+          [sp.x + s * 2.35, sp.z - 1.25],
+          [sp.x + s * 1.45, sp.z - 2.65],
+        ];
+        let cp = safeSpot(cartTries[0][0], cartTries[0][1], 1.15);
+        for (const [tx, tz] of cartTries) {
+          const cand = safeSpot(tx, tz, 1.15);
+          if (this.solids.free(cand.x, cand.z, 1.35, 0.3)) { cp = cand; break; }
+        }
+        const ex = safeSpot(sp.x + s * 3.0, sp.z + 1.6, 0.72);
+        const th = V3(sp.x - cp.x, 0, sp.z - cp.z);
+        if (th.lengthSq() < 0.01) th.set(-s, 0, 1);
+        th.normalize();
+        const em = safeSpot(cp.x + th.x * 1.05, cp.z + th.z * 1.05, 0.6);
+        return spotClear(cp, 0.45) && spotClear(em, 0.35) && spotClear(ex, 0.35)
+          && segmentClear(em, sp) && segmentClear(sp, ex);
+      }
+      const ex = safeSpot(sp.x + s * 3.0, sp.z + 1.6, 0.72);
+      return spotClear(ex, 0.35) && segmentClear(sp, ex);
+    };
+    const side = !isSideClear(defaultSide) && isSideClear(-defaultSide) ? -defaultSide : defaultSide;
+    const stopPos = planStopForSide(side);
     const faceHeroYaw = Math.atan2(heroSpot.x - stopPos.x, heroSpot.z - stopPos.z);
 
     const actor = new BattleActor(HIDEOUT_PEOPLE[which]) as FieldNpcActor;
@@ -9418,8 +9483,11 @@ export class ActShow {
           cue('snowWind', 0.85);
           const rx = Math.max(PLAY.x0 + 2.4, Math.min(PLAY.x1 - 2.4, -3.2));
           const rz = Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.8, 0.8));
-          const dPos = this.grid ? V3(...this.grid.nearestFloor(rx, rz)) : V3(rx, 0, rz);
+          const dPos = this.grid
+            ? (() => { const [fx, fz] = this.grid!.nearestFloor(rx, rz); return V3(fx, this.grid!.groundAt(fx, fz), fz); })()
+            : V3(rx, 0, rz);
           this.clamp(dPos, 0.7);
+          if (this.grid) dPos.y = this.grid.groundAt(dPos.x, dPos.z);
           const aPos = V3(dPos.x - 1.55, 0, dPos.z - 0.95);
           this.clamp(aPos, 0.6);
 
@@ -14310,8 +14378,11 @@ export class ActShow {
     this.phase = 'doors';
     this.waveGen++;
     if (this.hero) {
-      const sp = this.grid ? V3(...this.grid.nearestFloor(-1.2, 1.4)) : V3(-1.2, 0, 1.4);
+      const sp = this.grid
+        ? (() => { const [fx, fz] = this.grid!.nearestFloor(-1.2, 1.4); return V3(fx, this.grid!.groundAt(fx, fz), fz); })()
+        : V3(-1.2, 0, 1.4);
       this.clamp(sp, 0.65);
+      if (this.grid) sp.y = this.grid.groundAt(sp.x, sp.z);
       this.hero.pos.copy(sp);
       this.hero.a.place(sp, 0.4);
     }
