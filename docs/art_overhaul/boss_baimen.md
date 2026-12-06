@@ -146,5 +146,47 @@
 - **自动测试**：`npm run typecheck` 通过（0 错误）；10 组 Vitest（`act` / `cineLens` / `cineUiHold` / `roomMaps` / `airwalls` / `roomShape` / `mobilePerf` / `i18n` / `title` / `skyRestore`）**10 / 10 文件、373 / 373 用例全过**。
 - **验收产物**：`hp.json`、`sheet_0p2.jpg`（+ `sheet_0p2_A.jpg` / `sheet_0p2_B.jpg`）、`element.jpg`（含黑白剪影）、`tiers.jpg`、`p2_layout.jpg`（三栏地形一致）、`temple_check.jpg`（一关零回归）、`all.webm`、`all_slow.webm`（0.25×）、`miss.webm`、`auto.json`、`miss.json`、`perf.json`。
 
+---
+
+## 九、高光桥段第三版：高速奔逃长镜头（Run 3 · 按 12-07 修订标准）
+
+> 依据 `agy_art_17_0_setpiece_rollout_common.md` §2 修订版与 `agy_art_17b3_baimen_chase.md`，将白门楼二阶段转场重构为 **23.45 s、145.75 m 逆时针绕城墙高速奔逃戏**，并补齐 `cineActing.ts` 13 套奔跑/躲障动作库（详见 [cine_acting.md](./cine_acting.md) 第五节）。
+
+### 1. 路线、高速体感与三角度连续跟拍
+- **逆时针贴城垛长路线**（[baimenSetpiece.ts](../../src/present/act/baimenSetpiece.ts)）：弧长参数化 23.45 s 路线自南登城台起跑，逆时针经东马道 → 东北闸口 → 北门楼下 → 西北折角 → 西长马道 → 南绕入中央鼓台，总跑距 **145.7 m**（> 100 m 门限），全程贴墙垛且与所有 `#` 实体墙及战鼓保持 ≥ 1.13 m 净距。
+- **速度与不掉速实测**（`speed.json`，`auto` 全中）：
+  - 全程实录耗时 **24.45 s**（仿真 23.47 s），最高速度 **9.04 m/s**，全程均速 **5.96 m/s**；
+  - 奔跑段（`1.45..18.85 s`）总跑距 **142.06 m**，实拍时长 18.15 s，均速 **7.83 m/s**，**≥ 4 m/s 占比 94.5%**（`< 4 m/s` 累计 1.00 s，`< 0.5 m/s` 仅 0.20 s）；
+  - 前三拍慢放窗口（`0.36×`）内主角持续前冲 **2.33 m**（约 2.90 m/s），彻底消除原地摆造型。
+- **三机位连续长镜头**：后偏左过肩追拍（东段）→ 贴地滑铲低机位 → 北段侧面横移跟拍（加 1 DC 细柱前景高速掠过 `baimenFlybyPosts`）→ 西北超前迎拍 → 西段低机位倒退迎拍 → 极坐标环绕切入中央鼓台双人定格（收尾 `worldCamera.up` 复位 `(0,1,0)`，跳过/结束零残影）。构图全程 **0 帧出画（`outOfViewFrames: 0 / 1464`）**，`headPctMax = 89.3%`，并在转场起止隐藏非 Boss 小怪杜绝穿帮。
+
+### 2. 多前线阶梯洪水、9 类实体险情与 4 拍行进中提示
+- **多前线阶梯体素水体**（[elementFx.ts](../../src/present/act/elementFx.ts) `FloodWaveSheet` 加法扩展 `chaseFronts` / `chaseBounds` / `flankStream`，不传参时默认行为不变）：主水头紧贴主角身后约 5.5 m 沿各段直线追涌，东/南第二股汇流合围至鼓台，收尾定格时阶梯青白水流持续贴鼓台两侧奔流；相机安全避让半径 2.65 m（高/中/低档网格步长 `0.42 / 0.56 / 0.78 m`）。
+- **9 类有形险情 + 15 处 0.7–1.45 s 密集节奏**：1 DC `chaseHazardBatch`（`DriftingBrickBatch` 64 槽位）驱动落檐横梁、滚冰柱、倾倒残垛、炸飞湿砖块、塌桥浮冰、冰刺地涌、飞旋瓦片、浪顶合围等 9 类实体险情 + 5 波银针扇，配合 [cineActing.ts](../../src/present/act/cineActing.ts) 13 套奔跑躲障轨（步相严格锁定 `dist / 2.30`，零滑步），全程无 ≥ 2 s 空跑段。
+- **四拍行进中 QTE + 封寒并跑追击**（[setpieceQte.ts](../../src/present/act/setpieceQte.ts) 新增可选 `slowScale`，不改默认 0.15；[baimenQteChoreo.ts](../../src/present/act/baimenQteChoreo.ts) 新增防穿袍 `BOSS_CHASE_FLING_TRACK`）：
+  1. `baimen_dash`（`4.88 s`，`0.36×`，`0.72 s`）：东段破口低身冲刺穿过飞瓦浪雾；
+  2. `baimen_slash`（`8.38 s`，`0.36×`，`0.72 s`）：北段全速奔跑中横向反手斩碎封寒七枚银针扇；
+  3. `baimen_jump`（`10.76 s`，`0.36×`，`0.72 s`）：西北崩塌水渠飞跃落上青白浮冰，浮冰下沉回弹继续前冲；
+  4. `baimen_split`（`prepAt 18.80 s` / `at 19.55 s`，`0.32×`，`0.90 s`）：中央鼓台正面藏锋蓄力劈开合围水墙，白门楼暖窗檐灯瞬亮、封寒破势定格。
+- **全中 / 全漏 / 跳过血量与回归**（`auto.json` / `miss.json` / `hp.json`）：
+  - `auto`：4/4 全中，+1 刀意，封寒 `maxBrokenT = 2.0 s`，结束/+1s/+3s 血量 `100 → 100 → 100`；
+  - `miss`：0/4 漏拍，每拍非致命扣 6 HP 且不中断奔跑，封寒 `bossBrokenT = 0`，结束/+1s/+3s 血量 `76 → 76 → 76`；
+  - `skip`：`shifted = true`，P2 五高地 + 五浮冰几何与原版完全一致，血量 `100 → 100 → 100`。
+
+### 3. 三档性能、自动测试、已知不足与验收产物（`%TEMP%\ub_art\v2\baimen\run3\`）
+- **三档性能实测**（1280×720，`px=1`，虚拟时钟，真 GPU，点光源均为 **1** 盏，三档 **0 报错 / 0 着色器编译失败**）：
+  | 画质档位 | P1 战前（Calls / Tris） | 高潮奔逃峰值（Calls / Tris） | P2 战后（Calls / Tris） | 峰值 / P2 比值（预算 ≤ 1.5×） |
+  |---|---:|---:|---:|---:|
+  | **High** | 126 / 68,740 | **101 / 85,918** | 87 / 60,536 | 1.16× / 1.42× |
+  | **Mid** | 105 / 74,940 | **55 / 49,502** | 75 / 66,514 | 0.73× / 0.74× |
+  | **Low** | 103 / 68,706 | **47 / 45,956** | 51 / 58,408 | 0.92× / 0.79× |
+- **自动测试**：`npm run typecheck` 通过（0 错误）；10 组 Vitest（`act` / `cineLens` / `cineUiHold` / `roomMaps` / `airwalls` / `roomShape` / `mobilePerf` / `i18n` / `title` / `skyRestore`）**10 / 10 文件、373 / 373 用例全过**；一关（`temple_check.jpg`）与二关（`mint_check.jpg`）对照零回归。
+- **诚实记录的不足**：
+  1. 第四拍蓄力前转场瞬间（约 `t ≈ 18.0–18.8 s`）主角跑入鼓台与封寒波峰跃落点短暂接近至 `minBossDistBeforeB4 = 3.28 m`（略小于 5 m 理想值，未重叠穿模，人物均完整入画）；
+  2. `p2_layout.jpg` 中栏（`p2_new_normal`）因进场清波次阶段角色本身低血带有 HUD 低血红边，五块高地与五块浮冰几何与左/右两栏 100% 一致；
+  3. 本轮为 Pass 1 表演与奔逃骨架，水雾/冷月氛围细节与配套音效留待后续润色。
+- **验收产物**：`all.webm`（24.40 s, 30 fps）、`all_slow.webm`（92.17 s, 真 0.25×）、`miss.webm`、`shots.jpg`、`sheet_0p2.jpg`（含 `A/B/C`）、`dodges.jpg`、`beat1.jpg`..`beat4.jpg`、`before_after.jpg`、`p2_layout.jpg`、`tiers.jpg`、`element.jpg`（附 LEGO Horizon Adventures `05.jpg` 对照）、`temple_check.jpg`、`mint_check.jpg`、`speed.json`、`auto.json`、`miss.json`、`hp.json`、`perf.json`。
+
+
 
 
