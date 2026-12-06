@@ -204,3 +204,49 @@
    - **实测性能（`run1b/perf.json`）**：一阶段从 `79 calls / 74,542 tris` 降至 **`60 calls / 59,878 tris`**（相对改前 `58 / 59,710` 仅 **+2 calls / +168 tris**，远低于 ≤ +3 calls / +2,000 tris 目标）；转场峰值 **`80 calls / 71,246 tris`**（相对旧 P2 为 **1.14× calls / 0.98× tris**）。
    - **录像重录**：`all.webm` **14.2 s**（3.33 MB）、`all_slow.webm` **56.8 s**（9.39 MB，严格 **4.00×** 四分之一速）、`miss.webm` **18.0 s**（4.23 MB）；全中触发破势（`brokenT: 1, poise: 0`）、全漏非致命扣 24 HP（`76/100`），0 error / 0 badShaders，`p2_layout.jpg` 与 `temple_check.jpg` 核验一致。
 - **验收素材（`%TEMP%\ub_art\v2\mint\run1b\`）**：`sheet_0p2.jpg`（含 `sheet_0p2_A/B.jpg`）、`element.jpg`、`all.webm`、`all_slow.webm`、`miss.webm`、`p2_layout.jpg`、`perf.json`、`auto.json`、`miss.json`、`temple_check.jpg`。
+
+---
+
+## 十一、17a3b 续做：自然燃烧洛阳天空、体积烟柱、空气热浪、阶段式调色与三档统一（2026-12-06）
+
+> 分支：`feat/art-sp-mint` · 范围按 `agy_art_17a3b_mint_sky_resume.md` 收束为天与烟、空气、阶段式调色、高中低三档（不动 `mintQteChoreo.ts`、12 s 时间轴、铜坨、定格构图与声音，也不碰 `cineActing.ts` / `setpieceQte.ts` / `cineShot.ts` / `elementFx.ts` / `show.ts`）。
+
+### 1. 自然天、体积烟与空气
+- **自然燃烧洛阳夜空 + 体积火积云烟柱（[mintSky.ts](../../src/present/look/mintSky.ts)、[mint_vista.ts](../../src/present/asm/luoyang/mint_vista.ts)）**：
+  - 彻底移除 `mint_vista.ts` 中浮空的深蓝体素方块烟板，改由 `MintSkySystem`（挂载 `VOLUMETRIC_SKY` 钩子，仅在 `mint` 内激活）渲染纯 WebGL1（无求导、无 MRT、无色阶量化、无抖点）深靛蓝夜空 + 稀疏针点星光 + 4 股非对称火积云烟柱（南宫主烟柱 + 西/东/远西辅柱）+ 高空风切残烟幕 + 熔铜湖薄热烟；
+  - 双方向自阴影（向底部火光 `underVis` + 向上方夜空 `skyVis`）+ 凹凸沟壑 AO 刻画出清晰的「底火橙红亮面 → 中段暖褐卷瓣 → 顶冠灰岩亮棱 vs 深蓝黑背暗面」，比背景天既有更亮面也有更暗面；南宫塌顶时主烟柱显著蹿高、加宽并从根部剧烈爆亮；
+  - **高中低三档同天同烟**：高档 50 步半分辨率（3 层花椰菜噪声）、中档 40 步 1/3 分辨率（2 层匹配权重 + 空段粗跳过）、低档以同套着色器实时烘焙 1536×768 全景图按阶段/机位分桶刷新（8-bit 启用 `sqrt` + 三角 PDF 亚像素去色带），三档构图、明暗与阶段演化完全一致。
+- **空气效果（[mintSetpiece.ts](../../src/present/act/mintSetpiece.ts)、[post.ts](../../src/present/look/post.ts)、[mint_vista.ts](../../src/present/asm/luoyang/mint_vista.ts)）**：
+  - 新增 1 DrawCall 熔铜湖面柔光晕（`buildCopperSurfaceHalo`，一阶段隐藏 0 开销，无硬边块）+ 随阶段联动的场景半球光自下而上橙色漫反射；
+  - `post.ts` 新增仅在铸钱场生效（`uMintAir.x > 0`）的 WebGL1 无求导热浪扰动，深度门控至远景（`d > 20 m`）与中远熔铜面，并二次核验采样深度，绝不扰动近处人物、提示按钮与界面；
+  - 远景火星与南宫塌顶火花改为大小不一、快慢各异、随高度顺风（`+X`）斜飘并打散排布。
+
+### 2. 阶段式天空与调色接口（供后续 20–28 秒时间轴直接复用）
+调色与氛围**不写死在秒数上**，统一由 `MintSkySystem.setDramaStage(stage, progress, extra)` 驱动，当前 12 s 时间轴仅作为首个调用方（`mintSetpiece.ts` 的 `resolveShiftStage`）：
+
+```ts
+export type MintDramaStage = 'p1' | 'omen' | 'motion' | 'catch' | 'hold' | 'p2';
+export interface MintStageExtra {
+  copperRise?: number;     // 0..1 熔铜液面抬升
+  nanggongSurge?: number;  // 0..1 南宫塌顶烟火喷涌
+  flash?: number;          // 0..1 接刀震波峰值
+}
+mintSky.setDramaStage(stage: MintDramaStage, progress: number, extra?: MintStageExtra): void;
+```
+
+- 通过 `VolumetricSkyHook` 可选只读钩子 `getMintGrade()`（`[enabled, heat, flash, hold]`）与 `getMintAir()`（`[heatShimmer, copperGlow, nanggongSurge, 0]`）向 `post.ts` 喂参；非铸钱场房间返回 `undefined` → `uMintGrade / uMintAir` 全零跳过，0 影响。
+- **阶段色彩弧线**：`p1`（冷青灰石板 + 暗夜，橙色仅限铜槽与远火）→ `omen` / `motion`（自下而上暖橙涌起、暗部压成深蓝黑、对比拉开）→ `catch`（全段最亮一刻：仅熔铜面闪至近白炽金并做软膝压顶，高档不过曝）→ `hold`（下亮铜 / 上暗烟强剪影对比 + 底部橙轮廓光）→ `p2`（热熔实战平衡态）。全程内置近景人物白发与红蒙眼布色相保护，刘白白发在全部 8 帧均不染橙。
+
+### 3. 三档性能对比（1280×720，`px=1`，虚拟时钟实机真 GPU）
+
+| 指标（`calls / tris`） | 一阶段 P1 | 桥段最重一刻（`4.70s`） | 二阶段 P2 | 相对 Run 1 基线 |
+|---|---:|---:|---:|---|
+| 高档 High（Run 1 → Run 2） | `61 / 66,698` → **`63 / 59,636`** | `113 / 99,848` → **`89 / 68,440`** | `110 / 99,980` → **`82 / 70,056`** | 峰值 `-21.2% calls / -31.5% tris` |
+| 中档 Mid（Run 1 → Run 2） | `68 / 73,800` → **`71 / 67,668`** | `67 / 84,440` → **`61 / 68,088`** | `62 / 85,350` → **`55 / 70,038`** | 峰值 `0.91× calls / 0.81× tris`（远低于 ≤1.3× 红线） |
+| 低档 Low（Run 1 → Run 2） | `69 / 66,986` → **`74 / 69,342`** | `50 / 68,406` → **`52 / 68,128`** | `51 / 70,376` → **`54 / 70,094`** | 低档全景多 +2 满屏四边形绘制，三角面持平略降 |
+
+### 4. 验收与测试结果（`%TEMP%\ub_art\v2\mint\run2\`）
+- **QTE 回归核验**：`auto.json` 4/4 全中、主角血量 `100/100`、巨首终位 `[3.45, 1.36, 10.2]`、`0 error / 0 badShaders`；`miss.json` 0/4 全漏、非致命 `76/100`、同终位、`0 error / 0 badShaders`。
+- **零外溢核验（`other_rooms.jpg`）**：熔廊回巷 `ly_kiln`、塌殿 `fallen_hall`、破庙定格、开始画面（`?title=1`）改前改后画面一致；白门楼定格确认未进入铸钱场着色路径（注：原 `run2/base/` 未存白门楼改前基线，仅附改后图与隔离证明）。
+- **测试**：`npm run typecheck` 通过；`vitest` 10 个测试套件 **373 / 373 全部通过**。
+- **验收文件**：`sky.jpg`（3 时刻 × 3 档 9 格 + `fire_smoke_column_night.jpg` 对照 + 1/4 缩略自查）、`colour.jpg`（8 阶段一条）、`all.webm`（14.07 s / 423 帧）、`before_after.jpg`（4 时刻改前改后）、`other_rooms.jpg`、`perf.json`、`auto.json`、`miss.json`。
