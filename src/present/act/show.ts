@@ -159,7 +159,8 @@ import { GRADE } from '../look/post';
 import { camSouthLimit, southFloorEdge, CAM_SOUTH } from './camBounds';
 import { setWaterWeather } from '../look/water';
 import { getActiveNaturalWater, updateNaturalWater, waterRipple } from '../look/waterNatural';
-import { effectiveWaterLook, findNaturalRiverSpan, getWaterLookOverride, setWaterLookOverride, waterLevelAt, type EffectiveWaterLook } from '../asm/riverBankLogic';
+import { setBrickTileOverride } from '../look/waterBrickLogic';
+import { effectiveWaterLook, findNaturalRiverSpan, getWaterLookOverride, setWaterLookOverride, usesNewRiverBank, waterLevelAt, type EffectiveWaterLook } from '../asm/riverBankLogic';
 import { NaturalWaterFx, tintSubmergedActor } from './waterFx';
 import { blood } from './blood';
 import { slashArc } from './slashArc';
@@ -5935,10 +5936,13 @@ export class ActShow {
       encounter: () => this.encounterDebug(),
       /** 水车麦渠放水状态 */
       flood: () => floodCanalDebug(this.floodCanal),
-      /** 水样板调试：读水体状态，或切换老水/新水与预设 */
-      water: (opts?: { look?: EffectiveWaterLook | null; preset?: string; ripple?: [number, number, number?]; plip?: [number, number] }) => {
+      /** 水样板调试：读水体状态，或切换老水/真水/积木水与预设 */
+      water: (opts?: { look?: EffectiveWaterLook | null; preset?: string; brickTile?: number | null; ripple?: [number, number, number?]; plip?: [number, number] }) => {
         const sp = this.arena?.shape;
         const curId = sp?.fixed?.id ?? null;
+        if (opts && 'brickTile' in opts && opts.brickTile !== undefined) {
+          setBrickTileOverride(opts.brickTile);
+        }
         if (opts && 'look' in opts && opts.look !== undefined) {
           setWaterLookOverride(opts.look);
           if (curId && sp?.fixed?.waterLook) {
@@ -5947,6 +5951,9 @@ export class ActShow {
           }
         }
         const nw = getActiveNaturalWater();
+        if (opts && 'brickTile' in opts && opts.brickTile !== undefined && nw) {
+          nw.syncTier();
+        }
         if (opts?.preset && nw) {
           nw.setPreset(opts.preset);
         }
@@ -5973,6 +5980,9 @@ export class ActShow {
           presetCn: nwInfo?.presetCn ?? null,
           presets: nwInfo?.presets ?? [],
           activeRipples: nwInfo?.activeRipples ?? 0,
+          tileSize: nwInfo?.tileSize ?? null,
+          tileCount: nwInfo?.tileCount ?? null,
+          instanced: nwInfo?.instanced ?? null,
           fx: this.waterFx?.telemetry() ?? null,
         };
       },
@@ -7073,8 +7083,8 @@ export class ActShow {
       else { this.gates = new Gates(this.stage.root); yield* this.gates.buildSteps(this.arena); }
       // 11-18 定死的屋子: the moving pieces, and the floor's pieces fought in turn (S's first, then on through its doors)
       this.pieces = null; this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.disposeWaterFx(); this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
-      if (effectiveWaterLook(this.arena.shape) === 'natural') {
-        this.waterFx = new NaturalWaterFx();
+      if (usesNewRiverBank(this.arena.shape)) {
+        this.waterFx = new NaturalWaterFx(effectiveWaterLook(this.arena.shape) === 'brick' ? 'brick' : 'natural');
       }
       this.blocks.debris.floorAt = (x, z) => {
         const g = this.grid;
@@ -9254,7 +9264,7 @@ export class ActShow {
     }
     // Deep water / poison mire / gully / molten / grain pit splash -> mild non-lethal 8 HP penalty (never kills!) + crisp blink back to takeoff shore!
     const waterY = waterLevelAt(this.arena?.shape, p.x, p.z);
-    const splashY = pitKind === 'molten' ? COPPER_Y : pitKind === 'grain' ? -0.35 : pitKind === 'water' ? (effectiveWaterLook(this.arena?.shape) === 'natural' ? waterY : waterY + 0.04) : pitKind === 'poison' ? -0.52 : -1.1;
+    const splashY = pitKind === 'molten' ? COPPER_Y : pitKind === 'grain' ? -0.35 : pitKind === 'water' ? (usesNewRiverBank(this.arena?.shape) ? waterY : waterY + 0.04) : pitKind === 'poison' ? -0.52 : -1.1;
     const at = V3(p.x, splashY, p.z);
     if (pitKind === 'molten') {
       fxEmbers(at, 0xff7422, 16, { up: 1.8 }); fxFlare(at, 0xffaa44, 1.6, 0.35); cue('fire', 0.9);

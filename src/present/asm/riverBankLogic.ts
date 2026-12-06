@@ -4,7 +4,7 @@ import type { Rect } from './types';
 import type { ShapePlan } from './roomShape';
 
 export type WaterLook = 'natural';
-export type EffectiveWaterLook = 'old' | 'natural';
+export type EffectiveWaterLook = 'old' | 'natural' | 'brick';
 
 /** Scene voxel size (m), matching bestiary/kit CELL = 0.07 m. */
 export const RIVER_CELL = 0.07;
@@ -96,9 +96,14 @@ export function effectiveWaterLook(sp?: ShapePlan | null): EffectiveWaterLook {
   return 'old';
 }
 
+/** True whenever this room uses the new voxel river bank + wall extensions + water FX (both 'natural' and 'brick' comparison mode). */
+export function usesNewRiverBank(sp?: ShapePlan | null): boolean {
+  return effectiveWaterLook(sp) !== 'old';
+}
+
 /** Single source of truth for water surface elevation (m) at world (x, z). */
 export function waterLevelAt(sp: ShapePlan | null | undefined, _x?: number, _z?: number): number {
-  return effectiveWaterLook(sp) === 'natural' ? NATURAL_WATER_Y : OLD_WATER_Y;
+  return usesNewRiverBank(sp) ? NATURAL_WATER_Y : OLD_WATER_Y;
 }
 
 /** Deterministic integer hash in [0, 1). */
@@ -156,9 +161,9 @@ export function planBankSegments(
   return out;
 }
 
-/** Identify the continuous main east-west water channel on a natural-water room shape. */
+/** Identify the continuous main east-west water channel on a natural-water or brick-water room shape. */
 export function findNaturalRiverSpan(sp: ShapePlan | null | undefined): RiverSpan | null {
-  if (!sp || effectiveWaterLook(sp) !== 'natural') return null;
+  if (!sp || !usesNewRiverBank(sp)) return null;
   const waterPits = sp.pits.filter(p => p.kind === 'water');
   if (!waterPits.length) return null;
   // Pick the widest continuous east-west channel touching the arena width (e.g. rows 10..13 on hj_broken_bridge)

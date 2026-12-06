@@ -27,7 +27,7 @@ const MAX_OBS = 12;
 const MAX_RIPPLES = RIPPLE_POOL_CAP; // 16
 
 export interface NaturalWaterHandle {
-  readonly mesh: THREE.Mesh;
+  readonly mesh: THREE.Object3D;
   readonly data: NaturalRiverData;
   readonly ripples: WaterRipplePool;
   preset: NaturalWaterPreset;
@@ -45,6 +45,9 @@ export interface NaturalWaterHandle {
     flowDir: [number, number];
     flowSpeed: number;
     level: number;
+    tileSize?: number;
+    tileCount?: number;
+    instanced?: boolean;
   };
   dispose(): void;
 }
@@ -58,6 +61,13 @@ function ensureQualityHook() {
   onQualityChange(() => {
     activeHandle?.syncTier();
   });
+}
+
+/** Register/unregister the currently mounted river surface handle (used by both natural and brick variants). */
+export function registerActiveWaterHandle(handle: NaturalWaterHandle | null, expectedPrev?: NaturalWaterHandle) {
+  ensureQualityHook();
+  if (expectedPrev && activeHandle !== expectedPrev) return;
+  activeHandle = handle;
 }
 
 /** Active natural river handle in the currently mounted room (null on legacy-water rooms). */
