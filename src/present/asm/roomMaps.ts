@@ -1950,7 +1950,8 @@ export function drawnExits(fx: FixedPlan, ids: Array<'left' | 'right' | 'back'>)
   const out: Partial<Record<'left' | 'right' | 'back', FixedPlan['exits'][number]>> = {}, es = fx.exits;
   if (!ids.length || !es.length) return out;
   if (ids.length === 1 || es.length === 1) {
-    const e = es.slice().sort((a, b) => a.z - b.z || Math.abs(a.x) - Math.abs(b.x))[0];
+    const exact = ids.length === 1 ? es.find(x => x.side === ids[0]) : undefined;
+    const e = exact ?? es.slice().sort((a, b) => a.z - b.z || Math.abs(a.x) - Math.abs(b.x))[0];
     out[ids[0]] = e; return out;
   }
   let best: [number, number] = [0, 1], bd = -1;

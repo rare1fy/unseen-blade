@@ -289,7 +289,13 @@ export class Gates {
   /** where the gate's way out starts (for the guiding wind) */
   targets() { return this.items.map(it => it.centre.clone().addScaledVector(V3(it.g.out[0], 0, it.g.out[1]), 1.2)); }
   dispose() {
-    for (const it of this.items) for (const m of [it.curtain, it.ripple, it.spill]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+    for (const it of this.items) {
+      for (const m of [it.curtain, it.ripple, it.spill]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+      it.pivot.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m.geometry) m.geometry.dispose();
+      });
+    }
     for (const cd of this.closedDoors) {
       cd.root.traverse(o => {
         const m = o as THREE.Mesh;

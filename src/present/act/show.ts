@@ -3213,6 +3213,7 @@ export class ActShow {
       const l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
       let nx = -fz, nz = fx; if (nz < 0) { nx = -nx; nz = -nz; }
       const camX = mx + nx * 5.2, camZ = mz + nz * 5.2 + 1.0;
+      if (camZ > PLAY.z1 - 2.6 || camX < PLAY.x0 + 1.2 || camX > PLAY.x1 - 1.2) return false;
       const steps = 10;
       for (let i = 1; i <= steps; i++) {
         const u = i / steps;
