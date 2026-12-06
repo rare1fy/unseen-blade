@@ -352,14 +352,19 @@ float billowDome(float n) {
 
 // Two-scale + subtle fine 3D cauliflower FBM (returns vec2(sculpt, crevice))
 // Tightened 3rd-octave weight (0.10) gives plump crisp cumulus silhouettes without furry wool fringes!
+// Under MID_TIER (1/3 res), 3rd octave is sub-Nyquist so compile-time 2-octave saves 33% 3D noise cost with zero FXC branch bloat!
 vec2 cumulusDetail(vec3 p) {
   float n0 = vnoise3(p);
   float n1 = vnoise3(p * 2.25 + vec3(13.7, 5.2, 19.1));
-  float n2 = vnoise3(p * 4.35 + vec3(29.3, 17.8, 7.4));
   float b0 = billowDome(n0);
   float b1 = billowDome(n1);
+#ifdef MID_TIER
+  return vec2(b0 * 0.58 + b1 * 0.42, clamp(b0 * 0.52 + b1 * 0.48, 0.0, 1.0));
+#else
+  float n2 = vnoise3(p * 4.35 + vec3(29.3, 17.8, 7.4));
   float b2 = billowDome(n2);
   return vec2(b0 * 0.52 + b1 * 0.38 + b2 * 0.10, clamp(b0 * 0.52 + b1 * 0.48, 0.0, 1.0));
+#endif
 }
 
 float hgPhase(float cosTheta, float g) {
@@ -535,7 +540,7 @@ void main() {
 
   float yMin = uPunchAmt > 0.02 ? min(uCloudY - 38.0, rayOrig.y - 95.0) : min(uFireSeaY - 2.0, uCloudY - 18.0);
   float yMax = uPunchAmt > 0.02 ? max(uCloudY + 74.0, rayOrig.y + 60.0) : (uCloudY + 56.0);
-  float tStart = 4.0;
+  float tStart = uPunchAmt > 0.02 ? 4.0 : 20.0;
   float tEnd = min(sceneDist, uPunchAmt > 0.15 ? 188.0 : 235.0);
 
   if (abs(rayDir.y) > 0.0005) {
@@ -578,6 +583,7 @@ void main() {
   float t = tStart + jitter * 1.4;
   bool coarseMode = true;
   int emptyStreak = 0;
+  float lastCoarse = 3.0;
   for (int i = 0; i < 52; i++) {
     if (i >= uSteps || t >= tEnd || trans < 0.015) break;
     float fracT = clamp((t - tStart) / max(1.0, tEnd - tStart), 0.0, 1.0);
@@ -588,7 +594,9 @@ void main() {
     float stepLen = mix(mix(1.7, 3.0, fracT), mix(1.25, 2.1, fracT), smkW);
     if (mOut.x <= 0.02) {
       if (coarseMode) {
-        t += mix(2.6, 5.2, fracT);
+        float cStep = uPunchAmt > 0.15 ? mix(2.8, 5.8, fracT) : mix(4.6, 9.2, fracT);
+        lastCoarse = cStep;
+        t += cStep;
       } else {
         t += stepLen;
         emptyStreak++;
@@ -597,7 +605,7 @@ void main() {
       continue;
     }
     if (coarseMode && i > 0) {
-      t = max(tStart, t - mix(1.3, 2.4, fracT));
+      t = max(tStart, t - lastCoarse * 0.65);
       coarseMode = false;
       emptyStreak = 0;
       continue;
@@ -932,25 +940,27 @@ vec4 evalTopMacro(vec3 p) {
     float holdFarLift = smoothstep(48.0, 165.0, rDist) * max(0.0, (-3.2 - uCloudY) * 0.82);
     float seaY = uCloudY + holdFarLift;
     if (p.y < seaY + 24.0 && p.y > seaY - 22.0) {
-      float wave = billowDome(vnoise2(pd.xz * 0.022)) * 7.6 + billowDome(vnoise2(pd.xz * 0.054 + vec2(7.3, 11.1))) * 3.4;
       float pillarR = length(p.xz - uPillarXZ);
-      float collarRing = smoothstep(9.0, 16.0, pillarR) * (1.0 - smoothstep(22.0, 44.0, pillarR));
-      float collarWave = collarRing * 2.2;
-      vec4 sl = evalCloudSlash(p.xz);
-      float baseSeaTop = seaY + 1.5 + wave * 0.74 + collarWave + sl.y * 5.8 - sl.x * 11.5;
-      float cDepth = clamp((baseSeaTop - p.y) / 20.0, 0.0, 1.0);
-      float craterDist = length((p.xz - vec2(74.0, -6.0 + cDepth * 6.0)) / (vec2(62.0, 56.0) * (1.12 - 0.22 * cDepth)));
-      float craterMask = smoothstep(0.78, 1.18, craterDist);
-      float seaTop = baseSeaTop + smoothstep(0.78, 1.12, craterDist) * (1.0 - smoothstep(1.12, 1.65, craterDist)) * 4.0;
-      float seaBot = seaY - 16.0 - sl.x * 3.0;
-      float hN = clamp((p.y - seaBot) / max(1.0, seaTop - seaBot), 0.0, 1.0);
-      float vert = smoothstep(seaBot, seaBot + 3.2, p.y) * (1.0 - smoothstep(seaTop - 2.6, seaTop + 0.9, p.y));
-      float dSea = vert * smoothstep(4.8, 9.6, pillarR) * craterMask;
-      if (dSea > 0.01) {
-        macro = dSea * (1.16 + 0.14 * collarRing + 0.14 * sl.y);
-        hOut = mix(hN, hN * 0.28, sl.x * 0.80);
-        zTag = sl.x > 0.01 ? -sl.x : mix(0.22, 0.50, smoothstep(85.0, 220.0, rDist));
-        sRim = sl.z * smoothstep(0.68, 0.96, hN);
+      if (pillarR > 4.8) {
+        float wave = billowDome(vnoise2(pd.xz * 0.022)) * 7.6 + billowDome(vnoise2(pd.xz * 0.054 + vec2(7.3, 11.1))) * 3.4;
+        float collarRing = smoothstep(9.0, 16.0, pillarR) * (1.0 - smoothstep(22.0, 44.0, pillarR));
+        float collarWave = collarRing * 2.2;
+        vec4 sl = evalCloudSlash(p.xz);
+        float baseSeaTop = seaY + 1.5 + wave * 0.74 + collarWave + sl.y * 5.8 - sl.x * 11.5;
+        float cDepth = clamp((baseSeaTop - p.y) / 20.0, 0.0, 1.0);
+        float craterDist = length((p.xz - vec2(74.0, -6.0 + cDepth * 6.0)) / (vec2(62.0, 56.0) * (1.12 - 0.22 * cDepth)));
+        float craterMask = smoothstep(0.78, 1.18, craterDist);
+        float seaTop = baseSeaTop + smoothstep(0.78, 1.12, craterDist) * (1.0 - smoothstep(1.12, 1.65, craterDist)) * 4.0;
+        float seaBot = seaY - 16.0 - sl.x * 3.0;
+        float hN = clamp((p.y - seaBot) / max(1.0, seaTop - seaBot), 0.0, 1.0);
+        float vert = smoothstep(seaBot, seaBot + 3.2, p.y) * (1.0 - smoothstep(seaTop - 2.6, seaTop + 0.9, p.y));
+        float dSea = vert * smoothstep(4.8, 9.6, pillarR) * craterMask;
+        if (dSea > 0.01) {
+          macro = dSea * (1.16 + 0.14 * collarRing + 0.14 * sl.y);
+          hOut = mix(hN, hN * 0.28, sl.x * 0.80);
+          zTag = sl.x > 0.01 ? -sl.x : mix(0.22, 0.50, smoothstep(85.0, 220.0, rDist));
+          sRim = sl.z * smoothstep(0.68, 0.96, hN);
+        }
       }
     }
     float towerBaseY = uCloudY + max(0.0, (-3.2 - uCloudY) * 0.82) + 2.0;
@@ -958,6 +968,21 @@ vec4 evalTopMacro(vec3 p) {
     if (hr.x > macro) { macro = hr.x; hOut = hr.y; zTag = hr.z; sRim = 0.0; }
   }
   return vec4(clamp(macro, 0.0, 1.32), hOut, zTag, sRim);
+}
+
+// Distance along ray where |ro.xz + rd.xz * t| exits cylinder of radius R (returns 1e6 if vertical or misses)
+float rayExitCyl(vec2 ro, vec2 rd, float R) {
+  float a = dot(rd, rd);
+  float res = 1e6;
+  if (a > 0.00001) {
+    float b = dot(ro, rd);
+    float c = dot(ro, ro) - R * R;
+    float disc = b * b - a * c;
+    if (disc > 0.0) {
+      res = (-b + sqrt(disc)) / a;
+    }
+  }
+  return res;
 }
 
 void main() {
@@ -987,8 +1012,17 @@ void main() {
 #endif
 
   float p2LowRay = (uMode > 1.5 && rayDir.y > -0.22) ? 1.0 : 0.0;
+  float farLiftMax = uMode > 1.5 ? 0.0 : max(0.0, (-3.2 - uCloudY) * 0.82);
+  float towerBaseY = uMode > 1.5 ? (uCloudY + 1.2) : (uCloudY + farLiftMax + 2.0);
+  float slashLift = uSlashParam.z > 0.005 ? 6.0 : 0.0;
+  float seaNearTopY = uMode > 1.5 ? (uCloudY + 6.0) : (uCloudY + 11.8 + slashLift);
+  float seaFarTopY  = uMode > 1.5 ? (uCloudY + 13.0) : (uCloudY + farLiftMax + 15.0 + slashLift);
+  float ring1TopY = towerBaseY + (uMode > 1.5 ? 25.0 : 34.0);
+  float ring2TopY = towerBaseY + (uMode > 1.5 ? 54.0 : 70.0);
+  float ring3TopY = towerBaseY + (uMode > 1.5 ? 66.0 : 86.0);
+
   float yMin = uMode > 1.5 ? (uCloudY - (p2LowRay > 0.5 ? 12.0 : 9.5)) : (uCloudY - 24.0);
-  float yMax = uMode > 1.5 ? (p2LowRay > 0.5 ? 76.0 : (uCloudY + 6.8)) : 82.0;
+  float yMax = uMode > 1.5 ? (p2LowRay > 0.5 ? ring3TopY : (uCloudY + 6.8)) : ring3TopY;
   float tStart = 3.5;
   float tEnd = min(sceneDist, uMode > 1.5 ? (p2LowRay > 0.5 ? 345.0 : 120.0) : 345.0);
 
@@ -1000,6 +1034,34 @@ void main() {
   } else if (rayOrig.y < yMin || rayOrig.y > yMax) {
     gl_FragColor = vec4(0.0);
     return;
+  }
+
+  // Analytical bounding-cylinder skips BEFORE the loop: jump empty air between camera and horizon rings in 0 steps!
+  // Keeps 26-step Mid tier identical to 48-step High tier across Ring 1/2/3 towers, cuts open-sky cost to 0 steps, and compiles fast in WebGL1/FXC!
+  if (uMode <= 1.5 || p2LowRay > 0.5) {
+    float tCyl316 = rayExitCyl(rayOrig.xz, rayDir.xz, 316.0);
+    if (tCyl316 > 0.0 && tCyl316 < 1e5) tEnd = min(tEnd, tCyl316);
+    if (rayDir.y >= -0.001) {
+      float tCyl52 = rayExitCyl(rayOrig.xz, rayDir.xz, 52.0);
+      float tCyl102 = rayExitCyl(rayOrig.xz, rayDir.xz, 102.0);
+      float tCyl172 = rayExitCyl(rayOrig.xz, rayDir.xz, 172.0);
+      float yAtStart = rayOrig.y + rayDir.y * tStart;
+      if (yAtStart > seaNearTopY && tCyl52 > tStart && tCyl52 < 1e5) {
+        tStart = tCyl52;
+      }
+      float yAt52 = rayOrig.y + rayDir.y * tStart;
+      if (yAt52 > ring1TopY && tCyl102 > tStart && tCyl102 < 1e5) {
+        tStart = tCyl102;
+      }
+      float yAt102 = rayOrig.y + rayDir.y * tStart;
+      if (yAt102 > ring2TopY && tCyl172 > tStart && tCyl172 < 1e5) {
+        tStart = tCyl172;
+      }
+      if (rayOrig.y + rayDir.y * tStart > ring3TopY) {
+        gl_FragColor = vec4(0.0);
+        return;
+      }
+    }
   }
   if (tEnd <= tStart + 0.4) { gl_FragColor = vec4(0.0); return; }
 
@@ -1027,20 +1089,34 @@ void main() {
   vec3 accCol = vec3(0.0);
   float extScale = uMode > 1.5 ? (p2LowRay > 0.5 ? 0.25 : 0.32) : 0.26;
 
-  // Adaptive two-stage raymarch with non-oscillating fine-mode entry (ZERO stipple / ZERO slicing stripes!)
+  // Adaptive two-stage raymarch with analytical empty-air skip & non-oscillating fine-mode entry!
   float t = tStart + jitter * 1.4;
   bool coarseMode = true;
   int emptyStreak = 0;
+  float lastCoarse = 3.5;
+#ifdef MID_TIER
+  float cachedFarSh = -1.0;
+  const float transCut = 0.035;
+  for (int i = 0; i < 30; i++) {
+#else
+  const float transCut = 0.015;
   for (int i = 0; i < 52; i++) {
-    if (i >= uSteps || t >= tEnd || trans < 0.015) break;
+#endif
+    if (i >= uSteps || t >= tEnd || trans < transCut) break;
     float fracT = clamp((t - tStart) / max(1.0, tEnd - tStart), 0.0, 1.0);
     vec3 p = rayOrig + rayDir * t;
     vec4 mOut = evalTopMacro(p);
 
+#ifdef MID_TIER
+    float stepLen = mix(2.4, 4.0, fracT);
+#else
     float stepLen = mix(1.5, 2.8, fracT);
+#endif
     if (mOut.x <= 0.02) {
       if (coarseMode) {
-        t += mix(3.2, 6.4, fracT);
+        float cStep = (p.y > seaFarTopY) ? mix(9.5, 16.5, fracT) : mix(5.0, 10.5, fracT);
+        lastCoarse = cStep;
+        t += cStep;
       } else {
         t += stepLen;
         emptyStreak++;
@@ -1049,7 +1125,7 @@ void main() {
       continue;
     }
     if (coarseMode && i > 0) {
-      t = max(tStart, t - mix(1.5, 3.0, fracT));
+      t = max(tStart, t - min(lastCoarse * 0.65, 9.0));
       coarseMode = false;
       emptyStreak = 0;
       continue;
@@ -1060,7 +1136,8 @@ void main() {
     float isSea = (uMode > 1.5 && length(p.xz) <= 58.0) ? 1.0 : 0.0;
     // Scale-2 Cauliflower Florets growing cleanly ON the primary lobes — soft yet crisp silhouette (NO furry wool fringe!)
     float dScale = isSea > 0.5 ? 0.078 : 0.068;
-    vec2 cd = cumulusDetail(detailP * vec3(dScale, dScale * 1.12, dScale));
+    vec3 dCoord = detailP * vec3(dScale, dScale * 1.12, dScale);
+    vec2 cd = cumulusDetail(dCoord);
     float erode = (1.0 - cd.x) * mix(0.84, 0.34, smoothstep(0.52, 1.15, mOut.x));
     float d = smoothstep(0.06, 0.24, mOut.x - erode);
 
@@ -1072,14 +1149,28 @@ void main() {
 
       // Two-scale directional shadow march toward Moon:
       //   Tap 1 (3.2m): carves bright lit face & dark shadow side onto EVERY individual cauliflower floret!
-      //   Tap 2 (13.5m): shadows entire leeward/lower halves of each cumulus tower!
+      //   Tap 2 (13.5m): shadows leeward/lower halves of cumulus towers (under MID_TIER, cached once on first solid hit & skipped in P2 top-down combat!)
       float shNear = isSea > 0.5 ? 1.8 : 3.4;
-      vec2 cdSh = cumulusDetail((detailP + lightDir * shNear) * vec3(dScale, dScale * 1.15, dScale));
-      float shAcc = cdSh.x * (0.70 + 0.90 * mOut.x);
-      if (uLightSteps >= 2) {
+      vec3 shCoord = (detailP + lightDir * shNear) * vec3(dScale, dScale * 1.15, dScale);
+#ifdef MID_TIER
+      float shDetail = billowDome(vnoise3(shCoord));
+      float shAcc = shDetail * (0.70 + 0.90 * mOut.x);
+      if (uMode <= 1.5 || p2LowRay > 0.5) {
+        if (cachedFarSh < 0.0 && d > 0.05) {
+          vec4 mFar = evalTopMacro(p + lightDir * (shNear * 4.0));
+          cachedFarSh = mFar.x * 1.25;
+        }
+        shAcc += max(0.0, cachedFarSh);
+      }
+#else
+      float shN0 = billowDome(vnoise3(shCoord));
+      float shN1 = billowDome(vnoise3(shCoord * 2.25 + vec3(13.7, 5.2, 19.1)));
+      float shAcc = (shN0 * 0.58 + shN1 * 0.42) * (0.70 + 0.90 * mOut.x);
+      if (uLightSteps >= 2 && trans > 0.08) {
         vec4 mFar = evalTopMacro(p + lightDir * (shNear * 4.0));
         shAcc += mFar.x * 1.25;
       }
+#endif
 
       float od = shAcc * 1.85;
       float beerDirect = exp(-od);
@@ -1352,6 +1443,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
   private skyMat: THREE.ShaderMaterial;
   private cloudMatP1: THREE.ShaderMaterial;
   private cloudMatTop: THREE.ShaderMaterial;
+  private cloudMatTopMid: THREE.ShaderMaterial | null = null;
   private bakePanoMatP1: THREE.ShaderMaterial | null = null;
   private bakePanoMatTop: THREE.ShaderMaterial | null = null;
   private bakeSeaMat: THREE.ShaderMaterial | null = null;
@@ -1394,6 +1486,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
   private lastScale = 0;
   private halfFloatCap: boolean | null = null;
   private bakedPanoKey = '';
+  private bakedPanoTime = 0;
   private bakedSeaDone = false;
   /** Optional soft-card cloud scene used on Low tier ONLY during the ~2s Cloud Punch interior! */
   lowCloudScene: THREE.Scene | null = null;
@@ -1813,9 +1906,10 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       this.bakedSeaDone = false;
     }
 
-    const key = `${modeTag}_${Math.round(this.cfg.cloudY / 4)}`;
+    const key = `${modeTag}_${Math.round(this.cfg.cloudY / 4)}_${Math.round(Math.max(1, Math.min(12, camPos.y)) / 3)}`;
     if (this.bakedPanoKey !== key) {
       this.bakedPanoKey = key;
+      this.bakedPanoTime = time;
       const bakePos = new THREE.Vector3(
         Math.max(-10, Math.min(10, camPos.x)),
         Math.max(1.0, Math.min(12.0, camPos.y)),
@@ -1967,7 +2061,27 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         }
       }
 
-      const activeMat = this.cfg.mode > 0.5 ? this.cloudMatTop : this.cloudMatP1;
+      let activeMat: THREE.ShaderMaterial;
+      if (this.cfg.mode > 0.5) {
+        if (tier === 'mid') {
+          if (!this.cloudMatTopMid) {
+            this.cloudMatTopMid = new THREE.ShaderMaterial({
+              vertexShader: FULL_VS,
+              fragmentShader: '#define MID_TIER 1\n' + CLOUD_TOP_FS_BODY,
+              depthTest: false,
+              depthWrite: false,
+              fog: false,
+              toneMapped: false,
+              uniforms: this.makeCloudUniforms(true),
+            });
+          }
+          activeMat = this.cloudMatTopMid;
+        } else {
+          activeMat = this.cloudMatTop;
+        }
+      } else {
+        activeMat = this.cloudMatP1;
+      }
       this.cloudMesh.material = activeMat;
       const cu = activeMat.uniforms;
       cu.tDepth.value = targetRt.depthTexture;
@@ -1976,7 +2090,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         cu, cw, ch, camera.position,
         tanHalfFov, aspect, shiftY, camera.near, camera.far,
         time,
-        tier === 'high' ? 48 : 30,
+        tier === 'high' ? 48 : 26,
         tier === 'high' ? 2 : 1,
         firePulse,
       );
@@ -2014,7 +2128,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         pu.uAspect.value = aspect;
         pu.uShiftY.value = shiftY;
         pu.uOpacity.value = this.cfg.opacity * (1.0 - Math.max(0, (this.cfg.punchAmt - 0.10) / 0.25));
-        pu.uDriftAz.value = (time * 0.0045) % 6.283185307;
+        pu.uDriftAz.value = ((time - this.bakedPanoTime) * 0.003) % 6.283185307;
         pu.uEncodeSqrt.value = useSqrt;
         pu.uTarget8Bit.value = target8Bit;
 
@@ -2045,6 +2159,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     this.skyMat.dispose();
     this.cloudMatP1.dispose();
     this.cloudMatTop.dispose();
+    this.cloudMatTopMid?.dispose();
     this.bakePanoMatP1?.dispose();
     this.bakePanoMatTop?.dispose();
     this.bakeSeaMat?.dispose();
