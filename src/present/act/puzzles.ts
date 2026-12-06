@@ -550,8 +550,49 @@ export class RoomPieces {
     const axis: 'x' | 'z' = alongZ ? 'z' : 'x', sign = alongZ ? (post[1] < cz ? -1 : 1) : (post[0] < cx ? -1 : 1);
     const L = alongZ ? s.z1 - s.z0 : s.x1 - s.x0, Wd = alongZ ? s.x1 - s.x0 : s.z1 - s.z0, n = Math.round(L / CELL), hw = Math.round(Wd / CELL / 2);
     // the deck in a frame with the hinge at the origin and the span along −z (rotating about x lifts it)
+    // Top face (y >= 0) stays untouched; underside (y = -1..-4) has warm backlit timber planks with recessed vertical seams
+    // (5-voxel rhythm matching top deck), protruding thick horizontal cross-battens whose upward-facing ledge catches sky light,
+    // and flanking edge stringers so raised drawbridges read unmistakably as heavy wooden bridges on every map!
     const vw = new VoxWorld(CELL);
-    vw.box(-hw, -2, -n, hw - 1, -1, -1, COL.woodD); vw.box(-hw, 0, -n, hw - 1, 0, -1, COL.wood);
+    const uSeam = 0x7c5834;      // recessed seam warm dark brown (brighter than trench floor, never blue/black)
+    const uPlankA = 0xc49458;    // backlit underside warm cedar plank A
+    const uPlankB = 0xb08048;    // backlit underside warm cedar plank B (subtle alternating tone)
+    const uBeam = 0x9c6e3c;      // side edge beams
+    const uBatten = 0xb8864c;    // thick horizontal cross-battens
+    const uBattenLip = 0xe0b472; // top-facing ledge of each protruding batten (catches warm sky/sun light!)
+    // Structural core at y = -1 (recessed seam base)
+    vw.box(-hw, -1, -n, hw - 1, -1, -1, uSeam);
+    // Longitudinal underside planks at y = -2 with 1-voxel recessed vertical seams every 5 voxels (matching top-deck 5-voxel rhythm)
+    const inLo = -hw + 3, inHi = hw - 4;
+    let pIdx = 0;
+    for (let x = inLo; x <= inHi; x += 5, pIdx++) {
+      const x1 = Math.min(inHi, x + 3); // 4-voxel plank + 1-voxel recessed seam gap
+      vw.box(x, -2, -n, x1, -2, -1, (pIdx & 1) === 0 ? uPlankA : uPlankB);
+    }
+    // Two protruding side edge beams (边梁, 3 voxels wide, proud by 2 voxels at y = -3..-4)
+    vw.box(-hw, -4, -n, -hw + 2, -2, -1, uBeam);
+    vw.box(hw - 3, -4, -n, hw - 1, -2, -1, uBeam);
+    // Highlight inner & top corners of side beams for crisp vertical framing
+    vw.box(-hw + 2, -4, -n, -hw + 2, -3, -1, uBatten);
+    vw.box(hw - 3, -4, -n, hw - 3, -3, -1, uBatten);
+    // Thick horizontal cross-battens (横着压板的粗木带, 4 voxels tall in z, proud by 2 voxels at y = -3..-4)
+    // Top edge (-z side) gets warm sunlit bevel so every batten catches sky light when raised!
+    const battenCount = Math.max(3, Math.round(n / 25) + 1);
+    const zFirst = -6, zLast = -n + 4;
+    for (let i = 0; i < battenCount; i++) {
+      const zc = Math.round(zFirst + ((zLast - zFirst) * i) / (battenCount - 1));
+      const za = Math.max(-n, zc - 2);
+      const zb = Math.min(-1, za + 3);
+      vw.box(-hw, -4, za, hw - 1, -3, zb, uBatten);
+      // Upward-facing top ledge of protruding batten catches sky light
+      vw.box(-hw, -4, za, hw - 1, -3, za, uBattenLip);
+      // Forged iron strap bolts clamping battens to side beams & center stringer
+      for (const bx of [-hw + 1, hw - 2, ...(hw >= 28 ? [0] : [])]) {
+        vw.box(bx - 1, -4, za + 1, bx, -4, Math.min(zb, za + 2), COL.ironL);
+      }
+    }
+    // Top deck (walkable surface, y >= 0) — UNCHANGED
+    vw.box(-hw, 0, -n, hw - 1, 0, -1, COL.wood);
     for (let z = -n + 3; z < -1; z += 5) vw.box(-hw, 0, z, hw - 1, 0, z, COL.woodD);
     for (const x of [-hw, hw - 1]) { vw.box(x, 1, -n, x, 1, -1, COL.woodL); vw.box(x, 0, -n, x, 7, -n, COL.woodD); }
     const deck = mesh(vw), pivot = new THREE.Group(); pivot.add(deck);
