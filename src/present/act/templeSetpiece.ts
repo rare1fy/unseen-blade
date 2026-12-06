@@ -3837,21 +3837,21 @@ export class TempleSetpiece {
       const p1W = clamp01(1.0 - sm);
       const clW = 1.0 - Math.min(1.0, Math.abs(sm - 1.0));
       const topW = clamp01(sm - 1.0);
-      const hR = 0.072 * p1W + 0.015 * clW + 0.028 * topW;
-      const hG = 0.036 * p1W + 0.022 * clW + 0.044 * topW;
-      const hB = 0.014 * p1W + 0.034 * clW + 0.068 * topW;
+      const hR = 0.013 * p1W + 0.015 * clW + 0.028 * topW;
+      const hG = 0.014 * p1W + 0.022 * clW + 0.044 * topW;
+      const hB = 0.017 * p1W + 0.034 * clW + 0.068 * topW;
       this.fireSea.setHazeColor(hR, hG, hB);
       const valleyWorldY = TEMPLE_VALLEY_Y + (this.vistaMid ? this.vistaMid.position.y : 0);
       updateTempleVistaAtmos([this.vistaNear, this.vistaMid, this.vistaFar], worldCamera.position, {
         hazeCol: [hR, hG, hB],
         footMistCol: [
-          0.235 * p1W + 0.016 * clW + 0.036 * topW,
-          0.096 * p1W + 0.024 * clW + 0.056 * topW,
-          0.018 * p1W + 0.038 * clW + 0.084 * topW,
+          0.056 * p1W + 0.016 * clW + 0.036 * topW,
+          0.024 * p1W + 0.024 * clW + 0.056 * topW,
+          0.008 * p1W + 0.038 * clW + 0.084 * topW,
         ],
         valleyY: valleyWorldY,
-        hazeDensity: 0.0072 * p1W + 0.0120 * clW + 0.0052 * topW,
-        footMistAmt: 0.72 * p1W + 0.45 * clW + 0.58 * topW,
+        hazeDensity: 0.0082 * p1W + 0.0120 * clW + 0.0052 * topW,
+        footMistAmt: 0.58 * p1W + 0.45 * clW + 0.58 * topW,
         keyCol: [
           0.54 * p1W + 0.18 * clW + 0.48 * topW,
           0.36 * p1W + 0.26 * clW + 0.58 * topW,
@@ -3878,13 +3878,13 @@ export class TempleSetpiece {
           (sp.mesh.material as THREE.MeshBasicMaterial).opacity = sp.baseOp * mistAmt * (0.86 + 0.14 * Math.sin(this.blazeT * 0.55 + sp.phase));
         }
       }
-      // Distant storm rain veil visible during Phase 1 & early liftoff, fading cleanly before cloud punch
+      // Distant storm rain veil visible during Phase 1 & early liftoff, fading cleanly before cloud punch (subtle so quad border never reads as a straight edge)
       const rainVis = this.descended || this.elevated ? 0 : clamp01(p1W * (1.0 - this.riseDist / 95.0));
       this.distantRainVeil.visible = rainVis > 0.02;
       if (this.distantRainVeil.visible) {
         this.distantRainVeil.position.y = -this.riseDist * 0.52;
         for (let i = 0; i < this.distantRainVeilMats.length; i++) {
-          this.distantRainVeilMats[i].opacity = (0.20 + 0.04 * Math.sin(this.blazeT * 0.6 + i * 1.7)) * rainVis;
+          this.distantRainVeilMats[i].opacity = (0.06 + 0.015 * Math.sin(this.blazeT * 0.6 + i * 1.7)) * rainVis;
         }
       }
     }

@@ -5,6 +5,7 @@
 // dark-silhouette in-cloud lightning, and GPU-baked unified 3-tier panoramas!
 import * as THREE from 'three';
 import { QUALITY, type Tier } from './quality';
+import { halfFloatOk } from './bloomMips';
 
 export interface CloudBoltLight {
   x: number;
@@ -92,7 +93,7 @@ precision highp float;
 uniform vec2 uRes;
 uniform vec3 uCamRight, uCamUp, uCamFwd;
 uniform vec3 uMoonDir;
-uniform float uTanHalfFov, uAspect, uShiftY, uSkyMood, uStars, uTime, uBreakout;
+uniform float uTanHalfFov, uAspect, uShiftY, uSkyMood, uStars, uTime, uBreakout, uTarget8Bit;
 varying vec2 vUv;
 
 float hash21(vec2 p) {
@@ -101,10 +102,16 @@ float hash21(vec2 p) {
   return fract(p.x * p.y);
 }
 
+float triDither(vec2 p) {
+  float a = fract(0.7548776662 * p.x + 0.5698402909 * p.y);
+  float b = fract(0.7548776662 * (p.x + 37.0) + 0.5698402909 * (p.y + 19.0));
+  return a + b - 1.0;
+}
+
 float vnoise2(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(
     mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
     mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
@@ -164,9 +171,11 @@ void main() {
 
   float horBand = exp(-abs(y - 0.010) * 11.0);
   float northBias = smoothstep(-0.3, 0.9, -rayDir.z);
-  // Phase 1: ONLY a low warm amber valley-mist glow STRICTLY BELOW horizon (y < 0.012) — NEVER tints the dark navy sky above!
-  float lowValleyMist = smoothstep(0.012, -0.055, y) * (0.40 + 0.60 * northBias);
-  col += p1W * vec3(0.055, 0.022, 0.003) * lowValleyMist;
+  // Phase 1: Soft, organically rolled distant fire-valley horizon glow (NO straight horizontal cutoff bar!)
+  float azSky = atan(rayDir.x, -rayDir.z);
+  float fireAzFocus = exp(-pow((azSky + 0.04) / 0.72, 2.0)) * 0.72 + exp(-pow((azSky - 0.42) / 0.48, 2.0)) * 0.35;
+  float softVertGlow = exp(-pow((y + 0.025) / 0.075, 2.0)) * smoothstep(0.14, -0.02, y);
+  col += p1W * vec3(0.042, 0.016, 0.002) * softVertGlow * fireAzFocus * northBias;
   // Above clouds: restrained cool steel-blue horizon air
   col += topW * vec3(0.010, 0.018, 0.028) * horBand * (0.55 + 0.45 * northBias);
 
@@ -247,6 +256,9 @@ void main() {
     col += shaftCol * beam * (0.48 + 0.65 * dust) * shaftVis * (0.34 + 0.66 * uBreakout);
   }
 
+  if (uTarget8Bit > 0.5) {
+    col = max(vec3(0.0), col + vec3(triDither(gl_FragCoord.xy) * (0.85 / 255.0)));
+  }
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -262,7 +274,7 @@ uniform vec2 uCloudRes;
 uniform vec3 uCamPos, uCamRight, uCamUp, uCamFwd;
 uniform vec3 uMoonDir;
 uniform float uTanHalfFov, uAspect, uShiftY, uNear, uFar;
-uniform float uTime, uCloudY, uMode, uPunchAmt, uBreakout, uFireGlow, uDuskRim, uOpacity, uDriftSpeed, uFireSeaY, uSkyMood;
+uniform float uTime, uCloudY, uMode, uPunchAmt, uBreakout, uFireGlow, uDuskRim, uOpacity, uDriftSpeed, uFireSeaY, uSkyMood, uEncodeSqrt;
 uniform vec2 uPillarXZ;
 uniform int uSteps;
 uniform int uLightSteps;
@@ -290,10 +302,16 @@ float r2Jitter(vec2 p) {
   return fract(0.7548776662 * p.x + 0.5698402909 * p.y);
 }
 
+float triDither(vec2 p) {
+  float a = fract(0.7548776662 * p.x + 0.5698402909 * p.y);
+  float b = fract(0.7548776662 * (p.x + 37.0) + 0.5698402909 * (p.y + 19.0));
+  return a + b - 1.0;
+}
+
 float vnoise2(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(
     mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
     mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
@@ -310,7 +328,7 @@ float hash31(vec3 p) {
 float vnoise3(vec3 p) {
   vec3 i = floor(p);
   vec3 f = fract(p);
-  vec3 u = f * f * (3.0 - 2.0 * f);
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   float n000 = hash31(i);
   float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
   float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
@@ -389,31 +407,70 @@ vec4 evalP1Macro(vec3 p, float tRay, float viewUp) {
     }
   }
 
-  // B) 3 Monumental Rising Fire-Smoke Columns behind the temple (fire_smoke_column_night.jpg!)
-  // Separated vertical billowing columns rising from the burning valley right up into the storm cloud underside!
+  // B) Asymmetric Wind-Sheared Pyrocumulus Smoke Plumes behind the temple (fire_smoke_column_night.jpg):
+  //    1 dominant main column leaning right in the wind whose top shears flat & merges into the storm underside,
+  //    flanked by 2 smaller, shorter, unequally spaced secondary plumes with lumpy cauliflower edges!
   if (uFireGlow > 0.12 && uPunchAmt < 0.35 && p.z < -22.0 && p.z > -155.0) {
-    float hSpan = max(24.0, (uCloudY + 12.0) - uFireSeaY);
+    float hSpanMain = max(26.0, (uCloudY + 13.0) - uFireSeaY);
     float hRaw = p.y - uFireSeaY;
-    if (hRaw > -2.0 && hRaw < hSpan + 8.0) {
-      float hFrac = clamp(hRaw / hSpan, 0.0, 1.0);
-      float vEnv = smoothstep(-1.5, 2.5, hRaw) * (1.0 - smoothstep(0.84, 1.04, hFrac));
-      // 3 dramatic separated columns clearly framed behind & above the broken temple gables in p1_up & sky_only_p1!
-      vec2 windOff = vec2(hRaw * 0.16 + sin(hFrac * 5.2 + uTime * 0.35) * 1.8, -hRaw * 0.05);
-      float rGrow = mix(0.80, 1.82, pow(hFrac, 0.72));
-      float d1 = length(p.xz - (vec2(-26.0, -56.0) + windOff)) / (6.0 * rGrow);
-      float d2 = length(p.xz - (vec2(  8.0, -68.0) + windOff * 1.06)) / (6.8 * rGrow);
-      float d3 = length(p.xz - (vec2( 46.0, -80.0) + windOff * 0.94)) / (7.2 * rGrow);
-      float dMin = min(d1, min(d2, d3));
-      if (dMin < 1.38) {
-        // Bold cauliflower puff bulges rolling vertically up each smoke column
-        float puffB = (vnoise3(vec3(p.x * 0.085, p.y * 0.095 - uTime * 0.36, p.z * 0.085)) - 0.5) * 0.62;
-        float smkEnv = (1.0 - smoothstep(0.28, 1.24, dMin + puffB)) * vEnv * 1.32 * smoothstep(0.35, 0.04, uPunchAmt) * smoothstep(0.12, 0.42, uFireGlow);
-        if (smkEnv > macro * 0.72) {
-          macro = smkEnv;
-          hOut = hFrac;
-          zTag = 0.2;
-          isSmoke = 1.0;
-        }
+    if (hRaw > -2.0 && hRaw < hSpanMain + 10.0) {
+      float smkEnv = 0.0;
+      float smkH = 0.5;
+      float windSway = sin(hRaw * 0.11 - uTime * 0.32) * 1.4;
+
+      // Plume 1 (Hero dominant pyrocumulus): root (-8, -64), leans right in wind, plump cauliflower crown whose top shears flat into cloud deck!
+      float h1 = clamp(hRaw / hSpanMain, 0.0, 1.0);
+      float v1 = smoothstep(-1.5, 2.2, hRaw) * (1.0 - smoothstep(0.84, 1.04, hRaw / hSpanMain));
+      vec2 c1 = vec2(-8.0 + hRaw * 0.34 + h1 * h1 * 11.5 + windSway, -64.0 - hRaw * 0.07);
+      // Narrow fiery throat -> plump billowing cauliflower body -> wide wind-sheared flat cap merging into cloud underside
+      float capSpread = smoothstep(0.50, 0.90, h1);
+      vec2 r1 = vec2(mix(7.5, 17.5, pow(h1, 0.62)) + capSpread * 11.0, mix(7.0, 15.0, pow(h1, 0.65)) + capSpread * 4.5);
+      vec2 rel1 = (p.xz - c1) / r1;
+      rel1.x -= capSpread * 0.18;
+      float d1 = length(rel1);
+      // Smooth multi-scale cauliflower bulges (zero harsh folds, crisp bumpy silhouette!)
+      float n1a = vnoise3(vec3(p.x * 0.062, p.y * 0.074 - uTime * 0.30, p.z * 0.062));
+      float n1b = vnoise3(vec3(p.x * 0.135, p.y * 0.155 - uTime * 0.45, p.z * 0.135) + vec3(7.3, 2.1, 11.4));
+      float bump1 = ((billowDome(n1a) * 0.55 + n1a * 0.45) * 0.65 + (billowDome(n1b) * 0.55 + n1b * 0.45) * 0.35 - 0.50) * 0.56;
+      float e1 = (1.0 - smoothstep(0.32, 1.16, d1 + bump1)) * v1 * 1.46;
+      if (e1 > smkEnv) { smkEnv = e1; smkH = h1; }
+
+      // Plume 2 (Smaller, shorter secondary plume right & deeper): root (40, -78), 0.60x height
+      float hSpan2 = hSpanMain * 0.60;
+      if (hRaw < hSpan2 + 6.0) {
+        float h2 = clamp(hRaw / hSpan2, 0.0, 1.0);
+        float v2 = smoothstep(-1.5, 2.0, hRaw) * (1.0 - smoothstep(0.74, 1.00, hRaw / hSpan2));
+        vec2 c2 = vec2(40.0 + hRaw * 0.30 + h2 * h2 * 6.5 + windSway * 0.7, -78.0 - hRaw * 0.05);
+        vec2 r2 = vec2(mix(4.8, 11.2, pow(h2, 0.65)), mix(4.6, 9.5, pow(h2, 0.68)));
+        float d2 = length((p.xz - c2) / r2);
+        float n2 = vnoise3(vec3(p.x * 0.085, p.y * 0.095 - uTime * 0.36, p.z * 0.085) + vec3(19.1, 4.7, 3.2));
+        float bump2 = (billowDome(n2) * 0.55 + n2 * 0.45 - 0.50) * 0.52;
+        float e2 = (1.0 - smoothstep(0.30, 1.12, d2 + bump2)) * v2 * 1.32;
+        if (e2 > smkEnv) { smkEnv = e2; smkH = h2 * 0.76; }
+      }
+
+      // Plume 3 (Compact low smoldering plume far left): root (-38, -64), 0.44x height
+      float hSpan3 = hSpanMain * 0.44;
+      if (hRaw < hSpan3 + 5.0) {
+        float h3 = clamp(hRaw / hSpan3, 0.0, 1.0);
+        float v3 = smoothstep(-1.5, 2.0, hRaw) * (1.0 - smoothstep(0.70, 1.00, hRaw / hSpan3));
+        vec2 c3 = vec2(-38.0 + hRaw * 0.24 + h3 * h3 * 4.5 - windSway * 0.5, -64.0 - hRaw * 0.04);
+        vec2 r3 = vec2(mix(3.8, 8.0, pow(h3, 0.68)), mix(3.6, 7.0, pow(h3, 0.68)));
+        float d3 = length((p.xz - c3) / r3);
+        float n3 = vnoise3(vec3(p.x * 0.095, p.y * 0.105 - uTime * 0.40, p.z * 0.095) + vec3(31.4, 9.2, 15.8));
+        float bump3 = (billowDome(n3) * 0.55 + n3 * 0.45 - 0.50) * 0.50;
+        float e3 = (1.0 - smoothstep(0.28, 1.10, d3 + bump3)) * v3 * 1.24;
+        if (e3 > smkEnv) { smkEnv = e3; smkH = h3 * 0.62; }
+      }
+
+      smkEnv *= smoothstep(0.35, 0.04, uPunchAmt) * smoothstep(0.12, 0.42, uFireGlow);
+      if (smkEnv > 0.01) {
+        // Smooth blend with overhead storm deck (ZERO hard seam where the sheared plume cap merges into the cloud underside!)
+        float smkBlend = smoothstep(macro * 0.50, macro * 1.18 + 0.08, smkEnv);
+        macro = max(macro, smkEnv);
+        hOut = mix(hOut, smkH, smkBlend);
+        zTag = mix(zTag, 0.2, smkBlend);
+        isSmoke = smkBlend;
       }
     }
   }
@@ -517,82 +574,95 @@ void main() {
   vec3 accCol = vec3(0.0);
   float extScale = 0.18 + 0.04 * uPunchAmt;
 
-  // Adaptive two-stage raymarch with back-step on cloud entry (ZERO slicing dots / stipple!)
-  float t = tStart + jitter * 1.5;
-  bool wasEmpty = true;
-  for (int i = 0; i < 48; i++) {
+  // Adaptive two-stage raymarch with non-oscillating fine-mode entry (ZERO ping-pong stripes or stipple dots!)
+  float t = tStart + jitter * 1.4;
+  bool coarseMode = true;
+  int emptyStreak = 0;
+  for (int i = 0; i < 52; i++) {
     if (i >= uSteps || t >= tEnd || trans < 0.015) break;
     float fracT = clamp((t - tStart) / max(1.0, tEnd - tStart), 0.0, 1.0);
     vec3 p = rayOrig + rayDir * t;
     vec4 mOut = evalP1Macro(p, t, viewUp);
 
+    float smkW = clamp(mOut.w, 0.0, 1.0);
+    float stepLen = mix(mix(1.7, 3.0, fracT), mix(1.25, 2.1, fracT), smkW);
     if (mOut.x <= 0.02) {
-      t += mix(3.2, 6.8, fracT);
-      wasEmpty = true;
+      if (coarseMode) {
+        t += mix(2.6, 5.2, fracT);
+      } else {
+        t += stepLen;
+        emptyStreak++;
+        if (emptyStreak >= 3) coarseMode = true;
+      }
       continue;
     }
-    if (wasEmpty && i > 0) {
-      t = max(tStart, t - mix(1.5, 3.0, fracT));
-      wasEmpty = false;
+    if (coarseMode && i > 0) {
+      t = max(tStart, t - mix(1.3, 2.4, fracT));
+      coarseMode = false;
+      emptyStreak = 0;
       continue;
     }
-
-    float stepLen = mix(1.7, 3.2, fracT);
-    float isSmoke = mOut.w;
-    float isPunch = (uPunchAmt > 0.08 && isSmoke < 0.5) ? 1.0 : 0.0;
+    coarseMode = false;
+    emptyStreak = 0;
+    float isPunch = (uPunchAmt > 0.08 && smkW < 0.5) ? 1.0 : 0.0;
     float rushSpd = mOut.z < 0.25 ? 38.0 : (mOut.z < 0.75 ? 20.0 : 10.0);
-    vec3 detailP = isSmoke > 0.5
-      ? (p + vec3(-uTime * 1.4, -uTime * 4.2, 0.0))
-      : isPunch > 0.5
-        ? (p + vec3(-uTime * 2.2, uTime * rushSpd, 0.0))
-        : (p + vec3(-uTime * uDriftSpeed, 0.0, uTime * uDriftSpeed * 0.10));
-    float dScale = isSmoke > 0.5 ? 0.092 : (isPunch > 0.5 ? (mOut.z < 0.25 ? 0.068 : 0.048) : 0.048);
+    vec3 cloudDetailP = isPunch > 0.5
+      ? (p + vec3(-uTime * 2.2, uTime * rushSpd, 0.0))
+      : (p + vec3(-uTime * uDriftSpeed, 0.0, uTime * uDriftSpeed * 0.10));
+    vec3 smokeDetailP = p + vec3(-uTime * 1.5, -uTime * 3.4, 0.0);
+    vec3 detailP = mix(cloudDetailP, smokeDetailP, smkW);
+    float cloudScale = isPunch > 0.5 ? (mOut.z < 0.25 ? 0.068 : 0.048) : 0.048;
+    float dScale = mix(cloudScale, 0.072, smkW);
     vec2 cd = cumulusDetail(detailP * vec3(dScale, dScale * 1.12, dScale));
-    // Strong 2-scale cauliflower erosion so EVERY smoke plume & storm cloud has plump readable bumps!
-    float erode = (1.0 - cd.x) * mix(0.98, 0.44, smoothstep(0.45, 1.15, mOut.x));
-    float d = smoothstep(0.02, 0.36, mOut.x - erode);
+    // Smooth 2-scale cauliflower erosion so EVERY smoke plume & storm cloud has plump readable bumps with zero Nyquist stipple!
+    float erode = (1.0 - cd.x) * mix(mix(0.96, 0.88, smkW), 0.36, smoothstep(0.45, 1.15, mOut.x));
+    float d = smoothstep(0.03, mix(0.36, 0.30, smkW), mOut.x - erode);
 
     if (d > 0.008) {
       float hN = mOut.y;
       float crev = cd.y;
-      vec3 pSh = detailP + (isSmoke > 0.5 ? vec3(0.0, -3.2, 0.0) : lightDir * 4.2);
+      vec3 shDir = mix(lightDir * 4.2, vec3(0.0, -3.4, 0.0), smkW);
+      vec3 pSh = detailP + shDir;
       float shN = billowDome(vnoise3(pSh * vec3(dScale, dScale * 1.12, dScale)));
-      float directVis = exp(-shN * (0.95 + 1.05 * d));
-      float crevAo = mix(0.32, 1.0, crev);
+      float directVis = exp(-shN * (0.95 + 1.15 * d));
+      float crevAo = mix(0.28, 1.0, crev);
 
-      vec3 localLight;
-      if (isSmoke > 0.5) {
-        // Monumental rising fire-smoke columns (fire_smoke_column_night.jpg):
-        // Blazing fire orange at root (bottom ~25%) -> dark charcoal-brown cauliflower smoke body with fiery orange bottom/side rims!
-        float rootGlow = pow(clamp(1.0 - hN * 2.8, 0.0, 1.0), 1.65);
-        float midAmber = pow(clamp(1.0 - hN * 1.55, 0.0, 1.0), 1.45);
-        float rimFire  = pow(clamp(1.0 - d * 0.72, 0.0, 1.0), 1.60) * (0.16 + 0.84 * midAmber);
-        vec3 smokeDark = mix(vec3(0.014, 0.013, 0.010), vec3(0.068, 0.058, 0.042), crev * (0.35 + 0.65 * hN));
-        vec3 fireRoot  = vec3(1.48, 0.64, 0.035) * rootGlow * (0.45 + 0.80 * directVis);
-        vec3 fireBody  = vec3(0.46, 0.22, 0.016) * midAmber * pow(crev, 1.35) * (0.30 + 0.75 * directVis);
-        vec3 fireRim   = vec3(0.92, 0.42, 0.026) * rimFire * (0.30 + 0.70 * directVis);
-        localLight = smokeDark + (fireRoot + fireBody + fireRim) * uFireGlow * uFirePulse;
-      } else {
-        // Cloud Punch 3-layer value separation: Layer 1 near dark silhouette (0.14x), Layer 2 sculpted mid (1.0x), Layer 3 deep brighter (1.52x)!
-        float layerLum = (isPunch > 0.5) ? (mOut.z < 0.25 ? 0.14 : (mOut.z > 0.75 ? 1.52 : 1.0)) : 1.0;
-        float cavityAo = mix(0.14, 1.0, smoothstep(0.06, 0.86, hN)) * crevAo;
-        localLight = mix(ambBot, ambTop, cavityAo) * (0.46 + 0.54 * directVis) * layerLum;
-        localLight += keyCol * (directVis * hgTotal * mix(0.16, 1.0, hN) * crevAo * layerLum);
+      // Compute cloud lighting
+      float layerLum = (isPunch > 0.5) ? (mOut.z < 0.25 ? 0.14 : (mOut.z > 0.75 ? 1.52 : 1.0)) : 1.0;
+      float cavityAo = mix(0.14, 1.0, smoothstep(0.06, 0.86, hN)) * crevAo;
+      vec3 cloudLit = mix(ambBot, ambTop, cavityAo) * (0.46 + 0.54 * directVis) * layerLum;
+      cloudLit += keyCol * (directVis * hgTotal * mix(0.16, 1.0, hN) * crevAo * layerLum);
 
-        // Restrained warm amber fire underlight STRICTLY on lowest fire-facing storm cloud bumps directly over the valley fire!
-        if (uFireGlow > 0.01 && uPunchAmt < 0.60) {
-          float pBaseY = uCloudY - 1.5;
-          float vertFall = exp(-max(0.0, p.y - uFireSeaY) * 0.068);
-          float bellyFace = (1.0 - smoothstep(-2.0, 7.0, p.y - pBaseY)) * (1.0 - smoothstep(0.02, 0.26, hN));
-          float fireZone = smoothstep(20.0, -60.0, p.z) * (1.0 - smoothstep(90.0, 165.0, abs(p.x)));
-          float lobeLit = mix(0.14, 1.0, pow(crev, 1.25)) * (0.40 + 0.60 * (1.0 - d * 0.65));
-          localLight += fireCol * uFireGlow * uFirePulse * vertFall * bellyFace * fireZone * lobeLit * 0.30;
-        }
+      if (uFireGlow > 0.01 && uPunchAmt < 0.60) {
+        float pBaseY = uCloudY - 1.5;
+        float vertFall = exp(-max(0.0, p.y - uFireSeaY) * 0.068);
+        float bellyFace = (1.0 - smoothstep(-2.0, 7.0, p.y - pBaseY)) * (1.0 - smoothstep(0.02, 0.26, hN));
+        float fireZone = smoothstep(20.0, -60.0, p.z) * (1.0 - smoothstep(90.0, 165.0, abs(p.x)));
+        float lobeLit = mix(0.14, 1.0, pow(crev, 1.25)) * (0.40 + 0.60 * (1.0 - d * 0.65));
+        cloudLit += fireCol * uFireGlow * uFirePulse * vertFall * bellyFace * fireZone * lobeLit * 0.28;
+      }
 
-        if (uBreakout > 0.01) {
-          float topPart = smoothstep(0.14, 0.85, viewUp) * (0.35 + 0.65 * hN);
-          localLight += vec3(0.28, 0.42, 0.58) * uBreakout * topPart * (0.45 + 0.55 * directVis);
-        }
+      if (uBreakout > 0.01) {
+        float topPart = smoothstep(0.14, 0.85, viewUp) * (0.35 + 0.65 * hN);
+        cloudLit += vec3(0.28, 0.42, 0.58) * uBreakout * topPart * (0.45 + 0.55 * directVis);
+      }
+
+      vec3 localLight = cloudLit;
+      if (smkW > 0.01) {
+        // Monumental rising pyrocumulus smoke (fire_smoke_column_night.jpg):
+        // Blazing fire orange at root (bottom ~25%) -> warm ember-lit cauliflower undersides mid-body -> dark brooding smoky charcoal crown merging smoothly upward!
+        float rootGlow = pow(clamp(1.0 - hN * 2.75, 0.0, 1.0), 1.60);
+        float midAmber = pow(clamp(1.0 - hN * 1.42, 0.0, 1.0), 1.55);
+        float topCool  = smoothstep(0.55, 0.96, hN);
+        float rimFire  = pow(clamp(1.0 - d * 0.72, 0.0, 1.0), 1.55) * (0.10 + 0.90 * midAmber);
+        vec3 smokeDark = mix(vec3(0.012, 0.010, 0.009), vec3(0.044, 0.039, 0.034), crev * (0.30 + 0.70 * hN));
+        // Faint cool night-sky light kissing the uppermost lumpy cauliflower crown (like fire_smoke_column_night.jpg top!)
+        smokeDark += vec3(0.022, 0.026, 0.034) * topCool * pow(crev, 1.4) * (0.35 + 0.65 * (1.0 - d * 0.5));
+        vec3 fireRoot  = vec3(1.52, 0.60, 0.040) * rootGlow * (0.42 + 0.85 * directVis);
+        vec3 fireBody  = vec3(0.52, 0.21, 0.018) * midAmber * pow(crev, 1.40) * (0.24 + 0.82 * directVis);
+        vec3 fireRim   = vec3(0.88, 0.36, 0.024) * rimFire * (0.28 + 0.72 * directVis);
+        vec3 smokeLit = smokeDark + (fireRoot + fireBody + fireRim) * uFireGlow * uFirePulse;
+        localLight = mix(cloudLit, smokeLit, smkW);
       }
 
       // In-cloud lantern lightning (lightning_inside_silhouette.jpg!): illuminates sculpted Layer 2/3 cauliflower domes BEHIND dark opaque Layer 1 silhouettes!
@@ -621,7 +691,7 @@ void main() {
       float aerial = 1.0 - exp(-max(0.0, t - 95.0) * 0.0020);
       localLight = mix(localLight, airHorCol, clamp(aerial * 0.28, 0.0, 0.32));
 
-      float sigma = d * (isSmoke > 0.5 ? 0.22 : extScale);
+      float sigma = d * mix(extScale, 0.25, smkW);
       float stepAlpha = 1.0 - exp(-sigma * stepLen);
       accCol += (trans * stepAlpha) * localLight;
       trans *= (1.0 - stepAlpha);
@@ -629,7 +699,14 @@ void main() {
     t += stepLen;
   }
 
-  gl_FragColor = vec4(accCol * uOpacity, clamp((1.0 - trans) * uOpacity, 0.0, 1.0));
+  vec3 outRgb = max(vec3(0.0), accCol * uOpacity);
+  float outA = clamp((1.0 - trans) * uOpacity, 0.0, 1.0);
+  if (uEncodeSqrt > 0.5) {
+    float td = triDither(gl_FragCoord.xy) * (0.85 / 255.0);
+    outRgb = clamp(sqrt(outRgb) + vec3(td), 0.0, 1.0);
+    outA = clamp(outA + td * 0.5, 0.0, 1.0);
+  }
+  gl_FragColor = vec4(outRgb, outA);
 }
 `;
 
@@ -910,27 +987,35 @@ void main() {
   vec3 accCol = vec3(0.0);
   float extScale = uMode > 1.5 ? (p2LowRay > 0.5 ? 0.19 : 0.30) : 0.19;
 
-  // Adaptive two-stage raymarch with cloud-entry back-step (ZERO stipple / ZERO slicing dots!)
+  // Adaptive two-stage raymarch with non-oscillating fine-mode entry (ZERO stipple / ZERO slicing stripes!)
   float t = tStart + jitter * 1.4;
-  bool wasEmpty = true;
-  for (int i = 0; i < 48; i++) {
+  bool coarseMode = true;
+  int emptyStreak = 0;
+  for (int i = 0; i < 52; i++) {
     if (i >= uSteps || t >= tEnd || trans < 0.015) break;
     float fracT = clamp((t - tStart) / max(1.0, tEnd - tStart), 0.0, 1.0);
     vec3 p = rayOrig + rayDir * t;
     vec4 mOut = evalTopMacro(p);
 
+    float stepLen = mix(1.5, 2.8, fracT);
     if (mOut.x <= 0.02) {
-      t += mix(3.4, 7.2, fracT);
-      wasEmpty = true;
+      if (coarseMode) {
+        t += mix(3.2, 6.4, fracT);
+      } else {
+        t += stepLen;
+        emptyStreak++;
+        if (emptyStreak >= 3) coarseMode = true;
+      }
       continue;
     }
-    if (wasEmpty && i > 0) {
-      t = max(tStart, t - mix(1.6, 3.2, fracT));
-      wasEmpty = false;
+    if (coarseMode && i > 0) {
+      t = max(tStart, t - mix(1.5, 3.0, fracT));
+      coarseMode = false;
+      emptyStreak = 0;
       continue;
     }
-
-    float stepLen = mix(1.5, 2.9, fracT);
+    coarseMode = false;
+    emptyStreak = 0;
     vec3 detailP = p + vec3(-uTime * uDriftSpeed, 0.0, uTime * uDriftSpeed * 0.10);
     float isSea = (uMode > 1.5 && length(p.xz) <= 58.0) ? 1.0 : 0.0;
     // Scale-2 Cauliflower Florets (~10m + ~4.5m fine tufts) growing crisply ON the primary lobes!
@@ -1037,7 +1122,14 @@ void main() {
     t += stepLen;
   }
 
-  gl_FragColor = vec4(accCol * uOpacity, clamp((1.0 - trans) * uOpacity, 0.0, 1.0));
+  vec3 outRgb = max(vec3(0.0), accCol * uOpacity);
+  float outA = clamp((1.0 - trans) * uOpacity, 0.0, 1.0);
+  if (uEncodeSqrt > 0.5) {
+    float td = triDither(gl_FragCoord.xy) * (0.85 / 255.0);
+    outRgb = clamp(sqrt(outRgb) + vec3(td), 0.0, 1.0);
+    outA = clamp(outA + td * 0.5, 0.0, 1.0);
+  }
+  gl_FragColor = vec4(outRgb, outA);
 }
 `;
 
@@ -1062,34 +1154,54 @@ float depthWeight(float d0, float dn, float farCut) {
 }
 
 void main() {
-  vec2 px = 0.85 / max(uCloudRes, vec2(1.0));
+  vec2 px = 0.90 / max(uCloudRes, vec2(1.0));
   float farCut = uFar * 0.90;
   float d0 = linDepth(texture2D(tDepth, vUv).r);
 
   vec4 c11 = texture2D(tClouds, vUv);
-  float wSum = 3.2;
-  vec4 acc = c11 * 3.2;
+  float wSum = 2.6;
+  vec4 acc = c11 * 2.6;
 
   vec2 uv10 = clamp(vUv + vec2(  0.0, -px.y), vec2(0.0), vec2(1.0));
   vec2 uv01 = clamp(vUv + vec2(-px.x,   0.0), vec2(0.0), vec2(1.0));
   vec2 uv21 = clamp(vUv + vec2( px.x,   0.0), vec2(0.0), vec2(1.0));
   vec2 uv12 = clamp(vUv + vec2(  0.0,  px.y), vec2(0.0), vec2(1.0));
+  vec2 uv00 = clamp(vUv + vec2(-px.x, -px.y), vec2(0.0), vec2(1.0));
+  vec2 uv20 = clamp(vUv + vec2( px.x, -px.y), vec2(0.0), vec2(1.0));
+  vec2 uv02 = clamp(vUv + vec2(-px.x,  px.y), vec2(0.0), vec2(1.0));
+  vec2 uv22 = clamp(vUv + vec2( px.x,  px.y), vec2(0.0), vec2(1.0));
 
   vec4 s10 = texture2D(tClouds, uv10);
-  float w10 = 1.8 * depthWeight(d0, linDepth(texture2D(tDepth, uv10).r), farCut) * exp(-abs(s10.a - c11.a) * 1.6);
+  float w10 = 1.6 * depthWeight(d0, linDepth(texture2D(tDepth, uv10).r), farCut) * exp(-abs(s10.a - c11.a) * 0.65);
   acc += s10 * w10; wSum += w10;
 
   vec4 s01 = texture2D(tClouds, uv01);
-  float w01 = 1.8 * depthWeight(d0, linDepth(texture2D(tDepth, uv01).r), farCut) * exp(-abs(s01.a - c11.a) * 1.6);
+  float w01 = 1.6 * depthWeight(d0, linDepth(texture2D(tDepth, uv01).r), farCut) * exp(-abs(s01.a - c11.a) * 0.65);
   acc += s01 * w01; wSum += w01;
 
   vec4 s21 = texture2D(tClouds, uv21);
-  float w21 = 1.8 * depthWeight(d0, linDepth(texture2D(tDepth, uv21).r), farCut) * exp(-abs(s21.a - c11.a) * 1.6);
+  float w21 = 1.6 * depthWeight(d0, linDepth(texture2D(tDepth, uv21).r), farCut) * exp(-abs(s21.a - c11.a) * 0.65);
   acc += s21 * w21; wSum += w21;
 
   vec4 s12 = texture2D(tClouds, uv12);
-  float w12 = 1.8 * depthWeight(d0, linDepth(texture2D(tDepth, uv12).r), farCut) * exp(-abs(s12.a - c11.a) * 1.6);
+  float w12 = 1.6 * depthWeight(d0, linDepth(texture2D(tDepth, uv12).r), farCut) * exp(-abs(s12.a - c11.a) * 0.65);
   acc += s12 * w12; wSum += w12;
+
+  vec4 s00 = texture2D(tClouds, uv00);
+  float w00 = 1.0 * depthWeight(d0, linDepth(texture2D(tDepth, uv00).r), farCut) * exp(-abs(s00.a - c11.a) * 0.65);
+  acc += s00 * w00; wSum += w00;
+
+  vec4 s20 = texture2D(tClouds, uv20);
+  float w20 = 1.0 * depthWeight(d0, linDepth(texture2D(tDepth, uv20).r), farCut) * exp(-abs(s20.a - c11.a) * 0.65);
+  acc += s20 * w20; wSum += w20;
+
+  vec4 s02 = texture2D(tClouds, uv02);
+  float w02 = 1.0 * depthWeight(d0, linDepth(texture2D(tDepth, uv02).r), farCut) * exp(-abs(s02.a - c11.a) * 0.65);
+  acc += s02 * w02; wSum += w02;
+
+  vec4 s22 = texture2D(tClouds, uv22);
+  float w22 = 1.0 * depthWeight(d0, linDepth(texture2D(tDepth, uv22).r), farCut) * exp(-abs(s22.a - c11.a) * 0.65);
+  acc += s22 * w22; wSum += w22;
 
   gl_FragColor = acc / max(0.001, wSum);
 }
@@ -1099,10 +1211,22 @@ void main() {
 const COMP_FS = `
 precision highp float;
 uniform sampler2D tClouds;
+uniform float uEncodeSqrt, uTarget8Bit;
 varying vec2 vUv;
+float triDither(vec2 p) {
+  float a = fract(0.7548776662 * p.x + 0.5698402909 * p.y);
+  float b = fract(0.7548776662 * (p.x + 37.0) + 0.5698402909 * (p.y + 19.0));
+  return a + b - 1.0;
+}
 void main() {
   vec4 outC = texture2D(tClouds, vUv);
   if (outC.a <= 0.003) discard;
+  if (uEncodeSqrt > 0.5) {
+    outC.rgb = outC.rgb * outC.rgb;
+  }
+  if (uTarget8Bit > 0.5) {
+    outC.rgb = max(vec3(0.0), outC.rgb + vec3(triDither(gl_FragCoord.xy) * (0.85 / 255.0)));
+  }
   gl_FragColor = outC;
 }
 `;
@@ -1114,9 +1238,14 @@ precision highp float;
 uniform sampler2D tPano;
 uniform vec2 uPanoRes;
 uniform vec3 uCamRight, uCamUp, uCamFwd;
-uniform float uTanHalfFov, uAspect, uShiftY, uOpacity, uDriftAz;
+uniform float uTanHalfFov, uAspect, uShiftY, uOpacity, uDriftAz, uEncodeSqrt, uTarget8Bit;
 uniform vec4 uBoltDir[4];
 varying vec2 vUv;
+float triDither(vec2 p) {
+  float a = fract(0.7548776662 * p.x + 0.5698402909 * p.y);
+  float b = fract(0.7548776662 * (p.x + 37.0) + 0.5698402909 * (p.y + 19.0));
+  return a + b - 1.0;
+}
 
 void main() {
   if (uOpacity <= 0.01) discard;
@@ -1137,6 +1266,9 @@ void main() {
          + texture2D(tPano, vec2(pUv.x, clamp(pUv.y + px.y, 0.002, 0.998))) * 0.12
          + texture2D(tPano, vec2(pUv.x, clamp(pUv.y - px.y, 0.002, 0.998))) * 0.12;
   if (c.a <= 0.004) discard;
+  if (uEncodeSqrt > 0.5) {
+    c.rgb = c.rgb * c.rgb;
+  }
 
   float lum = dot(c.rgb, vec3(0.30, 0.40, 0.30));
   vec3 litAdd = vec3(0.0);
@@ -1148,7 +1280,11 @@ void main() {
       litAdd += vec3(0.55, 0.72, 1.05) * spot * (0.28 + 0.85 * clamp(lum * 3.5, 0.0, 1.0)) * c.a;
     }
   }
-  gl_FragColor = vec4((c.rgb + litAdd) * uOpacity, c.a * uOpacity);
+  vec3 finalRgb = (c.rgb + litAdd) * uOpacity;
+  if (uTarget8Bit > 0.5) {
+    finalRgb = max(vec3(0.0), finalRgb + vec3(triDither(gl_FragCoord.xy) * (0.85 / 255.0)));
+  }
+  gl_FragColor = vec4(finalRgb, c.a * uOpacity);
 }
 `;
 
@@ -1217,6 +1353,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
   private lastW = 0;
   private lastH = 0;
   private lastScale = 0;
+  private halfFloatCap: boolean | null = null;
   private bakedPanoKey = '';
   private bakedSeaDone = false;
   /** Optional soft-card cloud scene used on Low tier ONLY during the ~2s Cloud Punch interior! */
@@ -1247,6 +1384,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       uDriftSpeed: { value: 1.4 },
       uFireSeaY: { value: -6.8 },
       uSkyMood: { value: 0 },
+      uEncodeSqrt: { value: 0 },
       uPillarXZ: { value: new THREE.Vector2(0, 0) },
       uSteps: { value: 48 },
       uLightSteps: { value: 2 },
@@ -1296,6 +1434,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         uStars: { value: 0.2 },
         uTime: { value: 0 },
         uBreakout: { value: 0 },
+        uTarget8Bit: { value: 0 },
       },
     });
     const skyMesh = new THREE.Mesh(this.quadGeo, this.skyMat);
@@ -1354,6 +1493,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         uShiftY: { value: 0 },
         uOpacity: { value: 1.0 },
         uDriftAz: { value: 0 },
+        uEncodeSqrt: { value: 0 },
+        uTarget8Bit: { value: 0 },
         uBoltDir: { value: this.boltDirArr },
       },
     });
@@ -1418,6 +1559,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       blendDstAlpha: THREE.OneFactor,
       uniforms: {
         tClouds: { value: this.cloudBlurRt.texture },
+        uEncodeSqrt: { value: 0 },
+        uTarget8Bit: { value: 0 },
       },
     });
     const compMesh = new THREE.Mesh(this.quadGeo, this.compMat);
@@ -1610,12 +1753,23 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
   ) {
     const isTop = this.cfg.mode > 0.5;
     const modeTag = this.cfg.mode > 1.5 ? 'p2' : isTop ? 'hold' : 'p1';
-    const wantType = targetRt.texture.type === THREE.HalfFloatType ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const wantType = this.canHalfFloat(renderer) ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const useSqrt = wantType === THREE.UnsignedByteType ? 1.0 : 0.0;
     if (this.panoRt.texture.type !== wantType) {
-      this.panoRt.texture.type = wantType;
       this.panoRt.dispose();
-      this.seaBakeRt.texture.type = wantType;
+      this.panoRt = new THREE.WebGLRenderTarget(1536, 768, {
+        minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+        depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
+        type: wantType, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping,
+      });
       this.seaBakeRt.dispose();
+      this.seaBakeRt = new THREE.WebGLRenderTarget(256, 256, {
+        minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+        depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
+        type: wantType,
+      });
+      (this.lowSeaMesh.material as THREE.MeshBasicMaterial).map = this.seaBakeRt.texture;
+      (this.lowSeaMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
       this.bakedPanoKey = '';
       this.bakedSeaDone = false;
     }
@@ -1645,6 +1799,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         firePulse,
       );
       mat.uniforms.uPunchAmt.value = 0;
+      mat.uniforms.uEncodeSqrt.value = useSqrt;
       renderer.setRenderTarget(this.panoRt);
       renderer.clearColor();
       renderer.render(this.bakeScene, this.orthoCam);
@@ -1676,6 +1831,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         2,
         firePulse,
       );
+      this.bakeSeaMat.uniforms.uEncodeSqrt.value = 0.0;
       renderer.setRenderTarget(this.seaBakeRt);
       renderer.clearColor();
       renderer.render(this.bakeScene, this.orthoCam);
@@ -1683,9 +1839,19 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     }
   }
 
+  private canHalfFloat(renderer: THREE.WebGLRenderer): boolean {
+    if (this.halfFloatCap === null) {
+      this.halfFloatCap = !__WX__ && halfFloatOk(renderer);
+    }
+    return this.halfFloatCap;
+  }
+
   render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, targetRt: THREE.WebGLRenderTarget, time: number) {
     const tier = this.effectiveTier();
     const canVol = this.isVolumetricActive(renderer) && this.cfg.opacity > 0.01 && !!targetRt.depthTexture;
+    const target8Bit = targetRt.texture.type === THREE.UnsignedByteType ? 1.0 : 0.0;
+    const cloudRtType = this.canHalfFloat(renderer) ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const useSqrt = cloudRtType === THREE.UnsignedByteType ? 1.0 : 0.0;
 
     const te = camera.matrixWorld.elements;
     this.camRight.set(te[0], te[1], te[2]).normalize();
@@ -1712,6 +1878,7 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     su.uStars.value = this.cfg.stars;
     su.uTime.value = time;
     su.uBreakout.value = this.cfg.breakout;
+    su.uTarget8Bit.value = target8Bit;
 
     renderer.setRenderTarget(targetRt);
     renderer.render(this.skyScene, this.orthoCam);
@@ -1741,25 +1908,31 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       const pxDiv = tier === 'high' ? 2 : 3;
       const cw = Math.max(64, Math.round(targetRt.width / pxDiv));
       const ch = Math.max(36, Math.round(targetRt.height / pxDiv));
-      if (cw !== this.lastW || ch !== this.lastH || pxDiv !== this.lastScale) {
+      if (cw !== this.lastW || ch !== this.lastH || pxDiv !== this.lastScale || this.cloudRt.texture.type !== cloudRtType) {
         this.lastW = cw;
         this.lastH = ch;
         this.lastScale = pxDiv;
-        const wantType = targetRt.texture.type === THREE.HalfFloatType ? THREE.HalfFloatType : THREE.UnsignedByteType;
-        if (this.cloudRt.texture.type !== wantType) {
-          this.cloudRt.texture.type = wantType;
+        if (this.cloudRt.texture.type !== cloudRtType) {
           this.cloudRt.dispose();
-          this.cloudBlurRt.texture.type = wantType;
           this.cloudBlurRt.dispose();
+          const rtOpts: THREE.RenderTargetOptions = {
+            minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+            depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
+            type: cloudRtType,
+          };
+          this.cloudRt = new THREE.WebGLRenderTarget(cw, ch, rtOpts);
+          this.cloudBlurRt = new THREE.WebGLRenderTarget(cw, ch, rtOpts);
+        } else {
+          this.cloudRt.setSize(cw, ch);
+          this.cloudBlurRt.setSize(cw, ch);
         }
-        this.cloudRt.setSize(cw, ch);
-        this.cloudBlurRt.setSize(cw, ch);
       }
 
       const activeMat = this.cfg.mode > 0.5 ? this.cloudMatTop : this.cloudMatP1;
       this.cloudMesh.material = activeMat;
       const cu = activeMat.uniforms;
       cu.tDepth.value = targetRt.depthTexture;
+      cu.uEncodeSqrt.value = useSqrt;
       this.syncCloudUniforms(
         cu, cw, ch, camera.position,
         tanHalfFov, aspect, shiftY, camera.near, camera.far,
@@ -1784,6 +1957,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       renderer.render(this.blurScene, this.orthoCam);
 
       this.compMat.uniforms.tClouds.value = this.cloudBlurRt.texture;
+      this.compMat.uniforms.uEncodeSqrt.value = useSqrt;
+      this.compMat.uniforms.uTarget8Bit.value = target8Bit;
       renderer.setRenderTarget(targetRt);
       renderer.render(this.compScene, this.orthoCam);
     } else if (this.cfg.opacity > 0.01) {
@@ -1801,6 +1976,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
         pu.uShiftY.value = shiftY;
         pu.uOpacity.value = this.cfg.opacity * (1.0 - Math.max(0, (this.cfg.punchAmt - 0.10) / 0.25));
         pu.uDriftAz.value = (time * 0.0045) % 6.283185307;
+        pu.uEncodeSqrt.value = useSqrt;
+        pu.uTarget8Bit.value = target8Bit;
 
         renderer.setRenderTarget(targetRt);
         renderer.render(this.panoCompScene, this.orthoCam);

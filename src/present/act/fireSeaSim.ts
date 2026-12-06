@@ -261,9 +261,10 @@ void main() {
     }
   }
 
-  // Continuous atmospheric perspective (emissive hot fire cores pierce through haze naturally!)
+  // Continuous atmospheric perspective + smooth outer horizon fade well before z=-380 so ground boundary never forms a hard horizontal line
   float firePierce = smoothstep(0.20, 0.75, fVal);
-  col = mix(col, uHazeCol, farHaze * (1.0 - firePierce * 0.72));
+  float edgeFade = smoothstep(145.0, 265.0, camDist);
+  col = mix(col, uHazeCol, clamp(max(farHaze * (1.0 - firePierce * 0.72), edgeFade), 0.0, 1.0));
 
   gl_FragColor = vec4(col, 1.0);
 }
