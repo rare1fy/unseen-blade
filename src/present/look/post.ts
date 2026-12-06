@@ -291,9 +291,9 @@ void main(){
   // Smooth cinematic volumetric ground fog composite (post-ink & post-Dunhuang-quantize so mist stays velvety with ZERO bands or dithering)
   if (uGroundFogOn > 0.5 && groundFog.a > 0.001) {
     vec3 fg = safeHdr(groundFog.rgb / max(groundFog.a, 1e-4));
-    fg *= min(uExposure, 1.35);
+    fg *= uExposure;
     float fl = dot(fg, vec3(0.2126, 0.7152, 0.0722));
-    fg = mix(vec3(fl), fg, 0.72 * (1.0 - uDesat));
+    fg = mix(vec3(fl), fg, 0.92 * (1.0 - uDesat));
     fg = aces(fg);
     fg = fg * uGain + uLift * (1.0 - fg);
     fg = mix(fg, fg * fg * (3.0 - 2.0 * fg), uCurve * 0.4);

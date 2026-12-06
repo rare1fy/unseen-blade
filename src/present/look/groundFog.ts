@@ -126,29 +126,6 @@ function valueNoise3Periodic(x: number, y: number, z: number, p: number, seed: n
   return y0v + (y1v - y0v) * fz;
 }
 
-/** Periodic 3D inverted Worley cellular billow (1 at cell centers, 0 at ridges) — genuine cottony cloud puffs. */
-function worley3Periodic(x: number, y: number, z: number, p: number, seed: number): number {
-  const px = x * p, py = y * p, pz = z * p;
-  const cx = Math.floor(px), cy = Math.floor(py), cz = Math.floor(pz);
-  let minD2 = 10.0;
-  for (let dz = -1; dz <= 1; dz++) {
-    const nz = wrap(cz + dz, p);
-    for (let dy = -1; dy <= 1; dy++) {
-      const ny = wrap(cy + dy, p);
-      for (let dx = -1; dx <= 1; dx++) {
-        const nx = wrap(cx + dx, p);
-        const fx = cx + dx + 0.15 + 0.70 * hash3(nx, ny, nz, seed);
-        const fy = cy + dy + 0.15 + 0.70 * hash3(nx, ny, nz, seed + 19);
-        const fz = cz + dz + 0.15 + 0.70 * hash3(nx, ny, nz, seed + 47);
-        const rx = fx - px, ry = fy - py, rz = fz - pz;
-        const d2 = rx * rx + ry * ry + rz * rz;
-        if (d2 < minD2) minD2 = d2;
-      }
-    }
-  }
-  return Math.max(0, Math.min(1, 1.0 - Math.sqrt(minD2) * 0.92));
-}
-
 function buildNoise3DTexture(): THREE.Data3DTexture {
   const S = NOISE_SIZE;
   const data = new Uint8Array(S * S * S * 4);
@@ -159,24 +136,20 @@ function buildNoise3DTexture(): THREE.Data3DTexture {
       const fy = (y + 0.5) / S;
       for (let x = 0; x < S; x++) {
         const fx = (x + 0.5) / S;
-        // R: High-contrast Perlin-Worley macro cloud billows (remapped to full [0..1] sculptural relief)
-        const p4 = valueNoise3Periodic(fx, fy, fz, 4, 11);
-        const w4 = worley3Periodic(fx, fy, fz, 4, 23);
-        const rRaw = p4 * 0.48 + w4 * 0.52;
-        const r = Math.max(0, Math.min(1, (rRaw - 0.18) / 0.64));
-        // G: Medium billowing sub-puffs (fBM octaves 6 + 12)
-        const p6 = valueNoise3Periodic(fx, fy, fz, 6, 37);
-        const w6 = worley3Periodic(fx, fy, fz, 6, 53);
-        const gRaw = p6 * 0.46 + w6 * 0.54;
-        const g = Math.max(0, Math.min(1, (gRaw - 0.16) / 0.68));
-        // B: Fine airy wispy tendrils (octaves 8 + 16)
-        const p8 = valueNoise3Periodic(fx, fy, fz, 8, 71);
-        const p16 = valueNoise3Periodic(fx, fy, fz, 16, 97);
-        const bRaw = p8 * 0.60 + p16 * 0.40;
-        const b = Math.max(0, Math.min(1, (bRaw - 0.18) / 0.64));
-        // A: Smooth domain-warp field (period 4, independent phase)
-        const aRaw = valueNoise3Periodic(fx, fy, fz, 4, 131);
-        const a = Math.max(0, Math.min(1, (aRaw - 0.15) / 0.70));
+        // R: Smooth low-frequency atmospheric density wave (pure value noise, ZERO cauliflower Worley cells)
+        const p3 = valueNoise3Periodic(fx, fy, fz, 3, 11);
+        const p5 = valueNoise3Periodic(fx, fy, fz, 5, 23);
+        const r = Math.max(0, Math.min(1, p3 * 0.68 + p5 * 0.32));
+        // G: Soft mid-scale air drift variation
+        const p4 = valueNoise3Periodic(fx, fy, fz, 4, 37);
+        const p8 = valueNoise3Periodic(fx, fy, fz, 8, 53);
+        const g = Math.max(0, Math.min(1, p4 * 0.65 + p8 * 0.35));
+        // B: Gentle soft edge feathering noise
+        const p6 = valueNoise3Periodic(fx, fy, fz, 6, 71);
+        const p10 = valueNoise3Periodic(fx, fy, fz, 10, 97);
+        const b = Math.max(0, Math.min(1, p6 * 0.65 + p10 * 0.35));
+        // A: Smooth broad domain-warp field (period 3, independent phase)
+        const a = Math.max(0, Math.min(1, valueNoise3Periodic(fx, fy, fz, 3, 131)));
         data[idx++] = Math.round(r * 255);
         data[idx++] = Math.round(g * 255);
         data[idx++] = Math.round(b * 255);
@@ -297,25 +270,25 @@ void evalSingleVol(
   vec2 flow = uVolFlow.xy;
 
   float yRel = p.y - uVolMin.y;
-  if (yRel < -0.15 || yRel > (uVolMin.w + uVolParam.z) * 1.25 + 0.55) return;
+  if (yRel < -0.15 || yRel > (uVolMin.w + uVolParam.z) + 0.45) return;
 
-  // Single 4-channel 3D texture fetch: R macro billow, G sub-puff, B wisp, A domain warp
+  // Single 4-channel 3D texture fetch: broad, slow-moving valley air (half the churn amplitude & speed)
   vec3 uvw = vec3(
-    (p.x - flowOff.x) * 0.088 + seed * 0.17,
-    p.y * 0.15 - uTime * 0.022 + seed * 0.11,
-    (p.z - flowOff.y) * 0.088 - seed * 0.13
+    (p.x - flowOff.x) * 0.056 + seed * 0.17,
+    p.y * 0.095 - uTime * 0.008 + seed * 0.11,
+    (p.z - flowOff.y) * 0.056 - seed * 0.13
   );
   vec4 nMain = texture(tNoise3D, uvw);
 
   vec2 rel = p.xz - volC;
   float sdRaw = sdRoundRect(rel, volHs, cornerR);
   vec2 warpVec = vec2(
-    (nMain.a - 0.5) * 2.8 + (nMain.r - 0.5) * 1.4,
-    (nMain.r - 0.5) * 2.6 - (nMain.g - 0.5) * 1.5
+    (nMain.a - 0.5) * 1.45 + (nMain.r - 0.5) * 0.65,
+    (nMain.r - 0.5) * 1.35 - (nMain.g - 0.5) * 0.65
   );
-  float tendril = (nMain.b - 0.40) * 2.1;
-  float sdW = sdRoundRect(rel + warpVec + flow * tendril, volHs + vec2(0.55), cornerR);
-  float sd = min(sdW, sdRaw + 0.35);
+  float tendril = (nMain.b - 0.48) * 0.90;
+  float sdW = sdRoundRect(rel + warpVec + flow * tendril, volHs + vec2(0.15), cornerR);
+  float sd = min(sdW, sdRaw + 0.20);
 
   float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
   float sdAdj = sd + dissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
@@ -323,38 +296,41 @@ void evalSingleVol(
   float innerFade = 1.0 - smoothstep(-0.35, edgeW, sdAdj);
   if (innerFade <= 0.002) return;
 
-  // Secondary faster edge-wisp octave only on wispy boundary
+  // Soft edge feathering without choppy cloud carving
   float wispDetail = nMain.b;
   float wispPuff = nMain.g;
-  if (!fastShadow && innerFade < 0.85) {
+  if (!fastShadow && innerFade < 0.80) {
     vec3 uvwW = vec3(
-      (p.x - flowOff.x * 1.65) * 0.185 - seed * 0.23,
-      p.y * 0.25 - uTime * 0.036,
-      (p.z - flowOff.y * 1.65) * 0.185 + seed * 0.19
+      (p.x - flowOff.x * 1.35) * 0.115 - seed * 0.23,
+      p.y * 0.14 - uTime * 0.014,
+      (p.z - flowOff.y * 1.35) * 0.115 + seed * 0.19
     );
     vec4 nW = texture(tNoise3D, uvwW);
-    wispDetail = mix(nMain.b, nW.b, 0.65);
-    wispPuff = mix(nMain.g, nW.g, 0.55);
+    wispDetail = mix(nMain.b, nW.b, 0.50);
+    wispPuff = mix(nMain.g, nW.g, 0.45);
   }
 
-  float edgeBand = smoothstep(0.92, 0.14, innerFade);
-  float wispCarve = mix(1.0, smoothstep(0.22, 0.84, wispPuff * 0.55 + wispDetail * 0.45 + innerFade * 0.34), edgeBand);
+  float edgeBand = smoothstep(0.92, 0.10, innerFade);
+  float wispCarve = mix(1.0, smoothstep(0.12, 0.86, wispPuff * 0.55 + wispDetail * 0.45 + innerFade * 0.44), edgeBand * 0.65);
   float horiz = innerFade * wispCarve;
   if (horiz <= 0.002) return;
 
-  float baseH = uVolMin.w + uVolParam.z * smoothstep(0.15, 0.92, alongFrac);
-  float billow = nMain.r * 0.56 + wispPuff * 0.30 + wispDetail * 0.14;
-  float edgeHeightTaper = mix(0.26, 1.0, smoothstep(0.0, 0.52, innerFade));
-  float localH = baseH * edgeHeightTaper * (1.0 - dissolve * 0.55) * (0.76 + 0.42 * billow);
-  if (yRel > localH + 0.55) return;
+  // Flat, calm, low top surface with gentle undulation (+-0.16m) and clean 1.0m vertical fade-out
+  float baseH = uVolMin.w + uVolParam.z * smoothstep(0.32, 0.94, alongFrac);
+  float swell = (nMain.r * 0.65 + wispPuff * 0.35) - 0.5;
+  float edgeHeightTaper = mix(0.42, 1.0, smoothstep(0.0, 0.55, innerFade));
+  float localH = baseH * edgeHeightTaper * (1.0 - dissolve * 0.50) + swell * 0.34;
+  if (yRel > localH) return;
 
-  float hNorm = clamp(yRel / max(0.35, localH), 0.0, 1.2);
-  float vertMask = (1.0 - smoothstep(0.56, 1.02, hNorm)) * smoothstep(-0.15, 0.12, yRel);
-  float puff3d = mix(0.92 + 0.22 * nMain.r, smoothstep(0.16, 0.84, billow * 0.72 + wispPuff * 0.34), smoothstep(0.30, 0.90, hNorm));
-  float coreBoost = 1.0 + 0.95 * smoothstep(0.45, 0.92, innerFade) * (1.0 - smoothstep(0.50, 0.92, hNorm));
-  float dissolveThin = (1.0 - dissolve) * (1.0 - smoothstep(0.22, 0.95, dissolve + (1.0 - billow) * 0.48));
+  float fadeStart = max(0.15, localH - 1.0);
+  float vertMask = (1.0 - smoothstep(fadeStart, localH, yRel)) * smoothstep(-0.15, 0.10, yRel);
+  float hNorm = clamp(yRel / max(0.35, localH), 0.0, 1.0);
+  // Uniform dense misty air with subtle density breathing (no carved cumulus holes)
+  float airBreath = 0.88 + 0.24 * (nMain.r * 0.62 + wispPuff * 0.38);
+  float coreBoost = 1.0 + 0.80 * smoothstep(0.45, 0.92, innerFade) * (1.0 - smoothstep(0.55, 0.95, hNorm));
+  float dissolveThin = (1.0 - dissolve) * (1.0 - smoothstep(0.22, 0.95, dissolve + (0.5 - swell) * 0.42));
 
-  float d = uVolParam.x * horiz * vertMask * puff3d * coreBoost * dissolveThin;
+  float d = uVolParam.x * horiz * vertMask * airBreath * coreBoost * dissolveThin;
 
   // Gentle hero foot parting near fog edge
   if (!fastShadow && uHeroOn > 0.5 && d > 0.001 && p.y < 2.05) {
@@ -406,11 +382,11 @@ void main() {
   float t = tStart + ign(gl_FragCoord.xy) * stepLen;
 
   float cosTheta = dot(rayDir, uSunDir);
-  float g = 0.44;
+  float g = 0.32;
   float g2 = g * g;
   float hg = (1.0 - g2) / (4.0 * 3.14159265 * pow(max(0.05, 1.0 + g2 - 2.0 * g * cosTheta), 1.5));
-  float phase = mix(0.68, 1.32, clamp(hg * 1.9, 0.0, 1.0));
-  vec3 topAmb = mix(uFogCol, uSkyCol, 0.48);
+  float phase = mix(0.88, 1.12, clamp(hg * 1.9, 0.0, 1.0));
+  vec3 topAmb = mix(uFogCol, uSkyCol, 0.26);
 
   vec3 accCol = vec3(0.0);
   float transmittance = 1.0;
@@ -428,15 +404,14 @@ void main() {
     dens *= smoothstep(0.0, 0.28, sceneT - tMid);
 
     if (dens > 0.005) {
-      // Single fast directional self-shadow tap
+      // Very gentle directional self-shadowing (<= 18% of cloud contrast: smooth air, zero dark grooves)
       float sd1, shn;
-      evalSingleVol(p + uSunDir * 1.30, volC, volHs, cornerR, alongLen, flowOff, true, sd1, shn);
-      float sunT = exp(-sd1 * 1.90);
-      float powder = 0.55 + 0.45 * (1.0 - exp(-dens * 1.8));
-      float crestLift = smoothstep(0.22, 0.92, hNorm);
+      evalSingleVol(p + uSunDir * 1.15, volC, volHs, cornerR, alongLen, flowOff, true, sd1, shn);
+      float sunT = mix(1.0, exp(-sd1 * 0.45), 0.18);
+      float crestLift = smoothstep(0.15, 0.95, hNorm);
 
-      vec3 amb = mix(uDeepCol, topAmb, clamp(crestLift * 0.84 + 0.14, 0.0, 1.0));
-      vec3 direct = uSunCol * (0.38 * sunT * powder * phase * (0.45 + 0.55 * crestLift));
+      vec3 amb = mix(uDeepCol, topAmb, 0.30 + 0.70 * crestLift);
+      vec3 direct = uSunCol * (0.09 * sunT * phase * (0.72 + 0.28 * crestLift));
       vec3 scatter = (amb + direct) * uVolTint.a;
 
       float stepT = exp(-dens * dt);
@@ -457,22 +432,29 @@ void main() {
   float alpha = clamp(1.0 - transmittance, 0.0, 1.0);
   if (alpha < 0.002) discard;
 
-  // Evaluate localized warm lantern subsurface glow ONCE per pixel at mean fog position (14x faster than per-step!)
+  // Localized subtle lantern warmth within ~2.3m: blends toward warm amber-cream (NEVER adds pink/magenta onto cool night air!)
   if (uLightCount > 0 && tWeightSum > 1e-4) {
     vec3 pMean = uCamPos + rayDir * (tWeighted / tWeightSum);
-    float nightGlow = mix(1.45, 0.06, smoothstep(0.05, 0.42, uDayFactor));
-    vec3 lantern = vec3(0.0);
+    float nightGlow = mix(1.0, 0.20, smoothstep(0.08, 0.48, uDayFactor));
+    float warmK = 0.0;
     for (int li = 0; li < ${MAX_FOG_LIGHTS}; li++) {
       if (li >= uLightCount) break;
       vec3 dv = pMean - uLightPos[li].xyz;
       float lr = uLightPos[li].w;
       float d2 = dot(dv, dv);
       if (d2 < lr * lr) {
-        float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.3);
-        lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.22 * nightGlow);
+        float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.2);
+        warmK += uLightCol[li].w * att * 0.22 * nightGlow;
       }
     }
-    accCol += lantern * alpha;
+    warmK = clamp(warmK, 0.0, 0.38);
+    if (warmK > 0.002) {
+      vec3 baseFog = accCol / max(alpha, 1e-4);
+      float baseLum = max(0.03, dot(baseFog, vec3(0.299, 0.587, 0.114)));
+      // Warm golden-amber air glow (high G relative to R, suppressed B -> strictly amber-warm, zero pink!)
+      vec3 warmAir = vec3(1.00, 0.80, 0.46) * (baseLum * 1.42 + 0.018);
+      accCol = mix(baseFog, warmAir, warmK) * alpha;
+    }
   }
 
   // Optional subtle biome tint
@@ -587,9 +569,9 @@ void main() {
   }
   vDissolve = dis;
   vec3 pos = position;
-  // Gentle breathing undulation + lowering during unlock dissipation
-  float wave = sin(pos.x * 0.28 + uTime * 0.35 + aMeta.y) * cos(pos.z * 0.26 - uTime * 0.28 - aMeta.y);
-  pos.y += wave * 0.18 * (0.4 + 0.6 * aMeta.z) - dis * 0.75 * aMeta.z;
+  // Very slow, calm breathing undulation + lowering during unlock dissipation
+  float wave = sin(pos.x * 0.20 + uTime * 0.16 + aMeta.y) * cos(pos.z * 0.18 - uTime * 0.14 - aMeta.y);
+  pos.y += wave * 0.08 * (0.4 + 0.6 * aMeta.z) - dis * 0.65 * aMeta.z;
   vec4 wp = modelMatrix * vec4(pos, 1.0);
   vec4 vp = viewMatrix * wp;
   vec4 cp = projectionMatrix * vp;
@@ -699,24 +681,29 @@ void main() {
   alpha = clamp(alpha, 0.0, 1.0);
   if (alpha < 0.004) discard;
 
-  float crest = clamp(layerF * 0.62 + n1 * 0.48 - 0.10, 0.0, 1.0);
-  vec3 topAmb = mix(uFogCol, uSkyCol, 0.48);
-  vec3 col = mix(uDeepCol, topAmb, crest) + uSunCol * (0.34 * smoothstep(0.28, 0.95, crest));
+  float crest = clamp(layerF * 0.55 + (n1 - 0.5) * 0.22 + 0.25, 0.0, 1.0);
+  vec3 topAmb = mix(uFogCol, uSkyCol, 0.26);
+  vec3 col = mix(uDeepCol, topAmb, crest) + uSunCol * (0.08 * (0.65 + 0.35 * crest));
 
-  float nightGlow = mix(1.45, 0.06, smoothstep(0.05, 0.42, uDayFactor));
-  vec3 lantern = vec3(0.0);
+  float nightGlow = mix(1.0, 0.20, smoothstep(0.08, 0.48, uDayFactor));
+  float warmK = 0.0;
   for (int li = 0; li < 4; li++) {
     if (li >= uLightCount) break;
     vec3 dv = vWorld - uLightPos[li].xyz;
     float lr = uLightPos[li].w;
     float d2 = dot(dv, dv);
     if (d2 < lr * lr) {
-      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.3);
-      lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.22 * nightGlow);
+      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.2);
+      warmK += uLightCol[li].w * att * 0.22 * nightGlow;
     }
   }
-
-  col = col * vFlow.w + lantern;
+  col *= vFlow.w;
+  warmK = clamp(warmK, 0.0, 0.38);
+  if (warmK > 0.002) {
+    float baseLum = max(0.03, dot(col, vec3(0.299, 0.587, 0.114)));
+    vec3 warmAir = vec3(1.00, 0.80, 0.46) * (baseLum * 1.42 + 0.018);
+    col = mix(col, warmAir, warmK);
+  }
   float lum = max(0.04, dot(col, vec3(0.299, 0.587, 0.114)));
   col = mix(col, vTint.rgb * lum * 1.35, vTint.a);
 
@@ -767,7 +754,7 @@ void main() {
   vec3 center = position;
   center.x += aFlow.x * driftOffset;
   center.z += aFlow.y * driftOffset;
-  center.y += sin(uTime * 0.45 + aMeta.x * 3.1) * 0.22 - dis * 0.85;
+  center.y += sin(uTime * 0.20 + aMeta.x * 3.1) * 0.08 - dis * 0.75;
 
   float scaleD = 1.0 - dis * 0.35;
   vec3 worldPos = center + uCamRight * (aCorner.x * aPuff.x * scaleD) + uCamUp * (aCorner.y * aPuff.y * scaleD);
@@ -862,25 +849,31 @@ void main() {
   alpha = clamp(alpha, 0.0, 0.96);
   if (alpha < 0.004) discard;
 
-  // Billowing top-crest sun/sky highlight vs cool shadowed puff underside
-  float topK = clamp(vCorner.y * 0.45 + 0.48 + vHeightFrac * 0.24 + (n - 0.5) * 0.45, 0.0, 1.0);
-  vec3 topAmb = mix(uFogCol, uSkyCol, 0.50);
-  vec3 col = mix(uDeepCol, topAmb, topK) + uSunCol * (0.38 * smoothstep(0.32, 0.96, topK));
+  // Calm, nearly flat air shading (no bright cumulus top vs dark underside contrast)
+  float topK = clamp(0.45 + vHeightFrac * 0.30 + vCorner.y * 0.15 + (n - 0.5) * 0.16, 0.0, 1.0);
+  vec3 topAmb = mix(uFogCol, uSkyCol, 0.26);
+  vec3 col = mix(uDeepCol, topAmb, topK) + uSunCol * (0.08 * (0.65 + 0.35 * topK));
 
-  float nightGlow = mix(1.45, 0.06, smoothstep(0.05, 0.42, uDayFactor));
-  vec3 lantern = vec3(0.0);
+  float nightGlow = mix(1.0, 0.20, smoothstep(0.08, 0.48, uDayFactor));
+  float warmK = 0.0;
   for (int li = 0; li < 4; li++) {
     if (li >= uLightCount) break;
     vec3 dv = vWorld - uLightPos[li].xyz;
     float lr = uLightPos[li].w;
     float d2 = dot(dv, dv);
     if (d2 < lr * lr) {
-      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.3);
-      lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.22 * nightGlow);
+      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.2);
+      warmK += uLightCol[li].w * att * 0.22 * nightGlow;
     }
   }
 
-  col = col * vAlbedo + lantern;
+  col *= vAlbedo;
+  warmK = clamp(warmK, 0.0, 0.38);
+  if (warmK > 0.002) {
+    float baseLum = max(0.03, dot(col, vec3(0.299, 0.587, 0.114)));
+    vec3 warmAir = vec3(1.00, 0.80, 0.46) * (baseLum * 1.42 + 0.018);
+    col = mix(col, warmAir, warmK);
+  }
   float lum = max(0.04, dot(col, vec3(0.299, 0.587, 0.114)));
   col = mix(col, vTint.rgb * lum * 1.35, vTint.a);
 
@@ -901,7 +894,11 @@ const _tmpFogCol = new THREE.Color();
 const _tmpSkyCol = new THREE.Color();
 const _tmpDeepCol = new THREE.Color();
 const _tmpSunCol = new THREE.Color();
+const _tmpGndLit = new THREE.Color();
+const _tmpHorAir = new THREE.Color();
+const _tmpIrrad = new THREE.Color();
 const _tmpSunDir = new THREE.Vector3();
+const _tmpDir = new THREE.Vector3();
 const _tmpWorldPos = new THREE.Vector3();
 const _tmpBox = new THREE.Box3();
 const _tmpFrustum = new THREE.Frustum();
@@ -911,6 +908,9 @@ export class GroundFogSystem {
   private volumes: FogVolumeEntry[] = [];
   private nextId = 1;
   private time = 0;
+
+  // Scene ground average albedo (used to derive "air color" = 50% sky horizon + 50% lit ground, -30% sat)
+  private groundAlbedo = new THREE.Color(0x7b6f54);
 
   // Hero foot parting state
   private heroPos = new THREE.Vector3(0, -100, 0);
@@ -1029,6 +1029,11 @@ export class GroundFogSystem {
         this.fbDirty = true;
       },
     };
+  }
+
+  /** Set the active scene's average ground albedo hex so mist matches surrounding ground color & brightness. */
+  setGroundColor(hex: number) {
+    this.groundAlbedo.setHex(hex);
   }
 
   /** Update hero position for gentle foot parting at the fog edge. */
@@ -1162,27 +1167,43 @@ export class GroundFogSystem {
     this.smoothScene.add(sq);
   }
 
-  /** Extract live sun/moon light, hemisphere/sky horizon, fog color, and nearby warm lantern lights from the active scene. */
+  /**
+   * Derive scene "air color" from live sky horizon + lit ground average:
+   *   1. Lit horizontal ground = groundAlbedo * (hemiSky + key*wrap(sunY) + fill*wrap(fillY)) / PI
+   *   2. Sky horizon air = sky dome uHor*uTint (gently balanced with hemiSky/fog for dawn cyan-white & rain grey)
+   *   3. Air color = 50% sky horizon + 50% lit ground (equal luminance weight), desaturated 30% (42% in rain/heavy fog)
+   *   4. Strict anti-purple guard (cool air stays blue-grey/cyan-white, warm air stays warm apricot/warm-white)
+   *   5. Brightness calibrated right at or slightly above surrounding ground (+4..+9%, NEVER darker than ground!)
+   *   6. Lantern glow strictly clamped to <= 2.4m around lamps outside the dense fog core
+   */
   private sampleSceneLighting(
     scene: THREE.Scene,
     visVols: FogVolumeEntry[],
     outLightPos: THREE.Vector4[],
     outLightCol: THREE.Vector4[],
   ): number {
+    const smoothstep = (e0: number, e1: number, x: number) => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+    const luma = (c: THREE.Color) => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+
     // Defaults
     _tmpSunDir.set(-0.35, 0.78, -0.52).normalize();
-    _tmpSunCol.setRGB(0.85, 0.75, 0.62);
-    _tmpSkyCol.setRGB(0.42, 0.46, 0.52);
-    _tmpFogCol.copy(RIG_STATE.fogColor);
+    _tmpSunCol.setRGB(0.25, 0.22, 0.18);
+    _tmpHorAir.setRGB(0.45, 0.48, 0.52);
+    _tmpIrrad.setRGB(0, 0, 0);
 
     const fog = scene.fog as (THREE.FogExp2 & THREE.Fog) | null;
-    if (fog && fog.color) _tmpFogCol.copy(fog.color);
+    const fogD = fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0.017;
+    const isRainOrDense = fogD > 0.024;
 
     let gotSun = false;
-    let gotSky = false;
-    let hemiI = 1.0;
+    let gotHor = false;
+    let gotHemi = false;
+    const hemiSkyCol = _tmpCol.setRGB(0.45, 0.48, 0.52);
 
-    // Collect top-level directional / hemisphere / sky dome colors
+    // 1. Collect live (styleRig-adapted) scene lights & sky dome horizon
     for (let i = 0; i < scene.children.length; i++) {
       const obj = scene.children[i];
       if (!obj.visible) continue;
@@ -1190,101 +1211,159 @@ export class GroundFogSystem {
       if (L.isLight) {
         if ((L as THREE.DirectionalLight).isDirectionalLight) {
           const dl = L as THREE.DirectionalLight;
+          _tmpDir.copy(dl.position).sub(dl.target.position);
+          if (_tmpDir.lengthSq() > 1e-4) _tmpDir.normalize();
+          else _tmpDir.set(-0.35, 0.78, -0.52).normalize();
+          const wrap = smoothstep(-0.14, 0.78, _tmpDir.y);
+          const inten = Math.min(4.0, Math.max(0.05, dl.intensity));
+          _tmpIrrad.r += dl.color.r * inten * wrap;
+          _tmpIrrad.g += dl.color.g * inten * wrap;
+          _tmpIrrad.b += dl.color.b * inten * wrap;
           if (dl.castShadow || !gotSun) {
-            _tmpSunDir.copy(dl.position).sub(dl.target.position);
-            if (_tmpSunDir.lengthSq() > 1e-4) _tmpSunDir.normalize();
-            const inten = Math.min(2.6, Math.max(0.15, dl.intensity));
-            _tmpSunCol.copy(dl.color).multiplyScalar(inten * 0.55);
+            _tmpSunDir.copy(_tmpDir);
+            _tmpSunCol.copy(dl.color).multiplyScalar(inten * 0.35);
             if (dl.castShadow) gotSun = true;
           }
         } else if ((L as THREE.HemisphereLight).isHemisphereLight) {
           const hl = L as THREE.HemisphereLight;
-          hemiI = Math.min(2.2, Math.max(0.35, hl.intensity));
-          _tmpSkyCol.copy(hl.color).multiplyScalar(hemiI * 0.34);
-          gotSky = true;
+          const hi = Math.min(3.0, Math.max(0.15, hl.intensity));
+          _tmpIrrad.r += hl.color.r * hi;
+          _tmpIrrad.g += hl.color.g * hi;
+          _tmpIrrad.b += hl.color.b * hi;
+          hemiSkyCol.copy(hl.color);
+          gotHemi = true;
         }
       } else if ((obj as THREE.Mesh).isMesh) {
         const mat = (obj as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
         if (mat && mat.isShaderMaterial && mat.uniforms?.uHor) {
           const hor = mat.uniforms.uHor.value as THREE.Color;
           const tint = mat.uniforms.uTint?.value as THREE.Color | undefined;
-          _tmpCol.copy(hor);
-          if (tint) _tmpCol.multiply(tint);
-          // Desaturate horizon sky gently so sunset orange never turns mist into bright yellow smog
-          const hlum = _tmpCol.r * 0.299 + _tmpCol.g * 0.587 + _tmpCol.b * 0.114;
-          _tmpCol.setRGB(
-            _tmpCol.r * 0.52 + hlum * 0.48,
-            _tmpCol.g * 0.52 + hlum * 0.48,
-            _tmpCol.b * 0.52 + hlum * 0.48,
-          );
-          if (gotSky) _tmpSkyCol.lerp(_tmpCol.multiplyScalar(0.55), 0.42);
-          else { _tmpSkyCol.copy(_tmpCol).multiplyScalar(0.55); gotSky = true; }
+          _tmpHorAir.copy(hor);
+          if (tint) _tmpHorAir.multiply(tint);
+          gotHor = true;
         }
       }
     }
 
-    // Desaturate gently while preserving warm-dusk vs cool-night atmospheric character (airy mist, NEVER dark coal smoke or neon yellow)
-    {
-      const fl = _tmpFogCol.r * 0.299 + _tmpFogCol.g * 0.587 + _tmpFogCol.b * 0.114;
-      _tmpFogCol.setRGB(
-        _tmpFogCol.r * 0.68 + fl * 0.32,
-        _tmpFogCol.g * 0.70 + fl * 0.30,
-        _tmpFogCol.b * 0.72 + fl * 0.28,
-      );
-      // Lift dusk/day base slightly with sky so mist feels like breathable mountain vapor instead of heavy soot
-      _tmpFogCol.lerp(_tmpSkyCol, 0.28);
-      const sl = _tmpSunCol.r * 0.299 + _tmpSunCol.g * 0.587 + _tmpSunCol.b * 0.114;
-      _tmpSunCol.setRGB(
-        _tmpSunCol.r * 0.64 + sl * 0.36,
-        _tmpSunCol.g * 0.65 + sl * 0.35,
-        _tmpSunCol.b * 0.66 + sl * 0.34,
+    if (!gotHor) {
+      if (gotHemi) _tmpHorAir.copy(hemiSkyCol);
+      else _tmpHorAir.copy(RIG_STATE.fogColor);
+    }
+
+    // 2. Lit horizontal ground average color (exact Lambert BRDF = albedo * irrad / PI)
+    const invPi = 1 / Math.PI;
+    _tmpGndLit.setRGB(
+      this.groundAlbedo.r * _tmpIrrad.r * invPi,
+      this.groundAlbedo.g * _tmpIrrad.g * invPi,
+      this.groundAlbedo.b * _tmpIrrad.b * invPi,
+    );
+    const gndLum = Math.max(0.008, luma(_tmpGndLit));
+
+    // Gently harmonize horizon sky with hemisphere sky (keeps dawn pale cyan-white, dusk warm apricot, night cool blue-grey)
+    if (gotHemi) {
+      const hL = Math.max(0.004, luma(_tmpHorAir));
+      const hemiL = Math.max(0.004, luma(hemiSkyCol));
+      const hs = hL / hemiL;
+      // Only pull subtly toward cool hemiSky when sky itself is cool/dawn/day (not warm dusk)
+      const isWarmHor = _tmpHorAir.r > _tmpHorAir.b * 1.18;
+      const hemiMix = isWarmHor ? 0.14 : 0.36;
+      _tmpHorAir.setRGB(
+        _tmpHorAir.r * (1 - hemiMix) + hemiSkyCol.r * hs * hemiMix,
+        _tmpHorAir.g * (1 - hemiMix) + hemiSkyCol.g * hs * hemiMix,
+        _tmpHorAir.b * (1 - hemiMix) + hemiSkyCol.b * hs * hemiMix,
       );
     }
 
-    // Recessive brightness calibration: ensure mist stays calmer than surrounding ground at EVERY time of day (especially night!)
+    // 3. Equal-weight 50/50 mix of sky horizon chromaticity and lit ground average color
+    const horLum = Math.max(0.004, luma(_tmpHorAir));
+    const horToGnd = gndLum / horLum;
+    _tmpFogCol.setRGB(
+      0.5 * (_tmpHorAir.r * horToGnd) + 0.5 * _tmpGndLit.r,
+      0.5 * (_tmpHorAir.g * horToGnd) + 0.5 * _tmpGndLit.g,
+      0.5 * (_tmpHorAir.b * horToGnd) + 0.5 * _tmpGndLit.b,
+    );
+
+    // 4. Desaturate by 30% (and extra ~12% greyer during rain / heavy mist)
+    const desat = isRainOrDense ? 0.44 : 0.30;
+    {
+      const al = luma(_tmpFogCol);
+      _tmpFogCol.setRGB(
+        _tmpFogCol.r * (1 - desat) + al * desat,
+        _tmpFogCol.g * (1 - desat) + al * desat,
+        _tmpFogCol.b * (1 - desat) + al * desat,
+      );
+    }
+
+    // 5. Strict Anti-Purple Hue Guard:
+    //    Purple/violet/magenta happens whenever G < min(R, B) (or R exceeds G while B > G).
+    //    - Cool air (night/dawn, B >= R): enforce R <= G * 0.96 so hue is pure blue-grey / cyan-white, NEVER violet!
+    //    - Warm air (dusk/day, R > B): enforce G >= B + (R - B) * 0.46 so hue is warm grey-apricot / warm-white, NEVER rose/plum!
+    {
+      const preL = Math.max(0.004, luma(_tmpFogCol));
+      if (_tmpFogCol.b >= _tmpFogCol.r * 0.98) {
+        if (_tmpFogCol.r > _tmpFogCol.g * 0.96) {
+          _tmpFogCol.r = _tmpFogCol.g * 0.96;
+        }
+        if (_tmpFogCol.g < _tmpFogCol.r) {
+          _tmpFogCol.g = _tmpFogCol.r;
+        }
+      } else {
+        const minG = _tmpFogCol.b + (_tmpFogCol.r - _tmpFogCol.b) * 0.48;
+        if (_tmpFogCol.g < minG) {
+          _tmpFogCol.g = minG;
+        }
+      }
+      const postL = Math.max(0.004, luma(_tmpFogCol));
+      _tmpFogCol.multiplyScalar(preL / postL);
+    }
+
+    // 6. Calibrate brightness to match surrounding ground closely (+5%..+10%, slightly brighter at night, NEVER darker!)
     const dayK = RIG_STATE.dayFactor;
-    const maxFogLum = 0.085 + 0.21 * dayK;
-    const maxSkyLum = 0.115 + 0.24 * dayK;
-    const maxSunLum = 0.20 + 0.32 * dayK;
-    const fogLum = _tmpFogCol.r * 0.299 + _tmpFogCol.g * 0.587 + _tmpFogCol.b * 0.114;
-    if (fogLum > maxFogLum) _tmpFogCol.multiplyScalar(maxFogLum / fogLum);
-    else if (fogLum < 0.016) _tmpFogCol.multiplyScalar(0.016 / Math.max(fogLum, 0.002));
-    const skyLum = _tmpSkyCol.r * 0.299 + _tmpSkyCol.g * 0.587 + _tmpSkyCol.b * 0.114;
-    if (skyLum > maxSkyLum) _tmpSkyCol.multiplyScalar(maxSkyLum / skyLum);
-    const sunLum = _tmpSunCol.r * 0.299 + _tmpSunCol.g * 0.587 + _tmpSunCol.b * 0.114;
-    if (sunLum > maxSunLum) _tmpSunCol.multiplyScalar(maxSunLum / sunLum);
+    const targetLift = dayK < 0.25 ? 1.12 : isRainOrDense ? 1.06 : 1.07;
+    const curL = Math.max(0.004, luma(_tmpFogCol));
+    _tmpFogCol.multiplyScalar((gndLum * targetLift) / curL);
 
-    // Deep interior shadow color: cool shaded valley mist (NOT dark soot!) for soft 3D volumetric relief
-    _tmpDeepCol.copy(_tmpFogCol).multiplyScalar(0.54);
-    _tmpDeepCol.r *= 0.88;
-    _tmpDeepCol.g *= 0.95;
-    _tmpDeepCol.b = Math.min(1, _tmpDeepCol.b * 1.12 + 0.006);
+    // Subtle vertical tonal breath (<= 7% darker at base, <= 6% lighter at top, SAME hue — zero dark grooves!)
+    _tmpDeepCol.copy(_tmpFogCol).multiplyScalar(0.93);
+    _tmpSkyCol.copy(_tmpFogCol).multiplyScalar(1.06);
 
-    // Gather up to MAX_FOG_LIGHTS warm point lights (lanterns OUTSIDE locked fog core) near fog edges
+    // Soft forward sun scatter capped cleanly so it never creates bright cloud crests or shifts hue purple
+    {
+      const sl = Math.max(0.004, luma(_tmpSunCol));
+      const cap = gndLum * 0.28;
+      if (sl > cap) _tmpSunCol.multiplyScalar(cap / sl);
+      const sl2 = luma(_tmpSunCol);
+      _tmpSunCol.setRGB(
+        _tmpSunCol.r * 0.60 + sl2 * 0.40,
+        _tmpSunCol.g * 0.60 + sl2 * 0.40,
+        _tmpSunCol.b * 0.60 + sl2 * 0.40,
+      );
+    }
+
+    // 7. Gather nearby roadside warm lanterns strictly within ~2.3m of fog edge (excluding lamps buried inside locked fog)
     let lightCount = 0;
     scene.traverse((obj) => {
       if (lightCount >= MAX_FOG_LIGHTS || !obj.visible) return;
       const pl = obj as THREE.PointLight;
       if (!pl.isPointLight || pl.intensity <= 0.08) return;
-      const rad = Math.min(5.2, pl.distance > 0 ? pl.distance * 0.72 : 4.2);
+      const rad = Math.min(2.45, pl.distance > 0 ? pl.distance * 0.40 : 2.2);
       pl.getWorldPosition(_tmpWorldPos);
-      // Skip lights buried deep inside locked fog interiors (hidden braziers/pavilion lamps shouldn't glow through sealed mist!)
       let buried = false;
       let near = false;
       for (let vi = 0; vi < visVols.length; vi++) {
         const v = visVols[vi];
         if (
-          _tmpWorldPos.x > v.x0 + 0.8 && _tmpWorldPos.x < v.x1 - 0.8 &&
-          _tmpWorldPos.z > v.z0 + 0.8 && _tmpWorldPos.z < v.z1 - 0.8
+          _tmpWorldPos.x > v.x0 + 0.5 && _tmpWorldPos.x < v.x1 - 0.5 &&
+          _tmpWorldPos.z > v.z0 + 0.5 && _tmpWorldPos.z < v.z1 - 0.5
         ) {
           buried = true;
           break;
         }
-        const pad = v.edgeWidth + rad;
+        const pad = 1.5 + rad;
         if (
           _tmpWorldPos.x >= v.x0 - pad && _tmpWorldPos.x <= v.x1 + pad &&
           _tmpWorldPos.z >= v.z0 - pad && _tmpWorldPos.z <= v.z1 + pad &&
-          _tmpWorldPos.y >= v.yBase - 2.0 && _tmpWorldPos.y <= v.yBase + v.height + v.slopeHeight + rad
+          _tmpWorldPos.y >= v.yBase - 1.5 && _tmpWorldPos.y <= v.yBase + v.height + v.slopeHeight + rad
         ) {
           near = true;
         }
@@ -1292,7 +1371,7 @@ export class GroundFogSystem {
       if (buried || !near) return;
       outLightPos[lightCount].set(_tmpWorldPos.x, _tmpWorldPos.y, _tmpWorldPos.z, rad);
       _tmpCol.copy(pl.color);
-      outLightCol[lightCount].set(_tmpCol.r, _tmpCol.g, _tmpCol.b, Math.min(1.8, pl.intensity));
+      outLightCol[lightCount].set(_tmpCol.r, _tmpCol.g, _tmpCol.b, Math.min(1.5, pl.intensity));
       lightCount++;
     });
 

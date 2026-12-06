@@ -1188,17 +1188,21 @@ export class TrailMistVeil {
       : [0, -1];
     const isWater = trail.wing === 'east';
     const isStairs = trail.id === 'n3' || trail.id === 'n_gauntlet';
-    const height = trail.id === 's3' ? 5.00
-      : trail.id === 's1' ? 4.65
-      : trail.id === 's4' ? 4.45
-      : trail.id === 's2' ? 4.40
-      : isStairs ? 4.10
-      : trail.id === 's_gauntlet' ? 4.05
-      : 3.95;
-    const slopeHeight = isStairs ? 3.85 : 0;
-    const edgeWidth = (trail.id === 's4' || trail.id === 's_gauntlet') ? 2.05
-      : isWater ? 2.45
-      : 2.65;
+    // Exact landmark-matched heights: cover each trail's tallest hidden landmark by ~0.5m, with 1.0m soft vertical fade
+    // (s1 brick arch 2.87m, s2 waterwheel mill 2.87m, s3 boat mast 3.22m, s4 pavilion 2.52m, s_gauntlet stele 2.10m,
+    //  n1 furnace 1.19m, n2 brazier 1.58m, n3/n_gauntlet stairs -> 5.81m pass arch at summit)
+    const yBase = isWater ? -0.45 : -0.25;
+    const height = trail.id === 's3' ? 4.25
+      : trail.id === 's2' ? 3.90
+      : trail.id === 's1' ? 3.75
+      : trail.id === 's4' ? 3.35
+      : trail.id === 's_gauntlet' ? 2.95
+      : trail.id === 'n2' ? 2.75
+      : trail.id === 'n1' ? 2.45
+      : isStairs ? 2.45
+      : 2.35;
+    const slopeHeight = isStairs ? 4.20 : 0;
+    const edgeWidth = 1.45;
     const seed = trail.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 0.37, 0);
 
     this.handle = GROUND_FOG.addVolume({
@@ -1206,17 +1210,17 @@ export class TrailMistVeil {
       x1: b.x1,
       z0: b.z0,
       z1: b.z1,
-      yBase: isWater ? -0.55 : -0.40,
+      yBase,
       height,
       slopeHeight,
-      density: trail.id === 's3' ? 2.85 : 2.65,
+      density: trail.id === 's3' ? 2.95 : 2.75,
       edgeWidth,
-      tint: isWater ? 0x76929a : 0x828890,
-      tintMix: isWater ? 0.16 : 0.08,
+      tint: isWater ? 0x8ea2a6 : 0x989896,
+      tintMix: isWater ? 0.04 : 0.0,
       flowDir: dir,
-      flowSpeed: isWater ? 0.24 : 0.19,
+      flowSpeed: isWater ? 0.11 : 0.09,
       seed,
-      albedoScale: 0.78,
+      albedoScale: 1.0,
     });
 
     parent.add(this.root);
