@@ -117,24 +117,24 @@ export function computeRoofRows(
   return rows;
 }
 
-/** 计算给定 z 的屋面外顶高（体素格，宽台阶每级 run=11、rise=3）与屋面底高 */
+/** 计算给定 z 的屋面外顶高（体素格，宽台阶每级 rise=4、run≈14–15）与屋面底高 */
 function makeRoofProfile(iz0: number, iz1: number, wallT: number, hEaves: number, hRidge: number) {
   const over = 10; // 0.70 m 出檐
   const zOuter0 = iz0 - wallT - over;
   const zOuter1 = iz1 + wallT + over;
   const zc = (iz0 + iz1) * 0.5;
   const half = (zOuter1 - zOuter0) * 0.5;
-  const rise = 3;
+  const rise = 4;
   const totalRise = Math.max(rise, hRidge - hEaves);
   const tiers = Math.max(2, Math.round(totalRise / rise));
-  const run = Math.max(6, Math.round(half / tiers));
+  const run = Math.max(8, Math.round(half / tiers));
 
   const distFromTip = (z: number) => Math.max(0, half - Math.abs(z - zc));
   const tierAt = (z: number) => Math.min(tiers, Math.floor(distFromTip(z) / run));
   /** 瓦面顶高度（格） */
   const tileTop = (z: number) => hEaves + tierAt(z) * rise;
-  /** 屋面望板底高度（格，比瓦面低 3 格，保证从屋里看零漏光） */
-  const boardBot = (z: number) => tileTop(z) - 3;
+  /** 屋面望板底高度（格，比瓦面低 rise 格确保台阶接缝叠合 1 格、屋里抬头零漏光） */
+  const boardBot = (z: number) => tileTop(z) - rise;
   return { zOuter0, zOuter1, zc, half, run, rise, tiers, distFromTip, tierAt, tileTop, boardBot };
 }
 
@@ -370,7 +370,7 @@ function buildRoofRow(
   const nearVent = (x: number, z: number) =>
     ventsV.some(v => x >= v.x0 - 2 && x <= v.x1 + 2 && z >= v.z0 - 4 && z <= v.z1 + 4);
 
-  // 1) 瓦面、望板、椽子、檩条
+  // 1) 瓦面、望板、椽子、檩条（B4 减面：每垄瓦面整条平色长盒子靠高差与前唇分垄，望板整片平色，椽子拉宽至 24 格一档）
   for (let z = prof.zOuter0; z <= prof.zOuter1; z++) {
     const d = prof.distFromTip(z);
     const k = prof.tierAt(z);
@@ -391,21 +391,20 @@ function buildRoofRow(
         continue;
       }
 
-      // 屋面望板（深色木板底，杜绝任何漏光）
+      // 屋面望板（单色平底大面，合并为整块长矩形，杜绝漏光）
       rw.box(x, botY, z, x, topY - 2, z, pal.woodD);
 
-      // 宽台阶瓦面（每级 3 格高：深色立面 + 亮一阶瓦唇 + 瓦垄沟）
+      // 宽台阶瓦面（整条长盒子，不切逐格肋缝；每垄以高差 + 深色立面 + 亮一阶瓦唇分界）
       if (isStepEdge) {
         rw.box(x, topY - prof.rise, z, x, topY - 1, z, pal.tileD);
         rw.set(x, topY, z, pal.tileL);
       } else {
-        const rib = ((x - (ix0 - wallT)) % 4 + 4) % 4 === 0;
-        const bodyCol = isOuterLip ? pal.tileL : rib ? pal.tileD : pal.tile;
+        const bodyCol = isOuterLip ? pal.tileL : pal.tile;
         rw.box(x, topY - 1, z, x, topY, z, bodyCol);
       }
 
-      // 椽子（沿南北每 10 格一根，2 格宽、2 格深；气窗紧邻区停断避免挡住透光口）
-      const raf = ((x - (ix0 - wallT)) % 10 + 10) % 10;
+      // 椽子（沿南北每 24 格一根，2 格宽、2 格深、整根单色；气窗紧邻区停断避免挡住透光口）
+      const raf = ((x - (ix0 - wallT)) % 24 + 24) % 24;
       if (raf < 2 && z >= prof.zOuter0 + 2 && z <= prof.zOuter1 - 2 && !nearVent(x, z)) {
         rw.box(x, botY - 2, z, x, botY - 1, z, pal.wood);
       }
@@ -431,9 +430,14 @@ function buildRoofRow(
   // 3) 本排屋架（一榀汉式抬梁屋架：下弦大梁 + 中柱 + 两侧瓜柱 + 上梁 + 宽台阶斜撑）
   const tx = row.trussX;
   if (tx >= row.x0 + 1 && tx <= row.x1 - 1) {
-    // 下弦大梁（贯通南北墙，y = hEaves + 1 .. hEaves + 4）
-    rw.box(tx - 1, hEaves + 1, iz0 - wallT + 1, tx + 1, hEaves + 4, iz1 + wallT - 1, pal.woodD);
-    rw.box(tx - 1, hEaves + 1, iz0, tx + 1, hEaves + 1, iz1, pal.wood);
+    // 下弦大梁（贯通南北内墙，贴墙两端压在望板下避免穿出坡底瓦面，中段加高至 hEaves + 3）
+    rw.box(tx - 1, hEaves, iz0, tx + 1, hEaves + 2, iz1, pal.woodD);
+    rw.box(tx - 1, hEaves, iz0, tx + 1, hEaves, iz1, pal.wood);
+    const midBeamZ0 = iz0 + prof.run;
+    const midBeamZ1 = iz1 - prof.run;
+    if (midBeamZ1 > midBeamZ0) {
+      rw.box(tx - 1, hEaves + 3, midBeamZ0, tx + 1, hEaves + 4, midBeamZ1, pal.woodD);
+    }
     // 中柱（立于大梁正中至脊檩）
     const kingTop = prof.boardBot(zcI) - 4;
     rw.box(tx - 1, hEaves + 5, zcI - 1, tx + 1, kingTop, zcI + 1, pal.post);
