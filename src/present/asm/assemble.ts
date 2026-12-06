@@ -14,7 +14,7 @@ import { moodFor, lampFor, weatherAmbient } from './sky';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
 import { millHorizonInner } from './hanmo/hj_mill_set';
-import { indoorMoodFor } from './hanmo/hj_granary_set';
+import { buildGranaryFloorAndYard, buildGranaryInfill, indoorMoodFor } from './hanmo/hj_granary_set';
 import { snowPass } from './season';
 import { withExits } from './exits';
 import { buildArena } from './arena';
@@ -201,7 +201,11 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       const place = (x: number, z: number, s: -1 | 0 | 1, salt: number): Place => ({ x, z, s, seed: spec.seed * 97 + salt, season: spec.season, time: spec.time, weather: spec.weather, lamp, rnd: rndOf(spec.seed, 1000 + salt) });
       const live: Live = { lights: 0, occ: newOcc(), soft: new Set(), hard: new Set() };
       const walk = [...layout.path, ...(layout.court ? [layout.court] : [])];
-      loc.floor(c, { layout, p: place(0, 0, 0, 1), arena: spec.arena });
+      if (indoor && spec.arena?.shape) {
+        buildGranaryFloorAndYard(c, spec.arena.shape, spec.arena);
+      } else {
+        loc.floor(c, { layout, p: place(0, 0, 0, 1), arena: spec.arena });
+      }
       yield;
       const usedTags = new Set<string>(), count = new Map<string, number>();
       /** build a group (or landmark) in the sandbox at (x, z), check it, commit it if it passes */
@@ -222,13 +226,13 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       // 1) the landmark (its own checks are warnings: a landmark that breaks the rules is a locale bug, still shown so QA sees it)
       // (mint, hj_boss_temple & baimen boss rooms open north onto elevated cliff vistas instead of static north landmarks)
       const openNorthBoss = roomId === 'mint' || roomId === 'hj_boss_temple' || roomId === 'baimen' || roomId === 'wl_flagship' || roomId === 'cx_hall' || roomId === 'nr2_boss_kiln' || roomId === 'nr1_boss_yard';
-      if (layout.landmark && loc.landmarks.length && !openNorthBoss) {
+      if (!indoor && layout.landmark && loc.landmarks.length && !openNorthBoss) {
         const lm = loc.landmarks.find(l => l.id === spec.landmark) ?? loc.landmarks[Math.floor(r(1) * loc.landmarks.length)];
         tryPlace(lm, layout.landmark.x, layout.landmark.z, 0, 2, 'landmark', { strict: false });
       }
       // 2) the slots, big ones first so they get the pick of the groups; each slot tries candidates in a seeded weighted order
-      const pool = [...loc.groups, ...(loc.borrow ?? []).flatMap(t => reg.groupsByTag(t))];
-      const slots = [...layout.slots].sort((a, b) => SIZE_RANK[b.size] - SIZE_RANK[a.size] || a.id.localeCompare(b.id));
+      const pool = indoor ? [] : [...loc.groups, ...(loc.borrow ?? []).flatMap(t => reg.groupsByTag(t))];
+      const slots = indoor ? [] : [...layout.slots].sort((a, b) => SIZE_RANK[b.size] - SIZE_RANK[a.size] || a.id.localeCompare(b.id));
       for (const [si, sl] of slots.entries()) {
         yield;
         if (openNorthBoss && sl.z - sl.d * 0.5 < PLAY.z0 + 0.5) continue;
@@ -250,7 +254,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
         if (!ok && ASM_QA.reports) report.empty.push(sl.id);
       }
       // 3) filler: small pieces into the room left on the wings (a few tries each, every one checked like a group)
-      if (loc.filler?.length) {
+      if (!indoor && loc.filler?.length) {
         const fill = weightedOrder(loc.filler, r, 900); let n = 0;
         const nMax = STAGE_BIG.on ? 14 : 6, tMax = STAGE_BIG.on ? 120 : 40;
         for (let t = 0; t < tMax && n < nMax; t++) {
@@ -282,20 +286,24 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           for (const [i, rc] of sh.solid.entries()) {
             yield;
             const back = rc.z0 > sh.box.z0 + 0.1, front = rc.z1 < sh.box.z1 - 0.1;
-            try { loc.infill?.(c, { rect: rc, p: place((rc.x0 + rc.x1) / 2, (rc.z0 + rc.z1) / 2, 0, 700 + i), shape: sh, layout, back, front }); } catch (e) { report.warnings.push(`infill ${i}: ${String((e as Error)?.message ?? e)}`); }
+            if (indoor) {
+              buildGranaryInfill(c, rc, sh, i);
+            } else {
+              try { loc.infill?.(c, { rect: rc, p: place((rc.x0 + rc.x1) / 2, (rc.z0 + rc.z1) / 2, 0, 700 + i), shape: sh, layout, back, front }); } catch (e) { report.warnings.push(`infill ${i}: ${String((e as Error)?.message ?? e)}`); }
+            }
             arenaClear.push({ x0: rc.x0 - t, x1: rc.x1 + t, z0: rc.z0 - t, z1: rc.z1 + t });
           }
           for (const q of [...sh.pits, ...sh.bridges]) arenaClear.push({ x0: q.x0 - 0.2, x1: q.x1 + 0.2, z0: q.z0 - 0.2, z1: q.z1 + 0.2 });
         }
       }
       yield;
-      loc.far?.(c, { layout, p: place(0, 0, 0, 3), arena: spec.arena });
+      if (!indoor) loc.far?.(c, { layout, p: place(0, 0, 0, 3), arena: spec.arena });
       if (!indoor) southForegroundPass(c, spec);
       if (spec.season === 'winter' && !loc.noSnow && !indoor) snowPass(c, walk);
       yield;
       buildFlora(c);
       yield;
-      loc.dress?.(c, { layout, p: place(0, 0, 0, 4), clear: [...walk, ...arenaClear], arena: spec.arena });
+      if (!indoor) loc.dress?.(c, { layout, p: place(0, 0, 0, 4), clear: [...walk, ...arenaClear], arena: spec.arena });
       report.lights = live.lights;
       if (live.lights >= MAX_LIGHTS) report.warnings.push(`light budget reached (${MAX_LIGHTS})`);
       // glow cap (11-15 mixed sheet: some lantern / sign faces bloomed into white glare at dusk): every glowing cell keeps its hue

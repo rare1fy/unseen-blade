@@ -13,6 +13,8 @@ import { LY, palaceWall, frame } from './luoyang/ly_kit';
 import { createWaterMesh, createMergedWaterMesh } from '../look/water';
 import { ridgeTrench, ridgeEarthPier, ridgePostBuild, ridgePlatform, ridgeRamp } from './hanmo/hj_ridge_set';
 import { millCanalAndCulvert, millHeadracePit, millPostBuild } from './hanmo/hj_mill_set';
+import { buildIndoorShell } from './indoorShell';
+import { buildGranaryNorthLadders } from './hanmo/hj_granary_set';
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -71,6 +73,9 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
     return plan.gates.filter(q => q.along === run.along && Math.abs((run.along === 'x' ? M(q.z) : M(q.x)) - line) <= T + 1)
       .map(q => run.along === 'x' ? [M(q.x - q.w / 2), M(q.x + q.w / 2)] : [M(q.z - q.w / 2), M(q.z + q.w / 2)]).filter(([a, b]) => b > lo + 2 && a < hi - 2);
   };
+  if (sp.fixed?.indoor) {
+    buildIndoorShell(c, sp, plan);
+  } else {
   let salt = 10;
   let placedSouthGate = false;
   const entX = sp.enter[0], entGateW = 2.6, entHalf = Math.round(M(entGateW) / 2);
@@ -303,6 +308,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
     }
     gateFrame(box, plan.style, q, T, 0, plan.banners !== false);
   }
+  }
   const flood = sp.fixed?.id === 'fallen_hall' ? sp.pits.find(p => p.kind === 'flood') : undefined;
   const moltenPits = sp.pits.filter(p => p.kind === 'molten');
   const poisonPits = sp.pits.filter(p => p.kind === 'poison');
@@ -348,6 +354,9 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   if (sp.fixed?.id === 'hj_mill') {
     millCanalAndCulvert(c, box, sp);
     millPostBuild(c, box, sp, plan);
+  }
+  if (sp.fixed?.indoor?.look === 'granary') {
+    buildGranaryNorthLadders(c, sp);
   }
 }
 

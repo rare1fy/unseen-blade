@@ -10,8 +10,8 @@ import type { Layout, Rect } from './types';
 import type { CoverKind } from './arena';
 
 export type ShapeId = 'square' | 'ell' | 'cloister' | 'neck' | 'bridge' | 'pond' | 'map';
-/** water / a gully; 'flood' = water over a sunken causeway (a sluice drains it — LEVEL_DESIGN 开闸); 'poison' = toxic emerald valley mire */
-export type PitKind = 'water' | 'ditch' | 'flood' | 'molten' | 'poison';
+/** water / a gully; 'flood' = water over a sunken causeway (a sluice drains it — LEVEL_DESIGN 开闸); 'poison' = toxic emerald valley mire; 'grain' = sunken indoor millet pit */
+export type PitKind = 'water' | 'ditch' | 'flood' | 'molten' | 'poison' | 'grain';
 /** Half-height 3D voxel dais / terrace / foredeck height (8 stage cells × 7 cm = 0.56 m). */
 export const LOW_PLAT_H = 0.56;
 /** Elevated 3D voxel terrace / battlement height (16 stage cells × 7 cm = 1.12 m). */
@@ -330,7 +330,7 @@ export class FloorGrid {
       if (sp.fixed?.closed.some(q => inR(q, x, z))) { this.c[k] = OUT; continue; }
       if (sp.bridges.some(q => inR(q, x, z)) || inStone(x, z) || sp.fixed?.collapsible?.some(q => inR(q, x, z))) { this.c[k] = FLOOR; continue; }
       const p = sp.pits.find(q => inR(q, x, z));
-      if (p) { this.c[k] = PIT; this.pitTypes[k] = p.kind === 'ditch' ? 0 : p.kind === 'molten' ? 2 : p.kind === 'poison' ? 3 : 1; continue; }
+      if (p) { this.c[k] = PIT; this.pitTypes[k] = p.kind === 'ditch' ? 0 : p.kind === 'molten' ? 2 : p.kind === 'poison' ? 3 : p.kind === 'grain' ? 4 : 1; continue; }
       this.c[k] = sp.solid.some(q => inR(q, x, z)) ? OUT : FLOOR;
     }
   }
@@ -343,7 +343,7 @@ export class FloorGrid {
   }
   /** 12-05 积木件: a piece of floor gave way (act/blocks.ts sink / collapse): the cells under r are a pit of this kind from now on */
   setPit(r: Rect, kind: PitKind) {
-    const t = kind === 'ditch' ? 0 : kind === 'molten' ? 2 : kind === 'poison' ? 3 : 1;
+    const t = kind === 'ditch' ? 0 : kind === 'molten' ? 2 : kind === 'poison' ? 3 : kind === 'grain' ? 4 : 1;
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) { const x = this.cx(i), z = this.cz(j); if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) { this.c[j * this.nx + i] = PIT; this.pitTypes[j * this.nx + i] = t; } }
     this.fields.clear(); this.zl = null;
   }
@@ -427,7 +427,7 @@ export class FloorGrid {
   /** what is under (x, z) if it is a pit */
   pitAt(x: number, z: number): PitKind | null {
     const i = this.ix(x), j = this.iz(z); if (this.kind(i, j) !== PIT) return null;
-    return (['ditch', 'water', 'molten', 'poison'] as const)[this.pitTypes[j * this.nx + i]];
+    return (['ditch', 'water', 'molten', 'poison', 'grain'] as const)[this.pitTypes[j * this.nx + i]];
   }
   /** (x, z) and everything within pad of it is floor on a uniform elevation tier (never straddling a sheer cliff) */
   clear(x: number, z: number, pad: number) {

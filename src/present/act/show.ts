@@ -85,6 +85,7 @@ import {
 import { EstablishShotController } from './establishShot';
 import { bootBusy } from '../scenes/bootScreen';
 import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
+import { indoorPillarPositions } from '../asm/indoorShell';
 import { createMillVisualRig } from '../asm/hanmo/hj_mill_rig';
 import { isCarriedByFlood } from './floodCanal';
 import {
@@ -6904,6 +6905,11 @@ export class ActShow {
         // (the bell frames and the rope posts stand in the way like any post, on their own deck elevation)
         for (const m of fsh.fixed.marks) if (m.kind === 'bell' || m.kind === 'rope' || m.kind === 'wheel') {
           this.solids.add({ kind: 'prop', shape: 'circle', x: m.x, z: m.z, r: m.kind === 'rope' ? 0.3 : 0.42, maxY: 1.9, baseY: this.grid.groundAt(m.x, m.z) });
+        }
+        if (fsh.fixed.indoor) {
+          for (const [px, pz] of indoorPillarPositions(fsh)) {
+            this.solids.add({ kind: 'prop', shape: 'box', x: px, z: pz, hx: 0.14, hz: 0.14, maxY: fsh.fixed.indoor.eaves, baseY: 0 });
+          }
         }
         const seen = [pieces.zoneAt(fsh.enter[0], fsh.enter[1])];
         while (seen.length < fsh.fixed.stages) {
