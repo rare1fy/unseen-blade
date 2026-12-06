@@ -133,5 +133,14 @@ Promise.all([
     try { await start(); if (!__WX__) { precompileAll(); await waitFrames(6); } } finally { bootDone(); }
     void withLoadingBlade;
     dh.ready();
+    if (__DEBUG_UI__) {
+      const roomId = platform.query('room');
+      if (roomId) {
+        const rawType = platform.query('type');
+        const roomType = rawType === 'elite' || rawType === 'fight' || rawType === 'boss' || rawType === 'shop' || rawType === 'rest' || rawType === 'boon' ? rawType : undefined;
+        const api = G.__dh as { room?: (id: string, type?: string) => unknown } | undefined;
+        api?.room?.(roomId, roomType);
+      }
+    }
   } catch (e) { const err = e as Error | null; console.error('[act]', err && err.stack ? String(err) + '\n' + err.stack : err); dh.fail(e); }
 });

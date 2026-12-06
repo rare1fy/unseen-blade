@@ -788,10 +788,10 @@ function southFieldBlock(
     for (const hx of spots) {
       const rx = Math.min(14, Math.floor(wc * 0.22));
       const zA = Math.min(dc - 14, 10), zB = dc - 4;
-      B(hx - rx, 0, zA, hx + rx, 9, zB, 0xc8a448);
+      B(hx - rx, 0, zA, hx + rx, 9, zB, 0x9e8458);
       B(hx - rx, 4, zA, hx + rx, 4, zB, HV.rope);
-      B(hx - rx + 3, 10, zA + 2, hx + rx - 3, 14, zB - 2, 0xd6b458);
-      B(hx - rx + 5, 15, zA + 4, hx + rx - 5, 15, zB - 4, 0xe0c26a);
+      B(hx - rx + 3, 10, zA + 2, hx + rx - 3, 14, zB - 2, 0xaa9062);
+      B(hx - rx + 5, 15, zA + 4, hx + rx - 5, 15, zB - 4, 0xb69c6e);
     }
   } else {
     // Narrow south strip: low bound wheat sheaves & stone curb (y <= 12)

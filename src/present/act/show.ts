@@ -8535,8 +8535,9 @@ export class ActShow {
     if (this.prologue || this.heardWalk || this.timeline.on || this.dialogue.on || this.skipRoomIntro) return false;
     const h = this.hero;
     const ok = this.establishShot.tryStart(this.arena?.shape, {
-      onFinish: () => {
+      onFinish: (skipped) => {
         this.hud.on = true;
+        if (skipped) this.inp.latch(true);
         if (this.hero === h && this.phase === 'intro' && !this.heardWalk) {
           this.phase = 'fight';
           if (!this.tryGeneralEncounter()) this.spawnWave();

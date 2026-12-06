@@ -201,11 +201,14 @@ class DynamicCanalWater {
     this.geo.setIndex(idx);
 
     const col = new THREE.Color(0x2e6472);
+    // Keep roughness matte (0.96, metalness 0) so Three.js PBR GGX sun specular does not blow out
+    // outgoingLight into a soft milky glare blob in look/water.ts's warmLight pass at diagonal angles;
+    // look/water.ts still renders its own Fresnel, caustics, shadows, and crisp micro-sparkles.
     const mat = attachWater(new THREE.MeshStandardMaterial({
       color: col,
-      emissive: col.clone().multiplyScalar(0.24),
-      roughness: 0.16,
-      metalness: 0.10,
+      emissive: col.clone().multiplyScalar(0.18),
+      roughness: 0.96,
+      metalness: 0.0,
       transparent: true,
       opacity: 0.92,
       depthWrite: true,
