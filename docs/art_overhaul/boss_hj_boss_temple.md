@@ -394,6 +394,30 @@
 - **实机零报错**（隐藏调试钮、开启 `CineLens`、控制台全程 0 error）：全中 `hits=4/4` / `hp=100` / `intent=1` / `bossBrokenT=1.78 s` / `postCtrlOk=true`；触屏 4 拍全中 `touchHitOk=true` 与长按跳过 `skipOk=true`；全漏非致死扣血且战后可正常操作。
 - **交付清单**：`shots.jpg`、`beats.jpg`、`beats_touch.jpg`、`hud.jpg`（4 个非提示时刻无技能条）、`rise.jpg`（12 帧单调标高）、`vs_ref.jpg`（第 1/3/4 拍与 LEGO 参考并排差距图）、`staging.md`（8 镜头距离与屏高实测表）、`near.webm`、`near_miss.webm`。
 
+---
+
+## 十七、近景第三轮精修：保住 5.2–7.9 秒主角入画、重构二/三拍与云中冷光轮廓反射（按 `agy_art_13l_temple_beats23_framing.md`）
+
+> 本轮严守边界：5.2 秒之前与 7.9 秒之后的分镜及内容、四拍 QTE 时机与判定、首领招式数值/AI、声音、主角模型配色以及 `volumetricClouds.ts` / `pixelSkyCards.ts` / `farHorizon.ts` / `stage.ts` / `fireSeaSim.ts` 均**零改动**。
+
+### 1. 机位与相对运动上升感（`src/present/act/templeSetpiece.ts`）
+- **废除仰镜凑地平线，19 帧全程主角稳居画面**：重排镜 5（`5.20–6.55 s`）与镜 6（`6.55–7.75 s`），俯仰全程严控在 **`0.6°–5.1°`**（`≤ 20°`）；实测 `5.21 s – 7.90 s` 每 `0.15 s` 共 **19 帧**主角屏高 **`43.0%–55.3%`**（全部 `≥ 33.3%`），头顶 **`52.6%–77.2%`**、腰 **`24.4%–52.9%`**、靴底 **`3.1%–34.2%`**，**19/19 帧**完整可见头肩腰腿，零掉底边、零只剩天。
+- **云中上升感四件套**：新增近大虚（镜头两侧）+ 远小密（人物身后）双层羽化云絮与雨丝高速自上而下刷镜；衣摆、红飘带与白发按迎面下压风重新压低摆动；台面细碎石屑受震浮起掠出；`5.20–7.82 s` 叠加厚薄云层明暗呼吸脉动。
+
+### 2. 第二拍、第三拍近景重排（`src/present/act/templeQteChoreo.ts` + `templeSetpiece.ts`）
+- **第二拍（`5.20–6.55 s` · 横梁扫地起跳）**：改用侧面偏前中景，主角居画面中间偏左面向右侧来梁，石雷退至画外不抢画面；`0.72 m` 深色焦木横梁配朱漆端箍与铆钉铁环从右侧扫入，东侧雷闪勾亮梁顶与迎面，地面亮起 5 道清晰白色横条预警；起跳改为可读性极强的武侠收膝跨跃，镜头同步微抬，**跃起顶点梁与靴底清晰同框**，落地回落稳住。
+- **第三拍（`6.55–7.75 s` · 抬头听雷劈成双股）**：改用主角身后偏侧略低中近景（主角占画高约 49%–50%，头顶留出充裕雷空）；亮起帧雷柱已自顶云垂落头顶、主角微抬头听雷按柄；按下帧清理多余竖排杂块、保留干净的面向镜头 `slashArc` 弧光将雷劈成左右两股落向台面；结果帧左右落点迸溅双股金白火星、主角收势。
+
+### 3. 云中冷色轮廓光与雷电地面反光（`src/present/look/toon.ts` + `templeSetpiece.ts`）
+- **按需冷色轮廓光（`setStormRim` / `resetStormRim`）**：在 `toon.ts` 新增默认强度为 `0` 的 WebGL1 纯着色器接口（开始画面、序章、据点与 5.2 s 前 / 7.9 s 后均 0 影响），仅在 `5.20–7.90 s` 开启：为主角帽檐、肩、刀身与石雷勾出饱和冷电青轮廓光，彻底告别糊在铅蓝暗背景里。
+- **放开雷电高光与石板反光**：对照 `ref_lego/horizon_adventures/05.jpg` 保持深铅蓝石板暗部，在雷闪与双股落地帧大幅拉强冷色轮廓光、湿石镜面高光与局部饱和电青地面反射池，让亮暗反差与体积感成倍拉开。
+
+### 4. 测试、实机与验收交付（`%TEMP%\ub_art\v2\temple\near3\`）
+- **自动化测试**：`npm run typecheck` **0 错误**；`cineLens`（7/7）、`pad`（22/22）、`mobilePerf`（12/12）、`i18n`（3/3）全过；`act.test.ts` 27/28（仅上游既有 `vigStage` 1 条失败）；实机编译 **136 个 WebGLProgram，0 失败**。
+- **实机四路径零报错**（关调试钮、开 `CineLens`、控制台全部 **0 error**）：全中 `hits=4/4` / `hp=100` / `intent=1` / `bossBrokenT=1.77 s` / `postCtrlOk=true`；全漏 `hits=0/4` / `hp=76` / `intent=0` / `bossBrokenT=0` / `hudOn=true` / `postCtrlOk=true`；触屏 `touchHitOk=true` 与长按跳过 `skipOk=true` / `postCtrlOk=true`。
+- **交付清单**：`mid.jpg`（19 帧 `5.21–7.90 s` 每格 640 宽含 H/头/腰标尺）、`beats.jpg`、`beats_touch.jpg`、`shots.jpg`、`vs_ref.jpg`（第二/三拍与 `horizon_adventures\05.jpg` 并排差距）、`near.webm`、`near_miss.webm`。
+
+
 
 
 

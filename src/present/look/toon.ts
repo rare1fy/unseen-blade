@@ -191,22 +191,24 @@ void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPo
           vec3 over = max(outgoingLight - vec3(0.76), vec3(0.0));
           outgoingLight = min(outgoingLight, vec3(0.76)) + over / (vec3(1.0) + over * 3.2);
         }
-        // Opt-in dramatic storm lightning rim & wet-stone specular reflection (active only when uStormRimStr > 0)
+        // Opt-in dramatic storm lightning rim & glossy wet-stone reflection (active only when uStormRimStr > 0)
         if (uStormRimStr > 0.001 && nLen2 > 1e-6 && vLen2 > 1e-6) {
           vec3 sN = normal * inversesqrt(nLen2);
           vec3 sV = vViewPosition * inversesqrt(vLen2);
           float sNdv = clamp(dot(sN, sV), 0.0, 1.0);
-          float sFres = pow(max(1.0 - sNdv, 1e-4), 1.85);
-          float sDir = clamp(dot(sN, uStormRimDir) * 0.60 + 0.45, 0.0, 1.0);
+          float sFres = pow(max(1.0 - sNdv, 1e-4), 1.45);
+          float sDir = clamp(dot(sN, uStormRimDir) * 0.55 + 0.52, 0.0, 1.0);
           float sActor = step(0.04, uSelf);
-          float sRim = smoothstep(0.10, 0.68, sFres) * sDir * uStormRimStr * mix(0.32, 1.0, sActor);
-          float sTop = pow(max(dot(sN, uStormRimDir), 0.0), 2.3) * uStormRimStr * mix(0.22, 0.46, sActor);
+          // Bold electric rim on characters (hat brim, shoulders, blade, ribbons) & crisp edge catch on beam (zero wash on flat floor!)
+          float sNotFloor = 1.0 - smoothstep(0.65, 0.88, sN.y) * (1.0 - sActor);
+          float sRim = smoothstep(0.16, 0.68, sFres) * sDir * uStormRimStr * mix(0.40, 1.45, sActor) * sNotFloor;
+          float sTop = pow(max(dot(sN, uStormRimDir), 0.0), 2.0) * uStormRimStr * mix(0.14, 0.52, sActor) * sNotFloor;
           outgoingLight += uStormRimCol * (sRim + sTop);
+          // Localized glossy specular reflection on wet stone flagstones (NEVER diffuses flat white across the whole floor!)
           if (uStormFloor > 0.001 && sActor < 0.5) {
             vec3 sH = normalize(uStormRimDir + sV);
-            float sSpec = pow(max(dot(sN, sH), 0.0), 8.0);
-            float sGlaze = pow(max(dot(sN, uStormRimDir), 0.0), 1.6);
-            outgoingLight += uStormRimCol * (sSpec * 0.95 + sGlaze * 0.28) * uStormFloor;
+            float sSpec = pow(max(dot(sN, sH), 0.0), 16.0);
+            outgoingLight += uStormRimCol * (sSpec * 0.85) * uStormFloor;
           }
         } }
 #include <opaque_fragment>`);

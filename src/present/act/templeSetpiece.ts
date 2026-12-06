@@ -1015,14 +1015,14 @@ class AscentRushFX {
         age: 0, life: 0.65, kind, col, topCol: 0x9088c2, botCol: 0x3c3668, seed,
       });
     } else if (kind === 'pebble') {
-      // Loose terrace gravel/debris briefly lifting upward off the stone slabs & getting whipped downward by the storm rush!
-      const s = (0.045 + Math.random() * 0.055) * sizeMul;
-      const col = Math.random() < 0.5 ? 0x7c746a : 0x645e58;
+      // Fine loose terrace gravel/dust specks lifting briefly off the stone slabs & getting whipped past!
+      const s = (0.022 + Math.random() * 0.024) * sizeMul;
+      const col = Math.random() < 0.5 ? 0x5c5854 : 0x484648;
       this.items.push({
         x: at.x, y: at.y, z: at.z,
         vx: (Math.random() - 0.5) * 1.6, vy, vz: (Math.random() - 0.5) * 1.4,
         hx: s, hy: s * 0.85, hz: s,
-        age: 0, life: 0.55 + Math.random() * 0.35, kind, col, topCol: 0xa49c90, botCol: 0x484442, seed,
+        age: 0, life: 0.45 + Math.random() * 0.28, kind, col, topCol: 0x7e7a78, botCol: 0x363438, seed,
       });
     } else if (kind === 'dust') {
       const w = 0.65 + Math.random() * 0.55;
@@ -2128,9 +2128,9 @@ export class TempleSetpiece {
       this.cloudInteriorMood = {
         ...m0,
         bg: 0x10132a, fog: 0x151a36, fogD: 0.0014,
-        hemiSky: 0x465892, hemiGround: 0x1c2038, hemiI: m0.hemiI * 0.34,
-        key: 0x8eb8ff, keyI: m0.keyI * 0.34,
-        moon: 0xa0c4ff, moonI: 0.48,
+        hemiSky: 0x3a4878, hemiGround: 0x181c30, hemiI: m0.hemiI * 0.25,
+        key: 0x7aa4ee, keyI: m0.keyI * 0.24,
+        moon: 0x8eb4f8, moonI: 0.36,
         skyTop: 0x12152e, skyMid: 0x1c2246, skyHor: 0x2a325e,
         skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x384272, groundCol: 0x141832, cloudCol: 0x22284e, cloudTop: 0x3a4474, cloudLit: 0x5c6ea6, cloudCover: 0.78, voxClouds: 0 },
       };
@@ -2799,27 +2799,28 @@ export class TempleSetpiece {
     const strobeK = (t >= 7.45 && t < 7.64)
       ? (t < 7.52 ? 1.0 : Math.max(0, 1.0 - (t - 7.52) / 0.12))
       : 0;
-    const lightningFlash = Math.min(1.35, Math.max(beat2Flash, beat3Power, strobeK));
+    const lightningFlash = Math.min(1.25, Math.max(beat2Flash, beat3Power, strobeK));
     if (t >= 5.20 && t < 7.82) {
       const cloudWave = 0.5 + 0.5 * Math.sin(t * 5.6 + Math.sin(t * 2.3) * 0.9);
-      GRADE.exposure = (0.86 + 0.24 * cloudWave + lightningFlash * 0.16);
+      // Moody dark storm baseline (0.68..0.90) lifting on lightning flashes so the dark slate floor stays rich & dramatic!
+      GRADE.exposure = (0.70 + 0.18 * cloudWave + lightningFlash * 0.14);
       this.midExpActive = true;
     } else if (this.midExpActive) {
       this.midExpActive = false;
       GRADE.exposure = 1.0;
     }
 
-    // 3. Cold overhead cloud-lightning rim light on Hero, Shi Lei & beam + wet-stone floor specular glaze (LEGO Horizon Adventures 05 benchmark!)
+    // 3. Saturated cold electric-cyan overhead rim light on Hero, Shi Lei & beam + tight wet-stone specular reflection (LEGO Horizon Adventures 05!)
     const worldDir = t < 6.55
-      ? V3(0.58, 0.78, -0.22).normalize() // Beat 2: East-overhead storm light catching oncoming beam face & Hero front-right rim
+      ? V3(0.62, 0.74, -0.24).normalize() // Beat 2: East-overhead storm light catching oncoming beam face & Hero front-right rim
       : V3(0.10, 0.94, -0.32).normalize(); // Beat 3: Overhead storm bolt rim-lighting hat brim, shoulders, blade & Shi Lei
     const dirView = worldDir.clone().transformDirection(worldCamera.matrixWorldInverse).normalize();
-    const rimStr = ((0.78 + 0.36 * inCloud) + lightningFlash * 1.15) * env;
-    const floorBoost = ((0.16 + 0.14 * inCloud) + lightningFlash * 1.15) * env;
-    const rimHex = lightningFlash > 0.45 ? 0xc0e8ff : 0x84ccff;
+    const rimStr = ((1.05 + 0.42 * inCloud) + lightningFlash * 1.45) * env;
+    const floorBoost = (0.14 + lightningFlash * 1.25) * env;
+    const rimHex = lightningFlash > 0.40 ? 0x90e2ff : 0x5cc4ff;
     setStormRim(rimHex, rimStr, dirView, floorBoost);
 
-    // 4. Vivid additive electric reflection pools on the stone flagstones directly under active lightning & beam flash!
+    // 4. Compact saturated electric-cyan reflection pools on the dark stone flagstones strictly under active lightning & beam flash!
     const hp = this.host.heroPos();
     this.groundReflectGroup.visible = env > 0.02;
     for (const p of this.groundReflectPools) p.visible = false;
@@ -2830,27 +2831,27 @@ export class TempleSetpiece {
       m.position.set(x, 0.045, z);
       m.scale.set(sx, sz, 1);
       const mat = m.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.min(0.95, op);
+      mat.opacity = Math.min(0.84, op);
       if (colRgb) mat.color.setRGB(colRgb[0], colRgb[1], colRgb[2]);
-      else mat.color.setRGB(0.66, 1.20, 2.25);
+      else mat.color.setRGB(0.24, 0.90, 2.25);
     };
 
     if (t < 6.55) {
       const bpBeam = this.qteChoreo.beat2BeamPos();
       if (bpBeam) {
-        setPool(0, bpBeam.x - 1.1, bpBeam.z, 7.2, 10.2, (0.30 + 0.48 * beat2Flash) * env, [0.64, 1.18, 2.20]);
+        setPool(0, bpBeam.x - 0.85, bpBeam.z, 4.8, 8.2, (0.20 + 0.54 * beat2Flash) * env, [0.26, 0.92, 2.25]);
       }
-      setPool(1, hp.x + 0.35, hp.z, 5.2, 5.2, (0.20 + 0.28 * beat2Flash) * env, [0.58, 1.05, 1.95]);
+      setPool(1, hp.x + 0.25, hp.z, 3.4, 3.4, (0.12 + 0.28 * beat2Flash) * env, [0.24, 0.82, 2.00]);
     } else {
       const splitHits = this.qteChoreo.beat3SplitImpacts();
       if (splitHits) {
         const pwr = Math.min(1.0, beat3Power);
-        setPool(0, hp.x, hp.z - 0.25, 6.2, 6.2, (0.24 + 0.26 * pwr) * env, [0.70, 1.24, 2.30]);
-        setPool(1, splitHits[0].x, splitHits[0].z, 8.2, 8.2, (0.32 + 0.62 * pwr) * env, [0.85, 1.38, 2.55]);
-        setPool(2, splitHits[1].x, splitHits[1].z, 8.2, 8.2, (0.32 + 0.62 * pwr) * env, [0.85, 1.38, 2.55]);
+        setPool(0, hp.x, hp.z - 0.25, 4.0, 4.0, (0.16 + 0.28 * pwr) * env, [0.28, 0.96, 2.35]);
+        setPool(1, splitHits[0].x, splitHits[0].z, 6.2, 6.2, (0.26 + 0.62 * pwr) * env, [0.36, 1.18, 2.65]);
+        setPool(2, splitHits[1].x, splitHits[1].z, 6.2, 6.2, (0.26 + 0.62 * pwr) * env, [0.36, 1.18, 2.65]);
       } else {
-        const pwr = Math.max(beat3Power, strobeK * 0.9);
-        setPool(0, hp.x, hp.z - 0.35, 7.6, 7.6, (0.22 + 0.56 * pwr) * env, [0.66, 1.22, 2.35]);
+        const pwr = Math.max(beat3Power, strobeK * 0.85);
+        setPool(0, hp.x, hp.z - 0.35, 5.2, 5.2, (0.12 + 0.48 * pwr) * env, [0.26, 0.95, 2.40]);
       }
     }
   }
@@ -3297,57 +3298,57 @@ export class TempleSetpiece {
         lens: { focusBox: actorsDuoBox, aperture: 0.72, bgScale: 0.65, speedBlur: 0.14, letterbox: 1.0 },
       },
 
-      // ── 5. 第二拍 · 跳 (5.20–6.55s): Side-front 3/4 mid shot: Hero center-left facing right (+X), dark beam & white stripes entering from screen right (+X); Shi Lei pushed to deep background/off-screen; pitch stays level-to-slight (~3–5°), camera lifts gently with her vault keeping BOTH beam & boots framed!
+      // ── 5. 第二拍 · 跳 (5.20–6.55s): Side-front 3/4 mid shot (~42–48% Hero height, feet cleanly above bottom bar, head inside lower 2/3!): Hero center-left facing right (+X), dark beam & white stripes entering from screen right (+X); Shi Lei pushed cleanly off-frame left; camera lifts gently with her vault keeping BOTH beam & boots framed!
       {
         t: 5.20, cut: true,
-        base: () => clampIn(H().x - 0.95, 1.18 + this.camJumpY * 0.42, H().z + 4.95),
-        look: () => [H().x + 1.35, 1.42 + this.camJumpY * 0.46, H().z + 0.05],
-        fov: 45.0,
+        base: () => clampIn(H().x - 2.05, 1.48 + this.camJumpY * 0.54, H().z + 5.75),
+        look: () => [H().x + 2.55, 1.56 + this.camJumpY * 0.60, H().z - 0.15],
+        fov: 46.0,
         lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.66, maxBlur: 15.0, nearBoost: 1.45, halation: 0.46, heatHaze: 0.0, speedBlur: 0.14, speedCenterX: 0.42, speedCenterY: 0.48, grain: 0.20, vignette: 0.18, letterbox: 1.0 },
       },
       {
         t: 5.35,
-        base: () => clampIn(H().x - 0.95, 1.18 + this.camJumpY * 0.42, H().z + 4.90),
-        look: () => [H().x + 1.32, 1.44 + this.camJumpY * 0.46, H().z + 0.05],
-        fov: 45.0,
+        base: () => clampIn(H().x - 2.05, 1.48 + this.camJumpY * 0.54, H().z + 5.70),
+        look: () => [H().x + 2.50, 1.58 + this.camJumpY * 0.60, H().z - 0.15],
+        fov: 46.0,
         lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.66, speedBlur: 0.12, letterbox: 1.0 },
       },
       {
         t: 5.95,
-        base: () => clampIn(H().x - 0.90, 1.18 + this.camJumpY * 0.44, H().z + 4.95),
-        look: () => [H().x + 1.18, 1.46 + this.camJumpY * 0.48, H().z + 0.05],
-        fov: 45.0,
+        base: () => clampIn(H().x - 1.95, 1.48 + this.camJumpY * 0.56, H().z + 5.75),
+        look: () => [H().x + 2.35, 1.60 + this.camJumpY * 0.62, H().z - 0.15],
+        fov: 46.0,
         lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.62, speedBlur: 0.18, letterbox: 1.0 },
       },
       {
         t: 6.55,
-        base: () => clampIn(H().x - 0.85, 1.16 + this.camJumpY * 0.42, H().z + 4.95),
-        look: () => [H().x + 1.10, 1.46 + this.camJumpY * 0.46, H().z + 0.05],
-        fov: 45.0,
+        base: () => clampIn(H().x - 1.90, 1.46 + this.camJumpY * 0.54, H().z + 5.75),
+        look: () => [H().x + 2.25, 1.60 + this.camJumpY * 0.60, H().z - 0.15],
+        fov: 46.0,
         lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.60, speedBlur: 0.18, letterbox: 1.0 },
       },
 
-      // ── 6. 第三拍 · 斩 (6.55–7.75s): Low rear-side medium close-up (~42% Hero height in lower half, generous headroom above hat for descending bolt, pitch ONLY ~5.5–6.8° so Hero NEVER drops out of frame!)
+      // ── 6. 第三拍 · 斩 (6.55–7.75s): Low rear-side medium close-up (~42–48% Hero height in lower 2/3, feet cleanly above bottom bar, generous sky headroom above hat for descending bolt, pitch ONLY ~4–5.5°!)
       {
         t: 6.55, cut: true,
-        base: () => clampIn(H().x + 1.52, 1.08, H().z + 4.62),
-        look: () => [H().x - 0.12, 1.58, H().z - 0.85],
+        base: () => clampIn(H().x + 1.85, 1.28, H().z + 5.65),
+        look: () => [H().x - 0.12, 1.74, H().z - 0.95],
         fov: 46.0,
-        lens: { focusBox: beat3HeroBox, aperture: 0.76, bgScale: 0.56, maxBlur: 14.5, nearBoost: 1.45, halation: 0.44, halationThreshold: 1.48, speedBlur: 0.16, speedCenterX: 0.50, speedCenterY: 0.52, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        lens: { focusBox: beat3HeroBox, aperture: 0.74, bgScale: 0.56, maxBlur: 14.5, nearBoost: 1.45, halation: 0.44, halationThreshold: 1.48, speedBlur: 0.16, speedCenterX: 0.50, speedCenterY: 0.52, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 7.05,
-        base: () => clampIn(H().x + 1.46, 1.06, H().z + 4.50),
-        look: () => [H().x - 0.12, 1.64, H().z - 0.85],
+        base: () => clampIn(H().x + 1.80, 1.26, H().z + 5.55),
+        look: () => [H().x - 0.12, 1.80, H().z - 0.95],
         fov: 46.0,
-        lens: { focusBox: beat3HeroBox, aperture: 0.78, bgScale: 0.54, halation: 0.48, halationThreshold: 1.45, speedBlur: 0.12, letterbox: 1.0 },
+        lens: { focusBox: beat3HeroBox, aperture: 0.76, bgScale: 0.54, halation: 0.48, halationThreshold: 1.45, speedBlur: 0.12, letterbox: 1.0 },
       },
       {
         t: 7.75,
-        base: () => clampIn(H().x + 1.52, 1.08, H().z + 4.65),
-        look: () => [H().x - 0.10, 1.58, H().z - 0.85],
+        base: () => clampIn(H().x + 1.85, 1.28, H().z + 5.65),
+        look: () => [H().x - 0.10, 1.74, H().z - 0.95],
         fov: 46.0,
-        lens: { focusBox: beat3HeroBox, aperture: 0.76, bgScale: 0.54, halation: 0.46, halationThreshold: 1.48, speedBlur: 0.10, letterbox: 1.0 },
+        lens: { focusBox: beat3HeroBox, aperture: 0.74, bgScale: 0.54, halation: 0.46, halationThreshold: 1.48, speedBlur: 0.10, letterbox: 1.0 },
       },
 
       // ── 7. 第四拍 · 藏锋破势 (7.75–8.85s): Standoff (7A: foreground 3/4 back crouch vs Shi Lei at 5.8–6.4m standoff) -> crisp cut on release (7B: side close-up horizontal 一闪 severing bolt & staggering Shi Lei!)
@@ -3828,23 +3829,23 @@ export class TempleSetpiece {
           if (fg.mesh.position.y < -65 || t >= 6.8) fg.mesh.visible = false;
         }
       }
-      // Keep Liu Bai & Shi Lei crisply rim-lit in close-up; during 5.20..7.80s drive bold cold lightning rim & bounce!
+      // Keep Liu Bai & Shi Lei crisply rim-lit in close-up; during 5.20..7.80s keep dark slate contrast with saturated cold electric lights!
       const hp = this.host.heroPos();
       if (t >= 5.20 && t < 6.55) {
         const b2Flash = this.qteChoreo.beat2FlashPower();
-        this.actorRimLight.color.setHex(0xa2daff);
-        this.actorRimLight.distance = 26;
-        this.actorRimLight.position.set(hp.x + 2.4, 3.3, hp.z + 1.0);
-        this.actorRimLight.intensity = 7.0 + b2Flash * 16.0;
+        this.actorRimLight.color.setHex(0x64beff);
+        this.actorRimLight.distance = 18;
+        this.actorRimLight.position.set(hp.x + 2.2, 3.0, hp.z + 1.0);
+        this.actorRimLight.intensity = 3.2 + b2Flash * 7.5;
         this.pillarTintMat?.color.setHex(0xffffff);
         this.rushFx.setEnvTint(1, 1, 1);
         this.qteChoreo.setEnvTint(1, 1, 1);
         this.cloudColdRim.visible = false;
         this.hideHoldBoltGlow();
       } else if (t >= 6.55 && t < 7.80) {
-        this.actorRimLight.color.setHex(0xa8dcff);
-        this.actorRimLight.distance = 26;
-        this.actorRimLight.position.set(hp.x - 1.4, 3.6, hp.z - 1.8);
+        this.actorRimLight.color.setHex(0x6ac2ff);
+        this.actorRimLight.distance = 18;
+        this.actorRimLight.position.set(hp.x - 1.2, 3.2, hp.z - 1.6);
         const beat3Flash = this.qteChoreo.beat3LightPower();
         const flashK = Math.max(
           beat3Flash,
@@ -3852,7 +3853,7 @@ export class TempleSetpiece {
             ? (t < 7.52 ? 1.0 : Math.max(0, 1.0 - (t - 7.52) / 0.08))
             : 0.0,
         );
-        this.actorRimLight.intensity = 8.5 + flashK * 18.0;
+        this.actorRimLight.intensity = 3.6 + flashK * 9.5;
         const silAmt = t < 6.62 ? 0.0
           : t < 6.92 ? smooth((t - 6.62) / 0.30)
           : t < 7.60 ? 1.0
@@ -4418,11 +4419,11 @@ export class TempleSetpiece {
               const rz = cp.z + camFwd.z * dep + camRight.z * lat;
               this.rushFx.spawn('rain', V3(rx, 4.6 + Math.random() * 3.0, rz), -(42 + u * 18), 1.15, undefined, 1.0);
             }
-            // Terrace loose stone pebbles lifting off the flagstones & streaming past!
-            for (let k = 0; k < 3; k++) {
+            // Fine terrace loose stone grit lifting off the flagstones & streaming past!
+            if (Math.random() < 0.65) {
               const px = hx + (Math.random() - 0.5) * 6.5;
               const pz = hz + (Math.random() - 0.5) * 5.0;
-              this.rushFx.spawn('pebble', V3(px, 0.08 + Math.random() * 0.25, pz), 1.6 + Math.random() * 1.8, 0.9 + Math.random() * 0.6);
+              this.rushFx.spawn('pebble', V3(px, 0.08 + Math.random() * 0.25, pz), 1.6 + Math.random() * 1.8, 0.9 + Math.random() * 0.5);
             }
           }
           for (let k = 0; k < 5; k++) {
@@ -4453,10 +4454,10 @@ export class TempleSetpiece {
             const rz = cp.z + camFwd.z * dep + camRight.z * lat;
             this.rushFx.spawn('rain', V3(rx, 4.6 + Math.random() * 3.0, rz), -(54 + Math.random() * 16), 1.25, undefined, 1.0);
           }
-          for (let k = 0; k < 3; k++) {
+          if (Math.random() < 0.72) {
             const px = hx + (Math.random() - 0.5) * 6.2;
             const pz = hz + (Math.random() - 0.5) * 4.8;
-            this.rushFx.spawn('pebble', V3(px, 0.08 + Math.random() * 0.25, pz), 1.8 + Math.random() * 2.0, 0.85 + Math.random() * 0.65);
+            this.rushFx.spawn('pebble', V3(px, 0.08 + Math.random() * 0.25, pz), 1.8 + Math.random() * 2.0, 0.85 + Math.random() * 0.5);
           }
           for (let k = 0; k < 3; k++) {
             const ang = Math.random() * Math.PI * 2;
