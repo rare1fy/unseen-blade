@@ -18,6 +18,9 @@ import {
   applyBreathOverlay,
   createZeroPose,
   sampleCineTrack,
+  CHASE_PUSHOFF_TRACK,
+  CHASE_SPRINT_TRACK,
+  CHASE_SKID_TURN_TRACK,
   type CinePose,
   type CineTrack,
 } from './cineActing';
@@ -876,36 +879,19 @@ export class BaimenQteChoreo {
     dt: number,
     hero: BattleActor | null,
     boss: BattleActor | null,
-    heroRoute: { x: number; y: number; z: number; yaw: number },
+    heroRoute: { x: number; y: number; z: number; yaw: number; speed?: number; dist?: number; curv?: number; airborne?: boolean },
     bossRoute: { x: number; y: number; z: number; yaw: number },
-    opts: { frozen?: boolean; qteActive?: boolean } = {},
+    opts: { frozen?: boolean; qteActive?: boolean; shiftDur?: number } = {},
   ) {
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
 
+    const shiftDur = opts.shiftDur ?? 23.45;
     const heroWorldPos = V3(heroRoute.x, heroRoute.y, heroRoute.z);
     this.updateProjectiles(t, dt, heroWorldPos);
 
-    // Trigger visual Beat 3 blade arc + needle shatter automatically during frozen inspection or non-QTE preview
-    if (!opts.qteActive && t >= 6.62 && !this.beat3Shattered) {
-      this.fireBeat3NeedleShatter(hero, heroWorldPos);
-    }
-    if (!opts.qteActive && t >= 8.82 && !this.beat4SlashFired) {
-      this.fireBeat4WaveSplitSlash(hero, heroWorldPos);
-    }
-
-    // Beat 1 low wet-brick sprint spray wake (clean silhouette, no stacked spheres!)
-    if (t >= 2.62 && t <= 3.28 && this.outcomes.beat1Hit !== false) {
-      this.beat1AfterimageT -= dt;
-      if (this.beat1AfterimageT <= 0 && hero) {
-        this.beat1AfterimageT = 0.16;
-        this.waterSplash.emitSplash(heroWorldPos.clone().add(V3(0.45, 0.08, 0)), {
-          count: 4, speed: 2.2, up: 2.0, spread: 0.25, waterY: 0.02, dirX: 1.8,
-        });
-      }
-    }
-
-    // Smooth exit blend over last 0.28s back into gameplay idle (zero pop!)
-    const exitWeight = t < 11.72 ? 1.0 : 1.0 - smooth((t - 11.72) / 0.28);
+    // Smooth exit blend over last 0.35s back into gameplay idle (zero pop!)
+    const exitStart = shiftDur - 0.35;
+    const exitWeight = t < exitStart ? 1.0 : 1.0 - smooth((t - exitStart) / 0.35);
 
     // 1) In frozen inspection mode (where hero.scriptPose might not run after freeze), apply hero pose immediately;
     //    during live playback, applyHeroFrame() runs right after hero.a.update(dt) so heroCtrl updates exactly once/frame!
@@ -919,15 +905,21 @@ export class BaimenQteChoreo {
   }
 
   /** Called from host.setHeroScriptPose right after hero.a.update(dt) so CineActing owns hero bones cleanly. */
-  applyHeroFrame(t: number, hero: BattleActor, heroRoute: { x: number; y: number; z: number; yaw: number }) {
-    const exitWeight = t < 11.72 ? 1.0 : 1.0 - smooth((t - 11.72) / 0.28);
+  applyHeroFrame(
+    t: number,
+    hero: BattleActor,
+    heroRoute: { x: number; y: number; z: number; yaw: number; speed?: number; dist?: number; curv?: number; airborne?: boolean },
+    shiftDur = 23.45,
+  ) {
+    const exitStart = shiftDur - 0.35;
+    const exitWeight = t < exitStart ? 1.0 : 1.0 - smooth((t - exitStart) / 0.35);
     this.applyHeroPose(t, hero, heroRoute, exitWeight);
   }
 
   private applyHeroPose(
     t: number,
     hero: BattleActor,
-    r: { x: number; y: number; z: number; yaw: number },
+    r: { x: number; y: number; z: number; yaw: number; speed?: number; dist?: number; curv?: number; airborne?: boolean },
     exitWeight: number,
   ) {
     // Guarantee clean un-squashed visible transform (clears any leftover pre-setpiece combat squash/off/act!)
@@ -937,46 +929,43 @@ export class BaimenQteChoreo {
     hero.root.visible = true;
     hero.home.set(r.x, 0, r.z);
     hero.root.position.set(r.x, 0, r.z);
-    let clipId = 'sprint';
-    let blendDur = 0.08;
-    let airborne = false;
+
+    const spd = r.speed ?? 0;
+    const dist = r.dist ?? 0;
+    const curv = r.curv ?? 0;
+    const airborne = !!r.airborne;
+    let clipId = 'chase_sprint';
+    let blendDur = 0.07;
 
     if (this.hurtTimer > 0) {
       clipId = 'hurt';
       blendDur = 0.05;
       const u = 1.0 - this.hurtTimer / this.hurtDur;
       sampleCineTrack(hero, HERO_HURT_TRACK, u, this.workHeroPose);
-    } else if (t < 1.50) {
-      clipId = 'omen';
-      sampleCineTrack(hero, HERO_OMEN_TRACK, clamp01(t / 1.50), this.workHeroPose);
-    } else if (t >= 2.45 && t < 3.40) {
-      clipId = 'beat1_dash';
-      blendDur = 0.06;
-      sampleCineTrack(hero, HERO_DASH_TRACK, clamp01((t - 2.45) / 0.95), this.workHeroPose);
-    } else if (t >= 4.45 && t < 5.65) {
-      clipId = 'beat2_jump';
-      blendDur = 0.06;
-      airborne = t >= 4.62 && t <= 5.24;
-      sampleCineTrack(hero, HERO_JUMP_TRACK, clamp01((t - 4.45) / 1.20), this.workHeroPose);
-    } else if (t >= 6.42 && t < 7.65) {
-      clipId = 'beat3_sweep';
-      blendDur = 0.05;
-      sampleCineTrack(hero, HERO_SWEEP_TRACK, clamp01((t - 6.42) / 1.23), this.workHeroPose);
-      if (t >= 6.56 && t <= 7.05 && !this.beat3SlashFired) {
-        this.beat3SlashFired = true;
-      }
-    } else if (t >= 7.65 && t < 8.80) {
-      clipId = 'beat4_charge';
+    } else if (t < 1.45) {
+      clipId = 'chase_pushoff';
       blendDur = 0.08;
-      sampleCineTrack(hero, HERO_CHARGE_TRACK, clamp01((t - 7.65) / 1.15), this.workHeroPose);
-    } else if (t >= 8.80) {
+      // Hold attentive listening 0..0.85s, then crouch coil & explosive push-off 0.85..1.45s
+      const u = t < 0.85 ? (t / 0.85) * 0.25 : 0.25 + ((t - 0.85) / 0.60) * 0.75;
+      sampleCineTrack(hero, CHASE_PUSHOFF_TRACK, clamp01(u), this.workHeroPose);
+    } else if (t < 18.85) {
+      clipId = 'chase_sprint';
+      blendDur = 0.06;
+      // Zero foot slip: stride phase strictly coupled to cumulative horizontal distance traveled (~2.30 m per 2-step cycle!)
+      const strideU = ((dist / 2.30) % 1.0 + 1.0) % 1.0;
+      sampleCineTrack(hero, CHASE_SPRINT_TRACK, strideU, this.workHeroPose);
+      // Natural athletic bank into perimeter turns (inward roll proportional to signed curvature * speed)
+      const bankRoll = Math.max(-0.24, Math.min(0.24, -curv * spd * 0.028));
+      this.workHeroPose.bodyRot[2] += bankRoll;
+      this.workHeroPose.rot.spine[2] += bankRoll * 0.45;
+    } else if (t < 19.60) {
+      clipId = 'chase_skid_turn';
+      blendDur = 0.06;
+      sampleCineTrack(hero, CHASE_SKID_TURN_TRACK, clamp01((t - 18.85) / 0.75), this.workHeroPose);
+    } else {
       clipId = 'beat4_split';
       blendDur = 0.04;
-      sampleCineTrack(hero, HERO_SPLIT_IAI_TRACK, clamp01((t - 8.80) / 1.35), this.workHeroPose);
-    } else {
-      clipId = 'sprint';
-      const u = (t * 1.95) % 1.0;
-      sampleCineTrack(hero, HERO_SPRINT_TRACK, u, this.workHeroPose);
+      sampleCineTrack(hero, HERO_SPLIT_IAI_TRACK, clamp01((t - 19.60) / 1.55), this.workHeroPose);
     }
 
     // Route elevation + yaw always respected cleanly
@@ -984,23 +973,27 @@ export class BaimenQteChoreo {
     this.workHeroPose.yaw = r.yaw;
 
     // Living breath & subtle post-slash blade micro-tremor so freeze frame stays alive!
-    const bladeTremor = t >= 8.85 && t <= 10.6 ? Math.max(0, 0.028 * (1 - (t - 8.85) / 1.75)) : 0;
+    const bladeTremor = t >= 19.65 && t <= 22.0 ? Math.max(0, 0.028 * (1 - (t - 19.65) / 2.35)) : 0;
     applyBreathOverlay(this.workHeroPose, t, {
-      amp: t >= 9.6 ? 1.15 : 0.72,
+      amp: t >= 21.0 ? 1.15 : 0.65,
       bladeTremor,
-      sway: t >= 9.8 ? 0.25 : 0,
+      sway: t >= 21.2 ? 0.24 : 0,
     });
 
-    // Cold flood-wind blowing East -> West (-X) drives realistic ribbon & hair lag!
-    const gust = t >= 1.65 && t <= 9.8 ? 1.55 : 0.75;
+    // Relative airflow directly opposite running velocity + ambient cold flood wind -> ribbons stream taut behind her at all headings!
+    const vx = Math.sin(r.yaw) * spd;
+    const vz = Math.cos(r.yaw) * spd;
+    const gust = t >= 1.50 && t <= 21.3 ? 1.45 : 0.75;
+    const windX = -vx * 1.15 - 2.6 * gust;
+    const windZ = -vz * 1.15 + 0.6 * gust;
     this.heroCtrl.apply(hero, clipId, this.workHeroPose, t, {
       blendDur,
       exitWeight,
       clothEnv: {
-        wind: V3(-5.8 * gust, 0.25, 0.9 * gust),
-        updraft: airborne ? 1.4 : (t >= 8.80 && t <= 9.60 ? 2.4 : 0.2),
+        wind: V3(windX, 0.20 + Math.min(0.45, spd * 0.05), windZ),
+        updraft: airborne ? 1.6 : (t >= 19.60 && t <= 20.50 ? 2.4 : 0.2),
         airborne,
-        gustAmp: gust,
+        gustAmp: gust + spd * 0.12,
       },
     });
   }
@@ -1020,40 +1013,41 @@ export class BaimenQteChoreo {
     let clipId = 'boss_flick';
     let blendDur = 0.09;
 
-    if (t < 1.65) {
+    if (t < 1.60) {
       clipId = 'boss_flick';
-      sampleCineTrack(boss, BOSS_FLICK_TRACK, clamp01(t / 1.65), this.workBossPose);
-    } else if (t < 4.40) {
+      sampleCineTrack(boss, BOSS_FLICK_TRACK, clamp01(t / 1.60), this.workBossPose);
+    } else if (t < 8.10) {
       clipId = 'boss_glide';
-      // Poised assassin glide along north rim keeping boots safely inside robe!
-      sampleCineTrack(boss, BOSS_FLICK_TRACK, 0.85, this.workBossPose);
-      this.workBossPose.rot.spine[0] = 0.14;
-      this.workBossPose.rot.chest[0] = 0.12;
-    } else if (t < 7.05) {
+      // Poised parallel chase glide along White Gate Tower podium (boots strictly inside long robe!)
+      sampleCineTrack(boss, BOSS_FLICK_TRACK, 0.82, this.workBossPose);
+      this.workBossPose.rot.spine[0] = 0.16;
+      this.workBossPose.rot.chest[0] = 0.14;
+      this.workBossPose.rot.armR[0] = -0.58 + Math.sin(t * 4.2) * 0.18;
+    } else if (t < 12.20) {
       clipId = 'boss_fan';
-      const u = t < 5.70 ? 0.0 : clamp01((t - 5.70) / 1.15);
+      const u = clamp01((t - 8.10) / 1.35);
       sampleCineTrack(boss, BOSS_FAN_TRACK, u, this.workBossPose);
-    } else if (t < 8.80) {
+    } else if (t < 19.60) {
       clipId = 'boss_lunge';
-      blendDur = 0.07;
-      sampleCineTrack(boss, BOSS_LUNGE_TRACK, clamp01((t - 7.05) / 1.75), this.workBossPose);
+      blendDur = 0.08;
+      sampleCineTrack(boss, BOSS_LUNGE_TRACK, clamp01((t - 15.5) / 4.10), this.workBossPose);
     } else {
       clipId = 'boss_standoff';
       blendDur = 0.06;
-      sampleCineTrack(boss, BOSS_STANDOFF_TRACK, clamp01((t - 8.80) / 1.35), this.workBossPose);
+      sampleCineTrack(boss, BOSS_STANDOFF_TRACK, clamp01((t - 19.60) / 1.55), this.workBossPose);
     }
 
     this.workBossPose.yaw = r.yaw;
-    applyBreathOverlay(this.workBossPose, t + 1.1, { amp: 0.9, sway: t >= 9.6 ? 0.20 : 0 });
+    applyBreathOverlay(this.workBossPose, t + 1.1, { amp: 0.9, sway: t >= 21.1 ? 0.20 : 0 });
 
-    const gust = t >= 1.65 && t <= 9.8 ? 1.45 : 0.7;
+    const gust = t >= 1.55 && t <= 21.3 ? 1.45 : 0.7;
     this.bossCtrl.apply(boss, clipId, this.workBossPose, t, {
       blendDur,
       exitWeight,
       clothEnv: {
-        wind: V3(-5.2 * gust, 0.2, 1.2 * gust),
-        updraft: t >= 7.05 && t <= 8.80 ? 1.8 : 0.3,
-        airborne: t >= 7.05 && t <= 8.65,
+        wind: V3(-4.8 * gust, 0.2, 1.2 * gust),
+        updraft: t >= 15.5 && t <= 19.6 ? 1.8 : 0.3,
+        airborne: t >= 15.5 && t <= 19.5,
         gustAmp: gust,
       },
     });

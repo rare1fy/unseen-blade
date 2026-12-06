@@ -1430,3 +1430,177 @@ export class CineActorController {
     }
   }
 }
+
+// ================================================================== Reusable High-Speed Chase Locomotion Tracks (6 Acting Rules)
+// Shared across boss chase setpieces (White Gate Tower & subsequent arenas):
+//   - Deep athletic forward lean, full stride matched to horizontal speed (stridePhase = dist / 2.25m -> zero foot slip!),
+//   - Free arm driving forcefully, blade trailing streamlined behind right hip,
+//   - Anticipation, kinematic wave stagger, grounded 2-bone foot IK, and clean seamless loop boundaries.
+
+/** Explosive crouch-and-push-off launch from listening stance into full sprint (0 -> 1). */
+export const CHASE_PUSHOFF_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.024, head: -0.022, armL: 0.036, armR: 0.042, foreL: 0.058, foreR: 0.068 },
+  keys: [
+    {
+      t: 0.0, // Alert listening stance: head turns sharply toward threat before torso follows
+      pose: {
+        ground: { hipDrop: 0.16, hipZ: -0.02, footLZ: 0.24, footRZ: -0.22, splayL: 0.08, splayR: -0.08 },
+        rot: {
+          hips: [0.06, 0.22, 0], spine: [0.10, 0.24, 0], chest: [0.08, 0.28, 0], head: [-0.06, 0.62, 0],
+          armL: [0.22, 0.12, 0.22], foreL: [-0.56, 0, 0],
+          armR: [0.28, -0.18, -0.22], foreR: [-0.42, 0, 0],
+        },
+        bladeAim: [-0.40, -0.28, 0.12],
+      },
+    },
+    {
+      t: 0.42, // Anticipation coil: deep drop, rear heel lifts, front foot plants hard
+      pose: {
+        ground: { hipDrop: 0.34, hipZ: 0.08, footLZ: 0.34, footRZ: -0.36, toeR: 0.48 },
+        rot: {
+          hips: [0.26, -0.18, 0.03], spine: [0.34, 0.12, -0.02], chest: [0.28, 0.14, -0.03], head: [-0.26, 0.18, 0],
+          armL: [0.64, 0.18, 0.28], foreL: [-1.18, 0, 0],
+          armR: [0.84, -0.22, -0.28], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.84, -0.24, 0.10],
+      },
+    },
+    {
+      t: 0.72, // Explosive rear-leg drive: body pitches into full horizontal thrust!
+      pose: {
+        ground: { hipDrop: 0.30, hipZ: 0.18, footLZ: 0.48, footRZ: -0.52, liftR: 0.18, toeR: 0.62 },
+        rot: {
+          hips: [0.32, -0.24, 0.05], spine: [0.40, 0.18, -0.04], chest: [0.32, 0.22, -0.04], head: [-0.34, -0.04, 0],
+          armL: [-0.68, 0.18, 0.30], foreL: [-1.06, 0, 0],
+          armR: [1.06, -0.24, -0.32], foreR: [-0.24, 0, 0],
+        },
+        bladeAim: [-1.04, -0.16, 0.08],
+      },
+    },
+    {
+      t: 1.0, // Seamless entry into CHASE_SPRINT_TRACK t = 0.0
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.14, footLZ: 0.50, footRZ: -0.46, liftL: 0.02, liftR: 0.22, toeR: 0.54 },
+        rot: {
+          hips: [0.26, -0.24, 0.05], spine: [0.34, 0.18, -0.04], chest: [0.28, 0.22, -0.04], head: [-0.28, -0.05, 0],
+          armL: [-0.66, 0.16, 0.28], foreL: [-1.18, 0, 0],
+          armR: [0.98, -0.20, -0.28], foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.96, -0.18, 0.10],
+      },
+    },
+  ],
+};
+
+/**
+ * Full-speed athletic sprint cycle (u in 0..1 = 2 full strides, ~2.30 m per cycle; drive u = (dist / 2.30) % 1 for zero foot slip!).
+ * Deeper forward pitch, bigger stride reach, forceful left-arm pump, katana swept low and streamlined behind right hip.
+ */
+export const CHASE_SPRINT_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.022, head: 0.036, armL: 0.036, armR: 0.038, foreL: 0.060, foreR: 0.064 },
+  keys: [
+    {
+      t: 0.0, // Left foot strike / right leg extended back at full push-off
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.14, footLZ: 0.50, footRZ: -0.46, liftL: 0.02, liftR: 0.22, toeR: 0.54 },
+        rot: {
+          hips: [0.26, -0.24, 0.05], spine: [0.34, 0.18, -0.04], chest: [0.28, 0.22, -0.04], head: [-0.28, -0.05, 0],
+          armL: [-0.66, 0.16, 0.28], foreL: [-1.18, 0, 0],
+          armR: [0.98, -0.20, -0.28], foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.96, -0.18, 0.10],
+      },
+    },
+    {
+      t: 0.25, // Left mid-stance absorption & right knee high recovery drive
+      pose: {
+        ground: { hipDrop: 0.21, hipZ: 0.16, footLZ: 0.04, footRZ: 0.12, liftL: 0.0, liftR: 0.34, toeL: 0.18 },
+        rot: {
+          hips: [0.22, 0.0, 0.01], spine: [0.30, 0.0, 0], chest: [0.24, 0.0, 0], head: [-0.22, 0.02, 0],
+          armL: [0.18, 0.14, 0.26], foreL: [-1.04, 0, 0],
+          armR: [0.84, -0.20, -0.26], foreR: [-0.34, 0, 0],
+        },
+        bladeAim: [-0.88, -0.24, 0.10],
+      },
+    },
+    {
+      t: 0.50, // Right foot strike / left leg extended back at full push-off
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.14, footLZ: -0.46, footRZ: 0.50, liftL: 0.22, liftR: 0.02, toeL: 0.54 },
+        rot: {
+          hips: [0.26, 0.24, -0.05], spine: [0.34, -0.18, 0.04], chest: [0.28, -0.22, 0.04], head: [-0.28, 0.06, 0],
+          armL: [0.84, 0.18, 0.32], foreL: [-1.24, 0, 0],
+          armR: [0.76, -0.24, -0.28], foreR: [-0.38, 0, 0],
+        },
+        bladeAim: [-0.82, -0.28, 0.12],
+      },
+    },
+    {
+      t: 0.75, // Right mid-stance absorption & left knee high recovery drive
+      pose: {
+        ground: { hipDrop: 0.21, hipZ: 0.16, footLZ: 0.12, footRZ: 0.04, liftL: 0.34, liftR: 0.0, toeR: 0.18 },
+        rot: {
+          hips: [0.22, 0.0, -0.01], spine: [0.30, 0.0, 0], chest: [0.24, 0.0, 0], head: [-0.22, -0.02, 0],
+          armL: [0.14, 0.14, 0.26], foreL: [-1.02, 0, 0],
+          armR: [0.90, -0.20, -0.26], foreR: [-0.32, 0, 0],
+        },
+        bladeAim: [-0.90, -0.22, 0.10],
+      },
+    },
+    {
+      t: 1.0, // Exact match to t = 0.0 for seamless looping
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.14, footLZ: 0.50, footRZ: -0.46, liftL: 0.02, liftR: 0.22, toeR: 0.54 },
+        rot: {
+          hips: [0.26, -0.24, 0.05], spine: [0.34, 0.18, -0.04], chest: [0.28, 0.22, -0.04], head: [-0.28, -0.05, 0],
+          armL: [-0.66, 0.16, 0.28], foreL: [-1.18, 0, 0],
+          armR: [0.98, -0.20, -0.28], foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.96, -0.18, 0.10],
+      },
+    },
+  ],
+};
+
+/** Hard heel-plant skid-stop & sharp pivot into low ready/藏锋 stance (used arriving onto Drum Dais!). */
+export const CHASE_SKID_TURN_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.028, head: -0.02, armL: 0.042, armR: 0.045, foreL: 0.068, foreR: 0.074 },
+  keys: [
+    {
+      t: 0.0, // Hard forward plant digging heels into wet stone
+      pose: {
+        ground: { hipDrop: 0.36, hipZ: -0.08, footLZ: 0.48, footRZ: -0.34, splayL: 0.14, splayR: -0.12 },
+        rot: {
+          hips: [0.14, -0.22, -0.08], spine: [0.08, -0.16, -0.06], chest: [0.06, -0.12, -0.06], head: [-0.08, 0.28, 0],
+          armL: [-0.42, 0.26, 0.54], foreL: [-0.82, 0, 0],
+          armR: [0.68, -0.28, -0.42], foreR: [-0.48, 0, 0],
+        },
+        bladeAim: [-0.72, -0.36, 0.18],
+      },
+    },
+    {
+      t: 0.45, // Deep hip-drop absorption pivoting torso toward incoming threat
+      pose: {
+        ground: { hipDrop: 0.40, hipZ: -0.04, footLZ: 0.40, footRZ: -0.38, splayL: 0.16, splayR: -0.14, toeR: 0.24 },
+        rot: {
+          hips: [0.24, 0.36, 0], spine: [0.28, 0.28, 0], chest: [0.22, 0.32, 0], head: [-0.22, -0.34, 0],
+          armL: [-0.24, 0.48, 0.24], foreL: [-1.06, 0, 0],
+          armR: [0.04, 0.68, -0.18], foreR: [-0.94, 0, 0],
+        },
+        bladeAim: [-0.26, 1.38, -0.20],
+      },
+    },
+    {
+      t: 1.0, // Settled coiled 藏锋 crouch ready for Beat 4
+      pose: {
+        ground: { hipDrop: 0.38, hipZ: -0.05, footLZ: 0.44, footRZ: -0.40, splayL: 0.17, splayR: -0.15, toeR: 0.26 },
+        rot: {
+          hips: [0.26, 0.52, 0], spine: [0.30, 0.38, 0], chest: [0.24, 0.42, 0], head: [-0.26, -0.50, 0],
+          armL: [-0.36, 0.62, 0.16], foreL: [-1.22, 0, 0],
+          armR: [-0.20, 0.92, -0.13], foreR: [-1.18, 0, 0],
+        },
+        bladeAim: [-0.20, 1.72, -0.24],
+      },
+    },
+  ],
+};

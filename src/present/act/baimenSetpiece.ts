@@ -52,9 +52,11 @@ const DRUM_POS = new THREE.Vector3(-7.8, 0, 0.2);
 // Destructible Frozen Sluice Ice-Dam guards the NE spillway mouth (c17..18, r0..1)
 const DAM_POS = new THREE.Vector3(14.5, 0, -16.4);
 
-const SHIFT_DUR = 12.0;
-const WAVE_T_START = 1.65;
-const WAVE_T_END = 10.60;
+const SHIFT_DUR = 23.45;
+const WAVE_T_START = 1.55;
+const WAVE_T_END = 22.35;
+const FREEZE_T_START = 21.35;
+const FREEZE_T_END = 22.45;
 
 export interface BaimenHost {
   root: THREE.Object3D;
@@ -314,97 +316,272 @@ export interface RouteSample {
   y: number;
   z: number;
   yaw: number;
+  speed: number;
+  dist: number;
+  curv: number;
+  airborne: boolean;
 }
 
-/** Deterministic East -> West hero chase route along z ≈ 1.65 (all stops on real dry tiles or Floe #2!). */
+// ================================================================== Arc-Length Parameterized 23.45s Perimeter Chase Route (~145.7m)
+// Full counter-clockwise wall-top loop: South Apron -> SE -> East Parapet (South->North) -> NE Corner Slide ->
+// North Parapet & White Gate Tower Front (East->West) -> NW Corner Breach Leap -> West Rampart (North->South) ->
+// SW Bend & South Apron -> Two Drifting Bricks -> Central Drum Dais Standoff!
+// Every single point maintains >= 1.13m clearance from all `#` masonry walls and the War Drum.
+const CHASE_WP: ReadonlyArray<readonly [number, number, string]> = [
+  [  4.6,  13.6, 'omen_start'],
+  [  7.6,  12.8, 'pushoff'],
+  [ 10.6,  10.2, 'se_turn_clear'],
+  [ 12.2,   7.2, 'se_exit_clear'],
+  [ 16.0,   4.4, 'east_entry'],
+  [ 16.6,   0.0, 'east_boulder_in'],
+  [ 14.8,  -3.6, 'east_boulder_dodge'],
+  [ 16.6,  -7.6, 'east_slabs_1'],
+  [ 16.4, -11.4, 'east_slabs_2'],
+  [ 15.2, -14.6, 'beat1_ne_slide_in'],   // ★ Beat 1 DASH (t = 5.05s)
+  [ 10.0, -15.8, 'beat1_ne_slide_out'],  // Slide exit (t = 5.75s)
+  [  6.6, -12.8, 'north_east_curve'],
+  [  6.2,  -5.8, 'north_tower_east'],
+  [  3.2,  -4.4, 'north_needles_1'],
+  [  0.4,  -6.4, 'north_needles_2'],
+  [ -2.0,  -5.8, 'beat2_slash'],         // ★ Beat 2 SLASH (t = 8.45s, White Gate Tower dead center behind!)
+  [ -6.0,  -4.6, 'north_vault_beam'],
+  [ -9.6,  -6.8, 'nw_tower_west'],
+  [-10.2, -12.8, 'nw_parapet_in'],
+  [-11.4, -16.0, 'beat3_nw_takeoff'],    // ★ Beat 3 JUMP (t = 10.85s, NW breach lip!)
+  [-14.8, -16.2, 'beat3_floe_land'],     // Rising floe dip (t = 11.35s)
+  [-17.4, -13.6, 'west_rampart_in'],     // West rampart landing (t = 11.85s)
+  [-17.4,  -8.2, 'west_run_1'],
+  [-17.4,  -2.4, 'west_run_2'],
+  [-15.6,   2.2, 'west_bricks_thread'],
+  [-16.8,   6.2, 'west_roll_land'],
+  [-11.4,   7.8, 'sw_turn_clear'],
+  [ -9.8,  11.8, 'sw_exit_clear'],
+  [ -5.2,  14.2, 'south_return_1'],
+  [  0.8,  13.4, 'south_return_2'],
+  [  4.0,   9.6, 'dais_approach'],       // Turn onto drifting bricks (t = 17.65s)
+  [  2.2,   6.0, 'dais_brick_1'],
+  [  0.0,   3.6, 'dais_brick_2'],
+  [ -2.20,  1.95, 'dais_plant'],         // Plant & skid-turn East (t = 18.85s)
+  [ -1.95,  1.95, 'dais_final'],         // Final dry Drum Dais standoff
+];
+
+interface ChaseSplineSample {
+  x: number;
+  z: number;
+  s: number;
+  yaw: number;
+  curv: number;
+}
+
+const CHASE_SPLINE: ChaseSplineSample[] = [];
+const CHASE_TAG_S: Record<string, number> = {};
+
+(function buildChaseSpline() {
+  const steps = 16;
+  const raw: Array<{ x: number; z: number }> = [];
+  const n = CHASE_WP.length;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = CHASE_WP[Math.max(0, i - 1)];
+    const p1 = CHASE_WP[i];
+    const p2 = CHASE_WP[i + 1];
+    const p3 = CHASE_WP[Math.min(n - 1, i + 2)];
+    for (let k = 0; k < steps; k++) {
+      const u = k / steps;
+      const u2 = u * u, u3 = u2 * u;
+      const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * u + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * u2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * u3);
+      const z = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * u + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * u2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * u3);
+      raw.push({ x, z });
+    }
+  }
+  raw.push({ x: CHASE_WP[n - 1][0], z: CHASE_WP[n - 1][1] });
+
+  const cum: number[] = [0];
+  for (let i = 1; i < raw.length; i++) {
+    cum.push(cum[i - 1] + Math.hypot(raw[i].x - raw[i - 1].x, raw[i].z - raw[i - 1].z));
+  }
+  for (let i = 0; i < n; i++) {
+    const idx = Math.min(raw.length - 1, i * steps);
+    CHASE_TAG_S[CHASE_WP[i][2]] = cum[idx];
+  }
+
+  const wrapAng = (a: number) => {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  };
+  const yaws: number[] = new Array(raw.length);
+  for (let i = 0; i < raw.length; i++) {
+    const a = raw[Math.max(0, i - 2)];
+    const b = raw[Math.min(raw.length - 1, i + 2)];
+    yaws[i] = Math.atan2(b.x - a.x, b.z - a.z);
+  }
+  for (let i = 0; i < raw.length; i++) {
+    const i0 = Math.max(0, i - 4);
+    const i1 = Math.min(raw.length - 1, i + 4);
+    const ds = Math.max(0.15, cum[i1] - cum[i0]);
+    const dy = wrapAng(yaws[i1] - yaws[i0]);
+    CHASE_SPLINE.push({
+      x: raw[i].x,
+      z: raw[i].z,
+      s: cum[i],
+      yaw: yaws[i],
+      curv: Math.max(-0.55, Math.min(0.55, dy / ds)),
+    });
+  }
+})();
+
+// Balanced time -> arc-length schedule: every running segment maintains 7.3..9.0 m/s!
+const CHASE_TS: ReadonlyArray<readonly [number, number]> = [
+  [ 0.00, 0.0],
+  [ 0.95, 0.0],
+  [ 1.45, CHASE_TAG_S.pushoff],
+  [ 5.05, CHASE_TAG_S.beat1_ne_slide_in],
+  [ 5.75, CHASE_TAG_S.beat1_ne_slide_out],
+  [ 8.45, CHASE_TAG_S.beat2_slash],
+  [10.85, CHASE_TAG_S.beat3_nw_takeoff],
+  [11.35, CHASE_TAG_S.beat3_floe_land],
+  [11.85, CHASE_TAG_S.west_rampart_in],
+  [17.65, CHASE_TAG_S.dais_approach],
+  [18.85, CHASE_TAG_S.dais_plant],
+  [19.60, CHASE_TAG_S.dais_plant],
+  [19.95, CHASE_TAG_S.dais_final],
+  [SHIFT_DUR, CHASE_TAG_S.dais_final],
+];
+
+function wrapAngle(a: number): number {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  return a + wrapAngle(b - a) * clamp01(t);
+}
+
+function evalArcSAndSpeed(t: number): { s: number; speed: number } {
+  const n = CHASE_TS.length;
+  if (t <= CHASE_TS[0][0]) return { s: CHASE_TS[0][1], speed: 0 };
+  if (t >= CHASE_TS[n - 1][0]) return { s: CHASE_TS[n - 1][1], speed: 0 };
+  let i = 0;
+  while (i < n - 2 && t > CHASE_TS[i + 1][0]) i++;
+  const [t0, s0] = CHASE_TS[i];
+  const [t1, s1] = CHASE_TS[i + 1];
+  const dt = Math.max(1e-4, t1 - t0);
+  const u = (t - t0) / dt;
+  const segV = (s1 - s0) / dt;
+  // Smooth ease-in during pushoff (0.95..1.45), smooth ease-out into skid plant (18.45..18.85), crisp linear speed elsewhere!
+  if (i === 1) {
+    // Push-off launch: accelerating smoothly from 0 to cruise speed (~8.5 m/s)
+    const ease = u * u * (2 - u);
+    const deriv = (4 * u - 3 * u * u) / dt;
+    return { s: s0 + (s1 - s0) * ease, speed: (s1 - s0) * deriv };
+  }
+  if (i === 11) {
+    // Beat 4 half-step lunge
+    const ease = smooth(u);
+    const deriv = (6 * u * (1 - u)) / dt;
+    return { s: s0 + (s1 - s0) * ease, speed: (s1 - s0) * deriv };
+  }
+  return { s: s0 + (s1 - s0) * u, speed: segV };
+}
+
+function sampleSplineAtS(s: number): ChaseSplineSample {
+  const n = CHASE_SPLINE.length;
+  if (s <= 0) return CHASE_SPLINE[0];
+  if (s >= CHASE_SPLINE[n - 1].s) return CHASE_SPLINE[n - 1];
+  let lo = 0, hi = n - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (CHASE_SPLINE[mid].s <= s) lo = mid; else hi = mid;
+  }
+  const a = CHASE_SPLINE[lo];
+  const b = CHASE_SPLINE[hi];
+  const u = (s - a.s) / Math.max(1e-5, b.s - a.s);
+  return {
+    x: lerp(a.x, b.x, u),
+    z: lerp(a.z, b.z, u),
+    s,
+    yaw: lerpAngle(a.yaw, b.yaw, u),
+    curv: lerp(a.curv, b.curv, u),
+  };
+}
+
+/** Deterministic 23.45s high-speed perimeter chase route (~145.7m, >=7.3 m/s throughout run, zero foot slip!). */
 function evalHeroRoute(t: number): RouteSample {
-  // 0.00..1.50: Omen — on East Rampart (12.4 -> 10.6), turning West
-  if (t < 1.50) {
-    const u = smooth(t / 1.50);
-    return { x: lerp(12.4, 10.6, u), y: 0, z: 1.55, yaw: -Math.PI * 0.5 };
+  const { s, speed } = evalArcSAndSpeed(t);
+  const sp = sampleSplineAtS(s);
+
+  // Vertical hop arcs: NW corner breach leap + floe rebound (10.85..11.85s) & two drifting bricks onto Drum Dais (17.70..18.85s)
+  let y = 0;
+  let airborne = false;
+  if (t >= 10.85 && t < 11.35) {
+    const u = (t - 10.85) / 0.50;
+    y = Math.sin(u * Math.PI) * 1.15;
+    airborne = u > 0.08 && u < 0.92;
+  } else if (t >= 11.35 && t < 11.85) {
+    const u = (t - 11.35) / 0.50;
+    y = u < 0.16 ? -0.14 * Math.sin((u / 0.16) * Math.PI) : Math.sin(((u - 0.16) / 0.84) * Math.PI) * 0.92;
+    airborne = u > 0.22 && u < 0.92;
+  } else if (t >= 17.75 && t < 18.25) {
+    const u = (t - 17.75) / 0.50;
+    y = Math.sin(u * Math.PI) * 0.68;
+    airborne = u > 0.12 && u < 0.88;
+  } else if (t >= 18.30 && t < 18.82) {
+    const u = (t - 18.30) / 0.52;
+    y = Math.sin(u * Math.PI) * 0.82;
+    airborne = u > 0.12 && u < 0.88;
   }
-  // 1.50..2.60: Sprint West along East Rampart (10.6 -> 9.0)
-  if (t < 2.60) {
-    const u = (t - 1.50) / 1.10;
-    return { x: lerp(10.6, 9.0, u), y: 0, z: lerp(1.55, 1.85, u), yaw: -Math.PI * 0.5 };
+
+  // Omen faces NE Ice-Dam (~2.8 rad) -> pivots smoothly into sprint; Drum Dais skid-turns East (+PI/2 - 0.16)!
+  let yaw = sp.yaw;
+  if (t < 1.15) {
+    const damYaw = Math.atan2(DAM_POS.x - sp.x, DAM_POS.z - sp.z);
+    yaw = t < 0.75 ? damYaw : lerpAngle(damYaw, sp.yaw, smooth((t - 0.75) / 0.40));
+  } else if (t >= 18.85) {
+    const endYaw = Math.PI * 0.5 - 0.16;
+    yaw = t < 19.35 ? lerpAngle(sp.yaw, endYaw, smooth((t - 18.85) / 0.50)) : endYaw;
   }
-  // 2.60..3.40: Beat 1 (Dash burst) — low sprint surge across East Rampart to East Channel lip (9.0 -> 7.0)
-  if (t < 3.40) {
-    const u = smooth((t - 2.60) / 0.80);
-    return { x: lerp(9.0, 7.0, u), y: 0, z: 1.90, yaw: -Math.PI * 0.5 };
-  }
-  // 3.40..4.60: Approach East Channel edge (7.0 -> 6.55) as channel washes out ahead
-  if (t < 4.60) {
-    const u = (t - 3.40) / 1.20;
-    return { x: lerp(7.0, 6.55, u), y: 0, z: 1.96, yaw: -Math.PI * 0.5 };
-  }
-  // 4.60..5.25: Beat 2 (Jump) — vault onto Floe #2 (4.90, 1.96)
-  if (t < 5.25) {
-    const u = clamp01((t - 4.60) / 0.65);
-    const arcY = Math.sin(u * Math.PI) * 1.10;
-    return { x: lerp(6.55, 4.90, u), y: arcY, z: 1.96, yaw: -Math.PI * 0.5 };
-  }
-  // 5.25..5.65: Absorb dip on Floe #2 then spring off onto Central Drum Dais (4.90 -> 2.40)
-  if (t < 5.65) {
-    const u = clamp01((t - 5.25) / 0.40);
-    const hopY = u > 0.25 ? Math.sin(((u - 0.25) / 0.75) * Math.PI) * 0.62 : -0.18 * (1 - u / 0.25);
-    return { x: lerp(4.90, 2.40, smooth(u)), y: Math.max(0, hopY), z: 1.96, yaw: -Math.PI * 0.5 };
-  }
-  // 5.65..6.60: Run across Central Drum Dais in front of White Gate Tower (2.40 -> -0.20)
-  if (t < 6.60) {
-    const u = (t - 5.65) / 0.95;
-    return { x: lerp(2.40, -0.20, u), y: 0, z: 1.96, yaw: -Math.PI * 0.5 };
-  }
-  // 6.60..7.65: Beat 3 (Slash) — stride across Dais while sweeping ice needles (-0.20 -> -2.20)
-  if (t < 7.65) {
-    const u = smooth((t - 6.60) / 1.05);
-    return { x: lerp(-0.20, -2.20, u), y: 0, z: lerp(1.96, 1.95, u), yaw: -Math.PI * 0.5 };
-  }
-  // 7.65..8.80: Plant feet on Central Drum Dais & pivot to face East (+PI/2 - 0.16) for Beat 4
-  if (t < 8.80) {
-    const u = smooth((t - 7.65) / 0.55);
-    const yaw = lerp(-Math.PI * 0.5, Math.PI * 0.5 - 0.16, u);
-    return { x: -2.20, y: 0, z: 1.95, yaw };
-  }
-  // 8.80..9.60: Beat 4 (Hold-Release Wave Split) — crisp half-step lunge east & settle on dry Dais
-  if (t < 9.60) {
-    const u = smooth((t - 8.80) / 0.32);
-    return { x: lerp(-2.20, -1.95, u), y: 0, z: 1.95, yaw: Math.PI * 0.5 - 0.16 };
-  }
-  // 9.60..12.00: Hero Hold & smooth return to combat (dry Central Drum Dais!)
-  return { x: -1.95, y: 0, z: 1.95, yaw: Math.PI * 0.5 - 0.16 };
+
+  return { x: sp.x, y, z: sp.z, yaw, speed, dist: s, curv: sp.curv, airborne };
 }
 
-/** Deterministic Feng Han route during the 12s setpiece: starts on White Gate Tower Podium (>= 13m from hero, NEVER behind her!), ends on dry East edge of Central Drum Dais. */
+/** Deterministic Feng Han route during 23.45s chase: parallels Liu Bai along Tower Podium (>= 5.4m separation before Beat 4!), mounts flood crest on West leg, plunges onto dry Drum Dais! */
 function evalBossRoute(t: number): RouteSample {
-  // 0.00..1.65: Stands on East end of North-Center White Gate Tower Podium (3.2, -9.6) flicking silver needles NE into the NE Ice-Dam
+  // 0.00..1.65: Stands on East edge of White Gate Tower Podium (4.2, -10.8) flicking silver needles into NE Ice-Dam
   if (t < 1.65) {
-    return { x: 3.2, y: 0, z: -9.6, yaw: 2.11 };
+    return { x: 4.2, y: 0, z: -10.8, yaw: 2.02, speed: 0, dist: 0, curv: 0, airborne: false };
   }
-  // 1.65..4.40: Glides west along the White Gate Tower Podium (never within 11m of hero!)
-  if (t < 4.40) {
-    const u = smooth((t - 1.65) / 2.75);
-    return { x: lerp(3.2, -4.4, u), y: 0, z: lerp(-9.6, -8.8, u), yaw: lerp(-Math.PI * 0.5, 0.42, u) };
+  // 1.65..5.65: Moves along East-North Tower Podium watching her sprint up the East parapet
+  if (t < 5.65) {
+    const u = smooth((t - 1.65) / 4.00);
+    return { x: lerp(4.2, 4.6, u), y: 0, z: lerp(-10.8, -11.6, u), yaw: lerp(2.02, 1.35, u), speed: 0.4, dist: 0, curv: 0, airborne: false };
   }
-  // 4.40..7.05: Stands on Tower Podium flinging fan of ice needles at Beat 3 (t = 6.60)
-  if (t < 7.05) {
-    return { x: -4.4, y: 0, z: -8.8, yaw: 0.42 };
+  // 5.65..10.45: Runs parallel to Liu Bai across White Gate Tower Podium (z = -11.6, stops at x=-4.0 so >= 6.5m separation at NW turn!)
+  if (t < 10.45) {
+    const u = (t - 5.65) / 4.80;
+    const bx = lerp(4.6, -4.0, u);
+    return { x: bx, y: 0, z: -11.6, yaw: 0.25, speed: 1.8, dist: u * 8.6, curv: 0, airborne: false };
   }
-  // 7.05..8.80: Rides HIGH atop the stepped wave crest from off-screen East (+7.6) thrusting blade-first toward Central Drum Dais!
-  if (t < 8.80) {
-    const u = smooth((t - 7.05) / 1.75);
-    const x = lerp(7.6, 2.25, u);
-    const z = lerp(0.2, 0.95, u);
+  // 10.45..16.20: Bounds high onto the flood crest skirting East-Center toward Drum Dais (stays >= 6.5m away!)
+  if (t < 16.20) {
+    const u = smooth((t - 10.45) / 5.75);
+    return { x: lerp(-4.0, 8.6, u), y: 0.85 + Math.sin(u * Math.PI) * 0.45, z: lerp(-11.6, -1.2, u), yaw: 1.05, speed: 3.4, dist: 8.6 + u * 16.4, curv: 0, airborne: true };
+  }
+  // 16.20..19.60: Rides HIGH atop the converging flood wall crest plunging blade-first toward Central Drum Dais!
+  if (t < 19.60) {
+    const u = smooth((t - 16.20) / 3.40);
+    const x = lerp(8.6, 2.25, u);
+    const z = lerp(-1.2, 0.95, u);
     const y = Math.sin(u * Math.PI) * 0.95 + (1 - u) * 0.85;
-    return { x, y, z, yaw: -Math.PI * 0.5 + 0.22 };
+    return { x, y, z, yaw: -Math.PI * 0.5 + 0.22, speed: 2.2, dist: 35.4 + u * 7.0, curv: 0, airborne: true };
   }
-  // 8.80..9.55: Repelled by wave-splitting slash -> steps half a pace back onto dry East Central Drum Dais (+2.45, 0.85)
-  if (t < 9.55) {
-    const u = smooth((t - 8.80) / 0.45);
-    return { x: lerp(2.25, 2.45, u), y: 0, z: lerp(0.95, 0.85, u), yaw: -Math.PI * 0.5 + 0.22 };
+  // 19.60..20.45: Repelled by Beat 4 wave-split onto dry East edge of Central Drum Dais (+2.45, 0.85)
+  if (t < 20.45) {
+    const u = smooth((t - 19.60) / 0.85);
+    return { x: lerp(2.25, 2.45, u), y: 0, z: lerp(0.95, 0.85, u), yaw: -Math.PI * 0.5 + 0.22, speed: 0.3, dist: 42.4, curv: 0, airborne: false };
   }
-  // 9.55..12.00: Standoff on dry Central Drum Dais facing Liu Bai (~4.6m apart, both 100% dry!)
-  return { x: 2.45, y: 0, z: 0.85, yaw: -Math.PI * 0.5 + 0.22 };
+  // 20.45..23.45: Iconic standoff on dry Central Drum Dais facing Liu Bai (~4.6m apart, both 100% dry!)
+  return { x: 2.45, y: 0, z: 0.85, yaw: -Math.PI * 0.5 + 0.22, speed: 0, dist: 42.4, curv: 0, airborne: false };
 }
 
 export class BaimenSetpiece {
@@ -418,9 +595,10 @@ export class BaimenSetpiece {
   private choreo: BaimenQteChoreo;
   private flotsamBatch: DriftingBrickBatch;
   private towerDarkMask: VoxelBoxBatch;
+  private flybyPosts: VoxelBoxBatch;
   private flotsam: FloatingBrick[] = [];
-  private heroWaveObs: FloodWaveObstacle = { x: 12.4, z: 1.55, rx: 0.75, rz: 0.75 };
-  private bossWaveObs: FloodWaveObstacle = { x: 10.6, z: -4.8, rx: 0.85, rz: 0.85 };
+  private heroWaveObs: FloodWaveObstacle = { x: 4.6, z: 13.6, rx: 0.75, rz: 0.75 };
+  private bossWaveObs: FloodWaveObstacle = { x: 4.2, z: -10.8, rx: 0.85, rz: 0.85 };
   private towerGlowLight: THREE.PointLight;
   private staticSlabs: THREE.Mesh | null = null;
   private drumSolid: Solid;
@@ -433,8 +611,9 @@ export class BaimenSetpiece {
   readonly cineShot = new CineShotPlayer();
   readonly qte: SetpieceQteChain | null;
   private qteMode: SetpieceQteMode = null;
-  private camHeroAnchor = new THREE.Vector3(12.4, 0, 1.55);
+  private camHeroAnchor = new THREE.Vector3(4.6, 0, 13.6);
   private camJumpY = 0;
+  private lastHeroSample: RouteSample = evalHeroRoute(0);
   private pendingCameraCut = false;
   private frozenShiftT: number | null = null;
 
@@ -504,10 +683,13 @@ export class BaimenSetpiece {
     this.flotsamBatch.mesh.visible = false;
     this.initFlotsam();
 
-    // Cold unlit window/eave-lantern shutter overlay (1 draw call, visible ONLY during chase t < 9.82s!)
-    // Snaps OFF at Freeze Frame (t = 9.82s) so White Gate Tower's warm golden light ignites as the sole warm light!
+    // Cold unlit window/eave-lantern shutter overlay (1 draw call, visible ONLY during chase t < FREEZE_T_START!)
     this.towerDarkMask = this.buildTowerUnlitMask();
     this.towerDarkMask.mesh.visible = false;
+
+    // Slim foreground speed-flyby battlement posts / lantern poles / torn banners (1 draw call, visible ONLY on North side-tracking leg!)
+    this.flybyPosts = this.buildForegroundFlybyPosts();
+    this.flybyPosts.mesh.visible = false;
 
     this.towerGlowLight = new THREE.PointLight(0xffb848, 3.8, 16, 1.4);
     this.towerGlowLight.position.set(-2.0, 3.6, -11.4);
@@ -522,6 +704,7 @@ export class BaimenSetpiece {
       this.choreo.group,
       this.flotsamBatch.mesh,
       this.towerDarkMask.mesh,
+      this.flybyPosts.mesh,
       this.towerGlowLight,
     );
 
@@ -618,14 +801,147 @@ export class BaimenSetpiece {
     this.introActive = false;
   }
 
-  /** Build the continuous sideways East -> West tracking camera spline & CineLens timeline (12.0s). */
+  /** Continuous 3-angle follow-run camera (over-shoulder -> low slide -> side tracking -> NW ahead catch -> reverse front-facing -> climax 2-shot). */
+  private evalChaseCamFrame(t: number): { base: [number, number, number]; look: [number, number, number]; fov: number; roll: number } {
+    const hr = evalHeroRoute(t);
+    const sp = sampleSplineAtS(hr.dist);
+    const hx = hr.x, hy = hr.y, hz = hr.z;
+    const fwdX = Math.sin(sp.yaw), fwdZ = Math.cos(sp.yaw);
+    const rightX = -fwdZ, rightZ = fwdX;
+
+    // 1) Over-shoulder low rear-left (East sprint: NE Ice-Dam explodes ahead-right, inward offset clears SE battlements!)
+    const osBase: [number, number, number] = [
+      hx - fwdX * 4.4 - rightX * 1.95,
+      1.62 + hy * 0.45,
+      hz - fwdZ * 4.4 - rightZ * 1.95,
+    ];
+    const osLook: [number, number, number] = [hx + fwdX * 3.8, 1.38 + hy * 0.60, hz + fwdZ * 3.8];
+
+    // 2) Ground-skimming low front-side (NE corner Beat 1 slide under cascading water curtain!)
+    const slBase: [number, number, number] = [
+      hx + fwdX * 3.1 - rightX * 3.1,
+      0.92,
+      hz + fwdZ * 3.1 - rightZ * 3.1,
+    ];
+    const slLook: [number, number, number] = [hx - fwdX * 0.5, 1.10, hz - fwdZ * 0.5];
+
+    // 3) Side-tracking parallel to North parapet (White Gate Tower & Feng Han sweep across background!)
+    const sdBase: [number, number, number] = [hx - 0.50, 1.44 + hy * 0.45, hz + 5.10];
+    const sdLook: [number, number, number] = [hx - 0.85, 1.40 + hy * 0.65, hz - 3.0];
+
+    // 4) Low ahead catch at NW breach (pulled cleanly back to 5.5m so jump peak head stays <= 82% of frame!)
+    const nwBase: [number, number, number] = [
+      Math.max(-19.2, hx + fwdX * 5.2 - rightX * 2.5),
+      1.34 + hy * 0.55,
+      Math.max(-17.4, hz + fwdZ * 5.2 - rightZ * 2.5),
+    ];
+    const nwLook: [number, number, number] = [hx - fwdX * 0.8, 1.38 + hy * 0.85, hz - fwdZ * 0.8];
+
+    // 5) Reverse front-facing retreat (low y=1.18 reveals face, red blindfold & flying ribbons under hat brim!)
+    const rvBase: [number, number, number] = [
+      hx + fwdX * 5.05 - rightX * 1.35,
+      1.18 + hy * 0.45,
+      hz + fwdZ * 5.05 - rightZ * 1.35,
+    ];
+    const rvLook: [number, number, number] = [hx - fwdX * 2.2, 1.26 + hy * 0.60, hz - fwdZ * 2.2];
+
+    // 6) Iconic Drum Dais climax & Freeze Frame two-shot (with gentle push-in during Freeze Frame!)
+    const pushU = t > FREEZE_T_START ? smooth((t - FREEZE_T_START) / (FREEZE_T_END - FREEZE_T_START)) : 0;
+    const stBase: [number, number, number] = [0.05, lerp(1.62, 1.56, pushU), lerp(8.55, 7.85, pushU)];
+    const stLook: [number, number, number] = [-0.05, lerp(1.56, 1.70, pushU), lerp(-3.0, -3.6, pushU)];
+
+    const mix3 = (a: [number, number, number], b: [number, number, number], k: number): [number, number, number] => [
+      lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k),
+    ];
+
+    let base = osBase;
+    let look = osLook;
+    let baseFov = 46.5;
+
+    if (t < 4.35) {
+      base = osBase; look = osLook; baseFov = 46.5;
+    } else if (t < 5.05) {
+      const k = smooth((t - 4.35) / 0.70);
+      base = mix3(osBase, slBase, k); look = mix3(osLook, slLook, k); baseFov = lerp(46.5, 48.0, k);
+    } else if (t < 5.55) {
+      base = slBase; look = slLook; baseFov = 48.0;
+    } else if (t < 6.35) {
+      const k = smooth((t - 5.55) / 0.80);
+      base = mix3(slBase, sdBase, k); look = mix3(slLook, sdLook, k); baseFov = lerp(48.0, 46.5, k);
+    } else if (t < 10.15) {
+      base = sdBase; look = sdLook; baseFov = 46.5;
+    } else if (t < 10.85) {
+      const k = smooth((t - 10.15) / 0.70);
+      base = mix3(sdBase, nwBase, k); look = mix3(sdLook, nwLook, k); baseFov = lerp(46.5, 48.0, k);
+    } else if (t < 11.75) {
+      base = nwBase; look = nwLook; baseFov = 48.0;
+    } else if (t < 12.45) {
+      const k = smooth((t - 11.75) / 0.70);
+      base = mix3(nwBase, rvBase, k); look = mix3(nwLook, rvLook, k); baseFov = lerp(48.0, 47.0, k);
+    } else if (t < 17.20) {
+      base = rvBase; look = rvLook; baseFov = 47.0;
+    } else if (t < 19.05) {
+      // Polar-angle orbit around hero's East-South flank from rvBase -> stBase (NEVER cuts through hero!)
+      const k = smooth((t - 17.20) / 1.85);
+      const a0 = Math.atan2(rvBase[0] - hx, rvBase[2] - hz);
+      const a1 = Math.atan2(stBase[0] - hx, stBase[2] - hz);
+      // Choose the counter-clockwise (East -> South) sweep so camera swings gracefully around her outer flank
+      let da = a1 - a0;
+      while (da < 0) da += Math.PI * 2;
+      if (da > Math.PI * 1.45) da -= Math.PI * 2;
+      const ang = a0 + da * k;
+      const r0 = Math.max(5.0, Math.hypot(rvBase[0] - hx, rvBase[2] - hz));
+      const r1 = Math.max(5.2, Math.hypot(stBase[0] - hx, stBase[2] - hz));
+      const rad = lerp(r0, r1, k);
+      const orbitBase: [number, number, number] = [
+        hx + Math.sin(ang) * rad,
+        lerp(rvBase[1], stBase[1], k) + hy * 0.40 * (1 - k),
+        hz + Math.cos(ang) * rad,
+      ];
+      // Blend smoothly into exact fixed stBase in final 35% of transition
+      const settleK = smooth((k - 0.65) / 0.35);
+      base = mix3(orbitBase, stBase, settleK);
+      look = mix3([hx, 1.38 + hy * 0.60, hz], stLook, k * k);
+      baseFov = lerp(47.0, 46.5, k);
+    } else {
+      base = stBase; look = stLook; baseFov = lerp(46.5, 45.0, pushU);
+    }
+
+    // Keep camera safely inside outer city-wall bounds and clear of White Gate Tower, SE & SW corner `#` masonry!
+    base[0] = Math.max(-19.2, Math.min(18.2, base[0]));
+    base[2] = Math.max(-17.4, Math.min(17.8, base[2]));
+    if (base[0] > -9.2 && base[0] < 5.3 && base[2] < -12.1) base[2] = -12.1;
+    // SE corner `#` block (x >= 12.74, z >= 8.82): keep camera safely west/north so battlement NEVER blocks lens!
+    if (base[0] > 11.2 && base[2] > 7.6) {
+      if (base[2] - 7.6 < base[0] - 11.2) base[2] = 7.6;
+      else base[0] = 11.2;
+    }
+    // SW corner `#` block (x <= -12.74, z >= 8.82): keep camera safely east/north!
+    if (base[0] < -11.2 && base[2] > 7.6) {
+      if (base[2] - 7.6 < -11.2 - base[0]) base[2] = 7.6;
+      else base[0] = -11.2;
+    }
+
+    // Speed-coupled FOV widening (+2.6° at peak sprint) & subtle non-nauseating handheld sway + corner banking roll!
+    const runK = t > 1.15 && t < 18.85 ? clamp01(hr.speed / 8.8) : 0;
+    const fov = baseFov + runK * 2.6;
+    const swayAmt = runK * 0.032;
+    base[0] += Math.sin(t * 7.3) * swayAmt;
+    base[1] += Math.cos(t * 10.6 + 0.7) * swayAmt * 0.75;
+    const rollEnv = t > 1.35 && t < 18.45 ? 1.0 : 0.0;
+    const roll = Math.max(-0.068, Math.min(0.068, -hr.curv * hr.speed * 0.011)) * rollEnv;
+
+    return { base, look, fov, roll };
+  }
+
+  /** Build continuous 23.45s CineShotPlayer envelope driving CineLens focusBox/DOF/letterbox & smooth combat entry/exit! */
   private startShiftCineShot() {
     const H = () => this.camHeroAnchor;
     const focusHeroBox = () => {
       const h = H();
       return {
-        min: [h.x - 1.8, -0.3, h.z - 2.4] as const,
-        max: [h.x + 2.0, 2.7, h.z + 1.4] as const,
+        min: [h.x - 1.8, -0.3, h.z - 2.0] as const,
+        max: [h.x + 1.8, 2.7, h.z + 2.0] as const,
         margin: 0.14,
       };
     };
@@ -634,95 +950,54 @@ export class BaimenSetpiece {
       max: [4.6, 2.8, 3.4] as const,
       margin: 0.16,
     });
+    const chaseBase = () => this.evalChaseCamFrame(this.shiftT).base;
+    const chaseLook = () => this.evalChaseCamFrame(this.shiftT).look;
 
     const knots: CineShotKnot[] = [
-      // 0.00s: Drop smoothly from combat camera into low south side-tracking position looking North
+      // 0.00s: Drop smoothly from combat camera into low rear-left over-shoulder follow
       {
         t: 0.00,
         base: 'normal',
         look: 'normal',
         fov: 'normal',
         hold: true,
-        lens: { aperture: 0.0, bgScale: 0.35, halation: 0.18, grain: 0.10, vignette: 0.12, letterbox: 0.0 },
+        lens: { aperture: 0.0, bgScale: 0.34, halation: 0.18, grain: 0.10, vignette: 0.12, letterbox: 0.0 },
       },
-      // 0.90s: Omen — side-tracking south low cam, hero on East Rampart, NE Ice-Dam & flooded roofs behind her
+      // 0.90s: Full chase optics engaged (dynamic focusBox tracks hero throughout the 145m perimeter run!)
       {
         t: 0.90,
-        base: () => [H().x + 0.35, 1.56, H().z + 4.55],
-        look: () => [H().x - 0.30, 1.42, H().z - 2.6],
-        fov: 46,
-        hold: true,
-        lens: { focusBox: focusHeroBox, aperture: 0.40, bgScale: 0.36, halation: 0.26, grain: 0.14, vignette: 0.16, letterbox: 1.0 },
-      },
-      // 2.60s: Beat 1 (Dash) — side close-up (4.7m), overtopping waterfall curtain & chasing wave right behind her
-      {
-        t: 2.60,
-        base: () => [H().x + 0.40, 1.48, H().z + 4.70],
-        look: () => [H().x - 0.15, 1.38, H().z - 2.2],
-        fov: 45,
-        lens: { focusBox: focusHeroBox, aperture: 0.44, bgScale: 0.38, halation: 0.26, grain: 0.14, vignette: 0.16, letterbox: 1.0 },
-      },
-      // 4.60s: Beat 2 (Jump) — slightly lower side tracking so water surface & Floe #2 sit in lower third, head stays cleanly in frame at jump peak
-      {
-        t: 4.60,
-        base: () => [H().x + 0.30, 1.38 + this.camJumpY * 0.45, H().z + 5.15],
-        look: () => [H().x - 0.35, 1.44 + this.camJumpY * 0.78, H().z - 1.8],
+        base: chaseBase,
+        look: chaseLook,
         fov: 47,
-        lens: { focusBox: focusHeroBox, aperture: 0.42, bgScale: 0.36, halation: 0.24, grain: 0.14, vignette: 0.16, letterbox: 1.0 },
+        lens: { focusBox: focusHeroBox, aperture: 0.42, bgScale: 0.36, halation: 0.25, grain: 0.14, vignette: 0.16, letterbox: 1.0 },
       },
-      // 6.60s: Beat 3 (Slash) — slight front-3/4 angle, ice needles from left-front, White Gate Tower dead-center behind her
+      // 18.85s: Transition focusBox cleanly onto Drum Dais standoff two-shot
       {
-        t: 6.60,
-        base: () => [H().x - 0.45, 1.54, H().z + 5.15],
-        look: () => [H().x - 0.25, 1.46, H().z - 2.8],
-        fov: 46,
-        lens: { focusBox: focusHeroBox, aperture: 0.44, bgScale: 0.32, halation: 0.24, grain: 0.14, vignette: 0.16, letterbox: 1.0 },
-      },
-      // 7.35s: Smooth lateral pan deceleration BEFORE Liu Bai plants her feet (keeps her cleanly at left-third, never pushed to edge!)
-      {
-        t: 7.35,
-        base: [-0.65, 1.60, 7.85],
-        look: [-0.45, 1.48, -2.5],
+        t: 18.85,
+        base: chaseBase,
+        look: chaseLook,
         fov: 47,
-        lens: { focusBox: focusStandoffBox, aperture: 0.40, bgScale: 0.28, halation: 0.24, grain: 0.14, vignette: 0.17, letterbox: 1.0 },
+        lens: { focusBox: focusStandoffBox, aperture: 0.38, bgScale: 0.26, halation: 0.25, grain: 0.14, vignette: 0.17, letterbox: 1.0 },
       },
-      // 7.90s: Beat 4 (Hold-Release Wave Split) — two-shot settled on Central Drum Dais: Hero at left-third (~28% from left), Boss at right-third (~30% from right)!
+      // 21.35s: Hero Freeze Frame start — both on Drum Dais, White Gate Tower warm lights ignite!
       {
-        t: 7.90,
-        base: [0.08, 1.62, 8.75],
-        look: [0.05, 1.50, -2.5],
-        fov: 47,
-        hold: true,
-        lens: { focusBox: focusStandoffBox, aperture: 0.40, bgScale: 0.26, halation: 0.24, grain: 0.14, vignette: 0.17, letterbox: 1.0 },
-      },
-      // 8.85s: Beat 4 Release hold — steady two-shot as wave splits right between them
-      {
-        t: 8.85,
-        base: [0.08, 1.60, 8.65],
-        look: [0.05, 1.52, -2.8],
-        fov: 47,
-        hold: true,
-        lens: { focusBox: focusStandoffBox, aperture: 0.38, bgScale: 0.24, halation: 0.26, grain: 0.14, vignette: 0.17, letterbox: 1.0 },
-      },
-      // 9.85s: Hero Freeze Frame start — both on Drum Dais, all 5 floes up, White Gate Tower warm lanterns ignite!
-      {
-        t: 9.85,
-        base: [0.05, 1.62, 8.55],
-        look: [-0.05, 1.66, -3.4],
+        t: FREEZE_T_START,
+        base: chaseBase,
+        look: chaseLook,
         fov: 46,
         hold: true,
         lens: { focusBox: focusStandoffBox, aperture: 0.32, bgScale: 0.18, halation: 0.28, grain: 0.12, vignette: 0.16, letterbox: 1.0 },
       },
-      // 11.00s: Freeze Frame gentle slow push-in
+      // 22.45s: Freeze Frame gentle push-in end
       {
-        t: 11.00,
-        base: [0.05, 1.56, 7.85],
-        look: [-0.05, 1.70, -3.6],
+        t: FREEZE_T_END,
+        base: chaseBase,
+        look: chaseLook,
         fov: 45,
         hold: true,
         lens: { focusBox: focusStandoffBox, aperture: 0.30, bgScale: 0.16, halation: 0.28, grain: 0.12, vignette: 0.14, letterbox: 1.0 },
       },
-      // 12.00s: Smooth push-back to live Phase-2 combat camera, zero black screen, CineLens zeroed!
+      // 23.45s: Smooth push-back to live Phase-2 combat camera, zero black screen, CineLens zeroed!
       {
         t: SHIFT_DUR,
         base: 'normal',
@@ -738,6 +1013,44 @@ export class BaimenSetpiece {
       driveLens: true,
       holdUi: true,
     });
+  }
+
+  /** Build 1-DC slim foreground merlon/lantern/banner speed-flyby posts along the North side-tracking corridor (<=0.14m wide -> blazing parallax, <=2 frames overlap!). */
+  private buildForegroundFlybyPosts(): VoxelBoxBatch {
+    const batch = new VoxelBoxBatch(28, {
+      name: 'baimenFlybyPosts',
+      emissive: false,
+      shade: true,
+      transparent: false,
+      depthWrite: true,
+      renderOrder: 6,
+    });
+    batch.reset();
+    // Placed along z = -3.30 (2.5m south of hero's z=-5.8 corridor, 2.4m north of camera at z=-0.85)
+    const posts: ReadonlyArray<{ x: number; kind: 'lantern' | 'flag' | 'merlon' }> = [
+      { x: 4.4, kind: 'lantern' },
+      { x: 0.4, kind: 'flag' },
+      { x: -3.8, kind: 'lantern' },
+      { x: -7.6, kind: 'merlon' },
+    ];
+    for (const p of posts) {
+      const z = -3.30;
+      if (p.kind === 'merlon') {
+        // Low crenellated stone tooth (stops well below hero head at y=0.92m!)
+        batch.push(p.x, 0.46, z, 0.14, 0.46, 0.14, 0x5c6a76, 0xa8bac8, 0x2c3640);
+      } else if (p.kind === 'lantern') {
+        // Slim iron-dark timber post (12cm wide) with frost-dusted cross-arm & unlit lantern frame high above head
+        batch.push(p.x, 1.35, z, 0.06, 1.35, 0.06, 0x262e36, 0x424e58, 0x14181e);
+        batch.push(p.x + 0.16, 2.48, z, 0.22, 0.05, 0.05, 0x262e36, 0x9ab0c0, 0x14181e);
+        batch.push(p.x + 0.30, 2.24, z, 0.08, 0.14, 0.08, 0x6e2018, 0x8e2c22, 0x2a0e0c);
+      } else {
+        // Slim flagpole (11cm wide) with high wind-whipped crimson banner strip above head level (y=2.0..2.7m)
+        batch.push(p.x, 1.50, z, 0.055, 1.50, 0.055, 0x2e2420, 0x4c3c34, 0x181210);
+        batch.push(p.x - 0.32, 2.42, z, 0.34, 0.18, 0.03, 0x7c1c1c, 0x9c2828, 0x3a0c0c);
+      }
+    }
+    batch.commit();
+    return batch;
   }
 
   startShift() {
@@ -793,65 +1106,20 @@ export class BaimenSetpiece {
       ba.root.visible = true;
     }
 
-    // Start 4-beat SetpieceQteChain (Beat 1 Dash -> Beat 2 Jump -> Beat 3 Slash -> Beat 4 Hold-Release Wave Split!)
+    // Step 1: 23.45s perimeter chase route + sprint + 3-angle camera (QTE beats wired in Step 3; skip always active!)
     if (this.qte) {
-      const resolveBeat = (idx: number, hit: boolean) => {
-        const hr = evalHeroRoute(this.shiftT);
-        this.choreo.onBeatResolve(idx, hit, this.host.heroActor?.() ?? null, V3(hr.x, hr.y, hr.z));
-      };
-      this.qte.start(
-        [
-          {
-            id: 'baimen_dash',
-            at: 2.60,
-            btn: 'dash',
-            kind: 'tap',
-            color: 0x74d8ff,
-            onHit: () => resolveBeat(0, true),
-            onMiss: () => resolveBeat(0, false),
-          },
-          {
-            id: 'baimen_jump',
-            at: 4.60,
-            btn: 'jump',
-            kind: 'tap',
-            color: 0x8cf4c8,
-            onHit: () => resolveBeat(1, true),
-            onMiss: () => resolveBeat(1, false),
-          },
-          {
-            id: 'baimen_slash',
-            at: 6.60,
-            btn: 'attack',
-            kind: 'tap',
-            color: 0x9ceeff,
-            onHit: () => resolveBeat(2, true),
-            onMiss: () => resolveBeat(2, false),
-          },
-          {
-            id: 'baimen_split',
-            prepAt: 8.05,
-            at: 8.80,
-            btn: 'attack',
-            kind: 'hold_release',
-            color: 0xffe070,
-            onHit: () => resolveBeat(3, true),
-            onMiss: () => resolveBeat(3, false),
-          },
-        ],
-        {
-          seenKey: 'baimen_flood',
-          slowScale: 0.15,
-          hitstopDur: 0.06,
-          defaultWindow: 1.1,
-          firstWindow: 1.6,
-          skipAfter: 0.45,
-          missDamage: 6,
-          onVibrate: this.host.onVibrate,
-          onMissDamage: this.host.onQteMissDamage,
-          onComplete: this.host.onQteComplete,
-        },
-      );
+      this.qte.start([], {
+        seenKey: 'baimen_flood',
+        slowScale: 0.35,
+        hitstopDur: 0.05,
+        defaultWindow: 0.75,
+        firstWindow: 1.05,
+        skipAfter: 0.45,
+        missDamage: 6,
+        onVibrate: this.host.onVibrate,
+        onMissDamage: this.host.onQteMissDamage,
+        onComplete: this.host.onQteComplete,
+      });
       if (this.qteMode !== null) this.qte.setDebugMode(this.qteMode);
     }
 
@@ -860,7 +1128,7 @@ export class BaimenSetpiece {
       const actor = this.host.heroActor?.();
       if (!actor) return;
       const r = evalHeroRoute(this.shiftT);
-      this.choreo.applyHeroFrame(this.shiftT, actor, r);
+      this.choreo.applyHeroFrame(this.shiftT, actor, r, this.shiftDur);
     });
 
     this.startShiftCineShot();
@@ -885,6 +1153,7 @@ export class BaimenSetpiece {
     if (this.qte?.active) this.qte.finish(true);
     this.cineShot.stop();
     CINE_LENS.reset();
+    worldCamera.up.set(0, 1, 0);
     this.host.hideBossBanner?.();
     this.host.setHeroScriptPose?.(null);
 
@@ -893,11 +1162,12 @@ export class BaimenSetpiece {
     this.floodWave.group.visible = false;
     this.flotsamBatch.mesh.visible = false;
     this.towerDarkMask.mesh.visible = false;
+    this.flybyPosts.mesh.visible = false;
     this.waterSplash.clear();
     this.iceFx.setCrackProgress(-1, 0);
     this.choreo.reset();
     this.setExteriorFloodY(EXTERIOR_P2_Y);
-    this.setVistaEvents(12.0);
+    this.setVistaEvents(SHIFT_DUR);
     this.towerGlowLight.intensity = 3.8;
     if (this.staticSlabs) {
       this.staticSlabs.parent?.remove(this.staticSlabs);
@@ -1003,19 +1273,19 @@ export class BaimenSetpiece {
     return batch;
   }
 
-  /** Drive distant outer-wall watchtower lanterns going out East -> West & unidirectional westward ice drift during Omen/flood! */
+  /** Drive distant outer-wall watchtower lanterns going out East -> West (during West leg!) & unidirectional westward ice drift! */
   private setVistaEvents(t: number) {
     const floatMesh = this.host.root.getObjectByName('baimenVistaFloat');
     if (floatMesh) {
       if (t < 0.25) floatMesh.userData.driftSpeed = 0;
-      else if (t < 1.65) floatMesh.userData.driftSpeed = -1.35; // Omen: exterior ice starts drifting West together!
-      else if (t < 9.85) floatMesh.userData.driftSpeed = -2.85; // Flood surge: strong westward pull
-      else floatMesh.userData.driftSpeed = -0.35;               // Post-freeze gentle drift
+      else if (t < 1.55) floatMesh.userData.driftSpeed = -1.35;
+      else if (t < FREEZE_T_START) floatMesh.userData.driftSpeed = -2.85;
+      else floatMesh.userData.driftSpeed = -0.35;
     }
     const watchObj = this.host.root.getObjectByName('baimenFarWatchLights');
     if (watchObj && watchObj instanceof THREE.Mesh) {
-      // 5 beacons ordered East -> West extinguish sequentially via single-draw-call drawRange!
-      const offTimes = [1.95, 3.25, 4.65, 6.15, 7.65];
+      // 5 beacons extinguish sequentially across the West & South sweep (12.5..18.5s)
+      const offTimes = [12.6, 14.0, 15.4, 16.8, 18.2];
       let litRemaining = 0;
       for (let i = 0; i < offTimes.length; i++) {
         if (t < offTimes[i]) litRemaining++;
@@ -1399,78 +1669,70 @@ export class BaimenSetpiece {
     }
   }
 
-  /** Discrete 3-step exterior floodwater elevation stretched across the 12s setpiece (swallowing roofs tier by tier!). */
+  /** Discrete 3-step exterior floodwater elevation stretched across the 23.45s chase! */
   private evalExteriorFloodY(t: number): number {
-    if (t < 1.65) return EXTERIOR_P1_Y;
-    // Step 1: 1.65..2.55 rise, 2.55..3.35 PAUSE
-    if (t < 2.55) return lerp(EXTERIOR_P1_Y, EXTERIOR_L1_Y, smooth((t - 1.65) / 0.90));
-    if (t < 3.35) return EXTERIOR_L1_Y;
-    // Step 2: 3.35..4.35 rise, 4.35..5.20 PAUSE
-    if (t < 4.35) return lerp(EXTERIOR_L1_Y, EXTERIOR_L2_Y, smooth((t - 3.35) / 1.00));
-    if (t < 5.20) return EXTERIOR_L2_Y;
-    // Step 3: 5.20..6.35 rise to crest OVER north battlements, hold through climax until 9.35, then settle to -0.35m!
-    if (t < 6.35) return lerp(EXTERIOR_L2_Y, EXTERIOR_CREST_Y, smooth((t - 5.20) / 1.15));
-    if (t < 9.35) return EXTERIOR_CREST_Y;
-    if (t < 10.10) return lerp(EXTERIOR_CREST_Y, EXTERIOR_P2_Y, smooth((t - 9.35) / 0.75));
+    if (t < 1.55) return EXTERIOR_P1_Y;
+    if (t < 3.40) return lerp(EXTERIOR_P1_Y, EXTERIOR_L1_Y, smooth((t - 1.55) / 1.85));
+    if (t < 4.40) return EXTERIOR_L1_Y;
+    if (t < 6.40) return lerp(EXTERIOR_L1_Y, EXTERIOR_L2_Y, smooth((t - 4.40) / 2.00));
+    if (t < 7.60) return EXTERIOR_L2_Y;
+    if (t < 9.80) return lerp(EXTERIOR_L2_Y, EXTERIOR_CREST_Y, smooth((t - 7.60) / 2.20));
+    if (t < 20.60) return EXTERIOR_CREST_Y;
+    if (t < FREEZE_T_START) return lerp(EXTERIOR_CREST_Y, EXTERIOR_P2_Y, smooth((t - 20.60) / (FREEZE_T_START - 20.60)));
     return EXTERIOR_P2_Y;
   }
 
-  /** Compute the East -> West chasing flood front X, crest height, Beat-4 split openness + far-to-near close sweep, and opacity at time t. */
+  /** Step 1: scale existing East -> West flood wave across the 23.45s timeline (Step 2 rewrites full perimeter chasing + dual convergence!). */
   private evalFloodWaveParams(t: number, heroX: number) {
     if (t < WAVE_T_START || t > WAVE_T_END + 0.25) {
       return { frontX: 19.5, crestH: 0.6, tailH: 0.2, splitOpen: 0, splitCloseU: 0, opacity: 0 };
     }
-    // Smoothly chase right behind Liu Bai's heels East -> West (2.0..2.8m behind her), then tower onto Drum Dais for Beat 4!
     let frontX: number;
     let crestH: number;
     let tailH: number;
-    if (t < 2.60) {
-      const u = smooth((t - WAVE_T_START) / (2.60 - WAVE_T_START));
-      frontX = lerp(17.8, heroX + 2.35, u);
-      crestH = lerp(0.70, 1.26, u);
-      tailH = lerp(0.21, 0.35, u);
-    } else if (t < 6.60) {
-      // Relentless chasing crest staying visibly 2.1..2.6m behind Liu Bai across East Rampart -> Floe #2 -> Drum Dais!
-      const u = (t - 2.60) / 4.00;
-      frontX = heroX + lerp(2.35, 2.15, u);
-      crestH = lerp(1.26, 1.54, u);
-      tailH = lerp(0.35, 0.42, u);
-    } else if (t < 8.80) {
-      // Surging stepped wave wall closing in from the right behind Feng Han for Beat 4 climax on Central Drum Dais!
-      const u = smooth((t - 6.60) / 2.20);
-      frontX = lerp(heroX + 2.35, 0.25, u);
-      crestH = lerp(1.40, 1.89, u);
-      tailH = lerp(0.35, 0.42, u);
+    if (t < 5.45) {
+      // Keep wave strictly behind the NE dam lip until Liu Bai rounds the NE corner!
+      frontX = 18.6;
+      crestH = 0.84;
+      tailH = 0.21;
+    } else if (t < 11.85) {
+      frontX = Math.max(heroX + 4.4, -10.0);
+      crestH = 1.40;
+      tailH = 0.35;
+    } else if (t < 19.60) {
+      const u = smooth((t - 11.85) / (19.60 - 11.85));
+      frontX = lerp(6.0, 0.25, u);
+      crestH = lerp(1.35, 1.89, u);
+      tailH = 0.40;
     } else {
-      // Beat 4 split hold -> ~1.5s far-to-near closing -> drain into lower P2 water channels
-      const u = smooth((t - 8.80) / (WAVE_T_END - 8.80));
+      const u = smooth((t - 19.60) / (WAVE_T_END - 19.60));
       frontX = lerp(0.25, -1.6, u);
       crestH = lerp(1.89, 0.63, u);
       tailH = lerp(0.42, 0.14, u);
     }
 
-    // Beat 4 blade-line parting: opens sharply 8.80..9.06, then closes sequentially from far East -> near West over ~1.5s (9.06..10.52)!
     let splitOpen = 0;
     let splitCloseU = 0;
     const splitScale = this.choreo.outcomes.beat4Hit === false ? 0.35 : 1.0;
-    if (t >= 8.80 && t <= 10.55) {
-      if (t < 9.06) {
-        splitOpen = smooth((t - 8.80) / 0.26) * splitScale;
+    if (t >= 19.60 && t <= 22.20) {
+      if (t < 19.90) {
+        splitOpen = smooth((t - 19.60) / 0.30) * splitScale;
         splitCloseU = 0;
       } else {
         splitOpen = splitScale;
-        splitCloseU = smooth((t - 9.06) / 1.46);
+        splitCloseU = smooth((t - 19.90) / 2.20);
       }
     }
 
     const fadeIn = smooth((t - WAVE_T_START) / 0.25);
-    const fadeOut = t > 9.95 ? 1.0 - smooth((t - 9.95) / 0.65) : 1.0;
+    const fadeOut = t > 21.85 ? 1.0 - smooth((t - 21.85) / 0.60) : 1.0;
     return { frontX, crestH, tailH, splitOpen, splitCloseU, opacity: Math.min(fadeIn, fadeOut) * 0.94 };
   }
 
   private updateShiftVisuals(t: number, dt: number) {
-    // Update hero & boss deterministic positions along the chase route
+    // Update hero & boss deterministic positions along the 23.45s perimeter chase route
     const hr = evalHeroRoute(t);
+    this.lastHeroSample = hr;
     this.camHeroAnchor.set(hr.x, 0, hr.z);
     this.camJumpY = hr.y;
     this.heroWaveObs.x = hr.x;
@@ -1488,7 +1750,10 @@ export class BaimenSetpiece {
     this.bossWaveObs.z = br.z;
     this.placeBossAt(br.x, br.y, br.z, br.yaw);
 
-    // Step full CineActing choreography & 3D Beat projectiles for Liu Bai & Feng Han!
+    // Show slim foreground speed-flyby posts strictly during the North side-tracking leg (5.95..10.65s)
+    this.flybyPosts.mesh.visible = t >= 5.95 && t <= 10.65;
+
+    // Step full CineActing choreography for Liu Bai & Feng Han
     this.choreo.update(
       t,
       Math.max(dt, 0.016),
@@ -1496,14 +1761,14 @@ export class BaimenSetpiece {
       this.host.bossActor?.() ?? null,
       hr,
       br,
-      { frozen: this.frozenShiftT !== null, qteActive: !!(this.qte?.active && this.frozenShiftT === null) },
+      { frozen: this.frozenShiftT !== null, qteActive: !!(this.qte?.active && this.frozenShiftT === null), shiftDur: this.shiftDur },
     );
 
-    // 1) Omen: grid-stepped glowing ice cracks crawl outward across NE Ice-Dam + fine water jets squirt out before shatter at t = 1.65s!
-    if (t < 1.65) {
-      const crackP = t < 0.22 ? 0 : clamp01((t - 0.22) / 1.38);
+    // 1) Omen: grid-stepped glowing ice cracks crawl outward across NE Ice-Dam + fine water jets before shatter at t = 1.55s!
+    if (t < 1.55) {
+      const crackP = t < 0.22 ? 0 : clamp01((t - 0.22) / 1.28);
       this.iceFx.setCrackProgress(crackP, t);
-      if (t >= 0.72) {
+      if (t >= 0.70) {
         this.crackJetT -= dt;
         if (this.crackJetT <= 0) {
           this.crackJetT = 0.09;
@@ -1518,19 +1783,19 @@ export class BaimenSetpiece {
       this.iceFx.setCrackProgress(-1, t);
     }
 
-    // 2) Exterior 3-step flood rise + distant vista events (East -> West outer watchtower lights go out + unidirectional westward ice drift!)
+    // 2) Exterior 3-step flood rise + distant vista events
     this.setExteriorFloodY(this.evalExteriorFloodY(t));
     this.setVistaEvents(t);
 
-    if (this.stepCue < 1 && t >= 1.70) {
+    if (this.stepCue < 1 && t >= 1.60) {
       this.stepCue = 1;
       cue('splash', 0.85);
       shake(0.24 * TUNE.shake);
-    } else if (this.stepCue < 2 && t >= 3.40) {
+    } else if (this.stepCue < 2 && t >= 4.50) {
       this.stepCue = 2;
       cue('splash', 0.95);
       shake(0.30 * TUNE.shake);
-    } else if (this.stepCue < 3 && t >= 5.25) {
+    } else if (this.stepCue < 3 && t >= 7.70) {
       this.stepCue = 3;
       cue('boom', 0.82);
       cue('splash', 1.0);
@@ -1538,10 +1803,10 @@ export class BaimenSetpiece {
     }
 
     // 3) Overtop waterfall curtain pouring sequentially East -> West over North battlements!
-    if (t >= 1.85 && t <= 9.75) {
-      const activeWestX = lerp(19.0, -21.0, smooth((t - 1.85) / 5.85));
-      const inK = smooth((t - 1.85) / 0.30);
-      const outK = t > 9.15 ? 1.0 - smooth((t - 9.15) / 0.60) : 1.0;
+    if (t >= 4.50 && t <= 21.10) {
+      const activeWestX = lerp(19.0, -21.0, smooth((t - 4.50) / 8.50));
+      const inK = smooth((t - 4.50) / 0.35);
+      const outK = t > 20.40 ? 1.0 - smooth((t - 20.40) / 0.70) : 1.0;
       const op = Math.min(inK, outK) * 0.95;
       this.overtopCurtain.update(Math.max(dt, 0.016), activeWestX, op);
       if (!this.overtopShown) {
@@ -1550,14 +1815,14 @@ export class BaimenSetpiece {
       }
       this.surgeSprayT -= dt;
       if (this.surgeSprayT <= 0) {
-        this.surgeSprayT = 0.22;
+        this.surgeSprayT = 0.24;
         this.emitOvertopSplash(activeWestX, 0.85);
       }
     } else {
       this.overtopCurtain.update(0, 25.0, 0);
     }
 
-    // 4) Stepped heightfield East -> West chasing flood wave + gentle slab removal + low-drifting wet bricks!
+    // 4) Stepped heightfield flood wave + slab washout + drifting bricks
     if (!this.slabsStarted && t >= 1.75) this.beginWaveSlabHeave();
     const wp = this.evalFloodWaveParams(t, hr.x);
     this.floodWave.update(Math.max(dt, 0.016), {
@@ -1577,13 +1842,13 @@ export class BaimenSetpiece {
     if (wp.opacity > 0.15) {
       this.waveSprayT -= dt;
       if (this.waveSprayT <= 0) {
-        this.waveSprayT = 0.24;
+        this.waveSprayT = 0.26;
         this.emitWaveFrontSpray(wp.frontX, wp.crestH);
       }
     }
 
-    // Beat 4 wave-split twin-wing spray eruption (restrained, south wing stays well clear of camera track!)
-    if (t >= 8.82 && !this.beat4SplitBurstFired) {
+    // Beat 4 wave-split twin-wing spray eruption
+    if (t >= 19.62 && !this.beat4SplitBurstFired) {
       this.beat4SplitBurstFired = true;
       for (const side of [-1, 1] as const) {
         for (const wx of [-1.0, 0.8, 2.6]) {
@@ -1594,9 +1859,9 @@ export class BaimenSetpiece {
       }
     }
 
-    // Wash collapsible slabs cleanly into water channels as the wave front passes — zero jumping blocks!
+    // Wash collapsible slabs cleanly into water channels
     for (const ws of this.waveSlabs) {
-      if (!ws.sunk && ws.piece && t >= 1.75 + ws.delay) {
+      if (!ws.sunk && ws.piece && t >= 3.5 + ws.delay * 3.0) {
         ws.sunk = true;
         this.host.grid.setPit(ws.rect, 'water');
         this.host.blocks.removePiece(ws.piece);
@@ -1606,30 +1871,18 @@ export class BaimenSetpiece {
       }
     }
 
-    // 5) Surface Floe #2 in time for Beat 2 Jump (t = 4.25s) and fire buoyant landing dip + splash at t = 5.20s!
-    if (!this.floe2EarlySpawned && t >= 4.25) this.spawnFloe2Early();
-    if (t >= 5.20 && !this.beat2DipFired && this.floes[2]) {
-      this.beat2DipFired = true;
-      this.floes[2].dipY = -0.22;
-      this.floes[2].dipVy = -1.6;
-      this.waterSplash.emitSplash(V3(this.floes[2].x, 0.05, this.floes[2].z), {
-        count: 14, speed: 3.6, up: 4.0, spread: 1.1, waterY: -0.25,
-      });
-      cue('splash', 0.82);
-    }
+    // 5) Surface all 5 floating ice floes before Freeze Frame (t = 20.65s)
+    if (!this.floesSpawned && t >= 20.65) this.spawnFloatingFloes(false);
 
-    // 6) Surface all 5 floating ice floes as the flood settles before Freeze Frame (t = 9.45s)
-    if (!this.floesSpawned && t >= 9.45) this.spawnFloatingFloes(false);
-
-    // 7) Advance water splashes, ripples, and parabolic translucent ice shards (splashing on water entry!)
+    // 6) Advance water splashes, ripples, and parabolic translucent ice shards
     this.waterSplash.update(Math.max(dt, 0.016));
     this.iceFx.update(Math.max(dt, 0.016), (sx, sy, sz) => {
       this.waterSplash.spawnRipple(sx, sy + 0.02, sz, 0.52);
       this.waterSplash.emitSplash(V3(sx, sy + 0.04, sz), { count: 2, speed: 1.2, up: 1.6, spread: 0.18, waterY: sy });
     });
 
-    // 8) Keep White Gate Tower cold & unlit during chase, then SNAP warm golden windows & eaves lanterns ON at Freeze Frame (t >= 9.82s) as the sole warm light!
-    if (t < 9.82) {
+    // 7) Keep White Gate Tower cold & unlit during chase, then SNAP warm golden windows & eaves lanterns ON at Freeze Frame (t >= FREEZE_T_START)!
+    if (t < FREEZE_T_START) {
       this.towerDarkMask.mesh.visible = true;
       this.towerGlowLight.intensity = 0.28;
     } else {
@@ -1639,10 +1892,10 @@ export class BaimenSetpiece {
         fxFlare(V3(-1.96, 3.35, -13.1), 0xffcb64, 4.2, 0.55);
         cue('reveal', 0.72);
       }
-      if (t < 10.25) {
-        this.towerGlowLight.intensity = lerp(0.28, 4.8, smooth((t - 9.82) / 0.43));
+      if (t < FREEZE_T_START + 0.45) {
+        this.towerGlowLight.intensity = lerp(0.28, 4.8, smooth((t - FREEZE_T_START) / 0.45));
       } else {
-        this.towerGlowLight.intensity = lerp(4.8, 3.8, smooth((t - 10.25) / 1.75));
+        this.towerGlowLight.intensity = lerp(4.8, 3.8, smooth((t - (FREEZE_T_START + 0.45)) / 1.40));
       }
     }
   }
@@ -1691,14 +1944,16 @@ export class BaimenSetpiece {
         if (this.qte?.active) this.qte.finish(false);
         this.cineShot.stop();
         CINE_LENS.reset();
+        worldCamera.up.set(0, 1, 0);
         this.overtopCurtain.group.visible = false;
         this.floodWave.group.visible = false;
         this.flotsamBatch.mesh.visible = false;
         this.towerDarkMask.mesh.visible = false;
+        this.flybyPosts.mesh.visible = false;
         this.waterSplash.clear();
         this.iceFx.setCrackProgress(-1, 0);
         this.choreo.reset();
-        this.setVistaEvents(12.0);
+        this.setVistaEvents(SHIFT_DUR);
         this.towerGlowLight.intensity = 3.8;
         this.setExteriorFloodY(EXTERIOR_P2_Y);
         const coll = this.host.sp.fixed?.collapsible ?? [];
@@ -1769,9 +2024,34 @@ export class BaimenSetpiece {
     }
 
     if (this.shiftActive) {
-      return this.cineShot.camPose(normal);
+      const cf = this.evalChaseCamFrame(this.shiftT);
+      const pose = this.cineShot.camPose(normal, (cam, t) => {
+        // Apply exact speed-coupled FOV widening cleanly during chase (preserving smooth enter/exit normal blends!)
+        if (t >= 0.90 && t <= FREEZE_T_END) {
+          cam.fov = cf.fov;
+        }
+      });
+      if (pose) {
+        // Apply subtle corner-banking roll via camera.up around view forward axis (always zeroed outside chase!)
+        const roll = this.shiftT >= 1.25 && this.shiftT <= 18.60 ? cf.roll : 0;
+        if (Math.abs(roll) > 1e-4) {
+          const fx = pose.look.x - pose.base.x;
+          const fy = pose.look.y - pose.base.y;
+          const fz = pose.look.z - pose.base.z;
+          const fl = Math.hypot(fx, fy, fz) || 1;
+          // right = normalize(forward x worldUp) = (-fz, 0, fx) / hypot
+          const rl = Math.hypot(fx, fz) || 1;
+          const rx = -fz / rl, rz = fx / rl;
+          const c = Math.cos(roll), s = Math.sin(roll);
+          worldCamera.up.set(rx * s, c, rz * s).normalize();
+        } else {
+          worldCamera.up.set(0, 1, 0);
+        }
+        return pose;
+      }
     }
 
+    worldCamera.up.set(0, 1, 0);
     return null;
   }
 
@@ -1845,6 +2125,11 @@ export class BaimenSetpiece {
       shiftActive: this.shiftActive,
       shifted: this.shifted,
       shiftT: +this.shiftT.toFixed(2),
+      shiftTExact: this.shiftT,
+      shiftDur: SHIFT_DUR,
+      heroPos: [+this.lastHeroSample.x.toFixed(3), +this.lastHeroSample.y.toFixed(3), +this.lastHeroSample.z.toFixed(3)],
+      heroSpeed: +this.lastHeroSample.speed.toFixed(2),
+      heroDist: +this.lastHeroSample.dist.toFixed(2),
       exteriorFloodY: ext ? +ext.position.y.toFixed(2) : null,
       heroScreenPct: heroBox?.pct ?? 0,
       heroHeadPct: heroBox?.headPct ?? 0,
@@ -1864,6 +2149,7 @@ export class BaimenSetpiece {
   dispose() {
     this.cineShot.stop();
     CINE_LENS.reset();
+    worldCamera.up.set(0, 1, 0);
     this.qte?.dispose();
     this.overtopCurtain.dispose();
     this.floodWave.dispose();
@@ -1872,6 +2158,7 @@ export class BaimenSetpiece {
     this.choreo.dispose();
     this.flotsamBatch.dispose();
     this.towerDarkMask.dispose();
+    this.flybyPosts.dispose();
     this.host.setHeroScriptPose?.(null);
     this.drumSolid.on = false;
     this.damSolid.on = false;

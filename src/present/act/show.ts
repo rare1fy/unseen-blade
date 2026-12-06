@@ -7167,6 +7167,8 @@ export class ActShow {
               f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 3.0);
               f.mem.burstCd = Math.max(f.mem.burstCd ?? 0, 3.5);
               f.mem.barPulseT = Math.max(f.mem.barPulseT ?? 0, 2.8);
+            } else {
+              f.a.root.visible = false;
             }
           }
         },
@@ -7195,6 +7197,8 @@ export class ActShow {
               f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 2.8);
               f.mem.burstCd = Math.max(f.mem.burstCd ?? 0, 3.2);
               f.mem.barPulseT = Math.max(f.mem.barPulseT ?? 0, 2.95);
+            } else {
+              f.a.root.visible = true;
             }
           }
           if (this.hero) {
