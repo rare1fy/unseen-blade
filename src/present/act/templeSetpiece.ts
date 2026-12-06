@@ -1668,7 +1668,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, 'idle_omen', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-1.4, 0, 0.8), updraft: 0.6 * quake, gustAmp: 0.30 },
+      clothEnv: { wind: V3(-0.85, 0, 0.45), updraft: 0.25 * quake, gustAmp: 0.22 },
     });
     return;
   }
@@ -1702,7 +1702,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, preRoof ? 'idle_liftoff_a' : 'idle_liftoff_b', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-2.0, 0, 1.4), updraft: 2.2, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.05, 0, 0.60), updraft: 0.85, gustAmp: 0.25 },
     });
     return;
   }
@@ -1714,7 +1714,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     applyBreathOverlay(pose, shiftT, { period: 2.3, amp: 0.9, sway: 0.35, deckShake: 0.026 });
     ctrl.apply(a, 'idle_lurch', pose, shiftT, {
       blendDur: 0.08,
-      clothEnv: { wind: V3(-2.2, 0, 1.5), updraft: 3.0, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.10, 0, 0.65), updraft: 1.05, gustAmp: 0.26 },
     });
     return;
   }
@@ -1747,7 +1747,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, 'idle_beat2', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-2.6, 0, 0.6), updraft: 3.4, gustAmp: 0.32 },
+      clothEnv: { wind: V3(-1.20, 0, 0.30), updraft: 1.15, gustAmp: 0.25 },
     });
     return;
   }
@@ -1780,7 +1780,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, 'idle_cloud', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-2.4, 0, 1.4), updraft: 3.6, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.15, 0, 0.60), updraft: 1.25, gustAmp: 0.26 },
     });
     return;
   }
@@ -1812,7 +1812,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, 'idle_standoff', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-2.4, 0.1, 1.5), updraft: 1.8 * (1 - settle), gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.15, 0.04, 0.60), updraft: 0.65 * (1 - settle), gustAmp: 0.26 },
     });
     return;
   }
@@ -1848,7 +1848,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
   ctrl.apply(a, 'idle_hold', pose, shiftT, {
     blendDur: 0.10,
     exitWeight,
-    clothEnv: { wind: V3(-2.6, 0.15, 1.2), updraft: 0.35, gustAmp: 0.38 },
+    clothEnv: { wind: V3(-0.72, 0.02, 0.28), updraft: 0.12, gustAmp: 0.26 },
   });
 }
 
@@ -2474,7 +2474,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.3, amp: 1.2 });
     ctrl.apply(a, 'boss_shock', pose, shiftT, {
       blendDur: 0.05,
-      clothEnv: { wind: V3(-2.4, 0.2, 2.0), updraft: 2.4, gustAmp: 0.36 },
+      clothEnv: { wind: V3(-1.15, 0.08, 0.75), updraft: 0.90, gustAmp: 0.28 },
     });
     return;
   }
@@ -2492,7 +2492,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.6, amp: 1.3 });
     ctrl.apply(a, 'boss_roar1', pose, shiftT, {
       blendDur: 0.08,
-      clothEnv: { wind: V3(-1.4, 0, 1.0), updraft: 0.4, gustAmp: 0.30 },
+      clothEnv: { wind: V3(-0.85, 0, 0.48), updraft: 0.20, gustAmp: 0.24 },
     });
     return;
   }
@@ -2502,7 +2502,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.8, amp: 0.8 });
     ctrl.apply(a, 'boss_slam', pose, shiftT, {
       blendDur: 0.06,
-      clothEnv: { wind: V3(-1.6, 0, 1.2), updraft: 0.8, gustAmp: 0.32 },
+      clothEnv: { wind: V3(-0.95, 0, 0.55), updraft: 0.35, gustAmp: 0.25 },
     });
     return;
   }
@@ -2534,7 +2534,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 2.1, amp: 1.25, sway: 0.52, deckShake: 0.020 });
     ctrl.apply(a, 'boss_channel', pose, shiftT, {
       blendDur: 0.10,
-      clothEnv: { wind: V3(-2.0, 0, 1.4), updraft: shiftT > 2.4 ? 2.8 : 1.0, gustAmp: 0.36 },
+      clothEnv: { wind: V3(-1.05, 0, 0.60), updraft: shiftT > 2.4 ? 1.05 : 0.40, gustAmp: 0.28 },
     });
     return;
   }
@@ -2544,7 +2544,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.8, amp: 1.1, deckShake: 0.018 });
     ctrl.apply(a, 'boss_sweep', pose, shiftT, {
       blendDur: 0.07,
-      clothEnv: { wind: V3(-2.6, 0, 1.2), updraft: 3.0, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.20, 0, 0.55), updraft: 1.10, gustAmp: 0.26 },
     });
     return;
   }
@@ -2554,7 +2554,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.9, amp: 1.1, deckShake: 0.018 });
     ctrl.apply(a, 'boss_summon', pose, shiftT, {
       blendDur: 0.08,
-      clothEnv: { wind: V3(-2.4, 0, 1.5), updraft: 3.2, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.15, 0, 0.62), updraft: 1.15, gustAmp: 0.26 },
     });
     return;
   }
@@ -2574,7 +2574,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
   ctrl.apply(a, 'boss_roar2', pose, shiftT, {
     blendDur: 0.08,
     exitWeight,
-    clothEnv: { wind: V3(-2.4, 0.1, 1.4), updraft: 1.4 * Math.max(0, 1 - r2T / 1.2), gustAmp: 0.34 },
+    clothEnv: { wind: V3(-1.10, 0.04, 0.58), updraft: 0.55 * Math.max(0, 1 - r2T / 1.2), gustAmp: 0.26 },
   });
 }
 

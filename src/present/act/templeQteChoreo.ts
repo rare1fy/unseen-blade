@@ -1590,7 +1590,7 @@ export class TempleQteChoreo {
     const yaw = Math.atan2(to.x - start.x, to.z - start.z);
 
     this.heroAction = { kind: 'dash', age: 0, dur: 0.34, from: start.clone(), to: to.clone(), yaw, nextGhostT: 0.065, brakeKicked: false };
-    this.heroCtrl.cloth.kick(-dx * 3.2, -0.4, -dz * 3.2);
+    this.heroCtrl.cloth.kick(-dx * 1.5, -0.25, -dz * 1.5);
     // Exact same dash visual language as normal combat (hero.ts: fxAfterimage + dustBlocks, zero fake cyan tables or dotted lines!)
     fxAfterimage(start.clone(), 1.85, 0x5a6aa8, { life: 0.24, w: 0.50, glow: 0.30 });
     dustBlocks(start.clone(), 6, V3(-dx, 0, -dz));
@@ -1700,7 +1700,7 @@ export class TempleQteChoreo {
     this.beat3SplitT = 0.001;
     this.beat3GroundSparksFired = false;
     this.heroAction = { kind: 'cleave', age: 0, dur: 0.64, at: at.clone(), prevRoot: null, prevTip: null, arcFired: false };
-    this.heroCtrl.cloth.kick(0, -1.8, 2.2);
+    this.heroCtrl.cloth.kick(-1.5, -1.6, 2.4);
 
     // Crisp camera-facing upward katana slashArc ONLY (clean continuous crescent right across the bolt apex, zero stray vertical cubes!)
     slashArc.scaledArc({
@@ -1861,8 +1861,8 @@ export class TempleQteChoreo {
       Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.2, at.z + dz * 1.40)),
     );
     this.heroAction = { kind: 'iai', age: 0, dur: 1.05, from: at.clone(), to, nextGhostT: 0.03, brakeKicked: false };
-    this.heroCtrl.cloth.kick(-dx * 4.4, 0.3, -dz * 4.4);
-    this.bossCtrl.cloth.kick(dx * 2.6, 0.9, dz * 3.8);
+    this.heroCtrl.cloth.kick(-dx * 1.4, 0.25, -dz * 1.4);
+    this.bossCtrl.cloth.kick(dx * 2.4, 1.0, dz * 3.6);
     fxAfterimage(at.clone(), 1.88, 0xe8dec4, { life: 0.24, w: 0.52, glow: 0.36 });
 
     // 1. CONTINUOUS TAPERED SCREEN-SPANNING VOXEL 一闪 radiating straight from her blade!
@@ -2212,7 +2212,7 @@ export class TempleQteChoreo {
         const dx = act.to.x - act.from.x, dz = act.to.z - act.from.z;
         const dL = Math.hypot(dx, dz) || 1;
         // Deceleration whip: ribbons & white ponytail fling FORWARD over her shoulder on sudden stop!
-        this.heroCtrl.cloth.kick((dx / dL) * 4.2, 0.55, (dz / dL) * 4.2);
+        this.heroCtrl.cloth.kick((dx / dL) * 5.2, 0.55, (dz / dL) * 5.2);
         dustBlocks(V3(x, 0, z), 4);
       }
       if (u >= 1) {
@@ -2227,7 +2227,7 @@ export class TempleQteChoreo {
         dustBlocks(act.base.clone(), 8);
         fxRing(act.base.clone().setY(0.12), 0xd8f0e4, 2.2, { life: 0.36, width: 0.16, fill: 0.05 } as never);
         fxSmoke(act.base.clone().setY(0.24), 0xc4b494, 8, { r: 1.4, spd: 2.8, up: 1.0, s: 0.52, life: 0.65, alpha: 0.38 });
-        this.heroCtrl.cloth.kick(0, -3.4, 0);
+        this.heroCtrl.cloth.kick(1.2, -3.2, 0.4);
         cue('land', 0.95);
         shake(0.24 * TUNE.shake);
       }
@@ -2271,9 +2271,10 @@ export class TempleQteChoreo {
         act.nextGhostT += 0.04;
         fxAfterimage(V3(x, 0, z), 1.88, 0xe8dec4, { life: 0.22, w: 0.50, glow: 0.34 });
       }
-      if (!act.brakeKicked && u >= 0.92) {
+      if (!act.brakeKicked && u >= 0.72) {
         act.brakeKicked = true;
-        this.heroCtrl.cloth.kick(this.iaiDir.x * 3.0, 0.35, this.iaiDir.z * 3.0);
+        // Sharp front-foot brake deceleration: ribbons keep flying forward around her shoulders, peak into an S-curve, then swing back & settle!
+        this.heroCtrl.cloth.kick(this.iaiDir.x * 6.0, 0.65, this.iaiDir.z * 6.0);
       }
       if (act.age >= act.dur) this.heroAction = { kind: 'none' };
     } else if (act.kind === 'hurt') {
@@ -2528,9 +2529,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_dash', pose, shiftT, {
         blendDur: 0.055,
         clothEnv: {
-          wind: V3(-1.8, 0, 1.2),
-          updraft: 1.8,
-          gustAmp: 0.24,
+          wind: V3(-1.05, 0, 0.55),
+          updraft: 0.7,
+          gustAmp: 0.22,
           airborne: u > 0.14 && u < 0.66,
         },
       });
@@ -2548,9 +2549,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_jump', pose, shiftT, {
         blendDur: 0.06,
         clothEnv: {
-          wind: V3(-2.6, 0, 0.4),
-          updraft: inAir ? 1.2 : 2.8,
-          gustAmp: 0.28,
+          wind: V3(-1.20, 0, 0.25),
+          updraft: inAir ? 0.45 : 1.0,
+          gustAmp: 0.24,
           airborne: inAir,
           freeAir: u > 0.44 && u < 0.74,
         },
@@ -2572,9 +2573,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_cleave', pose, shiftT, {
         blendDur: 0.06,
         clothEnv: {
-          wind: V3(-2.2, 0, 1.4),
-          updraft: 3.2,
-          gustAmp: 0.30,
+          wind: V3(-1.10, 0, 0.55),
+          updraft: 1.0,
+          gustAmp: 0.25,
           airborne: u > 0.22 && u < 0.44,
         },
       });
@@ -2596,9 +2597,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_charge', pose, shiftT, {
         blendDur: 0.09,
         clothEnv: {
-          wind: V3(-2.8, 0.2, 1.8),
-          updraft: 1.6,
-          gustAmp: 0.36,
+          wind: V3(-1.25, 0.05, 0.65),
+          updraft: 0.45,
+          gustAmp: 0.28,
         },
       });
       return true;
@@ -2616,12 +2617,14 @@ export class TempleQteChoreo {
         amp: u > 0.52 ? 1.05 : 0.22,
         bladeTremor: postTrem,
       });
+      // Calm post-slash cross-breeze (NO strong backward wind wall!) so her brake inertia carries ribbons forward around her shoulders then settles gently!
+      const calm = smooth(clamp01((u - 0.14) / 0.45));
       this.heroCtrl.apply(a, 'qte_iai', pose, shiftT, {
         blendDur: 0.055,
         clothEnv: {
-          wind: V3(-2.2, 0.1, 1.4),
-          updraft: 0.8 * (1 - u),
-          gustAmp: 0.30,
+          wind: V3(-0.78 * (1 - 0.38 * calm), 0.0, 0.22 * (1 - 0.55 * calm)),
+          updraft: 0.22 * (1 - u),
+          gustAmp: 0.22,
         },
       });
       return true;
@@ -2635,9 +2638,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_hurt', pose, shiftT, {
         blendDur: 0.05,
         clothEnv: {
-          wind: V3(-2.0, 0.2, 1.6),
-          updraft: 2.2,
-          gustAmp: 0.32,
+          wind: V3(-1.05, 0.08, 0.65),
+          updraft: 0.85,
+          gustAmp: 0.26,
           airborne: u < 0.35,
         },
       });
@@ -2666,9 +2669,9 @@ export class TempleQteChoreo {
       blendDur: isRecovering ? 0.10 : 0.06,
       exitWeight,
       clothEnv: {
-        wind: V3(-2.4, 0.1, 1.6),
-        updraft: 0.9,
-        gustAmp: 0.34,
+        wind: V3(-1.05, 0.04, 0.55),
+        updraft: 0.35,
+        gustAmp: 0.28,
       },
     });
     return true;
