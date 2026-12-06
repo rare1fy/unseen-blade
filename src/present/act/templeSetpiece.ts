@@ -24,7 +24,7 @@ import type { Solids, Solid } from './solids';
 import { Tele } from './tele';
 import { fxChips, fxRing, fxSmoke, fxSparks } from '../fx/fx';
 import { shake } from '../engine/clock';
-import { cue, bindSetpieceAudioClock } from '../../audio/cues';
+import { cue, bindSetpieceAudioClock, syncSetpieceAudioEpoch } from '../../audio/cues';
 import { audio } from '../../audio/audio';
 import { warmVoiceFile, saySetpieceVoice } from '../../audio/voice';
 import { TUNE } from './tune';
@@ -2103,13 +2103,13 @@ export class TempleSetpiece {
       [  6.2, 24, true],  [10.6, 18, true],
     ];
     for (const [cx, hv, brk] of colSpecs) {
-      const p = this.host.blocks.addMass({ build: buildStandingColumn(hv, brk), x: cx, z: -13.0, y: 0.70, solid: null, sfx: 'wood' });
+      const p = this.host.blocks.addMass({ build: buildStandingColumn(hv, brk), x: cx, z: -13.0, y: 0.70, solid: null, sfx: 'none' });
       if (p) this.hallPieces.push(p);
     }
     for (const cz of [-9.2, -5.6, -2.4, 3.4]) {
-      const pw = this.host.blocks.addMass({ build: buildStandingColumn(36), x: -13.6, z: cz, y: 0, solid: null, sfx: 'wood' });
+      const pw = this.host.blocks.addMass({ build: buildStandingColumn(36), x: -13.6, z: cz, y: 0, solid: null, sfx: 'none' });
       if (pw) this.cloisterPiecesW.push(pw);
-      const pe = this.host.blocks.addMass({ build: buildStandingColumn(36), x:  13.6, z: cz, y: 0, solid: null, sfx: 'wood' });
+      const pe = this.host.blocks.addMass({ build: buildStandingColumn(36), x:  13.6, z: cz, y: 0, solid: null, sfx: 'none' });
       if (pe) this.cloisterPiecesE.push(pe);
     }
     this.host.refreshNav();
@@ -2582,8 +2582,8 @@ export class TempleSetpiece {
       lightIntensity: 16.0,
     });
     // Loudest hit of the entire setpiece on the exact flash-white frame: thunder_near (primary) + layered arc_zap!
-    audio.playSetpiece('ub_sp_thunder_near_', { gain: 1.0, pickIdx: 0, tag: 'cleave_thunder', note: 'cleave_flash_peak' });
-    audio.playSetpiece('ub_sp_arc_zap_', { gain: 0.62, pickIdx: 0, note: 'cleave_flash_arc' });
+    audio.playSetpiece('ub_sp_thunder_near_', { gain: 1.08, pickIdx: 0, tag: 'cleave_thunder', note: 'cleave_flash_peak' });
+    audio.playSetpiece('ub_sp_arc_zap_', { gain: 0.56, pickIdx: 0, note: 'cleave_flash_arc' });
     shake(0.65 * TUNE.shake);
     // Trigger wood burning collapse on the split hall rafters (char -> sag -> snap glowing ember chunks!)
     this.burnWood.spawnBeam(-2.4, 5.2, -13.6, 2.2, 0.24, 0.28, 0.4);
@@ -2618,8 +2618,7 @@ export class TempleSetpiece {
   private strikeBell() {
     this.bellStruck = true;
     this.lightning.arcBetween(V3(-1.2, 4.8, -13.0), BELL_START.clone().setY(1.2), { seed: 4412, thick: 0.14, life: 0.24 });
-    cue('bell', 1.0);
-    cue('parry', 0.85);
+    cue('bell', 0.72);
     shake(0.32 * TUNE.shake);
     fxRing(BELL_START.clone().setY(0.14), 0xd8d0ff, 3.6, { life: 0.50, width: 0.28, fill: 0.08 } as never);
     this.bellSolid.on = false;
@@ -2787,8 +2786,10 @@ export class TempleSetpiece {
 
     // ---------------------------------------------------------------- 10.6s Vertical Ascent Setpiece ("石台拔起，冲进雷云")
     if (this.shiftActive) {
+      const wasZero = this.shiftT === 0;
       if (this.frozenShiftT != null) this.shiftT = this.frozenShiftT;
       else this.shiftT += dt;
+      if (wasZero && this.shiftT > 0) syncSetpieceAudioEpoch(this.shiftT);
       this.host.setHeroInv(30);
       // When QTE chain is active, single taps are QTE inputs (only long-press skip via qte.step skips!).
       if (!this.qte?.active && skipPressed && this.shiftT > 0.45) {
@@ -2848,6 +2849,7 @@ export class TempleSetpiece {
       // Shi Lei's torn-throat first shout ("苍天已死——！") finishes cleanly before the 0.25s breath of silence!
       if (!this.audioCangtianDone && t >= 0.06) {
         this.audioCangtianDone = true;
+        syncSetpieceAudioEpoch(t);
         saySetpieceVoice('chulei', 'sp_temple_cangtian', 0.95);
         this.host.onBossShout?.('cangtian', 1.32);
       }
@@ -3032,6 +3034,7 @@ export class TempleSetpiece {
             screenFlash: false,
             sound: true,
             soundCue: 'spThunderFar',
+            soundVol: 0.50,
             soundHeavy: false,
             soundDelay: 0.24,
             shakeAmt: 0.22,
@@ -3135,16 +3138,16 @@ export class TempleSetpiece {
           audio.modLoop('rumble', { gain: 0.19, ramp: 0.18 });
           audio.modLoop('wind_rise', { gain: 0.20, ramp: 0.18 });
         }
-        // ~7.90s: burst out of cloud top — cloud_out + release ducked loops + Shi Lei's manic second shout ("黄天——当立！")
-        if (!this.audioCloudOutDone && t >= 7.90) {
+        // ~7.85s: burst out of cloud top — cloud_out + release ducked loops + Shi Lei's manic second shout ("黄天——当立！")
+        if (!this.audioCloudOutDone && t >= 7.85) {
           this.audioCloudOutDone = true;
-          audio.playSetpiece('ub_sp_cloud_out_', { gain: 0.80, note: 'exit_cloud_top' });
-          audio.modLoop('rumble', { gain: 0.44, ramp: 0.14 });
-          audio.modLoop('wind_rise', { gain: 0.46, ramp: 0.14 });
+          audio.playSetpiece('ub_sp_cloud_out_', { gain: 0.78, note: 'exit_cloud_top' });
+          audio.modLoop('rumble', { gain: 0.42, ramp: 0.14 });
+          audio.modLoop('wind_rise', { gain: 0.44, ramp: 0.14 });
         }
-        if (!this.audioHuangtianDone && t >= 7.90) {
+        if (!this.audioHuangtianDone && t >= 7.85) {
           this.audioHuangtianDone = true;
-          saySetpieceVoice('chulei', 'sp_temple_huangtian', 0.98);
+          saySetpieceVoice('chulei', 'sp_temple_huangtian', 0.92);
           this.host.onBossShout?.('huangtian', 2.4);
         }
         if (!this.qteFired[2] && t >= 7.05) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
@@ -3210,7 +3213,7 @@ export class TempleSetpiece {
           this.audioBrakeCutDone = true;
           audio.stopLoop('rumble', 0.015);
           audio.stopLoop('wind_rise', 0.015);
-          audio.playSetpiece('ub_sp_brake_', { gain: 0.92, note: 'hard_brake_stop' });
+          audio.playSetpiece('ub_sp_brake_', { gain: 0.84, note: 'hard_brake_stop' });
         }
         if (!this.brakeThud && t >= 8.45) {
           this.brakeThud = true;
@@ -3222,15 +3225,15 @@ export class TempleSetpiece {
         // 8.80s (0.4s of sparse brake tail & settling gravel after 8.40s): ease in cold high_wind_loop + faint firesea_loop below!
         if (!this.audioHoldAmbDone && t >= 8.80) {
           this.audioHoldAmbDone = true;
-          audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.24, rate: 1.0, fadeIn: 0.80, followSlow: false });
-          audio.startLoop('firesea', 'ub_sp_firesea_loop_', { gain: 0.10, rate: 1.0, fadeIn: 1.00, followSlow: false });
+          audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.18, rate: 1.0, fadeIn: 0.85, followSlow: false });
+          audio.startLoop('firesea', 'ub_sp_firesea_loop_', { gain: 0.07, rate: 1.0, fadeIn: 1.00, followSlow: false });
         }
         // 9.70s (push back to combat camera): bring combat BGM back over 1.2s & settle summit ambience very light for Phase-2 combat!
         if (!this.audioMusicBackDone && t >= 9.70) {
           this.audioMusicBackDone = true;
           audio.setSetpieceMusicGain(1.0, 1.20);
-          audio.modLoop('high_wind', { gain: 0.15, ramp: 0.90 });
-          audio.modLoop('firesea', { gain: 0.07, ramp: 0.90 });
+          audio.modLoop('high_wind', { gain: 0.12, ramp: 0.90 });
+          audio.modLoop('firesea', { gain: 0.05, ramp: 0.90 });
         }
         // Brightest stroke in the Hero Hold: bold crisp Han-fretwork lightning descending from upper-left cloud top onto Shi Lei's staff!
         // (When Beat 4 一闪 severed the super-bolt and staggered Shi Lei, flash the sky clouds without contradicting his staggered pose!)

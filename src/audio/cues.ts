@@ -70,6 +70,15 @@ export function bindSetpieceAudioClock(getShiftT: (() => number) | null, clearLo
   }
 }
 
+/** Re-anchor the real-time epoch on the first active frame after a one-time shader compile stall. */
+export function syncSetpieceAudioEpoch(shiftT = 0) {
+  if (timelineEpochMs <= 0) return;
+  const elapsed = (performance.now() - timelineEpochMs) / 1000;
+  if (elapsed - shiftT > 0.22) {
+    timelineEpochMs = performance.now() - shiftT * 1000;
+  }
+}
+
 export function recordSetpieceAudio(ev: Omit<SetpieceAudioEvent, 'shiftT' | 'realT'> & { shiftT?: number }) {
   const nowMs = performance.now();
   const realT = timelineEpochMs > 0 ? (nowMs - timelineEpochMs) / 1000 : nowMs / 1000;

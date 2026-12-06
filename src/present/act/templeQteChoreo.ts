@@ -513,8 +513,8 @@ export class TempleQteChoreo {
 
     fxSparks(apex, 0xfff4c4, 28, 12.0, { life: 0.62 });
     fxRing(at.clone().setY(0.25), 0xffe488, 6.5, { life: 0.55, width: 0.45, fill: 0.08 } as never);
-    cue('spBoltSplit', 1.0);
-    audio.playSetpiece('ub_sp_arc_zap_', { gain: 0.28, note: 'beat3_split_arc' });
+    cue('spBoltSplit', 0.86);
+    audio.playSetpiece('ub_sp_arc_zap_', { gain: 0.22, note: 'beat3_split_arc' });
     shake(0.42 * TUNE.shake);
   }
 
@@ -564,7 +564,7 @@ export class TempleQteChoreo {
     this.beat4BoltT = 0;
     this.volClouds.flashAt(-22.0, 46.0, -18.0, 5.8, 48.0, 0.65);
     cue('spQteCue', 1.0);
-    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.72, pickIdx: 0, tag: 'beat4_thunder', note: 'beat4_poised_bolt' });
+    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.55, pickIdx: 0, tag: 'beat4_thunder', note: 'beat4_poised_bolt' });
   }
 
   onBeat4Hit() {
@@ -669,7 +669,7 @@ export class TempleQteChoreo {
       lightIntensity: 26.0,
     });
     // Beat-4 miss: second candidate of thunder_near (trimmed steep onset) + hurt
-    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.96, pickIdx: 1, note: 'beat4_miss_near2' });
+    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.82, pickIdx: 1, note: 'beat4_miss_near2' });
     this.triggerHurtRecoil(at, V3(-3.0, 0, 1.8));
   }
 

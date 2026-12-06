@@ -288,6 +288,38 @@
 - **触屏实机（932×430）**：真指点四钮全中 `touchHitOk = true`（`intent = 1`、`bossBrokenT = 1.82 s`），按钮让位不挡主角与石柱、零键帽零文字；长按空白跳过 `skipOk = true`（`hp = 100/100`、`intent = 0`、`bossBrokenT = 0`、`hudOn = true`），控制台 **0 error**。
 - **交付路径**：`beats.jpg`（1948×1570，4×3 格各 640 px 宽）、`beats_touch.jpg`（1886×930，2×2 格 932×430 触屏四拍）、`miss.jpg`（1948×790，四拍漏掉 + 结尾血量）、`reward.jpg`（1280×720，二阶段开场石雷破防 + 杀意 +1）、`qte_hit.webm`（12.35 s，2.47 MB）、`qte_miss.webm`（16.20 s，3.24 MB）。
 
+---
+
+## 十三、第六轮：第四拍一闪与云海刀痕返工 + 破庙高光桥段全套音效与石雷喊话接入（按 `agy_art_13g_temple_audio.md`）
+
+> 本轮严守边界：首领招式数值/AI、相机关键帧与 `CineLens` 时机、场内格子与碰撞、主角模型及第〇节外的视觉均**零改动**。其余 8 个首领房高光声音复用规范见 [setpiece_audio.md](./setpiece_audio.md)。
+
+### 1. 第〇节：第四拍两处视觉返工（`templeQteChoreo.ts` + `volumetricClouds.ts` + `cineShot.ts`）
+- **连成一道的中间粗两头尖一闪刀光**：取消原先分散方块，在 `templeQteChoreo.ts` 改为双层 Post-DOF HDR 轴对齐体素批处理（冷白核心 `iaiCoreBatch` + 淡金外包层 `iaiOuterBatch`），沿刀路以 76 段紧密重叠体素条首尾相接，中间粗、两头削尖，2–3 帧自一头扫至另一头，收细留余光并经 `cineShot.addImpulse()` 触发一记横向炫光（`anamorphicY: 0.72`）。
+- **云海着色器直接切出刀痕长沟**：删除 `templeQteChoreo.ts` 旧灰方块 `furrowBatch`，在 `volumetricClouds.ts` 的 `CLOUD_FS` 内新增纯 ALU `evalCloudSlash` 与 `triggerCloudSlash / clearCloudSlash` 接口；沿刀路自近向远渐次切深云海（沟底更暗、两侧云脊抬升并带天光高光轮廓线），数秒内缓缓合拢，零灰方块且保持着色器低开销。验收对比图：`%TEMP%\ub_art\v2\temple\qte\beat4_fix.jpg`。
+
+### 2. 素材量表选品、补中频与资源预算（685.2 KB ≤ 700 KB）
+- 对 `out_unseen_setpiece_v1` 全部 18 种 / 38 条原始音效候选与 `out_unseen_v22_setpiece` 2 条石雷喊话量化测量（时长、峰值、LUFS、`<120 Hz` / `200–1500 Hz` / `>400 Hz` 能量占比、频谱质心、起音峰时刻与陡度、尾音长度），选品明细写入 `%TEMP%\ub_art\v2\temple\audio\picks.md`。
+- **手机外放补中频**：急停（`ub_sp_brake_1`）与上升低鸣（`ub_sp_rumble_loop_1`）原底 `>400 Hz` 不足 2%，用 Stable Audio 3（`medium / same-l`）生成碎石冲击与岩石摩擦中频层叠加混音后，实测 `ub_sp_brake_1` `>400 Hz = 34.7%`（`pkT = 100 ms`、`atk = 10 ms`），`ub_sp_rumble_loop_1` `>400 Hz = 34.7%`（`200–1500 Hz = 35.1%`、5.30 s 无缝循环）。
+- **起音与尾音裁剪**：`ub_sp_thunder_near_2` 裁去前导 `0.135 s` 迟钝起音；剔除起音偏慢（`460 ms`）的 `arc_zap_3`；石雷两句喊话裁去末尾空白至 `≤ 0.1 s`（`sp_temple_cangtian.mp3` `1.295 s` 尾空 `0.065 s`、`sp_temple_huangtian.mp3` `2.831 s` 尾空 `0.051 s`）。
+- **入库体积与按需解码**：新增 25 条单声道 64 kbps MP3 音效（`src/assets/audio/ub_sp_*.mp3`，**652.2 KB**）+ 2 条人声（`src/assets/voice/chulei/sp_temple_*.mp3`，**33.0 KB**），总计 **685.2 KB**；开局 `loadSamples()` 跳过 `ub_sp_*`，进破庙由 `warmPrefix('ub_sp_')` + `warmVoiceFile()` 预解码，离房 `dispose()` 调用 `releasePrefix('ub_sp_')` 全量释放；`tools/wxAssets.ts` 将 `ub_sp_*` 置 `rank = 6` 排入靠后微信音频分包。
+
+### 3. 独立声音通道与全时间轴编排（`audio.ts` + `cues.ts` + `voice.ts` + `templeSetpiece.ts` + `templeQteChoreo.ts` + `setpieceQte.ts` + `blocks.ts`）
+- **独立 `amb` 总线与防限流**：`playSetpiece`、`cutSetpieceTag`、`startLoop`、`modLoop`、`stopLoop`、`setSetpieceSlowRate`、`stopAllSetpiece` 全部绕过战斗 `0.05 s` 冷却与 `12` 声道上限；`setSetpieceSlowRate` 仅联动推进循环（`followSlow: true`，下限 `0.5×`），绝不压慢人声与单次 QTE 打击音；`blocks.ts` 新增 `sfx: 'none'` 消除大殿/回廊坍塌时旧 `pillarFall`/`wallSlam`/`crateBreak` 串音。
+- **时间轴兑现（先静后响 → 越冲越满 → 冲出云层全拿掉）**：`0.00 s` 压低 BGM 至 `0.08` 并淡出天气声 → `0.06 s` 石雷喊「苍天已死——！」（复用现成横幅字）与三道先闪后雷预兆（`0.90/1.10/1.28 s`）→ `1.37–1.62 s` 留 `0.25 s` 近全静 → **`1.62 s` 劈殿主雷峰值**（`thunder_near_1` + `arc_zap_1`）及 3 记稀疏地面电弧 → `2.55 s` 离地 `rock_tear` + `rumble` 循环 → `3.00–6.90 s` `wind_rise` 与 `rumble` 随加速推高音高/音量（`0.85→1.15×`）并提前收尾 `rock_tear` 防响度墙 → `6.90 s` `cloud_in` 压闷双循环至 ~40% → `7.85 s` `cloud_out` 放开 + 石雷喊「黄天——当立！」→ **`8.40 s` 急停帧 `15 ms` 硬切双循环** + `brake` → `8.80 s` 极轻淡入 `high_wind` + `firesea` → `9.70 s` 战斗 BGM `1.2 s` 淡回；四拍 QTE 全部接入专属音效（含横梁 `-0.78→+0.78` 声像扫过、第四拍一闪 `0.10 s` 切断雷尾、漏拍独立 `thunder_near_2` + `hurt`）；二阶段台外远雷按距离轻放 `spThunderMid/Far`；石雷阵亡沉落淡出高空循环并播 `spRockDescend` + `wallSlam`。
+
+### 4. 实机四路验证与离线合成音轨自查（`%TEMP%\ub_art\v2\temple\audio\`）
+- **实机无头浏览器（单实例顺序跑，控制台全 0 error）**：
+  - 全中（4/4）：全部事件按时触发，结束留 `high_wind/firesea`，`slowMul = 1`；
+  - 全漏（0/4）：全部漏拍与受击触发正常，无截幅；
+  - 中途跳过（`shiftT = 4.63 s`）：`oneshots = []`，推进循环与未播完长音全清，仅留二阶段轻环境循环；
+  - 收场沉落与离房：`descended = true` 且 `loops = []`；离开房间后 `loops = []`、`oneshots = []`、`decodedSpCount = 0`。
+- **离线合成波形/响度自查（不含 BGM，实机 `timeline.json` 还原）**：
+  - `mixdown_hit.wav`（13.28 s）：原始峰 **`-0.70 dBFS`**（无截幅）、静默谷底 **`-120.0 dB`**、全局最响在劈殿主雷 **`-13.83 dB`（`@1.62–1.85 s`）**、云顶静段 **`-32.90 dB`（比主雷低 19.1 dB）**、最大响度连续峰 **`0.6 s`**（无响度墙）；
+  - `mixdown_miss.wav`（17.71 s）：原始峰 **`-3.44 dBFS`**（无截幅）、静默谷底 **`-120.0 dB`**、全局最响在劈殿主雷 **`-13.76 dB`（`@1.90–2.15 s`）**、云顶静段 **`-25.77 dB`（比主雷低 12.0 dB）**、最大响度连续峰 **`0.6 s`**。
+- **交付路径**：`picks.md`、`timeline.json`、`mixdown_hit.wav`、`mixdown_miss.wav`、`试听.html`（双击独立离线可播，附波形响度图 `mixdown_check.svg` / `mixdown_check.png` 与全部候选高亮对照）；`audio.webm` 因无头 Chrome 不采集音频未录制。
+
+
 
 
 
