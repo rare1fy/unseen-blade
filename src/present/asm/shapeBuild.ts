@@ -12,6 +12,7 @@ import { castPit } from './luoyang/molten';
 import { LY, palaceWall, frame } from './luoyang/ly_kit';
 import { createWaterMesh, createMergedWaterMesh } from '../look/water';
 import { ridgeTrench, ridgeEarthPier, ridgePostBuild, ridgePlatform, ridgeRamp } from './hanmo/hj_ridge_set';
+import { alleyPlatform, alleyRamp } from './hanmo/hj_infill';
 import { millCanalAndCulvert, millHeadracePit, millPostBuild } from './hanmo/hj_mill_set';
 import { buildIndoorShell } from './indoorShell';
 import { buildGranaryNorthLadders, buildGrainPit, granaryShellPal } from './hanmo/hj_granary_set';
@@ -345,10 +346,12 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
   const plats = (sp.platforms ?? []).slice().sort((a, b) => (b.h ?? PLAT_H) - (a.h ?? PLAT_H));
   for (const q of plats) {
     if (sp.fixed?.id === 'hj_ridge') { ridgePlatform(box, q, sp); continue; }
+    if (sp.fixed?.id === 'hj_alley') { alleyPlatform(box, q, sp); continue; }
     platform(box, q, sp, plan.style, g);
   }
   for (const q of sp.ramps ?? []) {
     if (sp.fixed?.id === 'hj_ridge') { ridgeRamp(box, q); continue; }
+    if (sp.fixed?.id === 'hj_alley') { alleyRamp(box, q); continue; }
     ramp(box, q, plan.style);
   }
   if (sp.fixed?.id === 'hj_ridge') ridgePostBuild(c, box, sp, plan);

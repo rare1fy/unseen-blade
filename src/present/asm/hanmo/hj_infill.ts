@@ -10,6 +10,7 @@ import { CELL } from '../../bestiary/kit';
 import { oak } from '../../scenes/flora';
 import { LEAF_BY } from '../season';
 import type { Locale, Place, Rect, SeasonId } from '../types';
+import type { PlatformRect, RampRect, ShapePlan } from '../roomShape';
 import { HV, jar, frame, roof, earth, zhiling, stain, smoke } from './hj_village_kit';
 import { banner } from './hj_village_props';
 import { HC, cropOf, wheatBed, frame as fframe, thatch } from './hj_field_kit';
@@ -569,6 +570,132 @@ export function villageInfill(c: Ctx, f: InfillArg) {
   const touchesS = !!box && q.z1 >= box.z1 - 0.15;
   const isSouth = isSouthEdge(q, f.front, box);
   const midZ = box ? (box.z0 + box.z1) / 2 : 0;
+
+  // --- 0) hj_alley bespoke street flanks & watchtower (夹巷两排高屋 + 横巷南侧强制烧毁矮屋基 + 东北三层谯楼不压伏墙三/北出口) ---
+  if (roomId === 'hj_alley' && box) {
+    // 0a) 横巷南侧那一大片（列 0–8、行 14–20）：强制烧毁矮屋基（严格 <= 15 格 = 1.05 m），绝不随机到高屋
+    // 拆成前后两进塌毁民居屋基（黄土碎砖地、焦黑断墙残基、倒伏焦梁、塌瓦堆、低矮门槛石），彻底消除单调大灰板
+    if (isSouth && touchesW) {
+      clearShapeWalls(w, q, wc, dc, adj, ex);
+      const extW = !adj.w && !ex.w ? 28 : 0;
+      const extS = touchesS && !adj.s && !ex.s ? 18 : 0;
+      const x0 = -extW, x1 = wc - 1, z0 = 0, z1 = dc - 1 + extS;
+      B(x0, -1, z0, x1, -1, z1, HV.earthD);
+      // 暖色旧石台基与压实焦土底面（y = 0..2）
+      B(x0, 0, z0, x1, 1, z1, PL.stoneD);
+      B(x0, 2, z0, x1, 2, z1, HV.earthD);
+      // 烧灼焦土与灰烬分块铺地（大块分进，绝无随机碎点）
+      const midX = Math.floor(wc * 0.48), midZ2 = Math.floor(dc * 0.50);
+      B(x0 + 4, 3, z0 + 4, midX - 4, 3, midZ2 - 4, HV.ash);
+      B(midX + 4, 3, z0 + 4, x1 - 4, 3, midZ2 - 4, HV.earth);
+      B(x0 + 4, 3, midZ2 + 4, midX - 4, 3, z1 - 6, HV.earthS);
+      B(midX + 4, 3, midZ2 + 4, x1 - 4, 3, z1 - 6, HV.ash);
+      // 北沿与东沿（贴着横巷与南巷）：低矮烟熏断墙残垣（严格 y <= 14 = 0.98 m）
+      B(x0, 3, z0, Math.floor(wc * 0.36), 11, z0 + 5, HV.soot);
+      B(Math.floor(wc * 0.44), 3, z0, Math.floor(wc * 0.78), 13, z0 + 5, HV.earth);
+      B(Math.floor(wc * 0.44), 8, z0, Math.floor(wc * 0.78), 8, z0 + 5, HV.earthS);
+      B(Math.floor(wc * 0.44), 14, z0, Math.floor(wc * 0.78), 14, z0 + 5, PL.capD);
+      B(Math.floor(wc * 0.84), 3, z0, x1, 10, z0 + 5, HV.soot);
+      // 东沿（南巷西侧）：有缺口的低矮夯土残墙 + 石基脚（y <= 13）
+      B(x1 - 5, 3, z0 + 5, x1, 12, Math.floor(dc * 0.42), HV.earth);
+      B(x1 - 5, 13, z0 + 5, x1, 13, Math.floor(dc * 0.42), PL.capD);
+      B(x1 - 5, 3, Math.floor(dc * 0.54), x1, 10, z1, HV.soot);
+      // 中间两道烧塌院内隔墙残基（y <= 11）
+      B(midX - 2, 3, z0 + 5, midX + 2, 10, Math.floor(dc * 0.72), HV.soot);
+      B(midX - 2, 11, z0 + 5, midX + 2, 11, Math.floor(dc * 0.42), HV.earthS);
+      B(x0 + 6, 3, midZ2 - 2, x1 - 10, 9, midZ2 + 2, HV.earthD);
+      B(midX + 6, 3, midZ2 - 2, x1 - 14, 11, midZ2 + 2, HV.soot);
+      // 倒伏焦黑屋梁、炭化柱桩（<= 12 格）与塌落瓦砾土堆（<= 11 格）
+      B(14, 4, 24, midX - 10, 6, 28, HV.char);
+      B(midX + 12, 4, 18, x1 - 16, 6, 22, HV.char);
+      B(midX + 18, 4, midZ2 + 16, x1 - 12, 6, midZ2 + 20, HV.char);
+      for (const [px, pz, ph] of [[12, 12, 12], [midX - 8, 12, 10], [midX + 10, midZ2 - 8, 12], [x1 - 12, midZ2 + 8, 11]] as const) {
+        if (px > 4 && px < wc - 8 && pz > 4 && pz < dc - 8) {
+          B(px, 3, pz, px + 3, 4, pz + 3, PL.stoneD);
+          B(px + 1, 5, pz + 1, px + 2, ph, pz + 2, HV.char);
+          B(px + 1, ph, pz + 1, px + 2, ph, pz + 2, HV.charL);
+        }
+      }
+      // 两处塌瓦土砾堆（y <= 10）
+      B(18, 4, midZ2 + 12, 54, 8, Math.min(dc - 8, midZ2 + 36), PL.tileD);
+      B(24, 9, midZ2 + 16, 46, 10, Math.min(dc - 12, midZ2 + 30), HV.earthD);
+      B(midX + 20, 4, 28, Math.min(wc - 10, midX + 56), 8, Math.min(midZ2 - 6, 52), HV.earthD);
+      B(midX + 26, 9, 32, Math.min(wc - 14, midX + 48), 10, Math.min(midZ2 - 10, 46), PL.tileD);
+      smoke(c, [q.x0 + W * 0.62, 1.0, q.z0 + D * 0.35], { rate: 1.1, col: 0x625d58 });
+      return;
+    }
+    // 0b) 南巷东侧一排屋（列 14–15，含伏墙一背后的房子与南端东侧屋墙）：高过人、向东出镜，不压伏墙一披檐也不挡镜头
+    if (touchesE && q.z0 >= midZ + 1.0) {
+      hanHall(c, q, wc, dc, {
+        extE: 56, extS: touchesS ? 22 : 0, adj, ex,
+        overW: 0, overE: 2, overN: 0, overS: 0,
+        H: 38, roofKind: touchesS ? 'tile' : 'thatch', tiers: 2, th: 5,
+        lit: false, burnt: 0, yellowBanner: 'none',
+      });
+      return;
+    }
+    // 0c) 北巷与横巷西侧一排屋（第 0 列，西出口南北两段）：真房子向西延伸出镜，巷口东面平齐，彻底告别「空地上立一道墙」
+    if (touchesW && !touchesS) {
+      hanHall(c, q, wc, dc, {
+        extW: 58, extN: touchesN ? 48 : 0, adj, ex,
+        overW: 2, overE: 0, overN: 0, overS: 0,
+        H: 42, roofKind: touchesN ? 'tile' : 'thatch', tiers: 2, th: 5,
+        lit: false, burnt: 0, yellowBanner: 'none',
+      });
+      return;
+    }
+    // 0d) 东北角三层巷口谯楼（列 5–15、行 0–2）：塔身退到东半部，屋檐西/南归零，绝不压伏墙三披檐、西北屋基或北出口
+    if (touchesN && touchesE && W >= 7) {
+      hanHall(c, q, wc, dc, {
+        extE: 58, extN: 52, adj, ex,
+        overW: 0, overS: 0,
+        H: 46, roofKind: 'tile', tiers: 2, th: 5,
+        lit: true, burnt: 0, yellowBanner: 'none',
+      });
+      const tB = frame(w, q.x0, q.z0);
+      const tx = Math.max(56, Math.min(wc - 36, Math.floor(wc * 0.44)));
+      const tz = Math.max(16, Math.min(dc - 24, Math.floor(dc * 0.44)));
+      tB(tx - 15, 52, tz - 14, tx + 15, 74, tz + 14, PL.wall);
+      for (const a of [-15, 13]) for (const b of [-14, 12]) tB(tx + a, 52, tz + b, tx + a + 2, 76, tz + b + 2, HV.post);
+      tB(tx - 18, 75, tz - 17, tx + 18, 77, tz + 17, HV.woodD);
+      tB(tx - 10, 78, tz - 10, tx + 10, 88, tz + 10, HV.dark);
+      tB(tx - 4, 80, tz + 10, tx + 4, 86, tz + 12, HV.glow, 1);
+      hallTileRoof(tB, tx - 21, tx + 21, tz - 20, tz + 20, 89, 2, 4);
+      banner(tB, tx - 14, tz + 15, 92, 10, 20);
+      return;
+    }
+    // 0e) 伏墙二东侧、东北屋基北侧的一行长条屋面（列 9–15、行 9）：贴齐北侧高屋、向东延伸，零南檐伸出
+    if (touchesE && D < 2.6 && W >= 4.0) {
+      clearShapeWalls(w, q, wc, dc, adj, ex);
+      const x1 = wc - 1 + 52;
+      B(0, -1, 0, x1, -1, dc - 1, HV.earthD);
+      B(0, 0, 0, x1, 3, dc - 1, PL.stone);
+      B(0, 4, 0, x1, 4, dc - 1, PL.stoneL);
+      B(0, 5, 0, x1, 38, dc - 1, PL.wall);
+      B(0, 5, 0, x1, 7, dc - 1, PL.wallD);
+      for (let x = 0; x <= x1 - 2; x += 28) B(x, 4, dc - 3, x + 2, 38, dc - 1, HV.post);
+      B(0, 36, dc - 3, x1, 38, dc - 1, HV.woodD);
+      hallTileRoof(B, 0, x1, 0, dc - 1, 39, 2, 4);
+      return;
+    }
+    // 0f) 北巷东侧中段两排屋（伏墙三后方 & 伏墙二后方）以及东北屋基东墙：青灰瓦顶大屋，与浅色伏墙草顶披檐拉开层次
+    if (touchesE) {
+      hanHall(c, q, wc, dc, {
+        extE: 56, adj, ex,
+        overW: 0, overE: 2, overN: 0, overS: 0,
+        H: W >= 10 ? 44 : 38,
+        roofKind: 'tile',
+        tiers: 2, th: 5,
+        lit: false, burnt: 0, yellowBanner: 'none',
+      });
+      return;
+    }
+    // 0g) 北巷东南角一格实心柱墩（列 5、行 9，紧贴伏墙二西肩）
+    if (W < 2.6 && D < 2.6) {
+      thinWallStructure(w, q, B, wc, dc, 'solidPier', true, p, adj, ex);
+      return;
+    }
+  }
 
   // --- 0) Camera-safety iron law: EVERY south-edge block stays low (y <= 15) so nothing blocks the combat camera! ---
   if (isSouth) {
@@ -1242,4 +1369,69 @@ export function templeInfill(c: Ctx, f: InfillArg) {
   B(2, 39, dc - 10, Math.floor(wc * 0.62), 40, dc - 6, TC.woodD);
   hanRoof(B, adj.w || ex.w ? 0 : -2, Math.floor(wc * 0.62), adj.n || ex.n ? 0 : -2, adj.s || ex.s ? dc - 1 : dc + 1, 41, [[0, 3], [5, 3]], 1, { cut1: true });
   tileHeap(U, Math.floor(wc * 0.72), Math.floor(dc * 0.55), 10, 8, 2);
+}
+
+type AlleyBoxFn = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number | null) => void;
+
+/** 曲巷伏道 · 烧塌屋基（西北、东北两块 0.56 m 矮台）：夯土台面 + 靠墙后角烧黑短柱桩（<= 0.5 m），不挡箭不挡路 */
+export function alleyPlatform(box: AlleyBoxFn, q: PlatformRect, sp: ShapePlan) {
+  const X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0), Z1 = M(q.z1) - 1;
+  const HP = M(q.h ?? 0.56) - 1; // 7 (0.56 m)
+  // 石砌台脚 + 夯土台身（带夯层横缝）
+  box(X0, -1, Z0, X1, 1, Z1, PL.stoneD);
+  box(X0, 2, Z0, X1, 2, Z1, PL.stone);
+  box(X0, 3, Z0, X1, HP - 1, Z1, HV.earth);
+  if (HP > 5) box(X0, 5, Z0, X1, 5, Z1, HV.earthS);
+  // 夯土台面：外沿两格略深石土收边，中央压实夯土 + 贴墙焦灰带
+  box(X0, HP, Z0, X1, HP, Z1, HV.earthS);
+  box(X0 + 2, HP, Z0 + 2, X1 - 2, HP, Z1 - 2, HV.earthL);
+
+  const midX = (sp.box.x0 + sp.box.x1) * 0.5;
+  const isWest = (q.x0 + q.x1) * 0.5 < midX;
+  const placeStump = (sx0: number, sz0: number, sz: number, h: number) => {
+    // 短柱桩紧贴靠墙后角：底石础 1 格 + 烧黑短木桩（总高 h <= 6 格 = 0.42 m <= 0.50 m）
+    box(sx0, HP + 1, sz0, sx0 + sz - 1, HP + 1, sz0 + sz - 1, PL.stoneD);
+    box(sx0, HP + 2, sz0, sx0 + sz - 1, HP + h - 1, sz0 + sz - 1, HV.char);
+    box(sx0, HP + h, sz0, sx0 + sz - 1, HP + h, sz0 + sz - 1, HV.charL);
+  };
+
+  if (isWest) {
+    // 西北屋基（靠西墙）：西南后角 + 西北贴墙小桩（总高 <= 0.49 m），远离北侧阶梯与 (1,8) 弓手射界
+    box(X0 + 1, HP, Z1 - 15, X0 + 15, HP, Z1 - 1, HV.ash);
+    placeStump(X0 + 2, Z1 - 6, 4, 7);
+    placeStump(X0 + 2, Z0 + 3, 3, 5);
+  } else {
+    // 东北屋基（靠东北墙角）：东北后角 + 东南贴墙小桩（总高 <= 0.49 m），远离西侧阶梯与 (14,10) 弓手射界
+    box(X1 - 15, HP, Z0 + 1, X1 - 1, HP, Z0 + 15, HV.ash);
+    placeStump(X1 - 5, Z0 + 2, 4, 7);
+    placeStump(X1 - 4, Z1 - 6, 3, 5);
+  }
+}
+
+/** 曲巷伏道 · 屋基宽阶（横平竖直三阶宽石土踏步，爬升 0 -> 0.56 m） */
+export function alleyRamp(box: AlleyBoxFn, q: RampRect) {
+  const X0 = M(q.x0), X1 = M(q.x1) - 1, Z0 = M(q.z0), Z1 = M(q.z1) - 1;
+  const h1 = M(q.h1 ?? 0.56) - 1; // 7
+  const steps = 3;
+  const alongZ = q.dir === 'n' || q.dir === 's';
+  const span = alongZ ? (Z1 - Z0 + 1) : (X1 - X0 + 1);
+  for (let i = 0; i < steps; i++) {
+    const a = Math.floor((i * span) / steps);
+    const b = Math.floor(((i + 1) * span) / steps) - 1;
+    const topY = Math.max(1, Math.round(((i + 1) * h1) / steps));
+    const sx0 = alongZ ? X0 : (q.dir === 'e' ? X0 + a : X1 - b);
+    const sx1 = alongZ ? X1 : (q.dir === 'e' ? X0 + b : X1 - a);
+    const sz0 = alongZ ? (q.dir === 's' ? Z0 + a : Z1 - b) : Z0;
+    const sz1 = alongZ ? (q.dir === 's' ? Z0 + b : Z1 - a) : Z1;
+    box(sx0, -1, sz0, sx1, Math.max(0, topY - 1), sz1, PL.stoneD);
+    box(sx0, topY, sz0, sx1, topY, sz1, PL.stone);
+    // 阶沿提亮一格，清晰读出宽阶轮廓
+    if (alongZ) {
+      const lipZ = q.dir === 's' ? sz0 : sz1;
+      box(sx0, topY, lipZ, sx1, topY, lipZ, PL.stoneL);
+    } else {
+      const lipX = q.dir === 'e' ? sx0 : sx1;
+      box(lipX, topY, sz0, lipX, topY, sz1, PL.stoneL);
+    }
+  }
 }
