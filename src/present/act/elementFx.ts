@@ -2638,10 +2638,10 @@ export class ForgedIronChainRig {
         vx: side + (Math.random() - 0.5) * 1.8,
         vy: 2.6 + (k % 3) * 1.4,
         vz: -1.6 + (Math.random() - 0.5) * 3.2,
-        hx: k % 2 === 0 ? 0.18 : 0.12,
-        hy: k % 2 === 0 ? 0.11 : 0.16,
-        hz: k % 2 === 0 ? 0.13 : 0.17,
-        heat: 0.95,
+        hx: k % 2 === 0 ? 0.13 : 0.09,
+        hy: k % 2 === 0 ? 0.08 : 0.12,
+        hz: k % 2 === 0 ? 0.10 : 0.13,
+        heat: 0.68,
         bounced: false,
         settled: false,
       });
@@ -2658,10 +2658,10 @@ export class ForgedIronChainRig {
   }
 
   private linkColor(heat: number, bright: boolean): number {
-    if (heat < 0.25) return bright ? 0x5d6472 : 0x3a3e48;
-    if (heat < 0.55) return bright ? 0x9c3216 : 0x6b2212;
-    if (heat < 0.82) return bright ? 0xe86214 : 0xb83e10;
-    return bright ? 0xffb830 : 0xf27c14;
+    if (heat < 0.25) return bright ? 0x4a4f5a : 0x2c3038;
+    if (heat < 0.58) return bright ? 0x7c2d18 : 0x45221a;
+    if (heat < 0.84) return bright ? 0xc84e12 : 0x7e2a0e;
+    return bright ? 0xf28c1c : 0xc45410;
   }
 
   private rebuild() {
@@ -2670,7 +2670,7 @@ export class ForgedIronChainRig {
     for (const c of this.chords) {
       if (!c.intact) continue;
       const dist = c.a.distanceTo(c.b);
-      const steps = Math.max(6, Math.round(dist / 0.34));
+      const steps = Math.max(8, Math.round(dist / 0.26));
       const alongX = Math.abs(c.b.x - c.a.x) >= Math.abs(c.b.z - c.a.z);
       const curSag = c.sag * (1 - this.tension * 0.92);
       const vib = this.tension > 0.35 ? Math.sin(this.t * 68) * 0.045 * this.tension : 0;
@@ -2680,32 +2680,34 @@ export class ForgedIronChainRig {
         const z = c.a.z + (c.b.z - c.a.z) * u;
         const y = c.a.y + (c.b.y - c.a.y) * u - Math.sin(u * Math.PI) * curSag + Math.sin(u * Math.PI) * vib;
         const horiz = (i & 1) === 0;
-        const lx = alongX ? 0.20 : (horiz ? 0.16 : 0.10);
-        const lz = alongX ? (horiz ? 0.16 : 0.10) : 0.20;
-        const ly = horiz ? 0.10 : 0.18;
+        const lx = alongX ? 0.16 : (horiz ? 0.12 : 0.08);
+        const lz = alongX ? (horiz ? 0.12 : 0.08) : 0.16;
+        const ly = horiz ? 0.08 : 0.14;
         // Center links heat brightest under tension!
-        const localHeat = this.heat * (0.65 + 0.55 * Math.sin(u * Math.PI));
+        const localHeat = this.heat * (0.55 + 0.45 * Math.sin(u * Math.PI));
         const hex = this.linkColor(localHeat, horiz);
-        this.batch.push(x, y, z, lx, ly, lz, hex, this.linkColor(Math.min(1, localHeat + 0.15), true));
+        this.batch.push(x, y, z, lx, ly, lz, hex, this.linkColor(Math.min(0.92, localHeat + 0.12), true));
       }
     }
 
-    // 2) Active snapping whip chain arcing toward Hero & Camera for Beat 3!
+    // 2) Active snapping whip chain arcing toward Hero for Beat 3 (tight forged iron links, glowing red-hot toward severed tip)!
     if (this.whipActive && !this.whipShattered && this.whipProgress > 0.01) {
-      const segs = 16;
-      const reach = Math.min(1.08, this.whipProgress);
+      const segs = 26;
+      const reach = Math.min(1.04, this.whipProgress);
       for (let i = 0; i <= segs; i++) {
         const u = (i / segs) * reach;
-        const wave = Math.sin(u * Math.PI * 1.6 - this.t * 14) * 0.42 * u;
-        const arcY = Math.sin(u * Math.PI) * 0.65;
+        const wave = Math.sin(u * Math.PI * 1.5 - this.t * 14) * 0.28 * u;
+        const arcY = Math.sin(u * Math.PI) * 0.55;
         const x = this.whipOrigin.x + (this.whipTip.x - this.whipOrigin.x) * u;
         const y = this.whipOrigin.y + (this.whipTip.y - this.whipOrigin.y) * u + arcY;
         const z = this.whipOrigin.z + (this.whipTip.z - this.whipOrigin.z) * u + wave;
         const horiz = (i & 1) === 0;
-        const isTip = i >= segs - 2;
-        const hex = this.linkColor(isTip ? 0.98 : 0.80, horiz);
-        const s = isTip ? 1.35 : 1.08;
-        this.batch.push(x, y, z, (horiz ? 0.19 : 0.12) * s, (horiz ? 0.12 : 0.19) * s, 0.15 * s, hex, 0xffd054);
+        const isTip = i >= segs - 3;
+        const localHeat = isTip ? 0.92 : (0.38 + u * 0.44);
+        const hex = this.linkColor(localHeat, horiz);
+        const topHex = this.linkColor(Math.min(0.96, localHeat + 0.14), true);
+        const s = isTip ? 1.12 : 0.92;
+        this.batch.push(x, y, z, (horiz ? 0.14 : 0.09) * s, (horiz ? 0.09 : 0.14) * s, 0.11 * s, hex, topHex);
       }
     }
 

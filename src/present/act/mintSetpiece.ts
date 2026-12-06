@@ -28,6 +28,7 @@ import {
 } from './setpieceQte';
 import type { BtnName } from './input';
 import { MoltenCopperSystem, ForgedIronChainRig, VoxelBoxBatch } from './elementFx';
+import { MintQteChoreo } from './mintQteChoreo';
 
 const COL_VOX = 0.12; // 12cm monumental Han bronze sculpture voxel: crisp facial steps, lamellar armor, and 5 articulated fingers
 const BODY_POS = new THREE.Vector3(-0.8, 0, -14.8);
@@ -816,9 +817,10 @@ export class MintSetpiece {
   private bossStagePos = new THREE.Vector3().copy(BOSS_OMEN_POS);
   private bossStageYaw = 0;
 
-  // QTE chain hookup (populated in Step 3; debug mode & state already wired in Step 1!)
+  // QTE chain & CineActing character choreography (Step 3!)
   readonly qte: SetpieceQteChain | null;
   private qteMode: SetpieceQteMode = null;
+  private choreo = new MintQteChoreo();
 
   constructor(private host: MintHost, playIntro: boolean) {
     this.group.name = 'mintSetpiece';
@@ -1227,7 +1229,95 @@ export class MintSetpiece {
     this.parkMinionsSafely();
 
     this.host.setHeroInv(30);
+    this.choreo.reset();
     this.host.setHeroScriptPose?.(() => this.applyHeroScriptPose());
+
+    // Start 4-beat high-speed QTE chain (Dash slab -> Jump copper column -> Slash hot chain -> Hold-Release parry Yan Hu!)
+    if (this.qte) {
+      this.qte.setDebugMode(this.qteMode);
+      this.qte.start(
+        [
+          {
+            id: 'mint_beat1_dash',
+            at: 2.60,
+            btn: 'dash',
+            kind: 'tap',
+            color: 0x74d8ff,
+            onHit: () => {
+              this.choreo.triggerBeat1Dash(true, this.heroStagePos);
+            },
+            onMiss: () => {
+              this.choreo.triggerBeat1Dash(false, this.heroStagePos);
+            },
+          },
+          {
+            id: 'mint_beat2_jump',
+            at: 4.60,
+            btn: 'jump',
+            kind: 'tap',
+            color: 0x9ef0dc,
+            onHit: () => {
+              this.choreo.triggerBeat2Leap(true, this.heroStagePos);
+            },
+            onMiss: () => {
+              this.choreo.triggerBeat2Leap(false, this.heroStagePos);
+            },
+          },
+          {
+            id: 'mint_beat3_slash',
+            at: 6.60,
+            btn: 'attack',
+            kind: 'tap',
+            color: 0xffd060,
+            onHit: () => {
+              this.choreo.triggerBeat3Cleave(true, this.heroStagePos);
+              if (!this.whipShattered) {
+                this.whipShattered = true;
+                const cutAt = V3(HERO_PALM_POS.x + 0.65, HERO_PALM_POS.y + 1.05, HERO_PALM_POS.z - 0.15);
+                this.chainRig.shatterWhip(cutAt);
+                fxSparks(cutAt, 0xffd858, 28, 7.6, { life: 0.52 });
+                fxFlare(cutAt, 0xffe478, 2.8, 0.30);
+              }
+            },
+            onMiss: () => {
+              this.choreo.triggerBeat3Cleave(false, this.heroStagePos);
+              if (!this.whipShattered) {
+                this.whipShattered = true;
+                this.chainRig.shatterWhip(V3(HERO_PALM_POS.x + 0.4, HERO_PALM_POS.y + 1.0, HERO_PALM_POS.z));
+              }
+            },
+          },
+          {
+            id: 'mint_beat4_parry',
+            prepAt: 8.15,
+            at: 8.80,
+            btn: 'attack',
+            kind: 'hold_release',
+            color: 0xffe070,
+            onPrep: () => {
+              this.choreo.setBeat4Charge(0, false, this.heroStagePos);
+            },
+            onHoldProgress: (charge, ready) => {
+              this.choreo.setBeat4Charge(charge, ready, this.heroStagePos);
+            },
+            onHit: () => {
+              this.choreo.triggerBeat4Parry(true, this.heroStagePos);
+              if (!this.climaxFired) this.fireClimaxHeatwave();
+            },
+            onMiss: () => {
+              this.choreo.triggerBeat4Parry(false, this.heroStagePos);
+              if (!this.climaxFired) this.fireClimaxHeatwave();
+            },
+          },
+        ],
+        {
+          seenKey: 'mint_collapse',
+          onVibrate: this.host.onVibrate,
+          onMissDamage: this.host.onQteMissDamage,
+          onComplete: this.host.onQteComplete,
+        },
+      );
+    }
 
     const { knots, impulses } = this.buildShiftShot();
     this.cineShot.start(knots, { impulses, driveLens: true, holdUi: true });
@@ -1255,6 +1345,7 @@ export class MintSetpiece {
     this.host.setCopperState?.(0, 0);
     this.applyColossusSoftening(1.0);
     this.host.refreshNav();
+    this.choreo.reset();
     this.host.setHeroScriptPose?.(null);
     // Guarantee deterministic safe landing identical to normal completion
     this.host.placeHeroSafe(HERO_HOLD_POS.x, HERO_HOLD_POS.z);
@@ -1286,7 +1377,7 @@ export class MintSetpiece {
     }
   }
 
-  /** Step 1 hero staging hook: keep hero.pos.y = 0 (so Hero.move never compounds altitude!) and place visual root cleanly at heroStagePos! */
+  /** Full CineActing hero pose + world-space linked ribbon chains (called every frame inside scriptPose!). */
   private applyHeroScriptPose() {
     const ha = this.host.heroActor?.();
     if (!ha) return;
@@ -1296,6 +1387,7 @@ export class MintSetpiece {
     ha.root.position.copy(this.heroStagePos);
     ha.yaw = this.heroStageYaw;
     ha.root.rotation.y = this.heroStageYaw;
+    this.choreo.applyHeroPose(ha, this.shiftT, this.shiftDur);
   }
 
   /** Compute deterministic hero & boss stage positions along the 12.0s timeline (Step 1 base; Step 3 adds QTE outcome choreography). */
@@ -1362,7 +1454,7 @@ export class MintSetpiece {
       this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - BOSS_HOLD_POS.x, HERO_HOLD_POS.z - BOSS_HOLD_POS.z);
     }
 
-    // Apply live transforms for Hero (keep home.y = 0 so Hero.move never compounds altitude!), Yan Hu & parked minions
+    // Apply live transforms & CineActing poses for Hero, Yan Hu & parked minions
     this.host.resetHeroMotion?.();
     const hp = this.host.heroPos();
     hp.set(this.heroStagePos.x, 0, this.heroStagePos.z);
@@ -1371,8 +1463,13 @@ export class MintSetpiece {
       ha.root.position.copy(this.heroStagePos);
       ha.yaw = this.heroStageYaw;
       ha.root.rotation.y = this.heroStageYaw;
+      this.choreo.applyHeroPose(ha, t, this.shiftDur);
     }
     this.placeBossAt(this.bossStagePos, this.bossStageYaw);
+    const ba = this.host.bossActor?.();
+    if (ba) {
+      this.choreo.applyBossPose(ba, t, this.shiftDur);
+    }
     this.parkMinionsSafely();
   }
 
@@ -1581,7 +1678,8 @@ export class MintSetpiece {
       }
       this.activeCamShot = shotIdx;
 
-      // Update Hero, Yan Hu & minions along the choreographed timeline
+      // Update Hero, Yan Hu & minions along the choreographed timeline + CineActing tracks
+      this.choreo.step(simDt, t, this.heroStagePos, this.bossStagePos, this.host.heroActor?.() ?? null);
       this.updateStagedActors(t);
 
       // 1) Whole-sheet viscous molten copper rise & cell-by-cell crust cracking
@@ -1700,6 +1798,7 @@ export class MintSetpiece {
         this.host.setCopperState?.(0, 0);
         this.applyColossusSoftening(1.0);
         this.host.refreshNav();
+        this.choreo.reset();
         this.host.setHeroScriptPose?.(null);
         this.host.placeHeroSafe(HERO_HOLD_POS.x, HERO_HOLD_POS.z);
         this.ensureHeroSafe();
