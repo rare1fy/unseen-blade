@@ -158,8 +158,9 @@ import { CAM } from '../engine/gfx';
 import { GRADE } from '../look/post';
 import { camSouthLimit, southFloorEdge, CAM_SOUTH } from './camBounds';
 import { setWaterWeather } from '../look/water';
-import { getActiveNaturalWater, updateNaturalWater } from '../look/waterNatural';
+import { getActiveNaturalWater, updateNaturalWater, waterRipple } from '../look/waterNatural';
 import { effectiveWaterLook, findNaturalRiverSpan, getWaterLookOverride, setWaterLookOverride, waterLevelAt, type EffectiveWaterLook } from '../asm/riverBankLogic';
+import { NaturalWaterFx, tintSubmergedActor } from './waterFx';
 import { blood } from './blood';
 import { slashArc } from './slashArc';
 import { voxCrater, voxCrackStep, voxDustPlume, voxLightningBolt, voxRubbleBurst, voxShockDustRing } from './pixGroundFx';
@@ -659,6 +660,9 @@ export class ActShow {
   /** 水车麦渠可反复开闸放水运行时状态（无干渠 u 的图恒为 null） */
   private floodCanal: FloodCanalSession | null = null;
   private floodRoomCleared = false;
+  /** 真水河流落水特效管理器（仅 natural 水房间启用，切房彻底释放） */
+  private waterFx: NaturalWaterFx | null = null;
+  private disposeWaterFx() { this.waterFx?.dispose(); this.waterFx = null; }
   /** 室内黑格状态与调试线框（仅室内含吊灯图启用） */
   private darkness: DarknessGrid | null = null;
   private darkOverlay: DarkDebugOverlay | null = null;
@@ -834,7 +838,7 @@ export class ActShow {
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
     this.clearNpcs(); this.yard?.dispose(); this.yard = null;
     this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null;
-    this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stations?.dispose(); this.stations = null;
+    this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.disposeWaterFx(); this.stations?.dispose(); this.stations = null;
     let st = currentStage();
     if (!st || st.def.pack !== 'compound-snow') {
       let prepared: PreparedStage | null = this.preCompound;
@@ -5085,7 +5089,10 @@ export class ActShow {
   /** how long the last room took to build (ms, the place and its meshes; captures read it) */
   buildMs = 0;
   /** the foes going down into a pit (打出界): falling, then gone */
-  private falling: Array<{ f: Foe; t: number; vy: number; kind: PitKind; v: THREE.Vector3 }> = [];
+  private falling: Array<{
+    f: Foe; t: number; vy: number; kind: PitKind; v: THREE.Vector3;
+    naturalDrift?: boolean; driftT?: number; wakeCd?: number; driftStartX?: number; driftStartZ?: number;
+  }> = [];
   private coinsFx = new Coins(); private stations: Stations | null = null; private hitArcs = new HitArcs();
   /** __dh.scene: the spec overrides for a fight-less view of one place; the last assembler report */
   private viewSpec: Partial<Spec> | null = null; private lastReport: Report | null = null;
@@ -5929,7 +5936,7 @@ export class ActShow {
       /** 水车麦渠放水状态 */
       flood: () => floodCanalDebug(this.floodCanal),
       /** 水样板调试：读水体状态，或切换老水/新水与预设 */
-      water: (opts?: { look?: EffectiveWaterLook | null; preset?: string }) => {
+      water: (opts?: { look?: EffectiveWaterLook | null; preset?: string; ripple?: [number, number, number?]; plip?: [number, number] }) => {
         const sp = this.arena?.shape;
         const curId = sp?.fixed?.id ?? null;
         if (opts && 'look' in opts && opts.look !== undefined) {
@@ -5942,6 +5949,13 @@ export class ActShow {
         const nw = getActiveNaturalWater();
         if (opts?.preset && nw) {
           nw.setPreset(opts.preset);
+        }
+        if (opts?.ripple) {
+          waterRipple(opts.ripple[0], opts.ripple[1], opts.ripple[2] ?? 0.9);
+        }
+        if (opts?.plip && this.waterFx) {
+          const wy = waterLevelAt(this.arena?.shape, opts.plip[0], opts.plip[1]);
+          this.waterFx.plip(opts.plip[0], opts.plip[1], wy, 0.48, true);
         }
         const span = findNaturalRiverSpan(this.arena?.shape);
         const look = effectiveWaterLook(this.arena?.shape);
@@ -5959,6 +5973,7 @@ export class ActShow {
           presetCn: nwInfo?.presetCn ?? null,
           presets: nwInfo?.presets ?? [],
           activeRipples: nwInfo?.activeRipples ?? 0,
+          fx: this.waterFx?.telemetry() ?? null,
         };
       },
       /** 11-18 小刀转场: play the loading blade over the current view while a pretend load takes ms (it is drawn every frame in the web build too) */
@@ -6195,7 +6210,7 @@ export class ActShow {
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
     this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.establishShot.stop();
-    this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
+    this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.disposeWaterFx(); this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; CUT.focus.set(0, 0, -3); GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
     const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), quit: isSteamEdition() ? () => { this.flushRunSave(); void steamQuitApp(); } : undefined, resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => new Promise<void>(resolve => { let done = false; const ready = () => { if (!done) { done = true; resolve(); } }; this.hud.on = true; if (k === 'continue') { void Promise.resolve(this.continueGame(ready)).finally(ready); } else { void this.startNewGame(ready).finally(ready); } }) });
@@ -6931,7 +6946,7 @@ export class ActShow {
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; this.indoorDoorQueue = createIndoorDoorQueue(); this.entryLog = []; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; this.indoorDoorQueue = createIndoorDoorQueue(); this.entryLog = []; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.disposeWaterFx(); this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
     this.exitSign?.parent?.remove(this.exitSign); this.exitSign = null;
@@ -7057,7 +7072,19 @@ export class ActShow {
       if (P.fixtures) { this.gates = P.fixtures.gates; this.stage.root.add(this.gates.root); }
       else { this.gates = new Gates(this.stage.root); yield* this.gates.buildSteps(this.arena); }
       // 11-18 定死的屋子: the moving pieces, and the floor's pieces fought in turn (S's first, then on through its doors)
-      this.pieces = null; this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
+      this.pieces = null; this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.disposeWaterFx(); this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
+      if (effectiveWaterLook(this.arena.shape) === 'natural') {
+        this.waterFx = new NaturalWaterFx();
+      }
+      this.blocks.debris.floorAt = (x, z) => {
+        const g = this.grid;
+        const pit = g?.pitAt(x, z);
+        if (pit === 'water' && this.waterFx) {
+          this.waterFx.plip(x, z, waterLevelAt(this.arena?.shape, x, z), 0.34);
+          return -1.45;
+        }
+        return pit ? -0.7 : (g ? g.groundAt(x, z) : 0);
+      };
       this.oilRespawn.clear(); this.bellGateReplay = new WeakSet();
       yield;
       const fsh = this.arena.shape;
@@ -9236,8 +9263,12 @@ export class ActShow {
       fxSmoke(at.clone().setY(splashY + 0.2), 0x38d86c, 12, { r: 0.65, spd: 1.3, up: 1.3, s: 0.45, life: 0.85, alpha: 0.72 });
       cue('splash', 0.92);
     } else if (pitKind === 'water') {
-      fxRing(at.clone().setY(splashY + 0.04), 0xd8e8f0, 1.35, { life: 0.5 } as never);
-      fxSparks(at.clone().setY(splashY + 0.2), 0xe8f4ff, 20, 4.5, { grav: 14, life: 0.55 } as never);
+      if (this.waterFx) {
+        this.waterFx.splashHero(p.x, p.z, waterY);
+      } else {
+        fxRing(at.clone().setY(splashY + 0.04), 0xd8e8f0, 1.35, { life: 0.5 } as never);
+        fxSparks(at.clone().setY(splashY + 0.2), 0xe8f4ff, 20, 4.5, { grav: 14, life: 0.55 } as never);
+      }
       cue('splash', 0.95);
     } else if (pitKind === 'grain') {
       // 金黄谷壳体素小方块扬起（不许雾片）+ 沟的干响
@@ -12675,13 +12706,84 @@ export class ActShow {
       // in: the warning goes, it stops being a fighter, its cry; the kill is counted now (the room clears on the last one)
       dropTeles(f); f.attacking = false; f.lunge = null; f.airV = undefined; f.st = 'dead';
       const v = f.vel.clone().setY(0); if (v.lengthSq() < 0.5) v.setLength(1.2);
-      this.falling.push({ f, t: 0, vy: (kind === 'water' || kind === 'poison') ? -1.2 : kind === 'grain' ? -0.4 : 0.6, kind, v });
+      const naturalDrift = kind === 'water' && !!this.waterFx;
+      this.falling.push({ f, t: 0, vy: (kind === 'water' || kind === 'poison') ? -1.2 : kind === 'grain' ? -0.4 : 0.6, kind, v, naturalDrift, driftT: 0, wakeCd: 0.14, driftStartX: f.pos.x, driftStartZ: f.pos.z });
       cue('foeDeath', 1, voiceOf(f)); this.log.push(`pit ${kind} ${f.kind}`);
       cue((kind === 'water' || kind === 'poison') ? 'splash' : kind === 'molten' ? 'fire' : 'dropFar', 1);
       this.killFoe(f, f.pos.clone().sub(v));
     }
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const q = this.falling[i], f = q.f; q.t += dt;
+      if (q.naturalDrift) {
+        const floorY = waterLevelAt(this.arena?.shape, f.pos.x, f.pos.z);
+        if (!f.a.root.userData.splashed) {
+          q.v.multiplyScalar(Math.exp(-dt * 4.0));
+          f.pos.addScaledVector(q.v, dt);
+          q.vy -= 22 * dt;
+          f.pos.y += q.vy * dt;
+          f.a.body.rotation.x = Math.min(1.42, q.t * 4.5);
+          f.a.place(f.pos.clone(), f.yaw);
+          if (f.pos.y <= floorY + 0.12) {
+            f.a.root.userData.splashed = true;
+            f.pos.y = floorY + 0.08;
+            q.vy = 0;
+            q.driftStartX = f.pos.x;
+            q.driftStartZ = f.pos.z;
+            q.driftT = 0;
+            q.wakeCd = 0.16;
+            this.waterFx?.splashFoeEntry(f.pos.x, f.pos.z, floorY);
+            shake(0.12 * TUNE.shake);
+          }
+          continue;
+        }
+        q.driftT = (q.driftT ?? 0) + dt;
+        const DRIFT_DUR = 1.48;
+        const k = Math.min(1, q.driftT / DRIFT_DUR);
+        const nwInfo = getActiveNaturalWater()?.info();
+        const fDir = nwInfo?.flowDir ?? [1, 0];
+        const fSpd = Math.max(1.85, (nwInfo?.flowSpeed ?? 1.6) * 1.18);
+        // Sweep downstream along river current, gently centering away from bank steps
+        const span = findNaturalRiverSpan(this.arena?.shape);
+        let vzPull = 0;
+        if (span) {
+          const midZ = (span.z0 + span.z1) * 0.5;
+          const margin = 0.75;
+          if (f.pos.z < span.z0 + margin || f.pos.z > span.z1 - margin) {
+            vzPull = Math.sign(midZ - f.pos.z) * 0.85;
+          }
+        }
+        q.v.multiplyScalar(Math.exp(-dt * 5.0));
+        f.pos.x += (q.v.x + fDir[0] * fSpd) * dt;
+        f.pos.z += (q.v.z + fDir[1] * fSpd + vzPull) * dt;
+        // Bob visibly along the surface while drifting ~1.6 m, then steadily submerge beneath opaque deep water
+        f.pos.y = floorY + 0.10 - (k * 0.14 + Math.pow(k, 2.3) * 1.18);
+        f.yaw += dt * 0.45;
+        f.a.body.rotation.x = 1.45;
+        f.a.body.rotation.z = Math.sin(q.driftT * 3.8) * 0.18;
+        f.a.place(f.pos.clone(), f.yaw);
+        tintSubmergedActor(f.a.root, Math.min(1, k * 1.25));
+        q.wakeCd = (q.wakeCd ?? 0) - dt;
+        if (q.wakeCd <= 0 && k < 0.78) {
+          q.wakeCd = 0.20;
+          this.waterFx?.wakeTrail(f.pos.x, f.pos.z, floorY, 1.0 - k * 0.65);
+        }
+        if (q.driftT >= DRIFT_DUR) {
+          const sx = q.driftStartX ?? f.pos.x;
+          const sz = q.driftStartZ ?? f.pos.z;
+          this.waterFx?.recordFoeDrift({
+            kind: f.kind,
+            startX: +sx.toFixed(2),
+            startZ: +sz.toFixed(2),
+            endX: +f.pos.x.toFixed(2),
+            endZ: +f.pos.z.toFixed(2),
+            driftM: +Math.hypot(f.pos.x - sx, f.pos.z - sz).toFixed(2),
+            duration: +q.driftT.toFixed(2),
+          });
+          f.a.dispose();
+          this.falling.splice(i, 1);
+        }
+        continue;
+      }
       if (q.kind === 'grain') {
         // 粮窖陷落：人约 0.6 秒往下沉进粟米面直至没顶，一圈金黄体素谷壳方块扬起（不许雾片）
         q.v.multiplyScalar(Math.exp(-dt * 6));
@@ -13963,7 +14065,7 @@ export class ActShow {
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
     this.clearNpcs(); this.yard?.dispose(); this.yard = null;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null;
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.disposeWaterFx();
     this.leaves?.dispose(); this.leaves = null;
     setStage(false);
     const def = hideoutScene({ time: opts.time, weather: opts.weather });
@@ -15495,9 +15597,21 @@ export class ActShow {
     this.separate();   // act-37: bodies don't pass through each other
     this.pitFalls(dt);   // 11-18 打出界
     updateNaturalWater();
+    if (this.waterFx) {
+      const nwInfo = getActiveNaturalWater()?.info();
+      this.waterFx.update(dt, nwInfo?.flowDir ?? [1, 0], nwInfo?.flowSpeed ?? 1.55);
+    }
     for (let i = this.foes.length - 1; i >= 0; i--) if (this.foes[i].st === 'dead' && !this.foes[i].a.root.parent) this.foes.splice(i, 1);
     for (const a of this.arrows) if (!this.duel.holdsArrow(a)) a.update(dt, fw);
-    for (let i = this.arrows.length - 1; i >= 0; i--) if (this.arrows[i].dead) this.arrows.splice(i, 1);
+    for (let i = this.arrows.length - 1; i >= 0; i--) {
+      const ar = this.arrows[i];
+      if (ar.dead) {
+        if (this.waterFx && this.grid?.pitAt(ar.p.x, ar.p.z) === 'water') {
+          this.waterFx.plip(ar.p.x, ar.p.z, waterLevelAt(this.arena?.shape, ar.p.x, ar.p.z), 0.44);
+        }
+        this.arrows.splice(i, 1);
+      }
+    }
     for (const w of this.waves) {
       // the light flies on real time: the hit-stop of the blow that sent it freezes the world, not the light leaving it
       const live = w.live, p0 = w.step(rdt); if (!live) continue;
@@ -15574,7 +15688,15 @@ export class ActShow {
       }
       if (d.dead || d.stuck || d.returning) continue;
       // (a 折返 dart that has run out of range turned above; one that hit the floor still stops)
-      const q = d.p.clone(); this.clampAir(q, 0); if (d.back <= 0 && (q.distanceTo(d.p) > 0.3 || d.life <= 0) || d.p.y < 0.05) d.stop(d.life > 0);
+      const q = d.p.clone(); this.clampAir(q, 0);
+      if (d.back <= 0 && (q.distanceTo(d.p) > 0.3 || d.life <= 0) || d.p.y < 0.05) {
+        if (this.waterFx && this.grid?.pitAt(d.p.x, d.p.z) === 'water') {
+          this.waterFx.plip(d.p.x, d.p.z, waterLevelAt(this.arena?.shape, d.p.x, d.p.z), 0.45, true);
+          d.stop(false);
+        } else {
+          d.stop(d.life > 0);
+        }
+      }
     }
     this.darts = this.darts.filter(d => !d.dead);
     this.hitArcs.update(rdt, h.pos);
