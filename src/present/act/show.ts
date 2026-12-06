@@ -16151,9 +16151,9 @@ export class ActShow {
         }
       }
 
-      // 7. Unbroken hollow walls (very close listening range)
+      // 7. Unbroken hollow walls (very close listening range; ambush walls stay silent)
       for (const p of pieces.pieces) {
-        if (p.kind !== 'hollow' || p.open || p.t >= 0) continue;
+        if (p.kind !== 'hollow' || p.ambushIdx != null || p.open || p.t >= 0) continue;
         const hx = (p.rect.x0 + p.rect.x1) * 0.5, hz = (p.rect.z0 + p.rect.z1) * 0.5;
         const d = Math.hypot(hx - h.pos.x, hz - h.pos.z);
         if (d <= 3.0) {

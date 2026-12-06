@@ -25,6 +25,7 @@ import { wallPiece, WALL, wallHOf, type WallStyle } from '../asm/arena';
 import { barricade } from './gates';
 import { LiquidCopper } from '../asm/luoyang/molten';
 import { LampSystem, type LampChangeListener } from './lamps';
+import { buildAmbushWall, startAmbushWallAnim, stepAmbushWallAnim, type AmbushWallOutcome, type AmbushWallVisual } from './ambushWall';
 import type { Rect } from '../asm/types';
 
 /** a blow of the hero's, in the shapes act/breakables.ts takes */
@@ -135,6 +136,10 @@ interface Piece {
   /** a door's two leaves (pivots at the posts) */ leaves?: THREE.Group[];
   /** the heap a hollow wall falls to */ rubble?: THREE.Group;
   /** luminous crack seam on a hollow wall that widens with each hit */ seam?: THREE.Mesh;
+  /** named ambush hollow wall index (undefined for regular secret-room hollow walls) */ ambushIdx?: number;
+  /** true for unoccupied ambush walls: solid, no heard rings, dull clack on hit, never breaks */ ambushInert?: boolean;
+  /** ambush wall visual rig (thin mud wall + flat thatched lean-to + low rubble) */ ambushVis?: AmbushWallVisual;
+  /** world-space unit direction pointing from ambush wall into the alley */ alleyDir?: [number, number];
 }
 interface DropPost { pos: [number, number]; y: number; rope: THREE.Mesh; pier?: boolean }
 interface Drop { rect: Rect; post: [number, number]; postY: number; posts: DropPost[]; pivot: THREE.Group; rope: THREE.Mesh; axis: 'x' | 'z'; sign: number; liftAngle: number; dropDur: number; t: number; down: boolean; passable?: boolean; hintT: number }
@@ -161,7 +166,7 @@ interface PuzzleFrame { foes?: readonly Body[]; heroRadius?: number; heroHeight?
 const PLATE_GRACE = 4.5;
 export const WHEEL_HITS = 3;
 const WHEEL_WIN = 6.0;
-export type PieceEvent = { k: 'reward'; i: number; x: number; z: number; tier: RewardTier } | { k: 'opened'; kind: PieceKind; rect: Rect } | { k: 'bridge'; rect: Rect } | { k: 'lamp'; i: number; lit: boolean };
+export type PieceEvent = { k: 'reward'; i: number; x: number; z: number; tier: RewardTier } | { k: 'opened'; kind: PieceKind; rect: Rect } | { k: 'bridge'; rect: Rect } | { k: 'lamp'; i: number; lit: boolean } | { k: 'ambush'; ambushIdx: number; outcome: AmbushWallOutcome; rect: Rect; alleyDir: [number, number] };
 
 export class RoomPieces {
   root = new THREE.Group();
@@ -270,9 +275,23 @@ export class RoomPieces {
     const fx = sp.fixed!;
     const zoneAt = (x: number, z: number) => { const i = grid.ix(x), j = grid.iz(z); return i < 0 || j < 0 || i >= grid.nx || j >= grid.nz ? -1 : this.zone0[j * grid.nx + i]; };
     const size = new Map<number, number>(); for (const v of this.zone0) if (v >= 0) size.set(v, (size.get(v) ?? 0) + 1);
-    const closedSides = (q: Rect): { run: 'x' | 'z'; sides: [number, number] } => {
+    const ambushPts = fx.encounter?.ambushWalls ?? [];
+    const ambushIdxOf = (q: Rect): number => {
+      for (let i = 0; i < ambushPts.length; i++) {
+        const [ax, az] = ambushPts[i];
+        if (ax >= q.x0 && ax <= q.x1 && az >= q.z0 && az <= q.z1) return i;
+      }
+      return -1;
+    };
+    const closedSides = (q: Rect, isAmbush = false): { run: 'x' | 'z'; sides: [number, number] } => {
       const cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2;
       const zA = zoneAt(cx, q.z0 - 0.25), zB = zoneAt(cx, q.z1 + 0.25), xA = zoneAt(q.x0 - 0.25, cz), xB = zoneAt(q.x1 + 0.25, cz);
+      if (isAmbush) {
+        const floorDirs = (zA >= 0 ? 1 : 0) + (zB >= 0 ? 1 : 0) + (xA >= 0 ? 1 : 0) + (xB >= 0 ? 1 : 0);
+        if (floorDirs === 1) {
+          return (zA >= 0 || zB >= 0) ? { run: 'z', sides: [zA, zB] } : { run: 'x', sides: [xA, xB] };
+        }
+      }
       const run: 'x' | 'z' = zA >= 0 && zB >= 0 ? 'z' : 'x';
       return { run, sides: run === 'z' ? [zA, zB] : [xA, xB] };
     };
@@ -334,16 +353,21 @@ export class RoomPieces {
     const allGates: GateSlot[] = [];
     for (const q of fx.closed) {
       yield;
-      const { run, sides } = closedSides(q);
+      const aIdx = q.kind === 'hollow' ? ambushIdxOf(q) : -1;
+      const { run, sides } = closedSides(q, aIdx >= 0);
       const big = (size.get(sides[1]) ?? 0) > (size.get(sides[0]) ?? 0) ? 1 : 0;
-      const deadSecret = q.kind !== 'door' && (deadSecretZones.has(sides[0]) || deadSecretZones.has(sides[1]));
+      const deadSecret = aIdx < 0 && q.kind !== 'door' && (deadSecretZones.has(sides[0]) || deadSecretZones.has(sides[1]));
       if (deadSecret) {
         // Secret room has no reward on this visit: seal cleanly as normal wall with zero puzzle props or cues
         this.buildPlainWall(q, run, big, style, seed);
         if (q.kind === 'gate') allGates.push({ rect: q, sides, piece: null });
         continue;
       }
-      const p: Piece = { kind: q.kind, rect: { x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1 }, open: false, run, sides, g: new THREE.Group(), t: -1, hits: 0, hintT: 1 + (this.pieces.length * 0.7) };
+      const p: Piece = {
+        kind: q.kind, rect: { x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1 }, open: false, run, sides,
+        g: new THREE.Group(), t: -1, hits: 0, hintT: 1 + (this.pieces.length * 0.7),
+        ...(aIdx >= 0 ? { ambushIdx: aIdx, ambushInert: false, alleyDir: (run === 'z' ? [0, big ? 1 : -1] : [big ? 1 : -1, 0]) as [number, number] } : {}),
+      };
       this.build(p, style, big, seed);
       this.pieces.push(p); this.root.add(p.g);
       if (q.kind === 'gate') allGates.push({ rect: q, sides, piece: p });
@@ -523,6 +547,12 @@ export class RoomPieces {
         }
         const piv = new THREE.Group(); piv.position.set(s * (half - 0.5) * CELL, 0, 0); piv.add(mesh(lv)); p.g.add(piv); return piv;
       });
+    } else if (p.kind === 'hollow' && p.ambushIdx != null) {
+      const vis = buildAmbushWall(w, d, big ? 1 : -1, wallHOf(style));
+      p.ambushVis = vis;
+      p.seam = vis.seam;
+      p.rubble = vis.rubble;
+      p.g.add(vis.wallPivot, vis.eaveGroup, vis.rubble);
     } else if (p.kind === 'hollow') {
       // Blind-swordswoman hollow wall: subtle weathered mortar fissure & fallen brick crumbs at the base (zero neon cyan floor box!)
       const vw = new VoxWorld(CELL), T = M(WALL.thick), H = M(wallHOf(style)) - 1, rr = (k: number) => ((Math.sin((seed + k) * 12.9898) * 43758.5453) % 1 + 1) % 1;
@@ -842,7 +872,7 @@ export class RoomPieces {
   /** True while a secret reward sits strictly behind an unbroken hollow wall (?) — keeps x-ray beams & overhead UI tags concealed until smashed open! */
   isRewardHidden(r: Reward): boolean {
     if (r.taken || r.zone < 0) return false;
-    const behindHollow = this.pieces.some(p => p.kind === 'hollow' && !p.open && p.t < 0 && p.sides.includes(r.zone));
+    const behindHollow = this.pieces.some(p => p.kind === 'hollow' && p.ambushIdx == null && !p.open && p.t < 0 && p.sides.includes(r.zone));
     if (!behindHollow) return false;
     const visibleThroughGate = this.pieces.some(p => p.kind !== 'hollow' && p.sides.includes(r.zone));
     return !visibleThroughGate;
@@ -920,6 +950,11 @@ export class RoomPieces {
       const [nx, nz] = nearest(p.rect, sx, sz);
       if (p.kind === 'hollow') {
         if (!reaches(s, nx, nz, 0.35)) continue;
+        if (p.ambushIdx != null && p.ambushInert) {
+          cue('clack', 0.55);
+          fxChips(V3(nx, 0.7, nz), [COL.stone, COL.stoneD], 3, { speed: 1.6 });
+          continue;
+        }
         p.hits++; p.hintT = 0.3;
         if (p.seam) {
           p.seam.scale.x = 1 + p.hits * 0.85;
@@ -928,7 +963,10 @@ export class RoomPieces {
         }
         const at = V3(nx, 0.7, nz); fxChips(at, [COL.stone, COL.stoneD], 6 + p.hits * 3, { speed: 2 + p.hits * 0.6 }); fxRing(V3(nx, 0.06, nz), p.hits >= 2 ? GOOD : HINT, 1.6 + p.hits * 0.4, { life: 0.6 });
         cue('hollow', 0.7 + p.hits * 0.1); p.g.position.x += (Math.random() - 0.5) * 0.04;
-        if (p.hits >= 3) this.openPiece(p);
+        if (p.hits >= 3) {
+          if (p.ambushIdx != null) this.openAmbushPiece(p, 'broken');
+          else this.openPiece(p);
+        }
       } else if (p.kind === 'barricade' && reaches(s, nx, nz, 0.45)) {
         // Slashing a wooden barricade gives tactile wood clack & shoots an amber trail toward the nearest authored oil jar!
         cue('clack', 0.5); fxChips(V3(nx, 0.7, nz), [COL.wood, COL.woodD], 4, { speed: 2.2 });
@@ -972,8 +1010,42 @@ export class RoomPieces {
   boom(x: number, z: number, r: number) {
     for (const p of this.pieces) if (p.kind === 'barricade' && !p.open && p.t < 0) { const [nx, nz] = nearest(p.rect, x, z); if (Math.hypot(nx - x, nz - z) <= r + 0.4) this.openPiece(p); }
   }
+  /** Ambush walls sorted by authored ambushIdx. */
+  ambushPieces(): Piece[] {
+    return this.pieces.filter(p => p.ambushIdx != null).sort((a, b) => a.ambushIdx! - b.ambushIdx!);
+  }
+  /** Mark a named ambush wall as inert (solid empty lean-to) or occupied. */
+  setAmbushInert(ambushIdx: number, inert: boolean) {
+    const p = this.pieces.find(q => q.ambushIdx === ambushIdx);
+    if (!p) return;
+    p.ambushInert = inert;
+    if (inert && p.seam) {
+      p.seam.scale.x = 1;
+      (p.seam.material as THREE.MeshBasicMaterial).opacity = 0.06;
+    }
+  }
+  /** Trigger an ambush wall's collapse ('broken') or outward blast ('burst'). */
+  openAmbushWall(ambushIdx: number, outcome: AmbushWallOutcome): boolean {
+    const p = this.pieces.find(q => q.ambushIdx === ambushIdx);
+    if (!p || p.open || p.t >= 0) return false;
+    this.openAmbushPiece(p, outcome);
+    return true;
+  }
+  private openAmbushPiece(p: Piece, outcome: AmbushWallOutcome) {
+    if (p.open || p.t >= 0) return;
+    p.t = 0;
+    p.passable = true;
+    this.grid.set(p.rect, FLOOR);
+    const center = V3((p.rect.x0 + p.rect.x1) / 2, 0.3, (p.rect.z0 + p.rect.z1) / 2);
+    const dir = p.alleyDir ?? ([0, 1] as [number, number]);
+    if (p.ambushVis) startAmbushWallAnim(p.ambushVis, outcome, center, dir);
+    if (p.ambushIdx != null) {
+      this.events.push({ k: 'ambush', ambushIdx: p.ambushIdx, outcome, rect: p.rect, alleyDir: dir });
+    }
+  }
   /** open a piece: a door swings, a wall caves in, a barricade burns — its cells become floor */
   openPiece(p: Piece) {
+    if (p.ambushIdx != null) { this.openAmbushPiece(p, 'broken'); return; }
     if (p.open || p.t >= 0) return;
     p.t = 0;
     if (p.seam) p.seam.visible = false;
@@ -1181,6 +1253,7 @@ export class RoomPieces {
   /** the doors between zone a and zone b (or out of zone a) — the stage flow opens them */
   contacts(batch: ContactBatch) {
     for (const p of this.pieces) {
+      if (p.ambushIdx != null && (p.open || p.t >= 0)) continue;
       if (p.open && !p.rubble?.visible && !p.leaves) continue;
       const r = p.rect, rx = (r.x1 - r.x0) / 2, rz = (r.z1 - r.z0) / 2;
       if (p.leaves && p.open) {
@@ -1272,7 +1345,16 @@ export class RoomPieces {
     } else { this.waiting = 0; this.stageHint = 20; }
     for (const p of this.pieces) {
       if (p.t >= 0 && !p.open) {
-        p.t += dt; const k = Math.min(1, p.t / (p.kind === 'barricade' ? 1.2 : 0.8));
+        p.t += dt;
+        if (p.ambushVis) {
+          const center = V3((p.rect.x0 + p.rect.x1) / 2, 0.3, (p.rect.z0 + p.rect.z1) / 2);
+          if (stepAmbushWallAnim(p.ambushVis, dt, center, p.alleyDir ?? [0, 1])) {
+            p.open = true;
+            ev.push({ k: 'opened', kind: p.kind, rect: p.rect });
+          }
+          continue;
+        }
+        const k = Math.min(1, p.t / (p.kind === 'barricade' ? 1.2 : 0.8));
         if (p.leaves) { const e = 1 - (1 - k) ** 3; p.leaves.forEach((lv, i) => { lv.rotation.y = (i ? -1 : 1) * e * 1.75; }); }
         if (p.kind === 'hollow' && p.t > 0.12) { p.g.children[0].visible = false; if (p.rubble) p.rubble.visible = true; }
         if (p.kind === 'barricade') { const bar = p.g.children[0]; bar.scale.y = Math.max(0.05, 1 - k); if (p.t % 0.25 < dt) fxEmbers(bar.getWorldPosition(V3()).setY(0.5), 0xff7a2a, 4, { r: 0.9, up: 1.2, life: 0.8 }); if (k >= 1) bar.visible = false; }
@@ -1282,11 +1364,15 @@ export class RoomPieces {
       }
       // Hollow crack seam stays muted until first blade tap, then glows as the wall fractures
       if (!p.open && p.t < 0 && p.seam) {
-        const base = p.hits === 0 ? 0.13 : 0.48 + p.hits * 0.22;
-        (p.seam.material as THREE.MeshBasicMaterial).opacity = Math.min(0.95, base + (p.hits > 0 ? 0.14 : 0.04) * Math.sin(this.t * (2.2 + p.hits * 2)));
+        if (p.ambushInert) {
+          (p.seam.material as THREE.MeshBasicMaterial).opacity = 0.06;
+        } else {
+          const base = p.hits === 0 ? (p.ambushIdx != null ? 0.08 : 0.13) : 0.48 + p.hits * 0.22;
+          (p.seam.material as THREE.MeshBasicMaterial).opacity = Math.min(0.95, base + (p.hits > 0 ? 0.14 : 0.04) * Math.sin(this.t * (2.2 + p.hits * 2)));
+        }
       }
-      // Blind-listening draft cue: within 4.6m of a hollow wall, clear draft sound & ivory air-ripple whisper out of the brick seam
-      if (!p.open && p.t < 0 && p.kind === 'hollow') {
+      // Blind-listening draft cue: within 4.6m of a hollow wall, clear draft sound & ivory air-ripple whisper out of the brick seam (off for ambush walls)
+      if (!p.open && p.t < 0 && p.kind === 'hollow' && p.ambushIdx == null) {
         const [nx, nz] = nearest(p.rect, hero.x, hero.z), d = Math.hypot(nx - hero.x, nz - hero.z);
         p.hintT -= dt;
         if (d < 4.6 && p.hintT <= 0) {
