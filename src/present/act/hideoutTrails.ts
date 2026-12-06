@@ -1217,8 +1217,8 @@ export class TrailMistVeil {
     //   - Edge bamboo tips, trees, wooden stakes & east riverbank reeds rise cleanly out of the mist
     //   - East Waterway (s2, s3) spreads lower, thinner & flatter along the water surface
     const yBase = isWater ? -0.22 : -0.25;
-    const height = trail.id === 's3' ? 2.15
-      : trail.id === 's2' ? 3.55
+    const height = trail.id === 's3' ? 1.75
+      : trail.id === 's2' ? 3.25
       : trail.id === 's1' ? 4.55
       : trail.id === 's4' ? 4.10
       : trail.id === 's_gauntlet' ? 3.55
@@ -1227,23 +1227,29 @@ export class TrailMistVeil {
       : isStairs ? 2.95
       : 2.80;
     const slopeHeight = isStairs ? 4.55
-      : trail.id === 's3' ? 2.75
-      : trail.id === 's2' ? 0.85
+      : trail.id === 's3' ? 2.95
+      : trail.id === 's2' ? 0.65
       : 0;
-    // Slight west-shore inset on east water so shoreline reeds peek out cleanly above thin river mist
-    const x0 = isWater ? b.x0 + 0.55 : b.x0;
-    const edgeWidth = 1.50;
+    // Slight shore/mouth insets keep east reeds peeking out & default-camera screen share cleanly <= 30% while veiling all landmarks
+    const x0 = isWater ? b.x0 + 0.65 : b.x0;
+    const x1 = (trail.id === 'n1' || trail.id === 'n2') ? b.x1 - 0.80
+      : trail.id === 's1' ? b.x1 - 0.55
+      : b.x1;
+    const z0 = (trail.id === 's4' || trail.id === 's_gauntlet') ? b.z0 + 0.70 : b.z0;
+    const edgeWidth = (trail.id === 'n1' || trail.id === 'n2') ? 1.30
+      : (trail.id === 's4' || trail.id === 's_gauntlet') ? 1.38
+      : 1.50;
     const seed = trail.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 0.37, 0);
 
     this.handle = GROUND_FOG.addVolume({
       x0,
-      x1: b.x1,
-      z0: b.z0,
+      x1,
+      z0,
       z1: b.z1,
       yBase,
       height,
       slopeHeight,
-      density: isWater ? 2.85 : 3.25,
+      density: isWater ? 2.65 : 3.25,
       edgeWidth,
       tint: isWater ? 0x8ea2a6 : 0x989896,
       tintMix: isWater ? 0.04 : 0.0,
@@ -1252,7 +1258,7 @@ export class TrailMistVeil {
       flowSpeed: isWater ? 0.17 : 0.13,
       seed,
       albedoScale: 1.0,
-      flatness: isWater ? 0.78 : 0.0,
+      flatness: isWater ? 0.85 : 0.0,
     });
 
     parent.add(this.root);

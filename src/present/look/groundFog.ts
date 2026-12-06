@@ -350,7 +350,9 @@ void evalSingleVol(
     (nMain.r - 0.5) * 3.8 - (nMain.g - 0.5) * 1.6
   );
   float tendril = (nMain.b - 0.48) * 1.65;
-  float sd = sdRoundRect(rel + warpVec + flow * tendril, volHs, cornerR);
+  // Subtle outward buffer on narrow trails so +-2m inward valleys never expose locked landmarks (s1 arch / n3 stairs)
+  float narrowPad = mix(0.48, 0.0, smoothstep(2.7, 4.0, min(volHs.x, volHs.y)));
+  float sd = sdRoundRect(rel + warpVec + flow * tendril, volHs + vec2(narrowPad), cornerR);
   float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
   float sdAdj = sd + dissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
 
@@ -476,15 +478,15 @@ void main() {
     dens *= smoothstep(0.0, 0.28, sceneT - tMid);
 
     if (dens > 0.005) {
-      // Gentle 3D volumetric shading (~35% of R1 cloud contrast): sunlit faces brighter, shadow side nudged toward zenith, ZERO dark grooves
+      // Gentle 3D volumetric shading (~38% of R1 cloud contrast): sunlit faces brighter, shadow side nudged toward zenith, ZERO dark grooves
       float sd1, shn;
       evalSingleVol(p + uSunDir * 1.25, volC, volHs, cornerR, alongLen, flowOff, true, sd1, shn);
-      float sunT = mix(1.0, exp(-sd1 * 1.30), 0.36);
-      float powder = 0.86 + 0.14 * (1.0 - exp(-dens * 1.45));
-      float crestLift = smoothstep(0.12, 0.92, hNorm);
+      float sunT = mix(1.0, exp(-sd1 * 1.45), 0.42);
+      float powder = 0.85 + 0.15 * (1.0 - exp(-dens * 1.50));
+      float crestLift = smoothstep(0.10, 0.92, hNorm);
 
-      vec3 amb = mix(uDeepCol, topAmb, 0.22 + 0.78 * crestLift);
-      vec3 direct = uSunCol * (0.24 * sunT * powder * phase * (0.54 + 0.46 * crestLift));
+      vec3 amb = mix(uDeepCol, topAmb, 0.18 + 0.82 * crestLift);
+      vec3 direct = uSunCol * (0.28 * sunT * powder * phase * (0.50 + 0.50 * crestLift));
       vec3 scatter = (amb + direct) * uVolTint.a;
 
       float stepT = exp(-dens * dt);
@@ -737,7 +739,8 @@ void main() {
   if (exclMask <= 0.004) discard;
 
   vec2 warp = vec2((n1 - 0.5) * 4.0 + (n2 - 0.5) * 1.6, (n2 - 0.5) * 3.8 - (n1 - 0.5) * 1.6);
-  float sd = fbSdRoundRect(rel + warp + flow * (n2 - 0.48) * 1.6, hs, cornerR);
+  float narrowPad = mix(0.48, 0.0, smoothstep(2.7, 4.0, min(hs.x, hs.y)));
+  float sd = fbSdRoundRect(rel + warp + flow * (n2 - 0.48) * 1.6, hs + vec2(narrowPad), cornerR);
   float alongLen = max(abs(flow.x) * hs.x + abs(flow.y) * hs.y, 1.0);
   float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
   float sdAdj = sd + vDissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
@@ -754,10 +757,11 @@ void main() {
   float wisp = mix(1.0, smoothstep(0.16, 0.86, n1 * 0.56 + n2 * 0.44 + inner * 0.36), edgeBand * 0.70);
   float disThin = (1.0 - vDissolve) * (1.0 - smoothstep(0.22, 0.95, vDissolve + (1.0 - n1) * 0.42));
 
-  float shaped = pow(inner, 1.45) * wisp + wispOuter;
-  // Vertical density gradient on blankets: denser at base layer, airier on top layer
-  float layerWeight = mix(0.96, 0.68, layerF);
-  float alpha = shaped * exclMask * disThin * layerWeight * (0.90 + 0.16 * n1);
+  float coreSolid = smoothstep(0.26, 0.64, inner);
+  float shaped = mix(pow(inner, 1.45) * wisp, 1.0, coreSolid * 0.92) + wispOuter;
+  // Dense opaque core over locked landmarks + airy vertical taper near outer transition band
+  float layerWeight = mix(0.98, mix(0.72, 0.98, coreSolid), layerF);
+  float alpha = shaped * exclMask * disThin * layerWeight * (0.92 + 0.14 * n1);
 
   // Hero foot parting near mist edge
   if (uHeroOn > 0.5 && vWorld.y < 2.25) {
@@ -1451,10 +1455,10 @@ export class GroundFogSystem {
     // 4. Pull sky horizon color more than halfway toward white (low saturation; rain even greyer)
     const whitePull = isNight
       ? (fogD > 0.030 ? 0.64 : 0.52)
-      : isRainOrDense ? 0.78
-      : isBrightDay ? 0.74
-      : isCoolAir ? 0.58
-      : 0.62;
+      : isRainOrDense ? 0.76
+      : isBrightDay ? 0.72
+      : isCoolAir ? 0.56
+      : 0.52;
     {
       const al = Math.max(0.004, luma(_tmpFogCol));
       _tmpFogCol.setRGB(
@@ -1482,7 +1486,7 @@ export class GroundFogSystem {
           _tmpFogCol.b = avg * 0.96;
         }
         const span = Math.max(0, _tmpFogCol.r - _tmpFogCol.b);
-        const maxSpan = preL * (isRainOrDense ? 0.14 : isBrightDay ? 0.13 : 0.25);
+        const maxSpan = preL * (isRainOrDense ? 0.14 : isBrightDay ? 0.14 : 0.34);
         if (span > maxSpan && span > 1e-5) {
           const s = maxSpan / span;
           const mid = (_tmpFogCol.r + _tmpFogCol.b) * 0.5;
@@ -1490,31 +1494,31 @@ export class GroundFogSystem {
           _tmpFogCol.b = mid + (_tmpFogCol.b - mid) * s;
         }
         const newSpan = Math.max(0, _tmpFogCol.r - _tmpFogCol.b);
-        const gFrac = isBrightDay ? 0.64 : isRainOrDense ? 0.62 : 0.58;
+        const gFrac = isBrightDay ? 0.64 : isRainOrDense ? 0.62 : 0.56;
         _tmpFogCol.g = _tmpFogCol.b + newSpan * gFrac;
       }
       const postL = Math.max(0.004, luma(_tmpFogCol));
       _tmpFogCol.multiplyScalar(preL / postL);
     }
 
-    // 6. Brightness Calibration: 1.25x-1.45x brighter than surrounding lit ground in final sRGB (strictly within 1.20-1.50!)
+    // 6. Brightness Calibration: 1.25x-1.42x brighter than surrounding lit ground in final sRGB (strictly within 1.20-1.50!)
     //    Mist scatters skylight so it always reads light & airy (never darker than ground, including night!).
     const baseGain = isNight
-      ? (fogD > 0.030 ? 1.15 : 1.72)
-      : isBrightDay ? 1.78
-      : isRainOrDense ? 1.56
-      : isCoolAir ? 1.62
-      : 1.72;
+      ? (fogD > 0.030 ? 0.80 : 1.15)
+      : isBrightDay ? 1.82
+      : isRainOrDense ? 1.48
+      : isCoolAir ? 1.78
+      : 1.68;
     const targetLinLum = gndLum * baseGain;
     const curL = Math.max(0.004, luma(_tmpFogCol));
     _tmpFogCol.multiplyScalar(targetLinLum / curL);
 
-    // 7. Shadow side (uDeepCol) gently nudged toward zenith sky color (uTop), ~20-24% darker than lit body (zero dark grooves, zero purple!)
+    // 7. Shadow side (uDeepCol) gently nudged toward zenith sky color (uTop), ~28% darker than lit body (zero dark grooves, zero purple!)
     {
       const zl = Math.max(0.004, luma(_tmpZenAir));
       _tmpZenAir.multiplyScalar(targetLinLum / zl);
       // Heavy desaturation + anti-purple cool-slate guard on zenith tint
-      const zd = 0.68;
+      const zd = 0.64;
       _tmpZenAir.setRGB(
         _tmpZenAir.r * (1 - zd) + targetLinLum * zd,
         _tmpZenAir.g * (1 - zd) + targetLinLum * zd,
@@ -1525,10 +1529,10 @@ export class GroundFogSystem {
       const zPost = Math.max(0.004, luma(_tmpZenAir));
       _tmpZenAir.multiplyScalar(targetLinLum / zPost);
     }
-    _tmpDeepCol.copy(_tmpFogCol).lerp(_tmpZenAir, 0.24).multiplyScalar(0.76);
-    _tmpSkyCol.copy(_tmpFogCol).multiplyScalar(1.09);
+    _tmpDeepCol.copy(_tmpFogCol).lerp(_tmpZenAir, 0.28).multiplyScalar(0.72);
+    _tmpSkyCol.copy(_tmpFogCol).multiplyScalar(1.10);
     // Sunlit scatter stays clean within the air's safe hue family (warm ivory on dusk/day, pale silver-blue on dawn/night)
-    _tmpSunCol.copy(_tmpFogCol).multiplyScalar(0.72);
+    _tmpSunCol.copy(_tmpFogCol).multiplyScalar(0.76);
     if (!isCoolAir && !isRainOrDense) {
       _tmpSunCol.r *= 1.04;
       _tmpSunCol.g *= 1.01;
@@ -1671,7 +1675,7 @@ export class GroundFogSystem {
     this.fbVolIds = active.map(v => v.id);
 
     // 1. Build merged ground-hugging soft blankets (denser at base, airier toward top; generous pad for +-2m irregular edges!)
-    const layers = tierTag === 'low' ? [0.36, 0.80] : [0.24, 0.56, 0.86];
+    const layers = tierTag === 'low' ? [0.44, 0.93] : [0.28, 0.62, 0.91];
     const segs = 2;
     const bPos: number[] = [];
     const bBox: number[] = [];
