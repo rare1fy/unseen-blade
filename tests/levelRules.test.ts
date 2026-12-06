@@ -8,7 +8,6 @@ const LEGACY_R5 = new Set<string>([
   'crossroads',
   'courtyards',
   'threshing',
-  'hj_alley',
   'hj_market',
   'pro_bridge',
   'hj_broken_bridge',

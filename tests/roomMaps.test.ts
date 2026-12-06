@@ -576,8 +576,8 @@ describe('drawn rooms', () => {
       expect(wg.get(k)?.c).toBe(0xabcdef);
     }
 
-    // 2) All 5 previously bypassed puzzles genuinely seal their treasure '$' until solved
-    for (const id of ['hj_alley', 'xp_rampart', 'xp_barbican', 'wl_drydock', 'nr2_alchemy_terrace']) {
+    // 2) Previously bypassed secret-reward puzzles genuinely seal their treasure '$' until solved (hj_alley overhauled to ambush walls without '$' alcove)
+    for (const id of ['xp_rampart', 'xp_barbican', 'wl_drydock', 'nr2_alchemy_terrace']) {
       const p = piecesFor(id), [sx, sz] = p.sp.enter;
       expect(p.rewards.length, `${id} has reward`).toBeGreaterThan(0);
       const walk = p.grid.reach(sx, sz);

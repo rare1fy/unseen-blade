@@ -78,6 +78,8 @@ export interface EncounterDef {
   enemyBridge?: boolean;
   /** During the intro walk, camera starts focused on this [col, row] cell and glides back onto hero. */
   reveal?: [number, number];
+  /** Named ambush hollow walls [col, row] ordered along the player's path (only listed '?' pieces become ambush walls). */
+  ambush?: { walls: Array<[number, number]> };
 }
 
 /** Grid-space 3D point [col, row, yMeters] for room establishing shots (floats & out-of-bounds allowed). */
@@ -195,7 +197,7 @@ export interface FixedPlan {
   /** authored encounter posts parsed from 'a' (ranged) and 'm' (melee) marks */
   posts?: Array<{ kind: 'ranged' | 'melee'; x: number; z: number }>;
   /** authored encounter plan in world coordinates (absent on legacy maps) */
-  encounter?: { def: EncounterDef; crossZ?: number; revealAt?: [number, number] };
+  encounter?: { def: EncounterDef; crossZ?: number; revealAt?: [number, number]; ambushWalls?: Array<[number, number]> };
   /** first-entry one-take establishing shot keyframes in map grid coordinates (absent on maps without one) */
   establish?: EstablishKnot[];
   /** indoor room geometry, vents, lamps and openings in world coordinates (absent on outdoor maps) */
