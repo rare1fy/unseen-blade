@@ -130,15 +130,18 @@ void main() {
   col = mix(col, cUpper, smoothstep(0.13, 0.36, y));
   col = mix(col, cZenith, smoothstep(0.36, 0.78, y));
 
-  // Localized warm firelight glow tightly hugging the burning Luoyang skyline (leaves upper sky rich deep indigo!)
+  // Localized warm firelight glow hugging the burning Luoyang skyline (strongest north at Nanggong, secondary embers around East/West wards!)
   float fPulse = 0.94 + 0.06 * sin(uTime * 3.1 + az * 2.4);
-  float gCenter = exp(-pow((az - 0.02) / 0.30, 2.0)) * (0.48 + 1.05 * uNanggongSurge);
-  float gWest   = exp(-pow((az + 0.52) / 0.24, 2.0)) * (0.36 + 0.24 * uCopperGlow);
-  float gEast   = exp(-pow((az - 0.54) / 0.24, 2.0)) * (0.32 + 0.22 * uCopperGlow);
-  float domeAz  = (gCenter + gWest + gEast) * northW;
-  float domeEl  = exp(-pow(max(0.0, y + 0.012) / (0.088 + 0.036 * uNanggongSurge + 0.018 * uCopperGlow), 1.85)) * smoothstep(-0.16, 0.004, y);
-  float airWisp = 0.90 + 0.10 * vnoise2(vec2(az * 3.6 - uTime * 0.02, y * 5.0));
-  col += vec3(0.24, 0.068, 0.006) * domeAz * domeEl * airWisp * fPulse;
+  float gCenter = exp(-pow((az - 0.02) / 0.32, 2.0)) * (0.56 + 1.08 * uNanggongSurge);
+  float gWest   = exp(-pow((az + 0.56) / 0.26, 2.0)) * (0.40 + 0.24 * uCopperGlow);
+  float gEast   = exp(-pow((az - 0.58) / 0.26, 2.0)) * (0.36 + 0.24 * uCopperGlow);
+  float gFarE   = exp(-pow((az - 1.52) / 0.36, 2.0)) * (0.28 + 0.26 * uCopperGlow);
+  float gFarSE  = exp(-pow((az - 2.38) / 0.34, 2.0)) * (0.20 + 0.22 * uCopperGlow);
+  float gFarW   = exp(-pow((az + 1.62) / 0.36, 2.0)) * (0.22 + 0.20 * uCopperGlow);
+  float domeAz  = (gCenter + gWest + gEast) * northW + (gFarE + gFarSE + gFarW) * (0.65 + 0.35 * surgeK);
+  float domeEl  = exp(-pow(max(0.0, y + 0.012) / (0.095 + 0.038 * uNanggongSurge + 0.020 * uCopperGlow), 1.80)) * smoothstep(-0.16, 0.004, y);
+  float airWisp = 0.92 + 0.08 * vnoise2(vec2(az * 3.6 - uTime * 0.02, y * 5.0));
+  col += vec3(0.26, 0.072, 0.006) * domeAz * domeEl * airWisp * fPulse;
 
   // Sparse natural pinpoint stars ONLY in the upper indigo sky gaps (zero blocks!)
   float starMask = smoothstep(0.16, 0.38, y);
@@ -303,32 +306,32 @@ vec3 evalPyroPlume(
   float rShR = rCrown * 0.68;
   float qShR = 1.0 - (dot((p.xz - cShR) / vec2(rShR * 1.15, rShR * 0.84), (p.xz - cShR) / vec2(rShR * 1.15, rShR * 0.84)) + pow((hN - 0.66) / 0.28, 2.0));
 
-  // 4) Towering cauliflower dome crown (slightly offset for organic silhouette!)
-  vec2 cTop = cMain + vec2(rCrown * (0.10 - 0.18 * isHero), rCrown * 0.12);
-  float rTop = rCrown * (0.64 + 0.08 * isHero);
-  float qTop = 1.0 - (dot((p.xz - cTop) / vec2(rTop, rTop * 0.88), (p.xz - cTop) / vec2(rTop, rTop * 0.88)) + pow((hN - 0.78) / 0.25, 2.0));
+  // 4) Plump twin asymmetric cauliflower dome crown (classic rolling pyrocumulus head — ZERO narrow cactus spire!)
+  vec2 cTop = cMain + vec2(rCrown * (0.08 - 0.14 * isHero), rCrown * 0.10);
+  float rTop = rCrown * (0.68 + 0.08 * isHero);
+  float qTop = 1.0 - (dot((p.xz - cTop) / vec2(rTop * 1.08, rTop * 0.90), (p.xz - cTop) / vec2(rTop * 1.08, rTop * 0.90)) + pow((hN - 0.74) / 0.26, 2.0));
 
-  // 5) Upper secondary cauliflower turret + wind-sheared downwind tail streamer
-  vec2 cTurret = cMain + vec2(-rCrown * 0.24, rCrown * 0.18);
-  float rTur = rCrown * 0.42;
-  float qTur = 1.0 - (dot((p.xz - cTurret) / vec2(rTur, rTur * 0.88), (p.xz - cTurret) / vec2(rTur, rTur * 0.88)) + pow((hN - 0.86) / 0.18, 2.0));
+  // 5) Secondary broad shoulder dome + wind-sheared downwind tail streamer (merged seamlessly into crown, ZERO detached blobs!)
+  vec2 cTurret = cMain + vec2(-rCrown * 0.32, rCrown * 0.14);
+  float rTur = rCrown * 0.56;
+  float qTur = 1.0 - (dot((p.xz - cTurret) / vec2(rTur, rTur * 0.88), (p.xz - cTurret) / vec2(rTur, rTur * 0.88)) + pow((hN - 0.78) / 0.21, 2.0));
 
-  vec2 cTail = cMain + vec2(rCrown * 0.92 + anvilDrift * 0.32, -rCrown * 0.10);
-  float qTail = 1.0 - (dot((p.xz - cTail) / vec2(rCrown * 0.88, rCrown * 0.52), (p.xz - cTail) / vec2(rCrown * 0.88, rCrown * 0.52)) + pow((hN - 0.72) / 0.19, 2.0));
+  vec2 cTail = cMain + vec2(rCrown * 0.96 + anvilDrift * 0.38, -rCrown * 0.08);
+  float qTail = 1.0 - (dot((p.xz - cTail) / vec2(rCrown * 0.96, rCrown * 0.56), (p.xz - cTail) / vec2(rCrown * 0.96, rCrown * 0.56)) + pow((hN - 0.69) / 0.21, 2.0));
 
-  float rawMass = max(max(qStem, max(qShL, qShR)), max(max(qTop, qTur), qTail * 0.86));
-  if (rawMass < -0.32) return vec3(0.0, hN, 1.0);
+  float rawMass = max(max(qStem, max(qShL, qShR)), max(max(qTop, qTur), qTail * 0.88));
+  if (rawMass < -0.26) return vec3(0.0, hN, 1.0);
 
-  // Strong 3D macro cauliflower sculpting strictly gated to the plume body (ZERO detached floating blobs!)
+  // Strong 3D macro cauliflower sculpting strictly gated inside the plume body (ZERO detached floating blobs!)
   vec3 wp = vec3(p.x * 0.068 - uSmokePhase * 0.14, p.y * 0.076 - uSmokePhase * 0.46, p.z * 0.068) + vec3(seedOff * 5.3, seedOff * 1.9, seedOff * 3.7);
   float t0 = billowDome(vnoise3(wp));
   float t1 = billowDome(vnoise3(wp * 2.20 + vec3(7.1, 13.4, 2.9)));
-  float bodyGate = smoothstep(-0.30, 0.18, rawMass);
-  float lobeDisp = (t0 * 0.62 + t1 * 0.38 - 0.46) * 0.54 * bodyGate;
+  float bodyGate = smoothstep(-0.24, 0.22, rawMass);
+  float lobeDisp = (t0 * 0.60 + t1 * 0.40 - 0.46) * 0.52 * bodyGate;
 
-  float vEnv = smoothstep(-2.0, 2.2, hRaw) * (1.0 - smoothstep(0.92, 1.08, hN));
+  float vEnv = smoothstep(-2.0, 2.2, hRaw) * (1.0 - smoothstep(0.90, 1.06, hN));
   float carved = rawMass + lobeDisp;
-  float env = smoothstep(-0.04, 0.68, carved) * 1.44 * vEnv;
+  float env = smoothstep(-0.02, 0.66, carved) * 1.46 * vEnv;
   float radFrac = clamp(length(p.xz - cMain) / max(3.0, rCrown), 0.0, 1.4);
   return vec3(env, hN, radFrac);
 }
@@ -339,100 +342,147 @@ vec4 evalMintSmokeMacro(vec3 p, float tRay) {
   float hOut = 0.5;
   float fireW = 0.6;
   float kind = 0.0;
+  float baseY = -9.6;
+  float sBoost = uNanggongSurge;
+  float cBoost = uCopperGlow;
 
-  // ── A) Four Distinct Asymmetric Pyrocumulus Smoke Plumes over Burning Luoyang (z = -54 .. -128) ──
+  // ── A) Four Distinct Asymmetric Pyrocumulus Smoke Plumes over Burning North Luoyang (z = -54 .. -128) ──
   // Clean deep-indigo night sky rifts remain open between columns so each plume reads as a monumental 3D cloud!
   if (p.z < -40.0 && p.z > -148.0 && p.y > -12.0 && p.y < 76.0) {
-    float baseY = -9.6;
-    float sBoost = uNanggongSurge;
-    float cBoost = uCopperGlow;
-
     // Plume 0: Nanggong Palace Hero Pyrocumulus (x = 1.5, z = -84) — centerpiece monumental cauliflower head!
-    // P1: stately 38m column; Shift Mid: swells with copper heat; Nanggong Collapse (Hold/P2): surges to 58m & flares intensely!
+    // P1: stately 38m column; Shift Mid: swells with copper heat; Nanggong Collapse (Hold/P2): surges to 57m & flares intensely!
     vec3 p0 = evalPyroPlume(
       p, vec2(1.5, -84.0), baseY,
-      36.0 + cBoost * 5.0 + sBoost * 18.0,
-      5.8 + sBoost * 2.2,
-      18.5 + cBoost * 2.0 + sBoost * 7.5,
-      0.08, 9.5 + sBoost * 5.0, 1.3, 1.0
+      37.0 + cBoost * 6.0 + sBoost * 17.0,
+      6.4 + sBoost * 2.2,
+      19.5 + cBoost * 2.2 + sBoost * 7.2,
+      0.08, 10.5 + sBoost * 5.0, 1.3, 1.0
     );
-    float e0 = p0.x * (1.26 + sBoost * 0.18);
+    float e0 = p0.x * (1.28 + sBoost * 0.18);
     if (e0 > macro) {
       macro = e0;
       hOut = p0.y;
-      fireW = 0.85 + cBoost * 0.25 + sBoost * 0.90;
+      fireW = 0.96 + cBoost * 0.28 + sBoost * 0.85;
       kind = 0.0;
     }
 
     // Plume 1: West Ward Conflagration (x = -36, z = -66) — medium asymmetric wind-leaning column
     vec3 p1 = evalPyroPlume(
       p, vec2(-36.0, -66.0), baseY + 1.2,
-      25.5 + cBoost * 4.5 + sBoost * 3.0,
-      4.0, 11.8 + cBoost * 1.4,
-      0.16, 8.5, 6.1, 0.0
+      26.5 + cBoost * 4.8 + sBoost * 3.0,
+      4.4, 12.2 + cBoost * 1.4,
+      0.16, 9.0, 6.1, 0.0
     );
-    float e1 = p1.x * 1.18;
+    float e1 = p1.x * 1.20;
     if (e1 > macro) {
       macro = e1;
       hOut = p1.y;
-      fireW = 0.72 + cBoost * 0.30;
+      fireW = 0.82 + cBoost * 0.30;
       kind = 0.0;
     }
 
     // Plume 2: East Official Quarter Blaze (x = 37, z = -64) — shorter, wind-bent east flank plume
     vec3 p2 = evalPyroPlume(
       p, vec2(37.0, -64.0), baseY + 1.0,
-      21.5 + cBoost * 3.8 + sBoost * 2.5,
-      3.6, 10.2 + cBoost * 1.2,
-      0.20, 9.0, 12.7, 0.0
+      23.0 + cBoost * 4.2 + sBoost * 2.5,
+      4.0, 11.0 + cBoost * 1.4,
+      0.20, 9.5, 12.7, 0.0
     );
-    float e2 = p2.x * 1.14;
+    float e2 = p2.x * 1.16;
     if (e2 > macro) {
       macro = e2;
       hOut = p2.y;
-      fireW = 0.68 + cBoost * 0.26;
+      fireW = 0.78 + cBoost * 0.28;
       kind = 0.0;
     }
 
     // Plume 3: Far-West Outer Ward Plume (x = -72, z = -94) — distant depth accent
     vec3 p3 = evalPyroPlume(
       p, vec2(-72.0, -94.0), baseY + 0.8,
-      29.0 + cBoost * 3.0,
-      5.0, 13.5,
-      0.14, 7.5, 19.4, 0.0
+      29.5 + cBoost * 3.0,
+      5.2, 13.8,
+      0.14, 8.0, 19.4, 0.0
     );
-    float e3 = p3.x * 1.08;
+    float e3 = p3.x * 1.10;
     if (e3 > macro) {
       macro = e3;
       hOut = p3.y;
-      fireW = 0.58 + cBoost * 0.20;
+      fireW = 0.68 + cBoost * 0.22;
       kind = 0.0;
     }
   }
 
-  // ── B) High-Altitude Wind-Sheared Ragged Smoke Canopy (y = 26..56m, soft brooding veil spreading downwind while leaving starry zenith rifts!) ──
-  if (p.y > 22.0 && p.y < 60.0 && tRay > 34.0) {
-    float cBase = 26.0;
-    float cTop  = 56.0 + uNanggongSurge * 4.0;
-    float hC = clamp((p.y - cBase) / max(10.0, cTop - cBase), 0.0, 1.0);
-    // Broad wind-sheared smoke veil stretching smoothly downwind (+X) from the burning north city (no tiny detached whiskers!)
-    vec2 windUv = vec2(p.x * 0.011 - uSmokePhase * 0.036, p.z * 0.022 + p.x * 0.004);
+  // ── A2) East & South-East Burning Luoyang Flanking Plumes (so orbit camera Beats 2-4 & t=4.7s NEVER stare at a bare empty sky!) ──
+  if (p.x > 42.0 && p.x < 142.0 && p.z > -46.0 && p.z < 96.0 && p.y > -12.0 && p.y < 64.0) {
+    // Plume 4: East Foundry District Blaze (x = 84, z = -10) — clearly visible behind Beats 2 & 3!
+    vec3 p4 = evalPyroPlume(
+      p, vec2(84.0, -10.0), baseY + 0.6,
+      30.0 + cBoost * 7.0 + sBoost * 4.0,
+      5.4, 15.2 + cBoost * 2.0,
+      0.06, 8.5, 25.3, 0.0
+    );
+    float e4 = p4.x * 1.18;
+    if (e4 > macro) {
+      macro = e4;
+      hOut = p4.y;
+      fireW = 0.80 + cBoost * 0.36;
+      kind = 0.0;
+    }
+
+    // Plume 5: South-East Outer City Fire (x = 76, z = 44) — frames Beat 3 & Catch orbit arc!
+    vec3 p5 = evalPyroPlume(
+      p, vec2(76.0, 44.0), baseY + 1.0,
+      25.5 + cBoost * 6.5 + sBoost * 3.5,
+      4.8, 13.6 + cBoost * 1.8,
+      0.05, 7.2, 31.8, 0.0
+    );
+    float e5 = p5.x * 1.14;
+    if (e5 > macro) {
+      macro = e5;
+      hOut = p5.y;
+      fireW = 0.74 + cBoost * 0.34;
+      kind = 0.0;
+    }
+  }
+
+  // ── A3) West & South-West Flanking Plume (completes 360° burning-city continuity!) ──
+  if (p.x < -44.0 && p.x > -142.0 && p.z > -38.0 && p.z < 88.0 && p.y > -12.0 && p.y < 62.0) {
+    vec3 p6 = evalPyroPlume(
+      p, vec2(-84.0, 26.0), baseY + 0.8,
+      26.0 + cBoost * 5.5,
+      4.8, 13.5 + cBoost * 1.5,
+      0.10, 8.0, 38.2, 0.0
+    );
+    float e6 = p6.x * 1.12;
+    if (e6 > macro) {
+      macro = e6;
+      hOut = p6.y;
+      fireW = 0.70 + cBoost * 0.28;
+      kind = 0.0;
+    }
+  }
+
+  // ── B) Continuous Downwind Horizon Smoke Veil (strictly anchored in the lower-mid downwind lee, ZERO detached floating sky worms!) ──
+  if (p.y > 14.0 && p.y < 38.0 && p.z < -42.0 && p.z > -128.0 && tRay > 44.0) {
+    float cBase = 14.0;
+    float cTop  = 36.0 + uNanggongSurge * 4.0;
+    float hC = clamp((p.y - cBase) / max(8.0, cTop - cBase), 0.0, 1.0);
+    // Smooth continuous wind-sheared blanket stretching downwind (+X) from the burning north wards (leaves high zenith clean & starry!)
+    float leeSpan = smoothstep(-28.0, 22.0, p.x) * (1.0 - smoothstep(68.0, 118.0, p.x));
+    float zBand = smoothstep(-42.0, -64.0, p.z) * (1.0 - smoothstep(-105.0, -128.0, p.z));
+    vec2 windUv = vec2(p.x * 0.012 - uSmokePhase * 0.032, p.z * 0.018);
     float w0 = vnoise2(windUv + vec2(3.1, -2.4));
-    float w1 = vnoise2(windUv * 2.10 + vec2(-5.7, 8.2));
-    float covNoise = w0 * 0.64 + w1 * 0.36;
-    float northCanopy = smoothstep(-14.0, -82.0, p.z);
-    float downwindBias = smoothstep(-52.0, 48.0, p.x);
-    float thresh = mix(0.76, 0.46, northCanopy * (0.55 + 0.45 * downwindBias));
-    float cMask = smoothstep(thresh, thresh + 0.34, covNoise);
-    float botCut = smoothstep(cBase - 4.0, cBase + 8.0, p.y);
-    float topCut = 1.0 - smoothstep(cTop - 12.0, cTop + 3.0, p.y);
-    float farFade = smoothstep(34.0, 66.0, tRay);
-    float cEnv = cMask * botCut * topCut * farFade * (0.58 + 0.22 * uNanggongSurge);
-    if (cEnv > 0.01) {
-      float blendK = smoothstep(macro * 0.52, macro * 1.12 + 0.08, cEnv);
+    float w1 = vnoise2(windUv * 2.05 + vec2(-5.7, 8.2));
+    float covNoise = w0 * 0.68 + w1 * 0.32;
+    float cMask = smoothstep(0.32, 0.78, covNoise) * leeSpan * zBand;
+    float botCut = smoothstep(cBase, cBase + 6.0, p.y);
+    float topCut = 1.0 - smoothstep(cTop - 9.0, cTop, p.y);
+    float cEnv = cMask * botCut * topCut * (0.48 + 0.22 * uNanggongSurge);
+    if (cEnv > 0.015) {
+      float blendK = smoothstep(macro * 0.58, macro * 1.15 + 0.10, cEnv);
       macro = max(macro, cEnv);
-      hOut = mix(hOut, 0.64 + hC * 0.36, blendK);
-      fireW = mix(fireW, 0.26 + northCanopy * 0.38 + uNanggongSurge * 0.30 + uCopperGlow * 0.20, blendK);
+      hOut = mix(hOut, 0.56 + hC * 0.38, blendK);
+      fireW = mix(fireW, 0.36 + uNanggongSurge * 0.32 + uCopperGlow * 0.24, blendK);
       kind = mix(kind, 0.5, blendK);
     }
   }
@@ -507,14 +557,14 @@ void main() {
   float trans = 1.0;
   vec3 accCol = vec3(0.0);
   float firePulse = 0.95 + 0.05 * sin(uTime * 3.7) * cos(uTime * 2.1 + 0.9);
-  float copperLift = 0.80 + 0.45 * uCopperGlow;
+  float copperLift = 0.94 + 0.48 * uCopperGlow;
 
-  float t = tStart + jitter * 1.15;
+  float t = tStart + jitter * 1.05;
   bool coarseMode = true;
   int emptyStreak = 0;
-  float lastCoarse = 3.6;
+  float lastCoarse = 3.4;
 
-  // Fixed upper bound 64 (WebGL1-safe); uSteps = 50 High, 40 Mid, 58 Low-bake
+  // Fixed upper bound 64 (WebGL1-safe); uSteps = 54 High, 44 Mid, 60 Low-bake
   for (int i = 0; i < 64; i++) {
     if (i >= uSteps || t >= tEnd || trans < 0.015) break;
     float fracT = clamp((t - tStart) / max(1.0, tEnd - tStart), 0.0, 1.0);
@@ -522,7 +572,7 @@ void main() {
     vec4 mOut = evalMintSmokeMacro(p, t);
 
     float isLake = smoothstep(0.75, 0.95, mOut.w);
-    float fineStep = mix(mix(1.35, 2.35, fracT), 1.40, isLake);
+    float fineStep = mix(mix(1.22, 2.02, fracT), 1.35, isLake);
 
     if (mOut.x <= 0.018) {
       if (coarseMode) {
@@ -584,34 +634,34 @@ void main() {
       // Authentic Pyrocumulus Value & Color Hierarchy (fire_smoke_column_night.jpg):
       // - Deep creases / back faces: dark soot-umber -> deep blue-black (DARKER than sky & orange horizon!)
       // - Mid-body: dark burnt-umber + warm ember-lit cauliflower undersides
-      // - Upper lit cauliflower crowns: sculpted dusty warm-ash / cool-slate domes (modestly BRIGHTER than indigo sky, NEVER cotton white!)
-      // - Fiery throat (0..40%): blazing orange-red fire core peeking between dark foreground puffs!
-      float crownEnergy = 0.62 + 0.20 * uCopperGlow + 0.38 * uNanggongSurge;
-      vec3 deepCrease = mix(vec3(0.009, 0.006, 0.006), vec3(0.004, 0.006, 0.013), smoothstep(0.30, 0.84, hN));
-      vec3 midAsh     = mix(vec3(0.050, 0.033, 0.028), vec3(0.040, 0.044, 0.056), smoothstep(0.34, 0.82, hN)) * crownEnergy;
-      vec3 crownLit   = mix(vec3(0.098, 0.072, 0.062), vec3(0.076, 0.082, 0.098), smoothstep(0.45, 0.88, hN)) * crownEnergy;
+      // - Upper lit cauliflower crowns: sculpted dusty warm-ash / warm-slate domes (clearly readable even in P1 & 1/4 thumbnail!)
+      // - Fiery throat (0..45%): blazing orange-red fire core peeking between dark foreground puffs!
+      float crownEnergy = 0.86 + 0.22 * uCopperGlow + 0.34 * uNanggongSurge;
+      vec3 deepCrease = mix(vec3(0.008, 0.005, 0.005), vec3(0.003, 0.005, 0.012), smoothstep(0.30, 0.84, hN));
+      vec3 midAsh     = mix(vec3(0.068, 0.044, 0.036), vec3(0.052, 0.054, 0.066), smoothstep(0.36, 0.84, hN)) * crownEnergy;
+      vec3 crownLit   = mix(vec3(0.145, 0.104, 0.088), vec3(0.105, 0.108, 0.125), smoothstep(0.46, 0.88, hN)) * crownEnergy;
 
       // Combine shadowed crevices + lit cauliflower faces + crisp upper-ridge relief
-      vec3 smokeBody = mix(deepCrease, midAsh, crevAo * (0.26 + 0.74 * skyVis));
-      float crownMask = smoothstep(0.28, 0.86, hN) * (1.0 - isCanopy * 0.72);
-      smokeBody += crownLit * crownMask * pow(skyVis, 1.20) * pow(crev, 1.55) * (0.55 + 0.45 * (1.0 - d * 0.4));
+      vec3 smokeBody = mix(deepCrease, midAsh, crevAo * (0.24 + 0.76 * skyVis));
+      float crownMask = smoothstep(0.24, 0.86, hN) * (1.0 - isCanopy * 0.75);
+      smokeBody += crownLit * crownMask * pow(skyVis, 1.15) * pow(crev, 1.48) * (0.60 + 0.40 * (1.0 - d * 0.38));
 
       // Brooding dark blue-black wind-sheared canopy with subtle warm under-reflection
-      smokeBody = mix(smokeBody, mix(vec3(0.004, 0.007, 0.015), vec3(0.024, 0.022, 0.032), crevAo * skyVis), isCanopy * 0.76);
+      smokeBody = mix(smokeBody, mix(vec3(0.004, 0.007, 0.015), vec3(0.028, 0.024, 0.034), crevAo * skyVis), isCanopy * 0.76);
 
-      // Multi-band Fire Under-Lighting (climbs organically up the carved undersides & bright hollows!)
-      float rootZone    = pow(clamp(1.0 - hN * 2.45, 0.0, 1.0), 1.50);            // 0..41% intense fiery throat!
-      float midFoldZone = pow(clamp(1.0 - hN * 1.35, 0.0, 1.0), 1.60);            // 0..74% warm glowing cauliflower undersides!
-      float canopyBelly = isCanopy * pow(clamp(1.0 - (hN - 0.56) * 2.3, 0.0, 1.0), 1.8) * underVis;
+      // Multi-band Fire Under-Lighting (climbs organically up the carved undersides & bright hollows — readable even in P1!)
+      float rootZone    = pow(clamp(1.0 - hN * 2.15, 0.0, 1.0), 1.42);            // 0..46% intense fiery throat!
+      float midFoldZone = pow(clamp(1.0 - hN * 1.25, 0.0, 1.0), 1.50);            // 0..80% warm glowing cauliflower undersides!
+      float canopyBelly = isCanopy * pow(clamp(1.0 - (hN - 0.50) * 2.1, 0.0, 1.0), 1.7) * underVis;
 
       // Backlit translucent ember rim on thin edges near the fire
-      float rimEdge = pow(clamp(1.0 - d * 0.72, 0.0, 1.0), 1.55) * midFoldZone;
+      float rimEdge = pow(clamp(1.0 - d * 0.72, 0.0, 1.0), 1.50) * midFoldZone;
 
       // Rich blazing fiery orange-red throat + glowing ember-terracotta folds (like fire_smoke_column_night.jpg!)
-      vec3 colRoot   = vec3(2.25, 0.50, 0.018) * rootZone * (0.16 + 1.45 * underVis) * (0.34 + 0.66 * crev);
-      vec3 colFolds  = vec3(0.84, 0.22, 0.020) * midFoldZone * pow(crev, 1.30) * (0.10 + 1.35 * underVis);
-      vec3 colRim    = vec3(0.95, 0.28, 0.016) * rimEdge * (0.22 + 0.92 * underVis);
-      vec3 colCanopy = vec3(0.24, 0.068, 0.008) * canopyBelly * (0.35 + 0.65 * uCopperGlow + 0.65 * uNanggongSurge);
+      vec3 colRoot   = vec3(2.45, 0.56, 0.020) * rootZone * (0.20 + 1.52 * underVis) * (0.34 + 0.66 * crev);
+      vec3 colFolds  = vec3(0.96, 0.26, 0.024) * midFoldZone * pow(crev, 1.25) * (0.12 + 1.42 * underVis);
+      vec3 colRim    = vec3(1.05, 0.31, 0.018) * rimEdge * (0.24 + 0.96 * underVis);
+      vec3 colCanopy = vec3(0.28, 0.078, 0.009) * canopyBelly * (0.40 + 0.60 * uCopperGlow + 0.60 * uNanggongSurge);
 
       vec3 fireAdd = (colRoot + colFolds + colRim + colCanopy) * fireW * copperLift * firePulse;
       // Soft-knee compress fire bounce so fiery cavities stay rich blazing orange-red (never clipped flat yellow!)
@@ -802,7 +852,7 @@ export class MintSkySystem implements VolumetricSkyHook {
   private lastScale = 0;
   private halfFloatCap: boolean | null = null;
   private bakedPanoKey = '';
-  private bakedPanoTime = 0;
+  private bakedPanoPhase = 0;
 
   private makeSmokeUniforms(withDepth: boolean) {
     return {
@@ -1134,14 +1184,15 @@ export class MintSkySystem implements VolumetricSkyHook {
       this.bakedPanoKey = '';
     }
 
-    const cgB = Math.round(this.cfg.copperGlow * 3);
-    const ngB = Math.round(this.cfg.nanggongSurge * 3);
+    const cgB = Math.round(this.cfg.copperGlow * 4);
+    const ngB = Math.round(this.cfg.nanggongSurge * 4);
+    const camXB = Math.round(Math.max(-12, Math.min(12, camPos.x)) / 6);
     const camYB = Math.round(Math.max(1, Math.min(18, camPos.y)) / 4);
     const camZB = Math.round(Math.max(-10, Math.min(18, camPos.z)) / 6);
-    const key = `${cgB}_${ngB}_${camYB}_${camZB}`;
+    const key = `${cgB}_${ngB}_${camXB}_${camYB}_${camZB}`;
     if (this.bakedPanoKey !== key) {
       this.bakedPanoKey = key;
-      this.bakedPanoTime = time;
+      this.bakedPanoPhase = this.smokePhase;
       if (!this.bakePanoMat) {
         this.bakePanoMat = new THREE.ShaderMaterial({
           vertexShader: FULL_VS,
@@ -1154,7 +1205,7 @@ export class MintSkySystem implements VolumetricSkyHook {
         });
       }
       const bakePos = new THREE.Vector3(
-        Math.max(-8, Math.min(8, camPos.x)),
+        Math.max(-10, Math.min(10, camPos.x)),
         Math.max(1.2, Math.min(14.0, camPos.y)),
         Math.max(-8, Math.min(14, camPos.z)),
       );
@@ -1166,7 +1217,7 @@ export class MintSkySystem implements VolumetricSkyHook {
         bakePos,
         0.5, 2.0, 0.0, 0.1, 400,
         time,
-        58,
+        60,
       );
       this.bakePanoMat.uniforms.uEncodeSqrt.value = useSqrt;
       renderer.setRenderTarget(this.panoRt);
@@ -1268,7 +1319,7 @@ export class MintSkySystem implements VolumetricSkyHook {
         u, cw, ch, camera.position,
         tanHalfFov, aspect, shiftY, camera.near, camera.far,
         time,
-        tier === 'high' ? 50 : 40,
+        tier === 'high' ? 54 : 44,
       );
 
       renderer.setRenderTarget(this.smokeRt);
@@ -1301,7 +1352,7 @@ export class MintSkySystem implements VolumetricSkyHook {
       pu.uAspect.value = aspect;
       pu.uShiftY.value = shiftY;
       pu.uOpacity.value = this.cfg.opacity;
-      pu.uDriftAz.value = ((time - this.bakedPanoTime) * 0.0018) % 6.283185307;
+      pu.uDriftAz.value = ((this.smokePhase - this.bakedPanoPhase) * 0.0014) % 6.283185307;
       pu.uEncodeSqrt.value = useSqrt;
       pu.uTarget8Bit.value = target8Bit;
 

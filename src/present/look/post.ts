@@ -386,14 +386,18 @@ void main(){
       col += vec3(0.042, 0.014, 0.002) * lowerEdge * mHold;
     }
 
-    // 4) Beat 4 Catch Climax: brightest shockwave peak — ONLY molten copper flashes incandescent near-white gold (ZERO flat-white blowout on actors/stone!)
+    // 4) Beat 4 Catch Climax: brightest shockwave peak — ONLY molten copper core flashes incandescent gold-white (NEVER washes out stone or actors into pale gray-beige!)
     if (mFlash > 0.005) {
-      float copperCore = fireHot * smoothstep(0.36, 0.78, mLum) * (1.0 - smoothstep(0.56, 0.76, vUv.y)) * worldMask;
-      col = mix(col, vec3(0.96, 0.88, 0.68), copperCore * mFlash * 0.72);
-      col *= 1.0 + mFlash * (0.08 + 0.10 * botW) * (1.0 - isSkyPx * 0.55) * (1.0 - whiteGuard * 0.60);
-      // Smooth soft-knee shoulder keeps High-tier molten highlights luminous gold-white with crisp texture (never clipped flat white!)
-      vec3 over = max(vec3(0.0), col - vec3(0.62));
-      col = min(col, vec3(0.62)) + over / (vec3(1.0) + over * (1.15 * mFlash + 0.20));
+      float copperCore = fireHot * smoothstep(0.50, 0.84, mLum) * smoothstep(0.28, 0.56, mS.r - mS.b) * (1.0 - smoothstep(0.56, 0.74, vUv.y)) * worldMask;
+      float copperEdge = fireHot * smoothstep(0.32, 0.64, mLum) * (1.0 - smoothstep(0.56, 0.76, vUv.y)) * worldMask;
+      // Rich incandescent molten gold edge -> near-white golden core strictly on the hottest molten channels
+      col = mix(col, vec3(1.00, 0.62, 0.14), copperEdge * mFlash * 0.42);
+      col = mix(col, vec3(1.00, 0.90, 0.52), copperCore * mFlash * 0.74);
+      // Warm upward shockwave bounce on lower surfaces while keeping dark crust & stone shadows crisp (zero washed-out grey!)
+      col *= 1.0 + mFlash * (0.04 + 0.12 * botW * (0.35 + 0.65 * fireHot)) * (1.0 - isSkyPx * 0.65) * (1.0 - whiteGuard * 0.72);
+      // Gentle upper-shoulder rolloff only above 0.82 linear so highlights glow incandescent without flat-white clipping or dull compression
+      vec3 over = max(vec3(0.0), col - vec3(0.82));
+      col = min(col, vec3(0.82)) + over / (vec3(1.0) + over * (2.6 * mFlash + 0.4));
     }
 
     // 5) Final crisp-white hair safeguard (allows subtle warm kiss, guarantees hair NEVER turns orange!)

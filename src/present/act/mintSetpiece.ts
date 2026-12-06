@@ -2098,7 +2098,7 @@ export class MintSetpiece {
       setMintVistaCollapse(vistaP);
       // Drive natural burning-Luoyang sky, volumetric smoke, air halo & stage color grading via semantic drama stage!
       const st = this.resolveShiftStage(t);
-      this.syncAtmosphereStage(st.stage, st.progress, simDt > 0 ? simDt : 0.001, {
+      this.syncAtmosphereStage(st.stage, st.progress, this.frozenShiftT != null ? 0 : (simDt > 0 ? simDt : 0.001), {
         copperRise,
         nanggongSurge: vistaP,
         flash: st.flash,
@@ -2208,15 +2208,18 @@ export class MintSetpiece {
   /** QA helper: freeze/scrub the 12s setpiece at an exact timestamp `t` (or resume with `null`). */
   freezeShiftAt(t: number | null) {
     const prevT = this.shiftT;
-    this.frozenShiftT = t;
     if (t != null) {
       if (!this.shiftActive) {
         this.shifted = false;
         this.startShift();
       }
+      // Set frozenShiftT AFTER startShift() (startShift resets frozenShiftT = null!) so freeze truly holds!
+      this.frozenShiftT = t;
       if (Math.abs(t - prevT) > 0.20) this.pendingCameraCut = true;
       this.shiftT = t;
       this.update(0.001, false);
+    } else {
+      this.frozenShiftT = null;
     }
   }
 
