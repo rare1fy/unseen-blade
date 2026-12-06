@@ -116,3 +116,4 @@ establishingShot.start(knots, { skipAfter: 0.3, onFinish: () => { /* 恢复 HUD 
   - 将 `LightningSystem` 挂入 `POST_DOF_EMISSIVES`，在景深后以原场景硬件深度补绘并暂置 `scene.background = null`，彻底解决细雷折线被景深抹掉的问题；
   - 将 `DOF_BOKEH_FS` 改为 IGN 每像素旋转黄金角盘 + 焦外 3×3 邻域门控微平滑，彻底消除虚化横条纹与拖痕，并提升村舍灯火/余烬/火星 HDR 亮度形成清晰八角光斑；
   - 桥段期间统一收起 `barks` 喊话气泡、敌方血条、`popPix` 伤害数字与 `seeThrough` 红色遮挡描边，黑边收窄至 `7.5%` 并微调预兆注视点使主角全身完整留在黑边之内。
+  - **13h 收尾**：`upgradeWebGL2Shaders(renderer)` 在 WebGL2 下将 `nearMat / bokehMat / haloBlurMat / haloAddMat` 升格为 `GLSL3` `textureLod(..., 0.0)`，彻底消除 D3D11/ANGLE 下的 `warning X3595` 着色器警告（WebGL1 原样回退 GLSL ES 1.00）；微调 `halo` 冷光增幅并配合仅在 `CINE_LENS.isActive()` 时挂载的 2 片柔边前景虚云，关闭镜头时零额外改动。

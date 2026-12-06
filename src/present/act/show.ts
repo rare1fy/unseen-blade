@@ -3127,33 +3127,51 @@ export class ActShow {
       sh.position.set(startPos.x, 0.025, startPos.z);
       introShots = fengFieldIntroShots(this.cineHost, actor, anvilPos, startPos, stopPos);
     } else if (which === 'huanyue') {
-      // act-253: Perch squarely atop the real solid NORTH brick wall coping (3.71m), strictly clear of any north gate doorway!
-      const northGates = (this.arena?.gates ?? []).filter(g => g.along === 'x' && Math.abs(g.z - PLAY.z0) < 1.0);
-      const clearOfNorthGate = (x: number) => !northGates.some(g => Math.abs(x - g.x) < g.w * 0.5 + 1.85);
-      let wallX = Math.max(PLAY.x0 + 3.4, Math.min(PLAY.x1 - 3.4, stopPos.x + side * 0.5));
-      if (!clearOfNorthGate(wallX)) {
-        const cands = [stopPos.x + side * 3.6, stopPos.x - side * 3.6, PLAY.x0 + 4.4, PLAY.x1 - 4.4]
-          .map(x => Math.max(PLAY.x0 + 3.2, Math.min(PLAY.x1 - 3.2, x)));
-        const ok = cands.find(clearOfNorthGate);
-        if (ok != null) wallX = ok;
+      // act-253 / 13h: On collapsed temple setpiece (hj_boss_temple), the north main hall & brick wall have fallen,
+      // leaving the permanent carved limestone hall dais (templeHallBase: x=±[2.52..13.16], z=[-16.30..-12.66], top y=0.70m).
+      // Perch Han Yue solidly atop that stone dais (clear of center gap & column stubs) instead of floating at 3.71m!
+      let wallX: number;
+      let wallZ: number;
+      let wallY: number;
+      if (this.templeSetpiece) {
+        // Place Han Yue on the EAST limestone hall dais (clear of the rolled bronze bell at x=-3.6, z=3.3!)
+        wallX = 4.35;
+        wallZ = -14.15;
+        wallY = 0.70;
+      } else {
+        const northGates = (this.arena?.gates ?? []).filter(g => g.along === 'x' && Math.abs(g.z - PLAY.z0) < 1.0);
+        const clearOfNorthGate = (x: number) => !northGates.some(g => Math.abs(x - g.x) < g.w * 0.5 + 1.85);
+        wallX = Math.max(PLAY.x0 + 3.4, Math.min(PLAY.x1 - 3.4, stopPos.x + side * 0.5));
+        if (!clearOfNorthGate(wallX)) {
+          const cands = [stopPos.x + side * 3.6, stopPos.x - side * 3.6, PLAY.x0 + 4.4, PLAY.x1 - 4.4]
+            .map(x => Math.max(PLAY.x0 + 3.2, Math.min(PLAY.x1 - 3.2, x)));
+          const ok = cands.find(clearOfNorthGate);
+          if (ok != null) wallX = ok;
+        }
+        const wallGap = this.arena?.wall.gap ?? 0.1;
+        wallZ = PLAY.z0 - wallGap - 0.24;
+        if (this.grid) {
+          let zProbe = Math.max(PLAY.z0 + 4.5, stopPos.z - 1.0);
+          while (zProbe > PLAY.z0 - 0.4 && this.grid.at(wallX, zProbe) !== OUT) zProbe -= 0.25;
+          wallZ = zProbe - 0.24;
+        }
+        wallY = wallHOf(this.arena?.style ?? styleOf(this.locale)) + 0.21;
       }
-      const wallGap = this.arena?.wall.gap ?? 0.1;
-      let wallZ = PLAY.z0 - wallGap - 0.24;
-      if (this.grid) {
-        // On fixed shaped temple map (hj_boss_temple), trace north from open courtyard floor to exact solid brick wall crest
-        let zProbe = Math.max(PLAY.z0 + 4.5, stopPos.z - 1.0);
-        while (zProbe > PLAY.z0 - 0.4 && this.grid.at(wallX, zProbe) !== OUT) zProbe -= 0.25;
-        wallZ = zProbe - 0.24;
-      }
-      const wallY = wallHOf(this.arena?.style ?? styleOf(this.locale)) + 0.21;
       const wallPos = V3(wallX, wallY, wallZ);
-      // Choose an unobstructed courtyard landing zone ~2.6-3.1m north of stopPos clear of oil jars / pots
-      const landTries: Array<[number, number]> = [
-        [wallX - side * 0.25, wallZ + 3.6],
-        [wallX - side * 1.05, wallZ + 3.8],
-        [wallX + side * 0.75, wallZ + 3.9],
-        [wallX - side * 0.25, wallZ + 4.4],
-      ];
+      // Choose an unobstructed courtyard landing zone ~2.6-3.1m north of stopPos clear of oil jars / pots & fallen temple bell
+      const landTries: Array<[number, number]> = this.templeSetpiece
+        ? [
+          [2.8, -8.2],
+          [1.6, -8.4],
+          [3.4, -7.4],
+          [0.8, -7.8],
+        ]
+        : [
+          [wallX - side * 0.25, wallZ + 3.6],
+          [wallX - side * 1.05, wallZ + 3.8],
+          [wallX + side * 0.75, wallZ + 3.9],
+          [wallX - side * 0.25, wallZ + 4.4],
+        ];
       let landPos = safeSpot(landTries[0][0], landTries[0][1], 0.75);
       for (const [lx, lz] of landTries) {
         const cand = safeSpot(lx, lz, 0.75);

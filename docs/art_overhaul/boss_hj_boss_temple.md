@@ -319,6 +319,21 @@
   - `mixdown_miss.wav`（17.71 s）：原始峰 **`-3.44 dBFS`**（无截幅）、静默谷底 **`-120.0 dB`**、全局最响在劈殿主雷 **`-13.76 dB`（`@1.90–2.15 s`）**、云顶静段 **`-25.77 dB`（比主雷低 12.0 dB）**、最大响度连续峰 **`0.6 s`**。
 - **交付路径**：`picks.md`、`timeline.json`、`mixdown_hit.wav`、`mixdown_miss.wav`、`试听.html`（双击独立离线可播，附波形响度图 `mixdown_check.svg` / `mixdown_check.png` 与全部候选高亮对照）；`audio.webm` 因无头 Chrome 不采集音频未录制。
 
+---
+
+## 十四、收尾打磨（按 `agy_art_13h_temple_polish.md`）
+
+> 本轮不加新系统，只收前四轮验收记下的零碎并按真实打法全流程跑通；首领招式数值/AI、场内格子与碰撞、镜头样条均零改动（仅定格微降注视点避开下黑边裁火洞）。
+
+1. **穿云米色灰尘/屋面板统一跟环境压暗**：根因是 `AscentRushFX` 的 `dust` 批处理用非受光 `MeshBasicMaterial` 未接入暗化着色；新增 `AscentRushFX.setEnvTint()` 与 `templeQteChoreo.setEnvTint()`，在穿云段（`6.90–8.15 s`）与 `pillarTintMat` 同步压暗为深靛剪影，仅在云内雷闪 1–2 帧随冷光微亮，同时在 `shiftT >= 6.85 s` 强制隐藏屋面与断梁（验收：`polish\cloud_slabs.jpg`）。
+2. **定格海报帧打磨**：石雷法杖落雷增设冷紫白多层光晕柱与杖尖辉光，提亮台面/岩柱受光面并在 `volClouds.flashAt(74, 18, -104)` 照亮右侧大云塔迎雷西侧；增强 `fireSeaSim.ts` 坑底火线与 `volumetricClouds.ts` 琥珀坑壁饱和度及洞口正上方云底暖反光；仅在 `CINE_LENS.isActive()` 且非低档时挂载两片柔边羽化前景虚云（`POST_DOF_EMISSIVES`），关闭 `CineLens` 保持零改动；微调 `kHoldLook.y`（`-15.5 → -25.5`）让火海破洞完整露出于 7.5% 下黑边之上（验收：`polish\hold.jpg`）。
+3. **低画质二阶段像素云海**：`pixelSkyCards.ts` 新增 `256×256` `NearestFilter` 俯视云海图集（明暗云顶两层 12 fps 东漂 + 3 处不同旋转与曲线火河的不规则发亮火洞），仅在 `lowFallback && p2Mode` 显示，彻底消除低档二阶段台外纯蓝空底（验收：`polish\p2_low.jpg`）。
+4. **第二拍断梁放大辨识度**：`templeQteChoreo.ts` 重建 16.5 m 粗实烧焦木梁 + 4.4 m 朱漆鎏金钟架（偏角 `0.20 rad`），预警期地面铺清晰白横条提示，命中后贴地匀速 `15.5 m/s` 擦出火星从主角脚底掠过（验收：`polish\beat2.jpg`）。
+5. **台上杂兵桥段演出（零改数值/数量）**：`show.ts` 传入场上杂兵列表，`templeSetpiece.ts` 驱动其随离地/加速/穿云/急停踉跄趴伏抓地、收尾还原；离地段另加 2 个纯视觉体素黄巾杂兵被甩出石台边翻滚坠落（验收：`polish\crowd.jpg`）。
+6. **去着色器 `X3595` 警告**：`cineLens.ts` 新增 `upgradeWebGL2Shaders(renderer)`，WebGL2 下自动将 4 个循环采样后处理升格为 `GLSL3` `textureLod(..., 0.0)`，WebGL1 原样保底 GLSL ES 1.00；实机编译 `0` 条 `X3595` 警告、`0` 失败。
+7. **声音三处微调与重测**：压低 `rock_tear` 增益并提前收尾、重构 `ub_sp_wind_rise_1` 峰值延音并用凸曲线推高 `rumble + wind_rise`，使起飞→入云前从 `-24.1 dB` 攀至 `-15.7 dB`（`+8.3 dB`，末 `0.5 s` 最满）并在入云处骤降；`sp_temple_huangtian` 提至 `6.55 s`（穿云喊「黄天」、破云顶喊「当立」）、收短 `ub_sp_brake_1` 尾音与法杖雷尾、推迟 `high_wind/firesea` 至急停后 `0.80 s`（`9.20 s`），实测急停后 `0.8 s` 内骤降至 `-32.7 dB`；裁去 `ub_sp_thunder_near_2` 前导慢起音与 `4.50 s` 杂雷，新峰值落于 **`43 ms`**；总预算 **660.3 KB ≤ 700 KB**（验收：`polish\mixdown_check.png` + 更新 `audio\mixdown_hit.wav / mixdown_miss.wav / 试听.html`）。
+8. **真实打法全流程跑通与实机修 Bug**：无作弊完整走通进场 → 一阶段 → 血线自动触发转阶段（全中 / 全漏各一遍）→ 二阶段 → 击杀自动沉回 → 战后处决对话 → 韩越登场 → 出门清零；实机抓出并修复 **韩越在破庙大殿坍塌后仍按原 3.71 m 墙高悬空起跳、落地被倒钟遮挡** 的穿帮——改立于大殿残存东侧石台基（`x = 4.35, z = -14.15, y = 0.70`）并落于东中空地（验收：`polish\flow.md`、`polish\final.webm`）。
+
 
 
 
