@@ -30,6 +30,22 @@ export function ridgeTrenchRects(sp: ShapePlan): Rect[] {
   ];
 }
 
+/** B2：按麦坡断壕墙外布景实际铺到的范围（断壕东西延伸+北拐、四级梯田带、上坡小路、远坡六条田带）再加四周 3 米，供远景第一层避让 */
+export function ridgeHorizonInner(sp: ShapePlan): Rect {
+  const pad = 3.0;
+  const farW = sp.box.x0 - RIDGE_TRENCH_EXT_M - 3.5;
+  const farE = sp.box.x1 + RIDGE_TRENCH_EXT_M + 3.5;
+  // band4Z0 = sp.box.z0 - 12.6，其北六条远坡田带最北端再往北约 (4 + 5 * 26 + 18) * 0.07 ≈ 10.7 m
+  const farN = sp.box.z0 - 23.4;
+  const farS = sp.box.z1;
+  return {
+    x0: farW - pad,
+    x1: farE + pad,
+    z0: farN - pad,
+    z1: farS + pad,
+  };
+}
+
 /** 2A：生土断壕的南北断面（上 2 格踩亮壕沿 + 三道由浅到深的暖褐夯土色带 + 暖暗土平底，零石沿、零蓝黑） */
 function carveRawEarthTrenchSpan(
   box: BoxFn,

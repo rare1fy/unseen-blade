@@ -12,6 +12,7 @@ import type { Cards } from '../scenes/cards';
 import { checkCells, commit, newOcc, floatingCells, type Occ } from './check';
 import { moodFor, lampFor, weatherAmbient } from './sky';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
+import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
 import { snowPass } from './season';
 import { withExits } from './exits';
 import { buildArena } from './arena';
@@ -172,7 +173,8 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           ? null
           : themeForLocale(spec.locale, { season: spec.season, weather: spec.weather, time: spec.time });
         if (theme) {
-          attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed });
+          const ridgeInner = roomId === 'hj_ridge' && spec.arena?.shape ? ridgeHorizonInner(spec.arena.shape) : undefined;
+          attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed, ...(ridgeInner ? { inner: ridgeInner, radiusScale: 1.55 } : {}) });
         }
       }
     },
