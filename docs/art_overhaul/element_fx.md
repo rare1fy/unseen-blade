@@ -158,28 +158,28 @@ light.update(dt);
 
 ---
 
-## 四、水与冰：连续水片 / 垛口水帘 / 抛物线水花涟漪 / 格子冰裂与棱角冰块
+## 四、水与冰：细格台阶高度场水面 / 垛口连贯水柱 / 低漂湿砖 / 抛物线水花涟漪 / 格子冰裂与半透棱角冰块
 
-面向白门楼与后续水冰题材首领场。核心原则：**水是连成一片的连续曲面 + 成团白沫水头 + 撞障碍绕流/分叉 + 抛物线水花落回生涟漪 + 砖面深色浸湿反光**（绝不用离散长高的实心水块冒充水流）；**冰先沿格子一格格亮起外爬再裂开，碎块为比石头更亮的半透明带棱角晶块**。全部纯 WebGL1（无 `dFdx/dFdy`）。
+面向白门楼与后续水冰题材首领场。核心原则：**水是细格台阶高度场（每格顶面水平、侧面垂直、按 7 cm 一级取整，单网格 1 draw call，零斜面、零三角形、最大面宽 ≤ 0.70 m）+ 仅在水头与撞障处成团的 3～4 格并排白沫盖（高出水面 1～2 级，过后变薄消失）+ 刀落处 ±0.65 m 落至湿砖面且约 1.5 s 从远端往近端合上 + 砖面深色浸湿反光**；**冰先沿格子一格格亮起外爬再裂开，碎块为比石头更亮的半透明带棱角晶块（全尺寸 ≤ 0.44 m），抛物线落水即激起涟漪并入水**。全部纯 WebGL1（`Uint16Array`，无 `dFdx/dFdy`）。
 
-### 1. `FloodWaveSheet`（连续水面 + 成团白沫水头 + 刀气劈水 + 浸湿砖面，3 draw calls）
-- 动态曲面网格 `ShaderMaterial` + 绕障回卷（`obstacles` 列表）+ 顺刀线向两侧翻卷劈开露湿砖（`splitOpen: 0..1`）+ `VoxelBoxBatch` 成团高低错落白沫 + 浸湿深色砖面层。
+### 1. `FloodWaveSheet`（7 cm 细格台阶高度场水面 + 成团白沫盖 + 刀气劈水 + 浸湿暗砖，2 draw calls）
+- 单网格合批（`Uint16Array`、`MeshBasicMaterial` 顶点明暗分面：顶面亮青、侧面深墨青、整体半透明）+ 按画质档动态切格宽（高档 `0.34 m` / 中档 `0.50 m` / 低档 `0.70 m`）+ 前陡后缓浪形 + 绕障回卷 + 刀落线两侧各 `0.65 m` 落至湿砖面、`splitCloseU` 自远端向近端约 1.5 s 合上 + 深色湿砖层。
 ```ts
 const wave = new FloodWaveSheet({
-  zMin: -17.8, zMax: 12.0,
+  zMin: -17.4, zMax: 4.4,
   obstacles: [
-    { x: -7.8, z: 0.2, rx: 1.35, rz: 1.35 }, // 战鼓台绕流
+    { x: -7.8, z: 0.2, rx: 1.45, rz: 1.45 }, // 战鼓台绕流与撞障白沫
   ],
 });
 wave.update(dt, {
-  frontX: 6.5, eastX: 19.5, crestH: 1.35, tailH: 0.34,
-  splitZ: 1.8, splitX: -2.2, splitOpen: 0.0, splitHalfW: 2.6,
+  frontX: 6.5, eastX: 19.6, crestH: 1.54, tailH: 0.42,
+  splitZ: 1.35, splitX: -2.05, splitOpen: 1.0, splitCloseU: 0.0, splitHalfW: 0.72,
   opacity: 0.94,
 });
 ```
 
-### 2. `OvertopWaterCurtain`（自东向西逐段漫过垛口的连续水帘，2 draw calls）
-- 拱形连续下泄水帘 `ShaderMaterial`，通过 `activeWestX` 自东向西逐段展开，底部配翻滚白色冲击水沫。
+### 2. `OvertopWaterCurtain`（垛口连贯台阶水柱 + 落水处连贯白沫圈，1 draw call）
+- 垛口之间一列列按 7 cm 分级的竖直水柱自东向西依次漫过城垛、沿 4 级台阶连续下泄至墙顶，落水格四周连出 3～4 格白沫溅开圈（零斜面、零散方块）。
 ```ts
 const curtain = new OvertopWaterCurtain({
   spans: [[-19.8, -9.2], [5.2, 18.4]],
@@ -189,26 +189,35 @@ const curtain = new OvertopWaterCurtain({
 curtain.update(dt, activeWestX, opacity);
 ```
 
-### 3. `WaterSplashSystem`（抛物线水滴/冰缝水柱 + 落水二次涟漪，2 draw calls）
-- 发射抛物线水花（`emitSplash`）或细水柱（`emitJet`，冰坝爆裂前从裂隙呲出），水滴落回 `waterY` 时自动在水面生成八边形扩张涟漪。
+### 3. `DriftingBrickBatch`（低漂微歪湿砖合批，1 draw call）
+- 纯 WebGL1 `Uint16Array` 动态盒批，支持每块微幅偏航与横纵倾角（抬升 ≤ 0.28 m、歪一下、顺水流向西漂移、彼此碰撞分离并缓慢下沉）。
+```ts
+const bricks = new DriftingBrickBatch(36, 'baimenDriftingBricks');
+bricks.reset();
+bricks.pushTilted(x, y, z, hx, hy, hz, yaw, rollZ, pitchX, col, topCol, botCol);
+bricks.commit();
+```
+
+### 4. `WaterSplashSystem`（抛物线水滴/冰缝水柱 + 落水二次涟漪，2 draw calls）
+- 发射细颗粒抛物线水花（`emitSplash`）或细水柱（`emitJet`），内置距镜头 `< 1.35 m` 剔除保护，水滴落回 `waterY` 时自动生成八边形扩张涟漪。
 ```ts
 const splash = new WaterSplashSystem(160, 40);
-splash.emitJet(fromPos, dirVec, 5, 0.02);
-splash.emitSplash(hitPos, { count: 10, speed: 3.4, up: 4.5, waterY: 0.02 });
+splash.emitJet(fromPos, dirVec, 4, 0.02);
+splash.emitSplash(hitPos, { count: 6, speed: 2.6, up: 2.8, waterY: 0.02 });
 splash.update(dt);
 ```
 
-### 4. `IceCrackAndShardSystem`（格子步进发光冰裂 + 半透明带棱角冰碎块，2 draw calls）
-- `seedGridCracks` 预先生成沿格子正交分岔的裂纹网，`setCrackProgress(0..1)` 一格一格亮起往外爬；`burstShards` 迸出细长棱角半透冰晶块（比石头更亮，半透材质）。
+### 5. `IceCrackAndShardSystem`（格子步进发光冰裂 + 半透明棱角冰块，2 draw calls）
+- `seedGridCracks` 生成沿格子正交分岔的裂纹网，`setCrackProgress(0..1)` 一格一格亮起往外爬；`burstShards` 迸出全尺寸 ≤ 0.44 m 的半透明棱角晶块，`update(dt, onWaterHit?)` 在抛物线落入水面时触发水花与涟漪并消隐（不在空中乱弹），内置距镜头 `< 1.35 m` 剔除保护。
 ```ts
-const iceFx = new IceCrackAndShardSystem(96, 120);
-iceFx.seedGridCracks(centerPos, { cellSize: 0.24, spreadX: 2.2, spreadY: 1.9 });
+const iceFx = new IceCrackAndShardSystem(96, 128);
+iceFx.seedGridCracks(centerPos, { cellSize: 0.23, spreadX: 1.65, spreadY: 1.35 });
 iceFx.setCrackProgress(0.75, time);
-iceFx.burstShards(centerPos, { count: 24, speed: 5.8, up: 4.6 });
-iceFx.update(dt);
+iceFx.burstShards(centerPos, { count: 8, speed: 3.4, up: 3.2, size: 0.11, floorY: 0.02 });
+iceFx.update(dt, (x, y, z) => splash.spawnRipple(x, y + 0.02, z, 0.52));
 ```
 
 ---
 
 ## 五、画质档位自动缩放
-所有粒子上限、火舌步距、烟块数量、水网格细分、水沫/水花上限、地面电弧条数均经 `effectLimit(100) / 100` 缩放，手机中低画质档下自动减量，不掉帧。
+粒子上限、火舌步距、烟块数量、水花/涟漪与地面电弧经 `effectLimit(100) / 100` 缩放；`FloodWaveSheet` 高度场与 `OvertopWaterCurtain` 垛口水柱直接按 `QUALITY.tier` 调整格宽（高档 `0.34 m` / 中档 `0.50 m` / 低档 `0.70 m`），中低档稳定减面降耗时。

@@ -125,4 +125,26 @@
 - **自动测试**：`npm run typecheck` 通过；10 组 Vitest（`act` / `cineLens` / `cineUiHold` / `roomMaps` / `airwalls` / `roomShape` / `mobilePerf` / `i18n` / `title` / `skyRestore`）**10 / 10 文件、373 / 373 用例全过**。
 - **验收产物**：`shots.jpg`、`beat1.jpg`..`beat4.jpg`、`element.jpg`、`before_after.jpg`、`p2_layout.jpg`、`temple_check.jpg`、`all.webm`、`all_slow.webm`、`miss.webm`、`auto.json`（4/4 命中、+1 刀意、封寒 `bossBrokenT: 1.45`）、`miss.json`（0/4、HP `100→76`、封寒未破势）、`perf.json`。
 
+---
+
+## 八、高光桥段第二版返工精修（Run 1b · 5 项硬伤定向修复）
+
+### 1. 五项硬伤修复要点
+1. **转场结束 0.3 s 被扣 11 HP**：[show.ts](../../src/present/act/show.ts) 在白门楼 `onShiftStart` / `onShiftEnd` 中清掉转场前遗留敌方飞行物（含 `FrostMark`）、打断敌方未落地前摇并重置攻击冷却，同步复位被 `skipStory()` 锁住的 `FX.speed`，并在恢复操控瞬间授予刘白 1.0 s 保护无敌帧与 HUD 同步。实测 `auto`（`100→100→100`）、`miss`（`76→76→76`）、`skip`（`100→100→100`）原地站立 3 秒零掉血（`hp.json`）。
+2. **开场两秒封寒紧贴主角身后站桩**：[baimenQteChoreo.ts](../../src/present/act/baimenQteChoreo.ts) 与 [baimenSetpiece.ts](../../src/present/act/baimenSetpiece.ts) 将封寒开场挪至城墙右偏后高处冰闸墩台（`x = +9.45, z = -3.85`），全程仅在起势弹银针与第三拍现身甩七枚冰针扇，不再出现主角身后的重影站桩。
+3. **第四拍边缘构图与挡镜头白块**：[baimenSetpiece.ts](../../src/present/act/baimenSetpiece.ts) 放缓第四拍横向提前量使蓄力与劈浪双双居中偏左、`heroHeadPct` 稳定在构图安全区，刘白与封寒同时完整入画；[elementFx.ts](../../src/present/act/elementFx.ts) 浪花与冰屑全链路加设 ≥ 1.35 m 镜头避让区，杜绝贴脸白块。
+4. **重写阶梯方格水体（彻底消灭斜滑梯与玻璃棱锥）**：[elementFx.ts](../../src/present/act/elementFx.ts) 将 `FloodWaveSheet` 改写为单 draw call（`Uint16Array` 索引）7 cm 阶梯体素高度场——顶面纯水平亮青、立面纯竖直深靛青，零斜坡、零三角形折面；`OvertopWaterCurtain` 改写为单 draw call 连续阶梯垛口水柱与城顶连接水花带；第四拍刀落将水体沿劈开线垂落至露湿暗砖再由远及近在约 1.5 s 内合拢；按高/中/低档自适应网格步长（`0.34 / 0.50 / 0.70 m`），同时压低南侧近机位波峰确保人物不被遮挡。
+5. **克制塌砖与炸闸冰屑**：[baimenSetpiece.ts](../../src/present/act/baimenSetpiece.ts) 移除 `blocks.sink` 的默认翻滚大碎块喷射，改用 1 DC `DriftingBrickBatch` 让湿砖贴水低浮（抬升 ≤ 0.26 m）、略倾互碰并随浪渐沉；[baimenQteChoreo.ts](../../src/present/act/baimenQteChoreo.ts) 与 [elementFx.ts](../../src/present/act/elementFx.ts) 将炸闸冰屑减半至 24 块、单块全尺寸封顶 ≤ 0.44 m 且按抛物线落水激起涟漪而非上天弹跳，并移除第一拍叠球残影。
+
+### 2. 三档性能与自动测试验证（`%TEMP%\ub_art\v2\baimen\run1b\`）
+- **三档性能实测**（960×540，虚拟时钟，真 GPU，点光源均为 **1** 盏，三档 **0 控制台报错 / 0 着色器编译失败**）：
+  | 画质档位 | P1 战前（Calls / Tris） | 高潮劈浪峰值（Calls / Tris） | P2 战后（Calls / Tris） | 峰值 / P2 比值 |
+  |---|---:|---:|---:|---:|
+  | **High** | 160 / 99,014 | **131 / 92,330** | 101 / 84,988 | 1.30× / 1.09×（≤ 1.4×） |
+  | **Mid** | 111 / 74,914 | **77 / 63,058** | 56 / 57,564 | 1.38× / 1.10× |
+  | **Low** | 102 / 68,782 | **63 / 52,126** | 51 / 55,540 | 1.24× / 0.94× |
+- **自动测试**：`npm run typecheck` 通过（0 错误）；10 组 Vitest（`act` / `cineLens` / `cineUiHold` / `roomMaps` / `airwalls` / `roomShape` / `mobilePerf` / `i18n` / `title` / `skyRestore`）**10 / 10 文件、373 / 373 用例全过**。
+- **验收产物**：`hp.json`、`sheet_0p2.jpg`（+ `sheet_0p2_A.jpg` / `sheet_0p2_B.jpg`）、`element.jpg`（含黑白剪影）、`tiers.jpg`、`p2_layout.jpg`（三栏地形一致）、`temple_check.jpg`（一关零回归）、`all.webm`、`all_slow.webm`（0.25×）、`miss.webm`、`auto.json`、`miss.json`、`perf.json`。
+
+
 
