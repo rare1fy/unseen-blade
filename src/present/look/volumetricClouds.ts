@@ -350,16 +350,16 @@ float billowDome(float n) {
   return smoothstep(0.08, 0.92, pow(b, 0.72));
 }
 
-// Two-scale + fine frothy 3D cauliflower FBM (returns vec2(sculpt, crevice))
-// Scale 1 (1x): big primary cauliflower lobes; Scale 2 (2.35x): secondary cauliflower florets growing ON big lobes; Scale 3 (5.0x): fine edge tufts!
+// Two-scale + subtle fine 3D cauliflower FBM (returns vec2(sculpt, crevice))
+// Tightened 3rd-octave weight (0.10) gives plump crisp cumulus silhouettes without furry wool fringes!
 vec2 cumulusDetail(vec3 p) {
   float n0 = vnoise3(p);
-  float n1 = vnoise3(p * 2.35 + vec3(13.7, 5.2, 19.1));
-  float n2 = vnoise3(p * 5.05 + vec3(29.3, 17.8, 7.4));
+  float n1 = vnoise3(p * 2.25 + vec3(13.7, 5.2, 19.1));
+  float n2 = vnoise3(p * 4.35 + vec3(29.3, 17.8, 7.4));
   float b0 = billowDome(n0);
   float b1 = billowDome(n1);
   float b2 = billowDome(n2);
-  return vec2(b0 * 0.46 + b1 * 0.36 + b2 * 0.18, clamp(b0 * 0.50 + b1 * 0.50, 0.0, 1.0));
+  return vec2(b0 * 0.52 + b1 * 0.38 + b2 * 0.10, clamp(b0 * 0.52 + b1 * 0.48, 0.0, 1.0));
 }
 
 float hgPhase(float cosTheta, float g) {
@@ -764,95 +764,129 @@ vec4 evalCloudSlash(vec2 xz) {
   return outV;
 }
 
-// Evaluate one discrete sculpted multi-turret cumulonimbus tower at a deterministic angular cell (flat base + vertical cauliflower turrets!)
-// Strong 3D macro-billow lobe displacement + secondary floret erosion = true cumulus cauliflower (form_cumulus_towers_a/b.jpg + moon_over_cumulus_dusk.jpg)!
+// Single-cell asymmetric 3-tier cauliflower cumulus massif (strictly contained inside its wide angular cell so ZERO cell-edge clipping!)
+// Lower cellFreq (~1.1..1.35) means each tower slot spans 100-140m horizontally >> 35-55m height: broad flat dark base > height,
+// leaning asymmetrically with wind, 3 distinct puff scales (broad base -> unequal mid shoulders -> smaller upper florets + attached wind-sheared crest), NO two towers alike!
 vec2 evalCellTower(vec3 p, float az, float rDist, float cellFreq, float ringR, float ringW, float baseY, float hBase, float hVar, float seedOff, float isMode2) {
   float radialD = abs(rDist - ringR) / ringW;
-  if (radialD > 1.40) return vec2(0.0, 0.5);
+  if (radialD > 1.38) return vec2(0.0, 0.5);
 
   float u = az * cellFreq + seedOff;
   float id = floor(u);
-  float f = fract(u) - 0.5; // -0.5..+0.5 across this tower slot
+  float f = fract(u) - 0.5; // -0.5..+0.5 inside this wide cell
+
+  // Smooth fade to 0 strictly before cell edge |f| = 0.5 -> GUARANTEES zero vertical cell-boundary slicing!
+  float cellMask = smoothstep(0.49, 0.34, abs(f));
+  if (cellMask <= 0.005) return vec2(0.0, 0.5);
 
   float r1 = hash21(vec2(id, seedOff + 3.1));
   float r2 = hash21(vec2(id, seedOff + 11.7));
   float r3 = hash21(vec2(id, seedOff + 27.3));
+  float r4 = hash21(vec2(id, seedOff + 43.9));
+  float r5 = hash21(vec2(id, seedOff + 61.3));
 
-  // Asymmetric composition & Hero Hold head-readability:
-  //   - Under Moon (az ~ -0.30): proud lower-medium cauliflower cumulus bank leaving clean dark starry sky gap below Moon!
-  //   - Shi Lei / Hero Hold corridor (az ~ -0.54): narrow valley dip so Hero & Shi Lei heads pop cleanly against dark sky!
-  //   - Right/NE (+0.20..+1.05) & Left/NW (-1.35..-0.80): towering proud vertical cumulonimbus massifs (~40% frame height!)
   float cellAz = (id + 0.5 - seedOff) / cellFreq;
-  float underMoon   = exp(-pow((cellAz + 0.30) / 0.20, 2.0));
-  float holdDip     = exp(-pow((cellAz + 0.54) / 0.12, 2.0));
-  float rightMassif = exp(-pow((cellAz - 0.45) / 0.56, 2.0));
-  float leftMassif  = exp(-pow((cellAz + 1.08) / 0.44, 2.0));
-  float flankK = max(rightMassif, leftMassif * 0.92);
+  float underMoon   = exp(-pow((cellAz + 0.30) / 0.24, 2.0));
+  float holdDip     = exp(-pow((cellAz + 0.54) / 0.14, 2.0));
+  float rightMassif = exp(-pow((cellAz - 0.44) / 0.58, 2.0));
+  float leftMassif  = exp(-pow((cellAz + 1.08) / 0.46, 2.0));
+  float flankK = max(rightMassif, leftMassif * 0.90);
 
-  float jitterAz = (r1 - 0.5) * 0.16;
-  // Tighter horizontal spine -> proud tall vertical cauliflower cumulus towers (height >= width, NEVER wide flat pancakes!)
-  float dx = (f - jitterAz) / (0.21 + 0.09 * r2);
-  float dz = ((rDist - ringR) + (r3 - 0.5) * ringW * 0.38) / (ringW * 0.64);
-  float horizR2 = dx * dx + dz * dz;
-  if (horizR2 > 2.05) return vec2(0.0, 0.5);
-
-  float towerH = (hBase * 1.24 + hVar * 1.22 * (0.42 + 0.58 * r2)) * (0.68 + 0.60 * flankK) * (1.0 - 0.24 * underMoon) * (1.0 - 0.38 * holdDip * (1.0 - max(0.0, isMode2) * 0.72));
+  // Height stays clearly LESS than base width (~100-140m wide vs ~24-52m tall -> true broad cumulus proportions!)
+  float towerH = (hBase + hVar * (0.34 + 0.66 * r2))
+               * (0.68 + 0.48 * flankK)
+               * (1.0 - 0.40 * underMoon)
+               * (1.0 - 0.32 * holdDip * (1.0 - max(0.0, isMode2) * 0.72));
   float h = p.y - baseY;
-  if (h < -4.0 || h > towerH * 1.18) return vec2(0.0, 0.5);
-  // UNCLAMPED hRawN for SDF lobes so turrets ALWAYS finish in plump billowing cauliflower crowns (ZERO flat-sliced cylinder tops!)
+  if (h < -4.0 || h > towerH * 1.15) return vec2(0.0, 0.5);
   float hRawN = h / max(10.0, towerH);
   float hN = clamp(hRawN, 0.0, 1.0);
 
-  // Stacked vertical cauliflower turret silhouette: compact flat base + proud central column + stepped side knuckles + plump budding domes!
-  float qBase = 1.0 - (dx * dx * 0.88 + dz * dz * 0.88 + pow((hRawN - 0.20) / 0.26, 2.0));
-  float dxL = dx + 0.42;
-  float qMidL = 1.0 - (dxL * dxL * 1.45 + dz * dz * 1.30 + pow((hRawN - 0.44) / 0.22, 2.0));
-  float dxR = dx - 0.38;
-  float qMidR = 1.0 - (dxR * dxR * 1.55 + dz * dz * 1.30 + pow((hRawN - 0.54) / 0.22, 2.0));
-  float dxC = dx + (r1 - 0.5) * 0.24;
-  float qTop  = 1.0 - (dxC * dxC * 1.75 + dz * dz * 1.60 + pow((hRawN - 0.72) / 0.21, 2.0));
-  float dxB = dx - (r1 - 0.5) * 0.34;
-  float qBud  = 1.0 - (dxB * dxB * 2.15 + dz * dz * 1.95 + pow((hRawN - 0.86) / 0.16, 2.0));
+  // Broad horizontal footprint inside the cell (jitter kept modest so tower stays well inside cellMask)
+  float jitterAz = (r1 - 0.5) * 0.10;
+  float dx = (f - jitterAz) / (0.28 + 0.05 * r2);
+  float dz = ((rDist - ringR) + (r3 - 0.5) * ringW * 0.30) / (ringW * 0.72);
+  if (abs(dx) > 1.55 || abs(dz) > 1.40) return vec2(0.0, 0.5);
 
-  float rawBlob = max(max(qBase, qTop), max(max(qMidL, qMidR), qBud));
-  if (rawBlob <= -0.28) return vec2(0.0, 0.5);
+  // Consistent wind lean to the right (+dx) with per-tower variation
+  float dxW = dx - (0.12 + 0.20 * r4) * hRawN;
+  float side = r5 > 0.5 ? 1.0 : -1.0;
 
-  // Scale-1 Cauliflower Primary Lobes (~18m knuckles): bold 3D billow carving breaks smooth contours into unmistakable stacked cumulus lobes!
-  float macroLobe = billowDome(vnoise3(p * vec3(0.054, 0.062, 0.054) + vec3(seedOff * 3.1, 0.0, id * 1.7)));
-  float carved = rawBlob + (macroLobe - 0.44) * 0.62;
+  // Tier 1: Broad, flat, dark base massif (wide > tall!)
+  float qBaseA = 1.0 - (dx * dx * 0.68 + dz * dz * 0.80 + pow((hRawN - 0.18) / 0.27, 2.0));
+  float qBaseB = 1.0 - (pow((dx + side * 0.45) / 0.76, 2.0) + dz * dz * 0.88 + pow((hRawN - 0.22) / 0.24, 2.0));
+
+  // Tier 2: Two UNEQUAL asymmetric mid cumulus shoulders (different sizes, heights, and offsets — NEVER symmetric!)
+  float qMidA = 1.0 - (pow((dxW - side * (0.22 + 0.16 * r3)) / (0.48 + 0.10 * r1), 2.0) + dz * dz * 1.05 + pow((hRawN - (0.46 + 0.09 * r2)) / 0.26, 2.0));
+  float qMidB = 1.0 - (pow((dxW + side * (0.34 + 0.14 * r5)) / (0.33 + 0.07 * r4), 2.0) + dz * dz * 1.18 + pow((hRawN - (0.37 + 0.10 * r3)) / 0.21, 2.0));
+
+  // Tier 3: Smaller upper cauliflower crown + compact budding turret + optional attached wind-sheared flat crest!
+  float qTop = 1.0 - (pow((dxW - side * (0.05 + 0.16 * r5)) / (0.31 + 0.07 * r2), 2.0) + dz * dz * 1.32 + pow((hRawN - (0.69 + 0.10 * r1)) / 0.22, 2.0));
+  float qBud = 1.0 - (pow((dxW + side * (0.10 + 0.14 * r3) - 0.05) / (0.19 + 0.05 * r4), 2.0) + dz * dz * 1.60 + pow((hRawN - (0.83 + 0.08 * r2)) / 0.15, 2.0));
+
+  // Attached wind-sheared flat-topped streamer on ~42% of towers (strictly overlaps qTop so NEVER floats detached!)
+  float qShear = -1.0;
+  if (r4 > 0.58) {
+    float shH = 0.66 + 0.08 * r1;
+    qShear = 1.0 - (pow((dxW - 0.22) / 0.42, 2.0) + dz * dz * 1.30 + pow((hRawN - shH) / 0.12, 2.0));
+  }
+
+  float rawBlob = max(max(qBaseA, qBaseB), max(max(qMidA, qMidB), max(max(qTop, qBud), qShear)));
+  if (rawBlob <= -0.22) return vec2(0.0, 0.5);
+
+  // Continuous world-space 3D cauliflower carving (NO id discontinuity!)
+  float nMacro = vnoise3(p * vec3(0.050, 0.058, 0.050) + vec3(seedOff * 2.3, 0.0, seedOff * 1.7));
+  float nMid   = vnoise3(p * vec3(0.110, 0.122, 0.110) + vec3(7.1, 3.4, 11.9));
+  float lobe = billowDome(nMacro) * 0.66 + billowDome(nMid) * 0.34;
+  float carved = rawBlob + (lobe - 0.46) * 0.54;
   if (carved <= 0.01) return vec2(0.0, 0.5);
 
-  float botFlat = smoothstep(0.0, 0.09, hRawN);
+  float botFlat = smoothstep(-0.02, 0.07, hRawN);
   float topRound = 1.0 - smoothstep(0.90, 1.14, hRawN);
-  float env = clamp(carved * 1.45, 0.0, 1.30) * botFlat * topRound;
-  // Ring 1 (near dark ridge) stays sparser so bright mid towers shine dramatically behind it!
-  if (isMode2 < -0.5 && r3 < 0.32) env *= 0.22;
+  float env = clamp(carved * 1.46, 0.0, 1.30) * botFlat * topRound * cellMask;
+  if (isMode2 < -0.5 && r3 < 0.34) env *= 0.22;
   return vec2(env, hN);
 }
 
-// 3-Layer Discrete Cumulonimbus Horizon Ring (Near dark overlapping puffs / Mid hero cauliflower towers / Far pale distant range!)
+// 3-Layer Cumulonimbus Horizon Range: continuous connected dark cloud-base ridge + 3 rings of wide-base asymmetric cumulus towers!
 vec3 evalHorizonTowers(vec3 p, vec3 pd, float seaBaseY, float isMode2) {
   float rDist = length(p.xz);
-  if (rDist < 58.0 || rDist > 296.0) return vec3(0.0, 0.5, 0.5);
+  if (rDist < 54.0 || rDist > 316.0) return vec3(0.0, 0.5, 0.5);
   float az = atan(pd.x, -pd.z);
 
   float bestEnv = 0.0;
   float bestH = 0.5;
   float bestTier = 0.5;
 
-  // Ring 1 (Near dark foreground clouds, r ~ 76..108m): darker shadowed puffs overlapping bright mid towers (moon_over_cumulus_dusk.jpg!)
-  if (rDist > 60.0 && rDist < 114.0) {
-    vec2 t1 = evalCellTower(p, az, rDist, 2.15, 88.0, 22.0, seaBaseY - 1.5, mix(18.0, 11.5, isMode2), mix(15.0, 10.5, isMode2), 1.3, -1.0);
+  // Continuous unbroken dark cumulus base bank connecting all towers' feet into the cloud sea (100% continuous in az & rDist -> ZERO seams!)
+  if (rDist > 74.0 && rDist < 290.0 && p.y > seaBaseY - 4.0 && p.y < seaBaseY + 26.0) {
+    float rBand = smoothstep(74.0, 108.0, rDist) * (1.0 - smoothstep(235.0, 290.0, rDist));
+    float azW1 = vnoise2(vec2(az * 3.2 + 1.4, rDist * 0.014));
+    float azW2 = vnoise2(vec2(az * 7.5 - 2.1, rDist * 0.028));
+    float bankH = mix(10.5, 7.5, isMode2) + (billowDome(azW1) * 0.65 + billowDome(azW2) * 0.35) * mix(11.0, 7.5, isMode2);
+    float hBank = p.y - (seaBaseY - 2.0);
+    float hBN = clamp(hBank / max(6.0, bankH), 0.0, 1.0);
+    float bankEnv = smoothstep(-2.0, 2.5, hBank) * (1.0 - smoothstep(bankH - 4.5, bankH + 1.5, hBank)) * rBand * 1.12;
+    if (bankEnv > 0.01) {
+      bestEnv = bankEnv;
+      bestH = hBN * 0.52; // low dark shadowed base values so bright cumulus towers rise proudly above!
+      bestTier = smoothstep(95.0, 210.0, rDist) * 0.85;
+    }
+  }
+
+  // Ring 1 (Near dark foreground puffs, r ~ 72..116m): dark shadowed banks overlapping bright mid towers (moon_over_cumulus_dusk.jpg!)
+  if (rDist > 58.0 && rDist < 118.0) {
+    vec2 t1 = evalCellTower(p, az, rDist, 1.55, 90.0, 24.0, seaBaseY - 1.5, mix(15.0, 10.5, isMode2), mix(11.0, 8.5, isMode2), 1.3, -1.0);
     if (t1.x > bestEnv) { bestEnv = t1.x; bestH = t1.y; bestTier = 0.0; }
   }
-  // Ring 2 (Mid hero cumulonimbus towers, r ~ 112..182m): dramatic cauliflower cumulus towers all around horizon + under Moon!
-  if (rDist > 104.0 && rDist < 188.0) {
-    vec2 t2 = evalCellTower(p, az, rDist, 1.95, 146.0, 32.0, seaBaseY - 2.0, mix(34.0, 21.0, isMode2), mix(30.0, 22.0, isMode2), 4.7, isMode2);
+  // Ring 2 (Mid hero cumulonimbus massifs, r ~ 106..196m): wide-base asymmetric 3-tier cauliflower cumulus towers!
+  if (rDist > 104.0 && rDist < 198.0) {
+    vec2 t2 = evalCellTower(p, az, rDist, 1.85, 148.0, 35.0, seaBaseY - 1.5, mix(31.0, 22.0, isMode2), mix(24.0, 19.0, isMode2), 4.25, isMode2);
     if (t2.x > bestEnv) { bestEnv = t2.x; bestH = t2.y; bestTier = 0.5; }
   }
-  // Ring 3 (Far distant horizon range, r ~ 184..285m): paler, cooler, lower-contrast third depth plane rising behind Ring 2 valleys!
-  if (rDist > 176.0 && rDist < 292.0) {
-    vec2 t3 = evalCellTower(p, az, rDist, 1.65, 228.0, 44.0, seaBaseY - 3.0, mix(46.0, 30.0, isMode2), mix(38.0, 26.0, isMode2), 9.2, isMode2);
+  // Ring 3 (Far distant horizon range, r ~ 178..308m): paler, cooler, broad distant cumulus range!
+  if (rDist > 174.0 && rDist < 310.0) {
+    vec2 t3 = evalCellTower(p, az, rDist, 1.48, 234.0, 48.0, seaBaseY - 2.0, mix(40.0, 28.0, isMode2), mix(30.0, 23.0, isMode2), 8.85, isMode2);
     if (t3.x > bestEnv) { bestEnv = t3.x; bestH = t3.y; bestTier = 1.0; }
   }
   return vec3(bestEnv, bestH, bestTier);
@@ -866,12 +900,15 @@ vec4 evalTopMacro(vec3 p) {
   float hOut = 0.5;
   float zTag = 0.5;
   float sRim = 0.0;
+  float rDist = length(p.xz);
 
   if (uMode > 1.5) {
-    // Mode 2: Continuous undulating moonlit cloud sea from terrace edge ALL THE WAY to the horizon tower feet (zero gap!)
-    float seaTop = uCloudY + 5.6;
-    float seaBot = uCloudY - 8.0;
-    if (p.y <= seaTop + 1.8 && p.y >= seaBot - 1.5) {
+    // Mode 2: Continuous undulating moonlit cloud sea from terrace edge ALL THE WAY to the horizon & tower feet!
+    // Gentle distant rolling swell rises slightly toward horizon (r = 55..260m) so low-cam sees a vast unbroken sea of clouds!
+    float farSwell = smoothstep(42.0, 170.0, rDist) * (2.6 + 3.8 * billowDome(vnoise2(pd.xz * 0.015 + vec2(3.4, -1.9))));
+    float seaTop = uCloudY + 5.8 + farSwell;
+    float seaBot = uCloudY - 9.0;
+    if (p.y <= seaTop + 2.0 && p.y >= seaBot - 1.5) {
       vec2 relP = p.xz - uPillarXZ;
       float edgeWarp = (vnoise2(pd.xz * 0.11 + vec2(1.7, -2.3)) - 0.5) * 2.4;
       float terraceClear = smoothstep(12.0, 15.8, max(abs(relP.x), abs(relP.y + 0.5)) + edgeWarp);
@@ -879,45 +916,48 @@ vec4 evalTopMacro(vec3 p) {
         float minRift = p2MinRift(p);
         float holeMask = smoothstep(0.72, 1.24, minRift);
         if (holeMask > 0.005) {
-          float crest = p2SeaCrest(p.xz) + smoothstep(0.72, 1.15, minRift) * (1.0 - smoothstep(1.15, 1.65, minRift)) * 1.25;
+          float crest = p2SeaCrest(p.xz) + farSwell + smoothstep(0.72, 1.15, minRift) * (1.0 - smoothstep(1.15, 1.65, minRift)) * 1.25;
           hOut = clamp((p.y - seaBot) / max(1.0, crest - seaBot), 0.0, 1.0);
-          float vert = smoothstep(seaBot, seaBot + 2.2, p.y) * (1.0 - smoothstep(crest - 1.8, crest + 0.8, p.y));
-          macro = vert * terraceClear * holeMask * 1.16;
-          zTag = 0.25;
+          float vert = smoothstep(seaBot, seaBot + 2.2, p.y) * (1.0 - smoothstep(crest - 1.6, crest + 0.7, p.y));
+          macro = vert * terraceClear * holeMask * 1.20;
+          zTag = mix(0.25, 0.55, smoothstep(85.0, 220.0, rDist));
         }
       }
     }
-    vec3 hr = evalHorizonTowers(p, pd, uCloudY - 1.5, 1.0);
+    vec3 hr = evalHorizonTowers(p, pd, uCloudY + 1.2, 1.0);
     if (hr.x > macro) { macro = hr.x; hOut = hr.y; zTag = hr.z; }
   } else {
-    // Mode 1: Hero Hold undulating cloud sea BELOW terrace parapet reaching seamlessly to tower feet (NEVER rises as a fog wall behind Hero!)
-    float seaY = uCloudY;
-    if (p.y < seaY + 22.0 && p.y > seaY - 22.0) {
-      float wave = billowDome(vnoise2(pd.xz * 0.024)) * 7.8 + billowDome(vnoise2(pd.xz * 0.058 + vec2(7.3, 11.1))) * 3.6;
+    // Mode 1: Hero Hold continuous undulating cloud sea stretching ALL THE WAY to the horizon & merging into tower feet!
+    // Gentle distant rise beyond r=55m keeps the sea visible as a vast rolling horizon plane behind the terrace wall in Hold & low angles!
+    float holdFarLift = smoothstep(48.0, 165.0, rDist) * max(0.0, (-3.2 - uCloudY) * 0.82);
+    float seaY = uCloudY + holdFarLift;
+    if (p.y < seaY + 24.0 && p.y > seaY - 22.0) {
+      float wave = billowDome(vnoise2(pd.xz * 0.022)) * 7.6 + billowDome(vnoise2(pd.xz * 0.054 + vec2(7.3, 11.1))) * 3.4;
       float pillarR = length(p.xz - uPillarXZ);
       float collarRing = smoothstep(9.0, 16.0, pillarR) * (1.0 - smoothstep(22.0, 44.0, pillarR));
       float collarWave = collarRing * 2.2;
       vec4 sl = evalCloudSlash(p.xz);
-      float baseSeaTop = seaY + 1.2 + wave * 0.72 + collarWave + sl.y * 5.8 - sl.x * 11.5;
+      float baseSeaTop = seaY + 1.5 + wave * 0.74 + collarWave + sl.y * 5.8 - sl.x * 11.5;
       float cDepth = clamp((baseSeaTop - p.y) / 20.0, 0.0, 1.0);
       float craterDist = length((p.xz - vec2(74.0, -6.0 + cDepth * 6.0)) / (vec2(62.0, 56.0) * (1.12 - 0.22 * cDepth)));
       float craterMask = smoothstep(0.78, 1.18, craterDist);
       float seaTop = baseSeaTop + smoothstep(0.78, 1.12, craterDist) * (1.0 - smoothstep(1.12, 1.65, craterDist)) * 4.0;
       float seaBot = seaY - 16.0 - sl.x * 3.0;
       float hN = clamp((p.y - seaBot) / max(1.0, seaTop - seaBot), 0.0, 1.0);
-      float vert = smoothstep(seaBot, seaBot + 3.4, p.y) * (1.0 - smoothstep(seaTop - 3.2, seaTop + 1.0, p.y));
+      float vert = smoothstep(seaBot, seaBot + 3.2, p.y) * (1.0 - smoothstep(seaTop - 2.6, seaTop + 0.9, p.y));
       float dSea = vert * smoothstep(4.8, 9.6, pillarR) * craterMask;
       if (dSea > 0.01) {
-        macro = dSea * (1.12 + 0.14 * collarRing + 0.14 * sl.y);
+        macro = dSea * (1.16 + 0.14 * collarRing + 0.14 * sl.y);
         hOut = mix(hN, hN * 0.28, sl.x * 0.80);
-        zTag = sl.x > 0.01 ? -sl.x : 0.22;
+        zTag = sl.x > 0.01 ? -sl.x : mix(0.22, 0.50, smoothstep(85.0, 220.0, rDist));
         sRim = sl.z * smoothstep(0.68, 0.96, hN);
       }
     }
-    vec3 hr = evalHorizonTowers(p, pd, seaY + 3.0, 0.0);
+    float towerBaseY = uCloudY + max(0.0, (-3.2 - uCloudY) * 0.82) + 2.0;
+    vec3 hr = evalHorizonTowers(p, pd, towerBaseY, 0.0);
     if (hr.x > macro) { macro = hr.x; hOut = hr.y; zTag = hr.z; sRim = 0.0; }
   }
-  return vec4(clamp(macro, 0.0, 1.30), hOut, zTag, sRim);
+  return vec4(clamp(macro, 0.0, 1.32), hOut, zTag, sRim);
 }
 
 void main() {
@@ -965,14 +1005,14 @@ void main() {
 
   vec3 lightDir = normalize(uMoonDir);
   float cosTheta = dot(rayDir, lightDir);
-  float hgTotal = mix(hgPhase(cosTheta, -0.20), hgPhase(cosTheta, 0.66), 0.44) * 2.25;
+  float hgTotal = mix(hgPhase(cosTheta, -0.18), hgPhase(cosTheta, 0.64), 0.38) * 2.35;
   float silverLobe = pow(clamp(cosTheta, 0.0, 1.0), 6.0);
 
   // Photographic Moonlit Cumulonimbus Palette (moon_over_cumulus_dusk.jpg + moon_broken_clouds_silver.jpg):
   // Lit cloud tops = bright silver-blue-white (CLEARLY brighter than sky & outer moon halo!)
   // Shadowed cloud undersides & near dark foreground cloud bank = deep slate-navy (CLEARLY darker than sky!)
-  vec3 keyCol    = vec3(0.86, 0.96, 1.12);
-  vec3 ambTop    = vec3(0.088, 0.122, 0.172);
+  vec3 keyCol    = vec3(0.90, 0.99, 1.15);
+  vec3 ambTop    = vec3(0.105, 0.142, 0.198);
   vec3 ambBot    = vec3(0.004, 0.008, 0.016);
   vec3 airHorCol = vec3(0.032, 0.048, 0.072);
   vec3 fireCol   = vec3(1.18, 0.42, 0.060);
@@ -985,7 +1025,7 @@ void main() {
 #endif
   float trans = 1.0;
   vec3 accCol = vec3(0.0);
-  float extScale = uMode > 1.5 ? (p2LowRay > 0.5 ? 0.19 : 0.30) : 0.19;
+  float extScale = uMode > 1.5 ? (p2LowRay > 0.5 ? 0.25 : 0.32) : 0.26;
 
   // Adaptive two-stage raymarch with non-oscillating fine-mode entry (ZERO stipple / ZERO slicing stripes!)
   float t = tStart + jitter * 1.4;
@@ -1018,12 +1058,11 @@ void main() {
     emptyStreak = 0;
     vec3 detailP = p + vec3(-uTime * uDriftSpeed, 0.0, uTime * uDriftSpeed * 0.10);
     float isSea = (uMode > 1.5 && length(p.xz) <= 58.0) ? 1.0 : 0.0;
-    // Scale-2 Cauliflower Florets (~10m + ~4.5m fine tufts) growing crisply ON the primary lobes!
-    float dScale = isSea > 0.5 ? 0.082 : 0.078;
-    vec2 cd = cumulusDetail(detailP * vec3(dScale, dScale * 1.14, dScale));
-    // Strong cauliflower floret carving across outer shell & sunlit crowns while inner core stays 100% solid opaque!
-    float erode = (1.0 - cd.x) * mix(1.04, 0.40, smoothstep(0.54, 1.18, mOut.x));
-    float d = smoothstep(0.02, 0.34, mOut.x - erode);
+    // Scale-2 Cauliflower Florets growing cleanly ON the primary lobes — soft yet crisp silhouette (NO furry wool fringe!)
+    float dScale = isSea > 0.5 ? 0.078 : 0.068;
+    vec2 cd = cumulusDetail(detailP * vec3(dScale, dScale * 1.12, dScale));
+    float erode = (1.0 - cd.x) * mix(0.84, 0.34, smoothstep(0.52, 1.15, mOut.x));
+    float d = smoothstep(0.06, 0.24, mOut.x - erode);
 
     if (d > 0.008) {
       float hN = mOut.y;
@@ -1049,12 +1088,12 @@ void main() {
       float directLit  = directVis * mix(1.0, powder * 1.45, 0.38);
 
       float crevAo = mix(0.30, 1.0, crev);
-      float cavityAo = mix(0.08, 1.0, smoothstep(0.06, 0.86, hN)) * crevAo;
-      float heightLit = mix(0.06, 1.0, smoothstep(0.16, 0.82, hN));
+      float cavityAo = mix(0.06, 1.0, smoothstep(0.10, 0.86, hN)) * crevAo;
+      float heightLit = mix(0.04, 1.0, smoothstep(0.24, 0.80, hN));
 
-      // Crisp silver lining along thin grazed rims facing the Moon (moon_broken_clouds_silver.jpg!)
-      float thinEdge = exp(-shAcc * 0.90) * (1.0 - smoothstep(0.32, 0.94, d)) * smoothstep(0.28, 0.92, hN);
-      float silver = silverLobe * thinEdge * (0.95 + 0.55 * uDuskRim);
+      // Tight silver lining along thin grazed rims facing the Moon (crisp edge, NOT furry white fringe!)
+      float thinEdge = exp(-shAcc * 1.15) * (1.0 - smoothstep(0.22, 0.78, d)) * smoothstep(0.34, 0.90, hN);
+      float silver = silverLobe * thinEdge * (0.80 + 0.45 * uDuskRim);
 
       // Undulating cloud sea directional moonlight slope shading (cloud_tops_long_shadows.jpg / cloudsea_from_above.jpg!)
       float seaShade = 1.0;
@@ -1082,10 +1121,10 @@ void main() {
           warmAmt = uFireGlow * uFirePulse * (riftGlow * 1.05 + (1.0 - smoothstep(0.0, 0.42, hN)) * 0.05) * (1.0 - p2LowRay * 0.60);
         } else {
           float cDepth = clamp((uCloudY + 6.0 - p.y) / 22.0, 0.0, 1.0);
-          float cDist = length((p.xz - vec2(74.0, -6.0 + cDepth * 6.0)) / (vec2(66.0, 60.0) * (1.12 - 0.22 * cDepth)));
-          float innerWall = exp(-max(0.0, cDist - 0.76) * 2.1);
-          float underFace = (1.0 - smoothstep(0.10, 0.76, hN)) * 0.80 + smoothstep(0.05, 0.75, cDepth) * 0.60;
-          warmAmt = uFireGlow * uFirePulse * min(0.90, innerWall * underFace * 0.74);
+          float cDist = length((p.xz - vec2(84.0, -10.0 + cDepth * 6.0)) / (vec2(48.0, 44.0) * (1.10 - 0.20 * cDepth)));
+          float innerWall = exp(-max(0.0, cDist - 0.70) * 3.1);
+          float underFace = (1.0 - smoothstep(0.08, 0.62, hN)) * 0.78 + smoothstep(0.05, 0.72, cDepth) * 0.52;
+          warmAmt = uFireGlow * uFirePulse * min(0.68, innerWall * underFace * 0.50);
         }
         localLight += fireCol * warmAmt;
       }
