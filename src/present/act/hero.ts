@@ -1285,7 +1285,9 @@ export class Hero {
         if (l < mm && l > 1e-4) this.pos.addScaledVector(d, (mm - l) / l * 0.6);
       }
     }
-    const overPit = this.y > 0.06 || this.st === 'swoop' || this.st === 'acut' || this.st === 'acutF' || this.st === 'stomp' || (this.st === 'dash' && this.airborne);
+    // Keep overPit true for the entire airborne trajectory until landed() -> onHeroLand() resolves pit fall / ledge-grab
+    // (previously `this.y > 0.06` flipped overPit false on the last descending frame, letting grid.clamp teleport across wide pits!)
+    const overPit = this.y > 0 || this.st === 'air' || this.st === 'swoop' || this.st === 'acut' || this.st === 'acutF' || this.st === 'stomp';
     w.clamp(this.pos, this.r, { overPit, footY: oldWorldY, fromY: oldGroundY, stepUp: 0.38 });
     const newGroundY = w.groundAt ? w.groundAt(this.pos.x, this.pos.z, oldWorldY) : 0;
     if (this.st === 'reel' && this.reelSelf) {
