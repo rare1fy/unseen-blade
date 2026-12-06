@@ -32,6 +32,7 @@ import {
   VoxelBoxBatch,
   type FloodWaveObstacle,
 } from './elementFx';
+import { BaimenQteChoreo } from './baimenQteChoreo';
 import { fxChips, fxFlare, fxRing, fxSmoke, fxSparks } from '../fx/fx';
 import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
@@ -293,9 +294,9 @@ function sliceEastToWestSlabs(rects: Rect[]): Array<{ rect: Rect; delay: number;
       for (let i = 0; i < nx; i++) {
         const x0 = r.x0 + i * dx, x1 = x0 + dx;
         const xMid = (x0 + x1) * 0.5;
-        // East (+18.6) washes out first at t≈2.1s, East Channel (x≈4.9) right before Beat 2 Jump at t≈3.8s, West (-15.0) last at t≈7.6s!
+        // East (+18.6) washes out early (t≈1.9s), East Channel (x≈4.9) clears BEFORE Beat 2 Jump (t≈3.1..3.5s) so Beat 2 vaults over clean open floodwater & Floe #2!
         const frac = clamp01((18.6 - xMid) / (18.6 - (-15.0)));
-        const delay = 0.25 + frac * 5.35;
+        const delay = 0.15 + frac * 3.85;
         out.push({ rect: { x0, x1, z0, z1 }, delay, xMid });
       }
     }
@@ -409,6 +410,7 @@ export class BaimenSetpiece {
   private floodWave: FloodWaveSheet;
   private waterSplash: WaterSplashSystem;
   private iceFx: IceCrackAndShardSystem;
+  private choreo: BaimenQteChoreo;
   private flotsamBatch: VoxelBoxBatch;
   private flotsam: FloatingBrick[] = [];
   private heroWaveObs: FloodWaveObstacle = { x: 12.4, z: 1.55, rx: 0.75, rz: 0.75 };
@@ -482,6 +484,7 @@ export class BaimenSetpiece {
     });
     this.waterSplash = new WaterSplashSystem(168, 40);
     this.iceFx = new IceCrackAndShardSystem(96, 128);
+    this.choreo = new BaimenQteChoreo(this.iceFx, this.waterSplash);
     this.iceFx.seedGridCracks(V3(DAM_POS.x - 0.15, 1.35, DAM_POS.z + 0.65), {
       cellSize: 0.23,
       spreadX: 1.65,
@@ -511,6 +514,7 @@ export class BaimenSetpiece {
       this.floodWave.group,
       this.waterSplash.group,
       this.iceFx.group,
+      this.choreo.group,
       this.flotsamBatch.mesh,
       this.towerGlowLight,
     );
@@ -732,6 +736,7 @@ export class BaimenSetpiece {
     this.flotsamTime = 0;
     this.waterSplash.clear();
     this.iceFx.clear();
+    this.choreo.reset();
     this.initFlotsam();
     this.frozenShiftT = null;
     this.pendingCameraCut = true;
@@ -739,27 +744,98 @@ export class BaimenSetpiece {
     this.host.hideBossBanner?.();
     this.host.setHeroInv(30);
 
-    // Position Hero & Feng Han on their deterministic Step-1 start anchors
+    // Position Hero & Feng Han on their deterministic start anchors
     const h0 = evalHeroRoute(0);
     this.camHeroAnchor.set(h0.x, h0.y, h0.z);
     this.camJumpY = 0;
     this.host.placeHeroSafe(h0.x, h0.z);
     const ha = this.host.heroActor?.();
     if (ha) {
+      if (ha.act) { ha.act.cancel(); ha.act = null; }
+      ha.body.scale.set(1, 1, 1);
+      ha.off.set(0, 0, 0);
+      ha.root.visible = true;
       ha.yaw = h0.yaw;
       ha.root.rotation.y = h0.yaw;
     }
     const b0 = evalBossRoute(0);
     this.placeBossAt(b0.x, b0.y, b0.z, b0.yaw);
+    const ba = this.host.bossActor?.();
+    if (ba) {
+      if (ba.act) { ba.act.cancel(); ba.act = null; }
+      ba.body.scale.set(1, 1, 1);
+      ba.off.set(0, 0, 0);
+      ba.root.visible = true;
+    }
 
-    // Hold hero under setpiece choreography control during shift (Step 3 adds full CineActing!)
+    // Start 4-beat SetpieceQteChain (Beat 1 Dash -> Beat 2 Jump -> Beat 3 Slash -> Beat 4 Hold-Release Wave Split!)
+    if (this.qte) {
+      const resolveBeat = (idx: number, hit: boolean) => {
+        const hr = evalHeroRoute(this.shiftT);
+        this.choreo.onBeatResolve(idx, hit, this.host.heroActor?.() ?? null, V3(hr.x, hr.y, hr.z));
+      };
+      this.qte.start(
+        [
+          {
+            id: 'baimen_dash',
+            at: 2.60,
+            btn: 'dash',
+            kind: 'tap',
+            color: 0x74d8ff,
+            onHit: () => resolveBeat(0, true),
+            onMiss: () => resolveBeat(0, false),
+          },
+          {
+            id: 'baimen_jump',
+            at: 4.60,
+            btn: 'jump',
+            kind: 'tap',
+            color: 0x8cf4c8,
+            onHit: () => resolveBeat(1, true),
+            onMiss: () => resolveBeat(1, false),
+          },
+          {
+            id: 'baimen_slash',
+            at: 6.60,
+            btn: 'attack',
+            kind: 'tap',
+            color: 0x9ceeff,
+            onHit: () => resolveBeat(2, true),
+            onMiss: () => resolveBeat(2, false),
+          },
+          {
+            id: 'baimen_split',
+            prepAt: 8.05,
+            at: 8.80,
+            btn: 'attack',
+            kind: 'hold_release',
+            color: 0xffe070,
+            onHit: () => resolveBeat(3, true),
+            onMiss: () => resolveBeat(3, false),
+          },
+        ],
+        {
+          seenKey: 'baimen_flood',
+          slowScale: 0.15,
+          hitstopDur: 0.06,
+          defaultWindow: 1.1,
+          firstWindow: 1.6,
+          skipAfter: 0.45,
+          missDamage: 6,
+          onVibrate: this.host.onVibrate,
+          onMissDamage: this.host.onQteMissDamage,
+          onComplete: this.host.onQteComplete,
+        },
+      );
+      if (this.qteMode !== null) this.qte.setDebugMode(this.qteMode);
+    }
+
+    // Hold hero under CineActing choreography control during shift (runs right after hero.a.update(dt)!)
     this.host.setHeroScriptPose?.(() => {
       const actor = this.host.heroActor?.();
       if (!actor) return;
       const r = evalHeroRoute(this.shiftT);
-      actor.body.position.set(0, r.y, 0);
-      actor.yaw = r.yaw;
-      actor.root.rotation.y = r.yaw;
+      this.choreo.applyHeroFrame(this.shiftT, actor, r);
     });
 
     this.startShiftCineShot();
@@ -793,6 +869,7 @@ export class BaimenSetpiece {
     this.flotsamBatch.mesh.visible = false;
     this.waterSplash.clear();
     this.iceFx.setCrackProgress(-1, 0);
+    this.choreo.reset();
     this.setExteriorFloodY(EXTERIOR_P2_Y);
     this.towerGlowLight.intensity = 3.8;
     if (this.staticSlabs) {
@@ -982,10 +1059,12 @@ export class BaimenSetpiece {
         side: 0x424f5a,
       });
       if (p) {
+        const zMid = (rect.z0 + rect.z1) * 0.5;
         this.host.blocks.sink(p, {
-          warn: 0.18,
+          warn: 0.16,
           delay,
-          tumble: true,
+          // Keep southern slabs near the camera track (z > 4.2) sinking cleanly without tumbling upward across the camera lens!
+          tumble: zMid <= 4.2,
           quietWarn: true,
           warnCol: ICE_WARN_COL,
           splash: FLOOD_SPLASH,
@@ -1232,12 +1311,13 @@ export class BaimenSetpiece {
       tailH = lerp(0.44, 0.16, u);
     }
 
-    // Beat 4 blade-line parting: snaps open 8.80..9.08, holds wide exposing darkened wet stone 9.08..9.62, closes back 9.62..10.15!
+    // Beat 4 blade-line parting: full dramatic wave split on Hit (or preview), partial splash on Miss!
     let splitOpen = 0;
+    const splitScale = this.choreo.outcomes.beat4Hit === false ? 0.28 : 1.0;
     if (t >= 8.80 && t <= 10.15) {
-      if (t < 9.08) splitOpen = smooth((t - 8.80) / 0.28);
-      else if (t < 9.62) splitOpen = 1.0;
-      else splitOpen = 1.0 - smooth((t - 9.62) / 0.53);
+      if (t < 9.08) splitOpen = smooth((t - 8.80) / 0.28) * splitScale;
+      else if (t < 9.62) splitOpen = splitScale;
+      else splitOpen = (1.0 - smooth((t - 9.62) / 0.53)) * splitScale;
     }
 
     const fadeIn = smooth((t - WAVE_T_START) / 0.25);
@@ -1264,6 +1344,17 @@ export class BaimenSetpiece {
     this.bossWaveObs.x = br.x;
     this.bossWaveObs.z = br.z;
     this.placeBossAt(br.x, br.y, br.z, br.yaw);
+
+    // Step full CineActing choreography & 3D Beat projectiles for Liu Bai & Feng Han!
+    this.choreo.update(
+      t,
+      Math.max(dt, 0.016),
+      ha ?? null,
+      this.host.bossActor?.() ?? null,
+      hr,
+      br,
+      { frozen: this.frozenShiftT !== null, qteActive: !!(this.qte?.active && this.frozenShiftT === null) },
+    );
 
     // 1) Omen: grid-stepped glowing ice cracks crawl outward across NE Ice-Dam + fine water jets squirt out before shatter at t = 1.65s!
     if (t < 1.65) {
@@ -1445,6 +1536,7 @@ export class BaimenSetpiece {
         this.flotsamBatch.mesh.visible = false;
         this.waterSplash.clear();
         this.iceFx.setCrackProgress(-1, 0);
+        this.choreo.reset();
         this.towerGlowLight.intensity = 3.8;
         this.setExteriorFloodY(EXTERIOR_P2_Y);
         const coll = this.host.sp.fixed?.collapsible ?? [];
@@ -1614,6 +1706,7 @@ export class BaimenSetpiece {
     this.floodWave.dispose();
     this.waterSplash.dispose();
     this.iceFx.dispose();
+    this.choreo.dispose();
     this.flotsamBatch.dispose();
     this.host.setHeroScriptPose?.(null);
     this.drumSolid.on = false;
