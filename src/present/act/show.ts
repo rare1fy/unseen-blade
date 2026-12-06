@@ -7095,6 +7095,71 @@ export class ActShow {
           }
         },
         hideBossBanner: () => this.banner.hide(),
+        onShiftStart: () => {
+          if (this.storySkip) {
+            this.storySkip = false;
+            FX.speed = this.storyWas;
+          }
+          this.duel.abort();
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          this.chillT = 0;
+          this.frozenT = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') {
+              setFoeState(f, 'move', 0);
+            }
+            f.cd = Math.max(f.cd, 2.2);
+            if (f.kind === 'xp_boss') {
+              if (f.mem.mist) {
+                f.mem.mist = false;
+                f.inv = 0;
+                f.a.root.visible = true;
+              }
+              f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 3.0);
+              f.mem.burstCd = Math.max(f.mem.burstCd ?? 0, 3.5);
+              f.mem.barPulseT = Math.max(f.mem.barPulseT ?? 0, 2.8);
+            }
+          }
+        },
+        onShiftEnd: () => {
+          if (this.storySkip) {
+            this.storySkip = false;
+            FX.speed = this.storyWas;
+          }
+          for (const ar of this.arrows.slice()) ar.kill();
+          this.arrows.length = 0;
+          this.chillT = 0;
+          this.frozenT = 0;
+          for (const f of this.foes) {
+            if (f.st === 'dead') continue;
+            dropTeles(f);
+            f.attacking = false;
+            f.lunge = null;
+            f.combo = 0;
+            f.vel.set(0, 0, 0);
+            if (f.st === 'windup' || f.st === 'strike' || f.st === 'recover') {
+              setFoeState(f, 'move', 0);
+            }
+            // Guarantee Feng Han & minions hold fire during the 1s post-setpiece grace window and never cheap-shot immediately after handoff
+            f.cd = Math.max(f.cd, isBoss(f) ? 2.45 : 2.75);
+            if (f.kind === 'xp_boss') {
+              f.mem.sowCd = Math.max(f.mem.sowCd ?? 0, 2.8);
+              f.mem.burstCd = Math.max(f.mem.burstCd ?? 0, 3.2);
+              f.mem.barPulseT = Math.max(f.mem.barPulseT ?? 0, 2.95);
+            }
+          }
+          if (this.hero) {
+            this.hero.inv = Math.max(this.hero.inv, 1.0);
+            this.hud.flask.set({ hp: this.hero.hp, maxHp: this.hero.maxHp });
+          }
+        },
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
       this.baimenSetpiece.setQteMode(this.baimenQteMode);
     }

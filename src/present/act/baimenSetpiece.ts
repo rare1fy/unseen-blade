@@ -80,6 +80,8 @@ export interface BaimenHost {
   onQteMissDamage?: (dmg: number) => void;
   onQteComplete?: (res: SetpieceQteResult) => void;
   hideBossBanner?: () => void;
+  onShiftStart?: () => void;
+  onShiftEnd?: () => void;
 }
 
 export type BaimenCam = CineShotPose;
@@ -350,56 +352,56 @@ function evalHeroRoute(t: number): RouteSample {
     const u = (t - 5.65) / 0.95;
     return { x: lerp(2.40, -0.20, u), y: 0, z: 1.96, yaw: -Math.PI * 0.5 };
   }
-  // 6.60..7.65: Beat 3 (Slash) — stride across Dais while sweeping ice needles (-0.20 -> -2.55)
+  // 6.60..7.65: Beat 3 (Slash) — stride across Dais while sweeping ice needles (-0.20 -> -2.20)
   if (t < 7.65) {
     const u = smooth((t - 6.60) / 1.05);
-    return { x: lerp(-0.20, -2.55, u), y: 0, z: lerp(1.96, 2.0, u), yaw: -Math.PI * 0.5 };
+    return { x: lerp(-0.20, -2.20, u), y: 0, z: lerp(1.96, 1.95, u), yaw: -Math.PI * 0.5 };
   }
   // 7.65..8.80: Plant feet on Central Drum Dais & pivot to face East (+PI/2 - 0.16) for Beat 4
   if (t < 8.80) {
     const u = smooth((t - 7.65) / 0.55);
     const yaw = lerp(-Math.PI * 0.5, Math.PI * 0.5 - 0.16, u);
-    return { x: -2.55, y: 0, z: 2.0, yaw };
+    return { x: -2.20, y: 0, z: 1.95, yaw };
   }
   // 8.80..9.60: Beat 4 (Hold-Release Wave Split) — crisp half-step lunge east & settle on dry Dais
   if (t < 9.60) {
     const u = smooth((t - 8.80) / 0.32);
-    return { x: lerp(-2.55, -2.25, u), y: 0, z: 2.0, yaw: Math.PI * 0.5 - 0.16 };
+    return { x: lerp(-2.20, -1.95, u), y: 0, z: 1.95, yaw: Math.PI * 0.5 - 0.16 };
   }
   // 9.60..12.00: Hero Hold & smooth return to combat (dry Central Drum Dais!)
-  return { x: -2.25, y: 0, z: 2.0, yaw: Math.PI * 0.5 - 0.16 };
+  return { x: -1.95, y: 0, z: 1.95, yaw: Math.PI * 0.5 - 0.16 };
 }
 
-/** Deterministic Feng Han route during the 12s setpiece (ends on dry East edge of Central Drum Dais, ~4.8m from hero!). */
+/** Deterministic Feng Han route during the 12s setpiece: starts on White Gate Tower Podium (>= 13m from hero, NEVER behind her!), ends on dry East edge of Central Drum Dais. */
 function evalBossRoute(t: number): RouteSample {
-  // 0.00..1.65: NE Rampart edge flicking silver needles into the NE Ice-Dam
+  // 0.00..1.65: Stands on East end of North-Center White Gate Tower Podium (3.2, -9.6) flicking silver needles NE into the NE Ice-Dam
   if (t < 1.65) {
-    return { x: 10.6, y: 0, z: -4.8, yaw: 2.82 };
+    return { x: 3.2, y: 0, z: -9.6, yaw: 2.11 };
   }
-  // 1.65..4.40: Glides west along north side onto White Gate Tower Podium
+  // 1.65..4.40: Glides west along the White Gate Tower Podium (never within 11m of hero!)
   if (t < 4.40) {
     const u = smooth((t - 1.65) / 2.75);
-    return { x: lerp(10.6, -4.4, u), y: 0, z: lerp(-4.8, -8.2, u), yaw: lerp(-Math.PI * 0.5, 0.45, u) };
+    return { x: lerp(3.2, -4.4, u), y: 0, z: lerp(-9.6, -8.8, u), yaw: lerp(-Math.PI * 0.5, 0.42, u) };
   }
   // 4.40..7.05: Stands on Tower Podium flinging fan of ice needles at Beat 3 (t = 6.60)
   if (t < 7.05) {
-    return { x: -4.4, y: 0, z: -8.2, yaw: 0.42 };
+    return { x: -4.4, y: 0, z: -8.8, yaw: 0.42 };
   }
-  // 7.05..8.80: Rides the massive wave crest from East (+7.0) thrusting blade-first toward Central Drum Dais!
+  // 7.05..8.80: Rides the massive wave crest from off-screen East (+7.6) thrusting blade-first toward Central Drum Dais!
   if (t < 8.80) {
     const u = smooth((t - 7.05) / 1.75);
-    const x = lerp(7.0, 2.0, u);
-    const z = lerp(-1.2, 0.9, u);
-    const y = Math.sin(u * Math.PI) * 0.95 + (1 - u) * 0.45;
-    return { x, y, z, yaw: -Math.PI * 0.5 + 0.24 };
+    const x = lerp(7.6, 2.15, u);
+    const z = lerp(-1.0, 0.85, u);
+    const y = Math.sin(u * Math.PI) * 0.90 + (1 - u) * 0.42;
+    return { x, y, z, yaw: -Math.PI * 0.5 + 0.22 };
   }
-  // 8.80..9.55: Repelled by wave-splitting slash -> steps half a pace back onto dry East Central Drum Dais (+2.35, 0.8)
+  // 8.80..9.55: Repelled by wave-splitting slash -> steps half a pace back onto dry East Central Drum Dais (+2.45, 0.75)
   if (t < 9.55) {
     const u = smooth((t - 8.80) / 0.45);
-    return { x: lerp(2.0, 2.45, u), y: 0, z: lerp(0.9, 0.75, u), yaw: -Math.PI * 0.5 + 0.24 };
+    return { x: lerp(2.15, 2.45, u), y: 0, z: lerp(0.85, 0.75, u), yaw: -Math.PI * 0.5 + 0.22 };
   }
-  // 9.55..12.00: Standoff on dry Central Drum Dais facing Liu Bai (~4.9m apart, both 100% dry!)
-  return { x: 2.45, y: 0, z: 0.75, yaw: -Math.PI * 0.5 + 0.24 };
+  // 9.55..12.00: Standoff on dry Central Drum Dais facing Liu Bai (~4.6m apart, both 100% dry!)
+  return { x: 2.45, y: 0, z: 0.75, yaw: -Math.PI * 0.5 + 0.22 };
 }
 
 export class BaimenSetpiece {
@@ -473,7 +475,7 @@ export class BaimenSetpiece {
     });
     this.floodWave = new FloodWaveSheet({
       zMin: -17.4,
-      zMax: 5.0,
+      zMax: 4.4,
       nx: 30,
       nz: 24,
       name: 'baimenFloodWave',
@@ -672,40 +674,57 @@ export class BaimenSetpiece {
         fov: 47,
         lens: { focusBox: focusHeroBox, aperture: 0.42, bgScale: 0.36, halation: 0.24, grain: 0.14, vignette: 0.16, letterbox: 1.0 },
       },
-      // 6.60s: Beat 3 (Slash) — slightly front-3/4 angle, ice needles from left-front, White Gate Tower dead-center behind her
+      // 6.60s: Beat 3 (Slash) — slight front-3/4 angle, ice needles from left-front, White Gate Tower dead-center behind her
       {
         t: 6.60,
-        base: () => [H().x - 1.25, 1.52, H().z + 4.75],
-        look: () => [H().x - 0.40, 1.44, H().z - 2.8],
+        base: () => [H().x - 0.45, 1.54, H().z + 5.15],
+        look: () => [H().x - 0.25, 1.46, H().z - 2.8],
         fov: 46,
-        lens: { focusBox: focusHeroBox, aperture: 0.44, bgScale: 0.32, halation: 0.26, grain: 0.14, vignette: 0.16, letterbox: 1.0 },
+        lens: { focusBox: focusHeroBox, aperture: 0.44, bgScale: 0.32, halation: 0.24, grain: 0.14, vignette: 0.16, letterbox: 1.0 },
       },
-      // 8.40s: Beat 4 (Hold-Release Wave Split) — lateral pan stops cleanly at Central Drum Dais framing BOTH actors & splitting water wall
+      // 7.35s: Smooth lateral pan deceleration BEFORE Liu Bai plants her feet (keeps her cleanly at left-third, never pushed to edge!)
       {
-        t: 8.40,
-        base: [-0.05, 1.56, 7.65],
-        look: [-0.15, 1.46, -2.2],
+        t: 7.35,
+        base: [-0.65, 1.60, 7.85],
+        look: [-0.45, 1.48, -2.5],
+        fov: 47,
+        lens: { focusBox: focusStandoffBox, aperture: 0.40, bgScale: 0.28, halation: 0.24, grain: 0.14, vignette: 0.17, letterbox: 1.0 },
+      },
+      // 7.90s: Beat 4 (Hold-Release Wave Split) — two-shot settled on Central Drum Dais: Hero at left-third (~28% from left), Boss at right-third (~30% from right)!
+      {
+        t: 7.90,
+        base: [0.08, 1.62, 8.75],
+        look: [0.05, 1.50, -2.5],
         fov: 47,
         hold: true,
-        lens: { focusBox: focusStandoffBox, aperture: 0.42, bgScale: 0.28, halation: 0.28, grain: 0.14, vignette: 0.18, letterbox: 1.0 },
+        lens: { focusBox: focusStandoffBox, aperture: 0.40, bgScale: 0.26, halation: 0.24, grain: 0.14, vignette: 0.17, letterbox: 1.0 },
+      },
+      // 8.85s: Beat 4 Release hold — steady two-shot as wave splits right between them
+      {
+        t: 8.85,
+        base: [0.08, 1.60, 8.65],
+        look: [0.05, 1.52, -2.8],
+        fov: 47,
+        hold: true,
+        lens: { focusBox: focusStandoffBox, aperture: 0.38, bgScale: 0.24, halation: 0.26, grain: 0.14, vignette: 0.17, letterbox: 1.0 },
       },
       // 9.85s: Hero Freeze Frame start — both on Drum Dais, all 5 floes up, White Gate Tower warm lanterns ignite!
       {
         t: 9.85,
-        base: [-0.05, 1.62, 8.15],
-        look: [-0.20, 1.68, -3.4],
+        base: [0.05, 1.62, 8.55],
+        look: [-0.05, 1.66, -3.4],
         fov: 46,
         hold: true,
-        lens: { focusBox: focusStandoffBox, aperture: 0.34, bgScale: 0.18, halation: 0.42, grain: 0.12, vignette: 0.16, letterbox: 1.0 },
+        lens: { focusBox: focusStandoffBox, aperture: 0.32, bgScale: 0.18, halation: 0.28, grain: 0.12, vignette: 0.16, letterbox: 1.0 },
       },
       // 11.00s: Freeze Frame gentle slow push-in
       {
         t: 11.00,
-        base: [-0.05, 1.56, 7.25],
-        look: [-0.20, 1.72, -3.6],
+        base: [0.05, 1.56, 7.85],
+        look: [-0.05, 1.70, -3.6],
         fov: 45,
         hold: true,
-        lens: { focusBox: focusStandoffBox, aperture: 0.32, bgScale: 0.16, halation: 0.44, grain: 0.12, vignette: 0.14, letterbox: 1.0 },
+        lens: { focusBox: focusStandoffBox, aperture: 0.30, bgScale: 0.16, halation: 0.28, grain: 0.12, vignette: 0.14, letterbox: 1.0 },
       },
       // 12.00s: Smooth push-back to live Phase-2 combat camera, zero black screen, CineLens zeroed!
       {
@@ -751,6 +770,7 @@ export class BaimenSetpiece {
     this.pendingCameraCut = true;
 
     this.host.hideBossBanner?.();
+    this.host.onShiftStart?.();
     this.host.setHeroInv(30);
 
     // Position Hero & Feng Han on their deterministic start anchors
@@ -910,7 +930,8 @@ export class BaimenSetpiece {
     this.shifted = true;
     this.frozenShiftT = null;
     this.pendingCameraCut = true;
-    this.host.setHeroInv(0.75);
+    this.host.onShiftEnd?.();
+    this.host.setHeroInv(1.0);
   }
 
   /** QA helper: pause/hold shift timeline at an exact timestamp (or resume with null). */
@@ -1058,12 +1079,12 @@ export class BaimenSetpiece {
       b.z += (b.vz + Math.sin(this.flotsamTime * 1.9 + b.phase) * 0.35) * dt;
       if (b.x < -16.5) b.x = Math.min(18.0, frontX + 9.5 + (i % 4) * 1.4);
       if (b.z < -14.5) { b.z = -14.5; b.vz = Math.abs(b.vz); }
-      if (b.z > 9.5) { b.z = 9.5; b.vz = -Math.abs(b.vz); }
-      // Push flotsam outward from Beat 4 parted blade corridor!
+      if (b.z > 4.2) { b.z = 4.2; b.vz = -Math.abs(b.vz); }
+      // Push flotsam outward from Beat 4 parted blade corridor (clamped clear of camera track z <= 4.2!)
       if (splitOpen > 0.15) {
         const dz = b.z - splitZ;
-        if (Math.abs(dz) < 2.9 * splitOpen) {
-          b.z += (dz >= 0 ? 1 : -1) * 5.2 * dt * splitOpen;
+        if (Math.abs(dz) < 2.6 * splitOpen) {
+          b.z = Math.min(4.2, b.z + (dz >= 0 ? 1 : -1) * 4.5 * dt * splitOpen);
         }
       }
     }
@@ -1089,13 +1110,16 @@ export class BaimenSetpiece {
     }
 
     this.flotsamBatch.reset();
+    const camP = worldCamera ? worldCamera.position : null;
     for (let i = 0; i < this.flotsam.length; i++) {
       const b = this.flotsam[i];
       if (b.x < frontX - 0.4) continue;
       const distBehind = b.x - frontX;
-      const crestLift = Math.exp(-Math.pow((distBehind - 1.0) / 1.8, 2)) * 0.48;
-      const bob = Math.sin(this.flotsamTime * 4.4 + b.phase) * 0.09;
-      const wy = 0.14 + crestLift + bob;
+      const crestLift = Math.exp(-Math.pow((distBehind - 1.0) / 1.8, 2)) * 0.22;
+      const bob = Math.sin(this.flotsamTime * 4.4 + b.phase) * 0.05;
+      const wy = Math.min(0.28, 0.08 + crestLift + bob);
+      // Never allow any floating brick/ice within 1.35m of camera lens
+      if (camP && Math.hypot(b.x - camP.x, wy - camP.y, b.z - camP.z) < 1.35) continue;
       // Rotate/tilt feel via slight rhythmic aspect shift (pure axis-aligned voxel boxes, 1 draw call!)
       const sway = 0.88 + 0.18 * Math.sin(this.flotsamTime * 3.1 + b.phase);
       const col = b.isIce ? 0xb8ecfc : 0x5c6a76;
@@ -1178,16 +1202,16 @@ export class BaimenSetpiece {
   }
 
   private emitWaveFrontSpray(frontX: number, crestH: number) {
-    for (const z of [-6.5, -1.8, 1.6, 4.8, 8.2]) {
+    for (const z of [-6.5, -2.4, 0.8, 3.4]) {
       const leadX = this.floodWave.frontXAt(z, frontX);
-      const pt = V3(leadX, Math.max(0.25, crestH * 0.65), z + (Math.random() - 0.5) * 0.8);
+      const pt = V3(leadX, Math.max(0.22, crestH * 0.55), z + (Math.random() - 0.5) * 0.6);
       this.waterSplash.emitSplash(pt, {
-        count: 3,
-        speed: 2.5,
-        up: 3.2 + crestH * 0.65,
-        spread: 0.65,
+        count: 2,
+        speed: 2.2,
+        up: 2.6 + crestH * 0.45,
+        spread: 0.5,
         waterY: 0.04,
-        dirX: -2.4,
+        dirX: -2.0,
       });
     }
   }
@@ -1526,13 +1550,13 @@ export class BaimenSetpiece {
       }
     }
 
-    // Beat 4 wave-split twin-wing spray eruption
+    // Beat 4 wave-split twin-wing spray eruption (south wing stays well north of camera track!)
     if (t >= 8.82 && !this.beat4SplitBurstFired) {
       this.beat4SplitBurstFired = true;
       for (const side of [-1, 1] as const) {
         for (const wx of [-1.2, 0.8, 2.8]) {
-          this.waterSplash.emitSplash(V3(wx, 0.95, 1.55 + side * 2.2), {
-            count: 7, speed: 3.4, up: 4.8, spread: 0.7, waterY: 0.04, dirZ: side * 3.8,
+          this.waterSplash.emitSplash(V3(wx, 0.72, 1.55 + side * (side < 0 ? 2.0 : 1.35)), {
+            count: side < 0 ? 6 : 3, speed: 2.8, up: side < 0 ? 4.0 : 2.2, spread: 0.55, waterY: 0.04, dirZ: side * (side < 0 ? 3.2 : 1.2),
           });
         }
       }
@@ -1657,7 +1681,8 @@ export class BaimenSetpiece {
         this.host.ensureFoesDry();
         this.shiftActive = false;
         this.shifted = true;
-        this.host.setHeroInv(0.75);
+        this.host.onShiftEnd?.();
+        this.host.setHeroInv(1.0);
       }
     }
 

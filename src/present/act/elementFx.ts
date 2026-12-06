@@ -2510,6 +2510,7 @@ export class FloodWaveSheet {
 
     // 2) Crisp clumped sea-foam clusters rolling strictly along the curved leading crest & parted curl lips!
     this.foamBatch.reset();
+    const camP = worldCamera ? worldCamera.position : null;
     const nClusters = Math.min(40, Math.floor(this.foamBatch.maxBoxes / 4));
     for (let k = 0; k < nClusters; k++) {
       const zv = (k + 0.5) / nClusters;
@@ -2519,6 +2520,7 @@ export class FloodWaveSheet {
       if (splitK > 0.10 && absDz < halfW * 0.95 && st.frontX < st.splitX + 6.5) continue; // Keep parted wet corridor spotless!
 
       const leadX = this.frontXAt(wz, st.frontX);
+      if (camP && Math.hypot(leadX - camP.x, 0.4 - camP.y, wz - camP.z) < 1.45) continue;
       const phase = k * 2.17 + this.time * 5.2;
       const jitterX = Math.sin(phase) * 0.24;
       // Tight, multi-scale sea-foam clusters (NEVER oversized white blocks!)
@@ -2893,6 +2895,7 @@ export class WaterSplashSystem {
 
   update(dt: number) {
     this.dropBatch.reset();
+    const camP = worldCamera ? worldCamera.position : null;
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const d = this.drops[i];
       d.age += dt;
@@ -2910,6 +2913,8 @@ export class WaterSplashSystem {
         this.drops.splice(i, 1);
         continue;
       }
+      // Keep droplets strictly >= 1.35m from camera lens
+      if (camP && Math.hypot(d.x - camP.x, d.y - camP.y, d.z - camP.z) < 1.35) continue;
       const s = d.size * (1 - (d.age / d.life) * 0.35);
       const stretchY = Math.min(2.2, 1.0 + Math.abs(d.vy) * 0.14);
       this.dropBatch.push(d.x, d.y, d.z, s, s * stretchY, s, d.col, 0xffffff, 0x3b86a8);
@@ -3109,6 +3114,7 @@ export class IceCrackAndShardSystem {
 
   update(dt: number) {
     this.shardBatch.reset();
+    const camP = worldCamera ? worldCamera.position : null;
     for (let i = this.shards.length - 1; i >= 0; i--) {
       const s = this.shards[i];
       s.age += dt;
@@ -3126,6 +3132,7 @@ export class IceCrackAndShardSystem {
         s.vx *= 0.65;
         s.vz *= 0.65;
       }
+      if (camP && Math.hypot(s.x - camP.x, s.y - camP.y, s.z - camP.z) < 1.35) continue;
       const u = s.age / s.life;
       const sc = u > 0.72 ? Math.max(0.1, 1 - (u - 0.72) / 0.28) : 1.0;
       this.shardBatch.push(s.x, s.y, s.z, s.hx * sc, s.hy * sc, s.hz * sc, s.col, s.topCol, 0x4ba0c2);

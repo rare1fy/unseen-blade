@@ -828,10 +828,10 @@ export class BaimenQteChoreo {
   private updateProjectiles(t: number, dt: number, heroPos: THREE.Vector3) {
     this.needleBatch.reset();
 
-    // 1) Omen (0.38..0.82s): 3 silver needles flicked by Feng Han straight into NE Ice-Dam!
+    // 1) Omen (0.38..0.82s): 3 silver needles flicked by Feng Han from Tower Podium (3.2, -9.6) straight into NE Ice-Dam!
     if (t >= 0.36 && t <= 0.84) {
       const u = clamp01((t - 0.36) / 0.44);
-      const sx = 10.6, sy = 1.45, sz = -4.8;
+      const sx = 3.2, sy = 1.45, sz = -9.6;
       const ex = 14.4, ey = 1.35, ez = -15.9;
       for (let k = -1; k <= 1; k++) {
         const uk = clamp01(u - Math.abs(k) * 0.06);
@@ -847,7 +847,7 @@ export class BaimenQteChoreo {
     // 2) Beat 3 (5.92..6.78s): Feng Han's 7-needle cyan-silver fan streaking from Tower Podium toward Liu Bai!
     if (t >= 5.92 && t <= 6.82 && !this.beat3Shattered) {
       const u = clamp01((t - 5.92) / 0.72);
-      const sx = -4.4, sy = 1.55, sz = -8.2;
+      const sx = -4.4, sy = 1.55, sz = -8.8;
       const tx = heroPos.x - 0.35, ty = 1.18, tz = heroPos.z - 0.25;
       for (let k = -3; k <= 3; k++) {
         const spread = k * 0.38;
