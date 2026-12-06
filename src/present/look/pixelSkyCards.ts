@@ -694,40 +694,38 @@ export class PixelSkyCardRing {
     }
   }
 
-  /** Sync Low-tier cloud card color mood cleanly with VolumetricCloudSystem's 3-stage skyMood (0=P1 amber-storm, 1=lead-blue punch, 2=moonlit cyan). */
+  /** Sync Low-tier punch-card color mood cleanly with VolumetricCloudSystem's lead-blue cloud interior (ZERO purple!). */
   setSkyMood(skyMood: number) {
     this.skyMood = skyMood;
     const p1W = clamp01(1 - skyMood);
     const clW = 1 - Math.min(1, Math.abs(skyMood - 1));
     const topW = clamp01(skyMood - 1);
-    const r = 0.40 * p1W + 0.22 * clW + 0.68 * topW;
-    const g = 0.22 * p1W + 0.34 * clW + 0.78 * topW;
-    const b = 0.24 * p1W + 0.54 * clW + 0.90 * topW;
+    const r = 0.24 * p1W + 0.24 * clW + 0.62 * topW;
+    const g = 0.18 * p1W + 0.32 * clW + 0.72 * topW;
+    const b = 0.14 * p1W + 0.44 * clW + 0.86 * topW;
     tmpMoodCol.setRGB(r, g, b);
     for (const c of [...this.cards, ...this.lowCards, ...this.punchCards]) {
       (c.mesh.material as THREE.MeshBasicMaterial).color.copy(tmpMoodCol);
     }
   }
 
-  /** Enable/disable the Low-tier soft cloud deck (true = Low/WebGL1 tier, false = High/Mid volumetric tier). */
+  /** Enable/disable the Low-tier punch-card fallback (horizon/hold/p2 clouds now come directly from VolumetricCloudSystem's unified GPU-baked panorama!). */
   setLowFallback(on: boolean, elevatedDeck = false, p2Mode = false) {
     this.lowFallback = on;
     this.lowDeckElevated = elevatedDeck;
     this.p2Mode = p2Mode;
     this.group.visible = on;
 
-    const showHorizon = on && !p2Mode;
+    // Static horizon/hold/p2 cards stay hidden because VolumetricCloudSystem bakes the EXACT High-tier CLOUD_FS into a WebGL1 panorama!
     for (const c of this.cards) {
-      c.mesh.visible = showHorizon;
-      if (c.coreMesh) c.coreMesh.visible = showHorizon;
+      c.mesh.visible = false;
+      if (c.coreMesh) c.coreMesh.visible = false;
     }
-    const showLowHold = on && elevatedDeck;
     for (const c of this.lowCards) {
-      const vis = showLowHold && (!p2Mode || c.baseY > -10);
-      c.mesh.visible = vis;
-      if (c.coreMesh) c.coreMesh.visible = vis;
+      c.mesh.visible = false;
+      if (c.coreMesh) c.coreMesh.visible = false;
     }
-    this.p2SeaGroup.visible = on && p2Mode;
+    this.p2SeaGroup.visible = false;
     if (!on) {
       for (const p of this.punchCards) p.mesh.visible = false;
     }
