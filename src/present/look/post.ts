@@ -736,9 +736,10 @@ export class Post {
     const cVig = pix || useRig ? sp.vig : 1;
     const cCur = (pix || useRig ? sp.curve : 0) * LOOK_TUNER.contrastMul;
     const cAo = useRig ? sp.aoStr * LOOK_TUNER.aoMul : 0;
-    // Task 6 (low-camera depth clarity): top-down battle camera (y ~ 16m) stays 100% unchanged;
-    // low cameras (y < 8m) ease screen-space haze & lapis sky-tint so near hero stays crisp and 3-layer stepped horizon reads cleanly
-    const lowCamK = Math.max(0, Math.min(1, (8.0 - camera.position.y) / 4.2));
+    // Task 6 / Task 15: low-camera haze/skyTint relief only runs when an opt-in pixelSkyDome is active;
+    // classic sky scenes (title, opening, prologue, hideout, default) preserve exact origin/main grading.
+    const pixelSkyActive = scene.children.some(o => o.visible && o.name === 'pixelSkyDome');
+    const lowCamK = pixelSkyActive ? Math.max(0, Math.min(1, (8.0 - camera.position.y) / 4.2)) : 0;
     const cHaze = (useRig ? sp.hazeStr * LOOK_TUNER.hazeMul : 0) * (1 - lowCamK * 0.68);
     const cDhContrast = sp.dhContrast * LOOK_TUNER.contrastMul;
     if (cineRes && this.cinePass) {
