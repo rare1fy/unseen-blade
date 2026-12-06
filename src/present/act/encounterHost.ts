@@ -257,11 +257,12 @@ export function encounterEntry(
   p: THREE.Vector3,
   hp: THREE.Vector3,
   i: number,
+  opts?: { preferSide?: 'back' | 'left' | 'right' | null; forceWaveEntry?: boolean },
 ): EncounterEntryResult | null {
   const enc = host.encState, g = host.grid, fx = host.arena?.shape?.fixed;
   if (!enc || !g || !fx) return null;
   if (fx.indoor) return indoorDoorEntry(host, i);
-  if (host.wave === 0 && enc.plan.crossZ != null) {
+  if (!opts?.forceWaveEntry && host.wave === 0 && enc.plan.crossZ != null) {
     // 第一波溢出兵只从主角所在岸进场
     const heroSouth = hp.z > enc.plan.crossZ;
     const bankBox = heroSouth
@@ -274,8 +275,8 @@ export function encounterEntry(
     const lp = V3(q[0], g.groundAt(q[0], q[1]), q[1]);
     return { way: host.entryFromGuaranteed(lp, hp, i, bankBox, -1), landPos: lp };
   }
-  if (host.wave < 1) return null;
-  const side = pickEncounterEntrySide(enc.plan.def.from, i, host.wave);
+  if (!opts?.forceWaveEntry && host.wave < 1) return null;
+  const side = opts?.preferSide ?? pickEncounterEntrySide(enc.plan.def.from, i, Math.max(1, host.wave));
   if (!side && !enc.plan.def.rush) return null;
   const ex = side ? fx.exits.find(e => e.side === side) : fx.exits[i % Math.max(1, fx.exits.length)];
   const openGate = ex ? host.arena?.gates.find(gt => gt.open && gt.id === ex.side) : undefined;
@@ -324,7 +325,7 @@ export function encounterEntry(
     const to = V3(nf[0], g.groundAt(nf[0], nf[1]), nf[1]);
     const crest = V3(exX, 0, exZ);
     const from = V3(exX - nx * 0.9, 0, exZ - nz * 0.9);
-    return { way: { from, crest, land: to.clone(), to, wall: wallHOf(styleOf(host.locale)) + 0.18 }, landPos: to };
+    return { way: { from, crest, land: to.clone(), to, wall: wallHOf(styleOf(host.locale)) + 0.18 }, landPos: to, entryKind: `vault:${side}` };
   }
   return null;
 }

@@ -210,6 +210,18 @@ export function trimShadows(root: THREE.Object3D, n: number) {
 export const elitePoise = (base: EDef, kind: string) =>
   base.poise > 0 ? Math.round(base.poise * 1.65) : (isRangedFoe({ kind, role: base.role }) ? 42 : 55);
 
+/** Base normal-hit damage for a foe kind derived from EDEFS role + TUNE.enemyDmg (no hardcoded numbers in callers). */
+export function foeNormalDmg(kind: EKind): number {
+  const def = EDEFS[kind];
+  const base = !def ? 8
+    : def.role === 'mob' ? 5
+    : def.role === 'hound' || def.role === 'archer' || def.role === 'taoist' ? 8
+    : def.role === 'brute' ? 14
+    : def.role === 'chief' || def.role === 'boss' ? 16
+    : 10;
+  return Math.max(1, Math.round(base * TUNE.enemyDmg));
+}
+
 export function spawnFoe(kind: EKind, at: THREE.Vector3, face: THREE.Vector3, elite = false): Foe {
   const base = EDEFS[kind], el = elite && !!base.elite;
   const d: EDef = el ? { ...base, r: base.r * 1.18, mass: base.mass * 1.45, poise: elitePoise(base, kind) } : base;   // act-161: an elite's coins are tripled once, when it falls (killFoe) — they used to be doubled here as well

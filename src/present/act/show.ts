@@ -94,6 +94,12 @@ import {
   mountFloodCanal, disposeFloodCanal, stepFloodCanalHost, floodCanalDebug,
   startFloodEntryReveal, finishFloodEntryReveal, type FloodCanalSession,
 } from './floodCanalHost';
+import {
+  mountAmbushHost, disposeAmbushHost, isAmbushActive, ambushHasPending,
+  onAmbushPieceBroken, stepAmbushHost, ambushDebug, heardDebugStats,
+  type AmbushSession, type AmbushHostContext,
+} from './ambushHost';
+import { AMBUSH_STUN_SEC } from './ambushLogic';
 import { measureFight, meterLabel, toggleMeter } from '../engine/frameMeter';
 import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
@@ -657,6 +663,8 @@ export class ActShow {
   /** 水车麦渠可反复开闸放水运行时状态（无干渠 u 的图恒为 null） */
   private floodCanal: FloodCanalSession | null = null;
   private floodRoomCleared = false;
+  /** 曲巷伏道伏墙与通用听声源运行时状态（无 ambush.walls 的图恒为 null） */
+  private ambush: AmbushSession | null = null;
   /** 室内黑格状态与调试线框（仅室内含吊灯图启用） */
   private darkness: DarknessGrid | null = null;
   private darkOverlay: DarkDebugOverlay | null = null;
@@ -832,7 +840,7 @@ export class ActShow {
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
     this.clearNpcs(); this.yard?.dispose(); this.yard = null;
     this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null;
-    this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stations?.dispose(); this.stations = null;
+    this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.stations?.dispose(); this.stations = null;
     let st = currentStage();
     if (!st || st.def.pack !== 'compound-snow') {
       let prepared: PreparedStage | null = this.preCompound;
@@ -5926,6 +5934,10 @@ export class ActShow {
       encounter: () => this.encounterDebug(),
       /** 水车麦渠放水状态 */
       flood: () => floodCanalDebug(this.floodCanal),
+      /** 曲巷伏道伏墙状态（可选 i, 'burst' | 'break' 强制触发） */
+      ambush: (i?: number, mode?: 'burst' | 'break') => ambushDebug(this.ambush, this.ambushCtx(), i, mode),
+      /** 通用听声源当前绘制统计（可选 mute 开关，便于测声纹额外 draw call） */
+      heardStats: (mute?: boolean) => heardDebugStats(this.ambush, mute),
       /** 11-18 小刀转场: play the loading blade over the current view while a pretend load takes ms (it is drawn every frame in the web build too) */
       bladeBusy: () => bladeBusy(),
       /** the last frame-split room build: busy ms in its steps, wall ms, frames it spanned, steps, the longest single step (ms) */
@@ -6160,7 +6172,7 @@ export class ActShow {
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
     this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.establishShot.stop();
-    this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
+    this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; CUT.focus.set(0, 0, -3); GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
     const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), quit: isSteamEdition() ? () => { this.flushRunSave(); void steamQuitApp(); } : undefined, resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => new Promise<void>(resolve => { let done = false; const ready = () => { if (!done) { done = true; resolve(); } }; this.hud.on = true; if (k === 'continue') { void Promise.resolve(this.continueGame(ready)).finally(ready); } else { void this.startNewGame(ready).finally(ready); } }) });
@@ -6896,7 +6908,7 @@ export class ActShow {
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; this.indoorDoorQueue = createIndoorDoorQueue(); this.entryLog = []; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; this.indoorDoorQueue = createIndoorDoorQueue(); this.entryLog = []; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
     this.exitSign?.parent?.remove(this.exitSign); this.exitSign = null;
@@ -7022,7 +7034,7 @@ export class ActShow {
       if (P.fixtures) { this.gates = P.fixtures.gates; this.stage.root.add(this.gates.root); }
       else { this.gates = new Gates(this.stage.root); yield* this.gates.buildSteps(this.arena); }
       // 11-18 定死的屋子: the moving pieces, and the floor's pieces fought in turn (S's first, then on through its doors)
-      this.pieces = null; this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
+      this.pieces = null; this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null; this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
       this.oilRespawn.clear(); this.bellGateReplay = new WeakSet();
       yield;
       const fsh = this.arena.shape;
@@ -7581,7 +7593,10 @@ export class ActShow {
     this.currentShopSpecial = null;
     // Resuming an already-cleared combat / elite / boss / event room: open exits directly without re-fighting or re-granting rewards
     if (res?.cleared) {
-      if (this.pieces) for (const q of this.pieces.pieces) if (q.kind === 'door') this.pieces.openPiece(q);
+      if (this.pieces) {
+        for (const q of this.pieces.pieces) if (q.kind === 'door') this.pieces.openPiece(q);
+        for (const q of this.pieces.ambushPieces()) this.pieces.setAmbushInert(q.ambushIdx!, true);
+      }
       this.openDoors(true);
       this.log.push(`room ${this.room} resumed-cleared ${spec.locale}`);
       return;
@@ -7602,6 +7617,10 @@ export class ActShow {
     }
     // 遭遇编排：挂上当前屋后按 needRanged 补齐第一波远程（放在 prepareFightModels 前，确保预加载新兵种模型）
     this.prepareEncounterWave0(res);
+    if (this.stage && this.arena?.shape && this.grid && this.pieces) {
+      disposeAmbushHost(this.ambush);
+      this.ambush = mountAmbushHost(this.stage.root, this.arena.shape, this.grid, this.pieces, this.encState);
+    }
     if (!P.fixtures || !OPT.slicedRoom) yield* prepareFightModels(this.plan?.waves ?? []);
     yield;
     yield* prepareFight();
@@ -8430,7 +8449,7 @@ export class ActShow {
     this.queueAhead(true);
   }
   /** act-114 helper: spawn a single wave entry cleanly (used by spawnWave and deferred boss-wave escort spawns) */
-  private spawnEntry(k: string, i: number, deferredBoss = false): Foe | null {
+  private spawnEntry(k: string, i: number, deferredBoss = false, entryOpts?: { preferSide?: 'back' | 'left' | 'right' | null; forceWaveEntry?: boolean }): Foe | null {
     if (this.phase !== 'fight' || this.bossDefeated) return null;
     const hp = this.hero.pos;
     let p = V3();
@@ -8492,7 +8511,7 @@ export class ActShow {
     const encWay = isSpecialEntry
       ? null
       : this.encState
-        ? this.encounterEntry(p, hp, i)
+        ? this.encounterEntry(p, hp, i, entryOpts)
         : this.arena?.shape?.fixed?.indoor
           ? hostIndoorDoorEntry(this.encHost(), i)
           : null;
@@ -8635,7 +8654,7 @@ export class ActShow {
     return firstAffordableHint(p);
   }
   /** Hades-2 concurrent enemy weight cap & staggered spawn queue (keeps room totals rich while preventing 3s entrance dogpiles). */
-  private waveQueue: Array<{ k: string; idx: number; gen: number }> = [];
+  private waveQueue: Array<{ k: string; idx: number; gen: number; preferSide?: 'back' | 'left' | 'right' | null; forceWaveEntry?: boolean }> = [];
   private waveDrainT = 0;
   private rewardBag: BagRewardKind[] = freshRewardBag();
   private fragileShield = 0;
@@ -8669,11 +8688,11 @@ export class ActShow {
     for (const f of this.foes) if (f.st !== 'dead' && f.kind !== 'dummy') { liveCount++; liveWeight += this.foeWeight(f.kind, !!f.elite); }
     const ko = kindOr(next.k);
     const nextW = this.foeWeight(ko.kind, ko.elite);
-    const encRush = !!this.encState && this.wave >= 1 && !!this.encState.plan.def.rush;
+    const encRush = (!!this.encState && this.wave >= 1 && !!this.encState.plan.def.rush) || !!next.forceWaveEntry;
     if (this.benchmarking || encRush || liveCount <= 1 || liveWeight + nextW <= this.concCap()) {
       this.waveQueue.shift();
       this.wavePending = Math.max(0, this.wavePending - 1);
-      this.spawnEntry(next.k, next.idx);
+      this.spawnEntry(next.k, next.idx, false, next.forceWaveEntry ? { preferSide: next.preferSide, forceWaveEntry: true } : undefined);
       this.waveDrainT = this.benchmarking ? 0 : encRush ? 0.22 : 0.36;
     } else {
       this.waveDrainT = 0.22;
@@ -8748,7 +8767,38 @@ export class ActShow {
   /** 遭遇编排：开打瞬间唤醒在场第一波并刷出溢出兵 */
   private wakeEncounterWave0() { hostWakeEnc0(this.encHost()); }
   /** 遭遇编排：计算第二波冲入或第一波溢出入场路径 */
-  private encounterEntry(p: THREE.Vector3, hp: THREE.Vector3, i: number) { return hostEncEntry(this.encHost(), p, hp, i); }
+  private encounterEntry(p: THREE.Vector3, hp: THREE.Vector3, i: number, opts?: { preferSide?: 'back' | 'left' | 'right' | null; forceWaveEntry?: boolean }) { return hostEncEntry(this.encHost(), p, hp, i, opts); }
+  /** 曲巷伏道宿主上下文 */
+  private ambushCtx(): AmbushHostContext {
+    const self = this;
+    return {
+      get phase() { return self.phase; },
+      get bossDefeated() { return self.bossDefeated; },
+      get inCutscene() { return self.timeline.on || self.dialogue.on || self.isSetpieceActive(); },
+      get inEstablish() { return self.establishShot.active; },
+      get hero() { return self.hero; },
+      get foes() { return self.foes; },
+      get solids() { return self.solids; },
+      get wavePending() { return self.wavePending; },
+      get enteringCount() { return self.entering.length; },
+      hitFoe: (f, dmg, from, o) => self.hitFoe(f, dmg, from, o),
+      hurtHero: (dmg, from) => self.hurtHero(dmg, from),
+      recordEntry: (f, kind) => self.recordEntry(f, kind),
+      spawnMouthFoes: (wallIndex, kinds, preferSide) => {
+        const sides: string[] = [];
+        if (!kinds.length || self.phase !== 'fight' || self.bossDefeated) return sides;
+        const gen = self.waveGen;
+        self.wavePending += kinds.length;
+        kinds.forEach((k, idx) => {
+          self.waveQueue.push({ k, idx: wallIndex * 8 + idx, gen, preferSide, forceWaveEntry: true });
+          sides.push(preferSide ?? 'auto');
+        });
+        self.drainWaveQueue(0);
+        return sides;
+      },
+      clearWayMemo: () => { self.wayMemo = new WeakMap(); },
+    };
+  }
   /** 遭遇编排：每帧推进守岗解除、越线来人与敌人放桥 */
   private encounterStep(dt: number) { hostEncStep(this.encHost(), dt); }
   /** 调试接口 __dh.encounter() */
@@ -10736,8 +10786,9 @@ export class ActShow {
     const isGaleMove = ['dcut', 'pass', 'plunge', 'launch', 'acut', 'acutS', 'swoop', 'stomp', 'overhead', 'rift'].includes(o.kind);
     const shad2 = archTier(this.perks, 'shadow') >= 2 && (o.kind === 'dart' || o.kind === 'echo');
     const prof = profile(), kid = equippedKeepsake(prof, this.dbgAllWeapons), kStar = kid ? keepsakeStar(prof, kid) : 1;
-    const rollVar = o.kind === 'school' || o.kind === 'ultTick' || o.kind === 'ult' || o.kind === 'clash' ? 1 : (0.90 + Math.random() * 0.20);
-    const isFixedBurst = o.kind === 'ult' || o.kind === 'ultTick' || o.kind === 'clash';
+    const isAmbushBreak = o.kind === 'ambushBreak';
+    const rollVar = isAmbushBreak || o.kind === 'school' || o.kind === 'ultTick' || o.kind === 'ult' || o.kind === 'clash' ? 1 : (0.90 + Math.random() * 0.20);
+    const isFixedBurst = isAmbushBreak || o.kind === 'ult' || o.kind === 'ultTick' || o.kind === 'clash';
     // Zero-input pure-build additive damage pool
     let addPct = (this.mods.dmgMul - 1) + style.dmgPct / 100 + (this.fragileShield > 0 ? 0.30 : 0);
     if (this.wardShield > 0 && hasBoon(this.perks, 'wardQi')) addPct += v2(this.perks, 'wardQi') / 100;
@@ -10788,7 +10839,9 @@ export class ActShow {
     }
     // act-132: Lu Bu 1v1 trial heavy armor suppresses mindless light-attack spam (use parry / dodge / clash / poise-break!)
     if (this.generalEvent?.isDuelFoe(f) && o.kind !== 'parry' && o.kind !== 'counter' && o.kind !== 'chase' && o.kind !== 'clash') mul *= 0.25;
-    let d = Math.max(1, Math.round(dmg * mul));
+    let d = isAmbushBreak
+      ? Math.min(Math.max(1, Math.round(dmg)), Math.max(0, f.hp - 1))
+      : Math.max(1, Math.round(dmg * mul));
     // 重锋 (heavyEdge): 暴击与重击附带按目标最大血量计算的内伤爆发
     if (!isFixedBurst && o.kind !== 'school' && o.kind !== 'echo' && f.kind !== 'dummy' && (crit || o.heavy) && hasBoon(this.perks, 'heavyEdge')) {
       const pct = v(this.perks, 'heavyEdge') / 100 * (isBoss(f) ? 0.5 : 1);
@@ -10841,7 +10894,17 @@ export class ActShow {
       fxRing(f.pos.clone().setY(0.1), 0x9aa8ff, 1.45, { life: 0.32 } as never);
       popPix('爆镖', f.a.head().add(V3(0, 0.54, 0)), { tier: 'highlight', slash: 'gold', color: '#eef0ff', accent: '#98a6ff', life: 0.92 });
     }
-    let died = damageFoe(f, d, from, { knock, stagger, poiseDmg, heavy: o.heavy });
+    let died = damageFoe(f, d, from, { knock, stagger, poiseDmg: isAmbushBreak ? 0 : poiseDmg, heavy: o.heavy });
+    if (isAmbushBreak && !died) {
+      const stagDur = o.stagger ?? AMBUSH_STUN_SEC;
+      dropTeles(f);
+      f.st = 'stagger';
+      f.t = 0;
+      f.dur = stagDur;
+      f.cd = Math.max(f.cd, stagDur);
+      f.attacking = false;
+      f.lunge = null;
+    }
     if (__DEBUG_UI__) this.tally(o.counter ? o.kind + '+counter' : o.kind, d, f);
     const justBroke = !died && !wasBroken && f.brokenT > 0;
     if (justBroke) {
@@ -12763,7 +12826,8 @@ export class ActShow {
     if (boss) { slowmo(1.1, 0.25); shake(0.6 * TUNE.shake); this.splitScreen(0.85); cue('win', 0.9); }
     const waveEmpty = !left && this.wavePending <= 0 && !this.bossDrops.length && !this.bossIntroActive;
     if ((waveEmpty || bossClear) && this.phase === 'fight') {
-      const lastWave = bossClear || this.wave >= (this.plan?.waves.length ?? 1) - 1;
+      if (!bossClear && ambushHasPending(this.ambush)) return;
+      const lastWave = bossClear || (isAmbushActive(this.ambush) ? !ambushHasPending(this.ambush) : this.wave >= (this.plan?.waves.length ?? 1) - 1);
       const bossRoomNeedKill = !this.prologue && this.plan?.type === 'boss' && isBossRoom(this.region, this.room, this.route) && !this.bossDefeated;
       if (lastWave && bossRoomNeedKill) {
         // Hard invariant: a boss room can NEVER clear before its boss has actually spawned and fallen!
@@ -13927,7 +13991,7 @@ export class ActShow {
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
     this.clearNpcs(); this.yard?.dispose(); this.yard = null;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null;
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; disposeAmbushHost(this.ambush); this.ambush = null;
     this.leaves?.dispose(); this.leaves = null;
     setStage(false);
     const def = hideoutScene({ time: opts.time, weather: opts.weather });
@@ -15812,7 +15876,9 @@ export class ActShow {
         if (e.k === 'reward') void this.reward(e.tier);
         // 吊桥放下后立刻清寻路缓存，让对岸敌人立即走桥过来
         if (e.k === 'bridge') this.wayMemo = new WeakMap();
+        if (e.k === 'ambush' && e.outcome === 'broken') onAmbushPieceBroken(this.ambush, e.ambushIdx, this.ambushCtx());
       }
+      if (this.ambush) stepAmbushHost(this.ambush, this.ambushCtx(), dt);
       if (this.darkness) this.darkness.updateFoes(this.foes);
       if (this.floodCanal) {
         const floodDt = this.floodCanal.rt.entryReveal && bladeBusy() ? 0 : dt;
