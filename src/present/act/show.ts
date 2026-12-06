@@ -193,6 +193,7 @@ import type { RouteId } from './regionDef';
 import { isBossRoom, afterBoss, nextAfterBoss, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { chapterState, currentTargetChapter, firstClearBonus, isGauntletUnlocked, markChapterCleared, type ChapterState, type RunMode } from './chapters';
 import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutTrailLockSolids, type HideoutTrail, type TrailWing } from './hideoutTrails';
+import { GROUND_FOG } from '../look/groundFog';
 import { Stations, type Station, type ShopSpecial } from './stations';
 import { Coins } from './coins';
 import { runBoard } from './runBoard';
@@ -2332,6 +2333,7 @@ export class ActShow {
     this.trailGlows.clear();
     for (const mist of this.trailMists.values()) mist.dispose();
     this.trailMists.clear();
+    GROUND_FOG.clearHero();
     const mistFogHex = this.stage.def.mood.fog;
     for (const t of HIDEOUT_TRAILS) {
       const st: ChapterState = t.mode === 'gauntlet'
@@ -6076,6 +6078,7 @@ export class ActShow {
     this.trailGlows.clear();
     for (const mist of this.trailMists.values()) mist.dispose();
     this.trailMists.clear();
+    GROUND_FOG.clearHero();
     this.trailUnlocked.clear();
     this.worldPlates?.hidePrefix('ht.');
   }
@@ -6089,6 +6092,8 @@ export class ActShow {
     for (const { glow, state } of this.trailGlows.values()) {
       glow.update(dt, state === 'active' ? 1.0 : 0.72);
     }
+    GROUND_FOG.setHero(h.pos.x, h.pos.y, h.pos.z, dt);
+    GROUND_FOG.update(dt);
     for (const mist of this.trailMists.values()) mist.update(dt);
 
     const inSouthValley = h.pos.z > 10.6;
