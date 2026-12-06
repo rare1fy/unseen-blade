@@ -200,6 +200,8 @@ export interface FixedPlan {
   establish?: EstablishKnot[];
   /** indoor room geometry, vents, lamps and openings in world coordinates (absent on outdoor maps) */
   indoor?: IndoorPlan;
+  /** per-map water visual switch (absent = legacy water, unchanged) */
+  waterLook?: 'natural';
   /** where the boss stands when it comes in */
   boss?: [number, number];
   stations?: [number, number];

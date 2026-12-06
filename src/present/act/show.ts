@@ -158,6 +158,7 @@ import { CAM } from '../engine/gfx';
 import { GRADE } from '../look/post';
 import { camSouthLimit, southFloorEdge, CAM_SOUTH } from './camBounds';
 import { setWaterWeather } from '../look/water';
+import { effectiveWaterLook, findNaturalRiverSpan, getWaterLookOverride, setWaterLookOverride, waterLevelAt, type EffectiveWaterLook } from '../asm/riverBankLogic';
 import { blood } from './blood';
 import { slashArc } from './slashArc';
 import { voxCrater, voxCrackStep, voxDustPlume, voxLightningBolt, voxRubbleBurst, voxShockDustRing } from './pixGroundFx';
@@ -506,7 +507,7 @@ export function roomDefinition(o: RoomIn) {
   const { def, report } = assemble(spec, REGISTRY);
   def.report = report;
   if (o.pack) def.pack = o.pack;
-  else if (dm?.kind === roomKind && !o.forceSpec && !o.viewSpec) def.pack = `map-${dm.id}-${spec.season}-${spec.exits?.length ?? 0}`;
+  else if (dm?.kind === roomKind && !o.forceSpec && !o.viewSpec && getWaterLookOverride() == null) def.pack = `map-${dm.id}-${spec.season}-${spec.exits?.length ?? 0}`;
   return { spec, big, layout, arena, report, k, def };
 }
 
@@ -5926,6 +5927,32 @@ export class ActShow {
       encounter: () => this.encounterDebug(),
       /** 水车麦渠放水状态 */
       flood: () => floodCanalDebug(this.floodCanal),
+      /** 水样板调试：读水体状态，或切换老水/新水与预设 */
+      water: (opts?: { look?: EffectiveWaterLook | null; preset?: string }) => {
+        const sp = this.arena?.shape;
+        const curId = sp?.fixed?.id ?? null;
+        if (opts && 'look' in opts && opts.look !== undefined) {
+          setWaterLookOverride(opts.look);
+          if (curId && sp?.fixed?.waterLook) {
+            this.forceMap = curId;
+            void Promise.resolve(this.buildRoom(false)).finally(() => { this.forceMap = null; });
+          }
+        }
+        const span = findNaturalRiverSpan(this.arena?.shape);
+        const look = effectiveWaterLook(this.arena?.shape);
+        return {
+          roomId: curId,
+          look,
+          defaultLook: sp?.fixed?.waterLook ?? 'old',
+          level: waterLevelAt(this.arena?.shape, 0, span ? (span.z0 + span.z1) * 0.5 : 0),
+          flowDir: span ? span.flowDir : null,
+          flowSpeed: span ? span.flowSpeed : 0,
+          obstacles: [],
+          tier: QUALITY.tier,
+          preset: null as string | null,
+          presets: [] as string[],
+        };
+      },
       /** 11-18 小刀转场: play the loading blade over the current view while a pretend load takes ms (it is drawn every frame in the web build too) */
       bladeBusy: () => bladeBusy(),
       /** the last frame-split room build: busy ms in its steps, wall ms, frames it spanned, steps, the longest single step (ms) */
@@ -9191,7 +9218,8 @@ export class ActShow {
       return;
     }
     // Deep water / poison mire / gully / molten / grain pit splash -> mild non-lethal 8 HP penalty (never kills!) + crisp blink back to takeoff shore!
-    const splashY = pitKind === 'molten' ? COPPER_Y : pitKind === 'grain' ? -0.35 : (pitKind === 'water' || pitKind === 'poison') ? -0.52 : -1.1;
+    const waterY = waterLevelAt(this.arena?.shape, p.x, p.z);
+    const splashY = pitKind === 'molten' ? COPPER_Y : pitKind === 'grain' ? -0.35 : pitKind === 'water' ? (effectiveWaterLook(this.arena?.shape) === 'natural' ? waterY : waterY + 0.04) : pitKind === 'poison' ? -0.52 : -1.1;
     const at = V3(p.x, splashY, p.z);
     if (pitKind === 'molten') {
       fxEmbers(at, 0xff7422, 16, { up: 1.8 }); fxFlare(at, 0xffaa44, 1.6, 0.35); cue('fire', 0.9);
@@ -12669,7 +12697,7 @@ export class ActShow {
       q.v.multiplyScalar(Math.exp(-dt * 3)); f.pos.addScaledVector(q.v, dt); q.vy -= 22 * dt; f.pos.y += q.vy * dt;
       const tip = Math.min(1.5, q.t * 4.2); f.a.body.rotation.x = tip;
       f.a.place(f.pos.clone(), f.yaw);
-      const floorY = q.kind === 'molten' ? COPPER_Y : (q.kind === 'water' || q.kind === 'poison') ? -0.56 : -1.4;
+      const floorY = q.kind === 'molten' ? COPPER_Y : q.kind === 'water' ? waterLevelAt(this.arena?.shape, f.pos.x, f.pos.z) : q.kind === 'poison' ? -0.56 : -1.4;
       if (q.kind === 'molten' && f.pos.y < floorY + 0.1 && !f.a.root.userData.splashed) {
         f.a.root.userData.splashed = true;
         const at = V3(f.pos.x, floorY, f.pos.z);
