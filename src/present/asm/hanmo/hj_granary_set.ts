@@ -1,5 +1,6 @@
 // 回字粮仓（hj_granary）室内布景模块（4A 占位气氛 + 4C 墙外台基院地小件 + 4D 室内木地板/粮窖/板仓/粮袋堆/木梯/掩体）。
 // 铁律：横平竖直的大块体素、两三阶结构色线、零逐格随机碎点、墙外所有物件严格 ≤ 15 格。
+import * as THREE from 'three';
 import { CELL } from '../../bestiary/kit';
 import { M } from '../../scenes/props';
 import type { Ctx, Mood } from '../../scenes/stage';
@@ -67,27 +68,33 @@ export function granaryPal() {
   };
 }
 
-/** 按室内 look 名称取占位气氛（占位，美术线会换） */
+/**
+ * 按室内 look 名称取气氛。
+ * 临时光，美术线接手后整段替换：
+ * - 关掉会投影的方向光（moonI = 0），压低补方向光（keyI < 0.3），消除室内柱影、台阶锯齿影与北门三角影；
+ * - 半球环境光压至原占位光约四成并偏冷，门外夜院压暗；
+ * - 由四盏吊灯自己的暖色点光充当室内主光，北门内侧另置一盏不闪的弱冷色月光补光。
+ */
 export function indoorMoodFor(look: string): Mood {
   void look;
   const nightBase = moodFor('night', 'winter', 'clear');
   return {
     ...nightBase,
     sky: false,
-    bg: 0x1e1614,
-    fog: 0x2a1d18,
-    fogD: 0.015,
-    earth: [0x2a2220, 0x2c2422, 0x261f1d],
+    bg: 0x06080d,
+    fog: 0x080b12,
+    fogD: 0.003,
+    earth: [0x0d1017, 0x10131b, 0x0b0d14],
     mistA: 0,
-    hemiSky: 0xb69c84,
-    hemiGround: 0x74584c,
-    hemiI: 1.55,
-    moon: 0xf2d0aa,
-    moonI: 1.25,
-    key: 0xffb878,
-    keyI: 2.6,
-    exposure: 1.28,
-    bloomT: 1.15,
+    hemiSky: 0x4d628c,
+    hemiGround: 0x151b26,
+    hemiI: 0.24,
+    moon: 0x8aa4cc,
+    moonI: 0,
+    key: 0x9aa8c4,
+    keyI: 0.08,
+    exposure: 1.18,
+    bloomT: 1.2,
   };
 }
 
@@ -213,6 +220,17 @@ export function buildGranaryFloorAndYard(c: Ctx, sp: ShapePlan, plan: ArenaPlan)
 
   // 4) 墙外零星小件（全部严格 ≤ 15 格，无一整片空白平板）
   buildExteriorYardProps(w, pX0, pX1, pZ0, pZ1, ox0, ox1, oz0, oz1, entX);
+
+  // 5) 临时光，美术线接手后整段替换：北门（moon: true）内侧一盏很弱的不闪冷色月光补光
+  const moonOpening = sp.fixed?.indoor?.openings.find(o => o.moon && o.side === 'north');
+  if (moonOpening && moonOpening.x0 != null && moonOpening.x1 != null) {
+    const mx = (moonOpening.x0 + moonOpening.x1) * 0.5;
+    const mz = sp.box.z0 + 1.6;
+    const moonFill = new THREE.PointLight(0x88b4ee, 4.2, 16.0, 1.4);
+    moonFill.name = 'granaryTempMoonFill';
+    moonFill.position.set(mx, 2.6, mz);
+    c.add(moonFill);
+  }
 }
 
 /** 矮粮袋堆辅助（宽 w×d，高 ≤ 10 格，严格横平竖直） */

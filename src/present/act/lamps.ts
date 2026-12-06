@@ -52,8 +52,10 @@ export interface HangingLamp {
 export type LampChangeListener = (i: number, lit: boolean) => void;
 
 const ARM_Y = 3.38;
-const LAMP_LIGHT_DIST = 8.5;
-const LAMP_LIGHT_INTENSITY = 3.8;
+// 临时光参数（美术线接手室内光照档后可整段替换）：强化吊灯点光使四盏灯成为室内主光，脚下暖亮、7m 外明显暗下
+const LAMP_LIGHT_DIST = 11.0;
+const LAMP_LIGHT_INTENSITY = 36.0;
+const LAMP_LIGHT_DECAY = 1.48;
 const SWING_DUR = 0.62;
 const SWING_MAX_RAD = (7.5 * Math.PI) / 180; // <= 8 deg
 
@@ -175,8 +177,8 @@ export class LampSystem {
       pivot.add(flame);
       group.add(pivot);
 
-      // 独立 PointLight（暖黄、照 8.5 m；置于火苗位，灭了强度置 0，不摘除节点）
-      const light = new THREE.PointLight(0xffb45a, LAMP_LIGHT_INTENSITY, LAMP_LIGHT_DIST, 1.6);
+      // 独立 PointLight（暖黄主光、照 8.8 m；置于火苗位，灭了强度置 0，不摘除节点）
+      const light = new THREE.PointLight(0xffae4a, LAMP_LIGHT_INTENSITY, LAMP_LIGHT_DIST, LAMP_LIGHT_DECAY);
       light.position.set(m.x, lampY + 0.20, m.z);
       group.add(light);
 
