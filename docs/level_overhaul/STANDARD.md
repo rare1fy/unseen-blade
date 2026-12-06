@@ -56,6 +56,12 @@
 | 出口 | 只能开在第 0 行、第 0 列、最后一列；出口没有高度（只能在地面层） | `mapShape()` |
 | 南缘前景上限 | 15 个 7 厘米格 | act-225 |
 | 镜头注视点离南墙 | 至少 7.0 米 | `CAM_SOUTH.keep`（美术分支） |
+| 室内檐口 / 屋脊高 | 3.50 米 / 7.50 米 | `indoorPlan.ts` / `indoorShell.ts` |
+| 室内南墙剖口高 | 2.38 米 | `indoorPlan.ts` / `SOUTH_WALL_H` |
+| 室内黑格判定距离 | 7.5 米（按 1.96 米地图格中心算） | `DARK_REACH`（`act/darkness.ts`） |
+| 室内吊灯挂高 | 3.0 米（灯体中心离地，需飞镖或跳斩） | `INDOOR_LAMP_Y`（`indoorPlan.ts` / `act/lamps.ts`） |
+
+地图图例补充：`L` = 室内可灭吊灯（脚下为可走地面，进 `FLOORISH` / `LOW_FLOOR`，解析为 `fixed.marks` 中 `kind: 'lamp'`）。
 
 四把刀的腾空距离（12-06 在平地实测，各三次取最远；落点离岸 0.58 米内会自动抓边上岸，所以实际能过的宽度再加半米左右）：
 
