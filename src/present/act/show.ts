@@ -15645,7 +15645,15 @@ export class ActShow {
         this.hud.on = true;
       }
     }
-    this.gates?.update(dt);
+    this.gates?.update(dt, this.entering.length ? (g) => {
+      const side = g.out[1] < 0 ? 'back' : g.out[0] < 0 ? 'left' : g.out[0] > 0 ? 'right' : '';
+      return this.entering.some(e => {
+        if (e.f.st === 'dead' || !e.rushGateId) return false;
+        if (e.rushGateId !== g.id && e.rushGateId !== side) return false;
+        const inwardDist = (e.f.pos.x - g.x) * (-g.out[0]) + (e.f.pos.z - g.z) * (-g.out[1]);
+        return inwardDist < 0.35;
+      });
+    } : undefined);
     if (this.pieces && this.hero) {
       if (this.pieces.lamps && this.hero.y >= 0.55 && (this.hero.st === 'plunge' || this.hero.st === 'acut' || this.hero.st === 'acutF')) {
         this.pieces.strike({ k: 'circle', x: this.hero.pos.x, z: this.hero.pos.z, r: 2.1 }, this.hero.y);

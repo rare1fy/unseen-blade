@@ -10,6 +10,13 @@ import { fxSmoke } from '../fx/fx';
 import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import type { ArenaPlan, Gate } from '../asm/arena';
+import {
+  createIndoorDoorState,
+  triggerIndoorDoorOpen,
+  stepIndoorDoor,
+  indoorDoorAngleRad,
+  type IndoorDoorState,
+} from './indoorDoorLogic';
 
 const GOLD = 0xffd27a;
 /** a barricade: three horizontal logs across the opening, two stakes holding them; built along x, centred, standing on y = 0 */
@@ -84,31 +91,100 @@ export class GateGlow {
   }
 }
 
+/** 室内非出口双扇竖木板门单扇体素件（深色木竖板 + 门框 + 两道横带 + 铁合页 + 一只铁门环；合页在 x = 0，面向屋里 +z） */
+function* indoorDoorLeafSteps(halfVox: number, side: 'left' | 'right') {
+  const vw = new VoxWorld(CELL);
+  const wood = 0x5c422c, woodD = 0x453120, post = 0x332317, iron = 0x3b3d42, ironL = 0x5c6068;
+  const x0 = side === 'left' ? -1 : -halfVox;
+  const x1 = side === 'left' ? halfVox - 1 : 0;
+  const y0 = 1, y1 = 35; // 门槛 y=0 上方起至门楣 y=36 下沿
+  // 竖木板主面（厚 2 格 z = -1..0）
+  vw.box(x0, y0, -1, x1, y1, 0, wood);
+  // 竖木板拼缝（每 5 格一道深缝）
+  for (let x = x0 + 4; x < x1; x += 5) {
+    vw.box(x, y0, -1, x, y1, 0, woodD);
+  }
+  // 四周深色门框边条
+  vw.box(x0, y0, -1, x1, y0 + 1, 0, post);
+  vw.box(x0, y1 - 1, -1, x1, y1, 0, post);
+  vw.box(x0, y0, -1, x0, y1, 0, post);
+  vw.box(x1, y0, -1, x1, y1, 0, post);
+  // 两道横木带（凸出 1 格至 z = 1，横平竖直）
+  for (const by of [8, 25]) {
+    vw.box(x0, by, -1, x1, by + 2, 1, post);
+    vw.box(x0 + 1, by + 1, 1, x1 - 1, by + 1, 1, woodD);
+  }
+  // 靠合页侧两处铁合页
+  const hx0 = side === 'left' ? 0 : -3;
+  const hx1 = side === 'left' ? 2 : -1;
+  for (const by of [8, 25]) {
+    vw.box(hx0, by, -1, hx1, by + 2, 1, iron);
+    vw.box(hx0, by + 1, 1, hx1, by + 1, 1, ironL);
+  }
+  // 靠门缝侧一只铁门环（外框 + 铁座，屋里一面立体凸出）
+  const rx = side === 'left' ? halfVox - 4 : -halfVox + 3;
+  vw.box(rx - 1, 18, 1, rx + 1, 19, 1, ironL); // 门环铁座
+  vw.box(rx - 1, 15, 1, rx + 1, 15, 1, iron);  // 环底
+  vw.box(rx - 1, 16, 1, rx - 1, 17, 1, iron);  // 环左
+  vw.box(rx + 1, 16, 1, rx + 1, 17, 1, iron);  // 环右
+  const g = new THREE.Group();
+  for (const m of yield* vw.buildSteps({ rim: 0.25, edge: 0.16, ground: false })) {
+    if (m.name === 'shadowTile') { m.geometry.dispose(); continue; }
+    g.add(m);
+  }
+  return g;
+}
+
 interface Item { g: Gate; pivot: THREE.Group; fallT: number; fallDir?: number; curtain: THREE.Mesh; ripple: THREE.Mesh; spill: THREE.Mesh; inward: THREE.Vector3; centre: THREE.Vector3 }
-interface ClosedBar { g: Gate; pivot: THREE.Group; fallT: number; centre: THREE.Vector3 }
+interface ClosedDoor {
+  g: Gate;
+  side: string;
+  root: THREE.Group;
+  leftPivot: THREE.Group;
+  rightPivot: THREE.Group;
+  state: IndoorDoorState;
+  centre: THREE.Vector3;
+  inward: THREE.Vector3;
+}
 export class Gates {
-  root = new THREE.Group(); items: Item[] = []; private closedBars: ClosedBar[] = []; private t = 0; private opened = false; private openT = 0;
+  root = new THREE.Group(); items: Item[] = []; closedDoors: ClosedDoor[] = []; private t = 0; private opened = false; private openT = 0;
   constructor(parent: THREE.Object3D, plan?: ArenaPlan) {
     parent.add(this.root);
     if (plan) finishBuild(this.buildSteps(plan));
   }
   *buildSteps(plan: ArenaPlan) {
     const midOff = plan.wall.gap + plan.wall.thick / 2;
+    const sideOf = (g: Gate) => (g.out[1] < 0 ? 'back' : g.out[0] < 0 ? 'left' : g.out[0] > 0 ? 'right' : '');
     for (const g of plan.gates) {
       if (!g.open) {
-        // 室内图不通往下一间的门洞也立一扇可被敌人撞开的木栅，但不放出口金幕、清场后也不亮
+        // B2: 室内图不通往下一间的门洞改用向屋里对开的两扇竖木板门（平时关、有人进撞开、进完自动合上、清场不亮金幕）
         if (!plan.shape?.fixed?.indoor) continue;
-        const centre = V3(g.x + g.out[0] * midOff, 0, g.z + g.out[1] * midOff);
-        const yaw = g.along === 'x' ? 0 : Math.PI / 2;
-        const pivot = new THREE.Group(), bar = yield* barricadeSteps(g.w);
-        pivot.position.copy(centre).addScaledVector(V3(g.out[0], 0, g.out[1]), 0.12);
-        pivot.rotation.order = 'YXZ';
-        pivot.rotation.y = yaw;
-        const lo = g.along === 'x' ? g.out[1] : g.out[0];
-        bar.position.z = -lo * 0.12;
-        pivot.add(bar);
-        this.root.add(pivot);
-        this.closedBars.push({ g, pivot, fallT: -1, centre });
+        const inward = V3(-g.out[0], 0, -g.out[1]);
+        const centre = V3(g.x, 0, g.z);
+        const halfVox = Math.max(8, Math.round(g.w / CELL / 2));
+        const halfW = halfVox * CELL;
+        const doorRoot = new THREE.Group();
+        doorRoot.position.copy(centre);
+        // 本地 +Z 指向屋里 inward，本地 X 沿门洞宽度方向
+        doorRoot.rotation.y = Math.atan2(inward.x, inward.z);
+        const leftPivot = new THREE.Group();
+        leftPivot.position.set(-halfW, 0, -CELL);
+        leftPivot.add(yield* indoorDoorLeafSteps(halfVox, 'left'));
+        const rightPivot = new THREE.Group();
+        rightPivot.position.set(halfW, 0, -CELL);
+        rightPivot.add(yield* indoorDoorLeafSteps(halfVox, 'right'));
+        doorRoot.add(leftPivot, rightPivot);
+        this.root.add(doorRoot);
+        this.closedDoors.push({
+          g,
+          side: sideOf(g),
+          root: doorRoot,
+          leftPivot,
+          rightPivot,
+          state: createIndoorDoorState(),
+          centre,
+          inward,
+        });
         continue;
       }
       // the gate's centre on the wall's centre line; inward = toward the room
@@ -152,25 +228,31 @@ export class Gates {
       cue('impact', 0.32);
       return;
     }
-    const cb = this.closedBars.find(q => q.g.id === id) ?? this.closedBars.find(q => sideOf(q.g) === id);
-    if (!cb || cb.fallT > -1) return;
-    cb.fallT = 0;
-    cue('impact', 0.32);
+    const cd = this.closedDoors.find(q => q.g.id === id) ?? this.closedDoors.find(q => q.side === id);
+    if (!cd) return;
+    if (triggerIndoorDoorOpen(cd.state)) {
+      cue('impact', 0.42);
+      shake(0.03);
+      for (let s = -1; s <= 1; s++) {
+        fxSmoke(
+          cd.centre.clone().addScaledVector(cd.inward, 0.35).add(V3(cd.g.along === 'x' ? s * cd.g.w * 0.28 : 0, 0.22, cd.g.along === 'z' ? s * cd.g.w * 0.28 : 0)),
+          0x9a8a72,
+          3,
+          { r: 0.38, spd: 1.35, up: 0.38, s: 0.36, life: 0.65 },
+        );
+      }
+    }
   }
-  update(dt: number) {
+  update(dt: number, hasPendingEntrant?: (g: Gate) => boolean) {
     this.t += dt; if (this.opened) this.openT += dt;
-    for (const cb of this.closedBars) {
-      if (cb.fallT < 0 || cb.fallT >= 1) continue;
-      const p = cb.fallT; cb.fallT += dt;
-      const dur = 0.34;
-      const k = Math.min(1, cb.fallT / dur);
-      const ang = (Math.PI / 2) * k * k - (k >= 1 ? Math.sin(Math.min(1, (cb.fallT - dur) / 0.18) * Math.PI) * 0.05 : 0);
-      const lo = cb.g.along === 'x' ? cb.g.out[1] : cb.g.out[0];
-      cb.pivot.rotation.x = -lo * ang;
-      if (p < dur && cb.fallT >= dur) {
-        const out = V3(-cb.g.out[0], 0, -cb.g.out[1]);
-        for (let s = -1; s <= 1; s++) fxSmoke(cb.centre.clone().addScaledVector(out, 0.8).add(V3(cb.g.along === 'x' ? s * cb.g.w * 0.35 : 0, 0.2, cb.g.along === 'z' ? s * cb.g.w * 0.35 : 0)), 0x9a8a72, 3, { r: 0.4, spd: 1.4, up: 0.4, s: 0.4, life: 0.7 });
-        shake(0.04); cue('impact', 0.45);
+    for (const cd of this.closedDoors) {
+      const pending = hasPendingEntrant ? hasPendingEntrant(cd.g) : false;
+      const res = stepIndoorDoor(cd.state, dt, pending);
+      const ang = indoorDoorAngleRad(cd.state);
+      cd.leftPivot.rotation.y = -ang;
+      cd.rightPivot.rotation.y = ang;
+      if (res.justClosed) {
+        cue('hollow', 0.52);
       }
     }
     for (const it of this.items) {
@@ -208,6 +290,17 @@ export class Gates {
   targets() { return this.items.map(it => it.centre.clone().addScaledVector(V3(it.g.out[0], 0, it.g.out[1]), 1.2)); }
   dispose() {
     for (const it of this.items) for (const m of [it.curtain, it.ripple, it.spill]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
-    this.root.parent?.remove(this.root); this.items = []; this.closedBars = [];
+    for (const cd of this.closedDoors) {
+      cd.root.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry?.dispose();
+          const mat = m.material;
+          if (Array.isArray(mat)) mat.forEach(x => x.dispose());
+          else mat?.dispose();
+        }
+      });
+    }
+    this.root.parent?.remove(this.root); this.items = []; this.closedDoors = [];
   }
 }
