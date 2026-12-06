@@ -1668,7 +1668,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, 'idle_omen', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-1.4, 0, 0.8), updraft: 0.6 * quake, gustAmp: 0.30 },
+      clothEnv: { wind: V3(-0.85, 0, 0.45), updraft: 0.25 * quake, gustAmp: 0.22 },
     });
     return;
   }
@@ -1702,7 +1702,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, preRoof ? 'idle_liftoff_a' : 'idle_liftoff_b', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-2.0, 0, 1.4), updraft: 2.2, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.05, 0, 0.60), updraft: 0.85, gustAmp: 0.25 },
     });
     return;
   }
@@ -1714,7 +1714,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     applyBreathOverlay(pose, shiftT, { period: 2.3, amp: 0.9, sway: 0.35, deckShake: 0.026 });
     ctrl.apply(a, 'idle_lurch', pose, shiftT, {
       blendDur: 0.08,
-      clothEnv: { wind: V3(-2.2, 0, 1.5), updraft: 3.0, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.10, 0, 0.65), updraft: 1.05, gustAmp: 0.26 },
     });
     return;
   }
@@ -1747,7 +1747,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, 'idle_beat2', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-2.6, 0, 0.6), updraft: 3.4, gustAmp: 0.32 },
+      clothEnv: { wind: V3(-1.20, 0, 0.30), updraft: 1.15, gustAmp: 0.25 },
     });
     return;
   }
@@ -1780,7 +1780,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, 'idle_cloud', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-2.4, 0, 1.4), updraft: 3.6, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.15, 0, 0.60), updraft: 1.25, gustAmp: 0.26 },
     });
     return;
   }
@@ -1812,7 +1812,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
     });
     ctrl.apply(a, 'idle_standoff', pose, shiftT, {
       blendDur: 0.09,
-      clothEnv: { wind: V3(-2.4, 0.1, 1.5), updraft: 1.8 * (1 - settle), gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.15, 0.04, 0.60), updraft: 0.65 * (1 - settle), gustAmp: 0.26 },
     });
     return;
   }
@@ -1848,7 +1848,7 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number, ctrl: CineActorCont
   ctrl.apply(a, 'idle_hold', pose, shiftT, {
     blendDur: 0.10,
     exitWeight,
-    clothEnv: { wind: V3(-2.6, 0.15, 1.2), updraft: 0.35, gustAmp: 0.38 },
+    clothEnv: { wind: V3(-0.72, 0.02, 0.28), updraft: 0.12, gustAmp: 0.26 },
   });
 }
 
@@ -1893,11 +1893,11 @@ const BOSS_ROAR1_TRACK: CineTrack = {
           neck: [-0.18, 0.06, 0],
           head: [-0.34, 0.08, 0],
           jaw: [0.04, 0, 0],
-          shL: [0, 0, 0.08],
-          shR: [0, 0, -0.08],
-          armL: [-1.12, 0.22, 0.42],
+          shL: [0, 0.06, -0.04],
+          shR: [0, -0.06, 0.04],
+          armL: [-1.12, 0.18, 0.36],
           foreL: [-1.05, 0, 0],
-          armR: [-1.75, 0.14, -0.34],
+          armR: [-1.75, 0.14, -0.32],
           foreR: [-0.46, 0, 0],
           weapon: [-0.28, 0, 0.10],
         },
@@ -1917,11 +1917,11 @@ const BOSS_ROAR1_TRACK: CineTrack = {
           neck: [-0.14, -0.04, 0],
           head: [-0.24, -0.06, 0],
           jaw: [0.44, 0, 0],
-          shL: [-0.08, 0, 0.14],
-          shR: [-0.08, 0, -0.14],
-          armL: [-1.58, -0.26, 0.64],
+          shL: [-0.08, 0.12, -0.08],
+          shR: [-0.08, -0.12, 0.08],
+          armL: [-1.56, -0.04, 0.44],
           foreL: [-0.46, 0, 0],
-          armR: [-2.74, 0.10, -0.30],
+          armR: [-2.70, 0.10, -0.32],
           foreR: [-0.18, 0, 0],
           weapon: [0.16, 0, -0.08],
         },
@@ -1940,11 +1940,11 @@ const BOSS_ROAR1_TRACK: CineTrack = {
           neck: [-0.14, -0.02, 0],
           head: [-0.22, -0.04, 0],
           jaw: [0.34, 0, 0],
-          shL: [-0.04, 0, 0.08],
-          shR: [-0.04, 0, -0.08],
-          armL: [-1.46, -0.20, 0.56],
+          shL: [-0.04, 0.08, -0.06],
+          shR: [-0.04, -0.08, 0.06],
+          armL: [-1.46, -0.04, 0.42],
           foreL: [-0.52, 0, 0],
-          armR: [-2.64, 0.12, -0.28],
+          armR: [-2.62, 0.12, -0.30],
           foreR: [-0.22, 0, 0],
           weapon: [0.08, 0, -0.04],
         },
@@ -1963,7 +1963,7 @@ const BOSS_ROAR1_TRACK: CineTrack = {
           neck: [-0.10, 0.06, 0],
           head: [-0.16, 0.08, 0],
           jaw: [0.06, 0, 0],
-          armL: [-1.36, -0.14, 0.48],
+          armL: [-1.36, -0.06, 0.40],
           foreL: [-0.62, 0, 0],
           armR: [-2.58, 0.12, -0.28],
           foreR: [-0.24, 0, 0],
@@ -1991,7 +1991,8 @@ const BOSS_SLAM_TRACK: CineTrack = {
           neck: [-0.12, 0.14, 0],
           head: [-0.20, 0.16, 0],
           jaw: [0.10, 0, 0],
-          armL: [-1.52, -0.18, 0.48],
+          shL: [-0.04, 0.08, -0.06],
+          armL: [-1.52, -0.06, 0.40],
           foreL: [-0.66, 0, 0],
           armR: [-2.88, 0.18, -0.32],
           foreR: [-0.22, 0, 0],
@@ -2013,7 +2014,8 @@ const BOSS_SLAM_TRACK: CineTrack = {
           neck: [0.06, -0.14, 0],
           head: [0.12, -0.14, 0],
           jaw: [0.24, 0, 0],
-          armL: [-0.62, -0.12, 0.56],
+          shL: [-0.06, 0.08, -0.08],
+          armL: [-0.66, -0.02, 0.42],
           foreL: [-0.74, 0, 0],
           armR: [-0.36, 0.06, -0.16],
           foreR: [-0.58, 0, 0],
@@ -2061,9 +2063,11 @@ const BOSS_SWEEP_TRACK: CineTrack = {
           chest: [0.10, -0.44, 0],
           neck: [-0.06, 0.28, 0],
           head: [-0.10, 0.32, 0],
-          armL: [-1.22, -0.52, 0.56],
+          shL: [-0.06, 0.06, -0.08],
+          shR: [-0.06, -0.10, 0.10],
+          armL: [-1.22, -0.22, 0.42],
           foreL: [-0.52, 0, 0],
-          armR: [-1.72, -0.64, -0.68],
+          armR: [-1.68, -0.34, -0.44],
           foreR: [-0.38, 0, 0],
           weapon: [-0.28, 0, -0.26],
         },
@@ -2082,9 +2086,10 @@ const BOSS_SWEEP_TRACK: CineTrack = {
           neck: [-0.08, -0.24, 0],
           head: [-0.12, -0.28, 0],
           jaw: [0.22, 0, 0],
-          armL: [-1.42, 0.68, 0.66],
+          shL: [-0.06, 0.10, -0.08],
+          armL: [-1.42, 0.46, 0.44],
           foreL: [-0.34, 0, 0],
-          armR: [-1.54, 0.58, -0.38],
+          armR: [-1.54, 0.48, -0.36],
           foreR: [-0.26, 0, 0],
           weapon: [0.32, 0, 0.24],
         },
@@ -2103,9 +2108,10 @@ const BOSS_SWEEP_TRACK: CineTrack = {
           neck: [-0.08, -0.26, 0],
           head: [-0.12, -0.30, 0],
           jaw: [0.12, 0, 0],
-          armL: [-1.36, 0.72, 0.62],
+          shL: [-0.06, 0.10, -0.08],
+          armL: [-1.36, 0.48, 0.42],
           foreL: [-0.38, 0, 0],
-          armR: [-1.62, 0.66, -0.34],
+          armR: [-1.62, 0.52, -0.34],
           foreR: [-0.30, 0, 0],
           weapon: [0.36, 0, 0.20],
         },
@@ -2152,9 +2158,9 @@ const BOSS_SUMMON_TRACK: CineTrack = {
           chest: [-0.12, -0.20, 0],
           neck: [-0.12, 0.10, 0],
           head: [-0.22, 0.12, 0],
-          armL: [-1.42, 0.24, 0.42],
+          armL: [-1.42, 0.24, 0.38],
           foreL: [-0.74, 0, 0],
-          armR: [-2.35, 0.38, -0.48],
+          armR: [-2.35, 0.28, -0.38],
           foreR: [-0.36, 0, 0],
           weapon: [-0.32, 0, -0.28],
         },
@@ -2288,12 +2294,13 @@ const BOSS_SHOCK_TRACK: CineTrack = {
           neck: [-0.20, 0.18, 0],
           head: [-0.42, 0.26, 0.06],
           jaw: [0.34, 0, 0],
-          // Left arm flies up to shield eyes from blinding split lightning; halberd dips off-guard!
-          armL: [-2.18, 0.44, 0.28],
+          // Left arm flies up to shield eyes from blinding split lightning; halberd dips off-guard with shoulder tucked flush!
+          shR: [-0.08, -0.10, 0.10],
+          armL: [-2.18, 0.40, 0.28],
           foreL: [-1.62, 0, 0],
-          armR: [-0.72, -0.24, -0.68],
+          armR: [-0.78, -0.12, -0.44],
           foreR: [-0.46, 0, 0],
-          weapon: [0.34, 0, -0.22],
+          weapon: [0.42, 0, -0.28],
         },
       },
     },
@@ -2363,11 +2370,11 @@ const BOSS_ROAR2_TRACK: CineTrack = {
           neck: [-0.18, 0.06, 0],
           head: [-0.36, 0.08, 0],
           jaw: [0.06, 0, 0],
-          shL: [0, 0, 0.10],
-          shR: [0, 0, -0.10],
-          armL: [-1.92, -0.12, 0.44],
+          shL: [0, 0.06, -0.06],
+          shR: [0, -0.06, 0.06],
+          armL: [-1.92, -0.04, 0.38],
           foreL: [-0.52, 0, 0],
-          armR: [-2.42, 0.24, -0.38],
+          armR: [-2.42, 0.20, -0.34],
           foreR: [-0.28, 0, 0],
           weapon: [-0.26, 0, 0.16],
         },
@@ -2387,11 +2394,11 @@ const BOSS_ROAR2_TRACK: CineTrack = {
           neck: [-0.14, -0.04, 0],
           head: [-0.26, -0.04, 0],
           jaw: [0.46, 0, 0],
-          shL: [-0.08, 0, 0.16],
-          shR: [-0.08, 0, -0.16],
-          armL: [-2.52, -0.18, 0.50],
+          shL: [-0.08, 0.10, -0.08],
+          shR: [-0.08, -0.10, 0.08],
+          armL: [-2.52, -0.06, 0.40],
           foreL: [-0.28, 0, 0],
-          armR: [-2.86, 0.10, -0.28],
+          armR: [-2.84, 0.10, -0.28],
           foreR: [-0.16, 0, 0],
           weapon: [0.14, 0, -0.06],
         },
@@ -2474,7 +2481,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.3, amp: 1.2 });
     ctrl.apply(a, 'boss_shock', pose, shiftT, {
       blendDur: 0.05,
-      clothEnv: { wind: V3(-2.4, 0.2, 2.0), updraft: 2.4, gustAmp: 0.36 },
+      clothEnv: { wind: V3(-1.15, 0.08, 0.75), updraft: 0.90, gustAmp: 0.28 },
     });
     return;
   }
@@ -2492,7 +2499,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.6, amp: 1.3 });
     ctrl.apply(a, 'boss_roar1', pose, shiftT, {
       blendDur: 0.08,
-      clothEnv: { wind: V3(-1.4, 0, 1.0), updraft: 0.4, gustAmp: 0.30 },
+      clothEnv: { wind: V3(-0.85, 0, 0.48), updraft: 0.20, gustAmp: 0.24 },
     });
     return;
   }
@@ -2502,7 +2509,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.8, amp: 0.8 });
     ctrl.apply(a, 'boss_slam', pose, shiftT, {
       blendDur: 0.06,
-      clothEnv: { wind: V3(-1.6, 0, 1.2), updraft: 0.8, gustAmp: 0.32 },
+      clothEnv: { wind: V3(-0.95, 0, 0.55), updraft: 0.35, gustAmp: 0.25 },
     });
     return;
   }
@@ -2534,7 +2541,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 2.1, amp: 1.25, sway: 0.52, deckShake: 0.020 });
     ctrl.apply(a, 'boss_channel', pose, shiftT, {
       blendDur: 0.10,
-      clothEnv: { wind: V3(-2.0, 0, 1.4), updraft: shiftT > 2.4 ? 2.8 : 1.0, gustAmp: 0.36 },
+      clothEnv: { wind: V3(-1.05, 0, 0.60), updraft: shiftT > 2.4 ? 1.05 : 0.40, gustAmp: 0.28 },
     });
     return;
   }
@@ -2544,7 +2551,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.8, amp: 1.1, deckShake: 0.018 });
     ctrl.apply(a, 'boss_sweep', pose, shiftT, {
       blendDur: 0.07,
-      clothEnv: { wind: V3(-2.6, 0, 1.2), updraft: 3.0, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.20, 0, 0.55), updraft: 1.10, gustAmp: 0.26 },
     });
     return;
   }
@@ -2554,7 +2561,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
     applyBreathOverlay(pose, shiftT, { period: 1.9, amp: 1.1, deckShake: 0.018 });
     ctrl.apply(a, 'boss_summon', pose, shiftT, {
       blendDur: 0.08,
-      clothEnv: { wind: V3(-2.4, 0, 1.5), updraft: 3.2, gustAmp: 0.34 },
+      clothEnv: { wind: V3(-1.15, 0, 0.62), updraft: 1.15, gustAmp: 0.26 },
     });
     return;
   }
@@ -2574,7 +2581,7 @@ function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0,
   ctrl.apply(a, 'boss_roar2', pose, shiftT, {
     blendDur: 0.08,
     exitWeight,
-    clothEnv: { wind: V3(-2.4, 0.1, 1.4), updraft: 1.4 * Math.max(0, 1 - r2T / 1.2), gustAmp: 0.34 },
+    clothEnv: { wind: V3(-1.10, 0.04, 0.58), updraft: 0.55 * Math.max(0, 1 - r2T / 1.2), gustAmp: 0.26 },
   });
 }
 

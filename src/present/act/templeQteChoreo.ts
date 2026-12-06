@@ -830,14 +830,16 @@ const BOSS_STAGGER_TRACK: CineTrack = {
         ground: { hipDrop: 0.12, hipZ: 0.0, footLZ: 0.18, footRZ: -0.16, splayL: 0.18, splayR: -0.18 },
         rot: {
           hips: [0, 0.18, 0],
-          spine: [-0.34, 0.26, -0.06],
-          chest: [-0.30, 0.42, 0],
+          spine: [-0.34, 0.28, -0.06],
+          chest: [-0.30, 0.44, 0],
           neck: [-0.10, -0.12, 0],
           head: [-0.12, -0.14, 0],
           jaw: [0.18, 0, 0],
-          armL: [-1.45, -0.18, 0.44],
+          shL: [-0.04, 0.08, -0.06],
+          shR: [-0.04, -0.08, 0.06],
+          armL: [-1.38, -0.04, 0.40],
           foreL: [-0.42, 0, 0],
-          armR: [-2.25, 0.12, -0.28],
+          armR: [-2.18, 0.10, -0.28],
           foreR: [-0.26, 0, 0],
           weapon: [0.05, 0, 0],
         },
@@ -852,18 +854,20 @@ const BOSS_STAGGER_TRACK: CineTrack = {
         bodyRot: [-0.08, 0, -0.06],
         ground: { hipDrop: 0.18, hipZ: -0.08, footLZ: 0.24, footRZ: -0.14, liftR: 0.18, toeR: 0.22, splayL: 0.20, splayR: -0.20 },
         rot: {
-          // Step 1 back: right foot lifts off ground, head snaps back, halberd wrenches wide off-axis!
-          hips: [0, 0.28, 0],
-          spine: [-0.48, 0.34, -0.08],
-          chest: [-0.32, 0.46, 0],
-          neck: [-0.22, -0.16, 0],
-          head: [-0.42, -0.26, -0.08],
-          jaw: [0.36, 0, 0],
-          armL: [-1.18, -0.34, 0.88],
-          foreL: [-0.72, 0, 0],
-          armR: [-1.05, 0.46, -0.96],
-          foreR: [-0.62, 0, 0],
-          weapon: [0.42, 0, -0.36],
+          // Step 1 back: right foot lifts off ground, head snaps back; torso twist + elbow extension carry full stagger power while shoulders stay 100% sealed!
+          hips: [0, 0.30, 0],
+          spine: [-0.50, 0.42, -0.08],
+          chest: [-0.34, 0.56, 0],
+          neck: [-0.22, -0.18, 0],
+          head: [-0.42, -0.28, -0.08],
+          jaw: [0.38, 0, 0],
+          shL: [-0.10, 0.18, -0.14],
+          shR: [-0.10, -0.16, 0.14],
+          armL: [-1.18, 0.04, 0.46],
+          foreL: [-0.52, 0, 0],
+          armR: [-1.08, 0.22, -0.48],
+          foreR: [-0.54, 0, 0],
+          weapon: [0.54, 0, -0.44],
         },
       },
     },
@@ -876,18 +880,20 @@ const BOSS_STAGGER_TRACK: CineTrack = {
         bodyRot: [0.04, 0, 0.05],
         ground: { hipDrop: 0.28, hipZ: -0.06, footLZ: 0.20, footRZ: -0.38, liftL: 0.14, splayL: 0.22, splayR: -0.22 },
         rot: {
-          // Step 2 back: left foot scrambles back while right leg catches weight & starts buckling!
-          hips: [0, 0.14, 0],
-          spine: [0.16, 0.22, 0.04],
-          chest: [0.10, 0.26, 0],
-          neck: [-0.08, -0.12, 0],
-          head: [-0.14, -0.16, 0.06],
+          // Step 2 back: left foot scrambles back while right leg catches weight & starts buckling; shoulders tucked flush to torso!
+          hips: [0, 0.16, 0],
+          spine: [0.16, 0.28, 0.04],
+          chest: [0.10, 0.34, 0],
+          neck: [-0.08, -0.14, 0],
+          head: [-0.14, -0.18, 0.06],
           jaw: [0.28, 0, 0],
-          armL: [-0.92, -0.28, 0.72],
-          foreL: [-0.88, 0, 0],
-          armR: [-0.58, 0.42, -0.82],
-          foreR: [-0.74, 0, 0],
-          weapon: [0.58, 0, -0.24],
+          shL: [-0.08, 0.14, -0.12],
+          shR: [-0.08, -0.12, 0.12],
+          armL: [-0.94, 0.04, 0.44],
+          foreL: [-0.74, 0, 0],
+          armR: [-0.62, 0.20, -0.46],
+          foreR: [-0.68, 0, 0],
+          weapon: [0.64, 0, -0.32],
         },
       },
     },
@@ -907,9 +913,11 @@ const BOSS_STAGGER_TRACK: CineTrack = {
           neck: [0.08, -0.10, 0],
           head: [0.18, -0.12, 0.04],
           jaw: [0.22, 0, 0],
-          armL: [-0.86, 0.22, 0.48],
+          shL: [-0.04, 0.06, -0.06],
+          shR: [-0.04, -0.06, 0.06],
+          armL: [-0.86, 0.20, 0.40],
           foreL: [-0.62, 0, 0],
-          armR: [-0.52, 0.24, -0.46],
+          armR: [-0.54, 0.22, -0.40],
           foreR: [-0.68, 0, 0],
           weapon: [0.48, 0, -0.10],
         },
@@ -1191,17 +1199,17 @@ const HERO_JUMP_TRACK: CineTrack = {
       t: 0.73,
       tension: 0.40,
       pose: {
-        bodyRot: [0.04, 0, 0],
-        ground: { hipDrop: 0.14, hipZ: 0.04, footLZ: 0.28, footRZ: -0.16, liftR: 0.10, toeR: 0.18, splayL: 0.14, splayR: -0.14 },
+        bodyRot: [0.02, 0, 0],
+        ground: { hipDrop: 0.12, hipZ: 0.04, footLZ: 0.28, footRZ: -0.16, liftR: 0.10, toeR: 0.18, splayL: 0.14, splayR: -0.14 },
         rot: {
           hips: [0, -0.14, 0],
-          spine: [0.22, -0.06, 0],
-          chest: [0.08, -0.04, 0],
-          neck: [-0.04, 0.04, 0],
-          head: [-0.04, 0.04, 0],
-          armL: [-0.94, -0.16, 0.44],
+          spine: [0.20, -0.06, 0],
+          chest: [0.06, -0.04, 0],
+          neck: [-0.12, 0.04, 0],
+          head: [-0.14, 0.04, 0],
+          armL: [-0.90, -0.16, 0.44],
           foreL: [-0.46, 0, 0],
-          armR: [0.44, 0.14, -0.52],
+          armR: [0.44, 0.14, -0.50],
           foreR: [-0.38, 0, 0],
         },
         bladeAim: [-0.34, -1.62, 0.04],
@@ -1211,18 +1219,19 @@ const HERO_JUMP_TRACK: CineTrack = {
       t: 0.83,
       tension: 0.30,
       pose: {
-        bodyRot: [0.06, 0, 0],
-        ground: { hipDrop: 0.36, hipZ: 0.02, footLZ: 0.28, footRZ: -0.24, splayL: 0.16, splayR: -0.16 },
+        bodyRot: [0.03, 0, 0],
+        // Athletic landing absorption (~33% shallower hipDrop than 0.36) with clear knee bend, forward lean & balance arm, while head stays level so chin & red blindfold remain readable under the brim!
+        ground: { hipDrop: 0.24, hipZ: 0.03, footLZ: 0.28, footRZ: -0.24, splayL: 0.16, splayR: -0.16 },
         rot: {
-          hips: [0, -0.22, 0],
-          spine: [0.48, -0.14, 0],
-          chest: [0.18, -0.10, 0],
-          neck: [-0.14, 0.10, 0],
-          head: [-0.14, 0.12, 0],
-          armL: [-0.88, -0.22, 0.26],
-          foreL: [-0.32, 0, 0],
-          armR: [0.64, 0.18, -0.38],
-          foreR: [-0.44, 0, 0],
+          hips: [0, -0.20, 0],
+          spine: [0.34, -0.14, 0],
+          chest: [0.11, -0.10, 0],
+          neck: [-0.22, 0.10, 0],
+          head: [-0.26, 0.12, 0],
+          armL: [-0.84, -0.18, 0.40],
+          foreL: [-0.38, 0, 0],
+          armR: [0.58, 0.16, -0.36],
+          foreR: [-0.42, 0, 0],
         },
         bladeAim: [-0.42, -1.85, 0.0],
       },
@@ -1231,13 +1240,14 @@ const HERO_JUMP_TRACK: CineTrack = {
       t: 0.93,
       tension: 0.35,
       pose: {
-        ground: { hipDrop: 0.11, hipZ: 0.0, footLZ: 0.22, footRZ: -0.20, splayL: 0.13, splayR: -0.13 },
+        // Rise wave: hips lead upward first -> chest follows -> head stays poised with chin & red blindfold clearly visible!
+        ground: { hipDrop: 0.12, hipZ: 0.0, footLZ: 0.22, footRZ: -0.20, splayL: 0.13, splayR: -0.13 },
         rot: {
           hips: [0, -0.14, 0],
-          spine: [0.16, -0.06, 0],
-          chest: [0.06, -0.06, 0],
-          neck: [-0.08, 0.06, 0],
-          head: [-0.10, 0.08, 0],
+          spine: [0.20, -0.07, 0],
+          chest: [0.08, -0.06, 0],
+          neck: [-0.15, 0.06, 0],
+          head: [-0.17, 0.08, 0],
           armL: [-0.52, -0.18, 0.28],
           foreL: [-0.78, 0, 0],
           armR: [0.36, 0.14, -0.34],
@@ -1590,7 +1600,7 @@ export class TempleQteChoreo {
     const yaw = Math.atan2(to.x - start.x, to.z - start.z);
 
     this.heroAction = { kind: 'dash', age: 0, dur: 0.34, from: start.clone(), to: to.clone(), yaw, nextGhostT: 0.065, brakeKicked: false };
-    this.heroCtrl.cloth.kick(-dx * 3.2, -0.4, -dz * 3.2);
+    this.heroCtrl.cloth.kick(-dx * 1.5, -0.25, -dz * 1.5);
     // Exact same dash visual language as normal combat (hero.ts: fxAfterimage + dustBlocks, zero fake cyan tables or dotted lines!)
     fxAfterimage(start.clone(), 1.85, 0x5a6aa8, { life: 0.24, w: 0.50, glow: 0.30 });
     dustBlocks(start.clone(), 6, V3(-dx, 0, -dz));
@@ -1700,7 +1710,7 @@ export class TempleQteChoreo {
     this.beat3SplitT = 0.001;
     this.beat3GroundSparksFired = false;
     this.heroAction = { kind: 'cleave', age: 0, dur: 0.64, at: at.clone(), prevRoot: null, prevTip: null, arcFired: false };
-    this.heroCtrl.cloth.kick(0, -1.8, 2.2);
+    this.heroCtrl.cloth.kick(-1.5, -1.6, 2.4);
 
     // Crisp camera-facing upward katana slashArc ONLY (clean continuous crescent right across the bolt apex, zero stray vertical cubes!)
     slashArc.scaledArc({
@@ -1861,8 +1871,8 @@ export class TempleQteChoreo {
       Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.2, at.z + dz * 1.40)),
     );
     this.heroAction = { kind: 'iai', age: 0, dur: 1.05, from: at.clone(), to, nextGhostT: 0.03, brakeKicked: false };
-    this.heroCtrl.cloth.kick(-dx * 4.4, 0.3, -dz * 4.4);
-    this.bossCtrl.cloth.kick(dx * 2.6, 0.9, dz * 3.8);
+    this.heroCtrl.cloth.kick(-dx * 1.4, 0.25, -dz * 1.4);
+    this.bossCtrl.cloth.kick(dx * 2.4, 1.0, dz * 3.6);
     fxAfterimage(at.clone(), 1.88, 0xe8dec4, { life: 0.24, w: 0.52, glow: 0.36 });
 
     // 1. CONTINUOUS TAPERED SCREEN-SPANNING VOXEL 一闪 radiating straight from her blade!
@@ -2212,7 +2222,7 @@ export class TempleQteChoreo {
         const dx = act.to.x - act.from.x, dz = act.to.z - act.from.z;
         const dL = Math.hypot(dx, dz) || 1;
         // Deceleration whip: ribbons & white ponytail fling FORWARD over her shoulder on sudden stop!
-        this.heroCtrl.cloth.kick((dx / dL) * 4.2, 0.55, (dz / dL) * 4.2);
+        this.heroCtrl.cloth.kick((dx / dL) * 5.2, 0.55, (dz / dL) * 5.2);
         dustBlocks(V3(x, 0, z), 4);
       }
       if (u >= 1) {
@@ -2227,7 +2237,7 @@ export class TempleQteChoreo {
         dustBlocks(act.base.clone(), 8);
         fxRing(act.base.clone().setY(0.12), 0xd8f0e4, 2.2, { life: 0.36, width: 0.16, fill: 0.05 } as never);
         fxSmoke(act.base.clone().setY(0.24), 0xc4b494, 8, { r: 1.4, spd: 2.8, up: 1.0, s: 0.52, life: 0.65, alpha: 0.38 });
-        this.heroCtrl.cloth.kick(0, -3.4, 0);
+        this.heroCtrl.cloth.kick(1.2, -3.2, 0.4);
         cue('land', 0.95);
         shake(0.24 * TUNE.shake);
       }
@@ -2271,9 +2281,10 @@ export class TempleQteChoreo {
         act.nextGhostT += 0.04;
         fxAfterimage(V3(x, 0, z), 1.88, 0xe8dec4, { life: 0.22, w: 0.50, glow: 0.34 });
       }
-      if (!act.brakeKicked && u >= 0.92) {
+      if (!act.brakeKicked && u >= 0.72) {
         act.brakeKicked = true;
-        this.heroCtrl.cloth.kick(this.iaiDir.x * 3.0, 0.35, this.iaiDir.z * 3.0);
+        // Sharp front-foot brake deceleration: ribbons keep flying forward around her shoulders, peak into an S-curve, then swing back & settle!
+        this.heroCtrl.cloth.kick(this.iaiDir.x * 6.0, 0.65, this.iaiDir.z * 6.0);
       }
       if (act.age >= act.dur) this.heroAction = { kind: 'none' };
     } else if (act.kind === 'hurt') {
@@ -2528,9 +2539,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_dash', pose, shiftT, {
         blendDur: 0.055,
         clothEnv: {
-          wind: V3(-1.8, 0, 1.2),
-          updraft: 1.8,
-          gustAmp: 0.24,
+          wind: V3(-1.05, 0, 0.55),
+          updraft: 0.7,
+          gustAmp: 0.22,
           airborne: u > 0.14 && u < 0.66,
         },
       });
@@ -2548,9 +2559,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_jump', pose, shiftT, {
         blendDur: 0.06,
         clothEnv: {
-          wind: V3(-2.6, 0, 0.4),
-          updraft: inAir ? 1.2 : 2.8,
-          gustAmp: 0.28,
+          wind: V3(-1.20, 0, 0.25),
+          updraft: inAir ? 0.45 : 1.0,
+          gustAmp: 0.24,
           airborne: inAir,
           freeAir: u > 0.44 && u < 0.74,
         },
@@ -2572,9 +2583,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_cleave', pose, shiftT, {
         blendDur: 0.06,
         clothEnv: {
-          wind: V3(-2.2, 0, 1.4),
-          updraft: 3.2,
-          gustAmp: 0.30,
+          wind: V3(-1.10, 0, 0.55),
+          updraft: 1.0,
+          gustAmp: 0.25,
           airborne: u > 0.22 && u < 0.44,
         },
       });
@@ -2596,9 +2607,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_charge', pose, shiftT, {
         blendDur: 0.09,
         clothEnv: {
-          wind: V3(-2.8, 0.2, 1.8),
-          updraft: 1.6,
-          gustAmp: 0.36,
+          wind: V3(-1.25, 0.05, 0.65),
+          updraft: 0.45,
+          gustAmp: 0.28,
         },
       });
       return true;
@@ -2616,12 +2627,14 @@ export class TempleQteChoreo {
         amp: u > 0.52 ? 1.05 : 0.22,
         bladeTremor: postTrem,
       });
+      // Calm post-slash cross-breeze (NO strong backward wind wall!) so her brake inertia carries ribbons forward around her shoulders then settles gently!
+      const calm = smooth(clamp01((u - 0.14) / 0.45));
       this.heroCtrl.apply(a, 'qte_iai', pose, shiftT, {
         blendDur: 0.055,
         clothEnv: {
-          wind: V3(-2.2, 0.1, 1.4),
-          updraft: 0.8 * (1 - u),
-          gustAmp: 0.30,
+          wind: V3(-0.78 * (1 - 0.38 * calm), 0.0, 0.22 * (1 - 0.55 * calm)),
+          updraft: 0.22 * (1 - u),
+          gustAmp: 0.22,
         },
       });
       return true;
@@ -2635,9 +2648,9 @@ export class TempleQteChoreo {
       this.heroCtrl.apply(a, 'qte_hurt', pose, shiftT, {
         blendDur: 0.05,
         clothEnv: {
-          wind: V3(-2.0, 0.2, 1.6),
-          updraft: 2.2,
-          gustAmp: 0.32,
+          wind: V3(-1.05, 0.08, 0.65),
+          updraft: 0.85,
+          gustAmp: 0.26,
           airborne: u < 0.35,
         },
       });
@@ -2666,9 +2679,9 @@ export class TempleQteChoreo {
       blendDur: isRecovering ? 0.10 : 0.06,
       exitWeight,
       clothEnv: {
-        wind: V3(-2.4, 0.1, 1.6),
-        updraft: 0.9,
-        gustAmp: 0.34,
+        wind: V3(-1.05, 0.04, 0.55),
+        updraft: 0.35,
+        gustAmp: 0.28,
       },
     });
     return true;
