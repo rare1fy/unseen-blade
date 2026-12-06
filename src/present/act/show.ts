@@ -5651,6 +5651,7 @@ export class ActShow {
         return this.mintQteMode;
       },
       mintFreeze: (t: number | null) => { this.mintSetpiece?.freezeShiftAt(t); return this.mintSetpiece?.state() ?? null; },
+      mintElement: (stage: number) => { this.mintSetpiece?.demoElementStage(stage); return this.mintSetpiece?.state() ?? null; },
       templeState: () => this.templeSetpiece?.state() ?? null,
       templeShift: () => { this.templeSetpiece?.startShift(); return this.templeSetpiece?.state() ?? null; },
       templeQte: (m?: SetpieceQteMode) => {
@@ -6948,6 +6949,7 @@ export class ActShow {
           .map(f => ({ id: f.uid, a: f.a, pos: f.pos })),
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
         flareCopper: s => this.pieces?.flareCopper(s),
+        setCopperState: (r, c) => this.pieces?.setCopperState(r, c),
         uiLayer: this.L,
         onVibrate: lv => this.platform.vibrate(lv),
         onQteMissDamage: dmg => {

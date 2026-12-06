@@ -2114,3 +2114,639 @@ export class SteppedFireLight {
     this.light.color.copy(tmpCol);
   }
 }
+
+// ------------------------------------------------------------------ Molten Copper System (熔铜：黏稠慢波、浮皮顶裂、厚重低抛熔坨与亮坑合拢、粗重铜柱、自下而上橙光)
+
+interface MoltenGlob {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  w: number; h: number; // squat wide viscous glob (width > height or heavy teardrop)
+  age: number;
+  life: number;
+  surfaceY: number;
+  hasCrust: boolean;
+  landed: boolean;
+}
+
+interface MoltenCrater {
+  x: number; y: number; z: number;
+  radius: number;
+  age: number;
+  dur: number;
+}
+
+interface MoltenColumnRec {
+  x: number; z: number;
+  baseY: number;
+  maxH: number;
+  radius: number;
+  age: number;
+  riseDur: number;
+  holdDur: number;
+  slumpDur: number;
+  globsFlung: number;
+  seed: number;
+}
+
+interface MoltenCrustSwell {
+  x: number; y: number; z: number;
+  w: number; d: number;
+  age: number;
+  dur: number;
+  seed: number;
+}
+
+const MC_COL = {
+  crustDark: 0x1a110d, // cooled near-black slag crust slab
+  crustMid:  0x30180e, // dark burnt-umber crust rim
+  crustHot:  0x662608, // heated crust fracture edge
+  deep:      0x9a3606, // heavy dark viscous burnt-orange outer skin (provides rich 3D volume & contrast!)
+  base:      0xc85408, // Tier 1: deep burnt-orange molten metal (post-ACES H ~21°)
+  flow:      0xf08210, // Tier 2: vivid bright molten orange (post-ACES H ~31°)
+  core:      0xffc628, // Tier 3: sparse incandescent molten-gold crack core (< 10% area!)
+  whiteHot:  0xffe464, // tiny peak core highlight ONLY inside freshly split craters/veins
+};
+
+/**
+ * Viscous Molten Copper FX System (2 draw calls: shaded slag crust + unlit glowing molten metal, WebGL1-safe, zero per-frame GC).
+ * Models heavy, slow liquid metal behavior — NEVER fine water mist or tumbling stone rubble:
+ *   - Low-arc, fast-falling heavy viscous globs that smash craters into the surface and slowly heal shut;
+ *   - Bulky, terraced rising molten columns that bulge at the crown, fling heavy globs, and slump back;
+ *   - Floating dark slag crust plates pushed apart by glowing stepped fissure swells;
+ *   - Dedicated low warm-orange under-glow PointLight illuminating islands, colossus, and fighters from below.
+ */
+export class MoltenCopperSystem {
+  readonly group = new THREE.Group();
+  readonly crustBatch: VoxelBoxBatch;
+  readonly moltenBatch: VoxelBoxBatch;
+  readonly underLight: THREE.PointLight | null = null;
+
+  private globs: MoltenGlob[] = [];
+  private craters: MoltenCrater[] = [];
+  private columns: MoltenColumnRec[] = [];
+  private swells: MoltenCrustSwell[] = [];
+  private t = 0;
+  private seq = 1;
+  private readonly qRatio: number;
+
+  constructor(opts: { parent?: THREE.Object3D; maxBoxes?: number; withLight?: boolean } = {}) {
+    this.group.name = 'moltenCopperFx';
+    this.qRatio = Math.max(0.50, Math.min(1.0, effectLimit(100) / 100));
+    const maxB = Math.round((opts.maxBoxes ?? 520) * this.qRatio);
+
+    this.crustBatch = new VoxelBoxBatch(Math.round(maxB * 0.45), {
+      name: 'moltenCopperCrust',
+      emissive: false,
+      shade: true,
+      toneMapped: true,
+    });
+    // Enable subtle face shading on moltenBatch too so viscous columns, globs & crater rims read as solid 3D liquid volume (not flat yellow silhouettes!)
+    this.moltenBatch = new VoxelBoxBatch(maxB, {
+      name: 'moltenCopperGlow',
+      emissive: true,
+      shade: true,
+      toneMapped: false,
+    });
+    this.group.add(this.crustBatch.mesh, this.moltenBatch.mesh);
+
+    if (opts.withLight !== false) {
+      this.underLight = new THREE.PointLight(0xff7e14, 0, 15.5, 1.35);
+      this.underLight.position.set(0, 0.25, 0);
+      this.group.add(this.underLight);
+    }
+
+    (opts.parent ?? worldScene).add(this.group);
+  }
+
+  private rnd(): number {
+    this.seq = (Math.imul(this.seq, 1664525) + 1013904223) >>> 0;
+    return this.seq / 4294967296;
+  }
+
+  /** Position & drive the warm upward-bouncing molten copper under-glow light (lights island walls, colossus rim & lower bodies!). */
+  setUnderglow(x: number, y: number, z: number, intensity: number) {
+    if (!this.underLight) return;
+    this.underLight.position.set(x, y, z);
+    const step12 = Math.floor(this.t * 12);
+    const pulse = 0.92 + 0.08 * Math.sin(step12 * 1.4);
+    this.underLight.intensity = Math.max(0, intensity * pulse);
+  }
+
+  /** Spawn a heavy, low-arcing viscous molten glob splash (NO fine droplets — bulky heavy metal lumps that drop fast & crater!). */
+  spawnGlobSplash(
+    at: THREE.Vector3,
+    opts: { count?: number; speed?: number; up?: number; scale?: number; surfaceY?: number } = {},
+  ) {
+    const n = Math.max(2, Math.round((opts.count ?? 6) * this.qRatio));
+    const spd = opts.speed ?? 2.4;
+    const up = opts.up ?? 3.6;
+    const sc = opts.scale ?? 1.0;
+    const surfaceY = opts.surfaceY ?? at.y;
+
+    // Immediate viscous splash crater at origin
+    this.spawnCrater(at.x, surfaceY, at.z, 0.78 * sc, 0.72);
+
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + (this.rnd() - 0.5) * 0.55;
+      const radial = spd * (0.55 + this.rnd() * 0.75);
+      const w = (0.18 + this.rnd() * 0.14) * sc;
+      const h = (0.14 + this.rnd() * 0.10) * sc;
+      this.globs.push({
+        x: at.x + Math.cos(ang) * 0.25 * sc,
+        y: at.y + 0.12,
+        z: at.z + Math.sin(ang) * 0.25 * sc,
+        vx: Math.cos(ang) * radial,
+        vy: up * (0.72 + this.rnd() * 0.45),
+        vz: Math.sin(ang) * radial,
+        w,
+        h,
+        age: 0,
+        life: 1.05,
+        surfaceY,
+        hasCrust: i % 2 === 0,
+        landed: false,
+      });
+    }
+    if (this.globs.length > 64) this.globs.splice(0, this.globs.length - 64);
+  }
+
+  /** Spawn a thick raised viscous crater that glows incandescent at its pit and slowly seals closed. */
+  spawnCrater(x: number, y: number, z: number, radius = 0.75, dur = 0.70) {
+    this.craters.push({ x, y, z, radius, age: 0, dur });
+    if (this.craters.length > 28) this.craters.shift();
+  }
+
+  /** Spawn a thick, heavy, terraced viscous molten copper column that bulges up, flings globs off its crown, and slumps back! */
+  spawnColumn(
+    x: number,
+    z: number,
+    opts: { baseY?: number; maxH?: number; radius?: number; riseDur?: number; holdDur?: number; slumpDur?: number } = {},
+  ) {
+    this.columns.push({
+      x,
+      z,
+      baseY: opts.baseY ?? -0.58,
+      maxH: opts.maxH ?? 2.45,
+      radius: opts.radius ?? 0.78,
+      age: 0,
+      riseDur: opts.riseDur ?? 0.46,
+      holdDur: opts.holdDur ?? 0.52,
+      slumpDur: opts.slumpDur ?? 0.55,
+      globsFlung: 0,
+      seed: Math.floor(this.rnd() * 10000),
+    });
+    this.spawnCrater(x, opts.baseY ?? -0.58, z, (opts.radius ?? 0.78) * 1.65, 1.45);
+  }
+
+  /** Spawn a broad viscous crust swell where dark slag plates split apart and glowing orthogonal cracks step open! */
+  spawnCrustSwell(x: number, y: number, z: number, w = 2.8, d = 2.4, dur = 1.65) {
+    this.swells.push({ x, y, z, w, d, age: 0, dur, seed: Math.floor(this.rnd() * 10000) });
+    if (this.swells.length > 14) this.swells.shift();
+  }
+
+  clear() {
+    this.globs.length = 0;
+    this.craters.length = 0;
+    this.columns.length = 0;
+    this.swells.length = 0;
+    this.crustBatch.reset();
+    this.crustBatch.commit();
+    this.moltenBatch.reset();
+    this.moltenBatch.commit();
+    if (this.underLight) this.underLight.intensity = 0;
+  }
+
+  /** Step simulation and rebuild the 2 dynamic voxel batches (heavy viscous globs, craters, columns, crust swells). */
+  update(dt: number) {
+    const safeDt = Math.min(0.05, Math.max(0, dt));
+    this.t += safeDt;
+
+    this.crustBatch.reset();
+    this.moltenBatch.reset();
+
+    // 1) Heavy viscous globs (heavy gravity g=22 so they arc low & drop fast, smashing bright craters on impact!)
+    for (let i = this.globs.length - 1; i >= 0; i--) {
+      const g = this.globs[i];
+      g.age += safeDt;
+      if (g.age >= g.life) {
+        this.globs.splice(i, 1);
+        continue;
+      }
+      if (!g.landed) {
+        g.vy -= 22.0 * safeDt;
+        g.x += g.vx * safeDt;
+        g.y += g.vy * safeDt;
+        g.z += g.vz * safeDt;
+        if (g.y <= g.surfaceY + 0.05 && g.vy < 0) {
+          g.landed = true;
+          g.y = g.surfaceY + 0.04;
+          g.age = Math.max(g.age, g.life - 0.14);
+          this.spawnCrater(g.x, g.surfaceY, g.z, g.w * 2.5, 0.65);
+        }
+      }
+      // Squat multi-tiered viscous blob shape (dark-burnt-orange heavy body + trailing viscous neck + dark slag cap + narrow bright core!)
+      const stretchY = g.landed ? 0.42 : (1.05 + Math.min(0.65, Math.abs(g.vy) * 0.07));
+      const wideX = g.landed ? 1.50 : (1.02 - Math.min(0.16, Math.abs(g.vy) * 0.02));
+      const hw = g.w * wideX;
+      const hh = g.h * stretchY;
+      // Heavy dark-orange outer metal skin
+      this.moltenBatch.push(g.x, g.y, g.z, hw, hh, hw, MC_COL.deep, MC_COL.base, MC_COL.deep);
+      // Glowing bright orange molten belly protruding slightly
+      this.moltenBatch.push(g.x, g.y - hh * 0.14, g.z, hw * 0.68, hh * 0.65, hw * 1.06, MC_COL.flow, MC_COL.core, MC_COL.base);
+      // Trailing viscous drip tail while airborne
+      if (!g.landed && Math.abs(g.vy) > 0.8) {
+        const tailDir = g.vy > 0 ? -1 : 1;
+        this.moltenBatch.push(g.x, g.y + tailDir * hh * 1.12, g.z, hw * 0.44, hh * 0.58, hw * 0.44, MC_COL.deep, MC_COL.base);
+      }
+      // Cooled dark slag crust cap clinging to the upper side of heavy globs!
+      if (g.hasCrust) {
+        this.crustBatch.push(g.x + hw * 0.10, g.y + hh * 0.72, g.z - hw * 0.08, hw * 0.82, hh * 0.36, hw * 0.76, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
+      }
+    }
+
+    // 2) Thick viscous splash craters (dark charcoal/burnt-orange raised lip + deep molten collar + bright gold inner pit that slowly heals shut!)
+    for (let i = this.craters.length - 1; i >= 0; i--) {
+      const c = this.craters[i];
+      c.age += safeDt;
+      if (c.age >= c.dur) {
+        this.craters.splice(i, 1);
+        continue;
+      }
+      const u = c.age / c.dur;
+      const openK = u < 0.22 ? (u / 0.22) : (u < 0.55 ? 1.0 : Math.max(0, 1.0 - (u - 0.55) / 0.45));
+      const r = c.radius * (0.45 + 0.65 * Math.sin(Math.min(1, u * 1.35) * Math.PI * 0.5));
+      const rimH = 0.20 * openK + 0.05;
+      const rimThick = Math.max(0.16, r * 0.28);
+      const pitR = Math.max(0.08, r - rimThick * 0.82);
+      // Glowing molten pit recessed inside the raised crater rim (strictly compact golden center!)
+      const pitCol = u < 0.32 ? MC_COL.core : (u < 0.68 ? MC_COL.flow : MC_COL.base);
+      this.moltenBatch.push(c.x, c.y + 0.03, c.z, pitR, 0.04, pitR, pitCol, pitCol);
+      // 4 orthogonal heavy burnt-orange viscous rim mounds framing the crater
+      const rimCol = u < 0.45 ? MC_COL.base : MC_COL.deep;
+      this.moltenBatch.push(c.x, c.y + rimH * 0.5, c.z - r, r + rimThick * 0.35, rimH, rimThick, rimCol, MC_COL.flow);
+      this.moltenBatch.push(c.x, c.y + rimH * 0.5, c.z + r, r + rimThick * 0.35, rimH, rimThick, rimCol, MC_COL.flow);
+      this.moltenBatch.push(c.x - r, c.y + rimH * 0.5, c.z, rimThick, rimH, r - rimThick * 0.15, rimCol, MC_COL.flow);
+      this.moltenBatch.push(c.x + r, c.y + rimH * 0.5, c.z, rimThick, rimH, r - rimThick * 0.15, rimCol, MC_COL.flow);
+      // Thick dark slag crust collar pushed outward on ALL 4 sides of the crater (huge contrast & unmistakably viscous!)
+      if (openK > 0.15) {
+        const cr = r + rimThick * 1.05;
+        const ch = rimH * 0.65;
+        this.crustBatch.push(c.x, c.y + ch * 0.5, c.z - cr, r * 0.92, ch, 0.20, MC_COL.crustDark, MC_COL.crustHot);
+        this.crustBatch.push(c.x, c.y + ch * 0.5, c.z + cr, r * 0.92, ch, 0.20, MC_COL.crustDark, MC_COL.crustHot);
+        this.crustBatch.push(c.x - cr, c.y + ch * 0.5, c.z, 0.20, ch, r * 0.85, MC_COL.crustDark, MC_COL.crustHot);
+        this.crustBatch.push(c.x + cr, c.y + ch * 0.5, c.z, 0.20, ch, r * 0.85, MC_COL.crustDark, MC_COL.crustHot);
+      }
+    }
+
+    // 3) Sculpted, multi-tiered viscous molten copper columns (8 irregular asymmetric tiers: wide dark-slag base -> heavy burnt-orange surging trunk -> oozing side lobes -> bulging crown flinging globs!)
+    for (let i = this.columns.length - 1; i >= 0; i--) {
+      const col = this.columns[i];
+      col.age += safeDt;
+      const totalDur = col.riseDur + col.holdDur + col.slumpDur;
+      if (col.age >= totalDur) {
+        this.columns.splice(i, 1);
+        continue;
+      }
+      let hK: number;
+      let bulge = 1.0;
+      if (col.age < col.riseDur) {
+        const u = col.age / col.riseDur;
+        hK = 1 - (1 - u) * (1 - u);
+        bulge = 0.90 + 0.18 * u;
+      } else if (col.age < col.riseDur + col.holdDur) {
+        const u = (col.age - col.riseDur) / col.holdDur;
+        hK = 1.0 + Math.sin(u * Math.PI) * 0.08;
+        bulge = 1.08 + 0.10 * Math.sin(u * Math.PI);
+        const targetFlings = u > 0.50 ? 2 : 1;
+        while (col.globsFlung < targetFlings) {
+          col.globsFlung++;
+          this.spawnGlobSplash(V3(col.x, col.baseY + col.maxH * 0.92, col.z), {
+            count: 6,
+            speed: 2.6,
+            up: 3.1,
+            scale: 1.05,
+            surfaceY: col.baseY,
+          });
+        }
+      } else {
+        const u = (col.age - col.riseDur - col.holdDur) / col.slumpDur;
+        hK = Math.max(0.06, 1 - u * u);
+        bulge = 1.12 + 0.35 * u;
+      }
+
+      const curH = Math.max(0.28, col.maxH * hK);
+      const tiers = 8;
+      const tierH = curH / tiers;
+      const pulseStep = Math.floor(this.t * 8 + col.seed);
+
+      // Wide dark-crust & deep-orange viscous upwelling skirt at base (grounds column organically into the pool!)
+      this.crustBatch.push(col.x, col.baseY + 0.12, col.z, col.radius * 1.65 * bulge, 0.13, col.radius * 1.55 * bulge, MC_COL.crustDark, MC_COL.crustHot);
+      this.moltenBatch.push(col.x, col.baseY + 0.24, col.z, col.radius * 1.32 * bulge, 0.14, col.radius * 1.28 * bulge, MC_COL.deep, MC_COL.base);
+
+      // Asymmetric organic-terraced profile (wide flare base -> narrow pinched viscous neck -> heavy bulbous spilling head!)
+      const profile = [1.22, 1.04, 0.86, 0.74, 0.78, 0.92, 1.04, 0.72];
+      for (let ti = 0; ti < tiers; ti++) {
+        const yMid = col.baseY + (ti + 0.5) * tierH;
+        const wK = profile[ti] * (ti >= 5 ? bulge : 1.0);
+        const rx = col.radius * wK;
+        const rz = col.radius * wK * (ti % 2 === 0 ? 1.06 : 0.92);
+        const ox = Math.sin(col.seed + ti * 1.9 + pulseStep * 0.28) * 0.11;
+        const oz = Math.cos(col.seed + ti * 1.5 - pulseStep * 0.24) * 0.10;
+
+        // Deep burnt-orange shaded trunk + bright orange glowing inner ribs (ZERO flat yellow cake!)
+        const trunkHex = ti <= 1 ? MC_COL.deep : (ti >= 6 ? MC_COL.flow : MC_COL.base);
+        const topHex = ti >= 6 ? MC_COL.core : MC_COL.flow;
+        this.moltenBatch.push(col.x + ox, yMid, col.z + oz, rx, tierH * 0.56, rz, trunkHex, topHex, MC_COL.deep);
+
+        // Narrow incandescent vertical crack rib running up the surging column (< 20% width!)
+        this.moltenBatch.push(col.x + ox, yMid, col.z + oz, rx * 0.26, tierH * 0.52, rz * 1.06, MC_COL.flow, MC_COL.core);
+        if (ti >= 4) {
+          this.moltenBatch.push(col.x + ox, yMid, col.z + oz, rx * 1.05, tierH * 0.44, rz * 0.26, MC_COL.flow, MC_COL.core);
+        }
+
+        // Heavy overhanging viscous drip lobes & dark slag crust skins clinging to the column flanks!
+        if (ti === 5 || ti === 6) {
+          const lobeSide = (ti === 5 ? 1 : -1);
+          this.moltenBatch.push(col.x + ox + lobeSide * rx * 0.95, yMid - tierH * 0.35, col.z + oz + 0.14, rx * 0.34, tierH * 0.65, rz * 0.38, MC_COL.deep, MC_COL.base);
+          this.moltenBatch.push(col.x + ox - lobeSide * 0.14, yMid - tierH * 0.40, col.z + oz + lobeSide * rz * 0.92, rx * 0.36, tierH * 0.62, rz * 0.34, MC_COL.base, MC_COL.flow);
+        }
+        if (ti <= 5) {
+          const side = (ti + col.seed) % 2 === 0 ? 1 : -1;
+          this.crustBatch.push(
+            col.x + ox + side * rx * 0.86, yMid, col.z + oz + (ti % 2 === 0 ? 0.16 : -0.16),
+            0.16, tierH * 0.48, rz * 0.58,
+            MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot,
+          );
+          this.crustBatch.push(
+            col.x + ox - side * 0.10, yMid, col.z + oz + side * rz * 0.86,
+            rx * 0.54, tierH * 0.44, 0.16,
+            MC_COL.crustMid, MC_COL.crustDark, MC_COL.crustHot,
+          );
+        }
+      }
+      // Small glowing molten dome + dark slag cap riding atop the crown!
+      this.moltenBatch.push(col.x, col.baseY + curH + 0.08, col.z, col.radius * 0.44 * bulge, 0.14, col.radius * 0.44 * bulge, MC_COL.flow, MC_COL.core);
+      this.crustBatch.push(col.x + 0.12, col.baseY + curH + 0.18, col.z - 0.08, col.radius * 0.32, 0.08, col.radius * 0.28, MC_COL.crustDark, MC_COL.crustHot);
+    }
+
+    // 4) Broad viscous crust swells (dark slag crust slabs visibly heaving up & splitting apart along glowing stepped fissures!)
+    for (let i = this.swells.length - 1; i >= 0; i--) {
+      const sw = this.swells[i];
+      sw.age += safeDt;
+      if (sw.age >= sw.dur) {
+        this.swells.splice(i, 1);
+        continue;
+      }
+      const u = sw.age / sw.dur;
+      const heave = Math.sin(u * Math.PI);
+      const split = Math.min(1.0, u * 1.65) * 0.46; // crust plates drift apart smoothly!
+      const riseY = sw.y + heave * 0.22;
+      const halfW = sw.w * 0.24;
+      const halfD = sw.d * 0.46;
+
+      // Glowing stepped fissure bed exposed between the drifting dark crust plates
+      const crackSteps = Math.max(2, Math.floor(Math.min(1, u * 2.1) * 5));
+      for (let k = 0; k < crackSteps; k++) {
+        const zOff = ((k / 4) - 0.5) * sw.d * 0.82;
+        const cHex = k % 2 === 0 ? MC_COL.core : MC_COL.flow;
+        this.moltenBatch.push(sw.x, riseY + 0.03, sw.z + zOff, split + 0.18, 0.09, sw.d * 0.14, cHex, MC_COL.whiteHot);
+      }
+      // Two thick dark slag crust plates pushed left & right by the swelling molten metal beneath!
+      this.crustBatch.push(sw.x - halfW - split, riseY + 0.09, sw.z, halfW, 0.10, halfD, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
+      this.crustBatch.push(sw.x + halfW + split, riseY + 0.08, sw.z, halfW, 0.10, halfD, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
+      // Glowing rim seam along the inner split edge of each crust slab
+      this.moltenBatch.push(sw.x - split - 0.04, riseY + 0.07, sw.z, 0.07, 0.07, halfD * 0.92, MC_COL.base, MC_COL.flow);
+      this.moltenBatch.push(sw.x + split + 0.04, riseY + 0.07, sw.z, 0.07, 0.07, halfD * 0.92, MC_COL.base, MC_COL.flow);
+    }
+
+    this.crustBatch.commit();
+    this.moltenBatch.commit();
+  }
+
+  dispose() {
+    this.clear();
+    this.crustBatch.dispose();
+    this.moltenBatch.dispose();
+    this.underLight?.dispose();
+    this.group.parent?.remove(this.group);
+  }
+}
+
+// ------------------------------------------------------------------ Forged Iron Chain Rig (铁链是实体：绷紧、发红、崩断甩击、链环成方块飞散落地)
+
+interface FlyingIronLink {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  hx: number; hy: number; hz: number;
+  heat: number;
+  bounced: boolean;
+  settled: boolean;
+}
+
+/**
+ * Dynamic axis-aligned forged iron chain rig (1 draw call, WebGL1-safe):
+ * renders taut glowing mooring chains, a snapping whip chain, and flying square iron links that bounce & settle on stone!
+ */
+export class ForgedIronChainRig {
+  readonly mesh: THREE.Mesh;
+  private batch: VoxelBoxBatch;
+  private chords: Array<{ a: THREE.Vector3; b: THREE.Vector3; sag: number; intact: boolean }> = [];
+  private tension = 0;
+  private heat = 0;
+  private t = 0;
+
+  // Whipping severed chain state (Beat 3 hazard!)
+  private whipActive = false;
+  private whipOrigin = new THREE.Vector3();
+  private whipTip = new THREE.Vector3();
+  private whipProgress = 0; // 0..1 approach toward target
+  private whipShattered = false;
+
+  // Solid flying square iron links after snapping/cleaving
+  private links: FlyingIronLink[] = [];
+
+  constructor(
+    chords: Array<[THREE.Vector3, THREE.Vector3, number]>,
+    opts: { parent?: THREE.Object3D; maxBoxes?: number } = {},
+  ) {
+    this.chords = chords.map(([a, b, sag]) => ({ a: a.clone(), b: b.clone(), sag, intact: true }));
+    this.batch = new VoxelBoxBatch(opts.maxBoxes ?? 260, {
+      name: 'forgedIronChainRig',
+      emissive: false,
+      shade: true,
+      toneMapped: true,
+    });
+    this.mesh = this.batch.mesh;
+    (opts.parent ?? worldScene).add(this.mesh);
+    this.rebuild();
+  }
+
+  /** Set chain tension (0 = slack sag, 1 = pulled razor-taut & humming) and glowing heat (0 = cold dark iron, 1 = red-orange hot). */
+  setTension(tension: number, heat: number) {
+    this.tension = Math.max(0, Math.min(1, tension));
+    this.heat = Math.max(0, Math.min(1, heat));
+  }
+
+  /** Snap all moored chains, launch flying iron link blocks, and start whipping one hot chain toward `target`! */
+  snapAndWhip(origin: THREE.Vector3, target: THREE.Vector3) {
+    for (const c of this.chords) {
+      if (!c.intact) continue;
+      c.intact = false;
+      // Burst square forged iron links from every broken chord
+      const mid = c.a.clone().lerp(c.b, 0.5);
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2 + 0.3;
+        this.links.push({
+          x: mid.x + (Math.random() - 0.5) * 1.4,
+          y: mid.y + 0.2,
+          z: mid.z + (Math.random() - 0.5) * 1.4,
+          vx: Math.cos(ang) * (2.6 + Math.random() * 2.8),
+          vy: 2.8 + Math.random() * 3.4,
+          vz: Math.sin(ang) * (2.6 + Math.random() * 2.8),
+          hx: 0.16, hy: 0.11, hz: 0.15,
+          heat: 0.85,
+          bounced: false,
+          settled: false,
+        });
+      }
+    }
+    this.whipActive = true;
+    this.whipShattered = false;
+    this.whipOrigin.copy(origin);
+    this.whipTip.copy(target);
+    this.whipProgress = 0;
+  }
+
+  /** Drive whip approach progress (0..1) from the setpiece timeline. */
+  setWhipProgress(u: number) {
+    this.whipProgress = Math.max(0, Math.min(1.2, u));
+  }
+
+  /** Cleave/shatter the whipping iron chain into tumbling square iron link blocks flying outward & bouncing onto stone! */
+  shatterWhip(cutAt: THREE.Vector3) {
+    if (this.whipShattered) return;
+    this.whipShattered = true;
+    this.whipActive = false;
+    for (let k = 0; k < 14; k++) {
+      const frac = k / 13;
+      const px = this.whipOrigin.x + (cutAt.x - this.whipOrigin.x) * (0.25 + frac * 0.75);
+      const py = this.whipOrigin.y + (cutAt.y - this.whipOrigin.y) * (0.25 + frac * 0.75);
+      const pz = this.whipOrigin.z + (cutAt.z - this.whipOrigin.z) * (0.25 + frac * 0.75);
+      const side = (k % 2 === 0 ? 1 : -1) * (2.4 + (k % 4) * 1.1);
+      this.links.push({
+        x: px, y: py, z: pz,
+        vx: side + (Math.random() - 0.5) * 1.8,
+        vy: 2.6 + (k % 3) * 1.4,
+        vz: -1.6 + (Math.random() - 0.5) * 3.2,
+        hx: k % 2 === 0 ? 0.18 : 0.12,
+        hy: k % 2 === 0 ? 0.11 : 0.16,
+        hz: k % 2 === 0 ? 0.13 : 0.17,
+        heat: 0.95,
+        bounced: false,
+        settled: false,
+      });
+    }
+  }
+
+  hideAll() {
+    for (const c of this.chords) c.intact = false;
+    this.whipActive = false;
+    this.whipShattered = true;
+    this.links.length = 0;
+    this.batch.reset();
+    this.batch.commit();
+  }
+
+  private linkColor(heat: number, bright: boolean): number {
+    if (heat < 0.25) return bright ? 0x5d6472 : 0x3a3e48;
+    if (heat < 0.55) return bright ? 0x9c3216 : 0x6b2212;
+    if (heat < 0.82) return bright ? 0xe86214 : 0xb83e10;
+    return bright ? 0xffb830 : 0xf27c14;
+  }
+
+  private rebuild() {
+    this.batch.reset();
+    // 1) Intact moored chains (orthogonal link boxes, sag tightens + high-frequency taut hum when tension -> 1!)
+    for (const c of this.chords) {
+      if (!c.intact) continue;
+      const dist = c.a.distanceTo(c.b);
+      const steps = Math.max(6, Math.round(dist / 0.34));
+      const alongX = Math.abs(c.b.x - c.a.x) >= Math.abs(c.b.z - c.a.z);
+      const curSag = c.sag * (1 - this.tension * 0.92);
+      const vib = this.tension > 0.35 ? Math.sin(this.t * 68) * 0.045 * this.tension : 0;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = c.a.x + (c.b.x - c.a.x) * u;
+        const z = c.a.z + (c.b.z - c.a.z) * u;
+        const y = c.a.y + (c.b.y - c.a.y) * u - Math.sin(u * Math.PI) * curSag + Math.sin(u * Math.PI) * vib;
+        const horiz = (i & 1) === 0;
+        const lx = alongX ? 0.20 : (horiz ? 0.16 : 0.10);
+        const lz = alongX ? (horiz ? 0.16 : 0.10) : 0.20;
+        const ly = horiz ? 0.10 : 0.18;
+        // Center links heat brightest under tension!
+        const localHeat = this.heat * (0.65 + 0.55 * Math.sin(u * Math.PI));
+        const hex = this.linkColor(localHeat, horiz);
+        this.batch.push(x, y, z, lx, ly, lz, hex, this.linkColor(Math.min(1, localHeat + 0.15), true));
+      }
+    }
+
+    // 2) Active snapping whip chain arcing toward Hero & Camera for Beat 3!
+    if (this.whipActive && !this.whipShattered && this.whipProgress > 0.01) {
+      const segs = 16;
+      const reach = Math.min(1.08, this.whipProgress);
+      for (let i = 0; i <= segs; i++) {
+        const u = (i / segs) * reach;
+        const wave = Math.sin(u * Math.PI * 1.6 - this.t * 14) * 0.42 * u;
+        const arcY = Math.sin(u * Math.PI) * 0.65;
+        const x = this.whipOrigin.x + (this.whipTip.x - this.whipOrigin.x) * u;
+        const y = this.whipOrigin.y + (this.whipTip.y - this.whipOrigin.y) * u + arcY;
+        const z = this.whipOrigin.z + (this.whipTip.z - this.whipOrigin.z) * u + wave;
+        const horiz = (i & 1) === 0;
+        const isTip = i >= segs - 2;
+        const hex = this.linkColor(isTip ? 0.98 : 0.80, horiz);
+        const s = isTip ? 1.35 : 1.08;
+        this.batch.push(x, y, z, (horiz ? 0.19 : 0.12) * s, (horiz ? 0.12 : 0.19) * s, 0.15 * s, hex, 0xffd054);
+      }
+    }
+
+    // 3) Solid flying & landed square iron link blocks!
+    for (const lk of this.links) {
+      const hex = this.linkColor(lk.heat, true);
+      this.batch.push(lk.x, lk.y, lk.z, lk.hx, lk.hy, lk.hz, hex, this.linkColor(Math.min(1, lk.heat + 0.12), true));
+    }
+
+    this.batch.commit();
+  }
+
+  update(dt: number) {
+    const safeDt = Math.min(0.05, Math.max(0, dt));
+    this.t += safeDt;
+    for (const lk of this.links) {
+      lk.heat = Math.max(0.15, lk.heat - safeDt * 0.35);
+      if (lk.settled) continue;
+      lk.vy -= 18.5 * safeDt;
+      lk.x += lk.vx * safeDt;
+      lk.y += lk.vy * safeDt;
+      lk.z += lk.vz * safeDt;
+      const floorY = 0.08 + lk.hy;
+      if (lk.y <= floorY && lk.vy < 0) {
+        lk.y = floorY;
+        if (!lk.bounced) {
+          lk.bounced = true;
+          lk.vy = -lk.vy * 0.34;
+          lk.vx *= 0.55;
+          lk.vz *= 0.55;
+        } else {
+          lk.settled = true;
+          lk.vx = lk.vy = lk.vz = 0;
+        }
+      }
+    }
+    this.rebuild();
+  }
+
+  dispose() {
+    this.batch.dispose();
+    this.links.length = 0;
+  }
+}

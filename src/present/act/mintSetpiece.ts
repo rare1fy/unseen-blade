@@ -27,6 +27,7 @@ import {
   type SetpieceQteResult,
 } from './setpieceQte';
 import type { BtnName } from './input';
+import { MoltenCopperSystem, ForgedIronChainRig, VoxelBoxBatch } from './elementFx';
 
 const COL_VOX = 0.12; // 12cm monumental Han bronze sculpture voxel: crisp facial steps, lamellar armor, and 5 articulated fingers
 const BODY_POS = new THREE.Vector3(-0.8, 0, -14.8);
@@ -69,6 +70,7 @@ export interface MintHost {
   minions?: () => Array<{ id: number; a: BattleActor; pos: THREE.Vector3 }>;
   setHeroInv: (s: number) => void;
   flareCopper?: (strength?: number) => void;
+  setCopperState?: (rise: number, crack: number) => void;
   uiLayer?: UiLayer;
   onVibrate?: (level: 'light' | 'medium' | 'heavy') => void;
   onQteMissDamage?: (dmg: number) => void;
@@ -465,26 +467,286 @@ function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   return mesh;
 }
 
-/** Partition collapsible rects into chunky 2×1 cell thick tumbling masonry slabs ordered strictly North -> South! */
-function sliceIntoWaveSlabs(rects: Rect[]): Array<{ rect: Rect; wave: number }> {
-  const out: Array<{ rect: Rect; wave: number }> = [];
-  for (const r of rects) {
-    const nz = Math.max(1, Math.round((r.z1 - r.z0) / MAP_CELL));
-    const dz = (r.z1 - r.z0) / nz;
-    for (let j = 0; j < nz; j++) {
-      const z0 = r.z0 + j * dz, z1 = z0 + dz;
-      const zMid = (z0 + z1) * 0.5;
-      // Split into chunky 2-to-3 cell wide slabs so individual thick stone blocks visibly flip & splash into the copper!
-      const nx = Math.max(1, Math.round((r.x1 - r.x0) / (MAP_CELL * 2.1)));
+interface RingSlabRec {
+  rect: Rect;
+  cx: number;
+  cz: number;
+  hx: number;
+  hz: number;
+  /** Time (seconds on 12s shift timeline) when molten cracks start glowing around this slab */
+  glowAt: number;
+  /** Time when viscous copper beneath heaves & tilts the slab upward */
+  tiltAt: number;
+  /** Time when the tilted slab slides/plunges into the molten copper */
+  plungeAt: number;
+  tiltAxisX: number;
+  tiltAxisZ: number;
+  slideX: number;
+  slideZ: number;
+  pitted: boolean;
+  splashed: boolean;
+}
+
+/**
+ * Single-draw-call batched collapsing flagstone field + 1-draw-call rising molten crack seams (only 2 draw calls total vs ~60!).
+ * Orders slabs outward-to-inward following the orbiting camera direction:
+ *   1. Molten orange-gold light wells up along the slab's perimeter cracks;
+ *   2. Rising viscous copper heaves & tilts the thick stone slab upward (+0.18..0.28m, 10–18°);
+ *   3. The tilted slab slides & plunges into the copper, triggering heavy molten glob splashes and updating FloorGrid!
+ */
+class RingSlabCollapseField {
+  readonly group = new THREE.Group();
+  readonly slabMesh: THREE.Mesh;
+  readonly seamBatch: VoxelBoxBatch;
+  private readonly slabs: RingSlabRec[] = [];
+  private readonly posAttr: THREE.Float32BufferAttribute;
+  private readonly nrmAttr: THREE.Float32BufferAttribute;
+  private readonly colAttr: THREE.Float32BufferAttribute;
+
+  constructor(rects: Rect[], parent: THREE.Object3D) {
+    this.group.name = 'mintRingSlabs';
+    const HERO_X = -4.8, HERO_Z = -3.6;
+
+    // Partition collapsible rects into chunky ~2×1 cell thick stone slabs
+    const raw: Rect[] = [];
+    for (const r of rects) {
+      const nz = Math.max(1, Math.round((r.z1 - r.z0) / MAP_CELL));
+      const dz = (r.z1 - r.z0) / nz;
+      const nx = Math.max(1, Math.round((r.x1 - r.x0) / (MAP_CELL * 2.05)));
       const dx = (r.x1 - r.x0) / nx;
-      // Strictly North -> South waves: r6 (-5.88), r7 (-3.92), r8 (-1.96), r10 (+1.96), r11 (+3.92), r12-13 (+5.88..+7.84)
-      const wave = zMid < -4.9 ? 0 : zMid < -2.9 ? 1 : zMid < 0.0 ? 2 : zMid < 2.9 ? 3 : zMid < 4.9 ? 4 : 5;
-      for (let i = 0; i < nx; i++) {
-        out.push({ rect: { x0: r.x0 + i * dx, x1: r.x0 + (i + 1) * dx, z0, z1 }, wave });
+      for (let j = 0; j < nz; j++) {
+        const z0 = r.z0 + j * dz, z1 = z0 + dz;
+        for (let i = 0; i < nx; i++) {
+          raw.push({ x0: r.x0 + i * dx, x1: r.x0 + (i + 1) * dx, z0, z1 });
+        }
+      }
+    }
+
+    // Order outward-to-inward following the orbiting camera sweep (South/SE -> SW -> West -> NW -> inner rings -> Hero's slab at Beat 1!)
+    for (const rect of raw) {
+      const cx = (rect.x0 + rect.x1) * 0.5;
+      const cz = (rect.z0 + rect.z1) * 0.5;
+      const hx = (rect.x1 - rect.x0) * 0.5 - 0.03;
+      const hz = (rect.z1 - rect.z0) * 0.5 - 0.03;
+      const distFromHero = Math.hypot(cx - HERO_X, cz - HERO_Z);
+      const isHeroSlab = distFromHero < 1.85;
+      const radialDist = Math.hypot(cx * 0.72, cz * 1.15); // distance from arena center (outer ring sinks first!)
+      // Angle around arena following camera orbit (-180..+180 -> 0..1 sweeping SE -> S -> SW -> W -> NW -> N -> E)
+      const orbitAng = ((Math.atan2(cx, cz) + Math.PI * 0.75) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      const orbitFrac = orbitAng / (Math.PI * 2);
+
+      let tiltAt: number;
+      if (isHeroSlab) {
+        // Slab right under Liu Bai tilts sharply at t = 2.24s right before Beat 1 Dash (2.60s) and plunges right after she dashes off!
+        tiltAt = 2.24;
+      } else {
+        // Outer rings collapse earliest (1.45..3.2s), inner rings sweep inward following the camera orbit (2.8..5.75s)
+        const outerScore = Math.max(0, Math.min(1, 1.0 - (radialDist - 3.0) / 10.5)); // 0 = outermost, 1 = innermost
+        tiltAt = 1.48 + outerScore * 2.65 + orbitFrac * 1.65;
+      }
+
+      const dirX = cx >= 0 ? 1 : -1;
+      const dirZ = cz >= 0 ? 1 : -1;
+      this.slabs.push({
+        rect, cx, cz, hx, hz,
+        glowAt: Math.max(0.55, tiltAt - 0.58),
+        tiltAt,
+        plungeAt: isHeroSlab ? 2.74 : tiltAt + 0.44,
+        tiltAxisX: dirZ * (0.75 + ((Math.abs(Math.round(cx)) % 3) * 0.15)),
+        tiltAxisZ: -dirX * (0.65 + ((Math.abs(Math.round(cz)) % 3) * 0.15)),
+        slideX: -cx * 0.06,
+        slideZ: -cz * 0.05,
+        pitted: false,
+        splashed: false,
+      });
+    }
+
+    const n = Math.max(1, this.slabs.length);
+    const vCount = n * 24; // 6 faces × 4 verts per slab
+    const pos = new Float32Array(vCount * 3);
+    const nrm = new Float32Array(vCount * 3);
+    const col = new Float32Array(vCount * 3);
+    const idx = new Uint16Array(n * 36);
+    const cTopA = new THREE.Color(0x434a54), cTopB = new THREE.Color(0x3e454e), cSide = new THREE.Color(0x262b32), cBot = new THREE.Color(0x7c3410);
+
+    for (let s = 0; s < n; s++) {
+      const topC = (s & 1) ? cTopA : cTopB;
+      const faceCols = [topC, cBot, cSide, cSide, cSide, cSide];
+      for (let f = 0; f < 6; f++) {
+        const vb = s * 24 + f * 4;
+        const ib = s * 36 + f * 6;
+        idx[ib] = vb; idx[ib + 1] = vb + 1; idx[ib + 2] = vb + 2;
+        idx[ib + 3] = vb; idx[ib + 4] = vb + 2; idx[ib + 5] = vb + 3;
+        const fc = faceCols[f];
+        for (let k = 0; k < 4; k++) {
+          const co = (vb + k) * 3;
+          col[co] = fc.r; col[co + 1] = fc.g; col[co + 2] = fc.b;
+        }
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    this.posAttr = new THREE.Float32BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.nrmAttr = new THREE.Float32BufferAttribute(nrm, 3).setUsage(THREE.DynamicDrawUsage);
+    this.colAttr = new THREE.Float32BufferAttribute(col, 3);
+    geo.setAttribute('position', this.posAttr);
+    geo.setAttribute('normal', this.nrmAttr);
+    geo.setAttribute('color', this.colAttr);
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    this.slabMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    this.slabMesh.receiveShadow = true;
+    this.slabMesh.frustumCulled = false;
+    this.slabMesh.userData.noBatch = true;
+    this.slabMesh.name = 'mintCollapsingSlabs';
+
+    this.seamBatch = new VoxelBoxBatch(Math.max(128, n * 4), {
+      name: 'mintSlabCrackGlow',
+      emissive: true,
+      shade: false,
+      toneMapped: false,
+    });
+
+    this.group.add(this.slabMesh, this.seamBatch.mesh);
+    this.group.visible = false;
+    parent.add(this.group);
+    this.update(0, () => {});
+  }
+
+  private writeSlab(
+    idx: number,
+    cx: number, cy: number, cz: number,
+    hx: number, hy: number, hz: number,
+    rx: number, rz: number,
+    visible: boolean,
+  ) {
+    const P = this.posAttr.array as Float32Array;
+    const N = this.nrmAttr.array as Float32Array;
+    if (!visible) {
+      const base = idx * 24 * 3;
+      for (let i = 0; i < 72; i++) P[base + i] = 0;
+      return;
+    }
+    const cxR = Math.cos(rx), sxR = Math.sin(rx);
+    const czR = Math.cos(rz), szR = Math.sin(rz);
+    const xform = (lx: number, ly: number, lz: number, out: Float32Array, off: number) => {
+      // Rotate Z then X
+      const x1 = lx * czR - ly * szR;
+      const y1 = lx * szR + ly * czR;
+      const y2 = y1 * cxR - lz * sxR;
+      const z2 = y1 * sxR + lz * cxR;
+      out[off] = cx + x1;
+      out[off + 1] = cy + y2;
+      out[off + 2] = cz + z2;
+    };
+    const xformN = (nx: number, ny: number, nz: number, out: Float32Array, off: number) => {
+      const x1 = nx * czR - ny * szR;
+      const y1 = nx * szR + ny * czR;
+      const y2 = y1 * cxR - nz * sxR;
+      const z2 = y1 * sxR + nz * cxR;
+      out[off] = x1; out[off + 1] = y2; out[off + 2] = z2;
+    };
+    const faces: ReadonlyArray<{ pts: readonly [number, number, number][]; n: readonly [number, number, number] }> = [
+      { pts: [[-hx, hy, hz], [hx, hy, hz], [hx, hy, -hz], [-hx, hy, -hz]], n: [0, 1, 0] },
+      { pts: [[-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz], [-hx, -hy, hz]], n: [0, -1, 0] },
+      { pts: [[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]], n: [0, 0, 1] },
+      { pts: [[hx, -hy, -hz], [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz]], n: [0, 0, -1] },
+      { pts: [[hx, -hy, hz], [hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz]], n: [1, 0, 0] },
+      { pts: [[-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz], [-hx, hy, -hz]], n: [-1, 0, 0] },
+    ];
+    for (let f = 0; f < 6; f++) {
+      const face = faces[f];
+      const vb = idx * 24 + f * 4;
+      for (let k = 0; k < 4; k++) {
+        const pt = face.pts[k];
+        const o = (vb + k) * 3;
+        xform(pt[0], pt[1], pt[2], P, o);
+        xformN(face.n[0], face.n[1], face.n[2], N, o);
       }
     }
   }
-  return out;
+
+  /** Advance slab upheaval, glowing molten crack seams, and slide-plunge at timeline timestamp `t`. */
+  update(t: number, onPlunge: (rect: Rect, cx: number, cz: number) => void) {
+    const hy = 0.21; // 6-voxel (0.42m) thick heavy stone flagstone slab
+    this.seamBatch.reset();
+    let anyVis = false;
+
+    for (let i = 0; i < this.slabs.length; i++) {
+      const s = this.slabs[i];
+      const plungeDur = 0.62;
+      if (t >= s.plungeAt + plungeDur) {
+        if (!s.pitted) {
+          s.pitted = true;
+          onPlunge(s.rect, s.cx, s.cz);
+        }
+        this.writeSlab(i, 0, -5, 0, 0, 0, 0, 0, 0, false);
+        continue;
+      }
+      anyVis = true;
+
+      let cy = -hy + 0.004;
+      let cx = s.cx;
+      let cz = s.cz;
+      let rx = 0;
+      let rz = 0;
+
+      // Phase 1: Molten copper light welling up through the perimeter seams before tilt!
+      if (t >= s.glowAt && t < s.plungeAt + 0.25) {
+        const gu = clamp01((t - s.glowAt) / Math.max(0.15, s.tiltAt - s.glowAt));
+        const seamH = 0.03 + gu * 0.07;
+        const seamW = 0.07 + gu * 0.05;
+        const seamCol = gu > 0.65 ? 0xe86c0c : 0xa63a06;
+        const topCol = gu > 0.65 ? 0xff9a14 : 0xd25c08;
+        const sy = 0.02 + gu * 0.04;
+        this.seamBatch.push(s.cx, sy, s.rect.z0 + 0.03, s.hx, seamH, seamW, seamCol, topCol);
+        this.seamBatch.push(s.cx, sy, s.rect.z1 - 0.03, s.hx, seamH, seamW, seamCol, topCol);
+        this.seamBatch.push(s.rect.x0 + 0.03, sy, s.cz, seamW, seamH, s.hz, seamCol, topCol);
+        this.seamBatch.push(s.rect.x1 - 0.03, sy, s.cz, seamW, seamH, s.hz, seamCol, topCol);
+      }
+
+      if (t >= s.tiltAt && t < s.plungeAt) {
+        // Phase 2: Viscous copper underneath heaves & tilts the slab upward!
+        const tu = smooth((t - s.tiltAt) / Math.max(0.12, s.plungeAt - s.tiltAt));
+        const rumble = Math.sin(t * 36 + i * 2.1) * 0.018 * tu;
+        cy += tu * 0.22 + rumble;
+        rx = tu * 0.22 * s.tiltAxisX;
+        rz = tu * 0.20 * s.tiltAxisZ;
+      } else if (t >= s.plungeAt) {
+        // Phase 3: Tilted slab slides sideways & plunges heavily into the rising copper!
+        if (!s.pitted) {
+          s.pitted = true;
+          onPlunge(s.rect, s.cx, s.cz);
+        }
+        const pu = clamp01((t - s.plungeAt) / plungeDur);
+        const drop = pu * pu * 1.65;
+        cy += 0.22 * (1 - pu) - drop;
+        cx += s.slideX * pu * 2.8;
+        cz += s.slideZ * pu * 2.8;
+        rx = (0.22 + pu * 0.68) * s.tiltAxisX;
+        rz = (0.20 + pu * 0.56) * s.tiltAxisZ;
+      }
+
+      this.writeSlab(i, cx, cy, cz, s.hx, hy, s.hz, rx, rz, true);
+    }
+
+    this.posAttr.needsUpdate = true;
+    this.nrmAttr.needsUpdate = true;
+    this.seamBatch.commit();
+    this.group.visible = anyVis;
+  }
+
+  hideAll() {
+    this.group.visible = false;
+    this.seamBatch.reset();
+    this.seamBatch.commit();
+  }
+
+  dispose() {
+    this.slabMesh.geometry.dispose();
+    (this.slabMesh.material as THREE.Material).dispose();
+    this.seamBatch.dispose();
+    this.group.parent?.remove(this.group);
+  }
 }
 
 // Choreographed spatial anchors for the 12s orbiting Phase-2 setpiece (all verified against mint 22×19 roomMaps layout):
@@ -514,10 +776,17 @@ export class MintSetpiece {
   private torsoChain: THREE.Mesh;
   private cutLight: THREE.PointLight;
   private staticSlabs: THREE.Mesh | null = null;
+  private ringSlabs: RingSlabCollapseField | null = null;
+  private copperFx: MoltenCopperSystem;
+  private chainRig: ForgedIronChainRig;
+  private waistSurgeBatch: VoxelBoxBatch;
   private headSolid: Solid;
   private extraSolids: Solid[] = [];
-  private waveSlabs: Array<{ piece: Piece | null; rect: Rect; wave: number; sunk: boolean }> = [];
   private dripT = 0;
+  private col2Fired = false;
+  private colBeat2Fired = false;
+  private swellFiredMask = 0;
+  private whipShattered = false;
 
   // Intro camera state (~2.25s over-the-shoulder reveal)
   introActive = false;
@@ -558,11 +827,12 @@ export class MintSetpiece {
     this.headGroup = buildColossusHead();
 
     // Orthogonal axis-aligned forged iron mooring chains (running straight along Z to north parapet & straight along X to east pier — zero staircase diagonals!)
-    this.headChains = buildChainsMesh([
+    const headChainChords: Array<[THREE.Vector3, THREE.Vector3, number]> = [
       [V3(4.55, 0.85, -18.25), V3(4.55, 1.95, -15.45), 0.22],
       [V3(5.65, 0.85, -18.25), V3(5.65, 1.65, -15.35), 0.20],
       [V3(12.80, 2.25, -14.75), V3(5.95, 1.80, -14.75), 0.36],
-    ]);
+    ];
+    this.headChains = buildChainsMesh(headChainChords);
     this.torsoChain = buildChainsMesh([
       [V3(-0.6, 0.85, -18.25), V3(-0.6, 1.65, -16.15), 0.16],
       [V3(-12.6, 2.60, -14.80), V3(-3.8, 1.25, -14.80), 0.42],
@@ -572,12 +842,25 @@ export class MintSetpiece {
     this.cutLight = new THREE.PointLight(0xff8014, 4.4, 11, 1.5);
     this.cutLight.position.set(-3.7, 0.95, -13.6);
 
-    this.group.add(this.torsoGroup, this.headGroup, this.headChains, this.torsoChain, this.cutLight);
+    // Step 2: Viscous Molten Copper FX (globs, craters, copper columns, crust swells, low under-glow) + Dynamic Forged Iron Chain Rig + Thickening Waist Runoff!
+    this.copperFx = new MoltenCopperSystem({ parent: this.group, maxBoxes: 520, withLight: true });
+    this.chainRig = new ForgedIronChainRig(headChainChords, { parent: this.group, maxBoxes: 260 });
+    this.chainRig.mesh.visible = false; // Phase 1 uses static headChains; shift swaps to glowing dynamic chainRig!
+    this.waistSurgeBatch = new VoxelBoxBatch(48, {
+      name: 'mintColossusWaistSurge',
+      emissive: true,
+      shade: false,
+      toneMapped: false,
+    });
+    this.waistSurgeBatch.mesh.visible = false;
 
-    // Phase-1 static cool-slate cover slabs over all `,` collapsible pits (1 draw call!)
+    this.group.add(this.torsoGroup, this.headGroup, this.headChains, this.torsoChain, this.cutLight, this.waistSurgeBatch.mesh);
+
+    // Phase-1 static cool-slate cover slabs over all `,` collapsible pits (1 draw call!) + pre-built 2-draw-call RingSlabCollapseField!
     const coll = host.sp.fixed?.collapsible ?? [];
     this.staticSlabs = buildStaticSlabsMesh(coll);
     if (this.staticSlabs) this.group.add(this.staticSlabs);
+    if (coll.length) this.ringSlabs = new RingSlabCollapseField(coll, this.group);
 
     host.root.add(this.group);
 
@@ -920,9 +1203,19 @@ export class MintSetpiece {
     this.bouncesDone = 0;
     this.headSettled = false;
     this.climaxFired = false;
+    this.col2Fired = false;
+    this.colBeat2Fired = false;
+    this.swellFiredMask = 0;
+    this.whipShattered = false;
     this.activeCamShot = -1;
     this.pendingCameraCut = false;
     this.frozenShiftT = null;
+
+    // Swap static mooring chains to dynamic heat-glowing ForgedIronChainRig & activate 2-draw-call RingSlabCollapseField!
+    this.headChains.visible = false;
+    this.chainRig.mesh.visible = true;
+    this.chainRig.setTension(0.15, 0.08);
+    this.beginSlabCollapse();
 
     // Stage Liu Bai, Yan Hu & minions cleanly so no actor is buried in molten copper or blocking the lens
     this.heroStagePos.copy(HERO_START);
@@ -956,10 +1249,11 @@ export class MintSetpiece {
     }
     const coll = this.host.sp.fixed?.collapsible ?? [];
     for (const r of coll) this.host.grid.setPit(r, 'molten');
-    for (const ws of this.waveSlabs) {
-      if (ws.piece && ws.piece.state !== 'gone') this.host.blocks.removePiece(ws.piece);
-      ws.sunk = true;
-    }
+    this.ringSlabs?.hideAll();
+    this.copperFx.clear();
+    this.chainRig.hideAll();
+    this.host.setCopperState?.(0, 0);
+    this.applyColossusSoftening(1.0);
     this.host.refreshNav();
     this.host.setHeroScriptPose?.(null);
     // Guarantee deterministic safe landing identical to normal completion
@@ -1085,11 +1379,11 @@ export class MintSetpiece {
   private doSnapChains() {
     this.chainsSnapped = true;
     this.headChains.visible = false;
+    this.chainRig.snapAndWhip(V3(4.2, 1.95, -14.6), V3(HERO_PALM_POS.x - 0.6, HERO_PALM_POS.y + 1.15, HERO_PALM_POS.z - 0.3));
     cue('ropeSnap', 1.0);
     cue('wallSlam', 0.85);
     shake(0.42 * TUNE.shake);
     for (const pt of [V3(4.6, 1.9, -15.4), V3(8.4, 2.0, -14.75), V3(5.6, 1.5, -16.8)]) {
-      this.host.blocks.debris.burst(pt, [LY.iron, LY.ironL, 0xffa824], { n: 10, big: 3, speed: 4.6, up: 3.5, spread: 0.6, size: 0.09, floor: 0 });
       fxSparks(pt, 0xffc438, 18, 6.5, { life: 0.45 });
     }
     fxFlare(V3(5.1, 1.9, -15.0), 0xffaa28, 2.2, 0.3);
@@ -1104,26 +1398,31 @@ export class MintSetpiece {
       this.staticSlabs.geometry.dispose();
       this.staticSlabs = null;
     }
-    const coll = this.host.sp.fixed?.collapsible ?? [];
-    const chunks = sliceIntoWaveSlabs(coll);
-    this.waveSlabs = chunks.map(({ rect, wave }) => {
-      // Thick 6-voxel (0.42m) dark-slate stone slabs matching the cool dais flagstones cleanly (no noisy mini-checkerboard!)
-      const p = this.host.blocks.addFloor({
-        rect, pit: 'molten', thick: 6,
-        top: (ix, iz) => (ix % 28 === 0 || iz % 24 === 0) ? 0x323842 : (((Math.floor(ix / 28) + Math.floor(iz / 24)) & 1) ? 0x434a54 : 0x3e454e),
-        side: 0x262b32,
-      });
-      if (p) {
-        this.host.blocks.sink(p, {
-          warn: 0.44,
-          delay: wave * 0.42,
-          tumble: true,
-          quietWarn: true,
-          splash: SLAB_SPLASH,
-        });
-      }
-      return { piece: p, rect, wave, sunk: false };
-    });
+    if (this.ringSlabs) this.ringSlabs.group.visible = true;
+  }
+
+  /** Soften the reclining Han bronze colossus (torso sags ~3 voxels, sawn waist molten flow widens & surges!). */
+  private applyColossusSoftening(k: number) {
+    const s = smooth(k);
+    this.torsoGroup.position.set(BODY_POS.x, BODY_POS.y - s * 0.34, BODY_POS.z);
+    this.torsoGroup.scale.set(1 + s * 0.03, 1 - s * 0.10, 1 + s * 0.02);
+    this.torsoGroup.rotation.set(0, 0, -s * 0.045);
+
+    this.waistSurgeBatch.reset();
+    if (s > 0.04) {
+      const pulse = 0.92 + 0.10 * Math.sin(this.shiftT * 10);
+      const wScale = (0.55 + s * 0.85) * pulse;
+      // Thickened glowing molten copper spilling down from the softened sawn waist into the molten trench!
+      this.waistSurgeBatch.push(-3.95, 0.42 - s * 0.12, -13.25, 0.65 * wScale, 0.42, 0.85 * wScale, 0xd26808, 0xff9810);
+      this.waistSurgeBatch.push(-3.80, 0.24, -12.65, 0.48 * wScale, 0.28, 1.05 * wScale, 0xff9810, 0xffd236);
+      this.waistSurgeBatch.push(-3.65, 0.14, -12.15, 0.28 * wScale, 0.16, 0.72 * wScale, 0xffd236, 0xffe978);
+      // Secondary thickened copper rivulet oozing off the south waist flank
+      this.waistSurgeBatch.push(-2.55, 0.18, -12.85, 0.38 * wScale, 0.22, 0.78 * wScale, 0xe87a0c, 0xffb824);
+      this.waistSurgeBatch.mesh.visible = true;
+    } else {
+      this.waistSurgeBatch.mesh.visible = false;
+    }
+    this.waistSurgeBatch.commit();
   }
 
   private settleHead() {
@@ -1142,26 +1441,25 @@ export class MintSetpiece {
     shake(0.45 * TUNE.shake);
   }
 
-  /** Climax beat: once all floor slabs plunge, the entire molten sea flares bright orange-gold & heatwave blows voxel embers skyward! */
+  /** Climax beat: shockwave ripples across the molten copper lake with heavy viscous glob eruptions & craters! */
   private fireClimaxHeatwave() {
     this.climaxFired = true;
     this.host.flareCopper?.(1.0);
     cue('roar', 0.85);
     cue('wallSlam', 0.75);
     shake(0.38 * TUNE.shake);
-    for (let x = -12.5; x <= 12.5; x += 3.2) {
-      for (const z of [-4.8, 0.0, 4.8]) {
-        const pt = V3(x, -0.35, z);
-        fxEmbers(pt, 0xff9a18, 10, { r: 1.5, up: 5.4, life: 1.05 });
-        this.host.blocks.debris.burst(pt, [0xd26808, 0xff9810, 0xffd236, 0xffe978], {
-          n: 5, big: 2, speed: 1.6, up: 6.4, spread: 1.4, size: 0.11, floor: -0.68,
-        });
-      }
+    // Heavy viscous molten globs & bright craters erupting radially across the molten copper sea (NO fine water spray!)
+    for (const [gx, gz] of [
+      [-4.2, 2.2], [0.0, 1.4], [4.2, 2.2],
+      [-2.8, -2.2], [2.8, -2.2], [0.0, 4.4],
+    ] as const) {
+      const pt = V3(gx, -0.35, gz);
+      this.copperFx.spawnGlobSplash(pt, { count: 4, speed: 2.2, up: 3.4, scale: 1.05, surfaceY: -0.42 });
+      fxEmbers(pt, 0xff9a18, 6, { r: 1.2, up: 4.2, life: 0.95 });
     }
-    fxRing(V3(0, -0.35, 0.0), 0xffb424, 5.2, { life: 0.55, width: 0.32, fill: 0.08 });
-    fxRing(V3(-10.5, -0.35, 0.0), 0xffa018, 2.8, { life: 0.48, width: 0.24, fill: 0.06 });
-    fxRing(V3(10.5, -0.35, 0.0), 0xffa018, 2.8, { life: 0.48, width: 0.24, fill: 0.06 });
-    fxFlare(V3(0, 0.5, 0.0), 0xffa818, 4.6, 0.54);
+    fxRing(V3(-1.0, -0.30, 5.2), 0xffb828, 6.2, { life: 0.62, width: 0.34, fill: 0.08 });
+    fxRing(V3(0.0, -0.32, 0.0), 0xffa81c, 4.8, { life: 0.54, width: 0.28, fill: 0.06 });
+    fxFlare(V3(-1.0, 0.55, 6.8), 0xffb020, 4.4, 0.48);
   }
 
   /** Guarantee hero never finishes Phase-2 shift standing on a molten pit or inside the rolled head. */
@@ -1286,22 +1584,104 @@ export class MintSetpiece {
       // Update Hero, Yan Hu & minions along the choreographed timeline
       this.updateStagedActors(t);
 
-      // Step 1 slab collapse (upgraded to outward-inward ring collapse + molten copper FX in Step 2!)
-      if (!this.slabsStarted && t >= 1.85) this.beginSlabCollapse();
+      // 1) Whole-sheet viscous molten copper rise & cell-by-cell crust cracking
+      let copperRise = 0;
+      let copperCrack = 0;
+      if (t < 1.50) {
+        const u = smooth(t / 1.50);
+        copperRise = u * 0.55;
+        copperCrack = u * 0.38;
+      } else if (t < 6.80) {
+        const u = smooth((t - 1.50) / 5.30);
+        copperRise = 0.55 + u * 0.40;
+        copperCrack = 0.38 + u * 0.54;
+      } else if (t < 9.60) {
+        copperRise = 0.95 + (t >= 8.80 ? 0.05 : 0);
+        copperCrack = 0.92;
+      } else {
+        const u = smooth((t - 9.60) / 2.40);
+        copperRise = 0.95 * (1 - u);
+        copperCrack = 0.92 * (1 - u);
+      }
+      this.host.setCopperState?.(copperRise, copperCrack);
 
-      // Snap iron chains around Beat 3 (t = 6.25s) -> head breaks loose & wipes past lens at t = 7.42s -> settles on South Island at 8.45s!
-      if (!this.chainsSnapped && t >= 6.25) this.doSnapChains();
-      this.updateHeadRoll(t);
+      // 2) Outward-to-inward orbit-following slab upheaval & slide-plunge (only 2 draw calls!)
+      let gridDirty = false;
+      this.ringSlabs?.update(t, (rect, cx, cz) => {
+        this.host.grid.setPit(rect, 'molten');
+        gridDirty = true;
+        this.copperFx.spawnGlobSplash(V3(cx, -0.45 + copperRise * 0.35, cz), {
+          count: 4,
+          speed: 2.1,
+          up: 3.2,
+          scale: 0.95,
+          surfaceY: -0.45 + copperRise * 0.35,
+        });
+        fxEmbers(V3(cx, -0.15, cz), 0xff9414, 5, { r: 0.9, up: 2.6, life: 0.65 });
+      });
+      if (gridDirty) this.host.refreshNav();
 
-      // Emit fiery orange voxel rings & ember splashes as each slab plunges!
-      for (const ws of this.waveSlabs) {
-        if (!ws.sunk && ws.piece && ws.piece.state === 'going') {
-          ws.sunk = true;
-          const cx = (ws.rect.x0 + ws.rect.x1) * 0.5, cz = (ws.rect.z0 + ws.rect.z1) * 0.5;
-          fxEmbers(V3(cx, -0.22, cz), 0xff9414, 9, { r: 1.1, up: 3.1, life: 0.78 });
-          fxRing(V3(cx, -0.45, cz), 0xffa820, 0.95, { life: 0.38, width: 0.22, fill: 0.08 });
+      // 3) Broad viscous crust swells & splitting slag plates in camera sightline
+      if (!(this.swellFiredMask & 1) && t >= 1.25) {
+        this.swellFiredMask |= 1;
+        this.copperFx.spawnCrustSwell(-2.2, -0.35, -0.2, 3.2, 2.4, 2.2);
+      }
+      if (!(this.swellFiredMask & 2) && t >= 3.10) {
+        this.swellFiredMask |= 2;
+        this.copperFx.spawnCrustSwell(-3.8, -0.25, -4.8, 3.0, 2.4, 2.0);
+      }
+      if (!(this.swellFiredMask & 4) && t >= 7.80) {
+        this.swellFiredMask |= 4;
+        this.copperFx.spawnCrustSwell(-0.8, -0.22, 3.2, 3.6, 2.6, 2.4);
+      }
+
+      // 4) Thick viscous molten copper columns (Beat 2 hero leap column at (-6.35, -9.85) + mid-pool surge!)
+      if (!this.col2Fired && t >= 3.15) {
+        this.col2Fired = true;
+        this.copperFx.spawnColumn(-2.6, -5.8, { baseY: -0.32, maxH: 2.05, radius: 0.56, riseDur: 0.45, holdDur: 0.48, slumpDur: 0.55 });
+      }
+      if (!this.colBeat2Fired && t >= 4.22) {
+        this.colBeat2Fired = true;
+        // Primary Beat 2 copper column erupting right ahead of Liu Bai as she leaps onto the Colossus's giant palm!
+        this.copperFx.spawnColumn(-6.35, -9.85, { baseY: -0.28, maxH: 2.25, radius: 0.60, riseDur: 0.42, holdDur: 0.62, slumpDur: 0.58 });
+        cue('fire', 0.95);
+        shake(0.28 * TUNE.shake);
+      }
+
+      // 5) Softening Han Bronze Colossus (t = 3.2..6.5s: torso sags downward & sawn waist molten runoff widens!)
+      const softK = clamp01((t - 3.20) / 3.30);
+      this.applyColossusSoftening(softK);
+
+      // 6) Forged iron mooring chains: pull taut & heat cherry-red -> glowing orange (0..6.25s) -> snap & whip toward palm -> cleave into square iron links!
+      if (!this.chainsSnapped) {
+        const tens = clamp01(t / 4.2);
+        const heat = clamp01((t - 0.8) / 4.8);
+        this.chainRig.setTension(tens, heat);
+        if (t >= 6.25) this.doSnapChains();
+      } else {
+        const whipU = clamp01((t - 6.25) / 0.42);
+        this.chainRig.setWhipProgress(whipU);
+        if (!this.whipShattered && t >= 6.66) {
+          this.whipShattered = true;
+          this.chainRig.shatterWhip(V3(HERO_PALM_POS.x + 0.65, HERO_PALM_POS.y + 1.05, HERO_PALM_POS.z - 0.15));
+          fxSparks(V3(HERO_PALM_POS.x + 0.65, HERO_PALM_POS.y + 1.05, HERO_PALM_POS.z - 0.15), 0xffd048, 22, 7.2, { life: 0.48 });
+          cue('parry', 0.95);
+          shake(0.32 * TUNE.shake);
         }
       }
+
+      // 7) Giant bronze head close-pass roll (passes right between Liu Bai & lens at t = 7.42s -> settles at HEAD_END!)
+      this.updateHeadRoll(t);
+
+      // 8) Upward-bouncing molten orange under-glow illuminating islands, colossus lower rim & both fighters' lower halves!
+      const ugX = t < 7.45 ? this.heroStagePos.x + 0.8 : (this.heroStagePos.x + this.bossStagePos.x) * 0.5;
+      const ugZ = t < 7.45 ? this.heroStagePos.z + 0.4 : (this.heroStagePos.z + this.bossStagePos.z) * 0.5;
+      const ugI = t > 11.15 ? 6.8 * (1 - smooth((t - 11.15) / 0.85)) : (3.6 + copperRise * 4.2);
+      this.copperFx.setUnderglow(ugX, 0.24, ugZ, ugI);
+
+      // Step molten FX & dynamic forged iron chains on the shared setpiece clock!
+      this.copperFx.update(simDt > 0 ? simDt : 0.001);
+      this.chainRig.update(simDt > 0 ? simDt : 0.001);
 
       // Climax molten sea flare right on Beat 4 parry shockwave (t = 8.85s)!
       if (!this.climaxFired && t >= 8.85) this.fireClimaxHeatwave();
@@ -1314,10 +1694,11 @@ export class MintSetpiece {
         // Ensure all collapsible pits are marked molten identically to before
         const coll = this.host.sp.fixed?.collapsible ?? [];
         for (const r of coll) this.host.grid.setPit(r, 'molten');
-        for (const ws of this.waveSlabs) {
-          if (ws.piece && ws.piece.state !== 'gone') this.host.blocks.removePiece(ws.piece);
-          ws.sunk = true;
-        }
+        this.ringSlabs?.hideAll();
+        this.copperFx.clear();
+        this.chainRig.hideAll();
+        this.host.setCopperState?.(0, 0);
+        this.applyColossusSoftening(1.0);
         this.host.refreshNav();
         this.host.setHeroScriptPose?.(null);
         this.host.placeHeroSafe(HERO_HOLD_POS.x, HERO_HOLD_POS.z);
@@ -1330,6 +1711,63 @@ export class MintSetpiece {
         this.shifted = true;
         this.activeCamShot = -1;
         this.host.setHeroInv(0.75);
+      }
+    } else {
+      // Keep copperFX ticking briefly if demoElementStage is active outside shift!
+      if (this.demoElementActive) {
+        this.copperFx.update(dt);
+        this.chainRig.update(dt);
+      }
+    }
+  }
+
+  private demoElementActive = false;
+
+  /** QA helper for element.jpg: stage deterministic close-up moments of the molten copper system (0..3). */
+  demoElementStage(stage: number) {
+    this.demoElementActive = true;
+    this.introActive = false;
+    if (this.staticSlabs) this.staticSlabs.visible = false;
+    this.ringSlabs?.hideAll();
+    const coll = this.host.sp.fixed?.collapsible ?? [];
+    for (const r of coll) this.host.grid.setPit(r, 'molten');
+    this.copperFx.clear();
+    this.headChains.visible = false;
+    this.chainRig.mesh.visible = false;
+
+    if (stage === 0) {
+      // Stage 0: Whole-sheet rise + broad crust plates splitting open along glowing stepped fissures
+      this.host.setCopperState?.(0.88, 0.78);
+      this.copperFx.spawnCrustSwell(-1.2, -0.24, 0.0, 3.6, 2.8, 4.0);
+      this.copperFx.spawnCrustSwell(2.6, -0.24, -1.6, 3.2, 2.4, 4.0);
+      this.copperFx.setUnderglow(0.0, 0.45, 0.0, 7.5);
+      for (let i = 0; i < 36; i++) this.copperFx.update(1 / 30);
+    } else if (stage === 1) {
+      // Stage 1: Sculpted viscous molten column erupting & flinging heavy globs mid-air off its crown!
+      this.host.setCopperState?.(0.75, 0.55);
+      this.copperFx.spawnColumn(0.0, 0.0, { baseY: -0.26, maxH: 2.45, radius: 0.64, riseDur: 0.42, holdDur: 0.85, slumpDur: 0.65 });
+      this.copperFx.setUnderglow(0.0, 0.65, 1.2, 7.5);
+      for (let i = 0; i < 16; i++) this.copperFx.update(1 / 30);
+    } else if (stage === 2) {
+      // Stage 2: Heavy viscous globs caught mid-arc & smashing dark-lipped glowing craters into the dark-crust copper bath!
+      this.host.setCopperState?.(0.68, 0.48);
+      this.copperFx.spawnGlobSplash(V3(-1.3, -0.26, 0.2), { count: 7, speed: 2.4, up: 4.1, scale: 1.15, surfaceY: -0.26 });
+      this.copperFx.spawnGlobSplash(V3(1.4, -0.26, -0.4), { count: 6, speed: 2.2, up: 3.8, scale: 1.05, surfaceY: -0.26 });
+      this.copperFx.spawnCrater(0.1, -0.26, 0.9, 1.05, 1.8);
+      this.copperFx.setUnderglow(0.0, 0.45, 0.4, 7.2);
+      for (let i = 0; i < 5; i++) this.copperFx.update(1 / 30);
+    } else {
+      // Stage 3: Red-hot snapping forged iron chains + softened colossus sawn waist molten surge!
+      this.host.setCopperState?.(0.65, 0.55);
+      this.applyColossusSoftening(1.0);
+      this.chainRig.mesh.visible = true;
+      this.chainRig.setTension(0.95, 0.92);
+      this.chainRig.snapAndWhip(V3(4.2, 1.95, -14.6), V3(-2.5, 1.75, -12.6));
+      this.chainRig.setWhipProgress(0.85);
+      this.copperFx.setUnderglow(-3.5, 0.65, -12.8, 8.0);
+      for (let i = 0; i < 10; i++) {
+        this.chainRig.update(1 / 30);
+        this.copperFx.update(1 / 30);
       }
     }
   }
@@ -1503,6 +1941,11 @@ export class MintSetpiece {
   dispose() {
     this.cineShot.stop();
     this.qte?.dispose();
+    this.ringSlabs?.dispose();
+    this.copperFx.dispose();
+    this.chainRig.dispose();
+    this.waistSurgeBatch.dispose();
+    this.host.setCopperState?.(0, 0);
     CINE_LENS.reset();
     this.host.setHeroScriptPose?.(null);
     this.headSolid.on = false;
