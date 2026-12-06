@@ -60,6 +60,8 @@ export interface Ctx {
    *  (every battle view) and shows it again from far away or from below the eaves (exterior shots). Nothing here casts shadow
    *  into the room while hidden. */
   cut: VoxWorld;
+  /** per-row cutaway voxel world (row index i along roof ridge); meshed into cutRoot/cutRow<i> with userData.cutRow & userData.box */
+  cutRow(i: number): VoxWorld;
   /** the eaves height (metres) of the cutaway: below it the camera is "inside" and the roof stays visible (default 3.5) */
   cutEaves(h: number): void;
   /** drifting ambient particles while this stage is up */
@@ -125,6 +127,8 @@ export interface Stage {
   def: SceneDef; root: THREE.Group; phase2(k: number): void; dispose(): void;
   /** the stage's own point lights (scene transitions fade them) and a multiplier on all of them (1 = as built) */
   lights: THREE.Light[]; dim: number;
+  /** ordered per-row cutaway groups under cutRoot (each carries userData.cutRow and userData.box) */
+  readonly cutRows: THREE.Group[];
   /** Fast 64×64 static-occluder heightmap query: true when a wall/tree/pillar stands between (x,y,z) and camera. */
   isOccluded?(x: number, y: number, z: number, camX: number, camY: number, camZ: number): boolean;
   /** the same heightmap read directly: the tallest static scenery (m, 0 = none above knee height) around (x, z) — a staged
@@ -298,11 +302,16 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   const md = def.mood, lights: THREE.Light[] = [], flames: Array<{ m: THREE.Mesh; l?: THREE.PointLight; base: number; s: number }> = [], phase: Array<(k: number) => void> = [];
   // the ground beyond the stage
   const earth: THREE.Mesh = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), toon(0xffffff, { map: earthTex(md.earth) })); earth.rotation.x = -Math.PI / 2; earth.position.y = -2 * CELL; earth.receiveShadow = true; earth.userData.earth = true; root.add(earth);
-  const w = new VoxWorld(CELL, true), cut = new VoxWorld(CELL, true), cards = new Cards(), amb: Ambient[] = [], cutRoot = new THREE.Group(); let eaves = 3.5;
+  const w = new VoxWorld(CELL, true), cut = new VoxWorld(CELL, true), cutRowWorlds = new Map<number, VoxWorld>(), cards = new Cards(), amb: Ambient[] = [], cutRoot = new THREE.Group(); let eaves = 3.5;
   const holes: Array<[number, number, number, number]> = [];
   root.add(cutRoot);
   const ctx: Ctx = {
     cards, cut,
+    cutRow(i: number) {
+      let rw = cutRowWorlds.get(i);
+      if (!rw) { rw = new VoxWorld(CELL, true); cutRowWorlds.set(i, rw); }
+      return rw;
+    },
     cutEaves(h) { eaves = h; },
     ambient(a) {
       // FIX6 §5: in a fight the cyan fireflies stay up the path (never over the HUD band) and turn a pale warm green, dimmer
@@ -403,9 +412,35 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     cutRoot.add(m);
   }
   cut.cells.clear();
-  // Positive list: baked voxels, their shadow tiles, instanced grass/cards, the ground and roof.
-  // Props supplied through ctx.add/onPhase and the later gates, breakables and flames keep their own transforms.
-  const fixed = [earth, ...root.children.slice(staticStart), ...root.children.filter(o => o.userData.packedStatic), ...cutRoot.children];
+  if (cutRowWorlds.size) {
+    const rowIds = [...cutRowWorlds.keys()].sort((a, b) => a - b);
+    for (const ri of rowIds) {
+      const rw = cutRowWorlds.get(ri)!;
+      if (!rw.cells.size) continue;
+      const g = new THREE.Group();
+      g.name = 'cutRow' + ri;
+      g.userData.cutRow = ri;
+      for (const m of yield* rw.buildSteps({ glow: 2.6, chunk: STAGE_OPTS.chunk })) {
+        if (noCutShadow) {
+          if (m.name === 'shadowTile') { m.geometry.dispose(); continue; }
+          m.castShadow = false; m.receiveShadow = false; m.userData.shadowTiled = false;
+        }
+        g.add(m);
+      }
+      rw.cells.clear();
+      if (g.children.length) {
+        g.updateMatrixWorld(true);
+        g.userData.box = new THREE.Box3().setFromObject(g);
+        cutRoot.add(g);
+      }
+    }
+    cutRowWorlds.clear();
+  }
+  const cutRows = (cutRoot.children.filter(o => typeof o.userData.cutRow === 'number') as THREE.Group[])
+    .sort((a, b) => (a.userData.cutRow as number) - (b.userData.cutRow as number));
+  // Positive list: baked voxels, their shadow tiles, instanced grass/cards, the ground and non-row roof.
+  // Cutaway row groups keep matrixAutoUpdate enabled so roof reveal transitions can animate them cleanly.
+  const fixed = [earth, ...root.children.slice(staticStart), ...root.children.filter(o => o.userData.packedStatic), ...cutRoot.children.filter(o => typeof o.userData.cutRow !== 'number')];
   let frozen = false;
   const check = __DEV__ ? fixed.map(o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() })) : [];
   const syncStatic = () => {
@@ -467,7 +502,7 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
         lights.forEach((l, i) => { if ((l as THREE.PointLight).isPointLight) (l as THREE.PointLight).intensity = (l.userData.base ??= (l as THREE.PointLight).intensity) * st.dim * (1 + Math.sin(t * 8 + i * 3) * 0.12 + Math.sin(t * 19 + i) * 0.06); });
       });
       const st: Stage = {
-        def, root, lights, dim: 1,
+        def, root, lights, dim: 1, cutRows,
         isOccluded, occHeight,
         phase2(k: number) {
           (g.skyMat.uniforms.uTint.value as THREE.Color).setRGB(1 - 0.25 * k, 1 + 0.15 * k, 1 - 0.2 * k);

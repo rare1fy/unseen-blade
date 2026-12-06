@@ -61,9 +61,9 @@ function overlay(base: VoxWorld) {
   w.get = (x, y, z) => own.get(key(x, y, z)) ?? base.get(x, y, z);
   return w;
 }
-interface Held { w: VoxWorld; cut: VoxWorld; ops: Array<(c: Ctx) => void>; cards: Array<[string, number, number, Parameters<Cards['add']>[3]]>; lights: Array<Parameters<Ctx['light']>> }
+interface Held { w: VoxWorld; cut: VoxWorld; cutRows: Map<number, VoxWorld>; ops: Array<(c: Ctx) => void>; cards: Array<[string, number, number, Parameters<Cards['add']>[3]]>; lights: Array<Parameters<Ctx['light']>> }
 function sandbox(real: Ctx): { ctx: Ctx; held: Held } {
-  const held: Held = { w: overlay(real.w), cut: new VoxWorld(CELL), ops: [], cards: [], lights: [] };
+  const held: Held = { w: overlay(real.w), cut: new VoxWorld(CELL), cutRows: new Map(), ops: [], cards: [], lights: [] };
   const cards = {
     add: (k: string, x: number, z: number, o?: Parameters<Cards['add']>[3]) => { held.cards.push([k, x, z, o]); },
     count: (k: string) => real.cards.count(k) + held.cards.filter(c => c[0] === k).length,
@@ -71,6 +71,11 @@ function sandbox(real: Ctx): { ctx: Ctx; held: Held } {
   } as unknown as Cards;
   const ctx: Ctx = {
     w: held.w, cut: held.cut, cards,
+    cutRow: (i: number) => {
+      let rw = held.cutRows.get(i);
+      if (!rw) { rw = new VoxWorld(CELL); held.cutRows.set(i, rw); }
+      return rw;
+    },
     light: (...a) => { held.lights.push(a); },
     flame: (...a) => { held.ops.push(c => c.flame(...a)); },
     water: (...a) => { held.ops.push(c => c.water(...a)); },
@@ -93,6 +98,10 @@ interface Live { lights: number; occ: Occ; soft: Set<number>; hard: Set<number> 
 function commitHeld(real: Ctx, h: Held, live: Live, cells: { hard: number[]; soft: number[] }) {
   for (const [k, v] of h.w.cells) real.w.cells.set(k, v);
   for (const [k, v] of h.cut.cells) real.cut.cells.set(k, v);
+  for (const [i, rw] of h.cutRows) {
+    const dstRow = real.cutRow(i);
+    for (const [k, v] of rw.cells) dstRow.cells.set(k, v);
+  }
   const src = plot(h.w), dst = plot(real.w);
   dst.masses.push(...src.masses); dst.hangs.push(...src.hangs); dst.rings.push(...src.rings);
   for (const [k, x, z, o] of h.cards) real.cards.add(k, x, z, o);

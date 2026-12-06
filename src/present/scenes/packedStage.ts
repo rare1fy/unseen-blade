@@ -64,6 +64,7 @@ type Surface = {
   glow: number;
   plain?: object;
   cut: boolean;
+  cutRow?: number;
   shadow: boolean;
   tiles?: PackedTilesV1 | PackedTilesV2 | PackedTilesV3;
   receive: boolean;
@@ -379,6 +380,7 @@ export function* unpackStage(
     ? JSON.parse(strFromU8(file.subarray(8, 8 + metaLen)))
     : JSON.parse(strFromU8(inflateSync(file.subarray(8, 8 + metaLen))));
   if (isV3 ? meta.version !== 3 : (meta.version !== 1 && meta.version !== 2)) throw new Error('Unsupported scenery pack');
+  const cutRowGroups = new Map<number, THREE.Group>();
   for (const surface of meta.meshes) {
     let geometry: THREE.BufferGeometry;
     if (surface.rawAttrs) {
@@ -415,7 +417,21 @@ export function* unpackStage(
     mesh.castShadow = surface.shadow;
     mesh.receiveShadow = surface.receive;
     mesh.renderOrder = surface.order;
-    const parent = surface.cut ? cut : root;
+    let parent: THREE.Group = root;
+    if (surface.cut) {
+      if (typeof surface.cutRow === 'number') {
+        let g = cutRowGroups.get(surface.cutRow);
+        if (!g) {
+          g = new THREE.Group();
+          g.name = 'cutRow' + surface.cutRow;
+          g.userData.cutRow = surface.cutRow;
+          cutRowGroups.set(surface.cutRow, g);
+        }
+        parent = g;
+      } else {
+        parent = cut;
+      }
+    }
     if (surface.material !== 'terrain' && surface.material !== 'flora' && surface.material !== 'glow') {
       upgradeUnpackedWaterMesh(mesh);
     }
@@ -424,7 +440,7 @@ export function* unpackStage(
       mesh.userData.stageTerrain = !surface.cut;
       const layout = surface.tiles;
       let tiles: THREE.Mesh[];
-      if (opts?.skipTiles) {
+      if (opts?.skipTiles || (surface.cut && !surface.shadow)) {
         mesh.castShadow = false;
         tiles = [];
       } else if (OPT.packedLighting && layout) {
@@ -456,6 +472,14 @@ export function* unpackStage(
       }
     }
     yield;
+  }
+  if (cutRowGroups.size) {
+    for (const ri of [...cutRowGroups.keys()].sort((a, b) => a - b)) {
+      const g = cutRowGroups.get(ri)!;
+      g.updateMatrixWorld(true);
+      g.userData.box = new THREE.Box3().setFromObject(g);
+      cut.add(g);
+    }
   }
   for (const [i, op] of meta.ops.entries()) {
     const [name, ...args] = op;

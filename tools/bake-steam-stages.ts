@@ -103,7 +103,7 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
     };
   }
 
-  function add(obj: THREE.Object3D, source = 'plain', cut = false) {
+  function add(obj: THREE.Object3D, source = 'plain', cut = false, cutRow?: number) {
     if (obj.userData.stageEffect) {
       ops.push(obj.userData.stageEffect);
       return;
@@ -123,7 +123,8 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
     if (material === 'plain' && !['MeshLambertMaterial', 'MeshStandardMaterial', 'MeshBasicMaterial'].includes(mat.type))
       throw Error('Unregistered scenery material ' + mat.type);
     mesh.updateMatrix();
-    const layout = shadows.get(mesh);
+    const noShadow = cut && def.kind === '室内';
+    const layout = noShadow ? undefined : shadows.get(mesh);
     const rawAttrs = Object.entries(geo.attributes).map(([k, v]) => {
       const ba = v as THREE.BufferAttribute;
       const arr = ba.array;
@@ -154,8 +155,9 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
       plain: material === 'plain' ? serializePlainMaterial(mat) : undefined,
       glow: cut ? 2.6 : combat ? 1.35 : (def.mood.glowK ?? 2.6),
       cut,
-      shadow: mesh.castShadow || !!mesh.userData.shadowTiled,
-      receive: mesh.receiveShadow,
+      ...(cutRow != null ? { cutRow } : {}),
+      shadow: noShadow ? false : (mesh.castShadow || !!mesh.userData.shadowTiled),
+      receive: noShadow ? false : mesh.receiveShadow,
       order: mesh.renderOrder,
       name: mesh.name,
       matrix: mesh.matrix.toArray(),
@@ -166,6 +168,7 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
 
   const w = new VoxWorld(CELL, true);
   const cut = new VoxWorld(CELL, true);
+  const cutRowWorlds = new Map<number, VoxWorld>();
   const cards = new Cards();
   const addCard = cards.add.bind(cards);
   cards.add = (...args) => {
@@ -176,6 +179,11 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
   const ctx: Ctx = {
     w,
     cut,
+    cutRow(i: number) {
+      let rw = cutRowWorlds.get(i);
+      if (!rw) { rw = new VoxWorld(CELL, true); cutRowWorlds.set(i, rw); }
+      return rw;
+    },
     cards,
     light: record('light'),
     flame: record('flame'),
@@ -196,6 +204,13 @@ function bakeSteamV3(def: SceneDef, combat: boolean, report?: any) {
     for (const m of world.build({ glow: isCut ? 2.6 : combat ? 1.35 : (def.mood.glowK ?? 2.6), cullNorth: combat && !isCut }))
       add(m, (m.material as THREE.MeshBasicMaterial).isMeshBasicMaterial ? 'glow' : 'terrain', isCut);
     world.cells.clear();
+  }
+  for (const ri of [...cutRowWorlds.keys()].sort((a, b) => a - b)) {
+    const rw = cutRowWorlds.get(ri)!;
+    if (!rw.cells.size) continue;
+    for (const m of rw.build({ glow: 2.6, cullNorth: false }))
+      add(m, (m.material as THREE.MeshBasicMaterial).isMeshBasicMaterial ? 'glow' : 'terrain', true, ri);
+    rw.cells.clear();
   }
   const details = report
     ? { placed: report.placed, rejected: report.rejected, empty: report.empty, warnings: report.warnings, lights: report.lights }

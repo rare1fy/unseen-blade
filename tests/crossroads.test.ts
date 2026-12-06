@@ -183,6 +183,7 @@ describe('断碑古窑无缝自然分岔山道（hideout.ts + hideoutTrails.ts�
     return {
       w,
       cut: new VoxWorld(CELL),
+      cutRow: () => new VoxWorld(CELL),
       root: new THREE.Group(),
       light: vi.fn(),
       flame: vi.fn(),

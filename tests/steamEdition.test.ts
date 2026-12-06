@@ -68,9 +68,11 @@ import { Cards } from '../src/present/scenes/cards';
 
 function makeStubCtx(): Ctx {
   const noop = () => {};
+  const cutRows = new Map<number, VoxWorld>();
   return {
     w: new VoxWorld(CELL, true),
     cut: new VoxWorld(CELL, true),
+    cutRow: (i: number) => { let rw = cutRows.get(i); if (!rw) { rw = new VoxWorld(CELL, true); cutRows.set(i, rw); } return rw; },
     cards: new Cards(),
     light: noop,
     flame: noop,

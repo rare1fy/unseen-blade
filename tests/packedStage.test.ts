@@ -4,7 +4,7 @@ import { CELL } from '../src/present/bestiary/kit';
 import { VoxWorld } from '../src/present/look/voxkit';
 import { finishBuild } from '../src/present/engine/buildSteps';
 import { shadowBake, type ShadowLayout } from '../src/present/engine/shadowTiles';
-import { unpackStage } from '../src/present/scenes/packedStage';
+import { STAGE_PACK_MAGIC_V3, unpackStage } from '../src/present/scenes/packedStage';
 import { createWaterMesh, bindStageWaterShoreMaps, upgradeUnpackedWaterMesh, type WaterMeshMeta } from '../src/present/look/water';
 import { Cards } from '../src/present/scenes/cards';
 import type { Ctx } from '../src/present/scenes/stage';
@@ -33,9 +33,11 @@ function rawDeflateStored(input: Uint8Array): Uint8Array {
 
 function makeStubCtx(): Ctx {
   const noop = () => {};
+  const cutRows = new Map<number, VoxWorld>();
   return {
     w: new VoxWorld(CELL, true),
     cut: new VoxWorld(CELL, true),
+    cutRow: (i: number) => { let rw = cutRows.get(i); if (!rw) { rw = new VoxWorld(CELL, true); cutRows.set(i, rw); } return rw; },
     cards: new Cards(),
     light: noop,
     flame: noop,
@@ -303,5 +305,96 @@ describe('scenery v2 packed stage', () => {
     unpackedMesh.geometry.dispose();
     directMesh.geometry.dispose();
     bank.geometry.dispose();
+  });
+
+  it('round-trips cutaway rows (cutRow 0 & 1) with matching groups, bounding boxes, and mesh counts, and keeps legacy cut intact', () => {
+    const row0 = new VoxWorld(CELL, true);
+    row0.box(-20, 50, -10, -4, 58, 10, 0x4b4849);
+    const row1 = new VoxWorld(CELL, true);
+    row1.box(4, 50, -10, 20, 62, 10, 0x625f60);
+    const plainCut = new VoxWorld(CELL, true);
+    plainCut.box(-20, 34, 18, 20, 49, 23, 0xa88a60);
+
+    const m0 = row0.build({ glow: 2.6 }).find(m => m.name !== 'shadowTile')!;
+    const m1 = row1.build({ glow: 2.6 }).find(m => m.name !== 'shadowTile')!;
+    const mp = plainCut.build({ glow: 2.6 }).find(m => m.name !== 'shadowTile')!;
+    const box0 = new THREE.Box3().setFromObject(m0);
+    const box1 = new THREE.Box3().setFromObject(m1);
+
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const pushAligned = (raw: Uint8Array) => {
+      const pad = (4 - (size & 3)) & 3;
+      if (pad) { chunks.push(new Uint8Array(pad)); size += pad; }
+      const start = size;
+      chunks.push(raw);
+      size += raw.byteLength;
+      return { start, bytes: raw.byteLength };
+    };
+    const encodeMesh = (mesh: THREE.Mesh, cutRow?: number) => {
+      mesh.updateMatrix();
+      const geo = mesh.geometry;
+      const rawAttrs = Object.entries(geo.attributes).map(([k, v]) => {
+        const ba = v as THREE.BufferAttribute;
+        const arr = ba.array as Float32Array;
+        const span = pushAligned(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength));
+        return { name: k, type: arr.constructor.name, itemSize: ba.itemSize, count: arr.length, start: span.start, bytes: span.bytes };
+      });
+      if (geo.index) {
+        const arr = geo.index.array as Uint16Array | Uint32Array;
+        const span = pushAligned(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength));
+        rawAttrs.push({ name: 'index', type: arr.constructor.name, itemSize: 1, count: arr.length, start: span.start, bytes: span.bytes });
+      }
+      return {
+        material: 'terrain' as const,
+        glow: 2.6,
+        cut: true,
+        ...(cutRow != null ? { cutRow } : {}),
+        shadow: false,
+        receive: false,
+        order: 0,
+        name: mesh.name,
+        matrix: mesh.matrix.toArray(),
+        rawAttrs,
+      };
+    };
+
+    // Pack row 1 before row 0 to also verify unpackStage orders groups ascending by cutRow index
+    const meshesMeta = [encodeMesh(m1, 1), encodeMesh(m0, 0), encodeMesh(mp)];
+    const metaBytes = new TextEncoder().encode(JSON.stringify({ version: 3, ops: [], meshes: meshesMeta }));
+    const metaPad = (4 - ((8 + metaBytes.length) & 3)) & 3;
+    const total = 8 + metaBytes.length + metaPad + size;
+    const out = new Uint8Array(total);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, STAGE_PACK_MAGIC_V3, true);
+    dv.setUint32(4, metaBytes.length, true);
+    out.set(metaBytes, 8);
+    let pos = 8 + metaBytes.length + metaPad;
+    for (const c of chunks) { out.set(c, pos); pos += c.byteLength; }
+
+    const root = new THREE.Group(), cutRoot = new THREE.Group();
+    finishBuild(unpackStage(out, makeStubCtx(), root, cutRoot));
+
+    const rowGroups = cutRoot.children.filter(o => typeof o.userData.cutRow === 'number') as THREE.Group[];
+    expect(rowGroups.map(g => g.name)).toEqual(['cutRow0', 'cutRow1']);
+    expect(rowGroups.map(g => g.userData.cutRow)).toEqual([0, 1]);
+    expect(rowGroups[0].children).toHaveLength(1);
+    expect(rowGroups[1].children).toHaveLength(1);
+    expect((rowGroups[0].children[0] as THREE.Mesh).castShadow).toBe(false);
+    expect((rowGroups[0].children[0] as THREE.Mesh).receiveShadow).toBe(false);
+
+    const ub0 = rowGroups[0].userData.box as THREE.Box3;
+    const ub1 = rowGroups[1].userData.box as THREE.Box3;
+    expect(ub0.min.distanceTo(box0.min)).toBeLessThan(1e-4);
+    expect(ub0.max.distanceTo(box0.max)).toBeLessThan(1e-4);
+    expect(ub1.min.distanceTo(box1.min)).toBeLessThan(1e-4);
+    expect(ub1.max.distanceTo(box1.max)).toBeLessThan(1e-4);
+
+    // Legacy ungrouped cut mesh stays directly on cutRoot
+    const directMeshes = cutRoot.children.filter(o => (o as THREE.Mesh).isMesh);
+    expect(directMeshes).toHaveLength(1);
+
+    for (const m of [m0, m1, mp]) m.geometry.dispose();
+    cutRoot.traverse(o => (o as THREE.Mesh).geometry?.dispose());
   });
 });

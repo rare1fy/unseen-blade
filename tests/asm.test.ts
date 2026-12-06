@@ -26,8 +26,10 @@ import { CELL } from '../src/present/bestiary/kit';
 /** a Ctx that records everything and draws nothing */
 function fakeCtx() {
   const cards = new Map<string, number>(), lights: unknown[] = [];
+  const cutRows = new Map<number, VoxWorld>();
   const c: Ctx = {
     w: new VoxWorld(CELL), cut: new VoxWorld(CELL),
+    cutRow: (i: number) => { let rw = cutRows.get(i); if (!rw) { rw = new VoxWorld(CELL); cutRows.set(i, rw); } return rw; },
     cards: { add: (k: string) => { cards.set(k, (cards.get(k) ?? 0) + 1); }, count: (k: string) => cards.get(k) ?? 0, scatter: () => {} } as unknown as Ctx['cards'],
     light: (...a) => { lights.push(a); }, flame: () => {}, water: () => {}, rune: () => {}, onPhase: () => {}, add: () => {}, cutEaves: () => {}, ambient: () => {}, shaft: () => {},
   };
