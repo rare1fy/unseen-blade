@@ -30,6 +30,7 @@ import { warmVoiceFile, saySetpieceVoice } from '../../audio/voice';
 import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
 import { GRADE } from '../look/post';
+import { setStormRim, resetStormRim } from '../look/toon';
 import { CINE_LENS, registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 import { VolumetricCloudSystem, setVolumetricSky } from '../look/volumetricClouds';
 import { PixelSkyCardRing } from '../look/pixelSkyCards';
@@ -2126,12 +2127,12 @@ export class TempleSetpiece {
       };
       this.cloudInteriorMood = {
         ...m0,
-        bg: 0x100f28, fog: 0x151332, fogD: 0.0014,
-        hemiSky: 0x383668, hemiGround: 0x16142a, hemiI: m0.hemiI * 0.24,
-        key: 0x8290e8, keyI: m0.keyI * 0.22,
-        moon: 0x9ca8f4, moonI: 0.35,
-        skyTop: 0x12102a, skyMid: 0x1c193e, skyHor: 0x2a2556,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x383268, groundCol: 0x14122e, cloudCol: 0x221e46, cloudTop: 0x383366, cloudLit: 0x56508c, cloudCover: 0.78, voxClouds: 0 },
+        bg: 0x10132a, fog: 0x151a36, fogD: 0.0014,
+        hemiSky: 0x465892, hemiGround: 0x1c2038, hemiI: m0.hemiI * 0.34,
+        key: 0x8eb8ff, keyI: m0.keyI * 0.34,
+        moon: 0xa0c4ff, moonI: 0.48,
+        skyTop: 0x12152e, skyMid: 0x1c2246, skyHor: 0x2a325e,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x384272, groundCol: 0x141832, cloudCol: 0x22284e, cloudTop: 0x3a4474, cloudLit: 0x5c6ea6, cloudCover: 0.78, voxClouds: 0 },
       };
       // Phase 2 atop the rock pillar: quiet deep indigo-violet night sky above the clouds + narrow dusk rose-gold strip (#c98a6a) + warm crater bounce on ground!
       this.phase2CoolMood = {
@@ -2750,20 +2751,21 @@ export class TempleSetpiece {
     this.rushCloudGroup.visible = false;
     this.groundReflectGroup.visible = false;
     for (const p of this.groundReflectPools) p.visible = false;
+    resetStormRim();
     if (this.midExpActive) {
       this.midExpActive = false;
       GRADE.exposure = 1.0;
     }
   }
 
-  /** Drive rushing soft cloud wisps (near large blurred + far small dense) & rhythmic cloud-density light modulation during 5.20..7.90s. */
+  /** Drive rushing soft cloud wisps (near large blurred + far small dense), rhythmic cloud-density light pulsing, cold overhead rim lighting & vivid lightning flagstone reflections during 5.20..7.90s. */
   private updateMidAscentVisuals(t: number) {
     if (t < 5.20 || t >= 7.92) {
       this.hideMidAscentVisuals();
       return;
     }
-    const edgeIn = clamp01((t - 5.20) / 0.14);
-    const edgeOut = clamp01((7.92 - t) / 0.16);
+    const edgeIn = clamp01((t - 5.20) / 0.12);
+    const edgeOut = clamp01((7.92 - t) / 0.15);
     const env = edgeIn * edgeOut;
 
     // 1. Soft feathered cloud wisps streaming top-to-bottom across near flanks & far backdrop!
@@ -2792,14 +2794,64 @@ export class TempleSetpiece {
     }
 
     // 2. Rhythmic thick/thin storm cloud light pulsing (dimmer in thick banks, brighter in thin strata!)
+    const beat2Flash = this.qteChoreo.beat2FlashPower();
+    const beat3Power = this.qteChoreo.beat3LightPower();
+    const strobeK = (t >= 7.45 && t < 7.64)
+      ? (t < 7.52 ? 1.0 : Math.max(0, 1.0 - (t - 7.52) / 0.12))
+      : 0;
+    const lightningFlash = Math.min(1.35, Math.max(beat2Flash, beat3Power, strobeK));
     if (t >= 5.20 && t < 7.82) {
       const cloudWave = 0.5 + 0.5 * Math.sin(t * 5.6 + Math.sin(t * 2.3) * 0.9);
-      const lightningBoost = Math.max(this.qteChoreo.beat2FlashPower() * 0.16, this.qteChoreo.beat3LightPower() * 0.18);
-      GRADE.exposure = (0.86 + 0.24 * cloudWave + lightningBoost);
+      GRADE.exposure = (0.86 + 0.24 * cloudWave + lightningFlash * 0.16);
       this.midExpActive = true;
     } else if (this.midExpActive) {
       this.midExpActive = false;
       GRADE.exposure = 1.0;
+    }
+
+    // 3. Cold overhead cloud-lightning rim light on Hero, Shi Lei & beam + wet-stone floor specular glaze (LEGO Horizon Adventures 05 benchmark!)
+    const worldDir = t < 6.55
+      ? V3(0.58, 0.78, -0.22).normalize() // Beat 2: East-overhead storm light catching oncoming beam face & Hero front-right rim
+      : V3(0.10, 0.94, -0.32).normalize(); // Beat 3: Overhead storm bolt rim-lighting hat brim, shoulders, blade & Shi Lei
+    const dirView = worldDir.clone().transformDirection(worldCamera.matrixWorldInverse).normalize();
+    const rimStr = ((0.78 + 0.36 * inCloud) + lightningFlash * 1.15) * env;
+    const floorBoost = ((0.16 + 0.14 * inCloud) + lightningFlash * 1.15) * env;
+    const rimHex = lightningFlash > 0.45 ? 0xc0e8ff : 0x84ccff;
+    setStormRim(rimHex, rimStr, dirView, floorBoost);
+
+    // 4. Vivid additive electric reflection pools on the stone flagstones directly under active lightning & beam flash!
+    const hp = this.host.heroPos();
+    this.groundReflectGroup.visible = env > 0.02;
+    for (const p of this.groundReflectPools) p.visible = false;
+    const setPool = (idx: number, x: number, z: number, sx: number, sz: number, op: number, colRgb?: [number, number, number]) => {
+      const m = this.groundReflectPools[idx];
+      if (!m || op <= 0.01) return;
+      m.visible = true;
+      m.position.set(x, 0.045, z);
+      m.scale.set(sx, sz, 1);
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.min(0.95, op);
+      if (colRgb) mat.color.setRGB(colRgb[0], colRgb[1], colRgb[2]);
+      else mat.color.setRGB(0.66, 1.20, 2.25);
+    };
+
+    if (t < 6.55) {
+      const bpBeam = this.qteChoreo.beat2BeamPos();
+      if (bpBeam) {
+        setPool(0, bpBeam.x - 1.1, bpBeam.z, 7.2, 10.2, (0.30 + 0.48 * beat2Flash) * env, [0.64, 1.18, 2.20]);
+      }
+      setPool(1, hp.x + 0.35, hp.z, 5.2, 5.2, (0.20 + 0.28 * beat2Flash) * env, [0.58, 1.05, 1.95]);
+    } else {
+      const splitHits = this.qteChoreo.beat3SplitImpacts();
+      if (splitHits) {
+        const pwr = Math.min(1.0, beat3Power);
+        setPool(0, hp.x, hp.z - 0.25, 6.2, 6.2, (0.24 + 0.26 * pwr) * env, [0.70, 1.24, 2.30]);
+        setPool(1, splitHits[0].x, splitHits[0].z, 8.2, 8.2, (0.32 + 0.62 * pwr) * env, [0.85, 1.38, 2.55]);
+        setPool(2, splitHits[1].x, splitHits[1].z, 8.2, 8.2, (0.32 + 0.62 * pwr) * env, [0.85, 1.38, 2.55]);
+      } else {
+        const pwr = Math.max(beat3Power, strobeK * 0.9);
+        setPool(0, hp.x, hp.z - 0.35, 7.6, 7.6, (0.22 + 0.56 * pwr) * env, [0.66, 1.22, 2.35]);
+      }
     }
   }
 
@@ -3776,27 +3828,38 @@ export class TempleSetpiece {
           if (fg.mesh.position.y < -65 || t >= 6.8) fg.mesh.visible = false;
         }
       }
-      // Keep Liu Bai & Shi Lei crisply rim-lit in close-up; during dark Cloud Punch (6.55..7.75s) darken world/debris while keeping Hero sharply rim-lit!
+      // Keep Liu Bai & Shi Lei crisply rim-lit in close-up; during 5.20..7.80s drive bold cold lightning rim & bounce!
       const hp = this.host.heroPos();
-      if (t >= 6.55 && t < 7.80) {
-        this.actorRimLight.color.setHex(0xc8d4ff);
-        this.actorRimLight.distance = 22;
-        this.actorRimLight.position.set(hp.x - 2.2, 3.6, hp.z - 2.4);
-        const beat3Flash = this.qteChoreo.isBeat3Shocking() ? Math.max(0, 1.0 - this.qteChoreo.beat3ShockAge() / 0.55) : 0.0;
+      if (t >= 5.20 && t < 6.55) {
+        const b2Flash = this.qteChoreo.beat2FlashPower();
+        this.actorRimLight.color.setHex(0xa2daff);
+        this.actorRimLight.distance = 26;
+        this.actorRimLight.position.set(hp.x + 2.4, 3.3, hp.z + 1.0);
+        this.actorRimLight.intensity = 7.0 + b2Flash * 16.0;
+        this.pillarTintMat?.color.setHex(0xffffff);
+        this.rushFx.setEnvTint(1, 1, 1);
+        this.qteChoreo.setEnvTint(1, 1, 1);
+        this.cloudColdRim.visible = false;
+        this.hideHoldBoltGlow();
+      } else if (t >= 6.55 && t < 7.80) {
+        this.actorRimLight.color.setHex(0xa8dcff);
+        this.actorRimLight.distance = 26;
+        this.actorRimLight.position.set(hp.x - 1.4, 3.6, hp.z - 1.8);
+        const beat3Flash = this.qteChoreo.beat3LightPower();
         const flashK = Math.max(
           beat3Flash,
           (t >= 7.45 && t < 7.60)
             ? (t < 7.52 ? 1.0 : Math.max(0, 1.0 - (t - 7.52) / 0.08))
             : 0.0,
         );
-        this.actorRimLight.intensity = 3.6 + flashK * 11.0;
+        this.actorRimLight.intensity = 8.5 + flashK * 18.0;
         const silAmt = t < 6.62 ? 0.0
           : t < 6.92 ? smooth((t - 6.62) / 0.30)
           : t < 7.60 ? 1.0
           : 1.0 - smooth((t - 7.60) / 0.20);
-        const tr = Math.min(1.0, (1.0 - silAmt * 0.72) + flashK * 0.22);
-        const tg = Math.min(1.0, (1.0 - silAmt * 0.70) + flashK * 0.24);
-        const tb = Math.min(1.0, (1.0 - silAmt * 0.48) + flashK * 0.34);
+        const tr = Math.min(1.0, (1.0 - silAmt * 0.62) + flashK * 0.28);
+        const tg = Math.min(1.0, (1.0 - silAmt * 0.58) + flashK * 0.30);
+        const tb = Math.min(1.0, (1.0 - silAmt * 0.38) + flashK * 0.40);
         this.pillarTintMat?.color.setRGB(tr, tg, tb);
         this.rushFx.setEnvTint(tr, tg, tb);
         this.qteChoreo.setEnvTint(tr, tg, tb);
