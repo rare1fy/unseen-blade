@@ -250,3 +250,11 @@ mintSky.setDramaStage(stage: MintDramaStage, progress: number, extra?: MintStage
 - **零外溢核验（`other_rooms.jpg`）**：熔廊回巷 `ly_kiln`、塌殿 `fallen_hall`、破庙定格、开始画面（`?title=1`）改前改后画面一致；白门楼定格确认未进入铸钱场着色路径（注：原 `run2/base/` 未存白门楼改前基线，仅附改后图与隔离证明）。
 - **测试**：`npm run typecheck` 通过；`vitest` 10 个测试套件 **373 / 373 全部通过**。
 - **验收文件**：`sky.jpg`（3 时刻 × 3 档 9 格 + `fire_smoke_column_night.jpg` 对照 + 1/4 缩略自查）、`colour.jpg`（8 阶段一条）、`all.webm`（14.07 s / 423 帧）、`before_after.jpg`（4 时刻改前改后）、`other_rooms.jpg`、`perf.json`、`auto.json`、`miss.json`。
+
+### 5. 严格独立自检两轮返工（任务十八 · `review_round1.md` → `review_round2.md`）
+- **第 1 轮（`329f362`）打回 4 项**：`freezeShiftAt` 先设 `frozenShiftT` 再调 `startShift()` 被清零导致 4.7s 低档错拍跳到南宫塌顶；定格烟冠上方出现孤立悬浮灰条（中档竖条带）及 P1 顶尖指；环绕镜头 3.8–9.6s 与 `t=4.7s` 朝东/东南时天空无烟；第四拍接刀 `post.ts` 线性混白加过强压顶导致熔铜与石台发灰漂淡。
+- **第 2 轮（`9baa1f2`）返工并独立重拍通过**：
+  - 修复 `freezeShiftAt` 冻结顺序及低档全景冻结锁（`sky.jpg` 9 格三档 MAE `0.88–2.50`，同帧同烟）；
+  - 重雕无尖指花椰菜烟冠、收紧顺风烟尾消除悬浮孤立条与中档条带，并在东/东南/西远城外围补布 3 股燃烧烟柱（`3.8–9.6s` 与 `t=4.7s` 三档对比均见体积烟云）；
+  - 重调第四拍接刀 `mFlash` 为高饱和炽金芯与温和肩部压顶（0.0% 死白，不漂淡石台，白发与红蒙眼布保真）；
+  - 独立构建 `dist/index.html` 重拍全套 + `68c3e22` 改前对照（含补全的白门楼定格与去调试栏开始画面）+ 跨场回归（破庙全中/全漏、白门楼转场）+ 10 套 Vitest（373/373 全过），0 报错 / 0 着色器失败，交付桌面试看页与 `39_*` 验收包。
