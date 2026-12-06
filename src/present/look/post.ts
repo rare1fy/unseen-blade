@@ -624,6 +624,7 @@ export class Post {
     // Sync 3D smooth-normal actor face lighting & stylized water reflections AFTER styleRigBegin!
     syncActorCelLight(scene);
     syncWaterUniforms(RIG_STATE.fogColor, RIG_STATE.dayFactor, mobileTargets());
+    GROUND_FOG.syncSceneFallback(scene, r, camera, this.rt.depthTexture);
     r.render(scene, camera);
     const fog = scene.fog as (THREE.FogExp2 & THREE.Fog) | null;   // x: exp2 density, y/z: linear near / far (captured while styleRig fog is active)
     (u.uFog.value as THREE.Vector3).set(fog && (fog as THREE.FogExp2).isFogExp2 ? fog.density : 0, fog && (fog as THREE.Fog).isFog ? fog.near : 0, fog && (fog as THREE.Fog).isFog ? fog.far : 0);

@@ -604,8 +604,370 @@ void main() {
 }
 `;
 
+// ------------------------------------------------------------------ Mid / Low / WebGL1 Soft Layered & Puff Shaders (Strict GLSL ES 1.00!)
+// Zero dFdx/dFdy, zero sampler3D, zero instancing, zero non-constant array indexing -> 100% WebGL1 & WeChat safe!
+const FB_NOISE_GLSL = `
+float fbHash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float fbNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = fbHash(i);
+  float b = fbHash(i + vec2(1.0, 0.0));
+  float c = fbHash(i + vec2(0.0, 1.0));
+  float d = fbHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float fbFbm(vec2 p) {
+  float v = 0.0;
+  v += 0.58 * fbNoise(p);
+  v += 0.28 * fbNoise(p * 2.07 + vec2(17.3, -11.9));
+  v += 0.14 * fbNoise(p * 4.11 + vec2(-9.7, 23.1));
+  return v;
+}
+float fbSdRoundRect(vec2 p, vec2 hs, float r) {
+  vec2 q = abs(p) - max(hs - vec2(r), vec2(0.0));
+  return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+`;
+
+const FB_BLANKET_VS = `
+attribute vec4 aBox;   // cx, cz, hx, hz
+attribute vec4 aMeta;  // edgeW, seed, layerFrac, volIdx
+attribute vec4 aFlow;  // flowX, flowZ, flowSpeed, albedoScale
+attribute vec4 aTint;  // tintR, tintG, tintB, tintMix
+
+uniform float uDissolve[${MAX_GROUND_FOG_VOLUMES}];
+uniform float uTime;
+
+varying vec3 vWorld;
+varying vec4 vBox;
+varying vec4 vMeta;
+varying vec4 vFlow;
+varying vec4 vTint;
+varying float vDissolve;
+varying float vViewZ;
+varying vec4 vClip;
+
+void main() {
+  float dis = 0.0;
+  for (int i = 0; i < ${MAX_GROUND_FOG_VOLUMES}; i++) {
+    if (abs(aMeta.w - float(i)) < 0.25) dis = uDissolve[i];
+  }
+  vDissolve = dis;
+  vec3 pos = position;
+  // Gentle breathing undulation + lowering during unlock dissipation
+  float wave = sin(pos.x * 0.28 + uTime * 0.35 + aMeta.y) * cos(pos.z * 0.26 - uTime * 0.28 - aMeta.y);
+  pos.y += wave * 0.18 * (0.4 + 0.6 * aMeta.z) - dis * 0.75 * aMeta.z;
+  vec4 wp = modelMatrix * vec4(pos, 1.0);
+  vec4 vp = viewMatrix * wp;
+  vec4 cp = projectionMatrix * vp;
+  vWorld = wp.xyz;
+  vBox = aBox;
+  vMeta = aMeta;
+  vFlow = aFlow;
+  vTint = aTint;
+  vViewZ = -vp.z;
+  vClip = cp;
+  gl_Position = cp;
+}
+`;
+
+const buildFbBlanketFs = (useDepthFade: boolean) => `
+precision highp float;
+${useDepthFade ? '#define USE_DEPTH_FADE' : ''}
+
+#ifdef USE_DEPTH_FADE
+uniform sampler2D tDepth;
+uniform float uNear;
+uniform float uFar;
+#endif
+
+uniform float uTime;
+uniform vec3 uSunCol;
+uniform vec3 uSkyCol;
+uniform vec3 uFogCol;
+uniform vec3 uDeepCol;
+uniform float uDayFactor;
+uniform int uLightCount;
+uniform vec4 uLightPos[4];
+uniform vec4 uLightCol[4];
+uniform vec3 uHeroPos;
+uniform vec3 uHeroWake;
+uniform float uHeroOn;
+
+varying vec3 vWorld;
+varying vec4 vBox;
+varying vec4 vMeta;
+varying vec4 vFlow;
+varying vec4 vTint;
+varying float vDissolve;
+varying float vViewZ;
+varying vec4 vClip;
+
+${FB_NOISE_GLSL}
+
+#ifdef USE_DEPTH_FADE
+float fbLinD(float d) {
+  float z = d * 2.0 - 1.0;
+  return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));
+}
+#endif
+
+void main() {
+  if (vDissolve >= 0.995) discard;
+
+  vec2 c = vBox.xy;
+  vec2 hs = vBox.zw;
+  float edgeW = max(1.4, vMeta.x);
+  float seed = vMeta.y;
+  float layerF = vMeta.z;
+  vec2 flow = vFlow.xy;
+  float drift = uTime * vFlow.z + vDissolve * vDissolve * 7.5;
+  vec2 pDrift = vWorld.xz - flow * drift;
+
+  float n1 = fbFbm(pDrift * 0.22 + vec2(seed * 1.3, -seed * 0.9));
+  float n2 = fbFbm((vWorld.xz - flow * drift * 1.55) * 0.42 + vec2(-seed * 2.1, seed * 1.7));
+
+  vec2 warp = vec2((n1 - 0.5) * 2.6 + (n2 - 0.5) * 1.1, (n2 - 0.5) * 2.6 - (n1 - 0.5) * 1.1);
+  vec2 rel = vWorld.xz - c;
+  float cornerR = min(min(hs.x, hs.y) * 0.65, 2.2);
+  float sdRaw = fbSdRoundRect(rel, hs, cornerR);
+  float sdW = fbSdRoundRect(rel + warp + flow * (n2 - 0.42) * 1.6, hs + vec2(0.55), cornerR);
+  float sd = min(sdW, sdRaw + 0.35);
+
+  float alongLen = max(abs(flow.x) * hs.x + abs(flow.y) * hs.y, 1.0);
+  float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
+  float sdAdj = sd + vDissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
+
+  float inner = 1.0 - smoothstep(-0.35, edgeW, sdAdj);
+  if (inner <= 0.004) discard;
+
+  float edgeBand = smoothstep(0.90, 0.14, inner);
+  float wisp = mix(1.0, smoothstep(0.22, 0.84, n1 * 0.58 + n2 * 0.42 + inner * 0.32), edgeBand);
+  float disThin = (1.0 - vDissolve) * (1.0 - smoothstep(0.22, 0.95, vDissolve + (1.0 - n1) * 0.48));
+
+  float alpha = inner * wisp * disThin * mix(0.86, 0.58, layerF) * (0.76 + 0.34 * n1);
+
+  // Hero foot parting near mist edge
+  if (uHeroOn > 0.5 && vWorld.y < 1.85) {
+    float yH = 1.0 - smoothstep(0.35, 1.65, vWorld.y);
+    float pNow = (1.0 - smoothstep(0.35, 1.65, length(vWorld.xz - uHeroPos.xz))) * yH;
+    float pWake = (1.0 - smoothstep(0.30, 1.35, length(vWorld.xz - uHeroWake.xz))) * yH * 0.55;
+    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.85));
+  }
+
+#ifdef USE_DEPTH_FADE
+  vec2 suv = clamp(0.5 * (vClip.xy / max(vClip.w, 1e-4)) + 0.5, vec2(0.0), vec2(1.0));
+  float sceneZ = fbLinD(texture2D(tDepth, suv).r);
+  if (vViewZ > sceneZ + 0.06) discard;
+  alpha *= smoothstep(0.0, 0.85, sceneZ - vViewZ + 0.06);
+#endif
+
+  alpha = clamp(alpha, 0.0, 0.96);
+  if (alpha < 0.004) discard;
+
+  float crest = clamp(layerF * 0.65 + n1 * 0.42 - 0.08, 0.0, 1.0);
+  vec3 topAmb = mix(uFogCol, uSkyCol, 0.48);
+  vec3 col = mix(uDeepCol, topAmb, crest) + uSunCol * (0.30 * smoothstep(0.30, 0.95, crest));
+
+  float nightGlow = mix(0.95, 0.12, smoothstep(0.08, 0.65, uDayFactor));
+  vec3 lantern = vec3(0.0);
+  for (int li = 0; li < 4; li++) {
+    if (li >= uLightCount) break;
+    vec3 dv = vWorld - uLightPos[li].xyz;
+    float lr = uLightPos[li].w;
+    float d2 = dot(dv, dv);
+    if (d2 < lr * lr) {
+      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.5);
+      lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.16 * nightGlow);
+    }
+  }
+
+  col = col * vFlow.w + lantern;
+  float lum = max(0.04, dot(col, vec3(0.299, 0.587, 0.114)));
+  col = mix(col, vTint.rgb * lum * 1.35, vTint.a);
+
+#ifdef USE_DEPTH_FADE
+  gl_FragColor = vec4(col * alpha, alpha);
+#else
+  gl_FragColor = vec4(col, alpha);
+#endif
+}
+`;
+
+const FB_PUFF_VS = `
+attribute vec2 aCorner;  // (-1,-1)..(1,1)
+attribute vec4 aPuff;    // radiusX, radiusY, cycleOff, heightFrac
+attribute vec4 aFlow;    // flowX, flowZ, flowSpeed, travelLen
+attribute vec4 aMeta;    // seed, albedoScale, opacity, volIdx
+attribute vec4 aTint;    // tintR, tintG, tintB, tintMix
+
+uniform float uDissolve[${MAX_GROUND_FOG_VOLUMES}];
+uniform float uTime;
+uniform vec3 uCamRight;
+uniform vec3 uCamUp;
+
+varying vec2 vCorner;
+varying vec3 vWorld;
+varying float vFade;
+varying float vHeightFrac;
+varying float vSeed;
+varying float vAlbedo;
+varying vec4 vTint;
+varying float vDissolve;
+varying float vViewZ;
+varying vec4 vClip;
+
+void main() {
+  float dis = 0.0;
+  for (int i = 0; i < ${MAX_GROUND_FOG_VOLUMES}; i++) {
+    if (abs(aMeta.w - float(i)) < 0.25) dis = uDissolve[i];
+  }
+  vDissolve = dis;
+
+  float travel = max(2.0, aFlow.w);
+  float cycSpeed = aFlow.z / travel;
+  float cyc = fract(aPuff.z + uTime * cycSpeed);
+  float cycleFade = smoothstep(0.0, 0.18, cyc) * (1.0 - smoothstep(0.80, 1.0, cyc));
+  float driftOffset = (cyc - 0.5) * travel + dis * dis * 6.8;
+
+  vec3 center = position;
+  center.x += aFlow.x * driftOffset;
+  center.z += aFlow.y * driftOffset;
+  center.y += sin(uTime * 0.45 + aMeta.x * 3.1) * 0.22 - dis * 0.85;
+
+  float scaleD = 1.0 - dis * 0.35;
+  vec3 worldPos = center + uCamRight * (aCorner.x * aPuff.x * scaleD) + uCamUp * (aCorner.y * aPuff.y * scaleD);
+
+  vec4 vp = viewMatrix * vec4(worldPos, 1.0);
+  vec4 cp = projectionMatrix * vp;
+
+  vCorner = aCorner;
+  vWorld = worldPos;
+  vFade = aMeta.z * cycleFade * (1.0 - dis);
+  vHeightFrac = aPuff.w;
+  vSeed = aMeta.x;
+  vAlbedo = aMeta.y;
+  vTint = aTint;
+  vViewZ = -vp.z;
+  vClip = cp;
+  gl_Position = cp;
+}
+`;
+
+const buildFbPuffFs = (useDepthFade: boolean) => `
+precision highp float;
+${useDepthFade ? '#define USE_DEPTH_FADE' : ''}
+
+#ifdef USE_DEPTH_FADE
+uniform sampler2D tDepth;
+uniform float uNear;
+uniform float uFar;
+#endif
+
+uniform float uTime;
+uniform vec3 uSunCol;
+uniform vec3 uSkyCol;
+uniform vec3 uFogCol;
+uniform vec3 uDeepCol;
+uniform float uDayFactor;
+uniform int uLightCount;
+uniform vec4 uLightPos[4];
+uniform vec4 uLightCol[4];
+uniform vec3 uHeroPos;
+uniform vec3 uHeroWake;
+uniform float uHeroOn;
+
+varying vec2 vCorner;
+varying vec3 vWorld;
+varying float vFade;
+varying float vHeightFrac;
+varying float vSeed;
+varying float vAlbedo;
+varying vec4 vTint;
+varying float vDissolve;
+varying float vViewZ;
+varying vec4 vClip;
+
+${FB_NOISE_GLSL}
+
+#ifdef USE_DEPTH_FADE
+float fbLinD(float d) {
+  float z = d * 2.0 - 1.0;
+  return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));
+}
+#endif
+
+void main() {
+  if (vFade <= 0.004 || vDissolve >= 0.995) discard;
+
+  float r2 = dot(vCorner, vCorner);
+  if (r2 >= 1.0) discard;
+
+  // Smooth organic cloud-puff silhouette: radial Hermite x 2-octave scrolling fBM (ZERO circles, ZERO dithering)
+  vec2 np = vCorner * 1.45 + vec2(vSeed * 2.3 + uTime * 0.06, -vSeed * 1.7 - uTime * 0.04);
+  float n = fbFbm(np);
+  float radial = pow(clamp(1.0 - r2, 0.0, 1.0), 1.55);
+  float puff = radial * smoothstep(0.16, 0.86, n * 0.82 + radial * 0.45);
+  float alpha = puff * vFade;
+
+  // Gentle hero foot parting
+  if (uHeroOn > 0.5 && vWorld.y < 1.95) {
+    float yH = 1.0 - smoothstep(0.35, 1.75, vWorld.y);
+    float pNow = (1.0 - smoothstep(0.35, 1.70, length(vWorld.xz - uHeroPos.xz))) * yH;
+    float pWake = (1.0 - smoothstep(0.30, 1.40, length(vWorld.xz - uHeroWake.xz))) * yH * 0.55;
+    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.85));
+  }
+
+#ifdef USE_DEPTH_FADE
+  vec2 suv = clamp(0.5 * (vClip.xy / max(vClip.w, 1e-4)) + 0.5, vec2(0.0), vec2(1.0));
+  float sceneZ = fbLinD(texture2D(tDepth, suv).r);
+  if (vViewZ > sceneZ + 0.12) discard;
+  alpha *= smoothstep(0.0, 1.10, sceneZ - vViewZ + 0.12);
+#endif
+
+  alpha = clamp(alpha, 0.0, 0.88);
+  if (alpha < 0.004) discard;
+
+  // Billowing top-crest sun/sky highlight vs cool shadowed puff underside
+  float topK = clamp(vCorner.y * 0.42 + 0.50 + vHeightFrac * 0.25 + (n - 0.5) * 0.35, 0.0, 1.0);
+  vec3 topAmb = mix(uFogCol, uSkyCol, 0.50);
+  vec3 col = mix(uDeepCol, topAmb, topK) + uSunCol * (0.34 * smoothstep(0.35, 0.98, topK));
+
+  float nightGlow = mix(0.95, 0.12, smoothstep(0.08, 0.65, uDayFactor));
+  vec3 lantern = vec3(0.0);
+  for (int li = 0; li < 4; li++) {
+    if (li >= uLightCount) break;
+    vec3 dv = vWorld - uLightPos[li].xyz;
+    float lr = uLightPos[li].w;
+    float d2 = dot(dv, dv);
+    if (d2 < lr * lr) {
+      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.5);
+      lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.16 * nightGlow);
+    }
+  }
+
+  col = col * vAlbedo + lantern;
+  float lum = max(0.04, dot(col, vec3(0.299, 0.587, 0.114)));
+  col = mix(col, vTint.rgb * lum * 1.35, vTint.a);
+
+#ifdef USE_DEPTH_FADE
+  gl_FragColor = vec4(col * alpha, alpha);
+#else
+  gl_FragColor = vec4(col, alpha);
+#endif
+}
+`;
+
 // ------------------------------------------------------------------ GroundFogSystem Singleton
 const _tmpV3 = new THREE.Vector3();
+const _tmpCamR = new THREE.Vector3();
+const _tmpCamU = new THREE.Vector3();
 const _tmpCol = new THREE.Color();
 const _tmpFogCol = new THREE.Color();
 const _tmpSkyCol = new THREE.Color();
@@ -643,6 +1005,29 @@ export class GroundFogSystem {
   private rtW = 4;
   private rtH = 4;
 
+  // Mid / Low / WebGL1 fallback resources (2 draw calls total, pure GLSL ES 1.00)
+  private fbDirty = true;
+  private fbBuiltTier = '';
+  private fbRT: THREE.WebGLRenderTarget | null = null;
+  private fbRtW = 4;
+  private fbRtH = 4;
+  private fbOffScene: THREE.Scene | null = null;
+  private fbSceneGroup: THREE.Group | null = null;
+  private fbBlanketGeo: THREE.BufferGeometry | null = null;
+  private fbPuffGeo: THREE.BufferGeometry | null = null;
+  private fbBlanketMatDepth: THREE.ShaderMaterial | null = null;
+  private fbPuffMatDepth: THREE.ShaderMaterial | null = null;
+  private fbBlanketMatScene: THREE.ShaderMaterial | null = null;
+  private fbPuffMatScene: THREE.ShaderMaterial | null = null;
+  private fbBlanketOffMesh: THREE.Mesh | null = null;
+  private fbPuffOffMesh: THREE.Mesh | null = null;
+  private fbBlanketSceneMesh: THREE.Mesh | null = null;
+  private fbPuffSceneMesh: THREE.Mesh | null = null;
+  private fbDissolveArr = new Float32Array(MAX_GROUND_FOG_VOLUMES);
+  private fbLightPos = Array.from({ length: MAX_FOG_LIGHTS }, () => new THREE.Vector4());
+  private fbLightCol = Array.from({ length: MAX_FOG_LIGHTS }, () => new THREE.Vector4());
+  private fbVolIds: number[] = [];
+
   /** Force-disable toggle for performance A/B benchmarking (__dh.opt / perf tests). */
   enabled = true;
 
@@ -673,6 +1058,7 @@ export class GroundFogSystem {
       disposed: false,
     };
     this.volumes.push(entry);
+    this.fbDirty = true;
 
     return {
       id: entry.id,
@@ -685,7 +1071,7 @@ export class GroundFogSystem {
         entry.onDissolveDone = onDone;
       },
       setEnabled: (on: boolean) => {
-        entry.enabled = on;
+        if (entry.enabled !== on) { entry.enabled = on; this.fbDirty = true; }
       },
       updateOpts: (patch: Partial<GroundFogVolumeOpts>) => {
         if (patch.x0 != null) entry.x0 = patch.x0;
@@ -707,12 +1093,14 @@ export class GroundFogSystem {
         if (patch.flowSpeed != null) entry.flowSpeed = patch.flowSpeed;
         if (patch.seed != null) entry.seed = patch.seed;
         if (patch.albedoScale != null) entry.albedoScale = patch.albedoScale;
+        this.fbDirty = true;
       },
       dispose: () => {
         if (entry.disposed) return;
         entry.disposed = true;
         const idx = this.volumes.indexOf(entry);
         if (idx >= 0) this.volumes.splice(idx, 1);
+        this.fbDirty = true;
       },
     };
   }
@@ -1017,6 +1405,327 @@ export class GroundFogSystem {
     return lightCount;
   }
 
+  private makeFallbackUniforms(useDepthFade: boolean) {
+    return {
+      ...(useDepthFade ? { tDepth: { value: null as THREE.Texture | null }, uNear: { value: 0.1 }, uFar: { value: 400 } } : {}),
+      uDissolve: { value: this.fbDissolveArr },
+      uTime: { value: 0 },
+      uCamRight: { value: new THREE.Vector3(1, 0, 0) },
+      uCamUp: { value: new THREE.Vector3(0, 1, 0) },
+      uSunCol: { value: new THREE.Color(0xffe0b0) },
+      uSkyCol: { value: new THREE.Color(0x8899aa) },
+      uFogCol: { value: new THREE.Color(0x555860) },
+      uDeepCol: { value: new THREE.Color(0x282d38) },
+      uDayFactor: { value: 0.5 },
+      uLightCount: { value: 0 },
+      uLightPos: { value: this.fbLightPos.slice(0, 4) },
+      uLightCol: { value: this.fbLightCol.slice(0, 4) },
+      uHeroPos: { value: new THREE.Vector3() },
+      uHeroWake: { value: new THREE.Vector3() },
+      uHeroOn: { value: 0 },
+    };
+  }
+
+  private ensureFallbackMaterials(useDepthFade: boolean) {
+    if (useDepthFade) {
+      if (!this.fbRT) {
+        this.fbRT = new THREE.WebGLRenderTarget(4, 4, {
+          type: THREE.UnsignedByteType,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          generateMipmaps: false,
+          depthBuffer: false,
+          stencilBuffer: false,
+        });
+      }
+      if (!this.fbBlanketMatDepth) {
+        const premul = {
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.CustomBlending,
+          blendEquation: THREE.AddEquation,
+          blendSrc: THREE.OneFactor,
+          blendDst: THREE.OneMinusSrcAlphaFactor,
+          blendEquationAlpha: THREE.AddEquation,
+          blendSrcAlpha: THREE.OneFactor,
+          blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+        } as const;
+        this.fbBlanketMatDepth = new THREE.ShaderMaterial({
+          vertexShader: FB_BLANKET_VS,
+          fragmentShader: buildFbBlanketFs(true),
+          uniforms: this.makeFallbackUniforms(true),
+          ...premul,
+        });
+        this.fbPuffMatDepth = new THREE.ShaderMaterial({
+          vertexShader: FB_PUFF_VS,
+          fragmentShader: buildFbPuffFs(true),
+          uniforms: this.makeFallbackUniforms(true),
+          ...premul,
+        });
+        this.fbOffScene = new THREE.Scene();
+      }
+    } else if (!this.fbBlanketMatScene) {
+      this.fbBlanketMatScene = new THREE.ShaderMaterial({
+        vertexShader: FB_BLANKET_VS,
+        fragmentShader: buildFbBlanketFs(false),
+        uniforms: this.makeFallbackUniforms(false),
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      this.fbPuffMatScene = new THREE.ShaderMaterial({
+        vertexShader: FB_PUFF_VS,
+        fragmentShader: buildFbPuffFs(false),
+        uniforms: this.makeFallbackUniforms(false),
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      this.fbSceneGroup = new THREE.Group();
+      this.fbSceneGroup.name = 'groundFogFallback';
+    }
+  }
+
+  /** Rebuild the 2 merged fallback geometries (1 base blanket mesh + 1 billowing puff billboard mesh) when volumes change. */
+  private rebuildFallbackGeometry() {
+    const tierTag = QUALITY.tier === 'low' ? 'low' : 'mid';
+    if (!this.fbDirty && this.fbBuiltTier === tierTag) return;
+    this.fbDirty = false;
+    this.fbBuiltTier = tierTag;
+
+    const active = this.volumes.filter(v => v.enabled && !v.disposed).slice(0, MAX_GROUND_FOG_VOLUMES);
+    this.fbVolIds = active.map(v => v.id);
+
+    // 1. Build merged ground-hugging soft blankets (3 stacked layers per volume, 2x2 grid for gentle vertical undulation)
+    const layers = tierTag === 'low' ? [0.22, 0.56] : [0.18, 0.46, 0.72];
+    const segs = 2;
+    const bPos: number[] = [];
+    const bBox: number[] = [];
+    const bMeta: number[] = [];
+    const bFlow: number[] = [];
+    const bTint: number[] = [];
+    const bIdx: number[] = [];
+    let bVert = 0;
+
+    for (let vi = 0; vi < active.length; vi++) {
+      const v = active[vi];
+      const cx = (v.x0 + v.x1) * 0.5;
+      const cz = (v.z0 + v.z1) * 0.5;
+      const hx = (v.x1 - v.x0) * 0.5;
+      const hz = (v.z1 - v.z0) * 0.5;
+      const pad = v.edgeWidth + 1.8;
+      const x0 = v.x0 - pad, x1 = v.x1 + pad;
+      const z0 = v.z0 - pad, z1 = v.z1 + pad;
+      const alongLen = Math.max(Math.abs(v.flowX) * hx + Math.abs(v.flowZ) * hz, 1.0);
+
+      for (let li = 0; li < layers.length; li++) {
+        const lf = layers[li];
+        const baseV = bVert;
+        for (let iz = 0; iz <= segs; iz++) {
+          const tz = iz / segs;
+          const pz = z0 + (z1 - z0) * tz;
+          for (let ix = 0; ix <= segs; ix++) {
+            const tx = ix / segs;
+            const px = x0 + (x1 - x0) * tx;
+            const along = Math.max(0, Math.min(1, ((px - cx) * v.flowX + (pz - cz) * v.flowZ + alongLen) / (2 * alongLen)));
+            const py = v.yBase + (v.height + v.slopeHeight * along) * lf;
+            bPos.push(px, py, pz);
+            bBox.push(cx, cz, hx, hz);
+            bMeta.push(v.edgeWidth, v.seed + li * 1.37, lf, vi);
+            bFlow.push(v.flowX, v.flowZ, v.flowSpeed, v.albedoScale);
+            bTint.push(v.tint.r, v.tint.g, v.tint.b, v.tintMix);
+            bVert++;
+          }
+        }
+        const stride = segs + 1;
+        for (let iz = 0; iz < segs; iz++) {
+          for (let ix = 0; ix < segs; ix++) {
+            const a = baseV + iz * stride + ix;
+            const b = a + 1;
+            const c = a + stride;
+            const d = c + 1;
+            bIdx.push(a, c, b, b, c, d);
+          }
+        }
+      }
+    }
+
+    const blanketGeo = new THREE.BufferGeometry();
+    blanketGeo.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
+    blanketGeo.setAttribute('aBox', new THREE.Float32BufferAttribute(bBox, 4));
+    blanketGeo.setAttribute('aMeta', new THREE.Float32BufferAttribute(bMeta, 4));
+    blanketGeo.setAttribute('aFlow', new THREE.Float32BufferAttribute(bFlow, 4));
+    blanketGeo.setAttribute('aTint', new THREE.Float32BufferAttribute(bTint, 4));
+    blanketGeo.setIndex(bIdx);
+
+    // 2. Build merged overlapping large soft billowing fog puff billboards (14/vol on Mid, 9/vol on Low)
+    const puffPerVol = tierTag === 'low' ? 9 : 14;
+    const pPos: number[] = [];
+    const pCorner: number[] = [];
+    const pPuff: number[] = [];
+    const pFlow: number[] = [];
+    const pMeta: number[] = [];
+    const pTint: number[] = [];
+    const pIdx: number[] = [];
+    let pVert = 0;
+    const corners: ReadonlyArray<[number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+    for (let vi = 0; vi < active.length; vi++) {
+      const v = active[vi];
+      const cx = (v.x0 + v.x1) * 0.5;
+      const cz = (v.z0 + v.z1) * 0.5;
+      const w = v.x1 - v.x0;
+      const d = v.z1 - v.z0;
+      const alongSpan = Math.max(2.6, Math.abs(v.flowX) * w + Math.abs(v.flowZ) * d);
+      const perpX = -v.flowZ, perpZ = v.flowX;
+      const perpSpan = Math.max(2.4, Math.abs(perpX) * w + Math.abs(perpZ) * d);
+
+      for (let pi = 0; pi < puffPerVol; pi++) {
+        const s0 = hash3(pi, vi, 1, Math.round(v.seed * 13));
+        const s1 = hash3(pi, vi, 2, Math.round(v.seed * 13));
+        const s2 = hash3(pi, vi, 3, Math.round(v.seed * 13));
+        const s3 = hash3(pi, vi, 4, Math.round(v.seed * 13));
+        const isEdge = pi >= Math.floor(puffPerVol * 0.65);
+
+        // Spread evenly across volume footprint so dense core covers all landmarks and soft puffs trail over edges
+        const uAlong = (pi + 0.5) / puffPerVol - 0.5;
+        const uPerp = (s0 - 0.5) * (isEdge ? 1.15 : 0.78);
+        const px = cx + v.flowX * uAlong * alongSpan * 0.65 + perpX * uPerp * perpSpan;
+        const pz = cz + v.flowZ * uAlong * alongSpan * 0.65 + perpZ * uPerp * perpSpan;
+        const alongFrac = Math.max(0, Math.min(1, uAlong + 0.5));
+        const localTop = v.height + v.slopeHeight * alongFrac;
+        const hFrac = isEdge ? (0.18 + s1 * 0.34) : (0.38 + s1 * 0.42);
+        const py = v.yBase + localTop * hFrac;
+
+        const baseRad = Math.max(2.6, Math.min(4.6, Math.sqrt((w * d) / puffPerVol) * (tierTag === 'low' ? 1.65 : 1.45)));
+        const radX = baseRad * (0.85 + s2 * 0.48);
+        const radY = Math.min(radX * 0.76, Math.max(1.5, localTop * (isEdge ? 0.42 : 0.62)));
+        const opacity = isEdge ? (0.42 + s3 * 0.16) : (0.68 + s3 * 0.18);
+        const travel = Math.min(alongSpan * 0.65, 5.5);
+
+        const baseV = pVert;
+        for (let ci = 0; ci < 4; ci++) {
+          pPos.push(px, py, pz);
+          pCorner.push(corners[ci][0], corners[ci][1]);
+          pPuff.push(radX, radY, s3, hFrac);
+          pFlow.push(v.flowX, v.flowZ, v.flowSpeed * (isEdge ? 1.35 : 0.95), travel);
+          pMeta.push(v.seed + pi * 0.71, v.albedoScale, opacity, vi);
+          pTint.push(v.tint.r, v.tint.g, v.tint.b, v.tintMix);
+          pVert++;
+        }
+        pIdx.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
+      }
+    }
+
+    const puffGeo = new THREE.BufferGeometry();
+    puffGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
+    puffGeo.setAttribute('aCorner', new THREE.Float32BufferAttribute(pCorner, 2));
+    puffGeo.setAttribute('aPuff', new THREE.Float32BufferAttribute(pPuff, 4));
+    puffGeo.setAttribute('aFlow', new THREE.Float32BufferAttribute(pFlow, 4));
+    puffGeo.setAttribute('aMeta', new THREE.Float32BufferAttribute(pMeta, 4));
+    puffGeo.setAttribute('aTint', new THREE.Float32BufferAttribute(pTint, 4));
+    puffGeo.setIndex(pIdx);
+
+    this.fbBlanketGeo?.dispose();
+    this.fbPuffGeo?.dispose();
+    this.fbBlanketGeo = blanketGeo;
+    this.fbPuffGeo = puffGeo;
+
+    if (this.fbBlanketOffMesh) this.fbBlanketOffMesh.geometry = blanketGeo;
+    if (this.fbPuffOffMesh) this.fbPuffOffMesh.geometry = puffGeo;
+    if (this.fbBlanketSceneMesh) this.fbBlanketSceneMesh.geometry = blanketGeo;
+    if (this.fbPuffSceneMesh) this.fbPuffSceneMesh.geometry = puffGeo;
+  }
+
+  private syncFallbackUniforms(
+    matBlanket: THREE.ShaderMaterial,
+    matPuff: THREE.ShaderMaterial,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    sceneDepthTex: THREE.DepthTexture | null,
+  ) {
+    // Sync per-volume dissolve array matching fbVolIds order
+    for (let i = 0; i < MAX_GROUND_FOG_VOLUMES; i++) {
+      this.fbDissolveArr[i] = 1;
+    }
+    const visVols: FogVolumeEntry[] = [];
+    for (let i = 0; i < this.fbVolIds.length; i++) {
+      const v = this.volumes.find(e => e.id === this.fbVolIds[i]);
+      if (v && v.enabled && !v.disposed) {
+        this.fbDissolveArr[i] = v.dissolve;
+        if (v.dissolve < 0.995) visVols.push(v);
+      }
+    }
+
+    const lightCount = Math.min(
+      4,
+      this.sampleSceneLighting(scene, visVols, this.fbLightPos, this.fbLightCol),
+    );
+    _tmpCamR.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+    _tmpCamU.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+
+    for (const mat of [matBlanket, matPuff]) {
+      const u = mat.uniforms;
+      u.uTime.value = this.time;
+      (u.uCamRight.value as THREE.Vector3).copy(_tmpCamR);
+      (u.uCamUp.value as THREE.Vector3).copy(_tmpCamU);
+      (u.uSunCol.value as THREE.Color).copy(_tmpSunCol);
+      (u.uSkyCol.value as THREE.Color).copy(_tmpSkyCol);
+      (u.uFogCol.value as THREE.Color).copy(_tmpFogCol);
+      (u.uDeepCol.value as THREE.Color).copy(_tmpDeepCol);
+      u.uDayFactor.value = RIG_STATE.dayFactor;
+      u.uLightCount.value = lightCount;
+      (u.uHeroPos.value as THREE.Vector3).copy(this.heroPos);
+      (u.uHeroWake.value as THREE.Vector3).copy(this.heroWake);
+      u.uHeroOn.value = this.heroOn ? 1 : 0;
+      if (u.tDepth) {
+        u.tDepth.value = sceneDepthTex;
+        u.uNear.value = camera.near;
+        u.uFar.value = camera.far;
+      }
+    }
+  }
+
+  /**
+   * For pure WebGL1 contexts lacking WEBGL_depth_texture (e.g. WeChat devtools simulator):
+   * attach the 2-draw-call depth-tested soft fog group directly into the main 3D scene before world render.
+   * On all other platforms (or when no ground fog is active), ensures the group stays detached with zero cost.
+   */
+  syncSceneFallback(
+    scene: THREE.Scene,
+    renderer: THREE.WebGLRenderer,
+    camera: THREE.PerspectiveCamera,
+    sceneDepthTex: THREE.DepthTexture | null,
+  ) {
+    const depthTexOk = !!sceneDepthTex && (CAPS.gl2 || renderer.extensions.has('WEBGL_depth_texture'));
+    const needSceneFallback = this.activeCount() > 0 && !depthTexOk;
+
+    if (!needSceneFallback) {
+      if (this.fbSceneGroup && this.fbSceneGroup.parent) {
+        this.fbSceneGroup.parent.remove(this.fbSceneGroup);
+      }
+      return;
+    }
+
+    this.ensureFallbackMaterials(false);
+    this.rebuildFallbackGeometry();
+    if (!this.fbBlanketSceneMesh && this.fbBlanketGeo && this.fbPuffGeo) {
+      this.fbBlanketSceneMesh = new THREE.Mesh(this.fbBlanketGeo, this.fbBlanketMatScene!);
+      this.fbBlanketSceneMesh.frustumCulled = false;
+      this.fbBlanketSceneMesh.renderOrder = 6;
+      this.fbPuffSceneMesh = new THREE.Mesh(this.fbPuffGeo, this.fbPuffMatScene!);
+      this.fbPuffSceneMesh.frustumCulled = false;
+      this.fbPuffSceneMesh.renderOrder = 7;
+      this.fbSceneGroup!.add(this.fbBlanketSceneMesh, this.fbPuffSceneMesh);
+    }
+    this.syncFallbackUniforms(this.fbBlanketMatScene!, this.fbPuffMatScene!, scene, camera, null);
+    if (this.fbSceneGroup!.parent !== scene) scene.add(this.fbSceneGroup!);
+  }
+
   /**
    * Render the ground-fog pass for the current frame.
    * Returns a texture (RGBA premultiplied fog radiance + opacity) to be composited in `post.ts`,
@@ -1033,10 +1742,49 @@ export class GroundFogSystem {
     if (this.activeCount() === 0) return null;
 
     const depthTexOk = !!sceneDepthTex && (CAPS.gl2 || renderer.extensions.has('WEBGL_depth_texture'));
-    const useHigh = CAPS.gl2 && depthTexOk && (QUALITY.tier === 'high' || QUALITY.tier === 'ultra');
+    if (!depthTexOk) return null; // Handled directly in main 3D scene via syncSceneFallback()
+
+    const useHigh = CAPS.gl2 && (QUALITY.tier === 'high' || QUALITY.tier === 'ultra');
     if (!useHigh) {
-      // Mid / Low / WebGL1 fallback implemented in Phase 2
-      return null;
+      // Mid / Low tier with DepthTexture: 2 draw calls into half-res RGBA8 target with soft depth fade
+      this.ensureFallbackMaterials(true);
+      this.rebuildFallbackGeometry();
+      if (!this.fbBlanketOffMesh && this.fbBlanketGeo && this.fbPuffGeo) {
+        this.fbBlanketOffMesh = new THREE.Mesh(this.fbBlanketGeo, this.fbBlanketMatDepth!);
+        this.fbBlanketOffMesh.frustumCulled = false;
+        this.fbBlanketOffMesh.renderOrder = 1;
+        this.fbPuffOffMesh = new THREE.Mesh(this.fbPuffGeo, this.fbPuffMatDepth!);
+        this.fbPuffOffMesh.frustumCulled = false;
+        this.fbPuffOffMesh.renderOrder = 2;
+        this.fbOffScene!.add(this.fbBlanketOffMesh, this.fbPuffOffMesh);
+      }
+
+      const fw = Math.max(64, Math.ceil(artW * 0.5));
+      const fh = Math.max(64, Math.ceil(artH * 0.5));
+      if (fw !== this.fbRtW || fh !== this.fbRtH) {
+        this.fbRtW = fw;
+        this.fbRtH = fh;
+        this.fbRT!.setSize(fw, fh);
+      }
+
+      this.syncFallbackUniforms(this.fbBlanketMatDepth!, this.fbPuffMatDepth!, scene, camera, sceneDepthTex);
+
+      const prevRT = renderer.getRenderTarget();
+      const prevAutoClear = renderer.autoClear;
+      const prevClearAlpha = renderer.getClearAlpha();
+      const prevClearColor = renderer.getClearColor(_tmpCol);
+
+      renderer.autoClear = false;
+      renderer.setRenderTarget(this.fbRT!);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear(true, false, false);
+      renderer.render(this.fbOffScene!, camera);
+
+      renderer.setClearColor(prevClearColor, prevClearAlpha);
+      renderer.autoClear = prevAutoClear;
+      renderer.setRenderTarget(prevRT);
+
+      return this.fbRT!.texture;
     }
 
     // Frustum-cull volumes so off-screen wings cost zero shader work
@@ -1175,6 +1923,14 @@ export class GroundFogSystem {
     this.maskMat?.dispose();
     this.marchMat?.dispose();
     this.smoothMat?.dispose();
+    this.fbRT?.dispose();
+    this.fbBlanketGeo?.dispose();
+    this.fbPuffGeo?.dispose();
+    this.fbBlanketMatDepth?.dispose();
+    this.fbPuffMatDepth?.dispose();
+    this.fbBlanketMatScene?.dispose();
+    this.fbPuffMatScene?.dispose();
+    this.fbSceneGroup?.parent?.remove(this.fbSceneGroup);
     this.noise3D = null;
     this.fogRT = null;
     this.smoothRT = null;
@@ -1182,6 +1938,15 @@ export class GroundFogSystem {
     this.maskMat = null;
     this.marchMat = null;
     this.smoothMat = null;
+    this.fbRT = null;
+    this.fbBlanketGeo = null;
+    this.fbPuffGeo = null;
+    this.fbBlanketMatDepth = null;
+    this.fbPuffMatDepth = null;
+    this.fbBlanketMatScene = null;
+    this.fbPuffMatScene = null;
+    this.fbSceneGroup = null;
+    this.fbDirty = true;
   }
 }
 
