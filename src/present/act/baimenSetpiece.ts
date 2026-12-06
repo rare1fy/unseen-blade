@@ -2191,7 +2191,7 @@ export class BaimenSetpiece {
       splitX: -2.05,
       splitOpen: wp.splitOpen,
       splitCloseU: wp.splitCloseU,
-      splitHalfW: 1.70,
+      splitHalfW: 2.05,
       opacity: wp.opacity,
       chaseFronts: wp.chaseFronts,
       chaseBounds: wp.chaseBounds,

@@ -2908,35 +2908,35 @@ export interface FloodWaveState {
  * All fluid water elements (FloodWaveSheet, OvertopWaterCurtain, WaterArchCurtain) read exclusively from this config.
  */
 export const BAIMEN_WATER_LOOK = {
-  /** Heightfield sampling grid spacing (metres) by quality tier: High 0.20m, Mid 0.35m, Low 0.50m. */
+  /** Heightfield sampling grid spacing (metres) by quality tier: High 0.21m, Mid 0.35m, Low 0.50m. */
   gridCell: { high: 0.21, mid: 0.35, low: 0.50 },
-  /** Beer-Lambert depth absorption colors (linear-tuned cold winter flood cyan-teal, deeper = darker abyssal teal). */
-  deepColor: [0.022, 0.105, 0.155] as readonly [number, number, number],
-  midColor: [0.055, 0.245, 0.325] as readonly [number, number, number],
-  shallowColor: [0.155, 0.445, 0.535] as readonly [number, number, number],
-  /** Subsurface translucent turquoise glow visible through thin curling breaking wave crests. */
-  sssColor: [0.15, 0.58, 0.68] as readonly [number, number, number],
-  /** Soft organic cool-white aerated foam tint (clings to curling wave heads, wakes & split lips — never boxy!). */
-  foamColor: [0.90, 0.96, 0.99] as readonly [number, number, number],
-  /** Cold winter overcast moonlit sky Fresnel reflection color. */
-  skyReflectColor: [0.32, 0.46, 0.57] as readonly [number, number, number],
-  /** Overhead-NW winter moonlight direction & specular highlight tint. */
+  /** Beer-Lambert depth absorption colors in TRUE LINEAR HDR (matches post.ts ACES + toSRGB + bloom pipeline -> deep ocean teal to translucent turquoise!). */
+  deepColor: [0.003, 0.026, 0.058] as readonly [number, number, number],
+  midColor: [0.008, 0.088, 0.155] as readonly [number, number, number],
+  shallowColor: [0.024, 0.205, 0.305] as readonly [number, number, number],
+  /** Subsurface translucent jewel-turquoise glow visible through thin curling breaking wave crests (linear HDR). */
+  sssColor: [0.022, 0.340, 0.450] as readonly [number, number, number],
+  /** Soft organic cool-white sea-foam tint (linear HDR calibrated below bloom threshold so foam stays crisp lacy surf, NEVER snowbank blowout!). */
+  foamColor: [0.46, 0.54, 0.60] as readonly [number, number, number],
+  /** Cold winter overcast moonlit sky Fresnel reflection color (linear HDR). */
+  skyReflectColor: [0.055, 0.105, 0.158] as readonly [number, number, number],
+  /** Overhead-NW winter moonlight direction & crisp sparkling specular highlight tint (linear HDR). */
   moonDir: [-0.36, 0.72, -0.59] as readonly [number, number, number],
-  moonColor: [0.88, 0.95, 1.00] as readonly [number, number, number],
-  /** White Gate Tower warm golden window/lantern reflection anchor & color. */
-  towerLightPos: [-1.96, 4.4, -12.8] as readonly [number, number, number],
-  towerLightColor: [1.00, 0.75, 0.34] as readonly [number, number, number],
+  moonColor: [0.75, 0.88, 1.05] as readonly [number, number, number],
+  /** White Gate Tower warm golden window/lantern reflection anchor & saturated linear amber-gold color. */
+  towerLightPos: [-1.96, 4.2, -12.6] as readonly [number, number, number],
+  towerLightColor: [1.15, 0.54, 0.10] as readonly [number, number, number],
   /** Forward horizontal curl push at steep wave head (metres) & outward curl push along Beat 4 split walls. */
-  curlPush: 0.38,
-  splitCurlPush: 0.54,
+  curlPush: 0.42,
+  splitCurlPush: 0.58,
   /** Surface flow ripple frequency, scroll speed & fragment normal perturbation strength. */
-  rippleScale: 2.35,
-  rippleSpeed: 3.1,
-  rippleNormalStrength: 0.42,
+  rippleScale: 3.15,
+  rippleSpeed: 3.25,
+  rippleNormalStrength: 0.72,
   /** Optical translucency & Fresnel curve. */
-  fresnelPower: 3.8,
-  opacityShallow: 0.52,
-  opacityDeep: 0.92,
+  fresnelPower: 3.6,
+  opacityShallow: 0.56,
+  opacityDeep: 0.93,
 } as const;
 
 // Shared WebGL1-safe GLSL ES 1.00 procedural noise helpers (ZERO dFdx/dFdy, ZERO texture fetches!)
@@ -3016,20 +3016,19 @@ void main() {
   float fv = dot(vWorldPos.xz, perp);
   float tS = uTime * uRippleSpeed;
 
-  // Analytic directional multi-octave flow ripples (continuous fine waves, zero derivatives needed!)
+  // Analytic directional multi-octave flow ripples (continuous fine turbulent wavelets, zero derivatives needed!)
   float k1 = uRippleScale;
-  float ph1 = fu * k1 * 1.15 - tS * 1.45 + fv * k1 * 0.35;
-  float ph2 = fu * k1 * 1.95 - tS * 2.10 - fv * k1 * 0.85 + 1.4;
-  float ph3 = fu * k1 * 3.25 - tS * 2.85 + fv * k1 * 1.55 + 2.7;
-  float ph4 = fv * k1 * 2.40 + sin(fu * 1.1 - tS * 0.8) * 1.2;
+  float ph1 = fu * k1 * 1.15 - tS * 1.45 + fv * k1 * 0.38;
+  float ph2 = fu * k1 * 2.05 - tS * 2.15 - fv * k1 * 0.92 + 1.4;
+  float ph3 = fu * k1 * 3.55 - tS * 2.95 + fv * k1 * 1.68 + 2.7;
+  float ph4 = fv * k1 * 2.65 + sin(fu * 1.35 - tS * 0.95) * 1.4;
 
-  float dU = cos(ph1) * 0.42 + cos(ph2) * 0.32 + cos(ph3) * 0.22;
-  float dV = cos(ph1) * 0.14 - cos(ph2) * 0.24 + cos(ph3) * 0.18 + cos(ph4) * 0.26;
-  // Extra fine capillary shimmer modulated by soft world noise
-  float nA = wNoise(vec2(fu * 1.35 - tS * 0.65, fv * 1.65));
-  float nB = wNoise(vec2(fu * 2.70 - tS * 1.15 + 4.1, fv * 2.95 - 2.3));
-  dU += (nB - 0.5) * 0.55;
-  dV += (nA - 0.5) * 0.55;
+  float dU = cos(ph1) * 0.46 + cos(ph2) * 0.36 + cos(ph3) * 0.28;
+  float dV = cos(ph1) * 0.16 - cos(ph2) * 0.28 + cos(ph3) * 0.22 + cos(ph4) * 0.30;
+  float nA = wNoise(vec2(fu * 1.85 - tS * 0.72, fv * 2.15));
+  float nB = wNoise(vec2(fu * 3.60 - tS * 1.25 + 4.1, fv * 3.85 - 2.3));
+  dU += (nB - 0.5) * 0.72;
+  dV += (nA - 0.5) * 0.72;
 
   vec3 baseN = normalize(vNormal);
   vec3 pertXZ = vec3(flow.x * dU + perp.x * dV, 0.0, flow.y * dU + perp.y * dV);
@@ -3037,57 +3036,63 @@ void main() {
   vec3 V = normalize(cameraPosition - vWorldPos);
   vec3 Lmoon = normalize(uMoonDir);
 
-  // Beer-Lambert depth-tinted translucent winter cyan-teal (deeper = noticeably darker ink-teal!)
-  float depthT = 1.0 - exp(-h * 1.48);
-  vec3 bodyCol = mix(uShallowCol, uMidCol, smoothstep(0.0, 0.42, depthT));
-  bodyCol = mix(bodyCol, uDeepCol, smoothstep(0.32, 1.0, depthT));
+  // Beer-Lambert depth-tinted rich winter ocean-teal (deep troughs noticeably dark abyssal blue-teal, thin lips translucent turquoise!)
+  float depthT = 1.0 - exp(-h * 1.55);
+  vec3 bodyCol = mix(uShallowCol, uMidCol, smoothstep(0.0, 0.40, depthT));
+  bodyCol = mix(bodyCol, uDeepCol, smoothstep(0.28, 1.0, depthT));
 
-  // Directional hemisphere & moonlight body shading so rolling wave geometry has sculptural bright/shadow sides
-  float hemi = 0.52 + 0.48 * clamp(N.y, -0.25, 1.0);
+  // Crisp sculptural wave-face & ripple-crest modulation so every square meter clearly reads as flowing ribbed liquid!
+  float hemi = 0.46 + 0.54 * clamp(N.y, -0.35, 1.0);
   float moonDiff = max(dot(N, Lmoon), 0.0);
-  float slopeShade = 0.72 + 0.28 * clamp(dot(baseN, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
-  vec3 col = bodyCol * (hemi * 0.74 + moonDiff * 0.54) * slopeShade;
+  float rippleRib = 0.80 + 0.36 * clamp(dU * 0.52 + dV * 0.38, -0.55, 0.65);
+  float steepDark = 0.68 + 0.32 * clamp(baseN.y, 0.0, 1.0);
+  vec3 col = bodyCol * (hemi * 0.66 + moonDiff * 0.58) * rippleRib * steepDark;
 
-  // Subsurface turquoise-cyan glow through thin curling wave crests
+  // Vivid backlit jewel-turquoise subsurface scattering through thin curling breaking wave crests!
   float ndv = max(dot(N, V), 0.0);
-  float crestMask = smoothstep(0.28, 1.45, h) * (0.45 + 0.55 * (1.0 - clamp(baseN.y, 0.0, 1.0)));
-  float sss = crestMask * pow(1.0 - ndv, 1.65) * 0.58;
+  float crestMask = smoothstep(0.22, 1.40, h) * (0.35 + 0.65 * (1.0 - clamp(baseN.y, 0.0, 1.0)));
+  float sss = crestMask * pow(1.0 - ndv, 1.55) * (0.65 + 0.35 * nA) * 0.82;
   col += uSssCol * sss;
 
   // Fresnel sky reflection
-  float fresnel = 0.05 + 0.95 * pow(1.0 - ndv, uFresnelPow);
-  col = mix(col, uSkyCol, fresnel * 0.54);
+  float fresnel = 0.04 + 0.96 * pow(1.0 - ndv, uFresnelPow);
+  col = mix(col, uSkyCol, fresnel * 0.48);
 
-  // Sparkling silver-blue moonlight specular glints dancing across directional ripples
+  // Sparkling silver-blue moonlight specular glints dancing across directional flow ripples
   vec3 Hmoon = normalize(Lmoon + V);
-  float specMoon = pow(max(dot(N, Hmoon), 0.0), 88.0) * 1.25 + pow(max(dot(N, Hmoon), 0.0), 16.0) * 0.22;
-  col += uMoonCol * specMoon * (0.40 + 0.60 * fresnel);
+  float specMoon = pow(max(dot(N, Hmoon), 0.0), 72.0) * 1.45 + pow(max(dot(N, Hmoon), 0.0), 14.0) * 0.24;
+  col += uMoonCol * specMoon * (0.42 + 0.58 * fresnel);
 
-  // White Gate Tower warm golden lamp reflections shimmering over the ripples!
+  // White Gate Tower warm golden lamp reflections shimmering richly across the dark-teal ripples!
   vec3 toTower = uTowerPos - vWorldPos;
   float tDist = length(toTower);
   vec3 Ltower = toTower / max(tDist, 0.1);
-  float tAtten = 1.0 / (1.0 + 0.0038 * tDist * tDist);
+  float tAtten = 1.0 / (1.0 + 0.0024 * tDist * tDist);
   vec3 Htower = normalize(Ltower + V);
-  float specTower = pow(max(dot(N, Htower), 0.0), 38.0) * 1.05 + pow(max(dot(N, Htower), 0.0), 9.0) * 0.26;
+  float specTower = pow(max(dot(N, Htower), 0.0), 32.0) * 1.45 + pow(max(dot(N, Htower), 0.0), 7.5) * 0.38;
   col += uTowerCol * specTower * tAtten * uTowerIntensity;
 
-  // Soft, lacy, flow-streaked organic white foam clinging to wave heads, wakes & split lips (NEVER boxy!)
-  float foamFbm = wFbm(vec2(fu * 1.05 - tS * 0.52, fv * 1.45 + sin(fu * 0.6) * 0.35));
-  float foamStreaks = wNoise(vec2(fu * 0.55 - tS * 0.68, fv * 3.10 + (nA - 0.5) * 0.8));
-  float edgeLace = smoothstep(0.008, 0.06, h) * (1.0 - smoothstep(0.06, 0.26, h)) * smoothstep(0.30, 0.72, foamFbm) * 0.72;
-  float crestFoam = smoothstep(0.16, 0.80, foamIn * 1.28 + (foamFbm - 0.46) * 0.64 + (foamStreaks - 0.48) * 0.28);
-  // Subtle frothy turbulence streaks along fast-flowing wave backs
-  float flowStreaks = smoothstep(0.62, 0.90, foamStreaks * 0.65 + foamFbm * 0.45) * smoothstep(0.18, 0.95, h) * 0.26;
-  float foamAlpha = clamp(max(max(crestFoam, edgeLace), flowStreaks), 0.0, 0.94);
+  // Delicate, high-contrast LACY sea-foam surf ONLY at extreme curling crest tips & fine trailing veins (75%+ deep translucent teal ALWAYS shows through!)
+  float foamFbm = wFbm(vec2(fu * 1.55 - tS * 0.62, fv * 2.10 + sin(fu * 0.8) * 0.40));
+  float foamStreaks = wNoise(vec2(fu * 0.85 - tS * 0.82, fv * 4.40 + (nA - 0.5) * 1.1));
+  float filigree = wNoise(vec2(fu * 3.10 - tS * 1.15, fv * 4.10 + foamFbm * 2.4));
+  // Thin frothy edge along leading shoreline (never a wide white band!)
+  float edgeLace = smoothstep(0.01, 0.05, h) * (1.0 - smoothstep(0.05, 0.18, h)) * smoothstep(0.46, 0.78, foamFbm) * 0.58;
+  // Lacy webbed surf concentrated tightly on breaking crest lips (breaks up cleanly into delicate white veins over dark teal!)
+  float webMask = smoothstep(0.42, 0.82, foamFbm * 0.56 + foamStreaks * 0.34 + filigree * 0.28);
+  float lipCap = smoothstep(0.56, 0.92, foamIn) * smoothstep(0.32, 0.70, foamFbm) * 0.78;
+  float lacyVeins = smoothstep(0.18, 0.72, foamIn) * webMask * 0.62;
+  float trailStreaks = smoothstep(0.68, 0.92, foamStreaks * 0.62 + filigree * 0.45) * smoothstep(0.25, 1.10, h) * 0.26;
+  float foamAlpha = clamp(max(max(lipCap, lacyVeins), max(edgeLace, trailStreaks)), 0.0, 0.82);
 
-  vec3 foamLit = uFoamCol * (0.76 + 0.24 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) + uTowerCol * (tAtten * uTowerIntensity * 0.14);
+  vec3 foamLit = uFoamCol * (0.62 + 0.38 * clamp(N.y * 0.55 + 0.45, 0.0, 1.0) * (0.75 + 0.25 * moonDiff))
+    + uTowerCol * (tAtten * uTowerIntensity * 0.22);
   col = mix(col, foamLit, foamAlpha);
 
   // Soft organic feathered shoreline alpha (eliminates any flat glass-edge or polygon silhouette!)
-  float edgeMask = smoothstep(0.006, 0.068, h + (foamFbm - 0.5) * 0.024);
-  float waterAlpha = mix(uOpShallow, uOpDeep, smoothstep(0.0, 0.70, depthT));
-  float finalAlpha = clamp(max(waterAlpha, foamAlpha * 0.95) * edgeMask * uOpacity, 0.0, 0.96);
+  float edgeMask = smoothstep(0.006, 0.062, h + (foamFbm - 0.5) * 0.022);
+  float waterAlpha = mix(uOpShallow, uOpDeep, smoothstep(0.0, 0.65, depthT));
+  float finalAlpha = clamp(max(waterAlpha, foamAlpha * 0.90) * edgeMask * uOpacity, 0.0, 0.95);
   if (finalAlpha < 0.01) discard;
 
   gl_FragColor = vec4(col, finalAlpha);
@@ -3135,46 +3140,46 @@ void main() {
   float rev = smoothstep(uActiveWestX - 1.5, uActiveWestX + 1.2, revX);
   if (rev < 0.02) discard;
 
-  // High-speed plunging vertical water ribbons & aerated streaks
-  float rushV = fallV * 5.2 - uTime * 4.8;
-  float streakA = wFbm(vec2(spanU * 1.45, rushV * 0.55));
-  float streakB = wNoise(vec2(spanU * 3.40 + (streakA - 0.5) * 0.6, rushV * 0.95));
-  float bodyRibbon = smoothstep(0.18, 0.85, streakA * 0.75 + streakB * 0.35);
+  // High-speed plunging turbulent water ribbons & fine aerated flow streaks (rich dark-teal body, NOT pale glass!)
+  float rushV = fallV * 7.2 - uTime * 5.6;
+  float streakA = wFbm(vec2(spanU * 2.25, rushV * 0.68));
+  float streakB = wNoise(vec2(spanU * 5.20 + (streakA - 0.5) * 0.85, rushV * 1.15));
+  float streakC = wNoise(vec2(spanU * 8.40 - (streakB - 0.5) * 0.6, rushV * 1.65));
+  float bodyRibbon = smoothstep(0.18, 0.82, streakA * 0.62 + streakB * 0.45);
 
   vec3 baseN = normalize(vNormal);
-  vec3 N = normalize(baseN + vec3((streakB - 0.5) * 0.36, (streakA - 0.5) * 0.28, (streakB - 0.5) * 0.24));
+  vec3 N = normalize(baseN + vec3((streakB - 0.5) * 0.62, (streakA - 0.5) * 0.45, (streakC - 0.5) * 0.42));
   vec3 V = normalize(cameraPosition - vWorldPos);
   vec3 Lmoon = normalize(uMoonDir);
   float ndv = max(dot(N, V), 0.0);
-  float fresnel = 0.06 + 0.94 * pow(1.0 - ndv, 3.2);
+  float fresnel = 0.05 + 0.95 * pow(1.0 - ndv, 3.0);
 
-  vec3 bodyCol = mix(uDeepCol, uMidCol, 0.45 + 0.55 * bodyRibbon);
-  bodyCol = mix(bodyCol, uShallowCol, smoothstep(0.55, 1.0, fallV) * 0.55 + fresnel * 0.30);
+  vec3 bodyCol = mix(uDeepCol, uMidCol, 0.35 + 0.65 * bodyRibbon);
+  bodyCol = mix(bodyCol, uShallowCol, smoothstep(0.60, 1.0, fallV) * 0.45 + streakC * 0.22);
   float moonDiff = max(dot(N, Lmoon), 0.0);
-  vec3 col = bodyCol * (0.68 + 0.48 * moonDiff) + uSssCol * pow(1.0 - ndv, 1.7) * 0.36;
-  col = mix(col, uSkyCol, fresnel * 0.42);
+  vec3 col = bodyCol * (0.58 + 0.52 * moonDiff) * (0.76 + 0.42 * streakB) + uSssCol * pow(1.0 - ndv, 1.6) * 0.44;
+  col = mix(col, uSkyCol, fresnel * 0.34);
 
   vec3 Hmoon = normalize(Lmoon + V);
-  col += uMoonCol * pow(max(dot(N, Hmoon), 0.0), 64.0) * 0.95;
+  col += uMoonCol * pow(max(dot(N, Hmoon), 0.0), 56.0) * 1.05;
   vec3 toTower = uTowerPos - vWorldPos;
   float tDist = length(toTower);
   vec3 Ltower = toTower / max(tDist, 0.1);
-  float tAtten = 1.0 / (1.0 + 0.004 * tDist * tDist);
+  float tAtten = 1.0 / (1.0 + 0.003 * tDist * tDist);
   vec3 Htower = normalize(Ltower + V);
-  col += uTowerCol * pow(max(dot(N, Htower), 0.0), 28.0) * 0.85 * tAtten * uTowerIntensity;
+  col += uTowerCol * pow(max(dot(N, Htower), 0.0), 26.0) * 1.05 * tAtten * uTowerIntensity;
 
-  // Frothy white lip at battlement crest (fallV < 0.18) & boiling splash mist at deck impact (fallV > 0.72)!
-  float crestFoam = (1.0 - smoothstep(0.02, 0.22, fallV)) * smoothstep(0.24, 0.72, streakA) * 0.85;
-  float impactFoam = smoothstep(0.68, 0.94, fallV) * smoothstep(0.18, 0.74, streakA * 0.75 + streakB * 0.45);
-  float midStreakFoam = smoothstep(0.66, 0.92, streakB) * 0.48;
-  float foam = clamp(max(max(crestFoam, impactFoam), midStreakFoam), 0.0, 0.94);
+  // Crisp frothy white surf strictly at crest lip, turbulent plunge streaks & deck impact mist!
+  float crestFoam = (1.0 - smoothstep(0.02, 0.16, fallV)) * smoothstep(0.36, 0.78, streakA) * 0.72;
+  float impactFoam = smoothstep(0.72, 0.95, fallV) * smoothstep(0.32, 0.76, streakA * 0.68 + streakB * 0.52) * 0.80;
+  float midStreakFoam = smoothstep(0.68, 0.94, streakB * 0.55 + streakC * 0.55) * 0.46;
+  float foam = clamp(max(max(crestFoam, impactFoam), midStreakFoam), 0.0, 0.80);
 
-  vec3 foamLit = uFoamCol * (0.80 + 0.20 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+  vec3 foamLit = uFoamCol * (0.70 + 0.30 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
   col = mix(col, foamLit, foam);
 
-  // Feathered top/bottom ends so curtains pour organically out of merlons & dissolve into wet deck foam
-  float endFade = smoothstep(0.0, 0.08, fallV) * (1.0 - smoothstep(0.88, 1.0, fallV));
-  float alpha = clamp((0.56 + 0.32 * bodyRibbon + foam * 0.35) * endFade * rev * uOpacity, 0.0, 0.92);
+  float endFade = smoothstep(0.0, 0.07, fallV) * (1.0 - smoothstep(0.88, 1.0, fallV));
+  float alpha = clamp((0.62 + 0.28 * bodyRibbon + foam * 0.28) * endFade * rev * uOpacity, 0.0, 0.92);
   if (alpha < 0.01) discard;
   gl_FragColor = vec4(col, alpha);
 }
@@ -3463,9 +3468,9 @@ export class FloodWaveSheet {
               cxOff += f.dirX * curlBand * curlPush * Math.min(1.25, f.crestH / 1.4);
               czOff += f.dirZ * curlBand * curlPush * Math.min(1.25, f.crestH / 1.4);
 
-              // Continuous soft foam envelope along leading breaking lip & collision crests
-              const headFoam = (1.0 - wSmooth((d - 0.15) / 1.35)) * (0.55 + 0.45 * ce) * envMask;
-              const collisionFoam = hitCount > 1 ? ce * 0.85 : 0;
+              // Continuous soft foam envelope tightly focused on the breaking crest lip (NOT painting the whole wave face white!)
+              const headFoam = (1.0 - wSmooth((d - 0.08) / 0.72)) * (0.42 + 0.38 * ce) * envMask;
+              const collisionFoam = hitCount > 1 ? Math.pow(ce, 2.2) * 0.62 : 0;
               foam = Math.max(foam, headFoam, collisionFoam);
             }
           }
@@ -3494,9 +3499,9 @@ export class FloodWaveSheet {
                 fxSum += sFx * fh;
                 fzSum += sFz * fh;
                 fWeight += fh;
-                const bankEdge = Math.exp(-Math.pow((Math.abs(wx) - 4.2) / 1.05, 2.0)) * (onLeft || onRight ? 1 : 0);
-                const northBank = onNorth ? Math.exp(-Math.pow((wz + 3.4) / 1.15, 2.0)) : 0;
-                foam = Math.max(foam, Math.max(bankEdge, northBank) * 0.78 * flankK);
+                const bankEdge = Math.exp(-Math.pow((Math.abs(wx) - 4.0) / 0.85, 2.0)) * (onLeft || onRight ? 1 : 0);
+                const northBank = onNorth ? Math.exp(-Math.pow((wz + 3.2) / 0.90, 2.0)) : 0;
+                foam = Math.max(foam, Math.max(bankEdge, northBank) * 0.44 * flankK);
               }
             }
           }
@@ -3559,19 +3564,21 @@ export class FloodWaveSheet {
               const edgeT = wSmooth((absDz - (splitHalf - 0.35)) / 0.35);
               rawH *= (1.0 - localSplit * (1.0 - edgeT * 0.12));
               if (localSplit > 0.35 && absDz < splitHalf - 0.25) foam *= (1.0 - localSplit);
-            } else if (dzSplit < 0 && absDz <= splitHalf + 2.15) {
-              // North flanking wave wall: rises & curls back dramatically away from slash line with billowing white foam lip!
-              const lipU = 1.0 - (absDz - splitHalf) / 2.15;
+            } else if (dzSplit < 0 && absDz <= splitHalf + 2.25) {
+              // North flanking wave wall: rises & curls back dramatically into deep translucent teal with lacy foam strictly along top ridge!
+              const lipU = 1.0 - (absDz - splitHalf) / 2.25;
               const curlProfile = Math.sin(lipU * Math.PI * 0.90);
-              rawH += 0.58 * curlProfile * localSplit;
+              rawH += 0.56 * curlProfile * localSplit;
               czOff -= curlProfile * splitCurlPush * localSplit;
-              foam = Math.max(foam, Math.pow(lipU, 0.72) * 0.96 * localSplit);
+              // Peak lacy surf strictly near the curling ridge crest (lipU in 0.45..0.85), leaving lower wave face rich dark teal!
+              const ridgeFoam = Math.exp(-Math.pow((lipU - 0.68) / 0.24, 2.0)) * 0.72 * localSplit;
+              foam = Math.max(foam, ridgeFoam);
             } else if (dzSplit > 0) {
               // South foreground rim (camera side): low curling parted lip (<= 0.34m) so both duelists stay 100% clear!
               const lipU = Math.max(0, 1.0 - (absDz - splitHalf) / 1.35);
               rawH = Math.min(rawH, 0.20 + 0.14 * lipU * localSplit);
               czOff += lipU * 0.24 * localSplit;
-              foam = Math.max(foam, lipU * 0.72 * localSplit);
+              foam = Math.max(foam, lipU * 0.48 * localSplit);
             }
           }
         }
