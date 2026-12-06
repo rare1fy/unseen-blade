@@ -55,3 +55,24 @@
 
 - 12-07 凌晨：用户提出；查现状；用户定画法和分工；建分支 `feat/level-water`、写 W1 任务书。
 - 12-07 凌晨：用户要省额度（经美术线转达：「写好任务书，我让agy自己一直做」「明早我让你来验收一次」）。Claude 停掉监听；给 agy 写了自己当验收人的规程（`_agentsgy_level_7_strict_self_review.md`）和路线图（`_agentsgy_level_8_roadmap.md`：W1 → 曲巷伏道验收 → W2 → 有水的图普查，做到这里停）。agy 由用户自己起。
+- 12-07 凌晨（W1 完成并过 Round 1 严格自验，`feat/level-water` @ `b6d6974`）：
+  - **开关与默认**：`hj_broken_bridge` 配置 `waterLook: 'natural'`，流向 **西→东（+X）**（迎合东西贯通视感与南岸观察主视角的自然左→右顺流推进），默认预设 **`'swift'`**（相较 `calm` 更能一眼读出河水流速与桥桩尾迹，相较 `windy` 不抢人物和弹幕视线）；支持 `__dh.water({ look: 'old' | 'natural' | null, preset: 'calm' | 'swift' | 'windy' })` 实时切换。
+  - **岸与水体**（`src/present/asm/riverBankLogic.ts`、`riverBank.ts`）：拆掉四面条石沿与池底，改为两级入水积木土阶（局部退进 ≤ 0.21 m 不破坏可走区）、1 处塌岸、8 丛芦苇、5 块露头湿石、加深桥桩与挂桩浮木；河面与岸线穿出东西墙外各延 44 m（水面抬至 `-0.24 m`）；生成 512×64 岸线 SDF 贴图供着色器驱动岸边浅水透底与拍岸白沫。
+  - **真水水面**（`src/present/look/waterNaturalLogic.ts`、`waterNatural.ts`）：连续细分曲面 + 5 列行进 Gerstner 浪 + 细波法线 + 顺流流纹与漂沫 + 桥桩/河石下游 V 形尾迹 + 岸边白沫 + 天光/月光碎闪 + 8 槽涟漪环池；三档（高/中/低）保留完全相同的视觉要素。
+  - **落水反馈**（`src/present/act/waterFx.ts`、`show.ts`）：主角落水喷起带泡沫渐隐纹理的水花冠、圆水珠（单次实例化绘制）、涟漪与顺流散开的白沫，规则不变（扣 8 血回安全岸点）；敌人被打下水后顺流向东漂 `2.75–3.01 m`（`1.48–1.49 s`）并下沉染暗，规则不变（判死）；镖/箭与碎块落水触发小水花与涟漪（通过 `debris.floorAt` 包装接入，未改动 `blocks.ts` / `debris.ts`）。
+  - **微信预烘路径行为说明**：当前 `packedStage.ts` 仅还原平面型 `waterMeta`（`rotation.x ≈ -PI/2`），**尚未恢复 `onBeforeCompile` 真水着色器与扩展岸线**；若后续真水版获认可，铺开阶段需同步补齐预烘管线的真水还原逻辑。
+  - **严格自验 Round 1 实测数据**（`dist` @ 严格 CSP 8977，验收单 `%TEMP%\ub_level\water\w1\review\round1\review.md`）：
+    - 测试：`typecheck` 0 错；`vitest --exclude tests/asm.test.ts` `688/698` 通过（10 红均为基线已知），`waterNatural.test.ts` 4/4 过，`indoorLoadOrder.test.ts` 7/7 过。
+    - 报错 / 着色器：`0 / 0`。
+    - 出口与清场：左北口（单出口 `room 5→6`）、右北口（双出口 `room 1→2`）、实玩北口（`room 1→2`）全部 `exited: true`；封死口 `sealed_exit.png` 视觉封闭且阻挡（`roomStayed: true`）；13/13 敌均为 `vault` 进场，末杀至出口亮 `2450 ms`。
+    - 性能（新 vs 老）：高 `153 vs 136 (+17 calls, +22,126 tris, 1.61 vs 1.36 ms)`；中 `108 vs 96 (+12 calls, +22,720 tris, 1.08 vs 0.68 ms)`；低 `111 vs 91 (+20 calls, +24,944 tris, 1.07 vs 0.50 ms)`。
+    - 内存泄漏：5 次进出 `g +8 / t +5`，与老水基线 `g +8 / t +4` 一致且 `nat5 < old1`（0 泄漏）。
+    - 不许变的图（`dist` 对 `dist`）：`pro_bridge` `0.09% / 0.25%`、`hj_mill` `0.04% / 0.03%`、`islands` 俯视 `0.35%`（斜视角 `1.50%` 仅来自启动期雨丝随机位移，热图确认水面/地形 0% 差异）。
+    - 铁匠过场：`forceMap='hj_broken_bridge' + region(0,1,'fight')` 完整播完，人物与铁砧均在南桥头空地/桥面、画面内。
+  - **五句自查**：
+    1. 遮住岸和桥只看水面，是流动且有高低起伏的真水，不再是方槽平贴图，也不像平玻璃板。
+    2. 8 帧连拍（`strip_flow.jpg`）与 10 秒实录（`river.webm`）一眼看得出水体自西向东推进，桥桩与河石后拖出顺流 V 尾迹。
+    3. 河面抬高并去池底、河心深暗不可见底、穿出东西墙外无尽头，已摆脱「浅水沟/方池子」观感。
+    4. 主角落水有水花冠、水珠、涟漪、白沫，敌人落水顺流漂 2.75–3.01 m 沉没，飞镖落水有小水花。
+    5. 积木两级土阶岸、芦苇、河石与真水曲面衔接紧密无裂口，低画质未丢要素。
+  - **3 处最不像真水的地方**：(1) 3 m 极近景特写（`close_bank.jpg`）下局部陡浪脊有 `0.25 m` 网格轻微折线感；(2) 未做村屋/芦苇/桥底的实时平面倒影；(3) 纯俯视下河心细沫拉丝偶显略平行。
