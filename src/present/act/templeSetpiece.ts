@@ -3377,23 +3377,28 @@ export class TempleSetpiece {
         vc.duskRim = 0.25;
         vc.skyMood = 0;
         vc.stars = 0.15;
-        // Liftoff audio: bedrock tear + rumble_loop fade-in (2.55s)
+        // Liftoff audio: restrained bedrock tear + rumble_loop fade-in (2.55s, starting around -24 dB)
         if (!this.audioLiftoffDone && t >= 2.55) {
           this.audioLiftoffDone = true;
-          audio.playSetpiece('ub_sp_rock_tear_', { gain: 0.64, tag: 'rock_tear', note: 'liftoff_rock_tear' });
-          audio.startLoop('rumble', 'ub_sp_rumble_loop_', { gain: 0.22, rate: 0.85, fadeIn: 0.50, followSlow: true });
+          audio.playSetpiece('ub_sp_rock_tear_', { gain: 0.25, tag: 'rock_tear', note: 'liftoff_rock_tear' });
+          audio.startLoop('rumble', 'ub_sp_rumble_loop_', { gain: 0.11, rate: 0.78, fadeIn: 0.50, followSlow: true });
         }
-        // Start rising wind rush at 3.00s (spans cleanly through acceleration into cloud punch!)
+        // Start rising wind rush at 3.00s (progressively swells to full energy in last 0.5s before cloud-in!)
         if (!this.audioWindRiseDone && t >= 3.00) {
           this.audioWindRiseDone = true;
-          audio.startLoop('wind_rise', 'ub_sp_wind_rise_', { gain: 0.24, rate: 0.94, fadeIn: 0.45, followSlow: true, loop: true });
+          audio.startLoop('wind_rise', 'ub_sp_wind_rise_', { gain: 0.13, rate: 0.80, fadeIn: 0.45, followSlow: true, loop: true });
           this.audioAccelModT = t;
         }
-        if (this.audioWindRiseDone && t - this.audioAccelModT >= 0.35) {
+        if (!this.audioTearFadeDone && t >= 3.85) {
+          this.audioTearFadeDone = true;
+          audio.cutSetpieceTag('rock_tear', 0.45);
+        }
+        if (this.audioWindRiseDone && t - this.audioAccelModT >= 0.20) {
           this.audioAccelModT = t;
           const au = clamp01((t - 3.00) / 3.85);
-          audio.modLoop('rumble', { gain: 0.22 + 0.26 * au, rate: 0.85 + 0.30 * au, ramp: 0.34 });
-          audio.modLoop('wind_rise', { gain: 0.24 + 0.26 * au, rate: 0.94 + 0.18 * au, ramp: 0.34 });
+          const curve = 0.22 * au + 0.78 * au * au;
+          audio.modLoop('rumble', { gain: 0.11 + 0.71 * curve, rate: 0.78 + 0.46 * au, ramp: 0.20 });
+          audio.modLoop('wind_rise', { gain: 0.13 + 0.82 * curve, rate: 0.80 + 0.32 * au, ramp: 0.20 });
         }
         this.rumbleAcc += dt;
         if (this.rumbleAcc >= 0.30) {
@@ -3414,7 +3419,7 @@ export class TempleSetpiece {
             screenFlash: false,
             sound: true,
             soundCue: 'spThunderFar',
-            soundVol: 0.50,
+            soundVol: 0.34,
             soundHeavy: false,
             soundDelay: 0.24,
             shakeAmt: 0.22,
@@ -3427,21 +3432,28 @@ export class TempleSetpiece {
       } else if (t >= 4.30 && t < 6.90) {
         // 3b. ACCELERATION (4.30 – 6.90s): rocketing +184m skyward! Wildfire map expands cleanly below & around the pillar!
         if (t >= 6.85 && this.clingSlabs.length) this.clearClingingDebris();
-        // Gently retire rock_tear tail before acceleration reaches peak so wind_rise + rumble never pile into a loudness wall!
-        if (!this.audioTearFadeDone && t >= 4.55) {
+        // Gently retire rock_tear tail if not yet retired before acceleration climbs!
+        if (!this.audioTearFadeDone && t >= 4.30) {
           this.audioTearFadeDone = true;
-          audio.cutSetpieceTag('rock_tear', 0.55);
+          audio.cutSetpieceTag('rock_tear', 0.45);
         }
         if (!this.audioWindRiseDone) {
           this.audioWindRiseDone = true;
-          audio.startLoop('wind_rise', 'ub_sp_wind_rise_', { gain: 0.32, rate: 1.0, fadeIn: 0.35, followSlow: true, loop: true });
+          audio.startLoop('wind_rise', 'ub_sp_wind_rise_', { gain: 0.28, rate: 0.90, fadeIn: 0.30, followSlow: true, loop: true });
           this.audioAccelModT = t;
         }
-        if (t - this.audioAccelModT >= 0.35) {
+        if (t - this.audioAccelModT >= 0.20) {
           this.audioAccelModT = t;
           const au = clamp01((t - 3.00) / 3.85);
-          audio.modLoop('rumble', { gain: 0.22 + 0.26 * au, rate: 0.85 + 0.30 * au, ramp: 0.34 });
-          audio.modLoop('wind_rise', { gain: 0.24 + 0.26 * au, rate: 0.94 + 0.18 * au, ramp: 0.34 });
+          const curve = 0.22 * au + 0.78 * au * au;
+          audio.modLoop('rumble', { gain: 0.11 + 0.71 * curve, rate: 0.78 + 0.46 * au, ramp: 0.20 });
+          audio.modLoop('wind_rise', { gain: 0.13 + 0.82 * curve, rate: 0.80 + 0.32 * au, ramp: 0.20 });
+        }
+        // Trigger Shi Lei's second shout ("黄天——当立！") at 6.55s so "黄天——" spans cloud plunge and "当立！" roars on cloud breakout & finishes cleanly before post-brake quiet!
+        if (!this.audioHuangtianDone && t >= 6.55) {
+          this.audioHuangtianDone = true;
+          saySetpieceVoice('chulei', 'sp_temple_huangtian', 0.88);
+          this.host.onBossShout?.('huangtian', 2.4);
         }
         const u = (t - 4.30) / 2.60;
         dist = 26.0 + 184.0 * (0.24 * u + 0.76 * Math.pow(u, 1.95));
@@ -3511,23 +3523,23 @@ export class TempleSetpiece {
             this.fireSea.stokeCraterFire();
           }
         }
-        // 6.90s: plunge into cloud base — cloud_in + duck wind_rise & rumble_loop to 40% (muffled inside clouds!)
+        // 6.90s: plunge into cloud base — cloud_in + sharply muffle wind_rise & rumble_loop inside clouds!
         if (!this.audioCloudInDone && t >= 6.90) {
           this.audioCloudInDone = true;
-          audio.playSetpiece('ub_sp_cloud_in_', { gain: 0.78, note: 'enter_cloud_base' });
-          audio.modLoop('rumble', { gain: 0.19, ramp: 0.18 });
-          audio.modLoop('wind_rise', { gain: 0.20, ramp: 0.18 });
+          audio.playSetpiece('ub_sp_cloud_in_', { gain: 0.58, tag: 'ascent_air', note: 'enter_cloud_base' });
+          audio.modLoop('rumble', { gain: 0.14, ramp: 0.16 });
+          audio.modLoop('wind_rise', { gain: 0.14, ramp: 0.16 });
         }
-        // ~7.85s: burst out of cloud top — cloud_out + release ducked loops + Shi Lei's manic second shout ("黄天——当立！")
+        // ~7.85s: burst out of cloud top — cloud_out + brief release right into Hard Brake
         if (!this.audioCloudOutDone && t >= 7.85) {
           this.audioCloudOutDone = true;
-          audio.playSetpiece('ub_sp_cloud_out_', { gain: 0.78, note: 'exit_cloud_top' });
-          audio.modLoop('rumble', { gain: 0.42, ramp: 0.14 });
-          audio.modLoop('wind_rise', { gain: 0.44, ramp: 0.14 });
+          audio.playSetpiece('ub_sp_cloud_out_', { gain: 0.62, tag: 'ascent_air', note: 'exit_cloud_top' });
+          audio.modLoop('rumble', { gain: 0.38, ramp: 0.12 });
+          audio.modLoop('wind_rise', { gain: 0.40, ramp: 0.12 });
         }
-        if (!this.audioHuangtianDone && t >= 7.85) {
+        if (!this.audioHuangtianDone && t >= 6.55) {
           this.audioHuangtianDone = true;
-          saySetpieceVoice('chulei', 'sp_temple_huangtian', 0.92);
+          saySetpieceVoice('chulei', 'sp_temple_huangtian', 0.88);
           this.host.onBossShout?.('huangtian', 2.4);
         }
         if (!this.qteFired[2] && t >= 7.05) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
@@ -3545,7 +3557,7 @@ export class TempleSetpiece {
             sound: false, shakeAmt: 0.32,
             groundArcs: false, conduct: true, lightIntensity: 18.0,
           });
-          audio.playSetpiece('ub_sp_thunder_mid_', { gain: 0.36, pickIdx: 0, note: 'cloud_interior_flash' });
+          audio.playSetpiece('ub_sp_thunder_mid_', { gain: 0.34, pickIdx: 0, tag: 'cloud_flash', note: 'cloud_interior_flash' });
           shake(0.30 * TUNE.shake);
         }
         // Subtle second directional far-right internal pulse right as we burst out (t=8.06s, cleanly pre-quantized!)
@@ -3588,12 +3600,14 @@ export class TempleSetpiece {
           midYOverride = -74.0 + 30.0 * smooth(pu);
         }
         if (!this.qteFired[3] && t >= 8.40) { this.qteFired[3] = true; this.host.qteHooks?.onQteBrake?.(t); }
-        // 8.40s Hard Brake: HARD-CUT rumble_loop & wind_rise on the exact frame + play layered brake!
+        // 8.40s Hard Brake: HARD-CUT rumble_loop, wind_rise & ascent air tails on the exact frame + play crisp brake!
         if (!this.audioBrakeCutDone && t >= 8.40) {
           this.audioBrakeCutDone = true;
           audio.stopLoop('rumble', 0.015);
           audio.stopLoop('wind_rise', 0.015);
-          audio.playSetpiece('ub_sp_brake_', { gain: 0.84, note: 'hard_brake_stop' });
+          audio.cutSetpieceTag('ascent_air', 0.08);
+          audio.cutSetpieceTag('cloud_flash', 0.08);
+          audio.playSetpiece('ub_sp_brake_', { gain: 0.80, note: 'hard_brake_stop' });
         }
         if (!this.brakeThud && t >= 8.45) {
           this.brakeThud = true;
@@ -3602,11 +3616,13 @@ export class TempleSetpiece {
             this.rushFx.spawn('rock', V3(ex, 0.2, PLAY.z1 + 0.7), -5.0 - Math.random() * 4.5);
           }
         }
-        // 8.80s (0.4s of sparse brake tail & settling gravel after 8.40s): ease in cold high_wind_loop + faint firesea_loop below!
-        if (!this.audioHoldAmbDone && t >= 8.80) {
+        // 9.20s (strictly 0.80s after Hard Brake at 8.40s): trim any remaining hold-bolt / miss-thunder tails so summit quiets cleanly, then ease in cold high wind!
+        if (!this.audioHoldAmbDone && t >= 9.20) {
           this.audioHoldAmbDone = true;
-          audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.18, rate: 1.0, fadeIn: 0.85, followSlow: false });
-          audio.startLoop('firesea', 'ub_sp_firesea_loop_', { gain: 0.07, rate: 1.0, fadeIn: 1.00, followSlow: false });
+          audio.cutSetpieceTag('hold_bolt', 0.22);
+          audio.cutSetpieceTag('beat4_miss_thunder', 0.32);
+          audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.14, rate: 1.0, fadeIn: 1.10, followSlow: false });
+          audio.startLoop('firesea', 'ub_sp_firesea_loop_', { gain: 0.05, rate: 1.0, fadeIn: 1.20, followSlow: false });
         }
         // 9.70s (push back to combat camera): bring combat BGM back over 1.2s & settle summit ambience very light for Phase-2 combat!
         if (!this.audioMusicBackDone && t >= 9.70) {
@@ -3645,7 +3661,7 @@ export class TempleSetpiece {
               conduct: true,
               lightIntensity: 32.0,
             });
-            audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.26, pickIdx: 0, note: 'hold_distant_bolt' });
+            audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.22, pickIdx: 0, tag: 'hold_bolt', note: 'hold_distant_bolt' });
           }
         }
         if (!this.holdBolt2Fired && t >= 9.06) {

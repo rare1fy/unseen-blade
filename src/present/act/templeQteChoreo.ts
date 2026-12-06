@@ -399,7 +399,7 @@ export class TempleQteChoreo {
     this.roofSlab.visible = false;
     this.flashAndRetireTele(this.roofTele);
     this.roofTele = null;
-    cue('spRoofCrash', 0.92);
+    cue('spRoofCrash', 0.56);
     shake(0.38 * TUNE.shake);
     fxRing(at.clone().setY(0.16), 0xf0a058, 4.4, { life: 0.52, width: 0.34, fill: 0.08 } as never);
     fxSmoke(at.clone().setY(0.45), 0xb8a484, 14, { r: 2.8, spd: 3.4, up: 1.6, s: 0.85, life: 0.95 });
@@ -714,8 +714,8 @@ export class TempleQteChoreo {
       conduct: false,
       lightIntensity: 26.0,
     });
-    // Beat-4 miss: second candidate of thunder_near (trimmed steep onset) + hurt
-    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.82, pickIdx: 1, note: 'beat4_miss_near2' });
+    // Beat-4 miss: second candidate of thunder_near (trimmed to explode right at start!) + hurt
+    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.82, pickIdx: 1, tag: 'beat4_miss_thunder', note: 'beat4_miss_near2' });
     this.triggerHurtRecoil(at, V3(-3.0, 0, 1.8));
   }
 
