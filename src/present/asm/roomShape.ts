@@ -119,6 +119,61 @@ export interface EstablishKnot {
   lens?: EstablishLens;
 }
 
+/** Authored indoor room definition on RoomMap (grid coordinates for vents). */
+export interface IndoorDef {
+  /** 檐口高（米），默认 3.5；屋脊高（米），默认 7.5；屋脊走向，默认 'x'（东西向） */
+  eaves?: number;
+  ridge?: number;
+  ridgeAxis?: 'x' | 'z';
+  /** 屋顶沿屋脊方向分成几排（每排是一整段横截面：一榀屋架 + 它管的椽子和瓦）。默认按柱距算 */
+  roofRows?: number;
+  /** 屋顶上的气窗：落在地上的光斑中心 [列, 行]（连续坐标，可以是小数：列 5.5 = 第 5 列的正中）。口子的位置由 4C 按月光方向反算 */
+  vents?: Array<[number, number]>;
+  /** 墙和木构的样子，交给这张图自己的布景文件（见 4C），这里只是一个名字 */
+  look: string;
+}
+
+/** World-space roof vent opening & ground moonlight patch center. */
+export interface IndoorVentPlan {
+  patch: [number, number];
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  y: number;
+}
+
+/** World-space lamp anchor & darkness reach (shared with art indoor lighting). */
+export interface IndoorLampPlan {
+  x: number;
+  y: number;
+  z: number;
+  reach: number;
+}
+
+/** World-space wall opening (doorways; moon = true only for north moonlit doorway). */
+export interface IndoorOpeningPlan {
+  side: 'north' | 'south' | 'west' | 'east';
+  x0?: number;
+  x1?: number;
+  z0?: number;
+  z1?: number;
+  h: number;
+  moon: boolean;
+}
+
+/** Resolved world-space indoor data stored on FixedPlan.indoor. */
+export interface IndoorPlan {
+  eaves: number;
+  ridge: number;
+  ridgeAxis: 'x' | 'z';
+  roofRows?: number;
+  vents: IndoorVentPlan[];
+  look: string;
+  lamps: IndoorLampPlan[];
+  openings: IndoorOpeningPlan[];
+}
+
 export interface FixedPlan {
   id: string;
   /** shut at the start, open later: a zone door (D) / a puzzle's door (G) / a hollow wall (?) / a barricade (X) */
@@ -143,6 +198,8 @@ export interface FixedPlan {
   encounter?: { def: EncounterDef; crossZ?: number; revealAt?: [number, number] };
   /** first-entry one-take establishing shot keyframes in map grid coordinates (absent on maps without one) */
   establish?: EstablishKnot[];
+  /** indoor room geometry, vents, lamps and openings in world coordinates (absent on outdoor maps) */
+  indoor?: IndoorPlan;
   /** where the boss stands when it comes in */
   boss?: [number, number];
   stations?: [number, number];

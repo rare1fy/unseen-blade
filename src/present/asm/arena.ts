@@ -324,7 +324,7 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
       putWall(a, side, -1.06);
     }
   }
-  cutRows(locale, kind, takeAnchor, putWall, shape.box.z1 - 5.2, props);
+  if (!fx.indoor) cutRows(locale, kind, takeAnchor, putWall, shape.box.z1 - 5.2, props);
   return { style, gates, covers, props, wall: { ...WALL, gap: 0 }, banners: wantBanners, shape };
 }
 

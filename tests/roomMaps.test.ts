@@ -647,4 +647,52 @@ describe('drawn rooms', () => {
       po.dispose();
     }
   });
+
+  it('converts indoor switch and vent coordinates cleanly, leaving outdoor maps undefined', () => {
+    for (const m of ROOM_MAPS) {
+      if (m.indoor) continue;
+      mapStage(m);
+      const sp = mapShape(m);
+      expect(sp.fixed?.indoor, `${m.id} without indoor must keep FixedPlan.indoor undefined`).toBeUndefined();
+    }
+    // Verify indoor conversion with hj_granary 15x14 dimensions and vent specs
+    const sample = {
+      ...MAP_BY_ID['hj_granary'],
+      pit: 'ditch' as const,
+      indoor: { look: 'granary', vents: [[5.72, 6.99], [6.94, 6.99], [8.17, 6.99], [9.39, 6.99]] as Array<[number, number]> },
+      rows: [
+        '###......E..###',
+        '#.............#',
+        '#.............#',
+        '#.............#',
+        'E.............#',
+        '#....~~~~~....#',
+        '#....~~~~~....#',
+        '#....~~~~~....#',
+        '#....~~~~~....#',
+        '#.............#',
+        '#.............#',
+        '#.............#',
+        '##.....S.....##',
+        '###.........###',
+      ],
+    };
+    mapStage(sample);
+    const sp = mapShape(sample);
+    const ind = sp.fixed?.indoor;
+    expect(ind).toBeDefined();
+    expect(ind!.eaves).toBe(3.5);
+    expect(ind!.ridge).toBe(7.5);
+    expect(ind!.ridgeAxis).toBe('x');
+    expect(ind!.vents).toHaveLength(4);
+    const pit = sp.pits[0];
+    expect(pit).toBeDefined();
+    for (const v of ind!.vents) {
+      expect(v.patch[0]).toBeGreaterThan(pit.x0);
+      expect(v.patch[0]).toBeLessThan(pit.x1);
+      expect(v.patch[1]).toBeGreaterThan(pit.z0);
+      expect(v.patch[1]).toBeLessThan(pit.z1);
+      expect(v.z0).toBeLessThan(v.patch[1]);
+    }
+  });
 });

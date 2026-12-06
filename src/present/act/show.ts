@@ -29,7 +29,7 @@ import { HUD_FONT } from '../ui3d/pixfont';
 import { Overlay } from '../v2/overlay';
 import { SkinBanner, SKIN, SKINS, SKIN_NAME, setSkin, type SkinId } from './skin';
 import { uiSafeInsets } from './uiScale';
-import { showStage, prepareStageSteps, currentStage, followShadow, flashSky, tickSkyFlash, applyMood, type Stage, type PreparedStage, type Mood } from '../scenes/stage';
+import { CUT, showStage, prepareStageSteps, currentStage, followShadow, flashSky, tickSkyFlash, applyMood, type Stage, type PreparedStage, type Mood } from '../scenes/stage';
 import { COPPER_Y } from '../asm/luoyang/molten';
 import { PLAY, SZ, setStage, STAGE_BIG, stageNow } from '../scenes/props';
 import { addLocales, REGISTRY, LOCALES } from '../asm/registry';
@@ -6030,7 +6030,7 @@ export class ActShow {
     this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.establishShot.stop();
     this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
-    this.phase = 'title'; GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
+    this.phase = 'title'; CUT.focus.set(0, 0, -3); GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
     const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), quit: isSteamEdition() ? () => { this.flushRunSave(); void steamQuitApp(); } : undefined, resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => new Promise<void>(resolve => { let done = false; const ready = () => { if (!done) { done = true; resolve(); } }; this.hud.on = true; if (k === 'continue') { void Promise.resolve(this.continueGame(ready)).finally(ready); } else { void this.startNewGame(ready).finally(ready); } }) });
     this.music();
     // (before the title's first frame: the page is still dark and loading then — a frozen first picture with the snow hanging in the
@@ -6850,7 +6850,10 @@ export class ActShow {
     if (isYard) { this.shapes = []; this.maps = []; }
     const big = P.big;
     this.stage = P.prep.attach();
-    audio.setWeatherSound(spec.weather === 'storm' ? 'storm' : spec.weather === 'rain' ? 'rain' : 'none');
+    const indoorBox = P.arena?.shape?.fixed?.indoor ? P.arena.shape.box : null;
+    if (indoorBox) CUT.focus.set((indoorBox.x0 + indoorBox.x1) * 0.5, 0, (indoorBox.z0 + indoorBox.z1) * 0.5);
+    else CUT.focus.set(0, 0, -3);
+    audio.setWeatherSound(indoorBox ? 'none' : spec.weather === 'storm' ? 'storm' : spec.weather === 'rain' ? 'rain' : 'none');
     setWaterWeather(spec.weather);
     yield;
     if (isYard) Object.assign(PLAY, HIDEOUT.floor);   // act-20: the hideout 断碑古窑 (hideout.ts) is the yard now — its own stage and floor
@@ -6923,7 +6926,7 @@ export class ActShow {
     }
     // fallen leaves on the floor, a few drifting down (act-19); none in winter or in the rain (11-18: on the shape's floor only)
     const lg = this.grid;
-    this.leaves = new Leaves(spec.weather === 'rain' || spec.weather === 'snow' || LOCALES[spec.locale]?.noLeaves ? 'winter' : spec.season, { rest: big ? 100 : 40, fall: big ? 1.4 : 0.8, where: lg ? (x, z) => lg.at(x, z) === FLOOR || !(x > PLAY.x0 && x < PLAY.x1 && z > PLAY.z0 && z < PLAY.z1) && lg.at(x, z) !== PIT : undefined });
+    this.leaves = new Leaves(indoorBox || spec.weather === 'rain' || spec.weather === 'snow' || LOCALES[spec.locale]?.noLeaves ? 'winter' : spec.season, { rest: big ? 100 : 40, fall: big ? 1.4 : 0.8, where: lg ? (x, z) => lg.at(x, z) === FLOOR || !(x > PLAY.x0 && x < PLAY.x1 && z > PLAY.z0 && z < PLAY.z1) && lg.at(x, z) !== PIT : undefined });
     // (11-18 屋子形态: a shaped room has its own way in; PRO_BOSS in cx_court starts further forward clear of the south gatehouse beam!)
     const ent = this.arena?.shape?.enter[0] ?? 0;
     const entZ = this.arena?.shape?.fixed ? this.arena.shape.enter[1] : (this.prologue === 4 || spec.locale === 'cx_court') ? SZ(1.6) : SZ(5.0);
@@ -13702,6 +13705,7 @@ export class ActShow {
     setStage(false);
     const def = hideoutScene({ time: opts.time, weather: opts.weather });
     this.stage = showStage(def, { combat: true });
+    CUT.focus.set(0, 0, -3);
     Object.assign(PLAY, HIDEOUT.floor);
     this.solids.clear();
     for (const so of hideoutSolids({ rackBuilt: false, forgeBuilt: false, gardenBuilt: false })) this.solids.add({ kind: 'prop', ...so });

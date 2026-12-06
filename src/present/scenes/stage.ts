@@ -394,7 +394,14 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   if (!packed) for (const m of yield* w.buildSteps({ glow: options.combat ? 1.35 : md.glowK ?? 2.6, chunk: STAGE_OPTS.chunk, cullNorth: !!options.combat })) { if (m.name !== 'shadowTile' && (m.material as THREE.MeshToonMaterial).isMeshToonMaterial) m.userData.stageTerrain = true; root.add(m); }
   w.cells.clear();   // (the cells are meshed; a prepared place can wait a while, it should not hold two million of them)
   cards.build(root);
-  if (cut.cells.size) for (const m of yield* cut.buildSteps({ glow: 2.6, chunk: STAGE_OPTS.chunk })) cutRoot.add(m);
+  const noCutShadow = def.kind === '室内';
+  if (cut.cells.size) for (const m of yield* cut.buildSteps({ glow: 2.6, chunk: STAGE_OPTS.chunk })) {
+    if (noCutShadow) {
+      if (m.name === 'shadowTile') { m.geometry.dispose(); continue; }
+      m.castShadow = false; m.receiveShadow = false; m.userData.shadowTiled = false;
+    }
+    cutRoot.add(m);
+  }
   cut.cells.clear();
   // Positive list: baked voxels, their shadow tiles, instanced grass/cards, the ground and roof.
   // Props supplied through ctx.add/onPhase and the later gates, breakables and flames keep their own transforms.

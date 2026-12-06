@@ -14,6 +14,7 @@ import { moodFor, lampFor, weatherAmbient } from './sky';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
 import { millHorizonInner } from './hanmo/hj_mill_set';
+import { indoorMoodFor } from './hanmo/hj_granary_set';
 import { snowPass } from './season';
 import { withExits } from './exits';
 import { buildArena } from './arena';
@@ -130,6 +131,10 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
   const report: Report = { spec, name, placed: [], rejected: [], empty: [], warnings: [], lights: 0 };
   const mood = loc.mood ? { ...loc.mood } : moodFor(spec.time, spec.season, spec.weather);
   const roomId = spec.arena?.shape?.fixed?.id;
+  const indoor = spec.arena?.shape?.fixed?.indoor;
+  if (indoor) {
+    Object.assign(mood, indoorMoodFor(indoor.look), { sky: false });
+  }
   if (roomId === 'fallen_hall' || roomId === 'palace_road') {
     mood.mistA = 0;
     mood.fogD = 0.009;
@@ -164,7 +169,7 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
   }
   const NO_FAR_HORIZON_ROOMS = new Set(['mint', 'hj_boss_temple', 'baimen', 'wl_flagship', 'cx_hall', 'nr2_boss_kiln', 'nr1_boss_yard', 'pro_bridge']);
   const def: SceneDef = {
-    id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: '户外', blurb: '', mood,
+    id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: indoor ? '室内' : '户外', blurb: '', mood,
     // act-128: attach weather ambient particles in decorate() so baked WeChat packs ALSO get randomized weather particles!
     // Task 6 / Task 15: attach 3-layer far horizon ring ONLY for regular battle rooms (exempt user-locked title/opening/prologue & custom-vista boss arenas)
     decorate(c) {
@@ -276,8 +281,8 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
       }
       yield;
       loc.far?.(c, { layout, p: place(0, 0, 0, 3), arena: spec.arena });
-      southForegroundPass(c, spec);
-      if (spec.season === 'winter' && !loc.noSnow) snowPass(c, walk);
+      if (!indoor) southForegroundPass(c, spec);
+      if (spec.season === 'winter' && !loc.noSnow && !indoor) snowPass(c, walk);
       yield;
       buildFlora(c);
       yield;
