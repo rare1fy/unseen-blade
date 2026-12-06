@@ -15656,7 +15656,7 @@ export class ActShow {
     } : undefined);
     if (this.pieces && this.hero) {
       if (this.pieces.lamps && this.hero.y >= 0.55 && (this.hero.st === 'plunge' || this.hero.st === 'acut' || this.hero.st === 'acutF')) {
-        this.pieces.strike({ k: 'circle', x: this.hero.pos.x, z: this.hero.pos.z, r: 2.1 }, this.hero.y);
+        this.pieces.lamps.hitByMelee({ k: 'circle', x: this.hero.pos.x, z: this.hero.pos.z, r: 2.1 }, this.hero.y);
       }
       const bodies = this.pieces.plates.length ? this.foes.filter(f => f.st !== 'dead').map(f => ({ pos: f.pos, r: f.d.r })) : [];
       const calm = !this.foes.some(f => f.st !== 'dead' && f.kind !== 'dummy');
