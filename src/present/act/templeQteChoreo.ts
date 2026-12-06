@@ -184,6 +184,19 @@ export class TempleQteChoreo {
   bossStaggered = false;
   bossStaggerT = 0;
 
+  /** True once Beat 4 has resolved (hit or miss), signalling the camera cut to Hero's side close-up. */
+  isBeat4Resolved(): boolean { return this.beat4State === 'resolved'; }
+  /** True while Beat 3's split lightning is shocking Shi Lei. */
+  isBeat3Shocking(): boolean { return this.beat3Hit && this.beat3SplitT > 0 && this.beat3SplitT < 0.72; }
+  /** Current Beat 3 split elapsed time (seconds) for boss shock reaction. */
+  beat3ShockAge(): number { return this.beat3SplitT; }
+  /** Live Beat 2 jump altitude (metres) so the low camera lifts cleanly with her vault. */
+  heroJumpY(): number {
+    if (this.heroAction.kind !== 'jump') return 0;
+    const u = clamp01(this.heroAction.age / this.heroAction.dur);
+    return 4 * this.heroAction.peakH * u * (1 - u);
+  }
+
   constructor(
     private lightning: LightningSystem,
     private volClouds: VolumetricCloudSystem,
