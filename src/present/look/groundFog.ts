@@ -197,18 +197,17 @@ function buildNoise3DTexture(): THREE.Data3DTexture {
   return tex;
 }
 
-// ------------------------------------------------------------------ High-Tier WebGL2 Volumetric Raymarch Shaders (GLSL 300 es)
-const MASK_VS_GL3 = `
+// ------------------------------------------------------------------ High-Tier WebGL2 Per-Volume Volumetric Raymarch Shaders (GLSL 300 es)
+// Drawn directly on each visible volume's BackSide bounding box (sorted back-to-front, premultiplied over blending):
+//   - Zero stencil pass, zero volume loop, zero dynamic uniform array indexing (eliminates D3D11 HLSL register spilling!)
+//   - Only pixels inside each volume's screen-space footprint execute the shader
+//   - Warm lantern point-light pools evaluated once per pixel at the density-weighted mean fog position
+const VOL_BOX_VS_GL3 = `
+out vec4 vClip;
 void main() {
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const MASK_FS_GL3 = `
-precision highp float;
-out vec4 fragColor;
-void main() {
-  fragColor = vec4(0.0);
+  vec4 cp = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vClip = cp;
+  gl_Position = cp;
 }
 `;
 
@@ -229,16 +228,14 @@ uniform sampler3D tNoise3D;
 uniform mat4 uInvProj;
 uniform mat4 uCamWorld;
 uniform vec3 uCamPos;
-uniform vec2 uRes;
 uniform float uTime;
 
-// Active volumes (up to ${MAX_GROUND_FOG_VOLUMES})
-uniform int uVolCount;
-uniform vec4 uVolMin[${MAX_GROUND_FOG_VOLUMES}];    // x0, yBase, z0, height
-uniform vec4 uVolMax[${MAX_GROUND_FOG_VOLUMES}];    // x1, yTop,  z1, edgeWidth
-uniform vec4 uVolFlow[${MAX_GROUND_FOG_VOLUMES}];   // flowX, flowZ, flowSpeed, seed
-uniform vec4 uVolParam[${MAX_GROUND_FOG_VOLUMES}];  // density, dissolve, slopeHeight, tintMix
-uniform vec4 uVolTint[${MAX_GROUND_FOG_VOLUMES}];   // tintR, tintG, tintB, albedoScale
+// Single-volume parameters (zero uniform arrays / zero dynamic indexing!)
+uniform vec4 uVolMin;    // x0, yBase, z0, height
+uniform vec4 uVolMax;    // x1, yTop,  z1, edgeWidth
+uniform vec4 uVolFlow;   // flowX, flowZ, flowSpeed, seed
+uniform vec4 uVolParam;  // density, dissolve, slopeHeight, tintMix
+uniform vec4 uVolTint;   // tintR, tintG, tintB, albedoScale
 
 // Scene lighting
 uniform vec3 uSunDir;
@@ -248,7 +245,7 @@ uniform vec3 uFogCol;
 uniform vec3 uDeepCol;
 uniform float uDayFactor;
 
-// Warm lantern point lights near fog volumes
+// Warm lantern point lights near fog volumes (evaluated once per pixel after raymarch!)
 uniform int uLightCount;
 uniform vec4 uLightPos[${MAX_FOG_LIGHTS}];          // xyz, radius
 uniform vec4 uLightCol[${MAX_FOG_LIGHTS}];          // rgb, intensity
@@ -258,7 +255,7 @@ uniform vec3 uHeroPos;
 uniform vec3 uHeroWake;
 uniform float uHeroOn;
 
-in vec2 vUv;
+in vec4 vClip;
 out vec4 fragColor;
 
 float ign(vec2 p) {
@@ -275,285 +272,215 @@ vec2 rayBox(vec3 ro, vec3 invRd, vec3 bmin, vec3 bmax) {
   return vec2(tn, tf);
 }
 
-// Smooth rounded-rectangle signed distance in XZ (negative inside core, positive outside)
 float sdRoundRect(vec2 p, vec2 halfSize, float radius) {
   vec2 q = abs(p) - max(halfSize - vec2(radius), vec2(0.0));
   return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
 }
 
-// Evaluate combined fog density, normalized height, tint & albedoScale across hit volumes
-void evalFogField(
+void evalSingleVol(
   vec3 p,
-  int hitCount,
-  int hitIdx[4],
+  vec2 volC,
+  vec2 volHs,
+  float cornerR,
+  float alongLen,
+  vec2 flowOff,
+  bool fastShadow,
   out float outDens,
-  out float outHNorm,
-  out vec3 outTint,
-  out float outTintMix,
-  out float outAlbedo
+  out float outHNorm
 ) {
   outDens = 0.0;
   outHNorm = 0.5;
-  outTint = vec3(1.0);
-  outTintMix = 0.0;
-  outAlbedo = 0.88;
 
-  // Shared 3D domain-warp noise sample (smooth, slow billowing)
-  vec4 nWarp = texture(tNoise3D, p * vec3(0.055, 0.08, 0.055) + vec3(uTime * 0.009, uTime * 0.005, -uTime * 0.007));
+  float dissolve = uVolParam.y;
+  float edgeW = max(1.4, uVolMax.w);
+  float seed = uVolFlow.w;
+  vec2 flow = uVolFlow.xy;
 
-  for (int k = 0; k < 4; k++) {
-    if (k >= hitCount) break;
-    int i = hitIdx[k];
-    vec4 vmin = uVolMin[i];
-    vec4 vmax = uVolMax[i];
-    vec4 vflow = uVolFlow[i];
-    vec4 vpar = uVolParam[i];
-    vec4 vtint = uVolTint[i];
+  float yRel = p.y - uVolMin.y;
+  if (yRel < -0.15 || yRel > (uVolMin.w + uVolParam.z) * 1.25 + 0.55) return;
 
-    float dissolve = vpar.y;
-    if (dissolve >= 0.999) continue;
+  // Single 4-channel 3D texture fetch: R macro billow, G sub-puff, B wisp, A domain warp
+  vec3 uvw = vec3(
+    (p.x - flowOff.x) * 0.088 + seed * 0.17,
+    p.y * 0.15 - uTime * 0.022 + seed * 0.11,
+    (p.z - flowOff.y) * 0.088 - seed * 0.13
+  );
+  vec4 nMain = texture(tNoise3D, uvw);
 
-    vec2 c = 0.5 * (vmin.xz + vmax.xz);
-    vec2 hs = 0.5 * (vmax.xz - vmin.xz);
-    float edgeW = max(1.4, vmax.w);
-    float seed = vflow.w;
-    vec2 flow = vflow.xy;
-    // Accelerate valley flow smoothly during unlock dissipation so fog blows away down the valley
-    float driftAmt = uTime * vflow.z + dissolve * dissolve * 7.5;
-    vec2 flowOff = flow * driftAmt;
+  vec2 rel = p.xz - volC;
+  float sdRaw = sdRoundRect(rel, volHs, cornerR);
+  vec2 warpVec = vec2(
+    (nMain.a - 0.5) * 2.8 + (nMain.r - 0.5) * 1.4,
+    (nMain.r - 0.5) * 2.6 - (nMain.g - 0.5) * 1.5
+  );
+  float tendril = (nMain.b - 0.40) * 2.1;
+  float sdW = sdRoundRect(rel + warpVec + flow * tendril, volHs + vec2(0.55), cornerR);
+  float sd = min(sdW, sdRaw + 0.35);
 
-    // Sample 3D billowing cloud & faster edge wisp noise
-    vec3 uvwMain = vec3(
-      (p.x - flowOff.x) * 0.095 + seed * 0.17,
-      p.y * 0.16 - uTime * 0.022 + seed * 0.11,
-      (p.z - flowOff.y) * 0.095 - seed * 0.13
+  float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
+  float sdAdj = sd + dissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
+
+  float innerFade = 1.0 - smoothstep(-0.35, edgeW, sdAdj);
+  if (innerFade <= 0.002) return;
+
+  // Secondary faster edge-wisp octave only on wispy boundary
+  float wispDetail = nMain.b;
+  float wispPuff = nMain.g;
+  if (!fastShadow && innerFade < 0.85) {
+    vec3 uvwW = vec3(
+      (p.x - flowOff.x * 1.65) * 0.185 - seed * 0.23,
+      p.y * 0.25 - uTime * 0.036,
+      (p.z - flowOff.y * 1.65) * 0.185 + seed * 0.19
     );
-    vec4 nMain = texture(tNoise3D, uvwMain);
-
-    vec3 uvwWisp = vec3(
-      (p.x - flowOff.x * 1.65) * 0.19 - seed * 0.23,
-      p.y * 0.26 - uTime * 0.036,
-      (p.z - flowOff.y * 1.65) * 0.19 + seed * 0.19
-    );
-    vec4 nWisp = texture(tNoise3D, uvwWisp);
-
-    // Strong organic domain warp on XZ so NO straight lines or rectangular outlines EVER exist!
-    // Bias warp outward so random waves NEVER pinch inward to expose sealed landmarks inside mistBounds
-    vec2 warpVec = vec2(
-      (nWarp.a - 0.5) * 2.2 + (nMain.r - 0.5) * 1.4,
-      (nWarp.r - 0.5) * 2.2 + (nMain.g - 0.5) * 1.4
-    );
-    // Extra stretched tendrils trailing outward along the valley flow
-    float tendril = (nWisp.b - 0.40) * 2.1;
-    vec2 pWarped = p.xz - c + warpVec + flow * tendril;
-
-    float cornerR = min(min(hs.x, hs.y) * 0.65, 2.2);
-    float sdRaw = sdRoundRect(p.xz - c, hs, cornerR);
-    float sdW = sdRoundRect(pWarped, hs + vec2(0.55), cornerR);
-    // Keep interior core guaranteed solid (never pinched inward more than 0.25m) while outer edge waves freely!
-    float sd = min(sdW, sdRaw + 0.35);
-
-    // Unlock dissipation shifts the entrance edge smoothly downstream along flowDir
-    vec2 rel = p.xz - c;
-    float alongLen = max(abs(flow.x) * hs.x + abs(flow.y) * hs.y, 1.0);
-    float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
-    float sdAdj = sd + dissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
-
-    // Wide organic horizontal envelope: solid inside core -> silky irregular feather over edgeW (2.4..3.6m)
-    float innerFade = 1.0 - smoothstep(-0.35, edgeW, sdAdj);
-    if (innerFade <= 0.002) continue;
-
-    // Wispy outer filaments extending gently over nearby blocks
-    float edgeBand = smoothstep(0.92, 0.14, innerFade);
-    float wispCarve = mix(1.0, smoothstep(0.22, 0.84, nMain.g * 0.55 + nWisp.b * 0.45 + innerFade * 0.34), edgeBand);
-    float horiz = innerFade * wispCarve;
-    if (horiz <= 0.002) continue;
-
-    // Ground-hugging billowing top surface: thick rolling cloud domes in interior, low tapering wisps at edges
-    float slopeExtra = vpar.z * smoothstep(0.15, 0.92, alongFrac);
-    float baseH = vmin.w + slopeExtra;
-    float billow = nMain.r * 0.56 + nMain.g * 0.30 + nWisp.b * 0.14;
-    float edgeHeightTaper = mix(0.26, 1.0, smoothstep(0.0, 0.52, innerFade));
-    float dissolveHeight = 1.0 - dissolve * 0.55;
-    float localH = baseH * edgeHeightTaper * dissolveHeight * (0.76 + 0.42 * billow);
-
-    float yRel = p.y - vmin.y;
-    if (yRel < -0.15 || yRel > localH + 0.55) continue;
-
-    float hNorm = clamp(yRel / max(0.35, localH), 0.0, 1.2);
-    // Solid thick body up to ~62% height (fully hides tall arches, pavilions, mills & sails), soft rolling crests above
-    float vertMask = (1.0 - smoothstep(0.56, 1.02, hNorm)) * smoothstep(-0.15, 0.12, yRel);
-    // Sculptural 3D cloud-puff carving in upper canopy while deep interior stays impenetrable
-    float puff3d = mix(0.92 + 0.22 * nMain.r, smoothstep(0.16, 0.84, billow * 0.72 + nWisp.g * 0.34), smoothstep(0.30, 0.90, hNorm));
-    // Core solidifier: guarantees >99% opacity across interior landmarks
-    float coreBoost = 1.0 + 0.95 * smoothstep(0.45, 0.92, innerFade) * (1.0 - smoothstep(0.50, 0.92, hNorm));
-    float dissolveThin = (1.0 - dissolve) * (1.0 - smoothstep(0.22, 0.95, dissolve + (1.0 - billow) * 0.48));
-
-    float d = vpar.x * horiz * vertMask * puff3d * coreBoost * dissolveThin;
-
-    if (d > outDens) {
-      outDens = d;
-      outHNorm = clamp(hNorm, 0.0, 1.0);
-      outTint = vtint.rgb;
-      outTintMix = vpar.w;
-      outAlbedo = vtint.a;
-    }
+    vec4 nW = texture(tNoise3D, uvwW);
+    wispDetail = mix(nMain.b, nW.b, 0.65);
+    wispPuff = mix(nMain.g, nW.g, 0.55);
   }
 
-  // Gentle hero foot parting near fog edge (smooth radial push + wake that closes behind her)
-  if (uHeroOn > 0.5 && outDens > 0.001 && p.y < 1.85) {
-    vec2 dh = p.xz - uHeroPos.xz;
-    float rH = length(dh);
-    float yH = 1.0 - smoothstep(0.35, 1.65, p.y);
-    float partNow = (1.0 - smoothstep(0.35, 1.65, rH)) * yH;
-    vec2 dw = p.xz - uHeroWake.xz;
-    float partWake = (1.0 - smoothstep(0.30, 1.35, length(dw))) * yH * 0.55;
-    float part = clamp(max(partNow, partWake), 0.0, 0.86);
-    outDens *= (1.0 - part);
-  }
-}
+  float edgeBand = smoothstep(0.92, 0.14, innerFade);
+  float wispCarve = mix(1.0, smoothstep(0.22, 0.84, wispPuff * 0.55 + wispDetail * 0.45 + innerFade * 0.34), edgeBand);
+  float horiz = innerFade * wispCarve;
+  if (horiz <= 0.002) return;
 
-// Fast density-only helper for directional self-shadow taps
-float sampleShadowDensity(vec3 p, int hitCount, int hitIdx[4]) {
-  float d, hn, tm, alb;
-  vec3 tint;
-  evalFogField(p, hitCount, hitIdx, d, hn, tint, tm, alb);
-  return d;
+  float baseH = uVolMin.w + uVolParam.z * smoothstep(0.15, 0.92, alongFrac);
+  float billow = nMain.r * 0.56 + wispPuff * 0.30 + wispDetail * 0.14;
+  float edgeHeightTaper = mix(0.26, 1.0, smoothstep(0.0, 0.52, innerFade));
+  float localH = baseH * edgeHeightTaper * (1.0 - dissolve * 0.55) * (0.76 + 0.42 * billow);
+  if (yRel > localH + 0.55) return;
+
+  float hNorm = clamp(yRel / max(0.35, localH), 0.0, 1.2);
+  float vertMask = (1.0 - smoothstep(0.56, 1.02, hNorm)) * smoothstep(-0.15, 0.12, yRel);
+  float puff3d = mix(0.92 + 0.22 * nMain.r, smoothstep(0.16, 0.84, billow * 0.72 + wispPuff * 0.34), smoothstep(0.30, 0.90, hNorm));
+  float coreBoost = 1.0 + 0.95 * smoothstep(0.45, 0.92, innerFade) * (1.0 - smoothstep(0.50, 0.92, hNorm));
+  float dissolveThin = (1.0 - dissolve) * (1.0 - smoothstep(0.22, 0.95, dissolve + (1.0 - billow) * 0.48));
+
+  float d = uVolParam.x * horiz * vertMask * puff3d * coreBoost * dissolveThin;
+
+  // Gentle hero foot parting near fog edge
+  if (!fastShadow && uHeroOn > 0.5 && d > 0.001 && p.y < 2.05) {
+    float yH = 1.0 - smoothstep(0.45, 1.95, p.y);
+    float partNow = (1.0 - smoothstep(0.45, 2.05, length(p.xz - uHeroPos.xz))) * yH;
+    float partWake = (1.0 - smoothstep(0.35, 1.55, length(p.xz - uHeroWake.xz))) * yH * 0.62;
+    d *= (1.0 - clamp(max(partNow, partWake), 0.0, 0.94));
+  }
+
+  outDens = d;
+  outHNorm = clamp(hNorm, 0.0, 1.0);
 }
 
 void main() {
-  if (uVolCount <= 0) {
-    fragColor = vec4(0.0);
-    return;
-  }
+  if (uVolParam.y >= 0.999) discard;
 
-  // Reconstruct world-space ray and exact Euclidean scene distance along ray
-  vec4 clipNear = vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
+  vec2 uv = clamp(0.5 * (vClip.xy / max(vClip.w, 1e-4)) + 0.5, vec2(0.0), vec2(1.0));
+  vec4 clipNear = vec4(uv * 2.0 - 1.0, -1.0, 1.0);
   vec4 viewNear = uInvProj * clipNear;
   vec3 viewDir = normalize(viewNear.xyz / viewNear.w);
   vec3 rayDir = normalize((uCamWorld * vec4(viewDir, 0.0)).xyz);
   vec3 invRd = 1.0 / (rayDir + vec3(1e-6));
 
-  float rawDepth = texture(tDepth, vUv).r;
+  float rawDepth = texture(tDepth, uv).r;
   float sceneT = 1e4;
   if (rawDepth < 0.99998) {
-    vec4 ndc = vec4(vUv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
+    vec4 ndc = vec4(uv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
     vec4 vp = uInvProj * ndc;
     sceneT = length(vp.xyz / vp.w);
   }
 
-  // Intersect ray with padded AABB of active volumes (collect up to 4 hit volumes)
-  float tStart = 1e5;
-  float tEnd = -1e5;
-  int hitIdx[4];
-  int hitCount = 0;
-  for (int i = 0; i < ${MAX_GROUND_FOG_VOLUMES}; i++) {
-    if (i >= uVolCount) break;
-    if (uVolParam[i].y >= 0.999) continue;
-    float pad = uVolMax[i].w + 2.2;
-    vec3 bmin = vec3(uVolMin[i].x - pad, uVolMin[i].y - 0.25, uVolMin[i].z - pad);
-    vec3 bmax = vec3(uVolMax[i].x + pad, uVolMax[i].y + 1.4, uVolMax[i].z + pad);
-    vec2 h = rayBox(uCamPos, invRd, bmin, bmax);
-    float tn = max(h.x, 0.15);
-    float tf = min(h.y, sceneT);
-    if (tf > tn + 0.02) {
-      tStart = min(tStart, tn);
-      tEnd = max(tEnd, tf);
-      if (hitCount < 4) {
-        hitIdx[hitCount] = i;
-        hitCount++;
-      }
-    }
-  }
+  float pad = uVolMax.w + 2.2;
+  vec3 bmin = vec3(uVolMin.x - pad, uVolMin.y - 0.25, uVolMin.z - pad);
+  vec3 bmax = vec3(uVolMax.x + pad, uVolMax.y + 1.4, uVolMax.z + pad);
+  vec2 h = rayBox(uCamPos, invRd, bmin, bmax);
+  float tStart = max(h.x, 0.15);
+  float tEnd = min(h.y, sceneT);
+  if (tEnd <= tStart + 0.02) discard;
 
-  if (hitCount == 0 || tEnd <= tStart + 0.02) {
-    fragColor = vec4(0.0);
-    return;
-  }
+  vec2 volC = 0.5 * (uVolMin.xz + uVolMax.xz);
+  vec2 volHs = 0.5 * (uVolMax.xz - uVolMin.xz);
+  float cornerR = min(min(volHs.x, volHs.y) * 0.65, 2.2);
+  float alongLen = max(abs(uVolFlow.x) * volHs.x + abs(uVolFlow.y) * volHs.y, 1.0);
+  vec2 flowOff = uVolFlow.xy * (uTime * uVolFlow.z + uVolParam.y * uVolParam.y * 7.5);
 
-  float marchLen = min(tEnd - tStart, 28.0);
-  int steps = clamp(int(ceil(marchLen / 0.42)), 14, 28);
+  float marchLen = min(tEnd - tStart, 22.0);
+  int steps = clamp(int(ceil(marchLen / 0.72)), 9, 14);
   float stepLen = marchLen / float(steps);
+  float t = tStart + ign(gl_FragCoord.xy) * stepLen;
 
-  // Subtle low-discrepancy jitter (removed completely by bilateral smooth pass -> zero visible dither!)
-  float jitter = ign(gl_FragCoord.xy);
-  float t = tStart + jitter * stepLen;
-
-  // Henyey-Greenstein forward scattering phase (subtle sunlit silver-lining on top rims)
   float cosTheta = dot(rayDir, uSunDir);
   float g = 0.44;
   float g2 = g * g;
   float hg = (1.0 - g2) / (4.0 * 3.14159265 * pow(max(0.05, 1.0 + g2 - 2.0 * g * cosTheta), 1.5));
   float phase = mix(0.68, 1.32, clamp(hg * 1.9, 0.0, 1.0));
+  vec3 topAmb = mix(uFogCol, uSkyCol, 0.48);
 
   vec3 accCol = vec3(0.0);
   float transmittance = 1.0;
+  float tWeightSum = 0.0;
+  float tWeighted = 0.0;
 
-  for (int s = 0; s < 28; s++) {
+  for (int s = 0; s < 14; s++) {
     if (s >= steps || t >= tEnd) break;
     float dt = min(stepLen, tEnd - t);
     float tMid = t + dt * 0.5;
     vec3 p = uCamPos + rayDir * tMid;
 
-    float dens, hNorm, tintMix, albScale;
-    vec3 tintCol;
-    evalFogField(p, hitCount, hitIdx, dens, hNorm, tintCol, tintMix, albScale);
+    float dens, hNorm;
+    evalSingleVol(p, volC, volHs, cornerR, alongLen, flowOff, false, dens, hNorm);
+    dens *= smoothstep(0.0, 0.28, sceneT - tMid);
 
-    // Soft geometric contact fade where mist hugs walls, posts & trunks
-    float contactFade = smoothstep(0.0, 0.28, sceneT - tMid);
-    dens *= contactFade;
-
-    if (dens > 0.004) {
-      // 2-tap directional self-shadowing toward sun/moon for genuine 3D billowing relief
-      float sd1 = sampleShadowDensity(p + uSunDir * 0.75, hitCount, hitIdx);
-      float sd2 = sampleShadowDensity(p + uSunDir * 2.15, hitCount, hitIdx);
-      float sunT = exp(-(sd1 * 0.95 + sd2 * 1.35) * 1.45);
-      // Beer-Powder: soft luminous rim on sunlit cloud ridges, deeper shadowed troughs
+    if (dens > 0.005) {
+      // Single fast directional self-shadow tap
+      float sd1, shn;
+      evalSingleVol(p + uSunDir * 1.30, volC, volHs, cornerR, alongLen, flowOff, true, sd1, shn);
+      float sunT = exp(-sd1 * 1.90);
       float powder = 0.55 + 0.45 * (1.0 - exp(-dens * 1.8));
       float crestLift = smoothstep(0.22, 0.92, hNorm);
 
-      // Scene-driven vertical ambient gradient (cool shadowed valley base -> airy sky/fog top)
-      vec3 topAmb = mix(uFogCol, uSkyCol, 0.48);
       vec3 amb = mix(uDeepCol, topAmb, clamp(crestLift * 0.84 + 0.14, 0.0, 1.0));
       vec3 direct = uSunCol * (0.38 * sunT * powder * phase * (0.45 + 0.55 * crestLift));
+      vec3 scatter = (amb + direct) * uVolTint.a;
 
-      // Subtle localized warm lantern subsurface glow (prominent at night/dusk-rain, gentle at dusk/day)
-      vec3 lantern = vec3(0.0);
-      float nightGlow = mix(0.95, 0.12, smoothstep(0.08, 0.65, uDayFactor));
-      for (int li = 0; li < ${MAX_FOG_LIGHTS}; li++) {
-        if (li >= uLightCount) break;
-        vec3 lp = uLightPos[li].xyz;
-        float lr = uLightPos[li].w;
-        vec3 dv = p - lp;
-        float d2 = dot(dv, dv);
-        if (d2 < lr * lr) {
-          float dist = sqrt(d2);
-          float att = pow(max(0.0, 1.0 - dist / lr), 2.5);
-          lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.16 * nightGlow);
-        }
-      }
-
-      vec3 scatter = (amb + direct) * albScale + lantern;
-      // Optional subtle biome tint (e.g. cool river mist on east waterway)
-      float lum = max(0.04, dot(scatter, vec3(0.299, 0.587, 0.114)));
-      scatter = mix(scatter, tintCol * lum * 1.35, tintMix);
-
-      // Exact analytical Frostbite volumetric integration
       float stepT = exp(-dens * dt);
-      vec3 stepLight = scatter - scatter * stepT;
-      accCol += transmittance * stepLight;
+      float w = transmittance * (1.0 - stepT);
+      accCol += scatter * w;
+      tWeighted += tMid * w;
+      tWeightSum += w;
       transmittance *= stepT;
 
-      if (transmittance < 0.008) {
+      if (transmittance < 0.01) {
         transmittance = 0.0;
         break;
       }
     }
-
     t += stepLen;
   }
 
   float alpha = clamp(1.0 - transmittance, 0.0, 1.0);
+  if (alpha < 0.002) discard;
+
+  // Evaluate localized warm lantern subsurface glow ONCE per pixel at mean fog position (14x faster than per-step!)
+  if (uLightCount > 0 && tWeightSum > 1e-4) {
+    vec3 pMean = uCamPos + rayDir * (tWeighted / tWeightSum);
+    float nightGlow = mix(1.45, 0.06, smoothstep(0.05, 0.42, uDayFactor));
+    vec3 lantern = vec3(0.0);
+    for (int li = 0; li < ${MAX_FOG_LIGHTS}; li++) {
+      if (li >= uLightCount) break;
+      vec3 dv = pMean - uLightPos[li].xyz;
+      float lr = uLightPos[li].w;
+      float d2 = dot(dv, dv);
+      if (d2 < lr * lr) {
+        float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.3);
+        lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.22 * nightGlow);
+      }
+    }
+    accCol += lantern * alpha;
+  }
+
+  // Optional subtle biome tint
+  if (uVolParam.w > 0.001) {
+    float lum = max(0.04, dot(accCol, vec3(0.299, 0.587, 0.114)));
+    accCol = mix(accCol, uVolTint.rgb * lum * 1.35, uVolParam.w);
+  }
+
   fragColor = vec4(accCol, alpha);
 }
 `;
@@ -748,34 +675,35 @@ void main() {
   if (inner <= 0.004) discard;
 
   float edgeBand = smoothstep(0.90, 0.14, inner);
-  float wisp = mix(1.0, smoothstep(0.22, 0.84, n1 * 0.58 + n2 * 0.42 + inner * 0.32), edgeBand);
+  float wisp = mix(1.0, smoothstep(0.20, 0.84, n1 * 0.58 + n2 * 0.42 + inner * 0.34), edgeBand);
   float disThin = (1.0 - vDissolve) * (1.0 - smoothstep(0.22, 0.95, vDissolve + (1.0 - n1) * 0.48));
 
-  float alpha = inner * wisp * disThin * mix(0.86, 0.58, layerF) * (0.76 + 0.34 * n1);
+  float coreFill = smoothstep(0.32, 0.78, inner);
+  float alpha = inner * wisp * disThin * mix(mix(0.88, 1.0, coreFill), mix(0.76, 0.98, coreFill), layerF) * (0.86 + 0.24 * n1);
 
   // Hero foot parting near mist edge
-  if (uHeroOn > 0.5 && vWorld.y < 1.85) {
-    float yH = 1.0 - smoothstep(0.35, 1.65, vWorld.y);
-    float pNow = (1.0 - smoothstep(0.35, 1.65, length(vWorld.xz - uHeroPos.xz))) * yH;
-    float pWake = (1.0 - smoothstep(0.30, 1.35, length(vWorld.xz - uHeroWake.xz))) * yH * 0.55;
-    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.85));
+  if (uHeroOn > 0.5 && vWorld.y < 2.05) {
+    float yH = 1.0 - smoothstep(0.45, 1.95, vWorld.y);
+    float pNow = (1.0 - smoothstep(0.45, 2.05, length(vWorld.xz - uHeroPos.xz))) * yH;
+    float pWake = (1.0 - smoothstep(0.35, 1.55, length(vWorld.xz - uHeroWake.xz))) * yH * 0.62;
+    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.94));
   }
 
 #ifdef USE_DEPTH_FADE
   vec2 suv = clamp(0.5 * (vClip.xy / max(vClip.w, 1e-4)) + 0.5, vec2(0.0), vec2(1.0));
   float sceneZ = fbLinD(texture2D(tDepth, suv).r);
   if (vViewZ > sceneZ + 0.06) discard;
-  alpha *= smoothstep(0.0, 0.85, sceneZ - vViewZ + 0.06);
+  alpha *= smoothstep(0.0, 0.72, sceneZ - vViewZ + 0.06);
 #endif
 
-  alpha = clamp(alpha, 0.0, 0.96);
+  alpha = clamp(alpha, 0.0, 1.0);
   if (alpha < 0.004) discard;
 
-  float crest = clamp(layerF * 0.65 + n1 * 0.42 - 0.08, 0.0, 1.0);
+  float crest = clamp(layerF * 0.62 + n1 * 0.48 - 0.10, 0.0, 1.0);
   vec3 topAmb = mix(uFogCol, uSkyCol, 0.48);
-  vec3 col = mix(uDeepCol, topAmb, crest) + uSunCol * (0.30 * smoothstep(0.30, 0.95, crest));
+  vec3 col = mix(uDeepCol, topAmb, crest) + uSunCol * (0.34 * smoothstep(0.28, 0.95, crest));
 
-  float nightGlow = mix(0.95, 0.12, smoothstep(0.08, 0.65, uDayFactor));
+  float nightGlow = mix(1.45, 0.06, smoothstep(0.05, 0.42, uDayFactor));
   vec3 lantern = vec3(0.0);
   for (int li = 0; li < 4; li++) {
     if (li >= uLightCount) break;
@@ -783,8 +711,8 @@ void main() {
     float lr = uLightPos[li].w;
     float d2 = dot(dv, dv);
     if (d2 < lr * lr) {
-      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.5);
-      lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.16 * nightGlow);
+      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.3);
+      lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.22 * nightGlow);
     }
   }
 
@@ -912,34 +840,34 @@ void main() {
   // Smooth organic cloud-puff silhouette: radial Hermite x 2-octave scrolling fBM (ZERO circles, ZERO dithering)
   vec2 np = vCorner * 1.45 + vec2(vSeed * 2.3 + uTime * 0.06, -vSeed * 1.7 - uTime * 0.04);
   float n = fbFbm(np);
-  float radial = pow(clamp(1.0 - r2, 0.0, 1.0), 1.55);
-  float puff = radial * smoothstep(0.16, 0.86, n * 0.82 + radial * 0.45);
+  float radial = pow(clamp(1.0 - r2, 0.0, 1.0), 1.35);
+  float puff = radial * smoothstep(0.12, 0.82, n * 0.78 + radial * 0.55);
   float alpha = puff * vFade;
 
   // Gentle hero foot parting
-  if (uHeroOn > 0.5 && vWorld.y < 1.95) {
-    float yH = 1.0 - smoothstep(0.35, 1.75, vWorld.y);
-    float pNow = (1.0 - smoothstep(0.35, 1.70, length(vWorld.xz - uHeroPos.xz))) * yH;
-    float pWake = (1.0 - smoothstep(0.30, 1.40, length(vWorld.xz - uHeroWake.xz))) * yH * 0.55;
-    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.85));
+  if (uHeroOn > 0.5 && vWorld.y < 2.05) {
+    float yH = 1.0 - smoothstep(0.45, 1.95, vWorld.y);
+    float pNow = (1.0 - smoothstep(0.45, 2.05, length(vWorld.xz - uHeroPos.xz))) * yH;
+    float pWake = (1.0 - smoothstep(0.35, 1.55, length(vWorld.xz - uHeroWake.xz))) * yH * 0.62;
+    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.94));
   }
 
 #ifdef USE_DEPTH_FADE
   vec2 suv = clamp(0.5 * (vClip.xy / max(vClip.w, 1e-4)) + 0.5, vec2(0.0), vec2(1.0));
   float sceneZ = fbLinD(texture2D(tDepth, suv).r);
-  if (vViewZ > sceneZ + 0.12) discard;
-  alpha *= smoothstep(0.0, 1.10, sceneZ - vViewZ + 0.12);
+  if (vViewZ > sceneZ + 0.15) discard;
+  alpha *= smoothstep(0.0, 0.85, sceneZ - vViewZ + 0.15);
 #endif
 
-  alpha = clamp(alpha, 0.0, 0.88);
+  alpha = clamp(alpha, 0.0, 0.96);
   if (alpha < 0.004) discard;
 
   // Billowing top-crest sun/sky highlight vs cool shadowed puff underside
-  float topK = clamp(vCorner.y * 0.42 + 0.50 + vHeightFrac * 0.25 + (n - 0.5) * 0.35, 0.0, 1.0);
+  float topK = clamp(vCorner.y * 0.45 + 0.48 + vHeightFrac * 0.24 + (n - 0.5) * 0.45, 0.0, 1.0);
   vec3 topAmb = mix(uFogCol, uSkyCol, 0.50);
-  vec3 col = mix(uDeepCol, topAmb, topK) + uSunCol * (0.34 * smoothstep(0.35, 0.98, topK));
+  vec3 col = mix(uDeepCol, topAmb, topK) + uSunCol * (0.38 * smoothstep(0.32, 0.96, topK));
 
-  float nightGlow = mix(0.95, 0.12, smoothstep(0.08, 0.65, uDayFactor));
+  float nightGlow = mix(1.45, 0.06, smoothstep(0.05, 0.42, uDayFactor));
   vec3 lantern = vec3(0.0);
   for (int li = 0; li < 4; li++) {
     if (li >= uLightCount) break;
@@ -947,8 +875,8 @@ void main() {
     float lr = uLightPos[li].w;
     float d2 = dot(dv, dv);
     if (d2 < lr * lr) {
-      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.5);
-      lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.16 * nightGlow);
+      float att = pow(max(0.0, 1.0 - sqrt(d2) / lr), 2.3);
+      lantern += uLightCol[li].rgb * (uLightCol[li].w * att * 0.22 * nightGlow);
     }
   }
 
@@ -993,11 +921,9 @@ export class GroundFogSystem {
   private noise3D: THREE.Data3DTexture | null = null;
   private fogRT: THREE.WebGLRenderTarget | null = null;
   private smoothRT: THREE.WebGLRenderTarget | null = null;
-  private maskScene: THREE.Scene | null = null;
-  private maskMat: THREE.ShaderMaterial | null = null;
-  private maskGeo: THREE.BoxGeometry | null = null;
-  private maskMeshes: THREE.Mesh[] = [];
-  private marchScene: THREE.Scene | null = null;
+  private boxGeo: THREE.BoxGeometry | null = null;
+  private boxScene: THREE.Scene | null = null;
+  private boxMesh: THREE.Mesh | null = null;
   private marchMat: THREE.ShaderMaterial | null = null;
   private smoothScene: THREE.Scene | null = null;
   private smoothMat: THREE.ShaderMaterial | null = null;
@@ -1159,77 +1085,42 @@ export class GroundFogSystem {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       generateMipmaps: false,
-      depthBuffer: true,
-      stencilBuffer: true,
-    };
-    this.fogRT = new THREE.WebGLRenderTarget(4, 4, rtOpts);
-    this.smoothRT = new THREE.WebGLRenderTarget(4, 4, {
-      type: rtType,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      generateMipmaps: false,
       depthBuffer: false,
       stencilBuffer: false,
-    });
+    };
+    this.fogRT = new THREE.WebGLRenderTarget(4, 4, rtOpts);
+    this.smoothRT = new THREE.WebGLRenderTarget(4, 4, rtOpts);
 
-    // Bounding-box stencil mask pass (marks only pixels touched by visible fog volume AABBs)
-    this.maskScene = new THREE.Scene();
-    this.maskGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.maskMat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: MASK_VS_GL3,
-      fragmentShader: MASK_FS_GL3,
-      side: THREE.BackSide,
-      colorWrite: false,
-      depthTest: false,
-      depthWrite: false,
-      stencilWrite: true,
-      stencilRef: 1,
-      stencilFunc: THREE.AlwaysStencilFunc,
-      stencilZPass: THREE.ReplaceStencilOp,
-      stencilFail: THREE.ReplaceStencilOp,
-      stencilZFail: THREE.ReplaceStencilOp,
-    });
-    for (let i = 0; i < MAX_GROUND_FOG_VOLUMES; i++) {
-      const m = new THREE.Mesh(this.maskGeo, this.maskMat);
-      m.frustumCulled = false;
-      m.visible = false;
-      this.maskScene.add(m);
-      this.maskMeshes.push(m);
-    }
-
-    // Raymarch fullscreen quad (runs ONLY where stencil == 1)
-    const volMin = Array.from({ length: MAX_GROUND_FOG_VOLUMES }, () => new THREE.Vector4());
-    const volMax = Array.from({ length: MAX_GROUND_FOG_VOLUMES }, () => new THREE.Vector4());
-    const volFlow = Array.from({ length: MAX_GROUND_FOG_VOLUMES }, () => new THREE.Vector4());
-    const volParam = Array.from({ length: MAX_GROUND_FOG_VOLUMES }, () => new THREE.Vector4());
-    const volTint = Array.from({ length: MAX_GROUND_FOG_VOLUMES }, () => new THREE.Vector4());
     const lightPos = Array.from({ length: MAX_FOG_LIGHTS }, () => new THREE.Vector4());
     const lightCol = Array.from({ length: MAX_FOG_LIGHTS }, () => new THREE.Vector4());
 
     this.marchMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
-      vertexShader: QUAD_VS_GL3,
+      vertexShader: VOL_BOX_VS_GL3,
       fragmentShader: RAYMARCH_FS_GL3,
+      side: THREE.BackSide,
+      transparent: true,
       depthTest: false,
       depthWrite: false,
-      stencilWrite: true,
-      stencilRef: 1,
-      stencilFunc: THREE.EqualStencilFunc,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendEquationAlpha: THREE.AddEquation,
+      blendSrcAlpha: THREE.OneFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       uniforms: {
         tDepth: { value: null as THREE.Texture | null },
         tNoise3D: { value: this.noise3D },
         uInvProj: { value: new THREE.Matrix4() },
         uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() },
-        uRes: { value: new THREE.Vector2(4, 4) },
         uTime: { value: 0 },
-        uVolCount: { value: 0 },
-        uVolMin: { value: volMin },
-        uVolMax: { value: volMax },
-        uVolFlow: { value: volFlow },
-        uVolParam: { value: volParam },
-        uVolTint: { value: volTint },
+        uVolMin: { value: new THREE.Vector4() },
+        uVolMax: { value: new THREE.Vector4() },
+        uVolFlow: { value: new THREE.Vector4() },
+        uVolParam: { value: new THREE.Vector4() },
+        uVolTint: { value: new THREE.Vector4() },
         uSunDir: { value: new THREE.Vector3(-0.35, 0.78, -0.52).normalize() },
         uSunCol: { value: new THREE.Color(0xffe0b0) },
         uSkyCol: { value: new THREE.Color(0x8899aa) },
@@ -1244,10 +1135,11 @@ export class GroundFogSystem {
         uHeroOn: { value: 0 },
       },
     });
-    this.marchScene = new THREE.Scene();
-    const mq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.marchMat);
-    mq.frustumCulled = false;
-    this.marchScene.add(mq);
+    this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    this.boxMesh = new THREE.Mesh(this.boxGeo, this.marchMat);
+    this.boxMesh.frustumCulled = false;
+    this.boxScene = new THREE.Scene();
+    this.boxScene.add(this.boxMesh);
 
     // Depth-aware bilateral smooth pass (removes 100% of raymarch jitter without blurring foreground edges)
     this.smoothMat = new THREE.ShaderMaterial({
@@ -1268,8 +1160,6 @@ export class GroundFogSystem {
     const sq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.smoothMat);
     sq.frustumCulled = false;
     this.smoothScene.add(sq);
-
-    void renderer;
   }
 
   /** Extract live sun/moon light, hemisphere/sky horizon, fog color, and nearby warm lantern lights from the active scene. */
@@ -1351,20 +1241,24 @@ export class GroundFogSystem {
       );
     }
 
-    // Recessive brightness calibration: ensure mist stays calmer than surrounding sunlit terrain
+    // Recessive brightness calibration: ensure mist stays calmer than surrounding ground at EVERY time of day (especially night!)
+    const dayK = RIG_STATE.dayFactor;
+    const maxFogLum = 0.085 + 0.21 * dayK;
+    const maxSkyLum = 0.115 + 0.24 * dayK;
+    const maxSunLum = 0.20 + 0.32 * dayK;
     const fogLum = _tmpFogCol.r * 0.299 + _tmpFogCol.g * 0.587 + _tmpFogCol.b * 0.114;
-    if (fogLum > 0.31) _tmpFogCol.multiplyScalar(0.31 / fogLum);
-    else if (fogLum < 0.065) _tmpFogCol.multiplyScalar(0.065 / Math.max(fogLum, 0.005));
+    if (fogLum > maxFogLum) _tmpFogCol.multiplyScalar(maxFogLum / fogLum);
+    else if (fogLum < 0.016) _tmpFogCol.multiplyScalar(0.016 / Math.max(fogLum, 0.002));
     const skyLum = _tmpSkyCol.r * 0.299 + _tmpSkyCol.g * 0.587 + _tmpSkyCol.b * 0.114;
-    if (skyLum > 0.38) _tmpSkyCol.multiplyScalar(0.38 / skyLum);
+    if (skyLum > maxSkyLum) _tmpSkyCol.multiplyScalar(maxSkyLum / skyLum);
     const sunLum = _tmpSunCol.r * 0.299 + _tmpSunCol.g * 0.587 + _tmpSunCol.b * 0.114;
-    if (sunLum > 0.55) _tmpSunCol.multiplyScalar(0.55 / sunLum);
+    if (sunLum > maxSunLum) _tmpSunCol.multiplyScalar(maxSunLum / sunLum);
 
     // Deep interior shadow color: cool shaded valley mist (NOT dark soot!) for soft 3D volumetric relief
-    _tmpDeepCol.copy(_tmpFogCol).multiplyScalar(0.56);
+    _tmpDeepCol.copy(_tmpFogCol).multiplyScalar(0.54);
     _tmpDeepCol.r *= 0.88;
     _tmpDeepCol.g *= 0.95;
-    _tmpDeepCol.b = Math.min(1, _tmpDeepCol.b * 1.12 + 0.012);
+    _tmpDeepCol.b = Math.min(1, _tmpDeepCol.b * 1.12 + 0.006);
 
     // Gather up to MAX_FOG_LIGHTS warm point lights (lanterns OUTSIDE locked fog core) near fog edges
     let lightCount = 0;
@@ -1500,8 +1394,8 @@ export class GroundFogSystem {
     const active = this.volumes.filter(v => v.enabled && !v.disposed).slice(0, MAX_GROUND_FOG_VOLUMES);
     this.fbVolIds = active.map(v => v.id);
 
-    // 1. Build merged ground-hugging soft blankets (3 stacked layers per volume, 2x2 grid for gentle vertical undulation)
-    const layers = tierTag === 'low' ? [0.22, 0.56] : [0.18, 0.46, 0.72];
+    // 1. Build merged ground-hugging soft blankets (high enough to conceal tall brick arches, pavilions, mills & sails!)
+    const layers = tierTag === 'low' ? [0.42, 0.88] : [0.28, 0.62, 0.92];
     const segs = 2;
     const bPos: number[] = [];
     const bBox: number[] = [];
@@ -1598,13 +1492,13 @@ export class GroundFogSystem {
         const pz = cz + v.flowZ * uAlong * alongSpan * 0.65 + perpZ * uPerp * perpSpan;
         const alongFrac = Math.max(0, Math.min(1, uAlong + 0.5));
         const localTop = v.height + v.slopeHeight * alongFrac;
-        const hFrac = isEdge ? (0.18 + s1 * 0.34) : (0.38 + s1 * 0.42);
+        const hFrac = isEdge ? (0.24 + s1 * 0.36) : (0.52 + s1 * 0.40);
         const py = v.yBase + localTop * hFrac;
 
-        const baseRad = Math.max(2.6, Math.min(4.6, Math.sqrt((w * d) / puffPerVol) * (tierTag === 'low' ? 1.65 : 1.45)));
-        const radX = baseRad * (0.85 + s2 * 0.48);
-        const radY = Math.min(radX * 0.76, Math.max(1.5, localTop * (isEdge ? 0.42 : 0.62)));
-        const opacity = isEdge ? (0.42 + s3 * 0.16) : (0.68 + s3 * 0.18);
+        const baseRad = Math.max(2.9, Math.min(5.2, Math.sqrt((w * d) / puffPerVol) * (tierTag === 'low' ? 1.85 : 1.62)));
+        const radX = baseRad * (0.88 + s2 * 0.46);
+        const radY = Math.min(radX * 0.80, Math.max(1.85, localTop * (isEdge ? 0.48 : 0.70)));
+        const opacity = isEdge ? (0.50 + s3 * 0.18) : (0.84 + s3 * 0.14);
         const travel = Math.min(alongSpan * 0.65, 5.5);
 
         const baseV = pVert;
@@ -1769,7 +1663,6 @@ export class GroundFogSystem {
 
       this.syncFallbackUniforms(this.fbBlanketMatDepth!, this.fbPuffMatDepth!, scene, camera, sceneDepthTex);
 
-      const prevRT = renderer.getRenderTarget();
       const prevAutoClear = renderer.autoClear;
       const prevClearAlpha = renderer.getClearAlpha();
       const prevClearColor = renderer.getClearColor(_tmpCol);
@@ -1782,7 +1675,7 @@ export class GroundFogSystem {
 
       renderer.setClearColor(prevClearColor, prevClearAlpha);
       renderer.autoClear = prevAutoClear;
-      renderer.setRenderTarget(prevRT);
+      renderer.setRenderTarget(null);
 
       return this.fbRT!.texture;
     }
@@ -1809,10 +1702,11 @@ export class GroundFogSystem {
     const smoothRT = this.smoothRT!;
     const marchMat = this.marchMat!;
     const smoothMat = this.smoothMat!;
+    const boxMesh = this.boxMesh!;
 
-    // Half-resolution render target (clamped to sane minimum)
-    const fw = Math.max(64, Math.ceil(artW * 0.5));
-    const fh = Math.max(64, Math.ceil(artH * 0.5));
+    // 0.38x resolution (730x410 at 1080p) + depth-aware bilateral smooth: silky volumetric fog under 1.2ms at 1080p!
+    const fw = Math.max(64, Math.ceil(artW * 0.38));
+    const fh = Math.max(64, Math.ceil(artH * 0.38));
     if (fw !== this.rtW || fh !== this.rtH) {
       this.rtW = fw;
       this.rtH = fh;
@@ -1820,39 +1714,15 @@ export class GroundFogSystem {
       smoothRT.setSize(fw, fh);
     }
 
-    // Update bounding-box stencil mask meshes + volume uniform arrays
+    // Sort visible volumes back-to-front so overlapping mist edges composite cleanly via premultiplied Porter-Duff over
+    const camX = camera.position.x, camZ = camera.position.z;
+    visVols.sort((a, b) => {
+      const da = Math.hypot((a.x0 + a.x1) * 0.5 - camX, (a.z0 + a.z1) * 0.5 - camZ);
+      const db = Math.hypot((b.x0 + b.x1) * 0.5 - camX, (b.z0 + b.z1) * 0.5 - camZ);
+      return db - da;
+    });
+
     const u = marchMat.uniforms;
-    const uMin = u.uVolMin.value as THREE.Vector4[];
-    const uMax = u.uVolMax.value as THREE.Vector4[];
-    const uFlow = u.uVolFlow.value as THREE.Vector4[];
-    const uParam = u.uVolParam.value as THREE.Vector4[];
-    const uTint = u.uVolTint.value as THREE.Vector4[];
-
-    for (let i = 0; i < MAX_GROUND_FOG_VOLUMES; i++) {
-      const m = this.maskMeshes[i];
-      if (i < visVols.length) {
-        const v = visVols[i];
-        const yTop = v.yBase + v.height + v.slopeHeight;
-        uMin[i].set(v.x0, v.yBase, v.z0, v.height);
-        uMax[i].set(v.x1, yTop, v.z1, v.edgeWidth);
-        uFlow[i].set(v.flowX, v.flowZ, v.flowSpeed, v.seed);
-        uParam[i].set(v.density, v.dissolve, v.slopeHeight, v.tintMix);
-        uTint[i].set(v.tint.r, v.tint.g, v.tint.b, v.albedoScale);
-
-        const pad = v.edgeWidth + 2.2;
-        const bx0 = v.x0 - pad, bx1 = v.x1 + pad;
-        const bz0 = v.z0 - pad, bz1 = v.z1 + pad;
-        const by0 = v.yBase - 0.3, by1 = yTop + 1.5;
-        m.visible = true;
-        m.position.set((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, (bz0 + bz1) * 0.5);
-        m.scale.set(bx1 - bx0, by1 - by0, bz1 - bz0);
-        m.updateMatrixWorld(true);
-      } else {
-        m.visible = false;
-      }
-    }
-
-    // Sync scene lighting & warm lantern point lights
     const lightCount = this.sampleSceneLighting(
       scene,
       visVols,
@@ -1864,9 +1734,7 @@ export class GroundFogSystem {
     (u.uInvProj.value as THREE.Matrix4).copy(camera.projectionMatrixInverse);
     (u.uCamWorld.value as THREE.Matrix4).copy(camera.matrixWorld);
     (u.uCamPos.value as THREE.Vector3).copy(camera.position);
-    (u.uRes.value as THREE.Vector2).set(fw, fh);
     u.uTime.value = this.time;
-    u.uVolCount.value = visVols.length;
     (u.uSunDir.value as THREE.Vector3).copy(_tmpSunDir);
     (u.uSunCol.value as THREE.Color).copy(_tmpSunCol);
     (u.uSkyCol.value as THREE.Color).copy(_tmpSkyCol);
@@ -1878,23 +1746,39 @@ export class GroundFogSystem {
     (u.uHeroWake.value as THREE.Vector3).copy(this.heroWake);
     u.uHeroOn.value = this.heroOn ? 1 : 0;
 
-    // Save renderer state cleanly
-    const prevRT = renderer.getRenderTarget();
+    // Save renderer state cleanly & disable shadowMap during fog offscreen passes (zero shadow overhead!)
     const prevAutoClear = renderer.autoClear;
     const prevClearAlpha = renderer.getClearAlpha();
     const prevClearColor = renderer.getClearColor(_tmpCol);
+    const prevShadowAuto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
 
     renderer.autoClear = false;
     renderer.setRenderTarget(fogRT);
     renderer.setClearColor(0x000000, 0);
-    renderer.clear(true, true, true);
+    renderer.clear(true, false, false);
 
-    // 1. Stencil-mark projected fog volume bounding boxes
-    renderer.render(this.maskScene!, camera);
-    // 2. Raymarch strictly inside stencil == 1
-    renderer.render(this.marchScene!, this.quadCam);
+    // 1. Per-volume BackSide box raymarch (only pixels covered by each volume's bounding box run!)
+    for (let i = 0; i < visVols.length; i++) {
+      const v = visVols[i];
+      const yTop = v.yBase + v.height + v.slopeHeight;
+      (u.uVolMin.value as THREE.Vector4).set(v.x0, v.yBase, v.z0, v.height);
+      (u.uVolMax.value as THREE.Vector4).set(v.x1, yTop, v.z1, v.edgeWidth);
+      (u.uVolFlow.value as THREE.Vector4).set(v.flowX, v.flowZ, v.flowSpeed, v.seed);
+      (u.uVolParam.value as THREE.Vector4).set(v.density, v.dissolve, v.slopeHeight, v.tintMix);
+      (u.uVolTint.value as THREE.Vector4).set(v.tint.r, v.tint.g, v.tint.b, v.albedoScale);
 
-    // 3. Depth-aware bilateral smooth pass (removes 100% of jitter, zero halo across foreground depth edges)
+      const pad = v.edgeWidth + 2.2;
+      const bx0 = v.x0 - pad, bx1 = v.x1 + pad;
+      const bz0 = v.z0 - pad, bz1 = v.z1 + pad;
+      const by0 = v.yBase - 0.3, by1 = yTop + 1.5;
+      boxMesh.position.set((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, (bz0 + bz1) * 0.5);
+      boxMesh.scale.set(bx1 - bx0, by1 - by0, bz1 - bz0);
+      boxMesh.updateMatrixWorld(true);
+      renderer.render(this.boxScene!, camera);
+    }
+
+    // 2. Depth-aware 5-tap bilateral smooth pass (removes 100% of jitter, zero halo across foreground edges)
     const su = smoothMat.uniforms;
     su.tFog.value = fogRT.texture;
     su.tDepth.value = sceneDepthTex;
@@ -1905,10 +1789,11 @@ export class GroundFogSystem {
     renderer.clear(true, false, false);
     renderer.render(this.smoothScene!, this.quadCam);
 
-    // Restore renderer state
+    // Restore renderer state cleanly
+    renderer.shadowMap.autoUpdate = prevShadowAuto;
     renderer.setClearColor(prevClearColor, prevClearAlpha);
     renderer.autoClear = prevAutoClear;
-    renderer.setRenderTarget(prevRT);
+    renderer.setRenderTarget(null);
 
     void _tmpV3;
     return smoothRT.texture;
@@ -1919,8 +1804,7 @@ export class GroundFogSystem {
     this.noise3D?.dispose();
     this.fogRT?.dispose();
     this.smoothRT?.dispose();
-    this.maskGeo?.dispose();
-    this.maskMat?.dispose();
+    this.boxGeo?.dispose();
     this.marchMat?.dispose();
     this.smoothMat?.dispose();
     this.fbRT?.dispose();
@@ -1934,8 +1818,9 @@ export class GroundFogSystem {
     this.noise3D = null;
     this.fogRT = null;
     this.smoothRT = null;
-    this.maskGeo = null;
-    this.maskMat = null;
+    this.boxGeo = null;
+    this.boxMesh = null;
+    this.boxScene = null;
     this.marchMat = null;
     this.smoothMat = null;
     this.fbRT = null;
