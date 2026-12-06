@@ -141,7 +141,20 @@ interface Bell { x: number; z: number; baseY: number; g: THREE.Group; bell: THRE
 interface Reward { x: number; z: number; baseY: number; zone: number; g: THREE.Group; beam: THREE.Mesh; xrayBeam: THREE.Mesh; halo: THREE.Mesh; gem: THREE.Mesh; tier: RewardTier; taken: boolean; t: number; revealed?: boolean }
 interface Plate { x: number; z: number; baseY: number; slab: THREE.Group; seal: THREE.Mesh; timer: THREE.Mesh; gate: Piece; down: boolean; grace: number; hint: number; shiverT: number; stepped: boolean }
 interface Causeway { rect: Rect; water: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshLambertMaterial>; deck: THREE.Group; passable?: boolean }
-interface Wheel { x: number; z: number; baseY: number; rim: THREE.Mesh; pips: THREE.Mesh[]; paths: Causeway[]; blows: number[]; drain: number; bubbles: number; hint: number }
+export type WheelMode = 'drain' | 'flood';
+export interface FloodWheelVisual {
+  pipsLit: number;
+  pipsGold: boolean;
+  wheelReady: boolean;
+  wheelSpinning: boolean;
+}
+interface Wheel {
+  mode: WheelMode;
+  x: number; z: number; baseY: number; rim: THREE.Mesh; pips: THREE.Mesh[];
+  paths: Causeway[]; blows: number[]; drain: number; bubbles: number; hint: number;
+  onFloodStrike?: () => 'charged' | 'triggered' | 'locked';
+  floodVisual?: () => FloodWheelVisual;
+}
 type Body = { pos: THREE.Vector3; r: number };
 interface PuzzleFrame { foes?: readonly Body[]; heroRadius?: number; heroHeight?: number; waitZone?: number; pillars?: ReadonlyArray<[number, number, number, number]> }
 const PLATE_GRACE = 4.5;
@@ -403,9 +416,17 @@ export class RoomPieces {
     for (const [wi, paths] of floodByWheel) {
       yield;
       const wm = wheelMarks[wi];
-      const w = this.wheel(wm.x, wm.z);
+      const w = this.wheel(wm.x, wm.z, 'drain');
       for (const s of paths) w.paths.push(this.causeway(s));
       this.wheels.push(w);
+    }
+    if (fx.canals?.length) {
+      for (let wi = 0; wi < wheelMarks.length; wi++) {
+        if (floodByWheel.has(wi)) continue;
+        yield;
+        const wm = wheelMarks[wi];
+        this.wheels.push(this.wheel(wm.x, wm.z, 'flood'));
+      }
     }
     // Visual oil-trail hint between a barricade and its nearest nearby oil jar (makes bomb→barricade causal link unmistakable!)
     const oils = fx.props.filter(q => q.kind === 'oil');
@@ -439,7 +460,7 @@ export class RoomPieces {
     }
     for (const b of this.bells) this.addCue(b.x, b.z, 0.52, 0.52, 1.5, () => this.got < this.order.length, GOOD);
     for (const pl of this.plates) this.addCue(pl.x, pl.z, 0.78, 0.78, 0.05, () => !pl.gate.latched && !pl.down && pl.grace <= 0, PLATE_COL);
-    for (const w of this.wheels) this.addCue(w.x, w.z, 0.58, 0.58, 1.5, () => w.drain < 0, CUE_COL);
+    for (const w of this.wheels) this.addCue(w.x, w.z, 0.58, 0.58, w.mode === 'flood' ? 10 : 1.5, () => (w.mode === 'flood' ? (w.floodVisual ? w.floodVisual().wheelReady : true) : w.drain < 0), CUE_COL);
     for (const r of this.rewards) {
       const hidden = this.isRewardHidden(r);
       r.revealed = !hidden;
@@ -668,7 +689,7 @@ export class RoomPieces {
     halo.position.set(x, baseY + 0.048, z); halo.scale.set(0.62, 1, 0.62); halo.renderOrder = 3; this.root.add(halo);
     return { x, z, baseY, g, bell, note, swing: 0, halo };
   }
-  private wheel(x: number, z: number): Wheel {
+  private wheel(x: number, z: number, mode: WheelMode = 'drain'): Wheel {
     const baseY = this.grid.groundAt(x, z);
     const timber = new VoxWorld(CELL);
     for (const a of [-8, 5]) {
@@ -690,7 +711,49 @@ export class RoomPieces {
       pip.position.set(x + (i - (WHEEL_HITS - 1) / 2) * 0.34, baseY + 1.68, z - 0.14);
       this.root.add(pip); pips.push(pip);
     }
-    return { x, z, baseY, rim, pips, paths: [], blows: [], drain: -1, bubbles: 2, hint: 1 };
+    return { mode, x, z, baseY, rim, pips, paths: [], blows: [], drain: -1, bubbles: 2, hint: 1 };
+  }
+  /** Bind a flood-mode sluice wheel to external reversible canal logic (floodCanal.ts). */
+  bindFloodWheels(onStrike: () => 'charged' | 'triggered' | 'locked', getVisual: () => FloodWheelVisual) {
+    for (const w of this.wheels) {
+      if (w.mode !== 'flood') continue;
+      w.onFloodStrike = onStrike;
+      w.floodVisual = getVisual;
+    }
+  }
+  /** World coordinates of flood-mode wheels that are currently ready to be struck by a dart. */
+  floodWheelTargets(): Array<[number, number, number]> {
+    const out: Array<[number, number, number]> = [];
+    for (const w of this.wheels) {
+      if (w.mode !== 'flood') continue;
+      if (w.floodVisual && !w.floodVisual().wheelReady) continue;
+      out.push([w.x, w.baseY + 1.15, w.z]);
+    }
+    return out;
+  }
+  private hitWheel(w: Wheel, vol: number) {
+    if (w.mode === 'flood') {
+      const res = w.onFloodStrike ? w.onFloodStrike() : 'locked';
+      if (res === 'locked') {
+        cue('clack', 0.45);
+        return;
+      }
+      w.rim.rotation.z += Math.PI / 5;
+      cue('clack', vol);
+      fxRing(V3(w.x, w.baseY + 0.07, w.z), res === 'triggered' ? GOOD : HINT, res === 'triggered' ? 2.0 : 1.3);
+      const canal = this.sp.fixed?.canals?.[0];
+      if (canal) this.spawnTrail(w.x, w.z, (canal.x0 + canal.x1) * 0.5, canal.z0 + 0.5, res === 'triggered' ? GOOD : CUE_COL);
+      if (res === 'triggered') {
+        cue('doorOpen', 0.85);
+        cue('splash', 0.72);
+      }
+      return;
+    }
+    w.blows = w.blows.filter(t => this.t - t <= WHEEL_WIN);
+    w.blows.push(this.t); w.rim.rotation.z += Math.PI / 5;
+    cue('clack', vol); fxRing(V3(w.x, w.baseY + 0.07, w.z), HINT, 1 + w.blows.length * 0.3);
+    for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
+    if (w.blows.length >= WHEEL_HITS) this.drain(w);
   }
   private causeway(rect: Rect): Causeway {
     const w = rect.x1 - rect.x0, d = rect.z1 - rect.z0;
@@ -799,14 +862,10 @@ export class RoomPieces {
         return true;
       }
     }
-    for (const w of this.wheels) if (w.drain < 0) {
+    for (const w of this.wheels) if (w.mode === 'flood' || w.drain < 0) {
       const h = segDist2D(w.x, w.z);
       if (h.d <= 0.72 && h.y >= w.baseY - 0.1 && h.y <= w.baseY + 2.15) {
-        w.blows = w.blows.filter(t => this.t - t <= WHEEL_WIN);
-        w.blows.push(this.t); w.rim.rotation.z += Math.PI / 5;
-        cue('clack', 0.75); fxRing(V3(w.x, w.baseY + 0.07, w.z), HINT, 1 + w.blows.length * 0.3);
-        for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
-        if (w.blows.length >= WHEEL_HITS) this.drain(w);
+        this.hitWheel(w, 0.75);
         return true;
       }
     }
@@ -815,12 +874,8 @@ export class RoomPieces {
   /** a blow of the hero's: rope posts, hollow walls, bells, wheels — plus causal light hints when striking a locked barricade/gate/drawbridge */
   strike(s: Strike) {
     const [sx, sz] = strikeAt(s);
-    for (const w of this.wheels) if (w.drain < 0 && reaches(s, w.x, w.z, 0.55)) {
-      w.blows = w.blows.filter(t => this.t - t <= WHEEL_WIN);
-      w.blows.push(this.t); w.rim.rotation.z += Math.PI / 5;
-      cue('clack', 0.65); fxRing(V3(w.x, w.baseY + 0.07, w.z), HINT, 1 + w.blows.length * 0.3);
-      for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
-      if (w.blows.length >= WHEEL_HITS) this.drain(w);
+    for (const w of this.wheels) if ((w.mode === 'flood' || w.drain < 0) && reaches(s, w.x, w.z, 0.55)) {
+      this.hitWheel(w, 0.65);
     }
     for (const d of this.drops) if (!d.down && d.t < 0) {
       const hitPost = d.posts.find(p => reaches(s, p.pos[0], p.pos[1], 0.45));
@@ -876,8 +931,11 @@ export class RoomPieces {
   }
   /** Current solved progress of the 3-bell puzzle (for concise world HUD tags). */
   bellProgress() { return { got: this.got, total: this.order.length, playing: this.seqT >= 0, solved: this.got >= this.order.length }; }
-  /** Active hit count on a sluice wheel within the 6s combo window. */
-  wheelHits(w: Wheel) { return w.drain >= 0 ? WHEEL_HITS : w.blows.filter(t => this.t - t <= WHEEL_WIN).length; }
+  /** Active hit count on a sluice wheel (persistent in flood mode, 6s combo window in drain mode). */
+  wheelHits(w: Wheel) {
+    if (w.mode === 'flood') return w.floodVisual ? w.floodVisual().pipsLit : 0;
+    return w.drain >= 0 ? WHEEL_HITS : w.blows.filter(t => this.t - t <= WHEEL_WIN).length;
+  }
   /** True if a bell at index idx has already been struck in order. */
   isBellSolved(idx: number) { const pos = this.order.indexOf(idx); return pos >= 0 && pos < this.got; }
   /** True if gate g is controlled by pressure plates (vs bells). */
@@ -952,6 +1010,16 @@ export class RoomPieces {
     for (const { rect } of w.paths) this.spawnTrail(w.x, w.z, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2, CUE_COL);
   }
   private updateWheel(w: Wheel, hero: THREE.Vector3, dt: number) {
+    if (w.mode === 'flood') {
+      const vis = w.floodVisual?.() ?? { pipsLit: 0, pipsGold: false, wheelReady: true, wheelSpinning: false };
+      w.pips.forEach((pip, i) => {
+        const lit = i < vis.pipsLit;
+        (pip.material as THREE.MeshBasicMaterial).color.setHex(lit ? (vis.pipsGold ? GOOD : CUE_COL) : 0x364048);
+        pip.scale.setScalar(lit ? 1.18 : 0.85);
+      });
+      if (vis.wheelSpinning) w.rim.rotation.z += dt * Math.PI * 1.6;
+      return;
+    }
     // Update the 3 sluice charge pips on the lintel (always crisp visual feedback!)
     const activeBlows = w.drain >= 0 ? WHEEL_HITS : w.blows.filter(t => this.t - t <= WHEEL_WIN).length;
     w.pips.forEach((pip, i) => {
@@ -1128,7 +1196,13 @@ export class RoomPieces {
     return [...this.pieces.map(p => ({ kind: p.kind, open: p.open || p.t >= 0, hits: p.hits, at: [(p.rect.x0 + p.rect.x1) / 2, (p.rect.z0 + p.rect.z1) / 2] })),
       ...this.drops.map(d => ({ kind: 'drop', open: d.down || d.t >= 0, at: d.post })), ...(this.bells.length ? [{ kind: 'bells', open: this.got >= this.order.length, got: this.got, order: this.order }] : []),
       ...this.plates.map(p => ({ kind: 'plate', open: p.down || p.grace > 0, down: p.down, seconds: p.grace, gate: this.pieces.indexOf(p.gate), at: [p.x, p.z] })),
-      ...this.wheels.map(w => ({ kind: 'wheel', open: w.drain >= 0, hits: w.blows.filter(t => this.t - t <= WHEEL_WIN).length, drained: w.drain === 1.5, at: [w.x, w.z] })),
+      ...this.wheels.map(w => ({
+        kind: 'wheel', mode: w.mode,
+        open: w.mode === 'flood' ? !(w.floodVisual?.().wheelReady ?? true) : w.drain >= 0,
+        hits: this.wheelHits(w),
+        drained: w.mode === 'drain' && w.drain === 1.5,
+        at: [w.x, w.z],
+      })),
       ...this.rewards.map(r => ({ kind: 'reward', open: r.taken, at: [r.x, r.z] }))];
   }
   /** solve one (debug / the bot): i into list() */
@@ -1142,7 +1216,11 @@ export class RoomPieces {
     } else if (i < np + nd) this.cut(this.drops[i - np]);
     else if (it.kind === 'bells') { this.seqDone = true; this.got = this.order.length; this.openBellGates(); }
     else if (it.kind === 'plate') this.plates[i - firstPlate].grace = PLATE_GRACE;
-    else if (it.kind === 'wheel') this.drain(this.wheels[i - firstPlate - this.plates.length]);
+    else if (it.kind === 'wheel') {
+      const w = this.wheels[i - firstPlate - this.plates.length];
+      if (w.mode === 'flood') { for (let k = 0; k < WHEEL_HITS; k++) this.hitWheel(w, 0.7); }
+      else this.drain(w);
+    }
   }
 
   /** each frame: the animations, the hints round the hero, the bells' order once their part of the floor is calm, the rewards

@@ -83,6 +83,8 @@ import {
   encounterStep as hostEncStep, encounterDebug as hostEncDebug, type EncounterHost,
 } from './encounterHost';
 import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
+import { isCarriedByFlood } from './floodCanal';
+import { mountFloodCanal, disposeFloodCanal, stepFloodCanalHost, floodCanalDebug, type FloodCanalSession } from './floodCanalHost';
 import { measureFight, meterLabel, toggleMeter } from '../engine/frameMeter';
 import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
@@ -641,6 +643,8 @@ export class ActShow {
   private wavePending = 0; private waveGen = 0; private bossIntroActive = false;
   /** 遭遇编排运行时状态（无 encounter 字段的图恒为 null，走原有逻辑） */
   private encState: EncounterRuntime | null = null;
+  /** 水车麦渠可反复开闸放水运行时状态（无干渠 u 的图恒为 null） */
+  private floodCanal: FloodCanalSession | null = null;
   /** act-137: canonical story boss held kneeling on-field during first-kill slowmo & CH_AFTER confrontation until executed on cue */
   private kneelingBoss: { f: Foe; t: number; executed: boolean; region: number } | null = null;
   private fleeing: Array<{ a: BattleActor; pos: THREE.Vector3; dir: THREE.Vector3; t: number; dur: number }> = [];
@@ -804,7 +808,7 @@ export class ActShow {
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
     this.clearNpcs(); this.yard?.dispose(); this.yard = null;
     this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null;
-    this.pieces?.dispose(); this.pieces = null; this.stations?.dispose(); this.stations = null;
+    this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stations?.dispose(); this.stations = null;
     let st = currentStage();
     if (!st || st.def.pack !== 'compound-snow') {
       let prepared: PreparedStage | null = this.preCompound;
@@ -5821,6 +5825,8 @@ export class ActShow {
       puzzle: () => this.pieces?.list() ?? [], solve: (i: number) => this.pieces?.solve(i),
       /** 遭遇编排调试状态（岗位占领、越线、波次、吊桥） */
       encounter: () => this.encounterDebug(),
+      /** 水车麦渠放水状态 */
+      flood: () => floodCanalDebug(this.floodCanal),
       /** 11-18 小刀转场: play the loading blade over the current view while a pretend load takes ms (it is drawn every frame in the web build too) */
       bladeBusy: () => bladeBusy(),
       /** the last frame-split room build: busy ms in its steps, wall ms, frames it spanned, steps, the longest single step (ms) */
@@ -5990,7 +5996,7 @@ export class ActShow {
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
     this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null;
-    this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
+    this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
     const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), quit: isSteamEdition() ? () => { this.flushRunSave(); void steamQuitApp(); } : undefined, resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => new Promise<void>(resolve => { let done = false; const ready = () => { if (!done) { done = true; resolve(); } }; this.hud.on = true; if (k === 'continue') { void Promise.resolve(this.continueGame(ready)).finally(ready); } else { void this.startNewGame(ready).finally(ready); } }) });
@@ -6725,7 +6731,7 @@ export class ActShow {
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
     this.exitSign?.parent?.remove(this.exitSign); this.exitSign = null;
@@ -6848,7 +6854,7 @@ export class ActShow {
       if (P.fixtures) { this.gates = P.fixtures.gates; this.stage.root.add(this.gates.root); }
       else { this.gates = new Gates(this.stage.root); yield* this.gates.buildSteps(this.arena); }
       // 11-18 定死的屋子: the moving pieces, and the floor's pieces fought in turn (S's first, then on through its doors)
-      this.pieces = null; this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
+      this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
       this.oilRespawn.clear(); this.bellGateReplay = new WeakSet();
       yield;
       const fsh = this.arena.shape;
@@ -6857,6 +6863,7 @@ export class ActShow {
         if (built) this.stage.root.add(built.root);
         const pieces = this.pieces = built ?? new RoomPieces(this.stage.root, fsh, this.grid, this.arena.style, spec.seed, OPT.slicedRoom, Math.floor(Math.random() * 1e9));
         if (!built && OPT.slicedRoom) yield* pieces.buildSteps(this.arena.style, spec.seed);
+        this.floodCanal = mountFloodCanal(fsh, pieces);
         this.props.onStrike = s => this.pieces?.strike(s);
         // (the bell frames and the rope posts stand in the way like any post, on their own deck elevation)
         for (const m of fsh.fixed.marks) if (m.kind === 'bell' || m.kind === 'rope' || m.kind === 'wheel') {
@@ -8996,8 +9003,11 @@ export class ActShow {
     swoop: o => this.swoopCut(o), reelTarget: (p, min) => this.reelTarget(p, min), reel: o => this.reelIn(o),
     stompable: (p, y) => this.stompable(p, y), stomp: o => this.stompOn(o),
     dart: o => { this.dartsThrown++; const dmg = Math.max(1, Math.round(TUNE.dartDmg * (o.dmgMul ?? 1))); const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), dmg, TUNE.dartRange); d.link = o.link ?? 0; d.back = this.hero?.moves.fr_return ? 1.5 : 0; d.aimTarget = o.target ?? null; this.darts.push(d); },
-    // 遭遇断绳：把未断的吊桥绳桩坐标提供给 hero.dartPick（仅在面朝 ±12° 且无更近敌兵挡线时生效）
-    ropePosts: () => this.pieces?.drops.filter(d => !d.down && d.t < 0).flatMap(d => d.posts.map(p => [p.pos[0], p.y + 1.35, p.pos[1]] as [number, number, number])) ?? [],
+    // 遭遇断绳 / 放水闸轮：把未断的吊桥绳桩与当前可敲的放水闸轮坐标提供给 hero.dartPick（±12° 且无更近敌兵挡线时生效）
+    ropePosts: () => [
+      ...(this.pieces?.drops.filter(d => !d.down && d.t < 0).flatMap(d => d.posts.map(p => [p.pos[0], p.y + 1.35, p.pos[1]] as [number, number, number])) ?? []),
+      ...(this.pieces?.floodWheelTargets() ?? []),
+    ],
     chaseTarget: () => this.chaseTarget(), chase: o => this.chaseFx(o),
     stickWorld: () => V3(this.inp.move.x, 0, -this.inp.move.y),
     // act-27: the dart's aim — the finger dragged off the dart button, else the stick (keys / pad)
@@ -12310,10 +12320,49 @@ export class ActShow {
    *  knocked back or thrown — walking, the edge holds it) goes down: it tips over and drops, into the water with a splash and a ring of
    *  spray, down a gully with a cry and a puff of dust far below; it counts as a kill, its coins come up from the edge. The boss never
    *  goes (his clamp holds him at the edge); a dummy neither. */
+  /** 3C 浪头冲走杂兵：走现成掉坑结算，顺水往南 9 m/s 冲出，算击杀、掉钱照旧 */
+  private sweepGruntIntoPit(f: Foe, vz: number) {
+    if (f.st === 'dead' || isBoss(f) || f.kind === 'dummy' || this.falling.some(x => x.f === f)) return;
+    dropTeles(f); f.attacking = false; f.lunge = null; f.airV = undefined; f.st = 'dead';
+    const v = V3(0, 0, vz);
+    this.falling.push({ f, t: 0, vy: -0.9, kind: 'water', v });
+    cue('foeDeath', 1, voiceOf(f)); this.log.push(`flood ${f.kind}`);
+    cue('splash', 1);
+    this.killFoe(f, f.pos.clone().sub(v));
+  }
+  /** 3C 浪头扫到主角：走现成的落水轻罚（扣 8 点最少留 1、闪回下渠那一岸） */
+  private sweepHeroByFlood(bankPos: [number, number] | null) {
+    const h = this.hero, g = this.grid;
+    if (!h?.alive || !g) return;
+    if (bankPos) {
+      const [bx, bz] = g.nearestFloor(bankPos[0], bankPos[1]);
+      this.heroSafePos.set(bx, g.groundAt(bx, bz), bz);
+    } else {
+      const [bx, bz] = g.nearestFloor(h.pos.x, h.pos.z);
+      this.heroSafePos.set(bx, g.groundAt(bx, bz), bz);
+    }
+    const at = V3(h.pos.x, 0.06, h.pos.z);
+    fxRing(at, 0xd8e8f0, 1.35, { life: 0.5 } as never);
+    fxSparks(at.clone().setY(0.25), 0xe8f4ff, 20, 4.5, { grav: 14, life: 0.55 } as never);
+    cue('splash', 0.95);
+    shake(0.16 * TUNE.shake);
+    if (this.phase === 'fight' && this.prologue !== 1 && h.inv <= 0) {
+      const loss = Math.min(8, Math.max(0, h.hp - 1));
+      if (loss > 0) {
+        h.hp -= loss;
+        this.hud.flask.hit(loss, { hp: h.hp, maxHp: h.maxHp });
+        h.a.tint(0x9ac8e8, 0.65);
+      }
+    }
+    h.pos.copy(this.heroSafePos);
+    h.y = 0; h.vy = 0; h.vel.set(0, 0, 0);
+    h.inv = Math.max(h.inv, 0.85);
+    fxRing(h.pos.clone().setY(h.pos.y + 0.06), 0xdceeff, 1.15, { life: 0.45, width: 0.08 } as never);
+  }
   private pitFalls(dt: number) {
     const g = this.grid;
     if (g && this.phase !== 'cine' && this.phase !== 'talk') for (const f of this.foes) {
-      if (f.st === 'dead' || isBoss(f) || f.kind === 'dummy' || f.pos.y - g.groundAt(f.pos.x, f.pos.z) > 0.25 || this.falling.some(x => x.f === f)) continue;
+      if (f.st === 'dead' || isBoss(f) || f.kind === 'dummy' || f.pos.y - g.groundAt(f.pos.x, f.pos.z) > 0.25 || this.falling.some(x => x.f === f) || isCarriedByFlood(this.floodCanal?.rt ?? null, f.uid)) continue;
       const kind = g.pitAt(f.pos.x, f.pos.z); if (!kind) continue;
       // in: the warning goes, it stops being a fighter, its cry; the kill is counted now (the room clears on the last one)
       dropTeles(f); f.attacking = false; f.lunge = null; f.airV = undefined; f.st = 'dead';
@@ -13587,7 +13636,7 @@ export class ActShow {
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
     this.clearNpcs(); this.yard?.dispose(); this.yard = null;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null;
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null;
     this.leaves?.dispose(); this.leaves = null;
     setStage(false);
     const def = hideoutScene({ time: opts.time, weather: opts.weather });
@@ -15418,6 +15467,19 @@ export class ActShow {
         if (e.k === 'reward') void this.reward(e.tier);
         // 吊桥放下后立刻清寻路缓存，让对岸敌人立即走桥过来
         if (e.k === 'bridge') this.wayMemo = new WeakMap();
+      }
+      if (this.floodCanal) {
+        stepFloodCanalHost(this.floodCanal, {
+          grid: this.grid,
+          pieces: this.pieces,
+          hero: this.hero,
+          foes: this.foes,
+          phase: this.phase,
+          calm,
+          clearWayMemo: () => { this.wayMemo = new WeakMap(); },
+          sweepGrunt: (f, vz) => this.sweepGruntIntoPit(f, vz),
+          sweepHero: b => this.sweepHeroByFlood(b),
+        }, dt);
       }
       // act-202: backup oil-jar respawn (3.5s) while any barricade X stays sealed so early detonation never soft-locks the puzzle
       if (this.props && this.pieces.pieces.some(p => p.kind === 'barricade' && !p.open && p.t < 0)) {

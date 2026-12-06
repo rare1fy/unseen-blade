@@ -24,8 +24,8 @@ import { slashArc } from './slashArc';
 /** 11-18 秘传 撒星 / 回身镖: n darts fanned out evenly, `step` rad apart */
 const fanOf = (n: number, step: number) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * step);
 
-/** ±12° direct-facing / aimed rope-post target check: returns the nearest uncut rope post within cone and range
- *  only when no live foe lies closer along that line. Pure helper for unit testing. */
+/** ±12° direct-facing / aimed mechanism target check (drawbridge rope posts & ready flood sluice wheels):
+ *  returns the nearest target within cone and range only when no live foe lies closer along that line. */
 export const ROPE_DART_CONE_RAD = (12 * Math.PI) / 180;
 export function pickRopePostTarget(
   hx: number, hz: number, wx: number, wz: number, maxRange: number,
