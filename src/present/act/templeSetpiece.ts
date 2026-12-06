@@ -30,7 +30,7 @@ import { warmVoiceFile, saySetpieceVoice } from '../../audio/voice';
 import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
 import { GRADE } from '../look/post';
-import { CINE_LENS } from '../look/cineLens';
+import { CINE_LENS, registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 import { VolumetricCloudSystem, setVolumetricSky } from '../look/volumetricClouds';
 import { PixelSkyCardRing } from '../look/pixelSkyCards';
 import { CineShotPlayer, type CineShotKnot, type CineShotImpulse, type CineShotPose } from './cineShot';
@@ -101,6 +101,7 @@ export interface TempleHost {
   placeHeroSafe: (x: number, z: number) => void;
   bossPos: () => THREE.Vector3 | null;
   bossActor: () => BattleActor | null;
+  minions?: () => Array<{ id: number; a: BattleActor; pos: THREE.Vector3 }>;
   setHeroInv: (s: number) => void;
   stageMood: () => Mood | null;
   qteHooks?: TempleQteHooks;
@@ -994,12 +995,12 @@ class AscentRushFX {
         age: 0, life: 0.65, kind, col, topCol: 0x9088c2, botCol: 0x3c3668, seed,
       });
     } else if (kind === 'dust') {
-      const w = 1.0 + Math.random() * 1.45;
-      const h = 0.22 + Math.random() * 0.20;
-      const col = Math.random() < 0.5 ? 0xb4a080 : 0xa69272;
+      const w = 0.65 + Math.random() * 0.55;
+      const h = 0.22 + Math.random() * 0.14;
+      const col = Math.random() < 0.5 ? 0x86745e : 0x766652;
       const vx = (outDir?.x ?? (Math.random() - 0.5) * 2) * (1.8 + Math.random() * 2.2);
       const vz = (outDir?.z ?? (Math.random() - 0.5) * 2) * (1.8 + Math.random() * 2.2);
-      this.items.push({ x: at.x, y: at.y, z: at.z, vx, vy, vz, hx: w, hy: h, hz: w * 0.85, age: 0, life: 1.25 + Math.random() * 0.45, kind, col, topCol: 0xcab898, seed });
+      this.items.push({ x: at.x, y: at.y, z: at.z, vx, vy, vz, hx: w, hy: h, hz: w * 0.85, age: 0, life: 1.15 + Math.random() * 0.40, kind, col, topCol: 0x9c8a72, seed });
     } else if (kind === 'rock') {
       const s = 0.26 + Math.random() * 0.38;
       const isStone = Math.random() < 0.45;
@@ -1028,6 +1029,11 @@ class AscentRushFX {
         age: 0, life: 0.72 + Math.random() * 0.45, kind, col, topCol, botCol, nearCinder, altDim: d, seed,
       });
     }
+  }
+
+  /** Darken unlit dust/rock/puff voxels smoothly with the storm interior environment (and lift only on cloud lightning flash). */
+  setEnvTint(r: number, g: number, b: number) {
+    (this.batch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(r, g, b);
   }
 
   /** Clear lingering cloud tufts when exiting cloud punch into the clean Hero Hold frame. */
@@ -1559,6 +1565,179 @@ function applyBossChannelPose(a: BattleActor, shiftT: number) {
   }
 }
 
+/**
+ * Expressive choreography for Yellow Turban minions on the rising terrace during the setpiece:
+ * they stagger, drop onto hands/knees, clutch the flagstones through liftoff/accel/cloud-punch,
+ * bounce on the brake jolt, and scramble back up smoothly before Phase-2 combat resumes.
+ * Zero changes to minion count, HP, AI state, or logical positions!
+ */
+function applyMinionSetpiecePose(a: BattleActor, shiftT: number, uid: number) {
+  const b = a.bones;
+  for (const k of Object.keys(b)) b[k].rotation.set(0, 0, 0);
+  a.body.position.set(0, 0, 0);
+  a.body.rotation.set(0, 0, 0);
+  const ph = (uid * 1.73) % 6.283;
+  const setR = (name: string, rx: number, ry = 0, rz = 0) => {
+    const bn = b[name];
+    if (bn) bn.rotation.set(rx, ry, rz);
+  };
+
+  if (shiftT < 1.62) {
+    // Omen: startled stagger, shielding face against sky lightning
+    const wob = Math.sin(shiftT * 7.5 + ph) * 0.14;
+    a.body.position.y = -0.08;
+    a.body.rotation.z = wob * 0.5;
+    setR('spine', 0.18 + Math.abs(wob) * 0.4);
+    setR('chest', 0.10, wob);
+    setR('head', -0.35, wob * 0.8);
+    setR('armL', -1.65 + wob, -0.2, -0.45); setR('foreL', -1.15);
+    setR('armR', -1.25 - wob, 0.2, 0.45); setR('foreR', -0.95);
+    setR('legL', -0.32, 0, 0.18); setR('shinL', 0.52);
+    setR('legR', 0.26, 0, -0.18); setR('shinR', 0.42);
+  } else if (shiftT < 2.40) {
+    // Cleave blast: violently knocked off-balance, arms flailing!
+    const u = clamp01((shiftT - 1.62) / 0.78);
+    const flail = Math.sin(shiftT * 22 + ph) * 0.35;
+    a.body.position.y = -0.16 - 0.18 * u;
+    a.body.rotation.x = 0.22 * u;
+    a.body.rotation.z = flail * 0.45;
+    setR('spine', 0.35 + 0.35 * u);
+    setR('armL', -1.3 + flail, 0, -0.85); setR('foreL', -0.65);
+    setR('armR', -1.1 - flail, 0, 0.85); setR('foreR', -0.65);
+    setR('legL', -0.65, 0, 0.22); setR('shinL', 1.05);
+    setR('legR', 0.48, 0, -0.22); setR('shinR', 0.85);
+  } else if (shiftT < 4.30) {
+    // Liftoff: jolted onto hands & knees / crouching low clutching the trembling flagstones (stays cleanly ABOVE floor y=0!)
+    const u = smooth((shiftT - 2.40) / 0.55);
+    const quake = Math.sin(shiftT * 34 + ph) * 0.05;
+    const sprawl = (uid & 1) === 0 ? 0.72 : 0.54;
+    a.body.position.y = -0.14 - 0.14 * u + quake;
+    a.body.rotation.x = sprawl * u;
+    a.body.rotation.z = Math.sin(shiftT * 18 + ph) * 0.14;
+    setR('spine', 0.48);
+    setR('head', -0.45 + quake * 2);
+    // Both arms reaching down gripping the stone floor!
+    setR('armL', -1.55 + quake * 2, 0.15, -0.32); setR('foreL', -0.42);
+    setR('armR', -1.62 - quake * 2, -0.15, 0.32); setR('foreR', -0.38);
+    setR('legL', -0.98, 0, 0.24); setR('shinL', 1.52);
+    setR('legR', -0.72, 0, -0.24); setR('shinR', 1.32);
+  } else if (shiftT < 8.30) {
+    // Accel & Cloud Punch: crouched/hunkered tight clutching flagstones in fierce updraft (fully visible above floor!)
+    const vib = Math.sin(shiftT * 38 + ph) * 0.04;
+    const sprawl = (uid & 1) === 0 ? 0.78 : 0.60;
+    a.body.position.y = -0.28 + vib;
+    a.body.rotation.x = sprawl;
+    a.body.rotation.z = Math.cos(shiftT * 24 + ph) * 0.08;
+    setR('spine', 0.54);
+    setR('head', -0.52);
+    setR('armL', -1.68 + vib * 3, 0.18, -0.38); setR('foreL', -0.36);
+    setR('armR', -1.68 - vib * 3, -0.18, 0.38); setR('foreR', -0.36);
+    setR('legL', -1.08, 0, 0.26); setR('shinL', 1.62);
+    setR('legR', -0.84, 0, -0.26); setR('shinR', 1.44);
+  } else if (shiftT < 9.70) {
+    // Hard Brake + Hero Hold: brief upward jolt at brake (8.30..8.75s), then clutching/kneeling dazed on the stones!
+    const joltU = clamp01((shiftT - 8.30) / 0.45);
+    const bounce = Math.sin(joltU * Math.PI) * 0.28;
+    const recover = smooth((shiftT - 8.75) / 0.90);
+    a.body.position.y = -0.26 * (1 - recover * 0.35) + bounce;
+    a.body.rotation.x = 0.62 * (1 - recover * 0.52) - bounce * 0.4;
+    setR('spine', 0.55 * (1 - recover * 0.35));
+    setR('head', -0.45 * (1 - recover * 0.4));
+    setR('armL', -1.45 * (1 - recover * 0.35), 0.1, -0.35); setR('foreL', -0.65);
+    setR('armR', -1.45 * (1 - recover * 0.35), -0.1, 0.35); setR('foreR', -0.65);
+    setR('legL', -0.95 * (1 - recover * 0.3), 0, 0.22); setR('shinL', 1.45 * (1 - recover * 0.3));
+    setR('legR', 0.45, 0, -0.22); setR('shinR', 0.95);
+  } else {
+    // Push-back to combat (9.70..10.60s): smoothly scramble back upright to ready stance!
+    const u = smooth((shiftT - 9.70) / 0.85);
+    a.body.position.y = -0.34 * (1 - u);
+    a.body.rotation.x = 0.36 * (1 - u);
+    setR('spine', 0.36 * (1 - u));
+    setR('armL', -0.95 * (1 - u), 0, -0.22 * (1 - u)); setR('foreL', -0.65 * (1 - u));
+    setR('armR', -0.95 * (1 - u), 0, 0.22 * (1 - u)); setR('foreR', -0.65 * (1 - u));
+    setR('legL', -0.65 * (1 - u), 0, 0.16 * (1 - u)); setR('shinL', 1.0 * (1 - u));
+    setR('legR', 0.35 * (1 - u), 0, -0.16 * (1 - u)); setR('shinR', 0.65 * (1 - u));
+  }
+}
+
+/** Build a purely visual tumbling Yellow Turban grunt puppet flung off the terrace rim during Liftoff (zero gameplay impact!). */
+function buildFlungGruntVox(): THREE.Group {
+  const w = new VoxWorld(0.095, true);
+  // Boots & dark trousers (flailing legs)
+  w.box(-3, 0, -1, -1, 5, 1, 0x2c2928);
+  w.box( 1, 1, -1,  3, 6, 1, 0x2c2928);
+  // Weathered brown-ochre Yellow Turban tunic + waist sash
+  w.box(-3, 6, -2, 3, 12, 2, 0x6e543c);
+  w.box(-3, 6, -2, 3, 7, 2, 0xc8a034); // yellow cloth belt
+  // Outstretched flailing arms
+  w.box(-7, 10, -1, -4, 12, 1, 0x7d6046);
+  w.box( 4, 11, -1,  7, 13, 1, 0x7d6046);
+  // Head & unmistakable bright Yellow Turban headscarf (黄巾!)
+  w.box(-2, 13, -2, 2, 15, 2, 0xc89a72);
+  w.box(-2, 15, -2, 2, 17, 2, 0xe4b83c);
+  w.box( 1, 13, -3, 2, 16, -2, 0xd8a830); // trailing yellow bandana tail
+  const g = finishVox(w, 1.0);
+  g.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
+  g.visible = false;
+  return g;
+}
+
+/**
+ * Build a soft, organic, feather-edged dark-indigo foreground cloud wisp texture (128x128)
+ * used ONLY when CineLens is active during Hero Hold to frame corners with dreamy out-of-focus foreground depth!
+ */
+function buildSoftFgCloudTexture(): THREE.CanvasTexture {
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const g = cv.getContext('2d')!;
+  const blobs: ReadonlyArray<readonly [number, number, number, number, string]> = [
+    [42, 68, 44, 0.55, 'rgba(34, 30, 68, 0.62)'],
+    [74, 62, 46, 0.58, 'rgba(42, 38, 82, 0.58)'],
+    [56, 46, 38, 0.50, 'rgba(56, 52, 102, 0.48)'],
+    [94, 74, 34, 0.46, 'rgba(30, 26, 62, 0.52)'],
+    [28, 82, 32, 0.45, 'rgba(26, 22, 54, 0.54)'],
+  ];
+  for (const [cx, cy, r, a0, col] of blobs) {
+    const grad = g.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+    grad.addColorStop(0.0, col);
+    grad.addColorStop(0.52, col.replace(/[\d.]+\)$/, (a0 * 0.48).toFixed(2) + ')'));
+    grad.addColorStop(1.0, 'rgba(24, 20, 50, 0.0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Build a soft radial cold-violet-white glow sprite texture for Hero Hold staff lightning halo! */
+function buildLightningGlowTexture(): THREE.CanvasTexture {
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const g = cv.getContext('2d')!;
+  const grad = g.createRadialGradient(S * 0.5, S * 0.5, 2, S * 0.5, S * 0.5, S * 0.5);
+  grad.addColorStop(0.00, 'rgba(225, 222, 255, 0.92)');
+  grad.addColorStop(0.24, 'rgba(168, 158, 255, 0.62)');
+  grad.addColorStop(0.55, 'rgba(116, 104, 236, 0.26)');
+  grad.addColorStop(0.82, 'rgba(76, 68, 192, 0.08)');
+  grad.addColorStop(1.00, 'rgba(54, 48, 148, 0.0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // ------------------------------------------------------------------ 8. Main TempleSetpiece Controller
 export class TempleSetpiece {
   private group = new THREE.Group();
@@ -1695,8 +1874,24 @@ export class TempleSetpiece {
   readonly qte: SetpieceQteChain | null = null;
   private qteChoreo: TempleQteChoreo;
   private qteMode: SetpieceQteMode = null;
-  /** Foreground depth-writing stepped cloud wisps framed near the camera during Hero Hold (blurred into soft foreground shadows by CineLens DOF!). */
+  /** Soft out-of-focus foreground cloud wisps framed in Hero Hold corners ONLY when CineLens is enabled! */
   private holdFgClouds = new THREE.Group();
+  private holdFgCloudTex: THREE.CanvasTexture;
+  private holdFgCloudMeshes: THREE.Mesh[] = [];
+  /** Hero Hold staff-tip lightning cold-violet-white radial glow halo & lightning-facing pillar bounce highlights! */
+  private holdBoltHaloTex: THREE.CanvasTexture;
+  private holdBoltHaloCol: THREE.Mesh;
+  private holdBoltHaloTip: THREE.Mesh;
+  private holdPillarBoltLit: VoxelBoxBatch;
+  /** Visual-only tumbling Yellow Turban grunts flung off terrace edge at Liftoff (zero gameplay impact!). */
+  private flungGrunts: Array<{
+    mesh: THREE.Group;
+    releaseT: number;
+    launched: boolean;
+    startPos: THREE.Vector3;
+    vel: THREE.Vector3;
+    rotVel: THREE.Vector3;
+  }> = [];
 
   constructor(private host: TempleHost, playIntro: boolean) {
     this.group.name = 'templeSetpiece';
@@ -1856,24 +2051,106 @@ export class TempleSetpiece {
       this.holdFgClouds,
       this.qteChoreo.group,
     );
-    // Hero Hold foreground cloud wisps (depth-writing sculpted indigo cloud tufts at d ~ 72m in front of camera;
-    // hidden except during Hero Hold so CineLens DOF blurs them into dreamy soft foreground cloud shadows!)
+    // Hero Hold foreground cloud wisps: TWO big, genuinely soft, feathery dark-indigo out-of-focus cloud wisps
+    // registered in POST_DOF_EMISSIVES so they composite cleanly IN FRONT of the volumetric cloud sea in the corners
+    // ONLY when CineLens is active (zero blocky stair steps, zero visibility when CineLens is off!)
     this.holdFgClouds.name = 'holdFgClouds';
     this.holdFgClouds.visible = false;
+    this.holdFgCloudTex = buildSoftFgCloudTexture();
     {
-      const fgBatch = new VoxelBoxBatch(18, { name: 'holdFgCloudBatch', emissive: false, shade: true, toneMapped: true });
-      // Wisp 1: Lower-left corner cloud bank grazing near lens (frames extreme lower-left edge as soft blurred foreground cloud shadow, clear of pillar!)
-      fgBatch.pushBounds(-15.0, -10.5, 152.0,   9.0,  -3.2, 161.0, 0x352e60, 0x4b4280, 0x262048);
-      fgBatch.pushBounds(-12.0,  -3.5, 153.5,   3.5,  -0.2, 159.5, 0x423a72, 0x5c5292, 0x2d2754);
-      fgBatch.pushBounds( -7.0,  -9.5, 155.0,  12.5,  -4.8, 162.5, 0x302958, 0x453d76, 0x241e44);
-      // Wisp 2: Extreme upper-left cloud tassel framing top-left corner (above & left of terrace!)
-      fgBatch.pushBounds(-19.5,  13.2, 150.0,   0.0,  20.5, 158.0, 0x393266, 0x514886, 0x29234e);
-      fgBatch.pushBounds(-15.0,  10.8, 152.0,  -4.0,  14.5, 157.0, 0x312b5a, 0x473f78, 0x251f46);
-      // Wisp 3: Far lower-right subtle corner cloud edge (tucked below right border, clear of crater!)
-      fgBatch.pushBounds( 52.0, -12.5, 156.0,  72.0,  -6.2, 164.0, 0x362f62, 0x4c4380, 0x28224a);
-      fgBatch.commit();
-      this.holdFgClouds.add(fgBatch.mesh);
+      const mkFgWisp = (w: number, h: number, x: number, y: number, z: number, rz: number, opacity: number) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({
+            map: this.holdFgCloudTex,
+            color: new THREE.Color(0x28244e),
+            transparent: true,
+            opacity,
+            depthWrite: false,
+            depthTest: false,
+            fog: false,
+            toneMapped: true,
+          }),
+        );
+        m.position.set(x, y, z);
+        m.rotation.z = rz;
+        m.frustumCulled = false;
+        m.renderOrder = 19;
+        registerPostDofLayer(m);
+        this.holdFgCloudMeshes.push(m);
+        return m;
+      };
+      // Wisp 1 (Lower-Left foreground corner, d ~= 34m): big soft wispy dark-indigo cloud puff framing the lower-left corner!
+      this.holdFgClouds.add(mkFgWisp(26, 15, 13.6, 3.6, 196.2, 0.14, 0.86));
+      this.holdFgClouds.add(mkFgWisp(19, 12, 17.8, 2.0, 196.5, -0.08, 0.72));
+      // Wisp 2 (Upper-Right foreground corner, d ~= 35m): soft hazy cloud tassel tucked cleanly in the upper-right corner!
+      this.holdFgClouds.add(mkFgWisp(24, 13, 42.0, 17.8, 194.8, -0.20, 0.78));
     }
+
+    // Hero Hold staff-tip lightning cold-violet-white glow halo (Post-DOF additive soft glow around the bolt column + staff impact!)
+    this.holdBoltHaloTex = buildLightningGlowTexture();
+    const mkHaloPlane = (w: number, h: number, name: string) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({
+          map: this.holdBoltHaloTex,
+          color: new THREE.Color(0.76, 0.68, 2.55),
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          depthTest: false,
+          fog: false,
+          toneMapped: false,
+        }),
+      );
+      m.name = name;
+      m.visible = false;
+      m.frustumCulled = false;
+      m.renderOrder = 16;
+      registerPostDofLayer(m);
+      return m;
+    };
+    this.holdBoltHaloCol = mkHaloPlane(30, 62, 'holdBoltHaloCol');
+    this.holdBoltHaloTip = mkHaloPlane(34, 24, 'holdBoltHaloTip');
+    // Subtle cold-violet-white lightning-facing face bounce on the upper-left rock pillar & terrace rim during Hero Hold strike!
+    this.holdPillarBoltLit = new VoxelBoxBatch(28, {
+      name: 'holdPillarBoltLit',
+      emissive: true,
+      shade: false,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      toneMapped: false,
+      renderOrder: 13,
+    });
+    (this.holdPillarBoltLit.mesh.material as THREE.MeshBasicMaterial).blending = THREE.AdditiveBlending;
+    {
+      const x0 = PLAY.x0 - 0.72, x1 = PLAY.x1 + 0.72, z0 = PLAY.z0 - 0.58, z1 = PLAY.z1 + 0.90;
+      // Terrace top coping & northwest/north parapet catching direct cold lightning bounce
+      this.holdPillarBoltLit.pushBounds(x0, -0.05, z0, x1, 0.25, z1, 0x8a88e0, 0xb8b8ff);
+      // Upper-left & south-west rock pillar ledges/faces turned toward the upper-left lightning column!
+      this.holdPillarBoltLit.pushBounds(x0 - 0.18, -3.8, z0, 4.5, -0.05, z1 + 0.16, 0x7674cc, 0xa8a6f8);
+      this.holdPillarBoltLit.pushBounds(x0 - 0.85, -10.5, -2.0, 2.0, -3.8, z1 + 0.45, 0x6260b8, 0x908ee8);
+      this.holdPillarBoltLit.pushBounds(x0 + 1.5, -18.5, -2.0, 1.5, -10.5, z1 - 1.2, 0x504ea0, 0x7a78d4);
+      this.holdPillarBoltLit.pushBounds(x0 + 2.4, -31.0, -2.0, 2.2, -24.0, z1 - 2.6, 0x4c4a98, 0x7472cc);
+      this.holdPillarBoltLit.commit();
+      this.holdPillarBoltLit.mesh.visible = false;
+    }
+
+    // Visual-only flung Yellow Turban grunts sliding off the terrace edge during Liftoff (zero impact on real foes!)
+    const flingSpecs: ReadonlyArray<readonly [number, THREE.Vector3, THREE.Vector3, THREE.Vector3]> = [
+      [2.68, V3(12.6, 0.1, 10.8),  V3( 4.8, 3.8, 5.2), V3(3.4, 2.2, -4.6)],
+      [3.32, V3(-11.8, 0.1, 11.2), V3(-5.2, 3.2, 4.6), V3(2.8, -3.1, 5.2)],
+    ];
+    for (const [relT, startPos, vel, rotVel] of flingSpecs) {
+      const m = buildFlungGruntVox();
+      m.position.copy(startPos);
+      this.group.add(m);
+      this.flungGrunts.push({ mesh: m, releaseT: relT, launched: false, startPos, vel: vel.clone(), rotVel });
+    }
+
+    this.group.add(this.holdBoltHaloCol, this.holdBoltHaloTip, this.holdPillarBoltLit.mesh);
     host.root.add(this.group);
 
     // Register metallic conductors so nearby lightning bolts jump crisply onto the bronze bell, hero blade, and Shi Lei's staff!
@@ -2044,7 +2321,7 @@ export class TempleSetpiece {
     const useVol = this.volClouds.isVolumetricActive();
     this.clouds.group.visible = false;
     this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
-    this.skyCards.setLowFallback(!useVol && !this.cloudsForcedOff, mode !== 'p1');
+    this.skyCards.setLowFallback(!useVol && !this.cloudsForcedOff, mode !== 'p1', mode === 'p2');
 
     let effCloudY: number;
     if (cloudYOverride != null) {
@@ -2162,6 +2439,35 @@ export class TempleSetpiece {
     fxSparks(bp, 0xeee8ff, 14, 5.2, { life: 0.45 });
   }
 
+  private resetMinionPoses() {
+    const mins = this.host.minions?.();
+    if (!mins) return;
+    for (const m of mins) {
+      m.a.body.position.set(0, 0, 0);
+      m.a.body.rotation.set(0, 0, 0);
+    }
+  }
+
+  private resetFlungGrunts() {
+    for (const fg of this.flungGrunts) {
+      fg.launched = false;
+      fg.mesh.visible = false;
+      fg.mesh.position.copy(fg.startPos);
+      fg.mesh.rotation.set(0, 0, 0);
+    }
+  }
+
+  private hideHoldBoltGlow() {
+    this.holdBoltHaloCol.visible = false;
+    this.holdBoltHaloTip.visible = false;
+    this.holdPillarBoltLit.mesh.visible = false;
+  }
+
+  private hideHoldFgClouds() {
+    this.holdFgClouds.visible = false;
+    for (const m of this.holdFgCloudMeshes) m.visible = false;
+  }
+
   startShift() {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
@@ -2206,7 +2512,10 @@ export class TempleSetpiece {
     this.brakeOvershootY = 0;
     this.clearClingingDebris();
     this.qteChoreo.reset();
-    this.holdFgClouds.visible = false;
+    this.hideHoldFgClouds();
+    this.hideHoldBoltGlow();
+    this.resetFlungGrunts();
+    this.rushFx.setEnvTint(1, 1, 1);
     this.startShiftCineShot();
     if (this.qte) {
       this.qte.setDebugMode(this.qteMode);
@@ -2346,6 +2655,11 @@ export class TempleSetpiece {
     this.p2WarmRim.visible = false;
     this.cloudColdRim.visible = false;
     this.pillarTintMat?.color.setHex(0xffffff);
+    this.rushFx.setEnvTint(1, 1, 1);
+    this.qteChoreo.setEnvTint(1, 1, 1);
+    this.hideHoldBoltGlow();
+    this.resetFlungGrunts();
+    this.resetMinionPoses();
     this.actorRimLight.intensity = 0;
     this.p2RimLightN.intensity = 3.2;
     this.fireLight.setBaseIntensity(0.4);
@@ -2356,7 +2670,7 @@ export class TempleSetpiece {
     this.shifted = true;
     this.activeCamShot = -1;
     this.pendingCameraCut = true;
-    this.holdFgClouds.visible = false;
+    this.hideHoldFgClouds();
     this.cineShot.stop();
     CINE_LENS.reset();
     this.host.setHeroInv(0.75);
@@ -2365,7 +2679,8 @@ export class TempleSetpiece {
   /** Build & start the synchronized one-take CineShot trajectory + 7-segment CineLens optical timeline. */
   private startShiftCineShot() {
     const kHoldBase = V3(26.0, 17.0, 230.0);
-    const kHoldLook = V3(36.0, -15.5, -8.0);
+    // Slightly lowered lookAt Y (-15.5 -> -25.5) keeps the lower-right fire crater 100% intact above the 7.5% cinema letterbox bar without changing camera motion!
+    const kHoldLook = V3(36.0, -25.5, -8.0);
     const kHoldFov = 30.0;
 
     // Subject bounding boxes (100% razor-sharp in-focus range [focusNear, focusFar] + 10% front/back margin!)
@@ -2428,7 +2743,7 @@ export class TempleSetpiece {
         lens: { focusBox: pillarSubjectBox, aperture: 0.86, bgScale: 0.06, maxBlur: 16.0, nearBoost: 1.65, halation: 0.52, exposure: 1.0, speedBlur: 0.48, speedCenterX: 0.40, speedCenterY: 0.60, grain: 0.24, vignette: 0.24, letterbox: 1.0 },
       },
       {
-        t: 8.30, base: [24.0, 19.0, 212.0], look: [31.5, -16.5, -7.5], fov: 30.8,
+        t: 8.30, base: [24.0, 19.0, 212.0], look: [31.5, -21.0, -7.5], fov: 30.8,
         lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.02, maxBlur: 16.5, nearBoost: 1.68, halation: 0.60, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       // ── 6. 急停、定格 (8.30–9.70s): epic poster vista! Subject (pillar+terrace) 100% sharp; ONLY near foreground cloud wisps blur; cloud sea/towers/horizon/crater bgScale = 0.0!
@@ -2503,7 +2818,10 @@ export class TempleSetpiece {
     this.elevated = false;
     this.shiftActive = false;
     this.shifted = true;
-    this.holdFgClouds.visible = false;
+    this.hideHoldFgClouds();
+    this.hideHoldBoltGlow();
+    this.resetFlungGrunts();
+    this.resetMinionPoses();
     this.qte?.stop();
     this.qteChoreo.reset();
     this.cineShot.stop();
@@ -2540,6 +2858,8 @@ export class TempleSetpiece {
     this.pillarSkirt.visible = false;
     this.cloudColdRim.visible = false;
     this.pillarTintMat?.color.setHex(0xffffff);
+    this.rushFx.setEnvTint(1, 1, 1);
+    this.qteChoreo.setEnvTint(1, 1, 1);
     this.fractureRim.visible = false;
     this.p2WarmRim.visible = false;
     this.actorRimLight.intensity = 0;
@@ -2729,7 +3049,7 @@ export class TempleSetpiece {
     const useVolNow = this.volClouds.isVolumetricActive();
     this.clouds.group.visible = false;
     this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
-    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff, this.volClouds.cfg.mode > 0.5);
+    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
     // Horizon card ring moves gently with far parallax (sits cleanly behind volumetric clouds during Hero Hold & ground views!)
     const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -8.0 : -this.riseDist * 0.22);
     this.skyCards.update(dt, cardBaseY, this.volClouds.cfg.punchAmt, worldCamera.position);
@@ -2800,17 +3120,40 @@ export class TempleSetpiece {
       const t = this.shiftT;
       this.cineShot.setTime(t);
       this.qteChoreo.update(dt, t);
-      // Show foreground cloud wisps strictly during Hero Hold when depth-DOF is active (High/Mid),
-      // so CineLens blurs them into dreamy soft foreground cloud shadows without leaving boxy near blocks on Low/Off!
+      // Show soft out-of-focus foreground cloud wisps strictly during Hero Hold when CineLens is active!
       const fgDofOk = CINE_LENS.isActive() && CINE_LENS.effectiveTier() !== 'low';
-      this.holdFgClouds.visible = fgDofOk && t >= 8.22 && t < 9.75;
-      if (this.holdFgClouds.visible) {
+      const showFg = fgDofOk && t >= 8.22 && t < 9.75;
+      this.holdFgClouds.visible = showFg;
+      for (const m of this.holdFgCloudMeshes) m.visible = showFg;
+      if (showFg) {
         this.holdFgClouds.position.x = (t - 8.8) * 1.4;
       }
       // Keep Shi Lei actively channeling throughout the ascent (or staggering after Beat 4 一闪!)
       const ba = this.host.bossActor();
       if (ba && !this.qteChoreo.applyBossStaggerPose(ba)) applyBossChannelPose(ba, t);
-      // Keep Liu Bai & Shi Lei crisply rim-lit; during dark Cloud Punch give the terrace a cold silhouette edge light!
+      // Animate every on-terrace humanoid minion stumbling, crouching & gripping the stone slabs (zero gameplay/count mutation!)
+      const mins = this.host.minions?.();
+      if (mins && mins.length) {
+        for (const m of mins) applyMinionSetpiecePose(m.a, t, m.id);
+      }
+      // Step 2 visual-only tumbling Yellow Turban grunts flung off the terrace edge during Liftoff!
+      for (const fg of this.flungGrunts) {
+        if (!fg.launched && t >= fg.releaseT && t < 6.8) {
+          fg.launched = true;
+          fg.mesh.visible = true;
+          fg.mesh.position.copy(fg.startPos);
+          fg.vel.set(fg.startPos.x > 0 ? 4.8 : -5.2, 3.6, 5.0);
+        }
+        if (fg.launched && fg.mesh.visible) {
+          fg.vel.y -= 22.0 * dt;
+          fg.mesh.position.addScaledVector(fg.vel, dt);
+          fg.mesh.rotation.x += fg.rotVel.x * dt;
+          fg.mesh.rotation.y += fg.rotVel.y * dt;
+          fg.mesh.rotation.z += fg.rotVel.z * dt;
+          if (fg.mesh.position.y < -65 || t >= 6.8) fg.mesh.visible = false;
+        }
+      }
+      // Keep Liu Bai & Shi Lei crisply rim-lit; during dark Cloud Punch darken ALL unlit pillar/slab/dust batches together!
       const hp = this.host.heroPos();
       if (t >= 6.90 && t < 8.15) {
         this.actorRimLight.color.setHex(0xc4d0ff);
@@ -2821,26 +3164,63 @@ export class TempleSetpiece {
           ? (t < 7.52 ? 1.0 : Math.max(0, 1.0 - (t - 7.52) / 0.08))
           : 0.0;
         this.actorRimLight.intensity = 1.2 + flashK * 42.0;
-        // Darken the unlit rock pillar smoothly into a brooding deep-indigo silhouette inside the storm cloud (7.18..7.98s)!
-        const silAmt = t < 7.12 ? 0.0
-          : t < 7.30 ? smooth((t - 7.12) / 0.18)
+        // Darken the unlit rock pillar, falling dust/debris & QTE debris TOGETHER into a brooding deep-indigo storm silhouette,
+        // lighting up only briefly on the 1-2 frames of cloud lightning flash!
+        const silAmt = t < 6.96 ? 0.0
+          : t < 7.22 ? smooth((t - 6.96) / 0.26)
           : t < 7.82 ? 1.0
           : 1.0 - smooth((t - 7.82) / 0.24);
-        if (this.pillarTintMat) {
-          this.pillarTintMat.color.setRGB(
-            1.0 - silAmt * 0.80,
-            1.0 - silAmt * 0.78,
-            1.0 - silAmt * 0.56,
-          );
-        }
+        const tr = Math.min(1.0, (1.0 - silAmt * 0.80) + flashK * 0.14);
+        const tg = Math.min(1.0, (1.0 - silAmt * 0.78) + flashK * 0.16);
+        const tb = Math.min(1.0, (1.0 - silAmt * 0.56) + flashK * 0.28);
+        this.pillarTintMat?.color.setRGB(tr, tg, tb);
+        this.rushFx.setEnvTint(tr, tg, tb);
+        this.qteChoreo.setEnvTint(tr, tg, tb);
         this.cloudColdRim.visible = flashK > 0.20;
+        this.hideHoldBoltGlow();
       } else {
         this.pillarTintMat?.color.setHex(0xffffff);
+        this.rushFx.setEnvTint(1, 1, 1);
+        this.qteChoreo.setEnvTint(1, 1, 1);
         this.cloudColdRim.visible = false;
-        this.actorRimLight.color.setHex(0xd6d2ff);
-        this.actorRimLight.distance = 26;
-        this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.2)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -5.0)) * 0.5 + 2.5);
-        this.actorRimLight.intensity = t < 2.4 ? 1.8 : t < 6.9 ? 3.2 : 3.4;
+        // Hero Hold staff-tip lightning glow halo + terrace/Shi Lei/rock-pillar cold bounce illumination!
+        const bp = this.host.bossPos() ?? V3(2.2, 0, -5.2);
+        let holdGlow = 0;
+        if (!this.qteChoreo.bossStaggered && t >= 8.68 && t < 9.68) {
+          // Pulses strongly on each of the 3 staff-tip lightning strikes (8.70, 9.06, 9.38) with luminous cold violet-white aura!
+          for (const st of [8.70, 9.06, 9.38]) {
+            const dtS = t - st;
+            if (dtS >= 0 && dtS < 0.34) {
+              const gPulse = dtS < 0.07 ? 1.0 : Math.max(0.28, 1.0 - (dtS - 0.07) / 0.27);
+              if (gPulse > holdGlow) holdGlow = gPulse;
+            }
+          }
+          if (holdGlow === 0 && t >= 8.70 && t <= 9.60) holdGlow = 0.36;
+        }
+        if (holdGlow > 0.02) {
+          this.actorRimLight.color.setHex(0xd4d0ff);
+          this.actorRimLight.distance = 48;
+          this.actorRimLight.position.set(bp.x - 1.8, 5.8, bp.z + 1.5);
+          this.actorRimLight.intensity = 6.0 + holdGlow * 32.0;
+
+          this.holdBoltHaloCol.visible = true;
+          this.holdBoltHaloCol.position.set(bp.x - 7.5, 25.5, bp.z - 3.5);
+          this.holdBoltHaloCol.rotation.z = 0.28;
+          (this.holdBoltHaloCol.material as THREE.MeshBasicMaterial).opacity = 0.36 * holdGlow;
+
+          this.holdBoltHaloTip.visible = true;
+          this.holdBoltHaloTip.position.set(bp.x, 3.2, bp.z + 0.5);
+          (this.holdBoltHaloTip.material as THREE.MeshBasicMaterial).opacity = 0.44 * holdGlow;
+
+          this.holdPillarBoltLit.mesh.visible = true;
+          (this.holdPillarBoltLit.mesh.material as THREE.MeshBasicMaterial).opacity = 0.34 * holdGlow;
+        } else {
+          this.hideHoldBoltGlow();
+          this.actorRimLight.color.setHex(0xd6d2ff);
+          this.actorRimLight.distance = 26;
+          this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.2)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -5.0)) * 0.5 + 2.5);
+          this.actorRimLight.intensity = t < 2.4 ? 1.8 : t < 6.9 ? 3.2 : 3.4;
+        }
       }
       this.p2WarmRim.visible = false;
       this.p2RimLightN.intensity = t >= 8.30 ? 3.2 : 0.0;
@@ -3241,9 +3621,9 @@ export class TempleSetpiece {
         if (!this.holdBoltFired && t >= 8.70) {
           this.holdBoltFired = true;
           this.clouds.pulseInternal(9);
-          // Localized cold violet-white cloud flash strictly around the upper-left bolt exit & deep inside right peak (NEVER washes out the cloud sea!)
-          this.volClouds.flashAt(-22.0, 38.0, -28.0, 2.0, 26.0, 0.28);
-          this.volClouds.flashAt(126.0, 20.0, -118.0, 1.35, 24.0, 0.26);
+          // Localized cold violet-white cloud flash around upper-left bolt exit + lightning-facing WEST flank of the colossal right cloud tower!
+          this.volClouds.flashAt(-20.0, 38.0, -26.0, 2.8, 36.0, 0.36);
+          this.volClouds.flashAt( 74.0, 18.0, -104.0, 2.6, 54.0, 0.44);
           // Sympathetic lightning ignition inside the lower-right cloud crater so fire visibly surges below!
           this.fireSea.stokeCraterFire();
           this.fireSea.igniteAt(66.0, -10.0, 16.0);
@@ -3263,7 +3643,7 @@ export class TempleSetpiece {
               groundArcCount: 4,
               groundArcReach: 4.8,
               conduct: true,
-              lightIntensity: 18.0,
+              lightIntensity: 32.0,
             });
             audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.26, pickIdx: 0, note: 'hold_distant_bolt' });
           }
@@ -3271,7 +3651,8 @@ export class TempleSetpiece {
         if (!this.holdBolt2Fired && t >= 9.06) {
           this.holdBolt2Fired = true;
           this.clouds.pulseInternal(10);
-          this.volClouds.flashAt(-20.0, 38.0, -26.0, 1.9, 25.0, 0.26);
+          this.volClouds.flashAt(-20.0, 38.0, -26.0, 2.7, 36.0, 0.36);
+          this.volClouds.flashAt( 74.0, 18.0, -104.0, 2.5, 54.0, 0.42);
           if (!this.qteChoreo.bossStaggered) {
             this.lightning.strike({
               from: V3(bp.x - 16.0, 52.0, bp.z - 6.0),
@@ -3286,14 +3667,15 @@ export class TempleSetpiece {
               groundArcCount: 3,
               groundArcReach: 4.2,
               conduct: true,
-              lightIntensity: 18.0,
+              lightIntensity: 32.0,
             });
           }
         }
         if (!this.holdBolt3Fired && t >= 9.38) {
           this.holdBolt3Fired = true;
           this.clouds.pulseInternal(11);
-          this.volClouds.flashAt(-21.0, 38.0, -27.0, 1.75, 24.0, 0.24);
+          this.volClouds.flashAt(-21.0, 38.0, -27.0, 2.4, 34.0, 0.34);
+          this.volClouds.flashAt( 74.0, 18.0, -104.0, 2.2, 52.0, 0.38);
           if (!this.qteChoreo.bossStaggered) {
             this.lightning.strike({
               from: V3(bp.x - 17.0, 52.0, bp.z - 7.0),
@@ -3308,7 +3690,7 @@ export class TempleSetpiece {
               groundArcCount: 3,
               groundArcReach: 3.8,
               conduct: true,
-              lightIntensity: 16.0,
+              lightIntensity: 28.0,
             });
           }
         }
@@ -3433,6 +3815,11 @@ export class TempleSetpiece {
         this.p2WarmRim.visible = false;
         this.cloudColdRim.visible = false;
         this.pillarTintMat?.color.setHex(0xffffff);
+        this.rushFx.setEnvTint(1, 1, 1);
+        this.qteChoreo.setEnvTint(1, 1, 1);
+        this.hideHoldBoltGlow();
+        this.resetFlungGrunts();
+        this.resetMinionPoses();
         this.actorRimLight.intensity = 0.0;
         this.p2RimLightN.intensity = 3.2;
         this.shiftActive = false;
@@ -3567,7 +3954,7 @@ export class TempleSetpiece {
     const useVol = this.volClouds.isVolumetricActive();
     this.clouds.group.visible = false;
     this.skyCards.group.visible = !this.descended;
-    this.skyCards.setLowFallback(!useVol, this.volClouds.cfg.mode > 0.5);
+    this.skyCards.setLowFallback(!useVol, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
     return this.volClouds.effectiveTier();
   }
 
@@ -3656,6 +4043,13 @@ export class TempleSetpiece {
     this.cineShot.stop();
     this.qte?.dispose();
     this.qteChoreo.dispose();
+    this.resetMinionPoses();
+    unregisterPostDofLayer(this.holdBoltHaloCol);
+    unregisterPostDofLayer(this.holdBoltHaloTip);
+    for (const m of this.holdFgCloudMeshes) unregisterPostDofLayer(m);
+    this.holdFgCloudTex.dispose();
+    this.holdBoltHaloTex.dispose();
+    this.holdPillarBoltLit.dispose();
     CINE_LENS.reset();
     bindSetpieceAudioClock(null);
     audio.hum(0);

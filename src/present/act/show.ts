@@ -6917,6 +6917,9 @@ export class ActShow {
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
         bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
+        minions: () => this.foes
+          .filter(f => !isBoss(f) && f.st !== 'dead' && f.kind !== 'totem_flag')
+          .map(f => ({ id: f.uid, a: f.a, pos: f.pos })),
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
         stageMood: () => this.stage?.def.mood ?? null,
         uiLayer: this.L,

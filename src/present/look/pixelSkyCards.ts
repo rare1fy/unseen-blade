@@ -428,14 +428,218 @@ function makeSpriteQuad(
  * 3D Layered Pixel-Art Horizon Ring (Cloud Mountains, Slanted Rain Curtains, Mist Ribbons, Far Mountains)
  * + Complete Low-Tier Fallback Cloud Deck & Punch-Through Sweeper Cards!
  */
+/**
+ * Build a crisp 256x256 procedural pixel-art atlas strictly for the Low-Tier Phase-2 Top-Down Cloud Sea
+ * (NearestFilter, hard edges, narrow 4x4 Bayer seams — viewed from ABOVE looking down over the terrace rim!):
+ *   - (0..127, 0..127): Top-down billowing cloud-top bank A (lit upper-left crests -> deep indigo shadows)
+ *   - (128..255, 0..127): Top-down billowing cloud-top bank B (elongated drifting stratus puffs)
+ *   - (0..127, 128..255): Deeper shadowed cloud-sea under-deck C
+ *   - (128..255, 128..255): Glowing ragged fire-hole rift (amber-lit cloud rim + wildfire ribbons below!)
+ */
+function buildP2SeaAtlas(): PixelSkyAtlas {
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(S, S);
+  const buf = img.data;
+
+  const setP = (x: number, y: number, r: number, g: number, b: number, a: number) => {
+    if (x < 0 || x >= S || y < 0 || y >= S) return;
+    const o = (y * S + x) * 4;
+    buf[o] = r; buf[o + 1] = g; buf[o + 2] = b; buf[o + 3] = a;
+  };
+
+  // Top-down cloud-top palette (lit lavender-slate tops -> mid slate-violet -> deep storm indigo shadows)
+  const TOP_PAL: ReadonlyArray<readonly [number, number, number]> = [
+    [34, 32, 76],   // deep valley indigo
+    [54, 52, 110],  // shadow flank
+    [84, 82, 152],  // mid cloud billow
+    [124, 122, 192],// lit crest
+    [168, 166, 224],// bright upper-left highlight
+  ];
+
+  const paintTopCloud = (ox: number, oy: number, lobes: PuffLobe[], darkShift = 0) => {
+    const lx = -0.64, ly = -0.64; // sunlit from upper-left!
+    for (let py = 0; py < 128; py++) {
+      for (let px = 0; px < 128; px++) {
+        let bestH = -1;
+        let bestShade = 0;
+        for (let i = 0; i < lobes.length; i++) {
+          const L = lobes[i];
+          const dx = px - L.cx;
+          const dy = py - L.cy;
+          const d2 = dx * dx + dy * dy;
+          const r2 = L.r * L.r;
+          if (d2 <= r2) {
+            const d = Math.sqrt(d2) / L.r;
+            const nx = dx / L.r;
+            const ny = dy / L.r;
+            const nz = Math.sqrt(Math.max(0.06, 1 - nx * nx - ny * ny));
+            const hScore = L.depth + nz * 0.55;
+            if (hScore > bestH) {
+              bestH = hScore;
+              const ndl = nx * lx + ny * ly + nz * 0.62;
+              bestShade = Math.max(0, Math.min(1, 0.20 + ndl * 0.62 + L.depth * 0.24 - darkShift));
+            }
+          }
+        }
+        if (bestH >= 0) {
+          const q = Math.min(4, Math.max(0, quantBayer(bestShade, 4, px, py)));
+          const [r, g, b] = TOP_PAL[q];
+          setP(ox + px, oy + py, r, g, b, 255);
+        }
+      }
+    }
+  };
+
+  // Bank A: dense billowing cumulus top cluster
+  paintTopCloud(0, 0, [
+    { cx: 34, cy: 64, r: 26, depth: 0.25 }, { cx: 64, cy: 62, r: 34, depth: 0.65 },
+    { cx: 94, cy: 66, r: 26, depth: 0.30 }, { cx: 52, cy: 40, r: 26, depth: 0.78 },
+    { cx: 80, cy: 44, r: 24, depth: 0.72 }, { cx: 48, cy: 84, r: 24, depth: 0.40 },
+    { cx: 78, cy: 82, r: 24, depth: 0.42 }, { cx: 64, cy: 52, r: 22, depth: 0.95 },
+    { cx: 32, cy: 48, r: 18, depth: 0.45 }, { cx: 98, cy: 52, r: 18, depth: 0.35 },
+  ], 0.0);
+
+  // Bank B: elongated east-flowing cloud ridge
+  paintTopCloud(128, 0, [
+    { cx: 24, cy: 66, r: 20, depth: 0.25 }, { cx: 48, cy: 60, r: 26, depth: 0.55 },
+    { cx: 74, cy: 58, r: 28, depth: 0.80 }, { cx: 98, cy: 64, r: 24, depth: 0.50 },
+    { cx: 112, cy: 70, r: 14, depth: 0.22 }, { cx: 62, cy: 42, r: 22, depth: 0.92 },
+    { cx: 86, cy: 46, r: 20, depth: 0.76 }, { cx: 40, cy: 78, r: 20, depth: 0.35 },
+    { cx: 70, cy: 78, r: 22, depth: 0.45 },
+  ], 0.04);
+
+  // Bank C: deeper shadowed under-deck clouds (richer dark indigo so bright upper clouds pop above it!)
+  paintTopCloud(0, 128, [
+    { cx: 36, cy: 64, r: 30, depth: 0.25 }, { cx: 66, cy: 64, r: 38, depth: 0.55 },
+    { cx: 94, cy: 66, r: 28, depth: 0.30 }, { cx: 54, cy: 42, r: 28, depth: 0.65 },
+    { cx: 82, cy: 44, r: 26, depth: 0.55 }, { cx: 56, cy: 86, r: 28, depth: 0.35 },
+    { cx: 84, cy: 84, r: 26, depth: 0.35 },
+  ], 0.30);
+
+  // Quadrant D (128..255, 128..255): Glowing ragged fire-sea crater hole seen from above!
+  for (let py = 0; py < 128; py++) {
+    for (let px = 0; px < 128; px++) {
+      const nx = (px - 62) / 51;
+      const ny = (py - 64) / 42;
+      const ang = Math.atan2(ny, nx);
+      const warp =
+        0.16 * Math.sin(ang * 2 + 0.9)
+        + 0.11 * Math.cos(ang * 3 - 0.6)
+        + 0.07 * Math.sin(ang * 5 + 1.4)
+        + 0.04 * Math.cos(ang * 7 - 0.3);
+      const d = Math.hypot(nx * 0.96, ny * 1.04) + warp;
+      if (d > 1.12) continue;
+
+      let r = 0, g = 0, b = 0, a = 255;
+      if (d > 0.92) {
+        // Outer dark storm cloud lip overhanging the torn rift
+        const t = (d - 0.92) / 0.20;
+        if (t > 0.72 && bayerAt(px, py) < (t - 0.72) / 0.28) continue;
+        const q = quantBayer(1 - t * 0.65, 2, px, py);
+        const c = q >= 1 ? [62, 52, 98] : [42, 36, 76];
+        [r, g, b] = c;
+      } else if (d > 0.68) {
+        // Warm molten amber-rose fire-lit inner cloud wall
+        const t = (0.92 - d) / 0.24;
+        const q = quantBayer(t, 3, px, py);
+        const pal: ReadonlyArray<readonly [number, number, number]> = [
+          [134, 68, 78],
+          [208, 102, 52],
+          [244, 148, 56],
+          [255, 192, 86],
+        ];
+        [r, g, b] = pal[Math.min(3, q)];
+      } else {
+        // Deep fire-sea pit below: dark scorched terrain crossed by winding organic wildfire rivers & hot ember pools!
+        const w1 = ny - 0.22 * Math.sin(nx * 3.4 + 0.5) - 0.09 * Math.cos(nx * 6.8 - 0.8) + 0.06;
+        const w2 = (ny + nx * 0.58) - 0.26 * Math.sin(nx * 2.5 - 1.1) - 0.18;
+        const w3 = (ny - nx * 0.44) + 0.20 * Math.cos(nx * 3.8 + 0.7) + 0.24;
+        const river1 = Math.max(0, 1 - Math.abs(w1) * 4.2);
+        const river2 = Math.max(0, 1 - Math.abs(w2) * 5.0) * 0.88;
+        const river3 = Math.max(0, 1 - Math.abs(w3) * 5.6) * 0.75;
+        const pool = Math.max(0, 0.55 + 0.45 * Math.sin(nx * 4.1 + ny * 2.3) * Math.cos(ny * 4.7 - nx * 1.9)) * 0.46;
+        const centerGlow = Math.max(0, 1 - d / 0.70);
+        const heat = Math.min(1, Math.max(river1, river2, river3) * (0.85 + 0.22 * centerGlow) + pool * centerGlow);
+        const qh = quantBayer(heat, 4, px, py);
+        if (qh >= 4) {
+          [r, g, b] = [255, 232, 134]; // blazing gold-white wildfire core
+        } else if (qh === 3) {
+          [r, g, b] = [255, 152, 42];  // vivid molten orange
+        } else if (qh === 2) {
+          [r, g, b] = [212, 74, 30];   // crimson-orange fire skirt
+        } else if (qh === 1) {
+          [r, g, b] = [132, 48, 30];   // smoldering ember ash
+        } else {
+          [r, g, b] = [62, 36, 28];    // dark scorched ground
+        }
+      }
+      setP(128 + px, 128 + py, r, g, b, a);
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return { canvas, tex };
+}
+
+function makeFlatSeaQuad(
+  tex: THREE.Texture,
+  u0: number, v0: number, u1: number, v1: number,
+  w: number, d: number,
+  opts: { tint?: number; opacity?: number; renderOrder?: number; toneMapped?: boolean; depthWrite?: boolean },
+): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(w, d);
+  geo.rotateX(-Math.PI / 2);
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const tv0 = 1 - v1 / 256;
+  const tv1 = 1 - v0 / 256;
+  const tu0 = u0 / 256;
+  const tu1 = u1 / 256;
+  uv.setXY(0, tu0, tv1);
+  uv.setXY(1, tu1, tv1);
+  uv.setXY(2, tu0, tv0);
+  uv.setXY(3, tu1, tv0);
+
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    color: opts.tint ?? 0xffffff,
+    transparent: true,
+    alphaTest: 0.45,
+    opacity: opts.opacity ?? 1.0,
+    depthWrite: opts.depthWrite ?? true,
+    fog: false,
+    toneMapped: opts.toneMapped ?? true,
+    side: THREE.DoubleSide,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.frustumCulled = false;
+  m.castShadow = false;
+  m.receiveShadow = false;
+  if (opts.renderOrder != null) m.renderOrder = opts.renderOrder;
+  return m;
+}
+
 export class PixelSkyCardRing {
   readonly group = new THREE.Group();
   readonly atlas: PixelSkyAtlas;
+  private p2SeaAtlas: PixelSkyAtlas;
+  private p2SeaGroup = new THREE.Group();
+  private p2SeaCards: Array<{ mesh: THREE.Mesh; baseX: number; speed: number; spanX: number; isHole?: boolean }> = [];
 
   private cards: CardInstance[] = [];
   private lowCards: CardInstance[] = [];
   private punchCards: CardInstance[] = [];
   private lowFallback = false;
+  private p2Mode = false;
   private t = 0;
   private flashTimer = 1.9;
   private stepAcc = 0;
@@ -443,6 +647,7 @@ export class PixelSkyCardRing {
   constructor() {
     this.group.name = 'pixelSkyCardRing';
     this.atlas = buildPixelSkyAtlas();
+    this.p2SeaAtlas = buildP2SeaAtlas();
     const tex = this.atlas.tex;
 
     const addCard = (
@@ -621,20 +826,96 @@ export class PixelSkyCardRing {
         lowOnly: true, punchCard: true, tint: 0xa2a0d4, renderOrder: 12,
       });
     }
+
+    // ── LOW-TIER PHASE-2 TOP-DOWN PIXEL CLOUD SEA (drifting sunlit/shadowed cloud tops + glowing fire holes!) ──
+    this.p2SeaGroup.name = 'lowTierP2CloudSea';
+    this.p2SeaGroup.visible = false;
+    this.group.add(this.p2SeaGroup);
+    const seaTex = this.p2SeaAtlas.tex;
+    // Continuous deep indigo base cloud-sea floor well below the terrace so ZERO bare blue void leaks between cloud cards!
+    const baseDeckGeo = new THREE.PlaneGeometry(240, 180);
+    baseDeckGeo.rotateX(-Math.PI / 2);
+    const baseDeckMat = new THREE.MeshBasicMaterial({ color: 0x222048, fog: false, toneMapped: true });
+    const baseDeck = new THREE.Mesh(baseDeckGeo, baseDeckMat);
+    baseDeck.position.set(0, -10.4, -18);
+    baseDeck.frustumCulled = false;
+    this.p2SeaGroup.add(baseDeck);
+
+    const addSeaCard = (
+      quad: 0 | 1 | 2 | 3,
+      x: number, y: number, z: number,
+      w: number, d: number,
+      speed: number, spanX: number, tint = 0xffffff,
+      rotY = 0,
+    ) => {
+      const u0 = (quad & 1) ? 128 : 0;
+      const v0 = (quad >= 2) ? 128 : 0;
+      const m = makeFlatSeaQuad(seaTex, u0, v0, u0 + 128, v0 + 128, w, d, {
+        tint,
+        renderOrder: quad === 3 ? 3 : quad === 2 ? 0 : 1,
+        toneMapped: quad !== 3,
+        depthWrite: quad !== 3,
+      });
+      m.position.set(x, y, z);
+      if (rotY !== 0) m.rotation.y = rotY;
+      this.p2SeaGroup.add(m);
+      this.p2SeaCards.push({ mesh: m, baseX: x, speed, spanX, isHole: quad === 3 });
+    };
+
+    // Layer 1 (deeper under-deck clouds at y = -7.8..-7.0m, slow east drift 0.85 m/s)
+    const deepSpecs: ReadonlyArray<readonly [number, number, number, number]> = [
+      [-52, -32, 42, 32], [-18, -36, 40, 32], [18, -36, 40, 32], [52, -32, 42, 32],
+      [-50, -12, 36, 30], [ 50, -12, 36, 30], [-48,  10, 38, 30], [48,  10, 38, 30],
+      [-32, -52, 48, 34], [  4, -54, 48, 34], [38, -52, 48, 34],
+      [-28,  24, 42, 28], [ 28,  24, 42, 28],
+    ];
+    for (let i = 0; i < deepSpecs.length; i++) {
+      const [x, z, w, d] = deepSpecs[i];
+      addSeaCard(2, x, -7.8 + (i % 3) * 0.22, z, w, d, 0.85, 148, 0xc2c0e8);
+    }
+
+    // Layer 2 (upper bright sunlit/shadowed billowing cloud-top banks at y = -2.8..-2.2m, steady east drift 1.85 m/s)
+    // Positioned cleanly inside the Phase-2 top-down combat camera rim (N/W/E/S) framing the glowing fire rifts!
+    const topSpecs: ReadonlyArray<readonly [number, number, number, number, 0 | 1]> = [
+      [-40, -20, 24, 15, 0], [-19, -20, 18, 14, 1], [  0, -20, 18, 14, 0], [ 20, -20, 20, 14, 1], [ 42, -20, 24, 15, 0],
+      [-34, -32, 28, 20, 1], [ -4, -34, 28, 20, 0], [ 24, -32, 28, 20, 1], [ 52, -30, 28, 20, 0],
+      [-24, -12, 18, 15, 0], [ 24, -12, 18, 15, 1],
+      [-23,   4, 19, 17, 1], [ 23,   4, 19, 17, 0],
+      [-20,  18, 24, 16, 0], [  4,  20, 24, 16, 1], [ 24,  18, 24, 16, 0],
+    ];
+    for (let i = 0; i < topSpecs.length; i++) {
+      const [x, z, w, d, q] = topSpecs[i];
+      addSeaCard(q, x, -2.75 + (i % 4) * 0.16, z, w, d, 1.85, 128, i % 2 === 0 ? 0xf0eeff : 0xdad8fa);
+    }
+
+    // Glowing fire-sea holes placed squarely inside the unobstructed Phase-2 top-down combat cloud sea
+    // (at y = -2.15m, North parapet z=-17.2 projects to z=-24.5 -> holes at z=-27.6..-29.0 & x=±22.6 sit 100% open!)
+    const holeSpecs: ReadonlyArray<readonly [number, number, number, number, number]> = [
+      [  2.0, -29.0, 12.8,  8.2,  0.14],
+      [-10.4, -27.6, 10.4,  7.4, -0.58],
+      [ 14.4, -27.8, 10.2,  7.2,  1.92],
+      [-22.6,  -3.5,  9.2, 10.6,  1.28],
+      [ 22.6,  -3.5,  9.2, 10.6, -1.18],
+    ];
+    for (const [hx, hz, hw, hd, hRot] of holeSpecs) {
+      addSeaCard(3, hx, -2.15, hz, hw, hd, 0.0, 140, 0xffffff, hRot);
+    }
   }
 
   private lowDeckElevated = false;
 
   /** Enable/disable the Low-tier pixel cloud card deck (true = Low tier, false = High/Mid volumetric tier). */
-  setLowFallback(on: boolean, elevatedDeck = false) {
-    if (this.lowFallback === on && this.lowDeckElevated === elevatedDeck) return;
+  setLowFallback(on: boolean, elevatedDeck = false, p2Mode = false) {
+    if (this.lowFallback === on && this.lowDeckElevated === elevatedDeck && this.p2Mode === p2Mode) return;
     this.lowFallback = on;
     this.lowDeckElevated = elevatedDeck;
-    const showLowHold = on && elevatedDeck;
+    this.p2Mode = p2Mode;
+    const showLowHold = on && elevatedDeck && !p2Mode;
     for (const c of this.lowCards) {
       c.mesh.visible = showLowHold;
       if (c.coreMesh) c.coreMesh.visible = showLowHold;
     }
+    this.p2SeaGroup.visible = on && p2Mode;
     if (!on) {
       for (const p of this.punchCards) p.mesh.visible = false;
     }
@@ -687,6 +968,26 @@ export class PixelSkyCardRing {
       }
     }
 
+    // Low-tier Phase-2 Top-Down Pixel Cloud Sea: keep locked right beneath the terrace at y = 0 world plane,
+    // drift sunlit cloud-top banks eastward at 12 fps, and pulse fire-hole rifts warmly!
+    if (this.p2SeaGroup.visible) {
+      this.p2SeaGroup.position.y = -yFarOffset;
+      if (doStep) {
+        const stepT = Math.floor(this.t * 12) / 12;
+        const pulse = 0.88 + 0.14 * Math.sin(stepT * 6.0);
+        for (const sc of this.p2SeaCards) {
+          if (sc.isHole) {
+            (sc.mesh.material as THREE.MeshBasicMaterial).color.setRGB(pulse * 1.15, pulse * 1.05, pulse * 0.92);
+          } else if (sc.speed > 0.01) {
+            const half = sc.spanX * 0.5;
+            let nx = sc.baseX + stepT * sc.speed;
+            nx = ((((nx + half) % sc.spanX) + sc.spanX) % sc.spanX) - half;
+            sc.mesh.position.x = nx;
+          }
+        }
+      }
+    }
+
     // Low-tier Cloud Punch-Through: sweep pixel billow cards rapidly downward past the lens!
     if (this.lowFallback && punchAmt > 0.04 && camPos) {
       for (let i = 0; i < this.punchCards.length; i++) {
@@ -721,6 +1022,13 @@ export class PixelSkyCardRing {
 
   dispose() {
     this.atlas.tex.dispose();
+    this.p2SeaAtlas.tex.dispose();
+    this.p2SeaGroup.traverse(o => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      }
+    });
     for (const c of [...this.cards, ...this.lowCards, ...this.punchCards]) {
       c.mesh.geometry.dispose();
       (c.mesh.material as THREE.Material).dispose();

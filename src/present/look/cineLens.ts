@@ -551,14 +551,14 @@ void main() {
   }
 
   float energyBase = max(max(0.0, peak - 1.05), isFireChroma * max(0.0, c.r - 0.85) + isCloudCore * max(0.0, c.b - 0.72));
-  // Give lightning bolts a slightly richer cold-violet optical aura so bolts visibly glow in bolts.jpg & Hero Hold!
-  float boltAuraBoost = 1.0 + isBoltCore * 0.55;
-  float e = (energyBase / (1.0 + energyBase * 0.40)) * srcGate * boltAuraBoost;
+  // Give lightning bolts a rich cold-violet optical aura so Hero Hold & strike bolts visibly radiate cold light!
+  float boltAuraBoost = 1.0 + isBoltCore * 1.15;
+  float e = (energyBase / (1.0 + energyBase * 0.34)) * srcGate * boltAuraBoost;
 
   // Dual film halation tint: fire -> warm orange-red, lightning -> cold electric violet-white!
   float warmK = warmSrc / max(0.001, warmSrc + coolSrc);
-  vec3 warmTint = vec3(1.18, 0.38, 0.10);
-  vec3 coolTint = vec3(0.72, 0.66, 1.38);
+  vec3 warmTint = vec3(1.24, 0.42, 0.10);
+  vec3 coolTint = vec3(0.84, 0.78, 1.56);
   vec3 haloRgb = mix(coolTint, warmTint, warmK) * e * uHaloStr;
 
   // Alpha channel carries ultra-bright lightning bolt core ONLY (rejects lit clouds & warm fire!) for razor-thin anamorphic streak!
@@ -874,6 +874,7 @@ export class CineLensPass {
   private lastW = 0;
   private lastH = 0;
   private lastHdr = false;
+  private upgradedWebGL2 = false;
   private camFwdTmp = new THREE.Vector3();
   private toTargetTmp = new THREE.Vector3();
 
@@ -996,6 +997,32 @@ export class CineLensPass {
     sc.add(m);
   }
 
+  /**
+   * On WebGL2 (desktop ANGLE / D3D11 / FXC), upgrade loop-sampling shaders to GLSL3 `textureLod(..., 0.0)`
+   * so FXC never emits `warning X3595: gradient instruction used in a loop with varying iteration`.
+   * WebGL1 keeps the pure GLSL ES 1.00 path intact with zero extension requirement!
+   */
+  private upgradeWebGL2Shaders(renderer: THREE.WebGLRenderer) {
+    if (this.upgradedWebGL2 || !renderer.capabilities.isWebGL2) return;
+    this.upgradedWebGL2 = true;
+    const vs3 = `out vec2 vUv;\nvoid main() {\n  vUv = uv;\n  gl_Position = vec4(position.xy, 0.0, 1.0);\n}`;
+    const toGlsl3Lod = (fs1: string) => {
+      let s = fs1
+        .replace(/varying\s+vec2\s+vUv\s*;/, 'in vec2 vUv;\nout vec4 pc_fragColor;')
+        .replace(/gl_FragColor/g, 'pc_fragColor')
+        .replace(/texture2D\s*\(/g, 'texLod0(');
+      const helper = 'vec4 texLod0(sampler2D s, vec2 uv) { return textureLod(s, uv, 0.0); }\n';
+      s = s.replace(/precision\s+highp\s+float\s*;/, 'precision highp float;\n' + helper);
+      return s;
+    };
+    for (const mat of [this.nearMat, this.bokehMat, this.haloBlurMat, this.haloAddMat]) {
+      mat.glslVersion = THREE.GLSL3;
+      mat.vertexShader = vs3;
+      mat.fragmentShader = toGlsl3Lod(mat.fragmentShader);
+      mat.needsUpdate = true;
+    }
+  }
+
   private ensureTargets(w: number, h: number, hdr: boolean) {
     if (this.dofRt && this.lastW === w && this.lastH === h && this.lastHdr === hdr) return;
     this.lastW = w;
@@ -1073,6 +1100,7 @@ export class CineLensPass {
     const { focusNear, focusFar, focusDist } = this.resolveFocusBand(camera, p);
     const w = srcRt.width;
     const h = srcRt.height;
+    this.upgradeWebGL2Shaders(renderer);
     this.ensureTargets(w, h, hdr);
 
     if (tier === 'low' || !srcRt.depthTexture || p.aperture <= 0.002) {
@@ -1163,6 +1191,7 @@ export class CineLensPass {
   ) {
     if (tier === 'low') return;
     if (p.halation <= 0.002 && p.anamorphic <= 0.002) return;
+    this.upgradeWebGL2Shaders(renderer);
     this.ensureTargets(targetRt.width, targetRt.height, hdr);
     if (!this.haloRtA || !this.haloRtB) return;
 
@@ -1196,8 +1225,8 @@ export class CineLensPass {
 
     const au = this.haloAddMat.uniforms;
     au.tHalo.value = this.haloRtA.texture;
-    au.uHaloGain.value = 0.42;
-    au.uAnaGain.value = p.anamorphic > 0.002 ? 1.55 : 0.0;
+    au.uHaloGain.value = 0.54;
+    au.uAnaGain.value = p.anamorphic > 0.002 ? 1.65 : 0.0;
     renderer.setRenderTarget(targetRt);
     renderer.render(this.haloAddScene, this.orthoCam);
 
