@@ -281,13 +281,13 @@ function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   return mesh;
 }
 
-/** Partition collapsible `,` rects into slabs ordered East -> West so bricks heave and float away strictly behind/beside the East->West chase! */
+/** Partition collapsible `,` rects into slabs ordered East -> West (coarse 2×2-cell blocks to stay strictly inside draw-call budget!). */
 function sliceEastToWestSlabs(rects: Rect[]): Array<{ rect: Rect; delay: number; xMid: number }> {
   const out: Array<{ rect: Rect; delay: number; xMid: number }> = [];
   for (const r of rects) {
-    const nz = Math.max(1, Math.round((r.z1 - r.z0) / MAP_CELL));
+    const nz = Math.max(1, Math.round((r.z1 - r.z0) / (MAP_CELL * 2.5)));
     const dz = (r.z1 - r.z0) / nz;
-    const nx = Math.max(1, Math.round((r.x1 - r.x0) / (MAP_CELL * 2.0)));
+    const nx = Math.max(1, Math.round((r.x1 - r.x0) / (MAP_CELL * 3.0)));
     const dx = (r.x1 - r.x0) / nx;
     for (let j = 0; j < nz; j++) {
       const z0 = r.z0 + j * dz, z1 = z0 + dz;
@@ -412,6 +412,7 @@ export class BaimenSetpiece {
   private iceFx: IceCrackAndShardSystem;
   private choreo: BaimenQteChoreo;
   private flotsamBatch: VoxelBoxBatch;
+  private towerDarkMask: VoxelBoxBatch;
   private flotsam: FloatingBrick[] = [];
   private heroWaveObs: FloodWaveObstacle = { x: 12.4, z: 1.55, rx: 0.75, rz: 0.75 };
   private bossWaveObs: FloodWaveObstacle = { x: 10.6, z: -4.8, rx: 0.85, rz: 0.85 };
@@ -419,7 +420,7 @@ export class BaimenSetpiece {
   private staticSlabs: THREE.Mesh | null = null;
   private drumSolid: Solid;
   private damSolid: Solid;
-  private waveSlabs: Array<{ piece: Piece | null; rect: Rect; sunk: boolean }> = [];
+  private waveSlabs: Array<{ piece: Piece | null; rect: Rect; delay: number; sunk: boolean }> = [];
   private floes: IceFloe[] = [];
   private floeBobT = 0;
 
@@ -453,6 +454,7 @@ export class BaimenSetpiece {
   private crackJetT = 0;
   private beat2DipFired = false;
   private beat4SplitBurstFired = false;
+  private towerLitFired = false;
   private flotsamTime = 0;
 
   constructor(private host: BaimenHost, playIntro: boolean) {
@@ -504,6 +506,11 @@ export class BaimenSetpiece {
     this.flotsamBatch.mesh.visible = false;
     this.initFlotsam();
 
+    // Cold unlit window/eave-lantern shutter overlay (1 draw call, visible ONLY during chase t < 9.82s!)
+    // Snaps OFF at Freeze Frame (t = 9.82s) so White Gate Tower's warm golden light ignites as the sole warm light!
+    this.towerDarkMask = this.buildTowerUnlitMask();
+    this.towerDarkMask.mesh.visible = false;
+
     this.towerGlowLight = new THREE.PointLight(0xffb848, 3.8, 16, 1.4);
     this.towerGlowLight.position.set(-2.0, 3.6, -11.4);
 
@@ -516,6 +523,7 @@ export class BaimenSetpiece {
       this.iceFx.group,
       this.choreo.group,
       this.flotsamBatch.mesh,
+      this.towerDarkMask.mesh,
       this.towerGlowLight,
     );
 
@@ -733,6 +741,7 @@ export class BaimenSetpiece {
     this.crackJetT = 0;
     this.beat2DipFired = false;
     this.beat4SplitBurstFired = false;
+    this.towerLitFired = false;
     this.flotsamTime = 0;
     this.waterSplash.clear();
     this.iceFx.clear();
@@ -867,10 +876,12 @@ export class BaimenSetpiece {
     this.overtopCurtain.group.visible = false;
     this.floodWave.group.visible = false;
     this.flotsamBatch.mesh.visible = false;
+    this.towerDarkMask.mesh.visible = false;
     this.waterSplash.clear();
     this.iceFx.setCrackProgress(-1, 0);
     this.choreo.reset();
     this.setExteriorFloodY(EXTERIOR_P2_Y);
+    this.setVistaEvents(12.0);
     this.towerGlowLight.intensity = 3.8;
     if (this.staticSlabs) {
       this.staticSlabs.parent?.remove(this.staticSlabs);
@@ -915,9 +926,86 @@ export class BaimenSetpiece {
       this.shiftT = Math.max(0, Math.min(this.shiftDur - 0.02, t));
       this.cineShot.setTime(this.shiftT);
       this.updateShiftVisuals(this.shiftT, 0.001);
+      // In frozen timestamp inspection, remove slabs whose heave+sink window already elapsed by shiftT
+      for (const ws of this.waveSlabs) {
+        if (this.shiftT >= 1.75 + ws.delay + 0.65 && ws.piece && ws.piece.state !== 'gone') {
+          this.host.blocks.removePiece(ws.piece);
+          ws.sunk = true;
+        }
+      }
       this.cineShot.syncLensNow();
     } else {
       this.frozenShiftT = null;
+    }
+  }
+
+  /** Build 1-draw-call dark cold-slate shutter panels flush over White Gate Tower's south windows & eaves lanterns so they snap ON dramatically at Freeze Frame! */
+  private buildTowerUnlitMask(): VoxelBoxBatch {
+    const batch = new VoxelBoxBatch(20, {
+      name: 'baimenTowerUnlitMask',
+      emissive: false,
+      shade: true,
+      transparent: false,
+      depthWrite: true,
+      renderOrder: 3,
+    });
+    const C = 0.07;
+    const x0 = -8.82;
+    const z0 = -18.62;
+    const wc = 196, dc = 84;
+    const gx = Math.floor((6 + (wc - 7)) * 0.5); // 98 -> x = -1.96
+    const hz1 = dc - 1 - 8; // 75
+    const s2z1 = hz1 - 8;   // 67
+    const s3z1 = s2z1 - 8;  // 59
+    const addCellBox = (cx0: number, cy0: number, cz0: number, cx1: number, cy1: number, cz1: number, col: number) => {
+      const wx = x0 + ((cx0 + cx1 + 1) * 0.5) * C;
+      const wy = ((cy0 + cy1 + 1) * 0.5) * C;
+      const wz = z0 + ((cz0 + cz1 + 1) * 0.5) * C;
+      const hx = ((cx1 - cx0 + 1) * 0.5) * C;
+      const hy = ((cy1 - cy0 + 1) * 0.5) * C;
+      const hz = ((cz1 - cz0 + 1) * 0.5) * C;
+      batch.push(wx, wy, wz, hx, hy, hz, col, 0x2a3642, 0x121920);
+    };
+    batch.reset();
+    // 1st-storey 4 windows + gate plaque (flush just south of litLattice panes!)
+    for (const wx of [gx - 42, gx - 24, gx + 24, gx + 42]) {
+      addCellBox(wx - 7.5, 24.5, hz1 + 1.2, wx + 7.5, 39.5, hz1 + 3.2, 0x1a2530);
+    }
+    addCellBox(gx - 6.5, 45.5, hz1 + 2.4, gx + 6.5, 49.5, hz1 + 3.8, 0x222e3a);
+    // 1st-storey 4 hanging eaves lanterns
+    for (const lx of [gx - 52, gx - 18, gx + 18, gx + 52]) {
+      addCellBox(lx - 2.6, 43.8, hz1 + 3.6, lx + 2.6, 49.4, hz1 + 9.2, 0x202a34);
+    }
+    // 2nd-storey 3 windows
+    for (const wx of [gx - 28, gx, gx + 28]) {
+      addCellBox(wx - 7.5, 68.5, s2z1 + 1.2, wx + 7.5, 81.5, s2z1 + 3.2, 0x1a2530);
+    }
+    // 3rd-storey center window
+    addCellBox(gx - 8.5, 99.5, s3z1 + 1.2, gx + 8.5, 110.5, s3z1 + 3.2, 0x1a2530);
+    batch.commit();
+    return batch;
+  }
+
+  /** Drive distant outer-wall watchtower lanterns going out East -> West & unidirectional westward ice drift during Omen/flood! */
+  private setVistaEvents(t: number) {
+    const floatMesh = this.host.root.getObjectByName('baimenVistaFloat');
+    if (floatMesh) {
+      if (t < 0.25) floatMesh.userData.driftSpeed = 0;
+      else if (t < 1.65) floatMesh.userData.driftSpeed = -1.35; // Omen: exterior ice starts drifting West together!
+      else if (t < 9.85) floatMesh.userData.driftSpeed = -2.85; // Flood surge: strong westward pull
+      else floatMesh.userData.driftSpeed = -0.35;               // Post-freeze gentle drift
+    }
+    const watchObj = this.host.root.getObjectByName('baimenFarWatchLights');
+    if (watchObj && watchObj instanceof THREE.Mesh) {
+      // 5 beacons ordered East -> West extinguish sequentially via single-draw-call drawRange!
+      const offTimes = [1.95, 3.25, 4.65, 6.15, 7.65];
+      let litRemaining = 0;
+      for (let i = 0; i < offTimes.length; i++) {
+        if (t < offTimes[i]) litRemaining++;
+      }
+      const idxPer = Number(watchObj.userData.indicesPerBox) || 30;
+      watchObj.geometry.setDrawRange(0, litRemaining * idxPer);
+      watchObj.visible = litRemaining > 0;
     }
   }
 
@@ -1070,7 +1158,7 @@ export class BaimenSetpiece {
           splash: FLOOD_SPLASH,
         });
       }
-      return { piece: p, rect, sunk: false };
+      return { piece: p, rect, delay, sunk: false };
     });
   }
 
@@ -1375,8 +1463,9 @@ export class BaimenSetpiece {
       this.iceFx.setCrackProgress(-1, t);
     }
 
-    // 2) Exterior 3-step flood rise (swallowing outer city roofs tier by tier!)
+    // 2) Exterior 3-step flood rise + distant vista events (East -> West outer watchtower lights go out + unidirectional westward ice drift!)
     this.setExteriorFloodY(this.evalExteriorFloodY(t));
+    this.setVistaEvents(t);
 
     if (this.stepCue < 1 && t >= 1.70) {
       this.stepCue = 1;
@@ -1477,13 +1566,22 @@ export class BaimenSetpiece {
     this.waterSplash.update(Math.max(dt, 0.016));
     this.iceFx.update(Math.max(dt, 0.016));
 
-    // 8) Dim White Gate Tower light during chase, ignite warm golden glow at Freeze Frame (t >= 9.85s)!
-    if (t < 9.75) {
-      this.towerGlowLight.intensity = 0.45;
-    } else if (t < 10.20) {
-      this.towerGlowLight.intensity = lerp(0.45, 4.4, smooth((t - 9.75) / 0.45));
+    // 8) Keep White Gate Tower cold & unlit during chase, then SNAP warm golden windows & eaves lanterns ON at Freeze Frame (t >= 9.82s) as the sole warm light!
+    if (t < 9.82) {
+      this.towerDarkMask.mesh.visible = true;
+      this.towerGlowLight.intensity = 0.28;
     } else {
-      this.towerGlowLight.intensity = lerp(4.4, 3.8, smooth((t - 10.20) / 1.80));
+      this.towerDarkMask.mesh.visible = false;
+      if (!this.towerLitFired) {
+        this.towerLitFired = true;
+        fxFlare(V3(-1.96, 3.35, -13.1), 0xffcb64, 4.2, 0.55);
+        cue('reveal', 0.72);
+      }
+      if (t < 10.25) {
+        this.towerGlowLight.intensity = lerp(0.28, 4.8, smooth((t - 9.82) / 0.43));
+      } else {
+        this.towerGlowLight.intensity = lerp(4.8, 3.8, smooth((t - 10.25) / 1.75));
+      }
     }
   }
 
@@ -1534,9 +1632,11 @@ export class BaimenSetpiece {
         this.overtopCurtain.group.visible = false;
         this.floodWave.group.visible = false;
         this.flotsamBatch.mesh.visible = false;
+        this.towerDarkMask.mesh.visible = false;
         this.waterSplash.clear();
         this.iceFx.setCrackProgress(-1, 0);
         this.choreo.reset();
+        this.setVistaEvents(12.0);
         this.towerGlowLight.intensity = 3.8;
         this.setExteriorFloodY(EXTERIOR_P2_Y);
         const coll = this.host.sp.fixed?.collapsible ?? [];
@@ -1708,6 +1808,7 @@ export class BaimenSetpiece {
     this.iceFx.dispose();
     this.choreo.dispose();
     this.flotsamBatch.dispose();
+    this.towerDarkMask.dispose();
     this.host.setHeroScriptPose?.(null);
     this.drumSolid.on = false;
     this.damSolid.on = false;
