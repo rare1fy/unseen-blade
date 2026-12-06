@@ -579,11 +579,11 @@ vec4 evalMacro(vec3 p) {
       float c1 = vnoise2(pRush.xy * 0.036 + vec2(pRush.z * 0.024, 0.0));
       float c2 = vnoise2(pRush.xz * 0.058 + vec2(0.0, pRush.y * 0.038));
       float cMacro = (1.0 - abs(c1 * 2.0 - 1.0)) * 0.56 + c2 * 0.44;
-      float nearFlank = smoothstep(14.0, 26.0, tRay) * (1.0 - smoothstep(48.0, 72.0, tRay)) * smoothstep(6.5, 16.0, perpR);
-      float deepWall  = smoothstep(26.0, 48.0, tRay) * (1.0 - smoothstep(155.0, 195.0, tRay));
-      float zone = max(nearFlank * 0.85, deepWall);
-      float cutT = mix(0.32, 0.74, breakOpen);
-      float pEnv = smoothstep(cutT, cutT + 0.30, cMacro) * zone * smoothstep(0.06, 0.42, uPunchAmt) * 1.32;
+      float nearFlank = smoothstep(18.0, 34.0, tRay) * (1.0 - smoothstep(54.0, 80.0, tRay)) * smoothstep(3.5, 22.0, perpR + (c1 - 0.5) * 8.0);
+      float deepWall  = smoothstep(28.0, 52.0, tRay) * (1.0 - smoothstep(155.0, 195.0, tRay));
+      float zone = max(nearFlank * 0.72, deepWall);
+      float cutT = mix(0.28, 0.74, breakOpen);
+      float pEnv = smoothstep(cutT, cutT + 0.34, cMacro) * zone * smoothstep(0.06, 0.42, uPunchAmt) * 1.38;
       if (pEnv > macro) {
         macro = pEnv;
         hOut = clamp(0.10 + smoothstep(-6.0, 28.0, p.y) * 0.55 + (cMacro - 0.35) * 0.65, 0.04, 0.96);
@@ -647,8 +647,8 @@ void main() {
   float viewCos = max(0.05, dot(rayDir, uCamFwd));
   float sceneDist = (dC >= uFar * 0.94 ? 520.0 : dC) / viewCos;
 
-  float yMin0 = uPunchAmt > 0.01 ? min(uCloudY - 38.0, uCamPos.y - 95.0) : (uCloudY - 24.0);
-  float yMax0 = uPunchAmt > 0.01 ? max(uCloudY + 76.0, uCamPos.y + 62.0) : (uCloudY + 76.0);
+  float yMin0 = uPunchAmt > 0.01 ? min(uCloudY - 38.0, uCamPos.y - 95.0) : (uCloudY - 19.0);
+  float yMax0 = uPunchAmt > 0.01 ? max(uCloudY + 76.0, uCamPos.y + 62.0) : (uCloudY + 50.0);
   float p2LowRay = (uMode > 1.5 && rayDir.y > -0.18) ? 1.0 : 0.0;
   float yMin = uMode > 1.5 ? (uCloudY - (p2LowRay > 0.5 ? 12.0 : 9.5)) : (uMode > 0.5 ? (uCloudY - 28.0) : yMin0);
   float yMax = uMode > 1.5 ? (p2LowRay > 0.5 ? 76.0 : (uCloudY + 6.5)) : (uMode > 0.5 ? 88.0 : yMax0);
@@ -808,22 +808,24 @@ void main() {
         localLight += vec3(0.22, 0.36, 0.50) * uBreakout * topPart * (0.45 + 0.55 * directVis);
       }
 
-      // ── Localized Lantern-Like Internal Lightning Scattering ──
+      // ── Localized Lantern-Like Internal Lightning Scattering (strictly illuminates ONE local cloud cluster, NEVER full-screen washout!) ──
       for (int li = 0; li < 4; li++) {
-        float bp = uBoltPow[li].x;
-        if (bp > 0.01) {
+        float bpRaw = uBoltPow[li].x;
+        if (bpRaw > 0.01) {
+          // Soft physical shoulder so even high-power QTE strikes stay localized glowing cloud lanterns (zero whiteout!)
+          float bp = bpRaw / (1.0 + bpRaw * 0.42);
           vec3 lp = uBoltPos[li].xyz;
-          float lr = max(8.0, uBoltPos[li].w * 0.82);
+          float lr = clamp(uBoltPos[li].w * 0.52, 8.0, 24.0);
           vec3 toL = lp - p;
           float d2 = dot(toL, toL);
-          float maxR = lr * 1.85;
+          float maxR = lr * 1.75;
           if (d2 < maxR * maxR) {
             float dNorm = sqrt(d2) / lr;
-            float cutoff = 1.0 - smoothstep(0.95, 1.85, dNorm);
-            float radial = exp(-dNorm * dNorm * 2.15) * cutoff;
+            float cutoff = 1.0 - smoothstep(0.85, 1.75, dNorm);
+            float radial = exp(-dNorm * dNorm * 2.45) * cutoff;
             float mMid = sampleCloudFast(mix(p, lp, 0.50));
-            float inScatter = exp(-mMid * 2.15) * 0.84 + 0.16 * exp(-mMid * 0.45);
-            localLight += boltLightCol * bp * radial * inScatter * (1.15 + 0.45 * (1.0 - d));
+            float inScatter = exp(-mMid * 2.55) * 0.86 + 0.14 * exp(-mMid * 0.55);
+            localLight += boltLightCol * bp * radial * inScatter * (1.05 + 0.40 * (1.0 - d));
           }
         }
       }
@@ -969,6 +971,8 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
   private lastW = 0;
   private lastH = 0;
   private lastScale = 0;
+  /** Optional soft-card cloud scene rendered on Low / WebGL1 fallback directly OVER SKY_FS with hardware depthTest! */
+  lowCloudScene: THREE.Scene | null = null;
 
   constructor() {
     const rtOpts: THREE.RenderTargetOptions = {
@@ -1316,6 +1320,9 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
       this.compMat.uniforms.tClouds.value = this.cloudBlurRt.texture;
       renderer.setRenderTarget(targetRt);
       renderer.render(this.compScene, this.orthoCam);
+    } else if (this.lowCloudScene && this.cfg.opacity > 0.01) {
+      renderer.setRenderTarget(targetRt);
+      renderer.render(this.lowCloudScene, camera);
     }
 
     renderer.autoClear = prevAutoClear;

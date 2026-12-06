@@ -399,6 +399,11 @@ ${HEARD_GLSL_MAIN}
   // flash
   col = mix(col, uFlashCol, uFlash);
   col = toSRGB(clamp(col, 0.0, 1.0));
+  // Sub-LSB R2 dither ONLY when natural volumetric sky is active: eliminates 8-bit dark-sky gradient banding with zero visible dots!
+  if (uDhFilterB.w > 0.5) {
+    float subLsb = fract(0.7548776662 * gl_FragCoord.x + 0.5698402909 * gl_FragCoord.y) - 0.5;
+    col = clamp(col + vec3(subLsb / 255.0), 0.0, 1.0);
+  }
   // occluded character silhouette outline (hero/ally: warm ivory-gold, foe: vermilion; zero cost on unoccluded pixels)
   float occA = c0.a;
   if (occA < 0.88) {

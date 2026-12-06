@@ -2267,9 +2267,9 @@ export class TempleSetpiece {
       () => this.host.heroActor(),
     );
 
-    // Procedural pixel-art horizon cards (cloud mountains + internal lightning cores + slanted rain + mist + far mountains)
-    // Always active on the far horizon across ALL tiers, and expands into full fallback deck on Low tier!
+    // Smooth natural soft-card fallback cloud deck (rendered by VolumetricCloudSystem on Low / WebGL1 tier right after SKY_FS!)
     this.skyCards = new PixelSkyCardRing();
+    this.volClouds.lowCloudScene = this.skyCards.lowScene;
     this.skyCards.setLowFallback(!this.volClouds.isVolumetricActive());
 
     // Old voxel cloud canopy kept disabled on all tiers (replaced by VolumetricCloudSystem + PixelSkyCardRing!)
@@ -2326,7 +2326,6 @@ export class TempleSetpiece {
     this.group.add(
       this.nearDynamicGroup,
       this.midDynamicGroup,
-      this.skyCards.group,
       this.clouds.group,
       this.pillarSkirt,
       this.cloudColdRim,
@@ -3827,7 +3826,8 @@ export class TempleSetpiece {
     const useVolNow = this.volClouds.isVolumetricActive();
     this.clouds.group.visible = false;
     this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
-    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
+    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff && !this.descended, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
+    this.skyCards.setSkyMood(this.volClouds.cfg.skyMood);
     // Horizon card ring drops aggressively during vertical ascent so the distant ridge & orange glow sink steadily off-screen!
     const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -8.0 : -this.riseDist * 0.92);
     this.skyCards.update(dt, cardBaseY, this.volClouds.cfg.punchAmt, worldCamera.position);
