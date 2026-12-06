@@ -912,9 +912,9 @@ export class BaimenQteChoreo {
       }
     };
 
-    // 1) Omen (0.36..0.88s): 3 silver needles flicked by Feng Han straight into NE Ice-Dam!
-    if (t >= 0.36 && t <= 0.88) {
-      const u = clamp01((t - 0.36) / 0.46);
+    // 1) Omen (0.32..0.84s): 3 silver needles flicked by Feng Han straight into NE Ice-Dam!
+    if (t >= 0.32 && t <= 0.84) {
+      const u = clamp01((t - 0.32) / 0.46);
       const sx = bossPos.x, sy = 1.45, sz = bossPos.z;
       const ex = 14.4, ey = 1.35, ez = -15.9;
       for (let k = -1; k <= 1; k++) {
@@ -927,21 +927,21 @@ export class BaimenQteChoreo {
       }
     }
 
-    // 2) North Needle Barrage #1 (6.00..7.30s): pins right beside her left flank as she jukes RIGHT (6.20..6.75s)!
-    pushPinnedRow(5.95, 6.22, 7.45, bossPos.x, bossPos.z, [
+    // 2) North Needle Barrage #1 (5.80..7.15s): pins right beside her left flank ahead as she jukes RIGHT (6.05..6.65s)!
+    pushPinnedRow(5.80, 6.08, 7.25, bossPos.x, bossPos.z, [
       [5.5, -5.0], [4.5, -4.8], [3.6, -4.6], [2.8, -4.5],
     ]);
 
-    // 3) North Needle Barrage #2 (6.80..8.10s): pins right beside her right flank as she jukes LEFT (7.05..7.60s)!
-    pushPinnedRow(6.78, 7.06, 8.20, bossPos.x, bossPos.z, [
+    // 3) North Needle Barrage #2 (6.65..7.95s): pins right beside her right flank ahead as she jukes LEFT (6.90..7.45s)!
+    pushPinnedRow(6.65, 6.92, 8.05, bossPos.x, bossPos.z, [
       [2.0, -6.7], [1.2, -6.6], [0.4, -6.6], [-0.4, -6.5],
     ]);
 
-    // 4) Mid-North ★ Beat 2 SLASH (7.95..8.95s): Feng Han's 7-needle cyan-silver fan sealing the path right in front of White Gate Tower!
-    if (t >= 7.95 && t <= 8.95 && !this.beat3Shattered) {
-      const u = clamp01((t - 7.95) / 0.65);
+    // 4) Mid-North ★ Beat 2 SLASH (7.80..8.85s): Feng Han's 7-needle cyan-silver fan sealing the corridor ahead!
+    if (t >= 7.80 && t <= 8.85 && !this.beat3Shattered) {
+      const u = clamp01((t - 7.80) / 0.65);
       const sx = bossPos.x, sy = 1.55, sz = bossPos.z;
-      const tx = heroPos.x - 0.55, ty = 1.18, tz = heroPos.z - 0.10;
+      const tx = heroPos.x - 0.65, ty = 1.18, tz = heroPos.z - 0.10;
       for (let k = -3; k <= 3; k++) {
         const spread = k * 0.38;
         const x = lerp(sx, tx + spread * 0.72, u) + spread * Math.sin(u * Math.PI) * 0.42;
@@ -952,20 +952,20 @@ export class BaimenQteChoreo {
       }
     }
 
-    // 5) West Rampart Needle Barrage #3 (12.50..13.90s): pins into West bricks as she jukes RIGHT (12.80..13.40s)!
-    pushPinnedRow(12.50, 12.82, 14.00, bossPos.x, bossPos.z, [
+    // 5) West Rampart Needle Barrage #3 (12.30..13.70s): pins into West bricks ahead as she jukes RIGHT (12.55..13.15s)!
+    pushPinnedRow(12.30, 12.60, 13.80, bossPos.x, bossPos.z, [
       [-16.4, -6.2], [-16.5, -5.1], [-16.4, -4.0], [-16.5, -2.9],
     ]);
 
-    // 6) South Apron Needle Barrage #4 (16.20..17.60s): streaks across South Apron as she ducks low (16.50..17.10s)!
-    pushPinnedRow(16.20, 16.52, 17.60, bossPos.x, bossPos.z, [
-      [-4.2, 13.8], [-2.8, 14.1], [-1.4, 14.2], [0.0, 13.9],
+    // 6) South Apron Needle Barrage #4 (15.95..17.35s): streaks across South Apron ahead as she ducks low (16.20..16.85s)!
+    pushPinnedRow(15.95, 16.25, 17.35, bossPos.x, bossPos.z, [
+      [-4.2, 13.4], [-2.8, 13.6], [-1.4, 13.7], [0.0, 13.5],
     ]);
 
     this.needleBatch.commit();
 
-    // Beat 4 qi gather spiral particles while holding charge (18.80..19.58s)
-    if (t >= 18.80 && t < 19.58) {
+    // Beat 4 qi gather spiral particles while holding charge (18.65..19.48s)
+    if (t >= 18.65 && t < 19.48) {
       this.beat4GatherT -= dt;
       if (this.beat4GatherT <= 0) {
         this.beat4GatherT = 0.10;
@@ -992,76 +992,68 @@ export class BaimenQteChoreo {
   ) {
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
 
-    const shiftDur = opts.shiftDur ?? 23.45;
+    const shiftDur = opts.shiftDur ?? 22.85;
     const heroWorldPos = V3(heroRoute.x, heroRoute.y, heroRoute.z);
     const bossWorldPos = V3(bossRoute.x, bossRoute.y, bossRoute.z);
     this.updateProjectiles(t, dt, heroWorldPos, bossWorldPos);
 
     // Tactile ground/splash/spark feedback synced to each automatic dodge & stunt!
-    if (t >= 2.65) this.fireOnce(0, () => {
-      // Millstone ice boulder impact spray right beside her sidestep!
-      this.iceFx.burstShards(V3(16.2, 0.65, -1.6), { count: 10, speed: 3.6, up: 2.8, spread: 0.65, size: 0.08, floorY: 0.04 });
-      fxRing(V3(16.2, 0.08, -1.6), 0x9ceeff, 1.9, { life: 0.36, width: 0.18, fill: 0.06 });
+    if (t >= 2.55) this.fireOnce(0, () => {
+      this.iceFx.burstShards(V3(16.6, 0.65, -1.8), { count: 10, speed: 3.6, up: 2.8, spread: 0.65, size: 0.08, floorY: 0.04 });
+      fxRing(V3(16.6, 0.08, -1.8), 0x9ceeff, 1.9, { life: 0.36, width: 0.18, fill: 0.06 });
       cue('iceShatter', 0.72);
     });
-    if (t >= 3.65) this.fireOnce(1, () => {
+    if (t >= 3.55) this.fireOnce(1, () => {
       dustBlocks(V3(heroRoute.x, 0.06, heroRoute.z), 5);
       this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 6, speed: 2.2, up: 2.4, waterY: 0.02 });
     });
-    if (t >= 4.05) this.fireOnce(2, () => {
+    if (t >= 3.95) this.fireOnce(2, () => {
       this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 6, speed: 2.4, up: 2.6, waterY: 0.02 });
     });
-    // NE corner slide spray wake (4.98..5.62s)
-    if (t >= 4.98 && t <= 5.62 && this.outcomes.beat1Hit !== false) {
+    // NE corner slide spray wake (4.80..5.48s)
+    if (t >= 4.80 && t <= 5.48 && this.outcomes.beat1Hit !== false) {
       this.slideSprayT -= dt;
       if (this.slideSprayT <= 0) {
         this.slideSprayT = 0.11;
         this.waterSplash.emitSplash(heroWorldPos.clone().setY(0.10), { count: 5, speed: 2.8, up: 2.4, spread: 0.35, waterY: 0.02 });
       }
     }
-    if (t >= 6.24) this.fireOnce(3, () => {
+    if (t >= 6.10) this.fireOnce(3, () => {
       fxSparks(V3(4.5, 0.25, -4.8), 0x9ceeff, 8, 3.6, { life: 0.28 });
     });
-    if (t >= 7.08) this.fireOnce(4, () => {
+    if (t >= 6.94) this.fireOnce(4, () => {
       fxSparks(V3(0.6, 0.25, -6.6), 0x9ceeff, 8, 3.6, { life: 0.28 });
     });
-    if (t >= 8.20) this.fireOnce(5, () => {
-      // One-hand vault landing spray!
+    if (t >= 8.05) this.fireOnce(5, () => {
       dustBlocks(V3(heroRoute.x, 0.05, heroRoute.z), 6);
       this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 7, speed: 2.5, up: 2.4, waterY: 0.02 });
     });
-    // Mid-North Beat 2 running sweep visual trigger (when QTE not gating it, e.g. Step 2 preview or frozen inspection!)
-    if (!opts.qteActive && t >= 8.55 && !this.beat3Shattered) {
+    if (!opts.qteActive && t >= 8.40 && !this.beat3Shattered) {
       this.fireBeat3NeedleShatter(hero, heroWorldPos);
     }
-    if (t >= 11.35) this.fireOnce(6, () => {
-      // NW breach rising floe touchdown splash!
-      this.waterSplash.emitSplash(V3(-14.8, 0.08, -16.2), { count: 14, speed: 3.6, up: 4.0, spread: 0.9, waterY: -0.15 });
-      fxRing(V3(-14.8, 0.04, -16.2), 0xc4f4ff, 1.8, { life: 0.44, width: 0.22, fill: 0.07 });
+    if (t >= 11.25) this.fireOnce(6, () => {
+      this.waterSplash.emitSplash(V3(-14.8, 0.08, -16.0), { count: 14, speed: 3.6, up: 4.0, spread: 0.9, waterY: -0.15 });
+      fxRing(V3(-14.8, 0.04, -16.0), 0xc4f4ff, 1.8, { life: 0.44, width: 0.22, fill: 0.07 });
       cue('splash', 0.85);
     });
-    if (t >= 12.84) this.fireOnce(7, () => {
+    if (t >= 12.62) this.fireOnce(7, () => {
       fxSparks(V3(-16.4, 0.25, -4.8), 0x9ceeff, 8, 3.6, { life: 0.28 });
     });
-    if (t >= 15.20) this.fireOnce(8, () => {
-      // West Rampart roll-to-sprint spray!
+    if (t >= 14.95) this.fireOnce(8, () => {
       dustBlocks(V3(heroRoute.x, 0.05, heroRoute.z), 7);
       this.waterSplash.emitSplash(V3(heroRoute.x, 0.08, heroRoute.z), { count: 8, speed: 2.8, up: 2.6, waterY: 0.02 });
     });
-    if (t >= 17.95) this.fireOnce(9, () => {
-      // Drifting brick #1 step splash!
+    if (t >= 17.85) this.fireOnce(9, () => {
       this.waterSplash.emitSplash(V3(2.2, 0.06, 6.0), { count: 10, speed: 3.0, up: 3.4, spread: 0.65, waterY: -0.1 });
       fxRing(V3(2.2, 0.02, 6.0), 0xb8eeff, 1.4, { life: 0.38, width: 0.18, fill: 0.06 });
       cue('splash', 0.72);
     });
-    if (t >= 18.50) this.fireOnce(10, () => {
-      // Drifting brick #2 step splash!
+    if (t >= 18.35) this.fireOnce(10, () => {
       this.waterSplash.emitSplash(V3(0.0, 0.06, 3.6), { count: 10, speed: 3.0, up: 3.4, spread: 0.65, waterY: -0.1 });
       fxRing(V3(0.0, 0.02, 3.6), 0xb8eeff, 1.4, { life: 0.38, width: 0.18, fill: 0.06 });
       cue('splash', 0.72);
     });
-    // Beat 4 wave-split visual trigger (when QTE not gating it!)
-    if (!opts.qteActive && t >= 19.62 && !this.beat4SlashFired) {
+    if (!opts.qteActive && t >= 19.50 && !this.beat4SlashFired) {
       this.fireBeat4WaveSplitSlash(hero, heroWorldPos);
     }
 
@@ -1114,90 +1106,90 @@ export class BaimenQteChoreo {
       blendDur = 0.05;
       const u = 1.0 - this.hurtTimer / this.hurtDur;
       sampleCineTrack(hero, HERO_HURT_TRACK, u, this.workHeroPose);
-    } else if (t < 1.45) {
+    } else if (t < 1.38) {
       clipId = 'chase_pushoff';
       blendDur = 0.08;
-      const u = t < 0.85 ? (t / 0.85) * 0.25 : 0.25 + ((t - 0.85) / 0.60) * 0.75;
+      const u = t < 0.78 ? (t / 0.78) * 0.25 : 0.25 + ((t - 0.78) / 0.60) * 0.75;
       sampleCineTrack(hero, CHASE_PUSHOFF_TRACK, clamp01(u), this.workHeroPose);
-    } else if (t >= 2.45 && t < 3.10) {
-      // Dodge 1: Sidestep LEFT past crashing millstone ice boulder!
+    } else if (t >= 2.35 && t < 3.00) {
+      // Dodge 1: Sidestep LEFT past crashing glacial ice boulder!
       clipId = 'dodge_boulder_L';
-      sampleCineTrack(hero, CHASE_SIDESTEP_L_TRACK, clamp01((t - 2.45) / 0.65), this.workHeroPose);
-    } else if (t >= 3.55 && t < 4.40) {
+      sampleCineTrack(hero, CHASE_SIDESTEP_L_TRACK, clamp01((t - 2.35) / 0.65), this.workHeroPose);
+    } else if (t >= 3.45 && t < 4.30) {
       // Dodge 2: 3-step high-knee tap-hop across 3 buckling tilted brick slabs!
       clipId = 'dodge_slabs_hop';
-      airborne = (t >= 3.66 && t <= 3.82) || (t >= 3.98 && t <= 4.18);
-      sampleCineTrack(hero, CHASE_SLAB_HOP_TRACK, clamp01((t - 3.55) / 0.85), this.workHeroPose);
-    } else if (t >= 4.95 && t < 5.75) {
+      airborne = (t >= 3.56 && t <= 3.72) || (t >= 3.88 && t <= 4.08);
+      sampleCineTrack(hero, CHASE_SLAB_HOP_TRACK, clamp01((t - 3.45) / 0.85), this.workHeroPose);
+    } else if (t >= 4.78 && t < 5.56) {
       // Beat 1: Low power slide underneath NE battlement cascading water arch -> pop-up!
       clipId = 'beat1_slide';
       blendDur = 0.05;
-      sampleCineTrack(hero, CHASE_SLIDE_TRACK, clamp01((t - 4.95) / 0.80), this.workHeroPose);
-    } else if (t >= 6.20 && t < 6.75) {
+      sampleCineTrack(hero, CHASE_SLIDE_TRACK, clamp01((t - 4.78) / 0.78), this.workHeroPose);
+    } else if (t >= 6.05 && t < 6.62) {
       // Dodge 3: Sidestep RIGHT past Feng Han's needle barrage #1!
       clipId = 'dodge_needles_R';
-      sampleCineTrack(hero, CHASE_SIDESTEP_R_TRACK, clamp01((t - 6.20) / 0.55), this.workHeroPose);
-    } else if (t >= 7.05 && t < 7.60) {
+      sampleCineTrack(hero, CHASE_SIDESTEP_R_TRACK, clamp01((t - 6.05) / 0.57), this.workHeroPose);
+    } else if (t >= 6.90 && t < 7.45) {
       // Dodge 4: Sidestep LEFT past Feng Han's needle barrage #2!
       clipId = 'dodge_needles_L';
-      sampleCineTrack(hero, CHASE_SIDESTEP_L_TRACK, clamp01((t - 7.05) / 0.55), this.workHeroPose);
-    } else if (t >= 7.75 && t < 8.35) {
+      sampleCineTrack(hero, CHASE_SIDESTEP_L_TRACK, clamp01((t - 6.90) / 0.55), this.workHeroPose);
+    } else if (t >= 7.62 && t < 8.22) {
       // Dodge 5: Athletic one-hand vault over fallen watchtower timber crossbeam!
       clipId = 'dodge_vault_beam';
       blendDur = 0.05;
-      airborne = t >= 7.88 && t <= 8.18;
-      sampleCineTrack(hero, CHASE_VAULT_TRACK, clamp01((t - 7.75) / 0.60), this.workHeroPose);
-    } else if (t >= 8.45 && t < 9.20) {
-      // Beat 2: Full-speed running horizontal katana sweep shattering 7-needle fan (White Gate Tower behind!)
+      airborne = t >= 7.75 && t <= 8.05;
+      sampleCineTrack(hero, CHASE_VAULT_TRACK, clamp01((t - 7.62) / 0.60), this.workHeroPose);
+    } else if (t >= 8.32 && t < 9.05) {
+      // Beat 2: Full-speed running horizontal katana sweep shattering 7-needle fan!
       clipId = 'beat2_run_sweep';
       blendDur = 0.05;
-      sampleCineTrack(hero, CHASE_RUN_SWEEP_TRACK, clamp01((t - 8.45) / 0.75), this.workHeroPose);
-    } else if (t >= 9.70 && t < 10.30) {
+      sampleCineTrack(hero, CHASE_RUN_SWEEP_TRACK, clamp01((t - 8.32) / 0.73), this.workHeroPose);
+    } else if (t >= 9.55 && t < 10.15) {
       // Dodge 6: Streamlined low-head duck underneath swinging splintered eave spar!
       clipId = 'dodge_duck_spar';
-      sampleCineTrack(hero, CHASE_DUCK_TRACK, clamp01((t - 9.70) / 0.60), this.workHeroPose);
-    } else if (t >= 10.85 && t < 11.35) {
+      sampleCineTrack(hero, CHASE_DUCK_TRACK, clamp01((t - 9.55) / 0.60), this.workHeroPose);
+    } else if (t >= 10.75 && t < 11.25) {
       // Beat 3a: Kick off NW breach parapet lip into long athletic leap!
       clipId = 'beat3_parapet_leap';
       blendDur = 0.05;
       airborne = true;
-      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 10.85) / 0.50), this.workHeroPose);
-    } else if (t >= 11.35 && t < 11.85) {
+      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 10.75) / 0.50), this.workHeroPose);
+    } else if (t >= 11.25 && t < 11.75) {
       // Beat 3b: Touch down on rising NW ice floe -> absorb dip -> instant rebound onto West Rampart!
       clipId = 'beat3_floe_step';
       blendDur = 0.05;
-      airborne = t >= 11.48 && t <= 11.78;
-      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 11.35) / 0.50), this.workHeroPose);
-    } else if (t >= 12.80 && t < 13.40) {
+      airborne = t >= 11.38 && t <= 11.68;
+      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 11.25) / 0.50), this.workHeroPose);
+    } else if (t >= 12.55 && t < 13.15) {
       // Dodge 7: Sidestep RIGHT past West Rampart needle volley #3!
       clipId = 'dodge_west_needles_R';
-      sampleCineTrack(hero, CHASE_SIDESTEP_R_TRACK, clamp01((t - 12.80) / 0.60), this.workHeroPose);
-    } else if (t >= 13.95 && t < 14.65) {
+      sampleCineTrack(hero, CHASE_SIDESTEP_R_TRACK, clamp01((t - 12.55) / 0.60), this.workHeroPose);
+    } else if (t >= 13.68 && t < 14.38) {
       // Dodge 8: Slim shoulder-turn thread right between twin upheaved West stone slabs!
       clipId = 'dodge_west_slabs_thread';
-      sampleCineTrack(hero, CHASE_SIDESTEP_L_TRACK, clamp01((t - 13.95) / 0.70), this.workHeroPose);
-    } else if (t >= 15.05 && t < 15.85) {
+      sampleCineTrack(hero, CHASE_SIDESTEP_L_TRACK, clamp01((t - 13.68) / 0.70), this.workHeroPose);
+    } else if (t >= 14.78 && t < 15.58) {
       // Dodge 9: Vault & shoulder half-roll over SW flood lip straight back into sprint!
       clipId = 'dodge_west_roll';
       blendDur = 0.05;
-      sampleCineTrack(hero, CHASE_ROLL_SPRINT_TRACK, clamp01((t - 15.05) / 0.80), this.workHeroPose);
-    } else if (t >= 16.50 && t < 17.10) {
+      sampleCineTrack(hero, CHASE_ROLL_SPRINT_TRACK, clamp01((t - 14.78) / 0.80), this.workHeroPose);
+    } else if (t >= 16.20 && t < 16.82) {
       // Dodge 10: Low-head duck sprint under South Apron ice spray & needle pins!
       clipId = 'dodge_south_duck';
-      sampleCineTrack(hero, CHASE_DUCK_TRACK, clamp01((t - 16.50) / 0.60), this.workHeroPose);
-    } else if (t >= 17.75 && t < 18.28) {
+      sampleCineTrack(hero, CHASE_DUCK_TRACK, clamp01((t - 16.20) / 0.62), this.workHeroPose);
+    } else if (t >= 17.60 && t < 18.12) {
       // Dodge 11a: Bound off bobbing drifting brick #1!
       clipId = 'dais_brick1_step';
       blendDur = 0.05;
-      airborne = t >= 17.88 && t <= 18.22;
-      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 17.75) / 0.53), this.workHeroPose);
-    } else if (t >= 18.28 && t < 18.85) {
+      airborne = t >= 17.72 && t <= 18.06;
+      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 17.60) / 0.52), this.workHeroPose);
+    } else if (t >= 18.12 && t < 18.65) {
       // Dodge 11b: Bound off bobbing drifting brick #2 onto Central Drum Dais!
       clipId = 'dais_brick2_step';
       blendDur = 0.05;
-      airborne = t >= 18.40 && t <= 18.78;
-      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 18.28) / 0.57), this.workHeroPose);
-    } else if (t < 18.85) {
+      airborne = t >= 18.24 && t <= 18.60;
+      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 18.12) / 0.53), this.workHeroPose);
+    } else if (t < 18.65) {
       // Pure full-speed zero-slip distance-coupled sprint!
       clipId = 'chase_sprint';
       blendDur = 0.06;
@@ -1206,14 +1198,14 @@ export class BaimenQteChoreo {
       const bankRoll = Math.max(-0.24, Math.min(0.24, -curv * spd * 0.028));
       this.workHeroPose.bodyRot[2] += bankRoll;
       this.workHeroPose.rot.spine[2] += bankRoll * 0.45;
-    } else if (t < 19.60) {
+    } else if (t < 19.45) {
       clipId = 'chase_skid_turn';
       blendDur = 0.06;
-      sampleCineTrack(hero, CHASE_SKID_TURN_TRACK, clamp01((t - 18.85) / 0.75), this.workHeroPose);
+      sampleCineTrack(hero, CHASE_SKID_TURN_TRACK, clamp01((t - 18.65) / 0.80), this.workHeroPose);
     } else {
       clipId = 'beat4_split';
       blendDur = 0.04;
-      sampleCineTrack(hero, HERO_SPLIT_IAI_TRACK, clamp01((t - 19.60) / 1.55), this.workHeroPose);
+      sampleCineTrack(hero, HERO_SPLIT_IAI_TRACK, clamp01((t - 19.45) / 1.30), this.workHeroPose);
     }
 
     // Route elevation + yaw always respected cleanly
@@ -1261,27 +1253,26 @@ export class BaimenQteChoreo {
     let clipId = 'boss_flick';
     let blendDur = 0.09;
 
-    if (t < 1.60) {
+    if (t < 1.50) {
       clipId = 'boss_flick';
-      sampleCineTrack(boss, BOSS_FLICK_TRACK, clamp01(t / 1.60), this.workBossPose);
-    } else if (t < 7.80) {
+      sampleCineTrack(boss, BOSS_FLICK_TRACK, clamp01(t / 1.50), this.workBossPose);
+    } else if (t < 7.65) {
       clipId = 'boss_chase_fling';
-      // Swift parallel pursuit along Tower Podium flinging needle rows (strictly robe-safe leg bounds!)
-      const u = ((t - 1.60) * 0.95) % 1.0;
+      const u = ((t - 1.50) * 0.95) % 1.0;
       sampleCineTrack(boss, BOSS_CHASE_FLING_TRACK, u, this.workBossPose);
-    } else if (t < 10.60) {
+    } else if (t < 10.45) {
       clipId = 'boss_fan';
-      const u = clamp01((t - 7.80) / 1.35);
+      const u = clamp01((t - 7.65) / 1.35);
       sampleCineTrack(boss, BOSS_FAN_TRACK, u, this.workBossPose);
-    } else if (t < 19.60) {
+    } else if (t < 19.45) {
       clipId = 'boss_lunge';
       blendDur = 0.08;
-      const u = t < 15.8 ? ((t - 10.60) / 5.20) * 0.45 : 0.45 + clamp01((t - 15.8) / 3.80) * 0.55;
+      const u = t < 15.6 ? ((t - 10.45) / 5.15) * 0.45 : 0.45 + clamp01((t - 15.6) / 3.85) * 0.55;
       sampleCineTrack(boss, BOSS_LUNGE_TRACK, u, this.workBossPose);
     } else {
       clipId = 'boss_standoff';
       blendDur = 0.06;
-      sampleCineTrack(boss, BOSS_STANDOFF_TRACK, clamp01((t - 19.60) / 1.55), this.workBossPose);
+      sampleCineTrack(boss, BOSS_STANDOFF_TRACK, clamp01((t - 19.45) / 1.30), this.workBossPose);
     }
 
     this.workBossPose.yaw = r.yaw;
