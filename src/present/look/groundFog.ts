@@ -46,8 +46,10 @@ export interface GroundFogVolumeOpts {
   flowSpeed?: number;
   /** Deterministic seed for organic billowing & edge irregularity. */
   seed?: number;
-  /** Recessive albedo multiplier (default 0.88 so fog never outshines sunlit ground). */
+  /** Recessive/luminous albedo multiplier (default 1.0 follows automatic 1.2x-1.5x ground-relative calibration). */
   albedoScale?: number;
+  /** Surface flatness (0 = undulating hillside mist, 1 = low flat river-surface mist). */
+  flatness?: number;
 }
 
 export interface GroundFogHandle {
@@ -77,6 +79,7 @@ interface FogVolumeEntry {
   flowSpeed: number;
   seed: number;
   albedoScale: number;
+  flatness: number;
   enabled: boolean;
   dissolve: number;
   dissolveRate: number;
@@ -126,6 +129,29 @@ function valueNoise3Periodic(x: number, y: number, z: number, p: number, seed: n
   return y0v + (y1v - y0v) * fz;
 }
 
+/** Periodic 3D inverted Worley cellular billow (1 at cell centers, 0 at ridges) — velvety volumetric mist body. */
+function worley3Periodic(x: number, y: number, z: number, p: number, seed: number): number {
+  const px = x * p, py = y * p, pz = z * p;
+  const cx = Math.floor(px), cy = Math.floor(py), cz = Math.floor(pz);
+  let minD2 = 10.0;
+  for (let dz = -1; dz <= 1; dz++) {
+    const nz = wrap(cz + dz, p);
+    for (let dy = -1; dy <= 1; dy++) {
+      const ny = wrap(cy + dy, p);
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = wrap(cx + dx, p);
+        const fx = cx + dx + 0.15 + 0.70 * hash3(nx, ny, nz, seed);
+        const fy = cy + dy + 0.15 + 0.70 * hash3(nx, ny, nz, seed + 19);
+        const fz = cz + dz + 0.15 + 0.70 * hash3(nx, ny, nz, seed + 47);
+        const rx = fx - px, ry = fy - py, rz = fz - pz;
+        const d2 = rx * rx + ry * ry + rz * rz;
+        if (d2 < minD2) minD2 = d2;
+      }
+    }
+  }
+  return Math.max(0, Math.min(1, 1.0 - Math.sqrt(minD2) * 0.92));
+}
+
 function buildNoise3DTexture(): THREE.Data3DTexture {
   const S = NOISE_SIZE;
   const data = new Uint8Array(S * S * S * 4);
@@ -136,20 +162,24 @@ function buildNoise3DTexture(): THREE.Data3DTexture {
       const fy = (y + 0.5) / S;
       for (let x = 0; x < S; x++) {
         const fx = (x + 0.5) / S;
-        // R: Smooth low-frequency atmospheric density wave (pure value noise, ZERO cauliflower Worley cells)
-        const p3 = valueNoise3Periodic(fx, fy, fz, 3, 11);
-        const p5 = valueNoise3Periodic(fx, fy, fz, 5, 23);
-        const r = Math.max(0, Math.min(1, p3 * 0.68 + p5 * 0.32));
-        // G: Soft mid-scale air drift variation
-        const p4 = valueNoise3Periodic(fx, fy, fz, 4, 37);
-        const p8 = valueNoise3Periodic(fx, fy, fz, 8, 53);
-        const g = Math.max(0, Math.min(1, p4 * 0.65 + p8 * 0.35));
-        // B: Gentle soft edge feathering noise
-        const p6 = valueNoise3Periodic(fx, fy, fz, 6, 71);
-        const p10 = valueNoise3Periodic(fx, fy, fz, 10, 97);
-        const b = Math.max(0, Math.min(1, p6 * 0.65 + p10 * 0.35));
-        // A: Smooth broad domain-warp field (period 3, independent phase)
-        const a = Math.max(0, Math.min(1, valueNoise3Periodic(fx, fy, fz, 3, 131)));
+        // R: Velvety Perlin-Worley macro mist billows (soft volume without harsh cauliflower cavities)
+        const p4 = valueNoise3Periodic(fx, fy, fz, 4, 11);
+        const w4 = worley3Periodic(fx, fy, fz, 4, 23);
+        const rRaw = p4 * 0.56 + w4 * 0.44;
+        const r = Math.max(0, Math.min(1, (rRaw - 0.18) / 0.64));
+        // G: Soft mid-scale billowing sub-layers
+        const p6 = valueNoise3Periodic(fx, fy, fz, 6, 37);
+        const w6 = worley3Periodic(fx, fy, fz, 6, 53);
+        const gRaw = p6 * 0.54 + w6 * 0.46;
+        const g = Math.max(0, Math.min(1, (gRaw - 0.16) / 0.68));
+        // B: Fine airy wispy edge filaments
+        const p8 = valueNoise3Periodic(fx, fy, fz, 8, 71);
+        const p16 = valueNoise3Periodic(fx, fy, fz, 16, 97);
+        const bRaw = p8 * 0.60 + p16 * 0.40;
+        const b = Math.max(0, Math.min(1, (bRaw - 0.18) / 0.64));
+        // A: Smooth broad domain-warp field (period 4, independent phase)
+        const aRaw = valueNoise3Periodic(fx, fy, fz, 4, 131);
+        const a = Math.max(0, Math.min(1, (aRaw - 0.15) / 0.70));
         data[idx++] = Math.round(r * 255);
         data[idx++] = Math.round(g * 255);
         data[idx++] = Math.round(b * 255);
@@ -209,6 +239,7 @@ uniform vec4 uVolMax;    // x1, yTop,  z1, edgeWidth
 uniform vec4 uVolFlow;   // flowX, flowZ, flowSpeed, seed
 uniform vec4 uVolParam;  // density, dissolve, slopeHeight, tintMix
 uniform vec4 uVolTint;   // tintR, tintG, tintB, albedoScale
+uniform vec4 uVolShape;  // flatness, 0, 0, 0
 
 // Scene lighting
 uniform vec3 uSunDir;
@@ -270,13 +301,14 @@ void evalSingleVol(
   vec2 flow = uVolFlow.xy;
 
   float yRel = p.y - uVolMin.y;
-  if (yRel < -0.15 || yRel > (uVolMin.w + uVolParam.z) + 0.45) return;
+  float waterFlat = uVolShape.x;
+  if (yRel < -0.15 || yRel > (uVolMin.w + uVolParam.z) + 1.15) return;
 
-  // Single 4-channel 3D texture fetch: broad, slow-moving valley air (half the churn amplitude & speed)
+  // Single 4-channel 3D texture fetch: R velvety macro billow, G mid sub-puff, B airy wisp, A domain warp (70% of R1 speed)
   vec3 uvw = vec3(
-    (p.x - flowOff.x) * 0.056 + seed * 0.17,
-    p.y * 0.095 - uTime * 0.008 + seed * 0.11,
-    (p.z - flowOff.y) * 0.056 - seed * 0.13
+    (p.x - flowOff.x) * 0.082 + seed * 0.17,
+    p.y * 0.135 - uTime * 0.015 + seed * 0.11,
+    (p.z - flowOff.y) * 0.082 - seed * 0.13
   );
   vec4 nMain = texture(tNoise3D, uvw);
 
@@ -310,42 +342,45 @@ void evalSingleVol(
   float innerFade = (1.0 - smoothstep(-inW, outW, sdAdj)) * hardEnv;
   if (innerFade <= 0.002) return;
 
-  // Soft edge feathering without choppy cloud carving
+  // Secondary edge-wisp octave only in soft outer transition band
   float wispDetail = nMain.b;
   float wispPuff = nMain.g;
-  if (!fastShadow && innerFade < 0.82) {
+  if (!fastShadow && innerFade < 0.86) {
     vec3 uvwW = vec3(
-      (p.x - flowOff.x * 1.35) * 0.115 - seed * 0.23,
-      p.y * 0.14 - uTime * 0.014,
-      (p.z - flowOff.y * 1.35) * 0.115 + seed * 0.19
+      (p.x - flowOff.x * 1.55) * 0.165 - seed * 0.23,
+      p.y * 0.22 - uTime * 0.025,
+      (p.z - flowOff.y * 1.55) * 0.165 + seed * 0.19
     );
     vec4 nW = texture(tNoise3D, uvwW);
-    wispDetail = mix(nMain.b, nW.b, 0.50);
-    wispPuff = mix(nMain.g, nW.g, 0.45);
+    wispDetail = mix(nMain.b, nW.b, 0.58);
+    wispPuff = mix(nMain.g, nW.g, 0.50);
   }
 
-  float edgeBand = smoothstep(0.90, 0.08, innerFade);
-  float wispCarve = mix(1.0, smoothstep(0.14, 0.86, wispPuff * 0.55 + wispDetail * 0.45 + innerFade * 0.42), edgeBand * 0.52);
-  // Power curve counters Beer-Lambert saturation so dense core stays strictly inside mistBounds while outer 1.35m stays airy
-  float horiz = pow(innerFade, 3.05) * wispCarve;
+  float edgeBand = smoothstep(0.92, 0.10, innerFade);
+  float wispCarve = mix(1.0, smoothstep(0.16, 0.86, wispPuff * 0.54 + wispDetail * 0.46 + innerFade * 0.36), edgeBand * 0.72);
+  float horiz = pow(innerFade, 1.85) * wispCarve;
   if (horiz <= 0.002) return;
 
-  // Flat, calm, low top surface: full dense height everywhere inside mistBounds, fading cleanly over top 0.65m
-  float baseH = uVolMin.w + uVolParam.z * smoothstep(0.28, 0.92, alongFrac);
-  float swell = (nMain.r * 0.65 + wispPuff * 0.35) - 0.5;
-  float edgeHeightTaper = max(mix(0.30, 1.0, smoothstep(0.0, 0.34, innerFade)), 1.0 - smoothstep(-0.10, 0.35, sdRaw));
-  float localH = baseH * edgeHeightTaper * (1.0 - dissolve * 0.50) + swell * 0.22;
+  // Vertical gradient: densest near the ground, gradually thinning upward; gently undulating top fading softly over ~1.5m
+  float baseH = uVolMin.w + uVolParam.z * smoothstep(0.20, 0.92, alongFrac);
+  float billow = nMain.r * 0.56 + wispPuff * 0.30 + wispDetail * 0.14;
+  float edgeHeightTaper = mix(mix(0.24, 0.18, waterFlat), 1.0, smoothstep(0.0, 0.54, innerFade));
+  float undulAmp = mix(0.90, 0.38, waterFlat);
+  float localH = baseH * edgeHeightTaper * (1.0 - dissolve * 0.52) + (billow - 0.5) * undulAmp * (0.45 + 0.55 * edgeHeightTaper);
   if (yRel > localH) return;
 
-  float fadeStart = max(0.25, localH - 0.65);
-  float vertMask = (1.0 - smoothstep(fadeStart, localH, yRel)) * smoothstep(-0.15, 0.10, yRel);
   float hNorm = clamp(yRel / max(0.35, localH), 0.0, 1.0);
-  // Uniform dense misty air with subtle density breathing (no carved cumulus holes)
-  float airBreath = 0.90 + 0.20 * (nMain.r * 0.62 + wispPuff * 0.38);
-  float coreBoost = 1.0 + 1.15 * smoothstep(0.38, 0.86, innerFade) * (1.0 - smoothstep(0.68, 0.96, hNorm));
-  float dissolveThin = (1.0 - dissolve) * (1.0 - smoothstep(0.22, 0.95, dissolve + (0.5 - swell) * 0.42));
+  float fadeBand = min(mix(1.55, 0.95, waterFlat), localH * 0.58);
+  float topFade = 1.0 - smoothstep(max(0.08, localH - fadeBand), localH, yRel);
+  // Densest hugging ground/water, progressively airier toward the top so trees, bamboo tips & stakes rise out of the mist
+  float baseHeavy = mix(mix(1.42, 1.55, waterFlat), mix(0.54, 0.38, waterFlat), smoothstep(0.04, 0.88, hNorm));
+  float vertMask = topFade * smoothstep(-0.15, 0.08, yRel) * baseHeavy;
 
-  float d = uVolParam.x * horiz * vertMask * airBreath * coreBoost * dissolveThin;
+  float puff3d = mix(0.88 + 0.24 * nMain.r, smoothstep(0.14, 0.86, billow * 0.68 + wispPuff * 0.32), smoothstep(0.34, 0.94, hNorm) * mix(0.62, 0.36, waterFlat));
+  float coreBoost = 1.0 + 1.15 * smoothstep(0.40, 0.86, innerFade) * (1.0 - smoothstep(0.55, 0.92, hNorm));
+  float dissolveThin = (1.0 - dissolve) * (1.0 - smoothstep(0.22, 0.95, dissolve + (1.0 - billow) * 0.45));
+
+  float d = uVolParam.x * horiz * vertMask * puff3d * coreBoost * dissolveThin;
 
   // Gentle hero foot parting near fog edge (keeps fog on hero <= 15% anywhere walkable)
   if (!fastShadow && uHeroOn > 0.5 && d > 0.001 && p.y < 2.25) {
@@ -379,7 +414,7 @@ void main() {
 
   float pad = min(1.62, uVolMax.w + 0.25);
   vec3 bmin = vec3(uVolMin.x - pad, uVolMin.y - 0.25, uVolMin.z - pad);
-  vec3 bmax = vec3(uVolMax.x + pad, uVolMax.y + 0.55, uVolMax.z + pad);
+  vec3 bmax = vec3(uVolMax.x + pad, uVolMax.y + 1.15, uVolMax.z + pad);
   vec2 h = rayBox(uCamPos, invRd, bmin, bmax);
   float tStart = max(h.x, 0.15);
   float tEnd = min(h.y, sceneT);
@@ -397,11 +432,11 @@ void main() {
   float t = tStart + ign(gl_FragCoord.xy) * stepLen;
 
   float cosTheta = dot(rayDir, uSunDir);
-  float g = 0.32;
+  float g = 0.38;
   float g2 = g * g;
   float hg = (1.0 - g2) / (4.0 * 3.14159265 * pow(max(0.05, 1.0 + g2 - 2.0 * g * cosTheta), 1.5));
-  float phase = mix(0.88, 1.12, clamp(hg * 1.9, 0.0, 1.0));
-  vec3 topAmb = mix(uFogCol, uSkyCol, 0.26);
+  float phase = mix(0.84, 1.16, clamp(hg * 1.9, 0.0, 1.0));
+  vec3 topAmb = mix(uFogCol, uSkyCol, 0.34);
 
   vec3 accCol = vec3(0.0);
   float transmittance = 1.0;
@@ -419,14 +454,15 @@ void main() {
     dens *= smoothstep(0.0, 0.28, sceneT - tMid);
 
     if (dens > 0.005) {
-      // Very gentle directional self-shadowing (<= 18% of cloud contrast: smooth air, zero dark grooves)
+      // Gentle 3D volumetric shading (~35% of R1 cloud contrast): sunlit faces brighter, shadow side nudged toward zenith, ZERO dark grooves
       float sd1, shn;
-      evalSingleVol(p + uSunDir * 1.15, volC, volHs, cornerR, alongLen, flowOff, true, sd1, shn);
-      float sunT = mix(1.0, exp(-sd1 * 0.45), 0.18);
-      float crestLift = smoothstep(0.15, 0.95, hNorm);
+      evalSingleVol(p + uSunDir * 1.25, volC, volHs, cornerR, alongLen, flowOff, true, sd1, shn);
+      float sunT = mix(1.0, exp(-sd1 * 1.30), 0.36);
+      float powder = 0.86 + 0.14 * (1.0 - exp(-dens * 1.45));
+      float crestLift = smoothstep(0.12, 0.92, hNorm);
 
-      vec3 amb = mix(uDeepCol, topAmb, 0.30 + 0.70 * crestLift);
-      vec3 direct = uSunCol * (0.09 * sunT * phase * (0.72 + 0.28 * crestLift));
+      vec3 amb = mix(uDeepCol, topAmb, 0.22 + 0.78 * crestLift);
+      vec3 direct = uSunCol * (0.24 * sunT * powder * phase * (0.54 + 0.46 * crestLift));
       vec3 scatter = (amb + direct) * uVolTint.a;
 
       float stepT = exp(-dens * dt);
@@ -707,9 +743,9 @@ void main() {
   alpha = clamp(alpha, 0.0, 1.0);
   if (alpha < 0.004) discard;
 
-  float crest = clamp(layerF * 0.55 + (n1 - 0.5) * 0.22 + 0.25, 0.0, 1.0);
-  vec3 topAmb = mix(uFogCol, uSkyCol, 0.26);
-  vec3 col = mix(uDeepCol, topAmb, crest) + uSunCol * (0.08 * (0.65 + 0.35 * crest));
+  float crest = clamp(layerF * 0.62 + (n1 - 0.5) * 0.30 + 0.22, 0.0, 1.0);
+  vec3 topAmb = mix(uFogCol, uSkyCol, 0.34);
+  vec3 col = mix(uDeepCol, topAmb, crest) + uSunCol * (0.20 * (0.55 + 0.45 * crest));
 
   float nightGlow = mix(1.0, 0.20, smoothstep(0.08, 0.48, uDayFactor));
   float warmK = 0.0;
@@ -886,10 +922,10 @@ void main() {
   alpha = clamp(alpha, 0.0, 0.96);
   if (alpha < 0.004) discard;
 
-  // Calm, nearly flat air shading (no bright cumulus top vs dark underside contrast)
-  float topK = clamp(0.45 + vHeightFrac * 0.30 + vCorner.y * 0.15 + (n - 0.5) * 0.16, 0.0, 1.0);
-  vec3 topAmb = mix(uFogCol, uSkyCol, 0.26);
-  vec3 col = mix(uDeepCol, topAmb, topK) + uSunCol * (0.08 * (0.65 + 0.35 * topK));
+  // Gentle volumetric puff shading matching High tier (~35% of R1 contrast)
+  float topK = clamp(0.32 + vHeightFrac * 0.42 + vCorner.y * 0.22 + (n - 0.5) * 0.24, 0.0, 1.0);
+  vec3 topAmb = mix(uFogCol, uSkyCol, 0.34);
+  vec3 col = mix(uDeepCol, topAmb, topK) + uSunCol * (0.20 * (0.55 + 0.45 * topK));
 
   float nightGlow = mix(1.0, 0.20, smoothstep(0.08, 0.48, uDayFactor));
   float warmK = 0.0;
@@ -933,6 +969,7 @@ const _tmpDeepCol = new THREE.Color();
 const _tmpSunCol = new THREE.Color();
 const _tmpGndLit = new THREE.Color();
 const _tmpHorAir = new THREE.Color();
+const _tmpZenAir = new THREE.Color();
 const _tmpIrrad = new THREE.Color();
 const _tmpSunDir = new THREE.Vector3();
 const _tmpDir = new THREE.Vector3();
@@ -1014,7 +1051,8 @@ export class GroundFogSystem {
       flowZ: fl[1] / flLen,
       flowSpeed: opts.flowSpeed ?? 0.20,
       seed: opts.seed ?? (this.nextId * 1.73),
-      albedoScale: opts.albedoScale ?? 0.86,
+      albedoScale: opts.albedoScale ?? 1.0,
+      flatness: opts.flatness ?? 0,
       enabled: true,
       dissolve: 0,
       dissolveRate: 0,
@@ -1056,6 +1094,7 @@ export class GroundFogSystem {
         if (patch.flowSpeed != null) entry.flowSpeed = patch.flowSpeed;
         if (patch.seed != null) entry.seed = patch.seed;
         if (patch.albedoScale != null) entry.albedoScale = patch.albedoScale;
+        if (patch.flatness != null) entry.flatness = patch.flatness;
         this.fbDirty = true;
       },
       dispose: () => {
@@ -1169,6 +1208,7 @@ export class GroundFogSystem {
         uVolFlow: { value: new THREE.Vector4() },
         uVolParam: { value: new THREE.Vector4() },
         uVolTint: { value: new THREE.Vector4() },
+        uVolShape: { value: new THREE.Vector4() },
         uSunDir: { value: new THREE.Vector3(-0.35, 0.78, -0.52).normalize() },
         uSunCol: { value: new THREE.Color(0xffe0b0) },
         uSkyCol: { value: new THREE.Color(0x8899aa) },
@@ -1211,13 +1251,13 @@ export class GroundFogSystem {
   }
 
   /**
-   * Derive scene "air color" from live sky horizon + lit ground average:
-   *   1. Lit horizontal ground = groundAlbedo * (hemiSky + key*wrap(sunY) + fill*wrap(fillY)) / PI
-   *   2. Sky horizon air = sky dome uHor*uTint (gently balanced with hemiSky/fog for dawn cyan-white & rain grey)
-   *   3. Air color = 50% sky horizon + 50% lit ground (equal luminance weight), desaturated 30% (42% in rain/heavy fog)
-   *   4. Strict anti-purple guard (cool air stays blue-grey/cyan-white, warm air stays warm apricot/warm-white)
-   *   5. Brightness calibrated right at or slightly above surrounding ground (+4..+9%, NEVER darker than ground!)
-   *   6. Lantern glow strictly clamped to <= 2.4m around lamps outside the dense fog core
+   * Derive light, airy skylight-scattered mist color from the active sky dome horizon & zenith:
+   *   1. Horizon sky color pulled >55% toward white (low saturation; rain even greyer):
+   *      dusk = pale warm apricot-white, day = warm white, dawn = pale cyan-white, night = cool moonlit grey-blue.
+   *   2. Shadow side (uDeepCol) gently nudged toward zenith sky color (uTop), ~22% darker than lit body (zero dark grooves).
+   *   3. Strict hue guard eliminates purple, pink, olive-green, and muddy ochre/earth-yellow in all 6 times/weathers.
+   *   4. Brightness calibrated to 1.25x-1.45x surrounding lit ground in final sRGB (strictly within 1.2x-1.5x, incl. night).
+   *   5. Lantern glow strictly clamped to <= 2.45m around roadside lamps outside the dense fog core (amber-cream, zero pink).
    */
   private sampleSceneLighting(
     scene: THREE.Scene,
@@ -1234,7 +1274,8 @@ export class GroundFogSystem {
     // Defaults
     _tmpSunDir.set(-0.35, 0.78, -0.52).normalize();
     _tmpSunCol.setRGB(0.25, 0.22, 0.18);
-    _tmpHorAir.setRGB(0.45, 0.48, 0.52);
+    _tmpHorAir.setRGB(0.55, 0.58, 0.62);
+    _tmpZenAir.setRGB(0.32, 0.38, 0.48);
     _tmpIrrad.setRGB(0, 0, 0);
 
     const fog = scene.fog as (THREE.FogExp2 & THREE.Fog) | null;
@@ -1244,11 +1285,12 @@ export class GroundFogSystem {
     const dayK = RIG_STATE.dayFactor;
 
     let gotHor = false;
+    let gotZen = false;
     let gotHemi = false;
     let gotSun = false;
     const hemiSkyCol = _tmpCol.setRGB(0.45, 0.48, 0.52);
 
-    // 1. Collect live (styleRig-adapted) scene lights & sky dome horizon
+    // 1. Collect live (styleRig-adapted) scene lights & sky dome horizon/zenith
     for (let i = 0; i < scene.children.length; i++) {
       const obj = scene.children[i];
       if (!obj.visible) continue;
@@ -1285,6 +1327,12 @@ export class GroundFogSystem {
           _tmpHorAir.copy(hor);
           if (tint) _tmpHorAir.multiply(tint);
           gotHor = true;
+          if (mat.uniforms.uTop) {
+            const top = mat.uniforms.uTop.value as THREE.Color;
+            _tmpZenAir.copy(top);
+            if (tint) _tmpZenAir.multiply(tint);
+            gotZen = true;
+          }
         }
       }
     }
@@ -1293,13 +1341,14 @@ export class GroundFogSystem {
       if (gotHemi) _tmpHorAir.copy(hemiSkyCol);
       else _tmpHorAir.copy(sceneFogCol);
     }
+    if (!gotZen) _tmpZenAir.copy(gotHemi ? hemiSkyCol : _tmpHorAir);
 
-    // Classify atmospheric temperature from live hemisphere & fog (cool = night / dawn, warm = dusk / sunny day)
+    // Classify time/weather atmosphere (cool = night / dawn, warm = dusk / sunny day)
     const isNight = dayK < 0.30;
     const isBrightDay = dayK > 0.78 && !isRainOrDense;
     const isCoolAir = isNight || (!isBrightDay && gotHemi && hemiSkyCol.b > hemiSkyCol.r * 1.03);
 
-    // 2. Lit horizontal ground average color (Lambert BRDF = albedo * irrad / PI) + real scene FogExp2 attenuation at ~18m
+    // 2. Reference lit horizontal ground luminance ONLY for brightness targeting (NEVER mix earth-brown into mist hue!)
     const invPi = 1 / Math.PI;
     _tmpGndLit.setRGB(
       this.groundAlbedo.r * _tmpIrrad.r * invPi,
@@ -1310,94 +1359,117 @@ export class GroundFogSystem {
     _tmpGndLit.lerp(sceneFogCol, fogAtCam * (isNight ? 0.52 : 0.78));
     const gndLum = Math.max(0.008, luma(_tmpGndLit));
 
-    // In night scenes, applyDunhuangGrade pulls ground darks into cool slate/lapis — match that ground reference hue
-    if (isNight) {
-      const gl = luma(_tmpGndLit);
-      _tmpGndLit.setRGB(gl * 0.78, gl * 1.02, gl * 1.18);
-    }
-
-    // Harmonize horizon sky with hemisphere/fog air (keeps dawn pale cyan-white, night blue-grey, dusk warm apricot, day warm white)
+    // 3. Pure sky-horizon hue (NO ground brown!): dawn/night anchored with cool hemiSky/skyTop so autumn amber never muddies cool mist
+    _tmpFogCol.copy(_tmpHorAir);
     if (gotHemi) {
-      const hL = Math.max(0.004, luma(_tmpHorAir));
+      const hL = Math.max(0.004, luma(_tmpFogCol));
       const hemiL = Math.max(0.004, luma(hemiSkyCol));
-      const fogL = Math.max(0.004, luma(sceneFogCol));
-      const hs = hL / hemiL;
-      const fs = hL / fogL;
-      if (isCoolAir) {
-        // Cool dawn/night: anchor to hemiSky + scene fog so autumn orange horizon never turns dawn muddy brown
-        _tmpHorAir.setRGB(
-          _tmpHorAir.r * 0.18 + hemiSkyCol.r * hs * 0.52 + sceneFogCol.r * fs * 0.30,
-          _tmpHorAir.g * 0.18 + hemiSkyCol.g * hs * 0.52 + sceneFogCol.g * fs * 0.30,
-          _tmpHorAir.b * 0.18 + hemiSkyCol.b * hs * 0.52 + sceneFogCol.b * fs * 0.30,
+      const zenL = Math.max(0.004, luma(_tmpZenAir));
+      if (isNight) {
+        const fogL = Math.max(0.004, luma(sceneFogCol));
+        _tmpFogCol.setRGB(
+          _tmpFogCol.r * 0.34 + hemiSkyCol.r * (hL / hemiL) * 0.42 + sceneFogCol.r * (hL / fogL) * 0.24,
+          _tmpFogCol.g * 0.34 + hemiSkyCol.g * (hL / hemiL) * 0.42 + sceneFogCol.g * (hL / fogL) * 0.24,
+          _tmpFogCol.b * 0.34 + hemiSkyCol.b * (hL / hemiL) * 0.42 + sceneFogCol.b * (hL / fogL) * 0.24,
         );
-      } else {
-        const hemiMix = isBrightDay ? 0.22 : 0.16;
-        _tmpHorAir.setRGB(
-          _tmpHorAir.r * (1 - hemiMix) + hemiSkyCol.r * hs * hemiMix,
-          _tmpHorAir.g * (1 - hemiMix) + hemiSkyCol.g * hs * hemiMix,
-          _tmpHorAir.b * (1 - hemiMix) + hemiSkyCol.b * hs * hemiMix,
+      } else if (isCoolAir) {
+        // Dawn: pale cyan-white sky (anchor strongly to hemiSky + skyTop to avoid autumn orange horizon tint)
+        _tmpFogCol.setRGB(
+          _tmpFogCol.r * 0.14 + hemiSkyCol.r * (hL / hemiL) * 0.58 + _tmpZenAir.r * (hL / zenL) * 0.28,
+          _tmpFogCol.g * 0.14 + hemiSkyCol.g * (hL / hemiL) * 0.58 + _tmpZenAir.g * (hL / zenL) * 0.28,
+          _tmpFogCol.b * 0.14 + hemiSkyCol.b * (hL / hemiL) * 0.58 + _tmpZenAir.b * (hL / zenL) * 0.28,
         );
       }
     }
 
-    // 3. Equal-weight 50/50 mix of sky horizon air and lit ground average color
-    const horLum = Math.max(0.004, luma(_tmpHorAir));
-    const horToGnd = gndLum / horLum;
-    const horW = isCoolAir && !isNight ? 0.65 : 0.50; // Dawn leans slightly toward pale cyan-white morning sky
-    _tmpFogCol.setRGB(
-      horW * (_tmpHorAir.r * horToGnd) + (1 - horW) * _tmpGndLit.r,
-      horW * (_tmpHorAir.g * horToGnd) + (1 - horW) * _tmpGndLit.g,
-      horW * (_tmpHorAir.b * horToGnd) + (1 - horW) * _tmpGndLit.b,
-    );
-
-    // 4. Desaturate by 30% (48% in rain / bright day warm-white)
-    const desat = isRainOrDense ? 0.48 : isBrightDay ? 0.46 : 0.30;
+    // 4. Pull sky horizon color more than halfway toward white (low saturation; rain even greyer)
+    const whitePull = isNight
+      ? (fogD > 0.030 ? 0.64 : 0.52)
+      : isRainOrDense ? 0.78
+      : isBrightDay ? 0.74
+      : isCoolAir ? 0.58
+      : 0.62;
     {
-      const al = luma(_tmpFogCol);
+      const al = Math.max(0.004, luma(_tmpFogCol));
       _tmpFogCol.setRGB(
-        _tmpFogCol.r * (1 - desat) + al * desat,
-        _tmpFogCol.g * (1 - desat) + al * desat,
-        _tmpFogCol.b * (1 - desat) + al * desat,
+        _tmpFogCol.r * (1 - whitePull) + al * whitePull,
+        _tmpFogCol.g * (1 - whitePull) + al * whitePull,
+        _tmpFogCol.b * (1 - whitePull) + al * whitePull,
       );
     }
 
-    // 5. Strict sRGB-safe Anti-Purple Hue Guard:
-    //    - Cool air (night blue-grey / dawn pale cyan-white): strictly enforce linear R < G < B so sRGB is NEVER purple!
-    //    - Warm air (dusk grey-apricot / day warm-white): enforce G well above B so hue is warm apricot/cream, NEVER mauve/pink!
+    // 5. Strict Hue Guard: eliminate purple, pink, olive-green, and muddy ochre/earth-yellow
     {
       const preL = Math.max(0.004, luma(_tmpFogCol));
       if (isCoolAir) {
-        const rCap = isNight ? 0.82 : 0.90;
-        const bMin = isNight ? 1.12 : 1.05;
+        // Cool air (night moonlit grey-blue / dawn pale cyan-white): strictly R < G < B
+        const rCap = isNight ? 0.85 : 0.92;
+        const bMin = isNight ? (fogD > 0.030 ? 1.12 : 1.16) : 1.07;
         if (_tmpFogCol.r > _tmpFogCol.g * rCap) _tmpFogCol.r = _tmpFogCol.g * rCap;
         if (_tmpFogCol.b < _tmpFogCol.g * bMin) _tmpFogCol.b = _tmpFogCol.g * bMin;
       } else {
-        const minG = _tmpFogCol.b + Math.max(0, _tmpFogCol.r - _tmpFogCol.b) * (isBrightDay ? 0.72 : 0.56);
-        if (_tmpFogCol.g < minG) _tmpFogCol.g = minG;
+        // Warm air (dusk pale warm apricot-white / day warm-white / dusk-rain pale neutral-warm):
+        // Strictly R >= G >= B, with (G-B)/(R-B) in [0.54, 0.66] (pure apricot-cream, NEVER pink < 0.45, NEVER olive/ochre > 0.72)
+        if (_tmpFogCol.r < _tmpFogCol.b) {
+          const avg = (_tmpFogCol.r + _tmpFogCol.b) * 0.5;
+          _tmpFogCol.r = avg * 1.04;
+          _tmpFogCol.b = avg * 0.96;
+        }
+        const span = Math.max(0, _tmpFogCol.r - _tmpFogCol.b);
+        const maxSpan = preL * (isRainOrDense ? 0.14 : isBrightDay ? 0.13 : 0.25);
+        if (span > maxSpan && span > 1e-5) {
+          const s = maxSpan / span;
+          const mid = (_tmpFogCol.r + _tmpFogCol.b) * 0.5;
+          _tmpFogCol.r = mid + (_tmpFogCol.r - mid) * s;
+          _tmpFogCol.b = mid + (_tmpFogCol.b - mid) * s;
+        }
+        const newSpan = Math.max(0, _tmpFogCol.r - _tmpFogCol.b);
+        const gFrac = isBrightDay ? 0.64 : isRainOrDense ? 0.62 : 0.58;
+        _tmpFogCol.g = _tmpFogCol.b + newSpan * gFrac;
       }
       const postL = Math.max(0.004, luma(_tmpFogCol));
       _tmpFogCol.multiplyScalar(preL / postL);
     }
 
-    // 6. Physically-calibrated brightness matching rendered ground (+3%..+9%, NEVER darker than ground!):
-    //    Accounts for applyDunhuangGrade S-curve and shader topAmb+direct lift (~1.06x) without purple uLift bias.
-    //    (Note: styleRig multiplies fogD by 1.08, so night_snow fogD ~ 0.0281 vs night_rain fogD ~ 0.0324 -> split at 0.030)
-    const dhShadowComp = isNight
-      ? (fogD > 0.030 ? 0.65 : 0.96)
-      : (0.85 + 0.13 * smoothstep(0.30, 0.78, dayK));
-    const brightDayBoost = isBrightDay ? 0.98 : 1.0;
-    const rainComp = !isNight && isRainOrDense ? 0.84 : 1.0;
-    const targetLinLum = gndLum * dhShadowComp * brightDayBoost * rainComp;
+    // 6. Brightness Calibration: 1.25x-1.45x brighter than surrounding lit ground in final sRGB (strictly within 1.20-1.50!)
+    //    Mist scatters skylight so it always reads light & airy (never darker than ground, including night!).
+    const baseGain = isNight
+      ? (fogD > 0.030 ? 1.15 : 1.72)
+      : isBrightDay ? 1.78
+      : isRainOrDense ? 1.56
+      : isCoolAir ? 1.62
+      : 1.72;
+    const targetLinLum = gndLum * baseGain;
     const curL = Math.max(0.004, luma(_tmpFogCol));
     _tmpFogCol.multiplyScalar(targetLinLum / curL);
 
-    // Subtle vertical tonal breath (<= 7% darker at base, <= 6% lighter at top, SAME hue — zero dark grooves!)
-    _tmpDeepCol.copy(_tmpFogCol).multiplyScalar(0.93);
-    _tmpSkyCol.copy(_tmpFogCol).multiplyScalar(1.06);
-    // Keep soft directional scatter strictly within the air's hue family (NEVER re-introduces red/purple at night/dawn!)
-    _tmpSunCol.copy(_tmpFogCol).multiplyScalar(0.22);
+    // 7. Shadow side (uDeepCol) gently nudged toward zenith sky color (uTop), ~20-24% darker than lit body (zero dark grooves, zero purple!)
+    {
+      const zl = Math.max(0.004, luma(_tmpZenAir));
+      _tmpZenAir.multiplyScalar(targetLinLum / zl);
+      // Heavy desaturation + anti-purple cool-slate guard on zenith tint
+      const zd = 0.68;
+      _tmpZenAir.setRGB(
+        _tmpZenAir.r * (1 - zd) + targetLinLum * zd,
+        _tmpZenAir.g * (1 - zd) + targetLinLum * zd,
+        _tmpZenAir.b * (1 - zd) + targetLinLum * zd,
+      );
+      if (_tmpZenAir.r > _tmpZenAir.g * 0.94) _tmpZenAir.r = _tmpZenAir.g * 0.94;
+      if (_tmpZenAir.b < _tmpZenAir.g * 1.04) _tmpZenAir.b = _tmpZenAir.g * 1.04;
+      const zPost = Math.max(0.004, luma(_tmpZenAir));
+      _tmpZenAir.multiplyScalar(targetLinLum / zPost);
+    }
+    _tmpDeepCol.copy(_tmpFogCol).lerp(_tmpZenAir, 0.24).multiplyScalar(0.76);
+    _tmpSkyCol.copy(_tmpFogCol).multiplyScalar(1.09);
+    // Sunlit scatter stays clean within the air's safe hue family (warm ivory on dusk/day, pale silver-blue on dawn/night)
+    _tmpSunCol.copy(_tmpFogCol).multiplyScalar(0.72);
+    if (!isCoolAir && !isRainOrDense) {
+      _tmpSunCol.r *= 1.04;
+      _tmpSunCol.g *= 1.01;
+      _tmpSunCol.b *= 0.94;
+    }
 
-    // 7. Gather nearby roadside warm lanterns strictly within ~2.3m of fog edge (excluding lamps buried inside locked fog)
+    // 8. Gather nearby roadside warm lanterns strictly within ~2.45m of fog edge (excluding lamps buried inside locked fog)
     let lightCount = 0;
     scene.traverse((obj) => {
       if (lightCount >= MAX_FOG_LIGHTS || !obj.visible) return;
@@ -1416,7 +1488,7 @@ export class GroundFogSystem {
           buried = true;
           break;
         }
-        const pad = 1.5 + rad;
+        const pad = 1.8 + rad;
         if (
           _tmpWorldPos.x >= v.x0 - pad && _tmpWorldPos.x <= v.x1 + pad &&
           _tmpWorldPos.z >= v.z0 - pad && _tmpWorldPos.z <= v.z1 + pad &&
@@ -1830,7 +1902,7 @@ export class GroundFogSystem {
       if (!v.enabled || v.disposed || v.dissolve >= 0.999) continue;
       const pad = Math.min(1.62, v.edgeWidth + 0.25);
       _tmpBox.min.set(v.x0 - pad, v.yBase - 0.3, v.z0 - pad);
-      _tmpBox.max.set(v.x1 + pad, v.yBase + v.height + v.slopeHeight + 0.6, v.z1 + pad);
+      _tmpBox.max.set(v.x1 + pad, v.yBase + v.height + v.slopeHeight + 1.15, v.z1 + pad);
       if (_tmpFrustum.intersectsBox(_tmpBox)) {
         visVols.push(v);
         if (visVols.length >= MAX_GROUND_FOG_VOLUMES) break;
@@ -1908,11 +1980,12 @@ export class GroundFogSystem {
       (u.uVolFlow.value as THREE.Vector4).set(v.flowX, v.flowZ, v.flowSpeed, v.seed);
       (u.uVolParam.value as THREE.Vector4).set(v.density, v.dissolve, v.slopeHeight, v.tintMix);
       (u.uVolTint.value as THREE.Vector4).set(v.tint.r, v.tint.g, v.tint.b, v.albedoScale);
+      (u.uVolShape.value as THREE.Vector4).set(v.flatness, 0, 0, 0);
 
       const pad = Math.min(1.62, v.edgeWidth + 0.25);
       const bx0 = v.x0 - pad, bx1 = v.x1 + pad;
       const bz0 = v.z0 - pad, bz1 = v.z1 + pad;
-      const by0 = v.yBase - 0.3, by1 = yTop + 0.6;
+      const by0 = v.yBase - 0.3, by1 = yTop + 1.1;
       boxMesh.position.set((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, (bz0 + bz1) * 0.5);
       boxMesh.scale.set(bx1 - bx0, by1 - by0, bz1 - bz0);
       boxMesh.updateMatrixWorld(true);
