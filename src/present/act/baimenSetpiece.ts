@@ -32,6 +32,7 @@ import {
   DriftingBrickBatch,
   VoxelBoxBatch,
   type FloodWaveObstacle,
+  type FloodChaseFront,
 } from './elementFx';
 import { BaimenQteChoreo } from './baimenQteChoreo';
 import { fxChips, fxFlare, fxRing, fxSparks } from '../fx/fx';
@@ -594,6 +595,7 @@ export class BaimenSetpiece {
   private iceFx: IceCrackAndShardSystem;
   private choreo: BaimenQteChoreo;
   private flotsamBatch: DriftingBrickBatch;
+  private chaseHazardBatch: DriftingBrickBatch;
   private towerDarkMask: VoxelBoxBatch;
   private flybyPosts: VoxelBoxBatch;
   private flotsam: FloatingBrick[] = [];
@@ -683,6 +685,10 @@ export class BaimenSetpiece {
     this.flotsamBatch.mesh.visible = false;
     this.initFlotsam();
 
+    // All tangible chase-route 3D voxel hazards (ice boulder, heaving slabs, NE water arch, fallen crossbeam, eave spar, NW floe, twin West slabs, Dais stepping bricks — 1 DC!)
+    this.chaseHazardBatch = new DriftingBrickBatch(64, 'baimenChaseHazards');
+    this.chaseHazardBatch.mesh.visible = false;
+
     // Cold unlit window/eave-lantern shutter overlay (1 draw call, visible ONLY during chase t < FREEZE_T_START!)
     this.towerDarkMask = this.buildTowerUnlitMask();
     this.towerDarkMask.mesh.visible = false;
@@ -703,6 +709,7 @@ export class BaimenSetpiece {
       this.iceFx.group,
       this.choreo.group,
       this.flotsamBatch.mesh,
+      this.chaseHazardBatch.mesh,
       this.towerDarkMask.mesh,
       this.flybyPosts.mesh,
       this.towerGlowLight,
@@ -837,13 +844,14 @@ export class BaimenSetpiece {
     ];
     const nwLook: [number, number, number] = [hx - fwdX * 0.8, 1.38 + hy * 0.85, hz - fwdZ * 0.8];
 
-    // 5) Reverse front-facing retreat (low y=1.18 reveals face, red blindfold & flying ribbons under hat brim!)
+    // 5) Reverse front-facing retreat (low y=1.22 reveals face, red blindfold & flying ribbons cleanly; slight dip during 15.05..15.85 roll!)
+    const rollDip = t >= 14.95 && t <= 15.95 ? Math.sin(clamp01((t - 14.95) / 1.00) * Math.PI) * 0.26 : 0;
     const rvBase: [number, number, number] = [
-      hx + fwdX * 5.05 - rightX * 1.35,
-      1.18 + hy * 0.45,
-      hz + fwdZ * 5.05 - rightZ * 1.35,
+      hx + fwdX * 5.45 - rightX * 1.45,
+      1.24 + hy * 0.45 - rollDip * 0.45,
+      hz + fwdZ * 5.45 - rightZ * 1.45,
     ];
-    const rvLook: [number, number, number] = [hx - fwdX * 2.2, 1.26 + hy * 0.60, hz - fwdZ * 2.2];
+    const rvLook: [number, number, number] = [hx - fwdX * 2.0, 1.24 + hy * 0.60 - rollDip, hz - fwdZ * 2.0];
 
     // 6) Iconic Drum Dais climax & Freeze Frame two-shot (with gentle push-in during Freeze Frame!)
     const pushU = t > FREEZE_T_START ? smooth((t - FREEZE_T_START) / (FREEZE_T_END - FREEZE_T_START)) : 0;
@@ -1161,6 +1169,7 @@ export class BaimenSetpiece {
     this.overtopCurtain.group.visible = false;
     this.floodWave.group.visible = false;
     this.flotsamBatch.mesh.visible = false;
+    this.chaseHazardBatch.mesh.visible = false;
     this.towerDarkMask.mesh.visible = false;
     this.flybyPosts.mesh.visible = false;
     this.waterSplash.clear();
@@ -1682,51 +1691,278 @@ export class BaimenSetpiece {
     return EXTERIOR_P2_Y;
   }
 
-  /** Step 1: scale existing East -> West flood wave across the 23.45s timeline (Step 2 rewrites full perimeter chasing + dual convergence!). */
-  private evalFloodWaveParams(t: number, heroX: number) {
-    if (t < WAVE_T_START || t > WAVE_T_END + 0.25) {
-      return { frontX: 19.5, crestH: 0.6, tailH: 0.2, splitOpen: 0, splitCloseU: 0, opacity: 0 };
+  /** Render all tangible 3D voxel chase hazards along the 23.45s perimeter loop in 1 single draw call! */
+  private updateChaseHazards(t: number) {
+    const b = this.chaseHazardBatch;
+    b.reset();
+
+    // 1) Giant Millstone Ice Boulder (1.60..4.10s): hurtles from shattered NE Ice-Dam -> slams at (16.3, -1.6) at t=2.65s!
+    if (t >= 1.60 && t <= 4.10) {
+      let bx: number, by: number, bz: number, yaw = 0, roll = 0, pitch = 0;
+      if (t < 2.65) {
+        const u = clamp01((t - 1.60) / 1.05);
+        bx = lerp(DAM_POS.x, 16.4, u);
+        bz = lerp(DAM_POS.z + 1.5, -1.5, u);
+        by = 0.55 + Math.sin(u * Math.PI) * 3.4;
+        yaw = u * 2.8; roll = u * 4.2; pitch = u * 3.6;
+      } else {
+        const u = clamp01((t - 2.65) / 1.45);
+        bx = lerp(16.4, 17.6, u);
+        bz = lerp(-1.5, 0.8, u);
+        by = 0.44 + Math.max(0, Math.sin(u * Math.PI * 2.5) * 0.25 * (1 - u));
+        yaw = 2.8 + u * 1.4; roll = 4.2 + u * 1.6; pitch = 3.6 + u * 1.2;
+      }
+      // Layered translucent-tone ice millstone block (core + frost cap + jagged side chunk)
+      b.pushTilted(bx, by, bz, 0.56, 0.42, 0.54, yaw, roll, pitch, 0x6cb8d4, 0xdcf8ff, 0x265c74);
+      b.pushTilted(bx + 0.14, by + 0.18, bz - 0.10, 0.36, 0.26, 0.34, yaw + 0.5, roll, pitch, 0x9ce2f6, 0xf2feff, 0x4288a4);
     }
-    let frontX: number;
-    let crestH: number;
-    let tailH: number;
-    if (t < 5.45) {
-      // Keep wave strictly behind the NE dam lip until Liu Bai rounds the NE corner!
-      frontX = 18.6;
-      crestH = 0.84;
-      tailH = 0.21;
-    } else if (t < 11.85) {
-      frontX = Math.max(heroX + 4.4, -10.0);
-      crestH = 1.40;
-      tailH = 0.35;
-    } else if (t < 19.60) {
-      const u = smooth((t - 11.85) / (19.60 - 11.85));
-      frontX = lerp(6.0, 0.25, u);
-      crestH = lerp(1.35, 1.89, u);
-      tailH = 0.40;
+
+    // 2) Three Heaving Wet Floor Brick Slabs on East Parapet (3.15..4.95s): tilt up just before her 3-step tap-hop!
+    if (t >= 3.15 && t <= 4.95) {
+      const slabs: ReadonlyArray<readonly [number, number, number, number]> = [
+        [16.4, -6.2, 3.65, 0.32],
+        [16.5, -8.3, 3.98, -0.28],
+        [16.4, -10.5, 4.30, 0.34],
+      ];
+      for (const [sx, sz, tHit, tiltDir] of slabs) {
+        const rise = smooth((t - (tHit - 0.50)) / 0.35);
+        const dip = t >= tHit ? Math.sin(clamp01((t - tHit) / 0.24) * Math.PI) * -0.14 : 0;
+        const fade = t > tHit + 0.35 ? 1 - smooth((t - (tHit + 0.35)) / 0.35) : 1;
+        if (rise * fade <= 0.02) continue;
+        const sy = 0.16 * rise * fade + dip;
+        b.pushTilted(sx, sy, sz, 0.72, 0.10, 0.62, tiltDir * 0.3, tiltDir * 0.34 * rise, 0.22 * rise, 0x566470, 0x8698a6, 0x2a343e);
+      }
+    }
+
+    // 3) NE Corner Cascading Stepped Water Curtain Arch (4.50..6.20s): hangs directly overhead (y=1.35..2.35m) as she slides under!
+    if (t >= 4.50 && t <= 6.20) {
+      const env = Math.min(smooth((t - 4.50) / 0.32), t > 5.75 ? 1 - smooth((t - 5.75) / 0.45) : 1);
+      if (env > 0.04) {
+        const ax = 13.0, az = -15.3;
+        const pulse = Math.sin(t * 9.5) * 0.06;
+        // Arch ceiling of stepped rushing water columns (high enough y=1.35..2.35 so low slide clears cleanly underneath!)
+        for (let k = -2; k <= 2; k++) {
+          const kx = ax + k * 0.72;
+          const kz = az - Math.abs(k) * 0.16;
+          const archY = 1.62 + (1 - Math.abs(k) * 0.14) * 0.44 + pulse * (k & 1 ? 1 : -1);
+          b.pushTilted(kx, archY, kz, 0.38, 0.24 * env, 0.56, 0.12, 0, 0.28, 0x1e6b8a, 0xc8f2ff, 0x0e3b52);
+          // Bright white foam lip along leading edge of water curtain!
+          b.pushTilted(kx, archY - 0.18, kz + 0.44, 0.34, 0.12 * env, 0.18, 0.12, 0, 0.22, 0xd8f6ff, 0xf8feff, 0x5ab2d0);
+        }
+        // North parapet feeder columns pouring into the arch
+        b.pushTilted(ax - 1.5, 0.95 * env, az - 0.95, 0.46, 0.95 * env, 0.42, 0, 0, 0, 0x185c78, 0x76d2ec, 0x0c344a);
+        b.pushTilted(ax + 1.5, 0.95 * env, az - 0.95, 0.46, 0.95 * env, 0.42, 0, 0, 0, 0x185c78, 0x76d2ec, 0x0c344a);
+      }
+    }
+
+    // 4) Fallen Watchtower Timber Crossbeam (7.15..8.95s): topples onto (0.2, -6.0) at y=0.68m for her one-hand vault (7.75..8.35s)!
+    if (t >= 7.15 && t <= 8.95) {
+      const fallU = smooth((t - 7.15) / 0.42);
+      const outU = t > 8.55 ? 1 - smooth((t - 8.55) / 0.40) : 1;
+      const by = lerp(2.8, 0.68, fallU) - (1 - outU) * 0.8;
+      const pitch = lerp(-0.55, 0.08, fallU);
+      // Heavy charred timber beam + iron strap bands + frost dusting!
+      b.pushTilted(0.2, by, -6.0, 0.22, 0.22, 1.85, 0.18, 0.06, pitch, 0x423026, 0x9ab0be, 0x201612);
+      b.pushTilted(0.2, by, -6.0 - 0.72, 0.25, 0.25, 0.10, 0.18, 0.06, pitch, 0x283038, 0x444e58, 0x14181e);
+      b.pushTilted(0.2, by, -6.0 + 0.72, 0.25, 0.25, 0.10, 0.18, 0.06, pitch, 0x283038, 0x444e58, 0x14181e);
+      // Support masonry rubble prop at both ends
+      b.pushTilted(0.0, 0.26 * outU, -7.4, 0.34, 0.26 * outU, 0.32, 0.2, 0, 0, 0x586672, 0x8696a4, 0x2a343e);
+      b.pushTilted(0.4, 0.26 * outU, -4.6, 0.34, 0.26 * outU, 0.32, -0.2, 0, 0, 0x586672, 0x8696a4, 0x2a343e);
+    }
+
+    // 5) Swinging Splintered Watchtower Eave Spar (9.15..10.80s): hangs across (-7.8, -5.8) at y=1.34m -> she ducks underneath!
+    if (t >= 9.15 && t <= 10.80) {
+      const inU = smooth((t - 9.15) / 0.36);
+      const sway = Math.sin((t - 9.15) * 4.8) * 0.10;
+      const sy = lerp(3.0, 1.38, inU);
+      b.pushTilted(-7.8, sy, -5.8, 0.18, 0.16, 1.95, 0.15, sway, 0.06, 0x4a3428, 0x9eb2c0, 0x241812);
+      // Crimson torn pennant flapping off the spar
+      b.pushTilted(-7.9, sy - 0.18, -6.6, 0.05, 0.22, 0.55, 0.15 + sway * 1.4, sway * 1.6, 0.1, 0x8a201c, 0xa82c26, 0x420e0c);
+    }
+
+    // 6) NW Corner Breach Rising Cyan-White Ice Floe (10.20..12.85s) at (-14.8, -16.2): dips -0.24m when she rebounds off at t=11.35s!
+    if (t >= 10.20 && t <= 12.85) {
+      const rise = smooth((t - 10.20) / 0.48);
+      const dip = t >= 11.35 ? -0.26 * Math.exp(-(t - 11.35) * 5.0) * Math.cos((t - 11.35) * 14.0) : 0;
+      const fy = lerp(-0.90, 0.06, rise) + dip;
+      const bob = Math.sin(t * 4.2) * 0.03;
+      b.pushTilted(-14.8, fy + bob, -16.2, 1.15, 0.16, 1.15, 0.18, dip * 0.4, -dip * 0.3, 0x86cde4, 0xecfbff, 0x265c74);
+      b.pushTilted(-14.6, fy + bob + 0.14, -16.0, 0.78, 0.08, 0.72, 0.18, dip * 0.4, -dip * 0.3, 0xc8f2ff, 0xf6feff, 0x5ca4be);
+    }
+
+    // 7) Twin Upheaved West Stone Slabs (13.35..15.10s) on West Rampart (-16.1, 0.8): narrow slot -> she threads cleanly between them!
+    if (t >= 13.35 && t <= 15.10) {
+      const upU = smooth((t - 13.35) / 0.38);
+      const outU = t > 14.65 ? 1 - smooth((t - 14.65) / 0.45) : 1;
+      const k = upU * outU;
+      if (k > 0.03) {
+        b.pushTilted(-17.3, 0.50 * k, 0.8, 0.14, 0.62 * k, 0.56, 0.10, -0.34 * k, 0.08, 0x586672, 0x8ea0ae, 0x2a343e);
+        b.pushTilted(-14.9, 0.50 * k, 0.8, 0.14, 0.62 * k, 0.56, -0.10, 0.34 * k, -0.08, 0x586672, 0x8ea0ae, 0x2a343e);
+      }
+    }
+
+    // 8) SW Low Tumbled Timber/Stone Lip (14.65..16.30s) at (-16.6, 5.2): she vaults & half-rolls over it straight back into sprint!
+    if (t >= 14.65 && t <= 16.30) {
+      const k = Math.min(smooth((t - 14.65) / 0.30), t > 15.85 ? 1 - smooth((t - 15.85) / 0.45) : 1);
+      if (k > 0.03) {
+        b.pushTilted(-16.6, 0.30 * k, 5.2, 1.45, 0.24 * k, 0.26, -0.22, 0.06, 0.14, 0x4e3c2e, 0x8698a6, 0x221a14);
+      }
+    }
+
+    // 9) Two Bobbing Drifting Brick Rafts onto Central Drum Dais (17.00..19.50s): (2.2, 6.0) & (0.0, 3.6) — each visibly dips on boot contact!
+    if (t >= 17.00 && t <= 19.50) {
+      const rafts: ReadonlyArray<readonly [number, number, number]> = [
+        [2.2, 6.0, 17.95],
+        [0.0, 3.6, 18.50],
+      ];
+      for (const [rx, rz, tStep] of rafts) {
+        const rise = smooth((t - 17.00) / 0.45);
+        const dip = t >= tStep ? -0.24 * Math.exp(-(t - tStep) * 5.2) * Math.cos((t - tStep) * 14.0) : 0;
+        const fade = t > 19.05 ? 1 - smooth((t - 19.05) / 0.45) : 1;
+        if (rise * fade <= 0.03) continue;
+        const ry = lerp(-0.55, 0.08, rise) + dip + Math.sin(t * 4.5 + rx) * 0.03;
+        b.pushTilted(rx, ry, rz, 0.88, 0.12, 0.82, 0.26, dip * 0.45, -dip * 0.35, 0x5c6c78, 0x8fa2b0, 0x2c3640);
+        b.pushTilted(rx + 0.12, ry + 0.08, rz - 0.08, 0.56, 0.06, 0.52, 0.26, dip * 0.45, -dip * 0.35, 0x768896, 0xb8cad8, 0x3a4650);
+      }
+    }
+
+    b.commit();
+  }
+
+  /**
+   * Compute multi-directional chasing + converging perimeter flood wave state!
+   *   - Primary stepped wave head pursues Liu Bai 4.2..6.5m behind her heels along EVERY leg of the perimeter!
+   *   - Secondary converging wave wraps from East/South during West & South sweep -> both collide into a 2.0m wall at Drum Dais!
+   *   - Beat 4 splits central corridor while flanking streams keep stepped water visibly flowing past BOTH sides of Drum Dais in Freeze Frame!
+   */
+  private evalFloodWaveParams(t: number, hr: RouteSample) {
+    if (t < WAVE_T_START || t > WAVE_T_END + 0.25) {
+      return {
+        frontX: 19.5, crestH: 0.6, tailH: 0.2, splitOpen: 0, splitCloseU: 0, opacity: 0,
+        chaseFronts: [] as FloodChaseFront[], chaseBounds: [-20, -18, 20, 18] as readonly [number, number, number, number], flankStream: 0,
+      };
+    }
+
+    const fronts: FloodChaseFront[] = [];
+    let flankStream = 0;
+
+    if (t < 18.60) {
+      // 1) Primary chasing flood wave: tracks our exact spline 5.5m BEHIND Liu Bai so it is ALWAYS visibly chasing without blocking lens!
+      const lagDist = t < 5.05 ? lerp(12.0, 5.8, smooth((t - WAVE_T_START) / (5.05 - WAVE_T_START))) : 5.5;
+      if (t < 4.95) {
+        // East leg: water blasts southward & westward out of shattered NE Ice-Dam right behind/beside her east run!
+        const u = smooth((t - WAVE_T_START) / (4.95 - WAVE_T_START));
+        fronts.push({
+          x: lerp(15.2, 13.6, u),
+          z: lerp(-15.5, -13.2, u),
+          dirX: -0.45,
+          dirZ: 0.89,
+          halfWidth: 6.5,
+          tailLen: 8.5,
+          crestH: lerp(0.84, 1.33, u),
+          tailH: 0.32,
+        });
+      } else {
+        const behindS = Math.max(0, hr.dist - lagDist);
+        const spB = sampleSplineAtS(behindS);
+        const dx = Math.sin(spB.yaw);
+        const dz = Math.cos(spB.yaw);
+        fronts.push({
+          x: spB.x,
+          z: spB.z,
+          dirX: dx,
+          dirZ: dz,
+          halfWidth: 7.4,
+          tailLen: 11.5,
+          crestH: t < 11.85 ? 1.47 : 1.54,
+          tailH: 0.38,
+        });
+      }
+
+      // 2) Secondary converging flood head (wraps from East/South during West & South sweep 12.6..18.6s, staying clear of reverse camera lens!)
+      if (t >= 12.60) {
+        const u2 = smooth((t - 12.60) / (18.60 - 12.60));
+        const cx = lerp(16.0, 6.4, u2);
+        const cz = lerp(2.5, 4.2, Math.sin(u2 * Math.PI * 0.7)) - u2 * 2.6;
+        fronts.push({
+          x: cx,
+          z: cz,
+          dirX: -0.92,
+          dirZ: -0.39,
+          halfWidth: 6.8,
+          tailLen: 10.5,
+          crestH: lerp(1.05, 1.68, u2),
+          tailH: 0.35,
+        });
+      }
     } else {
-      const u = smooth((t - 19.60) / (WAVE_T_END - 19.60));
-      frontX = lerp(0.25, -1.6, u);
-      crestH = lerp(1.89, 0.63, u);
-      tailH = lerp(0.42, 0.14, u);
+      // 3) Climax Convergence (18.60..22.35s): BOTH wave heads collide right in front of Central Drum Dais -> split -> flanking streams in Freeze Frame!
+      const convU = smooth((t - 18.60) / 1.00);
+      const drainU = t > 20.60 ? smooth((t - 20.60) / 1.75) : 0;
+      const wallH = lerp(1.54, 1.96, convU) * (1 - drainU * 0.58);
+      // East converging wall surging west toward Drum Dais
+      fronts.push({
+        x: lerp(5.2, 0.20, convU) - drainU * 1.4,
+        z: 1.25,
+        dirX: -1.0,
+        dirZ: 0.0,
+        halfWidth: 8.6,
+        tailLen: 12.5,
+        crestH: wallH,
+        tailH: 0.42 * (1 - drainU * 0.5),
+      });
+      // North-West converging surge closing from north/west flank into Drum Dais!
+      fronts.push({
+        x: lerp(-8.8, -4.6, convU),
+        z: lerp(-7.8, -2.6, convU),
+        dirX: 0.42,
+        dirZ: 0.91,
+        halfWidth: 7.6,
+        tailLen: 10.5,
+        crestH: wallH * 0.86,
+        tailH: 0.35 * (1 - drainU * 0.5),
+      });
+      // Twin flanking streams stay visibly flowing past BOTH left & right sides of Drum Dais right through Freeze Frame!
+      flankStream = t >= 19.55
+        ? Math.min(smooth((t - 19.55) / 0.35), t > 22.15 ? 1 - smooth((t - 22.15) / 0.35) : 1.0)
+        : 0;
+    }
+
+    // Tight dynamic sampling bounds centered on active wave fronts + hero (keeps vertex/quad count lean on all 3 tiers!)
+    let bx0 = hr.x - 13, bx1 = hr.x + 13, bz0 = hr.z - 13, bz1 = hr.z + 13;
+    if (t >= 18.50) {
+      bx0 = -13.6; bx1 = 13.6; bz0 = -8.4; bz1 = 6.6;
+    } else {
+      bx0 = Math.max(-20.0, bx0); bx1 = Math.min(19.6, bx1);
+      bz0 = Math.max(-18.0, bz0); bz1 = Math.min(17.6, bz1);
     }
 
     let splitOpen = 0;
     let splitCloseU = 0;
     const splitScale = this.choreo.outcomes.beat4Hit === false ? 0.35 : 1.0;
-    if (t >= 19.60 && t <= 22.20) {
+    if (t >= 19.60 && t <= 22.45) {
       if (t < 19.90) {
         splitOpen = smooth((t - 19.60) / 0.30) * splitScale;
         splitCloseU = 0;
       } else {
         splitOpen = splitScale;
-        splitCloseU = smooth((t - 19.90) / 2.20);
+        splitCloseU = smooth((t - 19.90) / 2.40) * 0.65; // keeps central Drum Dais cleanly parted through Freeze Frame!
       }
     }
 
     const fadeIn = smooth((t - WAVE_T_START) / 0.25);
-    const fadeOut = t > 21.85 ? 1.0 - smooth((t - 21.85) / 0.60) : 1.0;
-    return { frontX, crestH, tailH, splitOpen, splitCloseU, opacity: Math.min(fadeIn, fadeOut) * 0.94 };
+    const fadeOut = t > 22.10 ? 1.0 - smooth((t - 22.10) / 0.40) : 1.0;
+    return {
+      frontX: 0.25,
+      crestH: 1.89,
+      tailH: 0.42,
+      splitOpen,
+      splitCloseU,
+      opacity: Math.min(fadeIn, fadeOut) * 0.94,
+      chaseFronts: fronts,
+      chaseBounds: [bx0, bz0, bx1, bz1] as readonly [number, number, number, number],
+      flankStream,
+    };
   }
 
   private updateShiftVisuals(t: number, dt: number) {
@@ -1752,6 +1988,8 @@ export class BaimenSetpiece {
 
     // Show slim foreground speed-flyby posts strictly during the North side-tracking leg (5.95..10.65s)
     this.flybyPosts.mesh.visible = t >= 5.95 && t <= 10.65;
+    // Update all tangible 3D voxel chase hazards (ice boulder, heaving slabs, NE water arch, crossbeam, eave spar, NW floe, twin West slabs, Dais rafts!)
+    this.updateChaseHazards(t);
 
     // Step full CineActing choreography for Liu Bai & Feng Han
     this.choreo.update(
@@ -1802,11 +2040,14 @@ export class BaimenSetpiece {
       shake(0.42 * TUNE.shake);
     }
 
-    // 3) Overtop waterfall curtain pouring sequentially East -> West over North battlements!
-    if (t >= 4.50 && t <= 21.10) {
-      const activeWestX = lerp(19.0, -21.0, smooth((t - 4.50) / 8.50));
-      const inK = smooth((t - 4.50) / 0.35);
-      const outK = t > 20.40 ? 1.0 - smooth((t - 20.40) / 0.70) : 1.0;
+    // 3) Overtop waterfall curtain pouring domino-style East -> West right behind Liu Bai along North battlements!
+    if (t >= 4.45 && t <= 21.80) {
+      // Domino progression chases right behind her heels along the North parapet (4.45..11.4s -> +18.5 to -20.5)
+      const activeWestX = t < 11.40
+        ? Math.max(-21.0, Math.min(19.0, lerp(18.5, -20.5, smooth((t - 4.45) / 6.95))))
+        : -21.0;
+      const inK = smooth((t - 4.45) / 0.32);
+      const outK = t > 21.10 ? 1.0 - smooth((t - 21.10) / 0.70) : 1.0;
       const op = Math.min(inK, outK) * 0.95;
       this.overtopCurtain.update(Math.max(dt, 0.016), activeWestX, op);
       if (!this.overtopShown) {
@@ -1822,9 +2063,9 @@ export class BaimenSetpiece {
       this.overtopCurtain.update(0, 25.0, 0);
     }
 
-    // 4) Stepped heightfield flood wave + slab washout + drifting bricks
+    // 4) Multi-front stepped heightfield chasing & converging flood waves + slab washout + drifting bricks
     if (!this.slabsStarted && t >= 1.75) this.beginWaveSlabHeave();
-    const wp = this.evalFloodWaveParams(t, hr.x);
+    const wp = this.evalFloodWaveParams(t, hr);
     this.floodWave.update(Math.max(dt, 0.016), {
       frontX: wp.frontX,
       eastX: 19.6,
@@ -1834,16 +2075,22 @@ export class BaimenSetpiece {
       splitX: -2.05,
       splitOpen: wp.splitOpen,
       splitCloseU: wp.splitCloseU,
-      splitHalfW: 0.72,
+      splitHalfW: 0.78,
       opacity: wp.opacity,
+      chaseFronts: wp.chaseFronts,
+      chaseBounds: wp.chaseBounds,
+      flankStream: wp.flankStream,
     });
-    this.updateFlotsam(Math.max(dt, 0.016), wp.frontX, wp.opacity, wp.splitOpen, 1.35);
+    this.updateFlotsam(Math.max(dt, 0.016), wp.chaseFronts[0]?.x ?? wp.frontX, wp.opacity, wp.splitOpen, 1.35);
 
-    if (wp.opacity > 0.15) {
+    if (wp.opacity > 0.15 && wp.chaseFronts.length > 0) {
       this.waveSprayT -= dt;
       if (this.waveSprayT <= 0) {
-        this.waveSprayT = 0.26;
-        this.emitWaveFrontSpray(wp.frontX, wp.crestH);
+        this.waveSprayT = 0.24;
+        const cf = wp.chaseFronts[0];
+        this.waterSplash.emitSplash(V3(cf.x, Math.max(0.28, cf.crestH * 0.55), cf.z), {
+          count: 3, speed: 2.4, up: 2.8, spread: 1.1, waterY: 0.04, dirX: cf.dirX * 2.2, dirZ: cf.dirZ * 2.2,
+        });
       }
     }
 
@@ -1948,6 +2195,7 @@ export class BaimenSetpiece {
         this.overtopCurtain.group.visible = false;
         this.floodWave.group.visible = false;
         this.flotsamBatch.mesh.visible = false;
+        this.chaseHazardBatch.mesh.visible = false;
         this.towerDarkMask.mesh.visible = false;
         this.flybyPosts.mesh.visible = false;
         this.waterSplash.clear();
@@ -2157,6 +2405,7 @@ export class BaimenSetpiece {
     this.iceFx.dispose();
     this.choreo.dispose();
     this.flotsamBatch.dispose();
+    this.chaseHazardBatch.dispose();
     this.towerDarkMask.dispose();
     this.flybyPosts.dispose();
     this.host.setHeroScriptPose?.(null);

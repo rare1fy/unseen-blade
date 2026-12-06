@@ -1604,3 +1604,644 @@ export const CHASE_SKID_TURN_TRACK: CineTrack = {
     },
   ],
 };
+
+/** Sharp mid-sprint sidestep LEFT (leaning away from right-side ice boulder / needles without losing forward speed). */
+export const CHASE_SIDESTEP_L_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.024, head: -0.02, armL: 0.036, armR: 0.04, foreL: 0.058, foreR: 0.064 },
+  keys: [
+    {
+      t: 0.0, // Anticipation: right foot plants hard outside to push body left
+      pose: {
+        ground: { hipDrop: 0.30, hipX: -0.06, hipZ: 0.10, footLZ: 0.34, footRZ: -0.34, toeR: 0.42 },
+        rot: {
+          hips: [0.22, -0.14, 0.14], spine: [0.28, 0.10, 0.12], chest: [0.24, 0.14, 0.10], head: [-0.20, -0.22, -0.08],
+          armL: [-0.35, 0.18, 0.38], foreL: [-1.10, 0, 0],
+          armR: [0.85, -0.22, -0.30], foreR: [-0.34, 0, 0],
+        },
+        bladeAim: [-0.88, -0.22, 0.12],
+      },
+    },
+    {
+      t: 0.38, // Peak lateral cut left: torso turns slim/sideways to slip cleanly past hazard!
+      pose: {
+        bodyRot: [0.06, 0.18, 0.28],
+        ground: { hipDrop: 0.32, hipX: 0.14, hipZ: 0.14, footLZ: 0.44, footRZ: -0.26, liftR: 0.24, toeL: 0.28 },
+        rot: {
+          hips: [0.24, 0.38, 0.18], spine: [0.30, 0.32, 0.14], chest: [0.24, 0.36, 0.12], head: [-0.22, -0.44, -0.16],
+          armL: [0.52, 0.24, 0.46], foreL: [-1.24, 0, 0],
+          armR: [0.98, -0.36, -0.42], foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.94, -0.42, 0.20],
+      },
+    },
+    {
+      t: 0.72, // Left foot catches weight & drives straight back onto sprint vector
+      pose: {
+        bodyRot: [0.04, 0.06, 0.10],
+        ground: { hipDrop: 0.26, hipX: 0.06, hipZ: 0.14, footLZ: -0.36, footRZ: 0.44, liftL: 0.18, toeL: 0.46 },
+        rot: {
+          hips: [0.24, 0.14, 0.06], spine: [0.32, -0.08, 0.04], chest: [0.26, -0.10, 0.02], head: [-0.24, -0.08, -0.04],
+          armL: [0.68, 0.18, 0.32], foreL: [-1.18, 0, 0],
+          armR: [0.80, -0.24, -0.30], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.86, -0.26, 0.12],
+      },
+    },
+    {
+      t: 1.0, // Seamless return into CHASE_SPRINT_TRACK
+      pose: {
+        ground: { hipDrop: 0.26, hipZ: 0.14, footLZ: 0.46, footRZ: -0.42, liftL: 0.04, liftR: 0.20, toeR: 0.48 },
+        rot: {
+          hips: [0.24, -0.20, 0.04], spine: [0.32, 0.14, -0.03], chest: [0.26, 0.18, -0.03], head: [-0.26, -0.04, 0],
+          armL: [-0.58, 0.16, 0.28], foreL: [-1.14, 0, 0],
+          armR: [0.94, -0.20, -0.28], foreR: [-0.30, 0, 0],
+        },
+        bladeAim: [-0.94, -0.20, 0.10],
+      },
+    },
+  ],
+};
+
+/** Sharp mid-sprint sidestep RIGHT (mirror evasion dodging left-side needles or debris). */
+export const CHASE_SIDESTEP_R_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.024, head: -0.02, armL: 0.04, armR: 0.036, foreL: 0.064, foreR: 0.058 },
+  keys: [
+    {
+      t: 0.0, // Anticipation: left foot plants outside to cut right
+      pose: {
+        ground: { hipDrop: 0.30, hipX: 0.06, hipZ: 0.10, footLZ: -0.34, footRZ: 0.34, toeL: 0.42 },
+        rot: {
+          hips: [0.22, 0.14, -0.14], spine: [0.28, -0.10, -0.12], chest: [0.24, -0.14, -0.10], head: [-0.20, 0.22, 0.08],
+          armL: [0.58, 0.20, 0.34], foreL: [-1.16, 0, 0],
+          armR: [0.76, -0.22, -0.32], foreR: [-0.38, 0, 0],
+        },
+        bladeAim: [-0.84, -0.28, 0.10],
+      },
+    },
+    {
+      t: 0.38, // Peak lateral cut right: slim shoulder profile slipping right!
+      pose: {
+        bodyRot: [0.06, -0.18, -0.28],
+        ground: { hipDrop: 0.32, hipX: -0.14, hipZ: 0.14, footLZ: -0.26, footRZ: 0.44, liftL: 0.24, toeR: 0.28 },
+        rot: {
+          hips: [0.24, -0.38, -0.18], spine: [0.30, -0.32, -0.14], chest: [0.24, -0.36, -0.12], head: [-0.22, 0.44, 0.16],
+          armL: [-0.52, 0.28, 0.48], foreL: [-1.04, 0, 0],
+          armR: [0.92, -0.14, -0.34], foreR: [-0.32, 0, 0],
+        },
+        bladeAim: [-0.90, -0.12, 0.08],
+      },
+    },
+    {
+      t: 0.72, // Right foot absorbs & drives back onto sprint line
+      pose: {
+        bodyRot: [0.04, -0.06, -0.10],
+        ground: { hipDrop: 0.26, hipX: -0.06, hipZ: 0.14, footLZ: 0.44, footRZ: -0.36, liftR: 0.18, toeR: 0.46 },
+        rot: {
+          hips: [0.24, -0.14, -0.06], spine: [0.32, 0.08, -0.04], chest: [0.26, 0.10, -0.02], head: [-0.24, 0.08, 0.04],
+          armL: [-0.46, 0.16, 0.30], foreL: [-1.14, 0, 0],
+          armR: [0.92, -0.20, -0.28], foreR: [-0.30, 0, 0],
+        },
+        bladeAim: [-0.92, -0.22, 0.10],
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        ground: { hipDrop: 0.26, hipZ: 0.14, footLZ: -0.42, footRZ: 0.46, liftL: 0.20, liftR: 0.04, toeL: 0.48 },
+        rot: {
+          hips: [0.24, 0.20, -0.04], spine: [0.32, -0.14, 0.03], chest: [0.26, -0.18, 0.03], head: [-0.26, 0.04, 0],
+          armL: [0.76, 0.18, 0.30], foreL: [-1.20, 0, 0],
+          armR: [0.78, -0.24, -0.28], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.84, -0.28, 0.12],
+      },
+    },
+  ],
+};
+
+/** Streamlined low-head duck sprint underneath swinging watchtower spar / overhead ice spray. */
+export const CHASE_DUCK_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.02, head: -0.015, armL: 0.035, armR: 0.038, foreL: 0.055, foreR: 0.06 },
+  keys: [
+    {
+      t: 0.0, // Quick drop preparation
+      pose: {
+        ground: { hipDrop: 0.32, hipZ: 0.14, footLZ: 0.42, footRZ: -0.38, toeR: 0.42 },
+        rot: {
+          hips: [0.32, -0.18, 0], spine: [0.42, 0.12, 0], chest: [0.36, 0.14, 0], head: [-0.34, 0, 0],
+          armL: [-0.38, 0.18, 0.34], foreL: [-1.18, 0, 0],
+          armR: [0.96, -0.22, -0.32], foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.98, -0.18, 0.08],
+      },
+    },
+    {
+      t: 0.36, // Lowest streamlined horizontal dash underneath overhead spar!
+      pose: {
+        ground: { hipDrop: 0.44, hipZ: 0.20, footLZ: -0.44, footRZ: 0.48, liftL: 0.18, toeL: 0.52 },
+        rot: {
+          hips: [0.44, 0.20, -0.04], spine: [0.56, -0.14, 0.03], chest: [0.48, -0.16, 0.03], head: [-0.46, 0.06, 0],
+          armL: [0.82, 0.22, 0.38], foreL: [-1.22, 0, 0],
+          armR: [1.14, -0.26, -0.36], foreR: [-0.20, 0, 0],
+        },
+        bladeAim: [-1.12, -0.16, 0.06],
+      },
+    },
+    {
+      t: 0.72, // Driving out low with next full stride
+      pose: {
+        ground: { hipDrop: 0.38, hipZ: 0.18, footLZ: 0.48, footRZ: -0.44, liftR: 0.20, toeR: 0.54 },
+        rot: {
+          hips: [0.38, -0.22, 0.04], spine: [0.48, 0.16, -0.03], chest: [0.40, 0.18, -0.03], head: [-0.40, -0.04, 0],
+          armL: [-0.58, 0.18, 0.34], foreL: [-1.16, 0, 0],
+          armR: [1.06, -0.24, -0.32], foreR: [-0.24, 0, 0],
+        },
+        bladeAim: [-1.04, -0.18, 0.08],
+      },
+    },
+    {
+      t: 1.0, // Rising cleanly back to athletic sprint height
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.14, footLZ: -0.44, footRZ: 0.48, liftL: 0.20, toeL: 0.50 },
+        rot: {
+          hips: [0.26, 0.22, -0.04], spine: [0.34, -0.16, 0.03], chest: [0.28, -0.20, 0.03], head: [-0.28, 0.04, 0],
+          armL: [0.80, 0.18, 0.30], foreL: [-1.22, 0, 0],
+          armR: [0.82, -0.22, -0.28], foreR: [-0.34, 0, 0],
+        },
+        bladeAim: [-0.86, -0.26, 0.12],
+      },
+    },
+  ],
+};
+
+/** Low ground-skimming power slide underneath cascading NE water curtain + explosive pop-up straight into sprint! */
+export const CHASE_SLIDE_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.025, head: 0.015, armL: 0.04, armR: 0.045, foreL: 0.065, foreR: 0.07 },
+  keys: [
+    {
+      t: 0.0, // Anticipation: deep forward plunge initiating slide
+      pose: {
+        ground: { hipDrop: 0.38, hipZ: 0.10, footLZ: 0.36, footRZ: -0.34, toeR: 0.45 },
+        rot: {
+          hips: [0.22, -0.16, 0], spine: [0.26, 0.10, 0], chest: [0.20, 0.12, 0], head: [-0.22, 0, 0],
+          armL: [-0.32, 0.22, 0.38], foreL: [-0.95, 0, 0],
+          armR: [0.88, -0.26, -0.32], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.88, -0.24, 0.12],
+      },
+    },
+    {
+      t: 0.22, // Drop low onto right bent knee & left extended front boot, leaning back under water arch!
+      pose: {
+        bodyPos: [0, -0.44, 0.06],
+        bodyRot: [-0.52, -0.26, -0.14],
+        hipOff: [0, -0.06, 0],
+        rot: {
+          hips: [-0.14, -0.24, -0.08], spine: [-0.16, 0.18, 0.08], chest: [-0.12, 0.22, 0.06], head: [0.46, 0.18, 0.08],
+          legL: [-0.96, 0, 0.10], shinL: [0.24, 0, 0], footL: [0.42, 0, 0],
+          legR: [-0.24, 0, -0.28], shinR: [1.72, 0, 0], footR: [0.34, 0, 0],
+          armL: [0.48, 0.36, 0.68], foreL: [-0.35, 0, 0], // left hand skimming wet bricks for balance!
+          armR: [0.72, -0.46, -0.58], foreR: [-0.32, 0, 0], // blade swept low behind right flank!
+        },
+        bladeAim: [-0.45, -1.25, 0.28],
+      },
+    },
+    {
+      t: 0.64, // Sustained slide gliding under arch — body evolves forward preparing to pop up!
+      pose: {
+        bodyPos: [0, -0.40, 0.10],
+        bodyRot: [-0.36, -0.18, -0.08],
+        hipOff: [0, -0.04, 0.02],
+        rot: {
+          hips: [-0.04, -0.18, -0.04], spine: [0.02, 0.12, 0.04], chest: [0.04, 0.16, 0.04], head: [0.28, 0.10, 0.04],
+          legL: [-1.14, 0, 0.08], shinL: [0.88, 0, 0], footL: [0.16, 0, 0],
+          legR: [0.18, 0, -0.18], shinR: [1.38, 0, 0], footR: [0.44, 0, 0],
+          armL: [-0.22, 0.24, 0.56], foreL: [-0.74, 0, 0],
+          armR: [0.86, -0.34, -0.46], foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.74, -0.82, 0.18],
+      },
+    },
+    {
+      t: 0.84, // Pop-up drive: front foot digs in, hips surge straight up into sprint!
+      pose: {
+        ground: { hipDrop: 0.34, hipZ: 0.18, footLZ: 0.44, footRZ: -0.42, liftR: 0.16, toeR: 0.54 },
+        rot: {
+          hips: [0.30, -0.22, 0.04], spine: [0.38, 0.16, -0.03], chest: [0.32, 0.18, -0.03], head: [-0.32, -0.04, 0],
+          armL: [-0.60, 0.18, 0.32], foreL: [-1.10, 0, 0],
+          armR: [1.02, -0.24, -0.30], foreR: [-0.26, 0, 0],
+        },
+        bladeAim: [-0.98, -0.20, 0.10],
+      },
+    },
+    {
+      t: 1.0, // Seamless sprint cadence
+      pose: {
+        ground: { hipDrop: 0.26, hipZ: 0.14, footLZ: -0.44, footRZ: 0.48, liftL: 0.20, toeL: 0.52 },
+        rot: {
+          hips: [0.26, 0.22, -0.04], spine: [0.34, -0.16, 0.03], chest: [0.28, -0.20, 0.03], head: [-0.28, 0.04, 0],
+          armL: [0.80, 0.18, 0.30], foreL: [-1.22, 0, 0],
+          armR: [0.78, -0.24, -0.28], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.84, -0.26, 0.12],
+      },
+    },
+  ],
+};
+
+/** Rapid 3-step high-knee tap-hop across buckling tilted stone slabs (3 distinct light-footed bounds!). */
+export const CHASE_SLAB_HOP_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.02, head: 0.03, armL: 0.035, armR: 0.04, foreL: 0.055, foreR: 0.06 },
+  keys: [
+    {
+      t: 0.0, // Step 1 tap-off left foot
+      pose: {
+        ground: { hipDrop: 0.26, hipZ: 0.12, footLZ: 0.36, footRZ: -0.34, toeL: 0.36 },
+        rot: {
+          hips: [0.20, -0.16, 0.06], spine: [0.26, 0.12, -0.04], chest: [0.22, 0.14, -0.04], head: [-0.20, 0, 0],
+          armL: [-0.52, 0.20, 0.42], foreL: [-1.04, 0, 0],
+          armR: [0.84, -0.22, -0.36], foreR: [-0.34, 0, 0],
+        },
+        bladeAim: [-0.88, -0.22, 0.12],
+      },
+    },
+    {
+      t: 0.20, // Bound 1 apex (high right knee reaching for tilted slab #2)
+      pose: {
+        bodyPos: [0, 0.34, 0],
+        bodyRot: [0.10, 0, -0.08],
+        rot: {
+          hips: [0.12, 0.18, -0.06], spine: [0.18, -0.12, 0.05], chest: [0.16, -0.14, 0.04], head: [-0.14, 0, 0],
+          legL: [0.46, 0, 0.06], shinL: [0.58, 0, 0], footL: [0.48, 0, 0],
+          legR: [-1.06, 0, -0.08], shinR: [1.38, 0, 0], footR: [0.26, 0, 0],
+          armL: [0.58, 0.22, 0.50], foreL: [-1.08, 0, 0],
+          armR: [0.72, -0.28, -0.44], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.80, -0.30, 0.16],
+      },
+    },
+    {
+      t: 0.38, // Slab #2 crisp touch & instant push-off right foot
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.14, footLZ: -0.30, footRZ: 0.38, liftL: 0.22, toeR: 0.40 },
+        rot: {
+          hips: [0.22, 0.20, -0.06], spine: [0.28, -0.14, 0.04], chest: [0.24, -0.16, 0.04], head: [-0.22, 0, 0],
+          armL: [0.76, 0.20, 0.42], foreL: [-1.14, 0, 0],
+          armR: [0.78, -0.24, -0.38], foreR: [-0.34, 0, 0],
+        },
+        bladeAim: [-0.84, -0.26, 0.14],
+      },
+    },
+    {
+      t: 0.58, // Bound 2 apex (high left knee reaching for tilted slab #3)
+      pose: {
+        bodyPos: [0, 0.42, 0],
+        bodyRot: [0.12, 0, 0.08],
+        rot: {
+          hips: [0.12, -0.20, 0.06], spine: [0.18, 0.14, -0.05], chest: [0.16, 0.16, -0.04], head: [-0.16, 0, 0],
+          legL: [-1.12, 0, 0.08], shinL: [1.44, 0, 0], footL: [0.28, 0, 0],
+          legR: [0.48, 0, -0.06], shinR: [0.62, 0, 0], footR: [0.48, 0, 0],
+          armL: [-0.68, 0.24, 0.52], foreL: [-0.94, 0, 0],
+          armR: [0.92, -0.26, -0.44], foreR: [-0.30, 0, 0],
+        },
+        bladeAim: [-0.92, -0.22, 0.14],
+      },
+    },
+    {
+      t: 0.78, // Slab #3 quick toe-tap & final bound off
+      pose: {
+        bodyPos: [0, 0.24, 0],
+        bodyRot: [0.08, 0, -0.04],
+        rot: {
+          hips: [0.16, 0.14, -0.04], spine: [0.22, -0.10, 0.03], chest: [0.18, -0.12, 0.03], head: [-0.18, 0, 0],
+          legL: [0.34, 0, 0.06], shinL: [0.42, 0, 0], footL: [0.36, 0, 0],
+          legR: [-0.86, 0, -0.06], shinR: [1.08, 0, 0], footR: [0.16, 0, 0],
+          armL: [0.42, 0.20, 0.44], foreL: [-1.02, 0, 0],
+          armR: [0.84, -0.24, -0.36], foreR: [-0.32, 0, 0],
+        },
+        bladeAim: [-0.86, -0.26, 0.12],
+      },
+    },
+    {
+      t: 1.0, // Grounded cushioned landing straight back into sprint
+      pose: {
+        ground: { hipDrop: 0.30, hipZ: 0.14, footLZ: 0.44, footRZ: -0.40, liftR: 0.14, toeR: 0.44 },
+        rot: {
+          hips: [0.26, -0.20, 0.04], spine: [0.34, 0.14, -0.03], chest: [0.28, 0.18, -0.03], head: [-0.26, -0.04, 0],
+          armL: [-0.54, 0.16, 0.28], foreL: [-1.14, 0, 0],
+          armR: [0.94, -0.20, -0.28], foreR: [-0.30, 0, 0],
+        },
+        bladeAim: [-0.94, -0.20, 0.10],
+      },
+    },
+  ],
+};
+
+/** Athletic one-hand vault (left hand plants on fallen timber beam, legs whip horizontally over, cushioned landing!). */
+export const CHASE_VAULT_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.022, head: 0.018, armL: 0.015, armR: 0.042, foreL: 0.025, foreR: 0.065 },
+  keys: [
+    {
+      t: 0.0, // Anticipation: crouch gather & reach left palm out toward fallen beam
+      pose: {
+        ground: { hipDrop: 0.34, hipZ: 0.14, footLZ: 0.32, footRZ: -0.32, toeR: 0.46 },
+        rot: {
+          hips: [0.28, -0.14, 0], spine: [0.36, 0.10, 0], chest: [0.30, 0.12, 0], head: [-0.26, 0, 0],
+          armL: [-1.18, 0.14, 0.20], foreL: [-0.22, 0, 0],
+          armR: [0.92, -0.24, -0.34], foreR: [-0.32, 0, 0],
+        },
+        bladeAim: [-0.94, -0.24, 0.10],
+      },
+    },
+    {
+      t: 0.34, // Left palm planted solidly on beam — hips & tucked legs whip horizontally over to right!
+      pose: {
+        bodyPos: [0, 0.86, 0],
+        bodyRot: [0.28, 0.22, -0.62],
+        rot: {
+          hips: [0.16, -0.26, -0.18], spine: [0.22, 0.18, 0.14], chest: [0.18, 0.22, 0.12], head: [-0.26, -0.20, 0.36],
+          legL: [-1.18, 0, 0.14], shinL: [1.56, 0, 0], footL: [0.36, 0, 0],
+          legR: [-0.92, 0, -0.16], shinR: [1.34, 0, 0], footR: [0.34, 0, 0],
+          armL: [-1.42, 0.08, 0.16], foreL: [-0.08, 0, 0], // straight supporting vault arm!
+          armR: [0.76, -0.44, -0.64], foreR: [-0.28, 0, 0], // blade swept cleanly clear!
+        },
+        bladeAim: [-0.66, -0.92, 0.26],
+      },
+    },
+    {
+      t: 0.64, // Push off beam — legs drop down reaching for wet stone ahead
+      pose: {
+        bodyPos: [0, 0.44, 0],
+        bodyRot: [0.14, 0.06, -0.18],
+        rot: {
+          hips: [0.14, -0.08, -0.06], spine: [0.20, 0.06, 0.04], chest: [0.16, 0.08, 0.04], head: [-0.16, -0.04, 0.10],
+          legL: [-0.52, 0, 0.08], shinL: [0.64, 0, 0], footL: [-0.10, 0, 0],
+          legR: [-0.22, 0, -0.08], shinR: [0.46, 0, 0], footR: [0.12, 0, 0],
+          armL: [0.36, 0.20, 0.42], foreL: [-0.74, 0, 0],
+          armR: [0.84, -0.28, -0.38], foreR: [-0.32, 0, 0],
+        },
+        bladeAim: [-0.84, -0.34, 0.14],
+      },
+    },
+    {
+      t: 0.82, // Cushioned knee-bend landing absorption
+      pose: {
+        ground: { hipDrop: 0.36, hipZ: 0.12, footLZ: 0.38, footRZ: -0.30, splayL: 0.10, splayR: -0.10 },
+        rot: {
+          hips: [0.28, -0.12, 0], spine: [0.34, 0.08, 0], chest: [0.28, 0.10, 0], head: [-0.26, 0, 0],
+          armL: [0.46, 0.18, 0.38], foreL: [-1.02, 0, 0],
+          armR: [0.92, -0.22, -0.32], foreR: [-0.32, 0, 0],
+        },
+        bladeAim: [-0.90, -0.26, 0.12],
+      },
+    },
+    {
+      t: 1.0, // Seamless drive back into sprint
+      pose: {
+        ground: { hipDrop: 0.26, hipZ: 0.14, footLZ: -0.44, footRZ: 0.48, liftL: 0.20, toeL: 0.50 },
+        rot: {
+          hips: [0.26, 0.22, -0.04], spine: [0.34, -0.16, 0.03], chest: [0.28, -0.20, 0.03], head: [-0.28, 0.04, 0],
+          armL: [0.78, 0.18, 0.30], foreL: [-1.20, 0, 0],
+          armR: [0.78, -0.24, -0.28], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.84, -0.26, 0.12],
+      },
+    },
+  ],
+};
+
+/** Parapet-kick long leap across breached NW gap (crouch gather -> explosive launch -> continuous mid-air evolution -> landing reach!). */
+export const CHASE_PARAPET_LEAP_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.024, head: 0.036, armL: 0.038, armR: 0.042, foreL: 0.064, foreR: 0.070 },
+  keys: [
+    {
+      t: 0.0, // Deep coil on parapet lip
+      pose: {
+        ground: { hipDrop: 0.38, hipZ: 0.10, footLZ: 0.28, footRZ: -0.28, toeR: 0.42 },
+        rot: {
+          hips: [0.30, 0, 0], spine: [0.36, 0, 0], chest: [0.30, 0, 0], head: [-0.28, 0, 0],
+          armL: [0.76, 0.14, 0.30], foreL: [-0.80, 0, 0],
+          armR: [0.92, -0.20, -0.30], foreR: [-0.42, 0, 0],
+        },
+        bladeAim: [-0.92, -0.22, 0.10],
+      },
+    },
+    {
+      t: 0.22, // Upward drive: lead knee explodes up, rear ankle pushes off parapet edge
+      pose: {
+        bodyRot: [-0.08, 0, 0],
+        rot: {
+          hips: [-0.06, -0.18, 0], spine: [0.08, 0.14, 0], chest: [0.10, 0.16, 0], head: [-0.06, 0, 0],
+          legL: [-1.06, 0, 0.08], shinL: [1.34, 0, 0], footL: [0.34, 0, 0],
+          legR: [0.54, 0, -0.06], shinR: [0.30, 0, 0], footR: [0.60, 0, 0],
+          armL: [-0.96, 0.18, 0.38], foreL: [-0.78, 0, 0],
+          armR: [0.66, -0.28, -0.36], foreR: [-0.34, 0, 0],
+        },
+        bladeAim: [-0.68, -0.34, 0.16],
+      },
+    },
+    {
+      t: 0.56, // Apex flight tuck over rushing breach water (continuous evolution, never static!)
+      pose: {
+        bodyRot: [0.18, 0, 0.06],
+        rot: {
+          hips: [0.14, 0.16, -0.04], spine: [0.22, -0.12, 0.04], chest: [0.18, -0.14, 0.04], head: [-0.20, 0.06, 0],
+          legL: [-1.22, 0, 0.14], shinL: [1.72, 0, 0], footL: [0.42, 0, 0],
+          legR: [-0.58, 0, -0.10], shinR: [1.32, 0, 0], footR: [0.38, 0, 0],
+          armL: [-0.36, 0.26, 0.58], foreL: [-0.94, 0, 0],
+          armR: [0.90, -0.32, -0.46], foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.84, -0.42, 0.22],
+      },
+    },
+    {
+      t: 1.0, // Reaching down for floating ice floe / drifting brick touch!
+      pose: {
+        bodyRot: [0.08, 0, 0],
+        rot: {
+          hips: [0.12, 0.04, 0], spine: [0.16, 0, 0], chest: [0.14, 0, 0], head: [-0.14, 0, 0],
+          legL: [-0.46, 0, 0.08], shinL: [0.52, 0, 0], footL: [-0.12, 0, 0],
+          legR: [-0.16, 0, -0.08], shinR: [0.44, 0, 0], footR: [0.10, 0, 0],
+          armL: [0.26, 0.18, 0.46], foreL: [-0.76, 0, 0],
+          armR: [0.64, -0.24, -0.38], foreR: [-0.38, 0, 0],
+        },
+        bladeAim: [-0.70, -0.32, 0.14],
+      },
+    },
+  ],
+};
+
+/** Single-beat floating ice floe / drifting brick touch-and-rebound (absorbs buoyant dip -> instant explosive spring-off!). */
+export const CHASE_FLOE_STEP_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.02, head: 0.032, armL: 0.036, armR: 0.04, foreL: 0.06, foreR: 0.065 },
+  keys: [
+    {
+      t: 0.0, // Deep compression absorbing buoyant floe dip under boot!
+      pose: {
+        ground: { hipDrop: 0.40, hipZ: 0.08, footLZ: 0.30, footRZ: -0.26, splayL: 0.12, splayR: -0.12 },
+        rot: {
+          hips: [0.28, -0.08, 0], spine: [0.34, 0.06, 0], chest: [0.28, 0.06, 0], head: [-0.26, 0, 0],
+          armL: [0.62, 0.22, 0.50], foreL: [-0.86, 0, 0],
+          armR: [0.88, -0.28, -0.42], foreR: [-0.44, 0, 0],
+        },
+        bladeAim: [-0.88, -0.34, 0.16],
+      },
+    },
+    {
+      t: 0.28, // Explosive spring off sinking floe / brick!
+      pose: {
+        bodyRot: [0.10, 0, 0],
+        rot: {
+          hips: [0.06, -0.18, 0], spine: [0.16, 0.12, 0], chest: [0.14, 0.14, 0], head: [-0.14, 0, 0],
+          legL: [-0.88, 0, 0.10], shinL: [1.14, 0, 0], footL: [0.26, 0, 0],
+          legR: [0.46, 0, -0.08], shinR: [0.36, 0, 0], footR: [0.52, 0, 0],
+          armL: [-0.62, 0.18, 0.38], foreL: [-0.88, 0, 0],
+          armR: [0.82, -0.24, -0.32], foreR: [-0.34, 0, 0],
+        },
+        bladeAim: [-0.80, -0.28, 0.12],
+      },
+    },
+    {
+      t: 0.68, // Mid-air reach onto solid bank / next brick
+      pose: {
+        bodyRot: [0.14, 0, -0.04],
+        rot: {
+          hips: [0.12, 0.10, 0], spine: [0.18, -0.06, 0], chest: [0.16, -0.08, 0], head: [-0.16, 0, 0],
+          legL: [-0.42, 0, 0.08], shinL: [0.56, 0, 0], footL: [-0.08, 0, 0],
+          legR: [-0.20, 0, -0.08], shinR: [0.48, 0, 0], footR: [0.10, 0, 0],
+          armL: [0.28, 0.18, 0.42], foreL: [-0.86, 0, 0],
+          armR: [0.76, -0.24, -0.34], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.82, -0.28, 0.12],
+      },
+    },
+    {
+      t: 1.0, // Grounded cushioned sprint stride
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.14, footLZ: 0.46, footRZ: -0.40, liftR: 0.16, toeR: 0.48 },
+        rot: {
+          hips: [0.26, -0.20, 0.04], spine: [0.34, 0.14, -0.03], chest: [0.28, 0.18, -0.03], head: [-0.26, -0.04, 0],
+          armL: [-0.56, 0.16, 0.28], foreL: [-1.14, 0, 0],
+          armR: [0.94, -0.20, -0.28], foreR: [-0.30, 0, 0],
+        },
+        bladeAim: [-0.94, -0.20, 0.10],
+      },
+    },
+  ],
+};
+
+/** Landing shoulder half-roll straight back into full-speed sprint (used on West Rampart flood-lip drop!). */
+export const CHASE_ROLL_SPRINT_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.02, head: 0.015, armL: 0.03, armR: 0.035, foreL: 0.05, foreR: 0.055 },
+  keys: [
+    {
+      t: 0.0, // Dive-in tuck on left shoulder (stays cleanly above wet bricks!)
+      pose: {
+        bodyPos: [0, -0.06, 0.06],
+        bodyRot: [0.54, 0.22, 0.26],
+        rot: {
+          hips: [0.36, 0.14, 0.10], spine: [0.48, 0.12, 0.12], chest: [0.42, 0.16, 0.10], head: [0.28, 0.24, 0.14],
+          legL: [-0.88, 0, 0.10], shinL: [1.34, 0, 0],
+          legR: [-0.52, 0, -0.10], shinR: [1.08, 0, 0],
+          armL: [-1.04, 0.48, 0.32], foreL: [-1.18, 0, 0],
+          armR: [0.84, -0.34, -0.44], foreR: [-0.42, 0, 0],
+        },
+        bladeAim: [-0.82, -0.68, 0.24],
+      },
+    },
+    {
+      t: 0.36, // Mid shoulder-roll tight tuck (body tucked rolling diagonally right across the wet stone, fully visible!)
+      pose: {
+        bodyPos: [0, -0.14, 0.08],
+        bodyRot: [1.32, 0.34, 0.56],
+        rot: {
+          hips: [0.48, 0.18, 0.12], spine: [0.56, 0.16, 0.14], chest: [0.50, 0.18, 0.12], head: [0.40, 0.22, 0.12],
+          legL: [-1.36, 0, 0.12], shinL: [1.88, 0, 0],
+          legR: [-1.24, 0, -0.12], shinR: [1.80, 0, 0],
+          armL: [-0.82, 0.54, 0.26], foreL: [-1.38, 0, 0],
+          armR: [0.66, -0.42, -0.50], foreR: [-0.48, 0, 0],
+        },
+        bladeAim: [-0.62, -0.95, 0.32],
+      },
+    },
+    {
+      t: 0.68, // Uncoil onto front foot driving explosively upward!
+      pose: {
+        ground: { hipDrop: 0.40, hipZ: 0.16, footLZ: 0.40, footRZ: -0.38, toeR: 0.52 },
+        rot: {
+          hips: [0.34, -0.18, 0.06], spine: [0.44, 0.14, -0.04], chest: [0.36, 0.16, -0.04], head: [-0.34, -0.04, 0],
+          armL: [-0.52, 0.22, 0.36], foreL: [-1.14, 0, 0],
+          armR: [1.04, -0.26, -0.34], foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.98, -0.24, 0.12],
+      },
+    },
+    {
+      t: 1.0, // Full athletic sprint recovery
+      pose: {
+        ground: { hipDrop: 0.26, hipZ: 0.14, footLZ: -0.44, footRZ: 0.48, liftL: 0.20, toeL: 0.52 },
+        rot: {
+          hips: [0.26, 0.22, -0.04], spine: [0.34, -0.16, 0.03], chest: [0.28, -0.20, 0.03], head: [-0.28, 0.04, 0],
+          armL: [0.80, 0.18, 0.30], foreL: [-1.22, 0, 0],
+          armR: [0.78, -0.24, -0.28], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.84, -0.26, 0.12],
+      },
+    },
+  ],
+};
+
+/** Full-speed running horizontal katana sweep (ZERO deceleration! Shatters needle fan while legs keep pumping!). */
+export const CHASE_RUN_SWEEP_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.022, head: -0.025, armL: 0.036, armR: 0.040, foreL: 0.058, foreR: 0.068 },
+  keys: [
+    {
+      t: 0.0, // Eyes lock on incoming needles while torso coils across full running stride!
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.14, footLZ: 0.48, footRZ: -0.44, liftR: 0.18, toeR: 0.50 },
+        rot: {
+          hips: [0.24, 0.36, 0.04], spine: [0.28, 0.42, -0.02], chest: [0.24, 0.48, -0.02], head: [-0.20, -0.36, 0],
+          armL: [-0.46, 0.48, 0.42], foreL: [-0.98, 0, 0],
+          armR: [-0.44, 0.78, -0.28], foreR: [-0.82, 0, 0],
+        },
+        bladeAim: [0.10, 1.38, -0.24],
+      },
+    },
+    {
+      t: 0.28, // Mid-stride explosive horizontal cleavage straight through the needle fan!
+      pose: {
+        ground: { hipDrop: 0.24, hipZ: 0.16, footLZ: -0.42, footRZ: 0.50, liftL: 0.22, toeL: 0.52 },
+        rot: {
+          hips: [0.24, -0.34, -0.04], spine: [0.28, -0.38, 0.03], chest: [0.24, -0.46, 0.03], head: [-0.20, 0.18, 0],
+          armL: [0.56, -0.28, 0.56], foreL: [-0.68, 0, 0],
+          armR: [-0.74, -0.62, -0.52], foreR: [-0.24, 0, 0],
+        },
+        bladeAim: [0.06, -0.82, 0.18],
+      },
+    },
+    {
+      t: 0.62, // Wide follow-through across right hip while legs drive through next stride!
+      pose: {
+        ground: { hipDrop: 0.26, hipZ: 0.14, footLZ: 0.48, footRZ: -0.44, liftR: 0.20, toeR: 0.52 },
+        rot: {
+          hips: [0.24, -0.48, 0.04], spine: [0.30, -0.40, -0.03], chest: [0.24, -0.46, -0.03], head: [-0.24, 0.30, 0],
+          armL: [-0.36, 0.14, 0.40], foreL: [-0.92, 0, 0],
+          armR: [-0.18, -1.04, -0.44], foreR: [-0.24, 0, 0],
+        },
+        bladeAim: [-0.24, -1.52, 0.26],
+      },
+    },
+    {
+      t: 1.0, // Seamless recovery into trailing-blade full sprint!
+      pose: {
+        ground: { hipDrop: 0.26, hipZ: 0.14, footLZ: -0.44, footRZ: 0.48, liftL: 0.20, toeL: 0.50 },
+        rot: {
+          hips: [0.26, 0.20, -0.04], spine: [0.34, -0.16, 0.03], chest: [0.28, -0.20, 0.03], head: [-0.28, 0.04, 0],
+          armL: [0.78, 0.18, 0.30], foreL: [-1.20, 0, 0],
+          armR: [0.80, -0.24, -0.28], foreR: [-0.34, 0, 0],
+        },
+        bladeAim: [-0.86, -0.26, 0.12],
+      },
+    },
+  ],
+};

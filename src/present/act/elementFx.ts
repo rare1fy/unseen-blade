@@ -2857,6 +2857,21 @@ export interface FloodWaveObstacle {
   rz: number;
 }
 
+export interface FloodChaseFront {
+  /** World X/Z of the leading center of this advancing wave front. */
+  x: number;
+  z: number;
+  /** Unit advance direction (dirX, dirZ): water extends BEHIND the front in (-dirX, -dirZ). */
+  dirX: number;
+  dirZ: number;
+  /** Half-width perpendicular to travel direction (metres). */
+  halfWidth: number;
+  /** Trailing length behind the leading crest (metres). */
+  tailLen: number;
+  crestH: number;
+  tailH: number;
+}
+
 export interface FloodWaveState {
   /** Leading X position of the East -> West surging flood front (moves from +18.6 toward -16.0). */
   frontX: number;
@@ -2878,6 +2893,12 @@ export interface FloodWaveState {
   splitHalfW: number;
   /** Overall opacity / fade 0..1. */
   opacity: number;
+  /** Optional oriented chasing/converging wave fronts (additive multi-directional mode; default 1D behavior unchanged when omitted). */
+  chaseFronts?: readonly FloodChaseFront[];
+  /** Optional world-space sampling bounds [x0, z0, x1, z1] when chaseFronts is active. */
+  chaseBounds?: readonly [number, number, number, number];
+  /** Optional flanking water stream strength (0..1) keeping rushing stepped water visible past both sides of Drum Dais in Freeze Frame. */
+  flankStream?: number;
 }
 
 /**
@@ -3039,13 +3060,18 @@ export class FloodWaveSheet {
     this.group.visible = true;
     this.mat.opacity = Math.min(0.88, st.opacity * 0.88);
 
-    const cell = this.currentCellSize();
-    const xMinW = Math.max(-16.0, st.frontX - 2.6);
-    const xMaxW = Math.min(st.eastX, Math.max(xMinW + 4.0, st.frontX + 14.4));
+    const useChase = !!(st.chaseFronts && st.chaseFronts.length > 0);
+    const cell = useChase
+      ? (QUALITY.tier === 'low' ? 0.78 : QUALITY.tier === 'mid' ? 0.56 : 0.42)
+      : this.currentCellSize();
+    const xMinW = useChase && st.chaseBounds ? st.chaseBounds[0] : Math.max(-16.0, st.frontX - 2.6);
+    const xMaxW = useChase && st.chaseBounds ? st.chaseBounds[2] : Math.min(st.eastX, Math.max(xMinW + 4.0, st.frontX + 14.4));
+    const zMinW = useChase && st.chaseBounds ? st.chaseBounds[1] : this.zMin;
+    const zMaxW = useChase && st.chaseBounds ? st.chaseBounds[3] : this.zMax;
     const ix0 = Math.floor(xMinW / cell);
     const ix1 = Math.min(ix0 + this.maxCols - 1, Math.ceil(xMaxW / cell));
-    const jz0 = Math.floor(this.zMin / cell);
-    const jz1 = Math.min(jz0 + this.maxRows - 1, Math.ceil(this.zMax / cell));
+    const jz0 = Math.floor(zMinW / cell);
+    const jz1 = Math.min(jz0 + this.maxRows - 1, Math.ceil(zMaxW / cell));
     const cols = Math.max(1, ix1 - ix0 + 1);
     const rows = Math.max(1, jz1 - jz0 + 1);
 
@@ -3054,6 +3080,7 @@ export class FloodWaveSheet {
     // Closing front travels from far East (+X) back toward near West (-X) over ~1.5s
     const closeFrontX = st.splitX + 10.6 - closeU * 12.6;
     const splitHalf = Math.max(0.60, st.splitHalfW);
+    const flankK = wClamp01(st.flankStream ?? 0);
     const camP = worldCamera ? worldCamera.position : null;
 
     // 1) Sample quantized 7cm stepped water heights & contiguous 3-4-cell foam caps on fixed world grid
@@ -3071,50 +3098,127 @@ export class FloodWaveSheet {
         const wx = (ix + 0.5) * cell;
         const idx = r * cols + c;
 
-        // Hard camera 1.35m lens clearance
-        if (camP && Math.hypot(wx - camP.x, 0.8 - camP.y, wz - camP.z) < 1.35) {
+        // Hard camera lens clearance (2.65m in multi-front chase mode so wave walls NEVER block the close tracking lens!)
+        const camClr = useChase ? 2.65 : 1.45;
+        if (camP && Math.hypot(wx - camP.x, 0.8 - camP.y, wz - camP.z) < camClr) {
           this.waterH[idx] = 0;
           this.foamSteps[idx] = 0;
           this.crestK[idx] = 0;
           continue;
         }
 
-        const d = wx - leadX;
-        if (d < 0) {
-          this.waterH[idx] = 0;
-          this.foamSteps[idx] = 0;
-          this.crestK[idx] = 0;
-          continue;
-        }
-
-        // Asymmetric wave head profile: steep front face (0..1.05m), gentle trailing back (1.05..6m+)
-        const frontLen = 1.05;
-        let crestEnv: number;
-        if (d < frontLen) {
-          const u = d / frontLen;
-          crestEnv = Math.pow(Math.sin(u * Math.PI * 0.5), 0.62);
-        } else {
-          crestEnv = Math.exp(-Math.pow((d - frontLen) / 4.2, 1.45));
-        }
-
-        const swell =
-          Math.sin(wx * 0.58 + this.time * 3.8 + wz * 0.26) * 0.09 +
-          Math.cos(wz * 0.68 - this.time * 2.6) * 0.05;
-
-        let rawH = st.tailH + (st.crestH - st.tailH) * crestEnv + swell;
-        // Keep foreground south rim (camera side, z > 1.85) low during Beat 4 approach & split so BOTH heroes stay 100% visible head-to-toe!
-        if (wz > 1.85 && st.frontX < 3.6) {
-          const southU = wSmooth((wz - 1.85) / 1.55);
-          const climaxK = wSmooth((3.6 - st.frontX) / 2.2);
-          rawH *= (1.0 - southU * climaxK * 0.78);
-        }
-
-        // Contiguous 3-4-cell white foam clusters strictly along the leading crest, thinning & vanishing behind!
+        let rawH = 0;
         let fSteps = 0;
-        if (d <= 0.72) {
-          if (foamClumpZ > -0.45) fSteps = foamClumpZ > 0.35 ? 2 : 1;
-        } else if (d <= 1.32) {
-          if (foamClumpZ > 0.22) fSteps = 1;
+        let crestEnv = 0;
+
+        if (useChase && st.chaseFronts) {
+          // Multi-front oriented chasing & converging perimeter flood waves!
+          let hitCount = 0;
+          for (let fi = 0; fi < st.chaseFronts.length; fi++) {
+            const f = st.chaseFronts[fi];
+            const rx = wx - f.x;
+            const rz = wz - f.z;
+            const dRaw = -(rx * f.dirX + rz * f.dirZ);
+            const perp = rx * (-f.dirZ) + rz * f.dirX;
+            const absP = Math.abs(perp);
+            if (absP > f.halfWidth + 0.4 || dRaw < -1.4 || dRaw > f.tailLen + 0.4) continue;
+            const leadJit =
+              Math.sin(perp * 0.40 + this.time * 2.8 + fi * 1.7) * 0.82 +
+              Math.cos(perp * 0.82 - this.time * 3.1) * 0.36;
+            const d = dRaw + leadJit;
+            if (d < 0 || d > f.tailLen) continue;
+            const wMask = 1.0 - wSmooth((absP - Math.max(0.5, f.halfWidth - 1.8)) / 1.8);
+            const tMask = 1.0 - wSmooth((d - Math.max(0.5, f.tailLen - 2.2)) / 2.2);
+            if (wMask * tMask <= 0.04) continue;
+            const frontLen = 1.05;
+            const ce = d < frontLen
+              ? Math.pow(Math.sin((d / frontLen) * Math.PI * 0.5), 0.62)
+              : Math.exp(-Math.pow((d - frontLen) / 4.2, 1.45));
+            const swell =
+              Math.sin(wx * 0.56 + this.time * 3.8 + wz * 0.28) * 0.08 +
+              Math.cos(wz * 0.66 - this.time * 2.6) * 0.05;
+            const fh = (f.tailH + (f.crestH - f.tailH) * ce + swell) * wMask * tMask;
+            if (fh > 0.04) {
+              hitCount++;
+              // When two fronts converge, collision piles water taller with thick white foam!
+              rawH = hitCount > 1 ? Math.min(2.10, Math.max(rawH, fh) + Math.min(rawH, fh) * 0.32) : fh;
+              crestEnv = Math.max(crestEnv, ce);
+              const fClump = Math.sin(perp * 0.78 + this.time * 2.0 + fi) + 0.45 * Math.cos(perp * 1.44 - this.time * 1.4);
+              if (d <= 0.78 && fClump > -0.45) fSteps = Math.max(fSteps, fClump > 0.32 ? 2 : 1);
+              else if (d <= 1.38 && fClump > 0.22) fSteps = Math.max(fSteps, 1);
+              if (hitCount > 1 && ce > 0.45) fSteps = Math.max(fSteps, 2);
+            }
+          }
+          // Flanking streams flowing visibly past BOTH left & right sides of Drum Dais during Beat 4 split & Freeze Frame!
+          if (flankK > 0.02 && wz >= -7.8 && wz <= 6.2) {
+            const onLeft = wx <= -3.4 && wx >= -13.2;
+            const onRight = wx >= 3.4 && wx <= 13.2;
+            const onNorth = wz <= -2.9 && wx >= -13.2 && wx <= 13.2;
+            if (onLeft || onRight || onNorth) {
+              const edgeFade = onLeft
+                ? wSmooth((-3.4 - wx) / 1.4) * (1 - wSmooth((-11.8 - wx) / 1.4))
+                : onRight
+                  ? wSmooth((wx - 3.4) / 1.4) * (1 - wSmooth((wx - 11.8) / 1.4))
+                  : wSmooth((-2.9 - wz) / 1.2);
+              const flowWave = 0.56 + 0.22 * Math.sin(wz * 0.95 - this.time * 4.4 + wx * 0.25) + 0.10 * Math.cos(wx * 0.8 + this.time * 2.6);
+              const fh = flowWave * edgeFade * flankK;
+              if (fh > rawH) {
+                rawH = fh;
+                crestEnv = Math.max(crestEnv, 0.58 * flankK);
+              }
+              if (edgeFade > 0.25 && (Math.abs(Math.abs(wx) - 4.4) < 0.85 || (onNorth && wz > -4.0))) {
+                const fc = Math.sin(wz * 0.9 - this.time * 3.0) + 0.35 * Math.cos(wx * 1.1);
+                if (fc > -0.15) fSteps = Math.max(fSteps, fc > 0.45 ? 2 : 1);
+              }
+            }
+          }
+          if (rawH <= 0.02) {
+            this.waterH[idx] = 0;
+            this.foamSteps[idx] = 0;
+            this.crestK[idx] = 0;
+            continue;
+          }
+          // Keep south camera foreground low on Drum Dais climax so heroes stay 100% unobstructed head-to-toe
+          if (wz > 2.4 && wx > -3.4 && wx < 3.4 && splitK > 0.01) {
+            const southU = wSmooth((wz - 2.4) / 1.6);
+            rawH *= (1.0 - southU * 0.82);
+          }
+        } else {
+          const d = wx - leadX;
+          if (d < 0) {
+            this.waterH[idx] = 0;
+            this.foamSteps[idx] = 0;
+            this.crestK[idx] = 0;
+            continue;
+          }
+
+          // Asymmetric wave head profile: steep front face (0..1.05m), gentle trailing back (1.05..6m+)
+          const frontLen = 1.05;
+          if (d < frontLen) {
+            const u = d / frontLen;
+            crestEnv = Math.pow(Math.sin(u * Math.PI * 0.5), 0.62);
+          } else {
+            crestEnv = Math.exp(-Math.pow((d - frontLen) / 4.2, 1.45));
+          }
+
+          const swell =
+            Math.sin(wx * 0.58 + this.time * 3.8 + wz * 0.26) * 0.09 +
+            Math.cos(wz * 0.68 - this.time * 2.6) * 0.05;
+
+          rawH = st.tailH + (st.crestH - st.tailH) * crestEnv + swell;
+          // Keep foreground south rim (camera side, z > 1.85) low during Beat 4 approach & split so BOTH heroes stay 100% visible head-to-toe!
+          if (wz > 1.85 && st.frontX < 3.6) {
+            const southU = wSmooth((wz - 1.85) / 1.55);
+            const climaxK = wSmooth((3.6 - st.frontX) / 2.2);
+            rawH *= (1.0 - southU * climaxK * 0.78);
+          }
+
+          // Contiguous 3-4-cell white foam clusters strictly along the leading crest, thinning & vanishing behind!
+          if (d <= 0.72) {
+            if (foamClumpZ > -0.45) fSteps = foamClumpZ > 0.35 ? 2 : 1;
+          } else if (d <= 1.32) {
+            if (foamClumpZ > 0.22) fSteps = 1;
+          }
         }
 
         // Obstacle impact deflection & windward 3-4-cell foam clusters
@@ -3252,10 +3356,17 @@ export class FloodWaveSheet {
     this.mesh.visible = this.quadCount > 0;
 
     // 3) Darkened wet-brick surface behind the wave & inside the parted Beat 4 corridor
-    const zSpan = this.zMax - this.zMin;
-    const wetW = Math.max(1.0, st.eastX - st.frontX + 2.5);
-    this.wetMesh.scale.set(wetW, 1, zSpan);
-    this.wetMesh.position.set(st.frontX + wetW * 0.5 - 1.2, 0.014, (this.zMin + this.zMax) * 0.5);
+    if (useChase && st.chaseBounds) {
+      const bw = Math.max(2.0, st.chaseBounds[2] - st.chaseBounds[0]);
+      const bd = Math.max(2.0, st.chaseBounds[3] - st.chaseBounds[1]);
+      this.wetMesh.scale.set(bw, 1, bd);
+      this.wetMesh.position.set((st.chaseBounds[0] + st.chaseBounds[2]) * 0.5, 0.014, (st.chaseBounds[1] + st.chaseBounds[3]) * 0.5);
+    } else {
+      const zSpan = this.zMax - this.zMin;
+      const wetW = Math.max(1.0, st.eastX - st.frontX + 2.5);
+      this.wetMesh.scale.set(wetW, 1, zSpan);
+      this.wetMesh.position.set(st.frontX + wetW * 0.5 - 1.2, 0.014, (this.zMin + this.zMax) * 0.5);
+    }
     this.wetMat.opacity = Math.min(0.48, st.opacity * (0.30 + 0.18 * splitK));
   }
 
