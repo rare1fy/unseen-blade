@@ -1012,6 +1012,11 @@ const _tmpCamR = new THREE.Vector3();
 const _tmpCamU = new THREE.Vector3();
 const _tmpCol = new THREE.Color();
 const _tmpFogCol = new THREE.Color();
+// Dusk-air warmth (12-06, user: "可以再暖一点点"): (R-B)/luma of the mist body is kept inside [MIN, MAX] in linear space,
+// and the shadow side leans only this far toward the cool zenith colour.
+const WARM_SPAN_MIN = 0.40;
+const WARM_SPAN_MAX = 0.56;
+const WARM_DEEP_ZENITH = 0.10;
 const _tmpSkyCol = new THREE.Color();
 const _tmpDeepCol = new THREE.Color();
 const _tmpSunCol = new THREE.Color();
@@ -1456,9 +1461,9 @@ export class GroundFogSystem {
     const whitePull = isNight
       ? (fogD > 0.030 ? 0.64 : 0.52)
       : isRainOrDense ? 0.76
-      : isBrightDay ? 0.72
+      : isBrightDay ? 0.69
       : isCoolAir ? 0.56
-      : 0.52;
+      : 0.44;   // dusk: a touch warmer (user, 12-06: "可以再暖一点点")
     {
       const al = Math.max(0.004, luma(_tmpFogCol));
       _tmpFogCol.setRGB(
@@ -1486,9 +1491,11 @@ export class GroundFogSystem {
           _tmpFogCol.b = avg * 0.96;
         }
         const span = Math.max(0, _tmpFogCol.r - _tmpFogCol.b);
-        const maxSpan = preL * (isRainOrDense ? 0.14 : isBrightDay ? 0.14 : 0.34);
-        if (span > maxSpan && span > 1e-5) {
-          const s = maxSpan / span;
+        const maxSpan = preL * (isRainOrDense ? 0.14 : isBrightDay ? 0.20 : WARM_SPAN_MAX);
+        // (12-06, user: "可以再暖一点点") dusk air also has a floor, so a pale horizon cannot wash the mist out to neutral grey
+        const minSpan = isRainOrDense || isBrightDay ? 0 : preL * WARM_SPAN_MIN;
+        if (span > 1e-5 && (span > maxSpan || span < minSpan)) {
+          const s = (span > maxSpan ? maxSpan : minSpan) / span;
           const mid = (_tmpFogCol.r + _tmpFogCol.b) * 0.5;
           _tmpFogCol.r = mid + (_tmpFogCol.r - mid) * s;
           _tmpFogCol.b = mid + (_tmpFogCol.b - mid) * s;
@@ -1529,14 +1536,15 @@ export class GroundFogSystem {
       const zPost = Math.max(0.004, luma(_tmpZenAir));
       _tmpZenAir.multiplyScalar(targetLinLum / zPost);
     }
-    _tmpDeepCol.copy(_tmpFogCol).lerp(_tmpZenAir, 0.28).multiplyScalar(0.72);
+    // warm air keeps most of its warmth in the shadow side too (a slate shadow was cancelling the apricot body at dusk)
+    _tmpDeepCol.copy(_tmpFogCol).lerp(_tmpZenAir, isCoolAir || isRainOrDense ? 0.28 : isBrightDay ? 0.18 : WARM_DEEP_ZENITH).multiplyScalar(0.72);
     _tmpSkyCol.copy(_tmpFogCol).multiplyScalar(1.10);
     // Sunlit scatter stays clean within the air's safe hue family (warm ivory on dusk/day, pale silver-blue on dawn/night)
     _tmpSunCol.copy(_tmpFogCol).multiplyScalar(0.76);
     if (!isCoolAir && !isRainOrDense) {
-      _tmpSunCol.r *= 1.04;
+      _tmpSunCol.r *= isBrightDay ? 1.04 : 1.07;
       _tmpSunCol.g *= 1.01;
-      _tmpSunCol.b *= 0.94;
+      _tmpSunCol.b *= isBrightDay ? 0.94 : 0.90;
     }
 
     // 8. Gather nearby roadside warm lanterns strictly within ~2.45m of fog edge (excluding lamps buried inside locked fog)
