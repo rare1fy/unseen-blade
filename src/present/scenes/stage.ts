@@ -471,7 +471,19 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
   };
   lighting.sync(); syncStatic();
   let used = false;
-  const freeAll = () => { updates.clear(); lighting.dispose(); (root.userData.waterShoreTex as THREE.Texture | undefined)?.dispose(); fixed.length = check.length = 0; root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); };
+  const freeAll = () => {
+    updates.clear(); lighting.dispose();
+    (root.userData.waterShoreTex as THREE.Texture | undefined)?.dispose();
+    root.traverse(o => {
+      const m = o as THREE.Mesh;
+      const nd = m.userData?.naturalRiverData as { shoreTex?: THREE.Texture } | undefined;
+      nd?.shoreTex?.dispose();
+      const disp = m.userData?.disposeNaturalWater as (() => void) | undefined;
+      disp?.();
+      if (m.isMesh) m.geometry.dispose();
+    });
+    fixed.length = check.length = 0;
+  };
   return {
     def, root,
     drop() { if (used) return; used = true; freeAll(); },

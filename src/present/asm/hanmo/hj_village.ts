@@ -15,6 +15,7 @@ import { HV, frame, faceOf, orient, house, yardWall, yardWallZ, roof, earth, jar
 import { mill, well, oxCart, cartJar, granary, shrine, stove, emberHeap, banner, bannerDown, jiRack, headbands, woodpile, trough, roller, grainHeap, winnow, fork, rack, rows, sweep, gate, wattle } from './hj_village_props';
 import { villageInfill, hallTileRoof, PL } from './hj_infill';
 import { cropOf, wheatBed } from './hj_field_kit';
+import { naturalRiverClearRect } from '../riverBankLogic';
 
 const night = (p: Place) => p.lamp > 0.3;
 const fireLight = (c: Ctx, p: Place, at: [number, number, number], k = 1, d = 4.5) => { if (night(p)) c.light(at, 0xff8a3a, 2.4 * p.lamp * k, d); };
@@ -357,8 +358,12 @@ function far(c: Ctx, f: { layout: Layout; p: Place; arena?: ArenaPlan }) {
   // rich golden wheat fields hugging the outer walls wherever no building extends or road passes (matching 02-environments.png & 04-combat-ui.png!)
   const pal = cropOf(se === 'winter' ? 'autumn' : se, 0);
   const gates = f.arena?.gates ?? [];
+  const riverClear = naturalRiverClearRect(f.arena?.shape, 2.4);
+  const hitsRiver = (x0: number, x1: number, z0: number, z1: number) =>
+    !!riverClear && x0 < riverClear.x1 && x1 > riverClear.x0 && z0 < riverClear.z1 && z1 > riverClear.z0;
   const hitsRoad = (x0: number, x1: number, z0: number, z1: number) =>
-    f.layout.path.some(q => x0 < q.x1 + 0.9 && x1 > q.x0 - 0.9 && z0 < q.z1 + 0.9 && z1 > q.z0 - 0.9)
+    hitsRiver(x0, x1, z0, z1)
+    || f.layout.path.some(q => x0 < q.x1 + 0.9 && x1 > q.x0 - 0.9 && z0 < q.z1 + 0.9 && z1 > q.z0 - 0.9)
     || gates.some(g => Math.abs((x0 + x1) / 2 - g.x) < 2.8 && Math.abs((z0 + z1) / 2 - g.z) < 5.0);
   const clearSpace = (X0: number, Z0: number, X1: number, Z1: number) => {
     for (let X = X0; X <= X1; X += 4) for (let Z = Z0; Z <= Z1; Z += 4) if (w.has(X, 2, Z) || w.has(X, 12, Z) || w.has(X, 26, Z)) return false;
