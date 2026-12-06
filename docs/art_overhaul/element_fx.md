@@ -158,5 +158,57 @@ light.update(dt);
 
 ---
 
-## 四、画质档位自动缩放
-所有粒子上限、火舌步距、烟块数量、地面电弧条数均经 `effectLimit(100) / 100` 缩放，手机中低画质档下自动减量，不掉帧。
+## 四、水与冰：连续水片 / 垛口水帘 / 抛物线水花涟漪 / 格子冰裂与棱角冰块
+
+面向白门楼与后续水冰题材首领场。核心原则：**水是连成一片的连续曲面 + 成团白沫水头 + 撞障碍绕流/分叉 + 抛物线水花落回生涟漪 + 砖面深色浸湿反光**（绝不用离散长高的实心水块冒充水流）；**冰先沿格子一格格亮起外爬再裂开，碎块为比石头更亮的半透明带棱角晶块**。全部纯 WebGL1（无 `dFdx/dFdy`）。
+
+### 1. `FloodWaveSheet`（连续水面 + 成团白沫水头 + 刀气劈水 + 浸湿砖面，3 draw calls）
+- 动态曲面网格 `ShaderMaterial` + 绕障回卷（`obstacles` 列表）+ 顺刀线向两侧翻卷劈开露湿砖（`splitOpen: 0..1`）+ `VoxelBoxBatch` 成团高低错落白沫 + 浸湿深色砖面层。
+```ts
+const wave = new FloodWaveSheet({
+  zMin: -17.8, zMax: 12.0,
+  obstacles: [
+    { x: -7.8, z: 0.2, rx: 1.35, rz: 1.35 }, // 战鼓台绕流
+  ],
+});
+wave.update(dt, {
+  frontX: 6.5, eastX: 19.5, crestH: 1.35, tailH: 0.34,
+  splitZ: 1.8, splitX: -2.2, splitOpen: 0.0, splitHalfW: 2.6,
+  opacity: 0.94,
+});
+```
+
+### 2. `OvertopWaterCurtain`（自东向西逐段漫过垛口的连续水帘，2 draw calls）
+- 拱形连续下泄水帘 `ShaderMaterial`，通过 `activeWestX` 自东向西逐段展开，底部配翻滚白色冲击水沫。
+```ts
+const curtain = new OvertopWaterCurtain({
+  spans: [[-19.8, -9.2], [5.2, 18.4]],
+  zEdge: -18.2,
+  topY: 1.55,
+});
+curtain.update(dt, activeWestX, opacity);
+```
+
+### 3. `WaterSplashSystem`（抛物线水滴/冰缝水柱 + 落水二次涟漪，2 draw calls）
+- 发射抛物线水花（`emitSplash`）或细水柱（`emitJet`，冰坝爆裂前从裂隙呲出），水滴落回 `waterY` 时自动在水面生成八边形扩张涟漪。
+```ts
+const splash = new WaterSplashSystem(160, 40);
+splash.emitJet(fromPos, dirVec, 5, 0.02);
+splash.emitSplash(hitPos, { count: 10, speed: 3.4, up: 4.5, waterY: 0.02 });
+splash.update(dt);
+```
+
+### 4. `IceCrackAndShardSystem`（格子步进发光冰裂 + 半透明带棱角冰碎块，2 draw calls）
+- `seedGridCracks` 预先生成沿格子正交分岔的裂纹网，`setCrackProgress(0..1)` 一格一格亮起往外爬；`burstShards` 迸出细长棱角半透冰晶块（比石头更亮，半透材质）。
+```ts
+const iceFx = new IceCrackAndShardSystem(96, 120);
+iceFx.seedGridCracks(centerPos, { cellSize: 0.24, spreadX: 2.2, spreadY: 1.9 });
+iceFx.setCrackProgress(0.75, time);
+iceFx.burstShards(centerPos, { count: 24, speed: 5.8, up: 4.6 });
+iceFx.update(dt);
+```
+
+---
+
+## 五、画质档位自动缩放
+所有粒子上限、火舌步距、烟块数量、水网格细分、水沫/水花上限、地面电弧条数均经 `effectLimit(100) / 100` 缩放，手机中低画质档下自动减量，不掉帧。
