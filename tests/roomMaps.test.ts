@@ -122,7 +122,7 @@ describe('drawn rooms', () => {
     it(`${m.name} (${m.id}): the map is sound`, () => {
       const W = m.rows[0].length;
       for (const r of m.rows) expect(r.length).toBe(W);
-      for (const r of m.rows) for (const ch of r) expect('#.~=-wDG?XSEBCo0jt!brRWP$^/+:am,').toContain(ch);
+      for (const r of m.rows) for (const ch of r) expect('#.~=-wDG?XSEBCo0jt!brRWP$^/+:am,uH').toContain(ch);
       expect(m.rows.join('').split('S').length - 1).toBe(1);
       mapStage(m);
       expect(PLAY.x1 - PLAY.x0).toBeCloseTo(W * MAP_CELL, 2); expect(PLAY.z1 - PLAY.z0).toBeCloseTo(m.rows.length * MAP_CELL, 2);
@@ -460,7 +460,7 @@ describe('drawn rooms', () => {
   });
 
   it('places drawbridge rope posts on far islands requiring ranged dart cut, and eliminates redundant bypass bridges', () => {
-    for (const id of ['hj_mill', 'islands', 'ly_bridge', 'xp_dockyard', 'wl_chains', 'wl_ring', 'cx_pavilion']) {
+    for (const id of ['islands', 'ly_bridge', 'xp_dockyard', 'wl_chains', 'wl_ring', 'cx_pavilion']) {
       const p = piecesFor(id), [sx, sz] = p.sp.enter, hero = new THREE.Vector3(sx, 0, sz);
       const [drop] = p.drops;
       const prize = p.rewards.slice().sort((a, b) => Math.hypot(a.x - drop.post[0], a.z - drop.post[1]) - Math.hypot(b.x - drop.post[0], b.z - drop.post[1]))[0];
@@ -479,17 +479,26 @@ describe('drawn rooms', () => {
       p.dispose();
     }
 
-    // hj_mill: northern sluice treasure island has NO redundant permanent bridge bypassing the flooded causeway!
+    // hj_mill: dry canal ('u') connects both banks initially, culvert bridge ('H') is always walkable floor, and no '$' reward boxes exist
     const mill = piecesFor('hj_mill'), [msx, msz] = mill.sp.enter;
-    const [mw] = mill.wheels;
-    const sluicePrize = mill.rewards.slice().sort((a, b) => Math.hypot(a.x - mw.x, a.z - mw.z) - Math.hypot(b.x - mw.x, b.z - mw.z))[0];
-    expect(mill.grid.reach(msx, msz).has(cellOf(mill.grid, sluicePrize.x, sluicePrize.z))).toBe(false);
-    for (let i = 0; i < 3; i++) {
-      mill.hitByDart(new THREE.Vector3(mw.x - 2, mw.baseY + 0.9, mw.z), new THREE.Vector3(mw.x + 1, mw.baseY + 0.9, mw.z));
-      mill.update(0.2, new THREE.Vector3(msx, 0, msz), true);
+    const fx = mill.sp.fixed!;
+    expect(fx.canals?.length ?? 0).toBeGreaterThan(0);
+    expect(fx.culverts?.length ?? 0).toBeGreaterThan(0);
+    expect(fx.marks.filter(m => m.kind === 'reward')).toHaveLength(0);
+    expect(mill.drops).toHaveLength(0);
+    const reachDry = mill.grid.reach(msx, msz);
+    // Both west and east banks (including wheel & all exits) are connected when canal is dry
+    const wheelMark = fx.marks.find(m => m.kind === 'wheel')!;
+    expect(reachDry.has(cellOf(mill.grid, wheelMark.x, wheelMark.z))).toBe(true);
+    for (const culv of fx.culverts!) {
+      expect(mill.grid.at((culv.x0 + culv.x1) * 0.5, (culv.z0 + culv.z1) * 0.5)).toBe(FLOOR);
     }
-    mill.update(1.6, new THREE.Vector3(msx, 0, msz), true);
-    expect(mill.grid.reach(msx, msz).has(cellOf(mill.grid, sluicePrize.x, sluicePrize.z))).toBe(true);
+    // Even if all canal rects flood into water pits, culvert bridge keeps both banks connected
+    for (const cRect of fx.canals!) mill.grid.setPit(cRect, 'water');
+    for (const culv of fx.culverts!) {
+      expect(mill.grid.at((culv.x0 + culv.x1) * 0.5, (culv.z0 + culv.z1) * 0.5)).toBe(FLOOR);
+    }
+    expect(mill.grid.reach(msx, msz).has(cellOf(mill.grid, wheelMark.x, wheelMark.z))).toBe(true);
     mill.dispose();
   });
 
@@ -631,7 +640,7 @@ describe('drawn rooms', () => {
     p2.dispose();
 
     // 3) Maps without 'R' still have exactly 1 post per drawbridge
-    for (const id of ['islands', 'nr4_hangu_wall', 'hj_mill']) {
+    for (const id of ['islands', 'nr4_hangu_wall']) {
       const po = piecesFor(id);
       expect(po.drops.length).toBeGreaterThan(0);
       for (const d of po.drops) expect(d.posts).toHaveLength(1);

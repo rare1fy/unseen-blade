@@ -78,7 +78,7 @@ export interface EncounterHost {
 export function classifyWaveKind(rawKind: string) {
   const ko = kindOr(rawKind);
   const d = EDEFS[ko.kind];
-  return { ranged: isRangedFoe({ kind: ko.kind, role: d.role }), elite: ko.elite, boss: !!d.boss };
+  return { ranged: isRangedFoe({ kind: ko.kind, role: d.role }), elite: ko.elite, boss: !!d.boss, strength: d.hp };
 }
 
 /** 遭遇编排：挂上当前屋时初始化运行时状态，并按 needRanged 补齐第一波远程 */
@@ -100,7 +100,15 @@ export function stageEncounterWave0(host: EncounterHost) {
   const enc = host.encState;
   if (!enc || !host.plan?.waves?.[0] || !host.hero || !host.grid) return;
   const hp = host.hero.pos;
-  const assign = assignWave0Posts(host.plan.waves[0], enc.plan, [hp.x, hp.z], classifyWaveKind);
+  const fx = host.arena?.shape?.fixed;
+  const wheelMark = fx?.canals?.length ? fx.marks.find(m => m.kind === 'wheel') : undefined;
+  const assign = assignWave0Posts(
+    host.plan.waves[0],
+    enc.plan,
+    [hp.x, hp.z],
+    classifyWaveKind,
+    wheelMark ? { priorityMeleeNear: [wheelMark.x, wheelMark.z] } : undefined,
+  );
   enc.overflowWave0 = assign.overflow;
   enc.postOccupants = [];
   for (const s of assign.staged) {

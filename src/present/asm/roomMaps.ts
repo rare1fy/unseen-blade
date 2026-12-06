@@ -8,7 +8,7 @@
 // 图的外框就是这间屋的场地（PLAY）。每次进去都一模一样：形状、掩体、可破坏物、机关、出口照图摆，布景用这间屋自己的种子和时段天气。
 //
 // 图例：`#` 实地（地点的 infill 建房子 / 麦地）  `.` 地面  `+` 低月台（0.56m 半高台，单跳极顺或走两级广阶上）  `^` 高台（1.12m 体素高台，可跳上或走 `/` 广阶上）  `/` 阶梯（相邻并排自动合为广阶）  `:` 跳石墩（立在坑中的孤立石墩，需跳跃踏过）
-//   `~` 坑（水 / 沟，打下去会死，腾空可跃过窄渠）  `=` 桥  `-` 吊桥（斩断对岸/高处绳桩 `r` 放桥）  `w` 泡在水下的路（开闸前是坑）  `,` 可塌陷地砖（一阶段可走，底面已挖坑，转阶段由积木件逐排陷落）
+//   `~` 坑（水 / 沟，打下去会死，腾空可跃过窄渠）  `=` 桥  `-` 吊桥（斩断对岸/高处绳桩 `r` 放桥）  `w` 泡在水下的路（开闸前是坑）  `u` 干渠（平时能走，开闸放水时为坑）  `H` 涵桥（永远能走，水从桥下涵洞过）  `,` 可塌陷地砖（一阶段可走，底面已挖坑，转阶段由积木件逐排陷落）
 //   `D` 门（这一块打完开）  `G` 机关门（铜铃 / 全压板开）  `?` 空心暗墙（听风敲三下塌）  `X` 木栅（火油坛滑踢或远射引爆）
 //   `S` 起点  `E` 出口（在图的外沿上）  `B` 头目站位  `o` 掩体  `0` 大掩体  `j` 可破坏小件  `t` 会倒的立柱  `!` 火油坛
 //   `b` 铜铃  `r` 绳桩  `R` 壕心拴绳桩（坑格不可站，断其绳亦落最近吊桥）  `W` 闸轮  `P` 压板  `$` 奖励  `C` 小院摊位中心
@@ -163,25 +163,28 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // hj_mill（水车麦渠）| 22×15 | 1段 | 坑:water | :×1 W×1 r×1 $×2 -×4 w×3 | 出口:北/西/东
+    // hj_mill（水车麦渠）| 22×16 | 1段 | 坑:water | W×1 u×18 H×6 a×2 m×4 | 出口:北/西/东
     id: 'hj_mill', name: '水车麦渠', locale: 'hj_field', kind: 'fight', stages: 1, seed: 4437, time: 'day', weather: 'clear', pit: 'water',
-    coverKinds: ['mill', 'cart'],
+    coverKinds: ['cart', 'mill'],
+    play: '开闸放水，借水杀人：一条干渠把场地分成两岸，三下开闸，浪头沿渠冲走渠里的人，之后几秒只剩石板桥能过',
+    encounter: { needRanged: { n: 2, kind: 'hj_archer' }, from: ['back', 'right'], rush: true, reveal: [11, 4] },
     rows: [
-      '######...E...~~~~~~~~~',
-      '######.......~~....$.~',
-      '#####.....o.Wwww.....~',
-      '#####........~~~~~~~~~',
-      'E............~~~..o..E',
-      '.....j.......===..j...',
-      '.....o.......~~~......',
-      '~~~~~===~~~~~~~~~~~--~',
-      '~~~~~===~~~:~~~~~~~--~',
-      '###...........~~~~~r..',
-      '###...o...j...~~~~~.$.',
-      '###...........~~~~~...',
-      '###.....t.....~~~~~~~~',
-      '###.....S.....########',
-      '###...........########',
+      '############....E...##',
+      '############.........#',
+      '~~~~~~~~~~~~.........#',
+      '~~~~~~~~~~~~Wm.......#',
+      '#.........uu.........#',
+      '#.......j.uu...o.....#',
+      '#..o......uu.........E',
+      'E.........uu.m.......#',
+      '#.........uu....m....#',
+      '#.........HH..m......#',
+      '#.j.......HHa.....o..#',
+      '#......o..HH.........#',
+      '#.........uu.j.....a.#',
+      '#.........uu.........#',
+      '#...S.....uu.........#',
+      '#.........uu.........#',
     ],
   },
   {
@@ -1661,8 +1664,8 @@ export function mapStage(m: RoomMap): { x: number; z: number } {
 }
 
 // ---------------------------------------------------------------- map → plan
-const FLOORISH = '.^+/:SEBCo0jt!brWP$am,';
-const LOW_FLOOR = '.SEBC=:-w,';
+const FLOORISH = '.^+/:SEBCo0jt!brWP$am,uH';
+const LOW_FLOOR = '.SEBC=:-w,uH';
 /** Merge adjacent side-by-side stair cells sharing the same climb direction & elevation span into broad grand staircases. */
 function mergeRamps(raw: RampRect[]): RampRect[] {
   const out: RampRect[] = [];
@@ -1752,12 +1755,16 @@ export function mapShape(m: RoomMap): ShapePlan {
   const rawRamps: RampRect[] = [];
   const stones: Rect[] = [];
   const collapsible = R(',').map(q => ({ ...q, kind: pitK }));
+  const canals = R('u');
+  const culverts = R('H');
   const fixed: FixedPlan = {
     id: m.id, bellTrees: m.bellTrees, brokenBridge: m.brokenBridge,
     gapCue: m.gapCell ? [X0 + (m.gapCell[0] + 0.5) * MAP_CELL, Z0 + (m.gapCell[1] + 0.5) * MAP_CELL] : undefined,
     closed: [...R('D').map(q => ({ ...q, kind: 'door' as const })), ...R('G').map(q => ({ ...q, kind: 'gate' as const })),
       ...R('?').map(q => ({ ...q, kind: 'hollow' as const })), ...R('X').map(q => ({ ...q, kind: 'barricade' as const }))],
     sunk: [...R('-').map(q => ({ ...q, kind: 'drop' as const })), ...R('w').map(q => ({ ...q, kind: 'flood' as const }))],
+    ...(canals.length ? { canals } : {}),
+    ...(culverts.length ? { culverts } : {}),
     ...(collapsible.length ? { collapsible } : {}),
     exits: [], covers: [], props: [], marks: [], stages: m.stages,
   };

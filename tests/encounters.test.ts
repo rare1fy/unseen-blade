@@ -309,9 +309,9 @@ describe('encounters pure logic', () => {
   describe('legacy non-encounter map invariance', () => {
     it('all maps without `encounter` return null from encounter hooks without mutating behavior', () => {
       const legacyMaps = ROOM_MAPS.filter(m => !m.encounter);
-      expect(legacyMaps.length).toBeGreaterThanOrEqual(67);
+      expect(legacyMaps.length).toBeGreaterThanOrEqual(66);
       // Spot-check parsing via mapStage + mapShape on several legacy maps
-      for (const id of ['crossroads', 'courtyards', 'hj_mill', 'ly_bridge', 'cx_garden']) {
+      for (const id of ['crossroads', 'courtyards', 'hj_granary', 'ly_bridge', 'cx_garden']) {
         const m = ROOM_MAPS.find(x => x.id === id)!;
         mapStage(m);
         const sp = mapShape(m);
@@ -319,6 +319,40 @@ describe('encounters pure logic', () => {
         expect(createEncounterRuntime(sp.fixed)).toBeNull();
         expect(sp.fixed?.posts).toBeUndefined();
       }
+    });
+
+    it('assigns strongest melee / elite to the priority melee post closest to priorityMeleeNear while keeping default unchanged', () => {
+      const m = ROOM_MAPS.find(x => x.id === 'hj_mill')!;
+      mapStage(m);
+      const sp = mapShape(m);
+      const plan = encounterPlanOf(sp.fixed)!;
+      expect(plan).not.toBeNull();
+      const wheel = sp.fixed!.marks.find(mk => mk.kind === 'wheel')!;
+      const classify = (k: string) => ({
+        ranged: k.includes('archer'),
+        elite: k.endsWith('*'),
+        boss: false,
+        strength: k.includes('brute') ? 115 : k.includes('blade') ? 48 : 20,
+      });
+      const wave = ['hj_mob', 'hj_blade', 'hj_brute', 'hj_blade*', 'hj_archer', 'hj_archer'];
+      const withPrio = assignWave0Posts(wave, plan, sp.enter, classify, { priorityMeleeNear: [wheel.x, wheel.z] });
+      const wheelGuard = withPrio.staged
+        .filter(s => s.postKind === 'melee')
+        .sort((a, b) => Math.hypot(a.x - wheel.x, a.z - wheel.z) - Math.hypot(b.x - wheel.x, b.z - wheel.z))[0];
+      expect(wheelGuard.rawKind).toBe('hj_blade*');
+
+      // Without elite, highest strength melee (hj_brute) takes the guard post
+      const waveNoElite = ['hj_mob', 'hj_blade', 'hj_brute', 'hj_mob', 'hj_archer', 'hj_archer'];
+      const withPrio2 = assignWave0Posts(waveNoElite, plan, sp.enter, classify, { priorityMeleeNear: [wheel.x, wheel.z] });
+      const wheelGuard2 = withPrio2.staged
+        .filter(s => s.postKind === 'melee')
+        .sort((a, b) => Math.hypot(a.x - wheel.x, a.z - wheel.z) - Math.hypot(b.x - wheel.x, b.z - wheel.z))[0];
+      expect(wheelGuard2.rawKind).toBe('hj_brute');
+
+      // Default (no opts): first melee foe takes first melee post as before
+      const def = assignWave0Posts(waveNoElite, plan, sp.enter, classify);
+      const firstMelee = def.staged.find(s => s.postKind === 'melee')!;
+      expect(firstMelee.rawKind).toBe('hj_mob');
     });
   });
 

@@ -19,6 +19,13 @@ export interface FoeClassInfo {
   ranged: boolean;
   elite: boolean;
   boss: boolean;
+  /** Optional strength score for melee priority post selection (higher = stronger; elites always outrank non-elites). */
+  strength?: number;
+}
+
+export interface Wave0AssignOpts {
+  /** Optional world [x, z] anchor: the melee post closest to this anchor is assigned to the strongest melee foe in wave 0. */
+  priorityMeleeNear?: readonly [number, number];
 }
 
 export type FoeClassifier = (rawKind: string) => FoeClassInfo;
@@ -177,12 +184,14 @@ export function supplementWaveRanged(
 const MELEE_YAW_OFFSETS = [-0.62, 0.78, -1.28, 1.32, 0.28, -0.25];
 
 /** Assign wave 0 entries to authored 'a' (ranged) and 'm' (melee) posts.
- *  Ranged posts closest to `crossZ` fill first; melee posts get varied camp facing angles. */
+ *  Ranged posts closest to `crossZ` fill first; melee posts get varied camp facing angles.
+ *  When `opts.priorityMeleeNear` is provided, the melee post closest to that anchor is reserved for the strongest melee foe. */
 export function assignWave0Posts(
   rawWave: readonly string[],
   plan: EncounterPlan,
   enterAt: readonly [number, number],
   classify: FoeClassifier,
+  opts?: Wave0AssignOpts,
 ): Wave0Assignment {
   const wave = supplementWaveRanged(rawWave, plan.def.needRanged, classify);
   const refZ = plan.crossZ ?? enterAt[1];
@@ -195,6 +204,34 @@ export function assignWave0Posts(
 
   const campCx = meleePosts.length ? meleePosts.reduce((s, p) => s + p.x, 0) / meleePosts.length : enterAt[0];
   const campCz = meleePosts.length ? meleePosts.reduce((s, p) => s + p.z, 0) / meleePosts.length : enterAt[1] - 4;
+
+  // Optional priority melee post (e.g. strongest melee / elite guarding the flood sluice wheel)
+  let priorityWaveIdx = -1;
+  let priorityPostSlot = -1;
+  if (opts?.priorityMeleeNear && meleePosts.length > 0) {
+    const [ax, az] = opts.priorityMeleeNear;
+    let bestD = Infinity;
+    for (let mi = 0; mi < meleePosts.length; mi++) {
+      const d = Math.hypot(meleePosts[mi].x - ax, meleePosts[mi].z - az);
+      if (d < bestD) { bestD = d; priorityPostSlot = mi; }
+    }
+    let bestElite = -1;
+    let bestStr = -Infinity;
+    for (let i = 0; i < wave.length; i++) {
+      const c = classify(wave[i]);
+      if (c.ranged || c.boss) continue;
+      const el = c.elite ? 1 : 0;
+      const st = c.strength ?? 0;
+      if (el > bestElite || (el === bestElite && st > bestStr)) {
+        bestElite = el;
+        bestStr = st;
+        priorityWaveIdx = i;
+      }
+    }
+  }
+  const orderedMeleeSlots = priorityPostSlot >= 0
+    ? meleePosts.map((_, idx) => idx).filter(idx => idx !== priorityPostSlot)
+    : meleePosts.map((_, idx) => idx);
 
   let rCursor = 0;
   let mCursor = 0;
@@ -221,13 +258,28 @@ export function assignWave0Posts(
         yaw,
         tether: { x: p.x, z: p.z, maxDist: RANGED_POST_MAX_DIST, hold: true },
       });
-    } else if (!c.ranged && mCursor < meleePosts.length) {
-      const p = meleePosts[mCursor];
+    } else if (!c.ranged && i === priorityWaveIdx && priorityPostSlot >= 0) {
+      const p = meleePosts[priorityPostSlot];
       const baseYaw = Math.hypot(campCx - p.x, campCz - p.z) > 0.3
         ? Math.atan2(campCx - p.x, campCz - p.z)
         : Math.atan2(enterAt[0] - p.x, enterAt[1] - p.z);
-      const yaw = baseYaw + MELEE_YAW_OFFSETS[mCursor % MELEE_YAW_OFFSETS.length];
-      mCursor++;
+      const yaw = baseYaw + MELEE_YAW_OFFSETS[priorityPostSlot % MELEE_YAW_OFFSETS.length];
+      staged.push({
+        waveIndex: i,
+        rawKind,
+        postIndex: p.postIndex,
+        postKind: 'melee',
+        x: p.x,
+        z: p.z,
+        yaw,
+      });
+    } else if (!c.ranged && mCursor < orderedMeleeSlots.length) {
+      const slotIdx = orderedMeleeSlots[mCursor++];
+      const p = meleePosts[slotIdx];
+      const baseYaw = Math.hypot(campCx - p.x, campCz - p.z) > 0.3
+        ? Math.atan2(campCx - p.x, campCz - p.z)
+        : Math.atan2(enterAt[0] - p.x, enterAt[1] - p.z);
+      const yaw = baseYaw + MELEE_YAW_OFFSETS[slotIdx % MELEE_YAW_OFFSETS.length];
       staged.push({
         waveIndex: i,
         rawKind,

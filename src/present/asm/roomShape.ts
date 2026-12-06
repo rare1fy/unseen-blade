@@ -79,6 +79,10 @@ export interface FixedPlan {
   closed: Array<Rect & { kind: 'door' | 'gate' | 'hollow' | 'barricade' }>;
   /** pits at the start that become floor: a drop-bridge (-) / a flooded causeway (w) */
   sunk: Array<Rect & { kind: 'drop' | 'flood' }>;
+  /** dry canal cells ('u'): walkable floor normally, flooded into water pits when a flood sluice opens */
+  canals?: Rect[];
+  /** culvert bridge cells ('H'): permanently walkable stone bridge over a dry canal, never flooded */
+  culverts?: Rect[];
   /** floor slabs built over baked pits (','): walkable initially, then sunk via blocks.sink during a boss phase shift */
   collapsible?: Array<Rect & { kind: PitKind }>;
   /** the ways out on the box's edge (E): which side, the centre of the gap on the edge line */
