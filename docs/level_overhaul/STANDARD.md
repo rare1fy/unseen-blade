@@ -79,6 +79,54 @@
 
 出口没有高度这一条是引擎现状：**现在不要设计「出口在台面上」的图**。要做先立项改引擎（门框、光幕、门外那段路、镜头都得跟着抬）。
 
+### 定场镜头怎么填（`RoomMap.establish`）
+
+标杆图需要用低/远全景交代高地标或墙外地形时，在 `src/present/asm/roomMaps.ts` 对应条目上加可选字段 `establish: EstablishKnot[]`（定义在 `roomShape.ts`，播放逻辑在 `act/establishShot.ts`）。没有这个字段的图行为完全不变。
+
+- **机制**：只在**第一次**进这张图时播一次（记在 `profile().seen['establish_' + id]`）；播的时候自动收起战斗界面、第一波敌人按 `encounter` 站好但**不动手**、不叠加 1.1 s 开场滑镜；开拍 0.3 s 后任意键 / 点击 / 手柄均可跳过并缓回战斗镜头；播完落回战斗镜头那一刻开打。之后再进这张图只走原有 1.1 s 滑镜。调试：`__dh.establish()` 强制重放当前图，`__dh.establish(false)` 清掉当前图的看过记录。
+- **字段说明**：
+  - `t`：关键帧时刻（秒，递增，从 `0.0` 开始）。开头定格时放两个相同机位的关键帧（如 `t: 0.0` 与 `t: 0.5`，均设 `hold: true`）。
+  - `base` / `look`：机位与注视点，写这张图自己的格子坐标 `[col, row, y米]`（`col` / `row` 可小数、可在图外，自动换算为 `box.x0 + (col + 0.5) * MAP_CELL`）；**最后一帧固定写 `'normal'`**（引擎也会强制把末帧落回实时战斗镜头）。
+  - `fov`：竖向视角（度，长焦全景推荐 `28–34`），末帧写 `'normal'`。
+  - `hold`：可选布尔，停顿点与末帧设为 `true`（零切线速度，防过冲）。
+  - `lens`：可选镜头档参数（遵守 `docs/art_overhaul/cine_lens.md` 第二节五条铁律）：
+    - `focusBox: { min: [c0, r0, y0], max: [c1, r1, y1], margin? }`：格子空间主体包围盒，自动投影为清晰带 `[focusNear, focusFar]`，保证主体全纵深锐利、只虚贴镜头前景；
+    - `aperture`（轻，建议 ≤ `0.4`）、`bgScale`（全景低，建议 `0.06–0.12`）、`nearBoost`、`halation` / `halationThreshold`（只给真光源）、`grain`、`vignette`、`letterbox`（`0..1`，末帧全部归 `0`）。
+- **示例（麦坡断壕 `hj_ridge`）**：
+
+```ts
+establish: [
+  {
+    t: 0.0, base: [4.55, 34.75, 12.4], look: [9.5, 8.45, 2.7], fov: 34, hold: true,
+    lens: {
+      focusBox: { min: [2, 0, 0], max: [18.5, 17.5, 13.5], margin: 0.03 },
+      aperture: 0.36, bgScale: 0.08, nearBoost: 1.55,
+      halation: 0.34, halationThreshold: 1.25, grain: 0.08, vignette: 0.12, letterbox: 1.0,
+    },
+  },
+  {
+    t: 0.5, base: [4.55, 34.75, 12.4], look: [9.5, 8.45, 2.7], fov: 34, hold: true,
+    lens: {
+      focusBox: { min: [2, 0, 0], max: [18.5, 17.5, 13.5], margin: 0.03 },
+      aperture: 0.36, bgScale: 0.08, nearBoost: 1.55,
+      halation: 0.34, halationThreshold: 1.25, grain: 0.08, vignette: 0.12, letterbox: 1.0,
+    },
+  },
+  {
+    t: 1.25, base: [7.0, 29.7, 13.6], look: [9.3, 13.2, 1.4], fov: 39,
+    lens: {
+      focusBox: { min: [2, 2, 0], max: [18, 20, 10], margin: 0.05 },
+      aperture: 0.22, bgScale: 0.06, halation: 0.20, halationThreshold: 1.25,
+      grain: 0.05, vignette: 0.08, letterbox: 0.82,
+    },
+  },
+  {
+    t: 2.4, base: 'normal', look: 'normal', fov: 'normal', hold: true,
+    lens: { aperture: 0, halation: 0, grain: 0, vignette: 0, letterbox: 0 },
+  },
+],
+```
+
 ---
 
 ## 三、一张图怎么算做完
