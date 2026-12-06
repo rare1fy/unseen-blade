@@ -1822,11 +1822,13 @@ void main() {
   float alpha = wisp * vAlpha * 0.85;
   if (alpha < 0.01) discard;
 
-  // Lower puffs catch warm wildfire orange-amber on underside; upper puffs cool into soft brooding charcoal-umber smoke
-  float bottomFace = smoothstep(0.65, 0.05, vUv.y);
-  vec3 sootCol = mix(vec3(0.036, 0.028, 0.032), vec3(0.072, 0.056, 0.062), n * (0.4 + 0.6 * vUv.y));
-  vec3 emberCol = vec3(0.48, 0.16, 0.045);
-  vec3 col = mix(sootCol, emberCol, clamp(vLit * (0.42 + 0.58 * bottomFace), 0.0, 0.88));
+  // Lower puffs catch pure warm orange-amber firelight on underside & rim; upper puffs cool into warm charcoal-brown soot (ZERO purple/pink!)
+  float bottomFace = smoothstep(0.72, 0.04, vUv.y);
+  float rim = pow(clamp(1.0 - radial * 0.75, 0.0, 1.0), 1.4) * smoothstep(0.15, 0.65, wisp);
+  vec3 sootCol = mix(vec3(0.022, 0.017, 0.013), vec3(0.056, 0.042, 0.032), n * (0.4 + 0.6 * vUv.y));
+  vec3 emberCol = vec3(0.82, 0.29, 0.038);
+  vec3 rimCol   = vec3(1.15, 0.42, 0.055);
+  vec3 col = mix(sootCol, emberCol, clamp(vLit * (0.45 + 0.55 * bottomFace), 0.0, 0.90)) + rimCol * rim * vLit * 0.42;
   gl_FragColor = vec4(col, alpha);
 }
 `;

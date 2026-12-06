@@ -111,8 +111,10 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   // Preserve luminous emissives (blazing flames, glowing lanterns, full moon, sparks & slash VFX) so they pop like jewel highlights
   float fireEmissive = smoothstep(0.28, 0.65, baseS.r - baseS.b) * smoothstep(0.62, 0.92, baseS.r);
   float emissiveKeep = clamp(max(smoothstep(0.92, 1.48, hdrPk), fireEmissive * 0.85), 0.0, 1.0);
-  pigment = mix(pigment, baseS, clamp(max(emissiveKeep * 0.78, natAir * 0.86), 0.0, 0.92));
-  float grainKeep = (1.0 - emissiveKeep * 0.8) * (1.0 - natAir);
+  pigment = mix(pigment, baseS, clamp(max(emissiveKeep * 0.78, natAir * 0.92), 0.0, 1.0));
+  // Natural volumetric sky & clouds (d0 >= uFar*0.85): 100% pure atmospheric colors (zero Dunhuang ramp/malachite/plaster banding!)
+  pigment = mix(pigment, baseS, natSky);
+  float grainKeep = (1.0 - emissiveKeep * 0.8) * (1.0 - natAir) * (1.0 - natSky);
   pigment = pigment * (0.98 + plasterMottle * grainKeep) + chalkFine * grainKeep;
   // Subtle mineral lapis tint on dark sky backdrop ONLY — never dim the moon, bright snow flakes, depthWrite:false flames, or natural volumetric sky!
   if (step(uFar * 0.85, d0) > 0.5 && natSky < 0.5) {
@@ -267,7 +269,10 @@ void main(){
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(l), col, uSat * (1.0 - uDesat));
   col = aces(col);
-  col = col * uGain + uLift * (1.0 - col);
+  // Natural volumetric sky/temple room (uDhFilterB.w == 1): replace purple GRADE.lift with neutral dark slate so Phase 1 sky/smoke/temple/vista have ZERO purple/magenta shadow cast (Title Screen has uDhFilterB.w == 0 -> 100% untouched!)
+  float isNatRoom = step(0.5, uDhFilterB.w);
+  vec3 effLift = mix(uLift, vec3(0.008, 0.010, 0.013) * (1.0 - step(uFar * 0.85, d0)), isNatRoom);
+  col = col * uGain + effLift * (1.0 - col);
   col = mix(col, col * col * (3.0 - 2.0 * col), uCurve);
   if (uCraft > 0.5) {
     float lm = dot(col, vec3(0.299, 0.587, 0.114));
@@ -399,10 +404,12 @@ ${HEARD_GLSL_MAIN}
   // flash
   col = mix(col, uFlashCol, uFlash);
   col = toSRGB(clamp(col, 0.0, 1.0));
-  // Sub-LSB R2 dither ONLY when natural volumetric sky is active: eliminates 8-bit dark-sky gradient banding with zero visible dots!
+  // Sub-LSB triangular-PDF dither (< 1/255, invisible) ONLY when natural volumetric sky is active: completely eliminates 8-bit dark-sky contour banding!
   if (uDhFilterB.w > 0.5) {
-    float subLsb = fract(0.7548776662 * gl_FragCoord.x + 0.5698402909 * gl_FragCoord.y) - 0.5;
-    col = clamp(col + vec3(subLsb / 255.0), 0.0, 1.0);
+    float rA = fract(0.7548776662 * gl_FragCoord.x + 0.5698402909 * gl_FragCoord.y);
+    float rB = fract(0.7548776662 * (gl_FragCoord.x + 37.0) + 0.5698402909 * (gl_FragCoord.y + 19.0));
+    float triLsb = (rA + rB - 1.0) * (0.88 / 255.0);
+    col = clamp(col + vec3(triLsb), 0.0, 1.0);
   }
   // occluded character silhouette outline (hero/ally: warm ivory-gold, foe: vermilion; zero cost on unoccluded pixels)
   float occA = c0.a;
