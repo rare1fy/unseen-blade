@@ -730,6 +730,10 @@ float p2SeaCrest(vec2 xz) {
   return uCloudY - 2.6 + dome * 7.6;
 }
 
+float holdSeaWave(vec2 pdxz) {
+  return billowDome(vnoise2(pdxz * 0.022)) * 7.6 + billowDome(vnoise2(pdxz * 0.054 + vec2(7.3, 11.1))) * 3.4;
+}
+
 float p2MinRift(vec3 p) {
   vec2 xz = p.xz + vec2(0.0, (p.y - uCloudY) * 0.82);
   vec2 pf = xz + vec2(-uTime * 0.38, 0.0);
@@ -942,7 +946,7 @@ vec4 evalTopMacro(vec3 p) {
     if (p.y < seaY + 24.0 && p.y > seaY - 22.0) {
       float pillarR = length(p.xz - uPillarXZ);
       if (pillarR > 4.8) {
-        float wave = billowDome(vnoise2(pd.xz * 0.022)) * 7.6 + billowDome(vnoise2(pd.xz * 0.054 + vec2(7.3, 11.1))) * 3.4;
+        float wave = holdSeaWave(pd.xz);
         float collarRing = smoothstep(9.0, 16.0, pillarR) * (1.0 - smoothstep(22.0, 44.0, pillarR));
         float collarWave = collarRing * 2.2;
         vec4 sl = evalCloudSlash(p.xz);
@@ -1188,11 +1192,22 @@ void main() {
 
       // Undulating cloud sea directional moonlight slope shading (cloud_tops_long_shadows.jpg / cloudsea_from_above.jpg!)
       float seaShade = 1.0;
+      float seaMoonCrest = 0.0;
       if (uMode > 1.5 && p.y < uCloudY + 6.5) {
         float cHere = p2SeaCrest(p.xz);
         float cSun  = p2SeaCrest(p.xz + lightDir.xz * 3.4);
         float slope = clamp(0.56 + (cHere - cSun) * 0.30, 0.10, 1.28);
         seaShade = mix(0.16, 1.22, smoothstep(uCloudY - 3.0, uCloudY + 4.4, p.y) * slope);
+      } else if (uMode <= 1.5 && hN > 0.60 && p.y < seaFarTopY && mOut.z > 0.18 && mOut.z < 0.46) {
+        // Crisp thin cool silver-grey moonlight line along moon-facing cloud-sea ridge crests (valleys stay deep night, Hold heads backdrop untouched!)
+        float wHere = holdSeaWave(detailP.xz);
+        float wMoon = holdSeaWave(detailP.xz + lightDir.xz * 4.5);
+        float crestTop = smoothstep(0.62, 0.86, hN);
+        float moonFace = smoothstep(-0.20, 1.15, wHere - wMoon);
+        float ridgePeak = smoothstep(3.2, 7.2, wHere);
+        float nearMask = 1.0 - smoothstep(105.0, 160.0, length(p.xz));
+        float rimSkin = smoothstep(0.04, 0.26, d) * (1.0 - smoothstep(0.35, 0.88, d) * 0.50);
+        seaMoonCrest = crestTop * moonFace * ridgePeak * nearMask * rimSkin * (0.55 + 0.45 * crev);
       }
 
       // Near dark foreground ridge (Ring 1, tier 0) stays deeply shadowed so bright mid towers shine behind it (moon_over_cumulus_dusk.jpg!)
@@ -1200,6 +1215,9 @@ void main() {
 
       vec3 localLight = mix(ambBot, ambTop, cavityAo) * (0.50 + 0.50 * directVis) * seaShade * nearDarkK;
       localLight += keyCol * (directLit * hgTotal * heightLit * crevAo * seaShade * nearDarkK + silver * 1.45 * nearDarkK);
+      if (seaMoonCrest > 0.002) {
+        localLight += vec3(0.46, 0.56, 0.70) * seaMoonCrest * (0.55 + 0.85 * clamp(cosTheta, 0.0, 1.0));
+      }
 
       if (slashDeep > 0.01) localLight *= (1.0 - slashDeep * 0.72);
       if (slashRim > 0.01) localLight += keyCol * slashRim * (0.35 + 0.55 * directVis);
@@ -1406,10 +1424,12 @@ void main() {
     float pwr = uBoltDir[i].w;
     if (pwr > 0.01) {
       float cd = max(0.0, dot(rayDir, uBoltDir[i].xyz));
-      float spot = pow(cd, 22.0) * pwr;
-      litAdd += vec3(0.55, 0.72, 1.05) * spot * (0.28 + 0.85 * clamp(lum * 3.5, 0.0, 1.0)) * c.a;
+      float bp = pwr / (1.0 + pwr * 0.65);
+      float spot = pow(cd, 44.0) * bp;
+      litAdd += vec3(0.34, 0.46, 0.68) * spot * (0.18 + 0.62 * clamp(lum * 3.0, 0.0, 1.0)) * c.a;
     }
   }
+  litAdd = litAdd / (vec3(1.0) + litAdd * 0.85);
   vec3 finalRgb = (c.rgb + litAdd) * uOpacity;
   if (uTarget8Bit > 0.5) {
     finalRgb = max(vec3(0.0), finalRgb + vec3(triDither(gl_FragCoord.xy) * (0.85 / 255.0)));
