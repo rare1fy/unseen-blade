@@ -295,7 +295,31 @@ export function buildBaimenVista(c: Ctx, seed: number) {
   floatMesh.castShadow = false;
   floatMesh.receiveShadow = false;
   floatMesh.frustumCulled = false;
+  floatMesh.userData.driftSpeed = 0;
+  floatMesh.userData.driftX = 0;
   floodGroup.add(floatMesh);
+
+  // Distant outer-wall watchtower warm lanterns (5 beacons ordered East -> West, 1 merged draw call via BufferGeometry drawRange!)
+  const watchSpecs: ReadonlyArray<readonly [number, number, number]> = [
+    [ 58, 7.6, -89.2], // 0: East watchtower (goes out first!)
+    [ 33, 5.2, -90.0], // 1: East-mid wall beacon
+    [  8, 8.2, -89.0], // 2: Center outer gate tower
+    [-22, 5.2, -90.0], // 3: West-mid wall beacon
+    [-52, 7.6, -89.2], // 4: West watchtower (goes out last!)
+  ];
+  // Ordered West -> East in the buffer so reducing drawRange.count extinguishes East -> West in 1 single draw call!
+  const watchBoxes: BoxRec[] = [];
+  for (let i = watchSpecs.length - 1; i >= 0; i--) {
+    const [wx, wy, wz] = watchSpecs[i];
+    watchBoxes.push({ x0: wx - 0.85, y0: wy - 0.68, z0: wz - 0.42, x1: wx + 0.85, y1: wy + 0.68, z1: wz + 0.42, col: 0xffb848, topCol: 0xffe088 });
+  }
+  const watchGeo = packBoxes(watchBoxes, false);
+  const watchMesh = new THREE.Mesh(watchGeo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }));
+  watchMesh.name = 'baimenFarWatchLights';
+  watchMesh.frustumCulled = false;
+  watchMesh.userData.totalCount = watchSpecs.length;
+  watchMesh.userData.indicesPerBox = 30; // 5 faces * 6 indices
+  c.add(watchMesh);
 
   c.add(floodGroup);
 
@@ -303,11 +327,21 @@ export function buildBaimenVista(c: Ctx, seed: number) {
   let step = 0;
   onUpdate(dt => {
     if (!floodGroup.parent) return;
+    // Unidirectional westward drift acceleration when sluice cracks & flood surges
+    const driftSpeed = Number(floatMesh.userData.driftSpeed) || 0;
+    if (Math.abs(driftSpeed) > 0.001) {
+      let dx = (Number(floatMesh.userData.driftX) || 0) + driftSpeed * dt;
+      if (dx < -28) dx += 56;
+      floatMesh.userData.driftX = dx;
+      floatMesh.position.x = dx;
+    }
     acc += dt;
     if (acc < 0.25) return;
     acc -= 0.25;
     step++;
     floatMesh.position.y = Math.sin(step * 0.65) * 0.06;
-    floatMesh.position.x = Math.sin(step * 0.14) * 0.65;
+    if (Math.abs(driftSpeed) <= 0.001) {
+      floatMesh.position.x = (Number(floatMesh.userData.driftX) || 0) + Math.sin(step * 0.14) * 0.65;
+    }
   });
 }
