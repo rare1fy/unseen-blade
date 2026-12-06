@@ -158,5 +158,29 @@ light.update(dt);
 
 ---
 
-## 四、画质档位自动缩放
-所有粒子上限、火舌步距、烟块数量、地面电弧条数均经 `effectLimit(100) / 100` 缩放，手机中低画质档下自动减量，不掉帧。
+## 四、熔铜：`MoltenCopperSystem` 与 `ForgedIronChainRig`
+
+面向洛阳铸钱场及后续熔炉/铸造场景（共 2 + 1 draw calls，纯 WebGL1 兼容，每帧零 GC）。
+
+### 1. `MoltenCopperSystem`（黏稠熔铜，2 draw calls + 1 可选底光）
+- **厚重低抛熔坨（`spawnGlobSplash`）**：宽厚分层的黏稠熔铜坨（顶覆深色浮渣皮、腹泛亮橙金），低抛快落（重力 `22 m/s²`），落回铜面砸出厚唇亮坑（`MoltenCrater`）并缓缓合拢——杜绝水花细沫与干碎石感。
+- **粗重铜柱（`spawnColumn`）**：宽底鼓顶的分层黏稠铜柱，慢顶起、顶冠鼓胀并甩出重熔坨，再沉重塌回宽亮坑；侧面附深色浮渣块与竖向亮芯裂缝。
+- **浮皮顶裂（`spawnCrustSwell`）**：大块深色浮渣皮被底下熔铜顶起、向两侧漂开，裂缝按格子步进亮起。
+- **自下而上橙光（`setUnderglow`）**：一盏低位暖橙点光（12 Hz 轻微脉动），从铜面高度向上打亮岛沿、铜人下沿及角色下半身。
+
+```ts
+const mc = new MoltenCopperSystem({ parent: group, maxBoxes: 520, withLight: true });
+mc.spawnColumn(-6.35, -9.85, { baseY: -0.58, maxH: 2.55, radius: 0.82 });
+mc.spawnGlobSplash(V3(0, -0.55, 0), { count: 6, speed: 2.4, up: 3.6, scale: 1.0 });
+mc.spawnCrustSwell(-2.5, -0.58, -1.5, 3.0, 2.4, 1.8);
+mc.setUnderglow(-4.5, 0.2, -5.0, 6.2);
+mc.update(dt);
+```
+
+### 2. `ForgedIronChainRig`（实体锻铁链，1 draw call）
+- 横平竖直的粗锻铁链环，支持 `setTension(tension, heat)` 拉直绷紧、嗡震发红；`snapAndWhip(origin, target)` 崩断并甩出红热铁链；`shatterWhip(cutAt)` 将断链炸成方块铁链环飞散弹地落稳。
+
+---
+
+## 五、画质档位自动缩放
+所有粒子上限、火舌步距、烟块数量、地面电弧条数、熔铜坨数量均经 `effectLimit(100) / 100` 缩放，手机中低画质档下自动减量，不掉帧。
