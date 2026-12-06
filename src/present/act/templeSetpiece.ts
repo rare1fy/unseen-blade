@@ -30,6 +30,7 @@ import { warmVoiceFile, saySetpieceVoice } from '../../audio/voice';
 import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
 import { GRADE } from '../look/post';
+import { setStormRim, resetStormRim } from '../look/toon';
 import { CINE_LENS, registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 import { VolumetricCloudSystem, setVolumetricSky } from '../look/volumetricClouds';
 import { PixelSkyCardRing } from '../look/pixelSkyCards';
@@ -46,6 +47,7 @@ import {
 import { TempleQteChoreo } from './templeQteChoreo';
 import {
   LightningSystem,
+  LightningRibbonBatch,
   setActiveLightning,
   BuoyantSparks,
   SmokePlumeField,
@@ -940,12 +942,14 @@ interface RushItem {
   vx: number; vy: number; vz: number;
   hx: number; hy: number; hz: number;
   age: number; life: number;
-  kind: 'ember' | 'dust' | 'puff' | 'rock';
+  kind: 'ember' | 'dust' | 'puff' | 'rock' | 'rain' | 'pebble';
   col: number;
   topCol: number;
   botCol?: number;
   /** True for the rare larger near-lens cinders rendered with bright core + shaded dark ember shell */
   nearCinder?: boolean;
+  /** True for wide blurred near-lens flanking rain streaks */
+  nearRain?: boolean;
   /** 0 = low bright molten gold/orange, 1 = high dim burnt orange/crimson */
   altDim?: number;
   seed: number;
@@ -955,6 +959,8 @@ class AscentRushFX {
   readonly mesh = new THREE.Group();
   private batch: VoxelBoxBatch;
   private emberBatch: VoxelBoxBatch;
+  private rainBatch: LightningRibbonBatch;
+  private nearRainBatch: LightningRibbonBatch;
   private items: RushItem[] = [];
 
   constructor() {
@@ -975,9 +981,23 @@ class AscentRushFX {
       toneMapped: false,
       renderOrder: 14,
     });
+    // Distant small dense rain streaks
+    this.rainBatch = new LightningRibbonBatch(260, {
+      name: 'ascentRainStreaks',
+      opacity: 0.28,
+      renderOrder: 15,
+    });
+    // Near-lens large soft-blurred flanking rain streaks (high-speed foreground depth cue!)
+    this.nearRainBatch = new LightningRibbonBatch(64, {
+      name: 'ascentNearRainStreaks',
+      additive: true,
+      useGlowTex: true,
+      opacity: 0.22,
+      renderOrder: 15,
+    });
     // Push emissive ember cores cleanly into HDR (>2.2) so out-of-focus flying sparks bloom into crisp polygonal bokeh gems!
     (this.emberBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(2.45, 1.72, 0.92);
-    this.mesh.add(this.batch.mesh, this.emberBatch.mesh);
+    this.mesh.add(this.batch.mesh, this.emberBatch.mesh, this.rainBatch.mesh, this.nearRainBatch.mesh);
   }
 
   spawn(kind: RushItem['kind'], at: THREE.Vector3, vy: number, sizeMul = 1.0, outDir?: THREE.Vector3, altDim = 0.0) {
@@ -994,6 +1014,16 @@ class AscentRushFX {
         hx: w, hy: h, hz: d,
         age: 0, life: 0.65, kind, col, topCol: 0x9088c2, botCol: 0x3c3668, seed,
       });
+    } else if (kind === 'pebble') {
+      // Fine loose terrace gravel/dust specks lifting briefly off the stone slabs & getting whipped past!
+      const s = (0.022 + Math.random() * 0.024) * sizeMul;
+      const col = Math.random() < 0.5 ? 0x5c5854 : 0x484648;
+      this.items.push({
+        x: at.x, y: at.y, z: at.z,
+        vx: (Math.random() - 0.5) * 1.6, vy, vz: (Math.random() - 0.5) * 1.4,
+        hx: s, hy: s * 0.85, hz: s,
+        age: 0, life: 0.45 + Math.random() * 0.28, kind, col, topCol: 0x7e7a78, botCol: 0x363438, seed,
+      });
     } else if (kind === 'dust') {
       const w = 0.65 + Math.random() * 0.55;
       const h = 0.22 + Math.random() * 0.14;
@@ -1007,14 +1037,25 @@ class AscentRushFX {
       const col = isStone ? 0x8c7e6a : 0x6e5846;
       const topCol = isStone ? 0xa69882 : 0x866e58;
       this.items.push({ x: at.x, y: at.y, z: at.z, vx: (Math.random() - 0.5) * 1.8, vy, vz: (Math.random() - 0.5) * 1.8, hx: s, hy: s * 0.82, hz: s, age: 0, life: 2.0, kind, col, topCol, seed });
+    } else if (kind === 'rain') {
+      const nearRain = altDim > 0.5;
+      const len = (nearRain ? (1.15 + Math.random() * 0.85) : (0.58 + Math.random() * 0.72)) * sizeMul;
+      const th = nearRain ? (0.065 + Math.random() * 0.035) : (0.022 + Math.random() * 0.014);
+      this.items.push({
+        x: at.x, y: at.y, z: at.z,
+        vx: (Math.random() - 0.5) * 1.2, vy, vz: (Math.random() - 0.5) * 1.0,
+        hx: th, hy: len, hz: th,
+        age: 0, life: nearRain ? (0.28 + Math.random() * 0.14) : (0.44 + Math.random() * 0.22), kind,
+        col: 0xb8cef8, topCol: 0xf0f6ff, botCol: 0x7690d4, nearRain, seed,
+      });
     } else {
-      // Glowing small embers: orange -> gold, dimmer & deeper crimson higher up (ZERO flat yellow boxes!)
+      // Glowing small embers: streaking vertically faster as ascent accelerates, dimmer & deeper crimson higher up!
       const nearCinder = sizeMul > 1.15;
       const s = nearCinder
         ? (0.085 + Math.random() * 0.055)
         : (0.036 + Math.random() * 0.048) * Math.min(1.15, sizeMul);
+      const speedStretch = Math.min(3.4, 1.35 + Math.abs(vy) / 26.0);
       const d = clamp01(altDim);
-      // Higher altitude = dimmer burnt orange/crimson; lower = hot molten orange-gold
       const col = d > 0.65
         ? (Math.random() < 0.5 ? 0x8c2e14 : 0x6e2010)
         : d > 0.32
@@ -1024,8 +1065,8 @@ class AscentRushFX {
       const botCol = d > 0.50 ? 0x42120a : 0x6c1e10;
       this.items.push({
         x: at.x, y: at.y, z: at.z,
-        vx: (Math.random() - 0.5) * 4.5, vy, vz: (Math.random() - 0.5) * 2.0,
-        hx: s, hy: s * (nearCinder ? 1.1 : 1.35), hz: s,
+        vx: (Math.random() - 0.5) * 3.8, vy, vz: (Math.random() - 0.5) * 1.8,
+        hx: s, hy: s * (nearCinder ? 1.2 : speedStretch), hz: s,
         age: 0, life: 0.72 + Math.random() * 0.45, kind, col, topCol, botCol, nearCinder, altDim: d, seed,
       });
     }
@@ -1036,9 +1077,9 @@ class AscentRushFX {
     (this.batch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(r, g, b);
   }
 
-  /** Clear lingering cloud tufts when exiting cloud punch into the clean Hero Hold frame. */
+  /** Clear lingering cloud tufts & rain when exiting cloud punch into the clean Hero Hold frame. */
   clearWisps() {
-    this.items = this.items.filter(it => it.kind !== 'puff' && !(it.kind === 'ember' && it.nearCinder));
+    this.items = this.items.filter(it => it.kind !== 'puff' && it.kind !== 'rain' && it.kind !== 'pebble' && !(it.kind === 'ember' && it.nearCinder));
   }
 
   clear() {
@@ -1047,11 +1088,18 @@ class AscentRushFX {
     this.batch.commit();
     this.emberBatch.reset();
     this.emberBatch.commit();
+    this.rainBatch.reset();
+    this.rainBatch.commit();
+    this.nearRainBatch.reset();
+    this.nearRainBatch.commit();
   }
 
   update(dt: number) {
     this.batch.reset();
     this.emberBatch.reset();
+    this.rainBatch.reset();
+    this.nearRainBatch.reset();
+    const camPos = worldCamera.position;
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       it.age += dt;
@@ -1059,6 +1107,11 @@ class AscentRushFX {
       it.y += it.vy * dt;
       it.z += it.vz * dt;
       if (it.kind === 'rock') it.vy -= 22 * dt;
+      if (it.kind === 'pebble') {
+        // Brief upward float/tremor off the accelerating terrace, then whipped downward by the downdraft!
+        it.vy += (it.age < 0.24 ? 1.8 : -10.5) * dt;
+        it.x += Math.sin(it.age * 16.0 + it.seed) * 0.9 * dt;
+      }
       if (it.kind === 'dust') {
         it.vx *= Math.max(0, 1 - dt * 1.8);
         it.vz *= Math.max(0, 1 - dt * 1.8);
@@ -1072,7 +1125,11 @@ class AscentRushFX {
       }
       let scale = 1.0;
       const u = it.age / it.life;
-      if (it.kind === 'dust') {
+      if (it.kind === 'rain') {
+        scale = 1.0 - u * 0.25;
+      } else if (it.kind === 'pebble') {
+        scale = u < 0.20 ? 0.6 + u * 2.0 : Math.max(0.15, 1.0 - (u - 0.20) * 0.85);
+      } else if (it.kind === 'dust') {
         scale = u < 0.22 ? (0.55 + (u / 0.22) * 0.55) : Math.max(0.08, 1.10 * (1 - (u - 0.22) / 0.78));
       } else if (it.kind === 'puff') {
         scale = u < 0.18 ? (0.55 + (u / 0.18) * 0.45) : Math.max(0.15, 1.0 - (u - 0.18) * 0.75);
@@ -1095,17 +1152,37 @@ class AscentRushFX {
         } else {
           this.emberBatch.push(it.x, it.y, it.z, sx, sy, sz, it.col, it.topCol, it.botCol);
         }
+      } else if (it.kind === 'rain') {
+        const dxC = it.x - camPos.x, dzC = it.z - camPos.z;
+        const dist2 = dxC * dxC + dzC * dzC;
+        if (it.nearRain) {
+          if (dist2 < 2.2) continue;
+          const halfL = it.hy * scale * 0.95;
+          const w = it.hx * scale;
+          const alpha = (1 - u) * 0.62;
+          this.nearRainBatch.pushSeg(it.x, it.y + halfL, it.z, it.x, it.y - halfL, it.z, w * 0.45, w, 0xb6d6f6, alpha);
+        } else {
+          if (dist2 < 20.0) continue;
+          const halfL = it.hy * scale * 0.92;
+          const w = 0.030 * scale;
+          const alpha = (1 - u) * 0.90;
+          this.rainBatch.pushSeg(it.x, it.y + halfL, it.z, it.x, it.y - halfL, it.z, w * 0.35, w, 0xb0d0f2, alpha);
+        }
       } else {
         this.batch.push(it.x, it.y, it.z, it.hx * scale, it.hy * scale, it.hz * scale, it.col, it.topCol, it.botCol);
       }
     }
     this.batch.commit();
     this.emberBatch.commit();
+    this.rainBatch.commit();
+    this.nearRainBatch.commit();
   }
 
   dispose() {
     this.batch.dispose();
     this.emberBatch.dispose();
+    this.rainBatch.dispose();
+    this.nearRainBatch.dispose();
     this.items.length = 0;
   }
 }
@@ -1457,74 +1534,105 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number) {
     if (bn) bn.rotation.set(rx, ry, rz);
   };
 
-  if (shiftT < 2.4) {
-    // Omen & Cleave: poised low combat guard, right hand on hilt, left palm guarding chest
+  if (shiftT < 2.45) {
+    // Omen & Cleave: poised low combat guard facing Shi Lei, right hand on hilt, left palm guarding chest
     a.body.position.y = -0.06;
     setR('spine', 0.14); setR('chest', 0.08, -0.18);
     setR('legL', -0.26, 0, 0.08); setR('shinL', 0.44);
     setR('legR', 0.22, 0, -0.08); setR('shinR', 0.30);
     setR('armR', -0.55, 0.2, 0.15); setR('foreR', -0.75);
     setR('armL', -0.45, -0.25, -0.18); setR('foreL', -0.95);
-    const wind = Math.sin(shiftT * 9.0) * 0.18;
-    for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 0.35 + wind, 0, 0.12);
-    for (const rn of ['bfA2', 'bfB2', 'hrA2']) setR(rn, 0.25 - wind, 0, 0.08);
-  } else if (shiftT < 4.2) {
-    // Liftoff: violent quake! Hero ducks low & presses left hand onto her bamboo hat brim!
-    const vib = Math.sin(shiftT * 38) * 0.04;
-    a.body.position.y = -0.24 + vib;
-    setR('spine', 0.36); setR('chest', 0.18, -0.12); setR('head', -0.12);
-    setR('legL', -0.68, 0, 0.18); setR('shinL', 1.15);
-    setR('legR', 0.42, 0, -0.18); setR('shinR', 0.72);
-    // Left arm lifted sharply to hold bamboo hat brim!
-    setR('armL', -2.25, -0.28, -0.35); setR('foreL', -1.05, 0, 0.35);
-    setR('armR', 0.32, 0, 0.38); setR('foreR', -0.55);
-    const gust = Math.sin(shiftT * 18) * 0.28;
-    for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 0.85 + gust, 0, 0.22);
-    for (const rn of ['bfA2', 'bfB2', 'hrA2']) setR(rn, 0.65 - gust, 0, -0.15);
-    if (b.cape) setR('cape', 0.75 + gust * 0.5);
-  } else if (shiftT < 6.8) {
-    // Acceleration: rocketing upward! Hair, blindfold tails & sash whip sharply UPWARD in gale updraft!
-    const flutter = Math.sin(shiftT * 28) * 0.32;
-    const flutter2 = Math.cos(shiftT * 34) * 0.26;
-    a.body.position.y = -0.16;
-    setR('spine', 0.28); setR('chest', 0.12, -0.14); setR('head', -0.22); // tilts up watching cloud belly!
-    setR('legL', -0.54, 0, 0.20); setR('shinL', 0.90);
-    setR('legR', 0.36, 0, -0.20); setR('shinR', 0.60);
-    setR('armL', -2.05, -0.2, -0.25); setR('foreL', -0.95);
-    setR('armR', 0.45, 0.12, 0.42); setR('foreR', -0.45);
-    // Dramatic upward-whipped ribbons & white hair!
-    setR('bfA1', 2.05 + flutter, 0, 0.35); setR('bfA2', 0.45 + flutter2, 0, -0.25); setR('bfA3', 0.35 - flutter);
-    setR('bfB1', 1.95 - flutter, 0, -0.35); setR('bfB2', 0.42 - flutter2, 0, 0.25);
-    setR('hrA1', 1.85 + flutter * 0.8); setR('hrA2', 0.55 + flutter2 * 0.6); setR('hrA3', 0.35 - flutter * 0.5);
-    if (b.cape) setR('cape', 1.45 + flutter * 0.5);
-    if (b.sashT) setR('sashT', -1.25 + flutter2 * 0.5);
-  } else if (shiftT < 8.4) {
-    // Cloud Punch-Through: deep tight wind-cutting crouch, low center of gravity!
-    const fl = Math.sin(shiftT * 36) * 0.36;
-    a.body.position.y = -0.34;
-    setR('spine', 0.54); setR('chest', 0.28, -0.22); setR('head', -0.35);
-    setR('legL', -0.92, 0, 0.24); setR('shinL', 1.45);
-    setR('legR', 0.55, 0, -0.24); setR('shinR', 0.95);
-    setR('armL', -1.85, -0.3, -0.32); setR('foreL', -1.15);
-    setR('armR', 0.72, 0.22, 0.55); setR('foreR', -0.35);
-    setR('bfA1', 2.25 + fl, 0, 0.4); setR('bfA2', 0.5 - fl);
-    setR('bfB1', 2.15 - fl, 0, -0.4); setR('bfB2', 0.45 + fl);
-    setR('hrA1', 2.05 + fl * 0.7); setR('hrA2', 0.6 - fl * 0.6);
-    if (b.cape) setR('cape', 1.65 + fl * 0.4);
-  } else if (shiftT < 8.95) {
-    // Hard Brake: absorbs overshoot stop jolt then rises tall into battle stance!
-    const u = clamp01((shiftT - 8.4) / 0.55);
-    const jolt = Math.sin(u * Math.PI) * 0.22;
-    a.body.position.y = -0.28 * (1 - u) - jolt * 0.5;
-    setR('spine', 0.42 * (1 - u) + 0.10); setR('chest', 0.14 * (1 - u), -0.15);
-    setR('legL', -0.75 * (1 - u) - 0.22, 0, 0.16); setR('shinL', 1.2 * (1 - u) + 0.35);
-    setR('legR', 0.45 * (1 - u) + 0.18, 0, -0.16); setR('shinR', 0.75 * (1 - u) + 0.25);
-    setR('armL', -1.2 * (1 - u) - 0.3, -0.15, -0.18); setR('foreL', -0.85);
-    setR('armR', 0.35, 0.15, 0.32); setR('foreR', -0.45);
-    const settle = (1 - u) * 1.4;
-    for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 0.35 + settle);
+    const wind = Math.sin(shiftT * 10.0) * 0.16;
+    for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 0.24 + wind, 0, 0.10);
+    for (const rn of ['bfA2', 'bfB2', 'hrA2']) setR(rn, 0.18 - wind, 0, 0.08);
+    if (b.clA1) setR('clA1', 0.18 + wind * 0.5);
+  } else if (shiftT < 4.20) {
+    // Beat 1 & Liftoff: front-3/4 braced crouch sensing the sliding roof behind her; ribbons & cloak pressed downward by rushing air!
+    const vib = Math.sin(shiftT * 36) * 0.03;
+    a.yaw = shiftT < 3.15 ? 0.36 : Math.PI * 0.86;
+    a.body.position.y = -0.22 + vib;
+    setR('spine', 0.32); setR('chest', 0.14, shiftT < 3.15 ? -0.32 : -0.12);
+    setR('head', -0.14, shiftT < 3.15 ? 0.52 : 0.10);
+    setR('legL', -0.64, 0, 0.18); setR('shinL', 1.08);
+    setR('legR', 0.40, 0, -0.18); setR('shinR', 0.68);
+    // Left arm steady near hat brim / guard, right hand gripping hilt ready to burst out!
+    setR('armL', -1.85, -0.22, -0.28); setR('foreL', -1.05, 0, 0.25);
+    setR('armR', 0.28, 0.18, 0.34); setR('foreR', -0.62);
+    const gust = Math.sin(shiftT * 24) * 0.24;
+    const gust2 = Math.cos(shiftT * 29) * 0.20;
+    for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 0.26 + Math.abs(gust) * 0.28, 0, gust);
+    for (const rn of ['bfA2', 'bfB2', 'hrA2']) setR(rn, 0.14 + Math.abs(gust2) * 0.22, 0, -gust2);
+    if (b.clA1) setR('clA1', 0.22 + Math.abs(gust) * 0.18, 0, gust * 0.45);
+    if (b.cape) setR('cape', 0.28 + Math.abs(gust) * 0.22, 0, gust * 0.45);
+  } else if (shiftT < 5.15) {
+    // Shot 4 Rise (4.20..5.15s): stone terrace lurches down then surges up -> she staggers half a step back-left, catches balance, then plants her boots firmly!
+    const lurchU = clamp01((shiftT - 4.20) / 0.44);
+    const stag = Math.sin(lurchU * Math.PI);
+    const flutter = Math.sin(shiftT * 32) * 0.28;
+    const flutter2 = Math.cos(shiftT * 38) * 0.24;
+    a.yaw = Math.PI * 0.92 - 0.16 * stag;
+    a.body.position.set(-0.24 * stag, -0.20 - 0.10 * stag + Math.sin(shiftT * 42) * 0.02, 0.22 * stag);
+    a.body.rotation.z = -0.14 * stag;
+    setR('spine', 0.30 + 0.16 * stag); setR('chest', 0.12, -0.18 - 0.24 * stag); setR('head', -0.16, 0.22 * stag);
+    setR('legL', -0.58 - 0.22 * stag, 0, 0.22); setR('shinL', 0.96 + 0.32 * stag);
+    setR('legR', 0.40 + 0.18 * stag, 0, -0.22); setR('shinR', 0.62 + 0.20 * stag);
+    setR('armL', -1.25 + 0.45 * stag, -0.22, -0.35 - 0.55 * stag); setR('foreL', -0.85 + 0.35 * stag);
+    setR('armR', 0.38, 0.18, 0.42 + 0.25 * stag); setR('foreR', -0.48);
+    setR('bfA1', 0.22 + Math.abs(flutter) * 0.26, 0, flutter); setR('bfA2', 0.14, 0, -flutter2); setR('bfA3', 0.08, 0, flutter);
+    setR('bfB1', 0.22 + Math.abs(flutter2) * 0.26, 0, -flutter); setR('bfB2', 0.14, 0, flutter2);
+    setR('hrA1', 0.20 + Math.abs(flutter) * 0.20, 0, flutter * 0.7); setR('hrA2', 0.10, 0, -flutter2 * 0.6); setR('hrA3', 0.06, 0, flutter * 0.5);
+    if (b.clA1) setR('clA1', 0.20 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
+    if (b.cape) setR('cape', 0.24 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
+    if (b.sashT) setR('sashT', -0.18 + flutter2 * 0.14);
+  } else if (shiftT < 6.55) {
+    // Shot 5 Beat 2 approach (5.20..6.55s): faces EAST-SOUTH-EAST (+X, directly toward oncoming beam & front-3/4 to camera!) in athletic coiled crouch; ribbons/hair/hem pressed downward!
+    const flutter = Math.sin(shiftT * 36) * 0.24;
+    const flutter2 = Math.cos(shiftT * 42) * 0.20;
+    a.yaw = Math.PI * 0.44;
+    a.body.position.y = -0.14 + Math.sin(shiftT * 42) * 0.018;
+    setR('spine', 0.26); setR('chest', 0.08, -0.14); setR('head', -0.12, 0.10);
+    setR('legL', -0.52, 0, 0.18); setR('shinL', 0.88);
+    setR('legR', 0.38, 0, -0.18); setR('shinR', 0.62);
+    setR('armL', -0.95, -0.22, -0.24); setR('foreL', -0.92);
+    setR('armR', 0.42, 0.14, 0.36); setR('foreR', -0.45);
+    // Fierce top-to-bottom updraft wind pins ribbons, hair & hem downward!
+    setR('bfA1', -0.18, 0, flutter); setR('bfA2', -0.10, 0, -flutter2); setR('bfA3', -0.06, 0, flutter);
+    setR('bfB1', -0.18, 0, -flutter); setR('bfB2', -0.10, 0, flutter2);
+    setR('hrA1', -0.16, 0, flutter * 0.7); setR('hrA2', -0.08, 0, -flutter2 * 0.6); setR('hrA3', -0.04, 0, flutter * 0.5);
+    if (b.clA1) setR('clA1', -0.16, 0, flutter * 0.35);
+    if (b.cape) setR('cape', -0.14, 0, flutter * 0.35);
+    if (b.sashT) setR('sashT', -0.22 + flutter2 * 0.14);
+  } else if (shiftT < 7.75) {
+    // Shot 6 Beat 3 Cloud Punch: upright poised stance facing storm, head tilted upward LISTENING to overhead thunder, right hand firmly gripping sword hilt, ribbons/hair pressed downward!
+    const fl = Math.sin(shiftT * 38) * 0.26;
+    const fl2 = Math.cos(shiftT * 44) * 0.20;
+    a.yaw = Math.PI;
+    a.body.position.y = -0.08 + Math.sin(shiftT * 44) * 0.015;
+    setR('spine', 0.14); setR('chest', 0.04, -0.20); setR('head', -0.34, 0.12, 0.08);
+    setR('legL', -0.34, 0, 0.18); setR('shinL', 0.56);
+    setR('legR', 0.28, 0, -0.18); setR('shinR', 0.44);
+    // Left hand steady on scabbard at left hip, right hand gripping hilt ready to draw & cleave skyward!
+    setR('armL', -0.58, 0.32, -0.20); setR('foreL', -1.08);
+    setR('armR', -0.34, 0.52, 0.24); setR('foreR', -1.24);
+    setR('bfA1', -0.16, 0, fl); setR('bfA2', -0.10, 0, -fl2);
+    setR('bfB1', -0.16, 0, -fl); setR('bfB2', -0.10, 0, fl2);
+    setR('hrA1', -0.14, 0, fl * 0.7); setR('hrA2', -0.08, 0, -fl2 * 0.5);
+    if (b.clA1) setR('clA1', -0.14, 0, fl * 0.35);
+    if (b.cape) setR('cape', -0.12, 0, fl * 0.35);
+  } else if (shiftT < 8.85) {
+    // Beat 4 Standoff & Brake: low coiled 藏锋 readiness facing Shi Lei, ribbons settling downward
+    const u = clamp01((shiftT - 8.40) / 0.45);
+    const fl = Math.sin(shiftT * 24) * 0.20 * (1 - u * 0.6);
+    a.body.position.y = -0.24 * (1 - u * 0.6);
+    setR('spine', 0.36 * (1 - u * 0.5) + 0.10); setR('chest', 0.14 * (1 - u * 0.5), -0.20);
+    setR('legL', -0.68 * (1 - u * 0.5) - 0.16, 0, 0.16); setR('shinL', 1.05 * (1 - u * 0.5) + 0.28);
+    setR('legR', 0.42 * (1 - u * 0.5) + 0.14, 0, -0.16); setR('shinR', 0.68 * (1 - u * 0.5) + 0.22);
+    setR('armL', -0.82 * (1 - u * 0.4) - 0.25, 0.25, -0.18); setR('foreL', -0.95);
+    setR('armR', -0.25 + 0.45 * u, 0.35, 0.28); setR('foreR', -0.95 + 0.45 * u);
+    for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 0.18 + Math.abs(fl) * 0.2, 0, fl);
+    if (b.clA1) setR('clA1', 0.16, 0, fl * 0.3);
   } else {
-    // Hero Hold (9.4-10.6s): calm lethal stance facing Shi Lei atop the lightning-ringed cloud pillar!
+    // Hero Hold (8.85-10.6s): calm lethal stance facing Shi Lei atop the cloud-rimmed terrace!
     const br = Math.sin(shiftT * 3.0) * 0.03;
     a.body.position.y = -0.04;
     setR('spine', 0.10 + br); setR('chest', 0.04, -0.24); setR('head', -0.06, 0.18);
@@ -1532,13 +1640,14 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number) {
     setR('legR', 0.18, 0, -0.10); setR('shinR', 0.24);
     setR('armL', -0.32, -0.2, -0.18); setR('foreL', -0.88);
     setR('armR', 0.26, 0.18, 0.34); setR('foreR', -0.35);
-    const drift = Math.sin(shiftT * 7.5) * 0.18;
-    setR('bfA1', 0.55 + drift, 0, 0.16); setR('bfB1', 0.48 - drift, 0, -0.16);
-    setR('hrA1', 0.42 + drift * 0.7);
+    const drift = Math.sin(shiftT * 7.5) * 0.16;
+    setR('bfA1', 0.26 + Math.abs(drift) * 0.2, 0, drift); setR('bfB1', 0.24 + Math.abs(drift) * 0.2, 0, -drift);
+    setR('hrA1', 0.20 + Math.abs(drift) * 0.15, 0, drift * 0.7);
+    if (b.clA1) setR('clA1', 0.14, 0, drift * 0.25);
   }
 }
 
-function applyBossChannelPose(a: BattleActor, shiftT: number) {
+function applyBossChannelPose(a: BattleActor, shiftT: number, beat3ShockAge = 0) {
   const b = a.bones;
   for (const k of Object.keys(b)) b[k].rotation.set(0, 0, 0);
   a.body.position.set(0, 0, 0);
@@ -1548,20 +1657,101 @@ function applyBossChannelPose(a: BattleActor, shiftT: number) {
     const bn = b[name];
     if (bn) bn.rotation.set(rx, ry, rz);
   };
-  if (shiftT < 1.2) {
-    // Slamming staff into the temple stone!
-    const u = clamp01(shiftT / 0.55);
-    setR('spine', 0.22 * u); setR('chest', 0.12 * u, 0.15);
-    setR('armR', -1.8 + 1.45 * u, 0, -0.25); setR('foreR', -0.45);
-    setR('armL', -0.5, 0, 0.35); setR('foreL', -0.75);
+  const capeWave = Math.sin(shiftT * 20.0) * 0.16;
+
+  // Shocked recoil when Liu Bai cleaves his Beat 3 cloud lightning into 「人」!
+  if (beat3ShockAge > 0 && beat3ShockAge < 0.72) {
+    const u = clamp01(beat3ShockAge / 0.14);
+    const fade = beat3ShockAge > 0.42 ? 1.0 - smooth((beat3ShockAge - 0.42) / 0.30) : 1.0;
+    const k = u * fade;
+    const jolt = Math.sin(beat3ShockAge * 26.0) * 0.08 * k;
+    a.body.position.y = -0.16 * k;
+    a.body.position.z = -0.45 * k;
+    setR('spine', -0.34 * k + jolt, -0.22 * k);
+    setR('chest', -0.20 * k, -0.34 * k);
+    setR('head', -0.42 * k, 0.24 * k);
+    setR('jaw', 0.26 * k);
+    // Left arm flies up to shield eyes from the blinding split lightning; staff arm dips off-guard!
+    setR('armL', -1.85 * k - 0.4, 0.38 * k, -0.45 * k); setR('foreL', -1.55 * k);
+    setR('armR', -1.25 + 0.55 * k, -0.18, -0.58 * k); setR('foreR', -0.42);
+    setR('legL', -0.38 * k, 0, 0.18); setR('shinL', 0.62 * k);
+    setR('legR', 0.30 * k, 0, -0.18); setR('shinR', 0.46 * k);
+    if (b.cape) setR('cape', 0.38 + Math.abs(capeWave), 0, capeWave);
+    return;
+  }
+
+  if (shiftT < 1.25) {
+    // 0.00–1.25s (Omen · Shout「苍天已死」): thrusts thunder staff skyward, head thrown back shouting, left hand invoking storm!
+    const raise = smooth(shiftT / 0.38);
+    const shout = (shiftT > 0.08 && shiftT < 1.18) ? (0.14 + 0.14 * Math.abs(Math.sin(shiftT * 14.0))) : 0;
+    const tremor = Math.sin(shiftT * 12.0) * 0.06;
+    setR('spine', -0.16 * raise); setR('chest', -0.12 * raise, -0.16 * raise);
+    setR('head', -0.30 * raise); setR('jaw', shout);
+    setR('armR', -0.60 - 2.15 * raise + tremor, 0.12, -0.28 * raise); setR('foreR', -0.18);
+    setR('armL', -1.55 * raise - tremor, -0.24, 0.52 * raise); setR('foreL', -0.52);
+    setR('legL', -0.22, 0, 0.16); setR('shinL', 0.32);
+    setR('legR', 0.20, 0, -0.16); setR('shinR', 0.24);
+    if (b.cape) setR('cape', 0.28 + Math.abs(capeWave) * 0.6, 0, capeWave * 0.6);
+  } else if (shiftT < 1.72) {
+    // 1.25–1.72s (Staff Slam on Cleave 1.62s): coils then slams staff down onto the flagstones to call the cleave bolt!
+    const u = clamp01((shiftT - 1.25) / 0.37);
+    const slam = smooth(u);
+    a.body.position.y = -0.18 * slam;
+    setR('spine', -0.16 + 0.48 * slam); setR('chest', -0.10 + 0.32 * slam, 0.24 * slam);
+    setR('head', -0.24 + 0.32 * slam);
+    setR('armR', -2.75 + 2.35 * slam, 0.08, -0.28 + 0.12 * slam); setR('foreR', -0.20 - 0.35 * slam);
+    setR('armL', -1.55 + 0.95 * slam, -0.15, 0.48); setR('foreL', -0.68);
+    setR('legL', -0.45 * slam - 0.15, 0, 0.18); setR('shinL', 0.72 * slam + 0.20);
+    setR('legR', 0.36 * slam + 0.12, 0, -0.18); setR('shinR', 0.48 * slam + 0.18);
+    if (b.cape) setR('cape', 0.42, 0, capeWave);
+  } else if (shiftT < 5.20) {
+    // 1.72–5.20s (Liftoff & Rim-Glance Ascent): hauls staff high channeling the rising terrace; left hand forms Taoist thunder seal!
+    const up = smooth(clamp01((shiftT - 1.72) / 0.45));
+    const pulse = Math.sin(shiftT * 10.5) * 0.09;
+    a.body.position.y = shiftT > 2.4 ? 0.10 + Math.sin(shiftT * 6.0) * 0.04 : 0;
+    setR('spine', -0.14 * up); setR('chest', -0.10 * up, -0.14 + Math.sin(shiftT * 3.5) * 0.08);
+    setR('head', -0.26 * up);
+    setR('armR', -0.40 - 2.30 * up + pulse, 0.10, -0.30 * up); setR('foreR', -0.20);
+    setR('armL', -1.25 * up - pulse, 0.32, 0.38 * up); setR('foreL', -1.05 * up);
+    setR('legL', -0.24, 0, 0.18); setR('shinL', 0.36);
+    setR('legR', 0.22, 0, -0.18); setR('shinR', 0.30);
+    if (b.cape) setR('cape', 0.22 + Math.abs(capeWave), 0, capeWave * 1.2);
+  } else if (shiftT < 6.55) {
+    // 5.20–6.55s (Beat 2 · Sweep Beam Gesture): violent lateral staff & arm sweep hurling the broken beam across the terrace!
+    const su = clamp01((shiftT - 5.20) / 0.55);
+    const sw = -0.65 + 1.30 * smooth(su);
+    setR('spine', 0.12, sw * 0.45); setR('chest', 0.08, sw * 0.72);
+    setR('head', -0.12, -sw * 0.25);
+    setR('armR', -1.85 + Math.sin(su * Math.PI) * 0.45, sw * 0.55, -0.48); setR('foreR', -0.35);
+    setR('armL', -1.45, -0.45 + 1.10 * smooth(su), 0.62); setR('foreL', -0.42);
+    setR('legL', -0.34, 0, 0.20); setR('shinL', 0.52);
+    setR('legR', 0.30, 0, -0.20); setR('shinR', 0.44);
+    if (b.cape) setR('cape', 0.26 + Math.abs(capeWave), 0, capeWave * 1.3);
+  } else if (shiftT < 7.75) {
+    // 6.55–7.75s (Beat 3 · Summon Cloud Bolt): thrusts staff & pointing hand down toward Liu Bai to drop the vertical bolt!
+    const cu = smooth(clamp01((shiftT - 6.65) / 0.40));
+    const vib = Math.sin(shiftT * 18.0) * 0.06;
+    setR('spine', 0.22 * cu); setR('chest', 0.14 * cu, -0.18);
+    setR('head', -0.10 + 0.16 * cu);
+    setR('armR', -2.40 + 1.15 * cu + vib, 0.18, -0.22); setR('foreR', -0.24);
+    setR('armL', -1.65 + 0.55 * cu, 0.15, 0.35); setR('foreL', -0.28);
+    setR('legL', -0.36, 0, 0.20); setR('shinL', 0.56);
+    setR('legR', 0.32, 0, -0.20); setR('shinR', 0.48);
+    if (b.cape) setR('cape', 0.28 + Math.abs(capeWave), 0, capeWave * 1.4);
   } else {
-    // Raising thunder staff skyward, channeling the ascent & calling sky lightning onto staff tip!
-    const pulse = Math.sin(shiftT * 10.0) * 0.08;
-    a.body.position.y = shiftT > 2.4 && shiftT < 8.8 ? 0.18 + Math.sin(shiftT * 5) * 0.06 : 0;
-    setR('spine', -0.14); setR('chest', -0.10, -0.12); setR('head', -0.28);
-    setR('armR', -2.65 + pulse, 0.1, -0.32); setR('foreR', -0.22);
-    setR('armL', -1.95 - pulse, -0.15, 0.42); setR('foreL', -0.42);
-    setR('legL', -0.16, 0, 0.14); setR('legR', 0.16, 0, -0.14);
+    // 7.75–10.60s (Beat 4 Standoff · Shout「黄天当立」& Two-Handed Super-Bolt Channel):
+    // Both arms thrust thunder staff high overhead trembling with storm power, jaw roaring wide!
+    const roar = shiftT < 8.60 ? (0.18 + 0.16 * Math.abs(Math.sin(shiftT * 15.0))) : 0;
+    const pulse = Math.sin(shiftT * 14.0) * 0.08;
+    const settle = shiftT > 9.85 ? smooth((shiftT - 9.85) / 0.70) : 0;
+    a.body.position.y = (0.14 + Math.sin(shiftT * 7.0) * 0.05) * (1 - settle);
+    setR('spine', -0.18 * (1 - settle)); setR('chest', -0.14 * (1 - settle), -0.12);
+    setR('head', -0.34 * (1 - settle)); setR('jaw', roar);
+    setR('armR', (-2.82 + pulse) * (1 - settle * 0.65), 0.12, -0.26 * (1 - settle)); setR('foreR', -0.18);
+    setR('armL', (-2.42 - pulse) * (1 - settle * 0.72), -0.15, 0.42 * (1 - settle)); setR('foreL', -0.34);
+    setR('legL', -0.24, 0, 0.18); setR('shinL', 0.38);
+    setR('legR', 0.22, 0, -0.18); setR('shinR', 0.32);
+    if (b.cape) setR('cape', 0.24 + Math.abs(capeWave), 0, capeWave);
   }
 }
 
@@ -1870,10 +2060,30 @@ export class TempleSetpiece {
   private pendingCameraCut = false;
   private brakeOvershootY = 0;
   private cineShot = new CineShotPlayer();
+  private camHeroAnchor = V3(-2.2, 0, 2.8);
+  private camJumpY = 0;
+  private beat4SideCutDone = false;
+  private bossSteppedForBeat4 = false;
   /** Reusable high-speed QTE prompt chain & temple-specific 4-beat hazard/action choreography. */
   readonly qte: SetpieceQteChain | null = null;
   private qteChoreo: TempleQteChoreo;
   private qteMode: SetpieceQteMode = null;
+  /** Soft rushing storm cloud wisps (near large blurred + far small dense) streaming top-to-bottom during 5.20..7.90s ascent! */
+  private rushCloudGroup = new THREE.Group();
+  private rushCloudWisps: Array<{
+    mesh: THREE.Mesh;
+    tier: 'near' | 'far';
+    side: -1 | 1;
+    phase: number;
+    speed: number;
+    lateral: number;
+    depth: number;
+    baseOp: number;
+  }> = [];
+  /** Soft additive ground lightning reflection pools on the wet flagstones during Beats 2 & 3! */
+  private groundReflectGroup = new THREE.Group();
+  private groundReflectPools: THREE.Mesh[] = [];
+  private midExpActive = false;
   /** Soft out-of-focus foreground cloud wisps framed in Hero Hold corners ONLY when CineLens is enabled! */
   private holdFgClouds = new THREE.Group();
   private holdFgCloudTex: THREE.CanvasTexture;
@@ -1917,12 +2127,12 @@ export class TempleSetpiece {
       };
       this.cloudInteriorMood = {
         ...m0,
-        bg: 0x100f28, fog: 0x151332, fogD: 0.0014,
-        hemiSky: 0x383668, hemiGround: 0x16142a, hemiI: m0.hemiI * 0.24,
-        key: 0x8290e8, keyI: m0.keyI * 0.22,
-        moon: 0x9ca8f4, moonI: 0.35,
-        skyTop: 0x12102a, skyMid: 0x1c193e, skyHor: 0x2a2556,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x383268, groundCol: 0x14122e, cloudCol: 0x221e46, cloudTop: 0x383366, cloudLit: 0x56508c, cloudCover: 0.78, voxClouds: 0 },
+        bg: 0x10132a, fog: 0x151a36, fogD: 0.0014,
+        hemiSky: 0x3a4878, hemiGround: 0x181c30, hemiI: m0.hemiI * 0.25,
+        key: 0x7aa4ee, keyI: m0.keyI * 0.24,
+        moon: 0x8eb4f8, moonI: 0.36,
+        skyTop: 0x12152e, skyMid: 0x1c2246, skyHor: 0x2a325e,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x384272, groundCol: 0x141832, cloudCol: 0x22284e, cloudTop: 0x3a4474, cloudLit: 0x5c6ea6, cloudCover: 0.78, voxClouds: 0 },
       };
       // Phase 2 atop the rock pillar: quiet deep indigo-violet night sky above the clouds + narrow dusk rose-gold strip (#c98a6a) + warm crater bounce on ground!
       this.phase2CoolMood = {
@@ -1968,13 +2178,14 @@ export class TempleSetpiece {
         this.cineShot.addImpulse({
           kind: 'flare',
           at: this.shiftT,
-          dur: 0.22,
-          anamorphic: 2.35,
-          anamorphicY: 0.72,
-          halationBoost: 1.75,
-          chroma: 0.35,
+          dur: 0.18,
+          anamorphic: 1.15,
+          anamorphicY: 0.54,
+          halationBoost: 0.75,
+          chroma: 0.28,
         });
       },
+      () => this.host.heroActor(),
     );
 
     // Procedural pixel-art horizon cards (cloud mountains + internal lightning cores + slanted rain + mist + far mountains)
@@ -2152,6 +2363,100 @@ export class TempleSetpiece {
     }
 
     this.group.add(this.holdBoltHaloCol, this.holdBoltHaloTip, this.holdPillarBoltLit.mesh);
+
+    // Soft rushing storm cloud wisps (near large blurred flanking lens + far small dense behind Hero) for 5.20..7.90s ascent speed cue!
+    this.rushCloudGroup.name = 'templeRushCloudWisps';
+    this.rushCloudGroup.visible = false;
+    {
+      const nearSpecs: ReadonlyArray<readonly [-1 | 1, number, number, number, number, number]> = [
+        // [side, phase, speed, lateralM, depthM, scale]
+        [-1, 0.05, 19.5, 2.55, 2.35, 3.2],
+        [ 1, 0.28, 22.0, 2.75, 2.50, 3.5],
+        [-1, 0.52, 20.8, 2.25, 2.85, 2.9],
+        [ 1, 0.74, 23.5, 2.45, 2.65, 3.3],
+        [-1, 0.90, 18.0, 3.10, 2.20, 3.8],
+        [ 1, 0.14, 21.0, 3.05, 2.40, 3.6],
+      ];
+      for (let i = 0; i < nearSpecs.length; i++) {
+        const [side, phase, speed, lateral, depth, sc] = nearSpecs[i];
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(sc * 1.45, sc * 0.85),
+          new THREE.MeshBasicMaterial({
+            map: this.holdFgCloudTex,
+            color: new THREE.Color(0x526488),
+            transparent: true,
+            opacity: 0.28,
+            depthWrite: false,
+            fog: false,
+            toneMapped: true,
+          }),
+        );
+        m.frustumCulled = false;
+        m.renderOrder = 15;
+        this.rushCloudGroup.add(m);
+        this.rushCloudWisps.push({ mesh: m, tier: 'near', side, phase, speed, lateral, depth, baseOp: 0.30 });
+      }
+      const farSpecs: ReadonlyArray<readonly [-1 | 1, number, number, number, number, number]> = [
+        [-1, 0.00, 12.5, 3.8, 9.5, 2.4],
+        [ 1, 0.12, 13.8, 4.2, 10.5, 2.6],
+        [-1, 0.24, 11.4, 1.4, 12.0, 2.0],
+        [ 1, 0.36, 14.2, 1.8, 11.2, 2.2],
+        [-1, 0.48, 13.0, 5.5, 13.5, 2.8],
+        [ 1, 0.60, 12.2, 5.2, 12.8, 2.7],
+        [-1, 0.72, 15.0, 2.6, 8.8, 1.9],
+        [ 1, 0.84, 13.4, 3.1, 9.2, 2.1],
+        [-1, 0.94, 11.8, 0.5, 14.5, 2.5],
+        [ 1, 0.42, 14.6, 6.4, 14.0, 3.0],
+      ];
+      for (let i = 0; i < farSpecs.length; i++) {
+        const [side, phase, speed, lateral, depth, sc] = farSpecs[i];
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(sc * 1.65, sc * 0.72),
+          new THREE.MeshBasicMaterial({
+            map: this.holdFgCloudTex,
+            color: new THREE.Color(0x6478a2),
+            transparent: true,
+            opacity: 0.34,
+            depthWrite: false,
+            fog: false,
+            toneMapped: true,
+          }),
+        );
+        m.frustumCulled = false;
+        m.renderOrder = 12;
+        this.rushCloudGroup.add(m);
+        this.rushCloudWisps.push({ mesh: m, tier: 'far', side, phase, speed, lateral, depth, baseOp: 0.36 });
+      }
+    }
+    this.group.add(this.rushCloudGroup);
+
+    // Additive soft electric reflection pools on the wet stone flagstones (3 pools: primary + twin Beat 3 ground strikes!)
+    this.groundReflectGroup.name = 'templeGroundLightningReflect';
+    this.groundReflectGroup.visible = false;
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.0, 1.0),
+        new THREE.MeshBasicMaterial({
+          map: this.holdBoltHaloTex,
+          color: new THREE.Color(0.68, 1.18, 2.15),
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          toneMapped: false,
+        }),
+      );
+      m.rotation.x = -Math.PI * 0.5;
+      m.position.y = 0.045;
+      m.visible = false;
+      m.frustumCulled = false;
+      m.renderOrder = 11;
+      this.groundReflectGroup.add(m);
+      this.groundReflectPools.push(m);
+    }
+    this.group.add(this.groundReflectGroup);
+
     host.root.add(this.group);
 
     // Register metallic conductors so nearby lightning bolts jump crisply onto the bronze bell, hero blade, and Shi Lei's staff!
@@ -2211,70 +2516,48 @@ export class TempleSetpiece {
     return true;
   }
 
-  /** Spawn layered recognizable architectural & earth debris: midground roof/beam/wall/rock slabs sliding off the South/E/W rock walls + 3 big fast foreground sweepers passing the lens! */
+  /** Spawn layered recognizable architectural & earth debris along the North, West & East rims so slabs slide off & tumble past the near cameras! */
   private spawnClingingDebris() {
     if (this.clingSpawned) return;
     this.clingSpawned = true;
     const x0 = PLAY.x0 - 0.6, x1 = PLAY.x1 + 0.6;
     const z0 = PLAY.z0 - 0.5, z1 = PLAY.z1 + 0.8;
-    // A) Midground slabs sliding off the South wall (facing camera!) & East/West flanks — few, large, 100% recognizable!
     const specs: ReadonlyArray<readonly ['roof' | 'beam' | 'wall' | 'eave' | 'rock', number, number, number, number, number, number]> = [
-      // South face (directly facing the south pull-back camera — sheared south gate eaves, burning beams, sandstone walls & rock chunks!)
-      ['roof', -10.5, -1.4, z1 + 1.4, -0.2, 1.0, 2.75],
-      ['beam',  -4.2, -1.8, z1 + 1.5, -0.1, 1.0, 3.15],
-      ['wall',   2.4, -1.6, z1 + 1.4,  0.1, 1.0, 3.55],
-      ['eave',   8.8, -1.6, z1 + 1.5,  0.2, 1.0, 3.85],
-      ['roof',  -6.8, -3.2, z1 + 1.8, -0.2, 1.0, 4.02], // Caught mid-slide right in the 4.30s Liftoff End frame!
-      ['beam',   4.6, -2.8, z1 + 1.9,  0.2, 1.0, 4.10], // Burning beam sliding cleanly down South wall at 4.30s!
-      ['wall',  -1.4, -4.4, z1 + 1.8,  0.0, 1.0, 4.35],
-      ['rock',  -9.6, -5.2, z1 + 1.6, -0.2, 1.0, 4.65],
-      ['roof',   7.2, -6.0, z1 + 1.8,  0.2, 1.0, 5.10],
-      ['beam',  -4.8, -7.2, z1 + 1.8, -0.1, 1.0, 5.55],
-      // East sidewall (visible in slight 3/4 view!)
-      ['roof', x1 + 1.3, -1.2,  5.5,  1.0, 0.2, 2.95],
-      ['beam', x1 + 1.2, -2.6, -2.5,  1.0, 0.0, 3.65],
-      ['wall', x1 + 1.3, -3.8,  1.8,  1.0, 0.1, 4.25],
-      ['rock', x1 + 1.4, -5.5, -6.0,  1.0, 0.0, 4.90],
-      // West sidewall silhouette
-      ['eave', x0 - 1.3, -1.4,  4.2, -1.0, 0.2, 3.25],
-      ['rock', x0 - 1.3, -3.6, -3.5, -1.0, 0.0, 4.45],
+      // North rim (directly behind Hero during Beat 1 front-3/4 shot & Beat 3/4!):
+      ['roof', -8.5, -0.8, z0 - 1.2, -0.15, -1.0, 2.65],
+      ['beam', -2.8, -1.0, z0 - 1.3,  0.10, -1.0, 2.95],
+      ['wall',  3.4, -0.9, z0 - 1.2,  0.15, -1.0, 3.25],
+      ['eave',  8.6, -1.1, z0 - 1.3,  0.20, -1.0, 3.60],
+      ['rock', -5.4, -1.4, z0 - 1.1, -0.10, -1.0, 3.95],
+      ['roof',  1.2, -1.2, z0 - 1.3,  0.05, -1.0, 4.40],
+      // East cliff rim (right beside the downward rim-glance camera in Segment 4: 4.20..5.20s!):
+      ['roof', x1 + 1.2, -0.8,  2.5,  1.0,  0.1, 4.18],
+      ['beam', x1 + 1.3, -1.4, -2.2,  1.0, -0.1, 4.28],
+      ['wall', x1 + 1.2, -2.0, -6.5,  1.0, -0.2, 4.42],
+      ['rock', x1 + 1.4, -1.2,  6.2,  1.0,  0.2, 4.55],
+      ['eave', x1 + 1.3, -2.6, -9.8,  1.0, -0.2, 4.70],
+      ['rock', x1 + 1.4, -3.4,  0.4,  1.0,  0.0, 4.95],
+      // West cliff rim (behind the oncoming sweeping beam in Beat 2: 5.20..6.40s!):
+      ['eave', x0 - 1.2, -0.9,  3.2, -1.0,  0.1, 3.10],
+      ['roof', x0 - 1.3, -1.1, -1.8, -1.0, -0.1, 5.18],
+      ['beam', x0 - 1.2, -1.3,  1.2, -1.0,  0.0, 5.42],
+      ['wall', x0 - 1.3, -1.6, -4.6, -1.0, -0.1, 5.75],
+      // South rim accents (visible in Segment 8 near-rim Hero Hold):
+      ['rock', -6.2, -1.2, z1 + 1.3, -0.1, 1.0, 3.45],
+      ['roof',  5.8, -1.4, z1 + 1.4,  0.2, 1.0, 4.10],
     ];
     for (let i = 0; i < specs.length; i++) {
       const [kind, sx, sy, sz, ox, oz, relT] = specs[i];
-      const mesh = buildClingSlab(kind, i + 11, 1.15);
+      const mesh = buildClingSlab(kind, i + 11, 0.92);
       mesh.position.set(sx, sy, sz);
       this.clingGroup.add(mesh);
       this.clingSlabs.push({
         mesh,
         releaseT: relT,
         released: false,
-        vel: V3(ox * (2.2 + (i % 3) * 0.6), -1.6, oz * (2.2 + (i % 3) * 0.6)),
-        rotVel: V3((oz !== 0 ? oz : 0.4) * 1.0, (i & 1 ? 1 : -1) * 0.65, (ox !== 0 ? -ox : 0.4) * 1.1),
+        vel: V3(ox * (2.6 + (i % 3) * 0.7), -2.2, oz * (2.6 + (i % 3) * 0.7)),
+        rotVel: V3((oz !== 0 ? oz : 0.4) * 1.1, (i & 1 ? 1 : -1) * 0.75, (ox !== 0 ? -ox : 0.4) * 1.2),
         outDir: V3(ox, 0, oz),
-      });
-    }
-
-    // B) Foreground passing debris: 3 BIG crisp recognizable pieces sweeping rapidly past the left/right edges of the moving lens (3.95s, 5.20s, 6.20s)!
-    const fgSpecs: ReadonlyArray<readonly ['roof' | 'beam' | 'wall', number, number, number, number]> = [
-      // [kind, releaseT, xSide, yStart, zNearCam]
-      ['roof', 3.92, -11.5, 11.5, 32.0], // Slate blue-grey roof tile slab with fire-lit amber edge sweeping left-foreground near 4.3s!
-      ['beam', 5.18,  20.0, 22.0, 64.0], // Burning timber beam with glowing ember tip sweeping right-foreground near 5.6s!
-      ['wall', 6.32, -26.0, 29.0, 104.0], // Sandstone plaster wall block with tile cap sweeping left-foreground near 6.8s!
-    ];
-    for (let i = 0; i < fgSpecs.length; i++) {
-      const [kind, relT, fx, fy, fz] = fgSpecs[i];
-      const mesh = buildClingSlab(kind, i + 51, 1.48);
-      mesh.position.set(fx, fy, fz);
-      mesh.visible = false;
-      this.clingGroup.add(mesh);
-      this.clingSlabs.push({
-        mesh,
-        releaseT: relT,
-        released: false,
-        vel: V3((fx < 0 ? -1.8 : 1.8), -18.0 - i * 5.0, 2.2),
-        rotVel: V3(1.2, (i & 1 ? 1.0 : -1.0), 0.7),
-        outDir: V3(fx < 0 ? -1 : 1, 0, 1),
-        foreground: true,
       });
     }
   }
@@ -2464,6 +2747,115 @@ export class TempleSetpiece {
     this.holdPillarBoltLit.mesh.visible = false;
   }
 
+  private hideMidAscentVisuals() {
+    this.rushCloudGroup.visible = false;
+    this.groundReflectGroup.visible = false;
+    for (const p of this.groundReflectPools) p.visible = false;
+    resetStormRim();
+    if (this.midExpActive) {
+      this.midExpActive = false;
+      GRADE.exposure = 1.0;
+    }
+  }
+
+  /** Drive rushing soft cloud wisps (near large blurred + far small dense), rhythmic cloud-density light pulsing, cold overhead rim lighting & vivid lightning flagstone reflections during 5.20..7.90s. */
+  private updateMidAscentVisuals(t: number) {
+    if (t < 5.20 || t >= 7.92) {
+      this.hideMidAscentVisuals();
+      return;
+    }
+    const edgeIn = clamp01((t - 5.20) / 0.12);
+    const edgeOut = clamp01((7.92 - t) / 0.15);
+    const env = edgeIn * edgeOut;
+
+    // 1. Soft feathered cloud wisps streaming top-to-bottom across near flanks & far backdrop!
+    this.rushCloudGroup.visible = env > 0.02;
+    worldCamera.updateMatrixWorld(true);
+    const cp = worldCamera.position;
+    const camQ = worldCamera.quaternion;
+    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ).normalize();
+    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camQ).normalize();
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camQ).normalize();
+    const inCloud = t >= 6.55 ? 1.0 : smooth((t - 5.20) / 1.35);
+
+    for (const w of this.rushCloudWisps) {
+      const span = w.tier === 'near' ? 11.0 : 18.0;
+      const topY = w.tier === 'near' ? 5.2 : 9.8;
+      const frac = ((t * (w.speed / span) + w.phase) % 1.0 + 1.0) % 1.0;
+      const yOff = topY - frac * span;
+      const fadeY = Math.sin(frac * Math.PI);
+      const wx = cp.x + camFwd.x * w.depth + camRight.x * (w.side * w.lateral) + camUp.x * yOff;
+      const wy = cp.y + camFwd.y * w.depth + camRight.y * (w.side * w.lateral) + camUp.y * yOff;
+      const wz = cp.z + camFwd.z * w.depth + camRight.z * (w.side * w.lateral) + camUp.z * yOff;
+      w.mesh.position.set(wx, wy, wz);
+      w.mesh.quaternion.copy(camQ);
+      const mat = w.mesh.material as THREE.MeshBasicMaterial;
+      mat.opacity = w.baseOp * env * fadeY * (0.55 + 0.45 * inCloud);
+    }
+
+    // 2. Rhythmic thick/thin storm cloud light pulsing (dimmer in thick banks, brighter in thin strata!)
+    const beat2Flash = this.qteChoreo.beat2FlashPower();
+    const beat3Power = this.qteChoreo.beat3LightPower();
+    const strobeK = (t >= 7.45 && t < 7.64)
+      ? (t < 7.52 ? 1.0 : Math.max(0, 1.0 - (t - 7.52) / 0.12))
+      : 0;
+    const lightningFlash = Math.min(1.25, Math.max(beat2Flash, beat3Power, strobeK));
+    if (t >= 5.20 && t < 7.82) {
+      const cloudWave = 0.5 + 0.5 * Math.sin(t * 5.6 + Math.sin(t * 2.3) * 0.9);
+      // Moody dark storm baseline (0.68..0.90) lifting on lightning flashes so the dark slate floor stays rich & dramatic!
+      GRADE.exposure = (0.70 + 0.18 * cloudWave + lightningFlash * 0.14);
+      this.midExpActive = true;
+    } else if (this.midExpActive) {
+      this.midExpActive = false;
+      GRADE.exposure = 1.0;
+    }
+
+    // 3. Saturated cold electric-cyan overhead rim light on Hero, Shi Lei & beam + tight wet-stone specular reflection (LEGO Horizon Adventures 05!)
+    const worldDir = t < 6.55
+      ? V3(0.62, 0.74, -0.24).normalize() // Beat 2: East-overhead storm light catching oncoming beam face & Hero front-right rim
+      : V3(0.10, 0.94, -0.32).normalize(); // Beat 3: Overhead storm bolt rim-lighting hat brim, shoulders, blade & Shi Lei
+    const dirView = worldDir.clone().transformDirection(worldCamera.matrixWorldInverse).normalize();
+    const rimStr = ((1.05 + 0.42 * inCloud) + lightningFlash * 1.45) * env;
+    const floorBoost = (0.14 + lightningFlash * 1.25) * env;
+    const rimHex = lightningFlash > 0.40 ? 0x90e2ff : 0x5cc4ff;
+    setStormRim(rimHex, rimStr, dirView, floorBoost);
+
+    // 4. Compact saturated electric-cyan reflection pools on the dark stone flagstones strictly under active lightning & beam flash!
+    const hp = this.host.heroPos();
+    this.groundReflectGroup.visible = env > 0.02;
+    for (const p of this.groundReflectPools) p.visible = false;
+    const setPool = (idx: number, x: number, z: number, sx: number, sz: number, op: number, colRgb?: [number, number, number]) => {
+      const m = this.groundReflectPools[idx];
+      if (!m || op <= 0.01) return;
+      m.visible = true;
+      m.position.set(x, 0.045, z);
+      m.scale.set(sx, sz, 1);
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.min(0.84, op);
+      if (colRgb) mat.color.setRGB(colRgb[0], colRgb[1], colRgb[2]);
+      else mat.color.setRGB(0.24, 0.90, 2.25);
+    };
+
+    if (t < 6.55) {
+      const bpBeam = this.qteChoreo.beat2BeamPos();
+      if (bpBeam) {
+        setPool(0, bpBeam.x - 0.85, bpBeam.z, 4.8, 8.2, (0.20 + 0.54 * beat2Flash) * env, [0.26, 0.92, 2.25]);
+      }
+      setPool(1, hp.x + 0.25, hp.z, 3.4, 3.4, (0.12 + 0.28 * beat2Flash) * env, [0.24, 0.82, 2.00]);
+    } else {
+      const splitHits = this.qteChoreo.beat3SplitImpacts();
+      if (splitHits) {
+        const pwr = Math.min(1.0, beat3Power);
+        setPool(0, hp.x, hp.z - 0.25, 4.0, 4.0, (0.16 + 0.28 * pwr) * env, [0.28, 0.96, 2.35]);
+        setPool(1, splitHits[0].x, splitHits[0].z, 6.2, 6.2, (0.26 + 0.62 * pwr) * env, [0.36, 1.18, 2.65]);
+        setPool(2, splitHits[1].x, splitHits[1].z, 6.2, 6.2, (0.26 + 0.62 * pwr) * env, [0.36, 1.18, 2.65]);
+      } else {
+        const pwr = Math.max(beat3Power, strobeK * 0.85);
+        setPool(0, hp.x, hp.z - 0.35, 5.2, 5.2, (0.12 + 0.48 * pwr) * env, [0.26, 0.95, 2.40]);
+      }
+    }
+  }
+
   private hideHoldFgClouds() {
     this.holdFgClouds.visible = false;
     for (const m of this.holdFgCloudMeshes) m.visible = false;
@@ -2509,12 +2901,17 @@ export class TempleSetpiece {
     this.audioMusicBackDone = false;
     this.audioAccelModT = 0;
     this.activeCamShot = 0;
-    this.pendingCameraCut = false;
+    this.pendingCameraCut = true;
     this.brakeOvershootY = 0;
+    this.camHeroAnchor.set(-2.2, 0, 2.8);
+    this.camJumpY = 0;
+    this.beat4SideCutDone = false;
+    this.bossSteppedForBeat4 = false;
     this.clearClingingDebris();
     this.qteChoreo.reset();
     this.hideHoldFgClouds();
     this.hideHoldBoltGlow();
+    this.hideMidAscentVisuals();
     this.resetFlungGrunts();
     this.rushFx.setEnvTint(1, 1, 1);
     this.startShiftCineShot();
@@ -2582,12 +2979,13 @@ export class TempleSetpiece {
     }
 
     this.host.setHeroInv(30);
-    // Position Hero cleanly on the left-third line in open courtyard (clear of south parapet, stele, and rolling bronze bell at -3.6, 3.3)!
-    this.host.placeHeroSafe(-4.8, 0.2);
+    // Position Hero cleanly in open south courtyard & Shi Lei far north before the ruined hall steps (~12.0m apart, >= 5m rule across all shots!).
+    this.host.placeHeroSafe(-2.2, 2.8);
+    this.camHeroAnchor.set(-2.2, 0, 2.8);
     const ba = this.host.bossActor();
     if (ba) {
-      ba.home.set(2.2, 0, -5.2);
-      ba.root.position.set(2.2, 0, -5.2);
+      ba.home.set(0.8, 0, -8.8);
+      ba.root.position.set(0.8, 0, -8.8);
     }
     this.host.setHeroScriptPose(() => {
       const ha = this.host.heroActor();
@@ -2659,6 +3057,7 @@ export class TempleSetpiece {
     this.rushFx.setEnvTint(1, 1, 1);
     this.qteChoreo.setEnvTint(1, 1, 1);
     this.hideHoldBoltGlow();
+    this.hideMidAscentVisuals();
     this.resetFlungGrunts();
     this.resetMinionPoses();
     this.actorRimLight.intensity = 0;
@@ -2677,86 +3076,319 @@ export class TempleSetpiece {
     this.host.setHeroInv(0.75);
   }
 
-  /** Build & start the synchronized one-take CineShot trajectory + 7-segment CineLens optical timeline. */
+  /**
+   * Build & start the 8-segment near-camera storyboard & CineLens optical timeline:
+   *   1. 预兆 (0.00–1.60s): Hero right-rear over-shoulder low angle, rack focus shoulder -> Shi Lei raising staff before hall
+   *   2. 劈   (1.60–2.60s): On-terrace SE corner low wide framing whole hall + both actors (>= 8% height)
+   *   3. 第一拍·闪避 (2.60–4.20s): Hero front-3/4 low close-up with sliding roof behind her -> whip-pan following her dash
+   *   4. 上升 (4.20–5.20s): Hugging east terrace rim, leaning out to glance down flying rock cliff & shrinking fire sea -> tilt back up to Shi Lei & rushing clouds
+   *   5. 第二拍·跳 (5.20–6.55s): Floor-hugging low cam facing oncoming beam, hero in mid-shot -> rises with her vault as beam sweeps beneath
+   *   6. 第三拍·斩 (6.55–7.75s): Low rear-3/4 upward close-up (>= 33% height), dark thunderclouds pressing down -> overhead bolt split into 「人」
+   *   7. 第四拍·藏锋破势 (7.75–8.85s): Standoff foreground crouch vs Shi Lei as sky breaks out -> crisp cut on release to hero side close-up severing bolt
+   *   8. 定格 (8.85–10.60s): Near-rim low angle (<= 28m from center), both actors clearly readable (>= 5%), cloud collar wave along bottom, cloud tower + dusk sky behind -> smooth push back to battle cam
+   */
   private startShiftCineShot() {
-    const kHoldBase = V3(26.0, 17.0, 230.0);
-    // Slightly lowered lookAt Y (-15.5 -> -25.5) keeps the lower-right fire crater 100% intact above the 7.5% cinema letterbox bar without changing camera motion!
-    const kHoldLook = V3(36.0, -25.5, -8.0);
-    const kHoldFov = 30.0;
+    const H = () => this.camHeroAnchor;
+    const B = () => this.host.bossPos() ?? V3(1.8, 0, -6.2);
+    const clampIn = (x: number, y: number, z: number): [number, number, number] => [
+      Math.max(PLAY.x0 + 1.0, Math.min(PLAY.x1 - 1.0, x)),
+      Math.max(0.72, y),
+      Math.max(PLAY.z0 + 1.0, Math.min(PLAY.z1 - 0.8, z)),
+    ];
+    const standoffBasis = () => {
+      const h = H();
+      const b = B();
+      let dx = b.x - h.x;
+      let dz = b.z - h.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 1.0) { dx = 0; dz = -1; }
+      else { dx /= len; dz /= len; }
+      return { h, b, dx, dz, rx: -dz, rz: dx };
+    };
+    const shot1Base = (pushAmt: number): [number, number, number] => {
+      // Right-rear over-shoulder aligned cleanly along the Boss -> Hero axis so Hero's hat & shoulder sit in foreground-left third!
+      const { h, dx, dz, rx, rz } = standoffBasis();
+      const backD = 3.15 - 0.35 * pushAmt;
+      const sideD = 0.88 - 0.14 * pushAmt;
+      return clampIn(
+        h.x - dx * backD + rx * sideD,
+        1.52 + 0.14 * pushAmt,
+        h.z - dz * backD + rz * sideD,
+      );
+    };
+    const shot1Look = (pushAmt: number): [number, number, number] => {
+      const { h, b, rx, rz } = standoffBasis();
+      return [
+        b.x * 0.82 + h.x * 0.18 - rx * (0.45 - 0.25 * pushAmt),
+        1.78 + 0.22 * pushAmt,
+        b.z * 0.82 + h.z * 0.18 - rz * (0.45 - 0.25 * pushAmt),
+      ];
+    };
+    const shot7Base = (pushAmt: number): [number, number, number] => {
+      const { h, dx, dz, rx, rz } = standoffBasis();
+      if (this.beat4SideCutDone) {
+        // 7B: Hero side close-up (~5.4m to her side, low, looking across her horizontal 一闪 & severed bolt toward staggering Shi Lei!)
+        const sideSign = h.x > 3.5 ? -1 : 1;
+        return clampIn(
+          h.x + rx * 5.25 * sideSign - dx * 0.65,
+          1.28,
+          h.z + rz * 5.25 * sideSign - dz * 0.65,
+        );
+      }
+      // 7A: Standoff — hero foreground-left 3/4 back in 藏锋 crouch (~50% height!), Shi Lei across terrace with twilight breaking behind him!
+      const backD = 5.55 - 0.55 * pushAmt;
+      return clampIn(
+        h.x - dx * backD + rx * 1.58,
+        1.38 - 0.08 * pushAmt,
+        h.z - dz * backD + rz * 1.58,
+      );
+    };
+    const shot7Look = (): [number, number, number] => {
+      const { h, b, dx, dz, rx, rz } = standoffBasis();
+      if (this.beat4SideCutDone) {
+        return [h.x + dx * 2.25, 1.45, h.z + dz * 2.25];
+      }
+      return [
+        h.x * 0.36 + b.x * 0.64 + rx * 0.12,
+        1.55,
+        h.z * 0.36 + b.z * 0.64 + rz * 0.12,
+      ];
+    };
 
-    // Subject bounding boxes (100% razor-sharp in-focus range [focusNear, focusFar] + 10% front/back margin!)
-    // Omen / Cleave: entire ruined main hall + terrace actors (Hero & Shi Lei), leaving foreground crates/bell & far fire bokeh!
-    const hallSubjectBox = () => ({ min: [-14.5, -0.5, -16.5] as const, max: [14.5, 8.5, 1.2] as const, margin: 0.08 });
-    // Liftoff: entire stone terrace + emerging upper rock cliff wall!
-    const liftoffSubjectBox = () => ({ min: [-15.5, -24.0, -15.5] as const, max: [15.5, 4.5, 15.5] as const, margin: 0.10 });
-    // Acceleration / Cloud Punch: entire stone terrace + full exposed rock pillar!
-    const pillarSubjectBox = () => ({ min: [-16.0, -56.0, -16.0] as const, max: [16.0, 4.5, 16.0] as const, margin: 0.10 });
-    // Hero Hold: entire stone terrace + tall sculpted rock pillar down to cloud-sea collar!
-    const holdSubjectBox = () => ({ min: [-16.0, -62.0, -16.0] as const, max: [16.0, 6.0, 16.0] as const, margin: 0.10 });
+    const hallAndActorsBox = () => ({ min: [-12.5, -0.4, -16.2] as const, max: [11.5, 9.5, 4.0] as const, margin: 0.08 });
+    const beat1SubjectBox = () => {
+      const h = H();
+      return { min: [h.x - 4.5, -0.2, h.z - 5.2] as const, max: [h.x + 2.8, 4.4, h.z + 2.0] as const, margin: 0.08 };
+    };
+    const actorsDuoBox = () => {
+      const h = H(), b = B();
+      return {
+        min: [Math.min(h.x, b.x) - 1.6, -0.2, Math.min(h.z, b.z) - 1.6] as const,
+        max: [Math.max(h.x, b.x) + 1.6, 3.2, Math.max(h.z, b.z) + 1.6] as const,
+        margin: 0.08,
+      };
+    };
+    const beat2SubjectBox = () => {
+      const h = H();
+      return { min: [h.x - 1.8, -0.2, h.z - 2.6] as const, max: [h.x + 6.4, 3.8, h.z + 2.6] as const, margin: 0.08 };
+    };
+    const beat3HeroBox = () => {
+      const h = H();
+      return { min: [h.x - 3.6, -0.2, h.z - 2.2] as const, max: [h.x + 3.6, 3.2, h.z + 1.4] as const, margin: 0.08 };
+    };
+    const shot8Base = (pushAmt: number): [number, number, number] => {
+      // Close low-angle upward hero hold (~9.5m from midpoint -> BOTH Hero & Shi Lei >= 22% screen height, silhouetted cleanly against bright twilight sky & rim lightning!)
+      const h = H(), b = B();
+      const mx = (h.x + b.x) * 0.5;
+      const mz = (h.z + b.z) * 0.5;
+      return clampIn(
+        mx + 5.2 + 0.55 * pushAmt,
+        0.88 + 0.10 * pushAmt,
+        mz + 7.2 + 0.55 * pushAmt,
+      );
+    };
+    const shot8Look = (pushAmt: number): [number, number, number] => {
+      const h = H(), b = B();
+      const mx = (h.x + b.x) * 0.5;
+      const mz = (h.z + b.z) * 0.5;
+      return [mx - 0.15, 2.05 + 0.14 * pushAmt, mz - 1.2];
+    };
+    const holdTerraceBox = () => {
+      const h = H(), b = B();
+      return {
+        min: [Math.min(h.x, b.x) - 1.8, -0.2, Math.min(h.z, b.z) - 1.8] as const,
+        max: [Math.max(h.x, b.x) + 1.8, 3.6, Math.max(h.z, b.z) + 1.8] as const,
+        margin: 0.08,
+      };
+    };
 
-    // 7-segment camera + CineLens timeline strictly aligned with agy_art_13e2_lens_tuning.md Section 1 & Section 2:
-    //   - Subject (hall/terrace/pillar/actors) is ALWAYS inside [focusNear, focusFar] -> 0 blur!
-    //   - Per-shot bgScale: Omen medium (0.68), Liftoff medium (0.56), Accel medium-light (0.32), Punch ~0 (0.06), Hold 0 (0.0)!
     const knots: CineShotKnot[] = [
-      // ── 1. 预兆 (0.00–1.60s): subject = ruined hall & actors; foreground props blur strongly; background fire/sky medium bokeh; letterbox eases in cleanly!
+      // ── 1. 预兆 (0.00–1.60s): Hero right-rear over-shoulder low angle; rack focus from her hat/shoulder to Shi Lei raising staff before the hall!
       {
-        t: 0.00, base: 'start', look: 'start', fov: 'start', hold: true,
-        lens: { focusBox: hallSubjectBox, aperture: 0.0, bgScale: 0.68, maxBlur: 13.5, bokehShape: 0.85, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.60, halation: 0.0, halationThreshold: 1.35, exposure: 1.0, heatHaze: 0.0, speedBlur: 0.0, grain: 0.0, vignette: 0.0, chroma: 0.0, letterbox: 0.0 },
+        t: 0.00, cut: true,
+        base: () => shot1Base(0.0),
+        look: () => shot1Look(0.0),
+        fov: 42.0,
+        lens: { focusNear: 2.2, focusFar: 4.4, aperture: 0.72, bgScale: 0.65, maxBlur: 13.5, bokehShape: 0.85, bokehRim: 0.60, bokehHighlight: 1.65, nearBoost: 1.50, halation: 0.38, halationThreshold: 1.40, exposure: 1.0, heatHaze: 0.18, speedBlur: 0.0, grain: 0.18, vignette: 0.18, chroma: 0.0, letterbox: 0.0 },
       },
       {
-        t: 0.55, base: [0.0, 9.2, 14.8], look: [0.0, 1.5, -16.0], fov: 52.0,
-        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.68, maxBlur: 14.0, nearBoost: 1.65, halation: 0.50, heatHaze: 0.34, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        t: 0.38,
+        base: () => shot1Base(0.25),
+        look: () => shot1Look(0.25),
+        fov: 41.5,
+        lens: { focusNear: 2.3, focusFar: 4.6, aperture: 0.74, bgScale: 0.64, nearBoost: 1.55, halation: 0.42, letterbox: 1.0 },
       },
       {
-        t: 1.45, base: [0.6, 9.9, 14.3], look: [0.0, 2.0, -15.0], fov: 54.5,
-        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.66, maxBlur: 14.0, nearBoost: 1.65, halation: 0.54, heatHaze: 0.38, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
-      },
-      // ── 2. 劈 (1.60–2.40s): subject = hall & Shi Lei; impulses drive cleave shockwave, 1-2f anamorphic flare, halation surge, chroma & post-flash exposure dip!
-      {
-        t: 1.70, base: [0.8, 10.0, 14.2], look: [0.0, 2.3, -14.8], fov: 55.0,
-        lens: { focusBox: hallSubjectBox, aperture: 0.62, bgScale: 0.64, maxBlur: 14.5, nearBoost: 1.60, halation: 0.56, heatHaze: 0.42, grain: 0.22, vignette: 0.20, letterbox: 1.0 },
+        t: 1.05,
+        base: () => shot1Base(0.70),
+        look: () => shot1Look(0.70),
+        fov: 40.0,
+        lens: { focusNear: 9.2, focusFar: 18.0, aperture: 0.76, bgScale: 0.60, nearBoost: 1.60, halation: 0.44, heatHaze: 0.24, letterbox: 1.0 },
       },
       {
-        t: 2.38, base: [1.6, 9.4, 18.5], look: [0.0, 3.2, -12.0], fov: 51.5,
-        lens: { focusBox: liftoffSubjectBox, aperture: 0.70, bgScale: 0.60, maxBlur: 15.0, nearBoost: 1.65, halation: 0.50, heatHaze: 0.40, grain: 0.22, vignette: 0.20, letterbox: 1.0 },
+        t: 1.60,
+        base: () => shot1Base(1.0),
+        look: () => shot1Look(1.0),
+        fov: 39.0,
+        lens: { focusNear: 9.0, focusFar: 18.0, aperture: 0.76, bgScale: 0.60, nearBoost: 1.60, halation: 0.46, letterbox: 1.0 },
       },
-      // ── 3. 离地 (2.40–4.30s): subject = entire stone terrace & emerging cliff; near roof slabs blur large; background medium (0.56)!
+
+      // ── 2. 劈 (1.60–2.60s): On-terrace SE corner low wide framing entire double-eave hall + both characters (>= 8% height!)
       {
-        t: 3.35, base: [3.8, 8.6, 38.0], look: [0.3, 1.6, -6.5], fov: 46.0,
-        lens: { focusBox: liftoffSubjectBox, aperture: 0.78, bgScale: 0.56, maxBlur: 15.5, nearBoost: 1.65, halation: 0.54, heatHaze: 0.30, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
-      },
-      {
-        t: 4.30, base: [5.5, 8.2, 56.0], look: [0.5, -0.4, -4.0], fov: 42.0,
-        lens: { focusBox: liftoffSubjectBox, aperture: 0.78, bgScale: 0.54, maxBlur: 15.5, nearBoost: 1.65, halation: 0.56, heatHaze: 0.20, speedBlur: 0.0, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
-      },
-      // ── 4. 加速 (4.30–6.90s): subject = terrace + rock pillar; near debris/wisps blur large; fire sea below is MEDIUM-LIGHT (0.32 -> bokeh beads, parcels & river still readable!)
-      {
-        t: 5.60, base: [10.5, 17.5, 100.0], look: [6.5, -11.5, -5.0], fov: 37.5,
-        lens: { focusBox: pillarSubjectBox, aperture: 0.80, bgScale: 0.34, maxBlur: 15.0, nearBoost: 1.65, halation: 0.60, heatHaze: 0.06, speedBlur: 0.12, speedCenterX: 0.44, speedCenterY: 0.60, grain: 0.22, vignette: 0.22, letterbox: 1.0 },
+        t: 1.60, cut: true,
+        base: [10.8, 2.15, 9.8], look: [-0.6, 3.55, -10.8], fov: 48.0,
+        lens: { focusBox: hallAndActorsBox, aperture: 0.56, bgScale: 0.50, maxBlur: 13.5, nearBoost: 1.45, halation: 0.48, heatHaze: 0.28, speedBlur: 0.0, grain: 0.20, vignette: 0.18, letterbox: 1.0 },
       },
       {
-        t: 6.90, base: [15.5, 25.0, 150.0], look: [13.5, -20.5, -6.0], fov: 34.0,
-        lens: { focusBox: pillarSubjectBox, aperture: 0.82, bgScale: 0.30, maxBlur: 15.0, nearBoost: 1.65, halation: 0.58, heatHaze: 0.0, speedBlur: 0.78, speedCenterX: 0.42, speedCenterY: 0.62, grain: 0.23, vignette: 0.22, letterbox: 1.0 },
+        t: 2.60,
+        base: [9.6, 2.45, 8.6], look: [-0.8, 3.10, -9.8], fov: 46.0,
+        lens: { focusBox: hallAndActorsBox, aperture: 0.58, bgScale: 0.50, halation: 0.48, heatHaze: 0.24, letterbox: 1.0 },
       },
-      // ── 5. 穿云 (6.90–8.30s): subject = terrace & pillar silhouette; near wisps blur; cloud layers behind stay crisp (bgScale 0.06)!
+
+      // ── 3. 第一拍 · 闪避 (2.60–4.20s): Hero front-3/4 low close-up; cracking roof chunks & sinking fire horizon behind her; camera smoothly pitches upward as terrace climbs!
       {
-        t: 7.55, base: [20.0, 22.5, 182.0], look: [22.5, -18.0, -6.5], fov: 32.5,
-        lens: { focusBox: pillarSubjectBox, aperture: 0.86, bgScale: 0.06, maxBlur: 16.0, nearBoost: 1.65, halation: 0.52, exposure: 1.0, speedBlur: 0.48, speedCenterX: 0.40, speedCenterY: 0.60, grain: 0.24, vignette: 0.24, letterbox: 1.0 },
-      },
-      {
-        t: 8.30, base: [24.0, 19.0, 212.0], look: [31.5, -21.0, -7.5], fov: 30.8,
-        lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.02, maxBlur: 16.5, nearBoost: 1.68, halation: 0.60, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
-      },
-      // ── 6. 急停、定格 (8.30–9.70s): epic poster vista! Subject (pillar+terrace) 100% sharp; ONLY near foreground cloud wisps blur; cloud sea/towers/horizon/crater bgScale = 0.0!
-      {
-        t: 8.80, base: kHoldBase, look: kHoldLook, fov: kHoldFov, hold: true,
-        lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.0, maxBlur: 17.0, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.70, halation: 0.66, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        t: 2.60, cut: true,
+        base: () => clampIn(H().x + 2.85, 2.02, H().z + 4.95),
+        look: () => [H().x - 0.55, 1.05, H().z - 1.15],
+        fov: 45.0,
+        lens: { focusBox: beat1SubjectBox, aperture: 0.76, bgScale: 0.70, maxBlur: 14.5, nearBoost: 1.45, halation: 0.46, heatHaze: 0.18, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
-        t: 9.70, base: kHoldBase, look: kHoldLook, fov: kHoldFov, hold: true,
-        lens: { focusBox: holdSubjectBox, aperture: 0.84, bgScale: 0.0, maxBlur: 17.0, bokehRim: 0.62, bokehHighlight: 1.75, nearBoost: 1.70, halation: 0.64, exposure: 1.0, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        t: 2.75,
+        base: () => clampIn(H().x + 2.75, 1.94, H().z + 4.85),
+        look: () => [H().x - 0.45, 1.16, H().z - 1.05],
+        fov: 45.0,
+        lens: { focusBox: beat1SubjectBox, aperture: 0.76, bgScale: 0.70, halation: 0.48, letterbox: 1.0 },
       },
-      // ── 7. 回战斗镜头 (9.70–10.60s): smooth ease-in-out push back to battle camera; ALL CineLens parameters & letterbox return cleanly to 0!
+      {
+        t: 3.18,
+        base: () => clampIn(H().x + 2.35, 1.72, H().z + 5.65),
+        look: () => [H().x - 0.35, 1.44, H().z - 1.15],
+        fov: 45.0,
+        lens: { focusBox: beat1SubjectBox, aperture: 0.72, bgScale: 0.68, halation: 0.48, speedBlur: 0.12, letterbox: 1.0 },
+      },
+      {
+        t: 4.20,
+        base: () => clampIn(H().x + 2.00, 1.54, H().z + 5.85),
+        look: () => [H().x - 0.55, 1.66, H().z - 1.25],
+        fov: 45.0,
+        lens: { focusBox: beat1SubjectBox, aperture: 0.70, bgScale: 0.66, halation: 0.48, speedBlur: 0.16, letterbox: 1.0 },
+      },
+
+      // ── 4. 上升 (4.20–5.20s): Hugs Hero inside the terrace rim (shifted slightly West so Hero stays cleanly left-of-center without eclipsing Shi Lei); sweeps past East cliff rim as horizon keeps sinking monotonically!
+      {
+        t: 4.20, cut: true,
+        base: () => clampIn(H().x - 1.85, 1.50, H().z + 4.45),
+        look: () => [H().x + 1.45, 1.72, H().z - 2.65],
+        fov: 45.0,
+        lens: { focusNear: 2.6, focusFar: 7.4, aperture: 0.84, bgScale: 0.82, maxBlur: 16.0, nearBoost: 1.40, halation: 0.48, heatHaze: 0.08, speedBlur: 0.16, speedCenterX: 0.42, speedCenterY: 0.44, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+      },
+      {
+        t: 4.62,
+        base: () => clampIn(H().x - 1.55, 1.46, H().z + 4.35),
+        look: () => [H().x + 2.60, 2.06, H().z - 3.90],
+        fov: 45.0,
+        lens: { focusNear: 2.5, focusFar: 7.0, aperture: 0.88, bgScale: 0.88, maxBlur: 17.0, halation: 0.50, speedBlur: 0.20, letterbox: 1.0 },
+      },
+      {
+        t: 5.20,
+        base: () => clampIn(H().x - 0.90, 1.38, H().z + 4.65),
+        look: () => [H().x * 0.45 + B().x * 0.55, 2.38, H().z * 0.45 + B().z * 0.55],
+        fov: 45.0,
+        lens: { focusBox: actorsDuoBox, aperture: 0.72, bgScale: 0.65, speedBlur: 0.14, letterbox: 1.0 },
+      },
+
+      // ── 5. 第二拍 · 跳 (5.20–6.55s): Side-front 3/4 mid shot (~42–48% Hero height, feet cleanly above bottom bar, head inside lower 2/3!): Hero center-left facing right (+X), dark beam & white stripes entering from screen right (+X); Shi Lei pushed cleanly off-frame left; camera lifts gently with her vault keeping BOTH beam & boots framed!
+      {
+        t: 5.20, cut: true,
+        base: () => clampIn(H().x - 2.05, 1.48 + this.camJumpY * 0.54, H().z + 5.75),
+        look: () => [H().x + 2.55, 1.56 + this.camJumpY * 0.60, H().z - 0.15],
+        fov: 46.0,
+        lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.66, maxBlur: 15.0, nearBoost: 1.45, halation: 0.46, heatHaze: 0.0, speedBlur: 0.14, speedCenterX: 0.42, speedCenterY: 0.48, grain: 0.20, vignette: 0.18, letterbox: 1.0 },
+      },
+      {
+        t: 5.35,
+        base: () => clampIn(H().x - 2.05, 1.48 + this.camJumpY * 0.54, H().z + 5.70),
+        look: () => [H().x + 2.50, 1.58 + this.camJumpY * 0.60, H().z - 0.15],
+        fov: 46.0,
+        lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.66, speedBlur: 0.12, letterbox: 1.0 },
+      },
+      {
+        t: 5.95,
+        base: () => clampIn(H().x - 1.95, 1.48 + this.camJumpY * 0.56, H().z + 5.75),
+        look: () => [H().x + 2.35, 1.60 + this.camJumpY * 0.62, H().z - 0.15],
+        fov: 46.0,
+        lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.62, speedBlur: 0.18, letterbox: 1.0 },
+      },
+      {
+        t: 6.55,
+        base: () => clampIn(H().x - 1.90, 1.46 + this.camJumpY * 0.54, H().z + 5.75),
+        look: () => [H().x + 2.25, 1.60 + this.camJumpY * 0.60, H().z - 0.15],
+        fov: 46.0,
+        lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.60, speedBlur: 0.18, letterbox: 1.0 },
+      },
+
+      // ── 6. 第三拍 · 斩 (6.55–7.75s): Low rear-side medium close-up (~42–48% Hero height in lower 2/3, feet cleanly above bottom bar, generous sky headroom above hat for descending bolt, pitch ONLY ~4–5.5°!)
+      {
+        t: 6.55, cut: true,
+        base: () => clampIn(H().x + 1.85, 1.28, H().z + 5.65),
+        look: () => [H().x - 0.12, 1.74, H().z - 0.95],
+        fov: 46.0,
+        lens: { focusBox: beat3HeroBox, aperture: 0.74, bgScale: 0.56, maxBlur: 14.5, nearBoost: 1.45, halation: 0.44, halationThreshold: 1.48, speedBlur: 0.16, speedCenterX: 0.50, speedCenterY: 0.52, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+      },
+      {
+        t: 7.05,
+        base: () => clampIn(H().x + 1.80, 1.26, H().z + 5.55),
+        look: () => [H().x - 0.12, 1.80, H().z - 0.95],
+        fov: 46.0,
+        lens: { focusBox: beat3HeroBox, aperture: 0.76, bgScale: 0.54, halation: 0.48, halationThreshold: 1.45, speedBlur: 0.12, letterbox: 1.0 },
+      },
+      {
+        t: 7.75,
+        base: () => clampIn(H().x + 1.85, 1.28, H().z + 5.65),
+        look: () => [H().x - 0.10, 1.74, H().z - 0.95],
+        fov: 46.0,
+        lens: { focusBox: beat3HeroBox, aperture: 0.74, bgScale: 0.54, halation: 0.46, halationThreshold: 1.48, speedBlur: 0.10, letterbox: 1.0 },
+      },
+
+      // ── 7. 第四拍 · 藏锋破势 (7.75–8.85s): Standoff (7A: foreground 3/4 back crouch vs Shi Lei at 5.8–6.4m standoff) -> crisp cut on release (7B: side close-up horizontal 一闪 severing bolt & staggering Shi Lei!)
+      {
+        t: 7.75, cut: true,
+        base: () => shot7Base(0.0),
+        look: shot7Look,
+        fov: 42.0,
+        lens: { focusBox: actorsDuoBox, aperture: 0.72, bgScale: 0.64, maxBlur: 14.5, nearBoost: 1.45, halation: 0.42, halationThreshold: 1.50, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+      },
+      {
+        t: 8.40,
+        base: () => shot7Base(1.0),
+        look: shot7Look,
+        fov: 40.0,
+        lens: { focusBox: actorsDuoBox, aperture: 0.76, bgScale: 0.64, halation: 0.44, halationThreshold: 1.55, letterbox: 1.0 },
+      },
+      {
+        t: 8.85,
+        base: () => shot7Base(1.0),
+        look: shot7Look,
+        fov: 42.0,
+        lens: { focusBox: actorsDuoBox, aperture: 0.76, bgScale: 0.60, halation: 0.42, halationThreshold: 1.55, letterbox: 1.0 },
+      },
+
+      // ── 8. 定格 (8.85–10.60s): Close low-angle upward hero hold (~9.5m from midpoint -> BOTH figures >= 22% screen height, clearly silhouetted against bright twilight sky & backlit rim lightning!) -> smooth push back to combat cam!
+      {
+        t: 8.85, cut: true,
+        base: () => shot8Base(0.0),
+        look: () => shot8Look(0.0),
+        fov: 40.0, hold: true,
+        lens: { focusBox: holdTerraceBox, aperture: 0.68, bgScale: 0.42, maxBlur: 14.0, bokehRim: 0.60, bokehHighlight: 1.65, nearBoost: 1.40, halation: 0.48, halationThreshold: 1.45, exposure: 1.0, speedBlur: 0.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
+      },
+      {
+        t: 9.85,
+        base: () => shot8Base(1.0),
+        look: () => shot8Look(1.0),
+        fov: 38.5, hold: true,
+        lens: { focusBox: holdTerraceBox, aperture: 0.66, bgScale: 0.42, halation: 0.46, exposure: 1.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
+      },
       {
         t: 10.60, base: 'normal', look: 'normal', fov: 'normal', hold: true,
         lens: { focusDist: 22, focusNear: 0, focusFar: 0, aperture: 0.0, bgScale: 1.0, halation: 0.0, anamorphic: 0.0, exposure: 1.0, heatHaze: 0.0, speedBlur: 0.0, grain: 0.0, vignette: 0.0, chroma: 0.0, letterbox: 0.0 },
@@ -2765,27 +3397,19 @@ export class TempleSetpiece {
 
     // Deterministic optical impulses synchronized on the exact same clock!
     const impulses: CineShotImpulse[] = [
-      // Cleave lightning strike (t = 1.62s):
-      //   - 1-2 frame anamorphic horizontal flare + halation surge + 1-frame edge chromatic aberration (peaks right as silhouette snaps back to color!)
-      { kind: 'flare', at: 1.655, dur: 0.11, anamorphic: 2.15, anamorphicY: 0.56, halationBoost: 1.65, chroma: 0.95 },
-      //   - Expanding refractive shockwave ring from the cleaved hall ridge!
+      // Cleave lightning strike (t = 1.62s)
+      { kind: 'flare', at: 1.655, dur: 0.11, anamorphic: 1.85, anamorphicY: 0.56, halationBoost: 1.35, chroma: 0.85 },
       { kind: 'shockwave', at: 1.65, dur: 0.34, x: 0.50, y: 0.54, r0: 0.05, r1: 0.98, width: 0.072, amp: 0.028 },
-      //   - Post-flash iris/eye exposure adaptation dip (drops to 0.50 right after flash/silhouette, climbs back to 1.0!)
-      { kind: 'exposure', at: 1.67, dur: 0.40, target: 0.50, attack: 0.14 },
-
-      // Cloud-interior directional lightning flash (t = 7.46s): halation + 1-frame edge chroma + brief exposure dip!
-      { kind: 'flare', at: 7.46, dur: 0.15, anamorphic: 0.0, halationBoost: 1.35, chroma: 0.78 },
-      { kind: 'exposure', at: 7.50, dur: 0.32, target: 0.68, attack: 0.15 },
-
-      // Cloud-top breakout overexposure bloom (t = 8.00–8.52s): half-beat overexposure settling smoothly back to 1.0!
-      { kind: 'exposure', at: 8.02, dur: 0.52, target: 1.36, attack: 0.24 },
-
-      // Hard-brake shockwave expanding from terrace rim (t = 8.45s)!
-      { kind: 'shockwave', at: 8.45, dur: 0.38, x: 0.35, y: 0.60, r0: 0.05, r1: 0.92, width: 0.075, amp: 0.022 },
-
-      // Hero Hold staff-tip lightning bolts (t = 8.70s & 9.06s): razor-thin horizontal anamorphic streak (1-2f) + cool halation surge (clean poster edges!)
-      { kind: 'flare', at: 8.70, dur: 0.11, anamorphic: 1.85, anamorphicY: 0.64, halationBoost: 1.20, chroma: 0.16 },
-      { kind: 'flare', at: 9.06, dur: 0.10, anamorphic: 1.55, anamorphicY: 0.64, halationBoost: 0.95, chroma: 0.0 },
+      { kind: 'exposure', at: 1.67, dur: 0.40, target: 0.52, attack: 0.14 },
+      // Cloud-interior directional lightning flash (t = 7.46s)
+      { kind: 'flare', at: 7.46, dur: 0.14, anamorphic: 0.0, halationBoost: 0.85, chroma: 0.55 },
+      { kind: 'exposure', at: 7.50, dur: 0.30, target: 0.72, attack: 0.15 },
+      // Cloud-top breakout gentle light bloom right as sky opens behind Shi Lei (finishes before Beat 4 slash so zero whiteout!)
+      { kind: 'exposure', at: 7.82, dur: 0.42, target: 1.18, attack: 0.24 },
+      // Hard-brake shockwave expanding from terrace rim on Segment 8 Hero Hold arrival (t = 8.88s)!
+      { kind: 'shockwave', at: 8.88, dur: 0.42, x: 0.48, y: 0.58, r0: 0.06, r1: 0.96, width: 0.078, amp: 0.026 },
+      // Hero Hold staff-tip lightning bolts (if Beat 4 missed)
+      { kind: 'flare', at: 9.06, dur: 0.10, anamorphic: 1.35, anamorphicY: 0.58, halationBoost: 0.75, chroma: 0.10 },
     ];
 
     this.cineShot.start(knots, { impulses, driveLens: true, skipAfter: 0.45 });
@@ -2821,6 +3445,7 @@ export class TempleSetpiece {
     this.shifted = true;
     this.hideHoldFgClouds();
     this.hideHoldBoltGlow();
+    this.hideMidAscentVisuals();
     this.resetFlungGrunts();
     this.resetMinionPoses();
     this.qte?.stop();
@@ -3051,8 +3676,8 @@ export class TempleSetpiece {
     this.clouds.group.visible = false;
     this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
     this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
-    // Horizon card ring moves gently with far parallax (sits cleanly behind volumetric clouds during Hero Hold & ground views!)
-    const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -8.0 : -this.riseDist * 0.22);
+    // Horizon card ring drops aggressively during vertical ascent so the distant ridge & orange glow sink steadily off-screen!
+    const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -8.0 : -this.riseDist * 0.92);
     this.skyCards.update(dt, cardBaseY, this.volClouds.cfg.punchAmt, worldCamera.position);
     this.lightning.update(dt);
     this.fireLight.update(dt);
@@ -3120,22 +3745,72 @@ export class TempleSetpiece {
 
       const t = this.shiftT;
       this.cineShot.setTime(t);
-      this.qteChoreo.update(dt, t);
-      // Show soft out-of-focus foreground cloud wisps strictly during Hero Hold when CineLens is active!
-      const fgDofOk = CINE_LENS.isActive() && CINE_LENS.effectiveTier() !== 'low';
-      const showFg = fgDofOk && t >= 8.22 && t < 9.75;
-      this.holdFgClouds.visible = showFg;
-      for (const m of this.holdFgCloudMeshes) m.visible = showFg;
-      if (showFg) {
-        this.holdFgClouds.position.x = (t - 8.8) * 1.4;
+      if (this.cineShot.pollCut()) {
+        this.pendingCameraCut = true;
+        this.camHeroAnchor.copy(this.host.heroPos());
       }
-      // Keep Shi Lei actively channeling throughout the ascent (or staggering after Beat 4 一闪!)
+      this.qteChoreo.update(dt, t);
+      // Smoothly whip-pan camera anchor to follow Hero's Beat-1 dash & track Beat-2 jump height!
+      const liveHero = this.host.heroPos();
+      const followRate = (t >= 2.60 && t < 4.20) ? 22.0 : 20.0;
+      const alphaH = this.pendingCameraCut ? 1.0 : Math.min(1.0, dt * followRate);
+      this.camHeroAnchor.lerp(liveHero, alphaH);
+      const targetJumpY = this.qteChoreo.heroJumpY();
+      this.camJumpY += (targetJumpY - this.camJumpY) * Math.min(1.0, dt * 16.0);
+      // On cut into Shot 7 Standoff (t >= 7.75s), step Shi Lei forward from the far north steps (-8.8) into crisp 5.8–6.4m standoff spacing (4–7m rule)!
+      if (t >= 7.75 && !this.bossSteppedForBeat4) {
+        this.bossSteppedForBeat4 = true;
+        const baStep = this.host.bossActor();
+        if (baStep) {
+          const sx = Math.max(-4.2, Math.min(4.2, liveHero.x - 1.1));
+          const sz = Math.max(-8.2, Math.min(-3.4, liveHero.z - 6.1));
+          baStep.home.set(sx, 0, sz);
+          baStep.root.position.set(sx, 0, sz);
+        }
+      }
+      // Crisp hard cut from Beat-4 Standoff (7A) to Hero Side Close-Up (7B) the exact frame Beat 4 resolves!
+      if (t >= 7.75 && t < 8.85 && !this.beat4SideCutDone && this.qteChoreo.isBeat4Resolved()) {
+        this.beat4SideCutDone = true;
+        this.pendingCameraCut = true;
+        this.camHeroAnchor.copy(liveHero);
+      }
+      // Hide old 230m-camera foreground wisps (near-rim Hero Hold uses live volumetric cloud collar + rim debris!)
+      this.hideHoldFgClouds();
+      // Keep Shi Lei actively performing throughout the ascent (raising staff, slamming, sweeping, shocked by Beat 3 split, staggering after Beat 4!)
       const ba = this.host.bossActor();
-      if (ba && !this.qteChoreo.applyBossStaggerPose(ba)) applyBossChannelPose(ba, t);
-      // Animate every on-terrace humanoid minion stumbling, crouching & gripping the stone slabs (zero gameplay/count mutation!)
+      if (ba && !this.qteChoreo.applyBossStaggerPose(ba, t)) {
+        applyBossChannelPose(ba, t, this.qteChoreo.isBeat3Shocking() ? this.qteChoreo.beat3ShockAge() : 0);
+      }
+      // Animate every on-terrace humanoid minion stumbling, crouching & gripping the stone slabs,
+      // and visually tuck any minion sitting directly between the near camera and Hero out of the sightline cone!
       const mins = this.host.minions?.();
       if (mins && mins.length) {
-        for (const m of mins) applyMinionSetpiecePose(m.a, t, m.id);
+        const cp = worldCamera.position;
+        const segX = liveHero.x - cp.x;
+        const segZ = liveHero.z - cp.z;
+        const segL2 = segX * segX + segZ * segZ;
+        for (const m of mins) {
+          applyMinionSetpiecePose(m.a, t, m.id);
+          if (segL2 > 1.0) {
+            const mx = m.pos.x - cp.x;
+            const mz = m.pos.z - cp.z;
+            const proj = (mx * segX + mz * segZ) / segL2;
+            if (proj > -0.15 && proj < 1.05) {
+              const px = cp.x + segX * proj;
+              const pz = cp.z + segZ * proj;
+              const dist = Math.hypot(m.pos.x - px, m.pos.z - pz);
+              if (dist < 2.8) {
+                const invL = 1 / Math.sqrt(segL2);
+                const rx = -segZ * invL;
+                const rz = segX * invL;
+                const side = ((m.pos.x - px) * rx + (m.pos.z - pz) * rz) >= 0 ? 1 : -1;
+                const push = (2.8 - dist) + 0.8;
+                m.a.body.position.x += rx * side * push;
+                m.a.body.position.z += rz * side * push;
+              }
+            }
+          }
+        }
       }
       // Step 2 visual-only tumbling Yellow Turban grunts flung off the terrace edge during Liftoff!
       for (const fg of this.flungGrunts) {
@@ -3154,26 +3829,38 @@ export class TempleSetpiece {
           if (fg.mesh.position.y < -65 || t >= 6.8) fg.mesh.visible = false;
         }
       }
-      // Keep Liu Bai & Shi Lei crisply rim-lit; during dark Cloud Punch darken ALL unlit pillar/slab/dust batches together!
+      // Keep Liu Bai & Shi Lei crisply rim-lit in close-up; during 5.20..7.80s keep dark slate contrast with saturated cold electric lights!
       const hp = this.host.heroPos();
-      if (t >= 6.90 && t < 8.15) {
-        this.actorRimLight.color.setHex(0xc4d0ff);
-        this.actorRimLight.distance = 36;
-        // Hug the upper-left stone parapet & cliff edge facing the upper-left cloud lightning -> crisp cold rim on dark silhouette!
-        this.actorRimLight.position.set(-16.2, 2.6, 2.5);
-        const flashK = (t >= 7.45 && t < 7.60)
-          ? (t < 7.52 ? 1.0 : Math.max(0, 1.0 - (t - 7.52) / 0.08))
-          : 0.0;
-        this.actorRimLight.intensity = 1.2 + flashK * 42.0;
-        // Darken the unlit rock pillar, falling dust/debris & QTE debris TOGETHER into a brooding deep-indigo storm silhouette,
-        // lighting up only briefly on the 1-2 frames of cloud lightning flash!
-        const silAmt = t < 6.96 ? 0.0
-          : t < 7.22 ? smooth((t - 6.96) / 0.26)
-          : t < 7.82 ? 1.0
-          : 1.0 - smooth((t - 7.82) / 0.24);
-        const tr = Math.min(1.0, (1.0 - silAmt * 0.80) + flashK * 0.14);
-        const tg = Math.min(1.0, (1.0 - silAmt * 0.78) + flashK * 0.16);
-        const tb = Math.min(1.0, (1.0 - silAmt * 0.56) + flashK * 0.28);
+      if (t >= 5.20 && t < 6.55) {
+        const b2Flash = this.qteChoreo.beat2FlashPower();
+        this.actorRimLight.color.setHex(0x64beff);
+        this.actorRimLight.distance = 18;
+        this.actorRimLight.position.set(hp.x + 2.2, 3.0, hp.z + 1.0);
+        this.actorRimLight.intensity = 3.2 + b2Flash * 7.5;
+        this.pillarTintMat?.color.setHex(0xffffff);
+        this.rushFx.setEnvTint(1, 1, 1);
+        this.qteChoreo.setEnvTint(1, 1, 1);
+        this.cloudColdRim.visible = false;
+        this.hideHoldBoltGlow();
+      } else if (t >= 6.55 && t < 7.80) {
+        this.actorRimLight.color.setHex(0x6ac2ff);
+        this.actorRimLight.distance = 18;
+        this.actorRimLight.position.set(hp.x - 1.2, 3.2, hp.z - 1.6);
+        const beat3Flash = this.qteChoreo.beat3LightPower();
+        const flashK = Math.max(
+          beat3Flash,
+          (t >= 7.45 && t < 7.60)
+            ? (t < 7.52 ? 1.0 : Math.max(0, 1.0 - (t - 7.52) / 0.08))
+            : 0.0,
+        );
+        this.actorRimLight.intensity = 3.6 + flashK * 9.5;
+        const silAmt = t < 6.62 ? 0.0
+          : t < 6.92 ? smooth((t - 6.62) / 0.30)
+          : t < 7.60 ? 1.0
+          : 1.0 - smooth((t - 7.60) / 0.20);
+        const tr = Math.min(1.0, (1.0 - silAmt * 0.62) + flashK * 0.28);
+        const tg = Math.min(1.0, (1.0 - silAmt * 0.58) + flashK * 0.30);
+        const tb = Math.min(1.0, (1.0 - silAmt * 0.38) + flashK * 0.40);
         this.pillarTintMat?.color.setRGB(tr, tg, tb);
         this.rushFx.setEnvTint(tr, tg, tb);
         this.qteChoreo.setEnvTint(tr, tg, tb);
@@ -3184,42 +3871,46 @@ export class TempleSetpiece {
         this.rushFx.setEnvTint(1, 1, 1);
         this.qteChoreo.setEnvTint(1, 1, 1);
         this.cloudColdRim.visible = false;
-        // Hero Hold staff-tip lightning glow halo + terrace/Shi Lei/rock-pillar cold bounce illumination!
-        const bp = this.host.bossPos() ?? V3(2.2, 0, -5.2);
+        // Hero Hold (8.85..10.2s): dramatic backlit rim illumination & storm bolt glow so BOTH Hero & Shi Lei pop sharply in low-angle silhouette!
+        const bp = this.host.bossPos() ?? V3(1.0, 0, -5.0);
         let holdGlow = 0;
-        if (!this.qteChoreo.bossStaggered && t >= 8.68 && t < 9.68) {
-          // Pulses strongly on each of the 3 staff-tip lightning strikes (8.70, 9.06, 9.38) with luminous cold violet-white aura!
-          for (const st of [8.70, 9.06, 9.38]) {
+        if (t >= 8.85 && t < 9.95) {
+          for (const st of [8.95, 9.38]) {
             const dtS = t - st;
-            if (dtS >= 0 && dtS < 0.34) {
-              const gPulse = dtS < 0.07 ? 1.0 : Math.max(0.28, 1.0 - (dtS - 0.07) / 0.27);
+            if (dtS >= 0 && dtS < 0.36) {
+              const gPulse = dtS < 0.08 ? 1.0 : Math.max(0.32, 1.0 - (dtS - 0.08) / 0.28);
               if (gPulse > holdGlow) holdGlow = gPulse;
             }
           }
-          if (holdGlow === 0 && t >= 8.70 && t <= 9.60) holdGlow = 0.36;
+          if (holdGlow === 0 && t >= 8.85 && t <= 9.85) holdGlow = 0.42;
         }
         if (holdGlow > 0.02) {
-          this.actorRimLight.color.setHex(0xd4d0ff);
-          this.actorRimLight.distance = 48;
-          this.actorRimLight.position.set(bp.x - 1.8, 5.8, bp.z + 1.5);
-          this.actorRimLight.intensity = 6.0 + holdGlow * 32.0;
+          const mx = (hp.x + bp.x) * 0.5;
+          const mz = (hp.z + bp.z) * 0.5;
+          this.actorRimLight.color.setHex(0xdce6ff);
+          this.actorRimLight.distance = 38;
+          this.actorRimLight.position.set(mx - 1.2, 4.2, mz - 4.8);
+          this.actorRimLight.intensity = 9.0 + holdGlow * 20.0;
 
-          this.holdBoltHaloCol.visible = true;
-          this.holdBoltHaloCol.position.set(bp.x - 7.5, 25.5, bp.z - 3.5);
-          this.holdBoltHaloCol.rotation.z = 0.28;
-          (this.holdBoltHaloCol.material as THREE.MeshBasicMaterial).opacity = 0.36 * holdGlow;
+          if (!this.qteChoreo.bossStaggered) {
+            this.holdBoltHaloCol.visible = true;
+            this.holdBoltHaloCol.position.set(bp.x - 4.5, 16.5, bp.z - 4.5);
+            this.holdBoltHaloCol.rotation.z = 0.22;
+            (this.holdBoltHaloCol.material as THREE.MeshBasicMaterial).opacity = 0.28 * holdGlow;
 
-          this.holdBoltHaloTip.visible = true;
-          this.holdBoltHaloTip.position.set(bp.x, 3.2, bp.z + 0.5);
-          (this.holdBoltHaloTip.material as THREE.MeshBasicMaterial).opacity = 0.44 * holdGlow;
-
-          this.holdPillarBoltLit.mesh.visible = true;
-          (this.holdPillarBoltLit.mesh.material as THREE.MeshBasicMaterial).opacity = 0.34 * holdGlow;
+            this.holdBoltHaloTip.visible = true;
+            this.holdBoltHaloTip.position.set(bp.x, 3.0, bp.z - 0.4);
+            (this.holdBoltHaloTip.material as THREE.MeshBasicMaterial).opacity = 0.32 * holdGlow;
+          } else {
+            this.holdBoltHaloCol.visible = false;
+            this.holdBoltHaloTip.visible = false;
+          }
+          this.holdPillarBoltLit.mesh.visible = false;
         } else {
           this.hideHoldBoltGlow();
           this.actorRimLight.color.setHex(0xd6d2ff);
           this.actorRimLight.distance = 26;
-          this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.2)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -5.0)) * 0.5 + 2.5);
+          this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.0)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -6.0)) * 0.5 + 2.5);
           this.actorRimLight.intensity = t < 2.4 ? 1.8 : t < 6.9 ? 3.2 : 3.4;
         }
       }
@@ -3267,7 +3958,7 @@ export class TempleSetpiece {
         this.lightning.strike({
           from: V3(-10, CLOUD_START_Y, -28), to: V3(-10, TEMPLE_VALLEY_Y + 1.0, -28),
           seed: 3103, thickness: 0.30, branches: 3, restrikes: 2,
-          screenFlash: true, flashStrength: 0.55, sound: false,
+          screenFlash: true, flashStrength: 0.18, sound: false,
           groundArcs: true, groundArcCount: 3, groundArcReach: 4.0, conduct: false, lightIntensity: 10.0,
         });
       }
@@ -3353,38 +4044,37 @@ export class TempleSetpiece {
       const vc = this.volClouds.cfg;
       vc.opacity = 1.0;
 
-      // NO hard cuts during normal playback! Only skipShift() triggers a camera cut.
-      this.activeCamShot = t < 2.40 ? 0 : t < 4.30 ? 1 : t < 6.90 ? 2 : t < 8.30 ? 3 : 4;
+      // Track 8 near-camera storyboard segments cleanly
+      this.activeCamShot = t < 1.60 ? 0 : t < 2.60 ? 1 : t < 4.20 ? 2 : t < 5.20 ? 3 : t < 6.55 ? 4 : t < 7.75 ? 5 : t < 8.85 ? 6 : 7;
 
-      if (t >= 6.85 && this.clingSlabs.length) this.clearClingingDebris();
+      if (t >= 6.55 && this.clingSlabs.length) this.clearClingingDebris();
       if (t < 2.40) {
-        cloudY = 22.0;
+        cloudY = 20.0;
         vc.punchAmt = 0;
         vc.breakout = 0;
         vc.fireGlow = 0.90;
         vc.duskRim = 0.25;
         vc.skyMood = 0;
         vc.stars = 0.15;
-      } else if (t >= 2.40 && t < 4.30) {
-        // 3a. LIFTOFF (2.40 – 4.30s): heavy, monumental 26m emergence out of the shattered temple & south gate!
+      } else if (t >= 2.40 && t < 4.20) {
+        // 3a. LIFTOFF & BEAT 1 (2.40 – 4.20s): terrace tears loose and climbs 54m so the horizon & fire valley visibly drop behind Hero!
         if (!this.clingSpawned) this.spawnClingingDebris();
-        const u = (t - 2.40) / 1.90;
-        dist = 26.0 * Math.pow(u, 1.48);
+        const u = (t - 2.40) / 1.80;
+        dist = 54.0 * Math.pow(u, 1.38);
+        midYOverride = -(4.0 + 58.0 * Math.pow(u, 1.40));
         cloudMode = 'p1';
-        cloudY = 22.0 - u * 4.0;
+        cloudY = 20.0 - u * 5.2;
         vc.punchAmt = 0;
         vc.breakout = 0;
-        vc.fireGlow = 0.88;
+        vc.fireGlow = 0.94 - u * 0.30;
         vc.duskRim = 0.25;
         vc.skyMood = 0;
         vc.stars = 0.15;
-        // Liftoff audio: restrained bedrock tear + rumble_loop fade-in (2.55s, starting around -24 dB)
         if (!this.audioLiftoffDone && t >= 2.55) {
           this.audioLiftoffDone = true;
           audio.playSetpiece('ub_sp_rock_tear_', { gain: 0.25, tag: 'rock_tear', note: 'liftoff_rock_tear' });
           audio.startLoop('rumble', 'ub_sp_rumble_loop_', { gain: 0.11, rate: 0.78, fadeIn: 0.50, followSlow: true });
         }
-        // Start rising wind rush at 3.00s (progressively swells to full energy in last 0.5s before cloud-in!)
         if (!this.audioWindRiseDone && t >= 3.00) {
           this.audioWindRiseDone = true;
           audio.startLoop('wind_rise', 'ub_sp_wind_rise_', { gain: 0.13, rate: 0.80, fadeIn: 0.45, followSlow: true, loop: true });
@@ -3404,7 +4094,7 @@ export class TempleSetpiece {
         this.rumbleAcc += dt;
         if (this.rumbleAcc >= 0.30) {
           this.rumbleAcc = 0;
-          shake(0.24 * TUNE.shake);
+          shake(0.22 * TUNE.shake);
         }
         if (!this.liftoffBoltFired && t >= 3.85) {
           this.liftoffBoltFired = true;
@@ -3423,18 +4113,16 @@ export class TempleSetpiece {
             soundVol: 0.34,
             soundHeavy: false,
             soundDelay: 0.24,
-            shakeAmt: 0.22,
+            shakeAmt: 0.20,
             groundArcs: false,
             conduct: false,
             lightIntensity: 10.0,
           });
         }
         if (!this.qteFired[0] && t >= 2.75) { this.qteFired[0] = true; this.host.qteHooks?.onQteLiftoff?.(t); }
-      } else if (t >= 4.30 && t < 6.90) {
-        // 3b. ACCELERATION (4.30 – 6.90s): rocketing +184m skyward! Wildfire map expands cleanly below & around the pillar!
-        if (t >= 6.85 && this.clingSlabs.length) this.clearClingingDebris();
-        // Gently retire rock_tear tail if not yet retired before acceleration climbs!
-        if (!this.audioTearFadeDone && t >= 4.30) {
+      } else if (t >= 4.20 && t < 6.55) {
+        // 3b. RIM-GLANCE ASCENT & BEAT 2 (4.20 – 6.55s): rocketing from 36m -> 196m! Wildfire sea shrinks rapidly below while storm clouds press down!
+        if (!this.audioTearFadeDone && t >= 4.20) {
           this.audioTearFadeDone = true;
           audio.cutSetpieceTag('rock_tear', 0.45);
         }
@@ -3450,135 +4138,114 @@ export class TempleSetpiece {
           audio.modLoop('rumble', { gain: 0.11 + 0.71 * curve, rate: 0.78 + 0.46 * au, ramp: 0.20 });
           audio.modLoop('wind_rise', { gain: 0.13 + 0.82 * curve, rate: 0.80 + 0.32 * au, ramp: 0.20 });
         }
-        // Trigger Shi Lei's second shout ("黄天——当立！") at 6.55s so "黄天——" spans cloud plunge and "当立！" roars on cloud breakout & finishes cleanly before post-brake quiet!
+        const u = (t - 4.20) / 2.35;
+        dist = 54.0 + 162.0 * (0.28 * u + 0.72 * Math.pow(u, 1.55));
+        midYOverride = -(62.0 + 195.0 * (0.32 * u + 0.68 * Math.pow(u, 1.48)));
+        cloudMode = 'p1';
+        cloudY = 14.8 - u * 8.8;
+        vc.punchAmt = u > 0.78 ? smooth((u - 0.78) / 0.22) * 0.28 : 0.0;
+        vc.breakout = 0;
+        vc.fireGlow = Math.max(0.05, 0.64 * Math.pow(1.0 - u, 1.35));
+        vc.duskRim = 0.24 * (1.0 - u * 0.75);
+        vc.skyMood = u > 0.58 ? smooth((u - 0.58) / 0.42) * 0.78 : 0.0;
+        vc.stars = 0.06 * (1.0 - u);
+        this.rumbleAcc += dt;
+        if (this.rumbleAcc >= 0.32) {
+          this.rumbleAcc = 0;
+          shake((0.10 + 0.16 * u) * TUNE.shake);
+        }
+        if (t > 5.0 && Math.random() < dt * 1.8) {
+          this.clouds.pulseInternal();
+          this.volClouds.flashAt((Math.random() - 0.5) * 120, cloudY + 12, -36 - Math.random() * 68, 1.8, 52, 0.28);
+        }
+        if (!this.qteFired[1] && t >= 5.35) { this.qteFired[1] = true; this.host.qteHooks?.onQteAccel?.(t); }
+      } else if (t >= 6.55 && t < 8.15) {
+        // 3c. CLOUD PUNCH & BREAKOUT (6.55 – 8.15s):
+        //     6.55–7.75s (Beat 3 close-up): plunged deep into dark storm clouds overhead!
+        //     7.75–8.15s (Beat 4 Standoff): bursting OUT of the clouds — rose-gold twilight breaks open behind Shi Lei!
+        const u = (t - 6.55) / 1.60;
+        dist = 216.0 + 9.0 * u;
+        midYOverride = -257.0 - 40.0 * Math.min(1, u * 2.2) + (u > 0.65 ? smooth((u - 0.65) / 0.35) * 238.0 : 0);
+        const emerged = t >= 8.00;
+        cloudMode = emerged ? 'hold' : 'p1';
+        if (!emerged) {
+          const pu = clamp01((t - 6.55) / 1.45);
+          cloudY = pu < 0.25 ? (6.0 - (pu / 0.25) * 10.5) : (-4.5 - ((pu - 0.25) / 0.75) * 16.0);
+          vc.punchAmt = pu < 0.16
+            ? 0.28 + smooth(pu / 0.16) * 0.72
+            : pu < 0.76
+              ? 1.00
+              : 1.00 - 0.45 * smooth((pu - 0.76) / 0.24);
+          vc.breakout = pu > 0.72 ? smooth((pu - 0.72) / 0.28) : 0.0;
+          vc.fireGlow = 0.02;
+          vc.duskRim = pu > 0.76 ? smooth((pu - 0.76) / 0.24) * 0.65 : 0.0;
+          vc.skyMood = pu < 0.14 ? 0.78 + smooth(pu / 0.14) * 0.22 : pu < 0.74 ? 1.0 : 1.0 + smooth((pu - 0.74) / 0.26) * 0.95;
+          vc.stars = 0.0;
+          this.setMoodState(pu < 0.78 ? 'cloud' : 'p2');
+        } else {
+          const eu = clamp01((t - 8.00) / 0.15);
+          cloudY = -24.5 + (1 - smooth(eu)) * 4.5;
+          vc.punchAmt = (1 - eu) * 0.18;
+          vc.breakout = (1 - eu) * 0.45;
+          vc.fireGlow = 0.78 + 0.14 * eu;
+          vc.duskRim = 0.80 + 0.16 * eu;
+          vc.skyMood = 1.90 + 0.10 * eu;
+          vc.stars = 0.45 + 0.27 * eu;
+          this.setMoodState('p2');
+          if (!this.craterStoked && t >= 8.05) {
+            this.craterStoked = true;
+            this.fireSea.stokeCraterFire();
+          }
+        }
         if (!this.audioHuangtianDone && t >= 6.55) {
           this.audioHuangtianDone = true;
           saySetpieceVoice('chulei', 'sp_temple_huangtian', 0.88);
           this.host.onBossShout?.('huangtian', 2.4);
         }
-        const u = (t - 4.30) / 2.60;
-        dist = 26.0 + 184.0 * (0.24 * u + 0.76 * Math.pow(u, 1.95));
-        // Keep wildfire map descending dramatically (-20m -> -108m) so blazing fire lines & smoke columns fill BOTH flanks of the rock pillar at 6.9s!
-        midYOverride = -(20.0 + 88.0 * (0.26 * u + 0.74 * Math.pow(u, 1.75)));
-        cloudMode = 'p1';
-        // Flat storm cloud belly with hanging mammatus bulges stays ABOVE camPos.y (25m) until 6.9s, looming across the top third of the frame!
-        cloudY = u < 0.70 ? (38.0 - (u / 0.70) * 4.5) : (33.5 - ((u - 0.70) / 0.30) * 5.0);
-        vc.punchAmt = 0;
-        vc.breakout = 0;
-        vc.fireGlow = 0.95;
-        vc.duskRim = 0.28;
-        vc.skyMood = 0;
-        vc.stars = 0.10;
-        this.rumbleAcc += dt;
-        if (this.rumbleAcc >= 0.32) {
-          this.rumbleAcc = 0;
-          shake((0.12 + 0.20 * u) * TUNE.shake);
-        }
-        if (t > 5.2 && Math.random() < dt * 1.8) {
-          this.clouds.pulseInternal();
-          this.volClouds.flashAt((Math.random() - 0.5) * 140, cloudY + 14, -40 - Math.random() * 80, 1.8, 56, 0.28);
-        }
-        if (!this.qteFired[1] && t >= 5.35) { this.qteFired[1] = true; this.host.qteHooks?.onQteAccel?.(t); }
-      } else if (t >= 6.90 && t < 8.30) {
-        // 3c. CLOUD PUNCH-THROUGH (6.90 – 8.30s):
-        //     6.9s 压顶 -> 7.1s 云絮变密 -> 7.3s 最暗(深靛紫) -> 7.5s 云内定向闪电(1-2帧) -> 7.7s 暗回 -> 7.9s 头顶透玫瑰金天光 -> 8.1s 冲出 -> 8.3s 云海铺开!
-        const u = (t - 6.90) / 1.40;
-        dist = 210.0 + 15.0 * u;
-        midYOverride = -108.0 + 50.0 * smooth(u);
-        const emerged = t >= 8.02;
-        cloudMode = emerged ? 'hold' : 'p1';
-        if (!emerged) {
-          const pu = clamp01((t - 6.90) / 1.12);
-          // 6.90s: bulbous cloud pouches press down overhead (cloudY=32.0, punchAmt=0 -> fire sea & terrace crystal clear!)
-          // -> 7.10s: terrace plunges into center hanging pouch (cloudY=16.0, punchAmt=0.36 -> gaps still reveal fire flanks!)
-          // -> 7.30..7.70s: dark interior with multi-depth rushing cloud tufts (1.0) -> 7.90s: thinning top + sky shafts + rose-gold dome rims!
-          // 6.90s: bulbous cloud pouches press down overhead -> 7.10s: terrace visibly pokes into the fire-lit bulging cloud ceiling (cloudY=19.5, punchAmt=0.14, fireGlow=1.0!)
-          cloudY = pu < 0.22
-            ? 32.0 - (pu / 0.22) * 14.5
-            : 17.5 - ((pu - 0.22) / 0.78) * 41.5;
-          vc.punchAmt = pu < 0.18
-            ? smooth(pu / 0.18) * 0.14
-            : pu < 0.42
-              ? 0.14 + smooth((pu - 0.18) / 0.24) * 0.86 // 7.10..7.37s: plunge deep into dark storm interior
-              : pu < 0.72
-                ? 1.00                                    // 7.37..7.71s: full dark storm interior
-                : 1.00 - 0.32 * smooth((pu - 0.72) / 0.28); // 7.71..8.02s: thinning at upper cloud top
-          vc.breakout = pu > 0.68 ? smooth((pu - 0.68) / 0.30) : 0.0; // 7.66..7.99s: twilight rose-gold sky breaks through overhead!
-          vc.fireGlow = pu < 0.24 ? 1.0 : Math.max(0.06, 1.0 - smooth((pu - 0.24) / 0.24));
-          vc.duskRim = 0.0;
-          vc.skyMood = pu < 0.22 ? 0.0 : pu < 0.68 ? smooth((pu - 0.22) / 0.22) : (1.0 + smooth((pu - 0.68) / 0.30) * 0.92);
-          vc.stars = 0.0;
-          this.setMoodState(pu < 0.24 ? 'omen' : 'cloud');
-        } else {
-          const eu = clamp01((t - 8.02) / 0.28);
-          cloudY = CLOUD_HOLD_Y + (1 - smooth(eu)) * 14.0;
-          vc.punchAmt = (1 - eu) * 0.18;
-          vc.breakout = (1 - eu) * 0.48;
-          vc.fireGlow = 0.72 + 0.20 * eu;
-          vc.duskRim = 0.75 + 0.21 * eu;
-          vc.skyMood = 1.85 + 0.15 * eu;
-          vc.stars = 0.35 + 0.37 * eu;
-          this.setMoodState('p2');
-          if (!this.craterStoked && t >= 8.10) {
-            this.craterStoked = true;
-            this.fireSea.stokeCraterFire();
-          }
-        }
-        // 6.90s: plunge into cloud base — cloud_in + sharply muffle wind_rise & rumble_loop inside clouds!
         if (!this.audioCloudInDone && t >= 6.90) {
           this.audioCloudInDone = true;
           audio.playSetpiece('ub_sp_cloud_in_', { gain: 0.58, tag: 'ascent_air', note: 'enter_cloud_base' });
           audio.modLoop('rumble', { gain: 0.14, ramp: 0.16 });
           audio.modLoop('wind_rise', { gain: 0.14, ramp: 0.16 });
         }
-        // ~7.85s: burst out of cloud top — cloud_out + brief release right into Hard Brake
         if (!this.audioCloudOutDone && t >= 7.85) {
           this.audioCloudOutDone = true;
           audio.playSetpiece('ub_sp_cloud_out_', { gain: 0.62, tag: 'ascent_air', note: 'exit_cloud_top' });
           audio.modLoop('rumble', { gain: 0.38, ramp: 0.12 });
           audio.modLoop('wind_rise', { gain: 0.40, ramp: 0.12 });
         }
-        if (!this.audioHuangtianDone && t >= 6.55) {
-          this.audioHuangtianDone = true;
-          saySetpieceVoice('chulei', 'sp_temple_huangtian', 0.88);
-          this.host.onBossShout?.('huangtian', 2.4);
-        }
         if (!this.qteFired[2] && t >= 7.05) { this.qteFired[2] = true; this.host.qteHooks?.onQteCloud?.(t); }
-        // Directional 1-2 frame internal lightning flash tucked deep in the upper-left storm cloud BEHIND the terrace (t=7.46s):
-        // Blazes cold violet-white (#c9c4f0) at (-32, 14, -48), steps smoothly down to deep indigo on the right/bottom (>=40% darkest 2 bands),
-        // turning the stone terrace into a dark foreground silhouette with a crisp cold rim light along its left edge!
         if (!this.cloudStrobe1 && t >= 7.46) {
           this.cloudStrobe1 = true;
           this.clouds.pulseInternal(6);
           this.volClouds.flashAt(-32.0, 14.0, -48.0, 5.2, 46.0, 0.14);
           this.lightning.strike({
             from: V3(-28.0, 38, -28.0), to: V3(-16.0, -2.0, -14.0),
-            seed: 7701, thickness: 0.65, branches: 4, restrikes: 1,
+            seed: 7701, thickness: 0.55, branches: 4, restrikes: 1,
             screenFlash: false,
-            sound: false, shakeAmt: 0.32,
+            sound: false, shakeAmt: 0.24,
             groundArcs: false, conduct: true, lightIntensity: 18.0,
           });
           audio.playSetpiece('ub_sp_thunder_mid_', { gain: 0.34, pickIdx: 0, tag: 'cloud_flash', note: 'cloud_interior_flash' });
-          shake(0.30 * TUNE.shake);
+          shake(0.24 * TUNE.shake);
         }
-        // Subtle second directional far-right internal pulse right as we burst out (t=8.06s, cleanly pre-quantized!)
         if (!this.cloudStrobe2 && t >= 8.06) {
           this.cloudStrobe2 = true;
           this.clouds.pulseInternal(10);
           this.volClouds.flashAt(118.0, 14.0, -108.0, 2.2, 62.0, 0.16);
         }
-      } else if (t >= 8.30) {
-        // 3d + 4. HARD BRAKE (8.30–8.80s) + 0.9s HERO HOLD (8.80–9.70s) + SMOOTH PUSH-IN TO COMBAT (9.70–10.60s)
-        const inPushBack = t >= 9.70;
-        if (t < 8.80) {
-          const u = (t - 8.30) / 0.50;
-          this.brakeOvershootY = Math.sin(u * Math.PI * 1.55) * (1 - u) * 3.6;
+      } else if (t >= 8.15) {
+        // 3d + 4. BEAT 4 BREAKOUT & HARD BRAKE (8.15–8.85s) + NEAR-RIM HERO HOLD (8.85–9.85s) + PUSH-IN TO COMBAT (9.85–10.60s)
+        const inPushBack = t >= 9.85;
+        if (t >= 8.35 && t < 9.05) {
+          const u = (t - 8.35) / 0.70;
+          this.brakeOvershootY = Math.sin(u * Math.PI * 1.45) * (1 - u) * 1.8;
           dist = RISE_TARGET + this.brakeOvershootY;
         } else {
           dist = RISE_TARGET;
         }
         this.setMoodState('p2');
-        if (t >= 8.45) this.rushFx.clearWisps(); // Guarantee Hero Hold frame is 100% clear of leftover Cloud-Punch tufts!
+        if (t >= 8.45) this.rushFx.clearWisps();
         this.fireLight.setBaseIntensity(0.4);
         vc.punchAmt = 0;
         vc.breakout = 0;
@@ -3586,22 +4253,20 @@ export class TempleSetpiece {
         vc.duskRim = 0.96;
         vc.skyMood = 2.0;
         vc.stars = 0.72;
+        const NEAR_HOLD_CLOUD_Y = -24.5; // Pushed-up billowing cloud collar crests right along the lower edge of the SE near-rim Hero Hold frame (y ~= -1..0m), leaving terrace & both actors 100% clear!
         if (!inPushBack) {
           cloudMode = 'hold';
-          cloudY = CLOUD_HOLD_Y - this.brakeOvershootY * 0.55;
-          // Place wildfire map at y = -74m (22m below the -52m cloud crater rim) so 100% of the lower-right cloud crater glows with warm dark-umber + thin fire veins!
-          midYOverride = -74.0;
+          cloudY = NEAR_HOLD_CLOUD_Y - this.brakeOvershootY * 0.35;
+          midYOverride = -58.0;
         } else {
-          const pu = clamp01((t - 9.70) / (this.shiftDur - 9.70));
-          // Keep 'hold' while camera is still far out, switch seamlessly to 'p2' once zoomed near terrace (pu > 0.58)
-          cloudMode = pu < 0.58 ? 'hold' : 'p2';
-          cloudY = pu < 0.58
-            ? CLOUD_HOLD_Y + (CLOUD_TOP_SETTLE_Y - CLOUD_HOLD_Y) * smooth(pu / 0.58) * 0.45
+          const pu = clamp01((t - 9.85) / (this.shiftDur - 9.85));
+          cloudMode = pu < 0.55 ? 'hold' : 'p2';
+          cloudY = pu < 0.55
+            ? NEAR_HOLD_CLOUD_Y + (CLOUD_TOP_SETTLE_Y - NEAR_HOLD_CLOUD_Y) * smooth(pu / 0.55) * 0.55
             : CLOUD_TOP_SETTLE_Y;
-          midYOverride = -74.0 + 30.0 * smooth(pu);
+          midYOverride = -58.0 + 14.0 * smooth(pu);
         }
         if (!this.qteFired[3] && t >= 8.40) { this.qteFired[3] = true; this.host.qteHooks?.onQteBrake?.(t); }
-        // 8.40s Hard Brake: HARD-CUT rumble_loop, wind_rise & ascent air tails on the exact frame + play crisp brake!
         if (!this.audioBrakeCutDone && t >= 8.40) {
           this.audioBrakeCutDone = true;
           audio.stopLoop('rumble', 0.015);
@@ -3610,14 +4275,14 @@ export class TempleSetpiece {
           audio.cutSetpieceTag('cloud_flash', 0.08);
           audio.playSetpiece('ub_sp_brake_', { gain: 0.80, note: 'hard_brake_stop' });
         }
-        if (!this.brakeThud && t >= 8.45) {
+        if (!this.brakeThud && t >= 8.85) {
           this.brakeThud = true;
-          shake(0.42 * TUNE.shake);
-          for (let ex = -13; ex <= 13; ex += 4.2) {
-            this.rushFx.spawn('rock', V3(ex, 0.2, PLAY.z1 + 0.7), -5.0 - Math.random() * 4.5);
+          shake(0.32 * TUNE.shake);
+          for (let ex = -12; ex <= 12; ex += 3.2) {
+            this.rushFx.spawn('dust', V3(ex, 0.25, PLAY.z1 + 0.5), -2.5 - Math.random() * 2.0, 1.0, V3(ex * 0.08, 0, 1.0));
+            this.rushFx.spawn('rock', V3(ex, 0.2, PLAY.z1 + 0.6), -4.5 - Math.random() * 3.5);
           }
         }
-        // 9.20s (strictly 0.80s after Hard Brake at 8.40s): trim any remaining hold-bolt / miss-thunder tails so summit quiets cleanly, then ease in cold high wind!
         if (!this.audioHoldAmbDone && t >= 9.20) {
           this.audioHoldAmbDone = true;
           audio.cutSetpieceTag('hold_bolt', 0.22);
@@ -3625,91 +4290,60 @@ export class TempleSetpiece {
           audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.14, rate: 1.0, fadeIn: 1.10, followSlow: false });
           audio.startLoop('firesea', 'ub_sp_firesea_loop_', { gain: 0.05, rate: 1.0, fadeIn: 1.20, followSlow: false });
         }
-        // 9.70s (push back to combat camera): bring combat BGM back over 1.2s & settle summit ambience very light for Phase-2 combat!
         if (!this.audioMusicBackDone && t >= 9.70) {
           this.audioMusicBackDone = true;
           audio.setSetpieceMusicGain(1.0, 1.20);
           audio.modLoop('high_wind', { gain: 0.12, ramp: 0.90 });
           audio.modLoop('firesea', { gain: 0.05, ramp: 0.90 });
         }
-        // Brightest stroke in the Hero Hold: bold crisp Han-fretwork lightning descending from upper-left cloud top onto Shi Lei's staff!
-        // (When Beat 4 一闪 severed the super-bolt and staggered Shi Lei, flash the sky clouds without contradicting his staggered pose!)
-        const bp = this.host.bossPos() ?? V3(2.2, 0, -5.2);
-        if (!this.holdBoltFired && t >= 8.70) {
+        const bp = this.host.bossPos() ?? V3(1.0, 0, -5.0);
+        if (!this.holdBoltFired && t >= 8.95) {
           this.holdBoltFired = true;
           this.clouds.pulseInternal(9);
-          // Localized cold violet-white cloud flash around upper-left bolt exit + lightning-facing WEST flank of the colossal right cloud tower!
-          this.volClouds.flashAt(-20.0, 38.0, -26.0, 2.8, 36.0, 0.36);
-          this.volClouds.flashAt( 74.0, 18.0, -104.0, 2.6, 54.0, 0.44);
-          // Sympathetic lightning ignition inside the lower-right cloud crater so fire visibly surges below!
+          this.volClouds.flashAt(-16.0, 26.0, -24.0, 3.6, 44.0, 0.42);
+          this.volClouds.flashAt( 48.0, 18.0, -76.0, 3.2, 54.0, 0.46);
           this.fireSea.stokeCraterFire();
-          this.fireSea.igniteAt(66.0, -10.0, 16.0);
-          this.fireSea.igniteAt(86.0,  16.0, 16.0);
-          if (!this.qteChoreo.bossStaggered) {
-            this.lightning.strike({
-              from: V3(bp.x - 18.0, 52.0, bp.z - 8.0),
-              to: V3(bp.x, 2.35, bp.z),
-              seed: 9999,
-              thickness: 0.78,
-              branches: 4,
-              restrikes: 3,
-              screenFlash: false,
-              sound: false,
-              shakeAmt: 0.24,
-              groundArcs: true,
-              groundArcCount: 4,
-              groundArcReach: 4.8,
-              conduct: true,
-              lightIntensity: 32.0,
-            });
-            audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.22, pickIdx: 0, tag: 'hold_bolt', note: 'hold_distant_bolt' });
-          }
+          // Always strike a crisp rim-backlighting storm bolt behind the north terrace rim (or directly onto Shi Lei's staff if Beat 4 missed) so both figures pop in silhouette!
+          const strikeTo = this.qteChoreo.bossStaggered ? V3(bp.x - 3.5, -1.5, bp.z - 12.5) : V3(bp.x, 2.35, bp.z);
+          this.lightning.strike({
+            from: V3(bp.x - 7.5, 28.0, bp.z - 11.0),
+            to: strikeTo,
+            seed: 9999,
+            thickness: this.qteChoreo.bossStaggered ? 0.11 : 0.14,
+            branches: 3,
+            restrikes: 2,
+            screenFlash: false,
+            sound: false,
+            shakeAmt: 0.18,
+            groundArcs: !this.qteChoreo.bossStaggered,
+            groundArcCount: 3,
+            groundArcReach: 3.6,
+            conduct: !this.qteChoreo.bossStaggered,
+            lightIntensity: 18.0,
+          });
+          audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.22, pickIdx: 0, tag: 'hold_bolt', note: 'hold_distant_bolt' });
         }
-        if (!this.holdBolt2Fired && t >= 9.06) {
+        if (!this.holdBolt2Fired && t >= 9.38) {
           this.holdBolt2Fired = true;
           this.clouds.pulseInternal(10);
-          this.volClouds.flashAt(-20.0, 38.0, -26.0, 2.7, 36.0, 0.36);
-          this.volClouds.flashAt( 74.0, 18.0, -104.0, 2.5, 54.0, 0.42);
-          if (!this.qteChoreo.bossStaggered) {
-            this.lightning.strike({
-              from: V3(bp.x - 16.0, 52.0, bp.z - 6.0),
-              to: V3(bp.x, 2.35, bp.z),
-              seed: 9991,
-              thickness: 0.78,
-              branches: 4,
-              restrikes: 3,
-              screenFlash: false,
-              sound: false,
-              groundArcs: true,
-              groundArcCount: 3,
-              groundArcReach: 4.2,
-              conduct: true,
-              lightIntensity: 32.0,
-            });
-          }
-        }
-        if (!this.holdBolt3Fired && t >= 9.38) {
-          this.holdBolt3Fired = true;
-          this.clouds.pulseInternal(11);
-          this.volClouds.flashAt(-21.0, 38.0, -27.0, 2.4, 34.0, 0.34);
-          this.volClouds.flashAt( 74.0, 18.0, -104.0, 2.2, 52.0, 0.38);
-          if (!this.qteChoreo.bossStaggered) {
-            this.lightning.strike({
-              from: V3(bp.x - 17.0, 52.0, bp.z - 7.0),
-              to: V3(bp.x, 2.35, bp.z),
-              seed: 9987,
-              thickness: 0.74,
-              branches: 3,
-              restrikes: 2,
-              screenFlash: false,
-              sound: false,
-              groundArcs: true,
-              groundArcCount: 3,
-              groundArcReach: 3.8,
-              conduct: true,
-              lightIntensity: 28.0,
-            });
-          }
+          this.volClouds.flashAt(-16.0, 26.0, -24.0, 3.4, 44.0, 0.42);
+          this.volClouds.flashAt( 48.0, 18.0, -76.0, 3.0, 54.0, 0.44);
+          const strikeTo = this.qteChoreo.bossStaggered ? V3(bp.x + 4.5, -1.5, bp.z - 13.5) : V3(bp.x, 2.35, bp.z);
+          this.lightning.strike({
+            from: V3(bp.x + 2.0, 28.0, bp.z - 11.5),
+            to: strikeTo,
+            seed: 9991,
+            thickness: this.qteChoreo.bossStaggered ? 0.10 : 0.13,
+            branches: 3,
+            restrikes: 2,
+            screenFlash: false,
+            sound: false,
+            groundArcs: !this.qteChoreo.bossStaggered,
+            groundArcCount: 3,
+            groundArcReach: 3.4,
+            conduct: !this.qteChoreo.bossStaggered,
+            lightIntensity: 16.0,
+          });
         }
       }
 
@@ -3722,8 +4356,8 @@ export class TempleSetpiece {
               s.mesh.visible = true;
               if (!s.foreground) {
                 const wp = s.mesh.position.clone();
-                this.rushFx.spawn('dust', wp, -2.2, 1.2, s.outDir);
-                this.rushFx.spawn('dust', wp.clone().add(V3((Math.random() - 0.5) * 1.4, -0.4, 0.4)), -1.8, 1.0, s.outDir);
+                // Air = soft translucent smoke/dust clouds (NOT square dust cubes!)
+                fxSmoke(wp, 0xb8a688, 5, { r: 1.2, spd: 1.8, up: -1.4, s: 0.72, life: 0.95, alpha: 0.36 });
               }
             } else if (!s.foreground) {
               s.mesh.position.x += Math.sin(t * 58 + s.releaseT * 10) * 0.025;
@@ -3741,74 +4375,100 @@ export class TempleSetpiece {
 
       this.applyRiseOffset(dist, 0, cloudMode, cloudY, midYOverride);
 
-      // Spawn layered pale ochre dust puffs (#cdbb99), world-vertical falling wisps/sparks/rain & mid-tone lavender cloud strips!
-      // Positioned cleanly in flanking depth lanes (NEVER vertical antennas sticking out of the terrace, NEVER oblique lasers!)
+      // Near-camera relative-motion ascent cues: accelerating vertical rain streaks (near blurred + far dense), rushing cloud wisps, lifting terrace pebbles, embers & cliff rocks!
+      this.updateMidAscentVisuals(t);
       this.rushAcc += dt;
-      if (this.frozenShiftT == null && t >= 2.40 && t < 9.05 && this.rushAcc >= 0.045) {
+      if (this.frozenShiftT == null && t >= 2.40 && t < 9.10 && this.rushAcc >= 0.032) {
         this.rushAcc = 0;
-        if (t < 4.30) {
-          // Pale ochre dust clouds puffing out along the torn South/E/W fracture seam & rock pillar wall!
-          const onSouth = Math.random() < 0.72;
-          const dx = onSouth ? (Math.random() - 0.5) * 30 : (Math.random() < 0.5 ? PLAY.x0 - 1.0 : PLAY.x1 + 1.0);
-          const dz = onSouth ? PLAY.z1 + 1.2 + Math.random() * 1.2 : (Math.random() - 0.5) * 26;
-          const dy = -0.5 - Math.random() * Math.min(18, dist * 0.85);
-          this.rushFx.spawn('dust', V3(dx, dy, dz), -2.4 - Math.random() * 2.5, 1.1, V3(onSouth ? 0 : Math.sign(dx), 0, onSouth ? 1 : 0));
-          // Occasional ochre rock chip sliding off the pillar wall (sparse, readable!)
+        const hx = this.camHeroAnchor.x;
+        const hz = this.camHeroAnchor.z;
+        const cp = worldCamera.position;
+        const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(worldCamera.quaternion).normalize();
+        const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(worldCamera.quaternion).normalize();
+        if (t < 4.20) {
+          const u = clamp01((t - 2.40) / 1.80);
+          for (let k = 0; k < 6; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = 3.2 + Math.random() * 14.0;
+            this.rushFx.spawn('rain', V3(hx + Math.cos(ang) * r, 9.5 + Math.random() * 7.0, hz + Math.sin(ang) * r), -(28 + u * 18 + Math.random() * 10), 0.92 + u * 0.32);
+          }
+          for (let k = 0; k < 4; k++) {
+            const ex = hx + (Math.random() - 0.5) * 26;
+            const ez = hz - 6.0 - Math.random() * 16.0;
+            this.rushFx.spawn('ember', V3(ex, 6.5 + Math.random() * 8.0, ez), -(18 + u * 14 + Math.random() * 8), 1.0, undefined, 0.14);
+          }
           if (Math.random() < 0.55) {
-            this.rushFx.spawn('rock', V3(dx, dy, dz + 0.4), -6.5 - Math.random() * 6.0);
+            const rimX = (Math.random() - 0.5) * 24;
+            this.rushFx.spawn('rock', V3(rimX, -0.4, PLAY.z0 - 1.1), -(6.0 + u * 6.0));
           }
-        } else if (t < 6.90) {
-          // Acceleration: many small glowing orange-to-gold embers (higher = dimmer) + rare shaded near cinders!
-          const u = (t - 4.30) / 2.60;
-          const camZ = 56 + u * 94;
-          const camY = 8.2 + u * 16.8;
-          const volActive = this.volClouds.isVolumetricActive();
-          if (!volActive && u > 0.35 && Math.random() < 0.75) {
-            const side = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 20);
-            const depthNear = Math.random() < 0.5;
-            const wz = camZ - (depthNear ? 28 + Math.random() * 16 : 58 + Math.random() * 30);
-            this.rushFx.spawn('puff', V3(side + 6, camY + 14 + Math.random() * 8, wz), -(34 + u * 36), depthNear ? 1.15 : 0.65);
+        } else if (t < 6.55) {
+          // Rapid acceleration: denser far rain + near blurred flanking rain streaks + lifting terrace pebbles + embers!
+          const u = (t - 4.20) / 2.35;
+          for (let k = 0; k < 12; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = 4.6 + Math.random() * 15.0;
+            this.rushFx.spawn('rain', V3(hx + Math.cos(ang) * r, 10.5 + Math.random() * 8.0, hz + Math.sin(ang) * r), -(52 + u * 36), 1.28 + u * 0.55, undefined, 0.0);
           }
-          // Swarm of tiny glowing embers rising/whipping past (brighter lower, dimmer higher!)
-          for (let k = 0; k < 5; k++) {
-            const near = k === 0 && Math.random() < 0.25;
-            const side = (Math.random() - 0.5) * (near ? 36 : 86);
-            const wz = near ? (camZ - 32 - Math.random() * 22) : (camZ - 55 - Math.random() * 90);
-            const ey = camY - 12 + Math.random() * 28;
-            const altDim = clamp01(u * 0.55 + Math.max(0, (ey - camY + 6) / 30) * 0.45);
-            this.rushFx.spawn('ember', V3(side + 5, ey, wz), -(24 + u * 32), near ? 1.25 : 0.85, undefined, altDim);
-          }
-          if (Math.random() < 0.50) {
-            const rx = (Math.random() - 0.5) * 26;
-            this.rushFx.spawn('dust', V3(rx, -4 - Math.random() * 24, PLAY.z1 + 1.5), -8 - u * 12, 1.0, V3(0, 0, 1));
-          }
-        } else if (t < 8.05) {
-          // Cloud Punch-Through: fine dim high-altitude embers (volumetric clouds own the volume on High/Mid!)
-          const u = (t - 6.90) / 1.15;
-          const camZ = 150 + u * 54;
-          const camY = 25 - u * 5;
-          if (!this.volClouds.isVolumetricActive()) {
-            for (let k = 0; k < 2; k++) {
-              const near = k === 0;
-              const side = (Math.random() < 0.5 ? -1 : 1) * (near ? 12 + Math.random() * 22 : 26 + Math.random() * 34) + 14;
-              const wz = camZ - (near ? 28 + Math.random() * 24 : 62 + Math.random() * 44);
-              this.rushFx.spawn('puff', V3(side, camY + 14 + Math.random() * 12, wz), -(36 + Math.random() * 18), near ? 1.45 : 0.85);
+          if (t >= 5.20) {
+            // Near-lens large blurred rain streaks flanking left/right edges!
+            for (let k = 0; k < 3; k++) {
+              const side = Math.random() < 0.5 ? -1 : 1;
+              const lat = side * (1.25 + Math.random() * 1.9);
+              const dep = 2.0 + Math.random() * 1.8;
+              const rx = cp.x + camFwd.x * dep + camRight.x * lat;
+              const rz = cp.z + camFwd.z * dep + camRight.z * lat;
+              this.rushFx.spawn('rain', V3(rx, 4.6 + Math.random() * 3.0, rz), -(42 + u * 18), 1.15, undefined, 1.0);
+            }
+            // Fine terrace loose stone grit lifting off the flagstones & streaming past!
+            if (Math.random() < 0.65) {
+              const px = hx + (Math.random() - 0.5) * 6.5;
+              const pz = hz + (Math.random() - 0.5) * 5.0;
+              this.rushFx.spawn('pebble', V3(px, 0.08 + Math.random() * 0.25, pz), 1.6 + Math.random() * 1.8, 0.9 + Math.random() * 0.5);
             }
           }
-          for (let k = 0; k < 3; k++) {
-            const near = k === 0 && Math.random() < 0.20;
-            const side = (Math.random() - 0.5) * (near ? 42 : 95) + 14;
-            const wz = near ? (camZ - 36 - Math.random() * 26) : (camZ - 64 - Math.random() * 90);
-            const ey = camY - 10 + Math.random() * 26;
-            const altDim = clamp01(0.45 + u * 0.45 + Math.max(0, (ey - camY) / 28) * 0.25);
-            this.rushFx.spawn('ember', V3(side, ey, wz), -(30 + Math.random() * 16), near ? 1.25 : 0.78, undefined, altDim);
+          for (let k = 0; k < 5; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = 4.5 + Math.random() * 17.0;
+            const altDim = clamp01(0.18 + u * 0.52);
+            this.rushFx.spawn('ember', V3(hx + Math.cos(ang) * r, 8.5 + Math.random() * 10.0, hz + Math.sin(ang) * r), -(32 + u * 28), k === 0 ? 1.18 : 0.88, undefined, altDim);
           }
-        } else if (t >= 8.35 && t < 9.05) {
-          // Post-brake pale ochre dust puffs & sparse loose rocks drifting off the pillar lip into the cloud sea
+          // East cliff tumbling boulders & soft dust puffs during Shot 4 over-shoulder glance!
+          if (t < 5.20) {
+            const rz = (Math.random() - 0.5) * 20;
+            if (Math.random() < 0.72) this.rushFx.spawn('rock', V3(PLAY.x1 + 1.3, 0.4 - Math.random() * 8.0, rz), -(16.0 + u * 16.0));
+            if (Math.random() < 0.35) fxSmoke(V3(PLAY.x1 + 1.2, -1.5 - Math.random() * 6.0, rz), 0xb8a688, 2, { r: 0.8, spd: 1.5, up: -3.5, s: 0.65, life: 0.65, alpha: 0.32 });
+          }
+        } else if (t < 8.05) {
+          // Beat 3 Cloud Punch: fierce top-to-bottom storm downpour (dense far + large blurred near flanks) + lifting pebbles!
+          const u = (t - 6.55) / 1.50;
+          for (let k = 0; k < 14; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = 4.5 + Math.random() * 14.0;
+            this.rushFx.spawn('rain', V3(hx + Math.cos(ang) * r, 10.5 + Math.random() * 7.5, hz + Math.sin(ang) * r), -(82 + Math.random() * 24), 1.65, undefined, 0.0);
+          }
+          for (let k = 0; k < 4; k++) {
+            const side = Math.random() < 0.5 ? -1 : 1;
+            const lat = side * (1.20 + Math.random() * 1.9);
+            const dep = 1.9 + Math.random() * 1.8;
+            const rx = cp.x + camFwd.x * dep + camRight.x * lat;
+            const rz = cp.z + camFwd.z * dep + camRight.z * lat;
+            this.rushFx.spawn('rain', V3(rx, 4.6 + Math.random() * 3.0, rz), -(54 + Math.random() * 16), 1.25, undefined, 1.0);
+          }
+          if (Math.random() < 0.72) {
+            const px = hx + (Math.random() - 0.5) * 6.2;
+            const pz = hz + (Math.random() - 0.5) * 4.8;
+            this.rushFx.spawn('pebble', V3(px, 0.08 + Math.random() * 0.25, pz), 1.8 + Math.random() * 2.0, 0.85 + Math.random() * 0.5);
+          }
+          for (let k = 0; k < 3; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = 4.5 + Math.random() * 14.0;
+            this.rushFx.spawn('ember', V3(hx + Math.cos(ang) * r, 7.5 + Math.random() * 8.0, hz + Math.sin(ang) * r), -(48 + Math.random() * 18), 0.82, undefined, 0.62 + u * 0.30);
+          }
+        } else if (t >= 8.40 && t < 9.10) {
+          // Hard brake settling loose stones & soft rim dust
           const rx = (Math.random() - 0.5) * 26;
-          this.rushFx.spawn('dust', V3(rx, -0.6, PLAY.z1 + 1.1), -5.0 - Math.random() * 4.0, 0.9, V3(0, 0, 1));
           if (Math.random() < 0.45) {
-            this.rushFx.spawn('rock', V3(rx, -0.4, PLAY.z1 + 1.2), -9.0 - Math.random() * 6.0);
+            this.rushFx.spawn('rock', V3(rx, -0.4, PLAY.z1 + 1.0), -8.0 - Math.random() * 5.0);
           }
         }
       }
@@ -3932,20 +4592,26 @@ export class TempleSetpiece {
       const t = this.shiftT;
       this.cineShot.setTime(t);
       return this.cineShot.camPose(normal, (cam, ct) => {
-        // Subtle high-frequency micro-vibration scaled strictly by ascent speed (never shakes during Hero Hold or push-back!)
-        const speedVib = ct < 2.40 ? 0.0
-          : ct < 4.30 ? 0.09 * smooth((ct - 2.40) / 0.4)
-          : ct < 6.90 ? 0.11 + 0.08 * ((ct - 4.30) / 2.60)
-          : ct < 8.30 ? 0.16 * (1 - 0.35 * ((ct - 6.90) / 1.40))
+        // Close-up calibrated stone-tremor micro-vibration during ascent (never shakes wildly at 4-10m range!)
+        const speedVib = ct < 2.20 ? 0.0
+          : ct < 4.20 ? 0.028 * smooth((ct - 2.20) / 0.4)
+          : ct < 6.55 ? 0.036 + 0.016 * ((ct - 4.20) / 2.35)
+          : ct < 8.15 ? 0.044 * (1 - 0.35 * ((ct - 6.55) / 1.60))
           : 0.0;
         if (speedVib > 0.001) {
           cam.base.x += Math.sin(ct * 54.0) * speedVib;
           cam.base.y += Math.cos(ct * 61.0) * speedVib * 0.85;
         }
-        // Gentle vertical settle on Hard Brake (8.30–8.80s)
+        // Palpable vertical platform lurch at Shot 4 start (4.20..4.56s: sharp dip down then surge upward!)
+        if (ct >= 4.20 && ct < 4.56) {
+          const lu = (ct - 4.20) / 0.36;
+          const lurch = -Math.sin(lu * Math.PI * 2.0) * (1 - lu) * 0.26;
+          cam.base.y += lurch;
+          cam.look.y += lurch * 0.65;
+        }
         if (Math.abs(this.brakeOvershootY) > 0.01) {
-          cam.base.y -= this.brakeOvershootY * 0.42;
-          cam.look.y -= this.brakeOvershootY * 0.22;
+          cam.base.y -= this.brakeOvershootY * 0.24;
+          cam.look.y -= this.brakeOvershootY * 0.14;
         }
       });
     }
@@ -4030,7 +4696,101 @@ export class TempleSetpiece {
 
   private frozenShiftT: number | null = null;
 
+  private measureActorScreenPct(a: BattleActor | null): {
+    pct: number;
+    topY: number;
+    botY: number;
+    headPct: number;
+    waistPct: number;
+    footPct: number;
+    inView: boolean;
+  } | null {
+    if (!a) return null;
+    a.root.updateMatrixWorld(true);
+    worldCamera.updateMatrixWorld(true);
+    const b = a.bones;
+    const pts: THREE.Vector3[] = [];
+    const headBone = b.hat ?? b.head;
+    let headNdcY = -2;
+    if (headBone) {
+      const p = new THREE.Vector3();
+      headBone.getWorldPosition(p);
+      // Offset slightly up to crown of hat / top of head (~0.24m above head/hat joint)
+      p.y += b.hat ? 0.22 : 0.28;
+      pts.push(p);
+      headNdcY = p.clone().project(worldCamera).y;
+    }
+    const waistBone = b.spine ?? b.hips ?? a.body;
+    const wp = new THREE.Vector3();
+    waistBone.getWorldPosition(wp);
+    const waistNdcY = wp.clone().project(worldCamera).y;
+    const footBones = [b.footL, b.footR, b.shinL, b.shinR].filter(Boolean);
+    if (footBones.length) {
+      for (const fb of footBones) {
+        const p = new THREE.Vector3();
+        fb.getWorldPosition(p);
+        if (fb === b.shinL || fb === b.shinR) p.y -= 0.34;
+        pts.push(p);
+      }
+    }
+    if (pts.length < 2) {
+      const rp = new THREE.Vector3();
+      a.root.getWorldPosition(rp);
+      pts.push(rp.clone().add(V3(0, 1.82, 0)), rp.clone());
+      headNdcY = pts[0].clone().project(worldCamera).y;
+    }
+    let yMin = Infinity, yMax = -Infinity;
+    let xMin = Infinity, xMax = -Infinity;
+    let anyFront = false;
+    for (const p of pts) {
+      const ndc = p.clone().project(worldCamera);
+      if (ndc.z < 1.0 && ndc.z > -1.0) anyFront = true;
+      if (ndc.y < yMin) yMin = ndc.y;
+      if (ndc.y > yMax) yMax = ndc.y;
+      if (ndc.x < xMin) xMin = ndc.x;
+      if (ndc.x > xMax) xMax = ndc.x;
+    }
+    const pct = anyFront ? Math.max(0, Math.min(100, ((yMax - yMin) * 0.5) * 100)) : 0;
+    const inView = anyFront && xMax > -1.0 && xMin < 1.0 && yMax > -1.0 && yMin < 1.0;
+    const toPct = (ndcY: number) => +(((ndcY + 1) * 0.5) * 100).toFixed(1);
+    return {
+      pct: +pct.toFixed(1),
+      topY: +yMax.toFixed(3),
+      botY: +yMin.toFixed(3),
+      headPct: anyFront ? toPct(headNdcY) : 0,
+      waistPct: anyFront ? toPct(waistNdcY) : 0,
+      footPct: anyFront ? toPct(yMin) : 0,
+      inView,
+    };
+  }
+
   state() {
+    const ha = this.host.heroActor();
+    const ba = this.host.bossActor();
+    const heroBox = this.measureActorScreenPct(ha);
+    const bossBox = this.measureActorScreenPct(ba);
+    let heroBossDist = 0;
+    if (ha && ba) {
+      ha.root.updateMatrixWorld(true);
+      ba.root.updateMatrixWorld(true);
+      const hpW = new THREE.Vector3();
+      const bpW = new THREE.Vector3();
+      ha.body.getWorldPosition(hpW);
+      ba.body.getWorldPosition(bpW);
+      heroBossDist = +Math.hypot(hpW.x - bpW.x, hpW.z - bpW.z).toFixed(2);
+    }
+    // Projected screen height (% from bottom, 0% = bottom edge, 100% = top edge) of geometric horizon & far burning valley horizon
+    worldCamera.updateMatrixWorld(true);
+    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(worldCamera.quaternion).normalize();
+    const camPitch = Math.asin(Math.max(-1, Math.min(1, camFwd.y)));
+    const halfFovRad = (worldCamera.fov * Math.PI / 180) * 0.5;
+    const tanHalf = Math.tan(halfFovRad);
+    const geoHorNdc = Math.tan(-camPitch) / Math.max(1e-4, tanHalf);
+    const geoHorPct = +(((geoHorNdc + 1) * 0.5) * 100).toFixed(1);
+    const farY = TEMPLE_VALLEY_Y + this.midDynamicGroup.position.y;
+    const valleyEl = Math.atan2(farY - worldCamera.position.y, 160.0);
+    const valHorNdc = Math.tan(valleyEl - camPitch) / Math.max(1e-4, tanHalf);
+    const valleyHorPct = +(((valHorNdc + 1) * 0.5) * 100).toFixed(1);
     return {
       introActive: this.introActive,
       introT: +this.introT.toFixed(2),
@@ -4042,6 +4802,17 @@ export class TempleSetpiece {
       descentActive: this.descentActive,
       descended: this.descended,
       cloudTier: this.volClouds.effectiveTier(),
+      camDistOrigin: +worldCamera.position.length().toFixed(1),
+      camPitchDeg: +(camPitch * 180 / Math.PI).toFixed(1),
+      heroScreenPct: heroBox?.pct ?? 0,
+      heroHeadPct: heroBox?.headPct ?? 0,
+      heroWaistPct: heroBox?.waistPct ?? 0,
+      heroFootPct: heroBox?.footPct ?? 0,
+      heroInView: heroBox?.inView ?? false,
+      bossScreenPct: bossBox?.pct ?? 0,
+      heroBossDist,
+      geoHorPct,
+      valleyHorPct,
       qteMode: this.qteMode,
       qte: this.qte ? {
         active: this.qte.active,
@@ -4058,6 +4829,7 @@ export class TempleSetpiece {
 
   dispose() {
     this.cineShot.stop();
+    this.hideMidAscentVisuals();
     this.qte?.dispose();
     this.qteChoreo.dispose();
     this.resetMinionPoses();

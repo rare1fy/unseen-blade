@@ -67,6 +67,10 @@ export interface SetpieceQteBeat {
 
 export interface SetpieceQteHudState {
   active: boolean;
+  /** True when the skill bar should rise up (0.30s before a beat prompt through prompt end); false = retracted/hidden. */
+  barShow: boolean;
+  /** Which button is leading/prompted while barShow is true (used by touch layout to show ONLY that button). */
+  leadBtn: BtnName | null;
   targetBtn: BtnName | null;
   accentColor: number;
   /** 1 -> 0 remaining fraction during active window; -1 during prep/idle (no countdown border). */
@@ -233,6 +237,7 @@ export class SetpieceQteChain {
   private hitPulse = 0;
   private hpFlashT = 0;
   private skipHoldT = 0;
+  private lastTimelineT = 0;
 
   // Hold-release (Beat 4) tracking
   private charge = 0;
@@ -287,6 +292,7 @@ export class SetpieceQteChain {
     this.hitPulse = 0;
     this.hpFlashT = 0;
     this.skipHoldT = 0;
+    this.lastTimelineT = 0;
     this.charge = 0;
     this.holdEngaged = false;
     this.readyToRelease = false;
@@ -307,6 +313,7 @@ export class SetpieceQteChain {
     this.hitstopLeft = 0;
     this.hpFlashT = 0;
     this.skipHoldT = 0;
+    this.lastTimelineT = 0;
     audio.slowBand(0);
     audio.setSetpieceSlowRate(1);
     audio.hum(0);
@@ -343,11 +350,16 @@ export class SetpieceQteChain {
   /** Expose HUD spotlight state for ActHud & IronBtn. */
   hudState(): SetpieceQteHudState {
     const beat = this.idx < this.beats.length ? this.beats[this.idx] : null;
-    const prompted = this.active && beat && (this.stage === 'prep' || this.stage === 'active');
+    const prompted = !!(this.active && beat && (this.stage === 'prep' || this.stage === 'active'));
+    const promptStart = beat ? (beat.prepAt ?? beat.at) : 9999;
+    const inLead = !!(this.active && beat && this.stage === 'idle' && this.lastTimelineT >= promptStart - 0.14);
+    const barShow = prompted || inLead;
     return {
       active: this.active,
-      targetBtn: prompted ? beat.btn : null,
-      accentColor: prompted ? beat.color : 0xffe070,
+      barShow,
+      leadBtn: barShow && beat ? beat.btn : null,
+      targetBtn: prompted && beat ? beat.btn : null,
+      accentColor: barShow && beat ? beat.color : 0xffe070,
       remainFrac: this.active && this.stage === 'active' ? Math.max(0, 1 - this.winElapsed / Math.max(0.05, this.winDur)) : -1,
       holdMode: !!prompted && (beat.kind ?? 'tap') === 'hold_release',
       charge: prompted ? this.charge : 0,
@@ -362,6 +374,7 @@ export class SetpieceQteChain {
   /** Advance QTE chain on real time & compute scaled dt for the shared setpiece/CineShot timeline! */
   step(realDt: number, timelineT: number, snap: SetpieceQteInputSnap): SetpieceQteStepOut {
     const rdt = Math.min(0.05, Math.max(0, realDt));
+    this.lastTimelineT = timelineT;
     if (this.hpFlashT > 0) this.hpFlashT = Math.max(0, this.hpFlashT - rdt);
     if (!this.active) return { simDt: rdt, skipped: false, slowK: 0 };
 
@@ -551,8 +564,9 @@ export class SetpieceQteChain {
         this.hitstopLeft = this.opts.hitstopDur;
         hitstop(this.opts.hitstopDur);
         const isClimax = kind === 'hold_release';
-        GRADE.flashCol.setHex(isClimax ? 0xfff8e4 : 0xf4f8ff);
-        GRADE.flash = Math.max(GRADE.flash, isClimax ? 0.42 : 0.26);
+        // Crisp restrained micro-flash (NEVER a milky 0.42 grey-white screen wash!)
+        GRADE.flashCol.setHex(isClimax ? 0xfff4d8 : 0xeef6ff);
+        GRADE.flash = Math.max(GRADE.flash, isClimax ? 0.06 : 0.04);
         this.opts.onVibrate?.(isClimax ? 'heavy' : 'medium');
         beat.onHit?.(moveVec);
         // Immediate 0.06s hitstop starts this frame -> return 0 simDt now, then resume 1.0x!

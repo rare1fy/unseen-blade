@@ -198,6 +198,255 @@ export class VoxelBoxBatch {
   }
 }
 
+// ------------------------------------------------------------------ Pure-WebGL1 Soft-Glow Jagged Lightning Light Ribbon Batch
+let _lightningGlowTex: THREE.CanvasTexture | null = null;
+function getLightningGlowTex(): THREE.CanvasTexture {
+  if (_lightningGlowTex) return _lightningGlowTex;
+  const W = 64, H = 16;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, W, 0);
+  grad.addColorStop(0.00, 'rgba(90, 120, 255, 0.00)');
+  grad.addColorStop(0.22, 'rgba(120, 150, 255, 0.24)');
+  grad.addColorStop(0.42, 'rgba(185, 205, 255, 0.72)');
+  grad.addColorStop(0.50, 'rgba(255, 255, 255, 1.00)');
+  grad.addColorStop(0.58, 'rgba(185, 205, 255, 0.72)');
+  grad.addColorStop(0.78, 'rgba(120, 150, 255, 0.24)');
+  grad.addColorStop(1.00, 'rgba(90, 120, 255, 0.00)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  _lightningGlowTex = tex;
+  return tex;
+}
+
+const _ribDir = new THREE.Vector3();
+const _ribToCam = new THREE.Vector3();
+const _ribSide = new THREE.Vector3();
+
+/**
+ * Dynamic camera-facing light-ribbon batch (1 draw call, pure WebGL1):
+ * renders lightning as real LIGHT — razor-thin blazing core + soft additive atmospheric glow halo,
+ * NEVER opaque milky-white blocky pipes!
+ */
+export class LightningRibbonBatch {
+  readonly mesh: THREE.Mesh;
+  private geo: THREE.BufferGeometry;
+  private pos: Float32Array;
+  private col: Float32Array;
+  private posAttr: THREE.BufferAttribute;
+  private colAttr: THREE.BufferAttribute;
+  private count = 0;
+
+  constructor(
+    readonly maxSegs: number,
+    opts: {
+      name?: string;
+      additive?: boolean;
+      useGlowTex?: boolean;
+      opacity?: number;
+      renderOrder?: number;
+    } = {},
+  ) {
+    const vCount = maxSegs * 4;
+    const iCount = maxSegs * 6;
+    this.pos = new Float32Array(vCount * 3);
+    this.col = new Float32Array(vCount * 3);
+    const uv = new Float32Array(vCount * 2);
+    const idx = vCount > 65535 ? new Uint32Array(iCount) : new Uint16Array(iCount);
+    for (let s = 0; s < maxSegs; s++) {
+      const vb = s * 4;
+      const ib = s * 6;
+      uv[(vb + 0) * 2] = 0; uv[(vb + 0) * 2 + 1] = 0;
+      uv[(vb + 1) * 2] = 1; uv[(vb + 1) * 2 + 1] = 0;
+      uv[(vb + 2) * 2] = 1; uv[(vb + 2) * 2 + 1] = 1;
+      uv[(vb + 3) * 2] = 0; uv[(vb + 3) * 2 + 1] = 1;
+      idx[ib + 0] = vb; idx[ib + 1] = vb + 1; idx[ib + 2] = vb + 2;
+      idx[ib + 3] = vb; idx[ib + 4] = vb + 2; idx[ib + 5] = vb + 3;
+    }
+    this.geo = new THREE.BufferGeometry();
+    this.posAttr = new THREE.BufferAttribute(this.pos, 3);
+    this.posAttr.setUsage(THREE.DynamicDrawUsage);
+    this.colAttr = new THREE.BufferAttribute(this.col, 3);
+    this.colAttr.setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('position', this.posAttr);
+    this.geo.setAttribute('color', this.colAttr);
+    this.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    this.geo.setDrawRange(0, 0);
+
+    const additive = opts.additive ?? false;
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      map: opts.useGlowTex ? getLightningGlowTex() : null,
+      transparent: true,
+      opacity: opts.opacity ?? 1.0,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: false,
+    });
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.name = opts.name ?? 'lightningRibbonBatch';
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
+    this.mesh.userData.noBatch = true;
+    if (opts.renderOrder != null) this.mesh.renderOrder = opts.renderOrder;
+  }
+
+  reset() { this.count = 0; }
+
+  /** Push one camera-facing light ribbon segment from (ax,ay,az) to (bx,by,bz) with end half-widths wA -> wB. */
+  pushSeg(
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    wA: number, wB: number,
+    hex: number,
+    intensity = 1.0,
+  ) {
+    if (this.count >= this.maxSegs) return;
+    _ribDir.set(bx - ax, by - ay, bz - az);
+    const len = _ribDir.length();
+    if (len < 1e-4) return;
+    _ribDir.multiplyScalar(1 / len);
+
+    const camP = worldCamera ? worldCamera.position : tmpVecA.set(0, 6, 16);
+    _ribToCam.set(camP.x - (ax + bx) * 0.5, camP.y - (ay + by) * 0.5, camP.z - (az + bz) * 0.5);
+    _ribSide.crossVectors(_ribDir, _ribToCam);
+    if (_ribSide.lengthSq() < 1e-6) _ribSide.set(1, 0, 0);
+    else _ribSide.normalize();
+
+    const s = this.count++;
+    const sx = _ribSide.x, sy = _ribSide.y, sz = _ribSide.z;
+    // Slight end overlap along segment axis eliminates cracks at sharp lightning bends
+    const ext = Math.min(len * 0.15, Math.max(wA, wB) * 0.45);
+    const aX = ax - _ribDir.x * ext, aY = ay - _ribDir.y * ext, aZ = az - _ribDir.z * ext;
+    const bX = bx + _ribDir.x * ext, bY = by + _ribDir.y * ext, bZ = bz + _ribDir.z * ext;
+
+    tmpCol.setHex(hex);
+    const r = tmpCol.r * intensity, g = tmpCol.g * intensity, bl = tmpCol.b * intensity;
+    const p = this.pos, c = this.col;
+    let vo = s * 12;
+    p[vo] = aX - sx * wA; p[vo + 1] = aY - sy * wA; p[vo + 2] = aZ - sz * wA; c[vo] = r; c[vo + 1] = g; c[vo + 2] = bl; vo += 3;
+    p[vo] = aX + sx * wA; p[vo + 1] = aY + sy * wA; p[vo + 2] = aZ + sz * wA; c[vo] = r; c[vo + 1] = g; c[vo + 2] = bl; vo += 3;
+    p[vo] = bX + sx * wB; p[vo + 1] = bY + sy * wB; p[vo + 2] = bZ + sz * wB; c[vo] = r; c[vo + 1] = g; c[vo + 2] = bl; vo += 3;
+    p[vo] = bX - sx * wB; p[vo + 1] = bY - sy * wB; p[vo + 2] = bZ - sz * wB; c[vo] = r; c[vo + 1] = g; c[vo + 2] = bl;
+  }
+
+  commit() {
+    this.geo.setDrawRange(0, this.count * 6);
+    if (this.count > 0) {
+      this.posAttr.needsUpdate = true;
+      this.colAttr.needsUpdate = true;
+    }
+    this.mesh.visible = this.count > 0;
+  }
+
+  dispose() {
+    this.mesh.parent?.remove(this.mesh);
+    this.geo.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}
+
+/** Generate a natural organic jagged 3D lightning polyline with fine tapering forks (NOT 90° plumbing pipes!). */
+export function buildJaggedBoltSegs(
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  seed: number,
+  branchCount: number,
+): OrthoSeg[] {
+  const rng = makeRng(seed);
+  const segs: OrthoSeg[] = [];
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+  const dist = Math.max(1.2, Math.hypot(dx, dy, dz));
+  const steps = Math.max(10, Math.min(20, Math.round(dist * 1.15)));
+
+  // Build perpendicular jitter basis orthogonal to bolt axis
+  const dir = tmpVecA.set(dx / dist, dy / dist, dz / dist);
+  const upRef = Math.abs(dir.y) > 0.92 ? tmpVecB.set(0, 0, 1) : tmpVecB.set(0, 1, 0);
+  const perp1 = new THREE.Vector3().crossVectors(dir, upRef).normalize();
+  const perp2 = new THREE.Vector3().crossVectors(dir, perp1).normalize();
+
+  const amp = Math.min(2.1, Math.max(0.38, dist * 0.095));
+  const pts: THREE.Vector3[] = [from.clone()];
+  let walk1 = 0, walk2 = 0;
+  for (let i = 1; i < steps; i++) {
+    const u = i / steps;
+    const env = Math.sin(u * Math.PI);
+    // Natural random-walk jitter + crisp high-frequency lightning kinks (tighter near tip!)
+    walk1 = walk1 * 0.48 + (rng() - 0.5) * 1.75;
+    walk2 = walk2 * 0.48 + (rng() - 0.5) * 1.15;
+    const kink1 = (rng() - 0.5) * 0.95;
+    const kink2 = (rng() - 0.5) * 0.60;
+    const p = new THREE.Vector3(
+      from.x + dx * u,
+      from.y + dy * u,
+      from.z + dz * u,
+    );
+    p.addScaledVector(perp1, (walk1 + kink1) * amp * env);
+    p.addScaledVector(perp2, (walk2 + kink2) * amp * env * 0.65);
+    pts.push(p);
+  }
+  pts.push(to.clone());
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const u = i / Math.max(1, pts.length - 1);
+    const tier: 0 | 1 | 2 = u < 0.35 ? 0 : u < 0.72 ? 1 : 2;
+    segs.push({
+      ax: pts[i].x, ay: pts[i].y, az: pts[i].z,
+      bx: pts[i + 1].x, by: pts[i + 1].y, bz: pts[i + 1].z,
+      tier,
+      keep: rng(),
+    });
+  }
+
+  // Organic tapering forks + razor-thin secondary sub-twigs branching off mid/upper vertices
+  const bCount = Math.min(branchCount, Math.max(0, pts.length - 3));
+  for (let bi = 0; bi < bCount; bi++) {
+    const idx = 1 + Math.floor(((bi + 0.35 + rng() * 0.45) / Math.max(1, bCount)) * (pts.length - 3));
+    const start = pts[Math.min(pts.length - 2, idx)];
+    const sideSign = bi % 2 === 0 ? 1 : -1;
+    const bLen = Math.max(1.1, dist * (0.17 + rng() * 0.16));
+    const bSteps = 3 + (rng() < 0.55 ? 1 : 0);
+    let cx = start.x, cy = start.y, cz = start.z;
+    const bDir = new THREE.Vector3(
+      dir.x * 0.58 + perp1.x * sideSign * (0.55 + rng() * 0.35) + perp2.x * (rng() - 0.5) * 0.4,
+      dir.y * 0.58 - 0.22 + (rng() - 0.5) * 0.25,
+      dir.z * 0.58 + perp1.z * sideSign * (0.55 + rng() * 0.35) + perp2.z * (rng() - 0.5) * 0.4,
+    ).normalize();
+    for (let s = 0; s < bSteps; s++) {
+      const sl = Math.max(0.28, (bLen / bSteps) * (1.0 - s * 0.16));
+      const nx = cx + bDir.x * sl + (rng() - 0.5) * sl * 0.58;
+      const ny = cy + bDir.y * sl + (rng() - 0.5) * sl * 0.32;
+      const nz = cz + bDir.z * sl + (rng() - 0.5) * sl * 0.48;
+      const k = rng() * 0.72;
+      if (Math.hypot(nx - cx, ny - cy, nz - cz) >= 0.20) {
+        segs.push({ ax: cx, ay: cy, az: cz, bx: nx, by: ny, bz: nz, tier: s < 2 ? 3 : 4, keep: k });
+      }
+      if (s === 0 && rng() < 0.72) {
+        // Sub-twig fork (always long enough to render cleanly without stubby bowtie artifacts)
+        const twL = Math.max(0.32, sl * (0.68 + rng() * 0.42));
+        const tx = nx + (perp1.x * -sideSign * 0.6 + bDir.x * 0.5) * twL;
+        const ty = ny + (bDir.y * 0.6 - 0.35) * twL;
+        const tz = nz + (perp1.z * -sideSign * 0.6 + bDir.z * 0.5) * twL;
+        if (Math.hypot(tx - nx, ty - ny, tz - nz) >= 0.22) {
+          segs.push({ ax: nx, ay: ny, az: nz, bx: tx, by: ty, bz: tz, tier: 4, keep: k * 0.7 });
+        }
+      }
+      cx = nx; cy = ny; cz = nz;
+    }
+  }
+  return segs;
+}
+
 // ================================================================== PART I: LIGHTNING SYSTEM (雷)
 
 export interface Conductor {
@@ -557,8 +806,8 @@ function buildGroundCreepArcs(
  */
 export class LightningSystem {
   readonly group = new THREE.Group();
-  private sheathBatch: VoxelBoxBatch;
-  private coreBatch: VoxelBoxBatch;
+  private haloBatch: LightningRibbonBatch;
+  private coreBatch: LightningRibbonBatch;
   private charBatch: VoxelBoxBatch;
   private flashLight: THREE.PointLight | null = null;
 
@@ -584,24 +833,21 @@ export class LightningSystem {
     const qRatio = Math.max(0.55, Math.min(1.0, effectLimit(100) / 100));
     const cap = Math.round((opts.maxBoxes ?? 720) * qRatio);
 
-    // Outer purple-white electric sheath (hard-edged crisp voxel casing, rendered before core)
-    this.sheathBatch = new VoxelBoxBatch(cap, {
-      name: 'lightningSheath',
-      emissive: true,
-      transparent: true,
-      opacity: 0.80,
-      depthWrite: false,
+    // Soft additive electric violet-blue glow halo surrounding the razor-thin lightning core (ZERO milky pipes!)
+    this.haloBatch = new LightningRibbonBatch(cap, {
+      name: 'lightningHalo',
+      additive: true,
+      useGlowTex: true,
+      opacity: 0.62,
       renderOrder: 14,
-      toneMapped: false,
     });
-    // Pure blinding white inner core (opaque, crisp voxel spine punching dead-center through the sheath!)
-    this.coreBatch = new VoxelBoxBatch(cap, {
+    // Razor-thin blazing white-blue inner core (1-2 voxels thin, organic jagged path!)
+    this.coreBatch = new LightningRibbonBatch(cap, {
       name: 'lightningCore',
-      emissive: true,
-      transparent: false,
-      depthWrite: true,
+      additive: true,
+      useGlowTex: false,
+      opacity: 0.96,
       renderOrder: 15,
-      toneMapped: false,
     });
     // Charred wood scars + flying electric/fire sparks
     this.charBatch = new VoxelBoxBatch(Math.round(280 * qRatio), {
@@ -612,15 +858,15 @@ export class LightningSystem {
       toneMapped: true,
     });
 
-    this.sheathBatch.mesh.userData.cineHdrBoost = [1.35, 1.22, 1.85];
-    this.coreBatch.mesh.userData.cineHdrBoost = [2.20, 2.15, 2.75];
-    registerPostDofLayer(this.sheathBatch.mesh);
+    this.haloBatch.mesh.userData.cineHdrBoost = [0.95, 1.05, 1.55];
+    this.coreBatch.mesh.userData.cineHdrBoost = [1.55, 1.68, 2.15];
+    registerPostDofLayer(this.haloBatch.mesh);
     registerPostDofLayer(this.coreBatch.mesh);
 
-    this.group.add(this.sheathBatch.mesh, this.coreBatch.mesh, this.charBatch.mesh);
+    this.group.add(this.haloBatch.mesh, this.coreBatch.mesh, this.charBatch.mesh);
 
     if (opts.withLight !== false) {
-      this.flashLight = new THREE.PointLight(0xdce4ff, 0, 48, 1.05);
+      this.flashLight = new THREE.PointLight(0xc8dcff, 0, 42, 1.30);
       this.flashLight.position.set(0, 8, -4);
       this.group.add(this.flashLight);
     }
@@ -637,13 +883,14 @@ export class LightningSystem {
     this.conductors.length = 0;
   }
 
-  /** Trigger a full Han-fretwork orthogonal lightning strike! */
+  /** Trigger a natural jagged lightning strike (thin bright core + soft glow halo + real local contrast lighting)! */
   strike(o: LightningStrikeOpts) {
     const seed = o.seed ?? (++this.seedCounter * 7919);
-    const thick = o.thickness ?? 0.16;
+    const thick = o.thickness ?? 0.12;
     const branches = o.branches ?? 3;
     const restrikes = o.restrikes ?? 2;
-    const { segs, elbows } = buildOrthoBolt(o.from, o.to, seed, branches);
+    const segs = buildJaggedBoltSegs(o.from, o.to, seed, branches);
+    const elbows: BoltElbow[] = [];
 
     // Build exact restrike pulse schedule:
     // Main flash at t=0 (power 1.0), Restrike 1 at ~0.095s (power 0.74), Restrike 2 at ~0.145s (power 0.48), optional Restrike 3 at ~0.22s (power 0.32)
@@ -825,34 +1072,31 @@ export class LightningSystem {
   private triggerScreenReaction(strength: number, silHold = 0.018) {
     this.flashState = { phase: 'white', t: 0, strength, silHold, fresh: true };
     this.ownsGrade = true;
-    // Frame 0: crisp full-screen electric white flash!
-    GRADE.flashCol.setHex(0xffffff);
-    GRADE.flash = Math.min(0.92, 0.88 * strength);
-    GRADE.impact = 0;
+    // Frame 0: crisp HIGH-CONTRAST impact punch (brights brighter, darks stay dark — NEVER milky white fog!)
+    GRADE.flashCol.setHex(0xeaf2ff);
+    GRADE.flash = Math.min(0.22, 0.20 * strength);
+    GRADE.impact = Math.min(0.88, 0.85 * strength);
   }
 
   /** Step all active bolts, afterimages, restrikes, ground arcs, delayed thunder sounds, and screen reaction! */
   update(dt: number) {
     const safeDt = Math.min(0.05, Math.max(0, dt));
 
-    // 1. Frame-exact full-screen flash -> B&W silhouette -> recover state machine
+    // 1. Frame-exact high-contrast impact flash -> stark silhouette -> recover state machine (ZERO milky white veil!)
     if (this.flashState.phase !== 'none') {
       const st = this.flashState;
       if (st.fresh) {
-        // Hold Frame 0 strictly as the full-screen white flash on the frame strike() fired!
         st.fresh = false;
-        GRADE.flashCol.setHex(0xf2f6ff);
-        GRADE.flash = Math.min(0.88, 0.82 * st.strength);
-        GRADE.impact = 0;
+        GRADE.flashCol.setHex(0xeaf2ff);
+        GRADE.flash = Math.min(0.20, 0.18 * st.strength);
+        GRADE.impact = Math.min(0.92, 0.88 * st.strength);
       } else {
         st.t += safeDt;
         if (st.phase === 'white') {
-          // Frame 1: snap to stark B&W silhouette (dark figures/buildings, bright white sky)!
           st.phase = 'sil';
           st.t = 0;
           GRADE.flash = 0;
-          // post.ts: uImpact * 0.76 -> 1.32 drives pure ink-black figures & crisp white sky!
-          GRADE.impact = Math.min(1.34, 1.32 * st.strength);
+          GRADE.impact = Math.min(1.25, 1.20 * st.strength);
         } else if (st.phase === 'sil') {
           if (st.t >= st.silHold) {
             st.phase = 'recover';
@@ -863,7 +1107,7 @@ export class LightningSystem {
             st.phase = 'none';
           } else {
             GRADE.flash = 0;
-            GRADE.impact = Math.min(1.34, 1.32 * st.strength);
+            GRADE.impact = Math.min(1.25, 1.20 * st.strength);
           }
         } else {
           st.phase = 'none';
@@ -897,8 +1141,8 @@ export class LightningSystem {
       if (this.restrikeExpT <= 0) GRADE.exposure = this.restrikeBaseExp;
     }
 
-    // 4. Rebuild dynamic voxel batches (core + sheath + char/sparks)
-    this.sheathBatch.reset();
+    // 4. Rebuild dynamic lightning light ribbons (soft additive halo + razor-thin bright core + sparks/chars)
+    this.haloBatch.reset();
     this.coreBatch.reset();
     this.charBatch.reset();
 
@@ -972,16 +1216,15 @@ export class LightningSystem {
 
       const strength = env * lastPulse.power;
       const tierWidth = (tier: number) =>
-        tier === 0 ? 1.32 : tier === 1 ? 0.84 : tier === 2 ? 0.50 : tier === 3 ? 0.36 : 0.22;
+        tier === 0 ? 1.05 : tier === 1 ? 0.76 : tier === 2 ? 0.52 : tier === 3 ? 0.34 : 0.18;
 
       for (const s of b.segs) {
-        // Branches & sub-twigs drop slightly earlier than main trunk during afterimage decay
         const branchBias = s.tier === 4 ? 0.28 : s.tier === 3 ? 0.16 : 0;
         if (s.keep < keepCut + branchBias) continue;
-        const coreHalf = Math.max(0.032, b.thick * tierWidth(s.tier) * strength);
-        const sheathHalf = coreHalf * (since < peakEnd ? 2.25 : 1.85);
+        // Keep core razor-thin (1-2 voxels/px wide) so lightning reads as crisp electric LIGHT, never thick white pipes!
+        const coreHalf = Math.min(0.085, Math.max(0.018, b.thick * 0.42 * tierWidth(s.tier) * strength));
+        const haloHalf = coreHalf * (since < peakEnd ? 4.4 : 3.4);
 
-        // If decaying (keepCut >= 0.44), shorten segment slightly from ends so it clearly breaks into disconnected bars!
         let ax = s.ax, ay = s.ay, az = s.az, bx = s.bx, by = s.by, bz = s.bz;
         if (keepCut >= 0.44) {
           const trim = 0.22;
@@ -992,22 +1235,14 @@ export class LightningSystem {
           by = s.by - (s.by - s.ay) * trim;
           bz = s.bz - (s.bz - s.az) * trim;
         }
-        this.coreBatch.pushOrthoSeg(ax, ay, az, bx, by, bz, coreHalf, coreHex);
-        this.sheathBatch.pushOrthoSeg(ax, ay, az, bx, by, bz, sheathHalf, sheathHex);
-      }
-
-      // Bright 1-cell charged highlight node at every crisp 90° right-angle elbow!
-      if (keepCut < 0.40) {
-        for (const eb of b.elbows) {
-          const bBias = eb.tier >= 3 ? 0.16 : 0;
-          if (eb.keep < keepCut + bBias) continue;
-          const eh = Math.max(0.055, b.thick * tierWidth(eb.tier) * strength * 1.48);
-          this.coreBatch.push(eb.x, eb.y, eb.z, eh, eh, eh, 0xffffff);
-        }
+        const haloPow = 0.55 * strength;
+        const corePow = 1.25 * strength;
+        this.haloBatch.pushSeg(ax, ay, az, bx, by, bz, haloHalf, haloHalf * 0.88, sheathHex, haloPow);
+        this.coreBatch.pushSeg(ax, ay, az, bx, by, bz, coreHalf, coreHalf * 0.85, coreHex, corePow);
       }
     }
 
-    // 5. Render creeping orthogonal ground brick-joint arcs
+    // 5. Render creeping ground brick-joint arcs as thin luminous ribbons + soft glow
     for (let i = this.groundArcs.length - 1; i >= 0; i--) {
       const a = this.groundArcs[i];
       a.age += safeDt;
@@ -1018,11 +1253,11 @@ export class LightningSystem {
       for (const st of a.steps) {
         if (a.age < st.bornAt || a.age > st.dieAt) continue;
         const u = (a.age - st.bornAt) / Math.max(0.01, st.dieAt - st.bornAt);
-        const w = a.thick * (1 - u * 0.62);
-        const coreHex = u < 0.35 ? 0xffffff : u < 0.72 ? 0xd8d0ff : 0x8e86f0;
-        const sheathHex = u < 0.45 ? 0xc2b2ff : 0x6c64d8;
-        this.coreBatch.pushOrthoSeg(st.ax, st.y, st.az, st.bx, st.y, st.bz, w * 0.65, coreHex);
-        this.sheathBatch.pushOrthoSeg(st.ax, st.y, st.az, st.bx, st.y, st.bz, w * 1.45, sheathHex);
+        const w = Math.min(0.055, a.thick * 0.45 * (1 - u * 0.62));
+        const coreHex = u < 0.35 ? 0xffffff : u < 0.72 ? 0xd8e4ff : 0x8ea2f8;
+        const sheathHex = u < 0.45 ? 0x7c92ff : 0x5264d8;
+        this.haloBatch.pushSeg(st.ax, st.y, st.az, st.bx, st.y, st.bz, w * 3.8, w * 3.2, sheathHex, 0.55 * (1 - u * 0.4));
+        this.coreBatch.pushSeg(st.ax, st.y, st.az, st.bx, st.y, st.bz, w, w * 0.85, coreHex, 1.2 * (1 - u * 0.3));
       }
     }
 
@@ -1035,7 +1270,6 @@ export class LightningSystem {
         continue;
       }
       const pulse = Math.sin(Math.floor(ch.age * 10) + ch.seed) > 0.1;
-      // Blackened charred voxel footprint + glowing ember crack in center
       this.charBatch.push(ch.x, ch.y + 0.05, ch.z, 0.56, 0.05, 0.56, 0x1a1412, 0x201816);
       this.charBatch.push(ch.x + 0.14, ch.y + 0.11, ch.z - 0.10, 0.24, 0.04, 0.24, pulse ? 0xe8580a : 0x7c2008);
     }
@@ -1053,10 +1287,10 @@ export class LightningSystem {
       sp.z += sp.vz * safeDt;
       if (sp.y < 0.04) { sp.y = 0.04; sp.vy *= -0.35; sp.vx *= 0.6; sp.vz *= 0.6; }
       const s = sp.size * (1 - sp.age / sp.life * 0.55);
-      this.coreBatch.push(sp.x, sp.y, sp.z, s, s, s, sp.col);
+      this.coreBatch.pushSeg(sp.x, sp.y, sp.z, sp.x - sp.vx * 0.022, sp.y - sp.vy * 0.022, sp.z - sp.vz * 0.022, s * 0.45, s * 0.2, sp.col, 1.3);
     }
 
-    this.sheathBatch.commit();
+    this.haloBatch.commit();
     this.coreBatch.commit();
     this.charBatch.commit();
   }
@@ -1079,16 +1313,16 @@ export class LightningSystem {
     }
     this.flashState.phase = 'none';
     if (this.flashLight) this.flashLight.intensity = 0;
-    this.sheathBatch.reset(); this.sheathBatch.commit();
+    this.haloBatch.reset(); this.haloBatch.commit();
     this.coreBatch.reset(); this.coreBatch.commit();
     this.charBatch.reset(); this.charBatch.commit();
   }
 
   dispose() {
     this.clear();
-    unregisterPostDofLayer(this.sheathBatch.mesh);
+    unregisterPostDofLayer(this.haloBatch.mesh);
     unregisterPostDofLayer(this.coreBatch.mesh);
-    this.sheathBatch.dispose();
+    this.haloBatch.dispose();
     this.coreBatch.dispose();
     this.charBatch.dispose();
     this.group.parent?.remove(this.group);

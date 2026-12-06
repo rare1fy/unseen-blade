@@ -164,9 +164,11 @@ export class ActHud {
   setActionPrompt(st: { active: boolean; hold: boolean; frac: number; holding: boolean } | null) {
     this.actionPrompt = st?.active ? st : null;
   }
-  /** Setpiece high-speed QTE chain spotlight state (shows the 4 real buttons over CineLens letterbox, enlarges/colors target button, shrinks others to make way). */
+  /** Setpiece high-speed QTE chain spotlight state (retracts/hides dock when idle, slides up ~0.3s before prompt, lights ONLY target button). */
   private setpieceQte: SetpieceQteHudState | null = null;
   private sqteK = 0;
+  private sqteBarK = 0;
+  private sqteLastBtn: BtnName | null = null;
   private sqteLastWrong = 0;
   private sqteLastHit = 0;
   get setpieceQteActive(): boolean { return !!this.setpieceQte?.active; }
@@ -183,12 +185,23 @@ export class ActHud {
             b.down = false;
           }
         }
+        for (const m of Object.values(this.glyphs)) {
+          if (m) (m.material as THREE.MeshBasicMaterial).opacity = 1;
+        }
       }
       this.setpieceQte = null;
+      this.sqteBarK = 0;
+      this.sqteLastBtn = null;
       this.sqteLastWrong = 0;
       this.sqteLastHit = 0;
       return;
     }
+    if (!this.setpieceQte) {
+      // Fresh setpiece entry: start fully retracted so non-prompt shots (Omen, Cleave) never show a lingering bar!
+      this.sqteBarK = st.barShow ? 1 : 0;
+      this.sqteLastBtn = st.leadBtn;
+    }
+    if (st.leadBtn) this.sqteLastBtn = st.leadBtn;
     if (st.wrongPulse !== this.sqteLastWrong) {
       this.sqteLastWrong = st.wrongPulse;
       if (st.targetBtn) (this.btns[st.targetBtn] as { deny?: () => void }).deny?.();
@@ -397,6 +410,7 @@ export class ActHud {
       let best: AnyBtn | null = null, bestD = 1e9;
       for (const b of Object.values(this.btns)) {
         if (b === this.btns.ult && !this.ultUp) continue;
+        if (sqteOnly && !b.root.visible) continue;
         const hit = b === this.btns.ult
           ? (Math.abs(x - b.x) < Math.max(b.size, this.home.ult?.size ?? b.size) * 0.72 && Math.abs(y - b.y) < Math.max(b.size, this.home.ult?.size ?? b.size) * 0.72)
           : b.hit(x, y);
@@ -455,6 +469,8 @@ export class ActHud {
     if (Math.abs(toSqte - this.sqteK) < 1e-3) this.sqteK = toSqte;
     const e = this.wayK * this.wayK * (3 - 2 * this.wayK);
     const se = this.sqteK * this.sqteK * (3 - 2 * this.sqteK);
+    const barEase = this.sqteBarK * this.sqteBarK * (3 - 2 * this.sqteBarK);
+    const sqSlideY = sqte ? (1 - barEase) * 164 * this.k : 0;
     const W = this.W, H = this.H;
     for (const n of Object.keys(this.btns) as BtnName[]) {
       const h = this.home[n], b = this.btns[n]; if (!h) continue;
@@ -464,31 +480,30 @@ export class ActHud {
         b.size = h.size * (0.65 + 0.35 * e);
         continue;
       }
-      if (sqte && se > 0.001) {
+      if (sqte) {
         const isTarget = n === sqTarget;
+        const isLead = n === (sqte.leadBtn ?? this.sqteLastBtn);
         if (this.layoutTouch) {
-          if (isTarget) {
-            const grow = 1 + 0.20 * se;
+          if (isTarget || isLead) {
+            const grow = (1 + 0.20 * se) * (0.72 + 0.28 * barEase);
             b.size = h.size * grow;
             // Nudge enlarged touch button slightly away from extreme screen border so its gold countdown border never clips
             const pad = b.size * 0.72 + 8;
             b.x = Math.min(W - pad, h.x - 10 * this.k * se);
-            b.y = Math.min(H - pad, h.y - 8 * this.k * se);
+            b.y = Math.min(H - pad, h.y - 8 * this.k * se) + sqSlideY * 0.85;
           } else {
-            // Shrink & yield down-right exactly like 不见刀 makeWay!
-            const g = 1 - 0.16 * se;
-            b.x = W + (h.x - W) * g;
-            b.y = H + (h.y - H) * g;
-            b.size = h.size * (1 - 0.22 * se);
+            b.x = h.x;
+            b.y = H + h.size * 2;
+            b.size = h.size * 0.6;
           }
         } else {
           if (isTarget) {
             b.x = h.x;
-            b.y = h.y - 10 * this.k * se;
+            b.y = h.y - 10 * this.k * se + sqSlideY;
             b.size = h.size * (1 + 0.22 * se);
           } else {
             b.x = h.x;
-            b.y = h.y + 6 * this.k * se;
+            b.y = h.y + 6 * this.k * se + sqSlideY;
             b.size = h.size * (1 - 0.18 * se);
           }
         }
@@ -584,12 +599,24 @@ export class ActHud {
     const dev = inp.lastDevice, wantTouch = isTouchLayout(dev);
     if (wantTouch !== this.layoutTouch) this.layout(this.W, this.H);
     const sqte = !this.on && this.setpieceQte?.active ? this.setpieceQte : null;
-    const sqteShowBtns = !!sqte;
+    if (sqte) {
+      const wantBar = sqte.barShow ? 1 : 0;
+      const rate = wantBar ? 18 : 34;
+      this.sqteBarK += (wantBar - this.sqteBarK) * Math.min(1, dt * rate);
+      if (Math.abs(wantBar - this.sqteBarK) < 0.015) this.sqteBarK = wantBar;
+    } else {
+      this.sqteBarK = 0;
+    }
+    const barEase = this.sqteBarK * this.sqteBarK * (3 - 2 * this.sqteBarK);
+    const sqteShowBtns = !!sqte && this.sqteBarK > 0.14;
+    const sqteTouchBtn = sqte?.leadBtn ?? this.sqteLastBtn;
     this.stick.root.visible = (this.on && wantTouch) || (sqteShowBtns && wantTouch && inp.stick.id !== null);
     this.dockRail.visible = (this.on || sqteShowBtns) && !wantTouch;
     if (this.dockRail.visible) {
-      const dg = this.dockGeom, u = this.L.px(1, -12), barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
-      this.L.at(dg.x, dg.y - barLift, -12, this.dockRail.position);
+      const dg = this.dockGeom, u = this.L.px(1, -12);
+      const barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
+      const sqSlideY = sqte ? (1 - barEase) * 164 * this.k : 0;
+      this.L.at(dg.x, dg.y - barLift + sqSlideY, -12, this.dockRail.position);
       this.dockRail.scale.set(dg.w * u, dg.h * u, dg.h * u);
     }
     // 不见刀 button is strictly QTE-only (appears ONLY while the QTE ring is active, never permanently parked on HUD)
@@ -599,11 +626,11 @@ export class ActHud {
       ultBtn.hot = this.ultUp;
       ultBtn.qteOn = this.ultUp;
     }
-    const actOnly = !this.on && !sqteShowBtns && !!this.actionPrompt?.active;
+    const actOnly = !this.on && !sqte && !!this.actionPrompt?.active;
     for (const n of Object.keys(this.btns) as BtnName[]) {
       const b = this.btns[n];
       const isActBtn = actOnly && b === this.btns.attack;
-      const isSqteBtn = sqteShowBtns && n !== 'ult';
+      const isSqteBtn = sqteShowBtns && n !== 'ult' && (!wantTouch || n === sqteTouchBtn);
       const on = isActBtn || isSqteBtn || (this.on && (b !== this.btns.ult || this.ultUp));
       b.root.visible = on;
       if (b instanceof IronBtn) {
@@ -655,7 +682,7 @@ export class ActHud {
       const isDbl = n === 'jump' && b instanceof IronBtn && b.hint === 'dbl';
       const word = isTalk ? '交谈' : isDbl ? '二段跳' : n === 'ult' ? this.ultLabel : ACTION_WORD[n];
       const isActBtn = actOnly && n === 'attack';
-      const isSqteBtn = sqteShowBtns && n !== 'ult';
+      const isSqteBtn = sqteShowBtns && n !== 'ult' && (!wantTouch || n === sqteTouchBtn);
       if ((!this.on && !isActBtn && !isSqteBtn) || (n === 'ult' && (!this.on || !this.ultUp))) {
         this.hideBadge(n);
         this.L.text.hide('act.btn.' + n);
@@ -692,6 +719,8 @@ export class ActHud {
             this.showTexBadge(n, kc.tex, kc.w, kc.h, b.x + b.size * 0.38 + extraX, by, badgeH);
           } else this.hideBadge(n);
         }
+        const gm = this.glyphs[n];
+        if (gm) (gm.material as THREE.MeshBasicMaterial).opacity = isSqteBtn ? barEase : 1;
         if (isSqteBtn) {
           // Setpiece QTE: keep only the native keycap / gamepad glyph, ZERO extra text!
           this.L.text.hide('act.btn.' + n);
