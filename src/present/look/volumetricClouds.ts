@@ -51,6 +51,10 @@ export interface VolumetricSkyHook {
   render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, targetRt: THREE.WebGLRenderTarget, time: number): void;
   isVolumetricActive(renderer?: THREE.WebGLRenderer): boolean;
   getSkyMood?(): number;
+  /** Optional stage-driven color grading params strictly for Mint (`[enabled, heat, flash, hold]`). Undefined everywhere else. */
+  getMintGrade?(): [number, number, number, number];
+  /** Optional stage-driven air params strictly for Mint (`[heatShimmer, copperGlow, nanggongSurge, 0]`). Undefined everywhere else. */
+  getMintAir?(): [number, number, number, number];
 }
 
 /** Global single active hook read by post.ts (null in every non-volumetric room -> 0 overhead). */

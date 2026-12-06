@@ -27,7 +27,7 @@ const FS = (pixel: boolean) => `
 precision highp float;
 ${pixel ? '#define PIXEL' : ''}
 uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform vec2 uRes; uniform float uNear, uFar, uBloomCap;
-uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB, uPauseFocus, uCineFocus;
+uniform vec3 uFog; uniform float uBands; uniform float uInk, uInkT, uInkStep, uExposure, uSat, uVig, uBloodVig, uFlash, uSplit, uImpact, uTime, uDesat, uCurve, uCraft, uPxPolish, uDhGrade, uCraftDof, uCraftGrain, uCinemaInk, uMemory, uFastPost, uAoStr, uAoHigh, uHazeStr, uSunGlow, uDayK, uDhContrast, uSmoothBloom; uniform vec3 uFlashCol, uLift, uGain, uInkCol, uAoCol, uHazeCol; uniform vec4 uDhFilterA, uDhFilterB, uPauseFocus, uCineFocus, uMintGrade, uMintAir;
 varying vec2 vUv;
 ${HEARD_GLSL_DECL}
 ${UI_SCENE_GLSL}
@@ -146,6 +146,23 @@ void main(){
   vec2 px = 1.0 / uRes;
   vec4 c0 = texture2D(tColor, vUv);
   vec3 c0s = safeHdr(c0.rgb);
+  // Mint-only distant & molten-copper heat shimmer (uMintAir.x > 0 strictly inside 'mint'; pure WebGL1 sin+noise, zero derivatives; NEVER distorts near actors or HUD!)
+  if (uMintAir.x > 0.005) {
+    float dSh0 = lin(texture2D(tDepth, vUv).r);
+    float farSh = smoothstep(20.0, 44.0, dSh0) * (1.0 - smoothstep(0.76, 0.96, vUv.y));
+    float isCopperHot = smoothstep(7.5, 13.5, dSh0) * smoothstep(0.24, 0.55, c0s.r - c0s.b) * smoothstep(0.42, 0.80, c0s.r) * (1.0 - smoothstep(0.56, 0.72, vUv.y));
+    float shMask = clamp(max(farSh * 0.85, isCopperHot * 0.70), 0.0, 1.0) * uMintAir.x;
+    if (shMask > 0.01) {
+      float w1 = sin(vUv.y * 54.0 - uTime * 6.8 + vUv.x * 13.0);
+      float w2 = dhVNoise(vec2(vUv.x * 16.0 - uTime * 0.6, vUv.y * 24.0 - uTime * 3.8)) * 2.0 - 1.0;
+      vec2 shOff = vec2((w1 * 0.55 + w2 * 0.45) * 0.0017, w2 * 0.0009) * shMask;
+      vec2 shUv = clamp(vUv + shOff, vec2(0.001), vec2(0.999));
+      float dSh1 = lin(texture2D(tDepth, shUv).r);
+      if (dSh1 > 12.5 || dSh1 >= dSh0 - 1.2) {
+        c0s = safeHdr(texture2D(tColor, shUv).rgb);
+      }
+    }
+  }
   vec3 col = c0s;
   // chromatic split on big impacts (radial; skipped on normal frames to save 2 full-screen color taps)
   if (uSplit > 0.001) {
@@ -323,6 +340,69 @@ void main(){
   } else if (uPxPolish > 0.5 && uDhGrade > 0.5) {
     // Classic 2x × Dunhuang Mineral Lighting & Harmony: 3D StyleRig carries the light/fog/bounce; post polishes pigment cleanly
     col = applyDunhuangGrade(col, c0s, d0, 0.30, 0.22, 360.0, 0.56);
+  }
+  // Mint-only stage-driven color grade (uMintGrade.x > 0.5 ONLY inside 'mint' -> 0 impact on temple/baimen/kiln/title!)
+  // y = heat (0 cool P1 -> 1 molten heat), z = flash (0..1 Beat 4 catch peak), w = hold (0..1 Hero Hold dramatic split)
+  if (uMintGrade.x > 0.5) {
+    float mHeat  = clamp(uMintGrade.y, 0.0, 1.0);
+    float mFlash = clamp(uMintGrade.z, 0.0, 1.0);
+    float mHold  = clamp(uMintGrade.w, 0.0, 1.0);
+    float isSkyPx = step(uFar * 0.85, d0);
+    vec3 mS = toSRGB(clamp(col, 0.0, 1.0));
+    float mLum = dot(mS, vec3(0.299, 0.587, 0.114));
+    vec3 mHsv = dhRgb2Hsv(mS);
+    float nearActor = 1.0 - smoothstep(14.0, 24.0, d0);
+    // Strict actor-color guards: Liu Bai's white hair stays crisp white & crimson blindfold stays true red across EVERY stage!
+    float whiteGuard = nearActor * (1.0 - smoothstep(0.08, 0.24, mHsv.y)) * smoothstep(0.45, 0.72, mLum);
+    float isRedH = max(smoothstep(0.050, 0.0, mHsv.x), smoothstep(0.92, 0.99, mHsv.x));
+    float redGuard = nearActor * isRedH * smoothstep(0.36, 0.66, mHsv.y) * smoothstep(0.12, 0.34, mS.r - max(mS.g, mS.b));
+    float actorGuard = clamp(max(whiteGuard, redGuard), 0.0, 1.0);
+    float fireHot = smoothstep(0.18, 0.46, mS.r - mS.b) * smoothstep(0.36, 0.70, mS.r) * (1.0 - redGuard);
+    float botW = smoothstep(0.76, 0.04, vUv.y);
+    float worldMask = 1.0 - isSkyPx;
+
+    // 1) P1 / Pre-Omen COOL steel-slate grade (cool blue-grey stone, dark night, orange restricted to trench & distant fires!)
+    float coolW = clamp(1.0 - mHeat * 1.65, 0.0, 1.0);
+    float neutralStone = worldMask * (1.0 - fireHot) * (1.0 - actorGuard);
+    col *= mix(vec3(1.0), vec3(0.80, 0.92, 1.15), coolW * neutralStone * 0.82);
+    col += vec3(0.003, 0.007, 0.018) * (1.0 - smoothstep(0.12, 0.58, mLum)) * coolW * worldMask * (1.0 - fireHot);
+
+    // 2) Omen -> Motion: bottom-up molten orange warmth + deep blue-black shadow crush + heightened contrast!
+    float underWarmW = mHeat * botW * worldMask * (1.0 - actorGuard * 0.88);
+    col *= mix(vec3(1.0), vec3(1.22, 0.90, 0.60), underWarmW * 0.72);
+    col += vec3(0.048, 0.013, 0.002) * mHeat * pow(botW, 1.85) * worldMask * (1.0 - whiteGuard * 0.94) * (1.0 - redGuard * 0.80);
+    float shadowW = (1.0 - smoothstep(0.06, 0.42, mLum)) * (1.0 - fireHot) * worldMask;
+    col = mix(col, col * vec3(0.62, 0.72, 0.96) + vec3(0.002, 0.005, 0.017), shadowW * clamp(mHeat * 0.48 + mHold * 0.36, 0.0, 0.74));
+    // Enrich molten copper & fire brilliance as stage heat intensifies
+    col *= mix(vec3(1.0), vec3(1.18, 1.04, 0.84), fireHot * mHeat * 0.65 * worldMask);
+
+    // 3) Hero Hold dramatic split: luminous molten bottom, brooding dark silhouette contrast, warm lower rim!
+    if (mHold > 0.005) {
+      float silW = worldMask * (1.0 - fireHot) * (1.0 - whiteGuard * 0.82) * (1.0 - redGuard * 0.76);
+      col *= mix(1.0, mix(0.76, 0.94, botW), silW * mHold * 0.65);
+      col *= mix(vec3(1.0), vec3(1.15, 1.05, 0.88), fireHot * mHold * 0.50 * worldMask);
+      // Crisp warm bottom-up silhouette rim accent on lower half of characters & stone edges
+      float lowerEdge = pow(botW, 1.35) * smoothstep(0.04, 0.36, mLum) * (1.0 - smoothstep(0.45, 0.75, mLum)) * worldMask * (1.0 - whiteGuard);
+      col += vec3(0.042, 0.014, 0.002) * lowerEdge * mHold;
+    }
+
+    // 4) Beat 4 Catch Climax: brightest shockwave peak — ONLY molten copper flashes incandescent near-white gold (ZERO flat-white blowout on actors/stone!)
+    if (mFlash > 0.005) {
+      float copperCore = fireHot * smoothstep(0.36, 0.78, mLum) * (1.0 - smoothstep(0.56, 0.76, vUv.y)) * worldMask;
+      col = mix(col, vec3(0.96, 0.88, 0.68), copperCore * mFlash * 0.72);
+      col *= 1.0 + mFlash * (0.08 + 0.10 * botW) * (1.0 - isSkyPx * 0.55) * (1.0 - whiteGuard * 0.60);
+      // Smooth soft-knee shoulder keeps High-tier molten highlights luminous gold-white with crisp texture (never clipped flat white!)
+      vec3 over = max(vec3(0.0), col - vec3(0.62));
+      col = min(col, vec3(0.62)) + over / (vec3(1.0) + over * (1.15 * mFlash + 0.20));
+    }
+
+    // 5) Final crisp-white hair safeguard (allows subtle warm kiss, guarantees hair NEVER turns orange!)
+    if (whiteGuard > 0.02) {
+      float wLum = dot(col, vec3(0.299, 0.587, 0.114));
+      vec3 cleanHair = vec3(wLum * 1.03, wLum * 1.00, wLum * 0.97);
+      col = mix(col, cleanHair, whiteGuard * 0.72);
+    }
+    col = clamp(col, 0.0, 1.0);
   }
 #ifdef PIXEL
   // Never paint background geometry's dark depth-edge ink outline on top of transparent glowing flames/HDR emissives
@@ -555,7 +635,7 @@ const uniforms = () => ({
   tColor: { value: null as THREE.Texture | null }, tDepth: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null }, uBloomCap: { value: 0.7 }, uBands: { value: 6 }, uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 400 },
   uInk: { value: 1 }, uInkT: { value: 0.05 }, uInkStep: { value: 1 }, uFog: { value: new THREE.Vector3() }, uExposure: { value: 1 }, uSat: { value: 1 }, uVig: { value: 0.5 }, uBloodVig: { value: 0 }, uFlash: { value: 0 }, uSplit: { value: 0 }, uImpact: { value: 0 }, uTime: { value: 0 }, uDesat: { value: 0 }, uCurve: { value: 0 }, uCraft: CRAFTU.uCraft, uPxPolish: CRAFTU.uPxPolish, uDhGrade: CRAFTU.uDhGrade, uCraftDof: CRAFTU.uCraftDof, uCraftGrain: CRAFTU.uCraftGrain, uCinemaInk: { value: 0 }, uMemory: { value: 0 }, uFastPost: { value: 0 }, uAoStr: { value: 0 }, uAoHigh: { value: 0 }, uHazeStr: { value: 0 }, uSunGlow: { value: 0 }, uDayK: { value: 0.5 }, uDhContrast: { value: 1 }, uSmoothBloom: { value: 0 },
   uFlashCol: { value: new THREE.Color() }, uLift: { value: new THREE.Color() }, uGain: { value: new THREE.Color(1, 1, 1) }, uInkCol: { value: new THREE.Color() }, uAoCol: { value: new THREE.Color(0.12, 0.24, 0.34) }, uHazeCol: { value: new THREE.Color(0x162e3c) },
-  uDhFilterA: { value: new THREE.Vector4(0.46, 1.0, 0.0, 0.0) }, uDhFilterB: { value: new THREE.Vector4(0.48, 0.76, 1.0, 0.0) }, uPauseFocus: { value: new THREE.Vector4(0, 6.8, 0.66, 0.52) }, uCineFocus: { value: new THREE.Vector4(38, 52, 0, 1.0) },
+  uDhFilterA: { value: new THREE.Vector4(0.46, 1.0, 0.0, 0.0) }, uDhFilterB: { value: new THREE.Vector4(0.48, 0.76, 1.0, 0.0) }, uPauseFocus: { value: new THREE.Vector4(0, 6.8, 0.66, 0.52) }, uCineFocus: { value: new THREE.Vector4(38, 52, 0, 1.0) }, uMintGrade: { value: new THREE.Vector4(0, 0, 0, 0) }, uMintAir: { value: new THREE.Vector4(0, 0, 0, 0) },
 });
 
 /** the art rows at pixel size 1 on a high-density screen (2× ≈ 450 rows, 3× ≈ 300): a 1080p desktop window's look */
@@ -814,6 +894,12 @@ export class Post {
       ? 1.0 + Math.max(0, Math.min(2, VOLUMETRIC_SKY.active.getSkyMood?.() ?? 0))
       : 0;
     (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint * (1 - lowCamK * 0.65), LOOK_TUNER.dhAccent, natSkyVal);
+    const mg = VOLUMETRIC_SKY.active?.getMintGrade?.();
+    if (mg) (u.uMintGrade.value as THREE.Vector4).set(mg[0], mg[1], mg[2], mg[3]);
+    else (u.uMintGrade.value as THREE.Vector4).set(0, 0, 0, 0);
+    const ma = VOLUMETRIC_SKY.active?.getMintAir?.();
+    if (ma) (u.uMintAir.value as THREE.Vector4).set(ma[0], ma[1], ma[2], ma[3]);
+    else (u.uMintAir.value as THREE.Vector4).set(0, 0, 0, 0);
     (u.uPauseFocus.value as THREE.Vector4).set(GRADE.pauseDim, GRADE.pauseDepth, 0.66, 0.52);
     u.uSmoothBloom.value = smoothOverPix ? 1 : 0;
     u.uAoStr.value = cAo; u.uAoHigh.value = QUALITY.tier === 'ultra' ? 1 : 0; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);

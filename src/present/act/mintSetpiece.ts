@@ -30,7 +30,7 @@ import type { BtnName } from './input';
 import { MoltenCopperSystem, ForgedIronChainRig, VoxelBoxBatch } from './elementFx';
 import { MintQteChoreo } from './mintQteChoreo';
 import { setMintVistaCollapse, updateMintVistaAtmos } from '../asm/luoyang/mint_vista';
-import { MintSkySystem } from '../look/mintSky';
+import { MintSkySystem, type MintDramaStage, type MintStageExtra } from '../look/mintSky';
 import { setVolumetricSky } from '../look/volumetricClouds';
 
 const COL_VOX = 0.12; // 12cm monumental Han bronze sculpture voxel: crisp facial steps, lamellar armor, and 5 articulated fingers
@@ -805,6 +805,78 @@ const MINION_SAFE_SPOTS: ReadonlyArray<readonly [number, number]> = [
   [-10.5, -10.5],
 ];
 
+/** Soft luminous optical glow veil hovering right above the molten copper lake (1 draw call, WebGL1-safe, zero hard edges!). */
+function buildCopperSurfaceHalo(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vWorld;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      uniform float uTime, uHeat, uFlash;
+      varying vec2 vUv;
+      varying vec3 vWorld;
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.345);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+      void main() {
+        if (uHeat <= 0.01 && uFlash <= 0.01) discard;
+        vec2 d = (vUv - 0.5) * 2.0;
+        float r2 = dot(d, d);
+        if (r2 > 1.0) discard;
+        // Silky radial Gaussian falloff + gentle rising convection shimmer (ZERO hard block boundary!)
+        float env = exp(-r2 * 2.65) * (1.0 - smoothstep(0.68, 1.0, sqrt(r2)));
+        float n0 = vnoise(vWorld.xz * 0.22 + vec2(-uTime * 0.24, uTime * 0.16));
+        float n1 = vnoise(vWorld.xz * 0.48 + vec2(uTime * 0.18, -uTime * 0.30));
+        float flow = 0.68 + 0.32 * (n0 * 0.62 + n1 * 0.38);
+        vec3 warmGlow = vec3(1.00, 0.34, 0.03) * (uHeat * 0.22);
+        vec3 peakGlow = vec3(1.00, 0.82, 0.44) * (uFlash * 0.24);
+        vec3 col = (warmGlow + peakGlow) * env * flow;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    fog: false,
+    toneMapped: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uHeat: { value: 0 },
+      uFlash: { value: 0 },
+    },
+  });
+  const geo = new THREE.PlaneGeometry(24.0, 22.0);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'mintCopperSurfaceHalo';
+  mesh.position.set(0.0, 0.06, -1.2);
+  mesh.visible = false;
+  mesh.renderOrder = 2;
+  return { mesh, mat };
+}
+
 export class MintSetpiece {
   private group = new THREE.Group();
   private torsoGroup: THREE.Group;
@@ -863,11 +935,21 @@ export class MintSetpiece {
   private choreo = new MintQteChoreo();
   /** Natural burning-Luoyang night sky + volumetric fire-smoke plumes (active ONLY inside `mint`!). */
   readonly mintSky: MintSkySystem;
+  /** Soft additive optical glow veil floating above the molten copper lake (0 draw calls in P1!). */
+  private copperHalo: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial };
+  private haloTime = 0;
+  /** Cached scene HemisphereLight for stage-driven bottom-up copper bounce (restored cleanly on dispose!). */
+  private hemiLight: THREE.HemisphereLight | null = null;
+  private hemiOrigSky = new THREE.Color();
+  private hemiOrigGround = new THREE.Color();
+  private hemiOrigI = 1.5;
+  private hemiBound = false;
 
   constructor(private host: MintHost, playIntro: boolean) {
     this.group.name = 'mintSetpiece';
     this.mintSky = new MintSkySystem();
     setVolumetricSky(this.mintSky);
+    this.copperHalo = buildCopperSurfaceHalo();
     this.torsoGroup = buildTorsoAndHand();
     this.palmGroup = buildGiantPalm();
     this.headGroup = buildColossusHead();
@@ -888,7 +970,7 @@ export class MintSetpiece {
     this.cutLight = new THREE.PointLight(0xff8014, 4.4, 11, 1.5);
     this.cutLight.position.set(-3.7, 0.95, -13.6);
 
-    this.group.add(this.torsoGroup, this.palmGroup, this.headGroup, this.headChains, this.torsoChain, this.cutLight);
+    this.group.add(this.torsoGroup, this.palmGroup, this.headGroup, this.headChains, this.torsoChain, this.cutLight, this.copperHalo.mesh);
 
     // Phase-1 static cool-slate cover slabs over all `,` collapsible pits (1 draw call! RingSlabCollapseField & shift FX are built lazily on startShift!)
     const coll = host.sp.fixed?.collapsible ?? [];
@@ -1792,6 +1874,80 @@ export class MintSetpiece {
     if (u >= 1) this.settleHead();
   }
 
+  /** Locate the scene's HemisphereLight once so stage-driven upward molten bounce illuminates island cliffs, colossus underside, and fighters cleanly. */
+  private ensureHemiLight() {
+    if (this.hemiBound) return;
+    let root: THREE.Object3D = this.host.root;
+    while (root.parent) root = root.parent;
+    root.traverse(o => {
+      if (!this.hemiLight && o instanceof THREE.HemisphereLight) {
+        this.hemiLight = o;
+        this.hemiOrigSky.copy(o.color);
+        this.hemiOrigGround.copy(o.groundColor);
+        this.hemiOrigI = o.intensity;
+        this.hemiBound = true;
+      }
+    });
+  }
+
+  /**
+   * Synchronize natural sky, volumetric smoke, vista haze, soft copper halo veil, and upward molten bounce lighting
+   * strictly from the semantic drama stage (decoupled from timeline duration!).
+   */
+  private syncAtmosphereStage(stage: MintDramaStage, progress: number, dt: number, extra?: MintStageExtra) {
+    this.mintSky.setDramaStage(stage, progress, extra);
+    this.mintSky.update(dt);
+    const sc = this.mintSky.cfg;
+    updateMintVistaAtmos(worldCamera.position, sc.copperGlow, sc.nanggongSurge);
+
+    // Soft optical glow halo floating smoothly above the exposed molten copper lake (hidden in P1 -> 0 P1 draw calls!)
+    this.haloTime += dt;
+    const haloHeat = stage === 'p1' ? 0 : Math.max(0, sc.copperGlow - 0.12) / 0.88;
+    const haloOn = haloHeat > 0.02 || sc.gradeFlash > 0.02;
+    this.copperHalo.mesh.visible = haloOn;
+    if (haloOn) {
+      this.copperHalo.mat.uniforms.uTime.value = this.haloTime;
+      this.copperHalo.mat.uniforms.uHeat.value = haloHeat;
+      this.copperHalo.mat.uniforms.uFlash.value = sc.gradeFlash;
+    }
+
+    // Bottom-up soft molten orange hemisphere bounce & cool nocturnal sky contrast (decays upward cleanly!)
+    this.ensureHemiLight();
+    if (this.hemiLight) {
+      const h = sc.gradeHeat;
+      const fl = sc.gradeFlash;
+      const hd = sc.gradeHold;
+      // P1: cool slate sky + restrained warm ground -> Motion/Hold: deep cool indigo sky + vivid bottom-up molten orange bounce!
+      this.hemiLight.color.setRGB(
+        0.34 - h * 0.14 - hd * 0.05 + fl * 0.10,
+        0.44 - h * 0.16 - hd * 0.05 + fl * 0.09,
+        0.60 - h * 0.14 - hd * 0.04 + fl * 0.06,
+      );
+      this.hemiLight.groundColor.setRGB(
+        0.38 + h * 0.58 + fl * 0.16,
+        0.18 + h * 0.22 + fl * 0.14,
+        0.09 - h * 0.06 + fl * 0.08,
+      );
+      this.hemiLight.intensity = this.hemiOrigI * (0.94 + h * 0.20 + fl * 0.14);
+    }
+    // Scale sawn-waist molten point light subtly with stage heat
+    this.cutLight.intensity = 3.8 + sc.copperGlow * 2.0 + sc.gradeFlash * 1.4;
+  }
+
+  /** Map the current 12s timeline cursor to semantic Mint drama stages (first caller of the stage-driven API). */
+  private resolveShiftStage(t: number): { stage: MintDramaStage; progress: number; flash?: number } {
+    if (t < 1.50) return { stage: 'omen', progress: clamp01(t / 1.50) };
+    if (t < 7.80) return { stage: 'motion', progress: clamp01((t - 1.50) / 6.30) };
+    if (t < 9.75) {
+      const p = clamp01((t - 7.80) / 1.95);
+      // Beat 4 parry shockwave peaks right at t = 8.85s then falls back smoothly!
+      const flash = Math.exp(-Math.pow((t - 8.85) / 0.34, 2));
+      return { stage: 'catch', progress: p, flash };
+    }
+    if (t < 10.65) return { stage: 'hold', progress: clamp01((t - 9.75) / 0.90) };
+    return { stage: 'p2', progress: clamp01((t - 10.65) / 1.35) };
+  }
+
   update(realDt: number, skipPressed: boolean, qteInput?: SetpieceQteInputSnap) {
     const dt = Math.min(0.05, Math.max(0, realDt));
 
@@ -1940,15 +2096,13 @@ export class MintSetpiece {
       // 7.5) Distant Vista Event (~6.0s): Luoyang Nanggong Palace roof collapses into a rising spark pillar & the 4 fires link into one!
       const vistaP = clamp01((t - 5.85) / 1.55);
       setMintVistaCollapse(vistaP);
-      // Drive natural burning-Luoyang sky & volumetric smoke plumes along the 12s arc:
-      // P1 calm -> molten copper illuminates undersides & accelerates smoke -> Nanggong collapse flares & lifts hero plume!
-      const sc = this.mintSky.cfg;
-      sc.copperGlow = copperRise;
-      sc.nanggongSurge = vistaP;
-      sc.billowSpeed = 1.10 + copperRise * 1.15 + vistaP * 0.45;
-      sc.lakeHaze = 0.20 + copperRise * 0.56;
-      this.mintSky.update(simDt > 0 ? simDt : 0.001);
-      updateMintVistaAtmos(worldCamera.position, copperRise, vistaP);
+      // Drive natural burning-Luoyang sky, volumetric smoke, air halo & stage color grading via semantic drama stage!
+      const st = this.resolveShiftStage(t);
+      this.syncAtmosphereStage(st.stage, st.progress, simDt > 0 ? simDt : 0.001, {
+        copperRise,
+        nanggongSurge: vistaP,
+        flash: st.flash,
+      });
       if (!this.vistaCueFired && t >= 6.00) {
         this.vistaCueFired = true;
         cue('boom', 0.55);
@@ -1959,7 +2113,8 @@ export class MintSetpiece {
       const ugX = t < 7.45 ? this.heroStagePos.x + 0.9 : (this.heroStagePos.x + this.bossStagePos.x) * 0.5;
       const ugZ = t < 7.45 ? this.heroStagePos.z + 1.4 : (this.heroStagePos.z + this.bossStagePos.z) * 0.5;
       const ugY = t < 7.45 ? -0.10 : 0.16;
-      const ugI = t > 10.65 ? 6.4 * (1 - smooth((t - 10.65) / 1.35)) : (3.2 + copperRise * 3.6);
+      const flashBoost = this.mintSky.cfg.gradeFlash * 1.1;
+      const ugI = t > 10.65 ? 6.4 * (1 - smooth((t - 10.65) / 1.35)) : (3.6 + copperRise * 3.8 + flashBoost);
       this.copperFx?.setUnderglow(ugX, ugY, ugZ, ugI);
 
       // Step molten FX & dynamic forged iron chains on the shared setpiece clock!
@@ -1997,14 +2152,8 @@ export class MintSetpiece {
         this.host.setHeroInv(0.75);
       }
     } else {
-      // Steady-state Phase 1 (calm burning city) vs Phase 2 (post-collapse roaring Nanggong smoke!)
-      const sc = this.mintSky.cfg;
-      sc.copperGlow = this.shifted ? 0.62 : 0.0;
-      sc.nanggongSurge = this.shifted ? 1.0 : 0.0;
-      sc.billowSpeed = this.shifted ? 1.35 : 1.0;
-      sc.lakeHaze = this.shifted ? 0.34 : 0.14;
-      this.mintSky.update(dt);
-      updateMintVistaAtmos(worldCamera.position, sc.copperGlow, sc.nanggongSurge);
+      // Steady-state Phase 1 (cool burning city) vs Phase 2 (post-collapse warm molten lake combat!)
+      this.syncAtmosphereStage(this.shifted ? 'p2' : 'p1', 1.0, dt);
       // Keep copperFX ticking briefly if demoElementStage is active outside shift!
       if (this.demoElementActive) {
         this.copperFx?.update(dt);
@@ -2216,6 +2365,9 @@ export class MintSetpiece {
       shiftActive: this.shiftActive,
       shifted: this.shifted,
       shiftT: +this.shiftT.toFixed(2),
+      skyStage: this.mintSky.cfg.stage,
+      skyStageProgress: +this.mintSky.cfg.stageProgress.toFixed(2),
+      grade: this.mintSky.getMintGrade().map(v => +v.toFixed(2)),
       heroScreenPct: heroBox?.pct ?? 0,
       heroHeadPct: heroBox?.headPct ?? 0,
       heroHeadNdcX: heroBox?.headNdcX ?? 0,
@@ -2244,6 +2396,12 @@ export class MintSetpiece {
   }
 
   dispose() {
+    if (this.hemiLight) {
+      this.hemiLight.color.copy(this.hemiOrigSky);
+      this.hemiLight.groundColor.copy(this.hemiOrigGround);
+      this.hemiLight.intensity = this.hemiOrigI;
+      this.hemiLight = null;
+    }
     this.mintSky.dispose();
     this.cineShot.stop();
     this.qte?.dispose();

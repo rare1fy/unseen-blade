@@ -12,6 +12,16 @@ import { VOLUMETRIC_SKY, type VolumetricSkyHook } from './volumetricClouds';
 /** Semantic drama stages for Mint Boss Arena (decoupled from hardcoded timeline seconds!). */
 export type MintDramaStage = 'p1' | 'omen' | 'motion' | 'catch' | 'hold' | 'p2';
 
+/** Optional live physical overrides passed alongside a semantic stage transition. */
+export interface MintStageExtra {
+  /** 0..1 molten copper surface rise (defaults to stage curve) */
+  copperRise?: number;
+  /** 0..1 Nanggong Palace roof collapse progress (defaults to stage curve) */
+  nanggongSurge?: number;
+  /** 0..1 Beat-4 parry shockwave flash intensity (defaults to stage curve) */
+  flash?: number;
+}
+
 export interface MintSkyConfig {
   /** 0 = Phase 1 calm burning city; 0..1 = Setpiece agitation & copper-lit undersides */
   copperGlow: number;
@@ -962,8 +972,84 @@ export class MintSkySystem implements VolumetricSkyHook {
     return [this.cfg.gradeEnabled, this.cfg.gradeHeat, this.cfg.gradeFlash, this.cfg.gradeHold];
   }
 
-  getMintHeatHaze(): number {
-    return this.cfg.heatShimmer;
+  getMintAir(): [number, number, number, number] {
+    return [this.cfg.heatShimmer, this.cfg.copperGlow, this.cfg.nanggongSurge, 0];
+  }
+
+  /**
+   * Stage-driven atmosphere & color-grading driver (decoupled from timeline duration).
+   * Call on every update with the current semantic stage (`p1` -> `omen` -> `motion` -> `catch` -> `hold` -> `p2`)
+   * and normalized 0..1 progress within that stage. Works identically for today's 12s arc and future 20-28s arcs.
+   */
+  setDramaStage(stage: MintDramaStage, progress: number, extra?: MintStageExtra) {
+    const p = Math.max(0, Math.min(1, progress));
+    const s = p * p * (3 - 2 * p);
+    const c = this.cfg;
+    c.stage = stage;
+    c.stageProgress = p;
+    c.gradeEnabled = 1.0;
+
+    if (stage === 'p1') {
+      c.gradeHeat = 0.0;
+      c.gradeFlash = 0.0;
+      c.gradeHold = 0.0;
+      c.copperGlow = extra?.copperRise ?? 0.0;
+      c.nanggongSurge = extra?.nanggongSurge ?? 0.0;
+      c.billowSpeed = 1.0;
+      c.lakeHaze = 0.10;
+      c.heatShimmer = 0.16;
+    } else if (stage === 'omen') {
+      c.gradeHeat = 0.06 + s * 0.28;
+      c.gradeFlash = 0.0;
+      c.gradeHold = 0.0;
+      c.copperGlow = extra?.copperRise ?? (s * 0.55);
+      c.nanggongSurge = extra?.nanggongSurge ?? 0.0;
+      c.billowSpeed = 1.08 + s * 0.52;
+      c.lakeHaze = 0.14 + s * 0.24;
+      c.heatShimmer = 0.22 + s * 0.30;
+    } else if (stage === 'motion') {
+      c.gradeHeat = 0.34 + s * 0.62;
+      c.gradeFlash = 0.0;
+      c.gradeHold = 0.0;
+      const cRise = extra?.copperRise ?? (0.55 + s * 0.40);
+      const nSurge = extra?.nanggongSurge ?? Math.max(0, Math.min(1, (p - 0.62) / 0.28));
+      c.copperGlow = cRise;
+      c.nanggongSurge = nSurge;
+      c.billowSpeed = 1.60 + cRise * 0.65 + nSurge * 0.42;
+      c.lakeHaze = 0.36 + cRise * 0.38;
+      c.heatShimmer = 0.52 + s * 0.38;
+    } else if (stage === 'catch') {
+      // Peaks incandescent right at parry impact (~p=0.52) then eases smoothly into Hero Hold
+      const defaultFlash = Math.exp(-Math.pow((p - 0.52) / 0.18, 2));
+      const fl = Math.max(0, Math.min(1, extra?.flash ?? defaultFlash));
+      c.gradeHeat = 0.96 + 0.04 * fl;
+      c.gradeFlash = fl;
+      c.gradeHold = Math.max(0, Math.min(1, (p - 0.68) / 0.32)) * 0.55;
+      c.copperGlow = extra?.copperRise ?? 1.0;
+      c.nanggongSurge = extra?.nanggongSurge ?? 1.0;
+      c.billowSpeed = 2.45;
+      c.lakeHaze = 0.76;
+      c.heatShimmer = 0.92;
+    } else if (stage === 'hold') {
+      c.gradeHeat = 0.90;
+      c.gradeFlash = Math.max(0, 1 - p * 4.5) * 0.10;
+      c.gradeHold = 1.0;
+      c.copperGlow = extra?.copperRise ?? 0.95;
+      c.nanggongSurge = extra?.nanggongSurge ?? 1.0;
+      c.billowSpeed = 1.85;
+      c.lakeHaze = 0.68;
+      c.heatShimmer = 0.72;
+    } else {
+      // 'p2': eases smoothly from Hero Hold (p=0) into steady Phase-2 molten-lake combat (p=1)
+      c.gradeHeat = 0.90 + (0.54 - 0.90) * s;
+      c.gradeFlash = 0.0;
+      c.gradeHold = 1.0 - s;
+      c.copperGlow = extra?.copperRise ?? (0.95 + (0.62 - 0.95) * s);
+      c.nanggongSurge = extra?.nanggongSurge ?? 1.0;
+      c.billowSpeed = 1.85 + (1.35 - 1.85) * s;
+      c.lakeHaze = 0.68 + (0.28 - 0.68) * s;
+      c.heatShimmer = 0.72 + (0.40 - 0.72) * s;
+    }
   }
 
   effectiveTier(): 'high' | 'mid' | 'low' {
