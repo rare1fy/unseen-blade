@@ -2232,70 +2232,76 @@ export class MoltenCopperSystem {
     this.underLight.intensity = Math.max(0, intensity * pulse);
   }
 
-  /** Spawn a heavy, low-arcing viscous molten glob splash (NO fine droplets — bulky heavy metal lumps that drop fast & crater!). */
+  /** Spawn a heavy, low-arcing viscous molten glob splash (3-5 large multi-cell fused lumps that drop fast & crater!). */
   spawnGlobSplash(
     at: THREE.Vector3,
     opts: { count?: number; speed?: number; up?: number; scale?: number; surfaceY?: number } = {},
   ) {
-    const n = Math.max(2, Math.round((opts.count ?? 6) * this.qRatio));
-    const spd = opts.speed ?? 2.4;
-    const up = opts.up ?? 3.6;
+    const rawN = opts.count ?? 4;
+    const n = Math.max(3, Math.min(5, Math.round(rawN * Math.max(0.75, this.qRatio))));
+    const spd = opts.speed ?? 2.1;
+    const up = opts.up ?? 2.85;
     const sc = opts.scale ?? 1.0;
     const surfaceY = opts.surfaceY ?? at.y;
 
     // Immediate viscous splash crater at origin
-    this.spawnCrater(at.x, surfaceY, at.z, 0.78 * sc, 0.72);
+    this.spawnCrater(at.x, surfaceY, at.z, 0.85 * sc, 0.85);
 
     for (let i = 0; i < n; i++) {
-      const ang = (i / n) * Math.PI * 2 + (this.rnd() - 0.5) * 0.55;
-      const radial = spd * (0.55 + this.rnd() * 0.75);
-      const w = (0.18 + this.rnd() * 0.14) * sc;
-      const h = (0.14 + this.rnd() * 0.10) * sc;
+      const ang = (i / n) * Math.PI * 2 + (this.rnd() - 0.5) * 0.45;
+      const radial = spd * (0.68 + this.rnd() * 0.52);
+      // Heavy multi-cell lump footprint (width > height, chunky molten metal mass!)
+      const w = (0.30 + this.rnd() * 0.10) * sc;
+      const h = (0.20 + this.rnd() * 0.06) * sc;
       this.globs.push({
-        x: at.x + Math.cos(ang) * 0.25 * sc,
-        y: at.y + 0.12,
-        z: at.z + Math.sin(ang) * 0.25 * sc,
+        x: at.x + Math.cos(ang) * 0.35 * sc,
+        y: at.y + 0.08,
+        z: at.z + Math.sin(ang) * 0.35 * sc,
         vx: Math.cos(ang) * radial,
-        vy: up * (0.72 + this.rnd() * 0.45),
+        vy: up * (0.78 + this.rnd() * 0.32),
         vz: Math.sin(ang) * radial,
         w,
         h,
         age: 0,
-        life: 1.05,
+        life: 0.95,
         surfaceY,
         hasCrust: i % 2 === 0,
         landed: false,
       });
     }
-    if (this.globs.length > 64) this.globs.splice(0, this.globs.length - 64);
+    if (this.globs.length > 48) this.globs.splice(0, this.globs.length - 48);
   }
 
-  /** Spawn a thick raised viscous crater that glows incandescent at its pit and slowly seals closed. */
-  spawnCrater(x: number, y: number, z: number, radius = 0.75, dur = 0.70) {
+  /** Spawn a thick raised viscous crater that glows incandescent at its pit and seals shut from outside inward. */
+  spawnCrater(x: number, y: number, z: number, radius = 0.85, dur = 0.95) {
     this.craters.push({ x, y, z, radius, age: 0, dur });
-    if (this.craters.length > 28) this.craters.shift();
+    if (this.craters.length > 24) this.craters.shift();
   }
 
-  /** Spawn a thick, heavy, terraced viscous molten copper column that bulges up, flings globs off its crown, and slumps back! */
+  /** Spawn a broad concentric steamed-bun molten copper dome (base width >= 2.2x height) that swells up,
+   *  splits & slides dark slag crust down its slopes, flings 3-5 heavy multi-cell globs at peak,
+   *  and slumps back into a bright crater that seals from outside inward! */
   spawnColumn(
     x: number,
     z: number,
     opts: { baseY?: number; maxH?: number; radius?: number; riseDur?: number; holdDur?: number; slumpDur?: number } = {},
   ) {
+    const maxH = opts.maxH ?? 1.25;
+    // Enforce base diameter >= 2.3x maxH (steamed-bun dome silhouette, NEVER a thin totem pillar!)
+    const radius = Math.max(opts.radius ?? 1.55, maxH * 1.18);
     this.columns.push({
       x,
       z,
-      baseY: opts.baseY ?? -0.58,
-      maxH: opts.maxH ?? 2.45,
-      radius: opts.radius ?? 0.78,
+      baseY: opts.baseY ?? -0.42,
+      maxH,
+      radius,
       age: 0,
-      riseDur: opts.riseDur ?? 0.46,
-      holdDur: opts.holdDur ?? 0.52,
-      slumpDur: opts.slumpDur ?? 0.55,
+      riseDur: opts.riseDur ?? 0.48,
+      holdDur: opts.holdDur ?? 0.44,
+      slumpDur: opts.slumpDur ?? 0.56,
       globsFlung: 0,
       seed: Math.floor(this.rnd() * 10000),
     });
-    this.spawnCrater(x, opts.baseY ?? -0.58, z, (opts.radius ?? 0.78) * 1.65, 1.45);
   }
 
   /** Spawn a broad viscous crust swell where dark slag plates split apart and glowing orthogonal cracks step open! */
@@ -2316,7 +2322,7 @@ export class MoltenCopperSystem {
     if (this.underLight) this.underLight.intensity = 0;
   }
 
-  /** Step simulation and rebuild the 2 dynamic voxel batches (heavy viscous globs, craters, columns, crust swells). */
+  /** Step simulation and rebuild the 2 dynamic voxel batches (heavy multi-cell globs, outside-in sealing craters, concentric molten domes, crust swells). */
   update(dt: number) {
     const safeDt = Math.min(0.05, Math.max(0, dt));
     this.t += safeDt;
@@ -2324,7 +2330,7 @@ export class MoltenCopperSystem {
     this.crustBatch.reset();
     this.moltenBatch.reset();
 
-    // 1) Heavy viscous globs (heavy gravity g=22 so they arc low & drop fast, smashing bright craters on impact!)
+    // 1) Heavy multi-cell fused viscous globs (heavy gravity g=26: low arc, fast heavy fall, NO single-cube confetti or floating tail cubes!)
     for (let i = this.globs.length - 1; i >= 0; i--) {
       const g = this.globs[i];
       g.age += safeDt;
@@ -2333,38 +2339,55 @@ export class MoltenCopperSystem {
         continue;
       }
       if (!g.landed) {
-        g.vy -= 22.0 * safeDt;
+        g.vy -= 26.0 * safeDt;
         g.x += g.vx * safeDt;
         g.y += g.vy * safeDt;
         g.z += g.vz * safeDt;
-        if (g.y <= g.surfaceY + 0.05 && g.vy < 0) {
+        if (g.y <= g.surfaceY + 0.06 && g.vy < 0) {
           g.landed = true;
           g.y = g.surfaceY + 0.04;
           g.age = Math.max(g.age, g.life - 0.14);
-          this.spawnCrater(g.x, g.surfaceY, g.z, g.w * 2.5, 0.65);
+          this.spawnCrater(g.x, g.surfaceY, g.z, g.w * 2.4, 0.85);
         }
       }
-      // Squat multi-tiered viscous blob shape (dark-burnt-orange heavy body + trailing viscous neck + dark slag cap + narrow bright core!)
-      const stretchY = g.landed ? 0.42 : (1.05 + Math.min(0.65, Math.abs(g.vy) * 0.07));
-      const wideX = g.landed ? 1.50 : (1.02 - Math.min(0.16, Math.abs(g.vy) * 0.02));
-      const hw = g.w * wideX;
-      const hh = g.h * stretchY;
-      // Heavy dark-orange outer metal skin
-      this.moltenBatch.push(g.x, g.y, g.z, hw, hh, hw, MC_COL.deep, MC_COL.base, MC_COL.deep);
-      // Glowing bright orange molten belly protruding slightly
-      this.moltenBatch.push(g.x, g.y - hh * 0.14, g.z, hw * 0.68, hh * 0.65, hw * 1.06, MC_COL.flow, MC_COL.core, MC_COL.base);
-      // Trailing viscous drip tail while airborne
-      if (!g.landed && Math.abs(g.vy) > 0.8) {
-        const tailDir = g.vy > 0 ? -1 : 1;
-        this.moltenBatch.push(g.x, g.y + tailDir * hh * 1.12, g.z, hw * 0.44, hh * 0.58, hw * 0.44, MC_COL.deep, MC_COL.base);
-      }
-      // Cooled dark slag crust cap clinging to the upper side of heavy globs!
+      // Cohesive multi-cell merged viscous metal mass (4 interlocking voxel blocks forming ONE chunky heavy molten lump — ZERO single cubes, ZERO floating pieces!)
+      const spread = g.landed ? 1.45 : 1.0;
+      const squash = g.landed ? 0.45 : 1.0;
+      const hw = g.w * spread;
+      const hh = g.h * squash;
+      const sx = g.vx >= 0 ? 1 : -1;
+      const sz = g.vz >= 0 ? 1 : -1;
+      // Primary squat heavy metal body
+      this.moltenBatch.push(g.x, g.y, g.z, hw, hh, hw * 0.90, MC_COL.deep, MC_COL.base, MC_COL.deep);
+      // Fused side shoulder block (interlocked 60% inside core -> clearly multi-cell!)
+      this.moltenBatch.push(
+        g.x + sx * hw * 0.56, g.y - hh * 0.16, g.z + sz * hw * 0.28,
+        hw * 0.68, hh * 0.80, hw * 0.72,
+        MC_COL.base, MC_COL.flow, MC_COL.deep,
+      );
+      // Fused rear/lower molten belly (connected directly to main body — zero air gap!)
+      this.moltenBatch.push(
+        g.x - sx * hw * 0.44, g.y - hh * 0.22, g.z - sz * hw * 0.34,
+        hw * 0.64, hh * 0.76, hw * 0.66,
+        MC_COL.flow, MC_COL.core, MC_COL.base,
+      );
+      // Fused lower heavy droop block (gives heavy molten-metal weight, never looks like a cube!)
+      this.moltenBatch.push(
+        g.x + sx * hw * 0.10, g.y - hh * 0.55, g.z - sz * hw * 0.08,
+        hw * 0.58, hh * 0.56, hw * 0.58,
+        MC_COL.deep, MC_COL.base, MC_COL.deep,
+      );
+      // Cooled dark slag crust slab fused flush on top of the heavy lump (overlapping core so never floating!)
       if (g.hasCrust) {
-        this.crustBatch.push(g.x + hw * 0.10, g.y + hh * 0.72, g.z - hw * 0.08, hw * 0.82, hh * 0.36, hw * 0.76, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
+        this.crustBatch.push(
+          g.x + sx * hw * 0.14, g.y + hh * 0.72, g.z - sz * hw * 0.08,
+          hw * 0.84, hh * 0.42, hw * 0.74,
+          MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot,
+        );
       }
     }
 
-    // 2) Thick viscous splash craters (dark charcoal/burnt-orange raised lip + deep molten collar + bright gold inner pit that slowly heals shut!)
+    // 2) Wide organic stepped molten craters that visibly seal shut from OUTSIDE INWARD as chunky dark slag plates creep over the glowing pit!
     for (let i = this.craters.length - 1; i >= 0; i--) {
       const c = this.craters[i];
       c.age += safeDt;
@@ -2373,32 +2396,72 @@ export class MoltenCopperSystem {
         continue;
       }
       const u = c.age / c.dur;
-      const openK = u < 0.22 ? (u / 0.22) : (u < 0.55 ? 1.0 : Math.max(0, 1.0 - (u - 0.55) / 0.45));
-      const r = c.radius * (0.45 + 0.65 * Math.sin(Math.min(1, u * 1.35) * Math.PI * 0.5));
-      const rimH = 0.20 * openK + 0.05;
-      const rimThick = Math.max(0.16, r * 0.28);
-      const pitR = Math.max(0.08, r - rimThick * 0.82);
-      // Glowing molten pit recessed inside the raised crater rim (strictly compact golden center!)
-      const pitCol = u < 0.32 ? MC_COL.core : (u < 0.68 ? MC_COL.flow : MC_COL.base);
-      this.moltenBatch.push(c.x, c.y + 0.03, c.z, pitR, 0.04, pitR, pitCol, pitCol);
-      // 4 orthogonal heavy burnt-orange viscous rim mounds framing the crater
-      const rimCol = u < 0.45 ? MC_COL.base : MC_COL.deep;
-      this.moltenBatch.push(c.x, c.y + rimH * 0.5, c.z - r, r + rimThick * 0.35, rimH, rimThick, rimCol, MC_COL.flow);
-      this.moltenBatch.push(c.x, c.y + rimH * 0.5, c.z + r, r + rimThick * 0.35, rimH, rimThick, rimCol, MC_COL.flow);
-      this.moltenBatch.push(c.x - r, c.y + rimH * 0.5, c.z, rimThick, rimH, r - rimThick * 0.15, rimCol, MC_COL.flow);
-      this.moltenBatch.push(c.x + r, c.y + rimH * 0.5, c.z, rimThick, rimH, r - rimThick * 0.15, rimCol, MC_COL.flow);
-      // Thick dark slag crust collar pushed outward on ALL 4 sides of the crater (huge contrast & unmistakably viscous!)
-      if (openK > 0.15) {
-        const cr = r + rimThick * 1.05;
-        const ch = rimH * 0.65;
-        this.crustBatch.push(c.x, c.y + ch * 0.5, c.z - cr, r * 0.92, ch, 0.20, MC_COL.crustDark, MC_COL.crustHot);
-        this.crustBatch.push(c.x, c.y + ch * 0.5, c.z + cr, r * 0.92, ch, 0.20, MC_COL.crustDark, MC_COL.crustHot);
-        this.crustBatch.push(c.x - cr, c.y + ch * 0.5, c.z, 0.20, ch, r * 0.85, MC_COL.crustDark, MC_COL.crustHot);
-        this.crustBatch.push(c.x + cr, c.y + ch * 0.5, c.z, 0.20, ch, r * 0.85, MC_COL.crustDark, MC_COL.crustHot);
+      const expandK = Math.min(1, u / 0.18);
+      const r = c.radius * (0.58 + 0.42 * Math.sin(expandK * Math.PI * 0.5));
+      const closeRaw = Math.max(0, Math.min(1, (u - 0.18) / 0.82));
+      const closeK = closeRaw * closeRaw * (3 - 2 * closeRaw);
+
+      // Shrinking glowing molten basin (stepped octagonal/cross shape — NEVER a giant flat square picture frame!)
+      const openR = Math.max(0.06, r * (0.90 - closeK * 0.82));
+      const rimH = (0.16 * (1 - closeK * 0.65)) + 0.04;
+
+      if (closeK < 0.94) {
+        // Outer recessed burnt-orange bath ring
+        this.moltenBatch.push(c.x, c.y + 0.035, c.z, openR * 0.92, 0.035, openR * 0.92, MC_COL.base, MC_COL.base);
+        this.moltenBatch.push(c.x, c.y + 0.035, c.z, openR * 1.08, 0.035, openR * 0.62, MC_COL.base, MC_COL.flow);
+        this.moltenBatch.push(c.x, c.y + 0.035, c.z, openR * 0.62, 0.035, openR * 1.08, MC_COL.base, MC_COL.flow);
+        // Mid vivid orange molten ring
+        const midR = openR * 0.68;
+        this.moltenBatch.push(c.x, c.y + 0.052, c.z, midR, 0.032, midR * 0.82, MC_COL.flow, MC_COL.flow);
+        this.moltenBatch.push(c.x, c.y + 0.052, c.z, midR * 0.82, 0.032, midR, MC_COL.flow, MC_COL.flow);
+        // Compact incandescent golden fissure core in the very center (shrinks fast as crust seals!)
+        if (closeK < 0.72) {
+          const coreR = openR * 0.36;
+          const coreCol = u < 0.35 ? MC_COL.whiteHot : MC_COL.core;
+          this.moltenBatch.push(c.x, c.y + 0.065, c.z, coreR, 0.028, coreR * 0.78, MC_COL.core, coreCol);
+          this.moltenBatch.push(c.x, c.y + 0.065, c.z, coreR * 0.72, 0.028, coreR * 1.05, MC_COL.core, coreCol);
+        }
+      }
+
+      // Chunky terraced dark slag crust lobes advancing INWARD from the outer edge (r) toward the shrinking molten center!
+      // 8 staggered overlapping lobes (4 cardinal + 4 corner shoulders) form an organic closing ring with zero rigid square frame!
+      const outerR = r * 1.08;
+      const innerEdge = openR * 0.86;
+      const lobeDepth = Math.max(0.24, (outerR - innerEdge) * 0.56);
+      const lobeMid = outerR - lobeDepth * 0.85;
+      const ch = 0.085 + 0.04 * (1 - closeK);
+      const cardinals: ReadonlyArray<readonly [number, number, number, number, number]> = [
+        [ 1,  0, lobeDepth, r * 0.52, 0.06],
+        [-1,  0, lobeDepth, r * 0.48, -0.08],
+        [ 0,  1, r * 0.54, lobeDepth, -0.05],
+        [ 0, -1, r * 0.48, lobeDepth, 0.07],
+      ];
+      for (const [dx, dz, hx, hz, asym] of cardinals) {
+        const lx = c.x + dx * (lobeMid + asym) + (dz !== 0 ? asym * 1.6 : 0);
+        const lz = c.z + dz * (lobeMid - asym) + (dx !== 0 ? asym * 1.6 : 0);
+        // Dark slag crust plate creeping inward
+        this.crustBatch.push(lx, c.y + ch, lz, hx, ch, hz, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
+        // Glowing heated viscous lip tucked right along the inward-facing edge of the advancing crust!
+        const lipX = c.x + dx * (innerEdge + 0.14);
+        const lipZ = c.z + dz * (innerEdge + 0.14);
+        const lipHX = dx !== 0 ? 0.16 : Math.max(0.18, innerEdge * 0.72);
+        const lipHZ = dz !== 0 ? 0.16 : Math.max(0.18, innerEdge * 0.72);
+        this.moltenBatch.push(lipX, c.y + rimH * 0.5, lipZ, lipHX, rimH * 0.45, lipHZ, MC_COL.deep, MC_COL.base);
+      }
+      // 4 corner dark crust wedges filling the octagonal ring organically so the crater reads as a true rounded molten pit!
+      const cornerDist = (outerR + innerEdge) * 0.46;
+      const cornerSz = Math.max(0.26, (outerR - innerEdge) * 0.52 + r * 0.14);
+      for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+        this.crustBatch.push(
+          c.x + sx * cornerDist, c.y + ch * 0.92, c.z + sz * cornerDist,
+          cornerSz * 0.76, ch * 0.92, cornerSz * 0.76,
+          MC_COL.crustMid, MC_COL.crustDark, MC_COL.crustHot,
+        );
       }
     }
 
-    // 3) Sculpted, multi-tiered viscous molten copper columns (8 irregular asymmetric tiers: wide dark-slag base -> heavy burnt-orange surging trunk -> oozing side lobes -> bulging crown flinging globs!)
+    // 3) Broad concentric steamed-bun molten copper domes ("馒头形" — base width >= 2.4x height, strictly monotonically shrinking tiers,
+    //    heavy dark slag crust shell cracking & sliding flush down the dome slope, 4 large fused multi-cell globs flung at peak, slumping into an outside-in sealing crater!)
     for (let i = this.columns.length - 1; i >= 0; i--) {
       const col = this.columns[i];
       col.age += safeDt;
@@ -2407,86 +2470,109 @@ export class MoltenCopperSystem {
         this.columns.splice(i, 1);
         continue;
       }
+
       let hK: number;
-      let bulge = 1.0;
+      let widthMul = 1.0;
+      let crustSlide = 0.0; // 0 = thick dark crust shell intact across dome, 1 = plates split & slid down lower slope!
       if (col.age < col.riseDur) {
         const u = col.age / col.riseDur;
-        hK = 1 - (1 - u) * (1 - u);
-        bulge = 0.90 + 0.18 * u;
+        const su = u * u * (3 - 2 * u);
+        hK = 0.18 + 0.82 * su;
+        widthMul = 0.86 + 0.14 * su;
+        crustSlide = Math.max(0, (u - 0.28) / 0.72) * 0.70;
       } else if (col.age < col.riseDur + col.holdDur) {
         const u = (col.age - col.riseDur) / col.holdDur;
-        hK = 1.0 + Math.sin(u * Math.PI) * 0.08;
-        bulge = 1.08 + 0.10 * Math.sin(u * Math.PI);
-        const targetFlings = u > 0.50 ? 2 : 1;
-        while (col.globsFlung < targetFlings) {
-          col.globsFlung++;
-          this.spawnGlobSplash(V3(col.x, col.baseY + col.maxH * 0.92, col.z), {
-            count: 6,
-            speed: 2.6,
-            up: 3.1,
-            scale: 1.05,
+        hK = 1.0 + Math.sin(u * Math.PI) * 0.05;
+        widthMul = 1.0 + Math.sin(u * Math.PI) * 0.04;
+        crustSlide = 0.70 + u * 0.30;
+        // Fling ONE cohesive burst of 4 large multi-cell fused globs from the dome crest at peak!
+        if (col.globsFlung === 0 && u >= 0.14) {
+          col.globsFlung = 1;
+          this.spawnGlobSplash(V3(col.x, col.baseY + col.maxH * 1.02, col.z), {
+            count: 4,
+            speed: 3.65,
+            up: 4.35,
+            scale: 1.18,
             surfaceY: col.baseY,
           });
         }
       } else {
         const u = (col.age - col.riseDur - col.holdDur) / col.slumpDur;
-        hK = Math.max(0.06, 1 - u * u);
-        bulge = 1.12 + 0.35 * u;
+        const su = u * u;
+        hK = Math.max(0.04, 1.0 - su);
+        widthMul = 1.0 + u * 0.24;
+        crustSlide = 1.0;
+        // Spawn wide bright outside-in sealing crater right as the dome collapses back!
+        if (col.globsFlung < 2 && u >= 0.58) {
+          col.globsFlung = 2;
+          this.spawnCrater(col.x, col.baseY, col.z, col.radius * 1.18, 1.45);
+        }
       }
 
-      const curH = Math.max(0.28, col.maxH * hK);
-      const tiers = 8;
+      const curH = Math.max(0.14, col.maxH * hK);
+      const R = col.radius * widthMul;
+      const tiers = 7;
       const tierH = curH / tiers;
-      const pulseStep = Math.floor(this.t * 8 + col.seed);
 
-      // Wide dark-crust & deep-orange viscous upwelling skirt at base (grounds column organically into the pool!)
-      this.crustBatch.push(col.x, col.baseY + 0.12, col.z, col.radius * 1.65 * bulge, 0.13, col.radius * 1.55 * bulge, MC_COL.crustDark, MC_COL.crustHot);
-      this.moltenBatch.push(col.x, col.baseY + 0.24, col.z, col.radius * 1.32 * bulge, 0.14, col.radius * 1.28 * bulge, MC_COL.deep, MC_COL.base);
+      // Grounding skirt: wide cooled dark-slag ring seating dome organically into the bath
+      this.crustBatch.push(col.x, col.baseY + 0.06, col.z, R * 1.10, 0.07, R * 0.88, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
+      this.crustBatch.push(col.x, col.baseY + 0.06, col.z, R * 0.88, 0.07, R * 1.10, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
 
-      // Asymmetric organic-terraced profile (wide flare base -> narrow pinched viscous neck -> heavy bulbous spilling head!)
-      const profile = [1.22, 1.04, 0.86, 0.74, 0.78, 0.92, 1.04, 0.72];
+      // 7 strictly monotonically shrinking concentric dome tiers (true steamed-bun dome silhouette — ZERO arms, ZERO waist, ZERO floating blocks!)
       for (let ti = 0; ti < tiers; ti++) {
-        const yMid = col.baseY + (ti + 0.5) * tierH;
-        const wK = profile[ti] * (ti >= 5 ? bulge : 1.0);
-        const rx = col.radius * wK;
-        const rz = col.radius * wK * (ti % 2 === 0 ? 1.06 : 0.92);
-        const ox = Math.sin(col.seed + ti * 1.9 + pulseStep * 0.28) * 0.11;
-        const oz = Math.cos(col.seed + ti * 1.5 - pulseStep * 0.24) * 0.10;
+        const frac = (ti + 0.35) / tiers;
+        const rFrac = Math.sqrt(Math.max(0.09, 1.0 - frac * frac * 0.92));
+        const rTier = R * rFrac;
+        const yBot = col.baseY + ti * tierH;
+        const yMid = yBot + tierH * 0.56;
+        const halfH = tierH * 0.62;
 
-        // Deep burnt-orange shaded trunk + bright orange glowing inner ribs (ZERO flat yellow cake!)
-        const trunkHex = ti <= 1 ? MC_COL.deep : (ti >= 6 ? MC_COL.flow : MC_COL.base);
-        const topHex = ti >= 6 ? MC_COL.core : MC_COL.flow;
-        this.moltenBatch.push(col.x + ox, yMid, col.z + oz, rx, tierH * 0.56, rz, trunkHex, topHex, MC_COL.deep);
+        // Deep burnt-orange outer skin -> vivid orange mid -> golden glow ONLY where crust cracked open at crown!
+        const sideHex = ti <= 2 ? MC_COL.deep : (ti <= 4 ? MC_COL.base : MC_COL.flow);
+        const topHex = ti <= 2 ? MC_COL.base : (ti <= 4 ? MC_COL.flow : (crustSlide > 0.32 ? MC_COL.core : MC_COL.flow));
 
-        // Narrow incandescent vertical crack rib running up the surging column (< 20% width!)
-        this.moltenBatch.push(col.x + ox, yMid, col.z + oz, rx * 0.26, tierH * 0.52, rz * 1.06, MC_COL.flow, MC_COL.core);
-        if (ti >= 4) {
-          this.moltenBatch.push(col.x + ox, yMid, col.z + oz, rx * 1.05, tierH * 0.44, rz * 0.26, MC_COL.flow, MC_COL.core);
-        }
-
-        // Heavy overhanging viscous drip lobes & dark slag crust skins clinging to the column flanks!
-        if (ti === 5 || ti === 6) {
-          const lobeSide = (ti === 5 ? 1 : -1);
-          this.moltenBatch.push(col.x + ox + lobeSide * rx * 0.95, yMid - tierH * 0.35, col.z + oz + 0.14, rx * 0.34, tierH * 0.65, rz * 0.38, MC_COL.deep, MC_COL.base);
-          this.moltenBatch.push(col.x + ox - lobeSide * 0.14, yMid - tierH * 0.40, col.z + oz + lobeSide * rz * 0.92, rx * 0.36, tierH * 0.62, rz * 0.34, MC_COL.base, MC_COL.flow);
-        }
-        if (ti <= 5) {
-          const side = (ti + col.seed) % 2 === 0 ? 1 : -1;
-          this.crustBatch.push(
-            col.x + ox + side * rx * 0.86, yMid, col.z + oz + (ti % 2 === 0 ? 0.16 : -0.16),
-            0.16, tierH * 0.48, rz * 0.58,
-            MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot,
-          );
-          this.crustBatch.push(
-            col.x + ox - side * 0.10, yMid, col.z + oz + side * rz * 0.86,
-            rx * 0.54, tierH * 0.44, 0.16,
-            MC_COL.crustMid, MC_COL.crustDark, MC_COL.crustHot,
-          );
-        }
+        this.moltenBatch.push(col.x, yMid, col.z, rTier * 0.92, halfH, rTier * 0.92, sideHex, topHex, MC_COL.deep);
+        this.moltenBatch.push(col.x, yMid, col.z, rTier * 1.00, halfH * 0.94, rTier * 0.70, sideHex, topHex, MC_COL.deep);
+        this.moltenBatch.push(col.x, yMid, col.z, rTier * 0.70, halfH * 0.94, rTier * 1.00, sideHex, topHex, MC_COL.deep);
       }
-      // Small glowing molten dome + dark slag cap riding atop the crown!
-      this.moltenBatch.push(col.x, col.baseY + curH + 0.08, col.z, col.radius * 0.44 * bulge, 0.14, col.radius * 0.44 * bulge, MC_COL.flow, MC_COL.core);
-      this.crustBatch.push(col.x + 0.12, col.baseY + curH + 0.18, col.z - 0.08, col.radius * 0.32, 0.08, col.radius * 0.28, MC_COL.crustDark, MC_COL.crustHot);
+
+      // Thick dark slag crust shell covering the dome early -> splitting radially into 6 chunky dark plates that slide flush down the dome slope!
+      // Every plate's Y is pinned directly onto the dome surface curve y(r) = baseY + curH * sqrt(1 - rNorm^2) so ZERO blocks ever float!
+      const plateSpecs: ReadonlyArray<readonly [number, number, number, number]> = [
+        [ 1.0,  0.0, 0.32, 0.56], // East crust slab
+        [-1.0,  0.0, 0.32, 0.56], // West crust slab
+        [ 0.0,  1.0, 0.56, 0.32], // South crust slab
+        [ 0.0, -1.0, 0.56, 0.32], // North crust slab
+        [ 0.68, 0.68, 0.30, 0.30], // SE shoulder crust chunk
+        [-0.68, 0.68, 0.30, 0.30], // SW shoulder crust chunk
+      ];
+      const rNorm = 0.24 + crustSlide * 0.56; // slides smoothly from crown (0.24) down slope to lower skirt (0.80)!
+      const yNorm = Math.sqrt(Math.max(0.09, 1.0 - rNorm * rNorm * 0.92));
+      const plateY = col.baseY + curH * yNorm + 0.025;
+      const plateThick = 0.095;
+      for (let pi = 0; pi < plateSpecs.length; pi++) {
+        const [dx, dz, wxK, wzK] = plateSpecs[pi];
+        const radial = Math.hypot(dx, dz);
+        const rn = Math.min(0.86, rNorm * (pi >= 4 ? 1.04 : 1.0));
+        const yn = Math.sqrt(Math.max(0.08, 1.0 - rn * rn * 0.92));
+        const px = col.x + (dx / radial) * R * rn;
+        const pz = col.z + (dz / radial) * R * rn;
+        const py = col.baseY + curH * yn + 0.02;
+        const hx = R * wxK * 0.72;
+        const hz = R * wzK * 0.72;
+        this.crustBatch.push(px, py, pz, hx, plateThick, hz, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
+      }
+      // Thick dark slag cap covering the dome top during early swell (crustSlide < 0.45): cracks into 2 parting halves as the dome pushes up!
+      if (crustSlide < 0.45) {
+        const splitU = crustSlide / 0.45;
+        const gap = splitU * R * 0.22;
+        const capW = R * 0.28 * (1 - splitU * 0.25);
+        const capD = R * 0.46 * (1 - splitU * 0.20);
+        const capY = col.baseY + curH + 0.03 - splitU * 0.08;
+        this.crustBatch.push(col.x - capW - gap, capY, col.z, capW, 0.085, capD, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
+        this.crustBatch.push(col.x + capW + gap, capY, col.z, capW, 0.085, capD, MC_COL.crustDark, MC_COL.crustMid, MC_COL.crustHot);
+      }
+      void plateY;
     }
 
     // 4) Broad viscous crust swells (dark slag crust slabs visibly heaving up & splitting apart along glowing stepped fissures!)

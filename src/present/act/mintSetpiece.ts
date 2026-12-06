@@ -222,56 +222,10 @@ function buildTorsoAndHand(): THREE.Group {
   bx(-26, 0, 16, -4, 1, 24, BZ.deep);
   bx(-25, 8, 17, -5, 9, 23, BZ.lit);
   bx(-25, 2, 23, -5, 4, 24, BZ.baked);
-  // Heavy flared bronze wrist bracer
+  // Heavy flared bronze wrist bracer (connects seamlessly to the separate articulated Giant Open Palm!)
   bx(-30, 0, 15, -26, 8, 25, BZ.dark);
   bx(-29, 9, 16, -27, 9, 24, BZ.trim);
   bx(-29, 2, 24, -27, 5, 25, BZ.bakedL);
-
-  // Giant Upward-Facing Open Palm (掌心朝上摊着, x = -47..-30, z = +14..+28, y = 0..5 => 2.16m × 1.80m flat palm at y = 0.60m!)
-  bx(-47, 0, 14, -30, 4, 28, BZ.body);
-  bx(-47, 0, 14, -30, 1, 28, BZ.deep);
-  // Raised heel-of-hand & thumb mound framing a slightly recessed dark palm center (reads unmistakably as an open upward palm!)
-  bx(-35, 5, 15, -30, 5, 27, BZ.lit);     // heel of palm
-  bx(-43, 5, 23, -33, 5, 28, BZ.lit);     // thenar thumb pad
-  bx(-47, 5, 14, -44, 5, 27, BZ.lit);     // knuckle ridge across base of 4 fingers
-  bx(-43, 4, 16, -36, 4, 23, BZ.dark);    // recessed palm hollow
-  bx(-42, 4, 19, -37, 4, 20, BZ.patina);  // palm crease shadow
-  bx(-47, 1, 27, -30, 3, 28, BZ.bakedL);  // fire-lit south edge of palm
-
-  // Five Distinct Separated Segmented Fingers (五根分开的手指，指节分段，掌心朝上微微勾起！)
-  // Thumb extending south-southeast (+Z) with 2 distinct phalanges + upward curved tip
-  bx(-37, 0, 29, -31, 4, 34, BZ.body);
-  bx(-36, 5, 29, -32, 5, 33, BZ.lit);
-  bx(-37, 3, 34, -31, 4, 34, BZ.deep);    // thumb knuckle crease
-  bx(-38, 1, 35, -32, 5, 39, BZ.body);
-  bx(-37, 6, 36, -33, 6, 39, BZ.bright);  // cupped thumb tip catching light
-  bx(-38, 1, 38, -32, 4, 39, BZ.bakedL);
-
-  // Four separated splayed fingers extending west (-X), 2-voxel open gap between every finger!
-  // Each finger: proximal phalanx -> knuckle groove -> middle phalanx -> knuckle groove -> upturned distal fingertip!
-  const fingers: ReadonlyArray<readonly [number, number, number]> = [
-    [25, 16, 6], // Index  (z = 25..27, length 16)
-    [20, 19, 7], // Middle (z = 20..22, length 19 — longest!)
-    [15, 17, 6], // Ring   (z = 15..17, length 17)
-    [10, 13, 5], // Pinky  (z = 10..12, length 13)
-  ];
-  for (const [fz, len, tipTop] of fingers) {
-    const p1 = -48 - Math.round(len * 0.38);
-    const p2 = -48 - Math.round(len * 0.72);
-    const p3 = -48 - len;
-    // Proximal phalanx
-    bx(p1, 0, fz, -48, 4, fz + 2, BZ.body);
-    bx(p1 + 1, 4, fz, -48, 4, fz + 2, BZ.lit);
-    bx(p1, 3, fz, p1, 4, fz + 2, BZ.deep); // 1st knuckle groove
-    // Middle phalanx (slightly cupped up)
-    bx(p2, 1, fz, p1 - 1, 5, fz + 2, BZ.body);
-    bx(p2 + 1, 5, fz, p1 - 1, 5, fz + 2, BZ.lit);
-    bx(p2, 4, fz, p2, 5, fz + 2, BZ.deep); // 2nd knuckle groove
-    // Distal phalanx + upturned fingertip catching highlight
-    bx(p3, 2, fz, p2 - 1, tipTop, fz + 2, BZ.body);
-    bx(p3, tipTop, fz, p2 - 1, tipTop, fz + 2, BZ.bright);
-    if (fz >= 24) bx(p3, 2, fz + 2, -48, 3, fz + 2, BZ.baked); // warm fire catch on southmost index finger
-  }
 
   // Heavy dark-slate stone chock blocks wedged cleanly under the fallen shoulders so the colossus sits grounded
   bx(14, 0, -17, 22, 3, -14, 0x2a3038);
@@ -280,6 +234,82 @@ function buildTorsoAndHand(): THREE.Group {
   const g = finishVox(w, 1.45);
   g.position.copy(BODY_POS);
   g.name = 'mintColossusBody';
+  return g;
+}
+
+/** Build the Colossus's separate Giant Upward-Facing Dark-Bronze Open Palm & 5 Cupped Articulated Fingers:
+ *  - Separated from torsoGroup so torso softening never sinks the palm into the stone floor;
+ *  - Crisp dark antique bronze silhouette (deep/dark/body + verdigris patina palm creases & knuckle joints) so it reads unmistakably as a monumental hand — NEVER glowing yellow steps;
+ *  - Warm molten-copper orange under-lighting strictly along the bottom underside (y=0..2);
+ *  - Supports a tactile physical landing dip when Liu Bai touches down in Beat 2! */
+function buildGiantPalm(): THREE.Group {
+  const w = new VoxWorld(COL_VOX, true);
+  const bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, glow = 0) => {
+    w.box(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), col, glow);
+  };
+
+  // 1) Broad Dark-Bronze Palm Base (x = -48..-30, z = +13..+28, flat landing deck at y = 0.60m = 5 voxels!)
+  bx(-48, 0, 13, -30, 4, 28, BZ.dark);
+  bx(-48, 0, 13, -30, 1, 28, BZ.deep);
+  // Warm molten-copper bounce strictly along the lower outer underside facing south/west molten trench!
+  bx(-48, 0, 27, -30, 2, 28, BZ.baked);
+  bx(-47, 0, 28, -31, 1, 28, BZ.bakedL);
+  bx(-48, 0, 14, -47, 2, 27, BZ.baked);
+  // Sculpted dark-bronze palm anatomy: raised heel, thumb mound (thenar), outer ulnar rim & recessed dark palm hollow!
+  bx(-35, 5, 14, -30, 5, 27, BZ.body);      // heel of palm
+  bx(-43, 5, 23, -33, 5, 28, BZ.body);      // thenar thumb pad
+  bx(-48, 5, 13, -44, 5, 27, BZ.body);      // knuckle mound across base of 4 fingers
+  bx(-47, 5, 13, -31, 5, 15, BZ.body);      // outer pinky-side palm ridge
+  bx(-44, 4, 16, -35, 4, 23, BZ.deep);      // deep dark recessed palm hollow (clear contrast against standing hero!)
+  bx(-43, 4, 19, -36, 4, 20, BZ.patina);    // oxidized verdigris palm lifeline crease
+  bx(-41, 4, 16, -40, 4, 22, BZ.patina);    // cross palm crease
+  bx(-34, 5, 16, -31, 5, 25, BZ.lit);       // subtle burnished bronze bevel on heel
+
+  // 2) Cupped Splayed Thumb extending South-Southeast (+Z = 29..41) — rises to y = 8 voxels (0.96m) so silhouette reads immediately!
+  bx(-37, 0, 29, -31, 4, 34, BZ.dark);
+  bx(-37, 0, 29, -31, 1, 34, BZ.baked);     // molten under-glow along underside
+  bx(-36, 5, 29, -32, 5, 33, BZ.body);
+  bx(-37, 4, 34, -31, 5, 34, BZ.deep);      // crisp thumb knuckle crease
+  bx(-38, 1, 35, -32, 6, 39, BZ.dark);
+  bx(-38, 1, 35, -32, 2, 39, BZ.bakedL);    // underlit bottom edge
+  bx(-37, 6, 35, -33, 7, 38, BZ.body);
+  bx(-38, 3, 39, -32, 8, 41, BZ.dark);      // upturned cupped thumb tip silhouette!
+  bx(-37, 8, 39, -33, 8, 41, BZ.lit);       // crisp bronze rim along upturned tip
+
+  // 3) Four Distinct Separated Cupped Fingers extending West (-X = -49..-70), 2-voxel open air gap between EVERY finger!
+  //    Each finger steps upward across 3 articulated phalanges (proximal -> middle -> high upturned fingertip y = 7..9 = 0.84..1.08m)
+  //    creating an unmistakable dark-bronze 5-fingered hand silhouette from EVERY camera angle!
+  const fingers: ReadonlyArray<readonly [number, number, number]> = [
+    [25, 18, 8], // Index  (z = 25..27, upturned to y=8)
+    [20, 21, 9], // Middle (z = 20..22, longest & highest cupped tip y=9!)
+    [15, 19, 8], // Ring   (z = 15..17, upturned to y=8)
+    [10, 14, 7], // Pinky  (z = 10..12, upturned to y=7)
+  ];
+  for (const [fz, len, tipTop] of fingers) {
+    const p1 = -49 - Math.round(len * 0.36);
+    const p2 = -49 - Math.round(len * 0.70);
+    const p3 = -49 - len;
+    // Proximal phalanx (y = 0..4, dark bronze + warm molten underside!)
+    bx(p1, 0, fz, -49, 4, fz + 2, BZ.dark);
+    bx(p1, 0, fz, -49, 1, fz + 2, BZ.baked);
+    bx(p1 + 1, 4, fz, -49, 4, fz + 2, BZ.body);
+    bx(p1, 3, fz, p1, 4, fz + 2, BZ.deep);       // 1st knuckle crease
+    bx(p1 + 1, 3, fz, p1 + 1, 4, fz + 2, BZ.patina);
+    // Middle phalanx (curls upward y = 1..6)
+    bx(p2, 1, fz, p1 - 1, 5, fz + 2, BZ.dark);
+    bx(p2, 1, fz, p1 - 1, 2, fz + 2, BZ.bakedL); // warm molten glow under curled finger!
+    bx(p2 + 1, 5, fz, p1 - 1, 6, fz + 2, BZ.body);
+    bx(p2, 4, fz, p2, 6, fz + 2, BZ.deep);       // 2nd knuckle crease
+    // Distal phalanx + proud upturned cupped fingertip (y = 2..tipTop)
+    bx(p3, 2, fz, p2 - 1, tipTop, fz + 2, BZ.dark);
+    bx(p3, 2, fz, p2 - 1, 3, fz + 2, BZ.bakedL); // warm fire catch under fingertip
+    bx(p3, tipTop, fz, p2 - 1, tipTop, fz + 2, BZ.lit); // subtle dark-bronze top bevel
+    if (fz >= 24) bx(p3, 1, fz + 2, -49, 3, fz + 2, BZ.baked); // warm fire bounce on south index flank
+  }
+
+  const g = finishVox(w, 1.35);
+  g.position.copy(BODY_POS);
+  g.name = 'mintColossusPalm';
   return g;
 }
 
@@ -776,6 +806,7 @@ const MINION_SAFE_SPOTS: ReadonlyArray<readonly [number, number]> = [
 export class MintSetpiece {
   private group = new THREE.Group();
   private torsoGroup: THREE.Group;
+  private palmGroup: THREE.Group;
   private headGroup: THREE.Group;
   private headChains: THREE.Mesh;
   private torsoChain: THREE.Mesh;
@@ -831,6 +862,7 @@ export class MintSetpiece {
     this.group.name = 'mintSetpiece';
     this.qte = host.uiLayer ? new SetpieceQteChain(host.uiLayer) : null;
     this.torsoGroup = buildTorsoAndHand();
+    this.palmGroup = buildGiantPalm();
     this.headGroup = buildColossusHead();
 
     // Orthogonal axis-aligned forged iron mooring chains (running straight along Z to north parapet & straight along X to east pier — zero staircase diagonals!)
@@ -861,7 +893,7 @@ export class MintSetpiece {
     });
     this.waistSurgeBatch.mesh.visible = false;
 
-    this.group.add(this.torsoGroup, this.headGroup, this.headChains, this.torsoChain, this.cutLight, this.waistSurgeBatch.mesh);
+    this.group.add(this.torsoGroup, this.palmGroup, this.headGroup, this.headChains, this.torsoChain, this.cutLight, this.waistSurgeBatch.mesh);
 
     // Phase-1 static cool-slate cover slabs over all `,` collapsible pits (1 draw call!) + pre-built 2-draw-call RingSlabCollapseField!
     const coll = host.sp.fixed?.collapsible ?? [];
@@ -1401,6 +1433,7 @@ export class MintSetpiece {
     this.chainRig.hideAll();
     this.host.setCopperState?.(0, 0);
     this.applyColossusSoftening(1.0);
+    this.palmGroup.position.copy(BODY_POS);
     setMintVistaCollapse(1.0);
     this.host.refreshNav();
     this.choreo.reset();
@@ -1476,12 +1509,22 @@ export class MintSetpiece {
       this.heroStagePos.y = HERO_DASH_END.y + (HERO_PALM_POS.y - HERO_DASH_END.y) * su + arc;
       this.heroStageYaw = Math.atan2(HERO_PALM_POS.x - HERO_DASH_END.x, HERO_PALM_POS.z - HERO_DASH_END.z);
     } else if (t < 7.45) {
-      this.heroStagePos.copy(HERO_PALM_POS);
+      // Tactile palm landing dip when Liu Bai touches down at t = 5.35s (-0.11m sink + damped elastic rebound over 0.48s!)
+      const sinceLand = t - 5.35;
+      let palmDip = 0;
+      if (sinceLand >= 0 && sinceLand < 0.52) {
+        const lu = sinceLand / 0.52;
+        palmDip = -0.11 * Math.sin(Math.min(1, lu * 2.2) * Math.PI * 0.5) * Math.exp(-lu * 4.2) * Math.cos(lu * Math.PI * 1.4);
+      }
+      this.palmGroup.position.set(BODY_POS.x, BODY_POS.y + palmDip, BODY_POS.z);
+      this.heroStagePos.set(HERO_PALM_POS.x, HERO_PALM_POS.y + palmDip, HERO_PALM_POS.z);
       this.heroStageYaw = Math.atan2(HEAD_START.x - HERO_PALM_POS.x, HEAD_START.z - HERO_PALM_POS.z);
     } else {
+      this.palmGroup.position.copy(BODY_POS);
       this.heroStagePos.copy(HERO_HOLD_POS);
       this.heroStageYaw = Math.atan2(this.bossStagePos.x - HERO_HOLD_POS.x, this.bossStagePos.z - HERO_HOLD_POS.z);
     }
+    if (t < 5.35) this.palmGroup.position.copy(BODY_POS);
 
     // 2) Yan Hu trajectory:
     //    0.00..3.80: East North Island (2.2, 0, -7.8) — Omen yue stomp, raises yue & roars across sinking slabs (8.2-8.8m from Hero!)
@@ -1822,15 +1865,15 @@ export class MintSetpiece {
         this.copperFx.spawnCrustSwell(-0.8, -0.22, 3.2, 3.6, 2.6, 2.4);
       }
 
-      // 4) Thick viscous molten copper columns (Beat 2 hero leap column at (-6.35, -9.85) + mid-pool surge!)
+      // 4) Broad concentric molten copper domes ("馒头形": base width >= 2.4x height, cracking/sliding crust, 4 heavy globs, sealing crater!)
       if (!this.col2Fired && t >= 3.15) {
         this.col2Fired = true;
-        this.copperFx.spawnColumn(-2.6, -5.8, { baseY: -0.32, maxH: 2.05, radius: 0.56, riseDur: 0.45, holdDur: 0.48, slumpDur: 0.55 });
+        this.copperFx.spawnColumn(-2.6, -5.6, { baseY: -0.34, maxH: 1.15, radius: 1.55, riseDur: 0.48, holdDur: 0.46, slumpDur: 0.58 });
       }
       if (!this.colBeat2Fired && t >= 4.22) {
         this.colBeat2Fired = true;
-        // Primary Beat 2 copper column erupting right ahead of Liu Bai as she leaps onto the Colossus's giant palm!
-        this.copperFx.spawnColumn(-6.35, -9.85, { baseY: -0.28, maxH: 2.25, radius: 0.60, riseDur: 0.42, holdDur: 0.62, slumpDur: 0.58 });
+        // Primary Beat 2 molten copper dome swelling right ahead of Liu Bai as she leaps onto the dark-bronze giant palm!
+        this.copperFx.spawnColumn(-6.35, -9.25, { baseY: -0.30, maxH: 1.25, radius: 1.58, riseDur: 0.44, holdDur: 0.50, slumpDur: 0.58 });
         cue('fire', 0.95);
         shake(0.28 * TUNE.shake);
       }
@@ -1869,11 +1912,12 @@ export class MintSetpiece {
         shake(0.18 * TUNE.shake);
       }
 
-      // 8) Upward-bouncing molten orange under-glow illuminating islands, colossus lower rim & both fighters' lower halves!
-      const ugX = t < 7.45 ? this.heroStagePos.x + 0.8 : (this.heroStagePos.x + this.bossStagePos.x) * 0.5;
-      const ugZ = t < 7.45 ? this.heroStagePos.z + 0.4 : (this.heroStagePos.z + this.bossStagePos.z) * 0.5;
-      const ugI = t > 10.65 ? 6.8 * (1 - smooth((t - 10.65) / 1.35)) : (3.6 + copperRise * 4.2);
-      this.copperFx.setUnderglow(ugX, 0.24, ugZ, ugI);
+      // 8) Upward-bouncing molten orange under-glow (positioned below deck/palm lip so bronze palm & fighters are genuinely underlit from below!)
+      const ugX = t < 7.45 ? this.heroStagePos.x + 0.9 : (this.heroStagePos.x + this.bossStagePos.x) * 0.5;
+      const ugZ = t < 7.45 ? this.heroStagePos.z + 1.4 : (this.heroStagePos.z + this.bossStagePos.z) * 0.5;
+      const ugY = t < 7.45 ? -0.10 : 0.16;
+      const ugI = t > 10.65 ? 6.4 * (1 - smooth((t - 10.65) / 1.35)) : (3.2 + copperRise * 3.6);
+      this.copperFx.setUnderglow(ugX, ugY, ugZ, ugI);
 
       // Step molten FX & dynamic forged iron chains on the shared setpiece clock!
       this.copperFx.update(simDt > 0 ? simDt : 0.001);
@@ -1921,9 +1965,10 @@ export class MintSetpiece {
 
   private demoElementActive = false;
 
-  /** QA helper for element.jpg: stage deterministic close-up moments of the molten copper system (0..3). */
+  /** QA helper for element.jpg: stage deterministic frozen close-up moments of the molten copper dome (0..3). */
   demoElementStage(stage: number) {
-    this.demoElementActive = true;
+    // Freeze the staged instant so screenshot wait frames don't drift past the mid-air glob fling!
+    this.demoElementActive = false;
     this.introActive = false;
     if (this.staticSlabs) this.staticSlabs.visible = false;
     this.ringSlabs?.hideAll();
@@ -1934,39 +1979,29 @@ export class MintSetpiece {
     this.chainRig.mesh.visible = false;
 
     if (stage === 0) {
-      // Stage 0: Whole-sheet rise + broad crust plates splitting open along glowing stepped fissures
-      this.host.setCopperState?.(0.88, 0.78);
-      this.copperFx.spawnCrustSwell(-1.2, -0.24, 0.0, 3.6, 2.8, 4.0);
-      this.copperFx.spawnCrustSwell(2.6, -0.24, -1.6, 3.2, 2.4, 4.0);
-      this.copperFx.setUnderglow(0.0, 0.45, 0.0, 7.5);
-      for (let i = 0; i < 36; i++) this.copperFx.update(1 / 30);
+      // Stage 0 (鼓起): Broad concentric molten dome bulging up with dark slag crust cap just beginning to part!
+      this.host.setCopperState?.(0.75, 0.35);
+      this.copperFx.spawnColumn(0.0, 0.0, { baseY: -0.26, maxH: 1.38, radius: 1.78, riseDur: 0.60, holdDur: 0.50, slumpDur: 0.65 });
+      this.copperFx.setUnderglow(0.0, 0.10, 1.4, 6.2);
+      for (let i = 0; i < 8; i++) this.copperFx.update(1 / 30);
     } else if (stage === 1) {
-      // Stage 1: Sculpted viscous molten column erupting & flinging heavy globs mid-air off its crown!
-      this.host.setCopperState?.(0.75, 0.55);
-      this.copperFx.spawnColumn(0.0, 0.0, { baseY: -0.26, maxH: 2.45, radius: 0.64, riseDur: 0.42, holdDur: 0.85, slumpDur: 0.65 });
-      this.copperFx.setUnderglow(0.0, 0.65, 1.2, 7.5);
+      // Stage 1 (裂皮): Dome nearing full height — chunky dark slag crust plates split apart & sliding flush down the concentric slope!
+      this.host.setCopperState?.(0.82, 0.65);
+      this.copperFx.spawnColumn(0.0, 0.0, { baseY: -0.26, maxH: 1.38, radius: 1.78, riseDur: 0.60, holdDur: 0.50, slumpDur: 0.65 });
+      this.copperFx.setUnderglow(0.0, 0.15, 1.4, 6.8);
       for (let i = 0; i < 16; i++) this.copperFx.update(1 / 30);
     } else if (stage === 2) {
-      // Stage 2: Heavy viscous globs caught mid-arc & smashing dark-lipped glowing craters into the dark-crust copper bath!
-      this.host.setCopperState?.(0.68, 0.48);
-      this.copperFx.spawnGlobSplash(V3(-1.3, -0.26, 0.2), { count: 7, speed: 2.4, up: 4.1, scale: 1.15, surfaceY: -0.26 });
-      this.copperFx.spawnGlobSplash(V3(1.4, -0.26, -0.4), { count: 6, speed: 2.2, up: 3.8, scale: 1.05, surfaceY: -0.26 });
-      this.copperFx.spawnCrater(0.1, -0.26, 0.9, 1.05, 1.8);
-      this.copperFx.setUnderglow(0.0, 0.45, 0.4, 7.2);
-      for (let i = 0; i < 5; i++) this.copperFx.update(1 / 30);
+      // Stage 2 (甩坨): Dome at crest with 4 large cohesive multi-cell heavy globs caught cleanly mid-arc!
+      this.host.setCopperState?.(0.85, 0.72);
+      this.copperFx.spawnColumn(0.0, 0.0, { baseY: -0.26, maxH: 1.38, radius: 1.78, riseDur: 0.60, holdDur: 0.50, slumpDur: 0.65 });
+      this.copperFx.setUnderglow(0.0, 0.20, 1.4, 7.2);
+      for (let i = 0; i < 25; i++) this.copperFx.update(1 / 30);
     } else {
-      // Stage 3: Red-hot snapping forged iron chains + softened colossus sawn waist molten surge!
-      this.host.setCopperState?.(0.65, 0.55);
-      this.applyColossusSoftening(1.0);
-      this.chainRig.mesh.visible = true;
-      this.chainRig.setTension(0.95, 0.92);
-      this.chainRig.snapAndWhip(V3(4.2, 1.95, -14.6), V3(-2.5, 1.75, -12.6));
-      this.chainRig.setWhipProgress(0.85);
-      this.copperFx.setUnderglow(-3.5, 0.65, -12.8, 8.0);
-      for (let i = 0; i < 10; i++) {
-        this.chainRig.update(1 / 30);
-        this.copperFx.update(1 / 30);
-      }
+      // Stage 3 (塌回): Dome collapsed back into the bath — wide stepped glowing crater visibly sealing inward from outer crust!
+      this.host.setCopperState?.(0.65, 0.45);
+      this.copperFx.spawnColumn(0.0, 0.0, { baseY: -0.26, maxH: 1.38, radius: 1.78, riseDur: 0.60, holdDur: 0.50, slumpDur: 0.65 });
+      this.copperFx.setUnderglow(0.0, 0.15, 1.4, 6.4);
+      for (let i = 0; i < 62; i++) this.copperFx.update(1 / 30);
     }
   }
 
