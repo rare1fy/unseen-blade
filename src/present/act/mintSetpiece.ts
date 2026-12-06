@@ -29,6 +29,7 @@ import {
 import type { BtnName } from './input';
 import { MoltenCopperSystem, ForgedIronChainRig, VoxelBoxBatch } from './elementFx';
 import { MintQteChoreo } from './mintQteChoreo';
+import { setMintVistaCollapse } from '../asm/luoyang/mint_vista';
 
 const COL_VOX = 0.12; // 12cm monumental Han bronze sculpture voxel: crisp facial steps, lamellar armor, and 5 articulated fingers
 const BODY_POS = new THREE.Vector3(-0.8, 0, -14.8);
@@ -804,6 +805,7 @@ export class MintSetpiece {
   private bouncesDone = 0;
   private headSettled = false;
   private climaxFired = false;
+  private vistaCueFired = false;
 
   // Cinematic orbiting camera & lens player
   private cineShot = new CineShotPlayer();
@@ -1205,7 +1207,9 @@ export class MintSetpiece {
     this.bouncesDone = 0;
     this.headSettled = false;
     this.climaxFired = false;
+    this.vistaCueFired = false;
     this.col2Fired = false;
+    setMintVistaCollapse(0);
     this.colBeat2Fired = false;
     this.swellFiredMask = 0;
     this.whipShattered = false;
@@ -1344,6 +1348,7 @@ export class MintSetpiece {
     this.chainRig.hideAll();
     this.host.setCopperState?.(0, 0);
     this.applyColossusSoftening(1.0);
+    setMintVistaCollapse(1.0);
     this.host.refreshNav();
     this.choreo.reset();
     this.host.setHeroScriptPose?.(null);
@@ -1771,6 +1776,15 @@ export class MintSetpiece {
       // 7) Giant bronze head close-pass roll (passes right between Liu Bai & lens at t = 7.42s -> settles at HEAD_END!)
       this.updateHeadRoll(t);
 
+      // 7.5) Distant Vista Event (~6.0s): Luoyang Nanggong Palace roof collapses into a rising spark pillar & the 4 fires link into one!
+      const vistaP = clamp01((t - 5.85) / 1.55);
+      setMintVistaCollapse(vistaP);
+      if (!this.vistaCueFired && t >= 6.00) {
+        this.vistaCueFired = true;
+        cue('boom', 0.55);
+        shake(0.18 * TUNE.shake);
+      }
+
       // 8) Upward-bouncing molten orange under-glow illuminating islands, colossus lower rim & both fighters' lower halves!
       const ugX = t < 7.45 ? this.heroStagePos.x + 0.8 : (this.heroStagePos.x + this.bossStagePos.x) * 0.5;
       const ugZ = t < 7.45 ? this.heroStagePos.z + 0.4 : (this.heroStagePos.z + this.bossStagePos.z) * 0.5;
@@ -1797,6 +1811,7 @@ export class MintSetpiece {
         this.chainRig.hideAll();
         this.host.setCopperState?.(0, 0);
         this.applyColossusSoftening(1.0);
+        setMintVistaCollapse(1.0);
         this.host.refreshNav();
         this.choreo.reset();
         this.host.setHeroScriptPose?.(null);
@@ -2045,6 +2060,7 @@ export class MintSetpiece {
     this.chainRig.dispose();
     this.waistSurgeBatch.dispose();
     this.host.setCopperState?.(0, 0);
+    setMintVistaCollapse(0);
     CINE_LENS.reset();
     this.host.setHeroScriptPose?.(null);
     this.headSolid.on = false;

@@ -159,3 +159,29 @@
 - `intro.webm`、`intro_sheet.jpg`（6 帧）、`shift.webm`、`shift_sheet.jpg`
 - `copper_swatch.png`（熔铜与体素火 2× 局部放大 + 三色阶实测 HEX/RGB/HSV 色值）
 - `V1_V2.jpg`（V1 与 V2 的 `p1_fight` / `p2_fight` 并排对照）
+
+---
+
+## 九、二阶段转场 V2（17a · 12 秒近景环绕 + 4 拍 QTE + 熔铜流体 + 南宫塌顶，2026-12-06）
+
+> 分支：`feat/art-sp-mint` · 沿用 `templeSetpiece.ts` 样板基础设施（`CineShotPlayer`、`CineLens`、`SetpieceQteChain`、`CineActing`、`elementFx.ts`），把铸钱场 3.85 s 俯瞰转场升级为 12.0 s 近景环绕动作演武；结束后四岛两梁与滚落巨首终态 `(3.45, 1.36, 10.2)` 与改前 100% 一致。
+
+### 1. 四步落地内容
+1. **12 s 时间轴与低机位近景环绕镜头（`mintSetpiece.ts`、`show.ts`）**：
+   - `CineShotPlayer` + `CineLens` 驱动 12.0 s 环绕运镜（前兆 `0–1.5s` → 塌陷与 QTE `1.5–9.0s` → Hero Hold `10.0–11.15s` → 回落战斗视角 `11.15–12.0s`），全程保持主角 50–65% 屏高，仅在 `t = 7.45s` 由贴镜滚过的巨首掩护一次无感知硬切。
+   - 新增 `__dh.mintQte` / `__dh.mintFreeze` / `__dh.mintSkip` / `__dh.mintElement` 调试接口，支持 Esc/手柄/屏幕长按跳过，且普通结束与跳过终态完全一致。
+2. **场内塌陷、熔铜流体与锻铁链（`elementFx.ts`、`molten.ts`、`puzzles.ts`、`mintSetpiece.ts`）**：
+   - 在 `elementFx.ts` 末尾新增可复用 `MoltenCopperSystem`（2 DrawCalls + 1 低位橙光点光源：高重力暗壳粘稠熔铜团、结痂回封坑、8 层台阶不规则熔铜柱、鼓包裂壳）与 `ForgedIronChainRig`（1 DrawCall：拉紧烧红铁链、崩断甩鞭、斩碎方铁环）。
+   - 用 2 DrawCalls 的 `RingSlabCollapseField` 替换原 60+ 独立塌陷石板，按由外向内沿机位环绕顺序亮缝→翘起→翻滚落池，同步驱动 `LiquidCopper.setSurfaceState` 整池升浪裂壳与十二金人躯干软化下垂。
+3. **4 拍高速 QTE 链与 `CineActing` 角色表演（`mintQteChoreo.ts`、`mintSetpiece.ts`）**：
+   - `SetpieceQteChain`（`seenKey: 'mint_collapse'`）：Beat 1 `2.60s` 闪避下沉石板 → Beat 2 `4.60s` 跨跃熔铜柱落上巨掌 → Beat 3 `6.60s` 斩断烧红甩链 → Beat 4 `8.15–8.80s` 蓄力松手接下阎虎大钺劈砍（4/4 全中触发开场破势 `POISE_BREAK_DUR`，失误每拍非致命 −6 HP）。
+   - 刘白与阎虎均由 `CineActing` 多阶段关键帧 + 世界空间链式丝带模拟驱动；Beat 2 空中 9 阶段逐帧演变无僵滞，阎虎大钺保持 `weapon.z = 0` 确保月牙刃口朝前劈落，实机斩击拖尾取自真实刀骨 `slashArc.bladeStep`。
+4. **北崖外远景大事件（`mint_vista.ts`）**：
+   - 约 `t = 6.0s` 触发 `setMintVistaCollapse(0 → 1)`：远景洛阳南宫大殿上层屋顶倾塌下坠，原地窜起金橙体素火星柱，中景四处大火连成一片，在 Hero Hold 中映衬刘白与阎虎对峙剪影。
+
+### 2. 性能与验收汇总（`%TEMP%\ub_art\v2\mint\run1\`）
+- **性能对比（1280×720，`px=1`）**：
+  - 改前：一阶段 `58 calls / 59,710 tris`，旧转场峰值 `133 calls / 70,940 tris`，二阶段 `70 calls / 72,982 tris`。
+  - 改后：转场峰值 **`81 calls / 75,592 tris`**（相对旧 P2 仅 **1.16× calls / 1.04× tris**，远低于 ≤1.4× 上限，且比旧转场峰值下降 **39% DrawCalls**）；二阶段稳态 **`68 calls / 62,498 tris`**；中画质 `44 calls / 57,922 tris`，低画质 `37 calls / 58,072 tris`（全三档 0 error / 0 badShaders，点光源 9 ≤ 12）。
+- **测试**：`npm run typecheck` 通过；`vitest` 10 个测试套件 **373 / 373 全部通过**。
+- **验收素材**：`shots.jpg`、`beat1.jpg`–`beat4.jpg`、`all.webm`、`all_slow.webm`、`miss.webm`、`before_after.jpg`、`p2_layout.jpg`、`element.jpg`、`temple_check.jpg`、`perf.json`、`auto.json`、`miss.json`。

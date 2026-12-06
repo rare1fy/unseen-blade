@@ -75,7 +75,7 @@ interface FireCube {
   sx: number; sy: number; sz: number;
   riseH: number; driftX: number; speed: number; phase: number;
   c0: number; c1: number;
-  kind: 'base' | 'mid' | 'tip' | 'cinder' | 'smoke';
+  kind: 'base' | 'mid' | 'tip' | 'cinder' | 'smoke' | 'nangong_spark' | 'link_fire';
 }
 
 /** Animated pure-voxel block-fire & slanting dark-gray voxel smoke batch (1 draw call, WebGL1-safe, 8–12 frame stepped beat, fog:false so fire stays pure orange-gold!). */
@@ -86,6 +86,15 @@ class VoxelCityFire {
   private readonly cubes: FireCube[];
   private t = 0;
   private lastBeat = -1;
+  private collapse = 0;
+
+  setCollapse(p: number) {
+    const next = Math.max(0, Math.min(1, p));
+    if (Math.abs(next - this.collapse) > 0.002) {
+      this.collapse = next;
+      this.write(Math.max(0, this.lastBeat) / 6.0);
+    }
+  }
 
   constructor(cubes: FireCube[]) {
     this.cubes = cubes;
@@ -163,6 +172,35 @@ class VoxelCityFire {
         wMul = stepU > 0.72 ? 0.6 : 1.0;
         hMul = wMul;
         bright = stepU < 0.55 ? 1 : 0;
+      } else if (q.kind === 'nangong_spark') {
+        // Towering spark pillar erupting from the collapsed Nanggong Main Hall roof (active once collapse > 0.02)!
+        if (this.collapse <= 0.02) {
+          wMul = 0; hMul = 0;
+        } else {
+          const u = ((time * q.speed * 0.62 + q.phase) % 1 + 1) % 1;
+          const stepU = Math.floor(u * 9) / 9;
+          const surge = Math.min(1, this.collapse * 1.35);
+          yOff = stepU * q.riseH * surge;
+          xOff = Math.sin(q.phase * 19 + stepU * 5.2) * q.driftX * (0.4 + stepU * 0.8);
+          const taper = 1.0 - stepU * 0.42;
+          wMul = taper * (0.75 + 0.55 * surge);
+          hMul = (0.85 + 0.45 * surge) * (1.0 - stepU * 0.30);
+          bright = stepU < 0.62 ? 1 : 0;
+        }
+      } else if (q.kind === 'link_fire') {
+        // Bridging fires connecting all 4 burning wards into one roaring sea of fire after Nanggong collapses!
+        if (this.collapse <= 0.05) {
+          wMul = 0; hMul = 0;
+        } else {
+          const grow = Math.min(1, (this.collapse - 0.05) / 0.72);
+          const u = ((time * q.speed * 0.55 + q.phase) % 1 + 1) % 1;
+          const stepU = Math.floor(u * 4) / 4;
+          yOff = stepU * q.riseH * grow;
+          xOff = Math.floor(stepU * 2) * (q.driftX * 0.3);
+          wMul = grow * (0.98 - stepU * 0.28);
+          hMul = grow * (0.95 - stepU * 0.24);
+          bright = stepU > 0.3 ? 1 : 0;
+        }
       } else {
         // Quantized upward voxel flame blocks (4 discrete vertical steps per cycle, getting smaller & sparser at the top!)
         const u = ((time * q.speed * 0.55 + q.phase) % 1 + 1) % 1;
@@ -420,28 +458,46 @@ export function buildMintVista(c: Ctx, seed: number) {
   // Crisp black Han imperial skyline silhouetted cleanly BELOW the top of the frame against the glowing dark-crimson sky!
   const farY = valleyY - 1.2;
   const silMain = 0x100f14, silTop = 0x18171e, silRim = 0x3c1c10;
-  const addSilhouetteTower = (cx: number, cz: number, hw: number, hd: number, baseH: number, tiers: Array<[number, number]>) => {
+  const nangongRoofBoxes: BoxRec[] = [];
+  const addRoofBox = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, topCol?: number) => {
+    nangongRoofBoxes.push({ x0: Math.min(x0, x1), y0: Math.min(y0, y1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), y1: Math.max(y0, y1), z1: Math.max(z0, z1), col, topCol });
+  };
+  const addSilhouetteTower = (
+    cx: number, cz: number, hw: number, hd: number, baseH: number, tiers: Array<[number, number]>,
+    detachFromTier = -1, pivotY = 0,
+  ) => {
     let y = farY;
     addS(cx - hw - 1.5, y, cz - hd - 1.2, cx + hw + 1.5, y + baseH, cz + hd + 1.2, silMain, silRim);
     y += baseH;
     let w = hw, d = hd;
     for (let i = 0; i < tiers.length; i++) {
       const [wallH, roofH] = tiers[i];
-      addS(cx - w, y, cz - d, cx + w, y + wallH, cz + d, silMain, silTop);
-      if (i === 0) addS(cx - w * 0.72, y + 0.3, cz + d, cx + w * 0.72, y + wallH * 0.4, cz + d + 0.25, silRim, silRim);
+      const detached = detachFromTier >= 0 && i >= detachFromTier;
+      const push = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, topCol?: number) => {
+        if (detached) addRoofBox(x0 - cx, y0 - pivotY, z0 - cz, x1 - cx, y1 - pivotY, z1 - cz, col, topCol);
+        else addS(x0, y0, z0, x1, y1, z1, col, topCol);
+      };
+      push(cx - w, y, cz - d, cx + w, y + wallH, cz + d, silMain, silTop);
+      if (i === 0) push(cx - w * 0.72, y + 0.3, cz + d, cx + w * 0.72, y + wallH * 0.4, cz + d + 0.25, silRim, silRim);
       y += wallH;
-      addS(cx - w - 2.8, y, cz - d - 1.8, cx + w + 2.8, y + roofH * 0.52, cz + d + 1.8, silMain, silTop);
-      addS(cx - w - 1.0, y + roofH * 0.52, cz - d - 0.7, cx + w + 1.0, y + roofH, cz + d + 0.7, silMain, silTop);
+      push(cx - w - 2.8, y, cz - d - 1.8, cx + w + 2.8, y + roofH * 0.52, cz + d + 1.8, silMain, silTop);
+      push(cx - w - 1.0, y + roofH * 0.52, cz - d - 0.7, cx + w + 1.0, y + roofH, cz + d + 0.7, silMain, silTop);
       y += roofH;
       w = Math.max(2.6, w * 0.72);
       d = Math.max(2.0, d * 0.75);
     }
-    addS(cx - w - 0.8, y, cz - 0.5, cx + w + 0.8, y + 0.7, cz + 0.5, silMain, silTop);
-    addS(cx - w - 0.8, y + 0.7, cz - 0.5, cx - w + 0.6, y + 1.7, cz + 0.5, silMain, silTop);
-    addS(cx + w - 0.6, y + 0.7, cz - 0.5, cx + w + 0.8, y + 1.7, cz + 0.5, silMain, silTop);
+    const pushTop = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number, topCol?: number) => {
+      if (detachFromTier >= 0) addRoofBox(x0 - cx, y0 - pivotY, z0 - cz, x1 - cx, y1 - pivotY, z1 - cz, col, topCol);
+      else addS(x0, y0, z0, x1, y1, z1, col, topCol);
+    };
+    pushTop(cx - w - 0.8, y, cz - 0.5, cx + w + 0.8, y + 0.7, cz + 0.5, silMain, silTop);
+    pushTop(cx - w - 0.8, y + 0.7, cz - 0.5, cx - w + 0.6, y + 1.7, cz + 0.5, silMain, silTop);
+    pushTop(cx + w - 0.6, y + 0.7, cz - 0.5, cx + w + 0.8, y + 1.7, cz + 0.5, silMain, silTop);
   };
 
-  addSilhouetteTower(0, -84, 13.5, 5.2, 4.6, [[3.4, 1.9], [2.8, 1.8], [2.2, 1.6]]);
+  // Nanggong Main Hall (x = 0, z = -84): upper two roof tiers detach & collapse into flames during the Phase-2 setpiece!
+  const nangongPivotY = farY + 4.6 + 3.4 + 1.9;
+  addSilhouetteTower(0, -84, 13.5, 5.2, 4.6, [[3.4, 1.9], [2.8, 1.8], [2.2, 1.6]], 1, nangongPivotY);
   addSilhouetteTower(-33, -78, 6.8, 4.4, 4.2, [[3.4, 1.8], [2.6, 1.6]]);
   addSilhouetteTower(33, -78, 6.8, 4.4, 4.2, [[3.4, 1.8], [2.6, 1.6]]);
   addS(-95, farY, -90, 95, farY + 6.4, -86, silMain, silTop);
@@ -451,10 +507,65 @@ export function buildMintVista(c: Ctx, seed: number) {
   addSilhouetteTower(-58, -84, 6.2, 4.2, 4.0, [[3.2, 1.7], [2.4, 1.5]]);
   addSilhouetteTower(58, -84, 6.2, 4.2, 4.0, [[3.2, 1.7], [2.4, 1.5]]);
 
+  // Post-collapse Nanggong spark pillar (rising fiery core + golden ember column from x = 0, z = -84)
+  for (let k = 0; k < 24; k++) {
+    const r0 = hash(seed, k * 13 + 7, 101);
+    const r1 = hash(seed, k * 19 + 3, 137);
+    const isCore = k < 8;
+    fireCubes.push({
+      x: (r0 - 0.5) * (isCore ? 5.2 : 9.6),
+      y: farY + 7.2 + (isCore ? 0 : r1 * 3.0),
+      z: -83.0 + (r1 - 0.5) * 3.5,
+      sx: isCore ? 2.4 + r0 * 1.4 : 0.95 + r0 * 0.75,
+      sy: isCore ? 2.6 + r1 * 1.4 : 1.05 + r1 * 0.85,
+      sz: isCore ? 2.0 : 0.95,
+      riseH: isCore ? 12.5 + r0 * 5.0 : 24.0 + r1 * 12.0,
+      driftX: isCore ? 1.8 : 4.2,
+      speed: isCore ? 1.5 + r0 * 0.5 : 1.2 + r1 * 0.7,
+      phase: k / 24 + r0 * 0.15,
+      c0: isCore ? 0xe8640c : 0xffaa1c,
+      c1: isCore ? 0xffa820 : 0xffe460,
+      kind: 'nangong_spark',
+    });
+  }
+  // Bridging fires linking the 4 separate blazes into one continuous roaring sea of fire across Luoyang!
+  const LINK_SITES: ReadonlyArray<readonly [number, number, number, number]> = [
+    [-12.2, valleyY + 4.8, -39.5, 1.45],
+    [3.2,   valleyY + 5.0, -41.5, 1.65],
+    [19.5,  valleyY + 5.0, -45.0, 1.50],
+    [-25.5, valleyY + 4.6, -42.0, 1.35],
+    [-1.0,  valleyY + 5.4, -56.0, 1.80],
+    [9.5,   valleyY + 5.2, -54.0, 1.65],
+    [-14.5, valleyY + 5.2, -55.0, 1.55],
+  ];
+  for (let li = 0; li < LINK_SITES.length; li++) {
+    const [lx, ly, lz, lsc] = LINK_SITES[li];
+    for (let k = 0; k < 4; k++) {
+      const r0 = hash(seed, li * 29 + k, 211);
+      const r1 = hash(seed, li * 37 + k, 223);
+      const u = 0.85 * lsc;
+      fireCubes.push({
+        x: lx + (k - 1.5) * 1.45 * lsc,
+        y: ly + (k % 2) * 0.75 * lsc,
+        z: lz + (r0 - 0.5) * 2.2,
+        sx: u * (k < 2 ? 1.55 : 0.95),
+        sy: u * (k < 2 ? 1.35 : 0.95),
+        sz: u * 1.35,
+        riseH: u * (k < 2 ? 1.85 : 2.65),
+        driftX: u * 0.9,
+        speed: 1.55 + r1 * 0.55,
+        phase: r0 + k * 0.22,
+        c0: k < 2 ? 0xdc5e08 : 0xff9e18,
+        c1: k < 2 ? 0xff8c12 : 0xffd844,
+        kind: 'link_fire',
+      });
+    }
+  }
+
   // Restrained distant orange-amber horizon rim behind the mid wards (backlights silhouettes cleanly)
   addG(-88, farY + 0.2, -74.2, 88, farY + 2.8, -72.6, 0x9c3c08, 0xc8520a);
 
-  // ================================================================== Build & Attach (ONLY 3 lightweight meshes!)
+  // ================================================================== Build & Attach (4 lightweight meshes!)
   const staticGeo = packBoxes(staticBoxes, true);
   const staticMesh = new THREE.Mesh(staticGeo, new THREE.MeshLambertMaterial({ vertexColors: true, fog: true }));
   staticMesh.name = 'mintVistaCity';
@@ -462,6 +573,15 @@ export function buildMintVista(c: Ctx, seed: number) {
   staticMesh.receiveShadow = false;
   staticMesh.frustumCulled = false;
   c.add(staticMesh);
+
+  const roofGeo = packBoxes(nangongRoofBoxes, true);
+  const nangongRoof = new THREE.Mesh(roofGeo, new THREE.MeshLambertMaterial({ vertexColors: true, fog: true }));
+  nangongRoof.name = 'mintVistaNangongRoof';
+  nangongRoof.position.set(0, nangongPivotY, -84);
+  nangongRoof.castShadow = false;
+  nangongRoof.receiveShadow = false;
+  nangongRoof.frustumCulled = false;
+  c.add(nangongRoof);
 
   const glowGeo = packBoxes(glowBoxes, false);
   const glowMesh = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }));
@@ -472,4 +592,24 @@ export function buildMintVista(c: Ctx, seed: number) {
   const cityFire = new VoxelCityFire(fireCubes);
   c.add(cityFire.mesh);
   onUpdate((dt) => cityFire.update(dt));
+
+  activeVista = {
+    nangongRoof,
+    pivotY: nangongPivotY,
+    cityFire,
+  };
+}
+
+let activeVista: { nangongRoof: THREE.Mesh; pivotY: number; cityFire: VoxelCityFire } | null = null;
+
+/** Drive the Phase-2 mid-setpiece distant Luoyang Nanggong Palace roof collapse (0 = intact, 1 = roof fallen + spark pillar + linked fires). */
+export function setMintVistaCollapse(progress: number) {
+  if (!activeVista) return;
+  const p = Math.max(0, Math.min(1, progress));
+  const e = p * p * (3 - 2 * p);
+  const drop = p * p * 8.6;
+  activeVista.nangongRoof.position.set(e * 1.4, activeVista.pivotY - drop, -84 + e * 0.9);
+  activeVista.nangongRoof.rotation.set(e * 0.22, e * 0.06, -e * 0.24);
+  activeVista.nangongRoof.visible = p < 0.995;
+  activeVista.cityFire.setCollapse(p);
 }
