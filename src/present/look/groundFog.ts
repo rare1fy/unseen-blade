@@ -282,18 +282,29 @@ void evalSingleVol(
 
   vec2 rel = p.xz - volC;
   float sdRaw = sdRoundRect(rel, volHs, cornerR);
+  // Strict outer containment: soft feather NEVER exceeds min(1.48m, edgeW + 0.12m) outside mistBounds
+  float maxOut = min(1.48, edgeW + 0.12);
+  if (sdRaw >= maxOut) return;
+  float hardEnv = 1.0 - smoothstep(maxOut * 0.56, maxOut, sdRaw);
+
   vec2 warpVec = vec2(
-    (nMain.a - 0.5) * 1.45 + (nMain.r - 0.5) * 0.65,
-    (nMain.r - 0.5) * 1.35 - (nMain.g - 0.5) * 0.65
+    (nMain.a - 0.5) * 1.05 + (nMain.r - 0.5) * 0.42,
+    (nMain.r - 0.5) * 1.00 - (nMain.g - 0.5) * 0.42
   );
-  float tendril = (nMain.b - 0.48) * 0.90;
-  float sdW = sdRoundRect(rel + warpVec + flow * tendril, volHs + vec2(0.15), cornerR);
-  float sd = min(sdW, sdRaw + 0.20);
+  float tendril = (nMain.b - 0.50) * 0.55;
+  float sdW = sdRoundRect(rel + warpVec + flow * tendril, volHs, cornerR);
+  float sd = mix(sdRaw, sdW, 0.72);
 
   float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
   float sdAdj = sd + dissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
 
-  float innerFade = 1.0 - smoothstep(-0.35, edgeW, sdAdj);
+  // 3.0m gradient at road mouth (-inW inside -> +outW outside), narrower inward ramp on narrow lateral flanks
+  float mouthMask = smoothstep(0.35, -0.35, dot(rel / max(length(rel), 0.01), flow));
+  float flankInW = min(1.65, min(volHs.x, volHs.y) * 0.44);
+  float inW = mix(flankInW, 1.65, mouthMask);
+  float outW = min(edgeW, 1.38);
+
+  float innerFade = (1.0 - smoothstep(-inW, outW, sdAdj)) * hardEnv;
   if (innerFade <= 0.002) return;
 
   // Soft edge feathering without choppy cloud carving
@@ -310,16 +321,17 @@ void evalSingleVol(
     wispPuff = mix(nMain.g, nW.g, 0.45);
   }
 
-  float edgeBand = smoothstep(0.92, 0.10, innerFade);
-  float wispCarve = mix(1.0, smoothstep(0.12, 0.86, wispPuff * 0.55 + wispDetail * 0.45 + innerFade * 0.44), edgeBand * 0.65);
-  float horiz = innerFade * wispCarve;
+  float edgeBand = smoothstep(0.88, 0.08, innerFade);
+  float wispCarve = mix(1.0, smoothstep(0.14, 0.86, wispPuff * 0.55 + wispDetail * 0.45 + innerFade * 0.42), edgeBand * 0.55);
+  // Power curve counters Beer-Lambert saturation so dense core stays strictly inside mistBounds while outer 1.35m stays airy
+  float horiz = pow(innerFade, 2.35) * wispCarve;
   if (horiz <= 0.002) return;
 
   // Flat, calm, low top surface with gentle undulation (+-0.16m) and clean 1.0m vertical fade-out
   float baseH = uVolMin.w + uVolParam.z * smoothstep(0.32, 0.94, alongFrac);
   float swell = (nMain.r * 0.65 + wispPuff * 0.35) - 0.5;
-  float edgeHeightTaper = mix(0.42, 1.0, smoothstep(0.0, 0.55, innerFade));
-  float localH = baseH * edgeHeightTaper * (1.0 - dissolve * 0.50) + swell * 0.34;
+  float edgeHeightTaper = mix(0.30, 1.0, smoothstep(0.0, 0.68, innerFade));
+  float localH = baseH * edgeHeightTaper * (1.0 - dissolve * 0.50) + swell * 0.30;
   if (yRel > localH) return;
 
   float fadeStart = max(0.15, localH - 1.0);
@@ -327,17 +339,17 @@ void evalSingleVol(
   float hNorm = clamp(yRel / max(0.35, localH), 0.0, 1.0);
   // Uniform dense misty air with subtle density breathing (no carved cumulus holes)
   float airBreath = 0.88 + 0.24 * (nMain.r * 0.62 + wispPuff * 0.38);
-  float coreBoost = 1.0 + 0.80 * smoothstep(0.45, 0.92, innerFade) * (1.0 - smoothstep(0.55, 0.95, hNorm));
+  float coreBoost = 1.0 + 1.05 * smoothstep(0.45, 0.90, innerFade) * (1.0 - smoothstep(0.55, 0.95, hNorm));
   float dissolveThin = (1.0 - dissolve) * (1.0 - smoothstep(0.22, 0.95, dissolve + (0.5 - swell) * 0.42));
 
   float d = uVolParam.x * horiz * vertMask * airBreath * coreBoost * dissolveThin;
 
-  // Gentle hero foot parting near fog edge
-  if (!fastShadow && uHeroOn > 0.5 && d > 0.001 && p.y < 2.05) {
-    float yH = 1.0 - smoothstep(0.45, 1.95, p.y);
-    float partNow = (1.0 - smoothstep(0.45, 2.05, length(p.xz - uHeroPos.xz))) * yH;
-    float partWake = (1.0 - smoothstep(0.35, 1.55, length(p.xz - uHeroWake.xz))) * yH * 0.62;
-    d *= (1.0 - clamp(max(partNow, partWake), 0.0, 0.94));
+  // Gentle hero foot parting near fog edge (keeps fog on hero <= 15% anywhere walkable)
+  if (!fastShadow && uHeroOn > 0.5 && d > 0.001 && p.y < 2.25) {
+    float yH = 1.0 - smoothstep(0.65, 2.15, p.y);
+    float partNow = (1.0 - smoothstep(0.55, 2.25, length(p.xz - uHeroPos.xz))) * yH;
+    float partWake = (1.0 - smoothstep(0.40, 1.65, length(p.xz - uHeroWake.xz))) * yH * 0.62;
+    d *= (1.0 - clamp(max(partNow, partWake), 0.0, 0.96));
   }
 
   outDens = d;
@@ -362,9 +374,9 @@ void main() {
     sceneT = length(vp.xyz / vp.w);
   }
 
-  float pad = uVolMax.w + 2.2;
+  float pad = min(1.62, uVolMax.w + 0.25);
   vec3 bmin = vec3(uVolMin.x - pad, uVolMin.y - 0.25, uVolMin.z - pad);
-  vec3 bmax = vec3(uVolMax.x + pad, uVolMax.y + 1.4, uVolMax.z + pad);
+  vec3 bmax = vec3(uVolMax.x + pad, uVolMax.y + 0.55, uVolMax.z + pad);
   vec2 h = rayBox(uCamPos, invRd, bmin, bmax);
   float tStart = max(h.x, 0.15);
   float tEnd = min(h.y, sceneT);
@@ -372,7 +384,7 @@ void main() {
 
   vec2 volC = 0.5 * (uVolMin.xz + uVolMax.xz);
   vec2 volHs = 0.5 * (uVolMax.xz - uVolMin.xz);
-  float cornerR = min(min(volHs.x, volHs.y) * 0.65, 2.2);
+  float cornerR = min(min(volHs.x, volHs.y) * 0.50, 1.6);
   float alongLen = max(abs(uVolFlow.x) * volHs.x + abs(uVolFlow.y) * volHs.y, 1.0);
   vec2 flowOff = uVolFlow.xy * (uTime * uVolFlow.z + uVolParam.y * uVolParam.y * 7.5);
 
@@ -632,43 +644,53 @@ void main() {
 
   vec2 c = vBox.xy;
   vec2 hs = vBox.zw;
-  float edgeW = max(1.4, vMeta.x);
+  float edgeW = max(1.0, vMeta.x);
   float seed = vMeta.y;
   float layerF = vMeta.z;
   vec2 flow = vFlow.xy;
   float drift = uTime * vFlow.z + vDissolve * vDissolve * 7.5;
   vec2 pDrift = vWorld.xz - flow * drift;
 
-  float n1 = fbFbm(pDrift * 0.22 + vec2(seed * 1.3, -seed * 0.9));
-  float n2 = fbFbm((vWorld.xz - flow * drift * 1.55) * 0.42 + vec2(-seed * 2.1, seed * 1.7));
-
-  vec2 warp = vec2((n1 - 0.5) * 2.6 + (n2 - 0.5) * 1.1, (n2 - 0.5) * 2.6 - (n1 - 0.5) * 1.1);
   vec2 rel = vWorld.xz - c;
-  float cornerR = min(min(hs.x, hs.y) * 0.65, 2.2);
+  float cornerR = min(min(hs.x, hs.y) * 0.50, 1.6);
   float sdRaw = fbSdRoundRect(rel, hs, cornerR);
-  float sdW = fbSdRoundRect(rel + warp + flow * (n2 - 0.42) * 1.6, hs + vec2(0.55), cornerR);
-  float sd = min(sdW, sdRaw + 0.35);
+  float maxOut = min(1.48, edgeW + 0.12);
+  if (sdRaw >= maxOut) discard;
+  float hardEnv = 1.0 - smoothstep(maxOut * 0.56, maxOut, sdRaw);
+
+  float n1 = fbFbm(pDrift * 0.16 + vec2(seed * 1.3, -seed * 0.9));
+  float n2 = fbFbm((vWorld.xz - flow * drift * 1.35) * 0.30 + vec2(-seed * 2.1, seed * 1.7));
+
+  vec2 warp = vec2((n1 - 0.5) * 1.05 + (n2 - 0.5) * 0.45, (n2 - 0.5) * 1.05 - (n1 - 0.5) * 0.45);
+  float sdW = fbSdRoundRect(rel + warp + flow * (n2 - 0.50) * 0.55, hs, cornerR);
+  float sd = mix(sdRaw, sdW, 0.72);
 
   float alongLen = max(abs(flow.x) * hs.x + abs(flow.y) * hs.y, 1.0);
   float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
   float sdAdj = sd + vDissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
 
-  float inner = 1.0 - smoothstep(-0.35, edgeW, sdAdj);
+  float mouthMask = smoothstep(0.35, -0.35, dot(rel / max(length(rel), 0.01), flow));
+  float flankInW = min(1.65, min(hs.x, hs.y) * 0.44);
+  float inW = mix(flankInW, 1.65, mouthMask);
+  float outW = min(edgeW, 1.38);
+
+  float inner = (1.0 - smoothstep(-inW, outW, sdAdj)) * hardEnv;
   if (inner <= 0.004) discard;
 
-  float edgeBand = smoothstep(0.90, 0.14, inner);
-  float wisp = mix(1.0, smoothstep(0.20, 0.84, n1 * 0.58 + n2 * 0.42 + inner * 0.34), edgeBand);
-  float disThin = (1.0 - vDissolve) * (1.0 - smoothstep(0.22, 0.95, vDissolve + (1.0 - n1) * 0.48));
+  float edgeBand = smoothstep(0.88, 0.08, inner);
+  float wisp = mix(1.0, smoothstep(0.14, 0.86, n1 * 0.58 + n2 * 0.42 + inner * 0.42), edgeBand * 0.55);
+  float disThin = (1.0 - vDissolve) * (1.0 - smoothstep(0.22, 0.95, vDissolve + (1.0 - n1) * 0.42));
 
-  float coreFill = smoothstep(0.32, 0.78, inner);
-  float alpha = inner * wisp * disThin * mix(mix(0.88, 1.0, coreFill), mix(0.76, 0.98, coreFill), layerF) * (0.86 + 0.24 * n1);
+  float shaped = pow(inner, 1.75);
+  float coreFill = smoothstep(0.35, 0.80, inner);
+  float alpha = shaped * wisp * disThin * mix(mix(0.84, 1.0, coreFill), mix(0.68, 0.96, coreFill), layerF) * (0.90 + 0.16 * n1);
 
   // Hero foot parting near mist edge
-  if (uHeroOn > 0.5 && vWorld.y < 2.05) {
-    float yH = 1.0 - smoothstep(0.45, 1.95, vWorld.y);
-    float pNow = (1.0 - smoothstep(0.45, 2.05, length(vWorld.xz - uHeroPos.xz))) * yH;
-    float pWake = (1.0 - smoothstep(0.35, 1.55, length(vWorld.xz - uHeroWake.xz))) * yH * 0.62;
-    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.94));
+  if (uHeroOn > 0.5 && vWorld.y < 2.25) {
+    float yH = 1.0 - smoothstep(0.65, 2.15, vWorld.y);
+    float pNow = (1.0 - smoothstep(0.55, 2.25, length(vWorld.xz - uHeroPos.xz))) * yH;
+    float pWake = (1.0 - smoothstep(0.40, 1.65, length(vWorld.xz - uHeroWake.xz))) * yH * 0.62;
+    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.96));
   }
 
 #ifdef USE_DEPTH_FADE
@@ -717,6 +739,7 @@ void main() {
 
 const FB_PUFF_VS = `
 attribute vec2 aCorner;  // (-1,-1)..(1,1)
+attribute vec4 aBox;     // cx, cz, hx, hz (for strict mistBounds outer containment)
 attribute vec4 aPuff;    // radiusX, radiusY, cycleOff, heightFrac
 attribute vec4 aFlow;    // flowX, flowZ, flowSpeed, travelLen
 attribute vec4 aMeta;    // seed, albedoScale, opacity, volIdx
@@ -728,6 +751,7 @@ uniform vec3 uCamRight;
 uniform vec3 uCamUp;
 
 varying vec2 vCorner;
+varying vec4 vBox;
 varying vec3 vWorld;
 varying float vFade;
 varying float vHeightFrac;
@@ -763,6 +787,7 @@ void main() {
   vec4 cp = projectionMatrix * vp;
 
   vCorner = aCorner;
+  vBox = aBox;
   vWorld = worldPos;
   vFade = aMeta.z * cycleFade * (1.0 - dis);
   vHeightFrac = aPuff.w;
@@ -799,6 +824,7 @@ uniform vec3 uHeroWake;
 uniform float uHeroOn;
 
 varying vec2 vCorner;
+varying vec4 vBox;
 varying vec3 vWorld;
 varying float vFade;
 varying float vHeightFrac;
@@ -824,19 +850,26 @@ void main() {
   float r2 = dot(vCorner, vCorner);
   if (r2 >= 1.0) discard;
 
-  // Smooth organic cloud-puff silhouette: radial Hermite x 2-octave scrolling fBM (ZERO circles, ZERO dithering)
-  vec2 np = vCorner * 1.45 + vec2(vSeed * 2.3 + uTime * 0.06, -vSeed * 1.7 - uTime * 0.04);
+  // Strict outer mistBounds containment on fallback puffs too (never spills > 1.45m!)
+  vec2 pRel = vWorld.xz - vBox.xy;
+  float pCornerR = min(min(vBox.z, vBox.w) * 0.50, 1.6);
+  float pSd = fbSdRoundRect(pRel, vBox.zw, pCornerR);
+  if (pSd >= 1.45) discard;
+  float pEnv = 1.0 - smoothstep(0.15, 1.45, pSd);
+
+  // Smooth organic airy mist silhouette (ZERO circles, ZERO dithering)
+  vec2 np = vCorner * 1.35 + vec2(vSeed * 2.3 + uTime * 0.03, -vSeed * 1.7 - uTime * 0.02);
   float n = fbFbm(np);
-  float radial = pow(clamp(1.0 - r2, 0.0, 1.0), 1.35);
-  float puff = radial * smoothstep(0.12, 0.82, n * 0.78 + radial * 0.55);
-  float alpha = puff * vFade;
+  float radial = pow(clamp(1.0 - r2, 0.0, 1.0), 1.45);
+  float puff = radial * smoothstep(0.10, 0.84, n * 0.60 + radial * 0.65);
+  float alpha = puff * vFade * pEnv;
 
   // Gentle hero foot parting
-  if (uHeroOn > 0.5 && vWorld.y < 2.05) {
-    float yH = 1.0 - smoothstep(0.45, 1.95, vWorld.y);
-    float pNow = (1.0 - smoothstep(0.45, 2.05, length(vWorld.xz - uHeroPos.xz))) * yH;
-    float pWake = (1.0 - smoothstep(0.35, 1.55, length(vWorld.xz - uHeroWake.xz))) * yH * 0.62;
-    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.94));
+  if (uHeroOn > 0.5 && vWorld.y < 2.25) {
+    float yH = 1.0 - smoothstep(0.65, 2.15, vWorld.y);
+    float pNow = (1.0 - smoothstep(0.55, 2.25, length(vWorld.xz - uHeroPos.xz))) * yH;
+    float pWake = (1.0 - smoothstep(0.40, 1.65, length(vWorld.xz - uHeroWake.xz))) * yH * 0.62;
+    alpha *= (1.0 - clamp(max(pNow, pWake), 0.0, 0.96));
   }
 
 #ifdef USE_DEPTH_FADE
@@ -1078,6 +1111,12 @@ export class GroundFogSystem {
       if (v.enabled && !v.disposed && v.dissolve < 0.999) n++;
     }
     return n;
+  }
+
+  /** Expose the last rendered offscreen fog target for automated coverage/luminance verification (read-only). */
+  debugLastRT(): THREE.WebGLRenderTarget | null {
+    const useHigh = CAPS.gl2 && (QUALITY.tier === 'high' || QUALITY.tier === 'ultra');
+    return useHigh ? this.smoothRT : this.fbRT;
   }
 
   private ensureHighPass(renderer: THREE.WebGLRenderer) {
@@ -1490,7 +1529,7 @@ export class GroundFogSystem {
       const cz = (v.z0 + v.z1) * 0.5;
       const hx = (v.x1 - v.x0) * 0.5;
       const hz = (v.z1 - v.z0) * 0.5;
-      const pad = v.edgeWidth + 1.8;
+      const pad = Math.min(1.55, v.edgeWidth + 0.2);
       const x0 = v.x0 - pad, x1 = v.x1 + pad;
       const z0 = v.z0 - pad, z1 = v.z1 + pad;
       const alongLen = Math.max(Math.abs(v.flowX) * hx + Math.abs(v.flowZ) * hz, 1.0);
@@ -1535,10 +1574,11 @@ export class GroundFogSystem {
     blanketGeo.setAttribute('aTint', new THREE.Float32BufferAttribute(bTint, 4));
     blanketGeo.setIndex(bIdx);
 
-    // 2. Build merged overlapping large soft billowing fog puff billboards (14/vol on Mid, 9/vol on Low)
-    const puffPerVol = tierTag === 'low' ? 9 : 14;
+    // 2. Build merged overlapping calm low-profile mist puffs strictly inside mistBounds (12/vol on Mid, 8/vol on Low)
+    const puffPerVol = tierTag === 'low' ? 8 : 12;
     const pPos: number[] = [];
     const pCorner: number[] = [];
+    const pBox: number[] = [];
     const pPuff: number[] = [];
     const pFlow: number[] = [];
     const pMeta: number[] = [];
@@ -1551,41 +1591,44 @@ export class GroundFogSystem {
       const v = active[vi];
       const cx = (v.x0 + v.x1) * 0.5;
       const cz = (v.z0 + v.z1) * 0.5;
+      const hx = (v.x1 - v.x0) * 0.5;
+      const hz = (v.z1 - v.z0) * 0.5;
       const w = v.x1 - v.x0;
       const d = v.z1 - v.z0;
-      const alongSpan = Math.max(2.6, Math.abs(v.flowX) * w + Math.abs(v.flowZ) * d);
+      const alongSpan = Math.max(2.4, Math.abs(v.flowX) * w + Math.abs(v.flowZ) * d);
       const perpX = -v.flowZ, perpZ = v.flowX;
-      const perpSpan = Math.max(2.4, Math.abs(perpX) * w + Math.abs(perpZ) * d);
+      const perpSpan = Math.max(2.2, Math.abs(perpX) * w + Math.abs(perpZ) * d);
 
       for (let pi = 0; pi < puffPerVol; pi++) {
         const s0 = hash3(pi, vi, 1, Math.round(v.seed * 13));
         const s1 = hash3(pi, vi, 2, Math.round(v.seed * 13));
         const s2 = hash3(pi, vi, 3, Math.round(v.seed * 13));
         const s3 = hash3(pi, vi, 4, Math.round(v.seed * 13));
-        const isEdge = pi >= Math.floor(puffPerVol * 0.65);
+        const isEdge = pi >= Math.floor(puffPerVol * 0.72);
 
-        // Spread evenly across volume footprint so dense core covers all landmarks and soft puffs trail over edges
+        // Keep puffs inside mistBounds interior so outer boundary stays strictly clean
         const uAlong = (pi + 0.5) / puffPerVol - 0.5;
-        const uPerp = (s0 - 0.5) * (isEdge ? 1.15 : 0.78);
-        const px = cx + v.flowX * uAlong * alongSpan * 0.65 + perpX * uPerp * perpSpan;
-        const pz = cz + v.flowZ * uAlong * alongSpan * 0.65 + perpZ * uPerp * perpSpan;
+        const uPerp = (s0 - 0.5) * (isEdge ? 0.70 : 0.58);
+        const px = cx + v.flowX * uAlong * alongSpan * 0.58 + perpX * uPerp * perpSpan;
+        const pz = cz + v.flowZ * uAlong * alongSpan * 0.58 + perpZ * uPerp * perpSpan;
         const alongFrac = Math.max(0, Math.min(1, uAlong + 0.5));
-        const localTop = v.height + v.slopeHeight * alongFrac;
-        const hFrac = isEdge ? (0.24 + s1 * 0.36) : (0.52 + s1 * 0.40);
+        const localTop = v.height + v.slopeHeight * Math.max(0, (alongFrac - 0.32) / 0.62);
+        const hFrac = isEdge ? (0.28 + s1 * 0.25) : (0.42 + s1 * 0.30);
         const py = v.yBase + localTop * hFrac;
 
-        const baseRad = Math.max(2.9, Math.min(5.2, Math.sqrt((w * d) / puffPerVol) * (tierTag === 'low' ? 1.85 : 1.62)));
-        const radX = baseRad * (0.88 + s2 * 0.46);
-        const radY = Math.min(radX * 0.80, Math.max(1.85, localTop * (isEdge ? 0.48 : 0.70)));
-        const opacity = isEdge ? (0.50 + s3 * 0.18) : (0.84 + s3 * 0.14);
-        const travel = Math.min(alongSpan * 0.65, 5.5);
+        const baseRad = Math.max(2.1, Math.min(3.4, Math.sqrt((w * d) / puffPerVol) * (tierTag === 'low' ? 1.45 : 1.28)));
+        const radX = baseRad * (0.85 + s2 * 0.32);
+        const radY = Math.min(radX * 0.55, Math.max(1.05, localTop * (isEdge ? 0.32 : 0.44)));
+        const opacity = isEdge ? (0.34 + s3 * 0.14) : (0.76 + s3 * 0.14);
+        const travel = Math.min(alongSpan * 0.45, 3.6);
 
         const baseV = pVert;
         for (let ci = 0; ci < 4; ci++) {
           pPos.push(px, py, pz);
           pCorner.push(corners[ci][0], corners[ci][1]);
+          pBox.push(cx, cz, hx, hz);
           pPuff.push(radX, radY, s3, hFrac);
-          pFlow.push(v.flowX, v.flowZ, v.flowSpeed * (isEdge ? 1.35 : 0.95), travel);
+          pFlow.push(v.flowX, v.flowZ, v.flowSpeed * (isEdge ? 1.15 : 0.90), travel);
           pMeta.push(v.seed + pi * 0.71, v.albedoScale, opacity, vi);
           pTint.push(v.tint.r, v.tint.g, v.tint.b, v.tintMix);
           pVert++;
@@ -1597,6 +1640,7 @@ export class GroundFogSystem {
     const puffGeo = new THREE.BufferGeometry();
     puffGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
     puffGeo.setAttribute('aCorner', new THREE.Float32BufferAttribute(pCorner, 2));
+    puffGeo.setAttribute('aBox', new THREE.Float32BufferAttribute(pBox, 4));
     puffGeo.setAttribute('aPuff', new THREE.Float32BufferAttribute(pPuff, 4));
     puffGeo.setAttribute('aFlow', new THREE.Float32BufferAttribute(pFlow, 4));
     puffGeo.setAttribute('aMeta', new THREE.Float32BufferAttribute(pMeta, 4));
@@ -1766,9 +1810,9 @@ export class GroundFogSystem {
     for (let i = 0; i < this.volumes.length; i++) {
       const v = this.volumes[i];
       if (!v.enabled || v.disposed || v.dissolve >= 0.999) continue;
-      const pad = v.edgeWidth + 2.2;
+      const pad = Math.min(1.62, v.edgeWidth + 0.25);
       _tmpBox.min.set(v.x0 - pad, v.yBase - 0.3, v.z0 - pad);
-      _tmpBox.max.set(v.x1 + pad, v.yBase + v.height + v.slopeHeight + 1.5, v.z1 + pad);
+      _tmpBox.max.set(v.x1 + pad, v.yBase + v.height + v.slopeHeight + 0.6, v.z1 + pad);
       if (_tmpFrustum.intersectsBox(_tmpBox)) {
         visVols.push(v);
         if (visVols.length >= MAX_GROUND_FOG_VOLUMES) break;
@@ -1847,10 +1891,10 @@ export class GroundFogSystem {
       (u.uVolParam.value as THREE.Vector4).set(v.density, v.dissolve, v.slopeHeight, v.tintMix);
       (u.uVolTint.value as THREE.Vector4).set(v.tint.r, v.tint.g, v.tint.b, v.albedoScale);
 
-      const pad = v.edgeWidth + 2.2;
+      const pad = Math.min(1.62, v.edgeWidth + 0.25);
       const bx0 = v.x0 - pad, bx1 = v.x1 + pad;
       const bz0 = v.z0 - pad, bz1 = v.z1 + pad;
-      const by0 = v.yBase - 0.3, by1 = yTop + 1.5;
+      const by0 = v.yBase - 0.3, by1 = yTop + 0.6;
       boxMesh.position.set((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, (bz0 + bz1) * 0.5);
       boxMesh.scale.set(bx1 - bx0, by1 - by0, bz1 - bz0);
       boxMesh.updateMatrixWorld(true);

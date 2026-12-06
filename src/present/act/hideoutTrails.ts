@@ -1202,7 +1202,10 @@ export class TrailMistVeil {
       : isStairs ? 2.45
       : 2.35;
     const slopeHeight = isStairs ? 4.20 : 0;
-    const edgeWidth = 1.45;
+    // Strict outer feather <= 1.48m beyond mistBounds; tighter around central shrine (s4/s_gauntlet) & walkable hubs
+    const edgeWidth = (trail.id === 's4' || trail.id === 's_gauntlet' || trail.id === 'n2' || trail.id === 'n3') ? 1.12
+      : isWater ? 1.24
+      : 1.32;
     const seed = trail.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 0.37, 0);
 
     this.handle = GROUND_FOG.addVolume({
