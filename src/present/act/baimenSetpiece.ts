@@ -563,18 +563,18 @@ function evalBossRoute(t: number): RouteSample {
     const bx = lerp(4.6, -4.0, u);
     return { x: bx, y: 0, z: -11.6, yaw: 0.25, speed: 1.8, dist: u * 8.6, curv: 0, airborne: false };
   }
-  // 10.45..16.20: Bounds high onto the flood crest skirting East-Center toward Drum Dais (stays >= 6.5m away!)
-  if (t < 16.20) {
-    const u = smooth((t - 10.45) / 5.75);
-    return { x: lerp(-4.0, 8.6, u), y: 0.85 + Math.sin(u * Math.PI) * 0.45, z: lerp(-11.6, -1.2, u), yaw: 1.05, speed: 3.4, dist: 8.6 + u * 16.4, curv: 0, airborne: true };
+  // 10.45..18.75: Rides high along the distant NE/East flood crest (strictly >= 6.5m away from Liu Bai before Beat 4!)
+  if (t < 18.75) {
+    const u = smooth((t - 10.45) / 8.30);
+    return { x: lerp(-4.0, 7.8, u), y: 1.55 + Math.sin(u * Math.PI) * 0.40, z: lerp(-11.6, -1.8, u), yaw: -Math.PI * 0.5 + 0.35, speed: 2.2, dist: 8.6 + u * 15.5, curv: 0, airborne: true };
   }
-  // 16.20..19.60: Rides HIGH atop the converging flood wall crest plunging blade-first toward Central Drum Dais!
-  if (t < 19.60) {
-    const u = smooth((t - 16.20) / 3.40);
-    const x = lerp(8.6, 2.25, u);
-    const z = lerp(-1.2, 0.95, u);
-    const y = Math.sin(u * Math.PI) * 0.95 + (1 - u) * 0.85;
-    return { x, y, z, yaw: -Math.PI * 0.5 + 0.22, speed: 2.2, dist: 35.4 + u * 7.0, curv: 0, airborne: true };
+  // 18.75..19.55: Plunges HIGH atop the converging 1.9m flood wall crest blade-first toward Central Drum Dais!
+  if (t < 19.55) {
+    const u = smooth((t - 18.75) / 0.80);
+    const x = lerp(7.8, 2.25, u);
+    const z = lerp(-1.8, 0.95, u);
+    const y = lerp(1.75, 0.12, u * u) + Math.sin(u * Math.PI) * 0.38;
+    return { x, y, z, yaw: -Math.PI * 0.5 + 0.22, speed: 7.0, dist: 24.1 + u * 6.2, curv: 0, airborne: true };
   }
   // 19.60..20.45: Repelled by Beat 4 wave-split onto dry East edge of Central Drum Dais (+2.45, 0.85)
   if (t < 20.45) {
@@ -1114,20 +1114,74 @@ export class BaimenSetpiece {
       ba.root.visible = true;
     }
 
-    // Step 1: 23.45s perimeter chase route + sprint + 3-angle camera (QTE beats wired in Step 3; skip always active!)
+    // Step 3: 4 In-Motion Chase QTE Prompts (Dash NE Slide -> Slash Mid-North Needle Fan -> Jump NW Breach -> Hold-Release Drum Dais Wave Split!)
+    // Prompts slow world time to 0.36x (36% speed — hero keeps surging forward!) with >= 0.72s real-time window; miss = graze -6 HP & keep running!
     if (this.qte) {
-      this.qte.start([], {
-        seenKey: 'baimen_flood',
-        slowScale: 0.35,
-        hitstopDur: 0.05,
-        defaultWindow: 0.75,
-        firstWindow: 1.05,
-        skipAfter: 0.45,
-        missDamage: 6,
-        onVibrate: this.host.onVibrate,
-        onMissDamage: this.host.onQteMissDamage,
-        onComplete: this.host.onQteComplete,
-      });
+      const resolveBeat = (idx: number, hit: boolean) => {
+        const hr = evalHeroRoute(this.shiftT);
+        this.choreo.onBeatResolve(idx, hit, this.host.heroActor?.() ?? null, V3(hr.x, hr.y, hr.z));
+      };
+      this.qte.start(
+        [
+          {
+            id: 'baimen_dash',
+            at: 4.88,
+            btn: 'dash',
+            kind: 'tap',
+            slowScale: 0.36,
+            window: 0.72,
+            color: 0x74d8ff,
+            onHit: () => resolveBeat(0, true),
+            onMiss: () => resolveBeat(0, false),
+          },
+          {
+            id: 'baimen_slash',
+            at: 8.38,
+            btn: 'attack',
+            kind: 'tap',
+            slowScale: 0.36,
+            window: 0.72,
+            color: 0x9ceeff,
+            onHit: () => resolveBeat(1, true),
+            onMiss: () => resolveBeat(1, false),
+          },
+          {
+            id: 'baimen_jump',
+            at: 10.76,
+            btn: 'jump',
+            kind: 'tap',
+            slowScale: 0.36,
+            window: 0.72,
+            color: 0x8cf4c8,
+            onHit: () => resolveBeat(2, true),
+            onMiss: () => resolveBeat(2, false),
+          },
+          {
+            id: 'baimen_split',
+            prepAt: 18.80,
+            at: 19.55,
+            btn: 'attack',
+            kind: 'hold_release',
+            slowScale: 0.32,
+            window: 0.90,
+            color: 0xffe070,
+            onHit: () => resolveBeat(3, true),
+            onMiss: () => resolveBeat(3, false),
+          },
+        ],
+        {
+          seenKey: 'baimen_flood',
+          slowScale: 0.36,
+          hitstopDur: 0.05,
+          defaultWindow: 0.72,
+          firstWindow: 1.05,
+          skipAfter: 0.45,
+          missDamage: 6,
+          onVibrate: this.host.onVibrate,
+          onMissDamage: this.host.onQteMissDamage,
+          onComplete: this.host.onQteComplete,
+        },
+      );
       if (this.qteMode !== null) this.qte.setDebugMode(this.qteMode);
     }
 
@@ -1849,18 +1903,18 @@ export class BaimenSetpiece {
     if (t < 18.60) {
       // 1) Primary chasing flood wave: tracks our exact spline 5.5m BEHIND Liu Bai so it is ALWAYS visibly chasing without blocking lens!
       const lagDist = t < 5.05 ? lerp(12.0, 5.8, smooth((t - WAVE_T_START) / (5.05 - WAVE_T_START))) : 5.5;
-      if (t < 4.95) {
-        // East leg: water blasts southward & westward out of shattered NE Ice-Dam right behind/beside her east run!
-        const u = smooth((t - WAVE_T_START) / (4.95 - WAVE_T_START));
+      if (t < 5.05) {
+        // East leg: water blasts out of shattered NE Ice-Dam staying cleanly clear of Liu Bai's NE corner entry!
+        const u = smooth((t - WAVE_T_START) / (5.05 - WAVE_T_START));
         fronts.push({
-          x: lerp(15.2, 13.6, u),
-          z: lerp(-15.5, -13.2, u),
-          dirX: -0.45,
-          dirZ: 0.89,
-          halfWidth: 6.5,
-          tailLen: 8.5,
-          crestH: lerp(0.84, 1.33, u),
-          tailH: 0.32,
+          x: lerp(15.6, 15.0, u),
+          z: lerp(-16.2, -15.0, u),
+          dirX: -0.55,
+          dirZ: 0.83,
+          halfWidth: 5.2,
+          tailLen: 7.5,
+          crestH: lerp(0.84, 1.26, u),
+          tailH: 0.28,
         });
       } else {
         const behindS = Math.max(0, hr.dist - lagDist);

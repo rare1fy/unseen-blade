@@ -589,6 +589,46 @@ const BOSS_FAN_TRACK: CineTrack = {
   ],
 };
 
+// Robe-safe parallel sprint-glide & needle-throw track for Feng Han (strictly footLZ/RZ <= 0.16, hipDrop <= 0.10!)
+const BOSS_CHASE_FLING_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.025, head: 0.015, armL: 0.038, armR: 0.040, foreL: 0.062, foreR: 0.068 },
+  keys: [
+    {
+      t: 0.0, // Swift gliding stride along podium, right sleeve drawing silver needles
+      pose: {
+        ground: { hipDrop: 0.08, footLZ: 0.15, footRZ: -0.14 },
+        rot: {
+          hips: [0.08, 0.22, 0], spine: [0.14, 0.24, 0], chest: [0.12, 0.28, 0], head: [-0.08, -0.26, 0],
+          armL: [0.42, 0.18, 0.22], foreL: [-0.72, 0, 0],
+          armR: [-0.58, 0.58, -0.22], foreR: [-1.06, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.45, // Whipping right sleeve outward flinging needles onto Liu Bai's track!
+      pose: {
+        ground: { hipDrop: 0.10, footLZ: -0.14, footRZ: 0.15 },
+        rot: {
+          hips: [0.10, -0.28, 0], spine: [0.16, -0.32, 0], chest: [0.14, -0.36, 0], head: [-0.08, 0.22, 0],
+          armL: [0.54, -0.16, 0.30], foreL: [-0.58, 0, 0],
+          armR: [-1.24, -0.52, -0.38], foreR: [-0.12, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.0, // Seamless loop back into swift parallel pursuit
+      pose: {
+        ground: { hipDrop: 0.08, footLZ: 0.15, footRZ: -0.14 },
+        rot: {
+          hips: [0.08, 0.22, 0], spine: [0.14, 0.24, 0], chest: [0.12, 0.28, 0], head: [-0.08, -0.26, 0],
+          armL: [0.42, 0.18, 0.22], foreL: [-0.72, 0, 0],
+          armR: [-0.58, 0.58, -0.22], foreR: [-1.06, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
 // Feng Han riding the oncoming flood crest blade-first toward Liu Bai (feet stay tucked neatly inside long robe!)
 const BOSS_LUNGE_TRACK: CineTrack = {
   stagger: { legs: 0, root: 0, torso: 0.025, head: 0.03, armL: 0.035, armR: 0.035, foreL: 0.06, foreR: 0.06 },
@@ -748,11 +788,12 @@ export class BaimenQteChoreo {
   }
 
   onBeatResolve(beatIdx: number, hit: boolean, hero: BattleActor | null, heroPos: THREE.Vector3) {
+    // New chase beat order: 0 = Dash (NE slide), 1 = Slash (Mid-North needle fan), 2 = Jump (NW breach leap), 3 = Hold-Release (Drum Dais wave split)!
     if (beatIdx === 0) {
       this.outcomes.beat1Hit = hit;
       if (hit) {
-        dustBlocks(heroPos.clone().setY(0.05), 6);
-        this.waterSplash.emitSplash(heroPos.clone().setY(0.08), { count: 8, speed: 3.2, up: 2.6, dirX: 2.2, waterY: 0.02 });
+        dustBlocks(heroPos.clone().setY(0.05), 7);
+        this.waterSplash.emitSplash(heroPos.clone().setY(0.10), { count: 12, speed: 3.4, up: 2.8, spread: 0.45, waterY: 0.02 });
         cue('dash', 0.95);
       } else {
         this.triggerMissHurt(heroPos);
@@ -760,16 +801,16 @@ export class BaimenQteChoreo {
     } else if (beatIdx === 1) {
       this.outcomes.beat2Hit = hit;
       if (hit) {
-        dustBlocks(heroPos.clone().setY(0.05), 8);
-        this.waterSplash.emitSplash(heroPos.clone().setY(0.08), { count: 10, speed: 3.2, up: 4.2, waterY: 0.02 });
-        cue('jump', 0.95);
+        this.fireBeat3NeedleShatter(hero, heroPos);
       } else {
         this.triggerMissHurt(heroPos);
       }
     } else if (beatIdx === 2) {
       this.outcomes.beat3Hit = hit;
       if (hit) {
-        this.fireBeat3NeedleShatter(hero, heroPos);
+        dustBlocks(heroPos.clone().setY(0.05), 8);
+        this.waterSplash.emitSplash(heroPos.clone().setY(0.08), { count: 12, speed: 3.4, up: 4.2, waterY: 0.02 });
+        cue('jump', 0.95);
       } else {
         this.triggerMissHurt(heroPos);
       }
@@ -784,6 +825,8 @@ export class BaimenQteChoreo {
   }
 
   private triggerMissHurt(heroPos: THREE.Vector3) {
+    // Brief non-stopping graze stumble (0.30s) so Liu Bai immediately recovers and keeps sprinting!
+    this.hurtDur = 0.30;
     this.hurtTimer = this.hurtDur;
     this.waterSplash.emitSplash(heroPos.clone().setY(0.85), { count: 12, speed: 3.8, up: 3.5, waterY: 0.02 });
     fxSparks(heroPos.clone().setY(1.0), 0x8ad8f2, 10, 4.2, { life: 0.34 });
@@ -1221,21 +1264,20 @@ export class BaimenQteChoreo {
     if (t < 1.60) {
       clipId = 'boss_flick';
       sampleCineTrack(boss, BOSS_FLICK_TRACK, clamp01(t / 1.60), this.workBossPose);
-    } else if (t < 8.10) {
-      clipId = 'boss_glide';
-      // Poised parallel chase glide along White Gate Tower podium (boots strictly inside long robe!)
-      sampleCineTrack(boss, BOSS_FLICK_TRACK, 0.82, this.workBossPose);
-      this.workBossPose.rot.spine[0] = 0.16;
-      this.workBossPose.rot.chest[0] = 0.14;
-      this.workBossPose.rot.armR[0] = -0.58 + Math.sin(t * 4.2) * 0.18;
-    } else if (t < 12.20) {
+    } else if (t < 7.80) {
+      clipId = 'boss_chase_fling';
+      // Swift parallel pursuit along Tower Podium flinging needle rows (strictly robe-safe leg bounds!)
+      const u = ((t - 1.60) * 0.95) % 1.0;
+      sampleCineTrack(boss, BOSS_CHASE_FLING_TRACK, u, this.workBossPose);
+    } else if (t < 10.60) {
       clipId = 'boss_fan';
-      const u = clamp01((t - 8.10) / 1.35);
+      const u = clamp01((t - 7.80) / 1.35);
       sampleCineTrack(boss, BOSS_FAN_TRACK, u, this.workBossPose);
     } else if (t < 19.60) {
       clipId = 'boss_lunge';
       blendDur = 0.08;
-      sampleCineTrack(boss, BOSS_LUNGE_TRACK, clamp01((t - 15.5) / 4.10), this.workBossPose);
+      const u = t < 15.8 ? ((t - 10.60) / 5.20) * 0.45 : 0.45 + clamp01((t - 15.8) / 3.80) * 0.55;
+      sampleCineTrack(boss, BOSS_LUNGE_TRACK, u, this.workBossPose);
     } else {
       clipId = 'boss_standoff';
       blendDur = 0.06;

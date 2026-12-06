@@ -53,6 +53,8 @@ export interface SetpieceQteBeat {
   color: number;
   /** Real-time window duration in seconds (defaults to chain defaultWindow = 1.1s, or 1.6s on first encounter). */
   window?: number;
+  /** Optional per-beat slow-motion timeline speed multiplier (e.g. 0.35 for in-motion chase prompts; defaults to opts.slowScale). */
+  slowScale?: number;
   /** Fired once when entering prep phase (if prepAt is defined). */
   onPrep?: () => void;
   /** Fired once when the beat opens its slowmo window. */
@@ -590,7 +592,8 @@ export class SetpieceQteChain {
         return { simDt: rdt, skipped: false, slowK: 0 };
       }
 
-      return { simDt: rdt * this.opts.slowScale, skipped: false, slowK: this.slowK };
+      const beatSlow = beat.slowScale ?? this.opts.slowScale;
+      return { simDt: rdt * beatSlow, skipped: false, slowK: this.slowK };
     }
 
     this.slowK = Math.max(0, this.slowK - rdt * 14);

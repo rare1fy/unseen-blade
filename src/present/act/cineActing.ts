@@ -2137,8 +2137,8 @@ export const CHASE_ROLL_SPRINT_TRACK: CineTrack = {
     {
       t: 0.0, // Dive-in tuck on left shoulder (stays cleanly above wet bricks!)
       pose: {
-        bodyPos: [0, -0.06, 0.06],
-        bodyRot: [0.54, 0.22, 0.26],
+        bodyPos: [0, 0.08, 0.06],
+        bodyRot: [0.48, 0.22, 0.24],
         rot: {
           hips: [0.36, 0.14, 0.10], spine: [0.48, 0.12, 0.12], chest: [0.42, 0.16, 0.10], head: [0.28, 0.24, 0.14],
           legL: [-0.88, 0, 0.10], shinL: [1.34, 0, 0],
@@ -2152,8 +2152,8 @@ export const CHASE_ROLL_SPRINT_TRACK: CineTrack = {
     {
       t: 0.36, // Mid shoulder-roll tight tuck (body tucked rolling diagonally right across the wet stone, fully visible!)
       pose: {
-        bodyPos: [0, -0.14, 0.08],
-        bodyRot: [1.32, 0.34, 0.56],
+        bodyPos: [0, 0.06, 0.08],
+        bodyRot: [1.08, 0.32, 0.50],
         rot: {
           hips: [0.48, 0.18, 0.12], spine: [0.56, 0.16, 0.14], chest: [0.50, 0.18, 0.12], head: [0.40, 0.22, 0.12],
           legL: [-1.36, 0, 0.12], shinL: [1.88, 0, 0],
