@@ -13,6 +13,7 @@ import { checkCells, commit, newOcc, floatingCells, type Occ } from './check';
 import { moodFor, lampFor, weatherAmbient } from './sky';
 import { attachFarHorizon, themeForLocale } from '../scenes/farHorizon';
 import { ridgeHorizonInner } from './hanmo/hj_ridge_set';
+import { millHorizonInner } from './hanmo/hj_mill_set';
 import { snowPass } from './season';
 import { withExits } from './exits';
 import { buildArena } from './arena';
@@ -174,7 +175,9 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
           : themeForLocale(spec.locale, { season: spec.season, weather: spec.weather, time: spec.time });
         if (theme) {
           const ridgeInner = roomId === 'hj_ridge' && spec.arena?.shape ? ridgeHorizonInner(spec.arena.shape) : undefined;
-          attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed, ...(ridgeInner ? { inner: ridgeInner, radiusScale: 1.55 } : {}) });
+          const millInner = roomId === 'hj_mill' && spec.arena?.shape ? millHorizonInner(spec.arena.shape) : undefined;
+          const customInner = ridgeInner ?? millInner;
+          attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed, ...(customInner ? { inner: customInner, radiusScale: ridgeInner ? 1.55 : 1.4 } : {}) });
         }
       }
     },
@@ -350,7 +353,7 @@ function southForegroundPass(c: Ctx, spec: Spec) {
       w.box(px, pileBot, pz, px + 1, 5, pz + 1, 0x382418);
       w.box(px, 6, pz, px + 1, 6, pz + 1, 0x725036);
     }
-  } else if (!isXP) {
+  } else if (!isXP && spec.arena?.shape?.fixed?.id !== 'hj_mill') {
     const body = isLY ? 0x6c5e54 : isCX ? 0x707884 : isCXVault ? 0x3a3230 : isWLCamp ? 0x76644c : isNR1 ? 0x826c52 : isNR2 ? 0x465046 : isNR3 ? 0x52545a : isNR4 ? 0x3a3e48 : isHS ? 0x76726a : 0x8a7558;
     const edge = isLY ? 0x4e433c : isCX ? 0x525a66 : isCXVault ? 0x5c221e : isWLCamp ? 0x544434 : isNR1 ? 0x604e3a : isNR2 ? 0x2f3832 : isNR3 ? 0x363840 : isNR4 ? 0xb0bac6 : isHS ? 0x58544e : 0x6b5840;
     const slab = isLY ? 0x84766a : isCX ? 0x8a929e : isCXVault ? 0x584a44 : isWLCamp ? 0x88745a : isNR1 ? 0x947e62 : isNR2 ? 0x5a645a : isNR3 ? 0x686c74 : isNR4 ? 0x545a68 : isHS ? 0x8c887e : 0x9c8868;

@@ -15,6 +15,7 @@ import { LANDMARKS } from './hj_field_lm';
 import { GROUPS, FILLER } from './hj_field_props';
 import { fieldInfill } from './hj_infill';
 import { ridgeTrenchRects, ridgeFarTerraces } from './hj_ridge_set';
+import { millSkipRects, millOuterFields } from './hj_mill_set';
 
 // ------------------------------------------------------------------ the plots (田): a grid of ridges, each plot in one state
 type PlotKind = 'field' | 'wheat' | 'stubble' | 'soil';
@@ -222,6 +223,10 @@ function far(c: Ctx, f: Parameters<NonNullable<Locale['far']>>[1]) {
     ridgeFarTerraces(c, f);
     return;
   }
+  if (f.arena?.shape?.fixed?.id === 'hj_mill') {
+    millOuterFields(c, f);
+    return;
+  }
   const p = f.p, se = p.season, ps = plotsOf(p.seed, se), r = (k: number) => hash(p.seed, k, 613);
   const water = carveWater(c);
   // the village: a rammed-earth enclosure wall, house roofs over it (one or two burning), a watchtower (望楼) and the gate tower
@@ -289,11 +294,14 @@ function far(c: Ctx, f: Parameters<NonNullable<Locale['far']>>[1]) {
 function dress(c: Ctx, f: Parameters<NonNullable<Locale['dress']>>[1]) {
   const se = f.p.season, sd = f.p.seed, ps = plotsOf(sd, se), G = GRASS[se];
   const isRidge = f.arena?.shape?.fixed?.id === 'hj_ridge';
+  const isMill = f.arena?.shape?.fixed?.id === 'hj_mill';
   const ridgeSkip = isRidge && f.arena?.shape ? ridgeTrenchRects(f.arena.shape) : [];
+  const millSkip = isMill && f.arena?.shape ? millSkipRects(f.arena.shape) : [];
   const ridgeDitchZ0 = isRidge ? (f.arena?.shape?.pits.find(q => q.kind === 'ditch')?.z0 ?? -2.45) : -1e9;
   const clear = (x: number, z: number) =>
     f.clear.some(r => inR(r, x, z, 0.2))
-    || (isRidge && !inR(PLAY, x, z, 0.2) && (z < ridgeDitchZ0 + 0.4 || ridgeSkip.some(r => inR(r, x, z, 0.3))));
+    || (isRidge && !inR(PLAY, x, z, 0.2) && (z < ridgeDitchZ0 + 0.4 || ridgeSkip.some(r => inR(r, x, z, 0.3))))
+    || (isMill && millSkip.some(r => inR(r, x, z, 0.3)));
   const inPlayG = (x: number, z: number) => inR(PLAY, x, z, 0.5);
   const floorAt = (x: number, z: number) => c.w.get(M(x), -1, M(z))?.c;
   const grassy = new Set([G[0], G[1], G[2]]);

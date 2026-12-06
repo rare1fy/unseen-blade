@@ -14,6 +14,7 @@ import { HV, jar, frame, roof, earth, zhiling, stain, smoke } from './hj_village
 import { banner } from './hj_village_props';
 import { HC, cropOf, wheatBed, frame as fframe, thatch } from './hj_field_kit';
 import { ridgeBeaconTower, ridgeNwCampInfill } from './hj_ridge_set';
+import { millHouseInfill } from './hj_mill_set';
 import { LANDMARKS as FIELD_LANDMARKS } from './hj_field_lm';
 import { HC as TC, hanRoof, column as tColumn, tileHeap, beamDown, banner as tBanner, fireBowl, stele as tStele, up as tUp } from './hj_temple_kit';
 
@@ -768,7 +769,7 @@ export function villageInfill(c: Ctx, f: InfillArg) {
 /** Camera-safe south-edge field foreground (strictly y <= 15 = 1.05 m: low haystacks, low grain bin plinths, rail fences — NEVER a tall watchtower!). */
 function southFieldBlock(
   w: Ctx['w'], q: Rect, wc: number, dc: number,
-  o: { touchesW: boolean; touchesE: boolean; adj: Sides; ex: Sides; pits: Sides; isMill: boolean },
+  o: { touchesW: boolean; touchesE: boolean; adj: Sides; ex: Sides; pits: Sides },
 ) {
   clearShapeWalls(w, q, wc, dc, o.adj, o.ex);
   const B = frame(w, q.x0, q.z0);
@@ -779,23 +780,6 @@ function southFieldBlock(
     for (let x = 2; x <= wc - 3; x += 14) B(x, 0, 1, x + 1, 11, 2, HC.post);
     B(1, 5, 1, wc - 2, 6, 2, HC.wood);
     B(1, 9, 1, wc - 2, 10, 2, HC.woodL);
-  }
-  // If touching a water pit on north (hj_mill SE), add low riverside quay planks + low water intake sluice (y <= 13, pilings grounded to y = -13!)
-  if (o.isMill && o.pits.n && wc >= 40) {
-    B(4, 0, 0, wc - 5, 2, 10, HC.woodD);
-    B(4, 3, 0, wc - 5, 3, 10, HC.plank);
-    const sx = Math.floor(wc * 0.38);
-    // Low wooden sluice posts grounded down into the canal bed (y = -13)
-    for (const dx of [-8, 8]) B(sx + dx, -13, -3, sx + dx + 1, 12, -1, HC.post);
-    B(sx - 9, 12, -3, sx + 10, 13, -1, HC.woodD);
-    B(sx - 6, -6, -2, sx + 6, 7, -2, HC.wood);
-    // Stacked flour sacks & low stepped haystacks behind the quay (y <= 14)
-    for (let hx = 10; hx + 16 < wc - 8; hx += 24) {
-      B(hx, 0, 14, hx + 14, 8, Math.min(dc - 4, 28), 0xc8a448);
-      B(hx + 2, 9, 16, hx + 12, 13, Math.min(dc - 6, 26), 0xd6b458);
-      B(hx, 4, 14, hx + 14, 4, Math.min(dc - 4, 28), HV.rope);
-    }
-    return;
   }
 
   // Low stepped golden haystacks & squat clay-bin plinths (strictly y <= 15!)
@@ -834,53 +818,9 @@ export function fieldInfill(c: Ctx, f: InfillArg) {
   // soil under it all, a grass ridge one cell wide round the plot
   for (let X = X0; X <= X1; X++) for (let Z = Z0; Z <= Z1; Z++) w.set(X, -1, Z, X === X0 || X === X1 || Z === Z0 || Z === Z1 ? 0x6a7a38 : HC.soilD);
 
-  // --- Special case BEFORE south cap: hj_mill SW long riverside block (`pits.n === true`, rows 9..14, D = 11.76m!) ---
-  // North half (rows 9..11, well clear of south camera edge) hosts the Timber Waterwheel Millhouse with its spoked waterwheel
-  // dipping DIRECTLY into the actual north water canal (`~` pit); south half (rows 12..14) stays strictly camera-safe (y <= 14)!
-  if (shape.fixed?.id === 'hj_mill' && pits.n && touchesW && W >= 5 && D >= 8) {
-    clearShapeWalls(w, q, wc, dc, adj, ex);
-    const B = frame(w, q.x0, q.z0);
-    const x0 = -36, x1 = wc - 3, z0 = 2, millZ1 = Math.min(dc - 66, 62), H = 38;
-    B(x0, -1, 0, wc - 1, -1, dc - 1, HC.earthD);
-    // Grounded stone & lime-plaster millhouse on the northern half facing the canal
-    B(x0, 0, z0, x1, 4, millZ1, PL.stone);
-    B(x0, 5, z0, x1, H, millZ1, PL.wall);
-    for (let x = 2; x <= x1 - 4; x += 24) B(x, 5, millZ1 - 2, x + 2, H, millZ1, HV.post);
-    B(x0, 22, z0, x1, 24, millZ1, HV.woodD);
-    hallTileRoof(B, x0 - 3, x1 + 2, z0 - 2, millZ1 + 3, H + 1, 2, 5);
-    // Giant spoked wooden waterwheel mounted on the ACTUAL WATER-FACING NORTH EDGE (z < 0), dipping into the canal!
-    const wx = Math.floor(wc * 0.52), wy = 6;
-    // Heavy outer timber bearing pier rooted cleanly down into the canal bed (y = -13) so ZERO cells float!
-    B(wx - 2, -13, -10, wx + 2, wy + 2, -8, HV.post);
-    B(wx - 3, -13, -11, wx + 3, -8, -7, PL.stoneD);
-    // Horizontal axle shaft running from the millhouse north wall (z = 2) out across the wheel to the canal pier (z = -9)
-    B(wx - 2, wy - 2, -9, wx + 2, wy + 2, 4, HV.woodD);
-    // Octagonal spoked waterwheel standing in the X-Y plane at z = -6..-3 (bottom paddles dip cleanly to y = -6 in the water!)
-    // Axis-aligned inner timber wheel rim connects all 8 paddles solidly to the spokes (zero floating voxels!)
-    B(wx - 9, wy - 9, -5, wx + 9, wy - 7, -4, HV.post);
-    B(wx - 9, wy + 7, -5, wx + 9, wy + 9, -4, HV.post);
-    B(wx - 9, wy - 9, -5, wx - 7, wy + 9, -4, HV.post);
-    B(wx + 7, wy - 9, -5, wx + 9, wy + 9, -4, HV.post);
-    for (const [dx, dy] of [[-11, 0], [11, 0], [0, -11], [0, 11], [-8, -8], [8, -8], [-8, 8], [8, 8]]) {
-      B(wx + dx - 2, wy + dy - 2, -6, wx + dx + 2, wy + dy + 2, -3, HV.wood);
-    }
-    B(wx - 11, wy - 1, -5, wx + 11, wy + 1, -4, HV.post);
-    B(wx - 1, wy - 11, -5, wx + 1, wy + 11, -4, HV.post);
-    // Low camera-safe southern half (z >= millZ1 + 6, y <= 14): stacked flour sacks, millstones & low yard fence
-    const sy0 = millZ1 + 10;
-    B(4, 0, sy0, wc - 6, 2, sy0 + 4, PL.stone);
-    B(6, 0, sy0 + 10, 22, 8, sy0 + 22, 0xc8a448);
-    B(8, 9, sy0 + 12, 20, 13, sy0 + 20, 0xd6b458);
-    B(28, 0, sy0 + 12, 42, 6, sy0 + 22, HV.hemp);
-    B(30, 7, sy0 + 13, 40, 10, sy0 + 21, HV.hempD);
-    B(10, 0, dc - 18, 22, 4, dc - 8, PL.stone);
-    B(12, 5, dc - 16, 20, 6, dc - 10, PL.stoneL);
-    return;
-  }
-
-  // --- Global camera-safety cap for ALL south-edge field blocks (including threshing SE & hj_mill SE, strictly y <= 15!) ---
+  // --- Global camera-safety cap for ALL south-edge field blocks (including threshing SE, strictly y <= 15!) ---
   if (isSouth) {
-    southFieldBlock(w, q, wc, dc, { touchesW, touchesE, adj, ex, pits, isMill: shape.fixed?.id === 'hj_mill' });
+    southFieldBlock(w, q, wc, dc, { touchesW, touchesE, adj, ex, pits });
     return;
   }
 
@@ -935,17 +875,9 @@ export function fieldInfill(c: Ctx, f: InfillArg) {
 
   // --- New hj_field bespoke landmarks: hj_mill (NW Flour Granary Barn) & hj_ridge (麦坡烽火营楼) ---
   if (shape.fixed?.id === 'hj_mill' || shape.fixed?.id === 'hj_ridge') {
-    // hj_mill NW (dry land — NO waterwheel!): 2-storey Timber Flour Barn & Sacks (waterwheel lives on the actual water-facing SW bank!)
+    // hj_mill NW (12×2 水碓坊：造型放 hj_mill_set.ts)
     if (shape.fixed.id === 'hj_mill' && touchesN && touchesW && W >= 7) {
-      clearShapeWalls(w, q, wc, dc, adj, ex);
-      const B = frame(w, q.x0, q.z0);
-      const x0 = -48, x1 = wc - 2, z0 = -42, z1 = dc - 2, H = 44;
-      B(x0, -1, z0, x1 + 2, -1, z1, HC.earthD);
-      B(x0, 0, z0, x1, 4, z1, PL.stone);
-      B(x0, 5, z0, x1, H, z1, PL.wall);
-      for (let x = 2; x <= x1 - 4; x += 26) B(x, 5, z1 - 2, x + 2, H, z1, HV.post);
-      B(x0, 26, z0, x1, 28, z1, HV.woodD);
-      hallTileRoof(B, x0 - 3, x1 + (adj.e || ex.e ? 0 : 3), z0 - 3, z1 + (adj.s || ex.s ? 0 : 3), H + 1, 3, 5);
+      millHouseInfill(c, q, wc, dc, () => clearShapeWalls(w, q, wc, dc, adj, ex));
       return;
     }
     // hj_ridge NE: 2B 夯土烽燧（造型放 hj_ridge_set.ts）

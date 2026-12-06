@@ -355,12 +355,18 @@ export function createMillVisualRig(parent: THREE.Object3D, sp: ShapePlan): Floo
   const headWaterYFull = -3 * CELL; // -0.21 m (地面下 3 格)
   const headWaterYLow = -7 * CELL;  // -0.49 m (地面下 7 格)
   const headWaterRect: Rect = {
-    x0: bx0 - 14.5,
+    x0: bx0 - 14.5 - 14 * CELL,
     x1: bx0 + 12 * MAP_CELL - 2 * CELL,
     z0: bz0 + 2 * MAP_CELL + 2 * CELL,
     z1: bz0 + 4 * MAP_CELL - 2 * CELL,
   };
-  const headWater = createMergedWaterMesh([headWaterRect], headWaterYFull, 0x265260, {
+  const headBendRect: Rect = {
+    x0: bx0 - 14.5 - 14 * CELL,
+    x1: bx0 - 14.5 + 34 * CELL,
+    z0: bz0 + 2 * MAP_CELL - 100 * CELL,
+    z1: bz0 + 2 * MAP_CELL + 2 * CELL,
+  };
+  const headWater = createMergedWaterMesh([headWaterRect, headBendRect], headWaterYFull, 0x265260, {
     kind: 'water',
     emissive: 0x0a1c24,
     flow: [0.45, 0.0],
@@ -391,7 +397,7 @@ export function createMillVisualRig(parent: THREE.Object3D, sp: ShapePlan): Floo
   // 4) Heavy wooden sluice gate plank (闸板) at canal mouth (cols 10-11, row 3/4 border)
   const gateBoard = buildSluiceGateBoard(canalW);
   const gateBaseY = -4 * CELL; // bottom sits deep into sluice sill when closed so zero gap shows
-  const gateLiftM = 12 * CELL; // lifts 12 voxels (0.84 m) when open!
+  const gateLiftM = 18 * CELL; // lifts 18 voxels (1.26 m) cleanly up to the gantry lintel when open!
   gateBoard.position.set(canalMidX, gateBaseY, zStart - 0.06);
   root.add(gateBoard);
 
