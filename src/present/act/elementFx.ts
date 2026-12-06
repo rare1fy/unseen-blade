@@ -1761,11 +1761,93 @@ interface SmokePuff {
   spin: number;
 }
 
+const NATURAL_SMOKE_VS = `
+attribute vec4 aPosS; // xyz = world center, w = size
+attribute vec4 aCol;  // x = fireUnderlit 0..1, w = alpha
+attribute vec2 aSeed; // x = seed, y = rotation
+uniform float uTime;
+varying vec2 vUv;
+varying float vLit;
+varying float vAlpha;
+varying float vSeed;
+void main() {
+  vUv = uv;
+  vLit = aCol.x;
+  vAlpha = aCol.w;
+  vSeed = aSeed.x;
+  vec2 p = position.xy;
+  float ca = cos(aSeed.y);
+  float sa = sin(aSeed.y);
+  vec2 rp = vec2(p.x * ca - p.y * sa, p.x * sa + p.y * ca) * aPosS.w;
+  vec4 mv = modelViewMatrix * vec4(aPosS.xyz, 1.0);
+  mv.xy += rp;
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+// Smooth volumetric-look distant wildfire smoke (ZERO Bayer dither, ZERO pixel squares, ZERO 12-fps stepping!)
+const NATURAL_SMOKE_FS = `
+precision highp float;
+uniform float uTime;
+varying vec2 vUv;
+varying float vLit;
+varying float vAlpha;
+varying float vSeed;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.345);
+  return fract(p.x * p.y);
+}
+
+float vnoise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+void main() {
+  vec2 d = vUv * 2.0 - 1.0;
+  float r2 = dot(d, d);
+  if (r2 > 1.0) discard;
+  vec2 nuv = vUv * 3.2 + vec2(vSeed * 0.37 - uTime * 0.12, -uTime * 0.18 + vSeed * 0.19);
+  float n = vnoise2(nuv) * 0.65 + vnoise2(nuv * 2.15 + vec2(4.7, 9.2)) * 0.35;
+  float radial = pow(max(0.0, 1.0 - r2), 1.65);
+  float wisp = smoothstep(0.18, 0.85, radial * (0.58 + 0.72 * n));
+  float alpha = wisp * vAlpha * 0.85;
+  if (alpha < 0.01) discard;
+
+  // Lower puffs catch warm wildfire orange-amber on underside; upper puffs cool into soft brooding charcoal-umber smoke
+  float bottomFace = smoothstep(0.65, 0.05, vUv.y);
+  vec3 sootCol = mix(vec3(0.036, 0.028, 0.032), vec3(0.072, 0.056, 0.062), n * (0.4 + 0.6 * vUv.y));
+  vec3 emberCol = vec3(0.48, 0.16, 0.045);
+  vec3 col = mix(sootCol, emberCol, clamp(vLit * (0.42 + 0.58 * bottomFace), 0.0, 0.88));
+  gl_FragColor = vec4(col, alpha);
+}
+`;
+
+function naturalSmokePlumeMat(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: NATURAL_SMOKE_VS,
+    fragmentShader: NATURAL_SMOKE_FS,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+    uniforms: { uTime: { value: 0 } },
+  });
+}
+
 /**
- * Pixel-art billowing smoke plumes (reuses Blaze's upright Bayer-dithered pixel smoke shader, 1 draw call!):
+ * Billowing smoke plumes (1 draw call!):
  *   - Narrow at base over the fire, widening as it climbs
  *   - Bottom lit warm ember orange-red by the fire below
- *   - Drifts sideways with wind and dissolves cleanly via 4x4 Bayer dithering (zero floating grey boxes!)
+ *   - Supports smooth natural atmospheric smoke (`natural: true`) or legacy pixel smoke (`natural: false`)
  */
 export class SmokePlumeField {
   readonly mesh: THREE.Mesh;
@@ -1778,7 +1860,7 @@ export class SmokePlumeField {
   private puffs: SmokePuff[] = [];
   private time = 0;
 
-  constructor(emitters: SmokeEmitterSpec[], opts: { name?: string } = {}) {
+  constructor(emitters: SmokeEmitterSpec[], opts: { name?: string; natural?: boolean } = {}) {
     this.emitters = emitters;
     const qRatio = Math.max(0.52, Math.min(1.0, effectLimit(100) / 100));
     for (let ei = 0; ei < emitters.length; ei++) {
@@ -1816,7 +1898,7 @@ export class SmokePlumeField {
     geo.instanceCount = this.puffs.length;
     this.geo = geo;
 
-    this.mat = smokePlumeMat(false);
+    this.mat = opts.natural ? naturalSmokePlumeMat() : smokePlumeMat(false);
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.name = opts.name ?? 'pixelSmokePlumes';
     this.mesh.frustumCulled = false;

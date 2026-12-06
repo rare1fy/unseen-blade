@@ -642,16 +642,10 @@ void main() {
     + uCamUp * ((ndc.y + uShiftY) * uTanHalfFov)
   );
 
-  // Tight min-cross scene depth guard so background clouds NEVER bleed onto foreground voxel edges
-  vec2 texel = 1.0 / max(uCloudRes, vec2(1.0));
+  // Exact center scene depth (bilateral depth-aware BLUR_FS prevents cloud bleed across edges without eating a halo around dark roofs!)
   float dC = linDepth(texture2D(tDepth, vUv).r);
-  float dL = linDepth(texture2D(tDepth, clamp(vUv - vec2(texel.x * 0.45, 0.0), vec2(0.0), vec2(1.0))).r);
-  float dR = linDepth(texture2D(tDepth, clamp(vUv + vec2(texel.x * 0.45, 0.0), vec2(0.0), vec2(1.0))).r);
-  float dU = linDepth(texture2D(tDepth, clamp(vUv + vec2(0.0, texel.y * 0.45), vec2(0.0), vec2(1.0))).r);
-  float dD = linDepth(texture2D(tDepth, clamp(vUv - vec2(0.0, texel.y * 0.45), vec2(0.0), vec2(1.0))).r);
-  float dMin = min(dC, min(min(dL, dR), min(dU, dD)));
   float viewCos = max(0.05, dot(rayDir, uCamFwd));
-  float sceneDist = (dMin >= uFar * 0.94 ? 520.0 : dMin) / viewCos;
+  float sceneDist = (dC >= uFar * 0.94 ? 520.0 : dC) / viewCos;
 
   float yMin0 = uPunchAmt > 0.01 ? min(uCloudY - 38.0, uCamPos.y - 95.0) : (uCloudY - 24.0);
   float yMax0 = uPunchAmt > 0.01 ? max(uCloudY + 76.0, uCamPos.y + 62.0) : (uCloudY + 76.0);
