@@ -476,11 +476,14 @@ function* stageSteps(def: SceneDef, options: StageOptions, g: ReturnType<typeof 
     (root.userData.waterShoreTex as THREE.Texture | undefined)?.dispose();
     root.traverse(o => {
       const m = o as THREE.Mesh;
-      const nd = m.userData?.naturalRiverData as { shoreTex?: THREE.Texture } | undefined;
-      nd?.shoreTex?.dispose();
       const disp = m.userData?.disposeNaturalWater as (() => void) | undefined;
-      disp?.();
-      if (m.isMesh) m.geometry.dispose();
+      if (disp) {
+        disp();
+      } else {
+        const nd = m.userData?.naturalRiverData as { shoreTex?: THREE.Texture } | undefined;
+        nd?.shoreTex?.dispose();
+        if (m.isMesh) m.geometry.dispose();
+      }
     });
     fixed.length = check.length = 0;
   };

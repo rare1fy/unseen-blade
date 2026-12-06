@@ -158,6 +158,7 @@ import { CAM } from '../engine/gfx';
 import { GRADE } from '../look/post';
 import { camSouthLimit, southFloorEdge, CAM_SOUTH } from './camBounds';
 import { setWaterWeather } from '../look/water';
+import { getActiveNaturalWater, updateNaturalWater } from '../look/waterNatural';
 import { effectiveWaterLook, findNaturalRiverSpan, getWaterLookOverride, setWaterLookOverride, waterLevelAt, type EffectiveWaterLook } from '../asm/riverBankLogic';
 import { blood } from './blood';
 import { slashArc } from './slashArc';
@@ -5938,19 +5939,26 @@ export class ActShow {
             void Promise.resolve(this.buildRoom(false)).finally(() => { this.forceMap = null; });
           }
         }
+        const nw = getActiveNaturalWater();
+        if (opts?.preset && nw) {
+          nw.setPreset(opts.preset);
+        }
         const span = findNaturalRiverSpan(this.arena?.shape);
         const look = effectiveWaterLook(this.arena?.shape);
+        const nwInfo = nw?.info();
         return {
           roomId: curId,
           look,
           defaultLook: sp?.fixed?.waterLook ?? 'old',
           level: waterLevelAt(this.arena?.shape, 0, span ? (span.z0 + span.z1) * 0.5 : 0),
-          flowDir: span ? span.flowDir : null,
-          flowSpeed: span ? span.flowSpeed : 0,
-          obstacles: [],
+          flowDir: nwInfo?.flowDir ?? (span ? span.flowDir : null),
+          flowSpeed: nwInfo?.flowSpeed ?? (span ? span.flowSpeed : 0),
+          obstacles: nwInfo?.obstacles ?? [],
           tier: QUALITY.tier,
-          preset: null as string | null,
-          presets: [] as string[],
+          preset: nwInfo?.preset ?? null,
+          presetCn: nwInfo?.presetCn ?? null,
+          presets: nwInfo?.presets ?? [],
+          activeRipples: nwInfo?.activeRipples ?? 0,
         };
       },
       /** 11-18 小刀转场: play the loading blade over the current view while a pretend load takes ms (it is drawn every frame in the web build too) */
@@ -15486,6 +15494,7 @@ export class ActShow {
     this.reelStep(dt); this.flatStep(dt); this.dropStep(dt);   // 11-18 牵红's cord, 踏顶's flattened, the dead coming down out of the air
     this.separate();   // act-37: bodies don't pass through each other
     this.pitFalls(dt);   // 11-18 打出界
+    updateNaturalWater();
     for (let i = this.foes.length - 1; i >= 0; i--) if (this.foes[i].st === 'dead' && !this.foes[i].a.root.parent) this.foes.splice(i, 1);
     for (const a of this.arrows) if (!this.duel.holdsArrow(a)) a.update(dt, fw);
     for (let i = this.arrows.length - 1; i >= 0; i--) if (this.arrows[i].dead) this.arrows.splice(i, 1);

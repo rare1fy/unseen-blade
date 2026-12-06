@@ -8,8 +8,8 @@ import { plot, tone } from '../scenes/flora';
 import type { Ctx } from '../scenes/stage';
 import { wallHOf, type ArenaPlan } from './arena';
 import type { ShapePlan } from './roomShape';
+import { createNaturalWaterSurface } from '../look/waterNatural';
 import {
-  BANK_MAX_OFFSET_CELLS,
   NATURAL_WATER_Y,
   findNaturalRiverSpan,
   planBankSegments,
@@ -367,8 +367,10 @@ export function buildNaturalRiver(
     if (!inBridgeX(Math.round((xa + xb) * 0.5))) {
       box(xa, -1, Math.min(trimZ0, trimZ1), xb, -1, Math.max(trimZ0, trimZ1), BANK_PAL.lipDamp);
     }
-    // Cut face from lip down to Step 1 (y = -3..-2, 2 cells tall)
-    box(xa, -3, lipZ - dir, xb, -2, lipZ - dir, BANK_PAL.cut);
+    // Solid subterranean cut-bank wall extending beneath dry lip so stepped segment joins NEVER show hairline slits!
+    const back0 = lipZ - dir;
+    const back1 = lipZ - dir * 3;
+    box(xa, -16, Math.min(back0, back1), xb, -2, Math.max(back0, back1), BANK_PAL.cut);
     // Step 1: wide upper wet mud ledge (4 cells wide = 0.28 m, top at y = -4 = -0.21 m, right at lapping waterline)
     const s1a = lipZ;
     const s1b = lipZ + dir * 3;
@@ -492,24 +494,8 @@ export function buildNaturalRiver(
   if (mountSurface) {
     mountSurface(c, data);
   } else {
-    // Minimal dark water surface placeholder until W1 Step C attaches look/waterNatural.ts
-    const padZ = BANK_MAX_OFFSET_CELLS * CELL * 2 + 0.14;
-    const w = span.x1 - span.x0;
-    const d = (span.z1 - span.z0) + padZ;
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x163038,
-      roughness: 0.22,
-      metalness: 0.15,
-      transparent: true,
-      opacity: 0.92,
-    });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d, 4, 2), mat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set((span.x0 + span.x1) * 0.5, NATURAL_WATER_Y, (span.z0 + span.z1) * 0.5);
-    m.receiveShadow = true;
-    m.name = 'naturalRiverPlaceholder';
-    m.userData.naturalRiverData = data;
-    c.add(m);
+    const handle = createNaturalWaterSurface(data);
+    c.add(handle.mesh);
   }
 
   return data;
