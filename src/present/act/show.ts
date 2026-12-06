@@ -192,7 +192,7 @@ import { NORTH_BOSS_ORDER } from './regions/northFoes';
 import type { RouteId } from './regionDef';
 import { isBossRoom, afterBoss, nextAfterBoss, pursuitStreakMul, roomsIn, roomsWorth, regionScale, regionBanner, shopPriceMul } from './flow';
 import { chapterState, currentTargetChapter, firstClearBonus, isGauntletUnlocked, markChapterCleared, type ChapterState, type RunMode } from './chapters';
-import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutTrailLockSolids, type HideoutTrail, type TrailWing } from './hideoutTrails';
+import { HIDEOUT_TRAILS, HideoutTrailAtmosphere, TrailMistVeil, buildTrailStateMesh, hideoutMistExclusions, hideoutTrailLockSolids, type HideoutTrail, type TrailWing } from './hideoutTrails';
 import { GROUND_FOG } from '../look/groundFog';
 import { Stations, type Station, type ShopSpecial } from './stations';
 import { Coins } from './coins';
@@ -2336,7 +2336,9 @@ export class ActShow {
     this.trailMists.clear();
     this.pendingMistReveal.clear();
     GROUND_FOG.clearHero();
+    GROUND_FOG.clearExclusions();
     const mistFogHex = this.stage.def.mood.fog;
+    const unlockedMistIds = new Set<string>();
     for (const t of HIDEOUT_TRAILS) {
       const st: ChapterState = t.mode === 'gauntlet'
         ? (isGauntletUnlocked(p, t.route, this.dbgAllWeapons) ? 'active' : 'locked')
@@ -2347,6 +2349,7 @@ export class ActShow {
       if (st === 'locked') {
         this.trailMists.set(t.id, new TrailMistVeil(this.stage.root, t, mistFogHex));
       } else {
+        unlockedMistIds.add(t.id);
         const inward = t.dir === 'w' ? V3(1, 0, 0) : t.dir === 'e' ? V3(-1, 0, 0) : t.dir === 's' ? V3(0, 0, -1) : V3(0, 0, 1);
         const overWater = t.wing === 'east';
         const glow = new GateGlow(this.stage.root, V3(t.exitPos[0], 0, t.exitPos[1]), t.exitWidth, inward, {
@@ -2363,6 +2366,7 @@ export class ActShow {
         }
       }
     }
+    GROUND_FOG.setExclusions(hideoutMistExclusions(unlockedMistIds));
 
     // act-135: mount 3D voxel 落成工碑 for each newly unlocked zone awaiting hand-built ceremony
     for (const zid of prog.pendingZones) {
@@ -6087,6 +6091,7 @@ export class ActShow {
     this.trailMists.clear();
     this.pendingMistReveal.clear();
     GROUND_FOG.clearHero();
+    GROUND_FOG.clearExclusions();
     this.trailUnlocked.clear();
     this.worldPlates?.hidePrefix('ht.');
   }

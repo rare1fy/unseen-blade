@@ -17,8 +17,16 @@ import { QUALITY } from './quality';
 import { RIG_STATE } from './styleRig';
 
 export const MAX_GROUND_FOG_VOLUMES = 12;
+export const MAX_FOG_EXCLUSIONS = 12;
 const MAX_FOG_LIGHTS = 6;
 const NOISE_SIZE = 32;
+
+export interface FogExclusionRect {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
 
 export interface GroundFogVolumeOpts {
   /** World-space core footprint (metres). Irregular noise edges & wisps extend smoothly beyond this rect. */
@@ -259,6 +267,10 @@ uniform vec3 uHeroPos;
 uniform vec3 uHeroWake;
 uniform float uHeroOn;
 
+// World-space no-cover exclusion zones (roads, shrine, walkable hubs, unlocked exits: 0 mist inside, ~1m soft outward fade)
+uniform int uExclCount;
+uniform vec4 uExclRect[${MAX_FOG_EXCLUSIONS}]; // cx, cz, hx, hz
+
 in vec4 vClip;
 out vec4 fragColor;
 
@@ -314,33 +326,43 @@ void evalSingleVol(
 
   vec2 rel = p.xz - volC;
   float sdRaw = sdRoundRect(rel, volHs, cornerR);
-  // Strict outer containment: soft feather NEVER exceeds min(1.46m, edgeW + 0.14m) outside mistBounds
-  float maxOut = min(1.46, edgeW + 0.14);
-  if (sdRaw >= maxOut) return;
-  float hardEnv = 1.0 - smoothstep(maxOut * 0.42, maxOut, sdRaw);
+  // Early coarse reject only well outside max possible warp + outer wisps (ZERO rectangular silhouette!)
+  if (sdRaw >= edgeW + 3.4) return;
 
-  // Broad, gentle organic silhouette waves (ZERO rectangular corners) strictly bounded by hardEnv
+  // World-space exclusion zones: strictly 0 inside walkable hubs/roads/shrine/unlocked exits, soft ~1.05m outward fade
+  float exclMask = 1.0;
+  for (int ei = 0; ei < ${MAX_FOG_EXCLUSIONS}; ei++) {
+    if (ei >= uExclCount) break;
+    vec4 er = uExclRect[ei];
+    float erR = min(min(er.z, er.w) * 0.42, 1.35);
+    float ed = sdRoundRect(p.xz - er.xy, er.zw, erR);
+    if (ed <= 0.0) return;
+    if (ed < 1.35) {
+      float wob = (nMain.b - 0.5) * 0.36 * smoothstep(0.0, 0.35, ed);
+      exclMask = min(exclMask, smoothstep(0.0, 1.08, ed + wob));
+    }
+  }
+  if (exclMask <= 0.002) return;
+
+  // Organic irregular boundary: noise pushes/pulls silhouette by ~+-2.0m (ZERO straight edges or rectangular box!)
   vec2 warpVec = vec2(
-    (nMain.a - 0.5) * 1.35 + (nMain.r - 0.5) * 0.50,
-    (nMain.r - 0.5) * 1.25 - (nMain.g - 0.5) * 0.50
+    (nMain.a - 0.5) * 4.0 + (nMain.r - 0.5) * 1.6,
+    (nMain.r - 0.5) * 3.8 - (nMain.g - 0.5) * 1.6
   );
-  float tendril = (nMain.b - 0.50) * 0.45;
-  float sdW = sdRoundRect(rel + warpVec + flow * tendril, volHs, cornerR);
+  float tendril = (nMain.b - 0.48) * 1.65;
+  float sd = sdRoundRect(rel + warpVec + flow * tendril, volHs, cornerR);
   float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
-  // Zero lateral inset on narrow trails (keeps s1 brick arch 100% concealed); clean inset on wide volumes & actual mouth entrance keeps screen share <= 25%
-  float mouthMask = 1.0 - smoothstep(0.10, 0.24, alongFrac);
-  float wideFactor = smoothstep(2.50, 3.40, min(volHs.x, volHs.y));
-  float insetBias = mix(mix(-0.24, 0.96, wideFactor), 0.96, mouthMask);
-  float sd = mix(sdRaw, sdW, 0.72) + insetBias;
   float sdAdj = sd + dissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
 
-  // 3.0m gradient at road mouth (-inW inside -> +outW outside), tighter inward ramp on narrow lateral flanks
-  float flankInW = min(1.15, min(volHs.x, volHs.y) * 0.30);
-  float inW = mix(flankInW, 2.05, mouthMask);
-  float outW = min(edgeW, 1.06);
+  // ~3.0m transition band from full dense interior (-inW) to zero (+outW) so ground & bricks are half-visible inside band
+  float inW = min(1.55, min(volHs.x, volHs.y) * 0.60);
+  float outW = max(1.45, edgeW);
+  float innerFade = 1.0 - smoothstep(-inW, outW, sdAdj);
 
-  float innerFade = (1.0 - smoothstep(-inW, outW, sdAdj)) * hardEnv;
-  if (innerFade <= 0.002) return;
+  // A few very faint wispy filaments drifting outside the main transition band
+  float outerBand = (1.0 - smoothstep(outW - 0.25, outW + 1.55, sdAdj)) * smoothstep(outW - 0.85, outW + 0.10, sdAdj);
+  float wispOuter = outerBand * smoothstep(0.56, 0.88, nMain.g * 0.52 + nMain.b * 0.48) * 0.14;
+  if (innerFade <= 0.002 && wispOuter <= 0.002) return;
 
   // Secondary edge-wisp octave only in soft outer transition band
   float wispDetail = nMain.b;
@@ -358,7 +380,7 @@ void evalSingleVol(
 
   float edgeBand = smoothstep(0.92, 0.10, innerFade);
   float wispCarve = mix(1.0, smoothstep(0.16, 0.86, wispPuff * 0.54 + wispDetail * 0.46 + innerFade * 0.36), edgeBand * 0.72);
-  float horiz = pow(innerFade, 1.85) * wispCarve;
+  float horiz = (pow(innerFade, 1.60) * wispCarve + wispOuter) * exclMask;
   if (horiz <= 0.002) return;
 
   // Vertical gradient: densest near the ground, gradually thinning upward; gently undulating top fading softly over ~1.5m
@@ -412,7 +434,7 @@ void main() {
     sceneT = length(vp.xyz / vp.w);
   }
 
-  float pad = min(1.62, uVolMax.w + 0.25);
+  float pad = uVolMax.w + 3.4;
   vec3 bmin = vec3(uVolMin.x - pad, uVolMin.y - 0.25, uVolMin.z - pad);
   vec3 bmax = vec3(uVolMax.x + pad, uVolMax.y + 1.15, uVolMax.z + pad);
   vec2 h = rayBox(uCamPos, invRd, bmin, bmax);
@@ -422,7 +444,7 @@ void main() {
 
   vec2 volC = 0.5 * (uVolMin.xz + uVolMax.xz);
   vec2 volHs = 0.5 * (uVolMax.xz - uVolMin.xz);
-  float cornerR = min(min(volHs.x, volHs.y) * 0.72, 2.6);
+  float cornerR = min(min(volHs.x, volHs.y) * 0.85, 3.2);
   float alongLen = max(abs(uVolFlow.x) * volHs.x + abs(uVolFlow.y) * volHs.y, 1.0);
   vec2 flowOff = uVolFlow.xy * (uTime * uVolFlow.z + uVolParam.y * uVolParam.y * 7.5);
 
@@ -659,6 +681,8 @@ uniform vec4 uLightCol[4];
 uniform vec3 uHeroPos;
 uniform vec3 uHeroWake;
 uniform float uHeroOn;
+uniform int uExclCount;
+uniform vec4 uExclRect[${MAX_FOG_EXCLUSIONS}];
 
 varying vec3 vWorld;
 varying vec4 vBox;
@@ -691,39 +715,49 @@ void main() {
   vec2 pDrift = vWorld.xz - flow * drift;
 
   vec2 rel = vWorld.xz - c;
-  float cornerR = min(min(hs.x, hs.y) * 0.72, 2.6);
+  float cornerR = min(min(hs.x, hs.y) * 0.85, 3.2);
   float sdRaw = fbSdRoundRect(rel, hs, cornerR);
-  float maxOut = min(1.46, edgeW + 0.14);
-  if (sdRaw >= maxOut) discard;
-  float hardEnv = 1.0 - smoothstep(maxOut * 0.42, maxOut, sdRaw);
+  if (sdRaw >= edgeW + 3.4) discard;
 
   float n1 = fbFbm(pDrift * 0.16 + vec2(seed * 1.3, -seed * 0.9));
   float n2 = fbFbm((vWorld.xz - flow * drift * 1.35) * 0.30 + vec2(-seed * 2.1, seed * 1.7));
 
-  vec2 warp = vec2((n1 - 0.5) * 1.35 + (n2 - 0.5) * 0.50, (n2 - 0.5) * 1.35 - (n1 - 0.5) * 0.50);
-  float sdW = fbSdRoundRect(rel + warp + flow * (n2 - 0.50) * 0.45, hs, cornerR);
+  float exclMask = 1.0;
+  for (int ei = 0; ei < ${MAX_FOG_EXCLUSIONS}; ei++) {
+    if (ei >= uExclCount) break;
+    vec4 er = uExclRect[ei];
+    float erR = min(min(er.z, er.w) * 0.42, 1.35);
+    float ed = fbSdRoundRect(vWorld.xz - er.xy, er.zw, erR);
+    if (ed <= 0.0) discard;
+    if (ed < 1.35) {
+      float wob = (n2 - 0.5) * 0.36 * smoothstep(0.0, 0.35, ed);
+      exclMask = min(exclMask, smoothstep(0.0, 1.08, ed + wob));
+    }
+  }
+  if (exclMask <= 0.004) discard;
+
+  vec2 warp = vec2((n1 - 0.5) * 4.0 + (n2 - 0.5) * 1.6, (n2 - 0.5) * 3.8 - (n1 - 0.5) * 1.6);
+  float sd = fbSdRoundRect(rel + warp + flow * (n2 - 0.48) * 1.6, hs, cornerR);
   float alongLen = max(abs(flow.x) * hs.x + abs(flow.y) * hs.y, 1.0);
   float alongFrac = clamp((dot(rel, flow) + alongLen) / (2.0 * alongLen), 0.0, 1.0);
-  float mouthMask = 1.0 - smoothstep(0.10, 0.24, alongFrac);
-  float wideFactor = smoothstep(2.50, 3.40, min(hs.x, hs.y));
-  float insetBias = mix(mix(-0.24, 0.96, wideFactor), 0.96, mouthMask);
-  float sd = mix(sdRaw, sdW, 0.72) + insetBias;
   float sdAdj = sd + vDissolve * (alongLen * 1.25 + edgeW * 0.85) * (1.18 - 0.48 * alongFrac);
 
-  float flankInW = min(1.15, min(hs.x, hs.y) * 0.30);
-  float inW = mix(flankInW, 2.05, mouthMask);
-  float outW = min(edgeW, 1.06);
+  float inW = min(1.55, min(hs.x, hs.y) * 0.60);
+  float outW = max(1.45, edgeW);
 
-  float inner = (1.0 - smoothstep(-inW, outW, sdAdj)) * hardEnv;
-  if (inner <= 0.004) discard;
+  float inner = 1.0 - smoothstep(-inW, outW, sdAdj);
+  float outerBand = (1.0 - smoothstep(outW - 0.25, outW + 1.55, sdAdj)) * smoothstep(outW - 0.85, outW + 0.10, sdAdj);
+  float wispOuter = outerBand * smoothstep(0.56, 0.88, n1 * 0.52 + n2 * 0.48) * 0.14;
+  if (inner <= 0.004 && wispOuter <= 0.004) discard;
 
-  float edgeBand = smoothstep(0.90, 0.08, inner);
-  float wisp = mix(1.0, smoothstep(0.14, 0.86, n1 * 0.58 + n2 * 0.42 + inner * 0.42), edgeBand * 0.58);
+  float edgeBand = smoothstep(0.92, 0.10, inner);
+  float wisp = mix(1.0, smoothstep(0.16, 0.86, n1 * 0.56 + n2 * 0.44 + inner * 0.36), edgeBand * 0.70);
   float disThin = (1.0 - vDissolve) * (1.0 - smoothstep(0.22, 0.95, vDissolve + (1.0 - n1) * 0.42));
 
-  float shaped = mix(pow(inner, 1.75), pow(inner, 0.85), 1.0 - smoothstep(-0.25, 0.20, sdRaw));
-  float coreFill = smoothstep(0.18, 0.58, inner);
-  float alpha = shaped * wisp * disThin * mix(mix(0.94, 1.0, coreFill), mix(0.90, 1.0, coreFill), layerF) * (0.94 + 0.10 * n1);
+  float shaped = pow(inner, 1.45) * wisp + wispOuter;
+  // Vertical density gradient on blankets: denser at base layer, airier on top layer
+  float layerWeight = mix(0.96, 0.68, layerF);
+  float alpha = shaped * exclMask * disThin * layerWeight * (0.90 + 0.16 * n1);
 
   // Hero foot parting near mist edge
   if (uHeroOn > 0.5 && vWorld.y < 2.25) {
@@ -862,6 +896,8 @@ uniform vec4 uLightCol[4];
 uniform vec3 uHeroPos;
 uniform vec3 uHeroWake;
 uniform float uHeroOn;
+uniform int uExclCount;
+uniform vec4 uExclRect[${MAX_FOG_EXCLUSIONS}];
 
 varying vec2 vCorner;
 varying vec4 vBox;
@@ -890,19 +926,27 @@ void main() {
   float r2 = dot(vCorner, vCorner);
   if (r2 >= 1.0) discard;
 
-  // Strict outer mistBounds containment on fallback puffs too (never spills > 1.45m!)
-  vec2 pRel = vWorld.xz - vBox.xy;
-  float pCornerR = min(min(vBox.z, vBox.w) * 0.50, 1.6);
-  float pSd = fbSdRoundRect(pRel, vBox.zw, pCornerR);
-  if (pSd >= 1.45) discard;
-  float pEnv = 1.0 - smoothstep(0.15, 1.45, pSd);
-
-  // Smooth organic airy mist silhouette (ZERO circles, ZERO dithering)
+  // Smooth organic airy mist silhouette (ZERO circles, ZERO dithering) + exclusion-zone protection
   vec2 np = vCorner * 1.35 + vec2(vSeed * 2.3 + uTime * 0.03, -vSeed * 1.7 - uTime * 0.02);
   float n = fbFbm(np);
+
+  float exclMask = 1.0;
+  for (int ei = 0; ei < ${MAX_FOG_EXCLUSIONS}; ei++) {
+    if (ei >= uExclCount) break;
+    vec4 er = uExclRect[ei];
+    float erR = min(min(er.z, er.w) * 0.42, 1.35);
+    float ed = fbSdRoundRect(vWorld.xz - er.xy, er.zw, erR);
+    if (ed <= 0.0) discard;
+    if (ed < 1.35) {
+      float wob = (n - 0.5) * 0.36 * smoothstep(0.0, 0.35, ed);
+      exclMask = min(exclMask, smoothstep(0.0, 1.08, ed + wob));
+    }
+  }
+  if (exclMask <= 0.004) discard;
+
   float radial = pow(clamp(1.0 - r2, 0.0, 1.0), 1.45);
   float puff = radial * smoothstep(0.10, 0.84, n * 0.60 + radial * 0.65);
-  float alpha = puff * vFade * pEnv;
+  float alpha = puff * vFade * exclMask;
 
   // Gentle hero foot parting
   if (uHeroOn > 0.5 && vWorld.y < 2.25) {
@@ -990,6 +1034,10 @@ export class GroundFogSystem {
   private heroPos = new THREE.Vector3(0, -100, 0);
   private heroWake = new THREE.Vector3(0, -100, 0);
   private heroOn = false;
+
+  // World-space no-cover exclusion zones (roads, shrine, walkable hubs, unlocked exits)
+  private exclRects = Array.from({ length: MAX_FOG_EXCLUSIONS }, () => new THREE.Vector4());
+  private exclCount = 0;
 
   // High-tier WebGL2 raymarch resources (lazily allocated ONLY when CAPS.gl2 is true)
   private noise3D: THREE.Data3DTexture | null = null;
@@ -1129,6 +1177,22 @@ export class GroundFogSystem {
     this.heroOn = false;
   }
 
+  /** Register world-space XZ no-cover exclusion zones (strictly 0 mist inside, ~1m soft outward fade). */
+  setExclusions(rects: ReadonlyArray<FogExclusionRect>) {
+    const n = Math.min(MAX_FOG_EXCLUSIONS, rects.length);
+    this.exclCount = n;
+    for (let i = 0; i < n; i++) {
+      const r = rects[i];
+      const x0 = Math.min(r.x0, r.x1), x1 = Math.max(r.x0, r.x1);
+      const z0 = Math.min(r.z0, r.z1), z1 = Math.max(r.z0, r.z1);
+      this.exclRects[i].set((x0 + x1) * 0.5, (z0 + z1) * 0.5, (x1 - x0) * 0.5, (z1 - z0) * 0.5);
+    }
+  }
+
+  clearExclusions() {
+    this.exclCount = 0;
+  }
+
   update(dt: number) {
     if (dt <= 0) return;
     this.time += dt;
@@ -1221,6 +1285,8 @@ export class GroundFogSystem {
         uHeroPos: { value: new THREE.Vector3() },
         uHeroWake: { value: new THREE.Vector3() },
         uHeroOn: { value: 0 },
+        uExclCount: { value: 0 },
+        uExclRect: { value: this.exclRects },
       },
     });
     this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -1525,6 +1591,8 @@ export class GroundFogSystem {
       uHeroPos: { value: new THREE.Vector3() },
       uHeroWake: { value: new THREE.Vector3() },
       uHeroOn: { value: 0 },
+      uExclCount: { value: 0 },
+      uExclRect: { value: this.exclRects },
     };
   }
 
@@ -1602,8 +1670,8 @@ export class GroundFogSystem {
     const active = this.volumes.filter(v => v.enabled && !v.disposed).slice(0, MAX_GROUND_FOG_VOLUMES);
     this.fbVolIds = active.map(v => v.id);
 
-    // 1. Build merged ground-hugging soft blankets (dense ceiling covers every landmark roof cleanly on Mid/Low!)
-    const layers = tierTag === 'low' ? [0.46, 0.90] : [0.32, 0.66, 0.92];
+    // 1. Build merged ground-hugging soft blankets (denser at base, airier toward top; generous pad for +-2m irregular edges!)
+    const layers = tierTag === 'low' ? [0.36, 0.80] : [0.24, 0.56, 0.86];
     const segs = 2;
     const bPos: number[] = [];
     const bBox: number[] = [];
@@ -1619,7 +1687,7 @@ export class GroundFogSystem {
       const cz = (v.z0 + v.z1) * 0.5;
       const hx = (v.x1 - v.x0) * 0.5;
       const hz = (v.z1 - v.z0) * 0.5;
-      const pad = Math.min(1.55, v.edgeWidth + 0.2);
+      const pad = v.edgeWidth + 3.2;
       const x0 = v.x0 - pad, x1 = v.x1 + pad;
       const z0 = v.z0 - pad, z1 = v.z1 + pad;
       const alongLen = Math.max(Math.abs(v.flowX) * hx + Math.abs(v.flowZ) * hz, 1.0);
@@ -1634,7 +1702,7 @@ export class GroundFogSystem {
             const tx = ix / segs;
             const px = x0 + (x1 - x0) * tx;
             const along = Math.max(0, Math.min(1, ((px - cx) * v.flowX + (pz - cz) * v.flowZ + alongLen) / (2 * alongLen)));
-            const py = v.yBase + (v.height + v.slopeHeight * along) * lf;
+            const py = v.yBase + (v.height + v.slopeHeight * along) * lf * (1.0 - v.flatness * 0.16);
             bPos.push(px, py, pz);
             bBox.push(cx, cz, hx, hz);
             bMeta.push(v.edgeWidth, v.seed + li * 1.37, lf, vi);
@@ -1664,8 +1732,8 @@ export class GroundFogSystem {
     blanketGeo.setAttribute('aTint', new THREE.Float32BufferAttribute(bTint, 4));
     blanketGeo.setIndex(bIdx);
 
-    // 2. Build merged overlapping calm low-profile mist puffs strictly inside mistBounds (12/vol on Mid, 8/vol on Low)
-    const puffPerVol = tierTag === 'low' ? 8 : 12;
+    // 2. Build merged overlapping soft volumetric mist puffs (14/vol on Mid, 8/vol on Low)
+    const puffPerVol = tierTag === 'low' ? 8 : 14;
     const pPos: number[] = [];
     const pCorner: number[] = [];
     const pBox: number[] = [];
@@ -1706,10 +1774,10 @@ export class GroundFogSystem {
         const hFrac = isEdge ? (0.28 + s1 * 0.25) : (0.42 + s1 * 0.30);
         const py = v.yBase + localTop * hFrac;
 
-        const baseRad = Math.max(2.1, Math.min(3.4, Math.sqrt((w * d) / puffPerVol) * (tierTag === 'low' ? 1.45 : 1.28)));
+        const baseRad = Math.max(2.1, Math.min(3.6, Math.sqrt((w * d) / puffPerVol) * (tierTag === 'low' ? 1.45 : 1.32)));
         const radX = baseRad * (0.85 + s2 * 0.32);
-        const radY = Math.min(radX * 0.55, Math.max(1.05, localTop * (isEdge ? 0.32 : 0.44)));
-        const opacity = isEdge ? (0.34 + s3 * 0.14) : (0.76 + s3 * 0.14);
+        const radY = Math.min(radX * (0.58 - v.flatness * 0.22), Math.max(0.85, localTop * (isEdge ? 0.30 : 0.42) * (1.0 - v.flatness * 0.30)));
+        const opacity = (isEdge ? (0.32 + s3 * 0.14) : (0.68 + s3 * 0.14)) * (1.0 - v.flatness * 0.22);
         const travel = Math.min(alongSpan * 0.45, 3.6);
 
         const baseV = pVert;
@@ -1789,6 +1857,7 @@ export class GroundFogSystem {
       (u.uHeroPos.value as THREE.Vector3).copy(this.heroPos);
       (u.uHeroWake.value as THREE.Vector3).copy(this.heroWake);
       u.uHeroOn.value = this.heroOn ? 1 : 0;
+      u.uExclCount.value = this.exclCount;
       if (u.tDepth) {
         u.tDepth.value = sceneDepthTex;
         u.uNear.value = camera.near;
@@ -1900,7 +1969,7 @@ export class GroundFogSystem {
     for (let i = 0; i < this.volumes.length; i++) {
       const v = this.volumes[i];
       if (!v.enabled || v.disposed || v.dissolve >= 0.999) continue;
-      const pad = Math.min(1.62, v.edgeWidth + 0.25);
+      const pad = v.edgeWidth + 3.4;
       _tmpBox.min.set(v.x0 - pad, v.yBase - 0.3, v.z0 - pad);
       _tmpBox.max.set(v.x1 + pad, v.yBase + v.height + v.slopeHeight + 1.15, v.z1 + pad);
       if (_tmpFrustum.intersectsBox(_tmpBox)) {
@@ -1958,6 +2027,7 @@ export class GroundFogSystem {
     (u.uHeroPos.value as THREE.Vector3).copy(this.heroPos);
     (u.uHeroWake.value as THREE.Vector3).copy(this.heroWake);
     u.uHeroOn.value = this.heroOn ? 1 : 0;
+    u.uExclCount.value = this.exclCount;
 
     // Save renderer state cleanly & disable shadowMap during fog offscreen passes (zero shadow overhead!)
     const prevAutoClear = renderer.autoClear;
@@ -1982,10 +2052,10 @@ export class GroundFogSystem {
       (u.uVolTint.value as THREE.Vector4).set(v.tint.r, v.tint.g, v.tint.b, v.albedoScale);
       (u.uVolShape.value as THREE.Vector4).set(v.flatness, 0, 0, 0);
 
-      const pad = Math.min(1.62, v.edgeWidth + 0.25);
+      const pad = v.edgeWidth + 3.4;
       const bx0 = v.x0 - pad, bx1 = v.x1 + pad;
       const bz0 = v.z0 - pad, bz1 = v.z1 + pad;
-      const by0 = v.yBase - 0.3, by1 = yTop + 1.1;
+      const by0 = v.yBase - 0.3, by1 = yTop + 1.15;
       boxMesh.position.set((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, (bz0 + bz1) * 0.5);
       boxMesh.scale.set(bx1 - bx0, by1 - by0, bz1 - bz0);
       boxMesh.updateMatrixWorld(true);

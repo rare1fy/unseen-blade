@@ -12,7 +12,7 @@ import { M, hash, mix as mixC, type W } from '../scenes/props';
 import { applyMood, type Ctx, type Mood } from '../scenes/stage';
 import { ambientTick, type Ambient } from '../scenes/cards';
 import { GRADE } from '../look/post';
-import { GROUND_FOG, type GroundFogHandle } from '../look/groundFog';
+import { GROUND_FOG, type FogExclusionRect, type GroundFogHandle } from '../look/groundFog';
 import { K, lantern, stoneCluster, brickAt, recolor } from './hideout_kit';
 import { HV, smoke } from '../asm/hanmo/hj_village_kit';
 import { HC, STUBBLE, cropOf, wheatBed, rick, stook, thatch, sack, wheelV, frame, ring } from '../asm/hanmo/hj_field_kit';
@@ -1170,6 +1170,30 @@ export function buildHideoutTrails(c: Ctx, lit: boolean) {
   stoneCluster(c, C(-28.0), C(11.6));
 }
 
+/** Static + dynamic no-cover exclusion zones for Hideout mountain mist:
+ *  main south road, central small altar, hideout walkable courtyard/garden/hubs, headland shed,
+ *  and all currently unlocked exits & GateGlow portals (strictly 0 mist inside, ~1m soft outward fade). */
+export function hideoutMistExclusions(unlockedIds: ReadonlySet<string>): FogExclusionRect[] {
+  const out: FogExclusionRect[] = [
+    { x0: -15.4, x1: 27.4, z0: -12.0, z1: 11.4 }, // Hideout courtyard, kiln, herb garden, NPCs & facilities
+    { x0: -4.6, x1: 5.0, z0: 10.6, z1: 25.4 },    // Main south road & south fork hub
+    { x0: -2.4, x1: 2.4, z0: 24.8, z1: 31.8 },    // Central small altar / lantern shrine island
+    { x0: 26.8, x1: 32.6, z0: -2.5, z1: 2.5 },    // East rocky headland & fisherman shed
+    { x0: -23.4, x1: -15.0, z0: -6.4, z1: 10.8 }, // North fork hub
+  ];
+  for (const t of HIDEOUT_TRAILS) {
+    if (!unlockedIds.has(t.id)) continue;
+    const hw = Math.max(1.6, t.exitWidth * 0.55);
+    out.push({
+      x0: Math.min(t.corridor.x0, t.exitPos[0] - hw),
+      x1: Math.max(t.corridor.x1, t.exitPos[0] + hw),
+      z0: Math.min(t.corridor.z0, t.exitPos[1] - hw),
+      z1: Math.max(t.corridor.z1, t.exitPos[1] + hw),
+    });
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ Natural Volumetric Mountain Mist Veil (backed by look/groundFog.ts)
 /** Natural volumetric ground mist blanketing a locked trail & its landmarks.
  *  Uses screen-space 3D raymarching on High/Ultra tiers and soft layered cloud puffs on Mid/Low/WebGL1. */
@@ -1188,42 +1212,47 @@ export class TrailMistVeil {
       : [0, -1];
     const isWater = trail.wing === 'east';
     const isStairs = trail.id === 'n3' || trail.id === 'n_gauntlet';
-    // Exact landmark-matched heights: dense mist covers each trail's tallest landmark + 0.5m, with 0.72m soft top fade above
-    // (s1 brick arch 2.87m, s2 waterwheel mill 2.87m, s3 boat mast 3.22m, s4 pavilion 2.52m, s_gauntlet stele 2.10m,
-    //  n1 furnace 1.19m, n2 brazier 1.58m, n3/n_gauntlet stairs -> 5.81m pass arch at summit)
-    const yBase = isWater ? -0.45 : -0.25;
-    const height = trail.id === 's3' ? 4.65
-      : trail.id === 's2' ? 4.35
-      : trail.id === 's1' ? 4.50
-      : trail.id === 's4' ? 4.00
-      : trail.id === 's_gauntlet' ? 3.45
-      : trail.id === 'n2' ? 2.85
-      : trail.id === 'n1' ? 2.55
-      : isStairs ? 2.55
-      : 2.40;
-    const slopeHeight = isStairs ? 4.45 : 0;
-    // Strict outer feather <= 1.46m beyond mistBounds; tighter around central shrine (s4/s_gauntlet) & walkable hubs
-    const edgeWidth = (trail.id === 's4' || trail.id === 's_gauntlet' || trail.id === 'n2' || trail.id === 'n3') ? 1.00
-      : isWater ? 1.04
-      : 1.18;
+    // Landmark-matched heights with ~1.5m soft vertical top fade:
+    //   - Locked landmarks inside dense core remain 100% hidden (incl. ink outlines)
+    //   - Edge bamboo tips, trees, wooden stakes & east riverbank reeds rise cleanly out of the mist
+    //   - East Waterway (s2, s3) spreads lower, thinner & flatter along the water surface
+    const yBase = isWater ? -0.22 : -0.25;
+    const height = trail.id === 's3' ? 2.15
+      : trail.id === 's2' ? 3.55
+      : trail.id === 's1' ? 4.55
+      : trail.id === 's4' ? 4.10
+      : trail.id === 's_gauntlet' ? 3.55
+      : trail.id === 'n2' ? 3.15
+      : trail.id === 'n1' ? 2.95
+      : isStairs ? 2.95
+      : 2.80;
+    const slopeHeight = isStairs ? 4.55
+      : trail.id === 's3' ? 2.75
+      : trail.id === 's2' ? 0.85
+      : 0;
+    // Slight west-shore inset on east water so shoreline reeds peek out cleanly above thin river mist
+    const x0 = isWater ? b.x0 + 0.55 : b.x0;
+    const edgeWidth = 1.50;
     const seed = trail.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 0.37, 0);
 
     this.handle = GROUND_FOG.addVolume({
-      x0: b.x0,
+      x0,
       x1: b.x1,
       z0: b.z0,
       z1: b.z1,
       yBase,
       height,
       slopeHeight,
-      density: trail.id === 's3' ? 3.95 : 3.85,
+      density: isWater ? 2.85 : 3.25,
       edgeWidth,
       tint: isWater ? 0x8ea2a6 : 0x989896,
       tintMix: isWater ? 0.04 : 0.0,
       flowDir: dir,
-      flowSpeed: isWater ? 0.11 : 0.09,
+      // 70% of Round 1 flow speed (R1: 0.24 water / 0.19 land)
+      flowSpeed: isWater ? 0.17 : 0.13,
       seed,
       albedoScale: 1.0,
+      flatness: isWater ? 0.78 : 0.0,
     });
 
     parent.add(this.root);
