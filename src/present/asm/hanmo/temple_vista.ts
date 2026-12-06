@@ -53,14 +53,129 @@ interface BoxRec {
 }
 
 const tmpC = new THREE.Color();
-// Stepped atmospheric royal indigo-violet distance grading (calibrated to stay true indigo-violet after Dunhuang grade!):
-// FARTHER = LIGHTER & COOLER (NO fog haze, NO pure black!)
-const TINT_MID = new THREE.Color(0x564c82);
-const TINT_FAR = new THREE.Color(0x7266a4);
 
-function gradeTier(hex: number, t: number, far = false): number {
-  tmpC.setHex(hex).lerp(far ? TINT_FAR : TINT_MID, Math.max(0, Math.min(0.72, t)));
-  return tmpC.getHex();
+// Natural warm-muted base toning only (distance atmospheric perspective & foot mist are computed continuously per-pixel in TEMPLE_VISTA_FS!)
+function gradeTier(hex: number, _t: number, _far = false): number {
+  return hex;
+}
+
+const TEMPLE_VISTA_VS = `
+attribute vec3 color;
+varying vec3 vCol;
+varying vec3 vNrm;
+varying vec3 vWorld;
+void main() {
+  vCol = color;
+  vNrm = normalize(mat3(modelMatrix) * normal);
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorld = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+// WebGL1 (GLSL ES 1.00) Voxel Vista with Continuous Atmospheric Perspective + Soft Valley Foot Mist
+// Voxels stay crisp brick blocks; air between camera and distant hills/villages fades smoothly & continuously!
+const TEMPLE_VISTA_FS = `
+precision highp float;
+
+uniform vec3 uCamPos;
+uniform vec3 uHazeCol;
+uniform vec3 uFootMistCol;
+uniform vec3 uKeyDir;
+uniform vec3 uKeyCol;
+uniform vec3 uAmbSky;
+uniform vec3 uAmbGround;
+uniform float uValleyY;
+uniform float uHazeStart;
+uniform float uHazeDensity;
+uniform float uFootMistAmt;
+
+varying vec3 vCol;
+varying vec3 vNrm;
+varying vec3 vWorld;
+
+void main() {
+  vec3 n = normalize(vNrm);
+  float ndl = max(0.0, dot(n, normalize(uKeyDir)));
+  float hemi = n.y * 0.5 + 0.5;
+  vec3 lit = vCol * (mix(uAmbGround, uAmbSky, hemi) + uKeyCol * ndl);
+
+  float camDist = length(vWorld - uCamPos);
+  // Continuous exponential atmospheric perspective (farther = cooler/hazier & lower contrast, ZERO stepped tiers!)
+  float distHaze = 1.0 - exp(-max(0.0, camDist - uHazeStart) * uHazeDensity);
+  distHaze = clamp(distHaze, 0.0, 0.84);
+
+  // Soft valley / mountain-foot mist veil (melts hard bases of distant hills & hamlets into glowing valley air!)
+  float heightAboveValley = max(0.0, vWorld.y - uValleyY);
+  float footFactor = exp(-heightAboveValley * 0.145) * smoothstep(26.0, 96.0, camDist) * uFootMistAmt;
+  footFactor = clamp(footFactor, 0.0, 0.78);
+
+  vec3 col = mix(lit, uHazeCol, distHaze);
+  col = mix(col, uFootMistCol, footFactor);
+
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+export interface TempleVistaAtmos {
+  hazeCol: [number, number, number];
+  footMistCol: [number, number, number];
+  valleyY: number;
+  hazeDensity: number;
+  footMistAmt: number;
+  keyCol: [number, number, number];
+  ambSky: [number, number, number];
+  ambGround: [number, number, number];
+}
+
+function makeTempleVistaMat(): THREE.ShaderMaterial {
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: TEMPLE_VISTA_VS,
+    fragmentShader: TEMPLE_VISTA_FS,
+    fog: false,
+    toneMapped: false,
+    uniforms: {
+      uCamPos: { value: new THREE.Vector3(0, 6, 16) },
+      uHazeCol: { value: new THREE.Vector3(0.072, 0.036, 0.014) },
+      uFootMistCol: { value: new THREE.Vector3(0.235, 0.096, 0.018) },
+      uKeyDir: { value: new THREE.Vector3(-0.36, 0.62, -0.70) },
+      uKeyCol: { value: new THREE.Vector3(0.54, 0.36, 0.20) },
+      uAmbSky: { value: new THREE.Vector3(0.068, 0.074, 0.092) },
+      uAmbGround: { value: new THREE.Vector3(0.24, 0.095, 0.020) },
+      uValleyY: { value: TEMPLE_VALLEY_Y },
+      uHazeStart: { value: 24.0 },
+      uHazeDensity: { value: 0.0068 },
+      uFootMistAmt: { value: 0.68 },
+    },
+  });
+  mat.userData.isTempleVistaAtmos = true;
+  return mat;
+}
+
+/** Update continuous atmospheric perspective & valley foot-mist uniforms on all templeVista* groups. */
+export function updateTempleVistaAtmos(
+  groups: ReadonlyArray<THREE.Object3D | null>,
+  camPos: THREE.Vector3,
+  atmos: TempleVistaAtmos,
+) {
+  for (const g of groups) {
+    if (!g) continue;
+    g.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const mat = o.material as THREE.ShaderMaterial | undefined;
+      if (!mat?.userData?.isTempleVistaAtmos) return;
+      const u = mat.uniforms;
+      (u.uCamPos.value as THREE.Vector3).copy(camPos);
+      (u.uHazeCol.value as THREE.Vector3).set(atmos.hazeCol[0], atmos.hazeCol[1], atmos.hazeCol[2]);
+      (u.uFootMistCol.value as THREE.Vector3).set(atmos.footMistCol[0], atmos.footMistCol[1], atmos.footMistCol[2]);
+      (u.uKeyCol.value as THREE.Vector3).set(atmos.keyCol[0], atmos.keyCol[1], atmos.keyCol[2]);
+      (u.uAmbSky.value as THREE.Vector3).set(atmos.ambSky[0], atmos.ambSky[1], atmos.ambSky[2]);
+      (u.uAmbGround.value as THREE.Vector3).set(atmos.ambGround[0], atmos.ambGround[1], atmos.ambGround[2]);
+      u.uValleyY.value = atmos.valleyY;
+      u.uHazeDensity.value = atmos.hazeDensity;
+      u.uFootMistAmt.value = atmos.footMistAmt;
+    });
+  }
 }
 
 function packBoxes(boxes: BoxRec[], shadeFaces: boolean): THREE.BufferGeometry {
@@ -121,7 +236,7 @@ function buildLayerGroup(name: string, staticBoxes: BoxRec[], glowBoxes: BoxRec[
   if (staticBoxes.length) {
     const m = new THREE.Mesh(
       packBoxes(staticBoxes, true),
-      new THREE.MeshLambertMaterial({ vertexColors: true, fog: false }),
+      makeTempleVistaMat(),
     );
     m.name = `${name}_land`;
     m.castShadow = false;
@@ -345,10 +460,10 @@ export function buildTempleVista(c: Ctx, seed: number) {
     else addWindmill(v.x, v.z, v.state, v.haze);
   }
 
-  // 4) Mid-ground stepped loess hills & cool slate-indigo cypress belts (farther = cooler & lighter!)
-  const hillSide = gradeTier(0x4a4256, 0.34);
-  const hillTop  = gradeTier(0x5e566e, 0.34);
-  const treeC    = gradeTier(0x363a52, 0.36);
+  // 4) Mid-ground stepped loess hills & dark cypress belts (continuous atmospheric perspective & foot mist applied in shader!)
+  const hillSide = 0x3b3532;
+  const hillTop  = 0x4c443e;
+  const treeC    = 0x2a2c2b;
   const hills: ReadonlyArray<readonly [number, number, number, number, number]> = [
     [-195, -205, 48, 16, 15.0],
     [-112, -212, 46, 16, 17.5],

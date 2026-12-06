@@ -723,18 +723,69 @@ export function applyCinePoseToActor(a: BattleActor, pose: CinePose, weight = 1)
   }
 }
 
-// ------------------------------------------------------------------ World-Space Multi-Link Spring Chain Cloth/Hair/Cape/Tassel Driver
+// ------------------------------------------------------------------ World-Space Multi-Link Coupled Particle Chain Cloth/Hair/Cape/Tassel Driver
 type ChainKind = 'ribbon' | 'hair' | 'sleeve' | 'cloak' | 'cape';
 
-const ALL_CHAINS: ReadonlyArray<readonly [readonly string[], number, ChainKind]> = [
-  [['bfA1', 'bfA2', 'bfA3'], 0.6, 'ribbon'],
-  [['bfB1', 'bfB2', 'bfB3'], 2.1, 'ribbon'],
-  [['hrA1', 'hrA2', 'hrA3'], 1.2, 'hair'],
-  [['scA1', 'scA2', 'scA3'], 0.3, 'ribbon'],
-  [['scB1', 'scB2', 'scB3'], 1.8, 'ribbon'],
-  [['hipSlv1', 'hipSlv2', 'hipSlv3'], 0.9, 'sleeve'],
-  [['clA1', 'clA2'], 0.4, 'cloak'],
-  [['cape'], 1.1, 'cape'],
+interface ChainProfile {
+  /** Preferred side sign in actor-local X (+1 = actor left, -1 = actor right, 0 = center) for shoulder wrap & rest splay. */
+  sideSign: number;
+  /** Base gravity acceleration (m/s^2) on root node; downstream nodes scale heavier toward stitched tip hem. */
+  grav: number;
+  /** Progressive tip weight multiplier per link index (ensures smooth natural downward C-curve instead of straight rod!). */
+  tipWeightStep: number;
+  /** Normal (broadside) aerodynamic drag coefficient (1/s): creates authentic billowing lag & S-waves. */
+  dragNorm: number;
+  /** Tangential (along-ribbon) aerodynamic drag coefficient (1/s): low so silk slices cleanly through air. */
+  dragTan: number;
+  /** Fraction of ambient wind felt by this material. */
+  windScale: number;
+  /** Outward back-of-knot support (m/s^2) on link 0 (and half on link 1), fading to 0 when whipping forward past shoulders! */
+  rootBack: number;
+  /** Lateral knot splay (m/s^2) separating twin tails (bfA vs bfB, scA vs scB) so they NEVER move parallel! */
+  rootSide: number;
+  /** Velocity retention per substep (gentle internal cloth damping). */
+  velDamp: number;
+  /** Scale applied to external kick impulses (staggers twin tails' whip speed & excursion). */
+  kickScale: number;
+  /** Phase offset for slow large-scale wind swell (0.45-0.75 Hz, NEVER high-freq jitter). */
+  phase: number;
+  /** True when the chain sits under the hero's wide bamboo hat brim. */
+  hatGuard: boolean;
+}
+
+const ALL_CHAINS: ReadonlyArray<readonly [string, readonly string[], ChainKind, ChainProfile]> = [
+  ['bfA', ['bfA1', 'bfA2', 'bfA3'], 'ribbon', {
+    sideSign: 1, grav: 11.2, tipWeightStep: 0.42, dragNorm: 3.2, dragTan: 0.55,
+    windScale: 0.62, rootBack: 13.5, rootSide: 4.4, velDamp: 0.992, kickScale: 1.10, phase: 0.4, hatGuard: true,
+  }],
+  ['bfB', ['bfB1', 'bfB2', 'bfB3'], 'ribbon', {
+    sideSign: -1, grav: 14.2, tipWeightStep: 0.48, dragNorm: 4.2, dragTan: 0.72,
+    windScale: 0.46, rootBack: 10.5, rootSide: -5.4, velDamp: 0.986, kickScale: 0.86, phase: 2.3, hatGuard: true,
+  }],
+  ['hrA', ['hrA1', 'hrA2', 'hrA3'], 'hair', {
+    sideSign: 0, grav: 16.8, tipWeightStep: 0.30, dragNorm: 4.6, dragTan: 0.88,
+    windScale: 0.38, rootBack: 11.5, rootSide: 0.0, velDamp: 0.985, kickScale: 0.76, phase: 1.3, hatGuard: true,
+  }],
+  ['scA', ['scA1', 'scA2', 'scA3'], 'ribbon', {
+    sideSign: -1, grav: 11.8, tipWeightStep: 0.42, dragNorm: 3.4, dragTan: 0.60,
+    windScale: 0.60, rootBack: 13.0, rootSide: -4.6, velDamp: 0.990, kickScale: 1.06, phase: 0.2, hatGuard: false,
+  }],
+  ['scB', ['scB1', 'scB2', 'scB3'], 'ribbon', {
+    sideSign: 1, grav: 14.8, tipWeightStep: 0.48, dragNorm: 4.4, dragTan: 0.76,
+    windScale: 0.44, rootBack: 10.0, rootSide: 5.4, velDamp: 0.985, kickScale: 0.84, phase: 2.1, hatGuard: false,
+  }],
+  ['hipSlv', ['hipSlv1', 'hipSlv2', 'hipSlv3'], 'sleeve', {
+    sideSign: -1, grav: 15.8, tipWeightStep: 0.26, dragNorm: 5.0, dragTan: 0.95,
+    windScale: 0.36, rootBack: 9.5, rootSide: -2.8, velDamp: 0.984, kickScale: 0.72, phase: 0.9, hatGuard: false,
+  }],
+  ['clA', ['clA1', 'clA2'], 'cloak', {
+    sideSign: 0, grav: 17.5, tipWeightStep: 0.24, dragNorm: 5.2, dragTan: 1.0,
+    windScale: 0.35, rootBack: 10.5, rootSide: 0.0, velDamp: 0.984, kickScale: 0.68, phase: 0.5, hatGuard: false,
+  }],
+  ['cape', ['cape'], 'cape', {
+    sideSign: 0, grav: 18.5, tipWeightStep: 0.20, dragNorm: 5.5, dragTan: 1.0,
+    windScale: 0.32, rootBack: 10.5, rootSide: 0.0, velDamp: 0.984, kickScale: 0.62, phase: 1.1, hatGuard: false,
+  }],
 ];
 
 interface VecSpring {
@@ -744,6 +795,18 @@ interface VecSpring {
 interface Scalar2Spring {
   x: number; vx: number;
   z: number; vz: number;
+}
+interface ParticleChain {
+  id: string;
+  kind: ChainKind;
+  profile: ChainProfile;
+  boneNames: string[];
+  segLen: number[];
+  pos: THREE.Vector3[];
+  prevPos: THREE.Vector3[];
+  vel: THREE.Vector3[];
+  prevAnchor: THREE.Vector3;
+  initialized: boolean;
 }
 
 const _down = new THREE.Vector3(0, -1, 0);
@@ -755,6 +818,21 @@ const _headPos = new THREE.Vector3();
 const _chestPos = new THREE.Vector3();
 const _tasselPos = new THREE.Vector3();
 const _tasselVel = new THREE.Vector3();
+const _anchorNow = new THREE.Vector3();
+const _anchorSub = new THREE.Vector3();
+const _segDir = new THREE.Vector3();
+const _prevSegDir = new THREE.Vector3();
+const _vRel = new THREE.Vector3();
+const _vAir = new THREE.Vector3();
+const _vTan = new THREE.Vector3();
+const _vNorm = new THREE.Vector3();
+const _acc = new THREE.Vector3();
+const _pA = new THREE.Vector3();
+const _pB = new THREE.Vector3();
+const _headMatInv = new THREE.Matrix4();
+const _chestMatInv = new THREE.Matrix4();
+const _headLocal = new THREE.Vector3();
+const _chestLocal = new THREE.Vector3();
 
 function stepVecSpring(s: VecSpring, target: THREE.Vector3, dt: number, stiff: number, zeta: number) {
   if (dt <= 1e-6) return;
@@ -793,10 +871,8 @@ export class CineClothSim {
   private lastTasselPos = new THREE.Vector3();
   private hasTasselPos = false;
   private headVel = new THREE.Vector3();
-  private headAcc = new THREE.Vector3();
   private chestVel = new THREE.Vector3();
-  private chestAcc = new THREE.Vector3();
-  private vecSprings = new Map<string, VecSpring>();
+  private chains = new Map<string, ParticleChain>();
   private sideSprings = new Map<string, Scalar2Spring>();
   private tasselSpring: VecSpring = { dir: new THREE.Vector3(0, -1, 0), vel: new THREE.Vector3() };
 
@@ -804,25 +880,116 @@ export class CineClothSim {
     this.init = false;
     this.hasTasselPos = false;
     this.headVel.set(0, 0, 0);
-    this.headAcc.set(0, 0, 0);
     this.chestVel.set(0, 0, 0);
-    this.chestAcc.set(0, 0, 0);
-    this.vecSprings.clear();
+    this.chains.clear();
     this.sideSprings.clear();
     this.tasselSpring.dir.set(0, -1, 0);
     this.tasselSpring.vel.set(0, 0, 0);
   }
 
-  /** Kick all chains with an instantaneous world-space velocity impulse (e.g. hard landing, explosion, dash launch). */
+  /**
+   * Kick all chains with an instantaneous world-space velocity impulse (e.g. hard landing, brake whip, slash launch).
+   * Scaled progressively from root -> mid -> tip and slightly splayed laterally per tail so twin ribbons curve
+   * organically around the shoulders instead of snapping together as a flat board!
+   */
   kick(vx: number, vy: number, vz: number) {
-    for (const vs of this.vecSprings.values()) {
-      vs.vel.x += vx;
-      vs.vel.y += vy;
-      vs.vel.z += vz;
+    const hSpd = Math.hypot(vx, vz);
+    // Left-hand normal of horizontal impulse (vx, vz) in Three.js Y-up coords: (+vz, -vx) points to actor's LEFT!
+    const latX = hSpd > 1e-4 ? vz / hSpd : 0;
+    const latZ = hSpd > 1e-4 ? -vx / hSpd : 0;
+    for (const ch of this.chains.values()) {
+      const kCount = ch.pos.length - 1;
+      const ks = ch.profile.kickScale;
+      for (let i = 1; i <= kCount; i++) {
+        // Progressive whip wave: root moves moderately, mid & tip carry stronger inertial whip!
+        const g = (0.48 + 0.36 * (i - 1)) * ks;
+        const sidePush = ch.profile.sideSign * hSpd * 0.28 * (0.70 + 0.22 * (i - 1));
+        ch.vel[i].x += vx * g + latX * sidePush;
+        ch.vel[i].y += vy * g;
+        ch.vel[i].z += vz * g + latZ * sidePush;
+      }
     }
-    this.tasselSpring.vel.x += vx * 0.8;
-    this.tasselSpring.vel.y += vy * 0.8;
-    this.tasselSpring.vel.z += vz * 0.8;
+    this.tasselSpring.vel.x += vx * 0.65;
+    this.tasselSpring.vel.y += vy * 0.65;
+    this.tasselSpring.vel.z += vz * 0.65;
+  }
+
+  private getOrCreateChain(
+    a: BattleActor,
+    id: string,
+    names: readonly string[],
+    kind: ChainKind,
+    profile: ChainProfile,
+  ): ParticleChain | null {
+    const existing = this.chains.get(id);
+    if (existing) return existing;
+    const b = a.bones;
+    const present: string[] = [];
+    for (const n of names) {
+      if (b[n]) present.push(n);
+    }
+    if (present.length === 0) return null;
+
+    const K = present.length;
+    const segLen: number[] = new Array(K);
+    for (let i = 0; i < K; i++) {
+      if (i + 1 < K) {
+        b[present[i]].getWorldPosition(_pA);
+        b[present[i + 1]].getWorldPosition(_pB);
+        segLen[i] = clamp(_pA.distanceTo(_pB), 0.12, 0.65);
+      } else if (i > 0) {
+        segLen[i] = segLen[i - 1] * 0.90;
+      } else {
+        segLen[i] = kind === 'cape' ? 0.55 : 0.28;
+      }
+    }
+    const pos: THREE.Vector3[] = [];
+    const prevPos: THREE.Vector3[] = [];
+    const vel: THREE.Vector3[] = [];
+    for (let i = 0; i <= K; i++) {
+      pos.push(new THREE.Vector3());
+      prevPos.push(new THREE.Vector3());
+      vel.push(new THREE.Vector3());
+    }
+    const ch: ParticleChain = {
+      id,
+      kind,
+      profile,
+      boneNames: present,
+      segLen,
+      pos,
+      prevPos,
+      vel,
+      prevAnchor: new THREE.Vector3(),
+      initialized: false,
+    };
+    this.chains.set(id, ch);
+    return ch;
+  }
+
+  /** Place chain particles in a natural curved rest drape (root angled out from knot, mid curving down, tip drooping). */
+  private seedCurvedDrape(ch: ParticleChain, anchor: THREE.Vector3, backX: number, backZ: number, sideX: number, sideZ: number) {
+    ch.pos[0].copy(anchor);
+    ch.prevPos[0].copy(anchor);
+    ch.prevAnchor.copy(anchor);
+    ch.vel[0].set(0, 0, 0);
+    const s = ch.profile.sideSign;
+    const K = ch.boneNames.length;
+    for (let i = 0; i < K; i++) {
+      // Progressive C-curve: root emerges ~42 deg back/side, mid ~22 deg, tip ~6 deg!
+      const backK = i === 0 ? 0.64 : i === 1 ? 0.34 : 0.08;
+      const sideK = (i === 0 ? 0.24 : i === 1 ? 0.16 : 0.06) * s;
+      const downK = i === 0 ? -0.74 : i === 1 ? -0.92 : -0.99;
+      _segDir.set(
+        backX * backK + sideX * sideK,
+        downK,
+        backZ * backK + sideZ * sideK,
+      ).normalize();
+      ch.pos[i + 1].copy(ch.pos[i]).addScaledVector(_segDir, ch.segLen[i]);
+      ch.prevPos[i + 1].copy(ch.pos[i + 1]);
+      ch.vel[i + 1].set(0, 0, 0);
+    }
+    ch.initialized = true;
   }
 
   /**
@@ -844,10 +1011,9 @@ export class CineClothSim {
       this.lastHeadPos.copy(_headPos);
       this.lastChestPos.copy(_chestPos);
       this.headVel.set(0, 0, 0);
-      this.headAcc.set(0, 0, 0);
       this.chestVel.set(0, 0, 0);
-      this.chestAcc.set(0, 0, 0);
       this.hasTasselPos = false;
+      for (const ch of this.chains.values()) ch.initialized = false;
     }
 
     const dt = clamp(simT - this.lastT, 0, 0.05);
@@ -855,46 +1021,25 @@ export class CineClothSim {
 
     if (dt > 1e-5) {
       const jumpDist = _headPos.distanceTo(this.lastHeadPos);
-      // Guard against hard teleports (> 2.2m in a single frame)
       if (jumpDist < 2.2) {
         const alphaV = 1 - Math.exp(-dt * 18);
-        const alphaA = 1 - Math.exp(-dt * 14);
-
-        const prevHx = this.headVel.x, prevHy = this.headVel.y, prevHz = this.headVel.z;
-        const rawHx = clamp((_headPos.x - this.lastHeadPos.x) / dt, -18, 18);
-        const rawHy = clamp((_headPos.y - this.lastHeadPos.y) / dt, -18, 18);
-        const rawHz = clamp((_headPos.z - this.lastHeadPos.z) / dt, -18, 18);
+        const rawHx = clamp((_headPos.x - this.lastHeadPos.x) / dt, -22, 22);
+        const rawHy = clamp((_headPos.y - this.lastHeadPos.y) / dt, -22, 22);
+        const rawHz = clamp((_headPos.z - this.lastHeadPos.z) / dt, -22, 22);
         this.headVel.x += (rawHx - this.headVel.x) * alphaV;
         this.headVel.y += (rawHy - this.headVel.y) * alphaV;
         this.headVel.z += (rawHz - this.headVel.z) * alphaV;
 
-        const rawHax = clamp((this.headVel.x - prevHx) / dt, -45, 45);
-        const rawHay = clamp((this.headVel.y - prevHy) / dt, -45, 45);
-        const rawHaz = clamp((this.headVel.z - prevHz) / dt, -45, 45);
-        this.headAcc.x += (rawHax - this.headAcc.x) * alphaA;
-        this.headAcc.y += (rawHay - this.headAcc.y) * alphaA;
-        this.headAcc.z += (rawHaz - this.headAcc.z) * alphaA;
-
-        const prevCx = this.chestVel.x, prevCy = this.chestVel.y, prevCz = this.chestVel.z;
-        const rawCx = clamp((_chestPos.x - this.lastChestPos.x) / dt, -18, 18);
-        const rawCy = clamp((_chestPos.y - this.lastChestPos.y) / dt, -18, 18);
-        const rawCz = clamp((_chestPos.z - this.lastChestPos.z) / dt, -18, 18);
+        const rawCx = clamp((_chestPos.x - this.lastChestPos.x) / dt, -22, 22);
+        const rawCy = clamp((_chestPos.y - this.lastChestPos.y) / dt, -22, 22);
+        const rawCz = clamp((_chestPos.z - this.lastChestPos.z) / dt, -22, 22);
         this.chestVel.x += (rawCx - this.chestVel.x) * alphaV;
         this.chestVel.y += (rawCy - this.chestVel.y) * alphaV;
         this.chestVel.z += (rawCz - this.chestVel.z) * alphaV;
-
-        const rawCax = clamp((this.chestVel.x - prevCx) / dt, -45, 45);
-        const rawCay = clamp((this.chestVel.y - prevCy) / dt, -45, 45);
-        const rawCaz = clamp((this.chestVel.z - prevCz) / dt, -45, 45);
-        this.chestAcc.x += (rawCax - this.chestAcc.x) * alphaA;
-        this.chestAcc.y += (rawCay - this.chestAcc.y) * alphaA;
-        this.chestAcc.z += (rawCaz - this.chestAcc.z) * alphaA;
       } else {
-        // Teleport: keep velocities smooth, don't spike
-        this.headVel.multiplyScalar(0.5);
-        this.chestVel.multiplyScalar(0.5);
-        this.headAcc.set(0, 0, 0);
-        this.chestAcc.set(0, 0, 0);
+        this.headVel.set(0, 0, 0);
+        this.chestVel.set(0, 0, 0);
+        for (const ch of this.chains.values()) ch.initialized = false;
       }
       this.lastHeadPos.copy(_headPos);
       this.lastChestPos.copy(_chestPos);
@@ -902,108 +1047,245 @@ export class CineClothSim {
 
     const wind = env.wind;
     const updraft = env.updraft ?? 0;
-    const gustAmp = env.gustAmp ?? 0.35;
+    const gustAmp = env.gustAmp ?? 0.30;
     const impulse = env.impulse;
     const airborne = !!env.airborne;
     const freeAir = !!env.freeAir;
 
-    // Actor backward world vector (gentle rest drape behind back so ribbons never clip face at zero speed)
     const backX = -Math.sin(a.yaw);
     const backZ = -Math.cos(a.yaw);
     const sideX = Math.cos(a.yaw);
     const sideZ = -Math.sin(a.yaw);
 
-    for (const [names, ph, kind] of ALL_CHAINS) {
-      if (!b[names[0]]) continue;
-      const useHead = kind === 'ribbon' || kind === 'hair';
-      const vel = useHead ? this.headVel : this.chestVel;
-      const acc = useHead ? this.headAcc : this.chestAcc;
+    // Precompute actor-scale body colliders in head & chest local spaces (so forward shoulder whip NEVER clips face, hat, or torso!)
+    const actorScale = clamp(measureLegMetrics(a).H / 0.77, 0.75, 1.8);
+    _headMatInv.copy(headBone.matrixWorld).invert();
+    _chestMatInv.copy(chestBone.matrixWorld).invert();
+    const hasHeroHat = !!b.hat && !!b.bfA1;
+    const headColR = 0.24 * actorScale;
+    const chestColRx = 0.23 * actorScale;
+    const chestColRz = 0.18 * actorScale;
+    const hatCeilingY = 0.24 * actorScale;
 
-      // Physical weight & aerodynamic tuning per material
-      const grav0 = kind === 'hair' ? 1.55 : kind === 'cape' ? 1.85 : kind === 'cloak' ? 1.65 : kind === 'sleeve' ? 1.50 : 1.18;
-      const dragK = kind === 'ribbon' ? 0.44 : kind === 'hair' ? 0.34 : kind === 'cape' ? 0.30 : 0.36;
-      const accK = kind === 'ribbon' ? 0.14 : kind === 'hair' ? 0.10 : kind === 'cape' ? 0.11 : 0.10;
-      const zeta = kind === 'hair' ? 0.52 : kind === 'cape' ? 0.58 : kind === 'ribbon' ? 0.44 : 0.52;
-      const baseStiff = kind === 'hair' ? 92 : kind === 'cape' ? 46 : kind === 'ribbon' ? 62 : 58;
+    for (const [id, names, kind, prof] of ALL_CHAINS) {
+      const ch = this.getOrCreateChain(a, id, names, kind, prof);
+      if (!ch) continue;
+      const rootBone = b[ch.boneNames[0]];
+      if (!rootBone || !rootBone.parent) continue;
 
-      for (let i = 0; i < names.length; i++) {
-        const n = names[i];
-        const bone = b[n];
+      rootBone.getWorldPosition(_anchorNow);
+      if (!ch.initialized || _anchorNow.distanceTo(ch.prevAnchor) > 2.2) {
+        this.seedCurvedDrape(ch, _anchorNow, backX, backZ, sideX, sideZ);
+      }
+
+      const K = ch.boneNames.length;
+      if (dt > 1e-6) {
+        const sub = dt > 0.022 ? 5 : 4;
+        const h = dt / sub;
+        const invH = 1 / h;
+
+        // Slow large-scale ambient air swell (0.52-0.88 Hz — zero high-frequency fake sine flutter!)
+        const swellA = Math.sin(simT * 3.1 + prof.phase) * 0.55 + Math.sin(simT * 1.85 + prof.phase * 1.7) * 0.45;
+        const swellB = Math.cos(simT * 2.4 + prof.phase * 1.3) * 0.60 + Math.sin(simT * 1.35 + prof.phase) * 0.40;
+
+        for (let s = 0; s < sub; s++) {
+          const frac = (s + 1) / sub;
+          _anchorSub.lerpVectors(ch.prevAnchor, _anchorNow, frac);
+          ch.pos[0].copy(_anchorSub);
+          ch.prevPos[0].copy(_anchorSub);
+
+          // 1. Force integration (real gravity + anisotropic aerodynamic drag + knot emergence support)
+          for (let i = 1; i <= K; i++) {
+            ch.prevPos[i].copy(ch.pos[i]);
+            _segDir.subVectors(ch.pos[i], ch.pos[i - 1]);
+            const sl = _segDir.length();
+            if (sl > 1e-5) _segDir.multiplyScalar(1 / sl);
+            else _segDir.set(0, -1, 0);
+
+            // Progressive weight: stitched tip hem pulls down more firmly than root -> natural C-curve droop!
+            const gravI = prof.grav * (1 + prof.tipWeightStep * (i - 1));
+
+            // Ambient air velocity at this link (tapers slightly toward tip so wind never pins all links into a straight stick!)
+            const windLinkScale = prof.windScale * (1.0 - 0.16 * (i - 1));
+            const gustLink = gustAmp * (0.45 + 0.25 * (i - 1));
+            _vAir.set(
+              (wind?.x ?? 0) * windLinkScale + sideX * swellA * gustLink * 1.15 + backX * swellB * gustLink * 0.55 + (impulse?.x ?? 0),
+              (wind?.y ?? 0) * windLinkScale * 0.6 - updraft * (0.42 - 0.08 * (i - 1)) + swellB * gustLink * 0.22 + (impulse?.y ?? 0),
+              (wind?.z ?? 0) * windLinkScale + sideZ * swellA * gustLink * 1.15 + backZ * swellB * gustLink * 0.55 + (impulse?.z ?? 0),
+            );
+
+            // Anisotropic aerodynamic drag: broadside normal air catches silk strongly; tangential drag is low
+            _vRel.subVectors(_vAir, ch.vel[i]);
+            const vDotT = _vRel.dot(_segDir);
+            _vTan.copy(_segDir).multiplyScalar(vDotT);
+            _vNorm.subVectors(_vRel, _vTan);
+
+            _acc.set(
+              _vNorm.x * prof.dragNorm + _vTan.x * prof.dragTan,
+              -gravI + _vNorm.y * prof.dragNorm + _vTan.y * prof.dragTan,
+              _vNorm.z * prof.dragNorm + _vTan.z * prof.dragTan,
+            );
+
+            // Knot / collar emergence support on link 0 (and gentler on link 1):
+            // Gives real knotted cloth curvature at rest & in slow-mo freeze-frames,
+            // while smoothly fading away when inertial momentum whips the ribbon forward past her shoulders!
+            if (i <= 2 && !freeAir) {
+              const segFwd = -(_segDir.x * backX + _segDir.z * backZ);
+              const forwardWhipFade = 1 - smoothstep((segFwd - 0.05) / 0.50);
+              const linkSup = i === 1 ? 1.0 : 0.44;
+              const supBack = prof.rootBack * linkSup * forwardWhipFade;
+              const supSide = prof.rootSide * linkSup * (0.65 + 0.35 * forwardWhipFade);
+              _acc.x += backX * supBack + sideX * supSide;
+              _acc.z += backZ * supBack + sideZ * supSide;
+            }
+
+            ch.vel[i].addScaledVector(_acc, h);
+            ch.vel[i].multiplyScalar(prof.velDamp);
+            const spd2 = ch.vel[i].lengthSq();
+            if (spd2 > 225) ch.vel[i].multiplyScalar(15 / Math.sqrt(spd2));
+            ch.pos[i].addScaledVector(ch.vel[i], h);
+          }
+
+          // 2. Position-Based Distance Constraints + Gentle Max-Bend Guard + Head/Hat/Chest/Floor Collisions
+          for (let iter = 0; iter < 3; iter++) {
+            ch.pos[0].copy(_anchorSub);
+            for (let i = 1; i <= K; i++) {
+              _segDir.subVectors(ch.pos[i], ch.pos[i - 1]);
+              const d = _segDir.length();
+              if (d > 1e-5) _segDir.multiplyScalar(1 / d);
+              else _segDir.set(0, -1, 0);
+
+              // Keep per-joint bend silky (<= 38 deg per joint -> up to 76 deg across 3 links!) so 1-voxel ribbons stay visually joined with zero detached dashes!
+              if (i >= 2) {
+                _prevSegDir.subVectors(ch.pos[i - 1], ch.pos[i - 2]);
+                const pd = _prevSegDir.length();
+                if (pd > 1e-5) {
+                  _prevSegDir.multiplyScalar(1 / pd);
+                  const dot = _segDir.dot(_prevSegDir);
+                  const minDot = 0.78; // cos(~38.7 deg)
+                  if (dot < minDot) {
+                    // Project onto the 38.7-deg cone around _prevSegDir preserving bend plane
+                    const perpX = _segDir.x - _prevSegDir.x * dot;
+                    const perpY = _segDir.y - _prevSegDir.y * dot;
+                    const perpZ = _segDir.z - _prevSegDir.z * dot;
+                    const pLen = Math.hypot(perpX, perpY, perpZ);
+                    const sinMax = Math.sqrt(1 - minDot * minDot);
+                    if (pLen > 1e-5) {
+                      _segDir.set(
+                        _prevSegDir.x * minDot + (perpX / pLen) * sinMax,
+                        _prevSegDir.y * minDot + (perpY / pLen) * sinMax,
+                        _prevSegDir.z * minDot + (perpZ / pLen) * sinMax,
+                      ).normalize();
+                    } else {
+                      _segDir.copy(_prevSegDir);
+                    }
+                  }
+                }
+              }
+
+              ch.pos[i].copy(ch.pos[i - 1]).addScaledVector(_segDir, ch.segLen[i - 1]);
+
+              // Head & bamboo-hat collision (head local space): allows wrapping smoothly around cheek/shoulder, NEVER through face or hat!
+              if (kind === 'ribbon' || kind === 'hair') {
+                _headLocal.copy(ch.pos[i]).applyMatrix4(_headMatInv);
+                let headHit = false;
+                if (_headLocal.y > -0.12 * actorScale && _headLocal.y < 0.44 * actorScale) {
+                  const rXZ = Math.hypot(_headLocal.x, _headLocal.z);
+                  const minR = kind === 'hair' ? headColR * 1.04 : headColR;
+                  if (rXZ < minR) {
+                    if (rXZ > 1e-4) {
+                      // When swinging forward toward face (+Z), guide outward around the tail's own shoulder side!
+                      if (_headLocal.z > -0.12 * actorScale && prof.sideSign !== 0) {
+                        _headLocal.x += prof.sideSign * (minR - rXZ) * 0.85;
+                      }
+                      const nr = Math.hypot(_headLocal.x, _headLocal.z) || 1;
+                      _headLocal.x *= minR / nr;
+                      _headLocal.z *= minR / nr;
+                    } else {
+                      _headLocal.x = prof.sideSign * minR * 0.6;
+                      _headLocal.z = -minR * 0.8;
+                    }
+                    headHit = true;
+                  }
+                }
+                // Bamboo hat brim ceiling: keep ribbons cleanly under the brim so they never poke through the hat!
+                if (hasHeroHat && prof.hatGuard && !freeAir) {
+                  const brimR = 0.50 * actorScale;
+                  if (_headLocal.z > -0.40 * actorScale && Math.hypot(_headLocal.x, _headLocal.z) < brimR && _headLocal.y > hatCeilingY) {
+                    _headLocal.y = hatCeilingY;
+                    headHit = true;
+                  }
+                }
+                if (headHit) {
+                  ch.pos[i].copy(_headLocal).applyMatrix4(headBone.matrixWorld);
+                }
+              }
+
+              // Torso / chest capsule collision: ribbons sweep around shoulders & chest instead of clipping inside torso!
+              _chestLocal.copy(ch.pos[i]).applyMatrix4(_chestMatInv);
+              if (_chestLocal.y > -0.34 * actorScale && _chestLocal.y < 0.30 * actorScale) {
+                const nx = _chestLocal.x / chestColRx;
+                const nz = _chestLocal.z / chestColRz;
+                const e2 = nx * nx + nz * nz;
+                if (e2 < 1.0) {
+                  if (kind === 'cape' || kind === 'cloak') {
+                    _chestLocal.z = -chestColRz * 1.05;
+                  } else if (e2 > 1e-4) {
+                    const invE = 1 / Math.sqrt(e2);
+                    _chestLocal.x *= invE;
+                    _chestLocal.z *= invE;
+                    if (prof.sideSign !== 0 && _chestLocal.z > -0.05 * actorScale) {
+                      _chestLocal.x += prof.sideSign * 0.04 * actorScale;
+                    }
+                  } else {
+                    _chestLocal.x = prof.sideSign * chestColRx;
+                    _chestLocal.z = -chestColRz * 0.7;
+                  }
+                  ch.pos[i].copy(_chestLocal).applyMatrix4(chestBone.matrixWorld);
+                }
+              }
+
+              // Floor guard
+              if (ch.pos[i].y < 0.08) ch.pos[i].y = 0.08;
+
+              // Re-project segment length after collision response
+              _segDir.subVectors(ch.pos[i], ch.pos[i - 1]);
+              const d2 = _segDir.length();
+              if (d2 > 1e-5) {
+                ch.pos[i].copy(ch.pos[i - 1]).addScaledVector(_segDir, ch.segLen[i - 1] / d2);
+              }
+            }
+          }
+
+          // 3. Derive true post-constraint world velocities (transfers real head dash & brake inertia down the chain!)
+          for (let i = 1; i <= K; i++) {
+            ch.vel[i].subVectors(ch.pos[i], ch.prevPos[i]).multiplyScalar(invH);
+            // Soft ground ceiling when not airborne/freeAir so wind never floats tips above the head
+            if (!airborne && !freeAir && ch.pos[i].y > ch.pos[0].y + 0.14 * actorScale && ch.vel[i].y > 0) {
+              ch.vel[i].y *= 0.35;
+            }
+          }
+        }
+        ch.prevAnchor.copy(_anchorNow);
+      }
+
+      // 4. Write solved world segment directions cleanly onto the bone hierarchy
+      for (let i = 0; i < K; i++) {
+        const bone = b[ch.boneNames[i]];
         if (!bone || !bone.parent) continue;
+        _segDir.subVectors(ch.pos[i + 1], ch.pos[i]);
+        const sl = _segDir.length();
+        if (sl > 1e-5) _segDir.multiplyScalar(1 / sl);
+        else _segDir.set(0, -1, 0);
 
-        // Low-frequency traveling ambient breeze ONLY (1.3-2.5 Hz — zero high-frequency fake jitter!)
-        const lag = i * 0.65;
-        const tipGain = 0.45 + 0.55 * i;
-        const breezeA = (Math.sin(simT * 2.3 - lag + ph) * 0.68 + Math.sin(simT * 1.37 - lag * 0.8 + ph * 1.7) * 0.32) * gustAmp * tipGain;
-        const breezeB = (Math.cos(simT * 1.9 - lag * 0.9 + ph * 1.3) * 0.70 + Math.sin(simT * 0.95 + ph) * 0.30) * gustAmp * tipGain;
-
-        const grav = grav0 * (1 + 0.14 * i);
-        // Velocity drag opposes motion (-vel), inertial acceleration opposes acceleration (-acc):
-        //   Rising (vel.y > 0) -> pulls DOWNWARD (-vel.y < 0)
-        //   Apex (vel.y ~ 0, acc.y < 0 gravity!) -> -acc.y > 0 lifts/floats ribbons up!
-        //   Falling (vel.y < 0) -> -vel.y > 0 whips ribbons ABOVE the head!
-        //   Landing (acc.y >> 0 sharp upward decel) -> -acc.y << 0 whips ribbons sharply DOWN then spring rebounds!
-        //   Dash forward (velFwd >> 0) -> trails straight behind; Brake (accFwd << 0) -> whips forward past shoulders!
-        const wX = (wind?.x ?? 0) * (0.45 + 0.18 * i) + (impulse?.x ?? 0);
-        const wY = (wind?.y ?? 0) * (0.35 + 0.12 * i) - updraft * (0.28 + 0.08 * i) + (impulse?.y ?? 0);
-        const wZ = (wind?.z ?? 0) * (0.45 + 0.18 * i) + (impulse?.z ?? 0);
-
-        const linkDrag = dragK * (1 + 0.18 * i);
-        const linkAcc = accK * (1 + 0.24 * i);
-
-        _want.set(
-          -vel.x * linkDrag - acc.x * linkAcc + wX + backX * (0.22 + 0.05 * i) + sideX * breezeA * 0.55 + backX * breezeB * 0.35,
-          -grav - vel.y * linkDrag * 1.25 - acc.y * linkAcc * 1.15 + wY + breezeB * 0.18,
-          -vel.z * linkDrag - acc.z * linkAcc + wZ + backZ * (0.22 + 0.05 * i) + sideZ * breezeA * 0.55 + backZ * breezeB * 0.35,
-        );
-        if (_want.lengthSq() < 1e-6) _want.set(0, -1, 0);
-        _want.normalize();
-
-        // Grounded ceiling: only allow streaming above horizontal when truly airborne/falling or strong brake/gust
-        if (!airborne && !freeAir) {
-          const maxUp = kind === 'ribbon' ? 0.15 : kind === 'hair' ? -0.10 : -0.22;
-          if (_want.y > maxUp) {
-            const xy = Math.hypot(_want.x, _want.z);
-            const keep = Math.sqrt(Math.max(0, 1 - maxUp * maxUp));
-            _want.y = maxUp;
-            if (xy > 1e-5) { _want.x *= keep / xy; _want.z *= keep / xy; }
-          }
-        }
-
-        let vs = this.vecSprings.get(n);
-        if (!vs) {
-          vs = { dir: _want.clone(), vel: new THREE.Vector3() };
-          this.vecSprings.set(n, vs);
-        }
-        const stiff = Math.max(18, baseStiff * (1 - 0.24 * i));
-        stepVecSpring(vs, _want, dt, stiff, zeta);
-
-        // Convert world spring direction into parent bone's local frame
         bone.parent.getWorldQuaternion(_qP);
-        _loc.copy(vs.dir).applyQuaternion(_qPi.copy(_qP).invert()).normalize();
-
-        // Root collision guard: prevent ribbons/hair/cape from slicing straight forward through head/torso
-        if (i === 0) {
-          if (kind === 'cape') {
-            if (_loc.z > -0.16) {
-              _loc.z = -0.16;
-              _loc.normalize();
-            }
-          } else {
-            const minBack = kind === 'hair' ? 0.16 : kind === 'sleeve' ? 0.14 : 0.10;
-            if (_loc.z > -minBack && _loc.y < 0.35) {
-              _loc.z = -minBack;
-              _loc.normalize();
-            }
-          }
-        }
-
+        _loc.copy(_segDir).applyQuaternion(_qPi.copy(_qP).invert()).normalize();
         bone.quaternion.setFromUnitVectors(_down, _loc);
         bone.updateMatrixWorld(true);
       }
     }
 
-    // Face-framing side hair locks (hairL / hairR) driven by real head velocity & low-freq breeze
+    // Face-framing side hair locks (hairL / hairR) driven by real head velocity & gentle air swell
     const speedHoriz = Math.hypot(this.headVel.x, this.headVel.z);
     const velFwd = this.headVel.x * (-backX) + this.headVel.z * (-backZ);
     const velLat = this.headVel.x * sideX + this.headVel.z * sideZ;
@@ -1011,7 +1293,7 @@ export class CineClothSim {
     for (const [bn, sideSign] of [['hairL', 1], ['hairR', -1]] as const) {
       const hb = b[bn];
       if (!hb) continue;
-      const breeze = Math.sin(simT * 2.1 + sideSign * 1.2) * 0.045 * gustAmp;
+      const breeze = Math.sin(simT * 1.9 + sideSign * 1.2) * 0.04 * gustAmp;
       const tx = clamp(0.08 + clamp(velFwd * 0.06, -0.14, 0.38) + fallLift + breeze, -0.22, 0.56);
       const rawZ = clamp(-velLat * 0.05 + sideSign * (0.05 + speedHoriz * 0.025) + breeze * 0.6, -0.44, 0.44);
       const tz = sideSign > 0 ? Math.max(0.02, rawZ) : Math.min(-0.02, rawZ);
@@ -1023,7 +1305,7 @@ export class CineClothSim {
 
     // Front waist sash knot (sashT)
     if (b.sashT) {
-      const breeze = Math.sin(simT * 2.4 + 0.8) * 0.05 * gustAmp;
+      const breeze = Math.sin(simT * 2.1 + 0.8) * 0.045 * gustAmp;
       const tx = clamp(-0.06 - clamp(velFwd * 0.05, 0, 0.34) - Math.max(0, fallLift * 0.6) - Math.abs(breeze), -0.55, 0.02);
       const tz = clamp(-velLat * 0.06 + breeze * 0.8, -0.36, 0.36);
       let sp = this.sideSprings.get('sashT');
@@ -1044,11 +1326,11 @@ export class CineClothSim {
       this.lastTasselPos.copy(_tasselPos);
       this.hasTasselPos = true;
 
-      const wX = (wind?.x ?? 0) * 0.25 + Math.sin(simT * 2.6) * 0.14 * gustAmp;
-      const wZ = (wind?.z ?? 0) * 0.25 + Math.cos(simT * 2.1) * 0.14 * gustAmp;
+      const wX = (wind?.x ?? 0) * 0.20 + Math.sin(simT * 2.2) * 0.12 * gustAmp;
+      const wZ = (wind?.z ?? 0) * 0.20 + Math.cos(simT * 1.8) * 0.12 * gustAmp;
       _want.set(
         -_tasselVel.x * 0.26 + wX,
-        -1.35 - _tasselVel.y * 0.22 - updraft * 0.15,
+        -1.35 - _tasselVel.y * 0.22 - updraft * 0.12,
         -_tasselVel.z * 0.26 + wZ,
       );
       if (_want.lengthSq() < 1e-6) _want.set(0, -1, 0);

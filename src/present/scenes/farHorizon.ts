@@ -97,7 +97,39 @@ function makeRng(seed: number) {
   };
 }
 
-// ------------------------------------------------------------------ merged voxel box batch (no shadows, fog:false, stepped vertex colors)
+// ------------------------------------------------------------------ merged voxel box batch (continuous aerial perspective + soft foot mist)
+const FAR_HORIZON_VS = `
+attribute vec3 color;
+varying vec3 vCol;
+varying vec3 vWorld;
+void main() {
+  vCol = color;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorld = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+// WebGL1 (GLSL ES 1.00) Continuous Distance Atmospheric Perspective + Soft Mountain-Foot Mist
+const FAR_HORIZON_FS = `
+precision highp float;
+uniform vec3 uFogCol;
+uniform vec2 uCenter;
+varying vec3 vCol;
+varying vec3 vWorld;
+void main() {
+  vec2 dXZ = vWorld.xz - uCenter;
+  float dist = length(dXZ);
+  // Continuous distance aerial perspective: farther silhouettes smoothly lose contrast and shift toward horizon sky hue!
+  float aerial = 1.0 - exp(-max(0.0, dist - 18.0) * 0.0088);
+  aerial = clamp(aerial, 0.0, 0.80);
+  // Soft mountain-foot mist veil hugging low elevation on distant ranges (zero hard base seam!)
+  float footMist = exp(-max(0.0, vWorld.y + 1.2) * 0.16) * smoothstep(28.0, 108.0, dist) * 0.52;
+  vec3 col = mix(vCol, uFogCol, clamp(aerial + footMist * (1.0 - aerial), 0.0, 0.88));
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
 class FarBatch {
   private pos: number[] = [];
   private col: number[] = [];
@@ -119,13 +151,13 @@ class FarBatch {
     this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
 
-  /** Axis-aligned 5-face voxel box (skips hidden bottom face) with directional stepped shading + layer fog blend. */
+  /** Axis-aligned 5-face voxel box (skips hidden bottom face) with directional face shading (distance perspective handled continuously in shader!). */
   box(
     cx: number, y0: number, cz: number,
     hw: number, y1: number, hd: number,
     baseHex: number,
-    fogHex: number,
-    fogT: number,
+    _fogHex: number,
+    _fogT: number,
     o?: { topHex?: number; yaw?: number; flat?: boolean },
   ) {
     if (y1 <= y0 || hw <= 0 || hd <= 0) return;
@@ -139,15 +171,10 @@ class FarBatch {
     const a = pt(-hw, y0, -hd), b = pt(hw, y0, -hd), c = pt(hw, y0, hd), d = pt(-hw, y0, hd);
     const e = pt(-hw, y1, -hd), f = pt(hw, y1, -hd), g = pt(hw, y1, hd), h = pt(-hw, y1, hd);
 
-    const topRaw = o?.topHex ?? scaleHex(baseHex, o?.flat ? 1.0 : 1.14);
-    const frontRaw = o?.flat ? baseHex : baseHex;
-    const sideRaw = o?.flat ? baseHex : scaleHex(baseHex, 0.84);
-    const backRaw = o?.flat ? baseHex : scaleHex(baseHex, 0.72);
-
-    const cTop = mixHex(topRaw, fogHex, fogT);
-    const cFront = mixHex(frontRaw, fogHex, fogT);
-    const cSide = mixHex(sideRaw, fogHex, fogT);
-    const cBack = mixHex(backRaw, fogHex, fogT);
+    const cTop = o?.topHex ?? scaleHex(baseHex, o?.flat ? 1.0 : 1.14);
+    const cFront = baseHex;
+    const cSide = o?.flat ? baseHex : scaleHex(baseHex, 0.84);
+    const cBack = o?.flat ? baseHex : scaleHex(baseHex, 0.72);
 
     // Top (+Y)
     this.quad(e, h, g, f, cTop);
@@ -170,19 +197,29 @@ class FarBatch {
   }
 
   /** Build single merged THREE.Mesh. */
-  build(name: string, emissive = false): THREE.Mesh | null {
+  build(name: string, emissive = false, fogHex = 0x262c3e, center: [number, number] = [0, 0]): THREE.Mesh | null {
     if (!this.pos.length) return null;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     geo.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     geo.computeBoundingSphere();
-    const mat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      fog: false,
-      // Keep toneMapped true so glowing fires/torches/windows keep rich golden-orange saturation without clipping to white-pink!
-      toneMapped: true,
-    });
+    const mat: THREE.Material = emissive
+      ? new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          fog: false,
+          toneMapped: true,
+        })
+      : new THREE.ShaderMaterial({
+          vertexShader: FAR_HORIZON_VS,
+          fragmentShader: FAR_HORIZON_FS,
+          fog: false,
+          toneMapped: true,
+          uniforms: {
+            uFogCol: { value: new THREE.Color(fogHex) },
+            uCenter: { value: new THREE.Vector2(center[0], center[1]) },
+          },
+        });
     const m = new THREE.Mesh(geo, mat);
     m.name = name;
     m.castShadow = false;
@@ -1079,10 +1116,10 @@ export function attachFarHorizon(c: Ctx, opts: HorizonOpts) {
     case 'nr4':      buildNr4Horizon(sc); break;
   }
 
-  const opaque = sc.B.build(`farHorizon_${opts.theme}`, false);
+  const opaque = sc.B.build(`farHorizon_${opts.theme}`, false, fogHex, [cx, cz]);
   if (opaque) c.add(opaque);
 
-  const glow = sc.G.build(`farHorizonGlow_${opts.theme}`, true);
+  const glow = sc.G.build(`farHorizonGlow_${opts.theme}`, true, fogHex, [cx, cz]);
   if (glow) c.add(glow);
 
   // Task 15: do not emit floating 3D sky smoke cubes (`farVoxelSmoke`) on far horizon rings

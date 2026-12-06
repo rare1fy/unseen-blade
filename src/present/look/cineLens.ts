@@ -800,6 +800,11 @@ void main() {
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
     float shadowWeight = 1.0 - smoothstep(0.18, 0.88, lum) * 0.72;
     col = clamp(col + vec3(triNoise * uGrain * 0.055 * shadowWeight), 0.0, 1.0);
+  } else {
+    // Invisible sub-LSB triangular dither (< 1/255) breaks 8-bit dark-sky contour banding when grain is off
+    float rA = fract(0.7548776662 * gl_FragCoord.x + 0.5698402909 * gl_FragCoord.y);
+    float rB = fract(0.7548776662 * (gl_FragCoord.x + 37.0) + 0.5698402909 * (gl_FragCoord.y + 19.0));
+    col = clamp(col + vec3((rA + rB - 1.0) * (0.85 / 255.0)), 0.0, 1.0);
   }
 
   gl_FragColor = vec4(col, 1.0);
