@@ -564,8 +564,9 @@ export class SetpieceQteChain {
         this.hitstopLeft = this.opts.hitstopDur;
         hitstop(this.opts.hitstopDur);
         const isClimax = kind === 'hold_release';
-        GRADE.flashCol.setHex(isClimax ? 0xfff8e4 : 0xf4f8ff);
-        GRADE.flash = Math.max(GRADE.flash, isClimax ? 0.42 : 0.26);
+        // Crisp restrained micro-flash (NEVER a milky 0.42 grey-white screen wash!)
+        GRADE.flashCol.setHex(isClimax ? 0xfff4d8 : 0xeef6ff);
+        GRADE.flash = Math.max(GRADE.flash, isClimax ? 0.06 : 0.04);
         this.opts.onVibrate?.(isClimax ? 'heavy' : 'medium');
         beat.onHit?.(moveVec);
         // Immediate 0.06s hitstop starts this frame -> return 0 simDt now, then resume 1.0x!

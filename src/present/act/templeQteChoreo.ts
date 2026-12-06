@@ -8,10 +8,12 @@ import { PLAY } from '../scenes/props';
 import type { BattleActor } from '../bestiary/battle';
 import { Tele } from './tele';
 import { slashArc } from './slashArc';
-import { VoxelBoxBatch, type LightningSystem } from './elementFx';
+import { VoxelBoxBatch, LightningRibbonBatch, buildJaggedBoltSegs, type LightningSystem } from './elementFx';
 import type { VolumetricCloudSystem } from '../look/volumetricClouds';
 import { registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
-import { fxChips, fxRing, fxSmoke, fxSparks } from '../fx/fx';
+import { fxChips, fxFlare, fxRing, fxSmoke, fxSparks } from '../fx/fx';
+import { fxAfterimage, fxGather } from '../fx/skillFx';
+import { dustBlocks } from '../kyoto/ninja_fx';
 import { cue } from '../../audio/cues';
 import { audio } from '../../audio/audio';
 import { shake } from '../engine/clock';
@@ -35,25 +37,76 @@ function finishVox(w: VoxWorld, glowStrength = 1.3): THREE.Group {
   return g;
 }
 
-/** Beat 1 Hazard: Crisp Han slate-tile roof slab with warm timber rafters & fire-lit amber leading rim (~5.4m wide, scaled for close-up!). */
-function buildQteRoofSlab(): THREE.Group {
-  const w = new VoxWorld(0.18, true);
-  // Warm timber rafters underneath
-  w.box(-14, 0, -8, 14, 1, 8, 0x6b4a35);
-  for (let x = -12; x <= 12; x += 6) w.box(x, -1, -8, x + 1, 0, 8, 0x8a6347);
-  // Slate blue-grey tiled roof deck + crisp raised tile ridges
-  w.box(-15, 2, -9, 15, 3, 9, 0x4a5568);
-  for (let x = -14; x <= 14; x += 3) w.box(x, 4, -9, x, 4, 9, 0x74849e);
-  // Upper stepped ridge beam
-  w.box(-14, 4, -3, 14, 6, 3, 0x3b4456);
-  w.box(-14, 6, -1, 14, 7, 1, 0x8e9db5);
-  // Ember-lit amber leading edge facing the hero so it pops unmistakably without neon flatness
-  w.box(-15, 2, 8, 15, 3, 9, 0xd86428, 1);
-  w.box(-14, 4, 3, 14, 5, 4, 0xb84620, 1);
-  const g = finishVox(w, 1.32);
-  g.name = 'qteRoofSlab';
+interface RoofChunkRig {
+  mesh: THREE.Group;
+  /** Local offset inside the assembled roof section before breaking apart */
+  homeOff: THREE.Vector3;
+  /** Cracked spread vector during late approach (u -> 1) */
+  crackOff: THREE.Vector3;
+  /** Staggered release delay (seconds) after shatterRoofAt so chunks fall in sequence! */
+  delay: number;
+  released: boolean;
+  impacted: boolean;
+  vel: THREE.Vector3;
+  rotVel: THREE.Vector3;
+}
+
+/** Build one large, unmistakably recognizable Han temple roof chunk (sloped slate tiles + raised tile ridges + dark timber rafters underneath + broken ridge/eave!). */
+function buildRoofChunk(idx: number): THREE.Group {
+  const w = new VoxWorld(0.14, true);
+  // Vary chunk dimensions & silhouettes so the 5 pieces look like one roof fracturing into real architectural chunks
+  const hw = idx === 2 ? 7 : (idx % 2 === 0 ? 6 : 5);
+  const hd = idx === 2 ? 7 : 6;
+  // Dark timber rafters & purlins visible underneath the tiles
+  w.box(-hw + 1, -1, -hd + 1, hw - 1, 0, hd - 1, 0x4b3121);
+  for (let rx = -hw + 2; rx <= hw - 2; rx += 4) {
+    w.box(rx, -2, -hd, rx + 1, 0, hd, 0x6b4832);
+  }
+  // Cross purlin timber tie
+  w.box(-hw, -1, -1, hw, 0, 1, 0x3a2418);
+  // Sloped Han slate blue-grey roof tile deck
+  w.box(-hw, 1, -hd, hw, 2, hd, 0x3d4759);
+  w.box(-hw + 1, 2, -hd, hw - 1, 3, hd - 2, 0x4c586d);
+  // Crisp raised cylindrical tile ridges running front-to-back (unmistakably roof tiles!)
+  for (let tx = -hw + 1; tx <= hw - 1; tx += 3) {
+    w.box(tx, 3, -hd, tx, 4, hd, 0x70809b);
+  }
+  // Center ridge beam on the middle chunk & jagged terracotta/vermilion eave fascia on front edge
+  if (idx === 2) {
+    w.box(-hw, 4, -2, hw, 6, 2, 0x313949);
+    w.box(-hw, 6, -1, hw, 7, 1, 0x8a9ab4);
+  } else if (idx === 0 || idx === 4) {
+    // Broken eave corner fascia with weathered vermilion trim
+    w.box(-hw, 0, hd - 1, hw, 1, hd, 0x7d261d);
+  }
+  // Subtle firelight catch on one broken edge (shaded wood/ember, never neon flat blocks)
+  w.box(hw - 1, 1, hd - 2, hw, 2, hd, 0x9c4824);
+  const g = finishVox(w, 1.08);
+  g.name = `qteRoofChunk_${idx}`;
   g.visible = false;
   return g;
+}
+
+/** Build the 5-chunk fractured Han temple roof assembly that slides in behind Hero, cracks apart, tumbles with staggered rotation & gravity, and shatters into small bricks + soft dust on impact! */
+function buildQteRoofChunks(): RoofChunkRig[] {
+  const specs: ReadonlyArray<readonly [number, number, number, number, number, number, number]> = [
+    // [homeX, homeY, homeZ, crackX, crackY, crackZ, delay]
+    [-2.15,  0.15,  0.35, -0.42,  0.10,  0.22, 0.00],
+    [-1.05,  0.38, -0.55, -0.20,  0.18, -0.15, 0.04],
+    [ 0.05,  0.55,  0.10,  0.04,  0.24,  0.08, 0.02],
+    [ 1.15,  0.32, -0.45,  0.24,  0.14, -0.18, 0.07],
+    [ 2.15,  0.10,  0.40,  0.44,  0.06,  0.24, 0.11],
+  ];
+  return specs.map(([hx, hy, hz, cx, cy, cz, delay], i) => ({
+    mesh: buildRoofChunk(i),
+    homeOff: V3(hx, hy, hz),
+    crackOff: V3(cx, cy, cz),
+    delay,
+    released: false,
+    impacted: false,
+    vel: V3(),
+    rotVel: V3(),
+  }));
 }
 
 /** Beat 2 Hazard: Heavy dark charred Han temple tie-beam (~8.6m long, ~0.88m tall, floor-hugging) with vermilion lacquer ends, riveted iron clamping hoops & firelight catch on one side — zero neon progress-bar strip! */
@@ -108,19 +161,6 @@ function buildQteSweepBeam(): THREE.Group {
   return g;
 }
 
-interface VoxelGhost {
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  tiltX: number;
-  age: number;
-  life: number;
-  col: number;
-  hiCol: number;
-  scale: number;
-}
-
 interface DebrisChunk {
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
@@ -133,24 +173,26 @@ interface DebrisChunk {
 export type HeroQteAction =
   | { kind: 'none' }
   | { kind: 'dash'; age: number; dur: number; from: THREE.Vector3; to: THREE.Vector3; yaw: number; nextGhostT: number }
-  | { kind: 'jump'; age: number; dur: number; base: THREE.Vector3; peakH: number; landed: boolean; nextGhostT: number }
-  | { kind: 'cleave'; age: number; dur: number; at: THREE.Vector3 }
+  | { kind: 'jump'; age: number; dur: number; base: THREE.Vector3; peakH: number; landed: boolean }
+  | { kind: 'cleave'; age: number; dur: number; at: THREE.Vector3; prevRoot: THREE.Vector3 | null; prevTip: THREE.Vector3 | null; arcFired: boolean }
   | { kind: 'charge'; charge: number; ready: boolean; at: THREE.Vector3 }
-  | { kind: 'iai'; age: number; dur: number; from: THREE.Vector3; to: THREE.Vector3 }
+  | { kind: 'iai'; age: number; dur: number; from: THREE.Vector3; to: THREE.Vector3; nextGhostT: number }
   | { kind: 'hurt'; age: number; dur: number; from: THREE.Vector3; to: THREE.Vector3 };
 
 export class TempleQteChoreo {
   readonly group = new THREE.Group();
-  private roofSlab: THREE.Group;
+  private roofChunks: RoofChunkRig[];
+  private roofShatterT = 0;
   private sweepBeam: THREE.Group;
-  private ghostBatch: VoxelBoxBatch;
   private fxBatch: VoxelBoxBatch;
-  private boltBatch: VoxelBoxBatch;
+  private boltHaloBatch: LightningRibbonBatch;
+  private boltCoreBatch: LightningRibbonBatch;
+  private boltLight: THREE.PointLight;
   private beamStripeBatch: VoxelBoxBatch;
+  private iaiGlowBatch: LightningRibbonBatch;
   private iaiOuterBatch: VoxelBoxBatch;
   private iaiCoreBatch: VoxelBoxBatch;
 
-  private ghosts: VoxelGhost[] = [];
   private debris: DebrisChunk[] = [];
   private roofTele: Tele | null = null;
   private beamTele: Tele | null = null;
@@ -208,23 +250,14 @@ export class TempleQteChoreo {
     private placeHero: (x: number, z: number) => void,
     private getBossPos: () => THREE.Vector3 | null,
     private onBeat4Flare?: () => void,
+    private getHeroActor?: () => BattleActor | null,
   ) {
     this.group.name = 'templeQteChoreo';
-    this.roofSlab = buildQteRoofSlab();
+    this.roofChunks = buildQteRoofChunks();
     this.sweepBeam = buildQteSweepBeam();
 
-    // Emissive HDR voxel afterimage & charge-aura batch (crisp & visible from 30..230m!)
-    this.ghostBatch = new VoxelBoxBatch(220, {
-      name: 'templeQteGhosts',
-      emissive: true,
-      shade: true,
-      toneMapped: false,
-      renderOrder: 15,
-    });
-    (this.ghostBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.45, 1.55, 1.75);
-
-    // Shaded architectural debris + shockwave voxel collar batch
-    this.fxBatch = new VoxelBoxBatch(240, {
+    // Shaded small debris batch
+    this.fxBatch = new VoxelBoxBatch(120, {
       name: 'templeQteDebris',
       emissive: false,
       shade: true,
@@ -232,17 +265,30 @@ export class TempleQteChoreo {
       renderOrder: 12,
     });
 
-    // Post-DOF HDR super-bolt batch for Beat 3 & Beat 4 poised lightning (crisp violet-white core, zero close-up whiteout!)
-    this.boltBatch = new VoxelBoxBatch(220, {
-      name: 'templeQteSuperBolt',
-      emissive: true,
-      shade: false,
-      toneMapped: false,
+    // Post-DOF soft-glow jagged light-bolt ribbons for Beat 3 & Beat 4 poised lightning (ZERO milky white pipes!)
+    this.boltHaloBatch = new LightningRibbonBatch(260, {
+      name: 'templeQteSuperBoltHalo',
+      additive: true,
+      useGlowTex: true,
+      opacity: 0.62,
+      renderOrder: 15,
+    });
+    this.boltHaloBatch.mesh.userData.cineHdrBoost = [0.95, 1.05, 1.55];
+    registerPostDofLayer(this.boltHaloBatch.mesh);
+
+    this.boltCoreBatch = new LightningRibbonBatch(260, {
+      name: 'templeQteSuperBoltCore',
+      additive: true,
+      useGlowTex: false,
+      opacity: 0.96,
       renderOrder: 16,
     });
-    (this.boltBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.42, 1.38, 1.88);
-    this.boltBatch.mesh.userData.cineHdrBoost = [1.55, 1.50, 2.05];
-    registerPostDofLayer(this.boltBatch.mesh);
+    this.boltCoreBatch.mesh.userData.cineHdrBoost = [1.55, 1.70, 2.15];
+    registerPostDofLayer(this.boltCoreBatch.mesh);
+
+    // Local directional point light on active Beat 3/4 lightning so nearby Hero, Boss & flagstones catch crisp light + dark backs!
+    this.boltLight = new THREE.PointLight(0xc2dcff, 0, 24, 1.45);
+    this.boltLight.position.set(0, 4, 0);
 
     // Beat 2 crisp bright white horizontal jumpable sweep-stripe telegraph bars painted flat across the terrace floor!
     this.beamStripeBatch = new VoxelBoxBatch(24, {
@@ -255,11 +301,19 @@ export class TempleQteChoreo {
       toneMapped: false,
       renderOrder: 13,
     });
-    (this.beamStripeBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.65, 1.72, 1.85);
+    (this.beamStripeBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.55, 1.62, 1.74);
 
-    // Beat 4 Post-DOF continuous tapered voxel blade flash:
-    //   - Outer pale-gold halo casing (connected overlapping axis-aligned voxel bars, thickest at center, razor-tapered at both tips!)
-    //   - Inner cold-white razor core (drawn cleanly on top in Post-DOF with full halation & anamorphic flare!)
+    // Beat 4 Post-DOF continuous tapered blade flash + soft optical glow ribbon originating directly from her blade!
+    this.iaiGlowBatch = new LightningRibbonBatch(32, {
+      name: 'templeQteIaiGlow',
+      additive: true,
+      useGlowTex: true,
+      opacity: 0.56,
+      renderOrder: 16,
+    });
+    this.iaiGlowBatch.mesh.userData.cineHdrBoost = [1.35, 1.10, 0.62];
+    registerPostDofLayer(this.iaiGlowBatch.mesh);
+
     this.iaiOuterBatch = new VoxelBoxBatch(180, {
       name: 'templeQteIaiOuter',
       emissive: true,
@@ -268,9 +322,9 @@ export class TempleQteChoreo {
       renderOrder: 17,
     });
     const outerMat = this.iaiOuterBatch.mesh.material as THREE.MeshBasicMaterial;
-    outerMat.color.setRGB(1.52, 1.15, 0.64);
+    outerMat.color.setRGB(1.48, 1.12, 0.62);
     outerMat.depthWrite = false;
-    this.iaiOuterBatch.mesh.userData.cineHdrBoost = [1.65, 1.24, 0.72];
+    this.iaiOuterBatch.mesh.userData.cineHdrBoost = [1.62, 1.22, 0.70];
     registerPostDofLayer(this.iaiOuterBatch.mesh);
 
     this.iaiCoreBatch = new VoxelBoxBatch(180, {
@@ -281,18 +335,20 @@ export class TempleQteChoreo {
       renderOrder: 18,
     });
     const coreMat = this.iaiCoreBatch.mesh.material as THREE.MeshBasicMaterial;
-    coreMat.color.setRGB(1.92, 2.06, 2.42);
+    coreMat.color.setRGB(1.88, 2.02, 2.38);
     coreMat.depthWrite = false;
-    this.iaiCoreBatch.mesh.userData.cineHdrBoost = [2.10, 2.25, 2.60];
+    this.iaiCoreBatch.mesh.userData.cineHdrBoost = [2.05, 2.20, 2.55];
     registerPostDofLayer(this.iaiCoreBatch.mesh);
 
+    for (const rc of this.roofChunks) this.group.add(rc.mesh);
     this.group.add(
-      this.roofSlab,
       this.sweepBeam,
-      this.ghostBatch.mesh,
       this.fxBatch.mesh,
       this.beamStripeBatch.mesh,
-      this.boltBatch.mesh,
+      this.boltHaloBatch.mesh,
+      this.boltCoreBatch.mesh,
+      this.boltLight,
+      this.iaiGlowBatch.mesh,
       this.iaiOuterBatch.mesh,
       this.iaiCoreBatch.mesh,
     );
@@ -304,15 +360,23 @@ export class TempleQteChoreo {
   }
 
   reset() {
-    this.roofSlab.visible = false;
+    for (const rc of this.roofChunks) {
+      rc.mesh.visible = false;
+      rc.released = false;
+      rc.impacted = false;
+      rc.vel.set(0, 0, 0);
+      rc.rotVel.set(0, 0, 0);
+    }
+    this.roofShatterT = 0;
     this.sweepBeam.visible = false;
     this.clearTeles();
-    this.ghosts = [];
     this.debris = [];
-    this.ghostBatch.reset(); this.ghostBatch.commit();
     this.fxBatch.reset(); this.fxBatch.commit();
     this.beamStripeBatch.reset(); this.beamStripeBatch.commit();
-    this.boltBatch.reset(); this.boltBatch.commit();
+    this.boltHaloBatch.reset(); this.boltHaloBatch.commit();
+    this.boltCoreBatch.reset(); this.boltCoreBatch.commit();
+    this.boltLight.intensity = 0;
+    this.iaiGlowBatch.reset(); this.iaiGlowBatch.commit();
     this.iaiOuterBatch.reset(); this.iaiOuterBatch.commit();
     this.iaiCoreBatch.reset(); this.iaiCoreBatch.commit();
     this.setEnvTint(1, 1, 1);
@@ -377,28 +441,11 @@ export class TempleQteChoreo {
     const to = V3(tx, 0, tz);
     const yaw = Math.atan2(to.x - start.x, to.z - start.z);
 
-    this.heroAction = { kind: 'dash', age: 0, dur: 0.36, from: start.clone(), to: to.clone(), yaw, nextGhostT: 0 };
-    // Close-up calibrated crisp cyan-white dash wake (forceful, not oversized!)
-    slashArc.scaledLine({
-      a: V3(start.x, 0.96, start.z),
-      b: V3(to.x, 0.96, to.z),
-      cubeSize: 0.12,
-      palette: 'dcut',
-      life: 0.38,
-      hdrMul: 1.28,
-      steps: 24,
-    });
-    slashArc.scaledLine({
-      a: V3(start.x, 0.56, start.z),
-      b: V3(to.x, 0.56, to.z),
-      cubeSize: 0.08,
-      palette: 'light',
-      life: 0.30,
-      hdrMul: 1.18,
-      steps: 20,
-    });
-    this.spawnGhost(start.x, 0, start.z, yaw, 0.52, 0x80dcff, 0xe8fbff, 0.28, 0.56);
-    fxRing(start.clone().setY(0.14), 0x8ae8ff, 1.85, { life: 0.34, width: 0.14, fill: 0.05 } as never);
+    this.heroAction = { kind: 'dash', age: 0, dur: 0.34, from: start.clone(), to: to.clone(), yaw, nextGhostT: 0.035 };
+    // Exact same dash visual language as normal combat (hero.ts: fxAfterimage + dustBlocks, zero fake cyan tables or dotted lines!)
+    fxAfterimage(start.clone(), 1.85, 0x5a6aa8, { life: 0.24, w: 0.50, glow: 0.30 });
+    dustBlocks(start.clone(), 6, V3(-dx, 0, -dz));
+    fxRing(start.clone().setY(0.12), 0x8ad4ff, 1.45, { life: 0.28, width: 0.12, fill: 0.04 } as never);
     cue('dash', 0.92);
     cue('dodgeOk', 0.85);
 
@@ -414,36 +461,32 @@ export class TempleQteChoreo {
 
   private shatterRoofAt(at: THREE.Vector3) {
     this.beat1State = 'shattered';
-    this.roofSlab.visible = false;
+    this.roofShatterT = 0;
     this.flashAndRetireTele(this.roofTele);
     this.roofTele = null;
     cue('spRoofCrash', 0.56);
     shake(0.32 * TUNE.shake);
-    fxRing(at.clone().setY(0.16), 0xf0a058, 2.8, { life: 0.46, width: 0.22, fill: 0.06 } as never);
-    fxSmoke(at.clone().setY(0.40), 0xb8a484, 12, { r: 2.0, spd: 2.8, up: 1.4, s: 0.62, life: 0.85 });
-    fxChips(at.clone().setY(0.65), [0x4a5568, 0x6b4a35, 0xe08444, 0xb5a78f], 16, { speed: 6.2, up: 4.2, size: 0.12 });
-    // Burst 18 crisp voxel tile & burning rafter chunks scaled cleanly for close-up
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2 + (i % 3) * 0.2;
-      const spd = 3.4 + (i % 5) * 1.4;
-      const isTile = i % 3 !== 0;
-      const isEmber = i % 5 === 0;
-      this.debris.push({
-        x: at.x + Math.cos(a) * 0.85,
-        y: 0.65 + (i % 4) * 0.32,
-        z: at.z + Math.sin(a) * 0.85,
-        vx: Math.cos(a) * spd,
-        vy: 4.0 + (i % 4) * 1.7,
-        vz: Math.sin(a) * spd,
-        hx: isTile ? 0.28 : 0.44,
-        hy: isTile ? 0.10 : 0.14,
-        hz: isTile ? 0.24 : 0.14,
-        age: 0,
-        life: 0.95 + (i % 3) * 0.22,
-        col: isEmber ? 0xdc6428 : isTile ? 0x4a5568 : 0x6b4a35,
-        topCol: isEmber ? 0xffc864 : isTile ? 0x7686a0 : 0x8e6648,
-      });
+    // Launch the 5 recognizable roof chunks into staggered, accelerating 3D tumbles!
+    const fallSpecs: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+      // [vx, vy, vz, rvx, rvy, rvz]
+      [-2.4, -4.8,  2.2,  4.8, -1.6,  3.6],
+      [-1.1, -6.2,  1.6,  5.6,  2.1, -4.2],
+      [ 0.3, -7.4,  2.8,  6.2, -1.2,  2.8],
+      [ 1.5, -5.4,  1.4, -4.6,  2.4, -5.0],
+      [ 2.5, -3.8,  2.0,  5.2, -2.0, -4.4],
+    ];
+    for (let i = 0; i < this.roofChunks.length; i++) {
+      const rc = this.roofChunks[i];
+      const [vx, vy, vz, rvx, rvy, rvz] = fallSpecs[i];
+      rc.released = false;
+      rc.impacted = false;
+      rc.vel.set(vx, vy, vz);
+      rc.rotVel.set(rvx, rvy, rvz);
+      rc.mesh.visible = true;
     }
+    // Immediate ground impact dust & bouncing tile chips right where the leading eave strikes!
+    fxSmoke(at.clone().setY(0.35), 0xb8a688, 12, { r: 1.8, spd: 2.6, up: 1.5, s: 0.72, life: 0.95, alpha: 0.44 });
+    fxChips(at.clone().setY(0.45), [0x3d4759, 0x4b3121, 0x70809b, 0x7d261d], 14, { speed: 6.4, up: 4.5, size: 0.11, glow: 0.12 });
   }
 
   // ------------------------------------------------------------------ Beat 2 (5.35s): Ground-Sweeping Beam -> Agile Close-Up Somersault Vault
@@ -459,21 +502,12 @@ export class TempleQteChoreo {
     this.beat2State = 'passed';
     this.flashAndRetireTele(this.beamTele);
     this.beamTele = null;
-    // Agile martial-arts somersault vault (2.85m peak, 0.78s hang time -> cleanly clears the ~0.95m beam in close-up!)
-    this.heroAction = { kind: 'jump', age: 0, dur: 0.78, base: base.clone(), peakH: 2.85, landed: false, nextGhostT: 99 };
-    // Crisp close-up wind-jade vault arc (real 3D body reads cleanly without opaque ghost boxes!)
-    slashArc.scaledArc({
-      center: V3(base.x, 0.95, base.z),
-      yaw: -Math.PI * 0.5,
-      radius: 2.05,
-      cubeSize: 0.14,
-      arcKind: 'up',
-      palette: 'swoop',
-      life: 0.52,
-      hdrMul: 1.38,
-      steps: 20,
-    });
-    fxRing(base.clone().setY(0.14), 0x9cf8d2, 2.2, { life: 0.42, width: 0.18, fill: 0.08 } as never);
+    // Agile martial-arts somersault vault (2.85m peak, 0.78s hang time -> cleanly clears the ~0.88m dark timber beam!)
+    // Uses her real jump takeoff FX (dustBlocks + soft dust puff, ZERO dotted mid-air arc!)
+    this.heroAction = { kind: 'jump', age: 0, dur: 0.78, base: base.clone(), peakH: 2.85, landed: false };
+    dustBlocks(base.clone(), 6);
+    fxSmoke(base.clone().setY(0.22), 0xbca98c, 5, { r: 0.65, spd: 1.8, up: 0.9, s: 0.45, life: 0.55, alpha: 0.34 });
+    fxRing(base.clone().setY(0.10), 0xd8ece4, 1.65, { life: 0.34, width: 0.14, fill: 0.04 } as never);
     cue('jump', 0.95);
   }
 
@@ -499,34 +533,13 @@ export class TempleQteChoreo {
     this.beat3State = 'resolved';
     this.beat3Hit = true;
     this.beat3SplitT = 0.001;
-    this.heroAction = { kind: 'cleave', age: 0, dur: 0.58, at: at.clone() };
+    this.heroAction = { kind: 'cleave', age: 0, dur: 0.58, at: at.clone(), prevRoot: null, prevTip: null, arcFired: false };
 
-    // Fierce close-up upward voxel blade arc originating directly from her sword swing!
-    slashArc.scaledArc({
-      center: V3(at.x, 1.32, at.z),
-      yaw: Math.PI,
-      radius: 2.35,
-      cubeSize: 0.14,
-      arcKind: 'up',
-      palette: 'heavy',
-      life: 0.48,
-      hdrMul: 1.48,
-      steps: 26,
-    });
-    slashArc.scaledArc({
-      center: V3(at.x, 1.48, at.z),
-      yaw: Math.PI,
-      radius: 1.85,
-      cubeSize: 0.11,
-      arcKind: 'up',
-      palette: 'iai',
-      life: 0.38,
-      hdrMul: 1.60,
-      steps: 22,
-    });
+    // Real combat slashArc.dojoArc upward katana crescent (exact same slashArc.ts visual system, zero separated floating blocks!)
+    slashArc.dojoArc(V3(at.x, 0.42, at.z), Math.PI, 1.72, 'up', 'heavy', 0.38);
 
-    // Close-up 「人」-SHAPE SPLIT right above her blade (y = 2.70m): crisp razor-sharp forked bolts diverging left & right behind/above her (never clipping the lens!)
-    const apex = V3(at.x, 2.70, at.z - 0.55);
+    // Close-up 「人」-SHAPE SPLIT right above her blade (y = 2.65m): thin blazing jagged light-bolts with soft glow diverging left & right!
+    const apex = V3(at.x, 2.65, at.z - 0.55);
     this.lightning.strike({
       from: V3(at.x, 18.0, at.z - 1.2),
       to: apex.clone(),
@@ -538,11 +551,11 @@ export class TempleQteChoreo {
       sound: false,
       groundArcs: false,
       conduct: false,
-      lightIntensity: 10.0,
+      lightIntensity: 14.0,
     });
     this.lightning.strike({
       from: apex.clone(),
-      to: V3(at.x - 10.0, 4.4, at.z - 5.5),
+      to: V3(at.x - 10.5, 4.8, at.z - 5.5),
       seed: 7302,
       thickness: 0.09,
       branches: 2,
@@ -551,11 +564,11 @@ export class TempleQteChoreo {
       sound: false,
       groundArcs: false,
       conduct: false,
-      lightIntensity: 10.0,
+      lightIntensity: 12.0,
     });
     this.lightning.strike({
       from: apex.clone(),
-      to: V3(at.x + 10.0, 4.4, at.z - 5.5),
+      to: V3(at.x + 10.5, 4.8, at.z - 5.5),
       seed: 7303,
       thickness: 0.09,
       branches: 2,
@@ -564,15 +577,16 @@ export class TempleQteChoreo {
       sound: false,
       groundArcs: false,
       conduct: false,
-      lightIntensity: 10.0,
+      lightIntensity: 12.0,
     });
 
-    // Both flanking storm clouds ignite brightly from INSIDE!
+    // Both flanking storm clouds ignite brightly from INSIDE + soft flash flare right at the split apex!
     this.volClouds.flashAt(at.x - 24.0, 10.0, at.z - 16.0, 5.8, 42.0, 0.58);
     this.volClouds.flashAt(at.x + 24.0, 10.0, at.z - 16.0, 5.8, 42.0, 0.58);
 
+    fxFlare(apex, 0xb8d4ff, 1.85, 0.22);
     fxSparks(apex, 0xfff4c4, 22, 8.0, { life: 0.52 });
-    fxRing(at.clone().setY(0.18), 0xffe488, 2.5, { life: 0.44, width: 0.20, fill: 0.06 } as never);
+    fxRing(at.clone().setY(0.18), 0xffe488, 2.2, { life: 0.40, width: 0.18, fill: 0.05 } as never);
     cue('spBoltSplit', 0.86);
     audio.playSetpiece('ub_sp_arc_zap_', { gain: 0.22, note: 'beat3_split_arc' });
     shake(0.32 * TUNE.shake);
@@ -652,7 +666,8 @@ export class TempleQteChoreo {
       0,
       Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.2, at.z + dz * 1.40)),
     );
-    this.heroAction = { kind: 'iai', age: 0, dur: 1.05, from: at.clone(), to };
+    this.heroAction = { kind: 'iai', age: 0, dur: 1.05, from: at.clone(), to, nextGhostT: 0.03 };
+    fxAfterimage(at.clone(), 1.88, 0xe8dec4, { life: 0.24, w: 0.52, glow: 0.36 });
 
     // 1. CONTINUOUS TAPERED SCREEN-SPANNING VOXEL 一闪 radiating straight from her blade!
     this.rebuildIaiSlash(0);
@@ -758,11 +773,6 @@ export class TempleQteChoreo {
     shake(0.36 * TUNE.shake);
   }
 
-  private spawnGhost(x: number, y: number, z: number, yaw: number, tiltX: number, col: number, hiCol: number, life: number, scale = 1.0) {
-    if (this.ghosts.length >= 22) this.ghosts.shift();
-    this.ghosts.push({ x, y, z, yaw, tiltX, age: 0, life, col, hiCol, scale });
-  }
-
   // ------------------------------------------------------------------ Per-Frame Update (runs on the shared slowed/resumed clock!)
   update(simDt: number, shiftT: number) {
     if (this.bossStaggered) this.bossStaggerT += simDt;
@@ -773,7 +783,7 @@ export class TempleQteChoreo {
       if (ft.done) this.fadingTeles.splice(i, 1);
     }
 
-    // ── Beat 1 Hazard Telegraph & Approach (t = 2.05..2.75s -> stays poised in slowmo until hit/miss!)
+    // ── Beat 1 Hazard Telegraph & 5-Chunk Cracking/Tumbling Han Roof Collapse (t = 2.05..2.75s approach -> staggered gravity tumble + brick shatter + soft smoke dust!)
     if (this.beat1State === 'idle' && shiftT >= 2.05 && shiftT < 2.95) {
       this.beat1State = 'approach';
       this.beat1HitPos.copy(this.getHeroPos());
@@ -783,36 +793,70 @@ export class TempleQteChoreo {
     }
     if (this.beat1State === 'approach') {
       const u = clamp01((shiftT - 2.08) / (2.75 - 2.08));
-      const easeU = u * u * (2.2 - 1.2 * u); // accelerating slide
+      const easeU = u * u * (2.2 - 1.2 * u);
       const tgt = this.beat1HitPos;
-      // Slides down from NW hall eaves straight down behind Hero's back in her front-3/4 close-up!
       const sx = tgt.x - 4.8, sy = 7.4, sz = tgt.z - 8.2;
-      const ex = tgt.x - 1.05, ey = 1.92, ez = tgt.z - 1.85;
-      this.roofSlab.visible = true;
-      this.roofSlab.position.set(sx + (ex - sx) * easeU, sy + (ey - sy) * easeU, sz + (ez - sz) * easeU);
-      this.roofSlab.rotation.set(0.42 + 0.14 * easeU, 0.32, -0.20 - 0.08 * easeU);
+      const ex = tgt.x - 1.05, ey = 2.15, ez = tgt.z - 1.85;
+      const basePos = V3(sx + (ex - sx) * easeU, sy + (ey - sy) * easeU, sz + (ez - sz) * easeU);
+      const crackK = smooth(clamp01((u - 0.55) / 0.45));
+      for (let i = 0; i < this.roofChunks.length; i++) {
+        const rc = this.roofChunks[i];
+        rc.mesh.visible = true;
+        rc.mesh.position.set(
+          basePos.x + rc.homeOff.x + rc.crackOff.x * crackK,
+          basePos.y + rc.homeOff.y + rc.crackOff.y * crackK,
+          basePos.z + rc.homeOff.z + rc.crackOff.z * crackK,
+        );
+        rc.mesh.rotation.set(
+          0.42 + 0.14 * easeU + (i - 2) * 0.04 * crackK,
+          0.32 + (i % 2 ? 0.05 : -0.05) * crackK,
+          -0.20 - 0.08 * easeU + (i - 2) * 0.06 * crackK,
+        );
+      }
       if (this.roofTele) {
         const yaw = Math.atan2(tgt.x - sx, tgt.z - sz);
         this.roofTele.set(tgt.x - Math.sin(yaw) * 3.8, tgt.z - Math.cos(yaw) * 3.8, yaw, Math.min(0.84, Math.max(0.18, u * 0.84)), 0.42);
         this.roofTele.update(simDt);
       }
-      // Precursor falling roof tiles ahead of the sliding slab
+      // Small real tumbling tile chips ahead of the cracking roof (NEVER hovering flat slabs!)
       this.beat1TileAcc += simDt;
-      if (this.beat1TileAcc >= 0.055 && u < 0.96) {
+      if (this.beat1TileAcc >= 0.08 && u < 0.96) {
         this.beat1TileAcc = 0;
-        const rx = tgt.x + (Math.random() - 0.5) * 3.2;
-        const rz = tgt.z + (Math.random() - 0.5) * 2.6;
-        this.debris.push({
-          x: rx - 1.2,
-          y: 3.6 + Math.random() * 2.0,
-          z: rz - 1.8,
-          vx: 1.5 + Math.random() * 1.4,
-          vy: -6.0 - Math.random() * 3.0,
-          vz: 2.0 + Math.random() * 1.6,
-          hx: 0.20, hy: 0.07, hz: 0.18,
-          age: 0, life: 0.72,
-          col: 0x4a5568, topCol: 0x7a8ca6,
-        });
+        fxChips(V3(tgt.x - 1.4 + (Math.random() - 0.5) * 2.6, 3.8 + Math.random() * 1.4, tgt.z - 2.0 + (Math.random() - 0.5) * 2.2), [0x3d4759, 0x70809b, 0x4b3121], 3, { speed: 2.8, up: -2.2, size: 0.10, glow: 0.08 });
+      }
+    } else if (this.beat1State === 'shattered') {
+      this.roofShatterT += simDt;
+      for (let i = 0; i < this.roofChunks.length; i++) {
+        const rc = this.roofChunks[i];
+        if (!rc.mesh.visible || rc.impacted) continue;
+        if (!rc.released) {
+          if (this.roofShatterT >= rc.delay) rc.released = true;
+          else {
+            // Even before full breakaway, each chunk is actively tilting & sliding downward!
+            rc.mesh.position.y -= 2.4 * simDt;
+            rc.mesh.rotation.x += rc.rotVel.x * 0.35 * simDt;
+            continue;
+          }
+        }
+        // Heavy downward acceleration + unmistakable 3D tumbling rotation!
+        rc.vel.y -= 28.0 * simDt;
+        rc.mesh.position.addScaledVector(rc.vel, simDt);
+        rc.mesh.rotation.x += rc.rotVel.x * simDt;
+        rc.mesh.rotation.y += rc.rotVel.y * simDt;
+        rc.mesh.rotation.z += rc.rotVel.z * simDt;
+        if (rc.mesh.position.y <= 0.34) {
+          rc.impacted = true;
+          rc.mesh.visible = false;
+          const imp = rc.mesh.position.clone().setY(0.28);
+          // Shatter into small tumbling voxel bricks + soft billowing smoke/dust cloud (air = soft smoke!)
+          fxChips(imp, [0x3d4759, 0x4b3121, 0x70809b, 0x7d261d, 0x9c4824], 12, { speed: 6.2, up: 4.6, size: 0.11, glow: 0.10 });
+          fxSmoke(imp.clone().setY(0.32), 0xbaa88c, 8, { r: 1.25, spd: 2.4, up: 1.4, s: 0.68, life: 0.90, alpha: 0.42 });
+          shake(0.14 * TUNE.shake);
+        }
+      }
+      if (this.roofTele) {
+        this.roofTele.update(simDt);
+        if (this.roofTele.done) this.roofTele = null;
       }
     } else if (this.roofTele) {
       this.roofTele.update(simDt);
@@ -873,9 +917,9 @@ export class TempleQteChoreo {
     }
     this.beamStripeBatch.commit();
 
-    // Ensure Beat 1 roof slab & Beat 2 sweeping beam are always retired before entering dark Cloud Punch (t >= 6.85)!
+    // Ensure Beat 1 roof chunks & Beat 2 sweeping beam are always retired before entering dark Cloud Punch (t >= 6.85)!
     if (shiftT >= 6.85) {
-      if (this.roofSlab.visible) this.roofSlab.visible = false;
+      for (const rc of this.roofChunks) rc.mesh.visible = false;
       if (this.sweepBeam.visible) this.sweepBeam.visible = false;
     }
 
@@ -901,8 +945,7 @@ export class TempleQteChoreo {
     // ── Step Hero QTE Action
     this.stepHeroAction(simDt, shiftT);
 
-    // ── Rebuild Voxel Batches (Ghosts, Debris, Poised Super-Bolts, Continuous Beat-4 一闪)
-    this.rebuildGhosts(simDt);
+    // ── Rebuild Batches (Debris, Poised Jagged Light-Bolts + Local Lighting, Continuous Beat-4 一闪 + Glow)
     this.rebuildDebris(simDt);
     this.rebuildSuperBolts(shiftT);
     this.rebuildIaiSlash(simDt);
@@ -920,56 +963,64 @@ export class TempleQteChoreo {
       const z = act.from.z + (act.to.z - act.from.z) * e;
       this.placeHero(x, z);
       if (act.age >= act.nextGhostT && u < 0.78) {
-        act.nextGhostT += 0.075;
-        this.spawnGhost(x, 0.04, z, act.yaw, 0.45, 0x70dcff, 0xe8fbff, 0.24, 0.52);
+        act.nextGhostT += 0.042;
+        fxAfterimage(V3(x, 0, z), 1.85, 0x5a6aa8, { life: 0.22, w: 0.48, glow: 0.28 });
       }
-      if (u >= 1) this.heroAction = { kind: 'none' };
+      if (u >= 1) {
+        dustBlocks(V3(x, 0, z), 4);
+        this.heroAction = { kind: 'none' };
+      }
     } else if (act.kind === 'jump') {
       act.age += dt;
       const u = clamp01(act.age / act.dur);
-      const y = 4 * act.peakH * u * (1 - u);
-      if (act.age >= act.nextGhostT && u < 0.88) {
-        act.nextGhostT += 0.11;
-        this.spawnGhost(act.base.x, y, act.base.z, -Math.PI * 0.45, u * Math.PI * 2, 0x80f4c4, 0xf2fff8, 0.38, 0.86);
-      }
       if (!act.landed && u >= 0.96) {
         act.landed = true;
-        // Crisp close-up landing shockwave & stone dust ring!
-        fxRing(act.base.clone().setY(0.14), 0xd8fff0, 2.8, { life: 0.44, width: 0.22, fill: 0.08 } as never);
-        fxRing(act.base.clone().setY(0.18), 0xffe896, 1.85, { life: 0.34, width: 0.16, fill: 0.05 } as never);
-        fxSmoke(act.base.clone().setY(0.28), 0xc8b896, 10, { r: 1.8, spd: 3.4, up: 1.2, s: 0.56, life: 0.68 });
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * Math.PI * 2;
-          this.debris.push({
-            x: act.base.x + Math.cos(a) * 0.75,
-            y: 0.22,
-            z: act.base.z + Math.sin(a) * 0.75,
-            vx: Math.cos(a) * 6.2,
-            vy: 1.8,
-            vz: Math.sin(a) * 6.2,
-            hx: 0.18, hy: 0.09, hz: 0.18,
-            age: 0, life: 0.38,
-            col: 0xd4f8e8, topCol: 0xffffff,
-          });
-        }
+        // Real combat landing dust + soft smoke puff (zero floating green cubes!)
+        dustBlocks(act.base.clone(), 8);
+        fxRing(act.base.clone().setY(0.12), 0xd8f0e4, 2.2, { life: 0.36, width: 0.16, fill: 0.05 } as never);
+        fxSmoke(act.base.clone().setY(0.24), 0xc4b494, 8, { r: 1.4, spd: 2.8, up: 1.0, s: 0.52, life: 0.65, alpha: 0.38 });
         cue('land', 0.95);
         shake(0.24 * TUNE.shake);
       }
       if (u >= 1) this.heroAction = { kind: 'none' };
     } else if (act.kind === 'cleave') {
       act.age += dt;
+      // Drive her ACTUAL blade-attached slashArc.bladeStep directly off her real sword bone during the upward swing!
+      const ha = this.getHeroActor?.();
+      const bladeBone = ha?.bones.blade ?? ha?.bones.weapon;
+      if (ha && bladeBone && act.age < 0.34) {
+        ha.root.updateMatrixWorld(true);
+        const rootW = new THREE.Vector3();
+        const tipW = new THREE.Vector3(0, 0, 1.35);
+        bladeBone.getWorldPosition(rootW);
+        bladeBone.localToWorld(tipW);
+        if (act.prevRoot && act.prevTip) {
+          slashArc.bladeStep(act.prevRoot, act.prevTip, rootW, tipW, 'k5');
+        }
+        act.prevRoot = rootW;
+        act.prevTip = tipW;
+      }
       if (act.age >= act.dur) this.heroAction = { kind: 'none' };
     } else if (act.kind === 'charge') {
-      // Compact converging golden charge ring drawn cleanly in rebuildGhosts without floating silhouettes!
+      // Real combat 藏锋 gather motes pulled into her crouched hip/hilt!
       this.chargePulseAcc += dt;
+      if (this.chargePulseAcc >= 0.10 && act.charge > 0.04) {
+        this.chargePulseAcc = 0;
+        const hip = V3(act.at.x - 0.15, 0.78, act.at.z - 0.12);
+        fxGather(hip, act.ready ? 0xfff4c8 : 0xe8b648, { r: 1.05 - 0.35 * act.charge, n: 5, life: 0.26, size: 0.055 });
+        if (act.ready) fxFlare(hip, 0xfff6d0, 0.55, 0.14);
+      }
     } else if (act.kind === 'iai') {
       act.age += dt;
       const u = clamp01(act.age / 0.16);
       const e = 1 - Math.pow(1 - u, 3);
-      this.placeHero(
-        act.from.x + (act.to.x - act.from.x) * e,
-        act.from.z + (act.to.z - act.from.z) * e,
-      );
+      const x = act.from.x + (act.to.x - act.from.x) * e;
+      const z = act.from.z + (act.to.z - act.from.z) * e;
+      this.placeHero(x, z);
+      if (act.age >= act.nextGhostT && u < 0.85) {
+        act.nextGhostT += 0.04;
+        fxAfterimage(V3(x, 0, z), 1.88, 0xe8dec4, { life: 0.22, w: 0.50, glow: 0.34 });
+      }
       if (act.age >= act.dur) this.heroAction = { kind: 'none' };
     } else if (act.kind === 'hurt') {
       act.age += dt;
@@ -981,45 +1032,7 @@ export class TempleQteChoreo {
       );
       if (u >= 1) this.heroAction = { kind: 'none' };
     }
-  }
-
-  private rebuildGhosts(dt: number) {
-    this.ghostBatch.reset();
-    for (let i = this.ghosts.length - 1; i >= 0; i--) {
-      const gh = this.ghosts[i];
-      gh.age += dt;
-      if (gh.age >= gh.life) {
-        this.ghosts.splice(i, 1);
-        continue;
-      }
-      const k = gh.age / gh.life;
-      // 3-step discrete voxel shrink
-      const s = (k < 0.35 ? 1.0 : k < 0.70 ? 0.74 : 0.46) * gh.scale;
-      // Sculpted bamboo-hat + cloak + crimson blindfold voxel silhouette of Liu Bai!
-      this.ghostBatch.push(gh.x, gh.y + 0.95 * s, gh.z, 0.34 * s, 0.56 * s, 0.28 * s, gh.col, gh.hiCol);
-      this.ghostBatch.push(gh.x, gh.y + 1.68 * s, gh.z, 0.62 * s, 0.14 * s, 0.62 * s, gh.hiCol, 0xffffff); // iconic bamboo hat brim!
-      this.ghostBatch.push(gh.x, gh.y + 1.46 * s, gh.z, 0.26 * s, 0.14 * s, 0.26 * s, 0xff5a48, 0xff9a82); // crimson blindfold flash!
-    }
-    // Close-up scaled 藏锋 charge-up golden qi motes & crisp sheath/tsuba glint right at her hip (never blocking the camera!)
-    if (this.heroAction.kind === 'charge' && this.heroAction.charge > 0.02) {
-      const at = this.heroAction.at;
-      const c = this.heroAction.charge;
-      const ready = this.heroAction.ready;
-      const r = 1.15 - 0.58 * c;
-      const n = 8;
-      const col = ready ? 0xfff8dc : 0xe8b444;
-      const top = 0xffffff;
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + c * 2.8;
-        const sz = ready ? 0.075 : 0.045 + 0.025 * c;
-        this.ghostBatch.push(at.x + Math.cos(a) * r, 0.68 + (i % 2) * 0.14, at.z + Math.sin(a) * r, sz, sz, sz, col, top);
-      }
-      // Crisp tight tsuba/hilt star flash right at her crouched hip!
-      const gl = ready ? 0.22 : 0.10 + 0.08 * c;
-      this.ghostBatch.push(at.x - 0.16, 0.76, at.z - 0.12, gl * 1.4, 0.04, 0.04, col, top);
-      this.ghostBatch.push(at.x - 0.16, 0.76, at.z - 0.12, 0.04, gl * 1.4, 0.04, col, top);
-    }
-    this.ghostBatch.commit();
+    void shiftT;
   }
 
   private rebuildDebris(dt: number) {
@@ -1048,91 +1061,86 @@ export class TempleQteChoreo {
     this.fxBatch.commit();
   }
 
-  /** Push a crisp stepped orthogonal Han-fretwork voxel lightning column into boltBatch (Post-DOF HDR!). */
-  private pushOrthBolt(
+  /** Push a natural jagged light-bolt (razor-thin core + soft additive electric glow halo) into boltHaloBatch / boltCoreBatch! */
+  private pushJaggedBolt(
     x0: number, y0: number, z0: number,
     x1: number, y1: number, z1: number,
-    thick: number,
+    coreHalf: number,
     seed: number,
-    segs: number,
-    outerCol: number,
+    branches: number,
+    haloCol: number,
     coreCol: number,
+    power = 1.0,
   ) {
-    let cx = x0, cy = y0, cz = z0;
-    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-    for (let i = 1; i <= segs; i++) {
-      const u = i / segs;
-      const jig = (i < segs) ? Math.sin(seed * 13.7 + i * 2.9) * thick * 1.9 : 0;
-      const nx = x0 + dx * u + jig;
-      const ny = y0 + dy * u;
-      const nz = z0 + dz * u + ((i < segs) ? Math.cos(seed * 7.3 + i * 3.1) * thick * 0.9 : 0);
-      const tScale = 1.25 - 0.45 * u;
-      const hw = thick * tScale;
-      // Vertical segment (cy -> ny)
-      const yLo = Math.min(cy, ny), yHi = Math.max(cy, ny);
-      this.boltBatch.pushBounds(cx - hw, yLo - hw * 0.5, cz - hw, cx + hw, yHi + hw * 0.5, cz + hw, outerCol, outerCol, outerCol);
-      this.boltBatch.pushBounds(cx - hw * 0.48, yLo, cz - hw * 0.48, cx + hw * 0.48, yHi, cz + hw * 0.48, coreCol, coreCol, coreCol);
-      // Horizontal orthogonal jog (cx -> nx)
-      const xLo = Math.min(cx, nx), xHi = Math.max(cx, nx);
-      this.boltBatch.pushBounds(xLo - hw * 0.5, ny - hw, Math.min(cz, nz) - hw, xHi + hw * 0.5, ny + hw, Math.max(cz, nz) + hw, outerCol, outerCol, outerCol);
-      this.boltBatch.pushBounds(xLo, ny - hw * 0.48, Math.min(cz, nz) - hw * 0.48, xHi, ny + hw * 0.48, Math.max(cz, nz) + hw * 0.48, coreCol, coreCol, coreCol);
-      cx = nx; cy = ny; cz = nz;
+    const segs = buildJaggedBoltSegs(V3(x0, y0, z0), V3(x1, y1, z1), seed, branches);
+    const tierW = (t: number) => t === 0 ? 1.05 : t === 1 ? 0.78 : t === 2 ? 0.54 : t === 3 ? 0.36 : 0.18;
+    for (const s of segs) {
+      const cw = Math.max(0.016, coreHalf * tierW(s.tier));
+      const hw = cw * 4.4;
+      this.boltHaloBatch.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, hw, hw * 0.88, haloCol, 0.58 * power);
+      this.boltCoreBatch.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw, cw * 0.85, coreCol, 1.32 * power);
     }
   }
 
   private rebuildSuperBolts(shiftT: number) {
-    this.boltBatch.reset();
+    this.boltHaloBatch.reset();
+    this.boltCoreBatch.reset();
+    this.boltLight.intensity = 0;
     const flick = Math.floor(shiftT * 18);
 
-    // Beat 3: Precursor & Poised Vertical Cloud Lightning plunging straight down toward her hat in upward close-up!
+    // Beat 3: Precursor & Poised Jagged Cloud Lightning plunging straight down above Hero's hat (razor-thin bright core + soft glow + local lighting!)
     if (this.beat3State === 'tele' || this.beat3State === 'hold_bolt') {
       const at = this.beat3Target;
       const u = this.beat3State === 'hold_bolt' ? 1.0 : clamp01((shiftT - 6.50) / 0.55);
-      const tipY = this.beat3State === 'hold_bolt' ? 2.38 : (14.5 - 11.8 * u);
-      const th = this.beat3State === 'hold_bolt' ? 0.18 : 0.10 + 0.08 * u;
-      this.pushOrthBolt(at.x, 18.0, at.z - 0.8, at.x, tipY, at.z - 0.2, th, 31 + (flick % 3), 6, 0x8a7cf4, 0xffffff);
-      this.pushOrthBolt(at.x, tipY + 3.2, at.z - 0.4, at.x - 2.4, tipY + 0.6, at.z - 1.0, th * 0.45, 34, 3, 0x7e70e8, 0xf2eeff);
-      this.pushOrthBolt(at.x, tipY + 2.8, at.z - 0.4, at.x + 2.2, tipY + 0.5, at.z - 0.9, th * 0.45, 35, 3, 0x7e70e8, 0xf2eeff);
+      const tipY = this.beat3State === 'hold_bolt' ? 2.45 : (15.5 - 12.8 * u);
+      const cw = this.beat3State === 'hold_bolt' ? 0.058 : 0.032 + 0.026 * u;
+      this.pushJaggedBolt(at.x, 18.5, at.z - 0.9, at.x, tipY, at.z - 0.25, cw, 31 + (flick % 4), 3, 0x6488ff, 0xffffff, 1.0);
+      this.boltLight.position.set(at.x, tipY + 0.8, at.z - 0.4);
+      this.boltLight.intensity = this.beat3State === 'hold_bolt' ? 14.0 : 8.0 * u;
     }
 
-    // Beat 3 HIT: Glowing 「人」 split right above her head (y = 2.70m), crisp razor-sharp forked arcs framing her in close-up!
+    // Beat 3 HIT: Glowing 「人」 split right above her head (y = 2.65m), crisp thin forked light arcs framing her cleanly!
     if (this.beat3Hit && this.beat3SplitT > 0 && this.beat3SplitT < 0.55) {
       const at = this.beat3Target;
       const decay = 1.0 - this.beat3SplitT / 0.55;
-      const th = 0.085 * (0.45 + 0.55 * decay);
-      const apexY = 2.68;
-      this.pushOrthBolt(at.x, 18.0, at.z - 0.8, at.x, apexY, at.z - 0.25, th, 73, 4, 0x9486f4, 0xffffff);
-      this.pushOrthBolt(at.x, apexY, at.z - 0.25, at.x - 9.5, 4.4, at.z - 5.2, th * 0.90, 74, 5, 0xa294ff, 0xffffff);
-      this.pushOrthBolt(at.x, apexY, at.z - 0.25, at.x + 9.5, 4.4, at.z - 5.2, th * 0.90, 75, 5, 0xa294ff, 0xffffff);
+      const cw = 0.048 * (0.45 + 0.55 * decay);
+      const apexY = 2.65;
+      this.pushJaggedBolt(at.x, 18.5, at.z - 0.9, at.x, apexY, at.z - 0.30, cw, 73, 2, 0x6a8cff, 0xffffff, decay);
+      this.pushJaggedBolt(at.x, apexY, at.z - 0.30, at.x - 10.2, 4.8, at.z - 5.2, cw * 0.88, 74, 2, 0x7496ff, 0xffffff, decay);
+      this.pushJaggedBolt(at.x, apexY, at.z - 0.30, at.x + 10.2, 4.8, at.z - 5.2, cw * 0.88, 75, 2, 0x7496ff, 0xffffff, decay);
+      this.boltLight.position.set(at.x, apexY + 0.4, at.z - 0.5);
+      this.boltLight.intensity = 16.0 * decay;
     }
 
-    // Beat 4: Prep precursor + Thickest Super-Bolt plunging down between Shi Lei & crouched Hero during Standoff!
+    // Beat 4: Prep precursor + Jagged Super-Bolt plunging between Shi Lei & crouched Hero (thin blazing core + soft electric glow + dramatic local rim light!)
     if (this.beat4State === 'prep' || this.beat4State === 'hold_bolt') {
       const at = this.beat4Target;
-      const bp = this.getBossPos() ?? V3(1.8, 0, -6.2);
+      const bp = this.getBossPos() ?? V3(1.0, 0, -5.0);
       const isHold = this.beat4State === 'hold_bolt';
       const u = isHold ? 1.0 : clamp01((shiftT - 8.00) / 0.40);
-      const midX = at.x * 0.58 + bp.x * 0.42;
-      const midZ = at.z * 0.58 + bp.z * 0.42;
-      const tipY = isHold ? 2.55 : (20.0 - 16.5 * u);
-      const th = isHold ? 0.28 : 0.14 + 0.14 * u;
-      this.pushOrthBolt(bp.x - 1.5, 22.0, bp.z - 1.2, midX, tipY, midZ, th, 84 + (flick % 3), 6, 0x9c8cf8, 0xffffff);
-      this.pushOrthBolt(bp.x - 0.6, 14.0, bp.z - 1.0, bp.x - 5.5, 7.0, bp.z - 2.6, th * 0.44, 87, 3, 0x8e80f0, 0xf2eeff);
-      this.pushOrthBolt(bp.x + 0.4, 11.5, bp.z - 0.8, bp.x + 5.2, 5.5, bp.z - 2.4, th * 0.44, 89, 3, 0x8e80f0, 0xf2eeff);
-      this.pushOrthBolt(midX, tipY + 3.6, midZ, midX - 2.8, tipY + 0.6, midZ - 0.8, th * 0.36, 91, 3, 0x8e80f0, 0xffffff);
+      const midX = at.x * 0.52 + bp.x * 0.48;
+      const midZ = at.z * 0.52 + bp.z * 0.48;
+      const tipY = isHold ? 2.40 : (20.0 - 16.5 * u);
+      const cw = isHold ? 0.072 : 0.036 + 0.036 * u;
+      this.pushJaggedBolt(bp.x - 1.2, 22.0, bp.z - 1.0, midX, tipY, midZ, cw, 84 + (flick % 4), 4, 0x7090ff, 0xffffff, 1.0);
+      this.boltLight.position.set(midX, tipY + 0.9, midZ);
+      this.boltLight.intensity = isHold ? 18.0 : 10.0 * u;
     }
 
-    this.boltBatch.commit();
+    this.boltHaloBatch.commit();
+    this.boltCoreBatch.commit();
   }
 
   /**
-   * Beat 4 climax 一闪: ONE continuous, connected screen-spanning voxel slash line originating DIRECTLY from her hand/blade
-   * across the side close-up, thickest through the severed bolt and razor-tapered at both ends, sweeping end-to-end in 2-3 frames!
+   * Beat 4 climax 一闪: ONE continuous, connected screen-spanning blade flash originating DIRECTLY from her blade
+   * across the side close-up, thickest through the severed bolt and razor-tapered at both ends, wrapped in soft optical glow!
    */
   private rebuildIaiSlash(dt: number) {
+    this.iaiGlowBatch.reset();
     this.iaiOuterBatch.reset();
     this.iaiCoreBatch.reset();
     if (!this.iaiSlashActive) {
+      this.iaiGlowBatch.commit();
       this.iaiOuterBatch.commit();
       this.iaiCoreBatch.commit();
       return;
@@ -1141,6 +1149,7 @@ export class TempleQteChoreo {
     const totalDur = 0.86;
     if (this.iaiSlashAge >= totalDur) {
       this.iaiSlashActive = false;
+      this.iaiGlowBatch.commit();
       this.iaiOuterBatch.commit();
       this.iaiCoreBatch.commit();
       return;
@@ -1153,6 +1162,7 @@ export class TempleQteChoreo {
     const uStart = tailTrim;
     const uEnd = Math.min(headU, 1.0 - tailTrim * 0.85);
     if (uEnd <= uStart + 0.01) {
+      this.iaiGlowBatch.commit();
       this.iaiOuterBatch.commit();
       this.iaiCoreBatch.commit();
       return;
@@ -1173,16 +1183,26 @@ export class TempleQteChoreo {
     const outerMat = this.iaiOuterBatch.mesh.material as THREE.MeshBasicMaterial;
     const coreMat = this.iaiCoreBatch.mesh.material as THREE.MeshBasicMaterial;
     const outerBright = brightK * (age < 0.22 ? 1.0 : Math.max(0.10, 1.0 - (age - 0.22) / 0.60));
-    outerMat.color.setRGB(1.52 * outerBright, 1.15 * outerBright, 0.64 * outerBright);
-    coreMat.color.setRGB(1.92 * brightK, 2.06 * brightK, 2.42 * brightK);
+    outerMat.color.setRGB(1.48 * outerBright, 1.12 * outerBright, 0.62 * outerBright);
+    coreMat.color.setRGB(1.88 * brightK, 2.02 * brightK, 2.38 * brightK);
 
-    // Radiates directly from her hand/blade along iaiDir (Hero -> severed bolt -> past Shi Lei across the whole close-up screen!)
+    // Radiates directly FROM her drawn blade/hand along iaiDir (short blade-draw origin -> severed bolt -> past Shi Lei!)
     const ox = this.iaiOrigin.x, oy = this.iaiOrigin.y, oz = this.iaiOrigin.z;
     const dx = this.iaiDir.x, dz = this.iaiDir.z;
-    const xA = ox - dx * 3.6,  yA = oy - 0.18, zA = oz - dz * 3.6;
-    const xB = ox + dx * 18.0, yB = oy + 1.15, zB = oz + dz * 18.0;
+    const xA = ox - dx * 0.45, yA = oy - 0.06, zA = oz - dz * 0.45;
+    const xB = ox + dx * 18.0, yB = oy + 1.08, zB = oz + dz * 18.0;
     const rx = -dz, rz = dx; // perpendicular toward side close-up camera
     const sideSign = ox > 3.5 ? -1 : 1;
+
+    // Soft additive optical glow ribbon hugging the slash axis!
+    const gStartX = xA + (xB - xA) * uStart, gStartY = yA + (yB - yA) * uStart, gStartZ = zA + (zB - zA) * uStart;
+    const gMidU = (uStart + uEnd) * 0.42;
+    const gMidX = xA + (xB - xA) * gMidU, gMidY = yA + (yB - yA) * gMidU, gMidZ = zA + (zB - zA) * gMidU;
+    const gEndX = xA + (xB - xA) * uEnd, gEndY = yA + (yB - yA) * uEnd, gEndZ = zA + (zB - zA) * uEnd;
+    const glowW = 0.62 * (0.45 + 0.55 * thickK);
+    this.iaiGlowBatch.pushSeg(gStartX, gStartY, gStartZ, gMidX, gMidY, gMidZ, glowW * 0.35, glowW, 0xffd27a, 0.72 * brightK);
+    this.iaiGlowBatch.pushSeg(gMidX, gMidY, gMidZ, gEndX, gEndY, gEndZ, glowW, glowW * 0.22, 0xffd27a, 0.72 * brightK);
+
     const segs = 64;
     const segSpan = Math.hypot(xB - xA, zB - zA) / segs;
     const segStepY = Math.abs((yB - yA) / segs);
@@ -1197,9 +1217,8 @@ export class TempleQteChoreo {
       if (u1 < uStart || u0 > uEnd) continue;
       const um = (u0 + u1) * 0.5;
 
-      // Peak belly right across her blade & severed bolt (u ~= 0.30), razor-tapered at both tips!
       const sinEnv = Math.sin(clamp01((um - uStart) / Math.max(0.05, uEnd - uStart)) * Math.PI);
-      const midBelly = 0.70 + 0.55 * Math.exp(-Math.pow((um - 0.30) / 0.24, 2));
+      const midBelly = 0.72 + 0.55 * Math.exp(-Math.pow((um - 0.24) / 0.24, 2));
       const sweepTip = headU < 0.99 ? clamp01((headU - um) / 0.10) : 1.0;
       const profile = Math.pow(sinEnv, 1.15) * midBelly * (0.25 + 0.75 * sweepTip);
       if (profile < 0.04) continue;
@@ -1210,16 +1229,16 @@ export class TempleQteChoreo {
       const hx = Math.max(0.11, Math.abs(dx) * segSpan * 0.74 + 0.06);
       const hz = Math.max(0.11, Math.abs(dz) * segSpan * 0.74 + 0.06);
 
-      // Sleek razor-sharp close-up katana flash: ~0.18m half-height at center tapering cleanly to razor points!
-      const hyOuter = Math.max(segStepY * 0.55, (0.02 + 0.16 * profile) * thickK);
+      const hyOuter = Math.max(segStepY * 0.55, (0.02 + 0.15 * profile) * thickK);
       if (outerBright > 0.14) {
         this.iaiOuterBatch.push(px, py, pz, hx, hyOuter, hz, outerCol, outerRim);
       }
 
-      const hyCore = Math.max(segStepY * 0.38, (0.014 + 0.08 * profile) * Math.max(thickK, 0.10));
+      const hyCore = Math.max(segStepY * 0.38, (0.014 + 0.075 * profile) * Math.max(thickK, 0.10));
       this.iaiCoreBatch.push(px + rx * 0.12 * sideSign, py, pz + rz * 0.12 * sideSign, hx * 0.92, hyCore, hz * 0.92, coreCol, coreHi);
     }
 
+    this.iaiGlowBatch.commit();
     this.iaiOuterBatch.commit();
     this.iaiCoreBatch.commit();
   }
@@ -1380,16 +1399,19 @@ export class TempleQteChoreo {
 
   dispose() {
     this.reset();
-    unregisterPostDofLayer(this.boltBatch.mesh);
+    unregisterPostDofLayer(this.boltHaloBatch.mesh);
+    unregisterPostDofLayer(this.boltCoreBatch.mesh);
+    unregisterPostDofLayer(this.iaiGlowBatch.mesh);
     unregisterPostDofLayer(this.iaiOuterBatch.mesh);
     unregisterPostDofLayer(this.iaiCoreBatch.mesh);
-    this.ghostBatch.dispose();
     this.fxBatch.dispose();
     this.beamStripeBatch.dispose();
-    this.boltBatch.dispose();
+    this.boltHaloBatch.dispose();
+    this.boltCoreBatch.dispose();
+    this.iaiGlowBatch.dispose();
     this.iaiOuterBatch.dispose();
     this.iaiCoreBatch.dispose();
-    for (const g of [this.roofSlab, this.sweepBeam]) {
+    for (const g of [...this.roofChunks.map(r => r.mesh), this.sweepBeam]) {
       g.traverse(o => {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose();
