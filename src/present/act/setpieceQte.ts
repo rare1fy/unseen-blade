@@ -564,15 +564,15 @@ export class SetpieceQteChain {
         audio.slowBand(0);
         audio.setSetpieceSlowRate(1);
         this.hitstopLeft = this.opts.hitstopDur;
-        hitstop(this.opts.hitstopDur);
+        if (this.opts.hitstopDur > 0) hitstop(this.opts.hitstopDur);
         const isClimax = kind === 'hold_release';
         // Crisp restrained micro-flash (NEVER a milky 0.42 grey-white screen wash!)
         GRADE.flashCol.setHex(isClimax ? 0xfff4d8 : 0xeef6ff);
         GRADE.flash = Math.max(GRADE.flash, isClimax ? 0.06 : 0.04);
         this.opts.onVibrate?.(isClimax ? 'heavy' : 'medium');
         beat.onHit?.(moveVec);
-        // Immediate 0.06s hitstop starts this frame -> return 0 simDt now, then resume 1.0x!
-        return { simDt: 0, skipped: false, slowK: 0 };
+        // Immediate hitstop starts this frame when hitstopDur > 0; when hitstopDur === 0 (fluid chase QTE), resume 1.0x immediately with ZERO frozen frames!
+        return { simDt: this.opts.hitstopDur > 0 ? 0 : rdt, skipped: false, slowK: 0 };
       }
 
       if (this.winElapsed >= this.winDur) {

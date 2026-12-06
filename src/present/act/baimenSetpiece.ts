@@ -289,9 +289,9 @@ function buildStaticSlabsMesh(rects: Rect[]): THREE.Mesh | null {
   return mesh;
 }
 
-/** Partition collapsible `,` rects into slabs ordered East -> West (coarse 2×2-cell blocks to stay strictly inside draw-call budget!). */
-function sliceEastToWestSlabs(rects: Rect[]): Array<{ rect: Rect; delay: number; xMid: number }> {
-  const out: Array<{ rect: Rect; delay: number; xMid: number }> = [];
+/** Partition collapsible `,` rects into slabs with perimeter-synced sink times so bricks ALWAYS collapse RIGHT BEHIND Liu Bai's heels (never leaving her running over an already-sunk ditch!). */
+function sliceEastToWestSlabs(rects: Rect[]): Array<{ rect: Rect; sinkAt: number; xMid: number }> {
+  const out: Array<{ rect: Rect; sinkAt: number; xMid: number }> = [];
   for (const r of rects) {
     const nz = Math.max(1, Math.round((r.z1 - r.z0) / (MAP_CELL * 2.5)));
     const dz = (r.z1 - r.z0) / nz;
@@ -299,13 +299,28 @@ function sliceEastToWestSlabs(rects: Rect[]): Array<{ rect: Rect; delay: number;
     const dx = (r.x1 - r.x0) / nx;
     for (let j = 0; j < nz; j++) {
       const z0 = r.z0 + j * dz, z1 = z0 + dz;
+      const zMid = (z0 + z1) * 0.5;
       for (let i = 0; i < nx; i++) {
         const x0 = r.x0 + i * dx, x1 = x0 + dx;
         const xMid = (x0 + x1) * 0.5;
-        // East (+18.6) washes out early (t≈1.9s), East Channel (x≈4.9) clears BEFORE Beat 2 Jump (t≈3.1..3.5s) so Beat 2 vaults over clean open floodwater & Floe #2!
-        const frac = clamp01((18.6 - xMid) / (18.6 - (-15.0)));
-        const delay = 0.15 + frac * 3.85;
-        out.push({ rect: { x0, x1, z0, z1 }, delay, xMid });
+        let sinkAt: number;
+        if (zMid < -1.8) {
+          // North corridor (r=1..7): sinks sequentially East -> West ~1.4s BEHIND Liu Bai as she runs West (5.8..11.2s)!
+          if (xMid > 8.5) sinkAt = 5.85;
+          else if (xMid > 2.0) sinkAt = 7.65;
+          else if (xMid > -4.5) sinkAt = 9.55;
+          else sinkAt = 11.45;
+        } else if (xMid < -9.5 && zMid < 10.5) {
+          // West/SW corridor: stays solid until AFTER she vaults & clears the SW turn (t=15.6s), then washes away behind her!
+          sinkAt = 16.10;
+        } else if (zMid > 6.2) {
+          // South channel around drifting brick rafts: washes open cleanly BEFORE she reaches Drifting Brick #1 (17.5s)!
+          sinkAt = 16.50;
+        } else {
+          // East & Central side channels (not under her running lane): wash out early to reveal dramatic churning water beside her!
+          sinkAt = 5.40 + clamp01((16.0 - xMid) / 22.0) * 1.8;
+        }
+        out.push({ rect: { x0, x1, z0, z1 }, sinkAt, xMid });
       }
     }
   }
@@ -546,32 +561,32 @@ function evalHeroRoute(t: number): RouteSample {
   return { x: sp.x, y, z: sp.z, yaw, speed, dist: s, curv: sp.curv, airborne };
 }
 
-/** Deterministic Feng Han route during 22.85s chase: GUARANTEES >= 6.0m separation at EVERY instant before Beat 4, then clashes & stands off at 4.71m! */
+/** Deterministic Feng Han route during 22.85s chase: GUARANTEES >= 6.2m separation at EVERY instant before Beat 4, then clashes & stands off at 4.71m! */
 function evalBossRoute(t: number): RouteSample {
-  // 0.00..1.55: Stands on North-Center White Gate Tower Podium (0.6, -11.9) flicking silver needles into NE Ice-Dam
+  // 0.00..1.55: Stands on North-Center White Gate Tower Podium (0.6, -12.1) flicking silver needles into NE Ice-Dam
   if (t < 1.55) {
-    return { x: 0.6, y: 0, z: -11.9, yaw: 1.88, speed: 0, dist: 0, curv: 0, airborne: false };
+    return { x: 0.6, y: 0, z: -12.1, yaw: 1.88, speed: 0, dist: 0, curv: 0, airborne: false };
   }
-  // 1.55..5.60: Glides westward along Tower Podium staying strictly >= 6.5m away from Liu Bai as she enters NE corner!
+  // 1.55..5.60: Glides westward along Tower Podium staying strictly >= 9.0m away from Liu Bai as she enters NE corner!
   if (t < 5.60) {
     const u = smooth((t - 1.55) / 4.05);
-    return { x: lerp(0.6, -0.4, u), y: 0, z: -11.9, yaw: lerp(1.88, 0.95, u), speed: 0.35, dist: 0, curv: 0, airborne: false };
+    return { x: lerp(0.6, -0.4, u), y: 0, z: -12.1, yaw: lerp(1.88, 0.95, u), speed: 0.35, dist: 0, curv: 0, airborne: false };
   }
-  // 5.60..9.80: Sprints parallel AHEAD of Liu Bai across White Gate Tower Podium (z = -11.9 vs her z = -5.6 => >= 6.3m separation!)
-  if (t < 9.80) {
-    const u = (t - 5.60) / 4.20;
-    const bx = lerp(-0.4, -7.2, u);
-    return { x: bx, y: 0, z: -11.9, yaw: 0.15, speed: 1.62, dist: u * 6.8, curv: 0, airborne: false };
+  // 5.60..8.70: Sprints parallel AHEAD of Liu Bai across White Gate Tower Podium (stops at x=-3.2, z=-12.2 => >= 6.4m separation!)
+  if (t < 8.70) {
+    const u = (t - 5.60) / 3.10;
+    const bx = lerp(-0.4, -3.2, u);
+    return { x: bx, y: 0, z: -12.2, yaw: 0.15, speed: 0.90, dist: u * 2.8, curv: 0, airborne: false };
   }
-  // 9.80..10.60: Vaults up-east onto the rising flood crest WELL clear of Liu Bai's NW turn!
-  if (t < 10.60) {
-    const u = smooth((t - 9.80) / 0.80);
-    return { x: lerp(-7.2, -2.5, u), y: lerp(0, 1.55, u), z: lerp(-11.9, -11.2, u), yaw: -0.95, speed: 5.8, dist: 6.8 + u * 4.8, curv: 0, airborne: true };
+  // 8.70..9.60: Vaults EAST-NORTH onto the rising flood crest BEFORE Liu Bai curves past NW tower corner (keeps >= 10m separation at t=9.9s!)
+  if (t < 9.60) {
+    const u = smooth((t - 8.70) / 0.90);
+    return { x: lerp(-3.2, 2.2, u), y: lerp(0, 1.65, u), z: lerp(-12.2, -11.4, u), yaw: -1.10, speed: 6.0, dist: 2.8 + u * 5.4, curv: 0, airborne: true };
   }
-  // 10.60..18.65: Rides high along the East/Central flood crest strictly >= 7.0m away from Liu Bai across West & South sweep!
+  // 9.60..18.65: Rides high along the East/Central flood crest strictly >= 7.5m away from Liu Bai across NW, West & South sweep!
   if (t < 18.65) {
-    const u = smooth((t - 10.60) / 8.05);
-    return { x: lerp(-2.5, 8.6, u), y: 1.55 + Math.sin(u * Math.PI) * 0.42, z: lerp(-11.2, -1.6, u), yaw: -Math.PI * 0.5 + 0.32, speed: 2.0, dist: 11.6 + u * 14.8, curv: 0, airborne: true };
+    const u = smooth((t - 9.60) / 9.05);
+    return { x: lerp(2.2, 8.6, u), y: 1.65 + Math.sin(u * Math.PI) * 0.42, z: lerp(-11.4, -1.6, u), yaw: -Math.PI * 0.5 + 0.32, speed: 1.8, dist: 8.2 + u * 12.2, curv: 0, airborne: true };
   }
   // 18.65..19.45: Plunges HIGH atop the converging 2.0m flood wall crest blade-first toward Central Drum Dais (stays >= 5.6m until t=19.25s!)
   if (t < 19.45) {
@@ -579,15 +594,15 @@ function evalBossRoute(t: number): RouteSample {
     const x = lerp(8.6, 2.55, u);
     const z = lerp(-1.6, 0.95, u);
     const y = lerp(1.80, 0.10, u * u) + Math.sin(u * Math.PI) * 0.36;
-    return { x, y, z, yaw: -Math.PI * 0.5 + 0.22, speed: 7.4, dist: 26.4 + u * 6.6, curv: 0, airborne: true };
+    return { x, y, z, yaw: -Math.PI * 0.5 + 0.22, speed: 7.4, dist: 20.4 + u * 6.6, curv: 0, airborne: true };
   }
   // 19.45..20.25: Repelled cleanly by Beat 4 wave-split onto dry East edge of Central Drum Dais (+2.65, 0.95)
   if (t < 20.25) {
     const u = smooth((t - 19.45) / 0.80);
-    return { x: lerp(2.55, 2.65, u), y: 0, z: 0.95, yaw: -Math.PI * 0.5 + 0.22, speed: 0.2, dist: 33.0, curv: 0, airborne: false };
+    return { x: lerp(2.55, 2.65, u), y: 0, z: 0.95, yaw: -Math.PI * 0.5 + 0.22, speed: 0.2, dist: 27.0, curv: 0, airborne: false };
   }
   // 20.25..22.85: Iconic standoff on dry Central Drum Dais facing Liu Bai (4.71m apart, both 100% dry & unobstructed!)
-  return { x: 2.65, y: 0, z: 0.95, yaw: -Math.PI * 0.5 + 0.22, speed: 0, dist: 33.0, curv: 0, airborne: false };
+  return { x: 2.65, y: 0, z: 0.95, yaw: -Math.PI * 0.5 + 0.22, speed: 0, dist: 27.0, curv: 0, airborne: false };
 }
 
 export class BaimenSetpiece {
@@ -610,7 +625,7 @@ export class BaimenSetpiece {
   private staticSlabs: THREE.Mesh | null = null;
   private drumSolid: Solid;
   private damSolid: Solid;
-  private waveSlabs: Array<{ piece: Piece | null; rect: Rect; delay: number; sunk: boolean }> = [];
+  private waveSlabs: Array<{ piece: Piece | null; rect: Rect; sinkAt: number; sunk: boolean }> = [];
   private floes: IceFloe[] = [];
   private floeBobT = 0;
 
@@ -849,10 +864,10 @@ export class BaimenSetpiece {
       ? Math.min(smooth((t - 14.55) / 0.25), 1 - smooth((t - 15.35) / 0.40))
       : 0;
 
-    // Corner anticipation: lean slightly inward (-right) during turns to look cleanly down the next straightaway
-    const trailDist = 4.35 - slideK * 0.45 - slashK * 0.35 + leapK * 0.55;
-    const inwardOff = 1.05 + slideK * 0.45 + slashK * 0.55 + leapK * 0.35 - Math.max(-0.35, Math.min(0.35, hr.curv * 1.1));
-    const camY = 1.98 + hy * 0.62 - slideK * 0.72 + leapK * 0.45 - rollK * 0.22;
+    // Corner anticipation: lean slightly inward (-right) during turns; snug framing during roll so hero stays prominent!
+    const trailDist = 4.35 - slideK * 0.45 - slashK * 0.35 + leapK * 0.55 - rollK * 0.60;
+    const inwardOff = 1.05 + slideK * 0.45 + slashK * 0.55 + leapK * 0.35 - rollK * 0.20 - Math.max(-0.35, Math.min(0.35, hr.curv * 1.1));
+    const camY = 1.98 + hy * 0.62 - slideK * 0.72 + leapK * 0.45 - rollK * 0.38;
 
     const chaseBase: [number, number, number] = [
       hx - fwdX * trailDist - rightX * inwardOff,
@@ -1065,33 +1080,32 @@ export class BaimenSetpiece {
       batch.push(x, 0.44, z, 0.22, 0.44, 0.22, 0x5c6a76, 0xb6c8d6, 0x2c3640);
     };
 
-    // East Rampart flanking speed markers (East lane runs x≈16.2, z=+4..-14 -> flank left at x=12.6, right at x=18.2!)
-    for (const z of [2.5, -2.5, -7.2, -12.0]) {
-      addBannerPost(18.2, z, -0.32, 0);
-      addLowMerlon(12.6, z + 1.2);
+    // East Rampart flanking speed markers (East lane runs x≈16.2, z=+3..-14 -> keep >= 3.0m off lane & camera!)
+    for (const z of [-2.8, -7.4, -12.0]) {
+      addBannerPost(18.5, z, -0.32, 0);
+      addLowMerlon(11.8, z + 1.2);
     }
-    addLanternPost(12.6, -5.0, 0.26, 0);
-    addLanternPost(12.6, -10.5, 0.26, 0);
+    addLanternPost(11.8, -5.2, 0.26, 0);
+    addLanternPost(11.8, -10.6, 0.26, 0);
 
-    // North Corridor flanking speed markers (North lane runs z≈-5.6, x=+6..-10 -> flank north at z=-8.6 & south at z=-2.8!)
-    for (const x of [4.2, -0.4, -5.0, -9.2]) {
-      addLanternPost(x, -8.8, 0, 0.26);
-      addLowMerlon(x + 1.4, -2.9);
+    // North Corridor flanking speed markers (North lane runs z≈-5.6, x=+6..-10 -> flank north at z=-9.2 & south at z=-2.3, clear of NW turn!)
+    for (const x of [4.2, -0.4, -4.8]) {
+      addLanternPost(x, -9.2, 0, 0.26);
+      addLowMerlon(x + 1.4, -2.3);
     }
-    addBannerPost(2.0, -2.9, -0.34, 0);
-    addBannerPost(-6.8, -2.9, -0.34, 0);
+    addBannerPost(2.0, -2.3, -0.34, 0);
 
-    // West Rampart flanking speed markers (West lane runs x≈-17.0, z=-12..+6 -> flank west at x=-19.3, east at x=-13.8!)
-    for (const z of [-10.5, -5.8, -0.8, 4.0]) {
-      addBannerPost(-19.3, z, 0.32, 0);
-      addLowMerlon(-13.8, z - 1.2);
+    // West Rampart flanking speed markers (West lane runs x≈-17.0, z=-12..+6 -> flank west at x=-19.4, east at x=-13.4!)
+    for (const z of [-10.5, -5.8, -0.8, 3.8]) {
+      addBannerPost(-19.4, z, 0.32, 0);
+      addLowMerlon(-13.4, z - 1.2);
     }
-    addLanternPost(-13.8, -8.2, -0.26, 0);
-    addLanternPost(-13.8, 1.5, -0.26, 0);
+    addLanternPost(-13.4, -8.2, -0.26, 0);
+    addLanternPost(-13.4, 1.5, -0.26, 0);
 
-    // South Apron flanking markers (z≈13.2, x=-7..+3 -> flank south at z=15.8!)
+    // South Apron flanking markers (z≈13.2, x=-7..+3 -> flank south at z=16.0!)
     for (const x of [-6.4, -2.0, 2.4]) {
-      addBannerPost(x, 15.8, 0.30, 0);
+      addBannerPost(x, 16.0, 0.30, 0);
     }
 
     batch.commit();
@@ -1314,9 +1328,9 @@ export class BaimenSetpiece {
       this.shiftT = Math.max(0, Math.min(this.shiftDur - 0.02, t));
       this.cineShot.setTime(this.shiftT);
       this.updateShiftVisuals(this.shiftT, 0.001);
-      // In frozen timestamp inspection, remove slabs whose heave+sink window already elapsed by shiftT
+      // In frozen timestamp inspection, remove slabs whose perimeter-synced sink time already elapsed by shiftT
       for (const ws of this.waveSlabs) {
-        if (this.shiftT >= 1.75 + ws.delay + 0.65 && ws.piece && ws.piece.state !== 'gone') {
+        if (this.shiftT >= ws.sinkAt && ws.piece && ws.piece.state !== 'gone') {
           this.host.blocks.removePiece(ws.piece);
           ws.sunk = true;
         }
@@ -1583,13 +1597,13 @@ export class BaimenSetpiece {
     const coll = this.host.sp.fixed?.collapsible ?? [];
     const chunks = sliceEastToWestSlabs(coll);
     // Manage slabs cleanly inside BaimenSetpiece (NO blocks.sink tumble/debris bursts jumping into the sky!)
-    this.waveSlabs = chunks.map(({ rect, delay }) => {
+    this.waveSlabs = chunks.map(({ rect, sinkAt }) => {
       const p = this.host.blocks.addFloor({
         rect, pit: 'water', thick: 6,
         top: (ix, iz) => (ix % 28 === 0 || iz % 24 === 0) ? 0x52606c : (((Math.floor(ix / 28) + Math.floor(iz / 24)) & 1) ? 0x748390 : 0x6b7a87),
         side: 0x424f5a,
       });
-      return { piece: p, rect, delay, sunk: false };
+      return { piece: p, rect, sinkAt, sunk: false };
     });
   }
 
@@ -1836,21 +1850,22 @@ export class BaimenSetpiece {
       }
     }
 
-    // 3) NE Corner Cascading Water Curtain Arch (4.30..6.00s): hangs directly overhead (y=1.40..2.40m) as she power-slides underneath!
-    if (t >= 4.30 && t <= 6.00) {
-      const env = Math.min(smooth((t - 4.30) / 0.32), t > 5.55 ? 1 - smooth((t - 5.55) / 0.45) : 1);
+    // 3) NE Corner Cascading Water Curtain Arch (4.30..5.45s): hangs high overhead (y=1.78..2.38m) as she slides under, then parts cleanly BEFORE trailing camera passes through!
+    if (t >= 4.30 && t <= 5.45) {
+      const env = Math.min(smooth((t - 4.30) / 0.30), t > 5.15 ? 1 - smooth((t - 5.15) / 0.30) : 1);
       if (env > 0.04) {
-        const ax = 12.8, az = -15.2;
-        const pulse = Math.sin(t * 9.5) * 0.06;
+        const ax = 13.8, az = -15.3;
+        const pulse = Math.sin(t * 9.5) * 0.05;
         for (let k = -2; k <= 2; k++) {
-          const kx = ax + k * 0.72;
-          const kz = az - Math.abs(k) * 0.16;
-          const archY = 1.66 + (1 - Math.abs(k) * 0.14) * 0.44 + pulse * (k & 1 ? 1 : -1);
-          b.pushTilted(kx, archY, kz, 0.38, 0.24 * env, 0.56, 0.12, 0, 0.28, 0x1e6b8a, 0xc8f2ff, 0x0e3b52);
-          b.pushTilted(kx, archY - 0.18, kz + 0.44, 0.34, 0.12 * env, 0.18, 0.12, 0, 0.22, 0xd8f6ff, 0xf8feff, 0x5ab2d0);
+          const kx = ax + k * 0.78;
+          const kz = az - Math.abs(k) * 0.14;
+          const archY = 1.84 + (1 - Math.abs(k) * 0.14) * 0.42 + pulse * (k & 1 ? 1 : -1);
+          b.pushTilted(kx, archY, kz, 0.38, 0.22 * env, 0.50, 0.12, 0, 0.24, 0x1e6b8a, 0xc8f2ff, 0x0e3b52);
+          b.pushTilted(kx, archY - 0.16, kz + 0.40, 0.34, 0.11 * env, 0.16, 0.12, 0, 0.20, 0xd8f6ff, 0xf8feff, 0x5ab2d0);
         }
-        b.pushTilted(ax - 1.5, 0.95 * env, az - 0.95, 0.46, 0.95 * env, 0.42, 0, 0, 0, 0x185c78, 0x76d2ec, 0x0c344a);
-        b.pushTilted(ax + 1.5, 0.95 * env, az - 0.95, 0.46, 0.95 * env, 0.42, 0, 0, 0, 0x185c78, 0x76d2ec, 0x0c344a);
+        // Wide side feeder piers (+/-2.15m) so neither Liu Bai nor trailing low-angle camera ever touches a pillar!
+        b.pushTilted(ax - 2.15, 0.95 * env, az - 0.85, 0.40, 0.95 * env, 0.38, 0, 0, 0, 0x185c78, 0x76d2ec, 0x0c344a);
+        b.pushTilted(ax + 2.15, 0.95 * env, az - 0.85, 0.40, 0.95 * env, 0.38, 0, 0, 0, 0x185c78, 0x76d2ec, 0x0c344a);
       }
     }
 
@@ -1946,17 +1961,17 @@ export class BaimenSetpiece {
       // 1) Primary chasing flood wave: tracks our spline behind/beside Liu Bai so it surges past battlements & threatens her flanks!
       const lagDist = t < 4.85 ? lerp(11.5, 5.4, smooth((t - WAVE_T_START) / (4.85 - WAVE_T_START))) : 5.2;
       if (t < 4.85) {
-        // East leg: water blasts out of shattered NE Ice-Dam surging south-west along the East inner moat & flank!
+        // East leg: water blasts out of shattered NE Ice-Dam surging south-west INSIDE the inner East moat (x <= 12.2, staying clear of her East brick lane x=16.2!)
         const u = smooth((t - WAVE_T_START) / (4.85 - WAVE_T_START));
         fronts.push({
-          x: lerp(15.2, 13.6, u),
-          z: lerp(-16.0, -9.2, u),
-          dirX: -0.35,
-          dirZ: 0.94,
-          halfWidth: 5.8,
-          tailLen: 9.5,
-          crestH: lerp(0.92, 1.42, u),
-          tailH: 0.32,
+          x: lerp(12.2, 8.8, u),
+          z: lerp(-15.6, -7.2, u),
+          dirX: -0.45,
+          dirZ: 0.89,
+          halfWidth: 4.0,
+          tailLen: 8.5,
+          crestH: lerp(0.88, 1.38, u),
+          tailH: 0.30,
         });
       } else {
         const behindS = Math.max(0, hr.dist - lagDist);
@@ -2200,9 +2215,9 @@ export class BaimenSetpiece {
       }
     }
 
-    // Wash collapsible slabs cleanly into water channels
+    // Wash collapsible slabs cleanly into water channels RIGHT BEHIND Liu Bai's heels!
     for (const ws of this.waveSlabs) {
-      if (!ws.sunk && ws.piece && t >= 3.3 + ws.delay * 3.0) {
+      if (!ws.sunk && ws.piece && t >= ws.sinkAt) {
         ws.sunk = true;
         this.host.grid.setPit(ws.rect, 'water');
         this.host.blocks.removePiece(ws.piece);
