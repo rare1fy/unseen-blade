@@ -129,4 +129,41 @@ describe('CineLens & CineShot', () => {
     unregisterPostDofLayer(dummy);
     expect(POST_DOF_EMISSIVES.has(dummy)).toBe(false);
   });
+
+  it('isolates hard-cut segments (cut: true), resolves dynamic () => Vec3 targets, and signals pollCut() once per boundary', () => {
+    const start = { base: new THREE.Vector3(0, 10, 20), look: new THREE.Vector3(0, 0, 0), fov: 45 };
+    let heroX = 2.0;
+    const knots: CineShotKnot[] = [
+      { t: 0, base: [0, 2, 6], look: [0, 1, -2], fov: 42, hold: true, lens: { aperture: 0.7, letterbox: 1 } },
+      { t: 1, base: [0, 2, 5], look: [0, 1, -2], fov: 40, hold: true, lens: { aperture: 0.7, letterbox: 1 } },
+      { t: 1.5, cut: true, base: () => [heroX + 3, 1.5, 4], look: () => [heroX, 1.2, 0], fov: 48, hold: true, lens: { aperture: 0.25, letterbox: 1 } },
+      { t: 2.5, base: () => [heroX + 3, 1.5, 3], look: () => [heroX, 1.2, 0], fov: 46, hold: true, lens: { aperture: 0.25, letterbox: 1 } },
+    ];
+
+    // Before cut stays inside segment 0 (no blend toward cut knot at t=1.5)
+    const beforeCut = sampleCineSpline(knots, 1.25, start, start);
+    expect(beforeCut.base.x).toBeCloseTo(0);
+    expect(beforeCut.base.z).toBeCloseTo(5);
+    expect(beforeCut.fov).toBeCloseTo(40);
+    const lensBefore = evalCineLensTimeline(knots, [], 1.25, start);
+    expect(lensBefore.aperture).toBeCloseTo(0.7);
+
+    // At/after cut resolves dynamic () => Vec3 live and jumps cleanly without cross-segment blend
+    heroX = 5.0;
+    const afterCut = sampleCineSpline(knots, 1.5, start, start);
+    expect(afterCut.base.x).toBeCloseTo(8.0);
+    expect(afterCut.look.x).toBeCloseTo(5.0);
+    expect(afterCut.fov).toBeCloseTo(48);
+    const lensAfter = evalCineLensTimeline(knots, [], 1.5, start);
+    expect(lensAfter.aperture).toBeCloseTo(0.25);
+
+    // CineShotPlayer signals pollCut() once when crossing the cut boundary
+    const player = new CineShotPlayer();
+    player.start(knots, { impulses: [] });
+    player.setTime(0.5);
+    expect(player.pollCut()).toBe(false);
+    player.setTime(1.55);
+    expect(player.pollCut()).toBe(true);
+    expect(player.pollCut()).toBe(false);
+  });
 });

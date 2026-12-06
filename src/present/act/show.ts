@@ -1,6 +1,7 @@
 import { SEE_HOLES } from '../look/voxkit';
 import { setActorOcc, setPropOcc } from '../look/occlude';
 import { CINE_LENS } from '../look/cineLens';
+import { cineUiHeld, resetCineUi } from './cineUiHold';
 import { batchActor } from '../engine/rigidBatch';
 import { OPT } from '../engine/perfOpts';
 import { ContactBatch } from '../engine/contactBatch';
@@ -6703,6 +6704,7 @@ export class ActShow {
     this.giantHand?.dispose(); this.giantHand = null; this.giantHandCam = null;
     this.giantHandModel?.dispose(); this.giantHandModel = null;
     this.mintSetpiece?.dispose(); this.mintSetpiece = null; setTeleHighContrast(false);
+    resetCineUi();
     this.templeSetpiece?.dispose(); this.templeSetpiece = null;
     this.pendingTemplePoiseBreak = false;
     this.setpieceSkipPtrId = null;
@@ -8369,6 +8371,7 @@ export class ActShow {
   /** True while any dramatic boss setpiece (intro reveal or phase-2 shift) is playing — hides combat HUD, barks, HP bars, damage numbers & occluded outlines! */
   private isSetpieceActive(): boolean {
     return !!(
+      cineUiHeld() ||
       this.templeSetpiece?.active ||
       this.mintSetpiece?.active ||
       this.baimenSetpiece?.active ||

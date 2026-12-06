@@ -17,6 +17,29 @@ export const RIM = { color: new THREE.Color(0x9ab8ff), strength: 0.55, power: 2.
 const rimUniforms = { uRimColor: { value: RIM.color }, uRimStrength: { value: RIM.strength }, uRimPow: { value: RIM.power } };
 export function setRim(color: THREE.ColorRepresentation, strength: number) { RIM.color.set(color); rimUniforms.uRimStrength.value = strength; }
 
+/** Opt-in directional storm/lightning rim & floor sheen override (strength = 0 everywhere by default -> zero effect on any other scene). */
+const stormRimUniforms = {
+  uStormRimCol: { value: new THREE.Color(0x98d4ff) },
+  uStormRimStr: { value: 0 },
+  uStormRimDir: { value: new THREE.Vector3(0, 1, 0) },
+  uStormFloor: { value: 0 },
+};
+export function setStormRim(
+  color: THREE.ColorRepresentation,
+  strength: number,
+  dirView?: THREE.Vector3,
+  floorBoost = 0,
+) {
+  stormRimUniforms.uStormRimCol.value.set(color);
+  stormRimUniforms.uStormRimStr.value = strength;
+  if (dirView) stormRimUniforms.uStormRimDir.value.copy(dirView);
+  stormRimUniforms.uStormFloor.value = floorBoost;
+}
+export function resetStormRim() {
+  stormRimUniforms.uStormRimStr.value = 0;
+  stormRimUniforms.uStormFloor.value = 0;
+}
+
 export interface ToonOpts { emissive?: THREE.ColorRepresentation; emissiveIntensity?: number; map?: THREE.Texture | null; vertexColors?: boolean; rim?: number; transparent?: boolean; opacity?: number; side?: THREE.Side; flat?: boolean; /** albedo-proportional self light: lifts dark colours without washing their hue (characters) */ self?: number }
 const cache = new Map<string, THREE.MeshToonMaterial>();
 
@@ -30,8 +53,9 @@ export function toon(color: THREE.ColorRepresentation, o: ToonOpts = {}): THREE.
   const rimK = o.rim ?? 1, selfK = o.self ?? 0;
   m.onBeforeCompile = sh => {
     sh.uniforms.uRimColor = rimUniforms.uRimColor; sh.uniforms.uRimStrength = rimUniforms.uRimStrength; sh.uniforms.uRimPow = rimUniforms.uRimPow; sh.uniforms.uRimK = { value: rimK }; sh.uniforms.uSelf = { value: selfK };
+    sh.uniforms.uStormRimCol = stormRimUniforms.uStormRimCol; sh.uniforms.uStormRimStr = stormRimUniforms.uStormRimStr; sh.uniforms.uStormRimDir = stormRimUniforms.uStormRimDir; sh.uniforms.uStormFloor = stormRimUniforms.uStormFloor;
     sh.uniforms.uCraft = CRAFTU.uCraft; sh.uniforms.uCraftSpec = CRAFTU.uCraftSpec; sh.uniforms.uPxPolish = CRAFTU.uPxPolish; sh.uniforms.uDhGrade = CRAFTU.uDhGrade;
-    sh.fragmentShader = 'uniform vec3 uRimColor; uniform float uRimStrength, uRimPow, uRimK, uSelf, uCraft, uCraftSpec, uPxPolish, uDhGrade;\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform vec3 uRimColor, uStormRimCol, uStormRimDir; uniform float uRimStrength, uRimPow, uRimK, uSelf, uStormRimStr, uStormFloor, uCraft, uCraftSpec, uPxPolish, uDhGrade;\n' + sh.fragmentShader
       .replace('#include <lights_toon_pars_fragment>', `varying vec3 vViewPosition;
 struct ToonMaterial { vec3 diffuseColor; };
 void RE_Direct_Toon( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in ToonMaterial material, inout ReflectedLight reflectedLight ) {
@@ -166,6 +190,26 @@ void RE_IndirectDiffuse_Toon( const in vec3 irradiance, const in vec3 geometryPo
         if ((uCraft > 0.5 || uPxPolish > 0.5) && dot(totalEmissiveRadiance, vec3(1.0)) < 0.05) {
           vec3 over = max(outgoingLight - vec3(0.76), vec3(0.0));
           outgoingLight = min(outgoingLight, vec3(0.76)) + over / (vec3(1.0) + over * 3.2);
+        }
+        // Opt-in dramatic storm lightning rim & glossy wet-stone reflection (active only when uStormRimStr > 0)
+        if (uStormRimStr > 0.001 && nLen2 > 1e-6 && vLen2 > 1e-6) {
+          vec3 sN = normal * inversesqrt(nLen2);
+          vec3 sV = vViewPosition * inversesqrt(vLen2);
+          float sNdv = clamp(dot(sN, sV), 0.0, 1.0);
+          float sFres = pow(max(1.0 - sNdv, 1e-4), 1.45);
+          float sDir = clamp(dot(sN, uStormRimDir) * 0.55 + 0.52, 0.0, 1.0);
+          float sActor = step(0.04, uSelf);
+          // Bold electric rim on characters (hat brim, shoulders, blade, ribbons) & crisp edge catch on beam (zero wash on flat floor!)
+          float sNotFloor = 1.0 - smoothstep(0.65, 0.88, sN.y) * (1.0 - sActor);
+          float sRim = smoothstep(0.16, 0.68, sFres) * sDir * uStormRimStr * mix(0.40, 1.45, sActor) * sNotFloor;
+          float sTop = pow(max(dot(sN, uStormRimDir), 0.0), 2.0) * uStormRimStr * mix(0.14, 0.52, sActor) * sNotFloor;
+          outgoingLight += uStormRimCol * (sRim + sTop);
+          // Localized glossy specular reflection on wet stone flagstones (NEVER diffuses flat white across the whole floor!)
+          if (uStormFloor > 0.001 && sActor < 0.5) {
+            vec3 sH = normalize(uStormRimDir + sV);
+            float sSpec = pow(max(dot(sN, sH), 0.0), 16.0);
+            outgoingLight += uStormRimCol * (sSpec * 0.85) * uStormFloor;
+          }
         } }
 #include <opaque_fragment>`);
   };

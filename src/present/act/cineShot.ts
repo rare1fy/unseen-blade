@@ -5,6 +5,7 @@
 // with CineLens optics, skippable, easing cleanly back into the live battle camera with all lens params zeroed.
 import * as THREE from 'three';
 import { CINE_LENS, CINE_DEFAULTS, type CineLensParams } from '../look/cineLens';
+import { holdCineUi } from './cineUiHold';
 
 export interface CineShotPose {
   base: THREE.Vector3;
@@ -12,7 +13,12 @@ export interface CineShotPose {
   fov: number;
 }
 
-export type Vec3Spec = THREE.Vector3 | readonly [number, number, number] | 'normal' | 'start';
+export type Vec3Spec =
+  | THREE.Vector3
+  | readonly [number, number, number]
+  | (() => THREE.Vector3 | readonly [number, number, number])
+  | 'normal'
+  | 'start';
 export type FovSpec = number | 'normal' | 'start';
 
 export interface FocusBoxSpec {
@@ -67,6 +73,8 @@ export interface CineShotKnot {
   fov: FovSpec;
   /** Zero velocity tangent on arrival/departure (ideal for hero holds and endpoints). */
   hold?: boolean;
+  /** Start a new hard-cut camera shot at this timestamp (zero interpolation bleed from previous shot). */
+  cut?: boolean;
   /** Optional CineLens optical parameters at this keyframe (smoothly interpolated on the same clock!). */
   lens?: CineLensKey;
 }
@@ -112,6 +120,8 @@ export interface CineShotOptions {
   driveLens?: boolean;
   /** Callback fired once when the shot finishes naturally or is skipped. */
   onFinish?: (skipped: boolean) => void;
+  /** Hide combat overlays (barks, enemy HP bars, damage numbers, occlusion outlines, skill bar) while the shot plays (default true). */
+  holdUi?: boolean;
 }
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -123,6 +133,11 @@ const smoothstep = (x: number) => {
 function resolveVec3(spec: Vec3Spec, start: THREE.Vector3, normal: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
   if (spec === 'start') return out.copy(start);
   if (spec === 'normal') return out.copy(normal);
+  if (typeof spec === 'function') {
+    const v = spec();
+    if (v instanceof THREE.Vector3) return out.copy(v);
+    return out.set(v[0], v[1], v[2]);
+  }
   if (spec instanceof THREE.Vector3) return out.copy(spec);
   return out.set(spec[0], spec[1], spec[2]);
 }
@@ -131,6 +146,24 @@ function resolveFov(spec: FovSpec, startFov: number, normalFov: number): number 
   if (spec === 'start') return startFov;
   if (spec === 'normal') return normalFov;
   return spec;
+}
+
+/** Find the inclusive knot range [segStart, segEnd] belonging to the active shot segment at timestamp `t`. */
+export function findCineShotSegment(knots: readonly CineShotKnot[], t: number): { start: number; end: number } {
+  const n = knots.length;
+  if (n === 0) return { start: 0, end: -1 };
+  let segStart = 0;
+  for (let i = 1; i < n; i++) {
+    if (knots[i].cut && t >= knots[i].t - 1e-5) segStart = i;
+  }
+  let segEnd = n - 1;
+  for (let i = segStart + 1; i < n; i++) {
+    if (knots[i].cut) {
+      segEnd = i - 1;
+      break;
+    }
+  }
+  return { start: segStart, end: segEnd };
 }
 
 interface ResolvedKnot {
@@ -151,14 +184,16 @@ export function sampleCineSpline(
   startCam: CineShotPose,
   normalCam: CineShotPose,
 ): CineShotPose {
-  const n = knots.length;
-  if (n === 0) {
+  const nTotal = knots.length;
+  if (nTotal === 0) {
     return { base: normalCam.base.clone(), look: normalCam.look.clone(), fov: normalCam.fov };
   }
+  const { start: segStart, end: segEnd } = findCineShotSegment(knots, t);
+  const n = segEnd - segStart + 1;
   const rk: ResolvedKnot[] = new Array(n);
-  for (let i = 0; i < n; i++) {
-    const k = knots[i];
-    rk[i] = {
+  for (let j = 0; j < n; j++) {
+    const k = knots[segStart + j];
+    rk[j] = {
       t: k.t,
       base: resolveVec3(k.base, startCam.base, normalCam.base, new THREE.Vector3()),
       look: resolveVec3(k.look, startCam.look, normalCam.look, new THREE.Vector3()),
@@ -166,7 +201,7 @@ export function sampleCineSpline(
       hold: !!k.hold,
     };
   }
-  if (t <= rk[0].t) return { base: rk[0].base.clone(), look: rk[0].look.clone(), fov: rk[0].fov };
+  if (n === 1 || t <= rk[0].t) return { base: rk[0].base.clone(), look: rk[0].look.clone(), fov: rk[0].fov };
   if (t >= rk[n - 1].t) return { base: rk[n - 1].base.clone(), look: rk[n - 1].look.clone(), fov: rk[n - 1].fov };
 
   let i = 0;
@@ -326,14 +361,15 @@ export function evalCineLensTimeline(
     letterbox: 0,
   };
 
-  // Interpolate each lens numeric channel across knots that specify it (piecewise smoothstep!)
+  // Interpolate each lens numeric channel across knots in the active shot segment (hard cuts snap lens settings cleanly!)
+  const { start: segStart, end: segEnd } = findCineShotSegment(knots, t);
   for (const key of NUMERIC_LENS_KEYS) {
     let prevT = -Infinity;
     let prevV: number | null = null;
     let nextT = Infinity;
     let nextV: number | null = null;
 
-    for (let i = 0; i < knots.length; i++) {
+    for (let i = segStart; i <= segEnd; i++) {
       const k = knots[i];
       const lk = k.lens;
       if (!lk) continue;
@@ -358,6 +394,31 @@ export function evalCineLensTimeline(
       if (k.t >= t && nextV === null) {
         nextT = k.t;
         nextV = val;
+      }
+    }
+
+    // Fallback to most recent earlier segment value if this cut segment didn't re-specify a channel (e.g. letterbox, grain)
+    if (prevV === null && nextV === null) {
+      for (let i = segStart - 1; i >= 0; i--) {
+        const lk = knots[i].lens;
+        if (!lk) continue;
+        let val: number | undefined;
+        if (key === 'focusNear' && lk.focusBox) {
+          const bx = lk.focusBox();
+          val = bx ? boxRangeAlongView(bx, cam.base, cam.look).near : lk.focusNear;
+        } else if (key === 'focusFar' && lk.focusBox) {
+          const bx = lk.focusBox();
+          val = bx ? boxRangeAlongView(bx, cam.base, cam.look).far : lk.focusFar;
+        } else if (key === 'focusDist' && lk.focusTarget) {
+          const pt = lk.focusTarget();
+          val = pt ? targetDistAlongView(pt, cam.base, cam.look) : lk.focusDist;
+        } else {
+          val = lk[key];
+        }
+        if (val !== undefined) {
+          prevV = val;
+          break;
+        }
       }
     }
 
@@ -438,6 +499,8 @@ export class CineShotPlayer {
   private skipAfter = 0.35;
   private driveLens = false;
   private onFinish: ((skipped: boolean) => void) | null = null;
+  private lastSegStart = -1;
+  private releaseUi: (() => void) | null = null;
 
   start(knots: CineShotKnot[], opts: CineShotOptions = {}) {
     this.knots = knots;
@@ -447,9 +510,24 @@ export class CineShotPlayer {
     this.duration = knots.length ? knots[knots.length - 1].t : 0;
     this.driveLens = opts.driveLens ?? (knots.some(k => !!k.lens) || this.impulses.length > 0);
     this.startCam = null;
+    this.lastSegStart = -1;
     this.t = 0;
     this.active = this.duration > 0;
+    this.releaseUi?.();
+    this.releaseUi = this.active && (opts.holdUi ?? true) ? holdCineUi() : null;
     if (!this.active && this.driveLens) CINE_LENS.reset();
+  }
+
+  /** Returns true once whenever the shot clock crosses into a new `cut: true` segment so the host camera snaps cleanly. */
+  pollCut(): boolean {
+    if (!this.active || !this.knots.length) return false;
+    const seg = findCineShotSegment(this.knots, this.t).start;
+    if (seg !== this.lastSegStart) {
+      const prev = this.lastSegStart;
+      this.lastSegStart = seg;
+      return prev >= 0 || !!this.knots[seg]?.cut;
+    }
+    return false;
   }
 
   /** Append a runtime optical impulse (e.g. Beat-4 QTE climax anamorphic flare) on the active shot clock. */
@@ -489,11 +567,13 @@ export class CineShotPlayer {
   stop() {
     this.active = false;
     this.onFinish = null;
+    this.releaseUi?.(); this.releaseUi = null;
     if (this.driveLens) CINE_LENS.reset();
   }
 
   private finish(skipped: boolean) {
     this.active = false;
+    this.releaseUi?.(); this.releaseUi = null;
     if (this.driveLens) CINE_LENS.reset();
     const cb = this.onFinish;
     this.onFinish = null;

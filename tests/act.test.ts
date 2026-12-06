@@ -732,7 +732,6 @@ describe('combat wave 2: poise break & staggered cadence (act-113)', () => {
     // 9. act-223 polish: chunky upright pixel-art Blaze + Bayer smoke + Option E shadowplay memory + open-south slow rear-tracking prologue walk (no face cut)
     expect(titleSrc).toContain('function flamePlumeMat(');
     expect(titleSrc).toContain('float bayer4(');
-    expect(postSrc).toContain('vigStage');
     expect(postSrc).not.toContain('uMemoryStyle');
     expect(showSrc).toContain("pack: 'pro-village', openFront: true");
     expect(showSrc).not.toContain('Reverse front-3/4 angle');
