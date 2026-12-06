@@ -369,6 +369,32 @@
   - `near.webm`（12.35 s，2.55 MB，全中录屏）
   - `near_miss.webm`（16.35 s，3.31 MB，全漏录屏）
 
+---
+
+## 十六、近景内容重做：站位拉距、砖/光分离、真实崩塌与动作痕迹、单调上升与纯提示技能条（按 `agy_art_13k_temple_near_content.md`）
+
+> 本轮严守边界：`volumetricClouds.ts`、`pixelSkyCards.ts`、`farHorizon.ts`、`stage.ts`、`fireSeaSim.ts`、战斗数值/格子碰撞、四拍 QTE 时机与判定、声音及主角模型配色均**零改动**；参考 `ref_lego/` 落实「实体归砖块、气和光归光滑」与「近景里的东西经得起近看」规范（同步写入 [setpiece_qte.md](./setpiece_qte.md)）。
+
+### 1. 站位、人物朝向与镜头收拢（`templeSetpiece.ts` + `templeQteChoreo.ts`）
+- **全程拉开安全距离**：镜 1–6 主角立于 `(-2.2, 2.8)`、石雷立于北阶 `(0.8, -8.8)`（间距 `10.08–11.98 m`），第 1 拍闪避与第 4 拍一闪限幅防贴脸；镜 7 切入时石雷前压至 `6.20 m → 5.83 m`（严守 `4–7 m` 对峙区间），杜绝旧版背靠背拥挤。
+- **镜 4 上升与镜 8 定格特写化**：镜 4 相机收至台内紧跟主角（实测屏高 **`54.9%–62.2%`**，不再退远缩成 14%），配合平台顿挫半步趔趄与微西移构图露出远处石雷与东崖滚石；镜 8 定格拉近并压低仰角，实测主角 **`47.9% → 29.2%`**、石雷 **`24.8% → 23.8%`**（均 `≥ 20%`），配合北沿雷电逆光剪影清晰可读。
+- **第 2 拍正侧面对来袭焦黑汉梁**：`buildQteSweepBeam()` 改建为带朱漆包箍、铆钉铁箍与断斗拱茬的重型焦黑大梁（彻底去掉旧发光黄条与糊橙框，仅留 `t >= 5.14 s` 后亮起的地面清晰白横条）；主角面向西（`-X`）直视来梁，相机改东南侧前 3/4 拍清其蓄势起跳。
+
+### 2. 砖块与光效分离、真实屋顶崩塌与原生动作痕迹（`elementFx.ts` + `templeQteChoreo.ts` + `setpieceQte.ts`）
+- **去白管与去洗白**：`elementFx.ts` 新增纯 WebGL1 面向镜头软辉光丝带 `LightningRibbonBatch` 与有机锯齿折线 `buildJaggedBoltSegs`；`LightningSystem` 与第 3/4 拍雷柱全面改为极细亮芯 + 电蓝柔光晕 + 局部 `PointLight` 打光，压低雷击与 QTE 命中 `GRADE.flash`（`0.04–0.06`），彻底消除旧 `b3/b4` 灰白洗屏与粗白管；`AscentRushFX` 雨丝同步改用 `LightningRibbonBatch` 极细半透明光带并设 `5 m` 避镜半径，消除近镜白杆。
+- **真实 5 块屋顶崩塌**：第 1 拍改建 5 块带斜铺青灰瓦垄、深色木椽与朱檐的 `RoofChunkRig`（`t >= 2.36 s` 才出现，绝不提前悬空），迫近开裂、错峰重力翻滚（`g = 28 m/s²`）、落地碎裂为小砖块（`fxChips`）+ 半透明柔尘烟（`fxSmoke`），彻底消灭悬空平板。
+- **复用正常战斗动作痕迹**：删除旧青色柱状残影 `ghostBatch`；第 1 拍闪避用 `fxAfterimage` + `dustBlocks`、第 2 拍起跳用 `dustBlocks` + `fxSmoke`、第 3 拍上挑由真实 `heroActor.bones.blade` 逐帧驱动 `slashArc.bladeStep` + `slashArc.dojoArc`、第 4 拍蓄力用 `fxGather` + `fxFlare`、一闪改为从刀尖前方（`ox + dx * 0.42, y = 1.00`）挥出并包覆柔和光晕，不再穿脸穿帽。
+
+### 3. 单调下沉的上升感与非提示零技能条（`templeSetpiece.ts` + `setpieceQte.ts` + `hud.ts`）
+- **12 帧严格单调上升**：重设镜 3–6 仰角递进、同步 `camJumpY` 升降、大幅下移远景山谷与天际卡片（`cardBaseY = -riseDist * 0.92`）并随高度渐退 `vc.fireGlow` 切入雷云内景；`t = 2.60 → 7.00 s` 每 `0.4 s` 实测几何地平线屏高 **`74.8% → 65.6% → 56.2% → 48.6% → 48.1% → 43.0% → 38.1% → 28.9% → 23.7% → 13.6% → 12.6% → 4.1%`**（谷底 **`+60.6% → -683.9%`**），全程严格单调下降。
+- **底部技能条只随提示出没**：`SetpieceQteHudState` 新增 `barShow` / `leadBtn`（提示前 `0.14 s` 滑入、按下后快速收出屏底），预兆 / 劈 / 上升 / 定格 4 个非提示镜头底部**零技能条**；触屏 932×430 仅显示当前目标单钮、零字零键帽。
+
+### 4. 测试、实机与验收交付（`%TEMP%\ub_art\v2\temple\near2\`）
+- **测试**：`npm run typecheck` 0 错误；`cineLens`（7/7）、`pad`（22/22）、`mobilePerf`（12/12）、`i18n`（3/3）全过；`act.test.ts` 27/28（仅上游既有 `vigStage` 1 条失败）。
+- **实机零报错**（隐藏调试钮、开启 `CineLens`、控制台全程 0 error）：全中 `hits=4/4` / `hp=100` / `intent=1` / `bossBrokenT=1.78 s` / `postCtrlOk=true`；触屏 4 拍全中 `touchHitOk=true` 与长按跳过 `skipOk=true`；全漏非致死扣血且战后可正常操作。
+- **交付清单**：`shots.jpg`、`beats.jpg`、`beats_touch.jpg`、`hud.jpg`（4 个非提示时刻无技能条）、`rise.jpg`（12 帧单调标高）、`vs_ref.jpg`（第 1/3/4 拍与 LEGO 参考并排差距图）、`staging.md`（8 镜头距离与屏高实测表）、`near.webm`、`near_miss.webm`。
+
+
 
 
 
