@@ -187,6 +187,34 @@
   3. 本轮为 Pass 1 表演与奔逃骨架，水雾/冷月氛围细节与配套音效留待后续润色。
 - **验收产物**：`all.webm`（24.40 s, 30 fps）、`all_slow.webm`（92.17 s, 真 0.25×）、`miss.webm`、`shots.jpg`、`sheet_0p2.jpg`（含 `A/B/C`）、`dodges.jpg`、`beat1.jpg`..`beat4.jpg`、`before_after.jpg`、`p2_layout.jpg`、`tiers.jpg`、`element.jpg`（附 LEGO Horizon Adventures `05.jpg` 对照）、`temple_check.jpg`、`mint_check.jpg`、`speed.json`、`auto.json`、`miss.json`、`hp.json`、`perf.json`。
 
+---
+
+## 十、严格自审返工与真水替换（Run 3 终版 · 提交 `42bfbed`）
+
+> 依据 `agy_art_18_strict_self_review.md` 与用户 12-07 00:34 直接验收反馈（后视追逐镜头、迎面障碍、双人成行运动美感与连续真水），历经 3 轮独立构建重拍返工，全部硬数字、逐帧、三档、真水四时刻对比与跨首领回归过关（验收单见 `%TEMP%\ub_art\v2\baimen\run3\review_round1..4.md`）。
+
+### 1. 后视追逐镜头与硬数字整改（`8556af8` / `6cc130c`）
+- **全面改用「从后往前看」追逐镜头**（[baimenSetpiece.ts](../../src/present/act/baimenSetpiece.ts) `evalChaseCamFrame`）：删除原 5.8 s 倒拍正面黑斗笠镜头与远距侧拍，全程（`0.85–18.4 s`）保持后偏内侧跟拍、速度耦合 FOV 扩张（`50.5°→58°`）、过弯滚转压弯与实墙/视线防穿模约束；两侧贴道外缘布置 1 DC 战旗/灯柱/城垛速度标尺（绝不遮挡人物）。
+- **无停顿行进 QTE 与身后塌砖**：[setpieceQte.ts](../../src/present/act/setpieceQte.ts) 在 `hitstopDur === 0` 时命中立即恢复 `1.0×` 速度（仅终结第 4 拍保留 `0.04 s` 顿刀，破庙/铸钱场默认 `0.06 s` 不变），可塌砖板按绕城进度严格在主角身后塌陷。
+- **独立重拍实测数字**（`rv_r4/audit/audit.json`）：
+  - 时长 `23.45 s`（仿真 `22.85 s`），总位移 **`141.55 m`**；
+  - 跑动窗口 `< 4 m/s` 累计 `0.585 s`（≤ 1.5 s），**`< 0.5 m/s` 严格 `0.000 s`**（最低 `3.25 m/s`）；
+  - 头顶距上下左右四边最小留白 **`14.7%`**（≥ 6%），提示时主角屏高 `32.4%`（≥ 22%）；
+  - 终结前首领最近距 **`5.568 m`**（≥ 5 m），劈水与定格 **`4.652–4.941 m`**（4–7 m）；
+  - 白门楼窗棂暗遮罩改为直接读取 `sp.solid` 精确体素坐标，定格 `20.75 s` 瞬间三层暖窗与檐灯啪地全亮；定格压缩为 ~1.1 s。
+
+### 2. 连续平滑法线真水（过渡版 · `c9f8f98` / `42bfbed`）
+- **外观参数单一收口**（[elementFx.ts](../../src/present/act/elementFx.ts) `BAIMEN_WATER_LOOK`）：方便后续关卡线定稿全游戏水规范后一处对齐。
+- **连续高度场与线性 HDR 着色器**：`FloodWaveSheet` 取消 7 cm 取整台阶，改为平滑法线连续网格（高档 `0.21 m` / 中档 `0.35 m` / 低档 `0.50 m`，≤ 20,736 顶点 `Uint16Array` 安全，纯 WebGL1 GLSL ES 1.00 无 `dFdx/dFdy`），具备前陡后缓前卷水头、流向细波纹、Beer-Lambert 深墨青→透青渐变、次表面透青、月光与白门楼暖金灯火反光、浪尖柔化蕾丝白沫与第 4 拍向两侧翻开的水墙；`OvertopWaterCurtain` 与新建 `WaterArchCurtain` 均为连续曲形流动水帘。岸、垛口、砖板、浮冰、冰闸保持体素积木。
+- **三档性能与回归**（`rv_r4/water4/perf_3tier.json`，1280×720 虚拟时钟）：
+  | 画质档位 | P1（Calls / Tris） | 高潮峰值（Calls / Tris） | P2（Calls / Tris） | `badShaders` |
+  |---|---:|---:|---:|---:|
+  | **High（水格 0.21 m）** | 148 / 99,168 | **95 / 87,080** | 113 / 52,570 | 0 |
+  | **Mid（水格 0.35 m）** | 97 / 76,592 | **49 / 53,966** | 90 / 57,486 | 0 |
+  | **Low（水格 0.50 m）** | 102 / 69,036 | **39 / 44,744** | 90 / 57,454 | 0 |
+- **自动测试与跨首领回归**：`npm run typecheck` 0 错；10 组 Vitest `373/373` 全过；破庙全中/全漏、铸钱场全中/全漏、白门楼全中/全漏/跳过与二阶段三栏对比全部通过。
+
+
 
 
 
