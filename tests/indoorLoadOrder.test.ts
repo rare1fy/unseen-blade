@@ -19,4 +19,23 @@ describe('indoor modules load order independence', () => {
       expect(Object.keys(mod).length).toBeGreaterThan(0);
     });
   }
+
+  it('resolveIndoorShellPal returns granary palette for known look and warns once + falls back for unknown look', async () => {
+    vi.resetModules();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { resolveIndoorShellPal } = await import('../src/present/asm/shapeBuild');
+      const known = resolveIndoorShellPal('granary');
+      expect(known).toBeDefined();
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      const fallback1 = resolveIndoorShellPal('mystery_hall');
+      const fallback2 = resolveIndoorShellPal('mystery_hall');
+      expect(fallback1).toEqual(known);
+      expect(fallback2).toEqual(known);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });

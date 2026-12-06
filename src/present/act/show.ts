@@ -100,6 +100,7 @@ import {
   type AmbushSession, type AmbushHostContext,
 } from './ambushHost';
 import { AMBUSH_STUN_SEC } from './ambushLogic';
+import { collectRoomPropObstacles, findFieldPropSpot, type PropSpotResult } from './cutscenePropSpot';
 import { measureFight, meterLabel, toggleMeter } from '../engine/frameMeter';
 import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
@@ -656,6 +657,8 @@ export class ActShow {
   private bossDefeated = false; private poolBossRoom = false; private usedPoolBosses = new Set<string>();
   /** act-146: exact pending staggered-spawn counter & generation token so fast kills can never prematurely advance waves or skip a boss */
   private wavePending = 0; private waveGen = 0; private bossIntroActive = false;
+  /** Last field-newcomer cutscene prop placement telemetry (for H.1 clearance verification). */
+  private lastFieldPropInfo: { which: string; spot: PropSpotResult | null; prop: THREE.Group | null } | null = null;
   /** 遭遇编排运行时状态（无 encounter 字段的图恒为 null，走原有逻辑） */
   private encState: EncounterRuntime | null = null;
   /** 标杆图首次进场一镜到底定场镜头控制器（无 establish 字段的图恒不启动） */
@@ -3136,7 +3139,7 @@ export class ActShow {
 
     // Place Liu Bai in an open unobstructed courtyard/street spot; for Han Yue's temple wall-vault, anchor in the upper-middle
     // courtyard (~7.2m south of north wall) so Han Yue strolls a natural ~2.8m after landing instead of sprinting 8m across the yard!
-    const heroSpot = which === 'huanyue'
+    const defaultHeroSpot = which === 'huanyue'
       ? safeSpot(
         Math.max(PLAY.x0 + 3.6, Math.min(PLAY.x1 - 3.6, h.pos.x)),
         Math.max(PLAY.z0 + 6.8, Math.min(PLAY.z0 + 7.6, h.pos.z)),
@@ -3147,22 +3150,18 @@ export class ActShow {
         Math.max(PLAY.z0 + 4.2, Math.min(PLAY.z1 - 2.4, Math.max(h.pos.z, 0.8))),
         0.65,
       );
-    h.pos.copy(heroSpot);
-    h.vel.set(0, 0, 0);
-    h.a.place(heroSpot, h.a.yaw);
 
     // Stage newcomer & prop on the more open horizontal side of the arena;
     // B6: if the straight approach or departure path crosses a pit or solid, flip to her other side.
-    const defaultSide = heroSpot.x <= 0 ? 1 : -1;
-    const planStopForSide = (s: number) => {
-      const sp = safeSpot(heroSpot.x + s * 2.55, heroSpot.z - 1.55, 0.65);
-      if (Math.hypot(sp.x - heroSpot.x, sp.z - heroSpot.z) < 2.2) {
-        sp.copy(safeSpot(heroSpot.x + s * 3.1, heroSpot.z - 0.8, 0.65));
+    const planStopFrom = (hp: THREE.Vector3, s: number) => {
+      const sp = safeSpot(hp.x + s * 2.55, hp.z - 1.55, 0.65);
+      if (Math.hypot(sp.x - hp.x, sp.z - hp.z) < 2.2) {
+        sp.copy(safeSpot(hp.x + s * 3.1, hp.z - 0.8, 0.65));
       }
       return sp;
     };
-    const isSideClear = (s: number): boolean => {
-      const sp = planStopForSide(s);
+    const isSideClearFrom = (hp: THREE.Vector3, s: number): boolean => {
+      const sp = planStopFrom(hp, s);
       if (!spotClear(sp, 0.35)) return false;
       if (which === 'fengtiebi') {
         const ap = safeSpot(sp.x + s * 1.45, sp.z - 1.55, 0.85);
@@ -3202,8 +3201,73 @@ export class ActShow {
       const ex = safeSpot(sp.x + s * 3.0, sp.z + 1.6, 0.72);
       return spotClear(ex, 0.35) && segmentClear(sp, ex);
     };
-    const side = !isSideClear(defaultSide) && isSideClear(-defaultSide) ? -defaultSide : defaultSide;
-    const stopPos = planStopForSide(side);
+    const cutRowBoxes: THREE.Box3[] = [];
+    for (const g of this.stage?.cutRows ?? []) {
+      const b = g.userData?.box as THREE.Box3 | undefined;
+      if (b && b.max.y > 1.0) cutRowBoxes.push(b);
+    }
+    const camSightClear = (hp: THREE.Vector3, sp: THREE.Vector3): boolean => {
+      if (!this.grid) return true;
+      const mx = (hp.x + sp.x) * 0.5, mz = (hp.z + sp.z) * 0.5;
+      const dx = sp.x - hp.x, dz = sp.z - hp.z;
+      const l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
+      let nx = -fz, nz = fx; if (nz < 0) { nx = -nx; nz = -nz; }
+      const camX = mx + nx * 5.2, camZ = mz + nz * 5.2 + 1.0;
+      const steps = 10;
+      for (let i = 1; i <= steps; i++) {
+        const u = i / steps;
+        const px = mx + (camX - mx) * u;
+        const pz = mz + (camZ - mz) * u;
+        if (this.grid.at(px, pz) !== FLOOR) return false;
+        if (Math.hypot(px - hp.x, pz - hp.z) > 0.85 && Math.hypot(px - sp.x, pz - sp.z) > 0.85) {
+          if (!this.solids.free(px, pz, 0.48, 0.3)) return false;
+        }
+        for (const b of cutRowBoxes) {
+          if (px >= b.min.x - 0.55 && px <= b.max.x + 0.55 && pz >= b.min.z - 0.55 && pz <= b.max.z + 0.55) {
+            return false;
+          }
+        }
+      }
+      return true;
+    };
+
+    const pickSideFor = (hp: THREE.Vector3): number | null => {
+      const ds = hp.x <= 0 ? 1 : -1;
+      for (const s of [ds, -ds]) {
+        if (isSideClearFrom(hp, s) && camSightClear(hp, planStopFrom(hp, s))) return s;
+      }
+      return null;
+    };
+
+    let heroSpot = defaultHeroSpot;
+    let pickedSide = pickSideFor(heroSpot);
+    if (pickedSide == null && this.grid) {
+      const g = this.grid;
+      const box = g.sp.box;
+      const cands: Array<{ hp: THREE.Vector3; dist: number }> = [];
+      for (let wz = box.z0 + 2.0; wz <= box.z1 - 2.0; wz += 1.5) {
+        for (let wx = box.x0 + 2.0; wx <= box.x1 - 2.0; wx += 1.5) {
+          if (g.at(wx, wz) !== FLOOR || g.pitAt(wx, wz) || Math.abs(g.groundAt(wx, wz)) > 0.05) continue;
+          if (!this.solids.free(wx, wz, 0.72, 0.3)) continue;
+          cands.push({ hp: V3(wx, 0, wz), dist: Math.hypot(wx - defaultHeroSpot.x, wz - defaultHeroSpot.z) });
+        }
+      }
+      cands.sort((a, b) => a.dist - b.dist);
+      for (const cand of cands) {
+        const s = pickSideFor(cand.hp);
+        if (s != null) {
+          heroSpot = cand.hp;
+          pickedSide = s;
+          break;
+        }
+      }
+    }
+    const defaultSide = heroSpot.x <= 0 ? 1 : -1;
+    const side = pickedSide ?? (!isSideClearFrom(heroSpot, defaultSide) && isSideClearFrom(heroSpot, -defaultSide) ? -defaultSide : defaultSide);
+    h.pos.copy(heroSpot);
+    h.vel.set(0, 0, 0);
+    h.a.place(heroSpot, h.a.yaw);
+    const stopPos = planStopFrom(heroSpot, side);
     const faceHeroYaw = Math.atan2(heroSpot.x - stopPos.x, heroSpot.z - stopPos.z);
 
     const actor = new BattleActor(HIDEOUT_PEOPLE[which]) as FieldNpcActor;
@@ -3223,10 +3287,28 @@ export class ActShow {
     let cartPos: THREE.Vector3 | null = null;
     let exitPos = safeSpot(stopPos.x + side * 5.2, stopPos.z - 2.4, 0.65);
 
+    const propBounds = this.grid?.sp.box ?? { x0: PLAY.x0, x1: PLAY.x1, z0: PLAY.z0, z1: PLAY.z1 };
+    const roomObstacles = collectRoomPropObstacles(this.solids, this.pieces, [
+      { kind: 'hero', x: heroSpot.x, z: heroSpot.z, r: 0.55 },
+      { kind: 'npc', x: stopPos.x, z: stopPos.z, r: 0.55 },
+    ]);
+    let propSpot: PropSpotResult | null = null;
+
     let introShots;
     if (which === 'fengtiebi') {
-      anvilPos = safeSpot(stopPos.x + side * 1.45, stopPos.z - 1.55, 0.85);
-      const startPos = safeSpot(anvilPos.x + side * 0.45, anvilPos.z - 0.85, 0.65);
+      propSpot = findFieldPropSpot({
+        anchorX: stopPos.x,
+        anchorZ: stopPos.z - 0.8,
+        heroX: heroSpot.x,
+        heroZ: heroSpot.z,
+        preferredSide: side,
+        propR: 0.90,
+        grid: this.grid,
+        bounds: propBounds,
+        obstacles: roomObstacles,
+      });
+      anvilPos = V3(propSpot.x, propSpot.y, propSpot.z);
+      const startPos = safeSpot(anvilPos.x + propSpot.side * 0.45, anvilPos.z - 0.85, 0.65);
       // Pick an unobstructed village exit spot ~3.2-3.5m away (unhurried dignified stride, clear of wells & carts)
       const fengExitTries: Array<[number, number]> = [
         [stopPos.x + side * 3.0, stopPos.z - 1.5],
@@ -3242,9 +3324,11 @@ export class ActShow {
       prop.position.copy(anvilPos);
       prop.rotation.y = Math.atan2(heroSpot.x - anvilPos.x, heroSpot.z - anvilPos.z) + 0.35;
       this.stage.root.add(prop);
+      this.lastFieldPropInfo = { which, spot: propSpot, prop };
       sh.position.set(startPos.x, 0.025, startPos.z);
       introShots = fengFieldIntroShots(this.cineHost, actor, anvilPos, startPos, stopPos);
     } else if (which === 'huanyue') {
+      this.lastFieldPropInfo = { which, spot: null, prop: null };
       // act-253 / 13h: On collapsed temple setpiece (hj_boss_temple), the north main hall & brick wall have fallen,
       // leaving the permanent carved limestone hall dais (templeHallBase: x=±[2.52..13.16], z=[-16.30..-12.66], top y=0.70m).
       // Perch Han Yue solidly atop that stone dais (clear of center gap & column stubs) instead of floating at 3.71m!
@@ -3298,26 +3382,29 @@ export class ActShow {
       exitPos = safeSpot(stopPos.x + side * 3.0, stopPos.z + 1.6, 0.72);
       introShots = huanyueFieldIntroShots(this.cineHost, actor, wallPos, landPos, stopPos);
     } else {
-      // Pick an unobstructed Luoyang street spot clear of lantern posts & crates for the burning overturned prison cart
-      const cartTries: Array<[number, number]> = [
-        [stopPos.x + side * 1.95, stopPos.z - 2.05],
-        [stopPos.x + side * 2.35, stopPos.z - 1.25],
-        [stopPos.x + side * 1.45, stopPos.z - 2.65],
-      ];
-      cartPos = safeSpot(cartTries[0][0], cartTries[0][1], 1.15);
-      for (const [tx, tz] of cartTries) {
-        const cand = safeSpot(tx, tz, 1.15);
-        if (this.solids.free(cand.x, cand.z, 1.35, 0.3)) { cartPos = cand; break; }
-      }
+      // Pick an unobstructed open-floor spot clear of covers, breakables, puzzle pieces, pillars, pits & ledges for the prison cart
+      propSpot = findFieldPropSpot({
+        anchorX: stopPos.x,
+        anchorZ: stopPos.z - 1.2,
+        heroX: heroSpot.x,
+        heroZ: heroSpot.z,
+        preferredSide: side,
+        propR: 1.45,
+        grid: this.grid,
+        bounds: propBounds,
+        obstacles: roomObstacles,
+      });
+      cartPos = V3(propSpot.x, propSpot.y, propSpot.z);
       exitPos = safeSpot(stopPos.x + side * 3.0, stopPos.z + 1.6, 0.72);
       const toHero = V3(stopPos.x - cartPos.x, 0, stopPos.z - cartPos.z);
-      if (toHero.lengthSq() < 0.01) toHero.set(-side, 0, 1);
+      if (toHero.lengthSq() < 0.01) toHero.set(-propSpot.side, 0, 1);
       toHero.normalize();
       prop = buildPrisonCartProp();
       prop.position.copy(cartPos);
       // Orient busted-open front iron gate (+z local) directly toward Liu Bai so Lu Zhao visibly steps straight out!
       prop.rotation.y = Math.atan2(toHero.x, toHero.z);
       this.stage.root.add(prop);
+      this.lastFieldPropInfo = { which, spot: propSpot, prop };
       const emergeStart = safeSpot(cartPos.x + toHero.x * 1.05, cartPos.z + toHero.z * 1.05, 0.6);
       sh.position.set(emergeStart.x, 0.025, emergeStart.z);
       introShots = luzhaoFieldIntroShots(this.cineHost, actor, cartPos, emergeStart, stopPos);
@@ -14466,7 +14553,12 @@ export class ActShow {
     this.prologue = 0; this.viewSpec = null; this.noArena = false; this.route = 'south';
     this.visited = [];
     this.skipRoomIntro = true;
-    if (which === 'fengtiebi') {
+    if (this.forceMap && MAP_BY_ID[this.forceMap]) {
+      const fm = MAP_BY_ID[this.forceMap];
+      this.region = 0; this.room = 1; this.locale = fm.locale;
+      this.plan = { type: 'fight', locale: fm.locale, reward: null, waves: [] };
+      this.forceSpec = { locale: fm.locale, time: fm.time ?? 'dusk', weather: fm.weather ?? 'clear', seed: fm.seed };
+    } else if (which === 'fengtiebi') {
       this.region = 0; this.room = 1; this.locale = 'hj_village';
       this.plan = { type: 'fight', locale: 'hj_village', reward: null, waves: [] };
       this.forceSpec = { locale: 'hj_village', time: 'dusk', weather: 'clear', seed: 101 };

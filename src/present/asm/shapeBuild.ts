@@ -14,8 +14,23 @@ import { createWaterMesh, createMergedWaterMesh } from '../look/water';
 import { ridgeTrench, ridgeEarthPier, ridgePostBuild, ridgePlatform, ridgeRamp } from './hanmo/hj_ridge_set';
 import { alleyPlatform, alleyRamp } from './hanmo/hj_infill';
 import { millCanalAndCulvert, millHeadracePit, millPostBuild } from './hanmo/hj_mill_set';
-import { buildIndoorShell } from './indoorShell';
+import { buildIndoorShell, type IndoorShellPalette } from './indoorShell';
 import { buildGranaryNorthLadders, buildGrainPit, granaryShellPal } from './hanmo/hj_granary_set';
+
+/** Map `indoor.look` names to their shell palette factory (keeps indoorShell.ts independent of hanmo/*). */
+const INDOOR_LOOK_PAL: Record<string, () => IndoorShellPalette> = {
+  granary: granaryShellPal,
+};
+const warnedIndoorLooks = new Set<string>();
+export function resolveIndoorShellPal(look: string): IndoorShellPalette {
+  const fn = INDOOR_LOOK_PAL[look];
+  if (fn) return fn();
+  if (!warnedIndoorLooks.has(look)) {
+    warnedIndoorLooks.add(look);
+    console.warn(`[shapeBuild] Unknown indoor.look "${look}", falling back to granary shell palette`);
+  }
+  return granaryShellPal();
+}
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -75,7 +90,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
       .map(q => run.along === 'x' ? [M(q.x - q.w / 2), M(q.x + q.w / 2)] : [M(q.z - q.w / 2), M(q.z + q.w / 2)]).filter(([a, b]) => b > lo + 2 && a < hi - 2);
   };
   if (sp.fixed?.indoor) {
-    buildIndoorShell(c, sp, plan, granaryShellPal());
+    buildIndoorShell(c, sp, plan, resolveIndoorShellPal(sp.fixed.indoor.look));
   } else {
   let salt = 10;
   let placedSouthGate = false;
