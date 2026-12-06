@@ -12,6 +12,7 @@ import { castPit } from './luoyang/molten';
 import { LY, palaceWall, frame } from './luoyang/ly_kit';
 import { createWaterMesh, createMergedWaterMesh } from '../look/water';
 import { ridgeTrench, ridgeEarthPier, ridgePostBuild, ridgePlatform, ridgeRamp } from './hanmo/hj_ridge_set';
+import { millCanalAndCulvert } from './hanmo/hj_mill_set';
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -343,6 +344,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
     ramp(box, q, plan.style);
   }
   if (sp.fixed?.id === 'hj_ridge') ridgePostBuild(c, box, sp, plan);
+  if (sp.fixed?.id === 'hj_mill') millCanalAndCulvert(c, box, sp);
 }
 
 function collapsedFloor(c: Ctx, box: B, p: Rect, channel?: Rect) {

@@ -6,7 +6,8 @@
 // 不建体素（快），体素拼装的检查在 asm.test.ts。
 import { describe, expect, it } from 'vitest';
 import { setStage, PLAY, SZ } from '../src/present/scenes/props';
-import { makeShape, pickShape, FloorGrid, SHAPE_K, FLOOR, PIT, OUT, PLAT_H, type ShapeId, type ShapePlan } from '../src/present/asm/roomShape';
+import { makeShape, pickShape, FloorGrid, SHAPE_K, FLOOR, PIT, OUT, PLAT_H, BUMP_MAX_H, BUMP_SLOPE_M, type ShapeId, type ShapePlan } from '../src/present/asm/roomShape';
+import { MAP_BY_ID, mapShape, mapStage } from '../src/present/asm/roomMaps';
 import { arenaPlan } from '../src/present/asm/arena';
 import { LAYOUTS } from '../src/present/asm/layouts';
 import { stageLayout, mirrorLayout } from '../src/present/asm/assemble';
@@ -141,5 +142,79 @@ describe('room shapes', () => {
     expect(walkShore.z).toBeGreaterThan(2.3);
     const airHop = { x: 0, z: 0.98 };
     expect(g.clamp(airHop, 0.38, true)).toBeNull();
+  });
+
+  it('supports sp.bumps (ground undulations <= 0.38 m) without altering cell kind, elevation tier, or pathfinding', () => {
+    setStage(true);
+    const baseSp: ShapePlan = {
+      id: 'map',
+      k: { x: 1, z: 1 },
+      box: { x0: -5.88, x1: 5.88, z0: -5.88, z1: 5.88 },
+      solid: [],
+      pits: [],
+      bridges: [],
+      enter: [0, 4],
+    };
+    const bumpSp: ShapePlan = {
+      ...baseSp,
+      bumps: [
+        { x0: -0.42, x1: 0, z0: -3.92, z1: 3.92, h: 0.28 },
+        { x0: 2.0, x1: 2.42, z0: -1.0, z1: 1.0, h: 0.99 }, // must clamp to BUMP_MAX_H (0.38 m)
+      ],
+    };
+    const gBase = new FloorGrid(baseSp);
+    const gBump = new FloorGrid(bumpSp);
+    // Inside bump rect: returns h
+    expect(gBump.groundAt(-0.21, 0)).toBeCloseTo(0.28, 6);
+    // Halfway along the 0.21 m linear skirt outside rect: returns 0.5 * h
+    expect(gBump.groundAt(-0.42 - BUMP_SLOPE_M * 0.5, 0)).toBeCloseTo(0.14, 6);
+    expect(gBump.groundAt(BUMP_SLOPE_M * 0.5, 0)).toBeCloseTo(0.14, 6);
+    // Beyond 0.21 m outside rect: returns 0
+    expect(gBump.groundAt(-0.42 - BUMP_SLOPE_M - 0.01, 0)).toBe(0);
+    // Clamped to BUMP_MAX_H = 0.38 m
+    expect(gBump.groundAt(2.21, 0)).toBeCloseTo(BUMP_MAX_H, 6);
+    // Cell kind, elevation tier, and pathfinding remain identical
+    expect(gBump.at(-0.21, 0)).toBe(FLOOR);
+    expect(gBump.elevAt(gBump.ix(-0.21), gBump.iz(0))).toBe(0);
+    expect(gBump.steps(-3, 0, 3, 0)).toBe(gBase.steps(-3, 0, 3, 0));
+    expect(gBump.way(-3, 0, 3, 0, 0.4)).toEqual(gBase.way(-3, 0, 3, 0, 0.4));
+  });
+
+  it('keeps groundAt() bitwise identical across 200 sample points on 3 existing maps without bumps', () => {
+    const legacyGroundAt = (sp: ShapePlan, x: number, z: number): number => {
+      if (sp.ramps) {
+        for (const r of sp.ramps) {
+          if (x >= r.x0 - 0.02 && x <= r.x1 + 0.02 && z >= r.z0 - 0.02 && z <= r.z1 + 0.02) {
+            const t = r.dir === 'n' ? (r.z1 - z) / Math.max(0.01, r.z1 - r.z0)
+              : r.dir === 's' ? (z - r.z0) / Math.max(0.01, r.z1 - r.z0)
+              : r.dir === 'e' ? (x - r.x0) / Math.max(0.01, r.x1 - r.x0)
+              : (r.x1 - x) / Math.max(0.01, r.x1 - r.x0);
+            const h0 = r.h0 ?? 0, h1 = r.h1 ?? PLAT_H;
+            return h0 + Math.max(0, Math.min(1, t)) * (h1 - h0);
+          }
+        }
+      }
+      if (sp.platforms) {
+        for (const p of sp.platforms) {
+          if (x >= p.x0 - 0.05 && x <= p.x1 + 0.05 && z >= p.z0 - 0.05 && z <= p.z1 + 0.05) return p.h ?? PLAT_H;
+        }
+      }
+      return 0;
+    };
+    for (const id of ['crossroads', 'hj_ridge', 'hj_market']) {
+      const m = MAP_BY_ID[id];
+      mapStage(m);
+      const sp = mapShape(m);
+      expect(sp.bumps).toBeUndefined();
+      const g = new FloorGrid(sp);
+      const { x0, x1, z0, z1 } = sp.box;
+      for (let i = 0; i < 200; i++) {
+        const u = ((i * 7919 + 17) % 997) / 997;
+        const v = ((i * 104729 + 31) % 991) / 991;
+        const x = x0 + u * (x1 - x0);
+        const z = z0 + v * (z1 - z0);
+        expect(Object.is(g.groundAt(x, z), legacyGroundAt(sp, x, z))).toBe(true);
+      }
+    }
   });
 });

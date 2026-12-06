@@ -12313,7 +12313,7 @@ export class ActShow {
   private pitFalls(dt: number) {
     const g = this.grid;
     if (g && this.phase !== 'cine' && this.phase !== 'talk') for (const f of this.foes) {
-      if (f.st === 'dead' || isBoss(f) || f.kind === 'dummy' || f.pos.y > 0.25 || this.falling.some(x => x.f === f)) continue;
+      if (f.st === 'dead' || isBoss(f) || f.kind === 'dummy' || f.pos.y - g.groundAt(f.pos.x, f.pos.z) > 0.25 || this.falling.some(x => x.f === f)) continue;
       const kind = g.pitAt(f.pos.x, f.pos.z); if (!kind) continue;
       // in: the warning goes, it stops being a fighter, its cry; the kill is counted now (the room clears on the last one)
       dropTeles(f); f.attacking = false; f.lunge = null; f.airV = undefined; f.st = 'dead';

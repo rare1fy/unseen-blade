@@ -20,6 +20,11 @@ export const PLAT_H = 1.12;
 export type RampDir = 'n' | 's' | 'e' | 'w';
 export interface PlatformRect extends Rect { h?: number }
 export interface RampRect extends Rect { dir: RampDir; h0?: number; h1?: number }
+export interface BumpRect extends Rect { h: number }
+/** Max height of a non-blocking ground bump (e.g. canal levee or culvert parapet): walkable without altering grid kind/elevation/pathfinding. */
+export const BUMP_MAX_H = 0.38;
+/** Linear falloff width outside a BumpRect (3 scene voxels = 0.21 m). */
+export const BUMP_SLOPE_M = 0.21;
 /** 形状的叫法（日志 / 调试用，玩家看不到） */
 export const SHAPE_CN: Record<ShapeId, string> = { square: '方院', ell: '曲尺', cloister: '回廊', neck: '窄巷', bridge: '过桥', pond: '临水', map: '定制' };
 /** how much each shape stretches the old 10.6 × 12 m floor (setStage(true, k)): the floor's box is then PLAY */
@@ -50,6 +55,8 @@ export interface ShapePlan {
   platforms?: PlatformRect[];
   /** stepped stone/timber ramps smoothly linking ground/low deck up to an elevated terrace (merged across adjacent wide steps) */
   ramps?: RampRect[];
+  /** low non-blocking ground undulations (canal levees, bridge parapets; <= 0.38 m) that only raise groundAt() without changing cell kind or pathfinding */
+  bumps?: BumpRect[];
   /** where the hero walks in (m) */
   enter: [number, number];
   /** a drawn room (docs/LEVEL_DESIGN.md, asm/roomMaps.ts): every piece fixed by the map */
@@ -263,8 +270,10 @@ export class FloorGrid {
   kind(i: number, j: number) { return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? OUT : this.c[j * this.nx + i]; }
   elevAt(i: number, j: number) { return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? 0 : this.elev[j * this.nx + i]; }
   at(x: number, z: number) { return this.kind(this.ix(x), this.iz(z)); }
-  /** Exact floor deck height (m) at world (x, z): PLAT_H / LOW_PLAT_H on elevated terraces, smooth slope on ramps, 0 on ground. */
+  /** Exact floor deck height (m) at world (x, z): PLAT_H / LOW_PLAT_H on elevated terraces, smooth slope on ramps, low bumps on levees, 0 on ground. */
   groundAt(x: number, z: number): number {
+    let base = 0;
+    let matched = false;
     if (this.sp.ramps) {
       for (const r of this.sp.ramps) {
         if (x >= r.x0 - 0.02 && x <= r.x1 + 0.02 && z >= r.z0 - 0.02 && z <= r.z1 + 0.02) {
@@ -273,16 +282,40 @@ export class FloorGrid {
             : r.dir === 'e' ? (x - r.x0) / Math.max(0.01, r.x1 - r.x0)
             : (r.x1 - x) / Math.max(0.01, r.x1 - r.x0);
           const h0 = r.h0 ?? 0, h1 = r.h1 ?? PLAT_H;
-          return h0 + Math.max(0, Math.min(1, t)) * (h1 - h0);
+          base = h0 + Math.max(0, Math.min(1, t)) * (h1 - h0);
+          matched = true;
+          break;
         }
       }
     }
-    if (this.sp.platforms) {
+    if (!matched && this.sp.platforms) {
       for (const p of this.sp.platforms) {
-        if (x >= p.x0 - 0.05 && x <= p.x1 + 0.05 && z >= p.z0 - 0.05 && z <= p.z1 + 0.05) return p.h ?? PLAT_H;
+        if (x >= p.x0 - 0.05 && x <= p.x1 + 0.05 && z >= p.z0 - 0.05 && z <= p.z1 + 0.05) {
+          base = p.h ?? PLAT_H;
+          break;
+        }
       }
     }
-    return 0;
+    const bumps = this.sp.bumps;
+    if (!bumps?.length) return base;
+    let out = base;
+    for (let i = 0; i < bumps.length; i++) {
+      const b = bumps[i];
+      const bh = Math.min(BUMP_MAX_H, b.h);
+      if (bh <= out) continue;
+      const dx = x < b.x0 ? b.x0 - x : x > b.x1 ? x - b.x1 : 0;
+      const dz = z < b.z0 ? b.z0 - z : z > b.z1 ? z - b.z1 : 0;
+      if (dx === 0 && dz === 0) {
+        out = bh;
+      } else if (dx < BUMP_SLOPE_M && dz < BUMP_SLOPE_M) {
+        const d = Math.hypot(dx, dz);
+        if (d < BUMP_SLOPE_M) {
+          const h = bh * (1 - d / BUMP_SLOPE_M);
+          if (h > out) out = h;
+        }
+      }
+    }
+    return out;
   }
   /** true when a walking actor can step smoothly between elevation tiers e1 and e2 without jumping a sheer ledge */
   private canStep(e1: number, e2: number) {

@@ -14,7 +14,7 @@
 //   `b` 铜铃  `r` 绳桩  `R` 壕心拴绳桩（坑格不可站，断其绳亦落最近吊桥）  `W` 闸轮  `P` 压板  `$` 奖励  `C` 小院摊位中心
 import { PLAY, GRID, setStage } from '../scenes/props';
 import type { Rect, TimeId, WeatherId } from './types';
-import { LOW_PLAT_H, PLAT_H, type EncounterDef, type FixedPlan, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
+import { LOW_PLAT_H, PLAT_H, type BumpRect, type EncounterDef, type FixedPlan, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
 import type { CoverKind } from './arena';
 import type { RegionDef } from '../act/regionDef';
 
@@ -1825,6 +1825,19 @@ export function mapShape(m: RoomMap): ShapePlan {
       revealAt: m.encounter.reveal ? at(m.encounter.reveal[0], m.encounter.reveal[1]) : undefined,
     };
   }
+  const bumps: BumpRect[] = [];
+  if (canals.length || culverts.length) {
+    const LEVEE_W = 6 * 0.07; // 0.42 m (6 scene voxels wide)
+    const LEVEE_H = 4 * 0.07; // 0.28 m (4 scene voxels high)
+    for (const q of canals) {
+      bumps.push({ x0: q.x0 - LEVEE_W, x1: q.x0, z0: q.z0, z1: q.z1, h: LEVEE_H });
+      bumps.push({ x0: q.x1, x1: q.x1 + LEVEE_W, z0: q.z0, z1: q.z1, h: LEVEE_H });
+    }
+    for (const c of culverts) {
+      bumps.push({ x0: c.x0 - LEVEE_W, x1: c.x1 + LEVEE_W, z0: c.z0, z1: c.z0 + LEVEE_W, h: LEVEE_H });
+      bumps.push({ x0: c.x0 - LEVEE_W, x1: c.x1 + LEVEE_W, z0: c.z1 - LEVEE_W, z1: c.z1, h: LEVEE_H });
+    }
+  }
   const ramps = mergeRamps(rawRamps);
   // the pits under bridges, drop-bridges and stepping stones first, then collapsible floor pits (so sp.pits[0] stays open molten/water)
   const pits = [...R('~=-:R').map(q => ({ ...q, kind: pitK })), ...R('w').map(q => ({ ...q, kind: 'flood' as const })), ...collapsible];
@@ -1833,6 +1846,7 @@ export function mapShape(m: RoomMap): ShapePlan {
     ...(stones.length ? { stones } : {}),
     ...(platforms.length ? { platforms } : {}),
     ...(ramps.length ? { ramps } : {}),
+    ...(bumps.length ? { bumps } : {}),
     enter, fixed,
   };
 }
