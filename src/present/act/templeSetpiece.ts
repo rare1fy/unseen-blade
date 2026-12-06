@@ -1749,6 +1749,17 @@ export class TempleSetpiece {
       () => this.host.heroPos(),
       (x, z) => this.host.placeHeroSafe(x, z),
       () => this.host.bossPos(),
+      () => {
+        this.cineShot.addImpulse({
+          kind: 'flare',
+          at: this.shiftT,
+          dur: 0.22,
+          anamorphic: 2.35,
+          anamorphicY: 0.72,
+          halationBoost: 1.75,
+          chroma: 0.35,
+        });
+      },
     );
 
     // Procedural pixel-art horizon cards (cloud mountains + internal lightning cores + slanted rain + mist + far mountains)

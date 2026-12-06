@@ -452,6 +452,13 @@ export class CineShotPlayer {
     if (!this.active && this.driveLens) CINE_LENS.reset();
   }
 
+  /** Append a runtime optical impulse (e.g. Beat-4 QTE climax anamorphic flare) on the active shot clock. */
+  addImpulse(imp: CineShotImpulse) {
+    if (!this.active) return;
+    this.impulses = [...this.impulses, imp];
+    this.driveLens = true;
+  }
+
   /** Advance the trajectory clock; returns true while still active. */
   update(dt: number, skipPressed = false): boolean {
     if (!this.active) return false;
