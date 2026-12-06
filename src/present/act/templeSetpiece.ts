@@ -2213,13 +2213,13 @@ export class TempleSetpiece {
         skyTop: 0x0a101a, skyMid: 0x101826, skyHor: 0x182436,
         skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x243448, groundCol: 0x0e1420, cloudCol: 0x162030, cloudTop: 0x28384e, cloudLit: 0x546e90, cloudCover: 0.78, voxClouds: 0 },
       };
-      // Phase 2 & Hero Hold atop the rock pillar: clean moonlit cool slate-blue air matching Title Screen (ZERO green copper-patina tint on stone!)
+      // Phase 2 & Hero Hold atop the rock pillar: clean moonlit cool slate-blue air (true night skyLum so StyleRig never injects daytime yellow sun; ZERO green copper-patina or purple cast!)
       this.phase2CoolMood = {
         ...m0,
-        bg: 0x0e1624, fog: 0x162234, fogD: 0.0014,
-        hemiSky: 0x8490b8, hemiGround: 0x524c56, hemiI: m0.hemiI * 1.00,
-        key: 0xd0d4ec, keyI: m0.keyI * 0.96,
-        moon: 0xbec6ea, moonI: Math.max(0.58, m0.moonI * 1.24),
+        bg: 0x0c1524, fog: 0x132034, fogD: 0.0014,
+        hemiSky: 0x62789e, hemiGround: 0x354052, hemiI: m0.hemiI * 1.12,
+        key: 0xc4d0e6, keyI: m0.keyI * 1.00,
+        moon: 0xb0c4e6, moonI: Math.max(0.56, m0.moonI * 1.18),
         skyTop: 0x0a1324, skyMid: 0x14223a, skyHor: 0x263a56,
         skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.55, horGlow: 0x304868, groundCol: 0x121c2c, cloudCol: 0x1c283e, cloudTop: 0x4a6284, cloudLit: 0x865840, cloudCover: 0.14, voxClouds: 0 },
       };
@@ -2297,8 +2297,8 @@ export class TempleSetpiece {
     // Subtle actor rim light (cool lavender-white during ascent so Liu Bai & Shi Lei always read cleanly) + warm amber Phase-2 north fire-hole bounce light!
     this.actorRimLight = new THREE.PointLight(0xd6d2ff, 0.0, 26, 1.4);
     this.actorRimLight.position.set(-1.5, 4.5, 1.5);
-    this.p2RimLightN = new THREE.PointLight(0xe08e52, 0.0, 34, 1.3);
-    this.p2RimLightN.position.set(0.0, 2.2, PLAY.z0 - 2.2);
+    this.p2RimLightN = new THREE.PointLight(0xdc7838, 0.0, 14, 1.8);
+    this.p2RimLightN.position.set(0.0, 1.6, PLAY.z0 - 1.6);
     this.rushFx = new AscentRushFX();
 
     // Living cellular wildfire map (DataTexture + river reflections + near Blaze + fire-tracking smoke plumes + buoyant sparks!) -> midDynamicGroup

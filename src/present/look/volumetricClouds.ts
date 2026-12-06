@@ -49,6 +49,7 @@ export interface VolumetricCloudConfig {
 export interface VolumetricSkyHook {
   render(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, targetRt: THREE.WebGLRenderTarget, time: number): void;
   isVolumetricActive(renderer?: THREE.WebGLRenderer): boolean;
+  getSkyMood?(): number;
 }
 
 /** Global single active hook read by post.ts (null in every non-volumetric room -> 0 overhead). */
@@ -1422,6 +1423,10 @@ export class VolumetricCloudSystem implements VolumetricSkyHook {
     const compMesh = new THREE.Mesh(this.quadGeo, this.compMat);
     compMesh.frustumCulled = false;
     this.compScene.add(compMesh);
+  }
+
+  getSkyMood(): number {
+    return this.cfg.skyMood;
   }
 
   effectiveTier(): 'high' | 'mid' | 'low' {
