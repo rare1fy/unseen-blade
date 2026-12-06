@@ -183,3 +183,24 @@ E...L.....L...#
 返工六件见 `_agents\agy_level_4b_granary_fix.md`：B1 加载顺序、B2 不当出口的门改两扇门板、B3 跳劈只查灯、B4 屋顶 ≤ 9 万面、B5 临时光、B6 野外登场过场站位（用户定并进来）。
 
 给美术线的接口名（返工不改）：`fixed.indoor.lamps / openings / vents`、`stage.cutRows`（`cutRow0..4`，`userData.box`）、`pieces.lamps.lamps[i].light`、`pieces.onLamp(fn)`、`DarknessGrid`、`f.mem.inDark`、`def.kind === '室内'`。美术线记下归他们的三个现象：细柱和粮面台阶的斜锯齿影、北墙以上平的青色背景、北门内三角暗影。
+
+### L4b（回字粮仓返工五件 + 野外登场过场站位修复，2026-12-06，分支 `feat/level-ch1`）
+
+**已完成**：
+- **B1 加载顺序去环**：`asm/indoorShell.ts` 不再引用任何 `./hanmo/*`，`buildIndoorShell(c, sp, plan, pal)` 改为调用方必填 `pal`；`hj_granary_set.ts` 新增 `granaryShellPal()`、`granaryPal()`，并将 `indoorMoodFor()` 改为调用时才求值；清查 `indoorShell` / `indoorPlan` / `hj_granary_set` / `act/lamps` / `act/darkness` 模块顶层跨模块属性读取；新增 `tests/indoorLoadOrder.test.ts`（7 项全过），`tests/weather.test.ts` 恢复通过。
+- **B2 室内非出口门改双扇木门**：新增纯逻辑状态机 `src/present/act/indoorDoorLogic.ts`（关 / 正在开 0.22 s 撞开 80° / 开着 / 末敌跨过门槛后 0.45 s 关门 0.30 s 合严，零 Three.js 依赖，配 `tests/indoorDoorLogic.test.ts` 4 项单测）；`gates.ts` 对室内 `!g.open` 门洞改为两扇竖木板门（深色木、两道横带、铁合页与铁门环、高至门楣下沿，撞开扬尘 + `impact` 音、合上 `hollow` 闷响），清场不亮金幕，走去被实门挡住；`open: true` 出口木栅与金幕不变。
+- **B3 跳劈查灯只打灯**：`show.ts` 空中 `plunge`/`acut`/`acutF` 检查改为仅调 `this.pieces.lamps.hitByMelee(...)`，不再每帧波及其他机关；`RoomPieces.strike()` 真出刀查灯保留。
+- **B4 屋顶减面**：`indoorShell.ts` 屋顶改为宽台阶（`rise = 4`、`boardBot = tileTop - rise` 叠合防漏光）、去掉每 4 格瓦面肋缝变色、望板单色平底合并、椽子间距扩至 24 格，并收束屋架下弦两端避免穿出坡底瓦面；屋架、檩条、椽子、宽台阶瓦垄与 4 个气窗均保留。
+- **B5 临时光**：`hj_granary_set.ts`（注释标明「临时光，美术线接手后整段替换」）关掉投影方向光（`moonI = 0`、`keyI = 0.08`），半球光压至冷夜档（`hemiI = 0.24`、`fogD = 0.003`），北门内侧加不闪冷色月光点光（`granaryTempMoonFill`）；`lamps.ts` 吊灯点光强化为室内主光（`intensity = 36`、`dist = 11.0`、`decay = 1.48`）。
+- **B6 野外登场过场站位**：全仓清查并修复 3 处 `V3(...this.grid.nearestFloor(...))` 误把 z 写入高度的旧错（`show.ts` 的 `playFieldNewcomerEncounter` `safeSpot`、北二杜五辞世 `doDuwuDie`、`fieldNewcomer` 调试入口），补齐 `groundAt(x, z)` 与 `cutscenes.ts` `stepFieldNpc` 高度插值；并在出现→停步 / 停步→离场直线穿坑或实心物时仅将来人换到主角另一侧。
+
+**关键数字**：
+- **屋顶面数（`numbers_b.json`）**：五排 `15,328 / 12,396 / 15,498 / 15,102 / 16,734`，合计 **75,058** 面（上一轮 222,118，降 66.2%，达标 ≤ 90,000）；`shell_low` 一帧 **63 次绘制 / 127,070 面**（上一轮 88 / 280,984，达标 ≤ 150,000）；战斗出生点 **66 次绘制 / 57,528 面**、屋中 **75 次绘制 / 57,828 面**（均不高于上一轮 66/57,528 与 82/58,072）。
+- **临时光亮度比（`light.json`，高画质 `vt`）**：全灭/全亮下半部木地板 **63.2%**（≤ 65%）；仅灭西南灯时西南/东南 2×2 格地板 **50.6%**（≤ 70%）；全灭最暗处相对全亮地板 **55.4%**（≥ 20%）；`light_top` 零方向影子；`light_mid` 中画质亮近处两盏灯、人物清晰、0 报错。
+- **实机通打（`playtest_b.json`）**：进 `hj_granary`（双出口）→ 飞镖灭 0 号灯 + 跳劈灭 3 号灯（暗格 78/153）→ 机器人清两波并走出口切入第 2 间（`yard_1`，`exited: true`），控制台 0 报错。
+- **回归对比**：`threshing`、`hj_mill` 出生战斗镜头与 L4 改后图一致。
+
+**已知问题 / 留待后续**：
+- B5 光照为临时光，待美术线接手室内光照档、黑区声纹轮廓与屋顶按排掀开过渡时整段替换。
+- 野外登场过场 `fengtiebi` 与 `luzhao` 第一句台词由刘白开口，原代码 `cutFieldCam('hero')` 固定越肩特写刘白（未按要求动镜头），改前改后第一句对话均只拍刘白，来人同框见 `_2` 走到位图；且 `__dh.fieldNewcomer` 进场后 `0.45–0.85 s` 仍处转场黑幕淡出尾段，`_1` 偏暗（改前改后同口径）。
+- 敌人 AI 在黑格里的盲区/慢出刀/点灯行为仍留待下一轮。
