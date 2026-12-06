@@ -24,6 +24,7 @@ import { FloorGrid, FLOOR, OUT, type ShapePlan } from '../asm/roomShape';
 import { wallPiece, WALL, wallHOf, type WallStyle } from '../asm/arena';
 import { barricade } from './gates';
 import { LiquidCopper } from '../asm/luoyang/molten';
+import { LampSystem, type LampChangeListener } from './lamps';
 import type { Rect } from '../asm/types';
 
 /** a blow of the hero's, in the shapes act/breakables.ts takes */
@@ -160,12 +161,13 @@ interface PuzzleFrame { foes?: readonly Body[]; heroRadius?: number; heroHeight?
 const PLATE_GRACE = 4.5;
 export const WHEEL_HITS = 3;
 const WHEEL_WIN = 6.0;
-export type PieceEvent = { k: 'reward'; i: number; x: number; z: number; tier: RewardTier } | { k: 'opened'; kind: PieceKind; rect: Rect } | { k: 'bridge'; rect: Rect };
+export type PieceEvent = { k: 'reward'; i: number; x: number; z: number; tier: RewardTier } | { k: 'opened'; kind: PieceKind; rect: Rect } | { k: 'bridge'; rect: Rect } | { k: 'lamp'; i: number; lit: boolean };
 
 export class RoomPieces {
   root = new THREE.Group();
   pieces: Piece[] = []; drops: Drop[] = []; bells: Bell[] = []; rewards: Reward[] = [];
   plates: Plate[] = []; wheels: Wheel[] = [];
+  lamps: LampSystem | null = null;
   private plateGates: Piece[] = [];
   private copper: LiquidCopper[] = [];
   /** Surge all molten copper basins bright orange-gold (used at the Phase-2 arena collapse climax). */
@@ -467,6 +469,12 @@ export class RoomPieces {
       r.beam.visible = r.xrayBeam.visible = r.halo.visible = r.gem.visible = !hidden;
       setPropOcc(r.g, hidden ? 0 : 1);
       this.addCue(r.x, r.z, 0.56, 0.56, 0.7, () => !r.taken && !this.isRewardHidden(r), r.tier === 'mythic' ? MYTHIC_COL : GOOD);
+    }
+    if (fx.marks.some(m => m.kind === 'lamp')) {
+      yield;
+      this.lamps = new LampSystem(this.root, sp, (i, lit) => {
+        this.events.push({ k: 'lamp', i, lit });
+      });
     }
   }
 
@@ -869,10 +877,28 @@ export class RoomPieces {
         return true;
       }
     }
+    if (this.lamps?.hitByDart(a, b)) return true;
     return false;
   }
-  /** a blow of the hero's: rope posts, hollow walls, bells, wheels — plus causal light hints when striking a locked barricade/gate/drawbridge */
-  strike(s: Strike) {
+  /** 订阅吊灯亮灭变化（美术线与黑格表用） */
+  onLamp(fn: LampChangeListener): () => void {
+    return this.lamps ? this.lamps.onLamp(fn) : () => {};
+  }
+  /** 当前所有亮灯的 3D 靶点（给飞镖自动瞄准） */
+  lampTargets(): Array<[number, number, number]> {
+    return this.lamps ? this.lamps.litTargets() : [];
+  }
+  /** 调试用：设置/翻转第 i 盏吊灯亮灭 */
+  setLamp(i: number, on?: boolean): boolean {
+    return this.lamps ? this.lamps.setLamp(i, on) : false;
+  }
+  /** 调试用：返回全部吊灯的位置与亮灭 */
+  lampsInfo() {
+    return this.lamps ? this.lamps.info() : [];
+  }
+  /** a blow of the hero's: rope posts, hollow walls, bells, wheels, hanging lamps — plus causal light hints when striking a locked barricade/gate/drawbridge */
+  strike(s: Strike, heroAirY = 0) {
+    if (this.lamps && heroAirY >= 0.55) this.lamps.hitByMelee(s, heroAirY);
     const [sx, sz] = strikeAt(s);
     for (const w of this.wheels) if ((w.mode === 'flood' || w.drain < 0) && reaches(s, w.x, w.z, 0.55)) {
       this.hitWheel(w, 0.65);
@@ -1203,7 +1229,8 @@ export class RoomPieces {
         drained: w.mode === 'drain' && w.drain === 1.5,
         at: [w.x, w.z],
       })),
-      ...this.rewards.map(r => ({ kind: 'reward', open: r.taken, at: [r.x, r.z] }))];
+      ...this.rewards.map(r => ({ kind: 'reward', open: r.taken, at: [r.x, r.z] })),
+      ...(this.lamps ? this.lamps.lamps.map(l => ({ kind: 'lamp', open: !l.lit, lit: l.lit, at: [l.x, l.z] })) : [])];
   }
   /** solve one (debug / the bot): i into list() */
   solve(i: number) {
@@ -1227,6 +1254,7 @@ export class RoomPieces {
    *  picked up. calm = no foe alive in the room */
   update(dt: number, hero: THREE.Vector3, calm: boolean, { foes = [], heroRadius = 0.4, heroHeight = hero.y, waitZone = -1, pillars = [] }: PuzzleFrame = {}): PieceEvent[] {
     this.t += dt; const ev = this.events; this.events = [];
+    this.lamps?.update(dt);
     for (const liquid of this.copper) liquid.update(this.t, dt);
     if (this.plates.length) this.updatePlates(dt, { pos: hero, r: heroRadius }, heroHeight, foes, pillars);
     for (const w of this.wheels) this.updateWheel(w, hero, dt);
@@ -1390,6 +1418,8 @@ export class RoomPieces {
     return ev;
   }
   dispose() {
+    this.lamps?.dispose();
+    this.lamps = null;
     const shared = new Set<THREE.BufferGeometry>([CUE_GEO, PULSE_GEO, PIP_GEO, BEAM_GEO, BEAM_HALO_GEO, GEM_GEO]);
     const geometry = new Set<THREE.BufferGeometry>();
     this.root.traverse(obj => { if (obj instanceof THREE.Mesh && !shared.has(obj.geometry)) geometry.add(obj.geometry); });

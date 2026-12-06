@@ -86,6 +86,8 @@ import { EstablishShotController } from './establishShot';
 import { bootBusy } from '../scenes/bootScreen';
 import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
 import { indoorPillarPositions } from '../asm/indoorShell';
+import { DarknessGrid } from './darkness';
+import { DarkDebugOverlay } from './lamps';
 import { createMillVisualRig } from '../asm/hanmo/hj_mill_rig';
 import { isCarriedByFlood } from './floodCanal';
 import {
@@ -655,6 +657,9 @@ export class ActShow {
   /** 水车麦渠可反复开闸放水运行时状态（无干渠 u 的图恒为 null） */
   private floodCanal: FloodCanalSession | null = null;
   private floodRoomCleared = false;
+  /** 室内黑格状态与调试线框（仅室内含吊灯图启用） */
+  private darkness: DarknessGrid | null = null;
+  private darkOverlay: DarkDebugOverlay | null = null;
   /** act-137: canonical story boss held kneeling on-field during first-kill slowmo & CH_AFTER confrontation until executed on cue */
   private kneelingBoss: { f: Foe; t: number; executed: boolean; region: number } | null = null;
   private fleeing: Array<{ a: BattleActor; pos: THREE.Vector3; dir: THREE.Vector3; t: number; dur: number }> = [];
@@ -818,7 +823,7 @@ export class ActShow {
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
     this.clearNpcs(); this.yard?.dispose(); this.yard = null;
     this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null;
-    this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stations?.dispose(); this.stations = null;
+    this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stations?.dispose(); this.stations = null;
     let st = currentStage();
     if (!st || st.def.pack !== 'compound-snow') {
       let prepared: PreparedStage | null = this.preCompound;
@@ -5900,6 +5905,35 @@ export class ActShow {
         }));
         return { mode: CUT.mode, focus: CUT.focus.toArray(), rows };
       },
+      /** 室内吊灯调试：__dh.lamp(i, on?) 设/翻亮灭；__dh.lamps() 返回全部灯位和状态 */
+      lamp: (i: number, on?: boolean) => {
+        const changed = this.pieces?.setLamp(i, on) ?? false;
+        return { changed, lamps: this.pieces?.lampsInfo() ?? [] };
+      },
+      lamps: () => this.pieces?.lampsInfo() ?? [],
+      /** 室内黑格调试：__dh.dark() 返回黑/亮格数与敌我是否在黑里；__dh.darkDraw(on) 开关地面黑格线框 */
+      dark: () => {
+        if (!this.darkness) return null;
+        const h = this.hero;
+        if (this.foes.length) this.darkness.updateFoes(this.foes);
+        return {
+          dark: this.darkness.darkCount(),
+          lit: this.darkness.litCount(),
+          total: this.darkness.walkable.length,
+          heroInDark: h ? this.darkness.heroInDark(h.pos.x, h.pos.z) : false,
+          foes: this.foes.filter(f => f.st !== 'dead').map(f => ({
+            uid: f.uid,
+            kind: f.kind,
+            x: +f.pos.x.toFixed(2),
+            z: +f.pos.z.toFixed(2),
+            inDark: !!f.mem.inDark,
+          })),
+        };
+      },
+      darkDraw: (on = true) => {
+        this.darkOverlay?.setEnabled(!!on, this.darkness);
+        return { on: !!this.darkOverlay?.enabled, dark: this.darkness?.darkCount() ?? 0 };
+      },
       shape: (id: ShapeId | null, locale = 'hj_village', seed?: number) => {
         this.startRun(); this.forceShape = id; this.locale = locale; if (this.plan) this.plan.locale = locale; if (seed != null) this.forceSeed = seed;
         this.room = 1; this.buildRoom(false); this.forceShape = null; this.forceSeed = null;
@@ -6040,7 +6074,7 @@ export class ActShow {
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
     this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.establishShot.stop();
-    this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
+    this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; CUT.focus.set(0, 0, -3); GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
     const titleReady = playTitle(n, { ov: this.ov, L: this.L, hasSave, settings: () => this.pause.open('set', { fromTitle: true }), quit: isSteamEdition() ? () => { this.flushRunSave(); void steamQuitApp(); } : undefined, resumeNote: () => { const s = loadRunSave(); return s ? runSaveLabel(s) : (hasSave() ? localize('断碑古窑') : ''); }, enter: k => new Promise<void>(resolve => { let done = false; const ready = () => { if (!done) { done = true; resolve(); } }; this.hud.on = true; if (k === 'continue') { void Promise.resolve(this.continueGame(ready)).finally(ready); } else { void this.startNewGame(ready).finally(ready); } }) });
@@ -6775,7 +6809,7 @@ export class ActShow {
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
     this.exitSign?.parent?.remove(this.exitSign); this.exitSign = null;
@@ -6901,7 +6935,7 @@ export class ActShow {
       if (P.fixtures) { this.gates = P.fixtures.gates; this.stage.root.add(this.gates.root); }
       else { this.gates = new Gates(this.stage.root); yield* this.gates.buildSteps(this.arena); }
       // 11-18 定死的屋子: the moving pieces, and the floor's pieces fought in turn (S's first, then on through its doors)
-      this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
+      this.pieces = null; this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.stageZ = []; this.stageOf = []; this.waitZone = -1; this.rewardsGot = 0;
       this.oilRespawn.clear(); this.bellGateReplay = new WeakSet();
       yield;
       const fsh = this.arena.shape;
@@ -6912,7 +6946,17 @@ export class ActShow {
         if (!built && OPT.slicedRoom) yield* pieces.buildSteps(this.arena.style, spec.seed);
         this.floodCanal = mountFloodCanal(fsh, pieces, createMillVisualRig(this.stage.root, fsh));
         this.floodRoomCleared = false;
-        this.props.onStrike = s => this.pieces?.strike(s);
+        this.props.onStrike = s => this.pieces?.strike(s, this.hero ? this.hero.y : 0);
+        if (fsh.fixed.indoor && pieces.lamps?.lamps.length) {
+          this.darkness = new DarknessGrid(fsh, this.grid, pieces.lamps.sources());
+          this.darkOverlay = new DarkDebugOverlay(this.stage.root);
+          pieces.onLamp(() => {
+            if (!this.darkness || !pieces.lamps) return;
+            this.darkness.setLamps(pieces.lamps.sources());
+            this.darkOverlay?.refresh(this.darkness);
+            this.darkness.updateFoes(this.foes);
+          });
+        }
         // (the bell frames and the rope posts stand in the way like any post, on their own deck elevation)
         for (const m of fsh.fixed.marks) if (m.kind === 'bell' || m.kind === 'rope' || m.kind === 'wheel') {
           this.solids.add({ kind: 'prop', shape: 'circle', x: m.x, z: m.z, r: m.kind === 'rope' ? 0.3 : 0.42, maxY: 1.9, baseY: this.grid.groundAt(m.x, m.z) });
@@ -9088,10 +9132,11 @@ export class ActShow {
     swoop: o => this.swoopCut(o), reelTarget: (p, min) => this.reelTarget(p, min), reel: o => this.reelIn(o),
     stompable: (p, y) => this.stompable(p, y), stomp: o => this.stompOn(o),
     dart: o => { this.dartsThrown++; const dmg = Math.max(1, Math.round(TUNE.dartDmg * (o.dmgMul ?? 1))); const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), dmg, TUNE.dartRange); d.link = o.link ?? 0; d.back = this.hero?.moves.fr_return ? 1.5 : 0; d.aimTarget = o.target ?? null; this.darts.push(d); },
-    // 遭遇断绳 / 放水闸轮：把未断的吊桥绳桩与当前可敲的放水闸轮坐标提供给 hero.dartPick（±12° 且无更近敌兵挡线时生效）
+    // 遭遇断绳 / 放水闸轮 / 室内吊灯：把未断的吊桥绳桩、可敲的放水闸轮、亮着的室内吊灯提供给 hero.dartPick（±12° 且无更近敌兵挡线时生效）
     ropePosts: () => [
       ...(this.pieces?.drops.filter(d => !d.down && d.t < 0).flatMap(d => d.posts.map(p => [p.pos[0], p.y + 1.35, p.pos[1]] as [number, number, number])) ?? []),
       ...(this.pieces?.floodWheelTargets() ?? []),
+      ...(this.pieces?.lampTargets() ?? []),
     ],
     chaseTarget: () => this.chaseTarget(), chase: o => this.chaseFx(o),
     stickWorld: () => V3(this.inp.move.x, 0, -this.inp.move.y),
@@ -13740,7 +13785,7 @@ export class ActShow {
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     for (const f of this.foes) f.a.dispose(); this.foes.length = 0;
     this.clearNpcs(); this.yard?.dispose(); this.yard = null;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null;
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null;
     this.leaves?.dispose(); this.leaves = null;
     setStage(false);
     const def = hideoutScene({ time: opts.time, weather: opts.weather });
@@ -15570,6 +15615,9 @@ export class ActShow {
     }
     this.gates?.update(dt);
     if (this.pieces && this.hero) {
+      if (this.pieces.lamps && this.hero.y >= 0.55 && (this.hero.st === 'plunge' || this.hero.st === 'acut' || this.hero.st === 'acutF')) {
+        this.pieces.strike({ k: 'circle', x: this.hero.pos.x, z: this.hero.pos.z, r: 2.1 }, this.hero.y);
+      }
       const bodies = this.pieces.plates.length ? this.foes.filter(f => f.st !== 'dead').map(f => ({ pos: f.pos, r: f.d.r })) : [];
       const calm = !this.foes.some(f => f.st !== 'dead' && f.kind !== 'dummy');
       const pillars = this.pieces.plates.length && this.props ? this.props.fallenPillars() : [];
@@ -15579,6 +15627,7 @@ export class ActShow {
         // 吊桥放下后立刻清寻路缓存，让对岸敌人立即走桥过来
         if (e.k === 'bridge') this.wayMemo = new WeakMap();
       }
+      if (this.darkness) this.darkness.updateFoes(this.foes);
       if (this.floodCanal) {
         const floodDt = this.floodCanal.rt.entryReveal && bladeBusy() ? 0 : dt;
         stepFloodCanalHost(this.floodCanal, {
