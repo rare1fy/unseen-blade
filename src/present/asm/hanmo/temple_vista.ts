@@ -101,14 +101,14 @@ void main() {
   vec3 lit = vCol * (mix(uAmbGround, uAmbSky, hemi) + uKeyCol * ndl);
 
   float camDist = length(vWorld - uCamPos);
-  // Continuous exponential atmospheric perspective (farther = cooler/hazier & lower contrast, ZERO stepped tiers!)
+  // Crisp solid backlit brick silhouettes in near/midground; far horizon dissolves smoothly into night air (ZERO half-fogged grey cutout blocks!)
   float distHaze = 1.0 - exp(-max(0.0, camDist - uHazeStart) * uHazeDensity);
-  distHaze = clamp(distHaze, 0.0, 0.84);
+  distHaze = clamp(distHaze, 0.0, 0.98);
 
-  // Soft valley / mountain-foot mist veil (melts hard bases of distant hills & hamlets into glowing valley air!)
+  // Soft valley / mountain-foot mist veil (melts hard bases of distant hamlets into glowing valley air, tapering cleanly out before far horizon!)
   float heightAboveValley = max(0.0, vWorld.y - uValleyY);
-  float footFactor = exp(-heightAboveValley * 0.145) * smoothstep(26.0, 96.0, camDist) * uFootMistAmt;
-  footFactor = clamp(footFactor, 0.0, 0.78);
+  float footFactor = exp(-heightAboveValley * 0.165) * smoothstep(38.0, 118.0, camDist) * (1.0 - smoothstep(130.0, 210.0, camDist)) * uFootMistAmt;
+  footFactor = clamp(footFactor, 0.0, 0.72);
 
   vec3 col = mix(lit, uHazeCol, distHaze);
   col = mix(col, uFootMistCol, footFactor);
@@ -143,7 +143,7 @@ function makeTempleVistaMat(): THREE.ShaderMaterial {
       uAmbSky: { value: new THREE.Vector3(0.068, 0.074, 0.092) },
       uAmbGround: { value: new THREE.Vector3(0.24, 0.095, 0.020) },
       uValleyY: { value: TEMPLE_VALLEY_Y },
-      uHazeStart: { value: 24.0 },
+      uHazeStart: { value: 42.0 },
       uHazeDensity: { value: 0.0068 },
       uFootMistAmt: { value: 0.68 },
     },
@@ -460,26 +460,10 @@ export function buildTempleVista(c: Ctx, seed: number) {
     else addWindmill(v.x, v.z, v.state, v.haze);
   }
 
-  // 4) Mid-ground stepped loess hills & dark cypress belts (continuous atmospheric perspective & foot mist applied in shader!)
-  const hillSide = 0x3b3532;
-  const hillTop  = 0x4c443e;
-  const treeC    = 0x2a2c2b;
-  const hills: ReadonlyArray<readonly [number, number, number, number, number]> = [
-    [-195, -205, 48, 16, 15.0],
-    [-112, -212, 46, 16, 17.5],
-    [ -28, -216, 44, 15, 13.5],
-    [  58, -212, 48, 16, 18.5],
-    [ 148, -206, 50, 16, 16.0],
-  ];
-  for (const [hx, hz, hw, hd, hh] of hills) {
-    addMS(hx - hw, valleyY, hz - hd, hx + hw, valleyY + hh * 0.55, hz + hd, hillSide, hillTop);
-    addMS(hx - hw * 0.68, valleyY + hh * 0.55, hz - hd * 0.72, hx + hw * 0.68, valleyY + hh, hz + hd * 0.72, hillSide, hillTop);
-    // Dark forest belt along the foothill ridge
-    for (let tx = hx - hw + 8; tx <= hx + hw - 8; tx += 12.0) {
-      const th = 4.2 + hash(Math.round(tx), Math.round(hz), seed) * 3.2;
-      addMS(tx - 2.8, valleyY + hh * 0.52, hz + hd - 4.5, tx + 2.8, valleyY + hh * 0.52 + th, hz + hd + 1.5, treeC, treeC);
-    }
-  }
+  // 4) Far-edge horizon hills at z = -205..-216m intentionally omitted: beyond the fire-sea horizon they previously
+  //    appeared behind the translucent volumetric smoke plumes as half-fogged grey flat-topped rectangular cutouts.
+  //    The valley fire sea now dissolves smoothly into the night air without hard horizontal shelves!
+  void seed; void hash;
 
   // ================================================================== LAYER 3: FAR HORIZON (Owned cleanly by PixelSkyCardRing pixel-art mountains, rain & cloud cards!)
   void addFS; void addFG; void farS; void farG;

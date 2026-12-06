@@ -3837,9 +3837,9 @@ export class TempleSetpiece {
       const p1W = clamp01(1.0 - sm);
       const clW = 1.0 - Math.min(1.0, Math.abs(sm - 1.0));
       const topW = clamp01(sm - 1.0);
-      const hR = 0.013 * p1W + 0.015 * clW + 0.028 * topW;
-      const hG = 0.014 * p1W + 0.022 * clW + 0.044 * topW;
-      const hB = 0.017 * p1W + 0.034 * clW + 0.068 * topW;
+      const hR = 0.007 * p1W + 0.015 * clW + 0.028 * topW;
+      const hG = 0.008 * p1W + 0.022 * clW + 0.044 * topW;
+      const hB = 0.010 * p1W + 0.034 * clW + 0.068 * topW;
       this.fireSea.setHazeColor(hR, hG, hB);
       const valleyWorldY = TEMPLE_VALLEY_Y + (this.vistaMid ? this.vistaMid.position.y : 0);
       updateTempleVistaAtmos([this.vistaNear, this.vistaMid, this.vistaFar], worldCamera.position, {
