@@ -27,6 +27,7 @@ import {
 import {
   FloodWaveSheet,
   OvertopWaterCurtain,
+  WaterArchCurtain,
   WaterSplashSystem,
   IceCrackAndShardSystem,
   DriftingBrickBatch,
@@ -610,6 +611,7 @@ export class BaimenSetpiece {
   private drumGroup: THREE.Group;
   private iceDamGroup: THREE.Group;
   private overtopCurtain: OvertopWaterCurtain;
+  private waterArch: WaterArchCurtain;
   private floodWave: FloodWaveSheet;
   private waterSplash: WaterSplashSystem;
   private iceFx: IceCrackAndShardSystem;
@@ -677,6 +679,14 @@ export class BaimenSetpiece {
       topY: 1.55,
       name: 'baimenOvertopCurtain',
     });
+    this.waterArch = new WaterArchCurtain({
+      x: 13.8,
+      z: -15.3,
+      spanW: 4.6,
+      archH: 2.38,
+      depth: 1.45,
+      name: 'baimenWaterArch',
+    });
     this.floodWave = new FloodWaveSheet({
       zMin: -17.4,
       zMax: 4.4,
@@ -724,6 +734,7 @@ export class BaimenSetpiece {
       this.drumGroup,
       this.iceDamGroup,
       this.overtopCurtain.group,
+      this.waterArch.group,
       this.floodWave.group,
       this.waterSplash.group,
       this.iceFx.group,
@@ -1273,6 +1284,7 @@ export class BaimenSetpiece {
 
     if (!this.damShattered) this.doShatterDam();
     this.overtopCurtain.group.visible = false;
+    this.waterArch.group.visible = false;
     this.floodWave.group.visible = false;
     this.flotsamBatch.mesh.visible = false;
     this.chaseHazardBatch.mesh.visible = false;
@@ -1850,24 +1862,7 @@ export class BaimenSetpiece {
       }
     }
 
-    // 3) NE Corner Cascading Water Curtain Arch (4.30..5.45s): hangs high overhead (y=1.78..2.38m) as she slides under, then parts cleanly BEFORE trailing camera passes through!
-    if (t >= 4.30 && t <= 5.45) {
-      const env = Math.min(smooth((t - 4.30) / 0.30), t > 5.15 ? 1 - smooth((t - 5.15) / 0.30) : 1);
-      if (env > 0.04) {
-        const ax = 13.8, az = -15.3;
-        const pulse = Math.sin(t * 9.5) * 0.05;
-        for (let k = -2; k <= 2; k++) {
-          const kx = ax + k * 0.78;
-          const kz = az - Math.abs(k) * 0.14;
-          const archY = 1.84 + (1 - Math.abs(k) * 0.14) * 0.42 + pulse * (k & 1 ? 1 : -1);
-          b.pushTilted(kx, archY, kz, 0.38, 0.22 * env, 0.50, 0.12, 0, 0.24, 0x1e6b8a, 0xc8f2ff, 0x0e3b52);
-          b.pushTilted(kx, archY - 0.16, kz + 0.40, 0.34, 0.11 * env, 0.16, 0.12, 0, 0.20, 0xd8f6ff, 0xf8feff, 0x5ab2d0);
-        }
-        // Wide side feeder piers (+/-2.15m) so neither Liu Bai nor trailing low-angle camera ever touches a pillar!
-        b.pushTilted(ax - 2.15, 0.95 * env, az - 0.85, 0.40, 0.95 * env, 0.38, 0, 0, 0, 0x185c78, 0x76d2ec, 0x0c344a);
-        b.pushTilted(ax + 2.15, 0.95 * env, az - 0.85, 0.40, 0.95 * env, 0.38, 0, 0, 0, 0x185c78, 0x76d2ec, 0x0c344a);
-      }
-    }
+    // 3) NE Corner Cascading Water Arch is rendered as a smooth curved fluid WaterArchCurtain (zero voxel boxes!)
 
     // 4) Fallen Watchtower Timber Crossbeam (6.95..8.80s): topples onto (0.0, -6.0) at y=0.68m for her one-hand vault (7.65..8.25s)!
     if (t >= 6.95 && t <= 8.80) {
@@ -2150,7 +2145,19 @@ export class BaimenSetpiece {
       shake(0.42 * TUNE.shake);
     }
 
-    // 3) Overtop waterfall curtain pouring domino-style East -> West right behind Liu Bai along North battlements!
+    // Live White Gate Tower golden lamp reflection weight (dim during unlit chase -> radiant golden shimmer at Freeze Frame!)
+    const towerLightK = t < FREEZE_T_START
+      ? 0.20
+      : lerp(0.20, 1.38, smooth((t - FREEZE_T_START) / 0.42));
+
+    // 3) Smooth curved Overtop waterfall curtains pouring East -> West + smooth curved NE Water Arch for Beat 1 slide!
+    if (t >= 4.30 && t <= 5.45) {
+      const archOp = Math.min(smooth((t - 4.30) / 0.30), t > 5.15 ? 1 - smooth((t - 5.15) / 0.30) : 1) * 0.95;
+      this.waterArch.update(Math.max(dt, 0.016), archOp, towerLightK);
+    } else {
+      this.waterArch.update(0, 0, towerLightK);
+    }
+
     if (t >= 4.35 && t <= 21.40) {
       const activeWestX = t < 11.20
         ? Math.max(-21.0, Math.min(19.0, lerp(18.5, -20.5, smooth((t - 4.35) / 6.85))))
@@ -2158,7 +2165,7 @@ export class BaimenSetpiece {
       const inK = smooth((t - 4.35) / 0.32);
       const outK = t > 20.80 ? 1.0 - smooth((t - 20.80) / 0.60) : 1.0;
       const op = Math.min(inK, outK) * 0.95;
-      this.overtopCurtain.update(Math.max(dt, 0.016), activeWestX, op);
+      this.overtopCurtain.update(Math.max(dt, 0.016), activeWestX, op, towerLightK);
       if (!this.overtopShown) {
         this.overtopShown = true;
         this.emitOvertopSplash(activeWestX, 1.2);
@@ -2169,10 +2176,10 @@ export class BaimenSetpiece {
         this.emitOvertopSplash(activeWestX, 0.85);
       }
     } else {
-      this.overtopCurtain.update(0, 25.0, 0);
+      this.overtopCurtain.update(0, 25.0, 0, towerLightK);
     }
 
-    // 4) Multi-front chasing & converging flood waves + slab washout + drifting bricks
+    // 4) Continuous smooth-normal fluid flood waves + slab washout + drifting bricks
     if (!this.slabsStarted && t >= 1.65) this.beginWaveSlabHeave();
     const wp = this.evalFloodWaveParams(t, hr);
     this.floodWave.update(Math.max(dt, 0.016), {
@@ -2189,6 +2196,7 @@ export class BaimenSetpiece {
       chaseFronts: wp.chaseFronts,
       chaseBounds: wp.chaseBounds,
       flankStream: wp.flankStream,
+      towerLightK,
     });
     this.updateFlotsam(Math.max(dt, 0.016), wp.chaseFronts[0]?.x ?? wp.frontX, wp.opacity, wp.splitOpen, 1.45);
 
@@ -2302,6 +2310,7 @@ export class BaimenSetpiece {
         CINE_LENS.reset();
         worldCamera.up.set(0, 1, 0);
         this.overtopCurtain.group.visible = false;
+        this.waterArch.group.visible = false;
         this.floodWave.group.visible = false;
         this.flotsamBatch.mesh.visible = false;
         this.chaseHazardBatch.mesh.visible = false;
@@ -2522,6 +2531,7 @@ export class BaimenSetpiece {
     worldCamera.up.set(0, 1, 0);
     this.qte?.dispose();
     this.overtopCurtain.dispose();
+    this.waterArch.dispose();
     this.floodWave.dispose();
     this.waterSplash.dispose();
     this.iceFx.dispose();
