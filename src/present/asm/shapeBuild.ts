@@ -14,7 +14,7 @@ import { createWaterMesh, createMergedWaterMesh } from '../look/water';
 import { ridgeTrench, ridgeEarthPier, ridgePostBuild, ridgePlatform, ridgeRamp } from './hanmo/hj_ridge_set';
 import { millCanalAndCulvert, millHeadracePit, millPostBuild } from './hanmo/hj_mill_set';
 import { buildIndoorShell } from './indoorShell';
-import { buildGranaryNorthLadders } from './hanmo/hj_granary_set';
+import { buildGranaryNorthLadders, buildGrainPit } from './hanmo/hj_granary_set';
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -322,6 +322,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
     } else if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
     else if (sp.fixed?.id === 'hj_ridge' && p.kind === 'ditch') ridgeTrench(c, box, p, sp);
     else if (sp.fixed?.id === 'hj_mill' && p.kind === 'water') millHeadracePit(c, box, p, sp);
+    else if (p.kind === 'grain') buildGrainPit(c, p);
     else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits, poisonPits, poisonSurfRects);
   }
   if (poisonSurfRects.length) {

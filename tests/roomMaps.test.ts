@@ -122,7 +122,7 @@ describe('drawn rooms', () => {
     it(`${m.name} (${m.id}): the map is sound`, () => {
       const W = m.rows[0].length;
       for (const r of m.rows) expect(r.length).toBe(W);
-      for (const r of m.rows) for (const ch of r) expect('#.~=-wDG?XSEBCo0jt!brRWP$^/+:am,uH').toContain(ch);
+      for (const r of m.rows) for (const ch of r) expect('#.~=-wDG?XSEBCo0jt!brRWP$^/+:am,uHL').toContain(ch);
       expect(m.rows.join('').split('S').length - 1).toBe(1);
       mapStage(m);
       expect(PLAY.x1 - PLAY.x0).toBeCloseTo(W * MAP_CELL, 2); expect(PLAY.z1 - PLAY.z0).toBeCloseTo(m.rows.length * MAP_CELL, 2);
@@ -432,7 +432,7 @@ describe('drawn rooms', () => {
     expect(prize.gem.visible).toBe(true);
     g.dispose();
     // Verify per-visit random treasure roll varies spawn presence, couples puzzle mechanisms to rewards, and rolls both gold and mythic tiers
-    const m = MAP_BY_ID.hj_granary; mapStage(m);
+    const m = MAP_BY_ID.crossroads; mapStage(m);
     const sp = mapShape(m);
     let empties = 0, golds = 0, mythics = 0, zeroRew = 0;
     for (let roll = 1; roll <= 40; roll++) {
@@ -655,44 +655,27 @@ describe('drawn rooms', () => {
       const sp = mapShape(m);
       expect(sp.fixed?.indoor, `${m.id} without indoor must keep FixedPlan.indoor undefined`).toBeUndefined();
     }
-    // Verify indoor conversion with hj_granary 15x14 dimensions and vent specs
-    const sample = {
-      ...MAP_BY_ID['hj_granary'],
-      pit: 'ditch' as const,
-      indoor: { look: 'granary', vents: [[5.72, 6.99], [6.94, 6.99], [8.17, 6.99], [9.39, 6.99]] as Array<[number, number]> },
-      rows: [
-        '###......E..###',
-        '#.............#',
-        '#.............#',
-        '#.............#',
-        'E.............#',
-        '#....~~~~~....#',
-        '#....~~~~~....#',
-        '#....~~~~~....#',
-        '#....~~~~~....#',
-        '#.............#',
-        '#.............#',
-        '#.............#',
-        '##.....S.....##',
-        '###.........###',
-      ],
-    };
-    mapStage(sample);
-    const sp = mapShape(sample);
+    const gm = MAP_BY_ID['hj_granary'];
+    mapStage(gm);
+    const sp = mapShape(gm);
     const ind = sp.fixed?.indoor;
     expect(ind).toBeDefined();
     expect(ind!.eaves).toBe(3.5);
     expect(ind!.ridge).toBe(7.5);
     expect(ind!.ridgeAxis).toBe('x');
     expect(ind!.vents).toHaveLength(4);
-    const pit = sp.pits[0];
+    expect(ind!.lamps).toHaveLength(4);
+    const pit = sp.pits.find(p => p.kind === 'grain');
     expect(pit).toBeDefined();
     for (const v of ind!.vents) {
-      expect(v.patch[0]).toBeGreaterThan(pit.x0);
-      expect(v.patch[0]).toBeLessThan(pit.x1);
-      expect(v.patch[1]).toBeGreaterThan(pit.z0);
-      expect(v.patch[1]).toBeLessThan(pit.z1);
+      expect(v.patch[0]).toBeGreaterThan(pit!.x0);
+      expect(v.patch[0]).toBeLessThan(pit!.x1);
+      expect(v.patch[1]).toBeGreaterThan(pit!.z0);
+      expect(v.patch[1]).toBeLessThan(pit!.z1);
       expect(v.z0).toBeLessThan(v.patch[1]);
     }
+    // North doorway has moon: true; south & west doorways have moon: false
+    expect(ind!.openings.some(o => o.side === 'north' && o.moon)).toBe(true);
+    expect(ind!.openings.filter(o => o.side !== 'north').every(o => !o.moon)).toBe(true);
   });
 });

@@ -79,14 +79,16 @@ export function buildGranaryFloorAndYard(c: Ctx, sp: ShapePlan, plan: ArenaPlan)
   const ox0 = ix0 - WALL_T, ox1 = ix1 + WALL_T;
   const oz0 = iz0 - WALL_T, oz1 = iz1 + WALL_T;
 
-  // 1) 墙外夯土院地（东西各 ≥ 12 m、北面 ≥ 11 m 接月光、南面 ≥ 14 m 到画面底）
-  const yX0 = ox0 - 180, yX1 = ox1 + 180;
-  const yZ0 = oz0 - 165, yZ1 = oz1 + 210;
+  // 1) 墙外夯土院地（东西各 ≥ 18 m、北面 ≥ 16 m 接月光、南面 ≥ 18 m 到画面底，任何镜头不露底板）
+  const yX0 = ox0 - 260, yX1 = ox1 + 260;
+  const yZ0 = oz0 - 230, yZ1 = oz1 + 260;
   w.box(yX0, -1, yZ0, yX1, -1, yZ1, HV.loess);
-  // 大块夯土地面色带（横平竖直，无碎点）
-  for (let z = yZ0; z <= yZ1; z += 42) {
-    w.box(yX0, -1, z, yX1, -1, Math.min(yZ1, z + 18), HV.loessD);
-  }
+  // 宽大柔和的院地夯土分区（非等距条纹，杜绝斑马感）
+  w.box(yX0, -1, yZ0, ox0 - 50, -1, oz0 + 40, HV.loessD);
+  w.box(ox1 + 56, -1, oz0 - 30, yX1, -1, oz1 - 60, HV.loessD);
+  w.box(yX0, -1, oz1 + 90, ox0 + 80, -1, yZ1, HV.loessD);
+  w.box(ox1 - 70, -1, oz1 + 110, yX1, -1, yZ1, HV.loessD);
+  w.box(ox0 - 40, -1, yZ0, ox1 + 60, -1, oz0 - 95, HV.loessD);
   // 院中宽夯土车道与车辙（南门向外、北门向北、西门向西）
   const entX = M(sp.enter[0]);
   w.box(entX - 30, -1, oz1 + 1, entX + 30, -1, yZ1, HV.track);

@@ -49,7 +49,7 @@ export const GRANARY_SHELL_PAL: IndoorShellPalette = {
   woodL: HV.woodL,
   post: HV.post,
   beamEnd: 0x241a13,
-  beamEndCore: 0x3a2a1e,
+  beamEndCore: 0x5c422c,
   tile: PL.tile,
   tileD: PL.tileD,
   tileL: PL.tileL,
@@ -384,12 +384,14 @@ function buildRoofRow(
   const inVentRim = (x: number, z: number) =>
     ventsV.some(
       v =>
-        x >= v.x0 - 2 &&
-        x <= v.x1 + 2 &&
-        z >= v.z0 - 2 &&
-        z <= v.z1 + 2 &&
+        x >= v.x0 - 1 &&
+        x <= v.x1 + 1 &&
+        z >= v.z0 - 1 &&
+        z <= v.z1 + 1 &&
         !(x >= v.x0 && x <= v.x1 && z >= v.z0 && z <= v.z1),
     );
+  const nearVent = (x: number, z: number) =>
+    ventsV.some(v => x >= v.x0 - 2 && x <= v.x1 + 2 && z >= v.z0 - 4 && z <= v.z1 + 4);
 
   // 1) 瓦面、望板、椽子、檩条
   for (let z = prof.zOuter0; z <= prof.zOuter1; z++) {
@@ -406,9 +408,9 @@ function buildRoofRow(
       if (inVent(x, z)) continue;
 
       if (inVentRim(x, z)) {
-        // 气窗四边木框（比屋面高出 2 格、向下包住望板厚度）
-        rw.box(x, botY - 1, z, x, topY + 2, z, pal.woodD);
-        rw.set(x, topY + 2, z, pal.woodL);
+        // 气窗四边紧贴木框（齐平屋面厚，不往下垂挡低机位视线）
+        rw.box(x, botY, z, x, topY, z, pal.woodL);
+        rw.set(x, topY + 1, z, pal.woodD);
         continue;
       }
 
@@ -425,14 +427,14 @@ function buildRoofRow(
         rw.box(x, topY - 1, z, x, topY, z, bodyCol);
       }
 
-      // 椽子（沿南北每 10 格一根，2 格宽、2 格深）
+      // 椽子（沿南北每 10 格一根，2 格宽、2 格深；气窗紧邻区停断避免挡住透光口）
       const raf = ((x - (ix0 - wallT)) % 10 + 10) % 10;
-      if (raf < 2 && z >= prof.zOuter0 + 2 && z <= prof.zOuter1 - 2) {
+      if (raf < 2 && z >= prof.zOuter0 + 2 && z <= prof.zOuter1 - 2 && !nearVent(x, z)) {
         rw.box(x, botY - 2, z, x, botY - 1, z, pal.wood);
       }
 
-      // 檩条（沿东西贯通整排，每隔两级一道，3 格高）
-      if (isPurlinZ) {
+      // 檩条（沿东西贯通整排，每隔两级一道，3 格高；气窗紧邻区停断）
+      if (isPurlinZ && !nearVent(x, z)) {
         rw.box(x, botY - 4, z, x, botY - 2, z, pal.post);
       }
     }

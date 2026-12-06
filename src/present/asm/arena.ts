@@ -10,11 +10,14 @@ import type { Layout, Rect } from './types';
 import { exitInfo, type ExitId } from './exits';
 import { FloorGrid, type ShapePlan } from './roomShape';
 import { buildShape } from './shapeBuild';
+import { coverGranaryDou, coverGranaryCabinet, coverGranaryWinnowBox, coverGranaryBarrow } from './hanmo/hj_granary_set';
 
 export type WallStyle = 'earth' | 'wattle' | 'brick' | 'rail' | 'stockade' | 'plaster' | 'palace' | 'sandbag';
 export type CoverKind = 'well' | 'mill' | 'cart' | 'berm' | 'stones' | 'ding' | 'stele' | 'trough' | 'bollard' | 'chains' | 'barrels' | 'rockery' | 'screen' | 'basin' | 'vaultChest'
   // 11-18 第二关「洛阳」(palace) / 第三关「下邳」(sandbag): drawn by their own arena_*.ts ('mooring' = 下邳's mooring stone; 'bollard' is 乌林's iron post)
-  | 'camel' | 'streetCamel' | 'bellrack' | 'charpile' | 'beast' | 'mintPress' | 'columnBase' | 'columnStub' | 'boat' | 'mooring' | 'bags' | 'raft';
+  | 'camel' | 'streetCamel' | 'bellrack' | 'charpile' | 'beast' | 'mintPress' | 'columnBase' | 'columnStub' | 'boat' | 'mooring' | 'bags' | 'raft'
+  // 12-06 回字粮仓（4D）室内不重样矮掩体
+  | 'granaryDou' | 'granaryCabinet' | 'granaryWinnow' | 'granaryBarrow';
 export type PropKind = 'pot' | 'crate' | 'hay' | 'oil' | 'pillar' | 'fence' | 'rack' | 'banner' | 'basket' | 'sack' | 'lamp'
   // 12-05 一闪切景 (act/breakables.ts): rows of tall slender things along the walls a drawn blade cuts clean through
   | 'bamboo' | 'plum' | 'stoneLamp' | 'flag' | 'snag';
@@ -61,7 +64,8 @@ export const styleOf = (locale: string): WallStyle => ARENA_LOOK[locale]?.style 
 const COVERS: Partial<Record<WallStyle, CoverKind[]>> = { earth: ['well', 'mill', 'cart', 'stones'], wattle: ['cart', 'trough', 'mill', 'stones'], brick: ['ding', 'stele', 'stones', 'well'],
   rail: ['bollard', 'chains', 'barrels'], stockade: ['barrels', 'chains', 'cart', 'stones'], plaster: ['rockery', 'screen', 'basin'] };
 const COVER_SIZE: Partial<Record<CoverKind, [number, number]>> = { well: [0.75, 0.75], mill: [0.8, 0.8], cart: [1.15, 0.65], berm: [1.15, 0.45], stones: [0.7, 0.6], ding: [0.6, 0.6], stele: [0.75, 0.4], trough: [1.0, 0.45],
-  bollard: [0.55, 0.55], chains: [0.9, 0.7], barrels: [0.85, 0.6], rockery: [0.9, 0.75], screen: [1.1, 0.3], basin: [0.7, 0.7], vaultChest: [0.95, 0.6] };
+  bollard: [0.55, 0.55], chains: [0.9, 0.7], barrels: [0.85, 0.6], rockery: [0.9, 0.75], screen: [1.1, 0.3], basin: [0.7, 0.7], vaultChest: [0.95, 0.6],
+  granaryDou: [0.63, 0.63], granaryCabinet: [0.84, 0.49], granaryWinnow: [0.70, 0.56], granaryBarrow: [0.98, 0.56] };
 /** wp/regB (第四关 · 锁江、第五关 · 许都雪): a place outside 地域一 registers the look of its battle floor here — the wall style, the
  *  cover, the small breakables and how many of the 黄巾 banners / lantern posts / oil jars / pillars it has (the banner is a yellow
  *  黄巾 one: the 曹军 and the 崔府 have none). Every place registered here is built on the 2x stage (bigStage) */
@@ -253,7 +257,8 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
   const kinds = look?.covers ?? coversOf(style), big = kinds.slice().sort((a, b) => sizeOf(b)[0] * sizeOf(b)[1] - sizeOf(a)[0] * sizeOf(a)[1])[0];
   const covers: Cover[] = fx.covers.map((c, i) => {
     const k = c.kind ?? (c.big ? big : kinds[i % kinds.length]);
-    const rot = k === 'streetCamel' || k === 'mintPress' || k === 'berm' || r(i + 1) < 0.5 ? 0 : 1, [a, b] = sizeOf(k);
+    const noRot = k === 'streetCamel' || k === 'mintPress' || k === 'berm' || k === 'granaryDou' || k === 'granaryCabinet' || k === 'granaryWinnow' || k === 'granaryBarrow';
+    const rot = noRot || r(i + 1) < 0.5 ? 0 : 1, [a, b] = sizeOf(k);
     return { kind: k, x: c.x, z: c.z, hx: rot ? b : a, hz: rot ? a : b, rot };
   });
   const props: ArenaPlan['props'] = [], R0 = PROP_R0;
@@ -285,46 +290,49 @@ function drawnPlan(layout: Layout, exits: ExitId[], seed: number, locale: string
   if (fx.id === 'fallen_hall') for (const p of props) if (p.kind === 'pillar') p.model = 'palaceColumn';
   for (const p of fx.props) if (p.kind === 'small') {
     const ridgeKindling = fx.id === 'hj_ridge' && p.z < -6 && p.x > 4;
-    const k: PropKind = ridgeKindling ? 'hay' : smalls[Math.floor(r(salt++) * smalls.length)]; put(k, p.x, p.z, undefined, true);
-    for (let i = 0, t = 0; i < 2 && t < 10; t++) { const a = r(salt++) * Math.PI * 2, d = 0.58 + r(salt++) * 0.45; if (put(ridgeKindling ? (i === 0 ? 'hay' : 'crate') : smalls[Math.floor(r(salt++) * smalls.length)], p.x + Math.cos(a) * d, p.z + Math.sin(a) * d)) i++; }
+    const isGranary = fx.indoor?.look === 'granary';
+    const k: PropKind = isGranary ? 'sack' : ridgeKindling ? 'hay' : smalls[Math.floor(r(salt++) * smalls.length)]; put(k, p.x, p.z, undefined, true);
+    for (let i = 0, t = 0; i < 2 && t < 10; t++) { const a = r(salt++) * Math.PI * 2, d = 0.58 + r(salt++) * 0.45; if (put(isGranary ? 'sack' : ridgeKindling ? (i === 0 ? 'hay' : 'crate') : smalls[Math.floor(r(salt++) * smalls.length)], p.x + Math.cos(a) * d, p.z + Math.sin(a) * d)) i++; }
   }
-  // 2) ordered wall-snapped dressing along wide courtyard walls (never blocking lanes, doors, or puzzles)
-  const anchors = wallAnchors(grid, shape.box).map(a => ({ a, o: r(salt++) })).sort((p, q) => p.o - q.o).map(q => q.a);
-  const usedStations: Array<[number, number]> = [];
-  const takeAnchor = (minGap: number, ok?: (a: WallAnchor) => boolean) => {
-    for (const a of anchors) {
-      if (ok && !ok(a)) continue;
-      if (clear.some(c => a.x > c.x0 - 0.6 && a.x < c.x1 + 0.6 && a.z > c.z0 - 0.6 && a.z < c.z1 + 0.6)) continue;
-      if (usedStations.some(([ux, uz]) => Math.hypot(ux - a.x, uz - a.z) < minGap)) continue;
-      usedStations.push([a.x, a.z]);
-      return a;
+  const wantBanners = !fx.indoor && (look?.banners != null ? look.banners > 0 : (ARENA_STYLES[style]?.banners ?? true));
+  if (!fx.indoor) {
+    // 2) ordered wall-snapped dressing along wide courtyard walls (never blocking lanes, doors, or puzzles)
+    const anchors = wallAnchors(grid, shape.box).map(a => ({ a, o: r(salt++) })).sort((p, q) => p.o - q.o).map(q => q.a);
+    const usedStations: Array<[number, number]> = [];
+    const takeAnchor = (minGap: number, ok?: (a: WallAnchor) => boolean) => {
+      for (const a of anchors) {
+        if (ok && !ok(a)) continue;
+        if (clear.some(c => a.x > c.x0 - 0.6 && a.x < c.x1 + 0.6 && a.z > c.z0 - 0.6 && a.z < c.z1 + 0.6)) continue;
+        if (usedStations.some(([ux, uz]) => Math.hypot(ux - a.x, uz - a.z) < minGap)) continue;
+        usedStations.push([a.x, a.z]);
+        return a;
+      }
+      return null;
+    };
+    const putWall = (a: WallAnchor, k: PropKind, tang = 0, rot?: 0 | 1) => {
+      const tx = a.along === 'x' ? 1 : 0, tz = a.along === 'z' ? 1 : 0;
+      const off = Math.max(0, R0[k] - 0.24);
+      return put(k, a.x + a.nx * off + tx * tang, a.z + a.nz * off + tz * tang, rot);
+    };
+    const nRacks = look?.racks ?? 2;
+    for (let i = 0; i < nRacks; i++) { const a = takeAnchor(4.6); if (a) putWall(a, 'rack', 0, a.along === 'z' ? 1 : 0); }
+    const nBan = wantBanners ? (look?.banners ?? 3) : 0;
+    for (let i = 0; i < nBan; i++) { const a = takeAnchor(4.8); if (a) putWall(a, 'banner', 0); }
+    const nLamp = (look?.lamps ?? 2) + (wantBanners ? 0 : 2);
+    for (let i = 0; i < nLamp; i++) { const a = takeAnchor(5.2); if (a) putWall(a, 'lamp', 0); }
+    // grouped wall-hugging prop clusters (kept purposeful & restrained so functional architecture dominates)
+    const nClusters = kind === 'calm' ? 1 : style === 'earth' || style === 'wattle' ? 3 : 2;
+    for (let i = 0; i < nClusters; i++) {
+      const a = takeAnchor(3.8); if (!a) break;
+      const lead = style === 'earth' || style === 'wattle' ? (i % 2 === 0 ? 'hay' : 'crate') : smalls[i % smalls.length];
+      const side = smalls[(i + 2) % smalls.length];
+      if (putWall(a, lead, 0)) {
+        putWall(a, lead === 'hay' ? 'hay' : side, 1.18);
+        putWall(a, side, -1.06);
+      }
     }
-    return null;
-  };
-  const putWall = (a: WallAnchor, k: PropKind, tang = 0, rot?: 0 | 1) => {
-    const tx = a.along === 'x' ? 1 : 0, tz = a.along === 'z' ? 1 : 0;
-    const off = Math.max(0, R0[k] - 0.24);
-    return put(k, a.x + a.nx * off + tx * tang, a.z + a.nz * off + tz * tang, rot);
-  };
-  const nRacks = look?.racks ?? 2;
-  for (let i = 0; i < nRacks; i++) { const a = takeAnchor(4.6); if (a) putWall(a, 'rack', 0, a.along === 'z' ? 1 : 0); }
-  const wantBanners = look?.banners != null ? look.banners > 0 : (ARENA_STYLES[style]?.banners ?? true);
-  const nBan = wantBanners ? (look?.banners ?? 3) : 0;
-  for (let i = 0; i < nBan; i++) { const a = takeAnchor(4.8); if (a) putWall(a, 'banner', 0); }
-  const nLamp = (look?.lamps ?? 2) + (wantBanners ? 0 : 2);
-  for (let i = 0; i < nLamp; i++) { const a = takeAnchor(5.2); if (a) putWall(a, 'lamp', 0); }
-  // grouped wall-hugging prop clusters (kept purposeful & restrained so functional architecture dominates)
-  const nClusters = kind === 'calm' ? 1 : style === 'earth' || style === 'wattle' ? 3 : 2;
-  for (let i = 0; i < nClusters; i++) {
-    const a = takeAnchor(3.8); if (!a) break;
-    const lead = style === 'earth' || style === 'wattle' ? (i % 2 === 0 ? 'hay' : 'crate') : smalls[i % smalls.length];
-    const side = smalls[(i + 2) % smalls.length];
-    if (putWall(a, lead, 0)) {
-      putWall(a, lead === 'hay' ? 'hay' : side, 1.18);
-      putWall(a, side, -1.06);
-    }
+    cutRows(locale, kind, takeAnchor, putWall, shape.box.z1 - 5.2, props);
   }
-  if (!fx.indoor) cutRows(locale, kind, takeAnchor, putWall, shape.box.z1 - 5.2, props);
   return { style, gates, covers, props, wall: { ...WALL, gap: 0 }, banners: wantBanners, shape };
 }
 
@@ -678,6 +686,10 @@ function cover(box: B, cv: Cover, r: (k: number) => number) {
       bx(-9, 10, -1, 9, 11, 1, PAL.woodD); bx(-1, 7, -1, 1, 24, 1, PAL.woodD); bx(-1, 24, -1, 9, 25, 1, PAL.wood);
       break;
     }
+    case 'granaryDou': coverGranaryDou(bx); break;
+    case 'granaryCabinet': coverGranaryCabinet(bx); break;
+    case 'granaryWinnow': coverGranaryWinnowBox(bx); break;
+    case 'granaryBarrow': coverGranaryBarrow(bx); break;
     case 'berm': {   // 夯土矮垒（2D 麦坡断壕北岸）：2.2 m 宽、0.9 m 高夯土垒，朝壕（+z）一面插三根短木桩
       const E = PAL.earth;
       bx(-17, 0, -6, 17, 2, 6, E.foot);

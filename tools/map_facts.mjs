@@ -12,7 +12,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const MAPS_PATH = resolve(ROOT, 'src/present/asm/roomMaps.ts');
 
-const MARK_ORDER = ['^', '+', '/', ':', '?', 'X', '!', 'b', 'P', 'W', 'r', 'R', '$', '-', 'w', 'u', 'H', 'D', 'G', 'a', 'm'];
+const MARK_ORDER = ['^', '+', '/', ':', '?', 'X', '!', 'b', 'P', 'W', 'r', 'R', '$', '-', 'w', 'u', 'H', 'D', 'G', 'L', 'a', 'm'];
 const PIT_CHARS = new Set(['~', '=', '-', ':', 'w', 'R', 'u', 'H']);
 
 export function loadMaps(src = readFileSync(MAPS_PATH, 'utf8')) {

@@ -217,4 +217,25 @@ describe('room shapes', () => {
       }
     }
   });
+
+  it('supports grain pit kind and walkable timber rim bumps on hj_granary', () => {
+    const m = MAP_BY_ID['hj_granary'];
+    mapStage(m);
+    const sp = mapShape(m);
+    const g = new FloorGrid(sp);
+    const gp = sp.pits.find(p => p.kind === 'grain')!;
+    expect(gp).toBeDefined();
+    const cx = (gp.x0 + gp.x1) * 0.5, cz = (gp.z0 + gp.z1) * 0.5;
+    expect(g.at(cx, cz)).toBe(PIT);
+    expect(g.pitAt(cx, cz)).toBe('grain');
+    // Pit rim bump raises groundAt slightly (~0.21 m) while remaining walkable FLOOR
+    expect(g.at(cx, gp.z1 + 0.10)).toBe(FLOOR);
+    expect(g.groundAt(cx, gp.z1 + 0.10)).toBeCloseTo(0.21, 2);
+    // Floor away from rim stays at y = 0
+    expect(g.groundAt(sp.enter[0], sp.enter[1])).toBe(0);
+    // setPit('grain') round-trips cleanly
+    const rect = { x0: sp.enter[0] - 0.5, x1: sp.enter[0] + 0.5, z0: sp.enter[1] - 0.5, z1: sp.enter[1] + 0.5 };
+    g.setPit(rect, 'grain');
+    expect(g.pitAt(sp.enter[0], sp.enter[1])).toBe('grain');
+  });
 });

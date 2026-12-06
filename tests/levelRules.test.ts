@@ -9,7 +9,6 @@ const LEGACY_R5 = new Set<string>([
   'courtyards',
   'threshing',
   'hj_alley',
-  'hj_granary',
   'hj_market',
   'pro_bridge',
   'hj_broken_bridge',
@@ -103,10 +102,11 @@ describe('levelRules (R5 / R6 / R7)', () => {
     // R5: interior wall with walkable south fails; wall running to south edge passes
     expect(checkR5(['.....', '..#..', '.....']).pass).toBe(false);
     expect(checkR5(['.....', '..#..', '..#..']).pass).toBe(true);
-    // R6: interior water pond fails; water touching border passes; molten interior passes
+    // R6: interior water pond fails; water touching border passes; molten & grain interior pass
     expect(checkR6(['.....', '.~~~.', '.....'], 'water').pass).toBe(false);
     expect(checkR6(['.....', '~~~~.', '.....'], 'water').pass).toBe(true);
     expect(checkR6(['.....', '.~~~.', '.....'], 'molten').pass).toBe(true);
+    expect(checkR6(['.....', '.~~~.', '.....'], 'grain').pass).toBe(true);
     // R7: >=4 mirrored covers fail; <4 or asymmetric pass
     expect(checkR7(['.o.o.', '.j.j.']).pass).toBe(false);
     expect(checkR7(['.o...', '..j..', '...o.', '.t...']).pass).toBe(true);

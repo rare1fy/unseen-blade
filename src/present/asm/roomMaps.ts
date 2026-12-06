@@ -11,7 +11,7 @@
 //   `~` 坑（水 / 沟，打下去会死，腾空可跃过窄渠）  `=` 桥  `-` 吊桥（斩断对岸/高处绳桩 `r` 放桥）  `w` 泡在水下的路（开闸前是坑）  `u` 干渠（平时能走，开闸放水时为坑）  `H` 涵桥（永远能走，水从桥下涵洞过）  `,` 可塌陷地砖（一阶段可走，底面已挖坑，转阶段由积木件逐排陷落）
 //   `D` 门（这一块打完开）  `G` 机关门（铜铃 / 全压板开）  `?` 空心暗墙（听风敲三下塌）  `X` 木栅（火油坛滑踢或远射引爆）
 //   `S` 起点  `E` 出口（在图的外沿上）  `B` 头目站位  `o` 掩体  `0` 大掩体  `j` 可破坏小件  `t` 会倒的立柱  `!` 火油坛
-//   `b` 铜铃  `r` 绳桩  `R` 壕心拴绳桩（坑格不可站，断其绳亦落最近吊桥）  `W` 闸轮  `P` 压板  `$` 奖励  `C` 小院摊位中心
+//   `b` 铜铃  `r` 绳桩  `R` 壕心拴绳桩（坑格不可站，断其绳亦落最近吊桥）  `W` 闸轮  `P` 压板  `$` 奖励  `C` 小院摊位中心  `L` 室内吊灯（脚下可走）
 import { PLAY, GRID, setStage } from '../scenes/props';
 import type { Rect, TimeId, WeatherId } from './types';
 import { LOW_PLAT_H, PLAT_H, type BumpRect, type EncounterDef, type EstablishKnot, type FixedPlan, type IndoorDef, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
@@ -193,23 +193,26 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // hj_granary（回字粮仓）| 15×14 | 1段 | 坑:无 | ?×1 P×2 $×2 G×1 | 出口:北/西/东
-    id: 'hj_granary', name: '回字粮仓', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4453, time: 'night', weather: 'clear',
-    coverKinds: ['well', 'cart'],
+    // hj_granary（回字粮仓）| 15×14 | 1段 | 坑:grain | L×4 a×2 m×4 | 出口:北/西
+    id: 'hj_granary', name: '回字粮仓', locale: 'hj_village', kind: 'fight', stages: 1, seed: 4453, time: 'night', weather: 'clear', pit: 'grain',
+    indoor: { look: 'granary', vents: [[5.72, 6.99], [6.94, 6.99], [8.17, 6.99], [9.39, 6.99]] },
+    coverKinds: ['granaryDou', 'granaryCabinet', 'granaryWinnow', 'granaryBarrow'],
+    play: '把灯打灭，在黑里打：屋里只有窖口四角的四盏灯，灭一盏黑一角；黑里的敌人看不见她、出手慢、冲锋会踩进粮窖，她照常听声出刀',
+    encounter: { needRanged: { n: 2, kind: 'hj_archer' }, from: ['back', 'left'], rush: true, reveal: [7, 9] },
     rows: [
-      '###...E....####',
-      '###........####',
-      '##..o...j...###',
-      'E.............E',
-      '####..###.P.###',
-      '#.$?..###..####',
-      '####..###..G.$#',
-      '###j..###..####',
-      '##........P..##',
-      '...o......t....',
-      '...............',
-      '###..j...j..###',
-      '###....S....###',
+      '###......E..###',
+      '#..a.......a..#',
+      '#..j..o....j..#',
+      '#.............#',
+      'E...L.....L...#',
+      '#....~~~~~....#',
+      '#.m..~~~~~..o.#',
+      '#....~~~~~.m..#',
+      '#..j.~~~~~..j.#',
+      '#...L.m.m.L...#',
+      '#.............#',
+      '#..o.......j..#',
+      '##.....S.....##',
       '###.........###',
     ],
   },
@@ -1731,8 +1734,8 @@ export function mapStage(m: RoomMap): { x: number; z: number } {
 }
 
 // ---------------------------------------------------------------- map → plan
-const FLOORISH = '.^+/:SEBCo0jt!brWP$am,uH';
-const LOW_FLOOR = '.SEBC=:-w,uH';
+const FLOORISH = '.^+/:SEBCo0jt!brWP$am,uHL';
+const LOW_FLOOR = '.SEBC=:-w,uHL';
 /** Merge adjacent side-by-side stair cells sharing the same climb direction & elevation span into broad grand staircases. */
 function mergeRamps(raw: RampRect[]): RampRect[] {
   const out: RampRect[] = [];
@@ -1881,6 +1884,7 @@ export function mapShape(m: RoomMap): ShapePlan {
       case 'W': fixed.marks.push({ kind: 'wheel', x, z }); break;
       case 'P': fixed.marks.push({ kind: 'plate', x, z }); break;
       case '$': fixed.marks.push({ kind: 'reward', x, z }); break;
+      case 'L': fixed.marks.push({ kind: 'lamp', x, z }); break;
       case 'a': (fixed.posts ??= []).push({ kind: 'ranged', x, z }); break;
       case 'm': (fixed.posts ??= []).push({ kind: 'melee', x, z }); break;
     }
@@ -1894,7 +1898,8 @@ export function mapShape(m: RoomMap): ShapePlan {
   }
   if (m.establish?.length) fixed.establish = m.establish;
   if (m.indoor) {
-    fixed.indoor = buildIndoorPlan(m.indoor, box, MAP_CELL, enter, fixed.exits, [], m.pit);
+    const lampMarks = fixed.marks.filter(mk => mk.kind === 'lamp');
+    fixed.indoor = buildIndoorPlan(m.indoor, box, MAP_CELL, enter, fixed.exits, lampMarks, m.pit);
   }
   const bumps: BumpRect[] = [];
   if (canals.length || culverts.length) {
@@ -1912,6 +1917,19 @@ export function mapShape(m: RoomMap): ShapePlan {
   const ramps = mergeRamps(rawRamps);
   // the pits under bridges, drop-bridges and stepping stones first, then collapsible floor pits (so sp.pits[0] stays open molten/water)
   const pits = [...R('~=-:R').map(q => ({ ...q, kind: pitK })), ...R('w').map(q => ({ ...q, kind: 'flood' as const })), ...collapsible];
+  if (pitK === 'grain') {
+    const RIM_W = 3 * 0.07; // 0.21 m (3 scene voxels wide)
+    const RIM_H = 3 * 0.07; // 0.21 m (3 scene voxels high)
+    for (const q of pits) {
+      if (q.kind !== 'grain') continue;
+      bumps.push(
+        { x0: q.x0 - RIM_W, x1: q.x1 + RIM_W, z0: q.z0 - RIM_W, z1: q.z0, h: RIM_H },
+        { x0: q.x0 - RIM_W, x1: q.x1 + RIM_W, z0: q.z1, z1: q.z1 + RIM_W, h: RIM_H },
+        { x0: q.x0 - RIM_W, x1: q.x0, z0: q.z0, z1: q.z1, h: RIM_H },
+        { x0: q.x1, x1: q.x1 + RIM_W, z0: q.z0, z1: q.z1, h: RIM_H },
+      );
+    }
+  }
   return {
     id: 'map', k: { x: 0, z: 0 }, box, solid: R('#'), pits, bridges: R('='),
     ...(stones.length ? { stones } : {}),

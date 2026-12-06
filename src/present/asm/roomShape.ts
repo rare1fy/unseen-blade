@@ -190,8 +190,8 @@ export interface FixedPlan {
   exits: Array<{ side: 'left' | 'right' | 'back'; x: number; z: number }>;
   covers: Array<{ x: number; z: number; big: boolean; kind?: CoverKind }>;
   props: Array<{ kind: 'small' | 'pillar' | 'oil'; x: number; z: number }>;
-  /** the puzzle pieces standing on the floor (bell, rope post, trench pier rope post, sluice wheel, plate, reward) */
-  marks: Array<{ kind: 'bell' | 'rope' | 'pier_rope' | 'wheel' | 'plate' | 'reward'; x: number; z: number }>;
+  /** the puzzle pieces standing on the floor (bell, rope post, trench pier rope post, sluice wheel, plate, reward, indoor hanging lamp) */
+  marks: Array<{ kind: 'bell' | 'rope' | 'pier_rope' | 'wheel' | 'plate' | 'reward' | 'lamp'; x: number; z: number }>;
   /** authored encounter posts parsed from 'a' (ranged) and 'm' (melee) marks */
   posts?: Array<{ kind: 'ranged' | 'melee'; x: number; z: number }>;
   /** authored encounter plan in world coordinates (absent on legacy maps) */

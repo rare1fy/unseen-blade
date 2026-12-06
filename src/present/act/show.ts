@@ -5889,6 +5889,17 @@ export class ActShow {
         if (ok) { this.hud.on = false; shot('act', () => this.camPose(), { cut: true, speed: 8 }); }
         return { started: ok, id: sh.fixed.id, duration: this.establishShot.duration };
       },
+      /** 剖开层调试：__dh.cut('auto'|'show'|'hide') 切换模式，返回当前模式、参照点与每排分组信息 */
+      cut: (mode?: 'auto' | 'show' | 'hide') => {
+        if (mode) CUT.mode = mode;
+        const rows = (this.stage?.cutRows ?? []).map(g => ({
+          name: g.name,
+          row: g.userData.cutRow,
+          visible: g.visible,
+          box: g.userData.box ? { min: g.userData.box.min.toArray(), max: g.userData.box.max.toArray() } : null,
+        }));
+        return { mode: CUT.mode, focus: CUT.focus.toArray(), rows };
+      },
       shape: (id: ShapeId | null, locale = 'hj_village', seed?: number) => {
         this.startRun(); this.forceShape = id; this.locale = locale; if (this.plan) this.plan.locale = locale; if (seed != null) this.forceSeed = seed;
         this.room = 1; this.buildRoom(false); this.forceShape = null; this.forceSeed = null;
@@ -8996,8 +9007,8 @@ export class ActShow {
       dustBlocks(p.clone(), 4);
       return;
     }
-    // Deep water / poison mire / gully / molten pit splash -> mild non-lethal 8 HP penalty (never kills!) + crisp blink back to takeoff shore!
-    const splashY = pitKind === 'molten' ? COPPER_Y : (pitKind === 'water' || pitKind === 'poison') ? -0.52 : -1.1;
+    // Deep water / poison mire / gully / molten / grain pit splash -> mild non-lethal 8 HP penalty (never kills!) + crisp blink back to takeoff shore!
+    const splashY = pitKind === 'molten' ? COPPER_Y : pitKind === 'grain' ? -0.35 : (pitKind === 'water' || pitKind === 'poison') ? -0.52 : -1.1;
     const at = V3(p.x, splashY, p.z);
     if (pitKind === 'molten') {
       fxEmbers(at, 0xff7422, 16, { up: 1.8 }); fxFlare(at, 0xffaa44, 1.6, 0.35); cue('fire', 0.9);
@@ -9009,6 +9020,10 @@ export class ActShow {
       fxRing(at.clone().setY(splashY + 0.04), 0xd8e8f0, 1.35, { life: 0.5 } as never);
       fxSparks(at.clone().setY(splashY + 0.2), 0xe8f4ff, 20, 4.5, { grav: 14, life: 0.55 } as never);
       cue('splash', 0.95);
+    } else if (pitKind === 'grain') {
+      // 金黄谷壳体素小方块扬起（不许雾片）+ 沟的干响
+      fxChips(at.clone().setY(-0.2), [0xd4ad42, 0xe3c260, 0xb68f2c], 22, { speed: 2.6, up: 2.8, size: 0.09, glow: 0.15 });
+      cue('dropFar', 0.9);
     } else {
       fxSmoke(at, 0x8a7a62, 8, { r: 0.6, spd: 1.3, up: 1.0, s: 0.4, life: 0.75, alpha: 0.6 });
       cue('dropFar', 0.9);
@@ -9020,7 +9035,7 @@ export class ActShow {
       if (loss > 0) {
         h.hp -= loss;
         this.hud.flask.hit(loss, { hp: h.hp, maxHp: h.maxHp });
-        h.a.tint(pitKind === 'molten' ? 0xff7a2a : pitKind === 'poison' ? 0x52e884 : 0x9ac8e8, 0.65);
+        h.a.tint(pitKind === 'molten' ? 0xff7a2a : pitKind === 'poison' ? 0x52e884 : pitKind === 'grain' ? 0xe0be54 : 0x9ac8e8, 0.65);
       }
     }
     p.copy(this.heroSafePos);
@@ -12437,13 +12452,32 @@ export class ActShow {
       // in: the warning goes, it stops being a fighter, its cry; the kill is counted now (the room clears on the last one)
       dropTeles(f); f.attacking = false; f.lunge = null; f.airV = undefined; f.st = 'dead';
       const v = f.vel.clone().setY(0); if (v.lengthSq() < 0.5) v.setLength(1.2);
-      this.falling.push({ f, t: 0, vy: (kind === 'water' || kind === 'poison') ? -1.2 : 0.6, kind, v });
+      this.falling.push({ f, t: 0, vy: (kind === 'water' || kind === 'poison') ? -1.2 : kind === 'grain' ? -0.4 : 0.6, kind, v });
       cue('foeDeath', 1, voiceOf(f)); this.log.push(`pit ${kind} ${f.kind}`);
       cue((kind === 'water' || kind === 'poison') ? 'splash' : kind === 'molten' ? 'fire' : 'dropFar', 1);
       this.killFoe(f, f.pos.clone().sub(v));
     }
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const q = this.falling[i], f = q.f; q.t += dt;
+      if (q.kind === 'grain') {
+        // 粮窖陷落：人约 0.6 秒往下沉进粟米面直至没顶，一圈金黄体素谷壳方块扬起（不许雾片）
+        q.v.multiplyScalar(Math.exp(-dt * 6));
+        f.pos.addScaledVector(q.v, dt);
+        const kSink = Math.min(1, q.t / 0.62);
+        f.pos.y = -0.25 - kSink * 2.05;
+        f.a.body.rotation.x = Math.min(0.7, q.t * 1.4);
+        f.a.place(f.pos.clone(), f.yaw);
+        if (!f.a.root.userData.splashed) {
+          f.a.root.userData.splashed = true;
+          fxChips(V3(f.pos.x, -0.18, f.pos.z), [0xd4ad42, 0xe3c260, 0xb68f2c], 26, { speed: 2.8, up: 3.1, size: 0.095, glow: 0.15 });
+          shake(0.08 * TUNE.shake);
+        } else if (q.t > 0.2 && !f.a.root.userData.splashed2) {
+          f.a.root.userData.splashed2 = true;
+          fxChips(V3(f.pos.x, -0.22, f.pos.z), [0xe3c260, 0xd4ad42, 0xc8a43c], 16, { speed: 2.2, up: 2.4, size: 0.08, glow: 0.12 });
+        }
+        if (q.t >= 0.68) { f.a.dispose(); this.falling.splice(i, 1); }
+        continue;
+      }
       // the fall: it carries on over the pit a little, tips forward and drops — faster and faster
       q.v.multiplyScalar(Math.exp(-dt * 3)); f.pos.addScaledVector(q.v, dt); q.vy -= 22 * dt; f.pos.y += q.vy * dt;
       const tip = Math.min(1.5, q.t * 4.2); f.a.body.rotation.x = tip;

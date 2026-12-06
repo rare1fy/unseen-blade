@@ -26,6 +26,12 @@ export interface FoeClassInfo {
 export interface Wave0AssignOpts {
   /** Optional world [x, z] anchor: the melee post closest to this anchor is assigned to the strongest melee foe in wave 0. */
   priorityMeleeNear?: readonly [number, number];
+  /** Optional world [x, z] anchor: sort melee posts by distance to this anchor so key showcase posts fill first. */
+  sortMeleeNear?: readonly [number, number];
+  /** Optional per-post fixed facing yaw override (radians). */
+  postYaw?: (p: PostSpot) => number | undefined;
+  /** Optional per-post crouched idle flag (e.g. shoveling grain at pit edge). */
+  postCrouch?: (p: PostSpot) => boolean;
 }
 
 export type FoeClassifier = (rawKind: string) => FoeClassInfo;
@@ -45,6 +51,7 @@ export interface StagedSpawn {
   x: number;
   z: number;
   yaw: number;
+  crouch?: boolean;
   tether?: PostTether;
 }
 
@@ -232,6 +239,12 @@ export function assignWave0Posts(
   const orderedMeleeSlots = priorityPostSlot >= 0
     ? meleePosts.map((_, idx) => idx).filter(idx => idx !== priorityPostSlot)
     : meleePosts.map((_, idx) => idx);
+  if (opts?.sortMeleeNear) {
+    const [sx, sz] = opts.sortMeleeNear;
+    orderedMeleeSlots.sort((a, b) =>
+      Math.hypot(meleePosts[a].x - sx, meleePosts[a].z - sz) - Math.hypot(meleePosts[b].x - sx, meleePosts[b].z - sz),
+    );
+  }
 
   let rCursor = 0;
   let mCursor = 0;
@@ -279,7 +292,9 @@ export function assignWave0Posts(
       const baseYaw = Math.hypot(campCx - p.x, campCz - p.z) > 0.3
         ? Math.atan2(campCx - p.x, campCz - p.z)
         : Math.atan2(enterAt[0] - p.x, enterAt[1] - p.z);
-      const yaw = baseYaw + MELEE_YAW_OFFSETS[slotIdx % MELEE_YAW_OFFSETS.length];
+      const customYaw = opts?.postYaw?.(p);
+      const yaw = customYaw !== undefined ? customYaw : baseYaw + MELEE_YAW_OFFSETS[slotIdx % MELEE_YAW_OFFSETS.length];
+      const crouch = opts?.postCrouch?.(p) ?? false;
       staged.push({
         waveIndex: i,
         rawKind,
@@ -288,6 +303,7 @@ export function assignWave0Posts(
         x: p.x,
         z: p.z,
         yaw,
+        ...(crouch ? { crouch: true } : {}),
       });
     } else {
       overflow.push({ waveIndex: i, rawKind });

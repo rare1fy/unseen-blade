@@ -104,12 +104,23 @@ export function stageEncounterWave0(host: EncounterHost, opts?: { skipReveal?: b
   const hp = host.hero.pos;
   const fx = host.arena?.shape?.fixed;
   const wheelMark = fx?.canals?.length ? fx.marks.find(m => m.kind === 'wheel') : undefined;
+  const grainPit = host.arena?.shape?.pits.find(p => p.kind === 'grain');
+  const isPitShoveler = (p: { kind: 'ranged' | 'melee'; x: number; z: number }) =>
+    !!grainPit && p.kind === 'melee' && p.z > grainPit.z1 && p.z < grainPit.z1 + 2.5 && p.x >= grainPit.x0 - 0.5 && p.x <= grainPit.x1 + 0.5;
   const assign = assignWave0Posts(
     host.plan.waves[0],
     enc.plan,
     [hp.x, hp.z],
     classifyWaveKind,
-    wheelMark ? { priorityMeleeNear: [wheelMark.x, wheelMark.z] } : undefined,
+    wheelMark
+      ? { priorityMeleeNear: [wheelMark.x, wheelMark.z] }
+      : grainPit
+        ? {
+            sortMeleeNear: [(grainPit.x0 + grainPit.x1) * 0.5, grainPit.z1 + 1.0],
+            postYaw: p => (isPitShoveler(p) ? Math.PI : undefined),
+            postCrouch: p => isPitShoveler(p),
+          }
+        : undefined,
   );
   enc.overflowWave0 = assign.overflow;
   enc.postOccupants = [];
@@ -122,6 +133,11 @@ export function stageEncounterWave0(host: EncounterHost, opts?: { skipReveal?: b
     f.st = 'move'; f.t = 0; f.dur = 0; f.inv = 1.5; f.cd = R(0.45, 1.0);
     f.yaw = s.yaw; f.a.yaw = s.yaw; f.a.home.copy(f.pos); f.a.setRunning(false);
     f.mem.staged = true;
+    if (s.crouch) {
+      // 弯腰铲粮待机（复用现成身体前倾/下蹲姿态，不新增动作）
+      f.a.body.rotation.x = 0.30;
+      f.a.body.position.y = -0.10;
+    }
     if (s.tether) f.mem.post = { ...s.tether };
     host.foes.push(f);
     enc.postOccupants.push({ postIndex: s.postIndex, kind: s.postKind, x: s.x, z: s.z, rawKind: s.rawKind, uid: f.uid });
@@ -165,6 +181,8 @@ export function wakeEncounterWave0(host: EncounterHost) {
   for (const f of host.foes) {
     if (f.mem.staged) {
       f.mem.staged = false;
+      f.a.body.rotation.x = 0;
+      f.a.body.position.y = 0;
       f.st = 'move';
       f.inv = 0;
       f.cd = R(0.35, 0.9);
