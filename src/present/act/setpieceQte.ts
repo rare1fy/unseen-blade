@@ -296,6 +296,7 @@ export class SetpieceQteChain {
     this.timerKey = '';
     this.skipStep = -1;
     audio.slowBand(0);
+    audio.setSetpieceSlowRate(1);
   }
 
   /** Stop cleanly (room exit / dispose) without awarding or damaging. */
@@ -307,6 +308,8 @@ export class SetpieceQteChain {
     this.hpFlashT = 0;
     this.skipHoldT = 0;
     audio.slowBand(0);
+    audio.setSetpieceSlowRate(1);
+    audio.hum(0);
     this.hideOverlays();
   }
 
@@ -393,6 +396,7 @@ export class SetpieceQteChain {
       this.hitstopLeft = Math.max(0, this.hitstopLeft - rdt);
       this.slowK = 0;
       audio.slowBand(0);
+      audio.setSetpieceSlowRate(1);
       return { simDt: 0, skipped: false, slowK: 0 };
     }
 
@@ -400,6 +404,7 @@ export class SetpieceQteChain {
     if (!beat) {
       this.slowK = Math.max(0, this.slowK - rdt * 12);
       audio.slowBand(this.slowK);
+      audio.setSetpieceSlowRate(1 - 0.5 * this.slowK);
       return { simDt: rdt, skipped: false, slowK: this.slowK };
     }
 
@@ -460,6 +465,7 @@ export class SetpieceQteChain {
       this.winElapsed += rdt;
       this.slowK = Math.min(1, this.slowK + rdt * 16);
       audio.slowBand(this.slowK);
+      audio.setSetpieceSlowRate(1 - 0.5 * this.slowK);
 
       const bs = snap.b[beat.btn];
       let hitNow = false;
@@ -541,6 +547,7 @@ export class SetpieceQteChain {
         this.readyToRelease = false;
         this.slowK = 0;
         audio.slowBand(0);
+        audio.setSetpieceSlowRate(1);
         this.hitstopLeft = this.opts.hitstopDur;
         hitstop(this.opts.hitstopDur);
         const isClimax = kind === 'hold_release';
@@ -561,6 +568,7 @@ export class SetpieceQteChain {
         this.readyToRelease = false;
         this.slowK = 0;
         audio.slowBand(0);
+        audio.setSetpieceSlowRate(1);
         this.hpFlashT = 1.55;
         this.opts.onVibrate?.('light');
         this.opts.onMissDamage?.(this.opts.missDamage);
@@ -573,6 +581,7 @@ export class SetpieceQteChain {
 
     this.slowK = Math.max(0, this.slowK - rdt * 14);
     audio.slowBand(this.slowK);
+    audio.setSetpieceSlowRate(1 - 0.5 * this.slowK);
     return { simDt: rdt, skipped: false, slowK: this.slowK };
   }
 

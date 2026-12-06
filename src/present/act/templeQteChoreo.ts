@@ -13,6 +13,7 @@ import type { VolumetricCloudSystem } from '../look/volumetricClouds';
 import { registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 import { fxChips, fxRing, fxSmoke, fxSparks } from '../fx/fx';
 import { cue } from '../../audio/cues';
+import { audio } from '../../audio/audio';
 import { shake } from '../engine/clock';
 import { TUNE } from './tune';
 
@@ -265,6 +266,7 @@ export class TempleQteChoreo {
     this.heroAction = { kind: 'none' };
     this.bossStaggered = false;
     this.bossStaggerT = 0;
+    audio.hum(0);
   }
 
   private clearTeles() {
@@ -284,7 +286,7 @@ export class TempleQteChoreo {
   onBeat1Enter() {
     this.beat1HitPos.copy(this.getHeroPos());
     this.beat1State = 'approach';
-    cue('pillarFall', 0.8);
+    cue('spQteCue', 0.95);
   }
 
   onBeat1Hit(move: { x: number; y: number }) {
@@ -333,8 +335,8 @@ export class TempleQteChoreo {
     });
     this.spawnGhost(start.x, 0, start.z, yaw, 0.52, 0x9ef0ff, 0xffffff, 0.62, 1.05);
     fxRing(start.clone().setY(0.14), 0x8ae8ff, 3.2, { life: 0.45, width: 0.28, fill: 0.08 } as never);
-    cue('dash', 1.0);
-    cue('parry', 0.55);
+    cue('dash', 0.92);
+    cue('dodgeOk', 0.85);
 
     this.shatterRoofAt(start);
   }
@@ -351,7 +353,7 @@ export class TempleQteChoreo {
     this.roofSlab.visible = false;
     this.flashAndRetireTele(this.roofTele);
     this.roofTele = null;
-    cue('wallSlam', 1.0);
+    cue('spRoofCrash', 0.92);
     shake(0.38 * TUNE.shake);
     fxRing(at.clone().setY(0.16), 0xf0a058, 4.4, { life: 0.52, width: 0.34, fill: 0.08 } as never);
     fxSmoke(at.clone().setY(0.45), 0xb8a484, 14, { r: 2.8, spd: 3.4, up: 1.6, s: 0.85, life: 0.95 });
@@ -384,7 +386,8 @@ export class TempleQteChoreo {
   onBeat2Enter() {
     this.beat2BeamZ = this.getHeroPos().z;
     this.beat2State = 'approach';
-    cue('snowWind', 0.85);
+    cue('spQteCue', 0.95);
+    cue('spBeamSweep', 0.95, -0.78);
   }
 
   onBeat2Hit() {
@@ -408,8 +411,7 @@ export class TempleQteChoreo {
       steps: 24,
     });
     fxRing(base.clone().setY(0.16), 0x9cf8d2, 5.4, { life: 0.56, width: 0.42, fill: 0.10 } as never);
-    cue('jump', 1.0);
-    cue('swingSpin', 0.85);
+    cue('jump', 0.95);
   }
 
   onBeat2Miss() {
@@ -426,7 +428,7 @@ export class TempleQteChoreo {
     this.beat3State = 'hold_bolt';
     this.beat3BoltT = 0;
     this.volClouds.flashAt(this.beat3Target.x, 28, this.beat3Target.z - 8, 4.8, 42, 0.65);
-    cue('thunder', 0.85);
+    cue('spQteCue', 0.98);
   }
 
   onBeat3Hit() {
@@ -511,9 +513,8 @@ export class TempleQteChoreo {
 
     fxSparks(apex, 0xfff4c4, 28, 12.0, { life: 0.62 });
     fxRing(at.clone().setY(0.25), 0xffe488, 6.5, { life: 0.55, width: 0.45, fill: 0.08 } as never);
-    cue('parry', 1.0);
-    cue('swingHeavy', 1.0);
-    cue('thunder', 0.90);
+    cue('spBoltSplit', 1.0);
+    audio.playSetpiece('ub_sp_arc_zap_', { gain: 0.28, note: 'beat3_split_arc' });
     shake(0.42 * TUNE.shake);
   }
 
@@ -529,8 +530,7 @@ export class TempleQteChoreo {
       branches: 3,
       restrikes: 2,
       screenFlash: false,
-      sound: true,
-      soundDelay: 0.02,
+      sound: false,
       shakeAmt: 0.40,
       groundArcs: true,
       groundArcCount: 4,
@@ -538,6 +538,7 @@ export class TempleQteChoreo {
       conduct: false,
       lightIntensity: 22.0,
     });
+    cue('spThunderMid', 0.96, 1);
     this.triggerHurtRecoil(at, V3(-2.6, 0, 1.4));
   }
 
@@ -547,12 +548,13 @@ export class TempleQteChoreo {
     this.beat4State = 'prep';
     this.heroAction = { kind: 'charge', charge: 0, ready: false, at: this.beat4Target.clone() };
     this.volClouds.flashAt(-20.0, 42.0, -20.0, 4.6, 44.0, 0.65);
-    cue('sheathe', 0.80);
+    cue('sheathe', 0.72);
   }
 
   onBeat4HoldProgress(charge: number, ready: boolean) {
     if (this.beat4State === 'prep' || this.beat4State === 'hold_bolt') {
       this.heroAction = { kind: 'charge', charge, ready, at: this.beat4Target.clone() };
+      audio.hum(charge > 0.02 ? charge : 0, ready ? 1 : 0);
     }
   }
 
@@ -561,7 +563,8 @@ export class TempleQteChoreo {
     this.beat4State = 'hold_bolt';
     this.beat4BoltT = 0;
     this.volClouds.flashAt(-22.0, 46.0, -18.0, 5.8, 48.0, 0.65);
-    cue('thunder', 1.0);
+    cue('spQteCue', 1.0);
+    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.72, pickIdx: 0, tag: 'beat4_thunder', note: 'beat4_poised_bolt' });
   }
 
   onBeat4Hit() {
@@ -636,10 +639,10 @@ export class TempleQteChoreo {
     fxChips(V3(bp.x, 1.8, bp.z), [0xffe078, 0xffffff, 0xc8a4ff], 18, { speed: 9.0, up: 6.0, size: 0.24, glow: 1.0 });
     fxRing(V3(bp.x, 0.25, bp.z), 0xffe488, 7.5, { life: 0.65, width: 0.50, fill: 0.12 } as never);
 
-    cue('hitIai', 1.0);
-    cue('parry', 1.0);
-    cue('guardBreak', 1.0);
-    cue('boom', 0.90);
+    audio.hum(0);
+    // Sever Beat-4 thunder tail cleanly within 0.1s on the exact frame 一闪 cuts it!
+    audio.cutSetpieceTag('beat4_thunder', 0.10);
+    cue('spSlashGiant', 1.0);
     shake(0.55 * TUNE.shake);
   }
 
@@ -647,6 +650,8 @@ export class TempleQteChoreo {
     const at = this.beat4Target.clone();
     this.beat4State = 'resolved';
     this.beat4Hit = false;
+    audio.hum(0);
+    audio.cutSetpieceTag('beat4_thunder', 0.04);
     this.lightning.strike({
       from: V3(-26.0, 62.0, -12.0),
       to: V3(at.x, 0.2, at.z),
@@ -655,8 +660,7 @@ export class TempleQteChoreo {
       branches: 4,
       restrikes: 2,
       screenFlash: false,
-      sound: true,
-      soundDelay: 0.02,
+      sound: false,
       shakeAmt: 0.52,
       groundArcs: true,
       groundArcCount: 5,
@@ -664,6 +668,8 @@ export class TempleQteChoreo {
       conduct: false,
       lightIntensity: 26.0,
     });
+    // Beat-4 miss: second candidate of thunder_near (trimmed steep onset) + hurt
+    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.96, pickIdx: 1, note: 'beat4_miss_near2' });
     this.triggerHurtRecoil(at, V3(-3.0, 0, 1.8));
   }
 
@@ -851,8 +857,7 @@ export class TempleQteChoreo {
             col: 0xd4f8e8, topCol: 0xffffff,
           });
         }
-        cue('land', 1.0);
-        cue('boom', 0.65);
+        cue('land', 0.95);
         shake(0.30 * TUNE.shake);
       }
       if (u >= 1) this.heroAction = { kind: 'none' };

@@ -27,12 +27,61 @@ export type Cue =
   // act-122 剧情演出音效 (Stable Audio 3 medium): 对白木石轻点、藏刀阁百刃齐鸣、寒夜风雪、寒针轻啸、乱兵破门、刀劈青石
   | 'textTick' | 'bladeChorus' | 'snowWind' | 'needleZing' | 'warHorn' | 'stoneCarve'
   // act-214 低能量反馈音效: 气竭干鞘轻响 / 柳叶镖空匣轻叩
-  | 'drySheathe' | 'emptyQuiver';
+  | 'drySheathe' | 'emptyQuiver'
+  // setpiece audio (破庙高光桥段 18 种长音 / 循环声，走独立 setpiece 通道，不进战斗 0.05s / 12 声道限流)
+  | 'spThunderFar' | 'spThunderMid' | 'spThunderNear' | 'spArcZap'
+  | 'spRockTear' | 'spRumbleLoop' | 'spRoofCrash' | 'spBeamSweep'
+  | 'spWindRise' | 'spCloudIn' | 'spCloudOut' | 'spBrake'
+  | 'spFireseaLoop' | 'spHighWindLoop' | 'spBoltSplit' | 'spSlashGiant'
+  | 'spQteCue' | 'spRockDescend';
 
 type Handler = (name: Cue, intensity: number, extra?: number) => void;
 let handler: Handler | null = null;
 let muteDepth = 0;
-export const cueLog: Array<{ name: Cue; intensity: number }> = [];
+let timelineClock: (() => number) | null = null;
+let timelineEpochMs = 0;
+
+export interface SetpieceAudioEvent {
+  /** Shared setpiece timeline seconds when available (or elapsed real seconds since setpiece start). */
+  shiftT: number;
+  /** Real elapsed seconds since setpiece start (or page boot if outside setpiece). */
+  realT: number;
+  kind: 'oneshot' | 'loop_start' | 'loop_mod' | 'loop_stop' | 'cut_tag' | 'music' | 'voice' | 'cue' | 'hum' | 'slow_rate';
+  id: string;
+  sample?: string;
+  gain?: number;
+  rate?: number;
+  pan?: number;
+  panTo?: number;
+  panDur?: number;
+  fade?: number;
+  tag?: string;
+  note?: string;
+}
+
+export const cueLog: Array<{ name: Cue; intensity: number; t: number; shiftT?: number; extra?: number }> = [];
+export const setpieceAudioLog: SetpieceAudioEvent[] = [];
+
+export function bindSetpieceAudioClock(getShiftT: (() => number) | null, clearLog = false) {
+  timelineClock = getShiftT;
+  if (clearLog) {
+    setpieceAudioLog.length = 0;
+    timelineEpochMs = performance.now();
+  }
+}
+
+export function recordSetpieceAudio(ev: Omit<SetpieceAudioEvent, 'shiftT' | 'realT'> & { shiftT?: number }) {
+  const nowMs = performance.now();
+  const realT = timelineEpochMs > 0 ? (nowMs - timelineEpochMs) / 1000 : nowMs / 1000;
+  const shiftT = ev.shiftT ?? (timelineClock ? timelineClock() : realT);
+  if (setpieceAudioLog.length > 600) setpieceAudioLog.shift();
+  setpieceAudioLog.push({
+    ...ev,
+    shiftT: +shiftT.toFixed(3),
+    realT: +realT.toFixed(3),
+  });
+}
+
 export function setCueHandler(h: Handler) { handler = h; }
 /** Run a callback with all audio cues silenced (used by the looping 3D mini-world move preview in 招式谱). */
 export function withCueMuted<T>(fn: () => T): T {
@@ -41,7 +90,12 @@ export function withCueMuted<T>(fn: () => T): T {
 }
 export function cue(name: Cue, intensity = 1, extra?: number) {
   if (muteDepth > 0) return;
-  if (cueLog.length > 200) cueLog.shift();
-  cueLog.push({ name, intensity });
+  const nowS = performance.now() / 1000;
+  const shiftT = timelineClock ? +timelineClock().toFixed(3) : undefined;
+  if (cueLog.length > 300) cueLog.shift();
+  cueLog.push({ name, intensity, t: +nowS.toFixed(3), shiftT, extra });
+  if (timelineClock) {
+    recordSetpieceAudio({ kind: 'cue', id: name, gain: +intensity.toFixed(3), note: extra != null ? `extra=${extra}` : undefined });
+  }
   handler?.(name, intensity, extra);
 }

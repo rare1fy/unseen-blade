@@ -3,6 +3,7 @@
 // the script stays as it is; a line with no clip is simply silent. Clips are decoded the first time they are needed.
 import SCRIPT from '../present/act/scriptData.json';
 import { audio } from './audio';
+import { recordSetpieceAudio } from './cues';
 import { dh } from '../debug/dh';
 
 const FILES = import.meta.glob('../assets/voice/*/*.mp3', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
@@ -101,6 +102,9 @@ const EXTRA_VOICES: Array<[string, string, string]> = [
   ['jiangjin', 'arr_lz_0_field', '止步。囚车里出来的，你是谁。'],
   ['luzhao', 'arr_lz_1_field', '洛阳卢昭。借你的乱，砸开了铁锁。'],
   ['luzhao', 'arr_lz_2_field', '城门封了，借你嵩山破窑避避风头。我不白住。'],
+  // Temple ascent setpiece boss shouts (石雷 / chulei)
+  ['chulei', 'sp_temple_cangtian', '苍天已死'],
+  ['chulei', 'sp_temple_huangtian', '黄天当立'],
 ];
 for (const [who, lid, text] of EXTRA_VOICES) {
   const dir = who === 'sentry2' ? 'sentry' : who;
@@ -114,6 +118,12 @@ export function sayEventVoice(who: string, lid: string) {
   if (now - lastEventVoiceAt < 1400) return;
   const url = FILES[`../assets/voice/${who}/${lid}.mp3`];
   if (url) { lastEventVoiceAt = now; void audio.voiceLine(url); }
+}
+/** Play a scripted boss setpiece shout immediately (zero anti-overlap cooldown block, logged to setpieceAudioLog). */
+export function saySetpieceVoice(who: string, lid: string, gain = 1.0) {
+  const url = FILES[`../assets/voice/${who}/${lid}.mp3`];
+  recordSetpieceAudio({ kind: 'voice', id: `${who}/${lid}`, sample: `vo_${lid}`, gain });
+  if (url) void audio.voiceLine(url);
 }
 let packsWarmed = false;
 /** act-140 / act-201: silently pre-download WeChat voice subpackages ONE BY ONE in background so phones never hit a 3-subpackage memory/IO spike! */

@@ -18,7 +18,7 @@ import { scene as worldScene, camera as worldCamera, V3, onUpdate } from '../eng
 import { GRADE } from '../look/post';
 import { registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 import { shake } from '../engine/clock';
-import { cue } from '../../audio/cues';
+import { cue, type Cue } from '../../audio/cues';
 import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
 import { Blaze } from './title';
@@ -226,6 +226,12 @@ export interface LightningStrikeOpts {
   flashStrength?: number;
   /** Play distance-delayed thunder sound & shake (default true). */
   sound?: boolean;
+  /** Optional custom thunder cue name (defaults to 'thunder'). */
+  soundCue?: Cue;
+  /** Optional volume override for the delayed thunder cue (0..1). */
+  soundVol?: number;
+  /** Whether to layer a heavy 'boom' with thunder (defaults to thick >= 0.24). */
+  soundHeavy?: boolean;
   /** Override sound delay in seconds (otherwise computed from camera distance). */
   soundDelay?: number;
   /** Shake multiplier when thunder arrives (default 0.45). */
@@ -297,6 +303,7 @@ interface DelayedThunder {
   vol: number;
   shakeAmt: number;
   heavy: boolean;
+  soundCue: Cue;
 }
 
 interface CharSpot {
@@ -707,12 +714,13 @@ export class LightningSystem {
         // Close strikes (~12-18m) nearly immediate (0.04-0.12s); far strikes (60-95m) arrive 1.0-1.45s later!
         delay = Math.max(0.03, Math.min(1.45, (dist - 12) / 52));
       }
-      const vol = Math.max(0.28, Math.min(1.0, 1.05 - delay * 0.45));
+      const vol = o.soundVol ?? Math.max(0.28, Math.min(1.0, 1.05 - delay * 0.45));
       this.thunders.push({
         remain: delay,
         vol,
         shakeAmt: o.shakeAmt ?? (thick >= 0.24 ? 0.56 : 0.28),
-        heavy: thick >= 0.24,
+        heavy: o.soundHeavy ?? (thick >= 0.24),
+        soundCue: o.soundCue ?? 'thunder',
       });
     }
   }
@@ -871,7 +879,7 @@ export class LightningSystem {
       const th = this.thunders[i];
       th.remain -= safeDt;
       if (th.remain <= 0) {
-        cue('thunder', th.vol);
+        cue(th.soundCue, th.vol);
         if (th.heavy) cue('boom', th.vol * 0.72);
         shake(th.shakeAmt * TUNE.shake);
         this.thunders.splice(i, 1);
