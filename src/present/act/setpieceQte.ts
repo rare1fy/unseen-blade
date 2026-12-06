@@ -352,7 +352,7 @@ export class SetpieceQteChain {
     const beat = this.idx < this.beats.length ? this.beats[this.idx] : null;
     const prompted = !!(this.active && beat && (this.stage === 'prep' || this.stage === 'active'));
     const promptStart = beat ? (beat.prepAt ?? beat.at) : 9999;
-    const inLead = !!(this.active && beat && this.stage === 'idle' && this.lastTimelineT >= promptStart - 0.30);
+    const inLead = !!(this.active && beat && this.stage === 'idle' && this.lastTimelineT >= promptStart - 0.14);
     const barShow = prompted || inLead;
     return {
       active: this.active,

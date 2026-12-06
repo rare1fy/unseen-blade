@@ -470,7 +470,7 @@ export class ActHud {
     const e = this.wayK * this.wayK * (3 - 2 * this.wayK);
     const se = this.sqteK * this.sqteK * (3 - 2 * this.sqteK);
     const barEase = this.sqteBarK * this.sqteBarK * (3 - 2 * this.sqteBarK);
-    const sqSlideY = sqte ? (1 - barEase) * 118 * this.k : 0;
+    const sqSlideY = sqte ? (1 - barEase) * 164 * this.k : 0;
     const W = this.W, H = this.H;
     for (const n of Object.keys(this.btns) as BtnName[]) {
       const h = this.home[n], b = this.btns[n]; if (!h) continue;
@@ -601,20 +601,21 @@ export class ActHud {
     const sqte = !this.on && this.setpieceQte?.active ? this.setpieceQte : null;
     if (sqte) {
       const wantBar = sqte.barShow ? 1 : 0;
-      this.sqteBarK += (wantBar - this.sqteBarK) * Math.min(1, dt * 15);
-      if (Math.abs(wantBar - this.sqteBarK) < 0.008) this.sqteBarK = wantBar;
+      const rate = wantBar ? 18 : 34;
+      this.sqteBarK += (wantBar - this.sqteBarK) * Math.min(1, dt * rate);
+      if (Math.abs(wantBar - this.sqteBarK) < 0.015) this.sqteBarK = wantBar;
     } else {
       this.sqteBarK = 0;
     }
     const barEase = this.sqteBarK * this.sqteBarK * (3 - 2 * this.sqteBarK);
-    const sqteShowBtns = !!sqte && this.sqteBarK > 0.01;
+    const sqteShowBtns = !!sqte && this.sqteBarK > 0.14;
     const sqteTouchBtn = sqte?.leadBtn ?? this.sqteLastBtn;
     this.stick.root.visible = (this.on && wantTouch) || (sqteShowBtns && wantTouch && inp.stick.id !== null);
     this.dockRail.visible = (this.on || sqteShowBtns) && !wantTouch;
     if (this.dockRail.visible) {
       const dg = this.dockGeom, u = this.L.px(1, -12);
       const barLift = this.cinemaBarH > 0 ? this.cinemaBarH + 6 : 0;
-      const sqSlideY = sqte ? (1 - barEase) * 118 * this.k : 0;
+      const sqSlideY = sqte ? (1 - barEase) * 164 * this.k : 0;
       this.L.at(dg.x, dg.y - barLift + sqSlideY, -12, this.dockRail.position);
       this.dockRail.scale.set(dg.w * u, dg.h * u, dg.h * u);
     }

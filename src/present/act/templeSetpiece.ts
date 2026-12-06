@@ -46,6 +46,7 @@ import {
 import { TempleQteChoreo } from './templeQteChoreo';
 import {
   LightningSystem,
+  LightningRibbonBatch,
   setActiveLightning,
   BuoyantSparks,
   SmokePlumeField,
@@ -955,6 +956,7 @@ class AscentRushFX {
   readonly mesh = new THREE.Group();
   private batch: VoxelBoxBatch;
   private emberBatch: VoxelBoxBatch;
+  private rainBatch: LightningRibbonBatch;
   private items: RushItem[] = [];
 
   constructor() {
@@ -975,9 +977,15 @@ class AscentRushFX {
       toneMapped: false,
       renderOrder: 14,
     });
+    // Rain/wind streaks are airy translucent light-streaks (NOT thick opaque white voxel sticks!)
+    this.rainBatch = new LightningRibbonBatch(220, {
+      name: 'ascentRainStreaks',
+      opacity: 0.24,
+      renderOrder: 15,
+    });
     // Push emissive ember cores cleanly into HDR (>2.2) so out-of-focus flying sparks bloom into crisp polygonal bokeh gems!
     (this.emberBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(2.45, 1.72, 0.92);
-    this.mesh.add(this.batch.mesh, this.emberBatch.mesh);
+    this.mesh.add(this.batch.mesh, this.emberBatch.mesh, this.rainBatch.mesh);
   }
 
   spawn(kind: RushItem['kind'], at: THREE.Vector3, vy: number, sizeMul = 1.0, outDir?: THREE.Vector3, altDim = 0.0) {
@@ -1057,11 +1065,15 @@ class AscentRushFX {
     this.batch.commit();
     this.emberBatch.reset();
     this.emberBatch.commit();
+    this.rainBatch.reset();
+    this.rainBatch.commit();
   }
 
   update(dt: number) {
     this.batch.reset();
     this.emberBatch.reset();
+    this.rainBatch.reset();
+    const camPos = worldCamera.position;
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       it.age += dt;
@@ -1107,17 +1119,27 @@ class AscentRushFX {
         } else {
           this.emberBatch.push(it.x, it.y, it.z, sx, sy, sz, it.col, it.topCol, it.botCol);
         }
+      } else if (it.kind === 'rain') {
+        // Skip any rain streak too close to the camera lens so it never photobombs as a giant bar!
+        const dxC = it.x - camPos.x, dzC = it.z - camPos.z;
+        if (dxC * dxC + dzC * dzC < 26.0) continue;
+        const halfL = it.hy * scale * 0.92;
+        const w = 0.028 * scale;
+        const alpha = (1 - u) * 0.85;
+        this.rainBatch.pushSeg(it.x, it.y + halfL, it.z, it.x, it.y - halfL, it.z, w * 0.35, w, 0xa8c8e8, alpha);
       } else {
         this.batch.push(it.x, it.y, it.z, it.hx * scale, it.hy * scale, it.hz * scale, it.col, it.topCol, it.botCol);
       }
     }
     this.batch.commit();
     this.emberBatch.commit();
+    this.rainBatch.commit();
   }
 
   dispose() {
     this.batch.dispose();
     this.emberBatch.dispose();
+    this.rainBatch.dispose();
     this.items.length = 0;
   }
 }
@@ -2955,109 +2977,109 @@ export class TempleSetpiece {
         lens: { focusBox: hallAndActorsBox, aperture: 0.58, bgScale: 0.50, halation: 0.48, heatHaze: 0.24, letterbox: 1.0 },
       },
 
-      // ── 3. 第一拍 · 闪避 (2.60–4.20s): Hero front-3/4 low close-up; cracking roof chunks & sinking fire horizon behind her; camera gently pitches upward as terrace climbs!
+      // ── 3. 第一拍 · 闪避 (2.60–4.20s): Hero front-3/4 low close-up; cracking roof chunks & sinking fire horizon behind her; camera smoothly pitches upward as terrace climbs!
       {
         t: 2.60, cut: true,
-        base: () => clampIn(H().x + 2.85, 1.92, H().z + 4.95),
-        look: () => [H().x - 0.55, 1.12, H().z - 1.15],
+        base: () => clampIn(H().x + 2.85, 2.02, H().z + 4.95),
+        look: () => [H().x - 0.55, 1.05, H().z - 1.15],
         fov: 45.0,
         lens: { focusBox: beat1SubjectBox, aperture: 0.76, bgScale: 0.70, maxBlur: 14.5, nearBoost: 1.45, halation: 0.46, heatHaze: 0.18, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 2.75,
-        base: () => clampIn(H().x + 2.75, 1.84, H().z + 4.85),
-        look: () => [H().x - 0.45, 1.24, H().z - 1.05],
-        fov: 44.5,
+        base: () => clampIn(H().x + 2.75, 1.94, H().z + 4.85),
+        look: () => [H().x - 0.45, 1.16, H().z - 1.05],
+        fov: 45.0,
         lens: { focusBox: beat1SubjectBox, aperture: 0.76, bgScale: 0.70, halation: 0.48, letterbox: 1.0 },
       },
       {
         t: 3.18,
-        base: () => clampIn(H().x + 2.35, 1.66, H().z + 5.65),
+        base: () => clampIn(H().x + 2.35, 1.72, H().z + 5.65),
         look: () => [H().x - 0.35, 1.44, H().z - 1.15],
-        fov: 46.0,
+        fov: 45.0,
         lens: { focusBox: beat1SubjectBox, aperture: 0.72, bgScale: 0.68, halation: 0.48, speedBlur: 0.12, letterbox: 1.0 },
       },
       {
         t: 4.20,
         base: () => clampIn(H().x + 2.00, 1.54, H().z + 5.85),
         look: () => [H().x - 0.55, 1.66, H().z - 1.25],
-        fov: 46.0,
+        fov: 45.0,
         lens: { focusBox: beat1SubjectBox, aperture: 0.70, bgScale: 0.66, halation: 0.48, speedBlur: 0.16, letterbox: 1.0 },
       },
 
-      // ── 4. 上升 (4.20–5.20s): Hugs Hero inside the terrace rim (4.3–4.8m behind/beside her, y ~= 1.48m); platform lurches & she staggers half a step -> sweeps over her shoulder past the East cliff rim (falling rock & softly blurred warm fire glow below!) -> tilts back onto her & distant Shi Lei as horizon keeps sinking!
+      // ── 4. 上升 (4.20–5.20s): Hugs Hero inside the terrace rim (shifted slightly West so Hero stays cleanly left-of-center without eclipsing Shi Lei); sweeps past East cliff rim as horizon keeps sinking monotonically!
       {
         t: 4.20, cut: true,
-        base: () => clampIn(H().x - 1.35, 1.50, H().z + 4.35),
-        look: () => [H().x + 1.65, 1.72, H().z - 2.65],
+        base: () => clampIn(H().x - 1.85, 1.50, H().z + 4.45),
+        look: () => [H().x + 1.45, 1.72, H().z - 2.65],
         fov: 45.0,
         lens: { focusNear: 2.6, focusFar: 7.4, aperture: 0.84, bgScale: 0.82, maxBlur: 16.0, nearBoost: 1.40, halation: 0.48, heatHaze: 0.08, speedBlur: 0.16, speedCenterX: 0.42, speedCenterY: 0.44, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 4.62,
-        base: () => clampIn(H().x - 0.90, 1.46, H().z + 4.10),
-        look: () => [H().x + 3.45, 1.96, H().z - 4.10],
-        fov: 47.0,
+        base: () => clampIn(H().x - 1.55, 1.46, H().z + 4.35),
+        look: () => [H().x + 2.60, 2.06, H().z - 3.90],
+        fov: 45.0,
         lens: { focusNear: 2.5, focusFar: 7.0, aperture: 0.88, bgScale: 0.88, maxBlur: 17.0, halation: 0.50, speedBlur: 0.20, letterbox: 1.0 },
       },
       {
         t: 5.20,
-        base: () => clampIn(H().x + 0.85, 1.38, H().z + 4.55),
-        look: () => [H().x * 0.45 + B().x * 0.55, 2.18, H().z * 0.45 + B().z * 0.55],
-        fov: 44.5,
+        base: () => clampIn(H().x - 0.90, 1.38, H().z + 4.65),
+        look: () => [H().x * 0.45 + B().x * 0.55, 2.38, H().z * 0.45 + B().z * 0.55],
+        fov: 45.0,
         lens: { focusBox: actorsDuoBox, aperture: 0.72, bgScale: 0.65, speedBlur: 0.14, letterbox: 1.0 },
       },
 
-      // ── 5. 第二拍 · 跳 (5.20–6.55s): Floor-hugging South-East-Side close-up showing Hero in crisp front-side 3/4 profile facing LEFT straight at the dark timber beam sweeping across bright white stripes; horizon drops steeply below!
+      // ── 5. 第二拍 · 跳 (5.20–6.55s): South-East-Side close-up showing Hero front-side 3/4 facing LEFT toward dark beam; matched camJumpY lift on BOTH base & look keeps her fully framed during jump AND keeps horizon dropping strictly monotonically!
       {
         t: 5.20, cut: true,
-        base: () => clampIn(H().x + 1.85, 0.90 + this.camJumpY * 0.58, H().z + 4.85),
-        look: () => [H().x - 1.35, 1.56 + this.camJumpY * 0.88, H().z - 0.35],
+        base: () => clampIn(H().x + 1.95, 1.10 + this.camJumpY * 0.62, H().z + 5.15),
+        look: () => [H().x - 1.25, 1.88 + this.camJumpY * 0.62, H().z - 0.35],
         fov: 45.0,
         lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.65, maxBlur: 15.0, nearBoost: 1.40, halation: 0.46, heatHaze: 0.0, speedBlur: 0.14, speedCenterX: 0.52, speedCenterY: 0.50, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 5.35,
-        base: () => clampIn(H().x + 1.80, 0.88 + this.camJumpY * 0.58, H().z + 4.80),
-        look: () => [H().x - 1.25, 1.66 + this.camJumpY * 0.88, H().z - 0.30],
+        base: () => clampIn(H().x + 1.90, 1.08 + this.camJumpY * 0.62, H().z + 5.10),
+        look: () => [H().x - 1.15, 1.98 + this.camJumpY * 0.62, H().z - 0.30],
         fov: 45.0,
         lens: { focusBox: beat2SubjectBox, aperture: 0.76, bgScale: 0.66, speedBlur: 0.12, letterbox: 1.0 },
       },
       {
         t: 6.05,
-        base: () => clampIn(H().x + 1.75, 0.86 + this.camJumpY * 0.60, H().z + 4.90),
-        look: () => [H().x - 0.80, 2.02 + this.camJumpY * 0.88, H().z - 0.25],
-        fov: 45.5,
+        base: () => clampIn(H().x + 1.85, 1.00 + this.camJumpY * 0.62, H().z + 5.20),
+        look: () => [H().x - 0.80, 2.38 + this.camJumpY * 0.62, H().z - 0.25],
+        fov: 45.0,
         lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.60, speedBlur: 0.18, letterbox: 1.0 },
       },
       {
         t: 6.55,
-        base: () => clampIn(H().x + 1.70, 0.84 + this.camJumpY * 0.60, H().z + 4.95),
-        look: () => [H().x - 0.55, 2.26 + this.camJumpY * 0.85, H().z - 0.25],
-        fov: 46.0,
+        base: () => clampIn(H().x + 1.80, 0.96 + this.camJumpY * 0.62, H().z + 5.25),
+        look: () => [H().x - 0.60, 2.66 + this.camJumpY * 0.62, H().z - 0.25],
+        fov: 45.0,
         lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.56, speedBlur: 0.20, letterbox: 1.0 },
       },
 
-      // ── 6. 第三拍 · 斩 (6.55–7.75s): Low rear-3/4 upward close-up behind Hero (~44% height); horizon has sunk completely below frame; Shi Lei is 10m+ away at the far north steps!
+      // ── 6. 第三拍 · 斩 (6.55–7.75s): Low rear-3/4 upward close-up keeping Hero's full upper silhouette clearly ABOVE the bottom skill bar while storm sky & descending jagged bolt dominate above!
       {
         t: 6.55, cut: true,
-        base: () => clampIn(H().x + 2.15, 0.78, H().z + 4.95),
-        look: () => [H().x - 0.55, 2.86, H().z - 2.20],
-        fov: 50.0,
+        base: () => clampIn(H().x + 2.20, 1.04, H().z + 5.65),
+        look: () => [H().x - 0.55, 3.44, H().z - 2.20],
+        fov: 45.5,
         lens: { focusBox: beat3HeroBox, aperture: 0.80, bgScale: 0.50, maxBlur: 14.5, nearBoost: 1.45, halation: 0.38, halationThreshold: 1.55, speedBlur: 0.20, speedCenterX: 0.50, speedCenterY: 0.58, grain: 0.22, vignette: 0.24, letterbox: 1.0 },
       },
       {
         t: 7.05,
-        base: () => clampIn(H().x + 2.05, 0.76, H().z + 4.85),
-        look: () => [H().x - 0.55, 3.12, H().z - 2.20],
-        fov: 50.0,
+        base: () => clampIn(H().x + 2.10, 1.00, H().z + 5.55),
+        look: () => [H().x - 0.55, 3.84, H().z - 2.20],
+        fov: 45.5,
         lens: { focusBox: beat3HeroBox, aperture: 0.82, bgScale: 0.46, halation: 0.38, halationThreshold: 1.55, speedBlur: 0.14, letterbox: 1.0 },
       },
       {
         t: 7.75,
-        base: () => clampIn(H().x + 1.95, 0.76, H().z + 4.75),
-        look: () => [H().x - 0.55, 3.16, H().z - 2.20],
-        fov: 49.0,
+        base: () => clampIn(H().x + 2.00, 0.98, H().z + 5.45),
+        look: () => [H().x - 0.55, 3.92, H().z - 2.20],
+        fov: 45.5,
         lens: { focusBox: beat3HeroBox, aperture: 0.82, bgScale: 0.44, halation: 0.38, halationThreshold: 1.55, speedBlur: 0.10, letterbox: 1.0 },
       },
 

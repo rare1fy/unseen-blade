@@ -536,7 +536,8 @@ export class TempleQteChoreo {
     this.heroAction = { kind: 'cleave', age: 0, dur: 0.58, at: at.clone(), prevRoot: null, prevTip: null, arcFired: false };
 
     // Real combat slashArc.dojoArc upward katana crescent (exact same slashArc.ts visual system, zero separated floating blocks!)
-    slashArc.dojoArc(V3(at.x, 0.42, at.z), Math.PI, 1.72, 'up', 'heavy', 0.38);
+    slashArc.dojoArc(V3(at.x, 1.38, at.z - 0.15), Math.PI, 2.35, 'up', 'heavy', 0.44);
+    slashArc.dojoArc(V3(at.x, 0.95, at.z - 0.05), Math.PI + 0.22, 1.95, 'up', 'heavy', 0.36);
 
     // Close-up 「人」-SHAPE SPLIT right above her blade (y = 2.65m): thin blazing jagged light-bolts with soft glow diverging left & right!
     const apex = V3(at.x, 2.65, at.z - 0.55);
@@ -657,7 +658,7 @@ export class TempleQteChoreo {
     const dLen = Math.hypot(dx, dz);
     if (dLen < 0.5) { dx = 0; dz = -1; }
     else { dx /= dLen; dz /= dLen; }
-    this.iaiOrigin.set(at.x, 1.18, at.z);
+    this.iaiOrigin.set(at.x, 1.00, at.z);
     this.iaiDir.set(dx, 0, dz);
 
     // Explosive close-up iai step-through (~1.4m forward along slash axis -> keeps hero-boss spacing >= 5.0m even after hit!)
@@ -783,8 +784,8 @@ export class TempleQteChoreo {
       if (ft.done) this.fadingTeles.splice(i, 1);
     }
 
-    // ── Beat 1 Hazard Telegraph & 5-Chunk Cracking/Tumbling Han Roof Collapse (t = 2.05..2.75s approach -> staggered gravity tumble + brick shatter + soft smoke dust!)
-    if (this.beat1State === 'idle' && shiftT >= 2.05 && shiftT < 2.95) {
+    // ── Beat 1 Hazard Telegraph & 5-Chunk Cracking/Tumbling Han Roof Collapse (t = 2.36..2.75s approach -> staggered gravity tumble + brick shatter + soft smoke dust!)
+    if (this.beat1State === 'idle' && shiftT >= 2.36 && shiftT < 2.95) {
       this.beat1State = 'approach';
       this.beat1HitPos.copy(this.getHeroPos());
       if (!this.roofTele) {
@@ -792,10 +793,10 @@ export class TempleQteChoreo {
       }
     }
     if (this.beat1State === 'approach') {
-      const u = clamp01((shiftT - 2.08) / (2.75 - 2.08));
+      const u = clamp01((shiftT - 2.38) / (2.75 - 2.38));
       const easeU = u * u * (2.2 - 1.2 * u);
       const tgt = this.beat1HitPos;
-      const sx = tgt.x - 4.8, sy = 7.4, sz = tgt.z - 8.2;
+      const sx = tgt.x - 4.8, sy = 9.2, sz = tgt.z - 8.2;
       const ex = tgt.x - 1.05, ey = 2.15, ez = tgt.z - 1.85;
       const basePos = V3(sx + (ex - sx) * easeU, sy + (ey - sy) * easeU, sz + (ez - sz) * easeU);
       const crackK = smooth(clamp01((u - 0.55) / 0.45));
@@ -863,20 +864,20 @@ export class TempleQteChoreo {
       if (this.roofTele.done) this.roofTele = null;
     }
 
-    // ── Beat 2 Hazard Telegraph & Low Sweeping Beam (t = 4.55..5.35s -> white floor stripes precede dark timber beam cleanly!)
+    // ── Beat 2 Hazard Telegraph & Low Sweeping Beam (t = 5.14..5.35s -> white floor stripes precede dark timber beam cleanly ONLY once Shot 5 starts!)
     this.beamStripeBatch.reset();
-    if (this.beat2State === 'idle' && shiftT >= 4.55 && shiftT < 5.60) {
+    if (this.beat2State === 'idle' && shiftT >= 5.12 && shiftT < 5.60) {
       this.beat2State = 'approach';
       this.beat2BeamZ = this.getHeroPos().z;
       this.beat2BeamX = this.getHeroPos().x - 13.5;
       this.beat2ScrapeAcc = 0;
     }
     if (this.beat2State === 'approach' && shiftT < 6.40) {
-      const u = clamp01((shiftT - 4.62) / (5.35 - 4.62));
+      const u = clamp01((shiftT - 5.14) / (5.35 - 5.14));
       const hx = this.getHeroPos().x;
       // Arrives from West (hx - 13.5) to ~2.55m west of hero at t = 5.35s, visibly skimming the flagstones!
       this.beat2BeamX = (hx - 13.5) + ((hx - 2.55) - (hx - 13.5)) * smooth(u);
-      this.sweepBeam.visible = shiftT >= 4.82;
+      this.sweepBeam.visible = shiftT >= 5.18;
       this.sweepBeam.position.set(this.beat2BeamX, 0.46, this.beat2BeamZ);
       this.sweepBeam.rotation.set(0, 0.04, Math.sin(shiftT * 18) * 0.025);
       // Crisp bright WHITE HORIZONTAL JUMPABLE STRIPES light up on the stone floor BEFORE the dark beam arrives, clearly separated from the beam!
@@ -1075,10 +1076,10 @@ export class TempleQteChoreo {
     const segs = buildJaggedBoltSegs(V3(x0, y0, z0), V3(x1, y1, z1), seed, branches);
     const tierW = (t: number) => t === 0 ? 1.05 : t === 1 ? 0.78 : t === 2 ? 0.54 : t === 3 ? 0.36 : 0.18;
     for (const s of segs) {
-      const cw = Math.max(0.016, coreHalf * tierW(s.tier));
-      const hw = cw * 4.4;
-      this.boltHaloBatch.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, hw, hw * 0.88, haloCol, 0.58 * power);
-      this.boltCoreBatch.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw, cw * 0.85, coreCol, 1.32 * power);
+      const cw = Math.max(0.015, coreHalf * tierW(s.tier));
+      const hw = cw * 5.6;
+      this.boltHaloBatch.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, hw, hw * 0.88, haloCol, 0.78 * power);
+      this.boltCoreBatch.pushSeg(s.ax, s.ay, s.az, s.bx, s.by, s.bz, cw, cw * 0.85, coreCol, 1.38 * power);
     }
   }
 
@@ -1186,11 +1187,11 @@ export class TempleQteChoreo {
     outerMat.color.setRGB(1.48 * outerBright, 1.12 * outerBright, 0.62 * outerBright);
     coreMat.color.setRGB(1.88 * brightK, 2.02 * brightK, 2.38 * brightK);
 
-    // Radiates directly FROM her drawn blade/hand along iaiDir (short blade-draw origin -> severed bolt -> past Shi Lei!)
+    // Radiates directly FROM her drawn blade tip forward along iaiDir (never crossing behind her head/cheek!)
     const ox = this.iaiOrigin.x, oy = this.iaiOrigin.y, oz = this.iaiOrigin.z;
     const dx = this.iaiDir.x, dz = this.iaiDir.z;
-    const xA = ox - dx * 0.45, yA = oy - 0.06, zA = oz - dz * 0.45;
-    const xB = ox + dx * 18.0, yB = oy + 1.08, zB = oz + dz * 18.0;
+    const xA = ox + dx * 0.42, yA = oy - 0.04, zA = oz + dz * 0.42;
+    const xB = ox + dx * 18.0, yB = oy + 0.72, zB = oz + dz * 18.0;
     const rx = -dz, rz = dx; // perpendicular toward side close-up camera
     const sideSign = ox > 3.5 ? -1 : 1;
 

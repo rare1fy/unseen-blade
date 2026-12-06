@@ -367,7 +367,7 @@ export function buildJaggedBoltSegs(
   const segs: OrthoSeg[] = [];
   const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
   const dist = Math.max(1.2, Math.hypot(dx, dy, dz));
-  const steps = Math.max(8, Math.min(20, Math.round(dist * 0.95)));
+  const steps = Math.max(10, Math.min(20, Math.round(dist * 1.15)));
 
   // Build perpendicular jitter basis orthogonal to bolt axis
   const dir = tmpVecA.set(dx / dist, dy / dist, dz / dist);
@@ -375,17 +375,17 @@ export function buildJaggedBoltSegs(
   const perp1 = new THREE.Vector3().crossVectors(dir, upRef).normalize();
   const perp2 = new THREE.Vector3().crossVectors(dir, perp1).normalize();
 
-  const amp = Math.min(2.2, Math.max(0.32, dist * 0.085));
+  const amp = Math.min(2.1, Math.max(0.38, dist * 0.095));
   const pts: THREE.Vector3[] = [from.clone()];
   let walk1 = 0, walk2 = 0;
   for (let i = 1; i < steps; i++) {
     const u = i / steps;
     const env = Math.sin(u * Math.PI);
     // Natural random-walk jitter + crisp high-frequency lightning kinks (tighter near tip!)
-    walk1 = walk1 * 0.52 + (rng() - 0.5) * 1.65;
-    walk2 = walk2 * 0.52 + (rng() - 0.5) * 1.10;
-    const kink1 = (rng() - 0.5) * 0.85;
-    const kink2 = (rng() - 0.5) * 0.55;
+    walk1 = walk1 * 0.48 + (rng() - 0.5) * 1.75;
+    walk2 = walk2 * 0.48 + (rng() - 0.5) * 1.15;
+    const kink1 = (rng() - 0.5) * 0.95;
+    const kink2 = (rng() - 0.5) * 0.60;
     const p = new THREE.Vector3(
       from.x + dx * u,
       from.y + dy * u,
@@ -414,7 +414,7 @@ export function buildJaggedBoltSegs(
     const idx = 1 + Math.floor(((bi + 0.35 + rng() * 0.45) / Math.max(1, bCount)) * (pts.length - 3));
     const start = pts[Math.min(pts.length - 2, idx)];
     const sideSign = bi % 2 === 0 ? 1 : -1;
-    const bLen = dist * (0.16 + rng() * 0.16);
+    const bLen = Math.max(1.1, dist * (0.17 + rng() * 0.16));
     const bSteps = 3 + (rng() < 0.55 ? 1 : 0);
     let cx = start.x, cy = start.y, cz = start.z;
     const bDir = new THREE.Vector3(
@@ -423,19 +423,23 @@ export function buildJaggedBoltSegs(
       dir.z * 0.58 + perp1.z * sideSign * (0.55 + rng() * 0.35) + perp2.z * (rng() - 0.5) * 0.4,
     ).normalize();
     for (let s = 0; s < bSteps; s++) {
-      const sl = (bLen / bSteps) * (1.0 - s * 0.16);
-      const nx = cx + bDir.x * sl + (rng() - 0.5) * sl * 0.65;
-      const ny = cy + bDir.y * sl + (rng() - 0.5) * sl * 0.35;
-      const nz = cz + bDir.z * sl + (rng() - 0.5) * sl * 0.55;
+      const sl = Math.max(0.28, (bLen / bSteps) * (1.0 - s * 0.16));
+      const nx = cx + bDir.x * sl + (rng() - 0.5) * sl * 0.58;
+      const ny = cy + bDir.y * sl + (rng() - 0.5) * sl * 0.32;
+      const nz = cz + bDir.z * sl + (rng() - 0.5) * sl * 0.48;
       const k = rng() * 0.72;
-      segs.push({ ax: cx, ay: cy, az: cz, bx: nx, by: ny, bz: nz, tier: s < 2 ? 3 : 4, keep: k });
+      if (Math.hypot(nx - cx, ny - cy, nz - cz) >= 0.20) {
+        segs.push({ ax: cx, ay: cy, az: cz, bx: nx, by: ny, bz: nz, tier: s < 2 ? 3 : 4, keep: k });
+      }
       if (s === 0 && rng() < 0.72) {
-        // Sub-twig fork
-        const twL = sl * (0.65 + rng() * 0.45);
+        // Sub-twig fork (always long enough to render cleanly without stubby bowtie artifacts)
+        const twL = Math.max(0.32, sl * (0.68 + rng() * 0.42));
         const tx = nx + (perp1.x * -sideSign * 0.6 + bDir.x * 0.5) * twL;
         const ty = ny + (bDir.y * 0.6 - 0.35) * twL;
         const tz = nz + (perp1.z * -sideSign * 0.6 + bDir.z * 0.5) * twL;
-        segs.push({ ax: nx, ay: ny, az: nz, bx: tx, by: ty, bz: tz, tier: 4, keep: k * 0.7 });
+        if (Math.hypot(tx - nx, ty - ny, tz - nz) >= 0.22) {
+          segs.push({ ax: nx, ay: ny, az: nz, bx: tx, by: ty, bz: tz, tier: 4, keep: k * 0.7 });
+        }
       }
       cx = nx; cy = ny; cz = nz;
     }
