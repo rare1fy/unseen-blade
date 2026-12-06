@@ -75,12 +75,19 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   float fQuant = clamp(uDhFilterB.x, 0.0, 1.0);
   float fSkyTint = clamp(uDhFilterB.y, 0.0, 1.0);
   float fAccent = clamp(uDhFilterB.z, 0.0, 1.8);
+  // Natural volumetric sky/cloud rooms (uDhFilterB.w >= 1.0; natMood = uDhFilterB.w - 1.0 in [0..2]: 0=P1 warm fire, 1=Cloud Punch lead, 2=Above Clouds moonlight):
+  // Disable 5-step luminance quantization & wall-plaster grain on air/sky/far cloud sea (beyond arena >44m), leaving voxel stage untouched.
+  float isNatRoomG = step(0.5, uDhFilterB.w);
+  float natMoodG = max(0.0, uDhFilterB.w - 1.0);
+  float natCoolG = isNatRoomG * smoothstep(0.35, 1.55, natMoodG);
+  float natAir = isNatRoomG * smoothstep(44.0, 72.0, d0);
+  float natSky = isNatRoomG * step(uFar * 0.85, d0);
   float cPow = mix(1.0, 1.07, clamp(uDhContrast, 0.0, 2.0));
   float cGain = mix(1.0, 1.04, clamp(uDhContrast, 0.0, 2.0));
   float cLum = clamp(pow(max(dLum, 1e-4), cPow) * cGain, 0.0, 1.0);
   cLum = mix(cLum, cLum * cLum * (3.0 - 2.0 * cLum), clamp(0.18 * uDhContrast, 0.0, 0.45));
   cLum = clamp(cLum + fLift * (1.0 - cLum) * (1.0 - cLum), 0.0, 1.0);
-  float qUse = quantAmt * (fQuant / 0.48);
+  float qUse = quantAmt * (fQuant / 0.48) * (1.0 - natAir);
   float fLum = mix(cLum, dhQuant(cLum, 5.0, 0.14), clamp(qUse, 0.0, 1.0));
   vec3 lapisBase    = mix(vec3(0.115, 0.245, 0.365), vec3(0.072, 0.165, 0.265), clamp(uDhContrast, 0.0, 1.5));
   vec3 indigoBase   = mix(vec3(0.115, 0.150, 0.245), vec3(0.078, 0.105, 0.185), clamp(uDhContrast, 0.0, 1.5));
@@ -88,19 +95,32 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   vec3 malachiteMid = mix(vec3(0.36, 0.40, 0.44), vec3(0.30, 0.46, 0.43), fCyan);
   vec3 ochreWarm    = vec3(0.81, 0.55, 0.29);
   vec3 creamLight   = mix(vec3(0.94, 0.87, 0.72), vec3(0.97, 0.91, 0.76), clamp(uDhContrast, 0.0, 1.5));
-  float warmth = smoothstep(-0.08 - fWarm, 0.22 - fWarm, baseS.r - baseS.b);
+  // Moonlit cloud-top / storm-interior stage: replace malachite-green & warm-parchment ramps with clean cool slate-blue moonlight (B > G > R, zero green/yellow/purple cast on stone!)
+  lapisShadow  = mix(lapisShadow,  vec3(0.062, 0.092, 0.145), natCoolG);
+  malachiteMid = mix(malachiteMid, vec3(0.37, 0.39, 0.42), natCoolG);
+  creamLight   = mix(creamLight,   vec3(0.86, 0.89, 0.93), natCoolG);
+  float warmth = mix(
+    smoothstep(-0.08 - fWarm, 0.22 - fWarm, baseS.r - baseS.b),
+    smoothstep(0.08, 0.30, baseS.r - baseS.b),
+    natCoolG
+  );
   vec3 midMineral = mix(malachiteMid, ochreWarm, warmth);
   vec3 frescoRamp = fLum < 0.45 ? mix(lapisShadow, midMineral, fLum / 0.45) : mix(midMineral, creamLight, (fLum - 0.45) / 0.55);
   // Protect crisp winter snow & white hair from turning muddy yellow while preserving antique xuan-silk harmony
   float isPureBright = (1.0 - smoothstep(0.05, 0.18, dhHsv.y)) * smoothstep(0.58, 0.86, dLum);
   vec3 cleanXuanSnow = mix(mix(vec3(0.73, 0.77, 0.84), vec3(0.70, 0.78, 0.84), fCyan), vec3(0.96, 0.94, 0.89), fLum);
+  cleanXuanSnow = mix(cleanXuanSnow, vec3(0.95, 0.96, 0.98), natCoolG * smoothstep(0.68, 0.92, dLum));
   frescoRamp = mix(frescoRamp, cleanXuanSnow, isPureBright * 0.57);
   // Biome-respecting mineral harmony: preserve each chapter's 3D-lit palette (icy Xiapi / fiery Luoyang / sunlit Huangjin) with soft-knee chroma restraint
   vec3 mutedLocal = restrainChroma(baseS, 0.93, 0.39);
   // Gently anchor local shadow contrast to match fresco chiaroscuro without crushing shadow detail
   float localContrast = mix(mix(1.0, 0.86, clamp(uDhContrast, 0.0, 1.6)), mix(1.0, 1.03, clamp(uDhContrast, 0.0, 1.6)), smoothstep(0.06, 0.82, cLum));
   float effLocalMix = clamp(localMix + (0.46 - fMix), 0.0, 1.0);
-  vec3 pigment = mix(frescoRamp, clamp(mutedLocal * vec3(1.03, 0.98, 0.90) * localContrast, 0.0, 1.0), clamp(effLocalMix + 0.36 * focalMask, 0.0, 0.96));
+  // Under moonlit night stage, keep low-chroma stone cool neutral-slate while leaving vivid actor hues (Shi Lei yellow, white hair, crimson ribbons) untouched!
+  float neutralStoneK = natCoolG * (1.0 - focalMask) * (1.0 - smoothstep(0.20, 0.46, dhHsv.y)) * (1.0 - isPureBright * 0.85);
+  vec3 localWarmTint = mix(vec3(1.03, 0.98, 0.90), vec3(0.98, 0.99, 1.02), neutralStoneK);
+  float actorChromaKeep = natCoolG * max(smoothstep(0.32, 0.58, dhHsv.y), isPureBright * 0.85);
+  vec3 pigment = mix(frescoRamp, clamp(mutedLocal * localWarmTint * localContrast, 0.0, 1.0), clamp(effLocalMix + 0.36 * focalMask + 0.28 * actorChromaKeep, 0.0, 0.96));
   pigment = clamp(pigment * vec3(1.0 + fWarm * 0.26, 1.0 + fWarm * 0.05, 1.0 - fWarm * 0.26), 0.0, 1.0);
   // Rich mineral cinnabar & lantern amber focal polish (never neon!)
   pigment = mix(pigment, vec3(0.80, 0.22, 0.16) * (0.64 + 0.47 * fLum), clamp(redMask * 0.35 * fAccent, 0.0, 0.55));
@@ -108,10 +128,13 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   // Preserve luminous emissives (blazing flames, glowing lanterns, full moon, sparks & slash VFX) so they pop like jewel highlights
   float fireEmissive = smoothstep(0.28, 0.65, baseS.r - baseS.b) * smoothstep(0.62, 0.92, baseS.r);
   float emissiveKeep = clamp(max(smoothstep(0.92, 1.48, hdrPk), fireEmissive * 0.85), 0.0, 1.0);
-  pigment = mix(pigment, baseS, emissiveKeep * 0.78);
-  pigment = pigment * (0.98 + plasterMottle * (1.0 - emissiveKeep * 0.8)) + chalkFine * (1.0 - emissiveKeep * 0.8);
-  // Subtle mineral lapis tint on dark sky backdrop ONLY — never dim the moon, bright snow flakes, or depthWrite:false flames over sky!
-  if (step(uFar * 0.85, d0) > 0.5) {
+  pigment = mix(pigment, baseS, clamp(max(emissiveKeep * 0.78, natAir * 0.92), 0.0, 1.0));
+  // Natural volumetric sky & clouds (d0 >= uFar*0.85): 100% pure atmospheric colors (zero Dunhuang ramp/malachite/plaster banding!)
+  pigment = mix(pigment, baseS, natSky);
+  float grainKeep = (1.0 - emissiveKeep * 0.8) * (1.0 - natAir) * (1.0 - natSky);
+  pigment = pigment * (0.98 + plasterMottle * grainKeep) + chalkFine * grainKeep;
+  // Subtle mineral lapis tint on dark sky backdrop ONLY — never dim the moon, bright snow flakes, depthWrite:false flames, or natural volumetric sky!
+  if (step(uFar * 0.85, d0) > 0.5 && natSky < 0.5) {
     float darkSkyOnly = (1.0 - smoothstep(0.26, 0.62, dLum)) * (1.0 - emissiveKeep);
     vec3 skyTarget = mix(vec3(0.075, 0.095, 0.155), vec3(0.085, 0.140, 0.200), fCyan);
     vec3 bgLapis = mix(pigment, mix(skyTarget, pigment, 0.54), darkSkyOnly * fSkyTint);
@@ -263,7 +286,18 @@ void main(){
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(l), col, uSat * (1.0 - uDesat));
   col = aces(col);
-  col = col * uGain + uLift * (1.0 - col);
+  // Natural volumetric sky/temple room (uDhFilterB.w >= 1.0; natMood = 0 P1, 1 Cloud Punch, 2 Above Clouds):
+  // Stage-aware shadow lift: P1 stays neutral dark slate (warm fire, zero purple); Cloud Punch is lead blue-grey; Above Clouds is cool moonlit blue (B > G > R, zero purple!). Title Screen has uDhFilterB.w == 0 -> 100% untouched!
+  float isNatRoom = step(0.5, uDhFilterB.w);
+  float natMood = max(0.0, uDhFilterB.w - 1.0);
+  float natP1W    = clamp(1.0 - natMood, 0.0, 1.0);
+  float natCloudW = 1.0 - min(1.0, abs(natMood - 1.0));
+  float natTopW   = clamp(natMood - 1.0, 0.0, 1.0);
+  vec3 natStageLift = vec3(0.008, 0.010, 0.013) * natP1W
+                    + vec3(0.008, 0.014, 0.022) * natCloudW
+                    + vec3(0.007, 0.013, 0.022) * natTopW;
+  vec3 effLift = mix(uLift, natStageLift * (1.0 - step(uFar * 0.85, d0)), isNatRoom);
+  col = col * uGain + effLift * (1.0 - col);
   col = mix(col, col * col * (3.0 - 2.0 * col), uCurve);
   if (uCraft > 0.5) {
     float lm = dot(col, vec3(0.299, 0.587, 0.114));
@@ -395,6 +429,13 @@ ${HEARD_GLSL_MAIN}
   // flash
   col = mix(col, uFlashCol, uFlash);
   col = toSRGB(clamp(col, 0.0, 1.0));
+  // Sub-LSB triangular-PDF dither (< 1/255, invisible) ONLY when natural volumetric sky is active: completely eliminates 8-bit dark-sky contour banding!
+  if (uDhFilterB.w > 0.5) {
+    float rA = fract(0.7548776662 * gl_FragCoord.x + 0.5698402909 * gl_FragCoord.y);
+    float rB = fract(0.7548776662 * (gl_FragCoord.x + 37.0) + 0.5698402909 * (gl_FragCoord.y + 19.0));
+    float triLsb = (rA + rB - 1.0) * (0.88 / 255.0);
+    col = clamp(col + vec3(triLsb), 0.0, 1.0);
+  }
   // occluded character silhouette outline (hero/ally: warm ivory-gold, foe: vermilion; zero cost on unoccluded pixels)
   float occA = c0.a;
   if (occA < 0.88) {
@@ -580,7 +621,7 @@ export class Post {
     // (high-DPI screens alias less and pay more per sample: ×2 there)
     // (11-18 微信帧率: the 中 / 低 tiers draw the world without MSAA)
     const T = tierNow(), msx = QUALITY.tier === 'ultra' ? this.msaa : dpr >= 1.75 ? Math.min(2, this.msaa) : this.msaa, ms = this.pixel <= 1 && T.worldMsaa ? msx : 0;
-    const wantType = this.hdr && !mobileTargets() ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const wantType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active) ? THREE.HalfFloatType : THREE.UnsignedByteType;
     if (this.rt.samples !== ms || this.rt.texture.type !== wantType) { this.rt.samples = ms; this.rt.texture.type = wantType; this.rt.dispose(); }
     if (this.pixel > 0) {
       // art buffer: PX.size CSS px per art pixel (device px per art px = size × dpr), a little larger than the screen, centred
@@ -632,6 +673,12 @@ export class Post {
         postDofObjs.push(o);
         o.layers.set(2);
       }
+    }
+    // Ensure volumetric-sky rooms keep 16-bit HalfFloat precision on this.rt whenever the GPU supports HDR (prevents 8-bit linear dark-sky/smoke contour banding even on Mid/Low tier!).
+    const wantRtType = this.hdr && (!mobileTargets() || !!VOLUMETRIC_SKY.active) ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    if (this.rt.texture.type !== wantRtType) {
+      this.rt.texture.type = wantRtType;
+      this.rt.dispose();
     }
     gpuMark('world'); r.setRenderTarget(this.rt);
     if (r.getClearAlpha() !== 1) r.setClearAlpha(1);
@@ -760,7 +807,10 @@ export class Post {
     u.uExposure.value = GRADE.exposure * cExp * cineExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
     u.uDhContrast.value = cDhContrast;
     (u.uDhFilterA.value as THREE.Vector4).set(LOOK_TUNER.dhFilterMix, LOOK_TUNER.dhCyan, LOOK_TUNER.dhWarmth, LOOK_TUNER.dhShadowLift);
-    (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint * (1 - lowCamK * 0.65), LOOK_TUNER.dhAccent, 0);
+    const natSkyVal = VOLUMETRIC_SKY.active
+      ? 1.0 + Math.max(0, Math.min(2, VOLUMETRIC_SKY.active.getSkyMood?.() ?? 0))
+      : 0;
+    (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint * (1 - lowCamK * 0.65), LOOK_TUNER.dhAccent, natSkyVal);
     (u.uPauseFocus.value as THREE.Vector4).set(GRADE.pauseDim, GRADE.pauseDepth, 0.66, 0.52);
     u.uSmoothBloom.value = smoothOverPix ? 1 : 0;
     u.uAoStr.value = cAo; u.uAoHigh.value = QUALITY.tier === 'ultra' ? 1 : 0; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);

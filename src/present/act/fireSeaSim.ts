@@ -97,12 +97,14 @@ void main() {
 }
 `;
 
-// WebGL1 (GLSL ES 1.00) Living Wildfire Sea Ground Shader
-// Reads the 256x256 NearestFilter simulation DataTexture:
+// WebGL1 (GLSL ES 1.00) Living Wildfire Sea Ground Shader (Natural Aerial Light Edition)
+// Cellular simulation logic in the 256x256 DataTexture is unchanged:
 //   R: terrain kind (0=water, 1=wheat, 2=stubble, 3=bund, 4=road, 5=village)
 //   G: remaining fuel (0..1)
-//   B: fire intensity (0..1 -> 0..0.38 embers, 0.38..0.72 orange flame, 0.72..1.0 gold blazing front)
+//   B: fire intensity (0..1 -> embers, flame, blazing front)
 //   A: low nibble = parcel/cell tone variation, high nibble = scorched/charred history
+// From altitude/distance, renders as continuous luminous wildfire ribbons + soft radial warm glow halo +
+// dimly lit drifting smoke haze over dark earth (ZERO Bayer dither, ZERO 4-band quantization, ZERO 12-fps stepping).
 const FIRE_MAP_FS = `
 precision highp float;
 
@@ -110,6 +112,7 @@ uniform sampler2D uFireTex;
 uniform vec2 uGridRes;
 uniform float uStepTime;
 uniform vec3 uCamPos;
+uniform vec3 uHazeCol;
 
 varying vec2 vUv;
 varying vec3 vWorld;
@@ -120,176 +123,148 @@ float hash21(vec2 p) {
   return fract(p.x * p.y);
 }
 
-float bayer4(vec2 p) {
-  vec2 c = mod(floor(p), 4.0);
-  float x = c.x;
-  float y = c.y;
-  float v = 0.0;
-  if (y < 0.5) {
-    v = x < 0.5 ? 0.0 : x < 1.5 ? 8.0 : x < 2.5 ? 2.0 : 10.0;
-  } else if (y < 1.5) {
-    v = x < 0.5 ? 12.0 : x < 1.5 ? 4.0 : x < 2.5 ? 14.0 : 6.0;
-  } else if (y < 2.5) {
-    v = x < 0.5 ? 3.0 : x < 1.5 ? 11.0 : x < 2.5 ? 1.0 : 9.0;
-  } else {
-    v = x < 0.5 ? 15.0 : x < 1.5 ? 7.0 : x < 2.5 ? 13.0 : 5.0;
-  }
-  return (v + 0.5) / 16.0;
+float vnoise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
 }
 
 void main() {
+  vec2 tx = 1.0 / uGridRes;
   vec2 cellCoord = floor(vUv * uGridRes);
   vec2 snapUv = (cellCoord + 0.5) / uGridRes;
   vec4 st = texture2D(uFireTex, snapUv);
 
   float kind = floor(st.r * 255.0 + 0.5);
-  float fuel = st.g;
   float fire = st.b;
   float aByte = floor(st.a * 255.0 + 0.5);
   float varN = mod(aByte, 16.0) / 15.0;
   float charAmt = floor(aByte / 16.0) / 15.0;
 
-  // Fine sub-cell pixel furrow detail (gives wheat parcels crisp woven grain instead of flat squares!)
-  vec2 subPx = floor(vUv * uGridRes * 3.0);
-  float furrow = mod(subPx.y + floor(varN * 3.0), 2.0);
-  float grain = hash21(subPx);
+  // Smooth bilinear interpolation of fire intensity across cells (zero blocky heatmap steps!)
+  vec2 gf = vUv * uGridRes - 0.5;
+  vec2 gi = floor(gf);
+  vec2 fr = fract(gf);
+  vec2 sm = fr * fr * (3.0 - 2.0 * fr);
+  vec2 uv00 = clamp((gi + 0.5) * tx, vec2(0.0), vec2(1.0));
+  vec2 uv10 = clamp((gi + vec2(1.5, 0.5)) * tx, vec2(0.0), vec2(1.0));
+  vec2 uv01 = clamp((gi + vec2(0.5, 1.5)) * tx, vec2(0.0), vec2(1.0));
+  vec2 uv11 = clamp((gi + vec2(1.5, 1.5)) * tx, vec2(0.0), vec2(1.0));
+  float fSmooth = mix(
+    mix(texture2D(uFireTex, uv00).b, texture2D(uFireTex, uv10).b, sm.x),
+    mix(texture2D(uFireTex, uv01).b, texture2D(uFireTex, uv11).b, sm.x),
+    sm.y
+  );
 
-  // Distance to camera for subtle cool twilight aerial perspective (NEVER fog haze!)
+  // Soft 8-tap wide radial glow halo around active wildfire ribbons (illuminates dark ground & rising smoke!)
+  float haloNear = 0.25 * (
+    texture2D(uFireTex, clamp(vUv + vec2( tx.x * 2.0,  0.0), vec2(0.0), vec2(1.0))).b +
+    texture2D(uFireTex, clamp(vUv + vec2(-tx.x * 2.0,  0.0), vec2(0.0), vec2(1.0))).b +
+    texture2D(uFireTex, clamp(vUv + vec2( 0.0,  tx.y * 2.0), vec2(0.0), vec2(1.0))).b +
+    texture2D(uFireTex, clamp(vUv + vec2( 0.0, -tx.y * 2.0), vec2(0.0), vec2(1.0))).b
+  );
+  float haloWide = 0.25 * (
+    texture2D(uFireTex, clamp(vUv + vec2( tx.x * 5.0,  tx.y * 4.0), vec2(0.0), vec2(1.0))).b +
+    texture2D(uFireTex, clamp(vUv + vec2(-tx.x * 5.0,  tx.y * 4.0), vec2(0.0), vec2(1.0))).b +
+    texture2D(uFireTex, clamp(vUv + vec2( tx.x * 5.0, -tx.y * 4.0), vec2(0.0), vec2(1.0))).b +
+    texture2D(uFireTex, clamp(vUv + vec2(-tx.x * 5.0, -tx.y * 4.0), vec2(0.0), vec2(1.0))).b
+  );
+  float fireHalo = clamp(haloNear * 0.62 + haloWide * 0.48, 0.0, 1.0);
+
+  // Continuous distance & altitude factors for atmospheric perspective & aerial fire-light transition
   float camDist = length(vWorld - uCamPos);
-  float farCool = smoothstep(140.0, 420.0, camDist) * 0.28;
-  vec3 coolTint = vec3(0.055, 0.048, 0.138);
+  float aerialK = smoothstep(38.0, 130.0, camDist);
+  float farHaze = 1.0 - exp(-max(0.0, camDist - 36.0) * 0.0052);
+  farHaze = clamp(farHaze, 0.0, 0.68);
 
-  // ── 1. RIVER & IRRIGATION CANALS (kind == 0): Deep twilight indigo river + vivid broken 12-fps pixel fire reflections! ──
+  // Smooth drifting valley smoke noise illuminated warmly by fire below
+  vec2 smkUv = vWorld.xz * 0.028 + vec2(-uStepTime * 0.14, uStepTime * 0.04);
+  float smkN = vnoise2(smkUv) * 0.62 + vnoise2(smkUv * 2.3 + vec2(5.1, -3.7)) * 0.38;
+
+  // ── 1. RIVER & IRRIGATION CANALS (kind == 0): Deep dark water + smooth shimmering firelight reflections ──
   if (kind < 0.5) {
-    vec2 rippleCell = vec2(floor(subPx.x * 0.5), subPx.y);
-    float rip = hash21(rippleCell + vec2(floor(uStepTime * 4.0) * 0.37, 0.0));
-    vec3 wDeep = vec3(0.022, 0.034, 0.096); // rich twilight indigo river (reads clearly against dark umber!)
-    vec3 wMid  = vec3(0.038, 0.056, 0.142);
-    vec3 wHi   = vec3(0.072, 0.098, 0.205);
-    vec3 col = rip > 0.76 ? wHi : (rip > 0.34 ? wMid : wDeep);
+    float rip = vnoise2(vec2(vWorld.x * 0.35 + uStepTime * 0.45, vWorld.z * 0.85 - uStepTime * 0.22));
+    vec3 wDeep = vec3(0.014, 0.022, 0.052);
+    vec3 wHi   = vec3(0.032, 0.046, 0.095);
+    vec3 col = mix(wDeep, wHi, rip);
 
-    // Sample nearby banks (6 taps up to 10 cells away) to catch real-time wildfire reflections on the water!
-    vec2 tx = 1.0 / uGridRes;
-    float fNear = 0.0;
-    fNear = max(fNear, texture2D(uFireTex, snapUv + vec2( tx.x * 3.0,  tx.y * 2.0)).b);
-    fNear = max(fNear, texture2D(uFireTex, snapUv + vec2(-tx.x * 3.0,  tx.y * 2.0)).b);
-    fNear = max(fNear, texture2D(uFireTex, snapUv + vec2( tx.x * 5.0, -tx.y * 4.0)).b);
-    fNear = max(fNear, texture2D(uFireTex, snapUv + vec2(-tx.x * 5.0, -tx.y * 4.0)).b);
-    fNear = max(fNear, texture2D(uFireTex, snapUv + vec2( tx.x * 9.0, -tx.y * 7.0)).b * 0.85);
-    fNear = max(fNear, texture2D(uFireTex, snapUv + vec2(-tx.x * 9.0, -tx.y * 7.0)).b * 0.85);
-
-    // Broken horizontal pixel shimmer reflections
-    if (fNear > 0.10) {
-      float streak = hash21(vec2(floor(subPx.x * 0.32), subPx.y + floor(uStepTime * 12.0) * 1.3));
-      float refMask = step(1.0 - min(0.92, fNear * 1.15), streak);
-      vec3 refGold  = vec3(1.65, 0.86, 0.24);
-      vec3 refAmber = vec3(0.98, 0.34, 0.10);
-      vec3 refCol = (fNear > 0.48 && streak > 0.62) ? refGold : refAmber;
-      col = mix(col, refCol, refMask * 0.94);
-    }
-
-    col = mix(col, coolTint, farCool * 0.65);
+    float refStr = smoothstep(0.06, 0.65, fireHalo);
+    float shimmer = smoothstep(0.28, 0.84, vnoise2(vec2(vWorld.x * 0.45, vWorld.z * 1.1 + uStepTime * 1.6)));
+    vec3 refCol = mix(vec3(0.85, 0.26, 0.05), vec3(1.85, 0.92, 0.28), shimmer * refStr);
+    col += refCol * refStr * (0.28 + 0.72 * shimmer) * 0.82;
+    col = mix(col, uHazeCol, farHaze * 0.72);
     gl_FragColor = vec4(col, 1.0);
     return;
   }
 
-  // ── 2. LAND BASE COLOR (Unburned -> Progressively Scorched Warm Dark Umber #2e2420 -> #46332a!) ──
-  // Calibrated in linear space for ACES + Dunhuang grade:
+  // ── 2. LAND BASE COLOR (Velvety dark earth & autumn wheat, softened smoothly at altitude) ──
+  float grain = vnoise2(vWorld.xz * 0.48);
   vec3 baseCol;
   if (kind < 1.5) {
-    // Mature Autumn Wheat (#b8923e / #d1aa52 muted ochre-gold, NEVER neon lemon yellow!)
-    vec3 wA = vec3(0.320, 0.185, 0.044);
-    vec3 wB = vec3(0.420, 0.255, 0.062);
-    vec3 wRow = vec3(0.220, 0.128, 0.032);
-    baseCol = mix(wA, wB, varN);
-    baseCol = mix(baseCol, wRow, furrow * 0.36);
+    baseCol = mix(vec3(0.210, 0.128, 0.036), vec3(0.295, 0.182, 0.050), varN * 0.65 + grain * 0.35);
   } else if (kind < 2.5) {
-    // Harvested Stubble (darker muted ochre-tan straw)
-    vec3 sA = vec3(0.165, 0.105, 0.038);
-    vec3 sB = vec3(0.225, 0.142, 0.050);
-    baseCol = mix(sA, sB, varN) * (0.86 + 0.14 * furrow);
+    baseCol = mix(vec3(0.115, 0.074, 0.030), vec3(0.160, 0.102, 0.040), varN * 0.65 + grain * 0.35);
   } else if (kind < 3.5) {
-    // Field Bund / Plot Ridge (warm packed earth divider between wheat parcels!)
-    baseCol = vec3(0.088, 0.056, 0.034) * (0.88 + 0.22 * varN);
+    baseCol = vec3(0.064, 0.042, 0.026) * (0.88 + 0.22 * grain);
   } else if (kind < 4.5) {
-    // Dirt Road (lighter warm loess dust road winding between villages & river bridges)
-    baseCol = vec3(0.145, 0.098, 0.062) * (0.90 + 0.16 * grain);
+    baseCol = vec3(0.102, 0.070, 0.046) * (0.90 + 0.18 * grain);
   } else {
-    // Village Footprint (dark compacted courtyard earth)
-    baseCol = vec3(0.068, 0.048, 0.038);
+    baseCol = vec3(0.050, 0.036, 0.028);
   }
 
-  // Warm dark-umber scorched earth (#2e2420 -> #46332a post-ACES — NEVER pure black!)
-  vec3 charDark = vec3(0.028, 0.017, 0.014);
-  vec3 charWarm = vec3(0.054, 0.030, 0.021);
-  vec3 charCol = mix(charDark, charWarm, 0.35 + 0.65 * grain * (0.5 + 0.5 * varN));
+  // Warm dark-umber scorched earth (deep velvety night soil so luminous fire ribbons pop naturally!)
+  vec3 charCol = mix(vec3(0.018, 0.012, 0.010), vec3(0.036, 0.020, 0.015), 0.35 + 0.65 * grain);
   vec3 col = mix(baseCol, charCol, smoothstep(0.05, 0.85, charAmt));
+  // At high altitude, gently darken unlit farmland so aerial wildfire reads as glowing light ribbons over dark earth!
+  col *= mix(1.0, 0.48, aerialK);
 
-  // Subtle warm ground glow radiating 1-2 cells ahead of an active fire line (illuminates adjacent golden wheat & dark ash!)
-  vec2 tx = 1.0 / uGridRes;
-  float nbFire = max(
-    max(texture2D(uFireTex, snapUv + vec2(tx.x, 0.0)).b, texture2D(uFireTex, snapUv - vec2(tx.x, 0.0)).b),
-    max(texture2D(uFireTex, snapUv + vec2(0.0, tx.y)).b, texture2D(uFireTex, snapUv - vec2(0.0, tx.y)).b)
-  );
-  if (nbFire > 0.35 && fire < 0.15) {
-    col += vec3(0.36, 0.125, 0.024) * (nbFire - 0.35);
-  }
+  // Soft warm radial ground bounce & softly illuminated smoke haze around fire lines
+  float glowEnv = smoothstep(0.04, 0.82, fireHalo);
+  col += vec3(0.58, 0.17, 0.028) * glowEnv * (0.42 + 0.48 * aerialK);
+  col += vec3(0.32, 0.11, 0.032) * glowEnv * smoothstep(0.28, 0.82, smkN) * (0.35 + 0.55 * aerialK);
 
-  // ── 3. ORDERLY WILDFIRE FRONT: BRIGHT YELLOW-WHITE LINE -> ORANGE -> CRIMSON -> DARK RED -> SCORCHED UMBER + SPARSE PULSING EMBERS! ──
-  // Clean flat temperature bands with narrow 4x4 Bayer seams at band boundaries (ZERO random red noise dots!)
-  vec2 subFrac = fract(vUv * uGridRes);
-  float bDith = bayer4(subPx);
-  // Subtle spatial interpolation inside the cell only for smooth narrow Bayer seams between adjacent temperature bands
-  vec2 dUv = (subFrac - 0.5) * tx;
-  float fNx = texture2D(uFireTex, clamp(snapUv + vec2(sign(dUv.x) * tx.x, 0.0), vec2(0.0), vec2(1.0))).b;
-  float fNy = texture2D(uFireTex, clamp(snapUv + vec2(0.0, sign(dUv.y) * tx.y), vec2(0.0), vec2(1.0))).b;
-  float wX = smoothstep(0.28, 0.50, abs(subFrac.x - 0.5)) * 0.45;
-  float wY = smoothstep(0.28, 0.50, abs(subFrac.y - 0.5)) * 0.45;
-  float fGrad = mix(fire, 0.5 * (fNx + fNy), max(wX, wY));
-
-  if (fGrad > 0.14 || fire > 0.14) {
-    float stepFlick = sin(floor(uStepTime * 12.0) * 1.4 + hash21(cellCoord) * 6.2831) * 0.035;
-    float fVal = clamp(max(fire * 0.65 + fGrad * 0.35, fGrad) + stepFlick, 0.0, 1.0);
-
-    vec3 cDarkRed = vec3(0.38, 0.068, 0.024); // smoldering dark ember red (#7c2818)
-    vec3 cCrimson = vec3(1.22, 0.225, 0.038); // deep crimson-orange band (#d44b28)
-    vec3 cOrange  = vec3(2.65, 0.880, 0.102); // vivid warm amber-orange band (#f89a38)
-    vec3 cHotLine = vec3(4.25, 2.820, 0.720); // razor-bright warm golden-white leading fire line (vivid HDR for crater glow & halation!)
-
-    // 4 clean flat bands with narrow Bayer transition ONLY at each band seam!
-    if (fVal >= 0.72) {
-      float seam = smoothstep(0.72, 0.80, fVal);
-      col = step(bDith, seam) > 0.5 ? cHotLine : cOrange;
-    } else if (fVal >= 0.48) {
-      float seam = smoothstep(0.48, 0.56, fVal);
-      col = step(bDith, seam) > 0.5 ? cOrange : cCrimson;
-    } else if (fVal >= 0.30) {
-      float seam = smoothstep(0.30, 0.38, fVal);
-      col = step(bDith, seam) > 0.5 ? cCrimson : cDarkRed;
-    } else {
-      float seam = smoothstep(0.14, 0.22, fVal);
-      col = step(bDith, seam) > 0.5 ? cDarkRed : col;
-    }
+  // ── 3. CONTINUOUS LUMINOUS WILDFIRE RIBBONS (Smooth blackbody glow, ZERO Bayer/quantized bands!) ──
+  float flicker = 0.92 + 0.08 * sin(uStepTime * 5.2 + vWorld.x * 0.19 + vWorld.z * 0.17);
+  float fVal = clamp(mix(fire, fSmooth, 0.65 + 0.30 * aerialK) * flicker, 0.0, 1.0);
+  if (fVal > 0.08) {
+    float t1 = smoothstep(0.08, 0.34, fVal);
+    float t2 = smoothstep(0.30, 0.62, fVal);
+    float t3 = smoothstep(0.60, 0.88, fVal);
+    vec3 cEmber  = vec3(0.42, 0.072, 0.018);
+    vec3 cFlame  = vec3(1.55, 0.360, 0.042);
+    vec3 cAmber  = vec3(2.85, 1.080, 0.160);
+    vec3 cCore   = vec3(4.20, 2.750, 0.780);
+    vec3 fireCol = mix(cEmber, cFlame, t2);
+    fireCol = mix(fireCol, cAmber, smoothstep(0.45, 0.78, fVal));
+    fireCol = mix(fireCol, cCore, t3);
+    col = mix(col, fireCol, t1);
   } else {
-    // Sparse pinpoint bright embers & village lamps (crisp small HDR light points -> polygonal bokeh beads when out of focus!)
+    // Soft pinpoint village lantern warmth & smoldering ember glow
+    vec2 subFrac = fract(vUv * uGridRes) - 0.5;
+    float r2 = dot(subFrac, subFrac);
     if (kind > 4.5 && charAmt < 0.35) {
       float vRnd = hash21(cellCoord + vec2(3.7, 9.1));
-      if (vRnd > 0.72 && abs(subFrac.x - 0.5) < 0.22 && abs(subFrac.y - 0.5) < 0.22) {
-        col = vec3(3.20, 2.05, 0.55);
+      if (vRnd > 0.72) {
+        col += vec3(2.40, 1.50, 0.42) * exp(-r2 * 18.0);
       }
     } else if (charAmt > 0.50) {
       float cellRnd = hash21(cellCoord);
-      if (cellRnd > 0.87 && abs(subFrac.x - 0.5) < 0.22 && abs(subFrac.y - 0.5) < 0.22) {
-        float pulse = 0.5 + 0.5 * sin(floor(uStepTime * 8.0) * 0.42 + cellRnd * 45.0);
-        if (pulse > 0.38) {
-          vec3 emberPt = pulse > 0.74 ? vec3(3.05, 1.25, 0.22) : vec3(1.15, 0.24, 0.05);
-          col = emberPt;
-        }
+      if (cellRnd > 0.86) {
+        float pulse = 0.5 + 0.5 * sin(uStepTime * 3.2 + cellRnd * 45.0);
+        col += vec3(1.65, 0.48, 0.08) * pulse * exp(-r2 * 16.0);
       }
     }
-    // Cool aerial perspective strictly on non-emissive ground
-    col = mix(col, coolTint, farCool);
   }
+
+  // Continuous atmospheric perspective + smooth outer horizon fade well before z=-380 so ground boundary never forms a hard horizontal line
+  float firePierce = smoothstep(0.20, 0.75, fVal);
+  float edgeFade = smoothstep(145.0, 265.0, camDist);
+  col = mix(col, uHazeCol, clamp(max(farHaze * (1.0 - firePierce * 0.72), edgeFade), 0.0, 1.0));
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -379,6 +354,7 @@ export class LivingFireSea {
         uGridRes: { value: new THREE.Vector2(this.W, this.H) },
         uStepTime: { value: 0 },
         uCamPos: { value: new THREE.Vector3(0, 12, 20) },
+        uHazeCol: { value: new THREE.Vector3(0.095, 0.042, 0.022) },
       },
     });
 
@@ -857,6 +833,11 @@ export class LivingFireSea {
     return blaze;
   }
 
+  /** Sync distant valley atmospheric haze tint (linear RGB) with the active stage air color. */
+  setHazeColor(r: number, g: number, b: number) {
+    (this.mat.uniforms.uHazeCol.value as THREE.Vector3).set(r, g, b);
+  }
+
   /** Periodically sync Blaze flame visibility/altitude & return updated smoke emitter targets. */
   update(dt: number, camPos: THREE.Vector3, smokeSpecs?: SmokeEmitterSpec[]) {
     this.blazeT += dt;
@@ -869,7 +850,7 @@ export class LivingFireSea {
       this.stepSimulation();
     }
 
-    this.mat.uniforms.uStepTime.value = Math.floor(this.simT * 12) / 12;
+    this.mat.uniforms.uStepTime.value = this.blazeT;
     (this.mat.uniforms.uCamPos.value as THREE.Vector3).copy(camPos);
 
     // Hide near-field 3D Blaze tongues once camera is > 110m away (far aerial map reads purely as crisp glowing pixel fire lines!)

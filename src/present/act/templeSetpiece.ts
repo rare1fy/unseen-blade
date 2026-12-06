@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { V3, camera as worldCamera } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
 import { HC } from '../asm/hanmo/hj_temple_kit';
-import { TEMPLE_VALLEY_Y } from '../asm/hanmo/temple_vista';
+import { TEMPLE_VALLEY_Y, updateTempleVistaAtmos } from '../asm/hanmo/temple_vista';
 import { LivingFireSea } from './fireSeaSim';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { PLAY } from '../scenes/props';
@@ -1217,7 +1217,7 @@ function buildWheatfieldSmokePlumes(): { field: SmokePlumeField; specs: SmokeEmi
     { x: -16, y: TEMPLE_VALLEY_Y + 1.2, z: -116, baseW: 1.55, ceilingH: 19.0, windX: 6.2, windZ: -0.7, puffs: 10 },
     { x:  52, y: TEMPLE_VALLEY_Y + 1.2, z: -142, baseW: 1.65, ceilingH: 20.0, windX: 6.4, windZ: -0.7, puffs: 10 },
   ];
-  return { field: new SmokePlumeField(specs, { name: 'templeWheatSmokePlumes' }), specs };
+  return { field: new SmokePlumeField(specs, { name: 'templeWheatSmokePlumes', natural: true }), specs };
 }
 
 // ------------------------------------------------------------------ 6. Architectural Voxel Builders (Main Hall, Cloisters, Bronze Bell, Phase 2 Rubble)
@@ -2729,6 +2729,70 @@ function buildSoftFgCloudTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** Build a soft feathered translucent mist-bank texture (128x128) for stage-edge cloud-sea dissolve (ZERO hard edges or dithering!). */
+function buildStageEdgeMistTexture(): THREE.CanvasTexture {
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const g = cv.getContext('2d')!;
+  const blobs: ReadonlyArray<readonly [number, number, number, number]> = [
+    [64, 66, 52, 0.34],
+    [38, 70, 38, 0.28],
+    [90, 68, 38, 0.28],
+    [52, 52, 34, 0.24],
+    [76, 54, 34, 0.24],
+  ];
+  for (const [cx, cy, r, a0] of blobs) {
+    const grad = g.createRadialGradient(cx, cy, r * 0.06, cx, cy, r);
+    grad.addColorStop(0.0, `rgba(218, 232, 246, ${a0.toFixed(3)})`);
+    grad.addColorStop(0.45, `rgba(182, 206, 228, ${(a0 * 0.55).toFixed(3)})`);
+    grad.addColorStop(0.82, `rgba(140, 170, 202, ${(a0 * 0.14).toFixed(3)})`);
+    grad.addColorStop(1.0, 'rgba(120, 150, 184, 0.0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Build a soft atmospheric distant rain-veil texture (128x128): hazy translucent rain curtain hanging under distant storm clouds (NOT discrete lines!). */
+function buildDistantRainVeilTexture(): THREE.CanvasTexture {
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const g = cv.getContext('2d')!;
+  // Soft vertical atmospheric rain shaft envelope
+  const vGrad = g.createLinearGradient(0, 0, 0, S);
+  vGrad.addColorStop(0.00, 'rgba(148, 134, 132, 0.00)');
+  vGrad.addColorStop(0.18, 'rgba(142, 128, 128, 0.24)');
+  vGrad.addColorStop(0.58, 'rgba(134, 122, 126, 0.18)');
+  vGrad.addColorStop(1.00, 'rgba(124, 114, 120, 0.00)');
+  g.fillStyle = vGrad;
+  g.fillRect(0, 0, S, S);
+  // Subtle wide feathered slanted rain-density swells (atmospheric curtain, zero crisp pixel streaks)
+  g.globalCompositeOperation = 'destination-in';
+  const hGrad = g.createLinearGradient(0, 0, S, 0);
+  hGrad.addColorStop(0.00, 'rgba(255,255,255,0.00)');
+  hGrad.addColorStop(0.22, 'rgba(255,255,255,0.72)');
+  hGrad.addColorStop(0.48, 'rgba(255,255,255,0.95)');
+  hGrad.addColorStop(0.76, 'rgba(255,255,255,0.68)');
+  hGrad.addColorStop(1.00, 'rgba(255,255,255,0.00)');
+  g.fillStyle = hGrad;
+  g.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /** Build a soft radial cold-violet-white glow sprite texture for Hero Hold staff lightning halo! */
 function buildLightningGlowTexture(): THREE.CanvasTexture {
   const S = 128;
@@ -2916,6 +2980,14 @@ export class TempleSetpiece {
   private holdBoltHaloCol: THREE.Mesh;
   private holdBoltHaloTip: THREE.Mesh;
   private holdPillarBoltLit: VoxelBoxBatch;
+  /** Soft volumetric-look mist veil dissolving terrace perimeter & lower pillar edge into the cloud sea during Hold & Phase 2 */
+  private stageEdgeMist = new THREE.Group();
+  private stageEdgeMistTex: THREE.CanvasTexture;
+  private stageEdgeMistPanels: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; phase: number; baseOp: number }> = [];
+  /** Subtle hazy atmospheric distant rain curtains beneath Phase-1 storm clouds */
+  private distantRainVeil = new THREE.Group();
+  private distantRainVeilTex: THREE.CanvasTexture;
+  private distantRainVeilMats: THREE.MeshBasicMaterial[] = [];
   /** Visual-only tumbling Yellow Turban grunts flung off terrace edge at Liftoff (zero gameplay impact!). */
   private flungGrunts: Array<{
     mesh: THREE.Group;
@@ -2931,41 +3003,48 @@ export class TempleSetpiece {
     this.nearDynamicGroup.name = 'templeNearDynamic';
     this.midDynamicGroup.name = 'templeMidDynamic';
 
-    // Capture base mood & build storm / cloud / cool-Phase-2 lighting moods
+    // Capture base mood & build 3-stage natural "Air Colors" (Builder's Journey diorama-atmosphere unity!):
+    //   Stage 1 (Phase 1): smoky warm dark amber-umber air
+    //   Stage 2 (Cloud Punch): brooding deep lead-blue storm air
+    //   Stage 3 (Hold & Phase 2 above clouds): clear moonlit deep blue-cyan air
     const m0 = host.stageMood();
     if (m0) {
       const baseStyle = m0.skyStyle && typeof m0.skyStyle === 'object' ? m0.skyStyle : undefined;
       this.baseMood = {
         ...m0,
+        bg: 0x0b1018, fog: 0x1a130e, fogD: 0.0018,
+        hemiSky: 0x525a68, hemiGround: 0x7c4620, hemiI: m0.hemiI * 0.94,
+        key: 0xdcb486, keyI: m0.keyI * 0.94,
+        skyTop: 0x080c16, skyMid: 0x101622, skyHor: 0x221a14,
         skyStyle: baseStyle ? { ...baseStyle, voxClouds: 0 } : undefined,
       };
       applyMood(this.baseMood);
       this.stormDarkMood = {
         ...m0,
-        bg: 0x312a5c, fog: 0x383068, fogD: 0.0012,
-        hemiSky: 0x8278bc, hemiGround: 0x66463e, hemiI: m0.hemiI * 0.88,
-        key: 0xc2b8f0, keyI: m0.keyI * 0.86,
-        skyTop: 0x241f4e, skyMid: 0x3a326c, skyHor: 0x584c82,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x9c6258, groundCol: 0x322b5a, cloudCol: 0x3d356e, cloudTop: 0x64589c, cloudLit: 0xb46c54, cloudCover: 0.34, voxClouds: 0 },
+        bg: 0x0a0e16, fog: 0x18120e, fogD: 0.0022,
+        hemiSky: 0x4a5262, hemiGround: 0x6a3a1c, hemiI: m0.hemiI * 0.84,
+        key: 0xc8a47c, keyI: m0.keyI * 0.84,
+        skyTop: 0x070a14, skyMid: 0x0e131e, skyHor: 0x1e1612,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x643418, groundCol: 0x1c1410, cloudCol: 0x1e1a18, cloudTop: 0x34302c, cloudLit: 0xa45020, cloudCover: 0.34, voxClouds: 0 },
       };
       this.cloudInteriorMood = {
         ...m0,
-        bg: 0x10132a, fog: 0x151a36, fogD: 0.0014,
-        hemiSky: 0x3a4878, hemiGround: 0x181c30, hemiI: m0.hemiI * 0.25,
-        key: 0x7aa4ee, keyI: m0.keyI * 0.24,
-        moon: 0x8eb4f8, moonI: 0.36,
-        skyTop: 0x12152e, skyMid: 0x1c2246, skyHor: 0x2a325e,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x384272, groundCol: 0x141832, cloudCol: 0x22284e, cloudTop: 0x3a4474, cloudLit: 0x5c6ea6, cloudCover: 0.78, voxClouds: 0 },
+        bg: 0x0c121c, fog: 0x121b28, fogD: 0.0018,
+        hemiSky: 0x485c78, hemiGround: 0x182230, hemiI: m0.hemiI * 0.32,
+        key: 0x86a8cc, keyI: m0.keyI * 0.34,
+        moon: 0x9ab8dc, moonI: 0.42,
+        skyTop: 0x0a101a, skyMid: 0x101826, skyHor: 0x182436,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x243448, groundCol: 0x0e1420, cloudCol: 0x162030, cloudTop: 0x28384e, cloudLit: 0x546e90, cloudCover: 0.78, voxClouds: 0 },
       };
-      // Phase 2 atop the rock pillar: quiet deep indigo-violet night sky above the clouds + narrow dusk rose-gold strip (#c98a6a) + warm crater bounce on ground!
+      // Phase 2 & Hero Hold atop the rock pillar: clean moonlit cool slate-blue air (true night skyLum so StyleRig never injects daytime yellow sun; ZERO green copper-patina or purple cast!)
       this.phase2CoolMood = {
         ...m0,
-        bg: 0x2c2658, fog: 0x363066, fogD: 0.0010,
-        hemiSky: 0x9288cc, hemiGround: 0x865646, hemiI: m0.hemiI * 1.04,
-        key: 0xcac2fa, keyI: m0.keyI * 0.96,
-        moon: 0xa89ef4, moonI: Math.max(0.52, m0.moonI * 1.18),
-        skyTop: 0x221e4e, skyMid: 0x342e68, skyHor: 0x524882,
-        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.55, horGlow: 0xa86c60, groundCol: 0x322b5e, cloudCol: 0x403874, cloudTop: 0x665ba0, cloudLit: 0xb26c54, cloudCover: 0.14, voxClouds: 0 },
+        bg: 0x0c1524, fog: 0x132034, fogD: 0.0014,
+        hemiSky: 0x62789e, hemiGround: 0x354052, hemiI: m0.hemiI * 1.12,
+        key: 0xc4d0e6, keyI: m0.keyI * 1.00,
+        moon: 0xb0c4e6, moonI: Math.max(0.56, m0.moonI * 1.18),
+        skyTop: 0x0a1324, skyMid: 0x14223a, skyHor: 0x263a56,
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.55, horGlow: 0x304868, groundCol: 0x121c2c, cloudCol: 0x1c283e, cloudTop: 0x4a6284, cloudLit: 0x865840, cloudCover: 0.14, voxClouds: 0 },
       };
     }
 
@@ -3011,9 +3090,9 @@ export class TempleSetpiece {
       () => this.host.heroActor(),
     );
 
-    // Procedural pixel-art horizon cards (cloud mountains + internal lightning cores + slanted rain + mist + far mountains)
-    // Always active on the far horizon across ALL tiers, and expands into full fallback deck on Low tier!
+    // Smooth natural soft-card fallback cloud deck (rendered by VolumetricCloudSystem on Low / WebGL1 tier right after SKY_FS!)
     this.skyCards = new PixelSkyCardRing();
+    this.volClouds.lowCloudScene = this.skyCards.lowScene;
     this.skyCards.setLowFallback(!this.volClouds.isVolumetricActive());
 
     // Old voxel cloud canopy kept disabled on all tiers (replaced by VolumetricCloudSystem + PixelSkyCardRing!)
@@ -3041,8 +3120,8 @@ export class TempleSetpiece {
     // Subtle actor rim light (cool lavender-white during ascent so Liu Bai & Shi Lei always read cleanly) + warm amber Phase-2 north fire-hole bounce light!
     this.actorRimLight = new THREE.PointLight(0xd6d2ff, 0.0, 26, 1.4);
     this.actorRimLight.position.set(-1.5, 4.5, 1.5);
-    this.p2RimLightN = new THREE.PointLight(0xe08e52, 0.0, 34, 1.3);
-    this.p2RimLightN.position.set(0.0, 2.2, PLAY.z0 - 2.2);
+    this.p2RimLightN = new THREE.PointLight(0xdc7838, 0.0, 14, 1.8);
+    this.p2RimLightN.position.set(0.0, 1.6, PLAY.z0 - 1.6);
     this.rushFx = new AscentRushFX();
 
     // Living cellular wildfire map (DataTexture + river reflections + near Blaze + fire-tracking smoke plumes + buoyant sparks!) -> midDynamicGroup
@@ -3070,7 +3149,6 @@ export class TempleSetpiece {
     this.group.add(
       this.nearDynamicGroup,
       this.midDynamicGroup,
-      this.skyCards.group,
       this.clouds.group,
       this.pillarSkirt,
       this.cloudColdRim,
@@ -3084,8 +3162,81 @@ export class TempleSetpiece {
       this.rubbleGroup,
       this.fireLight.light,
       this.holdFgClouds,
+      this.stageEdgeMist,
+      this.distantRainVeil,
       this.qteChoreo.group,
     );
+    // Stage-edge cloud-sea mist dissolve: soft feathered translucent mist wisps hugging the terrace edge & lower rock pillar
+    // during Hold & Phase 2 so the brick stage merges organically into the moonlit cloud sea!
+    this.stageEdgeMist.name = 'templeStageEdgeMist';
+    this.stageEdgeMist.visible = false;
+    this.stageEdgeMistTex = buildStageEdgeMistTexture();
+    {
+      // Horizontal/gently sloped mist collars hugging the stone terrace edge (ZERO vertical walls blocking Hero or sky!)
+      const mistSpecs: ReadonlyArray<readonly [number, number, number, number, number, number, number]> = [
+        // [x, y, z, w, h, rotX, op]
+        [-11.0, -0.75, PLAY.z0 - 1.6, 20, 7.5, -Math.PI * 0.46, 0.24],
+        [  0.0, -0.85, PLAY.z0 - 2.0, 22, 8.2, -Math.PI * 0.46, 0.22],
+        [ 11.5, -0.75, PLAY.z0 - 1.6, 20, 7.5, -Math.PI * 0.46, 0.24],
+        [PLAY.x0 - 2.0, -0.85, -5.0, 8.0, 18.0, -Math.PI * 0.48, 0.22],
+        [PLAY.x0 - 1.9, -0.80,  6.0, 7.5, 16.0, -Math.PI * 0.48, 0.20],
+        [PLAY.x1 + 2.0, -0.85, -5.0, 8.0, 18.0, -Math.PI * 0.48, 0.22],
+        [PLAY.x1 + 1.9, -0.80,  6.0, 7.5, 16.0, -Math.PI * 0.48, 0.20],
+        // Lower pillar skirt collar mist
+        [  0.0, -5.5, PLAY.z0 - 4.8, 42, 16.0, -Math.PI * 0.44, 0.30],
+      ];
+      for (let i = 0; i < mistSpecs.length; i++) {
+        const [x, y, z, w, h, rx, op] = mistSpecs[i];
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({
+            map: this.stageEdgeMistTex,
+            color: new THREE.Color(0x6882a8),
+            transparent: true,
+            opacity: op,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            fog: false,
+            toneMapped: true,
+          }),
+        );
+        m.position.set(x, y, z);
+        m.rotation.x = rx;
+        m.frustumCulled = false;
+        m.renderOrder = 3;
+        this.stageEdgeMist.add(m);
+        this.stageEdgeMistPanels.push({ mesh: m, baseX: x, baseZ: z, phase: i * 1.17, baseOp: op });
+      }
+    }
+    // Subtle hazy atmospheric distant rain curtains hanging beneath distant Phase-1 storm clouds (NOT discrete lines!)
+    this.distantRainVeil.name = 'templeDistantRainVeil';
+    this.distantRainVeilTex = buildDistantRainVeilTexture();
+    {
+      const rainSpecs: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+        [-48, 8.5, -78, 56, 32, 0.22],
+        [  8, 9.5, -96, 68, 36, 0.20],
+        [ 56, 8.0, -72, 54, 30, 0.22],
+      ];
+      for (const [x, y, z, w, h, op] of rainSpecs) {
+        const mat = new THREE.MeshBasicMaterial({
+          map: this.distantRainVeilTex,
+          color: new THREE.Color(0x463a2e),
+          transparent: true,
+          opacity: op,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          fog: false,
+          toneMapped: true,
+        });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+        m.position.set(x, y, z);
+        m.rotation.z = -0.14;
+        m.frustumCulled = false;
+        m.renderOrder = -1;
+        this.distantRainVeil.add(m);
+        this.distantRainVeilMats.push(mat);
+      }
+    }
     // Hero Hold foreground cloud wisps: TWO big, genuinely soft, feathery dark-indigo out-of-focus cloud wisps
     // registered in POST_DOF_EMISSIVES so they composite cleanly IN FRONT of the volumetric cloud sea in the corners
     // ONLY when CineLens is active (zero blocky stair steps, zero visibility when CineLens is off!)
@@ -3206,9 +3357,9 @@ export class TempleSetpiece {
           new THREE.PlaneGeometry(sc * 1.45, sc * 0.85),
           new THREE.MeshBasicMaterial({
             map: this.holdFgCloudTex,
-            color: new THREE.Color(0x526488),
+            color: new THREE.Color(0x1e2836),
             transparent: true,
-            opacity: 0.28,
+            opacity: 0.38,
             depthWrite: false,
             fog: false,
             toneMapped: true,
@@ -3217,7 +3368,7 @@ export class TempleSetpiece {
         m.frustumCulled = false;
         m.renderOrder = 15;
         this.rushCloudGroup.add(m);
-        this.rushCloudWisps.push({ mesh: m, tier: 'near', side, phase, speed, lateral, depth, baseOp: 0.30 });
+        this.rushCloudWisps.push({ mesh: m, tier: 'near', side, phase, speed, lateral, depth, baseOp: 0.40 });
       }
       const farSpecs: ReadonlyArray<readonly [-1 | 1, number, number, number, number, number]> = [
         [-1, 0.00, 12.5, 3.8, 9.5, 2.4],
@@ -3237,9 +3388,9 @@ export class TempleSetpiece {
           new THREE.PlaneGeometry(sc * 1.65, sc * 0.72),
           new THREE.MeshBasicMaterial({
             map: this.holdFgCloudTex,
-            color: new THREE.Color(0x6478a2),
+            color: new THREE.Color(0x465872),
             transparent: true,
-            opacity: 0.34,
+            opacity: 0.36,
             depthWrite: false,
             fog: false,
             toneMapped: true,
@@ -4032,40 +4183,40 @@ export class TempleSetpiece {
         base: () => shot1Base(0.0),
         look: () => shot1Look(0.0),
         fov: 42.0,
-        lens: { focusNear: 2.2, focusFar: 4.4, aperture: 0.72, bgScale: 0.65, maxBlur: 13.5, bokehShape: 0.85, bokehRim: 0.60, bokehHighlight: 1.65, nearBoost: 1.50, halation: 0.38, halationThreshold: 1.40, exposure: 1.0, heatHaze: 0.18, speedBlur: 0.0, grain: 0.18, vignette: 0.18, chroma: 0.0, letterbox: 0.0 },
+        lens: { focusNear: 2.2, focusFar: 4.4, aperture: 0.58, bgScale: 0.54, maxBlur: 10.8, bokehShape: 0.85, bokehRim: 0.60, bokehHighlight: 1.65, nearBoost: 1.24, halation: 0.38, halationThreshold: 1.40, exposure: 1.0, heatHaze: 0.18, speedBlur: 0.0, grain: 0.18, vignette: 0.18, chroma: 0.0, letterbox: 0.0 },
       },
       {
         t: 0.38,
         base: () => shot1Base(0.25),
         look: () => shot1Look(0.25),
         fov: 41.5,
-        lens: { focusNear: 2.3, focusFar: 4.6, aperture: 0.74, bgScale: 0.64, nearBoost: 1.55, halation: 0.42, letterbox: 1.0 },
+        lens: { focusNear: 2.3, focusFar: 4.6, aperture: 0.59, bgScale: 0.52, nearBoost: 1.28, halation: 0.42, letterbox: 1.0 },
       },
       {
         t: 1.05,
         base: () => shot1Base(0.70),
         look: () => shot1Look(0.70),
         fov: 40.0,
-        lens: { focusNear: 9.2, focusFar: 18.0, aperture: 0.76, bgScale: 0.60, nearBoost: 1.60, halation: 0.44, heatHaze: 0.24, letterbox: 1.0 },
+        lens: { focusNear: 9.2, focusFar: 18.0, aperture: 0.61, bgScale: 0.50, nearBoost: 1.30, halation: 0.44, heatHaze: 0.24, letterbox: 1.0 },
       },
       {
         t: 1.60,
         base: () => shot1Base(1.0),
         look: () => shot1Look(1.0),
         fov: 39.0,
-        lens: { focusNear: 9.0, focusFar: 18.0, aperture: 0.76, bgScale: 0.60, nearBoost: 1.60, halation: 0.46, letterbox: 1.0 },
+        lens: { focusNear: 9.0, focusFar: 18.0, aperture: 0.61, bgScale: 0.50, nearBoost: 1.30, halation: 0.46, letterbox: 1.0 },
       },
 
       // ── 2. 劈 (1.60–2.60s): On-terrace SE corner low wide framing entire double-eave hall + both characters (>= 8% height!)
       {
         t: 1.60, cut: true,
         base: [10.8, 2.15, 9.8], look: [-0.6, 3.55, -10.8], fov: 48.0,
-        lens: { focusBox: hallAndActorsBox, aperture: 0.56, bgScale: 0.50, maxBlur: 13.5, nearBoost: 1.45, halation: 0.48, heatHaze: 0.28, speedBlur: 0.0, grain: 0.20, vignette: 0.18, letterbox: 1.0 },
+        lens: { focusBox: hallAndActorsBox, aperture: 0.45, bgScale: 0.42, maxBlur: 10.8, nearBoost: 1.18, halation: 0.48, heatHaze: 0.28, speedBlur: 0.0, grain: 0.20, vignette: 0.18, letterbox: 1.0 },
       },
       {
         t: 2.60,
         base: [9.6, 2.45, 8.6], look: [-0.8, 3.10, -9.8], fov: 46.0,
-        lens: { focusBox: hallAndActorsBox, aperture: 0.58, bgScale: 0.50, halation: 0.48, heatHaze: 0.24, letterbox: 1.0 },
+        lens: { focusBox: hallAndActorsBox, aperture: 0.46, bgScale: 0.42, halation: 0.48, heatHaze: 0.24, letterbox: 1.0 },
       },
 
       // ── 3. 第一拍 · 闪避 (2.60–4.20s): Hero front-3/4 low close-up; cracking roof chunks & sinking fire horizon behind her; camera smoothly pitches upward as terrace climbs!
@@ -4074,28 +4225,28 @@ export class TempleSetpiece {
         base: () => clampIn(H().x + 2.85, 2.02, H().z + 4.95),
         look: () => [H().x - 0.55, 1.05, H().z - 1.15],
         fov: 45.0,
-        lens: { focusBox: beat1SubjectBox, aperture: 0.76, bgScale: 0.70, maxBlur: 14.5, nearBoost: 1.45, halation: 0.46, heatHaze: 0.18, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        lens: { focusBox: beat1SubjectBox, aperture: 0.61, bgScale: 0.58, maxBlur: 11.6, nearBoost: 1.18, halation: 0.46, heatHaze: 0.18, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 2.75,
         base: () => clampIn(H().x + 2.75, 1.94, H().z + 4.85),
         look: () => [H().x - 0.45, 1.16, H().z - 1.05],
         fov: 45.0,
-        lens: { focusBox: beat1SubjectBox, aperture: 0.76, bgScale: 0.70, halation: 0.48, letterbox: 1.0 },
+        lens: { focusBox: beat1SubjectBox, aperture: 0.61, bgScale: 0.58, halation: 0.48, letterbox: 1.0 },
       },
       {
         t: 3.18,
         base: () => clampIn(H().x + 2.35, 1.72, H().z + 5.65),
         look: () => [H().x - 0.35, 1.44, H().z - 1.15],
         fov: 45.0,
-        lens: { focusBox: beat1SubjectBox, aperture: 0.72, bgScale: 0.68, halation: 0.48, speedBlur: 0.12, letterbox: 1.0 },
+        lens: { focusBox: beat1SubjectBox, aperture: 0.58, bgScale: 0.56, halation: 0.48, speedBlur: 0.12, letterbox: 1.0 },
       },
       {
         t: 4.20,
         base: () => clampIn(H().x + 2.00, 1.54, H().z + 5.85),
         look: () => [H().x - 0.55, 1.66, H().z - 1.25],
         fov: 45.0,
-        lens: { focusBox: beat1SubjectBox, aperture: 0.70, bgScale: 0.66, halation: 0.48, speedBlur: 0.16, letterbox: 1.0 },
+        lens: { focusBox: beat1SubjectBox, aperture: 0.56, bgScale: 0.54, halation: 0.48, speedBlur: 0.16, letterbox: 1.0 },
       },
 
       // ── 4. 上升 (4.20–5.20s): Hugs Hero inside the terrace rim (shifted slightly West so Hero stays cleanly left-of-center without eclipsing Shi Lei); sweeps past East cliff rim as horizon keeps sinking monotonically!
@@ -4104,21 +4255,21 @@ export class TempleSetpiece {
         base: () => clampIn(H().x - 1.85, 1.50, H().z + 4.45),
         look: () => [H().x + 1.45, 1.72, H().z - 2.65],
         fov: 45.0,
-        lens: { focusNear: 2.6, focusFar: 7.4, aperture: 0.84, bgScale: 0.82, maxBlur: 16.0, nearBoost: 1.40, halation: 0.48, heatHaze: 0.08, speedBlur: 0.16, speedCenterX: 0.42, speedCenterY: 0.44, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        lens: { focusNear: 2.6, focusFar: 7.4, aperture: 0.67, bgScale: 0.66, maxBlur: 12.8, nearBoost: 1.15, halation: 0.48, heatHaze: 0.08, speedBlur: 0.16, speedCenterX: 0.42, speedCenterY: 0.44, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 4.62,
         base: () => clampIn(H().x - 1.55, 1.46, H().z + 4.35),
         look: () => [H().x + 2.60, 2.06, H().z - 3.90],
         fov: 45.0,
-        lens: { focusNear: 2.5, focusFar: 7.0, aperture: 0.88, bgScale: 0.88, maxBlur: 17.0, halation: 0.50, speedBlur: 0.20, letterbox: 1.0 },
+        lens: { focusNear: 2.5, focusFar: 7.0, aperture: 0.70, bgScale: 0.70, maxBlur: 13.5, halation: 0.50, speedBlur: 0.20, letterbox: 1.0 },
       },
       {
         t: 5.20,
         base: () => clampIn(H().x - 0.90, 1.38, H().z + 4.65),
         look: () => [H().x * 0.45 + B().x * 0.55, 2.38, H().z * 0.45 + B().z * 0.55],
         fov: 45.0,
-        lens: { focusBox: actorsDuoBox, aperture: 0.72, bgScale: 0.65, speedBlur: 0.14, letterbox: 1.0 },
+        lens: { focusBox: actorsDuoBox, aperture: 0.58, bgScale: 0.54, speedBlur: 0.14, letterbox: 1.0 },
       },
 
       // ── 5. 第二拍 · 跳 (5.20–6.55s): Side-front 3/4 mid shot (~42–48% Hero height, feet cleanly above bottom bar, head inside lower 2/3!): Hero center-left facing right (+X), dark beam & white stripes entering from screen right (+X); Shi Lei pushed cleanly off-frame left; camera lifts gently with her vault keeping BOTH beam & boots framed!
@@ -4127,28 +4278,28 @@ export class TempleSetpiece {
         base: () => clampIn(H().x - 2.05, 1.48 + this.camJumpY * 0.54, H().z + 5.75),
         look: () => [H().x + 2.55, 1.56 + this.camJumpY * 0.60, H().z - 0.15],
         fov: 46.0,
-        lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.66, maxBlur: 15.0, nearBoost: 1.45, halation: 0.46, heatHaze: 0.0, speedBlur: 0.14, speedCenterX: 0.42, speedCenterY: 0.48, grain: 0.20, vignette: 0.18, letterbox: 1.0 },
+        lens: { focusBox: beat2SubjectBox, aperture: 0.58, bgScale: 0.54, maxBlur: 12.0, nearBoost: 1.18, halation: 0.46, heatHaze: 0.0, speedBlur: 0.14, speedCenterX: 0.42, speedCenterY: 0.48, grain: 0.20, vignette: 0.18, letterbox: 1.0 },
       },
       {
         t: 5.35,
         base: () => clampIn(H().x - 2.05, 1.48 + this.camJumpY * 0.54, H().z + 5.70),
         look: () => [H().x + 2.50, 1.58 + this.camJumpY * 0.60, H().z - 0.15],
         fov: 46.0,
-        lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.66, speedBlur: 0.12, letterbox: 1.0 },
+        lens: { focusBox: beat2SubjectBox, aperture: 0.59, bgScale: 0.54, speedBlur: 0.12, letterbox: 1.0 },
       },
       {
         t: 5.95,
         base: () => clampIn(H().x - 1.95, 1.48 + this.camJumpY * 0.56, H().z + 5.75),
         look: () => [H().x + 2.35, 1.60 + this.camJumpY * 0.62, H().z - 0.15],
         fov: 46.0,
-        lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.62, speedBlur: 0.18, letterbox: 1.0 },
+        lens: { focusBox: beat2SubjectBox, aperture: 0.58, bgScale: 0.50, speedBlur: 0.18, letterbox: 1.0 },
       },
       {
         t: 6.55,
         base: () => clampIn(H().x - 1.90, 1.46 + this.camJumpY * 0.54, H().z + 5.75),
         look: () => [H().x + 2.25, 1.60 + this.camJumpY * 0.60, H().z - 0.15],
         fov: 46.0,
-        lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.60, speedBlur: 0.18, letterbox: 1.0 },
+        lens: { focusBox: beat2SubjectBox, aperture: 0.58, bgScale: 0.48, speedBlur: 0.18, letterbox: 1.0 },
       },
 
       // ── 6. 第三拍 · 斩 (6.55–7.75s): Low rear-side medium close-up (~42–48% Hero height in lower 2/3, feet cleanly above bottom bar, generous sky headroom above hat for descending bolt, pitch ONLY ~4–5.5°!)
@@ -4157,21 +4308,21 @@ export class TempleSetpiece {
         base: () => clampIn(H().x + 1.85, 1.28, H().z + 5.65),
         look: () => [H().x - 0.12, 1.74, H().z - 0.95],
         fov: 46.0,
-        lens: { focusBox: beat3HeroBox, aperture: 0.74, bgScale: 0.56, maxBlur: 14.5, nearBoost: 1.45, halation: 0.44, halationThreshold: 1.48, speedBlur: 0.16, speedCenterX: 0.50, speedCenterY: 0.52, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        lens: { focusBox: beat3HeroBox, aperture: 0.59, bgScale: 0.46, maxBlur: 11.6, nearBoost: 1.18, halation: 0.44, halationThreshold: 1.48, speedBlur: 0.16, speedCenterX: 0.50, speedCenterY: 0.52, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 7.05,
         base: () => clampIn(H().x + 1.80, 1.26, H().z + 5.55),
         look: () => [H().x - 0.12, 1.80, H().z - 0.95],
         fov: 46.0,
-        lens: { focusBox: beat3HeroBox, aperture: 0.76, bgScale: 0.54, halation: 0.48, halationThreshold: 1.45, speedBlur: 0.12, letterbox: 1.0 },
+        lens: { focusBox: beat3HeroBox, aperture: 0.61, bgScale: 0.44, halation: 0.48, halationThreshold: 1.45, speedBlur: 0.12, letterbox: 1.0 },
       },
       {
         t: 7.75,
         base: () => clampIn(H().x + 1.85, 1.28, H().z + 5.65),
         look: () => [H().x - 0.10, 1.74, H().z - 0.95],
         fov: 46.0,
-        lens: { focusBox: beat3HeroBox, aperture: 0.74, bgScale: 0.54, halation: 0.46, halationThreshold: 1.48, speedBlur: 0.10, letterbox: 1.0 },
+        lens: { focusBox: beat3HeroBox, aperture: 0.59, bgScale: 0.44, halation: 0.46, halationThreshold: 1.48, speedBlur: 0.10, letterbox: 1.0 },
       },
 
       // ── 7. 第四拍 · 藏锋破势 (7.75–8.85s): Standoff (7A: foreground 3/4 back crouch vs Shi Lei at 5.8–6.4m standoff) -> crisp cut on release (7B: side close-up horizontal 一闪 severing bolt & staggering Shi Lei!)
@@ -4180,21 +4331,21 @@ export class TempleSetpiece {
         base: () => shot7Base(0.0),
         look: shot7Look,
         fov: 42.0,
-        lens: { focusBox: actorsDuoBox, aperture: 0.72, bgScale: 0.64, maxBlur: 14.5, nearBoost: 1.45, halation: 0.42, halationThreshold: 1.50, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        lens: { focusBox: actorsDuoBox, aperture: 0.58, bgScale: 0.52, maxBlur: 11.6, nearBoost: 1.18, halation: 0.42, halationThreshold: 1.50, speedBlur: 0.0, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 8.40,
         base: () => shot7Base(1.0),
         look: shot7Look,
         fov: 40.0,
-        lens: { focusBox: actorsDuoBox, aperture: 0.76, bgScale: 0.64, halation: 0.44, halationThreshold: 1.55, letterbox: 1.0 },
+        lens: { focusBox: actorsDuoBox, aperture: 0.61, bgScale: 0.52, halation: 0.44, halationThreshold: 1.55, letterbox: 1.0 },
       },
       {
         t: 8.85,
         base: () => shot7Base(1.0),
         look: shot7Look,
         fov: 42.0,
-        lens: { focusBox: actorsDuoBox, aperture: 0.76, bgScale: 0.60, halation: 0.42, halationThreshold: 1.55, letterbox: 1.0 },
+        lens: { focusBox: actorsDuoBox, aperture: 0.61, bgScale: 0.48, halation: 0.42, halationThreshold: 1.55, letterbox: 1.0 },
       },
 
       // ── 8. 定格 (8.85–10.60s): Close low-angle upward hero hold (~9.5m from midpoint -> BOTH figures >= 22% screen height, clearly silhouetted against bright twilight sky & backlit rim lightning!) -> smooth push back to combat cam!
@@ -4203,14 +4354,14 @@ export class TempleSetpiece {
         base: () => shot8Base(0.0),
         look: () => shot8Look(0.0),
         fov: 40.0, hold: true,
-        lens: { focusBox: holdTerraceBox, aperture: 0.68, bgScale: 0.42, maxBlur: 14.0, bokehRim: 0.60, bokehHighlight: 1.65, nearBoost: 1.40, halation: 0.48, halationThreshold: 1.45, exposure: 1.0, speedBlur: 0.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
+        lens: { focusBox: holdTerraceBox, aperture: 0.54, bgScale: 0.34, maxBlur: 11.2, bokehRim: 0.60, bokehHighlight: 1.65, nearBoost: 1.14, halation: 0.48, halationThreshold: 1.45, exposure: 1.0, speedBlur: 0.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
       },
       {
         t: 9.85,
         base: () => shot8Base(1.0),
         look: () => shot8Look(1.0),
         fov: 38.5, hold: true,
-        lens: { focusBox: holdTerraceBox, aperture: 0.66, bgScale: 0.42, halation: 0.46, exposure: 1.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
+        lens: { focusBox: holdTerraceBox, aperture: 0.53, bgScale: 0.34, halation: 0.46, exposure: 1.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
       },
       {
         t: 10.60, base: 'normal', look: 'normal', fov: 'normal', hold: true,
@@ -4498,10 +4649,68 @@ export class TempleSetpiece {
     const useVolNow = this.volClouds.isVolumetricActive();
     this.clouds.group.visible = false;
     this.skyCards.group.visible = !this.cloudsForcedOff && !this.descended;
-    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
+    this.skyCards.setLowFallback(!useVolNow && !this.cloudsForcedOff && !this.descended, this.volClouds.cfg.mode > 0.5, this.volClouds.cfg.mode > 1.5);
+    this.skyCards.setSkyMood(this.volClouds.cfg.skyMood);
     // Horizon card ring drops aggressively during vertical ascent so the distant ridge & orange glow sink steadily off-screen!
     const cardBaseY = this.volClouds.cfg.mode > 1.5 ? -36.0 : (this.volClouds.cfg.mode > 0.5 ? -8.0 : -this.riseDist * 0.92);
     this.skyCards.update(dt, cardBaseY, this.volClouds.cfg.punchAmt, worldCamera.position);
+    // Sync continuous atmospheric perspective, valley foot mist, aerial fire haze, stage-edge mist & distant rain veil
+    {
+      const sm = this.volClouds.cfg.skyMood;
+      const p1W = clamp01(1.0 - sm);
+      const clW = 1.0 - Math.min(1.0, Math.abs(sm - 1.0));
+      const topW = clamp01(sm - 1.0);
+      const hR = 0.013 * p1W + 0.015 * clW + 0.028 * topW;
+      const hG = 0.014 * p1W + 0.022 * clW + 0.044 * topW;
+      const hB = 0.017 * p1W + 0.034 * clW + 0.068 * topW;
+      this.fireSea.setHazeColor(hR, hG, hB);
+      const valleyWorldY = TEMPLE_VALLEY_Y + (this.vistaMid ? this.vistaMid.position.y : 0);
+      updateTempleVistaAtmos([this.vistaNear, this.vistaMid, this.vistaFar], worldCamera.position, {
+        hazeCol: [hR, hG, hB],
+        footMistCol: [
+          0.056 * p1W + 0.016 * clW + 0.036 * topW,
+          0.024 * p1W + 0.024 * clW + 0.056 * topW,
+          0.008 * p1W + 0.038 * clW + 0.084 * topW,
+        ],
+        valleyY: valleyWorldY,
+        hazeDensity: 0.0082 * p1W + 0.0120 * clW + 0.0052 * topW,
+        footMistAmt: 0.58 * p1W + 0.45 * clW + 0.58 * topW,
+        keyCol: [
+          0.54 * p1W + 0.18 * clW + 0.48 * topW,
+          0.36 * p1W + 0.26 * clW + 0.58 * topW,
+          0.20 * p1W + 0.38 * clW + 0.72 * topW,
+        ],
+        ambSky: [
+          0.068 * p1W + 0.08 * clW + 0.20 * topW,
+          0.074 * p1W + 0.12 * clW + 0.28 * topW,
+          0.092 * p1W + 0.18 * clW + 0.42 * topW,
+        ],
+        ambGround: [
+          0.24 * p1W + 0.04 * clW + 0.12 * topW,
+          0.095 * p1W + 0.06 * clW + 0.11 * topW,
+          0.020 * p1W + 0.09 * clW + 0.13 * topW,
+        ],
+      });
+      // Stage-edge mist dissolve appears smoothly once above the clouds (Hold & Phase 2)
+      const mistAmt = this.descended ? 0 : (this.elevated ? 1.0 : smooth((sm - 1.35) / 0.65));
+      this.stageEdgeMist.visible = mistAmt > 0.02;
+      if (this.stageEdgeMist.visible) {
+        for (const sp of this.stageEdgeMistPanels) {
+          const drift = Math.sin(this.blazeT * 0.28 + sp.phase) * 2.2;
+          sp.mesh.position.x = sp.baseX + drift;
+          (sp.mesh.material as THREE.MeshBasicMaterial).opacity = sp.baseOp * mistAmt * (0.86 + 0.14 * Math.sin(this.blazeT * 0.55 + sp.phase));
+        }
+      }
+      // Distant storm rain veil visible during Phase 1 & early liftoff, fading cleanly before cloud punch (subtle so quad border never reads as a straight edge)
+      const rainVis = this.descended || this.elevated ? 0 : clamp01(p1W * (1.0 - this.riseDist / 95.0));
+      this.distantRainVeil.visible = rainVis > 0.02;
+      if (this.distantRainVeil.visible) {
+        this.distantRainVeil.position.y = -this.riseDist * 0.52;
+        for (let i = 0; i < this.distantRainVeilMats.length; i++) {
+          this.distantRainVeilMats[i].opacity = (0.06 + 0.015 * Math.sin(this.blazeT * 0.6 + i * 1.7)) * rainVis;
+        }
+      }
+    }
     this.lightning.update(dt);
     this.fireLight.update(dt);
 
@@ -4966,12 +5175,14 @@ export class TempleSetpiece {
         midYOverride = -(62.0 + 195.0 * (0.32 * u + 0.68 * Math.pow(u, 1.48)));
         cloudMode = 'p1';
         cloudY = 14.8 - u * 8.8;
-        vc.punchAmt = u > 0.78 ? smooth((u - 0.78) / 0.22) * 0.28 : 0.0;
+        // Ramp multi-layer vertical-parallax storm clouds smoothly through S4 & S5 so ascent NEVER sits against a flat dark sky!
+        vc.punchAmt = u > 0.04 ? (0.18 + smooth((u - 0.04) / 0.96) * 0.72) : 0.14;
         vc.breakout = 0;
-        vc.fireGlow = Math.max(0.05, 0.64 * Math.pow(1.0 - u, 1.35));
-        vc.duskRim = 0.24 * (1.0 - u * 0.75);
-        vc.skyMood = u > 0.58 ? smooth((u - 0.58) / 0.42) * 0.78 : 0.0;
-        vc.stars = 0.06 * (1.0 - u);
+        vc.fireGlow = Math.max(0.04, 0.55 * Math.pow(1.0 - u, 1.45));
+        vc.duskRim = 0.22 * (1.0 - u * 0.75);
+        vc.skyMood = 0.22 + smooth(u) * 0.78;
+        vc.stars = 0.04 * (1.0 - u);
+        if (t >= 5.15) this.setMoodState('cloud');
         this.rumbleAcc += dt;
         if (this.rumbleAcc >= 0.32) {
           this.rumbleAcc = 0;
@@ -5661,6 +5872,8 @@ export class TempleSetpiece {
     for (const m of this.holdFgCloudMeshes) unregisterPostDofLayer(m);
     this.holdFgCloudTex.dispose();
     this.holdBoltHaloTex.dispose();
+    this.stageEdgeMistTex.dispose();
+    this.distantRainVeilTex.dispose();
     this.holdPillarBoltLit.dispose();
     CINE_LENS.reset();
     bindSetpieceAudioClock(null);
