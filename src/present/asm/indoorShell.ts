@@ -8,13 +8,10 @@ import type { Ctx } from '../scenes/stage';
 import type { VoxWorld } from '../look/voxkit';
 import { SOUTH_WALL_H, type ArenaPlan, type Gate } from './arena';
 import type { IndoorPlan, IndoorVentPlan, ShapePlan } from './roomShape';
-import { HV } from './hanmo/hj_village_kit';
-import { PL } from './hanmo/hj_infill';
 
 const MAP_CELL = 1.96;
-const MAP_CELL_V = Math.round(MAP_CELL / CELL); // 28 voxels
 
-/** 室内壳配色（沿用黄巾残村现成色板 HV / PL，只增深色剖口面） */
+/** 室内壳配色（由调用方按地点色板生成并传入，避免通用件反向引用地点包） */
 export interface IndoorShellPalette {
   stone: number;
   stoneD: number;
@@ -35,27 +32,6 @@ export interface IndoorShellPalette {
   tileR: number;
   iron: number;
 }
-
-export const GRANARY_SHELL_PAL: IndoorShellPalette = {
-  stone: PL.stone,
-  stoneD: PL.stoneD,
-  stoneL: PL.stoneL,
-  earth: HV.earth,
-  earthS: HV.earthS,
-  cutCore: 0x4c3d2d,
-  cutRim: 0x35291e,
-  wood: HV.wood,
-  woodD: HV.woodD,
-  woodL: HV.woodL,
-  post: HV.post,
-  beamEnd: 0x241a13,
-  beamEndCore: 0x5c422c,
-  tile: PL.tile,
-  tileD: PL.tileD,
-  tileL: PL.tileL,
-  tileR: PL.tileR,
-  iron: HV.iron,
-};
 
 export interface IndoorShellLayout {
   ix0: number;
@@ -94,7 +70,8 @@ export function computeRoofRows(
   overGable: number,
   ind: IndoorPlan,
 ): Array<{ index: number; x0: number; x1: number; trussX: number }> {
-  const spanCells = Math.max(1, Math.round((ix1 - ix0 + 1) / MAP_CELL_V));
+  const mapCellV = Math.round(MAP_CELL / CELL);
+  const spanCells = Math.max(1, Math.round((ix1 - ix0 + 1) / mapCellV));
   const nRows = Math.max(1, ind.roofRows ?? Math.max(3, Math.round(spanCells / 3)));
   const totalX0 = ix0 - wallT - overGable;
   const totalX1 = ix1 + wallT + overGable;
@@ -528,8 +505,9 @@ export function buildIndoorShell(
   c: Ctx,
   sp: ShapePlan,
   plan: ArenaPlan,
-  pal: IndoorShellPalette = GRANARY_SHELL_PAL,
+  pal: IndoorShellPalette,
 ): IndoorShellLayout {
+  const mapCellV = Math.round(MAP_CELL / CELL);
   const ind = sp.fixed!.indoor!;
   const wallT = 6; // 6 体素格 = 0.42 m
   const hEaves = M(ind.eaves) - 1; // 49 -> 3.50 m
@@ -551,7 +529,7 @@ export function buildIndoorShell(
   // 贴墙木柱位置：每隔 3 个地图格一根（对齐屋架 X 与南北柱距 Z）
   const xPosts = rows.map(r => r.trussX);
   const zPosts: number[] = [];
-  for (let z = iz0 + Math.round(MAP_CELL_V * 1.5); z <= iz1 - 16; z += MAP_CELL_V * 3) {
+  for (let z = iz0 + Math.round(mapCellV * 1.5); z <= iz1 - 16; z += mapCellV * 3) {
     zPosts.push(z);
   }
 

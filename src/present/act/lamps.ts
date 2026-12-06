@@ -52,7 +52,6 @@ export interface HangingLamp {
 export type LampChangeListener = (i: number, lit: boolean) => void;
 
 const ARM_Y = 3.38;
-const LAMP_Y = INDOOR_LAMP_Y; // 3.0 m
 const LAMP_LIGHT_DIST = 8.5;
 const LAMP_LIGHT_INTENSITY = 3.8;
 const SWING_DUR = 0.62;
@@ -163,28 +162,29 @@ export class LampSystem {
       }
 
       // 枢轴设在挑杆头 (m.x, 3.3, m.z)，灯体中心垂在 3.0 m（局部 y = -0.30）
+      const lampY = INDOOR_LAMP_Y;
       const pivot = new THREE.Group();
       pivot.position.set(m.x, ARM_Y, m.z);
       const body = buildDouLampBody();
-      body.position.set(0, LAMP_Y - ARM_Y, 0);
+      body.position.set(0, lampY - ARM_Y, 0);
       pivot.add(body);
 
       // 暖黄发光火苗（体素小方块，立于豆灯敞口油碗正中，高出碗沿清晰可见）
       const flame = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.11), glow(0xffd258, 2.8));
-      flame.position.set(0, LAMP_Y - ARM_Y + 0.19, 0);
+      flame.position.set(0, lampY - ARM_Y + 0.19, 0);
       pivot.add(flame);
       group.add(pivot);
 
       // 独立 PointLight（暖黄、照 8.5 m；置于火苗位，灭了强度置 0，不摘除节点）
       const light = new THREE.PointLight(0xffb45a, LAMP_LIGHT_INTENSITY, LAMP_LIGHT_DIST, 1.6);
-      light.position.set(m.x, LAMP_Y + 0.20, m.z);
+      light.position.set(m.x, lampY + 0.20, m.z);
       group.add(light);
 
       this.root.add(group);
       this.lamps.push({
         index,
         x: m.x,
-        y: LAMP_Y,
+        y: lampY,
         z: m.z,
         pillar,
         lit: true,
