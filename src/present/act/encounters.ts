@@ -1,6 +1,7 @@
 // Pure encounter orchestration logic (no Three.js or DOM dependencies).
 // Maps without `encounter` return null from `createEncounterRuntime` so legacy spawning stays identical.
 import type { EncounterDef, FixedPlan } from '../asm/roomShape';
+import type { AmbushGroupPlan } from './ambushLogic';
 
 export interface PostSpot {
   kind: 'ranged' | 'melee';
@@ -110,6 +111,7 @@ export interface EncounterRuntime {
   bridgeCut: BridgeCutState;
   postOccupants: PostOccupant[];
   reveal: RevealState | null;
+  ambushPlan?: AmbushGroupPlan;
 }
 
 export const RANGED_POST_MAX_DIST = 1.2;

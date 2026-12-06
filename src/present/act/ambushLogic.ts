@@ -104,6 +104,123 @@ export type AmbushStepEvent =
   | { kind: 'broken'; wallIndex: number; reason: AmbushTriggerReason; inside: string[]; mouth: string[] }
   | { kind: 'mouthReady'; wallIndex: number; kinds: string[]; fromAhead: boolean };
 
+export interface AmbushFoeClass {
+  ranged: boolean;
+  elite: boolean;
+  boss: boolean;
+}
+
+export interface AmbushWallGroup {
+  inside: string[];
+  mouth: string[];
+}
+
+export interface AmbushGroupPlan {
+  /** True when waves[1..] were regrouped into ambush walls; false if boss / no melee / <= 1 wave. */
+  active: boolean;
+  /** Resulting waves array: [wave0, wall0Group, wall1Group, ...] when active, or cloned original waves when inactive. */
+  waves: string[][];
+  /** Per-wall inside/mouth assignments of length `wallCount` (unoccupied walls have empty inside & mouth). */
+  walls: AmbushWallGroup[];
+}
+
+/**
+ * Regroup all waves after wave 0 into `wallCount` ambush walls without adding or removing any foe.
+ * 1) Wave 0 untouched. Remaining waves flattened to `rest`. If any boss -> inactive, return original waves.
+ * 2) Split `rest` into melee (elites placed last) and ranged (`classify.ranged`). No melee -> inactive.
+ * 3) Occupied wall count = min(wallCount, ceil(meleeCount / 2)), allocated in order 0..activeWalls-1.
+ * 4) Inside walls: 2 per wall in order (last may have 1), then +1 from last wall backward up to 3 max;
+ *    elites always land in the last occupied wall; any further melee overflow joins last occupied wall's mouth.
+ * 5) Ranged foes never enter walls: distributed round-robin from last occupied wall backward into each wall's mouth.
+ * 6) Group i = walls[i].inside + walls[i].mouth becomes new wave i + 1.
+ */
+export function planAmbushGroups(
+  waves: readonly (readonly string[])[],
+  wallCount: number,
+  classify: (rawKind: string) => AmbushFoeClass,
+): AmbushGroupPlan {
+  const emptyWalls = (): AmbushWallGroup[] =>
+    Array.from({ length: Math.max(0, wallCount) }, () => ({ inside: [], mouth: [] }));
+  const unchanged = (): AmbushGroupPlan => ({
+    active: false,
+    waves: waves.map(w => w.slice()),
+    walls: emptyWalls(),
+  });
+
+  if (waves.length <= 1 || wallCount <= 0) return unchanged();
+
+  const rest: string[] = [];
+  for (let i = 1; i < waves.length; i++) {
+    for (const k of waves[i]) rest.push(k);
+  }
+  if (!rest.length) return unchanged();
+
+  const nonEliteMelee: string[] = [];
+  const eliteMelee: string[] = [];
+  const ranged: string[] = [];
+
+  for (const k of rest) {
+    const c = classify(k);
+    if (c.boss) return unchanged();
+    if (c.ranged) ranged.push(k);
+    else if (c.elite) eliteMelee.push(k);
+    else nonEliteMelee.push(k);
+  }
+
+  const meleeCount = nonEliteMelee.length + eliteMelee.length;
+  if (meleeCount === 0) return unchanged();
+
+  const activeWalls = Math.min(wallCount, Math.ceil(meleeCount / 2));
+  const counts = new Array<number>(activeWalls).fill(0);
+  const totalInside = Math.min(meleeCount, activeWalls * 3);
+  let rem = totalInside;
+
+  // Pass 1: up to 2 melee per occupied wall in order
+  for (let i = 0; i < activeWalls && rem > 0; i++) {
+    const take = Math.min(2, rem);
+    counts[i] = take;
+    rem -= take;
+  }
+  // Pass 2: leftover melee +1 per wall from the last occupied wall backward, max 3 per wall
+  for (let i = activeWalls - 1; i >= 0 && rem > 0; i--) {
+    const add = Math.min(3 - counts[i], rem);
+    counts[i] += add;
+    rem -= add;
+  }
+
+  // Keep elites at the tail of the inside pool so they always land in the last occupied wall
+  const eliteIn = eliteMelee.slice(0, totalInside);
+  const eliteOverflow = eliteMelee.slice(totalInside);
+  const nonEliteNeed = totalInside - eliteIn.length;
+  const nonEliteIn = nonEliteMelee.slice(0, nonEliteNeed);
+  const nonEliteOverflow = nonEliteMelee.slice(nonEliteNeed);
+  const insidePool = [...nonEliteIn, ...eliteIn];
+  const meleeOverflow = [...nonEliteOverflow, ...eliteOverflow];
+
+  const walls = emptyWalls();
+  let cursor = 0;
+  for (let i = 0; i < activeWalls; i++) {
+    walls[i].inside = insidePool.slice(cursor, cursor + counts[i]);
+    cursor += counts[i];
+  }
+  if (meleeOverflow.length > 0) {
+    walls[activeWalls - 1].mouth.push(...meleeOverflow);
+  }
+
+  // Ranged foes enter from alley mouths, distributed from the last occupied wall backward
+  for (let r = 0; r < ranged.length; r++) {
+    const wi = activeWalls - 1 - (r % activeWalls);
+    walls[wi].mouth.push(ranged[r]);
+  }
+
+  const newWaves: string[][] = [waves[0].slice()];
+  for (let i = 0; i < activeWalls; i++) {
+    newWaves.push([...walls[i].inside, ...walls[i].mouth]);
+  }
+
+  return { active: true, waves: newWaves, walls };
+}
+
 /** Distance from point (px, pz) to nearest point on rectangle r. */
 export function distToRect(r: AmbushRect, px: number, pz: number): number {
   const nx = Math.max(r.x0, Math.min(r.x1, px));

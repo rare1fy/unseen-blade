@@ -19,6 +19,7 @@ import {
   ENEMY_BRIDGE_DELAY, ENEMY_BRIDGE_CUT_DIST, ENEMY_BRIDGE_SWING_IMPACT,
   type EncounterRuntime, type PostTether, type IndoorDoorQueueState,
 } from './encounters';
+import { planAmbushGroups } from './ambushLogic';
 
 export interface EncounterEntryWay {
   from: THREE.Vector3;
@@ -99,7 +100,13 @@ export function prepareEncounterWave0(host: EncounterHost, resCleared: boolean) 
   host.encState = createEncounterRuntime(fx);
   if (!host.encState || !host.plan?.waves?.[0]) return;
   const w0 = supplementWaveRanged(host.plan.waves[0], host.encState.plan.def.needRanged, classifyWaveKind);
-  const waves = host.plan.waves.map((w, idx) => (idx === 0 ? w0 : w));
+  let waves = host.plan.waves.map((w, idx) => (idx === 0 ? w0 : w));
+  const ambushWallCount = host.encState.plan.def.ambush?.walls.length ?? 0;
+  if (ambushWallCount > 0) {
+    const ambushPlan = planAmbushGroups(waves, ambushWallCount, classifyWaveKind);
+    host.encState.ambushPlan = ambushPlan;
+    if (ambushPlan.active) waves = ambushPlan.waves;
+  }
   host.plan = { ...host.plan, waves };
 }
 

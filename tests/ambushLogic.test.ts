@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { MAP_BY_ID, mapShape, mapStage } from '../src/present/asm/roomMaps';
 import { FloorGrid } from '../src/present/asm/roomShape';
+import { classifyWaveKind } from '../src/present/act/encounterHost';
 import {
   AMBUSH_HEAR_DIST,
   AMBUSH_PASS_DIST,
@@ -16,6 +17,7 @@ import {
   strikeAmbushWall,
   forceAmbushWall,
   hasUnfinishedAmbush,
+  planAmbushGroups,
   type AmbushWallSpec,
 } from '../src/present/act/ambushLogic';
 
@@ -222,5 +224,189 @@ describe('ambushLogic (pure state machine & shortest-path distance)', () => {
     expect(d0).toBeGreaterThan(5);
     expect(d1).toBeGreaterThan(d0 + 6);
     expect(d2).toBeGreaterThan(d1 + 8);
+  });
+});
+
+function multiset(items: readonly string[]): Record<string, number> {
+  const m: Record<string, number> = {};
+  for (const x of items) m[x] = (m[x] ?? 0) + 1;
+  return m;
+}
+
+describe('planAmbushGroups (Step D regrouping & out-of-order clear)', () => {
+  it('preserves exact foe multiset, keeps ranged outside walls, keeps 1-3 per wall, and places elites in last occupied wall across varied inputs', () => {
+    const cases: string[][][] = [
+      [['hj_mob', 'hj_archer'], ['hj_blade']],
+      [['hj_mob', 'hj_archer'], ['hj_blade', 'hj_hound', 'hj_jar', 'hj_mob']],
+      [['hj_mob', 'hj_archer'], ['hj_brute*', 'hj_blade', 'hj_archer', 'hj_hound', 'hj_sickle']],
+      [['hj_mob', 'hj_archer'], ['hj_hound', 'hj_jar', 'hj_mob'], ['hj_brute*', 'hj_brute', 'hj_blade', 'hj_archer', 'hj_sickle', 'hj_hound']],
+      [['hj_mob', 'hj_archer'], ['hj_brute*', 'hj_mob', 'hj_blade', 'hj_hound', 'hj_sickle', 'hj_mob', 'hj_blade', 'hj_hound']],
+      [['hj_mob', 'hj_archer'], ['hj_brute*', 'hj_mob', 'hj_blade', 'hj_hound', 'hj_sickle', 'hj_mob', 'hj_blade', 'hj_hound', 'hj_mob', 'hj_blade', 'hj_archer', 'hj_jar']],
+    ];
+
+    for (const waves of cases) {
+      const plan = planAmbushGroups(waves, 3, classifyWaveKind);
+      expect(plan.active).toBe(true);
+      expect(plan.waves[0]).toEqual(waves[0]);
+
+      const origAll = waves.flat();
+      const newAll = plan.waves.flat();
+      expect(multiset(newAll)).toEqual(multiset(origAll));
+
+      const wallAll = plan.walls.flatMap(w => [...w.inside, ...w.mouth]);
+      expect(multiset(wallAll)).toEqual(multiset(waves.slice(1).flat()));
+
+      let lastOccupied = -1;
+      plan.walls.forEach((w, idx) => {
+        if (w.inside.length > 0) {
+          lastOccupied = idx;
+          expect(w.inside.length).toBeGreaterThanOrEqual(1);
+          expect(w.inside.length).toBeLessThanOrEqual(3);
+          for (const k of w.inside) {
+            expect(classifyWaveKind(k).ranged).toBe(false);
+          }
+        }
+      });
+      expect(lastOccupied).toBeGreaterThanOrEqual(0);
+
+      // Every elite melee in rest lands in the last occupied wall
+      const elitesInRest = waves.slice(1).flat().filter(k => classifyWaveKind(k).elite && !classifyWaveKind(k).ranged);
+      if (elitesInRest.length > 0) {
+        expect(plan.walls[lastOccupied].inside).toEqual(expect.arrayContaining(elitesInRest));
+      }
+    }
+  });
+
+  it('matches Chapter 1 room 0, room 2, and room 3+ tables using the real game classifier', () => {
+    // Room 0: rest = [blade, hound, jar, mob] (hj_jar is ranged in isRangedFoe)
+    const r0 = planAmbushGroups(
+      [['hj_mob', 'hj_mob', 'hj_archer', 'hj_archer'], ['hj_blade', 'hj_hound', 'hj_jar', 'hj_mob']],
+      3,
+      classifyWaveKind,
+    );
+    expect(r0.active).toBe(true);
+    expect(r0.walls[0]).toEqual({ inside: ['hj_blade', 'hj_hound'], mouth: [] });
+    expect(r0.walls[1]).toEqual({ inside: ['hj_mob'], mouth: ['hj_jar'] });
+    expect(r0.walls[2]).toEqual({ inside: [], mouth: [] });
+    expect(r0.waves).toHaveLength(3);
+
+    // Room 2: rest = [brute, blade, archer, hound, sickle]
+    const r2 = planAmbushGroups(
+      [['hj_mob', 'hj_mob', 'hj_archer', 'hj_archer'], ['hj_brute', 'hj_blade', 'hj_archer', 'hj_hound', 'hj_sickle']],
+      3,
+      classifyWaveKind,
+    );
+    expect(r2.active).toBe(true);
+    expect(r2.walls[0]).toEqual({ inside: ['hj_brute', 'hj_blade'], mouth: [] });
+    expect(r2.walls[1]).toEqual({ inside: ['hj_hound', 'hj_sickle'], mouth: ['hj_archer'] });
+    expect(r2.walls[2]).toEqual({ inside: [], mouth: [] });
+
+    // Room 3+: [hound, jar, mob] + [brute*, brute, blade, archer, sickle, hound]
+    const r3 = planAmbushGroups(
+      [
+        ['hj_mob', 'hj_mob', 'hj_archer', 'hj_archer'],
+        ['hj_hound', 'hj_jar', 'hj_mob'],
+        ['hj_brute*', 'hj_brute', 'hj_blade', 'hj_archer', 'hj_sickle', 'hj_hound'],
+      ],
+      3,
+      classifyWaveKind,
+    );
+    expect(r3.active).toBe(true);
+    expect(r3.walls[0].inside).toHaveLength(2);
+    expect(r3.walls[0].mouth).toEqual([]);
+    expect(r3.walls[1].inside).toHaveLength(2);
+    expect(r3.walls[1].mouth).toEqual(['hj_archer']);
+    expect(r3.walls[2].inside).toHaveLength(3);
+    expect(r3.walls[2].inside).toContain('hj_brute*');
+    expect(r3.walls[2].mouth).toEqual(['hj_jar']);
+    expect(r3.waves).toHaveLength(4);
+  });
+
+  it('returns original waves unchanged for boss waves, ranged-only rest, or single-wave rooms', () => {
+    const withBoss = [['hj_mob'], ['hj_boss', 'hj_blade']];
+    const pb = planAmbushGroups(withBoss, 3, classifyWaveKind);
+    expect(pb.active).toBe(false);
+    expect(pb.waves).toEqual(withBoss);
+    expect(pb.walls.every(w => w.inside.length === 0 && w.mouth.length === 0)).toBe(true);
+
+    const noMelee = [['hj_mob'], ['hj_archer', 'hj_jar']];
+    const pm = planAmbushGroups(noMelee, 3, classifyWaveKind);
+    expect(pm.active).toBe(false);
+    expect(pm.waves).toEqual(noMelee);
+
+    const oneWave = [['hj_mob', 'hj_blade']];
+    const po = planAmbushGroups(oneWave, 3, classifyWaveKind);
+    expect(po.active).toBe(false);
+    expect(po.waves).toEqual(oneWave);
+  });
+
+  it('releases each ambush group exactly once even when triggered out of order (2 -> 0 -> 1) and only clears after all finish', () => {
+    const plan = planAmbushGroups(
+      [
+        ['hj_mob', 'hj_archer'],
+        ['hj_hound', 'hj_jar', 'hj_mob'],
+        ['hj_brute*', 'hj_brute', 'hj_blade', 'hj_archer', 'hj_sickle', 'hj_hound'],
+      ],
+      3,
+      classifyWaveKind,
+    );
+    const specs: AmbushWallSpec[] = plan.walls.map((w, i) => ({
+      index: i,
+      rect: { x0: i * 10, x1: i * 10 + 2, z0: 0, z1: 4 },
+      alleyDir: [0, 1],
+      inside: w.inside,
+      mouth: w.mouth,
+      frontFarDist: 10 + i * 10,
+    }));
+    const rt = createAmbushRuntime(specs, true);
+    const spawned: string[] = [];
+
+    // 1) Wall 2 triggers first via fallback
+    const w2Warn = stepAmbushRuntime(
+      rt,
+      { activeCombat: true, heroX: -50, heroZ: -50, heroPathDist: 0, aliveFoes: 0, pendingFoes: 0, wallDistToHero: i => (i === 2 ? 2 : 20) },
+      AMBUSH_FALLBACK_SEC + 0.05,
+    );
+    expect(w2Warn).toContainEqual({ kind: 'warn', wallIndex: 2, reason: 'fallback' });
+    const w2Burst = stepAmbushRuntime(
+      rt,
+      { activeCombat: true, heroX: -50, heroZ: -50, heroPathDist: 0, aliveFoes: 0, pendingFoes: 0 },
+      AMBUSH_WARN_SEC + 0.05,
+    );
+    const b2 = w2Burst.find(e => e.kind === 'burst')!;
+    expect(b2 && b2.kind === 'burst' && b2.wallIndex).toBe(2);
+    if (b2.kind === 'burst') spawned.push(...b2.inside, ...b2.mouth);
+    expect(hasUnfinishedAmbush(rt)).toBe(true);
+
+    // 2) Wall 0 broken preemptively -> inside spawns immediately, mouth delayed 3.0s
+    strikeAmbushWall(rt, 0);
+    strikeAmbushWall(rt, 0);
+    const b0 = strikeAmbushWall(rt, 0)!;
+    expect(b0.kind).toBe('broken');
+    if (b0.kind === 'broken') spawned.push(...b0.inside);
+    expect(hasUnfinishedAmbush(rt)).toBe(true);
+
+    // 3) Wall 1 broken preemptively -> has 1 mouth foe delayed 3.0s
+    strikeAmbushWall(rt, 1);
+    strikeAmbushWall(rt, 1);
+    const b1 = strikeAmbushWall(rt, 1)!;
+    expect(b1.kind).toBe('broken');
+    if (b1.kind === 'broken') spawned.push(...b1.inside);
+    // Still unfinished because wall 1's delayed mouth foe has not arrived yet!
+    expect(hasUnfinishedAmbush(rt)).toBe(true);
+
+    // Advance 3.1s -> wall 1's mouthReady fires -> now all walls & delayed mouths are done
+    const mEvs = stepAmbushRuntime(
+      rt,
+      { activeCombat: true, heroX: -50, heroZ: -50, heroPathDist: 0, aliveFoes: 0, pendingFoes: 0 },
+      AMBUSH_BREAK_MOUTH_DELAY + 0.1,
+    );
+    for (const ev of mEvs) {
+      if (ev.kind === 'mouthReady') spawned.push(...ev.kinds);
+    }
+    expect(hasUnfinishedAmbush(rt)).toBe(false);
+
+    // Total spawned across all 3 walls matches original waves[1..] with zero duplicates or omissions!
+    expect(multiset(spawned)).toEqual(multiset(plan.waves.slice(1).flat()));
   });
 });

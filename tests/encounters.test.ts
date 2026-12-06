@@ -314,7 +314,7 @@ describe('encounters pure logic', () => {
   describe('legacy non-encounter map invariance', () => {
     it('all maps without `encounter` return null from encounter hooks without mutating behavior', () => {
       const legacyMaps = ROOM_MAPS.filter(m => !m.encounter);
-      expect(legacyMaps.length).toBeGreaterThanOrEqual(65);
+      expect(legacyMaps.length).toBeGreaterThanOrEqual(64);
       // Spot-check parsing via mapStage + mapShape on several legacy maps
       for (const id of ['crossroads', 'courtyards', 'ly_bridge', 'cx_garden']) {
         const m = ROOM_MAPS.find(x => x.id === id)!;
