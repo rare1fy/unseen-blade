@@ -1499,23 +1499,42 @@ function applyHeroAscentPose(a: BattleActor, shiftT: number) {
     for (const rn of ['bfA2', 'bfB2', 'hrA2']) setR(rn, 0.14 + Math.abs(gust2) * 0.22, 0, -gust2);
     if (b.clA1) setR('clA1', 0.22 + Math.abs(gust) * 0.18, 0, gust * 0.45);
     if (b.cape) setR('cape', 0.28 + Math.abs(gust) * 0.22, 0, gust * 0.45);
+  } else if (shiftT < 5.15) {
+    // Shot 4 Rise (4.20..5.15s): stone terrace lurches down then surges up -> she staggers half a step back-left, catches balance, then plants her boots firmly!
+    const lurchU = clamp01((shiftT - 4.20) / 0.44);
+    const stag = Math.sin(lurchU * Math.PI);
+    const flutter = Math.sin(shiftT * 32) * 0.28;
+    const flutter2 = Math.cos(shiftT * 38) * 0.24;
+    a.yaw = Math.PI * 0.92 - 0.16 * stag;
+    a.body.position.set(-0.24 * stag, -0.20 - 0.10 * stag + Math.sin(shiftT * 42) * 0.02, 0.22 * stag);
+    a.body.rotation.z = -0.14 * stag;
+    setR('spine', 0.30 + 0.16 * stag); setR('chest', 0.12, -0.18 - 0.24 * stag); setR('head', -0.16, 0.22 * stag);
+    setR('legL', -0.58 - 0.22 * stag, 0, 0.22); setR('shinL', 0.96 + 0.32 * stag);
+    setR('legR', 0.40 + 0.18 * stag, 0, -0.22); setR('shinR', 0.62 + 0.20 * stag);
+    setR('armL', -1.25 + 0.45 * stag, -0.22, -0.35 - 0.55 * stag); setR('foreL', -0.85 + 0.35 * stag);
+    setR('armR', 0.38, 0.18, 0.42 + 0.25 * stag); setR('foreR', -0.48);
+    setR('bfA1', 0.22 + Math.abs(flutter) * 0.26, 0, flutter); setR('bfA2', 0.14, 0, -flutter2); setR('bfA3', 0.08, 0, flutter);
+    setR('bfB1', 0.22 + Math.abs(flutter2) * 0.26, 0, -flutter); setR('bfB2', 0.14, 0, flutter2);
+    setR('hrA1', 0.20 + Math.abs(flutter) * 0.20, 0, flutter * 0.7); setR('hrA2', 0.10, 0, -flutter2 * 0.6); setR('hrA3', 0.06, 0, flutter * 0.5);
+    if (b.clA1) setR('clA1', 0.20 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
+    if (b.cape) setR('cape', 0.24 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
+    if (b.sashT) setR('sashT', -0.18 + flutter2 * 0.14);
   } else if (shiftT < 6.55) {
-    // Ascent & Beat 2 approach: low athletic stance on shaking stone; ribbons, white hair & cloak pressed DOWN & whipping taut in fierce downward air rush!
-    const flutter = Math.sin(shiftT * 30) * 0.28;
-    const flutter2 = Math.cos(shiftT * 36) * 0.24;
-    a.yaw = shiftT > 5.15 ? -Math.PI * 0.42 : Math.PI;
-    a.body.position.y = -0.16 + Math.sin(shiftT * 42) * 0.02;
-    setR('spine', 0.26); setR('chest', 0.10, -0.16); setR('head', -0.18, shiftT > 5.15 ? 0.25 : 0);
-    setR('legL', -0.52, 0, 0.20); setR('shinL', 0.88);
-    setR('legR', 0.36, 0, -0.20); setR('shinR', 0.58);
-    setR('armL', -1.45, -0.18, -0.22); setR('foreL', -0.95);
-    setR('armR', 0.42, 0.14, 0.38); setR('foreR', -0.48);
-    // Pressed downward/taut by rapid upward ascent!
-    setR('bfA1', 0.20 + Math.abs(flutter) * 0.25, 0, flutter); setR('bfA2', 0.12, 0, -flutter2); setR('bfA3', 0.08, 0, flutter);
-    setR('bfB1', 0.20 + Math.abs(flutter2) * 0.25, 0, -flutter); setR('bfB2', 0.12, 0, flutter2);
+    // Shot 5 Beat 2 approach: squarely faces WEST (-X, directly toward the oncoming dark timber beam!) in a coiled spring-loaded jump crouch!
+    const flutter = Math.sin(shiftT * 34) * 0.28;
+    const flutter2 = Math.cos(shiftT * 40) * 0.24;
+    a.yaw = -Math.PI * 0.50;
+    a.body.position.y = -0.22 + Math.sin(shiftT * 42) * 0.02;
+    setR('spine', 0.34); setR('chest', 0.12, -0.10); setR('head', -0.10, 0.06);
+    setR('legL', -0.66, 0, 0.20); setR('shinL', 1.12);
+    setR('legR', 0.44, 0, -0.20); setR('shinR', 0.76);
+    setR('armL', -1.15, -0.18, -0.24); setR('foreL', -0.92);
+    setR('armR', 0.46, 0.14, 0.36); setR('foreR', -0.45);
+    setR('bfA1', 0.22 + Math.abs(flutter) * 0.26, 0, flutter); setR('bfA2', 0.12, 0, -flutter2); setR('bfA3', 0.08, 0, flutter);
+    setR('bfB1', 0.22 + Math.abs(flutter2) * 0.26, 0, -flutter); setR('bfB2', 0.12, 0, flutter2);
     setR('hrA1', 0.18 + Math.abs(flutter) * 0.20, 0, flutter * 0.7); setR('hrA2', 0.10, 0, -flutter2 * 0.6); setR('hrA3', 0.06, 0, flutter * 0.5);
-    if (b.clA1) setR('clA1', 0.18 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
-    if (b.cape) setR('cape', 0.22 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
+    if (b.clA1) setR('clA1', 0.20 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
+    if (b.cape) setR('cape', 0.24 + Math.abs(flutter) * 0.18, 0, flutter * 0.35);
     if (b.sashT) setR('sashT', -0.18 + flutter2 * 0.14);
   } else if (shiftT < 7.75) {
     // Beat 3 Cloud Punch: deep wind-cutting crouch facing skyward storm clouds, right hand poised on hilt!
@@ -1972,9 +1991,10 @@ export class TempleSetpiece {
   private pendingCameraCut = false;
   private brakeOvershootY = 0;
   private cineShot = new CineShotPlayer();
-  private camHeroAnchor = V3(-2.2, 0, 1.8);
+  private camHeroAnchor = V3(-2.2, 0, 2.8);
   private camJumpY = 0;
   private beat4SideCutDone = false;
+  private bossSteppedForBeat4 = false;
   /** Reusable high-speed QTE prompt chain & temple-specific 4-beat hazard/action choreography. */
   readonly qte: SetpieceQteChain | null = null;
   private qteChoreo: TempleQteChoreo;
@@ -2594,9 +2614,10 @@ export class TempleSetpiece {
     this.activeCamShot = 0;
     this.pendingCameraCut = true;
     this.brakeOvershootY = 0;
-    this.camHeroAnchor.set(-2.2, 0, 1.8);
+    this.camHeroAnchor.set(-2.2, 0, 2.8);
     this.camJumpY = 0;
     this.beat4SideCutDone = false;
+    this.bossSteppedForBeat4 = false;
     this.clearClingingDebris();
     this.qteChoreo.reset();
     this.hideHoldFgClouds();
@@ -2668,13 +2689,13 @@ export class TempleSetpiece {
     }
 
     this.host.setHeroInv(30);
-    // Position Hero cleanly in open courtyard clear of the bronze bell's roll path (-6.4,-2.8 -> -3.6,3.3) & rubble covers!
-    this.host.placeHeroSafe(-2.2, 1.8);
-    this.camHeroAnchor.set(-2.2, 0, 1.8);
+    // Position Hero cleanly in open south courtyard & Shi Lei far north before the ruined hall steps (~12.0m apart, >= 5m rule across all shots!).
+    this.host.placeHeroSafe(-2.2, 2.8);
+    this.camHeroAnchor.set(-2.2, 0, 2.8);
     const ba = this.host.bossActor();
     if (ba) {
-      ba.home.set(1.8, 0, -6.2);
-      ba.root.position.set(1.8, 0, -6.2);
+      ba.home.set(0.8, 0, -8.8);
+      ba.root.position.set(0.8, 0, -8.8);
     }
     this.host.setHeroScriptPose(() => {
       const ha = this.host.heroActor();
@@ -2864,7 +2885,31 @@ export class TempleSetpiece {
       const h = H();
       return { min: [h.x - 1.6, -0.2, h.z - 1.8] as const, max: [h.x + 1.6, 3.4, h.z + 1.4] as const, margin: 0.10 };
     };
-    const holdTerraceBox = () => ({ min: [-12.5, -2.5, -11.5] as const, max: [12.5, 5.0, 9.5] as const, margin: 0.08 });
+    const shot8Base = (pushAmt: number): [number, number, number] => {
+      // Close low-angle upward hero hold (~9.5m from midpoint -> BOTH Hero & Shi Lei >= 22% screen height, silhouetted cleanly against bright twilight sky & rim lightning!)
+      const h = H(), b = B();
+      const mx = (h.x + b.x) * 0.5;
+      const mz = (h.z + b.z) * 0.5;
+      return clampIn(
+        mx + 5.2 + 0.55 * pushAmt,
+        0.88 + 0.10 * pushAmt,
+        mz + 7.2 + 0.55 * pushAmt,
+      );
+    };
+    const shot8Look = (pushAmt: number): [number, number, number] => {
+      const h = H(), b = B();
+      const mx = (h.x + b.x) * 0.5;
+      const mz = (h.z + b.z) * 0.5;
+      return [mx - 0.15, 2.05 + 0.14 * pushAmt, mz - 1.2];
+    };
+    const holdTerraceBox = () => {
+      const h = H(), b = B();
+      return {
+        min: [Math.min(h.x, b.x) - 1.8, -0.2, Math.min(h.z, b.z) - 1.8] as const,
+        max: [Math.max(h.x, b.x) + 1.8, 3.6, Math.max(h.z, b.z) + 1.8] as const,
+        margin: 0.08,
+      };
+    };
 
     const knots: CineShotKnot[] = [
       // ── 1. 预兆 (0.00–1.60s): Hero right-rear over-shoulder low angle; rack focus from her hat/shoulder to Shi Lei raising staff before the hall!
@@ -2939,83 +2984,83 @@ export class TempleSetpiece {
         lens: { focusBox: beat1SubjectBox, aperture: 0.70, bgScale: 0.66, halation: 0.48, speedBlur: 0.16, letterbox: 1.0 },
       },
 
-      // ── 4. 上升 (4.20–5.20s): Leaning out over East cliff lip looking DOWN along the flying sheer ochre rock wall & shrinking blazing fire sea (Hero & Shi Lei visible on left!), then swinging cleanly back onto the open terrace framing Hero & Shi Lei raising staff with clouds streaking down!
+      // ── 4. 上升 (4.20–5.20s): Hugs Hero inside the terrace rim (4.3–4.8m behind/beside her, y ~= 1.5m); platform lurches & she staggers half a step -> sweeps over her shoulder past the East cliff rim (falling rock & softly blurred warm fire glow below!) -> tilts back onto her & distant Shi Lei!
       {
         t: 4.20, cut: true,
-        base: () => [17.4, 5.15, 14.8],
-        look: () => [12.4, -7.8, -16.0],
-        fov: 55.0,
-        lens: { focusNear: 6.0, focusFar: 30.0, aperture: 0.56, bgScale: 0.30, maxBlur: 13.5, nearBoost: 1.35, halation: 0.48, heatHaze: 0.08, speedBlur: 0.22, speedCenterX: 0.36, speedCenterY: 0.34, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        base: () => clampIn(H().x - 1.35, 1.50, H().z + 4.35),
+        look: () => [H().x + 1.65, 1.48, H().z - 2.65],
+        fov: 45.0,
+        lens: { focusNear: 2.6, focusFar: 7.4, aperture: 0.84, bgScale: 0.82, maxBlur: 16.0, nearBoost: 1.40, halation: 0.48, heatHaze: 0.08, speedBlur: 0.16, speedCenterX: 0.42, speedCenterY: 0.44, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 4.62,
-        base: () => [16.8, 4.25, 12.2],
-        look: () => [11.6, -5.8, -15.5],
-        fov: 52.0,
-        lens: { focusNear: 6.0, focusFar: 28.0, aperture: 0.58, bgScale: 0.34, speedBlur: 0.26, letterbox: 1.0 },
+        base: () => clampIn(H().x - 0.90, 1.60, H().z + 4.10),
+        look: () => [H().x + 3.45, 1.25, H().z - 4.10],
+        fov: 47.0,
+        lens: { focusNear: 2.5, focusFar: 7.0, aperture: 0.88, bgScale: 0.88, maxBlur: 17.0, halation: 0.50, speedBlur: 0.20, letterbox: 1.0 },
       },
       {
         t: 5.20,
-        base: () => clampIn(H().x + 2.8, 1.95, H().z + 4.9),
-        look: () => [H().x * 0.48 + B().x * 0.52, 1.88, H().z * 0.38 + B().z * 0.62 - 0.8],
-        fov: 45.0,
-        lens: { focusBox: actorsDuoBox, aperture: 0.68, bgScale: 0.60, speedBlur: 0.14, letterbox: 1.0 },
+        base: () => clampIn(H().x + 0.85, 1.48, H().z + 4.55),
+        look: () => [H().x * 0.45 + B().x * 0.55, 1.85, H().z * 0.45 + B().z * 0.55],
+        fov: 44.0,
+        lens: { focusBox: actorsDuoBox, aperture: 0.72, bgScale: 0.65, speedBlur: 0.14, letterbox: 1.0 },
       },
 
-      // ── 5. 第二拍 · 跳 (5.20–6.55s): Floor-hugging low cam inside open courtyard (well clear of x=9.8 east props!) facing oncoming beam; rises smoothly with her vault!
+      // ── 5. 第二拍 · 跳 (5.20–6.55s): Floor-hugging South-East-Side close-up showing Hero in crisp front-side 3/4 profile facing LEFT straight at the dark timber beam sweeping across bright white stripes!
       {
         t: 5.20, cut: true,
-        base: () => clampIn(Math.min(7.4, H().x + 4.7), 0.96 + this.camJumpY * 0.72, H().z + 2.55),
-        look: () => [H().x - 1.65, 1.22 + this.camJumpY * 0.85, H().z - 0.20],
-        fov: 46.0,
-        lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.60, maxBlur: 14.5, nearBoost: 1.40, halation: 0.48, heatHaze: 0.0, speedBlur: 0.14, speedCenterX: 0.55, speedCenterY: 0.52, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
+        base: () => clampIn(H().x + 1.85, 0.90 + this.camJumpY * 0.65, H().z + 4.85),
+        look: () => [H().x - 1.35, 1.38 + this.camJumpY * 0.85, H().z - 0.35],
+        fov: 45.0,
+        lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.65, maxBlur: 15.0, nearBoost: 1.40, halation: 0.46, heatHaze: 0.0, speedBlur: 0.14, speedCenterX: 0.52, speedCenterY: 0.50, grain: 0.20, vignette: 0.20, letterbox: 1.0 },
       },
       {
         t: 5.35,
-        base: () => clampIn(Math.min(7.4, H().x + 4.6), 0.94 + this.camJumpY * 0.76, H().z + 2.45),
-        look: () => [H().x - 1.45, 1.24 + this.camJumpY * 0.88, H().z - 0.18],
-        fov: 46.0,
-        lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.62, speedBlur: 0.12, letterbox: 1.0 },
+        base: () => clampIn(H().x + 1.80, 0.88 + this.camJumpY * 0.68, H().z + 4.80),
+        look: () => [H().x - 1.25, 1.44 + this.camJumpY * 0.88, H().z - 0.30],
+        fov: 45.0,
+        lens: { focusBox: beat2SubjectBox, aperture: 0.76, bgScale: 0.66, speedBlur: 0.12, letterbox: 1.0 },
       },
       {
         t: 6.05,
-        base: () => clampIn(Math.min(7.4, H().x + 4.5), 1.08 + this.camJumpY * 0.80, H().z + 2.85),
-        look: () => [H().x - 0.80, 1.32 + this.camJumpY * 0.88, H().z - 0.15],
-        fov: 46.5,
-        lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.58, speedBlur: 0.18, letterbox: 1.0 },
+        base: () => clampIn(H().x + 1.75, 0.96 + this.camJumpY * 0.72, H().z + 4.90),
+        look: () => [H().x - 0.80, 1.62 + this.camJumpY * 0.88, H().z - 0.25],
+        fov: 45.5,
+        lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.60, speedBlur: 0.18, letterbox: 1.0 },
       },
       {
         t: 6.55,
-        base: () => clampIn(Math.min(7.4, H().x + 4.4), 1.15 + this.camJumpY * 0.75, H().z + 3.00),
-        look: () => [H().x - 0.50, 1.40 + this.camJumpY * 0.85, H().z - 0.15],
-        fov: 46.5,
-        lens: { focusBox: beat2SubjectBox, aperture: 0.72, bgScale: 0.54, speedBlur: 0.20, letterbox: 1.0 },
+        base: () => clampIn(H().x + 1.70, 1.00 + this.camJumpY * 0.70, H().z + 4.95),
+        look: () => [H().x - 0.55, 1.78 + this.camJumpY * 0.85, H().z - 0.25],
+        fov: 45.5,
+        lens: { focusBox: beat2SubjectBox, aperture: 0.74, bgScale: 0.56, speedBlur: 0.20, letterbox: 1.0 },
       },
 
-      // ── 6. 第三拍 · 斩 (6.55–7.75s): Low rear-3/4 upward close-up (hero ~48-55% height!), dark thundercloud ceiling pressing straight down -> overhead bolt cleaved into crisp 「人」!
+      // ── 6. 第三拍 · 斩 (6.55–7.75s): Low rear-3/4 upward close-up behind Hero (~48% height); Shi Lei is 10m+ away at the far north steps as a tiny distant silhouette!
       {
         t: 6.55, cut: true,
-        base: () => clampIn(H().x + 1.65, 1.05, H().z + 4.85),
-        look: () => [H().x - 0.05, 1.86, H().z - 1.60],
-        fov: 48.0,
-        lens: { focusBox: beat3HeroBox, aperture: 0.80, bgScale: 0.46, maxBlur: 14.5, nearBoost: 1.45, halation: 0.36, halationThreshold: 1.55, speedBlur: 0.20, speedCenterX: 0.50, speedCenterY: 0.58, grain: 0.22, vignette: 0.24, letterbox: 1.0 },
+        base: () => clampIn(H().x + 2.05, 0.84, H().z + 4.45),
+        look: () => [H().x - 0.55, 2.38, H().z - 2.20],
+        fov: 47.0,
+        lens: { focusBox: beat3HeroBox, aperture: 0.80, bgScale: 0.50, maxBlur: 14.5, nearBoost: 1.45, halation: 0.38, halationThreshold: 1.55, speedBlur: 0.20, speedCenterX: 0.50, speedCenterY: 0.58, grain: 0.22, vignette: 0.24, letterbox: 1.0 },
       },
       {
         t: 7.05,
-        base: () => clampIn(H().x + 1.55, 1.02, H().z + 4.65),
-        look: () => [H().x - 0.05, 1.98, H().z - 1.60],
-        fov: 48.0,
-        lens: { focusBox: beat3HeroBox, aperture: 0.82, bgScale: 0.42, halation: 0.38, halationThreshold: 1.55, speedBlur: 0.14, letterbox: 1.0 },
+        base: () => clampIn(H().x + 1.95, 0.82, H().z + 4.35),
+        look: () => [H().x - 0.55, 2.48, H().z - 2.20],
+        fov: 47.0,
+        lens: { focusBox: beat3HeroBox, aperture: 0.82, bgScale: 0.46, halation: 0.38, halationThreshold: 1.55, speedBlur: 0.14, letterbox: 1.0 },
       },
       {
         t: 7.75,
-        base: () => clampIn(H().x + 1.42, 1.00, H().z + 4.45),
-        look: () => [H().x - 0.05, 2.05, H().z - 1.60],
-        fov: 47.0,
-        lens: { focusBox: beat3HeroBox, aperture: 0.82, bgScale: 0.40, halation: 0.38, halationThreshold: 1.55, speedBlur: 0.10, letterbox: 1.0 },
+        base: () => clampIn(H().x + 1.85, 0.82, H().z + 4.25),
+        look: () => [H().x - 0.55, 2.52, H().z - 2.20],
+        fov: 46.5,
+        lens: { focusBox: beat3HeroBox, aperture: 0.82, bgScale: 0.44, halation: 0.38, halationThreshold: 1.55, speedBlur: 0.10, letterbox: 1.0 },
       },
 
-      // ── 7. 第四拍 · 藏锋破势 (7.75–8.85s): Standoff (7A: foreground 3/4 back crouch vs Shi Lei as rose-gold sky breaks out) -> crisp cut on release (7B: side close-up horizontal 一闪 severing bolt & staggering Shi Lei!)
+      // ── 7. 第四拍 · 藏锋破势 (7.75–8.85s): Standoff (7A: foreground 3/4 back crouch vs Shi Lei at 5.8–6.4m standoff) -> crisp cut on release (7B: side close-up horizontal 一闪 severing bolt & staggering Shi Lei!)
       {
         t: 7.75, cut: true,
         base: () => shot7Base(0.0),
@@ -3038,16 +3083,20 @@ export class TempleSetpiece {
         lens: { focusBox: actorsDuoBox, aperture: 0.76, bgScale: 0.60, halation: 0.42, halationThreshold: 1.55, letterbox: 1.0 },
       },
 
-      // ── 8. 定格 (8.85–10.60s): Clear SE near-rim low angle (distance ~25.8m <= 30m!), both actors cleanly visible (>= 10%), pushed-up billowing cloud collar wave lapping the lower edge, colossal cloud tower & dusk sky behind -> push back to combat cam!
+      // ── 8. 定格 (8.85–10.60s): Close low-angle upward hero hold (~9.5m from midpoint -> BOTH figures >= 22% screen height, clearly silhouetted against bright twilight sky & backlit rim lightning!) -> smooth push back to combat cam!
       {
         t: 8.85, cut: true,
-        base: [15.2, 3.85, 19.8], look: [0.3, 4.15, -4.5], fov: 40.0, hold: true,
-        lens: { focusBox: holdTerraceBox, aperture: 0.68, bgScale: 0.20, maxBlur: 14.0, bokehRim: 0.60, bokehHighlight: 1.65, nearBoost: 1.40, halation: 0.48, halationThreshold: 1.45, exposure: 1.0, speedBlur: 0.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
+        base: () => shot8Base(0.0),
+        look: () => shot8Look(0.0),
+        fov: 40.0, hold: true,
+        lens: { focusBox: holdTerraceBox, aperture: 0.68, bgScale: 0.42, maxBlur: 14.0, bokehRim: 0.60, bokehHighlight: 1.65, nearBoost: 1.40, halation: 0.48, halationThreshold: 1.45, exposure: 1.0, speedBlur: 0.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
       },
       {
         t: 9.85,
-        base: [16.2, 4.25, 20.8], look: [0.7, 4.45, -4.5], fov: 38.0, hold: true,
-        lens: { focusBox: holdTerraceBox, aperture: 0.66, bgScale: 0.20, halation: 0.46, exposure: 1.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
+        base: () => shot8Base(1.0),
+        look: () => shot8Look(1.0),
+        fov: 38.5, hold: true,
+        lens: { focusBox: holdTerraceBox, aperture: 0.66, bgScale: 0.42, halation: 0.46, exposure: 1.0, grain: 0.18, vignette: 0.18, letterbox: 1.0 },
       },
       {
         t: 10.60, base: 'normal', look: 'normal', fov: 'normal', hold: true,
@@ -3416,6 +3465,17 @@ export class TempleSetpiece {
       this.camHeroAnchor.lerp(liveHero, alphaH);
       const targetJumpY = this.qteChoreo.heroJumpY();
       this.camJumpY += (targetJumpY - this.camJumpY) * Math.min(1.0, dt * 16.0);
+      // On cut into Shot 7 Standoff (t >= 7.75s), step Shi Lei forward from the far north steps (-8.8) into crisp 5.8–6.4m standoff spacing (4–7m rule)!
+      if (t >= 7.75 && !this.bossSteppedForBeat4) {
+        this.bossSteppedForBeat4 = true;
+        const baStep = this.host.bossActor();
+        if (baStep) {
+          const sx = Math.max(-4.2, Math.min(4.2, liveHero.x - 1.1));
+          const sz = Math.max(-8.2, Math.min(-3.4, liveHero.z - 6.1));
+          baStep.home.set(sx, 0, sz);
+          baStep.root.position.set(sx, 0, sz);
+        }
+      }
       // Crisp hard cut from Beat-4 Standoff (7A) to Hero Side Close-Up (7B) the exact frame Beat 4 resolves!
       if (t >= 7.75 && t < 8.85 && !this.beat4SideCutDone && this.qteChoreo.isBeat4Resolved()) {
         this.beat4SideCutDone = true;
@@ -3508,42 +3568,46 @@ export class TempleSetpiece {
         this.rushFx.setEnvTint(1, 1, 1);
         this.qteChoreo.setEnvTint(1, 1, 1);
         this.cloudColdRim.visible = false;
-        // Hero Hold staff-tip lightning glow halo + terrace/Shi Lei/rock-pillar cold bounce illumination!
-        const bp = this.host.bossPos() ?? V3(2.2, 0, -5.2);
+        // Hero Hold (8.85..10.2s): dramatic backlit rim illumination & storm bolt glow so BOTH Hero & Shi Lei pop sharply in low-angle silhouette!
+        const bp = this.host.bossPos() ?? V3(1.0, 0, -5.0);
         let holdGlow = 0;
-        if (!this.qteChoreo.bossStaggered && t >= 8.68 && t < 9.68) {
-          // Pulses strongly on each of the 3 staff-tip lightning strikes (8.70, 9.06, 9.38) with luminous cold violet-white aura!
-          for (const st of [8.70, 9.06, 9.38]) {
+        if (t >= 8.85 && t < 9.95) {
+          for (const st of [8.95, 9.38]) {
             const dtS = t - st;
-            if (dtS >= 0 && dtS < 0.34) {
-              const gPulse = dtS < 0.07 ? 1.0 : Math.max(0.28, 1.0 - (dtS - 0.07) / 0.27);
+            if (dtS >= 0 && dtS < 0.36) {
+              const gPulse = dtS < 0.08 ? 1.0 : Math.max(0.32, 1.0 - (dtS - 0.08) / 0.28);
               if (gPulse > holdGlow) holdGlow = gPulse;
             }
           }
-          if (holdGlow === 0 && t >= 8.70 && t <= 9.60) holdGlow = 0.36;
+          if (holdGlow === 0 && t >= 8.85 && t <= 9.85) holdGlow = 0.42;
         }
         if (holdGlow > 0.02) {
-          this.actorRimLight.color.setHex(0xd4d0ff);
-          this.actorRimLight.distance = 48;
-          this.actorRimLight.position.set(bp.x - 1.8, 5.8, bp.z + 1.5);
-          this.actorRimLight.intensity = 6.0 + holdGlow * 32.0;
+          const mx = (hp.x + bp.x) * 0.5;
+          const mz = (hp.z + bp.z) * 0.5;
+          this.actorRimLight.color.setHex(0xdce6ff);
+          this.actorRimLight.distance = 38;
+          this.actorRimLight.position.set(mx - 1.2, 4.2, mz - 4.8);
+          this.actorRimLight.intensity = 9.0 + holdGlow * 20.0;
 
-          this.holdBoltHaloCol.visible = true;
-          this.holdBoltHaloCol.position.set(bp.x - 7.5, 25.5, bp.z - 3.5);
-          this.holdBoltHaloCol.rotation.z = 0.28;
-          (this.holdBoltHaloCol.material as THREE.MeshBasicMaterial).opacity = 0.36 * holdGlow;
+          if (!this.qteChoreo.bossStaggered) {
+            this.holdBoltHaloCol.visible = true;
+            this.holdBoltHaloCol.position.set(bp.x - 4.5, 16.5, bp.z - 4.5);
+            this.holdBoltHaloCol.rotation.z = 0.22;
+            (this.holdBoltHaloCol.material as THREE.MeshBasicMaterial).opacity = 0.28 * holdGlow;
 
-          this.holdBoltHaloTip.visible = true;
-          this.holdBoltHaloTip.position.set(bp.x, 3.2, bp.z + 0.5);
-          (this.holdBoltHaloTip.material as THREE.MeshBasicMaterial).opacity = 0.44 * holdGlow;
-
-          this.holdPillarBoltLit.mesh.visible = true;
-          (this.holdPillarBoltLit.mesh.material as THREE.MeshBasicMaterial).opacity = 0.34 * holdGlow;
+            this.holdBoltHaloTip.visible = true;
+            this.holdBoltHaloTip.position.set(bp.x, 3.0, bp.z - 0.4);
+            (this.holdBoltHaloTip.material as THREE.MeshBasicMaterial).opacity = 0.32 * holdGlow;
+          } else {
+            this.holdBoltHaloCol.visible = false;
+            this.holdBoltHaloTip.visible = false;
+          }
+          this.holdPillarBoltLit.mesh.visible = false;
         } else {
           this.hideHoldBoltGlow();
           this.actorRimLight.color.setHex(0xd6d2ff);
           this.actorRimLight.distance = 26;
-          this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.2)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -5.0)) * 0.5 + 2.5);
+          this.actorRimLight.position.set((hp.x + (ba?.root.position.x ?? 1.0)) * 0.5, 4.2, (hp.z + (ba?.root.position.z ?? -6.0)) * 0.5 + 2.5);
           this.actorRimLight.intensity = t < 2.4 ? 1.8 : t < 6.9 ? 3.2 : 3.4;
         }
       }
@@ -3928,55 +3992,54 @@ export class TempleSetpiece {
           audio.modLoop('high_wind', { gain: 0.12, ramp: 0.90 });
           audio.modLoop('firesea', { gain: 0.05, ramp: 0.90 });
         }
-        const bp = this.host.bossPos() ?? V3(1.8, 0, -6.2);
+        const bp = this.host.bossPos() ?? V3(1.0, 0, -5.0);
         if (!this.holdBoltFired && t >= 8.95) {
           this.holdBoltFired = true;
           this.clouds.pulseInternal(9);
-          this.volClouds.flashAt(-20.0, 38.0, -26.0, 2.8, 36.0, 0.36);
-          this.volClouds.flashAt( 74.0, 18.0, -104.0, 2.6, 54.0, 0.44);
+          this.volClouds.flashAt(-16.0, 26.0, -24.0, 3.6, 44.0, 0.42);
+          this.volClouds.flashAt( 48.0, 18.0, -76.0, 3.2, 54.0, 0.46);
           this.fireSea.stokeCraterFire();
-          if (!this.qteChoreo.bossStaggered) {
-            this.lightning.strike({
-              from: V3(bp.x - 10.0, 36.0, bp.z - 6.0),
-              to: V3(bp.x, 2.35, bp.z),
-              seed: 9999,
-              thickness: 0.34,
-              branches: 3,
-              restrikes: 2,
-              screenFlash: false,
-              sound: false,
-              shakeAmt: 0.20,
-              groundArcs: true,
-              groundArcCount: 3,
-              groundArcReach: 4.0,
-              conduct: true,
-              lightIntensity: 24.0,
-            });
-            audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.22, pickIdx: 0, tag: 'hold_bolt', note: 'hold_distant_bolt' });
-          }
+          // Always strike a crisp rim-backlighting storm bolt behind the north terrace rim (or directly onto Shi Lei's staff if Beat 4 missed) so both figures pop in silhouette!
+          const strikeTo = this.qteChoreo.bossStaggered ? V3(bp.x - 3.5, -1.5, bp.z - 12.5) : V3(bp.x, 2.35, bp.z);
+          this.lightning.strike({
+            from: V3(bp.x - 7.5, 28.0, bp.z - 11.0),
+            to: strikeTo,
+            seed: 9999,
+            thickness: this.qteChoreo.bossStaggered ? 0.11 : 0.14,
+            branches: 3,
+            restrikes: 2,
+            screenFlash: false,
+            sound: false,
+            shakeAmt: 0.18,
+            groundArcs: !this.qteChoreo.bossStaggered,
+            groundArcCount: 3,
+            groundArcReach: 3.6,
+            conduct: !this.qteChoreo.bossStaggered,
+            lightIntensity: 18.0,
+          });
+          audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.22, pickIdx: 0, tag: 'hold_bolt', note: 'hold_distant_bolt' });
         }
-        if (!this.holdBolt2Fired && t >= 9.32) {
+        if (!this.holdBolt2Fired && t >= 9.38) {
           this.holdBolt2Fired = true;
           this.clouds.pulseInternal(10);
-          this.volClouds.flashAt(-20.0, 38.0, -26.0, 2.7, 36.0, 0.36);
-          this.volClouds.flashAt( 74.0, 18.0, -104.0, 2.5, 54.0, 0.42);
-          if (!this.qteChoreo.bossStaggered) {
-            this.lightning.strike({
-              from: V3(bp.x - 8.0, 36.0, bp.z - 5.0),
-              to: V3(bp.x, 2.35, bp.z),
-              seed: 9991,
-              thickness: 0.32,
-              branches: 3,
-              restrikes: 2,
-              screenFlash: false,
-              sound: false,
-              groundArcs: true,
-              groundArcCount: 3,
-              groundArcReach: 3.6,
-              conduct: true,
-              lightIntensity: 22.0,
-            });
-          }
+          this.volClouds.flashAt(-16.0, 26.0, -24.0, 3.4, 44.0, 0.42);
+          this.volClouds.flashAt( 48.0, 18.0, -76.0, 3.0, 54.0, 0.44);
+          const strikeTo = this.qteChoreo.bossStaggered ? V3(bp.x + 4.5, -1.5, bp.z - 13.5) : V3(bp.x, 2.35, bp.z);
+          this.lightning.strike({
+            from: V3(bp.x + 2.0, 28.0, bp.z - 11.5),
+            to: strikeTo,
+            seed: 9991,
+            thickness: this.qteChoreo.bossStaggered ? 0.10 : 0.13,
+            branches: 3,
+            restrikes: 2,
+            screenFlash: false,
+            sound: false,
+            groundArcs: !this.qteChoreo.bossStaggered,
+            groundArcCount: 3,
+            groundArcReach: 3.4,
+            conduct: !this.qteChoreo.bossStaggered,
+            lightIntensity: 16.0,
+          });
         }
       }
 
@@ -4211,6 +4274,13 @@ export class TempleSetpiece {
           cam.base.x += Math.sin(ct * 54.0) * speedVib;
           cam.base.y += Math.cos(ct * 61.0) * speedVib * 0.85;
         }
+        // Palpable vertical platform lurch at Shot 4 start (4.20..4.56s: sharp dip down then surge upward!)
+        if (ct >= 4.20 && ct < 4.56) {
+          const lu = (ct - 4.20) / 0.36;
+          const lurch = -Math.sin(lu * Math.PI * 2.0) * (1 - lu) * 0.26;
+          cam.base.y += lurch;
+          cam.look.y += lurch * 0.65;
+        }
         if (Math.abs(this.brakeOvershootY) > 0.01) {
           cam.base.y -= this.brakeOvershootY * 0.24;
           cam.look.y -= this.brakeOvershootY * 0.14;
@@ -4343,8 +4413,32 @@ export class TempleSetpiece {
   }
 
   state() {
-    const heroBox = this.measureActorScreenPct(this.host.heroActor());
-    const bossBox = this.measureActorScreenPct(this.host.bossActor());
+    const ha = this.host.heroActor();
+    const ba = this.host.bossActor();
+    const heroBox = this.measureActorScreenPct(ha);
+    const bossBox = this.measureActorScreenPct(ba);
+    let heroBossDist = 0;
+    if (ha && ba) {
+      ha.root.updateMatrixWorld(true);
+      ba.root.updateMatrixWorld(true);
+      const hpW = new THREE.Vector3();
+      const bpW = new THREE.Vector3();
+      ha.body.getWorldPosition(hpW);
+      ba.body.getWorldPosition(bpW);
+      heroBossDist = +Math.hypot(hpW.x - bpW.x, hpW.z - bpW.z).toFixed(2);
+    }
+    // Projected screen height (% from bottom, 0% = bottom edge, 100% = top edge) of geometric horizon & far burning valley horizon
+    worldCamera.updateMatrixWorld(true);
+    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(worldCamera.quaternion).normalize();
+    const camPitch = Math.asin(Math.max(-1, Math.min(1, camFwd.y)));
+    const halfFovRad = (worldCamera.fov * Math.PI / 180) * 0.5;
+    const tanHalf = Math.tan(halfFovRad);
+    const geoHorNdc = Math.tan(-camPitch) / Math.max(1e-4, tanHalf);
+    const geoHorPct = +(((geoHorNdc + 1) * 0.5) * 100).toFixed(1);
+    const farY = TEMPLE_VALLEY_Y + this.midDynamicGroup.position.y;
+    const valleyEl = Math.atan2(farY - worldCamera.position.y, 160.0);
+    const valHorNdc = Math.tan(valleyEl - camPitch) / Math.max(1e-4, tanHalf);
+    const valleyHorPct = +(((valHorNdc + 1) * 0.5) * 100).toFixed(1);
     return {
       introActive: this.introActive,
       introT: +this.introT.toFixed(2),
@@ -4360,6 +4454,9 @@ export class TempleSetpiece {
       heroScreenPct: heroBox?.pct ?? 0,
       heroInView: heroBox?.inView ?? false,
       bossScreenPct: bossBox?.pct ?? 0,
+      heroBossDist,
+      geoHorPct,
+      valleyHorPct,
       qteMode: this.qteMode,
       qte: this.qte ? {
         active: this.qte.active,

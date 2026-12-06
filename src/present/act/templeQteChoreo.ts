@@ -56,33 +56,53 @@ function buildQteRoofSlab(): THREE.Group {
   return g;
 }
 
-/** Beat 2 Hazard: Heavy charred Han temple tie-beam (~8.4m long, ~0.95m tall, floor-hugging) with bronze clamping bands & glowing ember leading edge — built for low close-up vault clearance! */
+/** Beat 2 Hazard: Heavy dark charred Han temple tie-beam (~8.6m long, ~0.88m tall, floor-hugging) with vermilion lacquer ends, riveted iron clamping hoops & firelight catch on one side — zero neon progress-bar strip! */
 function buildQteSweepBeam(): THREE.Group {
   const w = new VoxWorld(0.14, true);
-  // Solid rough-hewn timber beam running along Z (sweeps from West -X to East +X hugging the flagstones!)
-  // Cross-section ~0.98m wide (X: -3..+3) x ~0.84m tall (Y: -3..+3), ~8.4m long (Z: -29..+29)
-  w.box(-3, -3, -29, 3, 2, 29, 0x6b4a35);
-  w.box(-3,  2, -29, 3, 3, 29, 0xa87c58); // lit timber top face
-  w.box(-3, -3, -29, 3, -2, 29, 0x452d1f);
-  // Jagged splintered broken beam ends (N & S caps)
-  w.box(-2, -2, 29, 2, 2, 32, 0x8a6144);
-  w.box(-1,  0, 32, 1, 2, 34, 0xc29368);
-  w.box(-2, -2, -32, 2, 2, -29, 0x8a6144);
-  // Heavy iron/bronze clamping bands spaced along the beam
-  for (const bz of [-20, -8, 8, 20]) {
-    w.box(-4, -3, bz - 1, 4, 3, bz + 1, 0x3b444c);
-    w.box(-4,  3, bz - 1, 4, 3, bz + 1, 0xc89a42);
+  // Heavy dark rough-hewn timber beam running along Z (sweeps West -X -> East +X hugging the flagstones)
+  // Cross-section: X -3..+3 (~0.98m wide), Y -3..+3 (~0.88m tall), Z -30..+30 (~8.4m long)
+  w.box(-3, -3, -29, 3, 2, 29, 0x342218);      // deep dark weathered timber core
+  w.box(-3,  2, -29, 3, 3, 29, 0x4b3222);      // weathered upper grain face
+  w.box(-3, -3, -29, 3, -2, 29, 0x22150e);     // dark shadowed underside
+  // Carved timber grain recesses along the visible East/West faces so it reads unmistakably as heavy wood
+  for (const gy of [-1, 1]) {
+    w.box( 3, gy, -22,  3, gy, 22, 0x261810);
+    w.box(-3, gy, -22, -3, gy, 22, 0x241710);
   }
-  // Ember-lit leading East edge so the oncoming sweeping beam reads immediately as live danger
-  w.box( 3, -2, -27, 4, 1, 27, 0xe87c32, 1);
-  w.box( 3,  0, -25, 4, 0, 25, 0xffd078, 1);
-  // Compact broken vermilion/bronze bracket stub on the far-north section (clear of hero's center vault path!)
-  w.box(-4, 3, -18, 4, 7, -14, 0x7c2d24);
-  w.box(-4, 7, -18, 4, 8, -14, 0xc89a44);
-  w.box(-4, 3,  14, 4, 7,  18, 0x7c2d24);
-  w.box(-4, 7,  14, 4, 8,  18, 0xc89a44);
+  // Subtle firelight catch strictly on the North/fire-facing upper bevel (shaded wood, NOT emissive!)
+  w.box(-2,  2, -29,  3,  3, -12, 0x6e4328);
+  w.box( 2,  1, -28,  3,  2,  26, 0x663e25);
+  // Vermilion lacquer temple collar sleeves on BOTH ends (clearly collapsed from the main hall!)
+  for (const [z0, z1] of [[-29, -20], [20, 29]] as const) {
+    w.box(-3, -3, z0, 3, 3, z1, 0x7a2119);
+    w.box(-3,  2, z0, 3, 3, z1, 0x982d23);
+    w.box(-3, -3, z0, 3, -2, z1, 0x521510);
+  }
+  // Jagged splintered broken timber beam ends protruding past the lacquer sleeves (N & S caps)
+  w.box(-2, -2,  29, 2, 2,  32, 0x4e3423);
+  w.box(-1,  0,  32, 2, 2,  34, 0x6b4830);
+  w.box(-2, -2, -32, 2, 2, -29, 0x4e3423);
+  w.box(-2, -1, -34, 1, 1, -32, 0x6b4830);
+  // Tiny restrained ember cracks ONLY at the splintered broken end (never a glowing bar!)
+  w.box(-1,  0, -34, 0, 1, -33, 0xd85a1c, 1);
+  w.box( 0, -1,  33, 1, 0,  34, 0xc84818, 1);
+  // Heavy forged dark-iron clamping hoops with steel rivets on BOTH ends & mid-joints
+  for (const bz of [-26, -19, -7, 7, 19, 26]) {
+    w.box(-4, -3, bz - 1, 4, 3, bz + 1, 0x252b33);
+    w.box(-4,  3, bz - 1, 4, 3, bz + 1, 0x3b444f);
+    // Forged steel rivet studs along the iron hoop
+    w.box( 4,  1, bz, 4,  1, bz, 0x737e8c);
+    w.box( 4, -1, bz, 4, -1, bz, 0x737e8c);
+    w.box(-4,  1, bz, -4, 1, bz, 0x687380);
+  }
+  // Broken temple dougong mortise-and-tenon bracket stubs at BOTH ends (clear of hero's center vault path!)
+  for (const [z0, z1] of [[-23, -18], [18, 23]] as const) {
+    w.box(-4, 3, z0, 4, 6, z1, 0x6c1e18);
+    w.box(-3, 6, z0, 3, 7, z1, 0x2a313a);
+    w.box(-2, 7, z0 + 1, 2, 8, z1 - 1, 0x4a3122);
+  }
 
-  const g = finishVox(w, 1.22);
+  const g = finishVox(w, 1.05);
   g.name = 'qteSweepBeam';
   g.visible = false;
   return g;
@@ -350,9 +370,10 @@ export class TempleQteChoreo {
     }
     const len = Math.hypot(dx, dz) || 1;
     dx /= len; dz /= len;
-    const dashDist = 4.8;
-    const tx = Math.max(PLAY.x0 + 2.2, Math.min(4.2, start.x + dx * dashDist));
-    const tz = Math.max(PLAY.z0 + 2.6, Math.min(PLAY.z1 - 2.6, start.z + dz * dashDist));
+    const dashDist = 4.5;
+    const tx = Math.max(PLAY.x0 + 2.2, Math.min(4.0, start.x + dx * dashDist));
+    // Keep hero >= 8m south of Shi Lei (at z = -8.8) throughout Beats 1-3 regardless of player stick!
+    const tz = Math.max(-0.6, Math.min(PLAY.z1 - 2.6, start.z + dz * dashDist));
     const to = V3(tx, 0, tz);
     const yaw = Math.atan2(to.x - start.x, to.z - start.z);
 
@@ -625,11 +646,11 @@ export class TempleQteChoreo {
     this.iaiOrigin.set(at.x, 1.18, at.z);
     this.iaiDir.set(dx, 0, dz);
 
-    // Explosive close-up iai step-through (~2.2m forward along slash axis!)
+    // Explosive close-up iai step-through (~1.4m forward along slash axis -> keeps hero-boss spacing >= 5.0m even after hit!)
     const to = V3(
-      Math.max(PLAY.x0 + 2.2, Math.min(PLAY.x1 - 2.2, at.x + dx * 2.2)),
+      Math.max(PLAY.x0 + 2.2, Math.min(PLAY.x1 - 2.2, at.x + dx * 1.40)),
       0,
-      Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.2, at.z + dz * 2.2)),
+      Math.max(PLAY.z0 + 2.4, Math.min(PLAY.z1 - 2.2, at.z + dz * 1.40)),
     );
     this.heroAction = { kind: 'iai', age: 0, dur: 1.05, from: at.clone(), to };
 
@@ -798,57 +819,50 @@ export class TempleQteChoreo {
       if (this.roofTele.done) this.roofTele = null;
     }
 
-    // ── Beat 2 Hazard Telegraph & Low Sweeping Beam (t = 4.55..5.35s -> sweeps right underneath her vault & camera on hit!)
+    // ── Beat 2 Hazard Telegraph & Low Sweeping Beam (t = 4.55..5.35s -> white floor stripes precede dark timber beam cleanly!)
     this.beamStripeBatch.reset();
     if (this.beat2State === 'idle' && shiftT >= 4.55 && shiftT < 5.60) {
       this.beat2State = 'approach';
       this.beat2BeamZ = this.getHeroPos().z;
       this.beat2BeamX = this.getHeroPos().x - 13.5;
       this.beat2ScrapeAcc = 0;
-      if (!this.beamTele) {
-        this.beamTele = new Tele({ k: 'rect', len: 18.0, w: 6.2 }, { low: true, col: 0xf47a38 });
-      }
     }
     if (this.beat2State === 'approach' && shiftT < 6.40) {
       const u = clamp01((shiftT - 4.62) / (5.35 - 4.62));
       const hx = this.getHeroPos().x;
-      // Arrives from West (hx - 13.5) to ~2.4m west of hero at t = 5.35s, visibly skimming the flagstones!
-      this.beat2BeamX = (hx - 13.5) + ((hx - 2.45) - (hx - 13.5)) * smooth(u);
-      this.sweepBeam.visible = true;
-      this.sweepBeam.position.set(this.beat2BeamX, 0.48, this.beat2BeamZ);
-      this.sweepBeam.rotation.set(0, 0.10, Math.sin(shiftT * 22) * 0.03);
-      if (this.beamTele) {
-        this.beamTele.set(hx - 11.0, this.beat2BeamZ, Math.PI * 0.5, Math.min(0.84, Math.max(0.28, u * 0.84)), 0.42);
-        this.beamTele.update(simDt);
-      }
-      // Crisp bright WHITE HORIZONTAL JUMPABLE STRIPES streaking from the beam straight across the floor under her feet!
-      const stripeX0 = Math.max(PLAY.x0 + 0.6, this.beat2BeamX + 0.55);
-      const stripeX1 = Math.min(PLAY.x1 - 0.6, hx + 5.8);
+      // Arrives from West (hx - 13.5) to ~2.55m west of hero at t = 5.35s, visibly skimming the flagstones!
+      this.beat2BeamX = (hx - 13.5) + ((hx - 2.55) - (hx - 13.5)) * smooth(u);
+      this.sweepBeam.visible = shiftT >= 4.82;
+      this.sweepBeam.position.set(this.beat2BeamX, 0.46, this.beat2BeamZ);
+      this.sweepBeam.rotation.set(0, 0.04, Math.sin(shiftT * 18) * 0.025);
+      // Crisp bright WHITE HORIZONTAL JUMPABLE STRIPES light up on the stone floor BEFORE the dark beam arrives, clearly separated from the beam!
+      const stripeX0 = Math.max(PLAY.x0 + 0.6, this.sweepBeam.visible ? this.beat2BeamX + 0.72 : hx - 9.5);
+      const stripeX1 = Math.min(PLAY.x1 - 0.6, hx + 5.2);
       if (stripeX1 > stripeX0 + 0.8) {
-        const pulse = 0.84 + 0.16 * Math.sin(shiftT * 24);
-        (this.beamStripeBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.65 * pulse, 1.72 * pulse, 1.86 * pulse);
+        const pulse = 0.86 + 0.14 * Math.sin(shiftT * 22);
+        (this.beamStripeBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.55 * pulse, 1.62 * pulse, 1.74 * pulse);
         for (const dz of [-2.4, -1.2, 0.0, 1.2, 2.4]) {
           const zRow = this.beat2BeamZ + dz;
           if (zRow < PLAY.z0 + 0.6 || zRow > PLAY.z1 - 0.6) continue;
-          const thick = Math.abs(dz) < 0.4 ? 0.18 : 0.12;
-          this.beamStripeBatch.pushBounds(stripeX0, 0.05, zRow - thick, stripeX1, 0.13, zRow + thick, 0xffffff, 0xffffff);
+          const thick = Math.abs(dz) < 0.4 ? 0.16 : 0.10;
+          this.beamStripeBatch.pushBounds(stripeX0, 0.04, zRow - thick, stripeX1, 0.11, zRow + thick, 0xf8fbff, 0xffffff);
         }
       }
     } else if (this.beat2State === 'passed') {
       if (this.sweepBeam.visible) {
-        // Sweeps briskly (13.5 m/s) directly beneath her airborne somersault & under the lifted low camera, then tumbles off the East cliff!
+        // Sweeps briskly (13.5 m/s) directly beneath her airborne somersault, then tumbles off the East cliff!
         this.beat2BeamX += 13.5 * simDt;
         const offCliff = Math.max(0, this.beat2BeamX - (PLAY.x1 + 1.2));
         this.sweepBeam.position.set(
           this.beat2BeamX,
-          0.48 - offCliff * offCliff * 0.05,
+          0.46 - offCliff * offCliff * 0.05,
           this.beat2BeamZ,
         );
-        this.sweepBeam.rotation.set(0, 0.10, -0.05 - offCliff * 0.04);
+        this.sweepBeam.rotation.set(0, 0.04, -0.05 - offCliff * 0.04);
         this.beat2ScrapeAcc += simDt;
         if (this.beat2ScrapeAcc >= 0.045 && this.beat2BeamX < PLAY.x1 + 1.0) {
           this.beat2ScrapeAcc = 0;
-          fxSparks(V3(this.beat2BeamX + 0.5, 0.22, this.beat2BeamZ + (Math.random() - 0.5) * 3.6), 0xffd27a, 5, 4.5, { life: 0.28 });
+          fxSparks(V3(this.beat2BeamX + 0.5, 0.20, this.beat2BeamZ + (Math.random() - 0.5) * 3.6), 0xffd27a, 5, 4.5, { life: 0.28 });
         }
         if (this.beat2BeamX > 28) this.sweepBeam.visible = false;
       }
@@ -1244,7 +1258,7 @@ export class TempleQteChoreo {
     if (act.kind === 'jump') {
       const u = clamp01(act.age / act.dur);
       const y = 4 * act.peakH * u * (1 - u);
-      a.yaw = -Math.PI * 0.45;
+      a.yaw = -Math.PI * 0.50; // face West straight toward the oncoming sweeping timber beam!
       a.body.position.y = y;
       // Full crisp 360-degree tucked mid-air somersault clearing the sweeping beam!
       const flipAngle = u < 0.88 ? (u / 0.88) * Math.PI * 2 : Math.PI * 2;
