@@ -28,6 +28,8 @@ export type Cue =
   | 'textTick' | 'bladeChorus' | 'snowWind' | 'needleZing' | 'warHorn' | 'stoneCarve'
   // act-214 低能量反馈音效: 气竭干鞘轻响 / 柳叶镖空匣轻叩
   | 'drySheathe' | 'emptyQuiver'
+  // 听声源轻音效（墙后呼吸与闷脚步，纯合成无新增音频文件）
+  | 'heardBreath' | 'heardStep'
   // setpiece audio (破庙高光桥段 18 种长音 / 循环声，走独立 setpiece 通道，不进战斗 0.05s / 12 声道限流)
   | 'spThunderFar' | 'spThunderMid' | 'spThunderNear' | 'spArcZap'
   | 'spRockTear' | 'spRumbleLoop' | 'spRoofCrash' | 'spBeamSweep'

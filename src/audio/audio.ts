@@ -1220,6 +1220,8 @@ const H: Partial<Record<Cue, (k: number, x?: number) => void>> = {
   // act-214: crisp dry wooden/metallic tap when holding 藏锋 with insufficient Qi (气竭) or pressing empty dart quiver (空匣)
   drySheathe: k => { wood(0.42 * k, 0.92); audio.tone(195, 0.09, { to: 120, gain: 0.16 * k }); ub('sheathe', { gain: 0.24 * k, rate: 0.76, jitter: 0.02, bus: 'hero', pri: 2 }); },
   emptyQuiver: k => { wood(0.38 * k, 1.38); audio.tone(310, 0.06, { to: 210, gain: 0.14 * k }); audio.noise(0.05, { from: 2600, to: 1100, gain: 0.07 * k, type: 'bandpass', q: 1.5 }); },
+  heardBreath: k => { audio.noise(0.52, { from: 420, to: 180, gain: 0.06 * k, type: 'bandpass', q: 1.8 }); },
+  heardStep: k => { audio.tone(76, 0.09, { to: 44, gain: 0.09 * k }); audio.noise(0.06, { from: 250, to: 110, gain: 0.04 * k, type: 'lowpass' }); },
   // Temple setpiece 18 dedicated cues (bypass combat polyphony cap & cooldown via audio.playSetpiece)
   spThunderFar: (k, x) => { audio.playSetpiece('ub_sp_thunder_far_', { gain: 0.85 * k, pickIdx: x, jitter: 0.02 }); },
   spThunderMid: (k, x) => { audio.playSetpiece('ub_sp_thunder_mid_', { gain: 0.90 * k, pickIdx: x, jitter: 0.02 }); },
