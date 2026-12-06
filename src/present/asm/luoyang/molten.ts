@@ -174,6 +174,7 @@ const COPPER_PAL = {
 /** Orthogonal floating dark slag crust plates over 3-band stepped-voxel molten copper with grid-beat flowing fissures & flare trigger. */
 export class LiquidCopper {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly positions: THREE.Float32BufferAttribute;
   private readonly colors: THREE.Float32BufferAttribute;
   private readonly tileCount: number;
   // Tile kind: 0 = crust dark, 1 = crust edge, 2 = molten base, 3 = molten fissure flow, 4 = hot fissure core
@@ -189,6 +190,10 @@ export class LiquidCopper {
   private lastBeat = -1;
   private flare = 0;
   private lastFlareStep = -1;
+  private rise = 0;
+  private crack = 0;
+  private lastCrackStep = -1;
+  private lastWaveStep = -1;
 
   constructor(
     private pit: Rect,
@@ -335,13 +340,14 @@ export class LiquidCopper {
     }
 
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
+    this.positions = new THREE.Float32BufferAttribute(xyz, 3).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', this.positions);
     this.colors = new THREE.Float32BufferAttribute(rgb, 3).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('color', this.colors);
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
     this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
     this.mesh.name = opts.name ?? 'moltenSurface';
-    this.paint(0, 0);
+    this.paint(0, 0, 0);
   }
 
   /** Surge the whole molten sea bright orange-gold once (used at the climax of Phase-2 arena collapse!). */
@@ -350,9 +356,51 @@ export class LiquidCopper {
     this.lastBeat = -1;
   }
 
-  private paint(beat: number, flare: number) {
+  /**
+   * Drive whole-sheet viscous rise (`rise`: -0.6..+1.0, where 0 = normal COPPER_Y, +1 = swollen +0.44m right up to island lip)
+   * and stepped crust-fissure cracking (`crack`: 0..1, splits dark slag crust edges open cell-by-cell into glowing fissures!).
+   */
+  setSurfaceState(rise: number, crack: number) {
+    const r = Math.max(-0.6, Math.min(1.0, rise));
+    const c = Math.max(0, Math.min(1.0, crack));
+    if (Math.abs(r - this.rise) > 0.002) {
+      this.rise = r;
+      this.lastWaveStep = -1;
+    }
+    if (Math.abs(c - this.crack) > 0.005) {
+      this.crack = c;
+      this.lastCrackStep = -1;
+    }
+  }
+
+  private updateElevation(time: number) {
+    const pos = this.positions.array as Float32Array;
+    const baseLift = this.rise * 0.44;
+    // Broad, slow viscous metal swells (wavelength ~7.5m, slow 1.5 rad/s — thick liquid copper, NEVER choppy water!)
+    const swellAmp = Math.abs(this.rise) > 0.02 || this.crack > 0.05 ? 0.065 + 0.055 * Math.max(0, this.rise) : 0;
+    for (let i = 0; i < this.tileCount; i++) {
+      const pOff = i * 12;
+      let y = COPPER_Y + baseLift;
+      if (swellAmp > 0.001) {
+        const cx = (pos[pOff] + pos[pOff + 6]) * 0.5;
+        const cz = (pos[pOff + 2] + pos[pOff + 5]) * 0.5;
+        const wave = Math.sin(cx * 0.42 + time * 1.45) * 0.6 + Math.cos(cz * 0.48 - time * 1.15) * 0.4;
+        // Dark crust plates float slightly higher (+0.04m) than open molten fissures!
+        const crustBump = this.tileKind[i] <= 1 ? 0.04 : 0;
+        y += wave * swellAmp + crustBump;
+      }
+      pos[pOff + 1] = y;
+      pos[pOff + 4] = y;
+      pos[pOff + 7] = y;
+      pos[pOff + 10] = y;
+    }
+    this.positions.needsUpdate = true;
+  }
+
+  private paint(beat: number, flare: number, crack: number) {
     const arr = this.colors.array as Float32Array;
     const f = Math.max(0, Math.min(1, flare));
+    const ck = Math.max(0, Math.min(1, crack));
     for (let i = 0; i < this.tileCount; i++) {
       const kind = this.tileKind[i];
       const gx = this.tileGX[i];
@@ -361,38 +409,48 @@ export class LiquidCopper {
       // Quantized tile-by-tile drift along orthogonal fissures (stepped beat, zero smooth sine smear!)
       const coord = axis === 0 ? gx : gz;
       const drift = (((coord - beat) % 8) + 8) % 8;
+      // Stepped cell-by-cell crust crack threshold (splits ONLY narrow fissure lines so dark slag plates stay dramatic!)
+      const cellHash = hash(gx * 19 + this.seed, gz * 31 + 5, 83);
+      const splitEdge = kind === 1 && ck > 0.12 && cellHash < ck * 0.42;
+      const splitInner = kind === 0 && ck > 0.72 && cellHash < (ck - 0.72) * 0.25;
 
       let c: THREE.Color;
       let boost = 1.0;
-      if (kind === 0) {
+      if (splitInner) {
+        c = COPPER_PAL.base;
+        boost = 1.02 + f * 0.12;
+      } else if (splitEdge) {
+        c = ck > 0.75 && drift < 2 ? COPPER_PAL.flow : COPPER_PAL.base;
+        boost = 1.02 + f * 0.14;
+      } else if (kind === 0) {
         c = COPPER_PAL.crustDark;
-        boost = 1.0 + f * 0.22;
+        boost = 1.0 + f * 0.15;
       } else if (kind === 1) {
-        c = f > 0.45 ? COPPER_PAL.base : COPPER_PAL.crustEdge;
-        boost = 1.0 + f * 0.28;
+        c = (f > 0.55 || ck > 0.65) ? COPPER_PAL.base : COPPER_PAL.crustEdge;
+        boost = 1.0 + f * 0.18 + ck * 0.08;
       } else if (kind === 2) {
-        // Wide deep dark red-orange molten bath; surges bright orange at Phase-2 climax!
-        c = f > 0.35 ? COPPER_PAL.flow : COPPER_PAL.base;
-        boost = 1.0 + f * 0.22;
+        // Wide deep dark burnt-orange molten bath (never washes out into flat yellow!)
+        c = f > 0.55 ? COPPER_PAL.flow : COPPER_PAL.base;
+        boost = 1.0 + f * 0.16;
       } else if (kind === 3) {
-        // Orthogonal glowing flow vein: mostly vivid orange, sparse 1-of-8 golden core pulse stepping 1 grid cell per beat!
-        if (f > 0.3) {
-          c = drift < 4 ? COPPER_PAL.core : COPPER_PAL.flow;
-          boost = 1.08 + f * 0.18;
+        // Orthogonal glowing flow vein: vivid orange with sparse golden core pulse (< 10% total area!)
+        if (f > 0.45) {
+          c = drift < 2 ? COPPER_PAL.core : COPPER_PAL.flow;
+          boost = 1.04 + f * 0.14;
         } else if (drift === 0) {
           c = COPPER_PAL.core;
-          boost = 1.04;
-        } else if (drift <= 4) {
+          boost = 1.02;
+        } else if (drift <= 3) {
           c = COPPER_PAL.flow;
           boost = 1.0;
         } else {
           c = COPPER_PAL.base;
-          boost = 1.06;
+          boost = 1.02;
         }
       } else {
         // Fissure junction hotspot: incandescent gold core (strictly tiny total area!)
-        c = f > 0.25 ? COPPER_PAL.flareCore : (drift < 3 ? COPPER_PAL.core : COPPER_PAL.flow);
-        boost = f > 0.25 ? 1.22 : 1.06;
+        c = f > 0.35 ? COPPER_PAL.flareCore : (drift < 2 ? COPPER_PAL.core : COPPER_PAL.flow);
+        boost = f > 0.35 ? 1.15 : 1.04;
       }
 
       const r = c.r * boost;
@@ -412,10 +470,17 @@ export class LiquidCopper {
     // Crisp stepped pixel-beat flow: shifts 1 grid cell every ~0.26s (~3.8 fps)
     const beat = Math.floor(time * 3.8);
     const flareStep = Math.round(this.flare * 10);
-    if (beat !== this.lastBeat || flareStep !== this.lastFlareStep) {
+    const crackStep = Math.round(this.crack * 16);
+    if (beat !== this.lastBeat || flareStep !== this.lastFlareStep || crackStep !== this.lastCrackStep) {
       this.lastBeat = beat;
       this.lastFlareStep = flareStep;
-      this.paint(beat, this.flare);
+      this.lastCrackStep = crackStep;
+      this.paint(beat, this.flare, this.crack);
+    }
+    const waveStep = Math.floor(time * 15);
+    if (this.lastWaveStep === -1 || ((Math.abs(this.rise) > 0.01 || this.crack > 0.02) && waveStep !== this.lastWaveStep)) {
+      this.lastWaveStep = waveStep;
+      this.updateElevation(time);
     }
 
     this.bubbleIn -= dt;

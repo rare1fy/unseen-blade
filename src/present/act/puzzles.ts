@@ -156,6 +156,8 @@ export class RoomPieces {
   private copper: LiquidCopper[] = [];
   /** Surge all molten copper basins bright orange-gold (used at the Phase-2 arena collapse climax). */
   flareCopper(strength = 1.0) { for (const c of this.copper) c.triggerFlare(strength); }
+  /** Drive whole-sheet molten copper rise & crust-fissure cracking during the mint Phase-2 collapse. */
+  setCopperState(rise: number, crack: number) { for (const c of this.copper) c.setSurfaceState(rise, crack); }
   /** the floor's zones with everything shut, as at the start (a door's cells are −1) */
   readonly zone0: Int16Array;
   private order: number[] = []; private got = 0; private seqT = -1; private seqDone = false; private bellsCalm = 0; private replayT = 0;
