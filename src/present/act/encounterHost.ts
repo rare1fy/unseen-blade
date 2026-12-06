@@ -98,7 +98,7 @@ export function prepareEncounterWave0(host: EncounterHost, resCleared: boolean) 
 }
 
 /** 遭遇编排：在揭开画面第一帧把第一波远程/近战摆上岗位与营地，并初始化开场揭示镜头 */
-export function stageEncounterWave0(host: EncounterHost) {
+export function stageEncounterWave0(host: EncounterHost, opts?: { skipReveal?: boolean }) {
   const enc = host.encState;
   if (!enc || !host.plan?.waves?.[0] || !host.hero || !host.grid) return;
   const hp = host.hero.pos;
@@ -127,8 +127,8 @@ export function stageEncounterWave0(host: EncounterHost) {
     enc.postOccupants.push({ postIndex: s.postIndex, kind: s.postKind, x: s.x, z: s.z, rawKind: s.rawKind, uid: f.uid });
   }
   enc.stagedWave0 = true;
-  // 开场揭示镜头（序章 / 演出 / heardWalk / skipRoomIntro 时不做）
-  if (enc.plan.revealAt && !host.prologue && !host.heardWalk && !host.timelineOn && !host.dialogueOn && !host.skipRoomIntro) {
+  // 开场揭示镜头（序章 / 演出 / heardWalk / skipRoomIntro / 首次定场镜头 时不做）
+  if (!opts?.skipReveal && enc.plan.revealAt && !host.prologue && !host.heardWalk && !host.timelineOn && !host.dialogueOn && !host.skipRoomIntro) {
     const xc = (PLAY.x0 + PLAY.x1) / 2, xr = (PLAY.x1 - PLAY.x0) / 2 - 2.7;
     const rx = Math.max(xc - xr, Math.min(xc + xr, enc.plan.revealAt[0]));
     const rz = Math.max(PLAY.z0 + 2.0, Math.min(camSouthLimit(host.grid, PLAY.z1, hp.z), enc.plan.revealAt[1]));

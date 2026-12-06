@@ -14,7 +14,7 @@
 //   `b` 铜铃  `r` 绳桩  `R` 壕心拴绳桩（坑格不可站，断其绳亦落最近吊桥）  `W` 闸轮  `P` 压板  `$` 奖励  `C` 小院摊位中心
 import { PLAY, GRID, setStage } from '../scenes/props';
 import type { Rect, TimeId, WeatherId } from './types';
-import { LOW_PLAT_H, PLAT_H, type BumpRect, type EncounterDef, type FixedPlan, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
+import { LOW_PLAT_H, PLAT_H, type BumpRect, type EncounterDef, type EstablishKnot, type FixedPlan, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
 import type { CoverKind } from './arena';
 import type { RegionDef } from '../act/regionDef';
 
@@ -52,6 +52,8 @@ export interface RoomMap {
   play?: string;
   /** 这张图自己的一场仗。没有这个字段的图，刷怪和现在完全一样 */
   encounter?: EncounterDef;
+  /** 首次进图时播一次的一镜到底定场镜头（格子坐标 [col, row, y米]；最后一帧回战斗镜头）。没有这个字段的图行为不变 */
+  establish?: EstablishKnot[];
   /** the room's own decoration seed, time of day and weather */
   seed: number; time?: TimeId; weather?: WeatherId;
 }
@@ -1825,6 +1827,7 @@ export function mapShape(m: RoomMap): ShapePlan {
       revealAt: m.encounter.reveal ? at(m.encounter.reveal[0], m.encounter.reveal[1]) : undefined,
     };
   }
+  if (m.establish?.length) fixed.establish = m.establish;
   const bumps: BumpRect[] = [];
   if (canals.length || culverts.length) {
     const LEVEE_W = 6 * 0.07; // 0.42 m (6 scene voxels wide)

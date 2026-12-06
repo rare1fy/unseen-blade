@@ -82,6 +82,7 @@ import {
   wakeEncounterWave0 as hostWakeEnc0, encounterEntry as hostEncEntry,
   encounterStep as hostEncStep, encounterDebug as hostEncDebug, type EncounterHost,
 } from './encounterHost';
+import { EstablishShotController } from './establishShot';
 import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
 import { createMillVisualRig } from '../asm/hanmo/hj_mill_rig';
 import { isCarriedByFlood } from './floodCanal';
@@ -647,6 +648,8 @@ export class ActShow {
   private wavePending = 0; private waveGen = 0; private bossIntroActive = false;
   /** 遭遇编排运行时状态（无 encounter 字段的图恒为 null，走原有逻辑） */
   private encState: EncounterRuntime | null = null;
+  /** 标杆图首次进场一镜到底定场镜头控制器（无 establish 字段的图恒不启动） */
+  private establishShot = new EstablishShotController();
   /** 水车麦渠可反复开闸放水运行时状态（无干渠 u 的图恒为 null） */
   private floodCanal: FloodCanalSession | null = null;
   private floodRoomCleared = false;
@@ -5045,7 +5048,7 @@ export class ActShow {
     });
     platform.onResize(() => this.layout2());
     if (HAS_DOM) {
-      window.addEventListener('keydown', e => this.key(e));
+      window.addEventListener('keydown', e => { if (!bladeBusy() && !this.pause.on && !this.adModal?.on && this.establishShot.onKey(e)) return; this.key(e); });
       window.addEventListener('keyup', e => this.keyUp(e));
       window.addEventListener('contextmenu', e => {
         if (isSteamEdition() || (e.target instanceof HTMLCanvasElement)) e.preventDefault();
@@ -5861,6 +5864,29 @@ export class ActShow {
           const sp = this.arena?.shape; return sp ? { id: sp.fixed?.id, box: sp.box, exits: this.spec?.exits } : null;
         } finally { this.forceMap = null; }
       },
+      /** 首次进图定场镜头调试：__dh.establish() 重放当前图；__dh.establish(false) 清除看过记录 */
+      establish: (arg: boolean = true) => {
+        if (arg === false) {
+          const id = this.arena?.shape?.fixed?.id ?? null;
+          return { cleared: this.establishShot.clearSeen(id) };
+        }
+        const sh = this.arena?.shape;
+        if (!sh?.fixed?.establish?.length) return { started: false, reason: 'no establish on room' };
+        const wasIntro = this.phase === 'intro';
+        const h = this.hero;
+        const ok = this.establishShot.tryStart(sh, {
+          force: true,
+          onFinish: () => {
+            this.hud.on = true;
+            if (wasIntro && this.hero === h && this.phase === 'intro' && !this.heardWalk) {
+              this.phase = 'fight';
+              if (!this.tryGeneralEncounter()) this.spawnWave();
+            }
+          },
+        });
+        if (ok) { this.hud.on = false; shot('act', () => this.camPose(), { cut: true, speed: 8 }); }
+        return { started: ok, id: sh.fixed.id, duration: this.establishShot.duration };
+      },
       shape: (id: ShapeId | null, locale = 'hj_village', seed?: number) => {
         this.startRun(); this.forceShape = id; this.locale = locale; if (this.plan) this.plan.locale = locale; if (seed != null) this.forceSeed = seed;
         this.room = 1; this.buildRoom(false); this.forceShape = null; this.forceSeed = null;
@@ -6000,7 +6026,7 @@ export class ActShow {
     // a room may be up (__dh.title from the yard): its actors go the way a room change sends them
     this.propContacts?.dispose(); this.propContacts = undefined;
     this.foeContacts?.dispose(); this.foeContacts = undefined;
-    this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null;
+    this.duel?.newRoom(); for (const f of this.foes) f.a.dispose(); this.foes.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.establishShot.stop();
     this.yard?.dispose(); this.yard = null; this.props?.dispose(); this.props = null; this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.stations?.dispose(); this.stations = null; this.hero?.a.dispose();
     this.clearNpcs();
     this.phase = 'title'; GRADE.memory = 0; audio.setWeatherSound('none', 0.4); this.hud.on = false; this.hud.update(0, this.inp, []); this.banner.hide(); this.barks?.clear(); this.blob.visible = false; this.ring.visible = false; for (const m of this.shadows) m.visible = false;
@@ -6735,7 +6761,7 @@ export class ActShow {
     if (this.generalEvent) { this.generalEvent.dispose(); this.generalEvent = null; }
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
-    this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null;
+    this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true;
     this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
@@ -7415,6 +7441,12 @@ export class ActShow {
         this.spawnWave();
       });
       this.log.push(`room ${this.room} ${spec.locale} pro_bridge`);
+      return;
+    }
+    if (this.tryStartEstablishShot()) {
+      this.stageEncounterWave0(true);
+      this.introT = 0;
+      this.log.push(`room ${this.room} ${spec.locale} ${spec.layout} ${spec.time} ${this.arena?.shape?.id ?? 'square'}`);
       return;
     }
     // walk in from the front of the room, then the first wave (mint uses its 2.25s over-the-shoulder reveal before wave 1)
@@ -8496,7 +8528,26 @@ export class ActShow {
   /** 遭遇编排：初始化运行时并补齐第一波远程 */
   private prepareEncounterWave0(res?: RunSave | null) { hostPrepareEnc0(this.encHost(), !!res?.cleared); }
   /** 遭遇编排：进场第一帧把第一波站好并启动揭示镜头 */
-  private stageEncounterWave0() { hostStageEnc0(this.encHost()); }
+  private stageEncounterWave0(skipReveal = false) { hostStageEnc0(this.encHost(), skipReveal ? { skipReveal: true } : undefined); }
+  /** 标杆图首次进场定场镜头：仅首次进图播一次，播完切入开打并走因果光脉 */
+  private tryStartEstablishShot(): boolean {
+    if (this.prologue || this.heardWalk || this.timeline.on || this.dialogue.on || this.skipRoomIntro) return false;
+    const h = this.hero;
+    const ok = this.establishShot.tryStart(this.arena?.shape, {
+      onFinish: () => {
+        this.hud.on = true;
+        if (this.hero === h && this.phase === 'intro' && !this.heardWalk) {
+          this.phase = 'fight';
+          if (!this.tryGeneralEncounter()) this.spawnWave();
+        }
+      },
+    });
+    if (ok) {
+      this.hud.on = false;
+      shot('act', () => this.camPose(), { cut: true, speed: 8 });
+    }
+    return ok;
+  }
   /** 遭遇编排：开打瞬间唤醒在场第一波并刷出溢出兵 */
   private wakeEncounterWave0() { hostWakeEnc0(this.encHost()); }
   /** 遭遇编排：计算第二波冲入或第一波溢出入场路径 */
@@ -13164,7 +13215,7 @@ export class ActShow {
   }
   private openDoors(quiet = false) {
     // act-146 safety invariant: never leave stray living enemies/bosses standing in a cleared room once exit doors open
-    this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; this.clearBossDrops(); this.kneelingBoss = null;
+    this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true; this.clearBossDrops(); this.kneelingBoss = null;
     for (let i = this.foes.length - 1; i >= 0; i--) {
       const f = this.foes[i];
       if (f.kind === 'dummy') continue;
@@ -14550,6 +14601,9 @@ export class ActShow {
     const n = this.yard?.near ?? 0, k = (1 - 0.55 * n) * (1 + 0.08 * this.crowd) * (1 + 0.32 * this.bossLook) * (1 - 0.38 * this.tutCam);
     const base = this.cam.clone().add(V3(0, TUNE.camH * k, TUNE.camD * k)), look = this.cam.clone().add(V3(0, 0.6 + 0.5 * n, 0));
     let fov = TUNE.camFov;
+    if (this.establishShot.active && this.menuCamK <= 0.001) {
+      return this.establishShot.camPose({ base, look, fov }) ?? { base, look, fov };
+    }
     if (dz > 0.001 && this.hero) {
       const hp = this.hero.pos;
       const e = dz * dz * (3 - 2 * dz);
@@ -14917,7 +14971,10 @@ export class ActShow {
     if (busy) { for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; } this.inp.move.x = this.inp.move.y = 0; }
     if (this.phase === 'intro') {
       if (this.heardWalk) this.heardWalkFrame(dt);   // 12-05: the black walk — she moves (at a walk), nothing else
-      else { this.introT += dt; this.inp.move.x = 0; this.inp.move.y = this.introT < 0.5 ? 0.7 : 0; }
+      else {
+        if (this.establishShot.active && (Object.values(this.inp.b).some(b => b.pressed) || this.inp.interact.pressed)) this.establishShot.requestSkip();
+        this.introT += dt; this.inp.move.x = 0; this.inp.move.y = this.introT < 0.5 ? 0.7 : 0;
+      }
       for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; }
     }
     this.statusStep(dt, h);
@@ -15970,6 +16027,11 @@ export class ActShow {
     const lookNorthStairs = yardOut && h.pos.x < -15.0 && h.pos.z < -6.0;
     const xr = (PLAY.x1 - PLAY.x0) / 2 - (yardOut ? 1.0 : 2.7) + 1.0 * nr;
     want.z -= lookNorthStairs ? 2.6 : yardOut ? 0.35 : 0.9 * (1 - nr); want.x = Math.max(xc - xr, Math.min(xc + xr, want.x)); want.z = Math.max(PLAY.z0 + (lookNorthStairs ? -2.2 : yardOut ? 0.8 : 2.0), Math.min(yardOut ? PLAY.z1 - 0.6 : this.room < 0 ? PLAY.z1 - 3.2 : camSouthLimit(this.grid, PLAY.z1, h.pos.z), want.z)); want.y = 0;
+    // 标杆图首次进场定场镜头（与开场滑镜互斥；转场帘幕未开时不消耗时长）
+    if (this.establishShot.active) {
+      this.hud.on = false;
+      this.establishShot.update(rdt, bladeBusy());
+    }
     // 遭遇编排：开场揭示镜头从 reveal 格平滑滑回她身上（转场帘幕未开时不消耗时长、不增加等待、无跳变）
     if (this.encState?.reveal && !this.encState.reveal.done) {
       if (this.phase === 'intro' && !this.heardWalk && !this.timeline.on && !this.dialogue.on) {
@@ -16347,6 +16409,7 @@ export class ActShow {
     if (this.cards.on) { lift(); if (touch && type === 'down') PAD.device = 'touch'; this.cards.pointer(type, x, y); return; }
     // the demonstration: a tap anywhere skips it
     if (this.demo.on) { lift(); return; }   // (11-19: the demonstration plays to the end — no skipping)
+    if (this.establishShot.active) { lift(); if (type === 'down') this.establishShot.requestSkip(); return; }
     // 12-05 the black walk on a phone: the HUD is off, so a finger anywhere is the stick
     if (this.heardWalk && touch) {
       if (type === 'down') { PAD.device = 'touch'; if (this.inp.stick.id === null) { this.inp.stick.r = 56; this.inp.stickDown(id, x, y, true); } }
@@ -16487,6 +16550,7 @@ export class ActShow {
     const n = padNav.poll(rdt);
     if (this.phase === 'opening') { if (n.any) openingPadTap(); return; }
     if (this.phase === 'title') return;   // title.ts reads the pad itself
+    if (this.establishShot.active) { if (n.any) this.establishShot.requestSkip(); return; }
     // a cutscene: B held = the long press that skips (the ring at the bottom right fills)
     if (this.timeline.on) { if (n.back) { this.padSkip = true; this.timeline.key(true); } else if (this.padSkip && !n.backHeld) { this.padSkip = false; this.timeline.key(false); } }
     else if (this.dialogue.on) {

@@ -80,6 +80,45 @@ export interface EncounterDef {
   reveal?: [number, number];
 }
 
+/** Grid-space 3D point [col, row, yMeters] for room establishing shots (floats & out-of-bounds allowed). */
+export type EstablishCell3 = readonly [number, number, number];
+/** Grid-space subject bounding box projected automatically into CineLens [focusNear, focusFar]. */
+export interface EstablishFocusBox {
+  min: EstablishCell3;
+  max: EstablishCell3;
+  margin?: number;
+}
+/** Optical lens parameters authored on a room establishing shot keyframe. */
+export interface EstablishLens {
+  focusBox?: EstablishFocusBox;
+  focusNear?: number;
+  focusFar?: number;
+  focusDist?: number;
+  aperture?: number;
+  focusRange?: number;
+  maxBlur?: number;
+  bokehShape?: number;
+  bokehRim?: number;
+  bokehHighlight?: number;
+  nearBoost?: number;
+  bgScale?: number;
+  halation?: number;
+  halationThreshold?: number;
+  exposure?: number;
+  grain?: number;
+  vignette?: number;
+  letterbox?: number;
+}
+/** One keyframe of a room's first-entry establishing shot (last frame always settles onto 'normal'). */
+export interface EstablishKnot {
+  t: number;
+  base: EstablishCell3 | 'normal';
+  look: EstablishCell3 | 'normal';
+  fov: number | 'normal';
+  hold?: boolean;
+  lens?: EstablishLens;
+}
+
 export interface FixedPlan {
   id: string;
   /** shut at the start, open later: a zone door (D) / a puzzle's door (G) / a hollow wall (?) / a barricade (X) */
@@ -102,6 +141,8 @@ export interface FixedPlan {
   posts?: Array<{ kind: 'ranged' | 'melee'; x: number; z: number }>;
   /** authored encounter plan in world coordinates (absent on legacy maps) */
   encounter?: { def: EncounterDef; crossZ?: number; revealAt?: [number, number] };
+  /** first-entry one-take establishing shot keyframes in map grid coordinates (absent on maps without one) */
+  establish?: EstablishKnot[];
   /** where the boss stands when it comes in */
   boss?: [number, number];
   stations?: [number, number];
