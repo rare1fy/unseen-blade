@@ -8994,7 +8994,7 @@ export class ActShow {
     stompable: (p, y) => this.stompable(p, y), stomp: o => this.stompOn(o),
     dart: o => { this.dartsThrown++; const dmg = Math.max(1, Math.round(TUNE.dartDmg * (o.dmgMul ?? 1))); const d = new Dart(o.from.clone(), o.dir.clone().multiplyScalar(TUNE.dartSpeed), dmg, TUNE.dartRange); d.link = o.link ?? 0; d.back = this.hero?.moves.fr_return ? 1.5 : 0; d.aimTarget = o.target ?? null; this.darts.push(d); },
     // 遭遇断绳：把未断的吊桥绳桩坐标提供给 hero.dartPick（仅在面朝 ±12° 且无更近敌兵挡线时生效）
-    ropePosts: () => this.pieces?.drops.filter(d => !d.down && d.t < 0).map(d => [d.post[0], d.postY + 1.35, d.post[1]] as [number, number, number]) ?? [],
+    ropePosts: () => this.pieces?.drops.filter(d => !d.down && d.t < 0).flatMap(d => d.posts.map(p => [p.pos[0], p.y + 1.35, p.pos[1]] as [number, number, number])) ?? [],
     chaseTarget: () => this.chaseTarget(), chase: o => this.chaseFx(o),
     stickWorld: () => V3(this.inp.move.x, 0, -this.inp.move.y),
     // act-27: the dart's aim — the finger dragged off the dart button, else the stick (keys / pad)
@@ -15663,14 +15663,15 @@ export class ActShow {
         }
       }
 
-      // 2. Raised drawbridge & far-shore rope post
+      // 2. Raised drawbridge & far-shore / pier rope post
       for (const dr of pieces.drops) {
         if (dr.down || dr.t >= 0) continue;
-        const dPost = Math.hypot(dr.post[0] - h.pos.x, dr.post[1] - h.pos.z);
+        const bestPost = dr.posts.slice().sort((a, b) => Math.hypot(a.pos[0] - h.pos.x, a.pos[1] - h.pos.z) - Math.hypot(b.pos[0] - h.pos.x, b.pos[1] - h.pos.z))[0];
+        const dPost = Math.hypot(bestPost.pos[0] - h.pos.x, bestPost.pos[1] - h.pos.z);
         const cx = (dr.rect.x0 + dr.rect.x1) * 0.5, cz = (dr.rect.z0 + dr.rect.z1) * 0.5;
         const dBridge = Math.hypot(cx - h.pos.x, cz - h.pos.z);
         if (dPost <= 9.5 || dBridge <= 4.8) {
-          consider({ score: Math.min(dPost * 0.65, dBridge), x: dr.post[0], y: dr.postY + 2.0, z: dr.post[1], text: msg`${dartKey}飞镖断绳`, icon: 'dart', color: '#c6f0ff', accent: '#5cc8f2' });
+          consider({ score: Math.min(dPost * 0.65, dBridge), x: bestPost.pos[0], y: bestPost.y + 2.0, z: bestPost.pos[1], text: msg`${dartKey}飞镖断绳`, icon: 'dart', color: '#c6f0ff', accent: '#5cc8f2' });
         }
       }
 

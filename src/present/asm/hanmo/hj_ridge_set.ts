@@ -63,7 +63,7 @@ function carveRawEarthTrenchSpan(
   }
 }
 
-/** 2A：壕底两排错开的削尖木桩（2×2 粗、10–14 格高 + 1×1 浅色退台尖，桩顶不高于 y = -4） */
+/** 2A：壕底错开的削尖木桩（按壕宽自动排布 2–4 排；2×2 粗、10–13 格高 + 1×1 浅色退台尖，桩顶不高于 y = -4） */
 function placeTrenchStakes(
   box: BoxFn,
   X0: number,
@@ -72,15 +72,24 @@ function placeTrenchStakes(
   Z1: number,
   skip: Array<{ x0: number; x1: number; z0: number; z1: number }>,
 ) {
-  const rowA = Z0 + 22;
-  const rowB = Z1 - 24;
+  const zMin = Z0 + 18;
+  const zMax = Z1 - 20;
+  const span = zMax - zMin;
+  const rowCount = span >= 84 ? 4 : span >= 54 ? 3 : 2;
+  const rows: number[] = [];
+  for (let r = 0; r < rowCount; r++) {
+    rows.push(Math.round(zMin + (span * r) / (rowCount - 1)));
+  }
   const blocked = (x: number, z: number) =>
     skip.some(r => x + 1 >= r.x0 && x <= r.x1 && z + 1 >= r.z0 && z <= r.z1);
-  // 固定节奏：每 14 格一根（每地图格 28 格约 4 根，两排错开 7 格），高度按周期 10..13 格错落
+  // 固定节奏：每 14 格一根，相邻排错开 7 格，高度按周期 10..13 格错落
   const heights = [11, 13, 10, 12];
   let idx = 0;
   for (let x = X0 + 6; x <= X1 - 6; x += 14, idx++) {
-    for (const [rowZ, off, phase] of [[rowA, 0, 0], [rowB, 7, 2]] as const) {
+    for (let r = 0; r < rows.length; r++) {
+      const rowZ = rows[r];
+      const off = (r & 1) === 0 ? 0 : 7;
+      const phase = (r * 2) % heights.length;
       const sx = x + off;
       if (sx < X0 + 4 || sx + 1 > X1 - 4) continue;
       if (blocked(sx, rowZ)) continue;
@@ -109,6 +118,12 @@ export function ridgeTrench(c: Ctx, box: BoxFn, p: Rect, sp: ShapePlan) {
   }
   for (const st of sp.stones ?? []) {
     skip.push({ x0: M(st.x0) - 6, x1: M(st.x1) + 5, z0: M(st.z0) - 6, z1: M(st.z1) + 5 });
+  }
+  for (const mk of sp.fixed?.marks ?? []) {
+    if (mk.kind === 'pier_rope') {
+      const mx = M(mk.x), mz = M(mk.z);
+      skip.push({ x0: mx - 12, x1: mx + 11, z0: mz - 12, z1: mz + 11 });
+    }
   }
   skip.push({ x0: X0 - 2, x1: X0 + 22, z0: Z0 - 2, z1: Z1 + 2 });
   skip.push({ x0: X1 - 22, x1: X1 + 2, z0: Z0 - 2, z1: Z1 + 2 });

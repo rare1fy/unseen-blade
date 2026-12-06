@@ -11,7 +11,7 @@
 //   `~` 坑（水 / 沟，打下去会死，腾空可跃过窄渠）  `=` 桥  `-` 吊桥（斩断对岸/高处绳桩 `r` 放桥）  `w` 泡在水下的路（开闸前是坑）  `,` 可塌陷地砖（一阶段可走，底面已挖坑，转阶段由积木件逐排陷落）
 //   `D` 门（这一块打完开）  `G` 机关门（铜铃 / 全压板开）  `?` 空心暗墙（听风敲三下塌）  `X` 木栅（火油坛滑踢或远射引爆）
 //   `S` 起点  `E` 出口（在图的外沿上）  `B` 头目站位  `o` 掩体  `0` 大掩体  `j` 可破坏小件  `t` 会倒的立柱  `!` 火油坛
-//   `b` 铜铃  `r` 绳桩  `W` 闸轮  `P` 压板  `$` 奖励  `C` 小院摊位中心
+//   `b` 铜铃  `r` 绳桩  `R` 壕心拴绳桩（坑格不可站，断其绳亦落最近吊桥）  `W` 闸轮  `P` 压板  `$` 奖励  `C` 小院摊位中心
 import { PLAY, GRID, setStage } from '../scenes/props';
 import type { Rect, TimeId, WeatherId } from './types';
 import { LOW_PLAT_H, PLAT_H, type EncounterDef, type FixedPlan, type PitKind, type PlatformRect, type RampDir, type RampRect, type ShapePlan } from './roomShape';
@@ -228,7 +228,7 @@ export const ROOM_MAPS: RoomMap[] = [
     ],
   },
   {
-    // hj_ridge（麦坡断壕）| 19×21 | 1段 | 坑:ditch | +×5 /×2 :×2 r×1 -×9 a×3 m×3 o×5 j×4 | 出口:北/西/东
+    // hj_ridge（麦坡断壕）| 19×22 | 1段 | 坑:ditch | +×5 /×2 :×3 r×1 R×1 -×15 a×3 m×3 o×5 j×4 | 出口:北/西/东
     id: 'hj_ridge', name: '麦坡断壕', locale: 'hj_field', kind: 'fight', stages: 1, seed: 4483, time: 'dusk', weather: 'clear', pit: 'ditch',
     coverKinds: ['cart'],
     coverAt: (_c, r) => (r <= 9 ? 'berm' : 'cart'),
@@ -247,12 +247,13 @@ export const ROOM_MAPS: RoomMap[] = [
       '#.r...a.o..a.o.+a+#',
       '~~~---~~~~~~~~:~~~~',
       '~~~---~~~~~~~~~~~~~',
+      '~~~---~R~~~~~~:~~~~',
+      '~~~---~~~~~~~~~~~~~',
       '~~~---~~~~~~~~:~~~~',
       '##........m.......#',
       '##...m.......o.m..#',
       '##.....j..........#',
       '##..o.............#',
-      '##................#',
       '###.............###',
       '####.....S.....####',
       '####...........####',
@@ -1728,7 +1729,7 @@ export function mapShape(m: RoomMap): ShapePlan {
   const cellTier = (c: number, r: number): 0 | 1 | 2 => {
     if (c < 0 || r < 0 || c >= W || r >= H) return 0;
     const ch = rows[r][c];
-    if (ch === '/' || ch === ':' || '#~DG?X'.includes(ch)) return 0;
+    if (ch === '/' || ch === ':' || '#~DG?XR'.includes(ch)) return 0;
     if (explicitHigh(c, r)) return 2;
     if (explicitLow(c, r)) return 1;
     if (LOW_FLOOR.includes(ch)) return 0;
@@ -1766,7 +1767,7 @@ export function mapShape(m: RoomMap): ShapePlan {
   const tierH = (t: 0 | 1 | 2) => t === 2 ? PLAT_H : t === 1 ? LOW_PLAT_H : 0;
   rows.forEach((row, r) => [...row].forEach((ch, c) => {
     const [x, z] = at(c, r);
-    if (!'#~=-wDG?X'.includes(ch) && !FLOORISH.includes(ch)) throw new Error(`map ${m.id}: '${ch}' at ${c},${r}`);
+    if (!'#~=-wDG?XR'.includes(ch) && !FLOORISH.includes(ch)) throw new Error(`map ${m.id}: '${ch}' at ${c},${r}`);
     switch (ch) {
       case ':': stones.push(cellRect(c, r)); break;
       case '/': {
@@ -1802,6 +1803,7 @@ export function mapShape(m: RoomMap): ShapePlan {
       case '!': fixed.props.push({ kind: 'oil', x, z }); break;
       case 'b': fixed.marks.push({ kind: 'bell', x, z }); break;
       case 'r': fixed.marks.push({ kind: 'rope', x, z }); break;
+      case 'R': fixed.marks.push({ kind: 'pier_rope', x, z }); break;
       case 'W': fixed.marks.push({ kind: 'wheel', x, z }); break;
       case 'P': fixed.marks.push({ kind: 'plate', x, z }); break;
       case '$': fixed.marks.push({ kind: 'reward', x, z }); break;
@@ -1818,7 +1820,7 @@ export function mapShape(m: RoomMap): ShapePlan {
   }
   const ramps = mergeRamps(rawRamps);
   // the pits under bridges, drop-bridges and stepping stones first, then collapsible floor pits (so sp.pits[0] stays open molten/water)
-  const pits = [...R('~=-:').map(q => ({ ...q, kind: pitK })), ...R('w').map(q => ({ ...q, kind: 'flood' as const })), ...collapsible];
+  const pits = [...R('~=-:R').map(q => ({ ...q, kind: pitK })), ...R('w').map(q => ({ ...q, kind: 'flood' as const })), ...collapsible];
   return {
     id: 'map', k: { x: 0, z: 0 }, box, solid: R('#'), pits, bridges: R('='),
     ...(stones.length ? { stones } : {}),

@@ -34,8 +34,8 @@ export interface LevelRuleReport {
 }
 
 const TALL_CHARS = new Set(['#', 'D', 'G', '?', 'X']);
-const NON_WALK_CHARS = new Set(['#', 'D', 'G', '?', 'X', '~', '-', 'w']);
-const PIT_CHARS = new Set(['~', '=', '-', ':', 'w']);
+const NON_WALK_CHARS = new Set(['#', 'D', 'G', '?', 'X', '~', '-', 'w', 'R']);
+const PIT_CHARS = new Set(['~', '=', '-', ':', 'w', 'R']);
 const COVER_CHARS = new Set(['o', '0', 'j', 't', '!']);
 const FLOW_PITS = new Set(['water', 'ditch', 'flood']);
 

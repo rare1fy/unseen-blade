@@ -135,7 +135,8 @@ interface Piece {
   /** the heap a hollow wall falls to */ rubble?: THREE.Group;
   /** luminous crack seam on a hollow wall that widens with each hit */ seam?: THREE.Mesh;
 }
-interface Drop { rect: Rect; post: [number, number]; postY: number; pivot: THREE.Group; rope: THREE.Mesh; axis: 'x' | 'z'; sign: number; t: number; down: boolean; passable?: boolean; hintT: number }
+interface DropPost { pos: [number, number]; y: number; rope: THREE.Mesh; pier?: boolean }
+interface Drop { rect: Rect; post: [number, number]; postY: number; posts: DropPost[]; pivot: THREE.Group; rope: THREE.Mesh; axis: 'x' | 'z'; sign: number; liftAngle: number; dropDur: number; t: number; down: boolean; passable?: boolean; hintT: number }
 interface Bell { x: number; z: number; baseY: number; g: THREE.Group; bell: THREE.Group; note: number; swing: number; halo: THREE.Mesh }
 interface Reward { x: number; z: number; baseY: number; zone: number; g: THREE.Group; beam: THREE.Mesh; xrayBeam: THREE.Mesh; halo: THREE.Mesh; gem: THREE.Mesh; tier: RewardTier; taken: boolean; t: number; revealed?: boolean }
 interface Plate { x: number; z: number; baseY: number; slab: THREE.Group; seal: THREE.Mesh; timer: THREE.Mesh; gate: Piece; down: boolean; grace: number; hint: number; shiverT: number; stepped: boolean }
@@ -196,8 +197,8 @@ export class RoomPieces {
     }
   }
   /** a cue round a piece: centre (x, z), half-size (hx, hz) of the square, how near counts as "can use it now", whether it still waits */
-  private addCue(x: number, z: number, hx: number, hz: number, reach: number, on: () => boolean, col = CUE_COL) {
-    const gy = this.grid.groundAt(x, z);
+  private addCue(x: number, z: number, hx: number, hz: number, reach: number, on: () => boolean, col = CUE_COL, yOverride?: number) {
+    const gy = yOverride ?? this.grid.groundAt(x, z);
     const mk = () => { const q = new THREE.Mesh(CUE_GEO, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); q.position.set(x, gy + 0.035, z); q.scale.set(hx, 1, hz); q.renderOrder = 3; this.root.add(q); return q; };
     const m = mk(), wave = mk(); wave.position.y = gy + 0.03;
     this.cues.push({ m, wave, x, z, hx, hz, reach, k: 0, ready: false, flash: 0, ph: this.cues.length * 1.7, on });
@@ -331,12 +332,23 @@ export class RoomPieces {
       if (q.kind === 'gate') allGates.push({ rect: q, sides, piece: p });
     }
     // the drop-bridges: each hangs from the bank by the nearest rope post (skipped if leading only to an empty secret island)
-    for (const s of fx.sunk) if (s.kind === 'drop') {
-      if (sunkZones(s).some(z => deadSecretZones.has(z))) continue;
+    // Optional trench-center pier posts ('R') attach as extra cuttable ropes to their nearest drop-bridge.
+    const dropSpecs = fx.sunk.filter(s => s.kind === 'drop' && !sunkZones(s).some(z => deadSecretZones.has(z)));
+    const pierRopes = fx.marks.filter(m => m.kind === 'pier_rope');
+    for (const s of dropSpecs) {
       yield;
       const ropes = fx.marks.filter(m => m.kind === 'rope'); if (!ropes.length) continue;
       const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, post = ropes.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz))[0];
-      this.drops.push(this.dropBridge(s, [post.x, post.z]));
+      const extraPiers: Array<[number, number]> = [];
+      for (const pr of pierRopes) {
+        const nearestDrop = dropSpecs.slice().sort((a, b) =>
+          Math.hypot((a.x0 + a.x1) / 2 - pr.x, (a.z0 + a.z1) / 2 - pr.z) -
+          Math.hypot((b.x0 + b.x1) / 2 - pr.x, (b.z0 + b.z1) / 2 - pr.z)
+        )[0];
+        if (nearestDrop === s) extraPiers.push([pr.x, pr.z]);
+      }
+      const liftAngle = fx.id === 'hj_ridge' ? 1.24 : 1.3;
+      this.drops.push(this.dropBridge(s, [post.x, post.z], extraPiers, liftAngle));
     }
     // Pressure plates: pair against all gates first, and skip plates whose paired gate was omitted due to no reward
     for (const m of fx.marks) {
@@ -419,7 +431,12 @@ export class RoomPieces {
       const cx = (q.rect.x0 + q.rect.x1) / 2, cz = (q.rect.z0 + q.rect.z1) / 2, hx = (q.rect.x1 - q.rect.x0) / 2 + 0.15, hz = (q.rect.z1 - q.rect.z0) / 2 + 0.15;
       this.addCue(cx, cz, hx, hz, 2.4, () => !q.open && q.t < 0, BOMB_COL);
     }
-    for (const d of this.drops) this.addCue(d.post[0], d.post[1], 0.48, 0.48, 10, () => !d.down && d.t < 0, CUE_COL);
+    for (const d of this.drops) {
+      for (const p of d.posts) {
+        const half = p.pier ? 0.42 : 0.48;
+        this.addCue(p.pos[0], p.pos[1], half, half, 10, () => !d.down && d.t < 0, CUE_COL, p.pier ? p.y : undefined);
+      }
+    }
     for (const b of this.bells) this.addCue(b.x, b.z, 0.52, 0.52, 1.5, () => this.got < this.order.length, GOOD);
     for (const pl of this.plates) this.addCue(pl.x, pl.z, 0.78, 0.78, 0.05, () => !pl.gate.latched && !pl.down && pl.grace <= 0, PLATE_COL);
     for (const w of this.wheels) this.addCue(w.x, w.z, 0.58, 0.58, 1.5, () => w.drain < 0, CUE_COL);
@@ -503,7 +520,28 @@ export class RoomPieces {
       const bar = barricade(w - 0.3); bar.position.z = edge; p.g.add(bar);
     }
   }
-  private dropBridge(s: Rect, post: [number, number]): Drop {
+  private buildRopePost(pos: [number, number], pier: boolean): { y: number; rope: THREE.Mesh } {
+    // stout timber post with braided hemp coil + crimson silk knot marker for instant slash readability;
+    // pier variant stands on a narrow rammed-earth mound rising from trench bottom (-20..-4) with no plank top (clearly unstandable)
+    const pv = new VoxWorld(CELL);
+    if (pier) {
+      pv.box(-7, -16, -7, 6, -10, 6, 0x5c361e);
+      pv.box(-6, -9, -6, 5, -4, 5, 0x7e4d2c);
+      pv.box(-5, -3, -5, 4, -1, 4, 0x9c7f52);
+      pv.box(-5, -2, -5, 4, -2, 4, 0x6b5638);
+      pv.box(-5, 0, -5, 4, 0, 4, 0x80663e);
+    }
+    pv.box(-2, 0, -2, 1, 23, 1, COL.woodD); pv.box(-3, 0, -3, 2, 2, 2, COL.stoneD);
+    for (const y of [8, 11, 14, 17]) pv.box(-3, y, -3, 2, y + 1, 2, COL.rope);
+    pv.box(-4, 14, -1, 3, 16, 1, COL.redL); pv.box(-3, 10, 2, -2, 14, 2, COL.red); // crimson silk slash knot!
+    pv.box(-1, 24, -1, 0, 25, 0, COL.bronzeL);
+    const y = pier ? -4 * CELL : this.grid.groundAt(pos[0], pos[1]);
+    const pm = mesh(pv); pm.position.set(pos[0], y, pos[1]); this.root.add(pm);
+    const rope = new THREE.Mesh(new THREE.BoxGeometry(CELL * 2, CELL * 2, 1), new THREE.MeshLambertMaterial({ color: 0xe6d4a0, emissive: 0x261e10 }));
+    this.root.add(rope);
+    return { y, rope };
+  }
+  private dropBridge(s: Rect, post: [number, number], extraPiers: Array<[number, number]> = [], liftAngle = 1.3): Drop {
     // which end it hangs from: detect crossing axis from adjacent walkable banks (handles 1×1 drop bridges cleanly!)
     const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
     const ns = (this.grid.at(cx, s.z0 - 0.35) === FLOOR ? 1 : 0) + (this.grid.at(cx, s.z1 + 0.35) === FLOOR ? 1 : 0);
@@ -521,34 +559,33 @@ export class RoomPieces {
     pivot.position.set(hx, 0, hz);
     // local −z must point across the water: from the hinge toward the far end
     pivot.rotation.order = 'YXZ'; pivot.rotation.y = alongZ ? (sign < 0 ? Math.PI : 0) : (sign < 0 ? -Math.PI / 2 : Math.PI / 2);
-    pivot.rotation.x = 1.3;   // standing up
+    pivot.rotation.x = liftAngle;   // standing up
     this.root.add(pivot);
-    // the rope post: stout timber post with braided hemp coil + crimson silk knot marker for instant slash readability!
-    const pv = new VoxWorld(CELL);
-    pv.box(-2, 0, -2, 1, 23, 1, COL.woodD); pv.box(-3, 0, -3, 2, 2, 2, COL.stoneD);
-    for (const y of [8, 11, 14, 17]) pv.box(-3, y, -3, 2, y + 1, 2, COL.rope);
-    pv.box(-4, 14, -1, 3, 16, 1, COL.redL); pv.box(-3, 10, 2, -2, 14, 2, COL.red); // crimson silk slash knot!
-    pv.box(-1, 24, -1, 0, 25, 0, COL.bronzeL);
-    const postY = this.grid.groundAt(post[0], post[1]);
-    const pm = mesh(pv); pm.position.set(post[0], postY, post[1]); this.root.add(pm);
-    const rope = new THREE.Mesh(new THREE.BoxGeometry(CELL * 2, CELL * 2, 1), new THREE.MeshLambertMaterial({ color: 0xe6d4a0, emissive: 0x261e10 })); this.root.add(rope);
-    const d: Drop = { rect: s, post, postY, pivot, rope, axis, sign, t: -1, down: false, hintT: 2 };
-    this.ropeTo(d); return d;
+    const primary = this.buildRopePost(post, false);
+    const posts: DropPost[] = [{ pos: post, y: primary.y, rope: primary.rope }];
+    for (const ep of extraPiers) {
+      const built = this.buildRopePost(ep, true);
+      posts.push({ pos: ep, y: built.y, rope: built.rope, pier: true });
+    }
+    const dropDur = L > 6.5 ? 0.58 : 0.42;
+    const d: Drop = { rect: s, post, postY: primary.y, posts, pivot, rope: primary.rope, axis, sign, liftAngle, dropDur, t: -1, down: false, hintT: 2 };
+    for (const p of d.posts) this.ropeTo(d, p);
+    return d;
   }
-  /** the rope from the post's top to the raised deck's near-side far corner (taut, unobstructed) */
-  private ropeTo(d: Drop) {
+  /** the rope from a post's top to the raised deck's near-side far corner (taut, unobstructed) */
+  private ropeTo(d: Drop, p: DropPost = d.posts[0]) {
     d.pivot.updateMatrixWorld(true);
     const alongZ = d.axis === 'z';
     const L = alongZ ? d.rect.z1 - d.rect.z0 : d.rect.x1 - d.rect.x0;
     const Wd = alongZ ? d.rect.x1 - d.rect.x0 : d.rect.z1 - d.rect.z0;
     const n = Math.round(L / CELL), hw = Math.round(Wd / CELL / 2);
     const localXWorld = V3(1, 0, 0).applyQuaternion(d.pivot.quaternion);
-    const toPostX = d.post[0] - d.pivot.position.x, toPostZ = d.post[1] - d.pivot.position.z;
+    const toPostX = p.pos[0] - d.pivot.position.x, toPostZ = p.pos[1] - d.pivot.position.z;
     const side = (localXWorld.x * toPostX + localXWorld.z * toPostZ) >= 0 ? 1 : -1;
     const lx = side * Math.max(0, hw - 1) * CELL;
     const tip = V3(lx, 0.14, -n * CELL).applyMatrix4(d.pivot.matrixWorld);
-    const top = V3(d.post[0], d.postY + 1.66, d.post[1]);
-    d.rope.position.copy(tip).add(top).multiplyScalar(0.5); d.rope.scale.set(1, 1, tip.distanceTo(top)); d.rope.lookAt(top);
+    const top = V3(p.pos[0], p.y + 1.66, p.pos[1]);
+    p.rope.position.copy(tip).add(top).multiplyScalar(0.5); p.rope.scale.set(1, 1, tip.distanceTo(top)); p.rope.lookAt(top);
   }
   private bell(x: number, z: number, note: number): Bell {
     // 3 distinct acoustic & visual sizes (0 = Great Deep Bell, 1 = Medium Clear Bell, 2 = Compact High Chime — NO dot-count spoiler!)
@@ -706,10 +743,12 @@ export class RoomPieces {
       return { d: Math.hypot(px - (a.x + abx * t), pz - (a.z + abz * t)), y: a.y + (b.y - a.y) * t };
     };
     for (const d of this.drops) if (!d.down && d.t < 0) {
-      const h = segDist2D(d.post[0], d.post[1]);
-      if (h.d <= 0.65 && h.y >= d.postY - 0.2 && h.y <= d.postY + 2.15) {
-        this.cut(d);
-        return true;
+      for (const p of d.posts) {
+        const h = segDist2D(p.pos[0], p.pos[1]);
+        if (h.d <= 0.65 && h.y >= p.y - 0.2 && h.y <= p.y + 2.15) {
+          this.cut(d, p);
+          return true;
+        }
       }
     }
     for (const bl of this.bells) {
@@ -743,12 +782,14 @@ export class RoomPieces {
       if (w.blows.length >= WHEEL_HITS) this.drain(w);
     }
     for (const d of this.drops) if (!d.down && d.t < 0) {
-      if (reaches(s, d.post[0], d.post[1], 0.45)) { this.cut(d); continue; }
-      // Striking the raised drawbridge itself pulses a clear cyan trail along the rope straight to the far-shore rope post!
+      const hitPost = d.posts.find(p => reaches(s, p.pos[0], p.pos[1], 0.45));
+      if (hitPost) { this.cut(d, hitPost); continue; }
+      // Striking the raised drawbridge itself pulses a clear cyan trail along the rope straight to the nearest rope post!
       const [nx, nz] = nearest(d.rect, sx, sz);
       if (reaches(s, nx, nz, 0.55)) {
         cue('clack', 0.45);
-        this.spawnTrail(nx, nz, d.post[0], d.post[1], CUE_COL);
+        const hintPost = d.posts.find(p => p.pier) ?? d.posts[0];
+        this.spawnTrail(nx, nz, hintPost.pos[0], hintPost.pos[1], CUE_COL);
       }
     }
     for (const p of this.pieces) if (!p.open && p.t < 0) {
@@ -816,9 +857,12 @@ export class RoomPieces {
     else if (p.kind === 'hollow') { cue('wallBreak', 1); shake(0.25); fxSmoke(c, 0x9a8a72, 14, { r: 1.2, spd: 1.4, up: 0.8, s: 0.5, life: 0.9 }); fxChips(c.clone().setY(0.8), [COL.stone, COL.stoneD], 18, { speed: 4 }); }
     else { cue('fire', 1); fxEmbers(c, 0xff8a3a, 16, { r: 1.2, up: 1.6, life: 1.2 }); fxFlare(c.clone().setY(0.8), 0xff8a3a, 2.2, 0.5); }
   }
-  private cut(d: Drop) {
-    d.t = 0; d.rope.visible = false; cue('ropeSnap', 1); fxChips(V3(d.post[0], d.postY + 1.5, d.post[1]), [COL.rope, COL.ropeD], 8, { speed: 3 });
-    this.spawnTrail(d.post[0], d.post[1], (d.rect.x0 + d.rect.x1) / 2, (d.rect.z0 + d.rect.z1) / 2, CUE_COL);
+  private cut(d: Drop, byPost: DropPost = d.posts[0]) {
+    d.t = 0;
+    for (const p of d.posts) p.rope.visible = false;
+    cue('ropeSnap', 1);
+    fxChips(V3(byPost.pos[0], byPost.y + 1.5, byPost.pos[1]), [COL.rope, COL.ropeD], 8, { speed: 3 });
+    this.spawnTrail(byPost.pos[0], byPost.pos[1], (d.rect.x0 + d.rect.x1) / 2, (d.rect.z0 + d.rect.z1) / 2, CUE_COL);
   }
   /** Raised drawbridges still hanging on their ropes (used by encounter enemyBridge & debug). */
   raisedDrops(): Array<{ idx: number; post: [number, number]; rect: Rect }> {
@@ -833,11 +877,12 @@ export class RoomPieces {
     this.cut(d);
     return true;
   }
-  /** Pulse a causal light trail from the rope post to the raised bridge (first-time readability cue). */
+  /** Pulse a causal light trail from the rope post (preferring trench pier post when present) to the raised bridge. */
   pulseDropHint(idx = 0) {
     const d = this.drops[idx];
     if (!d || d.down || d.t >= 0) return;
-    this.spawnTrail(d.post[0], d.post[1], (d.rect.x0 + d.rect.x1) / 2, (d.rect.z0 + d.rect.z1) / 2, CUE_COL);
+    const p = d.posts.find(q => q.pier) ?? d.posts[0];
+    this.spawnTrail(p.pos[0], p.pos[1], (d.rect.x0 + d.rect.x1) / 2, (d.rect.z0 + d.rect.z1) / 2, CUE_COL);
   }
   private ring(b: Bell) {
     b.swing = 1; cue('bell', 1, b.note); fxRing(V3(b.x, b.baseY + 0.06, b.z), GOOD, 2.6, { life: 0.9 });
@@ -1120,16 +1165,31 @@ export class RoomPieces {
     }
     for (const d of this.drops) {
       if (d.t >= 0 && !d.down) {
-        d.t += dt; const k = Math.min(1, d.t / 0.42);
-        d.pivot.rotation.x = 1.3 * (1 - k * k);
+        d.t += dt; const k = Math.min(1, d.t / d.dropDur);
+        d.pivot.rotation.x = d.liftAngle * (1 - k * k);
         if (k >= 0.85 && !d.passable) { d.passable = true; this.grid.set(d.rect, FLOOR); }
         if (k >= 1) {
-          d.down = true; d.pivot.rotation.x = 0; if (!d.passable) { d.passable = true; this.grid.set(d.rect, FLOOR); } cue('bridgeDrop', 1); shake(0.35);
-          const c = V3((d.rect.x0 + d.rect.x1) / 2, 0.2, (d.rect.z0 + d.rect.z1) / 2); fxSmoke(c, 0x8a8a94, 12, { r: 1.4, spd: 1.2, up: 0.5, s: 0.45, life: 0.8 });
+          d.down = true; d.pivot.rotation.x = 0; if (!d.passable) { d.passable = true; this.grid.set(d.rect, FLOOR); }
+          const heavy = d.dropDur > 0.45;
+          cue('bridgeDrop', 1); shake(heavy ? 0.46 : 0.35);
+          const c = V3((d.rect.x0 + d.rect.x1) / 2, 0.2, (d.rect.z0 + d.rect.z1) / 2);
+          fxSmoke(c, heavy ? 0xa69274 : 0x8a8a94, heavy ? 16 : 12, { r: heavy ? 2.0 : 1.4, spd: 1.3, up: 0.6, s: 0.5, life: 0.85 });
+          if (heavy) {
+            const landZ = d.sign < 0 ? d.rect.z1 : d.rect.z0;
+            const landX = d.axis === 'z' ? (d.rect.x0 + d.rect.x1) / 2 : (d.sign < 0 ? d.rect.x1 : d.rect.x0);
+            fxSmoke(V3(landX, 0.18, d.axis === 'z' ? landZ : (d.rect.z0 + d.rect.z1) / 2), 0xa69274, 14, { r: 2.2, spd: 1.5, up: 0.65, s: 0.55, life: 0.9 });
+          }
           ev.push({ k: 'bridge', rect: d.rect });
         }
       } else if (!d.down) {
-        d.hintT -= dt; if (d.hintT <= 0 && Math.hypot(d.post[0] - hero.x, d.post[1] - hero.z) < 9.5) { d.hintT = 2.2; fxRing(V3(d.post[0], d.postY + 0.05, d.post[1]), HINT, 1.1, { life: 1.0, width: 0.05 }); }
+        d.hintT -= dt;
+        if (d.hintT <= 0) {
+          const nearPosts = d.posts.filter(p => Math.hypot(p.pos[0] - hero.x, p.pos[1] - hero.z) < 9.5);
+          if (nearPosts.length) {
+            d.hintT = 2.2;
+            for (const p of nearPosts) fxRing(V3(p.pos[0], p.y + 0.05, p.pos[1]), HINT, 1.1, { life: 1.0, width: 0.05 });
+          }
+        }
       }
     }
     // the bells: once the room is calm and she is on their part of the floor, they ring their order (with fleeting ①/②/③ & gentle 8s auto-replay if unsolved)
@@ -1231,7 +1291,7 @@ export class RoomPieces {
       const dots = q.g.userData.oilDots as THREE.Mesh[] | undefined;
       if (dots) for (const d of dots) (d.material as THREE.Material).dispose();
     }
-    for (const d of this.drops) (d.rope.material as THREE.Material).dispose();
+    for (const d of this.drops) for (const p of d.posts) (p.rope.material as THREE.Material).dispose();
     this.root.parent?.remove(this.root);
   }
 }

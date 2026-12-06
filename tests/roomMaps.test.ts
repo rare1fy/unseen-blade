@@ -122,7 +122,7 @@ describe('drawn rooms', () => {
     it(`${m.name} (${m.id}): the map is sound`, () => {
       const W = m.rows[0].length;
       for (const r of m.rows) expect(r.length).toBe(W);
-      for (const r of m.rows) for (const ch of r) expect('#.~=-wDG?XSEBCo0jt!brWP$^/+:am,').toContain(ch);
+      for (const r of m.rows) for (const ch of r) expect('#.~=-wDG?XSEBCo0jt!brRWP$^/+:am,').toContain(ch);
       expect(m.rows.join('').split('S').length - 1).toBe(1);
       mapStage(m);
       expect(PLAY.x1 - PLAY.x0).toBeCloseTo(W * MAP_CELL, 2); expect(PLAY.z1 - PLAY.z0).toBeCloseTo(m.rows.length * MAP_CELL, 2);
@@ -143,7 +143,21 @@ describe('drawn rooms', () => {
       // main exits are reachable on foot (or via Jump+Air-Dash on intentional brokenBridge maps); rewards & marks reachable by walk/jump
       const exitReach = m.brokenBridge ? jumpFrom : walkFrom;
       for (const e of fx.exits) { const x = e.side === 'back' ? e.x : e.x + (e.side === 'left' ? 0.5 : -0.5), z = e.side === 'back' ? e.z + 0.5 : e.z; expect(exitReach.has(cellOf(open, x, z)), `exit ${e.side} ${e.x},${e.z}`).toBe(true); }
-      for (const q of fx.marks) { const ok = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([dx, dz]) => jumpFrom.has(cellOf(open, q.x + dx, q.z + dz))); expect(ok, `${q.kind} ${q.x},${q.z}`).toBe(true); }
+      for (const q of fx.marks) {
+        if (q.kind === 'pier_rope') {
+          // Pier rope posts ('R') intentionally sit in a pit cell (unwalkable) and must be reachable within 10m dart range from floor
+          expect(open.at(q.x, q.z), `pier_rope ${q.x},${q.z} must be PIT`).toBe(PIT);
+          let inDartRange = false;
+          for (const k of jumpFrom) {
+            const i = k % open.nx, j = (k - i) / open.nx;
+            if (Math.hypot(open.cx(i) - q.x, open.cz(j) - q.z) <= 10.0) { inDartRange = true; break; }
+          }
+          expect(inDartRange, `pier_rope ${q.x},${q.z} reachable by dart`).toBe(true);
+          continue;
+        }
+        const ok = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([dx, dz]) => jumpFrom.has(cellOf(open, q.x + dx, q.z + dz)));
+        expect(ok, `${q.kind} ${q.x},${q.z}`).toBe(true);
+      }
       // shut: S's piece has no exit when there are stages; each stage's piece has room for a wave
       const shut = new FloorGrid(sp), zs = shut.zones(), z0 = shut.zoneAt(sp.enter[0], sp.enter[1]);
       expect(z0).toBeGreaterThanOrEqual(0);
@@ -577,5 +591,51 @@ describe('drawn rooms', () => {
     // 4) Chinese locales (including nr1..nr4 & hs_) must never emit Japanese red maple leaves (0xd8482a)
     const cnAutumn = weatherAmbient('clear', 'autumn', 'dusk', true);
     expect(cnAutumn.some(a => a.kind === 'leaves' && a.color === 0xd8482a)).toBe(false);
+  });
+
+  it('handles trench-center pier rope post (R): pit cell not floor, 2 cuttable posts on bridge, cutting either drops bridge; maps without R keep 1 post', () => {
+    // 1) hj_ridge has 'R' -> PIT cell (not FLOOR, not stepping stone), bridge has 2 posts (r + R)
+    const p1 = piecesFor('hj_ridge');
+    const pierMarks = p1.sp.fixed!.marks.filter(m => m.kind === 'pier_rope');
+    expect(pierMarks).toHaveLength(1);
+    const pr = pierMarks[0];
+    expect(p1.grid.at(pr.x, pr.z)).toBe(PIT);
+    expect(p1.grid.pitAt(pr.x, pr.z)).toBe('ditch');
+    expect(p1.sp.stones?.some(s => pr.x >= s.x0 && pr.x <= s.x1 && pr.z >= s.z0 && pr.z <= s.z1)).toBe(false);
+    expect(p1.drops).toHaveLength(1);
+    expect(p1.drops[0].posts).toHaveLength(2);
+    expect(p1.drops[0].posts[0].pier).toBeFalsy();
+    expect(p1.drops[0].posts[1].pier).toBe(true);
+    // raisedDrops() still reports only primary north-bank post 'r' for enemies
+    const raised = p1.raisedDrops();
+    expect(raised).toHaveLength(1);
+    expect(raised[0].post).toEqual(p1.drops[0].posts[0].pos);
+    // Cutting the pier post 'R' by dart drops the bridge and hides both ropes
+    const [sx, sz] = p1.sp.enter;
+    const hero = new THREE.Vector3(sx, 0, sz);
+    const pPost = p1.drops[0].posts[1];
+    expect(p1.hitByDart(new THREE.Vector3(pPost.pos[0], pPost.y + 1.0, pPost.pos[1] + 5), new THREE.Vector3(pPost.pos[0], pPost.y + 1.0, pPost.pos[1] - 0.5))).toBe(true);
+    expect(p1.drops[0].posts.every(q => !q.rope.visible)).toBe(true);
+    p1.update(0.7, hero, true);
+    expect(p1.drops[0].down).toBe(true);
+    expect(p1.grid.at((p1.drops[0].rect.x0 + p1.drops[0].rect.x1) / 2, (p1.drops[0].rect.z0 + p1.drops[0].rect.z1) / 2)).toBe(FLOOR);
+    p1.dispose();
+
+    // 2) Cutting the north-bank primary post 'r' by melee strike ALSO drops the bridge and hides both ropes
+    const p2 = piecesFor('hj_ridge');
+    const rPost = p2.drops[0].posts[0];
+    p2.strike({ k: 'circle', x: rPost.pos[0], z: rPost.pos[1], r: 1.0 });
+    expect(p2.drops[0].posts.every(q => !q.rope.visible)).toBe(true);
+    p2.update(0.7, hero, true);
+    expect(p2.drops[0].down).toBe(true);
+    p2.dispose();
+
+    // 3) Maps without 'R' still have exactly 1 post per drawbridge
+    for (const id of ['islands', 'nr4_hangu_wall', 'hj_mill']) {
+      const po = piecesFor(id);
+      expect(po.drops.length).toBeGreaterThan(0);
+      for (const d of po.drops) expect(d.posts).toHaveLength(1);
+      po.dispose();
+    }
   });
 });
