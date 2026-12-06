@@ -18,6 +18,13 @@ import { cue } from '../../audio/cues';
 import { audio } from '../../audio/audio';
 import { shake } from '../engine/clock';
 import { TUNE } from './tune';
+import {
+  CineActorController,
+  applyBreathOverlay,
+  createZeroPose,
+  sampleCineTrack,
+  type CineTrack,
+} from './cineActing';
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (t: number) => {
@@ -176,6 +183,227 @@ export type HeroQteAction =
   | { kind: 'iai'; age: number; dur: number; from: THREE.Vector3; to: THREE.Vector3; nextGhostT: number }
   | { kind: 'hurt'; age: number; dur: number; from: THREE.Vector3; to: THREE.Vector3 };
 
+/** Beat 2 (Jump) 6-stage hurdle-vault track (normalized u = 0..1 over 0.72s):
+ *  squat anticipation -> explosive toe push-off -> staggered asymmetric rising tuck ->
+ *  apex hang with listening head-turn tracking beam -> staggered descent reach ->
+ *  2-foot landing compression -> elastic rebound -> grounded settle. */
+const HERO_JUMP_TRACK: CineTrack = {
+  stagger: {
+    root: 0,
+    legL: 0,
+    legR: 0.044,
+    torso: 0.030,
+    head: -0.024,
+    armL: 0.046,
+    armR: 0.050,
+    foreL: 0.068,
+    foreR: 0.078,
+  },
+  keys: [
+    {
+      t: 0.00,
+      tension: 0.35,
+      pose: {
+        ground: { hipDrop: 0.34, hipZ: -0.06, footLZ: 0.22, footRZ: -0.22, splayL: 0.14, splayR: -0.14 },
+        rot: {
+          hips: [0, -0.18, 0],
+          spine: [0.50, -0.14, 0],
+          chest: [0.18, -0.10, 0],
+          neck: [-0.20, 0.10, 0],
+          head: [-0.22, 0.16, -0.04],
+          armL: [0.64, -0.15, 0.32],
+          foreL: [-0.72, 0, 0],
+          armR: [0.76, 0.12, -0.34],
+          foreR: [-0.42, 0, 0],
+        },
+        bladeAim: [-0.25, -2.18, 0.08],
+      },
+    },
+    {
+      t: 0.10,
+      tension: 0.25,
+      pose: {
+        bodyRot: [-0.10, 0, 0],
+        hipOff: [0, 0.04, 0.06],
+        rot: {
+          hips: [0, -0.08, 0],
+          spine: [0.06, -0.06, 0],
+          chest: [-0.08, 0.06, 0],
+          neck: [-0.08, 0.06, 0],
+          head: [-0.14, 0.12, 0],
+          legL: [-0.24, 0, 0.08],
+          shinL: [0.22, 0, 0],
+          footL: [0.42, 0, 0],
+          legR: [0.46, 0, -0.08],
+          shinR: [0.16, 0, 0],
+          footR: [0.48, 0, 0],
+          armL: [-1.52, -0.12, 0.36],
+          foreL: [-0.52, 0, 0],
+          armR: [0.52, 0.10, -0.54],
+          foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.18, -2.26, 0.12],
+      },
+    },
+    {
+      t: 0.24,
+      tension: 0.30,
+      pose: {
+        bodyRot: [0.18, 0, -0.05],
+        hipOff: [0, 0.08, 0.04],
+        rot: {
+          hips: [0, 0.16, 0],
+          spine: [0.28, -0.16, 0.04],
+          chest: [0.12, 0.14, 0],
+          neck: [-0.14, 0.06, 0],
+          head: [-0.12, 0.18, 0.04],
+          legL: [-1.36, 0, 0.14],
+          shinL: [1.88, 0, 0],
+          footL: [0.22, 0, 0],
+          legR: [-0.52, 0, -0.14],
+          shinR: [1.46, 0, 0],
+          footR: [0.34, 0, 0],
+          armL: [-0.92, -0.26, 0.56],
+          foreL: [-0.88, 0, 0],
+          armR: [0.68, 0.16, -0.62],
+          foreR: [-0.30, 0, 0],
+        },
+        bladeAim: [-0.10, -2.30, 0.14],
+      },
+    },
+    {
+      t: 0.39,
+      tension: 0.35,
+      pose: {
+        bodyRot: [0.12, 0, 0.03],
+        hipOff: [0, 0.12, 0.02],
+        rot: {
+          hips: [0, 0.24, -0.04],
+          spine: [0.18, -0.10, -0.03],
+          chest: [0.06, 0.22, 0],
+          neck: [0.06, -0.14, 0],
+          head: [0.16, -0.28, -0.06],
+          legL: [-1.46, 0, 0.18],
+          shinL: [2.04, 0, 0],
+          footL: [0.16, 0, 0],
+          legR: [-1.12, 0, -0.16],
+          shinR: [1.90, 0, 0],
+          footR: [0.24, 0, 0],
+          armL: [-0.48, -0.32, 0.78],
+          foreL: [-0.52, 0, 0],
+          armR: [0.58, 0.14, -0.72],
+          foreR: [-0.26, 0, 0],
+        },
+        bladeAim: [0.04, -2.12, 0.10],
+      },
+    },
+    {
+      t: 0.55,
+      tension: 0.30,
+      pose: {
+        bodyRot: [0.06, 0, 0.02],
+        hipOff: [0, 0.02, 0.01],
+        rot: {
+          hips: [0, -0.12, 0],
+          spine: [0.14, 0.06, 0],
+          chest: [0.04, 0.06, 0],
+          neck: [0.04, -0.10, 0],
+          head: [0.06, -0.16, 0],
+          legL: [-0.62, 0, 0.12],
+          shinL: [0.46, 0, 0],
+          footL: [0.26, 0, 0],
+          legR: [-0.22, 0, -0.12],
+          shinR: [1.28, 0, 0],
+          footR: [0.22, 0, 0],
+          armL: [-0.88, -0.18, 0.76],
+          foreL: [-0.64, 0, 0],
+          armR: [0.28, 0.10, -0.78],
+          foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.14, -1.85, 0.06],
+      },
+    },
+    {
+      t: 0.73,
+      tension: 0.40,
+      pose: {
+        bodyRot: [0.04, 0, 0],
+        ground: { hipDrop: 0.14, hipZ: 0.04, footLZ: 0.28, footRZ: -0.16, liftR: 0.10, toeR: 0.18, splayL: 0.14, splayR: -0.14 },
+        rot: {
+          hips: [0, -0.14, 0],
+          spine: [0.22, -0.06, 0],
+          chest: [0.08, -0.04, 0],
+          neck: [-0.04, 0.04, 0],
+          head: [-0.04, 0.04, 0],
+          armL: [-0.94, -0.16, 0.44],
+          foreL: [-0.46, 0, 0],
+          armR: [0.44, 0.14, -0.52],
+          foreR: [-0.38, 0, 0],
+        },
+        bladeAim: [-0.34, -1.62, 0.04],
+      },
+    },
+    {
+      t: 0.83,
+      tension: 0.30,
+      pose: {
+        bodyRot: [0.06, 0, 0],
+        ground: { hipDrop: 0.36, hipZ: 0.02, footLZ: 0.28, footRZ: -0.24, splayL: 0.16, splayR: -0.16 },
+        rot: {
+          hips: [0, -0.22, 0],
+          spine: [0.48, -0.14, 0],
+          chest: [0.18, -0.10, 0],
+          neck: [-0.14, 0.10, 0],
+          head: [-0.14, 0.12, 0],
+          armL: [-0.88, -0.22, 0.26],
+          foreL: [-0.32, 0, 0],
+          armR: [0.64, 0.18, -0.38],
+          foreR: [-0.44, 0, 0],
+        },
+        bladeAim: [-0.42, -1.85, 0.0],
+      },
+    },
+    {
+      t: 0.93,
+      tension: 0.35,
+      pose: {
+        ground: { hipDrop: 0.11, hipZ: 0.0, footLZ: 0.22, footRZ: -0.20, splayL: 0.13, splayR: -0.13 },
+        rot: {
+          hips: [0, -0.14, 0],
+          spine: [0.16, -0.06, 0],
+          chest: [0.06, -0.06, 0],
+          neck: [-0.08, 0.06, 0],
+          head: [-0.10, 0.08, 0],
+          armL: [-0.52, -0.18, 0.28],
+          foreL: [-0.78, 0, 0],
+          armR: [0.36, 0.14, -0.34],
+          foreR: [-0.42, 0, 0],
+        },
+        bladeAim: [-0.48, -1.10, 0.0],
+      },
+    },
+    {
+      t: 1.00,
+      tension: 0.40,
+      pose: {
+        ground: { hipDrop: 0.16, hipZ: 0.0, footLZ: 0.22, footRZ: -0.20, splayL: 0.14, splayR: -0.14 },
+        rot: {
+          hips: [0, -0.16, 0],
+          spine: [0.22, -0.08, 0],
+          chest: [0.08, -0.08, 0],
+          neck: [-0.08, 0.06, 0],
+          head: [-0.12, 0.10, 0],
+          armL: [-0.62, -0.18, 0.22],
+          foreL: [-0.88, 0, 0],
+          armR: [0.38, 0.14, -0.32],
+          foreR: [-0.45, 0, 0],
+        },
+        bladeAim: [-0.52, -0.80, 0.0],
+      },
+    },
+  ],
+};
+
 export class TempleQteChoreo {
   readonly group = new THREE.Group();
   private roofChunks: RoofChunkRig[];
@@ -224,11 +452,36 @@ export class TempleQteChoreo {
   private iaiDir = V3(0, 0, -1);
   private chargePulseAcc = 0;
 
+  /** Shared cinematic acting controllers (used by both QTE beats & idle/boss channels for zero-pop cross-fades & continuous cloth physics). */
+  readonly heroCtrl = new CineActorController();
+  readonly bossCtrl = new CineActorController();
+  private heroPoseWork = createZeroPose();
+  private bossPoseWork = createZeroPose();
+
   /** Current high-visibility hero QTE choreography overriding default idle ascent pose. */
   heroAction: HeroQteAction = { kind: 'none' };
   /** True after Beat 4 hit: makes Shi Lei stagger/reel during Hero Hold! */
   bossStaggered = false;
   bossStaggerT = 0;
+
+  /** Asymmetric wuxia hurdle-vault height curve: grounded anticipation squat (0..0.075s) -> fast explosive launch -> brief apex hang right as beam clears underneath (0.26s) -> faster gravity drop -> grounded compression & rebound (0.54..0.72s). */
+  static evalJumpArc(age: number, dur: number, peakH: number): number {
+    const u = clamp01(age / Math.max(1e-4, dur));
+    if (u <= 0.104) return 0; // grounded anticipation squat (0..0.075s)
+    if (u <= 0.417) {
+      const s = (u - 0.104) / (0.417 - 0.104);
+      return peakH * (1 - Math.pow(1 - s, 2.35)); // fast rise into apex
+    }
+    if (u <= 0.556) {
+      const s = (u - 0.417) / (0.556 - 0.417);
+      return peakH * (1 - 0.055 * s * s); // wuxia hang at top
+    }
+    if (u <= 0.750) {
+      const s = (u - 0.556) / (0.750 - 0.556);
+      return peakH * 0.945 * Math.max(0, 1 - Math.pow(s, 1.85)); // faster drop
+    }
+    return 0; // grounded landing compression -> rebound -> settle
+  }
 
   /** True once Beat 4 has resolved (hit or miss), signalling the camera cut to Hero's side close-up. */
   isBeat4Resolved(): boolean { return this.beat4State === 'resolved'; }
@@ -239,8 +492,7 @@ export class TempleQteChoreo {
   /** Live Beat 2 jump altitude (metres) so the mid-shot camera lifts smoothly with her hurdle-vault. */
   heroJumpY(): number {
     if (this.heroAction.kind !== 'jump') return 0;
-    const u = clamp01(this.heroAction.age / this.heroAction.dur);
-    return 4 * this.heroAction.peakH * u * (1 - u);
+    return TempleQteChoreo.evalJumpArc(this.heroAction.age, this.heroAction.dur, this.heroAction.peakH);
   }
   /** Current Beat 2 East lightning flash envelope (0..1) used to boost beam/actor rim & floor bounce. */
   beat2FlashPower(): number {
@@ -423,6 +675,8 @@ export class TempleQteChoreo {
     this.heroAction = { kind: 'none' };
     this.bossStaggered = false;
     this.bossStaggerT = 0;
+    this.heroCtrl.reset();
+    this.bossCtrl.reset();
     audio.hum(0);
   }
 
@@ -1076,12 +1330,13 @@ export class TempleQteChoreo {
     } else if (act.kind === 'jump') {
       act.age += dt;
       const u = clamp01(act.age / act.dur);
-      if (!act.landed && u >= 0.96) {
+      if (!act.landed && u >= 0.75) {
         act.landed = true;
-        // Real combat landing dust + soft smoke puff (zero floating green cubes!)
+        // Real combat landing dust + soft smoke puff right on boot touchdown (u = 0.75 = 0.54s)!
         dustBlocks(act.base.clone(), 8);
         fxRing(act.base.clone().setY(0.12), 0xd8f0e4, 2.2, { life: 0.36, width: 0.16, fill: 0.05 } as never);
         fxSmoke(act.base.clone().setY(0.24), 0xc4b494, 8, { r: 1.4, spd: 2.8, up: 1.0, s: 0.52, life: 0.65, alpha: 0.38 });
+        this.heroCtrl.cloth.kick(0, -3.4, 0);
         cue('land', 0.95);
         shake(0.24 * TUNE.shake);
       }
@@ -1369,6 +1624,27 @@ export class TempleQteChoreo {
     const act = this.heroAction;
     if (act.kind === 'none') return false;
 
+    if (act.kind === 'jump') {
+      const y = TempleQteChoreo.evalJumpArc(act.age, act.dur, act.peakH);
+      const u = clamp01(act.age / act.dur);
+      const pose = sampleCineTrack(a, HERO_JUMP_TRACK, u, this.heroPoseWork);
+      pose.bodyPos[1] = y;
+      pose.yaw = Math.PI * 0.44; // face East-South-East toward oncoming beam & 3/4 to camera
+      applyBreathOverlay(pose, shiftT, { amp: u > 0.78 ? 0.85 : 0.25 });
+      const inAir = u > 0.11 && u < 0.75;
+      this.heroCtrl.apply(a, 'qte_jump', pose, shiftT, {
+        blendDur: 0.06,
+        clothEnv: {
+          wind: V3(-2.6, 0, 0.4),
+          updraft: inAir ? 1.2 : 2.8,
+          gustAmp: 0.28,
+          airborne: inAir,
+          freeAir: u > 0.44 && u < 0.74,
+        },
+      });
+      return true;
+    }
+
     const b = a.bones;
     for (const k of Object.keys(b)) b[k].rotation.set(0, 0, 0);
     a.body.position.set(0, 0, 0);
@@ -1392,31 +1668,6 @@ export class TempleQteChoreo {
       setR('armL', -0.85, -0.3, -0.25); setR('foreL', -0.65);
       for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, 1.95 + Math.sin(shiftT * 30) * 0.22);
       if (b.cape) setR('cape', 1.75);
-      return true;
-    }
-
-    if (act.kind === 'jump') {
-      const u = clamp01(act.age / act.dur);
-      const y = 4 * act.peakH * u * (1 - u);
-      const landK = u > 0.82 ? smooth((u - 0.82) / 0.18) : 0;
-      const airK = Math.sin(clamp01(u / 0.86) * Math.PI);
-      a.yaw = Math.PI * 0.44; // face East-South-East (front-side 3/4 toward oncoming beam & camera!)
-      a.body.position.y = y - 0.16 * landK;
-      // Agile wuxia hurdle-vault: upright-forward readable silhouette, knees tucked high cleanly over the beam, blade swept back!
-      a.body.rotation.x = 0.22 * airK;
-      setR('spine', 0.24 + 0.16 * airK + 0.12 * landK);
-      setR('chest', 0.10, -0.22 * airK);
-      setR('head', -0.18 - 0.10 * airK, 0.14);
-      setR('legL', -1.25 * airK - 0.45 * landK, 0, 0.16); setR('shinL', 1.65 * airK + 0.72 * landK);
-      setR('legR', -0.82 * airK + 0.34 * landK, 0, -0.16); setR('shinR', 1.35 * airK + 0.56 * landK);
-      setR('armL', -1.25 * airK - 0.72 * landK, -0.22, -0.34); setR('foreL', -0.95);
-      setR('armR', 0.78 * airK + 0.32 * landK, 0.18, 0.48); setR('foreR', -0.32);
-      // Ribbons, hair & cloak pressed downward by fierce updraft wind!
-      const fl = Math.sin(shiftT * 38) * 0.22;
-      for (const rn of ['bfA1', 'bfB1', 'hrA1']) setR(rn, -0.18 - 0.12 * airK, 0, fl);
-      for (const rn of ['bfA2', 'bfB2', 'hrA2']) setR(rn, -0.10, 0, -fl * 0.8);
-      if (b.clA1) setR('clA1', -0.14, 0, fl * 0.4);
-      if (b.cape) setR('cape', -0.12, 0, fl * 0.4);
       return true;
     }
 
