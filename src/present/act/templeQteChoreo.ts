@@ -56,28 +56,51 @@ function buildQteRoofSlab(): THREE.Group {
   return g;
 }
 
-/** Beat 2 Hazard: Colossal 14.5m charred timber tie-beam carrying the hanging gilt-bronze bell yoke (low horizontal sweep). */
+/** Beat 2 Hazard: MASSIVE 16.5m rough-hewn timber tie-beam carrying a towering carved wooden & gilt-bronze temple bell gantry/yoke (钟架) — unmistakable even from 95m telephoto camera! */
 function buildQteSweepBeam(): THREE.Group {
-  const w = new VoxWorld(0.22, true);
-  // 14.5m beam running along Z (sweeps from West -X to East +X across the entire terrace!)
-  w.box(-2, -2, -32, 2, 2, 32, 0x6b4a35);
-  w.box(-2,  2, -32, 2, 2, 30, 0x946b4c); // lit top face
-  w.box(-2, -2, -32, 2, -1, 32, 0x4a3122);
-  // Leading East face blazing with ember-orange wind-fire & white-gold rim so it's readable from 96m away!
-  w.box( 2, -1, -30, 3, 2, 30, 0xf59038, 1);
-  w.box( 2,  0, -28, 3, 1, 28, 0xffe088, 1);
-  // Hanging carved bronze bell-frame yoke straddling the beam's center (the broken bell frame!)
-  for (const zc of [-8, 8]) {
-    w.box(-4, -3, zc - 2, 4, 5, zc + 2, 0x465640);
-    w.box(-4,  5, zc - 2, 4, 6, zc + 2, 0xd8a848, 1);
-    w.box(-3, -4, zc - 1, 3, -3, zc + 1, 0x2a6654);
+  const w = new VoxWorld(0.26, true);
+  // Thick colossal timber beam running along Z (sweeps from West -X to East +X hugging the terrace floor!)
+  // Cross-section ~2.1m wide (X: -4..+4) x 1.8m tall (Y: -3..+3), 16.5m long (Z: -31..+31)
+  w.box(-4, -3, -31, 4, 3, 31, 0x6b4a35);
+  w.box(-4,  3, -31, 4, 3, 31, 0xa87c58); // bright sunlit timber top face
+  w.box(-4, -3, -31, 4, -2, 31, 0x452d1f);
+  // Jagged splintered broken beam ends (N & S caps) so it clearly reads as a torn hall crossbeam!
+  w.box(-3, -2, 31, 3, 2, 34, 0x8a6144);
+  w.box(-2,  0, 34, 1, 2, 36, 0xc29368);
+  w.box(-3, -2, -34, 3, 2, -31, 0x8a6144);
+  // Heavy iron/bronze clamping bands spaced along the beam
+  for (const bz of [-22, -10, 10, 22]) {
+    w.box(-5, -3, bz - 1, 5, 4, bz + 1, 0x3b444c);
+    w.box(-5,  4, bz - 1, 5, 4, bz + 1, 0xc89a42);
   }
-  // Cross-yoke arch & gilt bronze suspension ring above beam center
-  w.box(-3, 5, -9, 3, 7, 9, 0x5c6e54);
-  w.box(-2, 7, -8, 2, 8, 8, 0xe8bc58, 1);
-  w.box(-2, 8, -3, 2, 11, 3, 0xd8a440, 1);
-  w.box(-1, 9, -1, 1, 10, 1, null);
-  const g = finishVox(w, 1.45);
+  // Restrained ember-lit leading East edge so the beam reads as burning charred timber rather than neon yellow!
+  w.box( 4, -2, -29, 5, 1, 29, 0xe87c32, 1);
+  w.box( 4,  0, -27, 5, 0, 27, 0xffd078, 1);
+  // South-facing sunlit timber & subtle ember corner facing the camera
+  w.box(-4, -1, 30, 4, 2, 31, 0x9c6e4c);
+  w.box( 2,  0, 30, 4, 2, 31, 0xe88638, 1);
+
+  // TOWERING CARVED TEMPLE BELL FRAME / YOKE (钟架) straddling the beam (~4.4m tall -> authentic timber + bronze!)
+  for (const zc of [-11, 11]) {
+    // Sturdy vermilion-lacquer & patinated bronze vertical bell-frame posts + angled timber struts
+    w.box(-5, 3, zc - 2, 5, 12, zc + 2, 0x7c2d24);
+    w.box(-6, 3, zc - 3, 6,  5, zc + 3, 0x465640);
+    w.box(-5, 12, zc - 2, 5, 14, zc + 2, 0xc89a44); // carved gilt-bronze bracket cap (shaded!)
+    // Angled brace legs gripping the beam
+    w.box(-7, 3, zc - 1, -5, 7, zc + 1, 0x5c3d2a);
+    w.box( 5, 3, zc - 1,  7, 7, zc + 1, 0x5c3d2a);
+  }
+  // Heavy upper bell-yoke lintel beam & bronze crest spanning between the two posts!
+  w.box(-4, 12, -15, 4, 15, 15, 0x5c3e2c);
+  w.box(-4, 15, -16, 4, 16, 16, 0xc69844); // weathered gilt-bronze top crest (shaded!)
+  w.box(-3, 16, -13, 3, 17, 13, 0x465640);
+  // Central gilt-bronze dragon suspension hook & broken chain ring hanging from the bell gantry!
+  w.box(-3, 16, -4, 3, 20, 4, 0xd4a44a);
+  w.box(-2, 17, -2, 2, 19, 2, null);
+  w.box(-2,  7, -3, 2, 12, 3, 0xc89a44);
+  w.box(-1,  8, -1, 1, 10, 1, null);
+
+  const g = finishVox(w, 1.25);
   g.name = 'qteSweepBeam';
   g.visible = false;
   return g;
@@ -121,6 +144,7 @@ export class TempleQteChoreo {
   private ghostBatch: VoxelBoxBatch;
   private fxBatch: VoxelBoxBatch;
   private boltBatch: VoxelBoxBatch;
+  private beamStripeBatch: VoxelBoxBatch;
   private iaiOuterBatch: VoxelBoxBatch;
   private iaiCoreBatch: VoxelBoxBatch;
 
@@ -138,6 +162,7 @@ export class TempleQteChoreo {
   private beat2State: 'idle' | 'approach' | 'passed' = 'idle';
   private beat2BeamX = -20;
   private beat2BeamZ = 1.2;
+  private beat2ScrapeAcc = 0;
 
   private beat3State: 'idle' | 'tele' | 'hold_bolt' | 'resolved' = 'idle';
   private beat3BoltT = 0;
@@ -202,6 +227,19 @@ export class TempleQteChoreo {
     this.boltBatch.mesh.userData.cineHdrBoost = [2.15, 2.08, 2.65];
     registerPostDofLayer(this.boltBatch.mesh);
 
+    // Beat 2 crisp bright white horizontal jumpable sweep-stripe telegraph bars painted flat across the terrace floor!
+    this.beamStripeBatch = new VoxelBoxBatch(24, {
+      name: 'templeQteBeamStripes',
+      emissive: true,
+      shade: false,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      toneMapped: false,
+      renderOrder: 13,
+    });
+    (this.beamStripeBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.65, 1.72, 1.85);
+
     // Beat 4 Post-DOF continuous tapered voxel blade flash:
     //   - Outer pale-gold halo casing (connected overlapping axis-aligned voxel bars, thickest at center, razor-tapered at both tips!)
     //   - Inner cold-white razor core (drawn cleanly on top in Post-DOF with full halation & anamorphic flare!)
@@ -236,10 +274,16 @@ export class TempleQteChoreo {
       this.sweepBeam,
       this.ghostBatch.mesh,
       this.fxBatch.mesh,
+      this.beamStripeBatch.mesh,
       this.boltBatch.mesh,
       this.iaiOuterBatch.mesh,
       this.iaiCoreBatch.mesh,
     );
+  }
+
+  /** Match ambient darkening/flash tinting of unlit debris chunks during Cloud Punch. */
+  setEnvTint(r: number, g: number, b: number) {
+    (this.fxBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(r, g, b);
   }
 
   reset() {
@@ -250,9 +294,11 @@ export class TempleQteChoreo {
     this.debris = [];
     this.ghostBatch.reset(); this.ghostBatch.commit();
     this.fxBatch.reset(); this.fxBatch.commit();
+    this.beamStripeBatch.reset(); this.beamStripeBatch.commit();
     this.boltBatch.reset(); this.boltBatch.commit();
     this.iaiOuterBatch.reset(); this.iaiOuterBatch.commit();
     this.iaiCoreBatch.reset(); this.iaiCoreBatch.commit();
+    this.setEnvTint(1, 1, 1);
     this.volClouds.clearCloudSlash();
     this.beat1State = 'idle';
     this.beat2State = 'idle';
@@ -353,7 +399,7 @@ export class TempleQteChoreo {
     this.roofSlab.visible = false;
     this.flashAndRetireTele(this.roofTele);
     this.roofTele = null;
-    cue('spRoofCrash', 0.92);
+    cue('spRoofCrash', 0.56);
     shake(0.38 * TUNE.shake);
     fxRing(at.clone().setY(0.16), 0xf0a058, 4.4, { life: 0.52, width: 0.34, fill: 0.08 } as never);
     fxSmoke(at.clone().setY(0.45), 0xb8a484, 14, { r: 2.8, spd: 3.4, up: 1.6, s: 0.85, life: 0.95 });
@@ -668,8 +714,8 @@ export class TempleQteChoreo {
       conduct: false,
       lightIntensity: 26.0,
     });
-    // Beat-4 miss: second candidate of thunder_near (trimmed steep onset) + hurt
-    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.82, pickIdx: 1, note: 'beat4_miss_near2' });
+    // Beat-4 miss: second candidate of thunder_near (trimmed to explode right at start!) + hurt
+    audio.playSetpiece('ub_sp_thunder_near_', { gain: 0.82, pickIdx: 1, tag: 'beat4_miss_thunder', note: 'beat4_miss_near2' });
     this.triggerHurtRecoil(at, V3(-3.0, 0, 1.8));
   }
 
@@ -748,40 +794,74 @@ export class TempleQteChoreo {
       if (this.roofTele.done) this.roofTele = null;
     }
 
-    // ── Beat 2 Hazard Telegraph & Low Sweeping Beam (t = 4.55..5.35s -> shoots off East on resolution!)
+    // ── Beat 2 Hazard Telegraph & Low Sweeping Beam (t = 4.55..5.35s -> sweeps right underneath her vault on hit!)
+    this.beamStripeBatch.reset();
     if (this.beat2State === 'idle' && shiftT >= 4.55 && shiftT < 5.60) {
       this.beat2State = 'approach';
       this.beat2BeamZ = this.getHeroPos().z;
-      this.beat2BeamX = -20.5;
+      this.beat2BeamX = -18.0;
+      this.beat2ScrapeAcc = 0;
       if (!this.beamTele) {
         // Jumpable ground warning band with bright scrolling WHITE HORIZONTAL STRIPES!
-        this.beamTele = new Tele({ k: 'rect', len: 28.0, w: 6.2 }, { low: true, col: 0xf47a38 });
+        this.beamTele = new Tele({ k: 'rect', len: 28.0, w: 9.2 }, { low: true, col: 0xf47a38 });
       }
     }
-    if (this.beat2State === 'approach') {
+    if (this.beat2State === 'approach' && shiftT < 6.40) {
       const u = clamp01((shiftT - 4.62) / (5.35 - 4.62));
       const hx = this.getHeroPos().x;
-      // Arrives from West (-20.5) to ~3.4m left of hero at t = 5.35s!
-      this.beat2BeamX = -20.5 + ((hx - 3.4) - (-20.5)) * smooth(u);
+      // Arrives from West (-18.0) to ~3.4m left of hero at t = 5.35s, visibly skimming the terrace stones!
+      this.beat2BeamX = -18.0 + ((hx - 3.4) - (-18.0)) * smooth(u);
       this.sweepBeam.visible = true;
-      this.sweepBeam.position.set(this.beat2BeamX, 1.05, this.beat2BeamZ);
-      this.sweepBeam.rotation.set(0, 0, Math.sin(shiftT * 22) * 0.05);
+      this.sweepBeam.position.set(this.beat2BeamX, 0.92, this.beat2BeamZ);
+      // Slight yaw angle (0.20 rad) reveals BOTH its broadside timber flank & tall bell gantry cleanly to the South camera!
+      this.sweepBeam.rotation.set(0, 0.20, Math.sin(shiftT * 20) * 0.04);
       if (this.beamTele) {
-        // Keep uHot = 0 (left = 0.42) so the white horizontal jump-bars contrast crisply against dark-crimson ground band!
-        this.beamTele.set(-14.0, this.beat2BeamZ, Math.PI * 0.5, Math.min(0.84, Math.max(0.24, u * 0.84)), 0.42);
+        this.beamTele.set(-14.0, this.beat2BeamZ, Math.PI * 0.5, Math.min(0.84, Math.max(0.28, u * 0.84)), 0.42);
         this.beamTele.update(simDt);
+      }
+      // Crisp bright WHITE HORIZONTAL SWEEP STRIPES lighting up the full terrace lane ahead of the sweeping beam!
+      const stripeX0 = Math.max(PLAY.x0 + 0.6, this.beat2BeamX + 0.8);
+      const stripeX1 = PLAY.x1 - 0.6;
+      if (stripeX1 > stripeX0 + 1.0) {
+        const pulse = 0.82 + 0.18 * Math.sin(shiftT * 24);
+        (this.beamStripeBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.68 * pulse, 1.74 * pulse, 1.88 * pulse);
+        for (const dz of [-4.2, -2.1, 0.0, 2.1, 4.2]) {
+          const zRow = this.beat2BeamZ + dz;
+          if (zRow < PLAY.z0 + 0.6 || zRow > PLAY.z1 - 0.6) continue;
+          const thick = Math.abs(dz) < 0.5 ? 0.34 : 0.24;
+          this.beamStripeBatch.pushBounds(stripeX0, 0.08, zRow - thick, stripeX1, 0.22, zRow + thick, 0xffffff, 0xffffff);
+        }
       }
     } else if (this.beat2State === 'passed') {
       if (this.sweepBeam.visible) {
-        this.beat2BeamX += 38.0 * simDt;
-        this.sweepBeam.position.set(this.beat2BeamX, 1.05 + Math.max(0, (this.beat2BeamX - 14) * 0.12), this.beat2BeamZ);
-        this.sweepBeam.rotation.z -= 0.45 * simDt;
-        if (this.beat2BeamX > 36) this.sweepBeam.visible = false;
+        // Controlled sweeping speed (15.5 m/s): passes RIGHT UNDERNEATH her feet at the peak of her 0.84s somersault vault, then tumbles off the East cliff!
+        this.beat2BeamX += 15.5 * simDt;
+        const offCliff = Math.max(0, this.beat2BeamX - (PLAY.x1 + 1.5));
+        this.sweepBeam.position.set(
+          this.beat2BeamX,
+          0.92 - offCliff * offCliff * 0.045,
+          this.beat2BeamZ,
+        );
+        this.sweepBeam.rotation.set(0, 0.20, -0.06 - offCliff * 0.04);
+        // Scrape sparks & dust along the terrace stones as the heavy beam sweeps past underneath her!
+        this.beat2ScrapeAcc += simDt;
+        if (this.beat2ScrapeAcc >= 0.045 && this.beat2BeamX < PLAY.x1 + 1.0) {
+          this.beat2ScrapeAcc = 0;
+          fxSparks(V3(this.beat2BeamX + 0.8, 0.35, this.beat2BeamZ + (Math.random() - 0.5) * 6.0), 0xffd27a, 6, 5.5, { life: 0.32 });
+        }
+        if (this.beat2BeamX > 34) this.sweepBeam.visible = false;
       }
       if (this.beamTele) {
         this.beamTele.update(simDt);
         if (this.beamTele.done) this.beamTele = null;
       }
+    }
+    this.beamStripeBatch.commit();
+
+    // Ensure Beat 1 roof slab & Beat 2 sweeping beam are always retired before entering dark Cloud Punch (t >= 6.85)!
+    if (shiftT >= 6.85) {
+      if (this.roofSlab.visible) this.roofSlab.visible = false;
+      if (this.sweepBeam.visible) this.sweepBeam.visible = false;
     }
 
     // ── Beat 3 Telegraph (t = 6.50..7.05s) & Poised Overhead Cloud Lightning
@@ -1305,6 +1385,7 @@ export class TempleQteChoreo {
     unregisterPostDofLayer(this.iaiCoreBatch.mesh);
     this.ghostBatch.dispose();
     this.fxBatch.dispose();
+    this.beamStripeBatch.dispose();
     this.boltBatch.dispose();
     this.iaiOuterBatch.dispose();
     this.iaiCoreBatch.dispose();

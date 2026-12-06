@@ -104,3 +104,4 @@ export class OtherBossSetpiece {
 
 - **远景放大刀光**：请调用 `slashArc.scaledLine(...)` / `slashArc.scaledArc(...)`（`src/present/act/slashArc.ts`），复用同一套世界轴对齐 3D 体素立方体缓冲（严禁平滑面片），拉远镜头下依然清晰锐利。
 - **调试开关**：`qte.setDebugMode('auto' | 'miss' | null)`（破庙已接 `__dh.templeQte('auto' | 'miss' | null)`），供自动化录屏与验收对比。
+- **13h 收尾补充**：第二拍断梁放大为 `16.5 m` 粗木梁配 `4.4 m` 朱漆鎏金钟架并增加地面白横条预警，命中后以 `15.5 m/s` 贴地擦火花从主角脚底掠过；`templeQteChoreo.setEnvTint()` 在穿云期随环境压暗全部碎块，并于 `6.85 s` 后确保隐藏屋面与断梁；漏拍第四拍近雷 `ub_sp_thunder_near_2` 补打 `beat4_miss_thunder` 标签以便急停后平滑收尾。

@@ -258,16 +258,16 @@ vec3 sampleCoolPalette(float idx) {
   return                 vec3(0.540, 0.485, 1.850); // P12: luminous cold violet-white lightning core (#c9c4f0 post-ACES, zero whiteout!)
 }
 
-// Matching warm fire-underlight palette (plum shadow -> dusty rose -> amber-rose #b9714e -> fire-lit amber #d99a5b)
+// Matching warm fire-underlight palette (plum shadow -> dusty rose -> rich saturated amber-orange #d67638 -> molten amber #ea9c42)
 vec3 sampleWarmPalette(float idx) {
-  if (idx < 0.5) return vec3(0.034, 0.018, 0.050);
-  if (idx < 1.5) return vec3(0.068, 0.030, 0.058);
-  if (idx < 2.5) return vec3(0.125, 0.048, 0.060);
-  if (idx < 3.5) return vec3(0.205, 0.074, 0.062);
-  if (idx < 4.5) return vec3(0.310, 0.110, 0.064); // dusty rose-amber
-  if (idx < 5.5) return vec3(0.435, 0.158, 0.068); // amber-rose (#b9714e)
-  if (idx < 6.5) return vec3(0.575, 0.218, 0.075);
-  return                vec3(0.740, 0.295, 0.088); // fire-lit amber (#d99a5b)
+  if (idx < 0.5) return vec3(0.042, 0.020, 0.052);
+  if (idx < 1.5) return vec3(0.095, 0.036, 0.054);
+  if (idx < 2.5) return vec3(0.185, 0.060, 0.048);
+  if (idx < 3.5) return vec3(0.310, 0.096, 0.044);
+  if (idx < 4.5) return vec3(0.460, 0.148, 0.044); // rich dusty amber
+  if (idx < 5.5) return vec3(0.630, 0.212, 0.048); // saturated glowing amber (#d67c3c)
+  if (idx < 6.5) return vec3(0.810, 0.295, 0.056); // deep molten fire-lit amber
+  return                vec3(0.980, 0.380, 0.068); // warm crater-mouth amber (#ec9e46 post-ACES, rich not bleached yellow!)
 }
 
 float linDepth(float d) {
@@ -897,16 +897,23 @@ void main() {
           warmSample = uFireGlow * uFirePulse * rimRing * (0.78 + 0.22 * (1.0 - hN));
         }
       } else if (uMode > 0.5 && uFireGlow > 0.01) {
-        // Mode 1 (Hero Hold): thick crater inner cloud wall glows warm amber on its LOWER fire-facing side while the UPPER lip stays dark!
+        // Mode 1 (Hero Hold): thick crater inner cloud wall glows rich saturated amber on its fire-facing faces,
+        // AND the cloud undersides & lower right thunderhead belly directly above the crater catch warm amber fire bounce!
         float cDepth = clamp((uCloudY + 4.0 - p.y) / 20.0, 0.0, 1.0);
         vec2 cCtr = vec2(74.0, -6.0 + cDepth * 6.0);
         float cTap = 1.12 - 0.22 * cDepth;
         float cDist = length((p.xz - cCtr) / (vec2(62.0, 56.0) * cTap));
-        float innerWall = smoothstep(1.52, 0.88, cDist);
-        // Upper lip (hN > 0.68) stays dark indigo overhang; lower inner wall (hN < 0.68) catches blazing fire light from the pit!
-        float lowerFace = 1.0 - smoothstep(0.14, 0.70, hN);
-        float deepGlow = smoothstep(0.10, 0.72, cDepth);
-        warmSample = uFireGlow * uFirePulse * innerWall * clamp(lowerFace * 0.78 + deepGlow * 0.78, 0.0, 1.0);
+        float innerWall = smoothstep(1.62, 0.86, cDist);
+        // Upper lip stays dark indigo overhang; inner crater walls blaze rich amber from the fire pit below!
+        float lowerFace = 1.0 - smoothstep(0.18, 0.78, hN);
+        float deepGlow = smoothstep(0.06, 0.68, cDepth);
+        float wallWarm = innerWall * clamp(lowerFace * 0.96 + deepGlow * 0.92, 0.0, 1.18);
+        // Warm glow rising onto the cloud underside & lower thunderhead belly directly above/north of the fire hole!
+        vec2 upRel = (p.xz - vec2(102.0, -82.0)) / vec2(76.0, 66.0);
+        float overCraterXZ = exp(-dot(upRel, upRel));
+        float overCraterY = smoothstep(uCloudY - 4.0, uCloudY + 8.0, p.y) * (1.0 - smoothstep(uCloudY + 18.0, uCloudY + 58.0, p.y));
+        float canopyUnderWarm = overCraterXZ * overCraterY * (0.45 + 0.55 * (1.0 - hN)) * 0.68;
+        warmSample = uFireGlow * uFirePulse * min(1.22, max(wallWarm, canopyUnderWarm));
       } else if (uFireGlow > 0.01) {
         // Mode 0 (Approach & Cloud Entry): downward-facing mammatus pouch bottoms glow amber-rose while crevices between lobes stay dark!
         // Pure cheap ALU modulation (ZERO extra sampleCloudFast -> fast <4s FXC compile!)
@@ -1043,13 +1050,13 @@ void main() {
     col = mix(col, coolFar, farVal * 0.62);
   }
 
-  // Warm fire-sea underlight hue shift (indexed by warmVal itself so exposed cloud bellies & crater inner walls hit true amber-rose #b9714e -> #d99a5b!)
+  // Warm fire-sea underlight hue shift (indexed by warmVal itself so exposed cloud bellies & crater inner walls hit rich saturated amber!)
   if (warmVal > 0.05) {
-    float warmRaw = smoothstep(0.05, 0.82, warmVal) * (1.0 - boltSoft * 0.78);
+    float warmRaw = smoothstep(0.05, 0.74, warmVal) * (1.0 - boltSoft * 0.72);
     float qWarmMix = quantStep(warmRaw, 4.0, b, 0.28) / 4.0;
-    float warmIdx = quantStep(clamp(warmVal * 1.12, 0.0, 1.0), 7.0, b, 0.28);
+    float warmIdx = quantStep(clamp(warmVal * 1.18, 0.0, 1.0), 7.0, b, 0.28);
     vec3 warmCol = sampleWarmPalette(warmIdx);
-    col = mix(col, warmCol, qWarmMix * 0.94);
+    col = mix(col, warmCol, qWarmMix * 0.96);
   }
 
   // Rose-gold twilight breakout hue shift when emerging from the cloud top (subtle mauve -> rose-gold, never solid beige!)

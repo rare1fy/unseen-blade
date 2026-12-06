@@ -79,3 +79,6 @@
 2. **配合远景片**：按需挂载 `new PixelSkyCardRing()`，并将房间基础 `Mood.skyStyle.voxClouds` 设为 `0` 避免与旧体素云片重叠；每帧根据 `!volClouds.isVolumetricActive()` 切换 `skyCards.setLowFallback(...)`。
 3. **调参接口**：每帧写入 `volClouds.cfg`（`mode`、`cloudY`、`fireSeaY`、`fireGlow`、`duskRim`、`skyMood`、`stars`、`punchAmt`、`opacity`）并调用 `volClouds.update(dt)`；闪电/技能爆发时调用 `volClouds.flashAt(x, y, z, power, radius, life)` 即刻从云内照亮。
 4. **QA 调试口**：可通过 `volClouds.cfg.tierOverride = 'high' | 'mid' | 'low' | 'auto'` 在任意桌面设备直接验证三档退路。
+5. **13h 收尾补充**：
+   - **Hero Hold 暖琥珀火洞与云底反光**：提高 `sampleWarmPalette` 橙金饱和度并在 `CLOUD_FS` Mode 1 增强火洞坑壁暖映与洞口正上方云底暖反光（`canopyUnderWarm`），配合 `fireSeaSim.ts` 坑底高亮火线与全洞口覆盖点火。
+   - **低画质二阶段云海退路**：`pixelSkyCards.ts` 补齐 `buildP2SeaAtlas()`（`256×256` `NearestFilter` 俯视云顶 + 曲线火河破洞），低档二阶段台外以两层 12 fps 东漂像素云片与 3 处不同旋转火洞铺满云海，零纯蓝漏底。

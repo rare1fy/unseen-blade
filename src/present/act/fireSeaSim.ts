@@ -232,7 +232,7 @@ void main() {
     max(texture2D(uFireTex, snapUv + vec2(0.0, tx.y)).b, texture2D(uFireTex, snapUv - vec2(0.0, tx.y)).b)
   );
   if (nbFire > 0.35 && fire < 0.15) {
-    col += vec3(0.24, 0.085, 0.022) * (nbFire - 0.35);
+    col += vec3(0.36, 0.125, 0.024) * (nbFire - 0.35);
   }
 
   // ── 3. ORDERLY WILDFIRE FRONT: BRIGHT YELLOW-WHITE LINE -> ORANGE -> CRIMSON -> DARK RED -> SCORCHED UMBER + SPARSE PULSING EMBERS! ──
@@ -251,10 +251,10 @@ void main() {
     float stepFlick = sin(floor(uStepTime * 12.0) * 1.4 + hash21(cellCoord) * 6.2831) * 0.035;
     float fVal = clamp(max(fire * 0.65 + fGrad * 0.35, fGrad) + stepFlick, 0.0, 1.0);
 
-    vec3 cDarkRed = vec3(0.30, 0.056, 0.026); // smoldering dark ember red (#6b221a)
-    vec3 cCrimson = vec3(0.95, 0.175, 0.044); // deep crimson band (#c2452e)
-    vec3 cOrange  = vec3(2.05, 0.680, 0.105); // vivid amber-orange band (#f08a3c)
-    vec3 cHotLine = vec3(3.45, 2.380, 0.780); // razor-bright yellow-white leading fire line (vivid HDR for bokeh & halation!)
+    vec3 cDarkRed = vec3(0.38, 0.068, 0.024); // smoldering dark ember red (#7c2818)
+    vec3 cCrimson = vec3(1.22, 0.225, 0.038); // deep crimson-orange band (#d44b28)
+    vec3 cOrange  = vec3(2.65, 0.880, 0.102); // vivid warm amber-orange band (#f89a38)
+    vec3 cHotLine = vec3(4.25, 2.820, 0.720); // razor-bright warm golden-white leading fire line (vivid HDR for crater glow & halation!)
 
     // 4 clean flat bands with narrow Bayer transition ONLY at each band seam!
     if (fVal >= 0.72) {
@@ -581,12 +581,15 @@ export class LivingFireSea {
     this.igniteArcLine( 50,   32,  114,  -12, -8.0,  0.5, -0.86);
   }
 
-  /** Re-stoke vivid blazing wildfire ribbons directly inside the lower-right Hero Hold cloud crater floor (projected through crater at (74,-52,-6) onto fireSea at y=-74m -> x=50..145, z=-135..-30)! */
+  /** Re-stoke vivid blazing wildfire ribbons directly inside the lower-right Hero Hold cloud crater floor (projected through crater at (74,-52,-6) onto fireSea at y=-80.8m -> x=42..155, z=-160..-35)! */
   stokeCraterFire() {
-    this.igniteArcLine( 48, -118,  140,  -62,  11.0, -0.55, -0.83);
-    this.igniteArcLine( 56,  -46,  144, -104,  -9.5,  0.48, -0.88);
-    this.igniteArcLine( 42,  -78,  132,  -28,   9.0, -0.35, -0.94);
-    this.igniteArcLine( 62,  -96,  138,  -36,  -8.0,  0.40, -0.92);
+    this.igniteArcLine( 46, -148, 148,  -96,  11.0, -0.45, -0.89);
+    this.igniteArcLine( 48, -118, 144,  -62,  11.0, -0.55, -0.83);
+    this.igniteArcLine( 56,  -46, 146, -104,  -9.5,  0.48, -0.88);
+    this.igniteArcLine( 42,  -78, 134,  -32,   9.0, -0.35, -0.94);
+    this.igniteArcLine( 62,  -96, 140,  -42,  -8.0,  0.40, -0.92);
+    this.igniteAt( 88, -104, 14.0);
+    this.igniteAt(112,  -82, 13.0);
   }
 
   private scorchCircle(wx: number, wz: number, radiusM: number) {
