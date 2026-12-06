@@ -7,6 +7,83 @@ import { onUpdate } from '../../engine/world';
 import { PLAY, hash } from '../../scenes/props';
 import type { Ctx } from '../../scenes/stage';
 
+const MINT_VISTA_VS = `
+attribute vec3 color;
+varying vec3 vCol;
+varying vec3 vNrm;
+varying vec3 vWorld;
+void main() {
+  vCol = color;
+  vNrm = normalize(mat3(modelMatrix) * normal);
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorld = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+// WebGL1 (GLSL ES 1.00) Continuous Atmospheric Perspective + Valley-Foot Fire Haze for Burning Luoyang Vista
+// Keeps near/mid voxel ruins as crisp solid backlit silhouettes while melting distant city bases softly into smoky burning air!
+const MINT_VISTA_FS = `
+precision highp float;
+uniform vec3 uCamPos;
+uniform vec3 uHazeCol;
+uniform vec3 uFootHazeCol;
+uniform vec3 uKeyDir;
+uniform vec3 uKeyCol;
+uniform vec3 uAmbSky;
+uniform vec3 uAmbGround;
+uniform float uValleyY;
+uniform float uHazeStart;
+uniform float uHazeDensity;
+uniform float uFootHazeAmt;
+varying vec3 vCol;
+varying vec3 vNrm;
+varying vec3 vWorld;
+
+void main() {
+  vec3 n = normalize(vNrm);
+  float ndl = max(0.0, dot(n, normalize(uKeyDir)));
+  float hemi = n.y * 0.5 + 0.5;
+  vec3 lit = vCol * (mix(uAmbGround, uAmbSky, hemi) + uKeyCol * ndl);
+
+  float camDist = length(vWorld - uCamPos);
+  // Crisp dark backlit voxel silhouettes in near/midground; far palaces keep strong dark contrast against burning skyline!
+  float distHaze = 1.0 - exp(-max(0.0, camDist - uHazeStart) * uHazeDensity);
+  distHaze = clamp(distHaze, 0.0, 0.44);
+
+  // Warm valley-foot fire haze strictly hugging the lower burning valley floor (melts building bases, NEVER fogs roofs grey!)
+  float hAbove = max(0.0, vWorld.y - uValleyY);
+  float footK = exp(-hAbove * 0.34) * smoothstep(26.0, 68.0, camDist) * uFootHazeAmt;
+  footK = clamp(footK, 0.0, 0.56);
+
+  vec3 col = mix(lit, uHazeCol, distHaze);
+  col = mix(col, uFootHazeCol, footK);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+function makeMintVistaMat(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: MINT_VISTA_VS,
+    fragmentShader: MINT_VISTA_FS,
+    fog: false,
+    toneMapped: false,
+    uniforms: {
+      uCamPos: { value: new THREE.Vector3(0, 8, 16) },
+      uHazeCol: { value: new THREE.Vector3(0.095, 0.036, 0.012) },
+      uFootHazeCol: { value: new THREE.Vector3(0.26, 0.088, 0.014) },
+      uKeyDir: { value: new THREE.Vector3(-0.28, 0.52, -0.80) },
+      uKeyCol: { value: new THREE.Vector3(0.46, 0.26, 0.14) },
+      uAmbSky: { value: new THREE.Vector3(0.085, 0.098, 0.132) },
+      uAmbGround: { value: new THREE.Vector3(0.28, 0.105, 0.022) },
+      uValleyY: { value: -9.6 },
+      uHazeStart: { value: 44.0 },
+      uHazeDensity: { value: 0.0085 },
+      uFootHazeAmt: { value: 0.58 },
+    },
+  });
+}
+
 interface BoxRec {
   x0: number; y0: number; z0: number;
   x1: number; y1: number; z1: number;
@@ -293,32 +370,7 @@ export function buildMintVista(c: Ctx, seed: number) {
         { x: fx + u * 0.25, y: cy + u * 3.0, z: fz, sx: u * 0.34, sy: u * 0.34, sz: u * 0.34, riseH: u * 3.8, driftX: u * 1.8, speed: 1.25 + r0 * 0.4, phase: r1 + k * 0.33, c0: 0xffc428, c1: 0xffe664, kind: 'cinder' },
       );
     }
-    // 5) Billowing slanting dark-gray voxel smoke plume (chunky horizontal-vertical cloud tiers — NOT a rigid 45° staircase!)
-    const smokeBaseY = cy + 3.0 * scale;
-    const smokeTiers: ReadonlyArray<readonly [number, number, number, number]> = [
-      [0.4,  0.0, 1.55, 0.95],
-      [1.1,  1.2, 1.85, 1.05],
-      [2.1,  2.5, 2.25, 1.10],
-      [3.3,  3.9, 2.45, 1.15],
-      [4.7,  5.5, 2.75, 1.05],
-      [6.3,  7.2, 2.30, 0.90],
-    ];
-    for (let s = 0; s < smokeTiers.length; s++) {
-      const [ox, oy, sw, sh] = smokeTiers[s];
-      fireCubes.push({
-        x: cx + ox * scale,
-        y: smokeBaseY + oy * scale,
-        z: cz - s * 0.14 * scale,
-        sx: sw * scale, sy: sh * scale, sz: sw * 0.72 * scale,
-        riseH: 0.95 * scale,
-        driftX: 0.65 * scale,
-        speed: 0.80 + (s % 2) * 0.14,
-        phase: (s / smokeTiers.length) + hash(seed, sIdx, 91 + s) * 0.12,
-        c0: s < 2 ? 0x1e2026 : 0x282b34,
-        c1: s < 2 ? 0x262932 : 0x323640,
-        kind: 'smoke',
-      });
-    }
+    // Volumetric fire-lit smoke plumes are rendered smoothly by MintSkySystem (`look/mintSky.ts`) — zero voxel smoke brick plates!
   };
 
   // ================================================================== 0. Valley Floor + Elevated Dais Cliff Wall (y = 0 -> -9.6m)
@@ -563,8 +615,9 @@ export function buildMintVista(c: Ctx, seed: number) {
   addG(-88, farY + 0.2, -74.2, 88, farY + 2.8, -72.6, 0x9c3c08, 0xc8520a);
 
   // ================================================================== Build & Attach (4 lightweight meshes!)
+  const vistaMat = makeMintVistaMat();
   const staticGeo = packBoxes(staticBoxes, true);
-  const staticMesh = new THREE.Mesh(staticGeo, new THREE.MeshLambertMaterial({ vertexColors: true, fog: true }));
+  const staticMesh = new THREE.Mesh(staticGeo, vistaMat);
   staticMesh.name = 'mintVistaCity';
   staticMesh.castShadow = false;
   staticMesh.receiveShadow = false;
@@ -572,7 +625,7 @@ export function buildMintVista(c: Ctx, seed: number) {
   c.add(staticMesh);
 
   const roofGeo = packBoxes(nangongRoofBoxes, true);
-  const nangongRoof = new THREE.Mesh(roofGeo, new THREE.MeshLambertMaterial({ vertexColors: true, fog: true }));
+  const nangongRoof = new THREE.Mesh(roofGeo, vistaMat);
   nangongRoof.name = 'mintVistaNangongRoof';
   nangongRoof.position.set(0, nangongPivotY, -84);
   nangongRoof.castShadow = false;
@@ -594,10 +647,42 @@ export function buildMintVista(c: Ctx, seed: number) {
     nangongRoof,
     pivotY: nangongPivotY,
     cityFire,
+    vistaMat,
   };
 }
 
-let activeVista: { nangongRoof: THREE.Mesh; pivotY: number; cityFire: VoxelCityFire } | null = null;
+let activeVista: {
+  nangongRoof: THREE.Mesh;
+  pivotY: number;
+  cityFire: VoxelCityFire;
+  vistaMat: THREE.ShaderMaterial;
+} | null = null;
+
+/** Synchronize burning-Luoyang vista continuous atmospheric perspective & valley fire haze with stage progression. */
+export function updateMintVistaAtmos(camPos: THREE.Vector3, fireHeat: number, nangongSurge: number) {
+  if (!activeVista) return;
+  const u = activeVista.vistaMat.uniforms;
+  const h = Math.max(0, Math.min(1, fireHeat));
+  const s = Math.max(0, Math.min(1, nangongSurge));
+  (u.uCamPos.value as THREE.Vector3).copy(camPos);
+  // Cool dark charcoal air in P1 -> richer fiery ember haze as molten copper & Nanggong flare up
+  (u.uHazeCol.value as THREE.Vector3).set(
+    0.036 + h * 0.034 + s * 0.026,
+    0.018 + h * 0.012 + s * 0.010,
+    0.016 - h * 0.006,
+  );
+  (u.uFootHazeCol.value as THREE.Vector3).set(
+    0.18 + h * 0.14 + s * 0.12,
+    0.056 + h * 0.048 + s * 0.036,
+    0.008 + h * 0.004,
+  );
+  (u.uAmbGround.value as THREE.Vector3).set(
+    0.18 + h * 0.16 + s * 0.10,
+    0.068 + h * 0.056 + s * 0.038,
+    0.016,
+  );
+  u.uFootHazeAmt.value = 0.40 + h * 0.18 + s * 0.12;
+}
 
 /** Drive the Phase-2 mid-setpiece distant Luoyang Nanggong Palace roof collapse (0 = intact, 1 = roof fallen + spark pillar + linked fires). */
 export function setMintVistaCollapse(progress: number) {

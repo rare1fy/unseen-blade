@@ -29,7 +29,9 @@ import {
 import type { BtnName } from './input';
 import { MoltenCopperSystem, ForgedIronChainRig, VoxelBoxBatch } from './elementFx';
 import { MintQteChoreo } from './mintQteChoreo';
-import { setMintVistaCollapse } from '../asm/luoyang/mint_vista';
+import { setMintVistaCollapse, updateMintVistaAtmos } from '../asm/luoyang/mint_vista';
+import { MintSkySystem } from '../look/mintSky';
+import { setVolumetricSky } from '../look/volumetricClouds';
 
 const COL_VOX = 0.12; // 12cm monumental Han bronze sculpture voxel: crisp facial steps, lamellar armor, and 5 articulated fingers
 const BODY_POS = new THREE.Vector3(-0.8, 0, -14.8);
@@ -859,9 +861,13 @@ export class MintSetpiece {
   qte: SetpieceQteChain | null = null;
   private qteMode: SetpieceQteMode = null;
   private choreo = new MintQteChoreo();
+  /** Natural burning-Luoyang night sky + volumetric fire-smoke plumes (active ONLY inside `mint`!). */
+  readonly mintSky: MintSkySystem;
 
   constructor(private host: MintHost, playIntro: boolean) {
     this.group.name = 'mintSetpiece';
+    this.mintSky = new MintSkySystem();
+    setVolumetricSky(this.mintSky);
     this.torsoGroup = buildTorsoAndHand();
     this.palmGroup = buildGiantPalm();
     this.headGroup = buildColossusHead();
@@ -1934,6 +1940,15 @@ export class MintSetpiece {
       // 7.5) Distant Vista Event (~6.0s): Luoyang Nanggong Palace roof collapses into a rising spark pillar & the 4 fires link into one!
       const vistaP = clamp01((t - 5.85) / 1.55);
       setMintVistaCollapse(vistaP);
+      // Drive natural burning-Luoyang sky & volumetric smoke plumes along the 12s arc:
+      // P1 calm -> molten copper illuminates undersides & accelerates smoke -> Nanggong collapse flares & lifts hero plume!
+      const sc = this.mintSky.cfg;
+      sc.copperGlow = copperRise;
+      sc.nanggongSurge = vistaP;
+      sc.billowSpeed = 1.10 + copperRise * 1.15 + vistaP * 0.45;
+      sc.lakeHaze = 0.20 + copperRise * 0.56;
+      this.mintSky.update(simDt > 0 ? simDt : 0.001);
+      updateMintVistaAtmos(worldCamera.position, copperRise, vistaP);
       if (!this.vistaCueFired && t >= 6.00) {
         this.vistaCueFired = true;
         cue('boom', 0.55);
@@ -1982,6 +1997,14 @@ export class MintSetpiece {
         this.host.setHeroInv(0.75);
       }
     } else {
+      // Steady-state Phase 1 (calm burning city) vs Phase 2 (post-collapse roaring Nanggong smoke!)
+      const sc = this.mintSky.cfg;
+      sc.copperGlow = this.shifted ? 0.62 : 0.0;
+      sc.nanggongSurge = this.shifted ? 1.0 : 0.0;
+      sc.billowSpeed = this.shifted ? 1.35 : 1.0;
+      sc.lakeHaze = this.shifted ? 0.34 : 0.14;
+      this.mintSky.update(dt);
+      updateMintVistaAtmos(worldCamera.position, sc.copperGlow, sc.nanggongSurge);
       // Keep copperFX ticking briefly if demoElementStage is active outside shift!
       if (this.demoElementActive) {
         this.copperFx?.update(dt);
@@ -2221,6 +2244,7 @@ export class MintSetpiece {
   }
 
   dispose() {
+    this.mintSky.dispose();
     this.cineShot.stop();
     this.qte?.dispose();
     this.qte = null;
