@@ -3,18 +3,30 @@
 //   2. 进场亮相镜头：约 2.25 秒低机位过肩俯瞰高台、铜人、高炉与台外三层火城，按任意键可跳过，不黏手
 //   3. 变：阎虎 60% 血转二阶段时约 3.65 秒转场演出——镜头拉高 → 砸断铁链、巨首滚落南岛新掩体位 → 地面 `,` 块由北向南先亮白边轻抖、再化为有厚度的深灰石板翻滚沉入熔铜并溅起橙色方块 → 全部塌完时铜水整片亮起一次、热浪把余烬方块往上吹、镜头停半拍再回战斗视角
 import * as THREE from 'three';
-import { V3 } from '../engine/world';
+import { V3, camera as worldCamera } from '../engine/world';
 import { VoxWorld } from '../look/voxkit';
 import { MAP_CELL } from '../asm/roomMaps';
 import { FloorGrid, FLOOR, type ShapePlan } from '../asm/roomShape';
 import { LY } from '../asm/luoyang/ly_kit';
 import type { Rect } from '../asm/types';
+import type { BattleActor } from '../bestiary/battle';
 import type { Blocks, Piece } from './blocks';
 import type { Solids, Solid } from './solids';
 import { fxEmbers, fxFlare, fxRing, fxSmoke, fxSparks } from '../fx/fx';
 import { shake } from '../engine/clock';
 import { cue } from '../../audio/cues';
 import { TUNE } from './tune';
+import { CINE_LENS } from '../look/cineLens';
+import { CineShotPlayer, type CineShotKnot, type CineShotImpulse, type CineShotPose } from './cineShot';
+import type { UiLayer } from '../ui3d/layer';
+import {
+  SetpieceQteChain,
+  type SetpieceQteHudState,
+  type SetpieceQteInputSnap,
+  type SetpieceQteMode,
+  type SetpieceQteResult,
+} from './setpieceQte';
+import type { BtnName } from './input';
 
 const COL_VOX = 0.12; // 12cm monumental Han bronze sculpture voxel: crisp facial steps, lamellar armor, and 5 articulated fingers
 const BODY_POS = new THREE.Vector3(-0.8, 0, -14.8);
@@ -48,19 +60,25 @@ export interface MintHost {
   blocks: Blocks;
   refreshNav: () => void;
   heroPos: () => THREE.Vector3;
+  heroActor?: () => BattleActor | null;
+  setHeroScriptPose?: (fn: (() => void) | null) => void;
+  resetHeroMotion?: () => void;
   placeHeroSafe: (x: number, z: number) => void;
   bossPos: () => THREE.Vector3 | null;
+  bossActor?: () => BattleActor | null;
+  minions?: () => Array<{ id: number; a: BattleActor; pos: THREE.Vector3 }>;
   setHeroInv: (s: number) => void;
   flareCopper?: (strength?: number) => void;
+  uiLayer?: UiLayer;
+  onVibrate?: (level: 'light' | 'medium' | 'heavy') => void;
+  onQteMissDamage?: (dmg: number) => void;
+  onQteComplete?: (res: SetpieceQteResult) => void;
 }
 
-export interface MintCam {
-  base: THREE.Vector3;
-  look: THREE.Vector3;
-  fov: number;
-}
+export type MintCam = CineShotPose;
 
-const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const smooth = (t: number) => { const c = clamp01(t); return c * c * (3 - 2 * c); };
 
 /** Build a merged VoxWorld into a single Group (1 solid mesh + 1 optional glow mesh). */
 function finishVox(w: VoxWorld, glowStrength = 1.45): THREE.Group {
@@ -469,6 +487,25 @@ function sliceIntoWaveSlabs(rects: Rect[]): Array<{ rect: Rect; wave: number }> 
   return out;
 }
 
+// Choreographed spatial anchors for the 12s orbiting Phase-2 setpiece (all verified against mint 22×19 roomMaps layout):
+const HERO_START    = new THREE.Vector3(-4.8, 0.0, -3.6);   // Omen: on collapsible slab right east of c7 bridge
+const HERO_DASH_END = new THREE.Vector3(-6.6, 0.0, -7.8);   // Post Beat 1: north shore lip just north of c7 bridge
+const HERO_PALM_POS = new THREE.Vector3(-6.1, 0.60, -11.9); // Post Beat 2: dead-center on Colossus's jumpable giant open palm!
+const HERO_HOLD_POS = new THREE.Vector3(-1.6, 0.0, 10.6);   // Post Head-Wipe / Beat 4 / Hero Hold: safe South Island center-left
+const BOSS_OMEN_POS = new THREE.Vector3(-0.8, 0.0, -9.8);   // Omen: Yan Hu on North Island facing Liu Bai
+const BOSS_LEAP_POS = new THREE.Vector3(-0.6, 0.0, 5.4);    // Beat 4: Yan Hu leaps through heatwave (5.3m from Hero -> 4–7m spec!)
+const BOSS_HOLD_POS = new THREE.Vector3(-0.6, 0.0, -7.8);   // Hero Hold / Phase-2 start: Yan Hu across the molten copper on North Island
+
+// Safe off-camera island edges where any surviving minions wait out the cutscene (never in molten pits!)
+const MINION_SAFE_SPOTS: ReadonlyArray<readonly [number, number]> = [
+  [-17.2, 1.5],
+  [ 17.2, 1.5],
+  [-17.2, -3.5],
+  [ 17.2, -3.5],
+  [ 10.5, -10.5],
+  [-10.5, -10.5],
+];
+
 export class MintSetpiece {
   private group = new THREE.Group();
   private torsoGroup: THREE.Group;
@@ -487,19 +524,36 @@ export class MintSetpiece {
   introT = 0;
   private readonly introDur = 2.25;
 
-  // Phase 2 shift state (~3.85s: chains snap + head rolls + thick slabs flip/splash N->S + molten climax flare & crisp half-beat hold!)
+  // Phase 2 shift state (12.0s orbiting close-up setpiece: Omen -> Dash -> Jump -> Slash/Head Wipe -> Parry -> Hero Hold -> Return)
   shiftActive = false;
   shifted = false;
   shiftT = 0;
-  private readonly shiftDur = 3.85;
+  private readonly shiftDur = 12.0;
   private chainsSnapped = false;
   private slabsStarted = false;
   private bouncesDone = 0;
   private headSettled = false;
   private climaxFired = false;
 
+  // Cinematic orbiting camera & lens player
+  private cineShot = new CineShotPlayer();
+  private pendingCameraCut = false;
+  private activeCamShot = -1;
+  private frozenShiftT: number | null = null;
+
+  // Actor takeover state (restored cleanly on finish/skip)
+  private heroStagePos = new THREE.Vector3().copy(HERO_START);
+  private heroStageYaw = Math.PI;
+  private bossStagePos = new THREE.Vector3().copy(BOSS_OMEN_POS);
+  private bossStageYaw = 0;
+
+  // QTE chain hookup (populated in Step 3; debug mode & state already wired in Step 1!)
+  readonly qte: SetpieceQteChain | null;
+  private qteMode: SetpieceQteMode = null;
+
   constructor(private host: MintHost, playIntro: boolean) {
     this.group.name = 'mintSetpiece';
+    this.qte = host.uiLayer ? new SetpieceQteChain(host.uiLayer) : null;
     this.torsoGroup = buildTorsoAndHand();
     this.headGroup = buildColossusHead();
 
@@ -545,12 +599,317 @@ export class MintSetpiece {
   get active(): boolean { return this.introActive || this.shiftActive; }
   get locksInput(): boolean { return this.shiftActive; }
 
+  setQteMode(mode: SetpieceQteMode) {
+    this.qteMode = mode;
+    this.qte?.setDebugMode(mode);
+  }
+
+  qteHudState(): SetpieceQteHudState | null {
+    return this.shiftActive && this.qte?.active ? this.qte.hudState() : null;
+  }
+
+  renderQteOverlay(anchors: Record<BtnName, { x: number; y: number; size: number }>) {
+    if (!this.shiftActive || !this.qte?.active) return;
+    this.qte.renderOverlay(anchors);
+  }
+
+  consumeCameraCut(): boolean {
+    if (!this.pendingCameraCut) return false;
+    this.pendingCameraCut = false;
+    return true;
+  }
+
   skipIntro() {
     if (!this.introActive) return;
     this.introActive = false;
   }
 
-  /** Trigger Yan Hu's Phase-2 battlefield collapse setpiece! */
+  /** Build the 12.0s orbiting low-angle close-up CineShot trajectory around Liu Bai:
+   *  - Continuous low orbit around her (y ≈ 1.3–1.8m, dist ≈ 3.6–4.8m) from behind -> SW -> West -> NW front-oblique;
+   *  - Single hidden cut at t = 7.45s masked cleanly behind the 3.36m giant bronze head rolling across the lens;
+   *  - Side two-shot for Beat 4 (both Liu Bai & Yan Hu cleanly framed at 4–7m spacing over molten copper);
+   *  - Continuous orbit behind her for the 10.0–11.15s Hero Hold facing Yan Hu across the molten sea & burning Luoyang;
+   *  - Smooth return to live Phase-2 battle cam (11.15–12.0s) with zero black screen. */
+  private buildShiftShot(): { knots: CineShotKnot[]; impulses: CineShotImpulse[] } {
+    const H = () => this.heroStagePos;
+    const B = () => this.bossStagePos;
+
+    /** Orbit helper: place camera at horizontal angle `angDeg` (0 = South of Hero, -90 = West, -180 = North) and `dist` metres from Hero. */
+    const orbitPos = (angDeg: number, dist: number, camY: number): [number, number, number] => {
+      const h = H();
+      const rad = (angDeg * Math.PI) / 180;
+      return [h.x + Math.sin(rad) * dist, h.y + camY, h.z + Math.cos(rad) * dist];
+    };
+
+    const heroFocusBox = (pad = 1.6) => () => {
+      const h = H();
+      return {
+        min: [h.x - pad, Math.max(-0.2, h.y - 0.1), h.z - pad] as const,
+        max: [h.x + pad, h.y + 2.15, h.z + pad] as const,
+        margin: 0.14,
+      };
+    };
+
+    const duoFocusBox = () => {
+      const h = H(), b = B();
+      return {
+        min: [Math.min(h.x, b.x) - 1.4, -0.2, Math.min(h.z, b.z) - 1.4] as const,
+        max: [Math.max(h.x, b.x) + 1.4, Math.max(h.y, b.y) + 2.5, Math.max(h.z, b.z) + 1.4] as const,
+        margin: 0.14,
+      };
+    };
+
+    const knots: CineShotKnot[] = [
+      // ── 0.00s: Drop smoothly from battle camera into low orbiting close-up behind Liu Bai
+      {
+        t: 0.00,
+        base: 'start',
+        look: 'start',
+        fov: 'start',
+        lens: {
+          focusBox: heroFocusBox(2.0),
+          aperture: 0.0,
+          bgScale: 0.55,
+          halation: 0.0,
+          grain: 0.0,
+          vignette: 0.0,
+          letterbox: 0.0,
+        },
+      },
+      // ── 0.70s: Settle behind-right low angle (looking past her at Yan Hu, Colossus & burning Luoyang)
+      {
+        t: 0.70,
+        base: () => orbitPos(16, 4.95, 1.56),
+        look: () => { const h = H(); return [h.x + 0.55, h.y + 1.05, h.z - 2.6]; },
+        fov: 45,
+        lens: {
+          focusBox: heroFocusBox(1.8),
+          aperture: 0.50,
+          bgScale: 0.42,
+          halation: 0.36,
+          halationThreshold: 1.28,
+          grain: 0.14,
+          vignette: 0.18,
+          letterbox: 1.0,
+        },
+      },
+      // ── 1.55s: End of Omen — orbit smoothly to SSW behind her as cracks glow at her feet
+      {
+        t: 1.55,
+        base: () => orbitPos(-24, 4.75, 1.48),
+        look: () => { const h = H(); return [h.x + 0.25, h.y + 1.02, h.z - 1.6]; },
+        fov: 45,
+        lens: {
+          focusBox: heroFocusBox(1.8),
+          aperture: 0.52,
+          bgScale: 0.44,
+          halation: 0.42,
+          grain: 0.15,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 2.60s: Beat 1 (Dash) — SW rear-side close-up showing tilting slab & molten copper right underneath
+      {
+        t: 2.60,
+        base: () => orbitPos(-56, 4.75, 1.48),
+        look: () => { const h = H(); return [h.x - 0.10, h.y + 0.96, h.z - 1.0]; },
+        fov: 45,
+        lens: {
+          focusBox: heroFocusBox(1.9),
+          aperture: 0.52,
+          bgScale: 0.44,
+          halation: 0.46,
+          heatHaze: 0.18,
+          grain: 0.15,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 3.65s: Continuing orbit to West side as she braces on the north shore lip
+      {
+        t: 3.65,
+        base: () => orbitPos(-82, 4.85, 1.40),
+        look: () => { const h = H(); return [h.x + 0.10, h.y + 1.02, h.z - 0.8]; },
+        fov: 46,
+        lens: {
+          focusBox: heroFocusBox(1.8),
+          aperture: 0.52,
+          bgScale: 0.42,
+          halation: 0.48,
+          heatHaze: 0.22,
+          grain: 0.15,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 4.60s: Beat 2 (Jump) — Low West-side slight upward angle, molten copper column erupting beneath her leap onto the giant palm!
+      {
+        t: 4.60,
+        base: () => orbitPos(-96, 5.15, 1.22),
+        look: () => { const h = H(); return [h.x + 0.12, h.y + 1.05, h.z - 0.45]; },
+        fov: 48,
+        lens: {
+          focusBox: heroFocusBox(2.2),
+          aperture: 0.50,
+          bgScale: 0.42,
+          halation: 0.52,
+          heatHaze: 0.26,
+          grain: 0.16,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 5.65s: Landed on giant bronze palm — orbit around toward NW front-oblique
+      {
+        t: 5.65,
+        base: () => orbitPos(-124, 4.85, 1.42),
+        look: () => { const h = H(); return [h.x + 0.35, h.y + 1.02, h.z + 0.18]; },
+        fov: 46,
+        lens: {
+          focusBox: heroFocusBox(2.0),
+          aperture: 0.52,
+          bgScale: 0.44,
+          halation: 0.48,
+          heatHaze: 0.22,
+          grain: 0.15,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 6.60s: Beat 3 (Slash) — NW front-oblique close-up, snapping chain whips toward her & camera!
+      {
+        t: 6.60,
+        base: () => orbitPos(-138, 4.75, 1.46),
+        look: () => { const h = H(); return [h.x + 0.48, h.y + 1.02, h.z + 0.28]; },
+        fov: 45,
+        lens: {
+          focusBox: heroFocusBox(2.0),
+          aperture: 0.54,
+          bgScale: 0.44,
+          halation: 0.52,
+          heatHaze: 0.20,
+          grain: 0.16,
+          vignette: 0.22,
+          letterbox: 1.0,
+        },
+      },
+      // ── 7.42s: Giant Bronze Head rolls right across the camera lens (wipes frame!)
+      {
+        t: 7.42,
+        base: () => orbitPos(-142, 4.65, 1.42),
+        look: () => { const h = H(); return [h.x + 0.38, h.y + 1.00, h.z + 0.25]; },
+        fov: 45,
+        hold: true,
+        lens: {
+          focusBox: heroFocusBox(2.0),
+          aperture: 0.54,
+          bgScale: 0.46,
+          halation: 0.50,
+          grain: 0.16,
+          vignette: 0.24,
+          letterbox: 1.0,
+        },
+      },
+      // ── 7.45s: Hidden cut behind the giant bronze head wipe -> Side two-shot on South Island (Hero & leaping Yan Hu at ~5.3m spacing!)
+      {
+        t: 7.45,
+        cut: true,
+        base: () => { const h = H(); return [h.x - 5.9, 1.65, h.z - 1.2]; },
+        look: () => { const h = H(), b = B(); return [(h.x + b.x) * 0.5, 1.18, h.z * 0.58 + b.z * 0.42]; },
+        fov: 46,
+        lens: {
+          focusBox: duoFocusBox,
+          aperture: 0.48,
+          bgScale: 0.36,
+          halation: 0.48,
+          heatHaze: 0.28,
+          grain: 0.15,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 8.80s: Beat 4 (Hold-Release Parry) — Orbiting side two-shot, both Liu Bai & Yan Hu clearly framed over blazing copper!
+      {
+        t: 8.80,
+        base: () => { const h = H(); return [h.x - 5.4, 1.62, h.z + 0.4]; },
+        look: () => { const h = H(), b = B(); return [(h.x + b.x) * 0.5, 1.18, h.z * 0.56 + b.z * 0.44]; },
+        fov: 46,
+        lens: {
+          focusBox: duoFocusBox,
+          aperture: 0.50,
+          bgScale: 0.34,
+          halation: 0.54,
+          heatHaze: 0.30,
+          grain: 0.16,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 10.00s: Hero Hold entry (continuous orbit behind Liu Bai on South Island facing Yan Hu across molten sea + burning Luoyang!)
+      {
+        t: 10.00,
+        base: () => { const h = H(); return [h.x - 2.65, 1.72, h.z + 5.15]; },
+        look: () => { const h = H(); return [h.x + 1.05, 1.04, -2.5]; },
+        fov: 45,
+        hold: true,
+        lens: {
+          focusBox: heroFocusBox(2.2),
+          aperture: 0.44,
+          bgScale: 0.22,
+          halation: 0.48,
+          heatHaze: 0.24,
+          grain: 0.14,
+          vignette: 0.22,
+          letterbox: 1.0,
+        },
+      },
+      // ── 11.15s: Hero Hold slow push-in (1.15s poster hold: dark sky above, burning Luoyang north, molten lake middle, Liu Bai close!)
+      {
+        t: 11.15,
+        base: () => { const h = H(); return [h.x - 2.15, 1.75, h.z + 4.35]; },
+        look: () => { const h = H(); return [h.x + 0.95, 1.06, -3.5]; },
+        fov: 42,
+        hold: true,
+        lens: {
+          focusBox: heroFocusBox(2.2),
+          aperture: 0.42,
+          bgScale: 0.20,
+          halation: 0.46,
+          heatHaze: 0.20,
+          grain: 0.14,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 12.00s: Smooth spline back into live Phase-2 battle camera (zero black screen!)
+      {
+        t: 12.00,
+        base: 'normal',
+        look: 'normal',
+        fov: 'normal',
+        hold: true,
+        lens: {
+          aperture: 0.0,
+          bgScale: 0.0,
+          halation: 0.0,
+          heatHaze: 0.0,
+          grain: 0.0,
+          vignette: 0.0,
+          letterbox: 0.0,
+        },
+      },
+    ];
+
+    const impulses: CineShotImpulse[] = [
+      // Beat 4 parry shockwave across the molten copper lake!
+      { kind: 'shockwave', at: 8.84, dur: 0.46, x: 0.52, y: 0.52, r0: 0.05, r1: 0.92, width: 0.08, amp: 0.026 },
+      { kind: 'flare', at: 8.82, dur: 0.18, anamorphic: 0.55, anamorphicY: 0.52, halationBoost: 0.35, chroma: 0.25 },
+    ];
+    return { knots, impulses };
+  }
+
+  /** Trigger Yan Hu's Phase-2 battlefield collapse setpiece (12.0s orbiting close-up)! */
   startShift() {
     if (this.shifted || this.shiftActive) return;
     this.introActive = false;
@@ -561,14 +920,33 @@ export class MintSetpiece {
     this.bouncesDone = 0;
     this.headSettled = false;
     this.climaxFired = false;
-    this.host.setHeroInv(25);
+    this.activeCamShot = -1;
+    this.pendingCameraCut = false;
+    this.frozenShiftT = null;
+
+    // Stage Liu Bai, Yan Hu & minions cleanly so no actor is buried in molten copper or blocking the lens
+    this.heroStagePos.copy(HERO_START);
+    this.heroStageYaw = Math.PI; // facing North toward Yan Hu & Colossus
+    this.bossStagePos.copy(BOSS_OMEN_POS);
+    this.bossStageYaw = 0; // facing South toward Liu Bai
+    this.host.placeHeroSafe(HERO_START.x, HERO_START.z);
+    this.placeBossAt(BOSS_OMEN_POS, 0);
+    this.parkMinionsSafely();
+
+    this.host.setHeroInv(30);
+    this.host.setHeroScriptPose?.(() => this.applyHeroScriptPose());
+
+    const { knots, impulses } = this.buildShiftShot();
+    this.cineShot.start(knots, { impulses, driveLens: true, holdUi: true });
+
     cue('roar', 1.0);
     shake(0.35 * TUNE.shake);
   }
 
-  /** Skip the Phase-2 cutscene cleanly: immediately finalize head roll, floor collapse, and hero safety! */
+  /** Skip the Phase-2 cutscene cleanly: immediately finalize head roll, floor collapse, and hero/boss/minion safety! */
   skipShift() {
     if (!this.shiftActive) return;
+    if (this.qte?.active) this.qte.finish(true);
     if (!this.chainsSnapped) this.doSnapChains();
     if (!this.headSettled) this.settleHead();
     if (this.staticSlabs) {
@@ -583,10 +961,125 @@ export class MintSetpiece {
       ws.sunk = true;
     }
     this.host.refreshNav();
+    this.host.setHeroScriptPose?.(null);
+    // Guarantee deterministic safe landing identical to normal completion
+    this.host.placeHeroSafe(HERO_HOLD_POS.x, HERO_HOLD_POS.z);
     this.ensureHeroSafe();
+    this.placeBossAt(BOSS_HOLD_POS, 0);
+    this.parkMinionsSafely();
+    this.cineShot.stop();
+    CINE_LENS.reset();
     this.shiftActive = false;
     this.shifted = true;
+    this.frozenShiftT = null;
     this.host.setHeroInv(0.75);
+  }
+
+  private placeBossAt(pos: THREE.Vector3, yaw: number) {
+    const bp = this.host.bossPos();
+    if (bp) bp.copy(pos);
+    const ba = this.host.bossActor?.();
+    if (ba) ba.place(pos, yaw);
+  }
+
+  private parkMinionsSafely() {
+    const ms = this.host.minions?.();
+    if (!ms || !ms.length) return;
+    for (let i = 0; i < ms.length; i++) {
+      const [sx, sz] = MINION_SAFE_SPOTS[i % MINION_SAFE_SPOTS.length];
+      ms[i].pos.set(sx, 0, sz);
+      ms[i].a.place(ms[i].pos, Math.atan2(-sx, -sz));
+    }
+  }
+
+  /** Step 1 hero staging hook: keep hero.pos.y = 0 (so Hero.move never compounds altitude!) and place visual root cleanly at heroStagePos! */
+  private applyHeroScriptPose() {
+    const ha = this.host.heroActor?.();
+    if (!ha) return;
+    this.host.resetHeroMotion?.();
+    const hp = this.host.heroPos();
+    hp.set(this.heroStagePos.x, 0, this.heroStagePos.z);
+    ha.root.position.copy(this.heroStagePos);
+    ha.yaw = this.heroStageYaw;
+    ha.root.rotation.y = this.heroStageYaw;
+  }
+
+  /** Compute deterministic hero & boss stage positions along the 12.0s timeline (Step 1 base; Step 3 adds QTE outcome choreography). */
+  private updateStagedActors(t: number) {
+    // 1) Hero trajectory along the arena:
+    //    0.00..2.60: on tilting slab (-4.8, 0, -3.6) facing Yan Hu
+    //    2.60..3.15: Beat 1 dash low across sinking slab/beam -> (-6.6, 0, -7.8)
+    //    3.15..4.60: brace on north shore lip facing Colossus giant palm
+    //    4.60..5.35: Beat 2 leap arc over erupting copper column -> Colossus giant palm (-6.1, 0.60, -11.9)
+    //    5.35..7.44: on giant palm facing snapping chain & approaching head
+    //    7.45..12.00: hidden behind head wipe -> South Island (-1.6, 0, 10.6) facing Yan Hu & North Cliff
+    if (t < 2.60) {
+      this.heroStagePos.copy(HERO_START);
+      this.heroStageYaw = Math.atan2(BOSS_OMEN_POS.x - HERO_START.x, BOSS_OMEN_POS.z - HERO_START.z);
+    } else if (t < 3.15) {
+      const u = smooth((t - 2.60) / 0.55);
+      this.heroStagePos.lerpVectors(HERO_START, HERO_DASH_END, u);
+      this.heroStageYaw = Math.atan2(HERO_DASH_END.x - HERO_START.x, HERO_DASH_END.z - HERO_START.z);
+    } else if (t < 4.60) {
+      this.heroStagePos.copy(HERO_DASH_END);
+      this.heroStageYaw = Math.atan2(HERO_PALM_POS.x - HERO_DASH_END.x, HERO_PALM_POS.z - HERO_DASH_END.z);
+    } else if (t < 5.35) {
+      const u = clamp01((t - 4.60) / 0.75);
+      const su = smooth(u);
+      this.heroStagePos.lerpVectors(HERO_DASH_END, HERO_PALM_POS, su);
+      // Parabolic jump arc over the copper column (peak ~2.05m above floor!)
+      const arc = Math.sin(u * Math.PI) * 1.65;
+      this.heroStagePos.y = HERO_DASH_END.y + (HERO_PALM_POS.y - HERO_DASH_END.y) * su + arc;
+      this.heroStageYaw = Math.atan2(HERO_PALM_POS.x - HERO_DASH_END.x, HERO_PALM_POS.z - HERO_DASH_END.z);
+    } else if (t < 7.45) {
+      this.heroStagePos.copy(HERO_PALM_POS);
+      this.heroStageYaw = Math.atan2(HEAD_START.x - HERO_PALM_POS.x, HEAD_START.z - HERO_PALM_POS.z);
+    } else {
+      this.heroStagePos.copy(HERO_HOLD_POS);
+      this.heroStageYaw = Math.atan2(this.bossStagePos.x - HERO_HOLD_POS.x, this.bossStagePos.z - HERO_HOLD_POS.z);
+    }
+
+    // 2) Yan Hu trajectory:
+    //    0.00..7.45: North Island (-0.8, 0, -9.8) slamming his halberd/yue to trigger the collapse
+    //    7.45..8.55: leaps through the heatwave southward across the molten copper to (-0.6, 0, 5.4) (5.3m from Hero)
+    //    8.55..8.95: overhead yue chop clash with Liu Bai
+    //    8.95..9.85: knocked/vaults backward across the molten sea onto North Island (-0.6, 0, -7.8)
+    //    9.85..12.00: Hero Hold & P2 start on North Island (-0.6, 0, -7.8) facing Liu Bai
+    if (t < 7.45) {
+      this.bossStagePos.copy(BOSS_OMEN_POS);
+      this.bossStageYaw = Math.atan2(this.heroStagePos.x - BOSS_OMEN_POS.x, this.heroStagePos.z - BOSS_OMEN_POS.z);
+    } else if (t < 8.55) {
+      const u = clamp01((t - 7.45) / 1.10);
+      const su = smooth(u);
+      this.bossStagePos.lerpVectors(BOSS_OMEN_POS, BOSS_LEAP_POS, su);
+      this.bossStagePos.y = Math.sin(u * Math.PI) * 2.6;
+      this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - this.bossStagePos.x, HERO_HOLD_POS.z - this.bossStagePos.z);
+    } else if (t < 8.95) {
+      this.bossStagePos.copy(BOSS_LEAP_POS);
+      this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - BOSS_LEAP_POS.x, HERO_HOLD_POS.z - BOSS_LEAP_POS.z);
+    } else if (t < 9.85) {
+      const u = clamp01((t - 8.95) / 0.90);
+      const su = smooth(u);
+      this.bossStagePos.lerpVectors(BOSS_LEAP_POS, BOSS_HOLD_POS, su);
+      this.bossStagePos.y = Math.sin(u * Math.PI) * 2.1;
+      this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - this.bossStagePos.x, HERO_HOLD_POS.z - this.bossStagePos.z);
+    } else {
+      this.bossStagePos.copy(BOSS_HOLD_POS);
+      this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - BOSS_HOLD_POS.x, HERO_HOLD_POS.z - BOSS_HOLD_POS.z);
+    }
+
+    // Apply live transforms for Hero (keep home.y = 0 so Hero.move never compounds altitude!), Yan Hu & parked minions
+    this.host.resetHeroMotion?.();
+    const hp = this.host.heroPos();
+    hp.set(this.heroStagePos.x, 0, this.heroStagePos.z);
+    const ha = this.host.heroActor?.();
+    if (ha) {
+      ha.root.position.copy(this.heroStagePos);
+      ha.yaw = this.heroStageYaw;
+      ha.root.rotation.y = this.heroStageYaw;
+    }
+    this.placeBossAt(this.bossStagePos, this.bossStageYaw);
+    this.parkMinionsSafely();
   }
 
   private doSnapChains() {
@@ -623,7 +1116,7 @@ export class MintSetpiece {
       if (p) {
         this.host.blocks.sink(p, {
           warn: 0.44,
-          delay: wave * 0.21,
+          delay: wave * 0.42,
           tumble: true,
           quietWarn: true,
           splash: SLAB_SPLASH,
@@ -656,7 +1149,6 @@ export class MintSetpiece {
     cue('roar', 0.85);
     cue('wallSlam', 0.75);
     shake(0.38 * TUNE.shake);
-    // Sweeping curtain of bright orange & gold voxel embers + chunky rising heatwave blocks across all 3 molten basins!
     for (let x = -12.5; x <= 12.5; x += 3.2) {
       for (const z of [-4.8, 0.0, 4.8]) {
         const pt = V3(x, -0.35, z);
@@ -680,6 +1172,7 @@ export class MintSetpiece {
     const inHead = Math.abs(hp.x - HEAD_END.x) < 1.8 && Math.abs(hp.z - HEAD_END.z) < 1.8;
     if (!inPit && !inHead) return;
     const anchors: Array<[number, number]> = [
+      [-1.6, 10.6],    // South Island center-left (Hero Hold position!)
       [-0.6, 12.2],    // South Island center
       [-4.2, 12.6],    // South Island west
       [-0.8, -9.2],    // North Island center (clear of colossus!)
@@ -696,7 +1189,51 @@ export class MintSetpiece {
     fxRing(V3(best[0], 0.06, best[1]), 0xe8f4ff, 1.2, { life: 0.45 } as never);
   }
 
-  update(dt: number, skipPressed: boolean) {
+  /** Update the rolling giant bronze head position deterministically for timestamp t (rolls past camera at t=7.42s -> settles at HEAD_END at t=8.45s!). */
+  private updateHeadRoll(t: number) {
+    if (!this.chainsSnapped || this.headSettled) return;
+    if (t < 7.05) {
+      // Shakes free at HEAD_START right after chains snap
+      const wob = Math.sin(t * 28) * 0.08;
+      this.headGroup.position.set(HEAD_START.x + wob, 1.44, HEAD_START.z + Math.abs(wob));
+      return;
+    }
+    // Phase A (7.05..7.55s): rolls from HEAD_START right past Hero on the giant palm & straight across the NW camera lens (wipe at t=7.42s)!
+    // Phase B (7.55..8.45s): thunders across the east causeway onto South Island HEAD_END = (3.45, 1.36, 10.2)!
+    if (t < 7.55) {
+      const u = clamp01((t - 7.05) / 0.50);
+      const wipePt = V3(-7.6, 1.85, -13.2); // directly between Hero (-6.1, 0.6, -11.9) and NW camera (-9.4, 2.05, -14.8)!
+      const hx = HEAD_START.x + (wipePt.x - HEAD_START.x) * u;
+      const hz = HEAD_START.z + (wipePt.z - HEAD_START.z) * u;
+      const bounce = Math.abs(Math.sin(u * Math.PI * 2)) * 0.45;
+      this.headGroup.position.set(hx, 1.55 + bounce, hz);
+      this.headGroup.rotation.set(-0.44 + u * Math.PI * 1.4, -0.28 + u * 0.9, 0.22 + u * Math.PI * 0.8);
+      return;
+    }
+    const u = clamp01((t - 7.55) / 0.90);
+    const e = smooth(u);
+    const startSouth = V3(5.6, 1.45, -2.5);
+    const hx = startSouth.x + (HEAD_END.x - startSouth.x) * e + Math.sin(e * Math.PI) * 1.6;
+    const hz = startSouth.z + (HEAD_END.z - startSouth.z) * e;
+    const bounce = Math.abs(Math.sin(e * Math.PI * 2)) * (1 - e * 0.65) * 0.72;
+    this.headGroup.position.set(hx, 1.38 + bounce, hz);
+    this.headGroup.rotation.set(-0.44 + e * Math.PI * 2.0, -0.28 - 0.20 * e, 0.22 - 0.06 * e);
+
+    const bounceIdx = Math.floor(e * 2);
+    if (bounceIdx > this.bouncesDone && bounceIdx < 2) {
+      this.bouncesDone = bounceIdx;
+      shake(0.28 * TUNE.shake);
+      cue('wallSlam', 0.72);
+      fxSmoke(V3(hx, 0.2, hz), 0x6a6e76, 7, { r: 0.9, spd: 1.8, up: 0.7, s: 0.45, life: 0.7 });
+      fxSparks(V3(hx, 0.35, hz), 0xffb028, 10, 4.5);
+      this.host.blocks.scar(hx, hz, 'slam', { r: 1.4 });
+    }
+    if (u >= 1) this.settleHead();
+  }
+
+  update(realDt: number, skipPressed: boolean, qteInput?: SetpieceQteInputSnap) {
+    const dt = Math.min(0.05, Math.max(0, realDt));
+
     // Ambient molten copper sparks rising from the colossus's glowing sawn waist!
     this.dripT -= dt;
     if (this.dripT <= 0) {
@@ -713,42 +1250,48 @@ export class MintSetpiece {
       }
     }
 
-    // 2) Phase-2 collapse setpiece (~3.65s, skippable after 0.45s)
+    // 2) Phase-2 collapse setpiece (12.0s orbiting close-up)
     if (this.shiftActive) {
-      this.shiftT += dt;
-      this.host.setHeroInv(25);
-      if (skipPressed && this.shiftT > 0.45) {
-        this.skipShift();
-        return;
-      }
-      if (!this.chainsSnapped && this.shiftT >= 0.50) this.doSnapChains();
-
-      // Animate rolling 3.36m sculpted bronze head (0.54s -> 1.82s) down the east causeway to South Island!
-      if (this.chainsSnapped && !this.headSettled) {
-        const u = Math.max(0, Math.min(1, (this.shiftT - 0.54) / 1.28));
-        const e = u < 0.88 ? u / 0.88 : 1;
-        // Arc onto the east stone bridge (x ≈ +6.86) as it thunders southward
-        const arcX = Math.sin(e * Math.PI) * 2.75;
-        const hx = HEAD_START.x + (HEAD_END.x - HEAD_START.x) * e + arcX;
-        const hz = HEAD_START.z + (HEAD_END.z - HEAD_START.z) * e;
-        const bounce = Math.abs(Math.sin(e * Math.PI * 3)) * (1 - e * 0.62) * 0.78;
-        this.headGroup.position.set(hx, 1.38 + bounce, hz);
-        this.headGroup.rotation.set(-0.44 + e * Math.PI * 2.0, -0.28 - 0.20 * e, 0.22 - 0.06 * e + Math.sin(e * Math.PI * 3) * 0.16);
-
-        const bounceIdx = Math.floor(e * 3);
-        if (bounceIdx > this.bouncesDone && bounceIdx < 3) {
-          this.bouncesDone = bounceIdx;
-          shake(0.28 * TUNE.shake);
-          cue('wallSlam', 0.72);
-          fxSmoke(V3(hx, 0.2, hz), 0x6a6e76, 7, { r: 0.9, spd: 1.8, up: 0.7, s: 0.45, life: 0.7 });
-          fxSparks(V3(hx, 0.35, hz), 0xffb028, 10, 4.5);
-          this.host.blocks.scar(hx, hz, 'slam', { r: 1.4 });
+      let simDt = dt;
+      if (this.frozenShiftT != null) {
+        this.shiftT = this.frozenShiftT;
+        simDt = 0;
+      } else if (this.qte?.active && qteInput) {
+        const step = this.qte.step(realDt, this.shiftT, qteInput);
+        if (step.skipped) {
+          this.skipShift();
+          return;
         }
-        if (u >= 1) this.settleHead();
+        simDt = step.simDt;
+        this.shiftT += simDt;
+      } else {
+        // Long-press skip support even before QTE chain is active in Step 1 (also accepts Esc/hold)
+        if (qteInput?.skipHeld && this.shiftT > 0.45) {
+          this.skipShift();
+          return;
+        }
+        this.shiftT += simDt;
       }
 
-      // Start the North -> South tumbling thick-slab collapse waves at t = 0.85s
-      if (!this.slabsStarted && this.shiftT >= 0.85) this.beginSlabCollapse();
+      const t = this.shiftT;
+      this.host.setHeroInv(30);
+
+      // Detect hard camera cut at the giant-head wipe (t = 7.45s) so world camera snaps cleanly without sweeping across the arena
+      const shotIdx = t < 7.45 ? 0 : 1;
+      if (this.activeCamShot !== -1 && shotIdx !== this.activeCamShot) {
+        this.pendingCameraCut = true;
+      }
+      this.activeCamShot = shotIdx;
+
+      // Update Hero, Yan Hu & minions along the choreographed timeline
+      this.updateStagedActors(t);
+
+      // Step 1 slab collapse (upgraded to outward-inward ring collapse + molten copper FX in Step 2!)
+      if (!this.slabsStarted && t >= 1.85) this.beginSlabCollapse();
+
+      // Snap iron chains around Beat 3 (t = 6.25s) -> head breaks loose & wipes past lens at t = 7.42s -> settles on South Island at 8.45s!
+      if (!this.chainsSnapped && t >= 6.25) this.doSnapChains();
+      this.updateHeadRoll(t);
 
       // Emit fiery orange voxel rings & ember splashes as each slab plunges!
       for (const ws of this.waveSlabs) {
@@ -760,19 +1303,53 @@ export class MintSetpiece {
         }
       }
 
-      // Climax beat right as the final wave splashes into the copper (t = 2.72s): whole molten sea flares + rising ember curtain!
-      if (!this.climaxFired && this.shiftT >= 2.72) this.fireClimaxHeatwave();
+      // Climax molten sea flare right on Beat 4 parry shockwave (t = 8.85s)!
+      if (!this.climaxFired && t >= 8.85) this.fireClimaxHeatwave();
 
-      if (this.shiftT >= this.shiftDur) {
+      // Finish the 12.0s setpiece cleanly -> Phase-2 Four-Island Molten Copper Combat!
+      if (this.frozenShiftT == null && t >= this.shiftDur) {
+        if (this.qte?.active) this.qte.finish(false);
+        if (!this.chainsSnapped) this.doSnapChains();
+        if (!this.headSettled) this.settleHead();
+        // Ensure all collapsible pits are marked molten identically to before
+        const coll = this.host.sp.fixed?.collapsible ?? [];
+        for (const r of coll) this.host.grid.setPit(r, 'molten');
+        for (const ws of this.waveSlabs) {
+          if (ws.piece && ws.piece.state !== 'gone') this.host.blocks.removePiece(ws.piece);
+          ws.sunk = true;
+        }
+        this.host.refreshNav();
+        this.host.setHeroScriptPose?.(null);
+        this.host.placeHeroSafe(HERO_HOLD_POS.x, HERO_HOLD_POS.z);
         this.ensureHeroSafe();
+        this.placeBossAt(BOSS_HOLD_POS, 0);
+        this.parkMinionsSafely();
+        this.cineShot.stop();
+        CINE_LENS.reset();
         this.shiftActive = false;
         this.shifted = true;
+        this.activeCamShot = -1;
         this.host.setHeroInv(0.75);
       }
     }
   }
 
-  /** Compute blended camera framing during intro reveal or Phase-2 collapse; returns null during regular combat. */
+  /** QA helper: freeze/scrub the 12s setpiece at an exact timestamp `t` (or resume with `null`). */
+  freezeShiftAt(t: number | null) {
+    const prevT = this.shiftT;
+    this.frozenShiftT = t;
+    if (t != null) {
+      if (!this.shiftActive) {
+        this.shifted = false;
+        this.startShift();
+      }
+      if (Math.abs(t - prevT) > 0.20) this.pendingCameraCut = true;
+      this.shiftT = t;
+      this.update(0.001, false);
+    }
+  }
+
+  /** Compute blended camera framing during intro reveal or 12s Phase-2 collapse; returns null during regular combat. */
   camPose(normal: MintCam): MintCam | null {
     if (this.introActive) {
       const hp = this.host.heroPos();
@@ -808,53 +1385,113 @@ export class MintSetpiece {
     }
 
     if (this.shiftActive) {
-      const wideBase = V3(0.0, 18.8, 23.0);
-      const wideLook = V3(0.0, -0.6, -3.5);
-      const wideFov = 50;
-      const holdBase = V3(0.0, 17.8, 24.4);
-      const holdLook = V3(0.0, -0.4, -0.6);
-      if (this.shiftT < 0.48) {
-        const p = smooth(this.shiftT / 0.48);
-        return {
-          base: normal.base.clone().lerp(wideBase, p),
-          look: normal.look.clone().lerp(wideLook, p),
-          fov: normal.fov + (wideFov - normal.fov) * p,
-        };
-      }
-      if (this.shiftT < 2.70) {
-        const k = smooth((this.shiftT - 0.48) / (2.70 - 0.48));
-        return {
-          base: wideBase.clone().lerp(holdBase, k),
-          look: wideLook.clone().lerp(holdLook, k),
-          fov: wideFov,
-        };
-      }
-      // Half-beat hold (2.70s -> 3.30s) right at the climax molten sea flare + rising heatwave embers!
-      if (this.shiftT < 3.30) {
-        return {
-          base: holdBase.clone(),
-          look: holdLook.clone(),
-          fov: wideFov,
-        };
-      }
-      const p = smooth((this.shiftT - 3.30) / (this.shiftDur - 3.30));
-      return {
-        base: holdBase.clone().lerp(normal.base, p),
-        look: holdLook.clone().lerp(normal.look, p),
-        fov: wideFov + (normal.fov - wideFov) * p,
-      };
+      this.cineShot.setTime(this.shiftT);
+      return this.cineShot.camPose(normal, (cam, ct) => {
+        // Subtle furnace-rumble micro-tremor during active floor collapse (never shakes harshly at 4m close-up!)
+        const vib = ct > 1.2 && ct < 9.5 ? 0.024 : 0.0;
+        if (vib > 0.001) {
+          cam.base.x += Math.sin(ct * 46.0) * vib;
+          cam.base.y += Math.cos(ct * 53.0) * vib * 0.75;
+        }
+      });
     }
 
     return null;
   }
 
+  private measureActorScreenPct(a: BattleActor | null): {
+    pct: number;
+    headPct: number;
+    waistPct: number;
+    footPct: number;
+    inView: boolean;
+  } | null {
+    if (!a) return null;
+    a.root.updateMatrixWorld(true);
+    worldCamera.updateMatrixWorld(true);
+    const b = a.bones;
+    const pts: THREE.Vector3[] = [];
+    const headBone = b.hat ?? b.head;
+    let headNdcY = -2;
+    if (headBone) {
+      const p = new THREE.Vector3();
+      headBone.getWorldPosition(p);
+      p.y += b.hat ? 0.22 : 0.28;
+      pts.push(p);
+      headNdcY = p.clone().project(worldCamera).y;
+    }
+    const waistBone = b.spine ?? b.hips ?? a.body;
+    const wp = new THREE.Vector3();
+    waistBone.getWorldPosition(wp);
+    const waistNdcY = wp.clone().project(worldCamera).y;
+    const footBones = [b.footL, b.footR, b.shinL, b.shinR].filter(Boolean);
+    for (const fb of footBones) {
+      const p = new THREE.Vector3();
+      fb.getWorldPosition(p);
+      if (fb === b.shinL || fb === b.shinR) p.y -= 0.34;
+      pts.push(p);
+    }
+    if (pts.length < 2) {
+      const rp = new THREE.Vector3();
+      a.root.getWorldPosition(rp);
+      pts.push(rp.clone().add(V3(0, 1.82, 0)), rp.clone());
+      headNdcY = pts[0].clone().project(worldCamera).y;
+    }
+    let yMin = Infinity, yMax = -Infinity, xMin = Infinity, xMax = -Infinity;
+    let anyFront = false;
+    for (const p of pts) {
+      const ndc = p.clone().project(worldCamera);
+      if (ndc.z < 1.0 && ndc.z > -1.0) anyFront = true;
+      if (ndc.y < yMin) yMin = ndc.y;
+      if (ndc.y > yMax) yMax = ndc.y;
+      if (ndc.x < xMin) xMin = ndc.x;
+      if (ndc.x > xMax) xMax = ndc.x;
+    }
+    const pct = anyFront ? Math.max(0, Math.min(100, ((yMax - yMin) * 0.5) * 100)) : 0;
+    const inView = anyFront && xMax > -1.0 && xMin < 1.0 && yMax > -1.0 && yMin < 1.0;
+    const toPct = (ndcY: number) => +(((ndcY + 1) * 0.5) * 100).toFixed(1);
+    return {
+      pct: +pct.toFixed(1),
+      headPct: anyFront ? toPct(headNdcY) : 0,
+      waistPct: anyFront ? toPct(waistNdcY) : 0,
+      footPct: anyFront ? toPct(yMin) : 0,
+      inView,
+    };
+  }
+
   state() {
+    const ha = this.host.heroActor?.() ?? null;
+    const ba = this.host.bossActor?.() ?? null;
+    const heroBox = this.measureActorScreenPct(ha);
+    const bossBox = this.measureActorScreenPct(ba);
+    let heroBossDist = 0;
+    if (ha && ba) {
+      ha.root.updateMatrixWorld(true);
+      ba.root.updateMatrixWorld(true);
+      const hpW = new THREE.Vector3(), bpW = new THREE.Vector3();
+      ha.body.getWorldPosition(hpW);
+      ba.body.getWorldPosition(bpW);
+      heroBossDist = +Math.hypot(hpW.x - bpW.x, hpW.z - bpW.z).toFixed(2);
+    }
     return {
       introActive: this.introActive,
       introT: +this.introT.toFixed(2),
       shiftActive: this.shiftActive,
       shifted: this.shifted,
       shiftT: +this.shiftT.toFixed(2),
+      heroScreenPct: heroBox?.pct ?? 0,
+      heroHeadPct: heroBox?.headPct ?? 0,
+      heroWaistPct: heroBox?.waistPct ?? 0,
+      heroFootPct: heroBox?.footPct ?? 0,
+      heroInView: heroBox?.inView ?? false,
+      bossScreenPct: bossBox?.pct ?? 0,
+      heroBossDist,
+      qteMode: this.qteMode,
+      qte: this.qte ? {
+        active: this.qte.active,
+        ...this.qte.getResult(),
+        hud: this.qte.hudState(),
+      } : null,
       headPos: [
         +this.headGroup.position.x.toFixed(2),
         +this.headGroup.position.y.toFixed(2),
@@ -864,6 +1501,10 @@ export class MintSetpiece {
   }
 
   dispose() {
+    this.cineShot.stop();
+    this.qte?.dispose();
+    CINE_LENS.reset();
+    this.host.setHeroScriptPose?.(null);
     this.headSolid.on = false;
     for (const s of this.extraSolids) s.on = false;
     this.extraSolids = [];
