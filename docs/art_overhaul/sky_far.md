@@ -125,3 +125,34 @@
   - `TOPDOWN.jpg`（2828×824）：四关俯视战斗帧改前 / 改后对照，画面无变化、Draw Call 不增加。
 - 着色器与质量检查：`__dh.gfx().renderer.info.programs` 在高/低画质下均 `0` 编译失败，控制台 `0` 报错。
 - 自动化校验：`npm run typecheck` 通过，`tests/roomMaps.test.ts`、`tests/airwalls.test.ts`、`tests/roomShape.test.ts` 全部通过。
+
+---
+
+## 七、默认天空退回经典版与定稿场景豁免（Task 15 · `feat/art-skyfix`）
+
+### 根因与原则
+Task 6 将 `stage.ts` 全局替换为像素天空穹顶（`buildPixelSkyRig`），并在 `assemble.ts` / `hideout.ts` 中无条件挂载三层远景环（`attachFarHorizon`），导致开始画面、开场动画、序章和据点等用户已定稿场景出现蓝色方块云、台阶状像素日月和背景赭黄台阶块，首领场仰视天空也出现矩形云板与漂浮灰方块。
+
+本次改动确立以下永久规矩：
+1. **默认天空退回主线经典版（`skyStyle` 默认 `'classic'`）**：`stage.ts` 默认使用 `look/env.ts` 原版 `buildSky()`（平滑渐变 + 柔光日月圆盘 + 雾带），`asm/sky.ts` 恢复与 `origin/main` 逐项一致的 `skyTop / skyMid / skyHor / skyDisc / skyDiscCol`；像素穹顶仅在 `mood.skyStyle = { mode: 'pixel', ... }` 显式点名时才延迟创建并启用。`post.ts` 的低机位 `lowCamK` 与 `styleRig.ts` 的窄混色也仅在点名启用 `pixelSkyDome` 时生效。
+2. **全面移除矩形方块云与台阶状像素日月**：无论默认还是点名像素穹顶，彻底关闭 3D `voxelClouds` 方块云和 2D `cloudDeck` / `smokeCanopy` 矩形云条，日月统一使用经典柔光圆盘。
+3. **远景环（`farHorizon`）实行白名单/豁免制，以下已定稿场景永远不许挂远景环、永远不许换默认天**：
+   - 开始画面（`title-snow`）
+   - 开场动画寒山坞大院（`compound-snow`）
+   - 冷开场（`hs_forge`、`OPENING_SPEC` 雨夜听雨）
+   - 序章四间屋及黎明过场（雪夜残村 `pro-village`、荒村断桥 `pro_bridge` / `pro-bridge`、崔府外廊 `pro-outer`、崔府雪庭 `pro-boss`、`dawnView`）
+   - 据点断碑古窑全部时辰与天气（`hideoutScene`）
+   - 自带专属远景的首领场（`mint`、`hj_boss_temple`、`baimen`、`wl_flagship`、`cx_hall`、`nr1_boss_yard`、`nr2_boss_kiln`）
+   - 其余普通战斗房间保留 `farHorizon` 防低机位露底，同时移除 `farHorizon.ts` 漂浮在天上的 3D 烟柱方块（`farVoxelSmoke`）。
+4. **破庙首领间天上灰方块修复**：查明为 `elementFx.ts` 的 `SmokePlumeField` 用 `VoxelBoxBatch` 实心灰盒子绘制麦田烟柱；已改为复用 `title.ts` 中 `Blaze` 的 `smokePlumeMat` 像素烟柱画法（1 draw call、直立 Bayer 抖动像素烟团 + 底部火光映红），不动体积云、像素云片与火海。
+5. **开始画面火焰配色根因与修复**：查明系美术分支 `b2b979b9`（铸钱场铜水去洋红修复）在 `post.ts` 的 `aces(x)` 入口加入 `max(x, 0.0)` 后，不再发生主线版 `uSat=1.4` 将蓝通道压负再经未钳制 `aces` 负极点翻正成奶白的副效应，导致 `Blaze` 默认火焰变为高饱和亮黄橙色。保留 `aces(x)` 钳制以守住铸钱场铜水，在 `Blaze` 新增 `'title'` 配色并在开始画面启用，使火焰回到主线的奶白芯 + 暗红边。
+
+### 验收结果与守卫测试
+- 守卫测试：`tests/skyRestore.test.ts`（7/7 通过）锁定默认经典天、禁用方块云，以及开始画面 / 开场大院 / 冷开场 / 序章四屋 / 据点全时辰天气均不挂 `farHorizon`。
+- 自动化测试：`npm run typecheck` 通过；`tests/skyRestore.test.ts`（7/7）、`tests/title.test.ts`（5/5）、`tests/packedStage.test.ts`（3/3，预烘格式未变）、`tests/mobilePerf.test.ts`（12/12）、`tests/roomMaps.test.ts`（288/288）全过；`tests/act.test.ts` 27/28（唯一失败为基线已有的 `vigStage`）。
+- 验收截图（`%TEMP%\ub_art\skyfix\`）：
+  - `title_cmp.jpg`：开始画面主线 / 修前 / 修后三联（每格 1280 宽）；上半部分缩至 64×36 逐像素平均绝对差 **4.27**（去除右侧标题文字区 **4.84**，均满足 ≤ 6），左上夜空 RGB 误差 ≤ 0.1。
+  - `opening_cmp.jpg`：开场动画四镜 + 序章雪夜残村走入 + 崔府雪庭翻墙，主线 / 修后并排。
+  - `hideout_cmp.jpg`：据点主线 / 修后并排，天空、落日与地平线完全还原。
+  - `boss_sky.jpg`：七间首领场仰视天空修前 / 修后对照，矩形方块云、台阶状日月与破庙灰烟盒全部清零（注：铸钱场背景仍有其专属 `mint_vista.ts` 原本自带的斜向体素烟块，按规矩未改动场地代码）。
+  - `rooms_low.jpg`：南一（`crossroads`）、南三（`xp_ferry`）、北一（`nr1_post_road`）三间普通战斗房低机位北望修前 / 修后对照。

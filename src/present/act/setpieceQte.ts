@@ -1,0 +1,778 @@
+// Reusable Setpiece High-Speed QTE Chain ("高光桥段高速提示链")
+// Standalone, boss- and room-agnostic module: zero knowledge of Shi Lei, temple, or any specific arena.
+// Any boss setpiece passes a list of beats (timeline timestamp, real action button, window, callbacks);
+// this module owns:
+//   - slowing the shared setpiece/CineShot timeline clock to ~0.15x during each prompt window,
+//   - real-button input capture (tap OR hold-then-release 藏锋→破势, following player rebinds via Input),
+//   - wrong-key debounce (0.14s, shakes lit button without failing),
+//   - 0.06s hitstop + soft white flash + gamepad rumble on hit,
+//   - non-lethal chip damage callback on miss (no restart),
+//   - long-press skip (no damage, no reward),
+//   - crisp integer-pixel top-center diamond tally strip & fixed-radius gold countdown perimeter border
+//     drawn on UiLayer text scene (strictly ABOVE CineLens letterbox bars, ZERO text, ZERO shrinking ring).
+import * as THREE from 'three';
+import type { UiLayer } from '../ui3d/layer';
+import type { BtnName } from './input';
+import { hitstop } from '../engine/clock';
+import { GRADE } from '../look/post';
+import { audio } from '../../audio/audio';
+import { cue } from '../../audio/cues';
+import { preferences } from '../../platform/preferences';
+import { makeCanvas, markPersistentCanvas } from '../../platform/index';
+import { uiScale, uiSafeInsets } from './uiScale';
+import { paintPixelSkipRing } from './timeline';
+
+export type SetpieceQteKind = 'tap' | 'hold_release';
+export type SetpieceQteMode = null | 'auto' | 'miss';
+export type SetpieceBeatOutcome = 'pending' | 'hit' | 'miss';
+
+export interface SetpieceQteBtnState {
+  down: boolean;
+  pressed: boolean;
+  released: boolean;
+  held: number;
+}
+
+export interface SetpieceQteInputSnap {
+  b: Record<BtnName, SetpieceQteBtnState>;
+  move: { x: number; y: number };
+  skipHeld: boolean;
+}
+
+export interface SetpieceQteBeat {
+  id: string;
+  /** Shared setpiece timeline timestamp (seconds) when the beat triggers slowmo & opens the input window. */
+  at: number;
+  /** Optional earlier timestamp (for 'hold_release') when the button prompts holding (藏锋) before slowmo. */
+  prepAt?: number;
+  /** Which real action button ('attack' | 'dash' | 'jump' | 'special'). */
+  btn: BtnName;
+  /** 'tap' = press in window (default); 'hold_release' = hold to charge -> flash white at `at` -> release! */
+  kind?: SetpieceQteKind;
+  /** Accent hex color for the lit real button on this beat. */
+  color: number;
+  /** Real-time window duration in seconds (defaults to chain defaultWindow = 1.1s, or 1.6s on first encounter). */
+  window?: number;
+  /** Fired once when entering prep phase (if prepAt is defined). */
+  onPrep?: () => void;
+  /** Fired once when the beat opens its slowmo window. */
+  onEnter?: () => void;
+  /** Fired every frame during prep/active hold with hold progress 0..1 and whether release-now white flash is live. */
+  onHoldProgress?: (charge: number, readyToRelease: boolean) => void;
+  /** Fired once when the player hits the beat! Receives player's live move stick/WASD vector. */
+  onHit?: (move: { x: number; y: number }) => void;
+  /** Fired once when the window expires without hitting. */
+  onMiss?: () => void;
+}
+
+export interface SetpieceQteHudState {
+  active: boolean;
+  targetBtn: BtnName | null;
+  accentColor: number;
+  /** 1 -> 0 remaining fraction during active window; -1 during prep/idle (no countdown border). */
+  remainFrac: number;
+  /** True when the prompted button is in hold-to-charge mode (Beat 4). */
+  holdMode: boolean;
+  /** 0..1 bottom-to-top gold fill on the prompted button (藏锋). */
+  charge: number;
+  /** True when the button should flash pure white ("release now" / 破势). */
+  flashWhite: boolean;
+  /** Incremented whenever a wrong action key is pressed during a window (shakes lit button). */
+  wrongPulse: number;
+  /** Incremented whenever a beat is hit (kicks lit button). */
+  hitPulse: number;
+  /** >0 right after a miss so the hero's HP bar briefly flashes in and retracts. */
+  hpFlashT: number;
+  /** 0..1 long-press skip progress. */
+  skipFrac: number;
+}
+
+export interface SetpieceQteResult {
+  hits: number;
+  total: number;
+  skipped: boolean;
+  outcomes: SetpieceBeatOutcome[];
+}
+
+export interface SetpieceQteStartOpts {
+  /** Save preference key so first encounter widens window from 1.1s -> 1.6s. */
+  seenKey?: string;
+  /** Timeline clock speed during an open beat window (default 0.15). */
+  slowScale?: number;
+  /** Hitstop freeze duration in real seconds on a successful beat hit (default 0.06). */
+  hitstopDur?: number;
+  /** Default real-time window duration in seconds (default 1.1). */
+  defaultWindow?: number;
+  /** First-encounter real-time window duration in seconds (default 1.6). */
+  firstWindow?: number;
+  /** Real seconds of holding skip input required to skip the setpiece (default 0.72). */
+  skipHoldDur?: number;
+  /** Minimum timeline seconds before skip hold is accepted (default 0.45). */
+  skipAfter?: number;
+  /** Damage inflicted on miss (default 6; host ensures hero keeps >= 1 HP). */
+  missDamage?: number;
+  /** Gamepad / device vibration callback. */
+  onVibrate?: (level: 'light' | 'medium' | 'heavy') => void;
+  /** Called on miss so host applies non-lethal HP chip + flask hit animation. */
+  onMissDamage?: (dmg: number) => void;
+  /** Called once when chain finishes (natural completion or skip). */
+  onComplete?: (res: SetpieceQteResult) => void;
+}
+
+export interface SetpieceQteStepOut {
+  /** Scaled dt to advance the shared setpiece/CineShot timeline clock this frame. */
+  simDt: number;
+  /** True if long-press skip completed this frame. */
+  skipped: boolean;
+  /** Current audio/visual slowmo factor 0..1. */
+  slowK: number;
+}
+
+const ACTION_BTNS: readonly BtnName[] = ['attack', 'dash', 'jump', 'special'];
+const WRONG_DEBOUNCE = 0.14;
+const PREF_PREFIX = 'ub.sqte.';
+
+/** Crisp integer-pixel sculpted diamond tally notch (matches qte.ts Chain Parry visual language, zero text). */
+function drawPixDiamond(
+  g: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  fill: string,
+  rim: string,
+  hi?: string,
+  dark?: string,
+) {
+  cx = Math.round(cx);
+  cy = Math.round(cy);
+  r = Math.max(2, Math.round(r));
+  for (let dy = -r - 1; dy <= r + 1; dy++) {
+    const span = (r + 1) - Math.abs(dy);
+    g.fillStyle = '#0c070a';
+    g.fillRect(cx - span, cy + dy, span * 2 + 1, 1);
+  }
+  for (let dy = -r; dy <= r; dy++) {
+    const span = r - Math.abs(dy);
+    g.fillStyle = rim;
+    g.fillRect(cx - span, cy + dy, span * 2 + 1, 1);
+  }
+  for (let dy = -(r - 1); dy <= r - 1; dy++) {
+    const span = (r - 1) - Math.abs(dy);
+    g.fillStyle = hi && dy <= -Math.floor(r * 0.22) ? hi : (dark && dy >= Math.floor(r * 0.35) ? dark : fill);
+    g.fillRect(cx - span, cy + dy, span * 2 + 1, 1);
+  }
+  if (r >= 6 && hi) {
+    g.fillStyle = '#fffaf0';
+    g.fillRect(cx - 2, cy - Math.floor(r * 0.45), 2, 2);
+  }
+}
+
+/** Build ordered pixel points along an octagonal perimeter on a 64x64 grid starting at 12 o'clock clockwise. */
+function buildOctagonPerimeter(cx: number, cy: number, r: number): Array<[number, number]> {
+  const c = Math.round(r * 0.414); // regular octagon vertex offset: tan(pi/8) ≈ 0.414
+  const verts: Array<[number, number]> = [
+    [cx, cy - r],          // 12 o'clock start
+    [cx + c, cy - r],
+    [cx + r, cy - c],
+    [cx + r, cy + c],
+    [cx + c, cy + r],
+    [cx - c, cy + r],
+    [cx - r, cy + c],
+    [cx - r, cy - c],
+    [cx - c, cy - r],
+    [cx, cy - r],          // close loop
+  ];
+  const pts: Array<[number, number]> = [];
+  for (let s = 0; s < verts.length - 1; s++) {
+    const [x0, y0] = verts[s];
+    const [x1, y1] = verts[s + 1];
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let i = 0; i < steps; i++) {
+      const u = i / Math.max(1, steps);
+      pts.push([Math.round(x0 + (x1 - x0) * u), Math.round(y0 + (y1 - y0) * u)]);
+    }
+  }
+  return pts;
+}
+
+const OCT_PTS = buildOctagonPerimeter(32, 32, 27);
+
+interface PixPlane {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  tex: THREE.CanvasTexture;
+  mesh: THREE.Mesh;
+  w: number;
+  h: number;
+}
+
+export class SetpieceQteChain {
+  active = false;
+  debugMode: SetpieceQteMode = null;
+
+  private beats: SetpieceQteBeat[] = [];
+  private outcomes: SetpieceBeatOutcome[] = [];
+  private opts: Required<Omit<SetpieceQteStartOpts, 'seenKey' | 'onVibrate' | 'onMissDamage' | 'onComplete'>> & Pick<SetpieceQteStartOpts, 'seenKey' | 'onVibrate' | 'onMissDamage' | 'onComplete'> = {
+    slowScale: 0.15,
+    hitstopDur: 0.06,
+    defaultWindow: 1.1,
+    firstWindow: 1.6,
+    skipHoldDur: 0.72,
+    skipAfter: 0.45,
+    missDamage: 6,
+  };
+  private isFirstEncounter = false;
+  private idx = 0;
+  private stage: 'idle' | 'prep' | 'active' = 'idle';
+  private winElapsed = 0;
+  private winDur = 1.1;
+  private hitstopLeft = 0;
+  private slowK = 0;
+  private wrongCd = 0;
+  private wrongPulse = 0;
+  private hitPulse = 0;
+  private hpFlashT = 0;
+  private skipHoldT = 0;
+
+  // Hold-release (Beat 4) tracking
+  private charge = 0;
+  private holdEngaged = false;
+  private readyToRelease = false;
+  /** Prevents a button still held down from the previous beat (e.g. Beat 3 Attack) from counting as Beat 4's fresh hold. */
+  private mustRelease: Partial<Record<BtnName, boolean>> = {};
+  private preHeld: Partial<Record<BtnName, boolean>> = {};
+
+  // Crisp integer-pixel overlay planes on L.text.scene (drawn ABOVE CineLens letterbox bars!)
+  private diamondPlane: PixPlane | null = null;
+  private diamondKey = '';
+  private timerPlane: PixPlane | null = null;
+  private timerKey = '';
+  private skipMesh: THREE.Mesh | null = null;
+  private skipCanvas: HTMLCanvasElement | null = null;
+  private skipTex: THREE.CanvasTexture | null = null;
+  private skipStep = -1;
+
+  constructor(private L: UiLayer) {}
+
+  setDebugMode(mode: SetpieceQteMode) {
+    this.debugMode = mode;
+  }
+
+  start(beats: SetpieceQteBeat[], opts: SetpieceQteStartOpts = {}) {
+    this.beats = beats;
+    this.outcomes = beats.map(() => 'pending');
+    this.opts = {
+      seenKey: opts.seenKey,
+      slowScale: opts.slowScale ?? 0.15,
+      hitstopDur: opts.hitstopDur ?? 0.06,
+      defaultWindow: opts.defaultWindow ?? 1.1,
+      firstWindow: opts.firstWindow ?? 1.6,
+      skipHoldDur: opts.skipHoldDur ?? 0.72,
+      skipAfter: opts.skipAfter ?? 0.45,
+      missDamage: opts.missDamage ?? 6,
+      onVibrate: opts.onVibrate,
+      onMissDamage: opts.onMissDamage,
+      onComplete: opts.onComplete,
+    };
+    this.isFirstEncounter = opts.seenKey ? preferences.get(PREF_PREFIX + opts.seenKey) !== '1' : false;
+    this.active = beats.length > 0;
+    this.idx = 0;
+    this.stage = 'idle';
+    this.winElapsed = 0;
+    this.winDur = this.isFirstEncounter ? this.opts.firstWindow : this.opts.defaultWindow;
+    this.hitstopLeft = 0;
+    this.slowK = 0;
+    this.wrongCd = 0;
+    this.wrongPulse = 0;
+    this.hitPulse = 0;
+    this.hpFlashT = 0;
+    this.skipHoldT = 0;
+    this.charge = 0;
+    this.holdEngaged = false;
+    this.readyToRelease = false;
+    this.mustRelease = {};
+    this.preHeld = {};
+    this.diamondKey = '';
+    this.timerKey = '';
+    this.skipStep = -1;
+    audio.slowBand(0);
+    audio.setSetpieceSlowRate(1);
+  }
+
+  /** Stop cleanly (room exit / dispose) without awarding or damaging. */
+  stop() {
+    this.active = false;
+    this.stage = 'idle';
+    this.slowK = 0;
+    this.hitstopLeft = 0;
+    this.hpFlashT = 0;
+    this.skipHoldT = 0;
+    audio.slowBand(0);
+    audio.setSetpieceSlowRate(1);
+    audio.hum(0);
+    this.hideOverlays();
+  }
+
+  /** Finish the chain naturally at the end of the setpiece (fires onComplete once & marks first-encounter seen). */
+  finish(skipped = false): SetpieceQteResult {
+    const res: SetpieceQteResult = {
+      hits: this.outcomes.filter(o => o === 'hit').length,
+      total: this.outcomes.length,
+      skipped,
+      outcomes: this.outcomes.slice(),
+    };
+    if (!skipped && this.opts.seenKey && this.outcomes.length > 0) {
+      preferences.set(PREF_PREFIX + this.opts.seenKey, '1');
+    }
+    const cb = this.opts.onComplete;
+    this.opts.onComplete = undefined;
+    this.stop();
+    cb?.(res);
+    return res;
+  }
+
+  getResult(): SetpieceQteResult {
+    return {
+      hits: this.outcomes.filter(o => o === 'hit').length,
+      total: this.outcomes.length,
+      skipped: false,
+      outcomes: this.outcomes.slice(),
+    };
+  }
+
+  /** Expose HUD spotlight state for ActHud & IronBtn. */
+  hudState(): SetpieceQteHudState {
+    const beat = this.idx < this.beats.length ? this.beats[this.idx] : null;
+    const prompted = this.active && beat && (this.stage === 'prep' || this.stage === 'active');
+    return {
+      active: this.active,
+      targetBtn: prompted ? beat.btn : null,
+      accentColor: prompted ? beat.color : 0xffe070,
+      remainFrac: this.active && this.stage === 'active' ? Math.max(0, 1 - this.winElapsed / Math.max(0.05, this.winDur)) : -1,
+      holdMode: !!prompted && (beat.kind ?? 'tap') === 'hold_release',
+      charge: prompted ? this.charge : 0,
+      flashWhite: !!prompted && this.stage === 'active' && (beat.kind ?? 'tap') === 'hold_release' && this.readyToRelease,
+      wrongPulse: this.wrongPulse,
+      hitPulse: this.hitPulse,
+      hpFlashT: this.hpFlashT,
+      skipFrac: this.active ? Math.min(1, this.skipHoldT / Math.max(0.1, this.opts.skipHoldDur)) : 0,
+    };
+  }
+
+  /** Advance QTE chain on real time & compute scaled dt for the shared setpiece/CineShot timeline! */
+  step(realDt: number, timelineT: number, snap: SetpieceQteInputSnap): SetpieceQteStepOut {
+    const rdt = Math.min(0.05, Math.max(0, realDt));
+    if (this.hpFlashT > 0) this.hpFlashT = Math.max(0, this.hpFlashT - rdt);
+    if (!this.active) return { simDt: rdt, skipped: false, slowK: 0 };
+
+    // 1. Long-press skip (no damage, no rewards)
+    if (snap.skipHeld && timelineT >= this.opts.skipAfter) {
+      this.skipHoldT += rdt;
+      if (this.skipHoldT >= this.opts.skipHoldDur) {
+        this.finish(true);
+        return { simDt: 0, skipped: true, slowK: 0 };
+      }
+    } else {
+      this.skipHoldT = Math.max(0, this.skipHoldT - rdt * 3.0);
+    }
+
+    // 2. Release-gate bookkeeping: clear mustRelease once the player actually lifts the previous beat's button;
+    //    track fresh pre-holds (e.g. holding Attack before 8.0s after releasing Beat 3 Attack).
+    for (const n of ACTION_BTNS) {
+      const bs = snap.b[n];
+      if (this.mustRelease[n]) {
+        if (!bs.down) this.mustRelease[n] = false;
+      } else if (bs.down) {
+        this.preHeld[n] = true;
+      } else {
+        this.preHeld[n] = false;
+      }
+    }
+
+    if (this.wrongCd > 0) this.wrongCd = Math.max(0, this.wrongCd - rdt);
+
+    // 3. Post-hit crisp 0.06s hitstop freeze (shared clock holds at 0!)
+    if (this.hitstopLeft > 0) {
+      this.hitstopLeft = Math.max(0, this.hitstopLeft - rdt);
+      this.slowK = 0;
+      audio.slowBand(0);
+      audio.setSetpieceSlowRate(1);
+      return { simDt: 0, skipped: false, slowK: 0 };
+    }
+
+    const beat = this.idx < this.beats.length ? this.beats[this.idx] : null;
+    if (!beat) {
+      this.slowK = Math.max(0, this.slowK - rdt * 12);
+      audio.slowBand(this.slowK);
+      audio.setSetpieceSlowRate(1 - 0.5 * this.slowK);
+      return { simDt: rdt, skipped: false, slowK: this.slowK };
+    }
+
+    const kind: SetpieceQteKind = beat.kind ?? 'tap';
+    const isAuto = this.debugMode === 'auto';
+    const isMiss = this.debugMode === 'miss';
+
+    // 4. Enter prep stage (for 'hold_release' Beat 4 at prepAt = 8.0s)
+    if (this.stage === 'idle' && beat.prepAt != null && timelineT >= beat.prepAt && timelineT < beat.at) {
+      this.stage = 'prep';
+      this.charge = 0;
+      this.holdEngaged = false;
+      this.readyToRelease = false;
+      beat.onPrep?.();
+    }
+
+    // 5. Update prep stage (full speed 1.0x, player can start holding early to charge 藏锋!)
+    if (this.stage === 'prep') {
+      const bs = snap.b[beat.btn];
+      const canHold = !this.mustRelease[beat.btn];
+      const holding = isAuto || (!isMiss && canHold && (bs.down || !!this.preHeld[beat.btn]));
+      if (holding) {
+        this.holdEngaged = true;
+        this.charge = Math.min(1, this.charge + rdt / 0.28);
+      } else {
+        // Released early before slowmo window -> drops charge cleanly, player can re-hold inside the window!
+        this.holdEngaged = false;
+        this.charge = Math.max(0, this.charge - rdt * 3.5);
+      }
+      beat.onHoldProgress?.(this.charge, false);
+    }
+
+    // 6. Enter active slowmo window when timeline reaches beat.at!
+    if (this.stage !== 'active' && timelineT >= beat.at) {
+      const wasPrep = this.stage === 'prep';
+      this.stage = 'active';
+      this.winElapsed = 0;
+      this.winDur = beat.window ?? (this.isFirstEncounter ? this.opts.firstWindow : this.opts.defaultWindow);
+      if (!wasPrep) {
+        this.charge = 0;
+        this.holdEngaged = false;
+        this.readyToRelease = false;
+      }
+      if (kind === 'hold_release') {
+        const bs = snap.b[beat.btn];
+        const canHold = !this.mustRelease[beat.btn];
+        if (isAuto || (!isMiss && canHold && (this.holdEngaged || bs.down || !!this.preHeld[beat.btn]))) {
+          this.holdEngaged = true;
+          this.charge = Math.max(this.charge, 0.72);
+          this.readyToRelease = true;
+        }
+      }
+      beat.onEnter?.();
+    }
+
+    // 7. Process active slowmo window
+    if (this.stage === 'active') {
+      this.winElapsed += rdt;
+      this.slowK = Math.min(1, this.slowK + rdt * 16);
+      audio.slowBand(this.slowK);
+      audio.setSetpieceSlowRate(1 - 0.5 * this.slowK);
+
+      const bs = snap.b[beat.btn];
+      let hitNow = false;
+      let moveVec = { x: snap.move.x, y: snap.move.y };
+
+      if (kind === 'tap') {
+        if (isAuto) {
+          if (this.winElapsed >= 0.28) {
+            hitNow = true;
+            moveVec = { x: 1, y: 0 };
+          }
+        } else if (!isMiss) {
+          if (bs.pressed) {
+            hitNow = true;
+          } else if (this.wrongCd <= 0) {
+            const wrong = ACTION_BTNS.some(n => n !== beat.btn && snap.b[n].pressed);
+            if (wrong) {
+              this.wrongCd = WRONG_DEBOUNCE;
+              this.wrongPulse++;
+              cue('deny', 0.45);
+            }
+          }
+        }
+      } else {
+        // 'hold_release': hold to charge (藏锋) -> button flashes white -> release to 破势!
+        if (isAuto) {
+          this.holdEngaged = true;
+          this.charge = 1;
+          this.readyToRelease = true;
+          beat.onHoldProgress?.(1, true);
+          if (this.winElapsed >= 0.30) hitNow = true;
+        } else if (!isMiss) {
+          const canHold = !this.mustRelease[beat.btn];
+          if (this.readyToRelease) {
+            this.charge = 1;
+            beat.onHoldProgress?.(1, true);
+            if (bs.released || !bs.down) {
+              hitNow = true;
+            }
+          } else if (canHold && bs.down) {
+            this.holdEngaged = true;
+            this.charge = Math.min(1, this.charge + rdt / 0.16);
+            if (this.charge >= 0.92) {
+              this.charge = 1;
+              this.readyToRelease = true;
+            }
+            beat.onHoldProgress?.(this.charge, this.readyToRelease);
+          } else {
+            this.holdEngaged = false;
+            this.charge = Math.max(0, this.charge - rdt * 4.0);
+            beat.onHoldProgress?.(this.charge, false);
+            if (this.wrongCd <= 0) {
+              const wrong = ACTION_BTNS.some(n => n !== beat.btn && snap.b[n].pressed);
+              if (wrong) {
+                this.wrongCd = WRONG_DEBOUNCE;
+                this.wrongPulse++;
+                cue('deny', 0.45);
+              }
+            }
+          }
+        } else {
+          // debug 'miss': show button white flash/hold cue without triggering hit
+          this.charge = Math.min(1, this.charge + rdt * 1.4);
+          this.readyToRelease = this.winElapsed >= 0.25;
+          beat.onHoldProgress?.(this.charge, this.readyToRelease);
+        }
+      }
+
+      if (hitNow) {
+        this.outcomes[this.idx] = 'hit';
+        this.hitPulse++;
+        // If player is still holding this button on hit (e.g. Beat 3 Attack), require release before Beat 4 Attack counts!
+        if (bs.down) this.mustRelease[beat.btn] = true;
+        this.preHeld[beat.btn] = false;
+        this.idx++;
+        this.stage = 'idle';
+        this.charge = 0;
+        this.holdEngaged = false;
+        this.readyToRelease = false;
+        this.slowK = 0;
+        audio.slowBand(0);
+        audio.setSetpieceSlowRate(1);
+        this.hitstopLeft = this.opts.hitstopDur;
+        hitstop(this.opts.hitstopDur);
+        const isClimax = kind === 'hold_release';
+        GRADE.flashCol.setHex(isClimax ? 0xfff8e4 : 0xf4f8ff);
+        GRADE.flash = Math.max(GRADE.flash, isClimax ? 0.42 : 0.26);
+        this.opts.onVibrate?.(isClimax ? 'heavy' : 'medium');
+        beat.onHit?.(moveVec);
+        // Immediate 0.06s hitstop starts this frame -> return 0 simDt now, then resume 1.0x!
+        return { simDt: 0, skipped: false, slowK: 0 };
+      }
+
+      if (this.winElapsed >= this.winDur) {
+        this.outcomes[this.idx] = 'miss';
+        this.idx++;
+        this.stage = 'idle';
+        this.charge = 0;
+        this.holdEngaged = false;
+        this.readyToRelease = false;
+        this.slowK = 0;
+        audio.slowBand(0);
+        audio.setSetpieceSlowRate(1);
+        this.hpFlashT = 1.55;
+        this.opts.onVibrate?.('light');
+        this.opts.onMissDamage?.(this.opts.missDamage);
+        beat.onMiss?.();
+        return { simDt: rdt, skipped: false, slowK: 0 };
+      }
+
+      return { simDt: rdt * this.opts.slowScale, skipped: false, slowK: this.slowK };
+    }
+
+    this.slowK = Math.max(0, this.slowK - rdt * 14);
+    audio.slowBand(this.slowK);
+    audio.setSetpieceSlowRate(1 - 0.5 * this.slowK);
+    return { simDt: rdt, skipped: false, slowK: this.slowK };
+  }
+
+  // ------------------------------------------------------------------ Crisp Integer-Pixel Overlays (ABOVE CineLens Letterbox!)
+  private ensurePlane(cur: PixPlane | null, w: number, h: number, renderOrder: number): PixPlane {
+    if (cur && cur.w === w && cur.h === h) return cur;
+    if (cur) {
+      cur.mesh.parent?.remove(cur.mesh);
+      cur.mesh.geometry.dispose();
+      cur.tex.dispose();
+      (cur.mesh.material as THREE.Material).dispose();
+    }
+    const canvas = markPersistentCanvas(makeCanvas(w, h) as HTMLCanvasElement);
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    mesh.renderOrder = renderOrder;
+    mesh.visible = false;
+    this.L.text.scene.add(mesh);
+    return { canvas, ctx, tex, mesh, w, h };
+  }
+
+  private placePlane(p: PixPlane, cx: number, cy: number, cssW: number, cssH: number) {
+    const dpr = this.L.dpr || 1;
+    p.mesh.scale.set(cssW, cssH, 1);
+    p.mesh.position.set(Math.round(cx * dpr) / dpr, -Math.round(cy * dpr) / dpr, 0);
+    p.mesh.visible = true;
+  }
+
+  private hideOverlays() {
+    if (this.diamondPlane) this.diamondPlane.mesh.visible = false;
+    if (this.timerPlane) this.timerPlane.mesh.visible = false;
+    if (this.skipMesh) this.skipMesh.visible = false;
+  }
+
+  /** Paint and place the top-center 4-diamond tally strip, the lit button's gold countdown border, and the skip ring.
+   *  Must be called AFTER ActHud.update() so button anchors (x, y, size) are up to date! */
+  renderOverlay(btnAnchors: Record<BtnName, { x: number; y: number; size: number }>) {
+    if (!this.active) {
+      this.hideOverlays();
+      return;
+    }
+    const L = this.L;
+    const safe = uiSafeInsets(L.w, L.h);
+    const k = uiScale(L.w, L.h, 0.72, 2.4);
+
+    // 1. Top-center row of sculpted pixel diamonds (drawn strictly ABOVE top cinema letterbox bar, ZERO text!)
+    const n = this.outcomes.length;
+    if (n > 0) {
+      const W = Math.max(120, n * 30 + 24);
+      const H = 28;
+      const dp = this.diamondPlane = this.ensurePlane(this.diamondPlane, W, H, 62);
+      const curIdx = this.stage === 'prep' || this.stage === 'active' ? this.idx : -1;
+      const hot = this.stage === 'active';
+      const key = `${n}|${curIdx}|${hot ? 1 : 0}|${this.outcomes.join(',')}`;
+      if (key !== this.diamondKey || !dp.mesh.visible) {
+        this.diamondKey = key;
+        const g = dp.ctx;
+        g.clearRect(0, 0, W, H);
+        const gap = 26;
+        const startX = W * 0.5 - ((n - 1) * gap) * 0.5;
+        const cy = Math.round(H * 0.5);
+        for (let i = 0; i < n; i++) {
+          const nx = Math.round(startX + i * gap);
+          const st = this.outcomes[i];
+          if (st === 'hit') {
+            // Hit: gleaming forged gold
+            drawPixDiamond(g, nx, cy, 8, '#e8b63e', '#fff6c4', '#ffffff', '#946218');
+          } else if (st === 'miss') {
+            // Missed: dark dull iron
+            drawPixDiamond(g, nx, cy, 7, '#2d272c', '#5e5258', '#443a40', '#161216');
+          } else if (i === curIdx) {
+            // Current beat: bright white-gold (slightly larger when active)
+            drawPixDiamond(g, nx, cy, hot ? 9 : 8, '#fff2c2', '#ffffff', '#ffffff', '#d8b256');
+          } else {
+            // Upcoming pending: quiet dark slate-iron
+            drawPixDiamond(g, nx, cy, 7, '#1f2330', '#5a6278', '#333a4e', '#10121a');
+          }
+        }
+        dp.tex.needsUpdate = true;
+      }
+      const scale = Math.max(1.0, k * 1.15);
+      // Sit squarely inside the top 7.5% cinema black bar (visually framed ON TOP of the letterbox!)
+      const topBarH = L.h * 0.075;
+      const topY = Math.max(safe.top + 16, Math.round(topBarH * 0.52));
+      this.placePlane(dp, L.w * 0.5, topY, Math.round(W * scale), Math.round(H * scale));
+    }
+
+    // 2. Fixed-radius gold countdown border wrapping the lit real button (shows remaining window time, NEVER shrinks!)
+    const st = this.hudState();
+    if (st.targetBtn && st.remainFrac >= 0) {
+      const anchor = btnAnchors[st.targetBtn];
+      const tp = this.timerPlane = this.ensurePlane(this.timerPlane, 64, 64, 63);
+      const steps = Math.max(0, Math.min(OCT_PTS.length, Math.round(st.remainFrac * OCT_PTS.length)));
+      const tKey = `${steps}|${st.flashWhite ? 1 : 0}`;
+      if (tKey !== this.timerKey || !tp.mesh.visible) {
+        this.timerKey = tKey;
+        const g = tp.ctx;
+        g.clearRect(0, 0, 64, 64);
+        // Subtle dark iron perimeter backing track
+        g.fillStyle = 'rgba(12, 8, 12, 0.72)';
+        for (let i = 0; i < OCT_PTS.length; i++) {
+          const [px, py] = OCT_PTS[i];
+          g.fillRect(px - 2, py - 2, 5, 5);
+        }
+        g.fillStyle = '#362e36';
+        for (let i = 0; i < OCT_PTS.length; i++) {
+          const [px, py] = OCT_PTS[i];
+          g.fillRect(px - 1, py - 1, 3, 3);
+        }
+        // Remaining gold perimeter arc (clockwise from 12 o'clock; pure white flash when Beat 4 is ready to release!)
+        const mainCol = st.flashWhite ? '#ffffff' : '#ffe078';
+        const tipCol = '#ffffff';
+        const bodyCol = st.flashWhite ? '#fff8d8' : '#e8b038';
+        for (let i = 0; i < steps; i++) {
+          const [px, py] = OCT_PTS[i];
+          const isHead = i >= steps - 4;
+          g.fillStyle = isHead ? tipCol : (i % 2 === 0 ? mainCol : bodyCol);
+          g.fillRect(px - 1, py - 1, 3, 3);
+        }
+        tp.tex.needsUpdate = true;
+      }
+      // Fixed diameter hugging the button's outer rim (1.30x button size so the octagonal gold border frames the armor plates crisply!)
+      const sz = Math.round(anchor.size * 1.32);
+      this.placePlane(tp, anchor.x, anchor.y, sz, sz);
+    } else if (this.timerPlane) {
+      this.timerPlane.mesh.visible = false;
+    }
+
+    // 3. Long-press pixel skip square ring (top-right corner, only shown while player holds skip!)
+    const skipStep = st.skipFrac > 0.03 ? Math.max(1, Math.min(16, Math.ceil(st.skipFrac * 16))) : 0;
+    if (skipStep > 0) {
+      if (!this.skipMesh) {
+        this.skipCanvas = markPersistentCanvas(makeCanvas(16, 16) as HTMLCanvasElement);
+        this.skipCanvas.width = 16;
+        this.skipCanvas.height = 16;
+        this.skipTex = new THREE.CanvasTexture(this.skipCanvas);
+        this.skipTex.magFilter = this.skipTex.minFilter = THREE.NearestFilter;
+        this.skipTex.generateMipmaps = false;
+        this.skipTex.colorSpace = THREE.SRGBColorSpace;
+        this.skipMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(1, 1),
+          new THREE.MeshBasicMaterial({ map: this.skipTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }),
+        );
+        this.skipMesh.renderOrder = 64;
+        this.L.text.scene.add(this.skipMesh);
+      }
+      if (skipStep !== this.skipStep && this.skipCanvas && this.skipTex) {
+        this.skipStep = skipStep;
+        paintPixelSkipRing(this.skipCanvas, skipStep);
+        this.skipTex.needsUpdate = true;
+      }
+      const sz = Math.round(32 * Math.max(0.9, k));
+      const rx = L.w - safe.right - sz * 0.5 - 18;
+      const ry = Math.max(safe.top + sz * 0.5 + 8, Math.round(L.h * 0.038));
+      const dpr = L.dpr || 1;
+      this.skipMesh.scale.set(sz, sz, 1);
+      this.skipMesh.position.set(Math.round(rx * dpr) / dpr, -Math.round(ry * dpr) / dpr, 0);
+      this.skipMesh.visible = true;
+    } else if (this.skipMesh) {
+      this.skipMesh.visible = false;
+      this.skipStep = -1;
+    }
+  }
+
+  dispose() {
+    this.stop();
+    for (const p of [this.diamondPlane, this.timerPlane]) {
+      if (!p) continue;
+      p.mesh.parent?.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.tex.dispose();
+      (p.mesh.material as THREE.Material).dispose();
+    }
+    this.diamondPlane = null;
+    this.timerPlane = null;
+    if (this.skipMesh) {
+      this.skipMesh.parent?.remove(this.skipMesh);
+      this.skipMesh.geometry.dispose();
+      this.skipTex?.dispose();
+      (this.skipMesh.material as THREE.Material).dispose();
+      this.skipMesh = null;
+      this.skipTex = null;
+      this.skipCanvas = null;
+    }
+  }
+}

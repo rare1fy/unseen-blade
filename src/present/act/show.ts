@@ -1,5 +1,6 @@
 import { SEE_HOLES } from '../look/voxkit';
 import { setActorOcc, setPropOcc } from '../look/occlude';
+import { CINE_LENS } from '../look/cineLens';
 import { batchActor } from '../engine/rigidBatch';
 import { OPT } from '../engine/perfOpts';
 import { ContactBatch } from '../engine/contactBatch';
@@ -140,7 +141,7 @@ import { RoomPieces, WHEEL_HITS } from './puzzles';
 import type { Layout, Spec, Report } from '../asm/types';
 import { wipeTransit, WIPE } from '../scenes/transWipe';
 import type { RouteOpt } from '../../core/v2/ronin/chapter';
-import { cue, type Cue } from '../../audio/cues';
+import { cue, cueLog, setpieceAudioLog, type Cue } from '../../audio/cues';
 import { CAM } from '../engine/gfx';
 import { GRADE } from '../look/post';
 import { camSouthLimit, southFloorEdge, CAM_SOUTH } from './camBounds';
@@ -168,6 +169,8 @@ import { HeardOpening, heardOpeningOn, HEARD_AHEAD, HEARD_PROPS, setHeardOpening
 import { GiantHandSequence, GiantHandRig, giantHandOn, setGiantHand } from './giantHand';
 import { MintSetpiece } from './mintSetpiece';
 import { TempleSetpiece } from './templeSetpiece';
+import type { SetpieceQteInputSnap, SetpieceQteMode } from './setpieceQte';
+import { isLightningOwningGrade, getActiveLightning, AdvancingFireFront, BuoyantSparks, SmokePlumeField } from './elementFx';
 import { BaimenSetpiece } from './baimenSetpiece';
 import { FlagshipSetpiece } from './flagshipSetpiece';
 import { flagshipLayout } from '../asm/wulin/wl_flagship_vista';
@@ -181,7 +184,7 @@ import { Duel, type DuelHost } from './qte';
 // (11-18: 断云, 牵红, 踏顶 too; 掠地 not — like 二段跳 it is on whenever she is in the air, so it would slow every jump)
 const TEACH = ['hs_cloud', 'th_whirl', 'th_kick', 'th_meteor', 'fr_fan', 'fr_chase'];
 const bladeHit = (kind: string) => isBladeHit(kind);
-import { interruptFoe, POISE_BREAK_MUL } from './enemy';
+import { interruptFoe, POISE_BREAK_MUL, POISE_BREAK_DUR, setFoeState } from './enemy';
 import { ROLE_AI } from './foes/roles';
 import { unfade } from './foes/fade';
 // 11-18: the later regions' foe models (bestiary ROSTER) — a glob, so a region's model file is picked up the moment it exists
@@ -333,21 +336,21 @@ interface Room { fixtures?: Fixtures; spec: Spec; big: boolean; layout: Layout; 
 const WAKE_MAT: [number, number] = [6.42, -6.2];   // (her neck on the headrest at the wall end, her heels short of the folded quilt)
 const PRO_ROOM = { locale: 'hj_village', waves: [['hj_mob', 'hj_blade', 'hj_archer'], ['hj_blade', 'hj_mob', 'hj_archer']] as EKind[][],
   // act-169: deterministic canonical village architecture (axis street + village elder tree, mirror: false, fixed seed 107) — zero random building/gate shifts!
-  spec: { layout: 'axis', mirror: false, landmark: 'huaishu', season: 'winter', weather: 'snow', time: 'night', seed: 107 } as Partial<Spec> };
+  spec: { layout: 'axis', mirror: false, landmark: 'huaishu', season: 'winter', weather: 'snow', time: 'night', seed: 107, noFarHorizon: true } as Partial<Spec> };
 // act-218 / act-219: Prologue Room 2 (pro_bridge · 荒村断桥哨卡) — Fake Fork #1 (blood vs poise Boon) leads to the broken-bridge + Heavy Slam Plate courtyard!
 const PRO_BRIDGE_WAVES: EKind[][] = [['hj_mob', 'hj_blade*', 'hj_archer']];
-const PRO_BRIDGE_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 199 };
+const PRO_BRIDGE_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 199, noFarHorizon: true };
 const PRO_BRIDGE_A: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'blood' }, waves: PRO_BRIDGE_WAVES };
 const PRO_BRIDGE_B: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'poise' }, waves: PRO_BRIDGE_WAVES };
 // act-219: Prologue Room 3 (崔府外廊 · 15s quick guard skirmish) — Fake Fork #2 (凌空连招 vs 游身破势) pays off IMMEDIATELY upon clearing this room, then opens Door #3 to Cui Xuan!
 const PRO_OUTER_WAVES: EKind[][] = [['cx_guard', 'hj_mob', 'hj_archer']];
-const PRO_OUTER_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 205 };
+const PRO_OUTER_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 205, noFarHorizon: true };
 const PRO_OUTER_A: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
 const PRO_OUTER_B: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
 // Prologue Room 4 (崔府雪庭 · 崔玄): reached through Door #3 with 2 Boons + 1 3D Dojo Manual already in hand!
 const PRO_BOSS: RoomPlan = { type: 'boss', locale: 'cx_court', reward: null, waves: [['cx_boss']] };
 // act-169: deterministic canonical Cui Manor snowy forecourt architecture — west vault wall, north hall & lanterns stay 100% consistent!
-const PRO_BOSS_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 209 };
+const PRO_BOSS_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 209, noFarHorizon: true };
 export const PRO_ROOM_IN: RoomIn = {
   isYard: false, room: 0, recent: [], locale: PRO_ROOM.locale,
   plan: { type: 'fight', locale: PRO_ROOM.locale, reward: null, waves: PRO_ROOM.waves },
@@ -371,7 +374,7 @@ export const PRO_BOSS_IN: RoomIn = {
 const BOSS_ORDER: EKind[] = ['hj_boss', 'ly_boss', 'xp_boss', 'wl_boss', 'cx_boss'];
 /** act-37 the cold open's place: 寒山坞 on that snowy night (its own layout and light) */
 const COLD_ROOM: RoomIn = { isYard: false, room: 0, recent: [], locale: 'hs_forge', plan: null, nextRooms: [], forceSpec: null, noArena: true,
-  viewSpec: { locale: 'hs_forge', layout: 'hs_valley', mirror: false, landmark: null, season: 'winter', time: 'night', weather: 'snow', seed: 7, exits: [] } };
+  viewSpec: { locale: 'hs_forge', layout: 'hs_valley', mirror: false, landmark: null, season: 'winter', time: 'night', weather: 'snow', seed: 7, exits: [], noFarHorizon: true } };
 /** pick the spec, lay out the floor and the arena, assemble and build the place — touching nothing live except the stage size
  *  (setStage, which the caller sets again) */
 function prepRoom(o: RoomIn): Room { return finishBuild(prepRoomSteps(o)); }
@@ -486,6 +489,7 @@ export function roomDefinition(o: RoomIn) {
   const arena = big && !o.noArena ? arenaPlan(layout, (spec.exits ?? []) as ExitId[], propSeed, spec.locale, calm || isEvent ? 'calm' : ptype === 'boss' ? 'boss' : 'fight', shape) : null;
   if (arena && o.openFront) arena.openFront = true;
   spec.arena = arena ?? undefined;
+  if (o.pack?.startsWith('pro-') || o.viewSpec?.locale === 'hs_forge') spec.noFarHorizon = true;
   if (isYard) return { spec, big, layout, arena, report: null, k, def: hideoutScene(ya) };
   const { def, report } = assemble(spec, REGISTRY);
   def.report = report;
@@ -670,6 +674,12 @@ export class ActShow {
   private giantHandCam: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
   private mintSetpiece: MintSetpiece | null = null;
   private templeSetpiece: TempleSetpiece | null = null;
+  private templeQteMode: SetpieceQteMode = null;
+  private pendingTemplePoiseBreak = false;
+  private setpieceSkipPtrId: number | null = null;
+  private setpieceSkipKey = false;
+  private padSetpieceSkip = false;
+  private demoFireRig: { front: AdvancingFireFront; sparks: BuoyantSparks; smoke: SmokePlumeField; acc: number } | null = null;
   private baimenSetpiece: BaimenSetpiece | null = null;
   private flagshipSetpiece: FlagshipSetpiece | null = null;
   private cxHallSetpiece: CxHallSetpiece | null = null;
@@ -694,7 +704,7 @@ export class ActShow {
   /** the dawn's view of the snowy village (prologueFall builds the same) */
   private dawnView(): Partial<Spec> {
     const sp = this.proSpec0 ?? this.spec;
-    return { locale: PRO_ROOM.locale, season: 'winter', time: 'dawn', weather: 'clear', layout: sp?.layout ?? 'axis', mirror: sp?.mirror ?? false, seed: sp?.seed ?? 5, exits: [] };
+    return { locale: PRO_ROOM.locale, season: 'winter', time: 'dawn', weather: 'clear', layout: sp?.layout ?? 'axis', mirror: sp?.mirror ?? false, seed: sp?.seed ?? 5, exits: [], noFarHorizon: true };
   }
   private queuePro(tag: ProJob['tag']) {
     this.dropPro();
@@ -3133,33 +3143,51 @@ export class ActShow {
       sh.position.set(startPos.x, 0.025, startPos.z);
       introShots = fengFieldIntroShots(this.cineHost, actor, anvilPos, startPos, stopPos);
     } else if (which === 'huanyue') {
-      // act-253: Perch squarely atop the real solid NORTH brick wall coping (3.71m), strictly clear of any north gate doorway!
-      const northGates = (this.arena?.gates ?? []).filter(g => g.along === 'x' && Math.abs(g.z - PLAY.z0) < 1.0);
-      const clearOfNorthGate = (x: number) => !northGates.some(g => Math.abs(x - g.x) < g.w * 0.5 + 1.85);
-      let wallX = Math.max(PLAY.x0 + 3.4, Math.min(PLAY.x1 - 3.4, stopPos.x + side * 0.5));
-      if (!clearOfNorthGate(wallX)) {
-        const cands = [stopPos.x + side * 3.6, stopPos.x - side * 3.6, PLAY.x0 + 4.4, PLAY.x1 - 4.4]
-          .map(x => Math.max(PLAY.x0 + 3.2, Math.min(PLAY.x1 - 3.2, x)));
-        const ok = cands.find(clearOfNorthGate);
-        if (ok != null) wallX = ok;
+      // act-253 / 13h: On collapsed temple setpiece (hj_boss_temple), the north main hall & brick wall have fallen,
+      // leaving the permanent carved limestone hall dais (templeHallBase: x=±[2.52..13.16], z=[-16.30..-12.66], top y=0.70m).
+      // Perch Han Yue solidly atop that stone dais (clear of center gap & column stubs) instead of floating at 3.71m!
+      let wallX: number;
+      let wallZ: number;
+      let wallY: number;
+      if (this.templeSetpiece) {
+        // Place Han Yue on the EAST limestone hall dais (clear of the rolled bronze bell at x=-3.6, z=3.3!)
+        wallX = 4.35;
+        wallZ = -14.15;
+        wallY = 0.70;
+      } else {
+        const northGates = (this.arena?.gates ?? []).filter(g => g.along === 'x' && Math.abs(g.z - PLAY.z0) < 1.0);
+        const clearOfNorthGate = (x: number) => !northGates.some(g => Math.abs(x - g.x) < g.w * 0.5 + 1.85);
+        wallX = Math.max(PLAY.x0 + 3.4, Math.min(PLAY.x1 - 3.4, stopPos.x + side * 0.5));
+        if (!clearOfNorthGate(wallX)) {
+          const cands = [stopPos.x + side * 3.6, stopPos.x - side * 3.6, PLAY.x0 + 4.4, PLAY.x1 - 4.4]
+            .map(x => Math.max(PLAY.x0 + 3.2, Math.min(PLAY.x1 - 3.2, x)));
+          const ok = cands.find(clearOfNorthGate);
+          if (ok != null) wallX = ok;
+        }
+        const wallGap = this.arena?.wall.gap ?? 0.1;
+        wallZ = PLAY.z0 - wallGap - 0.24;
+        if (this.grid) {
+          let zProbe = Math.max(PLAY.z0 + 4.5, stopPos.z - 1.0);
+          while (zProbe > PLAY.z0 - 0.4 && this.grid.at(wallX, zProbe) !== OUT) zProbe -= 0.25;
+          wallZ = zProbe - 0.24;
+        }
+        wallY = wallHOf(this.arena?.style ?? styleOf(this.locale)) + 0.21;
       }
-      const wallGap = this.arena?.wall.gap ?? 0.1;
-      let wallZ = PLAY.z0 - wallGap - 0.24;
-      if (this.grid) {
-        // On fixed shaped temple map (hj_boss_temple), trace north from open courtyard floor to exact solid brick wall crest
-        let zProbe = Math.max(PLAY.z0 + 4.5, stopPos.z - 1.0);
-        while (zProbe > PLAY.z0 - 0.4 && this.grid.at(wallX, zProbe) !== OUT) zProbe -= 0.25;
-        wallZ = zProbe - 0.24;
-      }
-      const wallY = wallHOf(this.arena?.style ?? styleOf(this.locale)) + 0.21;
       const wallPos = V3(wallX, wallY, wallZ);
-      // Choose an unobstructed courtyard landing zone ~2.6-3.1m north of stopPos clear of oil jars / pots
-      const landTries: Array<[number, number]> = [
-        [wallX - side * 0.25, wallZ + 3.6],
-        [wallX - side * 1.05, wallZ + 3.8],
-        [wallX + side * 0.75, wallZ + 3.9],
-        [wallX - side * 0.25, wallZ + 4.4],
-      ];
+      // Choose an unobstructed courtyard landing zone ~2.6-3.1m north of stopPos clear of oil jars / pots & fallen temple bell
+      const landTries: Array<[number, number]> = this.templeSetpiece
+        ? [
+          [2.8, -8.2],
+          [1.6, -8.4],
+          [3.4, -7.4],
+          [0.8, -7.8],
+        ]
+        : [
+          [wallX - side * 0.25, wallZ + 3.6],
+          [wallX - side * 1.05, wallZ + 3.8],
+          [wallX + side * 0.75, wallZ + 3.9],
+          [wallX - side * 0.25, wallZ + 4.4],
+        ];
       let landPos = safeSpot(landTries[0][0], landTries[0][1], 0.75);
       for (const [lx, lz] of landTries) {
         const cand = safeSpot(lx, lz, 0.75);
@@ -5622,6 +5650,73 @@ export class ActShow {
       mintShift: () => { this.mintSetpiece?.startShift(); return this.mintSetpiece?.state() ?? null; },
       templeState: () => this.templeSetpiece?.state() ?? null,
       templeShift: () => { this.templeSetpiece?.startShift(); return this.templeSetpiece?.state() ?? null; },
+      templeQte: (m?: SetpieceQteMode) => {
+        if (m !== undefined) {
+          this.templeQteMode = m;
+          this.templeSetpiece?.setQteMode(m);
+        }
+        return this.templeQteMode;
+      },
+      templeDescent: () => { this.templeSetpiece?.startDescent(); return this.templeSetpiece?.state() ?? null; },
+      templeCloudTier: (t: 'auto' | 'high' | 'mid' | 'low' | 'off') => this.templeSetpiece?.setCloudTier(t) ?? null,
+      templeCloudFlash: (x: number, y: number, z: number, pow = 2.4, rad = 64, life = 0.24) => { this.templeSetpiece?.triggerCloudFlash(x, y, z, pow, rad, life); },
+      templeP2Bolt: (x = -10.5, z = -22.0) => { this.templeSetpiece?.triggerP2CloudBolt(x, z); },
+      templeFreeze: (t: number | null) => { this.templeSetpiece?.freezeShiftAt(t); return this.templeSetpiece?.state() ?? null; },
+      templeFireStep: (sec = 6) => { this.templeSetpiece?.fireSea.advanceSeconds(sec); },
+      templeFireIgnite: (x: number, z: number, r = 12) => { this.templeSetpiece?.fireSea.igniteAt(x, z, r); },
+      templeCardAtlas: () => this.templeSetpiece?.skyCards.exportAtlas2xDataUrl() ?? null,
+      templeCardFlash: (idx?: number) => { this.templeSetpiece?.skyCards.flashCard(idx); },
+      templeAudioLog: () => ({
+        events: setpieceAudioLog.slice(),
+        cueLog: cueLog.slice(),
+        stats: audio.setpieceStats(),
+      }),
+      demoBolt: (x = 0.0, z = -4.0, seed = 2026) => {
+        const lx = getActiveLightning();
+        if (!lx) return false;
+        lx.strike({
+          from: V3(x, 22.0, z - 1.5),
+          to: V3(x, 0.05, z),
+          seed,
+          thickness: 0.24,
+          branches: 3,
+          restrikes: 2,
+          screenFlash: true,
+          flashStrength: 1.0,
+          sound: true,
+          soundDelay: 0.08,
+          shakeAmt: 0.45,
+          groundArcs: true,
+          groundArcCount: 5,
+          groundArcReach: 4.5,
+          conduct: true,
+          charWood: true,
+          lightIntensity: 14.0,
+        });
+        return true;
+      },
+      demoFire: (action: 'start' | 'stop' = 'start') => {
+        if (this.demoFireRig) {
+          this.demoFireRig.front.dispose();
+          this.demoFireRig.sparks.dispose();
+          this.demoFireRig.smoke.dispose();
+          this.demoFireRig = null;
+        }
+        if (action === 'stop' || !this.stage) return false;
+        const front = new AdvancingFireFront(
+          { xMin: -8.5, xMax: 8.5, zStart: -9.5, advanceDir: 1, maxTravel: 13.0, y: 0.02, cellSize: 0.72, speed: 1.45, initialProgress: 1.4, flameHeight: 2.3, seed: 404 },
+          { wind: [0.85, 0.55], withBlaze: true, blazeDensity: 0.55, showUnburned: true, maxTrailRows: 20 },
+        );
+        const sparks = new BuoyantSparks(220, { wind: [2.2, 0.7], buoyancy: 4.2 });
+        const smoke = new SmokePlumeField([
+          { x: -4.4, y: 1.0, z: -6.8, baseW: 0.92, ceilingH: 7.2, windX: 2.3, windZ: 0.3, puffs: 24 },
+          { x:  0.8, y: 1.0, z: -7.6, baseW: 1.05, ceilingH: 8.2, windX: 2.5, windZ: 0.25, puffs: 26 },
+          { x:  5.4, y: 1.0, z: -6.2, baseW: 0.88, ceilingH: 6.8, windX: 2.2, windZ: 0.3, puffs: 22 },
+        ]);
+        this.stage.root.add(front.group, sparks.mesh, smoke.mesh);
+        this.demoFireRig = { front, sparks, smoke, acc: 0 };
+        return true;
+      },
       baimenState: () => this.baimenSetpiece?.state() ?? null,
       baimenShift: () => { this.baimenSetpiece?.startShift(); return this.baimenSetpiece?.state() ?? null; },
       flagshipState: () => this.flagshipSetpiece?.state() ?? null,
@@ -6609,6 +6704,12 @@ export class ActShow {
     this.giantHandModel?.dispose(); this.giantHandModel = null;
     this.mintSetpiece?.dispose(); this.mintSetpiece = null; setTeleHighContrast(false);
     this.templeSetpiece?.dispose(); this.templeSetpiece = null;
+    this.pendingTemplePoiseBreak = false;
+    this.setpieceSkipPtrId = null;
+    this.setpieceSkipKey = false;
+    this.padSetpieceSkip = false;
+    this.hud.setSetpieceQte(null);
+    if (this.demoFireRig) { this.demoFireRig.front.dispose(); this.demoFireRig.sparks.dispose(); this.demoFireRig.smoke.dispose(); this.demoFireRig = null; }
     this.baimenSetpiece?.dispose(); this.baimenSetpiece = null;
     this.flagshipSetpiece?.dispose(); this.flagshipSetpiece = null;
     this.cxHallSetpiece?.dispose(); this.cxHallSetpiece = null;
@@ -6849,6 +6950,8 @@ export class ActShow {
         blocks: this.blocks,
         refreshNav: () => this.refreshGridBlocks(),
         heroPos: () => this.hero.pos,
+        heroActor: () => this.hero?.a ?? null,
+        setHeroScriptPose: fn => { if (this.hero) this.hero.scriptPose = fn; },
         placeHeroSafe: (x, z) => {
           this.hero.pos.set(x, 0, z);
           this.hero.vel.set(0, 0, 0);
@@ -6857,8 +6960,43 @@ export class ActShow {
           this.hero.a.place(this.hero.pos, this.hero.a.yaw);
         },
         bossPos: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.pos ?? null,
+        bossActor: () => this.foes.find(f => isBoss(f) && f.st !== 'dead')?.a ?? null,
+        minions: () => this.foes
+          .filter(f => !isBoss(f) && f.st !== 'dead' && f.kind !== 'totem_flag')
+          .map(f => ({ id: f.uid, a: f.a, pos: f.pos })),
         setHeroInv: s => { if (this.hero) this.hero.inv = s; },
+        stageMood: () => this.stage?.def.mood ?? null,
+        uiLayer: this.L,
+        onVibrate: lv => this.platform.vibrate(lv),
+        onQteMissDamage: dmg => {
+          const h = this.hero;
+          if (!h || !h.alive) return;
+          const loss = Math.min(dmg, Math.max(0, h.hp - 1));
+          if (loss > 0) h.hp -= loss;
+          this.hud.flask.hit(loss, { hp: h.hp, maxHp: h.maxHp });
+        },
+        onQteComplete: res => {
+          if (res.skipped) return;
+          if (res.hits >= res.total && res.total > 0) {
+            // 4/4 perfect: +1 杀意 & Phase-2 opening Poise Break (using existing POISE_BREAK_DUR, deferred past boss roar/reform!)
+            this.addIntent(1, true);
+            this.pendingTemplePoiseBreak = true;
+          } else if (res.hits >= 2 && this.hero) {
+            // 2-3 hits: +1 Qi bar
+            this.hero.qi = Math.min(Hero.QI_MAX, this.hero.qi + 1);
+            this.hud.btnKick('attack', 0.9, 0x9ef0dc);
+            cue('exitChime', 0.55);
+          }
+        },
+        onBossShout: (which, dur) => {
+          // Reuse existing boss banner motto ("苍天已死 · 黄天当立") — zero new player-facing strings!
+          const parts = (EDEFS.hj_boss.tag ?? '').split(' · ');
+          const line = which === 'cangtian' ? (parts[0] ?? EDEFS.hj_boss.tag ?? '') : (parts[1] ?? EDEFS.hj_boss.tag ?? '');
+          if (line) this.banner.show(line, EDEFS.hj_boss.name, dur, '#ffe078');
+        },
+        hideBossBanner: () => this.banner.hide(),
       }, !isYard && !this.skipRoomIntro && !this.viewSpec && !res);
+      this.templeSetpiece.setQteMode(this.templeQteMode);
     }
     // 下邳白门楼首领场（高城墙外淹城远景 + 西北三层白门楼 + 进场亮相镜头 + 二阶段破闸涨水与一次性浮冰块）
     if (this.arena?.shape?.fixed?.id === 'baimen' && this.stage && this.grid) {
@@ -8227,13 +8365,25 @@ export class ActShow {
       }
     }
   }
+  private setpieceUiHidden = false;
+  /** True while any dramatic boss setpiece (intro reveal or phase-2 shift) is playing — hides combat HUD, barks, HP bars, damage numbers & occluded outlines! */
+  private isSetpieceActive(): boolean {
+    return !!(
+      this.templeSetpiece?.active ||
+      this.mintSetpiece?.active ||
+      this.baimenSetpiece?.active ||
+      this.flagshipSetpiece?.active ||
+      this.cxHallSetpiece?.active ||
+      this.giantHand?.active
+    );
+  }
   private scheduleWaveBarks(count: number) {
     after(count * 0.28 + 0.45, () => {
-      if (this.phase !== 'fight') return;
+      if (this.phase !== 'fight' || this.isSetpieceActive()) return;
       const can = this.foes.filter(f => f.st !== 'dead' && !isBoss(f) && f.kind !== 'dummy' && f.role !== 'totem' && !String(f.kind).includes('hound') && (!!f.d.barks || !/^(ly|xp|wl|cx)_/.test(String(f.kind))));
       for (let n = Math.min(can.length, Math.random() < 0.5 ? 1 : 2), k = 0; k < n; k++) {
         const f = can.splice(Math.floor(Math.random() * can.length), 1)[0];
-        after(k * 0.7, () => { if (f.st !== 'dead' && this.phase === 'fight') { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined); } });
+        after(k * 0.7, () => { if (f.st !== 'dead' && this.phase === 'fight' && !this.isSetpieceActive()) { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined); } });
       }
     });
   }
@@ -8917,7 +9067,7 @@ export class ActShow {
     arrowHit: (f, a) => this.arrowHit(f, a),
     dodged: from => this.perfectDodge(from),
     // 11-18 (一局五关): the later regions' foes reach into the world through these
-    say: (f, line) => { if (this.phase === 'fight' || this.phase === 'intro') this.barks?.say(() => f.a.head(), line); },
+    say: (f, line) => { if ((this.phase === 'fight' || this.phase === 'intro') && !this.isSetpieceActive()) this.barks?.say(() => f.a.head(), line); },
     ignite: (x, z, r, t) => { this.props?.ignite(x, z, r, t); },
     chill: (t, k) => { this.chillK = this.chillT > 0 ? Math.min(this.chillK, k) : k; this.chillT = Math.max(this.chillT, t); },
     freeze: t => { this.frozenT = Math.max(this.frozenT, t); this.hero?.vel.set(0, 0, 0); cue('parry', 0.5); },
@@ -10902,6 +11052,7 @@ export class ActShow {
   private splitScreen(k: number) { this.splitK = Math.max(this.splitK, Math.min(1, k)); }
   private impactScreen(k: number) { this.impactK = Math.max(this.impactK, Math.min(1, k)); GRADE.impact = this.impactK; }
   private flashStep(rdt: number) {
+    if (isLightningOwningGrade()) return;
     if (this.flashK > 0) { this.flashK = Math.max(0, this.flashK - rdt * 4.8); GRADE.flash = this.flashK * 0.62; }
     else if (!this.timeline.on && !this.dialogue.on && GRADE.flash > 0) { GRADE.flash = Math.max(0, GRADE.flash - rdt * 2.8); }
     if (this.splitK > 0) { this.splitK = Math.max(0, this.splitK - rdt * 6.5); GRADE.split = this.splitK * 0.9; }
@@ -11545,13 +11696,33 @@ export class ActShow {
       }
     }
     // (the screen-wide flash and split kept small: the frame is hers. The ink lifts with the cut — the colour comes back on her)
-    hitstop(ULT_END.stop); slowmo(ULT_END.stop + ULT_END.hold - 0.2, 0.28); shake(0.5 * TUNE.shake); this.flashScreen(0.10, 0xfff4dc); this.splitScreen(0.5);
+    hitstop(ULT_END.stop); slowmo(ULT_END.stop + ultEndHold('hanshan') - 0.2, 0.28); shake(0.5 * TUNE.shake); this.flashScreen(0.10, 0xfff4dc); this.splitScreen(0.5);
     cue('ultSlash', 1.2); cue('hitIai', 1, 1); cue('boom', 0.6); this.platform.vibrate('heavy');
     this.ultLanded(h, 0xf2e2b8, 0xfffaf0);
     anim(0.32, k => ink(1 - 0.6 * k), undefined, { real: true });
+    // (as the blade drops to hang by its own weight, its tip lightly grazes the dirt behind her right heel — tiny scuff & pale dust)
+    const holdMarks: Array<[number, () => void]> = [[E.click + E.graze, () => {
+      h.a.root.updateMatrixWorld(true);
+      const tip = h.a.bones.weapon ? h.a.bones.weapon.localToWorld(V3(0, 0, 1.19)) : h.pos.clone().addScaledVector(right, 0.9).addScaledVector(fwd, -0.8);
+      const gy = h.pos.y + 0.025;
+      const gDir = right.clone().multiplyScalar(0.55).addScaledVector(fwd, -0.83).normalize();
+      for (let i = 0; i < 3; i++) {
+        addBlock(V3(tip.x - gDir.x * (0.045 * i), gy, tip.z - gDir.z * (0.045 * i)), {
+          size: 0.036, v: V3(0, 0, 0), col: i === 1 ? 0x6c5a44 : 0x826d52, bright: 0.92, life: 1.5, shrink: 0.08, drag: 8, grav: 0, floor: gy,
+        });
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.4;
+        addBlock(V3(tip.x + Math.cos(a) * 0.03, gy + 0.02, tip.z + Math.sin(a) * 0.03), {
+          size: 0.030 + (i % 2) * 0.012,
+          v: V3(gDir.x * (0.35 + i * 0.06) + Math.cos(a) * 0.25, 0.36 + (i % 3) * 0.14, gDir.z * (0.35 + i * 0.06) + Math.sin(a) * 0.25),
+          col: i % 2 ? 0xe4d7ba : 0xcfbe9c, bright: 1.05, life: 0.72 + (i % 3) * 0.12, shrink: 0.25, drag: 3.2, grav: 2.6, floor: gy,
+        });
+      }
+    }]];
     // (the blade at the hip, last: only now the light sound of it going home)
-    const marks: Array<[number, () => void]> = [[E.click + ULT_END.hold + E.tuck - 0.03, () => cue('sheathe', 0.55, 1.1)]];
-    return this.ultHold(h, cl, 'hanshan', k => ink(0.4 * k), restoreGrade, aborted, targets, marks);
+    const marks: Array<[number, () => void]> = [[E.click + ultEndHold('hanshan') + E.tuck - 0.03, () => cue('sheathe', 0.55, 1.1)]];
+    return this.ultHold(h, cl, 'hanshan', k => ink(0.4 * k), restoreGrade, aborted, targets, marks, holdMarks);
   }
 
   /** Pure 3D axis-aligned voxel square shockwave ring (calibrated to normal-attack luminosity baseline). */
@@ -12242,6 +12413,7 @@ export class ActShow {
       this.wavePending = 0;
       this.waveGen++;
       this.routMinions(f.pos);
+      if (f.kind === 'hj_boss' && this.templeSetpiece) this.templeSetpiece.startDescent();
     }
     const left = this.foes.filter(x => x.st !== 'dead').length;
     if (this.generalEvent) { this.generalEvent.onFoeKilled(f); return; }
@@ -12563,6 +12735,7 @@ export class ActShow {
         if (afterBoss(this.region, this.route, this.runMode) === 'won') { this.end(true); return; }
       } else {
         // (11-19 / act-114 / act-131 / act-137 / act-255: canonical first-kill story boss kneels on-field with blade at throat until player executes via Detroit swipe!)
+        if (this.region === 0 && this.templeSetpiece) this.templeSetpiece.snapToGround();
         const ai = this.region, last = ai === BOSS_AFTER.length - 1;
         if (!this.poolBossRoom && CH_AFTER[ai]?.length && (last || seeOnce(BOSS_AFTER[ai]))) {
           this.musicHold = 'bgm_afterkill'; void audio.playMusic('bgm_afterkill', 1.0);
@@ -14430,7 +14603,7 @@ export class ActShow {
   private seeThrough() {
     const H = SEE_HOLES.value, h = this.hero;
     for (const v of H) v.w = 0;
-    const on = this.phase !== 'opening' && this.phase !== 'title';
+    const on = this.phase !== 'opening' && this.phase !== 'title' && !this.isSetpieceActive() && !CINE_LENS.isActive();
     const checkPos = (p: THREE.Vector3) => on && this.mayBeOccluded(p.x, p.y, p.z);
     if (h) setActorOcc(h.a.root, (h.alive || this.proFalling) && checkPos(h.pos) ? 1 : 0);
     for (const f of this.foes) setActorOcc(f.a.root, f.st !== 'dead' && !f.mem.hidden && checkPos(f.pos) ? 2 : 0);
@@ -14670,6 +14843,17 @@ export class ActShow {
     }, busy || this.duel.locks || this.qteT >= 0 || this.botOn);
     this.duel.frame(rdt);   // 11-18 拼刀 / 连环破势: reads the attack button before it is cleared below
     this.hud.duelTapActive = this.duel.locks;
+    const templeQteSnap: SetpieceQteInputSnap | undefined = this.templeSetpiece?.shiftActive ? {
+      b: {
+        attack: { ...this.inp.b.attack },
+        dash: { ...this.inp.b.dash },
+        jump: { ...this.inp.b.jump },
+        special: { ...this.inp.b.special },
+        ult: { ...this.inp.b.ult },
+      },
+      move: { x: this.inp.move.x, y: this.inp.move.y },
+      skipHeld: this.setpieceSkipKey || this.setpieceSkipPtrId !== null || this.padSetpieceSkip,
+    } : undefined;
     if (busy) { for (const b of Object.values(this.inp.b)) { b.pressed = false; b.down = false; b.held = 0; } this.inp.move.x = this.inp.move.y = 0; }
     if (this.phase === 'intro') {
       if (this.heardWalk) this.heardWalkFrame(dt);   // 12-05: the black walk — she moves (at a walk), nothing else
@@ -15002,7 +15186,18 @@ export class ActShow {
     }
     this.darts = this.darts.filter(d => !d.dead);
     this.hitArcs.update(rdt, h.pos);
-    (this.barks ??= new Barks(this.L)).update(rdt, (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on || this.qteT >= 0, this.banner.bottomY);
+    const setpieceNow = this.isSetpieceActive();
+    if (setpieceNow && !this.setpieceUiHidden) {
+      this.setpieceUiHidden = true;
+      this.barks?.clear();
+      this.banner.hide();
+      this.hideWorldPlates();
+      setPopsVisible(false);
+    } else if (!setpieceNow && this.setpieceUiHidden) {
+      this.setpieceUiHidden = false;
+      if (!this.pause.on) setPopsVisible(true);
+    }
+    (this.barks ??= new Barks(this.L)).update(rdt, setpieceNow || (this.phase as string) === 'talk' || (this.phase as string) === 'cine' || this.dialogue.on || this.cards.on || this.pause.on || this.duel.on || this.qteT >= 0, this.banner.bottomY);
     if (this.props && this.phase !== 'pick') this.applyProps(this.props.update(dt, this.targets()), true);   // act-19: fuses, fires, the falling pillars
     this.blocks.update(dt);
     if (this.giantHand?.active) {
@@ -15035,11 +15230,24 @@ export class ActShow {
         this.hud.on = true;
       }
     }
+    if (this.demoFireRig) {
+      this.demoFireRig.front.update(rdt, true);
+      this.demoFireRig.acc += rdt;
+      if (this.demoFireRig.acc >= 0.035) {
+        this.demoFireRig.acc = 0;
+        for (let k = 0; k < 3; k++) {
+          this.demoFireRig.sparks.emit(this.demoFireRig.front.sampleFrontPoint(Math.random()), { count: 2, spread: 0.9, size: 0.10, life: 1.9 });
+        }
+      }
+      this.demoFireRig.sparks.update(rdt);
+      this.demoFireRig.smoke.update(rdt);
+    }
     if (this.templeSetpiece) {
       const wasIntro = this.templeSetpiece.introActive;
       const wasShift = this.templeSetpiece.shiftActive;
-      const skip = !bladeBusy() && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
-      if (!bladeBusy() || this.templeSetpiece.shiftActive) this.templeSetpiece.update(rdt, skip);
+      const skipIntro = !bladeBusy() && this.templeSetpiece.introActive && (this.inp.b.attack.pressed || this.inp.b.dash.pressed || this.inp.b.jump.pressed || this.inp.b.special.pressed);
+      if (!bladeBusy() || this.templeSetpiece.shiftActive) this.templeSetpiece.update(rdt, skipIntro, templeQteSnap);
+      if (this.templeSetpiece.consumeCameraCut()) shot('act', () => this.camPose(), { cut: true, speed: 8 });
       if (this.templeSetpiece.introActive) {
         this.hud.on = false;
       } else if (wasIntro) {
@@ -15051,8 +15259,40 @@ export class ActShow {
       }
       if (this.templeSetpiece.shiftActive) {
         this.hud.on = false;
+        this.hud.setSetpieceQte(this.templeSetpiece.qteHudState());
       } else if (wasShift) {
+        this.hud.setSetpieceQte(null);
+        this.setpieceSkipPtrId = null;
+        this.setpieceSkipKey = false;
+        this.padSetpieceSkip = false;
         this.hud.on = true;
+        // Release-latch action buttons so held Beat 4 / skip keys never leak or stick in Phase-2 combat!
+        this.inp.latch(false);
+      }
+      // 4/4 QTE Reward: apply existing Poise Break right after Phase-2 begins (and after boss roar/barrier reform finishes!)
+      if (this.pendingTemplePoiseBreak && !this.templeSetpiece.shiftActive) {
+        const boss = this.foes.find(f => isBoss(f) && f.st !== 'dead');
+        if (!boss) {
+          this.pendingTemplePoiseBreak = false;
+        } else if (boss.st !== 'roar' && !(boss.mem.barrier > 0)) {
+          this.pendingTemplePoiseBreak = false;
+          boss.poise = 0;
+          boss.brokenT = POISE_BREAK_DUR;
+          boss.brokenStags = 0;
+          dropTeles(boss);
+          boss.attacking = false;
+          boss.lunge = null;
+          boss.combo = 0;
+          setFoeState(boss, 'stagger', 1.25);
+          boss.a.play(new Action('hurt', 1.0, 0.1, { power: 1.7 }));
+          boss.a.tint(0xfff0b0, 0.95);
+          cue('guardBreak', 1);
+          const at = boss.pos.clone().setY(0.16);
+          fxRing(at, 0xffe488, 3.2, { life: 0.55, width: 0.28, fill: 0.08 } as never);
+          fxSparks(boss.a.chest(), 0xffe896, 22, 6.8, { life: 0.5 });
+          fxChips(boss.a.chest(), [0xf2c248, 0xffe896, 0x4b5262], 12, { speed: 5.8, up: 3.8, size: 0.10, glow: 0.8 });
+          popPix('破势', boss.a.head().add(V3(0, 0.58, 0)), { tier: 'highlight', slash: 'gold', color: '#fff4c4', accent: '#ffd258', life: 1.15 });
+        }
       }
     }
     if (this.baimenSetpiece) {
@@ -15790,7 +16030,10 @@ export class ActShow {
     this.hud.cinemaBarH = this.duel.barH;
     this.hud.inDuel = this.duel.on;
     if (this.duel.on) this.banner.hide();
-    this.hud.update(rdt, this.inp, this.foes.some(f => f.mem.hidden && !isBoss(f)) ? this.foes.filter(f => !f.mem.hidden || isBoss(f)) : this.foes); this.cards.update(rdt); this.banner.update(rdt); this.feed.update(rdt, this.hud.feedAt, this.hud.k, this.hud.on && !this.cards.on);
+    const hideFoeBars = this.isSetpieceActive();
+    const visibleFoes = hideFoeBars ? [] : (this.foes.some(f => f.mem.hidden && !isBoss(f)) ? this.foes.filter(f => !f.mem.hidden || isBoss(f)) : this.foes);
+    this.hud.update(rdt, this.inp, visibleFoes); this.cards.update(rdt); this.banner.update(rdt); this.feed.update(rdt, this.hud.feedAt, this.hud.k, this.hud.on && !this.cards.on && !hideFoeBars);
+    this.templeSetpiece?.renderQteOverlay(this.hud.btnAnchors());
     if (this.cards.on && this.phase !== 'pick' && !this.hud.on) this.hud.on = wasHudOn;
     this.L.on = true;
   }
@@ -16035,6 +16278,24 @@ export class ActShow {
       else lift();
       return;
     }
+    if (!this.hud.on && this.hud.setpieceQteActive) {
+      if (this.setpieceSkipPtrId === id && (type === 'up' || type === 'cancel')) {
+        this.setpieceSkipPtrId = null;
+        return;
+      }
+      if (this.setpieceSkipPtrId === id && type === 'move') return;
+      const used = this.hud.pointer(type, id, x, y, this.inp, touch);
+      if (!used && !touch && !isTouchLayout()) {
+        if (type === 'down') this.inp.mousePress(0);
+        else if (type === 'up' || type === 'cancel') this.inp.mouseRelease(0);
+      } else if (!touch && (type === 'up' || type === 'cancel')) {
+        this.inp.mouseRelease(0);
+      } else if (!used && (touch || isTouchLayout())) {
+        if (type === 'down' && this.setpieceSkipPtrId === null) this.setpieceSkipPtrId = id;
+        if (type === 'up' || type === 'cancel') this.inp.releaseAll(id);
+      }
+      return;
+    }
     if (!this.hud.on) { lift(); return; }
     // Direct tap/click on an NPC body or overhead interaction bubble (yields cleanly to HUD buttons & joystick drags!)
     if (type === 'down' && !this.worldTap && !this.hud.hitsControl(x, y)) {
@@ -16086,6 +16347,7 @@ export class ActShow {
     if (bladeBusy()) return;
     if (this.demo.on && !this.pause.on) return;   // (11-19: the demonstration plays to the end)
     if (this.timeline.on && e.key === 'Escape') { e.preventDefault(); this.timeline.key(true); return; }
+    if (this.templeSetpiece?.shiftActive && e.key === 'Escape') { e.preventDefault(); this.setpieceSkipKey = true; return; }
     if (e.key === 'Escape' && !e.repeat && this.canPause()) { e.preventDefault(); this.pauseGame(); e.stopImmediatePropagation(); return; }   // (the menu must not take the same Esc as its 返回)
     if (e.key === 'Tab' && !e.repeat && !this.dialogue.on && (this.canPause() || (this.cards.on && this.phase === 'pick' && this.room >= 0 && !this.pause.on)) && this.room >= -1) { e.preventDefault(); this.openOwnedQuick(); e.stopImmediatePropagation(); return; }
     if (this.dialogue.on) {
@@ -16133,6 +16395,7 @@ export class ActShow {
     if (e.key === 'Escape') {
       this.timeline.key(false);
       this.dialogue.holdSkip(false);
+      this.setpieceSkipKey = false;
     }
     const dir: SwipeDir | null =
       lk === 'd' || lk === 'arrowright' ? 'right' :
@@ -16154,6 +16417,13 @@ export class ActShow {
       if (n.back) { this.padSkip = true; this.dialogue.holdSkip(true); }
       else if (this.padSkip && !n.backHeld) { this.padSkip = false; this.dialogue.holdSkip(false); }
     } else this.padSkip = false;
+    if (this.templeSetpiece?.shiftActive) {
+      const gp = activePad();
+      // Hold Start (9) or Select/View (8) on gamepad to skip QTE setpiece (never B/1 which is Jump!)
+      this.padSetpieceSkip = !!(gp && (gp.buttons[9]?.pressed || gp.buttons[8]?.pressed));
+    } else {
+      this.padSetpieceSkip = false;
+    }
     if (this.dialogue.on) {
       if (this.dialogue.inAction && this.dialogue.actionSwipe) {
         const gp = activePad();

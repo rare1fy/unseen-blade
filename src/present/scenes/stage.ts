@@ -13,7 +13,7 @@ import { VoxWorld } from '../look/voxkit';
 import { CELL } from '../bestiary/kit';
 import { glow } from '../look/toon';
 import { toon } from '../look/toon';
-import { noiseTex, runeTex } from '../look/env';
+import { buildSky, noiseTex, runeTex } from '../look/env';
 import { buildPixelSkyRig, type SkyRig, type SkyStyle } from '../look/skyDome';
 import { AREA, PLAY } from './props';
 import { GRADE } from '../look/post';
@@ -30,8 +30,8 @@ export interface Mood {
   earth: number[]; mist?: number; mistA?: number;
   /** optional sky gradient (zenith / middle / horizon) and sun-or-moon disc direction; unset = the chapter-1 night sky */
   skyTop?: number; skyMid?: number; skyHor?: number; skyDisc?: [number, number, number]; skyDiscCol?: [number, number, number];
-  /** optional layered pixel-sky configuration (Task 6: horizon glow, pixel sun/moon, voxel clouds, stars) */
-  skyStyle?: SkyStyle;
+  /** sky style: default 'classic' (original smooth gradient + soft glowing disc); set `{ mode: 'pixel', ... }` to opt into the banded pixel dome */
+  skyStyle?: 'classic' | SkyStyle;
   /** optional frame exposure (default 1.6, tuned for the chapter-1 night) */
   exposure?: number;
   /** optional bloom threshold for this scene (bright snow or noon light must not bloom; only real glows should) */
@@ -86,7 +86,11 @@ export function followShadow(x: number, z: number) {
   if (!G) return; const m = G.moon, step = 26 / m.shadow.mapSize.x * 4, sx = Math.round(x / step) * step, sz = Math.round(z / step) * step;
   m.position.set(MOON_BASE.x + sx, MOON_BASE.y, MOON_BASE.z + sz); m.target.position.set(sx, 0, sz);
 }
-let G: { hemi: THREE.HemisphereLight; moon: THREE.DirectionalLight; key: THREE.DirectionalLight; sky: THREE.Mesh; skyMat: THREE.ShaderMaterial; skyRig: SkyRig; mist: THREE.Mesh[] } | null = null;
+/** True only when a mood explicitly opts into the banded pixel sky dome (`skyStyle.mode === 'pixel'`). Default is classic sky. */
+export function isPixelSkyStyle(style?: Mood['skyStyle']): boolean {
+  return typeof style === 'object' && style !== null && style.mode === 'pixel';
+}
+let G: { hemi: THREE.HemisphereLight; moon: THREE.DirectionalLight; key: THREE.DirectionalLight; sky: THREE.Mesh; skyMat: THREE.ShaderMaterial; classicSky: THREE.Mesh; classicSkyMat: THREE.ShaderMaterial; skyRig: SkyRig | null; mist: THREE.Mesh[] } | null = null;
 function globals() {
   if (G) return G;
   const hemi = new THREE.HemisphereLight(0x5a6098, 0x1a1418, 0.95); scene.add(hemi);
@@ -96,7 +100,8 @@ function globals() {
   moon.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048); Object.assign(moon.shadow.camera, { left: -13, right: 13, top: 14, bottom: -12, near: 1, far: 50 }); moon.shadow.bias = phone ? -0.0012 : -0.0006; moon.shadow.normalBias = phone ? 0.045 : 0.02;
   scene.add(moon); scene.add(moon.target); MOON_BASE.copy(moon.position);
   const key = new THREE.DirectionalLight(0xffd2a8, 0.9); key.position.set(5, 8, 10); scene.add(key);
-  const skyRig = buildPixelSkyRig(), skyMat = skyRig.domeMat, sky = skyRig.dome;
+  const classicSkyMat = buildSky(), classicSky = scene.children.find(o => (o as THREE.Mesh).material === classicSkyMat) as THREE.Mesh;
+  classicSky.name = 'classicSkyDome';
   const nt = noiseTex(), mist: THREE.Mesh[] = [];
   // the ground mist thins out over the battle floor and thickens toward the edges (sized 84×84 to cover W/L/XL stages seamlessly)
   const clearCentre = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32 + 64 * (2 / 84), 0, 32, 32 + 64 * (2 / 84), 32); gr.addColorStop(0, '#404040'); gr.addColorStop(0.24, '#404040'); gr.addColorStop(0.55, '#ffffff'); gr.addColorStop(1, '#ffffff'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
@@ -106,7 +111,7 @@ function globals() {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(84, 84), m); p.rotation.x = -Math.PI / 2; p.position.set(0, 0.2 + i * 0.25, -2); p.renderOrder = 3; scene.add(p); mist.push(p);
   }
   onUpdate((_dt, rdt) => mist.forEach((p, i) => { const map = (p.material as THREE.MeshBasicMaterial).map!; map.offset.x += rdt * (0.006 + i * 0.003); map.offset.y += rdt * 0.003 * (i % 2 ? 1 : -1); }));
-  return (G = { hemi, moon, key, sky, skyMat, skyRig, mist });
+  return (G = { hemi, moon, key, sky: classicSky, skyMat: classicSkyMat, classicSky, classicSkyMat, skyRig: null, mist });
 }
 
 function earthTex(cols: number[]) {
@@ -218,7 +223,7 @@ export function applyMood(md: Mood, to?: Mood, k = 0) {
   const f = scene.fog as THREE.FogExp2 | null;
   if (f?.isFogExp2) { f.color.copy(m(md.fog, to?.fog)); f.density = n(md.fogD, to?.fogD); } else scene.fog = new THREE.FogExp2(m(md.fog, to?.fog).getHex(), n(md.fogD, to?.fogD));
   const skyOn = to ? (k < 0.5 ? md.sky : to.sky) : md.sky;
-  g.skyRig.setVisible(skyOn);
+  const usePixelSky = isPixelSkyStyle(to && k >= 0.5 ? to.skyStyle : md.skyStyle);
   g.hemi.color.copy(m(md.hemiSky, to?.hemiSky)); g.hemi.groundColor.copy(m(md.hemiGround, to?.hemiGround)); g.hemi.intensity = n(md.hemiI, to?.hemiI);
   g.moon.color.copy(m(md.moon, to?.moon)); g.moon.intensity = n(md.moonI, to?.moonI); g.key.color.copy(m(md.key, to?.key)); g.key.intensity = n(md.keyI, to?.keyI);
   const mistLite = mobileTargets();
@@ -230,10 +235,29 @@ export function applyMood(md: Mood, to?: Mood, k = 0) {
     const baseA = n(md.mistA ?? 0.08, to ? to.mistA ?? 0.08 : undefined);
     mm.opacity = mistLite && i === 0 ? Math.min(0.22, baseA * 1.65) : baseA;
   }
-  // Task 6: layered pixel-art sky dome + 3D voxel cloud ring
-  g.skyRig.apply(md, to, k);
-  g.skyRig.setVisible(skyOn);
   const v3 = (a: [number, number, number], b: [number, number, number] | undefined) => (to && b ? [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * k) as [number, number, number] : a);
+  if (usePixelSky) {
+    if (!g.skyRig) g.skyRig = buildPixelSkyRig();
+    g.classicSky.visible = false;
+    g.skyRig.apply(md, to, k);
+    g.skyRig.setVisible(skyOn);
+    g.sky = g.skyRig.dome;
+    g.skyMat = g.skyRig.domeMat;
+  } else {
+    g.skyRig?.setVisible(false);
+    g.classicSky.visible = skyOn;
+    g.sky = g.classicSky;
+    g.skyMat = g.classicSkyMat;
+    // Original classic sky (smooth gradient + soft glowing sun/moon disc + mist band, matching origin/main)
+    const u = g.classicSkyMat.uniforms, D = { top: 0x0a0a1e, mid: 0x26204a, hor: 0x5a4a78 };
+    (u.uTint.value as THREE.Color).setRGB(1, 1, 1);
+    (u.uTop.value as THREE.Color).copy(m(md.skyTop ?? D.top, to ? to.skyTop ?? D.top : undefined));
+    (u.uMid.value as THREE.Color).copy(m(md.skyMid ?? D.mid, to ? to.skyMid ?? D.mid : undefined));
+    (u.uHor.value as THREE.Color).copy(m(md.skyHor ?? D.hor, to ? to.skyHor ?? D.hor : undefined));
+    const DISC: [number, number, number] = [-0.25, 0.42, -1], DCOL: [number, number, number] = [1.2, 1.15, 1.3];
+    (u.uMoonDir.value as THREE.Vector3).set(...v3(md.skyDisc ?? DISC, to ? to.skyDisc ?? DISC : undefined)).normalize();
+    (u.uMoonCol.value as THREE.Color).setRGB(...v3(md.skyDiscCol ?? DCOL, to ? to.skyDiscCol ?? DCOL : undefined));
+  }
   const MOON: [number, number, number] = [-6, 14, -10];
   g.moon.position.set(...v3(md.moonPos ?? MOON, to ? to.moonPos ?? MOON : undefined));
 }

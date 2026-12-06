@@ -17,7 +17,6 @@ import * as THREE from 'three';
 import { VoxWorld } from '../look/voxkit';
 import { scene, V3, onUpdate } from '../engine/world';
 import { showStage, currentStage, followShadow, type Ctx, type SceneDef, type Stage } from '../scenes/stage';
-import { attachFarHorizon } from '../scenes/farHorizon';
 import { M, PLAY, hash, mix as mixC } from '../scenes/props';
 import { CELL } from '../bestiary/kit';
 import { moodFor, lampFor, weatherAmbient } from '../asm/sky';
@@ -754,11 +753,6 @@ export function hideoutScene(o: { time: HideoutTime; weather: HideoutWeather }):
     build: c => finishBuild(build(c, o)), buildSteps: c => build(c, o),
     decorate(c) {
       addDonkey(c);
-      attachFarHorizon(c, {
-        theme: 'hideout', mood, seed: 77, winter: o.weather === 'snow',
-        center: [-6, 4], radiusScale: 1.18,
-        inner: { x0: -40, x1: 28, z0: -22, z1: 38 },
-      });
     } };
 }
 

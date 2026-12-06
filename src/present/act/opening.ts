@@ -31,7 +31,7 @@ import { dh } from '../../debug/dh';
 // ------------------------------------------------------------------ the place (when it plays: openingFlag.ts)
 /** the rain road: the 残村 behind its 村口大槐 gate. Built at 'day' on purpose — then no fire, ember, door or window in the village is
  *  lit (the lantern stays the only warm light); the night itself comes from RAIN_NIGHT below */
-export const OPENING_SPEC: Partial<Spec> & { locale: string } = { locale: 'hj_village', layout: 'axis', mirror: false, landmark: 'huaishu', season: 'summer', time: 'day', weather: 'rain', seed: 7 };
+export const OPENING_SPEC: Partial<Spec> & { locale: string } = { locale: 'hj_village', layout: 'axis', mirror: false, landmark: 'huaishu', season: 'summer', time: 'day', weather: 'rain', seed: 7, noFarHorizon: true };
 
 // ------------------------------------------------------------------ the night
 /** cold blue-grey rain night: dark in colour, not by a mask; the fog swallows the far village, the horizon a shade lighter (rain haze) */

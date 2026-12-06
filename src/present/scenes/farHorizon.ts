@@ -52,11 +52,12 @@ export function scenicBearingOf(locale?: string | null): { camAz: number; weight
   return { camAz: 0, weight: 0.35 };
 }
 
-/** Map a room locale + season/weather to its HorizonTheme. */
+/** Map a room locale + season/weather to its HorizonTheme. Returns null for indoor or locked prologue/cold-open scenes. */
 export function themeForLocale(locale: string, o?: { season?: string; weather?: string; time?: string }): HorizonTheme | null {
   if (locale === 'cx_vault') return null; // indoor weapon vault (mood.sky is also false)
-  if (locale === 'hj_village' && (o?.season === 'winter' || o?.weather === 'snow')) return 'prologue';
-  if (locale.startsWith('hj_') || locale.startsWith('hs_')) return 'hj';
+  if (locale.startsWith('hs_')) return null; // cold open (寒山坞) is user-locked and never uses generic farHorizon
+  if (locale === 'hj_village' && (o?.season === 'winter' || o?.weather === 'snow')) return null; // prologue snow village is user-locked
+  if (locale.startsWith('hj_')) return 'hj';
   if (locale.startsWith('ly_')) return 'ly';
   if (locale.startsWith('xp_')) return 'xp';
   if (locale === 'wl_camp') return 'wl_camp';
@@ -1084,6 +1085,6 @@ export function attachFarHorizon(c: Ctx, opts: HorizonOpts) {
   const glow = sc.G.build(`farHorizonGlow_${opts.theme}`, true);
   if (glow) c.add(glow);
 
-  const smoke = buildSmokeColumns(sc.smokes);
-  if (smoke) c.add(smoke);
+  // Task 15: do not emit floating 3D sky smoke cubes (`farVoxelSmoke`) on far horizon rings
+  void buildSmokeColumns;
 }

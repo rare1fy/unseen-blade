@@ -547,9 +547,10 @@ float bayer4(vec2 p) {
 // 100% hard-edged opaque pixel silhouettes with 4 discrete hand-picked fire bands + detached upper 1-pixel embers,
 // split into 2 depth-ordered temperature passes (Pass 0: Crimson+Orange outer flames; Pass 1: Amber+White-Gold inner heart)
 // so overlapping flames fuse seamlessly into one unified hand-pixelled inferno without seam lines or blurry gradients!
-function flamePlumeMat(corePass: boolean, venom = false) {
+function flamePlumeMat(corePass: boolean, palette: 'fire' | 'venom' | 'title' = 'fire') {
+  const palId = palette === 'venom' ? 1 : palette === 'title' ? 2 : 0;
   return new THREE.ShaderMaterial({
-    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uWind: { value: 0.55 }, uPass: { value: corePass ? 1 : 0 }, uVenom: { value: venom ? 1 : 0 } },
+    uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uWind: { value: 0.55 }, uPass: { value: corePass ? 1 : 0 }, uVenom: { value: palId } },
     fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
     vertexShader: `
       uniform float uTime, uWind;
@@ -626,11 +627,23 @@ function flamePlumeMat(corePass: boolean, venom = false) {
         // Tight molten core heat near the bottom center
         float heart = max(0.0, 1.0 - distX * 1.28) * (1.0 - smoothstep(0.06, 0.48, y)) * 0.30;
         float temp = field + heart;
-        // 4 strictly discrete, high-contrast hand-crafted pixel-art fire colors (balanced deep crimson + roaring orange + solar gold + white-gold core)
-        vec3 colRed    = mix(vec3(0.86, 0.13, 0.03), vec3(0.03, 0.52, 0.21), uVenom);
-        vec3 colOrange = mix(vec3(1.26, 0.38, 0.04), vec3(0.06, 1.04, 0.42), uVenom);
-        vec3 colGold   = mix(vec3(1.56, 0.86, 0.14), vec3(0.18, 1.48, 0.64), uVenom);
-        vec3 colWhite  = mix(vec3(1.88, 1.48, 0.46), vec3(0.56, 1.88, 0.98), uVenom);
+        // 4 strictly discrete, high-contrast hand-crafted pixel-art fire colors
+        // uVenom: 0 = default fire, 1 = poison venom, 2 = classic title cream-core / dark-red edge (matches origin/main under clamped ACES)
+        vec3 colRed    = vec3(0.86, 0.13, 0.03);
+        vec3 colOrange = vec3(1.26, 0.38, 0.04);
+        vec3 colGold   = vec3(1.56, 0.86, 0.14);
+        vec3 colWhite  = vec3(1.88, 1.48, 0.46);
+        if (uVenom > 1.5) {
+          colRed    = vec3(0.86, 0.13, 0.105);
+          colOrange = vec3(1.26, 0.40, 0.36);
+          colGold   = vec3(1.56, 0.94, 0.72);
+          colWhite  = vec3(1.88, 1.50, 0.74);
+        } else if (uVenom > 0.5) {
+          colRed    = vec3(0.03, 0.52, 0.21);
+          colOrange = vec3(0.06, 1.04, 0.42);
+          colGold   = vec3(0.18, 1.48, 0.64);
+          colWhite  = vec3(0.56, 1.88, 0.98);
+        }
         vec3 col;
         if (uPass < 0.5) {
           // Pass 0 (back): all outer Crimson + Blaze Orange pixels (plus detached red/orange tip flecks)
@@ -714,7 +727,7 @@ function fireHaloMat(venom = false) {
   });
 }
 
-function smokePlumeMat(venom = false) {
+export function smokePlumeMat(venom = false) {
   return new THREE.ShaderMaterial({
     uniforms: { ...THREE.UniformsLib.fog, uTime: { value: 0 }, uVenom: { value: venom ? 1 : 0 } },
     fog: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
@@ -792,7 +805,7 @@ export class Blaze {
   private spos: THREE.InstancedBufferAttribute;
   private scol: THREE.InstancedBufferAttribute;
   private sseed: THREE.InstancedBufferAttribute;
-  constructor(vents: Vent[], private wind: number, private smokeAt: P3[], sparkBox: Box4, sparks = 170, palette: 'fire' | 'venom' = 'fire') {
+  constructor(vents: Vent[], private wind: number, private smokeAt: P3[], sparkBox: Box4, sparks = 170, palette: 'fire' | 'venom' | 'title' = 'fire') {
     const isVenom = palette === 'venom';
     // 1. Shared GPU-animated pixel-art fire geometry rendered in 2 depth-ordered temperature passes
     //    (Pass 0: outer Crimson+Orange pixel tongues; Pass 1: inner Solar-Gold+White-Gold pixel hearts — fuses seamlessly!)
@@ -834,14 +847,14 @@ export class Blaze {
     fGeo.instanceCount = plumes.length;
     this.flameGeo = fGeo;
 
-    this.bodyMat = flamePlumeMat(false, isVenom);
+    this.bodyMat = flamePlumeMat(false, palette);
     this.bodyMat.uniforms.uWind.value = wind;
     this.flameBody = new THREE.Mesh(fGeo, this.bodyMat);
     this.flameBody.frustumCulled = false;
     this.flameBody.renderOrder = 4;
     this.g.add(this.flameBody);
 
-    this.coreMat = flamePlumeMat(true, isVenom);
+    this.coreMat = flamePlumeMat(true, palette);
     this.coreMat.uniforms.uWind.value = wind;
     this.flameCore = new THREE.Mesh(fGeo, this.coreMat);
     this.flameCore.frustumCulled = false;
@@ -1368,7 +1381,7 @@ export function titleDefinition(_index = 1): SceneDef {
   const d = TITLES[0];
   setStage(true);
   const reg = hanshanTitleRegistry(true);
-  const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [] };
+  const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [], noFarHorizon: true };
   if (d.walls) {
     const lb = reg.layouts[spec.layout] ?? Object.values(LOCALES).flatMap(l => l.extraLayouts ?? []).find(l => l.id === spec.layout)!;
     const layout = withExits(spec.mirror ? mirrorLayout(stageLayout(lb)) : stageLayout(lb), spec.exits ?? []);
@@ -1395,7 +1408,7 @@ export function compoundTitleDefinition(): SceneDef {
   const d = TITLES[0];
   setStage(true);
   const reg = hanshanTitleRegistry(false);
-  const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [] };
+  const spec: Spec = { layout: 'axis', mirror: false, landmark: null, season: 'autumn', time: 'dusk', weather: 'clear', seed: 7, ...d.spec, exits: d.exits ?? [], noFarHorizon: true };
   const lb = reg.layouts[spec.layout] ?? Object.values(LOCALES).flatMap(l => l.extraLayouts ?? []).find(l => l.id === spec.layout)!;
   const layout = withExits(spec.mirror ? mirrorLayout(stageLayout(lb)) : stageLayout(lb), spec.exits ?? []);
   const plan = arenaPlan(layout, (spec.exits ?? []) as ExitId[], spec.seed, spec.locale, 'calm');
@@ -1535,7 +1548,7 @@ class Title {
     const swordWarmRim = new THREE.PointLight(0xff8a42, 0.95, 4.2, 1.6);
     swordWarmRim.position.set(this.heroAt.x + 1.15, 1.30, this.heroAt.z - 1.05);
     root.add(swordWarmRim);
-    this.blaze = new Blaze(fx.blaze.vents, wind, fx.blaze.smoke, fx.blaze.sparks, fx.blaze.n); root.add(this.blaze.g);
+    this.blaze = new Blaze(fx.blaze.vents, wind, fx.blaze.smoke, fx.blaze.sparks, fx.blaze.n, 'title'); root.add(this.blaze.g);
     PALPHA.mesh.visible = false;
 
     shot('title', t => this.cam(t), { cut: true });

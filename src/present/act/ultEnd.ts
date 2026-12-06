@@ -29,9 +29,10 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 export type UltBlade = 'hanshan' | 'thunder' | 'frost' | 'blunt';
 /** the closing clock's marks (s). click = the pay-off: the blade home / on the shoulders / the fingers' snap */
 export const ULT_END = {
-  /** whip = the blade starts down from over her left shoulder; click = the chiburi's stop — the pay-off; after the hold the
-   *  blade goes to the left hip (tuck = it is there: the game's own sheathed stance) */
-  hanshan: { whip: 0.50, click: 0.62, tuckA: 0.18, tuck: 0.46 },
+  /** whip = the blade starts down from over her left shoulder; click = the chiburi's stop — the pay-off; graze = tip brushes
+   *  the dirt behind her right heel as the blade settles; hold = time on the settled relaxed pose; after the hold the blade goes
+   *  to the left hip (tuck = it is there: the game's own sheathed stance) */
+  hanshan: { whip: 0.50, click: 0.62, graze: 0.56, hold: 1.32, tuckA: 0.18, tuck: 0.46 },
   /** brace = leaning back against it; tear = the blade comes out of the ground; drag = low round her side; click = down on both shoulders */
   thunder: { brace: 0.28, tear: 0.46, drag: 0.72, heave: 0.96, click: 1.12, tuck: 0.44 },
   /** land = the soles/knee touch; poise = sword-finger raised by cheek; click = the snap; twirl = short blade spins behind waist; poster = stays half-kneeling, hand on knee */
@@ -45,7 +46,7 @@ export const ULT_END = {
    *  seconds — holds still: lock ≈ 0.45 s, hold ≈ 1.15 s of real time.) */
   stop: 0.15, lock: 0.30, hold: 1.0, up0: 0.10, rise: 0.50, linger: 0.55, back: 0.40,
 };
-export const ultEndHold = (w: UltBlade) => (w === 'blunt' ? ULT_END.blunt.hold : ULT_END.hold);
+export const ultEndHold = (w: UltBlade) => (w === 'blunt' ? ULT_END.blunt.hold : w === 'hanshan' ? ULT_END.hanshan.hold : ULT_END.hold);
 export const ultEndLen = (w: UltBlade) => ULT_END[w].click + ultEndHold(w) + ULT_END.linger + ULT_END.back;
 
 type V3T = [number, number, number];
@@ -68,11 +69,16 @@ export interface UltX {
   lA: V3T; lAf: Frame; lB: V3T; lBf: Frame; lk: number; lArc: V3T; lp: V3T; lw: number;
   /** the free hand turned on its forearm (rad): curl, twist */
   lhx: number; lhy: number;
+  /** relaxed shoulder drop (m, downward >= 0) */
+  shDropL: number; shDropR: number;
+  /** hanshan v4: exact ZYX leg turnout + floor-snapped grounding (zero impact on other blades) */
+  hsLegs: boolean;
 }
 export const ultX = (): UltX => ({
   w: 0, hdx: 0, hdy: 0, hdz: 0, outL: 0, outR: 0, heelL: 0, heelR: 0, up: 0, fwd: 0, side: 0,
   rA: [0, 0, 0], rAf: 0, rB: [0, 0, 0], rBf: 0, rk: 0, rArc: [0, 0, 0], rp: [-1, -0.5, -0.3], rw: 0,
   lA: [0, 0, 0], lAf: 0, lB: [0, 0, 0], lBf: 0, lk: 0, lArc: [0, 0, 0], lp: [1, -0.5, -0.3], lw: 0, lhx: 0, lhy: 0,
+  shDropL: 0, shDropR: 0, hsLegs: false,
 });
 export function resetUltX(X: UltX) { Object.assign(X, ultX()); }
 
@@ -200,71 +206,223 @@ function fadeOut(I: Pose, P: Pose, X: UltX, t: number, click: number, hold = ULT
 }
 
 // ------------------------------------------------------------------------------------------------------------ 寒山旧刀
-// The pay-off is the chiburi itself (this model has no scabbard: a 「咔」 into one cannot be shown, so nothing here is built round
-// it): out of the smoke with the blade carried high over the left shoulder, her front three-quarters to the lens → it whips down
-// and out to her right, the arm straight, shoulder-to-tip one long diagonal outside her outline, on the lens's side — the lowest
-// point of it all, and that is when they burst behind her → she comes up slowly, the left hand goes to the brim and presses it
-// down, the head turns to listen over her shoulder; the blade still hangs slanting at her side, the tip near the ground, the feet
-// still apart → last, before the control comes back, the blade goes to the left hip: the game's own sheathed stance (user 11-17:
-// 「右手持刀把刀刃别在左腿胯部外侧……左手手掌轻轻扶刃」).
+// v5 (12-06): done fighting — just stand and listen (no brim-pinch, no posing for the camera).
+//   · Tight beat (`HS_FLICK` at E.click): low wide left-front / right-back chiburi stop, right arm stretched on a diagonal,
+//     left arm braced open to counterbalance, shoulders taut, blood drops flung in a crisp line as the cross slash erupts.
+//   · Sequential tight-to-loose release (`u = 0.06..0.86`):
+//     1) Exhale & shoulders drop 2–3 cm (`u = 0.06..0.44`): taut fighting hunch releases first, shoulders settle down naturally.
+//     2) Weight glides back-right onto planted right leg (`u = 0.12..0.54`, gentle overshoot ease-out): right leg nearly straight
+//        with a subtle natural hip shift (toned down from v4's model S-curve), unweighted left leg rests half a step forward-outward
+//        with a loose bent knee and toes turned out ~33°; both soles flush on y=0.
+//     3) Sword arm & hanging blade drop (`u = 0.22..0.62`): right hand hangs outside-rear of right thigh with relaxed ~24° elbow,
+//        blade hangs by its own weight nearly kissing dirt behind right heel; grazes dirt at `u = 0.56` (dust grains in show.ts)
+//        and swings 2–3° like a pendulum before stopping still.
+//     4) Free left arm drops naturally (`u = 0.30..0.70`): falls from its braced counterbalance pose down to hang loosely at her
+//        left side slightly forward (clear of the thigh, soft elbow bend, fingers loosely curled), with a tiny damped swing to rest.
+//     5) Head bows subtly last (`u = 0.48..0.84`): tilts down <10° and turns slightly to one side to listen for the last foe falling
+//        (hat brim naturally shades the upper half of her face; never looking up or at the lens).
+//   · Settled hold (`u = 0.86..1.32`): does NOTHING else — only slow calm breathing as ribbons & hair drift to rest; then tucks
+//     to left hip when the camera returns to gameplay.
 const HS_E = -0.42, HS_Y = 2.70, HS_R = -0.85;   // the blade's line at the left hip: back, down, a little out
 const HS_MOUTH: V3T = [0.33, 0.07, -0.10];        // the left hand's place behind the hip (hips frame)
-const HS_BRIM: V3T = [0.26, 0.20, 0.33];          // the brim's front-left edge (head frame): where the left hand pinches it
 const HS_COIL: Key = {
-  drop: 0.06, tR: lead(0.06), tL: trail(0.06, 0.15), outL: 0.4, hy: 0.0, sy: 0.06, sx: -0.02, sz: -0.03, nx: -0.08, ny: -0.42,
+  drop: 0.06, tL: lead(0.06), tR: trail(0.06, 0.15), pL: 0.08, pR: -0.08, outL: 0.32, outR: 0.14,
+  hy: 0.0, sy: 0.06, sx: -0.02, sz: -0.03, nx: -0.08, ny: -0.42,
   rg: [0.14, 0.46, 0.10], rf: 2, rp: [-0.7, -0.4, 0.5], eR: 0.95, yR: 2.6, rR: -0.2,
   lg: [0.30, 0.10, 0.02], lf: 1, lp: [0.9, -0.1, -0.5], lift: 0.9, flut: 0.8,
 };
-// (the wind-up while the eight cuts land: up on the back leg, wound a little further)
-const HS_WIND: Key = { ...HS_COIL, drop: 0.035, tR: lead(0.035), tL: trail(0.035, 0.12), hy: 0.05, sy: 0.22, sx: -0.05, nx: -0.10, ny: -0.5, rg: [0.17, 0.50, 0.03], eR: 1.08, lift: 1.0, flut: 0.9 };
-// (the chiburi's stop. The long step: the front leg bowed, the back leg thrust straight, the weight on the front; the body
-//  follows the blade round, the head low under the brim)
+// (the wind-up while the eight cuts land: coiled over back leg, blade poised high over left shoulder)
+const HS_WIND: Key = {
+  ...HS_COIL, drop: 0.035, tL: lead(0.035), tR: trail(0.035, 0.12),
+  hy: 0.05, sy: 0.22, sx: -0.05, nx: -0.10, ny: -0.5, rg: [0.17, 0.50, 0.03], eR: 1.08, lift: 1.0, flut: 0.9,
+};
+// (the chiburi's stop — tautest beat of the whole sequence! Left foot forward in a low fighting lunge, right foot firmly rooted
+//  behind her at almost the exact same floor spot where it will later carry her settled weight; left arm braced open for balance)
 const HS_FLICK: Key = {
-  drop: 0.26, tR: lead(0.26), tL: trail(0.26, 0.12, 0.30), heelL: 0.30, outL: 0.5, fwd: 0.20,
-  hy: -0.20, sy: -0.50, sx: 0.16, sz: -0.10, cx: 0.02, nx: 0.08, ny: 0.30, side: -0.05,
-  rg: [-0.66, 0.60, 0.22], rf: 0, rp: [-0.8, -0.3, -0.3], eR: -0.47, yR: -1.75, rR: -0.5,
-  lg: [0.34, -0.05, -0.22], lf: 2, lp: [0.6, -0.5, -0.6], lift: 1.4, flut: 1.2,
+  drop: 0.19, tL: lead(0.19, 0.08), tR: trail(0.19, 0.16, 0.0), pL: 0.06, pR: -0.05, heelL: 0.0, heelR: 0.0, outL: 0.36, outR: 0.14,
+  fwd: 0.17, px: -0.10, pz: 0.0,
+  hx: 0.04, hy: -0.18, hz: 0.04, sy: -0.46, sx: 0.17, sz: -0.08, cx: 0.04, nx: 0.02, ny: 0.26, side: -0.02,
+  rg: [-0.65, 0.60, 0.18], rf: 0, rp: [-0.85, -0.25, -0.30], eR: -0.46, yR: -1.78, rR: -0.50,
+  lg: [0.58, 0.96, 0.04], lf: 0, lp: [0.80, -0.20, -0.55], lhx: 0.12, lhy: -0.12, lift: 1.4, flut: 1.2,
 };
-// (the poster: up, slowly; the back foot drawn in a hand's breadth, both still apart; the left hand on the brim; the blade hangs)
+// (the settled poster: tired fighter resting weight naturally over her back/right leg — toned down hip jut & counter-tilt vs v4;
+//  unweighted left leg half a step forward-outward with loose knee & toes turned out ~33°, both soles flush on y=0; right hand
+//  hangs outside-rear of right thigh with soft ~25° elbow so blade hangs down-back nearly kissing dirt behind right heel; empty
+//  left arm hangs naturally at her left side slightly forward, clear of the thigh, soft ~24° elbow, fingers loosely curled;
+//  head bowed <10° & slightly turned to listen)
 const HS_POSTER: Key = {
-  drop: 0.088, tR: -0.62, kR: 0.25, tL: 0.45, kL: 0.20, heelL: 0.25, outL: 0.5, fwd: 0.16,
-  hy: -0.06, hz: 0.02, sy: -0.10, sx: 0.03, sz: -0.04, nx: 0.10, ny: 0.26,
-  rg: [-0.46, 0.84, 0.16], rf: 0, rp: [-0.9, -0.2, -0.3], eR: -0.74, yR: -1.60, rR: -0.5,
-  lg: HS_BRIM, lf: 5, lp: [0.5, -0.8, 0.3], lift: 0.5, flut: 0.5,
+  drop: 0.036, tL: -0.48, tR: 0.05, pL: 0.19, pR: 0.17, heelL: 0.0, heelR: 0.0, outL: 0.58, outR: 0.14,
+  fwd: -0.15, px: -0.095, pz: -0.02,
+  hx: -0.01, hy: 0.08, hz: -0.12, sy: -0.06, sx: 0.00, sz: 0.13, cx: 0.01, nx: 0.085, ny: 0.08, side: 0.0,
+  rg: [-0.45, 0.635, -0.17], rf: 0, rp: [-0.50, -0.32, -0.80], eR: -0.545, yR: -2.48, rR: -0.72,
+  lg: [0.33, 0.672, 0.06], lf: 0, lp: [0.52, -0.32, -0.79], lhx: -0.14, lhy: 0.28, lift: 0.18, flut: 0.10,
 };
-// (the hand comes off the brim to the hip first; then the blade is carried across to it)
-const HS_TUCKA: Key = { ...HS_POSTER, nx: 0.02, ny: 0.02, sy: 0.0, rg: [-0.36, 0.92, 0.30], eR: -0.70, yR: -0.80, lg: HS_MOUTH, lf: 1, lp: [0.7, 0.2, -0.9], lift: 0.4, flut: 0.4 };
+// (after the hold ends as camera zooms back: left hand meets left hip, blade glides smoothly into left-hip 藏锋)
+const HS_TUCKA: Key = {
+  ...HS_POSTER, drop: 0.055, tL: -0.42, tR: 0.14, pL: 0.14, pR: -0.04, px: -0.03, fwd: -0.06,
+  hx: 0.0, hy: 0.04, hz: -0.04, sx: 0.04, sy: 0.02, sz: 0.04, cx: 0.0, nx: 0.02, ny: 0.02,
+  rg: [-0.36, 0.86, 0.24], eR: -0.66, yR: -0.90, rR: -0.60,
+  lg: HS_MOUTH, lf: 1, lp: [0.7, 0.2, -0.9], lhx: 0, lhy: 0, lift: 0.32, flut: 0.28,
+};
 const HS_TUCK: Key = {
-  ...HS_POSTER, drop: 0.075, hy: 0.10, sy: 0.14, sx: 0.09, nx: 0.0, ny: -0.06,
+  ...HS_TUCKA, drop: 0.075, hy: 0.10, hz: 0.0, sy: 0.14, sx: 0.09, sz: 0.0, nx: 0.0, ny: -0.06,
   rg: [0.20, 0, 0], rf: 4, rp: [-0.9, 0.1, 0.2], eR: HS_E, yR: HS_Y, rR: HS_R,
-  lg: HS_MOUTH, lf: 1, lp: [0.7, 0.2, -0.9], lift: 0.35, flut: 0.3,
+  lg: HS_MOUTH, lf: 1, lp: [0.7, 0.2, -0.9], lift: 0.30, flut: 0.24,
 };
 const HS = ULT_END.hanshan;
-const HS_BEATS: Beat[] = [
+const HS_PRE_BEATS: Beat[] = [
   { t: 0, key: HS_COIL, ease: 'hold' },
   { t: HS.whip, key: HS_WIND, ease: 'io' },
-  { t: HS.click, key: HS_FLICK, ease: 'whip', arc: [-0.30, 0.10, 0.34] },
-  { t: HS.click + ULT_END.up0, key: HS_FLICK, ease: 'hold' },
-  { t: HS.click + ULT_END.up0 + ULT_END.rise, key: HS_POSTER, ease: 'io', larc: [0.10, -0.06, 0.16] },
-  { t: HS.click + ULT_END.hold, key: HS_POSTER, ease: 'hold' },
-  { t: HS.click + ULT_END.hold + HS.tuckA, key: HS_TUCKA, ease: 'io' },
-  { t: HS.click + ULT_END.hold + HS.tuck, key: HS_TUCK, ease: 'io', arc: [0.0, 0.08, 0.18] },
+  // land right at HS.click - 0.02 so even with lag=0.5 every channel (including blade) is locked at HS_FLICK by exact t = HS.click
+  { t: HS.click - 0.02, key: HS_FLICK, ease: 'whip', arc: [-0.30, 0.10, 0.34] },
+  { t: HS.click, key: HS_FLICK, ease: 'hold' },
 ];
+const HS_TAIL_BEATS: Beat[] = [
+  { t: HS.click + HS.hold, key: HS_POSTER, ease: 'hold' },
+  { t: HS.click + HS.hold + HS.tuckA, key: HS_TUCKA, ease: 'io' },
+  { t: HS.click + HS.hold + HS.tuck, key: HS_TUCK, ease: 'io', arc: [0.0, 0.08, 0.18] },
+];
+/** exact knee solver accounting for pelvic roll `hz` (negative hz raises right hip socket, lowers left) */
+function hsGround(L: LegLen, drop: number, hz: number, tL: number, pL: number, heelL: number, tR: number, pR: number, heelR: number, looseFront = 0) {
+  const dh = 0.14 * Math.sin(-hz);   // + when right hip is higher than left
+  const sL = pL + hz, sR = pR + hz;
+  const needR = Math.max(0.002, drop - dh), needL = Math.max(0.002, drop + dh);
+  const kr = knee(L, needR, tR, sR, heelR);
+  const liftL = heelL > 0 ? ANKLE_H * (Math.cos(heelL) - 1) + TOE_R * Math.sin(heelL) : 0;
+  const dShinL = needL + liftL - (L.T + L.S) * (1 - Math.cos(sL)) - L.T * (1 - Math.cos(tL));
+  const angL = Math.acos(clamp(1 - dShinL / L.S, -1, 1));
+  // root + = shin vertical/back (lunge), root - = shin angled gently ahead (relaxed resting front foot)
+  const kL_back = Math.max(0.04, angL - tL), kL_fwd = Math.max(0.24, -angL - tL);
+  const kL = lerp(kL_back, kL_fwd, looseFront);
+  const kR = kr.k;
+  const dL_app = L.T * (1 - Math.cos(tL)) + L.S * (1 - Math.cos(tL + kL)) + (L.T + L.S) * (1 - Math.cos(pL));
+  const dR_app = L.T * (1 - Math.cos(tR)) + L.S * (1 - Math.cos(tR + kR)) + (L.T + L.S) * (1 - Math.cos(pR));
+  const up = (dL_app + dR_app) / 2 - drop + (liftL + kr.lift) / 2;
+  return { kL, kR, up };
+}
 function hanshan(I: Pose, t: number, X: UltX, L: LegLen): Pose {
   const u = t - HS.click;
-  const P = play(HS_BEATS, t, I, X, L);
-  if (u > 0) {
-    // the stop: the front knee takes the last of it and gives it back
-    const sink = 0.04 * Math.exp(-u * 6.5) * Math.cos(u * 13), D = HS_FLICK.drop;
-    const w = 1 - sm(0.12, 0.3, u);
-    P.kL += (knee(L, D + sink, P.tL, P.pL, 0.30).k - knee(L, D, P.tL, P.pL, 0.30).k) * w;
-    P.kR += (knee(L, D + sink, P.tR, P.pR, 0).k - knee(L, D, P.tR, P.pR, 0).k) * w;
+  if (u < 0) {
+    const P = play(HS_PRE_BEATS, t, I, X, L, 0.5);
+    X.hsLegs = true;
+    return P;
   }
-  // (she listens over her left shoulder — that is where they are; the hand has the brim, so the head goes down a hair, not up)
-  listen(X, P, u, { dip: 0.0, turn: 0.42, cant: -0.10, lift: -0.04, from: ULT_END.up0 + ULT_END.rise - 0.22, ramp: 0.34, ease: ULT_END.hold - 0.05 });
-  if (u > 0) { const press = sm(ULT_END.up0 + ULT_END.rise - 0.08, ULT_END.up0 + ULT_END.rise + 0.10, u) * (1 - sm(ULT_END.hold, ULT_END.hold + HS.tuckA, u)); P.nx += 0.07 * press; }
-  breathe(P, u); letGo(P, u, ULT_END.hold - 0.1);
-  return fadeOut(I, P, X, t, HS.click);
+  if (u > HS.hold) {
+    const P = play(HS_TAIL_BEATS, t, I, X, L);
+    const tailK = sm(HS.hold, HS.hold + HS.tuckA, u);
+    X.shDropR = 0.028 * (1 - tailK);
+    X.shDropL = 0.024 * (1 - tailK);
+    X.hdx = 0.065 * (1 - tailK);
+    X.hdy = 0.19 * (1 - tailK);
+    X.hdz = -0.08 * (1 - tailK);
+    X.hsLegs = true;
+    const g = hsGround(L, lerp(HS_POSTER.drop, HS_TUCKA.drop, tailK), P.hz, P.tL, P.pL, X.heelL, P.tR, P.pR, X.heelR, 1 - tailK);
+    P.kL = g.kL; P.kR = g.kR; X.up = g.up;
+    breathe(P, u, 0.65 * (1 - tailK));
+    return fadeOut(I, P, X, t, HS.click, HS.hold);
+  }
+  // ---- Sequential tight-to-loose release (`u: 0 → HS.hold`):
+  // 1) Exhale & shoulders drop first (`0.06 → 0.44`), torso un-twists & straightens (`0.08 → 0.48`)
+  const kExhale = sm(0.06, 0.44, u);
+  const kTorso = u <= 0.08 ? 0 : easeOf('out', (u - 0.08) / 0.40);
+  // 2) Hips & legs shift back-right onto planted right leg (`0.12 → 0.54`, gentle overshoot & settle)
+  const kHip = u <= 0.12 ? 0 : easeOf('ob', (u - 0.12) / 0.42);
+  const kHipC = clamp(kHip, 0, 1);
+  // 3) Sword arm drops to outer-rear right thigh (`0.22 → 0.58`), blade lags behind (`0.26 → 0.62`) + graze & pendulum settle
+  const kArmR = u <= 0.22 ? 0 : easeOf('io', (u - 0.22) / 0.36);
+  const kBlade = u <= 0.26 ? 0 : easeOf('out', (u - 0.26) / 0.36);
+  // 4) Free left arm drops naturally from braced balance down to her side (`0.30 → 0.68`) + tiny residual swing (`0.64 → 0.86`)
+  const kArmL = u <= 0.30 ? 0 : easeOf('out', (u - 0.30) / 0.38);
+  // 5) Head bows subtly (<10°) and slightly turns to listen LAST (`0.48 → 0.84`); after 0.86s, completely still except breath
+  const kHead = sm(0.48, 0.84, u);
+
+  // Legs & pelvis (gentle overshoot on weight shift, clamped on foot drop so soles stay planted)
+  const drop = lerp(HS_FLICK.drop, HS_POSTER.drop, clamp(kHip, 0, 1.02));
+  const tL = lerp(HS_FLICK.tL, HS_POSTER.tL, kHipC);
+  const tR = lerp(HS_FLICK.tR, HS_POSTER.tR, kHipC);
+  const pL = lerp(HS_FLICK.pL ?? 0.06, HS_POSTER.pL ?? 0.19, kHipC);
+  const pR = lerp(HS_FLICK.pR ?? -0.05, HS_POSTER.pR ?? 0.16, kHipC);
+  const outL = lerp(HS_FLICK.outL ?? 0.36, HS_POSTER.outL ?? 0.58, kHipC);
+  const outR = lerp(HS_FLICK.outR ?? 0.14, HS_POSTER.outR ?? 0.14, kHipC);
+  const heelL = 0.035 * Math.sin(kHipC * Math.PI) * (1 - sm(0.44, 0.55, u));
+  const heelR = 0.0;
+  const hz = lerp(HS_FLICK.hz ?? 0, HS_POSTER.hz ?? -0.11, kHip);
+  const hy = lerp(HS_FLICK.hy, HS_POSTER.hy, kHip);
+  const hx = lerp(HS_FLICK.hx ?? 0, HS_POSTER.hx ?? -0.01, kHipC);
+  const px = lerp(HS_FLICK.px ?? 0, HS_POSTER.px ?? -0.088, kHip);
+  const pz = lerp(HS_FLICK.pz ?? 0, HS_POSTER.pz ?? -0.02, kHipC);
+  const fwd = lerp(HS_FLICK.fwd ?? 0, HS_POSTER.fwd ?? -0.15, kHip);
+  const side = lerp(HS_FLICK.side ?? 0, HS_POSTER.side ?? 0, kHipC);
+
+  // Impact recoil on the chiburi stop (u = 0..0.18), then exact pelvic-tilt ground solve
+  const sink = u < 0.24 ? 0.032 * Math.exp(-u * 7.5) * Math.cos(u * 14) * (1 - sm(0.08, 0.22, u)) : 0;
+  const g = hsGround(L, drop + sink, hz, tL, pL, heelL, tR, pR, heelR, sm(0.24, 0.52, u));
+
+  // Torso & shoulders (gentle natural balance, upright relaxed, shoulders drop 2.4–2.8 cm on exhale)
+  const sx = lerp(HS_FLICK.sx, HS_POSTER.sx, kTorso);
+  const sy = lerp(HS_FLICK.sy, HS_POSTER.sy, kTorso);
+  const sz = lerp(HS_FLICK.sz ?? 0, HS_POSTER.sz ?? 0.13, kTorso);
+  const cx = lerp(HS_FLICK.cx ?? 0, HS_POSTER.cx ?? 0.01, kTorso);
+  X.shDropR = 0.028 * kExhale;
+  X.shDropL = 0.024 * kExhale;
+
+  // Blade angle + dirt graze dip around u = HS.graze (0.56) + damped pendulum swing (~2.8°) to rest
+  let eR = lerp(HS_FLICK.eR, HS_POSTER.eR, kBlade);
+  let yR = lerp(HS_FLICK.yR, HS_POSTER.yR, kBlade);
+  const rR = lerp(HS_FLICK.rR, HS_POSTER.rR, kBlade);
+  const grazeDip = -0.016 * Math.exp(-(((u - HS.graze) / 0.09) ** 2));
+  const vPend = Math.max(0, u - HS.graze);
+  const pend = vPend > 0 ? Math.exp(-vPend * 4.6) * Math.sin(vPend * 9.8) : 0;
+  eR += grazeDip - 0.042 * pend;
+  yR += -0.052 * pend;
+
+  // Head: stays level while torso settles, then lowers slightly (<10° net world pitch) and turns gently to listen LAST
+  const nx = lerp(HS_FLICK.nx, HS_POSTER.nx, kHead);
+  const ny = lerp(HS_FLICK.ny, HS_POSTER.ny, kTorso);
+  X.hdx = 0.065 * kHead;
+  X.hdy = 0.19 * kHead;
+  X.hdz = -0.08 * kHead;
+
+  // Ribbons & hair slow down gently from the chiburi whip to calm stillness
+  const calm = sm(0.12, 0.96, u);
+  const lift = lerp(HS_FLICK.lift, HS_POSTER.lift, calm);
+  const flut = lerp(HS_FLICK.flut, HS_POSTER.flut, calm);
+
+  const A: Partial<Pose> = {
+    tL, kL: g.kL, pL, tR, kR: g.kR, pR,
+    px, pz, hx, hy, hz, sx, sy, sz, cx, nx, ny,
+    eR, yR, rR, eL: 0, yL: 0.15,
+    aLx: -0.02, aLz: 0.13, fL: -0.3,
+    lift, flut,
+  };
+  X.outL = outL; X.outR = outR; X.heelL = heelL; X.heelR = heelR;
+  X.up = g.up; X.fwd = fwd; X.side = side; X.hsLegs = true;
+
+  // Sword hand (right): drops smoothly along a gravity-weighted downward arc to outer-rear right thigh
+  X.rA = HS_FLICK.rg; X.rAf = HS_FLICK.rf; X.rB = HS_POSTER.rg; X.rBf = HS_POSTER.rf; X.rk = kArmR;
+  X.rArc = [0.02, -0.05, -0.04]; X.rw = 1;
+  X.rp = [lerp(HS_FLICK.rp[0], HS_POSTER.rp[0], kArmR), lerp(HS_FLICK.rp[1], HS_POSTER.rp[1], kArmR), lerp(HS_FLICK.rp[2], HS_POSTER.rp[2], kArmR)];
+
+  // Empty left hand: drops naturally from braced balance down to hang at her left side slightly forward, with a tiny damped residual swing
+  const vLPend = Math.max(0, u - 0.64);
+  const lPend = vLPend > 0 ? Math.exp(-vLPend * 10.5) * Math.sin(vLPend * 14.0) * (1 - sm(0.84, 0.94, u)) : 0;
+  X.lA = HS_FLICK.lg; X.lAf = HS_FLICK.lf;
+  X.lB = [HS_POSTER.lg[0] - 0.016 * lPend, HS_POSTER.lg[1] + 0.006 * Math.abs(lPend), HS_POSTER.lg[2] + 0.022 * lPend];
+  X.lBf = HS_POSTER.lf; X.lk = kArmL;
+  X.lArc = [0.04, -0.05, 0.03]; X.lw = 1;
+  X.lp = [lerp(HS_FLICK.lp[0], HS_POSTER.lp[0], kArmL), lerp(HS_FLICK.lp[1], HS_POSTER.lp[1], kArmL), lerp(HS_FLICK.lp[2], HS_POSTER.lp[2], kArmL)];
+  X.lhx = lerp(HS_FLICK.lhx ?? 0.08, HS_POSTER.lhx ?? -0.06, kArmL);
+  X.lhy = lerp(HS_FLICK.lhy ?? -0.10, HS_POSTER.lhy ?? 0.22, kArmL);
+  X.w = 1;
+
+  const P = mix(I, A, 1);
+  // Slow calm breathing once everything has settled (nothing else moves)
+  if (u > 0.78) {
+    const b = Math.sin((u - 0.78) * TAU / 3.8) * sm(0.78, 1.08, u);
+    P.cx += 0.022 * b; P.sx += 0.008 * b; P.nx -= 0.009 * b;
+    X.shDropR -= 0.003 * b; X.shDropL -= 0.003 * b;
+  }
+  return P;
 }
 
 // ------------------------------------------------------------------------------------------------------------ 惊雷陌刀
@@ -556,8 +714,41 @@ const _bladeDir = new THREE.Vector3(), _anchor = new THREE.Vector3();
 export function ultApply(b: Bones, P: Pose, X: UltX) {
   const w = X.w; if (w <= 0.001) return;
   if (b.head) { b.head.rotation.x += X.hdx * w; b.head.rotation.y += X.hdy * w; b.head.rotation.z += X.hdz * w; }
-  if (b.legL) b.legL.rotation.y += X.outL * w;
-  if (b.legR) b.legR.rotation.y -= X.outR * w;
+  if (b.shL && X.shDropL) b.shL.position.y -= X.shDropL * w;
+  if (b.shR && X.shDropR) b.shR.position.y -= X.shDropR * w;
+  if (X.hsLegs && b.legL && b.legR && b.hips && b.footL && b.footR && b.shinL) {
+    // ZYX order: pitch thigh forward (X) first, then turn out along yaw (Y), then splay laterally (Z) — zero -Z crosstalk!
+    _q.setFromEuler(_e.set(P.tL, X.outL, P.pL, 'ZYX')); b.legL.quaternion.slerp(_q, w);
+    _q.setFromEuler(_e.set(P.tR, -X.outR, P.pR, 'ZYX')); b.legR.quaternion.slerp(_q, w);
+    // Exact millimeter grounding: plant weight-bearing right foot at exact ANKLE_H, then fine-tune left knee so left sole also sits flush
+    b.root.updateMatrixWorld(true);
+    const fyR = b.root.worldToLocal(b.footR.localToWorld(_a.set(0, 0, 0))).y;
+    const liftR = X.heelR > 0 ? ANKLE_H * (Math.cos(X.heelR) - 1) + TOE_R * Math.sin(X.heelR) : 0;
+    const wantR = ANKLE_H + liftR - X.up;
+    b.hips.position.y += (wantR - fyR) * w;
+    const liftL = X.heelL > 0 ? ANKLE_H * (Math.cos(X.heelL) - 1) + TOE_R * Math.sin(X.heelL) : 0;
+    const wantL = ANKLE_H + liftL - X.up;
+    b.root.updateMatrixWorld(true);
+    const fyL0 = b.root.worldToLocal(b.footL.localToWorld(_a.set(0, 0, 0))).y;
+    if (Math.abs(fyL0 - wantL) > 0.003) {
+      // Gently adjust left knee bend toward exact floor contact (choosing the closer branch around vertical shin)
+      const k0 = P.kL;
+      const forwardShin = P.tL + k0 < 0;
+      let lo = forwardShin ? 0.16 : Math.max(0.05, -P.tL), hi = forwardShin ? Math.max(0.24, -P.tL) : 2.05;
+      for (let i = 0; i < 10; i++) {
+        const mid = (lo + hi) * 0.5;
+        b.shinL.rotation.x = mid;
+        b.root.updateMatrixWorld(true);
+        const y = b.root.worldToLocal(b.footL.localToWorld(_a.set(0, 0, 0))).y;
+        // On forwardShin branch (tL+k < 0), larger k moves shin closer to vertical -> LOWER y; on backShin branch, larger k -> HIGHER y
+        if (forwardShin ? y > wantL : y < wantL) lo = mid; else hi = mid;
+      }
+      b.shinL.rotation.x = lerp(k0, (lo + hi) * 0.5, w);
+    }
+  } else {
+    if (b.legL) b.legL.rotation.y += X.outL * w;
+    if (b.legR) b.legR.rotation.y -= X.outR * w;
+  }
   sole(b, 'L', P.hy + X.outL, X.heelL, w); sole(b, 'R', P.hy - X.outR, X.heelR, w);
   if (X.rw > 0.001) {
     // the blade's direction in her frame (the hand takes it whatever the arm does)
