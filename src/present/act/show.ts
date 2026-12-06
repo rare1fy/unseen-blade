@@ -76,10 +76,10 @@ import { Barks } from './barks';
 import { resolveBossRoomWaves, ROUT_BARKS } from './bossPool';
 import { installR45 } from './regions/r45_hook';
 import { revealFoe } from './foes/r45_ai';
-import { stepRevealCam, type EncounterRuntime, type PostTether } from './encounters';
+import { stepRevealCam, createIndoorDoorQueue, type EncounterRuntime, type PostTether, type IndoorDoorQueueState } from './encounters';
 import {
   prepareEncounterWave0 as hostPrepareEnc0, stageEncounterWave0 as hostStageEnc0,
-  wakeEncounterWave0 as hostWakeEnc0, encounterEntry as hostEncEntry,
+  wakeEncounterWave0 as hostWakeEnc0, encounterEntry as hostEncEntry, indoorDoorEntry as hostIndoorDoorEntry,
   encounterStep as hostEncStep, encounterDebug as hostEncDebug, type EncounterHost,
 } from './encounterHost';
 import { EstablishShotController } from './establishShot';
@@ -660,6 +660,13 @@ export class ActShow {
   /** 室内黑格状态与调试线框（仅室内含吊灯图启用） */
   private darkness: DarknessGrid | null = null;
   private darkOverlay: DarkDebugOverlay | null = null;
+  /** 4F 室内门洞进场排队与本间所有敌人的进场记录 */
+  private indoorDoorQueue: IndoorDoorQueueState = createIndoorDoorQueue();
+  private entryLog: Array<{ uid: number; kind: string; wave: number; entryKind: string }> = [];
+  private recordEntry(f: Foe, entryKind: string) {
+    f.mem.entryKind = entryKind;
+    this.entryLog.push({ uid: f.uid, kind: f.kind, wave: this.wave, entryKind });
+  }
   /** act-137: canonical story boss held kneeling on-field during first-kill slowmo & CH_AFTER confrontation until executed on cue */
   private kneelingBoss: { f: Foe; t: number; executed: boolean; region: number } | null = null;
   private fleeing: Array<{ a: BattleActor; pos: THREE.Vector3; dir: THREE.Vector3; t: number; dur: number }> = [];
@@ -5934,6 +5941,8 @@ export class ActShow {
         this.darkOverlay?.setEnabled(!!on, this.darkness);
         return { on: !!this.darkOverlay?.enabled, dark: this.darkness?.darkCount() ?? 0 };
       },
+      /** 4F 进场记录调试：返回本间所有敌人的进场方式（post / door:back / door:left / vault / boss / diver） */
+      entries: () => this.entryLog.slice(),
       shape: (id: ShapeId | null, locale = 'hj_village', seed?: number) => {
         this.startRun(); this.forceShape = id; this.locale = locale; if (this.plan) this.plan.locale = locale; if (seed != null) this.forceSeed = seed;
         this.room = 1; this.buildRoom(false); this.forceShape = null; this.forceSeed = null;
@@ -6809,7 +6818,7 @@ export class ActShow {
     this.duelGen = null;
     if (this.endCui) { this.endCui.dispose(); this.endCui = null; }
     this.duel?.newRoom(); for (const f of this.foes) { dropTeles(f); f.a.dispose(); } this.foes.length = 0; for (const q of this.falling) q.f.a.dispose(); this.falling.length = 0; for (const d of this.drops) d.f.a.dispose(); this.drops.length = 0; for (const a of this.arrows) a.kill(); this.arrows.length = 0; for (const w of this.waves) w.kill(); this.waves = []; for (const d of this.darts) d.kill(); this.darts = []; this.entering.length = 0; this.clearBossDrops(); this.clearFleeing(); this.foeWorld.foes = this.foes; this.foeWorld.arrows = this.arrows; this.bossDefeated = false; this.poolBossRoom = false; this.kneelingBoss = null; this.waveQueue = []; this.wavePending = 0; this.waveGen++; this.bossIntroActive = false; this.encState = null; if (this.establishShot.stop()) this.hud.on = true;
-    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
+    this.gates?.dispose(); this.gates = null; this.pieces?.dispose(); this.pieces = null; this.darkOverlay?.dispose(); this.darkOverlay = null; this.darkness = null; this.indoorDoorQueue = createIndoorDoorQueue(); this.entryLog = []; disposeFloodCanal(this.floodCanal); this.floodCanal = null; this.leaves?.dispose(); this.leaves = null; this.clearNpcs(); this.clearRoadActors();
     for (const d of this.doors) d.g.parent?.remove(d.g); this.doors = []; this.stations?.dispose(); this.stations = null; this.coinsFx.clear();
     this.yard?.dispose(); this.yard = null;
     this.exitSign?.parent?.remove(this.exitSign); this.exitSign = null;
@@ -8371,11 +8380,19 @@ export class ActShow {
       } else if (gd && gd.at(p.x, p.z) !== FLOOR) { const q = gd.nearestFloor(p.x, p.z); p.set(q[0], 0, q[1]); }
     }
     if (gd) p.y = gd.groundAt(p.x, p.z);
-    // 遭遇编排：第二波起按 from/rush 进场，或第一波溢出敌人限制在主角这一岸进场
-    const encWay = this.encState ? this.encounterEntry(p, hp, i) : null;
+    // 遭遇编排 / 室内图：室内图普通敌人一律从门洞进场（绝不翻墙），室外图走原有编排/翻墙逻辑
+    const isSpecialEntry = bs || ko.kind === 'xp_diver';
+    const encWay = isSpecialEntry
+      ? null
+      : this.encState
+        ? this.encounterEntry(p, hp, i)
+        : this.arena?.shape?.fixed?.indoor
+          ? hostIndoorDoorEntry(this.encHost(), i)
+          : null;
     if (encWay?.landPos) p.copy(encWay.landPos);
-    const way = encWay ? encWay.way : (bs || ko.kind === 'xp_diver' ? null : this.entryFromGuaranteed(p, hp, i, zb ?? null, sz));
+    const way = encWay ? encWay.way : (isSpecialEntry ? null : this.entryFromGuaranteed(p, hp, i, zb ?? null, sz));
     const f = spawnFoe(ko.kind, way ? way.from : p, hp.clone(), ko.elite); this.foes.push(f);
+    this.recordEntry(f, encWay?.entryKind ?? (bs ? 'boss' : ko.kind === 'xp_diver' ? 'diver' : 'vault'));
     // Prologue Cui Xuan (prologue === 4): fair 1v1 beginner-tuned sparring stats (380 HP, 64 poise, no minion summons) instead of raw Region-5 1260 HP boss!
     if (this.prologue === 4 && ko.kind === 'cx_boss') {
       f.mem.prologueBoss = true;
@@ -8396,11 +8413,15 @@ export class ActShow {
       cue('whoosh', 0.85);
       return f;
     }
-    if (way) this.entering.push({
-      f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: 0,
-      perched: !!encWay?.rush, landed: !!encWay?.rush, posePhase: null, poseU: 0,
-      ...(encWay?.rush ? { rush: true, rushDur: encWay.rushDur, rushGateId: encWay.rushGateId } : {}),
-    });
+    if (way) {
+      const delay = encWay?.rushDelay ?? 0;
+      if (delay > 0) f.a.root.visible = false;
+      this.entering.push({
+        f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: -delay,
+        perched: !!encWay?.rush, landed: !!encWay?.rush, posePhase: null, poseU: 0,
+        ...(encWay?.rush ? { rush: true, rushDur: encWay.rushDur, rushGateId: encWay.rushGateId } : {}),
+      });
+    }
     else if (!(bs && this.prologue === 4 && deferredBoss)) {
       fxSmoke(p.clone().add(V3(0, 0.3, 0)), 0x6a6a74, bs ? 14 : 8, { r: 0.7, spd: 1.2, up: 0.6, s: 0.4, life: 0.7 });
       fxRing(p.clone().setY(0.05), bs && ko.kind === 'cx_boss' ? 0xe0e8f4 : 0xff7a4a, 1.2, { life: 0.4 } as never);
@@ -8576,6 +8597,9 @@ export class ActShow {
       onWave2Beacon: () => this.flareRidgeBeacon(),
       onFloodRevealStart: (gf, wp) => startFloodEntryReveal(this.floodCanal, gf, wp),
       onFloodRevealFinish: () => finishFloodEntryReveal(this.floodCanal),
+      indoorDoorQueue: this.indoorDoorQueue,
+      now: clock.time,
+      recordEntry: (f, kind) => this.recordEntry(f, kind),
     };
   }
   /** 2B 麦坡断壕：第二波到来瞬间在烽燧顶蹿起一次现成火星 + 火声（仅触发一次） */
@@ -8763,13 +8787,21 @@ export class ActShow {
       if (d > 3.5 && onFloor && this.solids.free(p.x, p.z, 0.55, 0.3) && this.foes.every(f => f.pos.distanceTo(p) > 1.3)) break;
     }
     if (gd && gd.at(p.x, p.z) !== FLOOR) { const q = gd.nearestFloor(p.x, p.z); p.set(q[0], 0, q[1]); }
-    const way = this.entryFromGuaranteed(p, hp, idx + this.entering.length, zb, sz);
+    const indoorDoor = (!EDEFS[kind]?.boss && kind !== 'xp_diver' && this.arena?.shape?.fixed?.indoor)
+      ? hostIndoorDoorEntry(this.encHost(), idx)
+      : null;
+    const way = indoorDoor ? indoorDoor.way : this.entryFromGuaranteed(p, hp, idx + this.entering.length, zb, sz);
     const f = spawnFoe(kind, way.from, hp.clone());
+    this.recordEntry(f, indoorDoor?.entryKind ?? (EDEFS[kind]?.boss ? 'boss' : kind === 'xp_diver' ? 'diver' : 'vault'));
     f.st = 'enter'; f.cd = R(0.7, 1.3); f.inv = 0.35;
-    const delay = idx * 0.18;
+    const delay = indoorDoor ? (indoorDoor.rushDelay ?? 0) : idx * 0.18;
     if (delay > 0) f.a.root.visible = false;
     this.foes.push(f);
-    this.entering.push({ f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: -delay, perched: false, landed: false, posePhase: null, poseU: 0 });
+    this.entering.push({
+      f, from: way.from, crest: way.crest, land: way.land, to: way.to, wall: way.wall, t: -delay,
+      perched: !!indoorDoor?.rush, landed: !!indoorDoor?.rush, posePhase: null, poseU: 0,
+      ...(indoorDoor?.rush ? { rush: true, rushDur: indoorDoor.rushDur, rushGateId: indoorDoor.rushGateId } : {}),
+    });
     cue('foeCry', 0.28);
     return f;
   }

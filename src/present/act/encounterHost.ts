@@ -15,8 +15,9 @@ import { seeOnce, save as saveProfile } from './profile';
 import {
   createEncounterRuntime, supplementWaveRanged, assignWave0Posts, shouldReleasePost,
   checkCrossLine, pickPostBankCutter, stepBridgeCutterPatience, createRevealState, pickEncounterEntrySide,
+  pickIndoorDoorSide, reserveIndoorDoorSlot, createIndoorDoorQueue,
   ENEMY_BRIDGE_DELAY, ENEMY_BRIDGE_CUT_DIST, ENEMY_BRIDGE_SWING_IMPACT,
-  type EncounterRuntime, type PostTether,
+  type EncounterRuntime, type PostTether, type IndoorDoorQueueState,
 } from './encounters';
 
 export interface EncounterEntryWay {
@@ -31,8 +32,10 @@ export interface EncounterEntryResult {
   way: EncounterEntryWay;
   rush?: boolean;
   rushDur?: number;
+  rushDelay?: number;
   rushGateId?: string;
   landPos?: THREE.Vector3;
+  entryKind?: string;
 }
 
 export interface EncounterHost {
@@ -75,6 +78,9 @@ export interface EncounterHost {
   onWave2Beacon?: () => void;
   onFloodRevealStart?: (guardFoe: Foe | null, wheelPos: [number, number] | null) => void;
   onFloodRevealFinish?: () => void;
+  readonly indoorDoorQueue?: IndoorDoorQueueState;
+  readonly now?: number;
+  recordEntry?: (f: Foe, entryKind: string) => void;
 }
 
 export function classifyWaveKind(rawKind: string) {
@@ -133,6 +139,7 @@ export function stageEncounterWave0(host: EncounterHost, opts?: { skipReveal?: b
     f.st = 'move'; f.t = 0; f.dur = 0; f.inv = 1.5; f.cd = R(0.45, 1.0);
     f.yaw = s.yaw; f.a.yaw = s.yaw; f.a.home.copy(f.pos); f.a.setRunning(false);
     f.mem.staged = true;
+    f.mem.entryKind = 'post';
     if (s.crouch) {
       // 弯腰铲粮待机（复用现成身体前倾/下蹲姿态，不新增动作）
       f.a.body.rotation.x = 0.30;
@@ -140,6 +147,7 @@ export function stageEncounterWave0(host: EncounterHost, opts?: { skipReveal?: b
     }
     if (s.tether) f.mem.post = { ...s.tether };
     host.foes.push(f);
+    host.recordEntry?.(f, 'post');
     enc.postOccupants.push({ postIndex: s.postIndex, kind: s.postKind, x: s.x, z: s.z, rawKind: s.rawKind, uid: f.uid });
   }
   enc.stagedWave0 = true;
@@ -202,7 +210,41 @@ export function wakeEncounterWave0(host: EncounterHost) {
   }
 }
 
-/** 遭遇编排：为第二波起按 from/rush 选出口冲入（有木栅的出口冲入撞倒木栅；关着的门洞不穿门、翻旁边墙），或将第一波溢出敌人限在主角所在一岸 */
+/** 室内图门洞进场（4F）：所有普通波次/增援均按 from 或全部出口轮流从门洞跑入，严禁翻墙；同门最多并排 2 人、后续排队间隔 0.35 s */
+export function indoorDoorEntry(host: EncounterHost, i: number): EncounterEntryResult | null {
+  const g = host.grid, fx = host.arena?.shape?.fixed;
+  if (!g || !fx?.indoor || !fx.exits.length) return null;
+  const side = pickIndoorDoorSide(fx.exits, host.encState?.plan.def.from, i, host.wave);
+  const ex = (side ? fx.exits.find(e => e.side === side) : undefined) ?? fx.exits[i % fx.exits.length];
+  if (!ex) return null;
+  const queue = host.indoorDoorQueue ?? createIndoorDoorQueue();
+  const slot = reserveIndoorDoorSlot(queue, ex.side, host.now ?? 0);
+  const nx = ex.side === 'left' ? 1 : ex.side === 'right' ? -1 : 0;
+  const nz = ex.side === 'back' ? 1 : 0;
+  const sx = -nz, sz = nx;
+  const lat = slot.lateralOffset;
+  const from = V3(ex.x - nx * 1.65 + sx * lat, 0, ex.z - nz * 1.65 + sz * lat);
+  const depth = 2.6 + (slot.rank % 3) * 0.85;
+  let tx = ex.x + nx * depth + sx * (lat * 1.35);
+  let tz = ex.z + nz * depth + sz * (lat * 1.35);
+  if (g.at(tx, tz) !== FLOOR || !host.solids.free(tx, tz, 0.45, 0.3)) {
+    const nf = g.nearestFloor(ex.x + nx * 2.2 + sx * lat, ex.z + nz * 2.2 + sz * lat);
+    tx = nf[0]; tz = nf[1];
+  }
+  const to = V3(tx, g.groundAt(tx, tz), tz);
+  const dist = Math.max(1.4, from.distanceTo(to));
+  return {
+    way: { from, crest: from.clone(), land: to.clone(), to, wall: 0 },
+    rush: true,
+    rushDur: Math.max(0.65, Math.min(1.25, dist / 4.8)),
+    rushDelay: slot.delay,
+    rushGateId: ex.side,
+    landPos: to,
+    entryKind: `door:${ex.side}`,
+  };
+}
+
+/** 遭遇编排：为第二波起按 from/rush 选出口冲入（室内图一律从门洞进场；室外图关着的门洞翻旁边墙），或将第一波溢出敌人限在主角所在一岸 */
 export function encounterEntry(
   host: EncounterHost,
   p: THREE.Vector3,
@@ -211,6 +253,7 @@ export function encounterEntry(
 ): EncounterEntryResult | null {
   const enc = host.encState, g = host.grid, fx = host.arena?.shape?.fixed;
   if (!enc || !g || !fx) return null;
+  if (fx.indoor) return indoorDoorEntry(host, i);
   if (host.wave === 0 && enc.plan.crossZ != null) {
     // 第一波溢出兵只从主角所在岸进场
     const heroSouth = hp.z > enc.plan.crossZ;
@@ -249,6 +292,7 @@ export function encounterEntry(
       rushDur: Math.max(0.65, Math.min(1.35, dist / 5.2)),
       rushGateId: openGate.id,
       landPos: to,
+      entryKind: `door:${ex.side}`,
     };
   }
   if (side) {

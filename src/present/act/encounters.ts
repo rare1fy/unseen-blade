@@ -122,6 +122,24 @@ export const ENEMY_BRIDGE_CUT_MAX_TOTAL = 14.0;
 export const ENEMY_BRIDGE_PROGRESS_DIST = 0.3;
 export const ENEMY_BRIDGE_SWING_IMPACT = 0.26;
 
+/** 室内门洞进场：同一扇门最多并排 2 人、后续排队间隔 0.35 s */
+export const INDOOR_DOOR_MAX_ABREAST = 2;
+export const INDOOR_DOOR_QUEUE_GAP = 0.35;
+export const INDOOR_DOOR_LANE_OFFSETS = [-0.52, 0.52] as const;
+
+export interface IndoorDoorQueueState {
+  nextAvail: Record<string, [number, number]>;
+  counts: Record<string, number>;
+}
+
+export interface IndoorDoorSlot {
+  lane: 0 | 1;
+  lateralOffset: number;
+  delay: number;
+  startTime: number;
+  rank: number;
+}
+
 /** Extract an EncounterPlan from a room's FixedPlan, or null for legacy rooms without `encounter`. */
 export function encounterPlanOf(fixed?: FixedPlan | null): EncounterPlan | null {
   if (!fixed?.encounter) return null;
@@ -501,4 +519,50 @@ export function pickEncounterEntrySide(
 ): 'back' | 'left' | 'right' | null {
   if (!from || !from.length) return null;
   return from[(idx + wave) % from.length];
+}
+
+/** 创建室内门洞排队状态（按门记录两条并排车道的下次可进场时间） */
+export function createIndoorDoorQueue(): IndoorDoorQueueState {
+  return { nextAvail: {}, counts: {} };
+}
+
+/** 室内图挑进场门洞：优先按 encounter.from 轮流挑存在的出口，无 from 则轮用全部出口 */
+export function pickIndoorDoorSide(
+  exits: readonly { side: 'back' | 'left' | 'right' }[],
+  from: EncounterDef['from'] | undefined,
+  idx: number,
+  wave: number,
+): 'back' | 'left' | 'right' | null {
+  if (!exits.length) return null;
+  const valid = new Set(exits.map(e => e.side));
+  const pool = from?.length ? from.filter(s => valid.has(s)) : [];
+  const list = pool.length ? pool : exits.map(e => e.side);
+  const offset = Math.max(0, wave - 1);
+  return list[(idx + offset) % list.length];
+}
+
+/** 为室内门洞分配一个进场槽位：同门最多并排 2 人（lane 0/1），同车道后续至少间隔 0.35 s */
+export function reserveIndoorDoorSlot(
+  queue: IndoorDoorQueueState,
+  side: string,
+  now: number,
+): IndoorDoorSlot {
+  let avail = queue.nextAvail[side];
+  if (!avail) {
+    avail = [0, 0];
+    queue.nextAvail[side] = avail;
+  }
+  const lane: 0 | 1 = avail[0] <= avail[1] ? 0 : 1;
+  const startTime = Math.max(now, avail[lane]);
+  const delay = Math.max(0, startTime - now);
+  avail[lane] = startTime + INDOOR_DOOR_QUEUE_GAP;
+  const rank = queue.counts[side] ?? 0;
+  queue.counts[side] = rank + 1;
+  return {
+    lane,
+    lateralOffset: INDOOR_DOOR_LANE_OFFSETS[lane],
+    delay,
+    startTime,
+    rank,
+  };
 }

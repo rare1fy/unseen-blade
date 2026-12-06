@@ -85,8 +85,9 @@ export class GateGlow {
 }
 
 interface Item { g: Gate; pivot: THREE.Group; fallT: number; fallDir?: number; curtain: THREE.Mesh; ripple: THREE.Mesh; spill: THREE.Mesh; inward: THREE.Vector3; centre: THREE.Vector3 }
+interface ClosedBar { g: Gate; pivot: THREE.Group; fallT: number; centre: THREE.Vector3 }
 export class Gates {
-  root = new THREE.Group(); items: Item[] = []; private t = 0; private opened = false; private openT = 0;
+  root = new THREE.Group(); items: Item[] = []; private closedBars: ClosedBar[] = []; private t = 0; private opened = false; private openT = 0;
   constructor(parent: THREE.Object3D, plan?: ArenaPlan) {
     parent.add(this.root);
     if (plan) finishBuild(this.buildSteps(plan));
@@ -94,7 +95,22 @@ export class Gates {
   *buildSteps(plan: ArenaPlan) {
     const midOff = plan.wall.gap + plan.wall.thick / 2;
     for (const g of plan.gates) {
-      if (!g.open) continue;
+      if (!g.open) {
+        // 室内图不通往下一间的门洞也立一扇可被敌人撞开的木栅，但不放出口金幕、清场后也不亮
+        if (!plan.shape?.fixed?.indoor) continue;
+        const centre = V3(g.x + g.out[0] * midOff, 0, g.z + g.out[1] * midOff);
+        const yaw = g.along === 'x' ? 0 : Math.PI / 2;
+        const pivot = new THREE.Group(), bar = yield* barricadeSteps(g.w);
+        pivot.position.copy(centre).addScaledVector(V3(g.out[0], 0, g.out[1]), 0.12);
+        pivot.rotation.order = 'YXZ';
+        pivot.rotation.y = yaw;
+        const lo = g.along === 'x' ? g.out[1] : g.out[0];
+        bar.position.z = -lo * 0.12;
+        pivot.add(bar);
+        this.root.add(pivot);
+        this.closedBars.push({ g, pivot, fallT: -1, centre });
+        continue;
+      }
       // the gate's centre on the wall's centre line; inward = toward the room
       const inward = V3(-g.out[0], 0, -g.out[1]), centre = V3(g.x + g.out[0] * midOff, 0, g.z + g.out[1] * midOff);
       const yaw = g.along === 'x' ? 0 : Math.PI / 2;
@@ -127,14 +143,36 @@ export class Gates {
   }
   /** First rushing enemy knocks a standing exit barricade inward into the room (dust + softer wood thud); open() skips it later. */
   knockIn(id: string) {
-    const it = this.items.find(q => q.g.id === id);
-    if (!it || it.fallT > -1) return;
-    it.fallDir = -1;
-    it.fallT = 0;
+    const sideOf = (g: Gate) => (g.out[1] < 0 ? 'back' : g.out[0] < 0 ? 'left' : g.out[0] > 0 ? 'right' : '');
+    const it = this.items.find(q => q.g.id === id) ?? this.items.find(q => sideOf(q.g) === id);
+    if (it) {
+      if (it.fallT > -1) return;
+      it.fallDir = -1;
+      it.fallT = 0;
+      cue('impact', 0.32);
+      return;
+    }
+    const cb = this.closedBars.find(q => q.g.id === id) ?? this.closedBars.find(q => sideOf(q.g) === id);
+    if (!cb || cb.fallT > -1) return;
+    cb.fallT = 0;
     cue('impact', 0.32);
   }
   update(dt: number) {
     this.t += dt; if (this.opened) this.openT += dt;
+    for (const cb of this.closedBars) {
+      if (cb.fallT < 0 || cb.fallT >= 1) continue;
+      const p = cb.fallT; cb.fallT += dt;
+      const dur = 0.34;
+      const k = Math.min(1, cb.fallT / dur);
+      const ang = (Math.PI / 2) * k * k - (k >= 1 ? Math.sin(Math.min(1, (cb.fallT - dur) / 0.18) * Math.PI) * 0.05 : 0);
+      const lo = cb.g.along === 'x' ? cb.g.out[1] : cb.g.out[0];
+      cb.pivot.rotation.x = -lo * ang;
+      if (p < dur && cb.fallT >= dur) {
+        const out = V3(-cb.g.out[0], 0, -cb.g.out[1]);
+        for (let s = -1; s <= 1; s++) fxSmoke(cb.centre.clone().addScaledVector(out, 0.8).add(V3(cb.g.along === 'x' ? s * cb.g.w * 0.35 : 0, 0.2, cb.g.along === 'z' ? s * cb.g.w * 0.35 : 0)), 0x9a8a72, 3, { r: 0.4, spd: 1.4, up: 0.4, s: 0.4, life: 0.7 });
+        shake(0.04); cue('impact', 0.45);
+      }
+    }
     for (const it of this.items) {
       if (it.fallT > -1 || this.opened) {
         if (it.fallT < 0 && this.opened) { it.fallT += dt; if (it.fallT >= 0) cue('impact', 0.5); }
@@ -170,6 +208,6 @@ export class Gates {
   targets() { return this.items.map(it => it.centre.clone().addScaledVector(V3(it.g.out[0], 0, it.g.out[1]), 1.2)); }
   dispose() {
     for (const it of this.items) for (const m of [it.curtain, it.ripple, it.spill]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
-    this.root.parent?.remove(this.root); this.items = [];
+    this.root.parent?.remove(this.root); this.items = []; this.closedBars = [];
   }
 }

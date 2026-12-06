@@ -15,6 +15,11 @@ import {
   createRevealState,
   stepRevealCam,
   pickEncounterEntrySide,
+  createIndoorDoorQueue,
+  pickIndoorDoorSide,
+  reserveIndoorDoorSlot,
+  INDOOR_DOOR_MAX_ABREAST,
+  INDOOR_DOOR_QUEUE_GAP,
   RANGED_POST_MAX_DIST,
   ENEMY_BRIDGE_DELAY,
   type FoeClassifier,
@@ -309,9 +314,9 @@ describe('encounters pure logic', () => {
   describe('legacy non-encounter map invariance', () => {
     it('all maps without `encounter` return null from encounter hooks without mutating behavior', () => {
       const legacyMaps = ROOM_MAPS.filter(m => !m.encounter);
-      expect(legacyMaps.length).toBeGreaterThanOrEqual(66);
+      expect(legacyMaps.length).toBeGreaterThanOrEqual(65);
       // Spot-check parsing via mapStage + mapShape on several legacy maps
-      for (const id of ['crossroads', 'courtyards', 'hj_granary', 'ly_bridge', 'cx_garden']) {
+      for (const id of ['crossroads', 'courtyards', 'ly_bridge', 'cx_garden']) {
         const m = ROOM_MAPS.find(x => x.id === id)!;
         mapStage(m);
         const sp = mapShape(m);
@@ -380,6 +385,51 @@ describe('encounters pure logic', () => {
     it('ignores posts beyond dart range', () => {
       const farPost: [number, number, number] = [0, 1.35, -11.5];
       expect(pickRopePostTarget(0, 0, 0, -1, 10, [farPost], [])).toBeNull();
+    });
+  });
+
+  describe('indoor door entry & 2-abreast queue (4F)', () => {
+    it('cycles encounter.from exits (or all exits when from is omitted) and never falls back to vault', () => {
+      const granary = ROOM_MAPS.find(m => m.id === 'hj_granary')!;
+      const sp = mapShape(granary);
+      const exits = sp.fixed!.exits;
+      expect(exits.map(e => e.side)).toEqual(['back', 'left']);
+
+      // Wave 2 (wave=1) with from: ['back', 'left'] alternates back, left, back, left
+      const seqW1 = [0, 1, 2, 3].map(i => pickIndoorDoorSide(exits, granary.encounter?.from, i, 1));
+      expect(seqW1).toEqual(['back', 'left', 'back', 'left']);
+
+      // Without `from`, cycles all exits cleanly
+      const seqNoFrom = [0, 1, 2, 3].map(i => pickIndoorDoorSide(exits, undefined, i, 1));
+      expect(seqNoFrom).toEqual(['back', 'left', 'back', 'left']);
+    });
+
+    it('limits same-door simultaneous entrants to 2 abreast and queues extras by 0.35s', () => {
+      expect(INDOOR_DOOR_MAX_ABREAST).toBe(2);
+      expect(INDOOR_DOOR_QUEUE_GAP).toBeCloseTo(0.35, 5);
+      const q = createIndoorDoorQueue();
+      const s0 = reserveIndoorDoorSlot(q, 'back', 10.0);
+      const s1 = reserveIndoorDoorSlot(q, 'back', 10.0);
+      const s2 = reserveIndoorDoorSlot(q, 'back', 10.0);
+      const s3 = reserveIndoorDoorSlot(q, 'back', 10.0);
+      const s4 = reserveIndoorDoorSlot(q, 'back', 10.0);
+
+      // First 2 enter abreast immediately on distinct lanes (-0.52 / +0.52)
+      expect(s0.delay).toBe(0);
+      expect(s1.delay).toBe(0);
+      expect(s0.lane).toBe(0);
+      expect(s1.lane).toBe(1);
+      expect(Math.abs(s1.lateralOffset - s0.lateralOffset)).toBeGreaterThan(0.9);
+
+      // Next 2 wait 0.35s outside; 5th waits 0.70s
+      expect(s2.delay).toBeCloseTo(0.35, 5);
+      expect(s3.delay).toBeCloseTo(0.35, 5);
+      expect(s4.delay).toBeCloseTo(0.70, 5);
+
+      // Separate door ('left') has its own independent queue starting immediately
+      const w0 = reserveIndoorDoorSlot(q, 'left', 10.0);
+      expect(w0.delay).toBe(0);
+      expect(w0.lane).toBe(0);
     });
   });
 });
