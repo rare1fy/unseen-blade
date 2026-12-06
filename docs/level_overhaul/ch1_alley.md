@@ -97,3 +97,15 @@ E....?##########   5   西出口
 
 - 12-05 晚：第二版带格子。12-06 凌晨：用户确认。任务书（L4）排在水车麦渠（L3）之后；动工前先找美术会话要「听到的世界」现成的声纹资产。
 - 12-06 深夜：和美术线对过声纹（照「贴地方环」母题，先冷白后红）；对代码发现第一章只有两三波，改成把人重新分进伏墙；用户三项确认，L5 任务书写好，起 agy。
+- 12-07 凌晨（L5 接手严格自验 Round 1 通过，`feat/level-ch1` @ `ff7f9db`）：
+  - **接手补齐与清理**：核对前一路 A–H 提交与未提交改动，确认并提交三项修复（`gates.ts` 释放木栅几何消除进出几何增长、`show.ts` 过场相机视界防穿南门楣、`roomMaps.ts` 单出口按侧精确匹配），未改动任何禁碰文件（`heardOpening.ts`、`heardBlocks.ts`、`tele.ts`、`regions/*.ts`）。
+  - **测试基线**：`typecheck` 0 错；`vitest --exclude tests/asm.test.ts` `706/716` 通过（10 红全为基线已知）；`tests/asm.test.ts -t "残村"` `2/2` 通过；修改的 3 条旧测试断言（`encounters.test.ts` 65→64、`levelRules.test.ts` 移出 `hj_alley`、`roomMaps.test.ts` 移出 `$` 封存表）均与设计变更一致。
+  - **严格自验实测数据**（`dist` @ 严格 CSP 8973，验收单 `%TEMP%\ub_level\alley\review\round1\review.md`）：
+    - 报错 / 着色器：`0 / 0`。
+    - 镜头规则：`r5` 0 违规、`r6` 0 违规、`r7` 0/5（`pass: true`）。
+    - 三单出口（`route_one_exit.json`）：北/西/东各单开 1 口均真按键走出 `exited: true (room 5→6)`；其余 6 处未开封口全部 `roomStayed: true`、`openGateOnSide: false` 且截图见严密木门。
+    - 两趟真按键实玩（`playtest.json`）：先手趟 `cleared: true, exited: true (1→2)`（两处有人墙 3 刀劈塌，余血 `70.3%/68.2%`、硬直 `2.5s`、巷口增援晚 `3.01s`）；走过趟 `cleared: true, exited: true (1→2)`（两处有人墙均 `reason: "passed"` 自炸、前方 `left` 口进人）；另于 `burst_1..4` 实测 0.7s 红框预警与框内挨炸扣血 `100→94 (-6 = hj_mob 普攻)`。
+    - 声纹与空墙：5 m / 1.5 m / 3 人环心（第 4 间）及高/中/低三档均清晰无泛光，声纹全开仅多 `+6 draw calls`（≤ 12）；空墙 3 刀后保持 `inert, hits: 0`。
+    - 性能与内存：高 `89 calls (gpu 94 calls, 121,996 tris, 0.90 ms)`；中 `65 calls (gpu 63 calls, 100,643 tris, 1.54 ms)`；5 次进出 `g 353→350→350→350→350 (-3)` 完全持平，`t +5` 与 `threshing (+4)` 一致。
+    - 对照与小尾巴：`crossroads` `ambushNull: true, hollowCount: 1, anyAmbushIdx: false, waveCount: 2`；9 张过场物件全入画无白屏，6 处带物件过场最近障碍 `0.514–3.070 m`（≥ 0.25 m）；粮仓灯色 `0xffae4a → 0xffc878` 地板 `R/G 1.5794 → 1.4898`（亮度 `75.90 → 76.53`）；`indoor.look` 查表分派通过 `indoorLoadOrder.test.ts`。
+  - **最不放心的三处**：(1) 伏墙二自炸翻飞披檐在约 0.2 s 瞬间掠过画面中央；(2) 高台弓手按设计驻守台面，若玩家缩在南巷不推进则不会主动下台；(3) 新增轻音效与实玩手感无法由无头环境验证。
