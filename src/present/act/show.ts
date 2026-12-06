@@ -329,21 +329,21 @@ interface Room { fixtures?: Fixtures; spec: Spec; big: boolean; layout: Layout; 
 const WAKE_MAT: [number, number] = [6.42, -6.2];   // (her neck on the headrest at the wall end, her heels short of the folded quilt)
 const PRO_ROOM = { locale: 'hj_village', waves: [['hj_mob', 'hj_blade', 'hj_archer'], ['hj_blade', 'hj_mob', 'hj_archer']] as EKind[][],
   // act-169: deterministic canonical village architecture (axis street + village elder tree, mirror: false, fixed seed 107) — zero random building/gate shifts!
-  spec: { layout: 'axis', mirror: false, landmark: 'huaishu', season: 'winter', weather: 'snow', time: 'night', seed: 107 } as Partial<Spec> };
+  spec: { layout: 'axis', mirror: false, landmark: 'huaishu', season: 'winter', weather: 'snow', time: 'night', seed: 107, noFarHorizon: true } as Partial<Spec> };
 // act-218 / act-219: Prologue Room 2 (pro_bridge · 荒村断桥哨卡) — Fake Fork #1 (blood vs poise Boon) leads to the broken-bridge + Heavy Slam Plate courtyard!
 const PRO_BRIDGE_WAVES: EKind[][] = [['hj_mob', 'hj_blade*', 'hj_archer']];
-const PRO_BRIDGE_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 199 };
+const PRO_BRIDGE_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 199, noFarHorizon: true };
 const PRO_BRIDGE_A: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'blood' }, waves: PRO_BRIDGE_WAVES };
 const PRO_BRIDGE_B: RoomPlan = { type: 'fight', locale: 'hj_village', reward: { k: 'boon', arch: 'poise' }, waves: PRO_BRIDGE_WAVES };
 // act-219: Prologue Room 3 (崔府外廊 · 15s quick guard skirmish) — Fake Fork #2 (凌空连招 vs 游身破势) pays off IMMEDIATELY upon clearing this room, then opens Door #3 to Cui Xuan!
 const PRO_OUTER_WAVES: EKind[][] = [['cx_guard', 'hj_mob', 'hj_archer']];
-const PRO_OUTER_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 205 };
+const PRO_OUTER_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 205, noFarHorizon: true };
 const PRO_OUTER_A: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
 const PRO_OUTER_B: RoomPlan = { type: 'fight', locale: 'cx_court', reward: { k: 'manual' }, waves: PRO_OUTER_WAVES };
 // Prologue Room 4 (崔府雪庭 · 崔玄): reached through Door #3 with 2 Boons + 1 3D Dojo Manual already in hand!
 const PRO_BOSS: RoomPlan = { type: 'boss', locale: 'cx_court', reward: null, waves: [['cx_boss']] };
 // act-169: deterministic canonical Cui Manor snowy forecourt architecture — west vault wall, north hall & lanterns stay 100% consistent!
-const PRO_BOSS_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 209 };
+const PRO_BOSS_SPEC: Partial<Spec> = { layout: 'axis', mirror: false, landmark: null, season: 'winter', weather: 'snow', time: 'night', seed: 209, noFarHorizon: true };
 export const PRO_ROOM_IN: RoomIn = {
   isYard: false, room: 0, recent: [], locale: PRO_ROOM.locale,
   plan: { type: 'fight', locale: PRO_ROOM.locale, reward: null, waves: PRO_ROOM.waves },
@@ -367,7 +367,7 @@ export const PRO_BOSS_IN: RoomIn = {
 const BOSS_ORDER: EKind[] = ['hj_boss', 'ly_boss', 'xp_boss', 'wl_boss', 'cx_boss'];
 /** act-37 the cold open's place: 寒山坞 on that snowy night (its own layout and light) */
 const COLD_ROOM: RoomIn = { isYard: false, room: 0, recent: [], locale: 'hs_forge', plan: null, nextRooms: [], forceSpec: null, noArena: true,
-  viewSpec: { locale: 'hs_forge', layout: 'hs_valley', mirror: false, landmark: null, season: 'winter', time: 'night', weather: 'snow', seed: 7, exits: [] } };
+  viewSpec: { locale: 'hs_forge', layout: 'hs_valley', mirror: false, landmark: null, season: 'winter', time: 'night', weather: 'snow', seed: 7, exits: [], noFarHorizon: true } };
 /** pick the spec, lay out the floor and the arena, assemble and build the place — touching nothing live except the stage size
  *  (setStage, which the caller sets again) */
 function prepRoom(o: RoomIn): Room { return finishBuild(prepRoomSteps(o)); }
@@ -482,6 +482,7 @@ export function roomDefinition(o: RoomIn) {
   const arena = big && !o.noArena ? arenaPlan(layout, (spec.exits ?? []) as ExitId[], propSeed, spec.locale, calm || isEvent ? 'calm' : ptype === 'boss' ? 'boss' : 'fight', shape) : null;
   if (arena && o.openFront) arena.openFront = true;
   spec.arena = arena ?? undefined;
+  if (o.pack?.startsWith('pro-') || o.viewSpec?.locale === 'hs_forge') spec.noFarHorizon = true;
   if (isYard) return { spec, big, layout, arena, report: null, k, def: hideoutScene(ya) };
   const { def, report } = assemble(spec, REGISTRY);
   def.report = report;
@@ -694,7 +695,7 @@ export class ActShow {
   /** the dawn's view of the snowy village (prologueFall builds the same) */
   private dawnView(): Partial<Spec> {
     const sp = this.proSpec0 ?? this.spec;
-    return { locale: PRO_ROOM.locale, season: 'winter', time: 'dawn', weather: 'clear', layout: sp?.layout ?? 'axis', mirror: sp?.mirror ?? false, seed: sp?.seed ?? 5, exits: [] };
+    return { locale: PRO_ROOM.locale, season: 'winter', time: 'dawn', weather: 'clear', layout: sp?.layout ?? 'axis', mirror: sp?.mirror ?? false, seed: sp?.seed ?? 5, exits: [], noFarHorizon: true };
   }
   private queuePro(tag: ProJob['tag']) {
     this.dropPro();

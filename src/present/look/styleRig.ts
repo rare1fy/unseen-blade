@@ -416,17 +416,19 @@ export function styleRigBegin(scene: THREE.Scene) {
     } else if ((obj as THREE.Mesh).isMesh) {
       const mesh = obj as THREE.Mesh;
       const mat = mesh.material as THREE.ShaderMaterial & THREE.MeshBasicMaterial;
-      if (mat && mat.isShaderMaterial && mat.uniforms?.uTop && mat.uniforms?.uHor && !sSky) {
+      if (mesh.visible && mat && mat.isShaderMaterial && mat.uniforms?.uTop && mat.uniforms?.uHor && !sSky) {
         const top = mat.uniforms.uTop.value as THREE.Color;
         const hor = mat.uniforms.uHor.value as THREE.Color;
         const tint = mat.uniforms.uTint?.value as THREE.Color | undefined;
         const invT = tint && tint.r > 1e-4 && tint.r < 0.99 ? 1 / tint.r : 1;
         sSky = { top, hor, tr: top.r, tg: top.g, tb: top.b, hr: hor.r, hg: hor.g, hb: hor.b };
-        // Keep per-region authored pixel-sky band hues faithful while preserving subtle mineral harmony
+        const isPixelDome = mesh.name === 'pixelSkyDome';
+        const topK = isPixelDome ? rig.skyTopMix * 0.28 : rig.skyTopMix;
+        const horK = isPixelDome ? rig.skyHorMix * 0.25 : rig.skyHorMix;
         _tmpCol.copy(rig.skyTopCol).multiplyScalar(invT);
-        top.lerp(_tmpCol, rig.skyTopMix * 0.28 * (1 - 0.35 * dayK));
+        top.lerp(_tmpCol, topK * (1 - 0.35 * dayK));
         _tmpCol.copy(rig.skyHorCol).multiplyScalar(invT);
-        hor.lerp(_tmpCol, rig.skyHorMix * 0.25);
+        hor.lerp(_tmpCol, horK);
       } else if (mesh.renderOrder === 3 && mat && mat.isMeshBasicMaterial && mat.transparent && mat.alphaMap) {
         sMists.push({ mat, opacity: mat.opacity, r: mat.color.r, g: mat.color.g, b: mat.color.b });
         _tmpCol.copy(rig.fogNightCol).lerp(rig.fogDayCol, dayK);

@@ -21,7 +21,7 @@ import { shake } from '../engine/clock';
 import { cue, type Cue } from '../../audio/cues';
 import { TUNE } from './tune';
 import { effectLimit } from '../look/quality';
-import { Blaze } from './title';
+import { Blaze, smokePlumeMat } from './title';
 
 // ------------------------------------------------------------------ Deterministic PRNG
 function makeRng(seed: number): () => number {
@@ -1523,28 +1523,32 @@ interface SmokePuff {
   seed: number;
   offX: number;
   offZ: number;
+  rot: number;
+  spin: number;
 }
 
 /**
- * Pure orthogonal voxel smoke plumes (1 draw call!):
+ * Pixel-art billowing smoke plumes (reuses Blaze's upright Bayer-dithered pixel smoke shader, 1 draw call!):
  *   - Narrow at base over the fire, widening as it climbs
- *   - Bottom third lit warm orange-red by the fire below
- *   - Drifts sideways with wind and FLATTENS OUT horizontally at high-altitude wind ceiling (顶上摊平)!
+ *   - Bottom lit warm ember orange-red by the fire below
+ *   - Drifts sideways with wind and dissolves cleanly via 4x4 Bayer dithering (zero floating grey boxes!)
  */
 export class SmokePlumeField {
   readonly mesh: THREE.Mesh;
-  private batch: VoxelBoxBatch;
+  private geo: THREE.InstancedBufferGeometry;
+  private mat: THREE.ShaderMaterial;
+  private spos: THREE.InstancedBufferAttribute;
+  private scol: THREE.InstancedBufferAttribute;
+  private sseed: THREE.InstancedBufferAttribute;
   private emitters: SmokeEmitterSpec[];
   private puffs: SmokePuff[] = [];
-  private stepAcc = 0;
+  private time = 0;
 
   constructor(emitters: SmokeEmitterSpec[], opts: { name?: string } = {}) {
     this.emitters = emitters;
     const qRatio = Math.max(0.52, Math.min(1.0, effectLimit(100) / 100));
-    let total = 0;
     for (let ei = 0; ei < emitters.length; ei++) {
-      const n = Math.max(4, Math.round(emitters[ei].puffs * qRatio));
-      total += n;
+      const n = Math.max(5, Math.round(emitters[ei].puffs * qRatio));
       const rng = makeRng(ei * 977 + 31);
       for (let k = 0; k < n; k++) {
         const life = 7.2 + rng() * 3.8;
@@ -1553,102 +1557,81 @@ export class SmokePlumeField {
           age: (k / n) * life,
           life,
           seed: rng() * 100,
-          offX: (rng() - 0.5) * emitters[ei].baseW * 0.5,
-          offZ: (rng() - 0.5) * emitters[ei].baseW * 0.5,
+          offX: (rng() - 0.5) * emitters[ei].baseW * 0.55,
+          offZ: (rng() - 0.5) * emitters[ei].baseW * 0.55,
+          rot: rng() * Math.PI * 2,
+          spin: (rng() - 0.5) * 0.44,
         });
       }
     }
-    this.batch = new VoxelBoxBatch(total * 2 + 32, {
-      name: opts.name ?? 'voxelSmokePlumes',
-      emissive: false,
-      shade: true,
-      toneMapped: true,
-    });
-    this.mesh = this.batch.mesh;
+    const count = Math.max(1, this.puffs.length);
+    const quad = new THREE.PlaneGeometry(1, 1);
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = quad.index;
+    geo.setAttribute('position', quad.attributes.position);
+    geo.setAttribute('uv', quad.attributes.uv);
+    this.spos = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
+    this.spos.setUsage(THREE.DynamicDrawUsage);
+    this.scol = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
+    this.scol.setUsage(THREE.DynamicDrawUsage);
+    this.sseed = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2);
+    this.sseed.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aPosS', this.spos);
+    geo.setAttribute('aCol', this.scol);
+    geo.setAttribute('aSeed', this.sseed);
+    geo.instanceCount = this.puffs.length;
+    this.geo = geo;
+
+    this.mat = smokePlumeMat(false);
+    this.mesh = new THREE.Mesh(geo, this.mat);
+    this.mesh.name = opts.name ?? 'pixelSmokePlumes';
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+    this.mesh.userData.noBatch = true;
     this.rebuild();
   }
 
   private rebuild() {
-    this.batch.reset();
-    for (const p of this.puffs) {
+    this.mat.uniforms.uTime.value = this.time;
+    for (let i = 0; i < this.puffs.length; i++) {
+      const p = this.puffs[i];
       const e = this.emitters[p.ei];
       const u = Math.max(0, Math.min(1, p.age / p.life));
 
-      // Continuous narrow-at-base -> wide-staggered-billowing-column -> wind-sheared ash cap (ZERO floating flat brown planks!)
-      const riseFrac = u < 0.74 ? (u / 0.74) * (1.22 - 0.22 * (u / 0.74)) : 1.0 + (u - 0.74) * 0.08;
+      // Narrow rising stem curving downwind toward the high-altitude wind ceiling
+      const riseFrac = u < 0.78 ? (u / 0.78) * (1.18 - 0.18 * (u / 0.78)) : 1.0 + (u - 0.78) * 0.10;
       const py = e.y + riseFrac * e.ceilingH;
+      const driftMul = u < 0.74 ? u * u * 1.15 : 0.63 + (u - 0.74) * 2.2;
+      const sway = Math.sin(p.seed + u * 5.2) * (0.28 + u * 0.75);
+      const px = e.x + p.offX * (0.45 + u * 0.85) + e.windX * driftMul * 2.0 + sway;
+      const pz = e.z + p.offZ * (0.45 + u * 0.85) + (e.windZ ?? -0.25) * driftMul * 1.3;
 
-      // Wind drift: tight vertical stem over the fire, bending steadily downwind and fanning out at ceiling!
-      const driftMul = u < 0.72 ? u * u * 1.15 : 0.60 + (u - 0.72) * 2.4;
-      const sway = Math.sin(p.seed + u * 6.5) * (0.28 + u * 0.75);
-      const px = e.x + p.offX * (0.45 + u * 0.85) + e.windX * driftMul * 2.1 + sway;
-      const pz = e.z + p.offZ * (0.45 + u * 0.85) + (e.windZ ?? -0.25) * driftMul * 1.4;
+      const size = e.baseW * (1.25 + 2.85 * u);
+      this.spos.setXYZW(i, px, py, pz, size);
 
-      // Chunky stepped voxel cloud proportions (tall enough to overlap seamlessly into a true smoke column — NEVER thin flat boards!)
-      const wScale = 0.42 + u * 1.28 + (u > 0.72 ? (u - 0.72) * 1.65 : 0);
-      const hScale = u < 0.72 ? (0.78 + u * 0.72) : Math.max(0.56, 1.25 - (u - 0.72) * 1.6);
-      const fadeEnd = u > 0.88 ? Math.max(0.28, (1 - u) / 0.12) : 1.0;
-
-      const hx = e.baseW * 0.44 * wScale * fadeEnd;
-      const hy = Math.max(e.ceilingH * 0.055, e.baseW * 0.42 * hScale) * fadeEnd;
-      const hz = e.baseW * 0.40 * (0.46 + u * 1.08) * fadeEnd;
-
-      // Warm grey-violet smoke palette (#5d5568 -> #8a8091 post-ACES, never pale white blocks!), with fire-lit amber underside (#c77b4d)!
-      let sideCol = 0x4b425a;
-      let topCol = 0x625672;
-      let botCol = 0x3b3348;
-      if (u < 0.24) {
-        sideCol = 0x5c4a58;
-        topCol = 0x6c5a6c;
-        botCol = 0xb86e48; // fire-lit warm amber bottom right over the flames (#c77b4d post-ACES)
-      } else if (u < 0.48) {
-        sideCol = 0x544662;
-        topCol = 0x6a5c78;
-        botCol = 0x945848; // stepped amber-rose transition upward
-      } else if (u < 0.78) {
-        sideCol = 0x49405a;
-        topCol = 0x605472;
-        botCol = 0x3c344c;
-      } else {
-        sideCol = 0x564c6a; // higher & farther smoke catches cool indigo-violet sky light
-        topCol = 0x706484;
-        botCol = 0x453d58;
-      }
-
-      this.batch.push(px, py, pz, hx, hy, hz, sideCol, topCol, botCol);
-      // Offset companion voxel billow on mid/upper column so silhouette reads as layered staggered clouds instead of single blocks!
-      if (u > 0.24 && u < 0.90) {
-        const sgn = ((Math.floor(p.seed) & 1) ? 1 : -1);
-        this.batch.push(
-          px + sgn * hx * 0.52,
-          py + hy * 0.32,
-          pz - sgn * hz * 0.30,
-          hx * 0.68,
-          hy * 0.72,
-          hz * 0.68,
-          sideCol,
-          topCol,
-          botCol,
-        );
-      }
+      const alpha = Math.min(1, u * 4.8) * Math.pow(1 - u, 1.08) * 0.58;
+      const lit = Math.max(0, 1 - u * 1.95);
+      this.scol.setXYZW(i, lit, 0, 0, alpha);
+      this.sseed.setXY(i, p.seed, p.rot + p.age * p.spin);
     }
-    this.batch.commit();
+    this.spos.needsUpdate = true;
+    this.scol.needsUpdate = true;
+    this.sseed.needsUpdate = true;
   }
 
   update(dt: number) {
+    this.time += dt;
     for (const p of this.puffs) {
       p.age += dt;
       if (p.age >= p.life) p.age -= p.life;
     }
-    this.stepAcc += dt;
-    if (this.stepAcc >= 1 / 12) {
-      this.stepAcc = 0;
-      this.rebuild();
-    }
+    this.rebuild();
   }
 
   dispose() {
-    this.batch.dispose();
+    this.mesh.parent?.remove(this.mesh);
+    this.geo.dispose();
+    this.mat.dispose();
     this.puffs.length = 0;
   }
 }

@@ -34,7 +34,7 @@ export function wulinMood(weather: WeatherId = 'clear', kind: 'dock' | 'camp' | 
     earth: kind === 'camp' ? [0x1c2224, 0x202628, 0x181e20] : [...WL_MOOD.earth],
     skyDisc: [...(WL_MOOD.skyDisc ?? [-0.34, 0.24, -1])] as [number, number, number],
     skyDiscCol: [...(WL_MOOD.skyDiscCol ?? [1.04, 1.08, 1.18])] as [number, number, number],
-    skyStyle: WL_MOOD.skyStyle ? { ...WL_MOOD.skyStyle } : undefined,
+    skyStyle: WL_MOOD.skyStyle && typeof WL_MOOD.skyStyle === 'object' ? { ...WL_MOOD.skyStyle } : WL_MOOD.skyStyle,
     moonPos: [...(WL_MOOD.moonPos ?? [-7, 14, -8])] as [number, number, number],
   };
   if (kind === 'tower') {
