@@ -8,6 +8,21 @@ import { PL } from './hj_infill';
 
 export type MillBoxFn = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number | null, glow?: number) => void;
 
+/** 3E：水碓渠深石槽（不发射静态水面——水面由 hj_mill_rig.ts 的单张可升降合并水网格负责） */
+export function millHeadracePit(c: Ctx, box: MillBoxFn, p: { x0: number; x1: number; z0: number; z1: number }, sp: ShapePlan) {
+  const X0 = M(p.x0), X1 = M(p.x1) - 1, Z0 = M(p.z0), Z1 = M(p.z1) - 1;
+  box(X0, -12, Z0, X1, -1, Z1, null);
+  box(X0, -13, Z0, X1, -13, Z1, HC.bed);
+  // 石砌南北渠岸与东头挡水壁（西边敞开接穿墙进水口）
+  box(X0, -12, Z0, X1, -2, Z0 + 1, PL.stoneD);
+  box(X0, -1, Z0, X1, -1, Z0 + 1, PL.stoneL);
+  box(X0, -12, Z1 - 1, X1, -2, Z1, PL.stoneD);
+  box(X0, -1, Z1 - 1, X1, -1, Z1, PL.stoneL);
+  box(X1 - 1, -12, Z0, X1, -2, Z1, PL.stoneD);
+  box(X1 - 1, -1, Z0, X1, -1, Z1, PL.stoneL);
+  void c; void sp;
+}
+
 /** 3B / 3E：干渠湿泥底 + 两侧夯土渠埂（高 4 格、顶宽 6 格、内沿贴渠边）+ 涵桥大块石板与南北 4 格石桥栏（带 12×3 涵洞口） */
 export function millCanalAndCulvert(c: Ctx, box: MillBoxFn, sp: ShapePlan) {
   const fx = sp.fixed;

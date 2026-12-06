@@ -10,7 +10,7 @@ import { Hero } from './hero';
 import { isBoss, dropTeles, type Foe } from './enemy';
 import {
   FLOOD_CFG, createFloodCanal, stepFloodCanal, stepFloodSweeps, strikeFloodWheel,
-  floodVisualState, recordHeroBankPos, isFloodWheelReady,
+  floodVisualState, recordHeroBankPos, isFloodWheelReady, beginFloodEntryReveal,
   type FloodCanalRuntime, type FloodVisualState,
 } from './floodCanal';
 
@@ -37,6 +37,8 @@ export interface FloodCanalSession {
   rig: FloodVisualRig | null;
   sprayT: number;
   guardAnimFired: boolean;
+  revealGuard: Foe | null;
+  revealWheelPos: [number, number] | null;
 }
 
 /** Create and bind a FloodCanalSession when the room's ShapePlan has dry canals ('u'); returns null on all other maps. */
@@ -47,7 +49,7 @@ export function mountFloodCanal(
 ): FloodCanalSession | null {
   const rt = createFloodCanal(sp?.fixed);
   if (!rt) return null;
-  const session: FloodCanalSession = { rt, rig, sprayT: 0, guardAnimFired: false };
+  const session: FloodCanalSession = { rt, rig, sprayT: 0, guardAnimFired: false, revealGuard: null, revealWheelPos: null };
   pieces?.bindFloodWheels(
     () => {
       const r = strikeFloodWheel(rt);
@@ -69,6 +71,42 @@ export function mountFloodCanal(
   // Sync initial dry visual state immediately
   rig?.update(floodVisualState(rt), 0);
   return session;
+}
+
+/** 3D: Start room-entry reveal (calm full water, gate up, 3 pips lit, guard facing wheel). */
+export function startFloodEntryReveal(
+  session: FloodCanalSession | null,
+  guardFoe: Foe | null,
+  wheelPos: [number, number] | null,
+): void {
+  if (!session) return;
+  beginFloodEntryReveal(session.rt);
+  session.guardAnimFired = false;
+  session.revealGuard = guardFoe;
+  session.revealWheelPos = wheelPos;
+  if (guardFoe && wheelPos) {
+    const yaw = Math.atan2(wheelPos[0] - guardFoe.pos.x, wheelPos[1] - guardFoe.pos.z);
+    guardFoe.yaw = yaw;
+    guardFoe.a.yaw = yaw;
+    guardFoe.a.place(guardFoe.pos, yaw);
+  }
+  session.rig?.update(floodVisualState(session.rt), 0);
+}
+
+/** 3D: Ensure entry reveal cleanly hands over with dry canal & ready wheel when combat begins. */
+export function finishFloodEntryReveal(session: FloodCanalSession | null): void {
+  if (!session || !session.rt.entryReveal) return;
+  const { rt } = session;
+  rt.entryReveal = false;
+  rt.revealWaitingClose = false;
+  rt.phase = 'idle';
+  rt.hits = 0;
+  rt.cycleT = FLOOD_CFG.cooldownDur;
+  rt.phaseT = 0;
+  rt.frontZ = rt.zStart;
+  rt.recedeZ = rt.zStart;
+  session.revealGuard = null;
+  session.rig?.update(floodVisualState(rt), 0);
 }
 
 /** Dispose visual rig when leaving the room. */
@@ -98,6 +136,16 @@ export function stepFloodCanalHost(session: FloodCanalSession | null, host: Floo
     session.guardAnimFired = true;
     cue('doorOpen', 0.6);
     cue('splash', 0.45);
+    const gf = session.revealGuard;
+    const wp = session.revealWheelPos;
+    if (gf && gf.st !== 'dead') {
+      if (wp) {
+        const yaw = Math.atan2(wp[0] - gf.pos.x, wp[1] - gf.pos.z);
+        gf.yaw = yaw;
+        gf.a.yaw = yaw;
+      }
+      gf.a.attack();
+    }
     host.onGuardCloseGate?.();
   }
   if (step.gridChanged) {

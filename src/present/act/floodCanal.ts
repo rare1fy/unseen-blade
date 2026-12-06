@@ -27,7 +27,7 @@ export const FLOOD_CFG = {
   /** Minimum waterwheel speed multiplier right after sluice release (recovers to 1.0 over cooldownDur). */
   minWheelSpeedMul: 0.30,
   /** Entry reveal: delay (s) before guard closes the gate and starts the 1s recede demo. */
-  revealCloseAt: 0.16,
+  revealCloseAt: 0.08,
   /** Entry reveal: total recede duration (s) during the room-entry demo. */
   revealRecedeDur: 1.0,
 } as const;

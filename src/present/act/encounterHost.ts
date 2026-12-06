@@ -73,6 +73,8 @@ export interface EncounterHost {
   snapRevealCam: () => void;
   barkFoe: (f: Foe) => void;
   onWave2Beacon?: () => void;
+  onFloodRevealStart?: (guardFoe: Foe | null, wheelPos: [number, number] | null) => void;
+  onFloodRevealFinish?: () => void;
 }
 
 export function classifyWaveKind(rawKind: string) {
@@ -125,14 +127,28 @@ export function stageEncounterWave0(host: EncounterHost) {
     enc.postOccupants.push({ postIndex: s.postIndex, kind: s.postKind, x: s.x, z: s.z, rawKind: s.rawKind, uid: f.uid });
   }
   enc.stagedWave0 = true;
-  // 开场揭示镜头（序章 / 演出 / heardWalk 时不做）
-  if (enc.plan.revealAt && !host.prologue && !host.heardWalk && !host.timelineOn && !host.dialogueOn) {
+  // 开场揭示镜头（序章 / 演出 / heardWalk / skipRoomIntro 时不做）
+  if (enc.plan.revealAt && !host.prologue && !host.heardWalk && !host.timelineOn && !host.dialogueOn && !host.skipRoomIntro) {
     const xc = (PLAY.x0 + PLAY.x1) / 2, xr = (PLAY.x1 - PLAY.x0) / 2 - 2.7;
     const rx = Math.max(xc - xr, Math.min(xc + xr, enc.plan.revealAt[0]));
     const rz = Math.max(PLAY.z0 + 2.0, Math.min(camSouthLimit(host.grid, PLAY.z1, hp.z), enc.plan.revealAt[1]));
-    enc.reveal = createRevealState(rx, rz);
+    const isFloodReveal = !!(fx?.canals?.length && wheelMark);
+    enc.reveal = isFloodReveal ? createRevealState(rx, rz, 0.46, 1.04) : createRevealState(rx, rz);
     host.cam.set(rx, 0, rz);
     host.snapRevealCam();
+    if (isFloodReveal && wheelMark) {
+      let guardFoe: Foe | null = null;
+      let bestD = Infinity;
+      for (const occ of enc.postOccupants) {
+        if (occ.kind !== 'melee') continue;
+        const d = Math.hypot(occ.x - wheelMark.x, occ.z - wheelMark.z);
+        if (d < bestD) {
+          bestD = d;
+          guardFoe = host.foes.find(f => f.uid === occ.uid) ?? null;
+        }
+      }
+      host.onFloodRevealStart?.(guardFoe, [wheelMark.x, wheelMark.z]);
+    }
   }
 }
 
@@ -141,6 +157,7 @@ export function wakeEncounterWave0(host: EncounterHost) {
   const enc = host.encState;
   if (!enc) return;
   enc.wave0Woken = true;
+  host.onFloodRevealFinish?.();
   const gen = ++host.waveGen;
   host.waveQueue = [];
   host.waveDrainT = 0;

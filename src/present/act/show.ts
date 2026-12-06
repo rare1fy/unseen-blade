@@ -83,8 +83,12 @@ import {
   encounterStep as hostEncStep, encounterDebug as hostEncDebug, type EncounterHost,
 } from './encounterHost';
 import { ridgeBeaconTopPos } from '../asm/hanmo/hj_ridge_set';
+import { createMillVisualRig } from '../asm/hanmo/hj_mill_rig';
 import { isCarriedByFlood } from './floodCanal';
-import { mountFloodCanal, disposeFloodCanal, stepFloodCanalHost, floodCanalDebug, type FloodCanalSession } from './floodCanalHost';
+import {
+  mountFloodCanal, disposeFloodCanal, stepFloodCanalHost, floodCanalDebug,
+  startFloodEntryReveal, finishFloodEntryReveal, type FloodCanalSession,
+} from './floodCanalHost';
 import { measureFight, meterLabel, toggleMeter } from '../engine/frameMeter';
 import { QUALITY, setQuality, type Tier, qualityLabel, cycleQuality, isTapMini } from '../look/quality';   // wp/regB: 第四关 · 锁江、第五关 · 许都雪 (their places, foes, bosses, __dh.region)
 /** act-40 (用户：「现在开场太墨迹了，把那段timeline先搞成黑幕快速交代背景吧」): the cold open as black cards for now (false = the 寒山坞 cutscene) */
@@ -6863,7 +6867,7 @@ export class ActShow {
         if (built) this.stage.root.add(built.root);
         const pieces = this.pieces = built ?? new RoomPieces(this.stage.root, fsh, this.grid, this.arena.style, spec.seed, OPT.slicedRoom, Math.floor(Math.random() * 1e9));
         if (!built && OPT.slicedRoom) yield* pieces.buildSteps(this.arena.style, spec.seed);
-        this.floodCanal = mountFloodCanal(fsh, pieces);
+        this.floodCanal = mountFloodCanal(fsh, pieces, createMillVisualRig(this.stage.root, fsh));
         this.props.onStrike = s => this.pieces?.strike(s);
         // (the bell frames and the rope posts stand in the way like any post, on their own deck elevation)
         for (const m of fsh.fixed.marks) if (m.kind === 'bell' || m.kind === 'rope' || m.kind === 'wheel') {
@@ -8471,6 +8475,8 @@ export class ActShow {
       snapRevealCam: () => shot('act', () => this.camPose(), { cut: true, speed: 8 }),
       barkFoe: (f) => { const ls = f.d.barks; this.barks?.say(() => f.a.head(), ls?.length ? ls[Math.floor(Math.random() * ls.length)] : undefined); },
       onWave2Beacon: () => this.flareRidgeBeacon(),
+      onFloodRevealStart: (gf, wp) => startFloodEntryReveal(this.floodCanal, gf, wp),
+      onFloodRevealFinish: () => finishFloodEntryReveal(this.floodCanal),
     };
   }
   /** 2B 麦坡断壕：第二波到来瞬间在烽燧顶蹿起一次现成火星 + 火声（仅触发一次） */
@@ -15469,6 +15475,7 @@ export class ActShow {
         if (e.k === 'bridge') this.wayMemo = new WeakMap();
       }
       if (this.floodCanal) {
+        const floodDt = this.floodCanal.rt.entryReveal && bladeBusy() ? 0 : dt;
         stepFloodCanalHost(this.floodCanal, {
           grid: this.grid,
           pieces: this.pieces,
@@ -15479,7 +15486,7 @@ export class ActShow {
           clearWayMemo: () => { this.wayMemo = new WeakMap(); },
           sweepGrunt: (f, vz) => this.sweepGruntIntoPit(f, vz),
           sweepHero: b => this.sweepHeroByFlood(b),
-        }, dt);
+        }, floodDt);
       }
       // act-202: backup oil-jar respawn (3.5s) while any barricade X stays sealed so early detonation never soft-locks the puzzle
       if (this.props && this.pieces.pieces.some(p => p.kind === 'barricade' && !p.open && p.t < 0)) {

@@ -12,7 +12,7 @@ import { castPit } from './luoyang/molten';
 import { LY, palaceWall, frame } from './luoyang/ly_kit';
 import { createWaterMesh, createMergedWaterMesh } from '../look/water';
 import { ridgeTrench, ridgeEarthPier, ridgePostBuild, ridgePlatform, ridgeRamp } from './hanmo/hj_ridge_set';
-import { millCanalAndCulvert } from './hanmo/hj_mill_set';
+import { millCanalAndCulvert, millHeadracePit } from './hanmo/hj_mill_set';
 
 /** cells per floor-grid step */
 const S = Math.round(GRID / CELL);
@@ -315,6 +315,7 @@ export function buildShape(c: Ctx, sp: ShapePlan, plan: ArenaPlan, seed: number)
       box(M(p.x0), -1, M(p.z0), M(p.x1) - 1, -1, M(p.z1) - 1, null);
     } else if (sp.fixed?.id === 'fallen_hall' && p.kind === 'ditch') collapsedFloor(c, box, p, flood);
     else if (sp.fixed?.id === 'hj_ridge' && p.kind === 'ditch') ridgeTrench(c, box, p, sp);
+    else if (sp.fixed?.id === 'hj_mill' && p.kind === 'water') millHeadracePit(c, box, p, sp);
     else pit(c, box, p, p.kind, sp.box, moltenPits, waterPits, poisonPits, poisonSurfRects);
   }
   if (poisonSurfRects.length) {
