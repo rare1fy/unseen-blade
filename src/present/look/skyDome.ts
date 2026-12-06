@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { scene, camera, V3, onUpdate } from '../engine/world';
 
 export interface SkyStyle {
+  /** 'classic' (default) uses the original smooth gradient + soft glowing disc; 'pixel' explicitly opts into the banded pixel dome */
+  mode?: 'classic' | 'pixel';
   /** Brightest / reddest / warmest strip right on the horizon (0°..4.5°) */
   horGlow?: number;
   /** Color below horizon (seals any crack under far ridges) */
@@ -46,7 +48,7 @@ export interface SkyMoodInput {
   skyHor?: number;
   skyDisc?: [number, number, number];
   skyDiscCol?: [number, number, number];
-  skyStyle?: SkyStyle;
+  skyStyle?: 'classic' | SkyStyle;
   earth?: number[];
 }
 
@@ -94,7 +96,7 @@ export function resolveSkyStyle(md: SkyMoodInput): Required<SkyStyle> {
   const isNight = topL < 0.16;
   const isWarm = hr - hb > 0.14;
   const isOvercast = !isNight && !isWarm && horL > 0.35 && horL < 0.72 && Math.abs(hr - hb) < 0.12;
-  const s = md.skyStyle ?? {};
+  const s = (md.skyStyle && typeof md.skyStyle === 'object') ? md.skyStyle : {};
 
   const discKind: Required<SkyStyle>['discKind'] =
     s.discKind ?? (isOvercast ? 'haze' : isNight ? 'moon' : 'sun');
@@ -114,19 +116,20 @@ export function resolveSkyStyle(md: SkyMoodInput): Required<SkyStyle> {
   const defaultCloudLit = mixHex(defaultCloudCol, s.horGlow ?? defaultGlow, isWarm ? 0.72 : 0.56);
 
   return {
+    mode: s.mode ?? 'classic',
     horGlow: s.horGlow ?? defaultGlow,
     groundCol: s.groundCol ?? (md.earth?.[0] ?? mixHex(md.fog, md.bg, 0.5)),
     cloudCol: s.cloudCol ?? defaultCloudCol,
     cloudTop: s.cloudTop ?? defaultCloudTop,
     cloudLit: s.cloudLit ?? defaultCloudLit,
     stars: s.stars ?? (isNight && !isOvercast ? 0.75 : 0),
-    cloudCover: s.cloudCover ?? (isOvercast ? 0.82 : isNight ? 0.42 : 0.48),
+    cloudCover: 0,
     discSize: s.discSize ?? (discKind === 'none' ? 0 : discKind === 'haze' ? 0.032 : isNight ? 0.034 : 0.038),
     discKind,
-    smokeCanopy: s.smokeCanopy ?? 0,
+    smokeCanopy: 0,
     glowAz: s.glowAz ?? 0,
     glowFocus: s.glowFocus ?? (isWarm ? 0.35 : 0.12),
-    voxClouds: s.voxClouds ?? 1,
+    voxClouds: 0,
     drift: s.drift ?? 1,
   };
 }
@@ -284,88 +287,17 @@ void main() {
     }
   }
 
-  // 4. Pixel-art Sun / Moon disc + 2-step hard halo rings
+  // 4. Classic soft glowing Sun / Moon disc (no stepped pixel discs)
   float discR = uSkyCfg.z;
   float discKind = uSkyCfg.w;
   if (discR > 0.002 && discKind < 2.5 && y >= -0.005) {
     vec3 mDir = normalize(uMoonDir);
-    float md = dot(d, mDir);
-    if (md > 0.55) {
-      vec3 upRef = abs(mDir.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-      vec3 mRight = normalize(cross(upRef, mDir));
-      vec3 mUp = cross(mDir, mRight);
-      float tx = dot(d, mRight);
-      float ty = dot(d, mUp);
-      // Quantize tangent plane to crisp ~13x13 pixel-art disc grid
-      float cell = discR / 6.5;
-      vec2 qp = (floor(vec2(tx, ty) / cell) + 0.5) * cell;
-      float rPix = length(qp);
-      float rBox = max(abs(qp.x), abs(qp.y));
-      float rOct = max(rBox, (abs(qp.x) + abs(qp.y)) * 0.76);
-      float dist = discKind < 0.5 ? rPix : (discKind < 1.5 ? rOct : rBox);
-
-      // Two hard stepped halo rings (zero smooth gradient!)
-      float haloStrength = discKind > 1.5 ? 0.50 : 0.92;
-      if (dist < discR * 2.25) {
-        col = mix(col, uMoonCol * 0.68, 0.11 * haloStrength);
-      }
-      if (dist < discR * 1.52) {
-        col = mix(col, uMoonCol * 0.84, 0.22 * haloStrength);
-      }
-      if (dist <= discR) {
-        // Core pixel disc with subtle 1-pixel rim step
-        float rim = step(discR - cell * 1.15, dist);
-        vec3 core = uMoonCol * (discKind > 1.5 ? 0.90 : 1.04);
-        vec3 rimC = uMoonCol * (discKind > 1.5 ? 0.74 : 0.88);
-        col = mix(core, rimC, rim);
-        // Subtle 2-step moon mare texture for pixel moon
-        if (discKind < 0.5) {
-          float mare = step(0.66, h2(floor(qp / cell * 0.5) + vec2(3.0, 7.0))) * (1.0 - rim);
-          col = mix(col, col * 0.88, mare * 0.65);
-        }
-      }
-    }
+    float m = dot(d, mDir);
+    col += uMoonCol * smoothstep(0.9985, 0.9992, m) * 2.15;
+    col += uMoonCol * 0.24 * pow(max(m, 0.0), 120.0) + uMoonCol * 0.07 * pow(max(m, 0.0), 12.0);
   }
 
-  // 5. Two-tier stepped pixel clouds on the sky dome (bottom row catches horizon glow!)
-  float cover = uSkyCfg.y;
-  float driftMul = uSkyExtra.w;
-  if (cover > 0.04 && y >= 0.03) {
-    // Tier A: Far low stratus ribbon hugging above the horizon silhouettes
-    vec3 cFar = cloudDeck(qAz, y, 0.068, 0.056, 4.6, 0.0020 * driftMul, cover * 0.90, 11.3);
-    if (cFar.x > 0.5) {
-      vec3 cc = mix(uCloudCol, uCloudLit, cFar.y * 0.82);
-      cc = mix(cc, mix(uCloudCol, horGlow, 0.30), cFar.z * 0.30);
-      col = cc;
-    }
-    // Tier B: Higher broader cloud deck (forms continuous brooding ceiling when cover >= 0.72)
-    vec3 cHigh = cloudDeck(qAz, y, 0.145, 0.110, 2.9, 0.0038 * driftMul, cover, 37.9);
-    if (cHigh.x > 0.5) {
-      vec3 cc = mix(uCloudCol, uCloudLit, cHigh.y * 0.74);
-      cc = mix(cc, mix(uCloudCol, uMoonCol * 0.60, 0.22), cHigh.z * 0.26);
-      col = cc;
-    }
-    // Extra overcast top ceiling band (subtle dark brooding underside, zero bright curved stripe!)
-    if (cover > 0.68) {
-      vec3 cTop = cloudDeck(qAz, y, 0.255, 0.165, 2.2, -0.0024 * driftMul, (cover - 0.50) * 1.45, 73.1);
-      if (cTop.x > 0.5) {
-        vec3 baseTop = mix(uCloudCol, uTop, 0.36);
-        vec3 cc = mix(baseTop, uCloudCol, cTop.y * 0.45);
-        col = cc;
-      }
-    }
-  }
-
-  // 6. Overhanging soot smoke canopy (Luoyang burning night: heavy black smoke pressed down over red horizon)
-  float smokeAmt = uSkyExtra.x;
-  if (smokeAmt > 0.01 && y > 0.12) {
-    vec3 smk = cloudDeck(qAz, y, 0.140, 0.25, 2.6, 0.0048 * driftMul, 0.54 + smokeAmt * 0.36, 91.7);
-    if (smk.x > 0.5) {
-      vec3 soot = uTop * 0.52;
-      vec3 emberUnder = mix(soot, horGlow * 0.92, 0.72);
-      col = mix(col, mix(soot, emberUnder, smk.y), smokeAmt * 0.92);
-    }
-  }
+  // Stepped rectangular 2D cloud bars & soot bars removed (Task 15: no blocky sky rectangles anywhere).
 
   gl_FragColor = vec4(col * uTint, 1.0);
 }
@@ -620,8 +552,8 @@ export function buildPixelSkyRig(): SkyRig {
     dome.position.set(camera.position.x, 0, camera.position.z);
     clouds.position.set(camera.position.x, 0, camera.position.z);
     cloudMat.uniforms.uDrift.value += rdt * 0.42 * driftRate;
-    // Skip drawing overhead 3D cloud rows during high top-down battle camera (zero topdown draw-call cost!)
-    clouds.visible = dome.visible && clouds.userData.wantVisible !== false && camera.position.y < 10.5;
+    // 3D blocky voxel cloud slabs are permanently disabled (Task 15: no rectangular sky clouds anywhere)
+    clouds.visible = false;
     // Mirror dome tint (for phase2 / lightning / rain star-suppress compatibility)
     (cloudMat.uniforms.uTint.value as THREE.Color).copy(domeMat.uniforms.uTint.value as THREE.Color);
   });
@@ -642,7 +574,7 @@ export function buildPixelSkyRig(): SkyRig {
     cloudMat,
     setVisible(on: boolean) {
       dome.visible = on;
-      clouds.visible = on && clouds.userData.wantVisible !== false;
+      clouds.visible = false;
     },
     apply(md: SkyMoodInput, to?: SkyMoodInput, k = 0) {
       const sA = resolveSkyStyle(md);
@@ -681,13 +613,9 @@ export function buildPixelSkyRig(): SkyRig {
       (cu.uCloudTop.value as THREE.Color).copy(mixCol(sA.cloudTop, sB?.cloudTop, k));
       (cu.uCloudSide.value as THREE.Color).copy(mixCol(sA.cloudCol, sB?.cloudCol, k));
       (cu.uCloudBot.value as THREE.Color).copy(mixCol(sA.cloudLit, sB?.cloudLit, k));
-      const voxAmt = lerpN(sA.voxClouds, sB?.voxClouds, k);
-      const wantVox = voxAmt > 0.05 && cover > 0.12;
-      clouds.userData.wantVisible = wantVox;
-      clouds.visible = dome.visible && wantVox;
-      // Scale vertical thickness slightly by cloudCover so overcast skies have thicker cloud slabs
-      const yScale = 0.72 + cover * 0.58;
-      clouds.scale.set(1, yScale, 1);
+      // Blocky 3D voxel cloud rows are permanently disabled
+      clouds.userData.wantVisible = false;
+      clouds.visible = false;
     },
   };
   return RIG;

@@ -127,18 +127,6 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
   const name = `${loc.name}${lmName ? ' · ' + lmName : ''} · ${SEASON_CN[spec.season]}${TIME_CN[spec.time]}${spec.weather !== 'clear' ? '·' + WEATHER_CN[spec.weather] : ''}`;
   const report: Report = { spec, name, placed: [], rejected: [], empty: [], warnings: [], lights: 0 };
   const mood = loc.mood ? { ...loc.mood } : moodFor(spec.time, spec.season, spec.weather);
-  // Shared Luoyang burning-night skyStyle (so ly_mint inherits it automatically without touching ly_mint.ts)
-  if (spec.locale.startsWith('ly_') && !mood.skyStyle) {
-    mood.skyTop = 0x120d14;
-    mood.skyMid = 0x361d22;
-    mood.skyHor = 0xb83c20;
-    mood.skyStyle = {
-      horGlow: 0xf26422, groundCol: 0x281e1c,
-      cloudCol: 0x20181c, cloudTop: 0x342628, cloudLit: 0xe86426,
-      stars: 0, cloudCover: 0.66, discKind: 'none', smokeCanopy: 0.86,
-      glowAz: 0.05, glowFocus: 0.45, drift: 1.25,
-    };
-  }
   const roomId = spec.arena?.shape?.fixed?.id;
   if (roomId === 'fallen_hall' || roomId === 'palace_road') {
     mood.mistA = 0;
@@ -171,26 +159,20 @@ export function assemble(spec: Spec, reg: Registry): { def: SceneDef; report: Re
     mood.skyHor = 0x26385c;
     mood.skyDisc = [0.22, 0.24, -1];
     mood.skyDiscCol = [1.0, 1.06, 1.16];
-    mood.skyStyle = {
-      horGlow: 0x3b4f74, groundCol: 0x2d3a52,
-      cloudCol: 0x1a243e, cloudTop: 0x304264, cloudLit: 0x4c6288,
-      stars: 0.72, cloudCover: 0.48, discKind: 'moon', discSize: 0.036,
-      glowAz: 0.22, glowFocus: 0.24, drift: 0.85,
-    };
   }
+  const NO_FAR_HORIZON_ROOMS = new Set(['mint', 'hj_boss_temple', 'baimen', 'wl_flagship', 'cx_hall', 'nr2_boss_kiln', 'nr1_boss_yard', 'pro_bridge']);
   const def: SceneDef = {
     id: `asm_${spec.locale}_${spec.seed}`, name, group: '普通', kind: '户外', blurb: '', mood,
     // act-128: attach weather ambient particles in decorate() so baked WeChat packs ALSO get randomized weather particles!
-    // Task 6: also attach 3-layer far horizon panorama ring in decorate() (works for both live build & pre-baked packs, zero collision/VoxWorld bloat!)
+    // Task 6 / Task 15: attach 3-layer far horizon ring ONLY for regular battle rooms (exempt user-locked title/opening/prologue & custom-vista boss arenas)
     decorate(c) {
       if (def.mood.sky) {
         for (const a of weatherAmbient(spec.weather, spec.season, spec.time, /^(hj|ly|xp|wl|cx|nr\d|hs)_/.test(spec.locale))) if (!(loc.noLeaves && a.kind === 'leaves')) c.ambient(a);
-        const theme = themeForLocale(spec.locale, { season: spec.season, weather: spec.weather, time: spec.time });
-        if (theme && roomId !== 'baimen' && roomId !== 'wl_flagship' && roomId !== 'cx_hall' && roomId !== 'nr2_boss_kiln' && roomId !== 'nr1_boss_yard') {
-          const hOpts = roomId === 'hj_boss_temple'
-            ? { theme, mood: def.mood, seed: spec.seed, inner: { x0: -65, x1: 65, z0: -92, z1: 28 }, radiusScale: 1.25 }
-            : { theme, mood: def.mood, seed: spec.seed };
-          attachFarHorizon(c, hOpts);
+        const theme = spec.noFarHorizon || (roomId && NO_FAR_HORIZON_ROOMS.has(roomId))
+          ? null
+          : themeForLocale(spec.locale, { season: spec.season, weather: spec.weather, time: spec.time });
+        if (theme) {
+          attachFarHorizon(c, { theme, mood: def.mood, seed: spec.seed });
         }
       }
     },

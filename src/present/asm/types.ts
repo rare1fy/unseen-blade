@@ -111,7 +111,9 @@ export interface Spec { locale: string; layout: string; mirror: boolean; landmar
   /** 浪人篇: the roads out of the scene (asm/exits.ts); absent = none cut in */
   exits?: Array<'left' | 'right' | 'back'>;
   /** act-19 (2x stage): the walls, gates, cover and props of the battle floor (asm/arena.ts); absent = an open floor */
-  arena?: import('./arena').ArenaPlan }
+  arena?: import('./arena').ArenaPlan;
+  /** Task 15: exempt user-locked scenes (title, opening compound, cold open, prologue) from attaching the generic 3-layer far horizon ring */
+  noFarHorizon?: boolean }
 
 export interface Issue { kind: 'play' | 'walk' | 'front' | 'collide' | 'float' | 'foot' | 'los' | 'bounds' | 'error'; detail: string }
 export interface Report {

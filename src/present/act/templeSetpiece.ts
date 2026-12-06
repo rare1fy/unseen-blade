@@ -1901,9 +1901,10 @@ export class TempleSetpiece {
     // Capture base mood & build storm / cloud / cool-Phase-2 lighting moods
     const m0 = host.stageMood();
     if (m0) {
+      const baseStyle = m0.skyStyle && typeof m0.skyStyle === 'object' ? m0.skyStyle : undefined;
       this.baseMood = {
         ...m0,
-        skyStyle: m0.skyStyle ? { ...m0.skyStyle, voxClouds: 0 } : { voxClouds: 0 },
+        skyStyle: baseStyle ? { ...baseStyle, voxClouds: 0 } : undefined,
       };
       applyMood(this.baseMood);
       this.stormDarkMood = {
@@ -1912,7 +1913,7 @@ export class TempleSetpiece {
         hemiSky: 0x8278bc, hemiGround: 0x66463e, hemiI: m0.hemiI * 0.88,
         key: 0xc2b8f0, keyI: m0.keyI * 0.86,
         skyTop: 0x241f4e, skyMid: 0x3a326c, skyHor: 0x584c82,
-        skyStyle: { ...(m0.skyStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x9c6258, groundCol: 0x322b5a, cloudCol: 0x3d356e, cloudTop: 0x64589c, cloudLit: 0xb46c54, cloudCover: 0.34, voxClouds: 0 },
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x9c6258, groundCol: 0x322b5a, cloudCol: 0x3d356e, cloudTop: 0x64589c, cloudLit: 0xb46c54, cloudCover: 0.34, voxClouds: 0 },
       };
       this.cloudInteriorMood = {
         ...m0,
@@ -1921,7 +1922,7 @@ export class TempleSetpiece {
         key: 0x8290e8, keyI: m0.keyI * 0.22,
         moon: 0x9ca8f4, moonI: 0.35,
         skyTop: 0x12102a, skyMid: 0x1c193e, skyHor: 0x2a2556,
-        skyStyle: { ...(m0.skyStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x383268, groundCol: 0x14122e, cloudCol: 0x221e46, cloudTop: 0x383366, cloudLit: 0x56508c, cloudCover: 0.78, voxClouds: 0 },
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, horGlow: 0x383268, groundCol: 0x14122e, cloudCol: 0x221e46, cloudTop: 0x383366, cloudLit: 0x56508c, cloudCover: 0.78, voxClouds: 0 },
       };
       // Phase 2 atop the rock pillar: quiet deep indigo-violet night sky above the clouds + narrow dusk rose-gold strip (#c98a6a) + warm crater bounce on ground!
       this.phase2CoolMood = {
@@ -1931,7 +1932,7 @@ export class TempleSetpiece {
         key: 0xcac2fa, keyI: m0.keyI * 0.96,
         moon: 0xa89ef4, moonI: Math.max(0.52, m0.moonI * 1.18),
         skyTop: 0x221e4e, skyMid: 0x342e68, skyHor: 0x524882,
-        skyStyle: { ...(m0.skyStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.55, horGlow: 0xa86c60, groundCol: 0x322b5e, cloudCol: 0x403874, cloudTop: 0x665ba0, cloudLit: 0xb26c54, cloudCover: 0.14, voxClouds: 0 },
+        skyStyle: { ...(baseStyle ?? {}), discKind: 'none', discSize: 0, stars: 0.55, horGlow: 0xa86c60, groundCol: 0x322b5e, cloudCol: 0x403874, cloudTop: 0x665ba0, cloudLit: 0xb26c54, cloudCover: 0.14, voxClouds: 0 },
       };
     }
 
