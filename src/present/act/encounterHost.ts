@@ -14,8 +14,8 @@ import { kindOr, type RoomPlan } from './run';
 import { seeOnce, save as saveProfile } from './profile';
 import {
   createEncounterRuntime, supplementWaveRanged, assignWave0Posts, shouldReleasePost,
-  checkCrossLine, pickPostBankCutter, createRevealState, pickEncounterEntrySide,
-  ENEMY_BRIDGE_DELAY, ENEMY_BRIDGE_CUT_DIST, ENEMY_BRIDGE_CUT_TIMEOUT, ENEMY_BRIDGE_SWING_IMPACT,
+  checkCrossLine, pickPostBankCutter, stepBridgeCutterPatience, createRevealState, pickEncounterEntrySide,
+  ENEMY_BRIDGE_DELAY, ENEMY_BRIDGE_CUT_DIST, ENEMY_BRIDGE_SWING_IMPACT,
   type EncounterRuntime, type PostTether,
 } from './encounters';
 
@@ -246,6 +246,10 @@ function restoreSavedPost(f: Foe | undefined) {
 
 /** 遭遇编排：每帧检查远程脱岗、越线触发下一波、敌人可见砍绳放桥 */
 export function encounterStep(host: EncounterHost, dt: number) {
+  // B4：放在阶段提前返回之前，确保离开 fight 的那一帧也清掉接管方向
+  for (const f of host.foes) {
+    if (f.mem.encSteer) f.mem.encSteer = undefined;
+  }
   const enc = host.encState, h = host.hero, g = host.grid;
   if (!enc || !h || !g || host.phase !== 'fight' || host.bossDefeated) return;
   const heroOnFloor = !h.airborne && g.at(h.pos.x, h.pos.z) === FLOOR;
@@ -275,17 +279,21 @@ export function encounterStep(host: EncounterHost, dt: number) {
     }
   }
   // 3. 敌人断绳放桥：绳必须看得见是同岸敌人走到 1.6m 内挥刀砍断的；同岸没人则不放桥、被困者到壕沿喊话
-  for (const f of host.foes) {
-    if (f.mem.encSteer) f.mem.encSteer = undefined;
-  }
   const raised = host.pieces?.raisedDrops() ?? [];
   const hasRaised = raised.length > 0;
   const bc = enc.bridgeCut;
+  const resetCutter = () => {
+    bc.cutterUid = null;
+    bc.waitT = 0;
+    bc.totalT = 0;
+    bc.bestDist = Infinity;
+    bc.swingT = -1;
+  };
   if (!enc.plan.def.enemyBridge || !hasRaised || enc.bridgeDroppedByFoe) {
     enc.noPathT = 0;
     if (bc.cutterUid != null) {
       restoreSavedPost(host.foes.find(f => f.uid === bc.cutterUid));
-      bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
+      resetCutter();
     }
     return;
   }
@@ -299,7 +307,7 @@ export function encounterStep(host: EncounterHost, dt: number) {
     enc.noPathT = 0;
     if (bc.cutterUid != null) {
       restoreSavedPost(host.foes.find(f => f.uid === bc.cutterUid));
-      bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
+      resetCutter();
     }
     return;
   }
@@ -323,7 +331,7 @@ export function encounterStep(host: EncounterHost, dt: number) {
   let active = bc.cutterUid != null ? candidates.find(c => c.uid === bc.cutterUid && c.onPostBank) ?? null : null;
   if (!active && bc.cutterUid != null) {
     restoreSavedPost(host.foes.find(f => f.uid === bc.cutterUid));
-    bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
+    resetCutter();
   }
   if (!active) {
     let excl = new Set(bc.excludeUids);
@@ -335,6 +343,8 @@ export function encounterStep(host: EncounterHost, dt: number) {
     if (active) {
       bc.cutterUid = active.uid;
       bc.waitT = 0;
+      bc.totalT = 0;
+      bc.bestDist = Math.hypot(active.x - drop.post[0], active.z - drop.post[1]);
       bc.swingT = -1;
       const post = active.f.mem.post as PostTether | undefined;
       if (post?.hold) {
@@ -353,7 +363,7 @@ export function encounterStep(host: EncounterHost, dt: number) {
       cf.mem.encSteer = { vx: 0, vz: 0, yaw: yawToPost, stop: true };
       if (bc.swingT >= ENEMY_BRIDGE_SWING_IMPACT) {
         enc.bridgeDroppedByFoe = true;
-        bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
+        resetCutter();
         cf.mem.encSteer = undefined;
         restoreSavedPost(cf);
         host.pieces?.releaseDrop(drop.idx);
@@ -366,11 +376,10 @@ export function encounterStep(host: EncounterHost, dt: number) {
       cf.a.attack();
       bc.swingT = 0;
     } else {
-      bc.waitT += dt;
-      if (bc.waitT >= ENEMY_BRIDGE_CUT_TIMEOUT) {
+      if (stepBridgeCutterPatience(bc, dist, dt)) {
         bc.excludeUids.push(cf.uid);
         restoreSavedPost(cf);
-        bc.cutterUid = null; bc.waitT = 0; bc.swingT = -1;
+        resetCutter();
       } else if (cf.st === 'move') {
         const wd = g.way(cf.pos.x, cf.pos.z, postFloor[0], postFloor[1], cf.d.r);
         const dx = wd ? wd[0] : (drop.post[0] - cf.pos.x) / Math.max(0.01, dist);

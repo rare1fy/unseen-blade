@@ -12440,7 +12440,7 @@ export class ActShow {
       } else {
         this.wave++;
         this.encState?.triggeredWaves.add(this.wave);
-    if (this.wave === 1) this.flareRidgeBeacon();
+        if (this.wave === 1) this.flareRidgeBeacon();
         const nextWave = this.plan?.waves[this.wave] ?? [];
         const isNextBoss = nextWave.some(k => !!EDEFS[kindOr(k).kind].boss);
         const gen = this.waveGen;

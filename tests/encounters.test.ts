@@ -11,6 +11,7 @@ import {
   stepEnemyBridge,
   pickBridgeCutter,
   pickPostBankCutter,
+  stepBridgeCutterPatience,
   createRevealState,
   stepRevealCam,
   pickEncounterEntrySide,
@@ -242,6 +243,42 @@ describe('encounters pure logic', () => {
       ];
       expect(pickPostBankCutter(cands, 0, -2)).toBeNull();
       expect(pickPostBankCutter([], 0, -2)).toBeNull();
+    });
+
+    it('stepBridgeCutterPatience: does not replace a cutter that keeps closing in toward the post', () => {
+      const bc = { waitT: 0, totalT: 0, bestDist: 12.0 };
+      let replaced = false;
+      // Walks steadily at 1.2 m/s for 8 s (12 m -> 2.4 m): well past 6 s, but closing in every 0.3 m
+      for (let i = 1; i <= 80; i++) {
+        const dist = 12.0 - i * 0.12;
+        if (stepBridgeCutterPatience(bc, dist, 0.1)) { replaced = true; break; }
+      }
+      expect(replaced).toBe(false);
+      expect(bc.totalT).toBeCloseTo(8.0, 4);
+      expect(bc.waitT).toBeLessThan(1.0);
+    });
+
+    it('stepBridgeCutterPatience: replaces a cutter stuck in place after 6 s without >= 0.3 m progress', () => {
+      const bc = { waitT: 0, totalT: 0, bestDist: 7.5 };
+      let replacedAt = -1;
+      for (let i = 1; i <= 30; i++) {
+        // Oscillates within 0.2 m of 7.5 m -> never achieves >= 0.3 m progress
+        const dist = 7.5 - (i % 2) * 0.2;
+        if (stepBridgeCutterPatience(bc, dist, 0.25)) { replacedAt = +(i * 0.25).toFixed(2); break; }
+      }
+      expect(replacedAt).toBeCloseTo(6.0, 2);
+    });
+
+    it('stepBridgeCutterPatience: replaces a cutter creeping too slowly once total time exceeds 14 s', () => {
+      const bc = { waitT: 0, totalT: 0, bestDist: 15.0 };
+      let replacedAt = -1;
+      // Creeps only 0.4 m every 2.0 s (resets 6 s stall timer repeatedly, but hits 14 s hard cap)
+      for (let i = 1; i <= 64; i++) {
+        const dist = 15.0 - Math.floor(i / 8) * 0.4;
+        if (stepBridgeCutterPatience(bc, dist, 0.25)) { replacedAt = +(i * 0.25).toFixed(2); break; }
+      }
+      expect(replacedAt).toBeCloseTo(14.0, 2);
+      expect(bc.waitT).toBeLessThan(6.0);
     });
   });
 

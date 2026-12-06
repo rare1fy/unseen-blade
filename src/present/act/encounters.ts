@@ -76,6 +76,8 @@ export interface BridgeCutCandidate {
 export interface BridgeCutState {
   cutterUid: number | null;
   waitT: number;
+  totalT: number;
+  bestDist: number;
   swingT: number;
   excludeUids: number[];
   tauntCd: number;
@@ -102,6 +104,8 @@ export const ENEMY_BRIDGE_DELAY = 2.5;
 export const ENEMY_BRIDGE_SWING_DIST = 6.0;
 export const ENEMY_BRIDGE_CUT_DIST = 1.6;
 export const ENEMY_BRIDGE_CUT_TIMEOUT = 6.0;
+export const ENEMY_BRIDGE_CUT_MAX_TOTAL = 14.0;
+export const ENEMY_BRIDGE_PROGRESS_DIST = 0.3;
 export const ENEMY_BRIDGE_SWING_IMPACT = 0.26;
 
 /** Extract an EncounterPlan from a room's FixedPlan, or null for legacy rooms without `encounter`. */
@@ -128,7 +132,7 @@ export function createEncounterRuntime(fixed?: FixedPlan | null): EncounterRunti
     overflowWave0: [],
     noPathT: 0,
     bridgeDroppedByFoe: false,
-    bridgeCut: { cutterUid: null, waitT: 0, swingT: -1, excludeUids: [], tauntCd: 0.6 },
+    bridgeCut: { cutterUid: null, waitT: 0, totalT: 0, bestDist: Infinity, swingT: -1, excludeUids: [], tauntCd: 0.6 },
     postOccupants: [],
     reveal: null,
   };
@@ -325,6 +329,28 @@ export function stepEnemyBridge(
     return true;
   }
   return false;
+}
+
+/** Advance bridge-cutter patience timers.
+ *  6 s is a stall-patience timer: every >= 0.3 m reduction in distance to the rope post resets `waitT` to 0.
+ *  A 14 s hard cap on `totalT` still replaces an overly slow cutter as a fallback. */
+export function stepBridgeCutterPatience(
+  bc: Pick<BridgeCutState, 'waitT' | 'totalT' | 'bestDist'>,
+  distToPost: number,
+  dt: number,
+): boolean {
+  const step = Math.max(0, dt);
+  if (!Number.isFinite(bc.bestDist)) {
+    bc.bestDist = distToPost;
+    bc.waitT = 0;
+  } else if (distToPost <= bc.bestDist - ENEMY_BRIDGE_PROGRESS_DIST) {
+    bc.bestDist = distToPost;
+    bc.waitT = 0;
+  } else {
+    bc.waitT += step;
+  }
+  bc.totalT += step;
+  return bc.waitT >= ENEMY_BRIDGE_CUT_TIMEOUT || bc.totalT >= ENEMY_BRIDGE_CUT_MAX_TOTAL;
 }
 
 /** Pick the closest alive foe standing on the rope post's own bank to walk over and cut the rope.
