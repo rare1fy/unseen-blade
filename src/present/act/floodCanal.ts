@@ -318,7 +318,7 @@ export function stepFloodCanal(
       rt.frontZ = Math.min(rt.zEnd, rt.zStart + over * FLOOD_CFG.waveSpeed);
       res.justEnteredSurge = true;
       for (const s of rt.strips) {
-        if (!s.flooded && s.rect.z0 < rt.frontZ) {
+        if (!s.flooded && (s.rect.z1 <= rt.frontZ - 0.15 || rt.frontZ >= rt.zEnd)) {
           s.flooded = true;
           grid.setPit(s.rect, 'water');
           res.gridChanged = true;
@@ -413,8 +413,8 @@ export function stepFloodSweeps(
   // 1) Detect actors caught by the advancing wave front during 'surge' (or the frame it lands on 'full')
   const frontActive = rt.phase === 'surge' || (rt.phase === 'full' && rt.phaseT < 0.08);
   if (frontActive) {
-    const zLo = rt.prevFrontZ - 0.55;
-    const zHi = rt.frontZ + 0.25;
+    const zLo = rt.zStart - 0.1;
+    const zHi = rt.frontZ + 0.45;
     for (const f of foes) {
       if (f.dead || f.boss || f.dummy || rt.sweptUids.has(f.uid)) continue;
       if (f.y - f.groundY > 0.35) continue;

@@ -128,22 +128,36 @@ function buildSluiceGateBoard(widthM: number): THREE.Group {
   return buildVoxGroup(vw);
 }
 
-/** Build the chunky stepped voxel white wave-front wall (比埂高出 7 格 = y 0..11 => 0.77 m total height!). */
+/** Build the chunky stepped voxel white wave-front wall (比埂高出 7 格 = y 0..11 => 0.77 m total height!).
+ *  Uses a chevron surge silhouette (center leads sides by 6 voxels), teal-to-foam color ramp matching DynamicCanalWater,
+ *  and castShadow = false so it reads as a connected rushing sheet of water rather than a rigid brick bar. */
 function buildWaveWall(widthM: number): THREE.Group {
   const vw = new VoxWorld(CELL);
   const hw = Math.round(widthM / CELL / 2) - 1; // 27 voxels
-  // Lower surging aqua-white water mass (y = 0..5)
-  vw.box(-hw, 0, -6, hw, 5, 3, 0x7eb8c8);
-  vw.box(-hw, 0, 2, hw, 6, 4, 0xc4e2ec);
-  // Mid curling white foam wall (y = 6..9, 4-voxel stepped blocks!)
-  vw.box(-hw + 1, 6, -4, hw - 1, 8, 4, 0xe2f0f4);
-  vw.box(-hw + 4, 9, -2, hw - 4, 10, 4, 0xf4fafc);
-  // High broken white crest blocks along the front lip (y = 10..11 => 7 voxels above 4-voxel levee!)
-  vw.box(-hw + 5, 10, 0, -6, 11, 4, 0xffffff);
-  vw.box(4, 10, 0, hw - 5, 11, 4, 0xffffff);
-  // Trailing white foam tail behind the wave front (y = 3..4, z = -12..-5)
-  vw.box(-hw + 2, 3, -11, hw - 2, 4, -5, 0xd8ecf2);
-  return buildVoxGroup(vw);
+  // 1) Broad trailing teal-aqua surge apron seamlessly overlapping the water surface behind (z = -16..-4, y = 2..4)
+  vw.box(-hw, 2, -16, hw, 3, -5, 0x387484);
+  vw.box(-hw + 3, 3, -14, hw - 3, 4, -5, 0x62a4b6);
+  vw.box(-10, 4, -12, 10, 4, -5, 0x9ed2e0);
+  // 2) Lower deep-aqua wave body — chevron stepped forward in the middle (center z = +6, shoulders z = +2, flanks z = -1)
+  vw.box(-hw, 0, -6, hw, 5, -1, 0x3b7c8e);
+  vw.box(-hw + 5, 0, -5, hw - 5, 6, 3, 0x5698aa);
+  vw.box(-13, 0, -3, 13, 7, 6, 0x76b6c6);
+  // 3) Mid curling seafoam roller (4-voxel stepped orthogonal tiers, rising highest at the surging center)
+  vw.box(-hw + 1, 5, -4, hw - 1, 7, 0, 0xb8dfe9);
+  vw.box(-hw + 6, 6, -3, hw - 6, 8, 4, 0xd8eff5);
+  vw.box(-12, 7, -1, 12, 9, 7, 0xecf8fb);
+  // 4) High broken white crest swells along the chevron lip (y = 9..11 => 7 voxels above 4-voxel levee!)
+  vw.box(-9, 9, 2, 9, 11, 7, 0xf8fdfe);
+  vw.box(-hw + 7, 8, 0, -11, 10, 4, 0xf0f9fc);
+  vw.box(11, 8, 0, hw - 7, 10, 4, 0xf0f9fc);
+  // 5) Trailing white foam ribbons pulled back along the surge
+  vw.box(-16, 4, -13, -10, 5, -6, 0xdcf0f6);
+  vw.box(10, 4, -13, 16, 5, -6, 0xdcf0f6);
+  const g = buildVoxGroup(vw);
+  g.traverse(obj => {
+    if (obj instanceof THREE.Mesh) obj.castShadow = false;
+  });
+  return g;
 }
 
 /** Single-draw-call dynamic floodwater surface mesh covering all dry canal segments (clipped cleanly around culverts 'H')

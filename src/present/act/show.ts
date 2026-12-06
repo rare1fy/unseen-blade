@@ -649,6 +649,7 @@ export class ActShow {
   private encState: EncounterRuntime | null = null;
   /** 水车麦渠可反复开闸放水运行时状态（无干渠 u 的图恒为 null） */
   private floodCanal: FloodCanalSession | null = null;
+  private floodRoomCleared = false;
   /** act-137: canonical story boss held kneeling on-field during first-kill slowmo & CH_AFTER confrontation until executed on cue */
   private kneelingBoss: { f: Foe; t: number; executed: boolean; region: number } | null = null;
   private fleeing: Array<{ a: BattleActor; pos: THREE.Vector3; dir: THREE.Vector3; t: number; dur: number }> = [];
@@ -6868,6 +6869,7 @@ export class ActShow {
         const pieces = this.pieces = built ?? new RoomPieces(this.stage.root, fsh, this.grid, this.arena.style, spec.seed, OPT.slicedRoom, Math.floor(Math.random() * 1e9));
         if (!built && OPT.slicedRoom) yield* pieces.buildSteps(this.arena.style, spec.seed);
         this.floodCanal = mountFloodCanal(fsh, pieces, createMillVisualRig(this.stage.root, fsh));
+        this.floodRoomCleared = false;
         this.props.onStrike = s => this.pieces?.strike(s);
         // (the bell frames and the rope posts stand in the way like any post, on their own deck elevation)
         for (const m of fsh.fixed.marks) if (m.kind === 'bell' || m.kind === 'rope' || m.kind === 'wheel') {
@@ -12490,7 +12492,7 @@ export class ActShow {
         return;
       }
       if (!boss) slowmo(lastWave ? 0.7 : 0.35, 0.3);
-      if (lastWave) after(1.0, () => this.roomClear());
+      if (lastWave) { this.floodRoomCleared = true; after(1.0, () => this.roomClear()); }
       else if (this.stageOf.length && this.stageOf[this.wave + 1] !== this.stageOf[this.wave]) {
         // 11-18 定死的屋子: this piece of the floor is clear — its doors on to the next open; the next wave comes when she walks in there
         const from = this.stageZ[this.stageOf[this.wave]], to = this.stageZ[this.stageOf[this.wave + 1]]; this.wave++;
@@ -15483,6 +15485,7 @@ export class ActShow {
           foes: this.foes,
           phase: this.phase,
           calm,
+          roomCleared: this.floodRoomCleared || this.phase === 'doors' || this.phase === 'pick',
           clearWayMemo: () => { this.wayMemo = new WeakMap(); },
           sweepGrunt: (f, vz) => this.sweepGruntIntoPit(f, vz),
           sweepHero: b => this.sweepHeroByFlood(b),

@@ -26,6 +26,8 @@ export interface FloodCanalHost {
   readonly foes: Foe[];
   readonly phase: string;
   readonly calm: boolean;
+  /** True only once the room's final wave has truly been cleared (never during wave-1 -> wave-2 gaps). */
+  readonly roomCleared?: boolean;
   clearWayMemo(): void;
   sweepGrunt(f: Foe, vz: number): void;
   sweepHero(bankPos: [number, number] | null): void;
@@ -127,8 +129,8 @@ export function stepFloodCanalHost(session: FloodCanalSession | null, host: Floo
     recordHeroBankPos(rt, h.pos.x, h.pos.z, onFloor, h.airborne);
   }
 
-  // Room is cleared once combat finished (doors phase or calm with no enemies during non-intro)
-  const roomCleared = host.phase === 'doors' || (host.phase === 'fight' && host.calm);
+  // Room is cleared only once final wave finishes (or doors/pick phase reached — never during wave 1 -> wave 2 gap)
+  const roomCleared = host.roomCleared ?? (host.phase === 'doors' || host.phase === 'pick');
   const prevWaiting = rt.revealWaitingClose;
   const step = stepFloodCanal(rt, dt, g, roomCleared);
 

@@ -219,8 +219,8 @@ export function assignWave0Posts(
     let bestStr = -Infinity;
     for (let i = 0; i < wave.length; i++) {
       const c = classify(wave[i]);
-      if (c.ranged || c.boss) continue;
-      const el = c.elite ? 1 : 0;
+      if (c.boss || (c.ranged && !c.elite)) continue;
+      const el = c.elite ? (c.ranged ? 1 : 2) : 0;
       const st = c.strength ?? 0;
       if (el > bestElite || (el === bestElite && st > bestStr)) {
         bestElite = el;
@@ -245,20 +245,7 @@ export function assignWave0Posts(
       overflow.push({ waveIndex: i, rawKind });
       continue;
     }
-    if (c.ranged && rCursor < rangedPosts.length) {
-      const p = rangedPosts[rCursor++];
-      const yaw = Math.atan2(enterAt[0] - p.x, enterAt[1] - p.z);
-      staged.push({
-        waveIndex: i,
-        rawKind,
-        postIndex: p.postIndex,
-        postKind: 'ranged',
-        x: p.x,
-        z: p.z,
-        yaw,
-        tether: { x: p.x, z: p.z, maxDist: RANGED_POST_MAX_DIST, hold: true },
-      });
-    } else if (!c.ranged && i === priorityWaveIdx && priorityPostSlot >= 0) {
+    if (i === priorityWaveIdx && priorityPostSlot >= 0) {
       const p = meleePosts[priorityPostSlot];
       const baseYaw = Math.hypot(campCx - p.x, campCz - p.z) > 0.3
         ? Math.atan2(campCx - p.x, campCz - p.z)
@@ -272,6 +259,19 @@ export function assignWave0Posts(
         x: p.x,
         z: p.z,
         yaw,
+      });
+    } else if (c.ranged && rCursor < rangedPosts.length) {
+      const p = rangedPosts[rCursor++];
+      const yaw = Math.atan2(enterAt[0] - p.x, enterAt[1] - p.z);
+      staged.push({
+        waveIndex: i,
+        rawKind,
+        postIndex: p.postIndex,
+        postKind: 'ranged',
+        x: p.x,
+        z: p.z,
+        yaw,
+        tether: { x: p.x, z: p.z, maxDist: RANGED_POST_MAX_DIST, hold: true },
       });
     } else if (!c.ranged && mCursor < orderedMeleeSlots.length) {
       const slotIdx = orderedMeleeSlots[mCursor++];
