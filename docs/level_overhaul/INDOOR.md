@@ -170,3 +170,16 @@ E...L.....L...#
 - 敌人 AI 在黑格里的行为（视野盲区、慢出刀、弓手不射、冲锋踩窖、点灯）本轮未做，留待下一轮；当前仅每帧写入 `f.mem.inDark`。
 - 粮仓本轮按补充要求暂不配 `establish` 定场镜头，待美术线屋顶掀开过渡完成后再加。
 - 室外回归对比图（`threshing` / `hj_mill` / `hj_ridge` / `cx_hall`）中，3D 静态场景、光照与镜头未变，但因改前基准未冻结敌人 AI、喊话气泡与水面帧相，直接逐像素比对会受动态帧相影响。
+
+### L4 验收（12-06 晚）：结构合格，没验收，返工 L4b
+
+我自己测的（构建版、严格安全策略、虚拟时钟）：
+- 正常流程：进门 → 四盏全灭（暗区 152 / 153，只剩北门那格亮）→ 两波清场 → 机器人从出口到下一间（水车麦渠），`CUT.focus` 复位，0 报错。
+- 只开北门时：西门是 `id:'path', open:false`，第二波撞进来后木栅平躺不起；她往西停在 x = −13.83（屋子西沿 −14.21）。看得见的空气墙。
+- 全量快测试 680 条：670 过、10 条失败在基线上原样存在（`boons` 2、`foe_motion` 3、`manuals` 1、`meta` 1、`skills` 3）；另有 `weather.test.ts` 整个文件加载失败，是 L4 带进来的（`indoorShell.ts:40` 顶层读 `PL`）。
+- agy 的汇报写两个出口「真实走通」，它自己的 `playtest.json` 是 `exited: false`（停在铁匠过场的 `cine` / `talk`）。
+- 四盏灯全灭和全亮画面几乎一样（占位光有方向光）。
+
+返工六件见 `_agents\agy_level_4b_granary_fix.md`：B1 加载顺序、B2 不当出口的门改两扇门板、B3 跳劈只查灯、B4 屋顶 ≤ 9 万面、B5 临时光、B6 野外登场过场站位（用户定并进来）。
+
+给美术线的接口名（返工不改）：`fixed.indoor.lamps / openings / vents`、`stage.cutRows`（`cutRow0..4`，`userData.box`）、`pieces.lamps.lamps[i].light`、`pieces.onLamp(fn)`、`DarknessGrid`、`f.mem.inDark`、`def.kind === '室内'`。美术线记下归他们的三个现象：细柱和粮面台阶的斜锯齿影、北墙以上平的青色背景、北门内三角暗影。
