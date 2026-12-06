@@ -47,9 +47,9 @@ function buildQteRoofSlab(): THREE.Group {
   // Upper stepped ridge beam
   w.box(-14, 4, -3, 14, 6, 3, 0x3b4456);
   w.box(-14, 6, -1, 14, 7, 1, 0x8e9db5);
-  // Blazing fire-lit amber leading edge facing the hero so it pops unmistakably against the twilight stone!
-  w.box(-15, 2, 8, 15, 4, 9, 0xf28c38, 1);
-  w.box(-14, 4, 3, 14, 5, 4, 0xd85828, 1);
+  // Ember-lit amber leading edge facing the hero so it pops unmistakably without neon flatness
+  w.box(-15, 2, 8, 15, 3, 9, 0xd86428, 1);
+  w.box(-14, 4, 3, 14, 5, 4, 0xb84620, 1);
   const g = finishVox(w, 1.32);
   g.name = 'qteRoofSlab';
   g.visible = false;
@@ -212,7 +212,7 @@ export class TempleQteChoreo {
       renderOrder: 12,
     });
 
-    // Post-DOF HDR super-bolt batch for Beat 3 & Beat 4 poised lightning (stays 100% crisp during slowmo freeze!)
+    // Post-DOF HDR super-bolt batch for Beat 3 & Beat 4 poised lightning (crisp violet-white core, zero close-up whiteout!)
     this.boltBatch = new VoxelBoxBatch(220, {
       name: 'templeQteSuperBolt',
       emissive: true,
@@ -220,8 +220,8 @@ export class TempleQteChoreo {
       toneMapped: false,
       renderOrder: 16,
     });
-    (this.boltBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.85, 1.80, 2.30);
-    this.boltBatch.mesh.userData.cineHdrBoost = [2.15, 2.08, 2.65];
+    (this.boltBatch.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1.42, 1.38, 1.88);
+    this.boltBatch.mesh.userData.cineHdrBoost = [1.55, 1.50, 2.05];
     registerPostDofLayer(this.boltBatch.mesh);
 
     // Beat 2 crisp bright white horizontal jumpable sweep-stripe telegraph bars painted flat across the terrace floor!
@@ -248,9 +248,9 @@ export class TempleQteChoreo {
       renderOrder: 17,
     });
     const outerMat = this.iaiOuterBatch.mesh.material as THREE.MeshBasicMaterial;
-    outerMat.color.setRGB(2.05, 1.48, 0.86);
+    outerMat.color.setRGB(1.52, 1.15, 0.64);
     outerMat.depthWrite = false;
-    this.iaiOuterBatch.mesh.userData.cineHdrBoost = [2.25, 1.62, 0.94];
+    this.iaiOuterBatch.mesh.userData.cineHdrBoost = [1.65, 1.24, 0.72];
     registerPostDofLayer(this.iaiOuterBatch.mesh);
 
     this.iaiCoreBatch = new VoxelBoxBatch(180, {
@@ -261,9 +261,9 @@ export class TempleQteChoreo {
       renderOrder: 18,
     });
     const coreMat = this.iaiCoreBatch.mesh.material as THREE.MeshBasicMaterial;
-    coreMat.color.setRGB(2.65, 2.85, 3.45);
+    coreMat.color.setRGB(1.92, 2.06, 2.42);
     coreMat.depthWrite = false;
-    this.iaiCoreBatch.mesh.userData.cineHdrBoost = [2.95, 3.15, 3.75];
+    this.iaiCoreBatch.mesh.userData.cineHdrBoost = [2.10, 2.25, 2.60];
     registerPostDofLayer(this.iaiCoreBatch.mesh);
 
     this.group.add(
@@ -336,8 +336,8 @@ export class TempleQteChoreo {
     const start = this.getHeroPos().clone();
     this.beat1HitPos.copy(start);
     // Roof slides from NW (-0.52, -0.85) toward SE (+0.52, +0.85).
-    // Safe direction defaults to East (+1, +0.12); if player pushes stick/WASD not straight into NW roof, honor it!
-    let dx = 1.0, dz = 0.14;
+    // Safe direction defaults slightly North-East (+0.94, -0.34) into open central courtyard; honors player stick/WASD not pushing straight into NW roof!
+    let dx = 0.94, dz = -0.34;
     const mLen = Math.hypot(move.x, move.y);
     if (mLen > 0.22) {
       const wx = move.x / mLen;
@@ -350,34 +350,34 @@ export class TempleQteChoreo {
     }
     const len = Math.hypot(dx, dz) || 1;
     dx /= len; dz /= len;
-    const dashDist = 6.2;
-    const tx = Math.max(PLAY.x0 + 2.2, Math.min(PLAY.x1 - 2.6, start.x + dx * dashDist));
+    const dashDist = 4.8;
+    const tx = Math.max(PLAY.x0 + 2.2, Math.min(4.2, start.x + dx * dashDist));
     const tz = Math.max(PLAY.z0 + 2.6, Math.min(PLAY.z1 - 2.6, start.z + dz * dashDist));
     const to = V3(tx, 0, tz);
     const yaw = Math.atan2(to.x - start.x, to.z - start.z);
 
-    this.heroAction = { kind: 'dash', age: 0, dur: 0.42, from: start.clone(), to: to.clone(), yaw, nextGhostT: 0 };
+    this.heroAction = { kind: 'dash', age: 0, dur: 0.36, from: start.clone(), to: to.clone(), yaw, nextGhostT: 0 };
     // Close-up calibrated crisp cyan-white dash wake (forceful, not oversized!)
     slashArc.scaledLine({
       a: V3(start.x, 0.96, start.z),
       b: V3(to.x, 0.96, to.z),
-      cubeSize: 0.15,
+      cubeSize: 0.12,
       palette: 'dcut',
-      life: 0.46,
-      hdrMul: 1.38,
-      steps: 28,
+      life: 0.38,
+      hdrMul: 1.28,
+      steps: 24,
     });
     slashArc.scaledLine({
       a: V3(start.x, 0.56, start.z),
       b: V3(to.x, 0.56, to.z),
-      cubeSize: 0.10,
+      cubeSize: 0.08,
       palette: 'light',
-      life: 0.36,
-      hdrMul: 1.25,
-      steps: 22,
+      life: 0.30,
+      hdrMul: 1.18,
+      steps: 20,
     });
-    this.spawnGhost(start.x, 0, start.z, yaw, 0.52, 0x9ef0ff, 0xffffff, 0.42, 0.88);
-    fxRing(start.clone().setY(0.14), 0x8ae8ff, 1.95, { life: 0.36, width: 0.16, fill: 0.06 } as never);
+    this.spawnGhost(start.x, 0, start.z, yaw, 0.52, 0x80dcff, 0xe8fbff, 0.28, 0.56);
+    fxRing(start.clone().setY(0.14), 0x8ae8ff, 1.85, { life: 0.34, width: 0.14, fill: 0.05 } as never);
     cue('dash', 0.92);
     cue('dodgeOk', 0.85);
 
@@ -439,9 +439,8 @@ export class TempleQteChoreo {
     this.flashAndRetireTele(this.beamTele);
     this.beamTele = null;
     // Agile martial-arts somersault vault (2.85m peak, 0.78s hang time -> cleanly clears the ~0.95m beam in close-up!)
-    this.heroAction = { kind: 'jump', age: 0, dur: 0.78, base: base.clone(), peakH: 2.85, landed: false, nextGhostT: 0 };
-    this.spawnGhost(base.x, 0.15, base.z, -Math.PI * 0.45, -0.25, 0x96ffd4, 0xffffff, 0.44, 0.88);
-    // Crisp close-up wind-jade vault arc
+    this.heroAction = { kind: 'jump', age: 0, dur: 0.78, base: base.clone(), peakH: 2.85, landed: false, nextGhostT: 99 };
+    // Crisp close-up wind-jade vault arc (real 3D body reads cleanly without opaque ghost boxes!)
     slashArc.scaledArc({
       center: V3(base.x, 0.95, base.z),
       yaw: -Math.PI * 0.5,
@@ -505,46 +504,46 @@ export class TempleQteChoreo {
       steps: 22,
     });
 
-    // Close-up 「人」-SHAPE SPLIT right above her blade (y = 2.85m): splits the vertical bolt into two crisp streams diverging left & right illuminating her & the clouds!
-    const apex = V3(at.x, 2.85, at.z - 0.25);
+    // Close-up 「人」-SHAPE SPLIT right above her blade (y = 2.70m): crisp razor-sharp forked bolts diverging left & right behind/above her (never clipping the lens!)
+    const apex = V3(at.x, 2.70, at.z - 0.55);
     this.lightning.strike({
-      from: V3(at.x, 26.0, at.z - 1.2),
+      from: V3(at.x, 18.0, at.z - 1.2),
       to: apex.clone(),
       seed: 7301,
-      thickness: 0.24,
+      thickness: 0.10,
       branches: 2,
       restrikes: 2,
       screenFlash: false,
       sound: false,
       groundArcs: false,
       conduct: false,
-      lightIntensity: 14.0,
+      lightIntensity: 10.0,
     });
     this.lightning.strike({
       from: apex.clone(),
-      to: V3(at.x - 16.0, 5.5, at.z - 6.5),
+      to: V3(at.x - 10.0, 4.4, at.z - 5.5),
       seed: 7302,
-      thickness: 0.22,
+      thickness: 0.09,
       branches: 2,
       restrikes: 2,
       screenFlash: false,
       sound: false,
       groundArcs: false,
       conduct: false,
-      lightIntensity: 14.0,
+      lightIntensity: 10.0,
     });
     this.lightning.strike({
       from: apex.clone(),
-      to: V3(at.x + 16.0, 5.5, at.z - 6.5),
+      to: V3(at.x + 10.0, 4.4, at.z - 5.5),
       seed: 7303,
-      thickness: 0.22,
+      thickness: 0.09,
       branches: 2,
       restrikes: 2,
       screenFlash: false,
       sound: false,
       groundArcs: false,
       conduct: false,
-      lightIntensity: 14.0,
+      lightIntensity: 10.0,
     });
 
     // Both flanking storm clouds ignite brightly from INSIDE!
@@ -638,47 +637,48 @@ export class TempleQteChoreo {
     this.rebuildIaiSlash(0);
     this.onBeat4Flare?.();
 
-    // 2. SEVERED COLOSSAL BOLT right in front of her (waist cut at y = 1.85m!): upper half recoils skyward, lower half bursts sideways in electric arcs!
-    const cutPt = V3(at.x + dx * 2.6, 1.85, at.z + dz * 2.6);
+    // 2. SEVERED COLOSSAL BOLT right in front of her (waist cut at y = 1.85m!): upper half recoils skyward, lower half shatters AWAY from the side camera toward Shi Lei!
+    const cutPt = V3(at.x + dx * 2.8, 1.85, at.z + dz * 2.8);
     const rx = -dz, rz = dx;
+    const awaySign = at.x > 3.5 ? 1 : -1; // strictly opposite the side close-up camera so arcs NEVER clip the lens!
     this.lightning.strike({
-      from: V3(bp.x - 2.5, 28.0, bp.z - 2.0),
-      to: V3(cutPt.x - dx * 0.4, cutPt.y + 2.4, cutPt.z - dz * 0.4),
+      from: V3(bp.x - 1.8, 22.0, bp.z - 1.5),
+      to: V3(cutPt.x - dx * 0.2, cutPt.y + 1.8, cutPt.z - dz * 0.2),
       seed: 8401,
-      thickness: 0.40,
-      branches: 3,
+      thickness: 0.14,
+      branches: 2,
       restrikes: 1,
       screenFlash: false,
       sound: false,
       groundArcs: false,
       conduct: false,
-      lightIntensity: 18.0,
+      lightIntensity: 12.0,
     });
     this.lightning.strike({
       from: cutPt.clone(),
-      to: V3(cutPt.x - rx * 10.5, 0.8, cutPt.z - rz * 10.5),
+      to: V3(cutPt.x + dx * 5.2 + rx * 3.5 * awaySign, 0.9, cutPt.z + dz * 5.2 + rz * 3.5 * awaySign),
       seed: 8402,
-      thickness: 0.22,
+      thickness: 0.08,
       branches: 2,
       restrikes: 1,
       screenFlash: false,
       sound: false,
       groundArcs: false,
       conduct: false,
-      lightIntensity: 10.0,
+      lightIntensity: 8.0,
     });
     this.lightning.strike({
       from: cutPt.clone(),
-      to: V3(cutPt.x + rx * 11.5, 2.2, cutPt.z + rz * 11.5),
+      to: V3(cutPt.x + dx * 7.5 + rx * 6.5 * awaySign, 3.8, cutPt.z + dz * 7.5 + rz * 6.5 * awaySign),
       seed: 8403,
-      thickness: 0.22,
+      thickness: 0.08,
       branches: 2,
       restrikes: 1,
       screenFlash: false,
       sound: false,
       groundArcs: false,
       conduct: false,
-      lightIntensity: 10.0,
+      lightIntensity: 8.0,
     });
 
     // 3. CLOUD SEA CARVED IN THE VOLUMETRIC CLOUD SHADER along her slash trajectory
@@ -905,9 +905,9 @@ export class TempleQteChoreo {
       const x = act.from.x + (act.to.x - act.from.x) * e;
       const z = act.from.z + (act.to.z - act.from.z) * e;
       this.placeHero(x, z);
-      if (act.age >= act.nextGhostT && u < 0.82) {
-        act.nextGhostT += 0.06;
-        this.spawnGhost(x, 0.04, z, act.yaw, 0.45, 0x70dcff, 0xe8fbff, 0.36, 0.86);
+      if (act.age >= act.nextGhostT && u < 0.78) {
+        act.nextGhostT += 0.075;
+        this.spawnGhost(x, 0.04, z, act.yaw, 0.45, 0x70dcff, 0xe8fbff, 0.24, 0.52);
       }
       if (u >= 1) this.heroAction = { kind: 'none' };
     } else if (act.kind === 'jump') {
@@ -946,23 +946,8 @@ export class TempleQteChoreo {
       act.age += dt;
       if (act.age >= act.dur) this.heroAction = { kind: 'none' };
     } else if (act.kind === 'charge') {
-      // Compact converging golden charge motes around her sheath in close-up standoff!
+      // Compact converging golden charge ring drawn cleanly in rebuildGhosts without floating silhouettes!
       this.chargePulseAcc += dt;
-      if (this.chargePulseAcc >= 0.065 && act.charge > 0.05) {
-        this.chargePulseAcc = 0;
-        const a = shiftT * 11.0;
-        const r = 1.95 * (1 - 0.58 * act.charge);
-        this.spawnGhost(
-          act.at.x + Math.cos(a) * r,
-          0.65 + Math.sin(a * 1.7) * 0.35,
-          act.at.z + Math.sin(a) * r,
-          Math.PI, 0,
-          act.ready ? 0xffffff : 0xffd258,
-          0xffffff,
-          0.22,
-          0.24,
-        );
-      }
     } else if (act.kind === 'iai') {
       act.age += dt;
       const u = clamp01(act.age / 0.16);
@@ -1001,24 +986,24 @@ export class TempleQteChoreo {
       this.ghostBatch.push(gh.x, gh.y + 1.68 * s, gh.z, 0.62 * s, 0.14 * s, 0.62 * s, gh.hiCol, 0xffffff); // iconic bamboo hat brim!
       this.ghostBatch.push(gh.x, gh.y + 1.46 * s, gh.z, 0.26 * s, 0.14 * s, 0.26 * s, 0xff5a48, 0xff9a82); // crimson blindfold flash!
     }
-    // Close-up scaled 藏锋 charge-up golden voxel ring & crisp sheath/tsuba glint right at her hip!
+    // Close-up scaled 藏锋 charge-up golden qi motes & crisp sheath/tsuba glint right at her hip (never blocking the camera!)
     if (this.heroAction.kind === 'charge' && this.heroAction.charge > 0.02) {
       const at = this.heroAction.at;
       const c = this.heroAction.charge;
       const ready = this.heroAction.ready;
-      const r = 1.85 - 0.95 * c;
-      const n = 10;
-      const col = ready ? 0xffffff : 0xffcc48;
+      const r = 1.15 - 0.58 * c;
+      const n = 8;
+      const col = ready ? 0xfff8dc : 0xe8b444;
       const top = 0xffffff;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + c * 2.8;
-        const sz = ready ? 0.14 : 0.09 + 0.05 * c;
-        this.ghostBatch.push(at.x + Math.cos(a) * r, 0.72 + (i % 2) * 0.16, at.z + Math.sin(a) * r, sz, sz, sz, col, top);
+        const sz = ready ? 0.075 : 0.045 + 0.025 * c;
+        this.ghostBatch.push(at.x + Math.cos(a) * r, 0.68 + (i % 2) * 0.14, at.z + Math.sin(a) * r, sz, sz, sz, col, top);
       }
       // Crisp tight tsuba/hilt star flash right at her crouched hip!
-      const gl = ready ? 0.34 : 0.14 + 0.14 * c;
-      this.ghostBatch.push(at.x - 0.18, 0.78, at.z - 0.15, gl * 1.6, 0.07, 0.07, col, top);
-      this.ghostBatch.push(at.x - 0.18, 0.78, at.z - 0.15, 0.07, gl * 1.6, 0.07, col, top);
+      const gl = ready ? 0.22 : 0.10 + 0.08 * c;
+      this.ghostBatch.push(at.x - 0.16, 0.76, at.z - 0.12, gl * 1.4, 0.04, 0.04, col, top);
+      this.ghostBatch.push(at.x - 0.16, 0.76, at.z - 0.12, 0.04, gl * 1.4, 0.04, col, top);
     }
     this.ghostBatch.commit();
   }
@@ -1063,10 +1048,10 @@ export class TempleQteChoreo {
     const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
     for (let i = 1; i <= segs; i++) {
       const u = i / segs;
-      const jig = (i < segs) ? Math.sin(seed * 13.7 + i * 2.9) * thick * 3.8 : 0;
+      const jig = (i < segs) ? Math.sin(seed * 13.7 + i * 2.9) * thick * 1.9 : 0;
       const nx = x0 + dx * u + jig;
       const ny = y0 + dy * u;
-      const nz = z0 + dz * u + ((i < segs) ? Math.cos(seed * 7.3 + i * 3.1) * thick * 1.4 : 0);
+      const nz = z0 + dz * u + ((i < segs) ? Math.cos(seed * 7.3 + i * 3.1) * thick * 0.9 : 0);
       const tScale = 1.25 - 0.45 * u;
       const hw = thick * tScale;
       // Vertical segment (cy -> ny)
@@ -1089,22 +1074,22 @@ export class TempleQteChoreo {
     if (this.beat3State === 'tele' || this.beat3State === 'hold_bolt') {
       const at = this.beat3Target;
       const u = this.beat3State === 'hold_bolt' ? 1.0 : clamp01((shiftT - 6.50) / 0.55);
-      const tipY = this.beat3State === 'hold_bolt' ? 2.65 : (18.0 - 14.8 * u);
-      const th = this.beat3State === 'hold_bolt' ? 0.24 : 0.14 + 0.10 * u;
-      this.pushOrthBolt(at.x, 26.0, at.z - 1.2, at.x, tipY, at.z - 0.15, th, 31 + (flick % 3), 6, 0x9b8ef8, 0xffffff);
-      this.pushOrthBolt(at.x, tipY + 4.5, at.z - 0.5, at.x - 3.6, tipY + 0.8, at.z - 1.5, th * 0.45, 34, 3, 0x8e82ec, 0xf2eeff);
-      this.pushOrthBolt(at.x, tipY + 3.8, at.z - 0.5, at.x + 3.4, tipY + 0.6, at.z - 1.2, th * 0.45, 35, 3, 0x8e82ec, 0xf2eeff);
+      const tipY = this.beat3State === 'hold_bolt' ? 2.38 : (14.5 - 11.8 * u);
+      const th = this.beat3State === 'hold_bolt' ? 0.18 : 0.10 + 0.08 * u;
+      this.pushOrthBolt(at.x, 18.0, at.z - 0.8, at.x, tipY, at.z - 0.2, th, 31 + (flick % 3), 6, 0x8a7cf4, 0xffffff);
+      this.pushOrthBolt(at.x, tipY + 3.2, at.z - 0.4, at.x - 2.4, tipY + 0.6, at.z - 1.0, th * 0.45, 34, 3, 0x7e70e8, 0xf2eeff);
+      this.pushOrthBolt(at.x, tipY + 2.8, at.z - 0.4, at.x + 2.2, tipY + 0.5, at.z - 0.9, th * 0.45, 35, 3, 0x7e70e8, 0xf2eeff);
     }
 
-    // Beat 3 HIT: Glowing 「人」 split right above her head (y = 2.85m), diverging into both sides of the dark clouds!
+    // Beat 3 HIT: Glowing 「人」 split right above her head (y = 2.70m), crisp razor-sharp forked arcs framing her in close-up!
     if (this.beat3Hit && this.beat3SplitT > 0 && this.beat3SplitT < 0.55) {
       const at = this.beat3Target;
       const decay = 1.0 - this.beat3SplitT / 0.55;
-      const th = 0.24 * (0.45 + 0.55 * decay);
-      const apexY = 2.85;
-      this.pushOrthBolt(at.x, 26.0, at.z - 1.2, at.x, apexY, at.z - 0.2, th, 73, 4, 0xa89cf8, 0xffffff);
-      this.pushOrthBolt(at.x, apexY, at.z - 0.2, at.x - 16.0, 5.5, at.z - 6.5, th * 0.95, 74, 5, 0xb2a6ff, 0xffffff);
-      this.pushOrthBolt(at.x, apexY, at.z - 0.2, at.x + 16.0, 5.5, at.z - 6.5, th * 0.95, 75, 5, 0xb2a6ff, 0xffffff);
+      const th = 0.085 * (0.45 + 0.55 * decay);
+      const apexY = 2.68;
+      this.pushOrthBolt(at.x, 18.0, at.z - 0.8, at.x, apexY, at.z - 0.25, th, 73, 4, 0x9486f4, 0xffffff);
+      this.pushOrthBolt(at.x, apexY, at.z - 0.25, at.x - 9.5, 4.4, at.z - 5.2, th * 0.90, 74, 5, 0xa294ff, 0xffffff);
+      this.pushOrthBolt(at.x, apexY, at.z - 0.25, at.x + 9.5, 4.4, at.z - 5.2, th * 0.90, 75, 5, 0xa294ff, 0xffffff);
     }
 
     // Beat 4: Prep precursor + Thickest Super-Bolt plunging down between Shi Lei & crouched Hero during Standoff!
@@ -1113,14 +1098,14 @@ export class TempleQteChoreo {
       const bp = this.getBossPos() ?? V3(1.8, 0, -6.2);
       const isHold = this.beat4State === 'hold_bolt';
       const u = isHold ? 1.0 : clamp01((shiftT - 8.00) / 0.40);
-      const midX = at.x * 0.62 + bp.x * 0.38;
-      const midZ = at.z * 0.62 + bp.z * 0.38;
-      const tipY = isHold ? 2.85 : (24.0 - 19.5 * u);
-      const th = isHold ? 0.42 : 0.20 + 0.22 * u;
-      this.pushOrthBolt(bp.x - 2.2, 28.0, bp.z - 2.0, midX, tipY, midZ, th, 84 + (flick % 3), 7, 0xb09eff, 0xffffff);
-      this.pushOrthBolt(bp.x - 1.0, 18.0, bp.z - 1.5, bp.x - 8.5, 9.0, bp.z - 4.0, th * 0.44, 87, 3, 0x9b8ef8, 0xf2eeff);
-      this.pushOrthBolt(bp.x + 0.5, 14.0, bp.z - 1.0, bp.x + 7.5, 7.0, bp.z - 3.5, th * 0.44, 89, 3, 0x9b8ef8, 0xf2eeff);
-      this.pushOrthBolt(midX, tipY + 4.8, midZ, midX - 4.2, tipY + 0.8, midZ - 1.2, th * 0.36, 91, 3, 0x9b8ef8, 0xffffff);
+      const midX = at.x * 0.58 + bp.x * 0.42;
+      const midZ = at.z * 0.58 + bp.z * 0.42;
+      const tipY = isHold ? 2.55 : (20.0 - 16.5 * u);
+      const th = isHold ? 0.28 : 0.14 + 0.14 * u;
+      this.pushOrthBolt(bp.x - 1.5, 22.0, bp.z - 1.2, midX, tipY, midZ, th, 84 + (flick % 3), 6, 0x9c8cf8, 0xffffff);
+      this.pushOrthBolt(bp.x - 0.6, 14.0, bp.z - 1.0, bp.x - 5.5, 7.0, bp.z - 2.6, th * 0.44, 87, 3, 0x8e80f0, 0xf2eeff);
+      this.pushOrthBolt(bp.x + 0.4, 11.5, bp.z - 0.8, bp.x + 5.2, 5.5, bp.z - 2.4, th * 0.44, 89, 3, 0x8e80f0, 0xf2eeff);
+      this.pushOrthBolt(midX, tipY + 3.6, midZ, midX - 2.8, tipY + 0.6, midZ - 0.8, th * 0.36, 91, 3, 0x8e80f0, 0xffffff);
     }
 
     this.boltBatch.commit();
@@ -1174,16 +1159,16 @@ export class TempleQteChoreo {
     const outerMat = this.iaiOuterBatch.mesh.material as THREE.MeshBasicMaterial;
     const coreMat = this.iaiCoreBatch.mesh.material as THREE.MeshBasicMaterial;
     const outerBright = brightK * (age < 0.22 ? 1.0 : Math.max(0.10, 1.0 - (age - 0.22) / 0.60));
-    outerMat.color.setRGB(2.05 * outerBright, 1.48 * outerBright, 0.86 * outerBright);
-    coreMat.color.setRGB(2.65 * brightK, 2.85 * brightK, 3.45 * brightK);
+    outerMat.color.setRGB(1.52 * outerBright, 1.15 * outerBright, 0.64 * outerBright);
+    coreMat.color.setRGB(1.92 * brightK, 2.06 * brightK, 2.42 * brightK);
 
     // Radiates directly from her hand/blade along iaiDir (Hero -> severed bolt -> past Shi Lei across the whole close-up screen!)
     const ox = this.iaiOrigin.x, oy = this.iaiOrigin.y, oz = this.iaiOrigin.z;
     const dx = this.iaiDir.x, dz = this.iaiDir.z;
-    const xA = ox - dx * 4.5,  yA = oy - 0.32, zA = oz - dz * 4.5;
-    const xB = ox + dx * 20.5, yB = oy + 1.48, zB = oz + dz * 20.5;
+    const xA = ox - dx * 3.6,  yA = oy - 0.18, zA = oz - dz * 3.6;
+    const xB = ox + dx * 18.0, yB = oy + 1.15, zB = oz + dz * 18.0;
     const rx = -dz, rz = dx; // perpendicular toward side close-up camera
-    const sideSign = ox > 4.0 ? -1 : 1;
+    const sideSign = ox > 3.5 ? -1 : 1;
     const segs = 64;
     const segSpan = Math.hypot(xB - xA, zB - zA) / segs;
     const segStepY = Math.abs((yB - yA) / segs);
@@ -1198,9 +1183,9 @@ export class TempleQteChoreo {
       if (u1 < uStart || u0 > uEnd) continue;
       const um = (u0 + u1) * 0.5;
 
-      // Peak belly right across her blade & severed bolt (u ~= 0.32), razor-tapered at both tips!
+      // Peak belly right across her blade & severed bolt (u ~= 0.30), razor-tapered at both tips!
       const sinEnv = Math.sin(clamp01((um - uStart) / Math.max(0.05, uEnd - uStart)) * Math.PI);
-      const midBelly = 0.72 + 0.55 * Math.exp(-Math.pow((um - 0.32) / 0.26, 2));
+      const midBelly = 0.70 + 0.55 * Math.exp(-Math.pow((um - 0.30) / 0.24, 2));
       const sweepTip = headU < 0.99 ? clamp01((headU - um) / 0.10) : 1.0;
       const profile = Math.pow(sinEnv, 1.15) * midBelly * (0.25 + 0.75 * sweepTip);
       if (profile < 0.04) continue;
@@ -1208,17 +1193,17 @@ export class TempleQteChoreo {
       const px = xA + (xB - xA) * um;
       const py = yA + (yB - yA) * um;
       const pz = zA + (zB - zA) * um;
-      const hx = Math.max(0.16, Math.abs(dx) * segSpan * 0.75 + 0.10);
-      const hz = Math.max(0.16, Math.abs(dz) * segSpan * 0.75 + 0.10);
+      const hx = Math.max(0.11, Math.abs(dx) * segSpan * 0.74 + 0.06);
+      const hz = Math.max(0.11, Math.abs(dz) * segSpan * 0.74 + 0.06);
 
-      // Close-up monumental razor flash: thickest ~0.44m half-height on frame 0, pinching down to fine razor thread!
-      const hyOuter = Math.max(segStepY * 0.65, (0.04 + 0.42 * profile) * thickK);
+      // Sleek razor-sharp close-up katana flash: ~0.18m half-height at center tapering cleanly to razor points!
+      const hyOuter = Math.max(segStepY * 0.55, (0.02 + 0.16 * profile) * thickK);
       if (outerBright > 0.14) {
         this.iaiOuterBatch.push(px, py, pz, hx, hyOuter, hz, outerCol, outerRim);
       }
 
-      const hyCore = Math.max(segStepY * 0.45, (0.025 + 0.22 * profile) * Math.max(thickK, 0.10));
-      this.iaiCoreBatch.push(px + rx * 0.18 * sideSign, py, pz + rz * 0.18 * sideSign, hx * 0.92, hyCore, hz * 0.92, coreCol, coreHi);
+      const hyCore = Math.max(segStepY * 0.38, (0.014 + 0.08 * profile) * Math.max(thickK, 0.10));
+      this.iaiCoreBatch.push(px + rx * 0.12 * sideSign, py, pz + rz * 0.12 * sideSign, hx * 0.92, hyCore, hz * 0.92, coreCol, coreHi);
     }
 
     this.iaiOuterBatch.commit();
