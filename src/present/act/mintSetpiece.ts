@@ -752,13 +752,16 @@ class RingSlabCollapseField {
 }
 
 // Choreographed spatial anchors for the 12s orbiting Phase-2 setpiece (all verified against mint 22×19 roomMaps layout):
-const HERO_START    = new THREE.Vector3(-4.8, 0.0, -3.6);   // Omen: on collapsible slab right east of c7 bridge
-const HERO_DASH_END = new THREE.Vector3(-6.6, 0.0, -7.8);   // Post Beat 1: north shore lip just north of c7 bridge
-const HERO_PALM_POS = new THREE.Vector3(-6.1, 0.60, -11.9); // Post Beat 2: dead-center on Colossus's jumpable giant open palm!
-const HERO_HOLD_POS = new THREE.Vector3(-1.6, 0.0, 10.6);   // Post Head-Wipe / Beat 4 / Hero Hold: safe South Island center-left
-const BOSS_OMEN_POS = new THREE.Vector3(-0.8, 0.0, -9.8);   // Omen: Yan Hu on North Island facing Liu Bai
-const BOSS_LEAP_POS = new THREE.Vector3(-0.6, 0.0, 5.4);    // Beat 4: Yan Hu leaps through heatwave (5.3m from Hero -> 4–7m spec!)
-const BOSS_HOLD_POS = new THREE.Vector3(-0.6, 0.0, -7.8);   // Hero Hold / Phase-2 start: Yan Hu across the molten copper on North Island
+const HERO_START      = new THREE.Vector3(-4.8, 0.0, -3.6);   // Omen: on collapsible slab right east of c7 bridge
+const HERO_DASH_END   = new THREE.Vector3(-6.6, 0.0, -7.8);   // Post Beat 1: north shore lip just north of c7 bridge
+const HERO_PALM_POS   = new THREE.Vector3(-6.1, 0.60, -11.9); // Post Beat 2: dead-center on Colossus's jumpable giant open palm!
+const HERO_HOLD_POS   = new THREE.Vector3(-1.4, 0.0, 9.6);    // Post Head-Wipe / Beat 4 / Hero Hold: safe South Island center-left (4.9m west of HEAD_END!)
+const BOSS_OMEN_POS   = new THREE.Vector3(2.2, 0.0, -7.8);    // Omen: Yan Hu on east North Island (8.2m from Hero across sinking slabs!)
+const BOSS_PACE_POS   = new THREE.Vector3(2.8, 0.0, -8.0);    // Beats 1-3: Yan Hu prowls east on North Island (9.4-9.7m from Hero, never < 4m!)
+const BOSS_LEAP_START = new THREE.Vector3(-1.2, 0.0, 1.4);    // Post Head-Wipe (7.45s): Yan Hu already mid-leap through heatwave over molten lake (8.2m from Hero!)
+const BOSS_CLASH_POS  = new THREE.Vector3(-1.9, 0.0, 6.95);   // Beat 4 (8.55-8.85s): lands on South Island north lip (2.7m clash spacing!)
+const BOSS_STAGGER_POS = new THREE.Vector3(-2.6, -0.16, 4.1); // Post-Parry Recoil & Hero Hold (9.55-10.65s): 2.9m knockback across bright molten copper (5.63m from Hero -> 4-7m spec!)
+const BOSS_HOLD_POS   = new THREE.Vector3(-0.6, 0.0, -7.8);   // Phase-2 start (11.65-12.00s): Yan Hu vaults visibly back onto North Island!
 
 // Safe off-camera island edges where any surviving minions wait out the cutscene (never in molten pits!)
 const MINION_SAFE_SPOTS: ReadonlyArray<readonly [number, number]> = [
@@ -963,12 +966,12 @@ export class MintSetpiece {
           letterbox: 0.0,
         },
       },
-      // ── 0.70s: Settle behind-right low angle (looking past her at Yan Hu, Colossus & burning Luoyang)
+      // ── 0.70s: Settle behind-right low angle (looking past her at Yan Hu across the sinking slabs, Colossus & burning Luoyang)
       {
         t: 0.70,
-        base: () => orbitPos(16, 4.95, 1.56),
-        look: () => { const h = H(); return [h.x + 0.55, h.y + 1.05, h.z - 2.6]; },
-        fov: 45,
+        base: () => orbitPos(16, 5.25, 1.56),
+        look: () => { const h = H(); return [h.x + 1.05, h.y + 1.16, h.z - 2.6]; },
+        fov: 46,
         lens: {
           focusBox: heroFocusBox(1.8),
           aperture: 0.50,
@@ -1098,17 +1101,17 @@ export class MintSetpiece {
           letterbox: 1.0,
         },
       },
-      // ── 7.45s: Hidden cut behind the giant bronze head wipe -> Side two-shot on South Island (Hero & leaping Yan Hu at ~5.3m spacing!)
+      // ── 7.45s: Hidden cut behind the giant bronze head wipe -> Immediate side two-shot on South Island (Liu Bai complete in frame + Yan Hu leaping across molten lake!)
       {
         t: 7.45,
         cut: true,
-        base: () => { const h = H(); return [h.x - 5.9, 1.65, h.z - 1.2]; },
-        look: () => { const h = H(), b = B(); return [(h.x + b.x) * 0.5, 1.18, h.z * 0.58 + b.z * 0.42]; },
-        fov: 46,
+        base: () => [HERO_HOLD_POS.x - 7.1, 1.66, HERO_HOLD_POS.z - 0.9],
+        look: () => [HERO_HOLD_POS.x - 0.1, 1.42, HERO_HOLD_POS.z - 3.3],
+        fov: 49,
         lens: {
           focusBox: duoFocusBox,
-          aperture: 0.48,
-          bgScale: 0.36,
+          aperture: 0.46,
+          bgScale: 0.34,
           halation: 0.48,
           heatHaze: 0.28,
           grain: 0.15,
@@ -1116,11 +1119,28 @@ export class MintSetpiece {
           letterbox: 1.0,
         },
       },
-      // ── 8.80s: Beat 4 (Hold-Release Parry) — Orbiting side two-shot, both Liu Bai & Yan Hu clearly framed over blazing copper!
+      // ── 8.15s: Beat 4 Prep (iai charge) — Smooth follow as Yan Hu arcs low & ferocious over molten lake toward South Island lip!
+      {
+        t: 8.15,
+        base: () => [HERO_HOLD_POS.x - 6.4, 1.62, HERO_HOLD_POS.z - 0.8],
+        look: () => [HERO_HOLD_POS.x - 0.2, 1.44, HERO_HOLD_POS.z - 2.0],
+        fov: 48,
+        lens: {
+          focusBox: duoFocusBox,
+          aperture: 0.48,
+          bgScale: 0.34,
+          halation: 0.50,
+          heatHaze: 0.28,
+          grain: 0.15,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 8.80s: Beat 4 (Hold-Release Parry) — Side two-shot, both Liu Bai & Yan Hu cleanly framed inside safe margins over blazing copper!
       {
         t: 8.80,
-        base: () => { const h = H(); return [h.x - 5.4, 1.62, h.z + 0.4]; },
-        look: () => { const h = H(), b = B(); return [(h.x + b.x) * 0.5, 1.18, h.z * 0.56 + b.z * 0.44]; },
+        base: () => [HERO_HOLD_POS.x - 5.7, 1.54, HERO_HOLD_POS.z - 0.5],
+        look: () => [HERO_HOLD_POS.x - 0.25, 1.16, HERO_HOLD_POS.z - 1.4],
         fov: 46,
         lens: {
           focusBox: duoFocusBox,
@@ -1133,43 +1153,76 @@ export class MintSetpiece {
           letterbox: 1.0,
         },
       },
-      // ── 10.00s: Hero Hold entry (continuous orbit behind Liu Bai on South Island facing Yan Hu across molten sea + burning Luoyang!)
+      // ── 9.28s: Mid-orbit clockwise around Liu Bai while Yan Hu recoils 2.9m back across the molten lip (keeps BOTH safely framed!)
       {
-        t: 10.00,
-        base: () => { const h = H(); return [h.x - 2.65, 1.72, h.z + 5.15]; },
-        look: () => { const h = H(); return [h.x + 1.05, 1.04, -2.5]; },
+        t: 9.28,
+        base: () => [HERO_HOLD_POS.x - 4.2, 1.48, HERO_HOLD_POS.z + 2.0],
+        look: () => [HERO_HOLD_POS.x - 0.3, 1.14, HERO_HOLD_POS.z - 2.5],
+        fov: 45.5,
+        lens: {
+          focusBox: duoFocusBox,
+          aperture: 0.46,
+          bgScale: 0.26,
+          halation: 0.50,
+          heatHaze: 0.26,
+          grain: 0.15,
+          vignette: 0.20,
+          letterbox: 1.0,
+        },
+      },
+      // ── 9.75s: Hero Hold entry (0.90s poster hold: Liu Bai 3/4 side profile foreground-right, Yan Hu braced 5.6m away over bright copper, collapsed Nanggong + spark pillar behind!)
+      {
+        t: 9.75,
+        base: () => [HERO_HOLD_POS.x - 2.45, 1.46, HERO_HOLD_POS.z + 3.05],
+        look: () => [HERO_HOLD_POS.x - 0.25, 1.15, HERO_HOLD_POS.z - 4.8],
         fov: 45,
         hold: true,
         lens: {
-          focusBox: heroFocusBox(2.2),
-          aperture: 0.44,
-          bgScale: 0.22,
+          focusBox: duoFocusBox,
+          aperture: 0.42,
+          bgScale: 0.16,
           halation: 0.48,
-          heatHaze: 0.24,
+          heatHaze: 0.22,
           grain: 0.14,
           vignette: 0.22,
           letterbox: 1.0,
         },
       },
-      // ── 11.15s: Hero Hold slow push-in (1.15s poster hold: dark sky above, burning Luoyang north, molten lake middle, Liu Bai close!)
+      // ── 10.65s: Hero Hold slow push-in end (0.90s total hold; then camera rises cleanly to frame Yan Hu's entire visible backward vault!)
       {
-        t: 11.15,
-        base: () => { const h = H(); return [h.x - 2.15, 1.75, h.z + 4.35]; },
-        look: () => { const h = H(); return [h.x + 0.95, 1.06, -3.5]; },
-        fov: 42,
+        t: 10.65,
+        base: () => [HERO_HOLD_POS.x - 2.15, 1.48, HERO_HOLD_POS.z + 2.55],
+        look: () => [HERO_HOLD_POS.x - 0.25, 1.16, HERO_HOLD_POS.z - 5.0],
+        fov: 43,
         hold: true,
         lens: {
-          focusBox: heroFocusBox(2.2),
-          aperture: 0.42,
-          bgScale: 0.20,
+          focusBox: duoFocusBox,
+          aperture: 0.40,
+          bgScale: 0.14,
           halation: 0.46,
-          heatHaze: 0.20,
+          heatHaze: 0.18,
           grain: 0.14,
           vignette: 0.20,
           letterbox: 1.0,
         },
       },
-      // ── 12.00s: Smooth spline back into live Phase-2 battle camera (zero black screen!)
+      // ── 11.25s: Mid-pullout elevated wide-follow so Yan Hu's entire airborne backward vault arc stays cleanly inside the frame!
+      {
+        t: 11.25,
+        base: () => [HERO_HOLD_POS.x - 1.2, 6.4, HERO_HOLD_POS.z + 7.4],
+        look: () => [HERO_HOLD_POS.x + 0.1, 1.4, HERO_HOLD_POS.z - 6.8],
+        fov: 46,
+        lens: {
+          aperture: 0.16,
+          bgScale: 0.06,
+          halation: 0.20,
+          heatHaze: 0.08,
+          grain: 0.06,
+          vignette: 0.08,
+          letterbox: 0.45,
+        },
+      },
+      // ── 12.00s: Smooth pull-out back into live Phase-2 battle camera while Yan Hu lands his visible backward vault on North Island!
       {
         t: 12.00,
         base: 'normal',
@@ -1431,28 +1484,59 @@ export class MintSetpiece {
     }
 
     // 2) Yan Hu trajectory:
-    //    0.00..7.45: North Island (-0.8, 0, -9.8) slamming his halberd/yue to trigger the collapse
-    //    7.45..8.55: leaps through the heatwave southward across the molten copper to (-0.6, 0, 5.4) (5.3m from Hero)
-    //    8.55..8.95: overhead yue chop clash with Liu Bai
-    //    8.95..9.85: knocked/vaults backward across the molten sea onto North Island (-0.6, 0, -7.8)
-    //    9.85..12.00: Hero Hold & P2 start on North Island (-0.6, 0, -7.8) facing Liu Bai
-    if (t < 7.45) {
+    //    0.00..3.80: East North Island (2.2, 0, -7.8) — Omen yue stomp, raises yue & roars across sinking slabs (8.2-8.8m from Hero!)
+    //    3.80..5.80: Prowls slightly east along North Island rim (2.2, -7.8) -> (2.8, -8.0) (9.4-9.7m from Hero, never < 4m!)
+    //    5.80..7.45: Holds east North Island (2.8, 0, -8.0), whips head toward snapping chains & giant head, coils to leap
+    //    7.45..8.55: Already mid-leap through heatwave across molten sea (-1.2, 0.9, 1.4) -> lands on South Island lip (-1.9, 0, 6.95)
+    //    8.55..8.85: Overhead yue chop clash with Liu Bai at 2.7m spacing
+    //    8.85..9.55: Jolted backward 2.9m in a heavy low skid-stagger (max y = 0.42m, NEVER flying into sky!) -> kneels/braces at (-2.6, -0.16, 4.1)
+    //    9.55..10.65: Hero Hold — panting & leaning on planted giant yue across bright molten copper (5.63m from Liu Bai!)
+    //    10.65..10.90: Crouch coil anticipation preparing to vault back
+    //    10.90..11.65: Visible airborne backward vault across molten lake (-2.6, -0.16, 4.1) -> North Island (-0.6, 0, -7.8) (arc peak 3.1m)
+    //    11.65..12.00: Solid cushioned landing on North Island (-0.6, 0, -7.8) into Phase-2 combat stance!
+    if (t < 3.80) {
       this.bossStagePos.copy(BOSS_OMEN_POS);
-      this.bossStageYaw = Math.atan2(this.heroStagePos.x - BOSS_OMEN_POS.x, this.heroStagePos.z - BOSS_OMEN_POS.z);
+      this.bossStageYaw = Math.atan2(this.heroStagePos.x - this.bossStagePos.x, this.heroStagePos.z - this.bossStagePos.z);
+    } else if (t < 5.80) {
+      const u = smooth((t - 3.80) / 2.00);
+      this.bossStagePos.lerpVectors(BOSS_OMEN_POS, BOSS_PACE_POS, u);
+      this.bossStageYaw = Math.atan2(this.heroStagePos.x - this.bossStagePos.x, this.heroStagePos.z - this.bossStagePos.z);
+    } else if (t < 7.45) {
+      this.bossStagePos.copy(BOSS_PACE_POS);
+      // Turn toward the snapping chains/giant head around t=6.25..6.95s, then snap south toward Hero!
+      const lookHeadK = t > 6.10 && t < 7.10 ? Math.sin(clamp01((t - 6.10) / 1.00) * Math.PI) : 0;
+      const toHeroYaw = Math.atan2(this.heroStagePos.x - this.bossStagePos.x, this.heroStagePos.z - this.bossStagePos.z);
+      const toHeadYaw = Math.atan2(HEAD_START.x - this.bossStagePos.x, HEAD_START.z - this.bossStagePos.z);
+      let diff = toHeadYaw - toHeroYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.bossStageYaw = toHeroYaw + diff * lookHeadK * 0.65;
     } else if (t < 8.55) {
       const u = clamp01((t - 7.45) / 1.10);
       const su = smooth(u);
-      this.bossStagePos.lerpVectors(BOSS_OMEN_POS, BOSS_LEAP_POS, su);
-      this.bossStagePos.y = Math.sin(u * Math.PI) * 2.6;
+      this.bossStagePos.lerpVectors(BOSS_LEAP_START, BOSS_CLASH_POS, su);
+      // Low predatory heatwave pounce (peaks at y=1.55m so both his head & raised giant yue stay completely inside frame!)
+      const arcPhase = 0.12 + u * 0.88;
+      this.bossStagePos.y = Math.sin(arcPhase * Math.PI) * 1.55;
       this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - this.bossStagePos.x, HERO_HOLD_POS.z - this.bossStagePos.z);
-    } else if (t < 8.95) {
-      this.bossStagePos.copy(BOSS_LEAP_POS);
-      this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - BOSS_LEAP_POS.x, HERO_HOLD_POS.z - BOSS_LEAP_POS.z);
-    } else if (t < 9.85) {
-      const u = clamp01((t - 8.95) / 0.90);
+    } else if (t < 8.85) {
+      this.bossStagePos.copy(BOSS_CLASH_POS);
+      this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - BOSS_CLASH_POS.x, HERO_HOLD_POS.z - BOSS_CLASH_POS.z);
+    } else if (t < 9.55) {
+      const u = clamp01((t - 8.85) / 0.70);
       const su = smooth(u);
-      this.bossStagePos.lerpVectors(BOSS_LEAP_POS, BOSS_HOLD_POS, su);
-      this.bossStagePos.y = Math.sin(u * Math.PI) * 2.1;
+      this.bossStagePos.lerpVectors(BOSS_CLASH_POS, BOSS_STAGGER_POS, su);
+      // Heavy low stagger hop (max 0.42m — NEVER flying into the sky!)
+      this.bossStagePos.y = (1 - su) * BOSS_CLASH_POS.y + su * BOSS_STAGGER_POS.y + Math.sin(u * Math.PI) * 0.42;
+      this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - this.bossStagePos.x, HERO_HOLD_POS.z - this.bossStagePos.z);
+    } else if (t < 10.90) {
+      this.bossStagePos.copy(BOSS_STAGGER_POS);
+      this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - BOSS_STAGGER_POS.x, HERO_HOLD_POS.z - BOSS_STAGGER_POS.z);
+    } else if (t < 11.65) {
+      const u = clamp01((t - 10.90) / 0.75);
+      const su = smooth(u);
+      this.bossStagePos.lerpVectors(BOSS_STAGGER_POS, BOSS_HOLD_POS, su);
+      this.bossStagePos.y = (1 - su) * BOSS_STAGGER_POS.y + su * BOSS_HOLD_POS.y + Math.sin(u * Math.PI) * 2.15;
       this.bossStageYaw = Math.atan2(HERO_HOLD_POS.x - this.bossStagePos.x, HERO_HOLD_POS.z - this.bossStagePos.z);
     } else {
       this.bossStagePos.copy(BOSS_HOLD_POS);
@@ -1698,11 +1782,11 @@ export class MintSetpiece {
         const u = smooth((t - 1.50) / 5.30);
         copperRise = 0.55 + u * 0.40;
         copperCrack = 0.38 + u * 0.54;
-      } else if (t < 9.60) {
-        copperRise = 0.95 + (t >= 8.80 ? 0.05 : 0);
+      } else if (t < 10.65) {
+        copperRise = 0.95 + (t >= 8.80 && t < 9.40 ? 0.05 : 0);
         copperCrack = 0.92;
       } else {
-        const u = smooth((t - 9.60) / 2.40);
+        const u = smooth((t - 10.65) / 1.35);
         copperRise = 0.95 * (1 - u);
         copperCrack = 0.92 * (1 - u);
       }
@@ -1788,7 +1872,7 @@ export class MintSetpiece {
       // 8) Upward-bouncing molten orange under-glow illuminating islands, colossus lower rim & both fighters' lower halves!
       const ugX = t < 7.45 ? this.heroStagePos.x + 0.8 : (this.heroStagePos.x + this.bossStagePos.x) * 0.5;
       const ugZ = t < 7.45 ? this.heroStagePos.z + 0.4 : (this.heroStagePos.z + this.bossStagePos.z) * 0.5;
-      const ugI = t > 11.15 ? 6.8 * (1 - smooth((t - 11.15) / 0.85)) : (3.6 + copperRise * 4.2);
+      const ugI = t > 10.65 ? 6.8 * (1 - smooth((t - 10.65) / 1.35)) : (3.6 + copperRise * 4.2);
       this.copperFx.setUnderglow(ugX, 0.24, ugZ, ugI);
 
       // Step molten FX & dynamic forged iron chains on the shared setpiece clock!
@@ -1954,6 +2038,9 @@ export class MintSetpiece {
   private measureActorScreenPct(a: BattleActor | null): {
     pct: number;
     headPct: number;
+    headNdcX: number;
+    headNdcY: number;
+    headInView: boolean;
     waistPct: number;
     footPct: number;
     inView: boolean;
@@ -1964,13 +2051,18 @@ export class MintSetpiece {
     const b = a.bones;
     const pts: THREE.Vector3[] = [];
     const headBone = b.hat ?? b.head;
+    let headNdcX = -2;
     let headNdcY = -2;
+    let headNdcZ = 2;
     if (headBone) {
       const p = new THREE.Vector3();
       headBone.getWorldPosition(p);
       p.y += b.hat ? 0.22 : 0.28;
       pts.push(p);
-      headNdcY = p.clone().project(worldCamera).y;
+      const hn = p.clone().project(worldCamera);
+      headNdcX = hn.x;
+      headNdcY = hn.y;
+      headNdcZ = hn.z;
     }
     const waistBone = b.spine ?? b.hips ?? a.body;
     const wp = new THREE.Vector3();
@@ -1987,7 +2079,10 @@ export class MintSetpiece {
       const rp = new THREE.Vector3();
       a.root.getWorldPosition(rp);
       pts.push(rp.clone().add(V3(0, 1.82, 0)), rp.clone());
-      headNdcY = pts[0].clone().project(worldCamera).y;
+      const hn = pts[0].clone().project(worldCamera);
+      headNdcX = hn.x;
+      headNdcY = hn.y;
+      headNdcZ = hn.z;
     }
     let yMin = Infinity, yMax = -Infinity, xMin = Infinity, xMax = -Infinity;
     let anyFront = false;
@@ -2001,10 +2096,14 @@ export class MintSetpiece {
     }
     const pct = anyFront ? Math.max(0, Math.min(100, ((yMax - yMin) * 0.5) * 100)) : 0;
     const inView = anyFront && xMax > -1.0 && xMin < 1.0 && yMax > -1.0 && yMin < 1.0;
+    const headInView = headNdcZ > -1.0 && headNdcZ < 1.0 && headNdcX > -0.96 && headNdcX < 0.96 && headNdcY > -0.96 && headNdcY < 0.96;
     const toPct = (ndcY: number) => +(((ndcY + 1) * 0.5) * 100).toFixed(1);
     return {
       pct: +pct.toFixed(1),
       headPct: anyFront ? toPct(headNdcY) : 0,
+      headNdcX: +headNdcX.toFixed(3),
+      headNdcY: +headNdcY.toFixed(3),
+      headInView,
       waistPct: anyFront ? toPct(waistNdcY) : 0,
       footPct: anyFront ? toPct(yMin) : 0,
       inView,
@@ -2033,10 +2132,16 @@ export class MintSetpiece {
       shiftT: +this.shiftT.toFixed(2),
       heroScreenPct: heroBox?.pct ?? 0,
       heroHeadPct: heroBox?.headPct ?? 0,
+      heroHeadNdcX: heroBox?.headNdcX ?? 0,
+      heroHeadNdcY: heroBox?.headNdcY ?? 0,
+      heroHeadInView: heroBox?.headInView ?? false,
       heroWaistPct: heroBox?.waistPct ?? 0,
       heroFootPct: heroBox?.footPct ?? 0,
       heroInView: heroBox?.inView ?? false,
       bossScreenPct: bossBox?.pct ?? 0,
+      bossHeadNdcX: bossBox?.headNdcX ?? 0,
+      bossHeadNdcY: bossBox?.headNdcY ?? 0,
+      bossInView: bossBox?.inView ?? false,
       heroBossDist,
       qteMode: this.qteMode,
       qte: this.qte ? {

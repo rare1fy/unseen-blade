@@ -837,7 +837,147 @@ const BOSS_HEATWAVE_CHOP_TRACK: CineTrack = {
   ],
 };
 
-/** Post-Beat 4 Recoil (8.82..10.05s): parry jolts chest/shoulders backward, heavy yue flung up late, vaults back to North Island & lands heavily braced! */
+/** Omen-to-Beat3 Background Acting (1.65..7.45s): Yan Hu stays on his own side across the sinking slabs (7-10m away)
+ *  and acts in the background: raises giant yue & roars -> prowls along North Island -> whips head/torso back toward
+ *  the giant bronze head when the iron chains snap at t=6.25s -> coils deep to launch southward! */
+const BOSS_BACKGROUND_ACT_TRACK: CineTrack = {
+  stagger: {
+    root: 0,
+    torso: 0.032,
+    head: -0.024,
+    armL: 0.048,
+    armR: 0.056,
+    foreL: 0.072,
+    foreR: 0.088,
+  },
+  keys: [
+    {
+      // 0.00 (t=1.65s): Rising from Omen stomp into proud chest expansion
+      t: 0.00,
+      tension: 0.35,
+      pose: {
+        ground: { hipDrop: 0.16, hipZ: 0.02, footLZ: 0.24, footRZ: -0.22, splayL: 0.16, splayR: -0.16 },
+        rot: {
+          hips: [0, 0.08, 0],
+          spine: [0.10, 0.06, 0],
+          chest: [0.04, 0.04, 0],
+          neck: [-0.08, -0.04, 0],
+          head: [-0.06, -0.04, 0],
+          armR: [-0.74, -0.10, -0.16],
+          foreR: [-0.48, 0, 0],
+          weapon: [-0.42, 0, 0],
+          armL: [-0.42, 0.24, 0.22],
+          foreL: [-0.62, 0, 0],
+        },
+      },
+    },
+    {
+      // 0.20 (t=2.80s): Raises massive giant yue high overhead & throws head back in a battle roar!
+      t: 0.20,
+      tension: 0.25,
+      pose: {
+        ground: { hipDrop: 0.10, hipZ: -0.06, footLZ: 0.26, footRZ: -0.26, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0, -0.14, 0],
+          spine: [-0.28, -0.10, 0],
+          chest: [-0.16, -0.08, 0],
+          neck: [-0.24, 0.08, 0],
+          head: [-0.26, 0.06, 0],
+          shR: [0, 0, -0.10],
+          armR: [-2.18, -0.14, -0.22],
+          foreR: [-0.42, 0, 0],
+          weapon: [-0.68, 0, 0],
+          shL: [0, 0, 0.10],
+          armL: [-1.42, -0.22, 0.44],
+          foreL: [-0.68, 0, 0],
+        },
+      },
+    },
+    {
+      // 0.42 (t=4.10s): Drops yue into heavy forward ready-guard, leaning forward watching the molten eruption
+      t: 0.42,
+      tension: 0.30,
+      pose: {
+        ground: { hipDrop: 0.24, hipZ: 0.08, footLZ: 0.28, footRZ: -0.24, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0, 0.18, 0],
+          spine: [0.24, 0.14, 0],
+          chest: [0.10, 0.10, 0],
+          neck: [-0.14, -0.12, 0],
+          head: [-0.12, -0.10, 0],
+          armR: [-0.94, 0.06, -0.18],
+          foreR: [-0.52, 0, 0],
+          weapon: [-0.32, 0, 0],
+          armL: [-0.52, 0.28, 0.26],
+          foreL: [-0.74, 0, 0],
+        },
+      },
+    },
+    {
+      // 0.68 (t=5.60s): Prowls slightly east, hefting yue up on shoulder, listening as the chains groan
+      t: 0.68,
+      tension: 0.30,
+      pose: {
+        ground: { hipDrop: 0.18, hipX: 0.08, footLZ: 0.22, footRZ: -0.26, splayL: 0.16, splayR: -0.18 },
+        rot: {
+          hips: [0, -0.22, 0],
+          spine: [0.06, -0.18, 0],
+          chest: [0.04, -0.12, 0],
+          neck: [-0.06, -0.22, 0],
+          head: [-0.04, -0.28, 0],
+          armR: [-1.38, -0.16, -0.20],
+          foreR: [-0.64, 0, 0],
+          weapon: [-0.58, 0, 0],
+          armL: [-0.36, 0.14, 0.28],
+          foreL: [-0.56, 0, 0],
+        },
+      },
+    },
+    {
+      // 0.82 (t=6.40s): Chains SNAP! Yan Hu whips head & upper torso back toward the giant bronze head tearing free!
+      t: 0.82,
+      tension: 0.24,
+      pose: {
+        ground: { hipDrop: 0.22, hipX: -0.06, footLZ: 0.26, footRZ: -0.24, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0, -0.46, 0],
+          spine: [-0.08, -0.42, -0.06],
+          chest: [-0.06, -0.34, 0],
+          neck: [-0.14, -0.48, 0],
+          head: [-0.12, -0.52, 0],
+          armR: [-1.12, -0.24, -0.24],
+          foreR: [-0.54, 0, 0],
+          weapon: [-0.46, 0, 0],
+          armL: [-0.74, -0.18, 0.42],
+          foreL: [-0.48, 0, 0],
+        },
+      },
+    },
+    {
+      // 1.00 (t=7.45s): Deep crouch launch coil facing south toward Liu Bai across the molten sea!
+      t: 1.00,
+      tension: 0.25,
+      pose: {
+        ground: { hipDrop: 0.36, hipZ: 0.10, footLZ: 0.30, footRZ: -0.28, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, 0.12, 0],
+          spine: [0.46, 0.10, 0],
+          chest: [0.18, 0.08, 0],
+          neck: [-0.28, -0.08, 0],
+          head: [-0.24, -0.08, 0],
+          armR: [-1.52, -0.14, -0.22],
+          foreR: [-0.58, 0, 0],
+          weapon: [-0.66, 0, 0],
+          armL: [-0.94, 0.22, 0.30],
+          foreL: [-0.66, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+/** Post-Beat 4 Recoil & Kneel Brace (8.85..9.75s): parry jolts Yan Hu backward 2.9m across the lip (low heavy stagger,
+ *  NEVER flying into the sky!) -> plants giant yue & drops into a braced low kneel/lean panting across the bright copper! */
 const BOSS_RECOIL_TRACK: CineTrack = {
   stagger: {
     root: 0.02,
@@ -861,69 +1001,190 @@ const BOSS_RECOIL_TRACK: CineTrack = {
           chest: [-0.22, -0.16, -0.06],
           neck: [0.22, 0.18, 0],
           head: [0.26, 0.18, 0],
-          armR: [-1.52, -0.24, -0.24],
+          armR: [-1.48, -0.24, -0.24],
           foreR: [-0.56, 0, 0],
-          weapon: [-0.74, 0, 0], // blade edge stays forward as weapon bounces up!
+          weapon: [-0.72, 0, 0], // blade edge stays forward as weapon bounces up!
           armL: [-0.64, -0.18, 0.34],
           foreL: [-0.78, 0, 0],
         },
       },
     },
     {
-      // 0.45: Mid-air backward vault across the molten sea
-      t: 0.45,
+      // 0.42: Heavy low back-skid hop (2.9m recoil, feet scraping low over molten slag)
+      t: 0.42,
       tension: 0.28,
       pose: {
         bodyRot: [-0.14, 0, 0.04],
         rot: {
-          spine: [-0.12, -0.10, 0],
-          chest: [-0.06, -0.08, 0],
-          neck: [0.12, 0.08, 0],
-          head: [0.10, 0.08, 0],
-          legL: [-0.64, 0, 0.16],
-          shinL: [0.92, 0, 0],
-          legR: [-0.32, 0, -0.14],
-          shinR: [0.68, 0, 0],
-          armR: [-1.18, -0.18, -0.22],
-          foreR: [-0.54, 0, 0],
-          weapon: [-0.58, 0, 0],
-          armL: [-0.42, 0.12, 0.32],
+          spine: [-0.14, -0.12, 0],
+          chest: [-0.08, -0.08, 0],
+          neck: [0.12, 0.10, 0],
+          head: [0.10, 0.10, 0],
+          legL: [-0.58, 0, 0.16],
+          shinL: [0.84, 0, 0],
+          legR: [-0.24, 0, -0.14],
+          shinR: [0.58, 0, 0],
+          armR: [-1.05, -0.16, -0.22],
+          foreR: [-0.48, 0, 0],
+          weapon: [-0.42, 0, 0],
+          armL: [-0.48, 0.10, 0.38],
           foreL: [-0.62, 0, 0],
         },
       },
     },
     {
-      // 0.80: Heavy landing brace on North Island (deep squat absorption)
-      t: 0.80,
-      tension: 0.30,
+      // 0.78: Hard landing arrest — drops deeply onto front leg & plants giant yue haft to stop his skid!
+      t: 0.78,
+      tension: 0.26,
       pose: {
-        ground: { hipDrop: 0.32, hipZ: -0.06, footLZ: 0.28, footRZ: -0.28, splayL: 0.20, splayR: -0.20 },
+        ground: { hipDrop: 0.46, hipZ: 0.08, footLZ: 0.36, footRZ: -0.34, toeR: 0.18, splayL: 0.22, splayR: -0.20 },
         rot: {
-          hips: [0, -0.12, 0],
-          spine: [0.34, -0.08, 0],
-          chest: [0.14, -0.06, 0],
-          neck: [-0.22, 0.08, 0],
-          head: [-0.18, 0.06, 0],
-          armR: [-0.58, -0.12, -0.18],
-          foreR: [-0.48, 0, 0],
-          weapon: [-0.36, 0, 0],
-          armL: [-0.38, 0.20, 0.24],
-          foreL: [-0.68, 0, 0],
+          hips: [0, -0.16, 0],
+          spine: [0.46, -0.10, 0],
+          chest: [0.20, -0.06, 0],
+          neck: [-0.30, 0.12, 0],
+          head: [-0.26, 0.10, 0],
+          armR: [-0.34, 0.08, -0.16],
+          foreR: [-0.26, 0, 0],
+          weapon: [0.24, 0, 0], // yue planted firmly downward to brace weight!
+          armL: [-0.32, 0.22, 0.32],
+          foreL: [-0.74, 0, 0],
         },
       },
     },
     {
-      // 1.00: Recover into heavy defiant North Island Hero Hold stance!
+      // 1.00: Settles into heavy braced lean on planted giant yue, glaring up & panting across the bright molten copper!
+      t: 1.00,
+      tension: 0.42,
+      pose: {
+        ground: { hipDrop: 0.40, hipZ: 0.06, footLZ: 0.34, footRZ: -0.32, toeR: 0.16, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, -0.14, 0],
+          spine: [0.38, -0.08, 0],
+          chest: [0.16, -0.04, 0],
+          neck: [-0.26, 0.10, 0],
+          head: [-0.22, 0.08, 0],
+          armR: [-0.42, 0.06, -0.16],
+          foreR: [-0.32, 0, 0],
+          weapon: [0.18, 0, 0],
+          armL: [-0.28, 0.20, 0.28],
+          foreL: [-0.68, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+/** Return-to-Battle Backward Vault (10.65..12.00s): visible crouch push-up -> clean airborne backward vault across molten sea -> heavy cushioned landing on North Island! */
+const BOSS_RETURN_VAULT_TRACK: CineTrack = {
+  stagger: {
+    root: 0,
+    torso: 0.026,
+    head: -0.018,
+    armL: 0.044,
+    armR: 0.050,
+    foreL: 0.068,
+    foreR: 0.082,
+  },
+  keys: [
+    {
+      // 0.00 (10.65s): Deep crouch coil gathering legs to vault backward
+      t: 0.00,
+      tension: 0.28,
+      pose: {
+        ground: { hipDrop: 0.44, hipZ: 0.06, footLZ: 0.32, footRZ: -0.30, toeR: 0.16, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, -0.12, 0],
+          spine: [0.44, -0.08, 0],
+          chest: [0.18, -0.04, 0],
+          neck: [-0.28, 0.08, 0],
+          head: [-0.24, 0.08, 0],
+          armR: [-0.52, 0.04, -0.16],
+          foreR: [-0.42, 0, 0],
+          weapon: [0.06, 0, 0],
+          armL: [-0.38, 0.22, 0.28],
+          foreL: [-0.74, 0, 0],
+        },
+      },
+    },
+    {
+      // 0.18 (10.90s): Explosive backward push-off from molten slag!
+      t: 0.18,
+      tension: 0.22,
+      pose: {
+        bodyRot: [-0.18, 0, 0],
+        rot: {
+          spine: [-0.16, -0.08, 0],
+          chest: [-0.08, -0.06, 0],
+          neck: [0.12, 0.06, 0],
+          head: [0.10, 0.06, 0],
+          legL: [-0.28, 0, 0.14],
+          shinL: [0.42, 0, 0],
+          legR: [0.36, 0, -0.12],
+          shinR: [0.22, 0, 0],
+          armR: [-1.18, -0.14, -0.22],
+          foreR: [-0.52, 0, 0],
+          weapon: [-0.54, 0, 0],
+          armL: [-0.76, 0.14, 0.36],
+          foreL: [-0.54, 0, 0],
+        },
+      },
+    },
+    {
+      // 0.46 (11.27s): Airborne apex over the molten copper — knees tucked, heavy yue held ready!
+      t: 0.46,
+      tension: 0.26,
+      pose: {
+        bodyRot: [-0.08, 0, 0.04],
+        rot: {
+          spine: [0.12, 0.06, 0],
+          chest: [0.06, 0.04, 0],
+          neck: [-0.06, -0.04, 0],
+          head: [-0.04, -0.04, 0],
+          legL: [-1.04, 0, 0.18],
+          shinL: [1.44, 0, 0],
+          legR: [-0.76, 0, -0.16],
+          shinR: [1.18, 0, 0],
+          armR: [-1.42, -0.16, -0.24],
+          foreR: [-0.58, 0, 0],
+          weapon: [-0.62, 0, 0],
+          armL: [-0.58, 0.18, 0.42],
+          foreL: [-0.62, 0, 0],
+        },
+      },
+    },
+    {
+      // 0.74 (11.65s): Touchdown on North Island — deep cushioned knee bend!
+      t: 0.74,
+      tension: 0.26,
+      pose: {
+        ground: { hipDrop: 0.38, hipZ: -0.06, footLZ: 0.30, footRZ: -0.28, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0, -0.10, 0],
+          spine: [0.38, -0.06, 0],
+          chest: [0.16, -0.04, 0],
+          neck: [-0.22, 0.06, 0],
+          head: [-0.18, 0.06, 0],
+          armR: [-0.62, -0.10, -0.18],
+          foreR: [-0.46, 0, 0],
+          weapon: [-0.34, 0, 0],
+          armL: [-0.42, 0.22, 0.26],
+          foreL: [-0.70, 0, 0],
+        },
+      },
+    },
+    {
+      // 1.00 (12.00s): Recover cleanly into Phase-2 combat ready stance!
       t: 1.00,
       tension: 0.45,
       pose: {
         ground: { hipDrop: 0.16, hipZ: 0.0, footLZ: 0.24, footRZ: -0.22, splayL: 0.16, splayR: -0.16 },
         rot: {
-          hips: [0, -0.10, 0],
-          spine: [0.14, -0.06, 0],
-          chest: [0.06, -0.04, 0],
-          neck: [-0.08, 0.06, 0],
-          head: [-0.06, 0.06, 0],
+          hips: [0, -0.08, 0],
+          spine: [0.14, -0.04, 0],
+          chest: [0.06, -0.02, 0],
+          neck: [-0.08, 0.04, 0],
+          head: [-0.06, 0.04, 0],
           armR: [-0.76, -0.14, -0.18],
           foreR: [-0.50, 0, 0],
           weapon: [-0.48, 0, 0],
@@ -968,6 +1229,8 @@ export class MintQteChoreo {
   private bossWork = createZeroPose();
   private heroAction: MintHeroAction = { kind: 'none' };
   private bossStompFxFired = false;
+  private bossRecoilLandFxFired = false;
+  private bossReturnLandFxFired = false;
   private lastSimT = 0;
 
   reset() {
@@ -975,6 +1238,8 @@ export class MintQteChoreo {
     this.bossCtrl.reset();
     this.heroAction = { kind: 'none' };
     this.bossStompFxFired = false;
+    this.bossRecoilLandFxFired = false;
+    this.bossReturnLandFxFired = false;
     this.lastSimT = 0;
   }
 
@@ -1067,6 +1332,24 @@ export class MintQteChoreo {
       fxSmoke(bossPos.clone().add(V3(0, 0.20, 0.5)), 0x5a5e66, 8, { r: 1.0, spd: 2.0, up: 0.8, s: 0.48, life: 0.7 });
       cue('wallSlam', 0.95);
       shake(0.38 * TUNE.shake);
+    }
+
+    // Post-parry recoil knee-plant sparks on molten slag at t = 9.48s!
+    if (!this.bossRecoilLandFxFired && shiftT >= 9.48) {
+      this.bossRecoilLandFxFired = true;
+      fxSparks(bossPos.clone().add(V3(0, 0.16, 0.2)), 0xffa828, 16, 5.2, { life: 0.45 });
+      fxRing(bossPos.clone().setY(0.06), 0xff9818, 2.4, { life: 0.42, width: 0.20, fill: 0.05 } as never);
+      cue('land', 0.85);
+      shake(0.20 * TUNE.shake);
+    }
+
+    // Visible backward vault landing impact on North Island at t = 11.65s!
+    if (!this.bossReturnLandFxFired && shiftT >= 11.65) {
+      this.bossReturnLandFxFired = true;
+      dustBlocks(bossPos.clone(), 10);
+      fxSparks(bossPos.clone().add(V3(0, 0.20, 0)), 0xffb830, 14, 4.8, { life: 0.42 });
+      cue('wallSlam', 0.72);
+      shake(0.22 * TUNE.shake);
     }
 
     const act = this.heroAction;
@@ -1220,47 +1503,83 @@ export class MintQteChoreo {
       sampleCineTrack(a, HERO_HURT_TRACK, u, w);
     } else {
       // Staged living alert stances between beats (listening head turns, deck-shake knee absorption, asymmetric breath!)
-      const isHold = shiftT >= 9.85;
+      const isHold = shiftT >= 9.65 && shiftT < 10.75;
       clipId = isHold ? 'idle_hold' : (shiftT < 2.60 ? 'idle_omen' : shiftT < 5.35 ? 'idle_lip' : shiftT < 7.45 ? 'idle_palm' : 'idle_south');
       blendDur = isHold ? 0.11 : 0.09;
-      const brace = shiftT < 2.60 ? 0.20 : shiftT < 7.45 ? 0.18 : isHold ? 0.12 : 0.18;
-      // Listen head turns toward sound sources (Yan Hu stomp -> tilting floor -> surging column -> snapping chains -> Yan Hu leap!)
-      const listenYaw = shiftT < 1.2 ? 0.16 : shiftT < 2.6 ? -0.18 : shiftT < 4.6 ? 0.10 : shiftT < 6.6 ? 0.28 : 0.04;
+      const brace = shiftT < 2.60 ? 0.20 : shiftT < 7.45 ? 0.18 : isHold ? 0.20 : 0.16;
+      // Listen head turns toward sound sources (Yan Hu stomp -> tilting floor -> surging column -> snapping chains -> Yan Hu!)
+      const listenYaw = shiftT < 1.2 ? 0.16 : shiftT < 2.6 ? -0.18 : shiftT < 4.6 ? 0.10 : shiftT < 6.6 ? 0.28 : isHold ? -0.46 : 0.04;
       const listenPitch = shiftT > 1.3 && shiftT < 2.5 ? 0.18 : (shiftT > 4.1 && shiftT < 4.6 ? 0.12 : -0.04);
 
-      sampleCineTrack(a, {
-        keys: [
-          {
-            t: 0,
-            pose: {
-              ground: { hipDrop: brace, hipZ: 0.0, footLZ: 0.22, footRZ: -0.22, splayL: 0.13, splayR: -0.13 },
-              rot: {
-                hips: [0, -0.14, 0],
-                spine: [isHold ? 0.12 : 0.20, 0.08, 0],
-                chest: [0.05, 0.05, 0],
-                neck: [-0.06, -0.04, 0],
-                head: [-0.04, -0.04, 0],
-                armL: [-0.14, -0.06, 0.20],
-                foreL: [-0.44, 0, 0],
-                armR: [0.28, 0.08, -0.22],
-                foreR: [-0.42, 0, 0],
+      if (isHold) {
+        // Dramatic 3/4 side Hero Hold stance: post-parry follow-through momentum still humming (angled 3/4 profile, blade tip swept diagonally out to the right-low, ribbons drifting back!)
+        const holdU = clamp01((shiftT - 9.65) / 1.05);
+        sampleCineTrack(a, {
+          keys: [
+            {
+              t: 0,
+              pose: {
+                ground: { hipDrop: 0.22 - holdU * 0.04, hipZ: 0.06, footLZ: 0.28, footRZ: -0.26, splayL: 0.16, splayR: -0.16 },
+                rot: {
+                  hips: [0, 0.62 - holdU * 0.08, 0],
+                  spine: [0.18, 0.34 - holdU * 0.06, 0.04],
+                  chest: [0.06, 0.22 - holdU * 0.04, 0.03],
+                  neck: [-0.08, -0.46, 0],
+                  head: [-0.06, -0.40, 0],
+                  armL: [0.22, -0.18, 0.38],
+                  foreL: [-0.48, 0, 0],
+                  armR: [0.22, 0.48 - holdU * 0.06, -0.42],
+                  foreR: [-0.28, 0, 0],
+                },
+                bladeAim: [-0.36, -1.78 + holdU * 0.14, 0.10],
               },
-              bladeAim: [isHold ? -0.48 : -0.38, -1.36, 0.0],
             },
-          },
-        ],
-      }, 0, w);
+          ],
+        }, 0, w);
+        applyBreathOverlay(w, shiftT, {
+          period: 2.3,
+          amp: 1.25,
+          sway: 0.22,
+          deckShake: 0.0,
+          bladeTremor: (1 - holdU) * 0.055,
+        });
+        updraft = 2.6;
+        // Trailing breeze sweeps ribbons & hair gently back across her shoulder in the 3/4 Hero Hold!
+        _heatWind.set(-2.4 + holdU * 0.9, 0.4, 2.2 - holdU * 0.8);
+      } else {
+        sampleCineTrack(a, {
+          keys: [
+            {
+              t: 0,
+              pose: {
+                ground: { hipDrop: brace, hipZ: 0.0, footLZ: 0.22, footRZ: -0.22, splayL: 0.13, splayR: -0.13 },
+                rot: {
+                  hips: [0, -0.14, 0],
+                  spine: [0.20, 0.08, 0],
+                  chest: [0.05, 0.05, 0],
+                  neck: [-0.06, -0.04, 0],
+                  head: [-0.04, -0.04, 0],
+                  armL: [-0.14, -0.06, 0.20],
+                  foreL: [-0.44, 0, 0],
+                  armR: [0.28, 0.08, -0.22],
+                  foreR: [-0.42, 0, 0],
+                },
+                bladeAim: [-0.38, -1.36, 0.0],
+              },
+            },
+          ],
+        }, 0, w);
 
-      applyBreathOverlay(w, shiftT, {
-        period: isHold ? 2.7 : 2.2,
-        amp: isHold ? 1.1 : 0.9,
-        sway: isHold ? 0.25 : 0.40,
-        deckShake: isHold ? 0.0 : 0.022,
-        listenHead: [listenPitch, listenYaw, 0],
-        bladeTremor: isHold && shiftT < 10.65 ? (10.65 - shiftT) * 0.04 : 0,
-      });
-      updraft = isHold ? 2.0 : 1.5;
-      _heatWind.set(isHold ? -1.4 : -1.0, 0, isHold ? 1.1 : 0.7);
+        applyBreathOverlay(w, shiftT, {
+          period: 2.2,
+          amp: 0.9,
+          sway: 0.40,
+          deckShake: shiftT < 9.65 ? 0.022 : 0.0,
+          listenHead: [listenPitch, listenYaw, 0],
+        });
+        updraft = 1.5;
+        _heatWind.set(-1.0, 0, 0.7);
+      }
     }
 
     // Smooth exit blend back to live gameplay idle over the final 0.18s (11.82..12.00s) -> ZERO pop!
@@ -1285,70 +1604,56 @@ export class MintQteChoreo {
       sampleCineTrack(a, BOSS_STOMP_YUE_TRACK, u, w);
       applyBreathOverlay(w, shiftT, { period: 2.2, amp: 0.9 });
     } else if (shiftT < 7.45) {
-      clipId = 'boss_watch';
-      // Menacing breathing & weight shift on North Island hefting his giant yue (blade edge forward!)
-      const sway = Math.sin(shiftT * 1.4);
-      sampleCineTrack(a, {
-        keys: [
-          {
-            t: 0,
-            pose: {
-              ground: { hipDrop: 0.16 + 0.03 * Math.sin(shiftT * 2.4), hipX: sway * 0.06, footLZ: 0.24, footRZ: -0.22, splayL: 0.16, splayR: -0.16 },
-              rot: {
-                hips: [0, 0.08 + sway * 0.08, 0],
-                spine: [0.14, 0.06 - sway * 0.06, 0],
-                chest: [0.06, 0.04, 0],
-                neck: [-0.08, -0.04, 0],
-                head: [-0.06, -0.04, 0],
-                armR: [-0.74 + Math.sin(shiftT * 2.1) * 0.08, -0.12, -0.16],
-                foreR: [-0.48, 0, 0],
-                weapon: [-0.46, 0, 0],
-                armL: [-0.36, 0.22, 0.22],
-                foreL: [-0.62, 0, 0],
-              },
-            },
-          },
-        ],
-      }, 0, w);
-      applyBreathOverlay(w, shiftT, { period: 2.4, amp: 1.1, sway: 0.35 });
-    } else if (shiftT < 8.86) {
+      clipId = 'boss_bg_act';
+      blendDur = 0.10;
+      const u = clamp01((shiftT - 1.65) / 5.80);
+      sampleCineTrack(a, BOSS_BACKGROUND_ACT_TRACK, u, w);
+      applyBreathOverlay(w, shiftT, { period: 2.3, amp: 1.0, sway: 0.25 });
+    } else if (shiftT < 8.85) {
       clipId = 'boss_heatwave_chop';
       blendDur = 0.07;
-      const u = clamp01((shiftT - 7.45) / 1.41);
+      const u = clamp01((shiftT - 7.45) / 1.40);
       sampleCineTrack(a, BOSS_HEATWAVE_CHOP_TRACK, u, w);
       airborne = u < 0.78;
-    } else if (shiftT < 10.05) {
+    } else if (shiftT < 9.75) {
       clipId = 'boss_recoil';
       blendDur = 0.06;
-      const u = clamp01((shiftT - 8.86) / 1.19);
+      const u = clamp01((shiftT - 8.85) / 0.90);
       sampleCineTrack(a, BOSS_RECOIL_TRACK, u, w);
-      airborne = u > 0.18 && u < 0.74;
-    } else {
-      clipId = 'boss_hold';
+      airborne = u > 0.16 && u < 0.66;
+    } else if (shiftT < 10.65) {
+      clipId = 'boss_hold_kneel';
       blendDur = 0.10;
+      // Heavy braced kneel/lean on planted giant yue, chest heaving with ragged breath across bright molten copper!
       sampleCineTrack(a, {
         keys: [
           {
             t: 0,
             pose: {
-              ground: { hipDrop: 0.16, hipZ: 0, footLZ: 0.24, footRZ: -0.22, splayL: 0.16, splayR: -0.16 },
+              ground: { hipDrop: 0.40, hipZ: 0.06, footLZ: 0.34, footRZ: -0.32, toeR: 0.16, splayL: 0.20, splayR: -0.20 },
               rot: {
-                hips: [0, -0.10, 0],
-                spine: [0.14, -0.06, 0],
-                chest: [0.06, -0.04, 0],
-                neck: [-0.08, 0.06, 0],
-                head: [-0.06, 0.06, 0],
-                armR: [-0.76, -0.14, -0.18],
-                foreR: [-0.50, 0, 0],
-                weapon: [-0.48, 0, 0],
-                armL: [-0.34, 0.18, 0.22],
-                foreL: [-0.58, 0, 0],
+                hips: [0, -0.14, 0],
+                spine: [0.38, -0.08, 0],
+                chest: [0.16, -0.04, 0],
+                neck: [-0.26, 0.10, 0],
+                head: [-0.22, 0.08, 0],
+                armR: [-0.42, 0.06, -0.16],
+                foreR: [-0.32, 0, 0],
+                weapon: [0.18, 0, 0],
+                armL: [-0.28, 0.20, 0.28],
+                foreL: [-0.68, 0, 0],
               },
             },
           },
         ],
       }, 0, w);
-      applyBreathOverlay(w, shiftT, { period: 2.3, amp: 1.25, sway: 0.25 });
+      applyBreathOverlay(w, shiftT, { period: 1.35, amp: 2.1, sway: 0.18 });
+    } else {
+      clipId = 'boss_return_vault';
+      blendDur = 0.06;
+      const u = clamp01((shiftT - 10.65) / 1.35);
+      sampleCineTrack(a, BOSS_RETURN_VAULT_TRACK, u, w);
+      airborne = u > 0.18 && u < 0.72;
     }
 
     const exitWeight = shiftT >= shiftDur - 0.18 ? clamp01((shiftDur - shiftT) / 0.18) : 1.0;
