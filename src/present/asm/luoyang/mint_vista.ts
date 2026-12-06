@@ -151,6 +151,7 @@ class VoxelCityFire {
       vi += 4;
     };
 
+    let activeQuads = 0;
     for (let i = 0; i < this.cubes.length; i++) {
       const q = this.cubes[i];
       let xOff = 0, yOff = 0, hMul = 1, wMul = 1, bright = 0;
@@ -173,34 +174,28 @@ class VoxelCityFire {
         hMul = wMul;
         bright = stepU < 0.55 ? 1 : 0;
       } else if (q.kind === 'nangong_spark') {
-        // Towering spark pillar erupting from the collapsed Nanggong Main Hall roof (active once collapse > 0.02)!
-        if (this.collapse <= 0.02) {
-          wMul = 0; hMul = 0;
-        } else {
-          const u = ((time * q.speed * 0.62 + q.phase) % 1 + 1) % 1;
-          const stepU = Math.floor(u * 9) / 9;
-          const surge = Math.min(1, this.collapse * 1.35);
-          yOff = stepU * q.riseH * surge;
-          xOff = Math.sin(q.phase * 19 + stepU * 5.2) * q.driftX * (0.4 + stepU * 0.8);
-          const taper = 1.0 - stepU * 0.42;
-          wMul = taper * (0.75 + 0.55 * surge);
-          hMul = (0.85 + 0.45 * surge) * (1.0 - stepU * 0.30);
-          bright = stepU < 0.62 ? 1 : 0;
-        }
+        // Towering spark pillar erupting from the collapsed Nanggong Main Hall roof (ZERO tris rendered in Phase 1!)
+        if (this.collapse <= 0.02) continue;
+        const u = ((time * q.speed * 0.62 + q.phase) % 1 + 1) % 1;
+        const stepU = Math.floor(u * 9) / 9;
+        const surge = Math.min(1, this.collapse * 1.35);
+        yOff = stepU * q.riseH * surge;
+        xOff = Math.sin(q.phase * 19 + stepU * 5.2) * q.driftX * (0.4 + stepU * 0.8);
+        const taper = 1.0 - stepU * 0.42;
+        wMul = taper * (0.75 + 0.55 * surge);
+        hMul = (0.85 + 0.45 * surge) * (1.0 - stepU * 0.30);
+        bright = stepU < 0.62 ? 1 : 0;
       } else if (q.kind === 'link_fire') {
-        // Bridging fires connecting all 4 burning wards into one roaring sea of fire after Nanggong collapses!
-        if (this.collapse <= 0.05) {
-          wMul = 0; hMul = 0;
-        } else {
-          const grow = Math.min(1, (this.collapse - 0.05) / 0.72);
-          const u = ((time * q.speed * 0.55 + q.phase) % 1 + 1) % 1;
-          const stepU = Math.floor(u * 4) / 4;
-          yOff = stepU * q.riseH * grow;
-          xOff = Math.floor(stepU * 2) * (q.driftX * 0.3);
-          wMul = grow * (0.98 - stepU * 0.28);
-          hMul = grow * (0.95 - stepU * 0.24);
-          bright = stepU > 0.3 ? 1 : 0;
-        }
+        // Bridging fires connecting all 4 burning wards into one roaring sea of fire after Nanggong collapses (ZERO tris in Phase 1!)
+        if (this.collapse <= 0.05) continue;
+        const grow = Math.min(1, (this.collapse - 0.05) / 0.72);
+        const u = ((time * q.speed * 0.55 + q.phase) % 1 + 1) % 1;
+        const stepU = Math.floor(u * 4) / 4;
+        yOff = stepU * q.riseH * grow;
+        xOff = Math.floor(stepU * 2) * (q.driftX * 0.3);
+        wMul = grow * (0.98 - stepU * 0.28);
+        hMul = grow * (0.95 - stepU * 0.24);
+        bright = stepU > 0.3 ? 1 : 0;
       } else {
         // Quantized upward voxel flame blocks (4 discrete vertical steps per cycle, getting smaller & sparser at the top!)
         const u = ((time * q.speed * 0.55 + q.phase) % 1 + 1) % 1;
@@ -237,7 +232,9 @@ class VoxelCityFire {
       putFace(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, r * sideM, g * sideM, b * sideM);
       putFace(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, r * sideM, g * sideM, b * sideM);
       putFace(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, r * sideM, g * sideM, b * sideM);
+      activeQuads += 5;
     }
+    this.mesh.geometry.setDrawRange(0, activeQuads * 6);
     this.posAttr.needsUpdate = true;
     this.colAttr.needsUpdate = true;
   }
