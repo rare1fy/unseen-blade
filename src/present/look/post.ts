@@ -128,7 +128,7 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   // Preserve luminous emissives (blazing flames, glowing lanterns, full moon, sparks & slash VFX) so they pop like jewel highlights
   float fireEmissive = smoothstep(0.28, 0.65, baseS.r - baseS.b) * smoothstep(0.62, 0.92, baseS.r);
   float emissiveKeep = clamp(max(smoothstep(0.92, 1.48, hdrPk), fireEmissive * 0.85), 0.0, 1.0);
-  pigment = mix(pigment, baseS, clamp(max(emissiveKeep * 0.78, natAir * 0.92), 0.0, 1.0));
+  pigment = mix(pigment, baseS, clamp(max(emissiveKeep * 0.78, natAir), 0.0, 1.0));
   // Natural volumetric sky & clouds (d0 >= uFar*0.85): 100% pure atmospheric colors (zero Dunhuang ramp/malachite/plaster banding!)
   pigment = mix(pigment, baseS, natSky);
   float grainKeep = (1.0 - emissiveKeep * 0.8) * (1.0 - natAir) * (1.0 - natSky);
@@ -260,8 +260,11 @@ void main(){
     col = mix(col, col * (vec3(0.42) + uAoCol * 0.85), ao);
   }
   // Depth-driven atmospheric perspective haze + subtle directional key-corner atmospheric light veil (separates foreground arena from distant rooflines)
+  // In volumetric-sky rooms (uDhFilterB.w > 0.5), vista/fireSea shaders already apply continuous atmospheric perspective BEFORE volumetric smoke is composited;
+  // tapering post haze out beyond 42..74m prevents a hard grey veil cutoff across translucent smoke at d0 = uFar * 0.85!
   if (uHazeStr > 0.005 && d0 < uFar * 0.85) {
-    float distHaze = smoothstep(18.0, 54.0, d0) * uHazeStr * glowGuard;
+    float natHazeFade = 1.0 - step(0.5, uDhFilterB.w) * smoothstep(42.0, 74.0, d0);
+    float distHaze = smoothstep(18.0, 54.0, d0) * uHazeStr * glowGuard * natHazeFade;
     col = mix(col, uHazeCol * (0.85 + 0.35 * uDayK), distHaze);
   }
   if (uSunGlow > 0.002) {
