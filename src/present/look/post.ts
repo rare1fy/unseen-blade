@@ -75,12 +75,15 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   float fQuant = clamp(uDhFilterB.x, 0.0, 1.0);
   float fSkyTint = clamp(uDhFilterB.y, 0.0, 1.0);
   float fAccent = clamp(uDhFilterB.z, 0.0, 1.8);
+  // Natural volumetric sky/cloud rooms (uDhFilterB.w > 0.5): disable 5-step luminance quantization & wall-plaster grain on air/sky/far cloud sea (beyond arena >44m), leaving voxel stage untouched.
+  float natAir = step(0.5, uDhFilterB.w) * smoothstep(44.0, 72.0, d0);
+  float natSky = step(0.5, uDhFilterB.w) * step(uFar * 0.85, d0);
   float cPow = mix(1.0, 1.07, clamp(uDhContrast, 0.0, 2.0));
   float cGain = mix(1.0, 1.04, clamp(uDhContrast, 0.0, 2.0));
   float cLum = clamp(pow(max(dLum, 1e-4), cPow) * cGain, 0.0, 1.0);
   cLum = mix(cLum, cLum * cLum * (3.0 - 2.0 * cLum), clamp(0.18 * uDhContrast, 0.0, 0.45));
   cLum = clamp(cLum + fLift * (1.0 - cLum) * (1.0 - cLum), 0.0, 1.0);
-  float qUse = quantAmt * (fQuant / 0.48);
+  float qUse = quantAmt * (fQuant / 0.48) * (1.0 - natAir);
   float fLum = mix(cLum, dhQuant(cLum, 5.0, 0.14), clamp(qUse, 0.0, 1.0));
   vec3 lapisBase    = mix(vec3(0.115, 0.245, 0.365), vec3(0.072, 0.165, 0.265), clamp(uDhContrast, 0.0, 1.5));
   vec3 indigoBase   = mix(vec3(0.115, 0.150, 0.245), vec3(0.078, 0.105, 0.185), clamp(uDhContrast, 0.0, 1.5));
@@ -108,10 +111,11 @@ vec3 applyDunhuangGrade(vec3 linCol, vec3 c0s, float d0, float quantAmt, float g
   // Preserve luminous emissives (blazing flames, glowing lanterns, full moon, sparks & slash VFX) so they pop like jewel highlights
   float fireEmissive = smoothstep(0.28, 0.65, baseS.r - baseS.b) * smoothstep(0.62, 0.92, baseS.r);
   float emissiveKeep = clamp(max(smoothstep(0.92, 1.48, hdrPk), fireEmissive * 0.85), 0.0, 1.0);
-  pigment = mix(pigment, baseS, emissiveKeep * 0.78);
-  pigment = pigment * (0.98 + plasterMottle * (1.0 - emissiveKeep * 0.8)) + chalkFine * (1.0 - emissiveKeep * 0.8);
-  // Subtle mineral lapis tint on dark sky backdrop ONLY — never dim the moon, bright snow flakes, or depthWrite:false flames over sky!
-  if (step(uFar * 0.85, d0) > 0.5) {
+  pigment = mix(pigment, baseS, clamp(max(emissiveKeep * 0.78, natAir * 0.86), 0.0, 0.92));
+  float grainKeep = (1.0 - emissiveKeep * 0.8) * (1.0 - natAir);
+  pigment = pigment * (0.98 + plasterMottle * grainKeep) + chalkFine * grainKeep;
+  // Subtle mineral lapis tint on dark sky backdrop ONLY — never dim the moon, bright snow flakes, depthWrite:false flames, or natural volumetric sky!
+  if (step(uFar * 0.85, d0) > 0.5 && natSky < 0.5) {
     float darkSkyOnly = (1.0 - smoothstep(0.26, 0.62, dLum)) * (1.0 - emissiveKeep);
     vec3 skyTarget = mix(vec3(0.075, 0.095, 0.155), vec3(0.085, 0.140, 0.200), fCyan);
     vec3 bgLapis = mix(pigment, mix(skyTarget, pigment, 0.54), darkSkyOnly * fSkyTint);
@@ -760,7 +764,7 @@ export class Post {
     u.uExposure.value = GRADE.exposure * cExp * cineExp; u.uSat.value = GRADE.sat * cSat; u.uVig.value = GRADE.vig * cVig; u.uBloodVig.value = GRADE.bloodVig; u.uCurve.value = cCur;
     u.uDhContrast.value = cDhContrast;
     (u.uDhFilterA.value as THREE.Vector4).set(LOOK_TUNER.dhFilterMix, LOOK_TUNER.dhCyan, LOOK_TUNER.dhWarmth, LOOK_TUNER.dhShadowLift);
-    (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint * (1 - lowCamK * 0.65), LOOK_TUNER.dhAccent, 0);
+    (u.uDhFilterB.value as THREE.Vector4).set(LOOK_TUNER.dhQuant, LOOK_TUNER.dhSkyTint * (1 - lowCamK * 0.65), LOOK_TUNER.dhAccent, VOLUMETRIC_SKY.active ? 1 : 0);
     (u.uPauseFocus.value as THREE.Vector4).set(GRADE.pauseDim, GRADE.pauseDepth, 0.66, 0.52);
     u.uSmoothBloom.value = smoothOverPix ? 1 : 0;
     u.uAoStr.value = cAo; u.uAoHigh.value = QUALITY.tier === 'ultra' ? 1 : 0; (u.uAoCol.value as THREE.Color).setRGB(sp.aoCol[0], sp.aoCol[1], sp.aoCol[2]);

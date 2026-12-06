@@ -904,8 +904,13 @@ export class PixelSkyCardRing {
 
   private lowDeckElevated = false;
 
-  /** Enable/disable the Low-tier pixel cloud card deck (true = Low tier, false = High/Mid volumetric tier). */
+  /** Enable/disable the Low-tier cloud card deck (true = Low tier, false = High/Mid volumetric tier). */
   setLowFallback(on: boolean, elevatedDeck = false, p2Mode = false) {
+    // Keep High/Mid volumetric tiers 100% free of 2D cloud card occluders; only show cards on Low tier!
+    for (const c of this.cards) {
+      c.mesh.visible = on;
+      if (c.coreMesh) c.coreMesh.visible = on;
+    }
     if (this.lowFallback === on && this.lowDeckElevated === elevatedDeck && this.p2Mode === p2Mode) return;
     this.lowFallback = on;
     this.lowDeckElevated = elevatedDeck;
