@@ -85,6 +85,81 @@ const HERO_OMEN_TRACK: CineTrack = {
   ],
 };
 
+// Deep low-profile baseball slide (bamboo hat crown stays <= 0.92m across u = 0.14..0.78 -> >= 0.62m visible air gap under 1.56m Tavern Archway!)
+const HERO_DEEP_SLIDE_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.015, head: 0.01, armL: 0.03, armR: 0.035, foreL: 0.05, foreR: 0.055 },
+  keys: [
+    {
+      t: 0.0, // Fast low crouch entry
+      pose: {
+        ground: { hipDrop: 0.44, hipZ: 0.12, footLZ: 0.36, footRZ: -0.34, toeR: 0.45 },
+        rot: {
+          hips: [0.18, -0.14, 0], spine: [0.16, 0.08, 0], chest: [0.12, 0.10, 0], head: [-0.14, 0, 0],
+          armL: [-0.24, 0.22, 0.40], foreL: [-0.85, 0, 0],
+          armR: [0.84, -0.26, -0.34], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.86, -0.24, 0.12],
+      },
+    },
+    {
+      t: 0.14, // Full deep recline slide — hips skim wet stone (y≈0.20m), spine laid flat back (~66°), hat crown <= 0.88m!
+      pose: {
+        bodyPos: [0, -0.56, 0.08],
+        bodyRot: [-0.90, -0.22, -0.10],
+        hipOff: [0, -0.05, 0],
+        rot: {
+          hips: [-0.16, -0.20, -0.06], spine: [-0.20, 0.14, 0.06], chest: [-0.16, 0.16, 0.04], head: [0.58, 0.14, 0.06],
+          legL: [-0.72, 0, 0.12], shinL: [0.18, 0, 0], footL: [0.46, 0, 0],
+          legR: [-0.12, 0, -0.30], shinR: [1.68, 0, 0], footR: [0.38, 0, 0],
+          armL: [0.68, 0.36, 0.72], foreL: [-0.28, 0, 0],
+          armR: [0.88, -0.44, -0.62], foreR: [-0.24, 0, 0],
+        },
+        bladeAim: [-0.35, -1.35, 0.32],
+      },
+    },
+    {
+      t: 0.76, // Hold deep low recline cleanly ALL THE WAY PAST the 1.56m tavern beam before rising!
+      pose: {
+        bodyPos: [0, -0.54, 0.10],
+        bodyRot: [-0.84, -0.18, -0.08],
+        hipOff: [0, -0.04, 0.02],
+        rot: {
+          hips: [-0.14, -0.18, -0.04], spine: [-0.16, 0.12, 0.04], chest: [-0.12, 0.14, 0.04], head: [0.52, 0.10, 0.04],
+          legL: [-0.82, 0, 0.10], shinL: [0.34, 0, 0], footL: [0.34, 0, 0],
+          legR: [0.02, 0, -0.24], shinR: [1.56, 0, 0], footR: [0.42, 0, 0],
+          armL: [0.42, 0.28, 0.62], foreL: [-0.46, 0, 0],
+          armR: [0.92, -0.38, -0.54], foreR: [-0.24, 0, 0],
+        },
+        bladeAim: [-0.52, -1.12, 0.24],
+      },
+    },
+    {
+      t: 0.90, // Crisp drive up AFTER fully clearing the overhanging tavern beam
+      pose: {
+        ground: { hipDrop: 0.36, hipZ: 0.18, footLZ: 0.44, footRZ: -0.42, liftR: 0.16, toeR: 0.54 },
+        rot: {
+          hips: [0.30, -0.22, 0.04], spine: [0.38, 0.16, -0.03], chest: [0.32, 0.18, -0.03], head: [-0.32, -0.04, 0],
+          armL: [-0.60, 0.18, 0.32], foreL: [-1.10, 0, 0],
+          armR: [1.02, -0.24, -0.30], foreR: [-0.26, 0, 0],
+        },
+        bladeAim: [-0.98, -0.20, 0.10],
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        ground: { hipDrop: 0.26, hipZ: 0.14, footLZ: -0.44, footRZ: 0.48, liftL: 0.20, toeL: 0.52 },
+        rot: {
+          hips: [0.26, 0.22, -0.04], spine: [0.34, -0.16, 0.03], chest: [0.28, -0.20, 0.03], head: [-0.28, 0.04, 0],
+          armL: [0.80, 0.18, 0.30], foreL: [-1.22, 0, 0],
+          armR: [0.78, -0.24, -0.28], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-0.84, -0.26, 0.12],
+      },
+    },
+  ],
+};
+
 // Cyclic fast low wet-brick sprint (u in 0..1 = 2 full strides, head slightly glancing over shoulder periodically)
 const HERO_SPRINT_TRACK: CineTrack = {
   stagger: { legs: 0, root: 0, torso: 0.025, head: 0.04, armL: 0.04, armR: 0.04, foreL: 0.065, foreR: 0.065 },
@@ -1031,9 +1106,9 @@ export class BaimenQteChoreo {
     const dist = heroRoute.dist ?? 0;
     const inGroundedSprint = t >= 1.18 && t < 16.88
       && !(t >= 2.44 && t < 2.94)
-      && !(t >= 5.20 && t < 5.90)
+      && !(t >= 5.06 && t < 5.96)
       && !(t >= 6.76 && t < 7.26)
-      && !(t >= 8.98 && t < 9.76)
+      && !(t >= 8.94 && t < 9.76)
       && !(t >= 10.02 && t < 10.42)
       && !(t >= 10.76 && t < 11.98)
       && !(t >= 12.28 && t < 12.78)
@@ -1277,28 +1352,28 @@ export class BaimenQteChoreo {
       blendDur = 0.05;
       airborne = true;
       sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 2.44) / 0.50), this.workHeroPose);
-    } else if (t >= 5.20 && t < 5.90) {
-      // Stage 2 ★ Beat 1 DASH: Ankle-height water-spraying slide under full-street Crimson Tavern Archway!
+    } else if (t >= 5.06 && t < 5.96) {
+      // Stage 2 ★ Beat 1 DASH: Deep low baseball slide (hat crown <= 0.92m -> >= 0.62m visible air gap under 1.56m Tavern Archway!)
       clipId = 'beat1_slide';
-      blendDur = 0.05;
-      sampleCineTrack(hero, CHASE_SLIDE_TRACK, clamp01((t - 5.20) / 0.70), this.workHeroPose);
+      blendDur = 0.04;
+      sampleCineTrack(hero, HERO_DEEP_SLIDE_TRACK, clamp01((t - 5.06) / 0.90), this.workHeroPose);
     } else if (t >= 6.76 && t < 7.26) {
-      // Stage 2: One-hand parkour vault cleanly over skidding Ox-Cart & Flaming Beam (peak 6.98s)
+      // Stage 2: One-hand parkour vault cleanly over skidding Ox-Cart (peak 6.98s, >= 0.45m boot clearance!)
       clipId = 's2_cart_vault';
       blendDur = 0.05;
-      airborne = t >= 6.84 && t <= 7.18;
+      airborne = t >= 6.82 && t <= 7.20;
       sampleCineTrack(hero, CHASE_VAULT_TRACK, clamp01((t - 6.76) / 0.50), this.workHeroPose);
-    } else if (t >= 8.98 && t < 9.38) {
-      // Stage 2: High athletic hurdle over fallen street crossbeam (peak 9.18s)
+    } else if (t >= 8.94 && t < 9.40) {
+      // Stage 2: High athletic hurdle over fallen street crossbeam (peak 9.18s, >= 0.65m boot clearance!)
       clipId = 's2_lintel_hurdle';
       blendDur = 0.04;
       airborne = true;
-      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 8.98) / 0.40), this.workHeroPose);
-    } else if (t >= 9.38 && t < 9.76) {
+      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 8.94) / 0.46), this.workHeroPose);
+    } else if (t >= 9.40 && t < 9.76) {
       // Stage 2: Shoulder half-roll on flooded street cobblestones -> sprint toward waterfront quay cliff!
       clipId = 's2_lintel_roll';
       blendDur = 0.04;
-      sampleCineTrack(hero, CHASE_ROLL_SPRINT_TRACK, clamp01((t - 9.38) / 0.38), this.workHeroPose);
+      sampleCineTrack(hero, CHASE_ROLL_SPRINT_TRACK, clamp01((t - 9.40) / 0.36), this.workHeroPose);
     } else if (t >= 10.02 && t < 10.42) {
       // Stage 2 -> Stage 3: Soaring cliff-edge plunge off shattered Xiapi Waterfront Quay!
       clipId = 's2_quay_plunge';

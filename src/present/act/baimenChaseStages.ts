@@ -65,11 +65,13 @@ export function buildXiapiStreetStage(): ChaseStageBundle {
   // 1) Wet slate cobblestone avenue (z = +36 -> -25.8, abrupt broken waterfront cliff edge at z = -25.8!)
   bx(-5.6, -0.56, -25.8,  5.6, -0.28, 36.4, XP.slabW);
   bx(-4.6, -0.28, -25.8,  4.6, -0.28, 36.4, XP.slab);
-  // Subtle wet drainage curbs & transverse stone paving ribs every 4.2m (strong forward speed perception!)
+  // Subtle wet drainage curbs, flush dark flooded puddle bands & transverse stone paving ribs every 4.2m (ZERO z-fighting!)
   bx(-5.3, -0.28, -25.8, -4.7,  0.00, 36.4, XP.kerb);
   bx( 4.7, -0.28, -25.8,  5.3,  0.00, 36.4, XP.kerb);
   for (let z = 34; z >= -24; z -= 4.2) {
     bx(-4.6, -0.28, z - 0.14, 4.6, -0.28, z + 0.14, XP.joint);
+    const px = ((Math.abs(Math.round(z)) % 3) - 1) * 1.6;
+    bx(px - 1.5, -0.28, z - 1.7, px + 1.5, -0.28, z - 0.4, XP.water);
   }
   // Shattered timber quay pilings & cracked stone edge at z = -25.8..-27.6 dropping into the Si River abyss
   bx(-5.4, -2.50, -26.2, 5.4, -0.56, -25.4, XP.stoneDD);
@@ -344,14 +346,17 @@ export function buildSiRiverGorgeStage(): ChaseStageBundle {
     if (Math.abs(mx) < 7.5) continue;
     bx(mx - 0.8, 11.1, -42.2, mx + 0.8, 12.2, -41.2, XP.brick);
   }
-  // 3-Storey White Gate Tower rising proudly above the Water-Gate (y = 11.0..23.5m!)
-  bx(-7.6, 11.0, -47.2, 7.6, 15.2, -42.0, XP.plaster);
+  // 3-Storey White Gate Tower rising proudly above the Water-Gate (y = 11.0..23.5m!) with warm upper window slits
+  bx(-7.6, 11.0, -47.2, 7.6, 15.2, -42.0, XP.plasterL);
+  for (const wx of [-4.5, 0.0, 4.5]) bx(wx - 0.9, 12.2, -42.0, wx + 0.9, 13.8, -41.7, 0xffa844, 1);
   bx(-8.8, 15.2, -47.8, 8.8, 16.0, -41.4, XP.tileD);
   bx(-8.6, 16.0, -47.6, 8.6, 16.36, -41.6, XP.snow);
-  bx(-6.0, 16.3, -46.6, 6.0, 19.6, -42.6, XP.plaster);
+  bx(-6.0, 16.3, -46.6, 6.0, 19.6, -42.6, XP.plasterL);
+  for (const wx of [-2.8, 2.8]) bx(wx - 0.8, 17.2, -42.6, wx + 0.8, 18.6, -42.3, 0xffb24c, 1);
   bx(-7.2, 19.6, -47.2, 7.2, 20.4, -42.0, XP.tileD);
   bx(-7.0, 20.4, -47.0, 7.0, 20.76, -42.2, XP.snow);
-  bx(-4.2, 20.7, -46.0, 4.2, 23.0, -43.2, XP.plaster);
+  bx(-4.2, 20.7, -46.0, 4.2, 23.0, -43.2, XP.plasterL);
+  bx(-1.2, 21.4, -43.2, 1.2, 22.3, -42.9, 0xffbc58, 1);
   bx(-5.4, 23.0, -46.6, 5.4, 23.8, -42.6, XP.tileD);
   bx(-5.0, 23.8, -46.2, 5.0, 24.2, -43.0, XP.snow);
   // Flanking fortress watch-braziers lighting the Water-Gate breach

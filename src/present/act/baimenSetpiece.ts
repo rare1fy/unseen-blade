@@ -599,12 +599,17 @@ export function evalHeroRoute(t: number): RouteSample {
   if (t >= 2.44 && t < 2.94) {
     // Stage 1: East Spillway Breach hurdle
     const u = (t - 2.44) / 0.50;
-    y = Math.sin(u * Math.PI) * 0.92;
+    y = Math.sin(u * Math.PI) * 0.96;
     airborne = u > 0.08 && u < 0.92;
-  } else if (t >= 8.98 && t < 9.38) {
-    // Stage 2: High hurdle cleanly OVER fallen Street Crossbeam
-    const u = (t - 8.98) / 0.40;
-    y = Math.sin(u * Math.PI) * 0.88;
+  } else if (t >= 6.76 && t < 7.26) {
+    // Stage 2: Parabolic lift through Ox-Cart one-hand vault -> >= 0.45m crisp air gap over 0.56m cart rail!
+    const u = (t - 6.76) / 0.50;
+    y = Math.sin(u * Math.PI) * 0.38;
+    airborne = u > 0.12 && u < 0.88;
+  } else if (t >= 8.94 && t < 9.40) {
+    // Stage 2: High athletic hurdle cleanly OVER fallen Street Crossbeam (0.46m top -> >= 0.65m clear!)
+    const u = (t - 8.94) / 0.46;
+    y = Math.sin(u * Math.PI) * 1.05;
     airborne = u > 0.08 && u < 0.90;
   } else if (t >= 10.02 && t < T_STAGE3) {
     // Stage 2 -> Stage 3: Soaring cliff-edge plunge off shattered Xiapi Waterfront Quay!
@@ -621,6 +626,11 @@ export function evalHeroRoute(t: number): RouteSample {
     const u = (t - 11.45) / 0.53;
     y = u < 0.18 ? -0.18 * Math.sin((u / 0.18) * Math.PI) : Math.sin(((u - 0.18) / 0.82) * Math.PI) * 0.96;
     airborne = u > 0.22 && u < 0.92;
+  } else if (t >= 12.28 && t < 12.78) {
+    // Stage 3: Parabolic lift through Stone Bridge Crossbeam vault -> >= 0.45m crisp air gap over 0.60m beam!
+    const u = (t - 12.28) / 0.50;
+    y = Math.sin(u * Math.PI) * 0.40;
+    airborne = u > 0.12 && u < 0.88;
   } else if (t >= 14.18 && t < 14.74) {
     // Stage 3: Leap off collapsing North edge of Stone Arch Bridge -> War-Barge 1 (14.74s)
     const u = (t - 14.18) / 0.56;
@@ -650,7 +660,8 @@ export function evalHeroRoute(t: number): RouteSample {
 
   let yaw = pt.yaw;
   if (t < 1.05) {
-    const damYawPos = Math.PI * 2 + Math.atan2(DAM_POS.x - pt.x, DAM_POS.z - pt.z);
+    const damYawRaw = Math.atan2(DAM_POS.x - pt.x, DAM_POS.z - pt.z);
+    const damYawPos = damYawRaw < 0 ? damYawRaw + Math.PI * 2 : damYawRaw;
     yaw = t < 0.65 ? wrapAngle(damYawPos) : wrapAngle(lerp(damYawPos, pt.yaw, smooth((t - 0.65) / 0.40)));
   } else if (t >= 16.92) {
     const endYaw = Math.PI * 0.5 - 0.18;
@@ -722,30 +733,31 @@ function evalBossRoute(t: number): RouteSample {
       stage: 1,
     };
   }
-  // STAGE 2 (4.65..10.40s · Flooded Xiapi Street): Perches on left 2nd-storey Tavern Balcony slashing Archway cables -> leaps rooftop-to-rooftop ahead!
+  // STAGE 2 (4.65..10.40s · Flooded Xiapi Street): Perches on left 2nd-storey Tavern Balcony slashing Archway cables -> leaps along right street rooftop eaves >= 6.0m AHEAD!
   if (t < 6.25) {
     const u = smooth((t - T_STAGE2) / 1.60);
     return {
-      x: lerp(-4.7, -4.6, u),
-      y: 4.15 + Math.sin(u * Math.PI) * 0.25,
-      z: lerp(21.5, 18.8, u),
+      x: -5.45,
+      y: 4.35 + Math.sin(u * Math.PI) * 0.20,
+      z: lerp(21.2, 16.5, u),
       yaw: 1.35,
-      speed: 1.8,
-      dist: 34.0 + u * 2.8,
+      speed: 2.9,
+      dist: 34.0 + u * 4.7,
       curv: 0,
       airborne: false,
       stage: 2,
     };
   }
   if (t < T_STAGE3) {
+    // Leaps cleanly along outer right rooftop eaves (x = +5.6 -> always >= 5.6m horizontally clear of hero!) ahead down the street to the Waterfront Quay!
     const u = smooth((t - 6.25) / (T_STAGE3 - 6.25));
     return {
-      x: lerp(-4.6, 4.8, smooth(u * 1.4)) * (1 - smooth((u - 0.65) / 0.35)),
-      y: lerp(4.8, 6.4, Math.sin(u * Math.PI)),
-      z: lerp(18.8, -32.0, u),
+      x: lerp(-5.45, 5.65, smooth(u * 2.4)),
+      y: 5.2 + Math.sin(u * Math.PI) * 1.4,
+      z: lerp(14.5, -35.5, u),
       yaw: Math.PI,
-      speed: 12.2,
-      dist: 36.8 + u * 52.0,
+      speed: 12.8,
+      dist: 38.7 + u * 52.0,
       curv: 0,
       airborne: true,
       stage: 2,
@@ -905,8 +917,8 @@ export class BaimenSetpiece {
       z: CHASE_HAZARDS.s2Tavern.z,
       yaw: CHASE_HAZARDS.s2Tavern.yaw,
       spanW: 9.2,
-      archH: 1.46,
-      depth: 2.20,
+      archH: 1.92,
+      depth: 2.10,
       name: 'baimenWaterArch',
     });
     this.floodWave = new FloodWaveSheet({
@@ -1084,7 +1096,8 @@ export class BaimenSetpiece {
 
     let camYaw: number;
     if (t < 1.18) {
-      const damYawPos = Math.PI * 2 + Math.atan2(DAM_POS.x - hr.x, DAM_POS.z - hr.z);
+      const damYawRaw = Math.atan2(DAM_POS.x - hr.x, DAM_POS.z - hr.z);
+      const damYawPos = damYawRaw < 0 ? damYawRaw + Math.PI * 2 : damYawRaw;
       camYaw = t < 0.68 ? wrapAngle(damYawPos) : wrapAngle(lerp(damYawPos, ptAhead.yaw, smooth((t - 0.68) / 0.50)));
     } else {
       camYaw = lerpAngle(ptNow.yaw, ptAhead.yaw, 0.45);
@@ -1132,18 +1145,18 @@ export class BaimenSetpiece {
     const sideOff = hr.stage === 1
       ? 0.85 + omenK * 0.15
       : hr.stage === 2
-        ? 0.45 - slideK * 0.32 + Math.max(-0.4, Math.min(0.4, -hx * 0.25))
+        ? 0.48 - slideK * 0.24 + Math.max(-0.4, Math.min(0.4, -hx * 0.25))
         : hr.stage === 3
-          ? 0.55 + riverChasmK * 1.15 - clashK * 0.10
+          ? 0.55 + riverChasmK * 1.15 + clashK * 0.65
           : 0.72;
     const camY = 1.04
       + hy * 0.72
       + omenK * 0.04
       - slideK * 0.48
-      + vaultK * 0.58
+      + vaultK * 0.52
       + quayK * 0.75
       + riverChasmK * 0.28
-      - clashK * 0.08
+      + clashK * 0.08
       - rollK * 0.14;
 
     const rearBase: [number, number, number] = [
@@ -1153,9 +1166,9 @@ export class BaimenSetpiece {
     ];
     const lookDist = hr.stage === 2 || hr.stage === 3 ? 9.5 - clashK * 1.5 : 7.4;
     const rearLook: [number, number, number] = [
-      hx + fwdX * lookDist - rightX * (0.14 + clashK * 0.08),
-      1.52 + hy * 0.80 + omenK * 0.52 - slideK * 0.44 - vaultK * 0.16 - quayK * 0.85 + riverChasmK * 0.10 - clashK * 0.04,
-      hz + fwdZ * lookDist - rightZ * (0.14 + clashK * 0.08),
+      hx + fwdX * lookDist - rightX * (0.14 + clashK * 0.36),
+      1.52 + hy * 0.80 + omenK * 0.52 - slideK * 0.46 - vaultK * 0.14 - quayK * 0.85 + riverChasmK * 0.10 - clashK * 0.06,
+      hz + fwdZ * lookDist - rightZ * (0.14 + clashK * 0.36),
     ];
 
     let chaseBase: [number, number, number] = rearBase;
@@ -2298,13 +2311,14 @@ export class BaimenSetpiece {
         const h = CHASE_HAZARDS.s1Glacier;
         const landU = smooth((t - 1.20) / 0.40);
         const outU = t > 2.00 ? 1 - smooth((t - 2.00) / 0.24) : 1;
-        const bx = h.x + h.outX * lerp(4.0, 1.16, landU);
-        const bz = h.z + h.outZ * lerp(4.0, 1.16, landU);
+        // Rests strictly at outX * 1.72 (inner face 1.10m from centerline -> >= 0.65m crisp air gap past bamboo hat brim!)
+        const bx = h.x + h.outX * lerp(4.2, 1.72, landU);
+        const bz = h.z + h.outZ * lerp(4.2, 1.72, landU);
         const by = lerp(2.4, 0.60, landU * landU) + Math.sin(landU * Math.PI) * 0.42 - (1 - outU) * 1.05;
         const roll = lerp(1.45, -0.18, landU);
-        pushSafe(bx, by, bz, 0.62, 0.56, 0.62, h.yaw + 0.2, roll, 0.12, 0x4b89a6, 0xd8f6ff, 0x1a4258);
-        pushSafe(bx + h.outX * 0.42, by + 0.32, bz + h.outZ * 0.42, 0.38, 0.30, 0.36, h.yaw + 0.5, roll + 0.25, 0.1, 0x86cde4, 0xf4feff, 0x2a6680);
-        pushSafe(bx + h.fwdX * 0.72 + h.outX * 0.32, by - 0.10, bz + h.fwdZ * 0.72 + h.outZ * 0.32, 0.22, 0.22, 1.30, h.yaw + 0.3, roll * 0.5, 0.2, 0x3e2a1e, 0x7c5e48, 0x1c120c);
+        pushSafe(bx, by, bz, 0.58, 0.54, 0.58, h.yaw + 0.2, roll, 0.12, 0x4b89a6, 0xd8f6ff, 0x1a4258);
+        pushSafe(bx + h.outX * 0.45, by + 0.32, bz + h.outZ * 0.45, 0.36, 0.30, 0.36, h.yaw + 0.5, roll + 0.25, 0.1, 0x86cde4, 0xf4feff, 0x2a6680);
+        pushSafe(bx + h.fwdX * 0.72 + h.outX * 0.40, by - 0.10, bz + h.fwdZ * 0.72 + h.outZ * 0.40, 0.22, 0.22, 1.25, h.yaw + 0.3, roll * 0.5, 0.2, 0x3e2a1e, 0x7c5e48, 0x1c120c);
       }
       if (t >= 1.85 && t <= 3.30) {
         const h = CHASE_HAZARDS.s1Breach;
@@ -2320,12 +2334,13 @@ export class BaimenSetpiece {
         const h = CHASE_HAZARDS.s1Pillar;
         const landU = smooth((t - 2.88) / 0.40);
         const outU = t > 3.78 ? 1 - smooth((t - 3.78) / 0.24) : 1;
-        const px = h.x + h.outX * lerp(3.2, 1.10, landU);
-        const pz = h.z + h.outZ * lerp(3.2, 1.10, landU);
+        // Rests strictly at outX * 1.68 (inner face 1.10m from centerline -> >= 0.65m crisp air gap!)
+        const px = h.x + h.outX * lerp(3.5, 1.68, landU);
+        const pz = h.z + h.outZ * lerp(3.5, 1.68, landU);
         const py = lerp(2.4, 0.72, landU * landU) + Math.sin(landU * Math.PI) * 0.40 - (1 - outU) * 1.15;
         const tilt = lerp(1.25, -0.18, landU);
-        pushSafe(px, py, pz, 0.58, 0.95, 0.58, h.yaw + 0.15, tilt, 0.12, 0x4c5a66, 0xccdce8, 0x222c34);
-        pushSafe(px, py + 0.88, pz, 0.54, 0.18, 0.54, h.yaw + 0.15, tilt, 0.12, 0x9ecce0, 0xf2fbff, 0x466c80);
+        pushSafe(px, py, pz, 0.56, 0.95, 0.56, h.yaw + 0.15, tilt, 0.12, 0x4c5a66, 0xccdce8, 0x222c34);
+        pushSafe(px, py + 0.88, pz, 0.52, 0.18, 0.52, h.yaw + 0.15, tilt, 0.12, 0x9ecce0, 0xf2fbff, 0x466c80);
       }
       // Collapsing South Outer Gatehouse Arch framing Liu Bai's dramatic exit plunge down the South Stairs (3.65..4.65s)!
       if (t >= 3.65) {
@@ -2338,60 +2353,62 @@ export class BaimenSetpiece {
 
     // ==================== STAGE 2: 76m Flooded Xiapi Han Market Street Canyon (4.65..10.40s)
     if (stage === 2) {
-      // ★ Beat 1 DASH: Colossal Full-Street 2-Storey Crimson Tavern Archway & Signboard (4.65..6.20s -> ankle-height slide 5.20..5.90s!)
+      // ★ Beat 1 DASH: Colossal Full-Street 2-Storey Crimson Tavern Archway & Signboard (4.65..6.20s -> deep slide 5.06..5.96s!)
+      // ZERO-CLIPPING MATH: beam bottom strictly at y = 1.56m (standing 1.72m CANNOT clear!), deep-slide hat crown <= 0.92m -> >= 0.64m VISIBLE AIR GAP!
       if (t <= 6.20) {
         const h = CHASE_HAZARDS.s2Tavern;
-        const fallU = smooth((t - 4.92) / 0.34);
-        const outU = t > 5.94 ? 1 - smooth((t - 5.94) / 0.26) : 1;
+        const fallU = smooth((t - 4.88) / 0.34);
+        const outU = t > 5.96 ? 1 - smooth((t - 5.96) / 0.24) : 1;
         for (const side of [-1, 1] as const) {
-          pushSafe(side * 4.75, 1.35 * outU, h.z, 0.58, 1.35 * outU, 0.72, 0, side * 0.06, 0, 0x4a2a20, 0x8a5240, 0x1e100c, true);
+          pushSafe(side * 4.75, 1.45 * outU, h.z, 0.58, 1.45 * outU, 0.72, 0, side * 0.05, 0, 0x4a2a20, 0x8a5240, 0x1e100c, true);
         }
-        const roofY = lerp(3.65, 1.46, fallU * fallU) - (1 - outU) * 1.4;
-        const tilt = lerp(-0.22, 0.03, fallU);
-        // Full 9.6m timber beam + black-tile eaves + glowing gold tavern signboard + fluttering scarlet banners!
-        pushSafe(0, roofY, h.z, 4.85, 0.28, 0.85, 0, tilt, 0.12, 0x46261a, 0x7c4832, 0x1a0e0a, true);
-        pushSafe(0, roofY + 0.50, h.z, 5.05, 0.30, 1.32, 0, tilt, 0.14, 0x242c34, 0x5c6e7e, 0x10161c, true);
-        pushSafe(0, roofY + 0.96, h.z, 4.65, 0.24, 0.86, 0, tilt, 0.14, 0x2c3640, 0xd4e6f2, 0x141a22, true);
-        // Center crimson-and-gold Tavern Signboard (酒楼金匾) hanging straight over the slide gap!
-        pushSafe(0, roofY - 0.12, h.z + 0.92, 1.45, 0.38, 0.10, 0, tilt, 0.16, 0x8e1e18, 0xe8b848, 0x3a0c0a, true);
-        for (const ox of [-2.4, 2.4]) {
-          const fl = Math.sin(t * 14 + ox) * 0.22;
-          pushSafe(ox, roofY - 0.28, h.z + 0.88, 0.24, 0.36, 0.06, 0, fl, 0.25, 0xa81e1a, 0xdc362c, 0x440c0a, true);
+        const roofY = lerp(3.85, 1.78, fallU * fallU) - (1 - outU) * 1.5;
+        const tilt = lerp(-0.18, 0.02, fallU);
+        // Full 9.6m timber beam (bottom = 1.78 - 0.22 = 1.56m!) + stepped black-tile eaves + Crimson-Gold Signboard ABOVE the beam (y = 2.30m, NEVER dangling into slide lane!)
+        pushSafe(0, roofY, h.z, 4.85, 0.22, 0.54, 0, tilt, 0.04, 0x46261a, 0x7c4832, 0x1a0e0a, true);
+        pushSafe(0, roofY + 0.44, h.z, 5.05, 0.26, 0.96, 0, tilt, 0.06, 0x242c34, 0x5c6e7e, 0x10161c, true);
+        pushSafe(0, roofY + 0.88, h.z, 4.65, 0.22, 0.68, 0, tilt, 0.06, 0x2c3640, 0xd4e6f2, 0x141a22, true);
+        // Center Crimson-and-Gold Tavern Signboard mounted cleanly ON TOP of the lintel (bottom = 1.98m -> zero head-clip!)
+        pushSafe(0, roofY + 0.54, h.z + 0.68, 1.65, 0.34, 0.10, 0, tilt, 0.04, 0x9a1e18, 0xf2c24e, 0x3a0c0a, true);
+        // Fluttering scarlet banners strictly flanking outer sides (|x| = 3.55m -> far clear of hero x=0!)
+        for (const ox of [-3.55, 3.55]) {
+          const fl = Math.sin(t * 14 + ox) * 0.20;
+          pushSafe(ox, roofY - 0.16, h.z + 0.58, 0.26, 0.38, 0.06, 0, fl, 0.22, 0xa81e1a, 0xdc362c, 0x440c0a, true);
         }
       }
-      // Hazard 5: Overturned Wooden Han Ox-Cart & Flaming Lantern Beam Vault (5.85..7.36s -> peak 6.98s, rapid wash-drop after!)
+      // Hazard 5: Overturned Wooden Han Ox-Cart Vault (5.85..7.36s -> top 0.56m, parabolic vault boots soar >= +0.45m CLEAR!)
       if (t >= 5.85 && t <= 7.36) {
         const h = CHASE_HAZARDS.s2Cart;
         const skidU = smooth((t - 5.85) / 0.65);
-        const outU = t > 7.10 ? 1 - smooth((t - 7.10) / 0.26) : 1;
+        const outU = t > 7.12 ? 1 - smooth((t - 7.12) / 0.24) : 1;
         const cx = lerp(-3.6, h.x, skidU);
-        const cy = 0.52 * outU - (1 - outU) * 0.55;
-        // Overturned wagon bed + spoked timber wheels + glowing overturned brazier lantern
-        pushSafe(cx, cy, h.z, 1.95, 0.36 * outU, 0.58, 0.12, 0.16, 0.10, 0x4e3522, 0x8e6848, 0x20140c, true);
-        pushSafe(cx - 1.65, cy + 0.12, h.z + 0.22, 0.14, 0.54 * outU, 0.54 * outU, 0.15, 0.22, 0, 0x3a2618, 0x704e36, 0x160e08, true);
-        pushSafe(cx + 1.65, cy + 0.08, h.z - 0.18, 0.14, 0.52 * outU, 0.52 * outU, -0.15, -0.25, 0, 0x3a2618, 0x704e36, 0x160e08, true);
-        pushSafe(cx + 0.85, cy + 0.42, h.z, 0.24, 0.24 * outU, 0.24, 0, 0, 0, 0xe86420, 0xffd068, 0x621c08, true);
+        const cy = 0.30 * outU - (1 - outU) * 0.45;
+        // Sleek vaultable wagon rail (top = 0.30 + 0.26 = 0.56m!) + wheels & glowing brazier strictly on outer ends (|x| = 1.82m!)
+        pushSafe(cx, cy, h.z, 1.95, 0.26 * outU, 0.34, 0.08, 0.06, 0.06, 0x4e3522, 0x8e6848, 0x20140c, true);
+        pushSafe(cx - 1.82, cy + 0.16, h.z + 0.18, 0.14, 0.52 * outU, 0.52 * outU, 0.12, 0.20, 0, 0x3a2618, 0x704e36, 0x160e08, true);
+        pushSafe(cx + 1.82, cy + 0.14, h.z - 0.16, 0.14, 0.50 * outU, 0.50 * outU, -0.12, -0.22, 0, 0x3a2618, 0x704e36, 0x160e08, true);
+        pushSafe(cx + 1.55, cy + 0.42, h.z, 0.24, 0.24 * outU, 0.24, 0, 0, 0, 0xe86420, 0xffd068, 0x621c08, true);
       }
-      // Hazard 6: Collapsing Left 2nd-Storey Inn Balcony & Scarlet Banner crashing into left lane (7.25..8.56s -> right weave at 8.15s!)
+      // Hazard 6: Collapsing Left 2nd-Storey Inn Balcony & Scarlet Banner crashing into left lane (7.25..8.56s -> right weave at x=+1.35!)
       if (t >= 7.25 && t <= 8.56) {
         const h = CHASE_HAZARDS.s2Balcony;
         const landU = smooth((t - 7.25) / 0.48);
         const outU = t > 8.32 ? 1 - smooth((t - 8.32) / 0.24) : 1;
-        const bx = lerp(-4.8, -1.65, landU);
+        const bx = lerp(-4.8, -1.85, landU);
         const by = lerp(3.6, 0.65, landU * landU) + Math.sin(landU * Math.PI) * 0.35 - (1 - outU) * 1.1;
         const roll = lerp(1.15, -0.22, landU);
-        pushSafe(bx, by, h.z, 1.55, 0.42, 1.45, 0.18, roll, 0.10, 0x4c2f20, 0x8c5e42, 0x1c100a);
-        pushSafe(bx - 0.4, by + 0.55, h.z + 0.35, 1.15, 0.24, 0.95, 0.18, roll, 0.10, 0x263038, 0xc8dce8, 0x121820);
-        pushSafe(bx + 0.6, by + 0.42, h.z - 0.45, 0.36, 0.62, 0.12, 0.3, roll * 0.6, 0.2, 0xa81e1c, 0xe24234, 0x420c0a);
+        pushSafe(bx, by, h.z, 1.35, 0.42, 1.35, 0.18, roll, 0.10, 0x4c2f20, 0x8c5e42, 0x1c100a);
+        pushSafe(bx - 0.4, by + 0.55, h.z + 0.35, 1.05, 0.24, 0.90, 0.18, roll, 0.10, 0x263038, 0xc8dce8, 0x121820);
+        pushSafe(bx + 0.4, by + 0.42, h.z - 0.45, 0.36, 0.62, 0.12, 0.3, roll * 0.6, 0.2, 0xa81e1c, 0xe24234, 0x420c0a);
       }
-      // Hazard 7: Fallen Street Timber Crossbeam & Tile Rubble (8.30..9.62s -> high hurdle + shoulder roll 8.98..9.76s!)
+      // Hazard 7: Fallen Street Timber Crossbeam (8.30..9.62s -> top 0.46m, high +1.05m hurdle leaves >= 0.65m air gap!)
       if (t >= 8.30 && t <= 9.62) {
         const h = CHASE_HAZARDS.s2Lintel;
         const landU = smooth((t - 8.30) / 0.38);
         const outU = t > 9.34 ? 1 - smooth((t - 9.34) / 0.28) : 1;
-        const ly = lerp(2.2, 0.36, landU * landU) - (1 - outU) * 0.85;
-        pushSafe(0, ly, h.z, 3.6, 0.26, 0.34, 0.04, lerp(0.55, -0.03, landU), 0.06, 0x4e3624, 0x9c785c, 0x1e140e, true);
-        pushSafe(0, ly + 0.24, h.z, 3.2, 0.10, 0.28, 0.04, lerp(0.55, -0.03, landU), 0.06, 0xa8c8dc, 0xf2fbff, 0x466478, true);
+        const ly = lerp(2.0, 0.26, landU * landU) - (1 - outU) * 0.75;
+        pushSafe(0, ly, h.z, 3.6, 0.18, 0.24, 0.04, lerp(0.55, -0.02, landU), 0.04, 0x4e3624, 0x9c785c, 0x1e140e, true);
+        pushSafe(0, ly + 0.17, h.z, 3.2, 0.06, 0.20, 0.04, lerp(0.55, -0.02, landU), 0.04, 0xa8c8dc, 0xf2fbff, 0x466478, true);
       }
       // Hazard 8: Splintering Waterfront Quay Launch Timber tilting at cliff edge z = -25.8 (9.15..10.40s!)
       if (t >= 9.15) {
@@ -2406,8 +2423,11 @@ export class BaimenSetpiece {
       // Pitching War-Barge 0 right off the broken pier (10.40..11.40s)
       if (t <= 11.40) {
         const h = CHASE_HAZARDS.s3Barge0;
-        const bob = Math.sin(t * 4.8) * 0.08;
-        pushSafe(h.x, -0.14 + bob, h.z - 2.6, 1.85, 0.28, 2.35, 0.14, Math.sin(t * 3.5) * 0.08, -0.06, 0x4e3828, 0x8c6c52, 0x20160e, true);
+        const bob = Math.sin(t * 4.8) * 0.07;
+        pushSafe(h.x, -0.18 + bob, h.z - 2.6, 1.85, 0.24, 2.35, 0.14, Math.sin(t * 3.5) * 0.08, -0.06, 0x463222, 0x82624a, 0x1c120a, true);
+        for (const sx of [-1.72, 1.72]) {
+          pushSafe(h.x + sx, 0.04 + bob, h.z - 2.6, 0.14, 0.14, 2.30, 0.14, Math.sin(t * 3.5) * 0.08, -0.06, 0x362418, 0xb8ccd8, 0x160e08, true);
+        }
       }
       // ★ Beat 2 JUMP: Giant Glowing Cyan River Ice Floe bobbing dead-center in the roaring rapids (10.40..12.60s!)
       if (t <= 12.60) {
@@ -2417,15 +2437,15 @@ export class BaimenSetpiece {
         pushSafe(h.x, fy, h.z, 2.15, 0.28, 2.05, 0.16, dip * 0.42, -dip * 0.35, 0x72c6e2, 0xf2feff, 0x225a72, true);
         pushSafe(h.x + 0.18, fy + 0.22, h.z - 0.14, 1.52, 0.14, 1.42, 0.16, dip * 0.42, -dip * 0.35, 0xc8f4ff, 0xfaffff, 0x5ea6c2, true);
       }
-      // Fallen Han Stone Arch Bridge Crossbeam & Iron Chain on Main Bridge Deck (11.55..12.82s -> vault peak 12.50s, rapid drop!)
+      // Fallen Han Stone Arch Bridge Crossbeam (11.55..12.82s -> top 0.60m, parabolic vault boots soar >= +0.45m CLEAR!)
       if (t >= 11.55 && t <= 12.82) {
         const h = CHASE_HAZARDS.s3BridgeBeam;
         const fallU = smooth((t - 11.55) / 0.55);
-        const outU = t > 12.58 ? 1 - smooth((t - 12.58) / 0.24) : 1;
-        const by = lerp(2.6, 0.68, fallU * fallU) - (1 - outU) * 1.05;
-        pushSafe(0, by, h.z, 3.65, 0.26, 0.34, 0, lerp(-0.52, 0.0, fallU), 0, 0x5c6872, 0xc8dce8, 0x242e36, true);
+        const outU = t > 12.60 ? 1 - smooth((t - 12.60) / 0.22) : 1;
+        const by = lerp(2.4, 0.44, fallU * fallU) - (1 - outU) * 0.90;
+        pushSafe(0, by, h.z, 3.65, 0.16, 0.24, 0, lerp(-0.50, 0.0, fallU), 0, 0x5c6872, 0xc8dce8, 0x242e36, true);
         for (const sx of [-3.4, 3.4]) {
-          pushSafe(sx, 0.72 * outU, h.z, 0.46, 0.72 * outU, 0.48, 0, 0, 0, 0x485460, 0x98aebc, 0x1e262e, true);
+          pushSafe(sx, 0.58 * outU, h.z, 0.46, 0.58 * outU, 0.48, 0, 0, 0, 0x485460, 0x98aebc, 0x1e262e, true);
         }
       }
       // Final Pitching Timber War-Barges 1 & 2 racing toward White Gate Tower Water-Gate (13.40..15.80s!)
@@ -2494,8 +2514,8 @@ export class BaimenSetpiece {
       bx0 = Math.max(-20, hr.x - 16); bx1 = Math.min(19.6, hr.x + 16);
       bz0 = Math.max(-18, hr.z - 18); bz1 = Math.min(18.0, hr.z + 14);
     } else if (hr.stage === 2) {
-      // Stage 2: 4.30m narrow Street-Canyon Tsunami thundering straight North (-Z) right behind her heels + shallow glistening street flood!
-      const behindZ = hr.z + 6.8;
+      // Stage 2: 4.30m narrow Street-Canyon Tsunami thundering straight North (-Z) 6.2m behind her heels (ZERO floor z-fighting between boots!)
+      const behindZ = hr.z + 6.2;
       fronts.push({
         x: 0.0,
         z: behindZ,
@@ -2503,23 +2523,12 @@ export class BaimenSetpiece {
         dirZ: -1.0,
         halfWidth: 5.5,
         tailLen: 16.0,
-        crestH: 4.25,
+        crestH: 4.30,
         tailH: 1.05,
       });
-      // Shallow shimmering street flood sheet swirling around her boots & ahead down the flooded cobblestones
-      fronts.push({
-        x: 0.0,
-        z: Math.max(-25.8, hr.z - 16.0),
-        dirX: 0.0,
-        dirZ: -1.0,
-        halfWidth: 5.1,
-        tailLen: 26.0,
-        crestH: 0.13,
-        tailH: 0.07,
-      });
       bx0 = -5.6; bx1 = 5.6;
-      bz0 = Math.max(-26.2, hr.z - 22.0);
-      bz1 = Math.min(36.0, hr.z + 18.0);
+      bz0 = Math.max(-26.2, behindZ - 2.5);
+      bz1 = Math.min(36.0, behindZ + 18.0);
     } else if (hr.stage === 3) {
       // Stage 3: Vast churning Frozen Si River Gorge rapids beneath the viaduct + towering 3.90m chasing river bore!
       const behindZ = hr.z + 7.6;
@@ -2548,12 +2557,13 @@ export class BaimenSetpiece {
       bz0 = Math.max(-42.0, hr.z - 34.0);
       bz1 = Math.min(34.0, hr.z + 18.0);
     } else {
-      // Stage 4: Iconic Flooded White Gate Tower Climax Convergence & ★ Beat 4 Wave-Split framing 100% of White Gate Tower!
+      // Stage 4: Tsunami starts BEHIND Liu Bai's East entry (x=16.8 -> sweeps West to 2.35 ONLY as she lands & faces East on Drum Dais -> ZERO 16.2..16.6s wave-in-lens fog!)
       const convU = smooth((t - T_STAGE4) / 1.75);
+      const eastAdvance = Math.pow(convU, 1.35);
       const splitDrain = t > 17.60 ? smooth((t - 17.60) / 0.90) : 0;
-      const wallH = lerp(3.15, 3.55, convU) * (1 - splitDrain * 0.42);
+      const wallH = lerp(3.05, 3.55, convU) * (1 - splitDrain * 0.42);
       fronts.push({
-        x: lerp(7.6, 2.20, convU) + splitDrain * 2.55,
+        x: lerp(16.8, 2.35, eastAdvance) + splitDrain * 2.55,
         z: -0.25,
         dirX: -1.0,
         dirZ: 0.0,
@@ -2562,20 +2572,23 @@ export class BaimenSetpiece {
         crestH: wallH,
         tailH: 0.72 * (1 - splitDrain * 0.35),
       });
-      fronts.push({
-        x: lerp(-10.2, -5.6, convU) - splitDrain * 1.4,
-        z: lerp(-8.2, -3.8, convU),
-        dirX: 0.45,
-        dirZ: 0.89,
-        halfWidth: 6.8,
-        tailLen: 10.5,
-        crestH: wallH * 0.78,
-        tailH: 0.58 * (1 - splitDrain * 0.35),
-      });
+      if (t >= 16.55) {
+        const wConv = smooth((t - 16.55) / 1.05);
+        fronts.push({
+          x: lerp(-12.2, -5.8, wConv) - splitDrain * 1.4,
+          z: lerp(-9.0, -4.0, wConv),
+          dirX: 0.45,
+          dirZ: 0.89,
+          halfWidth: 6.8,
+          tailLen: 10.5,
+          crestH: wallH * 0.78 * wConv,
+          tailH: 0.58 * (1 - splitDrain * 0.35) * wConv,
+        });
+      }
       flankStream = t >= 17.60
         ? Math.min(smooth((t - 17.60) / 0.30), t > 19.35 ? 1 - smooth((t - 19.35) / 0.35) : 1.0)
         : 0;
-      bx0 = -14.2; bx1 = 14.2; bz0 = -9.0; bz1 = 6.8;
+      bx0 = -14.2; bx1 = 18.6; bz0 = -9.0; bz1 = 7.4;
     }
 
     let splitOpen = 0;
@@ -2770,7 +2783,7 @@ export class BaimenSetpiece {
       splitX: -2.05,
       splitOpen: wp.splitOpen,
       splitCloseU: wp.splitCloseU,
-      splitHalfW: 2.55,
+      splitHalfW: 2.95,
       opacity: wp.opacity,
       chaseFronts: wp.chaseFronts,
       chaseBounds: wp.chaseBounds,
@@ -3081,11 +3094,20 @@ export class BaimenSetpiece {
     let heroBossDist = 0;
     let footLWorld: [number, number, number] | null = null;
     let footRWorld: [number, number, number] | null = null;
+    let heroHeadTopY: number | null = null;
+    let heroFootMinY: number | null = null;
     if (ha) {
       ha.root.updateMatrixWorld(true);
       const fl = ha.bones.footL, fr = ha.bones.footR;
+      const hb = ha.bones.hat ?? ha.bones.head;
+      if (hb) {
+        const hp = new THREE.Vector3();
+        hb.getWorldPosition(hp);
+        heroHeadTopY = +(hp.y + (ha.bones.hat ? 0.22 : 0.28)).toFixed(3);
+      }
       if (fl) { const p = new THREE.Vector3(); fl.getWorldPosition(p); footLWorld = [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)]; }
       if (fr) { const p = new THREE.Vector3(); fr.getWorldPosition(p); footRWorld = [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)]; }
+      if (footLWorld && footRWorld) heroFootMinY = +Math.min(footLWorld[1], footRWorld[1]).toFixed(3);
     }
     if (ha && ba) {
       ba.root.updateMatrixWorld(true);
@@ -3108,6 +3130,8 @@ export class BaimenSetpiece {
       heroDist: +this.lastHeroSample.dist.toFixed(2),
       footLWorld,
       footRWorld,
+      heroHeadTopY,
+      heroFootMinY,
       hazards: CHASE_HAZARDS,
       exteriorFloodY: ext ? +ext.position.y.toFixed(2) : null,
       heroScreenPct: heroBox?.pct ?? 0,
