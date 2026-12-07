@@ -145,20 +145,22 @@ void main() {
   float airWisp = 0.92 + 0.08 * vnoise2(vec2(az * 3.6 - uTime * 0.02, y * 5.0));
   col += vec3(0.26, 0.072, 0.006) * domeAz * domeEl * airWisp * fPulse;
 
-  // Pit-bottom overhead burning sky & rolling ember-lit smoke canopy visible through the pit opening (only when uPitMouthGlow > 0!)
+  // Pit-bottom overhead burning sky & rolling ember-lit pyrocumulus smoke canopy visible through the pit opening (only when uPitMouthGlow > 0!)
   if (uPitMouthGlow > 0.01) {
-    float overheadBand = smoothstep(0.22, 0.56, y) * (1.0 - smoothstep(0.84, 0.99, y));
-    vec2 sUv = vec2(az * 2.2 - uTime * 0.045, y * 5.4 - uTime * 0.06);
+    float overheadBand = smoothstep(0.18, 0.42, y) * (1.0 - smoothstep(0.88, 0.995, y));
+    vec2 sUv = vec2(az * 2.4 - uTime * 0.045, y * 5.2 - uTime * 0.065);
     float s0 = vnoise2(sUv);
-    float s1 = vnoise2(sUv * 2.3 + vec2(4.7, -2.9));
-    float s2 = vnoise2(sUv * 4.8 + vec2(-3.1, 6.4));
-    float billows = clamp(s0 * 0.52 + s1 * 0.32 + s2 * 0.16, 0.0, 1.0);
-    float smokeRidge = smoothstep(0.28, 0.82, billows);
-    float fireBreak = smoothstep(0.18, 0.65, 1.0 - billows);
-    vec3 skyFire = mix(vec3(0.28, 0.065, 0.010), vec3(0.82, 0.28, 0.032), fireBreak);
-    vec3 smokeDark = vec3(0.05, 0.028, 0.026);
-    vec3 overheadCol = mix(skyFire, smokeDark, smokeRidge * 0.62) + vec3(0.35, 0.10, 0.012) * (1.0 - smokeRidge) * fPulse;
-    col = mix(col, overheadCol, overheadBand * uPitMouthGlow * 0.92);
+    float s1 = vnoise2(sUv * 2.25 + vec2(4.7, -2.9));
+    float s2 = vnoise2(sUv * 4.65 + vec2(-3.1, 6.4));
+    float billows = clamp(s0 * 0.50 + s1 * 0.34 + s2 * 0.16, 0.0, 1.0);
+    float smokeRidge = smoothstep(0.32, 0.80, billows);
+    float fireBreak = smoothstep(0.14, 0.62, 1.0 - billows);
+    // Rich fiery orange sky peeking between volumetric smoke billows (darker near zenith rim, blazing orange along fire breaks!)
+    vec3 skyFire = mix(vec3(0.34, 0.085, 0.014), vec3(0.92, 0.34, 0.042), fireBreak);
+    vec3 smokeDark = vec3(0.045, 0.024, 0.022);
+    vec3 smokeRim = vec3(0.36, 0.11, 0.018) * smoothstep(0.25, 0.55, billows) * (1.0 - smoothstep(0.55, 0.85, billows));
+    vec3 overheadCol = mix(skyFire, smokeDark, smokeRidge * 0.66) + smokeRim * fPulse;
+    col = mix(col, overheadCol, overheadBand * uPitMouthGlow * 0.94);
   }
 
   // Sparse natural pinpoint stars ONLY in the upper indigo sky gaps (zero blocks!)

@@ -425,7 +425,9 @@ function addCraneGantry(B: CellBx, xL: number, xR: number, z: number, yFloor: nu
   }
 }
 
-/** Upgraded Crusted Molten Copper Lake (WebGL1): chunky dark cooled slag plates floating on glowing molten orange-gold fissures + 3D raised crust slabs & impact wave rings! */
+/** Upgraded 3D Viscous Molten Copper Lake (WebGL1): real subdivided 3D heaving surface with slow viscous swells,
+ *  physical outward-rolling 3D radial impact waves (platform splashdown + giant colossus head crash!),
+ *  dark cooled floating slag crust plates with bright incandescent fissures + 68 chunky 3D floating slag rafts! */
 function buildMoltenLake(): {
   mesh: THREE.Mesh;
   mat: THREE.ShaderMaterial;
@@ -439,31 +441,65 @@ function buildMoltenLake(): {
       uSurge: { value: 0.35 },
       uWaveR: { value: -5.0 },
       uWaveAmp: { value: 0.0 },
+      uHeadWaveR: { value: -5.0 },
+      uHeadWaveAmp: { value: 0.0 },
       uCenterZ: { value: P2_MINT_OFFSET_Z },
     },
     vertexShader: `
+      uniform float uTime;
+      uniform float uSurge;
+      uniform float uWaveR;
+      uniform float uWaveAmp;
+      uniform float uHeadWaveR;
+      uniform float uHeadWaveAmp;
+      uniform float uCenterZ;
       varying vec2 vWorldXZ;
+      varying float vLift;
+      varying float vWaveCrest;
+
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
+        vec2 rel = wp.xz - vec2(0.0, uCenterZ);
+
+        // Slow, heavy, viscous molten copper swells (low-frequency boiling domes — NOT fast water ripples!)
+        float sw1 = sin(rel.x * 0.24 + uTime * 0.52) * cos(rel.y * 0.22 - uTime * 0.38);
+        float sw2 = sin((rel.x - rel.y) * 0.17 - uTime * 0.31) * 0.65;
+        float swell = (sw1 + sw2) * (0.14 + uSurge * 0.14);
+
+        // 3D outward-rolling radial molten wave crest on platform splashdown (12.0..13.2s)
+        float rad = length(rel);
+        float w1 = exp(-pow((rad - uWaveR) / 2.1, 2.0)) * uWaveAmp;
+        // 3D outward-rolling radial molten wave crest on giant colossus head impact (12.8..14.0s, at x=0.65, z=Z-13.4)
+        float hRad = length(rel - vec2(0.65, -13.4));
+        float w2 = exp(-pow((hRad - uHeadWaveR) / 2.2, 2.0)) * uHeadWaveAmp;
+
+        float crest = clamp(w1 + w2 * 1.15, 0.0, 1.5);
+        float dy = swell + w1 * 1.05 + w2 * 1.35;
+        wp.y += dy;
+
         vWorldXZ = wp.xz;
+        vLift = clamp(dy * 0.55 + 0.30, 0.0, 1.2);
+        vWaveCrest = clamp(crest, 0.0, 1.0);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
     fragmentShader: `
-      precision mediump float;
+      precision highp float;
       uniform float uTime;
       uniform float uSurge;
       uniform float uWaveR;
       uniform float uWaveAmp;
       uniform float uCenterZ;
       varying vec2 vWorldXZ;
+      varying float vLift;
+      varying float vWaveCrest;
 
       float h21(vec2 p) {
         p = fract(p * vec2(127.1, 311.7));
         p += dot(p, p + 34.5);
         return fract(p.x * p.y);
       }
-      // Cellular distance to nearest crust plate edge -> chunky dark floating slag plates with bright cracks between them!
+      // Cellular distance to nearest crust plate edge -> heavy dark cooled floating slag plates with bright molten fissures!
       vec2 crustCell(vec2 p) {
         vec2 i = floor(p);
         vec2 f = fract(p);
@@ -473,9 +509,8 @@ function buildMoltenLake(): {
           for (int x = -1; x <= 1; x++) {
             vec2 g = vec2(float(x), float(y));
             vec2 o = vec2(h21(i + g), h21(i + g + vec2(17.3, 9.2)));
-            vec2 r = g + 0.15 + 0.70 * o - f;
-            // Chebyshev-blended distance for blocky polygonal crust plates
-            float d = mix(length(r), max(abs(r.x), abs(r.y)), 0.45);
+            vec2 r = g + 0.14 + 0.72 * o - f;
+            float d = mix(length(r), max(abs(r.x), abs(r.y)), 0.48);
             if (d < d1) { d2 = d1; d1 = d; }
             else if (d < d2) { d2 = d; }
           }
@@ -484,30 +519,26 @@ function buildMoltenLake(): {
       }
 
       void main() {
-        // Stepped 0.24m craft grid so fissures harmonize with voxel architecture
-        vec2 p = floor(vWorldXZ / 0.24) * 0.24;
-        vec2 drift = vec2(uTime * 0.18, -uTime * 0.11);
-        vec2 cA = crustCell(p * 0.26 + drift * 0.26);
-        vec2 cB = crustCell(p * 0.52 - drift * 0.19 + vec2(3.7, 1.9));
+        // Stepped 0.22m craft grid so crust plates & seams harmonize with voxel architecture (very slow viscous drift!)
+        vec2 p = floor(vWorldXZ / 0.22) * 0.22;
+        vec2 drift = vec2(uTime * 0.055, -uTime * 0.038);
+        vec2 cA = crustCell(p * 0.24 + drift * 0.24);
+        vec2 cB = crustCell(p * 0.48 - drift * 0.14 + vec2(3.7, 1.9));
 
-        // Crack intensity: bright between dark crust slabs (small edge distance cA.y)
-        float crackWidth = 0.11 + uSurge * 0.08;
-        float crackA = 1.0 - smoothstep(0.01, crackWidth, cA.y);
-        float crackB = (1.0 - smoothstep(0.01, 0.09, cB.y)) * 0.55;
+        // Thick floating dark slag plates (~68% dark crust) torn open along fissures & stretched wave crests!
+        float crackWidth = 0.095 + uSurge * 0.055 + vWaveCrest * 0.16;
+        float crackA = 1.0 - smoothstep(0.012, crackWidth, cA.y);
+        float crackB = (1.0 - smoothstep(0.010, 0.075 + vWaveCrest * 0.08, cB.y)) * 0.50;
 
-        // Radial impact wave brightening when platform slams into molten lake!
-        float rad = length(vWorldXZ - vec2(0.0, uCenterZ));
-        float waveBand = exp(-pow((rad - uWaveR) / 2.2, 2.0)) * uWaveAmp;
+        float heat = clamp(max(crackA, crackB) * (0.82 + uSurge * 0.22 + vLift * 0.16) + vWaveCrest * 0.85, 0.0, 1.0);
+        // Dark cooled basalt-charcoal slag crust -> ember crust rim -> viscous orange-red copper -> hot gold core
+        vec3 crustDark  = vec3(0.075, 0.044, 0.040);
+        vec3 crustRim   = vec3(0.24, 0.095, 0.042);
+        vec3 moltenMid  = vec3(0.86, 0.25, 0.025);
+        vec3 moltenHot  = vec3(1.00, 0.54, 0.065);
+        vec3 moltenCore = vec3(1.00, 0.84, 0.24);
 
-        float heat = clamp(max(crackA, crackB) * (0.85 + uSurge * 0.25) + waveBand * 0.95, 0.0, 1.0);
-        // Dark cooled basalt/charcoal floating crust slabs (~62% dark plates, ~38% glowing orange-gold seams!)
-        vec3 crustDark = vec3(0.09, 0.055, 0.048);
-        vec3 crustRim  = vec3(0.26, 0.11, 0.055);
-        vec3 moltenMid = vec3(0.88, 0.28, 0.03);
-        vec3 moltenHot = vec3(1.00, 0.58, 0.08);
-        vec3 moltenCore = vec3(1.00, 0.86, 0.28);
-
-        vec3 col = mix(crustDark, crustRim, smoothstep(0.08, 0.30, heat));
+        vec3 col = mix(crustDark, crustRim, smoothstep(0.09, 0.30, heat));
         col = mix(col, moltenMid, smoothstep(0.28, 0.54, heat));
         col = mix(col, moltenHot, smoothstep(0.52, 0.78, heat));
         col = mix(col, moltenCore, smoothstep(0.78, 0.98, heat));
@@ -518,53 +549,63 @@ function buildMoltenLake(): {
     toneMapped: true,
   });
 
-  const geo = new THREE.PlaneGeometry(240, 260, 1, 1);
+  // Subdivided 60x60 viscous copper surface centered directly under the Furnace Pit & Phase-2 Crucible!
+  const geo = new THREE.PlaneGeometry(76, 76, 60, 60);
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, LAKE_BASE_Y, 92);
+  mesh.position.set(0, LAKE_BASE_Y, P2_MINT_OFFSET_Z);
   mesh.name = 'mintM2MoltenLake';
   mesh.frustumCulled = false;
 
-  // 3D raised floating dark slag crust slabs sitting on the lake surface (gives genuine 3D thickness from low angles!)
+  // 68 chunky 3D raised floating dark slag crust slabs sitting on the molten lake (gives real 3D thickness from EVERY camera angle!)
   const crustBuilder = createBoxBatch();
   const Z = P2_MINT_OFFSET_Z;
-  for (let i = 0; i < 42; i++) {
-    const ang = (i / 42) * Math.PI * 2 + (i % 3) * 0.14;
-    const rad = 6.5 + (i % 5) * 3.1 + ((i * 7) % 3) * 0.8;
+  for (let i = 0; i < 68; i++) {
+    const ang = (i / 68) * Math.PI * 2 + (i % 5) * 0.11;
+    const rad = i < 44
+      ? (5.2 + (i % 6) * 2.4 + ((i * 7) % 3) * 0.6)
+      : (16.2 + (i % 4) * 1.15); // outer pit moat crust rafts!
     const cx = Math.cos(ang) * rad;
     const cz = Z + Math.sin(ang) * rad;
-    const hw = 0.85 + (i % 4) * 0.42;
-    const hd = 0.75 + ((i * 3) % 4) * 0.38;
-    const h = 0.22 + (i % 3) * 0.10;
-    crustBuilder.box(cx - hw, -0.05, cz - hd, cx + hw, h * 0.45, cz + hd, 0x5c2208);
-    crustBuilder.box(cx - hw + 0.14, h * 0.45, cz - hd + 0.14, cx + hw - 0.14, h, cz + hd - 0.14, (i & 1) ? 0x1c1210 : 0x261814);
+    const hw = 0.78 + (i % 4) * 0.44;
+    const hd = 0.70 + ((i * 3) % 4) * 0.40;
+    const h = 0.24 + (i % 3) * 0.12;
+    crustBuilder.box(cx - hw, -0.06, cz - hd, cx + hw, h * 0.42, cz + hd, 0x5c2008);
+    crustBuilder.box(cx - hw + 0.14, h * 0.42, cz - hd + 0.14, cx + hw - 0.14, h * 0.85, cz + hd - 0.14, (i & 1) ? 0x1a100e : 0x241612);
+    crustBuilder.box(cx - hw * 0.52, h * 0.85, cz - hd * 0.52, cx + hw * 0.52, h * 1.12, cz + hd * 0.52, 0x140d0c);
   }
   const crustGroup = new THREE.Group();
   crustGroup.name = 'mintMoltenCrustSlabs';
   crustGroup.position.set(0, LAKE_BASE_Y, 0);
   crustGroup.add(crustBuilder.buildMatte());
 
-  // 3D expanding wave crest ring (for platform splashdown & giant colossus head crash!)
-  // Open on the South side (sin(a) > 0.40) for impactWave so it NEVER passes between the low South camera and the warriors!
+  // Thick 3D rolling molten wave crest ring (dark floating slag chunks riding on a blazing viscous molten ridge!)
   const makeWaveRing = (name: string, rBase: number, openSouth: boolean) => {
-    const wb = createBoxBatch();
-    const segs = 28;
+    const wGlow = createBoxBatch();
+    const wCrust = createBoxBatch();
+    const segs = 32;
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2;
       if (openSouth && Math.sin(a) > 0.35) continue;
       const rx = Math.cos(a) * rBase;
       const rz = Math.sin(a) * rBase;
-      const h = 0.55 + ((i * 5) % 4) * 0.22;
-      wb.box(rx - 0.48, 0, rz - 0.48, rx + 0.48, h * 0.65, rz + 0.48, 0xe8580e);
-      wb.box(rx - 0.32, h * 0.65, rz - 0.32, rx + 0.32, h, rz + 0.32, 0xffbe30);
+      const h = 0.65 + ((i * 5) % 4) * 0.26;
+      wGlow.box(rx - 0.58, 0, rz - 0.58, rx + 0.58, h * 0.68, rz + 0.58, 0xe4520c);
+      wGlow.box(rx - 0.38, h * 0.68, rz - 0.38, rx + 0.38, h * 0.94, rz + 0.38, 0xffbe30);
+      if ((i % 2) === 0) {
+        wCrust.box(rx - 0.44, h * 0.80, rz - 0.44, rx + 0.44, h * 1.08, rz + 0.44, 0x221410);
+      }
     }
-    const m = wb.buildEmissive();
-    m.name = name;
-    m.visible = false;
-    return m;
+    const gm = wGlow.buildEmissive();
+    (gm.material as THREE.MeshBasicMaterial).toneMapped = true;
+    const cm = wCrust.buildMatte();
+    gm.add(cm);
+    gm.name = name;
+    gm.visible = false;
+    return gm;
   };
-  const impactWaveMesh = makeWaveRing('mintPlatformImpactWave', 7.2, true);
-  const headSplashMesh = makeWaveRing('mintHeadSplashWave', 2.9, false);
+  const impactWaveMesh = makeWaveRing('mintPlatformImpactWave', 7.4, true);
+  const headSplashMesh = makeWaveRing('mintHeadSplashWave', 3.1, false);
 
   return { mesh, mat, crustGroup, impactWaveMesh, headSplashMesh };
 }
@@ -715,12 +756,12 @@ function buildFurnacePitShaft(): { pitShaft: THREE.Group; pitShaftSouth: THREE.G
     return lerpHex(0x4e1e0e, 0x1e1312, (hN - 0.55) / 0.45);
   };
 
-  // 1) Coursed brick pit walls: North rim dips to 22.0m (breached pit mouth opening where giant colossus collapsed), NW/NE step to 29.5m, W/E/S rise to 36.5m!
+  // 1) Coursed brick pit walls: North breached rim dips to 16.5m (opens clear overhead pit mouth sky & fire-smoke at pit bottom!), NW/NE step to 26.0m, W/E/S rise to 36.5m!
   const brickBandH = 2.2;
   for (let s = 0; s < sides; s++) {
     const ang = (s / sides) * Math.PI * 2;
     const nx = Math.sin(ang), nz = Math.cos(ang);
-    const maxY = s === 4 ? 22.0 : (s === 3 || s === 5) ? 29.5 : 36.5;
+    const maxY = s === 4 ? 16.5 : (s === 3 || s === 5) ? 26.0 : 36.5;
 
     // Blazing molten waterline base rim along lake contact (y = -1.8..+0.4m)
     gBatch(s, 0).boxRotY(nx * (wallR - 0.20), -0.85, Z + nz * (wallR - 0.20), segHalfW, 0.95, 0.35, ang, 0xe8580e);
@@ -771,8 +812,8 @@ function buildFurnacePitShaft(): { pitShaft: THREE.Group; pitShaftSouth: THREE.G
     const hy = hoopYs[hi];
     const rimHex = underlitRimColor(hy);
     for (let s = 0; s < sides; s++) {
-      if (s === 4 && hy > 21.5) continue;
-      if ((s === 3 || s === 5) && hy > 29.6) continue;
+      if (s === 4 && hy > 16.0) continue;
+      if ((s === 3 || s === 5) && hy > 25.8) continue;
       const ang = (s / sides) * Math.PI * 2;
       const nx = Math.sin(ang), nz = Math.cos(ang);
       const hoopR = wallR - 1.15;
@@ -817,8 +858,8 @@ function buildFurnacePitShaft(): { pitShaft: THREE.Group; pitShaftSouth: THREE.G
     const my = PIT_MOUTH_YS[ti];
     for (let k = 0; k < 4; k++) {
       const s = (k * 2 + (ti & 1)) % sides;
-      if (s === 4 && my > 19.5) continue;
-      if ((s === 3 || s === 5) && my > 27.5) continue;
+      if (s === 4 && my > 15.0) continue;
+      if ((s === 3 || s === 5) && my > 24.0) continue;
       const ang = (s / sides) * Math.PI * 2;
       const nx = Math.sin(ang), nz = Math.cos(ang);
       const mr = wallR - 0.55;
@@ -1036,8 +1077,8 @@ function buildGiantColossusTorsoAndHead(): { torso: THREE.Group; head: THREE.Gro
   const tb = createBoxBatch();
   const tg = createBoxBatch();
 
-  // Lower sunken waist/chest emerging from North pit rim (extends down to local y = -11.5m so it anchors solidly on the 22m North rim!)
-  tb.box(-4.8, -11.5, -2.6, 4.8, 3.0, 2.6, BZ.dark);
+  // Lower sunken waist/chest emerging from North pit rim (extends down to local y = -16.5m so it anchors solidly on the 16.5m North rim!)
+  tb.box(-4.8, -16.5, -2.6, 4.8, 3.0, 2.6, BZ.dark);
   tb.box(-5.6,  2.8, -2.8, 5.6, 7.6, 2.8, BZ.body);
   // Broad bronze pauldrons (East & West giant shoulders spanning 13.6m wide!)
   tb.box(-6.8, 4.2, -3.0, -3.8, 8.8, 3.0, BZ.dark);

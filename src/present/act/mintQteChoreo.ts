@@ -202,8 +202,9 @@ const MINT_CLASH_LOCK_TRACK: CineTrack = {
   ],
 };
 
-// Iconic Freeze Frame 3/4 Standoff Guard inside the Annular Molten Crucible
+// Iconic Freeze Frame 3/4 Standoff Guard inside the Annular Molten Crucible (with kinematic wave stagger!)
 const MINT_STANDOFF_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.02, head: -0.015, armL: 0.03, armR: 0.035, foreL: 0.05, foreR: 0.06 },
   keys: [
     {
       t: 0.0,
@@ -232,8 +233,9 @@ const MINT_STANDOFF_TRACK: CineTrack = {
   ],
 };
 
-// Yan Hu Boss CineActing Tracks (giant yue weapon bone keeps -Y blade strictly leading forward!)
+// Yan Hu Boss CineActing Tracks (giant yue weapon bone keeps -Y blade strictly leading forward! With kinematic wave stagger!)
 const YANHU_SMASH_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.025, head: 0.015, armL: 0.04, armR: 0.045, foreL: 0.065, foreR: 0.075 },
   keys: [
     {
       t: 0.0,
@@ -310,6 +312,7 @@ const YANHU_PURSUIT_TRACK: CineTrack = {
 };
 
 const YANHU_CLASH_PRESS_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.02, head: 0.012, armL: 0.032, armR: 0.036, foreL: 0.05, foreR: 0.055 },
   keys: [
     {
       t: 0.0, // Pressing massive halberd down onto Liu Bai!
@@ -352,8 +355,9 @@ const YANHU_STANDOFF_TRACK: CineTrack = {
   ],
 };
 
-// Expressive Act 1 Close-Quarters Wuxia Duck-Weave under Yan Hu's sweeping war halberd (snaps low early so peak weave holds cleanly through Beat 1)!
+// Expressive Act 1 Close-Quarters Wuxia Duck-Weave under Yan Hu's sweeping war halberd (kinematic wave stagger + anticipation!)
 const MINT_DUEL_DUCK_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.02, head: -0.016, armL: 0.032, armR: 0.036, foreL: 0.05, foreR: 0.055 },
   keys: [
     {
       t: 0.0,
@@ -406,8 +410,9 @@ const MINT_DUEL_DUCK_TRACK: CineTrack = {
   ],
 };
 
-// Expressive Act 1 Heavy Two-Handed Katana Parry (holds deep overhead steel guard across Beat 2!) -> Explosive Counter-Slash (Beat 3)!
+// Expressive Act 1 Heavy Two-Handed Katana Parry (kinematic wave stagger) -> Explosive Counter-Slash!
 const MINT_DUEL_PARRY_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.022, head: -0.014, armL: 0.034, armR: 0.038, foreL: 0.055, foreR: 0.06 },
   keys: [
     {
       t: 0.0, // Deep braced overhead steel block hoisting katana HIGH crosswise to catch Yan Hu's war halberd!
@@ -624,6 +629,7 @@ const YANHU_DECK_ANCHOR_TRACK: CineTrack = {
 
 // Yan Hu empty-handed rising from one knee in the 14.5..15.5s freeze frame (5m away from Liu Bai!)
 const YANHU_KNEEL_DISARMED_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.025, head: 0.015, armL: 0.04, armR: 0.045, foreL: 0.06, foreR: 0.065 },
   keys: [
     {
       t: 0.0,

@@ -811,17 +811,19 @@ export class MintSetpiece {
       const h = sc.gradeHeat;
       const fl = sc.gradeFlash;
       const hd = sc.gradeHold;
+      // Plunge & pit bottom: darken top hemisphere toward furnace soot-black while intensifying warm orange bottom bounce!
+      const pitDepth = this.shiftActive ? clamp01((this.shiftT - T_PLUNGE_START) / 3.0) : (this.shifted ? 0.85 : 0.0);
       this.hemiLight.color.setRGB(
-        0.34 - h * 0.14 - hd * 0.05 + fl * 0.10,
-        0.44 - h * 0.16 - hd * 0.05 + fl * 0.09,
-        0.60 - h * 0.14 - hd * 0.04 + fl * 0.06,
+        Math.max(0.08, 0.36 - h * 0.14 - pitDepth * 0.14 - hd * 0.04 + fl * 0.08),
+        Math.max(0.10, 0.46 - h * 0.18 - pitDepth * 0.18 - hd * 0.04 + fl * 0.07),
+        Math.max(0.14, 0.64 - h * 0.18 - pitDepth * 0.26 - hd * 0.04 + fl * 0.05),
       );
       this.hemiLight.groundColor.setRGB(
-        0.38 + h * 0.58 + fl * 0.16,
-        0.18 + h * 0.22 + fl * 0.14,
-        0.09 - h * 0.06 + fl * 0.08,
+        0.34 + h * 0.56 + pitDepth * 0.22 + fl * 0.16,
+        0.16 + h * 0.20 + pitDepth * 0.10 + fl * 0.12,
+        0.08 - h * 0.05 + fl * 0.06,
       );
-      this.hemiLight.intensity = this.hemiOrigI * (0.94 + h * 0.20 + fl * 0.14);
+      this.hemiLight.intensity = this.hemiOrigI * (0.96 + h * 0.18 + pitDepth * 0.12 + fl * 0.12);
     }
     this.cutLight.intensity = 3.8 + sc.copperGlow * 2.0 + sc.gradeFlash * 1.4;
   }
@@ -834,6 +836,7 @@ export class MintSetpiece {
       this.chaseWorld.crucibleLight.intensity = 0;
     }
     this.mintSky.worldOffset.set(0, 0, 0);
+    this.mintSky.cfg.pitMouthGlow = 0.0;
     this.torsoGroup.visible = true;
     this.palmGroup.visible = true;
     this.headGroup.visible = true;
@@ -924,38 +927,41 @@ export class MintSetpiece {
     cw.zone4Crucible.visible = t >= T_PLUNGE_START;
     cw.northDistantCity.visible = false;
 
-    // 5) Molten Copper Lake elevation surge & 3D crust slabs + expanding wave rings!
-    const surgeRise = t >= 11.4 && t < 13.2
-      ? Math.sin(clamp01((t - 11.4) / 1.8) * Math.PI) * 0.75
+    // 5) Molten Copper Lake elevation surge & 3D crust slabs + physical 3D radial wave crests!
+    const surgeRise = t >= 11.4 && t < 13.4
+      ? Math.sin(clamp01((t - 11.4) / 2.0) * Math.PI) * 0.85
       : 0;
     const lakeY = LAKE_BASE_Y + surgeRise;
-    cw.moltenLakeMesh.position.set(0, lakeY, 92);
-    cw.moltenCrustGroup.position.set(0, lakeY, 0);
+    cw.moltenLakeMesh.position.set(0, lakeY, Z);
+    cw.moltenCrustGroup.position.set(0, lakeY + Math.sin(t * 0.9) * 0.06, 0);
     cw.moltenLakeMat.uniforms.uCenterZ.value = Z;
 
-    // Expanding platform-impact molten wave ring (12.00..13.10s, open on South side so ZERO camera occlusion!)
-    if (t >= T_IMPACT_START && t < 13.10) {
-      const wu = clamp01((t - T_IMPACT_START) / 1.10);
+    // Expanding platform-impact molten wave ring + 3D vertex wave crest (12.00..13.20s, open on South side so ZERO camera occlusion!)
+    if (t >= T_IMPACT_START && t < 13.20) {
+      const wu = clamp01((t - T_IMPACT_START) / 1.20);
       cw.impactWaveMesh.visible = true;
-      cw.impactWaveMesh.position.set(0, lakeY + 0.12 + Math.sin(wu * Math.PI) * 0.55, Z);
-      const scXZ = 1.0 + wu * 1.45;
-      cw.impactWaveMesh.scale.set(scXZ, Math.max(0.05, 0.95 * (1 - wu * 0.85)), scXZ);
-      cw.moltenLakeMat.uniforms.uWaveR.value = 7.2 * scXZ;
-      cw.moltenLakeMat.uniforms.uWaveAmp.value = (1 - wu) * 1.0;
+      cw.impactWaveMesh.position.set(0, lakeY + 0.10 + Math.sin(wu * Math.PI) * 0.65, Z);
+      const scXZ = 1.0 + wu * 1.50;
+      cw.impactWaveMesh.scale.set(scXZ, Math.max(0.05, 1.05 * (1 - wu * 0.85)), scXZ);
+      cw.moltenLakeMat.uniforms.uWaveR.value = 6.8 * scXZ;
+      cw.moltenLakeMat.uniforms.uWaveAmp.value = (1 - wu) * 1.15;
     } else {
       cw.impactWaveMesh.visible = false;
       cw.moltenLakeMat.uniforms.uWaveAmp.value = 0;
     }
 
-    // Compact colossus-head splash wave ring (12.80..13.70s, frames the sunken head without obscuring it!)
-    if (t >= 12.80 && t < 13.70) {
-      const su = clamp01((t - 12.80) / 0.90);
+    // Colossus-head splashdown 3D radial wave crest + ring (12.80..13.95s, frames the sunken head!)
+    if (t >= 12.80 && t < 13.95) {
+      const su = clamp01((t - 12.80) / 1.15);
       cw.headSplashMesh.visible = true;
-      cw.headSplashMesh.position.set(0.65, lakeY + 0.15 + Math.sin(su * Math.PI) * 0.95, Z - 13.2);
-      const sc = 0.75 + su * 1.20;
-      cw.headSplashMesh.scale.set(sc, Math.max(0.05, 1.15 * (1 - su * 0.85)), sc);
+      cw.headSplashMesh.position.set(0.65, lakeY + 0.14 + Math.sin(su * Math.PI) * 1.05, Z - 13.4);
+      const sc = 0.78 + su * 1.45;
+      cw.headSplashMesh.scale.set(sc, Math.max(0.05, 1.20 * (1 - su * 0.85)), sc);
+      cw.moltenLakeMat.uniforms.uHeadWaveR.value = 2.8 + su * 8.5;
+      cw.moltenLakeMat.uniforms.uHeadWaveAmp.value = (1 - su) * 1.25;
     } else {
       cw.headSplashMesh.visible = false;
+      cw.moltenLakeMat.uniforms.uHeadWaveAmp.value = 0;
     }
 
     // 6) Flung War Halberd prop (14.10..15.55s: spins through air & embeds obliquely into stone anvil behind kneeling Yan Hu!)
@@ -1030,16 +1036,18 @@ export class MintSetpiece {
     cw.thrownHalberd.visible = false;
     cw.impactWaveMesh.visible = false;
     cw.headSplashMesh.visible = false;
-    cw.moltenLakeMesh.position.set(0, LAKE_BASE_Y, 92);
+    cw.moltenLakeMesh.position.set(0, LAKE_BASE_Y, P2_MINT_OFFSET_Z);
     cw.moltenCrustGroup.position.set(0, LAKE_BASE_Y, 0);
     cw.moltenLakeMat.uniforms.uCenterZ.value = 0;
     cw.moltenLakeMat.uniforms.uWaveAmp.value = 0;
+    cw.moltenLakeMat.uniforms.uHeadWaveAmp.value = 0;
     cw.zone4Crucible.visible = true;
     cw.northDistantCity.visible = false;
     cw.crucibleLight.position.set(0, 4.2, P2_MINT_OFFSET_Z);
     cw.crucibleLight.intensity = 4.4;
 
     this.mintSky.worldOffset.set(0, 0, 0);
+    this.mintSky.cfg.pitMouthGlow = 1.0;
     followShadow(0, 0);
     lightFocus.set(0, 0, 0);
     setMintVistaCollapse(1.0);
@@ -1686,10 +1694,16 @@ export class MintSetpiece {
         if (t >= ev.tWarn && t <= ev.tHit + 0.35) {
           hasHazards = true;
           const f = clamp01((t - ev.tWarn) / (ev.tHit - ev.tWarn));
-          // Starts at +5.2m (strictly below the +6.6m Act-2 camera -> NEVER blocks lens!)
-          const sy = lerp(PLAT_START_Y + 5.2, PLAT_START_Y + 0.40, f * f);
-          this.chaseHazardBatch.pushTilted(ev.lx, sy, Z + ev.lz, 0.52, 0.40, 0.52, f * 2.4, f * 1.5, 0.2, 0x3a1c12, 0xff8c18, 0x1e0e08);
-          this.chaseHazardBatch.pushTilted(ev.lx + 0.28, sy + 0.24, Z + ev.lz - 0.20, 0.26, 0.22, 0.28, -f * 3.0, f * 2.1, 0.4, 0x562210, 0xffd248, 0x2a1008);
+          // Heavy viscous dark-crust molten copper glob (dark cooled slag shell + glowing molten underside seam + trailing heavy droplet!)
+          const sy = lerp(PLAT_START_Y + 5.2, PLAT_START_Y + 0.36, f * f);
+          // Dark cooled crust shell wrapping molten core
+          this.chaseHazardBatch.pushTilted(ev.lx, sy + 0.08, Z + ev.lz, 0.44, 0.28, 0.44, f * 1.4, f * 0.9, 0.15, 0x241410, 0x1a0f0c, 0x7c2a0c);
+          // Bright viscous molten copper belly bulging beneath the crust
+          this.chaseHazardBatch.pushTilted(ev.lx, sy - 0.14, Z + ev.lz, 0.36, 0.22, 0.36, -f * 1.2, f * 0.7, 0.1, 0xe0520c, 0xffaa28, 0x9c2e0a);
+          // Trailing heavy viscous droplet stretched behind as it falls
+          if (f < 0.92) {
+            this.chaseHazardBatch.pushTilted(ev.lx + 0.18, sy + 0.56, Z + ev.lz - 0.14, 0.20, 0.28, 0.20, f * 2.0, -f * 1.2, 0.2, 0x381910, 0xd84e0c, 0x1c0e0a);
+          }
         }
       }
     }
@@ -1826,12 +1840,14 @@ export class MintSetpiece {
     }
   }
 
+  /** 4-Stage Color Grading Arc (Opening cool night+distant fire -> Free lower copper orange -> Plunge bright below/black above -> Pit bottom molten orange & dark walls + pit-mouth sky). */
   private resolveShiftStage(t: number): { stage: MintDramaStage; progress: number; flash?: number } {
-    if (t < 1.60) return { stage: 'omen', progress: clamp01(t / 1.60) };
-    if (t < T_CLASH_START) return { stage: 'motion', progress: clamp01((t - 1.60) / (T_CLASH_START - 1.60)) };
+    if (t < T_FREE_START) return { stage: 'omen', progress: clamp01(t / T_FREE_START) * 0.55 };
+    if (t < T_PLUNGE_START) return { stage: 'motion', progress: clamp01((t - T_FREE_START) / (T_PLUNGE_START - T_FREE_START)) * 0.62 };
+    if (t < T_IMPACT_START) return { stage: 'motion', progress: 0.62 + clamp01((t - T_PLUNGE_START) / (T_IMPACT_START - T_PLUNGE_START)) * 0.38 };
     if (t < T_FREEZE_START) {
-      const p = clamp01((t - T_CLASH_START) / (T_FREEZE_START - T_CLASH_START));
-      const flash = Math.exp(-Math.pow((t - 14.12) / 0.22, 2)) * 0.65;
+      const p = clamp01((t - T_IMPACT_START) / (T_FREEZE_START - T_IMPACT_START));
+      const flash = Math.exp(-Math.pow((t - 14.12) / 0.20, 2)) * 0.62;
       return { stage: 'catch', progress: p, flash };
     }
     if (t < T_FREEZE_END) return { stage: 'hold', progress: clamp01((t - T_FREEZE_START) / (T_FREEZE_END - T_FREEZE_START)) };
@@ -2184,6 +2200,8 @@ export class MintSetpiece {
     } else {
       if (this.chaseWorld && this.shifted) {
         this.chaseWorld.moltenLakeMat.uniforms.uTime.value += dt;
+        const bob = Math.sin(this.chaseWorld.moltenLakeMat.uniforms.uTime.value * 0.85) * 0.05;
+        this.chaseWorld.moltenCrustGroup.position.set(0, LAKE_BASE_Y + bob, 0);
       }
       this.syncAtmosphereStage(this.shifted ? 'p2' : 'p1', 1.0, dt);
       if (this.demoElementActive) {
