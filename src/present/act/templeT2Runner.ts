@@ -52,7 +52,9 @@ import { fxAfterimage } from '../fx/skillFx';
 import { fxChips, fxFlare, fxRing, fxSmoke, fxSparks } from '../fx/fx';
 import { dustBlocks } from '../kyoto/ninja_fx';
 import { shake, hitstop } from '../engine/clock';
-import { cue } from '../../audio/cues';
+import { cue, bindSetpieceAudioClock, syncSetpieceAudioEpoch } from '../../audio/cues';
+import { audio } from '../../audio/audio';
+import { saySetpieceVoice } from '../../audio/voice';
 import { TUNE } from './tune';
 
 export type TempleBranchChoice = 'left' | 'right';
@@ -882,7 +884,9 @@ export class TempleT2Runner {
   private bossStaggerTimer = 0;
   private tetherAcc = 0;
   private cloudFlashAcc = 0;
+  private audioModAcc = 0;
   private fxMask = 0;
+  private audioMask = 0;
   private activeDarts: Array<{ from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number }> = [];
   private debrisChunks: Array<{ pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Vector3; rotVel: THREE.Vector3; sz: [number, number, number]; c0: number; c1: number; c2: number; life: number }> = [];
   private lastHeroSample: TempleT2RouteSample = evalHeroT2Route(0);
@@ -1439,7 +1443,9 @@ export class TempleT2Runner {
     this.bossStaggerTimer = 0;
     this.tetherAcc = 0;
     this.cloudFlashAcc = 0;
+    this.audioModAcc = 0;
     this.fxMask = 0;
+    this.audioMask = 0;
     this.activeDarts = [];
     this.debrisChunks = [];
     this.heroCtrl.reset();
@@ -1528,7 +1534,9 @@ export class TempleT2Runner {
 
     this.host.setHeroScriptPose(null);
     this.startCineShot();
+    bindSetpieceAudioClock(() => this.shiftT, true);
     this.host.onBossShout?.('cangtian', 1.2);
+    saySetpieceVoice('chulei', 'sp_temple_cangtian', 0.95);
     cue('spThunderNear', 0.92);
     shake(0.28 * TUNE.shake);
   }
@@ -1607,7 +1615,8 @@ export class TempleT2Runner {
     fxRing(tgt, 0xffe068, 3.8, { life: 0.36, width: 0.24, fill: 0.08 });
     fxSparks(tgt, 0xfff0a0, 22, 6.8, { life: 0.38 });
     cue('dartThrow', 0.98);
-    cue('bell', 1.0);
+    cue('bell', 0.85, idx);
+    cue('spBellShatter', 0.96, idx);
     shake(0.28 * TUNE.shake);
   }
 
@@ -1660,6 +1669,7 @@ export class TempleT2Runner {
     if (this.boltTele) this.boltTele.g.visible = false;
     cue('ultSlash', 1.0);
     cue('spBoltSplit', 1.0);
+    cue('spSlashGiant', 0.90);
     shake(0.42 * TUNE.shake);
   }
 
@@ -1685,6 +1695,7 @@ export class TempleT2Runner {
         hdrMul: 1.40,
       });
       this.host.onBossShout?.('huangtian', 1.25);
+      saySetpieceVoice('chulei', 'sp_temple_huangtian', 0.95);
       cue('parry', 1.0);
       cue('ultSlash', 0.95);
       shake(0.44 * TUNE.shake);
@@ -1702,6 +1713,66 @@ export class TempleT2Runner {
       fxSparks(V3(1.2, 0.35, -4.0), 0xffe478, 18, 5.4, { life: 0.36 });
       cue('spArcZap', 0.90);
       shake(0.24 * TUNE.shake);
+    }
+
+    // Re-timed 16s setpiece audio choreography (liftoff rock tear + low rumble -> accelerating wind -> firesea -> cloud entry -> sudden silence on cloud breakout -> calm high wind!)
+    if (this.frozenShiftT == null) {
+      syncSetpieceAudioEpoch(t);
+      // 2.00s: Stone platform jolts & tears free from temple courtyard (rock tear + seismic low-freq rumble + rising wind start)
+      if (t >= T_LIFTOFF && !(this.audioMask & 1)) {
+        this.audioMask |= 1;
+        cue('spRockTear', 1.0);
+        audio.startLoop('rumble', 'ub_sp_rumble_loop_', { gain: 0.22, rate: 0.78, fadeIn: 0.35, followSlow: true });
+        audio.startLoop('wind_rise', 'ub_sp_wind_rise_', { gain: 0.14, rate: 0.80, fadeIn: 0.45, followSlow: true, loop: true });
+      }
+      // 2.65s: Burning wooden hall beam sweeps across platform (stereo pan R->L)
+      if (t >= 2.65 && !(this.audioMask & 2)) {
+        this.audioMask |= 2;
+        cue('spBeamSweep', 0.92, 0.78);
+      }
+      // 4.50s: Distant crackling wildfire sea layer enters during valley height shots
+      if (t >= T_SHOT3_START && !(this.audioMask & 4)) {
+        this.audioMask |= 4;
+        audio.startLoop('firesea', 'ub_sp_firesea_loop_', { gain: 0.12, rate: 1.0, fadeIn: 0.65, followSlow: false });
+      }
+      // 2.20..11.95s: Smoothly intensify rising wind & seismic rumble as ascent speed climbs!
+      if (t >= 2.20 && t < T_CLOUD_EXIT && dt > 0.0005) {
+        this.audioModAcc += dt;
+        if (this.audioModAcc >= 0.12) {
+          this.audioModAcc = 0;
+          const climbU = clamp01((t - 2.20) / (T_CLOUD_EXIT - 2.20));
+          const inCloud = t >= T_CLOUD_ENTER;
+          audio.modLoop('rumble', { gain: 0.22 + 0.44 * climbU + (inCloud ? 0.06 : 0), rate: 0.78 + 0.40 * climbU, ramp: 0.16 });
+          audio.modLoop('wind_rise', { gain: 0.14 + 0.64 * climbU + (inCloud ? 0.08 : 0), rate: 0.80 + 0.36 * climbU, ramp: 0.16 });
+          if (t >= T_SHOT3_START && t < T_CLOUD_ENTER) {
+            const fireFade = 1.0 - clamp01((t - T_SHOT3_START) / (T_CLOUD_ENTER - T_SHOT3_START));
+            audio.modLoop('firesea', { gain: 0.04 + 0.08 * fireFade, ramp: 0.20 });
+          }
+        }
+      }
+      // 8.50s: Punching into 70m thundercloud base
+      if (t >= T_CLOUD_ENTER && !(this.audioMask & 8)) {
+        this.audioMask |= 8;
+        cue('spCloudIn', 0.95);
+        audio.stopLoop('firesea', 0.40);
+      }
+      // 12.00s: Burst above 95m cloud tops -> SUDDEN SILENCE! Cut rumble & roaring wind in 20ms!
+      if (t >= T_CLOUD_EXIT && !(this.audioMask & 16)) {
+        this.audioMask |= 16;
+        cue('spCloudOut', 0.86);
+        audio.stopLoop('rumble', 0.02);
+        audio.stopLoop('wind_rise', 0.02);
+      }
+      // 12.55s: After 0.55s sudden silence hush, gently fade in thin high-altitude moonlit breeze
+      if (t >= 12.55 && !(this.audioMask & 32)) {
+        this.audioMask |= 32;
+        audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.14, rate: 1.0, fadeIn: 1.0, followSlow: false });
+      }
+      // 13.55s: Heavy altar brake / Shi Lei landing slam
+      if (t >= 13.55 && !(this.audioMask & 64)) {
+        this.audioMask |= 64;
+        cue('spBrake', 0.92);
+      }
     }
 
     // 1) Hall-Cleaving Sky-Bolt (t = 1.55s) — splits the real burning double-eave Main Hall (ZERO screenFlash!)
@@ -2208,6 +2279,11 @@ export class TempleT2Runner {
   private finishClean(skipped: boolean) {
     this.qte?.setBranchPrompt(null);
     if (this.qte?.active) this.qte.finish(skipped);
+    audio.stopLoop('rumble', 0.08);
+    audio.stopLoop('wind_rise', 0.08);
+    audio.stopLoop('firesea', 0.25);
+    audio.startLoop('high_wind', 'ub_sp_high_wind_loop_', { gain: 0.12, rate: 1.0, fadeIn: 0.8, followSlow: false });
+    bindSetpieceAudioClock(null);
     this.cineShot.stop();
     CINE_LENS.reset();
     GRADE.flash = 0;

@@ -1053,7 +1053,7 @@ function foeVoice(kind: 'pain' | 'death' | 'cry', who: number, k: number) {
 /** 11-18: the same sound twice within this (s) is played once (default 0.05) */
 const COOLDOWN: Partial<Record<Cue, number>> = {
   flurry: 0.03, count: 0, coin: 0.03, tick: 0, swingLight: 0.04, hitLight: 0.04, hitStab: 0.03, bodyFall: 0.08, dartHit: 0.04, foeSwing: 0.08, foeHeavy: 0.1, arrow: 0.06, dangerOff: 0.48, bloodBurst: 0.08, guardBreak: 0.12,
-  spThunderFar: 0, spThunderMid: 0, spThunderNear: 0, spArcZap: 0, spRockTear: 0, spRumbleLoop: 0, spRoofCrash: 0, spBeamSweep: 0, spWindRise: 0, spCloudIn: 0, spCloudOut: 0, spBrake: 0, spFireseaLoop: 0, spHighWindLoop: 0, spBoltSplit: 0, spSlashGiant: 0, spQteCue: 0, spRockDescend: 0,
+  spThunderFar: 0, spThunderMid: 0, spThunderNear: 0, spArcZap: 0, spRockTear: 0, spRumbleLoop: 0, spRoofCrash: 0, spBeamSweep: 0, spWindRise: 0, spCloudIn: 0, spCloudOut: 0, spBrake: 0, spFireseaLoop: 0, spHighWindLoop: 0, spBoltSplit: 0, spSlashGiant: 0, spQteCue: 0, spRockDescend: 0, spBellShatter: 0,
 };
 const lastCue: Partial<Record<Cue, number>> = {};
 // The first blade arrives before the mixer is ready. Its two samples live in
@@ -1239,6 +1239,7 @@ const H: Partial<Record<Cue, (k: number, x?: number) => void>> = {
   spSlashGiant: k => { audio.playSetpiece('ub_sp_slash_giant_', { gain: 0.96 * k, jitter: 0.01 }); },
   spQteCue: k => { audio.playSetpiece('ub_sp_qte_cue_', { gain: 0.72 * k, jitter: 0.02 }); },
   spRockDescend: k => { audio.playSetpiece('ub_sp_rock_descend_', { gain: 0.88 * k, jitter: 0.01 }); },
+  spBellShatter: (k, x) => { audio.playSetpiece('ub_sp_bell_shatter_', { gain: 0.88 * k, rate: 0.94 + ((x ?? 0) % 3) * 0.08, jitter: 0.02 }); },
 };
 setCueHandler((name, k, x) => {
   const now = performance.now() / 1000, cd = COOLDOWN[name] ?? 0.05;
