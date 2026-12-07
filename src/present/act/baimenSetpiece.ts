@@ -693,15 +693,31 @@ function evalBossRoute(t: number): RouteSample {
   if (t < 1.35) {
     return { x: 13.8, y: 2.0, z: -16.4, yaw: 0.25, speed: 0, dist: 0, curv: 0, airborne: false, stage: 1 };
   }
-  if (t < T_STAGE2) {
-    const u = smooth((t - 1.35) / (T_STAGE2 - 1.35));
+  if (t < 3.85) {
+    // Sweeps South along the East outer rampart battlement (x >= 14.8 -> strictly >= 5.8m clear of Liu Bai's courtyard lane!)
+    const u = smooth((t - 1.35) / 2.50);
     return {
-      x: lerp(13.8, 5.80, u),
-      y: 2.4 + Math.sin(u * Math.PI) * 2.4,
-      z: lerp(-16.4, 28.0, u),
-      yaw: lerp(0.25, -0.35, u),
-      speed: 13.5,
-      dist: u * 45.0,
+      x: lerp(14.8, 15.8, Math.sin(u * Math.PI)),
+      y: 2.6 + Math.sin(u * Math.PI) * 2.2,
+      z: lerp(-16.4, 15.5, u),
+      yaw: lerp(0.18, -0.15, u),
+      speed: 12.8,
+      dist: u * 32.0,
+      curv: 0,
+      airborne: true,
+      stage: 1,
+    };
+  }
+  if (t < T_STAGE2) {
+    // Vaults off the SE gate bastion onto Zone 2 left (+X = 5.80) 2nd-storey tavern eaves ahead of Liu Bai (bDist >= 6.8m on every frame!)
+    const u = smooth((t - 3.85) / (T_STAGE2 - 3.85));
+    return {
+      x: lerp(14.8, 5.80, u),
+      y: lerp(2.8, 4.55, u) + Math.sin(u * Math.PI) * 1.6,
+      z: lerp(15.5, 28.0, u),
+      yaw: lerp(-0.15, -0.45, u),
+      speed: 14.2,
+      dist: 32.0 + u * 13.0,
       curv: 0,
       airborne: true,
       stage: 1,
@@ -897,7 +913,7 @@ export class BaimenSetpiece {
       z: CHASE_HAZARDS.s2Tavern.z,
       yaw: CHASE_HAZARDS.s2Tavern.yaw,
       spanW: 9.8,
-      archH: 2.12,
+      archH: 2.28,
       depth: 2.10,
       name: 'baimenWaterArch',
     });
@@ -1189,19 +1205,19 @@ export class BaimenSetpiece {
 
     if (t >= 16.15 && t < 17.35) {
       const k = smooth((t - 16.15) / 1.20);
-      const a0 = Math.atan2(chaseBase[0] - hx, chaseBase[2] - hz);
+      // Orbit around Liu Bai via the OPEN WEST FLANK (-X, sin(ang) = -1 at ang = -PI/2) so camera NEVER passes behind the War Drum (x=0) or East Tsunami!
+      let a0 = Math.atan2(chaseBase[0] - hx, chaseBase[2] - hz);
       const a1 = Math.atan2(stBase[0] - hx, stBase[2] - hz);
-      let da = a1 - a0;
-      while (da > Math.PI) da -= Math.PI * 2;
-      while (da < -Math.PI) da += Math.PI * 2;
-      // Always orbit via the open West flank (-X) so camera stays 100% clear of the East Tsunami Wall!
-      if (da > 0.25) da -= Math.PI * 2;
+      if (a0 > 0.0) a0 -= Math.PI * 2; // North (-Z) starts near -PI and increases through -PI/2 (West, -X) to +0.32 (South standoff)!
+      const da = a1 - a0;
       const ang = a0 + da * k;
-      const rad = lerp(Math.max(3.6, Math.hypot(chaseBase[0] - hx, chaseBase[2] - hz)), Math.max(6.2, Math.hypot(stBase[0] - hx, stBase[2] - hz)), k);
+      const rad = lerp(Math.max(4.0, Math.hypot(chaseBase[0] - hx, chaseBase[2] - hz)), Math.max(6.4, Math.hypot(stBase[0] - hx, stBase[2] - hz)), k);
       const orbitBase: [number, number, number] = [hx + Math.sin(ang) * rad, lerp(chaseBase[1], stBase[1], k), hz + Math.cos(ang) * rad];
-      const settleK = smooth((k - 0.55) / 0.45);
+      const settleK = smooth((k - 0.58) / 0.42);
       base = mix3(orbitBase, stBase, settleK);
-      look = mix3([hx + fwdX * 3.2, 1.44 + hy * 0.65, hz + fwdZ * 3.2], stLook, smooth(k));
+      // Keep look target locked squarely on Liu Bai during the West flank sweep, blending to the two-shot centerline only once camera reaches the South side!
+      const heroLook: [number, number, number] = [hx, 1.38 + hy * 0.65, hz + lerp(2.2, 0.3, k)];
+      look = mix3(heroLook, stLook, smooth(Math.max(0, (k - 0.38) / 0.62)));
       baseFov = lerp(54.5, 47.5, k);
     } else if (t >= 17.35) {
       base = stBase;
@@ -2365,9 +2381,9 @@ export class BaimenSetpiece {
         for (const side of [-1, 1] as const) {
           pushSafe(side * 4.85, 1.48 * outU, h.z, 0.56, 1.48 * outU, 0.70, 0, side * 0.05, 0, 0x3f291e, 0x76503c, 0x1a100c, true);
         }
-        const roofY = lerp(4.02, 1.98, fallU * fallU) - (1 - outU) * 1.5;
+        const roofY = lerp(4.12, 2.16, fallU * fallU) - (1 - outU) * 1.5;
         const tilt = lerp(-0.18, 0.02, fallU);
-        // Full 9.8m timber beam (bottom = 1.98 - 0.20 = 1.78m!) + stepped black-tile eaves + Signboard strictly ABOVE beam (bottom = 2.18m!)
+        // Full 9.8m timber beam (bottom = 2.16 - 0.20 = 1.96m -> standing 1.88m ducks under, athletic slide 1.63m leaves +0.32m clear daylight + 0 ground-clip!)
         pushSafe(0, roofY, h.z, 4.95, 0.20, 0.54, 0, tilt, 0.04, 0x422a1e, 0x76523c, 0x1a100c, true);
         pushSafe(0, roofY + 0.42, h.z, 5.15, 0.24, 0.96, 0, tilt, 0.06, 0x262e36, 0x5c6e7e, 0x121820, true);
         pushSafe(0, roofY + 0.84, h.z, 4.75, 0.22, 0.68, 0, tilt, 0.06, 0x2f3842, 0xd0dce0, 0x161c24, true);

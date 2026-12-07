@@ -369,19 +369,35 @@ function buildZone2Street(): THREE.Group {
   // Stepped stone archway span over roadway (clear height y = 5.4m, clear width 10.6m!)
   B(G(-5.5), G(5.4), sgZ0, G(5.5), G(7.2), sgZ1, XP.brick);
   B(G(-5.5), G(5.2), sgZ0 - 1, G(5.5), G(5.5), sgZ1 + 1, XP.stoneL);
-  // Stepped corbelled arch corners
+  // Stepped corbelled arch corners + crimson-timber Han gate frame, approach braziers & glowing gate lanterns!
+  B(G(-5.4), G(4.9), sgZ0 - 1, G(5.4), G(5.3), sgZ0, XP.redD);
+  B(G(-5.4), G(4.9), sgZ1, G(5.4), G(5.3), sgZ1 + 1, XP.redD);
   for (const s of [-1, 1] as const) {
     const ix = G(s * 5.4);
     B(Math.min(ix, ix - s * 4), G(4.6), sgZ0, Math.max(ix, ix - s * 4), G(5.2), sgZ1, XP.stone);
     B(Math.min(ix, ix - s * 2), G(3.9), sgZ0, Math.max(ix, ix - s * 2), G(4.6), sgZ1, XP.stoneD);
+    // Heavy crimson-lacquered timber jamb columns flanking the North & South portals
+    B(ix - s * 1, 0, sgZ0 - 1, ix + s * 1, G(4.9), sgZ0, XP.redD);
+    B(ix - s * 1, 0, sgZ1, ix + s * 1, G(4.9), sgZ1 + 1, XP.redD);
+    // Warm wrought-iron gate lanterns hanging on the North (White Gate Tower) approach
+    addBracketLantern(B, ix - s * 1, -s, G(3.6), sgZ0 - 2);
+    // Flanking approach iron braziers + crimson war banners on North bastion cheeks
+    addBrazier(B, ix + s * 10, 0, sgZ0 - 4, true);
+    const poleX = ix + s * 14;
+    B(poleX, G(6.8), sgZ0 + 1, poleX + 1, G(10.8), sgZ0 + 2, XP.woodD);
+    const fA = Math.min(poleX, poleX - s * 7), fB = Math.max(poleX, poleX - s * 7);
+    B(fA, G(8.8), sgZ0 + 1, fB, G(10.5), sgZ0 + 1, XP.redD);
+    B(fA, G(10.3), sgZ0 + 1, fB, G(10.5), sgZ0 + 1, XP.red);
     // Heavy open wooden gate leaves pinned back against the inner piers
     B(ix - s * 1, 0, sgZ1 + 1, ix - s * 2, G(4.1), sgZ1 + 10, XP.woodD);
     B(ix - s * 1, G(1.4), sgZ1 + 2, ix - s * 2, G(1.6), sgZ1 + 9, XP.iron);
     B(ix - s * 1, G(2.9), sgZ1 + 2, ix - s * 2, G(3.1), sgZ1 + 9, XP.iron);
   }
-  // 1-storey timber gate pavilion perched cleanly atop the South Gate wall (y = 7.2..11.2m)
+  // 1-storey timber gate pavilion perched cleanly atop the South Gate wall (y = 7.2..11.2m) with warm windows on BOTH faces!
   addPlasterWallX(B, G(-7.2), G(7.2), sgZ0 + 2, G(7.2), G(9.6), { bay: 10 });
   addPlasterWallX(B, G(-7.2), G(7.2), sgZ1 - 2, G(7.2), G(9.6), { bay: 10 });
+  addLatticeWinX(B, G(-4.5), G(-1.5), sgZ0 + 1, G(7.9), G(9.0), true);
+  addLatticeWinX(B, G( 1.5), G( 4.5), sgZ0 + 1, G(7.9), G(9.0), true);
   addLatticeWinX(B, G(-4.5), G(-1.5), sgZ1 - 1, G(7.9), G(9.0), true);
   addLatticeWinX(B, G( 1.5), G( 4.5), sgZ1 - 1, G(7.9), G(9.0), true);
   addHanRoofAlongX(B, G(-8.4), G(8.4), sgZ0 - 2, sgZ1 + 2, G(9.6), 3, cap);
@@ -655,36 +671,54 @@ function buildZone3Viaduct(): THREE.Group {
     B(x, -6, brZ1 + 1, x, -4, brZ1 + 1, XP.ice);
   }
 
-  // 2) Flanking Snow-Clad Si River Gorge Cliffs, Broken River Watchtowers, Sunk Skiffs & Dead Willows (|x| >= 14..42m)
+  // 2) Organic Sculpted Snow-Clad Si River Gorge Crags, Broken River Watchtowers, Shoal Boulders, Sunk Skiffs & Dead Willows
   const cliffSpecs: ReadonlyArray<{ x: number; z0: number; z1: number; w: number; h: number; tower?: boolean }> = [
-    { x: -24, z0: 82,  z1: 102, w: 12, h: 11.5, tower: true },
-    { x:  25, z0: 84,  z1: 104, w: 12, h: 10.5 },
-    { x: -28, z0: 104, z1: 126, w: 14, h: 13.0 },
-    { x:  26, z0: 106, z1: 128, w: 13, h: 12.0, tower: true },
+    { x: -24, z0: 82,  z1: 100, w: 12, h: 11.2, tower: true },
+    { x:  25, z0: 84,  z1: 103, w: 13, h: 10.4 },
+    { x: -27, z0: 103, z1: 124, w: 14, h: 12.6 },
+    { x:  26, z0: 106, z1: 127, w: 13, h: 11.8, tower: true },
   ];
-  for (const cl of cliffSpecs) {
+  for (let ci = 0; ci < cliffSpecs.length; ci++) {
+    const cl = cliffSpecs[ci];
+    const inDir = cl.x < 0 ? 1 : -1;
     const cx0 = G(cl.x - cl.w * 0.5), cx1 = G(cl.x + cl.w * 0.5);
-    const cz0 = G(cl.z0), cz1 = G(cl.z1);
+    const cz0 = G(cl.z0), cz1 = G(cl.z1), czMid = Math.round((cz0 + cz1) * 0.5);
     const ch = G(cl.h);
-    // 3-step natural river cliff bluff rising from submerged bed with wet dark waterline
-    B(cx0 - 10, -14, cz0 - 8, cx1 + 10, 6, cz1 + 8, XP.stoneDD);
-    B(cx0 - 10, -6, cz0 - 8, cx1 + 10, -6, cz1 + 8, XP.shore);
-    B(cx0 - 4, 7, cz0 - 3, cx1 + 4, Math.floor(ch * 0.6), cz1 + 3, XP.stoneD);
-    B(cx0 - 4, Math.floor(ch * 0.6) + 1, cz0 - 3, cx1 + 4, Math.floor(ch * 0.6) + 1, cz1 + 3, cap);
-    B(cx0 + 4, Math.floor(ch * 0.6) + 1, cz0 + 6, cx1 - 4, ch, cz1 - 6, XP.stone);
-    B(cx0 + 4, ch + 1, cz0 + 6, cx1 - 4, ch + 1, cz1 - 6, cap);
+    // Multi-lobe jagged basalt river bluff (3 staggered rock shoulders so ZERO flat rectangular slab faces!)
+    B(cx0 - 8, -14, cz0 - 4, cx1 + 8, 8, cz1 + 4, XP.stoneDD);
+    B(cx0 - 8, -6, cz0 - 4, cx1 + 8, -6, cz1 + 4, XP.shore);
+    // Forward jutting basalt river-spur ribs along the water edge
+    for (let s = 0; s < 4; s++) {
+      const sz0 = cz0 + s * 28;
+      const sz1 = Math.min(cz1, sz0 + 18 + (s % 2) * 6);
+      const spurX = inDir > 0 ? cx1 + 6 + (s % 2) * 6 : cx0 - 6 - (s % 2) * 6;
+      const sxA = Math.min(spurX, inDir > 0 ? cx1 - 6 : cx0 + 6);
+      const sxB = Math.max(spurX, inDir > 0 ? cx1 - 6 : cx0 + 6);
+      const sh = Math.floor(ch * (0.36 + (s % 3) * 0.16));
+      B(sxA, -12, sz0, sxB, sh, sz1, (s & 1) ? XP.stoneD : XP.stoneDD);
+      B(sxA + 2, sh + 1, sz0 + 2, sxB - 2, sh + 1, sz1 - 2, cap);
+    }
+    // Irregular stepped upper crag mass
+    const mH = Math.floor(ch * 0.62);
+    B(cx0 - 2, 8, cz0 + 2, cx1 + 2, mH, cz1 - 2, XP.stoneD);
+    B(cx0, mH + 1, cz0 + 4, cx1, mH + 1, cz1 - 4, cap);
+    B(cx0 + 6, mH + 1, cz0 + 10, cx1 - 6, ch, czMid + 14, XP.stone);
+    B(cx0 + 8, ch + 1, cz0 + 12, cx1 - 8, ch + 1, czMid + 12, cap);
+    B(cx0 + 4, mH + 1, czMid - 6, cx1 - 10, Math.floor(ch * 0.84), cz1 - 8, XP.stoneD);
+    B(cx0 + 6, Math.floor(ch * 0.84) + 1, czMid - 4, cx1 - 12, Math.floor(ch * 0.84) + 1, cz1 - 10, cap);
     // Ruined river beacon watchtower perched on cliff shoulder
     if (cl.tower) {
       const tx = Math.round((cx0 + cx1) * 0.5);
-      const tz = Math.round((cz0 + cz1) * 0.5);
-      B(tx - 14, ch + 1, tz - 14, tx + 14, ch + 22, tz + 14, XP.brickD);
-      B(tx - 15, ch + 23, tz - 15, tx + 15, ch + 24, tz + 15, XP.stoneL);
-      addPlasterWallX(B, tx - 10, tx + 10, tz - 10, ch + 25, ch + 38, { bay: 10 });
-      addPlasterWallX(B, tx - 10, tx + 10, tz + 10, ch + 25, ch + 38, { bay: 10 });
-      addHanRoofAlongX(B, tx - 14, tx + 14, tz - 14, tz + 14, ch + 38, 2, cap);
-      addBrazier(B, tx + (cl.x < 0 ? 11 : -11), ch + 25, tz, true);
+      const tz = Math.round((cz0 + czMid + 12) * 0.5);
+      B(tx - 13, ch + 1, tz - 13, tx + 13, ch + 21, tz + 13, XP.brickD);
+      B(tx - 14, ch + 22, tz - 14, tx + 14, ch + 23, tz + 14, XP.stoneL);
+      addPlasterWallX(B, tx - 10, tx + 10, tz - 10, ch + 24, ch + 37, { bay: 10 });
+      addPlasterWallX(B, tx - 10, tx + 10, tz + 10, ch + 24, ch + 37, { bay: 10 });
+      addHanRoofAlongX(B, tx - 14, tx + 14, tz - 14, tz + 14, ch + 37, 2, cap);
+      addBrazier(B, tx + inDir * 11, ch + 24, tz, true);
     } else {
-      addDeadWillow(B, Math.round((cx0 + cx1) * 0.5), Math.floor(ch * 0.6) + 2, Math.round((cz0 + cz1) * 0.5), 32, cl.x < 0 ? 1 : -1, 0);
+      addDeadWillow(B, Math.round((cx0 + cx1) * 0.5) + inDir * 6, mH + 2, czMid, 34, inDir, 0);
+      addBrazier(B, Math.round((cx0 + cx1) * 0.5) + inDir * 12, mH + 2, cz0 + 16, true);
     }
   }
 
@@ -769,18 +803,22 @@ function buildZone4P2Arena(sp: ShapePlan): THREE.Group {
 
     if (r.z0 < -14.0 && rw >= 9.0) {
       // MONUMENTAL NORTH LANDMARK (replaces Phase-1 White Gate Tower!):
-      // "泗水残桥北墩 · 破水石门" — Ruined Han Stone Bridgehead Twin Watch-Piers & Broken Archway!
-      // Frames the distant Si River Stone Arch Bridge & moonlit silhouette of Xiapi/White Gate Tower across the river!
+      // "泗水残桥北墩 · 露天破水石门" — Open-Sky Ruined Han Stone Bridgehead Twin Watch-Piers & Shattered Timber-Lintel Portal!
+      // NO thick grey tunnel box: thin open-sky central arch (2.4m deep broken stone piers + crimson lintel stubs + glowing braziers)
+      // frames both Liu Bai's 15.66s explosive leap AND the Freeze Frame / top-down Phase-2 vista North toward the shattered Stone Bridge!
       const cx = Math.round((x0 + x1) * 0.5);
-      B(x0, -10, z0, x1, -1, z1, XP.stoneDD);
-      B(x0, 0, z0, x1, 4, z1, XP.stoneD);
-      B(x0, 5, z0, x1, 5, z1, XP.stone);
-      // Twin massive weathered brick-and-stone bridgehead bastions left & right (leaving dramatic central broken river-arch vista!)
-      const gapHalf = G(2.9);
+      const gapHalf = G(3.15);
+      // Solid submerged river foundation under BOTH piers (leaving central arch sill thin & weathered!)
+      B(x0, -10, z0, cx - gapHalf, -1, z1, XP.stoneDD);
+      B(cx + gapHalf, -10, z0, x1, -1, z1, XP.stoneDD);
+      B(x0, 0, z0, cx - gapHalf, 5, z1, XP.stoneD);
+      B(cx + gapHalf, 0, z0, x1, 5, z1, XP.stoneD);
+      // Twin massive weathered brick-and-stone bridgehead bastions left & right
       for (const side of [-1, 1] as const) {
         const px0 = side < 0 ? x0 + 1 : cx + gapHalf;
         const px1 = side < 0 ? cx - gapHalf : x1 - 1;
         const pMid = Math.round((px0 + px1) * 0.5);
+        const innerX = side < 0 ? px1 : px0;
         // Brick bastion body with damp waterline & brick courses
         B(px0, 6, z0 + 1, px1, 16, z1 - 1, XP.brickW);
         B(px0, 17, z0 + 1, px1, 17, z1 - 1, XP.line);
@@ -788,20 +826,26 @@ function buildZone4P2Arena(sp: ShapePlan): THREE.Group {
         for (let y = 20; y <= 34; y += 4) {
           B(px0, y, z1 - 1, px1, y, z1 - 1, XP.brickD);
           B(px0, y, z0 + 1, px1, y, z0 + 1, XP.brickD);
+          B(innerX, y, z0 + 1, innerX, y, z1 - 1, XP.brickD);
         }
+        // Carved stone pilasters & crimson timber gate-jambs framing the open portal cheeks (eliminates plain grey tunnel look!)
+        B(innerX - side, 4, z0 + 8, innerX, 34, z0 + 12, XP.redD);
+        B(innerX - side, 4, z1 - 12, innerX, 34, z1 - 8, XP.redD);
         B(px0 - 1, 37, z0, px1 + 1, 38, z1, XP.stoneL);
         B(px0, 39, z0 + 1, px1, 39, z1 - 1, cap);
-        // Stepped weathered timber & plaster watch-pavilion atop each river bastion (jagged broken inner corner!)
+        // Stepped weathered timber & plaster watch-pavilion atop each river bastion
         const pvX0 = px0 + 4, pvX1 = px1 - 4;
         addPlasterWallX(B, pvX0, pvX1, z1 - 4, 40, 54, { bay: 8 });
         addPlasterWallX(B, pvX0, pvX1, z0 + 4, 40, 54, { bay: 8 });
         addPlasterWallZ(B, pvX0, z0 + 4, z1 - 4, 40, 54, { bay: 8 });
         addPlasterWallZ(B, pvX1, z0 + 4, z1 - 4, 40, 54, { bay: 8 });
         addLatticeWinX(B, pMid - 6, pMid + 6, z1 - 3, 44, 51, true);
+        addLatticeWinX(B, pMid - 6, pMid + 6, z0 + 3, 44, 51, true);
         addHanRoofAlongX(B, pvX0 - 4, pvX1 + 4, z0 + 1, z1 - 1, 54, 2, cap);
-        // Blazing iron braziers on the front stone ledge (focal warm lights for Freeze Frame & Phase-2 combat!)
+        // Blazing iron braziers on front/rear bastion ledges + portal flanks (warm dramatic rim light as hero leaps in!)
         addBrazier(B, pMid, 40, z1 - 1, true);
-        addBrazier(B, side < 0 ? px1 - 2 : px0 + 2, 6, z1 - 1, true);
+        addBrazier(B, side < 0 ? px1 - 3 : px0 + 3, 6, z1 - 1, true);
+        addBrazier(B, side < 0 ? px1 - 3 : px0 + 3, 6, z0 + 2, true);
         // Tattered crimson war banner pole rising from outer bastion corner
         const poleX = side < 0 ? px0 + 2 : px1 - 2;
         B(poleX, 40, z1 - 2, poleX + 1, 68, z1 - 1, XP.woodD);
@@ -809,68 +853,123 @@ function buildZone4P2Arena(sp: ShapePlan): THREE.Group {
         B(fA, 55, z1 - 1, fB, 66, z1 - 1, XP.redD);
         B(fA, 65, z1 - 1, fB, 66, z1 - 1, XP.red);
       }
-      // Broken central stone water-gate lintel span with jagged collapse notch + hanging iron portcullis & icicles
-      B(cx - gapHalf - 2, 24, z0 + 2, cx - 4, 31, z1 - 2, XP.stone);
-      B(cx + 5, 24, z0 + 2, cx + gapHalf + 2, 29, z1 - 2, XP.stone);
-      B(cx - gapHalf - 2, 32, z0 + 2, cx - 5, 32, z1 - 2, cap);
-      B(cx + 6, 30, z0 + 2, cx + gapHalf + 2, 30, z1 - 2, cap);
-      // Low broken rubble sill along the central archway floor (top = 0.56m -> Liu Bai cleanly vaults +1.25m over it into Zone 4, and Freeze Frame sightline through the arch is 100% open!)
-      B(cx - gapHalf, 0, z0 + 4, cx + gapHalf, 3, z1 - 4, XP.stoneD);
-      B(cx - gapHalf, 4, z0 + 4, cx + gapHalf, 4, z1 - 4, cap);
+      // OPEN-SKY Broken Portal Stubs: short jagged weathered timber & stone lintel teeth ONLY at outer corners (100% OPEN TO SKY in the center!)
+      const zGate0 = Math.round((z0 + z1) * 0.5) - 7;
+      const zGate1 = Math.round((z0 + z1) * 0.5) + 7;
+      B(cx - gapHalf, 28, zGate0, cx - gapHalf + 7, 32, zGate1, XP.redD);
+      B(cx - gapHalf, 33, zGate0 + 1, cx - gapHalf + 5, 35, zGate1 - 1, XP.tileD);
+      B(cx + gapHalf - 6, 26, zGate0, cx + gapHalf, 30, zGate1, XP.redD);
+      B(cx + gapHalf - 4, 31, zGate0 + 1, cx + gapHalf, 33, zGate1 - 1, XP.tileD);
+      // Cracked multi-tone weathered ashlar rubble sill across the open-air water-gate (top = 0.56m -> Liu Bai cleanly vaults +1.19m over it!)
+      B(cx - gapHalf, -10, z0 + 2, cx + gapHalf, -1, z1 - 2, XP.stoneDD);
+      B(cx - gapHalf, 0, zGate0 - 4, cx + gapHalf, 2, zGate1 + 4, XP.stoneD);
+      paveSlabs(w, cx - gapHalf + 1, cx + gapHalf - 1, zGate0 - 3, zGate1 + 3, 3, 6, 6, XP.slab, XP.slabW, XP.joint);
+      B(cx - gapHalf + 2, 4, zGate0, cx - gapHalf + 9, 4, zGate1, XP.stone);
+      B(cx + gapHalf - 9, 4, zGate0, cx + gapHalf - 2, 4, zGate1, XP.stone);
+      // Short shattered Han stone bridge abutment jutting North out into the river (z0 - 16 .. z0) — visible in Phase-2 top-down vista!
+      B(cx - gapHalf - 4, -12, z0 - 16, cx + gapHalf + 4, -2, z0, XP.stoneDD);
+      paveSlabs(w, cx - gapHalf - 2, cx + gapHalf + 2, z0 - 14, z0, -1, 6, 7, XP.slabW, XP.slab, XP.joint);
+      B(cx - gapHalf - 4, 0, z0 - 14, cx - gapHalf - 3, 5, z0, XP.stone);
+      B(cx + gapHalf + 3, 0, z0 - 14, cx + gapHalf + 4, 5, z0, XP.stone);
     } else if (r.z1 > 10.0) {
-      // Camera-safe South Foreground River Quays (strictly y <= 1.05m so Phase-2 battle camera is 100% clear!)
+      // Camera-safe South Foreground River Quays (strictly y <= 1.05m so Phase-2 battle camera is 100% clear, paved with ashlar slabs + props!)
       B(x0, -10, z0, x1, -1, z1, XP.stoneDD);
-      B(x0, 0, z0, x1, 4, z1, XP.stoneD);
-      B(x0, 5, z0, x1, 5, z1, XP.stone);
-      B(x0, 6, z0, x1, 7, z0 + 3, XP.kerb);
-      B(x0, 8, z0, x1, 8, z0 + 2, cap);
-      // Sandbags & mooring bollards on South river quay
+      B(x0, 0, z0, x1, 3, z1, XP.stoneD);
+      paveSlabs(w, x0 + 1, x1 - 1, z0 + 1, z1 - 1, 4, 7, 7, XP.slabW, XP.slab, XP.joint);
+      B(x0, 4, z0, x1, 5, z0 + 2, XP.kerb);
+      B(x0, 4, z1 - 2, x1, 5, z1, XP.kerb);
+      B(x0, 4, z0, x0 + 2, 5, z1, XP.kerb);
+      B(x1 - 2, 4, z0, x1, 5, z1, XP.kerb);
+      // Intermittent frost patches (NOT uniform white stripes!), crates, bollards & warm low braziers
       if (rw >= 5.0) {
         const mx = Math.round((x0 + x1) * 0.5);
-        B(mx - 6, 6, z0 + 5, mx + 6, 8, z0 + 8, XP.sackD);
-        B(mx - 5, 9, z0 + 5, mx + 5, 9, z0 + 8, cap);
-        B(x0 + 4, 6, z0 + 4, x0 + 6, 10, z0 + 6, XP.stoneD);
+        B(mx - 6, 5, z0 + 4, mx + 5, 7, z0 + 7, XP.sackD);
+        B(mx - 5, 8, z0 + 4, mx + 4, 8, z0 + 7, XP.sack);
+        B(x0 + 4, 5, z0 + 4, x0 + 6, 8, z0 + 6, XP.stoneD);
+        B(x1 - 9, 5, z0 + 5, x1 - 5, 8, z0 + 9, XP.plankD);
+        B(x1 - 8, 9, z0 + 6, x1 - 6, 9, z0 + 8, cap);
+        addBrazier(B, mx + 12 < x1 - 4 ? mx + 12 : x1 - 6, 5, z0 + 4, true);
       }
     } else {
-      // East / NE shattered sluice wall & river parapet blocks
-      const h = rd > 4.0 ? 18 : 14;
+      // East / NE shattered sluice dike & broken river parapet (segmented weathered merlons + intermittent snow + warm braziers — NO plain flat white bar!)
+      const h = rd > 4.0 ? 15 : 12;
       B(x0, -10, z0, x1, -1, z1, XP.stoneDD);
       B(x0, 0, z0, x1, 4, z1, XP.stoneD);
       B(x0, 5, z0, x1, h, z1, XP.brickW);
-      B(x0, h + 1, z0, x1, h + 1, z1, XP.stoneL);
-      B(x0, h + 2, z0, x1, h + 2, z1, cap);
+      for (let y = 7; y <= h; y += 3) {
+        B(x0, y, z0, x0, y, z1, XP.brickD);
+      }
+      B(x0, h + 1, z0, x1, h + 1, z1, XP.stone);
+      // Segmented broken parapet merlons & patchy snow drifts along East river wall
+      for (let z = z0 + 2, idx = 0; z + 6 <= z1 - 2; z += 11, idx++) {
+        const mh = idx % 3 === 1 ? 2 : 4;
+        B(x0, h + 2, z, x0 + 3, h + 2 + mh, z + 6, XP.brick);
+        if (idx % 2 === 0) B(x0, h + 3 + mh, z + 1, x0 + 2, h + 3 + mh, z + 5, cap);
+      }
+      if (rd >= 5.0) {
+        addBrazier(B, Math.round((x0 + x1) * 0.5), h + 2, Math.round((z0 + z1) * 0.5), true);
+      }
     }
   }
 
-  // 3) Perimeter River Island Props & Surrounding Snow-Clad Si River Outcrops (strictly OUTSIDE playable box!)
-  // Broken outer West river parapet wall along x = -20.2..-21.6
-  for (let z = G(-18.0); z <= G(8.0); z += 14) {
-    B(G(-21.2), -10, z, G(-19.8), 6, z + 10, XP.stoneD);
-    B(G(-21.2), 7, z, G(-19.8), 7, z + 10, cap);
+  // 3) Perimeter River Island Props & Organic Surrounding Si River Crag Outcrops (strictly OUTSIDE playable box!)
+  // Broken outer West river parapet segments & weathered dock pilings along x = -20.2..-21.6
+  for (let z = G(-18.0), idx = 0; z <= G(9.0); z += 15, idx++) {
+    const ph = idx % 2 === 0 ? 6 : 4;
+    B(G(-21.2), -10, z, G(-19.8), ph, z + 9, XP.stoneD);
+    if (idx % 2 === 0) B(G(-21.2), ph + 1, z + 1, G(-19.8), ph + 1, z + 7, cap);
   }
-  // Leaning winter dead willow on outer NW rocky shoal (-22.5, -14.0) & East river bluff (+23.5, -11.5)
-  B(G(-24.5), -12, G(-17.0), G(-20.2), 2, G(-11.0), XP.stoneDD);
-  B(G(-24.0), 3, G(-16.5), G(-20.6), 3, G(-11.5), cap);
-  addDeadWillow(B, G(-22.2), 4, G(-14.2), 34, 1, 0);
+  // Leaning winter dead willows on jagged rocky shoals NW (-22.5, -14.0) & NE (+23.5, -11.5)
+  B(G(-25.0), -12, G(-17.5), G(-20.2), 2, G(-10.5), XP.stoneDD);
+  B(G(-24.2), 3, G(-16.2), G(-21.0), 4, G(-12.0), XP.stoneD);
+  B(G(-23.8), 5, G(-15.8), G(-21.6), 5, G(-12.6), cap);
+  addDeadWillow(B, G(-22.4), 5, G(-14.2), 34, 1, 0);
 
-  B(G(20.6), -12, G(-15.5), G(26.5), 4, G(-7.5), XP.stoneDD);
-  B(G(21.2), 5, G(-14.8), G(25.8), 5, G(-8.2), cap);
-  addDeadWillow(B, G(23.2), 6, G(-11.2), 30, -1, 0);
+  B(G(20.6), -12, G(-15.8), G(26.8), 3, G(-7.2), XP.stoneDD);
+  B(G(21.4), 4, G(-14.6), G(25.6), 5, G(-8.6), XP.stoneD);
+  B(G(22.0), 6, G(-14.0), G(24.8), 6, G(-9.4), cap);
+  addDeadWillow(B, G(23.2), 6, G(-11.4), 30, -1, 0);
 
-  // Flanking outer river reef rocks & wrecked war-barges framing Phase-2 top-down vista!
-  addSunkSkiff(B, G(-24.5), G(3.5), -4, true);
-  addSunkSkiff(B, G( 24.0), G(6.0), -4, true);
-  addSunkSkiff(B, G(-15.5), G(21.5), -4, false);
-  addSunkSkiff(B, G( 16.5), G(21.0), -4, false);
+  // Flanking outer river reef boulders, wooden mooring pilings & wrecked war-barges framing Phase-2 top-down vista!
+  addSunkSkiff(B, G(-24.2), G(3.2), -4, true);
+  addSunkSkiff(B, G( 23.8), G(5.8), -4, true);
+  addSunkSkiff(B, G(-15.2), G(21.2), -4, false);
+  addSunkSkiff(B, G( 16.2), G(20.8), -4, false);
+  const pilingCoords: ReadonlyArray<readonly [number, number]> = [
+    [-22.5, -4.5], [-23.4, -3.2], [-22.8, 12.0], [22.4, -2.5], [23.2, 11.4], [-9.2, 19.6], [8.8, 19.4],
+  ];
+  for (const [px, pz] of pilingCoords) {
+    B(G(px) - 1, -12, G(pz) - 1, G(px) + 1, 3, G(pz) + 1, XP.woodD);
+    B(G(px) - 1, 4, G(pz) - 1, G(px) + 1, 4, G(pz) + 1, cap);
+  }
 
-  // Distant flanking snow-capped river bluffs East & West of the new Phase-2 island
-  for (const side of [-1, 1] as const) {
-    const cx = G(side * 34.0);
-    B(cx - 32, -14, G(-24.0), cx + 32, 10, G(22.0), XP.stoneDD);
-    B(cx - 24, 11, G(-18.0), cx + 24, 24, G(16.0), XP.stoneD);
-    B(cx - 24, 25, G(-18.0), cx + 24, 25, G(16.0), cap);
-    B(cx - 14, 26, G(-10.0), cx + 14, 38, G(8.0), XP.stone);
-    B(cx - 14, 39, G(-10.0), cx + 14, 39, G(8.0), cap);
+  // Organic scattered basalt river crags & headlands far East & West (replaces rigid flat rectangular side strips!)
+  const outerCrags: ReadonlyArray<{ x: number; z: number; rx: number; rz: number; h: number }> = [
+    { x: -33.0, z: -17.0, rx: 5.5, rz: 6.2, h: 3.4 },
+    { x: -35.5, z:  -4.5, rx: 6.2, rz: 5.8, h: 4.8 },
+    { x: -32.2, z:   9.2, rx: 4.8, rz: 6.5, h: 3.0 },
+    { x: -34.8, z:  20.5, rx: 5.4, rz: 5.0, h: 2.6 },
+    { x:  33.2, z: -16.2, rx: 5.8, rz: 6.0, h: 3.6 },
+    { x:  35.4, z:  -2.8, rx: 6.0, rz: 5.6, h: 4.6 },
+    { x:  32.5, z:  10.4, rx: 5.0, rz: 6.2, h: 3.2 },
+    { x:  34.6, z:  21.0, rx: 5.2, rz: 4.8, h: 2.4 },
+  ];
+  for (let i = 0; i < outerCrags.length; i++) {
+    const cg = outerCrags[i];
+    const cx = G(cg.x), cz = G(cg.z), rx = G(cg.rx), rz = G(cg.rz), ch = G(cg.h);
+    B(cx - rx, -14, cz - rz, cx + rx, Math.floor(ch * 0.45), cz + rz, XP.stoneDD);
+    B(cx - rx, -6, cz - rz, cx + rx, -6, cz + rz, XP.shore);
+    const sx = (i % 2 === 0 ? 4 : -4), sz = (i % 3 === 0 ? 5 : -4);
+    B(cx - Math.floor(rx * 0.7) + sx, Math.floor(ch * 0.45) + 1, cz - Math.floor(rz * 0.7) + sz,
+      cx + Math.floor(rx * 0.7) + sx, Math.floor(ch * 0.80), cz + Math.floor(rz * 0.7) + sz, XP.stoneD);
+    B(cx - Math.floor(rx * 0.42) + sx, Math.floor(ch * 0.80) + 1, cz - Math.floor(rz * 0.42) + sz,
+      cx + Math.floor(rx * 0.42) + sx, ch, cz + Math.floor(rz * 0.42) + sz, XP.stone);
+    B(cx - Math.floor(rx * 0.34) + sx, ch + 1, cz - Math.floor(rz * 0.34) + sz,
+      cx + Math.floor(rx * 0.34) + sx, ch + 1, cz + Math.floor(rz * 0.34) + sz, cap);
+    // Scattered dark ice-floe shards drifting beside the crags
+    const inDir = cg.x < 0 ? 1 : -1;
+    B(cx + inDir * (rx + 6), -4, cz - 4, cx + inDir * (rx + 12), -3, cz + 3, XP.ice);
+    B(cx + inDir * (rx + 7), -2, cz - 3, cx + inDir * (rx + 11), -2, cz + 2, XP.iceL);
   }
 
   return finishVoxGroup(w, 'baimenZone4P2Arena', 1.48, false);
