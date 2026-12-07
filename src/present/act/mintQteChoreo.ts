@@ -540,6 +540,116 @@ const YANHU_PLUNGE_TRACK: CineTrack = {
   ],
 };
 
+// Grounded low plunge brace on the 20°-tilted casting deck: both boots planted, katana jammed downward into deck seam!
+const MINT_DECK_BRACE_TRACK: CineTrack = {
+  stagger: { legs: 0, root: 0, torso: 0.015, head: 0.01, armL: 0.02, armR: 0.02, foreL: 0.03, foreR: 0.03 },
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.46, hipZ: -0.04, footLZ: 0.42, footRZ: -0.38, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          hips: [0.24, -0.24, -0.06], spine: [0.42, 0.16, 0.04], chest: [0.22, 0.14, 0.04], head: [-0.46, 0.10, 0],
+          armL: [-0.52, 0.24, 0.56], foreL: [-0.44, 0, 0],
+          armR: [-0.88, -0.22, -0.20], foreR: [-0.36, 0, 0],
+        },
+        bladeAim: [-1.18, 0.15, 0.08],
+      },
+    },
+    {
+      t: 0.5,
+      pose: {
+        ground: { hipDrop: 0.50, hipZ: 0.02, footLZ: 0.44, footRZ: -0.40, splayL: 0.24, splayR: -0.24 },
+        rot: {
+          hips: [0.28, -0.18, -0.08], spine: [0.46, 0.14, 0.05], chest: [0.26, 0.12, 0.04], head: [-0.50, 0.06, 0],
+          armL: [-0.60, 0.28, 0.62], foreL: [-0.38, 0, 0],
+          armR: [-0.94, -0.18, -0.16], foreR: [-0.32, 0, 0],
+        },
+        bladeAim: [-1.24, 0.10, 0.06],
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        ground: { hipDrop: 0.44, hipZ: -0.02, footLZ: 0.42, footRZ: -0.38, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          hips: [0.22, -0.22, -0.06], spine: [0.40, 0.16, 0.04], chest: [0.20, 0.14, 0.04], head: [-0.44, 0.08, 0],
+          armL: [-0.48, 0.22, 0.54], foreL: [-0.46, 0, 0],
+          armR: [-0.86, -0.20, -0.20], foreR: [-0.38, 0, 0],
+        },
+        bladeAim: [-1.16, 0.14, 0.08],
+      },
+    },
+  ],
+};
+
+// Yan Hu anchored on the 20°-tilted plunging casting deck: both boots planted wide, halberd blade driven straight down into the deck!
+const YANHU_DECK_ANCHOR_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.44, hipZ: 0.08, footLZ: 0.40, footRZ: -0.38, splayL: 0.24, splayR: -0.24 },
+        rot: {
+          hips: [0.20, -0.14, 0.04], spine: [0.46, 0.12, -0.04], chest: [0.24, 0.10, -0.04], head: [-0.42, 0.04, 0],
+          armR: [-0.42, 0.18, -0.14], foreR: [-0.28, 0, 0], weapon: [0.85, 0, 0],
+          armL: [-0.62, -0.22, 0.24], foreL: [-0.44, 0, 0],
+        },
+      },
+    },
+    {
+      t: 0.5,
+      pose: {
+        ground: { hipDrop: 0.48, hipZ: 0.10, footLZ: 0.42, footRZ: -0.40, splayL: 0.26, splayR: -0.26 },
+        rot: {
+          hips: [0.24, -0.10, 0.06], spine: [0.50, 0.10, -0.05], chest: [0.26, 0.08, -0.04], head: [-0.46, 0.02, 0],
+          armR: [-0.36, 0.20, -0.12], foreR: [-0.24, 0, 0], weapon: [0.92, 0, 0],
+          armL: [-0.68, -0.20, 0.22], foreL: [-0.40, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        ground: { hipDrop: 0.44, hipZ: 0.08, footLZ: 0.40, footRZ: -0.38, splayL: 0.24, splayR: -0.24 },
+        rot: {
+          hips: [0.20, -0.14, 0.04], spine: [0.46, 0.12, -0.04], chest: [0.24, 0.10, -0.04], head: [-0.42, 0.04, 0],
+          armR: [-0.42, 0.18, -0.14], foreR: [-0.28, 0, 0], weapon: [0.85, 0, 0],
+          armL: [-0.62, -0.22, 0.24], foreL: [-0.44, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
+// Yan Hu empty-handed rising from one knee in the 14.5..15.5s freeze frame (5m away from Liu Bai!)
+const YANHU_KNEEL_DISARMED_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.56, hipZ: -0.06, footLZ: 0.42, footRZ: -0.46, toeR: 0.65, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0.16, -0.18, 0], spine: [0.44, 0.12, 0], chest: [0.22, 0.08, 0], head: [-0.46, 0.06, 0],
+          armR: [-0.22, -0.14, -0.42], foreR: [-0.52, 0, 0], weapon: [0.15, 0, 0],
+          armL: [-0.68, 0.18, 0.22], foreL: [-0.48, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        ground: { hipDrop: 0.46, hipZ: 0.02, footLZ: 0.38, footRZ: -0.40, toeR: 0.45, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0.12, -0.14, 0], spine: [0.34, 0.08, 0], chest: [0.16, 0.06, 0], head: [-0.36, 0.04, 0],
+          armR: [-0.34, -0.10, -0.36], foreR: [-0.44, 0, 0], weapon: [0.15, 0, 0],
+          armL: [-0.52, 0.22, 0.26], foreL: [-0.56, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
 export interface MintHeroPoseState {
   x: number;
   y: number;
@@ -549,7 +659,7 @@ export interface MintHeroPoseState {
   dist: number;
   curv: number;
   airborne: boolean;
-  mode: 'pushoff' | 'sprint' | 'duel_duck' | 'duel_parry' | 'free' | 'slide' | 'chain_surf' | 'vault' | 'leap' | 'plunge' | 'clash' | 'standoff';
+  mode: 'pushoff' | 'sprint' | 'duel_duck' | 'duel_parry' | 'deck_brace' | 'free' | 'slide' | 'chain_surf' | 'vault' | 'leap' | 'plunge' | 'clash' | 'standoff';
   modeU: number;
   weaveSign: number;
   weaveAmt: number;
@@ -602,19 +712,19 @@ export class MintQteChoreo {
     }
   }
 
-  onChainMashStep(step: number, heroPos: THREE.Vector3) {
-    this.chainSlashTimer = 0.24;
+  onChainMashStep(step: number, heroPos: THREE.Vector3, aimPos?: THREE.Vector3 | null) {
+    this.chainSlashTimer = 0.26;
     const sign = (step & 1) ? 1 : -1;
-    const hitPt = heroPos.clone().add(V3(sign * 0.55, 1.12, 1.55));
+    const hitPt = aimPos ? aimPos.clone() : heroPos.clone().add(V3(sign * 0.55, 1.12, 1.55));
     slashArc.scaledLine({
-      a: heroPos.clone().add(V3(-sign * 1.25, 0.90, 0.65)),
-      b: heroPos.clone().add(V3( sign * 1.25, 1.38, 2.25)),
+      a: hitPt.clone().add(V3(-sign * 1.15, -0.45, -0.55)),
+      b: hitPt.clone().add(V3( sign * 1.15,  0.65,  0.55)),
       palette: step >= 3 ? 'iai' : 'iron',
-      cubeSize: step >= 3 ? 0.26 : 0.21,
-      life: 0.30,
+      cubeSize: step >= 3 ? 0.24 : 0.19,
+      life: 0.28,
       hdrMul: 1.45,
     });
-    fxSparks(hitPt, 0xffc844, step >= 3 ? 20 : 12, 6.0, { life: 0.34 });
+    fxSparks(hitPt, 0xffc844, step >= 3 ? 22 : 12, 6.2, { life: 0.34 });
     fxChips(hitPt, [0x4c525e, 0xff8c18, 0xffd24a], step >= 3 ? 10 : 6);
     fxRing(hitPt, 0xffa828, step >= 3 ? 2.4 : 1.6, { life: 0.30, width: 0.20, fill: 0.06 });
     fxAfterimage(heroPos, 1.68, 0xffb838, { life: 0.22 });
@@ -727,6 +837,13 @@ export class MintQteChoreo {
       if (this.chainSlashTimer > 0) {
         overlayRunningSlash(this.heroWork, 1.0 - this.chainSlashTimer / 0.28);
       }
+    } else if (st.mode === 'deck_brace') {
+      clipId = 'mint_deck_brace';
+      blendDur = 0.06;
+      sampleCineTrack(hero, MINT_DECK_BRACE_TRACK, (t * 1.4) % 1.0, this.heroWork);
+      if (this.chainSlashTimer > 0) {
+        overlayRunningSlash(this.heroWork, 1.0 - this.chainSlashTimer / 0.26);
+      }
     } else if (st.mode === 'plunge') {
       clipId = 'mint_plunge';
       blendDur = 0.05;
@@ -816,7 +933,7 @@ export class MintQteChoreo {
 
   applyBossPose(
     boss: BattleActor,
-    pos: { x: number; y: number; z: number; yaw: number; mode: 'smash' | 'pursuit' | 'plunge' | 'clash' | 'standoff'; u: number; airborne: boolean },
+    pos: { x: number; y: number; z: number; yaw: number; mode: 'smash' | 'pursuit' | 'deck_anchor' | 'plunge' | 'clash' | 'kneel_disarmed' | 'standoff'; u: number; airborne: boolean },
     t: number,
     shiftDur: number,
     instant = false,
@@ -833,6 +950,10 @@ export class MintQteChoreo {
     if (pos.mode === 'smash') {
       clipId = 'boss_smash';
       sampleCineTrack(boss, YANHU_SMASH_TRACK, clamp01(pos.u), this.bossWork);
+    } else if (pos.mode === 'deck_anchor') {
+      clipId = 'boss_deck_anchor';
+      blendDur = 0.06;
+      sampleCineTrack(boss, YANHU_DECK_ANCHOR_TRACK, (t * 1.3) % 1.0, this.bossWork);
     } else if (pos.mode === 'plunge') {
       clipId = 'boss_plunge';
       blendDur = 0.05;
@@ -841,6 +962,10 @@ export class MintQteChoreo {
       clipId = 'boss_clash';
       blendDur = 0.05;
       sampleCineTrack(boss, YANHU_CLASH_PRESS_TRACK, clamp01(pos.u), this.bossWork);
+    } else if (pos.mode === 'kneel_disarmed') {
+      clipId = 'boss_kneel_disarmed';
+      blendDur = 0.07;
+      sampleCineTrack(boss, YANHU_KNEEL_DISARMED_TRACK, clamp01(pos.u), this.bossWork);
     } else if (pos.mode === 'standoff') {
       clipId = 'boss_standoff';
       blendDur = 0.08;

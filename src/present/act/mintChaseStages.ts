@@ -15,7 +15,9 @@ import { LY } from '../asm/luoyang/ly_kit';
 import type { Rect } from '../asm/types';
 
 export const P2_MINT_OFFSET_Z = 138.0;
-export const CATWALK_Y = 12.60;
+export const PLAT_START_Y = 35.0;
+export const CATWALK_Y = PLAT_START_Y;
+export const LAKE_BASE_Y = -1.65;
 
 export interface MintP2SolidSpec {
   x: number;
@@ -80,18 +82,20 @@ export const P2_MINT_CRUCIBLE_LAYOUT: MintP2Layout = {
   bossStand: [ 2.6, -0.4],
 };
 
-export const CATWALK_LOCKS: ReadonlyArray<{ id: 'left' | 'right'; x: number; y: number; z: number }> = [
-  { id: 'left',  x: -4.2, y: CATWALK_Y, z: P2_MINT_OFFSET_Z - 1.2 },
-  { id: 'right', x:  4.2, y: CATWALK_Y, z: P2_MINT_OFFSET_Z + 1.2 },
+export const CATWALK_LOCKS: ReadonlyArray<{ id: 'left' | 'right'; lx: number; lz: number; x: number; y: number; z: number }> = [
+  { id: 'left',  lx: -6.0, lz: -0.4, x: -6.0, y: PLAT_START_Y, z: P2_MINT_OFFSET_Z - 0.4 },
+  { id: 'right', lx:  6.0, lz:  0.4, x:  6.0, y: PLAT_START_Y, z: P2_MINT_OFFSET_Z + 0.4 },
 ];
 
 export interface MintLockVisual {
   root: THREE.Group;
   coreMesh: THREE.Group;
   chainMesh: THREE.Group;
-  ringMesh: THREE.Mesh;
+  frameMesh: THREE.Group;
   pipsGroup: THREE.Group;
   pips: THREE.Mesh[];
+  lx: number;
+  lz: number;
   x: number;
   y: number;
   z: number;
@@ -99,15 +103,20 @@ export interface MintLockVisual {
 
 export interface ContinuousMintWorld {
   root: THREE.Group;
-  zone1Ramp: THREE.Group;
-  zone2Catwalk: THREE.Group;
-  zone3Foundry: THREE.Group;
+  pitShaft: THREE.Group;
+  castingPlatform: THREE.Group;
+  deckCracks: THREE.Mesh;
+  colossusTorso: THREE.Group;
+  colossusHead: THREE.Group;
+  thrownHalberd: THREE.Group;
   zone4Crucible: THREE.Group;
   northDistantCity: THREE.Group;
   locks: MintLockVisual[];
-  slagWarnRings: THREE.Mesh[];
   moltenLakeMat: THREE.ShaderMaterial;
   moltenLakeMesh: THREE.Mesh;
+  moltenCrustGroup: THREE.Group;
+  impactWaveMesh: THREE.Mesh;
+  headSplashMesh: THREE.Mesh;
   crucibleLight: THREE.PointLight;
   dispose: () => void;
 }
@@ -414,12 +423,21 @@ function addCraneGantry(B: CellBx, xL: number, xR: number, z: number, yFloor: nu
   }
 }
 
-/** Upgraded high-contrast Boiling Molten Copper Lake with cooled dark-charcoal slag islands & glowing molten rivers! */
-function buildMoltenLake(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
+/** Upgraded Crusted Molten Copper Lake (WebGL1): chunky dark cooled slag plates floating on glowing molten orange-gold fissures + 3D raised crust slabs & impact wave rings! */
+function buildMoltenLake(): {
+  mesh: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
+  crustGroup: THREE.Group;
+  impactWaveMesh: THREE.Mesh;
+  headSplashMesh: THREE.Mesh;
+} {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uSurge: { value: 0.35 },
+      uWaveR: { value: -5.0 },
+      uWaveAmp: { value: 0.0 },
+      uCenterZ: { value: P2_MINT_OFFSET_Z },
     },
     vertexShader: `
       varying vec2 vWorldXZ;
@@ -433,55 +451,64 @@ function buildMoltenLake(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
       precision mediump float;
       uniform float uTime;
       uniform float uSurge;
+      uniform float uWaveR;
+      uniform float uWaveAmp;
+      uniform float uCenterZ;
       varying vec2 vWorldXZ;
 
       float h21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.5);
         return fract(p.x * p.y);
       }
-      float vnoise(vec2 p) {
+      // Cellular distance to nearest crust plate edge -> chunky dark floating slag plates with bright cracks between them!
+      vec2 crustCell(vec2 p) {
         vec2 i = floor(p);
         vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        float a = h21(i);
-        float b = h21(i + vec2(1.0, 0.0));
-        float c = h21(i + vec2(0.0, 1.0));
-        float d = h21(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-      }
-      float fbm(vec2 p) {
-        float s = 0.0;
-        s += 0.54 * vnoise(p);
-        s += 0.30 * vnoise(p * 2.13 + vec2(4.2, -3.1));
-        s += 0.16 * vnoise(p * 4.41 + vec2(-2.7, 5.4));
-        return s;
+        float d1 = 8.0;
+        float d2 = 8.0;
+        for (int y = -1; y <= 1; y++) {
+          for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(float(x), float(y));
+            vec2 o = vec2(h21(i + g), h21(i + g + vec2(17.3, 9.2)));
+            vec2 r = g + 0.15 + 0.70 * o - f;
+            // Chebyshev-blended distance for blocky polygonal crust plates
+            float d = mix(length(r), max(abs(r.x), abs(r.y)), 0.45);
+            if (d < d1) { d2 = d1; d1 = d; }
+            else if (d < d2) { d2 = d; }
+          }
+        }
+        return vec2(d1, d2 - d1);
       }
 
       void main() {
-        // Pixel-stepped voxel craft coordinates (0.28m grid) so molten channels harmonize with 0.14m voxel masonry!
-        vec2 p = floor(vWorldXZ / 0.28) * 0.28;
-        float t = uTime * 0.28;
-        float warp = fbm(p * 0.09 + vec2(t * 0.35, -t * 0.22));
-        float crust = fbm(p * 0.14 + vec2(-t * 0.25, t * 0.30) + warp * 1.45);
-        float vein = abs(vnoise(p * 0.24 + vec2(t * 0.4, t * 0.18) + warp * 1.9) - 0.5) * 2.0;
+        // Stepped 0.24m craft grid so fissures harmonize with voxel architecture
+        vec2 p = floor(vWorldXZ / 0.24) * 0.24;
+        vec2 drift = vec2(uTime * 0.18, -uTime * 0.11);
+        vec2 cA = crustCell(p * 0.26 + drift * 0.26);
+        vec2 cB = crustCell(p * 0.52 - drift * 0.19 + vec2(3.7, 1.9));
 
-        // Authentic Luoyang Mint contrast: ~45% dark cooled charcoal-basalt slag crust fissured by bright molten copper veins!
-        vec3 darkSlag = vec3(0.10, 0.055, 0.042);
-        vec3 warmSlag = vec3(0.24, 0.10, 0.055);
-        vec3 deepMolten = vec3(0.84, 0.24, 0.03);
-        vec3 brightFlow = vec3(1.00, 0.52, 0.06);
-        vec3 hotGold = vec3(1.00, 0.84, 0.26);
+        // Crack intensity: bright between dark crust slabs (small edge distance cA.y)
+        float crackWidth = 0.11 + uSurge * 0.08;
+        float crackA = 1.0 - smoothstep(0.01, crackWidth, cA.y);
+        float crackB = (1.0 - smoothstep(0.01, 0.09, cB.y)) * 0.55;
 
-        float heat = smoothstep(0.36, 0.68, crust) * 0.72 + (1.0 - smoothstep(0.0, 0.22, vein)) * 0.68 + uSurge * 0.12;
-        heat = clamp(heat, 0.0, 1.0);
-        // Quantized 5-band stepped thermal palette (reads sharp & artisanal, never blurry plastic soup!)
-        float qHeat = floor(heat * 5.0 + 0.35) / 5.0;
+        // Radial impact wave brightening when platform slams into molten lake!
+        float rad = length(vWorldXZ - vec2(0.0, uCenterZ));
+        float waveBand = exp(-pow((rad - uWaveR) / 2.2, 2.0)) * uWaveAmp;
 
-        vec3 col = mix(darkSlag, warmSlag, smoothstep(0.0, 0.28, qHeat));
-        col = mix(col, deepMolten, smoothstep(0.24, 0.56, qHeat));
-        col = mix(col, brightFlow, smoothstep(0.54, 0.82, qHeat));
-        col = mix(col, hotGold, smoothstep(0.82, 1.0, qHeat));
+        float heat = clamp(max(crackA, crackB) * (0.85 + uSurge * 0.25) + waveBand * 0.95, 0.0, 1.0);
+        // Dark cooled basalt/charcoal floating crust slabs (~62% dark plates, ~38% glowing orange-gold seams!)
+        vec3 crustDark = vec3(0.09, 0.055, 0.048);
+        vec3 crustRim  = vec3(0.26, 0.11, 0.055);
+        vec3 moltenMid = vec3(0.88, 0.28, 0.03);
+        vec3 moltenHot = vec3(1.00, 0.58, 0.08);
+        vec3 moltenCore = vec3(1.00, 0.86, 0.28);
+
+        vec3 col = mix(crustDark, crustRim, smoothstep(0.08, 0.30, heat));
+        col = mix(col, moltenMid, smoothstep(0.28, 0.54, heat));
+        col = mix(col, moltenHot, smoothstep(0.52, 0.78, heat));
+        col = mix(col, moltenCore, smoothstep(0.78, 0.98, heat));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -492,167 +519,388 @@ function buildMoltenLake(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
   const geo = new THREE.PlaneGeometry(240, 260, 1, 1);
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, -1.65, 92);
+  mesh.position.set(0, LAKE_BASE_Y, 92);
   mesh.name = 'mintM2MoltenLake';
   mesh.frustumCulled = false;
-  return { mesh, mat };
+
+  // 3D raised floating dark slag crust slabs sitting on the lake surface (gives genuine 3D thickness from low angles!)
+  const crustBuilder = createBoxBatch();
+  const Z = P2_MINT_OFFSET_Z;
+  for (let i = 0; i < 42; i++) {
+    const ang = (i / 42) * Math.PI * 2 + (i % 3) * 0.14;
+    const rad = 6.5 + (i % 5) * 3.1 + ((i * 7) % 3) * 0.8;
+    const cx = Math.cos(ang) * rad;
+    const cz = Z + Math.sin(ang) * rad;
+    const hw = 0.85 + (i % 4) * 0.42;
+    const hd = 0.75 + ((i * 3) % 4) * 0.38;
+    const h = 0.22 + (i % 3) * 0.10;
+    crustBuilder.box(cx - hw, -0.05, cz - hd, cx + hw, h * 0.45, cz + hd, 0x5c2208);
+    crustBuilder.box(cx - hw + 0.14, h * 0.45, cz - hd + 0.14, cx + hw - 0.14, h, cz + hd - 0.14, (i & 1) ? 0x1c1210 : 0x261814);
+  }
+  const crustGroup = new THREE.Group();
+  crustGroup.name = 'mintMoltenCrustSlabs';
+  crustGroup.position.set(0, LAKE_BASE_Y, 0);
+  crustGroup.add(crustBuilder.buildMatte());
+
+  // 3D expanding wave crest ring (for platform splashdown & giant colossus head crash!)
+  // Open on the South side (sin(a) > 0.40) for impactWave so it NEVER passes between the low South camera and the warriors!
+  const makeWaveRing = (name: string, rBase: number, openSouth: boolean) => {
+    const wb = createBoxBatch();
+    const segs = 28;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      if (openSouth && Math.sin(a) > 0.35) continue;
+      const rx = Math.cos(a) * rBase;
+      const rz = Math.sin(a) * rBase;
+      const h = 0.55 + ((i * 5) % 4) * 0.22;
+      wb.box(rx - 0.48, 0, rz - 0.48, rx + 0.48, h * 0.65, rz + 0.48, 0xe8580e);
+      wb.box(rx - 0.32, h * 0.65, rz - 0.32, rx + 0.32, h, rz + 0.32, 0xffbe30);
+    }
+    const m = wb.buildEmissive();
+    m.name = name;
+    m.visible = false;
+    return m;
+  };
+  const impactWaveMesh = makeWaveRing('mintPlatformImpactWave', 7.2, true);
+  const headSplashMesh = makeWaveRing('mintHeadSplashWave', 2.9, false);
+
+  return { mesh, mat, crustGroup, impactWaveMesh, headSplashMesh };
 }
 
-/** Zone 1: Sculpted 15m Felled Han Imperial Bronze Colossus (金人) Ramp + Burnt Luoyang Palace Foundry Walls & Brick Kilns (z = +8..+24, y = 0..+3.8m) */
-function buildZone1ColossusRamp(): THREE.Group {
-  const w = new VoxWorld(C, true);
-  const B = makeBox(w);
+/** Fast procedural box-batch helper for large blocking macro setpieces (pit shaft walls, iron hoops, pipes, furnace mouths, waves). */
+function createBoxBatch() {
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const cTmp = new THREE.Color();
 
-  // 1) Sculpted 15m Felled Bronze Colossus Ramp (anatomical bronze armor plates, lamellar skirt, glowing molten chest cracks, gilded collar!)
-  const steps = 16;
-  for (let i = 0; i < steps; i++) {
-    const u = i / (steps - 1);
-    const z0 = G(8.0 + u * 16.0);
-    const z1 = G(8.0 + (u + 1 / steps) * 16.0) + 1;
-    const topY = G(u * CATWALK_Y);
-    // Wider at shoulders (u=0.65..0.85), narrower at shins/waist -> reads unmistakably as a felled colossus torso!
-    const hw = i < 5 ? G(2.85) : (i < 11 ? G(3.65) : G(3.25));
-    const baseY = topY - 9;
+  const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: number) => {
+    const ax = Math.min(x0, x1), bx = Math.max(x0, x1);
+    const ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    const az = Math.min(z0, z1), bz = Math.max(z0, z1);
+    cTmp.setHex(hex);
+    const faces: Array<[[number, number, number][], [number, number, number], number]> = [
+      [[[ax, by, bz], [bx, by, bz], [bx, by, az], [ax, by, az]], [0, 1, 0], 1.15],
+      [[[ax, ay, az], [bx, ay, az], [bx, ay, bz], [ax, ay, bz]], [0, -1, 0], 0.65],
+      [[[ax, ay, bz], [bx, ay, bz], [bx, by, bz], [ax, by, bz]], [0, 0, 1], 1.00],
+      [[[bx, ay, az], [ax, ay, az], [ax, by, az], [bx, by, az]], [0, 0, -1], 0.85],
+      [[[bx, ay, bz], [bx, ay, az], [bx, by, az], [bx, by, bz]], [1, 0, 0], 0.94],
+      [[[ax, ay, az], [ax, ay, bz], [ax, by, bz], [ax, by, az]], [-1, 0, 0], 0.88],
+    ];
+    for (const [pts, n, mul] of faces) {
+      const base = pos.length / 3;
+      for (const p of pts) {
+        pos.push(p[0], p[1], p[2]);
+        nrm.push(n[0], n[1], n[2]);
+        col.push(Math.min(1, cTmp.r * mul), Math.min(1, cTmp.g * mul), Math.min(1, cTmp.b * mul));
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  };
 
-    // Massive dark cast bronze body + raised lamellar armor ribs & patina panels
-    B(-hw, baseY, z0, hw, topY - 1, z1, BZ.dark);
-    B(-hw + 2, topY - 1, z0, hw - 2, topY, z1, (i & 1) ? BZ.body : BZ.lit);
-    // Armor rib plates & gilded imperial bronze trim along outer shoulders/flanks
-    B(-hw - 1, topY - 3, z0, -hw + 2, topY + 2, z1, i % 3 === 0 ? BZ.trim : BZ.patina);
-    B( hw - 2, topY - 3, z0,  hw + 1, topY + 2, z1, i % 3 === 0 ? BZ.trim : BZ.patina);
-    // Central Han bronze spine-seam / glowing cracked molten breastplate vein!
-    B(-2, topY, z0, 2, topY, z1, (i >= 5 && i <= 11 && i % 2 === 0) ? BZ.cut2 : BZ.deep, (i >= 5 && i <= 11 && i % 2 === 0) ? 1 : 0);
-    // Severed iron shackles draped across shins & chest
-    if (i === 4 || i === 10) {
-      B(-hw - 2, topY + 1, z0, -hw + 4, topY + 2, z0 + 1, LY.ironL);
-      B( hw - 4, topY + 1, z0,  hw + 2, topY + 2, z0 + 1, LY.ironL);
+  /** Add an axis-aligned box rotated around Y by `yaw` centered at (cx, cy, cz). */
+  const boxRotY = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, yaw: number, hex: number) => {
+    const cs = Math.cos(yaw), sn = Math.sin(yaw);
+    const xf = (x: number, y: number, z: number): [number, number, number] => [
+      cx + x * cs + z * sn,
+      cy + y,
+      cz - x * sn + z * cs,
+    ];
+    const rn = (nx: number, ny: number, nz: number): [number, number, number] => [
+      nx * cs + nz * sn,
+      ny,
+      -nx * sn + nz * cs,
+    ];
+    cTmp.setHex(hex);
+    const faces: Array<[[number, number, number][], [number, number, number], number]> = [
+      [[xf(-hx, hy, hz), xf(hx, hy, hz), xf(hx, hy, -hz), xf(-hx, hy, -hz)], rn(0, 1, 0), 1.15],
+      [[xf(-hx, -hy, -hz), xf(hx, -hy, -hz), xf(hx, -hy, hz), xf(-hx, -hy, hz)], rn(0, -1, 0), 0.65],
+      [[xf(-hx, -hy, hz), xf(hx, -hy, hz), xf(hx, hy, hz), xf(-hx, hy, hz)], rn(0, 0, 1), 1.00],
+      [[xf(hx, -hy, -hz), xf(-hx, -hy, -hz), xf(-hx, hy, -hz), xf(hx, hy, -hz)], rn(0, 0, -1), 0.85],
+      [[xf(hx, -hy, hz), xf(hx, -hy, -hz), xf(hx, hy, -hz), xf(hx, hy, hz)], rn(1, 0, 0), 0.94],
+      [[xf(-hx, -hy, -hz), xf(-hx, -hy, hz), xf(-hx, hy, hz), xf(-hx, hy, -hz)], rn(-1, 0, 0), 0.88],
+    ];
+    for (const [pts, n, mul] of faces) {
+      const base = pos.length / 3;
+      for (const p of pts) {
+        pos.push(p[0], p[1], p[2]);
+        nrm.push(n[0], n[1], n[2]);
+        col.push(Math.min(1, cTmp.r * mul), Math.min(1, cTmp.g * mul), Math.min(1, cTmp.b * mul));
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  };
+
+  const toGeo = () => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    return geo;
+  };
+
+  return {
+    box,
+    boxRotY,
+    buildMatte: () => {
+      const m = new THREE.Mesh(toGeo(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+      m.receiveShadow = true;
+      m.frustumCulled = false;
+      m.userData.noBatch = true;
+      return m;
+    },
+    buildEmissive: () => {
+      const m = new THREE.Mesh(toGeo(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+      m.frustumCulled = false;
+      m.userData.noBatch = true;
+      return m;
+    },
+  };
+}
+
+/** Real 3D Furnace Pit Shaft Walls surrounding (0, y, Z): 42m tall octagonal coursed brick shaft + 7 projecting iron hoops + vertical flanged smelting pipes + 28 glowing arched furnace mouths! */
+function buildFurnacePitShaft(): THREE.Group {
+  const Z = P2_MINT_OFFSET_Z;
+  const matte = createBoxBatch();
+  const glow = createBoxBatch();
+
+  const sides = 8;
+  const wallR = 17.8; // Outside 16x16 platform (±8m) and clear of Phase-2 crucible (±16.8m)
+  const segHalfW = wallR * Math.tan(Math.PI / sides) + 0.55;
+
+  // 1) Coursed brick pit walls (y = -3m .. 37m; North wall opens lower above 31m so the colossus silhouettes against burning Luoyang sky!)
+  const brickBandH = 2.4;
+  for (let s = 0; s < sides; s++) {
+    const ang = (s / sides) * Math.PI * 2;
+    const nx = Math.sin(ang), nz = Math.cos(ang); // outward unit dir
+    // Side s=4 is exact North (nz = -1); keep North wall open above y=30.5m for open sky + colossus!
+    const isNorthOpen = (s === 4 || s === 3 || s === 5);
+    const maxY = s === 4 ? 30.5 : (isNorthOpen ? 34.0 : 38.5);
+    for (let y = -3.0; y < maxY; y += brickBandH) {
+      const bandIdx = Math.round((y + 3.0) / brickBandH);
+      const col = (bandIdx % 3 === 0) ? LY.brickD : ((bandIdx + s) & 1 ? LY.brick : 0x52362a);
+      matte.boxRotY(nx * (wallR + 0.9), y + brickBandH * 0.5, Z + nz * (wallR + 0.9), segHalfW, brickBandH * 0.48, 0.95, ang, col);
+      // Recessed dark mortar seam & projecting brick ledge every 2 courses
+      if ((bandIdx & 1) === 0) {
+        matte.boxRotY(nx * (wallR - 0.18), y + 0.14, Z + nz * (wallR - 0.18), segHalfW, 0.16, 0.35, ang, LY.stoneD);
+      }
+    }
+    // Vertical stone/brick pilasters at octagon corners
+    const cAng = ang + Math.PI / sides;
+    const cR = wallR / Math.cos(Math.PI / sides) - 0.45;
+    matte.boxRotY(Math.sin(cAng) * cR, (maxY - 3) * 0.5, Z + Math.cos(cAng) * cR, 1.1, (maxY + 3) * 0.5, 1.1, cAng, LY.stoneD);
+  }
+
+  // 2) Seven bold projecting riveted cast-iron hoop rings (铁箍) + cantilevered iron ribs rushing past camera during 9.0..12.0s plunge!
+  const hoopYs = [5.2, 10.2, 15.2, 20.2, 25.2, 30.2, 34.4];
+  for (let hi = 0; hi < hoopYs.length; hi++) {
+    const hy = hoopYs[hi];
+    for (let s = 0; s < sides; s++) {
+      if (hi === hoopYs.length - 1 && s === 4) continue; // Keep North top rim clear for Colossus
+      const ang = (s / sides) * Math.PI * 2;
+      const nx = Math.sin(ang), nz = Math.cos(ang);
+      const hoopR = wallR - 1.15;
+      // Heavy iron hoop band projecting inward from brick wall
+      matte.boxRotY(nx * hoopR, hy, Z + nz * hoopR, segHalfW * 0.98, 0.48, 1.25, ang, LY.iron);
+      matte.boxRotY(nx * (hoopR - 0.72), hy + 0.36, Z + nz * (hoopR - 0.72), segHalfW * 0.95, 0.14, 0.28, ang, LY.ironL);
+      // Cantilevered iron girder ribs jutting inward to r = 13.6m between y=9m and y=31m (intense parallax during plunge, >= 4m outside platform & camera!)
+      if (hy >= 9.0 && hy <= 31.0) {
+        const ribR = 14.4;
+        matte.boxRotY(nx * ribR, hy - 0.25, Z + nz * ribR, 0.52, 0.44, 2.6, ang, LY.iron);
+        matte.boxRotY(nx * (ribR - 1.1), hy + 0.18, Z + nz * (ribR - 1.1), 0.72, 0.18, 0.55, ang, LY.ironL);
+      }
     }
   }
 
-  // Sculpted giant bronze pauldrons flanking the upper shoulders (z = 19..22, outside hero path!)
-  for (const s of [-1, 1] as const) {
-    const px = s * G(4.8), py = G(2.9), pz = G(20.2);
-    B(px - 6, py - 8, pz - 8, px + 6, py + 5, pz + 8, BZ.dark);
-    B(px - 5, py + 5, pz - 6, px + 5, py + 8, pz + 6, BZ.patina);
-    B(px - 6, py + 2, pz - 7, px + 6, py + 3, pz + 7, BZ.trim);
+  // 3) Eight vertical flanged cast-iron smelting pipes (管道) + horizontal cross-pipes around the shaft!
+  for (let s = 0; s < sides; s++) {
+    const pAng = (s + 0.5) * (Math.PI * 2 / sides);
+    const px = Math.sin(pAng) * 15.2;
+    const pz = Z + Math.cos(pAng) * 15.2;
+    const topY = (s === 3 || s === 4) ? 31.5 : 37.5;
+    matte.boxRotY(px, topY * 0.5, pz, 0.52, topY * 0.5, 0.52, pAng, 0x2a2f38);
+    // Horizontal pipe flange collars every 2.8m (strong vertical speed reference!)
+    for (let fy = 3.5; fy < topY; fy += 2.8) {
+      matte.boxRotY(px, fy, pz, 0.82, 0.24, 0.82, pAng, LY.ironL);
+    }
+    // Horizontal elbow pipe spurring out from wall into vertical pipe at alternating tiers
+    for (let fy = 7.5 + (s & 1) * 2.5; fy < topY - 2.0; fy += 5.0) {
+      const mx = Math.sin(pAng) * 16.5;
+      const mz = Z + Math.cos(pAng) * 16.5;
+      matte.boxRotY(mx, fy, mz, 0.42, 0.42, 1.5, pAng, 0x353b46);
+    }
   }
 
-  // 2) Authentic Luoyang Burnt Palace Foundry Walls flanking East & West (±7.5m) + Twin Brick Blast Furnaces + Timber Crane Gantries!
-  addBurntPalaceWallZ(B, G(-7.6), 1, G(8.5), G(23.5), G(-1.5), G(7.2), 11);
-  addBurntPalaceWallZ(B, G( 7.6), -1, G(8.5), G(23.5), G(-1.5), G(7.2), 23);
+  // 4) Twenty-eight glowing arched furnace mouths (喷火的炉口) staggered across 7 vertical tiers!
+  const mouthYs = [3.6, 8.2, 12.8, 17.4, 22.0, 26.6, 31.2];
+  for (let ti = 0; ti < mouthYs.length; ti++) {
+    const my = mouthYs[ti];
+    for (let k = 0; k < 4; k++) {
+      // Stagger across all 8 walls; ensure North/NW/W/NE walls always have bright mouths in the plunge camera's view!
+      const s = (k * 2 + (ti & 1)) % sides;
+      const ang = (s / sides) * Math.PI * 2;
+      const nx = Math.sin(ang), nz = Math.cos(ang);
+      const mr = wallR - 0.55;
+      // Heavy iron arch frame + brick lintel + protruding hearth sill
+      matte.boxRotY(nx * mr, my + 1.55, Z + nz * mr, 2.35, 0.45, 0.95, ang, LY.iron);
+      matte.boxRotY(nx * mr, my - 1.35, Z + nz * mr, 2.55, 0.35, 1.35, ang, LY.stone);
+      const tx = Math.cos(ang), tz = -Math.sin(ang); // tangent vector along wall
+      matte.boxRotY(nx * mr - tx * 1.95, my + 0.1, Z + nz * mr - tz * 1.95, 0.45, 1.45, 0.95, ang, LY.iron);
+      matte.boxRotY(nx * mr + tx * 1.95, my + 0.1, Z + nz * mr + tz * 1.95, 0.45, 1.45, 0.95, ang, LY.iron);
+      // Glowing molten furnace throat (outer orange + inner hot gold core)
+      glow.boxRotY(nx * (mr + 0.15), my + 0.1, Z + nz * (mr + 0.15), 1.50, 1.18, 0.35, ang, 0xf25c0c);
+      glow.boxRotY(nx * (mr + 0.05), my + 0.0, Z + nz * (mr + 0.05), 0.95, 0.78, 0.25, ang, 0xffcc38);
+    }
+  }
 
-  addBlastFurnaceTower(B, G(-10.8), G(-1.2), G(13.2), 7, 34, 'e', true);
-  addBlastFurnaceTower(B, G( 10.8), G(-1.2), G(13.2), 7, 34, 'w', true);
-  addBlastFurnaceTower(B, G(-11.2), G(0.4), G(21.4), 7, 38, 'e', true);
-  addBlastFurnaceTower(B, G( 11.2), G(0.4), G(21.4), 7, 38, 'w', true);
+  // 5) Heavy East & West pit wall anchor brackets where the two anchor chains bolt into the shaft walls (y = 37.8m)
+  for (const [sx, sz] of [[-15.6, -0.4], [15.6, 0.4]] as const) {
+    matte.box(sx - 1.4, 36.2, Z + sz - 1.4, sx + 1.4, 39.2, Z + sz + 1.4, LY.iron);
+    matte.box(sx - 1.6, 37.2, Z + sz - 0.8, sx + 1.6, 38.4, Z + sz + 0.8, LY.ironL);
+    glow.box(sx - 0.6, 37.4, Z + sz - 0.6, sx + 0.6, 38.2, Z + sz + 0.6, 0xff8c18);
+  }
 
-  // Overhead hoisting gantry framing lower colossus ascent (z = 14.5 ONLY; z = 21.8 kept OPEN overhead so Zone 2 tactical Free-Control camera has 100% clear sightline!)
-  addCraneGantry(B, G(-6.4), G(6.4), G(14.5), G(0.5), G(7.6), false);
-  addIronBrazier(B, G(-5.4), G(0.6), G(10.5), 5);
-  addIronBrazier(B, G( 5.4), G(0.6), G(10.5), 5);
-  addIngotStack(B, G(-5.6), G(1.4), G(16.8), 3);
-  addIngotStack(B, G( 5.6), G(1.4), G(16.8), 3);
-
-  const g = finishStageVox(w, 1.50, false);
-  g.name = 'mintZone1ColossusRamp';
+  const g = new THREE.Group();
+  g.name = 'mintFurnacePitShaft';
+  g.add(matte.buildMatte(), glow.buildEmissive());
   return g;
 }
 
-/** Zone 2: Suspended Riveted Cast-Iron Smelting Gantry hanging at y = +12.6m DIRECTLY ABOVE the Phase-2 Annular Molten Crucible (z = P2_MINT_OFFSET_Z)! */
-function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisual[]; slagWarnRings: THREE.Mesh[] } {
-  const w = new VoxWorld(C, true);
+/** 16x16m Suspended Casting Platform (铸台, local y=0 top deck) + glowing molten fracture seams + 2 Anchor Chain Locks with square voxel markers & wall chains! */
+function buildCastingPlatformAndLocks(): {
+  group: THREE.Group;
+  deckCracks: THREE.Mesh;
+  locks: MintLockVisual[];
+} {
+  const w = new VoxWorld(0.22, true); // 0.22m crisp voxel craft for 16x16m platform -> fast build & lean tris!
   const B = makeBox(w);
+  const gP = (m: number) => Math.round(m / 0.22);
 
-  const Z = P2_MINT_OFFSET_Z;
-  const yTop = G(CATWALK_Y);
-  // 1) Suspended open-edge riveted cast-iron smelting gantry hanging directly above the glowing Annular Crucible (ZERO piers hiding the Crucible below!)
-  B(G(-6.6), yTop - 4, G(Z - 5.4), G(6.6), yTop - 1, G(Z + 5.4), LY.iron);
-  paveIronCatwalk(w, G(-6.4), G(6.4), G(Z - 5.2), G(Z + 5.2), yTop);
-  // Low heavy iron curb & glowing molten-heated expansion seams along all 4 rims (keeps clear downward sightline onto the real Crucible 12.6m below!)
-  B(G(-6.8), yTop - 2, G(Z - 5.4), G(-6.4), yTop + 2, G(Z + 5.4), LY.ironL);
-  B(G( 6.4), yTop - 2, G(Z - 5.4), G( 6.8), yTop + 2, G(Z + 5.4), LY.ironL);
-  B(G(-6.6), yTop - 2, G(Z - 5.6), G( 6.6), yTop + 2, G(Z - 5.2), LY.ironL);
-  B(G(-6.6), yTop - 2, G(Z + 5.2), G( 6.6), yTop + 2, G(Z + 5.6), LY.ironL);
-  B(G(-6.5), yTop,     G(Z - 5.0), G(-6.4), yTop,     G(Z + 5.0), LY.molten, 1);
-  B(G( 6.4), yTop,     G(Z - 5.0), G( 6.5), yTop,     G(Z + 5.0), LY.molten, 1);
-  // Underneath dark cross-truss ribs so when the gantry breaks free & drops, its iron skeleton reads cleanly against the blazing crucible below!
-  for (const gx of [-4.4, 0.0, 4.4]) {
-    B(G(gx) - 2, yTop - 7, G(Z - 5.2), G(gx) + 2, yTop - 4, G(Z + 5.2), LY.iron);
+  // 1) 16x16m blackened Han flagstone casting deck (x ∈ [-8, 8], z ∈ [-8, 8], top face strictly at local y = 0.00m via yTop = -1!)
+  const hx = gP(8.0), hz = gP(8.0);
+  B(-hx, -5, -hz, hx, -2, hz, LY.stoneD);
+  paveSlateSlabs(w, -hx + 1, hx - 1, -hz + 1, hz - 1, -1, 7, 6, 0x434a54, 0x3b424c, 0x2a3038);
+
+  // Heavy riveted cast-iron perimeter coping kerb flush with top face (y = -1 -> top at 0.00m)
+  B(-hx - 1, -3, -hz - 1, -hx, -1, hz + 1, LY.ironL);
+  B( hx,     -3, -hz - 1,  hx + 1, -1, hz + 1, LY.ironL);
+  B(-hx - 1, -3, -hz - 1,  hx + 1, -1, -hz,    LY.ironL);
+  B(-hx - 1, -3,  hz,      hx + 1, -1,  hz + 1, LY.ironL);
+
+  // Deep cast-iron under-truss girders (y = -1.8..-0.4m) so platform reads as a heavy suspended slab
+  for (const gx of [-5.8, 0.0, 5.8]) {
+    B(gP(gx) - 2, -9, -hz, gP(gx) + 2, -5, hz, LY.iron);
   }
-  for (const gz of [-3.4, 3.4]) {
-    B(G(-6.4), yTop - 7, G(Z + gz) - 2, G(6.4), yTop - 4, G(Z + gz) + 2, LY.iron);
+  for (const gz of [-5.8, 0.0, 5.8]) {
+    B(-hx, -9, gP(gz) - 2, hx, -5, gP(gz) + 2, LY.iron);
   }
-  // Corner forged-iron foundry braziers & ingot stacks on safe outer rim corners (zero sightline block!)
-  for (const s of [-1, 1] as const) {
-    addIronBrazier(B, G(s * 5.6), yTop + 1, G(Z - 4.4), 5);
-    addIronBrazier(B, G(s * 5.6), yTop + 1, G(Z + 4.4), 5);
-    addIngotStack(B, G(s * 5.4), yTop + 1, G(Z - 2.8), 2);
+  // Subtle inlaid dark-iron center forging ring flush at yTop = -1
+  B(gP(-3.2), -1, gP(-3.2), gP(3.2), -1, gP(-2.9), LY.iron);
+  B(gP(-3.2), -1, gP( 2.9), gP(3.2), -1, gP( 3.2), LY.iron);
+  B(gP(-3.2), -1, gP(-3.2), gP(-2.9), -1, gP(3.2), LY.iron);
+  B(gP( 2.9), -1, gP(-3.2), gP( 3.2), -1, gP(3.2), LY.iron);
+
+  // Four low corner iron braziers on outer corners (±7.0, ±7.0) framing platform edges without blocking sightlines
+  for (const sx of [-7.0, 7.0]) for (const sz of [-7.0, 7.0]) {
+    const bx = gP(sx), bz = gP(sz);
+    B(bx - 2, 0, bz - 2, bx + 2, 2, bz + 2, LY.iron);
+    B(bx - 1, 3, bz - 1, bx + 1, 4, bz + 1, LY.flame, 1);
   }
 
-  const group = finishStageVox(w, 1.55, false);
-  group.name = 'mintZone2Catwalk';
+  const group = finishStageVox(w, 1.50, false);
+  group.name = 'mintCastingPlatform';
 
-  // 2) Sculpted Bronze Dragon-Clamp Anchor Locks (destructible in free-control Act 2!) + Towering Red-Hot Diagonal Tension Chains holding the gantry up!
+  // 2) Glowing molten fracture fissures across deck center (visible starting t = 2.55s when Act 1B cracks the deck!)
+  const cb = createBoxBatch();
+  const crackSegs: ReadonlyArray<[number, number, number, number]> = [
+    [-2.8, -1.6, 2.2, 0.8],
+    [-1.2, 0.2, 3.0, -1.8],
+    [-3.6, 1.2, 0.8, 2.6],
+    [0.2, -2.4, 2.8, 2.0],
+    [-0.5, -0.4, 0.5, 0.4],
+  ];
+  for (const [x0, z0, x1, z1] of crackSegs) {
+    const steps = 10;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const x = x0 + (x1 - x0) * u + Math.sin(i * 1.9) * 0.16;
+      const z = z0 + (z1 - z0) * u + Math.cos(i * 2.3) * 0.14;
+      cb.box(x - 0.16, 0.01, z - 0.16, x + 0.16, 0.045, z + 0.16, 0xff7814);
+      cb.box(x - 0.08, 0.045, z - 0.08, x + 0.08, 0.065, z + 0.08, 0xffdc48);
+    }
+  }
+  const deckCracks = cb.buildEmissive();
+  deckCracks.name = 'mintDeckCracks';
+  deckCracks.visible = false;
+  group.add(deckCracks);
+
+  // 3) Two Anchor Chain Locks (West @ -6.0, East @ +6.0) with crisp SQUARE voxel ground frames & thick wall anchor chains!
   const locks: MintLockVisual[] = [];
   for (const lk of CATWALK_LOCKS) {
     const root = new THREE.Group();
-    root.position.set(lk.x, lk.y, lk.z);
+    root.position.set(lk.lx, 0, lk.lz);
 
-    // Ornate forged-iron & gilded bronze shackle housing
     const lw = new VoxWorld(0.11, true);
     const lb = makeBox(lw);
     lb(-8, 0, -8, 8, 3, 8, LY.stoneD);
     lb(-7, 3, -7, 7, 13, 7, LY.iron);
     lb(-8, 5, -8, 8, 6, 8, BZ.trim);
     lb(-8, 11, -8, 8, 12, 8, BZ.trim);
-    // Vertical bronze dragon jaws framing the incandescent molten-gold lock core!
     lb(-5, 4, -8, 5, 11, 8, BZ.cut2, 1);
     lb(-8, 4, -5, 8, 11, 5, BZ.cut2, 1);
     lb(-3, 5, -8, 3, 10, 8, BZ.cut3, 1);
     lb(-8, 5, -3, 8, 10, 3, BZ.cut3, 1);
-    // Heavy cast-iron shackle ring on top
     lb(-4, 13, -2, 4, 18, 2, LY.ironL);
     lb(-2, 14, -2, 2, 16, 2, null);
-
     const coreMesh = finishStageVox(lw, 1.90, false);
     root.add(coreMesh);
 
-    // Towering red-hot forged-iron tensioned anchor chain rising diagonally up from the lock into the outer smelting cranes (physically snaps when lock breaks!)
-    const cw = new VoxWorld(0.13, true);
-    const cb = makeBox(cw);
-    const sx = lk.x < 0 ? -1 : 1;
-    for (let k = 0; k < 16; k++) {
-      const cx = Math.round(sx * k * 2.8);
-      const cy = 12 + k * 3;
-      cb(cx - 1, cy, -1, cx + 1, cy + 2, 1, (k & 1) ? LY.ironL : BZ.cut2, (k & 1) ? 0 : 1);
-      if ((k & 1) === 0) cb(cx, cy + 1, -2, cx, cy + 2, 2, BZ.cut3, 1);
+    // Thick forged-iron anchor chain running from lock shackle (0, 1.5, 0) out & up to pit wall anchor (±9.4, +2.8, 0)
+    const chB = createBoxBatch();
+    const chG = createBoxBatch();
+    const sx = lk.lx < 0 ? -1 : 1;
+    const links = 20;
+    for (let k = 0; k < links; k++) {
+      const u = k / (links - 1);
+      const cx = sx * (0.4 + u * 9.2);
+      const cy = 1.45 + u * 1.45 - Math.sin(u * Math.PI) * 0.45;
+      const horiz = (k & 1) === 0;
+      const hxL = 0.34, hyL = horiz ? 0.16 : 0.28, hzL = horiz ? 0.28 : 0.16;
+      chB.box(cx - hxL, cy - hyL, -hzL, cx + hxL, cy + hyL, hzL, horiz ? LY.ironL : LY.iron);
+      if (k < 5) {
+        chG.box(cx - 0.14, cy - 0.10, -0.10, cx + 0.14, cy + 0.10, 0.10, 0xff9a24);
+      }
     }
-    const chainMesh = finishStageVox(cw, 1.75, false);
+    const chainMesh = new THREE.Group();
+    chainMesh.add(chB.buildMatte(), chG.buildEmissive());
     root.add(chainMesh);
 
-    const ringGeo = new THREE.RingGeometry(1.18, 1.52, 24);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xffc648,
-      transparent: true,
-      opacity: 0.84,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.position.y = 0.17;
-    root.add(ringMesh);
+    // Crisp SQUARE pixel/voxel ground marker frame around each lock (NO smooth circles!)
+    const fb = createBoxBatch();
+    const rF = 1.42, barW = 0.16, yF = 0.06;
+    fb.box(-rF, yF, -rF, rF, yF + 0.08, -rF + barW, 0xffd048);
+    fb.box(-rF, yF,  rF - barW, rF, yF + 0.08, rF, 0xffd048);
+    fb.box(-rF, yF, -rF, -rF + barW, yF + 0.08, rF, 0xffd048);
+    fb.box( rF - barW, yF, -rF, rF, yF + 0.08, rF, 0xffd048);
+    // Corner beacons
+    for (const cx of [-rF, rF]) for (const cz of [-rF, rF]) {
+      fb.box(cx - 0.16, yF, cz - 0.16, cx + 0.16, yF + 0.26, cz + 0.16, 0xfff0a0);
+    }
+    const frameMesh = new THREE.Group();
+    frameMesh.add(fb.buildEmissive());
+    root.add(frameMesh);
 
     const pipsGroup = new THREE.Group();
-    pipsGroup.position.set(0, 2.42, 0);
+    pipsGroup.position.set(0, 2.55, 0);
     const pips: THREE.Mesh[] = [];
     for (let i = 0; i < 3; i++) {
       const pm = new THREE.Mesh(
-        new THREE.BoxGeometry(0.26, 0.26, 0.26),
+        new THREE.BoxGeometry(0.28, 0.28, 0.28),
         new THREE.MeshBasicMaterial({ color: 0xffd258, toneMapped: false }),
       );
-      pm.position.x = (i - 1) * 0.42;
+      pm.position.x = (i - 1) * 0.44;
       pm.rotation.z = Math.PI / 4;
       pipsGroup.add(pm);
       pips.push(pm);
@@ -660,113 +908,100 @@ function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisua
     root.add(pipsGroup);
 
     group.add(root);
-    locks.push({ root, coreMesh, chainMesh, ringMesh, pipsGroup, pips, x: lk.x, y: lk.y, z: lk.z });
+    locks.push({ root, coreMesh, chainMesh, frameMesh, pipsGroup, pips, lx: lk.lx, lz: lk.lz, x: lk.x, y: lk.y, z: lk.z });
   }
 
-  // 3) Diegetic Glowing Molten Slag Telegraph Warning Rings cleanly ABOVE the riveted iron gantry top surface!
-  const slagWarnRings: THREE.Mesh[] = [];
-  for (const [sx, sz] of [[-1.2, Z - 0.8], [1.5, Z + 0.9]] as const) {
-    const wg = new THREE.RingGeometry(0.95, 1.56, 24);
-    wg.rotateX(-Math.PI / 2);
-    const wm = new THREE.Mesh(
-      wg,
-      new THREE.MeshBasicMaterial({
-        color: 0xff4c12,
-        transparent: true,
-        opacity: 0.0,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    );
-    wm.position.set(sx, CATWALK_Y + 0.19, sz);
-    wm.visible = false;
-    group.add(wm);
-    slagWarnRings.push(wm);
-  }
-
-  return { group, locks, slagWarnRings };
+  return { group, deckCracks, locks };
 }
 
-/** Zone 3: Inclined Chain Slide -> Molten Cascade Chasm -> Brick Foundry Arcade & Han Palace Gate Towers -> Smashed Iron Portcullis Gate (z = +38..+122) */
-function buildZone3FoundryAndChasm(): THREE.Group {
-  const w = new VoxWorld(C, true);
-  const B = makeBox(w);
+/** Giant Leaning Half-Molten Bronze Colossus Torso & Shoulders perched on the North Pit Rim (rising ~9m above deck; head crowns to ~14.5m!). */
+function buildGiantColossusTorsoAndHead(): { torso: THREE.Group; head: THREE.Group } {
+  // 1) Broad tilted bronze torso & lamellar armored shoulders (built with procedural voxel blocks -> massive heroic silhouette!)
+  const tb = createBoxBatch();
+  const tg = createBoxBatch();
 
-  // 1) Inclined Forged-Iron Winch-Chain Slide Chute (z = +38..+72, y = +3.8 -> +0.8m)
-  const slideSteps = 22;
-  for (let i = 0; i < slideSteps; i++) {
-    const u = i / (slideSteps - 1);
-    const z0 = G(38.0 + u * 34.0);
-    const z1 = G(38.0 + (u + 1 / slideSteps) * 34.0) + 1;
-    const ty = G(CATWALK_Y * (1 - u) + 0.80 * u);
-    const hw = G(2.35);
-    B(-hw, ty - 5, z0, hw, ty - 1, z1, LY.iron);
-    B(-hw + 1, ty, z0, hw - 1, ty, z1, (i & 1) ? 0x353942 : 0x2a2e36);
-    // Glowing forged-iron twin slide rails & dark masonry side curbs
-    B(-6, ty, z0, -4, ty, z1, (i & 1) ? BZ.cut2 : LY.ironL, (i & 1) ? 1 : 0);
-    B( 4, ty, z0,  6, ty, z1, (i & 1) ? BZ.cut2 : LY.ironL, (i & 1) ? 1 : 0);
-    B(-hw - 1, ty - 2, z0, -hw, ty + 2, z1, LY.brickD);
-    B( hw,     ty - 2, z0,  hw + 1, ty + 2, z1, LY.brickD);
+  // Lower sunken waist/chest emerging from North pit rim (local y = -5..+9.5m)
+  tb.box(-4.8, -5.0, -2.6, 4.8, 3.0, 2.6, BZ.dark);
+  tb.box(-5.6,  2.8, -2.8, 5.6, 7.6, 2.8, BZ.body);
+  // Broad bronze pauldrons (East & West giant shoulders spanning 13.6m wide!)
+  tb.box(-6.8, 4.2, -3.0, -3.8, 8.8, 3.0, BZ.dark);
+  tb.box( 3.8, 4.2, -3.0,  6.8, 8.8, 3.0, BZ.dark);
+  tb.box(-6.5, 8.5, -2.7, -4.0, 9.4, 2.7, BZ.patina);
+  tb.box( 4.0, 8.5, -2.7,  6.5, 9.4, 2.7, BZ.patina);
+  // Gilded Han imperial collar & shoulder bands
+  tb.box(-6.9, 6.2, -3.1, -3.7, 6.8, 3.1, BZ.trim);
+  tb.box( 3.7, 6.2, -3.1,  6.9, 6.8, 3.1, BZ.trim);
+  tb.box(-3.6, 7.6, -2.4,  3.6, 9.2, 2.6, BZ.lit);
+  tb.box(-3.8, 7.2,  2.4,  3.8, 7.8, 2.9, BZ.trim);
+  // Lamellar chest plate ribs facing South toward the warriors
+  for (let y = 1.0; y <= 6.2; y += 1.3) {
+    tb.box(-4.2, y, 2.6, 4.2, y + 0.75, 3.0, (Math.round(y) & 1) ? BZ.lit : BZ.body);
+    tb.box(-4.2, y + 0.75, 2.6, 4.2, y + 1.05, 2.95, BZ.patina);
   }
+  // Glowing half-melted fractures & molten neck seam
+  tg.box(-1.8, 8.6, -1.6, 1.8, 9.5, 1.8, 0xe85a0c);
+  tg.box(-0.9, 9.0, -0.9, 0.9, 9.7, 1.2, 0xffc838);
+  tg.box(-2.8, 3.2, 2.85, -1.6, 6.4, 3.15, 0xf26e12);
+  tg.box( 1.4, 1.6, 2.85,  2.4, 5.2, 3.15, 0xf26e12);
 
-  // Authentic Luoyang Brick Foundry Arcades & Overhead Crane Trusses framing the Chain Slide (NO plain yellow-box sticks!)
-  for (let z = 43.0; z <= 70.0; z += 9.0) {
-    const idx = Math.round((z - 43) / 9);
-    const yApprox = G(CATWALK_Y * (1 - (z - 38) / 34) + 0.8 * ((z - 38) / 34));
-    if (idx % 2 === 0) {
-      addLuoyangQueTower(B, G(-7.6), G(-1.5), G(z), 42, -1);
-      addLuoyangQueTower(B, G( 7.6), G(-1.5), G(z), 42,  1);
-      addCraneGantry(B, G(-5.8), G(5.8), G(z), yApprox - 2, yApprox + G(4.8), idx === 2);
-    } else {
-      addBlastFurnaceTower(B, G(-8.8), G(-1.5), G(z), 6, 36, 'e', false);
-      addBlastFurnaceTower(B, G( 8.8), G(-1.5), G(z), 6, 36, 'w', false);
-    }
-  }
+  const torso = new THREE.Group();
+  torso.name = 'mintGiantColossusTorso';
+  torso.add(tb.buildMatte(), tg.buildEmissive());
 
-  // 2) Molten Cascade Chasm (z = +72..+86) with roaring bronze pouring viaducts well clear at ±8.0m on East & West!
-  for (const s of [-1, 1] as const) {
-    addBlastFurnaceTower(B, G(s * 12.2), G(-1.8), G(79.0), 8, 46, s < 0 ? 'e' : 'w', true);
-    // Massive masonry aqueduct spouts pouring dual glowing molten copper cascades down into the abyss (wide clear sightline!)
-    const ax0 = Math.min(G(s * 11.0), G(s * 8.0)), ax1 = Math.max(G(s * 11.0), G(s * 8.0));
-    B(ax0, G(4.8), G(77.6), ax1, G(6.0), G(80.4), LY.stoneD);
-    B(ax0, G(6.0), G(77.4), ax1, G(6.3), G(80.6), LY.stone);
-    B(G(s * 7.8), G(-1.8), G(78.2), G(s * 8.3), G(5.6), G(79.8), BZ.cut2, 1);
-    B(G(s * 8.0), G(-1.8), G(78.6), G(s * 8.1), G(5.6), G(79.4), BZ.cut3, 1);
-  }
+  // 2) Monumental Sculpted Han Warrior Bronze Head (~6.0m tall, ~4.6m wide! Detaches at t=12.1s & crashes into molten lake!)
+  const hb = createBoxBatch();
+  const hg = createBoxBatch();
+  // Severed molten neck base (local y = -2.6..-1.8)
+  hb.box(-1.6, -2.6, -1.5, 1.6, -1.7, 1.5, BZ.dark);
+  hg.box(-1.3, -2.7, -1.2, 1.3, -2.1, 1.2, 0xf26810);
+  // Jaw, cheeks, cranium (local y = -1.7..+2.0)
+  hb.box(-2.0, -1.7, -1.9, 2.0, 1.8, 1.8, BZ.body);
+  hb.box(-1.8, -1.5,  1.6, 1.8, 1.6, 2.1, BZ.lit);
+  // Long Han square ears
+  hb.box(-2.5, -0.8, -0.5, -2.0, 1.1, 0.6, BZ.dark);
+  hb.box( 2.0, -0.8, -0.5,  2.5, 1.1, 0.6, BZ.dark);
+  // Stern brow ridge, deep recessed eyes, strong nose bridge, stern mouth
+  hb.box(-1.9,  0.65, 1.9,  1.9, 1.15, 2.4, BZ.lit);
+  hb.box(-1.5,  0.10, 1.95, -0.45, 0.65, 2.15, BZ.deep);
+  hb.box( 0.45, 0.10, 1.95,  1.5, 0.65, 2.15, BZ.deep);
+  hb.box(-0.32, -0.45, 2.0, 0.32, 0.75, 2.55, BZ.lit);
+  hb.box(-1.05, -1.15, 1.95, 1.05, -0.85, 2.18, BZ.deep);
+  // Imperial Han diadem & topknot crown (local y = +1.8..+3.6)
+  hb.box(-2.2, 1.7, -2.0, 2.2, 2.25, 2.1, BZ.trim);
+  hb.box(-1.5, 2.25, -1.4, 1.5, 3.25, 1.4, BZ.patina);
+  hb.box(-0.45, 3.15, -1.5, 0.45, 3.65, 1.5, BZ.trim);
+  hb.box(-2.4, 2.55, -0.35, 2.4, 2.85, 0.35, BZ.trim); // cross hairpin
+  // Glowing molten diagonal crack across forehead
+  hg.box(0.55, 0.45, 2.12, 0.85, 1.85, 2.28, 0xffcc38);
 
-  // 3) Lower Foundry Ashlar-Paved Truss Bridge (z = +86..+122, y = 0m) leading straight into the Annular Crucible!
-  B(G(-3.6), G(-1.8), G(86.0), G(3.6), -1, G(123.5), LY.stoneD);
-  paveSlateSlabs(w, G(-3.4), G(3.4), G(86.2), G(123.2), 0, 8, 7, 0x454c56, 0x3b424c, 0x292f37);
-  // Firebrick-lined side walls + riveted iron kerbs + tall overhead crane trusses (y = 5.8m -> zero cam clip!) & brick kilns!
-  B(G(-3.8), G(-1.5), G(86.0), G(-3.4), 2, G(123.5), LY.iron);
-  B(G( 3.4), G(-1.5), G(86.0), G( 3.8), 2, G(123.5), LY.iron);
-  for (let z = 90.0; z <= 97.0; z += 7.0) {
-    addCraneGantry(B, G(-5.2), G(5.2), G(z), 0, G(5.8), z === 90.0);
-    addIronBrazier(B, G(-3.0), 1, G(z + 3.0), 4);
-    addIronBrazier(B, G( 3.0), 1, G(z + 3.0), 4);
-  }
-  addIronBrazier(B, G(-3.0), 1, G(106.5), 4);
-  addIronBrazier(B, G( 3.0), 1, G(106.5), 4);
-  addBurntPalaceWallZ(B, G(-8.4), 1, G(88.0), G(108.0), G(-1.5), G(6.8), 41);
-  addBurntPalaceWallZ(B, G( 8.4), -1, G(88.0), G(108.0), G(-1.5), G(6.8), 53);
+  const head = new THREE.Group();
+  head.name = 'mintGiantColossusHead';
+  head.add(hb.buildMatte(), hg.buildEmissive());
 
-  // 4) Monumental Cleaved Brick-and-Iron Furnace Gatehouse @ z = +110.0 (twin shattered arch halves framing open sky + low rubble sill <= 0.56m!)
-  const gz = G(110.0);
-  addLuoyangQueTower(B, G(-5.4), 0, gz, 38, -1);
-  addLuoyangQueTower(B, G( 5.4), 0, gz, 38,  1);
-  // Twin cleaved jagged arch stubs cantilevered from left & right towers (center -2.4..+2.4m blown open to burning sky -> ZERO camera clip!)
-  for (const s of [-1, 1] as const) {
-    const lx0 = Math.min(G(s * 5.4), G(s * 2.5)), lx1 = Math.max(G(s * 5.4), G(s * 2.5));
-    B(lx0, G(4.4), gz - 3, lx1, G(5.4), gz + 3, LY.brickD);
-    B(lx0, G(5.4), gz - 4, lx1, G(5.8), gz + 4, LY.tileD);
-    B(G(s * 3.2), G(3.5), gz - 1, G(s * 3.0), G(4.4), gz + 1, LY.ironL);
-  }
-  // Flush scorched gate threshold stones (hero leaps the raised glowing 0.56m hearth sill ahead at z = 121.8 -> zero foot clip at z = 110.0!)
-  B(G(-3.0), 0, gz - 2, G(3.0), 0, gz + 2, LY.brickD);
+  return { torso, head };
+}
 
-  const g = finishStageVox(w, 1.50, false);
-  g.name = 'mintZone3Foundry';
+/** Sculpted voxel replica of Yan Hu's giant heavy war halberd (flung away at 14.15s & embedded in stone during the 14.5..15.5s freeze!). */
+function buildThrownHalberd(): THREE.Group {
+  const hb = createBoxBatch();
+  const hg = createBoxBatch();
+  // Long dark-lacquered haft (length ~2.9m along local Y)
+  hb.box(-0.08, -1.2, -0.08, 0.08, 1.7, 0.08, 0x2a1816);
+  hb.box(-0.11, -1.25, -0.11, 0.11, -1.0, 0.11, BZ.trim);
+  hb.box(-0.13, 0.72, -0.13, 0.13, 0.92, 0.13, BZ.trim);
+  // Broad heavy bronze-iron crescent Yue axe head
+  hb.box(-0.12, 0.88, -0.18, 0.12, 1.62, 0.62, LY.iron);
+  hb.box(-0.09, 0.82,  0.48, 0.09, 1.68, 0.76, LY.ironL);
+  hb.box(-0.10, 1.00, -0.44, 0.10, 1.42, -0.16, 0x6e2018); // rear counterweight hook
+  // Top spear spike
+  hb.box(-0.07, 1.68, -0.07, 0.07, 2.18, 0.07, LY.ironL);
+  // Glowing hot edge along blade
+  hg.box(-0.04, 0.86, 0.72, 0.04, 1.64, 0.80, 0xff9a28);
+
+  const g = new THREE.Group();
+  g.name = 'mintThrownHalberd';
+  g.visible = false;
+  g.add(hb.buildMatte(), hg.buildEmissive());
   return g;
 }
 
@@ -938,29 +1173,46 @@ export function buildContinuousMintChaseWorld(): ContinuousMintWorld {
   root.name = 'mintContinuousChaseWorld';
   root.visible = false;
 
-  const zone1Ramp = buildZone1ColossusRamp();
-  const { group: zone2Catwalk, locks, slagWarnRings } = buildZone2CatwalkAndLocks();
-  const zone3Foundry = buildZone3FoundryAndChasm();
+  const pitShaft = buildFurnacePitShaft();
+  const { group: castingPlatform, deckCracks, locks } = buildCastingPlatformAndLocks();
+  castingPlatform.position.set(0, PLAT_START_Y, P2_MINT_OFFSET_Z);
+  const { torso: colossusTorso, head: colossusHead } = buildGiantColossusTorsoAndHead();
+  colossusTorso.position.set(0.0, PLAT_START_Y - 1.5, P2_MINT_OFFSET_Z - 12.2);
+  colossusTorso.rotation.set(0.14, 0.08, -0.16);
+  colossusHead.position.set(0.5, PLAT_START_Y + 11.4, P2_MINT_OFFSET_Z - 11.2);
+  colossusHead.rotation.set(0.18, 0.06, -0.18);
+
+  const thrownHalberd = buildThrownHalberd();
   const zone4Crucible = buildZone4CrucibleArena();
   const northDistantCity = buildNorthDistantCity();
-  const { mesh: moltenLakeMesh, mat: moltenLakeMat } = buildMoltenLake();
+  const { mesh: moltenLakeMesh, mat: moltenLakeMat, crustGroup: moltenCrustGroup, impactWaveMesh, headSplashMesh } = buildMoltenLake();
 
-  const crucibleLight = new THREE.PointLight(0xff9438, 0, 34, 1.4);
-  crucibleLight.position.set(0, 4.2, P2_MINT_OFFSET_Z);
+  const crucibleLight = new THREE.PointLight(0xff9438, 0, 42, 1.35);
+  crucibleLight.position.set(0, 6.2, P2_MINT_OFFSET_Z);
 
-  root.add(zone1Ramp, zone2Catwalk, zone3Foundry, zone4Crucible, northDistantCity, moltenLakeMesh, crucibleLight);
+  root.add(
+    pitShaft, castingPlatform, colossusTorso, colossusHead, thrownHalberd,
+    zone4Crucible, northDistantCity,
+    moltenLakeMesh, moltenCrustGroup, impactWaveMesh, headSplashMesh,
+    crucibleLight,
+  );
 
   return {
     root,
-    zone1Ramp,
-    zone2Catwalk,
-    zone3Foundry,
+    pitShaft,
+    castingPlatform,
+    deckCracks,
+    colossusTorso,
+    colossusHead,
+    thrownHalberd,
     zone4Crucible,
     northDistantCity,
     locks,
-    slagWarnRings,
     moltenLakeMat,
     moltenLakeMesh,
+    moltenCrustGroup,
+    impactWaveMesh,
+    headSplashMesh,
     crucibleLight,
     dispose() {
       disposeTree(root);
