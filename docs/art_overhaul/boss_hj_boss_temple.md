@@ -417,6 +417,26 @@
 - **实机四路径零报错**（关调试钮、开 `CineLens`、控制台全部 **0 error**）：全中 `hits=4/4` / `hp=100` / `intent=1` / `bossBrokenT=1.77 s` / `postCtrlOk=true`；全漏 `hits=0/4` / `hp=76` / `intent=0` / `bossBrokenT=0` / `hudOn=true` / `postCtrlOk=true`；触屏 `touchHitOk=true` 与长按跳过 `skipOk=true` / `postCtrlOk=true`。
 - **交付清单**：`mid.jpg`（19 帧 `5.21–7.90 s` 每格 640 宽含 H/头/腰标尺）、`beats.jpg`、`beats_touch.jpg`、`shots.jpg`、`vs_ref.jpg`（第二/三拍与 `horizon_adventures\05.jpg` 并排差距）、`near.webm`、`near_miss.webm`。
 
+---
+
+## 十八、T2「逆天登坛 · 左右择路破阵 + 空中雷返 + 云海断崖雷坛」与汉式残庙体素美术重制（分支 `feat/art-sp-temple`）
+
+> 提交：`bc57e3f`（`templeChaseStages.ts` + `templeT2Runner.ts` 全区汉式体素建筑重制）、`8ddca1f`（静态高檐钟亭零镜头遮挡 + 非对称锯齿云海岩脊）。严守边界：零改动 `roomMaps.ts` 及石雷战斗招式、数值、血量触发与地面战后剧情。
+
+### 1. 连续一镜 4 区立体登坛与物理双分支
+- **Zone 1（`z = -6..-42m, y = 0..8.5m`）**：燃烧裂殿石阶 → 纯平错缝青石滑铲台（急坠多构件焦木重檐大梁，梁底 `2.02m`，滑铲斗笠净空 `+0.187m`）→ 双汉阙分叉祭台（`5.20–6.30s` 支持实机 `A/D` 方向键择路或 `__dh.templeBranch('left'|'right')`）。
+- **Zone 2（`z = -42..-82m, y = 8.5..18.5m`）**：
+  - **左路（`X = -7.5m`）**：静态高檐汉式钟亭悬吊八面乳丁大铜钟借力弹跃 + `L×3` 远程柳叶镖连射击碎三座朱漆编钟雷铃；
+  - **右路（`X = +7.5m`）**：筒瓦垄焦木残塔顶脊冲刺躲飞梁 + `J×3` 拔刀雷返劈碎三座汉碑雷柱。
+- **Zone 3（`z = -82..-106m, y = 18.5..26.0m`）**：破云浮石阶梯与体积雷云穿破。
+- **Zone 4（永久二阶段新战场「云海断崖雷坛」，`Y = +26m, Z = -117.4m`）**：`J×3` 空中雷返蓄刃劈退石雷后切入全新 `T` 形悬崖雷坛（错缝汉式青石、平嵌八角雷纹、八面裂雷大铜钟、东北角雷劈重檐残阁、双汉阙、双石辟邪、双炽焰铜鼎、断龟趺碑及四座非对称多岩层云海山脊），实跑与跳过落点完全一致；石雷战死时自动执行 `restoreGroundForDescent()` 回落原破庙地面庭院，保障处决与韩越翻墙剧情零阻断。
+
+### 2. 第 4 轮实机回归与性能实测（`%TEMP%\ub_art\v2\temple\run1\rv_r4\`）
+- **自动化测试**：`tsc --noEmit` 0 错误；10 套核心 Vitest 单元套件 **`374/374`** 全部通过。
+- **左右双分支全帧审计**：实录 `23.35s`（模拟 `22.374s`），`teleportCuts = 0`，`maxFrameStepM = 0.209m`，总位移 `135.68m`（左）/ `133.96m`（右），`runWindowTimeBelow4 = 0.000s`（最低 `4.25 m/s`），滑铲净空 `+0.187m`，`branchCleared = 3/3`、`reversalCount = 3/3`，最小头顶边距 `20.6% / 21.0%`，`9/9 hit`，`maxBrokenT = 2.0s`，`errs = []`。
+- **画质档与回归**：中档实测 `47 DC`（`3.38s` 滑铲）/ `26 DC`（`20.10s` 云海定格），`0 badShaders`；全漏 `hp = 56`（相对跳过 `83` 严格扣 `9×3 = 27` 血）；`descent_state: {descended: true, elevated: false, errs: []}`；白门楼/铸钱场跨首领 `0 errs`。
+
+
 
 
 
