@@ -1675,52 +1675,131 @@ export class BaimenSetpiece {
       ba.root.visible = true;
     }
 
-    // 4 In-Motion Multi-Stage Chase QTE Prompts:
-    //   0 = DASH (5.18s · Stage 2 Xiapi Street: Ankle-height slide under collapsing 2-storey Crimson Tavern Archway)
-    //   1 = JUMP (10.85s · Stage 3 Si River Gorge: Soaring leap across rapids onto Giant Glowing Cyan River Ice Floe)
-    //   2 = SLASH (13.28s · Stage 3 Stone Arch Bridge: Close-quarters running cleave through Feng Han's 7-blade storm!)
-    //   3 = HOLD-RELEASE (16.88 / 17.60s · Stage 4 White Gate Tower: Golden wave-split against 3.6m Tsunami & plunging Feng Han!)
+    // 4 High-Density Multi-Tap Chase Clusters (10 scored beats / 12 tactile presses across 20.6s, max idle gap ~2.0s!):
+    //   Cluster 1 (Zone 1 White Gate Exit 2.46..3.36s): JUMP Spillway Breach -> DASH SE Falling Pillar Weave
+    //   Cluster 2 (Zone 2 Xiapi Street 5.18..8.92s):    DASH Tavern Archway Slide -> JUMP Ox-Cart Vault -> DASH Balcony Weave -> JUMP Crossbeam Hurdle
+    //   Cluster 3 (Zone 3 Si River Bridge 10.85..13.38s): JUMP River Ice Floe -> JUMP Bridge Beam Vault -> 3-TAP MASH ATTACK (J×3) 7-Blade Storm Cleave!
+    //   Cluster 4 (Zone 4 Octagonal Pavilion 16.88..17.60s): HOLD-RELEASE Golden Wave-Split Finale!
     if (this.qte) {
       const resolveBeat = (idx: number, hit: boolean) => {
         const hr = evalHeroRoute(this.shiftT);
         if (idx === 3 && hit) hitstop(0.04);
         this.choreo.onBeatResolve(idx, hit, this.host.heroActor?.() ?? null, V3(hr.x, hr.y, hr.z));
       };
+      const resolveQuick = (kind: 'jump' | 'dash', hit: boolean) => {
+        const hr = evalHeroRoute(this.shiftT);
+        this.choreo.onQuickDodgeResolve(kind, hit, V3(hr.x, hr.y, hr.z));
+      };
       this.qte.start(
         [
+          // Cluster 1: Zone 1 White Gate Courtyard Exit
+          {
+            id: 'baimen_s1_hurdle',
+            at: 2.44,
+            btn: 'jump',
+            kind: 'tap',
+            slowScale: 0.56,
+            window: 0.66,
+            color: 0x8cf4c8,
+            onHit: () => resolveQuick('jump', true),
+            onMiss: () => resolveQuick('jump', false),
+          },
+          {
+            id: 'baimen_s1_pillar',
+            at: 3.36,
+            btn: 'dash',
+            kind: 'tap',
+            slowScale: 0.56,
+            window: 0.66,
+            color: 0x74d8ff,
+            onHit: () => resolveQuick('dash', true),
+            onMiss: () => resolveQuick('dash', false),
+          },
+          // Cluster 2: Zone 2 Flooded Xiapi Street Gauntlet (4-hit consecutive combo!)
           {
             id: 'baimen_dash',
             at: 5.18,
             btn: 'dash',
             kind: 'tap',
-            slowScale: 0.46,
-            window: 0.72,
+            slowScale: 0.50,
+            window: 0.68,
             color: 0x74d8ff,
             onHit: () => resolveBeat(0, true),
             onMiss: () => resolveBeat(0, false),
           },
           {
+            id: 'baimen_s2_cart',
+            at: 6.74,
+            btn: 'jump',
+            kind: 'tap',
+            slowScale: 0.50,
+            window: 0.66,
+            color: 0x8cf4c8,
+            onHit: () => resolveQuick('jump', true),
+            onMiss: () => resolveQuick('jump', false),
+          },
+          {
+            id: 'baimen_s2_balcony',
+            at: 7.86,
+            btn: 'dash',
+            kind: 'tap',
+            slowScale: 0.50,
+            window: 0.66,
+            color: 0x74d8ff,
+            onHit: () => resolveQuick('dash', true),
+            onMiss: () => resolveQuick('dash', false),
+          },
+          {
+            id: 'baimen_s2_lintel',
+            at: 8.90,
+            btn: 'jump',
+            kind: 'tap',
+            slowScale: 0.50,
+            window: 0.66,
+            color: 0x8cf4c8,
+            onHit: () => resolveQuick('jump', true),
+            onMiss: () => resolveQuick('jump', false),
+          },
+          // Cluster 3: Zone 3 Frozen Si River & Han Stone Arch Bridge (Jump -> Vault -> 3-Tap Rapid Slash!)
+          {
             id: 'baimen_jump',
             at: 10.85,
             btn: 'jump',
             kind: 'tap',
-            slowScale: 0.46,
-            window: 0.72,
+            slowScale: 0.52,
+            window: 0.68,
             color: 0x8cf4c8,
             onHit: () => resolveBeat(1, true),
             onMiss: () => resolveBeat(1, false),
           },
           {
-            id: 'baimen_slash',
-            at: 13.28,
-            btn: 'attack',
+            id: 'baimen_s3_beam',
+            at: 12.26,
+            btn: 'jump',
             kind: 'tap',
-            slowScale: 0.46,
-            window: 0.72,
+            slowScale: 0.52,
+            window: 0.64,
+            color: 0x8cf4c8,
+            onHit: () => resolveQuick('jump', true),
+            onMiss: () => resolveQuick('jump', false),
+          },
+          {
+            id: 'baimen_slash',
+            at: 13.06,
+            btn: 'attack',
+            kind: 'mash',
+            mashTarget: 3,
+            slowScale: 0.44,
+            window: 0.98,
             color: 0x9ceeff,
+            onMashStep: (step) => {
+              const hr = evalHeroRoute(this.shiftT);
+              this.choreo.onBeat3MashStep(step, this.host.heroActor?.() ?? null, V3(hr.x, hr.y, hr.z));
+            },
             onHit: () => resolveBeat(2, true),
             onMiss: () => resolveBeat(2, false),
           },
+          // Cluster 4: Zone 4 Octagonal River Pavilion Wave-Split Finale
           {
             id: 'baimen_split',
             prepAt: 16.88,
@@ -1736,12 +1815,12 @@ export class BaimenSetpiece {
         ],
         {
           seenKey: 'baimen_flood',
-          slowScale: 0.46,
+          slowScale: 0.50,
           hitstopDur: 0,
-          defaultWindow: 0.72,
-          firstWindow: 1.05,
+          defaultWindow: 0.68,
+          firstWindow: 0.96,
           skipAfter: 0.45,
-          missDamage: 6,
+          missDamage: 3,
           onVibrate: this.host.onVibrate,
           onMissDamage: this.host.onQteMissDamage,
           onComplete: this.host.onQteComplete,

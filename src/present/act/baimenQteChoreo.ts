@@ -842,6 +842,7 @@ export class BaimenQteChoreo {
   private beat1AfterimageT = 0;
   private beat3SlashFired = false;
   private beat3Shattered = false;
+  private beat3MashStep = 0;
   private beat4GatherT = 0;
   private beat4SlashFired = false;
   private hurtTimer = 0;
@@ -882,6 +883,7 @@ export class BaimenQteChoreo {
     this.beat1AfterimageT = 0;
     this.beat3SlashFired = false;
     this.beat3Shattered = false;
+    this.beat3MashStep = 0;
     this.beat4GatherT = 0;
     this.beat4SlashFired = false;
     this.hurtTimer = 0;
@@ -901,6 +903,56 @@ export class BaimenQteChoreo {
   snapClothOnCut() {
     this.heroCtrl.cloth.reset();
     this.bossCtrl.cloth.reset();
+  }
+
+  /** Quick tactile dodge/vault beat feedback inside high-density chase combo clusters! */
+  onQuickDodgeResolve(kind: 'jump' | 'dash', hit: boolean, heroPos: THREE.Vector3) {
+    if (hit) {
+      if (kind === 'jump') {
+        dustBlocks(heroPos.clone().setY(0.05), 6);
+        this.waterSplash.emitSplash(heroPos.clone().setY(0.08), { count: 10, speed: 3.2, up: 3.8, waterY: 0.02 });
+        fxSparks(heroPos.clone().setY(0.45), 0x9cf8d8, 8, 3.6, { life: 0.24 });
+        fxAfterimage(heroPos, 1.65, 0x8cf4c8, { life: 0.22 });
+        cue('jump', 0.90);
+      } else {
+        dustBlocks(heroPos.clone().setY(0.05), 7);
+        this.waterSplash.emitSplash(heroPos.clone().setY(0.10), { count: 10, speed: 3.4, up: 2.6, spread: 0.42, waterY: 0.02 });
+        fxSparks(heroPos.clone().setY(0.75), 0x8ad8ff, 8, 4.0, { life: 0.24 });
+        fxAfterimage(heroPos, 1.65, 0x74d8ff, { life: 0.22 });
+        cue('dash', 0.92);
+      }
+      shake(0.14 * TUNE.shake);
+    } else {
+      this.triggerMissHurt(heroPos);
+    }
+  }
+
+  /** Multi-tap rapid katana cleave steps during Stage-3 Stone Bridge 7-blade storm (J -> J -> J)! */
+  onBeat3MashStep(step: number, hero: BattleActor | null, heroPos: THREE.Vector3) {
+    this.beat3MashStep = Math.max(this.beat3MashStep, step);
+    if (step >= 3) return; // Final step fires full fireBeat3NeedleShatter via onBeatResolve(2, true)!
+    const sign = step === 1 ? 1 : -1;
+    const hitPt = V3(heroPos.x + sign * 0.65, 1.18, heroPos.z + 1.20);
+    this.iceFx.burstShards(hitPt, {
+      count: 9, speed: 4.2, up: 2.4, spread: 0.65, size: 0.08, floorY: 0.04,
+      dir: V3(sign * 1.4, 0.45, 2.4),
+    });
+    fxSparks(hitPt, 0xdcf8ff, 11, 5.2, { life: 0.28 });
+    fxRing(hitPt, 0x8ae8ff, 1.75, { life: 0.26, width: 0.18, fill: 0.06 });
+    if (hero) {
+      slashArc.scaledLine({
+        a: heroPos.clone().add(V3(-sign * 1.25, 0.96, 0.55)),
+        b: heroPos.clone().add(V3( sign * 1.25, 1.42, 2.05)),
+        palette: step === 1 ? 'ice' : 'iai',
+        cubeSize: 0.23,
+        life: 0.30,
+        hdrMul: 1.35,
+      });
+      fxAfterimage(heroPos, 1.68, 0x9ceeff, { life: 0.20 });
+    }
+    cue(step === 1 ? 'swingHeavy' : 'hitIai', 0.92);
+    cue('iceShatter', 0.78);
+    shake(0.20 * TUNE.shake);
   }
 
   onBeatResolve(beatIdx: number, hit: boolean, hero: BattleActor | null, heroPos: THREE.Vector3) {
@@ -1053,6 +1105,8 @@ export class BaimenQteChoreo {
       const fZ = clash ? clash.fwdZ : 1;
       const ty = 1.15;
       for (let k = -3; k <= 3; k++) {
+        if (this.beat3MashStep >= 1 && Math.abs(k) >= 3) continue;
+        if (this.beat3MashStep >= 2 && Math.abs(k) >= 2) continue;
         const spread = k * 0.42;
         const arcOut = Math.sin(u * Math.PI) * 0.38;
         const x = lerp(sx, tx + rX * spread, u) - fX * (Math.abs(k) * 0.14 - arcOut * 0.18);
@@ -1457,9 +1511,10 @@ export class BaimenQteChoreo {
         weaveAmt,
         hipDropExtra: hurtK * 0.05,
       }, this.workHeroPose);
-      if (t >= 13.20 && t < 13.88 && this.hurtTimer <= 0) {
-        // Stage 3 ★ Beat 3 SLASH: Full-speed running horizontal katana cleave through Feng Han's 7-blade storm on Stone Arch Bridge!
-        overlayRunningSlash(this.workHeroPose, (t - 13.20) / 0.68);
+      if (t >= 13.02 && t < 13.88 && this.hurtTimer <= 0) {
+        // Stage 3 ★ Beat 3 SLASH (3-tap rapid cleave!): rapid triple katana slashes shattering Feng Han's 7-blade storm wave-by-wave!
+        const slashU = t < 13.42 ? (((t - 13.02) * 3.2) % 1.0) : clamp01((t - 13.42) / 0.46);
+        overlayRunningSlash(this.workHeroPose, slashU);
       }
       if (this.hurtTimer > 0) {
         overlayRunningHurt(this.workHeroPose, 1.0 - this.hurtTimer / this.hurtDur);
