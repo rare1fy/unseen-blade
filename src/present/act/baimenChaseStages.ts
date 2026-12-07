@@ -19,6 +19,89 @@ import type { Rect } from '../asm/types';
 
 export const P2_OFFSET_Z = 152.0;
 
+export interface P2SolidSpec {
+  x: number;
+  z: number;
+  hx: number;
+  hz: number;
+  maxY: number;
+}
+
+export interface P2FloeSpec {
+  x: number;
+  z: number;
+  bankX: number;
+  bankZ: number;
+  alongZ: boolean;
+  singleTile: boolean;
+}
+
+/**
+ * Single source of truth for the Brand-New Phase-2 Battlefield:
+ * "泗水河心八角孤亭 · 断桥搁浅战船阵" (Octagonal Han River Pavilion + North Ruined Bridgehead +
+ * South 28m Stranded Han Warship + Asymmetric NW/SE Basalt Crag Shoals + 5 Radiating Ice Floes).
+ * Radically distinct topology, silhouette, materials & cover layout from Phase 1's enclosed rectangular White Gate Tower!
+ */
+export const P2_OCTAGON_LAYOUT: {
+  readonly dryRects: ReadonlyArray<Rect>;
+  readonly solids: ReadonlyArray<P2SolidSpec>;
+  readonly floes: ReadonlyArray<P2FloeSpec>;
+  readonly heroStand: readonly [number, number];
+  readonly bossStand: readonly [number, number];
+  readonly foeDryAnchors: ReadonlyArray<readonly [number, number]>;
+} = {
+  dryRects: [
+    // 1) Central Octagonal Han River Pavilion Dais (union of 3 crossed rects = true 8-sided chamfered Octagon centered at (0, 0)!)
+    { x0: -7.6, x1: 7.6, z0: -3.8, z1: 3.8 },
+    { x0: -3.8, x1: 3.8, z0: -6.8, z1: 6.8 },
+    { x0: -5.8, x1: 5.8, z0: -5.4, z1: 5.4 },
+    // 2) North Arm: Ruined Han Stone Arch Bridgehead Pier (directly aligned to Zone 3 Han Stone Bridge at x = 0!)
+    { x0: -4.8, x1: 4.8, z0: -16.8, z1: -10.2 },
+    // 3) South Arm: Massive 28m Stranded Han Timber Warship Deck (pointed ram bow West + wide main deck + broken stern East!)
+    { x0: -10.4, x1: 10.4, z0: 10.4, z1: 16.0 },
+    { x0: -14.2, x1: -10.4, z0: 11.6, z1: 14.8 },
+    { x0: 10.4, x1: 13.8, z0: 11.2, z1: 15.2 },
+    // 4) West Flank: Asymmetric NW Basalt River Crag Shoal
+    { x0: -17.4, x1: -11.4, z0: -8.6, z1: 1.6 },
+    { x0: -16.0, x1: -12.6, z0: -11.0, z1: -8.6 },
+    // 5) East Flank: Asymmetric SE Broken Sluice Shoal & Wrecked Quay
+    { x0: 11.4, x1: 17.4, z0: -1.6, z1: 7.8 },
+  ],
+  solids: [
+    // 4 Broken Crimson Lacquer Pavilion Pillars at Octagon diagonal corners
+    { x: -5.1, z: -4.4, hx: 0.56, hz: 0.56, maxY: 3.2 },
+    { x:  5.1, z: -4.4, hx: 0.56, hz: 0.56, maxY: 2.8 },
+    { x: -5.1, z:  4.4, hx: 0.56, hz: 0.56, maxY: 2.5 },
+    { x:  5.1, z:  4.4, hx: 0.56, hz: 0.56, maxY: 3.0 },
+    // 2 Flanking Ruined North Bridgehead Watch-Piers (leaving wide 6.7m open central bridgehead entry!)
+    { x: -4.4, z: -15.4, hx: 1.15, hz: 1.35, maxY: 4.8 },
+    { x:  4.4, z: -15.4, hx: 1.15, hz: 1.35, maxY: 4.8 },
+    // 1 Snapped Timber Mast Stump on South Stranded Warship Deck
+    { x:  5.6, z:  13.2, hx: 0.72, hz: 0.72, maxY: 2.6 },
+    // 2 Outer Corner Landmark Crags (NW Willow Rock & SE Beacon Plinth)
+    { x: -16.4, z: -9.6, hx: 1.10, hz: 1.10, maxY: 3.4 },
+    { x:  16.4, z:  6.6, hx: 0.95, hz: 0.95, maxY: 2.8 },
+  ],
+  floes: [
+    // 0: North Channel (North Bridgehead Pier <-> Central Octagon; Liu Bai leaps straight across this floe at t=16.42s!)
+    { x:  0.0,  z: -8.5, bankX:  0.0, bankZ: -4.8, alongZ: true,  singleTile: false },
+    // 1: South Channel (Central Octagon <-> South Stranded Warship Main Deck)
+    { x:  0.0,  z:  8.6, bankX:  0.0, bankZ:  4.8, alongZ: true,  singleTile: false },
+    // 2: West Channel (Central Octagon <-> Asymmetric NW Basalt Crag Shoal)
+    { x: -9.5,  z: -1.6, bankX: -5.8, bankZ: -1.6, alongZ: false, singleTile: false },
+    // 3: East Channel (Central Octagon <-> Asymmetric SE Sluice Shoal)
+    { x:  9.5,  z:  1.6, bankX:  5.8, bankZ:  1.6, alongZ: false, singleTile: false },
+    // 4: SE Channel (East SE Shoal <-> South Stranded Warship Stern)
+    { x: 12.2,  z:  9.5, bankX: 11.4, bankZ: 13.0, alongZ: true,  singleTile: false },
+  ],
+  heroStand: [-2.20, -1.60],
+  bossStand: [ 2.45, -1.60],
+  foeDryAnchors: [
+    [-2.2, -1.6], [2.4, -1.6], [0.0, 2.4], [0.0, -4.4],
+    [0.0, -12.6], [0.0, 13.2], [-6.8, 13.2], [-14.2, -3.2], [14.2, 3.0],
+  ],
+};
+
 export interface ContinuousBaimenWorld {
   root: THREE.Group;
   zone2Street: THREE.Group;
@@ -730,12 +813,32 @@ function buildZone3Viaduct(): THREE.Group {
   return finishVoxGroup(w, 'baimenZone3Viaduct', 1.4, false);
 }
 
-// ================================================================== ZONE 4: Brand-New Permanent Phase-2 Battlefield (泗水断桥残台 · 孤岛水城)
-// Built 1:1 from ShapePlan (sp) so EVERY permanent dry stone island, water channel, # solid obstacle, and 5 floating ice floes
-// match FloorGrid & combat solids voxel-for-voxel — ZERO flashback to Phase-1 White Gate Tower!
+// ================================================================== ZONE 4: Brand-New Permanent Phase-2 Battlefield (泗水河心八角孤亭 · 断桥搁浅战船阵)
+// Built 1:1 from P2_OCTAGON_LAYOUT so EVERY walkable tile, water channel, cover pillar, stranded warship plank & 5 ice floes
+// match FloorGrid & combat solids voxel-for-voxel — RADICALLY different structure & materials from Phase-1 rectangular White Gate Tower!
 
 function rectContains(r: Rect, x: number, z: number): boolean {
   return x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+}
+
+/** Broken Crimson Lacquer Han Pavilion Pillar on a carved stone drum plinth (octagonal pavilion centerpiece!). */
+function addBrokenCrimsonPillar(B: CellBx, cx: number, cz: number, hCells: number, cap: number) {
+  // Stepped carved stone drum base (y = 0..4)
+  B(cx - 4, 0, cz - 4, cx + 4, 1, cz + 4, XP.stoneD);
+  B(cx - 3, 2, cz - 3, cx + 3, 3, cz + 3, XP.stoneL);
+  B(cx - 4, 2, cz - 2, cx + 4, 2, cz + 2, XP.stone);
+  B(cx - 2, 2, cz - 4, cx + 2, 2, cz + 4, XP.stone);
+  // Bronze collar ring
+  B(cx - 3, 4, cz - 3, cx + 3, 4, cz + 3, XP.iron);
+  // Crimson lacquered cylindrical-voxel column shaft with jagged broken crown
+  B(cx - 2, 5, cz - 3, cx + 2, hCells, cz + 3, XP.redD);
+  B(cx - 3, 5, cz - 2, cx + 3, hCells, cz + 2, XP.redD);
+  // Sunlit crimson vertical flutes & wood splinter stubs at break
+  B(cx - 2, 6, cz + 3, cx + 2, hCells - 2, cz + 3, XP.red);
+  B(cx - 3, 6, cz - 1, cx - 3, hCells - 3, cz + 1, XP.red);
+  B(cx - 2, hCells + 1, cz - 2, cx + 1, hCells + 3, cz + 1, XP.woodD);
+  B(cx, hCells + 1, cz - 1, cx + 2, hCells + 4, cz + 2, XP.wood);
+  B(cx - 2, hCells + 1, cz + 1, cx - 1, hCells + 1, cz + 2, cap);
 }
 
 function buildZone4P2Arena(sp: ShapePlan): THREE.Group {
@@ -743,233 +846,262 @@ function buildZone4P2Arena(sp: ShapePlan): THREE.Group {
   const B = makeBoxHelper(w);
   const cap = XP.snow;
 
-  const coll = sp.fixed?.collapsible ?? [];
-  const solids = sp.solid ?? [];
   const bx0 = G(sp.box.x0), bx1 = G(sp.box.x1);
   const bz0 = G(sp.box.z0), bz1 = G(sp.box.z1);
-
-  // 1) Exact 5 Permanent Dry River-Stone Islands matching FloorGrid (minus all collapsible `,` water channels!)
-  // Precompute dry mask so every shoreline gets a crisp weathered kerb + submerged stone skirt down to y = -12!
   const nx = bx1 - bx0 + 1;
   const nz = bz1 - bz0 + 1;
-  const dry = new Uint8Array(nx * nz);
+
+  // 1) Precompute 1:1 island zone IDs directly from P2_OCTAGON_LAYOUT.dryRects:
+  //    1 = Central Octagonal Pavilion (warm golden-slate mosaic + crimson lotus medallion!)
+  //    2 = North Ruined Stone Bridgehead (weathered wet grey bridge ashlar)
+  //    3 = South Stranded Han Timber Warship (dark weathered timber deck planks!)
+  //    4 = West NW Basalt Crag Shoal & East SE Sluice Shoal (dark river basalt + wet stone)
+  const zoneId = new Uint8Array(nx * nz);
   for (let iz = 0; iz < nz; iz++) {
     const gz = bz0 + iz;
     const wz = (gz + 0.5) * C;
     for (let ix = 0; ix < nx; ix++) {
       const gx = bx0 + ix;
       const wx = (gx + 0.5) * C;
-      let isWater = false;
-      for (let k = 0; k < coll.length; k++) {
-        if (rectContains(coll[k], wx, wz)) { isWater = true; break; }
+      let zid = 0;
+      const dr = P2_OCTAGON_LAYOUT.dryRects;
+      for (let k = 0; k < dr.length; k++) {
+        if (rectContains(dr[k], wx, wz)) {
+          if (k <= 2) zid = 1;
+          else if (k === 3) zid = 2;
+          else if (k <= 6) zid = 3;
+          else zid = 4;
+          break;
+        }
       }
-      if (!isWater) dry[iz * nx + ix] = 1;
+      zoneId[iz * nx + ix] = zid;
     }
   }
 
   for (let iz = 0; iz < nz; iz++) {
     const gz = bz0 + iz;
+    const wz = (gz + 0.5) * C;
     const row = Math.floor(gz / 9);
     const off = (row & 1) ? 4 : 0;
     const isJZ = ((gz % 9) + 9) % 9 === 0;
     for (let ix = 0; ix < nx; ix++) {
-      if (!dry[iz * nx + ix]) continue;
+      const zid = zoneId[iz * nx + ix];
+      if (!zid) continue;
       const gx = bx0 + ix;
+      const wx = (gx + 0.5) * C;
       const edge = ix === 0 || ix === nx - 1 || iz === 0 || iz === nz - 1
-        || !dry[iz * nx + (ix - 1)] || !dry[iz * nx + (ix + 1)]
-        || !dry[(iz - 1) * nx + ix] || !dry[(iz + 1) * nx + ix];
-      if (edge) {
-        // Pale frost-trimmed river-stone kerb + grounded submerged masonry skirt down to riverbed!
-        w.set(gx, -1, gz, XP.kerb);
-        B(gx, -10, gz, gx, -2, gz, XP.stoneDD);
-        w.set(gx, -5, gz, XP.shore);
-      } else {
-        const isJX = (((gx + off) % 8) + 8) % 8 === 0;
-        const wz = (gz + 0.5) * C, wx = (gx + 0.5) * C;
-        // Distinct weathered Si River stonework: warmer river-slate tones + subtle carved rim around Central Drum Island
-        const onCenter = wx >= -10.78 && wx <= 2.94 && wz >= -2.94 && wz <= 6.86;
-        const body = onCenter ? 0x7b8992 : 0x6c7a82;
-        const alt  = onCenter ? 0x728089 : 0x627078;
-        w.set(gx, -1, gz, (isJZ || isJX) ? XP.joint : (((Math.floor((gx + off) / 8) + row) & 1) ? alt : body));
-      }
-    }
-  }
+        || !zoneId[iz * nx + (ix - 1)] || !zoneId[iz * nx + (ix + 1)]
+        || !zoneId[(iz - 1) * nx + ix] || !zoneId[(iz + 1) * nx + ix];
 
-  // 2) Build Brand-New Si River Bridgehead Architecture on EXACT `#` Solid Rects from ShapePlan!
-  for (const r of solids) {
-    const x0 = G(r.x0), x1 = G(r.x1), z0 = G(r.z0), z1 = G(r.z1);
-    const rw = r.x1 - r.x0;
-    const rd = r.z1 - r.z0;
-
-    if (r.z0 < -14.0 && rw >= 9.0) {
-      // MONUMENTAL NORTH LANDMARK (replaces Phase-1 White Gate Tower!):
-      // "泗水残桥北墩 · 露天破水石门" — Open-Sky Ruined Han Stone Bridgehead Twin Watch-Piers & Shattered Timber-Lintel Portal!
-      // NO thick grey tunnel box: thin open-sky central arch (2.4m deep broken stone piers + crimson lintel stubs + glowing braziers)
-      // frames both Liu Bai's 15.66s explosive leap AND the Freeze Frame / top-down Phase-2 vista North toward the shattered Stone Bridge!
-      const cx = Math.round((x0 + x1) * 0.5);
-      const gapHalf = G(3.15);
-      // Solid submerged river foundation under BOTH piers (leaving central arch sill thin & weathered!)
-      B(x0, -10, z0, cx - gapHalf, -1, z1, XP.stoneDD);
-      B(cx + gapHalf, -10, z0, x1, -1, z1, XP.stoneDD);
-      B(x0, 0, z0, cx - gapHalf, 5, z1, XP.stoneD);
-      B(cx + gapHalf, 0, z0, x1, 5, z1, XP.stoneD);
-      // Twin massive weathered brick-and-stone bridgehead bastions left & right
-      for (const side of [-1, 1] as const) {
-        const px0 = side < 0 ? x0 + 1 : cx + gapHalf;
-        const px1 = side < 0 ? cx - gapHalf : x1 - 1;
-        const pMid = Math.round((px0 + px1) * 0.5);
-        const innerX = side < 0 ? px1 : px0;
-        // Brick bastion body with damp waterline & brick courses
-        B(px0, 6, z0 + 1, px1, 16, z1 - 1, XP.brickW);
-        B(px0, 17, z0 + 1, px1, 17, z1 - 1, XP.line);
-        B(px0, 18, z0 + 1, px1, 36, z1 - 1, XP.brick);
-        for (let y = 20; y <= 34; y += 4) {
-          B(px0, y, z1 - 1, px1, y, z1 - 1, XP.brickD);
-          B(px0, y, z0 + 1, px1, y, z0 + 1, XP.brickD);
-          B(innerX, y, z0 + 1, innerX, y, z1 - 1, XP.brickD);
+      if (zid === 1) {
+        // CENTRAL OCTAGONAL HAN RIVER PAVILION: warm golden-sandstone radial mosaic + crimson octagonal lotus ring!
+        const radOct = Math.max(Math.abs(wx), Math.abs(wz), (Math.abs(wx) + Math.abs(wz)) * 0.7071);
+        if (edge) {
+          w.set(gx, -1, gz, 0xb8aa94);
+          B(gx, -10, gz, gx, -2, gz, XP.stoneDD);
+          w.set(gx, -5, gz, XP.shore);
+        } else if (radOct < 1.85) {
+          // Central carved bronze-and-crimson octagonal river medallion
+          const ring = Math.abs(radOct - 1.55) < 0.22 || Math.abs(wx) < 0.16 || Math.abs(wz) < 0.16;
+          w.set(gx, -1, gz, ring ? XP.redD : 0x6f5c49);
+        } else if (radOct > 3.65 && radOct < 4.10) {
+          // Carved pale sandstone octagonal ring inlay
+          w.set(gx, -1, gz, 0xa89b86);
+        } else {
+          const isJX = (((gx + off) % 8) + 8) % 8 === 0;
+          const warmA = 0x8a7d6c, warmB = 0x7d7161, warmJ = 0x52483e;
+          w.set(gx, -1, gz, (isJZ || isJX) ? warmJ : (((Math.floor((gx + off) / 8) + row) & 1) ? warmB : warmA));
         }
-        // Carved stone pilasters & crimson timber gate-jambs framing the open portal cheeks (eliminates plain grey tunnel look!)
-        B(innerX - side, 4, z0 + 8, innerX, 34, z0 + 12, XP.redD);
-        B(innerX - side, 4, z1 - 12, innerX, 34, z1 - 8, XP.redD);
-        B(px0 - 1, 37, z0, px1 + 1, 38, z1, XP.stoneL);
-        B(px0, 39, z0 + 1, px1, 39, z1 - 1, cap);
-        // Stepped weathered timber & plaster watch-pavilion atop each river bastion
-        const pvX0 = px0 + 4, pvX1 = px1 - 4;
-        addPlasterWallX(B, pvX0, pvX1, z1 - 4, 40, 54, { bay: 8 });
-        addPlasterWallX(B, pvX0, pvX1, z0 + 4, 40, 54, { bay: 8 });
-        addPlasterWallZ(B, pvX0, z0 + 4, z1 - 4, 40, 54, { bay: 8 });
-        addPlasterWallZ(B, pvX1, z0 + 4, z1 - 4, 40, 54, { bay: 8 });
-        addLatticeWinX(B, pMid - 6, pMid + 6, z1 - 3, 44, 51, true);
-        addLatticeWinX(B, pMid - 6, pMid + 6, z0 + 3, 44, 51, true);
-        addHanRoofAlongX(B, pvX0 - 4, pvX1 + 4, z0 + 1, z1 - 1, 54, 2, cap);
-        // Blazing iron braziers on front/rear bastion ledges + portal flanks (warm dramatic rim light as hero leaps in!)
-        addBrazier(B, pMid, 40, z1 - 1, true);
-        addBrazier(B, side < 0 ? px1 - 3 : px0 + 3, 6, z1 - 1, true);
-        addBrazier(B, side < 0 ? px1 - 3 : px0 + 3, 6, z0 + 2, true);
-        // Tattered crimson war banner pole rising from outer bastion corner
-        const poleX = side < 0 ? px0 + 2 : px1 - 2;
-        B(poleX, 40, z1 - 2, poleX + 1, 68, z1 - 1, XP.woodD);
-        const fA = Math.min(poleX, poleX - side * 8), fB = Math.max(poleX, poleX - side * 8);
-        B(fA, 55, z1 - 1, fB, 66, z1 - 1, XP.redD);
-        B(fA, 65, z1 - 1, fB, 66, z1 - 1, XP.red);
-      }
-      // OPEN-SKY Broken Portal Stubs: short jagged weathered timber & stone lintel teeth ONLY at outer corners (100% OPEN TO SKY in the center!)
-      const zGate0 = Math.round((z0 + z1) * 0.5) - 7;
-      const zGate1 = Math.round((z0 + z1) * 0.5) + 7;
-      B(cx - gapHalf, 28, zGate0, cx - gapHalf + 7, 32, zGate1, XP.redD);
-      B(cx - gapHalf, 33, zGate0 + 1, cx - gapHalf + 5, 35, zGate1 - 1, XP.tileD);
-      B(cx + gapHalf - 6, 26, zGate0, cx + gapHalf, 30, zGate1, XP.redD);
-      B(cx + gapHalf - 4, 31, zGate0 + 1, cx + gapHalf, 33, zGate1 - 1, XP.tileD);
-      // Cracked multi-tone weathered ashlar rubble sill across the open-air water-gate (top = 0.56m -> Liu Bai cleanly vaults +1.19m over it!)
-      B(cx - gapHalf, -10, z0 + 2, cx + gapHalf, -1, z1 - 2, XP.stoneDD);
-      B(cx - gapHalf, 0, zGate0 - 4, cx + gapHalf, 2, zGate1 + 4, XP.stoneD);
-      paveSlabs(w, cx - gapHalf + 1, cx + gapHalf - 1, zGate0 - 3, zGate1 + 3, 3, 6, 6, XP.slab, XP.slabW, XP.joint);
-      B(cx - gapHalf + 2, 4, zGate0, cx - gapHalf + 9, 4, zGate1, XP.stone);
-      B(cx + gapHalf - 9, 4, zGate0, cx + gapHalf - 2, 4, zGate1, XP.stone);
-      // Short shattered Han stone bridge abutment jutting North out into the river (z0 - 16 .. z0) — visible in Phase-2 top-down vista!
-      B(cx - gapHalf - 4, -12, z0 - 16, cx + gapHalf + 4, -2, z0, XP.stoneDD);
-      paveSlabs(w, cx - gapHalf - 2, cx + gapHalf + 2, z0 - 14, z0, -1, 6, 7, XP.slabW, XP.slab, XP.joint);
-      B(cx - gapHalf - 4, 0, z0 - 14, cx - gapHalf - 3, 5, z0, XP.stone);
-      B(cx + gapHalf + 3, 0, z0 - 14, cx + gapHalf + 4, 5, z0, XP.stone);
-    } else if (r.z1 > 10.0) {
-      // Camera-safe South Foreground River Quays (strictly y <= 1.05m so Phase-2 battle camera is 100% clear, paved with ashlar slabs + props!)
-      B(x0, -10, z0, x1, -1, z1, XP.stoneDD);
-      B(x0, 0, z0, x1, 3, z1, XP.stoneD);
-      paveSlabs(w, x0 + 1, x1 - 1, z0 + 1, z1 - 1, 4, 7, 7, XP.slabW, XP.slab, XP.joint);
-      B(x0, 4, z0, x1, 5, z0 + 2, XP.kerb);
-      B(x0, 4, z1 - 2, x1, 5, z1, XP.kerb);
-      B(x0, 4, z0, x0 + 2, 5, z1, XP.kerb);
-      B(x1 - 2, 4, z0, x1, 5, z1, XP.kerb);
-      // Intermittent frost patches (NOT uniform white stripes!), crates, bollards & warm low braziers
-      if (rw >= 5.0) {
-        const mx = Math.round((x0 + x1) * 0.5);
-        B(mx - 6, 5, z0 + 4, mx + 5, 7, z0 + 7, XP.sackD);
-        B(mx - 5, 8, z0 + 4, mx + 4, 8, z0 + 7, XP.sack);
-        B(x0 + 4, 5, z0 + 4, x0 + 6, 8, z0 + 6, XP.stoneD);
-        B(x1 - 9, 5, z0 + 5, x1 - 5, 8, z0 + 9, XP.plankD);
-        B(x1 - 8, 9, z0 + 6, x1 - 6, 9, z0 + 8, cap);
-        addBrazier(B, mx + 12 < x1 - 4 ? mx + 12 : x1 - 6, 5, z0 + 4, true);
-      }
-    } else {
-      // East / NE shattered sluice dike & broken river parapet (segmented weathered merlons + intermittent snow + warm braziers — NO plain flat white bar!)
-      const h = rd > 4.0 ? 15 : 12;
-      B(x0, -10, z0, x1, -1, z1, XP.stoneDD);
-      B(x0, 0, z0, x1, 4, z1, XP.stoneD);
-      B(x0, 5, z0, x1, h, z1, XP.brickW);
-      for (let y = 7; y <= h; y += 3) {
-        B(x0, y, z0, x0, y, z1, XP.brickD);
-      }
-      B(x0, h + 1, z0, x1, h + 1, z1, XP.stone);
-      // Segmented broken parapet merlons & patchy snow drifts along East river wall
-      for (let z = z0 + 2, idx = 0; z + 6 <= z1 - 2; z += 11, idx++) {
-        const mh = idx % 3 === 1 ? 2 : 4;
-        B(x0, h + 2, z, x0 + 3, h + 2 + mh, z + 6, XP.brick);
-        if (idx % 2 === 0) B(x0, h + 3 + mh, z + 1, x0 + 2, h + 3 + mh, z + 5, cap);
-      }
-      if (rd >= 5.0) {
-        addBrazier(B, Math.round((x0 + x1) * 0.5), h + 2, Math.round((z0 + z1) * 0.5), true);
+      } else if (zid === 3) {
+        // SOUTH STRANDED HAN TIMBER WARSHIP: warm dark weathered ship planking running East-West with cross deck ribs!
+        if (edge) {
+          w.set(gx, -1, gz, XP.woodD);
+          B(gx, -9, gz, gx, -2, gz, XP.plankD);
+          w.set(gx, -4, gz, XP.wood);
+        } else {
+          const isPlankSeamZ = ((gz % 4) + 4) % 4 === 0;
+          const isRibX = ((gx % 16) + 16) % 16 === 0;
+          const plankBand = (Math.floor(gz / 4) & 1) ? XP.plank : XP.wood;
+          w.set(gx, -1, gz, isPlankSeamZ ? XP.plankD : (isRibX ? XP.woodD : plankBand));
+        }
+      } else if (zid === 4) {
+        // ASYMMETRIC NW & SE BASALT RIVER CRAG SHOALS: dark rugged river stone with frost-dusted rim
+        if (edge) {
+          w.set(gx, -1, gz, XP.stone);
+          B(gx, -11, gz, gx, -2, gz, XP.stoneDD);
+          w.set(gx, -5, gz, XP.shore);
+        } else {
+          const isJX = (((gx + off) % 7) + 7) % 7 === 0;
+          const isJ2 = ((gz % 7) + 7) % 7 === 0;
+          w.set(gx, -1, gz, (isJ2 || isJX) ? 0x36424a : (((Math.floor((gx + off) / 7) + Math.floor(gz / 7)) & 1) ? 0x52616a : 0x5e6e78));
+        }
+      } else {
+        // NORTH RUINED HAN STONE BRIDGEHEAD PIER: weathered wet ashlar bridge stones
+        if (edge) {
+          w.set(gx, -1, gz, XP.kerb);
+          B(gx, -10, gz, gx, -2, gz, XP.stoneDD);
+          w.set(gx, -5, gz, XP.shore);
+        } else {
+          const isJX = (((gx + off) % 8) + 8) % 8 === 0;
+          w.set(gx, -1, gz, (isJZ || isJX) ? XP.joint : (((Math.floor((gx + off) / 8) + row) & 1) ? XP.slabB : XP.slab));
+        }
       }
     }
   }
 
-  // 3) Perimeter River Island Props & Organic Surrounding Si River Crag Outcrops (strictly OUTSIDE playable box!)
-  // Broken outer West river parapet segments & weathered dock pilings along x = -20.2..-21.6
-  for (let z = G(-18.0), idx = 0; z <= G(9.0); z += 15, idx++) {
-    const ph = idx % 2 === 0 ? 6 : 4;
-    B(G(-21.2), -10, z, G(-19.8), ph, z + 9, XP.stoneD);
-    if (idx % 2 === 0) B(G(-21.2), ph + 1, z + 1, G(-19.8), ph + 1, z + 7, cap);
-  }
-  // Leaning winter dead willows on jagged rocky shoals NW (-22.5, -14.0) & NE (+23.5, -11.5)
-  B(G(-25.0), -12, G(-17.5), G(-20.2), 2, G(-10.5), XP.stoneDD);
-  B(G(-24.2), 3, G(-16.2), G(-21.0), 4, G(-12.0), XP.stoneD);
-  B(G(-23.8), 5, G(-15.8), G(-21.6), 5, G(-12.6), cap);
-  addDeadWillow(B, G(-22.4), 5, G(-14.2), 34, 1, 0);
-
-  B(G(20.6), -12, G(-15.8), G(26.8), 3, G(-7.2), XP.stoneDD);
-  B(G(21.4), 4, G(-14.6), G(25.6), 5, G(-8.6), XP.stoneD);
-  B(G(22.0), 6, G(-14.0), G(24.8), 6, G(-9.4), cap);
-  addDeadWillow(B, G(23.2), 6, G(-11.4), 30, -1, 0);
-
-  // Flanking outer river reef boulders, wooden mooring pilings & wrecked war-barges framing Phase-2 top-down vista!
-  addSunkSkiff(B, G(-24.2), G(3.2), -4, true);
-  addSunkSkiff(B, G( 23.8), G(5.8), -4, true);
-  addSunkSkiff(B, G(-15.2), G(21.2), -4, false);
-  addSunkSkiff(B, G( 16.2), G(20.8), -4, false);
-  const pilingCoords: ReadonlyArray<readonly [number, number]> = [
-    [-22.5, -4.5], [-23.4, -3.2], [-22.8, 12.0], [22.4, -2.5], [23.2, 11.4], [-9.2, 19.6], [8.8, 19.4],
+  // 2) CENTRAL OCTAGONAL PAVILION ARCHITECTURE: 4 Broken Crimson Lacquer Pillars + Carved Low Balustrade Curbs + 4 Corner Lantern Braziers!
+  const pillarDefs: ReadonlyArray<readonly [number, number, number]> = [
+    [-5.1, -4.4, 22], [ 5.1, -4.4, 19],
+    [-5.1,  4.4, 16], [ 5.1,  4.4, 20],
   ];
-  for (const [px, pz] of pilingCoords) {
+  for (const [px, pz, ph] of pillarDefs) {
+    addBrokenCrimsonPillar(B, G(px), G(pz), ph, cap);
+  }
+  // Low carved stone octagonal bevel curbs & warm glowing iron braziers strictly at outer bevel rims (clear of all 4 ice-floe openings!)
+  for (const sx of [-1, 1] as const) {
+    for (const sz of [-1, 1] as const) {
+      addBrazier(B, G(sx * 6.5), 0, G(sz * 3.1), true);
+      // Low carved stone bench/kerb along diagonal bevel edge (y <= 0.42m, never blocks sightline!)
+      B(G(sx * 5.8) - 2, 0, G(sz * 4.8) - 2, G(sx * 5.8) + 2, 2, G(sz * 4.8) + 2, XP.stoneL);
+    }
+  }
+  // Submerged octagonal stone river cutwaters protruding beneath the pavilion
+  for (const sx of [-1, 1] as const) {
+    B(G(sx * 7.6), -12, G(-2.0), G(sx * 9.0), -2, G(2.0), XP.stoneDD);
+    B(G(sx * 7.8), -1, G(-1.4), G(sx * 8.6), -1, G(1.4), XP.stoneD);
+  }
+
+  // 3) NORTH ARM: Open-Air Shattered Han Stone Arch Bridgehead Twin Piers + Cracked Rubble Sill + Northern Bridge Stub!
+  // Leaves BOTH NW (x < -5) & NE (x > +5) 100% OPEN TO WINTER RIVER (completely breaking Phase 1's enclosed fortress wall!)
+  const bridgeZ0 = G(-16.8), bridgeZ1 = G(-14.0);
+  const gapHalf = G(3.15);
+  for (const side of [-1, 1] as const) {
+    const px = G(side * 4.4);
+    const px0 = px - 8, px1 = px + 8;
+    const innerX = side < 0 ? px1 : px0;
+    // Weathered stone & brick bridgehead tower pier
+    B(px0, -10, bridgeZ0, px1, -1, bridgeZ1, XP.stoneDD);
+    B(px0, 0, bridgeZ0, px1, 5, bridgeZ1, XP.stoneD);
+    B(px0 + 1, 6, bridgeZ0 + 1, px1 - 1, 16, bridgeZ1 - 1, XP.brickW);
+    B(px0 + 1, 17, bridgeZ0 + 1, px1 - 1, 17, bridgeZ1 - 1, XP.line);
+    B(px0 + 1, 18, bridgeZ0 + 1, px1 - 1, 32, bridgeZ1 - 1, XP.brick);
+    for (let y = 20; y <= 30; y += 4) {
+      B(px0 + 1, y, bridgeZ1 - 1, px1 - 1, y, bridgeZ1 - 1, XP.brickD);
+      B(px0 + 1, y, bridgeZ0 + 1, px1 - 1, y, bridgeZ0 + 1, XP.brickD);
+    }
+    // Crimson lacquered timber gate-jambs & broken lintel tooth framing the open-sky arch!
+    B(innerX - side, 4, bridgeZ0 + 4, innerX, 30, bridgeZ0 + 8, XP.redD);
+    B(innerX - side, 4, bridgeZ1 - 8, innerX, 30, bridgeZ1 - 4, XP.redD);
+    B(px0, 33, bridgeZ0, px1, 34, bridgeZ1, XP.stoneL);
+    B(px0 + 1, 35, bridgeZ0 + 1, px1 - 1, 35, bridgeZ1 - 1, cap);
+    // Compact Han watch-pavilion turret atop each bridgehead pier (warm lattice windows visible in Freeze Frame!)
+    addPlasterWallX(B, px0 + 3, px1 - 3, bridgeZ1 - 3, 36, 48, { bay: 8 });
+    addPlasterWallX(B, px0 + 3, px1 - 3, bridgeZ0 + 3, 36, 48, { bay: 8 });
+    addPlasterWallZ(B, px0 + 3, bridgeZ0 + 3, bridgeZ1 - 3, 36, 48, { bay: 8 });
+    addPlasterWallZ(B, px1 - 3, bridgeZ0 + 3, bridgeZ1 - 3, 36, 48, { bay: 8 });
+    addLatticeWinX(B, px - 4, px + 4, bridgeZ1 - 2, 39, 45, true);
+    addLatticeWinX(B, px - 4, px + 4, bridgeZ0 + 2, 39, 45, true);
+    addHanRoofAlongX(B, px0 - 2, px1 + 2, bridgeZ0, bridgeZ1, 48, 2, cap);
+    // Blazing braziers & tattered crimson banner pole
+    addBrazier(B, px, 36, bridgeZ1, true);
+    addBrazier(B, innerX - side * 3, 0, bridgeZ1 + 3, true);
+    const poleX = side < 0 ? px0 + 2 : px1 - 2;
+    B(poleX, 36, bridgeZ1 - 1, poleX + 1, 62, bridgeZ1, XP.woodD);
+    const fA = Math.min(poleX, poleX - side * 7), fB = Math.max(poleX, poleX - side * 7);
+    B(fA, 50, bridgeZ1, fB, 60, bridgeZ1, XP.redD);
+    B(fA, 59, bridgeZ1, fB, 60, bridgeZ1, XP.red);
+  }
+  // Open-sky broken crimson timber lintel stubs at pier cheeks + cracked 0.56m rubble sill at z = -15.6 (vaulted cleanly at 15.66s!)
+  const zGateMid = Math.round((bridgeZ0 + bridgeZ1) * 0.5);
+  B(-gapHalf, 26, zGateMid - 5, -gapHalf + 6, 30, zGateMid + 5, XP.redD);
+  B( gapHalf - 6, 24, zGateMid - 5,  gapHalf, 28, zGateMid + 5, XP.redD);
+  B(-gapHalf, 0, zGateMid - 6, gapHalf, 2, zGateMid + 6, XP.stoneD);
+  paveSlabs(w, -gapHalf + 1, gapHalf - 1, zGateMid - 5, zGateMid + 5, 3, 6, 6, XP.slab, XP.slabW, XP.joint);
+  // Broken Han stone arch bridge stub extending North out of the bridgehead (z = -19.5..-16.8) -> visually connects to Zone 3 bridge!
+  B(-gapHalf - 5, -12, G(-19.8), gapHalf + 5, -2, bridgeZ0, XP.stoneDD);
+  paveSlabs(w, -gapHalf - 3, gapHalf + 3, G(-19.5), bridgeZ0, -1, 6, 7, XP.slabW, XP.slab, XP.joint);
+  B(-gapHalf - 5, 0, G(-19.5), -gapHalf - 4, 5, bridgeZ0, XP.stone);
+  B( gapHalf + 4, 0, G(-19.5),  gapHalf + 5, 5, bridgeZ0, XP.stone);
+
+  // 4) SOUTH ARM: MASSIVE 28m STRANDED HAN TIMBER WARSHIP DETAILS (ram bow, shattered gunwales, snapped mast, lantern, crates — camera-safe!)
+  const shipZ0 = G(10.4), shipZ1 = G(16.0);
+  // Low broken timber gunwales along North & South hull edges (strictly y <= 0.70m so Phase-2 camera is 100% clear!)
+  B(G(-10.4), 0, shipZ1 - 1, G(10.4), 4, shipZ1, XP.woodD);
+  B(G(-10.4), 5, shipZ1 - 1, G(10.4), 5, shipZ1, XP.redD);
+  // Broken North gunwale sections flanking the South Ice-Floe #1 boarding gap (x in [-2.4, +2.4] left cleanly open!)
+  B(G(-10.4), 0, shipZ0, G(-2.6), 3, shipZ0 + 1, XP.woodD);
+  B(G(  2.6), 0, shipZ0, G(10.4), 3, shipZ0 + 1, XP.woodD);
+  // Pointed Bronze-Shod Ram Bow jutting West to x = -16.4 (unmistakable warship prow silhouette!)
+  B(G(-15.6), -6, G(12.2), G(-14.2), 2, G(14.2), XP.woodD);
+  B(G(-16.8), -4, G(12.8), G(-15.6), 2, G(13.6), XP.iron);
+  B(G(-14.2), 0, G(11.6), G(-10.4), 4, G(11.8), XP.redD);
+  B(G(-14.2), 0, G(14.6), G(-10.4), 4, G(14.8), XP.redD);
+  // Elevated Shattered Stern Quarterdeck East (x = +10.4..+14.6, y <= 0.85m, warm stern lantern & rudder post!)
+  B(G(13.6), -6, G(11.2), G(14.6), 5, G(15.2), XP.woodD);
+  B(G(13.6), 6, G(11.2), G(14.6), 6, G(15.2), XP.redD);
+  addBrazier(B, G(12.8), 0, G(14.6), true);
+  addBrazier(B, G(-12.4), 0, G(13.2), true);
+  // Snapped Warship Timber Mast Stump (+5.6, +13.2) + draped crimson sailcloth + deck supply crates!
+  const mx = G(5.6), mz = G(13.2);
+  B(mx - 4, 0, mz - 4, mx + 4, 2, mz + 4, XP.woodD);
+  B(mx - 3, 3, mz - 3, mx + 3, 15, mz + 3, XP.wood);
+  B(mx - 2, 16, mz - 2, mx + 1, 18, mz + 1, XP.plankL);
+  // Fallen crimson sailcloth & spar lying flat along deck South of mast
+  B(mx - 12, 0, mz + 4, mx + 8, 1, mz + 10, XP.redD);
+  B(mx - 10, 1, mz + 5, mx + 6, 1, mz + 9, XP.red);
+  B(G(-8.6), 0, G(14.0), G(-6.8), 4, G(15.4), XP.plankD);
+  B(G(-8.4), 5, G(14.2), G(-7.2), 5, G(15.2), cap);
+
+  // 5) ASYMMETRIC NW CRAG SHOAL & SE SLUICE SHOAL LANDMARKS (matching P2_OCTAGON_LAYOUT solids!)
+  // NW Basalt Crag & Gnarled Leaning Dead Willow at (-16.4, -9.6)
+  const nwx = G(-16.4), nwz = G(-9.6);
+  B(nwx - 8, 0, nwz - 8, nwx + 7, 6, nwz + 7, XP.stoneDD);
+  B(nwx - 6, 7, nwz - 6, nwx + 5, 13, nwz + 5, XP.stoneD);
+  B(nwx - 5, 14, nwz - 5, nwx + 4, 14, nwz + 4, cap);
+  addDeadWillow(B, nwx, 14, nwz, 28, 1, 1);
+  addBrazier(B, G(-12.4), 0, G(0.4), true);
+
+  // SE Broken Stone Beacon Plinth & Glowing Brazier at (+16.4, +6.6) + weathered timber dock pilings!
+  const sex = G(16.4), sez = G(6.6);
+  B(sex - 6, 0, sez - 6, sex + 6, 8, sez + 6, XP.brickW);
+  B(sex - 7, 9, sez - 7, sex + 7, 10, sez + 7, XP.stoneL);
+  addBrazier(B, sex, 11, sez, true);
+  // Low ruined timber dock spur jutting off East SE shoal
+  for (const pz of [-0.6, 2.4, 5.4]) {
+    B(G(17.6), -12, G(pz) - 1, G(18.2), 3, G(pz) + 1, XP.woodD);
+  }
+
+  // 6) OPEN WINTER RIVER ATMOSPHERE: Scattered Half-Sunk Skiffs, Mooring Pilings & Low Dark Basalt Reefs (NO boxy side walls!)
+  addSunkSkiff(B, G(-16.2), G(5.4), -4, true);
+  addSunkSkiff(B, G( 17.8), G(-7.8), -4, false);
+  addSunkSkiff(B, G(-11.8), G(-16.2), -4, false);
+  addSunkSkiff(B, G( 13.6), G(-14.6), -4, true);
+  const pilings: ReadonlyArray<readonly [number, number]> = [
+    [-19.2, -3.0], [-19.8, 3.8], [-8.8, -14.0], [9.2, -13.6], [19.4, -4.4], [18.8, 12.2], [-17.4, 14.2],
+  ];
+  for (const [px, pz] of pilings) {
     B(G(px) - 1, -12, G(pz) - 1, G(px) + 1, 3, G(pz) + 1, XP.woodD);
     B(G(px) - 1, 4, G(pz) - 1, G(px) + 1, 4, G(pz) + 1, cap);
   }
-
-  // Organic scattered basalt river crags & headlands far East & West (replaces rigid flat rectangular side strips!)
-  const outerCrags: ReadonlyArray<{ x: number; z: number; rx: number; rz: number; h: number }> = [
-    { x: -33.0, z: -17.0, rx: 5.5, rz: 6.2, h: 3.4 },
-    { x: -35.5, z:  -4.5, rx: 6.2, rz: 5.8, h: 4.8 },
-    { x: -32.2, z:   9.2, rx: 4.8, rz: 6.5, h: 3.0 },
-    { x: -34.8, z:  20.5, rx: 5.4, rz: 5.0, h: 2.6 },
-    { x:  33.2, z: -16.2, rx: 5.8, rz: 6.0, h: 3.6 },
-    { x:  35.4, z:  -2.8, rx: 6.0, rz: 5.6, h: 4.6 },
-    { x:  32.5, z:  10.4, rx: 5.0, rz: 6.2, h: 3.2 },
-    { x:  34.6, z:  21.0, rx: 5.2, rz: 4.8, h: 2.4 },
+  // Low irregular dark basalt reef islets far outside the river channels (keeps the river vast, dark, and open!)
+  const farReefs: ReadonlyArray<{ x: number; z: number; rx: number; rz: number; h: number }> = [
+    { x: -27.5, z: -15.0, rx: 3.4, rz: 4.2, h: 1.8 },
+    { x: -29.0, z:   1.5, rx: 4.0, rz: 3.6, h: 2.2 },
+    { x: -26.5, z:  15.2, rx: 3.2, rz: 3.8, h: 1.5 },
+    { x:  27.8, z: -13.5, rx: 3.6, rz: 3.8, h: 1.9 },
+    { x:  29.2, z:   2.8, rx: 3.8, rz: 4.2, h: 2.3 },
+    { x:  26.8, z:  16.0, rx: 3.4, rz: 3.4, h: 1.6 },
   ];
-  for (let i = 0; i < outerCrags.length; i++) {
-    const cg = outerCrags[i];
-    const cx = G(cg.x), cz = G(cg.z), rx = G(cg.rx), rz = G(cg.rz), ch = G(cg.h);
-    B(cx - rx, -14, cz - rz, cx + rx, Math.floor(ch * 0.45), cz + rz, XP.stoneDD);
-    B(cx - rx, -6, cz - rz, cx + rx, -6, cz + rz, XP.shore);
-    const sx = (i % 2 === 0 ? 4 : -4), sz = (i % 3 === 0 ? 5 : -4);
-    B(cx - Math.floor(rx * 0.7) + sx, Math.floor(ch * 0.45) + 1, cz - Math.floor(rz * 0.7) + sz,
-      cx + Math.floor(rx * 0.7) + sx, Math.floor(ch * 0.80), cz + Math.floor(rz * 0.7) + sz, XP.stoneD);
-    B(cx - Math.floor(rx * 0.42) + sx, Math.floor(ch * 0.80) + 1, cz - Math.floor(rz * 0.42) + sz,
-      cx + Math.floor(rx * 0.42) + sx, ch, cz + Math.floor(rz * 0.42) + sz, XP.stone);
-    B(cx - Math.floor(rx * 0.34) + sx, ch + 1, cz - Math.floor(rz * 0.34) + sz,
-      cx + Math.floor(rx * 0.34) + sx, ch + 1, cz + Math.floor(rz * 0.34) + sz, cap);
-    // Scattered dark ice-floe shards drifting beside the crags
-    const inDir = cg.x < 0 ? 1 : -1;
-    B(cx + inDir * (rx + 6), -4, cz - 4, cx + inDir * (rx + 12), -3, cz + 3, XP.ice);
-    B(cx + inDir * (rx + 7), -2, cz - 3, cx + inDir * (rx + 11), -2, cz + 2, XP.iceL);
+  for (let i = 0; i < farReefs.length; i++) {
+    const rf = farReefs[i];
+    const cx = G(rf.x), cz = G(rf.z), rx = G(rf.rx), rz = G(rf.rz), ch = G(rf.h);
+    B(cx - rx, -12, cz - rz, cx + rx, Math.floor(ch * 0.45), cz + rz, XP.stoneDD);
+    B(cx - rx, -5, cz - rz, cx + rx, -5, cz + rz, XP.shore);
+    const ox = (i & 1) ? 4 : -4;
+    B(cx - Math.floor(rx * 0.6) + ox, Math.floor(ch * 0.45) + 1, cz - Math.floor(rz * 0.6),
+      cx + Math.floor(rx * 0.6) + ox, ch, cz + Math.floor(rz * 0.6), XP.stoneD);
+    B(cx - Math.floor(rx * 0.35) + ox, ch + 1, cz - Math.floor(rz * 0.35),
+      cx + Math.floor(rx * 0.35) + ox, ch + 1, cz + Math.floor(rz * 0.35), XP.frost);
   }
 
   return finishVoxGroup(w, 'baimenZone4P2Arena', 1.48, false);

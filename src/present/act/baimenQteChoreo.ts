@@ -1419,18 +1419,18 @@ export class BaimenQteChoreo {
       blendDur = 0.05;
       airborne = t >= 15.40 && t <= 15.90;
       sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 15.28) / 0.68), this.workHeroPose);
-    } else if (t >= 16.16 && t < 16.56) {
-      // Zone 4: Leap off dry North Bridgehead Pier onto real floating North Ice Floe #0!
+    } else if (t >= 16.12 && t < 16.50) {
+      // Zone 4: Leap off dry North Bridgehead Pier onto real floating North Ice Floe #0 (0.0, P2_OFFSET_Z - 8.5)!
       clipId = 's4_floe0_leap';
       blendDur = 0.05;
-      airborne = t >= 16.22 && t <= 16.50;
-      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 16.16) / 0.40), this.workHeroPose);
-    } else if (t >= 16.56 && t < 16.92) {
-      // Zone 4: Rebound off North Ice Floe #0 -> Central Si River Shrine Island touchdown!
+      airborne = t >= 16.18 && t <= 16.44;
+      sampleCineTrack(hero, CHASE_PARAPET_LEAP_TRACK, clamp01((t - 16.12) / 0.38), this.workHeroPose);
+    } else if (t >= 16.50 && t < 16.92) {
+      // Zone 4: Rebound off North Ice Floe #0 -> Central Octagonal River Pavilion touchdown!
       clipId = 's4_floe0_step';
       blendDur = 0.05;
-      airborne = t >= 16.66 && t <= 16.88;
-      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 16.56) / 0.36), this.workHeroPose);
+      airborne = t >= 16.60 && t <= 16.86;
+      sampleCineTrack(hero, CHASE_FLOE_STEP_TRACK, clamp01((t - 16.50) / 0.42), this.workHeroPose);
     } else if (t < 16.92) {
       // PURE ZERO-SLIP 3D KINEMATIC SPRINT + UPPER-BODY WEAVE / RUNNING-CLEAVE / HURT LAYERING!
       clipId = 'chase_sprint';
