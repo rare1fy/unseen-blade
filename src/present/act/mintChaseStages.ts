@@ -88,6 +88,7 @@ export const CATWALK_LOCKS: ReadonlyArray<{ id: 'left' | 'right'; x: number; y: 
 export interface MintLockVisual {
   root: THREE.Group;
   coreMesh: THREE.Group;
+  chainMesh: THREE.Group;
   ringMesh: THREE.Mesh;
   pipsGroup: THREE.Group;
   pips: THREE.Mesh[];
@@ -104,6 +105,7 @@ export interface ContinuousMintWorld {
   zone4Crucible: THREE.Group;
   northDistantCity: THREE.Group;
   locks: MintLockVisual[];
+  slagWarnRings: THREE.Mesh[];
   moltenLakeMat: THREE.ShaderMaterial;
   moltenLakeMesh: THREE.Mesh;
   crucibleLight: THREE.PointLight;
@@ -557,7 +559,7 @@ function buildZone1ColossusRamp(): THREE.Group {
 }
 
 /** Zone 2: Riveted Cast-Iron Upper Smelting Catwalk + Bellows Sheds + Crane Winches + 2 Bronze Anchor-Chain Locks (z = +23.5..+38.5, y = +3.8m) */
-function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisual[] } {
+function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisual[]; slagWarnRings: THREE.Mesh[] } {
   const w = new VoxWorld(C, true);
   const B = makeBox(w);
 
@@ -597,21 +599,10 @@ function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisua
   // Overhead heavy crane winch beam spanning South catwalk exit (z = 37.6) framing Zone 3 chain slide ahead!
   addCraneGantry(B, G(-7.4), G(7.4), G(37.6), yTop, yTop + G(5.4), false);
 
-  // Diagonal forged-iron anchor chains rising from both lock plinths up to overhead foundry booms!
-  for (const lk of CATWALK_LOCKS) {
-    const sx = lk.x < 0 ? -1 : 1;
-    for (let k = 0; k < 10; k++) {
-      const cx = G(lk.x + sx * k * 0.42);
-      const cy = yTop + 5 + k * 3;
-      const cz = G(lk.z);
-      B(cx - 1, cy, cz - 1, cx + 1, cy + 2, cz + 1, (k & 1) ? LY.ironL : BZ.cut1, (k & 1) ? 0 : 1);
-    }
-  }
-
   const group = finishStageVox(w, 1.55, false);
   group.name = 'mintZone2Catwalk';
 
-  // 3) Sculpted Bronze Dragon-Clamp Anchor Locks (destructible in free-control Act 2!)
+  // 3) Sculpted Bronze Dragon-Clamp Anchor Locks (destructible in free-control Act 2!) + Destructible Tensioned Anchor Chains!
   const locks: MintLockVisual[] = [];
   for (const lk of CATWALK_LOCKS) {
     const root = new THREE.Group();
@@ -633,32 +624,45 @@ function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisua
     lb(-4, 13, -2, 4, 18, 2, LY.ironL);
     lb(-2, 14, -2, 2, 16, 2, null);
 
-    const coreMesh = finishStageVox(lw, 1.85, false);
+    const coreMesh = finishStageVox(lw, 1.90, false);
     root.add(coreMesh);
 
-    const ringGeo = new THREE.RingGeometry(1.15, 1.48, 24);
+    // Towering red-hot forged-iron tensioned anchor chain rising diagonally up from the lock into the smoky foundry booms (physically snaps when lock breaks!)
+    const cw = new VoxWorld(0.13, true);
+    const cb = makeBox(cw);
+    const sx = lk.x < 0 ? -1 : 1;
+    for (let k = 0; k < 14; k++) {
+      const cx = Math.round(sx * k * 2.6);
+      const cy = 12 + k * 3;
+      cb(cx - 1, cy, -1, cx + 1, cy + 2, 1, (k & 1) ? LY.ironL : BZ.cut2, (k & 1) ? 0 : 1);
+      if ((k & 1) === 0) cb(cx, cy + 1, -2, cx, cy + 2, 2, BZ.cut3, 1);
+    }
+    const chainMesh = finishStageVox(cw, 1.75, false);
+    root.add(chainMesh);
+
+    const ringGeo = new THREE.RingGeometry(1.18, 1.52, 24);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xffc648,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.84,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
     });
     const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.position.y = 0.08;
+    ringMesh.position.y = 0.17;
     root.add(ringMesh);
 
     const pipsGroup = new THREE.Group();
-    pipsGroup.position.set(0, 2.38, 0);
+    pipsGroup.position.set(0, 2.42, 0);
     const pips: THREE.Mesh[] = [];
     for (let i = 0; i < 3; i++) {
       const pm = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.24, 0.24),
+        new THREE.BoxGeometry(0.26, 0.26, 0.26),
         new THREE.MeshBasicMaterial({ color: 0xffd258, toneMapped: false }),
       );
-      pm.position.x = (i - 1) * 0.40;
+      pm.position.x = (i - 1) * 0.42;
       pm.rotation.z = Math.PI / 4;
       pipsGroup.add(pm);
       pips.push(pm);
@@ -666,10 +670,32 @@ function buildZone2CatwalkAndLocks(): { group: THREE.Group; locks: MintLockVisua
     root.add(pipsGroup);
 
     group.add(root);
-    locks.push({ root, coreMesh, ringMesh, pipsGroup, pips, x: lk.x, y: lk.y, z: lk.z });
+    locks.push({ root, coreMesh, chainMesh, ringMesh, pipsGroup, pips, x: lk.x, y: lk.y, z: lk.z });
   }
 
-  return { group, locks };
+  // 4) Diegetic Glowing Molten Slag Telegraph Warning Rings cleanly ABOVE the 3.92m riveted iron catwalk top surface!
+  const slagWarnRings: THREE.Mesh[] = [];
+  for (const [sx, sz] of [[-1.2, 28.8], [1.6, 31.2]] as const) {
+    const wg = new THREE.RingGeometry(0.95, 1.56, 24);
+    wg.rotateX(-Math.PI / 2);
+    const wm = new THREE.Mesh(
+      wg,
+      new THREE.MeshBasicMaterial({
+        color: 0xff4c12,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    wm.position.set(sx, CATWALK_Y + 0.19, sz);
+    wm.visible = false;
+    group.add(wm);
+    slagWarnRings.push(wm);
+  }
+
+  return { group, locks, slagWarnRings };
 }
 
 /** Zone 3: Inclined Chain Slide -> Molten Cascade Chasm -> Brick Foundry Arcade & Han Palace Gate Towers -> Smashed Iron Portcullis Gate (z = +38..+122) */
@@ -866,8 +892,8 @@ function buildZone4CrucibleArena(): THREE.Group {
     addIngotStack(B, G(sx * 0.92), 1, G(Z - 4.6), 3);
     addSlagHeap(B, G(sx * 0.94), 1, G(Z + 4.8), 6, 5);
   }
-  // Iron fire basins framing the 4 bridge entrances & outer rim props (well clear of fighting paths!)
-  for (const [bx, bz] of [[-10.2, -13.6], [10.2, -13.6], [-10.2, 13.6], [10.2, 13.6]] as const) {
+  // Iron fire basins framing the 4 bridge entrances & blazing North rim backdrop (well clear of fighting paths!)
+  for (const [bx, bz] of [[-10.2, -13.6], [10.2, -13.6], [-10.2, 13.6], [10.2, 13.6], [-2.8, -13.4], [2.2, -13.4]] as const) {
     addIronBrazier(B, G(bx), 1, G(Z + bz), 5);
   }
   addQianfanRack(B, G(-6.8), 1, G(Z + 13.6));
@@ -923,7 +949,7 @@ export function buildContinuousMintChaseWorld(): ContinuousMintWorld {
   root.visible = false;
 
   const zone1Ramp = buildZone1ColossusRamp();
-  const { group: zone2Catwalk, locks } = buildZone2CatwalkAndLocks();
+  const { group: zone2Catwalk, locks, slagWarnRings } = buildZone2CatwalkAndLocks();
   const zone3Foundry = buildZone3FoundryAndChasm();
   const zone4Crucible = buildZone4CrucibleArena();
   const northDistantCity = buildNorthDistantCity();
@@ -942,6 +968,7 @@ export function buildContinuousMintChaseWorld(): ContinuousMintWorld {
     zone4Crucible,
     northDistantCity,
     locks,
+    slagWarnRings,
     moltenLakeMat,
     moltenLakeMesh,
     crucibleLight,

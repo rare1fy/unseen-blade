@@ -352,6 +352,194 @@ const YANHU_STANDOFF_TRACK: CineTrack = {
   ],
 };
 
+// Expressive Act 1 Close-Quarters Wuxia Duck-Weave under Yan Hu's sweeping war halberd (snaps low early so peak weave holds cleanly through Beat 1)!
+const MINT_DUEL_DUCK_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        ground: { hipDrop: 0.36, hipZ: -0.04, footLZ: 0.36, footRZ: -0.34, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0.18, -0.34, -0.08], spine: [0.34, -0.18, -0.08], chest: [0.22, -0.14, -0.06], head: [-0.32, 0.26, 0.06],
+          armL: [-0.25, 0.30, 0.56], foreL: [-0.52, 0, 0],
+          armR: [0.76, -0.34, -0.52], foreR: [-0.30, 0, 0],
+        },
+        bladeAim: [-0.54, -1.16, 0.18],
+      },
+    },
+    {
+      t: 0.25, // Deep low coiled duck-weave leaning sharply away from the horizontal halberd blade!
+      pose: {
+        ground: { hipDrop: 0.52, hipZ: -0.12, footLZ: 0.44, footRZ: -0.40, toeR: 0.38, splayL: 0.22, splayR: -0.22 },
+        rot: {
+          hips: [0.26, -0.48, -0.18], spine: [0.52, -0.26, -0.14], chest: [0.32, -0.18, -0.10], head: [-0.52, 0.38, 0.12],
+          armL: [0.28, 0.38, 0.72], foreL: [-0.38, 0, 0],
+          armR: [0.96, -0.44, -0.62], foreR: [-0.22, 0, 0],
+        },
+        bladeAim: [-0.64, -1.02, 0.26],
+      },
+    },
+    {
+      t: 0.72,
+      pose: {
+        ground: { hipDrop: 0.48, hipZ: -0.08, footLZ: 0.42, footRZ: -0.38, toeR: 0.34, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0.22, -0.42, -0.14], spine: [0.44, -0.22, -0.10], chest: [0.26, -0.14, -0.08], head: [-0.46, 0.32, 0.08],
+          armL: [0.16, 0.32, 0.62], foreL: [-0.46, 0, 0],
+          armR: [0.84, -0.38, -0.54], foreR: [-0.26, 0, 0],
+        },
+        bladeAim: [-0.58, -1.08, 0.22],
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        ground: { hipDrop: 0.28, hipZ: 0.06, footLZ: 0.32, footRZ: -0.30, splayL: 0.16, splayR: -0.16 },
+        rot: {
+          hips: [0.12, -0.22, 0], spine: [0.22, 0.12, 0], chest: [0.12, 0.10, 0], head: [-0.22, -0.06, 0],
+          armL: [-0.95, 0.32, 0.28], foreL: [-0.62, 0, 0],
+          armR: [-1.18, -0.24, -0.22], foreR: [-0.54, 0, 0],
+        },
+        bladeAim: [-0.22, 0.52, -0.64],
+      },
+    },
+  ],
+};
+
+// Expressive Act 1 Heavy Two-Handed Katana Parry (holds deep overhead steel guard across Beat 2!) -> Explosive Counter-Slash (Beat 3)!
+const MINT_DUEL_PARRY_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0, // Deep braced overhead steel block catching Yan Hu's war halberd!
+      pose: {
+        ground: { hipDrop: 0.42, hipZ: -0.06, footLZ: 0.38, footRZ: -0.36, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0.16, -0.26, 0], spine: [0.28, 0.14, -0.06], chest: [0.18, 0.12, -0.04], head: [-0.32, 0.04, 0],
+          armL: [-1.24, 0.36, 0.24], foreL: [-0.60, 0, 0],
+          armR: [-1.46, -0.28, -0.20], foreR: [-0.48, 0, 0],
+        },
+        bladeAim: [-0.16, 0.60, -0.72],
+      },
+    },
+    {
+      t: 0.42, // Holding steel lock leaning hard into the halberd impact!
+      pose: {
+        ground: { hipDrop: 0.38, hipZ: 0.04, footLZ: 0.40, footRZ: -0.36, toeR: 0.22, splayL: 0.20, splayR: -0.20 },
+        rot: {
+          hips: [0.18, -0.20, 0], spine: [0.26, 0.12, -0.04], chest: [0.16, 0.10, -0.04], head: [-0.28, 0.04, 0],
+          armL: [-1.34, 0.30, 0.22], foreL: [-0.54, 0, 0],
+          armR: [-1.56, -0.22, -0.18], foreR: [-0.42, 0, 0],
+        },
+        bladeAim: [-0.12, 0.68, -0.64],
+      },
+    },
+    {
+      t: 0.65, // Coiling into explosive counter-cleave!
+      pose: {
+        ground: { hipDrop: 0.30, hipZ: 0.12, footLZ: 0.40, footRZ: -0.36, toeR: 0.28, splayL: 0.18, splayR: -0.18 },
+        rot: {
+          hips: [0.16, -0.46, 0], spine: [0.26, -0.24, 0], chest: [0.18, -0.18, 0], head: [-0.22, 0.34, 0],
+          armL: [-0.48, 0.28, 0.46], foreL: [-0.52, 0, 0],
+          armR: [-1.72, 0.36, -0.48], foreR: [-0.32, 0, 0],
+        },
+        bladeAim: [0.35, 1.15, -0.24],
+      },
+    },
+    {
+      t: 1.0, // Follow-through full-power diagonal counter-slash!
+      pose: {
+        ground: { hipDrop: 0.24, hipZ: 0.18, footLZ: 0.42, footRZ: -0.36, toeR: 0.38, splayL: 0.16, splayR: -0.16 },
+        rot: {
+          hips: [0.14, 0.44, 0], spine: [0.22, 0.36, 0.06], chest: [0.14, 0.28, 0.04], head: [-0.18, -0.38, 0],
+          armL: [0.26, -0.24, 0.48], foreL: [-0.46, 0, 0],
+          armR: [0.28, 0.52, -0.52], foreR: [-0.22, 0, 0],
+        },
+        bladeAim: [-0.44, -1.78, 0.16],
+      },
+    },
+  ],
+};
+
+// Expressive Act 3 Acrobatic Wuxia Vertical Plunge Breakfall Twist -> Heroic Meteor Landing Brace!
+const MINT_PLUNGE_BREAKFALL_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0, // Dropping backward-tucked aerial dive
+      pose: {
+        bodyPos: [0, 0, 0],
+        bodyRot: [0.42, -0.24, 0.12],
+        rot: {
+          hips: [0.18, -0.18, 0], spine: [0.28, -0.12, 0], chest: [0.18, -0.10, 0], head: [-0.34, 0.14, 0],
+          legL: [-0.74, 0, 0.16], shinL: [1.18, 0, 0], legR: [-0.22, 0, -0.16], shinR: [0.68, 0, 0],
+          armL: [-1.42, 0.36, 0.58], foreL: [-0.48, 0, 0],
+          armR: [-1.18, -0.32, -0.54], foreR: [-0.42, 0, 0],
+        },
+        bladeAim: [0.34, 1.05, -0.36],
+      },
+    },
+    {
+      t: 0.55, // Crisp mid-air breakfall twist balancing sword outward!
+      pose: {
+        bodyPos: [0, 0, 0],
+        bodyRot: [0.24, 0.38, -0.10],
+        rot: {
+          hips: [0.12, 0.24, 0], spine: [0.20, 0.20, 0], chest: [0.14, 0.16, 0], head: [-0.26, -0.20, 0],
+          legL: [-0.52, 0, 0.18], shinL: [0.84, 0, 0], legR: [-0.64, 0, -0.18], shinR: [0.96, 0, 0],
+          armL: [-0.88, 0.42, 0.72], foreL: [-0.36, 0, 0],
+          armR: [0.42, -0.44, -0.68], foreR: [-0.28, 0, 0],
+        },
+        bladeAim: [-0.52, -1.12, 0.28],
+      },
+    },
+    {
+      t: 1.0, // Heroic three-point landing crouch brace!
+      pose: {
+        bodyPos: [0, 0, 0],
+        bodyRot: [0.14, 0.08, 0],
+        rot: {
+          hips: [0.22, -0.16, 0], spine: [0.34, 0.10, 0], chest: [0.20, 0.08, 0], head: [-0.38, -0.06, 0],
+          legL: [-0.82, 0, 0.16], shinL: [1.14, 0, 0], legR: [0.18, 0, -0.16], shinR: [0.86, 0, 0],
+          armL: [-0.34, 0.24, 0.52], foreL: [-0.48, 0, 0],
+          armR: [0.58, -0.22, -0.44], foreR: [-0.34, 0, 0],
+        },
+        bladeAim: [-0.46, -1.36, 0.12],
+      },
+    },
+  ],
+};
+
+// Yan Hu meteor overhead plunging halberd dive!
+const YANHU_PLUNGE_TRACK: CineTrack = {
+  keys: [
+    {
+      t: 0.0,
+      pose: {
+        bodyPos: [0, 0, 0],
+        bodyRot: [0.22, -0.16, 0],
+        rot: {
+          hips: [0.10, -0.18, 0], spine: [-0.18, -0.12, 0], chest: [-0.14, -0.08, 0], head: [0.18, 0.10, 0],
+          legL: [-0.52, 0, 0.18], shinL: [0.76, 0, 0], legR: [0.24, 0, -0.18], shinR: [0.48, 0, 0],
+          armR: [-2.42, 0.14, -0.22], foreR: [-0.28, 0, 0], weapon: [0.28, 0, 0],
+          armL: [-1.85, 0.28, 0.26], foreL: [-0.36, 0, 0],
+        },
+      },
+    },
+    {
+      t: 1.0,
+      pose: {
+        bodyPos: [0, 0, 0],
+        bodyRot: [0.32, 0.12, 0],
+        rot: {
+          hips: [0.16, 0.14, 0], spine: [0.34, 0.10, 0], chest: [0.20, 0.08, 0], head: [-0.28, -0.08, 0],
+          legL: [-0.64, 0, 0.18], shinL: [0.92, 0, 0], legR: [-0.12, 0, -0.18], shinR: [0.64, 0, 0],
+          armR: [-1.62, -0.10, -0.20], foreR: [-0.22, 0, 0], weapon: [0.22, 0, 0],
+          armL: [-1.20, 0.22, 0.28], foreL: [-0.40, 0, 0],
+        },
+      },
+    },
+  ],
+};
+
 export interface MintHeroPoseState {
   x: number;
   y: number;
@@ -361,7 +549,7 @@ export interface MintHeroPoseState {
   dist: number;
   curv: number;
   airborne: boolean;
-  mode: 'pushoff' | 'sprint' | 'free' | 'slide' | 'chain_surf' | 'vault' | 'leap' | 'clash' | 'standoff';
+  mode: 'pushoff' | 'sprint' | 'duel_duck' | 'duel_parry' | 'free' | 'slide' | 'chain_surf' | 'vault' | 'leap' | 'plunge' | 'clash' | 'standoff';
   modeU: number;
   weaveSign: number;
   weaveAmt: number;
@@ -434,30 +622,56 @@ export class MintQteChoreo {
     shake((step >= 3 ? 0.34 : 0.18) * TUNE.shake);
   }
 
+  onDuelParrySlash(step: number, heroPos: THREE.Vector3, bossPos: THREE.Vector3) {
+    this.chainSlashTimer = 0.28;
+    const mid = heroPos.clone().lerp(bossPos, 0.52).add(V3(0, 1.24, 0));
+    const isCounter = step >= 2;
+    slashArc.scaledLine({
+      a: mid.clone().add(V3(isCounter ? -0.95 : -0.65, isCounter ? -0.65 : 0.55, 0.45)),
+      b: mid.clone().add(V3(isCounter ?  1.05 :  0.75, isCounter ?  0.85 : -0.45, -0.45)),
+      palette: isCounter ? 'iai' : 'iron',
+      cubeSize: isCounter ? 0.22 : 0.17,
+      life: isCounter ? 0.34 : 0.26,
+      hdrMul: 1.55,
+    });
+    fxFlare(mid, isCounter ? 0xffe478 : 0xffb840, isCounter ? 3.8 : 2.8, 0.34);
+    fxSparks(mid, isCounter ? 0xfff0a0 : 0xffc844, isCounter ? 28 : 18, isCounter ? 7.6 : 6.0, { life: 0.42 });
+    fxRing(mid, isCounter ? 0xffe068 : 0xff9a28, isCounter ? 3.4 : 2.2, { life: 0.36, width: 0.24, fill: 0.08 });
+    fxAfterimage(heroPos, 1.68, 0xffc844, { life: 0.24 });
+    dustBlocks(heroPos.clone().setY(heroPos.y + 0.06), 8);
+    cue(isCounter ? 'ultSlash' : 'parry', 0.98);
+    cue('bladeRing', 0.95);
+    shake((isCounter ? 0.42 : 0.28) * TUNE.shake);
+  }
+
   onClashMashStep(step: number, total: number, heroPos: THREE.Vector3, bossPos: THREE.Vector3) {
-    const mid = heroPos.clone().lerp(bossPos, 0.5).setY(1.25);
+    // True close-quarters steel intersection RIGHT between locked katana & war halberd (ZERO stretched horizontal bar across an empty gap!)
+    const mid = heroPos.clone().lerp(bossPos, 0.48).setY(1.26);
     const isFinal = step >= total;
-    fxSparks(mid, isFinal ? 0xfff0a0 : 0xffc238, isFinal ? 28 : 14, isFinal ? 7.4 : 5.2, { life: isFinal ? 0.48 : 0.26 });
-    fxRing(mid, isFinal ? 0xffe478 : 0xff9a20, isFinal ? 4.2 : 1.7 + step * 0.35, { life: isFinal ? 0.46 : 0.24, width: 0.22, fill: 0.07 });
+    fxSparks(mid, isFinal ? 0xfff4b0 : 0xffc840, isFinal ? 38 : 20, isFinal ? 8.6 : 6.2, { life: isFinal ? 0.54 : 0.32 });
+    fxFlare(mid, isFinal ? 0xfff0a0 : 0xffb838, isFinal ? 4.8 : 2.4 + step * 0.35, isFinal ? 0.40 : 0.24);
+    fxRing(mid, isFinal ? 0xffe478 : 0xff9a20, isFinal ? 4.8 : 1.6 + step * 0.42, { life: isFinal ? 0.50 : 0.28, width: 0.24, fill: 0.09 });
+    dustBlocks(bossPos.clone().setY(0.06), isFinal ? 14 : 6);
+    // Localized crossed steel-clash glint tightly around the locked weapon intersection!
+    const sign = (step & 1) ? 1 : -1;
+    slashArc.scaledLine({
+      a: mid.clone().add(V3(-0.62 * sign, -0.58,  0.32)),
+      b: mid.clone().add(V3( 0.72 * sign,  0.74, -0.32)),
+      palette: isFinal ? 'iai' : 'iron',
+      cubeSize: isFinal ? 0.22 : 0.14,
+      life: isFinal ? 0.36 : 0.18,
+      hdrMul: isFinal ? 1.60 : 1.35,
+    });
     if (isFinal) {
-      slashArc.scaledLine({
-        a: heroPos.clone().add(V3(-0.4, 0.85, -0.5)),
-        b: bossPos.clone().add(V3( 0.6, 1.85,  0.4)),
-        palette: 'iai',
-        cubeSize: 0.28,
-        life: 0.42,
-        hdrMul: 1.5,
-      });
-      fxFlare(mid, 0xffe070, 3.8, 0.34);
-      fxAfterimage(heroPos, 1.82, 0xffe070, { life: 0.32 });
+      fxAfterimage(heroPos, 1.82, 0xffe070, { life: 0.34 });
       cue('ultSlash', 1.0);
-      cue('guardBreak', 0.95);
-      cue('boom', 0.90);
-      shake(0.50 * TUNE.shake);
+      cue('guardBreak', 0.98);
+      cue('boom', 0.94);
+      shake(0.56 * TUNE.shake);
     } else {
-      cue('parry', 0.92);
-      cue('bladeRing', 0.85);
-      shake(0.20 * TUNE.shake);
+      cue('parry', 0.96);
+      cue('bladeRing', 0.90);
+      shake(0.24 * TUNE.shake);
     }
   }
 
@@ -491,8 +705,8 @@ export class MintQteChoreo {
     hero.body.scale.set(1, 1, 1);
     hero.off.set(0, 0, 0);
     hero.root.visible = true;
-    hero.home.set(st.x, 0, st.z);
-    hero.root.position.set(st.x, 0, st.z);
+    hero.home.set(st.x, st.y, st.z);
+    hero.root.position.set(st.x, st.y, st.z);
 
     let clipId = 'mint_sprint';
     let blendDur = 0.05;
@@ -502,6 +716,21 @@ export class MintQteChoreo {
       clipId = 'mint_pushoff';
       blendDur = 0.08;
       sampleCineTrack(hero, CHASE_PUSHOFF_TRACK, clamp01(st.modeU), this.heroWork);
+    } else if (st.mode === 'duel_duck') {
+      clipId = 'mint_duel_duck';
+      blendDur = 0.05;
+      sampleCineTrack(hero, MINT_DUEL_DUCK_TRACK, clamp01(st.modeU), this.heroWork);
+    } else if (st.mode === 'duel_parry') {
+      clipId = 'mint_duel_parry';
+      blendDur = 0.05;
+      sampleCineTrack(hero, MINT_DUEL_PARRY_TRACK, clamp01(st.modeU), this.heroWork);
+      if (this.chainSlashTimer > 0) {
+        overlayRunningSlash(this.heroWork, 1.0 - this.chainSlashTimer / 0.28);
+      }
+    } else if (st.mode === 'plunge') {
+      clipId = 'mint_plunge';
+      blendDur = 0.05;
+      sampleCineTrack(hero, MINT_PLUNGE_BREAKFALL_TRACK, clamp01(st.modeU), this.heroWork);
     } else if (st.mode === 'slide') {
       clipId = 'mint_slide';
       blendDur = 0.04;
@@ -561,7 +790,6 @@ export class MintQteChoreo {
       overlayRunningHurt(this.heroWork, 1.0 - this.hurtTimer / this.hurtDur);
     }
 
-    this.heroWork.bodyPos[1] += st.y;
     this.heroWork.yaw = st.yaw;
     applyBreathOverlay(this.heroWork, t, {
       amp: st.mode === 'standoff' ? 1.2 : 0.65,
@@ -578,17 +806,17 @@ export class MintQteChoreo {
       exitWeight,
       instant,
       clothEnv: {
-        wind: V3(-vx * 1.15 - 1.6, 0.45 + Math.min(0.6, st.speed * 0.06), -vz * 1.15 + 0.8),
-        updraft: airborne ? 2.4 : (st.mode === 'clash' ? 3.2 : 1.4),
+        wind: V3(-vx * 1.15 - 1.6, st.mode === 'plunge' ? 7.2 : (0.45 + Math.min(0.6, st.speed * 0.06)), -vz * 1.15 + 0.8),
+        updraft: st.mode === 'plunge' ? 8.5 : (airborne ? 2.4 : (st.mode === 'clash' ? 3.8 : 1.6)),
         airborne,
-        gustAmp: 1.3 + st.speed * 0.12,
+        gustAmp: st.mode === 'plunge' ? 3.2 : (1.3 + st.speed * 0.12),
       },
     });
   }
 
   applyBossPose(
     boss: BattleActor,
-    pos: { x: number; y: number; z: number; yaw: number; mode: 'smash' | 'pursuit' | 'clash' | 'standoff'; u: number; airborne: boolean },
+    pos: { x: number; y: number; z: number; yaw: number; mode: 'smash' | 'pursuit' | 'plunge' | 'clash' | 'standoff'; u: number; airborne: boolean },
     t: number,
     shiftDur: number,
     instant = false,
@@ -605,6 +833,10 @@ export class MintQteChoreo {
     if (pos.mode === 'smash') {
       clipId = 'boss_smash';
       sampleCineTrack(boss, YANHU_SMASH_TRACK, clamp01(pos.u), this.bossWork);
+    } else if (pos.mode === 'plunge') {
+      clipId = 'boss_plunge';
+      blendDur = 0.05;
+      sampleCineTrack(boss, YANHU_PLUNGE_TRACK, clamp01(pos.u), this.bossWork);
     } else if (pos.mode === 'clash') {
       clipId = 'boss_clash';
       blendDur = 0.05;
