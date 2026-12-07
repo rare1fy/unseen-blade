@@ -248,6 +248,24 @@ mintSky.setDramaStage(stage: MintDramaStage, progress: number, extra?: MintStage
 ### 4. 验收与测试结果（`%TEMP%\ub_art\v2\mint\run2\`）
 - **QTE 回归核验**：`auto.json` 4/4 全中、主角血量 `100/100`、巨首终位 `[3.45, 1.36, 10.2]`、`0 error / 0 badShaders`；`miss.json` 0/4 全漏、非致命 `76/100`、同终位、`0 error / 0 badShaders`。
 - **零外溢核验（`other_rooms.jpg`）**：熔廊回巷 `ly_kiln`、塌殿 `fallen_hall`、破庙定格、开始画面（`?title=1`）改前改后画面一致；白门楼定格确认未进入铸钱场着色路径（注：原 `run2/base/` 未存白门楼改前基线，仅附改后图与隔离证明）。
+
+---
+
+## 十二、21 · M2「踏像拆链 · 自由砍锁 + 拼刀角力 + 地心环形熔铜炉心」（2026-12-07）
+
+> 分支：`feat/art-sp-mint`（commits `da7ee75` → `c1d049a` → `363ca67`）· 完整保留任务 B 的 `MintSkySystem` 自然燃烧洛阳夜空与体积火烟柱（新增 3 行 `worldOffset` 随 150m 奔袭走廊动态跟随，二阶段复位 `(0,0,0)`）。
+
+### 1. 四幕单世界连续穿越与差异化玩法
+- **第 1 幕（0.0–5.2s）踏 15m 倾斜青铜巨人残躯逆冲**：飞跃熔铜溅涌 → 侧闪三段式急坠铸铁坩埚配重 → 纵跃登上高空熔炼栈道。
+- **第 2 幕（5.2–10.2s）5 秒真自由操控破双链锁**：交还 `WASD` + `J` 挥刀 + `K` 闪避自由移动，实时砍碎高空栈道左右 2 座发光铁链锚锁（各 3 刀），同时绕避急坠熔渣块，打破纯看时机 QTE 单调感。
+- **第 3 幕（10.8–18.4s）倾斜铁链滑行 `J×3` 连斩 → 踏滚落青铜巨首跃瀑 → 零穿模低梁滑铲 → 跃破炉门**：青铜巨首自东侧溜槽滚落入熔铜深渊作借力跳板，主角踏首跃过 14m 熔铜瀑布后低姿滑铲穿过急坠铸铁大梁（`slideAirGapM = +0.334m`）。
+- **第 4 幕（18.4–23.2s）西侧外弧绕拍入新炉心 + `J×5` 拼刀角力 + 定格**：压刀连按 `J×5` 顶开阎虎大钺后进入 1.2s 定格（背景熔炉烟囱上方清晰透出任务 B 燃烧洛阳体积火烟天），零像素跳变无缝接管全新二阶段实战地形 **«地心环形熔铜炉心»**（中空八角铸铁外环 + 十字悬空铁桥 + 中央炉心铁砧 + 北沿半埋巨首与五指巨掌，与一阶段方台完全不同，实跑与跳过 100% 一致）。
+
+### 2. Round 3 独立重拍实测结果（`%TEMP%\ub_art\v2\mint\run3\rv_r3\` & `review_round3.md`）
+- `npx tsc --noEmit` 0 错误；10 组标准 Vitest **374 / 374 全绿**。
+- `realDuration=24.42s`、`simDuration=23.192s`、`teleportCuts=0`、`maxFrameStepM=0.223m`、`totalDisp=150.04m`、`runWindowTimeBelow4=0.000s`（`minRunSpd=4.50 m/s`）、`p50Slip=0`、`minHeadMarginPct=+27.1%`、`minPromptHeroHeightPct=26.5%`、`slideAirGapM=+0.334m`、`gateAirGapM=+0.465m`。
+- 玩法闭环：`freeControl 2/2 locks (6 hits)`、`chainCleaved 3/3`、`clashCount 5/5`、`outcomes 8/8 hit`、`auto` 触发开场破势（`maxBrokenT=2, minPoise=0`）、`miss` 全漏精确扣除 32 HP（`8×4`）无破势、`skip` 与 `auto` 落同一炉心地形且零转场扣血。
+- 性能与三档：Mid `31–52 DC`、`14.9k–34.2k tris`、`0 badShaders`、`0 errs`；高/中/低三档均稳定透出任务 B 洛阳火烟天。
 - **测试**：`npm run typecheck` 通过；`vitest` 10 个测试套件 **373 / 373 全部通过**。
 - **验收文件**：`sky.jpg`（3 时刻 × 3 档 9 格 + `fire_smoke_column_night.jpg` 对照 + 1/4 缩略自查）、`colour.jpg`（8 阶段一条）、`all.webm`（14.07 s / 423 帧）、`before_after.jpg`（4 时刻改前改后）、`other_rooms.jpg`、`perf.json`、`auto.json`、`miss.json`。
 
