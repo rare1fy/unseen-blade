@@ -436,6 +436,22 @@
 - **左右双分支全帧审计**：实录 `23.35s`（模拟 `22.374s`），`teleportCuts = 0`，`maxFrameStepM = 0.209m`，总位移 `135.68m`（左）/ `133.96m`（右），`runWindowTimeBelow4 = 0.000s`（最低 `4.25 m/s`），滑铲净空 `+0.187m`，`branchCleared = 3/3`、`reversalCount = 3/3`，最小头顶边距 `20.6% / 21.0%`，`9/9 hit`，`maxBrokenT = 2.0s`，`errs = []`。
 - **画质档与回归**：中档实测 `47 DC`（`3.38s` 滑铲）/ `26 DC`（`20.10s` 云海定格），`0 badShaders`；全漏 `hp = 56`（相对跳过 `83` 严格扣 `9×3 = 27` 血）；`descent_state: {descended: true, elevated: false, errs: []}`；白门楼/铸钱场跨首领 `0 errs`。
 
+---
+
+## 十九、任务 23a「石台拔地、穿云而上」分镜走位版（Run 1，分支 `feat/art-sp-temple`）
+
+- **改动文件**：`src/present/act/templeChaseStages.ts`、`src/present/act/templeSetpiece.ts`、`src/present/act/templeT2Runner.ts`（零改动 `roomMaps.ts` 及二阶段网格/碰撞/首领数值）。
+- **核心改动**：
+  - 单一连续石台上升时间轴（`0–15.5s` 主演出 + `15.5–16.0s` 平滑回战斗镜头，定格 `14.5–15.5s = 1.0s`）：`2.0s` 顿挫微倾拔地而起，加速至约 `10.8 m/s`，`9.5s` 穿 `70m` 云底、`11.8s` 出 `95m` 云顶，`12.5s` 起减速，`14.5s` 停在 `110m` 云海之上；
+  - 一套连续舞台：`zone4CliffAltar`（拆分云海山峰 `zone4CloudPeaks` 在出云后出现）+ 实体三口青铜编钟架（碎钟后保留碎钟架至定格）+ 横扫焦木殿梁；原庭院与大殿/麦田/村落/河道随 `-platformY` 1:1 真实下沉，移除了旧青白发光灯管、全屏紫色光晕与浮空动作；
+  - 4 个提示链（`missDamage = 6`）：① `3.15s` 冲刺贴地过殿梁、② `6.45s` 远程×3 破三钟并反震石雷、③ `10.95s` 按住斩再松劈开竖向雷柱（唯一短闪 + `tele.ts` 方环预警）、④ `13.55s` 连按斩×5 架住石雷助跑起跳劈并震退至单膝点地。
+- **验收数据（`%TEMP%\ub_art\v3\temple\run1\`）**：
+  - `npm run typecheck`、`npm run build` 0 错，WebGL 着色器 `bad = 0`，控制台 `errs = []`；
+  - `auto`：`hp=100`、`4/4 hit`、`maxBrokenT=2`、`heroPos=[-2.6,0,0.6]`、`bossPos=[2.6,0,-1]`；`miss`：`hp=76`（`100 - 6×4`）；`skip`：`hp=100`、`shifted=true`；
+  - `audit.json`（1027 帧）：`anyOutCount=0`、`minHeadEdge=11.9%`、`lowPromptCount=0`、`minDownPitch=-37.9°`、`maxPlatformY=110m`；
+  - 交付：`storyboard.jpg`（12 格含秒数与说明）、`sheet_0p2_0..2.jpg`（每 0.2s 一帧）、`height.json`（每 0.5s 台高与镜高）、`review_round1.md`。
+- **已知留待第二轮**：`storyboard.jpg` 4.2s 格有单颗近景火星掠过镜头；`11.0–11.6s` 雷柱分支有一条贴镜横向折线；暗夜俯拍下未燃麦田与村舍偏暗，将在第二轮氛围与特效阶段一并处理。
+
 
 
 

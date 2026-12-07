@@ -34,18 +34,19 @@ export function templeZone3FloorY(z: number): number {
   return 19.2 + u * (P2_TEMPLE_OFFSET_Y - 19.2);
 }
 
-/** Local altar-space positions (around (0,0,0) when Zone 4 sits at origin) for West-Flank L×3 Willow-Leaf Dart Bianzhong Chimes (continuous North progression!) */
+/** Local altar-space positions for the 3 bronze bells inside the unified Bianzhong rack at (+5.4, 0, -4.0) */
+export const BIANZHONG_RACK_POS: readonly [number, number, number] = [5.4, 0.0, -4.0];
 export const LEFT_CHIME_POS: ReadonlyArray<readonly [number, number, number]> = [
-  [-7.0, 2.25,  2.0],
-  [-7.2, 2.45, -0.4],
-  [-7.0, 2.35, -2.8],
+  [5.4, 1.55, -2.6],
+  [5.4, 1.65, -4.0],
+  [5.4, 1.55, -5.4],
 ];
 
-/** Local altar-space positions for East-Flank J×3 Lightning-Deflect Carved Stone Thunder-Stele Pillars (continuous North progression!) */
+/** Kept for API compatibility (cyan neon pillars removed per director rule 7) */
 export const RIGHT_PILLAR_POS: ReadonlyArray<readonly [number, number, number]> = [
-  [ 6.8, 1.15, -1.8],
-  [ 7.0, 1.15, -4.8],
-  [ 6.6, 1.15, -7.8],
+  [ 5.4, 1.15, -2.6],
+  [ 5.4, 1.15, -4.0],
+  [ 5.4, 1.15, -5.4],
 ];
 
 export interface TempleP2SolidSpec {
@@ -104,6 +105,10 @@ export interface ContinuousTempleWorld {
   zone2Branches: THREE.Group;
   zone3CloudSteps: THREE.Group;
   zone4CliffAltar: THREE.Group;
+  zone4CloudPeaks: THREE.Group;
+  bianzhongRack: THREE.Group;
+  bianzhongBells: THREE.Group[];
+  sweepingBeam: THREE.Group;
   leftChimes: THREE.Group[];
   rightPillars: THREE.Group[];
   forkChevrons: THREE.Group;
@@ -564,63 +569,97 @@ function buildSwingingBronzeBell(): THREE.Group {
   return g;
 }
 
-/** Build one Monumental Ornate Han Bianzhong (编钟) Ceremonial Bell Rack on a Stepped Stone Plinth + Glowing Flanking Lantern Braziers (Act 2 L×3 Dart Targets)! */
-function buildSkyThunderChime(pos: readonly [number, number, number], idx: number): THREE.Group {
+/** Build one cohesive Han Bronze Bianzhong (青铜编钟架) frame standing on the rising altar (remains as 碎钟架 after bells shatter). */
+function buildBianzhongFrame(): THREE.Group {
   const w = new VoxWorld(0.11, true);
   const B = makeBox(w);
-  // Stepped carved stone plinth anchoring the rack solidly on the altar flagstones (y = -20..-14 => sits cleanly on y = 0!)
-  B(-13, -21, -5, 13, -18, 5, HC.stoneDD);
-  B(-11, -17, -4, 11, -16, 4, HC.stoneL);
-  // Twin thick carved crimson-lacquer rack posts (磬架) with gilded dragon-head top crossbeam & Han eave cap
-  B(-11, -15, -2, -9, 15, 2, HC.red);
-  B(  9, -15, -2, 11, 15, 2, HC.red);
-  B(-11, -15, -2, -9, -12, 2, HC.redD);
-  B(  9, -15, -2, 11, -12, 2, HC.redD);
-  B(-15, 13, -3, 15, 16, 3, HC.woodD);
-  B(-16, 15, -3, -12, 18, 3, HC.gilt, 1);
-  B( 12, 15, -3,  16, 18, 3, HC.gilt, 1);
-  B(-13, 17, -4, 13, 18, 4, HC.tileD);
-  B(-11, 19, -3, 11, 20, 3, HC.tileL);
-  // Twin glowing golden-amber ceremonial lantern braziers flanking the base so silhouette pops brightly against the storm sky!
-  for (const s of [-1, 1]) {
-    B(s * 12 - 1, -15, -1, s * 12 + 1, -12, 1, HC.iron);
-    B(s * 12 - 1, -11, -1, s * 12 + 1, -9, 1, HC.flame, 1);
-    B(s * 12, -8, 0, s * 12, -8, 0, HC.flameL, 1);
+  // Long carved stone foundation plinth along Z (spans ~4.4m along Z, ~1.2m along X, base at y=0)
+  B(-6, 0, -21, 6, 2, 21, HC.stoneDD);
+  B(-5, 3, -20, 5, 4, 20, HC.stoneL);
+  // Twin crimson-lacquer end posts + center divider posts
+  for (const pz of [-18, 18]) {
+    B(-3, 5, pz - 2, 3, 27, pz + 2, HC.red);
+    B(-3, 5, pz - 2, 3, 8, pz + 2, HC.redD);
+    // Bronze tiger-paw pedestal feet
+    B(-4, 4, pz - 3, 4, 6, pz + 3, BELL_C.dark);
   }
-  // Ornate suspended golden-bronze Bianzhong ritual bell with raised studs & blazing golden thunder resonance core!
-  B(-1, 7, -1, 1, 13, 1, BELL_C.gilt, 1);
-  B(-6, -10, -5, 6, 6, 5, BELL_C.body);
-  B(-7, -12, -6, 7, -9, 6, BELL_C.gilt, 1);
-  B(-5, -8, -6, 5, 3, 6, HC.yelL, 1);
-  B(-6, -8, -5, 6, 3, 5, 0xfff4b0, 1);
-  const g = finishStageVox(w, 1.95, false);
-  g.position.set(pos[0], pos[1], pos[2]);
-  g.name = `templeLeftChime_${idx}`;
+  // Heavy carved top timber beam (横梁) with bronze end-caps & Han tile rain cap
+  B(-3, 25, -22, 3, 28, 22, HC.woodD);
+  B(-3, 26, -23, 3, 29, -20, BELL_C.gilt);
+  B(-3, 26,  20, 3, 29,  23, BELL_C.gilt);
+  B(-4, 29, -21, 4, 30, 21, HC.tileD);
+  B(-2, 31, -20, 2, 31, 20, HC.tileL);
+  // Three short bronze suspension hooks along Z (-13, 0, +13 cells ~= -1.43m, 0, +1.43m)
+  for (const bz of [-13, 0, 13]) {
+    B(-1, 22, bz - 1, 1, 25, bz + 1, BELL_C.gilt);
+  }
+  const g = finishStageVox(w, 1.35, true);
+  g.position.set(BIANZHONG_RACK_POS[0], P2_TEMPLE_OFFSET_Y, P2_TEMPLE_OFFSET_Z + BIANZHONG_RACK_POS[2]);
+  g.name = 'templeBianzhongRack';
   return g;
 }
 
-/** Build one Monumental 4.5m Carved Han Stone Thunder-Stele Monolith with Blazing Electric-Cyan/Violet Rune Fissures & Storm Brazier Crown (Act 3 J×3 Deflect Targets)! */
-function buildRitualThunderPillar(pos: readonly [number, number, number], idx: number): THREE.Group {
+/** Build one hanging weathered bronze Bianzhong bell (authentic patinated bronze + subtle gilt studs, NOT neon yellow). */
+function buildBianzhongSingleBell(zOff: number, idx: number, scaleH: number): THREE.Group {
+  const w = new VoxWorld(0.10, true);
+  const B = makeBox(w);
+  const h = Math.round(13 * scaleH);
+  // Suspension shank
+  B(-1, 2, -1, 1, 6, 1, BELL_C.dark);
+  // Flared bronze body (almond-shaped Han Bianzhong cross-section, wider along Z, thinner along X)
+  B(-4, -h + 4, -5, 4, 2, 5, BELL_C.body);
+  B(-5, -h, -6, 5, -h + 3, 6, BELL_C.dark);
+  // Subtle bronze gilt rim & verdigris crown
+  B(-5, -h + 1, -6, 5, -h + 2, 6, BELL_C.gilt);
+  B(-3, 2, -4, 3, 3, 4, BELL_C.patina);
+  // Raised bronze 枚 (boss studs) on West (-X) and East (+X) faces
+  for (let sy = -h + 5; sy <= 0; sy += 3) {
+    for (const sz of [-3, 0, 3]) {
+      B(-5, sy, sz, -5, sy, sz, BELL_C.gilt);
+      B( 5, sy, sz,  5, sy, sz, BELL_C.gilt);
+    }
+  }
+  const g = finishStageVox(w, 1.25, true);
+  g.position.set(BIANZHONG_RACK_POS[0], P2_TEMPLE_OFFSET_Y + 2.25, P2_TEMPLE_OFFSET_Z + BIANZHONG_RACK_POS[2] + zOff);
+  g.name = `templeBianzhongBell_${idx}`;
+  return g;
+}
+
+/** Build a charred timber hall roof beam (殿梁) that sweeps horizontally across the rising platform at Beat 1! */
+function buildSweepingHallBeam(): THREE.Group {
   const w = new VoxWorld(0.12, true);
   const B = makeBox(w);
-  // Heavy stepped stone plinth resting solidly on flagstones -> towering coursed Han monolith -> blazing 4-sided lightning fissure veins!
-  B(-8, -10, -8, 8, -7, 8, HC.stoneDD);
-  B(-7, -6, -7, 7, -5, 7, HC.stoneL);
-  B(-6, -4, -6, 6, 17, 6, HC.stoneD);
-  for (let y = -1; y <= 14; y += 5) B(-6, y, -6, 6, y, 6, HC.char);
-  // Luminous electric-cyan & violet carved rune lightning channels blazing down all 4 monolith faces!
-  B(-3, -3, -7, 3, 15, 7, 0x7cd8ff, 1);
-  B(-7, -3, -3, 7, 15, 3, 0xb8a0ff, 1);
-  B(-1, -2, -7, 1, 14, 7, 0xffffff, 1);
-  B(-7, -2, -1, 7, 14, 1, 0xeef8ff, 1);
-  // Carved stone bracket collar, stepped Han tiled cap & crackling golden-white thunder finial!
-  B(-7, 18, -7, 7, 19, 7, HC.stoneDD);
-  addHanRoof(B, -9, 9, -9, 9, 20, [[0, 2], [2, 2]]);
-  B(-2, 24, -2, 2, 29, 2, 0x9ce2ff, 1);
-  B(-1, 30, -1, 1, 33, 1, 0xffffff, 1);
-  const g = finishStageVox(w, 2.05, false);
-  g.position.set(pos[0], pos[1], pos[2]);
-  g.name = `templeRightPillar_${idx}`;
+  // 5.8m wide horizontal charred main roof timber (X: -24..+24 cells, slender 0.36m cross-section!)
+  B(-24, -1, -1, 24, 1, 1, HC.woodD);
+  B(-24, -1, -1, 24, -1, 1, HC.char);
+  B(-24,  1,  0, 24,  1, 0, HC.charL);
+  // Iron tie-straps & broken bracket stubs along the beam
+  for (const bx of [-18, -6, 6, 18]) {
+    B(bx - 1, -2, -2, bx + 1, 2, 2, HC.iron);
+  }
+  // Subtle ember cracks along the leading edge (+Z)
+  for (const bx of [-12, 0, 12]) {
+    B(bx - 2, 0, 1, bx + 2, 0, 1, HC.ember, 1);
+  }
+  const g = finishStageVox(w, 1.30, true);
+  g.visible = false;
+  g.name = 'templeSweepingHallBeam';
+  return g;
+}
+
+/** Build the 4 cloud-sea perimeter mountain crags as a separate group (shown only above the clouds & in Phase 2). */
+function buildZone4CloudPeaks(): THREE.Group {
+  const w = new VoxWorld(C, true);
+  const B = makeBox(w);
+  const Y = P2_TEMPLE_OFFSET_Y;
+  const Z = P2_TEMPLE_OFFSET_Z;
+  const yTopCell = G(Y) - 1;
+  addJaggedMountainCrag(B, G(-24), yTopCell - 14, G(Z - 22), 14, 72, 17);
+  addJaggedMountainCrag(B, G( 26), yTopCell - 10, G(Z - 20), 16, 78, 31);
+  addJaggedMountainCrag(B, G(-28), yTopCell - 22, G(Z +  5), 13, 66, 47);
+  addJaggedMountainCrag(B, G( 28), yTopCell - 18, G(Z +  7), 14, 70, 61);
+  const g = finishStageVox(w, 1.35, false);
+  g.name = 'templeZone4CloudPeaks';
   return g;
 }
 
@@ -820,12 +859,6 @@ function buildZone4ClifftopAltar(): THREE.Group {
   addYellowBannerPole(B, G(-3.6), yTopCell + 1, G(Z + 12.6), 24, -1);
   addYellowBannerPole(B, G( 3.6), yTopCell + 1, G(Z + 12.6), 24, -1);
 
-  // 7) Organic Multi-Strata Jagged Mountain Crag Peaks piercing the moonlit cloud sea around the perimeter (NO plain grey square boxes!)
-  addJaggedMountainCrag(B, G(-24), yTopCell - 14, G(Z - 22), 14, 72, 17);
-  addJaggedMountainCrag(B, G( 26), yTopCell - 10, G(Z - 20), 16, 78, 31);
-  addJaggedMountainCrag(B, G(-28), yTopCell - 22, G(Z +  5), 13, 66, 47);
-  addJaggedMountainCrag(B, G( 28), yTopCell - 18, G(Z +  7), 14, 70, 61);
-
   const g = finishStageVox(w, 1.45, false);
   g.name = 'templeZone4ClifftopAltar';
   return g;
@@ -868,22 +901,26 @@ export function buildContinuousTempleChaseWorld(): ContinuousTempleWorld {
   const zone2Branches = buildZone2Branches();
   const zone3CloudSteps = buildZone3CloudSteps();
   const zone4CliffAltar = buildZone4ClifftopAltar();
+  const zone4CloudPeaks = buildZone4CloudPeaks();
   const swingingBell = buildSwingingBronzeBell();
-  const leftChimes = LEFT_CHIME_POS.map((p, i) =>
-    buildSkyThunderChime([p[0], P2_TEMPLE_OFFSET_Y + p[1], P2_TEMPLE_OFFSET_Z + p[2]], i),
-  );
-  const rightPillars = RIGHT_PILLAR_POS.map((p, i) =>
-    buildRitualThunderPillar([p[0], P2_TEMPLE_OFFSET_Y + p[1], P2_TEMPLE_OFFSET_Z + p[2]], i),
-  );
+  const bianzhongRack = buildBianzhongFrame();
+  const bianzhongBells = [
+    buildBianzhongSingleBell( 1.43, 0, 1.00),
+    buildBianzhongSingleBell( 0.00, 1, 1.12),
+    buildBianzhongSingleBell(-1.43, 2, 0.94),
+  ];
+  const sweepingBeam = buildSweepingHallBeam();
+  const leftChimes = bianzhongBells;
+  const rightPillars: THREE.Group[] = [];
   const forkChevrons = buildForkGroundChevrons();
 
   zone2Branches.add(swingingBell);
-  zone4CliffAltar.add(...leftChimes, ...rightPillars, forkChevrons);
+  zone4CliffAltar.add(bianzhongRack, ...bianzhongBells, forkChevrons);
 
   const altarLight = new THREE.PointLight(0x9ec8ff, 0, 32, 1.35);
   altarLight.position.set(0, P2_TEMPLE_OFFSET_Y + 4.0, P2_TEMPLE_OFFSET_Z);
 
-  root.add(zone1Ascent, zone2Branches, zone3CloudSteps, zone4CliffAltar, altarLight);
+  root.add(zone1Ascent, zone2Branches, zone3CloudSteps, zone4CliffAltar, zone4CloudPeaks, sweepingBeam, altarLight);
 
   return {
     root,
@@ -891,6 +928,10 @@ export function buildContinuousTempleChaseWorld(): ContinuousTempleWorld {
     zone2Branches,
     zone3CloudSteps,
     zone4CliffAltar,
+    zone4CloudPeaks,
+    bianzhongRack,
+    bianzhongBells,
+    sweepingBeam,
     leftChimes,
     rightPillars,
     forkChevrons,
