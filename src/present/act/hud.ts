@@ -644,7 +644,7 @@ export class ActHud {
           b.qteAccent = isTgt ? sqte.accentColor : null;
           b.hot = isTgt;
           b.now = isTgt && sqte.flashWhite;
-          b.charge = isTgt && sqte.holdMode ? sqte.charge : 0;
+          b.charge = isTgt && (sqte.holdMode || sqte.mashMode) ? sqte.charge : 0;
           b.down = isTgt && sqte.holdMode && sqte.charge > 0.05 && !sqte.flashWhite;
         } else if (!actOnly) {
           b.qteAccent = null;

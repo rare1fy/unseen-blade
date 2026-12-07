@@ -20,7 +20,7 @@ import { registerPostDofLayer, unregisterPostDofLayer } from '../look/cineLens';
 import { shake } from '../engine/clock';
 import { cue, type Cue } from '../../audio/cues';
 import { TUNE } from './tune';
-import { effectLimit } from '../look/quality';
+import { effectLimit, QUALITY } from '../look/quality';
 import { Blaze, smokePlumeMat } from './title';
 
 // ------------------------------------------------------------------ Deterministic PRNG
@@ -2836,5 +2836,1726 @@ export class ForgedIronChainRig {
   dispose() {
     this.batch.dispose();
     this.links.length = 0;
+  }
+}
+
+// ================================================================== Water & Ice Elements (水与冰：细格台阶高度场水面、成团白沫水头、垛口连贯水柱、低漂湿砖、抛物线水花涟漪、格子冰裂与半透棱角冰块)
+
+const wClamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const wSmooth = (t: number) => {
+  const c = wClamp01(t);
+  return c * c * (3 - 2 * c);
+};
+
+const WATER_STEP_Y = 0.07; // Exact 7cm voxel height quantization (横平竖直、零斜面、零三角形)
+const quantY = (h: number) => (h <= 0.025 ? 0 : Math.max(WATER_STEP_Y, Math.round(h / WATER_STEP_Y) * WATER_STEP_Y));
+
+export interface FloodWaveObstacle {
+  x: number;
+  z: number;
+  rx: number;
+  rz: number;
+}
+
+export interface FloodChaseFront {
+  /** World X/Z of the leading center of this advancing wave front. */
+  x: number;
+  z: number;
+  /** Unit advance direction (dirX, dirZ): water extends BEHIND the front in (-dirX, -dirZ). */
+  dirX: number;
+  dirZ: number;
+  /** Half-width perpendicular to travel direction (metres). */
+  halfWidth: number;
+  /** Trailing length behind the leading crest (metres). */
+  tailLen: number;
+  crestH: number;
+  tailH: number;
+}
+
+export interface FloodWaveState {
+  /** Leading X position of the East -> West surging flood front (moves from +18.6 toward -16.0). */
+  frontX: number;
+  /** Trailing eastern anchor X of the continuous sheet (default +19.5). */
+  eastX: number;
+  /** Wave crest height above deck (metres, e.g. 0.55..2.05). */
+  crestH: number;
+  /** Trailing flood depth behind the wave crest (metres, e.g. 0.18..0.44). */
+  tailH: number;
+  /** Center Z of the parted blade trench during Beat 4 climax split (e.g. 1.45). */
+  splitZ: number;
+  /** X position where the blade split originates (e.g. -2.0). */
+  splitX: number;
+  /** 0 = solid unsplit wave wall; 0..1 = parted open along blade line exposing dark wet stone bricks! */
+  splitOpen: number;
+  /** 0..1 closing sweep from far East (+X) back toward near West (-X) over ~1.5s. */
+  splitCloseU?: number;
+  /** Half-width (Z) of the parted corridor when splitOpen == 1 (default 1.70m per side). */
+  splitHalfW: number;
+  /** Overall opacity / fade 0..1. */
+  opacity: number;
+  /** Optional oriented chasing/converging wave fronts (additive multi-directional mode; default 1D behavior unchanged when omitted). */
+  chaseFronts?: readonly FloodChaseFront[];
+  /** Optional world-space sampling bounds [x0, z0, x1, z1] when chaseFronts is active. */
+  chaseBounds?: readonly [number, number, number, number];
+  /** Optional flanking water stream strength (0..1) keeping rushing water visible past both sides of Drum Dais in Freeze Frame. */
+  flankStream?: number;
+  /** Optional White Gate Tower warm lamp reflection strength (0..1.5, ramps up dramatically when tower lights snap ON in Freeze Frame!). */
+  towerLightK?: number;
+  /** Optional hero XZ anchor for strict camera-to-hero sightline wave suppression (prevents waves fogging lens on tight turns!). */
+  camSightHero?: readonly [number, number];
+}
+
+/**
+ * Centralized Baimen Real Fluid Water Appearance Parameters (单一外观配置入口 — 后续全游戏水规范定稿后只需在此一处对齐).
+ * All fluid water elements (FloodWaveSheet, OvertopWaterCurtain, WaterArchCurtain) read exclusively from this config.
+ */
+export const BAIMEN_WATER_LOOK = {
+  /** Heightfield sampling grid spacing (metres) by quality tier: High 0.21m, Mid 0.35m, Low 0.50m. */
+  gridCell: { high: 0.21, mid: 0.35, low: 0.50 },
+  /** Beer-Lambert depth absorption colors in TRUE LINEAR HDR (matches post.ts ACES + toSRGB + bloom pipeline -> deep ocean teal to translucent turquoise!). */
+  deepColor: [0.003, 0.026, 0.058] as readonly [number, number, number],
+  midColor: [0.008, 0.088, 0.155] as readonly [number, number, number],
+  shallowColor: [0.024, 0.205, 0.305] as readonly [number, number, number],
+  /** Subsurface translucent jewel-turquoise glow visible through thin curling breaking wave crests (linear HDR). */
+  sssColor: [0.022, 0.340, 0.450] as readonly [number, number, number],
+  /** Soft organic cool-white sea-foam tint (linear HDR calibrated below bloom threshold so foam stays crisp lacy surf, NEVER snowbank blowout!). */
+  foamColor: [0.46, 0.54, 0.60] as readonly [number, number, number],
+  /** Cold winter overcast moonlit sky Fresnel reflection color (linear HDR). */
+  skyReflectColor: [0.055, 0.105, 0.158] as readonly [number, number, number],
+  /** Overhead-NW winter moonlight direction & crisp sparkling specular highlight tint (linear HDR). */
+  moonDir: [-0.36, 0.72, -0.59] as readonly [number, number, number],
+  moonColor: [0.75, 0.88, 1.05] as readonly [number, number, number],
+  /** White Gate Tower warm golden window/lantern reflection anchor & saturated linear amber-gold color. */
+  towerLightPos: [-1.96, 4.2, -12.6] as readonly [number, number, number],
+  towerLightColor: [1.15, 0.54, 0.10] as readonly [number, number, number],
+  /** Forward horizontal curl push at steep wave head (metres) & outward curl push along Beat 4 split walls. */
+  curlPush: 0.42,
+  splitCurlPush: 0.58,
+  /** Surface flow ripple frequency, scroll speed & fragment normal perturbation strength. */
+  rippleScale: 3.15,
+  rippleSpeed: 3.25,
+  rippleNormalStrength: 0.72,
+  /** Optical translucency & Fresnel curve. */
+  fresnelPower: 3.6,
+  opacityShallow: 0.56,
+  opacityDeep: 0.93,
+} as const;
+
+// Shared WebGL1-safe GLSL ES 1.00 procedural noise helpers (ZERO dFdx/dFdy, ZERO texture fetches!)
+const WATER_GLSL_NOISE = `
+float wHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float wNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = wHash(i);
+  float b = wHash(i + vec2(1.0, 0.0));
+  float c = wHash(i + vec2(0.0, 1.0));
+  float d = wHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float wFbm(vec2 p) {
+  float v = 0.0;
+  v += 0.54 * wNoise(p);
+  p = p * 2.07 + vec2(13.4, -7.8);
+  v += 0.30 * wNoise(p);
+  p = p * 2.13 + vec2(-9.2, 11.1);
+  v += 0.16 * wNoise(p);
+  return v;
+}
+`;
+
+const FLOOD_WATER_VS = `
+attribute vec4 aWater;
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec4 vWater;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  vNormal = normalize(mat3(modelMatrix) * normal);
+  vWater = aWater;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const FLOOD_WATER_FS = `
+precision mediump float;
+uniform float uTime;
+uniform float uOpacity;
+uniform float uTowerIntensity;
+uniform vec3 uDeepCol;
+uniform vec3 uMidCol;
+uniform vec3 uShallowCol;
+uniform vec3 uSssCol;
+uniform vec3 uFoamCol;
+uniform vec3 uSkyCol;
+uniform vec3 uMoonDir;
+uniform vec3 uMoonCol;
+uniform vec3 uTowerPos;
+uniform vec3 uTowerCol;
+uniform float uRippleScale;
+uniform float uRippleSpeed;
+uniform float uRippleNorm;
+uniform float uFresnelPow;
+uniform float uOpShallow;
+uniform float uOpDeep;
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec4 vWater;
+${WATER_GLSL_NOISE}
+void main() {
+  float h = max(0.0, vWater.x);
+  float foamIn = clamp(vWater.y, 0.0, 1.0);
+  float flen = length(vWater.zw);
+  vec2 flow = flen > 0.04 ? (vWater.zw / flen) : vec2(-1.0, 0.0);
+  vec2 perp = vec2(-flow.y, flow.x);
+
+  // Flow-aligned coordinates so directional ripples & lacy foam streaks physically travel along the flood current!
+  float fu = dot(vWorldPos.xz, flow);
+  float fv = dot(vWorldPos.xz, perp);
+  float tS = uTime * uRippleSpeed;
+
+  // Analytic directional multi-octave flow ripples (continuous fine turbulent wavelets, zero derivatives needed!)
+  float k1 = uRippleScale;
+  float ph1 = fu * k1 * 1.15 - tS * 1.45 + fv * k1 * 0.38;
+  float ph2 = fu * k1 * 2.05 - tS * 2.15 - fv * k1 * 0.92 + 1.4;
+  float ph3 = fu * k1 * 3.55 - tS * 2.95 + fv * k1 * 1.68 + 2.7;
+  float ph4 = fv * k1 * 2.65 + sin(fu * 1.35 - tS * 0.95) * 1.4;
+
+  float dU = cos(ph1) * 0.46 + cos(ph2) * 0.36 + cos(ph3) * 0.28;
+  float dV = cos(ph1) * 0.16 - cos(ph2) * 0.28 + cos(ph3) * 0.22 + cos(ph4) * 0.30;
+  float nA = wNoise(vec2(fu * 1.85 - tS * 0.72, fv * 2.15));
+  float nB = wNoise(vec2(fu * 3.60 - tS * 1.25 + 4.1, fv * 3.85 - 2.3));
+  dU += (nB - 0.5) * 0.72;
+  dV += (nA - 0.5) * 0.72;
+
+  vec3 baseN = normalize(vNormal);
+  vec3 pertXZ = vec3(flow.x * dU + perp.x * dV, 0.0, flow.y * dU + perp.y * dV);
+  vec3 N = normalize(baseN + pertXZ * uRippleNorm);
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  vec3 Lmoon = normalize(uMoonDir);
+
+  // Beer-Lambert depth-tinted rich winter ocean-teal (deep troughs noticeably dark abyssal blue-teal, thin lips translucent turquoise!)
+  float depthT = 1.0 - exp(-h * 1.55);
+  vec3 bodyCol = mix(uShallowCol, uMidCol, smoothstep(0.0, 0.40, depthT));
+  bodyCol = mix(bodyCol, uDeepCol, smoothstep(0.28, 1.0, depthT));
+
+  // Crisp sculptural wave-face & ripple-crest modulation so every square meter clearly reads as flowing ribbed liquid!
+  float hemi = 0.46 + 0.54 * clamp(N.y, -0.35, 1.0);
+  float moonDiff = max(dot(N, Lmoon), 0.0);
+  float rippleRib = 0.80 + 0.36 * clamp(dU * 0.52 + dV * 0.38, -0.55, 0.65);
+  float steepDark = 0.68 + 0.32 * clamp(baseN.y, 0.0, 1.0);
+  vec3 col = bodyCol * (hemi * 0.66 + moonDiff * 0.58) * rippleRib * steepDark;
+
+  // Vivid backlit jewel-turquoise subsurface scattering through thin curling breaking wave crests!
+  float ndv = max(dot(N, V), 0.0);
+  float crestMask = smoothstep(0.22, 1.40, h) * (0.35 + 0.65 * (1.0 - clamp(baseN.y, 0.0, 1.0)));
+  float sss = crestMask * pow(1.0 - ndv, 1.55) * (0.65 + 0.35 * nA) * 0.82;
+  col += uSssCol * sss;
+
+  // Fresnel sky reflection
+  float fresnel = 0.04 + 0.96 * pow(1.0 - ndv, uFresnelPow);
+  col = mix(col, uSkyCol, fresnel * 0.48);
+
+  // Sparkling silver-blue moonlight specular glints dancing across directional flow ripples
+  vec3 Hmoon = normalize(Lmoon + V);
+  float specMoon = pow(max(dot(N, Hmoon), 0.0), 72.0) * 1.45 + pow(max(dot(N, Hmoon), 0.0), 14.0) * 0.24;
+  col += uMoonCol * specMoon * (0.42 + 0.58 * fresnel);
+
+  // White Gate Tower warm golden lamp reflections shimmering richly across the dark-teal ripples!
+  vec3 toTower = uTowerPos - vWorldPos;
+  float tDist = length(toTower);
+  vec3 Ltower = toTower / max(tDist, 0.1);
+  float tAtten = 1.0 / (1.0 + 0.0024 * tDist * tDist);
+  vec3 Htower = normalize(Ltower + V);
+  float specTower = pow(max(dot(N, Htower), 0.0), 32.0) * 1.45 + pow(max(dot(N, Htower), 0.0), 7.5) * 0.38;
+  col += uTowerCol * specTower * tAtten * uTowerIntensity;
+
+  // Delicate, high-contrast LACY sea-foam surf ONLY at extreme curling crest tips & fine trailing veins (75%+ deep translucent teal ALWAYS shows through!)
+  float foamFbm = wFbm(vec2(fu * 1.55 - tS * 0.62, fv * 2.10 + sin(fu * 0.8) * 0.40));
+  float foamStreaks = wNoise(vec2(fu * 0.85 - tS * 0.82, fv * 4.40 + (nA - 0.5) * 1.1));
+  float filigree = wNoise(vec2(fu * 3.10 - tS * 1.15, fv * 4.10 + foamFbm * 2.4));
+  // Thin frothy edge along leading shoreline (never a wide white band!)
+  float edgeLace = smoothstep(0.01, 0.05, h) * (1.0 - smoothstep(0.05, 0.18, h)) * smoothstep(0.46, 0.78, foamFbm) * 0.58;
+  // Lacy webbed surf concentrated tightly on breaking crest lips (breaks up cleanly into delicate white veins over dark teal!)
+  float webMask = smoothstep(0.42, 0.82, foamFbm * 0.56 + foamStreaks * 0.34 + filigree * 0.28);
+  float lipCap = smoothstep(0.56, 0.92, foamIn) * smoothstep(0.32, 0.70, foamFbm) * 0.78;
+  float lacyVeins = smoothstep(0.18, 0.72, foamIn) * webMask * 0.62;
+  float trailStreaks = smoothstep(0.68, 0.92, foamStreaks * 0.62 + filigree * 0.45) * smoothstep(0.25, 1.10, h) * 0.26;
+  float foamAlpha = clamp(max(max(lipCap, lacyVeins), max(edgeLace, trailStreaks)), 0.0, 0.82);
+
+  vec3 foamLit = uFoamCol * (0.62 + 0.38 * clamp(N.y * 0.55 + 0.45, 0.0, 1.0) * (0.75 + 0.25 * moonDiff))
+    + uTowerCol * (tAtten * uTowerIntensity * 0.22);
+  col = mix(col, foamLit, foamAlpha);
+
+  // Soft organic feathered shoreline alpha (eliminates any flat glass-edge or polygon silhouette!)
+  float edgeMask = smoothstep(0.006, 0.062, h + (foamFbm - 0.5) * 0.022);
+  float waterAlpha = mix(uOpShallow, uOpDeep, smoothstep(0.0, 0.65, depthT));
+  float finalAlpha = clamp(max(waterAlpha, foamAlpha * 0.90) * edgeMask * uOpacity, 0.0, 0.95);
+  if (finalAlpha < 0.01) discard;
+
+  gl_FragColor = vec4(col, finalAlpha);
+}
+`;
+
+const CURTAIN_WATER_VS = `
+attribute vec3 aCurtain; // x = uAlongSpan, y = vAlongFall (0=crest, 1=deck impact), z = revealWorldX
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec3 vCurtain;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  vNormal = normalize(mat3(modelMatrix) * normal);
+  vCurtain = aCurtain;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const CURTAIN_WATER_FS = `
+precision mediump float;
+uniform float uTime;
+uniform float uOpacity;
+uniform float uActiveWestX;
+uniform float uTowerIntensity;
+uniform vec3 uDeepCol;
+uniform vec3 uMidCol;
+uniform vec3 uShallowCol;
+uniform vec3 uSssCol;
+uniform vec3 uFoamCol;
+uniform vec3 uSkyCol;
+uniform vec3 uMoonDir;
+uniform vec3 uMoonCol;
+uniform vec3 uTowerPos;
+uniform vec3 uTowerCol;
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec3 vCurtain;
+${WATER_GLSL_NOISE}
+void main() {
+  float spanU = vCurtain.x;
+  float fallV = vCurtain.y;
+  float revX = vCurtain.z;
+  float rev = smoothstep(uActiveWestX - 1.5, uActiveWestX + 1.2, revX);
+  if (rev < 0.02) discard;
+
+  // High-speed plunging turbulent water ribbons & fine aerated flow streaks (rich dark-teal body, NOT pale glass!)
+  float rushV = fallV * 7.2 - uTime * 5.6;
+  float streakA = wFbm(vec2(spanU * 2.25, rushV * 0.68));
+  float streakB = wNoise(vec2(spanU * 5.20 + (streakA - 0.5) * 0.85, rushV * 1.15));
+  float streakC = wNoise(vec2(spanU * 8.40 - (streakB - 0.5) * 0.6, rushV * 1.65));
+  float bodyRibbon = smoothstep(0.18, 0.82, streakA * 0.62 + streakB * 0.45);
+
+  vec3 baseN = normalize(vNormal);
+  vec3 N = normalize(baseN + vec3((streakB - 0.5) * 0.62, (streakA - 0.5) * 0.45, (streakC - 0.5) * 0.42));
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  vec3 Lmoon = normalize(uMoonDir);
+  float ndv = max(dot(N, V), 0.0);
+  float fresnel = 0.05 + 0.95 * pow(1.0 - ndv, 3.0);
+
+  vec3 bodyCol = mix(uDeepCol, uMidCol, 0.35 + 0.65 * bodyRibbon);
+  bodyCol = mix(bodyCol, uShallowCol, smoothstep(0.60, 1.0, fallV) * 0.45 + streakC * 0.22);
+  float moonDiff = max(dot(N, Lmoon), 0.0);
+  vec3 col = bodyCol * (0.58 + 0.52 * moonDiff) * (0.76 + 0.42 * streakB) + uSssCol * pow(1.0 - ndv, 1.6) * 0.44;
+  col = mix(col, uSkyCol, fresnel * 0.34);
+
+  vec3 Hmoon = normalize(Lmoon + V);
+  col += uMoonCol * pow(max(dot(N, Hmoon), 0.0), 56.0) * 1.05;
+  vec3 toTower = uTowerPos - vWorldPos;
+  float tDist = length(toTower);
+  vec3 Ltower = toTower / max(tDist, 0.1);
+  float tAtten = 1.0 / (1.0 + 0.003 * tDist * tDist);
+  vec3 Htower = normalize(Ltower + V);
+  col += uTowerCol * pow(max(dot(N, Htower), 0.0), 26.0) * 1.05 * tAtten * uTowerIntensity;
+
+  // Crisp frothy white surf strictly at crest lip, turbulent plunge streaks & deck impact mist!
+  float crestFoam = (1.0 - smoothstep(0.02, 0.16, fallV)) * smoothstep(0.36, 0.78, streakA) * 0.72;
+  float impactFoam = smoothstep(0.72, 0.95, fallV) * smoothstep(0.32, 0.76, streakA * 0.68 + streakB * 0.52) * 0.80;
+  float midStreakFoam = smoothstep(0.68, 0.94, streakB * 0.55 + streakC * 0.55) * 0.46;
+  float foam = clamp(max(max(crestFoam, impactFoam), midStreakFoam), 0.0, 0.80);
+
+  vec3 foamLit = uFoamCol * (0.70 + 0.30 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+  col = mix(col, foamLit, foam);
+
+  float endFade = smoothstep(0.0, 0.07, fallV) * (1.0 - smoothstep(0.88, 1.0, fallV));
+  float alpha = clamp((0.62 + 0.28 * bodyRibbon + foam * 0.28) * endFade * rev * uOpacity, 0.0, 0.92);
+  if (alpha < 0.01) discard;
+  gl_FragColor = vec4(col, alpha);
+}
+`;
+
+function createWaterUniforms() {
+  const L = BAIMEN_WATER_LOOK;
+  return {
+    uTime: { value: 0 },
+    uOpacity: { value: 0 },
+    uTowerIntensity: { value: 0.22 },
+    uDeepCol: { value: new THREE.Vector3(...L.deepColor) },
+    uMidCol: { value: new THREE.Vector3(...L.midColor) },
+    uShallowCol: { value: new THREE.Vector3(...L.shallowColor) },
+    uSssCol: { value: new THREE.Vector3(...L.sssColor) },
+    uFoamCol: { value: new THREE.Vector3(...L.foamColor) },
+    uSkyCol: { value: new THREE.Vector3(...L.skyReflectColor) },
+    uMoonDir: { value: new THREE.Vector3(...L.moonDir) },
+    uMoonCol: { value: new THREE.Vector3(...L.moonColor) },
+    uTowerPos: { value: new THREE.Vector3(...L.towerLightPos) },
+    uTowerCol: { value: new THREE.Vector3(...L.towerLightColor) },
+    uRippleScale: { value: L.rippleScale },
+    uRippleSpeed: { value: L.rippleSpeed },
+    uRippleNorm: { value: L.rippleNormalStrength },
+    uFresnelPow: { value: L.fresnelPower },
+    uOpShallow: { value: L.opacityShallow },
+    uOpDeep: { value: L.opacityDeep },
+  };
+}
+
+/**
+ * Single-draw-call Continuous Smooth-Normal Fluid Flood Wave (连续平滑法线真水 + 卷浪水头 + 流向波纹 + 月光与白门楼灯火反光 + 柔化泡沫 + 刀气劈水):
+ *   - Unquantized smooth heightfield on fine adaptive grid: High 0.21m, Mid 0.35m, Low 0.50m (strictly <= 20,736 verts -> WebGL1 Uint16Array safe!)
+ *   - Forward-curling steep breaking wave head + gentle multi-frequency swells behind + smooth central-difference analytical normals
+ *   - Beat 4 blade split parts central corridor cleanly and curls both flanking water walls outward & upward with frothy aerated lips
+ *   - Pure WebGL1 GLSL ES 1.00 ShaderMaterial (zero dFdx/dFdy) reading all look parameters from centralized BAIMEN_WATER_LOOK!
+ */
+export class FloodWaveSheet {
+  readonly group = new THREE.Group();
+  private readonly maxCols = 144;
+  private readonly maxRows = 144;
+  private readonly maxVerts = 144 * 144;
+  private readonly maxIndices = 143 * 143 * 6;
+  private geo: THREE.BufferGeometry;
+  private pos: Float32Array;
+  private nrm: Float32Array;
+  private waterData: Float32Array;
+  private idxArr: Uint16Array;
+  private posAttr: THREE.BufferAttribute;
+  private nrmAttr: THREE.BufferAttribute;
+  private waterAttr: THREE.BufferAttribute;
+  private idxAttr: THREE.BufferAttribute;
+  private mat: THREE.ShaderMaterial;
+  private mesh: THREE.Mesh;
+  private wetMesh: THREE.Mesh;
+  private wetMat: THREE.MeshBasicMaterial;
+  private zMin: number;
+  private zMax: number;
+  private obstacles: FloodWaveObstacle[];
+  private time = 0;
+
+  // Scratch per-vertex buffers reused every frame (zero GC!)
+  private waterH: Float32Array;
+  private foamAmt: Float32Array;
+  private flowX: Float32Array;
+  private flowZ: Float32Array;
+  private curlX: Float32Array;
+  private curlZ: Float32Array;
+
+  constructor(opts: {
+    zMin: number;
+    zMax: number;
+    nx?: number;
+    nz?: number;
+    obstacles?: FloodWaveObstacle[];
+    name?: string;
+  }) {
+    this.group.name = opts.name ?? 'floodWaveSheet';
+    this.zMin = opts.zMin;
+    this.zMax = opts.zMax;
+    this.obstacles = opts.obstacles ?? [];
+
+    this.waterH = new Float32Array(this.maxVerts);
+    this.foamAmt = new Float32Array(this.maxVerts);
+    this.flowX = new Float32Array(this.maxVerts);
+    this.flowZ = new Float32Array(this.maxVerts);
+    this.curlX = new Float32Array(this.maxVerts);
+    this.curlZ = new Float32Array(this.maxVerts);
+
+    this.pos = new Float32Array(this.maxVerts * 3);
+    this.nrm = new Float32Array(this.maxVerts * 3);
+    this.waterData = new Float32Array(this.maxVerts * 4);
+    this.idxArr = new Uint16Array(this.maxIndices);
+
+    this.geo = new THREE.BufferGeometry();
+    this.posAttr = new THREE.BufferAttribute(this.pos, 3);
+    this.posAttr.setUsage(THREE.DynamicDrawUsage);
+    this.nrmAttr = new THREE.BufferAttribute(this.nrm, 3);
+    this.nrmAttr.setUsage(THREE.DynamicDrawUsage);
+    this.waterAttr = new THREE.BufferAttribute(this.waterData, 4);
+    this.waterAttr.setUsage(THREE.DynamicDrawUsage);
+    this.idxAttr = new THREE.BufferAttribute(this.idxArr, 1);
+    this.idxAttr.setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('position', this.posAttr);
+    this.geo.setAttribute('normal', this.nrmAttr);
+    this.geo.setAttribute('aWater', this.waterAttr);
+    this.geo.setIndex(this.idxAttr);
+    this.geo.setDrawRange(0, 0);
+
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: createWaterUniforms(),
+      vertexShader: FLOOD_WATER_VS,
+      fragmentShader: FLOOD_WATER_FS,
+      transparent: true,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: true,
+    });
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
+    this.mesh.name = 'floodWaveFluidSurface';
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
+    this.mesh.renderOrder = 4;
+    this.mesh.userData.noBatch = true;
+
+    // Subtle darkened wet-brick glaze revealed cleanly inside the Beat 4 blade-parted corridor
+    const wetGeo = new THREE.PlaneGeometry(1, 1);
+    wetGeo.rotateX(-Math.PI / 2);
+    this.wetMat = new THREE.MeshBasicMaterial({
+      color: 0x0d1c29,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    this.wetMesh = new THREE.Mesh(wetGeo, this.wetMat);
+    this.wetMesh.name = 'floodWetBricks';
+    this.wetMesh.position.y = 0.014;
+    this.wetMesh.renderOrder = 2;
+    this.wetMesh.frustumCulled = false;
+    this.wetMesh.userData.noBatch = true;
+
+    this.group.add(this.wetMesh, this.mesh);
+    this.group.visible = false;
+  }
+
+  /** Active heightfield spacing strictly per quality tier (High 0.21m, Mid 0.35m, Low 0.50m). */
+  private currentCellSize(): number {
+    if (QUALITY.tier === 'low') return BAIMEN_WATER_LOOK.gridCell.low;
+    if (QUALITY.tier === 'mid') return BAIMEN_WATER_LOOK.gridCell.mid;
+    return BAIMEN_WATER_LOOK.gridCell.high;
+  }
+
+  /** Irregular curved leading edge X at world Z (organic fluid tongues, NEVER a straight line!). */
+  frontXAt(z: number, baseFrontX: number): number {
+    const wave =
+      Math.sin(z * 0.34 + this.time * 2.4) * 0.92 +
+      Math.cos(z * 0.72 - this.time * 3.1) * 0.44 +
+      Math.sin(z * 1.24 + 1.4) * 0.22;
+    const northLead = Math.max(0, (-z - 4.0) * 0.12);
+    return baseFrontX - northLead + wave;
+  }
+
+  update(dt: number, st: FloodWaveState) {
+    this.time += dt;
+    if (st.opacity <= 0.01) {
+      this.group.visible = false;
+      return;
+    }
+    this.group.visible = true;
+    const u = this.mat.uniforms;
+    u.uTime.value = this.time;
+    u.uOpacity.value = Math.min(1.0, st.opacity);
+    u.uTowerIntensity.value = st.towerLightK ?? 0.25;
+
+    const useChase = !!(st.chaseFronts && st.chaseFronts.length > 0);
+    let cell = this.currentCellSize();
+    const xMinW = useChase && st.chaseBounds ? st.chaseBounds[0] : Math.max(-16.0, st.frontX - 2.6);
+    const xMaxW = useChase && st.chaseBounds ? st.chaseBounds[2] : Math.min(st.eastX, Math.max(xMinW + 4.0, st.frontX + 14.4));
+    const zMinW = useChase && st.chaseBounds ? st.chaseBounds[1] : this.zMin;
+    const zMaxW = useChase && st.chaseBounds ? st.chaseBounds[3] : this.zMax;
+
+    // Guarantee vertex grid fits cleanly inside maxCols x maxRows (<= 20,736 Uint16 verts!) without truncating domain
+    const spanX = Math.max(1.0, xMaxW - xMinW);
+    const spanZ = Math.max(1.0, zMaxW - zMinW);
+    const minCell = Math.max(spanX / (this.maxCols - 2), spanZ / (this.maxRows - 2));
+    if (cell < minCell) cell = minCell;
+
+    const ix0 = Math.floor(xMinW / cell);
+    const ix1 = Math.min(ix0 + this.maxCols - 1, Math.ceil(xMaxW / cell));
+    const jz0 = Math.floor(zMinW / cell);
+    const jz1 = Math.min(jz0 + this.maxRows - 1, Math.ceil(zMaxW / cell));
+    const cols = Math.max(2, ix1 - ix0 + 1);
+    const rows = Math.max(2, jz1 - jz0 + 1);
+
+    const splitK = wClamp01(st.splitOpen);
+    const closeU = wClamp01(st.splitCloseU ?? 0);
+    const closeFrontX = st.splitX + 10.6 - closeU * 12.6;
+    const splitHalf = Math.max(0.65, st.splitHalfW);
+    const flankK = wClamp01(st.flankStream ?? 0);
+    const camP = worldCamera ? worldCamera.position : null;
+    const sightHero = st.camSightHero ?? null;
+    let sightDx = 0, sightDz = 0, sightLen2 = 0;
+    if (camP && sightHero) {
+      sightDx = sightHero[0] - camP.x;
+      sightDz = sightHero[1] - camP.z;
+      sightLen2 = sightDx * sightDx + sightDz * sightDz;
+    }
+    const curlPush = BAIMEN_WATER_LOOK.curlPush;
+    const splitCurlPush = BAIMEN_WATER_LOOK.splitCurlPush;
+
+    // 1) Evaluate continuous smooth unquantized heightfield, flow velocity, horizontal crest curl & soft foam mask
+    for (let r = 0; r < rows; r++) {
+      const wz = (jz0 + r) * cell;
+      const leadX = this.frontXAt(wz, st.frontX);
+      const dzSplit = wz - st.splitZ;
+      const absDz = Math.abs(dzSplit);
+
+      for (let c = 0; c < cols; c++) {
+        const wx = (ix0 + c) * cell;
+        const idx = r * cols + c;
+
+        // Smooth horizontal radial fade around camera lens + strict camera-to-hero sightline corridor guard (ZERO wave-in-lens fog!)
+        let camFade = 1.0;
+        if (camP) {
+          const camClr = useChase ? 2.75 : 1.85;
+          const cd = Math.hypot(wx - camP.x, wz - camP.z);
+          if (cd < camClr) {
+            camFade = Math.min(camFade, wSmooth((cd - (camClr - 1.15)) / 1.15));
+          }
+          if (sightLen2 > 0.25) {
+            const proj = ((wx - camP.x) * sightDx + (wz - camP.z) * sightDz) / sightLen2;
+            if (proj > -0.05 && proj < 0.94) {
+              const px = camP.x + sightDx * proj;
+              const pz = camP.z + sightDz * proj;
+              const perpD = Math.hypot(wx - px, wz - pz);
+              if (perpD < 1.85) {
+                camFade = Math.min(camFade, wSmooth((perpD - 0.95) / 0.90));
+              }
+            }
+          }
+        }
+        if (camFade <= 0.005) {
+          this.waterH[idx] = 0;
+          this.foamAmt[idx] = 0;
+          this.flowX[idx] = -1;
+          this.flowZ[idx] = 0;
+          this.curlX[idx] = 0;
+          this.curlZ[idx] = 0;
+          continue;
+        }
+
+        let rawH = 0;
+        let foam = 0;
+        let fxSum = 0;
+        let fzSum = 0;
+        let fWeight = 0;
+        let cxOff = 0;
+        let czOff = 0;
+
+        if (useChase && st.chaseFronts) {
+          let hitCount = 0;
+          for (let fi = 0; fi < st.chaseFronts.length; fi++) {
+            const f = st.chaseFronts[fi];
+            const rx = wx - f.x;
+            const rz = wz - f.z;
+            const dRaw = -(rx * f.dirX + rz * f.dirZ);
+            const perp = rx * (-f.dirZ) + rz * f.dirX;
+            const absP = Math.abs(perp);
+            if (absP > f.halfWidth + 0.6 || dRaw < -1.5 || dRaw > f.tailLen + 0.6) continue;
+            const leadJit =
+              Math.sin(perp * 0.38 + this.time * 2.8 + fi * 1.7) * 0.72 +
+              Math.cos(perp * 0.82 - this.time * 3.1) * 0.30 +
+              Math.sin(perp * 1.45 + this.time * 2.0) * 0.12;
+            const d = dRaw + leadJit;
+            if (d < 0 || d > f.tailLen) continue;
+            const wMask = 1.0 - wSmooth((absP - Math.max(0.5, f.halfWidth - 2.4)) / 2.4);
+            const tMask = 1.0 - wSmooth((d - Math.max(0.5, f.tailLen - 2.6)) / 2.6);
+            const envMask = wMask * tMask;
+            if (envMask <= 0.01) continue;
+
+            // Smooth sculpted breaking wave profile (gentle enough for zero Low-tier vertical sawtooths while retaining dramatic forward curl!)
+            const frontLen = 1.28 + Math.max(0, f.crestH - 1.8) * 0.28;
+            const ce = d < frontLen
+              ? Math.pow(Math.sin((d / frontLen) * Math.PI * 0.5), 0.68)
+              : Math.exp(-Math.pow((d - frontLen) / (4.4 + Math.max(0, f.crestH - 1.8) * 0.65), 1.32));
+            const swell =
+              Math.sin(d * 1.45 - this.time * 4.6 + perp * 0.32) * 0.10 +
+              Math.cos(perp * 0.82 - this.time * 3.0 + d * 0.50) * 0.07 +
+              Math.sin((wx + wz) * 1.35 - this.time * 3.6) * 0.04;
+            const fh = Math.max(0, (f.tailH + (f.crestH - f.tailH) * ce + swell * (0.45 + 0.55 * ce)) * envMask);
+
+            if (fh > 0.008) {
+              hitCount++;
+              rawH = hitCount > 1 ? Math.min(3.85, Math.max(rawH, fh) + Math.min(rawH, fh) * 0.28) : Math.min(3.85, fh);
+              fxSum += f.dirX * fh;
+              fzSum += f.dirZ * fh;
+              fWeight += fh;
+              // Smooth forward breaking crest curl
+              const curlBand = d < frontLen * 1.45
+                ? Math.sin(wClamp01(d / (frontLen * 1.45)) * Math.PI) * ce * envMask
+                : 0;
+              const curlScale = Math.min(1.85, f.crestH / 1.65);
+              cxOff += f.dirX * curlBand * curlPush * curlScale;
+              czOff += f.dirZ * curlBand * curlPush * curlScale;
+
+              const headFoam = (1.0 - wSmooth((d - 0.10) / (0.88 + Math.max(0, f.crestH - 2.0) * 0.18))) * (0.48 + 0.42 * ce) * envMask;
+              const collisionFoam = hitCount > 1 ? Math.pow(ce, 2.0) * 0.65 : 0;
+              foam = Math.max(foam, headFoam, collisionFoam);
+            }
+          }
+
+          // Continuous rushing flanking streams past BOTH sides & north of Drum Dais during Beat 4 split & Freeze Frame
+          if (flankK > 0.01 && wz >= -8.0 && wz <= 6.4) {
+            const onLeft = wx <= -3.4 && wx >= -13.4;
+            const onRight = wx >= 3.4 && wx <= 13.4;
+            const onNorth = wz <= -2.9 && wx >= -13.4 && wx <= 13.4;
+            if (onLeft || onRight || onNorth) {
+              const edgeFade = onLeft
+                ? wSmooth((-3.4 - wx) / 1.8) * (1 - wSmooth((-11.8 - wx) / 1.8))
+                : onRight
+                  ? wSmooth((wx - 3.4) / 1.8) * (1 - wSmooth((wx - 11.8) / 1.8))
+                  : wSmooth((-2.9 - wz) / 1.6);
+              const flowWave =
+                0.56 +
+                0.18 * Math.sin(wz * 1.00 - this.time * 4.4 + wx * 0.26) +
+                0.10 * Math.cos(wx * 0.90 + this.time * 2.8) +
+                0.045 * Math.sin((wx - wz) * 1.65 - this.time * 4.8);
+              const fh = Math.max(0, flowWave * edgeFade * flankK);
+              if (fh > rawH) rawH = fh;
+              if (fh > 0.02) {
+                const sFx = onNorth && !onLeft && !onRight ? -0.95 : (onLeft ? -0.25 : 0.25);
+                const sFz = onNorth && !onLeft && !onRight ? 0.30 : 0.96;
+                fxSum += sFx * fh;
+                fzSum += sFz * fh;
+                fWeight += fh;
+                const bankEdge = Math.exp(-Math.pow((Math.abs(wx) - 4.1) / 0.90, 2.0)) * (onLeft || onRight ? 1 : 0);
+                const northBank = onNorth ? Math.exp(-Math.pow((wz + 3.4) / 0.95, 2.0)) : 0;
+                foam = Math.max(foam, Math.max(bankEdge, northBank) * 0.46 * flankK);
+              }
+            }
+          }
+
+          // Keep South foreground strictly low during Drum Dais Climax & Freeze Frame so BOTH duelists & plunging Boss stay 100% unveiled!
+          if (wz > 2.25 && wx > -5.5 && wx < 5.5 && (splitK > 0.01 || (st.chaseBounds && st.chaseBounds[3] <= 7.5))) {
+            const southU = wSmooth((wz - 2.25) / 1.5);
+            rawH *= (1.0 - southU * 0.90);
+          }
+        } else {
+          const d = wx - leadX;
+          if (d >= 0) {
+            const frontLen = 0.95;
+            const ce = d < frontLen
+              ? Math.pow(Math.sin((d / frontLen) * Math.PI * 0.5), 0.56)
+              : Math.exp(-Math.pow((d - frontLen) / 4.0, 1.40));
+            const swell =
+              Math.sin(wx * 0.62 + this.time * 3.8 + wz * 0.28) * 0.09 +
+              Math.cos(wz * 0.72 - this.time * 2.6) * 0.055;
+            rawH = Math.max(0, st.tailH + (st.crestH - st.tailH) * ce + swell);
+            if (wz > 1.85 && st.frontX < 3.6) {
+              const southU = wSmooth((wz - 1.85) / 1.55);
+              const climaxK = wSmooth((3.6 - st.frontX) / 2.2);
+              rawH *= (1.0 - southU * climaxK * 0.78);
+            }
+            fxSum = -1; fzSum = 0; fWeight = 1;
+            const curlBand = d < frontLen * 1.4 ? Math.sin(wClamp01(d / (frontLen * 1.4)) * Math.PI) * ce : 0;
+            cxOff -= curlBand * curlPush;
+            foam = Math.max(foam, (1.0 - wSmooth((d - 0.15) / 1.35)) * (0.60 + 0.40 * ce));
+          }
+        }
+
+        // Smooth obstacle impact V-wake & windward foam collar
+        if (rawH > 0.01) {
+          for (let oi = 0; oi < this.obstacles.length; oi++) {
+            const ob = this.obstacles[oi];
+            const dx = wx - ob.x;
+            const dz = wz - ob.z;
+            const rNorm = Math.hypot(dx / ob.rx, dz / ob.rz);
+            if (rNorm < 1.65) {
+              const k = wSmooth(1.0 - (rNorm - 0.50) / 1.15);
+              if (dx > -0.15) {
+                rawH += k * 0.22;
+                foam = Math.max(foam, k * 0.85);
+              } else {
+                rawH = Math.max(0.02, rawH - k * 0.12);
+                foam = Math.max(foam, k * 0.42);
+              }
+            }
+          }
+        }
+
+        // Beat 4 blade split: smoothly drop corridor around slash line to wet stone & CURL flanking walls outward & upward!
+        if (splitK > 0.01 && rawH > 0.005 && wx >= st.splitX - 2.2 && wx <= st.splitX + 11.4) {
+          const xStartK = wSmooth((wx - (st.splitX - 1.6)) / 0.9);
+          const xCloseK = 1.0 - wSmooth((wx - closeFrontX) / 1.6);
+          const localSplit = splitK * xStartK * xCloseK;
+          if (localSplit > 0.01) {
+            if (absDz <= splitHalf) {
+              const edgeT = wSmooth((absDz - (splitHalf - 0.35)) / 0.35);
+              rawH *= (1.0 - localSplit * (1.0 - edgeT * 0.12));
+              if (localSplit > 0.35 && absDz < splitHalf - 0.25) foam *= (1.0 - localSplit);
+            } else if (dzSplit < 0 && absDz <= splitHalf + 3.10) {
+              // North flanking wave wall: smooth sculptural curl back with lacy ridge foam (never towering so high it slices White Gate Tower in half!)
+              const lipU = 1.0 - (absDz - splitHalf) / 3.10;
+              const curlProfile = Math.sin(lipU * Math.PI * 0.92);
+              rawH = Math.min(2.35, rawH + 0.52 * curlProfile * localSplit);
+              czOff -= curlProfile * splitCurlPush * 1.15 * localSplit;
+              const ridgeFoam = Math.exp(-Math.pow((lipU - 0.66) / 0.25, 2.0)) * 0.74 * localSplit;
+              foam = Math.max(foam, ridgeFoam);
+            } else if (dzSplit > 0) {
+              // South foreground rim (camera side): low curling parted lip (<= 0.34m) so both duelists stay 100% clear!
+              const lipU = Math.max(0, 1.0 - (absDz - splitHalf) / 1.35);
+              rawH = Math.min(rawH, 0.20 + 0.14 * lipU * localSplit);
+              czOff += lipU * 0.24 * localSplit;
+              foam = Math.max(foam, lipU * 0.48 * localSplit);
+            }
+          }
+        }
+
+        rawH *= camFade;
+        this.waterH[idx] = rawH;
+        this.foamAmt[idx] = rawH > 0.008 ? wClamp01(foam) : 0;
+        if (fWeight > 1e-4) {
+          const inv = 1.0 / fWeight;
+          this.flowX[idx] = fxSum * inv;
+          this.flowZ[idx] = fzSum * inv;
+        } else {
+          this.flowX[idx] = -1;
+          this.flowZ[idx] = 0;
+        }
+        this.curlX[idx] = cxOff * camFade;
+        this.curlZ[idx] = czOff * camFade;
+      }
+    }
+
+    // 2) Populate displaced smooth vertex positions & per-vertex shader data
+    const pos = this.pos;
+    const wd = this.waterData;
+    for (let r = 0; r < rows; r++) {
+      const wz = (jz0 + r) * cell;
+      for (let c = 0; c < cols; c++) {
+        const wx = (ix0 + c) * cell;
+        const idx = r * cols + c;
+        const h = this.waterH[idx];
+        const p3 = idx * 3;
+        pos[p3] = wx + this.curlX[idx];
+        pos[p3 + 1] = h > 0.002 ? h : -0.015;
+        pos[p3 + 2] = wz + this.curlZ[idx];
+        const w4 = idx * 4;
+        wd[w4] = h;
+        wd[w4 + 1] = this.foamAmt[idx];
+        wd[w4 + 2] = this.flowX[idx];
+        wd[w4 + 3] = this.flowZ[idx];
+      }
+    }
+
+    // 3) Compute smooth analytical vertex normals via central differences of displaced 3D surface!
+    const nrm = this.nrm;
+    for (let r = 0; r < rows; r++) {
+      const r0 = r > 0 ? r - 1 : r;
+      const r1 = r + 1 < rows ? r + 1 : r;
+      for (let c = 0; c < cols; c++) {
+        const c0 = c > 0 ? c - 1 : c;
+        const c1 = c + 1 < cols ? c + 1 : c;
+        const idx = r * cols + c;
+        const iL = (r * cols + c0) * 3;
+        const iR = (r * cols + c1) * 3;
+        const iU = (r0 * cols + c) * 3;
+        const iD = (r1 * cols + c) * 3;
+        // dP/dc (East) & dP/dr (South): cross(dP/dr, dP/dc) points +Y upward!
+        const tx = pos[iR] - pos[iL], ty = pos[iR + 1] - pos[iL + 1], tz = pos[iR + 2] - pos[iL + 2];
+        const bx = pos[iD] - pos[iU], by = pos[iD + 1] - pos[iU + 1], bz = pos[iD + 2] - pos[iU + 2];
+        let nx = by * tz - bz * ty;
+        let ny = bz * tx - bx * tz;
+        let nz = bx * ty - by * tx;
+        const len = Math.hypot(nx, ny, nz);
+        const n3 = idx * 3;
+        if (len > 1e-5) {
+          nx /= len; ny /= len; nz /= len;
+          if (ny < -0.35) { nx = -nx; ny = -ny; nz = -nz; }
+          nrm[n3] = nx; nrm[n3 + 1] = ny; nrm[n3 + 2] = nz;
+        } else {
+          nrm[n3] = 0; nrm[n3 + 1] = 1; nrm[n3 + 2] = 0;
+        }
+      }
+    }
+
+    // 4) Emit indexed triangles strictly for active water cells (Uint16Array safe, CCW upward winding!)
+    let ic = 0;
+    const indices = this.idxArr;
+    for (let r = 0; r < rows - 1; r++) {
+      const rowOff = r * cols;
+      for (let c = 0; c < cols - 1; c++) {
+        const v00 = rowOff + c;
+        const v01 = v00 + 1;
+        const v10 = v00 + cols;
+        const v11 = v10 + 1;
+        if (
+          this.waterH[v00] <= 0.004 &&
+          this.waterH[v01] <= 0.004 &&
+          this.waterH[v10] <= 0.004 &&
+          this.waterH[v11] <= 0.004
+        ) continue;
+        if (ic + 6 > this.maxIndices) break;
+        indices[ic++] = v00;
+        indices[ic++] = v10;
+        indices[ic++] = v11;
+        indices[ic++] = v00;
+        indices[ic++] = v11;
+        indices[ic++] = v01;
+      }
+    }
+
+    this.geo.setDrawRange(0, ic);
+    if (ic > 0) {
+      this.posAttr.needsUpdate = true;
+      this.nrmAttr.needsUpdate = true;
+      this.waterAttr.needsUpdate = true;
+      this.idxAttr.needsUpdate = true;
+    }
+    this.mesh.visible = ic > 0;
+
+    // 5) Subtle dark wet-brick sheen revealed cleanly inside the Beat 4 parted corridor
+    if (splitK > 0.05) {
+      this.wetMesh.visible = true;
+      this.wetMesh.scale.set(11.5, 1, splitHalf * 2.1);
+      this.wetMesh.position.set(st.splitX + 4.0, 0.014, st.splitZ);
+      this.wetMat.opacity = Math.min(0.32, st.opacity * splitK * 0.30);
+    } else {
+      this.wetMesh.visible = false;
+      this.wetMat.opacity = 0;
+    }
+  }
+
+  dispose() {
+    this.geo.dispose();
+    this.mat.dispose();
+    this.wetMesh.geometry.dispose();
+    this.wetMat.dispose();
+    this.group.parent?.remove(this.group);
+  }
+}
+
+/**
+ * Continuous Curved Battlement Overtopping Water Curtains (翻过垛口的一道道连贯流淌水帘 + 底部白沫):
+ *   - Smooth parabolic falling water sheets built once per span (zero per-frame geometry rebuilds, 1 draw call, WebGL1 safe!)
+ *   - Shares BAIMEN_WATER_LOOK palette, moonlight & White Gate Tower lamp reflections, animated plunging water ribbons & soft deck impact foam.
+ */
+export class OvertopWaterCurtain {
+  readonly group = new THREE.Group();
+  private mesh: THREE.Mesh;
+  private geo: THREE.BufferGeometry;
+  private mat: THREE.ShaderMaterial;
+  private time = 0;
+
+  constructor(opts: { spans: ReadonlyArray<readonly [number, number]>; zEdge: number; topY?: number; name?: string }) {
+    this.group.name = opts.name ?? 'overtopWaterCurtain';
+    const topY = opts.topY ?? 1.55;
+    const zEdge = opts.zEdge;
+    const segV = QUALITY.tier === 'low' ? 6 : QUALITY.tier === 'mid' ? 8 : 10;
+    const stepX = QUALITY.tier === 'low' ? 0.55 : QUALITY.tier === 'mid' ? 0.38 : 0.24;
+
+    const pos: number[] = [];
+    const nrm: number[] = [];
+    const curt: number[] = [];
+    const idx: number[] = [];
+
+    for (const [x0, x1] of opts.spans) {
+      const spanLen = Math.max(1.0, x1 - x0);
+      const nx = Math.max(4, Math.round(spanLen / stepX));
+      const baseV = pos.length / 3;
+      for (let j = 0; j <= segV; j++) {
+        const v = j / segV;
+        // Parabolic waterfall curve: rises over battlement lip (v=0..0.15), plunges onto wall-top deck (v=0.15..0.80), fans across deck (v=0.80..1.0)
+        let py: number;
+        let pz: number;
+        let ny: number;
+        let nz: number;
+        if (v < 0.78) {
+          const u = v / 0.78;
+          pz = zEdge - 0.55 + u * 2.55;
+          py = topY * (1.0 - u * u) + Math.sin(u * Math.PI) * 0.14;
+          const dydu = -2.0 * topY * u + Math.cos(u * Math.PI) * Math.PI * 0.14;
+          const dzdu = 2.55;
+          // Outward-facing normal toward +Z/+Y (south camera side)
+          ny = dzdu;
+          nz = -dydu;
+        } else {
+          const u = (v - 0.78) / 0.22;
+          pz = zEdge + 2.00 + u * 1.05;
+          py = Math.max(0.02, 0.08 * (1.0 - u));
+          ny = 1.0;
+          nz = 0.22;
+        }
+        const nl = Math.hypot(ny, nz) || 1;
+        ny /= nl; nz /= nl;
+
+        for (let i = 0; i <= nx; i++) {
+          const uX = i / nx;
+          const wx = x0 + uX * spanLen;
+          // Subtle battlement-embrasure undulation along span so curtains spill thickest through crenel gaps!
+          const emb = 0.08 * Math.sin(wx * 2.1) * (1.0 - v * 0.6);
+          pos.push(wx, Math.max(0.015, py + emb), pz + 0.12 * Math.sin(wx * 1.5) * v);
+          nrm.push(0, ny, nz);
+          curt.push(wx * 0.45, v, wx);
+        }
+      }
+      const stride = nx + 1;
+      for (let j = 0; j < segV; j++) {
+        for (let i = 0; i < nx; i++) {
+          const v00 = baseV + j * stride + i;
+          const v01 = v00 + 1;
+          const v10 = v00 + stride;
+          const v11 = v10 + 1;
+          idx.push(v00, v10, v11, v00, v11, v01);
+        }
+      }
+    }
+
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    this.geo.setAttribute('aCurtain', new THREE.Float32BufferAttribute(curt, 3));
+    this.geo.setIndex(idx);
+
+    const uniforms = {
+      ...createWaterUniforms(),
+      uActiveWestX: { value: 25.0 },
+    };
+    this.mat = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: CURTAIN_WATER_VS,
+      fragmentShader: CURTAIN_WATER_FS,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: true,
+    });
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
+    this.mesh.name = 'overtopFluidCurtains';
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5;
+    this.mesh.userData.noBatch = true;
+
+    this.group.add(this.mesh);
+    this.group.visible = false;
+  }
+
+  update(dt: number, activeWestX: number, opacity: number, towerLightK = 0.25) {
+    this.time += dt;
+    if (opacity <= 0.01) {
+      this.group.visible = false;
+      return;
+    }
+    this.group.visible = true;
+    this.mat.uniforms.uTime.value = this.time;
+    this.mat.uniforms.uActiveWestX.value = activeWestX;
+    this.mat.uniforms.uOpacity.value = Math.min(1.0, opacity);
+    this.mat.uniforms.uTowerIntensity.value = towerLightK;
+  }
+
+  dispose() {
+    this.geo.dispose();
+    this.mat.dispose();
+    this.group.parent?.remove(this.group);
+  }
+}
+
+/**
+ * Single-draw-call Smooth Arched Flood Curtain (东北角拍1滑铲穿过的弧形冲水拱帘 — 连续真水片 + 柔白水沫, WebGL1 safe).
+ */
+export class WaterArchCurtain {
+  readonly group = new THREE.Group();
+  private mesh: THREE.Mesh;
+  private geo: THREE.BufferGeometry;
+  private mat: THREE.ShaderMaterial;
+  private time = 0;
+
+  constructor(opts: { x: number; z: number; yaw?: number; spanW?: number; archH?: number; depth?: number; name?: string }) {
+    this.group.name = opts.name ?? 'waterArchCurtain';
+    const cx = opts.x, cz = opts.z;
+    const yaw = opts.yaw ?? 0;
+    // Local +Z faces along runner travel (sin(yaw), cos(yaw)); local +X spans perpendicular across lane!
+    const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+    const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+    const halfW = (opts.spanW ?? 4.6) * 0.5;
+    const archH = opts.archH ?? 2.38;
+    const depth = opts.depth ?? 1.45;
+    const segU = 22;
+    const segV = 8;
+
+    const pos: number[] = [];
+    const nrm: number[] = [];
+    const curt: number[] = [];
+    const idx: number[] = [];
+
+    for (let j = 0; j <= segV; j++) {
+      const v = j / segV; // 0 = front entry edge, 1 = rear cascading lip
+      const dz = (v - 0.5) * depth;
+      const lipDrop = Math.pow(v, 1.8) * 0.28;
+      for (let i = 0; i <= segU; i++) {
+        const u = i / segU; // 0..1 across arch width
+        const s = u * 2.0 - 1.0; // -1..+1
+        const lx = s * halfW;
+        // Clean arch opening in center so standing runner would hit water while low power-slide slips cleanly underneath!
+        const archCurve = Math.max(0, 1.0 - Math.pow(Math.abs(s), 2.8));
+        const py = Math.max(0.02, archH * archCurve - lipDrop * (0.4 + 0.6 * archCurve) + 0.05 * Math.sin(s * 6.0));
+        const lz = dz + (1.0 - archCurve) * 0.20;
+        const px = cx + rightX * lx + fwdX * lz;
+        const pz = cz + rightZ * lx + fwdZ * lz;
+        // Approximate smooth outward normal rotated to world space
+        const lnx = s * 0.45;
+        const lny = Math.max(0.25, archCurve);
+        const lnz = -0.55;
+        const wnx = rightX * lnx + fwdX * lnz;
+        const wnz = rightZ * lnx + fwdZ * lnz;
+        const nl = Math.hypot(wnx, lny, wnz) || 1;
+        pos.push(px, py, pz);
+        nrm.push(wnx / nl, lny / nl, wnz / nl);
+        curt.push(u * 4.5, Math.min(1.0, Math.max(v, 1.0 - archCurve * 0.85)), 99.0);
+      }
+    }
+    const stride = segU + 1;
+    for (let j = 0; j < segV; j++) {
+      for (let i = 0; i < segU; i++) {
+        const v00 = j * stride + i;
+        const v01 = v00 + 1;
+        const v10 = v00 + stride;
+        const v11 = v10 + 1;
+        idx.push(v00, v10, v11, v00, v11, v01);
+      }
+    }
+
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    this.geo.setAttribute('aCurtain', new THREE.Float32BufferAttribute(curt, 3));
+    this.geo.setIndex(idx);
+
+    const uniforms = {
+      ...createWaterUniforms(),
+      uActiveWestX: { value: -99.0 },
+    };
+    this.mat = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: CURTAIN_WATER_VS,
+      fragmentShader: CURTAIN_WATER_FS,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: true,
+    });
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
+    this.mesh.name = 'neWaterArchSheet';
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5;
+    this.mesh.userData.noBatch = true;
+    this.group.add(this.mesh);
+    this.group.visible = false;
+  }
+
+  update(dt: number, opacity: number, towerLightK = 0.25) {
+    this.time += dt;
+    if (opacity <= 0.01) {
+      this.group.visible = false;
+      return;
+    }
+    this.group.visible = true;
+    this.mat.uniforms.uTime.value = this.time;
+    this.mat.uniforms.uOpacity.value = Math.min(1.0, opacity);
+    this.mat.uniforms.uTowerIntensity.value = towerLightK;
+  }
+
+  dispose() {
+    this.geo.dispose();
+    this.mat.dispose();
+    this.group.parent?.remove(this.group);
+  }
+}
+
+/**
+ * Single-draw-call slightly tilted buoyant stone brick batch (低漂歪斜湿砖，1 draw call, WebGL1 Uint16Array safe).
+ * Used for wall-top bricks gently lifted (<= 0.30m), tilted slightly, drifting with the flood current, colliding, and sinking.
+ */
+export class DriftingBrickBatch {
+  readonly mesh: THREE.Mesh;
+  private geo: THREE.BufferGeometry;
+  private pos: Float32Array;
+  private col: Float32Array;
+  private posAttr: THREE.BufferAttribute;
+  private colAttr: THREE.BufferAttribute;
+  private count = 0;
+
+  constructor(readonly maxBoxes: number, name = 'driftingBricks') {
+    const vCount = maxBoxes * 24;
+    const iCount = maxBoxes * 36;
+    this.pos = new Float32Array(vCount * 3);
+    this.col = new Float32Array(vCount * 3);
+    const idx = new Uint16Array(iCount);
+    for (let b = 0; b < maxBoxes; b++) {
+      for (let f = 0; f < 6; f++) {
+        const vb = b * 24 + f * 4;
+        const ib = b * 36 + f * 6;
+        idx[ib] = vb; idx[ib + 1] = vb + 1; idx[ib + 2] = vb + 2;
+        idx[ib + 3] = vb; idx[ib + 4] = vb + 2; idx[ib + 5] = vb + 3;
+      }
+    }
+    this.geo = new THREE.BufferGeometry();
+    this.posAttr = new THREE.BufferAttribute(this.pos, 3);
+    this.posAttr.setUsage(THREE.DynamicDrawUsage);
+    this.colAttr = new THREE.BufferAttribute(this.col, 3);
+    this.colAttr.setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('position', this.posAttr);
+    this.geo.setAttribute('color', this.colAttr);
+    this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    this.geo.setDrawRange(0, 0);
+
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      fog: false,
+      toneMapped: true,
+      transparent: false,
+      depthWrite: true,
+    });
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.name = name;
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
+    this.mesh.renderOrder = 5;
+    this.mesh.userData.noBatch = true;
+  }
+
+  reset() { this.count = 0; }
+
+  pushTilted(
+    cx: number, cy: number, cz: number,
+    hx: number, hy: number, hz: number,
+    yaw: number, rollZ: number, pitchX: number,
+    hex: number, topHex: number, botHex: number,
+  ) {
+    if (this.count >= this.maxBoxes) return;
+    const b = this.count++;
+    const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+    const cr = Math.cos(rollZ), sr = Math.sin(rollZ);
+    const cp = Math.cos(pitchX), sp = Math.sin(pitchX);
+
+    // Build small rotation matrix R = Ry(yaw) * Rx(pitchX) * Rz(rollZ)
+    const m00 = cyw * cr + syw * sp * sr;
+    const m01 = -cyw * sr + syw * sp * cr;
+    const m02 = syw * cp;
+    const m10 = cp * sr;
+    const m11 = cp * cr;
+    const m12 = -sp;
+    const m20 = -syw * cr + cyw * sp * sr;
+    const m21 = syw * sr + cyw * sp * cr;
+    const m22 = cyw * cp;
+
+    const p = this.pos;
+    const c = this.col;
+    let vo = b * 24 * 3;
+
+    const writeVert = (lx: number, ly: number, lz: number, r: number, g: number, bl: number) => {
+      p[vo]     = cx + m00 * lx + m01 * ly + m02 * lz;
+      p[vo + 1] = cy + m10 * lx + m11 * ly + m12 * lz;
+      p[vo + 2] = cz + m20 * lx + m21 * ly + m22 * lz;
+      c[vo] = r; c[vo + 1] = g; c[vo + 2] = bl;
+      vo += 3;
+    };
+
+    const writeFace = (
+      a: [number, number, number], d1: [number, number, number], d2: [number, number, number], d3: [number, number, number],
+      fHex: number, mul: number,
+    ) => {
+      tmpCol.setHex(fHex);
+      const r = Math.min(1, tmpCol.r * mul), g = Math.min(1, tmpCol.g * mul), bl = Math.min(1, tmpCol.b * mul);
+      writeVert(a[0], a[1], a[2], r, g, bl);
+      writeVert(d1[0], d1[1], d1[2], r, g, bl);
+      writeVert(d2[0], d2[1], d2[2], r, g, bl);
+      writeVert(d3[0], d3[1], d3[2], r, g, bl);
+    };
+
+    writeFace([-hx,  hy,  hz], [ hx,  hy,  hz], [ hx,  hy, -hz], [-hx,  hy, -hz], topHex, 1.08);
+    writeFace([-hx, -hy, -hz], [ hx, -hy, -hz], [ hx, -hy,  hz], [-hx, -hy,  hz], botHex, 0.64);
+    writeFace([-hx, -hy,  hz], [ hx, -hy,  hz], [ hx,  hy,  hz], [-hx,  hy,  hz], hex, 0.96);
+    writeFace([ hx, -hy, -hz], [-hx, -hy, -hz], [-hx,  hy, -hz], [ hx,  hy, -hz], hex, 0.72);
+    writeFace([ hx, -hy,  hz], [ hx, -hy, -hz], [ hx,  hy, -hz], [ hx,  hy,  hz], hex, 0.86);
+    writeFace([-hx, -hy, -hz], [-hx, -hy,  hz], [-hx,  hy,  hz], [-hx,  hy, -hz], hex, 0.78);
+  }
+
+  commit() {
+    this.geo.setDrawRange(0, this.count * 36);
+    if (this.count > 0) {
+      this.posAttr.needsUpdate = true;
+      this.colAttr.needsUpdate = true;
+    }
+    this.mesh.visible = this.count > 0;
+  }
+
+  dispose() {
+    this.mesh.parent?.remove(this.mesh);
+    this.geo.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}
+
+interface SplashDrop {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  size: number;
+  age: number;
+  life: number;
+  waterY: number;
+  col: number;
+}
+
+interface SplashRipple {
+  x: number; y: number; z: number;
+  r: number; maxR: number;
+  age: number; life: number;
+}
+
+/**
+ * Parabolic water droplets & spray that spawn crisp secondary ripple rings upon falling back into the water!
+ * 2 draw calls total (droplets + surface ripple rings), 100% WebGL1 safe.
+ */
+export class WaterSplashSystem {
+  readonly group = new THREE.Group();
+  private dropBatch: VoxelBoxBatch;
+  private rippleBatch: VoxelBoxBatch;
+  private drops: SplashDrop[] = [];
+  private ripples: SplashRipple[] = [];
+
+  constructor(maxDrops = 160, maxRipples = 40) {
+    this.group.name = 'waterSplashSystem';
+    const qRatio = Math.max(0.55, Math.min(1.0, effectLimit(100) / 100));
+    this.dropBatch = new VoxelBoxBatch(Math.max(48, Math.round(maxDrops * qRatio)), {
+      name: 'waterSplashDrops',
+      emissive: false,
+      shade: true,
+      transparent: true,
+      opacity: 0.90,
+      depthWrite: false,
+      renderOrder: 7,
+    });
+    this.rippleBatch = new VoxelBoxBatch(Math.max(64, Math.round(maxRipples * 8 * qRatio)), {
+      name: 'waterSplashRipples',
+      emissive: true,
+      shade: false,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      renderOrder: 6,
+    });
+    this.group.add(this.dropBatch.mesh, this.rippleBatch.mesh);
+  }
+
+  emitSplash(at: THREE.Vector3, opts: {
+    count?: number;
+    speed?: number;
+    up?: number;
+    spread?: number;
+    waterY?: number;
+    dirX?: number;
+    dirZ?: number;
+  } = {}) {
+    const n = opts.count ?? 8;
+    const spd = opts.speed ?? 3.2;
+    const up = opts.up ?? 4.2;
+    const sp = opts.spread ?? 0.5;
+    const wy = opts.waterY ?? 0.02;
+    const dx = opts.dirX ?? 0;
+    const dz = opts.dirZ ?? 0;
+    for (let i = 0; i < n; i++) {
+      if (this.drops.length >= this.dropBatch.maxBoxes) break;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = (0.35 + Math.random() * 0.65) * spd;
+      this.drops.push({
+        x: at.x + (Math.random() - 0.5) * sp,
+        y: at.y + Math.random() * 0.25,
+        z: at.z + (Math.random() - 0.5) * sp,
+        vx: Math.cos(ang) * rad + dx,
+        vy: up * (0.65 + Math.random() * 0.55),
+        vz: Math.sin(ang) * rad + dz,
+        size: 0.038 + Math.random() * 0.032,
+        age: 0,
+        life: 0.80 + Math.random() * 0.35,
+        waterY: wy,
+        col: i % 3 === 0 ? 0xffffff : (i % 3 === 1 ? 0xc8f2ff : 0x5aa8c8),
+      });
+    }
+  }
+
+  /** Emit a water jet (fine stream squirting through a cracked ice dam before it shatters!). */
+  emitJet(from: THREE.Vector3, dir: THREE.Vector3, count = 4, waterY = 0.02) {
+    for (let i = 0; i < count; i++) {
+      if (this.drops.length >= this.dropBatch.maxBoxes) break;
+      const spd = 4.6 + Math.random() * 2.4;
+      this.drops.push({
+        x: from.x + (Math.random() - 0.5) * 0.12,
+        y: from.y + (Math.random() - 0.5) * 0.12,
+        z: from.z + (Math.random() - 0.5) * 0.12,
+        vx: dir.x * spd + (Math.random() - 0.5) * 0.8,
+        vy: dir.y * spd + 0.6 + Math.random() * 0.7,
+        vz: dir.z * spd + (Math.random() - 0.5) * 0.8,
+        size: 0.048 + Math.random() * 0.036,
+        age: 0,
+        life: 0.85,
+        waterY,
+        col: i % 2 === 0 ? 0xecfaff : 0x8ad8f2,
+      });
+    }
+  }
+
+  spawnRipple(x: number, y: number, z: number, maxR = 0.65) {
+    if (this.ripples.length >= 42) return;
+    this.ripples.push({ x, y, z, r: 0.08, maxR, age: 0, life: 0.46 });
+  }
+
+  clear() {
+    this.drops.length = 0;
+    this.ripples.length = 0;
+    this.dropBatch.reset(); this.dropBatch.commit();
+    this.rippleBatch.reset(); this.rippleBatch.commit();
+  }
+
+  update(dt: number) {
+    this.dropBatch.reset();
+    const camP = worldCamera ? worldCamera.position : null;
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i];
+      d.age += dt;
+      d.vy -= 15.5 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      if (d.y <= d.waterY && d.vy < 0) {
+        // Droplet falls back into the water -> spawns a crisp secondary ripple ring!
+        this.spawnRipple(d.x, d.waterY + 0.03, d.z, 0.38 + d.size * 3.8);
+        this.drops.splice(i, 1);
+        continue;
+      }
+      if (d.age >= d.life) {
+        this.drops.splice(i, 1);
+        continue;
+      }
+      // Keep droplets strictly >= 1.35m from camera lens
+      if (camP && Math.hypot(d.x - camP.x, d.y - camP.y, d.z - camP.z) < 1.35) continue;
+      const s = d.size * (1 - (d.age / d.life) * 0.35);
+      const stretchY = Math.min(2.2, 1.0 + Math.abs(d.vy) * 0.14);
+      this.dropBatch.push(d.x, d.y, d.z, s, s * stretchY, s, d.col, 0xffffff, 0x3b86a8);
+    }
+    this.dropBatch.commit();
+
+    this.rippleBatch.reset();
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const rp = this.ripples[i];
+      rp.age += dt;
+      if (rp.age >= rp.life) {
+        this.ripples.splice(i, 1);
+        continue;
+      }
+      const u = rp.age / rp.life;
+      const rad = rp.r + (rp.maxR - rp.r) * (1 - (1 - u) * (1 - u));
+      const th = Math.max(0.025, 0.065 * (1 - u));
+      const hex = u < 0.45 ? 0xe4f9ff : 0x7ac8e4;
+      // Crisp 8-segment octagonal ring on the water surface
+      const segs = 8;
+      for (let s = 0; s < segs; s++) {
+        const a0 = (s / segs) * Math.PI * 2;
+        const a1 = ((s + 1) / segs) * Math.PI * 2;
+        const mx = rp.x + Math.cos((a0 + a1) * 0.5) * rad;
+        const mz = rp.z + Math.sin((a0 + a1) * 0.5) * rad;
+        const segLen = rad * 0.38;
+        const isX = Math.abs(Math.sin((a0 + a1) * 0.5)) > 0.7;
+        this.rippleBatch.push(mx, rp.y, mz, isX ? segLen : th, 0.018, isX ? th : segLen, hex);
+      }
+    }
+    this.rippleBatch.commit();
+  }
+
+  dispose() {
+    this.dropBatch.dispose();
+    this.rippleBatch.dispose();
+    this.drops.length = 0;
+    this.ripples.length = 0;
+    this.group.parent?.remove(this.group);
+  }
+}
+
+interface IceShardRec {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  hx: number; hy: number; hz: number;
+  age: number; life: number;
+  col: number; topCol: number;
+  floorY: number;
+}
+
+/**
+ * Ice element system:
+ *   1. Grid-stepped luminous ice cracks crawling cell by cell outward (裂纹沿着格子一格格亮起来往外爬)
+ *   2. Angular translucent ice shards brighter than stone (带棱角的半透亮冰块，比石头亮、半透)
+ * 2 draw calls total, 100% WebGL1 safe.
+ */
+export class IceCrackAndShardSystem {
+  readonly group = new THREE.Group();
+  private crackBatch: VoxelBoxBatch;
+  private shardBatch: VoxelBoxBatch;
+  private crackCells: Array<{ x: number; y: number; z: number; hx: number; hy: number; hz: number; at: number }> = [];
+  private shards: IceShardRec[] = [];
+
+  constructor(maxCrackCells = 96, maxShards = 120) {
+    this.group.name = 'iceCrackAndShardSystem';
+    this.crackBatch = new VoxelBoxBatch(maxCrackCells, {
+      name: 'iceGridCracks',
+      emissive: true,
+      shade: false,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+      renderOrder: 8,
+      toneMapped: false,
+    });
+    this.shardBatch = new VoxelBoxBatch(maxShards, {
+      name: 'iceAngularShards',
+      emissive: false,
+      shade: true,
+      transparent: true,
+      opacity: 0.70, // Distinct translucent crystal look, noticeably brighter than stone!
+      depthWrite: false,
+      renderOrder: 7,
+      toneMapped: true,
+    });
+    this.group.add(this.crackBatch.mesh, this.shardBatch.mesh);
+  }
+
+  /** Author an orthogonal branching crack pattern across an ice face so cells light up one by one from center outward! */
+  seedGridCracks(center: THREE.Vector3, opts: { cellSize?: number; spreadX?: number; spreadY?: number; seed?: number } = {}) {
+    this.crackCells.length = 0;
+    const cs = opts.cellSize ?? 0.24;
+    const sx = opts.spreadX ?? 2.0;
+    const sy = opts.spreadY ?? 1.8;
+    const rng = makeRng(opts.seed ?? 7319);
+    // 6 branching orthogonal crack arms radiating cell-by-cell from impact center
+    const dirs: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1]];
+    for (let a = 0; a < dirs.length; a++) {
+      let cx = 0, cy = 0;
+      let dx = dirs[a][0], dy = dirs[a][1];
+      const steps = 6 + (a % 3) * 2;
+      for (let s = 0; s < steps; s++) {
+        if (s > 0 && rng() < 0.45) {
+          // Orthogonal jog along grid
+          if (dx !== 0 && dy !== 0) {
+            if (rng() < 0.5) dy = 0; else dx = 0;
+          } else if (dx !== 0) {
+            dy = rng() < 0.5 ? 1 : -1; dx = 0;
+          } else {
+            dx = rng() < 0.5 ? 1 : -1; dy = 0;
+          }
+        }
+        cx += dx;
+        cy += dy;
+        const wx = center.x + cx * cs;
+        const wy = Math.max(0.18, center.y + cy * cs);
+        if (Math.abs(cx * cs) > sx || Math.abs(cy * cs) > sy) break;
+        const at = (s + 0.5) / (steps + 1); // 0 -> 1 crawl order
+        this.crackCells.push({
+          x: wx, y: wy, z: center.z + 0.08,
+          hx: dx !== 0 ? cs * 0.58 : cs * 0.22,
+          hy: dy !== 0 ? cs * 0.58 : cs * 0.22,
+          hz: 0.14,
+          at,
+        });
+      }
+    }
+  }
+
+  /** Set crack crawl progress (0 = none, 0..1 = cell-by-cell lighting outward; <0 hides all cracks). */
+  setCrackProgress(progress: number, pulseT = 0) {
+    this.crackBatch.reset();
+    if (progress <= 0) {
+      this.crackBatch.commit();
+      return;
+    }
+    const pulse = 0.85 + 0.15 * Math.sin(pulseT * 18);
+    for (let i = 0; i < this.crackCells.length; i++) {
+      const c = this.crackCells[i];
+      if (progress < c.at) continue;
+      const fresh = progress - c.at < 0.14;
+      const hex = fresh ? 0xffffff : (pulse > 0.9 ? 0xc8f6ff : 0x7ce4ff);
+      this.crackBatch.push(c.x, c.y, c.z, c.hx, c.hy, c.hz, hex, 0xffffff, 0x52c4e8);
+    }
+    this.crackBatch.commit();
+  }
+
+  /** Burst angular translucent crystal ice shards (brighter than stone, sharp faceted proportions). */
+  burstShards(at: THREE.Vector3, opts: {
+    count?: number;
+    speed?: number;
+    up?: number;
+    spread?: number;
+    size?: number;
+    floorY?: number;
+    dir?: THREE.Vector3;
+  } = {}) {
+    const n = opts.count ?? 18;
+    const spd = opts.speed ?? 5.4;
+    const up = opts.up ?? 4.0;
+    const sp = opts.spread ?? 0.9;
+    const baseS = opts.size ?? 0.14;
+    const floorY = opts.floorY ?? -0.45;
+    for (let i = 0; i < n; i++) {
+      if (this.shards.length >= this.shardBatch.maxBoxes) break;
+      const ang = Math.random() * Math.PI * 2;
+      const r = (0.35 + Math.random() * 0.75) * spd;
+      const k = 0.65 + Math.random() * 0.85;
+      // Sharp faceted prismatic proportions capped strictly <= 0.44m full size (< 0.50m!)
+      const shape = i % 3;
+      const hx = Math.min(0.22, baseS * k * (shape === 0 ? 1.45 : shape === 1 ? 0.62 : 1.0));
+      const hy = Math.min(0.22, baseS * k * (shape === 1 ? 1.50 : 0.72));
+      const hz = Math.min(0.22, baseS * k * (shape === 2 ? 1.38 : 0.58));
+      this.shards.push({
+        x: at.x + (Math.random() - 0.5) * sp,
+        y: at.y + (Math.random() - 0.5) * sp * 0.6,
+        z: at.z + (Math.random() - 0.5) * sp,
+        vx: Math.cos(ang) * r + (opts.dir?.x ?? 0),
+        vy: up * (0.45 + Math.random() * 0.85) + (opts.dir?.y ?? 0),
+        vz: Math.sin(ang) * r + (opts.dir?.z ?? 0),
+        hx, hy, hz,
+        age: 0,
+        life: 1.05 + Math.random() * 0.55,
+        col: i % 2 === 0 ? 0x6cd8f8 : 0x9ce8ff,
+        topCol: 0xecfbff,
+        floorY,
+      });
+    }
+  }
+
+  clear() {
+    this.shards.length = 0;
+    this.crackBatch.reset(); this.crackBatch.commit();
+    this.shardBatch.reset(); this.shardBatch.commit();
+  }
+
+  update(dt: number, onWaterHit?: (x: number, y: number, z: number) => void) {
+    this.shardBatch.reset();
+    const camP = worldCamera ? worldCamera.position : null;
+    for (let i = this.shards.length - 1; i >= 0; i--) {
+      const s = this.shards[i];
+      s.age += dt;
+      if (s.age >= s.life) {
+        this.shards.splice(i, 1);
+        continue;
+      }
+      s.vy -= 15.8 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      if (s.y <= s.floorY && s.vy < 0) {
+        // Parabolic shard plunges into water -> triggers splash/ripple and vanishes cleanly (never bounces sky-high!)
+        onWaterHit?.(s.x, s.floorY, s.z);
+        this.shards.splice(i, 1);
+        continue;
+      }
+      if (camP && Math.hypot(s.x - camP.x, s.y - camP.y, s.z - camP.z) < 1.35) continue;
+      const u = s.age / s.life;
+      const sc = u > 0.72 ? Math.max(0.1, 1 - (u - 0.72) / 0.28) : 1.0;
+      this.shardBatch.push(s.x, s.y, s.z, s.hx * sc, s.hy * sc, s.hz * sc, s.col, s.topCol, 0x4ba0c2);
+    }
+    this.shardBatch.commit();
+  }
+
+  dispose() {
+    this.crackBatch.dispose();
+    this.shardBatch.dispose();
+    this.crackCells.length = 0;
+    this.shards.length = 0;
+    this.group.parent?.remove(this.group);
+  }
+}
+
+/**
+ * Single-draw-call Hollywood Chase Storm & Debris Field (高速追逐风雪、水雾、断木碎屑与残旗掠镜 — 1 DC, WebGL1 safe!).
+ * Streams kinetic wind-whipped snow streaks, water spray droplets & tumbling wooden splinters past the peripheral
+ * camera frame (strictly clearing the central hero sightline!) so low-angle chase shots radiate visceral storm speed!
+ */
+export class ChaseStormDebris {
+  readonly batch: DriftingBrickBatch;
+  private readonly items: Array<{
+    phase: number;
+    side: number;
+    lat: number;
+    y0: number;
+    speedMul: number;
+    kind: 0 | 1 | 2; // 0 = bright ice/snow speed streak, 1 = dark timber splinter, 2 = crimson banner shred
+    spin: number;
+  }> = [];
+
+  constructor(maxItems = 84, name = 'chaseStormDebris') {
+    const cap = QUALITY.tier === 'low' ? Math.min(36, maxItems) : QUALITY.tier === 'mid' ? Math.min(58, maxItems) : maxItems;
+    this.batch = new DriftingBrickBatch(cap, name);
+    this.batch.mesh.visible = false;
+    this.batch.mesh.renderOrder = 9;
+    for (let i = 0; i < cap; i++) {
+      const h1 = Math.sin(i * 12.9898 + 1.3) * 43758.5453;
+      const r1 = h1 - Math.floor(h1);
+      const h2 = Math.sin(i * 78.233 + 2.7) * 43758.5453;
+      const r2 = h2 - Math.floor(h2);
+      const h3 = Math.sin(i * 39.425 + 4.1) * 43758.5453;
+      const r3 = h3 - Math.floor(h3);
+      const kind: 0 | 1 | 2 = i % 9 === 0 ? 2 : (i % 4 === 0 ? 1 : 0);
+      this.items.push({
+        phase: r1,
+        side: (i & 1) ? 1 : -1,
+        // Keep strictly in outer left/right peripheral corridors (1.25..4.8m off centerline) so center hero is NEVER obscured!
+        lat: 1.25 + r2 * 3.65,
+        y0: 0.35 + r3 * 3.45,
+        speedMul: 0.78 + r1 * 0.55,
+        kind,
+        spin: (r2 - 0.5) * 9.0,
+      });
+    }
+  }
+
+  update(
+    t: number,
+    heroX: number,
+    heroY: number,
+    heroZ: number,
+    yaw: number,
+    intensity: number,
+  ) {
+    if (intensity <= 0.02) {
+      this.batch.mesh.visible = false;
+      return;
+    }
+    this.batch.mesh.visible = true;
+    const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+    const rightX = -Math.cos(yaw), rightZ = Math.sin(yaw);
+    const camP = worldCamera ? worldCamera.position : null;
+    const activeCount = Math.max(8, Math.round(this.items.length * Math.min(1, intensity)));
+
+    this.batch.reset();
+    for (let i = 0; i < activeCount; i++) {
+      const it = this.items[i];
+      // Continuously stream from +14m ahead past hero & camera to -6m behind at blistering storm speed!
+      const cyc = ((it.phase + t * (1.25 * it.speedMul)) % 1.0 + 1.0) % 1.0;
+      const along = 14.0 - cyc * 20.0;
+      const latWave = it.side * (it.lat + Math.sin(t * 2.8 + i) * 0.35);
+      const wx = heroX + fwdX * along + rightX * latWave;
+      const wz = heroZ + fwdZ * along + rightZ * latWave;
+      const wy = Math.max(0.18, heroY + it.y0 - cyc * 0.55 + Math.cos(t * 3.4 + i) * 0.25);
+
+      if (camP && Math.hypot(wx - camP.x, wy - camP.y, wz - camP.z) < 2.20) continue;
+
+      if (it.kind === 0) {
+        // Fine crisp wind-whipped snow / freezing spray speed-streak (never thick white rods!)
+        this.batch.pushTilted(wx, wy, wz, 0.013, 0.013, 0.28 + intensity * 0.14, yaw, 0.08, -0.06, 0x8cc2da, 0xd8f2fc, 0x4e86a2);
+      } else if (it.kind === 1) {
+        // Tumbling shattered watchtower timber splinter / dark tile shard!
+        this.batch.pushTilted(wx, wy, wz, 0.12, 0.038, 0.24, yaw + t * it.spin, t * it.spin * 0.8, t * 3.2, 0x3b2a20, 0x6e5442, 0x1a120e);
+      } else {
+        // Whipping torn crimson war-banner shred!
+        this.batch.pushTilted(wx, wy, wz, 0.14, 0.022, 0.22, yaw + Math.sin(t * 7 + i) * 0.6, Math.cos(t * 6 + i) * 0.7, 0.2, 0x98201c, 0xc6302a, 0x4a0e0c);
+      }
+    }
+    this.batch.commit();
+  }
+
+  dispose() {
+    this.batch.dispose();
   }
 }
